@@ -1,7 +1,7 @@
 // 事件流：append-only JSONL，一事件一行。
 // 本文件 = 存储引擎（常驻句柄缓存 / 半写尾行修复 / replay / forkSession）；协议面（类型 + KNOWN_TYPES）
 // 住 ./types.ts。2026-10-17 从 index.ts 拆出（前 770 行是纯协议面，两张脸不再互相扰动行号）。公开面 = ./index.ts。
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { constants, lstatSync, readFileSync, type Stats } from "node:fs";
 import { mkdir, open, readFile, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { KNOWN_TYPES, type AgentEvent, type AssistantDeltaEvent } from "./types";
@@ -321,29 +321,42 @@ export async function replayIncremental(path: string): Promise<AgentEvent[]> {
 }
 
 async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
-  let fd: number;
+  let snapshot: { st: Stats; data: Buffer };
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    let previous: Stats | null = null;
+    let data: Buffer | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = lstatSync(path);
+      if (!before.isFile() || before.nlink !== 1) {
+        throw new Error(before.isSymbolicLink() ? `会话日志是软链，拒绝跟随: ${path}` : `会话日志不是独立常规文件: ${path}`);
+      }
+      const bytes = readFileSync(path);
+      const after = lstatSync(path);
+      if (
+        after.dev === before.dev &&
+        after.ino === before.ino &&
+        after.nlink === 1 &&
+        after.size === bytes.length
+      ) {
+        previous = after;
+        data = bytes;
+        break;
+      }
+    }
+    if (previous === null || data === null) throw new Error(`会话日志在读取期间发生变化: ${path}`);
+    snapshot = { st: previous, data };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ELOOP") throw new Error(`会话日志是软链，拒绝跟随: ${path}`);
-    if (code !== "ENOENT") throw err;
-    replayCache.delete(path); // 会话文件被清理：缓存同步失效
-    return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      replayCache.delete(path); // 会话文件被清理：缓存同步失效
+      return [];
+    }
+    throw err;
   }
-  try {
-    const st = fstatSync(fd);
+  const { st, data } = snapshot;
     const cached = replayCache.get(path);
     if (!cached || cached.ino !== st.ino || cached.offset > st.size) {
       // 首访 / 文件被重建（inode 变化）/ 被截断 → 从同一个句柄全量解析并重建缓存
-      const chunks: Buffer[] = [];
-      const buf = Buffer.allocUnsafe(64 * 1024);
-      for (;;) {
-        const bytesRead = readSync(fd, buf, 0, buf.length, null);
-        if (bytesRead === 0) break;
-        chunks.push(Buffer.from(buf.subarray(0, bytesRead)));
-      }
-      const raw = Buffer.concat(chunks).toString("utf8");
+      const raw = data.toString("utf8");
       const events: AgentEvent[] = [];
       const bad: number[] = [];
       let offset = 0;
@@ -377,9 +390,7 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
     let lastGood = 0;
     let consumed = 0;
     let done = 0; // 本批消费的完整行数（含空行/坏行——它们同样占行号）
-    const buf = Buffer.allocUnsafe(len);
-    readSync(fd, buf, 0, len, cached.offset);
-    const text = buf.toString("utf8");
+    const text = data.subarray(cached.offset, cached.offset + len).toString("utf8");
     const parts = text.split("\n");
     const complete = parts.slice(0, -1); // 最后一段是尾行（空串=到 EOF；否则半写）
     done = complete.length;
@@ -400,10 +411,7 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
     cached.offset += consumed;
     cached.line += done;
     cached.tailBad = fresh.length > 0 ? [...bad] : [...cached.tailBad, ...bad];
-    return cached.events.slice();
-  } finally {
-    closeSync(fd);
-  }
+  return cached.events.slice();
 }
 
 /** 流式渲染的合成基底：同一轮回复的增量片段按序拼回完整文本。 */

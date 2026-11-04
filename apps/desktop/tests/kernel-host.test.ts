@@ -220,17 +220,6 @@ describe("M3 多工作区运行面", () => {
       });
       const s = await driftHost.createSession(wsA);
       await driftHost.run({ message: "demo", mode: "default", sessionId: s.id });
-      appendFileSync(
-        pathOf(join(wsA, ".agent", "sessions"), s.id),
-        JSON.stringify({ type: "user_message", content: "CLI 插的" }) + "\n",
-      );
-      const res = await driftHost.run({ message: "demo", mode: "default", sessionId: s.id });
-      expect(res.ok).toBe(false);
-      expect(res.error).toMatch(/外部修改/);
-      // 恢复缝：「请刷新后重试」——openSession 重立基线后同一会话可继续 run（外部行不丢，并入基线）。
-      // 刷新前先等事件面静默（文件 stat 与 outbox 长度 600ms 不再变化）：本端 worker 子流在父 run
-      // 收束后仍会落盘（实测 ≥5s），且同进程其他 host 的同秒同名会话尾随会抬高归因计数——
-      // 静默后刷新，恢复判据才钉在「外部行并入基线」本身而非与尾随写的竞速。
       const sessionFile = pathOf(join(wsA, ".agent", "sessions"), s.id);
       const statQuiet = async (p: string) => {
         try {
@@ -240,6 +229,22 @@ describe("M3 多工作区运行面", () => {
           return { size: -1, mtimeMs: -1 };
         }
       };
+      for (let quiet = 0, i = 0; quiet < 5 && i < 30; i++) {
+        const before = { len: outbox.length, ...(await statQuiet(sessionFile)) };
+        await new Promise((r) => setTimeout(r, 600));
+        const after = { len: outbox.length, ...(await statQuiet(sessionFile)) };
+        quiet = before.len === after.len && before.size === after.size && before.mtimeMs === after.mtimeMs
+          ? quiet + 1
+          : 0;
+      }
+      appendFileSync(
+        sessionFile,
+        JSON.stringify({ type: "user_message", content: "CLI 插的" }) + "\n",
+      );
+      const res = await driftHost.run({ message: "demo", mode: "default", sessionId: s.id });
+      expect(res.ok).toBe(false);
+      expect(res.error).toMatch(/外部修改/);
+      // 恢复缝：「请刷新后重试」——openSession 重立基线后同一会话可继续 run（外部行不丢，并入基线）。
       for (let quiet = 0, i = 0; quiet < 1 && i < 20; i++) {
         const before = { len: outbox.length, ...(await statQuiet(sessionFile)) };
         await new Promise((r) => setTimeout(r, 600));
