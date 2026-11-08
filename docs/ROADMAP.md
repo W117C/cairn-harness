@@ -50,7 +50,7 @@ PR #2、#3、#8、#13 已合并；2026-11-08 本地集成分支 `integration/mai
 | 优先级 | 事项 | 当前证据与完成条件 |
 |---|---|---|
 | P1 | 交付证据收口 | 公开前的账单失败保留，公开后的 verify 已可实际执行；当前 HEAD 的 core、desktop、CI 门与 CodeQL 结果分别看 PR Checks。完整 HEAD 认证、变异复验与真实 Electron 交付证据仍须按拟交付版本取证 |
-| P0 | 依赖告警处置 | GitHub 当前有 24 条开放 Dependabot 告警：6 high、14 medium、4 low。涉及 electron、body-parser、undici、vite、hono、zod、fast-uri、@vitest/mocker。按实际路径逐项确认影响和兼容修复，更新依赖需独立 PR 和回归；告警数不等于已验证可利用漏洞数 |
+| P0 | 依赖告警处置 | 2026-11-08 复核：开放 Dependabot 告警 **0 条**（旧盘点曾记 24 条：6 high、14 medium、4 low，均已有处置记录，涉及 electron、body-parser、undici、vite、hono、zod、fast-uri、@vitest/mocker）。以后以 Security 页现读为准；告警数不等于已验证可利用漏洞数 |
 | P0 | 开发线与治理线集成 | 两条线各有独有提交，不能用一次覆盖推送解决。先列代码与治理差量、处理冲突，再对包含实现的同一提交跑 core、desktop、build 和门禁 |
 | P1 | 本地成果发布与集成 | 本地成果已另行入库，仍需与远端逐批核对文件归属、依赖、测试和发布状态；本地提交不等于 GitHub main 已支持 |
 | P1 | 编排设计与实现对账 | 开发线已有本地纵切，但动态 Flow、远程 worker、并发能力和真实桌面验收仍有边界；先对齐设计、实现提交和交付报告，再补缺口或正式缩范围 |

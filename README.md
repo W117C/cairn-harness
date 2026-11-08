@@ -25,7 +25,7 @@ export OPENAI_API_KEY=<你的 key>
 ./bin/cairn.mjs "把 tests 里失败的那个用例修好"
 ```
 
-[CLI 快速开始](#30-秒上手) · [零凭据演示](#零凭据试一下--provider-demo读之前先看这段) · [桌面构建](#仓库结构) · [开发与验证](#开发与验证) · [问题反馈](SUPPORT.md) · [安全问题](SECURITY.md)
+[CLI 快速开始](#快速开始) · [零凭据演示](#零凭据试一下--provider-demo读之前先看这段) · [桌面构建](#仓库结构) · [开发与验证](#开发与验证) · [问题反馈](SUPPORT.md) · [安全问题](SECURITY.md)
 
 > 本包是 `"private": true`，**不经 npm 分发**：没有 `npm install -g cairn` 这条路。上面是克隆仓库后的用法——
 > tsx 是运行依赖，源码经 tsx 通道直接跑；桌面包也使用同一条 loader 路径。
