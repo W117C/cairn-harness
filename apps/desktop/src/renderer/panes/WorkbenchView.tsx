@@ -938,7 +938,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             <>
               <QuickStarts
                 items={emptyData?.quickStarts ?? []}
-                firstRunSub={null}
+                firstRunSub={STR.empty.firstRunSub}
                 onPick={(t) => { injectText(t); }}
               />
               <div className="empty-tail" aria-hidden="true" />
