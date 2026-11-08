@@ -2,7 +2,7 @@
 
 This checkout is core-first: the agent kernel (`src/`) is electron-free. The former Electron shell, renderer, preload, desktop gates, and UI acceptance layers were removed on 2026-09-27 (`69fbb0d`); a new desktop shell has since been reintroduced under `apps/desktop/` (2026-10-02, M1 slices). Since 2026-10-12 that shell is **inside** the root gate manifest: `desktop-test` (desktop suite + `desktop-boundary-check`) is listed in both `GATES` and `CERT_GATES`. The [`adr/0001` scope ruling](adr/0001-core-only-vs-desktop.md) still governs **scope** — desktop is not a v1 delivery surface — but "not a delivery surface" no longer means "unscanned"; do not read the scope ruling backwards.
 
-> 定位按**符号名**而非行号（沿用 `docs/m5-proposal.md` v3 修订的纪律：行号会腐，符号名不会）。
+> 定位按**符号名**而非行号（沿用既有纪律：行号会腐，符号名不会）。
 > 本文只写**已核实**的事实；未核实的推测一律不写进来。
 
 ## Runtime flow
@@ -116,7 +116,7 @@ worker 卡在审批上时，父 turn 已经结束，审批应答与取消必须�
   AST 级析取式弱断言。**让门说的话等于门测的事。**
 - **反向验证是硬要求**：每条核心判据都要有一条能证明它**会红**的用例
   （`no-progress-check --self-test`、`routing-check` 的 F4 换价对照同族做法）。
-- **判据有缺陷 ⇒ 换判据，不许改代码去绕**（见 `BLOCKED.md` 的 `map-self-report` 一例）。
+- **判据有缺陷 ⇒ 换判据，不许改代码去绕**。
 
 ## Desktop renderer 的三个自研底座（2026-10-07 UI 产品化）
 
@@ -128,7 +128,7 @@ worker 卡在审批上时，父 turn 已经结束，审批应答与取消必须�
 指着一个文件做 `not.toContain` 的断言，代码一搬就空转通过；空转不是通过，是断言被削弱了。
 
 按 spec
-[`docs/superpowers/specs/2026-10-07-desktop-ui-productization-design.md`](superpowers/specs/2026-10-07-desktop-ui-productization-design.md)
+`apps/desktop/PRODUCT.md`
 重排后，有三个"只有一处"的底座，动 UI 前先认路：
 
 - **图标唯一事实源：`components/icons.tsx` 的 `Ic` 表**。16px 网格、stroke 1.5、currentColor；
@@ -287,9 +287,9 @@ Use the root `typecheck` and Vitest commands. The gate manifest contains only co
 node --import tsx scripts/typecheck.ts                                    # tsc --noEmit
 node node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts   # 核心套件
 node --import tsx scripts/gates.ts                                       # 全部门 + 恒真式体检
-node --import tsx scripts/repo-hygiene-check.ts                          # 仓库体量（取料占比 + 单文件体量）
-node --import tsx scripts/repo-hygiene-check.ts -- --self-test           # 反向验证
+pnpm typecheck                                                          # 类型检查
+pnpm test                                                               # 核心行为测试
 pnpm mutate-verify    # 变异测试：量的是 HEAD，不是工作树（未提交的改动要先提交）
 ```
 
-完整优化计划与逐波验收口径见 `docs/optimization-plan-2026-10-02.md`。
+验证分层与命令见 `docs/TESTING.md`。

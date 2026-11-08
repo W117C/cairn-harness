@@ -15,7 +15,7 @@ description: Use when choosing checks for a Cairn repository change, investigati
 
 | 修改区域 | 优先检查 |
 | --- | --- |
-| 文档、规则、skill 指导 | `pnpm docs-check`；skill 还需格式与真实加载/调用验证。纯文档无需自动跑全量产品测试 |
+| 文档、规则、skill 指导 | 人工核对路径与命令；skill 还需格式与真实加载/调用验证。纯文档无需自动跑全量产品测试 |
 | `src/` core 与 `tests/` | 先跑涉及行为的指定 core 测试；跨模块再跑 `pnpm test:capped` |
 | core/desktop 依赖、IPC | `pnpm desktop-boundary-check`，两侧相关测试；协议变更还需消费者断言 |
 | renderer | `pnpm renderer-layer-check`、desktop 相关测试；行为或视觉变化再 build 与真实 renderer 探针 |
@@ -45,7 +45,7 @@ pnpm --filter cairn-desktop test
 静态门可复用现有子集执行器，例如：
 
 ```sh
-pnpm gates --only=docs-check,desktop-boundary-check
+pnpm gates --only=typecheck,desktop-boundary-check
 ```
 
 它是子集，并保留 runner 的检查；不能报成全表通过。不要默认选 `test` 来替代 capped suite。完整验收确有需要时才跑 `pnpm gates`，先确认里面的 HEAD 检查和资源代价。
@@ -53,7 +53,7 @@ pnpm gates --only=docs-check,desktop-boundary-check
 ## Gotchas
 
 - `pnpm mutate-verify` 与 `pnpm head-cert-check` 验提交；尚未提交的改动不能借它们背书。变异只走既有隔离 worktree 入口。
-- 根 typecheck 覆盖根 tsconfig 的面，不能替代 desktop typecheck/build；也不编译 Markdown。`docs-check` 不会执行设计稿命令。
+- 根 typecheck 覆盖根 tsconfig 的面，不能替代 desktop typecheck/build；也不编译 Markdown。文档检查不会执行设计稿命令。
 - core 测试不收 desktop；全套 core 在小内存机器上用 `pnpm test:capped`，结果同时记录并发数。负载嫌疑需定向重跑证实，不能直接归为环境。
 - 零测试、skip、缺凭据、超时、未运行各自记录；退出 0 不会把它们变成行为通过。
 - 新 SKILL 放在被忽略的 `.agent/skills/` 不会自然随 Git 分发。本 skill 复用可跟踪的 `.agent/plugins/` loose 布局；需项目内容信任后才进模型路由，不用恒 trusted 的 env 入口绕过它。

@@ -1,20 +1,6 @@
-# Cairn / DSH repository
+# Cairn repository rules
 
-## Documentation layers
-
-- `AGENTS.md` (this file) — rules only: what you would get wrong this turn without them. Add new
-  rules here; do not append paragraphs that argue with the old ones.
-- `STATE.md` — the current state: where the work stands, what is in flight, what is undecided.
-  **Rewritten wholesale, never appended to.** Measured numbers do not belong here — point at
-  `pnpm facts` instead.
-- `PROGRESS.md` — the ledger: one page per batch, appended only, never rewritten. Page numbers are
-  the citation unit.
-- `archive/` — where conclusions that are no longer current go.
-- `docs/README.md` / `docs/CODE-WIKI.md` — entry points and the symbol-name index (also current-layer
-  pages, under the same two rules as `STATE.md`).
-
-`docs-check` enforces these mechanically: D-1 (byte budget), D-2 (no hand-copied measurements in the
-current layer), D-4 (no append-to-refute in the current layer), D-5 (`STATE.md` must name a real commit).
+Rules only: what you would get wrong this turn without them.
 
 ## Architecture
 
@@ -28,47 +14,38 @@ current layer), D-4 (no append-to-refute in the current layer), D-5 (`STATE.md` 
 
 - Inspect the relevant diff before editing. Preserve unrelated dirty changes from other
   sessions; do not reset or stash them, or include them in a commit for this task.
-- Do not modify frozen judge files or fixtures, weaken assertions, or lower verification
-  requirements to make a failing check pass.
-- `outputs/` is the **evidence face** and is really type-checked: `tsconfig.evidence.json`
-  includes it, so every `.ts`/`.tsx`/`.mts` committed under `outputs/` gets compiled there.
-  A source **copy** parked there has relative imports that no longer resolve ⇒ phantom
-  dangerous codes ⇒ `pnpm evidence-typecheck-check` (ratchet: down only) goes red. Never park
-  source copies in `outputs/`: the backup is git history; if a record must stay in the repo,
-  keep it non-TS (`.md` / `.json` / `.log`).
+- Do not modify frozen fixtures, weaken assertions, or lower verification requirements
+  to make a failing check pass.
 
 ## Verification
 
 Run commands from the repository root. Start with checks covering the changed behavior.
 
-- Core suite: `pnpm test` uses `tests/vitest.config.ts` and does not collect desktop tests.
+- Fast full check for a PR: `pnpm verify` (typecheck + core tests + desktop tests + the
+  public product-contract gates declared by `PUBLIC_GATES`).
+- Core suite alone: `pnpm test` uses `tests/vitest.config.ts` and does not collect desktop tests.
   On an 8 GB machine the default worker count oversubscribes the box: the run then reports
-  timeouts (`Test timed out`, Chrome render timeouts) that are **load artifacts, not logic
-  regressions** — every one of them passes when run alone. For a reproducible full-suite
-  reading on such a host, cap the workers and quote that command:
-  `pnpm test:capped` (＝`vitest run --config tests/vitest.config.ts --maxWorkers=2`).
-  Always state the concurrency level next to a core-suite count; a count without it is
-  not a reproducible reading.
-- Desktop suite: `pnpm --filter cairn-desktop test` uses its own config and checks the boundary.
-- Before handing off changes: `node --import tsx scripts/typecheck.ts`.
-- Core/desktop dependency changes: `pnpm desktop-boundary-check`.
-- Rule or documentation changes: `pnpm docs-check`.
-- Full gates: `pnpm gates`. The current manifest is `scripts/gate-manifest.ts`; it includes
-  desktop tests and HEAD checks. A core-only test run does not prove the desktop passes.
+  timeouts that are **load artifacts, not logic regressions**. For a reproducible full-suite
+  reading on such a host use `pnpm test:capped` (`--maxWorkers=2`) and quote that command.
+- Desktop suite alone: `pnpm --filter cairn-desktop test` uses its own config and checks the boundary.
+- Typecheck alone: `pnpm typecheck`.
+- A core-only test run does not prove the desktop passes.
 
 ## Renderer layering
 
-- The desktop renderer is layered: `apps/desktop/src/renderer/state/` (state-cluster hooks) → `apps/desktop/src/renderer/derived/` (pure projections) →
-  `apps/desktop/src/renderer/components/` + `apps/desktop/src/renderer/panes/` (props in, events out) → `App.tsx` (composition root).
-  The machine face is `pnpm renderer-layer-check`; the rules it pins:
-  - `apps/desktop/src/renderer/components/` and `apps/desktop/src/renderer/panes/` must not import `App.tsx`; `apps/desktop/src/renderer/state/` must not import `apps/desktop/src/renderer/components/`.
-  - `apps/desktop/src/renderer/derived/` is pure: no IO, no clock, no randomness, no module-level mutable state.
+- The desktop renderer is layered: `apps/desktop/src/renderer/state/` (state-cluster hooks) →
+  `apps/desktop/src/renderer/derived/` (pure projections) → `apps/desktop/src/renderer/components/` +
+  `apps/desktop/src/renderer/panes/` (props in, events out) → `App.tsx` (composition root).
+  `pnpm renderer-layer-check` pins the rules:
+  - `apps/desktop/src/renderer/components` and `apps/desktop/src/renderer/panes` must not import `App.tsx`;
+    `apps/desktop/src/renderer/state` must not import `apps/desktop/src/renderer/components`.
+  - `apps/desktop/src/renderer/derived` is pure: no IO, no clock, no randomness, no module-level mutable state.
   - Line caps: every renderer source file ≤ 1,200 lines, and `App.tsx` ≤ 900 lines. A cap only
     ratchets down. When a file must grow past its cap, split it first.
-- A judge that asserts on renderer **source text** must read the whole app surface
-  (`apps/desktop/tests/helpers/app-surface.ts`), not one file. Pointing such a judge at a single file
+- A test that asserts on renderer **source text** must read the whole app surface
+  (`apps/desktop/tests/helpers/app-surface.ts`), not one file. Pointing such a test at a single file
   makes a `not.toContain` assertion pass vacuously the moment the code moves — a vacuous pass is a
-  weakened assertion, not a passing one. This holds for any "assert on source" judge.
+  weakened assertion, not a passing one.
 
 ## Event log
 
@@ -100,21 +77,13 @@ Run commands from the repository root. Start with checks covering the changed be
 - CDS dark mode is scoped by `[data-mode="dark"]`, Cairn's theme writes `data-theme`. Write both
   (`themeKeysOf`) or dark silently falls back to light.
 - Acceptance is a **measured** `getComputedStyle` read from the real renderer
-  (`apps/desktop/scripts/cds-values-probe.cjs`), not CSS text that looks right. The judge skips those assertions
-  without the evidence file — skipped is not passed.
+  (`apps/desktop/scripts/cds-values-probe.cjs`), not CSS text that looks right.
 
-## HEAD verification
+## Release verification (maintainers)
 
 - `pnpm mutate-verify` measures **HEAD, not the working tree**, in a disposable worktree.
-  The change must be committed before this command can verify it. Never run mutation
-  tests in the main checkout or bypass the script's isolation guard.
+  The change must be committed before this command can verify it.
 - `pnpm head-cert-check` also checks a commit. Record the measured commit and confirm it
-  contains the change before citing either command as evidence for this task.
+  contains the change before citing either command as evidence.
 - Report the checks actually run, real assertion/test counts, failures, skipped or
   unverified items, and whether the evidence covers the working tree or a commit.
-
-## Conversation rail
-
-- One rail, one gap: the conversation's left rail and its 24px gaps are pinned by
-  `apps/desktop/tests/conversation-rail.test.ts`; the byline strip is an overlay that takes no
-  pointer when hidden. See `docs/adr/0008-conversation-rail.md`.
