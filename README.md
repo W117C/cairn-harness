@@ -53,6 +53,8 @@ export OPENAI_API_KEY=<你的 key>
 
 ![Cairn 首页：项目选择、任务输入与演示模式](assets/readme/cairn-home.png)
 
+![关于与更新：版本、构建来源、许可证与偏好备份](assets/readme/cairn-settings-about.png)
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter cairn-desktop build
