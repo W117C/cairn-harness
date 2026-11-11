@@ -389,7 +389,7 @@ describe("plugin marketplace verified cache", () => {
       store(scratch(), noFetch()),
     );
     expect(missing.status).toBe("unavailable");
-    expect(missing.note).toBe("插件市场目录未配置（缺少 CAIRN_PLUGIN_MARKETPLACE_URL）");
+    expect(missing.note).toMatch(/^插件市场目录未配置（缺少 CAIRN_PLUGIN_MARKETPLACE_URL）/u);
   });
 
   it("cancels an undeclared oversized response stream before buffering the full body", async () => {

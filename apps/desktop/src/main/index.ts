@@ -105,8 +105,12 @@ import { SettingsMigration } from "./settings-migration";
 import {
   loadPluginMarketplaceCatalog,
   marketplaceSourceConfigFromEnv,
+  publicMarketplaceReadout,
+  shouldUseMarketplaceBundle,
   type MarketplaceCatalogReadout,
 } from "../../../../src/main/plugin-marketplace-store";
+import { bundleAwareDownload } from "../../../../src/main/plugin-bundle-packages";
+import { downloadPluginPackage } from "../../../../src/main/plugin-package-download";
 import { PluginInstallJobManager } from "../../../../src/main/plugin-install-jobs";
 import {
   InstalledPluginRegistry,
@@ -347,6 +351,8 @@ const settingsMigration = new SettingsMigration({
 });
 const effectiveUserPluginsDir = process.env.M2E_USER_PLUGINS || userPluginsDirOf(pluginDataRoot);
 const effectivePluginTrustFile = process.env.M2E_TRUST_FILE || trustFilePathOf({ pluginDataRoot });
+// dev 时 getAppPath() 指向 apps/desktop，打包态指向 app 资源根；两处都从各自根目录读 assets/。
+const marketplaceBundleDir = join(app.isPackaged ? app.getAppPath() : repoRoot, "assets", "plugin-marketplace");
 const pluginInstallRegistry = new InstalledPluginRegistry(join(pluginDataRoot, "installed.json"));
 const pluginTrust = new TrustStore(effectivePluginTrustFile);
 const pluginInstallJobs = new PluginInstallJobManager({
@@ -355,6 +361,24 @@ const pluginInstallJobs = new PluginInstallJobManager({
   registry: pluginInstallRegistry,
   currentAppVersion: app.getVersion(),
   beforeCommit: assertPluginMutationIdle,
+  loadCatalogEntry: async (entryId) => {
+    const readout = await loadDesktopMarketplaceCatalog("auto");
+    if (readout.status !== "ready" || readout.catalog === null || readout.stale) {
+      throw new Error(`plugin catalog entry is unavailable: ${entryId}`);
+    }
+    const entry = readout.catalog.entries.find((candidate) => candidate.id === entryId);
+    if (entry === undefined) throw new Error(`plugin catalog entry not found: ${entryId}`);
+    return entry;
+  },
+  async catalogRevision() {
+    const readout = await loadDesktopMarketplaceCatalog("auto");
+    return readout.status === "ready" && readout.catalog !== null ? readout.catalog.revision : "";
+  },
+  download: bundleAwareDownload(
+    () => loadDesktopMarketplaceCatalog("auto"),
+    marketplaceBundleDir,
+    downloadPluginPackage,
+  ),
 });
 
 async function assertPluginMutationIdle(): Promise<void> {
@@ -366,10 +390,15 @@ async function assertPluginMutationIdle(): Promise<void> {
 type MarketplaceRefresh = "never" | "auto" | "force";
 
 async function loadDesktopMarketplaceCatalog(refresh: MarketplaceRefresh): Promise<MarketplaceCatalogReadout> {
+  const config = marketplaceSourceConfigFromEnv(process.env);
   return await loadPluginMarketplaceCatalog(
     { refresh },
-    marketplaceSourceConfigFromEnv(process.env),
-    { dir: join(userData, "plugin-marketplace") },
+    config,
+    {
+      dir: join(userData, "plugin-marketplace"),
+      env: process.env,
+      bundleDir: shouldUseMarketplaceBundle(process.env) ? marketplaceBundleDir : null,
+    },
   );
 }
 
@@ -1164,7 +1193,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
         note: "插件市场刷新参数不合法",
       };
     }
-    return await loadDesktopMarketplaceCatalog(refresh ?? "auto");
+    return publicMarketplaceReadout(await loadDesktopMarketplaceCatalog(refresh ?? "auto"));
   },
   pluginPickLocalSource: async () => {
     const picked = await dialog.showOpenDialog({ properties: ["openDirectory"] });

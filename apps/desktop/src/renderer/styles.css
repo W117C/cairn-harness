@@ -1094,6 +1094,47 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   margin: 0 auto; padding: var(--space-md) 41px 0;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-sm);
 }
+/* 首启引导与任务模板沿用空态的安静密度：发丝线、8px 以下圆角、状态用文字+勾选而非只靠颜色。 */
+.start-guide-slot, .task-templates { width: 100%; max-width: min(var(--reading), 100%); margin: 0 auto; padding: 0 41px; }
+.start-guide-card {
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  background: hsl(var(--bg-000)); padding: var(--space-sm) var(--space-md);
+}
+.start-guide-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.start-guide-head > div { display: flex; align-items: baseline; gap: var(--space-sm); }
+.start-guide-head strong { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
+.start-guide-head span { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
+.start-guide-close { border: 0; background: transparent; color: hsl(var(--text-400)); min-width: 28px; min-height: 28px; }
+.start-guide-steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 6px 0 0; padding: 0; }
+.start-guide-steps li { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.start-guide-check { flex: none; width: 18px; height: 18px; margin-top: 1px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-xs); display: inline-flex; align-items: center; justify-content: center; color: hsl(var(--accent-brand-ink)); }
+.start-guide-steps li[data-done="true"] .start-guide-check { background: hsl(from hsl(var(--accent-brand)) h s l / 0.1); }
+.start-guide-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.start-guide-copy strong { font-size: var(--fs-caption-sm); font-weight: var(--fw-medium); color: hsl(var(--text-100)); }
+.start-guide-copy span { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); line-height: 1.35; }
+.start-guide-steps .mini-btn { flex: none; align-self: center; }
+.task-templates-head { display: flex; align-items: baseline; gap: var(--space-sm); margin-bottom: 6px; }
+.task-templates-head strong { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
+.task-templates-head span { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
+.task-template-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.task-template-card {
+  min-width: 0; min-height: 58px; display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-sm);
+  background: transparent; color: hsl(var(--text-200)); text-align: left;
+}
+.task-template-card:hover:not(:disabled), .task-template-card:focus-visible { border-color: var(--hairline-strong); color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / 0.025); }
+.task-template-card:disabled { opacity: .55; cursor: not-allowed; }
+.task-template-card > svg:first-child { flex: none; margin-top: 2px; color: hsl(var(--text-400)); }
+.task-template-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.task-template-copy strong { font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
+.task-template-copy span { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-template-go { flex: none; margin-left: auto; opacity: 0; color: hsl(var(--text-400)); }
+.task-template-card:hover .task-template-go, .task-template-card:focus-visible .task-template-go { opacity: 1; }
+@media (max-width: 920px) {
+  .start-guide-slot, .task-templates { padding: 0 16px; }
+  .start-guide-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-template-grid { grid-template-columns: 1fr; }
+}
 .empty-tail { flex: 2.5 1 0; min-height: var(--space-md); }
 
 /* ── 回到底部（阶段 2 · brief §二.6）：右下角小圆形图标钮，未滚到底才出现（淡入）。 ── */

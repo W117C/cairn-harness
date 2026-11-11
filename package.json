@@ -13,6 +13,7 @@
     "apps/desktop/dist/",
     "apps/desktop/dist-electron/",
     "apps/desktop/package.json",
+    "assets/",
     "LICENSE",
     "!**/.mimosa/**",
     "!**/.agent/**",
@@ -81,6 +82,8 @@
     "a2a-server": "node --import tsx scripts/a2a-server.ts",
     "lsp-status": "node --import tsx scripts/lsp-status.ts",
     "motion-policy-check": "node --import tsx scripts/motion-policy-check.ts",
+    "plugin-marketplace:build": "node --import tsx scripts/plugin-marketplace.ts --build",
+    "plugin-marketplace:verify": "node --import tsx scripts/plugin-marketplace.ts --check",
     "verify": "node --import tsx scripts/gates.ts --public",
     "gates:all": "node --import tsx scripts/gates.ts"
   },

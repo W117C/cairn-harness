@@ -30,13 +30,14 @@ import type { McpServerConfig } from "../agent/plugins/types";
 // v9：建议单发的结果形状事实源在 suggest-next（分类 + hint 的构造与失败面同源）；这里只转发类型。
 import type { SuggestNextResult } from "./suggest-next";
 import type { OrchestrationAddress, OrchestrationSubmitRequest, OrchestrationControlRequest, OrchestrationResponse } from "./orchestration-service";
-import type { MarketplaceCatalogReadout } from "./plugin-marketplace-store";
+import type { MarketplaceCatalogReadout as InternalMarketplaceCatalogReadout } from "./plugin-marketplace-store";
 import type { PluginInstallJob } from "./plugin-install-jobs";
 import type { InstalledPluginRecord, PluginInstallScope } from "./plugin-install-registry";
 import type { PluginImportRequest } from "./plugin-source";
 import type { PluginUpdateCheck } from "./plugin-update-check";
 export type { OrchestrationAddress, OrchestrationSubmitRequest, OrchestrationControlRequest, OrchestrationResponse, OrchestrationSnapshot } from "./orchestration-service";
-export type { MarketplaceCatalogReadout } from "./plugin-marketplace-store";
+// renderer 只读产品状态；离线包的 revision/path 是主进程的来源绑定细节，不跨 IPC。
+export type MarketplaceCatalogReadout = Omit<InternalMarketplaceCatalogReadout, "bundleRevision" | "bundlePackages">;
 export type { PluginInstallJob, PluginInstallJobState, PluginInstallReview } from "./plugin-install-jobs";
 export type { InstalledPluginRecord, PluginInstallScope } from "./plugin-install-registry";
 export type { PluginImportRequest, PluginSource } from "./plugin-source";

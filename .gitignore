@@ -6,6 +6,8 @@ oh-src/
 # 2026-10-12 第一次 CI 自评抓到这个（5 条 shards 判卷连带红）：本地靠 .git/info/exclude 兜住，
 # 而那份文件不进 git，所以这个洞只在干净树里现形。
 node_modules
+# pnpm 在工作树内创建的本地内容寻址仓（运行缓存，不是源码）。
+.pnpm-store/
 # Build/cache outputs
 .tmp/
 # 代码地图/索引工具的运行缓存（17M 级 codegraph.db + daemon.log，非源码）。

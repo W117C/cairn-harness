@@ -70,10 +70,9 @@ export interface AppSettings {
   budgetPricePerMTok: number;
   /** M4a §12.2.3：同时运行的定时会话上限（1-8；缺省 2）。与 worker 并发上限 4 独立计数。 */
   scheduleConcurrencyCap: number;
-  /** M4b §2.4：新手引导完成标记（缺省 false = 首启弹向导；完成后不再弹，设置页可重跑）。 */
-  /** 首启引导是否已完成。**2026-10-06 起没有读者了**：用户要求删掉首启引导屏，
-   *  引导门（App 的三态 takeover）随之移除。字段保留是为了不破坏既有 settings.json
-   *  （删字段会让老档案被判成非法），但不要再拿它做任何门控。 */
+  /** M4b §2.4：引导完成标记。2026-11-11 起由空屏的非阻断引导读写：
+   *  缺省 false = 显示首启引导；完成/跳过后不再显示，设置页「重新运行首次引导」可置回 false。
+   *  旧 settings.json 仍按布尔值校验，不因字段存在与否判为非法档案。 */
   onboarded: boolean;
   /** M4b §2.3：更新 manifest URL（缺省空 = 「未配置更新源」显式态；V1 轻量检查不做自动下载）。 */
   updateManifestUrl: string;

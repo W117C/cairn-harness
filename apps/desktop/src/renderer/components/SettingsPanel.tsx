@@ -535,6 +535,11 @@ export function SettingsPanel(props: {
               <PersonalizationSection saved={settings.customInstructions ?? ""} draft={instructionsDraft}
                 onDraft={setInstructionsDraft} unavailable={settingsIssue !== null}
                 saving={instructionsSaving} onSave={saveInstructions} />
+              <div className="settings-inline-actions">
+                <button className="mini-btn" type="button" onClick={() => { void saveSettingKey("onboarded", false); }}>
+                  {STR.onboarding.rerun}
+                </button>
+              </div>
             </SettingsPage>
           )}
 

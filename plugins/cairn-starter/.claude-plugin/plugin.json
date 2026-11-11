@@ -1,0 +1,8 @@
+{
+  "name": "cairn-starter",
+  "description": "Cairn 官方入门示例：一支声明式技能，用于说明插件来源、能力边界与首个任务。",
+  "version": "1.0.0",
+  "author": "Cairn",
+  "license": "AGPL-3.0-only",
+  "skills": "skills"
+}

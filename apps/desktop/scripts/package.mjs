@@ -170,6 +170,8 @@ async function packageDesktop(options) {
     for (const directory of ["dist", "dist-electron"]) {
       cpSync(join(desktopDir, directory), join(appRes, "apps/desktop", directory), { recursive: true });
     }
+    // Signed bundled plugin marketplace: the runtime reads assets from app.getAppPath().
+    cpSync(join(repoRoot, "assets/plugin-marketplace"), join(appRes, "assets", "plugin-marketplace"), { recursive: true });
     const tracked = run("git", ["ls-files", "-z", "--", "fixtures"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8" });
     pruneRuntimeState(appRes, new Set(tracked.stdout.split("\0").filter(Boolean)));
     writeFileSync(join(appRes, "package.json"), JSON.stringify(makeRuntimePackage(source), null, 2) + "\n");

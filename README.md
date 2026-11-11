@@ -10,7 +10,7 @@
 Cairn 是一个面向本地项目的 AI 编码助手：CLI 和 macOS 桌面应用共用同一套事件溯源内核。
 它在你的工作区里读代码、改代码、跑测试，并把每一次工具调用、权限判定和验证结果写进可重放的 JSONL。
 
-> **当前阶段：开发者预览（Developer Preview）。** 交付面是 CLI；桌面应用在 `apps/desktop/`，需要从源码构建或使用本机 ad-hoc 预览包。首次启动向导、签名安装包与英文界面仍在路线中。许可证见 [`LICENSING.md`](LICENSING.md)。
+> **当前阶段：开发者预览（Developer Preview）。** 交付面是 CLI；桌面应用在 `apps/desktop/`，需要从源码构建或使用本机 ad-hoc 预览包。签名安装包与英文界面仍在路线中。许可证见 [`LICENSING.md`](LICENSING.md)。
 
 ## 快速开始
 
@@ -137,6 +137,7 @@ const events = await replay("<path>.jsonl");
 - `src/providers/` — provider 适配器与模型注册表
 - `src/main/` — electron-free 的应用服务（装配根）
 - `apps/desktop/` — 桌面壳（Electron + React + Vite）
+- `plugins/` — 第一方声明式插件源码；`assets/plugin-marketplace/` — 随包签名目录与离线包
 - `scripts/` — 构建、安装、评测与维护脚本
 
 桌面 IPC 现读 **156 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
@@ -149,6 +150,7 @@ pnpm typecheck      # 只做类型检查
 pnpm test           # 核心行为测试
 pnpm test:capped    # 核心测试，限两个 worker（8GB 机器上的可复现读数）
 pnpm --filter cairn-desktop test   # 桌面行为测试
+pnpm plugin-marketplace:verify # 校验随包签名目录、插件包与来源定义
 ```
 
 测试与验证分层见 [`docs/TESTING.md`](docs/TESTING.md)。开发规则见 [`AGENTS.md`](AGENTS.md)；

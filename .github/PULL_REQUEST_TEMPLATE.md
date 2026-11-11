@@ -28,7 +28,7 @@
 - [ ] 改了跨层依赖 ⇒ `pnpm desktop-boundary-check` 跑过
 - [ ] 改了公开文档 ⇒ 人工核对命令与路径
 
-> `pnpm verify` 会跑公开 CI 的 31 道产品契约门；发布认证（`head-cert-check`、`mutate-verify`）只在维护者发布前跑，不在公开 PR 门里。
+> `pnpm verify` 会跑公开 CI 的 32 道产品契约门；发布认证（`head-cert-check`、`mutate-verify`）只在维护者发布前跑，不在公开 PR 门里。
 
 ## 纪律自检
 

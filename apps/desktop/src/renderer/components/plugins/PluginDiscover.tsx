@@ -108,7 +108,8 @@ export interface PluginDiscoverProps {
 export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
   const catalog = props.state.catalog;
   const entries = catalog.catalog?.entries ?? [];
-  const stale = catalog.origin === "cache" || catalog.stale;
+  const bundled = catalog.origin === "bundle";
+  const stale = catalog.stale || (catalog.origin === "cache" && !bundled);
   const [uninstall, setUninstall] = useState<PluginRowView | null>(null);
   const renderRow = (row: PluginRowView): React.JSX.Element => (
     <DiscoverRow
@@ -167,10 +168,16 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
 
   return (
     <section className="plugin-discover" data-catalog-state={stale ? "stale" : "live"}>
+      {bundled && !stale && (
+        <div className="plugin-cache-banner" role="status">
+          <span>随包目录</span>
+          <span>离线签名快照；配置官方在线目录后将自动切换</span>
+        </div>
+      )}
       {stale && (
         <div className="plugin-cache-banner" role="status">
           <WifiOff size={15} aria-hidden="true" />
-          <span>离线缓存</span>
+          <span>{bundled ? "随包目录已过期" : "离线缓存"}</span>
           {catalog.fetchedAt !== null && <time dateTime={catalog.fetchedAt}>{new Date(catalog.fetchedAt).toLocaleString("zh-CN")}</time>}
         </div>
       )}

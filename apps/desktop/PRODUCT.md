@@ -53,10 +53,11 @@ Cairn keeps the agent's execution, extensions, and long-term knowledge local-fir
 ## Evidence on Hand
 
 - Real plugin runtime snapshots provide loaded plugin scope, trust, capabilities, MCP state, warnings, and errors.
-- The backend provides a signed catalog reader, catalog cache states, install jobs, content inspection, fingerprint checks, registry state, enable/disable, and uninstall.
+- The backend provides a signed catalog reader, a verified bundled catalog, catalog cache states, install jobs, content inspection, fingerprint checks, registry state, enable/disable, and uninstall.
+- The desktop now includes a dismissible first-run guide and three ordinary-user task starts (showcase page, lightweight tool, modify an existing project). Neither sends a task without the user.
 - Existing Electron smoke and screenshot scripts exercise the actual renderer.
 - There is no production marketplace analytics, rating, review, or download data. The interface must omit those claims.
-- The official catalog URL and production signing keys remain environment-configured until release infrastructure is completed.
+- The official catalog URL and production signing keys remain environment-configured until release infrastructure is completed. A verified bundled catalog is available offline as a signed snapshot.
 
 ## Product Principles
 

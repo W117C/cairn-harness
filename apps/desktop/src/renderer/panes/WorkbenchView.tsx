@@ -47,6 +47,7 @@ import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
 import { ProviderBanner } from "../components/ProviderBanner";
 import { QuickStarts } from "../components/QuickStarts";
+import { StartSurface } from "./StartSurface";
 import { QueueDock } from "./QueueDock";
 import { todoProjection } from "../derived/todo";
 import { SessionLogDialog } from "../components/SessionLogDialog";
@@ -538,12 +539,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             <div className="zone-stream">
               <div>
                 {lastError !== null && (
-                <ErrorStrip
-                  message={lastError}
-                  onDismiss={clearLastError}
-                  {...(activeId !== null ? { onViewLog: () => { setLogTarget(activeId); } } : {})}
-                />
-              )}
+                  <ErrorStrip
+                    message={lastError}
+                    onDismiss={clearLastError}
+                    {...(activeId !== null ? { onViewLog: () => { setLogTarget(activeId); } } : {})}
+                  />
+                )}
                 {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
                 {/* 未配置模型服务的空屏横幅（2026-10-18）：发送前就说清楚，别等错误行。 */}
                 {providerOk === false && (
@@ -936,12 +937,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             /* 空屏下半区（P2-1）：建议行（点击=填入输入框不发送）；
                .empty-tail 是 .main 的直接弹性子女——把整组构图托到视觉中心偏上。 */
             <>
-              <QuickStarts
-                items={emptyData?.quickStarts ?? []}
-                firstRunSub={STR.empty.firstRunSub}
-                onPick={(t) => { injectText(t); }}
+              <StartSurface
+                providerOk={providerOk}
+                activeWorkspace={activeWorkspace}
+                hasProjectTemplates={templates.length > 0}
+                quickStarts={emptyData?.quickStarts ?? []}
+                injectText={injectText}
+                setSettingsSection={setSettingsSection}
+                setSettingsOpen={setSettingsOpen}
+                setNewProjectOpen={setNewProjectOpen}
+                onError={setLastError}
               />
-              <div className="empty-tail" aria-hidden="true" />
             </>
           )}
         </main>
@@ -1146,6 +1152,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             onClose={() => setSettingsOpen(false)}
             {...(settingsSection !== undefined ? { initialSection: settingsSection } : {})}
             onSettingsSaved={() => {
+              window.dispatchEvent(new Event("cairn:settings-changed"));
               void refreshProviderInfo();
               void refreshProviderKeys();
               // 设置页那条路也要给出「换档之后发生了什么」：与 Composer 档位菜单同一句口径

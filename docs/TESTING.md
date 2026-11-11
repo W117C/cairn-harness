@@ -14,7 +14,7 @@ pnpm verify              # 公开 CI 的 L1 全套（类型 + 核心/桌面测�
 
 | 层级 | 跑什么 | 何时跑 |
 |---|---|---|
-| **L1 · 公开契约** | `PUBLIC_GATES`：类型、核心/桌面测试、权限/沙箱、安全、回放、会话语义等 31 项 | 每个 PR / push，`pnpm verify` |
+| **L1 · 公开契约** | `PUBLIC_GATES`：类型、核心/桌面测试、插件目录验签、权限/沙箱、安全、回放、会话语义等 32 项 | 每个 PR / push，`pnpm verify` |
 | **L2 · 发布认证** | `head-cert-check`、`mutate-verify`、`mutate-needles-check`、`head-import-check`、`bench-judge-spec-check`、`gym-check` | 维护者发布前或夜跑，不阻塞公开 PR |
 | **L3 · 历史审计** | 内部文档台账、历史证据与体积审计 | 私有审计仓，不随公开仓库分发 |
 

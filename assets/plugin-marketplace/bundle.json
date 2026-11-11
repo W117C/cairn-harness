@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "revision": "2026-11-11.1",
+  "fetchedAt": "2026-11-11T00:00:00.000Z",
+  "packages": {
+    "cairn-starter": "packages/cairn-starter-1.0.0.tgz"
+  }
+}

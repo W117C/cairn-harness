@@ -120,7 +120,7 @@ describe("空屏（App 源文哨兵 · P2-1）", () => {
 
   it("建议点击=填入不发送：onPick 注入 injectedText，不是 send", () => {
     // 2026-10-19：走 injectText（带 seq），同一段建议连点两次也能重新填入。
-    expect(appSrc).toContain("onPick={(t) => { injectText(t); }}");
+    expect(appSrc).toMatch(/onPick=\{\(t\) => \{ (?:props\.)?injectText\(t\);/u);
     const at = appSrc.indexOf("onPick={(t) =>");
     expect(at).toBeGreaterThan(-1);
     expect(appSrc.slice(at, at + 120)).not.toContain("send(");

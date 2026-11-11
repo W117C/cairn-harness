@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "keyId": "cairn-seed-2026-11",
+  "revision": "2026-11-11.1",
+  "generatedAt": "2026-11-11T00:00:00.000Z",
+  "expiresAt": "2099-01-01T00:00:00.000Z",
+  "packageHosts": ["github.com"],
+  "repositoryBaseUrl": "https://github.com/W117C/cairn-harness",
+  "packageBaseUrl": "https://github.com/W117C/cairn-harness/releases/download",
+  "shelves": [
+    { "id": "starter", "title": "入门", "entryIds": ["cairn-starter"] }
+  ],
+  "plugins": [
+    {
+      "id": "cairn-starter",
+      "name": "Cairn 入门",
+      "summary": "一支声明式入门技能：说明插件能力边界，并帮助写出清晰可验证的首个任务。",
+      "author": "Cairn",
+      "license": "AGPL-3.0-only",
+      "directory": "plugins/cairn-starter",
+      "publishedAt": "2026-11-11T00:00:00.000Z",
+      "permissions": [],
+      "minAppVersion": "0.2.0"
+    }
+  ]
+}

@@ -14,6 +14,9 @@
 
 ### 新增
 
+- **插件市场发布链**：第一方声明式插件源码、可复现 `.tgz` 打包、真实能力扫描、Ed25519 签名目录、随包离线目录与离线安装解析器；新增 `pnpm plugin-marketplace:build` / `pnpm plugin-marketplace:verify` 和 [`docs/plugin-marketplace.md`](docs/plugin-marketplace.md)。在线目录仍由环境变量覆盖，私钥不入库。
+- **首次使用入口**：空屏新增可跳过、可重跑的非阻断四步引导；沿用既有设置持久化，不接管主区、不自动发送任务。
+- **普通用户任务模板**：按 ADR 0004 提供「做展示网页 / 做轻量工具 / 改已有项目」三类可点击起点；点击只填入输入框，发送前可修改。
 - **仓库治理面**：贡献指南 [`CONTRIBUTING.md`](CONTRIBUTING.md)（四层文档怎么落、改了什么跑哪些门、
   提交面纪律、PR 自检清单）、行为准则 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)、
   安全策略 [`SECURITY.md`](SECURITY.md)（私密报告通道、支持范围表、响应口径）、
@@ -33,6 +36,7 @@
 - **仓库面**：公开树移除内部证据、台账与历史研究材料；公开 CI 改为 `pnpm verify`（31 道产品契约门）。
 - **首次启动**：桌面空屏恢复 `firstRunSub` 说明，首次打开能看到产品用途。
 - **CI 最小权限**：`verify` 工作流由默认写权限收紧为 `contents: read`。
+- **公开契约门**：`PUBLIC_GATES` 增加随包插件目录验签（31 → 32 道），目录、包、签名与来源定义漂移会挡住 PR。
 - **CI 并发组**：`verify` 按 `workflow + ref` 分组，同一 ref 上**被取代**的旧趟被取消，
   最新那趟仍跑完并给出读数。连续推送时不再叠出多趟并行——省的是计费分钟，判读口径不变。
 - **默认分支更名**：`zcode` → `main`（`zcode` 作为默认分支名非常规，且落后活跃线）。

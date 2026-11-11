@@ -1,6 +1,8 @@
 /**
  * §13 七组设置项 → 向导步号与入口说明（覆盖清单；缺组 = `tests/onboarding-groups.test.ts` 红）。
  *
+ * 2026-11-11 起，空屏的非阻断四步引导复用 ONBOARDING_GROUPS 作为设置覆盖面索引；
+ * 引导步骤本体是 derived/onboarding.ts 的纯投影，不在这里复制第二份事实。
  * 从 `src/renderer/onboarding.tsx`（已删，`69fbb0d`）抽出来的**纯数据**部分。
  * 原文件是 React 组件 + shadcn 渲染整份向导；本模块只承载"七组覆盖面"这一规范。
  *

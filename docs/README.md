@@ -10,6 +10,7 @@ Cairn 是一个可重放的 AI 编码 agent：事件溯源内核 + CLI + macOS �
 | 安装、第一次任务、命令参数 | [`../README.md`](../README.md) |
 | 桌面预览包的构建、校验与首次打开 | [`desktop-preview.md`](desktop-preview.md) / [`macos-trial.md`](macos-trial.md) |
 | 架构与符号索引 | [`CODE-WIKI.md`](CODE-WIKI.md) |
+| 插件市场目录、签名与发布 | [`plugin-marketplace.md`](plugin-marketplace.md) |
 | 路线与非目标 | [`ROADMAP.md`](ROADMAP.md) |
 | 测试与验证分层 | [`TESTING.md`](TESTING.md) |
 | 架构决策记录 | [`adr/`](adr/) |

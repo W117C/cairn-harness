@@ -85,7 +85,7 @@ export interface PluginInstallJobManagerOptions {
   readonly now?: () => number;
   readonly onJobUpdate?: (job: PluginInstallJob) => void;
   readonly currentAppVersion?: string;
-  readonly catalogRevision?: string;
+  readonly catalogRevision?: string | (() => Promise<string>);
   readonly beforeCommit?: () => Promise<void> | void;
   readonly sourceResolver?: PluginSourceResolver;
   readonly loadCatalogEntry?: (entryId: string) => Promise<MarketplaceEntry>;
@@ -205,7 +205,7 @@ export class PluginInstallJobManager {
   private readonly now: () => number;
   private readonly onJobUpdate: ((job: PluginInstallJob) => void) | undefined;
   private readonly currentAppVersion: string | undefined;
-  private readonly catalogRevision: string;
+  private readonly catalogRevision: string | (() => Promise<string>);
   private readonly beforeCommit: (() => Promise<void> | void) | undefined;
   private readonly sourceResolver: PluginSourceResolver | undefined;
   private readonly loadCatalogEntry: ((entryId: string) => Promise<MarketplaceEntry>) | undefined;
@@ -328,7 +328,12 @@ export class PluginInstallJobManager {
     }
   }
 
+  private async revisionOf(): Promise<string> {
+    return typeof this.catalogRevision === "function" ? await this.catalogRevision() : this.catalogRevision;
+  }
+
   private async resolveSource(job: InternalJob): Promise<ResolvedPluginStage> {
+    const revision = await this.revisionOf();
     if (this.sourceResolver !== undefined) {
       const resolved = await this.sourceResolver.resolve(job.request, {
         stageDir: job.stageDir,
@@ -338,7 +343,7 @@ export class PluginInstallJobManager {
       return {
         ...resolved,
         source: resolved.source.kind === "catalog"
-          ? { ...resolved.source, revision: resolved.source.revision || this.catalogRevision }
+          ? { ...resolved.source, revision: resolved.source.revision || revision }
           : resolved.source,
         expected: {
           name: job.catalogEntry.id,
@@ -368,7 +373,7 @@ export class PluginInstallJobManager {
           catalogId: "cairn",
           entryId: entry.id,
           sourceUrl: entry.sourceUrl,
-          revision: this.catalogRevision,
+          revision,
         },
         packageSha256: entry.sha256,
         expected: {
