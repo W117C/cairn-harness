@@ -88,6 +88,7 @@ export class ApprovalsChainsSupervise {
   }
   /** worker 终态等待（sequencer 逐环同步点；finishInner 解析）。 */
   private readonly terminalWaiters = new Map<string, Array<(r: { status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }) => void>>();
+  private readonly joinWaiters = new Set<() => void>();
 
   constructor(private readonly deps: ApprovalsChainsSuperviseDeps) {}
 
@@ -781,10 +782,15 @@ export class ApprovalsChainsSupervise {
   }
 
   resolveTerminalWaiters(agentId: string, status: "done" | "failed" | "cancelled", result: Extract<AgentEvent, { type: "agent_result" }> | null): void {
+    this.notifyJoinWaiters();
     const list = this.terminalWaiters.get(agentId);
     if (!list) return;
     this.terminalWaiters.delete(agentId);
     for (const fn of list) fn({ status, result });
+  }
+
+  notifyJoinWaiters(): void {
+    for (const ready of this.joinWaiters) ready();
   }
 
   /** W1a 收队：等一批 worker 到终态。**不新增事件类型**——父模型看到的就是一条普通 tool_result。
@@ -808,30 +814,41 @@ export class ApprovalsChainsSupervise {
         return { agentId: id, status: "unknown" as const, task: "", report: "未派生过该 agent_id（问错了名字）", usage: { inputTokens: 0, outputTokens: 0 }, spent: null };
       }
       const status = !w.terminalResolved
-        ? "running" as const
+        ? w.partialReport !== undefined ? "waiting_input" as const : "running" as const
         : w.terminalStatus === "failed" ? "failed" as const
           : w.terminalStatus === "cancelled" ? "cancelled" as const
             : "done" as const;
-      return { agentId: id, status, task: w.task, report: w.lastResult?.summary ?? "", usage: { ...w.usage }, spent: spentUsdFor(w.price, w.usage) };
+      return { agentId: id, status, task: w.task, report: w.lastResult?.summary ?? w.partialReport ?? "", usage: { ...w.usage }, spent: spentUsdFor(w.price, w.usage) };
     });
 
+    const ready = (id: string): boolean => {
+      const worker = this.deps.workers.get(id);
+      return worker?.terminalResolved === true || worker?.partialReport !== undefined;
+    };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
+    let onReady!: () => void;
     const racers: Promise<"done" | "timeout" | "cancelled">[] = [
-      Promise.all(known.map((id) => this.waitForAgentTerminal(id))).then(() => "done" as const),
+      new Promise<"done">((resolve) => {
+        onReady = () => { if (known.every(ready)) resolve("done"); };
+        this.joinWaiters.add(onReady);
+        onReady();
+      }),
       new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), timeoutMs); timer.unref?.(); }),
     ];
     if (signal) {
       racers.push(new Promise<"cancelled">((resolve) => {
         onAbort = () => resolve("cancelled");
-        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
       }));
     }
     const outcome = await Promise.race(racers);
+    this.joinWaiters.delete(onReady);
     if (timer !== undefined) clearTimeout(timer);
     if (onAbort !== undefined && signal !== undefined) signal.removeEventListener("abort", onAbort);
 
-    const settled = known.filter((id) => this.deps.workers.get(id)?.terminalResolved === true);
+    const settled = known.filter(ready);
     const unsettled = known.filter((id) => !settled.includes(id));
     const shaped = shapeJoinRows([...snapshot(settled), ...snapshot(unsettled), ...snapshot(unknown)]);
     return {

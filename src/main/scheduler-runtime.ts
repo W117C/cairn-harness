@@ -281,6 +281,7 @@ export function installAutomationTools(): void {
       const tasks = scheduler!.list().map((t) => ({
         id: t.id, name: t.name, kind: t.schedule.kind, timeZone: t.timeZone,
         permissionTier: t.permissionTier, catchUp: t.catchUp, enabled: t.enabled, nextRunAt: t.nextRunAt,
+        maxConcurrent: t.maxConcurrent ?? 1, jitterSec: t.jitterSec ?? 0, overlap: t.overlap ?? "skip",
       }));
       return { ok: true, output: JSON.stringify(tasks, null, 2) };
     },

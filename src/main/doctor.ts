@@ -151,10 +151,11 @@ export interface TrustFaceFacts {
   entries: { trusted: number; declined: number } | null;
 }
 
-/** 用户数据面（设置文件 / 会话元数据）的三态：缺席不是病，读不出要报。 */
+/** 用户数据面（设置文件 / 会话元数据）的装载结果。 */
 export type DoctorFileFace =
   | { kind: "absent"; path: string }
   | { kind: "ok"; path: string }
+  | { kind: "warning"; path: string; message: string }
   | { kind: "broken"; path: string; message: string };
 
 export interface DoctorFacts {
@@ -258,6 +259,7 @@ function fileFaceCheck(
   if (face.kind === "broken") {
     return { id, ok: false, fatal: false, detail: copy.broken(face), hint: copy.hint };
   }
+  if (face.kind === "warning") return { id, ok: true, fatal: false, detail: face.message };
   return { id, ok: true, fatal: false, detail: face.kind === "ok" ? copy.ok : copy.absent };
 }
 
@@ -266,7 +268,9 @@ async function readSettingsFace(path: string): Promise<DoctorFileFace> {
   const store = new SettingsStore(path);
   await store.get();
   const issue = store.loadIssue();
-  return issue === null ? { kind: "ok", path } : { kind: "broken", path, message: issue.message };
+  if (issue === null) return { kind: "ok", path };
+  const kind = issue.kind === "unknown-keys" || issue.kind === "future-version" ? "warning" : "broken";
+  return { kind, path, message: issue.message };
 }
 
 /** 会话元数据：与桌面列表同一个仓库判定（list() 抛 = 坏档）；缺文件 = 还没建会话。

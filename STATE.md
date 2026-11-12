@@ -1,31 +1,48 @@
 # Cairn / DSH —— 现态
 
-rev: f57fe7decef08831f15038ea4ca8c6d307b84997
+rev: ccf35864849f02fb7b0295effc532725c4479229
 
-核对日期：2026-11-07（Asia/Shanghai）。`rev` 是已推送的开发基线，不表示已合入 `main` 或完成发布认证。
-仓库与分支的现役入口是[仓库状态与分支](docs/REPOSITORY-STATUS.md)；测量和历史证据放在 `outputs/`、`PROGRESS.md` 与 `archive/`，本页只写状态与下一步。
+核对日期：2026-11-08（Asia/Shanghai）。`rev` 是本轮开工时的干净基线（第 1039 页十批切分提交后的 tip）；
+本轮（第 1041 页）与其后第 1042 / 1043 / 1044 / 1045 / 1046 / 1047 / 1048 / 1049 / 1050 / 1051 / 1052 / 1053 / 1054 / 1055 / 1056 / 1057 页改动均**未提交**，在工作树。仓库与分支的现役入口是[仓库状态与分支](docs/REPOSITORY-STATUS.md)；
+测量与历史证据放在 `outputs/`、`PROGRESS.md` 与 `archive/`，本页只写状态与下一步。
 
 ## 当前工作
 
-- 开发分支 `fix/spec-summary-double-count` 有尚未推送的本地提交。共享工作树当前**不干净**：含此前设置面批次、点击蓝框修复、桌面/内核审计批次以及本次 **AGI 级系统提示词与工具规格全面演进批次**（全域对齐科学假设、全景架构保护与最小影响面、工具说明书工业级 SOTA 升维、行动优先解码与局部受阻自包含推进、认知诚实与信息经济，覆盖基座、会话工具规格、子代理、辅助对话、长程压缩、续跑导引、安全审查与编排），全部判卷、门禁与 typecheck 已过，未提交。
-- 2026-11-05 系统提示词全英文 SOTA 与天枢 CVM 认知体系批次（第 1030、1031、1032、1033 页）：基于全球前沿 SOTA 正典、GitHub 开源项目 `huiliyi37/Tianshu-harness`（天枢，认知虚拟机 CVM 架构）与 `deepseek-ai/deepseek-harness`（DeepSeek 官方 dsh），全面将系统提示词体系升级为 100% 纯英文标准。提炼并注入 Prefix-Cache-First 提示词装配机制（首段静态提示词冻结自洽，4,899B < 5,000B）、TaskContract（任务契约）与防认知锚点塌缩（Anti-Anchor-Collapse）、交付与证据分离、科学假设因果溯源与特异性红绿实验、禁绝掩盖式防御（禁止 ?. / 伪默认值 / 空 catch 吞异常掩盖病灶）、架构守恒与手术刀精度。涵盖主基座、只读/可写 worker、旁路 sidechat、上下文压缩摘要（/compact 模板）、任务验收契约信封（acceptance-contract）、代码安全审查 llm-review 与智能补全 suggest-next。全部核心测试套件、`prompt-surface-check`（dead 0 / odd 0）、10 处变异针脚（100% 完好）、根 `typecheck` 与 `docs-check` 100% 全绿。
-- 2026-11-05 审计批次：56 条 findings 已由三组只读核验复核；本批落地桌面 12 条、内核 11 条，另有 6 条在核验时已有工作树修复。权限/沙箱项（`#43–#49`）与性能/架构项延后，`#36` 受冻结语料约束。证据在 `outputs/desktop-core-audit-2026-11-05/`。
-- 2026-11-06 zcode 收口批次（第 1036 页）：工具层补齐 worker `git_read` 三面同源与浏览器驾驶三件的权限/规格/实测；编排层落地 verify surface 与预测压缩取消、worker diff 失败 fail-visible、runAgent 异常收队、事件驱动 `waitAll`、B9 跨轮增量投影，并拆出 `worker-finish.ts` / `worker-runtime.ts`。桌面端重建 dist、新增可复跑设计画廊，产出 41 张唯一截图、拼图、`checks.json` 与 22 条分组问题清单；loop 质量档 A/B 与新增纯判据执行路径已落地。全量 core `654 文件 / 7909 条`、桌面 `331 文件 / 2280 条`、根 typecheck、tools-check、docs-check 均在工作树现跑全绿；未提交。
-- 2026-11-07 桌面端设计集中修复（第 1037 页）：按第 1036 页 22 条问题清单统一 GateSlot 三卡骨架与语义 token、目的地页 chips/语义分组/空态密度、设置三档模板与警示语义、暗色表面与证据块、960/1200 容器断点、固定问候与低样本图表退化。重建 dist；主画廊与设计画廊均复跑通过（`shots=41 / unique=41 / duplicates=0 / misses=0 / pageErrors=0`）；全量桌面 `331 文件 / 2284 条`、core `654 文件 / 7909 条`、根 typecheck、docs-check、renderer-layer-check、desktop-boundary-check、gate-check、prompt-surface-check、tools-check 均在工作树现跑全绿。假 API 截图不代替真机 dev 验收；未跑 `pnpm gates` / `head-cert-check` / `mutate-verify`，未提交、未推送。
-- 开发线与 `origin/main` 已分叉，且双方各有对方没有的提交。直接把开发线合进主线会在锁文件、CI 配置与核心源文件上撞冲突，必须先做集成。
+- 桌面端对标 Codex / Claude 的持续优化按批推进（业主长期执行令）。第 1041 页在工作树：
+  阅读列宽收进 `.main` 的 `--col-max` 单源（修第 1037 页容器断点漏收首页 hero 造成的 48px 列宽锯齿；
+  八处列宽 + 回到底部锚点同读）；气沟同页收进 `.main` 的 `--reading-pad-x`（窄窗 880 内容左缘对齐）；
+  品牌标同屏一处（侧栏 brandline 可见时工具栏中栏留空，收起/专注/目的地页补位，单一 `chatSidebarVisible` 判据）；
+  `layout-smoke` 四条因产品演进而恒红的检查逐条归因改钉（概览 Tab 下架、设置入口迁轨底账户菜单），
+  并新增列宽/气沟/品牌几何检查。判卷与读数见该页；不重复抄数。
+- 第 1042–1057 页为工作树连续批次：QoderCN 失败回合续修（zcode 对标 → 输出不闪 → 思考体边缘渐隐 → 多视口靶面走查 → 等待占位入场 → 参考端对照收敛 → 三卡自证 + 空态承接 → Tab 键盘陷阱 → 双轴缩放命中区 → 窗口拉窄跳一下 → 可看的方向样板 → A/B 轻度落地 → 第二批样板 → 首页四路线 → ④落地 → 业主否决撤回）。各页病因、判卷读数与边界见 `PROGRESS.md` 对应页，本页不重复抄数。
+- 最新状态：第 1042–1050 页批次（细节见 `PROGRESS.md`）全量绿。**第 1051 页**修窗口拉窄跳（760 侧栏瞬切复用收起过渡）。**第 1052 页**新协作方式（先说影响 + 效果 + 给可看样板）落地。**第 1053 页**业主裁 A/B 轻度已落地并保留。**第 1054 页**第二批样板 C（顶栏）/ D（消息疏密）待选；设置页三档与滚动跟随经核已落地。**第 1055 页**首页四种风格路线四宫格。**第 1056 页**业主选 ④ 曾落地（含修 vendor 压过导致的焦点环错位），**第 1057 页业主看后说「不如以前的好看」⇒ 立即整体回退**：删 ④ 的 5 条暗色规则与专属判卷，真机 computed 与像素双证回到 ① 现在（建议行 29.4 / 输入卡 50.0 逐值一致），亮色不变；样板与 C/D 全部保留可再选。全量回到 **343 文件 / 2375 条全绿**、typecheck / layer / boundary / docs 全绿。待裁决：正式未决两条、四选一剩余项 / C/D、Tab 倒跳、是否连 A/B 轻度一起撤、提交与 dev→main 集成。未提交。
+- 共享工作树除本轮改动外无其他会话在飞改动；本轮不替任何他笔背书。
+- 开发线与 `origin/main` 已分叉且双方各有对方没有的提交；直接合主线会在锁文件、CI 配置与核心源文件撞冲突，
+  必须先做集成（见下一步）。
 
 ## 代码入口
 
 - core 在 `src/`，应用服务在 electron-free 的 `src/main/`；desktop 在 `apps/desktop/`，依赖方向与 IPC 规则见 `AGENTS.md`。
-- 系统提示词体系集中在 `src/agent/system-prompt.ts`、`src/agent/worker-prompt.ts`、`src/agent/sidechat.ts`、`src/agent/compaction.ts`、`src/agent/security/llm-review.ts`、`src/orchestration/local-backend.ts`、`src/main/suggest-next.ts`。
+- 桌面视觉契约在 `apps/desktop/design/desktop-design-spec.md`（§4.9 竞品对照册、§4.10 层级与动效、§9 目验修订）；
+  列宽/气沟单源与品牌补位的机器判卷在 `apps/desktop/tests/column-single-source.test.ts`、
+  `app-toolbar-brand.test.tsx` 与 `quick-starts-ui.test.tsx`，几何证据在 `apps/desktop/scripts/layout-smoke.cjs`。
 - 符号和稳定契约见 [CODE-WIKI](docs/CODE-WIKI.md)；功能使用见 `README.md`。
+
+## 未决（待业主裁，登记不动）
+
+- 助手行 fluid stop 的作用层级：现作用于整行 `margin-right`，代码块/表格/交付卡右缘比输入卡内缩一截；
+  上游 CDS 对 Card/Table/FileDiff 把 stop 重置 0（只给 prose 留右白）。反转第 862 页「四段同右缘」裁决需拍板。
+- 设置页分段控件选中态的强调色边界（「中性用色」与「焦点环=强调色域」两条裁决的交界），第 910 页登记未动。
 
 ## 下一步
 
-- 在隔离工作区做 dev → main 集成：先解 `pnpm-lock.yaml`、`package.json` 与 `.github/workflows`，再按 `src/main`、`src/agent`、`apps/desktop` 三组逐个核对，保留双方功能。
+- 第 1041 / 1042 / 1043 / 1044 / 1045 / 1046 / 1047 / 1048 / 1049 / 1050 / 1051 / 1052 / 1053 / 1054 / 1055 / 1056 / 1057 页收尾链跑完后按业主裁决决定是否提交；提交前 `gates` / `head-cert` / `mutate-verify` 不引用为本轮证据。
+- 在隔离工作区做 dev → main 集成：先解 `pnpm-lock.yaml`、`package.json` 与 `.github/workflows`，
+  再按 `src/main`、`src/agent`、`apps/desktop` 三组逐个核对，保留双方功能。
 - 集成分支的判据：两套套件 + 根 typecheck + `docs-check`；任一项红不进 `main`。
 
 ## 验证与交付边界
 
-- 本轮落库证明的是当时工作树与合并后 HEAD 的套件读数；`pnpm gates`、`head-cert-check`、`mutate-verify` 未跑，历史认证不转移到新提交。
-- 远端 CI 以本次推送产生的运行结果为准，不用历史运行推断当前提交。
+- 本轮证据覆盖**工作树**（桌面全量与离屏几何冒烟现跑）；`pnpm gates` / `head-cert-check` / `mutate-verify`
+  量的是提交，未提交前不引用。
+- 离屏假 API 截图与几何读数证明版式与状态属性；真机观感（字体渲染、拖拽、Radix 菜单手感）归业主目验。

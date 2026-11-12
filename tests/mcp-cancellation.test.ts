@@ -27,7 +27,7 @@ async function setup(handler: (args: Record<string, unknown>, signal: AbortSigna
   await server.connect(serverTransport);
   const manager = new McpManager(async () => ({ client, transport }), 1000, timeout);
   sessions.push({ manager, server });
-  const connected = await manager.connect("cancel", "local", { type: "http", url: "http://unused.invalid" });
+  const connected = await manager.connect("cancel", "local", { command: "node" });
   expect(connected.ok).toBe(true);
   return { manager, server, client, transport, info: connected.tools[0]! };
 }

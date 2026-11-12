@@ -15,6 +15,7 @@ import type { GlmToolSpec } from "../providers/glm";
 /** 模型可申报的字段（`createdAt/updatedAt/nextRunAt` 由调度器写；`id` 只在改/删/触发时由模型给）。 */
 export const AUTOMATION_MODEL_FIELDS = [
   "name", "prompt", "schedule", "timeZone", "permissionTier", "model", "catchUp", "enabled",
+  "maxConcurrent", "jitterSec", "overlap",
 ] as const;
 export type AutomationModelField = (typeof AUTOMATION_MODEL_FIELDS)[number];
 
@@ -33,24 +34,23 @@ export const AUTOMATION_TOOLS = [
 export const AUTOMATION_TOOL_NAMES: readonly string[] = AUTOMATION_TOOLS.map((t) => t.name);
 
 const SCHEDULE_DOC =
-  "触发规则，kind 只接受 " + AUTOMATION_SCHEDULE_KINDS.join("/") + "；每个 kind 只带自己那一个附带字段：" +
-  "once+at(ISO) / interval+everyMinutes(≥5) / daily+time(HH:mm) / weekly+weekdays(0-6)+time";
+  "kind=" + AUTOMATION_SCHEDULE_KINDS.join("/") + "：" +
+  "once+at(ISO), interval+everyMinutes(≥5), daily+time(HH:mm), weekly+weekdays(0-6)+time";
 
 const FIELD_DOC: Record<string, { type: string; description: string }> = {
-  id: { type: "string", description: "任务 id（ulid，create 的回执里有）" },
-  name: { type: "string", description: "任务名（会作会话标题，禁路径分隔符与 ·）" },
-  prompt: { type: "string", description: "触发时投给 agent 的任务书，非空 ≤4000 字符" },
+  id: { type: "string", description: "任务 id，见 list" },
+  name: { type: "string", description: "任务名，禁路径分隔符及 ·" },
+  prompt: { type: "string", description: "运行提示词，1–4000 字符" },
   schedule: { type: "object", description: SCHEDULE_DOC },
-  timeZone: { type: "string", description: "IANA 时区，缺省系统时区" },
-  permissionTier: { type: "string", description: "那一跑的权限档：read-only / workspace-write / danger-full-access" },
-  model: { type: "string", description: "指定模型，缺省全局默认" },
-  catchUp: { type: "string", description: "错过触发点：latest 补最近一次 / skip 跳过" },
-  enabled: { type: "boolean", description: "是否启用，缺省 true" },
+  timeZone: { type: "string", description: "IANA 时区" },
+  permissionTier: { type: "string", description: "read-only/workspace-write/danger-full-access" },
+  model: { type: "string", description: "模型" },
+  catchUp: { type: "string", description: "错过：latest 补最近一拍，skip 跳过" },
+  enabled: { type: "boolean", description: "启用" },
+  maxConcurrent: { type: "integer", description: "单任务运行与排队总上限 1–8" },
+  jitterSec: { type: "integer", description: "定时随机延迟上限 0–600 秒" },
+  overlap: { type: "string", description: "skip 丢拍，bufferOne 留最新一拍" },
 };
-
-// 无人值守那句只说一次（进 create，模型第一次遇到这件事的地方）；update 指回它。
-// 同一段话在两个工具里各抄一遍 = 两处必漂，而且白付一份字节。
-const UNATTENDED = "触发时是无人值守跑的：那一跑里所有审批自动拒绝（fail-closed），permissionTier 越高越可能什么也干不成。";
 
 /** 交给 `gateToolSpecs` 拼接的五份规格（顺序即 AUTOMATION_TOOLS 的声明序）。 */
 export function automationToolSpecs(): GlmToolSpec[] {
@@ -71,16 +71,14 @@ export function automationToolSpecs(): GlmToolSpec[] {
 function automationDescription(name: string): string {
   switch (name) {
     case "automation_create":
-      return "新建定时任务（周期或一次性）。" +
-        "何时用：用户要求以后自动重复做某件事。" + UNATTENDED;
+      return "新建定时任务。触发后无人值守，自动拒绝所有审批。";
     case "automation_update":
-      return "按 id 改一个定时任务（只改你申报的字段，其余保留；无人值守口径同 create）。" +
-        "改前先 automation_list 拿准 id。";
+      return "按 id 更新任务，省略字段保留。";
     case "automation_delete":
-      return "按 id 删除定时任务（不可撤销；只是暂时不想跑就用 update 的 enabled:false，别删）。";
+      return "按 id 删除任务。暂停用 enabled:false。";
     case "automation_run_now":
-      return "按 id 立刻手动触发一次（走同一准入管线：去重/并发/重叠闸生效）。";
+      return "按 id 手动触发，遵守去重和并发限制。";
     default:
-      return "列出全部定时任务（id、名称、规则、启用状态、下次触发时间）。";
+      return "列出定时任务。";
   }
 }

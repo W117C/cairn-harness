@@ -19,7 +19,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const config: McpServerConfig = { type: "http", url: "http://unused.invalid" };
+const config: McpServerConfig = { command: "node" };
 
 interface Pair { client: Client; transport: InMemoryTransport }
 

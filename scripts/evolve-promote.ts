@@ -87,7 +87,8 @@ export async function runEvolvePromote(args: readonly string[]): Promise<EvolveP
       return {
         command: "promote",
         workspace,
-        text: "submitted " + result.bundleId + "@" + result.version + "（staging: " + result.stagingDir + "；未安装）",
+        text: "submitted " + result.bundleId + "@" + result.version + "（staging: " + result.stagingDir + "；未安装）"
+          + "\nPareto " + result.pareto.status + "（同批对照 " + result.pareto.compared + "）",
         json: result,
       };
     }

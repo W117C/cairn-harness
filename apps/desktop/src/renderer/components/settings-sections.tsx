@@ -735,6 +735,12 @@ export function SettingsIssueBanner(props: {
   reloading?: boolean;
 }): React.JSX.Element | null {
   if (props.issue === null || props.issue === undefined) return null;
+  let title: string;
+  if (props.issue.kind === "unknown-keys") title = "设置文件中的未知字段已保留。";
+  else if (props.issue.kind === "future-version") title = "设置文件来自更新版本，当前只能读取。";
+  else title = props.onReload === undefined
+    ? "设置文件未生效：当前按缺省设置运行。修好或删除它，再重新打开 Cairn。"
+    : "设置文件未生效：当前按缺省设置运行。修好或删除它，然后点「重新读取」。";
   return (
     <Banner
       tone="warn"
@@ -746,9 +752,7 @@ export function SettingsIssueBanner(props: {
         </>
       }
     >
-      {props.onReload === undefined
-        ? "设置文件未生效：当前按缺省设置运行。修好或删除它，再重新打开 Cairn。"
-        : "设置文件未生效：当前按缺省设置运行。修好或删除它，然后点「重新读取」。"}
+      {title}
       {props.onReload !== undefined && (
         <button
           type="button"

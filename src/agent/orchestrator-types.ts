@@ -132,6 +132,8 @@ export interface WorkerHandle {
   routeTier?: ModelTier;
   routePicked?: string;
   paused: boolean;
+  /** Bounded report available while the live loop waits for another turn allowance. */
+  partialReport?: string;
   pauseWaiters: (() => void)[];
   /** 卡死规则一/二的滑动窗口（action+observation 摘要）。 */
   stuckTurns: StuckTurn[];

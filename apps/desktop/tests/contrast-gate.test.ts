@@ -93,7 +93,6 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
     ".mp-cube",
     ".ap-card-ico",
     ".plugin-mark",
-    "@keyframes md-word-arrive",
   ];
   const CSS_FILES = ["../src/renderer/styles.css", "../src/renderer/components/stream-process.css",
     "../src/renderer/components/composer-plan.css", "../src/renderer/components/session-preview.css",
@@ -117,8 +116,8 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
       }
     }
     expect(offenders, "以原橙作前景的非标记规则：\n" + offenders.join("\n")).toEqual([]);
-    // 动效里用原橙的只许是逐字入场（装饰，不承载状态）
-    expect(keyframeHues, "以原橙作前景的 @keyframes：" + keyframeHues.join(",")).toEqual(["md-word-arrive"]);
+    // 2026-11-09 逐字入场动效撤除：不再有任何 @keyframes 拿原橙当文字前景。
+    expect(keyframeHues, "以原橙作前景的 @keyframes：" + keyframeHues.join(",")).toEqual([]);
   });
 
   it("前景档被真实使用（不是加了个死令牌）", () => {
@@ -217,15 +216,13 @@ describe("运行黄的前景档（--color-run-ink）", () => {
       .map((m) => m[1].trim().replace(/\s+/g, " "));
     expect(fills.sort()).toEqual([
       ".dot.running",
-      ".tb-demo-dot",
     ].sort());
   });
 
   it("从未发出的类名不许留在样式里（.home-banner-demo 属横幅旧形制残留）", () => {
     const css = read("../src/renderer/styles.css");
     expect(css).not.toContain("home-banner-demo");
-    // 反向：真在用的横幅类名与标题栏演示胶囊都还在（不是把整族误删）。
+    // 反向：真在用的横幅类名还在（不是把整族误删）。
     expect(css).toContain(".home-banner ");
-    expect(css).toContain(".tb-demo-dot");
   });
 });

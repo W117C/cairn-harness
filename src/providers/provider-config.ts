@@ -13,6 +13,7 @@
 // 本文件是纯逻辑：读文件、发请求、注入环境变量都不在这里（那是接线层的事）。判卷直接喂 JSON。
 
 import { isIP } from "node:net";
+import { expandEnvRefs, hasEnvRef } from "../env-refs";
 import { MODEL_ID_RE, PROVIDER_ID_RE, RESERVED_PROVIDER_IDS } from "./provider-identifiers";
 export { isValidModelId, RESERVED_PROVIDER_IDS } from "./provider-identifiers";
 import { DEFAULT_MODEL_TABLE, type ModelSpec, type ModelTier } from "./registry";
@@ -62,6 +63,8 @@ export interface CustomProviderConfig {
   /** wire 协议：复用现有三支适配器，不新增第四种。 */
   protocol: DiscoveryProtocol;
   baseURL: string;
+  /** 运行期 baseURL 的来源，保存时用回引用。 */
+  baseURLRef?: string;
   /** 提供 key 的**环境变量名**（如 `DEEPSEEK_API_KEY`）。写值即判错。 */
   apiKeyEnv: string;
   /** 显式放行 http / 私网 / 回环端点（本地模型用）；缺省 false。 */
@@ -97,6 +100,7 @@ export type ParseResult =
   | { ok: false; problems: readonly CustomProviderProblem[] };
 
 const ENV_NAME_RE = /^[A-Z][A-Z0-9_]*$/;
+const BASE_URL_ENV_REF = /^\$\{CAIRN_PROVIDER_URL_[A-Z0-9_]+\}$/;
 const TIERS: readonly ModelTier[] = ["cheap", "standard", "strong"];
 const PRICE_KEYS = ["inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"] as const;
 /** 出现这些字段名 = 用户想把 key 值写进文件。不是「忽略」，是**判错**：
@@ -308,7 +312,7 @@ function parseModel(raw: unknown, where: string, problems: CustomProviderProblem
   };
 }
 
-function parseProvider(raw: unknown, where: string, problems: CustomProviderProblem[]): CustomProviderConfig | undefined {
+function parseProvider(raw: unknown, where: string, problems: CustomProviderProblem[], env: Readonly<Record<string, string | undefined>>): CustomProviderConfig | undefined {
   if (!isRecord(raw)) {
     problems.push({ kind: "shape", where, message: "providers 的每一项必须是对象" });
     return undefined;
@@ -332,19 +336,40 @@ function parseProvider(raw: unknown, where: string, problems: CustomProviderProb
     });
   }
 
-  const baseURL = nonEmpty(raw.baseURL);
+  const baseURLRaw = nonEmpty(raw.baseURL);
   const allowLocal = raw.allowLocalEndpoint === true;
   if (raw.allowLocalEndpoint !== undefined && typeof raw.allowLocalEndpoint !== "boolean") {
     problems.push({ kind: "shape", where: `${where}.allowLocalEndpoint`, message: "allowLocalEndpoint 必须是 true / false" });
   }
-  if (baseURL === undefined) {
+  // 工作区配置可以随仓带入。只允许显式为 Cairn 设置的完整端点变量，禁止拼接环境值。
+  let baseURL: string | undefined = baseURLRaw;
+  let baseURLRef: string | undefined;
+  if (baseURLRaw !== undefined && hasEnvRef(baseURLRaw)) {
+    baseURL = undefined;
+    if (!BASE_URL_ENV_REF.test(baseURLRaw)) {
+      problems.push({
+        kind: "base-url",
+        where: `${where}.baseURL`,
+        message: "baseURL 环境变量引用须使用完整的 ${CAIRN_PROVIDER_URL_NAME}",
+      });
+    } else {
+      const expanded = expandEnvRefs(baseURLRaw, env);
+      baseURL = expanded.missing.length === 0 ? nonEmpty(expanded.value) : undefined;
+      if (baseURL === undefined) {
+        problems.push({ kind: "base-url", where: `${where}.baseURL`, message: `baseURL 环境变量缺失或为空：${baseURLRaw}` });
+      } else {
+        baseURLRef = baseURLRaw;
+      }
+    }
+  }
+  if (baseURLRaw === undefined) {
     problems.push({ kind: "base-url", where: `${where}.baseURL`, message: "baseURL 必填（如 https://api.deepseek.com/v1）" });
-  } else {
+  } else if (baseURL !== undefined) {
     let parsed: URL | undefined;
     try {
       parsed = new URL(baseURL);
     } catch {
-      problems.push({ kind: "base-url", where: `${where}.baseURL`, message: `baseURL 不是合法 URL：${baseURL}` });
+      problems.push({ kind: "base-url", where: `${where}.baseURL`, message: `baseURL 不是合法 URL：${baseURLRaw}` });
     }
     if (parsed !== undefined) {
       const local = isLocalHostname(parsed.hostname);
@@ -401,6 +426,7 @@ function parseProvider(raw: unknown, where: string, problems: CustomProviderProb
     ...(label !== undefined ? { label } : {}),
     protocol: protocol as DiscoveryProtocol,
     baseURL,
+    ...(baseURLRef !== undefined ? { baseURLRef } : {}),
     apiKeyEnv,
     ...(raw.allowLocalEndpoint === true ? { allowLocalEndpoint: true } : {}),
     models,
@@ -411,7 +437,7 @@ function parseProvider(raw: unknown, where: string, problems: CustomProviderProb
  * 解析并校验 `.agent/providers.json` 的内容。
  * **一次收齐所有问题**（不是遇到第一个就返回）：用户改一次配置想看到全部错，不想改一处跑一次。
  */
-export function parseCustomProviders(raw: unknown): ParseResult {
+export function parseCustomProviders(raw: unknown, env: Readonly<Record<string, string | undefined>> = process.env): ParseResult {
   const problems: CustomProviderProblem[] = [];
   if (!isRecord(raw)) {
     return { ok: false, problems: [{ kind: "shape", where: "", message: "配置顶层必须是对象" }] };
@@ -427,7 +453,7 @@ export function parseCustomProviders(raw: unknown): ParseResult {
   } else {
     const seen = new Set<string>();
     providersRaw.forEach((p, i) => {
-      const parsed = parseProvider(p, `providers[${i}]`, problems);
+      const parsed = parseProvider(p, `providers[${i}]`, problems, env);
       if (parsed === undefined) return;
       if (seen.has(parsed.id)) {
         problems.push({ kind: "duplicate", where: `providers[${i}].id`, message: `provider id 重复：${parsed.id}` });

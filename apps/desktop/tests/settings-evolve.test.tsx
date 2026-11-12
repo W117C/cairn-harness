@@ -25,6 +25,8 @@ const report: EvolveReport = {
     duplicates: 0,
     badLines: 0,
     byOutcome: { success: 1, failure: 0, unknown: 1 },
+    byOutcomeSource: { judge: 0, verify: 1, user_feedback: 0, unmeasured: 1 },
+    measuredRate: 0.5,
     byClass: { debug: 2 },
     byVerify: { green: 1, red: 0, none: 1 },
     unknownReasons: { judge: 2, verify: 1, user: 2 },

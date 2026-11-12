@@ -17,7 +17,7 @@ function deferred<T>() {
 const managers: McpManager[] = [];
 const cleanups: (() => Promise<void>)[] = [];
 const dirs: string[] = [];
-const config = { type: "http" as const, url: "http://unused.invalid" };
+const config = { command: "node" };
 function setup(beforeList?: (plugin: string, server: string) => Promise<void>) {
   const pairs: { client: Client; server: Server; transport: InMemoryTransport; close: MockInstance<Client["close"]>; closeClient: () => Promise<void> }[] = [];
   const factory = vi.fn(async (_config, plugin: string, name: string) => {

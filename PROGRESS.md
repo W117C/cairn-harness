@@ -37404,3 +37404,266 @@ Error: 未知主会话 provider: agnes-ai（内置 5 家，或在 .agent/provide
 ### 四、边界
 
 - 未跑 `pnpm gates` / `head-cert-check` / `mutate-verify`；不提交、不推送。
+
+## 2026-11-08 · 第 1041 页：桌面端一屏一条列宽 + 品牌标同屏一处（工作树，未提交）
+
+**入口**：承接 2026-11-07 工作树批次的列宽/品牌修复，但原改动只收了五处列宽；复核时实测到三处遗漏与一条气沟单源断裂，本页把同一不变量收完整，并把判卷从「五处」扩到「八处 + 锚点 + 气沟」。
+
+### 一、列宽单源收完整（`--col-max`）
+
+- 原改动把 `.reading` / `.empty` / `.empty-below` / `.zone-gate` / `.zone-composer` 收进 `.main` 的 `--col-max`，但 `.error-strip` / `.notice-strip` / `.diagnosis-card` 仍写 `max-width: min(var(--reading), 100%)`，`.jump-latest` 的 `right` 也按 `--reading` 算。
+- 1440 窗实测（工作树现跑）：阅读列宽 736、左右缘 502.5 / 1238.5；三张横幅与阅读列同宽 736、同缘；回到底部按钮右缘 1230.5，比阅读列右缘内收 8px。修前按钮右缘 1278.5，比正文右缘外飘 40px（`--reading` 按 52rem 算，而 1200 容器断点下实际列宽是 46rem）。
+- `tests/column-single-source.test.ts` 由 2 条扩到 5 条：八处同读 `--col-max`、锚点同源、除 `--col-max` 定义外不再有第二处 `min(var(--reading))`。
+
+### 二、气沟也收成单源（`--reading-pad-x`）
+
+- 修前 `--reading-pad-x` 的响应式值只落在 `.reading` 上，`.empty` / `.empty-below` / `.zone-composer` 读到的仍是根上的 41px；880 窗实测：空态 / 起手行气沟 41px、输入区 16px，问候左缘 345 vs 输入卡左缘 320（25px 错位）。
+- 修法：三档（1024 媒体 24px / 920 媒体 16px / 960 容器 16px）全部落在 `.main` 上，消费者只读变量。880 窗复测三处气沟同 16px、内容左缘同 320。
+- `tests/column-single-source.test.ts` 新增「阅读气沟单源」一条；`quick-starts-ui` 的旧断言（起手行单写 16px）改钉「读 `--reading-pad-x`」。
+
+### 三、品牌标同屏一处（判据真单源）
+
+- 原改动的 `sidebarBrandVisible` 条件在 `WorkbenchView` 与 `WorkbenchSidebar` 各写了一遍；本页收成 `chatSidebarVisible` 一个变量，同时传给工具栏 `sidebarBrandVisible` 与侧栏 `showChatSidebar`，避免「一处漏改 ⇒ 同屏两枚或一枚都没有」。
+- 新增 `tests/app-toolbar-brand.test.tsx`（2 条行为判卷：中栏渲染 0 枚 / 1 枚品牌标），不再只靠源码字符串；`workbench-sidebar` 补 1 条挂载判卷（收起/专注不渲染 `.side-wrap`）。
+
+### 四、判卷（2026-11-08 工作树现跑）
+
+- `pnpm --filter cairn-desktop build`：通过（含 `tsc -p tsconfig.json --noEmit`）。
+- `pnpm --filter cairn-desktop exec vitest run --config vitest.config.ts`：333 文件 / 2298 条，全绿（vitest 默认隔离 worker）。
+- `layout-smoke`（`apps/desktop/scripts/layout-smoke.cjs`，1440×900 + 880×700 离屏真渲染）：**22 PASS / exit 0**；关键读数：1440 首页 `.empty` / `.empty-below` / `.zone-composer` 同缘 502.5 / 1238.5，问候与输入卡左缘同 543.5；880 首页三处气沟同 16px、问候与输入卡左缘同 320；侧栏收起后品牌补位 1 枚、展开 0 枚。
+- `node --import tsx scripts/typecheck.ts`：0 条报错。
+- `pnpm renderer-layer-check`：绿（212 个渲染层源文件）；`pnpm desktop-boundary-check`：绿；`pnpm docs-check`：绿。
+
+### 五、边界
+
+- 未提交；`pnpm gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。
+- 本批只动 desktop 渲染层，未跑 core `pnpm test`（core 无改动）；真机观感（字体渲染、拖拽、Radix 菜单手感）仍归业主目验。
+- 沿用第 1041 页「登记待裁不动」：助手行 fluid stop 的层级反转（代码块/表格/交付卡右缘内缩）未在本批处理。
+
+## 2026-11-08 · 第 1042 页：思考与工具调用对标 zcode（工作树，未提交）
+
+**入口**：业主「优化桌面端设计，尤其是大模型思考和工具调用需要优化，参考 zcode」。逆向本机 ZCode 3.17.2（`/Applications/ZCode.app` 的 `out/renderer` bundle：`ReasoningTrigger`/`ReasoningContent`/`ToolLayout`）取四件机制，按 Cairn 既有裁决（中性用色、整行热区、让布局说话）落地，不抄其色相与 hover-only chevron。
+
+### 一、思考体限高 + 自动跟尾
+
+- `.row.think .think-text` 加 `max-height: 240px; overflow-y: auto`（zcode `max-h-60` 同档）。此前思考体不限高，长推理把阅读面无限顶远。
+- `ThinkingLive` 加跟尾：流式追加时 `scrollTop = scrollHeight`；`onScroll` 用既有 `isNearBottom`（40px）判贴底——用户上滚即停、回底恢复、重新展开重置跟尾。历史行（running=false）不自动滚。
+
+### 二、折叠态实时 ticker + 互斥锁下架
+
+- 新增 `derived/thinking-line.ts#lastThinkingLine`：取最后一个非空行，key=行号（同行续写不换 key、新行才滚入）。运行中折叠态摆 `ThinkingTicker`（单行、溢出跟到行尾 + 两端 16px 渐隐 mask、新行 `think-ticker-in` 滚入），取代开头 120 字的陈旧静态摘要；完成后折叠态仍是静态摘要（历史扫读）。
+- **互斥锁下架**：旧实现 `lock = running && hasBody` 强制展开 + `aria-disabled`，病因是「流式正文无限长高顶跳阅读面」；限高跟尾后根因消失 ⇒ 运行中可自由开合（zcode 同形）。`thinking-motion` 的锁契约判卷按新模型改钉（保留「流式不顶跳」原意，改由限高兑现；否定断言读 `readAppSurface`，不单读一文件）。
+
+### 三、中性墨色流光（活动信号）
+
+- 「思考中」标题（`--text-000` 88% strong / 38% soft）、运行中工具摘要（`.row.tool[data-state="pending"] .tsum`，text-200）、有待返回行的组标题（`.tool-group-toggle[data-pending="true"] .tool-group-label`，text-300；toggle 新增 `data-pending`）共用 `live-shimmer-flow` keyframes + `--t-live-shimmer: 4s var(--ease-linear)`（zcode gradient-flow 同档：扫一半歇一半）。同族墨、无色相（遵守中性用色裁决）。
+- 系统 `prefers-reduced-motion` 与 app 内 `data-reduce-motion` 两路都停动并还原 flat 墨色（`background: none` + 还原 color，不留透明字）；ticker 滚入两路停格。流光规则落在 `stream-process.css`（在 styles.css 之后加载），减弱停动同文件后置 ⇒ specificity 稳赢。
+
+### 四、短纯文本结果轻卡片
+
+- 新增 `derived/tool-output.ts#isPlainShortOutput`（≤160 字、单行、非 JSON；像 JSON 但 parse 不通 ⇒ 纯文本，zcode uQe 同规）。命中 ⇒ `p.tool-output-plain`（正文字体、bg-200 同 pre chrome）；长/多行/JSON/空输出仍 pre（空输出仍明说「（空输出）」）。复制入口不变。
+
+### 五、判卷与真机（2026-11-08 工作树现跑）
+
+- 新增 `tests/thinking-live-flow.test.tsx`（11 条）+ `tests/tool-output-plain.test.tsx`（9 条），先红后绿；`thinking-motion` 锁契约改钉 1 条。
+- `pnpm --filter cairn-desktop exec vitest run --config vitest.config.ts --maxWorkers=2`：**335 文件 / 2318 条全绿**。
+- `pnpm --filter cairn-desktop typecheck` 0、`node --import tsx scripts/typecheck.ts` 0、`pnpm renderer-layer-check` 绿（214 源文件）、`pnpm desktop-boundary-check` 绿。
+- `pnpm --filter cairn-desktop build` 通过；新 `scripts/thinking-live-smoke.cjs`（离屏 Electron + 画廊桩 + steer 夹具挂 run）暗/亮各 **13/13 PASS、console 0 条**：ticker 显示末行/溢出 `scrollLeft 959>0`+渐隐 mask/限高 `client 240 < scroll 713`/展开即贴底 gap 0/追加仍贴底/上滚停跟 scrollTop 0/回底恢复/运行中折叠 ticker 回/流光 computed `animationName live-shimmer-flow`/减弱还原 flat 88%/工具 pending 流光+组 data-pending/短卡片 p 与多行 pre 分流/收束 ticker 退场。主题三把键 + 像素自证（暗 canvas 21、亮 251）。
+
+### 六、边界
+
+- 未提交；`pnpm gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。证据截图与 checks 归档 `outputs/`（待提交后补链，本页不点名目录）。
+- 本批只动 desktop 渲染层，未跑 core `pnpm test`（core 无改动）。
+- **未做登记**：① 工具进度条——事件流无 progress 字段，不摆空壳（zcode 有 determinate/indeterminate 两档）；② 思考体滚动上下边缘渐隐 mask——zcode 有，本批只限高跟尾；③ zcode 的 hover 才现 chevron 不抄——Cairn 整行热区 + 前置常显 chevron 是既有裁决。
+- 工作树含第 1041 页他笔未提交改动（styles.css/工具栏/侧栏等），本批叠在其上，dist 同时含两批；归属按页区分。
+
+### 续：截图缺陷修复（同页，业主「有问题」）
+
+- 病灶：思考行折叠态「复制」钮绝对定位 `right:2px`、实测宽 53px（占右 55px），而 `.think-toggle` 右内距只留 34px ⇒ 摘要尾部压在钮下 **21px**（离屏真机量得 previewRight 1116.25 / actionsLeft 1095.25）。属存量缺陷（34px 与绝对复制钮早于本批），本批 ticker 复用 `.think-preview` 同受影响。
+- 修法：右内距 34px → **64px**（55px 钮位 + 9px 间隙），摘要右缘停在复制钮左侧外。`thinking-live-smoke` 新增几何判卷「折叠态摘要右缘不压复制钮」（展开过程带量落定思考行 preview.right ≤ actions.left），先红（gap −21）后绿（gap +9）；暗/亮各 **14/14 PASS**。
+
+## 2026-11-08 · 第 1043 页：输出流式「一闪一闪」修复（QoderCN 失败回合续修，工作树，未提交）
+
+- 交接：QoderCN 会话 `8f8c40f4` 19:43 那条回合 `status=failed`，中断在诊断阶段，只留下临时 `scripts/_diag_flicker.cjs`（本页删除，转正式脚本）。本页从半途接上，先把证据补齐再动刀。
+- 复现证据（离屏逐词推 `assistant_delta`，23 拍）：块结构一变（换行 / 列表边界），`.md-word` 数从 8 骤降到 1，已输出首词的 `animTime` 重置到 83 / 133ms 重新播放入场动画；`firstText` 在「这是一个 → - → 第一项 → 随后」之间来回切。即**已输出的文字确实在反复重挂重播**。
+- 病因：`Markdown` 每来一个 delta 都按累计全文重解析，`caret`/`arrival` 只挂在**最后一个块**上；块结构变化让「正在写的那一块」易主 ⇒ 旧块的词在 `md-word` span 与纯文本之间来回重挂，节点一重挂就把入场动画从头再播一遍。旧关键帧「0% 透明 + 品牌橙 → 20% 0.6 → 65% 不透明」因此读成整段明灭色闪；快速流式时尾部还总压着一批半透明橙字。
+- 修法（`styles.css` 一处）：`md-word-arrive` 改为**恒不透明的中性墨色渐落**（`0% { opacity: 1; color: hsl(var(--text-000) / 62%) } → 100% { opacity: 1; color: inherit }`）。词仍在「到」（生命感保留），但无论重挂多少次都不再明灭、不再闪橙；中性墨也合第 1042 页的中性用色裁决。**未改渲染层 DOM 与词 key 纪律**（判卷③原样），减弱动效两路停动口径不变。
+- 判卷改钉：`output-motion` ① 由「照抄 Codex 关键帧」改钉为「不闪」形态（opacity 每拍恒 1、关键帧不含 `--accent-brand`）+ 新增 ④ 回归钉（旧的透明 + 品牌橙形态不许回来）；`contrast-gate` 原橙名单下架 `@keyframes md-word-arrive`、动效族归零。**业主缺陷反馈优先于「照抄 Codex 关键帧」的一手依据**，改钉归因写进测试头与 CSS 注释。
+- 新真机：把半成品 `_diag_flicker.cjs` 转正为 `scripts/output-flicker-smoke.cjs`（离屏 Electron + 画廊桩 + steer 夹具挂 run，暗 / 亮各一趟）：23 拍逐词推一段含 3 次块结构易主的语料，每拍量全部 `.md-word` 的 computed opacity（恒 1）、词色（canvas 色偏尺：中性墨 spread 0~4、原橙 130 双令牌自证）、`animationName=md-word-arrive`、稳定后助手行 opacity 恒 1、收束后历史正文不多包 `md-word`。暗 / 亮各 **5/5 PASS、console 0 条**；产物 `outputs/output-flicker-2026-11-08/{dark,light}/`（checks.json + 3 帧流式连拍）。主题三把键 + 像素自证（暗 canvas 21、亮 251）。
+- 验证：`pnpm --filter cairn-desktop build` 通过；`vitest` **335 文件 / 2319 条全绿**（+1 = ④ 回归钉）；desktop / root `typecheck` 0；`renderer-layer-check` 绿（214 源文件）、`desktop-boundary-check` 绿。
+- 边界：未提交；`gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。本批只动 desktop 渲染层 CSS + 两个判卷 + 一个新冒烟脚本，core 无改动。真机观感（快速流式下墨色渐落是否仍偏抢眼）归业主目验；若仍嫌「字在到」太密，下一步是把动画再压短或改为只在段落首词落墨，本页不动。
+
+## 2026-11-08 · 第 1044 页：思考体滚动边缘渐隐（技能市场走查后落的一刀，工作树，未提交）
+
+- 起手：业主「继续优化桌面端设计，看看插件市场 / 技能市场有没有能帮助优化前端设计的，也可以利用上」。**市场盘点**：Hermes hub `manage_catalog search` 命中 10 个 community 前端技能（`skills-sh/vercel-labs/agent-eval/frontend-design`、open-agents 版 `frontend-design`、`frontend-responsive-design-standards`、`ui-designer`、`frontend-crafting` 等，均未安装，只搜索）；Hermes 本地已装 `claude-design`（流程与品味 / slop diagnostic）、`popular-web-designs`（54 套设计系统）、`design-md`（Google DESIGN.md token 规格）、`dogfood`；Qoder 市场已装并直接读了 `frontend-design 1.0.0`、`impeccable 4.3.1`（craft-floor / quieter / critique）、`design-review 0.1.0`（design-qa / ui-alignment-review / design-debt-review）、`product-design`、`ui-ux-pro-max-skill`。
+- **用上的方法论**：`impeccable` 的「Refinement preserves」（保留既有身份与裁决，不做 redesign）+ `craft-floor`（编辑前必读的质量地板）+ `quieter`（Operate 面降噪），`claude-design` 的 surface-first / slop diagnostic，`design-review` 的「结论必须有证据、不靠代码路径空判」。`impeccable critique` 的双评估 / detector 全流程不走（本批是定向打磨，不是设计验收）。
+- **走查结论（先诊断后下刀）**：① `craft-floor` 点名「最容易被跳过」的浏览器表面——`::selection`、滚动条、`focus-visible`、placeholder、`tabular-nums`、`caret-color`——本仓 `styles.css` 已全部主题化 ⇒ 不另起炉灶；② 运行状态三处（工具栏 `WorkStatusPanel` / composer `cc-phase` / `.gen-bar`）是第 863 / 1450 页业主裁决 ⇒ 不借「功能重复」之名推翻；③ 真正该补的是**第 1042 页自己登记的欠账②**：展开体限高 240px 内部滚动后，没有上下边缘渐隐（zcode ReasoningContent 有）。本页销这一条。
+- **实现**（`Stream.tsx` + `stream-process.css`）：新增纯函数 `scrollEdges(el)`（1px 容差：上缘有内容没读到 ⇔ `scrollTop > 1`，下缘 ⇔ `scrollTop + clientHeight < scrollHeight - 1`）；边缘状态挂在**不滚动的父盒 `.think-body-inner`**（`data-fade-top` / `data-fade-bottom`），`.think-text` 只管滚动与 `onScroll`；CSS 用**单张纵向 mask + 两个 0px/16px 变量**（`--think-fade-top` / `--think-fade-bottom`）覆盖四态，0px 时是硬切（全不透明），复用折叠 ticker 同款 `#000` alpha 遮罩，无新动效、不新增第二块减弱动效。**只在布尔值跨边界时 setState** ⇒ 滚动过程不重渲染 Stream 那棵长正文树；跟尾 effect 里先写 `scrollTop` 再同拍量边缘，避免拿到上一帧边界。贴顶不淡首行、贴底不淡末行。
+- **验伪与改位（本批最要紧的一刀）**：第一版把 mask 挂在滚动容器 `.think-text` 本身——computed `maskImage` / 变量 / `data-*` 全绿，但**同一帧开 / 关 mask 的像素对照只有 0.3/255 差异**，裁切放大复核也看不到顶部渐隐（mask 随滚动内容坐标走，贴底时视口只看得到遮罩中段）。按 `impeccable` 的「verify, not computed-style alone」改挂 `.think-body-inner`（不滚动父盒，固定在视口边缘）⇒ 暗画布上缘条带 `on 27.51 / off 35.50`（差 +7.99，on 更暗）、亮画布 `on 244.14 / off 235.59`（差 −8.55，on 更亮）：方向随主题翻转，但都真的融进画布。判卷同步加否定断言「`.think-text` 规则不许再出现 mask-image」防回退。
+- **判卷**：`thinking-live-flow.test.tsx` +3 条（单张 mask / 两变量 / 挂父盒不挂滚动容器 / 不新增减弱块、SSR 未溢出两侧都不淡、接线读 `readAppSurface`）；`thinking-live-smoke.cjs` +4 条真机（贴底只淡上缘、贴顶只淡下缘、中间两缘同淡、**开 / 关 mask 的上缘 16px 像素差自证**，含 computed `maskImage` 与变量）⇒ 暗 / 亮各 **18/18 PASS、console 0 条**，产物 `outputs/thinking-edge-fade-2026-11-08/{dark,light}/`（含 `05-edge-mask-on/off` 对照帧）；主题三键 + 画布像素自证（暗 canvas 21、亮 251）。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **335 文件 / 2322 条全绿**（+3）；desktop / root `typecheck` 0；`renderer-layer-check` 绿（214 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。hub 那 10 个 community 技能**只搜索未安装**（安装需业主过确认卡），本批用的是已装技能的方法论；Qoder 市场插件只读文件、未改动其安装态。真机观感（16px 渐隐是否合适）归业主目验。
+
+## 2026-11-08 · 第 1045 页：多视口交互靶面走查与「复制代码」修复（工作树，未提交）
+
+- 起手：业主长期执行令「继续不断查找优化我们的桌面端设计，还有就是各种功能」。**先核清单再动手**：11-06 设计审计的 `issues.md` 走查清单 22 条（P1 12 / P2 10）明确写「待业主过目，未进入集中修复」，且多为需裁决的大改造（GateSlot 三卡统一、880–1200 断点重定义、暗色语义表面、设置三档模板）；`layout-smoke` 22 项现跑全绿，#13 分区搜索提示 / #18 检查器空态等已被后续批次补过 ⇒ **不照旧清单做**，改为工具化走查找「当前仍在」的问题。
+- **用上的技能**：上一轮业主「安装」指令后已装进 `default` profile 的 `frontend-responsive-ui`（Touch target checklist：按钮 ≥44×44、icon button 用 padding 扩命中区、跨尺寸验证）与 `frontend-design`（方向性，本批不用它改既有视觉）——第 1044 页边界里「hub 技能只搜索未安装」是当页事实，此后已变更；另有 Hermes `dogfood`（探索式 QA：先验证再报缺陷、误报要排除），以及 `impeccable` / `design-review` 一贯的「证据优先、不靠代码路径空判」。
+- **工具化**：新增 `scripts/responsive-audit.cjs`（离屏 Electron + 画廊桩）——14 档视口 `1440/1200/1120/1119/1080/1024/960/920/880/760/720/700/640/620` 覆盖本仓现役断点边界，外加 3 档「检查器打开态」；每档量横向溢出、输入卡是否完整在视口、`reading`/`composer` 几何、可见按钮靶面、文本裁切、相邻档跳变、console 错误，读数落 `readings.json`。与 `layout-smoke` 分工：那条钉已定裁决，这条负责继续找还没定的问题。
+- **验伪（先红后绿）**：初版探针把行内 `<a>` 与 `inert` 检查器里的按钮也计入 ⇒ 报出 5 个「小靶面」。按 `dogfood` 收紧成「只统计 `button,[role=button]`、排除 `inert` 容器、行内链接不套按钮规则」，并补检查器打开态复量 ⇒ 4 个是假阳性，**只剩 1 个真实缺陷**：代码块头部 `.md-copy`「复制代码」`38×12`，在全部 17 档读数里恒定 12px 高。
+- **修复**（`styles.css` 一处）：`.md-copy` 补 `min-height: 24px; padding: 0 8px; border-radius: var(--radius-xs)`；`.md-code-head` 仍 36px、字号仍 11px ⇒ 只把命中区 12→24，视觉不动。**取舍登记**：响应式技能建议 44×44，本仓桌面密集控件族是 28×22（第 1041 页前定的「做宽一点」），取 24px 作桌面下限而不硬套 44，避免把既有控件族整体撑散；触控设备档位不在本批范围。
+- **固化纪律**：走查脚本硬判据由 2 条扩到 3 条（不溢出 / 输入卡在视口内 / **可见可交互按钮不小于 24×24**），`smallCount > 0` 直接决定退出码；新增 `tests/interactive-targets.test.ts` 5 条（CSS 规则与 36px 头部、探针三条口径、硬判据与退出码、14 档断点覆盖）。修复后 `responsive-audit` 14+3 档 **small=0、硬失败 0、console 0**。
+- **登记不动**：走查另记到 3 处断点跳变候选——`1440→1200`（composer 左缘 −144）、`1200→1120`（−40）、`880→760`（−256 且 reading 宽 +136）。第三处与 `issues.md` #21「880–1200 容器断点未真正收束」同源，属**需业主裁决的布局决策**，本批按「Refinement preserves」不擅改，留作下一批评审输入。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **336 文件 / 2327 条全绿**（+5）；desktop / root `typecheck` 0；`renderer-layer-check` 绿（214 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` **22/22**、`thinking-live-smoke` 暗/亮各 **18/18**、`output-flicker-smoke` 暗/亮各 **5/5 PASS、console 0 条**。产物为 17 档截图与 `readings.json`，归档 `outputs/`（待提交后补链，本页不点名目录）。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。本批只动 desktop 渲染层 CSS 一条 + 1 个单测 + 1 个新走查脚本，core 无改动。真机观感（复制按钮命中区手感）归业主目验；后续批次可直接跑 `responsive-audit.cjs` 继续找，不必每次重建探针。
+
+## 2026-11-08 · 第 1046 页：等待占位入场（参考端机制对照后补的感知缺口，工作树，未提交）
+
+- 起手：业主「继续不断优化，目标是做出最漂亮最顺手最舒服的前端，参考 codex、Claude、Hermes、DeepSeek harness、zcode」。
+- **参考端逐条核对（不凭印象改）**：本机四个 app 都在；按 asar header 解析出 Claude 主窗口 CSS（不整包解），读到 `--cds-scroll-fade-size: 28px` 四向 token、`cds-placeholder-reveal 150ms ease-out`、`--cds-dur-fast: 60ms / snap .12s / base .2s / sheet .3s / slow .45s` 与 `--cds-ease-*`；DeepSeek Harness 的 renderer CSS 有「文本输入指针聚焦也保持焦点态、由边框承载」；ZCode 推理面机制第 1042 页已落地；Codex 的 word arrival 第 757 页已对标；Hermes 侧读的是 CDP 自 inspection 方法论（packaged 无端口，不重启用户窗口）。
+- **对照结论**：Cairn 已对齐甚至超前——`--scroll-fade: 28px` + 7 档非线性 alpha 顶/底渐隐（Claude 只是线性 28px）、三层 `:focus-visible` 环、message-actions reveal（120ms + 100ms 延迟 / 60ms）、`overscroll-behavior: contain` / `scroll-padding` / `scroll-snap`、完整 `--t-*` 响应族 + 动作族 token、reduced-motion 两路。⇒ **不重复造，也不推翻既有裁决**（`impeccable` 的 Refinement preserves；新装 `frontend-design` 的 bold 方向不用于改既有视觉世界）。
+- **唯一可感知缺口**：「等待模型输出」占位行 `.assistant-waiting` 原先只继承 `.row.assistant` 的 `row-in`（140ms + 3px 抬升）——整行抬升是「一条消息到了」的语言，套在「模型还没开始说」的静默态上不对；Claude 有专门的占位淡入。
+- **实现**（`tokens.css` + `styles.css`）：新增动作族 token `--t-placeholder-reveal: 150ms var(--ease-out)`（同 Claude 档）；`@keyframes cairn-placeholder-reveal` 只动 `opacity 0→1` + `translateY(2px)→0`（合成器属性，不推布局、不占滚动）；`.row.assistant.assistant-waiting` 以更高 specificity 覆盖 `row-in`。**复用既有 `@media (prefers-reduced-motion: reduce)` 的 `*,*::before,*::after` 通配块压到 0.01ms，不新增第二块**；首个 delta 到达整行卸载，无 fill 残留。
+- **判卷**：新增 `tests/placeholder-reveal.test.tsx` 4 条（token 值 / keyframes 只动两属性 / SSR 等待锚不丢 / 减弱动效单块）；`output-flicker-smoke.cjs` +1 条真机 computed——趁首个 delta **之前**量 `animationName=cairn-placeholder-reveal` / `0.15s` / `both` ⇒ 暗 / 亮各 **6/6 PASS、console 0 条**。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **337 文件 / 2331 条全绿**；desktop / root `typecheck` 0；`renderer-layer-check` 绿（214 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` **22/22**、`thinking-live-smoke` 暗 / 亮各 **18/18**、`responsive-audit` 14+3 档硬失败 0。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。本批只动 CSS 两处 + 1 个单测 + 1 条冒烟判卷，core 无改动。真机观感（150ms 淡入够不够柔）归业主目验；后续批次继续按「参考端取机制 → 对照现仓 → 只补缺口」推进，不照 `issues.md` 里需裁决的大改造擅动。
+
+## 2026-11-08 · 第 1047 页：参考端机制对照收敛与防回退固化（工作树，未提交）
+
+- 起手：业主长期执行令延续「参考 codex / Claude / Hermes / DeepSeek harness / zcode，做最漂亮最顺手最舒服的前端」。本批继续按「参考端取机制 → 对照现仓 → 只补缺口」推进。
+- **浮层 / 动效层对照（本批新增取证）**：通用 `Popover.tsx` 已单源（外点 + Esc + 焦点归还 + ↑↓/Home/End），`ModalSurface` 有 focus trap 与 `isolateOutside`，scrim 三族 + `modal-backdrop` 统一 `scrim-in`/`panel-in`；`.pop` 的 `--shadow-pop` 亮/暗两主题逐字对标 Claude v3 `--cds-shadow-popover`（`v3-shadow-tokens.test.ts` 已钉）；`--ease-overshoot` 与 Claude `cubic-bezier(.34,1.3,.64,1)` 一致；`--t-model-pop` 的 pill-pop 两段动画齐备；`--scroll-fade: 28px` 7 档 alpha 顶/底渐隐（Claude 只是线性 28px）；DSH「指针聚焦输入框也保持焦点态」由 `.composer-card:focus-within` 承接。
+- **`issues.md` 22 条销账核对**：#2 时段问候已固定为「准备开始 / 从这里开始 / 开始新任务」、#13 设置分区搜索提示已在 `SettingsPanel`、#18 检查器空态已有 `isp-empty`、#19/#20 暗色语义表面与 `--evidence-surface` 统一证据块已落地、#5 门卡不覆盖正文由 `scroll-padding-bottom` 承接。⇒ 11-06 旧审计多数已被第 1037–1046 页陆续销账，不能照单重做。
+- **结论：机制层收敛**。五个参考端的行为、层级、焦点、滚动、动效、阴影、token 对照下来，Cairn 已对齐甚至超前，且几乎每条都有判卷钉住；继续「找缺补缺」边际收益趋零。剩余 P1 大项（GateSlot 三卡骨架统一、880–1200 容器断点收束、设置 16 分区三档模板、插件页三层导航、空态下半屏承接）都是**审美 / 信息架构的方向选择**，按 `impeccable` 的 Refinement preserves 与项目「先出可评审方案；裁决期一次问齐 + 推荐」不擅动。
+- **本批交付（防回退，不改产品视觉）**：新增 `tests/reference-parity.test.ts` 6 条，把五端一手值钉在 Cairn 侧——响应档 60/140/200/300/450ms、snap/overshoot 曲线、message-actions reveal 120+100/60ms、弹层双层投影两主题、滚动渐隐 28px + 7 档 alpha、等待占位 150ms。只钉落地值，不依赖本机 app 是否存在（可移植）。
+- **验证**：`vitest` **338 文件 / 2337 条全绿**（+6）；desktop / root `typecheck` 0；`renderer-layer-check` 绿（214 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿。产品渲染层源码本批未改，未重跑离屏冒烟（上一批 22/22、18/18、6/6、硬失败 0 仍有效）。
+- **边界 / 待输入**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。**下一批要继续往「最漂亮最顺手最舒服」走，需要业主从四个方向里选一个（或另给方向）**：① GateSlot 三卡统一 + 空态承接（推荐：P1 结构、收益最大）② 880–1200 容器断点收束（会动第 1041 页列宽单源）③ 暗色语义表面与强调色降饱和的深度打磨 ④ 设置 16 分区三档模板。不给方向时继续低风险微打磨，但不擅自改既有视觉世界。
+
+## 2026-11-08 · 第 1048 页：GateSlot 三卡统一真机自证 + 空态下半屏承接（工作树，未提交）
+
+- 起手：业主在上一页的四选一里裁决 **① GateSlot 三卡统一 + 空态承接**（推荐项）。按「参考端取机制 → 对照现仓 → 只补缺口」推进；旧 `issues.md` 是 11-06 审计，#5 / #1 的多数内容已被第 1037–1047 页陆续销账，先取证再决定改什么，不照单重做。
+- **诊断取证（新增 `scripts/empty-gate-parity.cjs`，离屏 Electron + 画廊桩；暗 / 亮各 4 帧）**：三卡按优先级 plan → clarify → ask 依次推合成事件，量 `.card` 三段 rect 与 `.reading.scrollTop`；空态量 hero / 输入卡 / 起手行 / 留白带的几何。
+  - 三卡骨架**已统一且有真机证据**：head 三卡恒 48px、actions 恒 49px（spread 0），总高 153.4 / 181.2 / 215.6px（< 0.7vh），`scrollTop` 前后恒 0 ⇒ #5「覆盖部分正文、把滚动位置顶走」已由第 1042 页 `.zone-gate` 覆盖层 + `scroll-padding-bottom` 修掉，`.card` 三段骨架 + risk 通道只改颜色也已落地。
+  - 空态重心 / 列宽**也已落地**：`--col-max` 单源下 hero 文案、起手行、输入卡的内容左缘三者恒 543.5px（spread 0），下半屏留白 36.5%（`.empty-tail` flex 2.5，`quick-starts-ui.test.tsx` 钉住）。
+  - **验伪**：初版探针拿三个**容器**的左缘（502.5px）去比 `.composer-card` 的**内容**左缘（543.5px），报出 41px「列宽不一致」——那正好是 `--reading-pad-x` 的 41px 内边距，与第 1045 页同类假阳性；改比内容左缘后暗 / 亮 10/10 PASS。探针修正写进脚本注释，没有拿误报去改产品。
+- **唯一真缺口**：下半屏 36.5% 是纯 `aria-hidden` 留白，`issues.md` #1 建议的「给下半屏一个轻量『最近工作 / 当前项目状态』承接，保持 focus-first，不再堆卡片」还没做。上半屏已有基于真实项目状态的建议行（git / scripts / README / 最近会话装配 `buildQuickStarts`），但那是「可做的动作」，不是「回到哪里」。
+- **实现**：新增 `components/EmptyContext.tsx`（一行 caption + 最多 3 条文本按钮，24px 命中区、focus-visible）、`derived/recent-sessions.ts`（纯函数：当前工作区 / 有标题 / 未归档 / mtime 降序取 3）、`STR.empty.recentSessions` 文案；`WorkbenchView` 只在 `.empty-tail` 顶端挂一行，`onOpen` 走 `openSession(id, ws)`；CSS 沿用 `--col-max` / `--reading-pad-x` 与 `rise-in` 家族。**不放假数据**：无真实会话时整块不渲染；不堆卡片；`.empty-tail` 的 flex 2.5、列宽单源、focus-first 构图全不动。
+- **中途红项（已归因修复）**：`renderer-layer-check` 的 I4 行数帽报 `WorkbenchView.tsx` 1215 / 1200 —— 本批把数据逻辑写进了渲染层。抽到派生层纯函数后 216 个源文件、I1–I4 全绿；这也顺带把「只认真实会话」变成可单测的纯函数。
+- **判卷**：新增 `tests/empty-context.test.tsx` 13 条（SSR 结构 / 无壳 / 不堆卡片 / 纯函数过滤与不改原数组 / 接线 / CSS 单源与 24px 靶面）；`empty-gate-parity.cjs` 扩到 13 条硬判据，含承接行的真机几何（坐在起手行下方 y=571.9、bottom=633<900、命中区 26.4px、内容左缘 543.5 与输入卡一致、最多 3 条）⇒ **暗 / 亮各 13/13 PASS、console 0 条**。视觉复核（裁剪帧）：中性暗底、低对比描边、无填充投影，克制同风格、不抢输入框主位；唯一轻微「孤立轮廓感」保留，因为淡描边是这枚 chip 的可点性提示，去掉会和左侧建议行混成一片。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **339 文件 / 2349 条全绿**；desktop / root `typecheck` 0；`renderer-layer-check` 绿（216 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` **22/22**、`thinking-live-smoke` 暗 / 亮各 **18/18**、`output-flicker-smoke` 暗 / 亮各 **6/6**、`responsive-audit` 硬失败 0。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 量的是提交，未跑、不引用。本批只动渲染层（新组件 / 新派生层 / 1 条文案 / CSS / WorkbenchView 接线）+ 1 个单测 + 1 个离屏脚本，core 无改动。真机手感（承接行该不该常驻、3 条够不够）归业主目验；下批继续按「取证 → 验伪 → 只补真缺口」推进，880→760 断点大跳（−256px）仍是登记待裁决项。
+
+## 2026-11-08 · 第 1049 页：Tab 键盘陷阱修复 + 检查器空态靶面补齐（工作树，未提交）
+
+- 起手：长期执行令延续；上批把空态承接落地后，这批转向量「最顺手」——键盘与焦点手感，前几批没用真机量过的面。
+- **新工具 `scripts/keyboard-focus-smoke.cjs`**：用 `webContents.sendInputEvent` **真按 Tab**（合成 KeyboardEvent 推不动焦点序），量 30 步 `activeElement` 的几何与焦点环、⌘K 开合与 Esc 归还、项目 chip 弹层 Esc 归还；暗 / 亮各 4 帧。
+- **验伪 4 项**（不拿误报改产品）：① 12 步 Tab 还停在工具栏 / 侧栏 ⇒ 扩到 30 步；② ⌘K 判据选择器写错（`.cp-overlay` 不存在，实际 `.cp-input`）⇒ 改判 `.cp-input` 在场 + 焦点是 INPUT；③ Esc 关项目弹层后焦点在 composer 不是缺陷——`usePopoverDismiss` 的纪律是「焦点没丢就不抢」，JS `click()` 开弹层时焦点本就在 composer，Esc 后留在 composer 正是归还目标 ⇒ 改比打开前落点；④ 顶栏 → 底栏账户 → 侧栏的 y 回跳（`bigJumps=2`）是既有信息架构的 DOM 顺序，重排 tabindex 属方向性改造 ⇒ 降为观察项，登记待裁决。
+- **真实缺陷（真机取证）**：修复前 30 步 Tab 里第 20 步起连续 11 步全停在同一个 `TEXTAREA`（y 恒 273.8），第 1048 页新增的「最近会话」按钮永远 Tab 不到。病因：`Composer.tsx` 空输入框的 Tab 被业主 22.02「想下一条」无条件 `preventDefault()`；画廊桩没接 `suggestNext`（真实场景＝模型没配 / 网络失败 / 无上下文）→ 走 catch，但每次 Tab 仍被吞 ⇒ 键盘用户正向出不了输入框。
+- **修复（不推翻裁决）**：新增 `suggestBlockedRef` 逃生口——失败（`r.ok=false`）与 catch 两路置位，**第二次 Tab 不 `preventDefault`、放行焦点**；成功填入 / 一动笔 / 切会话三处复位。有建议时 text 已填上，Tab 块不再命中，「只填不发 / 不覆盖已敲字 / Shift+Tab 不劫持」全部照旧（`shortcuts-drift.test.ts`、`composer-suggestion.test.tsx` 原样绿）。
+- **顺带补齐**：`responsive-audit` 在检查器异步空态偶发抓到 `.isp-add` / `.isp-close` 22×22（低于第 1045 页 24px 硬判据）；重跑两次 0 证明是时序偶发，但空态下确实不达标 ⇒ 提到 24×24（图标 / 圆角 / 配色不动），连跑 3 次 `small=0`。
+- **判卷**：新增 `tests/composer-tab-escape.test.tsx` 4 条（放行分支排在 `preventDefault` 之前 / 两路置位四处复位 / 22.02 裁决链原样 / SSR 形态不变）；`interactive-targets.test.ts` +1 条钉 `.isp-add` 24px；`keyboard-focus-smoke.cjs` 11 条硬判据 ⇒ 暗 / 亮各 **11/11 PASS、console 0 条**。修复后 Tab 序列第 22 步起依次 `attach-btn / ctl / mp-trigger / usage-ring / start×3 / empty-context-item(29) / pane-handle`。
+- **边界 / 未测**：`window.agent` 是 contextBridge 冻结对象，成功路径的桩补丁打不上（`Cannot redefine property`），该路径**真机未测**，只由既有源码哨兵 + 新判卷守住，台账不记绿；`sendInputEvent` 不触发 `:focus-visible`（全序列 false），焦点环判据退化为观察项，不等于产品焦点环缺失；顶栏 → 底栏 → 侧栏的 Tab 倒跳登记待裁决。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **340 文件 / 2354 条全绿**；desktop / root `typecheck` 0；`renderer-layer-check` 绿（216 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` **22/22**、`thinking-live-smoke` 暗 / 亮 **18/18**、`output-flicker-smoke` 暗 / 亮 **6/6**、`empty-gate-parity` 暗 / 亮 **13/13**、`responsive-audit` 连跑 3 次硬失败 0。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。本批只动 `Composer.tsx` + `styles.css` 两条规则 + 2 个判卷文件 + 1 个新脚本，core 无改动。
+
+## 2026-11-08 · 第 1050 页：双轴缩放走查 + 最小档命中区兜底（工作树，未提交）
+
+- 起手：长期执行令「最漂亮最顺手最舒服」；前几批多视口走查一直在**默认档**跑，这批量「最舒服」里没实测过的双轴缩放。
+- 真档位（`tokens.css` 一手）：文字轴 `html[data-text-size]` sm=0.92 / md=1 / lg=1.08 → `--rem-scale`；尺寸轴 `html[data-ui-size="1..5"]` = 0.833 / 1 / 1.167 / 1.333 / 1.667 → `--size-scale`（对位 Claude v3 的 `data-step` 五档）。
+- **新工具 `scripts/scale-audit.cjs`**：5 组合（baseline / max=lg+step5 / min=sm+step1 / large-text / large-controls）× 8 视口（1440…620），按**真 `data-*` 属性**驱动（不伪造 CSS 变量），每组合自证两个 scale 的 computed 值；量横向溢出、输入卡是否在视口、非省略文字裁切、<24px 小靶面、console。
+- **结论 1（无溢出）**：40 条硬判全绿——极端最大档也没有横向溢出、输入卡不出界、console 0 条。
+- **验伪**：`large-text` / `max` / `large-controls` 档报 1–2 处「文字裁切」，逐个量 `textOverflow` / `whiteSpace` 后确认全是 `.s-title` / `.tb-title` 的 `ellipsis + nowrap` 单行省略（刻意的会话标题省略），不是大字号把字截断 ⇒ 探针加 `.filter(x => !(x.ellipsis && x.nowrap))`，收紧后全组合 `clipped=0`（第 1045 页同类假阳性纪律，没拿误报改产品）。
+- **结论 2（真缺口）**：最小档（用户主动选 sm+step1）有 8 个按钮缩到 20×20 / 22 / 23px（`.iconbtn.sm` / `.tb-btn` / `.tb-title` / `.group-toggle` / `.attach-btn` / `.ctl` / `.usage-ring`），全部由 `--h-btn-*` / `--h-row` 同比缩放——**不是漏乘 token 的 bug，但命中区不该跟着视觉一起缩**（第 1045 页 `.md-copy` 的「视觉可小、命中区不能小」纪律 + `frontend-responsive-ui` 的 icon button padding 法）。
+- **实现**：`styles.css` 末尾加只在 `html[data-ui-size="1"]` 作用域生效的 `min-height: 24px`（7 类）/ `min-width: 24px`（4 类）兜底；默认档这些按钮本就 ≥24px ⇒ `min-*` 不生效、视觉与几何都不动；不写全局 `button` 兜底（会撑散行内密集面）。
+- **判卷**：新增 `tests/scale-hit-area.test.ts` 7 条（真档位值 / 真属性驱动与 scale 自证 / ellipsis 验伪 / step1 作用域与 11 条选择器 / 7+4 类覆盖 / 默认档基础规则原样 / baseline+min 双硬判据）；`scale-audit.cjs` 把「min 档也无小靶面」升级为硬判据 ⇒ **48/48 PASS**（修复前 min 档 8 个小靶面，修复后 5 组合 × 8 视口 `smallCount` / `clipped` 全 0）。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **341 文件 / 2361 条全绿**；desktop / root `typecheck` 0；`renderer-layer-check` 绿（216 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` **22/22**、`thinking-live-smoke` 暗 / 亮 **18/18**、`output-flicker-smoke` **6/6**、`empty-gate-parity` **13/13**、`keyboard-focus-smoke` **11/11**、`responsive-audit` 硬失败 0。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。本批只动 `styles.css` 一条后置规则 + 1 个走查脚本 + 1 个单测，core 无改动。中间档（step3 / step4 与 text 档的其它交叉）未穷举，取了最极端的 5 组合；880→760 断点大跳（−256px）仍是登记待裁决项。
+
+## 2026-11-08 · 第 1051 页：窗口拉窄「突然跳一下」修复（业主裁「按推荐做」，工作树，未提交）
+
+- 起手：业主对「需要裁决的」清单说「按你推荐的做」＝先修窗口拉窄会跳（我推荐的是 880–1200 容器断点收束）。按 `iterative-frontend-refinement` 先取证再下刀。
+- **断点对取证（新增到 `responsive-audit.cjs`）**：旧 `jumps` 是「相邻两档跨几百 px」的累计差，分不清阶跃与自然响应。给每个断点两侧各取 1px（1201↔1200、1121↔1120、961↔960、881↔880、761↔760、641↔640、621↔620）量同一读数：
+  - 1201→1200：composer 左缘 −1、正文宽 0；1121→1120：−1；其余四对 ≈0 ⇒ **旧报的 1440→1200(−144)、1200→1120(−40) 是「列固定居中、窗口变窄 240px」的自然响应，假阳性**，不该改 `--col-max` / 第 1041 页列宽单源。
+  - **761→760：composer 左缘 −256、正文宽 +255** ⇒ 唯一真跳，来自 `@media (max-width:760px) { .side-wrap { display:none } }` 一帧内把整块侧栏抹掉。
+- **结论：业主裁的方向里，「880–1200 断点收束」经取证不成立**（1200 断点本身没有阶跃）；真正造成「窗口拉窄跳一下」的是 760 侧栏瞬切。按 Refinement preserves，不为了「照裁决做」去改没问题的列宽，改真因。
+- **实现（复用既有机制，不新增）**：把 760 的 `display:none` 换成第 174 行「⌘B 收侧栏」同一套——`width:0 !important` + `transition: width var(--t-fast)` + `visibility 0s var(--t-fast)` 延迟 + `pointer-events:none`。终点几何不变（窄窗仍全宽），变的只是「突然」→ 140ms 平滑；两种收侧栏同一手感。
+- **真机 A/B 自证**：`responsive-audit` 采样 761→760 三个时刻——wide=256 → **mid=136** → end=1，`smooth=true`。`display:none` 元素的 `getBoundingClientRect().width` 恒 0，mid>2 只能是宽度过渡生效；修复前同脚本无 mid 采样，故用「display:none 几何恒 0」作反事实对照，不伪造修复前读数。
+- **验伪 / 收紧探针两处（没为消红改产品）**：侧栏改 width 过渡后，`visibility:hidden` / 被裁剪的后代仍在 DOM，`responsive-audit` 与 `scale-audit` 的「可见按钮」探针把它们读成小靶面（760 以下 3 个、所有缩放组合都报 3）⇒ 两脚本同步加 `visibility !== hidden` + 「侧栏宽 <2px 时排除其所有后代」判据。收紧后 `responsive-audit` 硬失败 0、`scale-audit` **48/48 PASS**。
+- **判卷**：新增 `tests/breakpoint-760.test.ts` 6 条（760 块不再 display:none / 复用 width 过渡与 visibility 延迟 / ⌘B 既有裁决原样 / `--col-max` 仍只两次声明、1200 断点体不覆盖消费者 / PAIRS 与 pairDeltas / 过渡三时刻采样）。
+- **验证**：`pnpm --filter cairn-desktop build` 通过；`vitest` **342 文件 / 2367 条全绿**；desktop / root `typecheck` 0；`renderer-layer-check` 绿（216 源文件）、`desktop-boundary-check` 绿、`docs-check` 受检项全绿；`layout-smoke` 22/22、`thinking` 暗 / 亮 18/18、`flicker` 6/6、`empty-gate` 13/13、`keyboard-focus` 11/11、`responsive-audit` 硬失败 0、`scale-audit` 48/48。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。本批只动 `styles.css` 一条 760 规则 + 2 个走查脚本的探针口径 + 1 个单测，core 无改动。过渡态自证在 light 真机；dark 由既有暗色冒烟不回归，未单独量过渡态（改动与颜色无关）。**待裁决清单更新**：880–1200 断点收束（原 B②）经断点对取证验伪，不再是缺口；其余正式未决两条、四选一剩余项（暗色表面 / 设置三档模板 / 插件页等 `issues.md` 大改造）、Tab 倒跳、提交与 dev→main 集成仍在。
+
+## 2026-11-08 · 第 1052 页：可看的方向样板（业主新协作要求，产品源码未改，工作树）
+
+- 起手：业主「继续不断优化桌面端设计、各种交互；我什么都不知道，问我时要告诉我都会有什么效果影响、设计出来是什么效果，或者给个样板我再选择」。⇒ 协作偏好已写入 user memory（大白话影响 + 效果描述 + 可看样板）。本批**不擅自改视觉方向**，先产出可评审样板。
+- **新工具 `scripts/design-options.cjs` + `scripts/make-options-board.py`**：离屏 Electron 真机（暗色 1440×900），用**临时 CSS 覆盖**拍同一界面三档力度，产品源码一行不改；拼图脚本把三张合成一张带中文标签的对比图（现在 / 轻度 / 明显），`open` 给业主目验。
+  - A 组「深色模式层级 / 颜色艳度」：现在 / 轻度（画布与卡片提亮一档 + 描边清楚）/ 明显（再提亮一档 + 描边更强 + 整体降饱和）。
+  - B 组「点开菜单时背景降层」：现在 / 轻度（9% 暗罩）/ 明显（20% 暗罩 + 浮层阴影加重）；遮罩 `pointer-events:none`，不动布局与交互。
+- **验伪 / 两处假绿（没拿去交差）**：① 初版 A 用 `[data-theme="dark"] { --bg-100: ... }` 覆盖 token，截图**完全没变**（0 像素）；computed 自证 `--bg-100` 从 8.2% → 10.5%，但 `.main` 背景仍 8.2% ⇒ `body` 上被 `dsh-claude-style.css` 的 `from var(--dsw-alias-bg-base)` 重定义、截断继承，改走元素表面覆盖后生效。② 第二版 A「明显」档与「轻度」只差 1.1 万像素（星标 1–2 点），三档不可辨 ⇒ 把明显档改成再提亮一档 + 描边更强。
+- **像素自证（不靠肉眼）**：A 主画布平均亮度 **21 → 27 → 33**、输入卡 **26.1 → 48.1 → 57.1**，中/右差 97 万像素；B 三档遮罩差 125 万像素级；console 0 条、项目弹层确实打开（`popOpen=true`）。
+- **视觉复核**：B 组拼图 `vision_analyze` 通过——中文标签正常、菜单确实展开、左→右渐暗可辨，建议 **「轻度」** 最克制（「明显」在深色上发闷、显脏）。A 组拼图连续 4 次视觉复核超时 ⇒ **如实记为未复核**，由像素亮度三档递进 + 与 B 组同一拼图脚本的标签一致性作证，最终由业主目验（两张图已 `open`）。
+- **边界**：产品源码未改（只新增 2 个脚本 + `options.json` + 6 张 PNG + 2 张拼图）；样板 CSS 是预览覆盖、带 `!important`，**落地实现时必须收回 token 单源**，不可照搬。未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。
+- **待业主选**：① A 要不要动、选现在 / 轻度 / 明显；② B 要不要动、选现在 / 轻度 / 明显（视觉复核推荐轻度）；③ 之后可按同一方式给设置页密度、插件页层级、顶栏间距等做第二批样板。
+
+## 2026-11-08 · 第 1053 页：业主裁「A 轻度 + B 轻度」落地（工作树，未提交）
+
+- 起手：业主看第 1052 页两张对比图后裁「都轻度」。样板是带强制优先级的元素覆盖、只负责预览；本批把效果收回**语义 token 单源**，真正改产品。
+- **A 轻度落地**：
+  - 落点必须是 `[data-theme="dark"] body[data-dsh-claude-style]`：两个 adapter 在 body 上用 `from var(--surface-N) h s l` 重定义 `--bg-*`，html 暗块够不着（第 1052 页 computed 自证）。定义 `--bg-100: 0 0% 10.5%`（画布）、`--surface-card: 60 2.4% 18.4%`（输入卡 / 浮层）、`--hairline-strong: hsl(var(--text-000) / 20%)`（描边 13%→20%）。
+  - `.composer-card` / `.pop` 改读 `hsl(var(--surface-card, var(--bg-000)))`：亮色档不定义该 token ⇒ 回退旧值，视觉不回归。
+  - **同类调用路径两处**：① 输入框带 `data-composer-card`，`dsh-claude-style.css` / vendor 用更高优先级直接设 background ⇒ 加 `html[data-theme="dark"] body[…] [data-composer-card] { background: hsl(var(--surface-card)) }` 接回同一 token（不加的话真机输入卡仍是 26、不提亮）；② `src/main/boot-theme.ts` 的 `BrowserWindow.backgroundColor` 从旧暗值同步到新值，避免启动首帧色差，`boot-theme.test.ts` 归因改钉。
+  - 不改全局 `--bg-000`：它还有 3 处被当作反白文字的对比色，提亮会掉对比度。
+- **B 轻度落地**：`[data-theme="dark"] body:has(.chip-pop.show)::after` 9% 黑、`z-index: 35`（低于 `.empty-chip-row:has(...)` 的 60，弹层仍清晰）、`pointer-events: none` 不吃点击、不动布局。**只限暗色 + 只限项目菜单**：样板与视觉复核都在暗色，亮色 9% 黑会让白界面明显发灰（未验证不报绿）；其它浮层祖先 stacking context 不同（`.zone-composer` 仅 11），泛化会被遮罩压住，需逐个验证后再铺开。
+- **真机自证（不靠肉眼）**：`scripts/verify-owner-options.cjs` 不注入任何 CSS 拍真实产品：暗色主画布 `rgb(27,27,27)`、输入卡 `rgb(48,48,46)`、描边 20%、chip 打开时 scrim `rgba(0,0,0,0.09)`；亮色 `--surface-card` 为空、输入卡仍 `rgb(255,255,255)`、scrim `rgba(0,0,0,0)`。与业主选中的样板 `A-2-light` 逐值比对：主画布 **27.0 / 27.0**、输入卡 **48.1 / 48.1 完全一致**（`A-1-now` 是 21.0 / 26.1，`A-3-strong` 是 33.0 / 57.1）⇒ 做出来的就是他看到的那张。B 场景落地比样板亮约 6/255，是 A 提亮叠加的必然结果（27 × 0.91 ≈ 24.6）。落地与样板 A 另有 6.9 万像素差（占 5.3%），来自描边改走全局 `--hairline-strong` 单源而非只给 4 类元素加边框，强度 20% 对样板 22%，如实登记。
+- **判卷**：新增 `tests/owner-options-1053.test.ts` 8 条（落点 / 卡片 token 与 vendor 作用域 / 反白文字保护 / html 暗块既有定值 / 启动底色 / B 的 9%·不吃点击·只暗色 / 落地段落零强制覆盖）；`boot-theme.test.ts` 归因改钉；`tokens.test.ts` 与 `cds-parity.test.ts` 原样绿。
+- **验证**：build 通过；`vitest` **343 文件 / 2375 条全绿**；desktop / root `typecheck` 0；layer 绿（216）/ boundary 绿 / `docs-check` 全绿；`layout-smoke` 22/22、`thinking` 暗 / 亮 18/18、`flicker` 6/6、`empty-gate` 13/13、`keyboard-focus` 11/11、`responsive-audit` 硬失败 0、`scale-audit` 48/48。
+- **边界**：未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。落地段落没有强制覆盖，样板的元素级覆盖一行都没进产品。亮色视觉复核两次超时 ⇒ B 只限暗色，A 亮色由「token 未定义 + 真机 computed / 像素」自证不回归。待办：其它浮层若要同样降层、以及第二批样板（设置页密度 / 插件页层级 / 顶栏间距）仍按「先给图再选」推进。
+
+## 2026-11-08 · 第 1054 页：第二批可看样板（工作树，产品源码未改）
+
+- 起手：业主「继续」。按新协作方式（先给可看样板再选）推进，先核两个候选是否已销账：① 设置页三档模板——`SettingsPanel.tsx` 已有 `sp-body[data-density]` 三档且 CSS 有对应规则 ⇒ 旧清单 #12 已落地，不照单重做；② 滚动跟随——`useStickyScroll.ts` 已有按真实位置判贴底、150ms 用户滚动冷却窗、ResizeObserver 跟底、`restoreTo` 记忆位，且有 `r3-scroll-physics.test.ts` 判卷 ⇒ 机制层收敛。按 `iterative-frontend-refinement` 规则 8「机制层收敛就升级为方向决策」，本批不自挖，产出样板。
+- **新工具 `scripts/design-options-2.cjs` + `make-options-board.py` 参数化（C,D）**：会话页真机（暗色 1440×900，`inSession=true`、rows=2、toolbar 在场、console 0 条），临时 CSS 覆盖拍两组三档：
+  - C「顶栏要不要独立成条」：现在（无底色无分隔）/ 轻度（浅表面 + 12% 细分隔线 + gap 统一）/ 明显（更实底色 + 24% 分隔 + 标题做成 chip）。
+  - D「消息之间的疏与密」：轮间距 24px → 轻度 16px / 明显 10px，正文行高 1.7 → 1.6 / 1.5。
+- **验伪（没拿不可辨的图交差）**：C 初版只调 gap / 定宽，真机三档仅差 752 / 3113 / 2621 像素 ⇒ 撤掉重做成「顶栏成条」，重拍后 C 三档差 5.0–5.4 万像素；D 三档差 7.1–10.1 万像素。CSS 与状态全部留 `options-2.json`。
+- **视觉复核边界**：C / D 两张拼图 `vision_analyze` 各超时一次 ⇒ **如实记为未复核**；由像素差分三档递进 + 与第一批 `B-board`（曾复核中文标签正常）同一拼图脚本的标签一致性作证，最终由业主目验（两张图已 `open`）。
+- **边界**：产品源码未改（只新增 1 个脚本、参数化拼图脚本、6 张 PNG + 2 张拼图 + `options-2.json`）；样板 CSS 带强制覆盖，仅预览，落地时须收回单源（第 1053 页的做法）。未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。
+- **待业主选**：C 选现在 / 轻度 / 明显；D 选现在 / 轻度 / 明显。之后可继续第三批（插件页层级 / 其它浮层降层）。
+
+## 2026-11-08 · 第 1055 页：首页四种路线样板（工作树，产品源码未改）
+
+- 起手：业主「做多种让用户自己选择」——要的是**不同风格路线**四选一，不是同一维度的轻 / 中 / 重。前两批样板都是力度递进（现在 / 轻度 / 明显），这批按新要求改做多种。
+- **新工具 `scripts/design-options-multi.cjs` + `scripts/make-multi-board.py`**：空态首页真机（暗色 1440×900，真实数据 starts=3 / context=1、console 0 条），临时 CSS 覆盖拍四种路线，2×2 四宫格带中文标签，`open` 给业主目验。基底是当前已落地的 A 轻度暗色界面。
+  - ① 现在：保持现状（问候 / 项目选择 / 输入卡 / 建议行 / 最近会话都在，下半屏留白较多）。
+  - ② 更聚焦：撤掉下半屏全部建议与最近会话，只留问候 + 项目 + 输入卡；输入区更大、整体居中。
+  - ③ 更有内容：收掉留白，建议行更紧凑成组、最近会话铺成一行（只用真实条目，不造假数据）。
+  - ④ 更柔和分层：建议行做成一块浅表面、输入卡更浮起、胶囊变实心。
+- **像素自证（不靠肉眼）**：四种路线两两差 **10.4–29.3 万像素**，差异来自隐藏元素 / 布局重排 / 表面分层，不是同一张调深浅。每种 CSS 与一句大白话效果写进 `options-multi.json`。
+- **视觉复核边界**：`M-board.png` 的 `vision_analyze` 超时一次 ⇒ **如实记为未复核**；由像素差分 + 与第一批 `B-board`（曾复核中文标签正常）同类中文渲染作证，最终由业主目验（四宫格已 `open`）。
+- **边界**：产品源码未改（只新增 2 个脚本 + 4 张 PNG + 1 张四宫格 + `options-multi.json`）；样板 CSS 带强制覆盖，仅预览，落地须收回单源（第 1053 页做法）。未提交；C / D 两组三档样板仍待选、未被本批覆盖；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。
+- **待业主选**：①②③④ 四选一；也可说「都不动」或要第三批（插件页层级 / 其它浮层降层）。
+
+## 2026-11-08 · 第 1056 页：业主四选一「④ 更柔和分层」落地（工作树，未提交）
+
+- 起手：业主回「4」= 选第 1055 页的 ④ 更柔和分层。按第 1053 页纪律把样板的 `!important` 覆盖收回语义单源，产品 CSS 真正改。
+- **取证先行**：`composer-radius.test.ts` 钉住 `.composer-card` 圆角与 vendor `[data-composer-card]::after` 焦点环同步；`column-single-source.test.ts` 钉住 `.empty-below` 左右内距 41px；`tokens.test.ts` 要求 styles.css 零字面色值。
+- **实现（styles.css 第 4225 段，全部 `[data-theme="dark"]` 限定，亮色一行不动）**：
+  - `.empty-below` 暗色：浅表面 `hsl(var(--surface-card) / .55)` + 10% 描边 + `calc(var(--radius-lg) * 1.6)` 圆角 + **只补** `padding-bottom`（左右内距绝不覆盖）。
+  - `[data-composer-card]` 暗色：`var(--shadow-pop)` 更浮起 + 圆角 `calc(var(--radius-composer-card) * 1.5)`；`::after` 焦点环同值。
+  - `.empty-chip` / `.empty-context-item` 暗色：实心 `hsl(var(--surface-card))` + 透明描边；`.empty-greet-mark` opacity .9。
+- **真机抓到并修掉一个真缺陷（不是 computed 假绿）**：首版写 `[data-theme="dark"] .composer-card` (0,2,0) 被 vendor `body[data-dsh-claude-style][data-ds-dark-theme] [data-composer-card]` (0,3,1) 压过 ⇒ computed 卡片圆角仍 12px、阴影仍旧值，而 `::after` 焦点环已 18px ⇒ **环与卡片错位**。真机 computed 抓到后把两条提到同等更高作用域 `html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card]` (0,3,2)，复测卡片 / 焦点环同为 18px、阴影换成更强档。
+- **落地 ≈ 所选样板（像素自证）**：`landed-A-dark` 与 `M-4-layer`（④）关键区域平均亮度 建议行 **34.0 vs 33.4**、输入卡 **49.2 vs 49.2**、主画布 **27.0 vs 27.0**；与 `M-1-now`（①）建议行 29.4 明显分开。落地 vs ④ 逐像素平均绝对差 **8.71**（vs ① 为 19.73）。差异是「收回单源」的必然取舍：样板强制改左右内距 / 字面圆角 / 字面阴影，落地保留 41px 单源、圆角按 token 推算、阴影走 `--shadow-pop`。
+- **亮色不回归（真机 computed）**：圆角 12px / 焦点环 12px、建议行无底色无圆角无下内距、胶囊白底描边、星标 1、scrim 0 ⇒ 与落地前一致；暗色 chip 遮罩仍 0.09。
+- **判卷 `tests/owner-option-4-1056.test.ts`**：暗色限定、圆角与焦点环同值同作用域、复用 `--surface-card` 不新增色值、列宽单源不动、无 `!important`；连同 `composer-radius` / `column-single-source` / `owner-options-1053` / `tokens` 共 **53 条绿**。
+- **验证**：`vitest` **344 文件 / 2382 条全绿**；typecheck / renderer-layer / desktop-boundary / docs-check 全绿；九个离屏冒烟（layout 22、thinking 18/18 ×2、flicker 6/6 ×2、empty-gate 13/13 ×2、focus 11/11 ×2、responsive 硬失败 0、scale 48/48）不回归。
+- **边界**：只改 `styles.css` + 新增 1 个判卷 + 扩 `verify-owner-options.cjs` probe；未提交；`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。C / D 两组三档与四路线其余三项仍待选（未被本批覆盖或删除）。
+
+## 2026-11-08 · 第 1057 页：业主否决 ④，回退到「① 现在」（工作树，未提交）
+
+- 起手：业主看完第 1056 页落地后说「不如以前的好看」⇒ **反向信号，立即终止 ④ 方向并整体回退**；不自作主张换 ② / ③，也不顺手动更早的 A/B 轻度裁决。第 1056 页台账保留为历史，不改写。
+- **回退动作**：`styles.css` 删掉第 1056 页整段（5 条暗色规则 + 注释）；删掉 ④ 专属判卷 `tests/owner-option-4-1056.test.ts`；保留 `verify-owner-options.cjs` 的 probe 扩展（纯量测、不依赖 ④，回退后照常工作）。样板 / 四宫格 / 脚本全部保留，可再选。
+- **回退自证（真机 computed + 像素，不是嘴上说撤了）**：
+  - 卡片圆角 18→**12px**、焦点环 18→**12px**；阴影回到 `0 4px 12px` 旧值；建议行底色 `rgba(48,48,46,.55)`→**透明**、圆角 16→**0px**、下内距 12→**0px**；胶囊实心→**空心带描边**；星标 .9→**1**。左右内距 41px 自始至终未动。
+  - 回退图与第 1055 页 `M-1-now.png`（① 现在）区域亮度逐值一致：建议行 **29.4 / 29.4**、输入卡 **50.0 / 50.0**；逐像素仅差 **4106**（时序 / 抗锯齿），与 ④ 落地图差 **155885** 像素 ⇒ 确实撤干净。
+  - 亮色 computed 12px / 星标 1 / scrim 0，与回退前一致。
+- **验证**：`vitest` 回到 **343 文件 / 2375 条全绿**（删掉 ④ 的 7 条判卷即回到第 1055 页基线）；typecheck / renderer-layer / desktop-boundary / docs-check 全绿。
+- **证据留存**：`outputs/owner-options-landed/rejected-4-dark.png` + `verify-4-rejected.json` 为被否方案留档；`outputs/owner-options-reverted/landed-A-dark.png` 为回退后现状（已 `open` 给业主目验）。
+- **边界**：未提交；C / D 两组三档与四路线 ①②③ 仍在，业主可再选，或要求连第 1053 页的 A/B 轻度一起回退。`gates` / `head-cert-check` / `mutate-verify` 未跑、不引用。

@@ -533,7 +533,7 @@ export function SettingsPanel(props: {
           {section === "personalization" && settings !== null && (
             <SettingsPage title={sectionLabel("personalization")} desc={STR.settingsPanel.personalizationDesc}>
               <PersonalizationSection saved={settings.customInstructions ?? ""} draft={instructionsDraft}
-                onDraft={setInstructionsDraft} unavailable={settingsIssue !== null}
+                onDraft={setInstructionsDraft} unavailable={settingsIssue !== null && settingsIssue.kind !== "unknown-keys"}
                 saving={instructionsSaving} onSave={saveInstructions} />
             </SettingsPage>
           )}

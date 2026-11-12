@@ -11,9 +11,13 @@ import {
   estimateContextTokens,
   runCompaction,
   shouldCompact,
+  type AssemblyOverhead,
   type CompactionConfig,
   type Summarizer,
 } from "./compaction";
+import { sumImageTokens, withoutImagePayloads } from "./image-budget";
+import type { ImageChannel } from "./image-channel";
+import { composeTurnMessages } from "./session-provider";
 import { WorkerCancelled, defaultWorkerModel, type WorkerModel } from "./worker-model";
 import { workerToolSpecs } from "./worker-shell-tools";
 
@@ -37,6 +41,8 @@ export function createWorkerProvider(opts: {
   model?: WorkerModel;
   tools?: GlmToolSpec[];
   signal?: AbortSignal;
+  images?: { channel: Pick<ImageChannel, "peek" | "take">; budget: CompactionConfig };
+  beforeRequest?: () => void;
   /** M3c：worker 压缩运行时（缺省 undefined = 不压缩——既有路径字节不变）。 */
   compaction?: WorkerCompactionRuntime;
 }): Provider {
@@ -61,8 +67,18 @@ export function createWorkerProvider(opts: {
       for (let i = projector.count; i < events.length; i++) projector.push(i);
     }
     let projected: ContextMessage[] = projector.finalize();
+    const pending = opts.images?.channel.peek() ?? [];
+    const imageMessages = composeTurnMessages({ history: [], ephemeralImages: pending });
+    const overhead: AssemblyOverhead = {
+      systemChars: opts.system.reduce((n, message) => n + (message.content?.length ?? 0), 0),
+      toolSchemaChars: opts.compaction?.toolsSchemaChars ?? (pending.length > 0 ? JSON.stringify(tools).length : 0),
+      imageTokens: sumImageTokens(pending),
+    };
+    if (pending.length > 0) {
+      overhead.systemChars = (overhead.systemChars ?? 0) + JSON.stringify(withoutImagePayloads(imageMessages)).length;
+    }
     if (opts.compaction) {
-      const compacted = await maybeCompactWorkerEvents(opts.compaction, events, projected, factor, opts.system);
+      const compacted = await maybeCompactWorkerEvents(opts.compaction, events, projected, factor, overhead);
       if (compacted) {
         // 压缩事件已推入同一份 events：它改写排除集与摘要注入位，旧折叠器即刻作废。
         projector = createContextProjector(opts.readEvents());
@@ -70,7 +86,18 @@ export function createWorkerProvider(opts: {
         projected = projector.finalize();
       }
     }
-    const msgs: GlmMessage[] = [...opts.system, ...(projected as GlmMessage[])];
+    if (opts.signal?.aborted) throw new WorkerCancelled();
+    if (opts.images && pending.length > 0) {
+      const budget = opts.images.budget;
+      const available = budget.inputLimit - budget.maxOutputReserve;
+      const estimate = estimateContextTokens(projected, overhead, factor);
+      if (!Number.isFinite(available) || estimate > available) {
+        throw new Error(`[context_budget_exceeded] worker estimated input ${estimate}; available ${available}; request not sent`);
+      }
+      opts.images.channel.take();
+    }
+    const msgs: GlmMessage[] = [...opts.system, ...(projected as GlmMessage[]), ...imageMessages];
+    opts.beforeRequest?.();
     const model = opts.model ?? defaultWorkerModel;
     // 取消信号必须进到适配器：只在生成前/后检查 aborted 只能拦住「还没开始」的调用，
     // 正在等上游 SSE 的那一轮仍会占着连接与 token，cancelAgent 看起来成功了、实际没停。
@@ -87,10 +114,9 @@ async function maybeCompactWorkerEvents(
   events: AgentEvent[],
   projected: ContextMessage[],
   factor: number,
-  system: GlmMessage[],
+  overhead: AssemblyOverhead,
 ): Promise<boolean> {
-  const systemChars = system.reduce((n, m) => n + (m.content?.length ?? 0), 0);
-  const estimate = estimateContextTokens(projected, { systemChars, toolSchemaChars: c.toolsSchemaChars }, factor);
+  const estimate = estimateContextTokens(projected, overhead, factor);
   const decision = shouldCompact(estimate, c.config);
   if (!decision) return false;
   const outcome = await runCompaction({
@@ -99,6 +125,7 @@ async function maybeCompactWorkerEvents(
     reason: decision.reason,
     ...(decision.trigger !== "overflow" && c.summarizer ? { summarizer: c.summarizer } : {}),
     config: c.config,
+    overhead,
   });
   if (!outcome.ok) return false; // 压缩失败不阻断 worker（下一轮重判；overflow 兜底仍在）
   // worker 内存态推入**不带 agent_id** 的压缩事件（worker 投影生效，keep_first=task+context 由

@@ -24,6 +24,7 @@ export function applyOfflineEvaluation(
       validation: result.validationScores ?? candidate.eval.validation,
       holdout: result.holdoutScores ?? candidate.eval.holdout,
       costUsd: result.holdoutScores?.costUsd ?? candidate.eval.costUsd,
+      ...(result.holdoutCohort === undefined ? {} : { holdoutCohort: result.holdoutCohort }),
     },
     updatedAt: now,
   };

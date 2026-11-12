@@ -309,15 +309,16 @@ export class PluginRuntime {
       userConfigValues: (plugin) => this.userConfigs.get(plugin)?.values ?? {},
       userConfigSensitive: (plugin) => this.userConfigs.get(plugin)?.sensitive ?? [],
     });
-    this.mcp = new McpManager();
+    this.mcp = new McpManager(undefined, undefined, undefined, join(opts.pluginDataRoot, "mcp-catalog-trust"));
     // server 崩溃 ⇒ 立即摘掉它的工具（旧实现只标 failed，模型仍看到一组永远「未连接」的工具）。
-    this.mcp.onServerDown = (plugin, server) => {
+    this.mcp.onServerDown = (plugin, server, resetActive) => {
       const key = mcpServerKey(plugin, server);
       const wasActive = [...this.activeMcpTools].filter((scoped) => {
         const info = this.mcpTools.get(scoped);
         return info !== undefined && info.plugin === plugin && info.server === server;
       });
-      if (wasActive.length > 0) this.mcpActiveBeforeDown.set(key, wasActive);
+      if (resetActive) this.mcpActiveBeforeDown.delete(key);
+      else if (wasActive.length > 0) this.mcpActiveBeforeDown.set(key, wasActive);
       this.clearActiveForServer(plugin, server);
       for (const [name, info] of this.mcpTools) {
         if (info.plugin === plugin && info.server === server) this.mcpTools.delete(name);
@@ -532,7 +533,7 @@ export class PluginRuntime {
           this.clearActiveForServer(p.name, serverName);
           continue;
         }
-        const res = await this.mcp.connect(p.name, serverName, config, {
+        await this.mcp.connect(p.name, serverName, config, {
           pluginRoot: p.root,
           projectDir: this.opts.workspace,
           // §9.5：远程 server 的 API key 就写在 headers/url 里，不展开这一层等于那类插件连不上。
@@ -540,7 +541,7 @@ export class PluginRuntime {
           userConfigSensitive: this.userConfigs.get(p.name)?.sensitive ?? [],
         });
         if (this.manifest.plugins.find((current) => current.name === p.name)?.trust !== "trusted") break;
-        for (const t of res.tools) {
+        for (const t of this.mcp.currentTools(p.name, serverName)) {
           this.mcpTools.set(t.scopedName, { ...t, plugin: p.name, server: serverName });
         }
       }

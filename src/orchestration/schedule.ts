@@ -7,6 +7,12 @@ const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 export const DEPENDENCY_ESCALATION_REASON = "dependency failed, was cancelled or requires user action";
 const order = (a: TaskView, b: TaskView) => b.task.priority - a.task.priority || compare(a.task.task_id, b.task.task_id);
 
+export function retryAt(task: FlowTask, attempt: number, now: number): number | undefined {
+  if (!task.retry || attempt >= task.max_attempts || task.contract.effect === "external") return undefined;
+  const at = now + Math.min(task.retry.initial_delay_ms * 2 ** (attempt - 1), task.retry.max_delay_ms);
+  return Number.isSafeInteger(at) && at < (task.deadline_ms ?? Infinity) ? at : undefined;
+}
+
 function dependencyState(plan: PlanView, dependency: string): "done" | "failed" | "pending" {
   if (dependency.startsWith("@group:")) {
     const control = plan.controls?.[dependency.slice("@group:".length)];
@@ -87,6 +93,7 @@ export function nextActions(view: OrchestrationView, options: { max_concurrency?
       }
       if (dependencies.some((state) => state !== "done")) continue;
       if (task.task.deadline_ms !== undefined && task.task.deadline_ms <= now) { emit("escalate", plan, task, "task deadline exceeded"); continue; }
+      if (task.retry_at !== undefined && task.retry_at > now) continue;
       if (task.attempt >= task.task.max_attempts) { emit("escalate", plan, task, "attempt limit reached"); continue; }
       ready.push(task);
     }

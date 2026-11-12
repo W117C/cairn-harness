@@ -109,7 +109,7 @@ export async function saveAutomationsFile(file: string, tasks: AutomationDefinit
 export type ScheduleDecision = "triggered" | "skipped" | "catchup";
 /** skipped 原因（中文标签唯一实现见 renderer/projections 的 skipReasonLabel：main 只落机器可读 token，
  *  措辞是表现层的事——两份措辞必然漂移，历史上已经漂过一次）。 */
-export type SkipReason = "too-old" | "overlap" | "concurrency-cap" | "catch-up-skip";
+export type SkipReason = "too-old" | "overlap" | "concurrency-cap" | "catch-up-skip" | "buffered";
 /** 重复触发（occurrenceKey 已在 journal）= 静默去重，不写新账（崩溃/重启双触发免疫）。 */
 export type Decision = ScheduleDecision;
 
@@ -125,6 +125,10 @@ export interface JournalEntry {
 
 export function occurrenceKeyOf(taskId: string, dueAt: Date): string {
   return taskId + ":" + dueAt.toISOString();
+}
+
+function sameSchedule(a: AutomationDefinition, b: AutomationDefinition): boolean {
+  return a.timeZone === b.timeZone && JSON.stringify(a.schedule) === JSON.stringify(b.schedule);
 }
 
 /** 审查 S2-10（修复任务书 2.3 / 拍板 E）：journal 的追加与压缩收敛共用同一条按文件键的 Promise 链。
@@ -497,6 +501,8 @@ export interface SchedulerDeps {
   settlesWithinMs?: number;
   /** 启动抖动（缺省随机 1-3min；验收注入 () => 0）。 */
   jitterMs?: () => number;
+  /** 触发抖动的随机源（缺省 Math.random；验收注入固定值得确定性延迟）。 */
+  jitterRand?: () => number;
   /** 主时间线落流出口（当前会话 append + UI 推送；缺省 = 只进 journal）。 */
   emitTimeline?: (e: AgentEvent) => Promise<void>;
   /** 触发执行器（真实代码路径注入）；缺省 fail-closed 拒绝触发。 */
@@ -621,6 +627,13 @@ export class Scheduler {
   private readonly runTimeoutMs: number;
   private readonly settlesWithinMs: number;
   private readonly jitterMs: () => number;
+  private readonly jitterRand: () => number;
+  /** 抖动等待中的 occurrence 键（防同一拍被后续 tick 双进管线；补发路径不受它管）。 */
+  private readonly jitterPending = new Map<string, { taskId: string; timer: NodeJS.Timeout }>();
+  /** BufferOne 缓存（任务 id → 最新一拍）：帽满时记账 skipped(buffered)，本任务收束后补发。
+   *  内存态——重启丢缓存（拍已被 skip 账推进水位，重启后不会双跑，与 skip 同价）。 */
+  private readonly buffered = new Map<string, { definition: AutomationDefinition; dueAt: Date; kind: "triggered" | "catchup" }>();
+  private deferredEpoch = 0;
   readonly definitionsPath: string;
   readonly journalPath: string;
   private readonly idleTasksPath: string;
@@ -636,6 +649,7 @@ export class Scheduler {
     this.runTimeoutMs = deps.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS;
     this.settlesWithinMs = deps.settlesWithinMs ?? DEFAULT_SETTLES_WITHIN_MS;
     this.jitterMs = deps.jitterMs ?? defaultJitterMs;
+    this.jitterRand = deps.jitterRand ?? Math.random;
     this.definitionsPath = join(deps.dataDir, "automations.json");
     this.journalPath = join(deps.dataDir, "automations-journal.jsonl");
     this.idleTasksPath = join(deps.dataDir, "idle-tasks.json");
@@ -698,6 +712,17 @@ export class Scheduler {
     this.timer = null;
     this.jitterTimer = null;
     this.started = false;
+    this.deferredEpoch++;
+    this.cancelPendingJitter();
+    this.buffered.clear();
+  }
+
+  private cancelPendingJitter(taskId?: string): void {
+    for (const [key, pending] of this.jitterPending) {
+      if (taskId !== undefined && pending.taskId !== taskId) continue;
+      clearTimeout(pending.timer);
+      this.jitterPending.delete(key);
+    }
   }
 
   /** 只读运行态（M4 路线图）：serve 接线的判卷用「start 后 true、stop 后 false」钉住启停。 */
@@ -810,12 +835,15 @@ export class Scheduler {
             await this.decideSkip(def, head[0], "too-old", report, "+fold" + String(folded));
           }
           for (const occ of detail) {
-            await this.decideSkip(def, occ, "too-old", report);
+            if (!this.jitterPending.has(occurrenceKeyOf(def.id, occ))) {
+              await this.decideSkip(def, occ, "too-old", report);
+            }
           }
           const due = dueList[dueList.length - 1];
-          if (due) await this.pipeline(def, due, "triggered", report);
+          if (due) await this.pipeline(def, due, "triggered", report, nowMs);
         }
       }
+      await this.flushBuffered();
       await this.dispatchIdleTask().catch((err: unknown) => this.warn("[scheduler] " + String(err)));
       return report;
     };
@@ -859,16 +887,51 @@ export class Scheduler {
     }
   }
 
-  /** 准入管线（顺序短路；dedup → 并发闸 → 重叠闸 → journal + spawn）。 */
+  /** 常规 tick 传入它的时钟，抖动窗口从 dueAt 开始。启动补跑和手动触发直接准入。 */
   private async pipeline(
     def: AutomationDefinition,
     dueAt: Date,
     kind: "triggered" | "catchup",
     report: TickReport,
+    tickAt?: number,
   ): Promise<void> {
+    const jitterMs = (def.jitterSec ?? 0) * 1000;
+    if (tickAt !== undefined && jitterMs > 0) {
+      const key = occurrenceKeyOf(def.id, dueAt);
+      if (this.jitterPending.has(key)) return;
+      const delay = dueAt.getTime() + Math.floor(this.jitterRand() * jitterMs) - tickAt;
+      if (delay > 0) {
+        const timer = setTimeout(() => {
+          void this.admitAfterJitter(def, dueAt, kind, key, timer)
+            .catch((err: unknown) => this.warn("[scheduler] 抖动后补准失败: " + String(err)))
+            .finally(() => {
+              if (this.jitterPending.get(key)?.timer === timer) this.jitterPending.delete(key);
+            });
+        }, delay);
+        timer.unref?.();
+        this.jitterPending.set(key, { taskId: def.id, timer });
+        return;
+      }
+    }
     // 刷新不足以关掉两个进程同时决定同一拍的窗口，准入共用同一个磁盘锁。
     const locked = await this.withAdmission(() => this.admitOccurrence(def, dueAt, kind, report));
     if (locked === false) report.duplicates += 1;
+  }
+
+  /** 抖动到点后的补准入：抖动期已过 tick 的报告窗口，判定只走持久面（journal + 时间线）。 */
+  private async admitAfterJitter(
+    def: AutomationDefinition, dueAt: Date, kind: "triggered" | "catchup", key: string, timer: NodeJS.Timeout,
+  ): Promise<void> {
+    await this.withAdmission(async () => {
+      const { tasks } = await loadAutomationsFile(this.definitionsPath);
+      const current = tasks.find((task) => task.id === def.id);
+      if (this.jitterPending.get(key)?.timer !== timer || !current?.enabled || !sameSchedule(current, def) ||
+          current.jitterSec !== def.jitterSec) return;
+      const report: TickReport = { at: "", startup: false, considered: 0, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
+      await this.admitOccurrence(current, dueAt, kind, report, {
+        active: () => this.jitterPending.get(key)?.timer === timer,
+      });
+    });
   }
 
   private withAdmission<T>(fn: () => Promise<T>): Promise<T | false> {
@@ -903,32 +966,42 @@ export class Scheduler {
     }
   }
 
-  /** 仅在准入锁内调用；执行队列不持锁，queued + running 仍共同占用 cap。 */
+  /** 仅在准入锁内调用；执行队列不持锁，queued + running 仍共同占用 cap。
+   *  key：BufferOne 补发路径用（原键已被 skipped(buffered) 账占用，去重表里有它——
+   *  补发换新键 `<原键>#b`，既过得了去重，又能在历史里看出它是哪一拍的补发）。 */
   private async admitOccurrence(
     def: AutomationDefinition,
     dueAt: Date,
     kind: "triggered" | "catchup",
     report: TickReport,
-  ): Promise<void> {
+    pending?: { key?: string; active: () => boolean },
+  ): Promise<"deferred" | void> {
     // 跨进程去重：内存 journalKeys 只含本实例启动时装载的条目；桌面 app 与 `cairn --serve`
     // 同根时，对方刚写的 occurrence 本实例看不见 ⇒ 同一 occurrence 双触发。
     await this.refreshJournalFromDisk();
-    const key = occurrenceKeyOf(def.id, dueAt);
+    if (pending !== undefined && !pending.active()) return;
+    const key = pending?.key ?? occurrenceKeyOf(def.id, dueAt);
     if (this.journalKeys.has(key)) {
       report.duplicates++;
       return;
     }
-    // ②并发闸：同时运行的定时会话 ≤ cap（可配；与 worker 并发上限独立计数）
-    if (this.inflight.size >= this.cap) {
-      await this.decideSkip(def, dueAt, "concurrency-cap", report);
-      return;
-    }
-    // ③重叠闸：同任务已有 queued/running
-    for (const f of this.inflight.values()) {
-      if (f.taskId === def.id) {
-        await this.decideSkip(def, dueAt, "overlap", report);
-        return;
+    const atGlobalCap = this.inflight.size >= this.cap;
+    let perTask = 0;
+    for (const f of this.inflight.values()) if (f.taskId === def.id) perTask++;
+    const atTaskCap = perTask >= (def.maxConcurrent ?? 1);
+    if (atGlobalCap || atTaskCap) {
+      if (pending?.key !== undefined) return "deferred";
+      if (atTaskCap && def.overlap === "bufferOne") {
+        const epoch = this.deferredEpoch;
+        await this.decideSkip(def, dueAt, "buffered", report);
+        const previous = this.buffered.get(def.id);
+        if (epoch === this.deferredEpoch && (previous === undefined || previous.dueAt <= dueAt)) {
+          this.buffered.set(def.id, { definition: def, dueAt, kind });
+        }
+      } else {
+        await this.decideSkip(def, dueAt, atGlobalCap ? "concurrency-cap" : "overlap", report);
       }
+      return;
     }
     // ④通过 → journal 落账（spawn 前写账 = 崩溃窗口不双跑）→ 建会话 → 入执行队列
     const decision: Decision = kind === "catchup" ? "catchup" : "triggered";
@@ -960,6 +1033,31 @@ export class Scheduler {
       ts: this.clock(),
     } as AgentEvent);
     this.enqueue(def, key, dueAt, sessionId);
+  }
+
+  /** 某个运行释放位置后补发；准入暂时受阻时保留原拍，下一次结算或 tick 再试。 */
+  private async flushBuffered(): Promise<void> {
+    if (this.buffered.size === 0 || this.inflight.size >= this.cap) return;
+    await this.withAdmission(async () => {
+      const { tasks, corrupt } = await loadAutomationsFile(this.definitionsPath);
+      if (corrupt) return;
+      for (const [id, pending] of this.buffered) {
+        if (this.inflight.size >= this.cap) break;
+        const current = tasks.find((task) => task.id === id);
+        if (!current?.enabled || current.overlap !== "bufferOne" || !sameSchedule(current, pending.definition)) {
+          this.buffered.delete(id);
+          continue;
+        }
+        const key = occurrenceKeyOf(id, pending.dueAt) + "#b";
+        const report: TickReport = { at: "", startup: false, considered: 0, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
+        const outcome = await this.admitOccurrence(current, pending.dueAt, pending.kind, report, {
+          key, active: () => this.buffered.get(id) === pending,
+        });
+        if (outcome !== "deferred") {
+          this.buffered.delete(id);
+        }
+      }
+    });
   }
 
   private createOccurrenceSession(
@@ -1267,6 +1365,7 @@ export class Scheduler {
     }
     this.completions.set(key, { status, ...(reason !== undefined ? { reason } : {}) });
     this.inflight.delete(key);
+    await this.flushBuffered().catch((err: unknown) => this.warn("[scheduler] BufferOne 补发失败: " + String(err)));
     if (timedOut) {
       this.warn(`[scheduler] 运行超时（runTimeoutMs=${String(this.runTimeoutMs)}ms${aborted ? "，已 abort" : "，settlesWithin 二道退出"}）: ${def.name} ${sessionId}`);
     }
@@ -1283,48 +1382,62 @@ export class Scheduler {
   async upsert(raw: unknown, opts: { form?: boolean } = {}): Promise<ValidationResult & { duplicate?: boolean }> {
     const v = validateAutomation(raw, { form: opts.form === true });
     if (!v.ok) return v;
-    // 写前重读磁盘任务表：两个实例（桌面 app + `cairn --serve`）各持启动时的旧表，
-    // 直接整表回写会静默抹掉对方刚建/改的任务。
-    const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
-    if (disk !== null) {
-      this.definitionsWarnings = disk.warnings;
-      this.definitionsCorrupt = disk.corrupt;
-    }
-    if (disk?.corrupt === true) return { ok: false, errors: disk.warnings.length > 0 ? disk.warnings : ["调度任务文件损坏，已拒绝覆盖"] };
-    if (disk !== null) this.tasks = disk.tasks;
-    const dup = this.tasks.find((t) => t.name === v.value.name && t.id !== v.value.id);
-    if (dup) return { ok: false, errors: [`任务名已存在: ${v.value.name}（name 唯一）`] };
-    const nowIso = new Date(this.clock()).toISOString();
-    const existing = this.tasks.find((t) => t.id === v.value.id);
-    const value: AutomationDefinition = existing
-      ? { ...v.value, createdAt: existing.createdAt, updatedAt: nowIso }
-      : { ...v.value, createdAt: v.value.createdAt || nowIso, updatedAt: nowIso };
-    const nextRun = nextOccurrence(value, new Date(this.clock()));
-    value.nextRunAt = nextRun ? nextRun.toISOString() : undefined;
-    this.tasks = existing ? this.tasks.map((t) => (t.id === value.id ? value : t)) : [...this.tasks, value];
-    await saveAutomationsFile(this.definitionsPath, this.tasks);
-    // 写成功 = 盘上已是一份完整合法的任务表；装载期的坏档 / 坏条目警告随之失效。
-    this.definitionsWarnings = [];
-    this.definitionsCorrupt = false;
-    return { ok: true, value };
+    const result = await this.withAdmission(async (): Promise<ValidationResult & { duplicate?: boolean }> => {
+      // 写前重读磁盘任务表：两个实例（桌面 app + `cairn --serve`）各持启动时的旧表，
+      // 直接整表回写会静默抹掉对方刚建/改的任务。
+      const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
+      if (disk !== null) {
+        this.definitionsWarnings = disk.warnings;
+        this.definitionsCorrupt = disk.corrupt;
+      }
+      if (disk?.corrupt === true) return { ok: false, errors: disk.warnings.length > 0 ? disk.warnings : ["调度任务文件损坏，已拒绝覆盖"] };
+      if (disk !== null) this.tasks = disk.tasks;
+      const dup = this.tasks.find((t) => t.name === v.value.name && t.id !== v.value.id);
+      if (dup) return { ok: false, errors: [`任务名已存在: ${v.value.name}（name 唯一）`] };
+      const nowIso = new Date(this.clock()).toISOString();
+      const existing = this.tasks.find((t) => t.id === v.value.id);
+      const value: AutomationDefinition = existing
+        ? { ...v.value, createdAt: existing.createdAt, updatedAt: nowIso }
+        : { ...v.value, createdAt: v.value.createdAt || nowIso, updatedAt: nowIso };
+      const nextRun = nextOccurrence(value, new Date(this.clock()));
+      value.nextRunAt = nextRun ? nextRun.toISOString() : undefined;
+      const tasks = existing ? this.tasks.map((t) => (t.id === value.id ? value : t)) : [...this.tasks, value];
+      await saveAutomationsFile(this.definitionsPath, tasks);
+      this.tasks = tasks;
+      const rescheduled = existing !== undefined && !sameSchedule(existing, value);
+      if (!value.enabled || rescheduled || existing?.jitterSec !== value.jitterSec) this.cancelPendingJitter(value.id);
+      if (!value.enabled || rescheduled || value.overlap !== "bufferOne") {
+        this.buffered.delete(value.id);
+      }
+      // 写成功 = 盘上已是一份完整合法的任务表；装载期的坏档 / 坏条目警告随之失效。
+      this.definitionsWarnings = [];
+      this.definitionsCorrupt = false;
+      return { ok: true, value };
+    });
+    return result === false ? { ok: false, errors: ["调度器正在处理其他任务，请重试"] } : result;
   }
 
   async remove(id: string): Promise<{ ok: boolean; error?: string }> {
-    // 同 upsert：先与磁盘合并，别用旧表整表回写抹掉对方的改动。
-    const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
-    if (disk !== null) {
-      this.definitionsWarnings = disk.warnings;
-      this.definitionsCorrupt = disk.corrupt;
-    }
-    if (disk?.corrupt === true) return { ok: false, error: disk.warnings[0] ?? "调度任务文件损坏，已拒绝覆盖" };
-    if (disk !== null) this.tasks = disk.tasks;
-    const before = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.id !== id);
-    if (this.tasks.length === before) return { ok: false, error: "任务不存在: " + id };
-    await saveAutomationsFile(this.definitionsPath, this.tasks);
-    this.definitionsWarnings = [];
-    this.definitionsCorrupt = false;
-    return { ok: true };
+    const result = await this.withAdmission(async (): Promise<{ ok: boolean; error?: string }> => {
+      // 同 upsert：先与磁盘合并，别用旧表整表回写抹掉对方的改动。
+      const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
+      if (disk !== null) {
+        this.definitionsWarnings = disk.warnings;
+        this.definitionsCorrupt = disk.corrupt;
+      }
+      if (disk?.corrupt === true) return { ok: false, error: disk.warnings[0] ?? "调度任务文件损坏，已拒绝覆盖" };
+      if (disk !== null) this.tasks = disk.tasks;
+      const tasks = this.tasks.filter((t) => t.id !== id);
+      if (tasks.length === this.tasks.length) return { ok: false, error: "任务不存在: " + id };
+      await saveAutomationsFile(this.definitionsPath, tasks);
+      this.tasks = tasks;
+      this.cancelPendingJitter(id);
+      this.buffered.delete(id);
+      this.definitionsWarnings = [];
+      this.definitionsCorrupt = false;
+      return { ok: true };
+    });
+    return result === false ? { ok: false, error: "调度器正在处理其他任务，请重试" } : result;
   }
 
   /** 手动立即触发（run_now）：走同一准入管线（去重/并发/重叠生效），decision=triggered。 */

@@ -45,6 +45,8 @@ export interface LoopOptions {
   interactive?: boolean;
   /** 防失控护栏。 */
   maxSteps?: number;
+  /** Optional worker gate. Approval opens another bounded batch in the same run. */
+  continueAfterStepLimit?: () => Promise<boolean>;
   /** 任务描述：作为首条 user_message 落入事件流。 */
   userMessage?: string;
   /** §9.3 用户侧 skill 触发（可选）：这条 user_message 的正文来自哪个 skill、给了什么参数。
@@ -594,7 +596,13 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   let assistantTurnText = "";
   const driftNudged = new Set<string>();
   let pendingDriftNudge = false;
-  for (let step = 0; step < maxSteps; step++) {
+  let stepLimit = maxSteps;
+  for (let step = 0; ; step++) {
+    if (!(step < stepLimit)) {
+      if (!opts.continueAfterStepLimit || opts.signal?.aborted || !(await opts.continueAfterStepLimit())) break;
+      stepLimit += maxSteps;
+      capReached = false;
+    }
     // 三个出口都补落：r3/r4 实测那一趟停在 `plan_proposed`，循环内那次根本没跑到。
     // 被取消 / 验证通过或达上限 / 模型自然收束——这三条出去时承诺都还没对过账。
     if (opts.signal?.aborted) return; // M3a：取消信号于轮界收束（终态由编排器分类：cancelled）
@@ -1000,7 +1008,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     // 从前这一段只在模型自己不再调工具时才走到，于是撞帽的 run 一条 verify 证据都没有
     // （真模型面实测 5/43≈12% 整趟被帽砍掉）。这里只把"该收束了"这件事说给它听，
     // **不动**下面那一整段的判定与形状：撞帽路与收束路走同一份口径。
-    if (step === maxSteps - 1 && sawToolCall) {
+    if (step === stepLimit - 1 && sawToolCall) {
       capReached = true;
       sawToolCall = false;
     }
@@ -1100,9 +1108,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   }
   // 最后一轮的验证或收尾日志也可能等到取消；不能把用户取消改判成步数耗尽。
   if (opts.signal?.aborted) return;
-  const capMessage = `agent loop 超过 maxSteps=${String(maxSteps)}，强制中止`;
+  const capMessage = `agent loop 超过 maxSteps=${String(stepLimit)}，强制中止`;
   // 内核异常也要落事件：旧实现直接 throw，会话 JSONL 在最后一条普通事件处戛然而止，
   // 事后重开/审计完全看不到「为什么停了」（terminal 的 agent_status 是 push-only 不写盘）。
-  await events.append({ type: "error", message: capMessage, step: maxSteps } as AgentEvent);
+  await events.append({ type: "error", message: capMessage, step: stepLimit } as AgentEvent);
   throw new Error(capMessage);
 }

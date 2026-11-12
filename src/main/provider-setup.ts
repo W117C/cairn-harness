@@ -140,6 +140,10 @@ export type SaveProviderResult =
   | { ok: true; path: string; providers: readonly string[]; derived: readonly DerivedCustomProvider[]; warnings: readonly string[] }
   | { ok: false; error: string; problems?: readonly CustomProviderProblem[] };
 
+function providerEntriesForStorage(file: CustomProvidersFile): CustomProviderConfig[] {
+  return file.providers.map(({ baseURLRef, ...entry }) => ({ ...entry, baseURL: baseURLRef ?? entry.baseURL }));
+}
+
 /** 读出工作区里现有的 `.agent/providers.json`（不存在 ⇒ 空骨架）。
  *  **坏文件一律不覆盖**：读不懂的配置是用户手写的东西，拿我们的 upsert 把它盖掉等于删人家的配置。 */
 function readExisting(
@@ -166,7 +170,7 @@ function readExisting(
       problems: parsed.problems,
     };
   }
-  return { ok: true, file: { version: 1, providers: [...parsed.file.providers] } };
+  return { ok: true, file: { version: 1, providers: providerEntriesForStorage(parsed.file) } };
 }
 
 /**
@@ -215,7 +219,7 @@ export function prepareCustomProvider(workspace: string, entry: ProviderEntryInp
   }
   const derived = deriveCustomProviders(parsed.file);
   const warnings = derived.flatMap((d) => d.warnings.map((w) => `${d.label}：${w}`));
-  return { ok: true, path, file: parsed.file, derived, warnings };
+  return { ok: true, path, file: { version: 1, providers: providerEntriesForStorage(parsed.file) }, derived, warnings };
 }
 
 /** 落盘（原子写）。传入的是 prepare 的产物。 */

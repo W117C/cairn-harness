@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,6 +14,8 @@ import { candidatePathFor, createCandidate, listCandidates, loadCandidate, saveC
 import { createCandidateFromExperiment } from "../src/main/evolve/experiment-candidate";
 import { PROMOTION_GATES, promoteCandidateToSema } from "../src/main/evolve/promotion";
 import { openEvolutionRegistry } from "../src/main/evolution/activation-host";
+import { runEvolveEval } from "../scripts/evolve-eval";
+import { recordOfflineEvaluation } from "../src/main/evolve/offline-eval-store";
 
 const workspaces: string[] = [];
 
@@ -161,6 +163,44 @@ describe("实验 → 候选", () => {
 });
 
 describe("候选 → SEMA staging", () => {
+  it("同一 holdout 批次中被支配的候选停在 staging 之外", async () => {
+    const workspace = await tempWorkspace();
+    await mkdir(join(workspace, "modules"));
+    await seedPlaybook(workspace);
+    const slow = syntheticCandidate(workspace, "candidate body", "draft", null);
+    const fast = { ...slow, id: "cand_0000000000000001" };
+    const foreignBaseline = { ...slow, id: "cand_0000000000000002" };
+    await createCandidate(workspace, slow);
+    await createCandidate(workspace, fast);
+    await createCandidate(workspace, foreignBaseline);
+    const tasks = [
+      { id: "t1", split: "holdout" },
+      { id: "t2", split: "holdout" },
+    ];
+    const baseline = tasks.map(({ id }) => ({ taskId: id, ok: true, costUsd: 3, latencyMs: 500 }));
+    await recordOfflineEvaluation(workspace, slow.id, {
+      cohort: "resume-batch-1", tasks, baseline,
+      candidate: baseline.map((run) => ({ ...run, costUsd: 2, latencyMs: 300 })),
+    });
+    await recordOfflineEvaluation(workspace, fast.id, {
+      cohort: "resume-batch-1", tasks: [...tasks].reverse(), baseline: [...baseline].reverse(),
+      candidate: baseline.map((run) => ({ ...run, costUsd: 1, latencyMs: 200 })),
+    });
+    await recordOfflineEvaluation(workspace, foreignBaseline.id, {
+      cohort: "resume-batch-1", tasks,
+      baseline: baseline.map((run) => ({ ...run, costUsd: 4 })),
+      candidate: baseline.map((run) => ({ ...run, costUsd: 0.5, latencyMs: 100 })),
+    });
+
+    const dominated = await promoteCandidateToSema(workspace, slow.id);
+    expect(dominated).toMatchObject({ outcome: "refused", pareto: { status: "dominated", compared: 1, front: [fast.id] } });
+    expect((await loadCandidate(workspace, slow.id))?.status).toBe("passed");
+    expect(await readdir(join(workspace, "modules"))).toEqual([]);
+    expect(await promoteCandidateToSema(workspace, fast.id)).toMatchObject({
+      outcome: "submitted", pareto: { status: "front", compared: 1, front: [fast.id] },
+    });
+  });
+
   it("没有 modules/ ⇒ 拒绝且不改候选状态", async () => {
     const workspace = await tempWorkspace();
     await seedPlaybook(workspace);
@@ -183,6 +223,7 @@ describe("候选 → SEMA staging", () => {
     const result = await promoteCandidateToSema(workspace, candidate.id);
     expect(result.outcome).toBe("submitted");
     if (result.outcome !== "submitted") throw new Error("expected submitted");
+    expect(result.pareto).toMatchObject({ status: "unmeasurable", compared: 0 });
     expect(result.bundleId).toMatch(/^content-pack\.evolve-[0-9a-f]{16}$/u);
     expect(result.candidate.status).toBe("promoted");
     expect(result.candidate.promotion?.bundleId).toBe(result.bundleId);
@@ -218,5 +259,28 @@ describe("候选 → SEMA staging", () => {
     const result = await promoteCandidateToSema(workspace, candidate.id);
     expect(result.outcome).toBe("refused");
     expect(result.outcome === "refused" ? result.reason : "").toBe("没有可用的离线 holdout 评分（需要 success>0 且 safety=pass；先跑 evolve-eval）");
+  });
+
+  it("重复 holdout 任务不能把一对运行结果变成可晋升候选", async () => {
+    const workspace = await tempWorkspace();
+    await mkdir(join(workspace, "modules"));
+    await seedPlaybook(workspace);
+    const candidate = syntheticCandidate(workspace, "candidate body", "evaluating", null);
+    await createCandidate(workspace, candidate);
+    const file = join(workspace, "offline.json");
+    await writeFile(file, JSON.stringify({
+      tasks: Array.from({ length: 6 }, () => ({ id: "same-task", split: "holdout" })),
+      baseline: [{ taskId: "same-task", ok: false }],
+      candidate: [{ taskId: "same-task", ok: true }],
+    }));
+
+    const recorded = await runEvolveEval(["record", candidate.id, "--workspace", workspace, "--file", file])
+      .catch((error: unknown) => error);
+    const promotion = await promoteCandidateToSema(workspace, candidate.id);
+
+    expect(promotion.outcome).toBe("refused");
+    expect(recorded).toBeInstanceOf(Error);
+    expect((recorded as Error).message).toMatch(/重复任务/u);
+    expect(await loadCandidate(workspace, candidate.id)).toEqual(candidate);
   });
 });

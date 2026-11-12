@@ -4,12 +4,12 @@
 // 装进 installed、再经 canary。本文件只做第一步（submitProposal），并把回执写回候选档案。
 // 没有 modules/ ⇒ 拒绝且不产生任何副作用（零行为）。
 
-import type { CandidateRecord } from "../../agent/evolve/candidates";
+import { compareHoldoutCandidate, type CandidateRecord, type HoldoutPareto } from "../../agent/evolve/candidates";
 import { triggerLabel, type ExperienceEntry } from "../../agent/evolve/playbook";
 import { openEvolutionRegistry } from "../evolution/activation-host";
 import { EvolutionPlane, ProposalRefusedError } from "../evolution/evolution-plane";
 import { loadPlaybook } from "./playbook-store";
-import { loadCandidate, saveCandidate } from "./candidate-store";
+import { listCandidates, loadCandidate, saveCandidate } from "./candidate-store";
 import { isEvolveFrozen } from "./governance";
 
 export const PROMOTION_GATES: readonly string[] = ["prompt-surface-check", "prefix-churn-check"];
@@ -22,8 +22,9 @@ export type PromotionOutcome =
     bundleId: string;
     version: string;
     stagingDir: string;
+    pareto: HoldoutPareto;
   }
-  | { outcome: "refused"; candidate: CandidateRecord; reason: string }
+  | { outcome: "refused"; candidate: CandidateRecord; reason: string; pareto?: HoldoutPareto }
   | { outcome: "already-promoted"; candidate: CandidateRecord; reason: string };
 
 function renderPackBody(candidate: CandidateRecord, entry: ExperienceEntry): string {
@@ -80,6 +81,14 @@ export async function promoteCandidateToSema(
   if (entry.body !== candidate.body) {
     return { outcome: "refused", candidate, reason: "候选正文与 playbook 目标不一致（目标已改动，请重新生成候选）" };
   }
+  const peers = candidate.eval.holdoutCohort === undefined ? [] : await listCandidates(workspace);
+  const activeEntries = new Map(playbook.entries
+    .filter((item) => item.status !== "retired" && item.status !== "deprecated")
+    .map((item) => [item.id, item.body]));
+  const pareto = compareHoldoutCandidate(candidate, peers.filter((peer) => activeEntries.get(peer.target.id) === peer.body));
+  if (pareto.status === "dominated") {
+    return { outcome: "refused", candidate, reason: "在同批 holdout 中被 Pareto 支配", pareto };
+  }
 
   const opened = await openEvolutionRegistry(workspace, PROMOTION_GATES);
   if (opened.kind === "absent") {
@@ -128,6 +137,7 @@ export async function promoteCandidateToSema(
       bundleId: receipt.id,
       version: receipt.version,
       stagingDir: receipt.stagingDir,
+      pareto,
     };
   } catch (err) {
     const reason = err instanceof ProposalRefusedError

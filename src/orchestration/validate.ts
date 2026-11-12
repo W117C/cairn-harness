@@ -1,6 +1,14 @@
 import { assertFlowShape, assertJson, assertTaskGraph, expandFlow } from "./flow.js";
 import { expandRuntimeFlow, hasRuntimeControl, runtimeGroups, runtimeTasks } from "./control-node.js";
-import type { AgentSpec, FlowNode, FlowTask, OrchPlan } from "./types.js";
+import type { AgentSpec, ExecutionProgress, FlowNode, FlowTask, OrchPlan } from "./types.js";
+
+export function validProgress(value: unknown): value is ExecutionProgress {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const { completed, total } = value as ExecutionProgress;
+  return Number.isSafeInteger(completed) && completed >= 0 &&
+    (total === undefined || (Number.isSafeInteger(total) && total >= completed)) &&
+    Object.keys(value).every(key => key === "completed" || key === "total");
+}
 
 function fail(path: string, message: string): never { throw new Error(`${path}: ${message}`); }
 function object(value: unknown, path: string, required: string[], optional: string[] = []): Record<string, unknown> {
@@ -74,7 +82,7 @@ function check(value: unknown, path: string): void {
   text(item.id, `${path}.id`);
 }
 function task(value: unknown, path: string): asserts value is FlowTask {
-  const item = object(value, path, ["task_id", "goal", "non_goals", "agent_spec", "lane", "depends_on", "write_scopes", "inputs", "contract", "budget", "max_attempts", "priority"], ["deadline_ms"]);
+  const item = object(value, path, ["task_id", "goal", "non_goals", "agent_spec", "lane", "depends_on", "write_scopes", "inputs", "contract", "budget", "max_attempts", "priority"], ["deadline_ms", "retry"]);
   for (const field of ["task_id", "goal", "agent_spec"]) text(item[field], `${path}.${field}`);
   strings(item.non_goals, `${path}.non_goals`);
   strings(item.depends_on, `${path}.depends_on`);
@@ -92,6 +100,11 @@ function task(value: unknown, path: string): asserts value is FlowTask {
   number(item.max_attempts, `${path}.max_attempts`, 1, 5, true);
   number(item.priority, `${path}.priority`);
   if (Object.hasOwn(item, "deadline_ms")) number(item.deadline_ms, `${path}.deadline_ms`, 0, Number.MAX_SAFE_INTEGER, true);
+  if (Object.hasOwn(item, "retry")) {
+    const policy = object(item.retry, `${path}.retry`, ["initial_delay_ms", "max_delay_ms"]);
+    number(policy.initial_delay_ms, `${path}.retry.initial_delay_ms`, 1, Number.MAX_SAFE_INTEGER, true);
+    number(policy.max_delay_ms, `${path}.retry.max_delay_ms`, policy.initial_delay_ms as number, Number.MAX_SAFE_INTEGER, true);
+  }
 }
 function agent(value: unknown, path: string): asserts value is AgentSpec {
   const item = object(value, path, ["agent_spec_id", "role", "capability", "max_turns"]);

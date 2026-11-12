@@ -99,12 +99,12 @@ describe("list_dir", () => {
 });
 
 describe("worker 面同源", () => {
-  it("git_read 进 worker 两档规格；calc/list_dir 不进（worker 不需要）", () => {
+  it("git_read / calc / list_dir 进 worker 两档规格", () => {
     for (const mode of ["read", "write"] as const) {
       const names = workerToolSpecs(mode).map((s) => s.function.name);
       expect(names).toContain("git_read");
-      expect(names).not.toContain("calc");
-      expect(names).not.toContain("list_dir");
+      expect(names).toContain("calc");
+      expect(names).toContain("list_dir");
     }
   });
 });

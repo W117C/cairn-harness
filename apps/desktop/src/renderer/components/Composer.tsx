@@ -235,6 +235,8 @@ export function Composer(props: {
   // 最近文件菜单都属于「上一段对话的现场」，切走即关；悬着的 mention 防抖也作废，免得回填到新会话。
   // 「想下一条」也是模型调用：切走即作废在飞结果，否则 A 的建议会填进 B 的输入框。
   const suggestSeq = useRef(0);
+  // 第 1049 页：「想下一条」失败后放行一次 Tab，避免键盘用户被永久困在输入框里。
+  const suggestBlockedRef = useRef(false);
   useEffect(() => {
     setMention(null);
     setMenu("none");
@@ -242,6 +244,7 @@ export function Composer(props: {
     setMenuDismissed(null);
     setSuggestNote(null);
     setSuggesting(false);
+    suggestBlockedRef.current = false;
     suggestSeq.current += 1;
     histIndexRef.current = -1;
     if (mentionTimer.current !== null) { window.clearTimeout(mentionTimer.current); mentionTimer.current = null; }
@@ -867,6 +870,7 @@ export function Composer(props: {
               setText(v);
               histIndexRef.current = -1; // 一动笔就退出历史浏览
               if (suggestNote !== null) setSuggestNote(null); // 一动笔，旧提示即撤（不留过期文案）
+              suggestBlockedRef.current = false; // 第 1049 页：一动笔，Tab 逃生口复位
               autoResize();
               refreshMention(v, e.target.selectionStart ?? v.length);
             }}
@@ -959,7 +963,12 @@ export function Composer(props: {
               }
               // 想下一条（第二十四遍·业主 22.02 裁）：空输入框 + 空闲 + 有接线 ⇒ Tab 单发一次
               // 上下文建议（只填不发；Shift+Tab 不劫持——反向焦点照走；加载中再按 Tab 是静默等待）。
+              // 第 1049 页（离屏真机 30 步 Tab 取证）：上游没接 suggestNext / 模型不可用 / 无上下文时
+              // 建议会失败，若每次 Tab 都 preventDefault，键盘用户就被永久困在输入框里
+              // （连第 1048 页新增的最近会话按钮都 Tab 不到）。失败后给第二次 Tab 放行焦点；
+              // 有建议时 text 已填上 ⇒ 这段不再命中，裁决行为不变。
               if (props.onSuggestNext !== undefined && e.key === "Tab" && !e.shiftKey && !disabled && !props.running && text === "") {
+                if (suggestBlockedRef.current) { suggestBlockedRef.current = false; return; } // 放行：不 preventDefault
                 e.preventDefault();
                 if (suggesting) return;
                 const onSuggest = props.onSuggestNext;
@@ -971,14 +980,17 @@ export function Composer(props: {
                   setSuggesting(false);
                   if (r.ok) {
                     setText((cur) => (cur === "" ? r.text : cur)); // 拉回时用户已敲字 ⇒ 不覆盖
+                    suggestBlockedRef.current = false;
                     requestAnimationFrame(autoResize);
                     taRef.current?.focus();
                   } else {
                     setSuggestNote(r.hint); // 失败 fail-visible（分类文案来自 main）
+                    suggestBlockedRef.current = true; // 下一次 Tab 放行焦点
                   }
                 }).catch((err: unknown) => {
                   if (suggestSeq.current !== my) return;
                   setSuggesting(false);
+                  suggestBlockedRef.current = true; // 接口缺失 / 网络失败同样放行
                   const brief = err instanceof Error ? err.message : String(err);
                   setSuggestNote(STR.composer.suggestionFail.replace("{brief}", brief.slice(0, 60)));
                 });

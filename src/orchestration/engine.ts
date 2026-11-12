@@ -1,13 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
+import { STEERING_TEXT_MAX_CHARS } from "../agent/steering-channel";
 import type { AgentEvent } from "../events";
 import { decideRuntimeControl, expandRuntimeFlow, runtimeGroups } from "./control-node";
 import { OrchestrationStore } from "./store";
-import { parsePlan } from "./validate";
-import { nextActions } from "./schedule";
-import { ORCHESTRATION_LEASE_MS } from "./types";
+import { parsePlan, validProgress } from "./validate";
+import { nextActions, retryAt } from "./schedule";
+import { ORCHESTRATION_HEARTBEAT_MS, ORCHESTRATION_LEASE_MS } from "./types";
 import type {
   ControlCommand,
   ExecutionBackend,
+  ExecutionHeartbeat,
+  ExecutionProgress,
   ExecutionRequest,
   ExecutionResult,
   OrchestrationStamp,
@@ -18,12 +21,18 @@ import type {
   VerificationResult,
 } from "./types";
 
-const ACTIONS = new Set(["approve_plan", "reject_plan", "pause_plan", "resume_plan", "cancel_plan", "pause_task", "resume_task", "cancel_task", "takeover_task", "retry_task", "merge_task", "reject_merge", "rollback_task"]);
+const ACTIONS = new Set(["approve_plan", "reject_plan", "pause_plan", "resume_plan", "cancel_plan", "pause_task", "resume_task", "cancel_task", "takeover_task", "retry_task", "merge_task", "reject_merge", "rollback_task", "signal_task"]);
 function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 const own = <T>(record: Record<string, T>, key: string): T | undefined => Object.hasOwn(record, key) ? record[key] : undefined;
 function nonempty(value: unknown, name: string): asserts value is string { if (typeof value !== "string" || !value.trim() || value.length > 256) throw new Error(name + " is invalid"); }
 function cost(value: number): void { if (!Number.isFinite(value) || value < 0) throw new Error("backend returned invalid spent_usd"); }
-interface ActiveRun { request: ExecutionRequest; controller: AbortController; promise: Promise<void>; pauseRequested?: boolean; }
+const activeKey = (planId: string, version: number, taskId: string) => JSON.stringify([planId, version, taskId]);
+interface ActiveRun {
+  request: ExecutionRequest;
+  controller: AbortController;
+  promise: Promise<void>;
+  signals?: string[];
+}
 interface RuntimeControlAbort {
   kind: "runtime_control";
   group_id: string;
@@ -42,6 +51,7 @@ function controlAbortReason(signal: AbortSignal): RuntimeControlAbort | null {
 export class OrchestrationEngine {
   private chain: Promise<unknown> = Promise.resolve();
   private readonly active = new Map<string, ActiveRun>();
+  private stopped = false;
   constructor(private readonly options: { store: OrchestrationStore; backend: ExecutionBackend; enabled?: boolean; onEvent?: (event: AgentEvent) => void }) {}
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.chain.catch(() => undefined).then(fn); this.chain = next; return next;
@@ -124,21 +134,20 @@ export class OrchestrationEngine {
   }
   view(): Promise<OrchestrationView> { return this.options.store.view(); }
   private async previous(requestId: string, digest: string): Promise<{ done: boolean; requested: boolean }> {
-    const events = await this.options.store.events();
-    const prior = events.filter((e): e is Extract<AgentEvent, { type: "card_action" }> => e.type === "card_action" && e.card_type === "orchestration" && e.orchestration?.request_id === requestId);
-    if (prior.some(e => e.payload?.digest !== digest)) throw new Error("request_id reused with different payload");
-    const result = prior.find(e => e.payload?.stage === "result");
-    if (result && result.payload?.ok !== true) throw new Error(String(result.payload?.error ?? "previous request failed"));
-    return { done: result !== undefined, requested: prior.length > 0 };
+    const prior = await this.options.store.command(requestId);
+    if (prior && (prior.conflicted || prior.digest !== digest)) throw new Error("request_id reused with different payload");
+    if (prior?.result && prior.result.ok !== true) throw new Error(String(prior.result.error ?? "previous request failed"));
+    return { done: prior?.result !== undefined, requested: prior !== undefined };
   }
-  private async commandEvent(command: { request_id: string; plan_id: string; version: number; task_id?: string; action: string }, digest: string, stage: "request" | "result", error?: string): Promise<void> {
-    const view = await this.view();
-    const events = stage === "result" ? await this.options.store.events() : [];
-    const source = stage === "result" ? events.findIndex(e => e.type === "card_action" && e.card_type === "orchestration" && e.payload?.stage === "request" && e.orchestration?.request_id === command.request_id) + 1 : view.plans[command.plan_id]?.source_event_id ?? 0;
+  private async commandEvent(command: { request_id: string; plan_id: string; version: number; task_id?: string; action: string; run_id?: string; attempt?: number }, digest: string, stage: "request" | "result", error?: string): Promise<void> {
+    const source = stage === "result"
+      ? (await this.options.store.command(command.request_id))?.source_event_id ?? 0
+      : own((await this.view()).plans, command.plan_id)?.source_event_id ?? 0;
     await this.append({ type: "card_action", card_id: command.plan_id, source_event_id: source,
       card_type: "orchestration", action: command.action,
       payload: { stage, digest, ...(stage === "result" ? { ok: error === undefined, ...(error ? { error } : {}) } : {}) },
-      orchestration: { schema_version: 1, plan_id: command.plan_id, version: command.version, actor: "kernel", request_id: command.request_id, ...(command.task_id ? { task_id: command.task_id } : {}) },
+      orchestration: { schema_version: 1, plan_id: command.plan_id, version: command.version, actor: "kernel", request_id: command.request_id, ...(command.task_id ? { task_id: command.task_id } : {}),
+        ...(command.run_id ? { run_id: command.run_id, attempt: command.attempt } : {}) },
     });
   }
   async submit(value: unknown, requestId: string): Promise<OrchestrationView> {
@@ -188,6 +197,25 @@ export class OrchestrationEngine {
       };
       if (phases[command.action] && !phases[command.action]!.includes(plan.phase)) throw new Error("invalid plan control transition");
       const task = command.task_id ? own(plan.tasks, command.task_id) : undefined;
+      if (command.action === "signal_task") {
+        nonempty(command.run_id, "run_id");
+        const message = command.message;
+        if (typeof message !== "string" || !message.trim() || message.length > STEERING_TEXT_MAX_CHARS) throw new Error("signal message is invalid");
+        const run = this.active.get(activeKey(command.plan_id, command.version, command.task_id!));
+        if (task?.phase !== "running" || run?.request.run_id !== command.run_id || run.controller.signal.aborted) throw new Error("signal requires a live matching run");
+        if (!run.signals) throw new Error("backend does not accept signals");
+        if (run.signals.length) throw new Error("run already has a pending signal");
+        const bound = { ...command, attempt: task.attempt };
+        if (!previous.requested) await this.commandEvent(bound, digest, "request");
+        if (!run.signals || run.controller.signal.aborted) {
+          const error = "run stopped accepting signals";
+          await this.commandEvent(bound, digest, "result", error);
+          throw new Error(error);
+        }
+        run.signals.push(message.trim());
+        await this.commandEvent(bound, digest, "result");
+        return;
+      }
       if (command.action === "resume_task" && task?.phase !== "paused" && task?.reason !== "paused by user") throw new Error("task is not paused");
       if (["pause_task", "takeover_task", "cancel_task"].includes(command.action) && task && ["done", "failed", "cancelled"].includes(task.phase)) throw new Error("task already terminated");
       // Publication and rollback require a live retained result and explicit backend support.
@@ -197,7 +225,6 @@ export class OrchestrationEngine {
       if (["cancel_plan", "cancel_task", "takeover_task", "pause_task"].includes(command.action)) {
         const targets = [...this.active.values()].filter(a => a.request.plan.plan_id === command.plan_id && a.request.plan.version === command.version && (!command.task_id || a.request.task.task_id === command.task_id));
         for (const run of targets) {
-          if (command.action === "pause_task") run.pauseRequested = true;
           run.controller.abort(command.action === "pause_task" ? "pause" : undefined);
         }
         // Execute never waits on this command queue: cancellation can await confirmed stop safely.
@@ -223,7 +250,7 @@ export class OrchestrationEngine {
   }
   async tick(): Promise<number> {
     return this.serial(async () => {
-      if (this.options.enabled !== true) return 0;
+      if (this.options.enabled !== true || this.stopped) return 0;
       const view = await this.view();
       await this.settleRuntimeControls(view);
       const current = await this.view();
@@ -263,23 +290,25 @@ export class OrchestrationEngine {
         if (action.kind !== "dispatch") continue;
         const p = own(current.plans, action.plan_id); const t = p ? own(p.tasks, action.task_id) : undefined;
         if (!p || !t) continue;
-        const key = action.plan_id + ":" + action.version + ":" + action.task_id;
+        const key = activeKey(action.plan_id, action.version, action.task_id);
         if (this.active.has(key)) continue;
         const runId = randomUUID(); const controller = new AbortController();
         const request: ExecutionRequest = {
           plan: structuredClone(p.plan), task: structuredClone(t.task), run_id: runId, request_id: runId,
           context: { plan_goal: p.plan.goal, plan_non_goals: p.plan.non_goals, task_goal: t.task.goal, task_non_goals: t.task.non_goals, inputs: t.task.inputs,
             write_scopes: t.task.write_scopes, acceptance: t.task.contract.acceptance, capability: p.plan.agents.find(s => s.agent_spec_id === t.task.agent_spec)!.capability,
-            budget: { usd: Math.max(0, t.task.budget.usd - t.spent_usd) } }, signal: controller.signal,
+            budget: { usd: Math.max(0, t.task.budget.usd - t.spent_usd) },
+            ...(t.progress ? { previous_progress: structuredClone(t.progress) } : {}) }, signal: controller.signal,
         };
+        const startedAt = Date.now();
         const stamp: OrchestrationStamp = { schema_version: 1, plan_id: p.plan.plan_id, version: p.plan.version, task_id: t.task.task_id, run_id: runId,
           attempt: t.attempt + 1, phase: "running", actor: "kernel", request_id: runId, reserved_usd: request.context.budget.usd,
-          lease_expires_at: Math.min(Date.now() + ORCHESTRATION_LEASE_MS, request.task.deadline_ms ?? Infinity) };
+          lease_expires_at: Math.min(startedAt + ORCHESTRATION_LEASE_MS, request.task.deadline_ms ?? Infinity) };
         await this.append({ type: "agent_spawned", agent_id: "orch:" + runId, parent_event_id: p.source_event_id, mode: t.task.lane === "read" ? "read" : "write",
-          task: t.task.goal, max_turns: p.plan.agents.find(s => s.agent_spec_id === t.task.agent_spec)!.max_turns, permission_mode: t.task.lane === "read" ? "read-only" : "default", resources: t.task.write_scopes, orchestration: stamp });
-        const active: ActiveRun = { request, controller, promise: Promise.resolve() };
+          task: t.task.goal, max_turns: p.plan.agents.find(s => s.agent_spec_id === t.task.agent_spec)!.max_turns, permission_mode: t.task.lane === "read" ? "read-only" : "default", resources: t.task.write_scopes, orchestration: stamp, ts: startedAt });
+        const active: ActiveRun = { request, controller, promise: Promise.resolve(), ...(this.options.backend.accepts_signals ? { signals: [] } : {}) };
         this.active.set(key, active);
-        active.promise = Promise.resolve().then(() => this.execute(request, stamp)).finally(() => this.active.delete(key));
+        active.promise = Promise.resolve().then(() => this.execute(active, stamp, startedAt)).finally(() => this.active.delete(key));
         // Prevent an unhandled rejection while a UI is polling instead of awaiting drain.
         void active.promise.catch(() => undefined);
         started++;
@@ -288,25 +317,33 @@ export class OrchestrationEngine {
       return started + (controlChanged ? 1 : 0);
     });
   }
-  private async status(stamp: OrchestrationStamp, phase: NonNullable<OrchestrationStamp["phase"]>, reason?: string): Promise<void> {
+  private async status(stamp: OrchestrationStamp, phase: NonNullable<OrchestrationStamp["phase"]>, reason?: string, ts?: number): Promise<void> {
     await this.append({ type: "agent_status", agent_id: "orch:" + stamp.run_id,
       status: phase === "done" ? "done" : phase === "failed" ? "failed" : phase === "cancelled" ? "cancelled" : "running",
-      ...(reason ? { reason } : {}), orchestration: { ...stamp, actor: "kernel", phase } });
+      ...(reason ? { reason } : {}), ts, orchestration: { ...stamp, actor: "kernel", phase } });
   }
-  private async execute(request: ExecutionRequest, stamp: OrchestrationStamp): Promise<void> {
+  private async execute(run: ActiveRun, stamp: OrchestrationStamp, startedAt: number): Promise<void> {
+    const { request } = run;
     let progressOpen = true;
-    let lastRenewedAt = stamp.lease_expires_at! - ORCHESTRATION_LEASE_MS;
-    const backendRequest: ExecutionRequest = { ...request, onProgress: async () => {
+    let lastRenewedAt = startedAt;
+    let lastProgressAt = -Infinity;
+    const heartbeat = async (progress?: ExecutionProgress): Promise<ExecutionHeartbeat> => {
+      const state = () => ({ cancelled: request.signal.aborted, paused: request.signal.aborted && request.signal.reason === "pause" });
       const now = Date.now();
-      if (!progressOpen || request.signal.aborted || now >= stamp.lease_expires_at! || now - lastRenewedAt < 60_000) return;
-      const expiresAt = Math.min(now + ORCHESTRATION_LEASE_MS, request.task.deadline_ms ?? Infinity);
-      if (expiresAt <= stamp.lease_expires_at!) return;
-      lastRenewedAt = now;
+      if (!progressOpen || request.signal.aborted || now >= stamp.lease_expires_at!) return state();
+      const details = validProgress(progress) && now - lastProgressAt >= ORCHESTRATION_HEARTBEAT_MS ? { ...progress } : undefined;
+      const expiresAt = now - lastRenewedAt >= ORCHESTRATION_HEARTBEAT_MS
+        ? Math.min(now + ORCHESTRATION_LEASE_MS, request.task.deadline_ms ?? Infinity) : stamp.lease_expires_at!;
+      if (expiresAt === stamp.lease_expires_at && details === undefined) return state();
+      if (expiresAt > stamp.lease_expires_at!) lastRenewedAt = now;
+      if (details !== undefined) lastProgressAt = now;
       stamp = { ...stamp, lease_expires_at: expiresAt };
       // Do not join the command queue: cancellation waits for this executor to stop.
       await this.append({ type: "agent_status", agent_id: "orch:" + stamp.run_id, status: "running", ts: now,
-        orchestration: { ...stamp, actor: "kernel", phase: "running" } });
-    } };
+        orchestration: { ...stamp, actor: "kernel", phase: "running", ...(details ? { progress: details } : {}) } });
+      return state();
+    };
+    const backendRequest: ExecutionRequest = { ...request, heartbeat, onProgress: async (progress) => { await heartbeat(progress); } };
     let charged = 0;
     let recorded = 0;
     let backendReturned = false;
@@ -333,7 +370,11 @@ export class OrchestrationEngine {
       const unsupported = this.options.backend.supports(request.task, spec);
       if (unsupported) { await this.status(stamp, "failed", unsupported); return; }
       request.signal.throwIfAborted();
-      const result: ExecutionResult = await this.options.backend.execute(backendRequest);
+      const result: ExecutionResult = await this.options.backend.execute({
+        ...backendRequest,
+        ...(run.signals ? { takeSignals: () => request.signal.aborted ? [] : run.signals?.splice(0) ?? [] } : {}),
+      });
+      delete run.signals;
       backendReturned = true;
       cost(result.spent_usd); charged += result.spent_usd;
       nonempty(result.agent_id, "producer agent_id"); nonempty(result.revision, "revision");
@@ -358,7 +399,15 @@ export class OrchestrationEngine {
           verdict: pass ? "pass" : verified.verdict === "unverifiable" ? "unverifiable" : "fail", evidence: pass ? "verified" : "failed", checks: verified.checks, spent_usd: verified.spent_usd } });
       recorded += verified.spent_usd;
       request.signal.throwIfAborted();
-      if (!pass) { progressOpen = false; await this.status(stamp, verified.verdict === "unverifiable" ? "needs_you" : "failed", "independent verification: " + verified.verdict); return; }
+      if (!pass) {
+        progressOpen = false;
+        const now = Date.now();
+        const retry = verified.verdict === "fail" && verified.revision === result.revision && charged < request.context.budget.usd
+          ? retryAt(request.task, stamp.attempt!, now) : undefined;
+        await this.status(retry === undefined ? stamp : { ...stamp, retry_at: retry },
+          verified.verdict === "unverifiable" ? "needs_you" : "failed", "independent verification: " + verified.verdict, now);
+        return;
+      }
       if (request.task.contract.effect !== "none") {
         if (!this.options.backend.deliver) { progressOpen = false; await this.status(stamp, "needs_you", "backend has no controlled delivery"); return; }
         await this.status(stamp, "merging");
@@ -369,6 +418,7 @@ export class OrchestrationEngine {
       progressOpen = false;
       await this.status({ ...stamp, revision: result.revision }, "done");
     } catch (error) {
+      delete run.signals;
       progressOpen = false;
       await recordLateResult();
       // A user/kernel cancellation has no reported cost yet; do not turn the whole remaining
@@ -393,9 +443,22 @@ export class OrchestrationEngine {
     for (;;) {
       const started = await this.tick();
       const pending = [...this.active.values()].map(a => a.promise);
-      if (!pending.length && !started) break;
+      if (this.stopped || this.options.enabled !== true) break;
+      let waitMs = 1_000;
+      if (!pending.length && !started) {
+        const view = await this.view();
+        const now = Date.now();
+        const retries = Object.values(view.plans).filter(p => p.phase === "approved")
+          .flatMap(p => Object.values(p.tasks)).filter(t => t.phase === "queued" && t.retry_at !== undefined);
+        if (!retries.length) break;
+        waitMs = Math.min(waitMs, Math.max(0, Math.min(...retries.map(t => t.retry_at!)) - now));
+      }
       // Re-tick at least once a second so an expired lease can abort a hung backend.
-      await Promise.race([Promise.all(pending), new Promise<void>((resolve) => setTimeout(resolve, 1_000))]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const wake = new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); });
+        await (pending.length ? Promise.race([...pending, wake]) : wake);
+      } finally { clearTimeout(timer); }
     }
     return this.view();
   }
@@ -411,6 +474,11 @@ export class OrchestrationEngine {
     return this.view();
   }
   async stop(): Promise<void> {
-    const runs = [...this.active.values()]; for (const run of runs) run.controller.abort(); await Promise.all(runs.map(r => r.promise));
+    this.stopped = true;
+    await this.serial(async () => {
+      const runs = [...this.active.values()];
+      for (const run of runs) run.controller.abort();
+      await Promise.all(runs.map(r => r.promise));
+    });
   }
 }

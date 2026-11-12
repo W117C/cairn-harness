@@ -41,8 +41,9 @@ describe("候选档案", () => {
     const cheap = candidate({ body: "cheap" }, { success: 0.7, costUsd: 0.5, latencyMs: 100, safety: "pass" });
     const dominated = candidate({ body: "dominated" }, { success: 0.8, costUsd: 1.2, latencyMs: 120, safety: "pass" });
     const unscored = candidate({ body: "unscored" }, null);
+    const incomplete = candidate({ body: "incomplete" }, { success: 1, costUsd: null, latencyMs: 10, safety: "unknown" });
 
-    const front = paretoFront([fast, cheap, dominated, unscored]);
+    const front = paretoFront([fast, cheap, dominated, unscored, incomplete]);
     expect(front.map((item) => item.id).sort()).toEqual([fast.id, cheap.id].sort());
     expect(front.map((item) => item.id)).not.toContain(dominated.id);
     expect(front.map((item) => item.id)).not.toContain(unscored.id);

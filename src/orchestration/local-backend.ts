@@ -261,7 +261,18 @@ export function createLocalBackend(options: LocalBackendOptions): ExecutionBacke
       yield* provider.stream([{ role: "system", content: `Role: ${role}. Available tools: ${JSON.stringify(surface.names)}. Stay within the supplied task and file capability. ${role === "verifier" ? 'Inspect artifacts independently using available read tools before issuing a verdict. Return only JSON {"verdict":"pass"|"fail"|"unverifiable","revision":"the supplied revision"} after independently inspecting the artifacts.' : "Execute the task step by step within scope, verify changes, and report the actual work performed."}` }, ...messages], surface.specs, call);
     } };
     try {
-      await runWithPlanScope(() => runLoop({ provider: wrapped, events: { async append(event) { await log.append(event); events.push(event); await request.onProgress?.(); } }, workspace: root, mode: "auto", interactive: false, maxSteps: specFor(request).max_turns, userMessage: prompt, tools: surface.tools, allowedTools: surface.names, signal: request.signal, agentId: id, autoVerify: false, deliveryRepair: false, truncationRepair: false }));
+      await runWithPlanScope(() => runLoop({
+        provider: wrapped,
+        events: { async append(event) {
+          await log.append(event);
+          events.push(event);
+          await request.onProgress?.(role === "producer" ? { completed: events.length } : undefined);
+        } },
+        workspace: root, mode: "auto", interactive: false, maxSteps: specFor(request).max_turns, userMessage: prompt,
+        tools: surface.tools, allowedTools: surface.names, signal: request.signal, agentId: id,
+        autoVerify: false, deliveryRepair: false, truncationRepair: false,
+        ...(role === "producer" && request.takeSignals ? { steering: { take: request.takeSignals } } : {}),
+      }));
       abort(request.signal);
     } finally { await log.close?.(); }
     // 真实 provider 只发 assistant_delta；assistant_message 是 mock/脚本通道的聚合形态。
@@ -274,7 +285,7 @@ export function createLocalBackend(options: LocalBackendOptions): ExecutionBacke
     return { id, summary: lastMessage?.type === "assistant_message" ? lastMessage.content : deltaText };
   }
   return {
-    id: "local-file-overlay-v1", max_concurrency: 1, supports,
+    id: "local-file-overlay-v1", max_concurrency: 1, supports, accepts_signals: true,
     async execute(request) {
       abort(request.signal);
       const reason = supports(request.task, specFor(request)); if (reason) throw new Error(reason);
@@ -291,7 +302,10 @@ export function createLocalBackend(options: LocalBackendOptions): ExecutionBacke
       const before = await inventory(join(directory, "overlay"));
       await cp(join(directory, "overlay"), join(directory, "baseline"), { recursive: true, preserveTimestamps: true });
       const inputs = await Promise.all(request.task.inputs.map(async (ref) => ({ ref, content: await store.read(ref) })));
-      const produced = await runAgent(request, record, "producer", JSON.stringify({ goal: request.task.goal, non_goals: request.task.non_goals, acceptance: request.task.contract.acceptance, inputs, write_scopes: request.task.write_scopes }));
+      const produced = await runAgent(request, record, "producer", JSON.stringify({
+        goal: request.task.goal, non_goals: request.task.non_goals, acceptance: request.task.contract.acceptance,
+        inputs, write_scopes: request.task.write_scopes, previous_progress: request.context.previous_progress,
+      }));
       const after = await inventory(join(directory, "overlay")); const changes: Manifest["changes"] = [];
       if (Object.keys(before).some((path) => !after[path])) throw new Error("file deletion is unsupported");
       for (const [path, state] of Object.entries(after)) {

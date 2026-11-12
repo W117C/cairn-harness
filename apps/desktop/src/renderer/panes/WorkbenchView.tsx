@@ -13,7 +13,7 @@ import type { ComposerLockReason } from "../send-queue";
 import type { StickyScroll } from "../useStickyScroll";
 import { renderAppToolbar } from "./AppToolbar";
 // WorkbenchView: extracted without changing event or callback behavior.
-import { ArrowDown,Check,ChevronDown,Folder,FolderPlus,GitBranch,X } from "lucide-react";
+import { ArrowDown,Check,ChevronDown,Folder,GitBranch } from "lucide-react";
 import { CairnMark } from "../components/CairnMark";
 import { menuNavIndex } from "../components/popover-keys";
 import { lazy,Suspense,useEffect,useRef,useState } from "react";
@@ -38,18 +38,17 @@ import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { Inspector } from "../components/Inspector";
-import { ModalSurface } from "../components/ModalSurface";
-import { NewProjectDialog } from "../components/NewProjectDialog";
 import { OutlinePanel } from "../components/Outline";
 import { MODE_LABEL } from "../components/PermissionMenu";
 import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
 import { ProviderBanner } from "../components/ProviderBanner";
+import { pickRecentSessions } from "../derived/recent-sessions";
+import { EmptyContext } from "../components/EmptyContext";
 import { QuickStarts } from "../components/QuickStarts";
 import { QueueDock } from "./QueueDock";
 import { todoProjection } from "../derived/todo";
-import { SessionLogDialog } from "../components/SessionLogDialog";
 import type { StreamActions } from "../components/Stream";
 import { TitleBar } from "../components/TitleBar";
 import { movePane,type PaneKind } from "../components/panes";
@@ -58,21 +57,18 @@ import { greetingFor,type QuickStartInput } from "../quick-starts";
 import type { QueuedSend } from "../send-queue";
 import type { SurfaceError } from "../surface-error";
 import type { DeleteConfirmTarget, SessionConfirmTarget, SessionEditContext, WorkspaceSession } from "../sessions-view";
-import { SHORTCUT_GROUPS } from "../shortcuts";
 import type { SlashSkill } from "../slash";
 import { STR } from "../strings";
 import { type ThemePref } from "../theme";
 import { toast } from "../toast";
 import { type ViewMode } from "../view-mode";
-import { ConfirmScrims } from "./ConfirmScrims";
 import type { PermissionConfirmApi } from "../state/use-permission-confirm";
 import { DestinationWorkspace } from "./DestinationWorkspace";
+import { WorkbenchOverlays } from "./WorkbenchOverlays";
 import { WorkbenchSidebar } from "./WorkbenchSidebar";
 import type { PickedElementSignal } from "../picked-element";
 const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ default: m.PaneDock })));
 const AppPageBody = lazy(() => import("../components/AppPage").then((m) => ({ default: m.AppPageBody })));
-const CommandPalette = lazy(() => import("../components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
-const SettingsPanel = lazy(() => import("../components/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
 interface EmptySurface {
   quickStarts: string[];
@@ -341,6 +337,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
   const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, togglePane, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, newSession, handleOpenPalette, openPane, setSettingsSection, setSettingsOpen, sidebarWidth, runningSet, waitingIdSet, draftIds, outcomes, registryNotice, retryProjects, sessionsLoaded, sessionsLoadError, sessionsLoadErrorDetail, retrySessions, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, handleUpdateProject, handleRelocateProject, handleRemoveProject, handleRevealProject, pinSessionById, forkSessionFromMenu, requestArchiveSession, openSessionInCli, setWtDiscard, sessionWorktreeOp, requestDeleteSession, themePref, changeTheme, usageStats, startSidebarDrag, persistSidebarWidth, sidebarWidthRef, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, emptyData, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, openPreview, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, sendTo, queueLoading, pendingSend, skills, composerLock, mode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, inspectorColRef, jumpToEvent, handleRestoreSnapshot, toggleInspector, attachFromPane, pickSignal, handlePickResult, preview, closePane, send, setPaneTabs, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
+  // 第 1048 页：空屏下半区承接只取真实会话（派生层纯函数，无会话则不渲染）。
+  const recentEmptySessions = showEmpty ? pickRecentSessions(sessions, activeWorkspace) : [];
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -403,7 +401,10 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
   // 工作状态面板（2026-11-04 截图右上角）：todo_write 清单投影 + 运行读数（阶段/耗时/步数）。
   const workTodos = useMemo(() => todoProjection(events), [events]);
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos });
+  // 侧栏 brandline 与工具栏品牌补位共用这一条判据（2026-11-07 第 1041 页）：两处各写
+  // 一遍布尔式，任何一处漏改就会同屏两枚品牌标或一枚都没有。
+  const chatSidebarVisible = destination === "chat" && !sidebarCollapsed && !focusMode;
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", sidebarBrandVisible: chatSidebarVisible, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -421,6 +422,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           destination={destination}
           sidebarCollapsed={sidebarCollapsed}
           focusMode={focusMode}
+          showChatSidebar={chatSidebarVisible}
           sidebarWidth={sidebarWidth}
           chatSidebar={{
             projects,
@@ -438,7 +440,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             loadError: sessionsLoadError,
             loadErrorDetail: sessionsLoadErrorDetail,
             onRetryLoad: retrySessions,
-            providerOk, providerDemo: providerInfo?.kind === "demo",
+            providerOk,
             onOpen: openSession,
             onPreviewSession: (s) => {
               if (s.id === activeId) return;
@@ -521,7 +523,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         >
         <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
           <Panel minSize={420}>
-        <main className="main" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"}>
+        <main className="main" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(askForActive ?? pendingClarify ?? pendingPlan) ? "" : undefined}>
           <FindBar
             ref={findRef}
             open={findOpen && !showEmpty}
@@ -671,6 +673,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             <div className="zone-stream">
               {lastError !== null && <ErrorStrip message={lastError} onDismiss={clearLastError} />}
               {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
+              {providerOk === false && (
+                <ProviderBanner onOpenSettings={() => { setSettingsSection("provider"); setSettingsOpen(true); }} />
+              )}
               {importDiagnosis !== null && (
                 <ImportDiagnosisCard
                   name={importDiagnosis.name}
@@ -933,15 +938,16 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             />
           </div>
           {showEmpty && (
-            /* 空屏下半区（P2-1）：建议行（点击=填入输入框不发送）；
-               .empty-tail 是 .main 的直接弹性子女——把整组构图托到视觉中心偏上。 */
+            /* 空屏下半区（P2-1）：建议行 + .empty-tail 留白带；第 1048 页留白带顶端给真实「最近会话」承接。 */
             <>
               <QuickStarts
                 items={emptyData?.quickStarts ?? []}
-                firstRunSub={null}
+                firstRunSub={STR.empty.firstRunSub}
                 onPick={(t) => { injectText(t); }}
               />
-              <div className="empty-tail" aria-hidden="true" />
+              <div className="empty-tail">
+                <EmptyContext items={recentEmptySessions} label={STR.empty.recentSessions} onOpen={(id, ws) => { openSession(id, ws); }} />
+              </div>
             </>
           )}
         </main>
@@ -1042,33 +1048,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
       {viewToast !== null && (
         <div className="view-toast" role="status">{viewToast}</div>
       )}
-      {/* ⌘/ 快捷键速查（§3.6「查看全部」）：数据单一源 shortcuts.ts（只列已实现的键）。 */}
-      {cheatOpen && (
-        <ModalSurface className="sheet-scrim" label="快捷键速查" onClose={closeCheat} onClick={closeCheat}>
-          <div className="sheet" onClick={(e) => { e.stopPropagation(); }}>
-            <div className="sheet-head">
-              <span className="sheet-title">快捷键</span>
-              <button className="iconbtn sm" aria-label="关闭速查表" onClick={closeCheat}><X size={13} /></button>
-            </div>
-            <div className="sheet-body">
-              {SHORTCUT_GROUPS.map((g) => (
-                <div key={g.title} className="sheet-group">
-                  <div className="sheet-group-title">{g.title}</div>
-                  {g.rows.map((r) => (
-                    <div key={r.keys} className="sheet-row">
-                      <span className="sheet-keys">{r.keys}</span>
-                      <span className="sheet-what">{r.what}</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        </ModalSurface>
-      )}
-      {/* 五张确认闸（回滚轮次 / 移除项目 / 归档 / 删除会话 / 丢弃隔离工作区）
-          搬进 panes/ConfirmScrims.tsx（Phase 2 · 批 2.4）：props 进、事件出，本体不碰状态。 */}
-      <ConfirmScrims
+      <WorkbenchOverlays
+        cheatOpen={cheatOpen}
+        closeCheat={closeCheat}
         revertConfirm={revertConfirm}
         setRevertConfirm={setRevertConfirm}
         doRevertTurn={doRevertTurn}
@@ -1085,106 +1067,48 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         setWtDiscard={setWtDiscard}
         sessionWorktreeOp={sessionWorktreeOp}
         permissionGuard={permissionGuard}
+        paletteOpen={paletteOpen}
+        setPaletteOpen={setPaletteOpen}
+        activeWorkspace={activeWorkspace}
+        focusComposer={focusComposer}
+        sessions={sessions}
+        projects={projects}
+        openSession={openSession}
+        setActiveWorkspace={setActiveWorkspace}
+        activeWorkspaceRef={activeWorkspaceRef}
+        touchWorkspace={touchWorkspace}
+        newSession={newSession}
+        setSettingsSection={setSettingsSection}
+        setSettingsOpen={setSettingsOpen}
+        openDestination={openDestination}
+        openPane={openPane}
+        setFileTarget={setFileTarget}
+        handlePaletteAction={handlePaletteAction}
+        skills={skills}
+        injectText={injectText}
+        activeId={activeId}
+        startBarRename={startBarRename}
+        requestArchiveSession={requestArchiveSession}
+        requestDeleteSession={requestDeleteSession}
+        logTarget={logTarget}
+        setLogTarget={setLogTarget}
+        settingsOpen={settingsOpen}
+        settingsSection={settingsSection}
+        refreshProviderInfo={refreshProviderInfo}
+        refreshProviderKeys={refreshProviderKeys}
+        mode={mode}
+        setMode={setMode}
+        setLastNotice={setLastNotice}
+        setThemePref={setThemePref}
+        setTextSize={setTextSize}
+        setUiSize={setUiSize}
+        setCtrlTabCycle={setCtrlTabCycle}
+        dragOverApp={dragOverApp}
+        newProjectOpen={newProjectOpen}
+        setNewProjectOpen={setNewProjectOpen}
+        templates={templates}
+        handleCreateFromDialog={handleCreateFromDialog}
       />
-      {/* 命令面板（P3-3 · brief 八）：⌘K / 侧栏搜索钮；数据全从 App 拿（技能组已接同一条 skills 数据面）。 */}
-      {paletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            activeWorkspace={activeWorkspace}
-            open
-            onClose={() => { setPaletteOpen(false); focusComposer(); }}
-            sessions={sessions}
-            projects={projects.map((p) => ({ id: p.id, name: p.name, path: p.path }))}
-            onOpenSession={(id, workspace) => { setPaletteOpen(false); openSession(id, workspace); }}
-            onSwitchWorkspace={(path) => {
-              setPaletteOpen(false);
-              setActiveWorkspace(path);
-              activeWorkspaceRef.current = path;
-              touchWorkspace(path);
-              // 切项目 = 切到该项目的空聊天面：旧 activeId 留在原项目，继续发送会把同一
-              // sessionId 写进新工作区（2026-11-05 审计确认的数据串写）。
-              newSession();
-            }}
-            onOpenSettings={(section) => { setPaletteOpen(false); setSettingsSection(section); setSettingsOpen(true); }}
-            onOpenDestination={(next) => { setPaletteOpen(false); openDestination(next); }}
-            onOpenFile={(path) => {
-              setPaletteOpen(false);
-              openPane("file");
-              setFileTarget((prev) => ({ path, seq: (prev?.seq ?? 0) + 1 }));
-              focusComposer();
-            }}
-            onAction={(action) => { setPaletteOpen(false); handlePaletteAction(action); }}
-            skills={skills}
-            onUseSkill={(invoke) => {
-              // 与斜杠菜单同一落点：只填入、不发送；injectText 会覆盖草稿并聚焦输入框。
-              setPaletteOpen(false);
-              const trimmed = invoke.trim();
-              injectText(`${trimmed.endsWith(" ") ? trimmed : trimmed + " "}`);
-            }}
-            activeSessionId={activeId}
-            onSessionAction={(action, id) => {
-              setPaletteOpen(false);
-              const target = sessions.find((s) => s.id === id && s.workspace === activeWorkspace);
-              if (target === undefined) { toast.error("会话已不存在"); return; }
-              if (action === "rename") startBarRename();
-              else if (action === "archive") requestArchiveSession(target, target.archived !== true);
-              else requestDeleteSession(target);
-            }}
-          />
-        </Suspense>
-      )}
-      {logTarget !== null && (
-        <SessionLogDialog
-          id={logTarget}
-          title={sessions.find((s) => s.id === logTarget)?.title ?? logTarget}
-          onClose={() => { setLogTarget(null); }}
-        />
-      )}
-      {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsPanel
-            onClose={() => setSettingsOpen(false)}
-            {...(settingsSection !== undefined ? { initialSection: settingsSection } : {})}
-            onSettingsSaved={() => {
-              void refreshProviderInfo();
-              void refreshProviderKeys();
-              // 设置页那条路也要给出「换档之后发生了什么」：与 Composer 档位菜单同一句口径
-              // （面板保存后不主动喊，用户点完单选卡只看到对勾移动，仍旧读不出下一轮何时生效）。
-              void window.agent.getSettings().then((s) => {
-                if (s.mode !== mode) {
-                  const info = MODE_LABEL[s.mode];
-                  setLastNotice(`权限档已切到「${info.label}」——${info.desc}`);
-                }
-                setMode(s.mode);
-                setThemePref(s.theme);
-                setTextSize(s.textSize);
-                setUiSize(s.uiSize);
-                // 2026-10-18 真机：Ctrl+Tab 开关只落盘、未回灌 live 状态 ⇒ 关掉后快捷键照样切会话
-                // （重启才生效）。设置页保存的回灌必须覆盖快捷键读取的那份 state。
-                setCtrlTabCycle(s.ctrlTabCycle);
-              }).catch(() => undefined);
-            }}
-          />
-        </Suspense>
-      )}
-      {/* 拖放提示（brief 第四节）：拖文件夹进窗口即亮；松手落在全局 drop（目录 = 添加项目）。 */}
-      {dragOverApp && (
-        <div className="drop-overlay" aria-hidden="true">
-          <div className="drop-card">
-            <FolderPlus size={18} />
-            <span>{STR.drop.hintAddProject}</span>
-          </div>
-        </div>
-      )}
-      {newProjectOpen && (
-        <NewProjectDialog
-          templates={[...templates, { id: "blank", name: STR.newProject.blankName, description: STR.newProject.blankDesc }]}
-          existingNames={projects.map((p) => p.name)}
-          onClose={() => { setNewProjectOpen(false); }}
-          onPickDirectory={() => window.agent.pickDirectory()}
-          onCreate={handleCreateFromDialog}
-        />
-      )}
     </div>
   );
 }

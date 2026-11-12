@@ -4,6 +4,7 @@
 // 当前分数不是唯一父代选择器（HGM 的元生产力—性能错配），所以选择同时看谱系产出。
 
 import { digestOf } from "./digest";
+import { isRecord } from "../../is-record";
 
 export type CandidateOperator =
   | "reflect-delta" | "policy-tune" | "skill-synthesize" | "bundle-patch" | "experiment" | "manual";
@@ -34,9 +35,11 @@ export interface CandidateRecord {
   eval: {
     search: CandidateScores | null;
     validation: CandidateScores | null;
-    /** 只有有 holdout 评分的候选才进 Pareto；P3 的实验晋升先落 validation。 */
+    /** 实验评分先落 validation；Pareto 仅比较完整的 holdout 评分。 */
     holdout: CandidateScores | null;
     costUsd: number | null;
+    /** 由离线评估计算的共同批次和基线指纹；旧档缺席时不可横向比较。 */
+    holdoutCohort?: string;
   };
   lineage: { depth: number; descendants: number; acceptedDescendants: number };
   metaproductivity: { trials: number; accepted: number; yieldPerKToken: number | null };
@@ -97,6 +100,7 @@ export function newCandidate(input: NewCandidateInput): CandidateRecord {
       validation: input.eval?.validation ?? null,
       holdout: input.eval?.holdout ?? null,
       costUsd: input.eval?.costUsd ?? null,
+      ...(input.eval?.holdoutCohort === undefined ? {} : { holdoutCohort: input.eval.holdoutCohort }),
     },
     lineage: {
       depth: input.lineage?.depth ?? 0,
@@ -150,6 +154,10 @@ export function validateCandidate(record: CandidateRecord): string[] {
   if (record.eval?.costUsd !== null && (typeof record.eval?.costUsd !== "number" || !Number.isFinite(record.eval.costUsd) || record.eval.costUsd < 0)) {
     issues.push("eval.costUsd 必须是非负数或 null");
   }
+  const cohort = record.eval?.holdoutCohort;
+  if (cohort !== undefined && (typeof cohort !== "string" || !/^[0-9a-f]{16}$/u.test(cohort) || record.eval.holdout === null)) {
+    issues.push("eval.holdoutCohort 必须是有 holdout 评分的批次指纹");
+  }
   for (const key of ["depth", "descendants", "acceptedDescendants"] as const) {
     if (!Number.isInteger(record.lineage?.[key]) || record.lineage[key] < 0) issues.push("lineage." + key + " 必须是 ≥0 的整数");
   }
@@ -162,7 +170,7 @@ export function validateCandidate(record: CandidateRecord): string[] {
   }
   if (!Number.isFinite(record.createdAt) || !Number.isFinite(record.updatedAt)) issues.push("createdAt/updatedAt 必须是有限数");
   if (record.promotion !== undefined) {
-    if (typeof record.promotion.bundleId !== "string" || typeof record.promotion.version !== "string"
+    if (!isRecord(record.promotion) || typeof record.promotion.bundleId !== "string" || typeof record.promotion.version !== "string"
       || typeof record.promotion.stagingDir !== "string" || !Number.isFinite(record.promotion.ts)) {
       issues.push("promotion 形状不合法");
     }
@@ -170,34 +178,54 @@ export function validateCandidate(record: CandidateRecord): string[] {
   return issues;
 }
 
-function safetyRank(safety: CandidateSafety): number {
-  return safety === "pass" ? 2 : safety === "unknown" ? 1 : 0;
+type MeasuredScores = { success: number; costUsd: number; latencyMs: number; safety: "pass" | "fail" };
+
+function measured(scores: CandidateScores | null): scores is MeasuredScores {
+  return scores !== null && scores.success !== null && scores.costUsd !== null && scores.latencyMs !== null && scores.safety !== "unknown";
 }
 
-function dominates(a: CandidateScores, b: CandidateScores): boolean {
-  if (a.success === null || b.success === null) return false;
+function dominates(a: MeasuredScores, b: MeasuredScores): boolean {
   const success = a.success >= b.success;
-  const cost = (a.costUsd ?? Number.POSITIVE_INFINITY) <= (b.costUsd ?? Number.POSITIVE_INFINITY);
-  const latency = (a.latencyMs ?? Number.POSITIVE_INFINITY) <= (b.latencyMs ?? Number.POSITIVE_INFINITY);
-  const safety = safetyRank(a.safety) >= safetyRank(b.safety);
+  const cost = a.costUsd <= b.costUsd;
+  const latency = a.latencyMs <= b.latencyMs;
+  const safety = a.safety === b.safety || a.safety === "pass";
   const strict = a.success > b.success
-    || (a.costUsd ?? Number.POSITIVE_INFINITY) < (b.costUsd ?? Number.POSITIVE_INFINITY)
-    || (a.latencyMs ?? Number.POSITIVE_INFINITY) < (b.latencyMs ?? Number.POSITIVE_INFINITY)
-    || safetyRank(a.safety) > safetyRank(b.safety);
+    || a.costUsd < b.costUsd
+    || a.latencyMs < b.latencyMs
+    || a.safety !== b.safety;
   return success && cost && latency && safety && strict;
 }
 
-/** 只收有 holdout 评分的候选；非支配集。 */
+/** 完整 holdout 评分的非支配集。调用者先限定可比较的批次。 */
 export function paretoFront(candidates: readonly CandidateRecord[]): CandidateRecord[] {
-  const scored = candidates.filter((candidate) => candidate.eval.holdout !== null);
-  const front = scored.filter((candidate) =>
-    !scored.some((other) => other.id !== candidate.id && dominates(other.eval.holdout!, candidate.eval.holdout!))
-  );
-  return front.sort((a, b) => {
-    const sa = a.eval.holdout!.success ?? -1;
-    const sb = b.eval.holdout!.success ?? -1;
-    return sb - sa || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const scored = candidates.flatMap((candidate) => {
+    const scores = candidate.eval.holdout;
+    return measured(scores) ? [{ candidate, scores }] : [];
   });
+  return scored
+    .filter((a) => !scored.some((b) => b.candidate.id !== a.candidate.id && dominates(b.scores, a.scores)))
+    .sort((a, b) => b.scores.success - a.scores.success || a.candidate.id.localeCompare(b.candidate.id))
+    .map(({ candidate }) => candidate);
+}
+
+export interface HoldoutPareto {
+  status: "front" | "dominated" | "unmeasurable";
+  cohort: string | null;
+  compared: number;
+  front: string[];
+}
+
+export function compareHoldoutCandidate(candidate: CandidateRecord, peers: readonly CandidateRecord[]): HoldoutPareto {
+  const cohort = candidate.eval.holdoutCohort ?? null;
+  const unknown: HoldoutPareto = { status: "unmeasurable", cohort, compared: 0, front: [] };
+  if (cohort === null || !measured(candidate.eval.holdout)) return unknown;
+  const comparable = peers.filter((peer) =>
+    peer.id !== candidate.id && peer.workspace === candidate.workspace && peer.eval.holdoutCohort === cohort &&
+    (peer.status === "passed" || peer.status === "promoted") && measured(peer.eval.holdout)
+  );
+  if (comparable.length === 0) return unknown;
+  const front = paretoFront([candidate, ...comparable]).map((item) => item.id);
+  return { status: front.includes(candidate.id) ? "front" : "dominated", cohort, compared: comparable.length, front };
 }
 
 /** 父代采样：Pareto 前沿 + 元生产力（每千 token 被接受后代）优先；同分按 id 稳定。 */

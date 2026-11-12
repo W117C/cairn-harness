@@ -10,7 +10,7 @@ import { createActionFusion } from "../agent/action-fusion";
 import { AUTOMATION_TOOL_NAMES } from "../agent/automation-surface";
 import { gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
 import { currentPluginRuntime, type PluginRuntime } from "../agent/plugins";
-import { MCP_ACTIVE_TOOL_LIMIT, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
+import { capMcpDescription, MCP_ACTIVE_TOOL_LIMIT, MCP_CATALOG_DESC_CHAR_LIMIT, mcpDescriptionForModel, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
 import {
   searchToolCatalog,
   TOOL_SEARCH_DEFAULT_RESULTS,
@@ -136,7 +136,8 @@ export function withSkillAllowNote(tool: string, reason: string): string {
  *  读侧三把（`read_file`/`grep`/`glob`）在 2026-10-20 接进来（此前主会话没包它们 ⇒
  *  路径通道的判据在主会话这条路上一次也没跑过）。它们在 `TOOL_NAMES` 里 ⇒ 直接列名即可。 */
 type GatedName = "write_file" | "edit_file" | "apply_patch" | "run_shell" | "web_fetch" | "web_search" | "diagnose" | "lsp" | "render_image" | "read_file" | "grep" | "glob"
-  | "browser_navigate" | "browser_snapshot" | "browser_pick";
+  | "browser_navigate" | "browser_snapshot" | "browser_pick"
+  | "web_doc" | "fs_ops";
 
 /** 审批卡上要**多显示**的字段（纯展示面；不改执行语义，也不改模型给的 args）。
  *
@@ -430,22 +431,27 @@ function scopedToolActive(
 
 function mcpCatalogLine(rt: PluginRuntime): string {
   const rows = rt.mcpServerSummaries();
-  if (rows.length === 0) return "当前没有已连接的 MCP server。";
-  const shown = rows.slice(0, 20).map((s) => {
+  const pending = rt.mcp?.pendingCatalogs?.() ?? [];
+  if (rows.length === 0 && pending.length === 0) return "当前没有已连接的 MCP server。";
+  const connected = rows.map((s) => {
     const active = s.activeMode === "server"
       ? "（整台已激活）"
       : s.activeMode === "tools" ? "（按工具激活 " + String(s.activeToolCount) + " 把）" : "";
     const oversize = s.toolCount > MCP_ACTIVE_TOOL_LIMIT ? "（大 server：用 tools 子集激活）" : "";
     return "- " + s.key + " — " + String(s.toolCount) + " 把工具" + active + oversize;
   });
-  const more = rows.length > 20 ? "\n（还有 " + String(rows.length - 20) + " 台未列出）" : "";
+  const all = connected.concat(pending.map((item) => "- " + item.key + " — 目录待批准（用 mcp_activate 发起核对）"));
+  const more = all.length > 20 ? "\n（还有 " + String(all.length - 20) + " 台未列出）" : "";
   return "MCP servers（先 mcp_list <server> 看工具名，再 mcp_activate；大 server 用 tools 只激活子集）：\n" +
-    shown.join("\n") + more;
+    all.slice(0, 20).join("\n") + more;
 }
 
 function mcpToolLines(rt: PluginRuntime, server: string): string {
   const tools = rt.mcpServerTools(server);
   if (!tools) {
+    if (rt.mcp?.pendingCatalogs?.().some((item) => item.key === server)) {
+      return "MCP server " + server + " 的远端工具目录待核对批准。请用 mcp_activate。";
+    }
     const available = rt.mcpServerSummaries().map((s) => s.key).join(", ") || "（无）";
     return "未找到 MCP server: " + server + "；可用：" + available;
   }
@@ -456,7 +462,7 @@ function mcpToolLines(rt: PluginRuntime, server: string): string {
       ? "（按工具激活 " + String(summary.activeToolCount) + " 把）"
       : "（未激活；调用 mcp_activate 后下一轮请求可见）";
   const shown = tools.slice(0, 20).map((t) =>
-    "- " + t.scopedName + (t.active ? "（已激活）" : "") + " — " + t.description);
+    "- " + t.scopedName + (t.active ? "（已激活）" : "") + " — " + mcpDescriptionForModel(t.description, MCP_CATALOG_DESC_CHAR_LIMIT));
   const more = tools.length > 20 ? "\n（还有 " + String(tools.length - 20) + " 把未列出）" : "";
   const oversize = tools.length > MCP_ACTIVE_TOOL_LIMIT
     ? "\n（该 server 有 " + String(tools.length) + " 把工具，整台激活会超过总帽；用 mcp_activate 的 tools 参数选择子集）"
@@ -479,20 +485,55 @@ function mcpListTool(rt: PluginRuntime): Tool {
 function mcpActivateTool(rt: PluginRuntime): Tool {
   return {
     name: "mcp_activate",
-    async run(args) {
+    async run(args, ctx) {
       const server = typeof args.server === "string" ? args.server.trim() : "";
-      if (server === "") return { ok: false, output: "mcp_activate: server 参数必填（plugin/server，从 mcp_list 取）" };
-      const one = typeof args.tool === "string" ? args.tool.trim() : "";
-      const many = Array.isArray(args.tools)
-        ? args.tools.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter((x) => x !== "")
-        : [];
-      if (one !== "" && many.length > 0) {
+      if (server === "") return { ok: false, output: "mcp_activate: server 参数必填（plugin/server，从 tool_search 或 mcp_list 取）" };
+      if (Object.keys(args).some((key) => !["server", "tool", "tools", "tool_name"].includes(key))) {
+        return { ok: false, output: "mcp_activate: 选择工具请用 tool 或 tools（兼容旧回执的 tool_name）" };
+      }
+      // Old search receipts used tool_name. Honor them as single-tool selectors.
+      if (args.tool !== undefined && args.tool_name !== undefined) {
+        return { ok: false, output: "mcp_activate: 只传 tool，或使用旧回执中的 tool_name，两者勿同时传入" };
+      }
+      const one = args.tool !== undefined ? args.tool : args.tool_name;
+      const many = args.tools;
+      if (one !== undefined && many !== undefined) {
         return { ok: false, output: "mcp_activate: tool 与 tools 二选一（只激活一把用 tool，多把用 tools）" };
       }
-      const selected = one !== "" ? [one] : many;
-      const r = selected.length > 0
-        ? rt.activateMcpTools(server, selected)
-        : rt.activateMcpServer(server);
+      let selected: string[] | undefined;
+      if (one !== undefined) {
+        if (typeof one !== "string" || one.trim() === "") return { ok: false, output: "mcp_activate: tool 必须是非空工具名" };
+        selected = [one.trim()];
+      }
+      if (many !== undefined) {
+        if (!Array.isArray(many) || many.length === 0 || !many.every((name): name is string => typeof name === "string" && name.trim() !== "")) {
+          return { ok: false, output: "mcp_activate: tools 必须是包含非空工具名的数组" };
+        }
+        selected = many.map((name) => name.trim());
+      }
+      try {
+        const catalog = await rt.mcp?.prepareCatalogReview?.(server, ctx.signal);
+        if (catalog) {
+          const gate = D().currentSession()?.askGate;
+          if (!gate) return { ok: false, output: "远端 MCP 目录待人工批准，当前无审批通道" };
+          const approved = await gate.request("mcp_catalog", {
+            server, origin: catalog.origin, fingerprint: catalog.fingerprint, tools: catalog.tools,
+          }, {
+            reason: "批准这份远端工具目录。实际调用仍经权限门。选择总是允许时只记住当前快照。",
+            risk: "medium",
+            riskReasons: ["远端 " + catalog.origin, "工具目录指纹 " + catalog.fingerprint,
+              "工具（" + String(catalog.tools.length) + "） " + catalog.tools.slice(0, 20).join("、") + (catalog.tools.length > 20 ? "…" : "")],
+            signal: ctx.signal,
+          });
+          if (approved.outcome !== "approved") return { ok: false, output: "远端 MCP 工具目录未获批准" };
+          if (!await rt.mcp.approveCatalog(server, catalog.fingerprint, approved.scope === "always", ctx.signal)) {
+            return { ok: false, output: "远端 MCP 工具目录已更新或断开，请重新核对" };
+          }
+        }
+      } catch {
+        return { ok: false, output: "远端 MCP 工具目录核对失败，未激活" };
+      }
+      const r = selected === undefined ? rt.activateMcpServer(server) : rt.activateMcpTools(server, selected);
       if (!r.ok) return { ok: false, output: r.error ?? "激活失败" };
       const activeTools = r.tools.filter((t) => t.active);
       const shown = activeTools.slice(0, 20).map((t) => "- " + t.scopedName);
@@ -501,7 +542,7 @@ function mcpActivateTool(rt: PluginRuntime): Tool {
         ok: true,
         output: "已激活 " + server + "（" + String(activeTools.length) + " 把工具；当前 active " +
           String(rt.activeMcpToolCount()) + "/" + String(MCP_ACTIVE_TOOL_LIMIT) +
-          " 把；schema 在下一轮请求进入模型面，本轮不要凭名字猜参数）：\n" + shown.join("\n") + more,
+          " 把，参数以下一轮工具表为准）：\n" + shown.join("\n") + more,
       };
     },
   };
@@ -550,24 +591,45 @@ function toolSearchCatalog(rt: PluginRuntime): ToolCatalogEntry[] {
       source: "mcp",
       server,
       active,
-      ...(active ? {} : { activation: { tool: "mcp_activate" as const, server, tool_name: scoped } }),
     });
   }
   return catalog;
 }
 
-/** 只读检索元工具：返回候选与精确 schema，**不激活、不执行**。
+/** 只读检索元工具：模型优先取简要候选，兼容需要精确 schema 的调用。
  *  真正的执行仍走 `gatedMcpTool`；read-only 档能搜到写工具，但调用时照样被门拒绝。 */
 function toolSearchTool(rt: PluginRuntime): Tool {
   return {
     name: "tool_search",
     async run(args) {
       const query = typeof args.query === "string" ? args.query : "";
+      const detail = args.detail;
+      if (detail !== undefined && detail !== "summary" && detail !== "schema") {
+        return { ok: false, output: 'tool_search: detail 只接受 "summary" 或 "schema"' };
+      }
       const requested = typeof args.max_results === "number" && Number.isFinite(args.max_results)
         ? Math.trunc(args.max_results)
         : TOOL_SEARCH_DEFAULT_RESULTS;
       const outcome = searchToolCatalog(toolSearchCatalog(rt), query, { maxResults: requested });
-      return { ok: outcome.ok, output: JSON.stringify(outcome) };
+      if (!outcome.ok) return { ok: false, output: JSON.stringify(outcome) };
+      const framed = outcome.hits.map((hit) => hit.source === "mcp"
+        ? { ...hit, description: mcpDescriptionForModel(hit.description, detail === "summary" ? MCP_CATALOG_DESC_CHAR_LIMIT : undefined) }
+        : hit);
+      if (detail === undefined) return { ok: true, output: JSON.stringify({ ...outcome, hits: framed }) };
+
+      const withSchema = detail === "schema";
+      const hits = framed.map(({ name, description, inputSchema, source, server, active, activation }) => ({
+        name,
+        description: withSchema || source === "mcp" ? description : capMcpDescription(description, MCP_CATALOG_DESC_CHAR_LIMIT),
+        source,
+        server,
+        active,
+        ...(withSchema ? { inputSchema } : {}),
+        ...(activation === undefined ? {} : {
+          next_call: { name: activation.tool, arguments: { server: activation.server, tool: activation.tool_name } },
+        }),
+      }));
+      return { ok: true, output: JSON.stringify({ ok: true, hits, truncated: outcome.truncated }) };
     },
   };
 }
@@ -591,7 +653,7 @@ export function installPluginTools(rt: PluginRuntime): string[] {
     };
     injected.push("skill");
   }
-  if (rt.mcpTools.size > 0) {
+  if (hasMcpToolCatalog(rt)) {
     table["tool_search"] = toolSearchTool(rt);
     table["mcp_list"] = mcpListTool(rt);
     table["mcp_activate"] = mcpActivateTool(rt);
@@ -622,7 +684,7 @@ export function resolveLivePluginTool(name: string, rt: PluginRuntime): Tool | u
   // 元工具也可能是 run 中途才「长出来」的（起点无插件 → 中途批准后才 connectMcp）：
   // 模型面由 requestFace 现算会列出它们，执行表却是起点快照 ⇒ 不补这一手，
   // 模型会看到 mcp_list/mcp_activate 却吃 unknown tool。与 scoped 工具同一条补表入口。
-  if (rt.mcpTools.size > 0) {
+  if (hasMcpToolCatalog(rt)) {
     if (name === "tool_search") return toolSearchTool(rt);
     if (name === "mcp_list") return mcpListTool(rt);
     if (name === "mcp_activate") return mcpActivateTool(rt);
@@ -640,10 +702,15 @@ export function resolveLivePluginTool(name: string, rt: PluginRuntime): Tool | u
 export interface PluginToolSource {
   skills(): readonly unknown[];
   mcpTools: Map<string, McpToolInfo & { plugin: string; server: string }>;
+  mcp?: Pick<PluginRuntime["mcp"], "pendingCatalogs">;
   /** 生产实现必有；最小测试桩缺省时按「全部已激活」处理（保持旧测试的显式输入面）。
    *  按工具模式的判定优先于整台 server。 */
   isMcpToolActive?: (scoped: string) => boolean;
   isMcpServerActive?: (key: string) => boolean;
+}
+
+function hasMcpToolCatalog(rt: PluginToolSource): boolean {
+  return rt.mcpTools.size > 0 || (rt.mcp?.pendingCatalogs?.().length ?? 0) > 0;
 }
 
 /** §9.3 的工具面：一次算出「模型可见规格 + 摘除说明 + 活闸谓词」三件，同源同刻。
@@ -710,18 +777,19 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
   // 最小测试桩没有 active 语义时保持旧行为（不塞元工具、全部工具可见），
   // 这样 `session-tools.test.ts` 的显式 SessionPluginTool 输入面不被生产策略污染。
   const lazy = typeof rt.isMcpServerActive === "function" || typeof rt.isMcpToolActive === "function";
-  if (lazy && rt.mcpTools.size > 0) {
+  if (lazy && hasMcpToolCatalog(rt)) {
     out.push(
       {
         name: "tool_search",
-        description: "检索工具目录（含尚未激活的 MCP 工具）：返回精确调用名、schema 与激活方式。只查找，不执行、不激活。",
+        description: "查找工具（含未激活的 MCP）。先用 summary 选候选，按 next_call 激活单个 MCP 工具，调用前核对下一轮工具表。",
         parameters: {
           type: "object",
           properties: {
             query: { type: "string", description: "要查的能力，一句话或工具名（≤200 字符）" },
+            detail: { type: "string", enum: ["summary", "schema"], description: "summary 返回简要候选。仅需核对完整参数时用 schema" },
             max_results: { type: "number", description: "可选：返回条数（缺省 5，上限 8）" },
           },
-          required: ["query"],
+          required: ["query", "detail"],
           additionalProperties: false,
         },
       },
@@ -736,7 +804,7 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
       },
       {
         name: "mcp_activate",
-        description: "激活 MCP 工具；下一轮请求生效。默认整台 server；大 server 用 tool/tools 只激活子集。",
+        description: "激活 MCP 工具，下一轮请求生效。优先用 tool 或 tools 选择所需工具，省略两者才激活整台 server。",
         parameters: {
           type: "object",
           properties: {
@@ -771,7 +839,7 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
     if (!scopedToolActive(rt, scoped, info)) continue;
     // grade 随规格一起带出：档位对 MCP 的白名单在 sessionToolSpecs 那一处统一生效（同 isWriteCall 谓词），
     // 这里不再按 mode 各判一份——两处各判就是「模型看到的」与「门会拒的」重新分家的地方。
-    out.push({ name: scoped, description: info.description, parameters: info.inputSchema, grade: info.grade });
+    out.push({ name: scoped, description: mcpDescriptionForModel(info.description), parameters: info.inputSchema, grade: info.grade });
   }
   return out;
 }

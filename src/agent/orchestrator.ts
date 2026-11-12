@@ -56,6 +56,7 @@ import { frozenJudgePathSet } from "../frozen";
 // importer 与变异锚点不必跟着改）。本地引用走 import，公开面由文件尾的 re-export 维持逐字不变。
 import { ApprovalsChainsSupervise } from "./orchestrator-approvals";
 import { createWorkerProvider } from "./worker-runtime";
+import { createImageChannel } from "./image-channel";
 import { WorkerFinish } from "./worker-finish";
 import { BudgetCascadeBandit } from "./orchestrator-budget";
 import { WorkerMergeReview } from "./worker-merge";
@@ -1130,9 +1131,10 @@ export class Orchestrator {
   /** 卡死出口一：用户「继续」= card_action(resume) 清除 stuck 态（worker 在暂停点恢复）。 */
   resumeAgent(agentId: string): boolean {
     const w = this.workers.get(agentId);
-    if (!w || !w.stuckActive) return false;
+    if (!w || w.finished || (!w.stuckActive && w.partialReport === undefined)) return false;
     w.stuckActive = false;
     w.paused = false;
+    w.partialReport = undefined;
     const waiters = [...w.pauseWaiters];
     w.pauseWaiters.length = 0;
     for (const fn of waiters) fn();
@@ -1297,19 +1299,27 @@ export class Orchestrator {
         }
       }
       const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote); // 记忆注入恒读主 checkout（裁决 2）
+      const imageChannel = createImageChannel();
+      const budget = workerBudgetConfig(w, this.opts.workerCompaction ?? {});
       const provider = createWorkerProvider({
         readEvents: () => w.events,
         system,
         ...(w.model ? { model: w.model } : {}),
         tools: specs,
         signal: w.controller.signal,
+        images: { channel: imageChannel, budget },
+        beforeRequest: () => {
+          if (this.budgetBlocked()) {
+            throw new Error("session budget exhausted");
+          }
+        },
         // M3c worker 压缩（§7.5）：同一 runCompaction 链路、参数独立（ratio 0.95）、keep_first=task+context
         //（worker 的 task/context 在 system 块永不被压缩——结构性 keep_first）。
         ...(this.opts.workerSummarizer || this.opts.workerCompaction
           ? {
               compaction: {
                 agentId: w.agentId,
-                config: workerBudgetConfig(w, this.opts.workerCompaction ?? {}),
+                config: budget,
                 ...(this.opts.workerSummarizer ? { summarizer: this.opts.workerSummarizer } : {}),
                 toolsSchemaChars: JSON.stringify(specs).length,
                 onCompaction: async (ev: AgentEvent) => {
@@ -1334,10 +1344,37 @@ export class Orchestrator {
       this.armStuckSilence(w);
       await runLoop({
         provider,
+        pendingImages: imageChannel,
         events: { append: (e) => this.workerPipeline(w, e) },
         workspace: loopWorkspace,
         mode: w.mode === "write" ? "auto" : "read-only", // 权限层二次拦截（写 worker 的真实门在 gatedWorkerTool 管线）
         maxSteps: w.maxTurns,
+        continueAfterStepLimit: async () => {
+          if (w.controller.signal.aborted) return false;
+          const report = lastAssistantText(w.events) ?? "";
+          const scanned = scanModelOutput(report).text;
+          const clipped = clipWorkerSummary(scanned);
+          w.partialReport = clipped.text || "阶段性工作完成，等待确认继续";
+          w.paused = true;
+          this.acs.notifyJoinWaiters();
+          void this.opts.emit({
+            type: "agent_status",
+            agent_id: w.agentId,
+            ...workerThreadFields(w),
+            status: "waiting_input",
+          } as AgentEvent).catch(() => {});
+          return await new Promise<boolean>((resolve) => {
+            const onAbort = () => { cleanup(); resolve(false); };
+            const onResume = () => { cleanup(); resolve(true); };
+            const cleanup = () => {
+              w.controller.signal.removeEventListener("abort", onAbort);
+              const idx = w.pauseWaiters.indexOf(onResume);
+              if (idx >= 0) w.pauseWaiters.splice(idx, 1);
+            };
+            w.controller.signal.addEventListener("abort", onAbort, { once: true });
+            w.pauseWaiters.push(onResume);
+          });
+        },
         allowedTools: workerToolTable(w.mode, impactOn) as never, // 三重硬闸之二：loop 工具表白名单（与规格/实例同源）
         tools: table,
         signal: w.controller.signal,
@@ -1381,7 +1418,9 @@ export class Orchestrator {
         await this.finish(w, "cancelled");
       } else {
         const msg = err instanceof Error ? err.message : String(err);
-        const reason = msg.includes("maxSteps") || msg.includes("max_turns") ? "max_turns" : msg.slice(0, 300);
+        const reason = msg.includes("session budget exhausted")
+          ? "session budget exhausted"
+          : msg.includes("maxSteps") || msg.includes("max_turns") ? "max_turns" : msg.slice(0, 300);
         await this.finish(w, "failed", reason);
       }
     }

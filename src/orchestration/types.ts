@@ -1,5 +1,6 @@
 /** Versioned orchestration data. Runtime authority is the existing session event log. */
 export const ORCHESTRATION_LEASE_MS = 300_000;
+export const ORCHESTRATION_HEARTBEAT_MS = 60_000;
 export type Verdict = "pass" | "fail" | "unverifiable";
 export type EvidenceState = "verified" | "failed" | "stale" | "absent";
 export type TaskPhase = "planned" | "queued" | "running" | "verifying" | "merging" | "done" | "failed" | "cancelled" | "paused" | "needs_you";
@@ -26,6 +27,19 @@ export interface Contract {
   idempotency_key?: string;
   rollback?: string;
 }
+/** Opt-in backoff for a confirmed retryable failure before delivery. */
+export interface RetryPolicy {
+  initial_delay_ms: number;
+  max_delay_ms: number;
+}
+export interface ExecutionProgress {
+  completed: number;
+  total?: number;
+}
+export interface ExecutionHeartbeat {
+  cancelled: boolean;
+  paused: boolean;
+}
 export interface FlowTask {
   task_id: string;
   goal: string;
@@ -40,6 +54,7 @@ export interface FlowTask {
   max_attempts: number;
   priority: number;
   deadline_ms?: number;
+  retry?: RetryPolicy;
 }
 export type Expr = { literal: unknown } | { ref: string };
 export type FlowNode =
@@ -109,6 +124,8 @@ export interface OrchestrationStamp {
   spent_usd?: number;
   reserved_usd?: number;
   lease_expires_at?: number;
+  progress?: ExecutionProgress;
+  retry_at?: number;
   checks?: VerificationResult["checks"];
   output?: { artifacts: ArtifactRef[]; evidence: Record<string, unknown> };
   control?: RuntimeControlStamp;
@@ -156,6 +173,8 @@ export interface TaskView {
   spent_usd: number;
   reserved_usd: number;
   lease_expires_at?: number;
+  progress?: ExecutionProgress;
+  retry_at?: number;
   reason?: string;
   delivered?: boolean;
 }
@@ -174,13 +193,15 @@ export interface OrchestrationView {
   last_event_id: number;
   now: number;
 }
-export type ControlAction = "approve_plan" | "reject_plan" | "pause_plan" | "resume_plan" | "cancel_plan" | "pause_task" | "resume_task" | "cancel_task" | "takeover_task" | "retry_task" | "merge_task" | "reject_merge" | "rollback_task";
+export type ControlAction = "approve_plan" | "reject_plan" | "pause_plan" | "resume_plan" | "cancel_plan" | "pause_task" | "resume_task" | "cancel_task" | "takeover_task" | "retry_task" | "merge_task" | "reject_merge" | "rollback_task" | "signal_task";
 export interface ControlCommand {
   request_id: string;
   plan_id: string;
   version: number;
   action: ControlAction;
   task_id?: string;
+  run_id?: string;
+  message?: string;
 }
 export interface ScheduleAction {
   kind: "dispatch" | "verify" | "merge" | "cancel" | "escalate";
@@ -199,6 +220,7 @@ export interface ContextPacket {
   acceptance: AcceptanceCheck[];
   capability: Capability;
   budget: Budget;
+  previous_progress?: ExecutionProgress;
 }
 export interface ExecutionRequest {
   plan: OrchPlan;
@@ -208,7 +230,10 @@ export interface ExecutionRequest {
   context: ContextPacket;
   signal: AbortSignal;
   /** Trusted adapters report durable work or acknowledged, deadline-bounded remote liveness; never a local timer alone. */
-  onProgress?: () => Promise<void>;
+  onProgress?: (progress?: ExecutionProgress) => Promise<void>;
+  heartbeat?: (progress?: ExecutionProgress) => Promise<ExecutionHeartbeat>;
+  /** Producer-only steering at a safe turn boundary. Each queued message is returned once. */
+  takeSignals?: () => string[];
 }
 export interface ExecutionResult {
   agent_id: string;
@@ -230,6 +255,7 @@ export interface VerificationResult {
 export interface ExecutionBackend {
   id: string;
   max_concurrency: number;
+  accepts_signals?: boolean;
   supports(task: FlowTask, spec: AgentSpec): string | null;
   execute(request: ExecutionRequest): Promise<ExecutionResult>;
   verify(request: ExecutionRequest, result: ExecutionResult): Promise<VerificationResult>;

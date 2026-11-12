@@ -89,6 +89,8 @@ export function describeAsk(ask: { tool?: string; args?: Record<string, unknown>
     return { title: "应用补丁", ...(head !== undefined ? { subject: head } : {}), body: patch ?? JSON.stringify(args) };
   }
   if (tool === "web_fetch") return { title: "访问网络", subject: s(args.url) };
+  if (tool === "web_doc") return { title: "抓取网络文档", subject: s(args.url) };
+  if (tool === "fs_ops") return { title: "整理文件", subject: s(args.action), body: s(args.path) ?? s(args.src) ?? JSON.stringify(args) };
   if (tool === "browser_navigate") return { title: "打开浏览器页面", subject: s(args.url) };
   if (tool === "browser_snapshot") return { title: "读取浏览器页面" };
   if (tool === "browser_pick") return { title: "查找网页元素", body: s(args.selector) };

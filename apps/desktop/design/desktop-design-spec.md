@@ -78,7 +78,7 @@
 
 > **唯一依据**：《Claude 桌面端设计规范》（`/Users/ze/Documents/deepseek-harness/default-workspace/Claude桌面端设计规范.md`，2026-10-15 版）。下文一切条款回引其章节号（§2.x / §3.x / §4.x / §5.x）。
 > **口径**：旧设计**全部作废**（清单见下）；本规范是 Cairn 桌面端**唯一设计事实源**。本文与蓝本冲突时以本文为准（本文即蓝本在 Cairn 的落地）；本文未覆盖的细节，以蓝本对应章节为准。
-> **受众**：Cairn 桌面端（`apps/desktop/`，Electron + React）。受众面按项目裁决：B1 内测、开发者向（`docs/adr/0002`）——蓝本 §2.1 的按受众分级据此选档。
+> **受众**：Cairn 桌面端（`apps/desktop/`，Electron + React）。受众面按项目裁决：开发者预览、开发者向（`docs/adr/0002`）——蓝本 §2.1 的按受众分级据此选档。
 > 撰写：2026-10-15。
 
 ## 作废声明（全部旧设计）
@@ -113,7 +113,7 @@
 
 1. **Cairn 桌面端是一个产品，不是三个**。对齐蓝本的教训（§1 末）：Dsh 化时学的是"Code tab 的界面 + 主应用的工作台 + 共同约束层"，Cairn 单产品直接承载这三者，无 tab 拆分（蓝本 §5.3-9：三 tab 各带选项是负担——**Cairn 的设计禁令**）。
 2. **跨面事实**：Cairn 有且仅有两个面——CLI 与桌面端，共享同一 agent 内核、同一份 `<workspace>/.agent/settings.json`、同一 sessions 存储（`src/cli.ts:1310` 与桌面主进程同一条装载路径）。"跨面共享同一套"在 Cairn 是既有事实（蓝本 §5.1-6 的两面版）。
-3. **受众定档**（蓝本 §2.1 的判据直接适用）：B1 内测、开发者向 ⇒ 隔离选 **OS 级沙箱（Seatbelt）档**、权限提示进入"减少打断"取向、密度与信息量按专业用户设计。知识工作者档（VM）与托管档（gVisor）**不做**（§5.2 判据：面向非开发者/要跑不可信代码时才值得）。
+3. **受众定档**（蓝本 §2.1 的判据直接适用）：开发者预览、开发者向 ⇒ 隔离选 **OS 级沙箱（Seatbelt）档**、权限提示进入"减少打断"取向、密度与信息量按专业用户设计。知识工作者档（VM）与托管档（gVisor）**不做**（§5.2 判据：面向非开发者/要跑不可信代码时才值得）。
 
 ---
 
@@ -566,7 +566,7 @@
 1. **协议 v7（5 通道 + 1 推送字段，版本 6→7 有意为之）**：`workspacePathAction`（abs 解析在 `workspace-fs` 的 containment 面，reveal/open 两个 shell 动作留在主进程）/ `speakText` + `stopSpeaking`（macOS `say` spawn；非 darwin fail-loud 说明不支持）/ `browserClearData` / `browserPickElement`；`onBrowserState` 推送增可选 `pick` 回程字段（页内 ⌘⇧S 由主进程 `before-input-event` 捕获——原生视图持有焦点时渲染层收不到按键，结果经此字段推回，与直返同形）。channels/preload/wired 三面同步（wired 全键表 73 行）；双端版本钉同步更新（`tests/ipc-protocol-version` + desktop `protocol-version`）。
 2. **消息操作条（§2.2；§7.3.1 的正面写法）**：复制 / 分支 / 朗读 / 赞 / 踩五钮，**eager 构建**（CSS opacity 显隐——官方"首 hover 才构建致复制失灵"的反面）；分支 = `forkSession` 到第 N 轮并激活（-f1 命名实证）；朗读走主进程 macOS `say`（renderer `speechSynthesis` 在 Electron 不可靠——架构决策）；赞/踩接既有 feedback 通道（listFeedback 回显点亮）。
 3. **`@文件名` mention（§3.1）**：行首/空白后触发（邮箱式 `xx@yy` 不触发）→ 目录懒列举逐层下钻（`@dir/` 尾斜杠续列）→ 选文件 = 文本保 `@相对路径` + 附件 chip（abs 走 v7 通道解析，run 前主进程仍复核一次）。判卷 `mention.test` 9 条。
-4. **Side chat 窗格（§3.3，⌘;）**：会话 chips + 新建旁路 + 消息勾选「提升并注明」闭环（sidechatPromote）；旁路模型 fail-closed（无 `CAIRN_API_KEY` 时明说不可用，`M2F_SIDECHAT_DEMO=1` 走脚本 fixture）；**留档 deviate 登记**：蓝本原话"关掉即失"，本实现旁路历史落 `.agent/sessions/sidechats/`（留档更诚实，不回写主会话的红线未动——主会话 JSONL 字节不变）。
+4. **Side chat 窗格（§3.3，⌘;）**：会话 chips + 新建旁路 + 消息勾选「提升并注明」闭环（sidechatPromote）；旁路模型 fail-closed（无 `CAIRN_API_KEY` 时明说不可用）；**留档 deviate 登记**：蓝本原话"关掉即失"，本实现旁路历史落 `.agent/sessions/sidechats/`（留档更诚实，不回写主会话的红线未动——主会话 JSONL 字节不变）。
 5. **浏览器窗格补齐（§2.4）**：① **多标签页**——每标签独立视图 id，切走视图零矩形隐藏（不留孤儿），关最后一个 = 换一张空白页（浏览器式习惯），关闭钮 hover/活动才显；② **⋮ 菜单**——「保留 cookies（登录态）」默认勾、持久 `localStorage`；「清除浏览数据…」只及本窗格的独立 profile（`persist:cairn-browser`），菜单内写明"不动你的个人浏览器"；③ **元素选择**（§3.6 `⌘⇧S`）两条路径同效——工具钮 / 页内快捷键（主进程捕获走 `pick` 回程）；结果=选择器 + HTML 片段 + URL 落输入框（不覆盖已写草稿，追加式注入）。
 6. **文件路径右键菜单（§2.3）**：复制路径（绝对）/ 在 Finder 中显示 / 用默认应用打开 / 附为上下文——changes 与 file 两窗格的行均挂（Renderer 自绘 `PathMenu`，视口内夹取）。
 7. **Ctrl+Tab 会话循环（§3.6 + §7.3.3）**：默认开、**设置里可关**（新 settings 键 `ctrlTabCycle`，默认 true；关掉整键让路不 preventDefault）——§7.3.3"别做成不可关闭"的正面写法。速查表同步追行。
@@ -4323,3 +4323,4 @@ v26 的横幅把「设置文件未生效」说出来了，但出路只有一句�
 82. **两支延迟冒烟：修好 + 上帽（第 959 页）**：`diff-render-latency.cjs` 按 `textContent.includes('edit_file')` 找工具行，产品改说中文动词（`edit_file` → 「编辑」）之后它**永远等不到那一行**——`REPOSITORY-STATUS` 里 4000 行 diff 的 191.1 ms 已复现不出来。改按动词选行（试过 `data-tool` 钩子，被 `stream-rework.test.tsx` 的「HTML 里不许出现实现名」当场拦下，已撤回）。同时补时间帽：diff `CAIRN_DIFF_BUDGET_MS`（默认 2000 ms）、radix 首开 500 / 复开 p95 200；此前一支 `elapsedMs` 只打印、一支无条件 `app.exit(0)`。造红实测：帽压到 1 ms ⇒ 两支都 exit 1 并报「超预算」。
 83. **冒烟普查 + 终端冒烟入口修复（第 960 页）**：20 支已跟踪 Electron 冒烟逐个真跑：**17 绿 / 3 红**（`state-smoke` 1 项 FAIL、`terminal-resize-smoke` 入口死、`settings-process-smoke` 渲染层抛错）。修 `terminal-resize-smoke` 的入口：旧写法找 `[aria-label="添加面板"]`，而该按钮只在**已有窗格的 dock 里**存在——首页一个窗格都没开时永远找不到，冒烟在死结上 exit 1；改走键盘 `Ctrl+\``（pane-shortcuts 里 terminal 那一格）后 **5/7 PASS**，仍红的两项（变矮不重算行数、放大不回弹）其前置读数是 `hostNarrow.width = 2`，几何假设过期还是产品回归未定论，留给下一轮。
 84. **「保存中常显」要压过 claude 风格的隐藏规则（第 961 页）**：`styles.css` 的 `.row-actions[data-saving="true"] { opacity: 1 }` specificity 是 (0,2,0)，而 `cds-components.css` 里 `body[data-dsh-claude-style] .row .row-actions[data-cds="MessageActions"] { opacity: 0 }` 是 (0,4,1) 且后加载 ⇒ **保存中常显从来没生效过**：点完赞/踩、请求还在飞时把鼠标移开，操作条照样淡出。`state-smoke` 那条红的一直红在这儿（探针实测 `saving:"true"` 却 `opacity:"0"`）。补一条同族更高的 `…[data-cds="MessageActions"][data-saving="true"] { opacity: 1 }` 后：探针 `opacity:"1"`、`state-smoke` **11 PASS / exit 0**。
+86. **思考与工具调用对标 zcode（第 1042 页）**：业主「大模型思考和工具调用需要优化，参考 zcode」。逆向 ZCode 3.17.2（`/Applications/ZCode.app`，Reasoning/ToolLayout 面）后落四件：① **思考体限高 240px + 自动跟尾**——`.think-text` 内部滚动，流式追加贴底（复用 `isNearBottom` 40px 判定），用户上滚即停、回底恢复、重新展开重置跟尾；此前思考体不限高，长推理把阅读面无限顶远。② **折叠态实时 ticker**——运行中折叠不再摆开头 120 字的陈旧摘要，改取「最后一个非空行」（`derived/thinking-line.ts`，key=行号：同行续写不重滚、新行滚入），溢出跟到行尾 + 两端 16px 渐隐 mask；**互斥锁下架**（旧锁强制展开 + aria-disabled，病因是流式长高顶跳，限高后根因消失）⇒ 运行中可自由开合。③ **中性墨色流光**——「思考中」标题（88% strong / 38% soft）、运行中工具摘要（text-200）、有待返回行的组标题（text-300，新增 `data-pending`）共用 `live-shimmer-flow`（`--t-live-shimmer: 4s`，扫一半歇一半），同族墨无色相；系统/app 两路减弱动效都停动并还原 flat 墨色（背景清掉后不留透明字）。④ **短纯文本结果轻卡片**——`derived/tool-output.ts#isPlainShortOutput`（≤160 字、单行、非 JSON，zcode uQe 同规）⇒ `p.tool-output-plain` 正文字体，长/多行/JSON 仍 pre。判卷：新增 `thinking-live-flow`（11）+ `tool-output-plain`（9）；`thinking-motion` 的互斥锁契约按新模型改钉（保留「流式不顶跳」原意，改由限高跟尾兑现，否定断言读面）。真机 `thinking-live-smoke.cjs` 暗/亮各 **13/13 PASS**（ticker 末行/溢出渐隐/限高 240/跟尾-停跟-恢复/运行中折叠/流光 computed/减弱还原/短卡片/收束退场），主题像素自证。桌面 **335 文件 / 2318 条全绿**（--maxWorkers=2）、双 tsc 0、renderer-layer/boundary 绿。**未做登记**：工具进度条（事件流无 progress 字段，不摆空壳）；思考体滚动上下边缘渐隐 mask（zcode 有，本批只限高跟尾）；zcode 的 hover 才现 chevron 不抄（Cairn 整行热区 + 前置常显 chevron 是既有裁决）。**同页续修截图缺陷**：折叠态「复制」钮（绝对定位 right:2px、宽 53px）压住摘要尾部——`.think-toggle` 右内距旧值 34px < 钮位 55px ⇒ 重叠 21px（真机量得）；改 64px（+9px 间隙），`thinking-live-smoke` 加几何判卷（preview.right ≤ actions.left）先红后绿，暗/亮各 14/14。
