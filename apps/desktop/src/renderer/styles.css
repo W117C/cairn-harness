@@ -728,11 +728,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .row-action:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); }
 .row-action.on { color: hsl(var(--text-000)); }
 
-/* 消息动作条的悬浮说明（2026-11-05 业主裁「悬浮要有文字说明」）：原生 title 在 Electron 里
-   慢且经常不弹，改自绘 ::after（data-hint），约 0.35s 延迟出现；aria-label 仍是读屏出口。
-   说明浮在按钮上方；触达路径 = 行悬浮已让动作条现形，这一层只管动作条自身的悬停。 */
+/* 只在悬停或键盘聚焦时生成提示框，避免长会话中不可见的提示框参与绘制。
+   提示延迟出现，读屏仍使用按钮的 aria-label。 */
 .row-action { position: relative; }
-.row-action::after {
+.row-action[data-hint]:is(:hover, :focus-visible)::after {
   content: attr(data-hint);
   position: absolute;
   bottom: calc(100% + 7px);
@@ -747,12 +746,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   line-height: 1.4;
   white-space: nowrap;
   box-shadow: var(--shadow-pop);
-  opacity: 0;
   pointer-events: none;
-  transition: opacity var(--t-fast) var(--t-hint-delay);
+  animation: fade-in var(--t-fast) var(--t-hint-delay) backwards;
   z-index: 60;
 }
-.row-action:hover::after, .row-action:focus-visible::after { opacity: 1; transition-delay: var(--t-hint-delay); }
 
 /* 助手行 = 轨道的一节：标列放品牌标，正文挂在同一条左轨（--rail-gutter）上。
    顶距仍是 brief §二.1 的 24px（判卷钉住那个字面量）——这一轮把**所有**档统一到 24：
