@@ -177,9 +177,11 @@ export const MUTATIONS = [
     src: "src/permissions/autonomy.ts",
     test: "tests/gate-audit.test.ts",
     desc: "裸 allow 规则（「总是允许该工具」）带走高风险路径 ⇒ 一次普通 write_file 批准把 .env / .git/hooks 一起免批",
+    // 2026-11-15 重指：实现被 6fb20860 加固成多行（新增 staticRisk 与 web-auto-approve 豁免），
+    // 旧的单行针脚已不在。改钉分支首行，mutant 仍把整段高风险守卫打掉，killer 用例不变。
     apply: (s) => s.replace(
-      'if (risk === "high" && chain.pattern === undefined && !isShellFamily(tool)',
-      'if (false && chain.pattern === undefined && !isShellFamily(tool)',
+      '    if (risk === "high"\n        && chain.pattern === undefined',
+      '    if (false && risk === "high"\n        && chain.pattern === undefined',
     ),
     expectFail: "裸 allow 规则不带走高风险路径（非 shell）",
   },
@@ -917,7 +919,8 @@ export const MUTATIONS = [
     src: "src/permissions/autonomy.ts",
     test: "tests/judge-frozen-gate.test.ts",
     desc: "摘掉 L0 那段 ⇒ 判卷文件回到「靠提示词自觉」（真模型评测实测 8 格里 3 格改写了 tests/todo.test.ts）",
-    apply: (s) => s.replace("  if (s.frozenJudgePaths.size > 0 && isWriteCall(tool, grade)) {", "  if (false) {"),
+    // 2026-11-15 重指：2297543e 把 run_shell 也纳入冻结闸，条件从单行变成复合式。
+    apply: (s) => s.replace("  if (s.frozenJudgePaths.size > 0 && (isWriteCall(tool, grade) || tool === \"run_shell\")) {", "  if (false) {"),
     expectFail: "① 写向工具命中冻结表 ⇒ deny，理由指明「写 BLOCKED.md 换判据」而不是改文件",
   },
   {
