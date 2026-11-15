@@ -21,6 +21,8 @@ export function createWaitForAgentsTool(host: () => WaitForAgentsHost | null): T
     name: WAIT_FOR_AGENTS_TOOL,
     async run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
       const orch = host();
+      // 变异锚点逐字钉着下一整行（不许把「未接线」报成「无 worker」）⇒ 这一行不许加字段：
+      // 它属于「工具以 ok:false 返回但未分类」那一档，errorCode 合法缺席，不猜、不编。
       if (!orch) return { ok: false, output: "wait_for_agents: 编排器未接线（fail-closed）" };
       if (!orch.hasWorkers()) return { ok: true, output: "[join] 本会话没有 worker——无需收队，直接继续。" };
 

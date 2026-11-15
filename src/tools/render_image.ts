@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnTracked } from "./process.js";
-import { assertRealContainment, resolveInWorkspace, type Tool, type ToolContext, type ToolResult } from "./base.js";
+import { assertRealContainment, resolveInWorkspace, ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { artifactKindOf } from "./write_file.js";
 
 /** 渲染工作区内的 HTML/SVG 成 PNG，作为图片内容块进上下文（识图的另一只眼）。
@@ -77,7 +77,7 @@ export interface RenderImageDeps {
   /** 找 Chrome 可执行文件（测试注入）。返回 null = 本机没有。 */
   findChrome?: () => Promise<string | null>;
   /** 渲染一帧（测试注入：不真起浏览器）。抛错 = 这一帧没拿到。 */
-  shoot?: (chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number }) => Promise<void>;
+  shoot?: (chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number; signal?: AbortSignal }) => Promise<void>;
 }
 
 async function defaultFindChrome(): Promise<string | null> {
@@ -98,7 +98,7 @@ async function defaultFindChrome(): Promise<string | null> {
  *  **必须**经 spawnTracked（进程组 + 超时强杀 + 超时先 settle）：
  *  实测 `about:blank` 也能挂住不退出，裸 spawn 等 'close' 会永久挂死 agent loop。
  *  env 由 spawnTracked 消毒（不继承主进程 ⇒ 解密后的 BYOK key 不会进浏览器进程）。 */
-async function defaultShoot(chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number }): Promise<void> {
+async function defaultShoot(chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number; signal?: AbortSignal }): Promise<void> {
   const args = [
     "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars",
     // 渲染的是**工作区里的 HTML**（可能刚由模型写、可被提示注入）：页面里的 fetch/img/script
@@ -122,6 +122,9 @@ async function defaultShoot(chrome: string, htmlPath: string, out: string, opts:
     cwd: "/",
     timeoutMs: RENDER_TIMEOUT_MS,
     onTimeout: () => { timedOut = true; },
+    // 会话取消：与超时同形（真杀整组），但不再把「用户叫停」报成渲染超时；
+    // 不设 onAbort，靠 killGroup 之后的 'close' 让下面的 Promise 收束。
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
   await new Promise<void>((resolvePromise) => {
     handle.child.on("close", () => resolvePromise());
@@ -129,7 +132,7 @@ async function defaultShoot(chrome: string, htmlPath: string, out: string, opts:
   });
   handle.dispose();
   if (timedOut) {
-    throw new Error("渲染超时（" + String(RENDER_TIMEOUT_MS / 1000) + "s）——页面可能有重资源，或 Chrome 未正常退出（已强杀）");
+    throw new ToolError("渲染超时（" + String(RENDER_TIMEOUT_MS / 1000) + "s）——页面可能有重资源，或 Chrome 未正常退出（已强杀）", "timeout");
   }
 }
 
@@ -141,10 +144,10 @@ export function makeRenderImage(deps: RenderImageDeps = {}): Tool {
     async run(args, ctx): Promise<ToolResult> {
       const rel = args.path;
       if (typeof rel !== "string" || rel.trim() === "") {
-        throw new Error("render_image: path 参数必须是非空字符串");
+        throw new ToolError("render_image: path 参数必须是非空字符串", "invalid_args");
       }
       if (!isRenderable(rel)) {
-        throw new Error("render_image: 只渲染 .html/.htm/.svg，收到: " + rel);
+        throw new ToolError("render_image: 只渲染 .html/.htm/.svg，收到: " + rel, "invalid_args");
       }
       const width = typeof args.width === "number" && Number.isInteger(args.width) && args.width >= 200 && args.width <= 4000
         ? args.width
@@ -176,7 +179,7 @@ export function makeRenderImage(deps: RenderImageDeps = {}): Tool {
       const dir = await mkdtemp(join(tmpdir(), "cairn-render-"));
       const out = join(dir, "frame.png");
       try {
-        await shoot(chrome, abs, out, { width, height, ...(atMs !== undefined ? { atMs } : {}) });
+        await shoot(chrome, abs, out, { width, height, ...(atMs !== undefined ? { atMs } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
         const buf = await readFile(out);
         if (buf.length === 0) {
           return { ok: false, output: "render_image: 渲染出来是空文件（Chrome 可能没起来或页面是空的）——不把空图当看过" };

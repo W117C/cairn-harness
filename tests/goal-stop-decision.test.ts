@@ -243,3 +243,37 @@ describe("hint 通道：判据算出来的那句要真送到模型面前（「�
     expect(call, "丢了 unbookedWorkers ⇒ 提醒块永远不提本拍少算的 worker 钱").toContain("unbookedWorkers");
   });
 });
+
+describe("验收合同闭环：人声明了判据，绿证据就必须来自那套命令", () => {
+  it("零回归：没声明过判据时，verified 照旧 done（新增字段缺省缺席 = 旧行为）", () => {
+    expect(decide({ evidence: "verified" })).toEqual({ kind: "done" });
+    expect(decide({ evidence: "verified", acceptanceVerified: false })).toEqual({ kind: "done" });
+  });
+
+  it("有合同 + 按合同跑绿 ⇒ done", () => {
+    expect(decide({ evidence: "verified", acceptanceRequired: true, acceptanceVerified: true })).toEqual({ kind: "done" });
+  });
+
+  it("有合同但绿证据来自仓库 lint / 探测面 / 旧记录（source 缺席）⇒ 不许 done", () => {
+    for (const acceptanceVerified of [false, undefined]) {
+      const d = decide({ evidence: "verified", acceptanceRequired: true, acceptanceVerified });
+      expect(d.kind, "拿别的检查冒领完成 ⇒ 绿证据与考卷分叉").toBe("continue");
+      expect(noteOf(d)).toContain("合同未答");
+      expect(hintOf(d), "模型必须知道该重跑哪份判据").toContain("验收命令");
+      expect(hintOf(d)).toContain("verify");
+    }
+  });
+
+  it("合同闸不越过轮次/美元闸：轮次用尽时照旧 stop，理由带上证据态", () => {
+    // 次序即优先级：done 不成立之后，闸在 hint 分支之前判；否则「有合同没答对」会绕过硬上限无限续跑。
+    const d = decide({ evidence: "verified", acceptanceRequired: true, acceptanceVerified: false, turn: 8, spentUsd: 99 });
+    expect(d.kind).toBe("stop");
+    expect(reasonOf(d)).toContain("已用尽而目标未达成");
+    expect(reasonOf(d)).toContain("verified");
+  });
+
+  it("acceptanceRequired 缺省但 acceptanceVerified 为真 ⇒ 不加闸（字段必须成对读）", () => {
+    expect(decide({ evidence: "verified", acceptanceVerified: true })).toEqual({ kind: "done" });
+    expect(decide({ evidence: "failed", acceptanceVerified: true })).toEqual(decide({ evidence: "failed" }));
+  });
+});

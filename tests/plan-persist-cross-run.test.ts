@@ -176,3 +176,58 @@ describe("② 生产入口连跑两轮：未批准的方案跨得过硬切换", 
     expect(/seedPendingPlanFromEvents\(await replay\(opts\.logPath\)/u.test(src), "run 入口没把播种接到 replay 上").toBe(true);
   });
 });
+
+// fail-open 修复的第三格：读盘失败不许被折成「没有待决方案」。
+// 旧实现 `.catch(() => [])` 把中段坏行 / 权限 / 软链错误全吞了 ⇒ 方案门禁静默敞开；
+// 只有 ENOENT（会话还没有日志）才是合法的空会话。判据走真入口，断言「本轮未开始」而非「写成功」。
+describe("③ 待决方案读盘失败：fail loud，不 fail open", () => {
+  let root = "";
+  let workspace = "";
+  let sessions = "";
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "plan-replay-"));
+    workspace = join(root, "ws");
+    sessions = join(root, "sessions");
+    await mkdir(sessions, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    initSessionsDir(sessions);
+  });
+
+  afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+  it("会话日志有中段坏行 ⇒ run 明确失败，且不往盘上写任何文件", async () => {
+    const sessionId = "s-broken";
+    const brokenLog = pathOf(sessions, sessionId);
+    // 有效事件 → 中段坏行 → 有效事件：replay 必须判非尾部损坏并抛，
+    // 因为跳过一行会让其后所有 1-based 事件 id 静默错位（src/events/log.ts 的既有裁决）。
+    await writeFile(brokenLog, [
+      JSON.stringify({ type: "user_message", content: "上一轮" }),
+      "{not-json",
+      JSON.stringify({ type: "user_message", content: "这一轮" }),
+    ].join("\n") + "\n", "utf8");
+
+    const res = await handleAgentRun(
+      { message: "再来一轮", mode: "auto", sessionId },
+      { workspace, sessionId, logPath: brokenLog, unattended: true, planRequired: false },
+    );
+    expect(res.ok, "读盘损坏被吞成空数组 ⇒ 方案门静默敞开（fail-open）").toBe(false);
+    expect(res.error).toContain("非尾部坏行");
+    await expect(access(join(workspace, "x-file.ts"))).rejects.toThrow();
+  });
+
+  it("负控：会话日志还不存在（ENOENT）⇒ 合法的空会话，照旧开跑", async () => {
+    const sessionId = "s-empty";
+    const emptyLog = pathOf(sessions, sessionId);
+    const scriptPath = join(root, "script.jsonl");
+    await writeFile(scriptPath, '{"type":"assistant_message","content":"完成"}\n', "utf8");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    try {
+      const res = await handleAgentRun(
+        { message: "第一次", mode: "auto", sessionId },
+        { workspace, sessionId, logPath: emptyLog, unattended: true, planRequired: false },
+      );
+      expect(res.ok).toBe(true);
+    } finally { delete process.env.M3A_MAIN_SCRIPT; }
+  });
+});

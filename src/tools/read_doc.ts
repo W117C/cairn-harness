@@ -325,9 +325,15 @@ export const read_doc: Tool = {
       throw new ToolError("read_doc: 只支持 pdf / docx / xlsx（按文件内容判型，不是按扩展名）");
     }
     let out = `[read_doc] ${kind} · ${rel}（提取为纯文本；格式细节如表格线/图片不含）\n` + text;
+    let omittedChars = 0;
     if (out.length > DOC_MAX_CHARS) {
+      omittedChars = out.length - DOC_MAX_CHARS;
       out = out.slice(0, DOC_MAX_CHARS) + `\n[read_doc] 输出已截断（>${String(DOC_MAX_CHARS)} 字符）——文档太长时按节拆源文件，或先转存为纯文本再用 read_file`;
     }
-    return { ok: true, output: out };
+    return {
+      ok: true,
+      output: out,
+      ...(omittedChars > 0 ? { truncation: { strategy: "bytes" as const, omitted: omittedChars } } : {}),
+    };
   },
 };

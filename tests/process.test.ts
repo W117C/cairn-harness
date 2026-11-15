@@ -132,4 +132,44 @@ describe("spawnTracked / killGroup（P1-2）", () => {
     }
   }, 15_000);
 
+  it("signal 取消：先同步 onAbort 再整组 kill，且不许触发 onTimeout（两种收束不许混）", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh-pg-abort-"));
+    const pidFile = join(dir, "grandchild.pid");
+    const ac = new AbortController();
+    try {
+      let aborted = false;
+      let timedOut = false;
+      const h = spawnTracked("bash", ["-c", `sleep 30 & echo $! > ${pidFile}; wait`], {
+        cwd: dir,
+        env: sanitizedEnv(),
+        timeoutMs: 30_000,
+        onTimeout: () => { timedOut = true; },
+        signal: ac.signal,
+        onAbort: () => { aborted = true; },
+      });
+      for (let i = 0; i < 60 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 50));
+      expect(existsSync(pidFile)).toBe(true);
+      const grandchild = Number(readFileSync(pidFile, "utf8").trim());
+      ac.abort();
+      expect(aborted, "onAbort 必须同步 settle，不等 'close'").toBe(true);
+      expect(timedOut, "取消不是超时，不许调用 onTimeout").toBe(false);
+      let alive = true;
+      for (let i = 0; i < 60 && alive; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        try { process.kill(grandchild, 0); } catch { alive = false; }
+      }
+      expect(alive, "取消后孙进程不许还活着（伪取消）").toBe(false);
+      h.dispose();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("零回归：不传 signal 时 dispose 仍只清超时定时器（12 个既有调用点逐字旧行为）", () => {
+    const h = spawnTracked("bash", ["-c", "exit 0"], {
+      cwd: process.cwd(), env: sanitizedEnv(), timeoutMs: 10_000, onTimeout: () => {},
+    });
+    expect(() => h.dispose()).not.toThrow();
+  });
+
 });

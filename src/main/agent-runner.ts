@@ -1263,7 +1263,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 都从全 false 重武装 ⇒ propose_plan 给模型的回执「写禁保持（存在未批准 plan）」只在本轮为真，
     // 换个 turn 写面就敞开（不是"重启才丢"，是"下一条消息就丢"）。
     // 取料只在会话 run 上做：无 sessionId 那条通道盘上那份刚被 rm 掉，读了也是空（省一次空读盘）。
-    if (opts.sessionId) seedPendingPlanFromEvents(await replay(opts.logPath).catch(() => [] as AgentEvent[]));
+    // 读盘失败不许吞成「没有待决方案」：那会把中段坏行/权限/软链错误折成写面敞开（fail-open）。
+    // 只有「文件还不存在」是合法的空会话；其余错误照旧抛出，由 runAgent catch 收场、方案门禁闭。
+    if (opts.sessionId) seedPendingPlanFromEvents(await replay(opts.logPath).catch((err: unknown) => {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return [] as AgentEvent[];
+      throw err;
+    }));
     lastLogPath = opts.logPath; // 无 sessionId 的调用（headless / 旧通道）才用它兜底压缩对象
     log = createEventLog(opts.logPath);
     if (solpiEnabled({ requestMetering: opts.requestMetering, observationPack: opts.observationPack,

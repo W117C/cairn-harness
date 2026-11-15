@@ -1,5 +1,5 @@
 import { isEnvVerifyCause } from "../events";
-import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
+import type { AgentEvent, EventLog, SkillInvocationMeta, ToolErrorCode, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
 import type { HookEngine } from "./plugins/hooks";
@@ -20,7 +20,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 // ⇒ 常量放本文件会造出依赖圈）。**两条都写**：`export … from` 不进本地作用域，而下面要用它。
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
-import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
+import { TOOLS, ToolError, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -827,6 +827,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             ...(opts.sessionLogPath === undefined ? {} : { sessionLogPath: opts.sessionLogPath }),
             emit: (e: Parameters<EventLog["append"]>[0]) => events.append(e),
             callId: output.id,
+            // 与 SubmissionLedger 同一枚键：工具第一次能看见自己的幂等身份（只读披露）。
+            requestId,
             clarify: opts.clarify,
             plan: opts.plan,
             ...(opts.signal ? { signal: opts.signal } : {}), // C12：取消信号透传进长驻工具
@@ -844,7 +846,13 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               opts.pendingImages?.push(result.images);
             }
           } catch (err) {
-            result = { ok: false, output: err instanceof Error ? err.message : String(err) };
+            // 工具自己抛的错：文案逐字保留（多处判卷钉着），只额外搬一枚机器可读码。
+            // 非 ToolError（普通 Error / 插件跨进程对象）不编造分类 ⇒ 一个字段都不多，旧日志同形。
+            result = {
+              ok: false,
+              output: err instanceof Error ? err.message : String(err),
+              ...(err instanceof ToolError ? { errorCode: err.code } : {}),
+            };
           }
         }
         // M1c：gatedTool 附带判定留痕（结构扩展），透传进 tool_result 事件；
@@ -969,6 +977,17 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 编排侧「这一次压根没派发出 worker」的原因也得结构地活到落盘面：从前它只在 `output` 那一句里，
           // 于是「因钱不起」与「worker 跑挂了」在事件流上长得一模一样（`spawn_agent` 的拒绝返回体自带 `hold`）。
           ...(result.hold !== undefined ? { hold: result.hold } : {}),
+          // 工具执行面失败的机器可读分类：只从捕获出口的 `ToolError.code` 搬，其余一律缺席。
+          // 取料用结构收窄（result 是 evolving any，插件工具返回体不受 ToolResult 约束）。
+          ...((result as { errorCode?: ToolErrorCode }).errorCode !== undefined
+            ? { errorCode: (result as { errorCode: ToolErrorCode }).errorCode }
+            : {}),
+          // 截断结构只从工具返回体搬运，不从 `[truncated:` 文案反推；缺省缺席 ⇒ 旧日志逐字同形。
+          // `ctx.requestId` 刻意**不落事件流**：tool_result.callId 已是关联键，再无条件加一列
+          // 会把 `loop.test.ts` 的精确断言撞红，也破坏了「可选字段 = 真有该事实才写」的纪律。
+          ...((result as { truncation?: import("../events").ToolTruncation }).truncation !== undefined
+            ? { truncation: (result as { truncation: import("../events").ToolTruncation }).truncation }
+            : {}),
         });
         // 动作融合把「写已落盘、随后的配置 lint 红了」编码成 ok:false + fusedWrite。
         // 落盘事实与检查结局是两件事：只看 ok 会把前者读丢 ⇒ 收束闸跳过 auto-verify。

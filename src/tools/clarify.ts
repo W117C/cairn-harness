@@ -63,10 +63,12 @@ export const clarify: Tool = {
   async run(args, ctx): Promise<ToolResult> {
     const questions = parseClarifyQuestions(args);
     if (!ctx.emit || ctx.callId === undefined || !ctx.clarify) {
-      throw new ToolError("clarify: 无澄清通道（fail-closed：需要 emit/callId/clarify 门接线）");
+      throw new ToolError("clarify: 无澄清通道（fail-closed：需要 emit/callId/clarify 门接线）", "unwired");
     }
-    // 顺序即正确性：先登记等待（广播事件可能立刻引来提交），再落事件，再挂起
-    const waiting = ctx.clarify.wait(ctx.callId);
+    // 顺序即正确性：先登记等待（广播事件可能立刻引来提交），再落事件，再挂起。
+    // signal 显式透传：生产装配根的包装层会再叠加 unattended 超时，两条收束通道互不覆盖
+    // （wait 的 opts 取并集，超时只由包装层给；这里只保证非生产装配路径也能被取消）。
+    const waiting = ctx.clarify.wait(ctx.callId, ctx.signal ? { signal: ctx.signal } : {});
     const event: ClarifyRequestedEvent = { type: "clarify_requested", callId: ctx.callId, questions };
     await ctx.emit(event);
     const answers = await waiting;

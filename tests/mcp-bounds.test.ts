@@ -1,5 +1,7 @@
 // 外部 MCP 文本的有界性（agent-plan §工具规格「输出上限 + 截断提示」在 MCP 面的补齐）。
 // 两条面：tools/call 的结果（一次性）与 tools/list 的描述（每轮重送，×工具数×轮数）。
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   MCP_DESCRIPTION_CHAR_LIMIT,
@@ -10,6 +12,7 @@ import {
   capMcpDescription,
   capMcpResult,
   capMcpSchema,
+  mcpResultTruncation,
 } from "../src/agent/plugins/mcp";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -20,6 +23,16 @@ describe("capMcpResult（头尾都留，省略数如实）", () => {
   it("未超限逐字不变（含空串）", () => {
     expect(capMcpResult("")).toBe("");
     expect(capMcpResult(filler(1000, "ab"))).toBe(filler(1000, "ab"));
+  });
+
+  it("mcpResultTruncation 与提示行的省略数同源；未超限 ⇒ 字段缺席", () => {
+    const text = filler(60_000, "HEADPART");
+    const t = mcpResultTruncation(text);
+    expect(t).toEqual({ strategy: "head-tail", omitted: text.length - (MCP_RESULT_CHAR_LIMIT - 220) });
+    const out = capMcpResult(text);
+    expect(out).toContain("省略中间 " + String(t!.omitted) + " 字符");
+    expect(mcpResultTruncation(filler(1000, "ab"))).toBeUndefined();
+    expect(mcpResultTruncation("")).toBeUndefined();
   });
 
   it("超限时长度不越界，且报出的省略数与实现的分段严格相等", () => {
@@ -70,6 +83,26 @@ describe("McpManager 接线（描述与结果都过界）", () => {
     expect(res.output.length).toBeLessThan(MCP_RESULT_CHAR_LIMIT);
     expect(res.output).toContain("FINAL-CONCLUSION-LINE");
     expect(res.output).toContain("省略中间");
+    // 结构读数与同一份 output 的提示行同源（不是从文案反推出来的）。
+    expect(res.truncation).toEqual({ strategy: "head-tail", omitted: body.length - (MCP_RESULT_CHAR_LIMIT - 220) });
+    expect(res.output).toContain("省略中间 " + String(res.truncation!.omitted) + " 字符");
+    expect(res.output).toBe(capMcpResult(body)); // 给模型看的文案一个字节都没变
+  });
+
+  it("零回归：未超限的 tools/call 返回体不带 truncation（Object.keys 判定）", async () => {
+    const body = "echo: 你好";
+    const { client } = stubClient(body, "desc");
+    const mgr = new McpManager(async () => ({ client, transport: {} as Transport }), 500, 500);
+    await mgr.connect("p", "s", { command: "x" });
+    const res = await mgr.callTool("p", "s", "big", {});
+    expect(res.output).toBe(body);
+    expect(Object.keys(res), "没截断却编了结构字段 ⇒ 旧日志同形纪律破了").not.toContain("truncation");
+  });
+
+  it("接线：gatedMcpTool 展开 MCP 返回体（truncation 能走到 loop 的搬运口）", () => {
+    // 门层从前是 { ok: res.ok, output: res.output, gate } 重建，会抹掉任何新字段。
+    const src = readFileSync(fileURLToPath(new URL("../src/main/tool-gates.ts", import.meta.url)), "utf8");
+    expect(src).toContain("return { ...res, gate: gateMeta } as ToolResultWithAudit;");
   });
 
   it("tools/list 的 5000 字符描述进注册表时已被收窄（每轮重送的那一份）", async () => {

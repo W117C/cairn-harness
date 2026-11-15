@@ -1308,7 +1308,7 @@ export const MUTATIONS = [
     test: "tests/read-shape.test.ts",
     desc: "多份**全失败**仍报 ok ⇒ 工具失败面被批量洗白（一次调用什么都没读到，却与读到 20 份同形）。"
       + "与 `read-batch-total-cap-removed` 方向相反：那支管交付量上限，这支管失败粒度",
-    apply: (s) => s.replace("  return { ok: delivered > 0, output: out };", "  return { ok: true, output: out };"),
+    apply: (s) => s.replace("    ok: delivered > 0,", "    ok: true,"),
     expectFail: "多份全失败 ⇒ 这次调用判失败（工具失败面照旧真实，不许被批量洗成 ok）",
   },
 ];

@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { assertContainedPathIdentity, captureContainedPath, openContainedFile, openVerifiedFile, resolveReadTarget, ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { byteCapNotice, clipLine } from "./cap-notice.js";
 import { headWithinBytes, utf8PrefixEnd } from "./output-ring.js";
+import type { ToolTruncation } from "../events";
 import { prefetchLsp } from "./lsp.js";
 
 // 输出上限 50KB；行截断 2000 字符（帽与标记见 cap-notice.ts::clipLine）；默认最多 2000 行。
@@ -98,7 +99,9 @@ async function nearNameSuggestions(workspace: string, rel: string): Promise<stri
 /** 读**一份**：单份路径的全部现存语义（目录、二进制、大文件前缀、行/字节帽、offset/limit 提示）
  *  都住在这只函数里。「一次多份」复用它，而不是把同一套帽与提示抄第二遍（规则 122）。
  *  读不到/拒读一律 `ToolError` 抛出——批量那一侧负责决定「一份失败算不算整批失败」。 */
-async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitRaw: unknown): Promise<string> {
+interface ReadOneResult { text: string; truncation?: ToolTruncation }
+
+async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitRaw: unknown): Promise<ReadOneResult> {
   const target = await resolveReadTarget(ctx.workspace, rel, "read_file", ctx.externalReadGrants);
   const abs = target.abs;
   const display = target.display;
@@ -123,8 +126,11 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
       used += Buffer.byteLength(line, "utf8") + 1;
     }
     const truncated = shown.length < sorted.length;
-    return display + "/（目录，" + entries.length + " 项）\n" + shown.join("\n")
-      + (truncated ? "\n[truncated] 仅列前 " + String(shown.length) + " 项（共 " + String(entries.length) + " 项）" : "");
+    return {
+      text: display + "/（目录，" + entries.length + " 项）\n" + shown.join("\n")
+        + (truncated ? "\n[truncated] 仅列前 " + String(shown.length) + " 项（共 " + String(entries.length) + " 项）" : ""),
+      ...(truncated ? { truncation: { strategy: "count" as const, omitted: sorted.length - shown.length } } : {}),
+    };
   }
 
   // 大文件只读前缀（stat 已在上面取过，零额外系统调用）。
@@ -177,6 +183,7 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
   let out = selected.map((l) => clipLine(l)).join("\n");
   const byteLen = Buffer.byteLength(out, "utf8");
   let byteTruncated = false;
+  let omittedBytes = 0;
   // 帽之后真正交付了几行必须重算（#57）：旧写法照旧报 `selected.length`，实测 500 行文件按 limit=400 读时
   // 提示写「仅显示 400 行」而真交付只有 205 行 ⇒ 模型按 401 起写下一跳就静默跳过 195 行。
   let shownLines = selected.length;
@@ -196,8 +203,8 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
   }
   // 字节帽生效时行数的口径要跟着改：说"仅显示 400 行"而真交付 205 行，等于教模型跳读漏内容（#57）。
   if (byteTruncated) {
-    const omitted = byteLen - Buffer.byteLength(out, "utf8");
-    notices.push(byteCapNotice(50, omitted, "接着读用 offset=" + String(offset + shownLines) + (halfLineRemains ? "（该行只读到一半，重读它才完整）" : "")));
+    omittedBytes = byteLen - Buffer.byteLength(out, "utf8");
+    notices.push(byteCapNotice(50, omittedBytes, "接着读用 offset=" + String(offset + shownLines) + (halfLineRemains ? "（该行只读到一半，重读它才完整）" : "")));
     if (truncatedLines) {
       notices.push("[truncated: 从第 " + String(offset) + " 行起共 " + String(lines.length) + " 行，本次完整交付 " + String(shownLines) + " 行，剩下的既没显示也没丢在盘外——按上面的 offset 继续读]");
     }
@@ -206,7 +213,13 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
   }
   if (offset > 1 && !truncatedLines && !byteTruncated) notices.push("[offset: 从第 " + offset + " 行起读，文件共 " + lines.length + " 行]");
   if (notices.length) out += "\n" + notices.join("\n");
-  return out;
+  // 结构读数与上面那句 `byteCapNotice` 用的是同一个 `omittedBytes`（唯一 writer 在字节帽分支），
+  // 不从 `[truncated:` 文案反推。字节帽优先（它接管了行数提示），否则报行数；
+  // oversized 前缀读是解析边界不是交付截断，量不出字节 ⇒ 不编，缺席比假数字好。
+  const truncation: ReadOneResult["truncation"] = byteTruncated
+    ? { strategy: "bytes", omitted: omittedBytes }
+    : truncatedLines ? { strategy: "lines", omitted: lines.length - (offset - 1 + selected.length) } : undefined;
+  return { text: out, ...(truncation !== undefined ? { truncation } : {}) };
 }
 
 /** 「一次多份」（第 477 页）。动因是一条真读数：`B12-long-horizon` 那趟 40 步里 41 次单份 `read_file`，
@@ -252,7 +265,7 @@ async function readBatch(ctx: ToolContext, paths: readonly string[], offsetRaw: 
   const notShown: string[] = [];
   let delivered = 0;
   let used = 0;
-  const results = await readBatchConcurrent(paths, (rel) => readOne(ctx, rel, offsetRaw, limitRaw));
+  const results = await readBatchConcurrent(paths, async (rel) => (await readOne(ctx, rel, offsetRaw, limitRaw)).text);
   for (const { rel, text, ok } of results) {
     const block = "--- " + rel + " ---\n" + text;
     const bytes = Buffer.byteLength(block, "utf8") + (blocks.length > 0 ? 1 : 0);
@@ -270,7 +283,11 @@ async function readBatch(ctx: ToolContext, paths: readonly string[], offsetRaw: 
       String(notShown.length) + " 份**本次没有交付**（不是「文件不存在」）——单独 read_file 它们，或先 grep 定位：" +
       notShown.join("、") + "]";
   }
-  return { ok: delivered > 0, output: out };
+  return {
+    ok: delivered > 0,
+    output: out,
+    ...(notShown.length > 0 ? { truncation: { strategy: "whole-file" as const, omitted: notShown.length } } : {}),
+  };
 }
 
 export const read_file: Tool = {
@@ -286,6 +303,7 @@ export const read_file: Tool = {
       return readBatch(ctx, paths, args.offset, args.limit);
     }
     const rel = typeof args.path === "string" ? args.path : "";
-    return { ok: true, output: await readOne(ctx, rel, args.offset, args.limit) };
+    const one = await readOne(ctx, rel, args.offset, args.limit);
+    return { ok: true, output: one.text, ...(one.truncation !== undefined ? { truncation: one.truncation } : {}) };
   },
 };

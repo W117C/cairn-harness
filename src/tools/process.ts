@@ -64,6 +64,10 @@ export interface TrackedSpawnOptions {
   shell?: boolean;
   /** 超时触发：先同步回调（调用方据此立即 settle，不等 'close'），再杀整棵进程树。 */
   onTimeout: () => void;
+  /** 会话取消信号（可选，缺省零行为）：abort 时与超时同形——先同步 settle，再杀整棵进程树。
+   *  不给 `onAbort` 时只杀不 settle，供调用方自己靠 'close' 收束（如 render_image）。 */
+  signal?: AbortSignal;
+  onAbort?: () => void;
 }
 
 export interface TrackedChild {
@@ -95,7 +99,23 @@ export function spawnTracked(file: string, args: readonly string[], opts: Tracke
     opts.onTimeout();
     killGroup(child);
   }, opts.timeoutMs);
+  // 取消通道与超时**并列**，不复用同一回调：超时是「跑太久」，取消是「用户叫停」，
+  // 两件事在事件流里的归因不同；但收束形状必须同形（先 settle，再整组 kill）。
+  // 上面那两行被 `process-timeout-kill` 变异锚点逐字钉着，这里一个字都不改。
+  const onAbort = (): void => {
+    clearTimeout(timer);
+    opts.onAbort?.();
+    killGroup(child);
+  };
+  if (opts.signal?.aborted) onAbort();
+  else opts.signal?.addEventListener("abort", onAbort, { once: true });
   liveTracked.add(child);
   child.once("close", () => liveTracked.delete(child));
-  return { child, dispose: (): void => clearTimeout(timer) };
+  return {
+    child,
+    dispose: (): void => {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbort);
+    },
+  };
 }

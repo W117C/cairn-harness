@@ -131,6 +131,32 @@ describe("git_read 行为面", () => {
     expect(nongit.ok).toBe(false);
     expect(nongit.output).toContain("不在 git 仓库内");
   });
+
+  it("diff 超 20k 字符帽：文案说截断，truncation 报同一个省略量（结构读数不靠匹配文案）", async () => {
+    const { dir, ctx } = await repo();
+    // 一行 25k 字符的改动 ⇒ 输出必然越过 GIT_READ_MAX_CHARS。
+    await writeFile(join(dir, "big.txt"), "base\n", "utf8");
+    git(["add", "."], dir);
+    git(["commit", "-qm", "init"], dir);
+    await writeFile(join(dir, "big.txt"), "x".repeat(25_000) + "\n", "utf8");
+    const r = await git_read.run({ op: "diff" }, ctx);
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("[git_read] 输出已截断");
+    expect(r.truncation?.strategy).toBe("bytes");
+    expect(r.truncation?.omitted).toBeGreaterThan(0);
+    expect(r.output.length).toBeLessThan(21_000); // 帽 + 提示行
+  });
+
+  it("零回归：小 diff 不带 truncation（旧日志逐字同形）", async () => {
+    const { dir, ctx } = await repo();
+    await writeFile(join(dir, "a.txt"), "one\n", "utf8");
+    git(["add", "."], dir);
+    git(["commit", "-qm", "init"], dir);
+    await writeFile(join(dir, "a.txt"), "two\n", "utf8");
+    const r = await git_read.run({ op: "diff" }, ctx);
+    expect(r.ok).toBe(true);
+    expect(Object.keys(r)).not.toContain("truncation");
+  });
 });
 
 describe("git_read 权限税 checklist（工具层地基判卷）", () => {

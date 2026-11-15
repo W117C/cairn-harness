@@ -107,6 +107,10 @@ export async function goalNextTurn(args: {
     evidence: view.evidence,
     wrote: view.wrote,
     truncated: view.truncated,
+    // 人声明了验收判据时，done 只认「那套命令跑绿」的最后一拍证据（verify_result.source:"task"）。
+    // 不一致时按未达成继续：模型会收到续跑提醒去重跑 verify，而不是拿仓库自带 lint 冒领完成。
+    acceptanceRequired: view.acceptance.required,
+    acceptanceVerified: view.acceptance.verified,
   });
   if (decision.kind === "done") return null;
   if (decision.kind === "stop") {

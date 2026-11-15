@@ -4,10 +4,24 @@ import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { frozenJudgePathSet } from "../frozen";
 import { isSensitivePath, SENSITIVE_PATH_SEGMENTS } from "../sensitive-paths";
-import type { AgentEvent, ClarifyAnswerMap, HarnessHoldReason, ImpactReportEvent } from "../events";
+import type { AgentEvent, ClarifyAnswerMap, HarnessHoldReason, ImpactReportEvent, ToolErrorCode, ToolTruncation } from "../events";
 
-/** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。 */
-export class ToolError extends Error {}
+/** 机器可读分类的真身在事件协议面（`events/types.ts` 的 `TOOL_ERROR_CODES`）——
+ *  落盘的 `tool_result.errorCode` 与抛错的 `ToolError.code` 必须是同一张词表，这里只再导出。
+ *  六道执行前闸各有 `blockedBy`，不属于这一族。 */
+export type { ToolErrorCode };
+
+/** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。
+ *  `code` 可选：给了就落 `tool_result.errorCode`，没给就退回 `unexpected`（不猜原因）。
+ *  值与文案解耦：模型看的那句文案被多处判卷逐字钉着，不许动。 */
+export class ToolError extends Error {
+  readonly code: ToolErrorCode;
+  constructor(message: string, code: ToolErrorCode = "unexpected") {
+    super(message);
+    this.name = "ToolError";
+    this.code = code;
+  }
+}
 
 /** 等人门等待选项（审查 A-2）：挂起等待必须可被取消/超时收束，否则 pending 解析器永久泄漏。 */
 export interface GateWaitOptions {
@@ -52,6 +66,9 @@ export interface ToolContext {
   emit?: (e: AgentEvent) => void | Promise<void>;
   /** 原工具调用 id（门事件与 tool_result 挂回同一 id 用）。 */
   callId?: string;
+  /** 本次提交的幂等键（`SubmissionLedger` 的同一枚）。只读披露：工具可用它给自己的外部
+   *  副作用做去重，但**不许**据此改 loop 的提交策略；缺省 = 非 loop 装配路径零行为。 */
+  requestId?: string;
   clarify?: ClarifyChannel;
   plan?: PlanChannel;
   /** C12（审查 P2）：会话取消信号——长驻工具（run_shell/LSP）可订阅它提前收束，
@@ -109,6 +126,13 @@ export interface ToolResult {
    *  拿去 `includes("并发")` 反推原因——生产端用自己的文案当判据，是同一族的老形状。
    *  缺席 = 这次失败不是「被按住」（例如候选没有 judge 命中）。 */
   hold?: HarnessHoldReason;
+  /** 工具**没有抛错**、直接返回 `ok:false` 时自带的机器可读分类（与 `ToolError.code` 同一张词表）。
+   *  loop 只搬运到 `tool_result.errorCode`；缺席 = 旧行为，不许从 output 文案反推。 */
+  errorCode?: ToolErrorCode;
+  /** 输出被截断的结构读数（与 `tool_result.truncation` 同一份类型）。
+   *  **唯一 writer 是工具自己**：loop 只搬运，不许从 `[truncated:` 文案反推。
+   *  缺席 = 没截断／该工具尚未结构化；给模型看的提示文案照旧，一个字不改。 */
+  truncation?: ToolTruncation;
 }
 
 /** 本仓静态工具名的唯一事实源：联合类型与名字表同源（加一个工具只改这一行）。

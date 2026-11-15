@@ -14,6 +14,7 @@ import {
   openContainedFile,
   resolveInWorkspace,
   resolveWriteTarget,
+  ToolError,
   type Tool,
   type ToolResult,
 } from "./base.js";
@@ -48,7 +49,7 @@ export const write_file: Tool = {
     const rel = typeof args.path === "string" ? args.path : "";
     const content = args.content;
     if (typeof content !== "string") {
-      throw new Error("write_file: content 参数必须是字符串");
+      throw new ToolError("write_file: content 参数必须是字符串", "invalid_args");
     }
     const abs = resolveInWorkspace(ctx.workspace, rel, "write_file");
     assertNotAgentArea(rel, "write_file");
@@ -59,7 +60,7 @@ export const write_file: Tool = {
     const targetAbs = await resolveWriteTarget(ctx.workspace, abs, "write_file");
     const bytes = Buffer.byteLength(content, "utf8");
     if (bytes > WRITE_LIMIT_BYTES) {
-      throw new Error(`write_file: 内容 ${bytes} 字节，超过 50KB 上限，已拒绝写入: ${rel}`);
+      throw new ToolError(`write_file: 内容 ${bytes} 字节，超过 50KB 上限，已拒绝写入: ${rel}`, "cap_exceeded");
     }
     // 覆盖前先拿旧内容：只为算行增减（写盘本身不依赖它）。
     // "" = 拿不到旧内容 ⇒ 按新建口径报；null = 旧文件大到不值得读 ⇒ 退回旧口径只报字节数，

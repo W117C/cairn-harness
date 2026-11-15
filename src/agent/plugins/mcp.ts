@@ -8,6 +8,7 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { withTimeout } from "../../net";
+import type { ToolTruncation } from "../../events";
 import { processLiveness } from "../../process-liveness";
 import type { McpGrade } from "../../permissions/autonomy";
 import { expandUserConfig } from "./skills";
@@ -47,6 +48,15 @@ export function capMcpResult(text: string, limit = MCP_RESULT_CHAR_LIMIT): strin
     + "\n[truncated: MCP 结果 " + String(text.length) + " 字符超上限 " + String(limit)
     + "，省略中间 " + String(text.length - head - tail) + " 字符（首尾已保留）——要全文就收窄查询或让 server 分页]\n"
     + text.slice(text.length - tail);
+}
+
+/** MCP tools/call 结果被 `capMcpResult` 掐头尾时的结构读数（协议面 `ToolTruncation`）。
+ *  与 `capMcpResult` 的「省略中间 N 字符」用同一个数：`head + tail === limit - CAP_NOTE_RESERVE`。
+ *  未超限 ⇒ undefined（字段缺席，旧日志逐字同形）。纯函数、不读盘、不碰 output 文案。 */
+export function mcpResultTruncation(raw: string, limit = MCP_RESULT_CHAR_LIMIT): ToolTruncation | undefined {
+  return raw.length > limit
+    ? { strategy: "head-tail", omitted: raw.length - (limit - CAP_NOTE_RESERVE) }
+    : undefined;
 }
 
 /** 描述：只留头部，且截在完整行尾（工具说明的关键信息在前几行，尾部按轮重付不值）。 */
@@ -457,7 +467,7 @@ export class McpManager {
    *  只认裁剪后那张表：`includeTools` / `excludeTools` 是在进注册表之前生效的，被裁掉的工具
    *  连名字都不该存在。这一层不查，一条 `mcp_tool` 钩子（或任何直接调用方）就能点到用户明确关掉的那把——
    *  裁剪是权限面，不是显示偏好，所以闸放在这里而不是放在调用方各自记得查。 */
-  async callTool(plugin: string, server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<{ ok: boolean; output: string }> {
+  async callTool(plugin: string, server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<{ ok: boolean; output: string; truncation?: ToolTruncation }> {
     const k = this.key(plugin, server);
     const conn = this.closing || this.closingKeys.has(k) ? undefined : this.connections.get(k);
     if (!conn || conn.error || !conn.client) return { ok: false, output: "MCP server 未连接: " + plugin + "/" + server };
@@ -486,7 +496,11 @@ export class McpManager {
         }
       }
       const isError = (res as { isError?: boolean }).isError === true;
-      return { ok: !isError, output: capMcpResult(parts.join("\n")) || "(空结果)" };
+      // 结构读数与 capMcpResult 的提示行同源：省略量 = 原文长度 - (limit - 提示行预留)，
+      // 正是那句「省略中间 N 字符」里的 N。工具文案一字不改，这一列只给审计与下游读。
+      const raw = parts.join("\n");
+      const truncation = mcpResultTruncation(raw);
+      return { ok: !isError, output: capMcpResult(raw) || "(空结果)", ...(truncation !== undefined ? { truncation } : {}) };
     } catch (err) {
       if (signal?.aborted) {
         const reason = signal.reason instanceof Error ? signal.reason.message : String(signal.reason);

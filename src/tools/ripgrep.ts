@@ -41,6 +41,26 @@ export function rgNegativeNote(skipped: string): string {
   );
 }
 
+/** 会话取消 → 真杀 rg 子进程（可选 signal，缺省零行为）。
+ *  两个 spawn 出口（runRgJson / glob）共用同一份收束：abort 时 clearTimeout + kill + 显式拒绝，
+ *  不许出现「超时了但 rg 还在跑」的伪取消。返回 cleanup，由 close/error/timeout 任一出口调用。 */
+export function bindRgAbort(
+  signal: AbortSignal | undefined,
+  kill: () => void,
+  reject: (err: Error) => void,
+  clearTimer: () => void,
+): () => void {
+  if (!signal) return () => {};
+  const onAbort = (): void => {
+    clearTimer();
+    kill();
+    reject(new Error("rg 子进程随会话取消而终止（fail-closed）"));
+  };
+  if (signal.aborted) { onAbort(); return () => {}; }
+  signal.addEventListener("abort", onAbort, { once: true });
+  return () => signal.removeEventListener("abort", onAbort);
+}
+
 export interface RawMatch {
   /** workspace 相对路径（统一输出口径）。 */
   path: string;
@@ -63,7 +83,7 @@ const RG_OUTPUT_CAP_BYTES = 32 * 1024 * 1024;
 const RG_TIMEOUT_MS = 60_000;
 
 /** 跑 rg --json，把 match 事件收成 RawMatch[]；子进程失败抛错（含 stderr 摘要）。 */
-export function runRgJson(workspace: string, args: string[]): Promise<RawMatch[]> {
+export function runRgJson(workspace: string, args: string[], signal?: AbortSignal): Promise<RawMatch[]> {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(rgBinary(), args, { cwd: workspace, env: sanitizedEnv() }); // D1：env 消毒
     let stdout = "";
@@ -78,10 +98,15 @@ export function runRgJson(workspace: string, args: string[]): Promise<RawMatch[]
     };
     const timer = setTimeout(() => killWith(`grep: rg 超时（${String(RG_TIMEOUT_MS / 1000)}s，已终止——查询面过大或输出异常）`), RG_TIMEOUT_MS);
     timer.unref?.();
+    const cleanupAbort = bindRgAbort(signal, () => child.kill("SIGKILL"), (e) => {
+      if (!settled) { settled = true; rejectPromise(e); }
+    }, () => clearTimeout(timer));
+    if (settled) return; // signal 在 spawn 之前就已 abort：上面已拒绝，不再登记监听
     const onFail = (err: unknown): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupAbort();
       rejectPromise(err instanceof Error ? err : new Error(String(err)));
     };
     child.stdout.setEncoding("utf8");
@@ -97,6 +122,7 @@ export function runRgJson(workspace: string, args: string[]): Promise<RawMatch[]
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupAbort();
       if (code !== 0 && code !== 1) {
         // rg 退出码：0=有命中，1=无命中，2+=出错
         rejectPromise(new Error(`grep: rg 退出码 ${code}${stderr ? ": " + stderr.slice(0, 200) : ""}`));

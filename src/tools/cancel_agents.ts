@@ -33,7 +33,7 @@ export function createCancelAgentsTool(host: () => CancelAgentsHost | null): Too
     name: CANCEL_AGENTS_TOOL,
     async run(args: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
       const orch = host();
-      if (!orch) return { ok: false, output: "cancel_agents: 编排器未接线（fail-closed）" };
+      if (!orch) return { ok: false, output: "cancel_agents: 编排器未接线（fail-closed）", errorCode: "unwired" };
 
       const raw = args.agent_ids;
       if (!Array.isArray(raw) || raw.length === 0) {

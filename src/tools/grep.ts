@@ -98,7 +98,7 @@ export const grep: Tool = {
       ...(fixed ? ["-F"] : []),
       ...(context > 0 ? ["-C", String(context)] : []),
       "-e", pattern, abs,
-    ]);
+    ], ctx.signal);
     const entries = isSensitivePath(relative(workspace, abs), true)
       ? results
       : results.filter((entry) => !isSensitivePath(entry.path, true));
@@ -107,6 +107,11 @@ export const grep: Tool = {
       return { ok: true, output: `无命中（搜索面 ${rel.slice(0, 120)}）\n` + rgNegativeNote("跳过了 .gitignore 里的条目与隐藏文件") };
     }
     const r = renderMatches(entries, context > 0 ? CONTEXT_BUDGET_CHARS : null);
-    return { ok: true, output: r.text + (r.omittedHits > 0 ? "\n" + truncateNote(r) : "") };
+    return {
+      ok: true,
+      output: r.text + (r.omittedHits > 0 ? "\n" + truncateNote(r) : ""),
+      // 结构读数与文案同源：`omittedHits > 0` 正是上面那句 `[truncated:]` 的触发条件。
+      ...(r.omittedHits > 0 ? { truncation: { strategy: "count" as const, omitted: r.omittedHits } } : {}),
+    };
   },
 };

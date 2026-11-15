@@ -4,7 +4,9 @@
 // （本仓点名的「把不可知记成免费」）。
 // 完成判据不自造：直接吃 worker-report 的四态（verified/failed/stale/absent），
 // 主会话、worker、级联三处说的必须是同一件事，否则又是一份第二事实源。
-import type { AgentEvent, WorkerEvidence } from "../events";
+import { isEnvVerifyCause, type AgentEvent, type WorkerEvidence } from "../events";
+import { declarationExcludedIds, findEffectiveVerifyDeclaration } from "../events";
+import { effectiveBoundary } from "../events/projection";
 import { clampToTokenBudget } from "./text-budget";
 import { hasWorkerAttribution } from "./context";
 import { hasSessionWrites, workerVerificationEvidence } from "./worker-report";
@@ -42,6 +44,11 @@ export interface GoalDecisionInput {
   /** **收尾那一轮**是被收走的（输出预算/内容策略），还是模型自己说完了。
    *  缺了它，「被 max_tokens 砍断」与「模型宣称done」在判据里是同一个形状。 */
   truncated: boolean;
+  /** 本任务窗口有没有人（用户/宿主）声明过验收判据。
+   *  缺省 false = 逐字旧行为；置真时 `done` 还要求绿证据来自该声明（见 acceptanceViewOf）。 */
+  acceptanceRequired?: boolean;
+  /** 最后一次绿验证是否跑了任务声明的那套命令。缺省 = 旧记录没标来源，不许当成「跑了」。 */
+  acceptanceVerified?: boolean;
 }
 
 /** `note` = 这一决策的人类可读解释（审计/测试面，逐轮都带）；`hint` = **要替模型改掉的那句话**：
@@ -102,9 +109,14 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
 /** 续跑判据。次序即优先级：先认「已达成」，再认「轮次用尽」，再认「钱花到」，最后才问要不要再来一轮。
  *  done 只由绿证据成立——散文自述不算数（顶尖与普通差在「能证明代码真的能跑」）。 */
 export function goalStopDecision(input: GoalDecisionInput): GoalStop {
-  const { turn, spec, spentUsd, evidence, wrote, truncated } = input;
+  const { turn, spec, spentUsd, evidence, wrote, truncated, acceptanceRequired, acceptanceVerified } = input;
 
-  if (evidence === "verified") return { kind: "done" };
+  // 人声明了验收判据时，那一纸合同就是「做完了」的判据源：绿证据必须来自那套命令，
+  // 不能拿仓库自带 lint / 探测面 / 模型自跑的一条命令替考卷盖绿章。
+  // 缺省（没声明）逐字回旧行为——这是「缺省缺席 = 不加闸」的增量字段纪律。
+  if (evidence === "verified" && (!acceptanceRequired || acceptanceVerified === true)) {
+    return { kind: "done" };
+  }
 
   if (turn >= spec.maxTurns) {
     return {
@@ -119,6 +131,17 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
       kind: "stop",
       reason:
         "美元上限 " + usd(spec.maxUsd) + " 已花到（实花 " + usd(spentUsd) + "，证据 " + evidence + "）⇒ 停，不再自动续跑",
+    };
+  }
+
+  if (evidence === "verified" && acceptanceRequired && acceptanceVerified !== true) {
+    // 绿证据是别的面（仓库 lint / 探测面），而任务声明了验收命令：模型必须知道该重跑哪份判据，
+    // 否则它会照旧再跑一遍同一条 lint，永远拿不到 done。走 hint 通道而不是新参数（锚点钉着调用串）。
+    // 位置在轮次/美元闸之后：合同未答不是「无限续跑许可证」，硬上限照旧收场。
+    return {
+      kind: "continue",
+      note: "证据 verified，但不是任务声明的验收命令跑出来的 ⇒ 合同未答，继续",
+      hint: "本任务有人声明了验收命令，只有按那些命令跑绿才算完成；请用 verify 重跑该判据，别拿其他检查冒充",
     };
   }
 
@@ -210,6 +233,34 @@ export function goalReminder(
   return clampToTokenBudget(body, GOAL_REMINDER_TOKEN_CAP, "goal 提醒");
 }
 
+/** 验收合同的投影读数（只在人声明过 `session_meta*.verify` 时在场）。
+ *  `required` = 本任务窗口有一份有效声明；`verified` = 最后一次绿证据来自那套命令。
+ *  两者分开：声明存在但没跑/跑的是别的面，就是「有考卷没答卷」，不许判 done。 */
+export interface AcceptanceView {
+  required: boolean;
+  verified: boolean;
+}
+
+/** 从**同一份事件流**读出验收合同：与上下文投影共用 `findEffectiveVerifyDeclaration` 的窗口判据，
+ *  绿证据只认 `verify_result.source === "task"`（该字段由 verify 钩子在 `source:"task"` 时落盘）。
+ *  纯函数、零 IO：live 与 replay 必须读到同一件事，不许留下「界面说完成、判据说没验」的第二事实源。 */
+export function acceptanceViewOf(events: readonly AgentEvent[]): AcceptanceView {
+  const declared = findEffectiveVerifyDeclaration(
+    events, effectiveBoundary(events), declarationExcludedIds(events),
+  ) !== null;
+  if (!declared) return { required: false, verified: false };
+  let verified = false;
+  for (const e of events) {
+    if (e.type !== "verify_result" || e.agent_id !== undefined) continue;
+    // 只看父流；worker 的绿拍不替父会话答考卷（与 projectGoal 的归因纪律同一条）。
+    // 环境红没跑到代码，与 W4b 的「不占最后一次验证」同一口径，不许顶掉先前那份绿证据。
+    if (!e.ok && isEnvVerifyCause(e.cause)) continue;
+    if (!e.ok) { verified = false; continue; }
+    verified = e.source === "task";
+  }
+  return { required: true, verified };
+}
+
 export interface GoalView {
   spec: GoalSpec;
   /** 已发生的 run 轮数（含本轮）：1 + 该 `goal_set` 之后 origin.kind==="goal" 的续跑轮数。
@@ -232,6 +283,9 @@ export interface GoalView {
    *  美元闸要按桶分别计价（主会话一档、每个 worker 一档），只给累计 token 就只能把两半混着乘，
    *  那正是 2026-09-23 修掉的"闸与回执分叉"。 */
   window: readonly AgentEvent[];
+  /** 验收合同的同一份投影（`required/verified`）：缺省 {false,false} = 没声明过判据，
+   *  此时续跑判据与该字段存在前逐字相同。 */
+  acceptance: AcceptanceView;
 }
 
 /** 会话当前目标态：一律从事件流重算，live 与 replay 同一份函数（不变量 2：不写第二份会话态）。
@@ -258,6 +312,10 @@ export function projectGoal(events: AgentEvent[]): GoalView | null {
     paused: trace.paused,
     usage: sumWindowUsage(window),
     window,
+    // 用整段 events 投影（不是 window）：验收声明可能先于 goal_set 落流（CLI 就是先写
+    // goal_set → 再写 session_meta_update.verify），与上下文层 `createContextProjector`
+    // 取的是同一份「当前任务窗口」判据，绝不另立一份轮界。
+    acceptance: acceptanceViewOf(events),
   };
 }
 

@@ -16,7 +16,7 @@ const SHELL_TIMEOUT_MS = 60_000;
  *  认不出目标的写面宁可不跑，也不让一条 shell 命令改写自己的权限/信任表。 */
 function assertShellCommandNotAgentArea(command: string): void {
   if (/(^|[\\/'"\s])\.agent([\\/'"\s]|$)/iu.test(command)) {
-    throw new ToolError("run_shell: .agent/ 是系统区（权限/记忆/插件配置），命令里出现 .agent 路径一律拒跑");
+    throw new ToolError("run_shell: .agent/ 是系统区（权限/记忆/插件配置），命令里出现 .agent 路径一律拒跑", "path_denied");
   }
 }
 
@@ -25,7 +25,7 @@ export const run_shell: Tool = {
   async run(args, ctx): Promise<ToolResult> {
     const command = args.command;
     if (typeof command !== "string" || command.trim().length === 0) {
-      throw new Error("run_shell: command 参数必须是非空字符串");
+      throw new ToolError("run_shell: command 参数必须是非空字符串", "invalid_args");
     }
     assertShellCommandNotAgentArea(command);
     // #99：重定向覆写在**跑之前**留一份原件——三个内容写工具一直有这一格，`> file` 这一面绕得开它。

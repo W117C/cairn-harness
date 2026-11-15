@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { openContainedFile, openVerifiedFile, resolveReadTarget, type Tool, type ToolResult } from "./base.js";
+import { openContainedFile, openVerifiedFile, resolveReadTarget, ToolError, type Tool, type ToolResult } from "./base.js";
 
 /** 识图工具：把工作区内的一张图片读成 data URL，作为多模态内容块进上下文。
  *
@@ -45,7 +45,7 @@ export const read_image: Tool = {
   async run(args, ctx): Promise<ToolResult> {
     const rel = args.path;
     if (typeof rel !== "string" || rel.trim() === "") {
-      throw new Error("read_image: path 参数必须是非空字符串");
+      throw new ToolError("read_image: path 参数必须是非空字符串", "invalid_args");
     }
     // 与 read_file 同一道读取目标解析：工作区内走 containment，项目外只认本轮已批准清单
     // （realpath 比对，批准后把文件换成指向别处的软链也不会被跟随）。
@@ -57,20 +57,21 @@ export const read_image: Tool = {
         ? await openVerifiedFile(abs, "read_image")
         : await openContainedFile(ctx.workspace, abs, "read_image");
     } catch {
-      throw new Error("read_image: 文件不存在或不可读: " + rel);
+      throw new ToolError("read_image: 文件不存在或不可读: " + rel, "not_found");
     }
     let buf: Buffer;
     let size: number;
     try {
       const st = opened.stat;
-      if (!st.isFile()) throw new Error("read_image: 不是文件: " + rel);
+      if (!st.isFile()) throw new ToolError("read_image: 不是文件: " + rel, "not_found");
       if (st.size > MAX_IMAGE_BYTES) {
-        throw new Error(
+        throw new ToolError(
           "read_image: 图片超过 " + String(Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)) + "MB 帽（实际 " +
             String(Math.ceil(st.size / 1024 / 1024)) + "MB）——先缩到帽内再读，或分块描述你要看的部分",
+          "cap_exceeded",
         );
       }
-      if (st.size === 0) throw new Error("read_image: 空文件不是图片: " + rel);
+      if (st.size === 0) throw new ToolError("read_image: 空文件不是图片: " + rel, "invalid_args");
       buf = Buffer.allocUnsafe(st.size);
       let offset = 0;
       while (offset < buf.length) {
@@ -78,10 +79,10 @@ export const read_image: Tool = {
         if (bytesRead === 0) break;
         offset += bytesRead;
       }
-      if (offset !== st.size) throw new Error("read_image: 文件在读取期间发生变化: " + rel);
+      if (offset !== st.size) throw new ToolError("read_image: 文件在读取期间发生变化: " + rel, "upstream_error");
       const after = await opened.fh.stat();
       if (after.dev !== st.dev || after.ino !== st.ino || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
-        throw new Error("read_image: 文件在读取期间发生变化: " + rel);
+        throw new ToolError("read_image: 文件在读取期间发生变化: " + rel, "upstream_error");
       }
       size = st.size;
     } finally {
@@ -89,9 +90,10 @@ export const read_image: Tool = {
     }
     const mime = sniffImageMime(buf);
     if (mime === null) {
-      throw new Error(
+      throw new ToolError(
         "read_image: 不是可识别的图片（PNG/JPEG/GIF/WebP）: " + rel +
           "——后缀名不作为判据；要读文本内容请用 read_file",
+        "invalid_args",
       );
     }
     const dataUrl = "data:" + mime + ";base64," + buf.toString("base64");

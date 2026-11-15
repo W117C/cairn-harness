@@ -925,8 +925,8 @@ export const MUTATIONS = [
     id: "goal-done-never-fires",
     src: "src/agent/goal.ts",
     test: "tests/goal-stop-decision.test.ts",
-    desc: "摘掉「绿证据 ⇒ done」这条唯一放行口 ⇒ 验过也要继续跑到轮次上限（多烧的钱正好是这条能力要省的）",
-    apply: (s) => s.replace('if (evidence === "verified") return { kind: "done" };', 'if (false) return { kind: "done" };'),
+    desc: "摘掉「绿证据（且验收合同已答对）⇒ done」这条唯一放行口 ⇒ 验过也要继续跑到轮次上限（多烧的钱正好是这条能力要省的）。2026-11-15 验收合同闭环后改指新的单一放行口，锚点不许失效。",
+    apply: (s) => s.replace('if (evidence === "verified" && (!acceptanceRequired || acceptanceVerified === true)) {', 'if (false) {'),
     expectFail: "evidence=verified ⇒ done，且优先于任何闸（已达成就不该继续花钱，也不该报成超限）",
   },
   {

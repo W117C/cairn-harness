@@ -37,6 +37,7 @@ export OPENAI_API_KEY=<你的 key>
 - **fail-closed**：审批没人应答时当场拒绝，不伪装成工具失败；默认档写操作逐次审批。
 - **本地优先**：状态、会话、记忆与插件都在本机；凭据只走环境变量，不落文件。
 - **可审计**：工具调用、权限判定、验证结果都留痕；`--replay` 能回放一条会话的决策链。
+- **验收合同闭环**：`--goal` 配合 `--verify` 声明验收命令时，长任务的「完成」只认按该声明跑绿的父流验证证据（`verify_result.source: "task"`）；模型提交的 `plan.verify` 只作方案说明，不能自己出考卷。未声明判据的会话行为不变（见 [`docs/adr/0010-task-acceptance-contract.md`](docs/adr/0010-task-acceptance-contract.md)）。
 
 ## 桌面应用（macOS）
 
@@ -125,6 +126,10 @@ const events = await replay("<path>.jsonl");
 `task_output` · `task_stop` · `git_read` · `calc` · `list_dir` · `read_doc`
 
 `verify` — 系统验证门，由 loop 的 verify 钩子处理（未接线 = fail-closed），不在静态工具表里。
+
+工具自身失败会在 `tool_result` 上带可选的 `errorCode`（`invalid_args` / `not_found` / `path_denied` / `cap_exceeded` / `timeout` / `unwired` / `upstream_error` / `unexpected`）；它与「执行前被闸拦下」的 `blockedBy` 是两列。缺席 = 旧日志或未分类，绝不猜原因。
+
+`grep` / `glob` / `read_file` / `git_read` / `list_dir` / `read_doc` 的输出被截断时，`tool_result` 另带可选 `truncation`（量纲 + 省略量）；给模型的 `[truncated:]` 提示文案照旧，这一列只给审计与下游读。缺席 = 没截断或旧日志。
 
 运行时还会按装配注入 `remember`、`spawn_agent` / `wait_for_agents` / `cancel_agents`、
 `refine_goal`、`web_fetch`、`web_search`、`diagnose`。工具面不是提示词自觉：`allowedTools`

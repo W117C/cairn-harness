@@ -29,6 +29,12 @@
 
 ### 变更
 
+- **任务验收合同闭环**：`--goal` 长任务同时使用 `--verify` 声明验收命令时，目标完成（`done`）现在只认「按这套声明跑绿」的最后一次父流验证证据（`verify_result.source: "task"`）；仓库自带 lint / 探测面 / 模型自跑命令不再能替考卷盖章。未声明判据的会话行为逐字不变；`plan.verify` 仍只作方案说明，模型不能自己出考卷。裁决见 [`docs/adr/0010-task-acceptance-contract.md`](docs/adr/0010-task-acceptance-contract.md)。
+- **工具底座统一（第五批）**：LSP 长驻 client 的请求接入会话取消（只发 `$/cancelRequest` 并收束该请求，不杀 client、不动 8000ms 超时）；MCP `tools/call` 的 32KB 头尾截断现在带 `tool_result.truncation`（`head-tail` + 省略量），输出文案逐字不变。另修 `plugins-check` 判卷夹具的 8 处信任表自撞：信任表移到 workspace 之外的主机临时目录，并补「workspace 内信任表必被 fail loud 拒载」的反向证人；裁决见 [`docs/adr/0011-plugins-check-trust-file-location.md`](docs/adr/0011-plugins-check-trust-file-location.md)。
+- **工具底座统一（第四批）**：`spawnTracked` 新增可选取消通道（`signal` + `onAbort`），与既有超时强杀并列但不混归因；`git_read` / `render_image` 接入会话取消，取消时真杀整棵进程树。`truncation` 结构读数铺到 `git_read` / `list_dir` / `read_doc`；不传 signal 的其余 10 个 `spawnTracked` 调用点逐字旧行为。
+- **工具底座统一（第三批）**：`tool_result` 新增可选 `truncation`（`count`/`bytes`/`lines`/`head-tail`/`whole-file` + 省略量），`grep`/`glob`/`read_file` 的截断事实不再只活在 `[truncated:]` 文案里；给模型看的提示逐字不变。`ToolContext.requestId` 让工具看见本轮提交幂等键（不落事件流，`callId` 仍是关联键）；`grep`/`glob` 的 rg 子进程接入会话取消信号，取消时真杀进程而非超时后继续跑。`submissionRequestId` 的既有语义（同 id 复用原提交）按 ADR 0005 保持不变。
+- **工具底座统一（第一批）**：工具自己抛出的失败现在带机器可读分类（`tool_result.errorCode`：`invalid_args` / `not_found` / `path_denied` / `cap_exceeded` / `timeout` / `unwired` / `upstream_error` / `unexpected`），与「执行前就被六道闸拦下」的 `blockedBy` 分列；给模型看的回执文案逐字不变，未分类的旧行为一个字段都不多。`clarify` / `propose_plan` 显式透传会话取消信号，并补上等人门 abort/超时收束的行为证人；生产装配根原有的 `signal` + 无人值守 60s 超时接线不变。
+- **方案门读盘失败不再静默放行**：会话日志损坏（中段坏行、权限、软链等）时明确拒绝该轮运行，不再折成「没有待决方案」而敞开写面；仅「会话日志尚不存在」仍算空会话。
 - 持久工具授权按本机工作区保存，验证配置变更后需要重新批准。升级后可在审批提示中重新保存常用授权。
 - **许可**：改为 **AGPL-3.0-only**（open-core；商业授权见 [`LICENSING.md`](LICENSING.md)）。
 - **仓库面**：公开树移除内部证据、台账与历史研究材料；公开 CI 改为 `pnpm verify`（31 道产品契约门）。

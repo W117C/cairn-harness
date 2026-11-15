@@ -54,9 +54,10 @@ export const list_dir: Tool = {
     const head = `${dirRel}/（${String(entries.length)} 项${entries.length > LIST_DIR_MAX_ENTRIES ? `，截断到 ${String(LIST_DIR_MAX_ENTRIES)}` : ""}）`;
     if (lines.length === 0) return { ok: true, output: `${head}\n（空目录：里面没有任何条目）` };
     let out = head + "\n" + lines.join("\n");
-    if (entries.length > LIST_DIR_MAX_ENTRIES) {
-      out += `\n[list_dir] 已截断：${String(entries.length - LIST_DIR_MAX_ENTRIES)} 项未列出（递归找文件用 glob，按名找用 grep）`;
+    const omitted = Math.max(0, entries.length - LIST_DIR_MAX_ENTRIES);
+    if (omitted > 0) {
+      out += `\n[list_dir] 已截断：${String(omitted)} 项未列出（递归找文件用 glob，按名找用 grep）`;
     }
-    return { ok: true, output: out };
+    return { ok: true, output: out, ...(omitted > 0 ? { truncation: { strategy: "count" as const, omitted } } : {}) };
   },
 };

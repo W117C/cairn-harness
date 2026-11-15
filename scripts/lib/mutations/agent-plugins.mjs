@@ -66,7 +66,7 @@ export const MUTATIONS = [
     src: "src/agent/plugins/mcp.ts",
     test: "tests/mcp-bounds.test.ts",
     desc: "tools/call 结果不设有界（外部 server 一次吐 200KB 直接进上下文）⇒ 成本与「输出上限 + 截断提示」的工具面契约破口",
-    apply: (s) => s.replace("return { ok: !isError, output: capMcpResult(parts.join(\"\\n\")) || \"(空结果)\" };", "return { ok: !isError, output: parts.join(\"\\n\") || \"(空结果)\" };"),
+    apply: (s) => s.replace("output: capMcpResult(raw) || \"(空结果)\"", "output: raw || \"(空结果)\""),
     expectFail: "tools/call 的 200KB 结果被收到 32KB 内，尾部结论留住",
   },
   {

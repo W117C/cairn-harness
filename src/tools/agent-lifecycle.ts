@@ -22,7 +22,7 @@ function runtimeOf(host: () => AgentRuntime | null): AgentRuntime | null {
 }
 
 function notWired(tool: string): ToolResult {
-  return { ok: false, output: tool + ": AgentRuntime 未接线（fail-closed）" };
+  return { ok: false, output: tool + ": AgentRuntime 未接线（fail-closed）", errorCode: "unwired" };
 }
 
 function requiredString(args: Record<string, unknown>, key: string, tool: string): string {

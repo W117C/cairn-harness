@@ -4,7 +4,7 @@ import { resolveInWorkspace, resolveWorkspaceReadPath, type Tool, type ToolResul
 import { isSensitivePath } from "../sensitive-paths";
 import { countCapNotice } from "./cap-notice.js";
 import { sanitizedEnv } from "./process.js";
-import { rgBinary, rgNegativeNote } from "./ripgrep.js";
+import { bindRgAbort, rgBinary, rgNegativeNote } from "./ripgrep.js";
 
 const MAX_FILES = 100;
 /** rg 子进程墙钟（C10）：与 `ripgrep.ts` 的 `RG_TIMEOUT_MS` 同形——**帽与文案必须是同一个数**，
@@ -44,6 +44,10 @@ export const glob: Tool = {
       };
       const timer = setTimeout(() => killWith(`glob: rg 超时（${String(GLOB_RG_TIMEOUT_MS / 1000)}s，已终止——查询面过大）`), GLOB_RG_TIMEOUT_MS);
       timer.unref?.();
+      const cleanupAbort = bindRgAbort(ctx.signal, () => child.kill("SIGKILL"), (e) => {
+        if (!settled) { settled = true; rejectPromise(e); }
+      }, () => clearTimeout(timer));
+      if (settled) return; // 建连前已取消
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (d: string) => {
         stdout += d;
@@ -56,12 +60,14 @@ export const glob: Tool = {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        cleanupAbort();
         rejectPromise(err);
       });
       child.on("close", (code) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        cleanupAbort();
         if (code !== 0 && code !== 1) {
           rejectPromise(new Error(`glob: rg 退出码 ${code}${stderr ? ": " + stderr.slice(0, 200) : ""}`));
           return;
@@ -82,6 +88,10 @@ export const glob: Tool = {
     const shown = limited ? files.slice(0, MAX_FILES) : files;
     let out = shown.join("\n");
     if (limited) out += `\n${countCapNotice("个文件", MAX_FILES, files.length - MAX_FILES)}`;
-    return { ok: true, output: out };
+    return {
+      ok: true,
+      output: out,
+      ...(limited ? { truncation: { strategy: "count" as const, omitted: files.length - MAX_FILES } } : {}),
+    };
   },
 };

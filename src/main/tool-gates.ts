@@ -410,7 +410,8 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
       const res = ctx.signal?.aborted
         ? { ok: false, output: "[cancelled] 会话已取消，工具没有执行" }
         : await rt.mcp.callTool(info.plugin, info.server, info.name, args, ctx.signal);
-      return { ok: res.ok, output: res.output, gate: gateMeta } as ToolResultWithAudit;
+      // 展开而非重建：MCP 结果的 truncation 必须活着走到 loop 的 tool_result 搬运口。
+      return { ...res, gate: gateMeta } as ToolResultWithAudit;
     },
   };
 }

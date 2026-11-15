@@ -561,21 +561,36 @@ export class LspClient {
     return this.languageIds.get(extname(absPath)) ?? defaultLanguageId(absPath);
   }
 
-  /** 请求（in-flight 去重：同一 method+params 的并发请求共享一个 Promise），带超时。 */
-  request<R>(method: string, params: unknown, timeoutMs = 8000): Promise<R> {
+  /** 请求（in-flight 去重：同一 method+params 的并发请求共享一个 Promise），带超时。
+   *  可选 `signal`：会话取消时**只收束这一条请求**（同时 reject 外层 Promise 与取消 SDK token）——
+   *  长驻 client 留给其他请求复用，绝不 shutdown / rejectPending / killGroup。
+   *  不给 signal = 旧行为逐字不变。 */
+  request<R>(method: string, params: unknown, timeoutMs = 8000, signal?: AbortSignal): Promise<R> {
     if (this.stopping) return Promise.reject(new Error("lsp: 客户端已关闭"));
+    // 登记前先判：已经 abort 的 signal 不发请求、不装监听、不留计时器，直接 fail-closed。
+    if (signal?.aborted) return Promise.reject(new Error("lsp: 请求随会话取消而终止（fail-closed）"));
     const key = method + "\u241F" + JSON.stringify(params);
     const existing = this.inflight.get(key);
     if (existing) return existing.promise as Promise<R>;
     const cancellation = new CancellationTokenSource();
     let rejectRef: (e: Error) => void = () => {};
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     const p = new Promise<R>((resolvePromise, rejectPromise) => {
       rejectRef = rejectPromise;
       timer = setTimeout(() => {
         rejectPromise(new Error("lsp: 请求 " + method + " 超时（" + String(timeoutMs) + "ms）"));
         cancellation.cancel();
       }, timeoutMs);
+      if (signal !== undefined) {
+        // `sendRequest` 的 Promise 不会因 token 取消自行 reject：两件事都要做，
+        // 前者让调用方当场收束，后者让服务端收到 $/cancelRequest 释放远端任务。
+        onAbort = () => {
+          rejectPromise(new Error("lsp: 请求随会话取消而终止（fail-closed）"));
+          cancellation.cancel();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
       this.conn
         .sendRequest(method, params, cancellation.token)
         .then((r) => {
@@ -585,6 +600,7 @@ export class LspClient {
           rejectPromise(err instanceof Error ? err : new Error(String(err)));
         });
     }).finally(() => {
+      if (onAbort !== undefined && signal !== undefined) signal.removeEventListener("abort", onAbort);
       if (timer !== undefined) clearTimeout(timer);
       cancellation.dispose();
       // 超时后可能已有同键重试；迟到的旧响应不能清掉新请求。
@@ -1377,7 +1393,7 @@ export const lsp: Tool = {
         }
         try {
           const symbols = await r.value.request<(DocumentSymbol | SymbolInformation)[] | null>(
-            WorkspaceSymbolRequest.method, { query },
+            WorkspaceSymbolRequest.method, { query }, undefined, ctx.signal,
           );
           answeredCount++;
           // 每条带来源：跨语言的合并结果里，模型得知道是谁答的（同名符号在两台里含义可以不同）。
@@ -1420,7 +1436,7 @@ export const lsp: Tool = {
 
     if (operation === "definition" || operation === "implementation") {
       const method = operation === "definition" ? DefinitionRequest.method : ImplementationRequest.method;
-      const result = await client.request<unknown>(method, { textDocument, position });
+      const result = await client.request<unknown>(method, { textDocument, position }, undefined, ctx.signal);
       const locations = normalizeLocations(result);
       if (!locations.length) return { ok: true, output: "无结果" };
       return { ok: true, output: capLspOutput(locations.map((l) => formatLocation(ctx.workspace, l)).join("\n")) };
@@ -1430,17 +1446,17 @@ export const lsp: Tool = {
         textDocument,
         position,
         context: { includeDeclaration: false },
-      });
+      }, undefined, ctx.signal);
       if (!result?.length) return { ok: true, output: "无结果" };
       return { ok: true, output: capLspOutput(result.map((l) => formatLocation(ctx.workspace, l)).join("\n")) };
     }
     if (operation === "hover") {
-      const result = await client.request<{ contents: unknown } | null>(HoverRequest.method, { textDocument, position });
+      const result = await client.request<{ contents: unknown } | null>(HoverRequest.method, { textDocument, position }, undefined, ctx.signal);
       const text = result ? hoverText(result.contents) : "";
       return { ok: true, output: capLspOutput(text || "无结果") };
     }
     // documentSymbol
-    const symbols = await client.request<(DocumentSymbol | SymbolInformation)[] | null>(DocumentSymbolRequest.method, { textDocument });
+    const symbols = await client.request<(DocumentSymbol | SymbolInformation)[] | null>(DocumentSymbolRequest.method, { textDocument }, undefined, ctx.signal);
     const lines = symbolLines(ctx.workspace, symbols ?? []);
     return { ok: true, output: capLspOutput(lines.length ? lines.join("\n") : "无结果") };
   },

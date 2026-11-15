@@ -85,6 +85,28 @@ export interface ToolCallEvent { type: "tool_call"; id: string; name: string; ar
  *  与 `GATE_VERDICTS` 同形状（运行时数组）：复跑面按它铺矩阵，新增一挡而少配一处会被点名。 */
 export const TOOL_BLOCK_REASONS = ["tool-table", "skill-denial", "verify-unwired", "hook", "permission", "unknown-tool"] as const;
 export type ToolBlockReason = (typeof TOOL_BLOCK_REASONS)[number];
+
+/** 工具执行面失败的机器可读分类（协议面唯一事实源；`src/tools/base.ts` 的 `ToolError.code`
+ *  只 re-export 这份类型，不许在工具层另抄一张词表）。`unexpected` = 未分类，不猜原因。
+ *  与 `TOOL_BLOCK_REASONS` 分列：那一族是「从未执行」，这一族是「执行了但失败」。 */
+export const TOOL_ERROR_CODES = [
+  "invalid_args", "not_found", "path_denied", "cap_exceeded", "timeout",
+  "unwired", "upstream_error", "unexpected",
+] as const;
+export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
+
+/** 工具输出被截断的结构读数（协议面唯一事实源）。
+ *  从前「有没有截断、少了多少」只活在 `[truncated: …]` 文案里，下游（prune / 判卷 / 界面）
+ *  只能回去匹配字符串——文案是第二个注入面，也是这仓点名不可当判据的那一族。
+ *  `strategy` 是**量纲**：`count` 的 `omitted` 数条/个，`bytes` 数字节，`lines` 数行，
+ *  `head-tail` 数被掐掉的中间字节，`whole-file` 数整份未交付的文件。
+ *  **缺席 = 没有截断（或旧日志没标）**，绝不猜；`omitted` 为 0 也是合法的一格（截了但没漏）。 */
+export const TOOL_TRUNCATION_STRATEGIES = ["count", "bytes", "lines", "head-tail", "whole-file"] as const;
+export type ToolTruncationStrategy = (typeof TOOL_TRUNCATION_STRATEGIES)[number];
+export interface ToolTruncation {
+  strategy: ToolTruncationStrategy;
+  omitted: number;
+}
 /** 编排侧「这一次扩张从未派发出 worker」的结构原因（唯一事实源，五处落点共用，别各写一份字符串）。
  *  为什么不并进 `blockedBy`：两列的读者问的是不同问题——那一列问「哪道闸拦下了一次工具调用」（主 loop 的
  *  六道执行前闸），这一列问「harness 自己按住了哪一次编排扩张」（成本闸／并发帽／取消／依赖链）。
@@ -132,7 +154,14 @@ export interface ToolResultEvent { type: "tool_result"; callId: string; ok: bool
    *  那一格没有 hold——「失败」与「压根没起」在两列里必须长得不一样。 */
   hold?: HarnessHoldReason; /** 本回执附带注入的经验 id（Cairn Evolve 快环：verify 红 / 卡死提醒）。
    *  缺席 = 这一笔没有经验提醒（旧日志亦然）；收束投影据此把「中途提示过哪些经验」记进 Episode。 */
-  nudgeExperienceIds?: string[] }
+  nudgeExperienceIds?: string[];
+  /** 工具**自己抛错**的机器可读分类（`TOOL_ERROR_CODES` 的一格，`ToolError.code` 的透传）。
+   *  与 `blockedBy` 刻意分列：那一列问「六道执行前闸哪一格拦下」，这一列问「工具跑到执行面后为什么失败」。
+   *  **缺席 = 旧日志／未分类／工具以 ok:false 返回而非抛错**，绝不等于「没有错误」；不猜、不回填。 */
+  errorCode?: ToolErrorCode;
+  /** 工具输出被截断的结构读数（见 `TOOL_TRUNCATION_STRATEGIES`）。缺席 = 没有截断／旧日志没标，
+   *  不许从 `[truncated:` 文案反推；给模型看的提示文案一个字不变，这一列只给审计与下游读。 */
+  truncation?: ToolTruncation }
 export interface UsageEvent { type: "usage"; inputTokens: number; outputTokens: number; /** 缓存分列（可选）：**缺字段 = 该 provider 没上报，不等于 0**。约定 `inputTokens` 是含缓存的总输入，
    *  下面两个是其中的分块——不得再与 inputTokens 相加（metering 的 MeterUsage 要互斥桶，适配器换算后再交）。
    *  写侧断点（Anthropic cache_control / 稳定前缀排布）尚未接线：先把「命中没有」测出来，再谈制造命中。 */

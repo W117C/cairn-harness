@@ -60,12 +60,13 @@ export const propose_plan: Tool = {
   async run(args, ctx): Promise<ToolResult> {
     const plan = parsePlanProposal(args);
     if (!ctx.emit || ctx.callId === undefined || !ctx.plan) {
-      throw new ToolError("propose_plan: 无方案审批通道（fail-closed：需要 emit/callId/plan 门接线）");
+      throw new ToolError("propose_plan: 无方案审批通道（fail-closed：需要 emit/callId/plan 门接线）", "unwired");
     }
     // 顺序即正确性：先落写禁态与登记等待（批准可能在广播事件瞬间到达），再落事件，再挂起。
     // 批准晚于 mark 不会被打回未批准态；批准早于 mark 在此顺序下不可能发生。
     markPlanProposed(); // 权限层写禁自此生效，直到批准
-    const waiting = ctx.plan.waitApproval(ctx.callId);
+    // signal 显式透传（同 clarify）：生产包装层叠加超时，这里兜住非生产装配路径的取消。
+    const waiting = ctx.plan.waitApproval(ctx.callId, ctx.signal ? { signal: ctx.signal } : {});
     const event: PlanProposedEvent = { type: "plan_proposed", callId: ctx.callId, plan };
     await ctx.emit(event);
     const decision = await waiting;

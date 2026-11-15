@@ -71,7 +71,7 @@ function argvFor(op: GitReadOp, pathAbs?: string): string[] {
 }
 
 /** 跑一条固定 argv 的 git 子进程：限时击杀 + 输出字节帽 + env 消毒 + 不经 shell。 */
-function runGit(args: readonly string[], cwd: string): Promise<{ code: number; stdout: string; stderr: string }> {
+function runGit(args: readonly string[], cwd: string, signal?: AbortSignal): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolvePromise, rejectPromise) => {
     const gitArgs = [...GIT_READ_FLAGS, "-C", cwd, ...args];
     const sandboxed = process.platform === "darwin";
@@ -91,6 +91,7 @@ function runGit(args: readonly string[], cwd: string): Promise<{ code: number; s
         },
         timeoutMs: GIT_READ_TIMEOUT_MS,
         onTimeout: () => fail(new ToolError(`git_read: 子进程超时（${String(GIT_READ_TIMEOUT_MS / 1000)}s，已终止）`)),
+        ...(signal ? { signal, onAbort: () => fail(new ToolError("git_read: 子进程随会话取消而终止（fail-closed）")) } : {}),
       },
     );
     let stdout = "";
@@ -142,7 +143,7 @@ export const git_read: Tool = {
     if (op !== "log") {
       // clean/process 过滤器独立于 diff driver；检查含 include 的有效配置并明确拒绝。
       // macOS 还有进程沙箱兜住配置在两次 Git 调用之间被改写的窗口。
-      const filters = await runGit(["config", "--local", "--get-regexp", "^filter\\..*\\.(clean|process)$"], ctx.workspace);
+      const filters = await runGit(["config", "--local", "--get-regexp", "^filter\\..*\\.(clean|process)$"], ctx.workspace, ctx.signal);
       // 只有「确实读到 filter.*.clean/process」才拒绝。git config 在无匹配、
       // 非 git 仓、CI 的全局配置差异下会给出不同的非零码/提示；这些都交给
       // 后面的 status/diff 统一走正常错误面，避免把干净工作区误判成不安全。
@@ -150,7 +151,7 @@ export const git_read: Tool = {
         return { ok: false, output: "git_read: 仓库配置了可执行的 Git clean/process 过滤器，无法安全比较工作区" };
       }
     }
-    const proc = await runGit(argvFor(op, pathAbs), ctx.workspace);
+    const proc = await runGit(argvFor(op, pathAbs), ctx.workspace, ctx.signal);
     if (proc.code !== 0) {
       // 阴性要说清（错误分支里的两可行动出口），不许读成「工具坏了」：
       // ① 不是 git 仓库；② 空仓库 log（exit 128 + 「还没有任何 commit」）。
@@ -163,17 +164,20 @@ export const git_read: Tool = {
       return { ok: false, output: `git_read: git 退出码 ${String(proc.code)}${proc.stderr ? ": " + proc.stderr.slice(0, 300) : ""}` };
     }
     let out = proc.stdout;
+    let omittedChars = 0;
     if (out.length > GIT_READ_MAX_CHARS) {
+      omittedChars = out.length - GIT_READ_MAX_CHARS;
       out = out.slice(0, GIT_READ_MAX_CHARS)
         + `\n[git_read] 输出已截断（>${String(GIT_READ_MAX_CHARS)} 字符）。diff 太大时改用 op=status 看清单，或用 path 参数收窄到单个文件。`;
     }
+    const truncation = omittedChars > 0 ? { strategy: "bytes" as const, omitted: omittedChars } : undefined;
     // status 只剩分支行 = 工作区干净：阴性补一句明示，不靠模型从 porcelain 空清单里猜。
     if (op === "status") {
       const changeLines = out.split("\n").filter((l) => l.trim() !== "" && !l.startsWith("## "));
       if (changeLines.length === 0) {
-        return { ok: true, output: out.trimEnd() + "\n（工作区干净：无未提交改动）" };
+        return { ok: true, output: out.trimEnd() + "\n（工作区干净：无未提交改动）", ...(truncation ? { truncation } : {}) };
       }
     }
-    return { ok: true, output: out };
+    return { ok: true, output: out, ...(truncation ? { truncation } : {}) };
   },
 };
