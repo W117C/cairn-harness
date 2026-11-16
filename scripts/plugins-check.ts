@@ -50,6 +50,13 @@ function fx(...parts: string[]): string {
   return join(FX, ...parts);
 }
 
+/** 信任表由宿主控制，不能落在被测工作区里（F2 余项）；每个场景用同一个宿主侧目录里的独立文件。 */
+let trustHome = "";
+async function trustFileFor(tag: string): Promise<string> {
+  if (trustHome === "") trustHome = await mkdtemp(join(tmpdir(), "m2e-check-trust-host-"));
+  return join(trustHome, "trust-" + tag + ".json");
+}
+
 /** 临时工作区 .agent/plugins/echo-suite 用符号链接指回 fixtures（判卷不复制、不污染；
  *  stub server.mjs 的裸导入 @modelcontextprotocol/sdk 经 ESM realpath 解析回仓库 node_modules）。 */
 async function makeWorkspace(tag: string): Promise<{ ws: string; pluginRoot: string }> {
@@ -109,7 +116,7 @@ async function main(): Promise<void> {
       looseRoots: [fx("loose")],
       workspace: scratch,
       pluginDataRoot: join(scratch, "data-a"),
-      trustFile: join(scratch, "trust-a.json"),
+      trustFile: await trustFileFor("discovery"),
     });
     assert(rt.manifest.plugins.some((p) => p.name === "hello-plugin" && p.scope === "user"), "A1 用户级作用域发现（user/plugins）");
     assert(rt.manifest.plugins.some((p) => p.name === "echo-suite" && p.scope === "project"), "A2 项目级作用域发现（.agent/plugins）");
@@ -137,7 +144,7 @@ async function main(): Promise<void> {
     assert(r.truncated && r.text.length <= SKILL_ROUTING_CHAR_LIMIT, "B1 清单超 1536 字符被截断（len=" + String(r.text.length) + "）");
     // 触发全文：runAgent 事件流实证（信任预置 → skill 工具在统一注册表）
     const wsB = await makeWorkspace("skill");
-    const trustB = join(wsB.ws, "trust.json");
+    const trustB = await trustFileFor("skill");
     await new TrustStore(trustB).decide(wsB.pluginRoot, true, await pluginFingerprint(wsB.pluginRoot));
     const evB = await run(wsB.ws, "skill-flow.jsonl", trustB, "skill");
     const res = resultOf(evB, "c-skill");
@@ -187,7 +194,7 @@ async function main(): Promise<void> {
   console.log("-- C hook（exit2 阻断 / JSON 放行 / 超时强杀）--");
   {
     const wsC = await makeWorkspace("hook");
-    const trustC = join(wsC.ws, "trust.json");
+    const trustC = await trustFileFor("hook");
     await new TrustStore(trustC).decide(wsC.pluginRoot, true, await pluginFingerprint(wsC.pluginRoot));
     const t0 = Date.now();
     const evC = await run(wsC.ws, "hook-flow.jsonl", trustC, "hook");
@@ -244,7 +251,7 @@ async function main(): Promise<void> {
     // 宿主总开关：开着，但表里没有自带服务器 ⇒ 出现的服务器只可能来自插件那条路。
     await mkdir(join(wsLsp.ws, ".agent"), { recursive: true });
     await writeFile(join(wsLsp.ws, ".agent", "lsp.json"), JSON.stringify({ lsp: {} }), "utf8");
-    const trustLsp = join(wsLsp.ws, "trust.json");
+    const trustLsp = await trustFileFor("lsp");
     await new TrustStore(trustLsp).decide(wsLsp.pluginRoot, true, await pluginFingerprint(wsLsp.pluginRoot));
     const rtLsp = await PluginRuntime.load({
       projectPluginsDir: join(wsLsp.ws, ".agent", "plugins"),
@@ -268,7 +275,7 @@ async function main(): Promise<void> {
   console.log("-- D 信任门（未信任只列出 / 信任后生效）--");
   {
     const wsD = await makeWorkspace("trust");
-    const trustD = join(wsD.ws, "trust.json");
+    const trustD = await trustFileFor("trust");
     // 未信任：hook 不执行（read_file 真执行了，未被 [hook blocked]）、MCP 不连接
     const evD1 = await run(wsD.ws, "hook-flow.jsonl", trustD, "untrusted");
     const unblocked = resultOf(evD1, "c-read");
@@ -303,7 +310,7 @@ async function main(): Promise<void> {
   console.log("-- E MCP（scoped 名 / call 回传 / 权限门）--");
   {
     const wsE = await makeWorkspace("mcp");
-    const trustE = join(wsE.ws, "trust.json");
+    const trustE = await trustFileFor("mcp");
     await new TrustStore(trustE).decide(wsE.pluginRoot, true, await pluginFingerprint(wsE.pluginRoot));
     const rtE = await PluginRuntime.load({
       projectPluginsDir: join(wsE.ws, ".agent", "plugins"),
@@ -543,7 +550,7 @@ async function darkBox(): Promise<void> {
       projectPluginsDir: join(target, "community-plugins"),
       workspace: target,
       pluginDataRoot: join(target, ".plugin-data"),
-      trustFile: join(target, "trust.json"),
+      trustFile: await trustFileFor("darkbox-plugins"),
     });
     const td = rt.manifest.plugins.find((p) => p.name === "testdino");
     assert(td !== undefined && td.skills.length === 7, "F3 testdino 7 个 skill 免改加载", "实际 " + String(td?.skills.length ?? 0));
@@ -657,7 +664,7 @@ async function darkBox(): Promise<void> {
       looseRoots: [skillsRoot],
       workspace: target,
       pluginDataRoot: join(target, ".plugin-data-2"),
-      trustFile: join(target, "trust-2.json"),
+      trustFile: await trustFileFor("darkbox-skills"),
     });
   } catch {
     rt2 = null;

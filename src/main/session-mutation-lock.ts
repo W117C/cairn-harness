@@ -1,9 +1,14 @@
 // 会话根的短临界区：创建/删除/改名与运行锁恢复共用，避免各自检查后抢写。
-import { open, readFile, realpath, stat, unlink, type FileHandle } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, realpath, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { processLiveness } from "../process-liveness";
 
 export const SESSION_MUTATION_LOCK = ".session-mutation.lock";
+
+/** 锁文件只装一个十进制 pid；多读一字节即可判「不是我们写的形状」，不整份读进内存。 */
+const LOCK_PID_MAX_BYTES = 64;
+const NOFOLLOW = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
 
 /** 进程内：同一规范会话根上的 mutation 串行（跨进程那一半是文件锁）。 */
 const chains = new Map<string, Promise<void>>();
@@ -15,6 +20,58 @@ export function parseMutationLockPid(raw: string): number | null {
   if (!/^\d+$/u.test(text)) return null;
   const pid = Number(text);
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+}
+
+const identityOf = (info: { dev: number; ino: number }): string =>
+  `${String(info.dev)}:${String(info.ino)}`;
+
+/** 路径与句柄是不是同一个文件：释放时不能把换上来的新持有者锁删掉。 */
+async function unlinkIfStillOurs(handle: FileHandle, lockPath: string): Promise<void> {
+  let owned = false;
+  try {
+    const held = await handle.stat(); // fstat：必须趁句柄还开着取
+    const path = await lstat(lockPath); // lstat：路径本身是符号链接也不算我们的锁
+    owned = held.isFile() && path.isFile() && identityOf(held) === identityOf(path);
+  } catch {
+    owned = false; // 读不出身份 = 不知道，不删路径上的东西（fail-closed）
+  }
+  // lstat 与 unlink 之间仍有极小的换名窗口；上面的 inode 对照把「已被别人接管」这一格收住了，
+  // 但这里不能声称原子 compare-and-unlink：所以宁可留下自己的旧锁，也不删可能是别人的新锁。
+  if (owned) await unlink(lockPath).catch(() => undefined);
+}
+
+/** 读占用者的 pid：内容与 fstat 出自同一个 O_NOFOLLOW 句柄；路径 lstat 再对照 inode。
+ *  任何一环不成立都按 unknown 处理，绝不据换上来的新文件内容判旧锁。 */
+async function readHolderPid(lockPath: string): Promise<number | null> {
+  let lockHandle: FileHandle | null = null;
+  let holderId: string | null = null;
+  let raw = "";
+  try {
+    lockHandle = await open(lockPath, constants.O_RDONLY | NOFOLLOW).catch(() => null);
+    if (lockHandle !== null) {
+      const info = await lockHandle.stat();
+      if (!info.isFile()) throw new Error("lock holder is not a regular file");
+      holderId = identityOf(info);
+      const buffer = Buffer.alloc(LOCK_PID_MAX_BYTES + 1);
+      const { bytesRead } = await lockHandle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > LOCK_PID_MAX_BYTES) throw new Error("lock holder payload is too large");
+      raw = buffer.subarray(0, bytesRead).toString("utf8");
+    }
+  } catch {
+    holderId = null;
+    raw = "";
+  } finally {
+    await lockHandle?.close().catch(() => undefined);
+  }
+  let pathId: string | null = null;
+  try {
+    const path = await lstat(lockPath);
+    pathId = path.isFile() ? identityOf(path) : null;
+  } catch {
+    pathId = null;
+  }
+  if (holderId === null || holderId !== pathId) return null;
+  return parseMutationLockPid(raw);
 }
 
 async function acquireRootLock(root: string): Promise<void> {
@@ -29,24 +86,7 @@ async function acquireRootLock(root: string): Promise<void> {
       handle = await open(lockPath, "wx");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      // TOCTOU 加固（CodeQL js/file-system-race，2026-11-13）：EEXIST 与读取之间锁文件可能被
-      // 换掉（崩溃→重建），旧实现直接 readFile 会把**新持有者**的 pid 读进来判旧锁。
-      // 句柄内读：内容与 fstat 出自同一个 open；路径 stat 对照句柄 inode，不一致 ⇒ 读取期间
-      // 文件被换过，pid 按 unknown 处理（保守方向不变：不抢活人的锁，也绝不据假 pid 强拆）。
-      const lockHandle = await open(lockPath, "r").catch(() => null);
-      let raw = "";
-      let handleIno: number | null = null;
-      if (lockHandle !== null) {
-        try {
-          handleIno = (await lockHandle.stat()).ino;
-          raw = await lockHandle.readFile("utf8");
-        } catch {
-          raw = "";
-        }
-      }
-      const pathIno = await stat(lockPath).then((s) => s.ino).catch(() => null);
-      await lockHandle?.close().catch(() => undefined);
-      const pid = handleIno !== null && handleIno === pathIno ? parseMutationLockPid(raw) : null;
+      const pid = await readHolderPid(lockPath);
       const liveness = pid === null ? "unknown" : processLiveness(pid);
       // 只有 ESRCH 能证明持有者已退出；EPERM / 坏内容都按「还在」等多一个截止期，
       // 不能把「不归我管」误报成崩溃遗留，更不能据此抢走活人的临界区。
@@ -63,8 +103,15 @@ async function acquireRootLock(root: string): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 10));
       continue;
     }
+    try {
+      await handle.writeFile(`${String(process.pid)}\n`);
+    } catch (err) {
+      // 写 pid 失败却已经占住路径 ⇒ 必须就地收回自己那一枚，不能把半截锁留给下一次。
+      await unlinkIfStillOurs(handle, lockPath);
+      await handle.close().catch(() => undefined);
+      throw err;
+    }
     lockHandles.set(root, handle);
-    await handle.writeFile(`${String(process.pid)}\n`);
     return;
   }
 }
@@ -72,8 +119,12 @@ async function acquireRootLock(root: string): Promise<void> {
 async function releaseRootLock(root: string): Promise<void> {
   const handle = lockHandles.get(root);
   lockHandles.delete(root);
-  if (handle !== undefined) await handle.close().catch(() => undefined);
-  await unlink(join(root, SESSION_MUTATION_LOCK)).catch(() => undefined);
+  if (handle === undefined) return;
+  try {
+    await unlinkIfStillOurs(handle, join(root, SESSION_MUTATION_LOCK));
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }
 
 /** 「算键 + 入链」这一步的队列：链键要等 `realpath`，而两次 `realpath` 的**回程顺序不受调用顺序保证**

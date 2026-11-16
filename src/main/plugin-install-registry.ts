@@ -1,6 +1,7 @@
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "../atomic-write";
+import { readBoundedUtf8 } from "./bounded-file-read";
 import {
   parsePluginSource,
   type PluginInstallScope,
@@ -170,35 +171,19 @@ export class InstalledPluginRegistry implements PluginInstallRegistryPort {
   ) {}
 
   private async load(): Promise<RegistryFile> {
-    let size: number;
-    try {
-      size = (await stat(this.filePath)).size;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return { schemaVersion: 2, records: [] };
-      throw new InstalledPluginRegistryError(
-        `installed registry read failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (size > MAX_REGISTRY_BYTES) {
-      throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
-    }
-    // 读后复查（CodeQL js/file-system-race，2026-11-13）：stat 限长与读取之间文件可能被换大
-    // ⇒ 上限在读到的**实际内容**上再判一次。读取与尺寸两格都在 parse 的 try 外抛——
-    // 「读不出」「超限」「内容坏」是三种病，报错必须分开说，尺寸病不许被包装成 malformed。
-    let raw: string;
-    try {
-      raw = await readFile(this.filePath, "utf8");
-    } catch (err) {
-      throw new InstalledPluginRegistryError(
-        `installed registry read failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (Buffer.byteLength(raw, "utf8") > MAX_REGISTRY_BYTES) {
-      throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
+    // stat(path) → readFile(path) 那条缝允许路径在两次调用之间被换成更大的文件。
+    // 这里由同一次 open 的句柄给出 fstat 与正文，超限/读失败/内容坏三种错误保持分开。
+    const read = await readBoundedUtf8(this.filePath, MAX_REGISTRY_BYTES);
+    if (!read.ok) {
+      if (read.reason === "missing") return { schemaVersion: 2, records: [] };
+      if (read.reason === "too-large") {
+        throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
+      }
+      throw new InstalledPluginRegistryError(`installed registry read failed: ${read.message}`);
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(read.text);
     } catch (err) {
       throw new InstalledPluginRegistryError(
         `installed registry is malformed: ${err instanceof Error ? err.message : String(err)}`,

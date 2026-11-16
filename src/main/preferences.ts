@@ -8,7 +8,7 @@
  * 导入是严格校验：每个已知键类型/枚举/范围不对就整份拒绝（不做「坏的跳过、好的生效」的半套），
  * 未知键忽略并回报——这样新版本导出的备份在旧版本上不会整份失败。
  */
-import { readFile, stat } from "node:fs/promises";
+import { readBoundedUtf8 } from "./bounded-file-read";
 import {
   DEFAULT_SETTINGS,
   LOCALES,
@@ -129,21 +129,16 @@ export function parsePreferencesImport(raw: unknown): PreferencesImport {
   return { ok: true, patch: patch as PreferencePatch, ignored };
 }
 
-/** 读一份偏好文件（大小上限 64 KiB），解析并严格校验。 */
+/** 读一份偏好文件（大小上限 64 KiB），解析并严格校验。
+ *  文件大小与正文都由同一次 open 的句柄给出，不靠 `stat(path)` → `readFile(path)` 那条可换文件的缝。 */
 export async function readPreferencesFile(file: string): Promise<PreferencesImport> {
-  let text: string;
-  try {
-    const info = await stat(file);
-    if (!info.isFile()) return { ok: false, error: "选择的不是文件" };
-    if (info.size > PREFERENCES_MAX_BYTES) return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
-    text = await readFile(file, "utf8");
-    // 读后复查（CodeQL js/file-system-race，2026-11-13）：stat 限长与读取之间文件可能被换大
-    // ⇒ 边界必须在读到的**实际内容**上再判一次，不靠读之前的那次 stat。
-    if (Buffer.byteLength(text, "utf8") > PREFERENCES_MAX_BYTES) return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
-  } catch (err) {
-    return { ok: false, error: `读取偏好备份失败：${err instanceof Error ? err.message : String(err)}` };
+  const read = await readBoundedUtf8(file, PREFERENCES_MAX_BYTES);
+  if (!read.ok) {
+    if (read.reason === "not-file") return { ok: false, error: "选择的不是文件" };
+    if (read.reason === "too-large") return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
+    return { ok: false, error: `读取偏好备份失败：${read.message}` };
   }
   let raw: unknown;
-  try { raw = JSON.parse(text) as unknown; } catch { return { ok: false, error: "不是合法 JSON" }; }
+  try { raw = JSON.parse(read.text) as unknown; } catch { return { ok: false, error: "不是合法 JSON" }; }
   return parsePreferencesImport(raw);
 }
