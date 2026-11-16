@@ -1,3 +1,53 @@
+# 2026-11-16 R5 让布局动起来：侧栏挤压、折叠过渡、流式粒子
+
+业主：侧栏收合的挤压效果要展现出来、其它动态效果优化、大模型输出要够科技（粒子）、工具折叠也要优化；
+口径不变——**不加二级标签/说明，让布局与动效自己说话**。本轮零新增常驻文案：粒子与折叠都是布局/动效，不是字。
+
+## ① 侧栏收合：挤压过渡此前是空转的
+
+`styles.css` 早就写好了收合过渡（`.side-wrap` width→0 + opacity + visibility 延迟，`.app[data-sidebar="collapsed"]`
+驱动，`body[data-resizing]` 时关掉以免拖拽发飘），`motion-gaps`/`micro-interaction`/`inspector` 三处判卷也钉着这条 CSS。
+**但 `WorkbenchSidebar` 在 `sidebarCollapsed` 时把 `.side-wrap` 整个卸载了**——元素不在 DOM，CSS 过渡无得跑，
+主区每次收合都是硬跳。修法：chat 目的地（非专注）恒挂载 `.side-wrap`，加 `data-collapsed`，收合交给既有 CSS。
+侧栏内容（会话列表/滚动位置）收起后仍保留，展开即恢复；`visibility` 延迟到过渡结束才隐藏，收起控件立刻退出 Tab 序。
+判卷补「收起态 side-wrap 仍在 DOM」（workbench-sidebar 头像判卷不受影响：Sidebar 无 avatar/side-foot/provider-dot）。
+
+## ② 工具折叠：hidden 瞬切 → grid-rows 高度过渡
+
+工具簇 `.tool-group-body` 与过程带 `.process-fold-body` 原先 `hidden` 属性瞬切。改为：
+`display:grid; grid-template-rows:0fr↔1fr` 高度过渡 + `visibility` 延迟（**同侧栏收合口径**），内容包一层
+`.fold-inner`（`overflow:hidden; min-height:0`）才能在 0fr 收干净；竖向间距移进 inner，左轨竖线留在体上。
+收起态契约从 `hidden` 改为 `data-open=false` + `aria-hidden`（CSS visibility 隐藏，退出 Tab 序与无障碍树）。
+chevron 旋转沿用既有过渡。D 档改判两处（业主本轮裁决）：`stream-process.test`/`process-fold.test` 的
+`body hidden=""` 断言改为「`data-open=false` + `aria-hidden` + `.fold-inner` 在场」，严格度不降。
+
+## ③ 流式粒子：正在写的那一行才升起微粒
+
+助手行火花 `.spark` 处加 8 粒品牌色微粒（`.spark-motes .mote`），`@keyframes mote-rise` 升起→横漂→淡出，
+各粒一条 `--dx` 与负延时（一挂载即 mid-flight，不齐步）。**只挂在 caret 行**：历史行、等待 Logo 态都没有
+（`output-motion` 的 cairn-loader 计数/等待态锚点不受影响）。纯 CSS 关键帧、只动 transform/opacity，
+`will-change` 提合成层，逐帧不走主线程样式重算。与既有逐词到达（Codex 口径）/呼吸光标/逐格加载标同一套语言。
+
+## 减弱动效（两路都关，硬契约）
+
+`[data-reduce-motion="true"]`（应用内）与 `@media (prefers-reduced-motion: reduce)`（系统）两路都：
+粒子 `.spark-motes { display:none }`、折叠体 `transition:none`（高度瞬切但仍可用）。沿用第 758 页根属性口径。
+
+## 判卷
+
+新增 `tests/layout-motion.test.tsx`（6 条）：侧栏收起仍挂载 + CSS 过渡在场；折叠 grid-rows 过渡 + fold-inner +
+两路减弱；粒子只在 live 行 + 关键帧在场 + 两路减弱。
+
+## 证据
+
+- typecheck 0；vitest **332 文件 / 2283 通过 / 19 跳过**（+1 文件 +6 条）；desktop-boundary-check 绿。
+- design-audit **41 张 / 41 unique / 0 miss / 0 page error**（outputs/design-r5-after，本地证据）。
+- **性能（诚实读数）**：`performance-smoke` 帧 p95 帽 200ms 在本机**今日环境基线即红**——R4 基线（暂存 R5 重建实测）
+  p95 **269.9ms**、p50 237.3、startup 455、DOM 57250，已超帽；今日整机读数约为历史绿值（p95 36–45ms）的 6×，
+  属环境慢，非本轮引入。R5 三跑 p95 **289–293ms**、p50 271、DOM **58059**（+809 = 每个折叠体一层 fold-inner，
+  高度过渡必需的结构层，+1.4%）。粒子提合成层后帧时间无可见变化（说明增量主要来自结构层与环境噪声，非粒子）。
+  动效只动 transform/opacity 且两路减弱可关。**此红与 R5 正确性无关，基线同红**；按第 956/957 页口径只写区间不写单点结论。
+
 # 2026-11-16 R4 常驻小字再收敛：复述句删、格式提示收进 hover
 
 承接 R2（A 档删除）/ R3（页头与分区说明）。R4 把裁决推到**行级 desc 的「可推导半句」**与**表单格式 hint**：

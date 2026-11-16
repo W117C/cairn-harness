@@ -758,9 +758,35 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    顶距仍是 brief §二.1 的 24px（判卷钉住那个字面量）——这一轮把**所有**档统一到 24：
    行的顶距 24、过程带的顶距 24、过程带的底距 0 ⇒ 段与段之间恒为 24。 */
 .row.assistant { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; margin: 24px var(--cds-assistant-message-text-stop) 0 0; }
-.row.assistant .spark { color: hsl(var(--accent-brand)); margin-top: 3px; }
+.row.assistant .spark { position: relative; color: hsl(var(--accent-brand)); margin-top: 3px; }
 /* 助手行标 = Cairn 品牌轮形标（2026-10-24 换掉 lucide Sparkles）；流式中变同款逐格加载动效。 */
 .row.assistant .spark .cairn-mark, .row.assistant .spark .cairn-loader { width: 14px; height: 14px; }
+/* 流式粒子（R5「输出要够科技」）：正在写的那一行，品牌色微粒从火花处升起、散开、淡出。
+   只挂在 caret 行（历史/等待态没有）；纯 CSS 关键帧，随减弱动效根属性整体下架。
+   8 粒各走一条横向漂移（--dx）与负延时 ⇒ 一挂载就是 mid-flight，不像齐步走。 */
+.spark-motes { position: absolute; left: 50%; top: 45%; width: 0; height: 0; pointer-events: none; }
+.spark-motes .mote {
+  position: absolute; left: 0; bottom: 0; width: 3px; height: 3px; margin: -1.5px;
+  border-radius: 50%; background: hsl(var(--accent-brand));
+  box-shadow: 0 0 6px 1px hsl(var(--accent-brand) / 65%);
+  opacity: 0; animation: mote-rise 2s ease-out infinite;
+  /* 提升为合成层：粒子只动 transform/opacity，逐帧不走主线程样式重算（长会话帧预算敏感）。 */
+  will-change: transform, opacity;
+}
+.spark-motes .mote:nth-child(1) { --dx: -9px; animation-delay: -0.1s; }
+.spark-motes .mote:nth-child(2) { --dx: -5px; animation-delay: -0.5s; }
+.spark-motes .mote:nth-child(3) { --dx: -2px; animation-delay: -0.9s; }
+.spark-motes .mote:nth-child(4) { --dx: 2px; animation-delay: -1.3s; }
+.spark-motes .mote:nth-child(5) { --dx: 5px; animation-delay: -1.6s; }
+.spark-motes .mote:nth-child(6) { --dx: 9px; animation-delay: -0.3s; }
+.spark-motes .mote:nth-child(7) { --dx: -12px; animation-delay: -1.1s; }
+.spark-motes .mote:nth-child(8) { --dx: 12px; animation-delay: -1.8s; }
+@keyframes mote-rise {
+  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
+  12% { opacity: .85; }
+  70% { opacity: .45; }
+  100% { opacity: 0; transform: translate(var(--dx), -30px) scale(.15); }
+}
 /* 蓝本 §2.2 回复「阅读停顿」右侧留白 = 官方流体 stop（实测出处：Claude MainWindowPage CSS）：
      --cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * .175, 56px)
    含义：容器宽超出 384px 的部分按 17.5% 分给右侧留白，上限 56px、下限 0px——窄屏自动收掉、
@@ -3311,6 +3337,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   animation: none;
 }
 [data-reduce-motion="true"] .cairn-loader path { opacity: 1; }
+[data-reduce-motion="true"] .spark-motes { display: none; }
+[data-reduce-motion="true"] .tool-group-body,
+[data-reduce-motion="true"] .process-fold-body { transition: none; }
 [data-reduce-motion="true"] .row.think[data-running="true"]::before { animation: none; opacity: .6; transform: none; }
 
 /* ══ ⌘/ 快捷键速查（§3.6「查看全部」）═══════════════════════════════ */
@@ -3652,9 +3681,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   /* 两行截断住这一层：无 padding 的纯文字盒，clamp 才不会漏行（2026-11-01 真机订正）。 */
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.tool-group-body { display: flex; flex-direction: column; gap: 6px; }
-.tool-group-body[hidden] { display: none; }
-.tool-group-toggle + .tool-group-body { margin: 4px 0 6px 14px; max-height: min(400px, 50vh); overflow: auto; }
+.tool-group-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) ease, visibility 0s var(--t-med); }
+.tool-group-body[data-open="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-med) ease, visibility 0s; }
+.tool-group-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px 14px; }
 .tool-body > .kv + .kv { margin-top: 10px; }
 /* 失败工具的**输出正文**同样降到正文色（失败标记是那一行的红三角 + 折叠摘要，不靠正文喊）。 */
 .tool-output[data-failed="true"] pre { color: hsl(var(--text-200)); }

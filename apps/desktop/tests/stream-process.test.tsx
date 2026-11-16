@@ -29,7 +29,10 @@ describe("消息过程摘要的真实状态", () => {
     // 只给一行人话；原文仍可达——悬停提示（title）里给截断版。
     expect(html).toContain("read_file 调用失败");
     expect(html).toContain("原始报错：Permission denied: src/example.ts");
-    expect(html).toMatch(/class="tool-group-body" hidden=""/);
+    // R5（2026-11-16 业主「工具折叠也要优化」）：折叠体改 grid-rows 高度过渡，hidden 瞬切退场。
+    // 收起态契约改为 data-open=false + aria-hidden（CSS visibility 延迟隐藏，同侧栏收合口径）。
+    expect(html).toMatch(/class="tool-group-body" data-open="false" aria-hidden="true"/);
+    expect(html).toContain('class="fold-inner"');
   });
 
   it("历史思考只显示记录，不凭挂载时间生成 0s 耗时或完成状态", () => {

@@ -55,10 +55,11 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
             }
           : {})}
       />
-      {!props.focusMode && props.destination === "chat" && !props.sidebarCollapsed && (
+      {!props.focusMode && props.destination === "chat" && (
         <div
           className="side-wrap"
           data-dsh-claude-part="sidebar-column"
+          data-collapsed={props.sidebarCollapsed ? "true" : "false"}
           style={{ width: props.sidebarWidth }}
         >
           <Sidebar {...props.chatSidebar} />

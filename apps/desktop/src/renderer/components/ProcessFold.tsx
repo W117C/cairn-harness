@@ -29,7 +29,7 @@ export function ProcessFold(props: { children: React.ReactNode; summary: Process
         {s.thinks > 0 && <span className="process-fold-detail">{STR.processFold.thinkCount.replace("{n}", String(s.thinks))}</span>}
         {s.failures > 0 && <span className="process-fold-failure">{STR.processFold.failureCount.replace("{n}", String(s.failures))}</span>}
       </button>
-      <div id={id} className="process-fold-body" hidden={!expanded}>{props.children}</div>
+      <div id={id} className="process-fold-body" data-open={expanded ? "true" : "false"} aria-hidden={!expanded}><div className="fold-inner">{props.children}</div></div>
     </div>
   );
 }

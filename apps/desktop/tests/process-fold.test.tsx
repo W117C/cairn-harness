@@ -38,12 +38,14 @@ const html = (over: { view?: "normal" | "thinking" | "verbose"; streaming?: bool
   );
 
 describe("过程带折叠：最终答复落地 ⇒ 答复之前的一切收成一行", () => {
-  it("收成一行，且默认是折着的（aria-expanded=false + body hidden）", () => {
+  it("收成一行，且默认是折着的（aria-expanded=false + body 收起态）", () => {
     const out = html();
     expect(out).toContain('class="process-fold"');
     expect(out).toContain('class="process-fold-toggle"');
     expect(out).toContain('aria-expanded="false"');
-    expect(out).toMatch(/class="process-fold-body" hidden=""/);
+    // R5：折叠体改 grid-rows 高度过渡（hidden 瞬切退场）；收起态 = data-open=false + aria-hidden。
+    expect(out).toMatch(/class="process-fold-body" data-open="false" aria-hidden="true"/);
+    expect(out).toContain('class="fold-inner"');
   });
 
   it("折起来不等于扔掉：思考行与工具簇还在 DOM 里（展开即恢复原样）", () => {

@@ -298,11 +298,11 @@ function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; view
           ) : null}
         </button>
       )}
-      <div id={id} className="tool-group-body" hidden={!open}>
-        {props.rows.map((r) => <ToolRow key={r.seq} {...r}
+      <div id={id} className="tool-group-body" data-open={open ? "true" : "false"} aria-hidden={!open}>
+        <div className="fold-inner">{props.rows.map((r) => <ToolRow key={r.seq} {...r}
           {...(props.view !== undefined ? { view: props.view } : {})}
           {...(props.onCopyText !== undefined ? { onCopyText: props.onCopyText } : {})}
-          {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})} />)}
+          {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})} />)}</div>
       </div>
     </div>
   );
@@ -581,7 +581,7 @@ const AssistantRowView = memo(function AssistantRowView({ actions, caret, eventR
   return (
   <div className="row assistant" data-cds="AssistantMessage" data-cds-reply-type="true" data-event-id={String(r.eventId)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})}>
     {/* 流式中的行：标记 = 启动屏同款逐格加载动效（业主 2026-10-24：动效放在对话里模型说话的地方）；停转即回静态品牌标。 */}
-    <span className="spark" aria-hidden="true">{caret ? <CairnLoader /> : <CairnMark />}</span>
+    <span className="spark" aria-hidden="true">{caret ? <CairnLoader /> : <CairnMark />}{caret && <span className="spark-motes">{Array.from({ length: 8 }, (_, i) => <i key={i} className="mote" />)}</span>}</span>
     <span className="t">
       {/* 追字光标在正文末尾行内（caret 进最后一个文本块），终稿到达或会话停转即消失。 */}
       {r.text !== "" ? (
