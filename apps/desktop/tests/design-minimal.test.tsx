@@ -104,9 +104,9 @@ describe("次级说明不许替布局说话（2026-11-01 第 866 页 · 业主�
     .map((rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8"))
     .join("\n");
 
-  it("条数帽 36：新增一条 desc 就要先说清布局为什么说不清", () => {
+  it("条数帽 28：新增一条 desc 就要先说清布局为什么说不清", () => {
     const n = (descs.match(/\bdesc=/g) ?? []).length;
-    expect(n, `设置面次级说明 ${n} 条 > 帽 36（本批从 47 减到 36；要加回去请连理由一起改帽并写进台账）`).toBeLessThanOrEqual(36);
+    expect(n, `设置面次级说明 ${n} 条 > 帽 28（R2 47→36、R3→29、R4→28；要加回去请连理由一起改帽并写进台账）`).toBeLessThanOrEqual(28);
   });
 
   it("行、分区和页面的 desc 不许复述标题", () => {

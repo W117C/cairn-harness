@@ -159,7 +159,7 @@ export function IntegrationInput({ label, value, onChange, placeholder, options,
   multiline?: boolean;
 }): React.JSX.Element {
   const id = useId();
-  const attrs = { id, value, "aria-describedby": hint ? id + "-hint" : undefined };
+  const attrs = { id, value, title: hint, "aria-describedby": hint ? id + "-hint" : undefined };
   return (
     <div className="integrations-field">
       <label htmlFor={id}>{label}</label>
@@ -171,7 +171,7 @@ export function IntegrationInput({ label, value, onChange, placeholder, options,
         : <input {...attrs} type="text" spellCheck={false} placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)} />}
       </Field>
-      {hint && <small id={id + "-hint"}>{hint}</small>}
+      {hint && <small id={id + "-hint"} className="integrations-hint-sr">{hint}</small>}
     </div>
   );
 }

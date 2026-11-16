@@ -227,3 +227,18 @@ body[data-dsh-claude-style] .integrations code {
   .integrations-item-icon { flex-basis: 28px; min-height: 28px; }
   .integrations-item .ss-badge { padding-inline: var(--space-xs); }
 }
+
+/* 格式提示收敛到 hover（控件 title）+ 读屏（aria-describedby 仍指向这条）：
+   不常驻一行小字（R4「让布局说话」B 档）。视觉隐藏，但读屏与无障碍描述不丢。 */
+.integrations-hint-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

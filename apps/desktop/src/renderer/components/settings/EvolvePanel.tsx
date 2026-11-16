@@ -263,7 +263,7 @@ function EvolveReportBody(props: {
         <SettingsRow label={STR.evolve.kindRow}>
           <CountChips items={countEntries(playbook.byKind).map(([key, value]) => ({ key: KIND_LABEL[key] ?? key, value }))} />
         </SettingsRow>
-        <SettingsRow label={STR.evolve.attentionLabel} desc={STR.evolve.attentionDesc}>
+        <SettingsRow label={STR.evolve.attentionLabel}>
           <CountChips items={[
             { key: STR.evolve.chipConflict, value: playbook.conflicts },
             { key: STR.evolve.chipExpired, value: playbook.expired },
@@ -392,7 +392,7 @@ function EvolveReportBody(props: {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={STR.evolve.nudgesTitle} hint={STR.evolve.hintEpisode}>
+      <SettingsSection title={STR.evolve.nudgesTitle}>
         <SettingsRow label={STR.evolve.nudgesLabel.replace("{e}", String(report.nudges.episodes)).replace("{n}", String(report.nudges.ids))}>
           <Badge tone={report.nudges.episodes === 0 ? "neutral" : "ok"}>
             {report.nudges.episodes === 0 ? STR.evolve.noHit : STR.evolve.hasHit}
@@ -445,7 +445,7 @@ function EvolveReportBody(props: {
         {report.budget.detail !== null && <p className="sp-note">{report.budget.detail}</p>}
       </SettingsSection>
 
-      <SettingsSection title={STR.evolve.governanceTitle} hint={STR.evolve.hintManualSwitch}>
+      <SettingsSection title={STR.evolve.governanceTitle}>
         <SettingsRow
           label={report.frozen ? STR.evolve.frozenLabel : STR.evolve.unfrozenLabel}
           desc={report.frozen ? STR.evolve.frozenDesc : STR.evolve.unfrozenDesc}

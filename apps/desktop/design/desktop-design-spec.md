@@ -1,3 +1,64 @@
+# 2026-11-16 R4 常驻小字再收敛：复述句删、格式提示收进 hover
+
+承接 R2（A 档删除）/ R3（页头与分区说明）。R4 把裁决推到**行级 desc 的「可推导半句」**与**表单格式 hint**：
+行标签/计数小片已经说清的半句删掉，只留不可推导的那半句（沿用第 866 页口径）；格式说明从常驻一行小字
+收敛到控件 hover（title）+ 读屏（aria-describedby 不丢）。C 档安全/口径句与 D 档测试钉字一律未动。
+
+## A 档删除（同页重复 / 英文术语 / 修饰性 hint）
+
+| 位置 | 改前 | 改后 | 依据 |
+|---|---|---|---|
+| `EvolvePanel` 经验沉淀·需要处理行 | `desc=「冲突、过期、负证据与过门可激活的条目。」` | 删 desc 槽 | A：右侧四枚计数小片（冲突/过期/负证据/可激活）就是这句话，同页重复 |
+| `EvolvePanel` 快环提醒分区 | `hint=「Episode 证据」` | 删 hint 槽 | A：英文术语违反 2026-11-02「界面不再出现 Episode/worker/playbook」裁决；行标签「{e} 场 · {n} 条经验」已是白话版 |
+| `EvolvePanel` 治理分区 | `hint=「人工开关」` | 删 hint 槽 | A：修饰性小字，分区内冻结/解冻按钮自明（沿用 2026-11-04「不再挂修饰徽章」） |
+
+三个串从 `strings-evolve.ts` 一并删除（各仅一处引用）。`settings-evolve.test.tsx` 的「让布局说话」反向钉
+列表追加这三句，防悄悄回来。
+
+## B 档裁剪（行级 desc 只留不可推导半句，第 866 页口径）
+
+| 串 | 删掉的半句（可推导/复述/内部词） | 留下的半句（不可推导） |
+|---|---|---|
+| `advanced.autoMemoryDesc` | 「每轮结束后把可复用的结论写进记忆层」（复述标签，且与标签「会话结束」时机相左） | 「关掉后只在本会话内有效，不跨会话继承。」（数据边界） |
+| `advanced.impactAnalysisDesc` | 「改完一个文件后告诉模型『谁调用了它』…」（复述标签「写入后提示跨文件波及」） | 「每次写入多一次扫描。」（成本） |
+| `advanced.promptCacheDesc` | 「给长上下文的固定段打缓存标记，命中后更便宜。」（机制） | 「目前只有 Anthropic 通道吃这个开关。」（生效范围 = 口径，逐字未动） |
+| `advanced.subagentToolsDesc` | 「模型可见 spawn_agent / wait_for_agents / cancel_agents 三把工具」（内部工具名） | 「关掉省上下文，也做不了并行子任务。」（取舍） |
+| `advanced.autoVerifyRepairDesc` | 「验证拍出代码红时再要一轮模型修复、修完重验（上限一次）」（复述标签「验证红了自动返修一轮」） | 「每次红多付一轮模型请求；需要上面的收束闸开着。」（成本 + 依赖） |
+| `advanced.scheduleCapDesc` | 「与 worker 并发上限独立计数」（内部词 worker，界面无此设置） | 「1-8；改小不影响正在跑的，只约束之后派发的。」（取值域 + 行为边界） |
+| `migration.pickDesc` | 「预览后可勾选要保存到 Cairn 的条目」（流程，预览区勾选框自明） | 「所选文件会在本机读取。」（本地处理 = 隐私口径） |
+
+## B 档收敛（表单格式 hint → hover + 读屏）
+
+`IntegrationInput` 的 `hint` 原先渲染成常驻 `<small>`。改为：控件 `title={hint}`（hover 可见）+
+`<small className="integrations-hint-sr">`（视觉隐藏，`aria-describedby` 仍指向它，读屏不丢）。
+覆盖 `mcp.argsHint / headersHint / envHint / toolsHint`、`hooks.matcherHint / execHint`——全是格式说明，
+无 C 档。新增 `.integrations-hint-sr` 视觉隐藏规则（integrations.css）。placeholder 里的格式示例照旧。
+
+## 保留（C / D，逐字未动）
+
+- C：`maxBudgetUsdDesc` / `budgetPriceDesc`（0 值含义）、`manifestDesc`（留空含义 + 未知来源警告）、
+  `lspServersDesc`（只读——不起进程、不改授权）、`keepExistingDesc`（保留已有指令/同名 MCP）、
+  `autoVerifyDesc`（验证闸行为 + 「可能把红交付出去」风险披露）、`migration.infoBanner`（秘密检查）。
+- D（测试钉字，且是上一轮刻意留下的「不可推导半句」）：「改动需重启窗口」「点击通知回到该会话」
+  （settings-sections.test 第 866 页注释明确保留）、「无 holdout 不晋升」（settings-evolve.test）。
+- 数据读数 desc（`experimentDesc` / `injectDesc`）与 evolve 状态 hint（冻结中 / 人工确认后生效 等）照旧。
+- `Stream` 的 `data-hint` 本就是 hover tooltip，非「常驻小字」，不在本轮范围。
+- `PluginsPane` 空态 desc 是该页**唯一**安装引导（非第二句），保留。
+
+## 棘轮
+
+设置面 `desc=` 总量 29 → 28（删 attentionDesc 一条）。`design-minimal.test.tsx` 条数帽 **36 → 28**
+（R2 47→36、R3→29、R4→28），只准调低；成对 label+desc 样本仍 6（≥6 下限不破）。
+
+## 证据
+
+- `pnpm --filter cairn-desktop run typecheck`：0 报错。
+- `vitest run`：**331 文件 / 2277 通过 / 19 跳过**（与 R3 基线一致）。首跑有 2 支 Electron 冷启动
+  偶发失败（browser-frame-gate / desktop-review-batch 原生宿主），单跑与全量复跑均绿——环境抖动，非本轮改动。
+- `desktop-boundary-check`：绿（src 无反向依赖、无 UI import）。
+- `design-audit.cjs`：**41 张 / 41 unique / 0 miss / 0 page error**，产物 `outputs/design-r4-after/`（本地证据，未入库）。
+- `design-copy-audit.ts`：文案位 **78 → 75**（候选 57 → 54）。
+
 # 2026-11-16 R3 页头与分区说明：同一件事只说一次
 
 承接同日 R2（A 档删除）。R3 把裁决推到 B 档与页头结构：**页头不再有一句"这个页面是做什么的"**，分区标题不再附一句重念标题的说明，事实类信息并进标题行做元信息块。
