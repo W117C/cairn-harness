@@ -91,14 +91,17 @@ export function IntegrationFeedback({ error, notice }: { error: string | null; n
   </>;
 }
 
+/* 2026-11-16（R3）：工具条的 description 变成可选。分区标题已经说明这是什么，
+   再补一句「连接本地程序或远程服务…」只是把标题换个说法重念一遍。
+   需要留下的口径（安全/数据行为）写在条目自身或行内说明里，不靠这里概括。 */
 export function IntegrationToolbar({ title, description, headingRef, children }: {
-  title: string; description: string; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
+  title: string; description?: string; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
 }): React.JSX.Element {
   return (
     <header className="integrations-toolbar">
       <div>
         <h2 tabIndex={-1} ref={headingRef}>{title}</h2>
-        <p>{description}</p>
+        {description !== undefined && <p>{description}</p>}
       </div>
       {children}
     </header>

@@ -385,11 +385,12 @@ export function CustomProviderForm(props: {
   return (
     <section className="ap-sec">
       <div className="cp-intro">
-        <p className="cp-intro-line">
-          {(props.editing === null || props.editing === undefined)
-            ? "填写接口地址和 API Key，获取模型后勾选保存。"
-            : `编辑「${props.editing.label}」：改完重新「获取模型」勾选保存（同名覆盖，输入框的模型选择不受影响）。`}
-        </p>
+        {/* 2026-11-16（R3）：新建态的「填写接口地址和 API Key，获取模型后勾选保存。」
+            是下面 1/2/3 编号行与按钮的复述——删掉，编号行自己就是流程。
+            编辑态那句留着：它说的是「同名覆盖、不影响输入框已有选择」这条数据口径（C 档）。 */}
+        {props.editing !== null && props.editing !== undefined && (
+          <p className="cp-intro-line">{`编辑「${props.editing.label}」：改完重新「获取模型」勾选保存（同名覆盖，输入框的模型选择不受影响）。`}</p>
+        )}
         <details className="ss-help">
           <summary>帮助</summary>
           <div className="ss-help-body">

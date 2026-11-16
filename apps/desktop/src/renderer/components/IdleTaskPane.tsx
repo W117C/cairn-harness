@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FolderOpen } from "lucide-react";
 import type { IdleTask, IdleTaskAction, IdleTaskInput, IdleTaskSnapshot, IdleTaskStatus } from "../../../../../src/main/idle-tasks";
 import { fullTime } from "../memory-view";
 import { PAGE_CONTEXT_ITEMS } from "../navigation";
@@ -87,13 +88,20 @@ export function IdleTaskPane({ tabs, filter, onFilter }: { tabs: React.ReactNode
 
   return (
     <PageFrame title="自动化" titleAccent="工作流" actions={tabs} onRefresh={refresh}
-      filters={PAGE_CONTEXT_ITEMS.automation} activeFilter={filter} onFilter={onFilter}
-      subtitle="电脑保持唤醒、Cairn 保持运行且对话和定时任务均空闲时执行。模型调用按当前服务商规则计费。">
+      filters={PAGE_CONTEXT_ITEMS.automation} activeFilter={filter} onFilter={onFilter}>
       <section className="idle-task-section" aria-label="本地闲时队列">
         <div className="idle-task-heading">
-          <div>
+          {/* 2026-11-16（R3）：工作区原先另起一行写「工作区 /Users/…」。
+              它是一条事实、不是一句解释——现在并进标题行做成一枚静默路径块，
+              有值才出现，长路径靠省略号收，完整路径仍在 hover。 */}
+          <div className="idle-task-headrow">
             <h2>本地闲时队列</h2>
-            {snapshot !== null && <p className="sp-dim" title={snapshot.workspace}>工作区 {snapshot.workspace}</p>}
+            {snapshot !== null && (
+              <span className="idle-task-ws" title={snapshot.workspace}>
+                <FolderOpen size={12} aria-hidden="true" />
+                <span className="idle-task-ws-path">{snapshot.workspace}</span>
+              </span>
+            )}
           </div>
           <button className="mini-btn primary" disabled={snapshot === null || loadError !== null || busy} aria-expanded={creating}
             onClick={() => setCreating(!creating)}>{creating ? "收起表单" : "加入队列"}</button>

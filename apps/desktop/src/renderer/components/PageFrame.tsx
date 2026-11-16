@@ -5,8 +5,10 @@ export interface PageFrameProps {
   title: string;
   /** 标题的暗色尾缀（2026-11-04 自动化页「自动化 工作流」双色调形制）；缺省不渲染。 */
   titleAccent?: string;
-  /** 标题下的一句副标题（暗色说明行）；缺省不渲染。 */
-  subtitle?: string;
+  /* 2026-11-16（R3）：副标题插槽已删除。
+     判据来自四档契约的 A 档：页头那句「这个页面是做什么的」与标题、分区标题、
+     控件自身重复；布局（标题 + 分区 + 控件）已承担解释。要留的口径与安全措辞
+     必须留在所属分区里（C 档），不靠页头一句概括。 */
   search?: {
     label: string;
     value: string;
@@ -33,7 +35,6 @@ export function PageFrame(props: PageFrameProps): React.JSX.Element {
             {props.title}
             {props.titleAccent !== undefined && <span className="page-frame-title-accent"> {props.titleAccent}</span>}
           </h1>
-          {props.subtitle !== undefined && <p className="page-frame-subtitle">{props.subtitle}</p>}
         </div>
         <div className="page-frame-actions">
           {props.actions}

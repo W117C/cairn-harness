@@ -3759,7 +3759,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 /* 双色调标题尾缀 + 副标题（2026-11-04 自动化页形制，对照 ZCode 的「自动化 工作流」）：
    尾缀同字号但暗色不换行；副标题独占一行说明。 */
 .page-frame-title-accent { color: hsl(var(--text-400)); white-space: nowrap; }
-.page-frame-subtitle { margin: 2px 0 0; color: hsl(var(--text-400)); font-size: var(--fs-body-sm); }
 .page-frame-actions { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .page-frame-search {
   width: min(260px, 42vw); height: 32px; padding: 0 var(--space-sm);

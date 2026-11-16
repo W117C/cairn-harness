@@ -297,7 +297,7 @@ export function McpSection(): React.JSX.Element {
             confirmLabel={STR.mcp.probeStart} onClose={() => setConfirm(null)} onConfirm={() => void runProbe(selected)} />}
         </IntegrationSubview>
       ) : <>
-        <IntegrationToolbar headingRef={listTitle} title={STR.mcp.serverList} description={STR.mcp.listDesc}>
+        <IntegrationToolbar headingRef={listTitle} title={STR.mcp.serverList}>
           {servers.length > 0 && <button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit()}>
             <Plus size={15} aria-hidden="true" />{STR.mcp.addServer}
           </button>}
@@ -314,7 +314,6 @@ export function McpSection(): React.JSX.Element {
                   onOpen={() => { if (!store.conflict) store.setError(null); setSelectedName(server.name); }} />
               ))}
             </ul> : config.ok && config.errors.length === 0 && <EmptyState icon={<Plug size={22} />} title={STR.mcp.emptyTitle}
-              desc={STR.mcp.emptyDesc}
               action={<button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit()}><Plus size={15} aria-hidden="true" />{STR.mcp.addServer}</button>} />}
             <IntegrationPath path={config.path} onReload={() => { setProbe(null); void store.load(); }} />
           </>}

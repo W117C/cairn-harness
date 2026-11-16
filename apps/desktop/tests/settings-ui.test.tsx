@@ -51,13 +51,14 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(bare).not.toContain("ss-sec-hint");
   });
 
-  it("页面标题与说明组成独立页头，分组名使用真正的二级标题", () => {
+  it("页面标题自成页头（R3 起无说明行），分组名使用真正的二级标题", () => {
     const h = renderToStaticMarkup(
-      <SettingsPage title="通用" desc="外观、文字与输入习惯。">
+      <SettingsPage title="通用">
         <SettingsSection title="外观"><div /></SettingsSection>
       </SettingsPage>,
     );
-    expect(h).toContain('<header class="ss-head"><h1 class="ss-title">通用</h1><p class="ss-desc">外观、文字与输入习惯。</p></header>');
+    expect(h).toContain('<header class="ss-head"><h1 class="ss-title">通用</h1></header>');
+    expect(h).not.toContain("ss-desc");
     expect(h).toContain('<h2 class="ss-sec-title">外观</h2>');
   });
 
@@ -71,7 +72,10 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(h).toContain('class="ss-sec-title kx-group-title">会话');
     expect(h).toContain('class="ss-sec-title kx-group-title">窗格');
     expect(h).toContain('class="ss-sec-title kx-group-title">视图与输入');
-    expect(h).toContain("完整速查表");
+    // 2026-11-16（R3）：段提示「完整速查表按 ⌘/ 随时调出」删除——这一页渲染的就是完整表，
+    // 提示承诺的是同一份内容的另一处入口。断言改为「页头只有标题、没有提示行」。
+    expect(h).toContain('<div class="ss-sec-head"><h2 class="ss-sec-title">按键一览</h2></div>');
+    expect(h).not.toContain("ss-sec-hint");
     const list = block(styles, ".kx-list");
     expect(list).toContain("repeat(2, minmax(0, 1fr))");
     // 2026-11-02：键帽列改内容自适应（固定 108px 会裁长键位）。
@@ -277,12 +281,13 @@ describe("2026-10-16：控件契约三件（Field / Badge / StatusDot）", () =>
   });
 });
 
-describe("SettingsPage 分区说明（2026-10-21）", () => {
-  it("desc 在位时渲染一行说明；缺省不摆空段落", () => {
-    const withDesc = renderToStaticMarkup(<SettingsPage title="通用" desc="外观、文字与输入习惯。"><div /></SettingsPage>);
-    expect(withDesc).toContain("外观、文字与输入习惯。");
-    const without = renderToStaticMarkup(<SettingsPage title="通用"><div /></SettingsPage>);
-    expect(without).not.toContain("ss-desc");
+describe("SettingsPage 页头只有标题（2026-11-16 R3）", () => {
+  it("不再有说明槽：页头结构固定为 h1 单行", () => {
+    // 2026-10-21 时这里钉的是「desc 在位渲染说明 / 缺省不摆空段落」。
+    // R3 裁决：页头那句「这个页面是做什么的」与标题、分区、控件重复，槽位整个删除。
+    const h = renderToStaticMarkup(<SettingsPage title="通用"><div /></SettingsPage>);
+    expect(h).toContain('<header class="ss-head"><h1 class="ss-title">通用</h1></header>');
+    expect(h).not.toContain("ss-desc");
   });
 });
 

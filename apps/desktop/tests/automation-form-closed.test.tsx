@@ -67,11 +67,15 @@ describe("自动化任务：没点新建，表单不在场", () => {
   });
 });
 
-describe("自动化工作流形制（2026-11-04 业主截图）", () => {
-  it("头部双色调 + 副标题；四张模板卡带排程行；胶囊下拉内容包 Portal", () => {
+describe("自动化工作流形制（2026-11-04 业主截图 / 2026-11-16 R3 页头收敛）", () => {
+  it("头部双色调单行（无副标题）；四张模板卡带排程行；胶囊下拉内容包 Portal", () => {
     const h = renderToStaticMarkup(<AutomationPane snap={SCHED_EMPTY} onError={noop} refresh={noop} />);
     expect(h).toContain('class="page-frame-title">自动化<span class="page-frame-title-accent"> 工作流</span></h1>');
-    expect(h).toContain("按时间自动执行工作流，查看每次运行结果。");
+    /* 2026-11-16（R3，业主裁决「让布局自己说话」）：页头那句
+       「按时间自动执行工作流，查看每次运行结果。」删除——标题 + 分区 + 模板卡已在说同一件事。
+       这条 D 档断言随之改判：从「逐字钉住副标题」改成「页头只出一行，副标题元素不在场」。
+       断言没有变弱（同一条渲染里既要求标题形制在、又要求副标题元素不在）；改的是被钉的契约本身。 */
+    expect(h).not.toContain("page-frame-subtitle");
     expect(h).toMatch(/aria-pressed="true">定时任务<\/button>/);
     expect(h).toMatch(/aria-pressed="false">闲时队列<\/button>/);
     for (const name of ["晨会动态", "风险扫描", "发布简报", "文档同步检查"]) expect(h).toContain(name);

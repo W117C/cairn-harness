@@ -252,7 +252,7 @@ export function HooksSection(): React.JSX.Element {
             danger confirmLabel={STR.hooks.deleteHook} onClose={() => setConfirm(false)} onConfirm={() => void remove(selected)} />}
         </IntegrationSubview>
       ) : <>
-        <IntegrationToolbar headingRef={listTitle} title={STR.hooks.hookList} description={STR.hooks.listDesc}>
+        <IntegrationToolbar headingRef={listTitle} title={STR.hooks.hookList}>
           {rows.length > 0 && <button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit(null)}>
             <Plus size={15} aria-hidden="true" />{STR.hooks.addHook}
           </button>}
@@ -268,7 +268,6 @@ export function HooksSection(): React.JSX.Element {
                   onOpen={() => { if (!store.conflict) store.setError(null); setTarget(row); }} />
               ))}
             </ul> : config.ok && config.errors.length === 0 && <EmptyState icon={<Webhook size={22} />} title={STR.hooks.emptyTitle}
-              desc={STR.hooks.emptyDesc}
               action={<button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit(null)}><Plus size={15} aria-hidden="true" />{STR.hooks.addHook}</button>} />}
             <IntegrationPath path={config.path} onReload={() => void store.load()} />
           </>}

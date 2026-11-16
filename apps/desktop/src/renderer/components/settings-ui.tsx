@@ -2,12 +2,13 @@
 // 设置页的紧凑布局在 settings-refinement.css 中，并限定于 .sp-page。
 import type { ReactNode } from "react";
 
-export function SettingsPage(props: { title: string; desc?: string; children: ReactNode }): React.JSX.Element {
+export function SettingsPage(props: { title: string; children: ReactNode }): React.JSX.Element {
+  // 2026-11-16（R3）：页头只剩标题。该槽最后一次使用是「个人化」页那句
+  // 「设定后续对话和自动化运行的回复风格与工作习惯。」——它把页面标题换个说法重念一遍，
+  // 页里那一块输入本身就是答案。需要留的口径都写在所属分区（C 档）。
   return (
     <div className="ss-page">
-      <header className="ss-head"><h1 className="ss-title">{props.title}</h1>
-        {props.desc !== undefined && <p className="ss-desc">{props.desc}</p>}
-      </header>
+      <header className="ss-head"><h1 className="ss-title">{props.title}</h1></header>
       <div className="ss-content">{props.children}</div>
     </div>
   );

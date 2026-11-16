@@ -48,6 +48,15 @@
 .idle-task-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-sm); }
 .idle-task-heading h2 { margin: 0; font-size: var(--fs-body-lg); }
 .idle-task-heading p { margin: var(--space-xs) 0 0; overflow-wrap: anywhere; }
+/* R3：工作区路径并进标题行——同一行内垂直对齐，长路径省略，不再单占一行小字。 */
+.idle-task-headrow { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; flex-wrap: wrap; }
+.idle-task-ws {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 46ch;
+  padding: 1px 6px; border-radius: var(--radius-xs);
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
+  color: hsl(var(--text-400)); font-size: var(--fs-caption-xs); line-height: 1.5;
+}
+.idle-task-ws-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
 .idle-task-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--hairline); }
 .idle-task-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
 .idle-task-row details { flex: 1 1 200px; min-width: 0; }

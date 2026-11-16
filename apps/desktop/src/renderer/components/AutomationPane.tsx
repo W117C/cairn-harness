@@ -344,7 +344,6 @@ export function AutomationPane(props: {
       <PageFrame
         title="自动化"
         titleAccent="工作流"
-        subtitle="按时间自动执行工作流，查看每次运行结果。"
         actions={tabs}
         search={{ label: "搜索任务", value: query, onChange: setQuery }}
         onRefresh={props.refresh}
@@ -395,7 +394,6 @@ export function AutomationPane(props: {
     <PageFrame
       title="自动化"
       titleAccent="工作流"
-      subtitle="按时间自动执行工作流，查看每次运行结果。"
       actions={tabs}
       search={{ label: "搜索任务", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
