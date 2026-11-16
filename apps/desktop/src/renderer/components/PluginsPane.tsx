@@ -129,7 +129,7 @@ export function PluginsPane(props: {
             <section className="ap-sec">
               <h3>技能（{String(selected.skills?.length ?? 0)}）</h3>
               {(selected.skills ?? []).length === 0
-                ? <div className="ap-empty">该插件没有技能条目</div>
+                ? null
                 : (selected.skills ?? []).map((sk) => (
                   <div key={sk.invoke} className="plugin-skill">
                     <div className="ap-li">
@@ -149,7 +149,7 @@ export function PluginsPane(props: {
             <section className="ap-sec">
               <h3>命令（{String(selected.commands?.length ?? 0)}）</h3>
               {(selected.commands ?? []).length === 0
-                ? <div className="ap-empty">该插件没有命令条目</div>
+                ? null
                 : (selected.commands ?? []).map((c) => (
                   <div key={c.invoke} className="ap-li"><span className="kind mono-k">{c.invoke}</span><span className="p">{c.description}</span>{props.onInvoke !== undefined && <button className="mini-btn" onClick={() => { props.onInvoke?.(c.invoke); }}>{STR.pluginSurface.fill}</button>}</div>
                 ))}
@@ -157,7 +157,7 @@ export function PluginsPane(props: {
             <section className="ap-sec">
               <h3>配置（{String(selected.userConfig?.length ?? 0)}）</h3>
               {(selected.userConfig ?? []).length === 0
-                ? <div className="ap-empty">该插件没有声明 userConfig</div>
+                ? null
                 : (selected.userConfig ?? []).map((f) => {
                   const key = selected.name + "::" + f.key;
                   return (
@@ -227,8 +227,7 @@ export function PluginsPane(props: {
               </section>
             )}
             <section className="ap-sec">
-              <h3>该插件 MCP</h3>
-              {plugins.mcpServers.filter((m) => m.plugin === selected.name).length === 0 && <div className="ap-empty">无 MCP 服务</div>}
+              <h3>该插件 MCP（{String(plugins.mcpServers.filter((m) => m.plugin === selected.name).length)}）</h3>
               {plugins.mcpServers.filter((m) => m.plugin === selected.name).map((m) => {
                 const key = selected.name + "/" + m.server;
                 const toolPrefix = "mcp__plugin_" + selected.name + "_" + m.server + "__";

@@ -185,7 +185,6 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
             </div>
           ) : (
             <div className="kv">
-              <span className="k">摘要</span>
               <pre>{r.summary}</pre>
             </div>
           )}
@@ -218,7 +217,6 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
             图标按 kind 选——可预览的页面给「眼睛」，图片给「图」，其余给「源码」。 */}
         {r.artifact !== undefined && props.onOpenArtifact !== undefined && (
           <div className="kv">
-            <span className="k">产物</span>
             <div className="artifact-actions">
               <button className="mini-btn" onClick={() => props.onOpenArtifact!(r.artifact!)}>
                 {r.artifact.kind === "html" || r.artifact.kind === "svg"
@@ -434,10 +432,7 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
           {props.thinking !== undefined && props.thinking !== "" ? (
             <div className="think-text"><Markdown text={props.thinking} {...(props.onCopyText !== undefined ? { onCopy: props.onCopyText } : {})} /></div>
           ) : (
-            <>
-              正在思考（可以调档位；这家没吐思考正文时这里就是空的）。
-              <span className="off-note">思考与正文分开落事件，不把推理内容混进转录。</span>
-            </>
+            <>正在思考（可以调档位；这家没吐思考正文时这里就是空的）。</>
           )}
         </div>
       </div>
@@ -562,7 +557,7 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
             <button
               className="row-action"
               aria-label={`还原第 ${String(r.round)} 轮改动过的文件`}
-              data-hint="还原：把这一轮改过的文件还原"
+              data-hint="还原这轮改动过的文件"
               onClick={() => actions.onRevertTurn?.(r.round)}
             ><History size={12} /></button>
           )}

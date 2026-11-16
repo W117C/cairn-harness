@@ -476,7 +476,7 @@ function BrowserPane(props: {
             >忘记全部已授权站点</DropdownMenu.Item>
             <DropdownMenu.Separator className="menu-sep" />
             <DropdownMenu.Item className="menu-item" disabled>
-              <span className="menu-note">清除只及本窗格的独立 profile（persist:cairn-browser），不动你的个人浏览器</span>
+              <span className="menu-note">清除只及本窗格的独立浏览数据，不动你的个人浏览器</span>
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
@@ -652,7 +652,7 @@ function TerminalPane(): React.JSX.Element {
 function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
   const plans = projectPlans(props.events);
   if (plans.length === 0) {
-    return <div className="pane-empty">本会话还没有提交过方案。<br />模型提请计划后会在审核后留档在这里。</div>;
+    return <div className="pane-empty">本会话还没有提交过方案。</div>;
   }
   const stateWord = (s: string): string => (s === "approved" ? "已批准" : s === "rejected" ? "已拒绝" : "待决");
   const stateCls = (s: string): string => (s === "approved" ? "ok" : s === "rejected" ? "bad" : "warn");

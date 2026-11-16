@@ -111,7 +111,7 @@ export function SkillsPane(props: {
           <Drawer key={selected.invoke} title={selected.invoke} sub={selected.description} onClose={() => setSel(null)}>
             <section className="ap-sec">
               <h3>来源</h3>
-              <div className="ap-kv">独立技能（loose）· 信任态 {selected.trust}</div>
+              <div className="ap-kv">信任态 {selected.trust}</div>
               <Switch
                 label="信任该技能"
                 checked={selected.trust === "trusted"}
@@ -148,7 +148,6 @@ export function SkillsPane(props: {
           </Drawer>
         )}
       </div>
-      <div className="ap-note">在输入框输入技能名即可调用。</div>
     </PageFrame>
   );
 }
