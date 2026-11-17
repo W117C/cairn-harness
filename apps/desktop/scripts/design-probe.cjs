@@ -13,7 +13,7 @@ const { join, resolve } = require("node:path");
 
 const SCRIPTS = __dirname;
 const ROOT = resolve(SCRIPTS, "..");
-const OUT = process.env.CAIRN_DESIGN_PROBE_OUT ?? resolve(ROOT, "..", "..", "outputs", "design-probe-20261117");
+const OUT = process.env.CAIRN_DESIGN_PROBE_OUT ?? resolve(ROOT, "outputs", "design-probe-2026-11-17");
 const RENDERER_ENTRY = resolve(ROOT, "dist", "index.html");
 mkdirSync(OUT, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "cairn-design-probe-"));
@@ -313,6 +313,9 @@ async function main() {
   win.setContentSize(1440, 900); await pause(600);
 
   writeFileSync(join(OUT, "probe.json"), JSON.stringify({ version, surfaces: results }, null, 2) + "\n");
+  // 紧凑摘要（入库面）：每面计数/字号/布局；原始 probe.json 只作本机取证，不入库。
+  const summary = { version, surfaces: results.map((s) => ({ name: s.name, viewport: [s.vw, s.vh], texts: s.textCount, fonts: s.fonts, contrastFailures: s.contrastCount, smallTargets: s.smallTargets.length, overflow: s.overflow.length, cards: s.cardsCount, accents: s.accentsCount, layout: s.layout })) };
+  writeFileSync(join(OUT, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
   console.log("[probe] done", results.length, "surfaces ->", OUT);
   app.exit(0);
 }

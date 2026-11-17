@@ -1,0 +1,252 @@
+{
+  "version": 79,
+  "protocolShots": [
+    {
+      "name": "01-home",
+      "bytes": 75552,
+      "sha256": "d5a1a93ba219b5ea"
+    },
+    {
+      "name": "02-session",
+      "bytes": 110830,
+      "sha256": "5e7b24ef1f6e0560"
+    },
+    {
+      "name": "03-inspector-changes",
+      "bytes": 117236,
+      "sha256": "b11725ba80b899a6"
+    },
+    {
+      "name": "04-inspector-plan",
+      "bytes": 130753,
+      "sha256": "4b61a461685fd2ae"
+    },
+    {
+      "name": "05-inspector-timeline",
+      "bytes": 151647,
+      "sha256": "28909293ef4331c0"
+    },
+    {
+      "name": "06-settings",
+      "bytes": 50859,
+      "sha256": "8112f1bbaa3a4d73"
+    },
+    {
+      "name": "07-settings-general",
+      "bytes": 31721,
+      "sha256": "1c4a41a84e10fdc0"
+    },
+    {
+      "name": "08-settings-provider",
+      "bytes": 82310,
+      "sha256": "4aa4b25c5e0f9a36"
+    },
+    {
+      "name": "09-settings-personalization",
+      "bytes": 60532,
+      "sha256": "d1c78ca3187648fa"
+    },
+    {
+      "name": "10-settings-subagents",
+      "bytes": 78263,
+      "sha256": "b536508bd9d7800b"
+    },
+    {
+      "name": "11-settings-integrations",
+      "bytes": 59909,
+      "sha256": "e0def0ce6a6e1843"
+    },
+    {
+      "name": "12-settings-hooks",
+      "bytes": 57982,
+      "sha256": "f3631b829fee9711"
+    },
+    {
+      "name": "13-settings-network",
+      "bytes": 64022,
+      "sha256": "5cba9c324a0c7f32"
+    },
+    {
+      "name": "14-settings-usage",
+      "bytes": 92036,
+      "sha256": "6a0a785e2803d559"
+    },
+    {
+      "name": "15-settings-evolve",
+      "bytes": 85720,
+      "sha256": "a73c56c61e4ff0c4"
+    },
+    {
+      "name": "16-settings-permissions",
+      "bytes": 87401,
+      "sha256": "bd6a2be24b49e5ef"
+    },
+    {
+      "name": "17-settings-advanced",
+      "bytes": 94297,
+      "sha256": "a09c307a4018e602"
+    },
+    {
+      "name": "18-settings-shortcuts",
+      "bytes": 144583,
+      "sha256": "aae02fd99a82204f"
+    },
+    {
+      "name": "19-settings-migration",
+      "bytes": 72128,
+      "sha256": "aa9394e4e0faa4c2"
+    },
+    {
+      "name": "20-settings-about",
+      "bytes": 101309,
+      "sha256": "8fcf963fe87be31f"
+    },
+    {
+      "name": "21-settings-skills",
+      "bytes": 49446,
+      "sha256": "ce086b5e01f662c1"
+    },
+    {
+      "name": "22-settings-worktrees",
+      "bytes": 45764,
+      "sha256": "84da79afd0d4a5f9"
+    },
+    {
+      "name": "23-settings-team",
+      "bytes": 99691,
+      "sha256": "84de23bc9331e83b"
+    },
+    {
+      "name": "23-plugins",
+      "bytes": 48340,
+      "sha256": "79fbcf69754f744f"
+    },
+    {
+      "name": "24-plugins-installed",
+      "bytes": 53975,
+      "sha256": "7c43683325d1b6d1"
+    },
+    {
+      "name": "25-plugins-updates",
+      "bytes": 30677,
+      "sha256": "99c681381e3c850f"
+    },
+    {
+      "name": "27-plugins-detail",
+      "bytes": 72061,
+      "sha256": "1cb814f02894e3fb"
+    },
+    {
+      "name": "28-memory",
+      "bytes": 127314,
+      "sha256": "6f3a12cff1a4e345"
+    },
+    {
+      "name": "29-memory-detail",
+      "bytes": 120033,
+      "sha256": "56d363d343260bf3"
+    },
+    {
+      "name": "30-automation",
+      "bytes": 107651,
+      "sha256": "85fd782cb267fb49"
+    },
+    {
+      "name": "31-automation-idle",
+      "bytes": 45300,
+      "sha256": "7a7bdf95825eec67"
+    },
+    {
+      "name": "32-clarify-card",
+      "bytes": 82186,
+      "sha256": "3d397a9579986f53"
+    },
+    {
+      "name": "33-approval-card",
+      "bytes": 74669,
+      "sha256": "b67ccf0e7ab1c412"
+    },
+    {
+      "name": "34-plan-card",
+      "bytes": 83709,
+      "sha256": "6b7975c6aac649a1"
+    },
+    {
+      "name": "35-dark-home",
+      "bytes": 76316,
+      "sha256": "fbc1606a29e03a76"
+    },
+    {
+      "name": "36-dark-session",
+      "bytes": 112557,
+      "sha256": "92cf283bc2a95add"
+    },
+    {
+      "name": "37-dark-plugins",
+      "bytes": 49584,
+      "sha256": "17f96f664fffd4e3"
+    },
+    {
+      "name": "38-dark-settings",
+      "bytes": 51979,
+      "sha256": "4f934aa85ab63757"
+    },
+    {
+      "name": "39-narrow-880-plugins",
+      "bytes": 40706,
+      "sha256": "8fdc98bc1f0f09ac"
+    },
+    {
+      "name": "40-narrow-880-chat",
+      "bytes": 102842,
+      "sha256": "9e8e47a5d20b3326"
+    },
+    {
+      "name": "41-1120-chat",
+      "bytes": 106998,
+      "sha256": "36ac8c49e56c7387"
+    },
+    {
+      "name": "42-session-1440",
+      "bytes": 110794,
+      "sha256": "81a6e1d335dab7a9"
+    }
+  ],
+  "duplicates": [],
+  "misses": [],
+  "pageErrors": [],
+  "themeChecks": [
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    },
+    {
+      "want": "dark",
+      "got": {
+        "theme": "dark",
+        "mode": "dark",
+        "dark": true
+      }
+    },
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    }
+  ],
+  "summary": {
+    "shots": 42,
+    "unique": 42,
+    "duplicates": 0,
+    "misses": 0,
+    "pageErrors": 0,
+    "themes": "light,dark,light"
+  }
+}

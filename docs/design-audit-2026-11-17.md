@@ -22,10 +22,10 @@ Cairn 自有 tokens → DSH 皮肤（`dsh-claude-style.css`）→ 官方 CDS ada
 - **量化探针**：新增 `apps/desktop/scripts/design-probe.cjs`（真 Electron + 画廊桩，
   离屏 1440×900），逐面读 computed style：字号/字重/行高/颜色/对比度/圆角/阴影/
   背景/边框/内距/控件靶面/横向溢出/裁切/重复文案/强调色落点。
-  产物 `outputs/design-probe-20261117/probe.json` + 33 张 PNG（未入库）。
+  产物 `apps/desktop/outputs/design-probe-2026-11-17/summary.json` + 33 张 PNG（未入库）。
 - **三份只读代码审计**：设置 17 分区、会话与外壳、目的地页/窗格/浮层。
   每条结论带 `file:line`；「刻意 / 漏掉」以注释、判卷名与 git 历史为依据。
-- **截图基线**：`outputs/design-audit-baseline-20261117/` 42 张（改前）。
+- **截图基线**：`apps/desktop/outputs/design-audit-2026-11-17-before/` 42 张（改前）。
 - **边界（诚实登记）**：当前模型不能读图，视觉判断全部来自几何/字号/对比度读数；
   最终「好不好看」仍需业主看真机。截图是版式证据，不代替交互与字体渲染验收。
 
