@@ -33,7 +33,7 @@ export function Drawer(props: { title: string; sub?: string; subTitle?: string; 
     const active = document.activeElement;
     if (drawer === null) return;
     if (active instanceof HTMLElement && !drawer.contains(active) && drawer.parentElement?.contains(active)) openerRef.current = active;
-    drawer.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // v4.1：抽屉改为固定覆盖层（不再是页内第三列）——不再 scrollIntoView 把背后的列表滚走。
     closeRef.current?.focus({ preventScroll: true });
   }, []);
   const close = () => {
@@ -42,7 +42,7 @@ export function Drawer(props: { title: string; sub?: string; subTitle?: string; 
     if (opener?.isConnected && opener.closest("[inert]") === null) opener.focus();
   };
   return (
-    <aside className="ap-drawer" ref={drawerRef} aria-label={`${props.title}详情`} onKeyDown={(event) => {
+    <aside className="ap-drawer" ref={drawerRef} role="dialog" aria-label={`${props.title}详情`} onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || isCompositionEnter(event, null)) return;
       event.preventDefault();
       event.stopPropagation();

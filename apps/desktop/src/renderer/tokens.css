@@ -451,6 +451,9 @@
   /* 2026-11-06 设计体检：门卡与证据块共用抬升表面 / 语义描边；
      审批卡的 risk 通道只换徽标色，不再叠一层自定义暖光。 */
   --shadow-gate: var(--shadow-pop);
+  /* 侧滑详情抽屉（v4.1）：插件与目的地共用一张尺寸/投影表。 */
+  --w-drawer: 440px;
+  --shadow-drawer: -16px 0 36px hsl(60 6% 4% / 12%);
   --gate-surface: hsl(var(--bg-elevated));
   --gate-border: hsl(var(--color-wait) / 45%);
   --gate-accent: hsl(var(--color-wait));

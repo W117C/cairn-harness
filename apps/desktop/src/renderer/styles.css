@@ -553,40 +553,37 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
   background: hsl(var(--bg-200)); font-size: var(--fs-caption-xs); text-align: center;
 }
 
-/* 视图三档 toast（§3.4）：底部一闪 */
-.view-toast {
-  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 90;
-  padding: var(--space-xs) var(--space-md); border-radius: var(--radius-pill);
-  background: hsl(var(--text-000)); color: hsl(var(--bg-100));
-  font-size: var(--fs-caption-sm); box-shadow: var(--shadow-pop);
-  pointer-events: none; animation: rise var(--t-med);
-}
+/* 视图三档提示（§3.4）：v4.1 起不再自绘，统一走 sonner 的底部居中胶囊（见 ToastHost）。 */
 
 /* sonner 提示（2026-10-17）：库缺省 theme=light，应用切暗色后仍会弹白卡。两套主题都
    压到本仓语义色（选择器带 data-sonner-theme，与库同权但更专，覆盖它自带的纯白/纯黑）。
    正文/圆角等仍由 sonner 自绘——只改颜色变量，不改它的 DOM。 */
 /* html 前缀：sonner 的样式是动态注入的 <style>（晚于本文件），同权选择器会被它盖回纯白/纯黑；
    带上类型选择器（0,2,1 > 0,2,0）才能稳赢，且不依赖注入顺序。 */
+/* v4.1：两套 toast 收成一套——底部居中、深色胶囊（Claude/ChatGPT 的反馈形制）。 */
 html [data-sonner-toaster][data-sonner-theme="light"],
 html [data-sonner-toaster][data-sonner-theme="dark"] {
-  --normal-bg: hsl(var(--bg-elevated));
-  --normal-text: hsl(var(--text-000));
-  --normal-border: var(--hairline-strong);
-  --normal-bg-hover: hsl(var(--bg-300));
-  --normal-border-hover: hsl(var(--text-400) / 35%);
-  --success-bg: hsl(var(--bg-elevated));
-  --success-border: hsl(var(--success) / 30%);
-  --success-text: hsl(var(--success));
-  --error-bg: hsl(var(--bg-elevated));
-  --error-border: hsl(var(--color-danger) / 35%);
-  --error-text: hsl(var(--color-danger-ink));
-  --info-bg: hsl(var(--bg-elevated));
-  --info-border: var(--hairline-strong);
-  --info-text: hsl(var(--text-200));
-  --warning-bg: hsl(var(--bg-elevated));
-  --warning-border: hsl(var(--color-risk) / 35%);
-  --warning-text: hsl(var(--color-risk-ink));
+  --normal-bg: hsl(var(--text-000));
+  --normal-text: hsl(var(--bg-100));
+  --normal-border: transparent;
+  --normal-bg-hover: hsl(var(--text-000));
+  --normal-border-hover: transparent;
+  --success-bg: hsl(var(--text-000));
+  --success-border: transparent;
+  --success-text: hsl(var(--bg-100));
+  --error-bg: hsl(var(--text-000));
+  --error-border: transparent;
+  --error-text: hsl(var(--role-danger-250));
+  --info-bg: hsl(var(--text-000));
+  --info-border: transparent;
+  --info-text: hsl(var(--bg-100));
+  --warning-bg: hsl(var(--text-000));
+  --warning-border: transparent;
+  --warning-text: hsl(var(--role-warning-250));
+  --border-radius: var(--radius-pill);
 }
+html [data-sonner-toaster] { --width: fit-content; }
+html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; font-size: var(--fs-caption-sm); box-shadow: var(--shadow-pop); }
 
 /* overflow-x 用 clip 而不是 hidden（2026-11-01 真机订正）：hidden 仍然**可被程序滚动**
    ——scrollIntoView 会把两个轴都滚一遍，于是对话列被横向拖走，左缘的字被拦腰切掉。
@@ -3282,7 +3279,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .ap-more { align-self: flex-start; font-size: var(--fs-body-sm); color: hsl(var(--text-400)); padding: 4px 2px; }
 .ap-more:hover { color: hsl(var(--text-000)); }
 .ap-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); align-items: start; }
-.ap-split.has-drawer { grid-template-columns: minmax(0, 1fr) 340px; }
+/* v4.1：详情从「第三列」改为覆盖式右侧抽屉（业主要求与插件详情同一交互）。
+   列表永远是单列；打开详情不再挤压列表宽度。 */
+.ap-split.has-drawer { grid-template-columns: minmax(0, 1fr); }
 .ap-list { display: flex; flex-direction: column; gap: 2px; }
 .ap-group-label {
   margin: 10px 2px 4px;
@@ -3296,6 +3295,23 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 /* 记忆/自动化列表行：34px 左右一行，一屏能扫到十余条；标题与元信息基线对齐。 */
 .ap-item { display: flex; align-items: baseline; gap: var(--space-sm); min-height: 34px; padding: 5px var(--space-sm); border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; }
 .ap-item:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+/* v4.1：记忆页从卡片网格改为行式列表（一屏更多、边框更少）。 */
+.memory-list { display: flex; flex-direction: column; gap: 2px; }
+.memory-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 4px 16px; min-height: 48px; padding: 8px 10px; text-align: left;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  transition: background var(--t-instant), border-color var(--t-instant);
+}
+.memory-row:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.memory-row.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); border-color: var(--hairline-strong); }
+.memory-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.memory-row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.memory-row-title .nm { font-size: var(--fs-body-md); font-weight: var(--fw-semibold); color: hsl(var(--text-000)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-row-body { font-size: var(--fs-body-sm); color: hsl(var(--text-400)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-row-body .md-inline, .memory-row-body > span { overflow: hidden; text-overflow: ellipsis; }
+.memory-row-meta { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.memory-list-label { padding: 10px 10px 2px; }
 .ap-item.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); border-color: var(--hairline-strong); }
 /* H（2026-10-16 记忆页重做）：名称单行省略（原 flex:none 过长时把后面的元信息挤到只剩几像素），
    sub 吃余量、类型标签固定不缩——「名称单行省略、类型标签固定」的落点。 */
@@ -3356,8 +3372,17 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 }
 .at-template-schedule { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
 .ap-note { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); padding-top: var(--space-xs); }
-.ap-drawer { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - var(--h-titlebar) - var(--space-lg)); scroll-margin-bottom: var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
-.ap-drawer-head { display: flex; flex: none; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--hairline); }
+/* v4.1：与 .plugin-sheet 同一张表——固定右侧、标题栏之下、440 宽、无圆角、左边线 + 投影。 */
+.ap-drawer {
+  position: fixed; top: var(--h-titlebar); right: 0; bottom: 0; z-index: 90;
+  width: min(var(--w-drawer), calc(100vw - 48px));
+  display: flex; flex-direction: column; max-height: none;
+  border-left: 1px solid var(--hairline-strong);
+  background: hsl(var(--bg-000)); box-shadow: var(--shadow-drawer);
+  animation: drawer-in var(--t-fast) var(--ease-out);
+}
+@keyframes drawer-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.ap-drawer-head { display: flex; flex: none; align-items: center; gap: var(--space-sm); min-height: 56px; padding: 12px 16px; border-bottom: 1px solid var(--hairline); }
 .ap-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--accent-control)); }
 .ap-drawer-head .nm { font-weight: var(--fw-bold); font-size: var(--fs-body-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
@@ -4186,53 +4211,12 @@ html[data-vibrancy="sidebar"] .main { background: hsl(var(--bg-100) / .94); }
 .fp-preview-head .fp-preview-path { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; border-bottom: 0; }
 .fp-readonly { flex: none; padding: 2px var(--space-sm) 2px 0; font-size: var(--fs-caption-2xs); color: hsl(var(--text-400)); }
 
-/* ---- 记忆页 v2（2026-11-05）：内容前置卡片网格（Mem0/Letta 开源记忆 UI 语言）----
-   卡 = 头（图标 + 主题名 + 层别徽标）+ 正文前两行（hero）+ 卡脚（相对时间 · 大小）。
-   「暂无正文」明说，不摆空壳。 */
-.memory-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 8px;
-  align-content: start;
-  overflow-y: auto;
-  padding: 2px 2px 8px;
-  min-height: 0;
-}
-.memory-grid-label { grid-column: 1 / -1; }
-
-.memory-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  background: hsl(var(--bg-100));
-  cursor: pointer;
-  text-align: left;
-  transition: border-color var(--t-instant), background var(--t-instant);
-}
-.memory-card:hover { border-color: var(--hairline-strong); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
-.memory-card.on { border-color: hsl(var(--accent-brand) / 45%); background: hsl(var(--accent-brand) / 6%); }
-
-.memory-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; color: hsl(var(--text-300)); }
-.memory-card-head .nm {
-  min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold);
-}
+/* v4.1：记忆页从卡片网格改为行式列表；卡片专属规则退场，只留层别徽标。 */
 .memory-layer-pill {
   flex: none; display: inline-flex; align-items: center; height: 17px; padding: 0 7px;
   border-radius: var(--radius-pill); background: hsl(var(--bg-200));
   color: hsl(var(--text-300)); font-size: var(--fs-caption-2xs); line-height: 1;
 }
-.memory-card-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.memory-card-line {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); line-height: 1.5;
-}
-.memory-card-none { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
-.memory-card-foot { color: hsl(var(--text-300)); font-size: var(--fs-caption-2xs); }
 
 /* 自定义接口的「已启用模型」清单（2026-11-05）：mono 名 + 上下文/最大输出两个数值格。 */
 .sp-model-list { display: flex; flex-direction: column; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: hsl(var(--bg-100)); overflow: hidden; margin-top: var(--space-xs); }
@@ -4273,15 +4257,12 @@ html[data-vibrancy="sidebar"] .main { background: hsl(var(--bg-100) / .94); }
 }
 
 /* 目的地页窄结果：少结果不铺双列大空白；插件卡片与页面正文共用 evidence surface。 */
-.plugin-view-body:has(.plugin-state-block) { max-width: 640px; }
 .plugin-view-body:has(.plugin-shelf-rows .plugin-store-card:only-child) .plugin-shelf-rows { grid-template-columns: minmax(0, 1fr); }
-.plugin-state-block,
 .plugin-notice, .plugin-job, .plugin-inline-state, .plugin-cache-banner {
   border-color: var(--evidence-border); background: var(--evidence-surface);
 }
 .plugin-inline-error { border-color: var(--semantic-danger-border); background: var(--semantic-danger-surface); }
 .plugin-tabs button[aria-current="page"]::after { background: hsl(var(--accent-brand-ink)); }
-.plugin-sheet { background: var(--gate-surface); box-shadow: var(--shadow-gate); }
 
 /* 设置三档（v4 单源）：单组 720 / 表格 960 / 少内容紧凑 640；只改内容列宽与卡间节奏。 */
 .sp-body[data-density="table"] > .ss-page,

@@ -3,6 +3,7 @@ import { AlertCircle, ArrowDown, BarChart3, ChevronDown, ClipboardCopy, RefreshC
 import type { UsageLedgerPayload } from "../../../../../../src/main/ipc-protocol";
 import { sumUsageMetrics, usageCsv, usagePeriod, usageTokenLabel, type UsageDay, type UsageMetrics } from "./usage-dashboard-data";
 import { STR } from "../../strings";
+import { EmptyState } from "../settings-ui";
 import "./usage-dashboard.css";
 
 export { usagePeriod, usageTokenLabel } from "./usage-dashboard-data";
@@ -121,7 +122,13 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
       {unknownModel > 0 && <li>{STR.usage.unknownModelRecords.replace("{n}", String(unknownModel))}</li>}
       {missingTokens > 0 && <li>{STR.usage.missingFields.replace("{n}", String(missingTokens))}</li>}
     </ul></details>}
-    {data.totals.usageCount === 0 && <div className="ud-empty"><BarChart3 size={26} aria-hidden="true" /><h2>{STR.usage.emptyTitle}</h2><p>{data.sessions === 0 ? STR.usage.emptyNoSessions : STR.usage.emptyWithSessions}</p></div>}
+    {data.totals.usageCount === 0 && (
+      <EmptyState
+        icon={<BarChart3 size={22} />}
+        title={STR.usage.emptyTitle}
+        desc={data.sessions === 0 ? STR.usage.emptyNoSessions : STR.usage.emptyWithSessions}
+      />
+    )}
     {!analytics || !period ? <p className="ud-notice">{STR.usage.analyticsUnavailable}</p> : <>
       <div className="ud-period-bar"><h2>{STR.usage.overview}</h2><div className="ud-range" role="group" aria-label={STR.usage.rangeAria}>{([7, 30, 90] as const).map((days) => <button key={days} type="button" aria-pressed={range === days} onClick={() => setRange(days)}>{STR.usage.lastDays.replace("{n}", String(days))}</button>)}</div></div>
       <section className="ud-section" aria-labelledby="ud-trend-title"><div className="ud-section-heading"><h3 id="ud-trend-title" title={`${dateLabel(period.days[0]!.day)} — ${dateLabel(period.days[period.days.length - 1]!.day)} · ${analytics.timeZone}`}>{STR.usage.dailyBurn}</h3><div className="ud-chart-legend"><span><i className="ud-input-fill" />{STR.usage.colInput}</span><span><i className="ud-output-fill" />{STR.usage.colOutput}</span></div></div>

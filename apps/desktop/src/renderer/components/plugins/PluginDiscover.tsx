@@ -3,11 +3,12 @@
 // 未安装 → 「安装」胶囊钮（忙时转圈）；已安装 → 启停 Switch + 悬停露出的卸载（走确认弹窗）。
 // 收藏保留（ZCode 没有此物，Cairn 既有功能不丢），同样悬停露出。
 // 判卷锚不动：data-catalog-state / data-plugin-row="discover" / data-plugin-id。
-import { Download, Loader2, Star, Trash2, WifiOff } from "lucide-react";
+import { Download, Loader2, Puzzle, Search, Star, Trash2, WifiOff } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { EmptyState } from "../settings-ui";
 import { Switch } from "../Switch";
 import { PluginMark } from "./PluginMark";
 import { PLUGIN_CATEGORY_LABEL, sourceKindLabel } from "./labels";
@@ -196,21 +197,22 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
         </div>
       )}
       {entries.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>目录为空</strong>
-          <span>先导入本地插件，或换一个有目录的源；安装后能力会列在这里。</span>
-        </div>
+        <EmptyState
+          icon={<Puzzle size={22} />}
+          title="目录为空"
+          desc="先导入本地插件，或换一个有目录的源；安装后能力会列在这里。"
+        />
       ) : props.rows.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>没有匹配的插件</strong>
-          <span>清空搜索或切回「全部能力」再看看。</span>
-          {/* 一键清筛选：此前用户要自己想起三个入口（搜索/分类/精选）各清一遍。 */}
-          <button
+        <EmptyState
+          icon={<Search size={22} />}
+          title="没有匹配的插件"
+          desc="清空搜索或切回「全部能力」再看看。"
+          action={<button
             type="button"
             className="plugin-secondary"
             onClick={() => { props.state.setQuery(""); props.state.setCategory("all"); props.state.setFavoriteOnly(false); }}
-          >清空筛选</button>
-        </div>
+          >清空筛选</button>}
+        />
       ) : props.showShelves && catalog.catalog.shelves.length > 0 ? (
         <>
           {catalog.catalog.shelves.map((shelf) => {

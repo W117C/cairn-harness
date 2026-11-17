@@ -54,9 +54,10 @@ describe("PluginReview", () => {
 });
 
 describe("插件抽屉与标题栏贴合", () => {
-  it("抽屉从 38px 开始，不盖标题栏也不在下面留缝", () => {
+  it("抽屉从标题栏下沿开始，不盖标题栏也不在下面留缝", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/components/plugins/plugins.css", import.meta.url)), "utf8");
-    expect(css).toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*38px/s);
+    // v4.1：38px 收进 --h-titlebar（与 .ap-drawer 同一张表）。
+    expect(css).toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*var\(--h-titlebar\)/s);
     expect(css).not.toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*48px/s);
   });
 });

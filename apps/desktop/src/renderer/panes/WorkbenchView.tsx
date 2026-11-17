@@ -66,6 +66,7 @@ import { DestinationWorkspace } from "./DestinationWorkspace";
 import { WorkbenchOverlays } from "./WorkbenchOverlays";
 import { WorkbenchSidebarHost } from "./WorkbenchSidebarHost";
 import type { PickedElementSignal } from "../picked-element";
+import { toast } from "../toast";
 const AppPageBody = lazy(() => import("../components/AppPage").then((m) => ({ default: m.AppPageBody })));
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
 interface EmptySurface {
@@ -333,6 +334,10 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, emptyData, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
   // 第 1048 页：空屏下半区承接只取真实会话（派生层纯函数，无会话则不渲染）。
   const recentEmptySessions = showEmpty ? pickRecentSessions(sessions, activeWorkspace) : [];
+  // v4.1：视图切换提示并入统一 toast（1600ms 与旧 `.view-toast` 的停留时长一致）。
+  useEffect(() => {
+    if (viewToast !== null) toast(viewToast, { duration: 1600 });
+  }, [viewToast]);
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -937,10 +942,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         </DestinationWorkspace>
         {destination === "chat" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} workspace={activeWorkspace} />}
       </div>
-      {/* 视图三档 toast（§3.4）：Ctrl+O 切换时一闪即走 */}
-      {viewToast !== null && (
-        <div className="view-toast" role="status">{viewToast}</div>
-      )}
+      {/* 视图三档提示（§3.4）：v4.1 起并入 sonner（底部居中胶囊），不再自绘第二个 toast。 */}
       <WorkbenchOverlays
         cheatOpen={cheatOpen}
         closeCheat={closeCheat}

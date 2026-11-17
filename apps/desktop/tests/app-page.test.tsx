@@ -70,7 +70,7 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
     expect(src).toContain('const grouped = filter === "all";');
     expect(src).toContain('{grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (');
     // 2026-11-05 记忆卡重做：组头仍是 ap-group-label（网格跨列 variant 叠加其上）。
-    expect(src).toContain('ap-group-label memory-grid-label');
+    expect(src).toContain('ap-group-label memory-list-label');
     expect(css).toContain(".ap-group-label {");
   });
 
@@ -139,13 +139,13 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
     expect(src).toContain("subTitle={fullTime(selected.modified)}");
   });
 
-  it("H：卡片行顺序 = 名称 / 正文 hero / 卡脚元信息（2026-11-05 内容前置卡重做；层别随卡徽标）", () => {
+  it("H：行顺序 = 名称 / 正文预览 / 元信息（2026-11-17 v4.1 卡片网格 → 行式列表；层别随行徽标）", () => {
     const rowAt = src.indexOf('<span className="nm" title={r.topic.topic}>');
-    const bodyAt = src.indexOf('className="memory-card-body"');
-    const footAt = src.indexOf('className="memory-card-foot"');
+    const bodyAt = src.indexOf('className="memory-row-body"');
+    const metaAt = src.indexOf('className="memory-row-meta"');
     expect(rowAt).toBeGreaterThan(-1);
     expect(bodyAt).toBeGreaterThan(rowAt);
-    expect(footAt).toBeGreaterThan(bodyAt);
+    expect(metaAt).toBeGreaterThan(bodyAt);
     expect(readAppPageSurface()).not.toContain('className="sp-tag">{r.layer === "project"');
   });
 

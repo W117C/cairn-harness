@@ -1,6 +1,6 @@
 // 技能中心页（独立 loose 技能卡片、信任决议与 SKILL.md 正文按需读取）。
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Search } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { PageFrame } from "./PageFrame";
 import { EmptyState } from "./settings-ui";
@@ -89,7 +89,14 @@ export function SkillsPane(props: {
     >
       <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
         <div className="ap-gridcol">
-          {rows.length === 0 && <div className="ap-empty">没有匹配的技能</div>}
+          {rows.length === 0 && (
+            <EmptyState
+              icon={<Search size={22} />}
+              title="没有匹配的技能"
+              desc="换个关键词，或清除筛选。"
+              action={<button className="mini-btn" onClick={() => { setQuery(""); setFilter("all"); }}>清除筛选</button>}
+            />
+          )}
           <div className="ap-grid">
             {shown.map((s) => (
               <PaneCard

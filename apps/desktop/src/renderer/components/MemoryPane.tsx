@@ -1,7 +1,7 @@
 // 记忆系统页（2026-11-05 重做：内容前置卡片网格 —— Mem0/Letta 的开源记忆 UI 语言：
 // 正文前两行直接上卡，元信息退为卡脚；层别徽标随卡走。搜索/筛选/排序/导出/详情抽屉/删除全保留）。
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { BookOpen, Brain } from "lucide-react";
+import { BookOpen, Brain, Search } from "lucide-react";
 import type { MemorySnapshot } from "../../../../../src/main/ipc-protocol";
 import { renderInline } from "../markdown";
 import { bodyLines, fullTime, indexLines, memoryExportMarkdown, memoryRows, memorySemanticGroup, relativeTime } from "../memory-view";
@@ -115,38 +115,47 @@ export function MemoryPane(props: {
       </div>
       <div className="ap-actions-row"><Notice text={notice} /></div>
       <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
-        <div className="memory-grid">
-          {sorted.length === 0 && <div className="ap-empty">没有匹配的主题</div>}
-          {sorted.map((r, index) => (
-            <Fragment key={`${r.layer}:${r.topic.topic}`}>
-              {grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (
-                <div className="ap-group-label memory-grid-label">
-                  {memorySemanticGroup(r.topic)} · {String(sorted.filter((x) => memorySemanticGroup(x.topic) === memorySemanticGroup(r.topic)).length)}
-                </div>
-              )}
-              {/* 内容前置卡（Mem0 语言）：正文前两行直接上卡，元信息退为卡脚——点开才有详情。 */}
-              <button type="button"
-                className={"memory-card" + (sel === `${r.layer}:${r.topic.topic}` ? " on" : "")}
-                aria-label={`查看记忆主题 ${r.topic.topic}`}
-                onClick={() => setSel(`${r.layer}:${r.topic.topic}`)}
-              >
-                <span className="memory-card-head">
-                  <BookOpen size={14} aria-hidden="true" />
-                  <span className="nm" title={r.topic.topic}>{r.topic.topic}</span>
-                  <span className="memory-layer-pill">{r.layer === "project" ? "项目" : "全局"}</span>
-                </span>
-                <span className="memory-card-body">
-                  {r.topic.body.trim() === "" ? <span className="memory-card-none">暂无正文</span>
-                    : bodyLines(r.topic.body).slice(0, 2).map((line, i) => (
-                      <span key={String(i)} className="memory-card-line">{renderInline(line, false, "text")}</span>
-                    ))}
-                </span>
-                <span className="memory-card-foot" title={fullTime(r.topic.modified)}>
-                  {relativeTime(r.topic.modified, now)} · {String(r.topic.bytes)} B
-                </span>
-              </button>
-            </Fragment>
-          ))}
+        <div className="memory-list">
+          {sorted.length === 0 && (
+            <EmptyState
+              icon={<Search size={22} />}
+              title="没有匹配的主题"
+              desc="换个关键词，或清除筛选。"
+              action={<button className="mini-btn" onClick={() => { setQuery(""); setFilter("all"); }}>清除筛选</button>}
+            />
+          )}
+          {sorted.map((r, index) => {
+            const preview = bodyLines(r.topic.body).find((line) => line.trim() !== "") ?? "";
+            return (
+              <Fragment key={`${r.layer}:${r.topic.topic}`}>
+                {grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (
+                  <div className="ap-group-label memory-list-label">
+                    {memorySemanticGroup(r.topic)} · {String(sorted.filter((x) => memorySemanticGroup(x.topic) === memorySemanticGroup(r.topic)).length)}
+                  </div>
+                )}
+                {/* v4.1：卡片网格 → 行式列表（一屏更多、边框更少；详情仍在右侧抽屉）。 */}
+                <button type="button"
+                  className={"memory-row" + (sel === `${r.layer}:${r.topic.topic}` ? " on" : "")}
+                  aria-label={`查看记忆主题 ${r.topic.topic}`}
+                  onClick={() => setSel(`${r.layer}:${r.topic.topic}`)}
+                >
+                  <span className="memory-row-main">
+                    <span className="memory-row-title">
+                      <BookOpen size={14} aria-hidden="true" />
+                      <span className="nm" title={r.topic.topic}>{r.topic.topic}</span>
+                      <span className="memory-layer-pill">{r.layer === "project" ? "项目" : "全局"}</span>
+                    </span>
+                    <span className="memory-row-body">
+                      {preview === "" ? "暂无正文" : renderInline(preview, false, "text")}
+                    </span>
+                  </span>
+                  <span className="memory-row-meta" title={fullTime(r.topic.modified)}>
+                    {relativeTime(r.topic.modified, now)} · {String(r.topic.bytes)} B
+                  </span>
+                </button>
+              </Fragment>
+            );
+          })}
         </div>
         {selected !== null && (
           <Drawer

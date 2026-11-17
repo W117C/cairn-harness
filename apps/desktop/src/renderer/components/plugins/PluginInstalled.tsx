@@ -5,10 +5,12 @@ import {
   Loader2,
   RefreshCw,
   Trash2,
+  Puzzle,
 } from "lucide-react";
 import { pluginUpdateCheckKey, type PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { EmptyState } from "../settings-ui";
 import { Switch } from "../Switch";
 import { PluginMark } from "./PluginMark";
 import { scopeLabelOf, sourceKindLabel } from "./labels";
@@ -137,12 +139,12 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
           ))}
         </div>
       ) : installed.length === 0 && unmanaged.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>还没有插件</strong>
-          <span>到「发现」里挑一个，或用页头的「导入」接入本地插件。</span>
-          {/* 空态给出路：一键切到发现页（此前只有一句灰字）。 */}
-          <button type="button" className="plugin-secondary" onClick={() => { props.state.setView("discover"); }}>去发现</button>
-        </div>
+        <EmptyState
+          icon={<Puzzle size={22} />}
+          title="还没有插件"
+          desc="到「发现」里挑一个，或用页头的「导入」接入本地插件。"
+          action={<button type="button" className="plugin-secondary" onClick={() => { props.state.setView("discover"); }}>去发现</button>}
+        />
       ) : (
         <>
           {installed.length > 0 && (

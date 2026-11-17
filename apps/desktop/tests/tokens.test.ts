@@ -312,11 +312,12 @@ describe("样式层纪律与四态", () => {
     expect(styles).toMatch(/\.tpl-desc\s*\{[^}]*color:\s*hsl\(var\(--text-200\)\);/s);
   });
 
-  it("sonner 提示两主题都吃语义色（暗色不再弹白卡）", () => {
+  it("sonner 提示两主题都吃语义色（v4.1：底部居中深色胶囊，两套 toast 合一）", () => {
     const block = styles.slice(styles.indexOf('[data-sonner-toaster][data-sonner-theme="light"]'));
     expect(block).toContain('data-sonner-theme="dark"');
-    expect(block).toMatch(/--normal-bg:\s*hsl\(var\(--bg-elevated\)\)/);
-    expect(block).toMatch(/--normal-text:\s*hsl\(var\(--text-000\)\)/);
+    expect(block).toMatch(/--normal-bg:\s*hsl\(var\(--text-000\)\)/);
+    expect(block).toMatch(/--normal-text:\s*hsl\(var\(--bg-100\)\)/);
+    expect(block).toContain("--border-radius: var(--radius-pill)");
   });
 
   it("styles.css 零字面色值（hex / rgb 字面量全清）", () => {

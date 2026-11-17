@@ -1,5 +1,6 @@
 type SonnerModule = typeof import("sonner");
 type ToastKind = "default" | "success" | "error";
+export interface ToastOptions { duration?: number }
 
 let modulePromise: Promise<SonnerModule> | null = null;
 let loadedModule: SonnerModule | null = null;
@@ -23,12 +24,16 @@ function loadSonner(): Promise<SonnerModule> {
   return modulePromise;
 }
 
-function show(kind: ToastKind, message: string): void {
+function show(kind: ToastKind, message: string, options?: ToastOptions): void {
   requested = true;
   void loadSonner().then(
     (mod) => {
-      if (kind === "default") mod.toast(message);
-      else mod.toast[kind](message);
+      // 只有带 options 时才传第二参：既有调用点与判卷按单参断言。
+      if (kind === "default") {
+        if (options === undefined) mod.toast(message);
+        else mod.toast(message, options);
+      } else if (options === undefined) mod.toast[kind](message);
+      else mod.toast[kind](message, options);
     },
     (err: unknown) => { console.error("[toast] 提示组件加载失败:", err instanceof Error ? err.message : String(err)); },
   );
@@ -36,10 +41,10 @@ function show(kind: ToastKind, message: string): void {
 
 /** 轻量提示入口：首次调用时才加载 sonner；调用点不依赖返回 id。 */
 export const toast = Object.assign(
-  (message: string): void => { show("default", message); },
+  (message: string, options?: ToastOptions): void => { show("default", message, options); },
   {
-    success: (message: string): void => show("success", message),
-    error: (message: string): void => show("error", message),
+    success: (message: string, options?: ToastOptions): void => show("success", message, options),
+    error: (message: string, options?: ToastOptions): void => show("error", message, options),
   },
 );
 

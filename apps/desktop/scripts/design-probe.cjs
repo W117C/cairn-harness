@@ -158,7 +158,7 @@ const MEASURE = String.raw`(() => {
 
   const rect = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
   const layout = {};
-  for (const sel of [".titlebar", ".side", ".stream", ".composer-card", ".reading", ".ss-page", ".ss-content", ".ss-head", ".ss-title", ".sp-body", ".sp-shell", ".sp-nav", ".ap-body", ".page-frame", ".plugin-store", ".memory-grid", ".automation-page", ".inspector"]) {
+  for (const sel of [".titlebar", ".side", ".stream", ".composer-card", ".reading", ".ss-page", ".ss-content", ".ss-head", ".ss-title", ".sp-body", ".sp-shell", ".sp-nav", ".ap-body", ".page-frame", ".plugin-store", ".memory-list", ".ap-drawer", ".plugin-sheet", ".automation-page", ".inspector"]) {
     const v = rect(sel); if (v) layout[sel] = v;
   }
 
@@ -289,10 +289,14 @@ async function main() {
   await pause(400);
 
   await goto("plugins"); await pause(500); await probe("22-plugins");
+  await clickSel(".plugin-store-main, .plugin-card"); await pause(500); await probe("22b-plugins-detail");
+  await js(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }))`); await pause(300);
   await clickText(".plugin-tabs button", "已安装"); await probe("23-plugins-installed");
   await clickText(".plugin-tabs button", "可更新"); await probe("24-plugins-updates");
   await clickText(".plugin-tabs button", "发现");
   await goto("memory"); await probe("25-memory");
+  await clickSel(".memory-row"); await pause(500); await probe("25b-memory-detail");
+  await js(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }))`); await pause(300);
   await goto("automation"); await probe("26-automation");
   await goto("skills"); await probe("27-skills");
   await goto("worktrees"); await probe("28-worktrees");
