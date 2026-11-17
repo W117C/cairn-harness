@@ -54,10 +54,13 @@ interface RunQueueDeps {
   compactNow: () => void;
   activeIdRef: MutableRefObject<string | null>;
   eventsRef: MutableRefObject<AgentEvent[]>;
+  /** v4.2：用户消息先行回显（真实 user_message 到达后由订阅面 settle）。 */
+  optimisticUser: (sessionId: string, workspace: string | null, text: string, attachments: RunAttachmentReference[]) => void;
+  clearEcho: (sessionId: string, text: string) => void;
 }
 
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, optimisticUser, clearEcho } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -109,6 +112,8 @@ export function useRunQueue(deps: RunQueueDeps) {
         force((n) => n + 1);
         try {
           const thinking = thinkingBySession.current.get(key);
+          // 队列里的消息被真正派发时才回显（入队阶段只进队列条，不冒充已发出）。
+          if ("id" in msg) optimisticUser(sid, runWs, msg.text, msg.attachments);
           const res = (await window.agent.run({
             message: msg.text, mode: modeRef.current, sessionId: sid, model: selections.current.get(key) ?? undefined,
             ...(runWs !== null ? { workspace: runWs } : {}),
@@ -117,6 +122,7 @@ export function useRunQueue(deps: RunQueueDeps) {
           })) as RunResponse & { aborted?: boolean };
           if (res.ok === false && res.accepted === false && "id" in msg && typeof msg.id === "number") {
             // 主进程明确没有接收用户轮才恢复；执行失败已经落了用户消息，重入队会重复派活。
+            clearEcho(sid, msg.text);
             setQueueFor(sid, [{ id: msg.id, text: msg.text, attachments: msg.attachments }, ...(sendQueue.current.get(key) ?? [])], runWs);
           }
           if (firstResponse === null) firstResponse = res;
@@ -134,6 +140,7 @@ export function useRunQueue(deps: RunQueueDeps) {
           return keepGoing;
         }
         catch (err) {
+          if ("id" in msg) clearEcho(sid, msg.text);
           setLastError(`本轮运行失败：${err instanceof Error ? err.message : String(err)}`, sid, runWs);
           return false;
         }
@@ -280,18 +287,22 @@ export function useRunQueue(deps: RunQueueDeps) {
       }
       // 这一轮显式携带来源工作区；迟到的发送不能重写用户后来切到的窗口上下文。
       setPendingSend(false);
+      // 主进程的 user_message 要等预检完才落流；先在渲染层回显这一条，避免「点了发送没反应」。
+      optimisticUser(newId, runWorkspace, text, attachments);
       const firstRes = await runOn(newId, { text, attachments }, runWorkspace);
       // 主进程明确没把这一轮收进日志（accepted === false，例如项目外附件审批被拒/超时）
       // ⇒ Composer 提交时已清空，这里必须把原文与附件还给输入框；队列那条路由 runOn
       // 自己按 id 回队，首条消息没有 id，只能在这里补。`accepted` 缺席 = 未知，不回滚
       // （旧主进程/协议兜底时消息可能已经送达，回滚会变成重复发送）。
       if (firstRes !== null && firstRes.ok === false && firstRes.accepted === false) {
+        clearEcho(newId, text);
         setDraftRestore({ forSession: newId, forWorkspace: runWorkspace, text, attachments, seq: ++draftRestoreSeq.current });
         return "failed";
       }
       return "started";
     }
     catch (err) {
+      if (id !== null) clearEcho(id, text);
       setLastError(`本轮运行失败：${err instanceof Error ? err.message : String(err)}`, id ?? "", noticeWorkspace);
       // 这条消息没能派出去：把原文与附件还给输入框（Composer 提交时已清空）。
       // 只回滚「抛出」这一支——run 返回 {ok:false} 时消息已经送达，回滚会造成重复发送。

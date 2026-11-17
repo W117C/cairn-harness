@@ -18,7 +18,8 @@ import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 //   · 审批/澄清/计划三卡（GateSlot ≤1）、反馈/回滚/复制、主题、协议握手。
 // 本文件只换外壳与布局（蓝本 §3.1 应用外壳）；业务语义不动。
 import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectRecord,RunAttachmentReference,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import { clearPendingEcho, echoAsEvent, settlePendingEcho, visibleEchoes, type PendingEcho } from "./pending-echo";
 import type { StreamActions } from "../stream-actions";
 // 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
@@ -76,10 +77,21 @@ export function useWorkbenchModel() {
   const { sessions, sessionsLoaded, sessionsLoadError, sessionsLoadErrorDetail, sessionsRefreshing, refreshSessions, retrySessions } = useSessionList();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
+  // v4.2：发送后、主进程 user_message 落流前的先行回显（只活在渲染层）。
+  const [pendingEchoes, setPendingEchoes] = useState<PendingEcho[]>([]);
   // 打开会话返回的历史视图（含分叉来源）；新对话尚无快照时为 null。
   const [sessionView, setSessionView] = useState<SessionView | null>(null);
   const eventsRef = useRef(events);
   useLayoutEffect(() => { eventsRef.current = events; }, [events]);
+  const optimisticUser = useCallback((sessionId: string, workspace: string | null, text: string, attachments: RunAttachmentReference[]): void => {
+    setPendingEchoes((prev) => [...prev, { sessionId, workspace, text, attachments, ts: Date.now() }]);
+  }, []);
+  const settleEcho = useCallback((sessionId: string, originKind?: string): void => {
+    setPendingEchoes((prev) => settlePendingEcho(prev, sessionId, originKind));
+  }, []);
+  const clearEcho = useCallback((sessionId: string, text: string): void => {
+    setPendingEchoes((prev) => clearPendingEcho(prev, sessionId, text));
+  }, []);
   // 审批卡按会话键控：卡自带 sessionId 之后（core 侧 v3 协议），按 Map<sessionId, 卡> 存，
   // 只显示**当前会话**那张；归属未知（老载荷/headless）落 "" 键，照旧显示但不参与按会话回答。
   // 必须是 state（不只是 ref）：并发会话各停一张卡时，切到 A 要能把 A 那张重新画出来；
@@ -413,7 +425,7 @@ export function useWorkbenchModel() {
 
   useEmptySurfaceEffects({ showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessionsRef, composerZoneRef, prevEmptyRect });
 
-  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
+  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts, settleEcho });
     const activate = useCallback((id: string | null) => {
     activeIdRef.current = id;
     setActiveId(id);
@@ -781,7 +793,7 @@ export function useWorkbenchModel() {
   // ---- v2.17 运行中可沟通：按会话发送队列 ----
   // 队列语义全在 send-queue.ts（本文件只存表与接线）；表是 Map<sessionId, 队列>，
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
-  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
+  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, optimisticUser, clearEcho });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
   const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, force });
@@ -795,10 +807,12 @@ export function useWorkbenchModel() {
     () => (sessionView === null ? null : mergeViewEvents(sessionView, events)),
     [sessionView, events],
   );
-  const streamEvents = useMemo(
-    () => (referencedEvents === null ? events : referencedEvents.map((entry) => entry.event)),
-    [referencedEvents, events],
-  );
+  const streamEvents = useMemo(() => {
+    if (referencedEvents !== null) return referencedEvents.map((entry) => entry.event);
+    // 先行回显只拼在正常转录路径上；分叉视图有 rowRefs 对齐面，不掺合。
+    const echoes = visibleEchoes(pendingEchoes, activeId, activeWorkspace).map(echoAsEvent);
+    return echoes.length === 0 ? events : [...events, ...echoes];
+  }, [referencedEvents, events, pendingEchoes, activeId, activeWorkspace]);
   const rowRefs = useMemo(
     () => (referencedEvents === null ? null : refsByDisplayIndex(referencedEvents)),
     [referencedEvents],

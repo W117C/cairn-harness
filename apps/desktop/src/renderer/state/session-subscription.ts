@@ -28,6 +28,8 @@ interface SessionSubscriptionDeps {
   setAskBySid: Dispatch<SetStateAction<ReadonlyMap<string, AskPayload>>>;
   waitingByAsk: MutableRefObject<Map<string, string>>;
   waitingCounts: MutableRefObject<Map<string, number>>;
+  /** v4.2：真实 user_message 到达 ⇒ 吃掉同会话最早一枚乐观回显。 */
+  settleEcho: (sessionId: string, originKind?: string) => void;
 }
 
 /** 打开会话的读盘快照还在飞时，只有同一「工作区 + id」的事件能进缓冲。
@@ -43,7 +45,7 @@ export function shouldBufferOpenEvent(input: {
 }
 
 export function useSessionSubscription(deps: SessionSubscriptionDeps) {
-  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
+  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts, settleEcho } = deps;
   // 项目注册表读取（2026-10-30）：失败时侧栏出 notice；外部修好 projects.json 后要能**就地重试**，
   // 不必重启应用。抽成回调供首屏与「重试」共用同一条读法。
   const retryProjects = useCallback(() => {
@@ -115,6 +117,8 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
         if (!terminal && markBackgroundRunning(runningSet.current, statusKey!)) force((n) => n + 1);
         return;
       }
+      // 真实用户消息到了：原位吃掉先行回显，转录里不留两份。
+      if (e.type === "user_message") settleEcho(sid ?? "", (e as { origin?: { kind?: string } }).origin?.kind);
       setEvents((prev) => [...prev, e]);
     });
     const offAsk = window.agent.onAsk((p) => {

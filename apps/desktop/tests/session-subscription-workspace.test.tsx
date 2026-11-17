@@ -50,6 +50,7 @@ function Harness(props: { runtime: Runtime }): React.JSX.Element {
     setAskBySid: setAsks,
     waitingByAsk: props.runtime.waitingByAsk,
     waitingCounts: props.runtime.waitingCounts,
+    settleEcho: vi.fn(),
   });
   return (
     <div>

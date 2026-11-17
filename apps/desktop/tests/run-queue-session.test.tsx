@@ -34,6 +34,7 @@ function harness(sessionId: string | null = "current") {
     refreshSessions: vi.fn(async () => undefined), setDraftRestore: vi.fn(),
     draftRestoreSeq: ref(0), compactNow: vi.fn(),
     eventsRef: ref([{ type: "user_message", content: "original request" }]),
+    optimisticUser: vi.fn(), clearEcho: vi.fn(),
   };
   let actions: ReturnType<typeof useRunQueue>;
   function Probe() { actions = useRunQueue(deps); return null; }
