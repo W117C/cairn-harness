@@ -118,11 +118,13 @@ export function toolStatusOf(row: { pending?: boolean; interrupted?: boolean; ok
 
 /** 工具状态：未返回结果与失败分开，停转后不继续转圈或暗示成功。 */
 function ToolGlyph(props: { pending?: boolean; interrupted?: boolean; ok?: boolean }) {
-  if (props.interrupted) return <span className="glyph interrupted" aria-label="未收到结果"><CircleDashed size={12} /></span>;
+  // 状态字形 16px（v5 / ZCode 移植：原 12）——与工具行的 14px 文字同档，
+  // 字形比文字小两号时读起来是装饰而不是状态。
+  if (props.interrupted) return <span className="glyph interrupted" aria-label="未收到结果"><CircleDashed size={16} /></span>;
   if (props.pending) return <span className="glyph pending" aria-label="执行中"><CairnLoader /></span>;
-  if (props.ok === false) return <span className="glyph failed" aria-label="失败"><AlertTriangle size={12} /></span>;
-  if (props.ok !== true) return <span className="glyph unknown" aria-label="状态未知"><CircleDashed size={12} /></span>;
-  return <span className="glyph ok" aria-label="完成"><Check size={12} /></span>;
+  if (props.ok === false) return <span className="glyph failed" aria-label="失败"><AlertTriangle size={16} /></span>;
+  if (props.ok !== true) return <span className="glyph unknown" aria-label="状态未知"><CircleDashed size={16} /></span>;
+  return <span className="glyph ok" aria-label="完成"><Check size={16} /></span>;
 }
 
 const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
@@ -160,7 +162,7 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
   return (
     <div className={`row tool${open ? " open" : ""}`} data-event-id={String(r.seq + 1)} data-state={state} data-tool-status={state}>
       <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => setOpen(!open)}>
-        <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
+        <span className="chev" aria-hidden="true"><ChevronRight size={16} /></span>
         <ToolGlyph pending={r.pending} interrupted={r.interrupted} ok={r.ok} />
         <span className="tool-kind" aria-hidden="true"><ToolKindGlyph tool={r.tool} /></span>
         {/* 有中文动词的行不再显示原始工具名：同一行先写 run_shell 再写「运行 …」是把一件事
@@ -413,9 +415,10 @@ function SourceTag(props: { at?: EventRef; inherited?: boolean }) {
 }
 
 /** 长用户消息折叠（2026-10-31，R1）：参考库 ChatMessageBubbles 的 collapseThreshold。
- *  首屏按字数保守折叠（SSR 可判），挂载后再用真实高度量一次；只对确实超高的消息摆「展开全文」。 */
+ *  首屏按字数保守折叠（SSR 可判），挂载后再用真实高度量一次；只对确实超高的消息摆「展开全文」。
+ *  2026-11-17 v5 / ZCode 移植：上限 320 → 120（CSS 的 max-height 同值，改一处必须改另一处）。 */
 export const USER_TEXT_COLLAPSE_CHARS = 1200;
-export const USER_TEXT_COLLAPSE_PX = 320;
+export const USER_TEXT_COLLAPSE_PX = 120;
 
 export function UserText(props: { text: string; round: number }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false);
@@ -454,9 +457,23 @@ export function UserText(props: { text: string; round: number }): React.JSX.Elem
   );
 }
 
+/** Bot 来源署名（2026-11-17 · Bot 模式展示契约）。
+ *
+ *  只交代一件事：**这句话是谁、从哪个通道转进来的**。所以是一行小字，不是头像、
+ *  不是成员色、不是「有没有发言权」的 UI——那些都是群聊客户端的语义，
+ *  落进转录会把这句人话重新变成一条 IM 消息。署名与气泡间距 8px（CSS 的 .ur-bot），
+ *  没有 botSource 就整行不渲染（本机消息不署名，一个「我」字都不加）。
+ *  通道文案取自 provider 字面量，不读远端文案（远端改了字也不影响这里）。 */
+function BotSourceTag(props: { source?: { provider: "feishu" | "lark"; senderName: string } }) {
+  if (props.source === undefined) return null;
+  const channel = props.source.provider === "lark" ? "Lark" : "飞书";
+  return <span className="ur-bot">{channel} · {props.source.senderName}</span>;
+}
+
 const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRef, sourceRow, ...r }: Extract<StreamRow, { kind: "user" }> & { actions?: StreamActions; canFold: boolean; flash: boolean; eventRef?: EventRef; sourceRow?: boolean }) {
   return (
   <div className={"row user" + (flash ? " flash" : "")} data-cds="UserMessage" data-state="done" data-author="self" data-event-id={String(r.seq + 1)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})} style={{ scrollMarginTop: 14 }}>
+    <BotSourceTag source={r.botSource} />
     <UserText text={r.text} round={r.round} />
     {/* 第 9 点·轮中插话：这一句是同一轮里补的话，不是新任务。标出来，否则用户会以为
         自己又开了一个任务（而它恰恰**没有**开新轮——见 derived/stream.ts 的轮界分流）。 */}

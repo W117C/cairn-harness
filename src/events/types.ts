@@ -60,7 +60,27 @@ export type UserMessageOrigin = PromoteOrigin | GoalTurnOrigin | SteeringOrigin;
  *  kind 与主进程 RunAttachmentKind 同字面量；事件层不反向依赖 main，故就地声明。 */
 export interface UserMessageAttachment { path: string; kind: "file" | "directory" }
 
-export interface UserMessageEvent { type: "user_message"; content: string; origin?: UserMessageOrigin; skill?: SkillInvocationMeta; attachments?: readonly UserMessageAttachment[] }
+/** Bot 来源（2026-11-17 · Bot 模式展示契约）。
+ *
+ *  一句话：这条 `user_message` 是**某个聊天机器人替人转发进来的**，不是本机键盘敲的。
+ *  为什么在事件上而不是在渲染层猜：来源是事件自身的属性（谁转发的、哪个群转来的），
+ *  渲染层没有第二处能推导它；而它决定的是**这一句在转录里该怎么署名**，
+ *  与消息正文同等事实级。缺席 = 本机会话里人自己打的，既有事件字节不变。
+ *
+ *  只记展示所需的四个字段，不记凭证、不记消息 ID（那是 Bot 接入层的事）。
+ *  `chatId` 是转发来源的那个群/会话（可缺席：私聊转发时没有群）。 */
+export interface BotMessageSource {
+  /** 转发通道：飞书（feishu）与国际版 Lark（lark）文案不同，不能合并成一档。 */
+  provider: "feishu" | "lark";
+  /** 群里那个人的显示名（转录里署给读者看的那一个）。 */
+  senderName: string;
+  /** 群里那个人的稳定 ID（同名不同人时唯一的区分；展示不读它，判卷/审计读）。 */
+  senderId: string;
+  /** 来源群/会话标识；缺席 = 私聊转发。 */
+  chatId?: string;
+}
+
+export interface UserMessageEvent { type: "user_message"; content: string; origin?: UserMessageOrigin; skill?: SkillInvocationMeta; attachments?: readonly UserMessageAttachment[]; botSource?: BotMessageSource }
 export interface AssistantMessageEvent { type: "assistant_message"; content: string }
 /** 流式增量片段：callId 标识同一轮回复，text 为逐字追加的一小段。 */
 export interface AssistantDeltaEvent { type: "assistant_delta"; callId: string; text: string }

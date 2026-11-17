@@ -619,7 +619,12 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 }
 
 /* ── 消息行 ── */
-.row { position: relative; }
+/* 轮间距（v5 / ZCode 移植）：轮内块间距 20px，首行 0（阅读列的 padding-top 已经给了留白）。
+   用户轮自己抬到 56px——「一轮的开头」比「一轮的中间」多一倍半的气，这是 ZCode 会话面的
+   分轮语法：轮与轮靠这段空气分开，不靠分隔线/底色。右侧 stop 变量（--cds-assistant-message-text-stop）
+   仍由各行的 margin-right 单独吃，与这里的 margin-top 互不覆盖。 */
+.row { position: relative; margin-top: var(--turn-gap); }
+.reading > .row:first-child { margin-top: 0; }
 /* 对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u / .u-wrap）：user = 右侧气泡
    （surface-2 底 + hairline 边 + 右下小圆角尾），模型 = 左侧 ✦ 正文（见下方 .row.assistant）——
    两侧落位一眼可分。纯样式层：.row.user / .t 上的 data-round-anchor 等 DOM 锚原样不动。 */
@@ -627,7 +632,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    圆角 14、无描边；消息之间顶距 24px（§二.1）。
    2026-10-17「像 Claude」：气泡由白色 surface 改 bg-300 暖灰——
    白底气泡落在暖米白画布上几乎看不出边界，Claude 的用户气泡是暖灰块。 */
-.row.user { display: grid; justify-items: end; margin: 24px 0 0; }
+.row.user { display: grid; justify-items: end; margin-top: calc(56px * var(--size-scale)); } /* 56：用户轮顶距（ZCode，原 24） */
 /* 用户行的署名条（时间戳 + 操作钮）改为**浮层**：hover/聚焦才现身（2026-10-21 起的设计意图），
    但此前它一直在流里占着 30px ⇒ 每轮对话白吃一格高度，轮与轮之间的档忽大忽小，
    读起来像「散落的几块」而不是「一轮一块」。
@@ -641,22 +646,31 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   display: flex; justify-content: flex-end;
   z-index: 1;
 }
+/* 用户气泡几何（v5 / ZCode 移植，替换 v3「82% 封顶」）：ZCode 的 user bubble 是
+   一条**定宽上限 + 定内距**的气泡——576px 上限（不是按列宽百分比）、圆角 12 四角一致、
+   内距 12×16、14px / 行高 1.5。百分比封顶会让同一条消息在宽窗里越铺越长，
+   而定宽上限读起来始终是「一句话的块」。无边框：底色自己就是边界。 */
 .row.user .t {
-  max-width: 82%;
+  max-width: 576px;
   background: var(--user-bubble-bg);
-  border-radius: var(--radius-composer);
-  padding: 10px 14px;
-  line-height: 1.7;
+  border-radius: var(--radius-lg);
+  padding: 12px 16px;
+  font-size: var(--fs-body-md);
+  line-height: 1.5;
   color: hsl(var(--text-000));
   white-space: pre-wrap; overflow-wrap: anywhere;
+  /* 折叠/展开给一条 300ms 的高度过渡（ZCode bubble 同档）：max-height 变化不再瞬切。 */
+  transition: max-height 300ms var(--ease-out);
 }
-/* 长用户消息折叠（2026-10-31，R1）：参考库 ChatMessageBubbles 的 collapseThreshold。
-   只对实测超过 320px 的消息折叠；遮罩做「下面还有」的软边，展开后全文原样。 */
+/* 长用户消息折叠（2026-10-31 R1；v5 按 ZCode 收到 120px）：上限从 320 收到 120——
+   120px ≈ 四行半正文，正好够认出「这条是什么」，再往下就是整段粘贴的日志了。
+   遮罩从「最后 48px 渐隐」改成 ZCode 的三段硬比例（70% 起渐隐），过期文案在渐隐带里
+   自然消失，展开后全文原样。 */
 .row.user .t[data-collapsed="true"] {
-  max-height: 320px;
+  max-height: 120px;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, black calc(100% - 48px), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 70%, transparent 100%);
 }
 .user-more {
   justify-self: end; margin-top: 4px;
@@ -667,6 +681,10 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 /* 第 9 点·轮中插话的标记：同一条 user 行上的小徽标。用 hairline 与 caption 档（不动色板），
    理由与 .ur-attach 同族——它只是"这句话的来路"，不是新的视觉层级。 */
 .ur-steer { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-xs); vertical-align: baseline; }
+/* Bot 转发署名（2026-11-17 · Bot 模式展示契约）：气泡**上方**一行 12px 的来路，与气泡间距 8px。
+   只有一句话——「飞书 · 张三」；不做头像、不做成员色、不做发言权 UI（那种界面会把这句
+   人话重新变回一条 IM 消息）。无 botSource 时这个元素整个不渲染。 */
+.ur-bot { display: block; margin-bottom: var(--space-sm); font-size: var(--fs-caption-sm); line-height: 1.4; color: hsl(var(--text-400)); }
 .ur-attach { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .ur-attach-chip { display: inline-flex; font: inherit; background: transparent; cursor: pointer; align-items: center; gap: 4px; max-width: 220px; padding: 1px 6px; border: 1px solid var(--hairline); border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-xs); }
 .ur-attach-chip:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); }
@@ -744,10 +762,16 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   z-index: 60;
 }
 
-/* 助手行 = 轨道的一节：标列放品牌标，正文挂在同一条左轨（--rail-gutter）上。
-   顶距仍是 brief §二.1 的 24px（判卷钉住那个字面量）——这一轮把**所有**档统一到 24：
-   行的顶距 24、过程带的顶距 24、过程带的底距 0 ⇒ 段与段之间恒为 24。 */
-.row.assistant { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; margin: 24px var(--cds-assistant-message-text-stop) 0 0; }
+/* 助手行 = 轨道的一节（v5 / ZCode 移植）：**单列**。
+   ZCode 的会话面没有头像、没有品牌标、没有标列——模型的话就是正文本身，左边不留任何
+   装饰位。此前这里是「20px 标列 + 8px 间隙」的两列网格，正文因此比过程带右移 28px；
+   现在列宽 minmax(0,1fr)、gap 0，标（`.spark`）直接 display:none ⇒ 正文、思考带、
+   工具簇、交付卡左缘齐平，同一个左轨（--rail-gutter 已随之为 0）。
+   顶距交给 `.row`（轮内 20px）；右侧那条 fluid stop 仍挂在行自身，一轮一条列。 */
+.row.assistant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-right: var(--cds-assistant-message-text-stop); }
+/* 标位保留在 DOM 里（流式粒子/加载标仍挂在那个 span 上，动效契约与判卷锚不动），
+   只是不再占位——ZCode 的助手行没有这枚标。 */
+.row.assistant > .spark { display: none; }
 /* 2026-11-17（移植设计收敛 R5 C 档）：流式粒子只挂 caret 行——8 粒品牌色微粒 mote-rise
    （升起/横漂/淡出，负延时错峰 ⇒ 一挂载就是 mid-flight）；纯 CSS、只动 transform/opacity、
    will-change 提合成层；历史/等待态没有（判卷钉）。 */
@@ -783,11 +807,15 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    2026-11-01 第 862 页：这条留白原先只吃在 `.t` 的 padding-right 上 ⇒ 同一轮里正文右缘
    比思考带/工具簇/交付卡缩进 56px，右沿锯齿。现在 stop 落在**助手行自身**的 margin-right，
    与那三段同一基准、同一条列（见 .reading 的声明）。 */
-.row.assistant .t { min-width: 0; font-size: var(--fs-body-md); line-height: 1.7; color: hsl(var(--text-000)); }
-.row.assistant .meta { grid-column: 2; justify-self: end; }
+/* 正文 14px / 行高 1.75 / 字距 0.025em（v5 / ZCode 移植）：行高从 1.7 放到 1.75、再加
+   0.025em 字距——中文密排在小字号上是靠这两档读开的。皮肤开启时 CDS 组件层那条
+   prose 档（16 / 1.5）会覆盖这一处，两边的值必须一致（见 cds-components.css 同节）。 */
+.row.assistant .t { min-width: 0; font-size: var(--fs-body-md); line-height: 1.75; letter-spacing: 0.025em; color: hsl(var(--text-000)); }
+/* 单列 ⇒ 署名条回落到正文列（不再 grid-column: 2，那一列已经没有了）。 */
+.row.assistant .meta { justify-self: end; }
 .cursor { display: inline-block; width: 7px; height: 15px; margin-left: 2px; background: hsl(var(--accent-brand)); vertical-align: text-bottom; animation: breathe var(--t-breathe) infinite; }
 
-.row.error-row { display: flex; gap: 8px; align-items: flex-start; margin: 24px var(--cds-assistant-message-text-stop) 0 0; color: hsl(var(--color-danger-ink)); }
+.row.error-row { display: flex; gap: 8px; align-items: flex-start; margin-right: var(--cds-assistant-message-text-stop); color: hsl(var(--color-danger-ink)); }
 /* 错误正文降到正文色（2026-10-22 减法）：此前**整段**错误文案都是危险色，四行散文在阅读面里
    非常跳。失败的标记已经够三重了——左侧红三角、上方「N 次失败」红字摘要、旁边的危险色「重试」钮
    ⇒ 文案本身只是**内容**，不必再整段喊。 */
@@ -809,12 +837,16 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    现形态 = **贴着内容的一行**：无底、悬停才起淡底；耗时紧跟摘要、不再右对齐；
    摘要走正文字体（整段 mono 才是「终端转储」观感的真正来源）。
    层级：摘要（读了什么）= 正文档 · 工具名（read_file）= 标签档 · 耗时 = 元数据档。 */
-.toolcluster { display: flex; flex-direction: column; gap: 1px; margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter); }
+/* v5 / ZCode 移植（工具行）：① 字号 14——原先 12/13 三档并存，工具行是**过程正文**
+   不是 caption 标签；② 裸行：去掉常驻药丸底与描边，悬停才起一层浅底；
+   ③ 连续工具行间距 16（原 gap 1px：1px 让相邻两行读成同一张表的两行）；
+   ④ 展开体距标题 8（原 4），状态签与箭头 16。 */
+.toolcluster { display: flex; flex-direction: column; gap: 16px; margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter); }
 .row.tool { margin: 0; }
 .tool-head {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-  min-height: 28px; padding: 3px 6px; border-radius: var(--radius-xs);
-  color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); text-align: left;
+  min-height: 28px; padding: 3px 6px; border-radius: var(--radius-sm);
+  color: hsl(var(--text-400)); font-size: var(--fs-body-md); text-align: left;
   transition: background var(--t-instant), color var(--t-instant);
 }
 .tool-head:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-200)); }
@@ -900,7 +932,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   50% { opacity: .9; transform: scale(1.008); }
 }
 .row.think:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
-.think-line { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); text-align: left; }
+.think-line { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; color: hsl(var(--text-400)); font-size: var(--fs-body-md); text-align: left; }
 .think-main { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .think-label { color: hsl(var(--text-300)); font-weight: var(--fw-medium); }
 .think-preview { display: -webkit-box; margin-left: 26px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: hsl(var(--text-400)); line-height: 1.55; }
@@ -933,7 +965,8 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
-  margin-left: 26px;
+  /* 导线缩进 8（v5 / ZCode 移植：原 26）——正文由内层的 padding-left 14 再推一格。 */
+  margin-left: 8px;
   transition: grid-template-rows var(--t-think-expand) var(--ease-out), opacity var(--t-fast), visibility 0s var(--ease-linear) var(--t-think-expand);
 }
 .think-body-inner {
@@ -941,9 +974,9 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   overflow: hidden;
   /* 内层不留上下 padding：padding 会参与 0fr 轨道的 min-content，收起时仍占 8px（真机读数）。
      呼吸距离改由正文自身的 padding 承担。 */
-  padding: 0 0 0 10px;
+  padding: 0 0 0 14px;
   border-left: 1px solid var(--hairline-strong);
-  font-size: var(--fs-caption-md);
+  font-size: var(--fs-body-md);
   line-height: 1.75;
   /* 2026-11-03 业主：思考正文原来是 secondary（浅色主题下比正文浅一大截，读起来像禁用态）。
      改成 primary 的 86%：分层还在，但不再"发灰"。 */
@@ -1061,9 +1094,10 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    占位放进 .empty 只会在 hero 自己那 235px 里挪，管不到整屏构图）。 */
 .main[data-empty="true"]::before { content: ""; flex: 1 1 0; min-height: 0; }
 .main[data-empty="true"] .empty {
-  justify-content: flex-end; align-items: flex-start; gap: var(--space-md);
+  /* 中央间距 24（v5 / ZCode 移植：原 12）：问候与 chip 行之间的一档气 */
+  justify-content: flex-end; align-items: flex-start; gap: var(--space-lg);
   width: 100%; max-width: var(--col-max); margin: 0 auto;
-  padding: var(--space-md) 41px var(--space-md);
+  padding: var(--space-md) 0 var(--space-md); /* 左右气沟由下方 --reading-pad-x 单源给 */
 }
 /* hero（2026-10-18 对照 Claude 桌面端；2026-11-01 第 870 页按业主「让布局说话」重定字号）：
    珊瑚星标与问候同一行、衬线显示字。Claude 的「✳ You're here!」就是这个形制；
@@ -1092,11 +1126,15 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    透出来像半透明。抬到 60 后弹层正常盖在 composer 之上。 */
 .empty-chip-row:has(.chip-pop.show) { z-index: 60; }
 .main[data-empty="true"] .composer-card { animation: rise-in var(--t-rise-in-long) var(--t-stagger-composer) both; }
+/* 空态 chip（v5 / ZCode 移植）：高 32、圆角 8、字号 14——从「胶囊 + 13px」收到
+   一枚规整的圆角块。胶囊在 32px 高时两端各有一个几乎看不到的弧，读起来像被截断的按钮；
+   圆角 8 让它的四条边与问候、输入卡的边距语法一致。 */
 .empty-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px var(--space-sm); border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill); background: hsl(var(--bg-000));
-  color: hsl(var(--text-200)); font-size: var(--fs-body-sm);
+  height: calc(32px * var(--size-scale));
+  padding: 0 var(--space-sm); border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm); background: hsl(var(--bg-000));
+  color: hsl(var(--text-200)); font-size: var(--fs-body-md);
 }
 .empty-chip:hover { border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
 .empty-chip .chip-sep { color: hsl(var(--text-400)); }
@@ -1125,7 +1163,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 .chip-foot .add-project-btn { width: 100%; justify-content: flex-start; }
 .empty-below {
   flex: none; width: 100%; max-width: var(--col-max);
-  margin: 0 auto; padding: var(--space-md) 41px 0;
+  margin: 0 auto; padding: var(--space-md) 0 0;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-sm);
 }
 .empty-tail { flex: 2.5 1 0; min-height: var(--space-md); display: flex; flex-direction: column; align-items: center; }
@@ -1520,28 +1558,33 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 .vchip { display: inline-flex; padding: 1px 7px; border-radius: var(--radius-pill); background: hsl(var(--bg-300)); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 
 /* ══ Composer ══════════════════════════════════════════════════════ */
-.zone-composer { max-width: var(--col-max); margin: 0 auto; width: 100%; flex: none; padding: 0 41px var(--space-md); }
+.zone-composer { max-width: var(--col-max); margin: 0 auto; width: 100%; flex: none; padding: 0 0 var(--space-md); }
+/* 输入卡（v5 / ZCode 移植，替换 v3 的 12 圆角 + 1px 描边 + 8px 顶距）：
+   外框 16 圆角、**0.5px** 描边（半像素线在 2x 屏上才是「一条线」而不是「一道边」）、
+   内距 12、块间距 12、双层柔和阴影（1px 贴地 + 18px 大扩散，两层都是 4% 墨）。
+   品牌色不动（发送钮仍是 Cairn 珊瑚）。 */
 .composer-card {
   position: relative;
-  border: 1px solid var(--hairline-strong); border-radius: var(--radius-composer-card);
-  background: hsl(var(--surface-card, var(--bg-000))); box-shadow: var(--shadow-card);
+  border: 0.5px solid var(--hairline-strong); border-radius: var(--radius-composer-card);
+  background: hsl(var(--surface-card, var(--bg-000)));
+  box-shadow: var(--shadow-composer);
   transition: border-color var(--t-instant), box-shadow var(--t-instant);
-  /* 2026-11-05 业主裁「输入框和 DeepSeek harness 一模一样」：顶距 8px、文本行高 36 起步、
-     控制行贴文本 12px、+ 钮/芯片 28px 圆、发送 34px 圆（几何对齐官方 InputBar.module.css）。 */
-  padding-top: var(--space-sm);
+  padding: 12px; /* 内距 12（ZCode p-3）：文本区与控制行共用同一圈气沟 */
 }
-.composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 3px hsl(var(--accent-control) / 12%), var(--shadow-card); }
+.composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 3px hsl(var(--accent-control) / 12%), var(--shadow-composer); }
 .composer-card[data-disabled="true"] { opacity: 0.72; }
-.row2 { position: relative; padding: var(--space-xs) var(--space-md) 0; }
+/* 文本区（v5 / ZCode 移植）：内距归零由卡片的 12 承担；高 40–160、字号 14 / 行高 20px。
+   上限从 min(40svh, 24rem) 收到定值 160（≈8 行）——ZCode 的输入框是**可数的几行**，
+   不是半个窗口；超出的内容由输入框自己内滚，页面构图不动。
+   JS 自增高仍读这里 computed 的 max-height，不另写一个数。 */
+.row2 { position: relative; padding: 0; }
 .row2 textarea {
   width: 100%; border: 0; outline: 0; resize: none; background: transparent;
   padding: 0; /* 显式归零（UA 默认 2px）：镜像层与首行基线对齐不靠猜 */
   font-size: var(--fs-body-md);
-  line-height: 1.5; color: hsl(var(--text-000));
-  /* 2026-10-31（open-claude-ui ChatComposer v2）：最小 44px、最大 min(40svh, 24rem)。
-     JS 自增高仍读这里 computed 的 max-height，不另写一个数。 */
-  max-height: min(40svh, calc(24rem * var(--size-scale)));
-  field-sizing: content; min-height: calc(36px * var(--size-scale));
+  line-height: 20px; color: hsl(var(--text-000));
+  max-height: calc(160px * var(--size-scale));
+  field-sizing: content; min-height: calc(40px * var(--size-scale));
 }
 .row2 textarea::placeholder { color: hsl(var(--text-200)); }
 /* 斜杠命令异色（2026-11-05 业主裁）：textarea 文字透明、镜像层上色——/cmd 品牌色、正文常规色。
@@ -1551,7 +1594,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 .composer-mirror {
   pointer-events: none; user-select: none; align-self: start;
   margin: 0; border: 0; background: transparent; overflow: hidden;
-  font-size: var(--fs-body-md); line-height: 1.5; color: hsl(var(--text-000));
+  font-size: var(--fs-body-md); line-height: 20px; color: hsl(var(--text-000));
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .composer-text-stack > textarea.mirrored { color: transparent; caret-color: hsl(var(--text-000)); }
@@ -1577,11 +1620,14 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 }
 /* 拖放高亮（§3.1）：文件悬在卡片上时 */
 .composer-card[data-dragging="true"] { border-color: hsl(var(--text-400)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+/* 控制行（v5 / ZCode 移植）：与文本区的块间距 12、自身高 28、内距 0
+   （气沟已由卡片的 12 统一给，这里再留一圈会把发送钮推到离边缘 20px）。 */
 .row3 {
   display: flex; flex-wrap: wrap; align-items: center; gap: calc(12px * var(--size-scale));
   justify-content: flex-end;
   min-width: 0; min-height: calc(28px * var(--size-scale));
-  padding: 2px var(--space-sm) var(--space-sm);
+  margin-top: 12px;
+  padding: 0;
 }
 .spacer { flex: 1 1 0; min-width: 0; }
 .attach-btn {
@@ -1699,38 +1745,45 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 .send-btn.queue { width: 32px; height: 32px; background: hsl(var(--bg-000)); border: 1px solid var(--hairline-strong); color: hsl(var(--text-400)); }
 .send-btn.queue:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); opacity: 1; }
 
-.attach-strip { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-sm) var(--space-md) 0; }
-/* 附件磁贴（2026-10-31，移植自 open-claude-ui `AttachmentCard`）：
-   128×96 横贴 + 图标/缩略图 + 文件名 + 大小；删除钮浮在右上。主区点击=打开/定位，路径只进 tooltip。 */
+.attach-strip { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: 0; }
+/* 附件芯片（v5 / ZCode 移植，替换 open-claude-ui 的 128×96 磁贴）：
+   ZCode 的附件是一条 **32px 高的单行芯片**——图标 + 文件名 + 大小 + 删除，圆角 6。
+   磁贴在一行里占 96px 高，三条附件就把输入卡顶高 110px；芯片把它们收成一行，
+   输入卡的高度不再随附件数量线性增长。文件名走省略号（单行），完整路径仍在 tooltip 里。 */
 .attach-chip {
   position: relative;
-  display: flex; flex-direction: column;
-  width: calc(128px * var(--size-scale)); height: calc(96px * var(--size-scale));
-  border: 1px solid var(--hairline); border-radius: var(--radius-md);
-  background: hsl(var(--bg-000)); box-shadow: var(--shadow-card);
-  color: hsl(var(--text-200)); font-size: var(--fs-caption-xs);
-  transition: border-color var(--t-instant), box-shadow var(--t-instant);
+  display: inline-flex; align-items: center;
+  height: calc(32px * var(--size-scale));
+  max-width: calc(240px * var(--size-scale));
+  padding: 0 calc(4px * var(--size-scale)) 0 calc(8px * var(--size-scale));
+  border: 1px solid var(--hairline); border-radius: var(--radius-xs);
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-200)); font-size: var(--fs-body-md);
+  transition: border-color var(--t-instant);
 }
-.attach-chip:hover { border-color: var(--hairline-strong); box-shadow: var(--shadow-pop); }
+.attach-chip:hover { border-color: var(--hairline-strong); }
 .attach-chip .ac-main {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  width: 100%; height: 100%; min-width: 0;
-  padding: calc(10px * var(--size-scale)); color: inherit; font-size: inherit; text-align: left;
+  display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
+  flex: 1 1 auto; min-width: 0; height: 100%;
+  padding: 0; color: inherit; font-size: inherit; text-align: left;
 }
 .attach-chip .ac-main:hover { color: hsl(var(--text-000)); }
 .attach-chip .ac-ico { display: inline-flex; color: hsl(var(--text-400)); flex: none; }
-.attach-chip .ac-thumb { display: block; width: 24px; height: 24px; object-fit: cover; border-radius: var(--radius-xs); }
+.attach-chip .ac-thumb { display: block; width: 20px; height: 20px; object-fit: cover; border-radius: var(--radius-xs); flex: none; }
 .attach-chip .ac-name {
-  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  width: 100%; font-family: var(--mono); line-height: 1.35; overflow-wrap: anywhere;
+  display: block; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: inherit; line-height: 1.35;
 }
-.attach-chip .ac-size { margin-top: auto; color: hsl(var(--text-400)); flex: none; font-size: var(--fs-caption-2xs); }
+.attach-chip .ac-size { margin-top: 0; color: hsl(var(--text-400)); flex: none; font-size: var(--fs-caption-sm); }
 .attach-chip .ac-shield { display: inline-flex; color: hsl(var(--color-risk-ink)); flex: none; }
+/* 删除钮（v5）：芯片只有 32px 高，浮在角上的圆钮会骑到隔壁芯片上 ⇒ 收进芯片内部，
+   变成行尾一枚 20×20 的透明钮（悬停才转危险色）。 */
 .attach-chip .x {
-  position: absolute; top: -4px; right: -4px;
+  position: static;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border-radius: 50%;
-  border: 1px solid var(--hairline-strong); background: hsl(var(--bg-000));
+  width: 20px; height: 20px; border-radius: var(--radius-xs); flex: none;
+  border: 0; background: transparent;
   color: hsl(var(--text-400)); opacity: .72;
   transition: opacity var(--t-instant), color var(--t-instant);
 }
@@ -1919,15 +1972,18 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
 .queue-head .queue-resume { margin-left: auto; font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 .queue-head .queue-retry, .queue-head [role="status"] { color: hsl(var(--text-100)); }
 .queue-items { max-height: min(192px, 26vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* 队列项（v5 / ZCode 移植）：高 40、圆角 12。圆角要求相邻项之间留缝——
+   原来靠 1px 发丝线分隔的「表格行」形态下，12 圆角会在四角切出豁口；
+   现在改成 2px 缝 + 圆角，每一项是一条独立可拖的消息，分隔由空气承担。 */
 .queue-item {
   animation: sp-flash-in var(--t-fast);
   display: flex; align-items: center; gap: 10px;
-  min-height: 44px;
+  min-height: calc(40px * var(--size-scale));
   padding: 7px 10px;
-  border: 0; border-radius: 0;
+  border: 0; border-radius: var(--radius-lg);
   background: hsl(var(--bg-000));
 }
-.queue-item + .queue-item { border-top: 1px solid var(--hairline); }
+.queue-item + .queue-item { border-top: 0; margin-top: 2px; }
 .queue-item:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .queue-item .q-grip { flex: none; display: inline-flex; align-items: center; color: hsl(var(--text-400)); cursor: grab; }
 .queue-item .q-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -4343,7 +4399,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000));
    变量算。断点只改这一个变量。此前断点只收前三处，首页 hero 与起手行仍留 52rem
    ⇒ 1440 窗下输入卡比问候左缘内缩 48px，一屏两条列宽；三张横幅与回到底部也各算一条。 */
 @container (max-width: 1200px) {
-  .main { --col-max: min(46rem, 100%); }
+  /* v5 / ZCode 移植：46rem → 56rem（与 --reading 同档；窄容器里的上限仍是 56rem）。 */
+  .main { --col-max: min(56rem, 100%); }
 }
 @container (max-width: 960px) {
   .main-group > [data-panel].pane-panel { display: none; }
@@ -4417,14 +4474,15 @@ html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card] {
 
 /* ── 2026-11-09 桌面端交互与排版收口（方案 C 顶栏承载层 · 方案 D 正文行高 · 代码/表格流式右缘）──
    1. 方案 C：会话态顶栏补轻底色与底部分隔线，与滚动正文形成承载边界；空屏保持无边画布。
-   2. 方案 D：助手正文行高微调至 1.62，结构化代码块与表格向右对齐输入卡右缘，散文保持阅读流体止点。 */
+   2. 方案 D：结构化代码块与表格向右对齐输入卡右缘，散文保持阅读流体止点。
+      （正文行高 1.62 已在 v5 / ZCode 移植里并回 `.row.assistant .t` 的 1.75——
+       同一属性写在两处就是两个事实源，这里不再留一条覆盖。） */
 .app:has(.main:not([data-empty="true"])) .titlebar {
   background: hsl(var(--bg-200) / 55%);
   border-bottom: 1px solid var(--hairline);
 }
 .tb-center { gap: 8px; }
 .tb-cluster { gap: 4px; }
-.row.assistant .t { line-height: 1.62; }
 .row.assistant .md-code,
 .row.assistant .md-table-wrap {
   margin-right: calc(-1 * var(--cds-assistant-message-text-stop));

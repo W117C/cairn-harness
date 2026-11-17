@@ -75,13 +75,16 @@ describe("暗色分层与文字（2026-10-20 真机还原更正 · 原 2026-10-1
     expect(tokens).toMatch(/--hairline-strong:\s*hsl\(var\(--text-000\) \/ 13%\);/);
   });
 
-  it("用户气泡底按主题取方向（两个主题都是「比画布亮/深一档」，同向）", () => {
+  it("用户气泡底 = 主文字墨的 5%（亮）/ 8%（暗）罩（v5 / ZCode 移植，改钉）", () => {
     const dark = tokens.slice(tokens.search(/\[data-theme="dark"\]\s*\{/));
     const light = tokens.slice(0, tokens.search(/\[data-theme="dark"\]\s*\{/));
-    expect(light).toMatch(/--user-bubble-bg:\s*hsl\(var\(--bg-300\)\);/);
-    // 2026-10-20 更正：暗色与亮色同向——都取「比画布深/亮一档」的 bg-300，
-    // 不再反向取 bg-000（原方向断言建立在「暗色越抬升越暗」这个已被推翻的前提上）。
-    expect(dark).toMatch(/--user-bubble-bg:\s*hsl\(var\(--bg-300\)\);/);
+    // v5 / ZCode 移植：ZCode 的 user bubble 不是一块灰板，而是**当前主题主文字墨的低透明度罩**。
+    // 因此判据从「取哪一档 bg」改成「取 text-000 的哪个透明度」——亮 5% / 暗 8%，
+    // 色相自动跟着主题翻（亮 = 近黑墨，暗 = 暖白墨），不必再维护第二个色值。
+    expect(light).toMatch(/--user-bubble-bg:\s*hsl\(from hsl\(var\(--text-000\)\) h s l \/ 5%\);/);
+    expect(dark).toMatch(/--user-bubble-bg:\s*hsl\(from hsl\(var\(--text-000\)\) h s l \/ 8%\);/);
+    // 反向自证：不许退回「取 bg-300 当气泡底」的老口径（那会让亮暗两档重新分叉成两个色板）。
+    expect(tokens).not.toMatch(/--user-bubble-bg:\s*hsl\(var\(--bg-300\)\);/);
   });
 
   it("主按钮语义：暗色 = 抬升暖面 + 亮字（不是「text-000 当底」翻成白底黑字）", () => {
@@ -283,8 +286,10 @@ describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 
     expect(styles).toContain("left: calc(100% - var(--d-switch-knob) - var(--sw-knob-inset))");
   });
 
-  it("阅读列 736px（v4：容器 1136 恒命中 ≤1200 断点，52rem 从未生效）；过渡 140ms ease-out（120–160ms 区间内）", () => {
-    expect(tokens).toMatch(/--reading:\s*46rem;/);
+  it("阅读列 896px（v5 / ZCode 移植：56rem，原 46rem/736）；过渡 140ms ease-out（120–160ms 区间内）", () => {
+    // v5 / ZCode 移植：packages/ui 的内容列是 max-w-[56rem] = 896px；减掉两侧气沟 2×24
+    // ⇒ 1440 窗下阅读列文本宽 ≈848（原来 46rem ⇒ 736，文本宽 ≈654）。
+    expect(tokens).toMatch(/--reading:\s*56rem;/);
     // 2026-10-20：缓动改走 --ease-out 令牌（Claude --cds-ease-out 实测值），
     // 断言「时长 140ms」这个真正的行为契约，不再钉 ease-out 的拼写。
     expect(tokens).toMatch(/--t-fast:\s*140ms var\(--ease-out\);/);

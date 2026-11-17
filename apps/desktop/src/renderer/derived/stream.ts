@@ -1,6 +1,7 @@
 // 派生层·流面（纯投影）：事件流 → 对话行（user/assistant/tool/error）。
 // I3 契约：只吃 AgentEvent[]，只吐值；不读时钟、不取随机、不做 IO、不留模块级可变态。
 import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
+import type { BotMessageSource } from "../../../../../src/events/types";
 import type { GateVerdict } from "../../../../../src/permissions/autonomy";
 import { isMainSessionTerminalEvent, isWorkerSubflowEvent, userVisibleText } from "./session";
 
@@ -13,7 +14,11 @@ export type StreamRow =
   | { kind: "user"; text: string; ts?: number; seq: number; round: number; attachments?: readonly { path: string; kind: "file" | "directory" }[]
       /** 第 9 点·轮中插话：这条是同一轮里补的话，不是新任务（见文件头轮界分流那段）。
        *  缺席 = 普通用户轮次（既有形状，字节不变）。 */
-      steering?: true }
+      steering?: true
+      /** Bot 转发来源（`user_message.botSource` 的透传，2026-11-17）：有它就说明这句话是
+       *  群里的某个人经 Bot 转进来的，用户行要署名「飞书 · 张三」。
+       *  纯透传——投影不推导、不补默认值；缺席 = 本机消息，字节不变。 */
+      botSource?: BotMessageSource }
   | { kind: "assistant"; text: string; live?: boolean; thinking?: string; ts?: number; seq: number; eventId: number; round: number } // live=true = delta 流式中尚未被终稿取代的未结桶行；thinking = 同一 callId 下累计的思考正文
   | { kind: "tool"; tool: string; summary: string; path?: string; args?: string; output?: string; outputTruncated?: boolean; pending?: boolean; interrupted?: boolean; ok?: boolean; ts?: number; seq: number
       /** 命令行原文（args.command 是字符串时才有）：展开区据此单独排一行 `$ 命令`，
@@ -181,6 +186,7 @@ export function projectStream(events: readonly AgentEvent[], running: boolean = 
           kind: "user", text: userVisibleText(e), ts: e.ts, seq, round: rounds,
           ...(steering ? { steering: true } : {}),
           ...(e.attachments !== undefined && e.attachments.length > 0 ? { attachments: e.attachments } : {}),
+          ...(e.botSource !== undefined ? { botSource: e.botSource } : {}),
         });
         break;
       }

@@ -97,7 +97,7 @@ describe("工具与思考的收起态排版", () => {
     expect(css).toMatch(/\.tool-group-failure-detail\s*{[^}]*-webkit-line-clamp:\s*2/s);
     // 2026-10-28 第 738 页：过程轨 13px。2026-11-02 再收一档：失败摘要去底，
     // 是组摘要红三角的一句话副行，不是一张孤立小卡。
-    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-caption-md\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
     expect(processCss).not.toMatch(/\.toolcluster \.tool-group-failure\s*{[^}]*background:/s);
   });
 

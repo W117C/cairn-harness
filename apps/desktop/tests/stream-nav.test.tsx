@@ -88,24 +88,23 @@ describe("Stream 轮折叠（真 HTML）", () => {
 
 describe("对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u/.u-wrap；样式层哨兵）", () => {
   const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
-  it("user = 右对齐气泡：行 grid 收右 / bg-300 暖灰底 / 无描边（基础档 82%·14 仍是回退值）", () => {
+  it("user = 右对齐气泡：定宽 576 上限 / 5% 墨罩底 / 12 圆角 / 无描边（v5 / ZCode）", () => {
     expect(css).toMatch(/\.row\.user\s*{[^}]*justify-items:\s*end/s);
-    expect(css).toMatch(/\.row\.user \.t\s*{[^}]*max-width:\s*82%/s);
-    // 2026-10-17「像 Claude」：白底 → bg-300 暖灰（#F0EEE6），白底在暖米白画布上无边界
+    expect(css).toMatch(/\.row\.user \.t\s*{[^}]*max-width:\s*576px/s);
     expect(css).toMatch(/\.row\.user \.t\s*{[^}]*background:\s*var\(--user-bubble-bg\)/s);
-    expect(css).toMatch(/\.row\.user \.t\s*{[^}]*border-radius:\s*var\(--radius-composer\)/s);
+    expect(css).toMatch(/\.row\.user \.t\s*{[^}]*border-radius:\s*var\(--radius-lg\)/s);
     expect(css).not.toMatch(/\.row\.user \.t\s*{[^}]*border:\s*1px solid/s);
   });
 
   it("CDS 组件层把有效值收到官方档：85% 封顶 / 圆角 12 / 内边距 12×16（2026-10-28）", () => {
     const layer = readFileSync(new URL("../src/renderer/cds-components.css", import.meta.url), "utf8");
-    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*var\(--cds-message-bubble-measure\)/s);
+    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*calc\(576px \* var\(--size-scale\)\)/s);
     expect(layer).toMatch(/border-radius:\s*var\(--cds-message-bubble-radius\)/);
     expect(layer).toMatch(/padding:\s*var\(--cds-message-bubble-pad-y\) var\(--cds-message-bubble-pad-x\)/);
   });
 
-  it("模型侧仍左对齐独立面（✦ 行不带 justify-items:end——左右才构成对照）", () => {
-    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*20px/s);
+  it("模型侧单列（v5 / ZCode 无标列），与右侧气泡构成左右对照", () => {
+    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s);
     expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*justify-items:\s*end/s);
   });
 });
@@ -226,5 +225,23 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
   it("会话条已并入工具栏：不再有第二条栏（否则标题会出现两次）", () => {
     expect(app).not.toContain('className="chat-bar"');
     expect(css).not.toMatch(/\.chat-bar\s*\{/);
+  });
+});
+
+describe("Bot 来源署名（2026-11-17 · Bot 模式展示契约）", () => {
+  it("有 botSource：气泡上方一行「飞书 · 发送人」；无 botSource：一字不添", () => {
+    const withBot = [
+      { type: "user_message", content: "@bot 看下这个", botSource: { provider: "feishu", senderId: "ou_1", senderName: "张三" }, ts: 1 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Stream rows={projectStream(withBot)} foldedRounds={new Set()} streaming={false} />);
+    expect(html).toContain('class="ur-bot"');
+    expect(html).toContain("飞书 · 张三");
+
+    const plain = [
+      { type: "user_message", content: "本地消息", ts: 1 },
+    ] as unknown as AgentEvent[];
+    const local = renderToStaticMarkup(<Stream rows={projectStream(plain)} foldedRounds={new Set()} streaming={false} />);
+    expect(local).not.toContain("ur-bot");
+    expect(local).not.toContain("飞书");
   });
 });

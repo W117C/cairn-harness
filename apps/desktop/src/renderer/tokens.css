@@ -122,9 +122,9 @@
   --bg-400: 50 20.7% 88.6%;      /* #E8E6DC */
   --bg-500: 50 20.7% 88.6%;
   --bg-elevated: 0 0% 100%;      /* elevated（亮色靠阴影抬升）#FFFFFF */
-  /* 用户气泡底：亮色取 well（比画布深一档），暗色取 surface（比背景亮一档）——
-     「气泡要浮起来」在两个主题里方向相反，不能共用 bg-300。 */
-  --user-bubble-bg: hsl(var(--bg-300));
+  /* 用户气泡底（v5 / ZCode 移植）：ZCode 的 user bubble 是**墨色 5% 罩**，不是一个暖灰色板——
+     亮暗两档只差透明度（亮 5% / 暗 8%），色相永远取自当前主题的主文字墨。 */
+  --user-bubble-bg: hsl(from hsl(var(--text-000)) h s l / 5%);
 
   --text-000: 60 2.6% 7.6%;      /* #141413（暖近黑） */
   /* --text-100：2026-10-20 补定义。此前未定义但被 styles.css:1315 / :1804 两处引用
@@ -303,7 +303,7 @@
   --fs-title-md: calc(1.25rem * var(--rem-scale));       /* 20 */
   --fs-title-lg: calc(1.375rem * var(--rem-scale));      /* 22 */
   --fs-title: var(--fs-title-lg);                        /* 22 · 页标题唯一档（对齐官方 --font-size-title） */
-  --fs-hero: calc(1.75rem * var(--rem-scale));           /* 28 · 仅首页问候（全局唯一大于页标题的字） */
+  --fs-hero: calc(30px * var(--rem-scale));              /* 30 · 仅首页问候（v5 / ZCode 移植：原 28） */
   --fs-micro: var(--fs-caption-2xs);                     /* 10 · 最小号（kbd/角标/热力格） */
   --fs-prose-s: calc(0.8125rem * var(--rem-scale));      /* 13 */
   --fs-prose-m: calc(0.875rem * var(--rem-scale));       /* 14 */
@@ -336,7 +336,7 @@
   --sw-knob-inset: calc(2px * var(--size-scale));
   --w-row-action: calc(28px * var(--size-scale));          /* 行操作条宽 */
   --h-row-action: calc(22px * var(--size-scale));          /* 行操作条高 / 折叠钮 */
-  --h-send: calc(34px * var(--size-scale));                /* 发送/打断圆钮（官方 .primary 34） */
+  --h-send: calc(28px * var(--size-scale));                /* 28：发送/打断圆钮（v5 / ZCode 移植：原 34） */
   --h-menu-item: calc(2.25rem * var(--size-scale));       /* 36 · 弹层条目（批 5 细则 §五） */
   /* 嵌套控件高 */
   --h-nested-1: calc(1rem * var(--size-scale));
@@ -350,8 +350,8 @@
   --radius-sm: calc(0.5rem * var(--size-scale));          /* 8 · 与 --radius-field 同档（v4 收掉 7px 孤档） */
   --radius-md: calc(0.625rem * var(--size-scale));        /* 10 */
   --radius-lg: calc(0.75rem * var(--size-scale));         /* 12 · 面板/抽屉/浮层统一档 */
-  --radius-composer: calc(0.875rem * var(--size-scale));  /* 14 · 用户气泡 */
-  --radius-composer-card: calc(0.75rem * var(--size-scale)); /* 12 · v3 composer（v2 是 14） */
+  --radius-composer: calc(0.875rem * var(--size-scale));  /* 14 · 浮层（v5 起用户气泡改 12，见 styles.css 的 .row.user .t） */
+  --radius-composer-card: calc(16px * var(--size-scale)); /* 16 · v5 输入卡（ZCode rounded-2xl；原 12） */
   --radius-pop: calc(0.75rem * var(--size-scale));        /* 12 · 设置卡/大面板（v4：14→12，与 lg 同档） */
   --radius-pop-v3: calc(0.75rem * var(--size-scale));     /* 12 · 菜单/浮层（v4：10→12，浮层只留一档） */
   --radius-field: calc(0.5rem * var(--size-scale));       /* 8 · 设置页控件（2026-10-16 模型/通道页重做） */
@@ -446,6 +446,11 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   /* 卡片投影（v3 `--cds-shadow-sm` 亮色实测）：0 1px 2px 0 #0000000d。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);
+  /* 输入卡投影（v5 / ZCode 移植）：ZCode 的 composer 是**双层 4% 墨**——
+     1px 3px 贴地一层勾出卡边，6px 18px 大扩散一层托起卡面；两层都很淡，
+     卡靠「离开画布一点点」而不是靠描边立住。dark 档同值（暗底上淡墨本来就更弱，
+     统一走同一个几何，主题差异交给描边与底色）。 */
+  --shadow-composer: 0 1px 3px rgb(0 0 0 / 4%), 0 6px 18px rgb(0 0 0 / 4%);
   /* 弹层投影（v3 `--cds-shadow-popover` 亮色实测）：8px 24px #0000001f + 2px 6px #00000014。 */
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.08);
   /* 2026-11-06 设计体检：门卡与证据块共用抬升表面 / 语义描边；
@@ -469,7 +474,8 @@
   --semantic-warning-border: hsl(var(--color-risk) / 35%);
   --semantic-info-surface: hsl(var(--bg-200));
   --semantic-info-border: var(--hairline-strong);
-  --reading: 46rem; /* 阅读列 736px（v4 实测口径：1440 窗下容器 1136 恒命中 ≤1200 断点，52rem 从未生效） */
+  --reading: 56rem; /* 阅读列 896px（v5 / ZCode 移植：packages/ui 内容列实测 max-w-[56rem]，
+                       1440 窗下减掉两侧气沟 2×24 ⇒ 阅读列文本宽 ≈848） */
   /* 页面宽度单源（v4）：目的地 960 / 设置单组 720 / 表格 960 / 紧凑 640 / 插件宽页 1040。
      此前有 640/800/860/880/960/1040/1080 七份事实源，现只留这四条。 */
   --w-page: 960px;
@@ -478,16 +484,17 @@
   --w-settings-table: 960px;
   --w-settings-compact: 640px;
   --h-titlebar: 38px; /* 统一工具栏高度（Electron 红绿灯 chrome 高度，唯一出处） */
-  /* ── 对话轨道（2026-10-28 第 754 页）────────────────────────────────
+  /* ── 对话轨道（2026-10-28 第 754 页；2026-11-17 v5 / ZCode 移植）──────────
      一条左轨：轮内**所有**内容（过程带 / 正文 / 交付卡）挂在同一条左轨上
-     （--rail-gutter），一眼能看出「这一轮是一块」；品牌标在标列里，是轨的标记。
-     数值口径：--rail-gutter = 标列 20px + 网格间隙 8px = 28px（正文左轨）；
-     --turn-gap = 24px，与 brief §二.1「消息之间间距 24px」同值——
-     行的外边距那一侧仍写字面量 24px（判卷钉的就是那个字面量），
-     过程带/思考带这一侧走令牌，两边的数必须一致 ⇒ 由 conversation-rail 判卷钉住。 */
-  --rail-gutter: calc(1.75rem * var(--size-scale)); /* 28：正文左轨（标列 20 + 间隙 8） */
-  --reading-pad-x: calc(2.5625rem * var(--size-scale)); /* 41：阅读列两侧气沟 */
-  --turn-gap: calc(1.5rem * var(--size-scale));    /* 24：轮内两段之间的档（= brief §二.1） */
+     （--rail-gutter）。v5 起助手行没有标列（ZCode 无头像/无标，见 styles.css 的
+     .row.assistant 单列），轨的缩进随之归零 ⇒ 过程带与正文落在同一条左缘上，
+     「这一轮是一块」靠的还是这条轨，只是不再有一个 20px 的标列把它垫出来。
+     --turn-gap = 20px：ZCode 轮内块间距 20（轮与轮由 .row 自己的 margin-top 给，
+     用户轮 56 / 助手轮 20），过程带/思考带这一侧走令牌，两边的数必须一致
+     ⇒ 由 conversation-rail 判卷钉住。 */
+  --rail-gutter: calc(0px * var(--size-scale)); /* 0：正文左轨（v5 无标列 ⇒ 无缩进，过程带与正文同列） */
+  --reading-pad-x: calc(24px * var(--size-scale)); /* 24：阅读列两侧气沟（ZCode px-6，原 41） */
+  --turn-gap: calc(20px * var(--size-scale));      /* 20：轮内两段之间的档（ZCode 块间距，原 24） */
   /* 动效刻度（2026-10-18 建，2026-10-20 按 Claude 实测补全为 5 档时长 × 4 缓动）
      Claude 实测：--cds-dur-snap .12s / fast 60ms / base .2s / sheet .3s / slow .45s；
      --cds-ease-out cubic-bezier(.165,.84,.44,1)（另有 (0,0,.2,1) 一族）/
@@ -661,7 +668,7 @@
   --bg-400: 60 1.9% 25.5%;       /* 最强底 #424240（原 #000000） */
   --bg-500: 60 1.9% 25.5%;
   --bg-elevated: 60 2% 21.6%;    /* elevated #383836（原 #383835） */
-  --user-bubble-bg: hsl(var(--bg-300)); /* 暗色气泡比 base 亮一档，与亮色同向 */
+  --user-bubble-bg: hsl(from hsl(var(--text-000)) h s l / 8%); /* 暗色气泡：同一枚墨 8%（ZCode dark） */
 
   --text-000: 48 33.3% 97.1%;    /* #FAF9F5（暖白） */
   --text-100: 48 33.3% 93.3%;    /* #F2F0EA（暗色强调正文，比 text-000 深一档） */

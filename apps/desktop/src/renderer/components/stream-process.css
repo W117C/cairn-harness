@@ -63,8 +63,8 @@
      文字跟在图标后面（像列表的 marker 那样挂在左缘），与正文里的项目符号同一读法。 */
   padding: 5px 8px 5px 0;
   border-radius: var(--radius-sm);
-  /* 过程轨是 16px 正文旁边的次级阅读面：12 → 13px，避免和 caption 标签混成一团。 */
-  font-size: var(--fs-caption-md);
+  /* 过程轨是**过程正文**，不是 caption 标签（v5 / ZCode 移植：13 → 14，与工具行同档）。 */
+  font-size: var(--fs-body-md);
 }
 .toolcluster .tool-group-label { font-weight: var(--fw-medium); }
 .toolcluster .tool-group-detail { color: hsl(var(--text-300)); }
@@ -88,7 +88,7 @@
 }
 /* 执行中的字形与思考行同一枚 CairnLoader（7 格逐格点亮），不再用 lucide Loader2 的缺口圆弧：
    同一屏里两套加载语言（C 弧 vs 逐格灯）会让人以为是两种状态。 */
-.toolcluster .glyph.pending .cairn-loader { width: 12px; height: 12px; }
+.toolcluster .glyph.pending .cairn-loader { width: 16px; height: 16px; }
 .toolcluster .tool:not(.open) .tname { display: none; }
 .toolcluster .tool-head .tsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolcluster .tool-head .tdur { margin-left: 2px; font-variant-numeric: tabular-nums; color: hsl(var(--text-400)); }
@@ -111,11 +111,13 @@
   gap: 2px;
   min-width: 0;
 }
+/* 分组导线（v5 / ZCode 移植）：展开体距标题 8；导线本身缩进 8、竖线之后正文再内推 16
+   ⇒ 组内工具行的左缘落在 24，与组标题的字位对齐（ZCode 的 group leader 几何）。 */
 .toolcluster .tool-group-toggle + .tool-group-body {
-  margin: 2px 0 4px 13px;
+  margin: 8px 0 4px 8px;
 }
 .toolcluster .tool-group-toggle + .tool-group-body > .tool-group-body-inner {
-  padding-left: 12px;
+  padding-left: 16px;
   border-left: 1px solid var(--hairline);
 }
 .toolcluster .tool-head {
@@ -124,29 +126,38 @@
   gap: 8px;
   vertical-align: top;
 }
-.toolcluster .tool-head > .chev { width: 10px; }
-.toolcluster .tool-head > .glyph { width: 14px; justify-content: center; }
-.toolcluster .tname { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+/* 状态字形与折叠箭头 16px（v5 / ZCode 移植：原 14 / 10）——行文字 14 时，
+   比它更小的图标读起来是装饰，不是状态。 */
+.toolcluster .tool-head > .chev { width: 16px; }
+.toolcluster .tool-head > .glyph { width: 16px; justify-content: center; }
+.toolcluster .tname { font-size: var(--fs-body-md); color: hsl(var(--text-400)); }
 .toolcluster .tsum { line-height: 1.5; }
 .toolcluster .tdur { padding-left: 3px; }
+/* 状态签不再套药丸（v5 / ZCode 移植）：去掉描边与 999px 圆角，只留一枚状态词——
+   行的状态由左侧字形与这枚词一起说，不必再画一个能被误读成按钮的胶囊。 */
 .toolcluster .tool-status {
   flex: none;
-  font-size: var(--fs-caption-xs);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--fs-body-md);
   color: hsl(var(--text-400));
 }
 .toolcluster .tool[data-state="failed"] .tool-status { color: hsl(var(--color-risk)); }
 .toolcluster .tool[data-state="pending"] .tool-status { color: hsl(var(--text-200)); }
 .toolcluster .glyph.unknown { color: hsl(var(--text-400)); }
 .toolcluster .tool-row-notice {
-  margin: 0 8px 6px 42px;
+  margin: 0 8px 6px 24px;
   color: hsl(var(--text-200));
-  font-size: var(--fs-caption-sm);
+  font-size: var(--fs-body-md);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+/* 展开体距标题 8（v5 / ZCode 移植：原 3），左缘落在分隔组内正文那条 24 上（8 + 16），
+   与分组导线同一列——单条工具与成组工具展开后正文在同一条竖线上。 */
 .toolcluster .tool-body {
-  margin: 3px 8px 12px 34px;
+  margin: 8px 8px 12px 24px;
   animation: none;
 }
 .toolcluster .tool-payload-head {
@@ -252,7 +263,9 @@
   background: transparent; color: hsl(var(--accent-brand-ink));
 }
 .row.think .think-main { flex: none; }
-.row.think .think-label { flex: none; color: hsl(var(--text-000) / 72%); white-space: nowrap; }
+/* 思考标题 14px（v5 / ZCode 移植：原 12）——它与工具行的「过程正文」同档，
+   不再是比正文小一号的 caption。流光那一层仍只打在 label 这个元素上（见下）。 */
+.row.think .think-label { flex: none; font-size: var(--fs-body-md); color: hsl(var(--text-000) / 72%); white-space: nowrap; }
 /* 运行中标题 = 中性墨色流光（2026-11-08 第 1042 页，zcode animated-gradient-text 的 neutral 档）：
    88% 墨是 strong、38% 是 soft——同族墨扫过，无色相；静态档仍是上面的 72% flat。 */
 .row.think[data-running="true"] .think-label {
@@ -276,9 +289,12 @@
 .row.think.open .think-preview { display: none; }
 .row.think .think-elapsed { flex: none; margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
+/* 左导线（v5 / ZCode 移植）：缩进 8 + 竖线 + 之后正文再推 14（原 13 + 10 ⇒ 23）。
+   竖线由内层 `.think-body-inner` 画一条，外层不再留 padding——两根线并排的老缺陷
+   已在 2026-11-01 修过一次，这里只是把两个数换成 ZCode 的几何。 */
 .row.think .think-body {
-  margin: 2px 8px 2px 13px;
-  padding: 0 0 0 10px;
+  margin: 2px 8px 2px 8px;
+  padding: 0;
   /* 2026-11-01 真机：外层的这条 border-left 与 .think-body-inner 的竖线并排成两根线。
      只保留内层那一根（内容与线的关系由 inner 的 padding 决定）。
      2026-11-03 业主「颜色有问题」：正文由 secondary 提到 primary@86%，与 styles.css 的
@@ -323,7 +339,7 @@
 .row.think .think-ticker-line { display: inline-block; min-width: max-content; animation: think-ticker-in var(--t-med); }
 @keyframes think-ticker-in { from { opacity: 0; transform: translateY(0.55em); } to { opacity: 1; transform: none; } }
 @keyframes live-shimmer-flow { 0% { background-position: 100% 0; } 50% { background-position: 0 0; } 100% { background-position: 0 0; } }
-.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-caption-md); line-height: 1.75; }
+.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-body-md); line-height: 1.75; }
 .row.think .think-text .md-body > :first-child { margin-top: 0; }
 .row.think .think-text .md-body > :last-child { margin-bottom: 0; }
 

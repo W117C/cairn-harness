@@ -27,9 +27,10 @@ describe("UserText：长消息折叠", () => {
 
   it("阈值常量与 CSS 高度/遮罩同源", () => {
     expect(USER_TEXT_COLLAPSE_CHARS).toBe(1200);
-    expect(USER_TEXT_COLLAPSE_PX).toBe(320);
+    // v5 / ZCode：收起上限 120px（原 320），遮罩 70%。
+    expect(USER_TEXT_COLLAPSE_PX).toBe(120);
     const css = read("../src/renderer/styles.css");
-    expect(css).toMatch(/\.row\.user \.t\[data-collapsed="true"\]\s*\{[^}]*max-height:\s*320px/s);
+    expect(css).toMatch(/\.row\.user \.t\[data-collapsed="true"\]\s*\{[^}]*max-height:\s*120px/s);
     expect(css).toMatch(/\.row\.user \.t\[data-collapsed="true"\]\s*\{[^}]*mask-image:\s*linear-gradient/s);
     expect(css).toMatch(/\.user-more\s*\{[^}]*justify-self:\s*end/s);
   });

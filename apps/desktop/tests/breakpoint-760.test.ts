@@ -46,7 +46,8 @@ describe("760 断点：窄窗收侧栏复用既有过渡机制", () => {
     expect((css.match(/--col-max:/g) ?? []).length).toBe(2);
     // .main 基档是长单行（--col-max 混在一串声明里），不能用整条规则字面量匹配
     expect(css).toContain("--col-max: min(var(--reading), 100%)");
-    expect(css).toContain("--col-max: min(46rem, 100%)");
+    // v5 / ZCode 移植：容器断点的上限跟着 --reading 一起从 46rem 抬到 56rem（改钉）。
+    expect(css).toContain("--col-max: min(56rem, 100%)");
   });
 });
 

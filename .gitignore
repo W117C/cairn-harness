@@ -173,3 +173,6 @@ fixtures/gym/drafts/
 # python 编译缓存不入库（py_compile 曾把一个 .pyc 扫进过提交）。
 __pycache__/
 .alma-snapshots
+
+# 设计探针原始读数（每跑一次就变；入库面是 summary.json）
+apps/desktop/outputs/design-probe-*/probe.json

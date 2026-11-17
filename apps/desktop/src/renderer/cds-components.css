@@ -26,31 +26,43 @@
  *   --cds-message-bubble-measure: 85%
  * 官方消费点在 React 的 `cds-user-message-body` 上（CSS 未下发）；这里在 Cairn 的 `.t` 上消费。
  * 标记：Stream.tsx 的 `.row.user` 写 data-cds="UserMessage"。
+ *
+ * 2026-11-17 v5 / ZCode 移植：`max-width` 不再吃官方 85%——ZCode 的气泡是**定宽上限**
+ * 576px（定宽让同一条消息在宽窗里不会越铺越长）。其余三项（圆角 12 / 内距 12×16）
+ * 与官方值一致，仍读官方变量。
  */
 body[data-dsh-claude-style] .row.user[data-cds="UserMessage"] .t {
-  max-width: var(--cds-message-bubble-measure);
+  max-width: calc(576px * var(--size-scale));
   border-radius: var(--cds-message-bubble-radius);
   padding: var(--cds-message-bubble-pad-y) var(--cds-message-bubble-pad-x);
 }
 
-/* 用户气泡的底色（2026-10-28 第 739 页）：皮肤的 `--bg-300` 被桥到官方 `surface-3`
- * （亮色 = gray-0 白），`--user-bubble-bg` 因此变成「白 10%」——落在 #fcfcfb 画布上等于隐形。
- * 直接用官方灰阶把气泡放回可见的暖灰（亮色 gray-50 / 暗色 gray-750），不走 `--bg-300`。 */
+/* 用户气泡的底色（2026-10-28 第 739 页；2026-11-17 v5 / ZCode 移植改口径）：
+ * 皮肤的 `--bg-300` 被桥到官方 `surface-3`（亮色 = gray-0 白），色板走不通；
+ * 但 v5 起气泡本来就不是一块灰色板，而是**一枚墨的 5%（暗色 8%）罩**——
+ * 与 tokens.css 的 `--user-bubble-bg` 同一条公式，两档只差透明度，
+ * 色相永远取自当前主题的主文字墨（亮暗自动翻）。 */
 body[data-dsh-claude-style]:not([data-ds-dark-theme]) .row.user[data-cds="UserMessage"] .t {
-  background: var(--gray-50);
+  background: hsl(from hsl(var(--text-000)) h s l / 5%);
 }
 body[data-dsh-claude-style][data-ds-dark-theme] .row.user[data-cds="UserMessage"] .t {
-  background: var(--gray-750);
+  background: hsl(from hsl(var(--text-000)) h s l / 8%);
 }
 
-/* 对话正文用官方 prose 档（2026-10-28 第 737 页）：官方 comfortable = 16px / 24px；
- * Cairn 皮肤此前把 .md-body 钉在 --fs-body-lg（15px）+ 1.7 行高，和官方差一档。
- * 只作用于对话正文与用户气泡，不动输入框、表格、代码（它们各有自己的字号轴）。
- * h1/h2 的 `1em + 2px` 因此落到 18px，h3–h6 落到 16px，正好是官方层级。 */
-body[data-dsh-claude-style] .row.user[data-cds="UserMessage"] .t,
+/* 对话正文档（2026-10-28 第 737 页；2026-11-17 v5 / ZCode 移植改值）：
+ * 官方 profile 是 16px / 24px（--font-size-prose / --leading-prose），Cairn 的会话面
+ * 不跟那一档——ZCode 的会话正文实测 14px / 1.75 / 字距 0.025em，用户气泡 14 / 1.5。
+ * 分支就写在这两条官方 `data-cds` 选择器上（选择器不动，只换值），
+ * 因此皮肤开启时也不会再被 16/1.5 顶回去。不动输入框、表格、代码（它们各有自己的字号轴）。
+ * h1/h2 的 `1em + 2px` 因此落到 16px，h3–h6 落到 14px。 */
 body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] .md-body[data-cds="Prose"] {
-  font-size: var(--font-size-prose);
-  line-height: var(--leading-prose);
+  font-size: var(--fs-body-md);
+  line-height: 1.75;
+  letter-spacing: 0.025em;
+}
+body[data-dsh-claude-style] .row.user[data-cds="UserMessage"] .t {
+  font-size: var(--fs-body-md);
+  line-height: 1.5;
 }
 
 /* ── AssistantMessage：正文缩进与右侧流体留白 ─────────────────────────

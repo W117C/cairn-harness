@@ -84,13 +84,15 @@ function pxIn(rule: string, prop: string): number {
 }
 
 describe("对话轨道（第 754 页）", () => {
-  it("① 过程带与助手正文挂在同一条左轨（左轨宽 = 标列 + 间隙）", () => {
+  it("① 过程带与助手正文挂在同一条左轨（v5：单列 ⇒ 左轨 0，两段左缘齐平）", () => {
     const assistant = ruleOf(styles, ".row.assistant {");
     expect(assistant).not.toBe("");
-    // 标列与间隙是**字面量**（stream-nav 判卷逐字钉着 20px），左轨走令牌。
-    const mark = pxIn(assistant, "grid-template-columns");
-    const gap = pxIn(assistant, "gap");
-    expect(tokenPx("rail-gutter")).toBe(mark + gap);
+    // v5 / ZCode 移植（改钉）：助手行不再有「标列 + 间隙」两列——ZCode 的会话面没有
+    // 头像/品牌标，列宽收成单列 minmax(0,1fr)、gap 0，正文因此在 0 位上起笔；
+    // 左轨令牌随之归零，过程带/思考带读同一条令牌 ⇒ 两段左缘仍然精确对齐。
+    expect(assistant).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(assistant).toContain("gap: 0");
+    expect(tokenPx("rail-gutter")).toBe(0);
     // 过程带与思考带：左边距用同一条轨的令牌。
     expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("var(--rail-gutter)");
     expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("var(--rail-gutter)");
@@ -99,17 +101,22 @@ describe("对话轨道（第 754 页）", () => {
     expect(ruleOf(styles, ".toolcluster {")).toContain("var(--rail-gutter)");
   });
 
-  it("② 每一档都是 24px：过程带的档 = brief §二.1 的 24px（与行上的字面量同值）", () => {
-    // 行上的字面量 24px 由 tool-rows 判卷钉着（brief §二.1），这里钉住令牌与它同值。
-    expect(tokenPx("turn-gap")).toBe(24);
+  it("② 轮内档 20px（v5 / ZCode）：过程带令牌与 .row 上那一档同值", () => {
+    // v5 / ZCode 移植（改钉）：轮内块间距 24 → 20。行上的 `.row { margin-top }` 与
+    // 过程带/思考带/交付卡的 `var(--turn-gap)` 必须是同一个数，否则过程段与正文之间的
+    // 气会一宽一窄——这条判据钉的就是「两边同值」，数值本身跟着设计走。
+    expect(tokenPx("turn-gap")).toBe(20);
     // 过程带/思考带：顶距走令牌，底距 0 ⇒ 段与段之间恒为 24。
     // 第 862 页把右缘那一档从 0 改成 fluid stop（见 ⑧），顶/左两档原样不动。
     expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
     expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
     expect(ruleOf(styles, ".toolcluster {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    // 三种行的顶距仍是 24px（判卷正文，这里复核同一事实）。
-    expect(ruleOf(styles, ".row.user {")).toContain("margin: 24px 0 0");
-    expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px var(--cds-assistant-message-text-stop) 0 0");
+    // 行的顶距（v5 / ZCode 移植，改钉）：轮内 20 由 `.row` 统一给、用户轮自己抬到 56；
+    // 助手行不再写顶距（它继承 .row 的 20），只留右侧那条 fluid stop。
+    expect(ruleOf(styles, ".row {")).toContain("margin-top: var(--turn-gap)");
+    expect(ruleOf(styles, ".row.user {")).toContain("margin-top: calc(56px * var(--size-scale))");
+    expect(ruleOf(styles, ".row.assistant {")).toContain("margin-right: var(--cds-assistant-message-text-stop)");
+    expect(ruleOf(styles, ".row.assistant {")).not.toContain("margin-top");
   });
 
   it("③ 署名条是浮层：不占流内高度（回到流里就白吃 30px，节奏重新散掉）", () => {
@@ -198,15 +205,22 @@ describe("对话轨道（第 754 页）", () => {
     expect(ruleOf(styles, ".row.assistant .t {")).not.toContain("padding-right");
   });
 
-  it("⑨ 交付卡让开署名条浮层：操作条探进卡片不许超过 6px（2026-11-02 业主截图）", () => {
+  it("⑨ 交付卡让开署名条浮层：操作条探进卡片不许超过一档轮内气（v5：20 ⇒ 10px）", () => {
     // 署名条是浮层（裁决 3），挂在助手行下边缘之外，盒高 = `.row .row-action` 的 height。
     // 交付卡原本只留 --space-sm(8px)：悬停这一行就看见整排操作图标骑在卡片表头里
     // （实测进 22px），图标读起来像卡片自己的工具条。顶距回到**一档**后图标全部落在卡片之上，
-    // 浮层的盒子最多压到卡边 6px——与它压在别的段上时同一口径。
+    // 浮层的盒子最多压到卡边「操作条高 − 轮内档」——即它只在这两段之间的那口气里探。
     // 判据钉数值关系，不钉某一次写的字面量：卡片回到 --space-sm、或操作条再长高，都会红。
+    //
+    // v5 / ZCode 移植（改钉）：轮内档 24 → 20，操作条仍是 30×30（`--h-row-action` 22 会掉到
+    // 「可见按钮 ≥24×24」硬线以下，2026-11-17 前那一次抬到 30 就是为了这条，不动）
+    // ⇒ 允许探入 = 30 − 20 = 10。**不变的那一半**：交付卡顶距仍读 `var(--turn-gap)`
+    // （不许为这 4px 单独给卡片写一档），且浮层默认 `pointer-events: none` 已有 ④ 钉住。
     const card = ruleOf(styles, ".changes-card {");
     expect(card).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop)");
     const barH = pxIn(ruleOf(processCss, ".row .row-action {"), "height");
-    expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(6);
+    expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(10);
+    // 反向自证：差值是「操作条高 − 轮内档」而不是随手写的一个常数——档一变它就跟着变。
+    expect(barH - tokenPx("turn-gap")).toBe(barH - 20);
   });
 });

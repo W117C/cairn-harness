@@ -52,7 +52,8 @@ describe("阅读列宽单源（--col-max）", () => {
       end += 1;
     }
     const body = css.slice(open + 1, end - 1);
-    expect(body).toContain(".main { --col-max: min(46rem, 100%); }");
+    // v5 / ZCode 移植：断点里的上限 46rem → 56rem（与 --reading 同档）。
+    expect(body).toContain(".main { --col-max: min(56rem, 100%); }");
     // 断点不许再逐消费者覆盖 max-width（旧写法正是病灶）。
     expect(body).not.toContain("max-width");
   });
@@ -63,7 +64,7 @@ describe("阅读列宽单源（--col-max）", () => {
       expect(rule, `${sel} 的列宽要读 --col-max`).toContain("max-width: var(--col-max)");
       expect(rule, `${sel} 不许自带列宽字面量`).not.toMatch(/max-width:\s*min\(/);
     }
-    expect(css).not.toContain("max-width: min(46rem");
+    expect(css).not.toContain("max-width: min(56rem");
   });
 
   it("回到底部锚点同读 --col-max：不按 --reading 另算一条列宽", () => {

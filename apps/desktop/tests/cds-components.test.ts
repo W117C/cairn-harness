@@ -156,8 +156,10 @@ describe("接线：官方层真的进产物，DOM 标记真的在源码里", () 
 });
 
 describe("消费规则的关键声明（文本层：防止有人删掉变量改回字面量）", () => {
-  it("用户气泡四个几何全部读官方契约变量", () => {
-    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*var\(--cds-message-bubble-measure\)/s);
+  it("用户气泡：圆角/内距读官方契约变量；max-width 定宽 576（v5 / ZCode）", () => {
+    // v5 / ZCode 移植：ZCode 的气泡是定宽上限 576px，不吃官方 85% 的百分比上限；
+    // 其余三项仍读官方变量（同一契约，只换宽度这一格）。
+    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*calc\(576px \* var\(--size-scale\)\)/s);
     expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*border-radius:\s*var\(--cds-message-bubble-radius\)/s);
     expect(layer).toMatch(/padding:\s*var\(--cds-message-bubble-pad-y\) var\(--cds-message-bubble-pad-x\)/);
   });
@@ -184,11 +186,13 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(layer).toContain("prefers-reduced-transparency: reduce");
   });
 
-  it("对话正文用官方 prose 档：16px / 24px（用户气泡与助手正文同档）", () => {
-    expect(layer).toMatch(/font-size:\s*var\(--font-size-prose\)/);
-    expect(layer).toMatch(/line-height:\s*var\(--leading-prose\)/);
+  it("对话正文按 v5 / ZCode 档：14px / 1.75 / .025em（覆盖官方 16/24，选择器不动）", () => {
+    // v5 / ZCode 移植：会话正文 14 / 1.75 / 字距 .025em；仍写在官方 data-cds 选择器上，
+    // 只换值。官方 prose 令牌本身保留（其他消费面还在用）。
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\] \.md-body\[data-cds="Prose"\]\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\] \.md-body\[data-cds="Prose"\]\s*{[^}]*line-height:\s*1\.75/s);
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\] \.md-body\[data-cds="Prose"\]\s*{[^}]*letter-spacing:\s*0\.025em/s);
     expect(read("tokens.css")).toMatch(/--font-size-prose:\s*1rem;/);
-    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.5rem;/);
   });
 
   it("正文标题阶按官方 em 规则（h1/h2 = 1em+2px，h3–h6 = 1em）", () => {
@@ -299,28 +303,26 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(measured.appRendered).toBe(true);
   });
 
-  it.skipIf(!hasMeasured)("用户气泡：radius 12px / padding 12px 16px / max-width 85%（官方 desktop 档）", () => {
+  it.skipIf(!hasMeasured)("用户气泡：radius 12 / padding 12×16 / 定宽 576 / 14·21 / 5% 墨罩（v5 / ZCode）", () => {
     expect(geom("userBubble").borderRadius).toBe("12px");
     expect(geom("userBubble").paddingTop).toBe("12px");
     expect(geom("userBubble").paddingRight).toBe("16px");
     expect(geom("userBubble").paddingBottom).toBe("12px");
     expect(geom("userBubble").paddingLeft).toBe("16px");
-    expect(geom("userBubble").fontSize).toBe("16px");
-    expect(geom("userBubble").lineHeight).toBe("24px");
-    expect(geom("userBubble").maxWidth).toBe("85%");
-    // 2026-10-28 第 739 页：皮肤把 --bg-300 桥成白色后气泡在亮色画布上隐形；
-    // 现在直接吃官方灰阶 gray-50（亮）/ gray-750（暗），实色有对比。
-    expect(geom("userBubble").backgroundColor).toBe("rgb(240, 239, 236)");
-    expect(layer).toContain("var(--gray-50)");
-    expect(layer).toContain("var(--gray-750)");
+    expect(geom("userBubble").fontSize).toBe("14px");
+    expect(geom("userBubble").lineHeight).toBe("21px");
+    expect(geom("userBubble").maxWidth).toBe("576px");
+    // v5 / ZCode：气泡底是主文字墨的 5%（暗 8%）罩，亮暗自动翻；不再是实色灰板。
+    expect(geom("userBubble").backgroundColor).toContain("0.05");
+    expect(layer).toContain("hsl(from hsl(var(--text-000)) h s l / 5%)");
     expect(geom("realUserBubble").borderRadius).toBe("12px");
     expect(geom("realUserBubble").paddingLeft).toBe("16px");
   });
 
-  it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px（--cds-assistant-message-text-inset）", () => {
+  it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px；正文 14 / 24.5（v5 / ZCode）", () => {
     expect(geom("assistantProse").borderInlineStartWidth).toBe("4px");
-    expect(geom("assistantProse").fontSize).toBe("16px");
-    expect(geom("assistantProse").lineHeight).toBe("24px");
+    expect(geom("assistantProse").fontSize).toBe("14px");
+    expect(geom("assistantProse").lineHeight).toBe("24.5px");
   });
 
   it.skipIf(!hasMeasured)("骨架呼吸 = cds-skeleton-breathe / 2s", () => {

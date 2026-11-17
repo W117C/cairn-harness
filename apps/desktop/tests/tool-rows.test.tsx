@@ -23,17 +23,16 @@ describe("toolVerb（一句话摘要的动词层）", () => {
   });
 });
 
-describe("消息间距 24px（brief §二.1：消息之间间距 24px）", () => {
+describe("消息间距（v5 / ZCode：轮内 20、用户轮 56）", () => {
   const css = read("../src/renderer/styles.css");
-  it("user / assistant / error 行顶距 24px（行间不叠也成节奏）", () => {
-    // 顶距 24px 这一档不许动；第 862 页把 assistant / error 两行的**右**档改成 fluid stop
-    // （一轮一条列），所以右档允许 0 或那条变量——顶/底/左三档仍逐字钉住（底 0、左 0）。
-    const top = (sel: string) => new RegExp(`${sel}\\s*{[^}]*margin:\\s*24px (?:0 0|0 0 0|var\\(--cds-assistant-message-text-stop\\) 0 0);`, "s");
-    expect(css).toMatch(top(".row\\.user"));
-    expect(css).toMatch(top(".row\\.assistant"));
-    expect(css).toMatch(top(".row\\.error-row"));
-    // 反向自证：顶距写成别的值必须红（把 24px 换掉后三条正则都不成立）。
-    expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*margin:\s*23px/s);
+  it("轮内顶距走 --turn-gap(20)，用户轮自己抬到 56，助手/错误行只留右档", () => {
+    // v5 / ZCode 移植：轮内块间距 20；用户轮顶距 56（一轮之间的可视间隔由它承担）。
+    expect(css).toMatch(/\.row\s*{[^}]*margin-top:\s*var\(--turn-gap\)/s);
+    expect(css).toMatch(/\.row\.user\s*{[^}]*margin-top:\s*calc\(56px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row\.assistant\s*{[^}]*margin-right:\s*var\(--cds-assistant-message-text-stop\)/s);
+    expect(css).toMatch(/\.row\.error-row\s*{[^}]*margin-right:\s*var\(--cds-assistant-message-text-stop\)/s);
+    // 助手行不再自带顶距（继承 .row 的 20）。
+    expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*margin-top/s);
   });
 });
 
