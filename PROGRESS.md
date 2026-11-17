@@ -44797,6 +44797,8 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
 - 四份真机证据重跑并重签（cds / ime / overlay / queue），buildFresh=true。
 - 探针 **35 个面 / 0 条对比度失败**；记忆页卡片 25→1；插件详情抽屉 `x=1000 w=440 h=862`，
   记忆详情同几何（此前是页内 340px 第三列）；桌面页头/列表宽度不变。
+- `head-cert-check @ 9739070`：**六维全过**，26/26 认证门面绿，核心 708 文件 / 8359 条全绿
+  （读数 `outputs/head-cert-9739070-2026-11-17-1425/provenance.md`）。
 - 未跑：`mutate-verify` 跑批（与本次 UI 改动无关，上页已披露超时）。
 
 ### 四、留待
