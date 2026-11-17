@@ -44813,3 +44813,71 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
   本轮四个页面共用同一个 `Drawer` 组件，只改外壳就完成了 3B。
 - 空态的统一要先分清「数据为 0」「筛选无命中」「首次引导」三件事；把首次引导误并进空态
   会把 onboarding 一起删掉。本轮保留 `at-hero` 就是这条边界。
+
+## 2026-11-17 · 第 1320 页：用户消息「卡住」——渲染层乐观回显（不再等主进程预检）
+
+### 一、现象与根因
+
+业主真机：点发送后输入框已清空，但转录里要等一会儿才出现用户消息；大模型开始输出时它才「补上」。
+根因：主进程在 `runAgent` 里先跑完工具面/沙箱/权限/记忆/进化的装配，才在 `runLoop` 开头落
+`user_message`；渲染层此前**没有**本地行，只能等这条事件。预检越久，空窗越长。
+
+### 二、修法
+
+- 新增 `state/pending-echo.ts` 纯函数：`visibleEchoes`（只显示当前会话/工作区）、`echoAsEvent`、
+  `settlePendingEcho`（真实事件按 FIFO 吃掉最早一枚；插话 `origin.kind === "steering"` 不吃）、
+  `clearPendingEcho`（失败只撤这一条）。
+- `send()` 在 `runOn` 之前回显直接消息；队列消息在真正派发时回显（入队阶段不冒充已发出）。
+- `useSessionSubscription` 收到真实 `user_message` 时原位结算；run 被拒/抛出时撤回。
+- `streamEvents` 只在正常转录路径拼回显（分叉视图有 rowRefs 对齐面，不掺合）。
+
+### 三、读数
+
+- 模拟主进程延迟 1200ms：用户消息 **53ms** 上屏；真实事件到达后最终只有 1 行（无重复）。
+- 桌面 **427 文件 / 2785 条全绿**；typecheck 0。
+- 顶部 `.gen-bar` 与思考文字流光未动（代码在位）。
+- 提交 `f4f06c1c`。
+
+## 2026-11-17 · 第 1321 页：会话面 v5——按 ZCode 一比一移植 + Bot 来源署名
+
+### 一、参照
+
+`zai-org/ZCode` @ `fec975905a2abd4c07e35c40d51fa097a2258ec9`（2026-11-13），
+`packages/ui/src/v4` 与 `styles.css`。只搬几何/排版/结构，不引 Tailwind/Radix/ai-elements；
+品牌色保留 Cairn 珊瑚。
+
+### 二、改动
+
+| 项 | v4 | v5（ZCode） |
+|---|---|---|
+| 内容列 | 736 / 气沟 41 | **896 / 24** |
+| 轮间距 | 24 平铺 | **轮内 20、用户轮 56** |
+| 用户气泡 | 82% / bg-300 / 14 圆角 / 10×14 / 1.7 | **576 定宽 / 5%（暗 8%）墨罩 / 12 圆角 / 12×16 / 14·1.5** |
+| 长文折叠 | 320px | **120px（70% 遮罩，300ms）** |
+| 助手行 | 20px 标列 + 28 轨 | **单列无标（--rail-gutter 0）/ 14·1.75·.025em** |
+| 工具行 | 12/13px 药丸 | **14px 静息无底无边 / 连续行距 16** |
+| 思考 | 13px 标签 | **14px + 4s 文字扫光（保留）/ 240px 滚动** |
+| 输入区 | 12 圆角 / 1px / 8 顶距 / 34 发送 | **16 圆角 / 0.5px / 12 内距 / 40–160 / 28 发送** |
+| 空态 | 问候 28 / chip | **问候 30 / chip 32·8 圆角·14 字** |
+| Bot | 无 | **user 行可选 `botSource` 署名（飞书/Lark · 发送人，12px，气泡上方 8px）** |
+
+- Bot 展示契约：`src/events/types.ts` 的 `UserMessageEvent.botSource?`；`Stream.tsx` 的
+  `BotSourceTag`。不做头像/成员色/发言权/群同步横幅；身份只展示、不参与授权。
+- 保留：`.gen-bar`、思考扫光、动效降级、Cairn 珊瑚。
+- 判卷改钉（逐条写 v5 依据）：tokens（阅读列 56rem、气泡 5%/8%）、column-single-source、
+  breakpoint-760、conversation-rail（单列/轨 0/轮距 20·56）、composer-radius、r2-geometry、
+  tool-rows、stream-process、user-bubble-collapse、stream-nav、cds-components。
+- 新增判卷：`stream-nav` 的 Bot 来源两臂（有 botSource 出「飞书 · 张三」；无则一字不添）。
+
+### 三、读数（提交 96156291）
+
+- 桌面 **427 文件 / 2786 条全绿**；typecheck 0；build 成功。
+- 探针 **35 面 / 0 条对比度失败**；阅读列 896、输入卡 848、会话正文以 14px 为主。
+- 四份真机证据重签（cds/ime/overlay/queue），buildFresh=true。
+- `probe.json` 原始读数不入库（每跑必变）；入库面为 `summary.json` + PNG。
+
+### 四、留待
+
+- `botSource` 的数据生产端（飞书/Lark 通道）尚未接线；当前只是展示契约与判卷。
+- 助手行的 `.spark` 仍在 DOM（`display:none`），流式粒子契约未删；要恢复标列只翻一处。
+- 品牌色按裁决保留珊瑚（ZCode 原品牌是青）。
