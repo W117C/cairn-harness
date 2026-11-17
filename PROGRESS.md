@@ -44700,9 +44700,9 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
 
 - `apps/desktop/scripts/design-probe.cjs`：真 Electron + 画廊桩，33 个面逐面读 computed style——
   字号/字重/行高/颜色/对比度/圆角/阴影/背景/边框/内距/靶面/横向溢出/裁切/重复文案/强调色落点。
-  产物 `apps/desktop/outputs/design-probe-2026-11-17/summary.json` + 33 PNG（未入库）。
+  产物 `design-probe-2026-11-17/summary.json` + 33 PNG（在 `apps/desktop` 的 outputs 下，已随页入库）。
 - 三份只读代码审计（设置 17 分区 / 会话与外壳 / 目的地+窗格+浮层），结论逐条带 file:line 与判卷名。
-- 基线截图 42 张：`apps/desktop/outputs/design-audit-2026-11-17-before/`。
+- 基线截图 42 张：`design-audit-2026-11-17-before/`（同上，在 `apps/desktop` 的 outputs 下）。
 - 边界：模型不读图，视觉判断靠几何/字号/对比度；最终观感归业主。
 
 ### 三、P0 缺陷（逐条已修）

@@ -448,7 +448,9 @@ export const MUTATIONS = [
     src: "src/agent/orchestrator.ts",
     test: "tests/worker-hooks.test.ts",
     desc: "发了 SubagentStart 却不把 additionalContext 传进 system ⇒ 钩子跑了、模型一个字也没看到——「收下即丢」的第三种写法（前两种：字段不读、回执不接）",
-    apply: (s) => s.replace('buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote)', 'buildWorkerSystemMessages(w, this.opts.workspace, experienceNote)'),
+    // 2026-11-17：签名叫加了第 5 参 w.agentId（6b927878 记忆作用域），旧针脚整串已不在源码里。
+    // 变异意图不变：钩子照发，只是不把 additionalContext 传进 system（传空串）。
+    apply: (s) => s.replace('buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, w.agentId)', 'buildWorkerSystemMessages(w, this.opts.workspace, "", experienceNote, w.agentId)'),
     expectFail: "SubagentStart 的 additionalContext 真的进模型收到的 system 块（不是发完就丢）",
   },
   {
