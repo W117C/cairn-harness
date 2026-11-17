@@ -660,7 +660,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   color: hsl(var(--text-000));
   white-space: pre-wrap; overflow-wrap: anywhere;
   /* 折叠/展开给一条 300ms 的高度过渡（ZCode bubble 同档）：max-height 变化不再瞬切。 */
-  transition: max-height 300ms var(--ease-out);
+  transition: max-height var(--t-slow);
 }
 /* 长用户消息折叠（2026-10-31 R1；v5 按 ZCode 收到 120px）：上限从 320 收到 120——
    120px ≈ 四行半正文，正好够认出「这条是什么」，再往下就是整段粘贴的日志了。
