@@ -1,6 +1,6 @@
 # Cairn / DSH —— 现态
 
-rev: 96156291
+rev: cd029535
 
 核对日期 2026-11-17（Asia/Shanghai）。两条同架构的线已合流（closeout 归档见
 [docs/archive/state-2026-11-16-merge.md](docs/archive/state-2026-11-16-merge.md)）：`qoder/ui` 键盘契约 /
@@ -9,7 +9,7 @@ rev: 96156291
 验证读数：desktop 严格 tsc 0；判卷 426 文件 / 2778 条全绿；boundary 绿；
 四份真机重签全 PASS（buildFresh=true）；量化探针 35 面 0 条对比度失败。
 11-17 晚 v4.1 设计裁决落地 `357743b3`（第 1319 页：行式记忆 / 单一 toast / 统一详情抽屉 / 两套空态）；
-随后用户消息乐观回显 `f4f06c1c`（第 1320 页）与会话面 v5（ZCode 一比一）`96156291`（第 1321 页）。分支与门禁见
+随后用户消息乐观回显 `f4f06c1c`（第 1320 页）与会话面 v5（ZCode 一比一）`96156291` → 回显 hook 拆分 `55722932` → 动效令牌 `cd029535`（第 1321 页）。分支与门禁见
 [仓库状态与分支](docs/REPOSITORY-STATUS.md)，历史证据见 `PROGRESS.md` 与 `outputs/`，可复跑测量见 `pnpm facts`。
 
 > 设计收敛线 `simplify-desktop-design`（R2–R5）基线 `main`，设置区已重构掉 GeneralSection/Permissions/Provider，

@@ -44876,7 +44876,16 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
 - 四份真机证据重签（cds/ime/overlay/queue），buildFresh=true。
 - `probe.json` 原始读数不入库（每跑必变）；入库面为 `summary.json` + PNG。
 
-### 四、留待
+### 四、收口与门禁（2026-11-17 深夜）
+
+- 回显状态抽成 `state/use-pending-echo.ts`：`workbench.ts` 一度 1214 行撞上渲染层 1200 行帽
+  （`renderer-layer-check` I4），抽出后 1198 行；提交 `55722932`。
+- 气泡折叠的 `transition: max-height 300ms` 违反 motion-policy M2（裸时长），改 `var(--t-slow)`；
+  提交 `cd029535`。
+- `head-cert-check @ cd029535`：**六维全过**，26/26 认证门面绿，核心 **708 文件 / 8359 条全绿**
+  （读数 `outputs/head-cert-cd02953-2026-11-17-1535/provenance.md`）。
+
+### 五、留待
 
 - `botSource` 的数据生产端（飞书/Lark 通道）尚未接线；当前只是展示契约与判卷。
 - 助手行的 `.spark` 仍在 DOM（`display:none`），流式粒子契约未删；要恢复标列只翻一处。
