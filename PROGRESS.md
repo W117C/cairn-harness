@@ -44684,3 +44684,83 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
 
 「多次写同一对象、每次展开旧快照」= 竞态覆盖的标准形状；落盘类交互要么一笔原子写，
 要么写前重读。判卷侧只钉渲染结构钉不出这个——**行为面判卷要能数调用次数与载荷**。
+
+## 2026-11-17 · 第 1318 页：桌面端设计全面体检 + v4 刻度收敛（单一字号/宽度/圆角/对比度）
+
+### 一、入口与结论
+
+业主：「检查一下全部的桌面端设计，把问题全部查找出来……检查是刻意为之还是漏掉了，优化，必要时重构，
+对标 Claude 桌面端和 Codex 桌面端。」体检报告 `docs/design-audit-2026-11-17.md`。
+
+结论：不是单点审美问题，是**三层皮肤（Cairn tokens → DSH 皮肤 → 官方 CDS adapter）叠加后失去单一刻度**：
+17 种字号、7 种内容列宽、4 套页头、4 档浮层圆角、3 套 elevation、2 套 toast；另有 12 处「界面说的
+与事实不符」（假空态、无样式错误提示、未定义 token、竖排页签、3.5:1 次级文字被判卷假绿）。
+
+### 二、取证方法（本轮新增）
+
+- `apps/desktop/scripts/design-probe.cjs`：真 Electron + 画廊桩，33 个面逐面读 computed style——
+  字号/字重/行高/颜色/对比度/圆角/阴影/背景/边框/内距/靶面/横向溢出/裁切/重复文案/强调色落点。
+  产物 `outputs/design-probe-20261117/probe.json` + 33 PNG（未入库）。
+- 三份只读代码审计（设置 17 分区 / 会话与外壳 / 目的地+窗格+浮层），结论逐条带 file:line 与判卷名。
+- 基线截图 42 张：`outputs/design-audit-baseline-20261117/`。
+- 边界：模型不读图，视觉判断靠几何/字号/对比度；最终观感归业主。
+
+### 三、P0 缺陷（逐条已修）
+
+1. **全应用次级文字 3.5:1**：`cds-adapter.css:55` 把 `--text-400` 接到官方 `--text-muted`（#898781），
+   暖底 3.4–3.5；`tokens.test` 只读 tokens.css ⇒ adaper 层不在被测文本里，**判卷假绿**。
+2. **亮色代码块头 2.27:1**：`.md-code-head .lang` / `.md-copy` 仍用深色码面档 `--gray-300`；
+   11-06 统一证据面时只修了 `pre`。
+3. **检查器页签竖排**：`.isp-tab` 无 nowrap/flex:none，被挤到 28px ⇒ 28×47 / 28×67。
+4. **插件已安装/可更新假空态**：`installedStatus=loading` 但无 loading 分支，首屏直接说「还没有插件」。
+5. **团队页无页骨架**：17 分区唯一没有 `SettingsPage`/`.ss-page` 的页（无 h1、内容吃满全宽）。
+6. **`.ss-note` 类不存在**：关于页诊断失败渲染成无样式裸 div（`sp-note` 笔误）。
+7. **团队窗格/壁纸选择器引用未定义 token**（`--foreground`/`--card`/`--radius` 等）⇒ 颜色层级塌陷。
+8. **risk/wait 语义色当正文**：bg-300 上 4.31 / 4.35，已有 `*-ink` 档却只有 4 处在用。
+9. **首屏上挤下空**：`.empty-tail` 独占全部自由空间 ⇒ 输入卡 y=260、底部空带约 300px（注释写的
+   「顶层 s : 底带 2.5s」没有顶层占位）。
+
+### 四、v4 收敛（改判 + 判卷同步）
+
+- 字号：官方 CDS 六档 12/13/14/15/16 + micro/11 辅助 + 页标题 22 + hero 28；17 档 → 12 档，
+  44 处裸 px 字号清零（6.5/7.5/8/9/9.5/11.5/24/26/28 退场）。
+- 宽度：`--w-page 960` / `--w-page-wide 1040` / `--w-settings 720` / `--w-settings-table 960` /
+  `--w-settings-compact 640` / `--reading 736`；设置 880→720、用量 1040→960、插件 1080→1040。
+- 圆角/阴影：6/8/10/12/14；`--radius-pop` 14→12、`--radius-pop-v3` 10→12、`--radius-sm` 7→8；
+  删除 DSH 皮肤的 `--shadow-pop` 覆盖，浮层只留 tokens 一套。
+- 对比度：`--text-muted-aa`（亮 #66655C / 暗 #A8A69E）接 `--text-400`，`cds-parity` 显式允许这个
+  本地 AA 别名；代码头改 `--text-400`；risk/wait 正文改 ink。**33 面 0 条失败**（改前会话 9–13/面）。
+- 结构：团队页套 SettingsPage；演进/用量统一页头（用量吸顶）；MCP/Hooks 列表 h2 改 sr-only；
+  联网原生 checkbox → Switch；插件补骨架屏；标题栏 38px 收进 `--h-titlebar`。
+- 靶面：开关 36×24（`::after` 28 热区）、关闭/删除 16–20→24、页签 40×26、热力格 14+24 命中区、
+  折叠 summary 补 24；首页补顶层占位（输入卡 y=260→332）。
+- 判卷改钉：settings-ui（26/880/52 → 22/720/48）、tokens（圆角 8/10/12、阅读列 46rem）、
+  menu-unify/popover-radius（10→12）、interactive-targets（11px→caption-xs）、delivery-summary
+  （13px→body-sm）、composer-usage-ring（7.5px→micro）、quick-starts-ui（hero 22→28）、
+  browser-maximize/sidebar-highlight（38px→令牌）、cds-parity（AA 别名）。
+
+### 五、门禁读数（工作树，提交 aaadc27e）
+
+- 桌面 **426 文件 / 2778 条全绿**；typecheck 0；docs-check 全绿；boundary / renderer-layer 绿。
+- 四份真机证据重跑并重签：cds 0 error / ime 6/6 / overlay 5/5 / queue 6/6；
+  指纹 `b18a5f11…`，四份均 buildFresh=true。
+- 量化探针：字号 17→12 档；对比度失败 100± → **0**；内容列宽 7→4；检查器页签 28×47→40×26；
+  首页输入卡 y=260→332；设置 720/22/48（列宽/标题/行高）。
+
+### 六、留待业主
+
+- 记忆页 25 张卡 vs 行式（Mem0/Letta 是 11-05 刻意选择，改行式更接近 Claude/Codex，属产品裁决）。
+- 两套 toast（sonner 右下 / `.view-toast` 底中）未统一；插件详情抽屉 vs 目的地抽屉两种壳未统一。
+- 五个目的地空态仍五套实现（本轮只修假空态）。
+- hero 22→28 推翻了 11-01 裁决；若嫌大只改 `--fs-hero` 一处。
+- 热力格可见面积仍 14px（命中区已 24）；要可见也 ≥24 会把月历放大到 ~850px 宽。
+- 暗色字重轴只覆盖 5/66 个文本节点（登记在册的迁移债）。
+
+### 七、教训
+
+- **判卷读哪一层，就只保护哪一层**：`tokens.test` 读 tokens.css，adapter 改坏 `--text-400` 也能全绿；
+  跨层覆盖要有一条「真机 computed」判卷。
+- **同一语义的第二份实现是这类产品的头号债务**：4 套页头 / 5 套空态 / 2 套 toast / 3 套开关，
+  单独看都「有注释」，放在一屏就散。先收成单源，再谈打磨。
+- **注释会过期，判卷不会**：26/880/52、38px、52rem 都被判卷钉住，但钉的是旧裁决；改设计必须
+  同时改判卷，否则下一批又会被「绿」挡回去。

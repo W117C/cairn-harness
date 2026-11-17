@@ -1,12 +1,13 @@
 # Cairn / DSH —— 现态
 
-rev: e740780f
+rev: aaadc27e
 
 核对日期 2026-11-17（Asia/Shanghai）。两条同架构的线已合流（closeout 归档见
 [docs/archive/state-2026-11-16-merge.md](docs/archive/state-2026-11-16-merge.md)）：`qoder/ui` 键盘契约 /
 焦点 / 弹层（`683a2953`）＋ bot／玻璃壁纸（`1d66bfb6`），合流回归收口 `ac43ad03`；随后桌面打磨
-批 1–6 提交至 `a9262bbb`。验证读数：desktop 严格 tsc 0；判卷 425 文件 / 2766 条全绿；
-boundary 绿；四包真机重签全 PASS（`1da27675…`，buildFresh=true）。分支与门禁见
+批 1–6 提交至 `a9262bbb`；11-17 桌面设计 v4 刻度收敛 `aaadc27e`（第 1318 页）。
+验证读数：desktop 严格 tsc 0；判卷 426 文件 / 2778 条全绿；boundary 绿；
+四份真机重签全 PASS（`b18a5f11…`，buildFresh=true）；量化探针 33 面 0 条对比度失败。分支与门禁见
 [仓库状态与分支](docs/REPOSITORY-STATUS.md)，历史证据见 `PROGRESS.md` 与 `outputs/`，可复跑测量见 `pnpm facts`。
 
 > 设计收敛线 `simplify-desktop-design`（R2–R5）基线 `main`，设置区已重构掉 GeneralSection/Permissions/Provider，
