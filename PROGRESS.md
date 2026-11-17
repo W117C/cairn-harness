@@ -44744,6 +44744,8 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
 - 桌面 **426 文件 / 2778 条全绿**；typecheck 0；docs-check 全绿；boundary / renderer-layer 绿。
 - 四份真机证据重跑并重签：cds 0 error / ime 6/6 / overlay 5/5 / queue 6/6；
   指纹 `b18a5f11…`，四份均 buildFresh=true。
+- `head-cert-check @ 7b9cf68`：**六维全过**，708 文件 / 8359 条全绿，26 道认证门面全绿
+  （读数 `outputs/head-cert-7b9cf68-2026-11-17-1325/provenance.md`）。
 - 量化探针：字号 17→12 档；对比度失败 100± → **0**；内容列宽 7→4；检查器页签 28×47→40×26；
   首页输入卡 y=260→332；设置 720/22/48（列宽/标题/行高）。
 
