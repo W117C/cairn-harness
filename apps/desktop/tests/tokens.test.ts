@@ -239,12 +239,11 @@ describe("字重刻度（2026-10-22 按 Claude v3 暗色轴实测更正 · 亮�
 });
 
 describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 过渡区间", () => {
-  it("圆角收敛 7 / 10 / 14（2026-10-28 按 CDS 桌面档对齐 --radius-sm：6→7）", () => {
-    // 依据：Claude Desktop 3.6556.2 渲染层 `--cds-radius--sm` 在
-    // `.cds-root[data-platform=desktop]` / `[data-density=comfortable]` 两个作用域下都是
-    // calc(.4375rem)=7px（基础档 .cds-root 才是 6px）。Cairn 走桌面档 ⇒ 取 7。
-    // 取料：MainWindowPage-*.css（sha256 记在 vendor/cds-official/UPSTREAM.json 的同批记录）。
-    expect(tokens).toMatch(/--radius-sm:\s*calc\(0\.4375rem \* var\(--size-scale\)\);/);    // 7
+  it("圆角收敛 8 / 10 / 12 · composer 14（2026-11-17 v4：sm 7→8、lg 10→12、pop 14→12）", () => {
+    // v4：Cairn 的圆角表只留 6 / 8 / 10 / 12 / 14（composer）/ pill。
+    // 7px 是官方桌面档的孤值（基础档 6px），与 --radius-field 8px 并存会让「小圆角」有两档；
+    // 统一并到 8。依据见 desktop-design-spec.md 的 v4 记录。
+    expect(tokens).toMatch(/--radius-sm:\s*calc\(0\.5rem \* var\(--size-scale\)\);/);      // 8
     expect(tokens).toMatch(/--radius-md:\s*calc\(0\.625rem \* var\(--size-scale\)\);/);     // 10
     expect(tokens).toMatch(/--radius-composer:\s*calc\(0\.875rem \* var\(--size-scale\)\);/); // 14
   });
@@ -284,8 +283,8 @@ describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 
     expect(styles).toContain("left: calc(100% - var(--d-switch-knob) - var(--sw-knob-inset))");
   });
 
-  it("阅读列 832px（2026-10-21 设计重做：1440 下 760 留白过大）；过渡 140ms ease-out（120–160ms 区间内）", () => {
-    expect(tokens).toMatch(/--reading:\s*52rem;/);
+  it("阅读列 736px（v4：容器 1136 恒命中 ≤1200 断点，52rem 从未生效）；过渡 140ms ease-out（120–160ms 区间内）", () => {
+    expect(tokens).toMatch(/--reading:\s*46rem;/);
     // 2026-10-20：缓动改走 --ease-out 令牌（Claude --cds-ease-out 实测值），
     // 断言「时长 140ms」这个真正的行为契约，不再钉 ease-out 的拼写。
     expect(tokens).toMatch(/--t-fast:\s*140ms var\(--ease-out\);/);

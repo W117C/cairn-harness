@@ -207,8 +207,8 @@ body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"]::before {
  * 上游其余 hero 形制（衬线、星标先行、升起动效、预览徽标隐藏）原样保留。
  */
 body[data-dsh-claude-style] .empty h1.empty-greet[data-dsh-claude-part~="hero-headline"] {
-  font-size: var(--fs-title-lg);
-  line-height: 1.3;
+  font-size: var(--fs-hero);
+  line-height: 1.25;
   font-weight: var(--fw-medium);
 }
 

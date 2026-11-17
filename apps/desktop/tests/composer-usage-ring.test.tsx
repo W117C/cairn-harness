@@ -160,7 +160,7 @@ describe("用量环：低水位不再退化成一颗圆点 + 环心带单位", (
   it("三位数（100%）缩一档字号——否则整串顶到环的内壁（真机截图量到百分号被环压住）", () => {
     const html = meter(200_000, 200_000);
     expect(html).toContain('<b class="ur-num" data-len="3">100<span class="ur-unit">%</span></b>');
-    expect(css).toMatch(/\.usage-ring \.ur-num\[data-len="3"\]\s*{[^}]*font-size:\s*7\.5px/s);
+    expect(css).toMatch(/\.usage-ring \.ur-num\[data-len="3"\]\s*{[^}]*font-size:\s*var\(--fs-micro\)/s);
     // 单位跟着数字一起缩（em）⇒ 三位数时不会比数字还宽
     expect(css).toMatch(/\.usage-ring \.ur-unit\s*{[^}]*font-size:\s*0\.68em/s);
   });

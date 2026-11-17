@@ -155,7 +155,7 @@
   height: 14px;
   background: transparent;
   color: hsl(var(--text-000));
-  font-size: 12px;
+  font-size: var(--fs-caption-sm);
   line-height: 1;
   font-weight: var(--fw-bold);
 }
@@ -201,7 +201,7 @@
   height: 12px;
   border-radius: 3px;
   border: 1px solid var(--hairline-strong);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   line-height: 1;
 }
 .mp-pop .th-edit-chip[aria-checked="true"] .th-edit-box {

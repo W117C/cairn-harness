@@ -95,7 +95,7 @@ describe("DSH 交付卡：空改动不出卡", () => {
 });
 
 describe("DSH 交付卡：壳与逻辑钉", () => {
-  it("60px 头部 + 40px 文件磁贴 + 13px 标题 + 悬停预览提示", () => {
+  it("60px 头部 + 40px 文件磁贴 + body-sm 标题 + 悬停预览提示", () => {
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
     const head = css.match(/\.changes-head\s*\{[^}]*\}/s)?.[0] ?? "";
     expect(head).toContain("min-height: 60px");
@@ -104,7 +104,7 @@ describe("DSH 交付卡：壳与逻辑钉", () => {
     expect(tile).toContain("width: 40px");
     expect(tile).toContain("height: 40px");
     expect(tile).toContain("place-items: center");
-    expect(css).toMatch(/\.cf-t\s*\{[^}]*font-size:\s*13px/s);
+    expect(css).toMatch(/\.cf-t\s*\{[^}]*font-size:\s*var\(--fs-body-sm\)/s);
     expect(css).toMatch(/\.change-row\s*\{[^}]*min-height:\s*24px/s);
     expect(css).toContain(".cf-preview-hint");
   });

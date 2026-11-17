@@ -28,7 +28,8 @@ const TIER_OPTIONS = [
 ] as const;
 const tierLabel = (id: string): string =>
   TIER_OPTIONS.find((o) => o.id === id)?.label ?? (id === "guided" ? MODE_LABEL.guided.label : id);
-import { SettingsRow, SettingsSection } from "../settings-ui";
+import { SettingsPage, SettingsRow, SettingsSection } from "../settings-ui";
+import { sectionLabel } from "../settings-nav";
 import { STR } from "../../strings";
 import { MODE_LABEL } from "../../permission-labels";
 
@@ -164,7 +165,7 @@ export function TeamSection(
   const nameOf = (id: string): string => plan?.roster.find((r) => r.id === id)?.name ?? id;
 
   return (
-    <>
+    <SettingsPage title={sectionLabel("team")}>
       {/* 2026-11-17（批6·审计第 7 条）：团队页 17 行挤在一张卡 → 名单 / 本轮协作 / 密钥授权 三段。
           行与数据全部不动，只拆容器；段名避行标签（成员与名单 ⊅ 成员名单）。 */}
       <SettingsSection title={STR.team.rosterTitle}>
@@ -379,7 +380,7 @@ export function TeamSection(
         <p className="sp-note err" role="alert">{STR.team.issue}：{issue}</p>
       )}
       </SettingsSection>
-    </>
+    </SettingsPage>
   );
 }
 

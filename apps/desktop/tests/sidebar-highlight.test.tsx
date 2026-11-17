@@ -83,9 +83,10 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(styles).not.toMatch(/\.foot-settings\s*\{/);
   });
 
-  it("设置页顶栏与主界面一致：不覆盖 38px 标题栏、无 padding-top 空白带", () => {
+  it("设置页顶栏与主界面一致：不覆盖标题栏、无 padding-top 空白带", () => {
     const page = block(".sp-page");
-    expect(page).toContain("inset: 38px 0 0");
+    // v4：38px 走 --h-titlebar 令牌（此前 9 处字面量 + 3 个判卷各自钉一个数）。
+    expect(page).toContain("inset: var(--h-titlebar) 0 0");
     expect(page).not.toContain("padding-top");
   });
 });

@@ -371,7 +371,7 @@ export function AboutSection(props: {
         </div>
       </SettingsRow>
       {doctor.status === "error" && (
-        <div className="ss-note err" role="alert">{STR.about.diagnosisFailed.replace("{reason}", doctor.error)}</div>
+        <div className="sp-note err" role="alert">{STR.about.diagnosisFailed.replace("{reason}", doctor.error)}</div>
       )}
       {doctor.status === "ready" && (
         <div className="ss-doctor" role="status" aria-label={STR.about.diagnosisResultAria}>

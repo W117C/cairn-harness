@@ -12,12 +12,12 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fs-caption-sm);
   color: hsl(var(--text-300));
 }
 .team-pane-title { font-weight: 600; }
 .team-pane-count { font-variant-numeric: tabular-nums; }
-.team-pane-issue { font-size: 12px; color: hsl(var(--danger-000, var(--text-300))); }
+.team-pane-issue { font-size: var(--fs-caption-sm); color: hsl(var(--color-danger-ink)); }
 .team-pane-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .team-pane-row {
   display: grid;
@@ -27,20 +27,20 @@
   padding: 4px 6px;
   border-radius: 6px;
 }
-.team-pane-name { font-size: 12px; color: hsl(var(--text-100)); }
+.team-pane-name { font-size: var(--fs-caption-sm); color: hsl(var(--text-100)); }
 .team-pane-role,
-.team-pane-tier { font-size: 11px; color: hsl(var(--text-300)); }
-.team-pane-empty { font-size: 12px; color: hsl(var(--text-300)); padding: 4px 6px; }
+.team-pane-tier { font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); }
+.team-pane-empty { font-size: var(--fs-caption-sm); color: hsl(var(--text-300)); padding: 4px 6px; }
 .team-pane-plan {
   border-top: 1px solid var(--hairline);
   padding-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-caption-sm);
   color: hsl(var(--text-100));
 }
-.team-pane-plan-head { font-size: 11px; color: hsl(var(--text-300)); }
+.team-pane-plan-head { font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); }
 .team-pane-plan-value { font-variant-numeric: tabular-nums; }
 /* 停机是「需要人」的状态，不是普通读数：警示色 + 淡底（此前与普通灰字同形）。
    停机文案锚「整体停机等人」由判卷逐字钉。 */
@@ -54,7 +54,7 @@
   font-variant-numeric: tabular-nums;
   color: hsl(var(--text-100));
 }
-.team-pane-hint { font-size: 11px; color: hsl(var(--text-300)); margin-top: auto; }
+.team-pane-hint { font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); margin-top: auto; }
 /* 派活（v62）：一行输入 + 一个按钮；不自动开跑，回执只说「放进去了」。 */
 .team-pane-group,
 .team-pane-dispatch {
@@ -76,17 +76,17 @@
   overflow-y: auto;
   margin: 8px 0;
   padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-000));
 }
-.team-pane-stream-row { display: flex; gap: 8px; font-size: 12px; line-height: 1.45; }
-.team-pane-stream-speaker { flex: 0 0 auto; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.team-pane-stream-row.agent .team-pane-stream-text { color: var(--foreground); }
-.team-pane-stream-row.user .team-pane-stream-text { color: var(--primary); }
+.team-pane-stream-row { display: flex; gap: 8px; font-size: var(--fs-caption-sm); line-height: 1.45; }
+.team-pane-stream-speaker { flex: 0 0 auto; color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+.team-pane-stream-row.agent .team-pane-stream-text { color: hsl(var(--text-000)); }
+.team-pane-stream-row.user .team-pane-stream-text { color: hsl(var(--accent-brand-ink)); }
 .team-pane-stream-text { flex: 1 1 auto; white-space: pre-wrap; word-break: break-word; }
 /* 被裁剪显名（本仓纪律）：dropped > 0 时点名；截断处由组件补省略号 + 全文进 title。 */
-.team-pane-stream-dropped { font-size: 11px; color: hsl(var(--text-300)); padding-bottom: 2px; border-bottom: 1px dashed var(--hairline); margin-bottom: 2px; }
+.team-pane-stream-dropped { font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); padding-bottom: 2px; border-bottom: 1px dashed var(--hairline); margin-bottom: 2px; }
 
 /* v71：记忆面板（三层主题数，缺层点名） */
 .team-pane-memory {
@@ -96,11 +96,11 @@
   align-items: baseline;
   margin: 8px 0;
   padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  font-size: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-000));
+  font-size: var(--fs-caption-sm);
 }
 .team-pane-memory-total { font-weight: 600; }
-.team-pane-memory-row { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.team-pane-memory-missing { color: var(--destructive); }
+.team-pane-memory-row { color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+.team-pane-memory-missing { color: hsl(var(--color-danger-ink)); }

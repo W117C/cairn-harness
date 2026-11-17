@@ -111,7 +111,13 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
         <fieldset disabled={busy !== null}>
           <SettingsSection title={saved.workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? STR.network.currentProject}>
             <SettingsRow label={STR.network.enableLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.enableLabel} checked={draft.enabled} onChange={(e) => change({ enabled: e.target.checked })} /><span>{draft.enabled ? STR.network.on : STR.network.off}</span></label>
+              <Switch
+                checked={draft.enabled}
+                label={STR.network.enableLabel}
+                onText={STR.network.on}
+                offText={STR.network.off}
+                onChange={(next) => change({ enabled: next })}
+              />
             </SettingsRow>
             <SettingsRow label={STR.network.webAutoApprove}>
               <Switch
@@ -147,7 +153,13 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
             <summary>{STR.network.advancedOptions}</summary>
             {!customEndpoint && endpointField}
             <SettingsRow label={STR.network.allowLocalLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.allowLocalAria} checked={draft.allowLocalEndpoint} onChange={(e) => change({ allowLocalEndpoint: e.target.checked })} /><span>{draft.allowLocalEndpoint ? STR.network.allow : STR.network.off}</span></label>
+              <Switch
+                checked={draft.allowLocalEndpoint}
+                label={STR.network.allowLocalAria}
+                onText={STR.network.allow}
+                offText={STR.network.off}
+                onChange={(next) => change({ allowLocalEndpoint: next })}
+              />
             </SettingsRow>
           </details>
           <div className="ns-actions">

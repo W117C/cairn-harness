@@ -20,7 +20,8 @@ describe("浏览器窗格放大（2026-11-03 业主）", () => {
     expect(src).toContain('data-maximized={maximized ? "true" : "false"}');
     const rule = styles.match(/\.pane-workbench\[data-maximized="true"\]\s*\{[^}]*\}/s)?.[0] ?? "";
     expect(rule).toContain("position: fixed");
-    expect(rule).toContain("top: 38px"); // 标题栏之下；标题栏仍可拖动/关窗
+    // v4：38px 收进 --h-titlebar（唯一出处），层仍挂在标题栏之下；标题栏可拖动/关窗。
+    expect(rule).toContain("top: var(--h-titlebar)");
     expect(rule).toContain("left: var(--pane-max-left, 0px)"); // 只盖中间对话、保留左栏
     expect(rule).toContain("z-index: 2000");
     expect(rule).toContain("background: hsl(var(--bg-100))");

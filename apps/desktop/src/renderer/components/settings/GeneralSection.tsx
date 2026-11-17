@@ -286,6 +286,8 @@ export function GeneralSection(props: {
                   props.onWallpaperRotation({ ...props.settings.wallpaper.rotation, enabled: next });
                 }}
                 label={STR.general.wallpaperRotation}
+                onText={STR.common.on}
+                offText={STR.common.off}
               />
             </span>
             <input

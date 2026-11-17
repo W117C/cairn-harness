@@ -191,7 +191,9 @@ describe("空屏字级层级", () => {
     expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-family:[^}]*Songti SC/s);
     // 第 870 页（业主「让布局说话」）：问候不再用 vw 流体大字（真机 1440 实测 44.2px，
     // 而输入框正文 14px ⇒ 屏幕上最大的一块字既不能点也不能输入）。现在走标题档上界 22px。
-    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*var\(--fs-title-lg\)/s);
+    // 2026-11-17 v4：问候从 22 抬到 --fs-hero（28）——首屏唯一大于正文的显示字，
+    // 但仍低于上游 44.2px（那是「最大一块字不能点也不能输入」的旧病）。
+    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*var\(--fs-hero\)/s);
     expect(css).not.toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*clamp/s);
     expect(css).toMatch(/\.empty-greet-mark\s*{[^}]*color:\s*hsl\(var\(--accent-brand\)\)/s);
     expect(appSrc).toContain('className="empty-greet-mark"');

@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
+import { Badge, Banner, SettingsPage, SettingsRow, SettingsSection } from "../settings-ui";
 import { STR } from "../../strings";
 
 /** 经验状态/类型的人话标签（2026-11-02）：数据面仍是 active/candidate/lesson/pitfall，
@@ -116,11 +116,7 @@ export function EvolvePanel(props: {
 }): React.JSX.Element {
   const { state } = props;
   return (
-    <div className="ss-page">
-      {/* 头与内容列都跟其它设置分区同形（SettingsPage）：此前这里只有裸 h1，
-          少了 .ss-content ⇒ settings-refinement.css 的「分区之间一条细线」从不生效。 */}
-      <header className="ss-head"><h1 className="ss-title">{STR.evolve.title}</h1></header>
-      <div className="ss-content">
+    <SettingsPage title={STR.evolve.title}>
         {state.status === "loading" && <p className="sp-note" role="status">{STR.evolve.loading}</p>}
         {state.status === "error" && (
           <div className="sp-note err" role="alert">
@@ -146,8 +142,7 @@ export function EvolvePanel(props: {
             {...(props.actionError !== undefined ? { actionError: props.actionError } : {})}
           />
         )}
-      </div>
-    </div>
+    </SettingsPage>
   );
 }
 

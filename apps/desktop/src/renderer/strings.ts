@@ -24,6 +24,8 @@ export const STR = {
     retry: "重试",
     loading: "读取中…",
     unknownError: "未知原因",
+    on: "开",
+    off: "关",
   },
   // 工作状态面板（2026-11-04 业主截图右上角）：顶栏 pill（当前任务一行）+ 进程清单 + 运行读数。
   work: {

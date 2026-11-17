@@ -36,6 +36,11 @@ export function PluginUpdates(props: PluginUpdatesProps): React.JSX.Element {
           检查更新
         </button>
       </div>
+      {checking && props.updates.length === 0 ? (
+        <div className="plugin-skeleton-list" aria-hidden="true">
+          {[0, 1, 2].map((index) => <div key={index} className="plugin-skeleton-row" />)}
+        </div>
+      ) : null}
       {props.updates.length > 0 && (
         <div className="plugin-operational-list">
           {props.updates.map((update) => (

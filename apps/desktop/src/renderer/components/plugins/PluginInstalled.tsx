@@ -119,9 +119,24 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
   // 第 1160 页：已安装/未托管行按 rows 记忆；卸载确认等局部状态不重扫。
   const installed = useMemo(() => props.rows.filter((row) => row.installed !== null), [props.rows]);
   const unmanaged = useMemo(() => props.rows.filter((row) => row.installed === null && row.runtime !== null), [props.rows]);
+  // v4：首屏在扫描完成前就把「还没有插件」当结论摆出来，是假空态。
+  const loading = (props.state.installedStatus === "loading" || props.state.runtimeStatus === "loading")
+    && installed.length === 0 && unmanaged.length === 0;
   return (
     <section className="plugin-installed" data-marketplace-view="installed">
-      {installed.length === 0 && unmanaged.length === 0 ? (
+      {loading ? (
+        <div className="plugin-skeleton-grid" aria-hidden="true">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="plugin-skeleton-card">
+              <div className="plugin-skeleton-mark" />
+              <div className="plugin-skeleton-lines">
+                <div className="plugin-skeleton-line" />
+                <div className="plugin-skeleton-line short" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : installed.length === 0 && unmanaged.length === 0 ? (
         <div className="plugin-state-block">
           <strong>还没有插件</strong>
           <span>到「发现」里挑一个，或用页头的「导入」接入本地插件。</span>

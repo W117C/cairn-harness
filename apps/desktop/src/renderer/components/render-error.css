@@ -71,7 +71,7 @@
   font-size: var(--fs-caption-xs);
   color: hsl(var(--text-400));
 }
-.re-details summary {
+.re-details summary { display: inline-flex; min-height: 24px; align-items: center;
   cursor: pointer;
   width: fit-content;
   padding: 2px 0;

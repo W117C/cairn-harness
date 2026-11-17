@@ -52,7 +52,9 @@ body[data-dsh-claude-style] {
   --text-100: from var(--text-primary) h s l;
   --text-200: from var(--text-secondary) h s l;
   --text-300: from var(--text-secondary) h s l;
-  --text-400: from var(--text-muted) h s l;
+  /* AA 修正档：官方 --text-muted（neutral-400 #898781）在暖底上 3.4:1，过不了本仓 4.5:1 闸。
+     用 tokens.css 的 --text-muted-aa（亮 #66655C / 暗 #A8A69E）接在 400 位；其余文字档照官方。 */
+  --text-400: from var(--text-muted-aa) h s l;
   --text-500: from var(--text-muted) h s l;
 
   /* ── 结构语义 ──────────────────────────────────────────────────── */

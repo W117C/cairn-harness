@@ -26,8 +26,8 @@ function block(css: string, sel: string): string {
 }
 
 describe("批 5：弹层底座统一（10 圆角 / 8 内距 / 36 条目）", () => {
-  it("tokens：--radius-pop-v3 = 10、--h-menu-item = 36（rem 缩放制）", () => {
-    expect(tokens).toContain("--radius-pop-v3: calc(0.625rem * var(--size-scale))");
+  it("tokens：--radius-pop-v3 = 12（v4 浮层只留一档）、--h-menu-item = 36（rem 缩放制）", () => {
+    expect(tokens).toContain("--radius-pop-v3: calc(0.75rem * var(--size-scale))");
     expect(tokens).toContain("--h-menu-item: calc(2.25rem * var(--size-scale))");
   });
 

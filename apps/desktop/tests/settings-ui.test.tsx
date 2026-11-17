@@ -162,13 +162,14 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     expect(readAppSurface().includes('import "./settings-refinement.css"')).toBe(true);
     const t = block(refinement, ".sp-page .ss-head > .ss-title");
     expect(t).toContain("font-family: inherit");
-    // 2026-11-02：标题从 22px 抬到 26px（此前比插件/记忆页标题轻一档）。
-    expect(t).toContain("font-size: 26px");
+    // 2026-11-17 v4：页标题收进全局唯一档 --fs-title（22，官方 --font-size-title）。
+    // 26 / 24 / 28 三档曾是同一面板里三个页标题尺寸。
+    expect(t).toContain("font-size: var(--fs-title)");
     expect(t).toContain("font-weight: var(--fw-semibold)");
-    expect(t).toContain("letter-spacing: -0.02em");
+    expect(t).toContain("letter-spacing: -0.015em");
     const page = block(refinement, ".sp-page .sp-body > .ss-page");
-    // 2026-11-02：760 → 880（1440 宽窗口右侧不再空一整片）。
-    expect(page).toContain("max-width: 880px");
+    // 2026-11-17 v4：内容列走 --w-settings（720），与目的地 960 / 紧凑 640 同一张宽度表。
+    expect(page).toContain("max-width: var(--w-settings)");
     expect(page).toContain("margin: 0 auto");
     expect(block(refinement, ".sp-page .sp-body")).not.toContain("max-width");
   });
@@ -176,7 +177,7 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
   it("分组靠间距与细线分层，正文不再包嵌套外卡片", () => {
     const title = block(refinement, ".sp-page .ss-sec-head > .ss-sec-title");
     expect(title).toContain("font-family: inherit");
-    expect(title).toContain("font-size: var(--fs-body-md)");
+    expect(title).toContain("font-size: var(--fs-caption-sm)");
     expect(title).toContain("font-weight: var(--fw-semibold)");
     const card = block(refinement, ".sp-page .ss-card");
     expect(card).toContain("border: 0");
@@ -198,8 +199,8 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     expect(row).toContain("grid-template-columns: minmax(150px, 1fr) auto");
     expect(row).not.toContain("1.5fr");
     expect(row).toContain("align-items: center");
-    // 2026-11-02：60 → 52（与插件/记忆页的密度对齐）。
-    expect(row).toContain("min-height: 52px");
+    // 2026-11-17 v4：52 → 48（官方 body 14 + 12px 上下内距；与目的地列表同一密度）。
+    expect(row).toContain("min-height: 48px");
     const ctl = block(refinement, ".sp-page .ss-row-ctl");
     expect(ctl).toContain("justify-content: flex-end");
     expect(ctl).toContain("width: auto");

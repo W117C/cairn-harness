@@ -97,7 +97,9 @@ export function IntegrationToolbar({ title, headingRef, children }: {
   return (
     <header className="integrations-toolbar">
       <div>
-        <h2 tabIndex={-1} ref={headingRef}>{title}</h2>
+        {/* 页标题已由 SettingsPage 承担；这里保留一个可聚焦的 sr-only 标题，
+            给「详情返回列表」一个落点，也不再把同一件事在屏幕上写第二遍。 */}
+        <h2 className="sr-only" tabIndex={-1} ref={headingRef}>{title}</h2>
       </div>
       {children}
     </header>

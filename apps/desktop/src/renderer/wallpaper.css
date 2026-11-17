@@ -204,17 +204,17 @@ body[data-we-wallpaper] :is(.side) {
 .cw-browser-list {
   display: flex; flex-direction: column; gap: 2px;
   max-height: 180px; overflow-y: auto;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 4px; background: var(--card);
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  padding: 4px; background: hsl(var(--bg-000));
 }
 .cw-browser-row {
   text-align: left; background: none; border: 0; cursor: pointer;
-  padding: 3px 6px; border-radius: calc(var(--radius) - 2px);
-  color: var(--foreground); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 3px 6px; border-radius: calc(var(--radius-sm) - 2px);
+  color: hsl(var(--text-000)); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.cw-browser-row:hover { background: var(--accent); }
-.cw-browser-row.dir { color: var(--muted-foreground); }
-.cw-browser-issue { color: var(--destructive); }
+.cw-browser-row:hover { background: var(--alpha-2); }
+.cw-browser-row.dir { color: hsl(var(--text-400)); }
+.cw-browser-issue { color: hsl(var(--color-danger-ink)); }
 
 /* 定时轮换（2026-11-16）：开 / 间隔 / 把当前加入 / 候选数 */
 .cw-rotation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; font-size: 12px; }

@@ -120,9 +120,13 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
     const defined = new Set(
       [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
     );
+    // 本地 AA 别名（2026-11-17 v4）：官方 --text-muted 在暖底 3.4:1，本仓 4.5:1 契约优先。
+    // 别名的两个主题值定义在 tokens.css（设计令牌源头），adapter 只做转发；
+    // 除它以外任何非官方名都算漂移。
+    const LOCAL_ALIASES = new Set(["--text-muted-aa"]);
     const dangling = mappings
       .map((mapping) => mapping.value.replace(/^from\s+/, "").replace(/^var\(\s*/, "").replace(/[\s,)].*$/, ""))
-      .filter((name) => !defined.has(name));
+      .filter((name) => !defined.has(name) && !LOCAL_ALIASES.has(name));
     expect(dangling).toEqual([]);
   });
 

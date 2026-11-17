@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "125bcd351e6d5446d7dad089f6d9492dfb24fbe2e5f77e1ff9be35eee4f6f487",
-  "generatedAt": "2026-11-17T03:35:39.188Z",
+  "rendererDigest": "b18a5f11f85a674186ac65c132c16c7dd3290abf4aa3cf5fd45e957f6abd5d20",
+  "generatedAt": "2026-11-17T12:51:42.362Z",
   "buildFresh": true,
-  "srcMtime": "2026-11-17T03:34:42.331Z",
-  "distMtime": "2026-11-17T03:35:29.333Z",
+  "srcMtime": "2026-11-17T12:51:22.487Z",
+  "distMtime": "2026-11-17T12:51:30.479Z",
   "light": {
     "theme": "light",
     "tokens": {
@@ -33,7 +33,7 @@
       "--bg-elevated": "color(srgb 1 1 1)",
       "--text-000": "color(srgb 0.0431373 0.0431373 0.0431373)",
       "--text-200": "color(srgb 0.321569 0.317647 0.305882)",
-      "--text-400": "color(srgb 0.537255 0.529412 0.505882)",
+      "--text-400": "rgb(11, 11, 11)",
       "--accent-brand": "color(srgb 0.85098 0.466667 0.341177)",
       "--accent-control": "color(srgb 0.164706 0.470588 0.839216)",
       "--chart-muted-hsl": "color(srgb 0.764706 0.760784 0.717647)"
@@ -95,7 +95,7 @@
         "marginBottom": "0px"
       },
       "skeleton": {
-        "borderRadius": "7px",
+        "borderRadius": "8px",
         "paddingTop": "0px",
         "paddingRight": "0px",
         "paddingBottom": "0px",
@@ -168,7 +168,7 @@
       "--bg-elevated": "color(srgb 0.12549 0.12549 0.121569)",
       "--text-000": "color(srgb 0.941176 0.937255 0.92549)",
       "--text-200": "color(srgb 0.764706 0.760784 0.717647)",
-      "--text-400": "color(srgb 0.537255 0.529412 0.505882)",
+      "--text-400": "rgb(240, 239, 236)",
       "--accent-brand": "color(srgb 0.85098 0.466667 0.341177)",
       "--accent-control": "color(srgb 0.164706 0.470588 0.839216)",
       "--chart-muted-hsl": "color(srgb 0.372549 0.368627 0.352941)"
@@ -230,7 +230,7 @@
         "marginBottom": "0px"
       },
       "skeleton": {
-        "borderRadius": "7px",
+        "borderRadius": "8px",
         "paddingTop": "0px",
         "paddingRight": "0px",
         "paddingBottom": "0px",

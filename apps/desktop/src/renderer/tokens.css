@@ -134,6 +134,9 @@
   --text-200: 60 2.5% 23.3%;     /* #3D3D3A */
   --text-300: 60 2.5% 23.3%;
   --text-400: 48 5.2% 37.8%;     /* #66655C（暖中性，正常字号 ≥4.5:1） */
+  /* 官方 CDS 的 --text-muted（neutral-400 #898781）在暖底上只有 3.4:1；本仓契约是 4.5:1，
+     故 cds-adapter 把 --text-400 接到这一档（亮色 = 原 #66655C，暗色 = #A8A69E）。 */
+  --text-muted-aa: 48 5.2% 37.8%;
   --text-500: 48 5.2% 37.8%;
 
   /* 品牌陶土橙（brief：保留现有陶土橙 ≈#d97757，只用于品牌/主按钮） */
@@ -299,6 +302,9 @@
   --fs-heading-xl: calc(1.125rem * var(--rem-scale));    /* 18 */
   --fs-title-md: calc(1.25rem * var(--rem-scale));       /* 20 */
   --fs-title-lg: calc(1.375rem * var(--rem-scale));      /* 22 */
+  --fs-title: var(--fs-title-lg);                        /* 22 · 页标题唯一档（对齐官方 --font-size-title） */
+  --fs-hero: calc(1.75rem * var(--rem-scale));           /* 28 · 仅首页问候（全局唯一大于页标题的字） */
+  --fs-micro: var(--fs-caption-2xs);                     /* 10 · 最小号（kbd/角标/热力格） */
   --fs-prose-s: calc(0.8125rem * var(--rem-scale));      /* 13 */
   --fs-prose-m: calc(0.875rem * var(--rem-scale));       /* 14 */
   --fs-prose-l: calc(0.9375rem * var(--rem-scale));      /* 15 */
@@ -324,9 +330,9 @@
   --h-btn-xs: calc(20px * var(--size-scale));              /* 行尾小按钮 */
   --h-btn-2xs: calc(18px * var(--size-scale));             /* 窗格头关闭/弹出 */
   --press-btn: 0.975;                                      /* v3 btn-press-sx/sy（按钮按下缩放） */
-  --w-switch: calc(30px * var(--size-scale));              /* 开关轨道 */
-  --h-switch: calc(18px * var(--size-scale));
-  --d-switch-knob: calc(14px * var(--size-scale));         /* 开关圆点 */
+  --w-switch: calc(36px * var(--size-scale));              /* 开关轨道（2026-11-17 v4：30→36，视觉与命中区一起抬） */
+  --h-switch: calc(24px * var(--size-scale));              /* 24：直接对齐「可见按钮 ≥24×24」硬线 */
+  --d-switch-knob: calc(20px * var(--size-scale));         /* 开关圆点 */
   --sw-knob-inset: calc(2px * var(--size-scale));
   --w-row-action: calc(28px * var(--size-scale));          /* 行操作条宽 */
   --h-row-action: calc(22px * var(--size-scale));          /* 行操作条高 / 折叠钮 */
@@ -341,13 +347,13 @@
 
   /* 圆角（brief：6 / 10 / 14 三档；composer 独立 14 档；弹层 14 档） */
   --radius-xs: calc(0.375rem * var(--size-scale));        /* 6 */
-  --radius-sm: calc(0.4375rem * var(--size-scale));       /* 7 = CDS radius--sm（桌面档，2026-10-28 对齐） */
+  --radius-sm: calc(0.5rem * var(--size-scale));          /* 8 · 与 --radius-field 同档（v4 收掉 7px 孤档） */
   --radius-md: calc(0.625rem * var(--size-scale));        /* 10 */
-  --radius-lg: calc(0.625rem * var(--size-scale));        /* 10 */
+  --radius-lg: calc(0.75rem * var(--size-scale));         /* 12 · 面板/抽屉/浮层统一档 */
   --radius-composer: calc(0.875rem * var(--size-scale));  /* 14 · 用户气泡 */
   --radius-composer-card: calc(0.75rem * var(--size-scale)); /* 12 · v3 composer（v2 是 14） */
-  --radius-pop: calc(0.875rem * var(--size-scale));       /* 14 · 设置卡/大面板 */
-  --radius-pop-v3: calc(0.625rem * var(--size-scale));    /* 10 · v3 panel-radius（菜单/浮层） */
+  --radius-pop: calc(0.75rem * var(--size-scale));        /* 12 · 设置卡/大面板（v4：14→12，与 lg 同档） */
+  --radius-pop-v3: calc(0.75rem * var(--size-scale));     /* 12 · 菜单/浮层（v4：10→12，浮层只留一档） */
   --radius-field: calc(0.5rem * var(--size-scale));       /* 8 · 设置页控件（2026-10-16 模型/通道页重做） */
   --radius-pill: 999px;
 
@@ -460,7 +466,15 @@
   --semantic-warning-border: hsl(var(--color-risk) / 35%);
   --semantic-info-surface: hsl(var(--bg-200));
   --semantic-info-border: var(--hairline-strong);
-  --reading: 52rem; /* 阅读列 832px（2026-10-21 设计重做：1440 下 760 留白过大；实际正文 750） */
+  --reading: 46rem; /* 阅读列 736px（v4 实测口径：1440 窗下容器 1136 恒命中 ≤1200 断点，52rem 从未生效） */
+  /* 页面宽度单源（v4）：目的地 960 / 设置单组 720 / 表格 960 / 紧凑 640 / 插件宽页 1040。
+     此前有 640/800/860/880/960/1040/1080 七份事实源，现只留这四条。 */
+  --w-page: 960px;
+  --w-page-wide: 1040px;
+  --w-settings: 720px;
+  --w-settings-table: 960px;
+  --w-settings-compact: 640px;
+  --h-titlebar: 38px; /* 统一工具栏高度（Electron 红绿灯 chrome 高度，唯一出处） */
   /* ── 对话轨道（2026-10-28 第 754 页）────────────────────────────────
      一条左轨：轮内**所有**内容（过程带 / 正文 / 交付卡）挂在同一条左轨上
      （--rail-gutter），一眼能看出「这一轮是一块」；品牌标在标列里，是轨的标记。
@@ -651,6 +665,7 @@
   --text-200: 50 9% 73.7%;       /* #C2C0B6 */
   --text-300: 50 9% 73.7%;
   --text-400: 48 5.4% 63.9%;     /* #A8A69E（正常字号 ≥4.5:1） */
+  --text-muted-aa: 48 5.4% 63.9%;
   --text-500: 48 5.4% 63.9%;
 
   /* 暗色前景档要**提亮**（原橙在 #383836 卡面上只有 3.77:1）：L 59.6%→66% ⇒ 四表面最差 4.57:1。 */

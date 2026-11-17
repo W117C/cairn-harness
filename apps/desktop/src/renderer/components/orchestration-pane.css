@@ -1,10 +1,10 @@
 .orchestration-pane { padding: var(--space-md); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; font-size: var(--fs-body-sm); }
 .orch-plan-title, .orch-mode { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.orch-plan-title h3 { font-size: 13px; margin: 0; }
+.orch-plan-title h3 { font-size: var(--fs-body-sm); margin: 0; }
 .orch-mode { margin-top: 12px; }
 .orch-address, .orch-meta, .orch-notice { color: hsl(var(--text-200)); line-height: 1.6; }
-.orch-address { font-size: 11px; margin: 6px 0; }
-.orch-meta { margin: 5px 0; font-size: 11px; }
+.orch-address { font-size: var(--fs-caption-xs); margin: 6px 0; }
+.orch-meta { margin: 5px 0; font-size: var(--fs-caption-xs); }
 .orch-notice { margin: 10px 0; }
 .orch-error { color: var(--danger); line-height: 1.6; margin: 8px 0; }
 .orch-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -25,7 +25,7 @@
 .orch-import input { max-width: 100%; font: inherit; }
 .orchestration-pane :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .orchestration-pane button:disabled { opacity: .5; cursor: not-allowed; }
-.orch-phase { font-size: 11px; color: hsl(var(--text-200)); }
+.orch-phase { font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 /* 阶段状态色（2026-11-17）：data-phase 已在 DOM 打点但从未上色，needs_you/paused/failed
    与普通态同一灰字，「需你处理」这种必须被看见的状态完全靠读字。四档语义色（零字面色值，
    全部走既有 token）。 */

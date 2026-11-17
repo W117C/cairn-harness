@@ -11,11 +11,11 @@ const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", imp
 const audit = readFileSync(fileURLToPath(new URL("../scripts/responsive-audit.cjs", import.meta.url)), "utf8");
 
 describe("代码块「复制代码」按钮的交互靶面", () => {
-  it("min-height 24px + 横向 padding；字号 11px 不动（只扩命中区，不改视觉）", () => {
+  it("min-height 24px + 横向 padding；字号走 caption-xs（只扩命中区，不改视觉）", () => {
     const rule = css.match(/\.md-copy\s*\{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("min-height: 24px");
     expect(rule).toContain("padding: 0 8px");
-    expect(rule).toContain("font-size: 11px");
+    expect(rule).toContain("font-size: var(--fs-caption-xs)");
   });
 
   it("代码块头仍是 36px：扩命中区不许撑高头部", () => {
