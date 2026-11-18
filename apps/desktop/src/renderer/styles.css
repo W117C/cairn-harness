@@ -685,8 +685,9 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
    只有一句话——「飞书 · 张三」；不做头像、不做成员色、不做发言权 UI（那种界面会把这句
    人话重新变回一条 IM 消息）。无 botSource 时这个元素整个不渲染。 */
 .ur-bot { display: block; margin-bottom: var(--space-sm); font-size: var(--fs-caption-sm); line-height: 1.4; color: hsl(var(--text-400)); }
-.ur-attach { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.ur-attach-chip { display: inline-flex; font: inherit; background: transparent; cursor: pointer; align-items: center; gap: 4px; max-width: 220px; padding: 1px 6px; border: 1px solid var(--hairline); border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-xs); }
+/* v5 / ZCode：附件在气泡**上方**、右对齐，与气泡间距 8px；文件是胶囊芯片。 */
+.ur-attach { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 8px; max-width: 576px; }
+.ur-attach-chip { display: inline-flex; font: inherit; background: hsl(var(--bg-200)); cursor: pointer; align-items: center; gap: 6px; max-width: 240px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
 .ur-attach-chip:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); }
 .ur-attach-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.user .meta { display: flex; justify-content: flex-end; }
@@ -735,6 +736,7 @@ html [data-sonner-toast] { width: fit-content; min-width: 0; padding: 9px 16px; 
   width: var(--w-row-action); height: var(--h-row-action); border-radius: var(--radius-xs); color: hsl(var(--text-400));
   transition: background var(--t-instant), color var(--t-instant);
 }
+.row-action svg { width: 14px; height: 14px; }
 .row-action:active { background: var(--alpha-3); }
 .row-action:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); }
 .row-action.on { color: hsl(var(--text-000)); }

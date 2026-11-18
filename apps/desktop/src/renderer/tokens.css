@@ -334,8 +334,8 @@
   --h-switch: calc(24px * var(--size-scale));              /* 24：直接对齐「可见按钮 ≥24×24」硬线 */
   --d-switch-knob: calc(20px * var(--size-scale));         /* 开关圆点 */
   --sw-knob-inset: calc(2px * var(--size-scale));
-  --w-row-action: calc(28px * var(--size-scale));          /* 行操作条宽 */
-  --h-row-action: calc(22px * var(--size-scale));          /* 行操作条高 / 折叠钮 */
+  --w-row-action: calc(24px * var(--size-scale));          /* 行操作条宽（ZCode MessageAction 24） */
+  --h-row-action: calc(24px * var(--size-scale));          /* 行操作条高（ZCode 24×24） */
   --h-send: calc(28px * var(--size-scale));                /* 28：发送/打断圆钮（v5 / ZCode 移植：原 34） */
   --h-menu-item: calc(2.25rem * var(--size-scale));       /* 36 · 弹层条目（批 5 细则 §五） */
   /* 嵌套控件高 */

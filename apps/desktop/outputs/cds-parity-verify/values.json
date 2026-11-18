@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "7b1162bd87e25a11016818d50fadf3c492e05ea42f39757e3ae5c47d88e14078",
-  "generatedAt": "2026-11-17T15:26:40.060Z",
+  "rendererDigest": "232b4976589dbc8a33669f94ecef5366d1420df5b692b8b292630f751578dfb2",
+  "generatedAt": "2026-11-18T01:04:24.121Z",
   "buildFresh": true,
-  "srcMtime": "2026-11-17T15:26:16.419Z",
-  "distMtime": "2026-11-17T15:26:18.208Z",
+  "srcMtime": "2026-11-18T01:03:32.556Z",
+  "distMtime": "2026-11-18T01:03:34.393Z",
   "light": {
     "theme": "light",
     "tokens": {
