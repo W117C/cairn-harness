@@ -1,6 +1,6 @@
 # Cairn / DSH —— 现态
 
-rev: cd029535
+rev: 8d2b921f
 
 核对日期 2026-11-17（Asia/Shanghai）。两条同架构的线已合流（closeout 归档见
 [docs/archive/state-2026-11-16-merge.md](docs/archive/state-2026-11-16-merge.md)）：`qoder/ui` 键盘契约 /

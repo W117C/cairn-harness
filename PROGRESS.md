@@ -44882,6 +44882,8 @@ SettingsPanel 把合并写接到同一笔 `saveWallpaper`。真机验证：拖�
   （`renderer-layer-check` I4），抽出后 1198 行；提交 `55722932`。
 - 气泡折叠的 `transition: max-height 300ms` 违反 motion-policy M2（裸时长），改 `var(--t-slow)`；
   提交 `cd029535`。
+- 补齐附件与操作条：附件移到气泡上方右对齐、文件改 32px 胶囊；消息操作条 28×22 → 24×24
+  （图标 14）；提交 `8d2b921f`。
 - `head-cert-check @ cd029535`：**六维全过**，26/26 认证门面绿，核心 **708 文件 / 8359 条全绿**
   （读数 `outputs/head-cert-cd02953-2026-11-17-1535/provenance.md`）。
 
