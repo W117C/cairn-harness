@@ -176,11 +176,11 @@ describe("goal 模式端到端（真入口，缺省零行为）", () => {
     const stops = evts.filter((e) => e.type === "goal_stopped");
     expect(stops).toHaveLength(1);
     expect(stops[0]?.type === "goal_stopped" && stops[0].reason)
-      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已停止，不再自动续跑；请确认是否调整目标");
     expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
     expect(evts.some((e) => e.type === "tool_result" && e.callId === `terminal-${id}` && e.blockedBy === "goal-drift")).toBe(true);
     expect(projectGoal(evts)?.stopped)
-      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已停止，不再自动续跑；请确认是否调整目标");
   });
 
   it.each(["absent", "paused", "stopped"] as const)("%s goal：漂移 guard 返回 null，工具照跑且不补控制事件", async (state) => {

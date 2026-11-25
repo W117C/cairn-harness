@@ -56,6 +56,7 @@ import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
 import { GOAL_TURN_CAP_MAX, projectGoal } from "../agent/goal";
+import { traceGoal } from "../agent/goal-trace";
 import { goalDriftPauseReason, type GoalDriftFinding } from "../agent/goal-drift";
 // 收束后的三支观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
 // `./post-run-readings.ts`：判据仍住在各自的纯模块（goal-drift / cost-per-progress / evolution），
@@ -153,7 +154,7 @@ import {
   scheduleDataDir, schedulerEverStarted, setSchedulerRuntimeDeps, startScheduler, stopScheduler, updateScheduleCap,
 } from "./scheduler-runtime";
 import {
-  emitGoalEvent, emitGoalStoppedOnThrow, goalNextTurn, setGoalHandlerDeps,
+  emitGoalEvent, emitGoalStoppedOnThrow, goalNextTurn, setGoalHandlerDeps, withGoalControlLock,
 } from "./goal-handlers";
 import {
   runSidechatDemo,
@@ -1256,6 +1257,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 反思位（闭环 v2 · 批次 A2）的构造口：modelSelection / pipeline 等只在 try 内可见，
   // 而收束读数在 finally 之后调——所以闭包在 try 内赋值、在 try 外消费（同 mainUsageModel 的形状）。
   let reflectProviderFor: ((instruction: string) => Provider) | undefined;
+  // 漂移一旦决定暂停/停止，后续只保留本地读数，不再发起模型驱动的反思或会话尾沉淀。
+  let intentionalDriftTerminal = false;
+  let driftGoalWindowAt: number | null = null;
   try {
     // 上一场（同日志）的尾工（收尾沉淀）若还在写，先在已占位状态下等它让位收束再动笔——同一份 JSONL 不并发写。
     // 绝不 reject（见 awaitSessionTailWork），且放在 try 内保证任何后续分支必经 finally 解锁。
@@ -1684,17 +1688,33 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         : {}),
       ...(skillFace.hit ? { userMessageSkill: skillFace.hit } : {}),
       ...(opts.goalTurn ? { userMessageOrigin: opts.goalTurn } : {}),
-      goalDriftGuard: async (findings: readonly GoalDriftFinding[]) => {
-        const current = await replay(opts.logPath);
-        const view = projectGoal(current);
-        if (view === null || view.stopped !== null || view.paused !== null) return null;
-        const stopped = opts.unattended === true || opts.noAnswerer === true;
-        const reason = goalDriftPauseReason(findings);
-        await emitGoalEvent(opts.logPath, opts.sessionId, stopped
-          ? { type: "goal_stopped", reason, turn: view.turn, evidence: view.evidence }
-          : { type: "goal_paused", reason, turn: view.turn });
-        return stopped ? "stopped" : "paused";
-      },
+      goalDriftGuard: async (_findings: readonly GoalDriftFinding[]) =>
+        await withGoalControlLock(opts.logPath, async () => {
+          const current = await replay(opts.logPath);
+          const trace = traceGoal(current);
+          const view = projectGoal(current);
+          if (view === null || view.stopped !== null || view.paused !== null) {
+            driftGoalWindowAt = null;
+            return null;
+          }
+          driftGoalWindowAt = trace?.at ?? null;
+          return opts.unattended === true || opts.noAnswerer === true ? "stopped" : "paused";
+        }),
+      commitGoalDriftControl: async (outcome: "paused" | "stopped", findings: readonly GoalDriftFinding[]) =>
+        await withGoalControlLock(opts.logPath, async () => {
+          const expectedWindow = driftGoalWindowAt;
+          const current = await replay(opts.logPath);
+          const trace = traceGoal(current);
+          const view = projectGoal(current);
+          // 决策与提交之间可能发生人工改设/暂停；旧漂移不得写到新目标窗口。
+          if (expectedWindow === null || trace?.at !== expectedWindow
+            || view === null || view.stopped !== null || view.paused !== null) return;
+          const reason = goalDriftPauseReason(findings, outcome);
+          await emitGoalEvent(opts.logPath, opts.sessionId, outcome === "stopped"
+            ? { type: "goal_stopped", reason, turn: view.turn, evidence: view.evidence }
+            : { type: "goal_paused", reason, turn: view.turn });
+        }),
+      onGoalDriftTerminal: () => { intentionalDriftTerminal = true; },
       // §9.3 disallowed-tools 的活闸：管本轮已经在飞的调用（下一轮的清单由 requestFace 自己收）。
       // 与规格面用的是**同一份**谓词——两处各写一个闭包等于给"两边口径不一致"留门。
       ...(initialFace.skillDenial ? { skillDenial: initialFace.skillDenial } : {}),
@@ -1832,7 +1852,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         // promptCache 开关三者与主会话逐字一致，前缀才可能命中。
         try {
           const outcome = await runSessionEndDistill({
-            enabled: autoMemory && opts.mode !== "read-only" && opts.unattended !== true,
+            enabled: autoMemory && opts.mode !== "read-only" && opts.unattended !== true && !intentionalDriftTerminal,
             logPath: opts.logPath,
             workspace: opts.workspace,
             // 指令走惰性构造口：distill 内部算好指令（含失败轨迹摘要）再建 provider，
@@ -1991,7 +2011,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
       // 反思位（闭环 v2 · 批次 A2）：try 内造好的一次性反思 provider（见上面 reflectProviderFor 赋值处）。
       // 与沉淀轮同款形态。失败/产出全拒/限时到点 ⇒ runEvolution 内 fail-open 回规则 note，这里不救。
-      ...(reflectProviderFor !== undefined ? { reflectProviderFor } : {}),
+      ...(!intentionalDriftTerminal && reflectProviderFor !== undefined ? { reflectProviderFor } : {}),
       signal: tailAbort.signal,
     });
     // 帽 2.5s：只兜「反射 LLM 往返」这一种慢源；本地读数在普通判卷机上是毫秒级。
@@ -2320,10 +2340,12 @@ async function runValidatedRequest(
     // 同时必须落 goal_stopped——硬上限这条路的「为什么不跑了」也得进事件流：只 return ok:false
     // 的话芯片仍显示「续跑中」（投影没停），界面上查不到任何理由（审查 C4 破的是本线自己的不变量）。
     const capReason = "goal 续跑触到硬上限 " + String(hardCap) + " 轮（高于任何允许的目标轮次上限）⇒ 判据投影异常，已强制停";
-    const capView = projectGoal(await replay(logPath));
-    if (capView !== null && capView.stopped === null) {
-      await emitGoalEvent(logPath, sessionId, { type: "goal_stopped", reason: capReason, turn: capView.turn, evidence: capView.evidence });
-    }
+    await withGoalControlLock(logPath, async () => {
+      const capView = projectGoal(await replay(logPath));
+      if (capView !== null && capView.stopped === null) {
+        await emitGoalEvent(logPath, sessionId, { type: "goal_stopped", reason: capReason, turn: capView.turn, evidence: capView.evidence });
+      }
+    });
     return { ok: false, error: capReason };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

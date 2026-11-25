@@ -114,9 +114,13 @@ export interface LoopOptions {
    *  与 allowedTools 的区别是**时机**：那张表在 run 开始前定死，而 skill 是 run 中途被模型
    *  点起来的——静态白名单盖不住「后半程才该摘」的那一半。缺省 undefined = 零行为。 */
   skillDenial?: (tool: string) => string | null;
-  /** 高置信目标漂移控制闸：在执行下一个工具前回调，非 null 表示宿主已暂停/停止并写入控制事件。
-   *  缺省 undefined = 保留原经验提醒，不暂停工具执行。 */
+  /** 高置信目标漂移控制闸：结构性拒绝之后、工具执行之前回调，非 null 表示决定暂停/停止。
+   *  本回调只决策不落流；宿主随后在 commitGoalDriftControl 里写控制事件。 */
   goalDriftGuard?: (findings: readonly GoalDriftFinding[]) => Promise<"paused" | "stopped" | null>;
+  /** 配对 tool_result 落盘后提交漂移控制事件；缺省 = 只拦截工具，不落控制记录（既有 loop 单测形态）。 */
+  commitGoalDriftControl?: (outcome: "paused" | "stopped", findings: readonly GoalDriftFinding[]) => Promise<void>;
+  /** 漂移终态通知（不落流）：宿主据此关闭模型驱动的收尾反思/沉淀，本地读数仍照常。 */
+  onGoalDriftTerminal?: (outcome: "paused" | "stopped") => void;
   /** M3a worker 工具表覆盖（编排内核注入独立工具面，如只读 shell_ro）；缺省 undefined = 全局 TOOLS
    *  （既有路径字节不变）。先于 allowedTools 硬闸之后的执行面查表。 */
   tools?: Record<string, import("../tools").Tool>;
@@ -703,98 +707,21 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           return "continue";
         }
 
-        // 高置信目标漂移：宿主确认已暂停/停止后，工具不得继续执行。
-        // 必须晚于取消、工具表与 skill 摘除：那些既有出口保留自己的结构原因；
-        // 必须早于 verify/hook/权限门与执行面：暂停是控制面，不是工具失败。
-        if (assessment.pauseFindings.length > 0 && opts.goalDriftGuard !== undefined) {
-          let outcome: "paused" | "stopped" | null;
-          try {
-            outcome = await opts.goalDriftGuard(assessment.pauseFindings);
-          } catch (err) {
-            await events.append({
-              type: "tool_result",
-              callId: output.id,
-              ok: false,
-              output: "[goal-drift] 暂停控制事件写入失败，工具未执行：" + (err instanceof Error ? err.message : String(err)),
-              blockedBy: "goal-drift",
-            });
-            throw err;
-          }
-          if (outcome !== null) {
-            await events.append({
-              type: "tool_result",
-              callId: output.id,
-              ok: false,
-              output: "[goal-drift] " + goalDriftPauseReason(assessment.pauseFindings),
-              blockedBy: "goal-drift",
-            });
-            return "goal-drift";
-          }
-        }
+        const tools = opts.tools ?? TOOLS;
+        const name = output.name as Exclude<ToolName, "verify">;
 
-        // ---- verify 反射循环（系统门：优先于权限门与 TOOLS，但不越过上面的工具表硬闸）----
-        if (output.name === "verify") {
-          pendingDriftNudge = false; // verify 回执有独立通道；不把漂移提醒夹带到验证系统门
-          if (!opts.verify) {
-            await events.append({
-              type: "tool_result",
-              callId: output.id,
-              ok: false,
-              output: "verify: 未接线验证门（fail-closed）",
-              blockedBy: "verify-unwired",
-            });
-            return "continue";
-          }
-          // verify 会执行仓库自带命令：审计/阻断型 PreToolUse 钩子也必须看得到它
-          // （旧实现 verify 分支排在 hook 之前并 continue，`matcher:"*"` 的钩子整支失明）。
-          if (opts.hooks) {
-            try {
-              const pre = await opts.hooks.run("PreToolUse", {
-                event: "PreToolUse",
-                tool_name: "verify",
-                tool_args: output.args,
-                tool_use_id: output.id,
-                agent_id: opts.agentId,
-              });
-              if (pre.blocked) {
-                await events.append({
-                  type: "tool_result",
-                  callId: output.id,
-                  ok: false,
-                  output: "[hook blocked] " + (pre.blockReason ?? "PreToolUse hook 阻断"),
-                  blockedBy: "hook",
-                });
-                return "continue";
-              }
-            } catch (err) {
-              console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
-            }
-          }
-          if (opts.signal?.aborted) {
-            await cancelUnstartedTool(output.id);
-            return "stop";
-          }
-          const beat = await verifyBeat(output.id, false);
-          if (opts.hooks && !opts.signal?.aborted) {
-            try {
-              await opts.hooks.run("PostToolUse", {
-                event: "PostToolUse",
-                tool_name: "verify",
-                tool_args: output.args,
-                tool_response: beat === "stop" ? "[verify] 已收束" : "[verify] 未通过，继续修",
-                tool_use_id: output.id,
-                agent_id: opts.agentId,
-              });
-            } catch (err) {
-              console.warn("[hooks] PostToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
-            }
-          }
-          if (beat === "stop") return "stop"; // 通过或达上限 → 收束，不再调用模型
-          return beat === "environment-red" ? "environment-red" : "continue"; // 失败已回注，同轮继续修
+        // 结构性预检保持原语义：verify 未接线先拒；PreToolUse 先于权限门。
+        // 漂移只能拦截本来可执行的工具，不能把 hook/permission/unknown-tool 的原因改写成 goal-drift。
+        if (output.name === "verify" && !opts.verify) {
+          await events.append({
+            type: "tool_result",
+            callId: output.id,
+            ok: false,
+            output: "verify: 未接线验证门（fail-closed）",
+            blockedBy: "verify-unwired",
+          });
+          return "continue";
         }
-
-        // M2e：PreToolUse hook 先于权限门（CC 语义）；deny/exit2 阻断该次工具调用，
-        // allow/ask 继续走原有权限管线（hook 无特权，§9.8 让步序）。
         if (opts.hooks) {
           try {
             const pre = await opts.hooks.run("PreToolUse", {
@@ -815,41 +742,86 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               return "continue";
             }
           } catch (err) {
-            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
             console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }
-
-        // 权限门：先过门再动手（verify 已在上面分支处理，此处 name 不含 verify）
         if (opts.signal?.aborted) {
           await cancelUnstartedTool(output.id);
           return "stop";
         }
-        const name = output.name as Exclude<ToolName, "verify">;
-        const decision = gate(mode, name, interactive);
-        if (decision !== "allow") {
-          const reason = decision === "deny" ? denyReason(name) : null;
-          // 方案门**不是档位裁决**，所以这条拒绝不报档。`checkPermission` 在查
-          // `SIDE_EFFECT_DECISION` 之前就先判 `planBlocks()`（permissions/index.ts:107），
-          // 四档一律拒、且都与用户传了什么无关。而这一层的 mode 除完全允许档外仍是冻结的 `auto`
-          // （agent-runner.ts 的 loop 装配点），照实写出来就变成「在 auto 档」——传了 `--mode read-only`
-          // 的用户撞到方案门也会看见它，于是以为自己的 flag 没生效，去 debug 错的方向。
-          // 真正的档位裁决在 `gatedTool` 那一层（它读 `s.autonomy.mode`），那一层逐档正确。
-          // 判据用 `reason` 而不是 `decision === "deny"`：非交互时 `ask` 被降级成 deny
-          // （`gate()`）也是 deny，但那一档确实参与过裁决，得照实报。
-          const where = reason === null ? `在 ${mode} 档（${interactive ? "交互" : "非交互"}）下` : "";
-          await events.append({
-            type: "tool_result",
-            callId: output.id,
-            ok: false,
-            output: `[permission denied] ${output.name} ${where}被门拒绝（${decision}${reason ? `：${reason}` : ""}）`,
-            blockedBy: "permission",
-          });
-          return "continue";
+        if (output.name !== "verify") {
+          const decision = gate(mode, name, interactive);
+          if (decision !== "allow") {
+            const reason = decision === "deny" ? denyReason(name) : null;
+            const where = reason === null ? `在 ${mode} 档（${interactive ? "交互" : "非交互"}）下` : "";
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: `[permission denied] ${output.name} ${where}被门拒绝（${decision}${reason ? `：${reason}` : ""}）`,
+              blockedBy: "permission",
+            });
+            return "continue";
+          }
+        }
+        const tool = output.name === "verify"
+          ? undefined
+          : (Object.hasOwn(tools, name) ? tools[name] : undefined) ?? opts.resolveTool?.(name);
+        const unknownTool = output.name !== "verify" && !tool;
+
+        // 高置信目标漂移：结构性拒绝全部让路之后才决策；先落配对回执，再提交控制事件。
+        // 未知工具仍走下面的既有失败回执/PostToolUseFailure 路径，只是不参与漂移决策。
+        if (!unknownTool && assessment.pauseFindings.length > 0 && opts.goalDriftGuard !== undefined) {
+          let outcome: "paused" | "stopped" | null;
+          try {
+            outcome = await opts.goalDriftGuard(assessment.pauseFindings);
+          } catch (err) {
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[goal-drift] 暂停控制事件写入失败，工具未执行：" + (err instanceof Error ? err.message : String(err)),
+              blockedBy: "goal-drift",
+            });
+            throw err;
+          }
+          if (outcome !== null) {
+            try { opts.onGoalDriftTerminal?.(outcome); }
+            catch (err) { console.warn("[goal-drift] 终态通知失败（工具仍按漂移拦截）:", err instanceof Error ? err.message : String(err)); }
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[goal-drift] " + goalDriftPauseReason(assessment.pauseFindings, outcome),
+              blockedBy: "goal-drift",
+            });
+            await opts.commitGoalDriftControl?.(outcome, assessment.pauseFindings);
+            return "goal-drift";
+          }
         }
 
-        const tools = opts.tools ?? TOOLS;
-        const tool = (Object.hasOwn(tools, name) ? tools[name] : undefined) ?? opts.resolveTool?.(name);
+        // ---- verify 反射循环（系统门：优先于权限门与 TOOLS，但不越过工具表/skill/hook 硬闸）----
+        if (output.name === "verify") {
+          pendingDriftNudge = false; // verify 回执有独立通道；不把漂移提醒夹带到验证系统门
+          const beat = await verifyBeat(output.id, false);
+          if (opts.hooks && !opts.signal?.aborted) {
+            try {
+              await opts.hooks.run("PostToolUse", {
+                event: "PostToolUse",
+                tool_name: "verify",
+                tool_args: output.args,
+                tool_response: beat === "stop" ? "[verify] 已收束" : "[verify] 未通过，继续修",
+                tool_use_id: output.id,
+                agent_id: opts.agentId,
+              });
+            } catch (err) {
+              console.warn("[hooks] PostToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
+            }
+          }
+          if (beat === "stop") return "stop"; // 通过或达上限 → 收束，不再调用模型
+          return beat === "environment-red" ? "environment-red" : "continue"; // 失败已回注，同轮继续修
+        }
+
         let result;
         if (!tool) {
           result = { ok: false, output: `unknown tool: ${output.name}` };

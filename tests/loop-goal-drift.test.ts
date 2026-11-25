@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runLoop } from "../src/agent/loop";
+import { runLoop, type LoopOptions } from "../src/agent/loop";
 import type { AgentEvent, ToolResultEvent } from "../src/events";
 
 describe("run 内 goal-drift 联锁", () => {
@@ -132,5 +132,83 @@ describe("run 内 goal-drift 联锁", () => {
     })).rejects.toThrow("pause append failed");
     expect(executions).toBe(0);
     expect(log.some((e) => e.type === "tool_result" && e.callId === "drift-2" && e.blockedBy === "goal-drift")).toBe(true);
+  });
+
+  it("控制决策与落流分离：配对 tool_result 必须先于 goal_paused", async () => {
+    const log: AgentEvent[] = [];
+    const options: LoopOptions = {
+      workspace: "/tmp",
+      events: { async append(e: AgentEvent) { log.push(e); } },
+      provider: {
+        async *stream() {
+          yield { type: "assistant_message", content: "其实我们要的是另一个目标。" };
+          yield { type: "tool_call", id: "ordered-drift", name: "read_file", args: {} };
+        },
+      },
+      tools: { read_file: { name: "read_file", async run() { return { ok: true, output: "unexpected" }; } } } as never,
+      goalDriftGuard: async () => "paused" as const,
+      commitGoalDriftControl: async () => {
+        log.push({ type: "goal_paused", reason: "drift", turn: 1 });
+      },
+    };
+    await runLoop(options);
+    const types = log.map((e) => e.type);
+    expect(types.indexOf("tool_result")).toBeGreaterThan(types.indexOf("tool_call"));
+    expect(types.indexOf("goal_paused")).toBeGreaterThan(types.indexOf("tool_result"));
+  });
+
+  it("控制事件落流失败 ⇒ 配对回执已落、错误可见、工具零执行", async () => {
+    const log: AgentEvent[] = [];
+    let executions = 0;
+    const options: LoopOptions = {
+      workspace: "/tmp",
+      events: { async append(e: AgentEvent) { log.push(e); } },
+      provider: {
+        async *stream() {
+          yield { type: "assistant_message", content: "其实我们要的是另一个目标。" };
+          yield { type: "tool_call", id: "commit-failed", name: "read_file", args: {} };
+        },
+      },
+      tools: { read_file: { name: "read_file", async run() { executions += 1; return { ok: true, output: "x" }; } } } as never,
+      goalDriftGuard: async () => "paused" as const,
+      commitGoalDriftControl: async () => { throw new Error("control append failed"); },
+    };
+    await expect(runLoop(options)).rejects.toThrow("control append failed");
+    expect(executions).toBe(0);
+    expect(log.some((e) => e.type === "tool_result" && e.callId === "commit-failed" && e.blockedBy === "goal-drift")).toBe(true);
+  });
+
+  it.each([
+    ["permission", "write_file", { mode: "read-only" as const }],
+    ["unknown-tool", "not_a_tool", { mode: "full-access" as const }],
+    ["hook", "read_file", { hooks: { run: async () => ({ blocked: true, blockReason: "blocked by test" }) } as never }],
+    ["tool-table", "read_file", { allowedTools: [] as never }],
+    ["skill-denial", "read_file", { skillDenial: () => "/blocked" }],
+  ])("结构性拒绝 %s 优先于漂移闸", async (blockedBy, name, extra) => {
+    const log: AgentEvent[] = [];
+    let guardCalls = 0;
+    let executions = 0;
+    let requests = 0;
+    await runLoop({
+      workspace: "/tmp",
+      events: { async append(e) { log.push(e); } },
+      provider: {
+        async *stream() {
+          requests += 1;
+          if (requests > 1) return;
+          yield { type: "assistant_message", content: "其实我们要的是另一个目标。" };
+          yield { type: "tool_call", id: "structural-" + blockedBy, name, args: {} };
+        },
+      },
+      tools: {
+        read_file: { name: "read_file", async run() { executions += 1; return { ok: true, output: "x" }; } },
+        write_file: { name: "write_file", async run() { executions += 1; return { ok: true, output: "x" }; } },
+      } as never,
+      goalDriftGuard: async () => { guardCalls += 1; return "paused"; },
+      ...extra,
+    });
+    expect(guardCalls).toBe(0);
+    expect(executions).toBe(0);
+    expect(log.find((e) => e.type === "tool_result")).toMatchObject({ blockedBy });
   });
 });
