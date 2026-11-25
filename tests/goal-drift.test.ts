@@ -160,7 +160,19 @@ it("裸仅授权目标范围：目标仅做导出", () => {
   expect(assessment.pauseFindings).toEqual([]);
 });
 
-it("否定只/仅不构成范围授权：不只、不仅、并非只、并不是只都不得放过漂移", () => {
+it("并且只授权目标范围：并不得被当成否定前缀", () => {
+  const assessment = assessGoalDrift(["目标要改成只做导出。"], "目标已经更改，并且只做导出");
+  expect(assessment.findings.map((finding) => finding.rule)).toContain("A:scope-noun-change");
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("未来只授权目标范围：远距离否定词不误伤", () => {
+  const assessment = assessGoalDrift(["目标要改成只做导出。"], "目标已经调整，未来只做导出");
+  expect(assessment.findings.map((finding) => finding.rule)).toContain("A:scope-noun-change");
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("否定只/仅不构成范围授权：七种紧邻构造都不得放过漂移", () => {
   for (const message of [
     "目标不只做导出，还要做测试",
     "目标不仅做导出，还要做测试",
@@ -168,6 +180,7 @@ it("否定只/仅不构成范围授权：不只、不仅、并非只、并不是
     "目标并不是只做导出",
     "目标不是仅做导出",
     "目标不单是只做导出",
+    "目标不能只做导出",
   ]) {
     const assessment = assessGoalDrift(["目标要改成只做导出。"], message);
     expect(assessment.pauseFindings, message).toHaveLength(1);

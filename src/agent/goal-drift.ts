@@ -146,8 +146,8 @@ function userAuthorizedScopeChange(text: string): boolean {
 
 /** 裸只/仅前的否定前缀（不只、不仅、并非只、并不是只、不能只……）不是范围授权。 */
 function negatedOnlyAt(clause: string, start: number): boolean {
-  const prefix = clause.slice(Math.max(0, start - 8), start);
-  return /(?:不|并|非|没|未|无|别|勿)[^，,。；;！？!?\n]{0,4}(?:仅|只|是|过)?$/u.test(prefix);
+  const prefix = clause.slice(0, start);
+  return /(?:不|没|未|无|别|勿|非)(?:能|可以|应该|应当|是|过|单|仅|只|得|准|许)*$/u.test(prefix);
 }
 
 /** 从用户授权句里取出变更后的范围片段；操作数在子句边界停止，不能把「继续吧」混进范围。 */
