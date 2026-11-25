@@ -335,14 +335,18 @@ describe("kernel-host trusted memory handoff", () => {
     });
   });
 
-  test("a forged request member is ignored when the roster has no such member", async () => {
-    const { host, workspace } = await hostFixture();
+  test("a forged request member is rejected by the real validator while host identity stays anonymous", async () => {
+    const { host, workspace, outbox } = await hostFixture();
+    const actual = await vi.importActual<typeof import("../../../src/main/agent-runner")>("../../../src/main/agent-runner");
+    vi.mocked(handleAgentRun).mockImplementation(actual.handleAgentRun);
     await createSession(join(workspace, ".agent", "sessions"), "forged");
     const result = await host.run({ message: "demo", mode: "default", sessionId: "forged", member: "m1" } as never);
-    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(result).toMatchObject({ ok: false, accepted: false, error: "RunRequest 未知字段: member" });
+    expect(vi.mocked(handleAgentRun)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryPrincipal).toEqual({
       kind: "anonymous", source: "session", scopes: ["project", "team"],
     });
+    expect(outbox).toEqual([expect.objectContaining({ type: "agent_status", status: "failed" })]);
   });
 
   test("a missing session file is the only empty-history case and resolves anonymous", async () => {

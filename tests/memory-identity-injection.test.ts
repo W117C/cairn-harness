@@ -10,6 +10,7 @@ import {
   type MemoryAuthority,
 } from "../src/agent/memory/principal";
 import { memberMemoryDir } from "../src/agent/memory/scope";
+import { selectRecallHybrid, type HybridRecallOutcome } from "../src/agent/memory/semantic";
 import {
   buildMemoryInjection,
   buildMemoryInjectionSafe,
@@ -36,6 +37,11 @@ vi.mock("../src/agent/memory/store", async (importOriginal) => {
     readTopicBody: vi.fn(actual.readTopicBody),
     updateStats: vi.fn(actual.updateStats),
   };
+});
+
+vi.mock("../src/agent/memory/semantic", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/agent/memory/semantic")>();
+  return { ...actual, selectRecallHybrid: vi.fn(actual.selectRecallHybrid) };
 });
 
 const GENERATION = "11111111-1111-4111-8111-111111111111";
@@ -182,15 +188,37 @@ describe("identity-bound memory injection", () => {
 
   test("revocation during embedding discards the whole batch", async () => {
     const { workspace, globalRoot } = await fixture();
-    const project = projectMemoryDir(workspace);
-    await seedLayer(project, "alpha", "MEMBER_EMBED_CANARY");
-    const principal = anonymousMemoryPrincipal("session");
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "alpha", "MEMBER_EMBED_CANARY");
+    await rm(join(member, MEMORY_STATS_FILE));
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const actualSemantic = await vi.importActual<typeof import("../src/agent/memory/semantic")>("../src/agent/memory/semantic");
     let revoked = false;
+    let picksAccessed = false;
+    let authorityCalls = 0;
+    let postEmbeddingChecks = 0;
+    let embeddingCalls = 0;
+    let realOutcome: HybridRecallOutcome | undefined;
+    vi.mocked(selectRecallHybrid).mockImplementationOnce(async (...args) => {
+      realOutcome = await actualSemantic.selectRecallHybrid(...args);
+      return {
+        mode: realOutcome.mode,
+        ...(realOutcome.reason === undefined ? {} : { reason: realOutcome.reason }),
+        get picks() {
+          picksAccessed = true;
+          return realOutcome!.picks;
+        },
+      };
+    });
     const authority: MemoryAuthority = {
       resolveSession: async () => principal,
       resolveAgent: async () => principal,
       assertCurrent: async () => {
-        if (revoked) throw new MemoryIdentityError("member_removed");
+        authorityCalls += 1;
+        if (!revoked) return;
+        postEmbeddingChecks += 1;
+        expect(picksAccessed, "post-embedding revalidation must precede picks access").toBe(false);
+        throw new MemoryIdentityError("member_removed");
       },
       withMemberLock: async (_id, fn) => fn(),
     };
@@ -204,14 +232,25 @@ describe("identity-bound memory injection", () => {
       refState: { approved: [], declined: [] },
       embedding: {
         provider: {
-          id: "revoke-after-embed",
-          embed: async () => {
+          id: "revoke-member-after-embed",
+          embed: async (texts) => {
+            embeddingCalls += 1;
+            const vectors = texts.map(() => [1, 0]);
             revoked = true;
-            return [[1, 0], [1, 0]];
+            return vectors;
           },
         },
       },
     })).rejects.toBeInstanceOf(MemoryIdentityError);
+
+    expect(embeddingCalls).toBe(1);
+    expect(vi.mocked(selectRecallHybrid)).toHaveBeenCalledTimes(1);
+    expect(realOutcome?.picks.map((pick) => pick.topic)).toEqual(["alpha"]);
+    expect(authorityCalls).toBe(3);
+    expect(postEmbeddingChecks).toBe(1);
+    expect(picksAccessed).toBe(false);
+    await flushRecallHits();
+    await expect(readFile(join(member, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   test("member principal without authority fails before any memory read", async () => {

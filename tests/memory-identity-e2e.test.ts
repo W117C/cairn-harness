@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
 } from "../apps/desktop/src/main/team-store";
 import { createMemoryAuthority } from "../apps/desktop/src/main/memory-authority";
 import { anonymousMemoryPrincipal, type MemoryPrincipal } from "../src/agent/memory/principal";
+import { flushRecallHits } from "../src/agent/memory/inject";
 import { memberMemoryDir } from "../src/agent/memory/scope";
 import { appendTopic } from "../src/agent/memory/store";
 import { createSessionProvider, type SessionTransport } from "../src/agent/session-provider";
@@ -18,9 +19,22 @@ import { remember } from "../src/tools/remember";
 const roots: string[] = [];
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
-  await closeAllEventLogs();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  const removedRoots = roots.splice(0);
+  const fakeTimers = vi.isFakeTimers();
+  try {
+    vi.unstubAllEnvs();
+    await flushRecallHits();
+    await closeAllEventLogs();
+    await Promise.all(removedRoots.map((root) => rm(root, { recursive: true, force: true })));
+    if (fakeTimers) {
+      await vi.advanceTimersByTimeAsync(3_000);
+      await Promise.all(removedRoots.map(async (root) => {
+        await expect(access(root)).rejects.toMatchObject({ code: "ENOENT" });
+      }));
+    }
+  } finally {
+    if (fakeTimers) vi.useRealTimers();
+  }
 });
 
 async function fixture(): Promise<{ workspace: string; home: string; teamPath: string }> {
@@ -90,6 +104,7 @@ describe("member memory lifecycle on real files", () => {
 
 describe("member memory provider wire", () => {
   test("current-generation canary reaches member wire but not anonymous wire", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { workspace, home, teamPath } = await fixture();
     await appendTeamPatch(teamPath, memberLifecyclePatch({
       id: "m1", mode: "create", fields: { name: "M", role: "R" },
