@@ -340,7 +340,7 @@ export function goalWindowSpend(
       } else {
         usedWorkerIds.add(e.agent_id);
       }
-    } else if (e.agent_id === undefined && (
+    } else if (!hasWorkerAttribution(e) && (
       e.type === "assistant_delta" || e.type === "assistant_message"
       || e.type === "tool_call" || e.type === "tool_result" || e.type === "turn_truncated"
     )) {
