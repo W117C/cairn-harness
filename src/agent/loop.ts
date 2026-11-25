@@ -8,7 +8,7 @@ import { SubmissionLedger, submissionRequestId } from "./submission-ledger";
 import type { LegacyNextProvider, ModelOutput, Provider } from "../providers";
 import { streamFromNextSource } from "../providers";
 import { failureDigest, repeatDigestNote, verifyOutcomeCause, type VerifyHook, type VerifyOutcome } from "./verify";
-import { goalDriftFindings } from "./goal-drift";
+import { assessGoalDrift, goalDriftPauseReason, latestUserMessage, type GoalDriftFinding } from "./goal-drift";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "./stuck";
 // M10②：无进展阶梯接进运行循环（此前 `no-progress.ts` 全树零生产消费者，只在门里跑）。
 // 取的全是纯判据：`no-progress.ts` 只做判断，出声与措辞在本文件（判据别抄第二份）。
@@ -114,6 +114,9 @@ export interface LoopOptions {
    *  与 allowedTools 的区别是**时机**：那张表在 run 开始前定死，而 skill 是 run 中途被模型
    *  点起来的——静态白名单盖不住「后半程才该摘」的那一半。缺省 undefined = 零行为。 */
   skillDenial?: (tool: string) => string | null;
+  /** 高置信目标漂移控制闸：在执行下一个工具前回调，非 null 表示宿主已暂停/停止并写入控制事件。
+   *  缺省 undefined = 保留原经验提醒，不暂停工具执行。 */
+  goalDriftGuard?: (findings: readonly GoalDriftFinding[]) => Promise<"paused" | "stopped" | null>;
   /** M3a worker 工具表覆盖（编排内核注入独立工具面，如只读 shell_ro）；缺省 undefined = 全局 TOOLS
    *  （既有路径字节不变）。先于 allowedTools 硬闸之后的执行面查表。 */
   tools?: Record<string, import("../tools").Tool>;
@@ -260,7 +263,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   const { workspace, userMessage, userMessageSkill, userMessageOrigin, userMessageAttachments } = opts;
   const seen: AgentEvent[] = [];
   // ADR 0005：每个 run 独立的账本（含 worker），终态失败粘滞；不承诺跨 run / 重启去重。
-  const submissions = new SubmissionLedger<"continue" | "environment-red" | "stop">();
+  const submissions = new SubmissionLedger<"continue" | "environment-red" | "stop" | "goal-drift">();
   // Persist first: failed writes must not become model-visible history.
   // 落盘与投影用同一份脱敏副本（`seen`）；工具执行面照原件执行。
   const events: EventLog = {
@@ -643,18 +646,17 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         continue;
       }
       sawToolCall = true;
-      // goal-drift：本轮正文里明说范围/目标变了 ⇒ 下一个工具回执带一条 goal-drift 经验。
-      // 每个命中只取一次（run 内去重）；同轮多次工具调用只在第一条回执带上。
-      {
-        const findings = goalDriftFindings([assistantTurnText]).filter((finding) => {
-          const key = finding.rule + "\u0000" + finding.quote;
-          if (driftNudged.has(key)) return false;
-          driftNudged.add(key);
-          return true;
-        });
-        if (findings.length > 0) pendingDriftNudge = true;
-        assistantTurnText = "";
-      }
+      // goal-drift：本轮正文里明说范围/目标变了 ⇒ 下一个工具执行前过高置信控制闸，
+      // 未暂停时仍可给工具回执带一条 goal-drift 经验。每个命中只取一次（run 内去重）。
+      const assessment = assessGoalDrift([assistantTurnText], latestUserMessage(seen));
+      const findings = assessment.findings.filter((finding) => {
+        const key = finding.rule + "\u0000" + finding.quote;
+        if (driftNudged.has(key)) return false;
+        driftNudged.add(key);
+        return true;
+      });
+      if (findings.length > 0) pendingDriftNudge = true;
+      assistantTurnText = "";
       // 重复 id 回用原提交，参数/工具名变化也不算新调用。历史只保留原调用与回执，
       // 不能只再 append 一条 tool_call 而不配结果，下一轮模型照常读取第一次的完整回执。
       const requestId = submissionRequestId(opts.agentId ?? "main", output.id);
@@ -699,6 +701,35 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             blockedBy: "skill-denial",
           });
           return "continue";
+        }
+
+        // 高置信目标漂移：宿主确认已暂停/停止后，工具不得继续执行。
+        // 必须晚于取消、工具表与 skill 摘除：那些既有出口保留自己的结构原因；
+        // 必须早于 verify/hook/权限门与执行面：暂停是控制面，不是工具失败。
+        if (assessment.pauseFindings.length > 0 && opts.goalDriftGuard !== undefined) {
+          let outcome: "paused" | "stopped" | null;
+          try {
+            outcome = await opts.goalDriftGuard(assessment.pauseFindings);
+          } catch (err) {
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[goal-drift] 暂停控制事件写入失败，工具未执行：" + (err instanceof Error ? err.message : String(err)),
+              blockedBy: "goal-drift",
+            });
+            throw err;
+          }
+          if (outcome !== null) {
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[goal-drift] " + goalDriftPauseReason(assessment.pauseFindings),
+              blockedBy: "goal-drift",
+            });
+            return "goal-drift";
+          }
         }
 
         // ---- verify 反射循环（系统门：优先于权限门与 TOOLS，但不越过上面的工具表硬闸）----
@@ -985,6 +1016,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       });
       // 新提交（含新的 verify）⇒ 本轮有进展；非 verify 的重放走原有步数预算（撞帽仍要落 error 事件）。
       if (isNewSubmission || output.name !== "verify") onlyVerifyReplays = false;
+      // 漂移暂停/停止是宿主已确认的控制终态：不按普通 stop 触发质量门，
+      // 否则此前合法写盘会被改写成 quality gate 失败。
+      if (control === "goal-drift") return;
       if (control === "stop") {
         if (opts.requireGreenVerify === true) await enforceQualityGate(step);
         return;

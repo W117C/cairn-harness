@@ -77,17 +77,17 @@ export interface ThinkingDeltaEvent { type: "thinking_delta"; callId: string; te
 /** M3a：worker 子流的工具调用（§4.4.9 落主流口径）——agent_id 在场 = 该事件属于该 worker 子流，
  *  主上下文投影（projectContext）跳过带 agent_id 的事件（父上下文唯一接收物 = agent_result，§4.4.4）。 */
 export interface ToolCallEvent { type: "tool_call"; id: string; name: string; args: Record<string, unknown>; agent_id?: string; reasoningId?: string }
-/** 执行前就被拦下的工具调用：哪道闸拦的（唯一事实源；下面六处出口共用，别各写一份字符串）。
- *  为什么不塞进 `gate: GateMeta`——这六道闸都不在档位机里，没有 layer/risk/mode 可言，
+/** 执行前就被拦下的工具调用：哪道闸拦的（唯一事实源；下面七处出口共用，别各写一份字符串）。
+ *  为什么不塞进 `gate: GateMeta`——这七道闸都不在档位机里，没有 layer/risk/mode 可言，
  *  编一个就会污染 `gate-outcomes` 的 layer×verdict 免批率（`GateMeta.mode` 那句「宁缺不编」是纪律不是注释）。
- *  为什么现在才落：这六处从前只有 `ok:false` ＋一句方括号开头的散文 ⇒ 「被哪道闸拦」与「旧日志」在事件流里
+ *  为什么现在才落：这七处从前只有 `ok:false` ＋一句方括号开头的散文 ⇒ 「被哪道闸拦」与「旧日志」在事件流里
  *  同形（缺席三因），下游要归因只能回去匹配文案，而文案刚被证明是第二个注入面。
  *  与 `GATE_VERDICTS` 同形状（运行时数组）：复跑面按它铺矩阵，新增一挡而少配一处会被点名。 */
-export const TOOL_BLOCK_REASONS = ["tool-table", "skill-denial", "verify-unwired", "hook", "permission", "unknown-tool"] as const;
+export const TOOL_BLOCK_REASONS = ["tool-table", "skill-denial", "verify-unwired", "hook", "permission", "unknown-tool", "goal-drift"] as const;
 export type ToolBlockReason = (typeof TOOL_BLOCK_REASONS)[number];
 /** 编排侧「这一次扩张从未派发出 worker」的结构原因（唯一事实源，五处落点共用，别各写一份字符串）。
  *  为什么不并进 `blockedBy`：两列的读者问的是不同问题——那一列问「哪道闸拦下了一次工具调用」（主 loop 的
- *  六道执行前闸），这一列问「harness 自己按住了哪一次编排扩张」（成本闸／并发帽／取消／依赖链）。
+ *  七道执行前闸），这一列问「harness 自己按住了哪一次编排扩张」（成本闸／并发帽／取消／依赖链）。
  *  折成一列就再也不能单独读出「因钱不起 worker」与「因人手不起 worker」。
  *  为什么现在才落：这五处从前只有一句方括号开头的散文（`[budget]`／「并发已达上限」／「主会话已取消」），
  *  其中 `triggerDeferredSpawn` 还要**回去匹配**另一处写的文案才说得出原因——文案是第二个注入面，

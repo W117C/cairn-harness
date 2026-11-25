@@ -1,4 +1,4 @@
-// 六道「执行前就拦下」的硬闸，现在各自在落盘面上留了结构证人（`tool_result.blockedBy`）。
+// 七道「执行前就拦下」的硬闸，现在各自在落盘面上留了结构证人（`tool_result.blockedBy`）。
 //
 // 这一格的老形状是本仓第十三族：散文是唯一读者能拿到的东西。`[tool table]`／`[skill]`／
 // `[permission denied]`／`unknown tool:` 四句各有判卷钉着**给人看的那半**，但没有任何一格钉住
@@ -52,9 +52,23 @@ const ROWS = [
   { reason: "hook", name: "read_file", options: { hooks: blockedHook }, prose: "[hook blocked]" },
   { reason: "permission", name: "write_file", options: { mode: "read-only" }, prose: "[permission denied]" },
   { reason: "unknown-tool", name: "absent", options: {}, prose: "unknown tool" },
+  {
+    reason: "goal-drift",
+    name: "read_file",
+    options: {
+      provider: {
+        async *stream() {
+          yield { type: "assistant_message", content: "其实我们要的是另一个目标。" };
+          yield { type: "tool_call", id: "c1", name: "read_file", args: {} };
+        },
+      },
+      goalDriftGuard: async () => "paused",
+    },
+    prose: "目标漂移",
+  },
 ] satisfies { reason: string; name: string; options: Partial<LoopOptions>; prose: string }[];
 
-describe("硬闸落点带结构证人：六道各印自己那一格", () => {
+describe("硬闸落点带结构证人：七道各印自己那一格", () => {
   /** 一条出口的正证：走真 loop 一次，落盘面既有散文也有那一列。
    *  ⚠️ 这里**不用 `it.each`**：锚点的 killer 指针吃的是判卷文件里的字面标题，
    *  模板标题（`$reason：…`）在源文件里根本不存在 ⇒ 指针 not-found、选择子零命中，
@@ -77,6 +91,7 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
   it("PreToolUse 钩子阻断：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("hook")); });
   it("权限门拒绝：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("permission")); });
   it("执行面没有这把工具：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("unknown-tool")); });
+  it("目标漂移暂停：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("goal-drift")); });
 
   it("分母证人：出口名单与 `TOOL_BLOCK_REASONS` 逐字相等（多一格少一格都红）", async () => {
     const emitted: string[] = [];
@@ -125,15 +140,15 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
   });
 });
 
-describe("六道的取值只有一个事实源", () => {
+describe("七道的取值只有一个事实源", () => {
   /** 一条「在写死取值」的行：`blockedBy: "…"` 出现在右手边（含条件展开里的那种形状）。 */
   const blockLiterals = (src: string): string[] => [...src.matchAll(/blockedBy:\s*"([a-z-]+)"/gu)].map((m) => m[1]!);
 
   it("loop 里印出的每个取值都在枚举里，且枚举里没有白写的成员", () => {
     const lits = blockLiterals(LOOP_SRC);
-    expect(lits.length, `只从 loop.ts 抽到 ${String(lits.length)} 处取值 ⇒ 尺没接上电`).toBeGreaterThanOrEqual(6);
+    expect(lits.length, `只从 loop.ts 抽到 ${String(lits.length)} 处取值 ⇒ 尺没接上电`).toBeGreaterThanOrEqual(7);
     for (const v of lits) expect(TOOL_BLOCK_REASONS as readonly string[], `取值「${v}」不在枚举里`).toContain(v);
-    expect(new Set(lits).size, `六处出口只用到 ${String(new Set(lits).size)} 种取值（有两处共用一种 ⇒ 分不开）`).toBe(
+    expect(new Set(lits).size, `七处出口只用到 ${String(new Set(lits).size)} 种取值（有两处共用一种 ⇒ 分不开）`).toBe(
       TOOL_BLOCK_REASONS.length,
     );
   });
