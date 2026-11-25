@@ -45626,22 +45626,3 @@ docs-check 绿；typecheck 0。
 - 本批随本次提交入库；未做 HEAD 认证，证据覆盖本次提交对应的已构建 dist，不冒充已认证提交。
 
 凭证 @（工作树，未提交）
-
-## 2026-11-24 · 第 1340 页：goal 美元闸变异锚点指针正名（仅清单）
-
-### 一、修了什么
-
-- `goal-window-prices-worker-at-session-tier` 的 `expectFail` 对齐 `tests/goal-price.test.ts`
-  当前用例标题「反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不按会话档合并重算」。
-- 只改这一条指针字符串；apply、needle、description、test 路径与产品/测试行为均未动。
-- 触发证据：控制器提供的 `d7bf52c1` 选定变异运行日志显示，变异体已被判红，
-  但旧指针造成 misattributed，需由控制器在修复提交后重跑确认。
-
-### 二、验证（工作树）
-
-- `pnpm mutate-needles-check`：1677 条，阻断 0、killer 指针失效 0，改法语法全绿。
-- `pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/mutate-anchor-titles.test.ts tests/mutate-verify-gates.test.ts tests/goal-price.test.ts`：3 文件 / 209 条全绿（17 + 23 + 169）。
-- 根 typecheck 0；`pnpm docs-check` 全绿；`git diff --check` 无输出。
-- 按要求未跑 `mutate-verify`、未建 worktree；提交后的变异复验留给控制器。
-
-凭证 @（本页提交）
