@@ -32,10 +32,12 @@ function D(): GoalHandlerDeps {
 /** goal 事件的唯一出口：落流 + 推事件（带 session_id）。
  *  为什么必须有这个 helper：渲染层按 `e.session_id !== real.id` 把不可归因的事件丢掉，
  *  所以少了这个标记就是「JSONL 里有、live 界面上没有」——用户看不见"为什么不跑了"，
- *  而 replay 又看得见（两路不一致，正是本仓点名的形状）。三处 goal 写入点共用一份。 */
+ *  而 replay 又看得见（两路不一致，正是本仓点名的形状）。三处 goal 写入点共用一份。
+ *  自由文本在出站前统一过 `scanStreamEvent`：日志自己会脱敏，但 live 推送是另一条出口。 */
 export async function emitGoalEvent(logPath: string, sessionId: string | undefined, ev: AgentEvent): Promise<void> {
-  await createEventLog(logPath).append(ev);
-  D().onEvent(sessionId !== undefined ? ({ ...ev, session_id: sessionId } as AgentEvent) : ev, logPath);
+  const scanned = scanStreamEvent(ev);
+  await createEventLog(logPath).append(scanned);
+  D().onEvent(sessionId !== undefined ? ({ ...scanned, session_id: sessionId } as AgentEvent) : scanned, logPath);
 }
 
 /** run 中途抛错时补的那一条 `goal_stopped`（异常收场也是「不跑了」，也得让用户看得见）。

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { replay, type AgentEvent } from "../src/events";
-import { handleAgentRun, handleGoalSet, initSessionsDir, initSettingsStore, setSettings } from "../src/main/agent-runner";
+import { handleAgentRun, handleGoalSet, initSessionsDir, initSettingsStore, setAppHooks, setSettings } from "../src/main/agent-runner";
 import { pathOf } from "../src/main/sessions";
 import { projectGoal } from "../src/agent/goal";
 
@@ -17,9 +17,23 @@ let scriptPath = "";
 let logPath = "";
 
 const TEXT_ONLY = '{"type":"assistant_message","content":"我说完了，但没有产出。"}\n';
+const DRIFT_TEXT = "其实我们要的是另一个目标。";
+const DRIFT_SECRET = "bf9ccaa2dab744fa83c232deef772ad0";
+// C 规则只截取 actually … the real goal is：让 quote 带上可脱敏的 api_key 前缀，
+// 完整密钥仍留在模型正文里，真实入口才能比较 live 与 replay 两条出口。
+const DRIFT_TEXT_WITH_SECRET =
+  `Actually api_key=${DRIFT_SECRET.slice(0, 20)} the real goal is different; rotate api_key=${DRIFT_SECRET}`;
 
 async function script(raw: string): Promise<void> {
   await writeFile(scriptPath, raw, "utf8");
+}
+
+async function driftScript(text = DRIFT_TEXT, callId = "drift-call"): Promise<void> {
+  await script([
+    JSON.stringify({ type: "assistant_message", content: text }),
+    JSON.stringify({ type: "tool_call", id: callId, name: "read_file", args: { path: "probe.txt" } }),
+    JSON.stringify({ type: "assistant_message", content: "这行不应被消费" }),
+  ].join("\n") + "\n");
 }
 
 async function events(): Promise<AgentEvent[]> {
@@ -44,6 +58,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   delete process.env.M3A_MAIN_SCRIPT;
+  setAppHooks({ onEvent: undefined });
   await rm(root, { recursive: true, force: true });
 });
 
@@ -81,6 +96,116 @@ describe("goal 模式端到端（真入口，缺省零行为）", () => {
     expect(pauses).toHaveLength(1);
     expect(projectGoal(evts)?.paused).not.toBeNull();
     expect(userTurns(evts)).toHaveLength(1);
+  });
+
+  it("自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移", async () => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    const live: AgentEvent[] = [];
+    setAppHooks({ onEvent: (e) => live.push(e) });
+    await script(JSON.stringify({ type: "assistant_message", content: DRIFT_TEXT_WITH_SECRET }) + "\n");
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    const run = (message: string) => handleAgentRun(
+      { message, mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, unattended: false, onEvent: (e) => live.push(e) },
+    );
+
+    expect((await run("开始")).ok).toBe(true);
+    let evts = await events();
+    const pauses = evts.filter((e) => e.type === "goal_paused");
+    expect(pauses).toHaveLength(1);
+    expect(projectGoal(evts)?.paused).not.toBeNull();
+    const persistedReason = pauses[0]?.type === "goal_paused" ? pauses[0].reason : "";
+    const livePause = live.find((e) => e.type === "goal_paused");
+    const liveReason = livePause?.type === "goal_paused" ? livePause.reason : "";
+    expect(liveReason).toBe(persistedReason);
+    expect(persistedReason).not.toContain(DRIFT_SECRET);
+    expect(persistedReason).not.toContain(DRIFT_SECRET.slice(0, 20));
+    expect(persistedReason).toContain("api_key=");
+
+    expect((await handleGoalSet({ sessionId: "s-plain", resume: true })).ok).toBe(true);
+    const normalText = "继续修现有失败测试。";
+    await script(JSON.stringify({ type: "assistant_message", content: normalText }) + "\n");
+    expect((await run("已确认，继续")).ok).toBe(true);
+    evts = await events();
+    expect(evts.some((e) => e.type === "assistant_message" && e.content === normalText)).toBe(true);
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(1);
+    expect(userTurns(evts).filter((t) => t.type === "user_message" && t.origin?.kind === "goal")).toHaveLength(0);
+  });
+
+  it.each([
+    { id: "pause", overrides: { unattended: false }, controlType: "goal_paused" },
+    { id: "stop", overrides: { unattended: true }, controlType: "goal_stopped" },
+  ])("run 内漂移控制事件 $id：live 与 replay 同脱敏并保留 api_key=", async ({ id, overrides, controlType }) => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    const live: AgentEvent[] = [];
+    setAppHooks({ onEvent: (e) => live.push(e) });
+    await driftScript(DRIFT_TEXT_WITH_SECRET, `redact-${id}`);
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    const res = await handleAgentRun(
+      { message: "开始", mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, ...overrides, onEvent: (e) => live.push(e) },
+    );
+    expect(res.ok).toBe(true);
+    const evts = await events();
+    const persisted = evts.filter((e) => e.type === controlType);
+    const pushed = live.filter((e) => e.type === controlType);
+    expect(persisted).toHaveLength(1);
+    expect(pushed).toHaveLength(1);
+    const persistedReason = persisted[0]?.type === "goal_paused" || persisted[0]?.type === "goal_stopped" ? persisted[0].reason : "";
+    const liveReason = pushed[0]?.type === "goal_paused" || pushed[0]?.type === "goal_stopped" ? pushed[0].reason : "";
+    expect(liveReason).toBe(persistedReason);
+    expect(persistedReason).not.toContain(DRIFT_SECRET);
+    expect(persistedReason).not.toContain(DRIFT_SECRET.slice(0, 20));
+    expect(persistedReason).toContain("api_key=");
+    expect(evts.some((e) => e.type === "tool_result" && e.callId === `redact-${id}` && e.blockedBy === "goal-drift")).toBe(true);
+  });
+
+  it.each([
+    { id: "unattended", overrides: { unattended: true } },
+    { id: "noAnswerer", overrides: { noAnswerer: true } },
+  ])("$id 漂移：终态写 goal_stopped，绝不写 goal_paused", async ({ id, overrides }) => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await driftScript(DRIFT_TEXT, `terminal-${id}`);
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    const res = await handleAgentRun(
+      { message: "开始", mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, ...overrides },
+    );
+    expect(res.ok).toBe(true);
+    const evts = await events();
+    const stops = evts.filter((e) => e.type === "goal_stopped");
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.type === "goal_stopped" && stops[0].reason).toContain("目标漂移");
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+    expect(evts.some((e) => e.type === "tool_result" && e.callId === `terminal-${id}` && e.blockedBy === "goal-drift")).toBe(true);
+    expect(projectGoal(evts)?.stopped).toContain("目标漂移");
+  });
+
+  it.each(["absent", "paused", "stopped"] as const)("%s goal：漂移 guard 返回 null，工具照跑且不补控制事件", async (state) => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await writeFile(join(workspace, "probe.txt"), "drift-tool-ran", "utf8");
+    await driftScript(DRIFT_TEXT, `null-${state}`);
+    if (state !== "absent") {
+      expect((await handleGoalSet({ sessionId: "s-plain", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    }
+    if (state === "paused") expect((await handleGoalSet({ sessionId: "s-plain", pause: true })).ok).toBe(true);
+    if (state === "stopped") expect((await handleGoalSet({ sessionId: "s-plain", clear: true })).ok).toBe(true);
+    const controlShape = (evts: AgentEvent[]) => evts
+      .filter((e) => e.type === "goal_paused" || e.type === "goal_stopped")
+      .map((e) => e.type === "goal_paused" ? { type: e.type, reason: e.reason, turn: e.turn } : { type: e.type, reason: e.reason, turn: e.turn });
+    const before = await events().catch(() => [] as AgentEvent[]);
+
+    const res = await handleAgentRun(
+      { message: "开始", mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, unattended: false },
+    );
+    expect(res.ok).toBe(true);
+    const evts = await events();
+    const result = evts.find((e) => e.type === "tool_result" && e.callId === `null-${state}`);
+    expect(result?.type === "tool_result" && result.ok).toBe(true);
+    expect(result?.type === "tool_result" && result.output).toContain("drift-tool-ran");
+    expect(result?.type === "tool_result" && Object.hasOwn(result, "blockedBy")).toBe(false);
+    expect(controlShape(evts)).toEqual(controlShape(before));
   });
 
   it("设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）", async () => {
