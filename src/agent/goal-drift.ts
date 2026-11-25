@@ -214,12 +214,12 @@ export function latestUserMessage(events: readonly AgentEvent[]): string | undef
 
 /** 当前已批准计划的原文来源；新提案在批准前不顶掉旧计划，拒绝也不清掉旧批准。 */
 export function approvedPlanText(events: readonly AgentEvent[]): string | undefined {
-  const proposed = new Map<string, string>();
+  const plansByCall = new Map<string, string>();
   let approved: string | undefined;
   for (const event of events) {
     if (isWorkerSubflowEvent(event)) continue;
-    if (event.type === "plan_proposed") proposed.set(event.callId, JSON.stringify(event.plan));
-    else if (event.type === "plan_approved" && event.approved) approved = proposed.get(event.callId);
+    if (event.type === "plan_proposed") plansByCall.set(event.callId, JSON.stringify(event.plan));
+    else if (event.type === "plan_approved" && event.approved) approved = plansByCall.get(event.callId);
   }
   return approved;
 }

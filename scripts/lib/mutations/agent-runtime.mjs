@@ -976,7 +976,7 @@ export const MUTATIONS = [
       "        if (!unknownTool && assessment.pauseFindings.length > 0 && opts.goalDriftGuard !== undefined) {",
       "        if (assessment.pauseFindings.length > 0 && opts.goalDriftGuard !== undefined) {",
     ),
-    expectFail: "结构性拒绝 unknown-tool 优先于漂移闸",
+    expectFail: "unknown-tool 的结构拒绝优先于漂移闸",
   },
   {
     id: "goal-drift-authorization-suppresses-all-findings",

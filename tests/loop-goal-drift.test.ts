@@ -178,13 +178,7 @@ describe("run 内 goal-drift 联锁", () => {
     expect(log.some((e) => e.type === "tool_result" && e.callId === "commit-failed" && e.blockedBy === "goal-drift")).toBe(true);
   });
 
-  it.each([
-    ["permission", "write_file", { mode: "read-only" as const }],
-    ["unknown-tool", "not_a_tool", { mode: "full-access" as const }],
-    ["hook", "read_file", { hooks: { run: async () => ({ blocked: true, blockReason: "blocked by test" }) } as never }],
-    ["tool-table", "read_file", { allowedTools: [] as never }],
-    ["skill-denial", "read_file", { skillDenial: () => "/blocked" }],
-  ])("结构性拒绝 %s 优先于漂移闸", async (blockedBy, name, extra) => {
+  async function expectStructuralRejection(blockedBy: string, name: string, extra: Partial<LoopOptions>): Promise<void> {
     const log: AgentEvent[] = [];
     let guardCalls = 0;
     let executions = 0;
@@ -210,5 +204,18 @@ describe("run 内 goal-drift 联锁", () => {
     expect(guardCalls).toBe(0);
     expect(executions).toBe(0);
     expect(log.find((e) => e.type === "tool_result")).toMatchObject({ blockedBy });
+  }
+
+  it("unknown-tool 的结构拒绝优先于漂移闸", async () => {
+    await expectStructuralRejection("unknown-tool", "not_a_tool", { mode: "full-access" });
+  });
+
+  it.each([
+    ["permission", "write_file", { mode: "read-only" as const }],
+    ["hook", "read_file", { hooks: { run: async () => ({ blocked: true, blockReason: "blocked by test" }) } as never }],
+    ["tool-table", "read_file", { allowedTools: [] as never }],
+    ["skill-denial", "read_file", { skillDenial: () => "/blocked" }],
+  ])("结构性拒绝 %s 优先于漂移闸", async (blockedBy, name, extra) => {
+    await expectStructuralRejection(blockedBy, name, extra);
   });
 });
