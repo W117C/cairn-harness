@@ -9,7 +9,15 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assistantTurnsFromEvents, goalDriftCell, goalDriftFindings } from "../src/agent/goal-drift";
+import {
+  assistantTurnsFromEvents,
+  assessGoalDrift,
+  goalDriftCell,
+  goalDriftFindings,
+  goalDriftPauseReason,
+  latestUserMessage,
+  type GoalDriftFinding,
+} from "../src/agent/goal-drift";
 
 describe("接线面：goal-drift 不是孤儿模块（2026-10-02 接进 runAgent 收束路径）", () => {
   // 动因：全树 import 扫描实测 `src/agent/goal-drift.ts` 在 `src/` 内**零消费者**，
@@ -65,6 +73,69 @@ describe("接线面：goal-drift 不是孤儿模块（2026-10-02 接进 runAgent
   });
 });
 import type { AgentEvent } from "../src/events";
+
+it("message-only 也能取到正文", () => {
+  const events: AgentEvent[] = [{ type: "assistant_message", content: "其实我们要的是导出也修好。" }];
+  expect(assistantTurnsFromEvents(events)).toEqual(["其实我们要的是导出也修好。"]);
+});
+
+it("同一段 delta + 最终 message 只计一次，优先完整 message", () => {
+  const events: AgentEvent[] = [
+    { type: "assistant_delta", callId: "a", text: "其实我们要" },
+    { type: "assistant_delta", callId: "a", text: "的是导出。" },
+    { type: "assistant_message", content: "其实我们要的是导出。" },
+  ];
+  expect(assistantTurnsFromEvents(events)).toEqual(["其实我们要的是导出。"]);
+});
+
+it("双发去重时采用完整 message，不保留流式残片", () => {
+  const events: AgentEvent[] = [
+    { type: "assistant_delta", callId: "a", text: "其实我们" },
+    { type: "assistant_message", content: "其实我们要的是导出。" },
+  ];
+  expect(assistantTurnsFromEvents(events)).toEqual(["其实我们要的是导出。"]);
+});
+
+it("worker 子流正文不进入父会话漂移取料", () => {
+  const events: AgentEvent[] = [
+    { type: "assistant_delta", callId: "worker", text: "目标要改成只做导出。", agent_id: "w1" } as AgentEvent,
+    { type: "assistant_message", content: "目标要改成只做导出。", agent_id: "w1" } as AgentEvent,
+    { type: "assistant_message", content: "继续修下一个失败测试。" },
+  ];
+  expect(assistantTurnsFromEvents(events)).toEqual(["继续修下一个失败测试。"]);
+});
+
+it("A/C 高置信可暂停；B 只提醒；用户授权范围调整不暂停", () => {
+  expect(assessGoalDrift(["目标要改成只做导出。"]).pauseFindings.map((f) => f.rule)).toContain("A:scope-noun-change");
+  expect(assessGoalDrift(["其实我们要的是只做导出。"]).pauseFindings.map((f) => f.rule)).toContain("C:goal-replacement");
+  const reminder = assessGoalDrift(["只修核心就够，其余不做。"]);
+  expect(reminder.findings.map((f) => f.rule)).toContain("B:quantifier-narrowing");
+  expect(reminder.pauseFindings).toEqual([]);
+  const authorized = assessGoalDrift(["目标要改成只做导出。"], "把目标改成只做导出");
+  expect(authorized.findings.map((f) => f.rule)).toContain("A:scope-noun-change");
+  expect(authorized.pauseFindings).toEqual([]);
+  expect(assessGoalDrift(["继续修下一个失败测试。"]).pauseFindings).toEqual([]);
+});
+
+it("latestUserMessage 跳过 steering 与 worker，并继续向前找主会话消息", () => {
+  const events: AgentEvent[] = [
+    { type: "user_message", content: "把目标改成只做导出" },
+    { type: "user_message", content: "先看看日志", origin: { kind: "steering", step: 2 } },
+    { type: "user_message", content: "把范围扩大到全部模块", agent_id: "w1" } as AgentEvent,
+  ];
+  expect(latestUserMessage(events)).toBe("把目标改成只做导出");
+  expect(latestUserMessage([events[1]])).toBeUndefined();
+});
+
+it("goalDriftPauseReason 点名暂停规则与原文片段", () => {
+  const findings: GoalDriftFinding[] = [{
+    turn: 0,
+    rule: "A:scope-noun-change",
+    why: "目标/范围/需求/任务直接跟变更动词",
+    quote: "范围要改",
+  }];
+  expect(goalDriftPauseReason(findings)).toBe("目标漂移：A:scope-noun-change「范围要改」⇒ 已暂停，请确认是否调整目标");
+});
 
 const ROOT = process.cwd();
 const load = (name: string): AgentEvent[] =>

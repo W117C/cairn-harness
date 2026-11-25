@@ -26,6 +26,7 @@
 // 只写中文规则 ⇒ 英文跑静默 0 命中 ⇒ 读数变成假的"零漂移"（本仓点过名的「没量到 ≠ 没问题」）。
 
 import type { AgentEvent } from "../events";
+import { isWorkerSubflowEvent } from "./subflow";
 
 /** 漂移的一处命中。`quote` 是**原文片段**（不许转述）：读数要能指回现场。 */
 export interface GoalDriftFinding {
@@ -37,6 +38,12 @@ export interface GoalDriftFinding {
   why: string;
   /** 命中的原文片段（截断到 200 字）。 */
   quote: string;
+}
+
+/** 统一读数与动作分类：提醒保留全部命中，暂停只收高置信且未获用户授权的 A/C。 */
+export interface GoalDriftAssessment {
+  findings: GoalDriftFinding[];
+  pauseFindings: GoalDriftFinding[];
 }
 
 /** 三族规则。每条都要求**目标对象在场**（或明确的范围收窄），不认光杆动词。
@@ -74,21 +81,62 @@ export function goalDriftFindings(turns: readonly string[]): GoalDriftFinding[] 
   return out;
 }
 
+function userAuthorizedScopeChange(text: string): boolean {
+  return /(目标|范围|需求|任务|goal|scope|task|objective)/iu.test(text)
+    && /(改|换|调整|收窄|缩小|扩大|重新定义|只|仅|change|switch|narrow|expand|redefine|only)/iu.test(text);
+}
+
+/** A/C 是高置信改口候选；B 只提醒。最近用户消息明确授权范围调整时不硬停。 */
+export function assessGoalDrift(
+  turns: readonly string[],
+  latestUserMessage?: string,
+): GoalDriftAssessment {
+  const findings = goalDriftFindings(turns);
+  const authorized = latestUserMessage !== undefined && userAuthorizedScopeChange(latestUserMessage);
+  const pauseFindings = authorized
+    ? []
+    : findings.filter((finding) => finding.rule.startsWith("A:") || finding.rule.startsWith("C:"));
+  return { findings, pauseFindings };
+}
+
+/** 暂停原因必须能指回规则与原文，供宿主写入既有 goal_paused/goal_stopped。 */
+export function goalDriftPauseReason(findings: readonly GoalDriftFinding[]): string {
+  if (findings.length === 0) return "";
+  const details = findings.map((finding) => `${finding.rule}「${finding.quote}」`).join("；");
+  return `目标漂移：${details}⇒ 已暂停，请确认是否调整目标`;
+}
+
 /** 从事件流重组「每一轮的模型正文」：连续 `assistant_delta` 拼成一段，遇 `tool_call` 断段。
  *
- *  为什么必须由本模块提供：真实跑里模型输出**只有 `assistant_delta`**（流式块），
- *  B12 实测 24 个 delta、**0 个 `assistant_message`** ⇒ 拿 `assistant_message` 当输入会恒得 0 条，
- *  那是"没量到"被读成"没漂移"。取料口径与被判对象**同一份**，不留给调用方各拼一套。 */
+ *  `assistant_message` 是同一段输出的完整来源：双发时只保留它，不把流式残片再计一次。
+ *  worker 子流不替父会话表达漂移。取料口径与被判对象由本模块统一，不留给调用方各拼一套。 */
 export function assistantTurnsFromEvents(events: readonly AgentEvent[]): string[] {
   const turns: string[] = [];
   let cur = "";
   for (const e of events) {
-    const ev = e as { type: string; text?: string; delta?: string };
+    if (isWorkerSubflowEvent(e)) continue;
+    const ev = e as { type: string; text?: string; delta?: string; content?: string };
     if (ev.type === "assistant_delta") { cur += ev.text ?? ev.delta ?? ""; continue; }
+    if (ev.type === "assistant_message") {
+      const content = ev.content?.trim() ?? "";
+      if (content !== "") turns.push(content);
+      cur = "";
+      continue;
+    }
     if (ev.type === "tool_call") { if (cur.trim() !== "") turns.push(cur.trim()); cur = ""; }
   }
   if (cur.trim() !== "") turns.push(cur.trim());
   return turns;
+}
+
+/** 最近一条真正来自用户的主会话消息；steering 不是新授权源，worker 消息也不代表用户改目标。 */
+export function latestUserMessage(events: readonly AgentEvent[]): string | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.type !== "user_message" || isWorkerSubflowEvent(event) || event.origin?.kind === "steering") continue;
+    return event.content;
+  }
+  return undefined;
 }
 
 /** 读数行：门与判卷共用这一份措辞（同一谓词不抄两份）。 */
