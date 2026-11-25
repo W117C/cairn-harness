@@ -3,6 +3,8 @@
 // 本模块不反向依赖装配根：它需要装配根的两处活状态（事件推送、价键派生），由装配根启动时
 // `setGoalHandlerDeps` 注入（同 settings-handlers 的 `setSettingsHostDeps` 形态）。
 import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin } from "../events";
+import { eventsForCurrentRun } from "../agent/delivery-guard";
+import { assessGoalDrift, assistantTurnsFromEvents, goalDriftPauseReason, latestUserMessage } from "../agent/goal-drift";
 import { goalReminder, goalStopDecision, goalWindowSpend, parseGoalSpec, projectGoal, type GoalView } from "../agent/goal";
 import { scanStreamEvent } from "../agent/worker-projection";
 import type { MainModelSelection } from "./provider-runtime";
@@ -87,6 +89,19 @@ export async function goalNextTurn(args: {
       reason,
       turn: view.turn,
       evidence: view.evidence,
+    });
+    return null;
+  }
+  const currentRun = eventsForCurrentRun(events);
+  const drift = assessGoalDrift(
+    assistantTurnsFromEvents(currentRun),
+    latestUserMessage(currentRun),
+  );
+  if (drift.pauseFindings.length > 0) {
+    await emitGoalEvent(args.logPath, args.sessionId, {
+      type: "goal_paused",
+      reason: goalDriftPauseReason(drift.pauseFindings),
+      turn: view.turn,
     });
     return null;
   }

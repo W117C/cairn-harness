@@ -61,6 +61,28 @@ describe("goal 模式端到端（真入口，缺省零行为）", () => {
     expect(projectGoal(evts)).toBeNull();
   });
 
+  it("交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑", async () => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await script([
+      JSON.stringify({ type: "assistant_message", content: "其实我们要的是另一个目标。" }),
+      JSON.stringify({ type: "tool_call", id: "drift-call", name: "read_file", args: { path: "missing.txt" } }),
+      JSON.stringify({ type: "assistant_message", content: "这行不应被消费" }),
+    ].join("\n") + "\n");
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    const res = await handleAgentRun(
+      { message: "开始", mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, unattended: false },
+    );
+    expect(res.ok).toBe(true);
+    const evts = await events();
+    expect(evts.some((e) => e.type === "assistant_message" && e.content.includes("不应被消费"))).toBe(false);
+    expect(evts.some((e) => e.type === "tool_result" && e.callId === "drift-call" && e.blockedBy === "goal-drift")).toBe(true);
+    const pauses = evts.filter((e) => e.type === "goal_paused");
+    expect(pauses).toHaveLength(1);
+    expect(projectGoal(evts)?.paused).not.toBeNull();
+    expect(userTurns(evts)).toHaveLength(1);
+  });
+
   it("设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）", async () => {
     process.env.M3A_MAIN_SCRIPT = scriptPath;
     const set = await handleGoalSet({ sessionId: "s-plain", objective: "回答这个问题", maxTurns: 6 });

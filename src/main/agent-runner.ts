@@ -56,6 +56,7 @@ import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
 import { GOAL_TURN_CAP_MAX, projectGoal } from "../agent/goal";
+import { goalDriftPauseReason, type GoalDriftFinding } from "../agent/goal-drift";
 // 收束后的三支观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
 // `./post-run-readings.ts`：判据仍住在各自的纯模块（goal-drift / cost-per-progress / evolution），
 // 那边只做「读事件流 → 问它 → 印一行」，不新增事件类型。
@@ -1683,6 +1684,17 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         : {}),
       ...(skillFace.hit ? { userMessageSkill: skillFace.hit } : {}),
       ...(opts.goalTurn ? { userMessageOrigin: opts.goalTurn } : {}),
+      goalDriftGuard: async (findings: readonly GoalDriftFinding[]) => {
+        const current = await replay(opts.logPath);
+        const view = projectGoal(current);
+        if (view === null || view.stopped !== null || view.paused !== null) return null;
+        const stopped = opts.unattended === true || opts.noAnswerer === true;
+        const reason = goalDriftPauseReason(findings);
+        await emitGoalEvent(opts.logPath, opts.sessionId, stopped
+          ? { type: "goal_stopped", reason, turn: view.turn, evidence: view.evidence }
+          : { type: "goal_paused", reason, turn: view.turn });
+        return stopped ? "stopped" : "paused";
+      },
       // §9.3 disallowed-tools 的活闸：管本轮已经在飞的调用（下一轮的清单由 requestFace 自己收）。
       // 与规格面用的是**同一份**谓词——两处各写一个闭包等于给"两边口径不一致"留门。
       ...(initialFace.skillDenial ? { skillDenial: initialFace.skillDenial } : {}),
