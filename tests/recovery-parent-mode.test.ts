@@ -104,6 +104,22 @@ function recoveryAuthority(overrides: Partial<MemoryAuthority> = {}): MemoryAuth
   };
 }
 
+/** Observe the two effects that would prove recovery constructed/published an orchestrator. */
+function watchRecoveryConstruction(assembly: typeof import("../src/main/session-assembly")) {
+  const setActiveOrchestrator = vi.fn();
+  const orchestratorExtras = vi.fn(async () => ({}));
+  assembly.setSessionAssemblyDeps({
+    activeOrchestrator: () => null,
+    setActiveOrchestrator,
+    lastLogPath: () => null,
+    onEvent: () => {},
+    sandboxState: () => ({ available: false }),
+    memoryAuthority: () => null,
+    orchestratorExtras,
+  });
+  return { setActiveOrchestrator, orchestratorExtras };
+}
+
 describe("恢复路径的记忆身份与严格日志读取", () => {
   it("member session patch without injected authority rejects instead of building anonymous recovery", async () => {
     const { assembly } = await freshRecovery([
@@ -112,6 +128,69 @@ describe("恢复路径的记忆身份与严格日志读取", () => {
     await expect(assembly.ensureSessionOrchestrator()).rejects.toMatchObject({
       name: "MemoryIdentityError", code: "invalid_principal",
     });
+  });
+
+  it.each([
+    {
+      label: "unknown event type",
+      record: { type: "private-future-event", content: "private-unknown-content" },
+      error: "日志包含未知事件类型",
+    },
+    {
+      label: "non-string member patch",
+      record: { type: "session_meta_update", patch: { member: 123, title: "private-member-content" } },
+      error: "日志包含非法的 session_meta_update 补丁",
+    },
+    {
+      label: "null patch container",
+      record: { type: "session_meta_update", patch: null, reason: "private-null-patch-content" },
+      error: "日志包含非法的 session_meta_update 补丁",
+    },
+    {
+      label: "array patch container",
+      record: { type: "session_meta_update", patch: [], reason: "private-array-patch-content" },
+      error: "日志包含非法的 session_meta_update 补丁",
+    },
+    {
+      label: "non-positive rewind target",
+      record: { type: "session_rewind", to_event_id: 0, reason: "private-rewind-content" },
+      error: "日志包含非法的 session_rewind 目标",
+    },
+    {
+      label: "non-integer rewind target",
+      record: { type: "session_rewind", to_event_id: "1", reason: "private-rewind-content" },
+      error: "日志包含非法的 session_rewind 目标",
+    },
+  ])("rejects $label before constructing or activating an anonymous orchestrator", async ({ record, error: message }) => {
+    const { assembly, logPath } = await freshRecovery([JSON.stringify(record)]);
+    const { setActiveOrchestrator, orchestratorExtras } = watchRecoveryConstruction(assembly);
+    const error = await assembly.ensureSessionOrchestrator().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(message);
+    expect((error as Error).message).not.toContain(logPath);
+    expect((error as Error).message).not.toContain("private-");
+    expect(orchestratorExtras).not.toHaveBeenCalled();
+    expect(setActiveOrchestrator).not.toHaveBeenCalled();
+  });
+
+  it("accepts valid metadata and rewind controls, then publishes one recovered orchestrator", async () => {
+    const records = [
+      { type: "session_meta_update", patch: { member: "m1" } },
+      { type: "user_message", content: "before" },
+      { type: "session_rewind", to_event_id: 2, reason: "valid control" },
+    ];
+    const { assembly } = await freshRecovery(records.map((record) => JSON.stringify(record)));
+    const resolveSession = vi.fn(async () => memberMemoryPrincipal(
+      "m1", "11111111-1111-4111-8111-111111111111", "session",
+    ));
+    resetRecoveryAuthority!(recoveryAuthority({ resolveSession }));
+
+    const recovered = await assembly.ensureSessionOrchestrator();
+    expect(recovered).not.toBeNull();
+    expect(await assembly.ensureSessionOrchestrator()).toBe(recovered);
+    expect(resolveSession).toHaveBeenCalledTimes(1);
+    expect(resolveSession).toHaveBeenCalledWith(records);
+    expect(readEventsStrictMock).toHaveBeenCalledTimes(1);
   });
 
   it("malformed JSON tail rejects recovery instead of becoming empty history", async () => {

@@ -29,8 +29,18 @@ export function isEventRecord(value: unknown): value is AgentEvent {
   return value !== null && typeof value === "object" && typeof (value as { type?: unknown }).type === "string";
 }
 
+/** Authorization reads accept only JSON objects with string-valued metadata patches. */
+function isPlainStringRecord(value: unknown): value is Record<string, string> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null)
+    && Object.values(value).every((entry) => typeof entry === "string");
+}
+
 /** Strict event read for authorization: only a missing file is empty history.
- * Unlike replay's crash-tolerant tail handling, every non-empty line must be a valid event. */
+ * Unlike replay's crash-tolerant tail handling, every non-empty line must be a known event with
+ * valid authorization-control fields. Errors are fixed so record values, content, and paths do not
+ * leak through this boundary; the forgiving `isEventRecord`/`replay` contract stays unchanged. */
 export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
   let raw: string;
   try {
@@ -49,6 +59,17 @@ export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
       throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
     }
     if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
+    if (!Object.hasOwn(KNOWN_TYPES, parsed.type)) throw new Error("日志包含未知事件类型");
+    if (parsed.type === "session_meta_update") {
+      const patch: unknown = parsed.patch;
+      if (!isPlainStringRecord(patch)) throw new Error("日志包含非法的 session_meta_update 补丁");
+    }
+    if (parsed.type === "session_rewind") {
+      const target: unknown = parsed.to_event_id;
+      if (typeof target !== "number" || !Number.isInteger(target) || target < 1) {
+        throw new Error("日志包含非法的 session_rewind 目标");
+      }
+    }
     events.push(parsed);
   });
   return events;

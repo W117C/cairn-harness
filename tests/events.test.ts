@@ -2,7 +2,7 @@ import { appendFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createEventLog, mergeAssistantDeltas, replay, replayIncremental, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
+import { createEventLog, isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayIncremental, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
 import { stripTs, withoutTs } from "./helpers/stream-equals";
 
 let dir: string;
@@ -120,6 +120,87 @@ describe("事件流", () => {
     deltas.push({ type: "assistant_delta", callId: "a2", text: "另一轮" });
     expect(mergeAssistantDeltas(deltas)).toBe(text + "另一轮");
     expect(mergeAssistantDeltas(deltas, "a1")).toBe(text);
+  });
+});
+
+describe("授权严格读取与宽容 replay 的边界", () => {
+  const strictErrors = {
+    unknownType: "日志包含未知事件类型",
+    metaPatch: "日志包含非法的 session_meta_update 补丁",
+    rewindTarget: "日志包含非法的 session_rewind 目标",
+  } as const;
+
+  async function writeRecords(records: readonly unknown[]): Promise<string> {
+    dir = await mkdtemp(join(tmpdir(), "cairn-events-strict-"));
+    const logPath = join(dir, "events.jsonl");
+    await writeFile(logPath, records.map((record) => JSON.stringify(record)).join("\n") + "\n", "utf8");
+    return logPath;
+  }
+
+  async function expectFixedStrictError(record: unknown, expected: string, privateValue: string): Promise<void> {
+    const logPath = await writeRecords([record]);
+    const error = await readEventsStrict(logPath).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(expected);
+    expect((error as Error).message).not.toContain(privateValue);
+    expect((error as Error).message).not.toContain(logPath);
+  }
+
+  it("rejects an unknown event type without echoing its value or the log path", async () => {
+    await expectFixedStrictError({ type: "private-future-event" }, strictErrors.unknownType, "private-future-event");
+  });
+
+  it("rejects a non-string member patch value with a fixed error", async () => {
+    await expectFixedStrictError(
+      { type: "session_meta_update", patch: { member: 123, title: "private-member-value" } },
+      strictErrors.metaPatch,
+      "private-member-value",
+    );
+  });
+
+  it.each([
+    { label: "null", patch: null },
+    { label: "array", patch: [] },
+  ])("rejects $label patch container with a fixed error", async ({ patch }) => {
+    await expectFixedStrictError(
+      { type: "session_meta_update", patch, reason: "private-patch-content" },
+      strictErrors.metaPatch,
+      "private-patch-content",
+    );
+  });
+
+  it.each([0, -1, 1.5, "1", null])("rejects a malformed rewind target (%j) with a fixed error", async (target) => {
+    await expectFixedStrictError(
+      { type: "session_rewind", to_event_id: target, reason: "private-rewind-content" },
+      strictErrors.rewindTarget,
+      "private-rewind-content",
+    );
+  });
+
+  it("accepts valid metadata and rewind control records without changing their shape", async () => {
+    const records = [
+      { type: "user_message", content: "before" },
+      { type: "session_meta_update", patch: { member: "m1", title: "private title" } },
+      { type: "session_rewind", to_event_id: 1, reason: "undo" },
+    ];
+    const logPath = await writeRecords(records);
+    await expect(readEventsStrict(logPath)).resolves.toEqual(records);
+  });
+
+  it("keeps isEventRecord shallow and replay tolerant of the same records byte-for-byte", async () => {
+    const records = [
+      { type: "private-future-event", payload: "unchanged" },
+      { type: "session_meta_update", patch: { member: 123 } },
+      { type: "session_meta_update", patch: null },
+      { type: "session_meta_update", patch: [] },
+      { type: "session_rewind", to_event_id: 0 },
+      { type: "session_rewind", to_event_id: "private-target" },
+    ];
+    for (const record of records) expect(isEventRecord(record)).toBe(true);
+    const logPath = await writeRecords(records);
+    const replayed = await replay(logPath);
+    expect(replayed).toEqual(records);
+    expect(replayed.map((event) => JSON.stringify(event))).toEqual(records.map((record) => JSON.stringify(record)));
   });
 });
 
