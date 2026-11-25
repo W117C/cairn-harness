@@ -1,10 +1,17 @@
-// #84「goal 半守」侧的闸：goal 的证据锚点（goal_set / goal_stopped）此前不在 compaction 的
-// keep-first 受护名单里——一旦被压缩摘掉，下一次压缩后 goal-trace 的「最后一条 goal_set 之后」
-// 证据窗口断锚，续跑判据读不出设过目标。这条闸钉住：goal 证据锚点必须与 plan 同一纪律，
-// 永不进压缩集、永不进摘要输入。
+// #84「goal 半守」侧的闸：goal 的证据锚点（goal_set / goal_stopped / goal_paused / goal_resumed）
+// 此前不在 compaction 的 keep-first 受护名单里——一旦被压缩摘掉，下一次压缩后 goal-trace 的
+// 「最后一条 goal_set 之后」证据窗口断锚，续跑判据读不出设过目标。这条闸钉住：goal 证据锚点
+// 必须与 plan 同一纪律，永不进压缩集、永不进摘要输入。
 import { describe, expect, it } from "vitest";
-import type { AgentEvent } from "../src/events";
-import { DEFAULT_COMPACTION_CONFIG, atomicUnits, keepFirstSet, selectCut } from "../src/agent/compaction";
+import { numericCompactionIds, type AgentEvent } from "../src/events";
+import {
+  DEFAULT_COMPACTION_CONFIG,
+  atomicUnits,
+  keepFirstSet,
+  runCompaction,
+  selectCut,
+  type SummarizerInput,
+} from "../src/agent/compaction";
 
 const GOAL_TEXT = "把 fixtures/todo-app 的 1 失败修到 0";
 
@@ -26,11 +33,33 @@ function goalSet(): AgentEvent {
 function goalStopped(): AgentEvent {
   return { type: "goal_stopped", reason: "done", turn: 3, evidence: "verified" };
 }
-function goalPaused(): AgentEvent {
-  return { type: "goal_paused", reason: "PAUSE_REASON_SENTINEL", turn: 3 };
+function goalPaused(reason = "PAUSE_REASON_SENTINEL", turn = 3): AgentEvent {
+  return { type: "goal_paused", reason, turn };
 }
-function goalResumed(): AgentEvent {
-  return { type: "goal_resumed", turn: 3 };
+function goalResumed(turn = 3): AgentEvent {
+  return { type: "goal_resumed", turn };
+}
+
+const PAUSE_RESUME_CONFIG = {
+  ...DEFAULT_COMPACTION_CONFIG,
+  inputLimit: 2_000,
+  maxOutputReserve: 0,
+  tailMinTokens: 30,
+  tailMaxTokens: 60,
+};
+
+function pauseResumeBeforeTail(): AgentEvent[] {
+  return [
+    user(GOAL_TEXT), // 1
+    goalSet(), // 2
+    call("t1", "run_shell"), // 3
+    result("t1", "x".repeat(4000)), // 4
+    goalPaused(), // 5：必须在 tail 之前，否则 not.toContain 会因 tail 保护而空过
+    { type: "goal_resumed", turn: 3, session_id: "RESUME_CONTROL_SENTINEL" }, // 6
+    call("t2", "run_shell"), // 7：控制记录之后的大内容把 tail 起点推到 9
+    result("t2", "y".repeat(8000)), // 8
+    say("继续"), // 9
+  ];
 }
 
 describe("goal 证据锚点跨压缩受护（#84）", () => {
@@ -81,19 +110,82 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
     expect(cut.compressedIds).not.toContain(5);
   });
 
-  it("最新 goal_paused / goal_resumed 受护且不进入压缩集", () => {
-    const events: AgentEvent[] = [
-      user(GOAL_TEXT), goalSet(), call("t1", "run_shell"), result("t1", "x".repeat(4000)),
-      goalPaused(), goalResumed(), say("继续"),
-    ];
+  it("selectCut 不得把 tail 前的 goal_paused / goal_resumed 压进 compressedIds", () => {
+    const events = pauseResumeBeforeTail();
     const keep = keepFirstSet(events);
-    expect(keep.has(5)).toBe(true);
-    expect(keep.has(6)).toBe(true);
-    const units = atomicUnits(events);
-    const cut = selectCut(events, { ...DEFAULT_COMPACTION_CONFIG, tailMinTokens: 30, tailMaxTokens: 60 }, {
-      availableTokens: 2000, factor: 4, keepFirst: keep, excluded: new Set(), lastUserMsgId: 1, units,
+    expect([...keep].sort((a, b) => a - b)).toEqual([1, 2, 5, 6]);
+    const cut = selectCut(events, PAUSE_RESUME_CONFIG, {
+      availableTokens: 2_000,
+      factor: 4,
+      keepFirst: keep,
+      excluded: new Set(),
+      lastUserMsgId: 1,
+      units: atomicUnits(events),
     });
+    expect(cut.tailIds).toEqual([9]);
+    expect(cut.compressedIds).toEqual([3, 4, 7, 8]);
     expect(cut.compressedIds).not.toContain(5);
     expect(cut.compressedIds).not.toContain(6);
+  });
+
+  it("runCompaction 的压缩记录与摘要输入均排除 goal_paused / goal_resumed", async () => {
+    const events = pauseResumeBeforeTail();
+    let summaryInput: SummarizerInput | undefined;
+    const outcome = await runCompaction({
+      events,
+      trigger: "manual",
+      reason: "user_request",
+      config: PAUSE_RESUME_CONFIG,
+      summarizer: async (input) => {
+        summaryInput = input;
+        return { text: "## Work State\n- 继续修复" };
+      },
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) throw new Error(outcome.why);
+    const compressedIds = numericCompactionIds(outcome.event);
+    expect(compressedIds).toEqual([3, 4, 7, 8]);
+    expect(compressedIds).not.toContain(5);
+    expect(compressedIds).not.toContain(6);
+    expect(summaryInput).toBeDefined();
+    expect(summaryInput?.conversation).toContain("[tool call] run_shell {}");
+    expect(summaryInput?.conversation).not.toContain("PAUSE_REASON_SENTINEL");
+    expect(summaryInput?.conversation).not.toContain("RESUME_CONTROL_SENTINEL");
+  });
+
+  it("两轮暂停/恢复只保留最新一对，旧控制记录不再受护", () => {
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT), // 1
+      goalSet(), // 2
+      goalPaused("OLD_PAUSE_REASON", 1), // 3（旧）
+      goalResumed(1), // 4（旧）
+      say("第一轮结束"), // 5
+      goalPaused("LATEST_PAUSE_REASON", 2), // 6（最新）
+      goalResumed(2), // 7（最新）
+      say("第二轮开始"), // 8
+    ];
+    const keep = keepFirstSet(events);
+    expect([...keep].sort((a, b) => a - b)).toEqual([1, 2, 6, 7]);
+    expect(keep.has(3)).toBe(false);
+    expect(keep.has(4)).toBe(false);
+  });
+
+  it("worker 归因的暂停/恢复不得成为父会话 keep-first 锚点", () => {
+    const workerPaused = Object.assign(goalPaused("WORKER_PAUSE_REASON", 2), { agent_id: "worker-1" });
+    const workerResumed = Object.assign(goalResumed(2), { agent_id: "worker-1" });
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT), // 1
+      goalSet(), // 2
+      goalPaused("PARENT_PAUSE_REASON", 1), // 3（父会话最新一对）
+      goalResumed(1), // 4
+      say("父会话继续"), // 5
+      workerPaused, // 6：晚于父控制记录，若 worker 过滤失效会顶掉 3/4
+      workerResumed, // 7
+      say("父会话收尾"), // 8
+    ];
+    const keep = keepFirstSet(events);
+    expect([...keep].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+    expect(keep.has(6)).toBe(false);
+    expect(keep.has(7)).toBe(false);
   });
 });
