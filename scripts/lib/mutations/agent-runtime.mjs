@@ -373,7 +373,7 @@ export const MUTATIONS = [
       "    if (e.type === \"usage\") {\n      if (e.agent_id === undefined) {\n        mainIn += e.inputTokens;",
       "    if (e.type === \"usage\") {\n      if (true) {\n        mainIn += e.inputTokens;",
     ),
-    expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808",
+    expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不按会话档合并重算",
   },
   {
     id: "goal-lag-note-never-shown",
