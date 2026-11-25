@@ -160,6 +160,21 @@ it("裸仅授权目标范围：目标仅做导出", () => {
   expect(assessment.pauseFindings).toEqual([]);
 });
 
+it("否定只/仅不构成范围授权：不只、不仅、并非只、并不是只都不得放过漂移", () => {
+  for (const message of [
+    "目标不只做导出，还要做测试",
+    "目标不仅做导出，还要做测试",
+    "目标并非只做导出",
+    "目标并不是只做导出",
+    "目标不是仅做导出",
+    "目标不单是只做导出",
+  ]) {
+    const assessment = assessGoalDrift(["目标要改成只做导出。"], message);
+    expect(assessment.pauseFindings, message).toHaveLength(1);
+    expect(assessment.pauseFindings[0]?.rule, message).toBe("A:scope-noun-change");
+  }
+});
+
 it("同句授权只抑制同范围 finding，不放过相邻的另一个目标替换", () => {
   const assessment = assessGoalDrift(
     ["目标要改成只做导出，其实我们要的是全部模块。"],

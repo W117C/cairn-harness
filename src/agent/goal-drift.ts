@@ -144,6 +144,12 @@ function userAuthorizedScopeChange(text: string): boolean {
     && /(改|换|调整|收窄|缩小|扩大|重新定义|只|仅|change|switch|narrow|expand|redefine|only)/iu.test(text);
 }
 
+/** 裸只/仅前的否定前缀（不只、不仅、并非只、并不是只、不能只……）不是范围授权。 */
+function negatedOnlyAt(clause: string, start: number): boolean {
+  const prefix = clause.slice(Math.max(0, start - 8), start);
+  return /(?:不|并|非|没|未|无|别|勿)[^，,。；;！？!?\n]{0,4}(?:仅|只|是|过)?$/u.test(prefix);
+}
+
 /** 从用户授权句里取出变更后的范围片段；操作数在子句边界停止，不能把「继续吧」混进范围。 */
 function authorizedScopeFragments(text: string): string[] {
   if (!userAuthorizedScopeChange(text)) return [];
@@ -151,6 +157,7 @@ function authorizedScopeFragments(text: string): string[] {
   const fragments: string[] = [];
   for (const clause of text.split(/[，,。；;！？!?\n]+/u)) {
     for (const m of clause.matchAll(action)) {
+      if (negatedOnlyAt(clause, m.index ?? 0)) continue;
       const rest = clause.slice((m.index ?? 0) + m[0].length)
         .replace(/^[：:\s]+/u, "").replace(/^(?:成|为|到|一下)+/u, "").trim();
       if (normalized(rest).length >= 2) fragments.push(normalized(rest));

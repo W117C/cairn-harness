@@ -1022,6 +1022,14 @@ export const MUTATIONS = [
     expectFail: "裸只授权目标范围：目标只做导出",
   },
   {
+    id: "goal-drift-negated-only-authorizes-scope",
+    src: "src/agent/goal-drift.ts",
+    test: "tests/goal-drift.test.ts",
+    desc: "否定前缀不再排除 ⇒ 不只/不仅/并非只/并不是只被误读成范围授权，真实漂移被放过",
+    apply: (s) => s.replace("      if (negatedOnlyAt(clause, m.index ?? 0)) continue;", "      if (false) continue;"),
+    expectFail: "否定只/仅不构成范围授权：不只、不仅、并非只、并不是只都不得放过漂移",
+  },
+  {
     id: "goal-drift-drops-cross-run-authorization",
     src: "src/agent/loop.ts",
     test: "tests/long-run-control.test.ts",

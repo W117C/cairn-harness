@@ -92,7 +92,7 @@ interface GoalNextTurnArgs {
   aborted: () => boolean;
   /** 本 run 的模型选择：美元闸的价键由它派生（与拨号同一个数，见 `budgetPriceKeyOf`）。 */
   runModel: MainModelSelection;
-  /** run 起点锚定的 goal_set 下标；换窗后旧 run 不得驱动新窗口的续跑判据。 */
+  /** run 起点锚定的 goal_set 下标；换窗后只按新窗口事件续跑，不得沿用旧窗口判据。 */
   expectedGoalWindowAt?: number | null;
 }
 
@@ -105,7 +105,8 @@ async function goalNextTurnLocked(args: GoalNextTurnArgs): Promise<{ message: st
   if (args.aborted()) return null; // 用户已经按停止：不再起新轮（取消是最高优先级，不是预算）
   const events = await replay(args.logPath);
   const view = projectGoal(events);
-  if (args.expectedGoalWindowAt !== undefined && traceGoal(events)?.at !== args.expectedGoalWindowAt) return null;
+  const trace = traceGoal(events);
+  const replacedWindow = args.expectedGoalWindowAt !== undefined && trace?.at !== args.expectedGoalWindowAt;
   // 没设目标 / 已停 / 已挂起 ⇒ 逐字零行为。挂起与停止在这里同罚（都不自动续跑），
   // 差别只在别处：停止是终态（用户再发一条也不复活），挂起可经 handleGoalSet 恢复。
   if (view === null || view.stopped !== null || view.paused !== null) return null;
@@ -125,8 +126,11 @@ async function goalNextTurnLocked(args: GoalNextTurnArgs): Promise<{ message: st
     });
     return null;
   }
-  const currentRun = eventsForCurrentRun(events);
-  const drift = assessGoalDriftForRun(assistantTurnsFromEvents(currentRun), events);
+  // run 中途人工改设时，旧 run 仍不得控制旧窗口，但新目标按文档从下一轮生效：
+  // 续跑判据改读换设后的窗口，漂移正文与授权/计划元数据都不再吃换设前的事件。
+  const goalEvents = replacedWindow ? view.window : events;
+  const currentRun = eventsForCurrentRun(goalEvents);
+  const drift = assessGoalDriftForRun(assistantTurnsFromEvents(currentRun), goalEvents);
   if (drift.pauseFindings.length > 0) {
     await emitGoalEvent(args.logPath, args.sessionId, {
       type: "goal_paused",

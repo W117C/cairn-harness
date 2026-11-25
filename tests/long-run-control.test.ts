@@ -13,6 +13,7 @@ import {
   handlePlanDecide,
   initSessionsDir,
   initSettingsStore,
+  runAgent,
   setAppHooks,
   setSettings,
 } from "../src/main/agent-runner";
@@ -23,6 +24,17 @@ import { projectContext } from "../src/agent/context";
 import { loadEvolution } from "../src/agent/evolution";
 
 const providerStreams = vi.hoisted(() => ({ calls: 0 }));
+const replayProbe = vi.hoisted(() => ({ calls: 0, armed: false }));
+vi.mock("../src/events", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/events")>();
+  return {
+    ...actual,
+    async replay(...args: Parameters<typeof actual.replay>) {
+      if (replayProbe.armed) replayProbe.calls += 1;
+      return await actual.replay(...args);
+    },
+  };
+});
 vi.mock("../src/main/provider-assembly", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/main/provider-assembly")>();
   return {
@@ -73,6 +85,8 @@ async function demoSettings(name = "settings.json"): Promise<void> {
 
 beforeEach(async () => {
   providerStreams.calls = 0;
+  replayProbe.calls = 0;
+  replayProbe.armed = false;
   root = await mkdtemp(join(tmpdir(), "goal-run-"));
   workspace = join(root, "ws");
   sessions = join(root, "sessions");
@@ -246,6 +260,50 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     expect(projectGoal(evts)?.spec.objective).toBe("替代目标");
   });
 
+  it("run 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑", async () => {
+    await demoSettings("settings-goal-replacement-continues.json");
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await script([
+      JSON.stringify({ type: "assistant_message", content: DRIFT_TEXT }),
+      JSON.stringify({ type: "tool_call", id: "replacement-read", name: "read_file", args: { path: "probe.txt" } }),
+      JSON.stringify({ type: "tool_call", id: "replacement-write", name: "write_file", args: { path: "written.txt", content: "ok" } }),
+      JSON.stringify({ type: "assistant_message", content: "换设后的写盘已完成。" }),
+    ].join("\n") + "\n");
+    await writeFile(join(workspace, "probe.txt"), "ok", "utf8");
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "旧目标", maxTurns: 2 })).ok).toBe(true);
+    let replacement: ReturnType<typeof handleGoalSet> | undefined;
+    const result = await handleAgentRun(
+      { message: "开始", mode: "full-access", sessionId: "s-long" },
+      {
+        workspace,
+        sessionId: "s-long",
+        logPath,
+        onAppend(event) {
+          if (event.type === "tool_call" && event.id === "replacement-read") {
+            replacement = handleGoalSet({ sessionId: "s-long", sessionsRoot: sessions, objective: "替代目标", maxTurns: 2 });
+          }
+          if (event.type === "user_message" && event.origin?.kind === "goal") {
+            writeFileSync(scriptPath, TEXT_ONLY, "utf8");
+          }
+        },
+      },
+    );
+    expect(replacement).toBeDefined();
+    await expect(replacement).resolves.toMatchObject({ ok: true });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const evts = await events();
+    expect(evts.find((e) => e.type === "tool_result" && e.callId === "replacement-write"), JSON.stringify(evts))
+      .toMatchObject({ ok: true });
+    const goalTurns = evts.filter((e) => e.type === "user_message" && e.origin?.kind === "goal");
+    expect(goalTurns).toHaveLength(1);
+    expect(goalTurns[0]?.type === "user_message" && goalTurns[0].content).toContain("替代目标");
+    expect(evts.some((e) => e.type === "assistant_message" && e.content === "这一轮结束了。")).toBe(true);
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+    const stop = evts.find((e) => e.type === "goal_stopped");
+    expect(stop?.type === "goal_stopped" && /^轮次上限 \d+ 已用尽而目标未达成/u.test(stop.reason)).toBe(true);
+  });
+
   it("自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行", async () => {
     await demoSettings("settings-auto-drift.json");
     logPath = pathOf(sessions, "s-long");
@@ -370,6 +428,28 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     expect(evolution?.patches).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "goal-reconfirm", driftCount: 1 }),
     ]));
+  });
+
+  it("无目标自然结束：漂移预检在 replay 前短路，只保留收束本身需要的四次读盘", async () => {
+    await demoSettings("settings-no-goal-preflight.json");
+    logPath = pathOf(sessions, "s-plain");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    const evts = await runAgent({
+      workspace,
+      sessionId: "s-plain",
+      logPath,
+      message: "做点事",
+      mode: "auto",
+      goalWindowAt: null,
+      goalSessionEvents: [],
+      onAppend(event) {
+        if (event.type === "assistant_message" && event.content === "这一轮结束了。") replayProbe.armed = true;
+      },
+    });
+    expect(evts.some((e) => e.type === "assistant_message" && e.content === "这一轮结束了。")).toBe(true);
+    // 主 loop 后的合法读盘：delivery guard、solpi finish、post-run readings、最终返回 replay。
+    // 自然结束漂移预检若先 replay 再发现无目标，这里会多出第五次。
+    expect(replayProbe.calls).toBe(4);
   });
 
   it("自然结束漂移在续跑判据前关闭模型尾工，本地进化证据仍保留", async () => {

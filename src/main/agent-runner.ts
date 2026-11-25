@@ -1768,10 +1768,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     );
     // 自然结束的高置信漂移要等 goalNextTurn 才落暂停，但模型尾工不能因此先跑一轮。
     // 这里只预告同一终态语义（不写控制事件）：关闭 distill/reflection，本地读数仍在 finally 后照常产出。
-    if (!intentionalDriftTerminal && opts.sessionId !== undefined) {
+    if (!intentionalDriftTerminal && opts.sessionId !== undefined && runGoalWindowAt !== null) {
       const current = await replay(opts.logPath);
       const view = projectGoal(current);
-      if (runGoalWindowAt !== null && traceGoal(current)?.at === runGoalWindowAt
+      if (traceGoal(current)?.at === runGoalWindowAt
         && view !== null && view.stopped === null && view.paused === null) {
         const currentRun = eventsForCurrentRun(current);
         const drift = assessGoalDriftForRun(assistantTurnsFromEvents(currentRun), current);
