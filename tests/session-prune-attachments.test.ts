@@ -101,14 +101,21 @@ describe("prune 存盘回取的生产入口", () => {
     const msgs = await oneRequest();
     const stubbed = msgs.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith(PRUNED_PLACEHOLDER));
     expect(stubbed.length).toBeGreaterThan(0);
+    expect(stubbed.map((m) => m.tool_call_id).sort()).toEqual(["F", "G"]);
+    const expectedByCallId = new Map([["F", largeOutput("F")], ["G", largeOutput("G")]]);
+    const rels: string[] = [];
     for (const m of stubbed) {
+      const expected = expectedByCallId.get(m.tool_call_id ?? "");
+      expect(expected, `未知打桩 tool_call_id: ${String(m.tool_call_id)}`).toBeDefined();
       expect(m.content).not.toContain("读不到");
       const rel = /附件 (\S+?)，/u.exec(String(m.content))?.[1] ?? "";
       expect(rel).not.toBe("");
       expect(rel).not.toMatch(/^\//u);
+      rels.push(rel);
       const got = await readBack(rel);
-      expect([largeOutput("F"), largeOutput("G")].some((raw) => got === raw)).toBe(true);
+      expect(got, `tool_call_id ${String(m.tool_call_id)} 的回取指针串号`).toBe(expected);
     }
+    expect(new Set(rels).size, "不同 tool_call_id 不得指向同一附件").toBe(rels.length);
   });
 
   it("日志在工作区外 ⇒ 不递路径，仍明确模型侧读不到", async () => {
@@ -118,9 +125,21 @@ describe("prune 存盘回取的生产入口", () => {
     const msgs = await oneRequest(false, externalWorkspace);
     const stubbed = msgs.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith(PRUNED_PLACEHOLDER));
     expect(stubbed.length).toBeGreaterThan(0);
+    const attachmentsDir = join(dir, "prune-attachments");
+    const attachmentFiles = await readdir(attachmentsDir);
+    expect(attachmentFiles.length).toBe(stubbed.length);
+    // 按真实落盘值逐项禁词，不依赖“附件 <路径>”这一种泄露措辞。
+    const forbiddenPaths = [
+      dir,
+      logPath,
+      attachmentsDir,
+      ...attachmentFiles,
+      ...attachmentFiles.map((name) => join(attachmentsDir, name)),
+    ];
     for (const m of stubbed) {
       expect(m.content).toContain("读不到");
-      expect(m.content).not.toMatch(/附件 \S/u);
+      expect(m.content).not.toContain("prune-attachments");
+      for (const path of forbiddenPaths) expect(m.content, `模型侧泄露真实路径: ${path}`).not.toContain(path);
     }
   });
 
