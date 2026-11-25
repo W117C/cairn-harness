@@ -9,6 +9,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
+import { memberMemoryDir } from "./scope";
 import type { MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
@@ -67,6 +68,20 @@ export async function projectMemoryWriteDir(workspace: string, topic?: string): 
     await projectMemoryWritePath(workspace, projectAgentPath(workspace, "memory", validateTopic(topic) + ".md"));
   }
   return dir;
+}
+
+/** Resolve a member write directory without allowing traversal or symlink redirection. */
+export async function memberMemoryWriteDir(memoryHome: string, memberId: string, memoryGeneration: string): Promise<string> {
+  const root = await realpath(memoryHome).catch(() => resolve(memoryHome));
+  const expected = resolve(memberMemoryDir(root, memberId, memoryGeneration));
+  const rel = relative(join(root, "members", memberId), expected);
+  if (isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep)) {
+    throw new MemoryError("call_failed", "成员记忆目录越界");
+  }
+  if (await resolveDeepest(expected, "memory") !== expected) {
+    throw new MemoryError("call_failed", "成员记忆不能通过符号链接访问");
+  }
+  return expected;
 }
 
 /** 根三文件路径（kind → 文件名映射 §8.1.4；仅项目层——全局层只有 memory）。 */

@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 // 记忆作用域（ADR 0015 §五 S1 的第二步：从「声明」到「检索过滤」）。
 //
 // 三个作用域与成员档案里的 `memoryScope` 同词（team / member / project）：
@@ -34,15 +36,19 @@ export function filterByScope<T extends { scope?: string }>(
 }
 
 /**
- * 成员私有记忆的落点：`<memory-home>/members/<id>`。
- * id 只收 `[A-Za-z0-9_-]`（与成员档案的 id 规则同口径，不许带`.`/`/`——路径穿越与分隔歧义都在这里挡）。
- * 目录本身不存在也算合法（第一次写入时创建）。
+ * 成员私有记忆的落点：legacy 为 `<memory-home>/members/<id>`，新世代为
+ * `<memory-home>/members/<id>/generations/<generation>`。
+ * id 与世代都在这里挡路径穿越；目录本身不存在也算合法（第一次写入时创建）。
  */
-export function memberMemoryDir(memoryHome: string, memberId: string): string {
+export function memberMemoryDir(memoryHome: string, memberId: string, memoryGeneration = "legacy"): string {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
-    throw new Error(`成员 id 只收字母/数字/下划线/连字符（1-64 位），收到 ${JSON.stringify(memberId)}`);
+    throw new Error("成员 id 不合法");
   }
-  return `${memoryHome}/members/${memberId}`;
+  if (memoryGeneration !== "legacy" && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(memoryGeneration)) {
+    throw new Error("成员记忆世代不合法");
+  }
+  const base = join(memoryHome, "members", memberId);
+  return memoryGeneration === "legacy" ? base : join(base, "generations", memoryGeneration);
 }
 
 /** 三个档位各自的落点描述（面板与文档共用一份，不各自拼路径）。 */
