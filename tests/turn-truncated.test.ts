@@ -540,13 +540,13 @@ describe("goal 续跑判据", () => {
     expect(d.reason).toContain("已用尽而目标未达成");
   });
 
-  it("美元上限已花到 + 被截断 ⇒ 仍然停（截断不给额外的钱）", () => {
+  it("美元上限已达到 + 被截断 ⇒ 仍然暂停（截断不给额外的钱）", () => {
     const d = goalStopDecision({
       turn: 1, spec: { ...SPEC, maxUsd: 0.5 }, spentUsd: 0.5, evidence: "absent", wrote: false, truncated: true,
     });
-    expect(d.kind).toBe("stop");
-    if (d.kind !== "stop") throw new Error("该停");
-    expect(d.reason).toContain("已花到（实花");
+    expect(d.kind).toBe("pause");
+    if (d.kind !== "pause") throw new Error("该暂停");
+    expect(d.reason).toBe("美元上限 $0.5000 已达到（当前读数 $0.5000），自动续跑已暂停");
   });
 
   it("读过事件流就能拿到这个判断（projectGoal 算了不许丢——「两头断」防线）", () => {
