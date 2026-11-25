@@ -25,7 +25,6 @@ import { projectGroupStream } from "../../../../src/agent/team/stream";
 import { runWave } from "./team-wave";
 import { memoryPanelFor } from "./memory-panel";
 import { globalMemoryDir, projectMemoryDir } from "../../../../src/agent/memory/store";
-import { memberMemoryDir } from "../../../../src/agent/memory/scope";
 import { planRound } from "../../../../src/orchestration/speech";
 import { TEAM_USAGE_SESSION_CAP, memoryScopes, permissionRows, usageAcrossSessions } from "../../../../src/agent/team/insights";
 import { windowVibrancyOptions } from "./window-vibrancy";
@@ -976,8 +975,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const view = await memoryPanelFor({
         projectDir: projectMemoryDir(ws),
         teamDir: home,
-        memberIds: roster.members.map((m) => m.id),
-        memberDirOf: (id) => memberMemoryDir(home, id),
+        memoryHome: home,
+        members: roster.members.map(({ id, memoryGeneration }) => ({ id, ...(memoryGeneration ? { memoryGeneration } : {}) })),
       });
       return { ok: true, rows: view.rows, total: view.total, missingScopes: view.missingScopes };
     } catch (error) {
