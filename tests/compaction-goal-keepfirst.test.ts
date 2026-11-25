@@ -194,7 +194,7 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
       goalSet(), // 2
       goalPaused(), // 3
       goalResumed(), // 4
-      { ...goalSet(), set_by: "model", objective: "把失败测试修到绿" }, // 5
+      { type: "goal_set", objective: "把失败测试修到绿", max_turns: 20, max_usd: 2, set_by: "model" }, // 5
     ];
     expect([...keepFirstSet(events)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
   });
