@@ -3,7 +3,7 @@
 // 需要时 read_file 取回」，而那七个工具第一句就拒绝对路径 ⇒ 空话）。
 // 这里跑的是 createSessionProvider 的真实 assemble() 路径——只测 computePrune 纯函数
 // 不足以证明这条：那正是本仓反复点名的「两头断」。
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,19 +12,31 @@ import { createSessionProvider } from "../src/agent/session-provider";
 import { PRUNED_PLACEHOLDER } from "../src/agent/prune";
 import { prefixChurn, serializeLayer } from "../src/agent/prefix-churn";
 import type { GlmMessage } from "../src/providers/glm";
+import { read_file } from "../src/tools/read_file";
+import type { ToolContext } from "../src/tools/base";
 
 vi.mock("../src/agent/memory/inject", async () =>
   (await import("./helpers/memory-inject-mock")).memoryInjectMock({ project: null, global: null }));
 
 const KB = 1024;
+const READBACK_LINE_CHARS = 1000;
+const READBACK_LINES_PER_CALL = 40;
 let dir = "";
 let logPath = "";
+
+function largeOutput(ch: string): string {
+  const raw = ch.repeat(120 * KB);
+  return Array.from(
+    { length: Math.ceil(raw.length / READBACK_LINE_CHARS) },
+    (_, i) => raw.slice(i * READBACK_LINE_CHARS, (i + 1) * READBACK_LINE_CHARS),
+  ).join("\n");
+}
 
 function round(n: number, ch: string): AgentEvent[] {
   return [
     { type: "user_message", content: "r" + String(n) },
     { type: "tool_call", id: ch, name: "read_file", args: { path: ch + ".ts" } },
-    { type: "tool_result", callId: ch, ok: true, output: ch.repeat(120 * KB) },
+    { type: "tool_result", callId: ch, ok: true, output: largeOutput(ch) },
   ];
 }
 
@@ -44,11 +56,30 @@ async function seed(): Promise<void> {
   await append([...round(1, "F"), ...round(2, "G"), ...round(3, "H"), ...round(4, "I")]);
 }
 
-async function oneRequest(pruneBatching: boolean | { requireCacheHit: boolean } = false): Promise<GlmMessage[]> {
+async function readBack(rel: string): Promise<string> {
+  const lines: string[] = [];
+  const totalLines = Math.ceil((120 * KB) / READBACK_LINE_CHARS);
+  // read_file 有 2000 字符行帽与 50KB 输出帽：把夹具切成短行，再按 40 行一段真实回读，
+  // 保留「逐字原文」断言，而不是把验收降成只检查前 1000 字符。
+  for (let offset = 1; offset <= totalLines; offset += READBACK_LINES_PER_CALL) {
+    const got = await read_file.run(
+      { path: rel, offset, limit: READBACK_LINES_PER_CALL },
+      { workspace: dir, callId: "prune-readback", emit: async () => {} } as unknown as ToolContext,
+    );
+    expect(got.ok, got.output).toBe(true);
+    const part = got.output.split("\n");
+    if (part.at(-1)?.startsWith("[truncated:") || part.at(-1)?.startsWith("[offset:")) part.pop();
+    lines.push(...part);
+  }
+  expect(lines).toHaveLength(totalLines);
+  return lines.join("\n");
+}
+
+async function oneRequest(pruneBatching: boolean | { requireCacheHit: boolean } = false, workspace = dir): Promise<GlmMessage[]> {
   const captured: GlmMessage[][] = [];
   const provider = createSessionProvider(logPath, {
     map: false,
-    workspace: dir,
+    workspace,
     ...(pruneBatching ? { pruneBatching, ctxWindow: 1_000_000, model: "deepseek-v4-pro" } : {}),
     transport: async function* (messages) {
       captured.push(messages);
@@ -65,21 +96,31 @@ afterEach(async () => {
 });
 
 describe("prune 存盘回取的生产入口", () => {
-  // 生产这一跳**今天没把 workspace 传进 computePrune**（`session-provider.ts` 的实参只有 events/attachmentsDir/
-  // sessionId），而附件目录与会话日志同级 ⇒ 落位判定走「区外/未知」那一案。#33 的裁决＝分案改文案、
-  // 不给 read_file 开第二根允许例，所以这两格钉的是「没接上时不许说谎 + 能力仍然真落盘」，
-  // 而不是旧写法那句「打桩带绝对路径」——那正是被冻进用例里的假承诺。
-  // 接线（把这层已有的 opts.workspace 传下去）在别人在飞的那支文件里，登记为任务 #3 的余下半格。
-  it("①生产形状（组装点未传 workspace）：递诚实话，且不递任何模型用不了的路径", async () => {
+  it("①生产形状：附件在工作区内 ⇒ 相对路径可被 read_file 逐字取回", async () => {
     await seed();
     const msgs = await oneRequest();
     const stubbed = msgs.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith(PRUNED_PLACEHOLDER));
     expect(stubbed.length).toBeGreaterThan(0);
     for (const m of stubbed) {
+      expect(m.content).not.toContain("读不到");
+      const rel = /附件 (\S+?)，/u.exec(String(m.content))?.[1] ?? "";
+      expect(rel).not.toBe("");
+      expect(rel).not.toMatch(/^\//u);
+      const got = await readBack(rel);
+      expect([largeOutput("F"), largeOutput("G")].some((raw) => got === raw)).toBe(true);
+    }
+  });
+
+  it("日志在工作区外 ⇒ 不递路径，仍明确模型侧读不到", async () => {
+    await seed();
+    const externalWorkspace = join(dir, "ws");
+    await mkdir(externalWorkspace, { recursive: true });
+    const msgs = await oneRequest(false, externalWorkspace);
+    const stubbed = msgs.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith(PRUNED_PLACEHOLDER));
+    expect(stubbed.length).toBeGreaterThan(0);
+    for (const m of stubbed) {
       expect(m.content).toContain("读不到");
-      expect(m.content).toContain("由用户打开");
-      expect(m.content).not.toMatch(/附件 \S/u); // 不递假地址
-      expect(m.content).not.toContain("prune-attachments"); // 绝对路径一个字节都不进上下文
+      expect(m.content).not.toMatch(/附件 \S/u);
     }
   });
 
@@ -94,7 +135,7 @@ describe("prune 存盘回取的生产入口", () => {
     const raws: string[] = [];
     for (const n of (await readdir(atDir)).sort()) raws.push(await readFile(join(atDir, n), "utf8"));
     expect(raws.length).toBe(stubbed.length); // 每条被裁的都有底，不多写也不漏写
-    expect(raws.sort()).toEqual(["F".repeat(120 * KB), "G".repeat(120 * KB)]); // 逐字等于被裁原文
+    expect(raws.sort()).toEqual([largeOutput("F"), largeOutput("G")].sort()); // 逐字等于被裁原文
   });
 
   it("③重复装配不产生第二份、也不覆写（每轮都跑 assemble，幂等是硬要求）", async () => {
@@ -119,7 +160,7 @@ describe("prune 存盘回取的生产入口", () => {
     expect(prefixChurn(previous, serializeLayer(deferred))).toMatchObject({
       pureAppend: true, stableChars: previous.length, rewroteChars: 0,
     });
-    expect(deferred.find((message) => message.tool_call_id === "H")?.content).toBe("H".repeat(120 * KB));
+    expect(deferred.find((message) => message.tool_call_id === "H")?.content).toBe(largeOutput("H"));
     expect(await readdir(atDir)).toHaveLength(2);
 
     await append(round(6, "K"));
@@ -137,7 +178,7 @@ describe("prune 存盘回取的生产入口", () => {
       type: "usage", model: "deepseek-v4-pro", inputTokens: 92_000, outputTokens: 0, cacheReadInputTokens: 65_000,
     }]);
     const warm = await oneRequest(policy);
-    expect(warm.find((message) => message.tool_call_id === "H")?.content).toBe("H".repeat(120 * KB));
+    expect(warm.find((message) => message.tool_call_id === "H")?.content).toBe(largeOutput("H"));
 
     await append([{
       type: "usage", model: "deepseek-v4-pro", inputTokens: 92_000, outputTokens: 0, cacheReadInputTokens: 0,

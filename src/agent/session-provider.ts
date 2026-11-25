@@ -504,7 +504,7 @@ export function createSessionProvider(
       // 「原文已存附件 …」就是指向空气的路径 —— 本仓点名的「两头断」。
       const freeRideNow = pruneFreeRide;
       pruneFreeRide = false;
-      const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId });
+      const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId, workspace });
       if (outcome.why === "saved" && outcome.replacements.size > 0) {
         const batching = opts.pruneBatching !== undefined && opts.pruneBatching !== false;
         const batchOptions = typeof opts.pruneBatching === "object" ? opts.pruneBatching : undefined;
