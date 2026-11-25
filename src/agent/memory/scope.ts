@@ -35,16 +35,28 @@ export function filterByScope<T extends { scope?: string }>(
   return items.filter((item) => scopeAllowed(item.scope, allowed));
 }
 
+/** Runtime validators reject coercion at every member-identity boundary. */
+export function isValidMemberId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
+export function isValidMemoryGeneration(value: unknown): value is string {
+  return typeof value === "string" && (
+    value === "legacy" ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
 /**
  * 成员私有记忆的落点：legacy 为 `<memory-home>/members/<id>`，新世代为
  * `<memory-home>/members/<id>/generations/<generation>`。
  * id 与世代都在这里挡路径穿越；目录本身不存在也算合法（第一次写入时创建）。
  */
 export function memberMemoryDir(memoryHome: string, memberId: string, memoryGeneration = "legacy"): string {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
+  if (!isValidMemberId(memberId)) {
     throw new Error("成员 id 不合法");
   }
-  if (memoryGeneration !== "legacy" && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(memoryGeneration)) {
+  if (!isValidMemoryGeneration(memoryGeneration)) {
     throw new Error("成员记忆世代不合法");
   }
   const base = join(memoryHome, "members", memberId);
@@ -76,5 +88,5 @@ export function scopesForAgent(agentId: string | undefined): string[] {
 export function memberIdOf(agentId: string | undefined): string | null {
   if (typeof agentId !== "string" || !agentId.startsWith("member:")) return null;
   const id = agentId.slice("member:".length);
-  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+  return isValidMemberId(id) ? id : null;
 }

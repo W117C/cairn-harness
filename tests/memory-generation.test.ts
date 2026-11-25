@@ -7,6 +7,19 @@ import { memberMemoryWriteDir } from "../src/agent/memory/store";
 
 const GENERATION_1 = "11111111-1111-4111-8111-111111111111";
 const GENERATION_2 = "22222222-2222-4222-8222-222222222222";
+const NON_STRING_MEMBER_IDS = [
+  { label: "number", value: 123 },
+  { label: "null", value: null },
+  { label: "undefined", value: undefined },
+  { label: "boolean", value: true },
+  { label: "array", value: ["m1"] },
+] as const;
+const NON_STRING_GENERATIONS = [
+  { label: "number", value: 123 },
+  { label: "null", value: null },
+  { label: "boolean", value: true },
+  { label: "array", value: [GENERATION_1] },
+] as const;
 
 describe("member generation directories", () => {
   test("legacy remains the old directory", () => {
@@ -21,6 +34,14 @@ describe("member generation directories", () => {
     expect(() => memberMemoryDir("/tmp/memory", "m1", "../g1")).toThrow();
     expect(() => memberMemoryDir("/tmp/memory", "m1", "legacy/../g1")).toThrow();
     expect(() => memberMemoryDir("/tmp/memory", "m1", "g1")).toThrow();
+  });
+
+  test.each(NON_STRING_MEMBER_IDS)("member directory rejects non-string member id: $label", ({ value }) => {
+    expect(() => memberMemoryDir("/tmp/memory", value as unknown as string, GENERATION_1)).toThrow("成员 id 不合法");
+  });
+
+  test.each(NON_STRING_GENERATIONS)("member directory rejects non-string generation: $label", ({ value }) => {
+    expect(() => memberMemoryDir("/tmp/memory", "m1", value as unknown as string)).toThrow("成员记忆世代不合法");
   });
 });
 

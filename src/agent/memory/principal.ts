@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import type { AgentEvent } from "../../events";
+import { isValidMemberId, isValidMemoryGeneration } from "./scope";
 import type { MemoryScopeName } from "./scope";
 
 export type MemoryPrincipalSource = "session" | "worker";
@@ -48,13 +49,10 @@ export function memberMemoryPrincipal(
   source: MemoryPrincipalSource,
 ): MemoryPrincipal {
   assertSource(source);
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
+  if (!isValidMemberId(memberId)) {
     throw new MemoryIdentityError("invalid_principal");
   }
-  if (
-    memoryGeneration !== "legacy" &&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(memoryGeneration)
-  ) {
+  if (!isValidMemoryGeneration(memoryGeneration)) {
     throw new MemoryIdentityError("invalid_principal");
   }
   return {
@@ -82,7 +80,7 @@ const memberLocks = new Map<string, Promise<unknown>>();
 
 /** Process-local lifecycle lock shared by member profile changes and memory boundaries. */
 export async function withMemberMemoryLock<T>(memoryHome: string, memberId: string, fn: () => Promise<T>): Promise<T> {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
+  if (!isValidMemberId(memberId)) {
     throw new MemoryIdentityError("invalid_principal");
   }
   const key = resolve(memoryHome) + "\0" + memberId;

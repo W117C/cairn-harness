@@ -7,6 +7,19 @@ import {
   withMemberMemoryLock,
 } from "../src/agent/memory/principal";
 const GENERATION = "11111111-1111-4111-8111-111111111111";
+const NON_STRING_MEMBER_IDS = [
+  { label: "number", value: 123 },
+  { label: "null", value: null },
+  { label: "undefined", value: undefined },
+  { label: "boolean", value: true },
+  { label: "array", value: ["m1"] },
+] as const;
+const NON_STRING_GENERATIONS = [
+  { label: "number", value: 123 },
+  { label: "null", value: null },
+  { label: "boolean", value: true },
+  { label: "array", value: [GENERATION] },
+] as const;
 
 describe("memory principal policy", () => {
   test("anonymous and member scopes are closed and source-tagged", () => {
@@ -38,6 +51,28 @@ describe("memory principal policy", () => {
       );
     }
     expect(memberMemoryPrincipal("m1", "legacy", "worker")).toMatchObject({ memoryGeneration: "legacy" });
+  });
+
+  test.each(NON_STRING_MEMBER_IDS)("member principal rejects non-string member id: $label", ({ value }) => {
+    expect(() => memberMemoryPrincipal(value as unknown as string, GENERATION, "worker")).toThrowError(
+      expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }),
+    );
+  });
+
+  test.each(NON_STRING_GENERATIONS)("member principal rejects non-string generation: $label", ({ value }) => {
+    expect(() => memberMemoryPrincipal("m1", value as unknown as string, "worker")).toThrowError(
+      expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }),
+    );
+  });
+
+  test.each(NON_STRING_MEMBER_IDS)("member lock rejects non-string member id: $label", async ({ value }) => {
+    let called = false;
+    await expect(withMemberMemoryLock(
+      "/tmp/memory-lock-invalid-id",
+      value as unknown as string,
+      async () => { called = true; },
+    )).rejects.toMatchObject({ name: "MemoryIdentityError", code: "invalid_principal" });
+    expect(called).toBe(false);
   });
 
   test("member lock serializes the same normalized home and id", async () => {
