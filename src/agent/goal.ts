@@ -138,10 +138,8 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
   }
 
   if (spec.maxUsd > 0) {
-    const completeness = input.costCompleteness
-      ?? (spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound");
     const pending = input.unbookedWorkers ?? 0;
-    if (completeness === "unknown") {
+    if (costCompleteness === "unknown") {
       return { kind: "pause", reason: "成本不完整：无法证明当前花费低于美元上限，自动续跑已暂停" };
     }
     if (pending > 0) {
@@ -199,11 +197,12 @@ function budgetLine(
   spec: GoalSpec,
   spentUsd: number | null,
   priceCalibrated = true,
-  costCompleteness: GoalCostCompleteness = priceCalibrated ? "complete" : "upper-bound",
+  costCompleteness: GoalCostCompleteness = spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound",
 ): string {
   if (spec.maxUsd <= 0) return "美元闸未设（只按轮次闸停）";
   if (costCompleteness === "unknown") {
-    return "已知花费 ≥ " + usd(spentUsd ?? 0) + "，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
+    if (spentUsd === null) return "已知花费未知，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
+    return "已知花费 ≥ " + usd(spentUsd) + "，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
   }
   if (spentUsd === null) return "花费价格未知 ⇒ 美元闸本次不生效（不把不可知记成免费），只按轮次闸停";
   const calibrated = priceCalibrated && costCompleteness !== "upper-bound";
@@ -238,7 +237,7 @@ export function goalReminder(
   /** false = 读数含未标定占位价 ⇒ 提醒里必须写成「上界」，不能读成实付。 */
   priceCalibrated = true,
   /** 成本完整性；unknown 的已知金额只能写成下界，不能冒充实付。 */
-  costCompleteness: GoalCostCompleteness = priceCalibrated ? "complete" : "upper-bound",
+  costCompleteness: GoalCostCompleteness = spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound",
 ): string {
   const lag = pendingWorkerSpend > 0
     ? "（另有 " + String(pendingWorkerSpend) + " 个 worker 的花费要等终态回执才入账，本拍未计）"

@@ -234,6 +234,21 @@ describe("goalReminder：每轮重送的块必须带帽且如实报预算", () =
     expect(t).not.toContain("$0.00");
   });
 
+  it("缺省成本完整性：金额未知时与决策判据一致，不能声称美元闸不生效", () => {
+    for (const priceCalibrated of [true, false]) {
+      const t = goalReminder(SPEC, 1, null, "absent", undefined, 0, priceCalibrated);
+      expect(t).toContain("已知花费未知，另有未知成本未计入");
+      expect(t).not.toContain("本次不生效");
+    }
+    expect(pauseReasonOf(decide({ spentUsd: null }))).toContain("成本不完整");
+  });
+
+  it("成本 unknown 且金额未知 ⇒ 已知花费未知，不把不可知显示成零", () => {
+    const t = goalReminder(SPEC, 2, null, "absent", undefined, 0, true, "unknown");
+    expect(t).toContain("已知花费未知，另有未知成本未计入");
+    expect(t).not.toContain("$0.0000");
+  });
+
   it("成本 unknown ⇒ 已知金额只写成下界，另有未知成本未计入", () => {
     const t = goalReminder(SPEC, 2, 0.02, "absent", undefined, 0, false, "unknown");
     expect(t).toContain("已知花费 ≥ $0.0200，另有未知成本未计入");
