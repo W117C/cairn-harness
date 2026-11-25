@@ -45,7 +45,7 @@ describe("priceForModel：两态输入都要能落到价表", () => {
     expect(priceForModel("glm-5.2", "glm-strong").priceId).toBe("glm-standard");
   });
 
-  it("闸在真模型名下真的会拦：$0.05 上限 × 200k/20k 用量 ⇒ stop（不是惰过去）", () => {
+  it("闸在真模型名下真的会拦：$0.05 上限 × 200k/20k 用量 ⇒ pause（不是惰过去）", () => {
     const spend = spentUsdFor(priceForModel("glm-5.2"), USAGE);
     const d = goalStopDecision({
       turn: 1,
@@ -55,7 +55,7 @@ describe("priceForModel：两态输入都要能落到价表", () => {
       wrote: true,
       truncated: false,
     });
-    expect(d.kind).toBe("stop");
+    expect(d.kind).toBe("pause");
   });
 });
 
@@ -129,12 +129,33 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     const r = goalWindowSpend([spawned("w1"), workerUse("w1", 100_000, 1_000), done("w1")], "glm-5.2");
     expect(r.unbookedWorkers).toBe(0);
     expect(r.spentUsd).toBe(0);
+    expect(r.costCompleteness).toBe("unknown");
   });
 
   it("算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null", () => {
     expect(goalWindowSpend([mainUse(100_000, 1_000)], "some-local-llm-not-in-table").spentUsd).toBeNull();
     const mixed = goalWindowSpend([...FLASH_WORKER, mainUse(100_000, 1_000)], "some-local-llm-not-in-table");
     expect(mixed.spentUsd).toBeCloseTo(0.0202, 6); // 知道的那一半照算（未知那半不当免费，也不当 0）
+    expect(mixed.costCompleteness).toBe("unknown");
+  });
+
+  it("主会话未知 + worker 已知 ⇒ 已知金额保留，但整体 costCompleteness=unknown", () => {
+    const r = goalWindowSpend([...FLASH_WORKER, mainUse(100_000, 1_000)], "some-local-llm-not-in-table");
+    expect(r.spentUsd).toBeCloseTo(0.0202, 6);
+    expect(r.costCompleteness).toBe("unknown");
+    expect(r.priceCalibrated).toBe(false);
+  });
+
+  it("未标定占位价 ⇒ upper-bound；已结算 worker 缺成本 ⇒ unknown", () => {
+    const upper = goalWindowSpend([
+      { type: "agent_result", agent_id: "w1", status: "done", summary: "s", usage: { inputTokens: 1, outputTokens: 1 }, tool_stats: {}, artifacts: { spent_usd: 0.1, price_calibrated: false } } as AgentEvent,
+    ], "glm-5.2");
+    expect(upper.costCompleteness).toBe("upper-bound");
+    expect(upper.priceCalibrated).toBe(false);
+
+    const missing = goalWindowSpend([spawned("w1"), workerUse("w1", 100_000, 1_000), done("w1")], "glm-5.2");
+    expect(missing.costCompleteness).toBe("unknown");
+    expect(missing.priceCalibrated).toBe(false);
   });
 
   // 滞后必须**说出口**：否则下一轮数字突然跳升，模型和人都会把"本拍没算 worker"读成"上一轮没花钱"。
@@ -155,17 +176,20 @@ describe("价表标定态：占位价只当上界", () => {
     const glm = goalWindowSpend([mainUse(100_000, 1_000)], "glm-5.2");
     expect(glm.spentUsd).not.toBeNull();
     expect(glm.priceCalibrated).toBe(true);
+    expect(glm.costCompleteness).toBe("complete");
     const anth = goalWindowSpend([mainUse(100_000, 1_000)], "claude-sonnet-5");
     expect(anth.spentUsd).not.toBeNull();
     expect(anth.priceCalibrated).toBe(true);
+    expect(anth.costCompleteness).toBe("complete");
     const uncal = goalWindowSpend([
       { type: "agent_result", agent_id: "w1", status: "done", summary: "s", usage: { inputTokens: 0, outputTokens: 0 }, tool_stats: {}, artifacts: { spent_usd: 0.1, price_calibrated: false } } as AgentEvent,
     ], "glm-5.2");
     expect(uncal.spentUsd).toBeCloseTo(0.1, 6);
     expect(uncal.priceCalibrated).toBe(false);
+    expect(uncal.costCompleteness).toBe("upper-bound");
   });
 
-  it("续跑提醒与美元停止理由都写明「未标定上界」", () => {
+  it("续跑提醒保留「未标定上界」；达到美元上限时暂停并点名上限", () => {
     const spec = { objective: "把失败测试修到绿", maxTurns: 8, maxUsd: 0.05 };
     const text = goalReminder(spec, 2, 0.12, "absent", undefined, 0, false);
     expect(text).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
@@ -174,7 +198,7 @@ describe("价表标定态：占位价只当上界", () => {
       turn: 1, spec, spentUsd: 0.12, priceCalibrated: false,
       evidence: "absent", wrote: true, truncated: false,
     });
-    expect(d.kind).toBe("stop");
-    if (d.kind === "stop") expect(d.reason).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
+    expect(d.kind).toBe("pause");
+    if (d.kind === "pause") expect(d.reason).toContain("美元上限");
   });
 });

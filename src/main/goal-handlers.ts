@@ -95,21 +95,28 @@ export async function goalNextTurn(args: {
   // 档位 id（glm-standard），反查只许有一处（orchestrator-join 的 priceForModel）——那一跳以前躺在这行，
   // 写错就恒 null、闸恒惰，而单测全绿（它们直接注入 spentUsd）。**名字本身**要取自本 run 真拨的那一档
   // （`budgetPriceKeyOf`）：读设置盘字段会在「model 留空」与「per-run 指定档位」下和实付分叉。
-  // 表里没有 / 不可知 ⇒ 美元闸惰掉并在提醒块里明写，**绝不**按 $0 继续烧（「把不可知记成免费」）。
+  // 表里没有 / 不可知 ⇒ 成本闸暂停自动续跑，**绝不**按 $0 继续烧（「把不可知记成免费」）。
   // 计量窗口 = view.window（本目标之后那段），与证据/写盘同轴：设 $0.5 之前会话已花多少与这个闸无关。
   // **worker 那一段用回执里已入账的表价**，不再按会话那一档估：会话档与 worker 档在本仓价表里
   // 差到 40 倍，一乘就把闸与同一屏的回执弄成两个数（能力 39 修的是成本闸，这一支是同一族的第二支）。
-  const { spentUsd, unbookedWorkers, priceCalibrated } = goalWindowSpend(view.window, model);
+  const { spentUsd, unbookedWorkers, priceCalibrated, costCompleteness } = goalWindowSpend(view.window, model);
   const decision = goalStopDecision({
     turn: view.turn,
     spec: view.spec,
     spentUsd,
     priceCalibrated,
+    costCompleteness,
+    unbookedWorkers,
     evidence: view.evidence,
     wrote: view.wrote,
     truncated: view.truncated,
   });
   if (decision.kind === "done") return null;
+  if (decision.kind === "pause") {
+    const ev: AgentEvent = { type: "goal_paused", reason: decision.reason, turn: view.turn };
+    await emitGoalEvent(args.logPath, args.sessionId, ev);
+    return null;
+  }
   if (decision.kind === "stop") {
     const ev: AgentEvent = { type: "goal_stopped", reason: decision.reason, turn: view.turn, evidence: view.evidence };
     await emitGoalEvent(args.logPath, args.sessionId, ev);
@@ -118,7 +125,7 @@ export async function goalNextTurn(args: {
   const turn = view.turn + 1;
   return {
     // hint 只有「上一轮被收走」那一支会给；默认那一子句（针对红字继续）在本轮没有红字时会指错方向。
-    message: goalReminder(view.spec, turn, spentUsd, view.evidence, decision.hint, unbookedWorkers, priceCalibrated),
+    message: goalReminder(view.spec, turn, spentUsd, view.evidence, decision.hint, unbookedWorkers, priceCalibrated, costCompleteness),
     origin: { kind: "goal", turn, max_turns: view.spec.maxTurns },
   };
 }

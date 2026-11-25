@@ -404,11 +404,11 @@ describe("projectGoal：会话目标态只从事件流重算", () => {
 // 那一跳坏了没有任何单测会红（它们直接注入 spentUsd）——实测就是恒「价格不可知」、闸一次也没触发过，
 // tsc / vitest / 变异表全绿。所以这条必须走真入口。放在文件最后：它会把 settings 单例改指本用例的临时文件。
 describe("goal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑", () => {
-  it("设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_stopped 点名美元上限（不被轮次/无产出理由顶包）", async () => {
+  it("设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）", async () => {
     process.env.M3A_MAIN_SCRIPT = scriptPath;
     initSettingsStore(join(root, "settings.json")); // 缺省落在 /tmp/m1e-default-settings.json，跨用例共享 ⇒ 自己指一份
     // provider 也要真指一个：价键取自**这一跳真拨的模型**（budgetPriceKeyOf），出厂缺省是 demo
-    // ——demo 通道不拨号不付钱，价键就是空串，闸按「价格不可知」惰掉（provider-runtime.ts 的
+    // ——demo 通道不拨号不付钱，价键就是空串，闸按「价格不可知」处理（provider-runtime.ts 的
     // 「stale legacy model 不得悄悄把真 provider 点亮」是刻意的）。只设 model 不设 provider
     // 的话这条会退到下一条理由，而那正是它本来要防的假绿。
     await setSettings({ provider: "glm", model: "glm-5.2" });
@@ -421,15 +421,52 @@ describe("goal 美元闸端到端：模型名也算得出钱，并且真的拦�
     );
     expect(res.ok, "run 失败诊断：" + JSON.stringify(res)).toBe(true);
     const evts = await events();
-    const stops = evts.filter((e) => e.type === "goal_stopped");
-    expect(stops.length).toBe(1);
-    const reason = stops[0]?.type === "goal_stopped" ? stops[0].reason : "";
-    expect(reason).toContain("已花到（实花");
+    const pauses = evts.filter((e) => e.type === "goal_paused");
+    expect(pauses.length).toBe(1);
+    expect(evts.filter((e) => e.type === "goal_stopped").length).toBe(0);
+    const reason = pauses[0]?.type === "goal_paused" ? pauses[0].reason : "";
+    expect(reason).toContain("美元上限");
+    expect(reason).toContain("已达到");
     // 闸惰掉时会退到下一条理由——这两条"不许出现"就是本用例的分辨力所在
     // （收各支**独有的整句**，不收 3~4 字片段：片段撞车就会替一条没触发的闸作证，第 95 页）
+    expect(reason).not.toContain("成本不完整");
     expect(reason).not.toContain("已用尽而目标未达成");
     expect(reason).not.toContain("没有可验证的产出，自动续跑只会白花钱");
     expect(userTurns(evts).filter((t) => t.type === "user_message" && t.origin?.kind === "goal").length).toBe(0);
+    expect(projectGoal(evts)?.paused).toContain("美元上限");
+    expect(projectGoal(evts)?.stopped).toBeNull();
+  });
+
+  it("未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止", async () => {
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    initSettingsStore(join(root, "settings-unknown-cost.json"));
+    await setSettings({ provider: "demo", model: "" });
+    await script(JSON.stringify({ type: "usage", inputTokens: 100_000, outputTokens: 1_000 }) + "\n" + TEXT_ONLY);
+    const set = await handleGoalSet({ sessionId: "s-plain", objective: "把测试修绿", maxTurns: 8, maxUsd: 0.05 });
+    expect(set.ok).toBe(true);
+    const run = async (message: string) => handleAgentRun(
+      { message, mode: "auto", sessionId: "s-plain" },
+      { workspace, sessionId: "s-plain", logPath, unattended: false },
+    );
+
+    const first = await run("开始");
+    expect(first.ok, "run 失败诊断：" + JSON.stringify(first)).toBe(true);
+    let evts = await events();
+    expect(evts.filter((e) => e.type === "goal_paused").length).toBe(1);
+    expect(evts.filter((e) => e.type === "goal_stopped").length).toBe(0);
+    const paused = evts.find((e) => e.type === "goal_paused");
+    expect(paused?.type === "goal_paused" && paused.reason).toContain("成本不完整");
+    expect(userTurns(evts).filter((t) => t.type === "user_message" && t.origin?.kind === "goal").length).toBe(0);
+
+    expect((await handleGoalSet({ sessionId: "s-plain", resume: true })).ok).toBe(true);
+    const second = await run("已确认风险，继续");
+    expect(second.ok, "run 失败诊断：" + JSON.stringify(second)).toBe(true);
+    evts = await events();
+    expect(evts.filter((e) => e.type === "goal_paused").length).toBe(2);
+    expect(evts.filter((e) => e.type === "goal_stopped").length).toBe(0);
+    expect(userTurns(evts).filter((t) => t.type === "user_message" && t.origin?.kind === "goal").length).toBe(0);
+    expect(projectGoal(evts)?.paused).toContain("成本不完整");
+    expect(projectGoal(evts)?.stopped).toBeNull();
   });
 });
 

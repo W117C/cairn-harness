@@ -32,6 +32,15 @@ export interface GoalParseResult {
   clamped: string[];
 }
 
+export type GoalCostCompleteness = "complete" | "upper-bound" | "unknown";
+
+export interface GoalSpendReadout {
+  spentUsd: number | null;
+  unbookedWorkers: number;
+  priceCalibrated: boolean;
+  costCompleteness: GoalCostCompleteness;
+}
+
 export interface GoalDecisionInput {
   /** 已完成的 run 轮数（≥1）。 */
   turn: number;
@@ -40,6 +49,10 @@ export interface GoalDecisionInput {
   spentUsd: number | null;
   /** false = 这笔读数含有未标定行的占位价 ⇒ 它是上界，不是实付（缺省 true）。 */
   priceCalibrated?: boolean;
+  /** 成本口径；缺省时按 spentUsd / priceCalibrated 保守推导。 */
+  costCompleteness?: GoalCostCompleteness;
+  /** 已 spawn 但尚无终态回执的 worker 数；它们的成本尚未入账。 */
+  unbookedWorkers?: number;
   evidence: WorkerEvidence;
   /** 本会话写过盘吗（write_file/edit_file 成功过）。 */
   wrote: boolean;
@@ -54,6 +67,7 @@ export interface GoalDecisionInput {
 export type GoalStop =
   | { kind: "done" }
   | { kind: "continue"; note: string; hint?: string }
+  | { kind: "pause"; reason: string }
   | { kind: "stop"; reason: string };
 
 /** 证据态的措辞表。**导出是为了让取料面能枚举这一族**（`prompt-surface-check` 逐态渲染续跑提醒）——
@@ -105,11 +119,13 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
   return { spec: { objective, maxTurns, maxUsd }, errors, clamped };
 }
 
-/** 续跑判据。次序即优先级：先认「已达成」，再认「轮次用尽」，再认「钱花到」，最后才问要不要再来一轮。
+/** 续跑判据。次序即优先级：先认「已达成」，再认「轮次用尽」，再认成本闸，最后才问要不要再来一轮。
  *  done 只由绿证据成立——散文自述不算数（顶尖与普通差在「能证明代码真的能跑」）。 */
 export function goalStopDecision(input: GoalDecisionInput): GoalStop {
   const { turn, spec, spentUsd, evidence, wrote, truncated } = input;
   const priceCalibrated = input.priceCalibrated !== false;
+  const costCompleteness = input.costCompleteness
+    ?? (spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound");
 
   if (evidence === "verified") return { kind: "done" };
 
@@ -121,13 +137,19 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
     };
   }
 
-  if (spec.maxUsd > 0 && spentUsd !== null && spentUsd >= spec.maxUsd) {
-    return {
-      kind: "stop",
-      reason:
-        "美元上限 " + usd(spec.maxUsd) + " 已花到（实花 " + usd(spentUsd) +
-        (priceCalibrated ? "" : "（含" + UNCALIBRATED_UPPER_BOUND_NOTE + "，不是实付）") + "，证据 " + evidence + "）⇒ 停，不再自动续跑",
-    };
+  if (spec.maxUsd > 0) {
+    const completeness = input.costCompleteness
+      ?? (spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound");
+    const pending = input.unbookedWorkers ?? 0;
+    if (completeness === "unknown") {
+      return { kind: "pause", reason: "成本不完整：无法证明当前花费低于美元上限，自动续跑已暂停" };
+    }
+    if (pending > 0) {
+      return { kind: "pause", reason: `尚有 ${String(pending)} 个 worker 成本未入账，自动续跑已暂停` };
+    }
+    if (spentUsd !== null && spentUsd >= spec.maxUsd) {
+      return { kind: "pause", reason: `美元上限 ${usd(spec.maxUsd)} 已达到（当前读数 ${usd(spentUsd)}），自动续跑已暂停` };
+    }
   }
 
   if (evidence === "absent" && !wrote) {
@@ -149,7 +171,7 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
     };
   }
 
-  return { kind: "continue", note: "证据 " + EVIDENCE_TEXT[evidence] + "；" + budgetLine(spec, spentUsd) + "；第 " + String(turn) + "/" + String(spec.maxTurns) + " 轮" };
+  return { kind: "continue", note: "证据 " + EVIDENCE_TEXT[evidence] + "；" + budgetLine(spec, spentUsd, priceCalibrated, costCompleteness) + "；第 " + String(turn) + "/" + String(spec.maxTurns) + " 轮" };
 }
 
 /** 收尾那一轮是不是「没说完就被收走」。
@@ -171,12 +193,21 @@ export function lastTurnWasTruncated(events: AgentEvent[]): boolean {
   return false;
 }
 
-/** 钱的一句话：没设闸 / 价格不可知 / 正常读数，三种分开说。**不可知那一支必须自己出现**，
- *  否则"没提美元"会被读成"还没花"。 */
-function budgetLine(spec: GoalSpec, spentUsd: number | null, priceCalibrated = true): string {
+/** 钱的一句话：没设闸 / 成本未知 / 价格不可知 / 正常读数，四种分开说。**未知那一支必须自己出现**，
+ *  否则"没提美元"会被读成"还没花"，已知子集也会被冒充实付。 */
+function budgetLine(
+  spec: GoalSpec,
+  spentUsd: number | null,
+  priceCalibrated = true,
+  costCompleteness: GoalCostCompleteness = priceCalibrated ? "complete" : "upper-bound",
+): string {
   if (spec.maxUsd <= 0) return "美元闸未设（只按轮次闸停）";
+  if (costCompleteness === "unknown") {
+    return "已知花费 ≥ " + usd(spentUsd ?? 0) + "，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
+  }
   if (spentUsd === null) return "花费价格未知 ⇒ 美元闸本次不生效（不把不可知记成免费），只按轮次闸停";
-  return "已花 " + usd(spentUsd) + (priceCalibrated ? "" : "（含" + UNCALIBRATED_UPPER_BOUND_NOTE + "，不是实付）") + "，美元上限 " + usd(spec.maxUsd);
+  const calibrated = priceCalibrated && costCompleteness !== "upper-bound";
+  return "已花 " + usd(spentUsd) + (calibrated ? "" : "（含" + UNCALIBRATED_UPPER_BOUND_NOTE + "，不是实付）") + "，美元上限 " + usd(spec.maxUsd);
 }
 
 /** 块里那句「下一步该干什么」按**证据态**给，不写死一句。
@@ -206,6 +237,8 @@ export function goalReminder(
   pendingWorkerSpend = 0,
   /** false = 读数含未标定占位价 ⇒ 提醒里必须写成「上界」，不能读成实付。 */
   priceCalibrated = true,
+  /** 成本完整性；unknown 的已知金额只能写成下界，不能冒充实付。 */
+  costCompleteness: GoalCostCompleteness = priceCalibrated ? "complete" : "upper-bound",
 ): string {
   const lag = pendingWorkerSpend > 0
     ? "（另有 " + String(pendingWorkerSpend) + " 个 worker 的花费要等终态回执才入账，本拍未计）"
@@ -215,7 +248,7 @@ export function goalReminder(
     clampToTokenBudget(spec.objective, GOAL_OBJECTIVE_TOKEN_CAP, "目标") +
     "\n上一轮终态：证据 " + EVIDENCE_TEXT[evidence] +
     "（" + (hint ?? FOLLOW[evidence]) + "）。" +
-    "\n预算：" + budgetLine(spec, spentUsd, priceCalibrated) + lag + "；轮次上限 " + String(spec.maxTurns) + "。" +
+    "\n预算：" + budgetLine(spec, spentUsd, priceCalibrated, costCompleteness) + lag + "；轮次上限 " + String(spec.maxTurns) + "。" +
     "\n收束条件：只有 verify 通过且之后不再写盘才算完成；认为已达成就调用 verify 拿绿证据再收束。";
   return clampToTokenBudget(body, GOAL_REMINDER_TOKEN_CAP, "goal 提醒");
 }
@@ -277,34 +310,41 @@ export function projectGoal(events: AgentEvent[]): GoalView | null {
  *  （本仓价表 flash/standard/strong 对同一份用量差 40 倍），一乘就和同一屏上那条
  *  「这份交付花了多少钱」的回执分叉。2026-09-23 实测：会话成本闸正是这样比实付晚几十倍才触发的。
  *  代价写清楚：worker 的钱在**终态**才落账 ⇒ 在途那一段本拍不计（`unbookedWorkers` 报出来，
- *  由提醒块说"可能晚一步"），这是有界滞后，不是失真；回放/未注册档的 worker 永远不入账——那本来就不是真钱。
- *  `spentUsd === null` 只留给「主会话价不可知 且 一笔 worker 钱都没入账」：不可知不当免费，也不当 0。 */
+ *  由提醒块说"可能晚一步"）；已结算 worker 有用量却没有有效花费时，整体口径标成 `unknown`，
+ *  已知子集仍保留，但绝不当成完整成本。`spentUsd === null` 只留给「主会话价不可知 且 一笔 worker 钱都没入账」：
+ *  不可知不当免费，也不当 0。 */
 export function goalWindowSpend(
   window: readonly AgentEvent[],
   sessionPriceModel: string,
-): { spentUsd: number | null; unbookedWorkers: number; priceCalibrated: boolean } {
+): GoalSpendReadout {
   let mainIn = 0;
   let mainOut = 0;
   let booked = 0;
-  /** 任一段用了未标定行的占位价 ⇒ 整笔是上界（不是实付）。 */
-  let priceCalibrated = true;
+  let costCompleteness: GoalCostCompleteness = "complete";
   const spawnedIds: string[] = [];
   const settledIds = new Set<string>();
+  const usedWorkerIds = new Set<string>();
   for (const e of window) {
     if (e.type === "usage") {
       if (e.agent_id === undefined) {
         mainIn += e.inputTokens;
         mainOut += e.outputTokens;
+      } else {
+        usedWorkerIds.add(e.agent_id);
       }
     } else if (e.type === "agent_spawned") {
       spawnedIds.push(e.agent_id);
     } else if (e.type === "agent_result") {
       settledIds.add(e.agent_id);
       const s = e.artifacts?.spent_usd;
-      if (typeof s === "number" && Number.isFinite(s) && s > 0) {
-        // worker 回执自报标定态；旧日志/缺字段按「未标定」处理（宁可标上界，不冒充实付）。
-        if (e.artifacts?.price_calibrated !== true) priceCalibrated = false;
+      const validSpend = typeof s === "number" && Number.isFinite(s) && s >= 0;
+      // worker 回执自报标定态；旧日志/缺字段按「未标定」处理（宁可标上界，不冒充实付）。
+      if (e.artifacts?.price_calibrated !== true && costCompleteness !== "unknown") costCompleteness = "upper-bound";
+      if (validSpend) {
         booked += s;
+      } else if (usedWorkerIds.has(e.agent_id) || e.usage.inputTokens + e.usage.outputTokens > 0) {
+        // 已结算且确实用过 token，却没有有限非负花费 ⇒ 已知金额只是子集，不能标成完整。
+        costCompleteness = "unknown";
       }
     }
   }
@@ -312,15 +352,17 @@ export function goalWindowSpend(
   if (mainIn + mainOut > 0) {
     const r = bucketsSpendUsd([{ usage: { inputTokens: mainIn, outputTokens: mainOut }, price: priceForModel(sessionPriceModel) }]);
     mainUsd = r === null ? null : r.usd;
-    if (r !== null && !r.calibrated) priceCalibrated = false;
+    if (r === null) costCompleteness = "unknown";
+    else if (!r.calibrated && costCompleteness !== "unknown") costCompleteness = "upper-bound";
   }
   const unbookedWorkers = spawnedIds.filter((id) => !settledIds.has(id)).length;
-  if (mainUsd === null && booked === 0) return { spentUsd: null, unbookedWorkers, priceCalibrated };
-  return { spentUsd: roundUsd((mainUsd ?? 0) + booked), unbookedWorkers, priceCalibrated };
+  const priceCalibrated = costCompleteness === "complete";
+  if (mainUsd === null && booked === 0) return { spentUsd: null, unbookedWorkers, priceCalibrated, costCompleteness };
+  return { spentUsd: roundUsd((mainUsd ?? 0) + booked), unbookedWorkers, priceCalibrated, costCompleteness };
 }
 
 /** 窗口累计 token（从 `usage` 事件重算，不留第二份账）。provider 没上报 ⇒ 0/0，
- *  价格闸自然算不出 ⇒ 由 goalStopDecision 明写"美元闸不生效"，而不是当成没花钱。 */
+ *  价格闸自然算不出 ⇒ 由 goalStopDecision 暂停并明写成本不完整，而不是当成没花钱。 */
 function sumWindowUsage(events: AgentEvent[]): { inputTokens: number; outputTokens: number } {
   let inputTokens = 0;
   let outputTokens = 0;

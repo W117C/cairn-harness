@@ -31,6 +31,10 @@ function reasonOf(d: GoalStop): string {
   if (d.kind !== "stop") throw new Error("期望 stop，实得 " + d.kind);
   return d.reason;
 }
+function pauseReasonOf(d: GoalStop): string {
+  if (d.kind !== "pause") throw new Error("期望 pause，实得 " + d.kind);
+  return d.reason;
+}
 /** hint 可以合法缺席（默认那一支就不该多说一句），所以这里返回 undefined 而不是抛。 */
 function hintOf(d: GoalStop): string | undefined {
   if (d.kind !== "continue") throw new Error("期望 continue，实得 " + d.kind);
@@ -111,11 +115,27 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
     expect(reasonOf(d)).toContain(ev);
   });
 
-  it("美元闸：花到上限即停；**价格不可知时明写闸不生效**，只按轮次闸走", () => {
-    expect(reasonOf(decide({ spentUsd: 0.5 }))).toContain("已花到（实花");
-    expect(noteOf(decide({ spentUsd: null, turn: 2 }))).toContain("美元闸本次不生效");
+  it("美元闸：花到上限即暂停；价格不可知时也暂停，轮次上限仍优先硬停", () => {
+    expect(pauseReasonOf(decide({ spentUsd: 0.5 }))).toContain("美元上限");
+    expect(pauseReasonOf(decide({ spentUsd: null, turn: 2 }))).toContain("成本");
     // 反向对照：价格未知不等于没花钱，也不等于轮次闸跟着失效——到点照样停
     expect(decide({ spentUsd: null, turn: 8 }).kind).toBe("stop");
+  });
+
+  it("成本未知或有未入账 worker ⇒ pause，不把已知子集当完整预算", () => {
+    expect(pauseReasonOf(decide({ spentUsd: null }))).toContain("成本");
+    expect(pauseReasonOf(decide({ spentUsd: 0.02, costCompleteness: "unknown" }))).toContain("成本");
+    expect(pauseReasonOf(decide({ spentUsd: 0.02, unbookedWorkers: 1 }))).toContain("worker");
+  });
+
+  it("已知/上界金额达到上限 ⇒ pause；上界低于上限可继续", () => {
+    expect(pauseReasonOf(decide({ spentUsd: 0.5 }))).toContain("美元上限");
+    expect(noteOf(decide({ spentUsd: 0.49, priceCalibrated: false, costCompleteness: "upper-bound" }))).toContain("上限");
+  });
+
+  it("done 与 maxUsd=0 的优先关系不变", () => {
+    expect(decide({ evidence: "verified", spentUsd: null, costCompleteness: "unknown" })).toEqual({ kind: "done" });
+    expect(decide({ spec: { ...SPEC, maxUsd: 0 }, spentUsd: null, costCompleteness: "unknown" }).kind).toBe("continue");
   });
 
   it("没 maxUsd（闸关）时不因钱停", () => {
@@ -148,11 +168,10 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
   // ③新加一支 stop 而没登记独有句 ⇒ 那一支的文案命中 0 条 ⇒ 第一条红。
   const STOP_MARKS = {
     turns: "已用尽而目标未达成",
-    usd: "已花到（实花",
     noOutput: "没有可验证的产出，自动续跑只会白花钱",
   } as const;
 
-  it("stop 分支的文案互斥且穷尽：每条只认得自己那一支，也没有第四支逃在表外", () => {
+  it("stop 分支的文案互斥且穷尽：每条只认得自己那一支，也没有第三支逃在表外", () => {
     const reasonByInput = (over: Partial<GoalDecisionInput>): string | null => {
       const d = decide(over);
       return d.kind === "stop" ? d.reason : null;
@@ -174,6 +193,30 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
     }
     expect(Object.entries(STOP_MARKS).filter(([, m]) => !hitMarks.has(m)).map(([k]) => k)).toEqual([]);
   });
+
+  const PAUSE_MARKS = {
+    unknownCost: "成本不完整：无法证明当前花费低于美元上限",
+    pendingWorker: "个 worker 成本未入账",
+    reachedLimit: "已达到（当前读数",
+  } as const;
+
+  it("pause 分支的文案互斥且穷尽：未知成本、未入账 worker、达到上限各只命中自己", () => {
+    const inputs: Partial<GoalDecisionInput>[] = [
+      { spentUsd: null },
+      { spentUsd: 0.02, costCompleteness: "unknown" },
+      { spentUsd: 0.02, unbookedWorkers: 1 },
+      { spentUsd: 0.5 },
+    ];
+    const marks = Object.values(PAUSE_MARKS);
+    const hitMarks = new Set<string>();
+    for (const input of inputs) {
+      const reason = pauseReasonOf(decide(input));
+      const hits = marks.filter((m) => reason.includes(m));
+      expect(hits.length, "暂停文案要恰好命中一条独有句，实得 " + String(hits.length) + "：" + reason).toBe(1);
+      hitMarks.add(hits[0]!);
+    }
+    expect(Object.entries(PAUSE_MARKS).filter(([, m]) => !hitMarks.has(m)).map(([k]) => k)).toEqual([]);
+  });
 });
 
 describe("goalReminder：每轮重送的块必须带帽且如实报预算", () => {
@@ -189,6 +232,12 @@ describe("goalReminder：每轮重送的块必须带帽且如实报预算", () =
     const t = goalReminder(SPEC, 1, null, "absent");
     expect(t).toContain("未知");
     expect(t).not.toContain("$0.00");
+  });
+
+  it("成本 unknown ⇒ 已知金额只写成下界，另有未知成本未计入", () => {
+    const t = goalReminder(SPEC, 2, 0.02, "absent", undefined, 0, false, "unknown");
+    expect(t).toContain("已知花费 ≥ $0.0200，另有未知成本未计入");
+    expect(t).not.toContain("已花 $0.0200");
   });
 
   it("超长目标原文被帽住，整块 ≤ 帽值，且截断标记在场（帽以 token 计，锁 token 数）", () => {
@@ -245,5 +294,6 @@ describe("hint 通道：判据算出来的那句要真送到模型面前（「�
     // 同一个形状闸顺带管住在途 worker 那一位：goalReminder 的默认值是 0，"省略"与"传 0"行为逐字相同
     // ⇒ 变异测不出来（实测存活过），能守住它的只有"这一位必须出现在调用点"。
     expect(call, "丢了 unbookedWorkers ⇒ 提醒块永远不提本拍少算的 worker 钱").toContain("unbookedWorkers");
+    expect(call, "丢了 costCompleteness ⇒ unknown 已知子集会被提醒块写成完整实付").toContain("costCompleteness");
   });
 });
