@@ -233,7 +233,7 @@ function* iterateUnits(events: AgentEvent[], units: AtomicUnit[]): Generator<{ l
 // ---- 固定回注名单（切点纪律 3：永不压缩、永不进摘要输入）----
 /** V1 名单 = 全部 user_message（用户目标与中途补充——CC/CL 先例：用户轮次跨压缩存活，
  *  最近 typed user 消息永不吞因此自然成立）+ 当前 plan（最后一组 plan_proposed/plan_approved）+
- *  当前 goal（最后一组 goal_set/goal_stopped）。
+ *  当前 goal（最后一组 goal_set/goal_stopped/goal_paused/goal_resumed）。
  *  goal 此前**不在受护名单**里——goal 证据窗口以「最后一条 goal_set」为锚点（`goal-trace.ts` /
  *  `goal.ts` 的续跑判定都读它之后那段），一旦压缩把 goal_set 摘掉，锚点断、续跑判据在下一次
  *  压缩后就读不出「设过目标」了（#84：goal 只落事件流、没有压缩回注点）。把它并进受护名单，
@@ -247,6 +247,8 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
   let lastPlanApproved = -1;
   let lastGoalSet = -1;
   let lastGoalStopped = -1;
+  let lastGoalPaused = -1;
+  let lastGoalResumed = -1;
   let lastTodoUpdated = -1;
   events.forEach((e, i) => {
     const id = eventIdAt(i);
@@ -257,12 +259,16 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
     else if (e.type === "plan_approved") lastPlanApproved = id;
     else if (e.type === "goal_set") lastGoalSet = id;
     else if (e.type === "goal_stopped") lastGoalStopped = id;
+    else if (e.type === "goal_paused") lastGoalPaused = id;
+    else if (e.type === "goal_resumed") lastGoalResumed = id;
     else if (e.type === "todo_updated") lastTodoUpdated = id;
   });
   if (lastPlanProposed > 0) seeds.add(lastPlanProposed);
   if (lastPlanApproved > 0) seeds.add(lastPlanApproved);
   if (lastGoalSet > 0) seeds.add(lastGoalSet);
   if (lastGoalStopped > 0) seeds.add(lastGoalStopped);
+  if (lastGoalPaused > 0) seeds.add(lastGoalPaused);
+  if (lastGoalResumed > 0) seeds.add(lastGoalResumed);
   if (lastTodoUpdated > 0) seeds.add(lastTodoUpdated);
   const units = atomicUnits(events);
   const out = new Set<number>();

@@ -26,6 +26,12 @@ function goalSet(): AgentEvent {
 function goalStopped(): AgentEvent {
   return { type: "goal_stopped", reason: "done", turn: 3, evidence: "verified" };
 }
+function goalPaused(): AgentEvent {
+  return { type: "goal_paused", reason: "PAUSE_REASON_SENTINEL", turn: 3 };
+}
+function goalResumed(): AgentEvent {
+  return { type: "goal_resumed", turn: 3 };
+}
 
 describe("goal 证据锚点跨压缩受护（#84）", () => {
   it("keep-first 名单含最后一组 goal_set / goal_stopped", () => {
@@ -73,5 +79,21 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
     });
     expect(cut.compressedIds).not.toContain(2);
     expect(cut.compressedIds).not.toContain(5);
+  });
+
+  it("最新 goal_paused / goal_resumed 受护且不进入压缩集", () => {
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT), goalSet(), call("t1", "run_shell"), result("t1", "x".repeat(4000)),
+      goalPaused(), goalResumed(), say("继续"),
+    ];
+    const keep = keepFirstSet(events);
+    expect(keep.has(5)).toBe(true);
+    expect(keep.has(6)).toBe(true);
+    const units = atomicUnits(events);
+    const cut = selectCut(events, { ...DEFAULT_COMPACTION_CONFIG, tailMinTokens: 30, tailMaxTokens: 60 }, {
+      availableTokens: 2000, factor: 4, keepFirst: keep, excluded: new Set(), lastUserMsgId: 1, units,
+    });
+    expect(cut.compressedIds).not.toContain(5);
+    expect(cut.compressedIds).not.toContain(6);
   });
 });
