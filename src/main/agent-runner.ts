@@ -1863,6 +1863,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             enabled: autoMemory && opts.mode !== "read-only" && opts.unattended !== true,
             logPath: opts.logPath,
             workspace: opts.workspace,
+            memoryPrincipal,
+            ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
             // 指令走惰性构造口：distill 内部算好指令（含失败轨迹摘要）再建 provider，
             // 经 `ephemeralUserTurn` 送到**请求末尾**——既不落日志（否则下一轮当用户发言重放），
             // 又真能到达模型（真 provider 忽略传入的 messages，只认事件日志）。

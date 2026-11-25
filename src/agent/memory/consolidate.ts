@@ -18,6 +18,8 @@
 import { tokensOf } from "../map/retrieve.js";
 import { decayStrength, shouldDormant, type MemoryStat } from "./strength.js";
 import { listTopics, readStats, readTopicBody, updateStats, type TopicEntry } from "./store.js";
+import { memoryScopesOf, type MemoryPrincipal } from "./principal.js";
+import { scopeAllowed } from "./scope.js";
 
 export interface DuplicatePair {
   a: string;
@@ -139,17 +141,36 @@ async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record
  *  合并动作**只指给 remember op=replace**：走原审批/免批分层，不新增写入口；
  *  条子只报证据（哪两层哪两题、相似度），不替模型下「必删」的结论。 */
 export function consolidationDigest(
-  reports: readonly { scope: "project" | "global"; report: ConsolidationReport }[],
+  reports: readonly { scope: "project" | "global" | "member"; report: ConsolidationReport }[],
+  principal?: MemoryPrincipal,
 ): string {
+  const scopes = principal === undefined ? undefined : memoryScopesOf(principal);
+  const writableScopes = principal === undefined
+    ? ["project", "global", "member"]
+    : [
+        ...(scopeAllowed("project", scopes) ? ["project"] : []),
+        ...(scopeAllowed("team", scopes) ? ["global"] : []),
+        ...(principal.kind === "member" && scopeAllowed("member", scopes) ? ["member"] : []),
+      ];
   const lines: string[] = [];
   for (const { scope, report } of reports) {
+    const allowed = scope === "project"
+      ? scopeAllowed("project", scopes)
+      : scope === "global"
+        ? scopeAllowed("team", scopes)
+        : principal === undefined || (principal.kind === "member" && scopeAllowed("member", scopes));
+    if (!allowed) continue;
     for (const d of report.duplicates) {
-      lines.push("- [" + (scope === "project" ? "项目层" : "全局层") + "] " + d.a + " ↔ " + d.b + "（词面相似度 " + d.score.toFixed(2) + "）");
+      const label = scope === "project" ? "项目层" : scope === "global" ? "全局层" : "成员私有层";
+      lines.push("- [" + label + "] " + d.a + " ↔ " + d.b + "（词面相似度 " + d.score.toFixed(2) + "）");
     }
   }
   if (lines.length === 0) return "";
+  const guidance = principal === undefined
+    ? "scope 对应上面标注的层"
+    : "scope 只能取 " + writableScopes.join("|");
   return "[巩固报告·疑似重复主题] 以下条目词面高度重合，像是同一件事沉淀了两次：\n" + lines.join("\n") +
-    "\n若你确认它们是同一件事：用 remember 的 op=replace（scope 对应上面标注的层）把旧主题改写成合并后的内容（仍走既定审批分层），" +
+    "\n若你确认它们是同一件事：用 remember 的 op=replace（" + guidance + "）把旧主题改写成合并后的内容（仍走既定审批分层），" +
     "不要新建第三个重复主题；不确定就保持现状并说明。";
 }
 

@@ -14,6 +14,14 @@ import { LESSON_MEMORY_TYPE, distillLessons, sessionOf } from "./lessons";
 import { globalMemoryDir, projectMemoryWriteDir, writeTopic } from "./store";
 import { flushRecallHits } from "./inject";
 import { consolidateMemoryDir, consolidationDigest, type ConsolidationReport } from "./consolidate";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipal,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "./principal";
+import { memberMemoryDir } from "./scope";
 // 能力 10 的落盘那一跳（失败轨迹 → 靶场草稿）；纯取料在 gym/draft，本模块只负责在会话结束时递上 events 与证据。
 import { writeDraftFromFailedSession } from "../gym/draft";
 
@@ -22,10 +30,19 @@ export const DISTILL_INSTRUCTION = [
   "[系统操作·会话结束沉淀检查] 本任务是跨会话记忆沉淀，不是用户对话；请按以下纪律检查本轮会话是否有值得写入长期记忆的内容：",
   "1. 四类型：user（用户角色/偏好）、feedback（用户纠正）、project（代码/git 推导不出的进行中事项）、reference（外部信息源位置）。",
   "2. skip 纪律：能从代码/git 历史推导的内容不入记忆；任务进度/计划不是记忆（那是事件流与 plan 卡）。",
-  "3. 写入只经 remember 工具（scope=project 写项目层、scope=global 写用户全局；kind=memory 必带 type 与 topic）。已有主题只追加（op=append）：沉淀轮读不到主题正文，replace 缺 old_content 会被工具拒绝。",
+  "3. 写入只经 remember 工具（scope 可取 project|global：project 写项目层、global 写用户全局；kind=memory 必带 type 与 topic）。已有主题只追加（op=append）：沉淀轮读不到主题正文，replace 缺 old_content 会被工具拒绝。",
   "4. 禁止把密钥/API key/凭据写入记忆。",
   "5. 没有值得沉淀的内容就只回答「无」三个字，不要调用工具。",
 ].join("\n");
+
+/** 只把当前主体可写的 scope 告诉模型；成员身份与世代由可信上下文提供，不能由模型自报。 */
+export function distillInstructionFor(principal: MemoryPrincipal): string {
+  if (principal.kind !== "member") return DISTILL_INSTRUCTION;
+  return DISTILL_INSTRUCTION.replace(
+    "scope 可取 project|global：project 写项目层、global 写用户全局",
+    "scope 可取 project|global|member：project 写项目层、global 写用户全局、member 写当前成员的私有世代",
+  );
+}
 
 /** 沉淀轮三类结局的判定留痕（层名单列 `X-distill`：这些判定不在 `evaluate` 里发生）。
  *  缺 `mode` 是刻意的（见 `GateMeta.mode` 注释）：这一轮不受档位机管辖，编一个档位会把它的量
@@ -77,6 +94,10 @@ export interface DistillOptions {
    *  前缀缓存按前缀匹配，追加在尾部不动前面任何一段——沉淀轮能拿到 98.8% 命中就是靠这个。 */
   providerFor?: (instruction: string) => Provider;
   signal?: AbortSignal;
+  /** 可信记忆主体；缺席 = anonymous session。成员主体必须同时带宿主权威。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期宿主。 */
+  memoryAuthority?: MemoryAuthority;
   /** 未加门的 remember 工具（项目层免批 / 全局层合并审批，即本轮的权限门——见 mergedApproval）。 */
   rememberTool: Tool;
   emit: (e: AgentEvent) => Promise<void>;
@@ -259,9 +280,16 @@ function downgradeUnsafeRememberReplace(raw: Record<string, unknown>): { args: R
 }
 
 export async function runSessionEndDistill(opts: DistillOptions): Promise<DistillOutcome> {
+  const principal = normalizeMemoryPrincipal(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"));
+  const authority = opts.memoryAuthority;
+  if (principal.kind === "member" && authority === undefined) throw new MemoryIdentityError("invalid_principal");
+  const revalidate = async (): Promise<void> => {
+    if (authority !== undefined) await authority.assertCurrent(principal);
+  };
   if (!opts.enabled) return { kind: "disabled" };
   // 模型之前还有确定性的记忆/草稿写入；取消检查必须覆盖这些副作用。
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
+  await revalidate();
   let events: Awaited<ReturnType<typeof replay>>;
   try {
     events = await replay(opts.logPath);
@@ -279,6 +307,7 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
   /* M6 教训落盘：放在调 provider **之前**——此刻事件已在手，写入不依赖任何模型判断，
      正是「不许凭空总结」要的那一支。放在之后的话，一轮 provider 异常（failed 结局）就会
      把已经算好的证据一起带走。失败不改变下面的结局（见 writeLessons 的取舍注释）。 */
+  await revalidate();
   await writeLessons({ events, logPath: opts.logPath, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
   /* M7 睡眠巩固（CLS/突触稳态）：与 writeLessons 同一格的确定性收尾。顺序刻在两行注释里：
@@ -290,23 +319,38 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
   await flushRecallHits().catch((err: unknown) => {
     void opts.emit({ type: "tool_result", callId: "", ok: false, output: "[memory] 强度账落账失败: " + (err instanceof Error ? err.message : String(err)) });
   });
-  const consolidationNotes: { scope: "project" | "global"; report: ConsolidationReport }[] = [];
-  for (const scope of ["project", "global"] as const) {
+  const consolidationNotes: { scope: "project" | "global" | "member"; report: ConsolidationReport }[] = [];
+  for (const scope of ["project", "global", "member"] as const) {
+    if (scope === "member" && (principal.kind !== "member" || authority === undefined)) continue;
     if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
     try {
-      const dir = scope === "project" ? await projectMemoryWriteDir(opts.workspace) : globalMemoryDir();
-      consolidationNotes.push({ scope, report: await consolidateMemoryDir({ dir, nowISO: new Date().toISOString() }) });
+      await revalidate();
+      let report: ConsolidationReport;
+      if (scope === "member" && principal.kind === "member" && authority !== undefined) {
+        report = await authority.withMemberLock(principal.memberId, async () => {
+          await revalidate();
+          const dir = memberMemoryDir(globalMemoryDir(), principal.memberId, principal.memoryGeneration);
+          return consolidateMemoryDir({ dir, nowISO: new Date().toISOString() });
+        });
+      } else {
+        const dir = scope === "project" ? await projectMemoryWriteDir(opts.workspace) : globalMemoryDir();
+        report = await consolidateMemoryDir({ dir, nowISO: new Date().toISOString() });
+      }
+      consolidationNotes.push({ scope, report });
     } catch (err) {
-      await opts.emit({ type: "tool_result", callId: "", ok: false, output: "[memory] " + (scope === "project" ? "项目层" : "全局层") + "记忆巩固失败（其余收尾照常）: " + (err instanceof Error ? err.message : String(err)) });
+      if (err instanceof MemoryIdentityError) throw err;
+      const label = scope === "project" ? "项目层" : scope === "global" ? "全局层" : "成员私有层";
+      await opts.emit({ type: "tool_result", callId: "", ok: false, output: "[memory] " + label + "记忆巩固失败（其余收尾照常）: " + (err instanceof Error ? err.message : String(err)) });
     }
   }
-  const dupDigest = consolidationDigest(consolidationNotes);
+  const dupDigest = consolidationDigest(consolidationNotes, principal);
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
   /* 能力 10 的另一半（2026-10-05 接通）：失败轨迹 ⇒ 靶场草稿。此前 `renderDraft` 只有手工 CLI
      （`scripts/gym-draft.ts`，缺省 dry run + 要 `--apply`）会调，判卷/bench 跑完一片红而
      `fixtures/gym/drafts/` 恒为 0 条。放在 `writeLessons` 同一格：同样**不经模型**的确定性落盘，
      且此刻 events / digest / workspace 都已在手。跳过原因静默（成功轮与「工作区没有靶场」是绝大多数，
      每轮都 emit 会把事件流淹掉），只有真写失败才出声；这一跳挂了也不改下面的结局（同 writeLessons 的取舍）。 */
+  await revalidate();
   try {
     const drafted = await writeDraftFromFailedSession({
       events, caseId: sessionOf(opts.logPath), digest, workspace: opts.workspace,
@@ -319,14 +363,16 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
   }
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
   if (isTrivialSession(events)) return { kind: "no_content" };
-  // 两份「条子」（失败轨迹 + 巩固查重）都空 ⇒ 指令逐字回到 DISTILL_INSTRUCTION（零注入回归）。
+  // 两份「条子」（失败轨迹 + 巩固查重）都空 ⇒ 指令逐字回到当前主体的基础指令（零注入回归）。
   const lead = [digest, dupDigest].filter((s) => s.length > 0).join("\n\n");
-  const instruction = lead.length > 0 ? lead + "\n\n" + DISTILL_INSTRUCTION : DISTILL_INSTRUCTION;
+  const baseInstruction = distillInstructionFor(principal);
+  const instruction = lead.length > 0 ? lead + "\n\n" + baseInstruction : baseInstruction;
   /* 真 session provider 以事件日志为唯一事实源（`stream(_messages,_tools)` 明确忽略入参），
    * 所以「只在内存塞一条指令」是发不出去的——那正是本模块长期存在的缺口（见 DistillOptions
    * 上 `providerFor` 的注释）。`providerFor` 在场时按**已算好的指令**现建 provider：
    * 指令经 `ephemeralUserTurn` 进请求**末尾**（前缀缓存靠前面逐字不动才命中，
    * 且它不进日志——落日志会让下一轮 context 投影把它当用户发言重放）。 */
+  await revalidate();
   const provider = opts.providerFor !== undefined ? opts.providerFor(instruction) : opts.provider;
   /* 保留给脚本化 provider 的旧路径：那份 messages 数组对真 provider 无效，但
    * 对直接 yield 预设输出的脚本 provider 仍是它读的东西（tests/distill.test.ts 走这条）。 */
@@ -336,9 +382,15 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
   let sawRemember = false;
   /** 全局层合并审批缓存：整轮全局写入只问一次（防审批疲劳）；项目层不经过审批（分层免批）。 */
   let globalApproval: boolean | null = null;
-  const ctx: ToolContext = { workspace: opts.workspace, signal: opts.signal };
+  const ctx: ToolContext = {
+    workspace: opts.workspace,
+    signal: opts.signal,
+    ...(opts.memoryPrincipal ? { memoryPrincipal: principal } : {}),
+    ...(opts.memoryAuthority ? { memoryAuthority: opts.memoryAuthority } : {}),
+  };
   try {
     opts.signal?.throwIfAborted();
+    await revalidate();
     for await (const out of provider.stream(messages, [], { signal: opts.signal })) {
       // 2026-10-07 用户实测：沉淀轮的**正文**原来原样进了主流 —— 模型按指令回一句「无」，
       // 于是每轮回答后面都多挂一条「无」，看起来像模型突然说了句莫名其妙的话。
@@ -363,12 +415,16 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
         continue;
       }
       sawRemember = true;
-      await opts.emit({ type: "tool_call", id: out.id, name: out.name, args: out.args });
-      // 分层（第十一遍裁决）：项目层免批直写；全局层过合并审批（ask 缓存，一轮至多一张卡）。
+      // 分层（第十一遍裁决）：项目层与成员层免批直写；全局层过合并审批（ask 缓存，一轮至多一张卡）。
       const isGlobal = out.args.scope === "global";
       let approved = true;
       let gate: Pick<GateMeta, "layer" | "verdict"> | undefined = isGlobal ? undefined : DISTILL_GATE.auto;
+      await opts.emit({ type: "tool_call", id: out.id, name: out.name, args: out.args });
+      let executionStarted = false;
+      let receiptEmitted = false;
       try {
+        // provider 可能在本条工具调用产出期间撤销主体；写盘前再次复核。
+        await revalidate();
         if (isGlobal) {
           if (globalApproval === null) {
             opts.signal?.throwIfAborted();
@@ -379,28 +435,30 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
           gate = approved ? DISTILL_GATE.approved : DISTILL_GATE.unapproved;
         }
         opts.signal?.throwIfAborted();
-      } catch (err) {
-        // 调用已经落盘；取消或审批异常也必须有配对回执，未知的审批状态不盖章。
-        const why = err instanceof Error ? err.message : String(err);
-        const prefix = opts.signal?.aborted ? "[cancelled]" : "[distill]";
-        await opts.emit({ type: "tool_result", callId: out.id, ok: false, output: prefix + " remember 没有执行: " + why, ...(gate ? { gate } : {}) });
-        throw err;
-      }
-      if (!approved) {
-        await opts.emit({ type: "tool_result", callId: out.id, ok: false, output: "[permission denied] remember 会话结束自动沉淀：全局记忆写入未获批准（合并审批一次，本轮全局写入全部拒绝；项目层不在此列）", gate: DISTILL_GATE.unapproved });
-        opts.signal?.throwIfAborted();
-        continue;
-      }
-      try {
+        if (!approved) {
+          await opts.emit({ type: "tool_result", callId: out.id, ok: false, output: "[permission denied] remember 会话结束自动沉淀：全局记忆写入未获批准（合并审批一次，本轮全局写入全部拒绝；项目层不在此列）", gate: DISTILL_GATE.unapproved });
+          receiptEmitted = true;
+          opts.signal?.throwIfAborted();
+          continue;
+        }
+        executionStarted = true;
         const effective = downgradeUnsafeRememberReplace(out.args);
+        // 审批/参数处理是外部等待边界；紧贴 remember 再复核一次。
+        await revalidate();
+        opts.signal?.throwIfAborted();
         const r = await opts.rememberTool.run(effective.args, ctx);
         if (r.ok) writes += 1;
         const output = effective.downgraded
           ? "[distill] replace 缺 old_content（沉淀轮读不到主题正文），已按 append 追加，未覆盖旧内容。\n" + r.output
           : r.output;
         await opts.emit({ type: "tool_result", callId: out.id, ok: r.ok, output, gate });
+        receiptEmitted = true;
       } catch (err) {
-        await opts.emit({ type: "tool_result", callId: out.id, ok: false, output: err instanceof Error ? err.message : String(err), gate });
+        const why = err instanceof Error ? err.message : String(err);
+        const output = executionStarted ? why : (opts.signal?.aborted ? "[cancelled]" : "[distill]") + " remember 没有执行: " + why;
+        if (!receiptEmitted) await opts.emit({ type: "tool_result", callId: out.id, ok: false, output, ...(gate ? { gate } : {}) });
+        // 身份错误必须可见并停止消费后续 provider 输出；普通工具错误保持原有继续语义。
+        if (err instanceof MemoryIdentityError || !executionStarted) throw err;
       }
       // 回执落盘后再收束取消，保留已完成写入的真实结果。
       opts.signal?.throwIfAborted();

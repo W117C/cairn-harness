@@ -1,10 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   anonymousMemoryPrincipal,
+  memberMemoryPrincipal,
   MemoryIdentityError,
+  withMemberMemoryLock,
   type MemoryAuthority,
 } from "../src/agent/memory/principal";
 import { memberMemoryDir } from "../src/agent/memory/scope";
@@ -21,6 +23,7 @@ import {
   readStats,
   readTextOrNull,
   readTopicBody,
+  updateStats,
 } from "../src/agent/memory/store";
 
 vi.mock("../src/agent/memory/store", async (importOriginal) => {
@@ -31,6 +34,7 @@ vi.mock("../src/agent/memory/store", async (importOriginal) => {
     readStats: vi.fn(actual.readStats),
     readTextOrNull: vi.fn(actual.readTextOrNull),
     readTopicBody: vi.fn(actual.readTopicBody),
+    updateStats: vi.fn(actual.updateStats),
   };
 });
 
@@ -207,6 +211,240 @@ describe("identity-bound memory injection", () => {
           },
         },
       },
+    })).rejects.toBeInstanceOf(MemoryIdentityError);
+  });
+
+  test("member principal without authority fails before any memory read", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "MEMBER_BODY");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+
+    await expect(buildMemoryInjection({
+      workspace,
+      globalRoot,
+      principal,
+      queryText: "MEMBER_BODY",
+      refState: { approved: [], declined: [] },
+    })).rejects.toMatchObject({ name: "MemoryIdentityError", code: "invalid_principal" });
+    expect(vi.mocked(readStats)).not.toHaveBeenCalled();
+    expect(vi.mocked(readTextOrNull)).not.toHaveBeenCalled();
+    expect(vi.mocked(readTopicBody)).not.toHaveBeenCalled();
+    expect(vi.mocked(listTopics)).not.toHaveBeenCalled();
+  });
+
+  test("member index, stats, and bodies are read under lock while embedding runs after release", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "MEMBER_BODY");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let lockHeld = false;
+    let embeddingAfterRelease = false;
+    const assertionDepths: boolean[] = [];
+    const actualReadStats = vi.mocked(readStats).getMockImplementation()!;
+    const actualReadText = vi.mocked(readTextOrNull).getMockImplementation()!;
+    const actualReadBody = vi.mocked(readTopicBody).getMockImplementation()!;
+    const memberStatsReadLocks: boolean[] = [];
+    const memberIndexReadLocks: boolean[] = [];
+    const memberBodyReadLocks: boolean[] = [];
+    vi.mocked(readStats).mockImplementation(async (...args) => {
+      if (args[0] === member) memberStatsReadLocks.push(lockHeld);
+      return actualReadStats(...args);
+    });
+    vi.mocked(readTextOrNull).mockImplementation(async (...args) => {
+      if (String(args[0]) === join(member, MEMORY_INDEX)) memberIndexReadLocks.push(lockHeld);
+      return actualReadText(...args);
+    });
+    vi.mocked(readTopicBody).mockImplementation(async (...args) => {
+      if (args[0] === member) memberBodyReadLocks.push(lockHeld);
+      return actualReadBody(...args);
+    });
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => { assertionDepths.push(lockHeld); },
+      withMemberLock: async (_memberId, fn) => {
+        lockHeld = true;
+        try {
+          return await fn();
+        } finally {
+          lockHeld = false;
+        }
+      },
+    };
+
+    try {
+      const out = await buildMemoryInjection({
+        workspace,
+        globalRoot,
+        queryText: "MEMBER_BODY",
+        principal,
+        authority,
+        refState: { approved: [], declined: [] },
+        embedding: {
+          provider: {
+            id: "member-after-lock",
+            embed: async () => {
+              embeddingAfterRelease = !lockHeld;
+              return [[1, 0], [1, 0]];
+            },
+          },
+        },
+      });
+
+      expect(out.recall).toEqual(["member-topic"]);
+      expect(out.project).toContain("MEMBER_BODY");
+      expect(memberStatsReadLocks.length).toBeGreaterThan(0);
+      expect(memberIndexReadLocks.length).toBeGreaterThan(0);
+      expect(memberBodyReadLocks.length).toBeGreaterThan(0);
+      expect(memberStatsReadLocks.every(Boolean)).toBe(true);
+      expect(memberIndexReadLocks.every(Boolean)).toBe(true);
+      expect(memberBodyReadLocks.every(Boolean)).toBe(true);
+      expect(embeddingAfterRelease).toBe(true);
+      expect(assertionDepths).toContain(true);
+
+      await flushRecallHits();
+      const stats = await readStats(member);
+      expect(stats["member-topic"]?.hits).toBe(1);
+      expect(assertionDepths.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.mocked(readStats).mockImplementation(actualReadStats);
+      vi.mocked(readTextOrNull).mockImplementation(actualReadText);
+      vi.mocked(readTopicBody).mockImplementation(actualReadBody);
+    }
+  });
+
+  test("revoked pending member RECALL hit is discarded after lock wait without warning or write", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const home = globalRoot;
+    const member = memberMemoryDir(home, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "alpha beta gamma");
+    await rm(join(member, MEMORY_STATS_FILE));
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let removed = false;
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => { if (removed) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: (memberId, fn) => withMemberMemoryLock(home, memberId, fn),
+    };
+    const injected = await buildMemoryInjection({
+      workspace,
+      globalRoot,
+      queryText: "alpha beta gamma",
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+    });
+    expect(injected.recall).toEqual(["member-topic"]);
+
+    let releaseHolder!: () => void;
+    let notifyHolder!: () => void;
+    const holderEntered = new Promise<void>((resolve) => { notifyHolder = resolve; });
+    const holderGate = new Promise<void>((resolve) => { releaseHolder = resolve; });
+    const holder = withMemberMemoryLock(home, "m1", async () => {
+      notifyHolder();
+      await holderGate;
+    });
+    await holderEntered;
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const flushing = flushRecallHits();
+    removed = true;
+    releaseHolder();
+    await holder;
+    await flushing;
+
+    expect(warning).not.toHaveBeenCalled();
+    await expect(readFile(join(member, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  test("revocation during member embedding discards the whole batch", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "alpha MEMBER_EMBED_CANARY");
+    await rm(join(member, MEMORY_STATS_FILE));
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let revoked = false;
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => { if (revoked) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: async (_memberId, fn) => fn(),
+    };
+
+    await expect(buildMemoryInjection({
+      workspace,
+      globalRoot,
+      queryText: "alpha",
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+      embedding: {
+        provider: {
+          id: "revoke-member-after-embed",
+          embed: async () => {
+            revoked = true;
+            return [[1, 0], [1, 0]];
+          },
+        },
+      },
+    })).rejects.toBeInstanceOf(MemoryIdentityError);
+    await flushRecallHits();
+    await expect(readFile(join(member, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  test("ordinary member stats IO failure still warns", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "alpha beta gamma");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => {},
+      withMemberLock: async (_memberId, fn) => fn(),
+    };
+    const injected = await buildMemoryInjection({
+      workspace,
+      globalRoot,
+      queryText: "alpha beta gamma",
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+    });
+    expect(injected.recall).toEqual(["member-topic"]);
+    vi.mocked(updateStats).mockRejectedValueOnce(new Error("disk unavailable"));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await flushRecallHits();
+
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(String(warning.mock.calls[0]?.[1])).toContain("disk unavailable");
+  });
+
+  test("identity is revalidated after external-reference approval before returning", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(member, "member-topic", "MEMBER_BODY");
+    await mkdir(join(workspace, ".agent"), { recursive: true });
+    await writeFile(join(workspace, ".agent", "ARCHITECTURE.md"), "see @/outside/reference.md");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let revoked = false;
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => { if (revoked) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: async (_memberId, fn) => fn(),
+    };
+
+    await expect(buildMemoryInjection({
+      workspace,
+      globalRoot,
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+      onExternalRef: async () => { revoked = true; return true; },
+      persistRefDecision: async () => {},
     })).rejects.toBeInstanceOf(MemoryIdentityError);
   });
 });
