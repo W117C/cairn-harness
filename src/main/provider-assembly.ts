@@ -28,6 +28,7 @@ import {
 import { formatAttachmentContext, type ValidatedRunAttachment } from "./run-attachments";
 import { store } from "./settings-handlers";
 import type { ProviderKind } from "./settings";
+import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
 
 /** Explicit non-empty M0A_PROVIDER wins; empty means settings. Unknown env values fail visibly. */
 export async function resolveProviderKind(): Promise<ProviderKind> {
@@ -68,6 +69,10 @@ export interface SessionProviderOptions {
   imageChannel?: Pick<ImageChannel, "peek" | "take">;
   /** 本次请求附带的图片内容块（不进日志）：`read_image` 读到的图走这条进请求体。 */
   ephemeralImages?: readonly { type: "image"; dataUrl: string }[];
+  /** 可信宿主解析的记忆主体；不来自 RunRequest，也不进入模型可见字段。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期权威。 */
+  memoryAuthority?: MemoryAuthority;
 }
 
 // Main-session wrapper + non-session transport share one selected registry model.
@@ -187,6 +192,8 @@ export function createProvider(
       ...(sessionOptions.ephemeralUserTurn !== undefined ? { ephemeralUserTurn: sessionOptions.ephemeralUserTurn } : {}),
       ...(sessionOptions.imageChannel !== undefined ? { imageChannel: sessionOptions.imageChannel } : {}),
       ...(sessionOptions.ephemeralImages !== undefined ? { ephemeralImages: sessionOptions.ephemeralImages } : {}),
+      ...(sessionOptions.memoryPrincipal !== undefined ? { memoryPrincipal: sessionOptions.memoryPrincipal } : {}),
+      ...(sessionOptions.memoryAuthority !== undefined ? { memoryAuthority: sessionOptions.memoryAuthority } : {}),
       ...(attachmentContext ? { attachmentContext } : {}),
     });
   }

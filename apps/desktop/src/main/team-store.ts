@@ -7,9 +7,9 @@
 // 为什么用 `createEventLog` 而不是自己 `appendFile`：写入面已有一份——单一写者、未知事件类型
 // 当场拒、半行修复都在那里。团队日志没有理由再造第二套写盘语义。
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createEventLog, isEventRecord, replay, type AgentEvent } from "../../../../src/events";
+import { createEventLog, readEventsStrict as readCoreEventsStrict, replay, type AgentEvent } from "../../../../src/events";
 import type { AgentPermissionMode } from "../../../../src/events/types";
 import { MEMBER_FIELDS, MEMBER_KEY_PREFIX, memberPatch, projectMembers, type MemberField, type MemberPatchRecord, type MemberRoster } from "../../../../src/agent/team/members";
 import { withMemberMemoryLock } from "../../../../src/agent/memory/principal";
@@ -44,26 +44,7 @@ export async function readTeamRecords(path: string): Promise<MemberPatchRecord[]
 
 /** 身份裁决用严格事件读：只有文件缺席是空历史；每个非空行都必须是合法事件。 */
 export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
-  let raw: string;
-  try {
-    raw = await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  const events: AgentEvent[] = [];
-  raw.split("\n").forEach((line, index) => {
-    if (line.trim() === "") return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
-    }
-    if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
-    events.push(parsed);
-  });
-  return events;
+  return readCoreEventsStrict(path);
 }
 
 /** 身份裁决用严格团队读：只有文件缺席是空名单；坏行与其它 IO 错误都必须上抛。 */

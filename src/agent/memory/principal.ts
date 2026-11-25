@@ -64,6 +64,25 @@ export function memberMemoryPrincipal(
   };
 }
 
+/** Rebuild through the closed constructors, then freeze the trusted copy and its scope list.
+ * Caller-owned objects are never frozen or retained as authorization state. */
+export function normalizeMemoryPrincipal(principal: MemoryPrincipal): MemoryPrincipal {
+  if (principal === null || typeof principal !== "object") throw new MemoryIdentityError("invalid_principal");
+  let normalized: MemoryPrincipal;
+  switch (principal.kind) {
+    case "anonymous":
+      normalized = anonymousMemoryPrincipal(principal.source);
+      break;
+    case "member":
+      normalized = memberMemoryPrincipal(principal.memberId, principal.memoryGeneration, principal.source);
+      break;
+    default:
+      throw new MemoryIdentityError("invalid_principal");
+  }
+  const scopes = Object.freeze([...normalized.scopes]);
+  return Object.freeze({ ...normalized, scopes });
+}
+
 export function memoryScopesOf(principal: MemoryPrincipal): readonly MemoryScopeName[] {
   return principal.scopes;
 }

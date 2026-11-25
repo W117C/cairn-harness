@@ -16,6 +16,7 @@ import { existsSync } from "node:fs";
 import { extractTaskPaths } from "../agent/evolve/task-context";
 import { affectedFilesOf, buildImpact } from "../agent/impact/index.js";
 import { scanStreamEvent } from "../agent/worker-projection";
+import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
 import { Orchestrator, type OrchestratorOptions } from "../agent/orchestrator";
 import { recoveryParentMode } from "../agent/recovery";
 import type { VerifyTrustResolver } from "../agent/verify-trust";
@@ -104,6 +105,9 @@ export async function buildSessionOrchestrator(a: {
   emit: OrchestratorOptions["emit"];
   sandbox: SandboxStatus | null;
   rules: ReturnType<typeof loadWorkspacePermissionRules>;
+  /** 本 run 的受信主体与权威，随编排器一起持有；worker 解析仍由 Task 6 接线。 */
+  memoryPrincipal?: MemoryPrincipal;
+  memoryAuthority?: MemoryAuthority;
   modelFor?: OrchestratorOptions["modelFor"];
   /** 本 run 已解析的模型选择（逐请求指定的档位在这里）；缺省 = 按 env + 设置盘现算（同一把纯函数）。 */
   runModel?: MainModelSelection;
@@ -129,6 +133,8 @@ export async function buildSessionOrchestrator(a: {
     emit: async (e) => a.emit(scanStreamEvent(e)),
     rules: a.rules,
     sandboxAvailable: a.sandbox ? a.sandbox.available : null,
+    ...(a.memoryPrincipal !== undefined ? { memoryPrincipal: a.memoryPrincipal } : {}),
+    ...(a.memoryAuthority !== undefined ? { memoryAuthority: a.memoryAuthority } : {}),
     ...(workerShell ? { workerShell } : {}),
     safeMode: await resolveSafeMode(), // M3b §11.6：off 不跑 / report 只标 / gate 红标 + 二次确认
     // B1 语义合并闸：影响面开启时，spawn 的写租约判定多问一层「波及集相交」——

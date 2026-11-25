@@ -11,6 +11,7 @@ import type { HookEngine } from "./plugins/hooks";
 import type { WorkerModel } from "./worker-model";
 import type { WorkerPrice } from "./orchestrator-join";
 import type { WorkerShellRunner } from "./worker-shell-tools";
+import type { MemoryAuthority, MemoryPrincipal } from "./memory/principal";
 
 export interface SpawnArgs {
   task?: unknown;
@@ -222,6 +223,9 @@ export interface OrchestratorOptions {
   workspace: string;
   /** 父会话权限档（单调继承基准）。 */
   parentMode: AgentPermissionMode;
+  /** 父 run 的受信记忆主体与权威；只作编排器持有，不由 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  memoryAuthority?: MemoryAuthority;
   /** 主流事件管线（落盘 + onEvent 推送同路，M1b 坑十八口径）。 */
   emit: (e: AgentEvent) => Promise<void>;
   /** B1 语义合并闸：把「声明要写这批 glob」换算成「实际会波及哪些文件」（仓库相对路径）。

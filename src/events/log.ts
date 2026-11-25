@@ -29,6 +29,31 @@ export function isEventRecord(value: unknown): value is AgentEvent {
   return value !== null && typeof value === "object" && typeof (value as { type?: unknown }).type === "string";
 }
 
+/** Strict event read for authorization: only a missing file is empty history.
+ * Unlike replay's crash-tolerant tail handling, every non-empty line must be a valid event. */
+export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const events: AgentEvent[] = [];
+  raw.split("\n").forEach((line, index) => {
+    if (line.trim() === "") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
+    }
+    if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
+    events.push(parsed);
+  });
+  return events;
+}
+
 /** Retain a complete record even when the writer died before its newline. Truncate only a
  *  malformed tail whose full byte range is known. Mid-log corruption is handled by replay. */
 async function repairPartialTail(

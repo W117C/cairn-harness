@@ -23,6 +23,13 @@ import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import type { ModelOutput, Provider, ProviderCall } from "../providers";
 import { projectContext, type ContextMessage } from "./context";
 import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipal,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "./memory/principal";
 import { computePrune, persistedPruneIds, writePruneAttachments } from "./prune";
 import { basename, dirname, join } from "node:path";
 import { createMapBuilder, mapInjectText, mapUnavailableText, type MapBuilder } from "./map/build";
@@ -376,6 +383,10 @@ export function createSessionProvider(
     mapBuilder?: MapBuilder;
     /** M2b：地图工作区（缺省 M2B_WORKSPACE env 或 process.cwd()）。 */
     workspace?: string;
+    /** 可信宿主解析的记忆主体；缺席 = anonymous session，只读 project/team。 */
+    memoryPrincipal?: MemoryPrincipal;
+    /** 成员现状复核与生命周期锁；成员主体缺席时 fail closed。 */
+    memoryAuthority?: MemoryAuthority;
     /** M2b：地图开关（缺省开；单测/暗卷可关）。 */
     map?: boolean;
     /** 分批裁剪可按最近同模型请求的缓存读数决定是否推迟。缺省逐轮裁剪。 */
@@ -422,6 +433,11 @@ export function createSessionProvider(
     solpi?: SolpiRuntime;
   } = {},
 ): Provider {
+  const memoryPrincipal = normalizeMemoryPrincipal(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"));
+  const memoryAuthority = opts.memoryAuthority;
+  if (memoryPrincipal.kind === "member" && memoryAuthority === undefined) {
+    throw new MemoryIdentityError("invalid_principal");
+  }
   let round = 0; // 注入轮次（地图每 N 轮重算用）
   // 压缩重写代价的实测状态：跨请求才量得出「头部还剩多少可缓存」，故放 provider 级
   // 附件引用块的长度闸（fail-closed，越界直接抛，不静默截断）。
@@ -720,6 +736,7 @@ export function createSessionProvider(
   };
   async function* turnGenerator(call?: ProviderCall): AsyncGenerator<ModelOutput> {
       call?.signal?.throwIfAborted();
+      if (memoryAuthority !== undefined) await memoryAuthority.assertCurrent(memoryPrincipal);
       const attempt = ++attemptSeq;
       let { events, history, view, replacements } = await assemble();
       // 逐请求工具面：给了 requestFace 就每轮现算（run 中途激活的 skill 下一轮就不再出现在清单里），
@@ -740,8 +757,13 @@ export function createSessionProvider(
       // 出口在 `buildMemoryInjectionSafe` 那一道（第 315 页）：这里从前是自己的 catch ＋ `console.debug`
       // ⇒ 一次异常把整段 LESSONS/索引变成**无痕**丢失，而模型读到的"没有记忆"与"这仓库没写过记忆"同形。
       // M7：带上本轮问话做词面检索（RECALL 段）——问句取料与符号地图共用 `lastUserContent` 这一支。
-      // 主体接线到达前，主会话使用 anonymous session 默认值：只读 project/team。
-      const mem = await buildMemoryInjectionSafe({ workspace, queryText: lastUserContent(events) });
+      // 同一可信主体贯穿请求复核与记忆读取；agentId 只作归因，不参与授权。
+      const mem = await buildMemoryInjectionSafe({
+        workspace,
+        queryText: lastUserContent(events),
+        principal: memoryPrincipal,
+        ...(memoryAuthority !== undefined ? { authority: memoryAuthority } : {}),
+      });
       const memory = mem.injection;
       const memoryNote = mem.unavailable;
       const memoryChars = (memory.project?.length ?? 0) + (memory.global?.length ?? 0);
