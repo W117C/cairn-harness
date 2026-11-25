@@ -199,6 +199,8 @@ describe("价表标定态：占位价只当上界", () => {
       evidence: "absent", wrote: true, truncated: false,
     });
     expect(d.kind).toBe("pause");
-    if (d.kind === "pause") expect(d.reason).toContain("美元上限");
+    if (d.kind === "pause") {
+      expect(d.reason).toBe("美元上限 $0.0500 已达到（当前读数 $0.1200），自动续跑已暂停");
+    }
   });
 });

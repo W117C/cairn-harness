@@ -175,10 +175,12 @@ describe("goal 模式端到端（真入口，缺省零行为）", () => {
     const evts = await events();
     const stops = evts.filter((e) => e.type === "goal_stopped");
     expect(stops).toHaveLength(1);
-    expect(stops[0]?.type === "goal_stopped" && stops[0].reason).toContain("目标漂移");
+    expect(stops[0]?.type === "goal_stopped" && stops[0].reason)
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
     expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
     expect(evts.some((e) => e.type === "tool_result" && e.callId === `terminal-${id}` && e.blockedBy === "goal-drift")).toBe(true);
-    expect(projectGoal(evts)?.stopped).toContain("目标漂移");
+    expect(projectGoal(evts)?.stopped)
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
   });
 
   it.each(["absent", "paused", "stopped"] as const)("%s goal：漂移 guard 返回 null，工具照跑且不补控制事件", async (state) => {
@@ -572,15 +574,15 @@ describe("goal 美元闸端到端：模型名也算得出钱，并且真的拦�
     expect(pauses.length).toBe(1);
     expect(evts.filter((e) => e.type === "goal_stopped").length).toBe(0);
     const reason = pauses[0]?.type === "goal_paused" ? pauses[0].reason : "";
-    expect(reason).toContain("美元上限");
-    expect(reason).toContain("已达到");
+    expect(reason).toContain("美元上限 $0.0500");
+    expect(reason).toContain("已达到（当前读数");
     // 闸惰掉时会退到下一条理由——这两条"不许出现"就是本用例的分辨力所在
     // （收各支**独有的整句**，不收 3~4 字片段：片段撞车就会替一条没触发的闸作证，第 95 页）
     expect(reason).not.toContain("成本不完整");
     expect(reason).not.toContain("已用尽而目标未达成");
     expect(reason).not.toContain("没有可验证的产出，自动续跑只会白花钱");
     expect(userTurns(evts).filter((t) => t.type === "user_message" && t.origin?.kind === "goal").length).toBe(0);
-    expect(projectGoal(evts)?.paused).toContain("美元上限");
+    expect(projectGoal(evts)?.paused).toContain("美元上限 $0.0500");
     expect(projectGoal(evts)?.stopped).toBeNull();
   });
 

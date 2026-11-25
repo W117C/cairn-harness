@@ -110,7 +110,8 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     expect(first.ok, JSON.stringify(first)).toBe(true);
     const paused = await events();
     expect(paused.filter((e) => e.type === "goal_paused")).toHaveLength(1);
-    expect(projectGoal(paused)?.paused).toContain("目标漂移");
+    expect(projectGoal(paused)?.paused)
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
     expect(paused.some((e) => e.type === "tool_result" && e.callId === "drift-call" && e.blockedBy === "goal-drift")).toBe(true);
 
     expect((await handleGoalSet({ sessionId: "s-long", resume: true })).ok).toBe(true);
@@ -140,10 +141,12 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     const evts = await events();
     const stops = evts.filter((e) => e.type === "goal_stopped");
     expect(stops).toHaveLength(1);
-    expect(stops[0]?.type === "goal_stopped" && stops[0].reason).toContain("目标漂移");
+    expect(stops[0]?.type === "goal_stopped" && stops[0].reason)
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
     expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
     expect(evts.some((e) => e.type === "tool_result" && e.callId === "drift-call" && e.blockedBy === "goal-drift")).toBe(true);
-    expect(projectGoal(evts)?.stopped).toContain("目标漂移");
+    expect(projectGoal(evts)?.stopped)
+      .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已暂停，请确认是否调整目标");
   });
 
   it("513+ 事件压缩后，search_history 仍从完整来源视图命中首条旧事实", async () => {

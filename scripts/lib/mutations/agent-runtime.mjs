@@ -760,8 +760,8 @@ export const MUTATIONS = [
     src: "src/agent/session-provider.ts",
     test: "tests/session-prune-attachments.test.ts",
     desc: "生产组装退回只传 {events} ⇒ 附件恒空、打桩里那行路径指向空气（§7.4「存盘回取」两头断的正是这一格）",
-    apply: (s) => s.replace("const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId });", "const outcome = computePrune({ events });"),
-    expectFail: "①生产形状（组装点未传 workspace）：递诚实话，且不递任何模型用不了的路径",
+    apply: (s) => s.replace("const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId, workspace });", "const outcome = computePrune({ events });"),
+    expectFail: "①生产形状：附件在工作区内 ⇒ 相对路径可被 read_file 逐字取回",
   },
   {
     id: "prune-stub-hides-attachment-path",
@@ -941,9 +941,9 @@ export const MUTATIONS = [
     id: "goal-usd-cap-removed",
     src: "src/agent/goal.ts",
     test: "tests/goal-stop-decision.test.ts",
-    desc: "摘掉美元闸 ⇒ 用户设的钱上限只是装饰",
-    apply: (s) => s.replace("if (spec.maxUsd > 0 && spentUsd !== null && spentUsd >= spec.maxUsd) {", "if (false) {"),
-    expectFail: "美元闸：花到上限即停；**价格不可知时明写闸不生效**，只按轮次闸走",
+    desc: "摘掉达到美元上限的分支 ⇒ 用户设的钱上限只是装饰",
+    apply: (s) => s.replace("if (spentUsd !== null && spentUsd >= spec.maxUsd) {", "if (false) {"),
+    expectFail: "美元闸：花到上限即暂停；价格不可知时也暂停，轮次上限仍优先硬停",
   },
   {
     id: "goal-price-unknown-silent",
@@ -983,7 +983,7 @@ export const MUTATIONS = [
     test: "tests/goal-continue.test.ts",
     desc: "美元闸把 settings 里的**模型名**直接当价表键传（价表键是档位 id）⇒ 对产品里可选的每个模型都恒「价格不可知」，闸一次也没触发过；而判据侧单测全绿（它们直接注入 spentUsd）——#54 定名的那处实踩。09-24 反查随美元闸一起从 agent-runner 搬进 goalWindowSpend，针脚跟过去",
     apply: (s) => s.replace("price: priceForModel(sessionPriceModel)", "price: { model: sessionPriceModel }"),
-    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_stopped 点名美元上限（不被轮次/无产出理由顶包）",
+    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）",
   },
   {
     id: "goal-usd-window-axis",

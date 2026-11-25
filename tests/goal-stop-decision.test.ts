@@ -14,6 +14,7 @@ import {
   goalReminder,
   goalStopDecision,
   parseGoalSpec,
+  UNCALIBRATED_UPPER_BOUND_NOTE,
   type GoalDecisionInput,
   type GoalStop,
 } from "../src/agent/goal";
@@ -116,21 +117,28 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
   });
 
   it("美元闸：花到上限即暂停；价格不可知时也暂停，轮次上限仍优先硬停", () => {
-    expect(pauseReasonOf(decide({ spentUsd: 0.5 }))).toContain("美元上限");
-    expect(pauseReasonOf(decide({ spentUsd: null, turn: 2 }))).toContain("成本");
+    expect(pauseReasonOf(decide({ spentUsd: 0.5 })))
+      .toBe("美元上限 $0.5000 已达到（当前读数 $0.5000），自动续跑已暂停");
+    expect(pauseReasonOf(decide({ spentUsd: null, turn: 2 })))
+      .toBe("成本不完整：无法证明当前花费低于美元上限，自动续跑已暂停");
     // 反向对照：价格未知不等于没花钱，也不等于轮次闸跟着失效——到点照样停
     expect(decide({ spentUsd: null, turn: 8 }).kind).toBe("stop");
   });
 
   it("成本未知或有未入账 worker ⇒ pause，不把已知子集当完整预算", () => {
-    expect(pauseReasonOf(decide({ spentUsd: null }))).toContain("成本");
-    expect(pauseReasonOf(decide({ spentUsd: 0.02, costCompleteness: "unknown" }))).toContain("成本");
-    expect(pauseReasonOf(decide({ spentUsd: 0.02, unbookedWorkers: 1 }))).toContain("worker");
+    const unknownReason = "成本不完整：无法证明当前花费低于美元上限，自动续跑已暂停";
+    expect(pauseReasonOf(decide({ spentUsd: null }))).toBe(unknownReason);
+    expect(pauseReasonOf(decide({ spentUsd: 0.02, costCompleteness: "unknown" }))).toBe(unknownReason);
+    expect(pauseReasonOf(decide({ spentUsd: 0.02, unbookedWorkers: 1 })))
+      .toBe("尚有 1 个 worker 成本未入账，自动续跑已暂停");
   });
 
   it("已知/上界金额达到上限 ⇒ pause；上界低于上限可继续", () => {
-    expect(pauseReasonOf(decide({ spentUsd: 0.5 }))).toContain("美元上限");
-    expect(noteOf(decide({ spentUsd: 0.49, priceCalibrated: false, costCompleteness: "upper-bound" }))).toContain("上限");
+    expect(pauseReasonOf(decide({ spentUsd: 0.5 })))
+      .toBe("美元上限 $0.5000 已达到（当前读数 $0.5000），自动续跑已暂停");
+    const note = noteOf(decide({ spentUsd: 0.49, priceCalibrated: false, costCompleteness: "upper-bound" }));
+    expect(note).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
+    expect(note).toContain("不是实付");
   });
 
   it("done 与 maxUsd=0 的优先关系不变", () => {
