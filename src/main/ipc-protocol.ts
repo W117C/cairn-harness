@@ -174,8 +174,11 @@ export type { SearchProvider } from "../tools/web-search";
  *  v78 = 天气来源可插拔：`wallpaperWeatherNow` 返回当前解析出的天气（manual / file），
  *        file 源读外部 JSON（读不到回落手动档并说明）。
  *  v79 = 联网天气源（默认关）：`wallpaperWeatherFetch` 按设置里的 URL 取一次并解析；
- *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。 */
-export const IPC_PROTOCOL_VERSION = 81;
+ *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
+ *  v80 = IM 通道（飞书 / 邮件 / 企业微信 / 微信）的连接、审批与消息后端面。
+ *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
+ *  v82 = 团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）。 */
+export const IPC_PROTOCOL_VERSION = 82;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -204,7 +207,7 @@ export interface TeamRosterPayload {
   records: number;
 }
 
-/** 写一条成员档案（v59）：`remove` 为真时写墓碑（`removed=1`），不删历史。 */
+/** 写一条成员档案（v59/v82）：remove 写墓碑；restore 优先并轮换可信记忆世代，均不删历史。 */
 export interface TeamMemberInput {
   id: string;
   name?: string;
@@ -213,7 +216,7 @@ export interface TeamMemberInput {
   /** v61：记忆作用域（team / member / project）。 */
   memoryScope?: string;
   remove?: boolean;
-  /** 可信恢复动作：主进程写 removed=0 并生成新世代；渲染层不能提交世代。 */
+  /** v82 可信恢复动作：主进程写 removed=0 并生成新世代；渲染层不能提交世代。 */
   restore?: boolean;
 }
 
@@ -664,7 +667,8 @@ export interface AgentApi {
   onWallpaperActive(cb: (payload: WallpaperActivePayload) => void): () => void;
   /** v59：团队名单（成员档案＝投影；读的是团队事件日志，不是 JSON 配置文件）。 */
   teamRoster(): Promise<TeamRosterPayload>;
-  /** v59：写一条成员档案（新增/改档/删人都是同一条通道；删＝写墓碑，不删历史）。 */
+  /** v59：写一条成员档案（新增/改档/删人/恢复都是同一条通道；删＝写墓碑，不删历史）。
+   *  v82：restore 优先于 remove，由主进程写 removed=0 并轮换记忆世代；无新增通道。 */
   teamMemberSave(input: TeamMemberInput): Promise<{ ok: boolean; error?: string; roster?: TeamRosterPayload }>;
   /** v60：算一轮的发言秩序（发言权的第一个调用方；名单从团队事件日志读，UI 只渲染结果）。 */
   teamRoundPlan(input: TeamRoundInput): Promise<{ ok: boolean; error?: string; plan?: TeamRoundPlanPayload }>;

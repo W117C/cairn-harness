@@ -87,6 +87,7 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v58 → v59：壁纸系统暂停推送 + 团队名单/写入两条 invoke 通道。
     // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
     // v80 → v81：＋imLoginStart/imLoginWait（微信 iLink 扫码登录：出码/查状态）。
-    expect(IPC_PROTOCOL_VERSION).toBe(81);
+    // v81 → v82：TeamMemberInput 增 restore（可信恢复；无新 IPC 通道）。
+    expect(IPC_PROTOCOL_VERSION).toBe(82);
   });
 });

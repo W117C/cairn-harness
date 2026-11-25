@@ -12,7 +12,7 @@
 // 命名从本仓既有词长出来（spec §1 的对照表）：成员 / 档案 / 档位 / 团队档 / 能力。
 // 上游的 `roster` / `state.json` 这套名字在这里一个都不出现。
 import { AGENT_PERMISSION_MODES, type AgentPermissionMode } from "../../events/types";
-import { isValidMemberId, isValidMemoryGeneration } from "../memory/scope";
+import { isValidMemoryGeneration } from "../memory/scope";
 import { clampTier } from "../worker-report";
 
 /** 记忆作用域的三种取值（S1：扩展现有轴，不另造坐标系）。 */
@@ -63,7 +63,7 @@ export interface MemberRoster {
 
 /** 写侧 helper：把一组字段编成补丁键（值一律字符串；`capabilities` 用逗号分隔）。 */
 export function memberPatch(id: string, fields: Partial<Record<MemberField, string | readonly string[] | null>>): Record<string, string> {
-  if (!isValidMemberId(id)) throw new Error(`成员 id 不合法：${JSON.stringify(id)}（只收字母/数字/下划线/连字符，1-64 位）`);
+  if (!isMemberId(id)) throw new Error(`成员 id 不合法：${JSON.stringify(id)}（不许为空、不许含 '.' 或空白）`);
   const patch: Record<string, string> = {};
   for (const field of MEMBER_FIELDS) {
     if (!(field in fields)) continue;
@@ -72,6 +72,11 @@ export function memberPatch(id: string, fields: Partial<Record<MemberField, stri
     patch[`${MEMBER_KEY_PREFIX}${id}.${field}`] = Array.isArray(value) ? value.join(",") : String(value);
   }
   return patch;
+}
+
+/** Team-profile IDs keep their baseline contract; memory paths apply the stricter identity validator. */
+function isMemberId(id: string): boolean {
+  return id !== "" && !id.includes(".") && !/\s/u.test(id);
 }
 
 function isTier(value: string): value is AgentPermissionMode {
@@ -108,7 +113,7 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       const parsed = parseKey(key);
       if (parsed === null) continue; // 不是本模块的键，不当错
       const { id, field } = parsed;
-      if (!isValidMemberId(id)) {
+      if (!isMemberId(id)) {
         rejected.push({ at: record.at, id: null, error: `成员 id 不合法：${JSON.stringify(id)}` });
         continue;
       }
