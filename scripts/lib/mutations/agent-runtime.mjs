@@ -369,7 +369,10 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
     desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍）",
-    apply: (s) => s.replace("      if (e.agent_id === undefined) {", "      if (true) {"),
+    apply: (s) => s.replace(
+      "    if (e.type === \"usage\") {\n      if (e.agent_id === undefined) {\n        mainIn += e.inputTokens;",
+      "    if (e.type === \"usage\") {\n      if (true) {\n        mainIn += e.inputTokens;",
+    ),
     expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808",
   },
   {
@@ -1683,8 +1686,8 @@ export const MUTATIONS = [
     desc: "生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，" +
       "而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面",
     apply: (s) => s.replace(
-      "queryText: lastUserContent(events),",
-      "",
+      "            queryText: lastUserContent(events),\n            maxInputTokens: 128_000,",
+      "            maxInputTokens: 128_000,",
     ),
     expectFail: "会话把**整句问话**交给构建器，且与 mentioned 切片共用一个取料点",
   },

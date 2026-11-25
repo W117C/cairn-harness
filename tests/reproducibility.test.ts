@@ -43,10 +43,12 @@ describe("可复现性判据：纯函数", () => {
   });
 
   it("白名单只管登记过的前缀；别处的毫秒一律算泄漏", () => {
+    const debt = { id: "probe-prefix", pathPrefix: "registered.", paidWhen: "", why: "判据自证" };
     const f = classifyDivergence(diffJsonPaths(
-      { somewhereElse: "1790134752319" },
-      { somewhereElse: "1790134752987" },
-    ));
+      { registered: { at: "1790134752319" }, somewhereElse: "1790134752319" },
+      { registered: { at: "1790134752987" }, somewhereElse: "1790134752987" },
+    ), [debt]);
+    expect(f.absorbed).toEqual([debt.id]);
     expect(f.leaks.map((x) => x.path)).toEqual(["somewhereElse"]);
     expect(reproducibleVerdict(f).ok).toBe(false);
   });

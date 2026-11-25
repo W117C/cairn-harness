@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEventLog, type AgentEvent } from "../src/events";
 import { Orchestrator, scriptedWorkerModel } from "../src/agent/orchestrator";
 import { joinPriceNote, priceTagText, shapeJoinRows, spentUsdFor, type JoinInput, type JoinRow, type WorkerSpend } from "../src/agent/orchestrator-join";
-import { DEFAULT_MODEL_TABLE, findSpecByNameOrId } from "../src/providers/registry";
+import { DEFAULT_MODEL_TABLE, findSpecByNameOrId, withCustomProviders } from "../src/providers/registry";
+import type { DerivedCustomProvider } from "../src/providers/provider-config";
 import { glmDefaultModelName, streamGlm } from "../src/providers/glm";
 import { costUsd, priceOf } from "../src/routing/pricing";
 import type { ModelOutput } from "../src/providers";
@@ -107,6 +108,19 @@ describe("W3② 花费折算（priceOf/costUsd 是唯一价源）", () => {
     expect(got!.usd).toBeCloseTo(costUsd("glm-standard", usage), 6);
     expect(got!.usd).toBeGreaterThan(0);
     expect(got!.calibrated).toBe(priceOf("glm-standard").calibrated === true);
+
+    // 用户自带价来自 BYOK 配置，不是厂商实测 ⇒ 必须保留未标定态，不能写死 true。
+    const custom: DerivedCustomProvider = {
+      id: "calibration-probe", label: "calibration probe", protocol: "openai",
+      baseURL: "https://example.invalid/v1", apiKeyEnv: "CALIBRATION_PROBE_KEY", allowLocalEndpoint: false,
+      specs: [], prices: { "calibration-probe-chat": { inputPerMTok: 1, outputPerMTok: 2 } },
+      reasoning: {}, warnings: [],
+    };
+    withCustomProviders([custom], () => undefined, () => {
+      const uncalibrated = spentUsdFor({ model: "probe", priceId: "calibration-probe-chat" }, usage);
+      expect(uncalibrated?.usd).toBeCloseTo(costUsd("calibration-probe-chat", usage), 6);
+      expect(uncalibrated?.calibrated).toBe(false);
+    });
   });
 
   it("价格不可知（无档位 / 无 priceId）→ null，绝不返回 0", () => {

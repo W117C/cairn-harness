@@ -19,6 +19,7 @@ import { Orchestrator } from "../src/agent/orchestrator";
 import { bucketsSpendUsd, priceForModel } from "../src/agent/orchestrator-join";
 import type { ModelOutput } from "../src/providers";
 import type { WorkerModel } from "../src/agent/worker-model";
+import { costUsd } from "../src/routing/pricing";
 
 let work = "";
 let logPath = "";
@@ -34,11 +35,13 @@ afterEach(async () => {
 });
 
 /** 真付钱那条路的剧本：与 scriptedWorkerModel 同形，但**不带 scripted 自述标** ⇒ 有价。 */
-function realishModel(script: ModelOutput[]): WorkerModel {
+function realishModel(script: ModelOutput[], usageName = "glm-5.2"): WorkerModel {
   let cursor = 0;
-  return async function* () {
+  const model: WorkerModel = async function* () {
     while (cursor < script.length) yield script[cursor++] as ModelOutput;
   };
+  model.usageName = usageName;
+  return model;
 }
 
 function makeOrch(model: WorkerModel, budget: { maxUsd: number; pricePerMTok: number; priceModel: string }): {
@@ -82,11 +85,12 @@ describe("会话美元闸按每桶真实档位计价", () => {
   });
 
   it("反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦", async () => {
-    // 会话档=strong（贵），worker 实际跑 flash（便宜 40 倍）。上限 $0.5：真价 $0.0202 ⇒ 不该拦。
-    const { orch } = makeOrch(realishModel([HEAVY, REPORT]), { maxUsd: 0.5, pricePerMTok: 0, priceModel: "glm-5.2-pro" });
+    // 会话档=strong（贵），worker 实际跑 flash（便宜档）。上限 $0.5：只按 worker 自己那一档 ⇒ 不该拦。
+    const { orch } = makeOrch(realishModel([HEAVY, REPORT], "glm-5.3-flash"), { maxUsd: 0.5, pricePerMTok: 0, priceModel: "glm-5.3" });
     const first = await orch.spawn({ mode: "read", task: "轻活", model: "glm-5.3-flash" }, { callId: "c-1" });
     expect(first.ok, first.output).toBe(true);
     await settle(orch);
+    expect(orch.budgetEstimateUsd(), "worker 桶必须按自己的 flash 档计价，不能按会话 strong 档高估").toBeCloseTo(costUsd("glm-flash", HEAVY), 6);
     const second = await orch.spawn({ mode: "read", task: "再来一条轻活", model: "glm-5.3-flash" }, { callId: "c-2" });
     expect(second.ok, "worker 跑的是便宜档 ⇒ 不该被会话那一档的贵价顶死").toBe(true);
     await settle(orch);
