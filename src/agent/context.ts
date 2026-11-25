@@ -14,6 +14,7 @@ import { DELIVERY_GUARD_CALL_ID } from "./delivery-guard";
 import { acceptanceContractNote } from "./acceptance-contract";
 import { effectiveBoundary } from "../events/projection";
 import { hasWorkerId } from "./subflow";
+import { traceGoal } from "./goal-trace";
 
 /** OpenAI 兼容消息（投影产物；system 由调用方按需前置）。 */
 export interface ContextMessage {
@@ -304,6 +305,7 @@ export function createContextProjector(
   options: ContextProjectorOptions = {},
 ): ContextProjector {
   const excluded = excludedIds(events);
+  const goalWindowAt = traceGoal(events)?.at ?? -1;
   const useCallerNote = options.acceptanceNote !== undefined;
   const effectiveContract = useCallerNote
     ? null
@@ -435,6 +437,8 @@ export function createContextProjector(
       flushDeltas();
       reasoningByCall.clear();
     } else if (e.type === "goal_paused" || e.type === "goal_resumed") {
+      // 旧目标窗口的控制事实不注入新目标；模型改措辞不会移动 traceGoal 的窗口锚点。
+      if (goalWindowAt < 0 || i <= goalWindowAt) return;
       // 暂停/恢复是模型续跑时必须看见的控制事实：只留在 JSONL 里会让压缩后的下一轮
       // 看不到制动与恢复。暂停理由可能含模型正文片段，按投影出口纪律中和控制标签。
       flushDeltas();

@@ -257,8 +257,15 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
     if (e.type === "user_message") seeds.add(id); // 用户轮次全部受护（用户目标 + 中途补充）
     else if (e.type === "plan_proposed") lastPlanProposed = id;
     else if (e.type === "plan_approved") lastPlanApproved = id;
-    else if (e.type === "goal_set") lastGoalSet = id;
-    else if (e.type === "goal_stopped") lastGoalStopped = id;
+    else if (e.type === "goal_set") {
+      // 模型改措辞不开启新窗口；人工设定/改设才重置全部控制锚点。
+      if (e.set_by !== "model") {
+        lastGoalSet = id;
+        lastGoalStopped = -1;
+        lastGoalPaused = -1;
+        lastGoalResumed = -1;
+      }
+    } else if (e.type === "goal_stopped") lastGoalStopped = id;
     else if (e.type === "goal_paused") lastGoalPaused = id;
     else if (e.type === "goal_resumed") lastGoalResumed = id;
     else if (e.type === "todo_updated") lastTodoUpdated = id;

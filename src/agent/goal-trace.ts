@@ -75,7 +75,7 @@ function step(prev: GoalTrace | null, e: AgentEvent, index: number): GoalTrace |
 
 /** 全量重算，无中间状态：渲染层每个 goal 相关事件落地后重跑一次，杜绝"逐步累加"与"快照重算"
  *  两条路各数一遍的双算（replay/live 混流时最容易漏的那一类）。 */
-export function traceGoal(events: AgentEvent[]): GoalTrace | null {
+export function traceGoal(events: readonly AgentEvent[]): GoalTrace | null {
   let trace: GoalTrace | null = null;
   for (let i = 0; i < events.length; i++) trace = step(trace, events[i], i);
   return trace;

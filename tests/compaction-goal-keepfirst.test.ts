@@ -4,6 +4,7 @@
 // 必须与 plan 同一纪律，永不进压缩集、永不进摘要输入。
 import { describe, expect, it } from "vitest";
 import { numericCompactionIds, type AgentEvent } from "../src/events";
+import { projectContext } from "../src/agent/context";
 import {
   DEFAULT_COMPACTION_CONFIG,
   atomicUnits,
@@ -168,6 +169,48 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
     expect([...keep].sort((a, b) => a - b)).toEqual([1, 2, 6, 7]);
     expect(keep.has(3)).toBe(false);
     expect(keep.has(4)).toBe(false);
+  });
+
+  it("新的人工 goal_set 开启新窗口，旧暂停/恢复不再受护", () => {
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT), // 1
+      goalSet(), // 2（旧窗口）
+      goalPaused("OLD_WINDOW_PAUSE", 1), // 3
+      goalResumed(1), // 4
+      goalStopped(), // 5
+      say("旧窗口结束"), // 6
+      goalSet(), // 7（新窗口）
+      say("新窗口开始"), // 8
+    ];
+    const keep = keepFirstSet(events);
+    expect([...keep].sort((a, b) => a - b)).toEqual([1, 7]);
+    expect(keep.has(3)).toBe(false);
+    expect(keep.has(4)).toBe(false);
+  });
+
+  it("模型改措辞的 goal_set 不重置当前暂停/恢复锚点", () => {
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT), // 1
+      goalSet(), // 2
+      goalPaused(), // 3
+      goalResumed(), // 4
+      { ...goalSet(), set_by: "model", objective: "把失败测试修到绿" }, // 5
+    ];
+    expect([...keepFirstSet(events)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("上下文只投影当前 goal_set 窗口内的暂停/恢复", () => {
+    const events: AgentEvent[] = [
+      user(GOAL_TEXT),
+      goalSet(),
+      goalPaused("OLD_WINDOW_PAUSE", 1),
+      goalResumed(1),
+      goalSet(),
+      goalPaused("CURRENT_WINDOW_PAUSE", 1),
+    ];
+    const text = projectContext(events).map((m) => String(m.content ?? "")).join("\n");
+    expect(text).not.toContain("OLD_WINDOW_PAUSE");
+    expect(text).toContain("CURRENT_WINDOW_PAUSE");
   });
 
   it("worker 归因的暂停/恢复不得成为父会话 keep-first 锚点", () => {
