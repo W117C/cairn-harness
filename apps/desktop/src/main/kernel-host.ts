@@ -93,6 +93,8 @@ import { readSessionLogTail } from "../../../../src/main/session-log";
 import { createHash } from "node:crypto";
 import { OrchestrationService, type OrchestrationAddress, type OrchestrationSubmitRequest, type OrchestrationControlRequest, type OrchestrationResponse } from "../../../../src/main/orchestration-service";
 import { readTeamRecords, teamLogPath } from "./team-store";
+import { createMemoryAuthority } from "./memory-authority";
+import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "../../../../src/agent/memory/principal";
 import { projectMembers } from "../../../../src/agent/team/members";
 import { teamRoundArbiter } from "../../../../src/orchestration/round-arbiter";
 import { createWorkspaceOrchestrationBackend } from "../../../../src/main/orchestration-backend";
@@ -386,7 +388,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       console.warn(`[session-audit] ${id} ${method} 写入失败（主任务继续，审计未记录）:`, error instanceof Error ? error.message : String(error));
     }
   };
-  initMemoryHome(join(deps.userDataDir, "memory"));
+  const memoryHome = join(deps.userDataDir, "memory");
+  initMemoryHome(memoryHome);
+  const memoryAuthority = createMemoryAuthority({ teamLogPath: teamLogPath(deps.userDataDir), memoryHome });
   // settings 存储挂 userData（task-3-brief 把这一行记在 setSettingsHostDeps 名下——实测
   // settings-handlers 的存储走独立出口 initSettingsStore(filePath)，宿主依赖面另两个回调：
   // provider 判定与 run 同源（resolveProviderKind），并发上限变更转发调度器缓存（updateScheduleCap）。
@@ -634,7 +638,10 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         // 非会话模式：临时日志，无归属无漂移无可取消缝；plan 覆盖仍随请求透传。
         transientRuns++;
         try {
-          return await handleAgentRun(req, req.planRequired !== undefined ? { planRequired: req.planRequired } : {});
+          return await handleAgentRun(req, {
+            memoryPrincipal: anonymousMemoryPrincipal("session"), memoryAuthority,
+            ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
+          });
         } finally {
           transientRuns--;
         }
@@ -667,6 +674,21 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // 否则 core 已释放日志、旧 finally 仍在写 sidecar，可能把新 run 标成空闲。
       const existing = runControllers.get(sessionId);
       if (existing !== undefined) return { ok: false, accepted: false, error: existing.workspace === ws ? "session already running or being deleted" : OTHER_WORKSPACE_RUN };
+      // 身份只从原始会话日志的有效投影解析；ENOENT 才是新会话，其它读错一律拒绝。
+      let events: AgentEvent[];
+      try {
+        events = await readSessionEvents(root, sessionId);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        events = [];
+      }
+      let memoryPrincipal: MemoryPrincipal;
+      try {
+        memoryPrincipal = await memoryAuthority.resolveSession(events);
+      } catch (error) {
+        if (error instanceof MemoryIdentityError) return { ok: false, error: error.message };
+        throw error;
+      }
       const controller = new AbortController();
       runControllers.set(sessionId, { controller, workspace: ws });
       runStartedAt.set(sessionId, Date.now());
@@ -685,6 +707,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       try {
         const res = await handleAgentRun(req, {
           sessionId, logPath, workspace: runWs, signal: controller.signal, steering,
+          memoryPrincipal, memoryAuthority,
           ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
           onEvent: (event) => {
             // 只有本 run 真正接收了主面用户轮才记 active；请求校验/busy 拒绝没有这拍。

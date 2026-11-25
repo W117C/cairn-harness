@@ -7,7 +7,7 @@
 // 为什么用 `createEventLog` 而不是自己 `appendFile`：写入面已有一份——单一写者、未知事件类型
 // 当场拒、半行修复都在那里。团队日志没有理由再造第二套写盘语义。
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createEventLog, replay, type AgentEvent } from "../../../../src/events";
 import type { AgentPermissionMode } from "../../../../src/events/types";
@@ -36,6 +36,40 @@ export async function readTeamRecords(path: string): Promise<MemberPatchRecord[]
     if (patch === null || typeof patch !== "object") return;
     // 团队日志里现在有两族键：成员档案（member.*）与密钥授权（grant.*）。两族都要读，
     // 各自投影；不认识的键仍在各自投影里被点名为 rejected。
+    if (!Object.keys(patch).some((key) => key.startsWith(MEMBER_KEY_PREFIX) || key.startsWith(GRANT_KEY_PREFIX))) return;
+    out.push({ at: index + 1, patch });
+  });
+  return out;
+}
+
+/** 身份裁决用严格读：只有文件缺席是空名单；坏行与其它 IO 错误都必须上抛。 */
+export async function readTeamRecordsStrict(path: string): Promise<MemberPatchRecord[]> {
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const events: AgentEvent[] = [];
+  raw.split("\n").forEach((line, index) => {
+    if (line.trim() === "") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      throw new Error(`团队日志第 ${String(index + 1)} 行不是合法 JSON`);
+    }
+    if (parsed === null || typeof parsed !== "object" || typeof (parsed as { type?: unknown }).type !== "string") {
+      throw new Error(`团队日志第 ${String(index + 1)} 行不是事件记录`);
+    }
+    events.push(parsed as AgentEvent);
+  });
+  const out: MemberPatchRecord[] = [];
+  events.forEach((event, index) => {
+    if (event.type !== "session_meta_update") return;
+    const patch = event.patch;
+    if (patch === null || typeof patch !== "object") return;
     if (!Object.keys(patch).some((key) => key.startsWith(MEMBER_KEY_PREFIX) || key.startsWith(GRANT_KEY_PREFIX))) return;
     out.push({ at: index + 1, patch });
   });

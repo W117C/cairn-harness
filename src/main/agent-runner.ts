@@ -112,6 +112,7 @@ import { TOOLS, type Tool, type ToolResult } from "../tools";
 import { remember } from "../tools/remember";
 import type { ToolName } from "../tools/base";
 export { initMemoryHome } from "../agent/memory/store"; // shell 启动时注入 userData/memory
+import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
 import { runSessionEndDistill } from "../agent/memory/distill";
 import { AskGate } from "./ask-gate";
 import type { AskOutcomePayload, AskPayload, RunRequest } from "./ipc-protocol";
@@ -2000,6 +2001,10 @@ export interface RunOverrides
     Omit<ImpactOptions, "impactAnalysis"> {
   workspace?: string;
   logPath?: string;
+  /** 可信宿主解析的记忆身份；绝不从 RunRequest 读取，也不进入模型上下文。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
+  memoryAuthority?: MemoryAuthority;
   /** M1e：会话模式 —— run 追加到该会话（不 rm 日志），消息落该会话 JSONL。 */
   sessionId?: string;
   onAppend?: (e: AgentEvent) => void | (() => void);
