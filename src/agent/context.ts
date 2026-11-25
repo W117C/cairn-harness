@@ -434,6 +434,17 @@ export function createContextProjector(
     } else if (e.type === "usage") {
       flushDeltas();
       reasoningByCall.clear();
+    } else if (e.type === "goal_paused" || e.type === "goal_resumed") {
+      // 暂停/恢复是模型续跑时必须看见的控制事实：只留在 JSONL 里会让压缩后的下一轮
+      // 看不到制动与恢复。暂停理由可能含模型正文片段，按投影出口纪律中和控制标签。
+      flushDeltas();
+      reasoningByCall.clear();
+      msgs.push({
+        role: "user",
+        content: escapeControlTags(e.type === "goal_paused"
+          ? `[harness 目标控制] goal_paused：第 ${String(e.turn)} 轮已暂停。${e.reason}`
+          : `[harness 目标控制] goal_resumed：第 ${String(e.turn)} 轮已由用户恢复；目标、轮次、证据与成本窗口保持不变。`),
+      });
     }
   };
 
