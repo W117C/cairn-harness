@@ -1,4 +1,5 @@
 import { decayStrength } from "./strength";
+import { filterByScope } from "./scope.js";
 import {
   RECALL_EXCERPT_MAX_CHARS,
   RECALL_MAX_TOPICS,
@@ -98,15 +99,16 @@ export async function selectRecallHybrid(
   opts: HybridRecallOptions = {},
 ): Promise<HybridRecallOutcome> {
   const k = opts.k ?? RECALL_MAX_TOPICS;
+  const visible = filterByScope(candidates, opts.scopes);
   if (!opts.embedding) {
-    return { mode: "lexical", picks: selectRecall(query, candidates, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }) };
+    return { mode: "lexical", picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }) };
   }
-  if (k <= 0 || candidates.length === 0) return { mode: "hybrid", picks: [] };
+  if (k <= 0 || visible.length === 0) return { mode: "hybrid", picks: [] };
 
   const lexical = new Map(
-    scoreRecallCandidates(query, candidates).map((row) => [row.topic, row]),
+    scoreRecallCandidates(query, visible).map((row) => [row.topic, row]),
   );
-  const texts = [query, ...candidates.map(semanticText)];
+  const texts = [query, ...visible.map(semanticText)];
   let vectors: readonly (readonly number[])[];
   try {
     vectors = validateVectors(
@@ -117,13 +119,13 @@ export async function selectRecallHybrid(
     return {
       mode: "hybrid-fallback",
       reason: (error instanceof Error ? error.message : String(error)).slice(0, 300),
-      picks: selectRecall(query, candidates, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }),
+      picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }),
     };
   }
 
   const queryVector = vectors[0]!;
   const rows: Array<{ pick: RecallPick; effective: number }> = [];
-  candidates.forEach((candidate, index) => {
+  visible.forEach((candidate, index) => {
     if (candidate.body === null || candidate.body.trim() === "") return;
     const exact = lexical.get(candidate.topic);
     const lexicalScore = exact?.score ?? 0;

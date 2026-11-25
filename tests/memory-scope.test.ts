@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
+import { anonymousMemoryPrincipal } from "../src/agent/memory/principal";
 import { writeTopic } from "../src/agent/memory/store";
 
 const NOW = "2026-11-16T00:00:00.000Z";
@@ -53,6 +54,15 @@ describe("记忆作用域", () => {
     expect(selectRecall(query, candidates, { k: 3, scopes: [] })).toEqual([]);
   });
 
+  it("lexical 只遍历可见候选：隐藏行不能借用同名可见行的分数与正文", () => {
+    const query = "wallpaper contrast floor";
+    const visible = entry({ topic: "same-topic", scope: "team", body: "VISIBLE_BODY" });
+    const hidden = entry({ topic: "same-topic", scope: "member", body: "PRIVATE_BODY" });
+    const picks = selectRecall(query, [visible, hidden], { scopes: ["team"] });
+    expect(picks).toHaveLength(1);
+    expect(picks[0]?.excerpt).toBe("VISIBLE_BODY");
+  });
+
   it("混合召回（lexical 路径）把 scopes 透传下去", async () => {
     const outcome = await selectRecallHybrid("wallpaper contrast floor", candidates, { k: 3, scopes: ["member"] });
     expect(outcome.mode).toBe("lexical");
@@ -92,7 +102,7 @@ describe("运行身份 → 允许集", () => {
 });
 
 describe("作用域接进注入层（运行期过滤）", () => {
-  it("scopes=[project] ⇒ 全局层的条目不会被召回；不给 scopes ⇒ 两层的都能召回", async () => {
+  it("anonymous principal reads both layers; project-only principal excludes global recall", async () => {
     const root = await mkdtemp(join(tmpdir(), "cairn-memory-scope-"));
     try {
       const workspace = join(root, "ws");
@@ -103,12 +113,16 @@ describe("作用域接进注入层（运行期过滤）", () => {
       await writeTopic(projMemory, "proj-topic", "project", "wallpaper contrast floor is 4.5 to 1\nproject fact", NOW);
       await writeTopic(globalRoot, "glob-topic", "project", "wallpaper contrast floor measured on device\nglobal fact", NOW);
 
-      const both = await buildMemoryInjection({ workspace, globalRoot, queryText: "wallpaper contrast floor" });
+      const both = await buildMemoryInjection({
+        workspace, globalRoot, queryText: "wallpaper contrast floor",
+        principal: anonymousMemoryPrincipal("session"),
+      });
       expect(both.project).toContain("proj-topic");
       expect(both.global).toContain("glob-topic");
 
       const projectOnly = await buildMemoryInjection({
-        workspace, globalRoot, queryText: "wallpaper contrast floor", scopes: ["project"],
+        workspace, globalRoot, queryText: "wallpaper contrast floor",
+        principal: { kind: "anonymous", source: "session", scopes: ["project"] },
       });
       expect(projectOnly.project).toContain("proj-topic");
       expect(projectOnly.global ?? "").not.toContain("glob-topic");

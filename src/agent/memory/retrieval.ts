@@ -110,7 +110,7 @@ export function selectRecall(
   const strengthOf = (c: RecallInput): number =>
     c.stat === undefined ? 1 : decayStrength(c.stat.strength, c.stat.lastRetrieved, opts.nowISO ?? c.stat.lastRetrieved);
   const rows: { pick: RecallPick; eff: number }[] = [];
-  for (const c of candidates) {
+  for (const c of visible) {
     const s = scored.get(c.topic);
     if (s === undefined) continue;
     const dormant = c.stat?.dormant === true;
