@@ -704,6 +704,25 @@ export const MUTATIONS = [
     expectFail: "生产入口真的把 decision.hint 传进去（拆分后住 goal-handlers，仍只能钉这一行的形状）",
   },
   {
+    id: "goal-control-lock-allows-interleaving",
+    src: "src/main/goal-handlers.ts",
+    test: "tests/goal-control-serialization.test.ts",
+    desc: "同会话 goal 控制退回并发读校验写 ⇒ 后一次改设可插进前一次 append 之前，控制落到错误窗口",
+    apply: (s) => s.replace("  const next = previous.then(fn, fn);", "  const next = fn();"),
+    expectFail: "同一会话的 goal_set 读校验写在锁内串行，不能被并发替换插队",
+  },
+  {
+    id: "goal-drift-terminal-still-reflects-with-model",
+    src: "src/main/agent-runner.ts",
+    test: "tests/long-run-control.test.ts",
+    desc: "漂移暂停后仍把真实反思 provider 交给收尾进化 ⇒ 用户已经叫停，宿主却再发一次模型请求",
+    apply: (s) => s.replace(
+      "      ...(!intentionalDriftTerminal && reflectProviderFor !== undefined ? { reflectProviderFor } : {}),",
+      "      ...(reflectProviderFor !== undefined ? { reflectProviderFor } : {}),",
+    ),
+    expectFail: "漂移暂停后 handleAgentRun 全部 provider 流只剩主请求，本地进化证据仍保留",
+  },
+  {
     id: "runner-impact-hook-never-constructed",
     src: "src/main/agent-runner.ts",
     test: "tests/impact-runner-wiring.test.ts",
