@@ -25,7 +25,7 @@ const logHandleChain = new Map<string, Promise<FileHandle>>();
 /** Uncertain tails beyond this limit must remain untouched. */
 const TAIL_SCAN_CAP = 64 << 20;
 
-function isEventRecord(value: unknown): value is AgentEvent {
+export function isEventRecord(value: unknown): value is AgentEvent {
   return value !== null && typeof value === "object" && typeof (value as { type?: unknown }).type === "string";
 }
 

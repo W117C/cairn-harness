@@ -30,7 +30,7 @@ export { AGENT_PERMISSION_MODES, HARNESS_HOLD_PROSE_TOKEN, HARNESS_HOLD_REASONS,
 export type { EventLog, ForkResult } from "./log";
 export {
   closeAllEventLogs, createEventLog, forkSession, hasEventLogHandle, invalidateEventLogHandle,
-  mergeAssistantDeltas, replay, replayIncremental, resolveHandle,
+  isEventRecord, mergeAssistantDeltas, replay, replayIncremental, resolveHandle,
 } from "./log";
 // 脱敏原语（2026-10-20 抽出）：脱敏是**持久化边界**的职责（`./log` 的 append 自己擦），
 // 抽成独立模块是为了让 storage engine 不必依赖 agent 层。公开面照旧从这里走。

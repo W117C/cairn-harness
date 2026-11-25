@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createEventLog } from "../../../src/events";
+import { globalMemoryDir } from "../../../src/agent/memory/store";
+import { withMemberMemoryLock } from "../../../src/agent/memory/principal";
 import { handleAgentRun } from "../../../src/main/agent-runner";
 import { createSession } from "../../../src/main/sessions";
 import { createKernelHost, type KernelHost } from "../src/main/kernel-host";
@@ -14,11 +16,17 @@ import {
   readTeamRecordsStrict,
   teamLogPath,
 } from "../src/main/team-store";
+import * as teamStore from "../src/main/team-store";
 
 vi.mock("../../../src/main/agent-runner", async (original) => ({
   ...await original<typeof import("../../../src/main/agent-runner")>(),
   handleAgentRun: vi.fn(async () => ({ ok: true })),
 }));
+
+vi.mock("../src/main/team-store", async (original) => {
+  const actual = await original<typeof import("../src/main/team-store")>();
+  return { ...actual, readEventsStrict: vi.fn(actual.readEventsStrict) };
+});
 
 const roots: string[] = [];
 const hosts: KernelHost[] = [];
@@ -46,11 +54,12 @@ async function hostFixture() {
   await mkdir(workspace, { recursive: true });
   await mkdir(userData, { recursive: true });
   await writeFile(join(userData, "settings.json"), JSON.stringify({ provider: "demo", model: "" }));
+  const outbox: unknown[] = [];
   vi.mocked(handleAgentRun).mockReset();
   vi.mocked(handleAgentRun).mockResolvedValue({ ok: true });
-  const host = createKernelHost({ workspaces: [workspace], activeWorkspace: workspace, userDataDir: userData, outbox: () => undefined });
+  const host = createKernelHost({ workspaces: [workspace], activeWorkspace: workspace, userDataDir: userData, outbox: (_channel, payload) => outbox.push(payload) });
   hosts.push(host);
-  return { host, workspace, teamPath: teamLogPath(userData) };
+  return { host, root, workspace, teamPath: teamLogPath(userData), outbox };
 }
 
 async function sessionLog(workspace: string, id: string) {
@@ -124,6 +133,69 @@ describe("desktop memory authority", () => {
     const current = await authority.resolveSession(ownedBy("m1"));
     expect(current).toMatchObject({ kind: "member", memoryGeneration: restored["member.m1.memoryGeneration"] });
     await expect(authority.assertCurrent(current)).resolves.toBeUndefined();
+  });
+
+  test("a malformed removal cannot reactivate a removed member", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    const old = await authority.resolveSession(ownedBy("m1"));
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "remove" }));
+    await appendTeamPatch(path, { "member.m1.removed": "yes" });
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+    await expect(authority.assertCurrent(old)).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
+  test("incomplete name-only and generation-only patches cannot authorize a profile", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, { "member.m1.name": "M" });
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+    await rm(path);
+    const generation = "123e4567-e89b-42d3-a456-426614174000";
+    await appendTeamPatch(path, { "member.m1.memoryGeneration": generation });
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+    await rm(path);
+    await appendTeamPatch(path, { "member.m1.name": "M", "member.m1.role": "R" });
+    await expect(authority.resolveSession(ownedBy("m1"))).resolves.toMatchObject({
+      kind: "member", memberId: "m1", memoryGeneration: "legacy",
+    });
+  });
+
+  test("a malformed generation patch cannot preserve active authorization", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    const old = await authority.resolveSession(ownedBy("m1"));
+    await appendTeamPatch(path, { "member.m1.memoryGeneration": "not-a-generation" });
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+    await expect(authority.assertCurrent(old)).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
+  test.each(["member.m1.unknown", "member.m1.nested.field", "member.m1"])(
+    "malformed relevant key %s cannot preserve an older active profile",
+    async (key) => {
+      const { path, authority } = await fixture();
+      await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+      await appendTeamPatch(path, { [key]: "bad" });
+      await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+    },
+  );
+
+  test("assertCurrent validates runtime-bypassed principal shapes before roster lookup", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    const valid = await authority.resolveSession(ownedBy("m1"));
+    const malformed = [
+      null,
+      { ...valid, kind: "unknown" },
+      { ...valid, source: "renderer" },
+      { ...valid, memberId: "../m1" },
+      { ...valid, memoryGeneration: "not-a-generation" },
+      { kind: "anonymous", source: "renderer", scopes: ["project", "team"] },
+    ];
+    for (const principal of malformed) {
+      await expect(authority.assertCurrent(principal as never)).rejects.toMatchObject({ code: "invalid_principal" });
+    }
+    await expect(authority.assertCurrent({ kind: "member", source: "session", memberId: "missing", memoryGeneration: "legacy", scopes: [] } as never))
+      .rejects.toMatchObject({ code: "member_missing" });
   });
 
   test("missing, invalid, removed, and unreadable member identities fail closed", async () => {
@@ -219,6 +291,98 @@ describe("kernel-host trusted memory handoff", () => {
     expect(vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryPrincipal).toMatchObject({ kind: "anonymous", source: "session" });
   });
 
+  test("M2D_MEMORY_HOME is shared by host initialization, authority, and lifecycle locks", async () => {
+    const previous = process.env.M2D_MEMORY_HOME;
+    const overrideRoot = await mkdtemp(join(tmpdir(), "memory-home-override-"));
+    roots.push(overrideRoot);
+    const override = join(overrideRoot, "memory");
+    process.env.M2D_MEMORY_HOME = override;
+    let release: () => void = () => undefined;
+    try {
+      const { host } = await hostFixture();
+      expect(globalMemoryDir()).toBe(override);
+      await host.run({ message: "transient", mode: "default" });
+      const authority = vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryAuthority!;
+      let entered: () => void = () => undefined;
+      const holding = new Promise<void>((resolve) => { entered = resolve; });
+      const held = authority.withMemberLock("m1", async () => {
+        entered();
+        await new Promise<void>((resolve) => { release = resolve; });
+      });
+      await holding;
+      const lifecycle = withMemberMemoryLock(globalMemoryDir(), "m1", async () => undefined);
+      const outcome = await Promise.race([
+        lifecycle.then(() => "ran"),
+        new Promise<string>((resolve) => { setImmediate(() => resolve("blocked")); }),
+      ]);
+      expect(outcome).toBe("blocked");
+      release();
+      await Promise.all([held, lifecycle]);
+    } finally {
+      release();
+      if (previous === undefined) delete process.env.M2D_MEMORY_HOME;
+      else process.env.M2D_MEMORY_HOME = previous;
+    }
+  });
+
+  test("concurrent same-session calls reserve exactly one controller after identity resolution", async () => {
+    const { host, workspace, outbox } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "shared");
+    const releases: (() => void)[] = [];
+    let markStarted: () => void = () => undefined;
+    let markSecondHandle: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const secondHandle = new Promise<void>((resolve) => { markSecondHandle = resolve; });
+    vi.mocked(handleAgentRun).mockImplementation(async (req) => {
+      if (req.message === "second") markSecondHandle();
+      markStarted();
+      await new Promise<void>((resolve) => { releases.push(resolve); });
+      return { ok: true };
+    });
+    const actual = await vi.importActual<typeof import("../src/main/team-store")>("../src/main/team-store");
+    const readMock = vi.mocked(teamStore.readEventsStrict);
+    let reads = 0;
+    let releaseReads: () => void = () => undefined;
+    let releaseReadGate: () => void = () => undefined;
+    const bothReading = new Promise<void>((resolve) => { releaseReads = resolve; });
+    const readGate = new Promise<void>((resolve) => { releaseReadGate = resolve; });
+    readMock.mockImplementation(async (path) => {
+      const events = await actual.readEventsStrict(path);
+      reads += 1;
+      if (reads === 2) releaseReads();
+      await readGate;
+      return events;
+    });
+    const first = host.run({ message: "first", mode: "default", sessionId: "shared" });
+    const second = host.run({ message: "second", mode: "default", sessionId: "shared" });
+    try {
+      await bothReading;
+      releaseReadGate();
+      await started;
+      const outcome = await Promise.race([
+        second.then(() => "duplicate"),
+        secondHandle.then(() => "second-handle"),
+      ]);
+      expect(outcome).toBe("duplicate");
+      expect(handleAgentRun).toHaveBeenCalledTimes(1);
+      await expect(second).resolves.toMatchObject({ ok: false, error: "session already running or being deleted" });
+      expect(host.runningCount()).toBe(1);
+      const signal = vi.mocked(handleAgentRun).mock.calls[0]![1]!.signal;
+      await expect(host.cancel("shared")).resolves.toMatchObject({ ok: true });
+      expect(signal?.aborted).toBe(true);
+      releases.forEach((release) => { release(); });
+      await expect(first).resolves.toMatchObject({ ok: true, aborted: true });
+      expect(host.runningCount()).toBe(0);
+      const terminal = outbox.filter((event) => (event as { type?: unknown }).type === "agent_status");
+      expect(terminal).toHaveLength(1);
+    } finally {
+      releaseReadGate();
+      releases.forEach((release) => { release(); });
+      await Promise.allSettled([first, second]);
+      readMock.mockImplementation(actual.readEventsStrict);
+    }
+  });
+
   test("identity failures return before a run controller is registered", async () => {
     const { host, workspace, teamPath } = await hostFixture();
     await createSession(join(workspace, ".agent", "sessions"), "missing");
@@ -247,6 +411,28 @@ describe("kernel-host trusted memory handoff", () => {
     await mkdir(dirname(teamPath), { recursive: true });
     await writeFile(teamPath, "{bad\n", "utf8");
     await expect(host.run({ message: "run", mode: "default", sessionId: "owned" })).resolves.toMatchObject({ ok: false });
+    expect(handleAgentRun).not.toHaveBeenCalled();
+    expect(host.runningCount()).toBe(0);
+  });
+
+  test("a malformed tail-only session log rejects instead of becoming anonymous", async () => {
+    const { host, workspace } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "tail-only");
+    const { log, path } = await sessionLog(workspace, "tail-only");
+    await log.append({ type: "session_meta_update", patch: {} });
+    await writeFile(path, `${await readFile(path, "utf8")}{bad\n`, "utf8");
+    await expect(host.run({ message: "run", mode: "default", sessionId: "tail-only" })).rejects.toThrow();
+    expect(handleAgentRun).not.toHaveBeenCalled();
+    expect(host.runningCount()).toBe(0);
+  });
+
+  test("a valid-JSON non-event tail rejects instead of becoming anonymous", async () => {
+    const { host, workspace } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "non-event");
+    const { log, path } = await sessionLog(workspace, "non-event");
+    await log.append({ type: "session_meta_update", patch: {} });
+    await writeFile(path, `${await readFile(path, "utf8")}null\n`, "utf8");
+    await expect(host.run({ message: "run", mode: "default", sessionId: "non-event" })).rejects.toThrow();
     expect(handleAgentRun).not.toHaveBeenCalled();
     expect(host.runningCount()).toBe(0);
   });

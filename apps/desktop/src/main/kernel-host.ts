@@ -92,9 +92,10 @@ import { emptyUsageAnalytics, mergeUsageAnalytics, usageAnalyticsSnapshot } from
 import { readSessionLogTail } from "../../../../src/main/session-log";
 import { createHash } from "node:crypto";
 import { OrchestrationService, type OrchestrationAddress, type OrchestrationSubmitRequest, type OrchestrationControlRequest, type OrchestrationResponse } from "../../../../src/main/orchestration-service";
-import { readTeamRecords, teamLogPath } from "./team-store";
+import { readEventsStrict, readTeamRecords, teamLogPath } from "./team-store";
 import { createMemoryAuthority } from "./memory-authority";
 import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "../../../../src/agent/memory/principal";
+import { globalMemoryDir } from "../../../../src/agent/memory/store";
 import { projectMembers } from "../../../../src/agent/team/members";
 import { teamRoundArbiter } from "../../../../src/orchestration/round-arbiter";
 import { createWorkspaceOrchestrationBackend } from "../../../../src/main/orchestration-backend";
@@ -388,7 +389,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       console.warn(`[session-audit] ${id} ${method} 写入失败（主任务继续，审计未记录）:`, error instanceof Error ? error.message : String(error));
     }
   };
-  const memoryHome = join(deps.userDataDir, "memory");
+  // Resolve once: core lifecycle writes and this authority must use the same lock key,
+  // including the M2D_MEMORY_HOME override.
+  const memoryHome = globalMemoryDir();
   initMemoryHome(memoryHome);
   const memoryAuthority = createMemoryAuthority({ teamLogPath: teamLogPath(deps.userDataDir), memoryHome });
   // settings 存储挂 userData（task-3-brief 把这一行记在 setSettingsHostDeps 名下——实测
@@ -670,18 +673,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // ⇒ 权限表/记忆/配置/会话根仍是同一份（这正是「配置跨面共享」那一环，缺了隔离会话就成活孤岛）。
       const runWs = (await isSessionIsolated(ws, sessionId)) ? sessionWorktreePath(ws, sessionId) : ws;
       if (await externalDrift(logPath)) return { ok: false, accepted: false, error: DRIFT_ERROR };
-      // canonical controller 覆盖 run 与审计收束：旧 run 的 idle 尚未写完时不接受下一代。
-      // 否则 core 已释放日志、旧 finally 仍在写 sidecar，可能把新 run 标成空闲。
-      const existing = runControllers.get(sessionId);
-      if (existing !== undefined) return { ok: false, accepted: false, error: existing.workspace === ws ? "session already running or being deleted" : OTHER_WORKSPACE_RUN };
-      // 身份只从原始会话日志的有效投影解析；ENOENT 才是新会话，其它读错一律拒绝。
-      let events: AgentEvent[];
-      try {
-        events = await readSessionEvents(root, sessionId);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        events = [];
-      }
+      // 身份只从原始会话日志的有效投影解析；严格读只在 ENOENT 时返回空历史，
+      // 坏尾行与合法 JSON 非事件都不能被 replay 的降级容错折成 anonymous。
+      const events = await readEventsStrict(logPath);
       let memoryPrincipal: MemoryPrincipal;
       try {
         memoryPrincipal = await memoryAuthority.resolveSession(events);
@@ -689,7 +683,11 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         if (error instanceof MemoryIdentityError) return { ok: false, error: error.message };
         throw error;
       }
+      // Identity resolution performs async IO. Recheck and reserve only after it completes,
+      // with no await between the two, so concurrent callers cannot both become the owner.
       const controller = new AbortController();
+      const existing = runControllers.get(sessionId);
+      if (existing !== undefined) return { ok: false, accepted: false, error: existing.workspace === ws ? "session already running or being deleted" : OTHER_WORKSPACE_RUN };
       runControllers.set(sessionId, { controller, workspace: ws });
       runStartedAt.set(sessionId, Date.now());
       // 插话盒随 run 建：收件箱是 per-run 的（见上方 runSteering 处注释）。

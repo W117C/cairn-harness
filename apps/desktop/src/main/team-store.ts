@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createEventLog, replay, type AgentEvent } from "../../../../src/events";
+import { createEventLog, isEventRecord, replay, type AgentEvent } from "../../../../src/events";
 import type { AgentPermissionMode } from "../../../../src/events/types";
 import { MEMBER_FIELDS, MEMBER_KEY_PREFIX, memberPatch, projectMembers, type MemberField, type MemberPatchRecord, type MemberRoster } from "../../../../src/agent/team/members";
 import { withMemberMemoryLock } from "../../../../src/agent/memory/principal";
@@ -42,8 +42,8 @@ export async function readTeamRecords(path: string): Promise<MemberPatchRecord[]
   return out;
 }
 
-/** 身份裁决用严格读：只有文件缺席是空名单；坏行与其它 IO 错误都必须上抛。 */
-export async function readTeamRecordsStrict(path: string): Promise<MemberPatchRecord[]> {
+/** 身份裁决用严格事件读：只有文件缺席是空历史；每个非空行都必须是合法事件。 */
+export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
   let raw: string;
   try {
     raw = await readFile(path, "utf8");
@@ -58,13 +58,17 @@ export async function readTeamRecordsStrict(path: string): Promise<MemberPatchRe
     try {
       parsed = JSON.parse(line);
     } catch {
-      throw new Error(`团队日志第 ${String(index + 1)} 行不是合法 JSON`);
+      throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
     }
-    if (parsed === null || typeof parsed !== "object" || typeof (parsed as { type?: unknown }).type !== "string") {
-      throw new Error(`团队日志第 ${String(index + 1)} 行不是事件记录`);
-    }
-    events.push(parsed as AgentEvent);
+    if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
+    events.push(parsed);
   });
+  return events;
+}
+
+/** 身份裁决用严格团队读：只有文件缺席是空名单；坏行与其它 IO 错误都必须上抛。 */
+export async function readTeamRecordsStrict(path: string): Promise<MemberPatchRecord[]> {
+  const events = await readEventsStrict(path);
   const out: MemberPatchRecord[] = [];
   events.forEach((event, index) => {
     if (event.type !== "session_meta_update") return;
