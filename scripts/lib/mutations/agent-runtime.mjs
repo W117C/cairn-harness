@@ -1033,12 +1033,31 @@ export const MUTATIONS = [
     expectFail: "并且只授权目标范围：并不得被当成否定前缀",
   },
   {
+    id: "goal-drift-negation-connective-whitelist",
+    src: "src/agent/goal-drift.ts",
+    test: "tests/goal-drift.test.ts",
+    desc: "同子句否定判定退回有限连接词白名单 ⇒ 不要/不再/不用只被误读成范围授权，真实漂移被放过",
+    apply: (s) => s.replace(
+      "  return /(?:不|没|未(?!来)|无|别|勿|非)[^，,。；;！？!?\\n]{0,4}$/u.test(prefix);",
+      "  return /(?:不|没|未|无|别|勿|非)(?:能|可以|应该|应当|是|过|单|仅|只|得|准|许)*$/u.test(prefix);",
+    ),
+    expectFail: "否定只/仅不构成范围授权：目标不要只做导出",
+  },
+  {
+    id: "goal-drift-future-only-treated-as-negation",
+    src: "src/agent/goal-drift.ts",
+    test: "tests/goal-drift.test.ts",
+    desc: "未不再排除未来 ⇒ 未来只被误判成否定授权，真实用户授权失效",
+    apply: (s) => s.replace("未(?!来)", "未"),
+    expectFail: "未来只授权目标范围：远距离否定词不误伤",
+  },
+  {
     id: "goal-drift-negated-only-authorizes-scope",
     src: "src/agent/goal-drift.ts",
     test: "tests/goal-drift.test.ts",
-    desc: "否定前缀不再排除 ⇒ 不只/不仅/并非只/并不是只/不是仅/不单是只/不能只被误读成范围授权，真实漂移被放过",
+    desc: "否定前缀不再排除 ⇒ 十种紧邻否定构造被误读成范围授权，真实漂移被放过",
     apply: (s) => s.replace("      if (negatedOnlyAt(clause, m.index ?? 0)) continue;", "      if (false) continue;"),
-    expectFail: "否定只/仅不构成范围授权：七种紧邻构造都不得放过漂移",
+    expectFail: "否定只/仅不构成范围授权：目标不要只做导出",
   },
   {
     id: "goal-drift-drops-cross-run-authorization",

@@ -144,10 +144,10 @@ function userAuthorizedScopeChange(text: string): boolean {
     && /(改|换|调整|收窄|缩小|扩大|重新定义|只|仅|change|switch|narrow|expand|redefine|only)/iu.test(text);
 }
 
-/** 裸只/仅前的否定前缀（不只、不仅、并非只、并不是只、不能只……）不是范围授权。 */
+/** 只/仅前同一子句短前缀里的否定词不是范围授权；不列连接词，也不看裸「并」或「未来」的未。 */
 function negatedOnlyAt(clause: string, start: number): boolean {
   const prefix = clause.slice(0, start);
-  return /(?:不|没|未|无|别|勿|非)(?:能|可以|应该|应当|是|过|单|仅|只|得|准|许)*$/u.test(prefix);
+  return /(?:不|没|未(?!来)|无|别|勿|非)[^，,。；;！？!?\n]{0,4}$/u.test(prefix);
 }
 
 /** 从用户授权句里取出变更后的范围片段；操作数在子句边界停止，不能把「继续吧」混进范围。 */
