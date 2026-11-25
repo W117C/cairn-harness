@@ -77,10 +77,14 @@ describe("parseGoalSpec：入参收窄一律 fail-visible", () => {
     expect(parseGoalSpec({ objective: "x" }).spec?.maxTurns).toBe(GOAL_TURN_CAP_DEFAULT);
   });
 
-  it("负数/垃圾美元上限收成 0（= 闸关），但不许把缺省值反过来", () => {
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: -2 }).spec?.maxUsd).toBe(0);
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: "0.5" }).spec?.maxUsd).toBe(0);
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: Number.NaN }).spec?.maxUsd).toBe(0);
+  it("缺省或显式 0 关闭美元闸；非法美元上限整条拒收", () => {
+    expect(parseGoalSpec({ objective: "x", maxTurns: 3 }).spec?.maxUsd).toBe(0);
+    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: 0 }).spec?.maxUsd).toBe(0);
+    for (const maxUsd of [-2, "0.5", Number.NaN, Number.POSITIVE_INFINITY, null, true]) {
+      const r = parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd });
+      expect(r.spec, String(maxUsd)).toBeNull();
+      expect(r.errors.join("；")).toContain("maxUsd");
+    }
     expect(SPEC.maxUsd).toBeGreaterThan(0);
   });
 });

@@ -93,10 +93,12 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
   }
 
   let maxUsd = 0;
-  if (typeof raw.maxUsd === "number" && Number.isFinite(raw.maxUsd) && raw.maxUsd > 0) {
-    maxUsd = raw.maxUsd;
-  } else if (raw.maxUsd !== undefined && raw.maxUsd !== 0) {
-    clamped.push("美元上限无效（负数 / 非数字 / 非有限）⇒ 按 0 处理，即美元闸关（实得 " + String(raw.maxUsd) + "）");
+  if (raw.maxUsd !== undefined) {
+    if (typeof raw.maxUsd !== "number" || !Number.isFinite(raw.maxUsd) || raw.maxUsd < 0) {
+      errors.push("maxUsd 必须是有限非负数（0 表示关闭美元闸）");
+    } else {
+      maxUsd = raw.maxUsd;
+    }
   }
 
   if (errors.length > 0) return { spec: null, errors, clamped };

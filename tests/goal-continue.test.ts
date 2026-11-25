@@ -97,6 +97,15 @@ describe("goal 模式端到端（真入口，缺省零行为）", () => {
     expect(evts[0]?.type === "goal_set" && evts[0].max_turns).toBe(25);
   });
 
+  it("非法 maxUsd 在 handleGoalSet 入口被拒且不创建日志", async () => {
+    for (const maxUsd of [-1, "1", null]) {
+      const r = await handleGoalSet({ sessionId: "s-plain", objective: "改点东西", maxUsd });
+      expect(r.ok, String(maxUsd)).toBe(false);
+      expect(r.error).toContain("maxUsd");
+      await expect(access(logPath)).rejects.toThrow();
+    }
+  });
+
   it("无人值守 run 到点就停且不续跑（#53）：理由点名这条路，且**排在判据之前**", async () => {
     // 为什么这是一条真规则而不是保守：unattended 的审批一律 fail-closed 拒 ⇒ 这一轮写不了盘、
     // verify 必红，而判据对"证据 failed"是 continue ⇒ 定时任务会一路烧到轮次上限且不可能成功。
