@@ -124,8 +124,10 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
 export function goalStopDecision(input: GoalDecisionInput): GoalStop {
   const { turn, spec, spentUsd, evidence, wrote, truncated } = input;
   const priceCalibrated = input.priceCalibrated !== false;
-  const costCompleteness = input.costCompleteness
-    ?? (spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound");
+  // 调用方即使误报 complete，只要金额本身不可知就必须保守暂停；unknown 不是 $0。
+  const costCompleteness = spentUsd === null
+    ? "unknown"
+    : input.costCompleteness ?? (priceCalibrated ? "complete" : "upper-bound");
 
   if (evidence === "verified") return { kind: "done" };
 
@@ -146,7 +148,10 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
       return { kind: "pause", reason: `尚有 ${String(pending)} 个 worker 成本未入账，自动续跑已暂停` };
     }
     if (spentUsd !== null && spentUsd >= spec.maxUsd) {
-      return { kind: "pause", reason: `美元上限 ${usd(spec.maxUsd)} 已达到（当前读数 ${usd(spentUsd)}），自动续跑已暂停` };
+      const qualification = priceCalibrated && costCompleteness !== "upper-bound"
+        ? ""
+        : `，含${UNCALIBRATED_UPPER_BOUND_NOTE}，不是实付`;
+      return { kind: "pause", reason: `美元上限 ${usd(spec.maxUsd)} 已达到（当前读数 ${usd(spentUsd)}${qualification}），自动续跑已暂停` };
     }
   }
 
@@ -200,6 +205,7 @@ function budgetLine(
   costCompleteness: GoalCostCompleteness = spentUsd === null ? "unknown" : priceCalibrated ? "complete" : "upper-bound",
 ): string {
   if (spec.maxUsd <= 0) return "美元闸未设（只按轮次闸停）";
+  if (spentUsd === null) costCompleteness = "unknown";
   if (costCompleteness === "unknown") {
     if (spentUsd === null) return "已知花费未知，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
     return "已知花费 ≥ " + usd(spentUsd) + "，另有未知成本未计入，美元上限 " + usd(spec.maxUsd);
@@ -318,6 +324,8 @@ export function goalWindowSpend(
 ): GoalSpendReadout {
   let mainIn = 0;
   let mainOut = 0;
+  let mainUsageObserved = false;
+  let mainActivityObserved = false;
   let booked = 0;
   let costCompleteness: GoalCostCompleteness = "complete";
   const spawnedIds: string[] = [];
@@ -326,11 +334,17 @@ export function goalWindowSpend(
   for (const e of window) {
     if (e.type === "usage") {
       if (e.agent_id === undefined) {
+        mainUsageObserved = true;
         mainIn += e.inputTokens;
         mainOut += e.outputTokens;
       } else {
         usedWorkerIds.add(e.agent_id);
       }
+    } else if (e.agent_id === undefined && (
+      e.type === "assistant_delta" || e.type === "assistant_message"
+      || e.type === "tool_call" || e.type === "tool_result" || e.type === "turn_truncated"
+    )) {
+      mainActivityObserved = true;
     } else if (e.type === "agent_spawned") {
       spawnedIds.push(e.agent_id);
     } else if (e.type === "agent_result") {
@@ -353,6 +367,11 @@ export function goalWindowSpend(
     mainUsd = r === null ? null : r.usd;
     if (r === null) costCompleteness = "unknown";
     else if (!r.calibrated && costCompleteness !== "unknown") costCompleteness = "upper-bound";
+  }
+  // 有用量事件才有权宣称真零；模型已经活动过却完全缺 usage ⇒ 未知，不能报 complete $0。
+  if (mainActivityObserved && !mainUsageObserved) {
+    mainUsd = null;
+    costCompleteness = "unknown";
   }
   const unbookedWorkers = spawnedIds.filter((id) => !settledIds.has(id)).length;
   const priceCalibrated = costCompleteness === "complete";

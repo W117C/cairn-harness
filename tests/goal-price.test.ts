@@ -121,6 +121,26 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     expect(r.spentUsd).toBeCloseTo(0.1241067 + 0.0202, 6);
   });
 
+  it("主会话有活动但没有 usage ⇒ 成本未知，不把缺失读数记成完整 $0", () => {
+    const r = goalWindowSpend([{ type: "assistant_message", content: "已经处理完这一轮。" } as AgentEvent], "glm-5.2");
+    expect(r.spentUsd).toBeNull();
+    expect(r.costCompleteness).toBe("unknown");
+    expect(r.priceCalibrated).toBe(false);
+  });
+
+  it("显式 0/0 usage 是真零，不能与缺失 usage 混为一谈", () => {
+    const r = goalWindowSpend([mainUse(0, 0), { type: "assistant_message", content: "done" } as AgentEvent], "glm-5.2");
+    expect(r.spentUsd).toBe(0);
+    expect(r.costCompleteness).toBe("complete");
+    expect(r.priceCalibrated).toBe(true);
+  });
+
+  it("主会话缺 usage 但 worker 已入账 ⇒ 已知子集保留，整体仍为 unknown", () => {
+    const r = goalWindowSpend([{ type: "assistant_message", content: "done" } as AgentEvent, ...FLASH_WORKER], "glm-5.2");
+    expect(r.spentUsd).toBeCloseTo(0.0202, 6);
+    expect(r.costCompleteness).toBe("unknown");
+  });
+
   it("在途 worker（还没终态回执）⇒ 本拍不入账，但 unbookedWorkers 报出来，好让提醒块说「可能晚一步」", () => {
     const r = goalWindowSpend([spawned("w1", "glm-strong"), workerUse("w1", 100_000, 1_000)], "glm-5.3-flash");
     expect(r.spentUsd).toBe(0);
@@ -202,7 +222,7 @@ describe("价表标定态：占位价只当上界", () => {
     });
     expect(d.kind).toBe("pause");
     if (d.kind === "pause") {
-      expect(d.reason).toBe("美元上限 $0.0500 已达到（当前读数 $0.1200），自动续跑已暂停");
+      expect(d.reason).toBe("美元上限 $0.0500 已达到（当前读数 $0.1200，含未标定上界，不是实付），自动续跑已暂停");
     }
   });
 });

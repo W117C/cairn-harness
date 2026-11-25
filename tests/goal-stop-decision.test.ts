@@ -128,6 +128,7 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
   it("成本未知或有未入账 worker ⇒ pause，不把已知子集当完整预算", () => {
     const unknownReason = "成本不完整：无法证明当前花费低于美元上限，自动续跑已暂停";
     expect(pauseReasonOf(decide({ spentUsd: null }))).toBe(unknownReason);
+    expect(pauseReasonOf(decide({ spentUsd: null, costCompleteness: "complete" }))).toBe(unknownReason);
     expect(pauseReasonOf(decide({ spentUsd: 0.02, costCompleteness: "unknown" }))).toBe(unknownReason);
     expect(pauseReasonOf(decide({ spentUsd: 0.02, unbookedWorkers: 1 })))
       .toBe("尚有 1 个 worker 成本未入账，自动续跑已暂停");
