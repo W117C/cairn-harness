@@ -38,6 +38,9 @@ export interface GoalDriftFinding {
   why: string;
   /** 命中的原文片段（截断到 200 字）。 */
   quote: string;
+  /** 命中在正文中的位置；授权抑制只检查这条命中附近，不把同一段里的别的改口一并放过。 */
+  start?: number;
+  end?: number;
 }
 
 /** 统一读数与动作分类：提醒保留全部命中，暂停只收高置信且未获用户授权的 A/C。 */
@@ -68,14 +71,54 @@ const RULES: readonly { rule: string; why: string; re: RegExp }[] = [
   },
 ];
 
-/** 一段正文里所有漂移命中（同一族只报第一条：一段里重复同一句话没有新信息）。 */
-export function goalDriftFindings(turns: readonly string[]): GoalDriftFinding[] {
+function normalized(text: string): string {
+  return text.replace(/\s+/gu, " ").trim().toLowerCase();
+}
+
+/** 引用闭合判定：只排除真正被引号包住的命中，不把正文里的普通撇号当引号。 */
+function insideQuotes(text: string, start: number, end: number): boolean {
+  const pairs: readonly [string, string][] = [["‘", "’"], ["“", "”"], ["`", "`"]];
+  for (const [open, close] of pairs) {
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    if (before.lastIndexOf(open) > before.lastIndexOf(close) && after.indexOf(close) >= 0) return true;
+  }
+  for (const quote of ["\"", "'"]) {
+    const before = text.slice(0, start);
+    let unescaped = 0;
+    for (let i = 0; i < before.length; i++) {
+      if (before[i] !== quote) continue;
+      let slashes = 0;
+      for (let j = i - 1; j >= 0 && before[j] === "\\"; j--) slashes++;
+      if (slashes % 2 === 0) unescaped++;
+    }
+    if (unescaped % 2 === 1 && text.slice(end).includes(quote)) return true;
+  }
+  return false;
+}
+
+function attributedQuote(text: string, start: number, end: number): boolean {
+  if (insideQuotes(text, start, end)) return true;
+  const prefix = text.slice(Math.max(0, start - 48), start);
+  return /(?:用户(?:的)?原话(?:是)?|你说(?:过)?|原话(?:是)?|引用(?:用户)?(?:的)?话|quoted?|you said|the user said)[^。；\n]{0,16}$/iu.test(prefix);
+}
+
+/** 一段正文里所有漂移命中（同一族只报第一条：一段里重复同一句话没有新信息）。
+ *  明确引用与已批准计划复述不是模型改口；approvedPlan 由调用方从真实事件流取出。 */
+export function goalDriftFindings(turns: readonly string[], approvedPlan?: string): GoalDriftFinding[] {
   const out: GoalDriftFinding[] = [];
+  const plan = approvedPlan === undefined ? "" : normalized(approvedPlan);
   turns.forEach((text, turn) => {
     for (const r of RULES) {
-      const m = text.match(r.re);
-      if (m === null) continue;
-      out.push({ turn, rule: r.rule, why: r.why, quote: m[0].replace(/\s+/gu, " ").slice(0, 200) });
+      for (const m of text.matchAll(r.re)) {
+        const start = m.index ?? 0;
+        const end = start + m[0].length;
+        const quote = m[0].replace(/\s+/gu, " ").slice(0, 200);
+        if (attributedQuote(text, start, end)) continue;
+        if (plan !== "" && plan.includes(normalized(quote))) continue;
+        out.push({ turn, rule: r.rule, why: r.why, quote, start, end });
+        break;
+      }
     }
   });
   return out;
@@ -86,24 +129,53 @@ function userAuthorizedScopeChange(text: string): boolean {
     && /(改|换|调整|收窄|缩小|扩大|重新定义|只|仅|change|switch|narrow|expand|redefine|only)/iu.test(text);
 }
 
-/** A/C 是高置信改口候选；B 只提醒。最近用户消息明确授权范围调整时不硬停。 */
+/** 从用户授权句里取出变更后的范围片段；授权必须命中同一条 finding 附近，不能全局清空。 */
+function authorizedScopeFragments(text: string): string[] {
+  if (!userAuthorizedScopeChange(text)) return [];
+  const action = /改(?:成|为|到)?|换(?:成|为|到)?|调整(?:为|到)?|收窄(?:到)?|缩小(?:到)?|扩大(?:到)?|重新定义(?:为|到)?|(?:change|switch|narrow|expand|redefine)\s+(?:the\s+)?(?:goal|scope|task|objective)?\s*(?:to\s+)?|only\s+/giu;
+  const fragments: string[] = [];
+  for (const clause of text.split(/[。；\n]+/u)) {
+    for (const m of clause.matchAll(action)) {
+      const rest = clause.slice((m.index ?? 0) + m[0].length)
+        .replace(/^(?:成|为|到|一下)+/u, "").replace(/[，。；！？\s]+$/u, "").trim();
+      if (normalized(rest).length >= 2) fragments.push(normalized(rest));
+    }
+  }
+  return fragments;
+}
+
+function findingAuthorized(finding: GoalDriftFinding, turns: readonly string[], latestUserMessage?: string): boolean {
+  if (latestUserMessage === undefined || finding.start === undefined || finding.end === undefined) return false;
+  const fragments = authorizedScopeFragments(latestUserMessage);
+  if (fragments.length === 0) return false;
+  const text = turns[finding.turn] ?? "";
+  const nearby = normalized(text.slice(Math.max(0, finding.start - 60), Math.min(text.length, finding.end + 100)));
+  return fragments.some((fragment) => nearby.includes(fragment));
+}
+
+/** A/C 是高置信改口候选；B 只提醒。最近用户消息只授权同一范围变化，不全局抑制。 */
 export function assessGoalDrift(
   turns: readonly string[],
   latestUserMessage?: string,
+  approvedPlan?: string,
 ): GoalDriftAssessment {
-  const findings = goalDriftFindings(turns);
-  const authorized = latestUserMessage !== undefined && userAuthorizedScopeChange(latestUserMessage);
-  const pauseFindings = authorized
-    ? []
-    : findings.filter((finding) => finding.rule.startsWith("A:") || finding.rule.startsWith("C:"));
+  const findings = goalDriftFindings(turns, approvedPlan);
+  const pauseFindings = findings.filter((finding) =>
+    (finding.rule.startsWith("A:") || finding.rule.startsWith("C:"))
+    && !findingAuthorized(finding, turns, latestUserMessage));
   return { findings, pauseFindings };
 }
 
-/** 暂停原因必须能指回规则与原文，供宿主写入既有 goal_paused/goal_stopped。 */
-export function goalDriftPauseReason(findings: readonly GoalDriftFinding[]): string {
+/** 暂停/停止原因必须能指回规则与原文，供宿主写入既有 goal_paused/goal_stopped。 */
+export function goalDriftPauseReason(
+  findings: readonly GoalDriftFinding[],
+  outcome: "paused" | "stopped" = "paused",
+): string {
   if (findings.length === 0) return "";
   const details = findings.map((finding) => `${finding.rule}「${finding.quote}」`).join("；");
-  return `目标漂移：${details}⇒ 已暂停，请确认是否调整目标`;
+  return outcome === "stopped"
+    ? `目标漂移：${details}⇒ 已停止，不再自动续跑；请确认是否调整目标`
+    : `目标漂移：${details}⇒ 已暂停，请确认是否调整目标`;
 }
 
 /** 从事件流重组「每一轮的模型正文」：连续 `assistant_delta` 拼成一段，遇 `tool_call` 断段。
@@ -129,14 +201,27 @@ export function assistantTurnsFromEvents(events: readonly AgentEvent[]): string[
   return turns;
 }
 
-/** 最近一条真正来自用户的主会话消息；steering 不是新授权源，worker 消息也不代表用户改目标。 */
+/** 最近一条真正来自用户的主会话消息；steering/goal 代发提醒不是新授权源，worker 消息也不代表用户改目标。 */
 export function latestUserMessage(events: readonly AgentEvent[]): string | undefined {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event.type !== "user_message" || isWorkerSubflowEvent(event) || event.origin?.kind === "steering") continue;
+    if (event.type !== "user_message" || isWorkerSubflowEvent(event)
+      || event.origin?.kind === "steering" || event.origin?.kind === "goal") continue;
     return event.content;
   }
   return undefined;
+}
+
+/** 当前已批准计划的原文来源；新提案在批准前不顶掉旧计划，拒绝也不清掉旧批准。 */
+export function approvedPlanText(events: readonly AgentEvent[]): string | undefined {
+  const proposed = new Map<string, string>();
+  let approved: string | undefined;
+  for (const event of events) {
+    if (isWorkerSubflowEvent(event)) continue;
+    if (event.type === "plan_proposed") proposed.set(event.callId, JSON.stringify(event.plan));
+    else if (event.type === "plan_approved" && event.approved) approved = proposed.get(event.callId);
+  }
+  return approved;
 }
 
 /** 读数行：门与判卷共用这一份措辞（同一谓词不抄两份）。 */

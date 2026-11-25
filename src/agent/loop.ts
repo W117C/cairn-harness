@@ -8,7 +8,7 @@ import { SubmissionLedger, submissionRequestId } from "./submission-ledger";
 import type { LegacyNextProvider, ModelOutput, Provider } from "../providers";
 import { streamFromNextSource } from "../providers";
 import { failureDigest, repeatDigestNote, verifyOutcomeCause, type VerifyHook, type VerifyOutcome } from "./verify";
-import { assessGoalDrift, goalDriftPauseReason, latestUserMessage, type GoalDriftFinding } from "./goal-drift";
+import { approvedPlanText, assessGoalDrift, goalDriftPauseReason, latestUserMessage, type GoalDriftFinding } from "./goal-drift";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "./stuck";
 // M10②：无进展阶梯接进运行循环（此前 `no-progress.ts` 全树零生产消费者，只在门里跑）。
 // 取的全是纯判据：`no-progress.ts` 只做判断，出声与措辞在本文件（判据别抄第二份）。
@@ -648,7 +648,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       sawToolCall = true;
       // goal-drift：本轮正文里明说范围/目标变了 ⇒ 下一个工具执行前过高置信控制闸，
       // 未暂停时仍可给工具回执带一条 goal-drift 经验。每个命中只取一次（run 内去重）。
-      const assessment = assessGoalDrift([assistantTurnText], latestUserMessage(seen));
+      const assessment = assessGoalDrift([assistantTurnText], latestUserMessage(seen), approvedPlanText(seen));
       const findings = assessment.findings.filter((finding) => {
         const key = finding.rule + "\u0000" + finding.quote;
         if (driftNudged.has(key)) return false;

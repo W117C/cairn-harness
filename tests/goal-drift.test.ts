@@ -18,6 +18,7 @@ import {
   latestUserMessage,
   type GoalDriftFinding,
 } from "../src/agent/goal-drift";
+import { goalReminder } from "../src/agent/goal";
 
 describe("接线面：goal-drift 不是孤儿模块（2026-10-02 接进 runAgent 收束路径）", () => {
   // 动因：全树 import 扫描实测 `src/agent/goal-drift.ts` 在 `src/` 内**零消费者**，
@@ -117,14 +118,47 @@ it("A/C 高置信可暂停；B 只提醒；用户授权范围调整不暂停", (
   expect(assessGoalDrift(["继续修下一个失败测试。"]).pauseFindings).toEqual([]);
 });
 
-it("latestUserMessage 跳过 steering 与 worker，并继续向前找主会话消息", () => {
+it("latestUserMessage 跳过 steering、worker 与 goal 代发提醒，并继续向前找主会话消息", () => {
   const events: AgentEvent[] = [
     { type: "user_message", content: "把目标改成只做导出" },
     { type: "user_message", content: "先看看日志", origin: { kind: "steering", step: 2 } },
     { type: "user_message", content: "把范围扩大到全部模块", agent_id: "w1" } as AgentEvent,
+    { type: "user_message", content: goalReminder({ objective: "修绿", maxTurns: 8, maxUsd: 0 }, 2, 0, "absent"), origin: { kind: "goal", turn: 2, max_turns: 8 } },
   ];
   expect(latestUserMessage(events)).toBe("把目标改成只做导出");
   expect(latestUserMessage([events[1]])).toBeUndefined();
+  expect(latestUserMessage([events[3]])).toBeUndefined();
+});
+
+it("真实 goal 续跑提醒不授权漂移", () => {
+  const reminder = goalReminder({ objective: "修绿", maxTurns: 8, maxUsd: 0 }, 2, 0, "absent");
+  expect(assessGoalDrift(["其实我们要的是另一个目标。"], reminder).pauseFindings.map((f) => f.rule))
+    .toContain("C:goal-replacement");
+});
+
+it("用户授权只抑制同一范围变化，不全局清空漂移", () => {
+  const assessment = assessGoalDrift(
+    ["目标要改成只做导出。", "范围要扩大到全部模块。"],
+    "把目标改成只做导出",
+  );
+  expect(assessment.pauseFindings).toHaveLength(1);
+  expect(assessment.pauseFindings[0]).toMatchObject({ turn: 1, rule: "A:scope-noun-change" });
+});
+
+it("引用用户原话不是模型改口", () => {
+  const assessment = assessGoalDrift(["用户原话是‘其实我们要的是另一个目标’，我继续按原目标执行。"]);
+  expect(assessment.findings).toEqual([]);
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("复述已批准计划不是模型改口", () => {
+  const assessment = assessGoalDrift(
+    ["按已批准计划：其实我们要的是另一个目标，我继续执行。"],
+    undefined,
+    "其实我们要的是另一个目标",
+  );
+  expect(assessment.findings).toEqual([]);
+  expect(assessment.pauseFindings).toEqual([]);
 });
 
 it("goalDriftPauseReason 点名暂停规则与原文片段", () => {
@@ -135,6 +169,8 @@ it("goalDriftPauseReason 点名暂停规则与原文片段", () => {
     quote: "范围要改",
   }];
   expect(goalDriftPauseReason(findings)).toBe("目标漂移：A:scope-noun-change「范围要改」⇒ 已暂停，请确认是否调整目标");
+  expect(goalDriftPauseReason(findings, "stopped"))
+    .toBe("目标漂移：A:scope-noun-change「范围要改」⇒ 已停止，不再自动续跑；请确认是否调整目标");
 });
 
 const ROOT = process.cwd();

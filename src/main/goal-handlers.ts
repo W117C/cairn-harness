@@ -4,7 +4,7 @@
 // `setGoalHandlerDeps` 注入（同 settings-handlers 的 `setSettingsHostDeps` 形态）。
 import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin } from "../events";
 import { eventsForCurrentRun } from "../agent/delivery-guard";
-import { assessGoalDrift, assistantTurnsFromEvents, goalDriftPauseReason, latestUserMessage } from "../agent/goal-drift";
+import { approvedPlanText, assessGoalDrift, assistantTurnsFromEvents, goalDriftPauseReason, latestUserMessage } from "../agent/goal-drift";
 import { goalReminder, goalStopDecision, goalWindowSpend, parseGoalSpec, projectGoal, type GoalView } from "../agent/goal";
 import { scanStreamEvent } from "../agent/worker-projection";
 import type { MainModelSelection } from "./provider-runtime";
@@ -98,6 +98,7 @@ export async function goalNextTurn(args: {
   const drift = assessGoalDrift(
     assistantTurnsFromEvents(currentRun),
     latestUserMessage(currentRun),
+    approvedPlanText(currentRun),
   );
   if (drift.pauseFindings.length > 0) {
     await emitGoalEvent(args.logPath, args.sessionId, {
