@@ -253,6 +253,7 @@ setSessionAssemblyDeps({
   lastLogPath: () => lastLogPath,
   onEvent: (e, logPath) => hooks.onEvent?.(e, logPath),
   sandboxState: () => sandboxState,
+  memoryAuthority: () => recoveryMemoryAuthority,
   orchestratorExtras: (sandbox, runModel, trust, over) => orchestratorExtras(sandbox, runModel, trust, over),
 });
 
@@ -294,6 +295,12 @@ const appPlanGate = new PlanGate();
 // activeOrchestrator 在 runAgent 收束后**不清空**：worker 的审批应答/取消路由须在父 turn 结束后
 // 仍可达（§4.4.3 最大前车之鉴）；跨编排器路由走 orchestratorForAgent / orchestratorForApproval。
 let activeOrchestrator: Orchestrator | null = null;
+
+/** 宿主自有的恢复身份权威。只由桌面装配器注册；请求、模型与事件面均看不到它。 */
+let recoveryMemoryAuthority: MemoryAuthority | null = null;
+export function setRecoveryMemoryAuthority(authority: MemoryAuthority | null): void {
+  recoveryMemoryAuthority = authority;
+}
 
 // P3（审查）：交互 run 取消入口——控制器挂模块面，IPC agent:run-cancel 触达；信号沿 runLoop
 // 轮界/门等待/长驻工具透传（loop.ts）。unattended run 不经此通道（其取消归超时闸/门控）。

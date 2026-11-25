@@ -51,6 +51,7 @@ import {
   initSandbox,
   resolveProviderKind,
   setAppHooks,
+  setRecoveryMemoryAuthority,
   updateScheduleCap,
 } from "../../../../src/main/agent-runner";
 import {
@@ -394,6 +395,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   const memoryHome = globalMemoryDir();
   initMemoryHome(memoryHome);
   const memoryAuthority = createMemoryAuthority({ teamLogPath: teamLogPath(deps.userDataDir), memoryHome });
+  // 恢复发生在下一次新 run 之前，必须在宿主创建权威的同一刻注册，不能等某场 run 再带入。
+  setRecoveryMemoryAuthority(memoryAuthority);
   // settings 存储挂 userData（task-3-brief 把这一行记在 setSettingsHostDeps 名下——实测
   // settings-handlers 的存储走独立出口 initSettingsStore(filePath)，宿主依赖面另两个回调：
   // provider 判定与 run 同源（resolveProviderKind），并发上限变更转发调度器缓存（updateScheduleCap）。

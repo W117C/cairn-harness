@@ -54,6 +54,12 @@ import { globIntersects, semanticConflictsVia } from "./lease-conflicts";
 import { findToolCallEventId } from "./call-id-index";
 import { buildWorkerSystemMessages } from "./worker-prompt";
 import { buildWorkerToolTable } from "./worker-tool-table";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipal,
+  type MemoryPrincipal,
+} from "./memory/principal";
 
 // ---- 跨编排器路由（worker 与审批的生命周期长于父 turn）：agent_id / approval_id → 编排器 ----
 const agentOwners = new Map<string, Orchestrator>();
@@ -1269,8 +1275,19 @@ export class Orchestrator {
             + (err instanceof Error ? err.message : String(err)));
         }
       }
-      // 记忆注入恒读主 checkout（裁决 2）；`w.agentId` 决定记忆作用域（成员线程读三档）。
-      const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, w.agentId);
+      // 记忆注入恒读主 checkout（裁决 2）。agent_id 只作归因；成员前缀必须经宿主权威解析，
+      // 匿名 worker 则保持 anonymous worker，绝不从归因字符串扩大读取范围。
+      let principal: MemoryPrincipal;
+      if (w.agentId.startsWith("member:")) {
+        if (this.opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
+        principal = normalizeMemoryPrincipal(await this.opts.memoryAuthority.resolveAgent(w.agentId));
+      } else {
+        principal = normalizeMemoryPrincipal(anonymousMemoryPrincipal("worker"));
+      }
+      const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, {
+        principal,
+        ...(this.opts.memoryAuthority ? { authority: this.opts.memoryAuthority } : {}),
+      });
       const provider = createWorkerProvider({
         readEvents: () => w.events,
         system,
@@ -1316,6 +1333,8 @@ export class Orchestrator {
         tools: table,
         signal: w.controller.signal,
         agentId: w.agentId,
+        memoryPrincipal: principal,
+        ...(this.opts.memoryAuthority ? { memoryAuthority: this.opts.memoryAuthority } : {}),
         ...(workerHooks ? { hooks: workerHooks } : {}),
         ...(workerVerify
           ? {

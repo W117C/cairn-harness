@@ -13,17 +13,41 @@
 //
 // 反向一侧为什么只钉到纯函数：非只读那一支要真派 worker ⇒ 要模型 ⇒ 花真钱；
 // 本文件最后一格能便宜地跑，正是因为 read-only 的拒绝发生在任何模型调用**之前**。
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { recoveryParentMode } from "../src/agent/recovery";
+import {
+  anonymousMemoryPrincipal,
+  memberMemoryPrincipal,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../src/agent/memory/principal";
+import type { MemoryScopeName } from "../src/agent/memory/scope";
 import type { AgentEvent } from "../src/events";
 import { handleAgentRun, handleCardAction, initSettingsStore } from "../src/main/agent-runner";
 import { replay } from "../src/events";
 
+const { readEventsStrictMock } = vi.hoisted(() => ({ readEventsStrictMock: vi.fn() }));
+vi.mock("../src/events", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/events")>();
+  readEventsStrictMock.mockImplementation(actual.readEventsStrict);
+  return { ...actual, readEventsStrict: readEventsStrictMock };
+});
+
 const dirs: string[] = [];
+let resetRecoveryAuthority: ((authority: MemoryAuthority | null) => void) | undefined;
+let closeRecoveryLogs: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  resetRecoveryAuthority?.(null);
+  resetRecoveryAuthority = undefined;
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await closeRecoveryLogs?.();
+  closeRecoveryLogs = undefined;
+});
 afterAll(async () => {
   delete process.env.M3A_MAIN_SCRIPT;
   for (const d of dirs) await rm(d, { recursive: true, force: true }).catch(() => {});
@@ -40,6 +64,120 @@ const spawned = (permissionMode: string): AgentEvent =>
     type: "agent_spawned", agent_id: "a1", parent_event_id: 1, mode: "read", task: "t",
     max_turns: 8, permission_mode: permissionMode,
   }) as unknown as AgentEvent;
+
+/** Fresh module graph = restart: no active orchestrator, session, or lastLogPath survives. */
+async function freshRecovery(lines: string[], options: { createLog?: boolean } = {}) {
+  vi.resetModules();
+  readEventsStrictMock.mockClear();
+  const runner = await import("../src/main/agent-runner");
+  const assembly = await import("../src/main/session-assembly");
+  const settings = await import("../src/main/settings-handlers");
+  const sessionHandlers = await import("../src/main/session-handlers");
+  const sessions = await import("../src/main/sessions");
+  const events = await import("../src/events");
+  const home = await mkdtemp(join(tmpdir(), "rec-identity-home-"));
+  const workspace = await mkdtemp(join(tmpdir(), "rec-identity-ws-"));
+  dirs.push(home, workspace);
+  const sessionsDir = join(home, "sessions");
+  await mkdir(sessionsDir, { recursive: true });
+  sessionHandlers.initSessionsDir(sessionsDir);
+  settings.initSettingsStore(join(home, "settings.json"));
+  await writeFile(join(home, "settings.json"), JSON.stringify({ mode: "auto", currentSession: "s-identity" }), "utf8");
+  const logPath = sessions.pathOf(sessionsDir, "s-identity");
+  if (options.createLog !== false) {
+    await writeFile(logPath, lines.join("\n") + (lines.length > 0 ? "\n" : ""), "utf8");
+  }
+  resetRecoveryAuthority = (runner as unknown as {
+    setRecoveryMemoryAuthority?: (authority: MemoryAuthority | null) => void;
+  }).setRecoveryMemoryAuthority;
+  closeRecoveryLogs = events.closeAllEventLogs;
+  return { runner, assembly, logPath };
+}
+
+function recoveryAuthority(overrides: Partial<MemoryAuthority> = {}): MemoryAuthority {
+  return {
+    resolveSession: vi.fn(async () => anonymousMemoryPrincipal("session")),
+    resolveAgent: vi.fn(async () => memberMemoryPrincipal("m1", "11111111-1111-4111-8111-111111111111", "worker")),
+    assertCurrent: vi.fn(async () => {}),
+    withMemberLock: async (_id, fn) => fn(),
+    ...overrides,
+  };
+}
+
+describe("恢复路径的记忆身份与严格日志读取", () => {
+  it("member session patch without injected authority rejects instead of building anonymous recovery", async () => {
+    const { assembly } = await freshRecovery([
+      JSON.stringify({ type: "session_meta_update", patch: { member: "m1" } }),
+    ]);
+    await expect(assembly.ensureSessionOrchestrator()).rejects.toMatchObject({
+      name: "MemoryIdentityError", code: "invalid_principal",
+    });
+  });
+
+  it("malformed JSON tail rejects recovery instead of becoming empty history", async () => {
+    const { assembly } = await freshRecovery([
+      JSON.stringify({ type: "session_meta_update", patch: {} }),
+      '{"type":"user_mes',
+    ]);
+    await expect(assembly.ensureSessionOrchestrator()).rejects.toThrow("不是合法 JSON");
+  });
+
+  it("valid JSON that is not an event rejects recovery instead of becoming empty history", async () => {
+    const { assembly } = await freshRecovery([
+      JSON.stringify({ type: "session_meta_update", patch: {} }),
+      "42",
+    ]);
+    await expect(assembly.ensureSessionOrchestrator()).rejects.toThrow("不是事件记录");
+  });
+
+  it("absent session keeps the established null result", async () => {
+    const { assembly } = await freshRecovery([], { createLog: false });
+    await expect(assembly.ensureSessionOrchestrator()).resolves.toBeNull();
+  });
+
+  it("strictly reads once, reuses events for parent mode, and forwards the recovery authority", async () => {
+    const patch = { type: "session_meta_update", patch: { member: "m1" } };
+    const gate = gateResult("read-only");
+    const { assembly, logPath } = await freshRecovery([patch, gate].map((event) => JSON.stringify(event)));
+    expect(resetRecoveryAuthority).toBeTypeOf("function");
+    const callerScopes: MemoryScopeName[] = [];
+    const resolved: MemoryPrincipal = {
+      kind: "member", source: "session", memberId: "m1",
+      memoryGeneration: "11111111-1111-4111-8111-111111111111", scopes: callerScopes,
+    };
+    const resolveSession = vi.fn(async () => {
+      // A second read would now see corruption. Parent mode must use the first strict snapshot.
+      await writeFile(logPath, (await readFile(logPath, "utf8")) + '{"type":\n', "utf8");
+      return resolved;
+    });
+    const memoryAuthority = recoveryAuthority({ resolveSession });
+    resetRecoveryAuthority!(memoryAuthority);
+
+    const orch = await assembly.ensureSessionOrchestrator();
+    if (orch === null) throw new Error("member recovery unexpectedly returned null");
+
+    expect(resolveSession).toHaveBeenCalledTimes(1);
+    expect(resolveSession).toHaveBeenCalledWith([patch, gate]);
+    expect(readEventsStrictMock).toHaveBeenCalledTimes(1);
+    expect(readEventsStrictMock).toHaveBeenCalledWith(logPath);
+    expect(callerScopes).toEqual([]);
+    expect(Object.isFrozen(resolved)).toBe(false);
+    const write = await orch.spawn({ mode: "write", task: "write" }, {});
+    expect(write.ok).toBe(false);
+    expect(write.output).toContain("read-only");
+
+    vi.stubEnv("CAIRN_API_KEY", "test-only");
+    vi.stubEnv("CAIRN_ENDPOINT", "http://127.0.0.1:9/v1");
+    const read = await (orch as unknown as {
+      spawnInternal(args: { mode: "read"; task: string; member: string }, ctx: { callId: string }, task: string):
+        Promise<{ ok: boolean; output: string }>;
+    }).spawnInternal({ mode: "read", task: "read", member: "m1" }, { callId: "recovery-member" }, "read");
+    expect(read.ok, read.output).toBe(true);
+    await vi.waitFor(() => expect(memoryAuthority.resolveAgent).toHaveBeenCalledWith("member:m1"));
+    orch.cancelAll();
+    await orch.waitAll(10_000);
+  });
+});
 
 describe("recoveryParentMode：只采信这条会话历史上真用过的档位", () => {
   it("主会话判过一次 read-only 的门 ⇒ 采信它，不是设置盘的 auto", () => {

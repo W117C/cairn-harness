@@ -16,11 +16,16 @@ import { existsSync } from "node:fs";
 import { extractTaskPaths } from "../agent/evolve/task-context";
 import { affectedFilesOf, buildImpact } from "../agent/impact/index.js";
 import { scanStreamEvent } from "../agent/worker-projection";
-import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
+import {
+  MemoryIdentityError,
+  normalizeMemoryPrincipal,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../agent/memory/principal";
 import { Orchestrator, type OrchestratorOptions } from "../agent/orchestrator";
 import { recoveryParentMode } from "../agent/recovery";
 import type { VerifyTrustResolver } from "../agent/verify-trust";
-import { createEventLog, replay, type AgentEvent } from "../events";
+import { createEventLog, readEventsStrict, sessionMetaPatch, type AgentEvent } from "../events";
 import { loadWorkspacePermissionRules } from "../permissions";
 import { resolveSafeMode } from "./compact-and-report";
 import { experienceSignalNudge } from "./evolve/experience-nudge";
@@ -57,6 +62,8 @@ export interface SessionAssemblyDeps {
   onEvent: (e: AgentEvent, logPath?: string) => void;
   /** 沙箱自检结果（装配根的可变状态，活读）。 */
   sandboxState: () => SandboxStatus;
+  /** 宿主自有恢复权威；null = 非桌面/未接线，成员会话恢复必须 fail-closed。 */
+  memoryAuthority: () => MemoryAuthority | null;
   orchestratorExtras: OrchestratorExtras;
 }
 
@@ -105,7 +112,7 @@ export async function buildSessionOrchestrator(a: {
   emit: OrchestratorOptions["emit"];
   sandbox: SandboxStatus | null;
   rules: ReturnType<typeof loadWorkspacePermissionRules>;
-  /** 本 run 的受信主体与权威，随编排器一起持有；worker 解析仍由 Task 6 接线。 */
+  /** 本 run 的受信主体与权威，随编排器一起持有；worker 由权威按归因 id 解析。 */
   memoryPrincipal?: MemoryPrincipal;
   memoryAuthority?: MemoryAuthority;
   modelFor?: OrchestratorOptions["modelFor"];
@@ -216,17 +223,27 @@ export async function ensureSessionOrchestrator(): Promise<Orchestrator | null> 
 async function buildRecoveredOrchestrator(logPath: string): Promise<Orchestrator> {
   const log = createEventLog(logPath);
   const workspace = await currentWorkspace();
+  // 授权与权限恢复共用同一份严格快照：坏日志绝不降级成空历史，也不读两遍让身份与档位分叉。
+  const events = await readEventsStrict(logPath);
+  const memoryAuthority = D().memoryAuthority();
+  const memoryPrincipal = memoryAuthority === null
+    ? undefined
+    : normalizeMemoryPrincipal(await memoryAuthority.resolveSession(events));
+  if (memoryPrincipal === undefined && (sessionMetaPatch(events).member ?? "") !== "") {
+    throw new MemoryIdentityError("invalid_principal");
+  }
   const orch = await buildSessionOrchestrator({
     logPath,
     workspace,
-    parentMode: recoveryParentMode(await replay(logPath).catch(() => []), (await store().get()).mode),
+    parentMode: recoveryParentMode(events, (await store().get()).mode),
     emit: async (e: AgentEvent) => {
       await log.append(e);
       D().onEvent(e, logPath);
     },
     sandbox: D().sandboxState(),
     rules: loadWorkspacePermissionRules(workspace),
-  
+    ...(memoryPrincipal !== undefined ? { memoryPrincipal } : {}),
+    ...(memoryAuthority !== null ? { memoryAuthority } : {}),
   });
   D().setActiveOrchestrator(orch);
   return orch;
