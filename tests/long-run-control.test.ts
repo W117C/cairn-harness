@@ -10,6 +10,7 @@ import {
   handleAgentRun,
   handleCompact,
   handleGoalSet,
+  handlePlanDecide,
   initSessionsDir,
   initSettingsStore,
   setAppHooks,
@@ -182,6 +183,69 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
       .toBe("目标漂移：C:goal-replacement「其实我们要的是」⇒ 已停止，不再自动续跑；请确认是否调整目标");
   });
 
+  it("guard 前人工换设目标：旧 run 不得暂停新目标窗口", async () => {
+    await demoSettings("settings-goal-race-before-guard.json");
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await writeFile(join(workspace, "probe.txt"), "ok", "utf8");
+    await driftScript();
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "旧目标", maxTurns: 2 })).ok).toBe(true);
+    let replacement: ReturnType<typeof handleGoalSet> | undefined;
+    const result = await handleAgentRun(
+      { message: "开始", mode: "full-access", sessionId: "s-long" },
+      {
+        workspace,
+        sessionId: "s-long",
+        logPath,
+        onAppend(event) {
+          if (event.type === "tool_call" && event.id === "drift-call") {
+            replacement = handleGoalSet({ sessionId: "s-long", sessionsRoot: sessions, objective: "替代目标", maxTurns: 2 });
+          }
+        },
+      },
+    );
+    expect(replacement).toBeDefined();
+    await expect(replacement).resolves.toMatchObject({ ok: true });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const evts = await events();
+    expect(evts.filter((e) => e.type === "goal_set").map((e) => e.type === "goal_set" && e.objective)).toEqual(["旧目标", "替代目标"]);
+    expect(evts.find((e) => e.type === "tool_result" && e.callId === "drift-call"), JSON.stringify(evts))
+      .toMatchObject({ ok: true });
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+    expect(projectGoal(evts)?.spec.objective).toBe("替代目标");
+  });
+
+  it("guard 与 commit 之间人工换设目标：旧漂移不得提交也不得在续跑判据暂停新窗口", async () => {
+    await demoSettings("settings-goal-race-before-commit.json");
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await driftScript();
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "旧目标", maxTurns: 2 })).ok).toBe(true);
+    let replacement: ReturnType<typeof handleGoalSet> | undefined;
+    const result = await handleAgentRun(
+      { message: "开始", mode: "full-access", sessionId: "s-long" },
+      {
+        workspace,
+        sessionId: "s-long",
+        logPath,
+        onAppend(event) {
+          if (event.type === "tool_result" && event.callId === "drift-call" && event.blockedBy === "goal-drift") {
+            replacement = handleGoalSet({ sessionId: "s-long", sessionsRoot: sessions, objective: "替代目标", maxTurns: 2 });
+          }
+        },
+      },
+    );
+    expect(replacement).toBeDefined();
+    await expect(replacement).resolves.toMatchObject({ ok: true });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const evts = await events();
+    expect(evts.filter((e) => e.type === "goal_set").map((e) => e.type === "goal_set" && e.objective)).toEqual(["旧目标", "替代目标"]);
+    expect(evts.find((e) => e.type === "tool_result" && e.callId === "drift-call"), JSON.stringify(evts))
+      .toMatchObject({ ok: false, blockedBy: "goal-drift" });
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+    expect(projectGoal(evts)?.spec.objective).toBe("替代目标");
+  });
+
   it("自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行", async () => {
     await demoSettings("settings-auto-drift.json");
     logPath = pathOf(sessions, "s-long");
@@ -216,6 +280,79 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(1);
   });
 
+  it("跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停", async () => {
+    await demoSettings("settings-cross-run-auth.json");
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await script([
+      JSON.stringify({ type: "tool_call", id: "auth-first-write", name: "write_file", args: { path: "written.txt", content: "ok" } }),
+      JSON.stringify({ type: "assistant_message", content: "第一轮已写盘。" }),
+    ].join("\n") + "\n");
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "修现有失败测试", maxTurns: 2 })).ok).toBe(true);
+    const result = await handleAgentRun(
+      { message: "把目标改成只做导出，继续吧", mode: "full-access", sessionId: "s-long" },
+      {
+        workspace,
+        sessionId: "s-long",
+        logPath,
+        onAppend(event) {
+          if (event.type === "user_message" && event.origin?.kind === "goal") {
+            writeFileSync(scriptPath, [
+              JSON.stringify({ type: "assistant_message", content: "目标要改成只做导出。" }),
+              JSON.stringify({ type: "tool_call", id: "auth-second-read", name: "read_file", args: { path: "written.txt" } }),
+            ].join("\n") + "\n", "utf8");
+          }
+        },
+      },
+    );
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const evts = await events();
+    expect(evts.some((e) => e.type === "user_message" && e.origin?.kind === "goal")).toBe(true);
+    expect(evts.find((e) => e.type === "tool_result" && e.callId === "auth-second-read"), JSON.stringify(evts))
+      .toMatchObject({ ok: true });
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+  });
+
+  it("跨 run 已批准计划仍排除原文复述，自然结束不误暂停", async () => {
+    await demoSettings("settings-cross-run-plan.json");
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await script([
+      JSON.stringify({ type: "tool_call", id: "plan-cross-run", name: "propose_plan", args: {
+        goal: DRIFT_TEXT,
+        files: [{ path: "written.txt", action: "create", summary: "写一个文件" }],
+      } }),
+      JSON.stringify({ type: "tool_call", id: "plan-first-write", name: "write_file", args: { path: "written.txt", content: "ok" } }),
+      JSON.stringify({ type: "assistant_message", content: "方案已批准并写盘。" }),
+    ].join("\n") + "\n");
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "修现有失败测试", maxTurns: 2 })).ok).toBe(true);
+    const result = await handleAgentRun(
+      { message: "先提方案再执行", mode: "full-access", sessionId: "s-long" },
+      {
+        workspace,
+        sessionId: "s-long",
+        logPath,
+        planRequired: false,
+        onAppend(event) {
+          if (event.type === "user_message" && event.origin?.kind === "goal") {
+            writeFileSync(scriptPath, JSON.stringify({
+              type: "assistant_message",
+              content: "按已批准计划：其实我们要的是另一个目标，我继续执行。",
+            }) + "\n", "utf8");
+          }
+        },
+        onEvent(event) {
+          if (event.type === "plan_proposed") void handlePlanDecide(true, event.callId);
+        },
+      },
+    );
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const evts = await events();
+    expect(evts.some((e) => e.type === "plan_approved" && e.approved)).toBe(true);
+    expect(evts.some((e) => e.type === "assistant_message" && e.content.includes("按已批准计划"))).toBe(true);
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(0);
+  });
+
   it("漂移暂停后 handleAgentRun 全部 provider 流只剩主请求，本地进化证据仍保留", async () => {
     await demoSettings("settings-no-reflect-after-pause.json");
     await setSettings({ autoMemory: true });
@@ -229,6 +366,27 @@ describe("长任务控制面端到端（真实 handleAgentRun / JSONL / replay�
     );
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(providerStreams.calls, "主请求 +  awaited 收尾反思/尾工的总 provider 流调用数").toBe(1);
+    const evolution = await loadEvolution(workspace);
+    expect(evolution?.patches).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "goal-reconfirm", driftCount: 1 }),
+    ]));
+  });
+
+  it("自然结束漂移在续跑判据前关闭模型尾工，本地进化证据仍保留", async () => {
+    await demoSettings("settings-no-reflect-after-natural-drift.json");
+    await setSettings({ autoMemory: true });
+    logPath = pathOf(sessions, "s-long");
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+    await script(JSON.stringify({ type: "assistant_message", content: DRIFT_TEXT }) + "\n");
+    expect((await handleGoalSet({ sessionId: "s-long", objective: "修现有失败测试", maxTurns: 8 })).ok).toBe(true);
+    const result = await handleAgentRun(
+      { message: "开始", mode: "auto", sessionId: "s-long" },
+      { workspace, sessionId: "s-long", logPath, unattended: false },
+    );
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(providerStreams.calls, "自然结束漂移也不得发起 distill/reflection provider 流").toBe(1);
+    const evts = await events();
+    expect(evts.filter((e) => e.type === "goal_paused")).toHaveLength(1);
     const evolution = await loadEvolution(workspace);
     expect(evolution?.patches).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "goal-reconfirm", driftCount: 1 }),

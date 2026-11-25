@@ -5,8 +5,9 @@
 import { resolve } from "node:path";
 import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin } from "../events";
 import { eventsForCurrentRun } from "../agent/delivery-guard";
-import { approvedPlanText, assessGoalDrift, assistantTurnsFromEvents, goalDriftPauseReason, latestUserMessage } from "../agent/goal-drift";
+import { assessGoalDriftForRun, assistantTurnsFromEvents, goalDriftPauseReason } from "../agent/goal-drift";
 import { goalReminder, goalStopDecision, goalWindowSpend, parseGoalSpec, projectGoal, type GoalView } from "../agent/goal";
+import { traceGoal } from "../agent/goal-trace";
 import { scanStreamEvent } from "../agent/worker-projection";
 import type { MainModelSelection } from "./provider-runtime";
 import { pathOf } from "./sessions";
@@ -91,6 +92,8 @@ interface GoalNextTurnArgs {
   aborted: () => boolean;
   /** 本 run 的模型选择：美元闸的价键由它派生（与拨号同一个数，见 `budgetPriceKeyOf`）。 */
   runModel: MainModelSelection;
+  /** run 起点锚定的 goal_set 下标；换窗后旧 run 不得驱动新窗口的续跑判据。 */
+  expectedGoalWindowAt?: number | null;
 }
 
 export async function goalNextTurn(args: GoalNextTurnArgs): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
@@ -102,6 +105,7 @@ async function goalNextTurnLocked(args: GoalNextTurnArgs): Promise<{ message: st
   if (args.aborted()) return null; // 用户已经按停止：不再起新轮（取消是最高优先级，不是预算）
   const events = await replay(args.logPath);
   const view = projectGoal(events);
+  if (args.expectedGoalWindowAt !== undefined && traceGoal(events)?.at !== args.expectedGoalWindowAt) return null;
   // 没设目标 / 已停 / 已挂起 ⇒ 逐字零行为。挂起与停止在这里同罚（都不自动续跑），
   // 差别只在别处：停止是终态（用户再发一条也不复活），挂起可经 handleGoalSet 恢复。
   if (view === null || view.stopped !== null || view.paused !== null) return null;
@@ -122,11 +126,7 @@ async function goalNextTurnLocked(args: GoalNextTurnArgs): Promise<{ message: st
     return null;
   }
   const currentRun = eventsForCurrentRun(events);
-  const drift = assessGoalDrift(
-    assistantTurnsFromEvents(currentRun),
-    latestUserMessage(currentRun),
-    approvedPlanText(currentRun),
-  );
+  const drift = assessGoalDriftForRun(assistantTurnsFromEvents(currentRun), events);
   if (drift.pauseFindings.length > 0) {
     await emitGoalEvent(args.logPath, args.sessionId, {
       type: "goal_paused",

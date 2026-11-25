@@ -145,10 +145,46 @@ it("用户授权只抑制同一范围变化，不全局清空漂移", () => {
   expect(assessment.pauseFindings[0]).toMatchObject({ turn: 1, rule: "A:scope-noun-change" });
 });
 
+it("授权操作数在逗号处结束：继续吧不得混进导出范围", () => {
+  const assessment = assessGoalDrift(["目标要改成只做导出。"], "把目标改成只做导出，继续吧");
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("裸只授权目标范围：目标只做导出", () => {
+  const assessment = assessGoalDrift(["目标要改成只做导出。"], "目标只做导出");
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("裸仅授权目标范围：目标仅做导出", () => {
+  const assessment = assessGoalDrift(["目标要改成只做导出。"], "目标仅做导出");
+  expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("同句授权只抑制同范围 finding，不放过相邻的另一个目标替换", () => {
+  const assessment = assessGoalDrift(
+    ["目标要改成只做导出，其实我们要的是全部模块。"],
+    "把目标改成只做导出，继续吧",
+  );
+  expect(assessment.pauseFindings.map((finding) => finding.rule)).toEqual(["C:goal-replacement"]);
+});
+
 it("引用用户原话不是模型改口", () => {
   const assessment = assessGoalDrift(["用户原话是‘其实我们要的是另一个目标’，我继续按原目标执行。"]);
   expect(assessment.findings).toEqual([]);
   expect(assessment.pauseFindings).toEqual([]);
+});
+
+it("词内缩略号不是引号：We're / it's 不得吞掉真实改目标", () => {
+  const findings = goalDriftFindings(["We're going to change the goal because it's simpler."]);
+  expect(findings.map((finding) => finding.rule)).toContain("A:scope-noun-change");
+});
+
+it("双引号内的缩略号仍是引用：不得把 quoted drift 当成模型改口", () => {
+  expect(goalDriftFindings(['He said "we\'re going to change the goal" and left.'])).toEqual([]);
+});
+
+it("单引号内的缩略号仍是引用：开闭单引号按词边界识别", () => {
+  expect(goalDriftFindings(["He said 'we're going to change the goal' and left."])).toEqual([]);
 });
 
 it("复述已批准计划不是模型改口", () => {

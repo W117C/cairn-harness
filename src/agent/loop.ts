@@ -8,7 +8,7 @@ import { SubmissionLedger, submissionRequestId } from "./submission-ledger";
 import type { LegacyNextProvider, ModelOutput, Provider } from "../providers";
 import { streamFromNextSource } from "../providers";
 import { failureDigest, repeatDigestNote, verifyOutcomeCause, type VerifyHook, type VerifyOutcome } from "./verify";
-import { approvedPlanText, assessGoalDrift, goalDriftPauseReason, latestUserMessage, type GoalDriftFinding } from "./goal-drift";
+import { assessGoalDriftForRun, goalDriftPauseReason, type GoalDriftFinding } from "./goal-drift";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "./stuck";
 // M10②：无进展阶梯接进运行循环（此前 `no-progress.ts` 全树零生产消费者，只在门里跑）。
 // 取的全是纯判据：`no-progress.ts` 只做判断，出声与措辞在本文件（判据别抄第二份）。
@@ -114,6 +114,8 @@ export interface LoopOptions {
    *  与 allowedTools 的区别是**时机**：那张表在 run 开始前定死，而 skill 是 run 中途被模型
    *  点起来的——静态白名单盖不住「后半程才该摘」的那一半。缺省 undefined = 零行为。 */
   skillDenial?: (tool: string) => string | null;
+  /** run 起点前的完整会话历史；只用于授权/已批准计划元数据，不作为本轮漂移正文。 */
+  goalSessionEvents?: readonly AgentEvent[];
   /** 高置信目标漂移控制闸：结构性拒绝之后、工具执行之前回调，非 null 表示决定暂停/停止。
    *  本回调只决策不落流；宿主随后在 commitGoalDriftControl 里写控制事件。 */
   goalDriftGuard?: (findings: readonly GoalDriftFinding[]) => Promise<"paused" | "stopped" | null>;
@@ -652,7 +654,10 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       sawToolCall = true;
       // goal-drift：本轮正文里明说范围/目标变了 ⇒ 下一个工具执行前过高置信控制闸，
       // 未暂停时仍可给工具回执带一条 goal-drift 经验。每个命中只取一次（run 内去重）。
-      const assessment = assessGoalDrift([assistantTurnText], latestUserMessage(seen), approvedPlanText(seen));
+      const assessment = assessGoalDriftForRun(
+        [assistantTurnText],
+        [...(opts.goalSessionEvents ?? []), ...seen],
+      );
       const findings = assessment.findings.filter((finding) => {
         const key = finding.rule + "\u0000" + finding.quote;
         if (driftNudged.has(key)) return false;

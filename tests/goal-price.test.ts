@@ -135,6 +135,16 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     expect(r.priceCalibrated).toBe(true);
   });
 
+  it("agent_id 为空串仍算主会话：正用量必须入账，不能报完整 $0", () => {
+    const r = goalWindowSpend([
+      { type: "assistant_message", content: "done", agent_id: "" } as AgentEvent,
+      { type: "usage", agent_id: "", inputTokens: 100_000, outputTokens: 1_000 } as AgentEvent,
+    ], "glm-5.2");
+    expect(r.spentUsd).toBeCloseTo(0.1241067, 6);
+    expect(r.costCompleteness).toBe("complete");
+    expect(r.priceCalibrated).toBe(true);
+  });
+
   it("主会话缺 usage 但 worker 已入账 ⇒ 已知子集保留，整体仍为 unknown", () => {
     const r = goalWindowSpend([{ type: "assistant_message", content: "done" } as AgentEvent, ...FLASH_WORKER], "glm-5.2");
     expect(r.spentUsd).toBeCloseTo(0.0202, 6);

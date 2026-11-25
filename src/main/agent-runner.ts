@@ -57,7 +57,7 @@ import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
 import { GOAL_TURN_CAP_MAX, projectGoal } from "../agent/goal";
 import { traceGoal } from "../agent/goal-trace";
-import { goalDriftPauseReason, type GoalDriftFinding } from "../agent/goal-drift";
+import { assessGoalDriftForRun, assistantTurnsFromEvents, goalDriftPauseReason, type GoalDriftFinding } from "../agent/goal-drift";
 // 收束后的三支观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
 // `./post-run-readings.ts`：判据仍住在各自的纯模块（goal-drift / cost-per-progress / evolution），
 // 那边只做「读事件流 → 问它 → 印一行」，不新增事件类型。
@@ -979,6 +979,10 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   /** goal 模式的自动续跑轮：在场 = 这条 user_message 由 harness 代发，origin 落流可审计。
    *  缺省不进 origin 字段 ⇒ 事件字节与从前逐字相同。 */
   goalTurn?: GoalTurnOrigin;
+  /** run 起点前的完整会话历史；仅供漂移授权/计划元数据取料，不重复投进模型上下文。 */
+  goalSessionEvents?: readonly AgentEvent[];
+  /** run 起点锚定的 goal_set 下标；null = 起点没有目标。旧 run 不得控制后来换设的窗口。 */
+  goalWindowAt?: number | null;
   /** M4a 超时闸一：取消信号（loop 轮界收束，§4.4.8 AbortController 同族）。 */
   signal?: AbortSignal;
   /** C1: opt-in main-run write/edit + configured lint; never forwarded to workers. */
@@ -1259,11 +1263,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   let reflectProviderFor: ((instruction: string) => Provider) | undefined;
   // 漂移一旦决定暂停/停止，后续只保留本地读数，不再发起模型驱动的反思或会话尾沉淀。
   let intentionalDriftTerminal = false;
-  let driftGoalWindowAt: number | null = null;
+  let runGoalWindowAt: number | null = opts.goalWindowAt === undefined ? null : opts.goalWindowAt;
+  let runGoalSessionEvents = opts.goalSessionEvents;
   try {
     // 上一场（同日志）的尾工（收尾沉淀）若还在写，先在已占位状态下等它让位收束再动笔——同一份 JSONL 不并发写。
     // 绝不 reject（见 awaitSessionTailWork），且放在 try 内保证任何后续分支必经 finally 解锁。
     await awaitSessionTailWork(opts.logPath);
+    // 直接调用 runAgent 的旧入口没有宿主快照：在同一位置补一份 run 起点锚点。
+    if (opts.goalWindowAt === undefined || runGoalSessionEvents === undefined) {
+      const startEvents = opts.sessionId ? await replay(opts.logPath).catch(() => [] as AgentEvent[]) : [];
+      if (opts.goalWindowAt === undefined) runGoalWindowAt = traceGoal(startEvents)?.at ?? null;
+      if (runGoalSessionEvents === undefined) runGoalSessionEvents = startEvents;
+    }
     // M1e 会话模式：sessionId 在场 = 会话列表里的既有会话，append（JSONL 即会话，重放无损）；
     // 无 sessionId = 旧行为（每轮新日志，e2e/ipc-check 等脚本路径字节不变）。
     if (!opts.sessionId) await rm(opts.logPath, { force: true });
@@ -1677,6 +1688,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     tools,
       workspace: opts.workspace,
       ...(opts.sessionId !== undefined ? { sessionLogPath: opts.logPath } : {}),
+      ...(runGoalSessionEvents !== undefined ? { goalSessionEvents: runGoalSessionEvents } : {}),
       // 除完全允许档外仍冻结 auto：loop 这一层只当方案门守卫（ask 一律拒绝，真实档位门在 gatedTool）。
       // full-access 必须把档位传下来：checkPermission 从 2026-11-03 起对该档跳过方案门，
       // 传 auto 会让「完全允许」在未批 plan 时被 loop 提前拒掉（门说放行、执行层却没跑到）。
@@ -1693,16 +1705,13 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           const current = await replay(opts.logPath);
           const trace = traceGoal(current);
           const view = projectGoal(current);
-          if (view === null || view.stopped !== null || view.paused !== null) {
-            driftGoalWindowAt = null;
-            return null;
-          }
-          driftGoalWindowAt = trace?.at ?? null;
+          if (runGoalWindowAt === null || trace?.at !== runGoalWindowAt
+            || view === null || view.stopped !== null || view.paused !== null) return null;
           return opts.unattended === true || opts.noAnswerer === true ? "stopped" : "paused";
         }),
       commitGoalDriftControl: async (outcome: "paused" | "stopped", findings: readonly GoalDriftFinding[]) =>
         await withGoalControlLock(opts.logPath, async () => {
-          const expectedWindow = driftGoalWindowAt;
+          const expectedWindow = runGoalWindowAt;
           const current = await replay(opts.logPath);
           const trace = traceGoal(current);
           const view = projectGoal(current);
@@ -1757,6 +1766,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           ...(opts.sessionId === undefined ? {} : { sessionId: opts.sessionId }),
         }),
     );
+    // 自然结束的高置信漂移要等 goalNextTurn 才落暂停，但模型尾工不能因此先跑一轮。
+    // 这里只预告同一终态语义（不写控制事件）：关闭 distill/reflection，本地读数仍在 finally 后照常产出。
+    if (!intentionalDriftTerminal && opts.sessionId !== undefined) {
+      const current = await replay(opts.logPath);
+      const view = projectGoal(current);
+      if (runGoalWindowAt !== null && traceGoal(current)?.at === runGoalWindowAt
+        && view !== null && view.stopped === null && view.paused === null) {
+        const currentRun = eventsForCurrentRun(current);
+        const drift = assessGoalDriftForRun(assistantTurnsFromEvents(currentRun), current);
+        if (drift.pauseFindings.length > 0) intentionalDriftTerminal = true;
+      }
+    }
     // M2e：Stop（一轮 agent 收束）——fire-and-forget，失败只告警。
     // exit 2 的「再多要一轮」语义未裁，所以回执整体丢弃（任务 #32）；SessionEnd 不在这儿，
     // 见 finally：会话终止含异常/中断路径，挂在 try 尾上就等于「崩了的会话没有收尾钩子」。
@@ -2256,6 +2277,8 @@ async function runValidatedRequest(
     let message = req.message;
     let goalTurn: GoalTurnOrigin | undefined;
     for (let guard = 0; guard < hardCap; guard++) {
+      const goalSessionEvents = sessionMode ? await replay(logPath).catch(() => [] as AgentEvent[]) : [];
+      const goalWindowAt = traceGoal(goalSessionEvents)?.at ?? null;
       await runAgent({
         // M2e：M0B_WORKSPACE 工作区覆盖（M2B_MAP_WORKSPACE 同族演示通道，env 门控缺省零行为）——
         // 面板截图/演示指向带 .agent/plugins 的临时工作区，验收与生产路径不变。
@@ -2268,6 +2291,8 @@ async function runValidatedRequest(
         // Overrides serve trusted hosts; every caller's validated request can override the default.
         planRequired: over.planRequired ?? req.planRequired ?? (await store().get()).planRequiredByDefault,
         ...(goalTurn ? { goalTurn } : {}),
+        goalSessionEvents,
+        goalWindowAt,
         logPath,
         modelSelection,
         ...(over.automationTools === false ? { automationTools: false as const } : {}),
@@ -2331,7 +2356,7 @@ async function runValidatedRequest(
         askGate: over.unattended || over.noAnswerer === true ? unattendedAskGate : appAskGate,
         sandbox: sandboxState,
       });
-      const next = await goalNextTurn({ logPath, sessionId, unattended: over.unattended === true || over.noAnswerer === true, aborted: () => over.signal?.aborted === true, runModel: modelSelection });
+      const next = await goalNextTurn({ logPath, sessionId, unattended: over.unattended === true || over.noAnswerer === true, aborted: () => over.signal?.aborted === true, runModel: modelSelection, expectedGoalWindowAt: goalWindowAt });
       if (next === null) return { ok: true, ...(attachmentCount > 0 ? { attachmentCount } : {}) };
       message = next.message;
       goalTurn = next.origin;

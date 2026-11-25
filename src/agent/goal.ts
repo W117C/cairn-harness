@@ -333,7 +333,7 @@ export function goalWindowSpend(
   const usedWorkerIds = new Set<string>();
   for (const e of window) {
     if (e.type === "usage") {
-      if (e.agent_id === undefined) {
+      if (!hasWorkerAttribution(e)) {
         mainUsageObserved = true;
         mainIn += e.inputTokens;
         mainOut += e.outputTokens;

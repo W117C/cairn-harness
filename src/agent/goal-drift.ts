@@ -75,6 +75,22 @@ function normalized(text: string): string {
   return text.replace(/\s+/gu, " ").trim().toLowerCase();
 }
 
+/** 直引号必须是词边界；We're / it's 这类词内缩略号没有开闭引号语义。 */
+function isQuoteBoundary(text: string, index: number, quote: string): boolean {
+  if (text[index] !== quote) return false;
+  if (quote !== "'") return true;
+  const before = text[index - 1] ?? "";
+  const after = text[index + 1] ?? "";
+  const word = /[\p{L}\p{N}_]/u;
+  return !(word.test(before) && word.test(after));
+}
+
+function isEscapedQuote(text: string, index: number): boolean {
+  let slashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i--) slashes++;
+  return slashes % 2 === 1;
+}
+
 /** 引用闭合判定：只排除真正被引号包住的命中，不把正文里的普通撇号当引号。 */
 function insideQuotes(text: string, start: number, end: number): boolean {
   const pairs: readonly [string, string][] = [["‘", "’"], ["“", "”"], ["`", "`"]];
@@ -84,15 +100,14 @@ function insideQuotes(text: string, start: number, end: number): boolean {
     if (before.lastIndexOf(open) > before.lastIndexOf(close) && after.indexOf(close) >= 0) return true;
   }
   for (const quote of ["\"", "'"]) {
-    const before = text.slice(0, start);
     let unescaped = 0;
-    for (let i = 0; i < before.length; i++) {
-      if (before[i] !== quote) continue;
-      let slashes = 0;
-      for (let j = i - 1; j >= 0 && before[j] === "\\"; j--) slashes++;
-      if (slashes % 2 === 0) unescaped++;
+    for (let i = 0; i < start; i++) {
+      if (isQuoteBoundary(text, i, quote) && !isEscapedQuote(text, i)) unescaped++;
     }
-    if (unescaped % 2 === 1 && text.slice(end).includes(quote)) return true;
+    if (unescaped % 2 === 0) continue;
+    for (let i = end; i < text.length; i++) {
+      if (isQuoteBoundary(text, i, quote) && !isEscapedQuote(text, i)) return true;
+    }
   }
   return false;
 }
@@ -129,19 +144,31 @@ function userAuthorizedScopeChange(text: string): boolean {
     && /(改|换|调整|收窄|缩小|扩大|重新定义|只|仅|change|switch|narrow|expand|redefine|only)/iu.test(text);
 }
 
-/** 从用户授权句里取出变更后的范围片段；授权必须命中同一条 finding 附近，不能全局清空。 */
+/** 从用户授权句里取出变更后的范围片段；操作数在子句边界停止，不能把「继续吧」混进范围。 */
 function authorizedScopeFragments(text: string): string[] {
   if (!userAuthorizedScopeChange(text)) return [];
-  const action = /改(?:成|为|到)?|换(?:成|为|到)?|调整(?:为|到)?|收窄(?:到)?|缩小(?:到)?|扩大(?:到)?|重新定义(?:为|到)?|(?:change|switch|narrow|expand|redefine)\s+(?:the\s+)?(?:goal|scope|task|objective)?\s*(?:to\s+)?|only\s+/giu;
+  const action = /改(?:成|为|到)?|换(?:成|为|到)?|调整(?:为|到)?|收窄(?:到)?|缩小(?:到)?|扩大(?:到)?|重新定义(?:为|到)?|(?:change|switch|narrow|expand|redefine)\s+(?:the\s+)?(?:goal|scope|task|objective)?\s*(?:to\s+)?|(?:只|仅)(?:需要)?|only\s+/giu;
   const fragments: string[] = [];
-  for (const clause of text.split(/[。；\n]+/u)) {
+  for (const clause of text.split(/[，,。；;！？!?\n]+/u)) {
     for (const m of clause.matchAll(action)) {
       const rest = clause.slice((m.index ?? 0) + m[0].length)
-        .replace(/^(?:成|为|到|一下)+/u, "").replace(/[，。；！？\s]+$/u, "").trim();
+        .replace(/^[：:\s]+/u, "").replace(/^(?:成|为|到|一下)+/u, "").trim();
       if (normalized(rest).length >= 2) fragments.push(normalized(rest));
     }
   }
   return fragments;
+}
+
+/** finding 所在子句；分隔符若落在 finding 内部不算边界，保留完整操作数。 */
+function findingScopeText(text: string, start: number, end: number): string {
+  const separators = "，,。；;！？!?\n";
+  let from = 0;
+  for (let i = 0; i < start; i++) if (separators.includes(text[i]!)) from = i + 1;
+  let to = text.length;
+  for (let i = end; i < text.length; i++) {
+    if (separators.includes(text[i]!)) { to = i; break; }
+  }
+  return normalized(text.slice(from, to));
 }
 
 function findingAuthorized(finding: GoalDriftFinding, turns: readonly string[], latestUserMessage?: string): boolean {
@@ -149,8 +176,8 @@ function findingAuthorized(finding: GoalDriftFinding, turns: readonly string[], 
   const fragments = authorizedScopeFragments(latestUserMessage);
   if (fragments.length === 0) return false;
   const text = turns[finding.turn] ?? "";
-  const nearby = normalized(text.slice(Math.max(0, finding.start - 60), Math.min(text.length, finding.end + 100)));
-  return fragments.some((fragment) => nearby.includes(fragment));
+  const scope = findingScopeText(text, finding.start, finding.end);
+  return fragments.some((fragment) => scope.includes(fragment));
 }
 
 /** A/C 是高置信改口候选；B 只提醒。最近用户消息只授权同一范围变化，不全局抑制。 */
@@ -222,6 +249,14 @@ export function approvedPlanText(events: readonly AgentEvent[]): string | undefi
     else if (event.type === "plan_approved" && event.approved) approved = plansByCall.get(event.callId);
   }
   return approved;
+}
+
+/** 漂移正文只来自本轮；用户授权与已批准计划元数据来自完整会话历史。 */
+export function assessGoalDriftForRun(
+  turns: readonly string[],
+  sessionEvents: readonly AgentEvent[],
+): GoalDriftAssessment {
+  return assessGoalDrift(turns, latestUserMessage(sessionEvents), approvedPlanText(sessionEvents));
 }
 
 /** 读数行：门与判卷共用这一份措辞（同一谓词不抄两份）。 */
