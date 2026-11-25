@@ -2,6 +2,7 @@
 // agent-runner.ts 搬来本轻模块，装配根按原路径继续导出，调用方零改动。
 // 本模块不反向依赖装配根：它需要装配根的两处活状态（事件推送、价键派生），由装配根启动时
 // `setGoalHandlerDeps` 注入（同 settings-handlers 的 `setSettingsHostDeps` 形态）。
+import { resolve } from "node:path";
 import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin } from "../events";
 import { eventsForCurrentRun } from "../agent/delivery-guard";
 import { approvedPlanText, assessGoalDrift, assistantTurnsFromEvents, goalDriftPauseReason, latestUserMessage } from "../agent/goal-drift";
@@ -29,6 +30,21 @@ function D(): GoalHandlerDeps {
   return deps;
 }
 
+/** 同一会话的 goal 读校验写必须串行：run 内漂移、跨轮成本闸与 IPC 改设共用这把锁。
+ *  键用规范化日志路径；链失败不阻塞后继，完成后回收，避免会话 map 无界增长。 */
+const goalControlChains = new Map<string, Promise<void>>();
+export function withGoalControlLock<T>(logPath: string, fn: () => Promise<T>): Promise<T> {
+  const key = resolve(logPath);
+  const previous = goalControlChains.get(key) ?? Promise.resolve();
+  const next = previous.then(fn, fn);
+  const tail = next.then(() => undefined, () => undefined);
+  goalControlChains.set(key, tail);
+  void tail.then(() => {
+    if (goalControlChains.get(key) === tail) goalControlChains.delete(key);
+  });
+  return next;
+}
+
 /** goal 事件的唯一出口：落流 + 推事件（带 session_id）。
  *  为什么必须有这个 helper：渲染层按 `e.session_id !== real.id` 把不可归因的事件丢掉，
  *  所以少了这个标记就是「JSONL 里有、live 界面上没有」——用户看不见"为什么不跑了"，
@@ -46,6 +62,10 @@ export async function emitGoalEvent(logPath: string, sessionId: string | undefin
  *  实际那条 run 已经死了（把没发生的事报成在发生，与「不可知不许当免费」同一条纪律）。
  *  停没停一律现读投影（与被量的对象同一个函数），不在这里另算一份「我觉得它停了」。 */
 export async function emitGoalStoppedOnThrow(logPath: string, sessionId: string | undefined, err: unknown): Promise<void> {
+  await withGoalControlLock(logPath, () => emitGoalStoppedOnThrowLocked(logPath, sessionId, err));
+}
+
+async function emitGoalStoppedOnThrowLocked(logPath: string, sessionId: string | undefined, err: unknown): Promise<void> {
   // 会话日志一行都没落过 ⇒ replay 会 ENOENT。那是「这一场没有目标」，不是文件错误（同 handleGoalSet 的口径）。
   const events = await replay(logPath).catch((e: unknown) => {
     if ((e as NodeJS.ErrnoException)?.code === "ENOENT") return [] as AgentEvent[];
@@ -63,7 +83,7 @@ export async function emitGoalStoppedOnThrow(logPath: string, sessionId: string 
 
 /** goal 模式：一次 run 收束后问判据「还要不要再跑一轮」。返回 null = 不再续（没设目标 / 已停 / 被取消）。
  *  停止理由一律落 `goal_stopped` 上屏——「为什么不跑了」必须是用户看得见的事实。 */
-export async function goalNextTurn(args: {
+interface GoalNextTurnArgs {
   logPath: string;
   sessionId?: string;
   /** 无人值守（定时 / schedule 触发的 run）。goal 模式在这条路上被显式拒续，理由见下面的规则。 */
@@ -71,7 +91,14 @@ export async function goalNextTurn(args: {
   aborted: () => boolean;
   /** 本 run 的模型选择：美元闸的价键由它派生（与拨号同一个数，见 `budgetPriceKeyOf`）。 */
   runModel: MainModelSelection;
-}): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
+}
+
+export async function goalNextTurn(args: GoalNextTurnArgs): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
+  if (args.aborted()) return null;
+  return await withGoalControlLock(args.logPath, () => goalNextTurnLocked(args));
+}
+
+async function goalNextTurnLocked(args: GoalNextTurnArgs): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
   if (args.aborted()) return null; // 用户已经按停止：不再起新轮（取消是最高优先级，不是预算）
   const events = await replay(args.logPath);
   const view = projectGoal(events);
@@ -188,37 +215,43 @@ export async function handleGoalSet(req: {
     if (dir === null) return { ok: false, error: `会话不存在或归属未知，目标无处可挂：${sessionId}` };
     const logPath = pathOf(dir, sessionId);
     if (req.clear === true) {
-      const view = await goalViewOf(logPath);
-      if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可清除（不补记空停止）" };
-      if (view.stopped !== null) return { ok: true }; // 已停：幂等返回，不再落第二条停止
-      const stopped: AgentEvent = {
-        type: "goal_stopped",
-        reason: "用户清除目标 ⇒ 不再自动续跑（还要接着跑就重新设一个目标）",
-        turn: view.turn,
-        evidence: view.evidence,
-      };
-      await emitGoalEvent(logPath, sessionId, stopped);
-      return { ok: true };
+      return await withGoalControlLock(logPath, async () => {
+        const view = await goalViewOf(logPath);
+        if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可清除（不补记空停止）" };
+        if (view.stopped !== null) return { ok: true }; // 已停：幂等返回，不再落第二条停止
+        const stopped: AgentEvent = {
+          type: "goal_stopped",
+          reason: "用户清除目标 ⇒ 不再自动续跑（还要接着跑就重新设一个目标）",
+          turn: view.turn,
+          evidence: view.evidence,
+        };
+        await emitGoalEvent(logPath, sessionId, stopped);
+        return { ok: true };
+      });
     }
     if (req.pause === true) {
-      const view = await goalViewOf(logPath);
-      if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可暂停" };
-      if (view.stopped !== null) return { ok: false, error: "目标已停止（终态）⇒ 不能暂停；要接着跑请改设目标" };
-      if (view.paused !== null) return { ok: true }; // 幂等：已挂起就不再补记第二条
-      await emitGoalEvent(logPath, sessionId, {
-        type: "goal_paused",
-        reason: "用户暂停目标 ⇒ 自动续跑停手（目标仍武装，恢复后从原样接着跑）",
-        turn: view.turn,
+      return await withGoalControlLock(logPath, async () => {
+        const view = await goalViewOf(logPath);
+        if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可暂停" };
+        if (view.stopped !== null) return { ok: false, error: "目标已停止（终态）⇒ 不能暂停；要接着跑请改设目标" };
+        if (view.paused !== null) return { ok: true }; // 幂等：已挂起就不再补记第二条
+        await emitGoalEvent(logPath, sessionId, {
+          type: "goal_paused",
+          reason: "用户暂停目标 ⇒ 自动续跑停手（目标仍武装，恢复后从原样接着跑）",
+          turn: view.turn,
+        });
+        return { ok: true };
       });
-      return { ok: true };
     }
     if (req.resume === true) {
-      const view = await goalViewOf(logPath);
-      if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可恢复" };
-      if (view.stopped !== null) return { ok: false, error: "目标已停止（终态）⇒ 不能恢复；要接着跑请改设目标" };
-      if (view.paused === null) return { ok: false, error: "目标没有被暂停 ⇒ 无需恢复（不补记事假事件）" };
-      await emitGoalEvent(logPath, sessionId, { type: "goal_resumed", turn: view.turn });
-      return { ok: true };
+      return await withGoalControlLock(logPath, async () => {
+        const view = await goalViewOf(logPath);
+        if (view === null) return { ok: false, error: "这个会话没有设过目标 ⇒ 无可恢复" };
+        if (view.stopped !== null) return { ok: false, error: "目标已停止（终态）⇒ 不能恢复；要接着跑请改设目标" };
+        if (view.paused === null) return { ok: false, error: "目标没有被暂停 ⇒ 无需恢复（不补记事假事件）" };
+        await emitGoalEvent(logPath, sessionId, { type: "goal_resumed", turn: view.turn });
+        return { ok: true };
+      });
     }
     const parsed = parseGoalSpec({ objective: req.objective, maxTurns: req.maxTurns, maxUsd: req.maxUsd });
     if (parsed.spec === null) return { ok: false, error: parsed.errors.join("；") };
@@ -228,7 +261,7 @@ export async function handleGoalSet(req: {
       max_turns: parsed.spec.maxTurns,
       max_usd: parsed.spec.maxUsd,
     };
-    await emitGoalEvent(logPath, sessionId, ev);
+    await withGoalControlLock(logPath, () => emitGoalEvent(logPath, sessionId, ev));
     return { ok: true, ...(parsed.clamped.length > 0 ? { clamped: parsed.clamped } : {}) };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
