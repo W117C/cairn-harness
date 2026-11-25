@@ -213,6 +213,8 @@ export interface TeamMemberInput {
   /** v61：记忆作用域（team / member / project）。 */
   memoryScope?: string;
   remove?: boolean;
+  /** 可信恢复动作：主进程写 removed=0 并生成新世代；渲染层不能提交世代。 */
+  restore?: boolean;
 }
 
 /** 一轮的发言秩序（v60）：`mode` 决定主持优先还是按序，点名为解析后的成员 id。 */

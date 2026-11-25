@@ -12,6 +12,7 @@
 // 命名从本仓既有词长出来（spec §1 的对照表）：成员 / 档案 / 档位 / 团队档 / 能力。
 // 上游的 `roster` / `state.json` 这套名字在这里一个都不出现。
 import { AGENT_PERMISSION_MODES, type AgentPermissionMode } from "../../events/types";
+import { isValidMemberId, isValidMemoryGeneration } from "../memory/scope";
 import { clampTier } from "../worker-report";
 
 /** 记忆作用域的三种取值（S1：扩展现有轴，不另造坐标系）。 */
@@ -22,7 +23,7 @@ export type MemberMemoryScope = (typeof MEMBER_MEMORY_SCOPES)[number];
 export const MEMBER_KEY_PREFIX = "member.";
 
 /** 档案字段白名单（多一个都要改这里，避免「随手加个键就成字段」）。 */
-export const MEMBER_FIELDS = ["name", "role", "model", "thinking", "workdir", "tier", "capabilities", "removed", "memoryScope"] as const;
+export const MEMBER_FIELDS = ["name", "role", "model", "thinking", "workdir", "tier", "capabilities", "removed", "memoryScope", "memoryGeneration"] as const;
 export type MemberField = (typeof MEMBER_FIELDS)[number];
 
 export interface MemberProfile {
@@ -36,6 +37,8 @@ export interface MemberProfile {
   tier: AgentPermissionMode;
   /** 记忆作用域（ADR 0015 §五 S1 的轴）：团队共享 / 成员私有 / 跟随项目。缺省＝团队。 */
   memoryScope: MemberMemoryScope;
+  /** 内部可信世代；缺席＝legacy。只由主进程生命周期动作生成，不经渲染层输入。 */
+  memoryGeneration?: string;
   capabilities: string[];
 }
 
@@ -60,7 +63,7 @@ export interface MemberRoster {
 
 /** 写侧 helper：把一组字段编成补丁键（值一律字符串；`capabilities` 用逗号分隔）。 */
 export function memberPatch(id: string, fields: Partial<Record<MemberField, string | readonly string[] | null>>): Record<string, string> {
-  if (!isMemberId(id)) throw new Error(`成员 id 不合法：${JSON.stringify(id)}（不许为空、不许含 '.' 或空白）`);
+  if (!isValidMemberId(id)) throw new Error(`成员 id 不合法：${JSON.stringify(id)}（只收字母/数字/下划线/连字符，1-64 位）`);
   const patch: Record<string, string> = {};
   for (const field of MEMBER_FIELDS) {
     if (!(field in fields)) continue;
@@ -69,10 +72,6 @@ export function memberPatch(id: string, fields: Partial<Record<MemberField, stri
     patch[`${MEMBER_KEY_PREFIX}${id}.${field}`] = Array.isArray(value) ? value.join(",") : String(value);
   }
   return patch;
-}
-
-function isMemberId(id: string): boolean {
-  return id !== "" && !id.includes(".") && !/\s/u.test(id);
 }
 
 function isTier(value: string): value is AgentPermissionMode {
@@ -109,7 +108,7 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       const parsed = parseKey(key);
       if (parsed === null) continue; // 不是本模块的键，不当错
       const { id, field } = parsed;
-      if (!isMemberId(id)) {
+      if (!isValidMemberId(id)) {
         rejected.push({ at: record.at, id: null, error: `成员 id 不合法：${JSON.stringify(id)}` });
         continue;
       }
@@ -125,6 +124,10 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       }
       if (field === "memoryScope" && !(MEMBER_MEMORY_SCOPES as readonly string[]).includes(raw)) {
         group.errors.push(`memoryScope 只收 ${MEMBER_MEMORY_SCOPES.join(" / ")}，实测 ${JSON.stringify(raw)}`);
+        continue;
+      }
+      if (field === "memoryGeneration" && !isValidMemoryGeneration(raw)) {
+        group.errors.push(`memoryGeneration 只收 legacy 或 UUID-v4，实测 ${JSON.stringify(raw)}`);
         continue;
       }
       if (field === "removed" && raw !== "0" && raw !== "1") {
@@ -185,6 +188,7 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       role: p.role,
       tier: tier.mode,
       memoryScope: p.memoryScope ?? "team",
+      ...(p.memoryGeneration === undefined ? {} : { memoryGeneration: p.memoryGeneration }),
       capabilities: p.capabilities ?? [],
       ...(p.model === undefined ? {} : { model: p.model }),
       ...(p.thinking === undefined ? {} : { thinking: p.thinking }),
