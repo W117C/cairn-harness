@@ -130,6 +130,7 @@ describe("member remember identity writes", () => {
     }
     let activeChecks = 0;
     let maxActiveChecks = 0;
+    const bodiesAtLockRelease: (string | null)[] = [];
     const authority = authorityFor(principal, {
       assertCurrent: async () => {
         activeChecks += 1;
@@ -137,6 +138,13 @@ describe("member remember identity writes", () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
         activeChecks -= 1;
       },
+      withMemberLock: (id, fn) => withMemberMemoryLock(home, id, async () => {
+        const result = await fn();
+        const path = generationFile();
+        const raw = existsSync(path) ? await readFile(path, "utf8") : null;
+        bodiesAtLockRelease.push(raw === null ? null : parseTopicDoc(raw).body);
+        return result;
+      }),
     });
     const first = remember.run(
       writeArgs(op === "append" ? "first" : "first replacement", op),
@@ -151,6 +159,9 @@ describe("member remember identity writes", () => {
     const results = await Promise.allSettled([first, second]);
     expect(maxActiveChecks).toBe(1);
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(bodiesAtLockRelease).toEqual(
+      op === "append" ? ["first", "first\n\nsecond"] : ["first replacement", "second replacement"],
+    );
     const body = parseTopicDoc(await readFile(generationFile(), "utf8")).body;
     if (op === "append") {
       expect(body).toContain("first");
