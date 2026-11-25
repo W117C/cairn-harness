@@ -119,8 +119,9 @@ export function historyExcerpt(
 }
 
 /**
- * Search a bounded, newest-first window of the complete current-session source
- * view. The caller supplies refs so every hit remains traceable to its physical
+ * Search the complete current-session source view newest-first by default. An
+ * explicit maxEvents keeps the newest-first window bounded for internal partial
+ * scans. The caller supplies refs so every hit remains traceable to its physical
  * log line, including entries inherited from a pointer fork.
  */
 export function searchHistory(input: {
@@ -139,10 +140,12 @@ export function searchHistory(input: {
   }
 
   const maxResults = positiveInt(input.maxResults, HISTORY_SEARCH_MAX_RESULTS, 50);
-  const maxEvents = positiveInt(input.maxEvents, HISTORY_SEARCH_MAX_EVENTS, 10_000);
+  const totalEvents = input.entries.length;
+  const maxEvents = input.maxEvents === undefined
+    ? totalEvents
+    : positiveInt(input.maxEvents, HISTORY_SEARCH_MAX_EVENTS, 10_000);
   const maxExcerptChars = positiveInt(input.maxExcerptChars, HISTORY_SEARCH_MAX_EXCERPT_CHARS, 2_000);
   const unreadableEntries = Math.max(0, Math.floor(input.unreadableEntries ?? 0));
-  const totalEvents = input.entries.length;
   const scanStart = Math.max(0, totalEvents - maxEvents);
   const querySet = new Set(queryTokens);
   const matchedRows: HistorySearchHit[] = [];

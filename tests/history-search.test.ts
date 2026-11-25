@@ -59,6 +59,20 @@ describe("searchHistory", () => {
     });
   });
 
+  it("默认检索 512 条以前的首条事实，并保留父会话 EventRef", () => {
+    const parentRef = { workspace: "/tmp/parent", sessionId: "parent", eventId: 7 };
+    const entries = [
+      entry({ type: "user_message", content: "OLD_FACT_513" }, 1),
+      ...Array.from({ length: 512 }, (_, i) => entry({ type: "assistant_message", content: "new-" + String(i) }, i + 2)),
+    ];
+    entries[0] = { event: entries[0]!.event, ref: parentRef };
+    const result = searchHistory({ query: "OLD_FACT_513", entries });
+    expect(result.kind).toBe("ok");
+    if (result.kind === "unavailable") throw new Error(result.reason);
+    expect(result.hits).toHaveLength(1);
+    expect(result.hits[0]!.ref).toEqual(parentRef);
+  });
+
   it("scans the newest bounded window and reports partial instead of no-match", () => {
     const entries = Array.from({ length: 5 }, (_, index) =>
       entry({

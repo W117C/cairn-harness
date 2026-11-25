@@ -45,6 +45,27 @@ describe("createSearchHistoryTool", () => {
     });
   });
 
+  it("searches all 513 current-session entries by default", async () => {
+    const entries = [
+      entry({ type: "user_message", content: "ARCHIVED_FACT_513" }, 1),
+      ...Array.from({ length: 512 }, (_, index) =>
+        entry({ type: "assistant_message", content: "new-" + String(index) }, index + 2)),
+    ];
+    const tool = createSearchHistoryTool({
+      sessionId: "session-1",
+      readEntries: async () => entries,
+    });
+
+    const result = await tool.run({ query: "ARCHIVED_FACT_513" }, ctx);
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.output)).toMatchObject({
+      kind: "ok",
+      hits: [{ ref: ref(1) }],
+      scannedEvents: 513,
+      totalEvents: 513,
+    });
+  });
+
   it("rejects model-supplied session routing and unknown fields", async () => {
     const tool = createSearchHistoryTool({
       sessionId: "session-1",
