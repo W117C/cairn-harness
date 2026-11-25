@@ -25,7 +25,7 @@ vi.mock("../../../src/main/agent-runner", async (original) => ({
 
 vi.mock("../src/main/team-store", async (original) => {
   const actual = await original<typeof import("../src/main/team-store")>();
-  return { ...actual, readEventsStrict: vi.fn(actual.readEventsStrict) };
+  return { ...actual, readTeamRecordsStrict: vi.fn(actual.readTeamRecordsStrict) };
 });
 
 const roots: string[] = [];
@@ -389,70 +389,68 @@ describe("kernel-host trusted memory handoff", () => {
   });
 
   test("concurrent same-session calls reserve exactly one controller after identity resolution", async () => {
-    const { host, workspace, outbox } = await hostFixture();
+    const { host, workspace, teamPath, outbox } = await hostFixture();
+    await appendTeamPatch(teamPath, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
     await createSession(join(workspace, ".agent", "sessions"), "shared");
+    const { log } = await sessionLog(workspace, "shared");
+    await log.append({ type: "session_meta_update", patch: { member: "m1" } });
     const releases: (() => void)[] = [];
     let markStarted: () => void = () => undefined;
-    let markSecondHandle: () => void = () => undefined;
+    let markBothHandled: () => void = () => undefined;
     const started = new Promise<void>((resolve) => { markStarted = resolve; });
-    const secondHandle = new Promise<void>((resolve) => { markSecondHandle = resolve; });
-    vi.mocked(handleAgentRun).mockImplementation(async (req) => {
-      if (req.message === "second") markSecondHandle();
+    const bothHandled = new Promise<void>((resolve) => { markBothHandled = resolve; });
+    vi.mocked(handleAgentRun).mockImplementation(async () => {
       markStarted();
+      if (vi.mocked(handleAgentRun).mock.calls.length === 2) markBothHandled();
       await new Promise<void>((resolve) => { releases.push(resolve); });
       return { ok: true };
     });
     const actual = await vi.importActual<typeof import("../src/main/team-store")>("../src/main/team-store");
-    const readMock = vi.mocked(teamStore.readEventsStrict);
+    const readMock = vi.mocked(teamStore.readTeamRecordsStrict);
     let reads = 0;
-    let releaseReads: () => void = () => undefined;
-    let releaseReadGate: () => void = () => undefined;
-    let releaseFirstRead: () => void = () => undefined;
-    let releaseSecondRead: () => void = () => undefined;
-    const bothReading = new Promise<void>((resolve) => { releaseReads = resolve; });
-    const readGate = new Promise<void>((resolve) => { releaseReadGate = resolve; });
-    const firstReadGate = new Promise<void>((resolve) => { releaseFirstRead = resolve; });
-    const secondReadGate = new Promise<void>((resolve) => { releaseSecondRead = resolve; });
+    let markBothResolving: () => void = () => undefined;
+    let releaseIdentity: () => void = () => undefined;
+    const bothResolving = new Promise<void>((resolve) => { markBothResolving = resolve; });
+    const identityGate = new Promise<void>((resolve) => { releaseIdentity = resolve; });
     readMock.mockImplementation(async (path) => {
-      // Capture invocation order before IO so the barrier cannot invert the two callers.
-      const call = ++reads;
-      const events = await actual.readEventsStrict(path);
-      if (call === 2) releaseReads();
-      await readGate;
-      await (call === 1 ? firstReadGate : secondReadGate);
-      return events;
+      reads += 1;
+      const records = await actual.readTeamRecordsStrict(path);
+      if (reads === 2) markBothResolving();
+      await identityGate;
+      return records;
     });
     const first = host.run({ message: "first", mode: "default", sessionId: "shared" });
     const second = host.run({ message: "second", mode: "default", sessionId: "shared" });
     try {
-      await bothReading;
-      releaseReadGate();
-      releaseFirstRead();
+      // Gate the team-log read inside resolveSession: both callers must reach async identity IO
+      // before either can reserve. Release together because their continuation order is unspecified.
+      await bothResolving;
+      expect(readMock).toHaveBeenCalledTimes(2);
+      releaseIdentity();
       await started;
-      releaseSecondRead();
+      const winner = vi.mocked(handleAgentRun).mock.calls[0]![0].message === "first" ? first : second;
+      const duplicate = winner === first ? second : first;
       const outcome = await Promise.race([
-        second.then(() => "duplicate"),
-        secondHandle.then(() => "second-handle"),
+        duplicate.then(() => "duplicate"),
+        bothHandled.then(() => "both-handled"),
       ]);
       expect(outcome).toBe("duplicate");
       expect(handleAgentRun).toHaveBeenCalledTimes(1);
-      await expect(second).resolves.toMatchObject({ ok: false, error: "session already running or being deleted" });
+      await expect(duplicate).resolves.toMatchObject({ ok: false, error: "session already running or being deleted" });
       expect(host.runningCount()).toBe(1);
       const signal = vi.mocked(handleAgentRun).mock.calls[0]![1]!.signal;
       await expect(host.cancel("shared")).resolves.toMatchObject({ ok: true });
       expect(signal?.aborted).toBe(true);
       releases.forEach((release) => { release(); });
-      await expect(first).resolves.toMatchObject({ ok: true, aborted: true });
+      await expect(winner).resolves.toMatchObject({ ok: true, aborted: true });
       expect(host.runningCount()).toBe(0);
       const terminal = outbox.filter((event) => (event as { type?: unknown }).type === "agent_status");
       expect(terminal).toHaveLength(1);
     } finally {
-      releaseReadGate();
-      releaseFirstRead();
-      releaseSecondRead();
+      releaseIdentity();
       releases.forEach((release) => { release(); });
       await Promise.allSettled([first, second]);
-      readMock.mockImplementation(actual.readEventsStrict);
+      readMock.mockImplementation(actual.readTeamRecordsStrict);
     }
   });
 
