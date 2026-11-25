@@ -97,11 +97,13 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
   // 回执里的 0.0202 是测试写死的入账值，不要求等于实际价——这一组量的是「回执 vs 会话档」的分离。
   const FLASH_WORKER = [spawned("w1", "glm-5.3-flash"), workerUse("w1", 100_000, 1_000), done("w1", 0.0202)];
 
-  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808", () => {
+  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不按会话档合并重算", () => {
+    const tableSpend = spentUsdFor(priceForModel("glm-5.3"), { inputTokens: 100_000, outputTokens: 1_000 });
+    const rejectedMergedEstimate = (tableSpend?.usd ?? Number.NaN) + 0.0202;
     const r = goalWindowSpend(FLASH_WORKER, "glm-5.3");
     expect(r.spentUsd).not.toBeNull();
     expect(r.spentUsd).toBeCloseTo(0.0202, 6);
-    expect(r.spentUsd).not.toBeCloseTo(0.808, 6); // 旧算法（全部 token × 会话档）会读成这个
+    expect(r.spentUsd).not.toBeCloseTo(rejectedMergedEstimate, 6); // 旧算法（全部 token × 会话档 + 已入账回执）会读成这个
     expect(r.unbookedWorkers).toBe(0);
   });
 
