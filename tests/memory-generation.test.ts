@@ -40,6 +40,24 @@ describe("member write directory boundary", () => {
     }
   });
 
+  test("symbolic-link loop errors do not echo the memory path", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cairn-member-generation-"));
+    const home = join(root, "memory");
+    try {
+      await mkdir(join(home, "members"), { recursive: true });
+      await symlink("m1", join(home, "members", "m1"), "dir");
+      const error = await memberMemoryWriteDir(home, "m1", GENERATION_1).then(
+        () => null,
+        (cause: unknown) => cause,
+      );
+      expect(error).toMatchObject({ code: "call_failed", message: "成员记忆不能通过符号链接访问" });
+      expect(error).toBeInstanceOf(Error);
+      if (error instanceof Error) expect(error.message).not.toContain(home);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("symbolic links cannot redirect a member write", async () => {
     const root = await mkdtemp(join(tmpdir(), "cairn-member-generation-"));
     const home = join(root, "memory");

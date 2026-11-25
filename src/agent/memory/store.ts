@@ -78,7 +78,13 @@ export async function memberMemoryWriteDir(memoryHome: string, memberId: string,
   if (isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep)) {
     throw new MemoryError("call_failed", "成员记忆目录越界");
   }
-  if (await resolveDeepest(expected, "memory") !== expected) {
+  let deepest: string;
+  try {
+    deepest = await resolveDeepest(expected, "memory");
+  } catch {
+    throw new MemoryError("call_failed", "成员记忆不能通过符号链接访问");
+  }
+  if (deepest !== expected) {
     throw new MemoryError("call_failed", "成员记忆不能通过符号链接访问");
   }
   return expected;
