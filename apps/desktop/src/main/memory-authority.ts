@@ -25,22 +25,24 @@ export function createMemoryAuthority(deps: { teamLogPath: string; memoryHome: s
     } catch {
       throw new MemoryIdentityError("invalid_principal");
     }
-    // The roster projection is the single validator for profile fields. A rejected patch for
-    // this member must not leave an older profile (or tombstone) usable as authorization.
+    // The final roster projection decides whether a validated active profile exists. Only the
+    // latest relevant record can invalidate that current state; an older rejected patch must not
+    // poison a later valid completion, removal, or restore.
     const roster = projectMembers(records, "read-only");
     const prefix = `member.${id}.`;
     const relevantRecords = records.filter((record) => Object.keys(record.patch)
       .some((key) => key === `member.${id}` || key.startsWith(prefix)));
-    const malformedKey = relevantRecords.some((record) => Object.keys(record.patch).some((key) =>
-      key === `member.${id}` || (key.startsWith(prefix) && key.slice(prefix.length).includes("."))));
-    if (malformedKey || roster.rejected.some((entry) => entry.id === id)) throw new MemoryIdentityError("invalid_principal");
+    const latest = relevantRecords[relevantRecords.length - 1];
+    if (latest === undefined) return { status: "missing" };
+    const malformedKey = Object.keys(latest.patch).some((key) =>
+      key === `member.${id}` || (key.startsWith(prefix) && key.slice(prefix.length).includes(".")));
+    const rejected = roster.rejected.some((entry) => entry.id === id && entry.at === latest.at);
+    if (malformedKey || rejected) throw new MemoryIdentityError("invalid_principal");
     const profile = roster.members.find((member) => member.id === id);
     if (profile !== undefined) return { status: "active", generation: profile.memoryGeneration ?? "legacy" };
-    if (relevantRecords.length === 0) return { status: "missing" };
-    // With validation clean, absence plus a valid removal marker is a tombstone. Any other
-    // relevant-but-unprojectable profile is malformed, never a missing/anonymous identity.
-    const removed = records.some((record) => record.patch[`${prefix}removed`] === "1");
-    if (removed) return { status: "removed" };
+    // With the latest record validated, absence plus its removal marker is a tombstone. Any
+    // other relevant-but-unprojectable profile is malformed, never missing/anonymous.
+    if (latest.patch[`${prefix}removed`] === "1") return { status: "removed" };
     throw new MemoryIdentityError("invalid_principal");
   };
   const member = async (id: string, source: "session" | "worker"): Promise<MemoryPrincipal> => {

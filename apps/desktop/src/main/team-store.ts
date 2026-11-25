@@ -72,10 +72,17 @@ export async function readTeamRecordsStrict(path: string): Promise<MemberPatchRe
   const out: MemberPatchRecord[] = [];
   events.forEach((event, index) => {
     if (event.type !== "session_meta_update") return;
-    const patch = event.patch;
-    if (patch === null || typeof patch !== "object") return;
-    if (!Object.keys(patch).some((key) => key.startsWith(MEMBER_KEY_PREFIX) || key.startsWith(GRANT_KEY_PREFIX))) return;
-    out.push({ at: index + 1, patch });
+    const patch: unknown = event.patch;
+    if (patch === null || typeof patch !== "object" || Array.isArray(patch)) {
+      throw new Error("团队日志会话元数据补丁必须是对象");
+    }
+    const entries = Object.entries(patch);
+    if (!entries.some(([key]) => key.startsWith(MEMBER_KEY_PREFIX) || key.startsWith(GRANT_KEY_PREFIX))) return;
+    if (entries.some(([, value]) => typeof value !== "string")) {
+      // Do not echo keys or values: this log can contain private profile/capability data.
+      throw new Error("团队日志相关补丁值必须是字符串");
+    }
+    out.push({ at: index + 1, patch: patch as Record<string, string> });
   });
   return out;
 }

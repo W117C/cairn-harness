@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -69,6 +69,11 @@ async function sessionLog(workspace: string, id: string) {
   return { root, path, log };
 }
 
+async function appendRawTeamPatch(path: string, patch: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await appendFile(path, `${JSON.stringify({ type: "session_meta_update", patch })}\n`, "utf8");
+}
+
 describe("strict team record reading", () => {
   test("an absent team log is empty", async () => {
     const { path } = await fixture();
@@ -87,6 +92,33 @@ describe("strict team record reading", () => {
     await mkdir(path, { recursive: true });
     await expect(readTeamRecordsStrict(path)).rejects.toMatchObject({ code: "EISDIR" });
     await expect(readTeamRecords(path)).resolves.toEqual([]);
+  });
+
+  test.each([
+    ["numeric", 7],
+    ["null", null],
+    ["array", ["private-capability"]],
+  ])("a %s member patch value fails closed without leaking its contents", async (_kind, value) => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    await appendRawTeamPatch(path, { "member.m1.capabilities": value });
+    const error = await readTeamRecordsStrict(path).then(() => undefined, (error: unknown) => error);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain("private-capability");
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
+  test.each([
+    ["null", null],
+    ["array", ["member.m1.name"]],
+    ["string", "private-patch"],
+    ["number", 7],
+  ])("a %s patch container is rejected at the strict IO boundary", async (_kind, patch) => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    await appendRawTeamPatch(path, patch);
+    await expect(readTeamRecordsStrict(path)).rejects.toThrow();
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
   });
 });
 
@@ -135,7 +167,7 @@ describe("desktop memory authority", () => {
     await expect(authority.assertCurrent(current)).resolves.toBeUndefined();
   });
 
-  test("a malformed removal cannot reactivate a removed member", async () => {
+  test("a malformed removal after remove leaves the latest member state invalid", async () => {
     const { path, authority } = await fixture();
     await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
     const old = await authority.resolveSession(ownedBy("m1"));
@@ -143,6 +175,37 @@ describe("desktop memory authority", () => {
     await appendTeamPatch(path, { "member.m1.removed": "yes" });
     await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
     await expect(authority.assertCurrent(old)).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
+  test("a later role patch completes a name-only member as a legacy active profile", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, { "member.m1.name": "M" });
+    await appendTeamPatch(path, { "member.m1.role": "R" });
+    const current = await authority.resolveSession(ownedBy("m1"));
+    expect(current).toMatchObject({ kind: "member", memberId: "m1", memoryGeneration: "legacy" });
+    await expect(authority.assertCurrent(current)).resolves.toBeUndefined();
+  });
+
+  test("a valid restore after a malformed removal activates a new generation", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    const old = await authority.resolveSession(ownedBy("m1"));
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "remove" }));
+    await appendTeamPatch(path, { "member.m1.removed": "yes" });
+    const restored = memberLifecyclePatch({ id: "m1", mode: "restore" });
+    await appendTeamPatch(path, restored);
+    const current = await authority.resolveSession(ownedBy("m1"));
+    expect(current).toMatchObject({ kind: "member", memoryGeneration: restored["member.m1.memoryGeneration"] });
+    await expect(authority.assertCurrent(current)).resolves.toBeUndefined();
+    await expect(authority.assertCurrent(old)).rejects.toMatchObject({ code: "generation_mismatch" });
+  });
+
+  test("a valid remove after a malformed removal resolves as member_removed", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    await appendTeamPatch(path, { "member.m1.removed": "yes" });
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "m1", mode: "remove" }));
+    await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "member_removed" });
   });
 
   test("incomplete name-only and generation-only patches cannot authorize a profile", async () => {
@@ -344,13 +407,19 @@ describe("kernel-host trusted memory handoff", () => {
     let reads = 0;
     let releaseReads: () => void = () => undefined;
     let releaseReadGate: () => void = () => undefined;
+    let releaseFirstRead: () => void = () => undefined;
+    let releaseSecondRead: () => void = () => undefined;
     const bothReading = new Promise<void>((resolve) => { releaseReads = resolve; });
     const readGate = new Promise<void>((resolve) => { releaseReadGate = resolve; });
+    const firstReadGate = new Promise<void>((resolve) => { releaseFirstRead = resolve; });
+    const secondReadGate = new Promise<void>((resolve) => { releaseSecondRead = resolve; });
     readMock.mockImplementation(async (path) => {
+      // Capture invocation order before IO so the barrier cannot invert the two callers.
+      const call = ++reads;
       const events = await actual.readEventsStrict(path);
-      reads += 1;
-      if (reads === 2) releaseReads();
+      if (call === 2) releaseReads();
       await readGate;
+      await (call === 1 ? firstReadGate : secondReadGate);
       return events;
     });
     const first = host.run({ message: "first", mode: "default", sessionId: "shared" });
@@ -358,7 +427,9 @@ describe("kernel-host trusted memory handoff", () => {
     try {
       await bothReading;
       releaseReadGate();
+      releaseFirstRead();
       await started;
+      releaseSecondRead();
       const outcome = await Promise.race([
         second.then(() => "duplicate"),
         secondHandle.then(() => "second-handle"),
@@ -377,6 +448,8 @@ describe("kernel-host trusted memory handoff", () => {
       expect(terminal).toHaveLength(1);
     } finally {
       releaseReadGate();
+      releaseFirstRead();
+      releaseSecondRead();
       releases.forEach((release) => { release(); });
       await Promise.allSettled([first, second]);
       readMock.mockImplementation(actual.readEventsStrict);
@@ -411,6 +484,24 @@ describe("kernel-host trusted memory handoff", () => {
     await mkdir(dirname(teamPath), { recursive: true });
     await writeFile(teamPath, "{bad\n", "utf8");
     await expect(host.run({ message: "run", mode: "default", sessionId: "owned" })).resolves.toMatchObject({ ok: false });
+    expect(handleAgentRun).not.toHaveBeenCalled();
+    expect(host.runningCount()).toBe(0);
+  });
+
+  test.each([
+    ["numeric", 7],
+    ["null", null],
+    ["array", ["private-capability"]],
+  ])("a %s member patch value rejects before the run callback", async (_kind, value) => {
+    const { host, workspace, teamPath } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "malformed-value");
+    const { log } = await sessionLog(workspace, "malformed-value");
+    await log.append({ type: "session_meta_update", patch: { member: "m1" } });
+    await appendTeamPatch(teamPath, memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } }));
+    await appendRawTeamPatch(teamPath, { "member.m1.capabilities": value });
+    await expect(host.run({ message: "run", mode: "default", sessionId: "malformed-value" })).resolves.toEqual({
+      ok: false, error: "记忆身份校验失败",
+    });
     expect(handleAgentRun).not.toHaveBeenCalled();
     expect(host.runningCount()).toBe(0);
   });
