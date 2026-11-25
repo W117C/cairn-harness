@@ -1,0 +1,15 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-f2805771.lock）
+变异验证：5 条
+✅ budget-worker-priced-at-session-tier — worker 桶改按**会话那一档**计价（= 旧尺换了个位置）⇒ 便宜档 worker 被贵档顶死，上限早触发白停 ｜本机实测 1.0s／2 拍
+✅ spent-usd-claims-calibrated — 标定态写死 true ⇒ GLM 三档的占位单价被读成厂商实测价，「省了钱」的宣称失去约束 ｜本机实测 0.8s／2 拍
+✅ goal-window-prices-worker-at-session-tier — 把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍） ｜本机实测 0.7s／2 拍
+✅ map-retrieve-session-query-not-passed — 生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面 ｜本机实测 0.7s／2 拍
+✅ rp-debt-prefix-not-checked — 债条目不看路径前缀 ⇒ 任何字段上的毫秒都被某条登记债吸收，「白名单只管登记过的位置」失效 ｜本机实测 0.6s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 4.2s · 跑了 5/5 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 10 次／5 条（每条次数分布 2×5）· 单次中位 第1次 0.3s／第2次 0.4s· 最贵一条 budget-worker-priced-at-session-tier 1.0s
+跑法单价：selector 10 拍·中位 0.36s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-f2805771.lock）
+EXIT_CODE=0
+DURATION_MS=4955

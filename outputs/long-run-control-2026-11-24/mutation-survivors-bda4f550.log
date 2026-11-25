@@ -1,0 +1,19 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-bda4f550.lock）
+变异验证：5 条
+✅ budget-worker-priced-at-session-tier — worker 桶改按**会话那一档**计价（= 旧尺换了个位置）⇒ 便宜档 worker 被贵档顶死，上限早触发白停 ｜本机实测 1.6s／2 拍
+✅ spent-usd-claims-calibrated — 标定态写死 true ⇒ GLM 三档的占位单价被读成厂商实测价，「省了钱」的宣称失去约束 ｜本机实测 0.8s／2 拍
+❌ goal-window-prices-worker-at-session-tier — 把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍） ｜本机实测 0.8s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「if」里，而「反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+  ↳ 出口计数：函数「if」里有 2 条 return ⇒ 存活时先问「判卷喂到了第几支」，补一条能让那一支走到的输入（规则 329）；**别撤锚点、别改针脚**——撤掉就是把那支出口重新变回没人守
+✅ map-retrieve-session-query-not-passed — 生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面 ｜本机实测 0.8s／2 拍
+✅ rp-debt-prefix-not-checked — 债条目不看路径前缀 ⇒ 任何字段上的毫秒都被某条登记债吸收，「白名单只管登记过的位置」失效 ｜本机实测 0.7s／2 拍
+
+1 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+  ❌ 判红 1 条，按类别分开（修法各不同，混成一句会把人指错方向）：survived 1
+  ❌ 判红·变异存活（测试仍全绿 ⇒ 该不变量没有观测者）（1 条）：goal-window-prices-worker-at-session-tier
+REDKINDS=survived:1,misattributed:0,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+[mutate-verify] 本次耗时 5.1s · 跑了 5/5 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 10 次／5 条（每条次数分布 2×5）· 单次中位 第1次 0.4s／第2次 0.4s· 最贵一条 budget-worker-priced-at-session-tier 1.6s
+跑法单价：selector 10 拍·中位 0.39s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-bda4f550.lock）

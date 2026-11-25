@@ -1,0 +1,5 @@
+$ node --import tsx scripts/typecheck.ts
+typecheck: tsc --noEmit 通过（0 条报错）✅
+
+EXIT_CODE=0
+DURATION_MS=6344

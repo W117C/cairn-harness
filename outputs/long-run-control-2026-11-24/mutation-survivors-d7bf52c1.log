@@ -1,0 +1,43 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-f2805771.lock）
+变异验证：5 条
+✅ budget-worker-priced-at-session-tier — worker 桶改按**会话那一档**计价（= 旧尺换了个位置）⇒ 便宜档 worker 被贵档顶死，上限早触发白停 ｜本机实测 0.9s／2 拍
+✅ spent-usd-claims-calibrated — 标定态写死 true ⇒ GLM 三档的占位单价被读成厂商实测价，「省了钱」的宣称失去约束 ｜本机实测 0.7s／2 拍
+❌ goal-window-prices-worker-at-session-tier — 把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍） ｜本机实测 0.7s／2 拍
+   测试红了但没红在期望用例「反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808」上——红的是别的用例（针脚可能落在隔壁支/隔壁函数）:
+     × 反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不按会话档合并重算 2ms
+     × 正向那一格：worker 跑贵档并已入账 ⇒ 闸按入账的钱停，不按会话的便宜档低估 0ms
+     × 主会话那一段仍按会话档折（与 #54 那条端到端同一把尺，两半相加不互相顶包） 0ms
+     × 在途 worker（还没终态回执）⇒ 本拍不入账，但 unbookedWorkers 报出来，好让提醒块说「可能晚一步」 1ms
+     × 终态了却没有 spent_usd（回放或未注册档位）⇒ 不再当作在途，也绝不当成会话档的花费 0ms
+  
+--- 尾部 ---
+per-bound；已结算 worker 缺成本 ⇒ unknown
+AssertionError: expected 'upper-bound' to be 'unknown' // Object.is equality
+
+Expected: "unknown"
+Received: "upper-bound"
+
+ ❯ tests/goal-price.test.ts:159:38
+    157|
+    158|     const missing = goalWindowSpend([spawned("w1"), workerUse("w1", 10…
+    159|     expect(missing.costCompleteness).toBe("unknown");
+       |                                      ^
+    160|     expect(missing.priceCalibrated).toBe(false);
+    161|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+✅ map-retrieve-session-query-not-passed — 生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面 ｜本机实测 0.6s／2 拍
+✅ rp-debt-prefix-not-checked — 债条目不看路径前缀 ⇒ 任何字段上的毫秒都被某条登记债吸收，「白名单只管登记过的位置」失效 ｜本机实测 0.6s／2 拍
+
+1 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+  ❌ 判红 1 条，按类别分开（修法各不同，混成一句会把人指错方向）：misattributed 1
+  ❌ 判红·红了但没红在点名的那条用例上 ⇒ 观测者在、锚点期望过期（1 条）：goal-window-prices-worker-at-session-tier
+REDKINDS=survived:0,misattributed:1,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+[mutate-verify] 本次耗时 3.8s · 跑了 5/5 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 10 次／5 条（每条次数分布 2×5）· 单次中位 第1次 0.3s／第2次 0.3s· 最贵一条 budget-worker-priced-at-session-tier 0.9s
+跑法单价：selector 8 拍·中位 0.34s·坏拍（选中≠1） 0 vs whole 2 拍·中位 0.35s·坏拍（没量到或 0 条） 0
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-mutate-f2805771.lock）
+EXIT_CODE=1
+DURATION_MS=4446

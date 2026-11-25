@@ -1,0 +1,142 @@
+$ pnpm gates
+== pnpm gates ==
+门清单（40 道，清单即事实源）：typecheck test e2e sandbox:check fork-check gate-check docs-check autonomy-check compaction-check tools-check map-check prune-check provider:check memory-check plugins-check security-check gym-check routing-check supervisor-check model-surface-check prefix-churn-check prompt-surface-check replay-determinism-check no-progress-check cost-per-progress-check head-import-check web-fetch-check repo-hygiene-check head-cert-check mutate-verify mutate-needles-check evidence-typecheck-check bench-judge-spec-check renderer-layer-check event-semantics-check session-semantics-check session-search-check motion-policy-check desktop-boundary-check desktop-test
+执行器：pnpm run
+  清单漂移校验：✅ GATES ↔ package.json scripts 一致（无孤儿验收脚本）
+
+  ▶ typecheck …  ✅ typecheck          exit=0  6692ms
+      └ typecheck: tsc --noEmit 通过（0 条报错）✅
+  ▶ test …  ✅ test               exit=0  86986ms
+      └ Tests  8450 passed (8450)
+  ▶ e2e …  ✅ e2e                exit=0  1670ms
+      └ ✅ 交付时 sha256 与开工冻结逐字一致
+  ▶ sandbox:check …  ✅ sandbox:check      exit=0  630ms
+      └ ✅ ⑤ 尾部结论留住（只留头部时这条必红）
+  ▶ fork-check …  ✅ fork-check         exit=0  298ms
+      └ ✅ 越界 eventId 被拒绝（fail loud）
+  ▶ gate-check …  ✅ gate-check         exit=0  1655ms
+      └ ✅ H7 冻结表与判卷区目录双向一致（新增判卷文件不许逃出冻结面；新判卷目录须登记进 src/frozen.ts 的 areas）：{"onDiskNotInTable":[],"inTableNotOnDisk":[],"tableDirsNotSwept":[]}
+  ▶ docs-check …  ✅ docs-check         exit=0  996ms
+      └ docs-check: 受检项全绿
+  ▶ autonomy-check …  ✅ autonomy-check     exit=0  647ms
+      └ ✅ 收口时判卷文件 sha256 仍与冻结基线逐字一致
+  ▶ compaction-check …  ✅ compaction-check   exit=0  440ms
+      └ [compaction-check] 断言全过，但有 1 项未证（不得宣称全绿）
+  ▶ tools-check …  ✅ tools-check        exit=0  1916ms
+      └ ✅ tools-check 全部通过：grep/glob/read_file/lsp 四工具三项全绿；edit_file/todo_write ①② 显式 n/a（结构性有界），③ 相对路径绿。
+  ▶ map-check …  ✅ map-check          exit=0  18538ms
+      └ ✅ map-check 全部通过
+  ▶ prune-check …  ✅ prune-check        exit=0  386ms
+      └ ✅ prune-check 全部通过
+  ▶ provider:check …  ✅ provider:check     exit=0  297ms
+      └ [provider:check] 断言全过，但有 1 项未证（不得宣称全绿）
+  ▶ memory-check …  ✅ memory-check       exit=0  636ms
+      └ ✅ memory-check 全部通过（两层布局/remember/注入预算/索引上限/安全/双轨/压缩接缝/RECALL 检索/强度与巩固）
+  ▶ plugins-check …  ✅ plugins-check      exit=0  19155ms
+      └ plugins-check: 42 ✅ / 0 ❌ / 1 未证
+  ▶ security-check …  ✅ security-check     exit=0  574ms
+      └ [security-check] 全部断言通过 ✅（54 ✅ / 0 ❌）
+  ▶ gym-check …  ✅ gym-check          exit=0  1119ms
+      └ [gym-check] 全部断言通过 ✅（33 ✅ / 0 ❌）
+  ▶ routing-check …  ✅ routing-check      exit=0  385ms
+      └ [routing-check] 全部断言通过 ✅（40 ✅ / 0 ❌）
+  ▶ supervisor-check …  ✅ supervisor-check   exit=0  16463ms
+      └ [supervisor-check] 全部断言通过 ✅（81 ✅ / 0 ❌）
+  ▶ model-surface-check …  ✅ model-surface-check exit=0  575ms
+      └ ✅ MS6-core 不得被自动砍 — unresolvable=true，core 全在=true（丢 30 把，仍超 65077 字符）
+  ▶ prefix-churn-check …  ✅ prefix-churn-check exit=0  622ms
+      └ ✅ PC9-免费车只在断过头的那一轮放行 — 门槛不可达（10^9）下 8 轮：落盘轮=[2,4,6] 压缩轮=[2,4,6] 有量却推迟的轮=4｜对照臂 门槛=1 时：没压缩却落盘的轮 7、有可剪量的轮 7
+  ▶ prompt-surface-check …  ✅ prompt-surface-check exit=0  364ms
+      └ [prompt-surface] 全部通过 ✅
+  ▶ replay-determinism-check …  ✅ replay-determinism-check exit=0  334ms
+      └ ✅ RD4-每条登记的债都必须真能吸收同形差异（分类器复查） — 登记表为空（身份债已清零）；新债必须显式登记并同步改 tests/reproducibility.test.ts
+  ▶ no-progress-check …  ✅ no-progress-check  exit=0  297ms
+      └ ✅ NP5-语料 sha256 与冻结表逐字一致 — 语料 7 份｜冻结表核对 7 份：不在表上或哈希对不上 0
+  ▶ cost-per-progress-check …  ✅ cost-per-progress-check exit=0  293ms
+      └ ✅ CP4-均值只从可测样本取且点名跳过 — 均值=22979（期望 22979）用了 4 条、跳过 2 条[real-red-verify-stagnation:no-progress-boundary,synth-no-usage:no-usage]｜成功跑 4 条：带 verified 边界 4 条、取不到边界…
+  ▶ head-import-check …  ✅ head-import-check  exit=0  1997ms
+      └ head-import-face: ✅ import 面自洽（或在内存量已逐条带理由）
+  ▶ web-fetch-check …  ✅ web-fetch-check    exit=0  366ms
+      └ ✅ WF7-没有能关掉红线的开关 — 放行开关扫描：命中 0
+  ▶ repo-hygiene-check …  ✅ repo-hygiene-check exit=0  420ms
+      └ [repo-hygiene-check] 四面全绿 ✅（帽：取料 ≤ 70%、src 单文件 ≤ 2600 行、scripts 单文件 ≤ 2600 行、一笔里从树消失的文件 ≤ 4 支；现状站住，后续逐波降帽）
+  ▶ head-cert-check …  ❌ head-cert-check    exit=1  255922ms
+      ── 失败输出尾 12 行 ──
+        TREE=bf5efb2 DIRTY_JUDGED=0 依赖完整=是 收尾复核=同一笔 认证树锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/head-cert-gate-head-cert.lock）
+        Test Files 721 passed (721)｜Tests 8450 passed (8450)｜并发=maxWorkers 2｜exit=0（退出码直接取，不接管道）
+        并发判卷=起前 0 套／跑完 0 套（两端独占）
+        本趟墙钟 251.27s（同一进程 hrtime 实测·口径＝起跑→汇总那一行，不含提前退出的那些趟）
+        贴帽读数（缺省＝config 里的 testTimeout=30000ms）：8450 条里 0 条用时 ≥ 有效预算 80%｜无显式预算按缺省算 7606 条｜标题非字面量（it.each／插值／拼接，按缺省算）589 条｜预算没落到 24 条（这一格没量到，不等于 0）｜成因点名：tests/metacognition-policy.test.ts（标题不在那份判卷里）；tests/metacognition-policy.test.ts（标题不在那份判卷里）；tests/metacognition-policy.test.ts（标题不在那份判卷里）｜无｜离帽余量最近：tests/cli-surface.test.ts·cairn CLI：--serve 常驻调度（不需任务描述） --s 8017ms/20000ms=40%；tests/cli-surface.test.ts·cairn CLI：--serve 常驻调度（不需任务描述） --s 8006ms/20000ms=40%；tests/process-liveness.test.ts·进程探活只有一份、且分得清「死了」与「不知道」（第 966 页） E 2010ms/10000ms=20%
+        逐条日志：/tmp/dsh-head-cert-bf5efb2
+        已回收认证树 .worktrees/gate-head-cert（exit=0）
+        常驻残留树=2（/Users/ze/Downloads/Cairn/cairn/.worktrees/gate-head-cert@1238c4a、/Users/ze/Downloads/Cairn/cairn/.worktrees/gate-mutate-verify@ac08d8c）／另有 1 棵不住本仓 scratch 面的残留形树（/Users/ze/.config/alma/scratch/mutate-shards-wt-8gGptU/wt）＝不是本仓建的，别照上面那条回收命令删它们（规则 120：detached ∧ 0 项在飞 ∧ 那一笔已入库 才算残留；带分支的树与隔壁会话正在验的笔都不算）
+        本次退出码=1（这是 head-cert 这道门自己的码，不是它跑进去的 test runner 的码）｜红的维：认证门面红 1 道
+        汇总已同步落盘（不靠 stdout 的尾）：/tmp/dsh-head-cert-bf5efb2/summary.txt
+        可引用读数已落盘（引用墙钟/门耗时前先读它）：outputs/head-cert-bf5efb2-2026-11-25-0919/provenance.md
+      [ELIFECYCLE] Command failed with exit code 1.
+      完整输出已落盘： /Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124/.tmp/gate-failures/head-cert-check.log（这里只贴尾部 12 行）
+  ▶ mutate-verify …  ❌ mutate-verify      exit=1  1568519ms
+      ── 失败输出尾 12 行 ──
+      ✅ worktrees-page-orphan-list-emptied — 工作树页把孤儿列表恒当空 ⇒ 协议里明明有 orphans、界面只显示「没有遗留的工作树」：用户看不到可清理的树，clean 入口等于没接（假空态比不显示更坏） ｜本机实测 0.8s／2 拍
+      ✅ engines-floor-below-feature-requirement — engines.node 的下限调回低于 import.meta.dirname 的要求（20.11）⇒ 在**声明支持**的区间上取 `.dirname` 会得 undefined 并当场 TypeError。评审 §2.3 R2 的原形状（当时 `>=20.3.0`） ｜本机实测 0.5s／2 拍
+      
+      5 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+        ❌ 判红 5 条，按类别分开（修法各不同，混成一句会把人指错方向）：survived 5
+        ❌ 判红·变异存活（测试仍全绿 ⇒ 该不变量没有观测者）（5 条）：budget-worker-priced-at-session-tier spent-usd-claims-calibrated goal-window-prices-worker-at-session-tier map-retrieve-session-query-not-passed rp-debt-prefix-not-checked
+      REDKINDS=survived:5,misattributed:0,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+      [mutate-verify] 本次耗时 1558.5s · 跑了 1677/1677 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+      成本分母：判卷 spawn 3354 次／1677 条（每条次数分布 2×1677）· 单次中位 第1次 0.3s／第2次 0.3s· 最贵一条 orchestrator-project-rules-not-passed 31.3s
+      跑法单价：selector 3336 拍·中位 0.29s·坏拍（选中≠1） 0 vs whole 18 拍·中位 0.35s·坏拍（没量到或 0 条） 0
+      锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-gate-mutate-verify.lock）
+      [ELIFECYCLE] Command failed with exit code 1.
+      完整输出已落盘： /Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124/.tmp/gate-failures/mutate-verify.log（这里只贴尾部 12 行）
+  ▶ mutate-needles-check …  ✅ mutate-needles-check exit=0  11731ms
+      └ [mutate-needles-check] 全部锚点针脚可判定 ✅
+  ▶ evidence-typecheck-check …  ✅ evidence-typecheck-check exit=0  3695ms
+      └ ✅ evidence-typecheck：证据面危险码 0 条／帽 0 条（HEAD 口径｜在飞未入库 0 条／0 个文件（只点名，不计我的账）；登记 0 个文件；全量报错 204 条）（3126ms｜解析 204/204 条）
+  ▶ bench-judge-spec-check …  ✅ bench-judge-spec-check exit=0  2049ms
+      └ [judge-spec] 五份清单的逐名规格与盘上现读逐字一致 ✅
+  ▶ renderer-layer-check …  ✅ renderer-layer-check exit=0  358ms
+      └ renderer-layer-check: 绿（258 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 1200·App 900）
+  ▶ event-semantics-check …  ✅ event-semantics-check exit=0  300ms
+      └ ✅ 投影是纯函数（同输入同输出、不改入参）
+  ▶ session-semantics-check …  ✅ session-semantics-check exit=0  301ms
+      └ ✅ requestId 元组编码无分隔符碰撞
+  ▶ session-search-check …  ✅ session-search-check exit=0  317ms
+      └ ✅ 空查询 ⇒ kind=unavailable（没有可匹配的词 ≠ 没有匹配）
+  ▶ motion-policy-check …  ✅ motion-policy-check exit=0  308ms
+      └ ✅ M7 降级面之外无 !important
+  ▶ desktop-boundary-check …  ✅ desktop-boundary-check exit=0  284ms
+      └ desktop-boundary-check: 绿（src 无反向依赖、无 UI import）
+  ▶ desktop-test …  ❌ desktop-test       exit=1  14256ms
+      ── 失败输出尾 12 行 ──
+       Test Files  1 failed | 433 passed (434)
+            Tests  2 failed | 2821 passed (2823)
+         Start at  17:46:13
+         Duration  13.43s (tests 48%, import 43%, transform 6%, worker 3%)
+      
+          Isolate  434 workers spawned · ~88ms startup each (spawn + environment, per file)
+                   at least ~5.38s faster with isolate: false — reuses workers across files instead of one per file
+      
+      /Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124/apps/desktop:
+      [ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] cairn-desktop@0.2.0 test: `vitest run --config vitest.config.ts && node --import tsx ../../scripts/desktop-boundary-check.ts`
+      Exit status 1
+      [ELIFECYCLE] Command failed with exit code 1.
+      完整输出已落盘： /Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124/.tmp/gate-failures/desktop-test.log（这里只贴尾部 12 行）
+
+== 断言体检（空断言 / 恒真式 / 暗卷段零断言 / 析取式弱断言）==
+  扫描面：188 个已跟踪且在盘的脚本（未跟踪草稿不判，口径同 tests/assertion-health-scan.test.ts）
+  ✅ 零命中
+
+== 汇总 ==
+  绿 37 / 40，红 3（head-cert-check、mutate-verify、desktop-test）
+  逐道退出码：typecheck=0 test=0 e2e=0 sandbox:check=0 fork-check=0 gate-check=0 docs-check=0 autonomy-check=0 compaction-check=0 tools-check=0 map-check=0 prune-check=0 provider:check=0 memory-check=0 plugins-check=0 security-check=0 gym-check=0 routing-check=0 supervisor-check=0 model-surface-check=0 prefix-churn-check=0 prompt-surface-check=0 replay-determinism-check=0 no-progress-check=0 cost-per-progress-check=0 head-import-check=0 web-fetch-check=0 repo-hygiene-check=0 head-cert-check=1 mutate-verify=1 mutate-needles-check=0 evidence-typecheck-check=0 bench-judge-spec-check=0 renderer-layer-check=0 event-semantics-check=0 session-semantics-check=0 session-search-check=0 motion-policy-check=0 desktop-boundary-check=0 desktop-test=1
+  认证面：判卷四面与 HEAD 逐字一致（在飞 1 项全在四面之外） ⇒ 本表即 HEAD 认证
+  ⚠️  未证 6 项（连网/凭据限制未跑到的断言，或绿而零输出的门——**不等于通过**）
+     逐道：gate-check 1｜autonomy-check 1｜compaction-check 1｜provider:check 1｜plugins-check 1｜gym-check 1
+     严格模式：DSH_STRICT_UNVERIFIED=1 或 --strict-unverified 可让未证直接判红
+[ELIFECYCLE] Command failed with exit code 1.
+$ node --import tsx scripts/gates.ts
+
+EXIT_CODE=1
+DURATION_MS=2023990

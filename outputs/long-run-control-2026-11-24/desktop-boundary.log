@@ -1,0 +1,6 @@
+$ pnpm desktop-boundary-check
+desktop-boundary-check: 绿（src 无反向依赖、无 UI import）
+$ node --import tsx scripts/desktop-boundary-check.ts
+
+EXIT_CODE=0
+DURATION_MS=312

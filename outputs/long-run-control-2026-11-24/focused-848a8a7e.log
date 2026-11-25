@@ -1,0 +1,372 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124[39m
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没设目标 ⇒ 一轮收束就结束，不多跑一轮、不写 goal_set/goal_stopped（逐字零行为）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-0YOV2N/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-8BCEgB/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-zITXt8/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-GsN8fz/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-8E61qS/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-tAUvCd/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 前人工换设目标：旧 run 不得暂停新目标窗口
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 前人工换设目标：旧 run 不得暂停新目标窗口
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 前人工换设目标：旧 run 不得暂停新目标窗口
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-0ADzVw/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 前人工换设目标：旧 run 不得暂停新目标窗口
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-2GrP3q/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 与 commit 之间人工换设目标：旧漂移不得提交也不得在续跑判据暂停新窗口
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 与 commit 之间人工换设目标：旧漂移不得提交也不得在续跑判据暂停新窗口
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-PNpyJ9/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mguard 与 commit 之间人工换设目标：旧漂移不得提交也不得在续跑判据暂停新窗口
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-sNdMNy/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[snapshot] 覆盖前快照失败（写入照常进行）: snapshot-before-overwrite: 路径无法安全打开: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-2Dom8Y/ws/written.txt
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-kcKGbp/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-MrY8Ro/ws/.agent/evolution.json
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-2Dom8Y/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2mrun 中途换设目标：旧漂移不污染新窗口，换设后的写盘触发下一轮自动续跑
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-pym14h/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行
+[22m[39m[snapshot] 覆盖前快照失败（写入照常进行）: snapshot-before-overwrite: 路径无法安全打开: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-Lj93bb/ws/written.txt
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m无人值守 run 到点就停且不续跑（#53）：理由点名这条路，且**排在判据之前**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-Lj93bb/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自动续跑提醒不授权漂移：第一轮写盘，第二轮漂移工具不得执行
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[snapshot] 覆盖前快照失败（写入照常进行）: snapshot-before-overwrite: 路径无法安全打开: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-886NMF/ws/written.txt
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[A:scope-noun-change]「目标要改」——目标/范围/需求/任务 这几个词直接跟变更动词 ⇒ 明说范围变了
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-886NMF/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 用户授权仍抑制同范围漂移，自动续跑不误暂停
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m轮次上限到点必停：只跑到 maxTurns 轮，且最后一轮仍是 goal 代发的（origin 记着是谁发的）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m轮次上限到点必停：只跑到 maxTurns 轮，且最后一轮仍是 goal 代发的（origin 记着是谁发的）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[snapshot] 覆盖前快照失败（写入照常进行）: snapshot-before-overwrite: 路径无法安全打开: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-hnWktz/ws/written.txt
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m清除目标 = 落一条 goal_stopped（不开新事件、不开新通道）：幂等，且此后不再自动续跑
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-hnWktz/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m跨 run 已批准计划仍排除原文复述，自然结束不误暂停
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m漂移暂停后 handleAgentRun 全部 provider 流只剩主请求，本地进化证据仍保留
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m漂移暂停后 handleAgentRun 全部 provider 流只剩主请求，本地进化证据仍保留
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-gOkb9u/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m漂移暂停后 handleAgentRun 全部 provider 流只剩主请求，本地进化证据仍保留
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended + 武装方案门 ⇒ 拒因来自方案门而不是无人值守闸，盘上不留痕（J3：不是被忽略）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m无目标自然结束：漂移预检在 replay 前短路，只保留收束本身需要的四次读盘
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended + 武装方案门 ⇒ 拒因来自方案门而不是无人值守闸，盘上不留痕（J3：不是被忽略）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自然结束漂移在续跑判据前关闭模型尾工，本地进化证据仍保留
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自然结束漂移在续跑判据前关闭模型尾工，本地进化证据仍保留
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-6jxBHG/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m自然结束漂移在续跑判据前关闭模型尾工，本地进化证据仍保留
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m513+ 事件压缩后，search_history 仍从完整来源视图命中首条旧事实
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2m方案门的 settings 半边：盘上打开即武装（不给 override）[2m > [22m[2msettings.planRequiredByDefault=true ⇒ 生产入口自己就该拒写，且拒因来自方案门
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+ [32m✓[39m tests/goal-continue.test.ts [2m([22m[2m29 tests[22m[2m)[22m[33m 705[2mms[22m[39m
+ [32m✓[39m tests/long-run-control.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 713[2mms[22m[39m
+ [32m✓[39m tests/plan-required.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 147[2mms[22m[39m
+ [32m✓[39m tests/goal-control-serialization.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m tests/goal-price.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 131[2mms[22m[39m
+ [32m✓[39m tests/loop-goal-drift.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/compaction-goal-keepfirst.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/goal-drift.test.ts [2m([22m[2m31 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/goal-stop-decision.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m156 passed[39m[22m[90m (156)[39m
+[2m   Start at [22m 22:21:50
+[2m   Duration [22m 3.02s[2m (tests 41%, import 41%, transform 17%, worker 1%)[22m
+
+[2m    Isolate [22m [33m9 workers spawned[39m[2m · ~133ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~467ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+EXIT_CODE=0
+DURATION_MS=3566

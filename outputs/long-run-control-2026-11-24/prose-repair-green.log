@@ -1,0 +1,441 @@
+$ pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/goal-stop-decision.test.ts tests/goal-price.test.ts tests/goal-continue.test.ts tests/long-run-control.test.ts tests/prose-needle-scan.test.ts
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124[39m
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m轮次上限到点必停：只跑到 maxTurns 轮，且最后一轮仍是 goal 代发的（origin 记着是谁发的）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+ [32m✓[39m tests/goal-continue.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 216[2mms[22m[39m
+[90mstdout[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstdout[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+ [32m✓[39m tests/long-run-control.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m tests/goal-price.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/goal-stop-decision.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstdout[2m | tests/prose-needle-scan.test.ts[2m > [22m[2m真仓扫：这把尺自己不许空载[2m > [22m[2m同一对账在真仓上跑一遍，且 `across` 那一格今天到底有没有数——读数当场印出来
+[22m[39m  ｜真仓门面自报：across＝9｜viaCounts 三档＝{"字段直取":208,"本地 helper":6,"字段别名":12}
+
+ [31m❯[39m tests/prose-needle-scan.test.ts [2m([22m[2m96 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 3125[2mms[22m[39m
+   [32m✓[39m collectNeedles：只收『按诊断字段收字面量』那一类 [2m(3)[22m
+     [32m✓[39m 四个诊断字段各收一条，带行号与解出来的字面量[32m 1[2mms[22m[39m
+     [32m✓[39m `.not.toContain`／非诊断字段／变量实参 三支都不收（各钉一格，免得哪天顺手放宽）[32m 0[2mms[22m[39m
+     [32m✓[39m 转义态要解成真字符再比（源码里写的是 \" 与 \n）[32m 1[2mms[22m[39m
+   [32m✓[39m collectNeedles 加宽：认「取料来源」而不是认写法 [2m(4)[22m
+     [32m✓[39m 本地 helper／字段别名／字段后面还隔表达式 三族各收一条，并记下是**怎么**取到料的[32m 0[2mms[22m[39m
+     [32m✓[39m helper 读的不是诊断字段 ⇒ 那一族不收（反向一侧：加宽不许变成什么都收）[32m 0[2mms[22m[39m
+     [32m✓[39m 测试自己喂进去的标签被抄回文案 ⇒ `suppliedInTest`＝true（第五态的料）[32m 0[2mms[22m[39m
+     [32m✓[39m 括号回走走不通的那一条要单列进 unresolved（三侧：收到料／走不通／认不出族）[32m 1[2mms[22m[39m
+   [32m✓[39m extractLiterals 的单价：函数头索引一次，不随『条数 × 文件长』二次方 [2m(4)[22m
+     [32m✓[39m 505 KB／12 000 条：整份抽料的墙钟在预算内（二次方那版 4 635 ms，索引版不到 1 s）[32m 76[2mms[22m[39m
+     [32m✓[39m 六种形状逐条对得上确切函数名（空字面量不落格、外层里嵌内层）[32m 1[2mms[22m[39m
+     [32m✓[39m 右边界算进切片：const f = (“…”) 那条字面量归 f，不是 (top)[32m 0[2mms[22m[39m
+     [32m✓[39m 索引建在涂白后的文本上：只在注释里的函数头不是一段代码，不许顶掉 (top)[32m 0[2mms[22m[39m
+   [32m✓[39m classifyNeedles：五态各自点名，一条不许静默归进『没问题』 [2m(16)[22m
+     [32m✓[39m ① 生产侧逐字有（且出现在该字段名的邻域）⇒ verbatim，并点名是哪个文件[32m 1[2mms[22m[39m
+     [32m✓[39m ①b 同一段落在**两个函数**的字面量里 ⇒ verbatim，但 copies=2（不许读成「只有一处在管」）[32m 0[2mms[22m[39m
+     [32m✓[39m ①c 同一函数里出现两次 ⇒ copies 仍算 1（数的是「哪几处在管」，不是出现次数）[32m 0[2mms[22m[39m
+     [32m✓[39m ①d 只有一处 ⇒ copies=1；单副本顶包要靠数据流才分得开，本面不假装能判（上限写明）[32m 0[2mms[22m[39m
+     [32m✓[39m ② 段都在同一文件、只是中间隔了插值 ⇒ across-interpolation（不是漂）[32m 0[2mms[22m[39m
+     [32m✓[39m ③ 收的是算出来的值 ⇒ non-prose（不许报成 drift 制造噪声）[32m 0[2mms[22m[39m
+     [32m✓[39m ④ 有段在任何生产文件里都对不齐 ⇒ drift，并点名**那一段**（不是整串）[32m 0[2mms[22m[39m
+     [32m✓[39m 跨文件凑段不算 across（两半分别落在两个文件里 ⇒ 仍是 drift）[32m 0[2mms[22m[39m
+     [32m✓[39m ⑤ 生产侧一段都对不上、但测试自己就有一份 ⇒ echo-caller-text（回显，不是漂）[32m 0[2mms[22m[39m
+     [32m✓[39m 反向一侧：测试自己有一份，但**另一段**在生产侧也对不齐 ⇒ 仍是 drift（echo 不许当逃生口）[32m 0[2mms[22m[39m
+     [32m✓[39m ⑤b 缺的那半是测试自己给的整数（数字分隔符写法不同）⇒ echo，不是 drift[32m 0[2mms[22m[39m
+     [32m✓[39m ⑤b 反向一侧：生产侧改成带千位分隔的写法，而测试给的对不上 ⇒ 仍是 drift[32m 0[2mms[22m[39m
+     [32m✓[39m ⑤b 只免「缺的全是值」那一格：散文段也没见证时不许当 echo（seen 空 ⇒ 仍走原路）[32m 0[2mms[22m[39m
+     [32m✓[39m onlyTestSuppliedIntegers 的取值域：整数收、小数/带单位不收、空集不收[32m 0[2mms[22m[39m
+     [32m✓[39m ⑥ 那段文字在生产侧只躺在**注释**里 ⇒ drift（注释不是文案，别把提到当引用）[32m 0[2mms[22m[39m
+     [32m✓[39m ⑦ 正则字面量里的引号不许吞掉后面的真字面量（词法取料，不是正则扫引号）[32m 0[2mms[22m[39m
+   [32m✓[39m blankComments：等长涂白，行号与偏移一律不漂 [2m(2)[22m
+     [32m✓[39m 长度不变、注释内容读不到、真字面量还在[32m 0[2mms[22m[39m
+     [32m✓[39m 反向一侧：字符串里的 `//` 与引号不许被当成注释（涂过头会把真字面量抹掉⇒ 尺变瞎）[32m 0[2mms[22m[39m
+   [32m✓[39m splitByInFlight：判据判已提交态，在飞的那一半必须单列点名 [2m(2)[22m
+     [32m✓[39m 干净文件的账算我的，在飞文件的账不算我的——但两边都要在清单上[32m 0[2mms[22m[39m
+     [32m✓[39m 在飞集合为空 ⇒ 全部计入（排除面不许把自己关小）[32m 0[2mms[22m[39m
+   [32m✓[39m 影子池：登记表的引用与用例表的输入都不算生产者 [2m(8)[22m
+     [32m✓[39m 谓词两侧：登记表按 `expectFail:` 成批，用例表按'导出字符串数组常量＋零导出函数'[32m 0[2mms[22m[39m
+     [32m✓[39m 真生产者 ＋ 登记表引用 ⇒ verbatim、copies=1，而 rawCopies=2 一并交出[32m 2[2mms[22m[39m
+     [32m✓[39m 反向一侧 A：断言点名**登记表** ⇒ 那张表对它而言就是生产者（判卷面自己的 `.why` 就产自它）[32m 1[2mms[22m[39m
+     [32m✓[39m 反向一侧 B：点名**用例表**不算——那字面量是 import 进来的输入，被断言那句是判据插值的[32m 1[2mms[22m[39m
+     [32m✓[39m 同一串是测试自己喂进去的输入 ⇒ 落 echo（本轮 setsid 那格的真实态），既不算顶包也不算漂[32m 1[2mms[22m[39m
+     [32m✓[39m 唯一副本就在登记表里、断言也没点名它 ⇒ drift（引用不许被读成 verbatim）[32m 1[2mms[22m[39m
+     [32m✓[39m 点名豁免分字段：表里 `desc:` 的散文不算生产者，`expectFail:` 那栏照算[32m 2[2mms[22m[39m
+     [32m✓[39m 字面量要带得上所在的属性键（豁免分字段靠它），且不因此多收/少收一段[32m 0[2mms[22m[39m
+   [32m✓[39m 配对行豁免：绑定登记表整行是数据，不是文案的生产者 [2m(8)[22m
+     [32m✓[39m 整行都挡：匹配键与给人读的说明一起出去，真生产者那一处还在（copies 与 rawCopies 并排）[32m 0[2mms[22m[39m
+     [32m✓[39m 反向 A：face 的值是**对象**（工具规格那一族）⇒ 行不豁免——行里的 description 是真给模型看的[32m 0[2mms[22m[39m
+     [32m✓[39m 反向 B：face 的值是枚举词（没有那段「file#fn｜」形状）⇒ 那是取值，不是配对键，行不豁免[32m 0[2mms[22m[39m
+     [32m✓[39m 键名不是判据：why 是**会发出去的字段**，不在配对行里的 why 照算生产者（也不许进散文栏名单）[32m 0[2mms[22m[39m
+     [32m✓[39m 只剩配对行当出处时不许读成 verbatim：那格要么漂、要么由测试自己点名（豁免不制造证人）[32m 0[2mms[22m[39m
+     [32m✓[39m 豁免只到行、不到文件：含配对行的那份文件不许整份进影子池（同文件里的真文案还在面内）[32m 1[2mms[22m[39m
+     [32m✓[39m 形状谓词两侧：带「file#fn｜」的才算配对键，别的字符串不算[32m 0[2mms[22m[39m
+     [32m✓[39m 真仓现读：登记表那些行确实被认出来（且不是整文件豁免），两个近似物一个都没被误伤[32m 23[2mms[22m[39m
+   [32m✓[39m copySites：计数要点得出名（两把尺互检） [2m(3)[22m
+     [32m✓[39m 同一函数的两段算一处、不同函数各算一处，顺序＝取料顺序[32m 0[2mms[22m[39m
+     [32m✓[39m 每一处都交出句子：同句抄写与同词两句分得开（两侧各一条）[32m 0[2mms[22m[39m
+     [32m✓[39m 与 `copyCount` 对得上（同口径互检）[32m 0[2mms[22m[39m
+   [32m✓[39m isBareNameNeedle：裸名字的针脚不是『再挑一个词』能修的 [2m(1)[22m
+     [32m✓[39m 一个名字 ⇒ 是；句子里的一个词 ⇒ 不是（两侧）[32m 0[2mms[22m[39m
+   [32m✓[39m treeScopeOf：帽挂在树的形状上，不挂在『今天扫的是哪棵树』的心情上（第 108 页） [2m(2)[22m
+     [32m✓[39m 两侧各有格：有 renderer ⇒ 含桌面层，没有 ⇒ core-only（恒真＝永远拿宽帽，恒假＝HEAD 验跑红在别人的账上）[32m 0[2mms[22m[39m
+     [32m✓[39m 帽表两行都要在，且窄帽不许比宽帽松（否则分树等于没分）[32m 0[2mms[22m[39m
+   [32m✓[39m levelVsCap：棘轮比的是『盘上有就算』的总数，不是『已入库多少』（第 118 页改的判据位置） [2m(3)[22m
+     [32m✓[39m 在飞那一半必须算账：全格子都在飞文件里 ⇒ 照样超帽（旧写法比 committed，这一格永远绿着＝落库当天必红）[32m 0[2mms[22m[39m
+     [32m✓[39m 两半相加＝比的那个数；等于帽不算涨（『只准降』的边界是 >，不是 >=）[32m 0[2mms[22m[39m
+     [32m✓[39m 两半全零＝正常空载，over 为 false（不许把 0 读成取料面有洞）[32m 0[2mms[22m[39m
+   [32m✓[39m ceilingBreaches：帽的两处比较收成**一个**决策点，判卷与 CLI 吃同一份（第 118 页） [2m(4)[22m
+     [32m✓[39m 在飞那一半超帽必须出声，且文案交出两半各自的数[32m 0[2mms[22m[39m
+     [32m✓[39m 裸名字两半之和超帽 ⇒ 逐格点名（只给总数＝本仓点过名的逃生口）[32m 0[2mms[22m[39m
+     [32m✓[39m 帽内输入两条都交空串（空串＝没有红，不是缺读数）；帽按 scope 取宽窄两行[32m 0[2mms[22m[39m
+     [32m✓[39m 接线钉：CLI 里调 `ceilingBreaches(r)` 恰好一次，且旧的内联比较在**代码行**里已绝迹[32m 1[2mms[22m[39m
+   [32m✓[39m untrackedHeldOutOf：取料面的第三态必须有名字（第 119 页） [2m(3)[22m
+     [32m✓[39m 面里已有的不许再算成「被挡」；重复去掉；顺序稳定（不然两个数没法比）[32m 0[2mms[22m[39m
+     [32m✓[39m 两份都空 ⇒ 交空数组；空数组只有配上 `unavailable=false` 才允许说「确实没有」[32m 0[2mms[22m[39m
+     [32m✓[39m 取未跟踪清单的 argv：`--exclude-standard` 必须在，前缀要跟在 `--` 之后[32m 0[2mms[22m[39m
+   [32m✓[39m untrackedFaceReading：「没有」与「取不到」是两个意思，混着说＝把 fail-open 写进文案 [2m(2)[22m
+     [32m✓[39m 三态各有自己的说法，且 unavailable 压过计数（拿 0 冒充「确实没有」就是这一格）[32m 0[2mms[22m[39m
+     [32m✓[39m 接线钉：CLI 的第三态那行必须吃这个函数（自己拼字符串＝第二份口径，第 118 页同一坑）[32m 0[2mms[22m[39m
+   [32m✓[39m agedInFlight：「在飞」有两种，年龄只作读数不作判据（第 113 页） [2m(3)[22m
+     [32m✓[39m 两侧各有格：25h 前进名单、1h 前不进；恰好 24h 算过期（>=）[32m 0[2mms[22m[39m
+     [32m✓[39m 空输入交空名单（不许把「没有在飞文件」读成「全都在飞」，也不许造一个假名字）[32m 0[2mms[22m[39m
+     [32m✓[39m 阈值可传（默认 24h 是**登记值**，不是写在调用点的一个数）[32m 0[2mms[22m[39m
+   [32m✓[39m splitAged：年龄分母只算盘上真有的那一半（判卷与 CLI 吃同一个决策） [2m(2)[22m
+     [32m✓[39m 读不到 mtime 的那一半要单列点名，不许静默丢弃（混合与全读不到两态）[32m 0[2mms[22m[39m
+     [32m✓[39m 分母只数有 mtime 的那一半，过期也只在这一半里挑（空清单不许冒格）[32m 0[2mms[22m[39m
+   [32m✓[39m applyWaivers：豁免要带理由，且不许静默烂在这儿 [2m(3)[22m
+     [32m✓[39m 名单内的 drift 被压住（但单列 waived，不折进 verbatim）[32m 0[2mms[22m[39m
+     [32m✓[39m 登记了却不再命中 ⇒ stale-waiver 点名（逼人删掉它）[32m 0[2mms[22m[39m
+     [32m✓[39m 名单外新增的 drift 压不住（棘轮：不许靠改登记表蒙过去）[32m 0[2mms[22m[39m
+   [31m❯[39m 真仓扫：这把尺自己不许空载 [2m(13)[22m
+     [32m✓[39m 挑得到收料断言（0 条＝尺坏了，不是全绿）[32m 0[2mms[22m[39m
+     [32m✓[39m 同一对账在真仓上跑一遍，且 `across` 那一格今天到底有没有数——读数当场印出来[32m 0[2mms[22m[39m
+     [32m✓[39m 取料面的分母与 `git ls-files` 独立枚举对账：收料＋自排除＋盘上缺失＝清单全量，且自排除名单要数得着[32m 9[2mms[22m[39m
+     [32m✓[39m 报告那行「树＝」必须真是这棵树的形状（换一把原语互检接线）[32m 0[2mms[22m[39m
+     [32m✓[39m 取料写法的分布必须把每条断言归到一族，且走不通的格子＝0[32m 0[2mms[22m[39m
+     [32m✓[39m 未登记的 drift（已提交态）＝ 0；豁免表为空 ⇒ stale 也必须为空（登记烂在这儿要红）[32m 0[2mms[22m[39m
+[31m     [31m×[31m 真仓读数必须在帽内——判卷直接吃 CLI 那个函数，不许自己再算一遍[39m[32m 4[2mms[22m[39m
+     [32m✓[39m 未跟踪清单与 `git status --porcelain -uall` 互检，且列出的每支都真在盘上[32m 13[2mms[22m[39m
+     [32m✓[39m 顶包名单每一格都点得出名与句子，且两族今天都真有货[32m 1[2mms[22m[39m
+     [32m✓[39m 在飞那一半点得出名，并且已提交那一半里不许混进在飞文件（两侧配对）[32m 0[2mms[22m[39m
+     [32m✓[39m 影子池的排除面自己要有名字：认出几张表、免计了哪几格、verbatim 那几格还留着生产者[32m 0[2mms[22m[39m
+     [32m✓[39m 本面自己的夹具不算断言（不排就是量自己写的字符串），且排除必须列出来[32m 0[2mms[22m[39m
+     [32m✓[39m 被跳过的文件只可能是『已跟踪但盘上没有』（他人的在飞删除），且这条读数必须报出来[32m 0[2mms[22m[39m
+   [32m✓[39m 合成树那一面：sourceFiles／proseHeldBack／inFlightStale 三格各有确切 [2m(6)[22m
+     [32m✓[39m 生产侧只吃已跟踪那一半：恰好 5 支（tests/ 不算、两支未跟踪也不算）[32m 0[2mms[22m[39m
+     [32m✓[39m 真扫描把重复的裸名字收进裸名字候选[32m 0[2mms[22m[39m
+     [32m✓[39m 散文栏只数登记表那一半：恰好 60 条，用例表里那句 `desc:` 不许进来[32m 0[2mms[22m[39m
+     [32m✓[39m 在飞年龄：3 天前那支进 `inFlightStale`、新鲜那支不进，分母恰好 2[32m 0[2mms[22m[39m
+     [32m✓[39m 两本账必须对得上：`viaCounts` 三档之和＝`needles`，`counts` 的 across 档＝`across` 清单长度[32m 0[2mms[22m[39m
+     [32m✓[39m 空面不许被读成全绿：同一棵树上把在飞清空，stale 与分母必须同时归零[32m 87[2mms[22m[39m
+   [32m✓[39m spawn 单价的形状：真仓那一次扫住在 beforeAll 里，不在 describe 体里（第 287 页） [2m(4)[22m
+     [32m✓[39m 收集期不再扫真仓：那种写法恰好一条[32m 0[2mms[22m[39m
+     [32m✓[39m 负控：回到 describe 体的急切写法必须不存在（否则每条锚点 spawn 都付 8.9s）[32m 0[2mms[22m[39m
+     [32m✓[39m 两支重钩子都声明了预算（第 291 页：钩子吃缺省 10s，而冷扫实测 8.9～9.5s）[32m 0[2mms[22m[39m
+     [32m✓[39m 负控：第 287 页落下来那种「搬进钩子但没声明时限」的形状必须已经没了[32m 0[2mms[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m174 passed[39m[22m[90m (175)[39m
+[2m   Start at [22m 16:56:22
+[2m   Duration [22m 3.40s[2m (tests 79%, import 13%, transform 8%)[22m
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没设目标 ⇒ 一轮收束就结束，不多跑一轮、不写 goal_set/goal_stopped（逐字零行为）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-oVy93O/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m交互 run 高置信漂移：工具未执行、落一条 goal_paused、不自动续跑
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-Qpdu6w/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m自然结束高置信漂移：live 与 replay 同脱敏；恢复后新 run 不重吃旧漂移
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-3M94Qn/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 pause：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「Actually api_key=bf9c**** the real goal is」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-1tQ92A/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mrun 内漂移控制事件 stop：live 与 replay 同脱敏并保留 api_key=
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-TDb7Ih/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-ErpXTQ/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mnoAnswerer 漂移：终态写 goal_stopped，绝不写 goal_paused
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-vgIzfe/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mabsent goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-cd6Bil/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mpaused goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-TdBO5O/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2mstopped goal：漂移 guard 返回 null，工具照跑且不补控制事件
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m无人值守 run 到点就停且不续跑（#53）：理由点名这条路，且**排在判据之前**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m没人应答（管道/CI）同样不续跑：与「定时任务」分成两支，判据是**同一句停机理由**
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m停过的目标不会因用户再发一条而自动复活：停止是终态，要再跑得改设目标
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m轮次上限到点必停：只跑到 maxTurns 轮，且最后一轮仍是 goal 代发的（origin 记着是谁发的）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m清除目标 = 落一条 goal_stopped（不开新事件、不开新通道）：幂等，且此后不再自动续跑
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2m挂起 ≠ 清除：挂起后判据闭嘴（不落 goal_stopped）、恢复后重新武装（v2.16）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended + 武装方案门 ⇒ 拒因来自方案门而不是无人值守闸，盘上不留痕（J3：不是被忽略）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 模式端到端（真入口，缺省零行为）[2m > [22m[2munattended + 武装方案门 ⇒ 拒因来自方案门而不是无人值守闸，盘上不留痕（J3：不是被忽略）
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2mgoal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑[2m > [22m[2m未知成本 ⇒ goal_paused；显式恢复后仍无法标定 ⇒ 再次暂停而非终态停止
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/goal-continue.test.ts[2m > [22m[2m方案门的 settings 半边：盘上打开即武装（不给 override）[2m > [22m[2msettings.planRequiredByDefault=true ⇒ 生产入口自己就该拒写，且拒因来自方案门
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m未知成本：交互暂停，显式恢复后下一轮结束再次暂停
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-KqEPra/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m交互漂移暂停 → 显式恢复 → 下一轮正常脚本可运行
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[goal-drift] 目标漂移 1 处：第 1 段[C:goal-replacement]「其实我们要的是」——把目标换成另一个（其实要的是 Y / 我理解错了）⇒ 换了目标不是推进
+[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[evolution] 反思产出被拒：反思产出不是对象
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[evolution] 本跑产出 1 条策略补丁，已落 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/goal-run-nMaXzj/ws/.agent/evolution.json
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m同一漂移脚本在无人值守路径落终态停止，不落暂停
+[22m[39m[evolve] 本跑把 1 条旧料迁入 playbook candidate
+
+[90mstderr[2m | tests/long-run-control.test.ts[2m > [22m[2m长任务控制面端到端（真实 handleAgentRun / JSONL / replay）[2m > [22m[2m513+ 事件压缩后，search_history 仍从完整来源视图命中首条旧事实
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/prose-needle-scan.test.ts[2m > [22m真仓扫：这把尺自己不许空载[2m > [22m真仓读数必须在帽内——判卷直接吃 CLI 那个函数，不许自己再算一遍
+[31m[1mAssertionError[22m: expected { …(2) } to deeply equal { multi: '', bare: '' }[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[2m    "bare": "",[22m
+[32m-   "multi": "",[39m
+[31m+   "multi": "❌ 水位上涨：顶包候选 12（已提交 10 ＋ 在飞 2）> 登记的 10（树＝core-only；只准下调，降法见第 327 页的先例：把抄生产文案的那条断言改成派生断言（共用生产的拼法），帽字不动。两半都算账——在飞那半不是豁免，只是「谁把它推上去的」这条解释）",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/prose-needle-scan.test.ts:[2m975:32[22m[39m
+    [90m973|[39m
+    [90m974|[39m   it("真仓读数必须在帽内——判卷直接吃 CLI 那个函数，不许自己再算一遍", () => {
+    [90m975|[39m     expect(ceilingBreaches(r)).toEqual({ multi: "", bare: "" });
+    [90m   |[39m                                [31m^[39m
+    [90m976|[39m     // 两半之和＝名单总数：分面漏一半（只数已提交／只数在飞）会在这儿红，且与树脏净无关。
+    [90m977|[39m     expect(r.committedMultiCopy + r.inFlightMultiCopy).toBe(r.multiCop…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+EXIT_CODE=1
+DURATION_MS=3814

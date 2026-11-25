@@ -1,0 +1,17 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/long-run-control-20261124[39m
+
+ [32m✓[39m tests/session-spend-ruler.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 115[2mms[22m[39m
+ [32m✓[39m tests/map-retrieval.test.ts [2m([22m[2m33 tests[22m[2m)[22m[33m 381[2mms[22m[39m
+[90mstderr[2m | tests/worker-spent-usd.test.ts[2m > [22m[2mW3② 花费折算（priceOf/costUsd 是唯一价源）[2m > [22m[2musage 里冒出非有限数 ⇒ null（NaN 进 JSON 会变成 null，整批合计也会被带成 NaN）
+[22m[39m[pricing] 档位 "glm-standard" 的花算出非有限值 Infinity ⇒ 按价格未知处理
+
+ [32m✓[39m tests/worker-spent-usd.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+ [32m✓[39m tests/goal-price.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/reproducibility.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m      Tests [22m [1m[32m84 passed[39m[22m[90m (84)[39m
+[2m   Start at [22m 18:38:50
+[2m   Duration [22m 1.00s[2m (tests 46%, import 34%, transform 20%, worker 1%)[22m
+

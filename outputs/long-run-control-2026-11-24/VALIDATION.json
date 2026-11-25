@@ -1,0 +1,250 @@
+{
+  "batchDate": "2026-11-24",
+  "generatedDate": "2026-11-25",
+  "branch": "long-run-control-20261124",
+  "head": "848a8a7e7685bcf15872f2f5c2733c750940e822",
+  "base": "b158425f1ece35a5047ab2a53f0d12233778ebe9",
+  "scope": "working-tree",
+  "status": "code-complete-full-gates-blocked",
+  "maxWorkers": 2,
+  "review": {
+    "wholeBranch": "completed",
+    "scopedFixRounds": 5,
+    "finalVerdict": "All findings addressed, no new Critical/Important breakage",
+    "independentlyRerunFocused": {
+      "files": 1,
+      "tests": 31,
+      "passed": 31,
+      "maxWorkers": 2
+    }
+  },
+  "commands": [
+    {
+      "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/goal-drift.test.ts tests/long-run-control.test.ts tests/goal-continue.test.ts tests/loop-goal-drift.test.ts tests/goal-stop-decision.test.ts tests/goal-price.test.ts tests/plan-required.test.ts tests/compaction-goal-keepfirst.test.ts tests/goal-control-serialization.test.ts",
+      "exitCode": 0,
+      "durationMs": 3566,
+      "logPath": "outputs/long-run-control-2026-11-24/focused-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "pnpm test:capped",
+      "exitCode": 0,
+      "durationMs": 249778,
+      "logPath": "outputs/long-run-control-2026-11-24/core-capped-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "node --import tsx scripts/typecheck.ts",
+      "exitCode": 0,
+      "durationMs": 10487,
+      "logPath": "outputs/long-run-control-2026-11-24/typecheck-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "pnpm desktop-boundary-check",
+      "exitCode": 0,
+      "durationMs": 563,
+      "logPath": "outputs/long-run-control-2026-11-24/desktop-boundary-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "pnpm --filter cairn-desktop test",
+      "exitCode": 1,
+      "durationMs": 29027,
+      "logPath": "outputs/long-run-control-2026-11-24/desktop-test-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "pnpm docs-check",
+      "exitCode": 0,
+      "durationMs": 1365,
+      "logPath": "outputs/long-run-control-2026-11-24/docs-check-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "pnpm mutate-needles-check",
+      "exitCode": 0,
+      "durationMs": 19443,
+      "logPath": "outputs/long-run-control-2026-11-24/mutate-needles-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "required-final"
+    },
+    {
+      "command": "node --import tsx scripts/mutate-verify.mjs goal-drift-negated-only-authorizes-scope goal-continuation-replacement-stops-silently goal-natural-end-no-goal-replays-log goal-drift-bare-only-not-authorized goal-drift-authorization-operand-crosses-clause goal-drift-authorization-suppresses-all-findings goal-drift-contraction-counted-as-quote goal-drift-drops-cross-run-authorization goal-drift-drops-cross-run-approved-plan goal-continuation-ignores-run-start-window goal-natural-end-drift-still-runs-model-tail goal-drift-guard-adopts-replacement-window goal-drift-commit-adopts-replacement-window goal-continuation-hook-skipped goal-drift-terminal-still-reflects-with-model goal-drift-control-before-paired-receipt goal-drift-overrides-unknown-tool goal-control-lock-allows-interleaving",
+      "exitCode": 0,
+      "durationMs": 30075,
+      "logPath": "outputs/long-run-control-2026-11-24/mutation-safety-848a8a7e.log",
+      "head": "848a8a7e",
+      "phase": "selected-mutation-final",
+      "worktree": "detached disposable worktree"
+    },
+    {
+      "command": "pnpm gates",
+      "exitCode": 1,
+      "durationMs": 2023990,
+      "logPath": "outputs/long-run-control-2026-11-24/gates.log",
+      "head": "bf5efb2f7a037ca5c2804e1dc936e7f642d8e475",
+      "phase": "historical-full-gates",
+      "note": "Not final-head evidence. Mutation survivors reported there were subsequently repaired; CDS upstream failure remains open."
+    },
+    {
+      "command": "pnpm head-cert-check",
+      "exitCode": 1,
+      "durationMs": 251270,
+      "logPath": "outputs/long-run-control-2026-11-24/head-cert-summary.log",
+      "head": "bf5efb2f7a037ca5c2804e1dc936e7f642d8e475",
+      "phase": "historical-head-certification",
+      "note": "Historical only; does not certify final HEAD 848a8a7e."
+    }
+  ],
+  "tests": {
+    "focused": {
+      "files": 9,
+      "tests": 156,
+      "passed": 156,
+      "failed": 0,
+      "skipped": 0,
+      "maxWorkers": 2,
+      "head": "848a8a7e",
+      "logPath": "outputs/long-run-control-2026-11-24/focused-848a8a7e.log"
+    },
+    "core": {
+      "files": 722,
+      "tests": 8491,
+      "passed": 8491,
+      "failed": 0,
+      "skipped": 0,
+      "maxWorkers": 2,
+      "head": "848a8a7e",
+      "logPath": "outputs/long-run-control-2026-11-24/core-capped-848a8a7e.log"
+    },
+    "desktop": {
+      "files": 434,
+      "tests": 2823,
+      "passed": 2821,
+      "failed": 2,
+      "skipped": 0,
+      "maxWorkers": "package-default",
+      "head": "848a8a7e",
+      "logPath": "outputs/long-run-control-2026-11-24/desktop-test-848a8a7e.log"
+    }
+  },
+  "mutationNeedleAudit": {
+    "entries": 1702,
+    "blocking": 0,
+    "warnings": 4,
+    "uncovered": 5,
+    "linewise": 5,
+    "stalePointers": 0,
+    "head": "848a8a7e",
+    "logPath": "outputs/long-run-control-2026-11-24/mutate-needles-848a8a7e.log"
+  },
+  "selectedMutationVerification": {
+    "entries": 18,
+    "killed": 18,
+    "survived": 0,
+    "misattributed": 0,
+    "selectorSpawns": 36,
+    "exitCode": 0,
+    "head": "848a8a7e",
+    "logPath": "outputs/long-run-control-2026-11-24/mutation-safety-848a8a7e.log",
+    "note": "Selected safety mutants only; not a full 1702-entry mutate-verify pass."
+  },
+  "proseWatermark": {
+    "before": 21,
+    "cap": 10,
+    "after": 10,
+    "newBatchCandidatesRemoved": 11,
+    "beforeLog": "outputs/long-run-control-2026-11-24/prose-before.log",
+    "greenLog": "outputs/long-run-control-2026-11-24/core-capped-848a8a7e.log"
+  },
+  "failures": [
+    {
+      "command": "pnpm --filter cairn-desktop test",
+      "exitCode": 1,
+      "head": "848a8a7e",
+      "logPath": "outputs/long-run-control-2026-11-24/desktop-test-848a8a7e.log",
+      "status": "open-out-of-scope",
+      "rootCause": "Installed Claude.app 7.37095.0 no longer embeds tokens.vanilla.css at the location expected by the extractor; only generated documentation mentions it.",
+      "affectedTests": [
+        "tests/cds-upstream-drift.test.ts > vendored 必须与本机上游一致",
+        "tests/cds-upstream-drift.test.ts > 抽取到的上游成员名与记录一致"
+      ]
+    },
+    {
+      "command": "pnpm gates",
+      "exitCode": 1,
+      "head": "bf5efb2f7a037ca5c2804e1dc936e7f642d8e475",
+      "logPath": "outputs/long-run-control-2026-11-24/gates.log",
+      "status": "historical-red-not-final-head",
+      "resolved": [
+        "mutation survivors repaired and killed at final HEAD"
+      ],
+      "open": [
+        "desktop-test: CDS upstream format drift",
+        "head-cert-check: nested desktop-test failure"
+      ]
+    }
+  ],
+  "skipped": [],
+  "unverified": [
+    "real-provider-evaluation",
+    "full-gates-at-final-head",
+    "head-certification-at-final-head"
+  ],
+  "realProviderEvaluation": "not-run",
+  "finalHeadCertification": {
+    "status": "missing",
+    "commit": "848a8a7e7685bcf15872f2f5c2733c750940e822",
+    "reason": "Not run. Linked-worktree gate wrappers target the main checkout HEAD, and the known desktop CDS upstream failure remains open."
+  },
+  "historicalHeadCertification": {
+    "status": "failed",
+    "commit": "bf5efb2f7a037ca5c2804e1dc936e7f642d8e475",
+    "core": {
+      "files": 721,
+      "tests": 8450,
+      "passed": 8450,
+      "failed": 0,
+      "skipped": 0,
+      "maxWorkers": 2
+    },
+    "certificationFace": {
+      "ran": 26,
+      "passed": 25,
+      "failed": 1,
+      "failedGate": "desktop-test"
+    },
+    "durationMs": 251270,
+    "summaryPath": "outputs/long-run-control-2026-11-24/head-cert-summary.log",
+    "provenancePath": "outputs/long-run-control-2026-11-24/head-cert-provenance.log",
+    "note": "Historical only; does not certify final HEAD."
+  },
+  "invalidEvidence": [
+    {
+      "path": ".superpowers/sdd/2026-11-24-long-run-control-context-integrity/INVALID-mutation-survivors-main-head-b158425.log",
+      "reason": "Mutation wrapper checked out main checkout HEAD b158425 instead of the task branch; quarantined outside outputs."
+    }
+  ],
+  "finalFixCommits": [
+    "170ae877",
+    "8d464e13",
+    "39075b46",
+    "c976e546",
+    "02df4393",
+    "0905bd93",
+    "ac877b67",
+    "ccdd5916",
+    "e2a2f5bd",
+    "1a8661f6",
+    "b40b7909",
+    "3b5f1623",
+    "848a8a7e"
+  ]
+}

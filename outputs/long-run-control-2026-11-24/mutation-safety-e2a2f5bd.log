@@ -1,0 +1,22 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-final-mutate-e2a2f5bd.lock）
+变异验证：12 条
+✅ goal-window-prices-worker-at-session-tier — 把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍） ｜本机实测 1.1s／2 拍
+✅ goal-price-unknown-silent — live 成本 unknown 分支不再说话 ⇒ 「算不出花了多少」被读成「还没花钱」，并退回不可达的旧价格未知文案 ｜本机实测 0.7s／2 拍
+✅ goal-main-missing-usage-becomes-zero — 主会话已经活动却缺 usage 时仍记完整 $0 ⇒ 正美元闸继续放行，缺失读数被伪装成免费 ｜本机实测 0.8s／2 拍
+✅ goal-drift-overrides-unknown-tool — 漂移闸不再让未知工具的结构拒绝先走 ⇒ unknown-tool 被改写成 goal-drift，原有结构原因消失 ｜本机实测 0.8s／2 拍
+✅ goal-drift-authorization-suppresses-all-findings — 用户授权任一范围变化就全局清空漂移 ⇒ 同一段里的另一个改口也被放过（C1 的旧抑制形状） ｜本机实测 0.6s／2 拍
+✅ goal-drift-attributed-quote-treated-as-change — 明确引用用户原话不再排除 ⇒ 模型复述改口原文也会被当成自己改目标而暂停 ｜本机实测 0.7s／2 拍
+✅ goal-controls-leak-across-goal-windows — 旧目标窗口的暂停/恢复重新注入新目标 ⇒ 模型收到已经失效的制动事实 ｜本机实测 0.6s／2 拍
+✅ goal-drift-control-before-paired-receipt — 控制事件抢先于配对 tool_result 落盘 ⇒ provider 投影再次出现 tool_calls → goal_paused → tool 的非法线序 ｜本机实测 0.7s／2 拍
+✅ goal-pending-worker-cost-ignored — 在途 worker 成本不再拦住自动续跑 ⇒ 本拍已知金额偏小，美元闸可能提前放行 ｜本机实测 0.6s／2 拍
+✅ loop-block-permission-reason-dropped — 权限门那一格只留散文不留结构 ⇒ 「被哪道闸拦」与「旧日志」「工具自己失败」再次同形（规则 300 的缺席三因）。这一族的从来不是改文案，而是让落盘面自己说得出是谁拦的 ｜本机实测 0.7s／2 拍
+✅ goal-control-lock-allows-interleaving — 同会话 goal 控制退回并发读校验写 ⇒ 后一次改设可插进前一次 append 之前，控制落到错误窗口 ｜本机实测 1.2s／2 拍
+✅ goal-drift-terminal-still-reflects-with-model — 漂移暂停后仍把真实反思 provider 交给收尾进化 ⇒ 用户已经叫停，宿主却再发一次模型请求 ｜本机实测 1.5s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 11.3s · 跑了 12/12 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 24 次／12 条（每条次数分布 2×12）· 单次中位 第1次 0.4s／第2次 0.4s· 最贵一条 goal-drift-terminal-still-reflects-with-model 1.5s
+跑法单价：selector 24 拍·中位 0.36s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-long-run-final-mutate-e2a2f5bd.lock）
+EXIT_CODE=0
+DURATION_MS=12135

@@ -1,0 +1,28 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-final-mutate-848a8a7e.lock）
+变异验证：18 条
+✅ goal-drift-overrides-unknown-tool — 漂移闸不再让未知工具的结构拒绝先走 ⇒ unknown-tool 被改写成 goal-drift，原有结构原因消失 ｜本机实测 1.7s／2 拍
+✅ goal-drift-authorization-suppresses-all-findings — 用户授权任一范围变化就全局清空漂移 ⇒ 同一段里的另一个改口也被放过（C1 的旧抑制形状） ｜本机实测 1.0s／2 拍
+✅ goal-drift-contraction-counted-as-quote — 词内缩略号重新计入单引号 ⇒ We're / it's 被误判成引用边界，真实改目标被吞掉 ｜本机实测 1.0s／2 拍
+✅ goal-drift-authorization-operand-crosses-clause — 授权操作数重新吃下后续逗号子句 ⇒ 「继续吧」混进导出范围，同范围授权失效 ｜本机实测 1.0s／2 拍
+✅ goal-drift-bare-only-not-authorized — 裸只/仅不再解析成范围授权 ⇒ 目标只做导出、目标仅做导出都误暂停 ｜本机实测 1.1s／2 拍
+✅ goal-drift-negated-only-authorizes-scope — 否定前缀不再排除 ⇒ 十种紧邻否定构造被误读成范围授权，真实漂移被放过 ｜本机实测 0.9s／2 拍
+✅ goal-drift-drops-cross-run-authorization — run 内漂移取料退回当前 run ⇒ 上一轮真实用户授权丢失，自动续跑误暂停 ｜本机实测 2.7s／2 拍
+✅ goal-drift-control-before-paired-receipt — 控制事件抢先于配对 tool_result 落盘 ⇒ provider 投影再次出现 tool_calls → goal_paused → tool 的非法线序 ｜本机实测 1.0s／2 拍
+✅ goal-continuation-hook-skipped — run 尾不再问判据（整条续跑/停止链被旁路）⇒ goal_set 成了只写不读的陈列，理由也从不上屏 ｜本机实测 1.6s／2 拍
+✅ goal-control-lock-allows-interleaving — 同会话 goal 控制退回并发读校验写 ⇒ 后一次改设可插进前一次 append 之前，控制落到错误窗口 ｜本机实测 1.1s／2 拍
+✅ goal-drift-terminal-still-reflects-with-model — 漂移暂停后仍把真实反思 provider 交给收尾进化 ⇒ 用户已经叫停，宿主却再发一次模型请求 ｜本机实测 1.8s／2 拍
+✅ goal-natural-end-no-goal-replays-log — 无目标自然结束仍先 replay 再发现没有 goal 窗口 ⇒ 每次普通会话收束多一次全量读盘 ｜本机实测 1.7s／2 拍
+✅ goal-natural-end-drift-still-runs-model-tail — 自然结束漂移不再预告终态 ⇒ goalNextTurn 尚未暂停，distill/reflection 已先发模型请求 ｜本机实测 1.5s／2 拍
+✅ goal-drift-guard-adopts-replacement-window — guard 不再核对 run 起点窗口 ⇒ 旧 run 把漂移暂停写到人工换设的新目标上 ｜本机实测 1.5s／2 拍
+✅ goal-drift-commit-adopts-replacement-window — commit 不再复核 run 起点窗口 ⇒ guard 与 commit 之间换设时，旧漂移仍污染新目标 ｜本机实测 1.5s／2 拍
+✅ goal-continuation-ignores-run-start-window — 换设后的续跑判据重新吃完整历史 ⇒ 换设前旧漂移污染新目标窗口 ｜本机实测 1.6s／2 拍
+✅ goal-continuation-replacement-stops-silently — run 中途换设后继续判据静默 return null ⇒ 新目标已有换设后写盘却不自动续跑 ｜本机实测 1.4s／2 拍
+✅ goal-drift-drops-cross-run-approved-plan — 自然结束续跑判据退回当前 run 取计划元数据 ⇒ 上一轮已批准计划原文被当成新改口 ｜本机实测 1.3s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 28.6s · 跑了 18/18 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 36 次／18 条（每条次数分布 2×18）· 单次中位 第1次 0.7s／第2次 0.6s· 最贵一条 goal-drift-drops-cross-run-authorization 2.7s
+跑法单价：selector 36 拍·中位 0.67s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-final-mutate-848a8a7e.lock）
+EXIT_CODE=0
+DURATION_MS=30075
