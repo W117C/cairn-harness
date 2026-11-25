@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MemoryIdentityError,
@@ -169,6 +170,48 @@ describe("member remember identity writes", () => {
     } else {
       expect(body).toBe("second replacement");
     }
+  });
+
+  it("remove and member write have only legal serial orders", async () => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let removed = false;
+    let markAsserted!: () => void;
+    const asserted = new Promise<void>((resolve) => { markAsserted = resolve; });
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => {
+        markAsserted();
+        if (removed) throw new MemoryIdentityError("member_removed");
+      },
+    });
+
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const holder = authority.withMemberLock("m1", async () => { entered(); await gate; });
+    await started;
+    const beforeRemove = remember.run(writeArgs("before remove"), memberContext(principal, authority));
+    let order: string;
+    try {
+      order = await Promise.race([
+        asserted.then(() => "asserted"),
+        nextTurn().then(() => "blocked"),
+      ]);
+    } finally {
+      release();
+      await holder;
+    }
+    expect(order).toBe("blocked");
+    expect((await beforeRemove).ok).toBe(true);
+
+    await authority.withMemberLock("m1", async () => { removed = true; });
+    const error = await remember.run(writeArgs("after remove"), memberContext(principal, authority))
+      .then((result) => result, (cause: unknown) => cause);
+    expect(error).toBeInstanceOf(MemoryIdentityError);
+    expect(error).toMatchObject({ code: "member_removed" });
+    const body = parseTopicDoc(await readFile(generationFile(), "utf8")).body;
+    expect(body).toContain("before remove");
+    expect(body).not.toContain("after remove");
   });
 
   it("排队期间发生世代恢复，旧世代写入在锁内复核失败且不落盘", async () => {

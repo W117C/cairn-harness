@@ -19,7 +19,7 @@ import {
   type MemoryPrincipal,
 } from "../src/agent/memory/principal";
 import { memberMemoryDir } from "../src/agent/memory/scope";
-import { flushRecallHits } from "../src/agent/memory/inject";
+import { buildMemoryInjection, flushRecallHits } from "../src/agent/memory/inject";
 import { closeAllEventLogs, createEventLog, type AgentEvent } from "../src/events";
 import { runAgent, waitForSessionTailWork } from "../src/main/agent-runner";
 import { initSettingsStore } from "../src/main/settings-handlers";
@@ -295,6 +295,47 @@ describe("member-bound session-end distillation", () => {
     expect(emitted.filter((event) => event.type === "tool_result")).toMatchObject([
       { callId: "global", ok: false, gate: { layer: "X-distill", verdict: "approved" } },
     ]);
+  });
+
+  test("revoked pending RECALL hit is discarded before stats write", async () => {
+    const f = await fixture("member-recall-revoked-before-stats");
+    const member = memberMemoryDir(f.home, "m1", GENERATION);
+    await mkdir(member, { recursive: true });
+    await writeFile(join(member, "MEMORY.md"), "- member-topic · user · 2026-01-01 · alpha beta gamma\n");
+    await writeFile(join(member, "member-topic.md"), "alpha beta gamma");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let removed = false;
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => { if (removed) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: (memberId, fn) => withMemberMemoryLock(f.home, memberId, fn),
+    });
+
+    const injected = await buildMemoryInjection({
+      workspace: f.workspace,
+      globalRoot: f.home,
+      queryText: "alpha beta gamma",
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+    });
+    expect(injected.recall).toEqual(["member-topic"]);
+
+    let releaseHolder!: () => void;
+    let notifyHolder!: () => void;
+    const holderEntered = new Promise<void>((resolve) => { notifyHolder = resolve; });
+    const holderGate = new Promise<void>((resolve) => { releaseHolder = resolve; });
+    const holder = withMemberMemoryLock(f.home, "m1", async () => {
+      notifyHolder();
+      await holderGate;
+    });
+    await holderEntered;
+    const flushing = flushRecallHits();
+    removed = true;
+    releaseHolder();
+    await holder;
+    await flushing;
+
+    await expect(readFile(join(member, "memory-stats.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   test("only the current member generation is consolidated, entirely inside the member lock", async () => {

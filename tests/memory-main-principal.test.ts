@@ -2,7 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runAgent } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, runAgent, setAppHooks } from "../src/main/agent-runner";
+import * as providerAssembly from "../src/main/provider-assembly";
 import { initSettingsStore, store } from "../src/main/settings-handlers";
 import {
   anonymousMemoryPrincipal,
@@ -12,7 +13,7 @@ import {
   type MemoryPrincipal,
 } from "../src/agent/memory/principal";
 import type { MemoryScopeName } from "../src/agent/memory/scope";
-import { closeAllEventLogs } from "../src/events";
+import { closeAllEventLogs, createEventLog, replay } from "../src/events";
 import { TOOLS, type ToolContext } from "../src/tools";
 
 const GENERATION = "11111111-1111-4111-8111-111111111111";
@@ -72,6 +73,73 @@ describe("run memory principal", () => {
     })).rejects.toBeInstanceOf(MemoryIdentityError);
     expect(get).not.toHaveBeenCalled();
     expect(await readFile(logPath, "utf8")).toBe("UNCHANGED");
+  });
+
+  it("early authority revocation prevents settings, provider, tool, and log side effects", async () => {
+    await writeFile(logPath, "UNCHANGED", "utf8");
+    const get = vi.spyOn(store(), "get");
+    const createProvider = vi.spyOn(providerAssembly, "createProvider");
+    const tool = vi.spyOn(TOOLS.read_file, "run");
+    const memoryAuthority = authority({
+      assertCurrent: async () => { throw new MemoryIdentityError("member_removed"); },
+    });
+
+    await expect(run({
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority,
+    })).rejects.toMatchObject({ name: "MemoryIdentityError", code: "member_removed" });
+    expect(get).not.toHaveBeenCalled();
+    expect(createProvider).not.toHaveBeenCalled();
+    expect(tool).not.toHaveBeenCalled();
+    expect(await readFile(logPath, "utf8")).toBe("UNCHANGED");
+  });
+
+  it("multi-turn goal continuation carries the same normalized principal and authority", async () => {
+    await writeFile(scriptPath, [
+      { type: "tool_call", id: "write-1", name: "write_file", args: { path: "goal-proof.txt", content: "proof" } },
+      { type: "round_end" },
+      { type: "assistant_message", content: "done" },
+    ].map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8");
+    const goalLog = createEventLog(logPath);
+    await goalLog.append({ type: "goal_set", objective: "write proof", max_turns: 2, max_usd: 0 });
+    await goalLog.close?.();
+    const callerScopes: MemoryScopeName[] = [];
+    const caller: MemoryPrincipal = {
+      kind: "member", source: "session", memberId: "m1", memoryGeneration: GENERATION, scopes: callerScopes,
+    };
+    const memoryAuthority = authority();
+    const contexts: ToolContext[] = [];
+    vi.spyOn(TOOLS.write_file, "run").mockImplementation(async (_args, ctx) => {
+      contexts.push(ctx);
+      return { ok: true, output: "written" };
+    });
+    setAppHooks({ onAsk: (request) => { handleAgentDecide(request.askId, true); } });
+    let result: Awaited<ReturnType<typeof handleAgentRun>>;
+    try {
+      result = await handleAgentRun(
+        { message: "start", mode: "auto", sessionId: "goal" },
+        { workspace: dir, sessionId: "goal", logPath, memoryPrincipal: caller, memoryAuthority, unattended: false },
+      );
+    } finally {
+      setAppHooks({ onAsk: undefined });
+    }
+
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(contexts, JSON.stringify(await replay(logPath))).toHaveLength(2);
+    for (const ctx of contexts) {
+      expect(ctx.memoryPrincipal).toEqual({
+        kind: "member", source: "session", memberId: "m1", memoryGeneration: GENERATION,
+        scopes: ["project", "team", "member"],
+      });
+      expect(ctx.memoryPrincipal).not.toBe(caller);
+      expect(Object.isFrozen(ctx.memoryPrincipal)).toBe(true);
+      expect(Object.isFrozen(ctx.memoryPrincipal?.scopes)).toBe(true);
+      expect(ctx.memoryAuthority).toBe(memoryAuthority);
+      expect(memoryAuthority.assertCurrent).toHaveBeenCalledWith(ctx.memoryPrincipal);
+    }
+    expect(callerScopes).toEqual([]);
+    const events = await replay(logPath);
+    expect(events.filter((event) => event.type === "user_message" && event.origin?.kind === "goal")).toHaveLength(1);
   });
 
   it("keeps the anonymous session default closed to project and team scopes", () => {

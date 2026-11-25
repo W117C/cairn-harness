@@ -922,10 +922,10 @@ export const MUTATIONS = [
   {
     id: "recovery-parent-mode-from-settings",
     src: "src/main/session-assembly.ts",
-    // 2026-10-17 搬迁：锚文随实现搬去 session-assembly.ts（agent-runner 三刀之第三刀），逐字未动。
+    // 2026-10-17 搬迁：锚文随实现搬去 session-assembly.ts；2026-11-25 严格事件读取改为复用 events，针脚跟着现读形状更新。
     test: "tests/recovery-parent-mode.test.ts",
     desc: "重派回来的会话又顶著「新对话默认档」当父档 ⇒ 全局 auto 的用户一重启，read-only 会话就变成可派 write worker 的会话（§11.7.6 单调继承被换松一档）",
-    apply: (s) => s.replace("    parentMode: recoveryParentMode(await replay(logPath).catch(() => []), (await store().get()).mode),\n", "    parentMode: (await store().get()).mode,\n"),
+    apply: (s) => s.replace("    parentMode: recoveryParentMode(events, (await store().get()).mode),\n", "    parentMode: (await store().get()).mode,\n"),
     expectFail: "会话历史是 read-only + 设置盘默认 auto ⇒ 重派 write worker 必须被拒（拒因点名 read-only）",
   },
   {
@@ -1284,5 +1284,24 @@ export const MUTATIONS = [
       "const globalForActivation: ExperienceEntry[] = [];",
     ),
     expectFail: "报告与 CLI 两个面读的是同一份核验（不各写一套「为什么不行」）",
+  },
+  // ---- 成员世代与面板读数：恢复必须换世代，索引/账本不得冒充主题 ----
+  {
+    id: "memory-restore-reuses-generation",
+    src: "apps/desktop/src/main/team-store.ts",
+    test: "apps/desktop/tests/team-member-lifecycle.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "同名恢复复用固定世代，第二次恢复仍继承第一次恢复的记忆",
+    apply: (s) => s.replace('if (input.mode === "restore") return memberPatch(input.id, { removed: "0", memoryGeneration: randomUUID() });', 'if (input.mode === "restore") return memberPatch(input.id, { removed: "0", memoryGeneration: "11111111-1111-4111-8111-111111111111" });'),
+    expectFail: "create and restore mint generations; edit and remove preserve them",
+  },
+  {
+    id: "memory-panel-counts-index",
+    src: "apps/desktop/src/main/memory-panel.ts",
+    test: "apps/desktop/tests/memory-generation-panel.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "面板把真实 MEMORY.md 索引当主题，读数永远多一",
+    apply: (s) => s.replace("name !== MEMORY_INDEX && name !== MEMORY_STATS_FILE", "name !== MEMORY_STATS_FILE"),
+    expectFail: "index and stats are not topics and only the current generation is counted",
   },
 ];

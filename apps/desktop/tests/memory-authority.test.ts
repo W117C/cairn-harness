@@ -335,6 +335,16 @@ describe("kernel-host trusted memory handoff", () => {
     });
   });
 
+  test("a forged request member is ignored when the roster has no such member", async () => {
+    const { host, workspace } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "forged");
+    const result = await host.run({ message: "demo", mode: "default", sessionId: "forged", member: "m1" } as never);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryPrincipal).toEqual({
+      kind: "anonymous", source: "session", scopes: ["project", "team"],
+    });
+  });
+
   test("a missing session file is the only empty-history case and resolves anonymous", async () => {
     const { host } = await hostFixture();
     await expect(host.run({ message: "new", mode: "default", sessionId: "fresh" })).resolves.toMatchObject({ ok: true });

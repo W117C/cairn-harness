@@ -10,7 +10,7 @@ import {
   readTeamRoster,
   teamLogPath,
 } from "../src/main/team-store";
-import { memoryPanelFor } from "../src/main/memory-panel";
+import { dirStat, memoryPanelFor } from "../src/main/memory-panel";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -63,6 +63,15 @@ describe("generation-aware memory panel", () => {
     expect(view.total).toEqual({ topics: 2, bytes: 2 });
     expect(JSON.stringify(view)).not.toContain(oldGeneration);
     expect(JSON.stringify(view)).not.toContain("old.md");
+  });
+
+  test("directory stats exclude the real index and strength ledger", async () => {
+    const { projectDir } = await fixture();
+    await writeFile(join(projectDir, "MEMORY.md"), "index bytes are not topic bytes");
+    await writeFile(join(projectDir, "memory-stats.json"), "stats bytes are not topic bytes");
+    await writeFile(join(projectDir, "topic.md"), "topic");
+
+    expect(await dirStat(projectDir)).toEqual({ dir: projectDir, topics: 1, bytes: 5 });
   });
 
   test("legacy members resolve normally while invalid Unicode ids and generations are skipped fail-closed", async () => {
