@@ -98,7 +98,7 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
   const FLASH_WORKER = [spawned("w1", "glm-5.3-flash"), workerUse("w1", 100_000, 1_000), done("w1", 0.0202)];
 
   it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808", () => {
-    const r = goalWindowSpend(FLASH_WORKER, "glm-5.2-pro");
+    const r = goalWindowSpend(FLASH_WORKER, "glm-5.3");
     expect(r.spentUsd).not.toBeNull();
     expect(r.spentUsd).toBeCloseTo(0.0202, 6);
     expect(r.spentUsd).not.toBeCloseTo(0.808, 6); // 旧算法（全部 token × 会话档）会读成这个
