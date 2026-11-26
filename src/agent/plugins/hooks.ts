@@ -24,6 +24,13 @@ import { CC_TOOL_ALIAS } from "../../tools/base";
 import { sanitizedEnv, spawnTracked } from "../../tools/process";
 import type { HookEventName, HookHandlerDef, HookHandlerType, HttpHookHandler, LoadedHookDef, McpToolHookHandler, PromptHookHandler } from "./types";
 import { expandUserConfig } from "./skills";
+import {
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+  type MemoryPrincipalSource,
+} from "../memory/principal";
 
 /** 输出上限（每流，字符）。 */
 export const HOOK_OUTPUT_CAP = 10_000;
@@ -545,6 +552,22 @@ export class HookEngine {
     this.opts.modelCall = call;
   }
 
+  withMemoryAuthority(
+    principal: MemoryPrincipal,
+    authority: MemoryAuthority,
+    source: MemoryPrincipalSource,
+  ): HookEngine {
+    const normalized = normalizeMemoryPrincipalForSource(principal, source);
+    const call = this.opts.modelCall;
+    return new HookEngine({
+      ...this.opts,
+      modelCall: call === undefined ? undefined : async (system, user, timeoutMs) => {
+        await authority.assertCurrent(normalized);
+        return call(system, user, timeoutMs);
+      },
+    });
+  }
+
   /** 事件 → 匹配且去重后的 handler 列表（跨层按 (command+args) 去重）。 */
   handlersFor(event: HookEventName, payload: HookPayload): LoadedHookDef[] {
     const seen = new Set<string>();
@@ -653,6 +676,7 @@ export class HookEngine {
       if (res.truncated !== undefined) notes.push("模型未写完（stop_reason " + res.truncated + "）⇒ 下面这段是半份结论，别当完整判断用");
       return { code: 0, stdout: res.text, stderr: "", killed: false, wording: "model", ...(notes.length > 0 ? { notes } : {}) };
     } catch (err) {
+      if (err instanceof MemoryIdentityError) throw err;
       return { code: null, stdout: "", stderr: "", killed: false, wording: "model", error: "模型调用异常：" + (err instanceof Error ? err.message : String(err)).slice(0, 200) };
     }
   }

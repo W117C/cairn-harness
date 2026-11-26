@@ -115,7 +115,7 @@ export { initMemoryHome } from "../agent/memory/store"; // shell 启动时注入
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "../agent/memory/principal";
@@ -1179,12 +1179,12 @@ async function settleSessionTailWork(logPath: string): Promise<void> {
 export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 授权主体在任何 settings/provider/工具安装/日志改写之前定形并复核。
   // 严格读只把 ENOENT 当空历史；坏尾与合法 JSON 非事件都不能降级成 anonymous。
-  let memoryPrincipal = normalizeMemoryPrincipal(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"));
+  let memoryPrincipal = normalizeMemoryPrincipalForSource(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"), "session");
   if (opts.memoryPrincipal === undefined && opts.sessionId !== undefined) {
     const events = await readEventsStrict(opts.logPath);
-    if ((sessionMetaPatch(events).member ?? "") !== "") {
+    if (sessionMetaPatch(events).member !== undefined) {
       if (opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
-      memoryPrincipal = normalizeMemoryPrincipal(await opts.memoryAuthority.resolveSession(events));
+      memoryPrincipal = normalizeMemoryPrincipalForSource(await opts.memoryAuthority.resolveSession(events), "session");
     }
   }
   if (memoryPrincipal.kind === "member" && opts.memoryAuthority === undefined) {
@@ -1447,6 +1447,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         const ss = await rt.hooks.run("SessionStart", { event: "SessionStart", trigger: "startup" });
         hookContext = ss.additionalContext;
       } catch (err) {
+        if (err instanceof MemoryIdentityError) throw err;
         console.warn("[hooks] SessionStart 失败:", err instanceof Error ? err.message : String(err));
       }
       try {
@@ -1459,6 +1460,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         }
         if (ups.additionalContext !== "") hookContext += (hookContext === "" ? "" : "\n") + ups.additionalContext;
       } catch (err) {
+        if (err instanceof MemoryIdentityError) throw err;
         console.warn("[hooks] UserPromptSubmit 失败:", err instanceof Error ? err.message : String(err));
       }
     }

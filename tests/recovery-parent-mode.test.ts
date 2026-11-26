@@ -121,10 +121,25 @@ function watchRecoveryConstruction(assembly: typeof import("../src/main/session-
 }
 
 describe("恢复路径的记忆身份与严格日志读取", () => {
-  it("member session patch without injected authority rejects instead of building anonymous recovery", async () => {
+  it.each(["m1", ""])("present member patch %j without injected authority rejects anonymous recovery", async (member) => {
+    const { assembly } = await freshRecovery([
+      JSON.stringify({ type: "session_meta_update", patch: { member } }),
+    ]);
+    const { setActiveOrchestrator, orchestratorExtras } = watchRecoveryConstruction(assembly);
+    await expect(assembly.ensureSessionOrchestrator()).rejects.toMatchObject({
+      name: "MemoryIdentityError", code: "invalid_principal",
+    });
+    expect(orchestratorExtras).not.toHaveBeenCalled();
+    expect(setActiveOrchestrator).not.toHaveBeenCalled();
+  });
+
+  it("rejects a worker-source principal returned by the session authority", async () => {
     const { assembly } = await freshRecovery([
       JSON.stringify({ type: "session_meta_update", patch: { member: "m1" } }),
     ]);
+    resetRecoveryAuthority!(recoveryAuthority({
+      resolveSession: async () => memberMemoryPrincipal("m1", "11111111-1111-4111-8111-111111111111", "worker"),
+    }));
     await expect(assembly.ensureSessionOrchestrator()).rejects.toMatchObject({
       name: "MemoryIdentityError", code: "invalid_principal",
     });

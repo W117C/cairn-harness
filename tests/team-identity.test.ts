@@ -27,13 +27,10 @@ describe("成员线程身份", () => {
     expect(id).toEqual({ ok: true, agentId: "member:m1", memberId: "m1" });
   });
 
-  it("非法 id ⇒ 拒（不退化成匿名 worker）", () => {
-    for (const bad of ["a.b", "a/b", "", "x".repeat(65), "成员"]) {
-      const id = spawnIdentity(bad, () => "worker-7");
-      if (bad === "") { expect(id.ok).toBe(true); continue; } // 空串 = 没点成员
-      expect(id.ok).toBe(false);
-      if (!id.ok) expect(id.error).toContain("成员 id");
-    }
+  it.each(["a.b", "a/b", "", "x".repeat(65), "成员", 123, null])("present invalid id %j rejects instead of falling back", (bad) => {
+    const id = spawnIdentity(bad, () => "worker-7");
+    expect(id.ok).toBe(false);
+    if (!id.ok) expect(id.error).toContain("成员 id");
   });
 
   it("反向解析与记忆作用域同一答案", () => {

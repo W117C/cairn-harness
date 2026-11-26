@@ -1316,4 +1316,53 @@ export const MUTATIONS = [
     ),
     expectFail: "a present but empty member id is invalid instead of anonymous",
   },
+  {
+    id: "memory-run-empty-member-downgrades-anonymous",
+    src: "src/main/agent-runner.ts",
+    test: "tests/memory-main-principal.test.ts",
+    desc: "主运行把空 member 当作缺省，非法归属绕过权威解析并继续执行",
+    apply: (s) => s.replace(
+      "if (sessionMetaPatch(events).member !== undefined) {",
+      'if ((sessionMetaPatch(events).member ?? "") !== "") {',
+    ),
+    expectFail: 'rejects a present member patch "" when no trusted authority is available',
+  },
+  {
+    id: "memory-compact-empty-member-downgrades-anonymous",
+    src: "src/main/compact-and-report.ts",
+    test: "tests/compact-wiring.test.ts",
+    desc: "手动压缩把空 member 当作缺省，非法归属绕过身份权威并继续压缩",
+    apply: (s) => s.replace(
+      "if (memory?.principal === undefined && sessionMetaPatch(events).member !== undefined) {",
+      'if (memory?.principal === undefined && (sessionMetaPatch(events).member ?? "") !== "") {',
+    ),
+    expectFail: "present empty member metadata rejects manual compaction without writing an event",
+  },
+  {
+    id: "memory-cli-empty-member-downgrades-anonymous",
+    src: "src/cli.ts",
+    test: "tests/cli-surface.test.ts",
+    desc: "CLI 续跑把空 member 当作匿名，非法归属先产生工作区与日志副作用",
+    apply: (s) => s.replace(
+      "if (sessionMetaPatch(snapshot.events).member === undefined) {",
+      'if ((sessionMetaPatch(snapshot.events).member ?? "") === "") {',
+    ),
+    expectFail: "present empty member metadata rejects the run before any side effect",
+  },
+  {
+    id: "recovery-member-identity-dropped",
+    src: "src/agent/recovery.ts",
+    test: "tests/recovery-respawn-args.test.ts",
+    desc: "崩溃重派丢失原 agent_id 的成员归属，重派退化成匿名 worker",
+    apply: (s) => s.replace("    ...(member !== null ? { member } : {}),\n", ""),
+    expectFail: "member worker identity survives recovery without entering the model-visible spawn surface",
+  },
+  {
+    id: "recovery-parent-mode-reads-rewound-suffix",
+    src: "src/agent/recovery.ts",
+    test: "tests/recovery-respawn-args.test.ts",
+    desc: "恢复父权限直接扫描原日志，被回退丢弃的宽松档位重新覆盖有效只读证据",
+    apply: (s) => s.replace("  const effective = effectiveEvents(events);", "  const effective = events;"),
+    expectFail: "rewound permission evidence and worker spawns are not used for recovery",
+  },
 ];

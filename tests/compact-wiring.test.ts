@@ -10,12 +10,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, replay, type AgentEvent } from "../src/events";
 import { createSession, pathOf } from "../src/main/sessions";
 import { initSessionsDir } from "../src/main/session-handlers";
-import { handleCompact, setAppHooks, setRecoveryMemoryAuthority } from "../src/main/agent-runner";
+import { compactSessionLog, handleCompact, setAppHooks, setRecoveryMemoryAuthority } from "../src/main/agent-runner";
 import {
   memberMemoryPrincipal,
   MemoryIdentityError,
   type MemoryAuthority,
 } from "../src/agent/memory/principal";
+import { HookEngine } from "../src/agent/plugins";
+import type { LoadedHookDef } from "../src/agent/plugins/types";
 
 const user = (content: string): AgentEvent => ({ type: "user_message", content });
 const call = (id: string): AgentEvent => ({ type: "tool_call", id, name: "read_file", args: { path: "src/a.ts" } });
@@ -131,6 +133,58 @@ describe("手动压缩的产品路径（handleCompact）", () => {
     expect(res.error ?? "").toContain("会话不存在");
     await expect(readFile(pathOf(dir!, "没有这条会话"), "utf8")).rejects.toBeTruthy();
     expect((await replay(pathOf(dir!, a))).some((e) => e.type === "compaction"), "拒绝时别顺手压了别的").toBe(false);
+  });
+
+  it("present empty member metadata rejects manual compaction without writing an event", async () => {
+    demoMode();
+    const { a } = await twoSessions();
+    const log = createEventLog(pathOf(dir!, a));
+    await log.append({ type: "session_meta_update", patch: { member: "" } });
+    await log.close?.();
+    const before = await readFile(pathOf(dir!, a), "utf8");
+
+    const res = await handleCompact({ sessionId: a });
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("成员会话压缩缺少可信身份权威");
+    expect(await readFile(pathOf(dir!, a), "utf8")).toBe(before);
+  });
+
+  it("revalidates the compaction principal before a PreCompact prompt hook transport", async () => {
+    demoMode();
+    const { a } = await twoSessions();
+    const log = createEventLog(pathOf(dir!, a));
+    await log.append({ type: "session_meta_update", patch: { member: "m1" } });
+    await log.close?.();
+    const principal = memberMemoryPrincipal("m1", "11111111-1111-4111-8111-111111111111", "session");
+    let checks = 0;
+    const memoryAuthority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => {
+        checks += 1;
+        if (checks > 1) throw new MemoryIdentityError("member_removed");
+      },
+      withMemberLock: async (_memberId, fn) => fn(),
+    };
+    const modelCall = vi.fn(async () => ({ ok: true, text: "hook result" }));
+    const hook: LoadedHookDef = {
+      plugin: "compact-identity-hook",
+      pluginRoot: dir!,
+      event: "PreCompact",
+      handler: { type: "prompt", prompt: "Check compaction" },
+      loaded: true,
+    };
+    const hooks = new HookEngine({
+      hooks: [hook], workspace: dir!, pluginDataRoot: dir!, mode: "auto", modelCall,
+    });
+    const before = await readFile(pathOf(dir!, a), "utf8");
+
+    const res = await compactSessionLog(pathOf(dir!, a), undefined, hooks, { memoryAuthority });
+
+    expect(res.ok).toBe(false);
+    expect(modelCall).not.toHaveBeenCalled();
+    expect(await readFile(pathOf(dir!, a), "utf8")).toBe(before);
   });
 
   it("revoked member identity blocks manual compaction before the summary transport", async () => {

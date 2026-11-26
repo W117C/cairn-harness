@@ -66,6 +66,17 @@ function run(overrides: Partial<Parameters<typeof runAgent>[0]> = {}) {
 }
 
 describe("run memory principal", () => {
+  it("rejects a worker principal at the main-session boundary before settings or log work", async () => {
+    await writeFile(logPath, "UNCHANGED", "utf8");
+    const get = vi.spyOn(store(), "get");
+    await expect(run({
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "worker"),
+      memoryAuthority: authority(),
+    })).rejects.toMatchObject({ name: "MemoryIdentityError", code: "invalid_principal" });
+    expect(get).not.toHaveBeenCalled();
+    expect(await readFile(logPath, "utf8")).toBe("UNCHANGED");
+  });
+
   it("rejects a member principal without authority before settings, provider, or log work", async () => {
     await writeFile(logPath, "UNCHANGED", "utf8");
     const get = vi.spyOn(store(), "get");
@@ -157,12 +168,14 @@ describe("run memory principal", () => {
     await expect(run({ sessionId: "session" })).rejects.toThrow("不是事件记录");
   });
 
-  it("rejects a member session patch when no trusted authority is available", async () => {
-    await writeFile(logPath, JSON.stringify({ type: "session_meta_update", patch: { member: "m1" } }) + "\n", "utf8");
+  it.each(["m1", ""])("rejects a present member patch %j when no trusted authority is available", async (member) => {
+    await writeFile(logPath, JSON.stringify({ type: "session_meta_update", patch: { member } }) + "\n", "utf8");
+    const get = vi.spyOn(store(), "get");
     await expect(run({ sessionId: "session" })).rejects.toMatchObject({
       name: "MemoryIdentityError",
       code: "invalid_principal",
     });
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("normalizes and freezes a copy of the caller principal before forwarding it to tools", async () => {

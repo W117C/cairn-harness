@@ -4,7 +4,7 @@ import { clampToTokenBudget } from "./text-budget";
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "./memory/principal";
@@ -50,7 +50,7 @@ export async function buildWorkerSystemMessages(
     principal: anonymousMemoryPrincipal("worker"),
   },
 ): Promise<GlmMessage[]> {
-  const principal = normalizeMemoryPrincipal(memory.principal);
+  const principal = normalizeMemoryPrincipalForSource(memory.principal, "worker");
   if (principal.kind === "member" && memory.authority === undefined) {
     throw new MemoryIdentityError("invalid_principal");
   }

@@ -480,6 +480,24 @@ describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
     }
   }, 60_000);
 
+  it("present empty member metadata rejects the run before any side effect", () => {
+    const ws = mkdtempSync(join(tmpdir(), "cairn-empty-member-"));
+    const sessions = join(ws, ".agent", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const log = join(sessions, "empty-member.jsonl");
+    const before = JSON.stringify({ type: "session_meta_update", patch: { member: "" } }) + "\n";
+    writeFileSync(log, before, "utf8");
+    try {
+      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "empty-member", "继续"], { timeout: 60_000 });
+      expect(r.status, "run 输出：" + r.out).toBe(1);
+      expect(r.out).toContain("无法续跑这条会话");
+      expect(readFileSync(log, "utf8"), "非法身份续跑不许追加任何事件").toBe(before);
+      expect(existsSync(join(ws, "src", "todo.ts")), "非法身份续跑不许先写工作区").toBe(false);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("匿名前缀后截断的成员元数据不得降级成匿名并先产生副作用", () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-tail-member-"));
     const sessions = join(ws, ".agent", "sessions");

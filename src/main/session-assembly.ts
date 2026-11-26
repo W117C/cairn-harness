@@ -18,7 +18,7 @@ import { affectedFilesOf, buildImpact } from "../agent/impact/index.js";
 import { scanStreamEvent } from "../agent/worker-projection";
 import {
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "../agent/memory/principal";
@@ -228,8 +228,8 @@ async function buildRecoveredOrchestrator(logPath: string): Promise<Orchestrator
   const memoryAuthority = D().memoryAuthority();
   const memoryPrincipal = memoryAuthority === null
     ? undefined
-    : normalizeMemoryPrincipal(await memoryAuthority.resolveSession(events));
-  if (memoryPrincipal === undefined && (sessionMetaPatch(events).member ?? "") !== "") {
+    : normalizeMemoryPrincipalForSource(await memoryAuthority.resolveSession(events), "session");
+  if (memoryPrincipal === undefined && sessionMetaPatch(events).member !== undefined) {
     throw new MemoryIdentityError("invalid_principal");
   }
   const orch = await buildSessionOrchestrator({

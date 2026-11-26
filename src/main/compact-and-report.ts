@@ -18,7 +18,7 @@ import { readSessionPreferences } from "./session-preferences";
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "../agent/memory/principal";
@@ -92,10 +92,10 @@ async function compactSessionLogLocked(
   const events = await readEventsStrict(logPath);
   validateEventsStrict(events);
   if (events.length === 0) return { ok: false, error: "会话为空，无可压缩" };
-  let principal = normalizeMemoryPrincipal(memory?.principal ?? anonymousMemoryPrincipal("session"));
-  if (memory?.principal === undefined && (sessionMetaPatch(events).member ?? "") !== "") {
+  let principal = normalizeMemoryPrincipalForSource(memory?.principal ?? anonymousMemoryPrincipal("session"), "session");
+  if (memory?.principal === undefined && sessionMetaPatch(events).member !== undefined) {
     if (memory?.memoryAuthority === undefined) return { ok: false, error: "成员会话压缩缺少可信身份权威" };
-    principal = normalizeMemoryPrincipal(await memory.memoryAuthority.resolveSession(events));
+    principal = normalizeMemoryPrincipalForSource(await memory.memoryAuthority.resolveSession(events), "session");
   }
   if (principal.kind === "member" && memory?.memoryAuthority === undefined) {
     return { ok: false, error: "成员会话压缩缺少可信身份权威" };
@@ -136,12 +136,15 @@ async function compactSessionLogLocked(
     await assertCurrent();
     return summarizer(input);
   };
+  const guardedHooks = hooks !== undefined && memory?.memoryAuthority !== undefined
+    ? hooks.withMemoryAuthority(principal, memory.memoryAuthority, "session")
+    : hooks;
   const outcome = await runCompaction({
     events,
     trigger: "manual",
     reason: "user_request",
     summarizer: guardedSummarizer,
-    onPreCompact: (trigger) => firePreCompactHook(hooks, trigger),
+    onPreCompact: (trigger) => firePreCompactHook(guardedHooks, trigger),
     ...(demo ? { config: { tailMinTokens: 150, tailMaxTokens: 300 } } : {}),
   });
   if (!outcome.ok) return { ok: false, error: outcome.why };

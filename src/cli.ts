@@ -114,7 +114,7 @@ import {
   type VerifyDeclaration,
 } from "./events";
 import { validateVerifyDeclaration } from "./agent/verify-plan";
-import { anonymousMemoryPrincipal, type MemoryPrincipal } from "./agent/memory/principal";
+import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "./agent/memory/principal";
 import { GATE_VERDICTS, PERMISSION_MODES, type PermissionMode } from "./permissions";
 
 /** 权限层的负向结果：门直接拦（未执行）、被问过但没批成、无人值守拒。 */
@@ -1741,7 +1741,11 @@ async function main(): Promise<number> {
         // 身份未定时不得推断匿名。纯非 JSON 坏尾继续沿用 replay 的既有容错。
         validateEventsStrict(snapshot.events);
         if (snapshot.unresolvedTail) throw new Error("日志尾部包含无法解析的事件记录");
-        if ((sessionMetaPatch(snapshot.events).member ?? "") === "") cliMemoryPrincipal = anonymousMemoryPrincipal("session");
+        if (sessionMetaPatch(snapshot.events).member === undefined) {
+          cliMemoryPrincipal = anonymousMemoryPrincipal("session");
+        } else {
+          throw new MemoryIdentityError("invalid_principal");
+        }
       } catch (error) {
         process.stderr.write(paint(RED, `[cairn] 无法续跑这条会话：${error instanceof Error ? error.message : String(error)}\n`));
         return EXIT_FAILED;

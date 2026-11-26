@@ -26,7 +26,7 @@ import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject"
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "./memory/principal";
@@ -433,7 +433,7 @@ export function createSessionProvider(
     solpi?: SolpiRuntime;
   } = {},
 ): Provider {
-  const memoryPrincipal = normalizeMemoryPrincipal(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"));
+  const memoryPrincipal = normalizeMemoryPrincipalForSource(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"), "session");
   const memoryAuthority = opts.memoryAuthority;
   if (memoryPrincipal.kind === "member" && memoryAuthority === undefined) {
     throw new MemoryIdentityError("invalid_principal");

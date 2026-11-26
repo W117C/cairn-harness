@@ -48,7 +48,7 @@
 - `anonymous`：可读 project/team；
 - `member`：带 `memberId` 与 `memoryGeneration`，可读 project/team/member。
 
-主体还带来源标记，区分会话主体与 worker 主体，防止跨入口复用。
+主体还带来源标记，区分会话主体与 worker 主体，防止跨入口复用。会话入口只接受 `source=session`，worker 入口只接受 `source=worker`；宿主权威返回的来源不符时按 `invalid_principal` 拒绝。
 
 ### 4.2 不变量
 
@@ -118,8 +118,11 @@ Node 没有 `openat` 式目录句柄相对 IO。上述校验覆盖静态祖先�
 3. 桌面主进程解析出成员主体，连同复核/锁回调传入 `runAgent`。
 4. `runAgent` 在第一次 provider 请求前冻结本 run 主体。
 5. 每次记忆读取或写入前复核主体；外部等待返回后、产生副作用前再次复核。
-6. worker 由可信编排入口取得成员主体；模型只能选择已存在的成员，不能声明世代。
+6. worker 由可信编排入口取得成员主体；模型只能选择已存在的成员，不能声明世代。崩溃重派从原 `agent_spawned.agent_id` 恢复成员归属，并走宿主内部通道，不把 member 重新暴露成模型可见参数。
+7. 恢复时的父权限与中断 worker 扫描只读取应用 `session_rewind` 后的有效历史；被回退丢弃的权限留痕和 spawn 不得重新参与授权。
 7. 每个模型传输边界都复核主体，包括主请求、worker 请求、同步/预测压缩摘要、prompt 钩子与手动压缩；复核失败时不得发出包含会话历史的请求。
+8. prompt 钩子使用按主体与生命周期权威构造的不可变视图；手动压缩与 worker 不得复用未经目标主体复核的共享模型绑定。身份错误不得被 hook 引擎降级成普通非阻塞错误。
+9. 模型可见的 `spawn_agent.member` 只要出现就必须是合法成员 id；空串、非字符串或非法值不得降级成匿名 worker。
 
 匿名会话没有 `member` 补丁，继续使用 anonymous 主体。CLI、定时任务和临时日志默认匿名。
 

@@ -15,6 +15,9 @@ import { buildWorkerSystemMessages } from "../src/agent/worker-prompt";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../src/agent/compaction";
 import { closeAllEventLogs, createEventLog, type AgentEvent } from "../src/events";
 import { TOOLS, type ToolContext } from "../src/tools";
+import { HookEngine } from "../src/agent/plugins";
+import type { LoadedHookDef } from "../src/agent/plugins/types";
+import { respawnArgsFrom } from "../src/agent/recovery";
 
 const GENERATION = "11111111-1111-4111-8111-111111111111";
 let dir = "";
@@ -87,6 +90,90 @@ describe("worker memory principal", () => {
     })).toThrowError(expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }));
   });
 
+  it("closes a member worker when no trusted authority is available", async () => {
+    const orch = makeOrchestrator();
+    const spawned = await spawnMember(orch, "read input");
+    expect(spawned.ok, spawned.output).toBe(true);
+    await orch.waitAll(500);
+    expect(orch.activeCount()).toBe(0);
+  });
+
+  it("rejects a session principal at the worker provider boundary", () => {
+    expect(() => createWorkerProvider({
+      readEvents: () => [],
+      system: [],
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(),
+    })).toThrowError(expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }));
+  });
+
+  it("revalidates the worker principal before a SubagentStart prompt hook transport", async () => {
+    const modelCall = vi.fn(async () => ({ ok: true, text: "hook context" }));
+    const hook: LoadedHookDef = {
+      plugin: "identity-hook",
+      pluginRoot: workspace,
+      event: "SubagentStart",
+      handler: { type: "prompt", prompt: "Return worker context" },
+      loaded: true,
+    };
+    const hooks = new HookEngine({
+      hooks: [hook], workspace, pluginDataRoot: dir, mode: "default", modelCall,
+    });
+    const memoryAuthority = authority({ assertCurrent: async () => { throw new MemoryIdentityError("member_removed"); } });
+    const orch = new Orchestrator({
+      logPath,
+      workspace,
+      parentMode: "default",
+      emit: async (event: AgentEvent) => { await createEventLog(logPath).append(event); },
+      modelFor: () => scriptedWorkerModel([{ type: "assistant_message", content: "must not run" }] as never),
+      memoryAuthority,
+      workerHooks: () => hooks,
+    });
+
+    await spawnMember(orch, "read input");
+    await orch.waitAll(10_000);
+
+    expect(modelCall).not.toHaveBeenCalled();
+  });
+
+  it("does not run a tool after its PreToolUse prompt hook loses authority", async () => {
+    let revoked = false;
+    const modelCall = vi.fn(async () => ({ ok: true, text: "allow" }));
+    const hook: LoadedHookDef = {
+      plugin: "pre-tool-identity-hook",
+      pluginRoot: workspace,
+      event: "PreToolUse",
+      handler: { type: "prompt", prompt: "Check tool use" },
+      loaded: true,
+    };
+    const hooks = new HookEngine({
+      hooks: [hook], workspace, pluginDataRoot: dir, mode: "default", modelCall,
+    });
+    const memoryAuthority = authority({ assertCurrent: async () => {
+      if (revoked) throw new MemoryIdentityError("member_removed");
+    } });
+    const tool = vi.spyOn(TOOLS.read_file, "run");
+    const model = vi.fn(async function* () {
+      revoked = true;
+      yield { type: "tool_call" as const, id: "read-1", name: "read_file", args: { path: "input.txt" } };
+    });
+    const orch = new Orchestrator({
+      logPath,
+      workspace,
+      parentMode: "default",
+      emit: async (event: AgentEvent) => { await createEventLog(logPath).append(event); },
+      modelFor: () => model,
+      memoryAuthority,
+      workerHooks: () => hooks,
+    });
+
+    await spawnMember(orch, "read input");
+    await orch.waitAll(10_000);
+
+    expect(modelCall).not.toHaveBeenCalled();
+    expect(tool).not.toHaveBeenCalled();
+  });
+
   it("anonymous worker prompt stays anonymous even when authority could resolve a member", async () => {
     const memoryAuthority = authority();
     const messages = await buildWorkerSystemMessages(
@@ -127,6 +214,26 @@ describe("worker memory principal", () => {
     expect(callerScopes).toEqual([]);
     expect(Object.isFrozen(resolved)).toBe(false);
     expect(Object.isFrozen(callerScopes)).toBe(false);
+  });
+
+  it("crash respawn preserves trusted member identity", async () => {
+    const memoryAuthority = authority();
+    const orch = makeOrchestrator(memoryAuthority);
+    const spawned = {
+      type: "agent_spawned",
+      agent_id: "member:m1",
+      parent_event_id: 1,
+      mode: "read",
+      task: "read input",
+      max_turns: 8,
+      permission_mode: "read-only",
+    } as Extract<AgentEvent, { type: "agent_spawned" }>;
+
+    const respawned = await orch.respawn(respawnArgsFrom(spawned), { callId: "respawn-member" });
+    expect(respawned.ok, respawned.output).toBe(true);
+    await orch.waitAll(10_000);
+
+    expect(memoryAuthority.resolveAgent).toHaveBeenCalledWith("member:m1");
   });
 
   it("orchestrator never resolves attribution-only anonymous worker ids as members", async () => {

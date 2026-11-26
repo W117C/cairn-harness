@@ -57,7 +57,7 @@ import { buildWorkerToolTable } from "./worker-tool-table";
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
-  normalizeMemoryPrincipal,
+  normalizeMemoryPrincipalForSource,
   type MemoryPrincipal,
 } from "./memory/principal";
 
@@ -116,6 +116,8 @@ export interface RecoveryBaseline {
   base_commit?: string;
   /** 崩溃 worker 的归因模型名（token 成本归因键）。 */
   usage_model?: string;
+  /** Trusted member ownership from the crashed worker's agent id. */
+  member?: string;
 }
 
 export class Orchestrator {
@@ -393,8 +395,8 @@ export class Orchestrator {
     // 只转 spawn_agent 真正接受的顶层参数（见 respawnSpawnArgs 的注释：旧实现对真实 worker 必拒）。
     // 基线三件（worktree / 基线提交 / 归因模型）**不走**模型可见参数面（那面会把它们判成 unknown 键
     // ⇒ 整条重派被拒），走 ctx 这条内部通道：`RespawnArgs` 的对外形状一个字不变。
-    const carried = args.worktree !== undefined || args.base_commit !== undefined || args.usage_model !== undefined
-      ? { worktree: args.worktree, base_commit: args.base_commit, usage_model: args.usage_model }
+    const carried = args.worktree !== undefined || args.base_commit !== undefined || args.usage_model !== undefined || args.member !== undefined
+      ? { worktree: args.worktree, base_commit: args.base_commit, usage_model: args.usage_model, member: args.member }
       : undefined;
     return await this.spawn(respawnSpawnArgs(args), carried === undefined ? ctx : { ...ctx, recovery: carried });
   }
@@ -682,10 +684,7 @@ export class Orchestrator {
     // 成员线程：`args.member` 给了就派给那个成员（agent_id = member:<id>），
     // 不给就沿用 worker-N（老路径逐字不变）。id 不合法直接拒——不悄悄退化成匿名 worker，
     // 否则「派给某人」会变成「派给一个匿名 worker」，事后没人查得出来。
-    const identity = spawnIdentity(
-      typeof (args as { member?: unknown }).member === "string" ? (args as { member: string }).member : undefined,
-      nextAgentId,
-    );
+    const identity = spawnIdentity(ctx.recovery?.member ?? (args as { member?: unknown }).member, nextAgentId);
     if (!identity.ok) return { ok: false, output: identity.error };
     const agentId = identity.agentId;
     if (mode === "write") {
@@ -1240,12 +1239,24 @@ export class Orchestrator {
   // ---- 内部：worker 运行体 ----
 
   private async runWorker(w: WorkerHandle): Promise<void> {
-    // §9.10：worker 与主会话共用同一套插件钩子（工厂按 worker 档给视图）。
-    // 提到 try 外并挂到 handle 上：SubagentStop 从 finish() 那条漏斗发，那里拿不到本函数的局部量；
-    // 两条 Subagent 事件与 Pre/PostToolUse 必须共用同一视图，否则同一个钩子一边降过档、另一边没降。
-    const workerHooks = this.opts.workerHooks?.(w.mode) ?? null;
-    w.hooks = workerHooks;
     try {
+      // 记忆注入恒读主 checkout（裁决 2）。agent_id 只作归因；成员前缀必须经宿主权威解析，
+      // 匿名 worker 则保持 anonymous worker，绝不从归因字符串扩大读取范围。
+      let principal: MemoryPrincipal;
+      if (w.agentId.startsWith("member:")) {
+        if (this.opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
+        principal = normalizeMemoryPrincipalForSource(await this.opts.memoryAuthority.resolveAgent(w.agentId), "worker");
+      } else {
+        principal = normalizeMemoryPrincipalForSource(anonymousMemoryPrincipal("worker"), "worker");
+      }
+      // §9.10：worker 与主会话共用同一套插件钩子（工厂按 worker 档给视图）。
+      // 提到 try 外并挂到 handle 上：SubagentStop 从 finish() 那条漏斗发，那里拿不到本函数的局部量；
+      // 两条 Subagent 事件与 Pre/PostToolUse 必须共用同一视图，否则同一个钩子一边降过档、另一边没降。
+      const baseWorkerHooks = this.opts.workerHooks?.(w.mode) ?? null;
+      const workerHooks = baseWorkerHooks !== null && this.opts.memoryAuthority !== undefined
+        ? baseWorkerHooks.withMemoryAuthority(principal, this.opts.memoryAuthority, "worker")
+        : baseWorkerHooks;
+      w.hooks = workerHooks;
       // §9.5 SubagentStart：matcher 字段 = agent 类型；stdout 的 additionalContext 必须进 worker 的
       // system 块——只发事件不接回执，就是本面点过多次的「收下即丢」。
       const startContext = await this.subagentHook(w, "SubagentStart");
@@ -1274,15 +1285,6 @@ export class Orchestrator {
           console.warn("[evolve] worker 经验注记失败（不影响 worker）: "
             + (err instanceof Error ? err.message : String(err)));
         }
-      }
-      // 记忆注入恒读主 checkout（裁决 2）。agent_id 只作归因；成员前缀必须经宿主权威解析，
-      // 匿名 worker 则保持 anonymous worker，绝不从归因字符串扩大读取范围。
-      let principal: MemoryPrincipal;
-      if (w.agentId.startsWith("member:")) {
-        if (this.opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
-        principal = normalizeMemoryPrincipal(await this.opts.memoryAuthority.resolveAgent(w.agentId));
-      } else {
-        principal = normalizeMemoryPrincipal(anonymousMemoryPrincipal("worker"));
       }
       const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, {
         principal,
@@ -1461,6 +1463,7 @@ export class Orchestrator {
       if (r.blocked) console.warn("[hooks] " + event + " 返回阻断（exit 2 的「再多要一轮」未裁，已忽略）：" + (r.blockReason ?? ""));
       return r.additionalContext;
     } catch (err) {
+      if (err instanceof MemoryIdentityError) throw err;
       console.warn("[hooks] " + event + " 失败:", err instanceof Error ? err.message : String(err));
       return "";
     }

@@ -16,7 +16,7 @@ import {
 } from "./compaction";
 import { WorkerCancelled, defaultWorkerModel, type WorkerModel } from "./worker-model";
 import { workerToolSpecs } from "./worker-shell-tools";
-import { MemoryIdentityError, normalizeMemoryPrincipal, type MemoryAuthority, type MemoryPrincipal } from "./memory/principal";
+import { MemoryIdentityError, normalizeMemoryPrincipalForSource, type MemoryAuthority, type MemoryPrincipal } from "./memory/principal";
 
 /** worker 会话型 provider：忽略 loop 传入 messages，每轮从 worker 内存态事件现拼上下文（sidechat 同构）。
  *  M3c：worker 压缩（§7.5）挂在每轮组装前——超阈值走同一 runCompaction 链路（零第二套摘要实现），
@@ -44,7 +44,9 @@ export function createWorkerProvider(opts: {
   compaction?: WorkerCompactionRuntime;
 }): Provider {
   const tools = opts.tools ?? workerToolSpecs();
-  const memoryPrincipal = opts.memoryPrincipal === undefined ? undefined : normalizeMemoryPrincipal(opts.memoryPrincipal);
+  const memoryPrincipal = opts.memoryPrincipal === undefined
+    ? undefined
+    : normalizeMemoryPrincipalForSource(opts.memoryPrincipal, "worker");
   if (memoryPrincipal?.kind === "member" && opts.memoryAuthority === undefined) {
     throw new MemoryIdentityError("invalid_principal");
   }

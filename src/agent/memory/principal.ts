@@ -83,6 +83,15 @@ export function normalizeMemoryPrincipal(principal: MemoryPrincipal): MemoryPrin
   return Object.freeze({ ...normalized, scopes });
 }
 
+export function normalizeMemoryPrincipalForSource(
+  principal: MemoryPrincipal,
+  source: MemoryPrincipalSource,
+): MemoryPrincipal {
+  const normalized = normalizeMemoryPrincipal(principal);
+  if (normalized.source !== source) throw new MemoryIdentityError("invalid_principal");
+  return normalized;
+}
+
 export function memoryScopesOf(principal: MemoryPrincipal): readonly MemoryScopeName[] {
   return principal.scopes;
 }

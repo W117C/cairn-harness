@@ -21,7 +21,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
 import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
-import type { MemoryAuthority, MemoryPrincipal } from "./memory/principal";
+import { MemoryIdentityError, type MemoryAuthority, type MemoryPrincipal } from "./memory/principal";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -742,6 +742,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 return "continue";
               }
             } catch (err) {
+              if (err instanceof MemoryIdentityError) throw err;
               console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
             }
           }
@@ -761,6 +762,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 agent_id: opts.agentId,
               });
             } catch (err) {
+              if (err instanceof MemoryIdentityError) throw err;
               console.warn("[hooks] PostToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
             }
           }
@@ -790,6 +792,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               return "continue";
             }
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
             console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
@@ -854,6 +857,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               opts.pendingImages?.push(result.images);
             }
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             result = { ok: false, output: err instanceof Error ? err.message : String(err) };
           }
         }
@@ -945,6 +949,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             });
             if (post.additionalContext !== "") postContext = "\n[hook] " + post.additionalContext;
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             console.warn("[hooks] PostToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }

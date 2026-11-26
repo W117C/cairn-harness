@@ -939,6 +939,7 @@ export async function runPreCompactHook(
   try {
     await hook?.(trigger);
   } catch (err) {
+    if (err instanceof MemoryIdentityError) throw err;
     console.warn("[hooks] PreCompact 失败:", err instanceof Error ? err.message : String(err));
   }
 }
