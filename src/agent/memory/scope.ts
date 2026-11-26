@@ -40,6 +40,23 @@ export function isValidMemberId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 }
 
+/** ASCII member ids share a directory namespace on case-insensitive filesystems. */
+export function caseCollidingMemberIds(memberIds: Iterable<string>): Set<string> {
+  const byCaseFold = new Map<string, Set<string>>();
+  for (const id of memberIds) {
+    if (!isValidMemberId(id)) continue;
+    const folded = id.toLowerCase();
+    const ids = byCaseFold.get(folded) ?? new Set<string>();
+    ids.add(id);
+    byCaseFold.set(folded, ids);
+  }
+  const collisions = new Set<string>();
+  for (const ids of byCaseFold.values()) {
+    if (ids.size > 1) for (const id of ids) collisions.add(id);
+  }
+  return collisions;
+}
+
 export function isValidMemoryGeneration(value: unknown): value is string {
   return typeof value === "string" && (
     value === "legacy" ||

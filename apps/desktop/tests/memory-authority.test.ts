@@ -123,6 +123,21 @@ describe("strict team record reading", () => {
 });
 
 describe("desktop memory authority", () => {
+  test("case-distinct member ids fail closed instead of aliasing private memory", async () => {
+    const { path, authority } = await fixture();
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "Foo", mode: "create", fields: { name: "Foo", role: "R" } }));
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "foo", mode: "create", fields: { name: "foo", role: "R" } }));
+    await expect(authority.resolveSession(ownedBy("Foo"))).rejects.toMatchObject({ code: "invalid_principal" });
+    await expect(authority.resolveSession(ownedBy("foo"))).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
+  test("a legacy case-variant memory directory blocks the sole matching profile", async () => {
+    const { root, path, authority } = await fixture();
+    await mkdir(join(root, "memory", "members", "Foo"), { recursive: true });
+    await appendTeamPatch(path, memberLifecyclePatch({ id: "foo", mode: "create", fields: { name: "foo", role: "R" } }));
+    await expect(authority.resolveSession(ownedBy("foo"))).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
   test("session member patch resolves the active generation", async () => {
     const { path, authority } = await fixture();
     const patch = memberLifecyclePatch({ id: "m1", mode: "create", fields: { name: "M", role: "R" } });

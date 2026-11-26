@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
-import { memberMemoryDir } from "./scope";
+import { isValidMemberId, memberMemoryDir } from "./scope";
 import type { MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
@@ -134,6 +134,17 @@ export class MemoryContainmentError extends MemoryError {
   constructor() {
     super("call_failed", "成员私有记忆不可访问（路径、权限或文件形态不安全）");
     this.name = "MemoryContainmentError";
+  }
+}
+
+/** Existing directory names reserve the case-insensitive member namespace even without a roster. */
+export async function memberStorageIds(memoryHome: string): Promise<string[]> {
+  const root = await realpath(memoryHome).catch(() => resolve(memoryHome));
+  try {
+    return (await readdir(join(root, "members"))).filter(isValidMemberId);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw new MemoryContainmentError();
   }
 }
 

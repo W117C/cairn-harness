@@ -7,8 +7,9 @@ import {
   type MemoryPrincipal,
 } from "../../../../src/agent/memory/principal";
 import { sessionMetaPatch } from "../../../../src/events";
-import { projectMembers } from "../../../../src/agent/team/members";
-import { isValidMemberId } from "../../../../src/agent/memory/scope";
+import { memberStorageIds } from "../../../../src/agent/memory/store";
+import { memberIdsInRecords, projectMembers } from "../../../../src/agent/team/members";
+import { caseCollidingMemberIds, isValidMemberId } from "../../../../src/agent/memory/scope";
 import { readTeamRecordsStrict } from "./team-store";
 
 type MemberState =
@@ -29,6 +30,15 @@ export function createMemoryAuthority(deps: { teamLogPath: string; memoryHome: s
     // latest relevant record can invalidate that current state; an older rejected patch must not
     // poison a later valid completion, removal, or restore.
     const roster = projectMembers(records, "read-only");
+    let storedIds: string[];
+    try {
+      storedIds = await memberStorageIds(deps.memoryHome);
+    } catch {
+      throw new MemoryIdentityError("invalid_principal");
+    }
+    if (caseCollidingMemberIds([...memberIdsInRecords(records), ...storedIds]).has(id)) {
+      throw new MemoryIdentityError("invalid_principal");
+    }
     const prefix = `member.${id}.`;
     const relevantRecords = records.filter((record) => Object.keys(record.patch)
       .some((key) => key === `member.${id}` || key.startsWith(prefix)));

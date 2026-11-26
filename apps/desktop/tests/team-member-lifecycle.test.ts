@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
@@ -85,6 +85,25 @@ describe("member lifecycle persistence", () => {
     expect(restoredAgain.members[0]?.memoryGeneration).toBeDefined();
     expect(restoredAgain.members[0]?.memoryGeneration).not.toBe(second);
     expect((await readTeamRecords(path))[0]?.patch["member.m1.memoryGeneration"]).toBe(first);
+  });
+
+  test("case-distinct member ids cannot be created alongside an existing profile", async () => {
+    const { path, memoryHome } = await scratch();
+    const input = { path, memoryHome, teamTier: "read-only" as const };
+    await saveTeamMemberLifecycle({ ...input, member: { id: "Foo", fields: { name: "Foo", role: "R" } } });
+    await expect(saveTeamMemberLifecycle({
+      ...input, member: { id: "foo", fields: { name: "foo", role: "R" } },
+    })).rejects.toThrow("大小写冲突");
+    expect(await readTeamRecords(path)).toHaveLength(1);
+  });
+
+  test("a pre-existing case-variant memory directory blocks member creation", async () => {
+    const { path, memoryHome } = await scratch();
+    await mkdir(join(memoryHome, "members", "Foo"), { recursive: true });
+    await expect(saveTeamMemberLifecycle({
+      path, memoryHome, teamTier: "read-only", member: { id: "foo", fields: { name: "foo", role: "R" } },
+    })).rejects.toThrow("大小写冲突");
+    expect(await readTeamRecords(path)).toEqual([]);
   });
 
   test("lifecycle read and append wait for the shared member lock", async () => {

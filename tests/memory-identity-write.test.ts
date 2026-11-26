@@ -11,7 +11,7 @@ import {
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "../src/agent/memory/principal";
-import { parseTopicDoc } from "../src/agent/memory/store";
+import { globalMemoryDir, parseTopicDoc, ROOT_FILES } from "../src/agent/memory/store";
 import { remember } from "../src/tools/remember";
 import type { ToolContext } from "../src/tools";
 
@@ -121,6 +121,85 @@ describe("member remember identity writes", () => {
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    { scope: "project", kind: "memory" },
+    { scope: "global", kind: "memory" },
+    { scope: "project", kind: "architecture" },
+    { scope: "project", kind: "decision" },
+  ] as const)("撤销后的成员不能写 $scope/$kind 共享记忆", async ({ scope, kind }) => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => { throw new MemoryIdentityError("member_removed"); },
+    });
+    const error = await remember.run({
+      scope,
+      kind,
+      op: "append",
+      type: "user",
+      topic: "identity",
+      content: "must not land",
+    }, memberContext(principal, authority)).then(() => undefined, (cause: unknown) => cause);
+    expect(error).toBeInstanceOf(MemoryIdentityError);
+    expect(error).toMatchObject({ code: "member_removed" });
+    const target = kind === "memory"
+      ? scope === "global" ? join(globalMemoryDir(), "identity.md") : join(ws, ".agent", "memory", "identity.md")
+      : join(ws, ".agent", ROOT_FILES[kind]);
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it("成员主体缺少权威时不能借 project/global 写入共享记忆", async () => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const error = await remember.run({
+      scope: "project", kind: "memory", type: "user", topic: "identity", content: "must not land",
+    }, { workspace: ws, memoryPrincipal: principal }).then(() => undefined, (cause: unknown) => cause);
+    expect(error).toBeInstanceOf(MemoryIdentityError);
+    expect(error).toMatchObject({ code: "invalid_principal" });
+    expect(existsSync(join(ws, ".agent", "memory", "identity.md"))).toBe(false);
+  });
+
+  it.each([
+    { scope: "global", op: "append" },
+    { scope: "global", op: "replace" },
+  ] as const)("remove and $scope/$op shared write have only legal serial orders", async ({ scope, op }) => {
+    const target = join(globalMemoryDir(), "identity.md");
+    const args = (content: string, replace = false) => ({
+      scope, kind: "memory", type: "user", topic: "identity", content, op,
+      ...(replace ? { old_content: op === "replace" ? (content === "before remove" ? "seed" : "before remove") : undefined } : {}),
+    });
+    await remember.run({ ...args("seed"), op: "append" }, { workspace: ws });
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let removed = false;
+    let assertedNow = false;
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => {
+        assertedNow = true;
+        if (removed) throw new MemoryIdentityError("member_removed");
+      },
+    });
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const holder = authority.withMemberLock("m1", async () => { entered(); await gate; });
+    await started;
+    const beforeRemove = remember.run(args("before remove", op === "replace"), memberContext(principal, authority));
+    try {
+      for (let i = 0; i < 50; i++) await nextTurn();
+      expect(assertedNow).toBe(false);
+    } finally {
+      release();
+      await holder;
+    }
+    expect((await beforeRemove).ok).toBe(true);
+    await authority.withMemberLock("m1", async () => { removed = true; });
+    const error = await remember.run(args("after remove", op === "replace"), memberContext(principal, authority))
+      .then(() => undefined, (cause: unknown) => cause);
+    expect(error).toMatchObject({ code: "member_removed" });
+    const body = parseTopicDoc(await readFile(target, "utf8")).body;
+    expect(body).toContain("before remove");
+    expect(body).not.toContain("after remove");
   });
 
   it.each(["append", "replace"] as const)("%s 的权威复核与写入同处成员锁临界区", async (op) => {

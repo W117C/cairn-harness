@@ -102,7 +102,7 @@ export async function withMemberMemoryLock<T>(memoryHome: string, memberId: stri
   if (!isValidMemberId(memberId)) {
     throw new MemoryIdentityError("invalid_principal");
   }
-  const key = resolve(memoryHome) + "\0" + memberId;
+  const key = resolve(memoryHome) + "\0" + memberId.toLowerCase();
   const prev = memberLocks.get(key);
   const queued = prev === undefined ? Promise.resolve().then(fn) : prev.catch(() => {}).then(fn);
   memberLocks.set(key, queued);

@@ -90,6 +90,21 @@ describe("memory principal policy", () => {
     expect(order).toEqual(["first:start", "first:end", "second"]);
   });
 
+  test("member lock treats ASCII case variants as the same lifecycle key", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const first = withMemberMemoryLock("/tmp/memory-lock-casefold", "Foo", async () => {
+      order.push("first:start"); await gate; order.push("first:end");
+    });
+    const second = withMemberMemoryLock("/tmp/memory-lock-casefold", "foo", async () => { order.push("second"); });
+    await Promise.resolve();
+    expect(order).toEqual(["first:start"]);
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["first:start", "first:end", "second"]);
+  });
+
   test("a rejected lock job does not poison its queue", async () => {
     const order: string[] = [];
     const first = withMemberMemoryLock("/tmp/memory-lock-rejection", "m1", async () => {

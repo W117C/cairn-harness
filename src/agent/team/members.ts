@@ -92,6 +92,18 @@ function parseKey(key: string): { id: string; field: string } | null {
   return { id: rest.slice(0, dot), field: rest.slice(dot + 1) };
 }
 
+/** Includes removed and rejected profiles so old private memory cannot be inherited by an alias. */
+export function memberIdsInRecords(records: readonly MemberPatchRecord[]): string[] {
+  const ids = new Set<string>();
+  for (const record of records) {
+    for (const key of Object.keys(record.patch)) {
+      const parsed = parseKey(key);
+      if (parsed !== null) ids.add(parsed.id);
+    }
+  }
+  return [...ids];
+}
+
 /**
  * 从补丁记录重建名单。
  *

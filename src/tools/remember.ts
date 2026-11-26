@@ -1,6 +1,6 @@
 // M2d remember 工具（§8.1.4 定稿）：.agent/ 与全局 memory 的模型写入唯一入口。
 // 签名 remember({ scope, kind, type?, topic?, content, op?, old_content? })：
-//   scope ∈ project|global 只认顶层参数（mem0 三次 metadata 越权修复 #4490/#6277/#6655 的同构防线）；
+//   scope ∈ project|global|member 只认顶层参数（mem0 三次 metadata 越权修复 #4490/#6277/#6655 的同构防线）；
 //   kind ∈ architecture|decision|preference|memory：前三者映射 .agent/ 根三文件（仅项目层），
 //   memory 必带 type + topic、写 memory/<topic>.md；
 //   操作集：append（日志型 DECISIONS/notes）/ replace（状态型，old_content 精确命中否则报错重试）；
@@ -85,6 +85,26 @@ function memberWriteIdentity(ctx: ToolContext): { principal: MemberPrincipal; au
   const principal = normalizeMemoryPrincipal(ctx.memoryPrincipal);
   if (principal.kind !== "member") throw new MemoryIdentityError("invalid_principal");
   return { principal, authority };
+}
+
+async function withWriteAuthority<T>(ctx: ToolContext, write: () => Promise<T>): Promise<T> {
+  if (ctx.memoryPrincipal === undefined || ctx.memoryPrincipal === null) {
+    if (ctx.memoryAuthority !== undefined && ctx.memoryAuthority !== null) throw new MemoryIdentityError("invalid_principal");
+    return write();
+  }
+  const principal = normalizeMemoryPrincipal(ctx.memoryPrincipal);
+  if (principal.kind === "member") {
+    const authority = ctx.memoryAuthority;
+    if (authority === undefined || authority === null) throw new MemoryIdentityError("invalid_principal");
+    return authority.withMemberLock(principal.memberId, async () => {
+      await authority.assertCurrent(principal);
+      return write();
+    });
+  }
+  if (ctx.memoryAuthority !== undefined && ctx.memoryAuthority !== null) {
+    await ctx.memoryAuthority.assertCurrent(principal);
+  }
+  return write();
 }
 
 export const remember: Tool = {
@@ -194,12 +214,14 @@ export const remember: Tool = {
       const dir = scope === "project"
         ? await projectMemoryWriteDir(ctx.workspace, topic)
         : globalMemoryDir();
-      return writeTopic(dir);
+      return withWriteAuthority(ctx, () => writeTopic(dir));
     }
     // ---- 根三文件（仅项目层）----
     if (op === "append") {
-      if (k === "decision") await appendDecisionEntry(ctx.workspace, safe.text, nowISO);
-      else await appendRootFile(ctx.workspace, k, safe.text);
+      await withWriteAuthority(ctx, async () => {
+        if (k === "decision") await appendDecisionEntry(ctx.workspace, safe.text, nowISO);
+        else await appendRootFile(ctx.workspace, k, safe.text);
+      });
       return { ok: true, output: "已写入 .agent/" + ROOT_FILES[k] + "（append）" + note };
     }
     const oldContent = rawArgs.old_content;
@@ -211,7 +233,7 @@ export const remember: Tool = {
     }
     // **比较与写合成一段 CAS**（同 topic 那支）：并发追加夹在读与写之间时，
     // 判据已过期 ⇒ 追加那笔被静默盖掉。见 store.ts 的 replaceRootFileIfMatches。
-    const cas = await replaceRootFileIfMatches(ctx.workspace, k, oldContent, safe.text);
+    const cas = await withWriteAuthority(ctx, () => replaceRootFileIfMatches(ctx.workspace, k, oldContent, safe.text));
     if (!cas.matched) {
       throw new MemoryError(
         "old_content_mismatch",

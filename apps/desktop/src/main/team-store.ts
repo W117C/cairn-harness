@@ -11,8 +11,10 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createEventLog, readEventsStrict as readCoreEventsStrict, replay, type AgentEvent } from "../../../../src/events";
 import type { AgentPermissionMode } from "../../../../src/events/types";
-import { MEMBER_FIELDS, MEMBER_KEY_PREFIX, memberPatch, projectMembers, type MemberField, type MemberPatchRecord, type MemberRoster } from "../../../../src/agent/team/members";
+import { MEMBER_FIELDS, MEMBER_KEY_PREFIX, memberIdsInRecords, memberPatch, projectMembers, type MemberField, type MemberPatchRecord, type MemberRoster } from "../../../../src/agent/team/members";
 import { withMemberMemoryLock } from "../../../../src/agent/memory/principal";
+import { caseCollidingMemberIds } from "../../../../src/agent/memory/scope";
+import { memberStorageIds } from "../../../../src/agent/memory/store";
 import { GRANT_KEY_PREFIX } from "../../../../src/agent/team/secrets";
 
 /** 团队日志落点：`<userData>/team/events.jsonl`（与会话/编排日志同级，不在工作区里）。 */
@@ -134,7 +136,12 @@ export async function saveTeamMemberLifecycle(input: {
 }): Promise<MemberRoster & { records: number }> {
   const { path, memoryHome, teamTier, member } = input;
   return withMemberMemoryLock(memoryHome, member.id, async () => {
-    const current = await readTeamRoster(path, teamTier);
+    const records = await readTeamRecordsStrict(path);
+    const storedIds = await memberStorageIds(memoryHome);
+    if (caseCollidingMemberIds([...memberIdsInRecords(records), ...storedIds, member.id]).has(member.id)) {
+      throw new Error("成员 id 与现有成员大小写冲突；请使用无歧义的 id");
+    }
+    const current = projectMembers(records, teamTier);
     const mode = member.restore === true
       ? "restore" as const
       : member.remove === true

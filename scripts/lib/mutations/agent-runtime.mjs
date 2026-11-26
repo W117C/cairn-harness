@@ -1683,8 +1683,8 @@ export const MUTATIONS = [
     desc: "生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，" +
       "而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面",
     apply: (s) => s.replace(
-      "queryText: lastUserContent(events),",
-      "",
+      "            mentionedIdents: mentionedFromEvents(events),\n            contextFiles: contextFilesFromEvents(events),\n            // 整句问话进地图：词面检索吃的是自然语言，`mentionedIdents` 那份标识符切片接不上中文。\n            queryText: lastUserContent(events),",
+      "            mentionedIdents: mentionedFromEvents(events),\n            contextFiles: contextFilesFromEvents(events),\n            // 整句问话进地图：词面检索吃的是自然语言，`mentionedIdents` 那份标识符切片接不上中文。",
     ),
     expectFail: "会话把**整句问话**交给构建器，且与 mentioned 切片共用一个取料点",
   },
@@ -1897,7 +1897,7 @@ export const MUTATIONS = [
     src: "src/agent/memory/inject.ts",
     test: "tests/memory-identity-distill.test.ts",
     desc: "延迟强度落账不复核主体，已撤销命中仍写旧世代账",
-    apply: (s) => s.replace("await authority.withMemberLock(principal.memberId, async () => {\n            await authority.assertCurrent(principal);\n            await bumpTopics(dir, batch.map((hit) => hit.topic), nowISO);", "await authority.withMemberLock(principal.memberId, async () => {\n            // mutated: delayed stats skip identity revalidation\n            await bumpTopics(dir, batch.map((hit) => hit.topic), nowISO);"),
+    apply: (s) => s.replace("            await authority.assertCurrent(principal);", "            // mutated: delayed stats skip identity revalidation"),
     expectFail: "revoked pending RECALL hit is discarded before stats write",
   },
 ];
