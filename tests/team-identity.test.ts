@@ -47,7 +47,7 @@ describe("成员线程身份", () => {
 });
 
 describe("归因身份 → 记忆读取边界", () => {
-  it("explicit trusted principals stay isolated; member-body reads land in Task 8", async () => {
+  it("explicit trusted member principals read their generation while anonymous workers stay isolated", async () => {
     const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -85,10 +85,10 @@ describe("归因身份 → 记忆读取边界", () => {
       const textOf = (msgs: readonly { content: string | null }[]): string => msgs.map((m) => m.content ?? "").join("\n");
       expect(textOf(asMember)).toContain("TEAM_PUBLIC_CANARY");
       expect(textOf(asWorker)).toContain("TEAM_PUBLIC_CANARY");
-      // Task 6 proves principal forwarding; the member index/body read is deliberately Task 8.
+      // Task 6 proves principal forwarding; Task 8 now proves current-generation member reads.
       expect(authority.assertCurrent).toHaveBeenCalledWith(memberMemoryPrincipal("m1", generation, "worker"));
       expect(authority.assertCurrent).toHaveBeenCalledWith(anonymousMemoryPrincipal("worker"));
-      expect(textOf(asMember)).not.toContain("MEMBER_PRIVATE_CANARY");
+      expect(textOf(asMember)).toContain("MEMBER_PRIVATE_CANARY");
       expect(textOf(asWorker)).not.toContain("MEMBER_PRIVATE_CANARY");
     } finally {
       await rm(root, { recursive: true, force: true });
