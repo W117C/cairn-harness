@@ -18,6 +18,7 @@ import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
   normalizeMemoryPrincipal,
+  withMemoryWriteAuthority,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "./principal";
@@ -199,6 +200,8 @@ export async function writeLessons(opts: {
   emit: (e: AgentEvent) => Promise<void>;
   nowISO?: string;
   signal?: AbortSignal;
+  memoryPrincipal?: MemoryPrincipal;
+  memoryAuthority?: MemoryAuthority;
 }): Promise<LessonWriteResult> {
   const out: LessonWriteResult = { written: [], failed: [] };
   if (opts.signal?.aborted) return out;
@@ -214,10 +217,13 @@ export async function writeLessons(opts: {
   for (const l of lessons) {
     if (opts.signal?.aborted) break;
     try {
-      const dir = await projectMemoryWriteDir(opts.workspace, l.topic);
-      await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());
-      out.written.push(l.topic);
+      await withMemoryWriteAuthority(opts.memoryPrincipal, opts.memoryAuthority, async () => {
+        const dir = await projectMemoryWriteDir(opts.workspace, l.topic);
+        await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());
+        out.written.push(l.topic);
+      });
     } catch (err) {
+      if (err instanceof MemoryIdentityError) throw err;
       out.failed.push({ topic: l.topic, why: err instanceof Error ? err.message : String(err) });
       // fail-visible：落盘失败必须能在事件流里看到，否则「记忆没写进去」是无人知晓的静默失败。
       await opts.emit({
@@ -308,7 +314,15 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
      正是「不许凭空总结」要的那一支。放在之后的话，一轮 provider 异常（failed 结局）就会
      把已经算好的证据一起带走。失败不改变下面的结局（见 writeLessons 的取舍注释）。 */
   await revalidate();
-  await writeLessons({ events, logPath: opts.logPath, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
+  await writeLessons({
+    events,
+    logPath: opts.logPath,
+    workspace: opts.workspace,
+    emit: opts.emit,
+    signal: opts.signal,
+    memoryPrincipal: principal,
+    memoryAuthority: authority,
+  });
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
   /* M7 睡眠巩固（CLS/突触稳态）：与 writeLessons 同一格的确定性收尾。顺序刻在两行注释里：
      ① 先 flushRecallHits——把本会话各轮 RECALL 攒下的命中落进强度账（巩固要在**最新账面**上衰减），
@@ -344,8 +358,14 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
           });
         });
       } else {
-        const dir = scope === "project" ? await projectMemoryWriteDir(opts.workspace) : globalMemoryDir();
-        report = await consolidateMemoryDir({ dir, nowISO: new Date().toISOString() });
+        const consolidate = async (): Promise<ConsolidationReport> => {
+          await revalidate();
+          const dir = scope === "project" ? await projectMemoryWriteDir(opts.workspace) : globalMemoryDir();
+          return consolidateMemoryDir({ dir, nowISO: new Date().toISOString() });
+        };
+        report = principal.kind === "member" && authority !== undefined
+          ? await authority.withMemberLock(principal.memberId, consolidate)
+          : await consolidate();
       }
       consolidationNotes.push({ scope, report });
     } catch (err) {

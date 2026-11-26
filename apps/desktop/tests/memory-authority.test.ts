@@ -288,6 +288,11 @@ describe("desktop memory authority", () => {
     await expect(authority.resolveSession(ownedBy("m1"))).rejects.toMatchObject({ code: "invalid_principal" });
   });
 
+  test("a present but empty member id is invalid instead of anonymous", async () => {
+    const { authority } = await fixture();
+    await expect(authority.resolveSession(ownedBy(""))).rejects.toMatchObject({ code: "invalid_principal" });
+  });
+
   test("malformed team JSONL cannot be converted into a missing or anonymous member", async () => {
     const { path, authority } = await fixture();
     await mkdir(dirname(path), { recursive: true });
@@ -370,6 +375,15 @@ describe("kernel-host trusted memory handoff", () => {
     expect(vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryPrincipal).toEqual({
       kind: "anonymous", source: "session", scopes: ["project", "team"],
     });
+  });
+
+  test("a present but empty session member fails before the run handoff", async () => {
+    const { host, workspace } = await hostFixture();
+    await createSession(join(workspace, ".agent", "sessions"), "empty-member");
+    const { log } = await sessionLog(workspace, "empty-member");
+    await log.append({ type: "session_meta_update", patch: { member: "" } });
+    await expect(host.run({ message: "run", mode: "default", sessionId: "empty-member" })).resolves.toMatchObject({ ok: false });
+    expect(vi.mocked(handleAgentRun)).not.toHaveBeenCalled();
   });
 
   test("rewind removes effective session ownership before the handoff", async () => {

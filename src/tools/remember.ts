@@ -11,6 +11,7 @@ import type { Tool, ToolContext, ToolResult } from "./base.js";
 import {
   MemoryIdentityError,
   normalizeMemoryPrincipal,
+  withMemoryWriteAuthority,
   type MemoryAuthority,
   type MemoryPrincipal,
 } from "../agent/memory/principal.js";
@@ -88,23 +89,7 @@ function memberWriteIdentity(ctx: ToolContext): { principal: MemberPrincipal; au
 }
 
 async function withWriteAuthority<T>(ctx: ToolContext, write: () => Promise<T>): Promise<T> {
-  if (ctx.memoryPrincipal === undefined || ctx.memoryPrincipal === null) {
-    if (ctx.memoryAuthority !== undefined && ctx.memoryAuthority !== null) throw new MemoryIdentityError("invalid_principal");
-    return write();
-  }
-  const principal = normalizeMemoryPrincipal(ctx.memoryPrincipal);
-  if (principal.kind === "member") {
-    const authority = ctx.memoryAuthority;
-    if (authority === undefined || authority === null) throw new MemoryIdentityError("invalid_principal");
-    return authority.withMemberLock(principal.memberId, async () => {
-      await authority.assertCurrent(principal);
-      return write();
-    });
-  }
-  if (ctx.memoryAuthority !== undefined && ctx.memoryAuthority !== null) {
-    await ctx.memoryAuthority.assertCurrent(principal);
-  }
-  return write();
+  return withMemoryWriteAuthority(ctx.memoryPrincipal, ctx.memoryAuthority, write);
 }
 
 export const remember: Tool = {

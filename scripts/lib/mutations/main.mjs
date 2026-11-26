@@ -1304,4 +1304,16 @@ export const MUTATIONS = [
     apply: (s) => s.replace("name !== MEMORY_INDEX && name !== MEMORY_STATS_FILE", "name !== MEMORY_STATS_FILE"),
     expectFail: "index and stats are not topics and only the current generation is counted",
   },
+  {
+    id: "memory-empty-member-downgrades-anonymous",
+    src: "apps/desktop/src/main/memory-authority.ts",
+    test: "apps/desktop/tests/memory-authority.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "会话 member 补丁为空串时降级匿名，绕过成员撤销与共享层隔离",
+    apply: (s) => s.replace(
+      'return id === undefined ? anonymousMemoryPrincipal("session") : member(id, "session");',
+      'return id === undefined || id === "" ? anonymousMemoryPrincipal("session") : member(id, "session");',
+    ),
+    expectFail: "a present but empty member id is invalid instead of anonymous",
+  },
 ];

@@ -239,6 +239,42 @@ describe("member-bound session-end distillation", () => {
     expect(existsSync(join(f.workspace, ".agent", "memory"))).toBe(false);
   });
 
+  test("revocation between deterministic lesson writes blocks the later lesson", async () => {
+    const f = await fixture("member-distill-revoked-between-lessons");
+    const log = createEventLog(f.logPath);
+    for (const name of ["alpha", "beta"]) {
+      for (let i = 0; i < 2; i++) {
+        const id = `${name}-${String(i)}`;
+        await log.append({ type: "tool_call", id, name, args: {} });
+        await log.append({ type: "tool_result", callId: id, ok: false, output: `${name} failed` });
+      }
+    }
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let revoked = false;
+    let lockCalls = 0;
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => { if (revoked) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: async (_memberId, fn) => {
+        lockCalls += 1;
+        const result = await fn();
+        revoked = true;
+        return result;
+      },
+    });
+    const providerFor = vi.fn(() => scripted([{ type: "assistant_message", content: "无" }]));
+
+    await expect(runSessionEndDistill({
+      ...baseOptions(f, scripted([])),
+      providerFor,
+      memoryPrincipal: principal,
+      memoryAuthority: authority,
+    })).rejects.toMatchObject({ code: "member_removed" });
+    expect(providerFor).not.toHaveBeenCalled();
+    expect(lockCalls).toBe(2);
+    expect(existsSync(join(f.workspace, ".agent", "memory", "lesson-tool-streak-alpha.md"))).toBe(true);
+    expect(existsSync(join(f.workspace, ".agent", "memory", "lesson-tool-streak-beta.md"))).toBe(false);
+  });
+
   test("revocation after a provider tool call prevents remember and emits a paired failure", async () => {
     const f = await fixture("member-distill-revoked-after-call");
     const principal = memberMemoryPrincipal("m1", GENERATION, "session");
@@ -376,6 +412,44 @@ describe("member-bound session-end distillation", () => {
     expect(statsVisibleAtLockRelease).toBe(true);
     expect(await readFile(join(current, "memory-stats.json"), "utf8")).toContain("current");
     await expect(readFile(join(old, "memory-stats.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  test("member shared-scope consolidation stays inside the lifecycle lock", async () => {
+    const f = await fixture("member-shared-consolidate-lock");
+    const member = memberMemoryDir(f.home, "m1", GENERATION);
+    await mkdir(member, { recursive: true });
+    await writeFile(join(member, "current.md"), "current");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let lockHeld = false;
+    let assertionsInsideLock = 0;
+    const sharedCalls: { dir: string; lockHeld: boolean }[] = [];
+    const authority = authorityFor(principal, {
+      assertCurrent: async () => { if (lockHeld) assertionsInsideLock += 1; },
+      withMemberLock: async (_memberId, fn) => {
+        lockHeld = true;
+        try {
+          return await fn();
+        } finally {
+          lockHeld = false;
+        }
+      },
+    });
+    const consolidate = consolidateModule.consolidateMemoryDir;
+    vi.spyOn(consolidateModule, "consolidateMemoryDir").mockImplementation(async (opts) => {
+      if (opts.dir !== member) sharedCalls.push({ dir: opts.dir, lockHeld });
+      return consolidate(opts);
+    });
+
+    const outcome = await runSessionEndDistill({
+      ...baseOptions(f, scripted([{ type: "assistant_message", content: "无" }])),
+      memoryPrincipal: principal,
+      memoryAuthority: authority,
+    });
+
+    expect(outcome.kind).toBe("no_content");
+    expect(sharedCalls).toHaveLength(2);
+    expect(sharedCalls.every((call) => call.lockHeld)).toBe(true);
+    expect(assertionsInsideLock).toBeGreaterThanOrEqual(3);
   });
 
   test("member consolidation failure does not leak the private generation path", async () => {

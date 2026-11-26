@@ -74,7 +74,7 @@ export function createMemoryAuthority(deps: { teamLogPath: string; memoryHome: s
   return {
     resolveSession: async (events) => {
       const id = sessionMetaPatch(events).member;
-      return id === undefined || id === "" ? anonymousMemoryPrincipal("session") : member(id, "session");
+      return id === undefined ? anonymousMemoryPrincipal("session") : member(id, "session");
     },
     resolveAgent: async (agentId) => {
       if (typeof agentId !== "string") throw new MemoryIdentityError("invalid_principal");

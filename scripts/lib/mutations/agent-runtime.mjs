@@ -1900,4 +1900,26 @@ export const MUTATIONS = [
     apply: (s) => s.replace("            await authority.assertCurrent(principal);", "            // mutated: delayed stats skip identity revalidation"),
     expectFail: "revoked pending RECALL hit is discarded before stats write",
   },
+  {
+    id: "memory-distill-lessons-bypass-write-authority",
+    src: "src/agent/memory/distill.ts",
+    test: "tests/memory-identity-distill.test.ts",
+    desc: "确定性教训逐条写入绕过主体复核与生命周期锁，撤销后仍继续写后续条目",
+    apply: (s) => s.replace(
+      "      await withMemoryWriteAuthority(opts.memoryPrincipal, opts.memoryAuthority, async () => {\n        const dir = await projectMemoryWriteDir(opts.workspace, l.topic);\n        await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());\n        out.written.push(l.topic);\n      });",
+      "      await (async () => {\n        const dir = await projectMemoryWriteDir(opts.workspace, l.topic);\n        await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());\n        out.written.push(l.topic);\n      })();",
+    ),
+    expectFail: "revocation between deterministic lesson writes blocks the later lesson",
+  },
+  {
+    id: "memory-shared-consolidation-bypasses-member-lock",
+    src: "src/agent/memory/distill.ts",
+    test: "tests/memory-identity-distill.test.ts",
+    desc: "成员主体触发的共享层巩固绕过生命周期锁，移除可插入巩固读取与强度账写入之间",
+    apply: (s) => s.replace(
+      "        report = principal.kind === \"member\" && authority !== undefined\n          ? await authority.withMemberLock(principal.memberId, consolidate)\n          : await consolidate();",
+      "        report = await consolidate();",
+    ),
+    expectFail: "member shared-scope consolidation stays inside the lifecycle lock",
+  },
 ];

@@ -95,6 +95,28 @@ export interface MemoryAuthority {
   withMemberLock<T>(memberId: string, fn: () => Promise<T>): Promise<T>;
 }
 
+/** Every member-principal write holds the lifecycle lock from revalidation through completion. */
+export async function withMemoryWriteAuthority<T>(
+  principal: MemoryPrincipal | undefined | null,
+  authority: MemoryAuthority | undefined | null,
+  write: () => Promise<T>,
+): Promise<T> {
+  if (principal === undefined || principal === null) {
+    if (authority !== undefined && authority !== null) throw new MemoryIdentityError("invalid_principal");
+    return write();
+  }
+  const normalized = normalizeMemoryPrincipal(principal);
+  if (normalized.kind === "member") {
+    if (authority === undefined || authority === null) throw new MemoryIdentityError("invalid_principal");
+    return authority.withMemberLock(normalized.memberId, async () => {
+      await authority.assertCurrent(normalized);
+      return write();
+    });
+  }
+  if (authority !== undefined && authority !== null) await authority.assertCurrent(normalized);
+  return write();
+}
+
 const memberLocks = new Map<string, Promise<unknown>>();
 
 /** Process-local lifecycle lock shared by member profile changes and memory boundaries. */
