@@ -2,7 +2,7 @@ import { appendFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createEventLog, isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayIncremental, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
+import { createEventLog, isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayIncremental, validateEventsStrict, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
 import { stripTs, withoutTs } from "./helpers/stream-equals";
 
 let dir: string;
@@ -185,6 +185,20 @@ describe("授权严格读取与宽容 replay 的边界", () => {
     ];
     const logPath = await writeRecords(records);
     await expect(readEventsStrict(logPath)).resolves.toEqual(records);
+  });
+
+  it("validates replay's valid prefix while preserving its tolerated malformed tail", async () => {
+    const logPath = await writeRecords([{ type: "user_message", content: "before" }]);
+    await appendFile(logPath, "BAD-TAIL\n", "utf8");
+    const events = await replay(logPath);
+    expect(events).toEqual([{ type: "user_message", content: "before" }]);
+    expect(() => validateEventsStrict(events)).not.toThrow();
+  });
+
+  it("rejects invalid authorization records even when they came from forgiving replay", async () => {
+    const logPath = await writeRecords([{ type: "session_meta_update", patch: { member: 123, title: "private-member-value" } }]);
+    const events = await replay(logPath);
+    expect(() => validateEventsStrict(events)).toThrow(strictErrors.metaPatch);
   });
 
   it("keeps isEventRecord shallow and replay tolerant of the same records byte-for-byte", async () => {

@@ -37,6 +37,24 @@ function isPlainStringRecord(value: unknown): value is Record<string, string> {
     && Object.values(value).every((entry) => typeof entry === "string");
 }
 
+/** Validate already-parsed events at the authorization boundary. Forgiving replay can use this
+ *  to validate its surviving prefix without rejecting the malformed tail it deliberately skips. */
+export function validateEventsStrict(events: readonly AgentEvent[]): void {
+  for (const parsed of events) {
+    if (!Object.hasOwn(KNOWN_TYPES, parsed.type)) throw new Error("日志包含未知事件类型");
+    if (parsed.type === "session_meta_update") {
+      const patch: unknown = parsed.patch;
+      if (!isPlainStringRecord(patch)) throw new Error("日志包含非法的 session_meta_update 补丁");
+    }
+    if (parsed.type === "session_rewind") {
+      const target: unknown = parsed.to_event_id;
+      if (typeof target !== "number" || !Number.isInteger(target) || target < 1) {
+        throw new Error("日志包含非法的 session_rewind 目标");
+      }
+    }
+  }
+}
+
 /** Strict event read for authorization: only a missing file is empty history.
  * Unlike replay's crash-tolerant tail handling, every non-empty line must be a known event with
  * valid authorization-control fields. Errors are fixed so record values, content, and paths do not
@@ -59,19 +77,9 @@ export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
       throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
     }
     if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
-    if (!Object.hasOwn(KNOWN_TYPES, parsed.type)) throw new Error("日志包含未知事件类型");
-    if (parsed.type === "session_meta_update") {
-      const patch: unknown = parsed.patch;
-      if (!isPlainStringRecord(patch)) throw new Error("日志包含非法的 session_meta_update 补丁");
-    }
-    if (parsed.type === "session_rewind") {
-      const target: unknown = parsed.to_event_id;
-      if (typeof target !== "number" || !Number.isInteger(target) || target < 1) {
-        throw new Error("日志包含非法的 session_rewind 目标");
-      }
-    }
     events.push(parsed);
   });
+  validateEventsStrict(events);
   return events;
 }
 
