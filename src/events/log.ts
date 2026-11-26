@@ -303,7 +303,12 @@ function midBadLineError(path: string, midBad: number[]): Error {
  * compaction 的 compressed_event_ids、prune、promote 的 events[id-1] 全按此取事件），
  * 跳一行会让其后所有 id 静默错位一格：promote 取到错误的源消息、fork/回滚落错事件点。
  * 那种文件真已损坏，显式失败比静默错数据安全（与 agent-loop「不猜」的口径一致）。 */
-export async function replay(path: string, untilEventId?: string): Promise<AgentEvent[]> {
+interface ReplaySnapshot {
+  events: AgentEvent[];
+  badTailLines: string[];
+}
+
+async function replaySnapshot(path: string, untilEventId?: string): Promise<ReplaySnapshot> {
   const raw = await readFile(path, "utf8");
   const events: AgentEvent[] = [];
   const badLines: number[] = []; // 坏行的 1-based 行号
@@ -329,12 +334,34 @@ export async function replay(path: string, untilEventId?: string): Promise<Agent
   const midBad = badLines.filter((l) => l < lastGoodLine);
   if (midBad.length > 0) throw midBadLineError(path, midBad);
   if (badLines.length > 0) console.warn(`[events] replay 跳过尾部 ${String(badLines.length)} 条坏行（降级容错）: ${path}`);
-  if (untilEventId === undefined) return events;
-  const n = Number(untilEventId);
-  if (!Number.isInteger(n) || n < 1 || n > events.length) {
-    throw new Error(`无效 untilEventId: ${JSON.stringify(untilEventId)}（会话共 ${events.length} 条事件）`);
+  let visible = events;
+  if (untilEventId !== undefined) {
+    const n = Number(untilEventId);
+    if (!Number.isInteger(n) || n < 1 || n > events.length) {
+      throw new Error(`无效 untilEventId: ${JSON.stringify(untilEventId)}（会话共 ${events.length} 条事件）`);
+    }
+    visible = events.slice(0, n);
   }
-  return events.slice(0, n);
+  return { events: visible, badTailLines: badLines.map((line) => lines[line - 1].trim()) };
+}
+
+export async function replay(path: string, untilEventId?: string): Promise<AgentEvent[]> {
+  return (await replaySnapshot(path, untilEventId)).events;
+}
+
+export interface AuthorizationReplaySnapshot {
+  events: AgentEvent[];
+  unresolvedTail: boolean;
+}
+
+/** Authorization keeps replay's non-JSON tail tolerance, but an object-shaped bad suffix may be
+ * a truncated control record and must not be interpreted as proof of anonymous ownership. */
+export async function replayForAuthorization(path: string): Promise<AuthorizationReplaySnapshot> {
+  const snapshot = await replaySnapshot(path);
+  return {
+    events: snapshot.events,
+    unresolvedTail: snapshot.badTailLines.some((line) => line.startsWith("{")),
+  };
 }
 
 // ---- A5（审查根因 5）：增量重放——session-provider/sidechat 每轮全量读盘 → 只解析追加段 ----

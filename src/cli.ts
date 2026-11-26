@@ -101,6 +101,7 @@ import {
   readSessionView,
   mergeAssistantDeltas,
   replay,
+  replayForAuthorization,
   sessionMetaPatch,
   validateEventsStrict,
   type AgentEvent,
@@ -1735,11 +1736,12 @@ async function main(): Promise<number> {
     // 坏行只许在尾部（replay 对尾部坏行本就降级容错）；验不过就不开始这一轮。
     if (opts.wireSession && existsSync(opts.logPath)) {
       try {
-        const events = await replay(opts.logPath);
-        // CLI 没有成员身份权威：有效前缀仍按授权边界严校；只有确认没有 member 归属时，
-        // 才把 replay 已容忍的坏尾留在原处，并以显式 anonymous 主体继续既有 CLI 容错路径。
-        validateEventsStrict(events);
-        if ((sessionMetaPatch(events).member ?? "") === "") cliMemoryPrincipal = anonymousMemoryPrincipal("session");
+        const snapshot = await replayForAuthorization(opts.logPath);
+        // CLI 没有成员身份权威：有效前缀仍按授权边界严校；对象形坏尾可能是被截断的归属控制记录，
+        // 身份未定时不得推断匿名。纯非 JSON 坏尾继续沿用 replay 的既有容错。
+        validateEventsStrict(snapshot.events);
+        if (snapshot.unresolvedTail) throw new Error("日志尾部包含无法解析的事件记录");
+        if ((sessionMetaPatch(snapshot.events).member ?? "") === "") cliMemoryPrincipal = anonymousMemoryPrincipal("session");
       } catch (error) {
         process.stderr.write(paint(RED, `[cairn] 无法续跑这条会话：${error instanceof Error ? error.message : String(error)}\n`));
         return EXIT_FAILED;

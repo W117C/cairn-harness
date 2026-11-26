@@ -479,6 +479,26 @@ describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("匿名前缀后截断的成员元数据不得降级成匿名并先产生副作用", () => {
+    const ws = mkdtempSync(join(tmpdir(), "cairn-tail-member-"));
+    const sessions = join(ws, ".agent", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const log = join(sessions, "tail-member.jsonl");
+    const before = JSON.stringify({ type: "user_message", content: "a" })
+      + "\n{\"type\":\"session_meta_update\",\"patch\":{\"member\":\"m1\"";
+    writeFileSync(log, before, "utf8");
+    try {
+      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "tail-member", "继续"], { timeout: 60_000 });
+      expect(r.status, "run 输出：" + r.out).toBe(1);
+      expect(r.out).toContain("无法续跑这条会话");
+      expect(r.out).toContain("尾部包含无法解析的事件记录");
+      expect(readFileSync(log, "utf8"), "身份未定的续跑不许追加任何事件").toBe(before);
+      expect(existsSync(join(ws, "src", "todo.ts")), "身份未定的续跑不许先写工作区").toBe(false);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe("cairn CLI：--model 自由档位", () => {

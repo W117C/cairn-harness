@@ -2,7 +2,7 @@ import { appendFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createEventLog, isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayIncremental, validateEventsStrict, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
+import { createEventLog, isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayForAuthorization, replayIncremental, validateEventsStrict, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
 import { stripTs, withoutTs } from "./helpers/stream-equals";
 
 let dir: string;
@@ -193,6 +193,24 @@ describe("授权严格读取与宽容 replay 的边界", () => {
     const events = await replay(logPath);
     expect(events).toEqual([{ type: "user_message", content: "before" }]);
     expect(() => validateEventsStrict(events)).not.toThrow();
+  });
+
+  it("authorization replay keeps non-JSON tail tolerance without exposing tail content", async () => {
+    const logPath = await writeRecords([{ type: "user_message", content: "before" }]);
+    await appendFile(logPath, "BAD-TAIL\n", "utf8");
+    await expect(replayForAuthorization(logPath)).resolves.toEqual({
+      events: [{ type: "user_message", content: "before" }],
+      unresolvedTail: false,
+    });
+  });
+
+  it("authorization replay marks an object-shaped malformed tail as unresolved", async () => {
+    const logPath = await writeRecords([{ type: "user_message", content: "before" }]);
+    await appendFile(logPath, '{"type":"session_meta_update","patch":{"member":"private-member"', "utf8");
+    await expect(replayForAuthorization(logPath)).resolves.toEqual({
+      events: [{ type: "user_message", content: "before" }],
+      unresolvedTail: true,
+    });
   });
 
   it("rejects invalid authorization records even when they came from forgiving replay", async () => {

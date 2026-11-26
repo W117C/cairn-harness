@@ -27,10 +27,10 @@ export type {
   AgentEvent,
 } from "./types";
 export { AGENT_PERMISSION_MODES, HARNESS_HOLD_PROSE_TOKEN, HARNESS_HOLD_REASONS, isNumericCompaction, isReferencedCompaction, numericCompactionIds, numericCompactionOffset, TOOL_BLOCK_REASONS, isEnvVerifyCause } from "./types";
-export type { EventLog, ForkResult } from "./log";
+export type { AuthorizationReplaySnapshot, EventLog, ForkResult } from "./log";
 export {
   closeAllEventLogs, createEventLog, forkSession, hasEventLogHandle, invalidateEventLogHandle,
-  isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayIncremental, resolveHandle, validateEventsStrict,
+  isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayForAuthorization, replayIncremental, resolveHandle, validateEventsStrict,
 } from "./log";
 // 脱敏原语（2026-10-20 抽出）：脱敏是**持久化边界**的职责（`./log` 的 append 自己擦），
 // 抽成独立模块是为了让 storage engine 不必依赖 agent 层。公开面照旧从这里走。
