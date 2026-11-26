@@ -183,7 +183,7 @@ describe("consolidationDigest（合并条子）", () => {
     const memberDigest = consolidationDigest([report], member);
     expect(memberDigest).toContain("成员私有层");
     expect(memberDigest).toContain("private-a ↔ private-b");
-    expect(memberDigest).toContain("project|global|member");
+    expect(memberDigest).toContain("scope 只能取以下可写作用域 project|global|member");
 
     const anonymousDigest = consolidationDigest([report], anonymousMemoryPrincipal("session"));
     expect(anonymousDigest).toBe("");
@@ -205,7 +205,7 @@ describe("consolidationDigest（合并条子）", () => {
     expect(digest).toContain("project-a ↔ project-b");
     expect(digest).toContain("全局层");
     expect(digest).toContain("global-a ↔ global-b");
-    expect(digest).toContain("scope 只能取 project|global");
+    expect(digest).toContain("scope 只能取以下可写作用域 project|global");
     expect(digest).not.toContain("成员私有层");
     expect(digest).not.toContain("private-a");
     expect(digest).not.toContain("private-b");
@@ -221,7 +221,7 @@ describe("consolidationDigest（合并条子）", () => {
     const digest = consolidationDigest(reports, projectOnly);
     expect(digest).toContain("project-a ↔ project-b");
     expect(digest).not.toContain("global-a ↔ global-b");
-    expect(digest).toContain("scope 只能取 project");
+    expect(digest).toContain("scope 只能取以下可写作用域 project");
     expect(digest).not.toContain("global");
   });
 });

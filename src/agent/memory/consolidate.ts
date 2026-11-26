@@ -164,7 +164,7 @@ export function consolidationDigest(
     }
   }
   if (lines.length === 0) return "";
-  const guidance = "scope 只能取 " + writableScopes.join("|");
+  const guidance = "scope 只能取以下可写作用域 " + writableScopes.join("|");
   return "[巩固报告·疑似重复主题] 以下条目词面高度重合，像是同一件事沉淀了两次：\n" + lines.join("\n") +
     "\n若你确认它们是同一件事：用 remember 的 op=replace（" + guidance + "）把旧主题改写成合并后的内容（仍走既定审批分层），" +
     "不要新建第三个重复主题；不确定就保持现状并说明。";
