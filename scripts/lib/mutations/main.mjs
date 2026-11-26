@@ -493,7 +493,7 @@ export const MUTATIONS = [
     src: "src/main/compact-and-report.ts",
     test: "tests/hook-precompact-producer.test.ts",
     desc: "手动 /compact 不再把钩子引擎递下去 ⇒ 压缩卡照出、钩子一个不跑（回归到「只有函数有源」的老形态；本条用真实 spawn 的哨兵文件计数钉住）",
-    apply: (s) => s.replace('    onPreCompact: (trigger) => firePreCompactHook(hooks, trigger),', '    ...(false ? { onPreCompact: (t: "manual" | "auto") => firePreCompactHook(hooks, t) } : {}),'),
+    apply: (s) => s.replace('    onPreCompact: (trigger) => firePreCompactHook(guardedHooks, trigger),', '    ...(false ? { onPreCompact: (t: "manual" | "auto") => firePreCompactHook(guardedHooks, t) } : {}),'),
     expectFail: "matcher=manual 的那条恰好跑一次，matcher=auto 的那条不跑",
   },
   {
