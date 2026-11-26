@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as distillModule from "../src/agent/memory/distill";
+import * as consolidateModule from "../src/agent/memory/consolidate";
 import {
   DISTILL_INSTRUCTION,
   distillInstructionFor,
@@ -19,6 +20,7 @@ import {
   type MemoryPrincipal,
 } from "../src/agent/memory/principal";
 import { memberMemoryDir } from "../src/agent/memory/scope";
+import { MEMORY_STATS_FILE } from "../src/agent/memory/store";
 import { buildMemoryInjection, flushRecallHits } from "../src/agent/memory/inject";
 import { closeAllEventLogs, createEventLog, type AgentEvent } from "../src/events";
 import { runAgent, waitForSessionTailWork } from "../src/main/agent-runner";
@@ -374,6 +376,55 @@ describe("member-bound session-end distillation", () => {
     expect(statsVisibleAtLockRelease).toBe(true);
     expect(await readFile(join(current, "memory-stats.json"), "utf8")).toContain("current");
     await expect(readFile(join(old, "memory-stats.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  test("member consolidation failure does not leak the private generation path", async () => {
+    const f = await fixture("member-consolidate-redact");
+    const member = memberMemoryDir(f.home, "m1", GENERATION);
+    await mkdir(member, { recursive: true });
+    await writeFile(join(member, "private.md"), "private");
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const emitted: AgentEvent[] = [];
+    const consolidate = consolidateModule.consolidateMemoryDir;
+    vi.spyOn(consolidateModule, "consolidateMemoryDir").mockImplementation(async (opts) => {
+      if (opts.dir === member) throw new Error("EACCES " + join(member, MEMORY_STATS_FILE));
+      return consolidate(opts);
+    });
+
+    await runSessionEndDistill({
+      ...baseOptions(f, scripted([{ type: "assistant_message", content: "无" }])),
+      memoryPrincipal: principal,
+      memoryAuthority: authorityFor(principal),
+      emit: async (event) => { emitted.push(event); },
+    });
+
+    const failure = emitted.find((event) => event.type === "tool_result"
+      && event.output.includes("成员私有层记忆巩固失败"));
+    expect(failure).toBeDefined();
+    expect(failure?.type === "tool_result" ? failure.output : "").not.toContain(member);
+    expect(failure?.type === "tool_result" ? failure.output : "").not.toContain(MEMORY_STATS_FILE);
+  });
+
+  test("project and global consolidation failures retain their diagnostics", async () => {
+    const f = await fixture("ordinary-consolidate-diagnostics");
+    const emitted: AgentEvent[] = [];
+    const consolidate = consolidateModule.consolidateMemoryDir;
+    vi.spyOn(consolidateModule, "consolidateMemoryDir").mockImplementation(async (opts) => {
+      if (opts.dir !== f.home && opts.dir.includes(".agent")) throw new Error("PROJECT_CONSOLIDATION_REASON");
+      if (opts.dir === f.home) throw new Error("GLOBAL_CONSOLIDATION_REASON");
+      return consolidate(opts);
+    });
+
+    await runSessionEndDistill({
+      ...baseOptions(f, scripted([{ type: "assistant_message", content: "无" }])),
+      emit: async (event) => { emitted.push(event); },
+    });
+
+    const failures = emitted.filter((event) => event.type === "tool_result"
+      && event.output.includes("记忆巩固失败"));
+    expect(failures).toHaveLength(2);
+    expect(failures[0]?.type === "tool_result" ? failures[0].output : "").toContain("PROJECT_CONSOLIDATION_REASON");
+    expect(failures[1]?.type === "tool_result" ? failures[1].output : "").toContain("GLOBAL_CONSOLIDATION_REASON");
   });
 
   test("anonymous consolidation never touches a member generation", async () => {

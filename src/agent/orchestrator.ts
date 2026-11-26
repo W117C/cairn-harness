@@ -1294,6 +1294,8 @@ export class Orchestrator {
         ...(w.model ? { model: w.model } : {}),
         tools: specs,
         signal: w.controller.signal,
+        memoryPrincipal: principal,
+        ...(this.opts.memoryAuthority ? { memoryAuthority: this.opts.memoryAuthority } : {}),
         // M3c worker 压缩（§7.5）：同一 runCompaction 链路、参数独立（ratio 0.95）、keep_first=task+context
         //（worker 的 task/context 在 system 块永不被压缩——结构性 keep_first）。
         ...(this.opts.workerSummarizer || this.opts.workerCompaction

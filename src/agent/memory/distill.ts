@@ -11,7 +11,7 @@ import type { Provider, ProviderMessage } from "../../providers";
 import type { Tool, ToolContext } from "../../tools/base";
 import type { GateMeta } from "../../permissions/autonomy";
 import { LESSON_MEMORY_TYPE, distillLessons, sessionOf } from "./lessons";
-import { globalMemoryDir, projectMemoryWriteDir, writeTopic } from "./store";
+import { globalMemoryDir, memberMemoryGuard, projectMemoryWriteDir, writeTopic } from "./store";
 import { flushRecallHits } from "./inject";
 import { consolidateMemoryDir, consolidationDigest, type ConsolidationReport } from "./consolidate";
 import {
@@ -329,8 +329,19 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
       if (scope === "member" && principal.kind === "member" && authority !== undefined) {
         report = await authority.withMemberLock(principal.memberId, async () => {
           await revalidate();
-          const dir = memberMemoryDir(globalMemoryDir(), principal.memberId, principal.memoryGeneration);
-          return consolidateMemoryDir({ dir, nowISO: new Date().toISOString() });
+          const home = globalMemoryDir();
+          const guard = memberMemoryGuard(home, principal.memberId, principal.memoryGeneration);
+          await guard();
+          const dir = memberMemoryDir(home, principal.memberId, principal.memoryGeneration);
+          return consolidateMemoryDir({
+            dir,
+            nowISO: new Date().toISOString(),
+            io: {
+              guard,
+              noFollow: true,
+              onCorrupt: () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"),
+            },
+          });
         });
       } else {
         const dir = scope === "project" ? await projectMemoryWriteDir(opts.workspace) : globalMemoryDir();
@@ -340,7 +351,8 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
     } catch (err) {
       if (err instanceof MemoryIdentityError) throw err;
       const label = scope === "project" ? "项目层" : scope === "global" ? "全局层" : "成员私有层";
-      await opts.emit({ type: "tool_result", callId: "", ok: false, output: "[memory] " + label + "记忆巩固失败（其余收尾照常）: " + (err instanceof Error ? err.message : String(err)) });
+      const detail = scope === "member" ? "" : "；" + (err instanceof Error ? err.message : String(err));
+      await opts.emit({ type: "tool_result", callId: "", ok: false, output: "[memory] " + label + "记忆巩固失败（其余收尾照常；code=call_failed）" + detail });
     }
   }
   const dupDigest = consolidationDigest(consolidationNotes, principal);

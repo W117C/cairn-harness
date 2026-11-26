@@ -438,6 +438,14 @@ export function createSessionProvider(
   if (memoryPrincipal.kind === "member" && memoryAuthority === undefined) {
     throw new MemoryIdentityError("invalid_principal");
   }
+  const assertMemoryCurrent = async (): Promise<void> => {
+    if (memoryAuthority !== undefined) await memoryAuthority.assertCurrent(memoryPrincipal);
+  };
+  const transport = opts.transport ?? streamGlm;
+  const guardedTransport: SessionTransport = async function* (messages, options, tools, call) {
+    await assertMemoryCurrent();
+    yield* transport(messages, options, tools, call);
+  };
   let round = 0; // 注入轮次（地图每 N 轮重算用）
   // 压缩重写代价的实测状态：跨请求才量得出「头部还剩多少可缓存」，故放 provider 级
   // 附件引用块的长度闸（fail-closed，越界直接抛，不静默截断）。
@@ -474,12 +482,17 @@ export function createSessionProvider(
       : Math.max(merged.maxOutputReserve, scaledOutputReserve(inputLimit, reserve)) };
   };
   const defaultSummarizer = opts.transport || process.env.CAIRN_API_KEY
-    ? createSessionSummarizer(opts.model, opts.solpi?.meter, opts.transport, opts.transportLabel)
+    ? createSessionSummarizer(opts.model, opts.solpi?.meter, guardedTransport, opts.transportLabel)
     : undefined;
+  const selectedSummarizer = opts.compaction?.summarizer ?? defaultSummarizer;
+  const summarizer: Summarizer | undefined = selectedSummarizer === undefined ? undefined : async (input) => {
+    await assertMemoryCurrent();
+    return selectedSummarizer(input);
+  };
   const coordinator = opts.compaction
     ? new CompactionCoordinator({
         config: budgetConfig(),
-        summarizer: opts.compaction.summarizer ?? defaultSummarizer,
+        ...(summarizer !== undefined ? { summarizer } : {}),
         ...(opts.compaction.onPreCompact ? { onPreCompact: opts.compaction.onPreCompact } : {}),
       })
     : null;
@@ -696,6 +709,7 @@ export function createSessionProvider(
       signal?.throwIfAborted();
       const outcome = await coordinator.predict([...snapshot], context);
       signal?.throwIfAborted();
+      await assertMemoryCurrent();
       if (!outcome?.ok) return;
       const event = outcome.event;
       signal?.throwIfAborted();
@@ -720,7 +734,7 @@ export function createSessionProvider(
       };
     })().catch((error) => {
       // run 取消不是预测失败：不要把预期的 DOMException 当异常告警刷屏。
-      if (signal?.aborted) return;
+      if (signal?.aborted || error instanceof MemoryIdentityError) return;
       console.warn("[compaction] predictive summary failed; synchronous fallback remains available:", error);
     }).finally(() => {
       predictionTask = null;
@@ -736,7 +750,7 @@ export function createSessionProvider(
   };
   async function* turnGenerator(call?: ProviderCall): AsyncGenerator<ModelOutput> {
       call?.signal?.throwIfAborted();
-      if (memoryAuthority !== undefined) await memoryAuthority.assertCurrent(memoryPrincipal);
+      await assertMemoryCurrent();
       const attempt = ++attemptSeq;
       let { events, history, view, replacements } = await assemble();
       // 逐请求工具面：给了 requestFace 就每轮现算（run 中途激活的 skill 下一轮就不再出现在清单里），
@@ -927,6 +941,7 @@ export function createSessionProvider(
             // Never invent horizon or cache pricing from assistant prose/default ratios.
             remainingBoundaries: null, avgIncrementTokens: null, cacheWriteReadRatio: null,
           } } : {}) });
+        await assertMemoryCurrent();
         if (boundaries.length > lastBoundaryCount) {
           if (lastBoundaryCount > 0) boundarySamples.push(successfulRequests - requestsAtBoundary);
           requestsAtBoundary = successfulRequests;
@@ -964,11 +979,12 @@ export function createSessionProvider(
         mapChars: mapText?.length ?? 0,
         attachmentContextChars,
       });
+      await assertMemoryCurrent();
       // 硬闸过了才清空识图盒：被拦下的那一轮图已经随 `msgs` 组装好却一个字节都没发出去，
       // 先把它们留在盒里，用户点「重试」时同一批帧还能再送一次（take 语义见 image-channel.ts）。
       opts.imageChannel?.take();
       call?.signal?.throwIfAborted();
-      yield* (opts.transport ?? streamGlm)(msgs, { ...(opts.model ? { model: opts.model } : {}),
+      yield* guardedTransport(msgs, { ...(opts.model ? { model: opts.model } : {}),
         ...(effort !== undefined ? { reasoningEffort: effort } : {}),
         ...(opts.solpi?.meter ? { metering: { meter: opts.solpi.meter, category: "main" as const } } : {}) }, tools, call);
       if (opts.compaction?.amortizeRewriteCost === true) {

@@ -584,6 +584,7 @@ export async function handleCompact(
           hooks.onEvent?.(hookEvent, logPath);
         },
         currentPluginRuntime()?.hooks,
+        recoveryMemoryAuthority !== null ? { memoryAuthority: recoveryMemoryAuthority } : undefined,
       );
       return { ok: res.ok, error: res.error, cardPayload: res.cardPayload };
     });
@@ -1485,7 +1486,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // legacy GLM 缺省——用户配的是别家时，钩子要么被判成"没注入"，要么把判定发给一个没在用的家。
     // 拨不出去（家没配 key / demo 通道）就留空：钩子在闸上如实拒，不拖垮这一场 run。
     if (rt !== null) {
-      const hookCall = hookModelCallFor(modelSelection);
+      const hookCall = hookModelCallFor(modelSelection, undefined,
+        opts.memoryAuthority !== undefined ? { principal: memoryPrincipal, memoryAuthority: opts.memoryAuthority } : undefined);
       if (hookCall !== null) rt.bindModelCall(hookCall);
     }
     const baseSystem = systemPromptFor(opts.mode, providerSettings.customInstructions);
@@ -1789,7 +1791,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 钩子引擎同 handleCompact 一路取 `rt.hooks`：不带 = 这条演示通道上的 PreCompact 永不触发，
     // 而它恰是 compaction-check 走的那条（带下去才能被门看见）。
     if (process.env.M1D_COMPACTION_DEMO === "1") {
-      const res = await compactSessionLog(opts.logPath, pipeline, rt?.hooks);
+      const res = await compactSessionLog(opts.logPath, pipeline, rt?.hooks, {
+        principal: memoryPrincipal,
+        ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
+      });
       if (!res.ok) console.warn("[compaction] 演示通道压缩未发生:", res.error);
     }
     // M2b 演示通道：M2B_MAP_DEMO=1 时对本次事件流跑真实 buildMap + computePrune，

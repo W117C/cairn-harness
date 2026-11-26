@@ -34,7 +34,10 @@ import {
   listTopics,
   isCompliantTopic,
   parseIndex,
+  memberMemoryGuard,
+  MemoryContainmentError,
   type ExternalRefState,
+  type MemoryIOOptions,
 } from "./store.js";
 import {
   RECALL_MIN_SCORE,
@@ -214,6 +217,7 @@ interface RecallSectionArgs {
   entryScope?: string;
   /** 成员层在锁内已读好的索引；undefined 表示由本函数读盘，null 表示锁内确认无索引。 */
   indexRaw?: string | null;
+  io?: MemoryIOOptions;
 }
 
 interface PreparedRecall {
@@ -236,7 +240,7 @@ function emptyRecallResult(args: RecallSectionArgs): RecallSectionResult {
 async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | null> {
   const query = args.queryText?.trim();
   if (query === undefined || query === "") return null;
-  const raw = args.indexRaw !== undefined ? args.indexRaw : await readTextOrNull(args.dir + "/" + MEMORY_INDEX);
+  const raw = args.indexRaw !== undefined ? args.indexRaw : await readTextOrNull(args.dir + "/" + MEMORY_INDEX, args.io);
   if (raw === null) return null;
   const entries = parseIndex(raw);
   if (entries.length === 0) return null;
@@ -262,8 +266,9 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
     // selectRecall 按「无正文不注」跳过那一条（与 lessons 的 splitLessonCandidates 同一道门）。
     let body: string | null = null;
     try {
-      body = await readTopicBody(args.dir, e.topic);
-    } catch {
+      body = await readTopicBody(args.dir, e.topic, args.io);
+    } catch (err) {
+      if (err instanceof MemoryContainmentError) throw err;
       body = null;
     }
     inputs.push({ ...e, ...(args.entryScope === undefined ? {} : { scope: args.entryScope }), stat: args.stats[e.topic], body });
@@ -333,13 +338,14 @@ function recordRecallHitsForSurvivors(
   picked: readonly string[],
   principal?: MemoryPrincipal,
   authority?: MemoryAuthority,
+  memoryHome?: string,
 ): string[] {
   const survived: string[] = [];
   for (const topic of picked) {
     const prefix = "- " + topic + " ｜ ";
     if (section.lines.some((l) => l.startsWith(prefix))) {
       survived.push(topic);
-      recordRecallHit(dir, topic, principal, authority);
+      recordRecallHit(dir, topic, principal, authority, memoryHome);
     }
   }
   return survived;
@@ -380,19 +386,20 @@ interface PendingRecallHit {
   topic: string;
   principal?: MemoryPrincipal;
   authority?: MemoryAuthority;
+  memoryHome?: string;
 }
 
 const pendingRecallHits = new Map<string, PendingRecallHit[]>();
 let recallFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const RECALL_FLUSH_DEBOUNCE_MS = 3_000;
 
-function recordRecallHit(dir: string, topic: string, principal?: MemoryPrincipal, authority?: MemoryAuthority): void {
+function recordRecallHit(dir: string, topic: string, principal?: MemoryPrincipal, authority?: MemoryAuthority, memoryHome?: string): void {
   let hits = pendingRecallHits.get(dir);
   if (hits === undefined) {
     hits = [];
     pendingRecallHits.set(dir, hits);
   }
-  if (!hits.some((hit) => hit.topic === topic && hit.principal === principal && hit.authority === authority)) hits.push({ dir, topic, principal, authority });
+  if (!hits.some((hit) => hit.topic === topic && hit.principal === principal && hit.authority === authority)) hits.push({ dir, topic, principal, authority, memoryHome });
   if (recallFlushTimer !== null) return;
   recallFlushTimer = setTimeout(() => {
     recallFlushTimer = null;
@@ -405,11 +412,11 @@ function warnRecallStats(prefix: string, err: unknown): void {
   console.warn(prefix + ":", err instanceof Error ? err.message : String(err));
 }
 
-async function bumpTopics(dir: string, topics: readonly string[], nowISO: string): Promise<void> {
+async function bumpTopics(dir: string, topics: readonly string[], nowISO: string, opts: MemoryIOOptions = {}): Promise<void> {
   await updateStats(dir, async (stats) => {
     for (const topic of topics) stats[topic] = bumpStat(stats[topic] ?? null, topic, nowISO);
     return { value: undefined, next: stats };
-  });
+  }, opts);
 }
 
 /** 把攒下的命中落进强度账。成员批次在生命周期锁内复核后整批写；身份失效静默丢弃，
@@ -452,7 +459,13 @@ export async function flushRecallHits(): Promise<void> {
         try {
           await authority.withMemberLock(principal.memberId, async () => {
             await authority.assertCurrent(principal);
-            await bumpTopics(dir, batch.map((hit) => hit.topic), nowISO);
+            const guard = memberMemoryGuard(batch[0]?.memoryHome ?? globalMemoryDir(), principal.memberId, principal.memoryGeneration);
+            await guard();
+            await bumpTopics(dir, batch.map((hit) => hit.topic), nowISO, {
+              guard,
+              noFollow: true,
+              onCorrupt: () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"),
+            });
           });
         } catch (err) {
           if (err instanceof MemoryIdentityError) continue;
@@ -658,10 +671,17 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     const memberAuthority = opts.authority;
     const memberRead = await memberAuthority.withMemberLock(memberPrincipal.memberId, async () => {
       await memberAuthority.assertCurrent(memberPrincipal);
+      const guard = memberMemoryGuard(globDir, memberPrincipal.memberId, memberPrincipal.memoryGeneration);
+      await guard();
       const dir = memberMemoryDir(globDir, memberPrincipal.memberId, memberPrincipal.memoryGeneration);
+      const io: MemoryIOOptions = {
+        guard,
+        noFollow: true,
+        onCorrupt: () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"),
+      };
       const [stats, indexRaw] = await Promise.all([
-        readStats(dir),
-        readTextOrNull(dir + "/" + MEMORY_INDEX),
+        readStats(dir, () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"), io),
+        readTextOrNull(dir + "/" + MEMORY_INDEX, io),
       ]);
       const args: RecallSectionArgs = {
         dir,
@@ -676,6 +696,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
         authority: memberAuthority,
         entryScope: "member",
         indexRaw,
+        io,
       };
       return {
         dir,
@@ -782,7 +803,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const survivedRecallProj = recallProjWrapped !== null ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked) : [];
   const survivedRecallGlob = recallGlobWrapped !== null ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked) : [];
   const survivedRecallMember = recallMemberWrapped !== null && memberDir !== null && principal.kind === "member" && opts.authority !== undefined
-    ? recordRecallHitsForSurvivors(recallMemberWrapped, memberDir, recallMember.picked, principal, opts.authority)
+    ? recordRecallHitsForSurvivors(recallMemberWrapped, memberDir, recallMember.picked, principal, opts.authority, globDir)
     : [];
   return {
     project: keptProject.length > 0 ? renderBlock("project", keptProject, charsLimit, charsCurrent, tokensCurrent, tokenBudget, truncated, evictedOf("project")) : null,

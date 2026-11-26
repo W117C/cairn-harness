@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionProvider, gateToolSpecs } from "../src/agent/session-provider";
-import { createEventLog, type EventLog } from "../src/events";
+import { DEFAULT_COMPACTION_CONFIG } from "../src/agent/compaction";
+import { createEventLog, type AgentEvent, type EventLog } from "../src/events";
 import {
   anonymousMemoryPrincipal,
   memberMemoryPrincipal,
@@ -160,6 +161,151 @@ describe("session provider memory principal", () => {
 
     expect(transports).toBe(1);
     expect(assertCurrent.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("revalidates after assembly waits and before the final transport call", async () => {
+    const path = await setup();
+    let mapBuilt = false;
+    let checkedAfterMap = false;
+    let transports = 0;
+    const assertCurrent = vi.fn(async () => {
+      if (mapBuilt) checkedAfterMap = true;
+      if (mapBuilt) throw new MemoryIdentityError("member_removed");
+    });
+    const provider = createSessionProvider(path, {
+      map: true,
+      workspace: dir,
+      mapBuilder: {
+        async build() {
+          mapBuilt = true;
+          return {
+            text: "", tokens: 0, ok: true, fromTagsCache: 0, parsed: 0,
+            fromRenderCache: false, fingerprint: "revoke", cap: 0,
+            graphFiles: 0, candidates: 0, retrievedFiles: 0,
+          };
+        },
+      },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(assertCurrent),
+      transport: async function* (): AsyncGenerator<ModelOutput> {
+        transports++;
+        yield { type: "assistant_message", content: "must not send" };
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked during map assembly */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(checkedAfterMap).toBe(true);
+    expect(transports).toBe(0);
+  });
+
+  it.each([
+    { mode: "synchronous", grow: true },
+    { mode: "predictive", grow: false },
+  ])("revalidates before a $mode compaction summarizer can send history", async ({ grow }) => {
+    const path = await setup();
+    await log.append({ type: "assistant_message", content: "a".repeat(800) });
+    await log.append({ type: "assistant_message", content: "b".repeat(800) });
+    await log.append({ type: "assistant_message", content: "c".repeat(300) });
+    if (grow) await log.append({ type: "assistant_message", content: "d".repeat(600) });
+    let revoked = false;
+    const summarizer = vi.fn(async () => ({
+      text: "## Objective\n- keep the task\n## Work State\n### Active\n- continue",
+      usage: { inputTokens: 40, outputTokens: 9 },
+    }));
+    const transport = vi.fn(async function* (): AsyncGenerator<ModelOutput> {
+      yield { type: "assistant_message", content: "must not send" };
+    });
+    const provider = createSessionProvider(path, {
+      map: false,
+      workspace: dir,
+      requestFace: () => {
+        revoked = true;
+        return { tools: [], note: "" };
+      },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      }),
+      transport,
+      compaction: {
+        summarizer,
+        config: {
+          ...DEFAULT_COMPACTION_CONFIG,
+          inputLimit: 1_000,
+          maxOutputReserve: 100,
+          ratio: 0.7,
+          tailMinTokens: 1,
+          tailMaxTokens: 50,
+          summaryCapTokens: 500,
+          retryBackoffMs: 1,
+        },
+        prediction: { enabled: true, startRatio: 0.8, maxAgeMs: 60_000 },
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked before summary */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(summarizer).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "synchronous", grow: true },
+    { mode: "predictive", grow: false },
+  ])("discards $mode compaction side effects when revoked during the summary", async ({ grow }) => {
+    const path = await setup();
+    await log.append({ type: "assistant_message", content: "a".repeat(800) });
+    await log.append({ type: "assistant_message", content: "b".repeat(800) });
+    await log.append({ type: "assistant_message", content: "c".repeat(300) });
+    if (grow) await log.append({ type: "assistant_message", content: "d".repeat(600) });
+    let revoked = false;
+    const emitted: AgentEvent[] = [];
+    const summarizer = vi.fn(async () => {
+      revoked = true;
+      return {
+        text: "## Objective\n- keep the task\n## Work State\n### Active\n- continue",
+        usage: { inputTokens: 40, outputTokens: 9 },
+      };
+    });
+    const transport = vi.fn(async function* (): AsyncGenerator<ModelOutput> {
+      yield { type: "assistant_message", content: "must not send" };
+    });
+    const provider = createSessionProvider(path, {
+      map: false,
+      workspace: dir,
+      emit: async (event) => { emitted.push(event); },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      }),
+      transport,
+      compaction: {
+        summarizer,
+        config: {
+          ...DEFAULT_COMPACTION_CONFIG,
+          inputLimit: 1_000,
+          maxOutputReserve: 100,
+          ratio: 0.7,
+          tailMinTokens: 1,
+          tailMaxTokens: 50,
+          summaryCapTokens: 500,
+          retryBackoffMs: 1,
+        },
+        prediction: { enabled: true, startRatio: 0.8, maxAgeMs: 60_000 },
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked during summary */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(summarizer).toHaveBeenCalledTimes(1);
+    expect(emitted.filter((event) => event.type === "compaction"
+      || (event.type === "usage" && event.source === "compaction_prediction"))).toEqual([]);
+    expect(transport).not.toHaveBeenCalled();
   });
 });
 

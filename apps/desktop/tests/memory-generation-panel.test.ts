@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -63,6 +63,34 @@ describe("generation-aware memory panel", () => {
     expect(view.total).toEqual({ topics: 2, bytes: 2 });
     expect(JSON.stringify(view)).not.toContain(oldGeneration);
     expect(JSON.stringify(view)).not.toContain("old.md");
+  });
+
+  test("member panel never counts a symlinked generation or topic", async () => {
+    const { projectDir, teamDir, memoryHome } = await fixture();
+    const current = memberMemoryDir(memoryHome, "m1", currentGeneration);
+    const old = memberMemoryDir(memoryHome, "m1", oldGeneration);
+    await mkdir(old, { recursive: true });
+    await writeFile(join(old, "old.md"), "old");
+    await symlink(old, current, "dir");
+
+    const redirected = await memoryPanelFor({
+      projectDir,
+      teamDir,
+      memoryHome,
+      members: [{ id: "m1", memoryGeneration: currentGeneration }],
+    });
+    expect(redirected.rows.find((row) => row.scope === "member")).toMatchObject({ topics: 0, bytes: 0 });
+
+    await rm(current);
+    await mkdir(current, { recursive: true });
+    await symlink(join(old, "old.md"), join(current, "linked.md"));
+    const linkedTopic = await memoryPanelFor({
+      projectDir,
+      teamDir,
+      memoryHome,
+      members: [{ id: "m1", memoryGeneration: currentGeneration }],
+    });
+    expect(linkedTopic.rows.find((row) => row.scope === "member")).toMatchObject({ topics: 0, bytes: 0 });
   });
 
   test("directory stats exclude the real index and strength ledger", async () => {

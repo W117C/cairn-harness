@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleAgentDecide, handleAgentRun, runAgent, setAppHooks } from "../src/main/agent-runner";
 import * as providerAssembly from "../src/main/provider-assembly";
+import { resolveMainModel } from "../src/main/provider-runtime";
 import { initSettingsStore, store } from "../src/main/settings-handlers";
 import {
   anonymousMemoryPrincipal,
@@ -220,5 +221,27 @@ describe("run memory principal", () => {
   it("treats only a missing session log as empty and keeps the anonymous default", async () => {
     const events = await run({ sessionId: "session" });
     expect(events.some((event) => event.type === "assistant_message" && event.content === "done")).toBe(true);
+  });
+
+  it("revalidates a prompt hook before its model transport", async () => {
+    vi.stubEnv("M3A_MAIN_SCRIPT", "");
+    vi.stubEnv("OPENAI_API_KEY", "offline-test-key");
+    const fetchImpl = vi.fn(async () => new Response(
+      JSON.stringify({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] }),
+      { headers: { "content-type": "application/json" } },
+    ));
+    const selection = resolveMainModel({
+      forcedKind: "openai",
+      configuredKind: "openai",
+      settingsModel: "",
+      legacyEnvModel: "",
+    });
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    const memoryAuthority = authority({ assertCurrent: async () => { throw new MemoryIdentityError("member_removed"); } });
+    const hook = providerAssembly.hookModelCallFor(selection, { fetchImpl }, { principal, memoryAuthority });
+    expect(hook).not.toBeNull();
+
+    await expect(hook!("system", "private session payload", 100)).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

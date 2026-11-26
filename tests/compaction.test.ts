@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, numericCompactionIds, replay, type AgentEvent } from "../src/events";
 import { projectContext, summaryEnvelope } from "../src/agent/context";
 import {
@@ -23,6 +23,7 @@ import {
 } from "../src/agent/compaction";
 import { createSessionProvider } from "../src/agent/session-provider";
 import { withAgentId } from "../src/agent/worker-projection";
+import { MemoryIdentityError } from "../src/agent/memory/principal";
 
 let dir: string | undefined;
 afterEach(async () => {
@@ -230,6 +231,18 @@ describe("质量闸与降级链", () => {
       config: TINY,
     });
     expect(outcome).toEqual({ ok: false, kind: "rejected", why: "空摘要被拒" });
+  });
+
+  it("identity revocation is not retried or downgraded as a summary failure", async () => {
+    const summarizer = vi.fn(async () => { throw new MemoryIdentityError("member_removed"); });
+    await expect(runCompaction({
+      events: baseEvents,
+      trigger: "auto",
+      reason: "threshold",
+      summarizer,
+      config: TINY,
+    })).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(summarizer).toHaveBeenCalledTimes(1);
   });
 
   it("没收尾的摘要拒绝：半句话不得替掉它替掉的旧事件", async () => {

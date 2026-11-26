@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Orchestrator, scriptedWorkerModel, type SpawnArgs } from "../src/agent/orchestrator";
+import { createWorkerProvider, Orchestrator, scriptedWorkerModel, type SpawnArgs } from "../src/agent/orchestrator";
 import {
   anonymousMemoryPrincipal,
   memberMemoryPrincipal,
@@ -12,6 +12,7 @@ import {
 } from "../src/agent/memory/principal";
 import type { MemoryScopeName } from "../src/agent/memory/scope";
 import { buildWorkerSystemMessages } from "../src/agent/worker-prompt";
+import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../src/agent/compaction";
 import { closeAllEventLogs, createEventLog, type AgentEvent } from "../src/events";
 import { TOOLS, type ToolContext } from "../src/tools";
 
@@ -78,6 +79,14 @@ describe("worker memory principal", () => {
     )).rejects.toBeInstanceOf(MemoryIdentityError);
   });
 
+  it("member worker provider without authority fails closed at construction", () => {
+    expect(() => createWorkerProvider({
+      readEvents: () => [],
+      system: [],
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "worker"),
+    })).toThrowError(expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }));
+  });
+
   it("anonymous worker prompt stays anonymous even when authority could resolve a member", async () => {
     const memoryAuthority = authority();
     const messages = await buildWorkerSystemMessages(
@@ -137,5 +146,125 @@ describe("worker memory principal", () => {
     expect(seen?.memoryPrincipal).toEqual(anonymousMemoryPrincipal("worker"));
     expect(Object.isFrozen(seen?.memoryPrincipal)).toBe(true);
     expect(seen?.memoryAuthority).toBe(memoryAuthority);
+  });
+
+  it("revalidates a member worker before every transport and stops after revocation", async () => {
+    let revoked = false;
+    const assertCurrent = vi.fn(async () => {
+      if (revoked) throw new MemoryIdentityError("member_removed");
+    });
+    const model = vi.fn(async function* () {
+      revoked = true;
+      yield { type: "assistant_message" as const, content: "first round" };
+    });
+    const provider = createWorkerProvider({
+      readEvents: () => [],
+      system: [],
+      model,
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "worker"),
+      memoryAuthority: authority({ assertCurrent }),
+    });
+    const drain = async () => {
+      for await (const _output of provider.stream([])) { /* drain one worker round */ }
+    };
+
+    await drain();
+    await expect(drain()).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(model).toHaveBeenCalledTimes(1);
+    expect(assertCurrent.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("revalidates before a worker compaction summarizer can send history", async () => {
+    let revoked = false;
+    const events: AgentEvent[] = [
+      { type: "user_message", content: "keep the task" },
+      { type: "assistant_message", content: "private history ".repeat(200) },
+    ];
+    const config: CompactionConfig = {
+      ...DEFAULT_COMPACTION_CONFIG,
+      inputLimit: 1_000,
+      maxOutputReserve: 100,
+      ratio: 0.7,
+      tailMinTokens: 1,
+      tailMaxTokens: 50,
+      retryBackoffMs: 1,
+    };
+    const summarizer = vi.fn(async () => ({ text: "## Objective\n- keep the task" }));
+    const model = vi.fn(async function* () {
+      yield { type: "assistant_message" as const, content: "must not run" };
+    });
+    const provider = createWorkerProvider({
+      readEvents: () => {
+        revoked = true;
+        return events;
+      },
+      system: [],
+      model,
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "worker"),
+      memoryAuthority: authority({ assertCurrent: async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      } }),
+      compaction: {
+        agentId: "member:m1",
+        config,
+        summarizer,
+        toolsSchemaChars: 0,
+        onCompaction: async () => {},
+        onUsage: () => {},
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked before compaction */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(summarizer).not.toHaveBeenCalled();
+    expect(model).not.toHaveBeenCalled();
+  });
+
+  it("discards worker compaction side effects when revoked during the summary", async () => {
+    let revoked = false;
+    const events: AgentEvent[] = [
+      { type: "user_message", content: "keep the task" },
+      { type: "assistant_message", content: "private history ".repeat(200) },
+    ];
+    const onCompaction = vi.fn(async () => {});
+    const model = vi.fn(async function* () {
+      yield { type: "assistant_message" as const, content: "must not run" };
+    });
+    const provider = createWorkerProvider({
+      readEvents: () => events,
+      system: [],
+      model,
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "worker"),
+      memoryAuthority: authority({ assertCurrent: async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      } }),
+      compaction: {
+        agentId: "member:m1",
+        config: {
+          ...DEFAULT_COMPACTION_CONFIG,
+          inputLimit: 1_000,
+          maxOutputReserve: 100,
+          ratio: 0.7,
+          tailMinTokens: 1,
+          tailMaxTokens: 50,
+          retryBackoffMs: 1,
+        },
+        summarizer: async () => {
+          revoked = true;
+          return { text: "## Objective\n- keep the task" };
+        },
+        toolsSchemaChars: 0,
+        onCompaction,
+        onUsage: () => {},
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked during summary */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(onCompaction).not.toHaveBeenCalled();
+    expect(events.some((event) => event.type === "compaction")).toBe(false);
+    expect(model).not.toHaveBeenCalled();
   });
 });

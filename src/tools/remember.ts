@@ -21,12 +21,14 @@ import {
   appendDecisionEntry,
   appendRootFile,
   globalMemoryDir,
+  memberMemoryGuard,
   memberMemoryWriteDir,
   projectMemoryWriteDir,
   appendTopic,
   replaceRootFileIfMatches,
   replaceTopicIfMatches,
   type MemoryType,
+  type MemoryIOOptions,
 } from "../agent/memory/store.js";
 import { redactSecrets } from "../agent/security/scan.js";
 
@@ -146,7 +148,7 @@ export const remember: Tool = {
         throw new MemoryError("call_failed", "remember: kind=memory 必带 topic（1-64 位字母/数字/连字符/下划线）");
       }
       const memberLayer = member === null ? "" : "成员层（" + member.principal.memberId + "）";
-      const writeTopic = async (dir: string): Promise<ToolResult> => {
+      const writeTopic = async (dir: string, io: MemoryIOOptions = {}): Promise<ToolResult> => {
         if (op === "replace") {
           const oldContent = rawArgs.old_content;
           if (typeof oldContent !== "string") {
@@ -158,7 +160,7 @@ export const remember: Tool = {
           // **比较与写合成一段 CAS**（2026-10-19）：旧形状是"先读出来比一比、隔一会儿再整写"
           // ⇒ 并发追加夹在中间时判据已过期，追加那笔被静默盖掉（它回执的是"已写入"）。
           // 见 store.ts 的 replaceTopicIfMatches。
-          const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO);
+          const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO, io);
           if (cas.current === null) {
             throw new MemoryError("old_content_mismatch", "remember: topic 不存在，无法 replace（新建请用 append）: " + topic);
           }
@@ -171,7 +173,7 @@ export const remember: Tool = {
         // 追加的"读旧正文 → 拼新正文 → 写"**整段在 store 的锁里**（appendTopic）：
         // 旧实现读在锁外 ⇒ 两个并发追加都读到同一份旧正文，后一个把前一个整个盖掉
         // （两笔都回执"已写入"）。见 store.ts 的 appendTopic 注释。
-        const res = await appendTopic(dir, topic, type, safe.text, nowISO);
+        const res = await appendTopic(dir, topic, type, safe.text, nowISO, io);
         const layer = scope === "project" ? ".agent/" : scope === "member" ? memberLayer : "全局层 ";
         return { ok: true, output: "已写入 " + layer + "memory/" + topic + ".md（append，type=" + type + "，" + res.bytes + " 字节，modified 已落账）" + note };
       };
@@ -179,12 +181,14 @@ export const remember: Tool = {
         if (member === null) throw new MemoryIdentityError("invalid_principal");
         return await member.authority.withMemberLock(member.principal.memberId, async () => {
           await member.authority.assertCurrent(member.principal);
+          const home = globalMemoryDir();
           const dir = await memberMemoryWriteDir(
-            globalMemoryDir(),
+            home,
             member.principal.memberId,
             member.principal.memoryGeneration,
           );
-          return writeTopic(dir);
+          const guard = memberMemoryGuard(home, member.principal.memberId, member.principal.memoryGeneration);
+          return writeTopic(dir, { guard, noFollow: true });
         });
       }
       const dir = scope === "project"

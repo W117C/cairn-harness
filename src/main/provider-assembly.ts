@@ -118,12 +118,18 @@ export function sessionModelTransport(
 export function hookModelCallFor(
   selection: MainModelSelection,
   deps?: { fetchImpl?: typeof fetch },
+  memory?: { principal: MemoryPrincipal; memoryAuthority: MemoryAuthority },
 ): ReturnType<typeof createHookModelCall> | null {
   if (scriptedMainModelPath() !== null) return null; // 夹具/演示通道：不拨号，也不该被钩子借去当"判过了"
   if (selection.kind === "demo") return null;
   try {
     const { transport, label } = sessionModelTransport(selection, undefined, deps);
-    return createHookModelCall(transport, undefined, label);
+    const hook = createHookModelCall(transport, undefined, label);
+    if (memory === undefined) return hook;
+    return async (system, user, timeoutMs) => {
+      await memory.memoryAuthority.assertCurrent(memory.principal);
+      return hook(system, user, timeoutMs);
+    };
   } catch {
     return null; // `assertProviderKeyConfigured` 那一类：这一档此刻拨不出去，不假装能判
   }
