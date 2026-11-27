@@ -1,0 +1,19 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m续写保留已可重放的 17 MiB 无换行尾事件及其行号
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（17825835 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-bor5ye/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在尾修复之后：补出的换行和完整尾事件都必须保留
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-DIjB5V/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在事件写入之后：只回滚本次追加，不退回尾修复前
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-SG4NT9/events.jsonl
+
+ [32m✓[39m tests/events-tail-repair.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 156[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 16:54:48
+[2m   Duration [22m 248ms[2m (tests 84%, transform 10%, import 5%, worker 1%)[22m
+

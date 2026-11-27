@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-27T06:06:49.384Z",
-  "measuredCommit": "11a60023fdf4fb3f0ab3ead4f8c3f11ba5e452a1",
+  "generatedAt": "2026-11-27T09:18:51.499576Z",
+  "measuredCommit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
   "batches": [
     {
       "scope": "tool authorization fail-closed",
@@ -16,6 +16,11 @@
       "scope": "worker compaction cancellation signal propagation and wait-race closure",
       "measuredCommit": "11a60023fdf4fb3f0ab3ead4f8c3f11ba5e452a1",
       "summary": "worker-compaction-cancel-summary.json"
+    },
+    {
+      "scope": "event log complete writes after FileHandle short writes",
+      "measuredCommit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
+      "summary": "event-log-short-write-summary.json"
     }
   ],
   "files": [
@@ -203,6 +208,91 @@
       "file": "budget-typecheck.log",
       "bytes": 51,
       "sha256": "3a5477a66b3a04405feccf80343f010174a7287632f94f82a896c02f1aba699a"
+    },
+    {
+      "file": "event-log-short-write-boundary.log",
+      "bytes": 123,
+      "sha256": "c42636f62b3a940fb5b92c07fbbf59238e5ca3fae314a9cab5d556117e52f157"
+    },
+    {
+      "file": "event-log-short-write-compaction.log",
+      "bytes": 1829,
+      "sha256": "5413b5f814422da20eb8bcb0f72f1dda5d78d6ecaa5640af48db01a0eec3d4b5"
+    },
+    {
+      "file": "event-log-short-write-docs.log",
+      "bytes": 904,
+      "sha256": "998ce7af664ab9046799651e2003bac74de76e69c90cc1298fa6cd676b08faf4"
+    },
+    {
+      "file": "event-log-short-write-event-semantics.log",
+      "bytes": 1282,
+      "sha256": "73381059199addd32721bcd586651d9200965dc25746e8b1555d6e2ba674ed2b"
+    },
+    {
+      "file": "event-log-short-write-evidence-typecheck.log",
+      "bytes": 338,
+      "sha256": "b37e2c9776b69b24c57e9bba72502a9c0585bdbe7db755cdd4c2138b81429920"
+    },
+    {
+      "file": "event-log-short-write-full-core.log",
+      "bytes": 312796,
+      "sha256": "e08fd0d2af775ef0d802b8fef50fa1415f4e3f760e851dcb040d95f793ffd7bd"
+    },
+    {
+      "file": "event-log-short-write-gates.log",
+      "bytes": 9434,
+      "sha256": "d679abecafd8ea64a9cf37b0b6fcb36f08e3a192ae52a160c604bb891dfbaf82"
+    },
+    {
+      "file": "event-log-short-write-green.log",
+      "bytes": 1666,
+      "sha256": "d4b562f5451669452324dffa9748fe6df45357ea165118b879c3eab5c498fbc2"
+    },
+    {
+      "file": "event-log-short-write-head-cert-summary.txt",
+      "bytes": 4383,
+      "sha256": "bf42f2412f3fe27a1356b1793a14f0b4b3308b3ec1a971da0f74c88669d2390e"
+    },
+    {
+      "file": "event-log-short-write-hygiene.log",
+      "bytes": 787,
+      "sha256": "9c702bf2e5bb5c70105d46d4ebf9c796d65e2872990e86a1c3cdb36b9f07383c"
+    },
+    {
+      "file": "event-log-short-write-mutations-head.log",
+      "bytes": 1083,
+      "sha256": "f9f3d24952e8c225ed02f3720985be52bfb2211c1acececbc424adfba4140780"
+    },
+    {
+      "file": "event-log-short-write-needles-head.log",
+      "bytes": 3870,
+      "sha256": "937b9057d380fb266ad57c9a3095e5a79dfa544797dea3daa5dce3288a6c2b8e"
+    },
+    {
+      "file": "event-log-short-write-red.log",
+      "bytes": 7179,
+      "sha256": "98602527e0c8f9172ab2d5f2bb51cf354e28fa737f319cf690b78b393a9f1e86"
+    },
+    {
+      "file": "event-log-short-write-related.log",
+      "bytes": 1997,
+      "sha256": "c51e4e7acc3490ea25c21b6ad481772e1ddb70b5fae751a532998ba7b06f3ba8"
+    },
+    {
+      "file": "event-log-short-write-session-semantics.log",
+      "bytes": 2708,
+      "sha256": "40e25ab186b10f99a94d94af52ff92abd3f72d87b1b0a1d19a8954e25e8ffd88"
+    },
+    {
+      "file": "event-log-short-write-summary.json",
+      "bytes": 4163,
+      "sha256": "3a715e83b056067f85077c032677a330b230974ab7854e1abb6b8abba5e7077c"
+    },
+    {
+      "file": "event-log-short-write-typecheck.log",
+      "bytes": 92,
+      "sha256": "9695b9e16d47dc0ce8ea4653b3373fabdfeb8e33aec575ea15f11065367c246c"
     },
     {
       "file": "full-core-precommit.log",

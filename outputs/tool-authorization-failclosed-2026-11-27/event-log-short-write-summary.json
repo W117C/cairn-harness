@@ -1,0 +1,98 @@
+{
+  "scope": "event log complete writes after FileHandle short writes",
+  "measuredCommit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
+  "baseCommit": "ccf40f38cc1d17e074c98a02f9c72cf2d3283428",
+  "status": "implementation and targeted HEAD mutations verified; full gates red on unrelated plugin/desktop checks",
+  "changes": [
+    "EventLog.append loops until the complete JSONL record is written.",
+    "Zero, non-integer, negative, or over-reported progress fails explicitly.",
+    "Abort during a short-write sequence rolls back to the checkpoint captured after tail repair.",
+    "Existing per-path append/rollback serialization and mid-log corruption behavior are preserved."
+  ],
+  "verification": {
+    "red": {
+      "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/events-tail-repair.test.ts",
+      "failed": 3,
+      "passed": 12,
+      "note": "The initial zero-progress case also exposed a missing test fixture; the fixture was corrected before GREEN. Final zero-progress sensitivity is proven by the committed HEAD mutation."
+    },
+    "focusedGreen": {
+      "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/events-tail-repair.test.ts",
+      "files": 1,
+      "tests": 15,
+      "repeatRuns": 5,
+      "repeatTests": 75
+    },
+    "related": {
+      "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/events-tail-repair.test.ts tests/sidechat-append-cancel.test.ts tests/session-semantics.test.ts tests/event-semantics.test.ts",
+      "files": 4,
+      "tests": 63
+    },
+    "fullCore": {
+      "command": "pnpm test:capped",
+      "concurrency": 2,
+      "files": 730,
+      "tests": 8635,
+      "coverage": "working tree before the implementation commit; source identical to measuredCommit"
+    },
+    "typecheck": { "errors": 0 },
+    "staticGates": [
+      "event-semantics-check",
+      "session-semantics-check (43 assertions)",
+      "docs-check",
+      "desktop-boundary-check",
+      "repo-hygiene-check",
+      "evidence-typecheck-check"
+    ],
+    "headMutations": {
+      "command": "node --import tsx scripts/mutate-verify.mjs event-log-short-write-truncates event-log-zero-progress-swallowed",
+      "commit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
+      "killed": 2,
+      "total": 2
+    },
+    "mutationNeedles": {
+      "command": "pnpm mutate-needles-check",
+      "commit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
+      "entries": 1743,
+      "blocking": 0,
+      "stalePointers": 0
+    },
+    "independentReview": "No Critical/Important findings",
+    "compactionCheck": {
+      "executableAssertions": "pass",
+      "realGlmDarkCase": "unverified: CAIRN_API_KEY absent",
+      "unverified": 1
+    },
+    "fullGates": {
+      "status": "red; stopped before whole-table mutate-verify",
+      "pluginsCheck": { "passed": 41, "failed": 1, "unverified": 1, "failedAssertion": "C3 timeout hook remains non-blocking" },
+      "headCert": {
+        "commit": "d7940cab0a7c0aa2dec8b86fef13719cd45c168b",
+        "core": { "files": 730, "tests": 8635, "concurrency": 2 },
+        "certificationGates": { "passed": 25, "failed": 1, "total": 26 },
+        "desktopTest": { "passed": 2868, "failed": 4, "total": 2872, "failedFiles": 5 },
+        "unverified": 5
+      },
+      "wholeTableMutations": "not run in this gates invocation; two task-scoped HEAD mutations passed"
+    }
+  },
+  "artifacts": {
+    "red": "event-log-short-write-red.log",
+    "green": "event-log-short-write-green.log",
+    "related": "event-log-short-write-related.log",
+    "fullCore": "event-log-short-write-full-core.log",
+    "typecheck": "event-log-short-write-typecheck.log",
+    "headMutations": "event-log-short-write-mutations-head.log",
+    "mutationNeedles": "event-log-short-write-needles-head.log",
+    "compaction": "event-log-short-write-compaction.log",
+    "fullGates": "event-log-short-write-gates.log",
+    "headCert": "event-log-short-write-head-cert-summary.txt"
+  },
+  "notPerformed": [
+    "push",
+    "merge",
+    "publish",
+    "pull request creation",
+    "real GLM compaction dark case without CAIRN_API_KEY"
+  ]
+}

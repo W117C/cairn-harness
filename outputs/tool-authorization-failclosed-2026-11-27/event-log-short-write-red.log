@@ -1,0 +1,97 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m续写保留已可重放的 17 MiB 无换行尾事件及其行号
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（17825835 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-g4h1Bk/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在尾修复之后：补出的换行和完整尾事件都必须保留
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-7pWVJZ/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在事件写入之后：只回滚本次追加，不退回尾修复前
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-PPPWgB/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m底层连续短写时仍写满每条记录，重放顺序与行号不变
+[22m[39m[events] replay 跳过尾部 1 条坏行（降级容错）: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-5OCw9P/events.jsonl
+
+ [31m❯[39m tests/events-tail-repair.test.ts [2m([22m[2m15 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[32m 163[2mms[22m[39m
+   [31m❯[39m repairPartialTail：硬杀后的续写 [2m(15)[22m
+     [32m✓[39m 半写尾行被裁掉并响亮告警；下一条事件独立成行，重放读得到（不修的话它会被拼成坏行而消失）[32m 4[2mms[22m[39m
+     [32m✓[39m 完整但缺换行的尾事件：补换行保留，不当作半写裁掉[32m 1[2mms[22m[39m
+     [32m✓[39m 续写保留已可重放的 17 MiB 无换行尾事件及其行号[32m 103[2mms[22m[39m
+     [32m✓[39m 超过可安全判定的无换行尾段拒绝续写并保留原字节[32m 41[2mms[22m[39m
+     [32m✓[39m 正常文件（以换行收尾）零打扰：不告警、旧字节逐字不动、追加只加不改[32m 1[2mms[22m[39m
+     [32m✓[39m 中间坏行**不动**：这条修只管尾部——重放仍会对中间坏行当场抛（不许被修安静地抹掉）[32m 1[2mms[22m[39m
+     [32m✓[39m 半写的是**第一条**事件（全文无换行）：裁到 0 而不是补换行——补换行会让会话永久打不开[32m 1[2mms[22m[39m
+     [32m✓[39m 反向验证：把退出条件改回旧的 `scanned < CAP` 写法 ⇒ 上一条必须红（尺不是空转的）[32m 1[2mms[22m[39m
+     [32m✓[39m 取消发生在尾修复之后：补出的换行和完整尾事件都必须保留[32m 1[2mms[22m[39m
+     [32m✓[39m 取消发生在事件写入之后：只回滚本次追加，不退回尾修复前[32m 1[2mms[22m[39m
+     [32m✓[39m 取消回滚与同路径后续追加串行，不能把后一条事件一起截掉[32m 1[2mms[22m[39m
+[31m     [31m×[31m 底层连续短写时仍写满每条记录，重放顺序与行号不变[39m[32m 3[2mms[22m[39m
+[31m     [31m×[31m 底层写入零进展时显式失败，不把半条记录当成功[39m[32m 1[2mms[22m[39m
+[31m     [31m×[31m 连续短写途中取消时回滚整个未完成事件[39m[32m 1[2mms[22m[39m
+     [32m✓[39m 空文件 / 新建文件：无告警、正常写入[32m 1[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 3 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/events-tail-repair.test.ts[2m > [22mrepairPartialTail：硬杀后的续写[2m > [22m底层连续短写时仍写满每条记录，重放顺序与行号不变
+[31m[1mAssertionError[22m: expected [ '第 1 条' ] to deeply equal [ '第 1 条', '第 2 条', '第 3 条' ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    "第 1 条",[22m
+[32m-   "第 2 条",[39m
+[32m-   "第 3 条",[39m
+[2m  ][22m
+
+[36m [2m❯[22m tests/events-tail-repair.test.ts:[2m274:77[22m[39m
+    [90m272|[39m       await log.append(EV(3));
+    [90m273|[39m       const events = await replay(path);
+    [90m274|[39m       expect(events.map((event) => (event as { content: string }).cont…
+    [90m   |[39m                                                                             [31m^[39m
+    [90m275|[39m       expect(events.map((event) => event.id)).toEqual([1, 2, 3]);
+    [90m276|[39m     } finally {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/events-tail-repair.test.ts[2m > [22mrepairPartialTail：硬杀后的续写[2m > [22m底层写入零进展时显式失败，不把半条记录当成功
+[31m[1mError[22m: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-cct1Qz/events.jsonl'[39m
+[36m [2m❯[22m fileHandlePrototype tests/events-tail-repair.test.ts:[2m28:18[22m[39m
+    [90m 26|[39m
+    [90m 27|[39m async function fileHandlePrototype(): Promise<FileHandle> {
+    [90m 28|[39m   const handle = await open(path, "r+");
+    [90m   |[39m                  [31m^[39m
+    [90m 29|[39m   const prototype = Object.getPrototypeOf(handle) as FileHandle;
+    [90m 30|[39m   await handle.close();
+[90m [2m❯[22m tests/events-tail-repair.test.ts:[2m282:23[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/events-tail-repair.test.ts[2m > [22mrepairPartialTail：硬杀后的续写[2m > [22m连续短写途中取消时回滚整个未完成事件
+[31m[1mAssertionError[22m: promise resolved "undefined" instead of rejecting[39m
+
+[32m- Expected:[39m
+Error {
+  "message": "rejected promise",
+}
+
+[31m+ Received:[39m
+undefined
+
+[36m [2m❯[22m tests/events-tail-repair.test.ts:[2m311:69[22m[39m
+    [90m309|[39m     }) as typeof prototype.write);
+    [90m310|[39m     try {
+    [90m311|[39m       await expect(log.append(EV(3), { signal: controller.signal })).r…
+    [90m   |[39m                                                                     [31m^[39m
+    [90m312|[39m       expect(readFileSync(path)).toEqual(before);
+    [90m313|[39m       expect((await replay(path)).map((event) => (event as { content: …
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m12 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 16:51:58
+[2m   Duration [22m 247ms[2m (tests 91%, import 5%, transform 3%, worker 1%)[22m
+
