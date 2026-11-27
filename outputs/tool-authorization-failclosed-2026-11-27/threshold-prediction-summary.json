@@ -1,0 +1,108 @@
+{
+  "scope": "Threshold compaction must not wait for an unfinished speculative summary",
+  "baseCommit": "8804466616a7eb6b4e4c924f3418cc94db34aff0",
+  "implementationCommits": [
+    "48a9e91163774dcbde1fb15e4e7bc1728dfee7db",
+    "3f222dbae0ca4b99dbc9b9d104683088bbe8f543"
+  ],
+  "measuredCommit": "3f222dbae0ca4b99dbc9b9d104683088bbe8f543",
+  "status": {
+    "implementation": "verified",
+    "headCertification": "blocked"
+  },
+  "changes": [
+    "Threshold auto compaction supersedes a pending prediction instead of awaiting it.",
+    "A generation guard retires late candidates without blocking a later prediction.",
+    "Successful prediction usage is recorded even when identity revalidation is superseded; parent cancellation semantics remain unchanged."
+  ],
+  "red": [
+    "threshold compaction waited for pending prediction",
+    "stale prediction remained current and blocked the next prediction",
+    "successful superseded prediction lost its usage event"
+  ],
+  "focused": {
+    "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/compaction-prediction.test.ts",
+    "files": 1,
+    "tests": 14,
+    "failed": 0,
+    "artifact": "threshold-prediction-focused-final.log"
+  },
+  "related": {
+    "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/compaction-prediction.test.ts tests/compaction.test.ts tests/worker-model-signal.test.ts tests/hook-precompact-producer.test.ts",
+    "files": 4,
+    "tests": 66,
+    "failed": 0,
+    "artifact": "threshold-prediction-related.log"
+  },
+  "fullCore": {
+    "command": "pnpm test:capped",
+    "concurrency": "maxWorkers=2",
+    "files": 730,
+    "tests": 8639,
+    "failed": 0,
+    "artifact": "threshold-prediction-full-core-final2.log",
+    "transientFailure": {
+      "artifact": "threshold-prediction-full-core.log",
+      "failedFiles": 1,
+      "failedTests": 1,
+      "failedTest": "tests/sidechat-core.test.ts > M2g sidechat 自身历史预算 + 压缩（§7.5） > 取消后已收到的 usage 仍如实落账，迟到 assistant 仍被拦下",
+      "isolatedRerun": "pass"
+    }
+  },
+  "desktop": {
+    "command": "pnpm --filter cairn-desktop test",
+    "files": {
+      "passed": 437,
+      "failed": 1
+    },
+    "tests": {
+      "passed": 2884,
+      "failed": 2
+    },
+    "failure": "tests/cds-upstream-drift.test.ts could not restore tokens.vanilla.css from the installed Claude.app bundle",
+    "artifact": "threshold-prediction-desktop-test.log"
+  },
+  "staticGates": {
+    "typecheck": "pass: 0 errors",
+    "desktopBoundary": "pass",
+    "docs": "pass",
+    "eventSemantics": "pass",
+    "sessionSemantics": "pass",
+    "memory": "pass",
+    "evidenceTypecheck": "pass: 0 dangerous codes",
+    "compaction": "pass with 1 unverified real-GLM dark case"
+  },
+  "mutations": {
+    "command": "node --import tsx scripts/mutate-verify.mjs compaction-threshold-awaits-prediction compaction-superseded-prediction-not-retired compaction-superseded-usage-dropped",
+    "commit": "3f222dbae0ca4b99dbc9b9d104683088bbe8f543",
+    "killed": 3,
+    "total": 3,
+    "artifact": "threshold-prediction-mutations-head.log"
+  },
+  "mutationNeedles": {
+    "entries": 1746,
+    "blocking": 0,
+    "inFlight": 0
+  },
+  "headCertification": {
+    "command": "node --import tsx scripts/head-cert.ts --at=HEAD",
+    "commit": "3f222dbae0ca4b99dbc9b9d104683088bbe8f543",
+    "result": "failed: 25/26 certification gates passed",
+    "core": "730 files / 8639 tests passed at maxWorkers=2",
+    "desktop": "blocked by CDS upstream extractor; unrelated to this core-only change",
+    "unverifiedGates": [
+      "gate-check",
+      "autonomy-check",
+      "compaction-check",
+      "provider-check",
+      "gym-check"
+    ],
+    "artifact": "../head-cert-3f222db-2026-11-27-1114/provenance.md"
+  },
+  "notPerformed": [
+    "push",
+    "merge",
+    "publish",
+    "real-GLM compaction dark case without CAIRN_API_KEY"
+  ]
+}

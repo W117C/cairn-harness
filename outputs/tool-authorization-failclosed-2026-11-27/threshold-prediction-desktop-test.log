@@ -1,0 +1,55 @@
+$ vitest run --config vitest.config.ts && node --import tsx ../../scripts/desktop-boundary-check.ts
+
+ RUN  v5.0.5 /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop
+
+没能从构建包里还原 tokens.vanilla.css
+没能从构建包里还原 tokens.vanilla.css
+ ❯ tests/cds-upstream-drift.test.ts (9 tests | 2 failed) 192ms
+   ❯ 上游漂移面（本机装了 Claude.app 才判；缺席＝未检，不等于通过） (3)
+     × vendored 必须与本机上游一致（上游动了而本仓没跟上 ⇒ 红） 108ms
+     × 抽取到的上游成员名与记录一致（成员改名 ⇒ 也要跟着重抽） 79ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/cds-upstream-drift.test.ts > 上游漂移面（本机装了 Claude.app 才判；缺席＝未检，不等于通过） > vendored 必须与本机上游一致（上游动了而本仓没跟上 ⇒ 红）
+Error: Command failed: python3 /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/scripts/extract-cds-tokens.py --check
+没能从构建包里还原 tokens.vanilla.css
+
+ ❯ runCheck tests/cds-upstream-drift.test.ts:42:15
+     40|   rendererCss: { member: string; sha256: string; bytes: number };
+     41| } {
+     42|   const out = execFileSync("python3", [extractor, "--check"], { encodi…
+       |               ^
+     43|   const start = out.indexOf("{");
+     44|   if (start < 0) throw new Error(`抽取脚本没有印出 JSON：${out.slice(0, 200)}`);
+ ❯ tests/cds-upstream-drift.test.ts:107:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/cds-upstream-drift.test.ts > 上游漂移面（本机装了 Claude.app 才判；缺席＝未检，不等于通过） > 抽取到的上游成员名与记录一致（成员改名 ⇒ 也要跟着重抽）
+Error: Command failed: python3 /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/scripts/extract-cds-tokens.py --check
+没能从构建包里还原 tokens.vanilla.css
+
+ ❯ runCheck tests/cds-upstream-drift.test.ts:42:15
+     40|   rendererCss: { member: string; sha256: string; bytes: number };
+     41| } {
+     42|   const out = execFileSync("python3", [extractor, "--check"], { encodi…
+       |               ^
+     43|   const start = out.indexOf("{");
+     44|   if (start < 0) throw new Error(`抽取脚本没有印出 JSON：${out.slice(0, 200)}`);
+ ❯ tests/cds-upstream-drift.test.ts:114:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 437 passed (438)
+      Tests  2 failed | 2884 passed (2886)
+   Start at  19:14:56
+   Duration  15.00s (tests 40%, import 38%, transform 20%, worker 2%)
+
+    Isolate  438 workers spawned · ~80ms startup each (spawn + environment, per file)
+             at least ~4.95s faster with isolate: false — reuses workers across files instead of one per file
+
+/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] cairn-desktop@0.2.0 test: `vitest run --config vitest.config.ts && node --import tsx ../../scripts/desktop-boundary-check.ts`
+Exit status 1

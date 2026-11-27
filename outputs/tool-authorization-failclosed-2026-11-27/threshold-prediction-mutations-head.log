@@ -1,0 +1,11 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：3 条
+✅ compaction-threshold-awaits-prediction — 跨阈值时重新 await 未完成预测 ⇒ 同步压缩和主请求被摘要器永久挂起 ｜本机实测 2.2s／2 拍
+✅ compaction-superseded-prediction-not-retired — 阈值压缩只清任务引用却不作废旧预测 ⇒ 迟到候选占住位置，下一轮预测不再启动 ｜本机实测 2.7s／2 拍
+✅ compaction-superseded-usage-dropped — 预测已成功返回后，身份复核期间被阈值压缩取代却丢掉 usage ⇒ 已完成模型调用静默免费 ｜本机实测 5.0s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 10.2s · 跑了 3/3 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 6 次／3 条（每条次数分布 2×3）· 单次中位 第1次 0.4s／第2次 2.4s· 最贵一条 compaction-superseded-usage-dropped 5.0s
+跑法单价：selector 4 拍·中位 1.87s·坏拍（选中≠1） 0 vs whole 2 拍·中位 4.51s·坏拍（没量到或 0 条） 0
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
