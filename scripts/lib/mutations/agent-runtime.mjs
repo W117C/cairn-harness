@@ -907,7 +907,7 @@ export const MUTATIONS = [
     test: "tests/compaction-prediction.test.ts",
     desc: "预测已成功返回后，身份复核期间被阈值压缩取代却丢掉 usage ⇒ 已完成模型调用静默免费",
     apply: (s) => s.replace(
-      "        if (controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);",
+      "        if (!isCurrent() && controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);",
       "        if (false) await recordUsage(outcome);",
     ),
     expectFail: "预测成功后身份复核期间被取代仍落 usage 但不采纳候选",
