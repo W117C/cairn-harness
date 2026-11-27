@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-27T05:25:57.303Z",
-  "measuredCommit": "68b9bc6006eb671e82d46d2e1d3330fe71ddb65f",
+  "generatedAt": "2026-11-27T05:41:21.385Z",
+  "measuredCommit": "41c57431878e1e66a014a3a66a639ffac7defa90",
   "batches": [
     {
       "scope": "tool authorization fail-closed",
@@ -11,6 +11,11 @@
       "scope": "goal execution cost completeness and worker budget reservation",
       "measuredCommit": "68b9bc6006eb671e82d46d2e1d3330fe71ddb65f",
       "summary": "budget-summary.json"
+    },
+    {
+      "scope": "worker compaction cancellation signal propagation",
+      "measuredCommit": "41c57431878e1e66a014a3a66a639ffac7defa90",
+      "summary": "worker-compaction-cancel-summary.json"
     }
   ],
   "files": [
@@ -298,6 +303,81 @@
       "file": "summary.json",
       "bytes": 1574,
       "sha256": "305e53b4a77a78f5f571a76b6c4ec388e649e481fbfd6b1a3f88f340dc936d24"
+    },
+    {
+      "file": "worker-compaction-cancel-boundary.log",
+      "bytes": 123,
+      "sha256": "c42636f62b3a940fb5b92c07fbbf59238e5ca3fae314a9cab5d556117e52f157"
+    },
+    {
+      "file": "worker-compaction-cancel-compaction.log",
+      "bytes": 1829,
+      "sha256": "5413b5f814422da20eb8bcb0f72f1dda5d78d6ecaa5640af48db01a0eec3d4b5"
+    },
+    {
+      "file": "worker-compaction-cancel-events.log",
+      "bytes": 1282,
+      "sha256": "65cf33952338b413bd09764639000c8d8271d70cf1a406a767d7402f1d1bec71"
+    },
+    {
+      "file": "worker-compaction-cancel-evidence-typecheck.log",
+      "bytes": 338,
+      "sha256": "97dc576c7f760e34730bb5ed99039150cd7e6b26d33a09134e7bb5656ef71adb"
+    },
+    {
+      "file": "worker-compaction-cancel-full-core.log",
+      "bytes": 316701,
+      "sha256": "1ee663e9173be949ddd845287f58f9c8404787e8fca892e5b5c8042f129ebd6a"
+    },
+    {
+      "file": "worker-compaction-cancel-green.log",
+      "bytes": 590,
+      "sha256": "f93e6254a0116dbbb7670ec34d95aefdfe0b429db548176badf68a9e8449f7c8"
+    },
+    {
+      "file": "worker-compaction-cancel-hygiene.log",
+      "bytes": 787,
+      "sha256": "ac7103021568903eeec9dca0e717f951526441adcd0457dcb91fffeffd1c75f1"
+    },
+    {
+      "file": "worker-compaction-cancel-mutation-wrapper-error.log",
+      "bytes": 364,
+      "sha256": "13db9135948496cec35011b3f34ea01bf954d5e1678efc5864e3e66784960d37"
+    },
+    {
+      "file": "worker-compaction-cancel-mutation.log",
+      "bytes": 986,
+      "sha256": "b8cf4e0aa6ad3624c4cea48cee9fdea5a0fce30cbeea0e408f6070f4c32f7125"
+    },
+    {
+      "file": "worker-compaction-cancel-needles.log",
+      "bytes": 3799,
+      "sha256": "bcc41adc42be94f3e5672ecff54a594797a8d60e41181ac6389dcfe6b9b2360e"
+    },
+    {
+      "file": "worker-compaction-cancel-red.log",
+      "bytes": 2294,
+      "sha256": "a25bc0ccb86a5e531b4af0495f79ae4a1a876785355fee25c7451005d2db717d"
+    },
+    {
+      "file": "worker-compaction-cancel-renderer.log",
+      "bytes": 216,
+      "sha256": "fd85f31fa3e7e9b86eda19c497bd86403d4bdf1b2cc12b99f40e9f004b4f229c"
+    },
+    {
+      "file": "worker-compaction-cancel-session.log",
+      "bytes": 2708,
+      "sha256": "432bf103da5e230e8863aa5d4d8017ceaa1dbc09e258711d265286557434921c"
+    },
+    {
+      "file": "worker-compaction-cancel-summary.json",
+      "bytes": 3227,
+      "sha256": "48be40a5d1af0700f8c9d228af79495b36ebdd88e40888d0d88a55333a5419ee"
+    },
+    {
+      "file": "worker-compaction-cancel-typecheck.log",
+      "bytes": 92,
+      "sha256": "9695b9e16d47dc0ce8ea4653b3373fabdfeb8e33aec575ea15f11065367c246c"
     }
   ]
 }

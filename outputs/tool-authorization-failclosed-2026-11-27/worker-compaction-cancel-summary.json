@@ -1,0 +1,105 @@
+{
+  "date": "2026-11-27",
+  "baseline": "4b3ddd3a8945a5a71f6ef5ac4a53641d78e7f52d",
+  "measuredCommit": "41c57431878e1e66a014a3a66a639ffac7defa90",
+  "scope": "worker compaction cancellation signal propagation",
+  "implementationCommits": [
+    "41c57431"
+  ],
+  "coverage": {
+    "redGreen": "working tree before and after the fix",
+    "focusedCore": "working tree at measuredCommit",
+    "fullCore": "working tree at measuredCommit",
+    "targetedMutation": "commit 41c57431 in the linked task worktree",
+    "staticGates": "working tree at measuredCommit"
+  },
+  "concurrency": {
+    "core": "--maxWorkers=2"
+  },
+  "redGreen": {
+    "red": {
+      "files": 1,
+      "passed": 2,
+      "failed": 1,
+      "expectedFailure": "seenSignal was undefined; the worker abort signal did not reach the compaction summarizer",
+      "log": "worker-compaction-cancel-red.log"
+    },
+    "green": {
+      "files": 2,
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 2.87,
+      "log": "worker-compaction-cancel-green.log"
+    }
+  },
+  "fullCore": {
+    "maxWorkers": 2,
+    "files": 729,
+    "passed": 8614,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 201.13,
+    "log": "worker-compaction-cancel-full-core.log"
+  },
+  "staticGates": {
+    "typecheck": "pass",
+    "desktopBoundary": "pass",
+    "repoHygiene": "pass",
+    "eventSemantics": "pass",
+    "sessionSemantics": "pass",
+    "rendererLayer": "pass",
+    "evidenceTypecheck": "pass",
+    "compactionCheck": "assertions pass; 1 real-GLM dark case unverified because CAIRN_API_KEY is absent",
+    "mutationNeedles": "pass",
+    "mutationEntries": 1719,
+    "mutationNeedleBlocking": 0,
+    "mutationNeedleStalePointers": 0,
+    "logs": [
+      "worker-compaction-cancel-typecheck.log",
+      "worker-compaction-cancel-boundary.log",
+      "worker-compaction-cancel-hygiene.log",
+      "worker-compaction-cancel-events.log",
+      "worker-compaction-cancel-session.log",
+      "worker-compaction-cancel-renderer.log",
+      "worker-compaction-cancel-evidence-typecheck.log",
+      "worker-compaction-cancel-compaction.log",
+      "worker-compaction-cancel-needles.log"
+    ]
+  },
+  "targetedMutation": {
+    "commit": "41c57431878e1e66a014a3a66a639ffac7defa90",
+    "killed": 1,
+    "survived": 0,
+    "judgeSpawns": 2,
+    "badSelectors": 0,
+    "ids": [
+      "worker-compaction-signal-dropped"
+    ],
+    "exit": 0,
+    "log": "worker-compaction-cancel-mutation.log"
+  },
+  "mutationAttempts": [
+    {
+      "exit": 2,
+      "log": "worker-compaction-cancel-mutation-wrapper-error.log",
+      "resolution": "The package wrapper selects the main checkout HEAD and rejected the extra -- argument; reran the same guard-protected script directly in the linked task worktree at 41c57431."
+    },
+    {
+      "commit": "41c57431878e1e66a014a3a66a639ffac7defa90",
+      "killed": 1,
+      "survived": 0,
+      "exit": 0,
+      "log": "worker-compaction-cancel-mutation.log"
+    }
+  ],
+  "notRun": [
+    "desktop suite",
+    "full pnpm gates",
+    "head-cert-check",
+    "full 1719-anchor mutate-verify",
+    "e2e",
+    "real GLM compaction dark case (CAIRN_API_KEY absent)"
+  ],
+  "verdict": "pass with explicitly unverified items"
+}

@@ -1,0 +1,9 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：1 条
+✅ worker-compaction-signal-dropped — worker 压缩不接收取消信号 ⇒ 摘要请求在 cancel 后继续，压缩与 usage 副作用仍落流，模型调用也可能继续 ｜本机实测 0.8s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 0.9s · 跑了 1/1 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 2 次／1 条（每条次数分布 2×1）· 单次中位 第1次 0.4s／第2次 0.4s· 最贵一条 worker-compaction-signal-dropped 0.8s
+跑法单价：selector 2 拍·中位 0.40s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
