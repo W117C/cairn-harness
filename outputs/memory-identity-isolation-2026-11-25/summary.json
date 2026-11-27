@@ -1,0 +1,122 @@
+{
+  "date": "2026-11-25",
+  "baseline": "b158425f1ece35a5047ab2a53f0d12233778ebe9",
+  "measuredCommit": "5e9c11295f6ffcf859ec70947030fe28dbe2e0c7",
+  "coverage": "commit",
+  "concurrency": {
+    "core": "--maxWorkers=2",
+    "desktop": "--maxWorkers=2"
+  },
+  "focusedCore": {
+    "maxWorkers": 2,
+    "selected": 335,
+    "passed": 335,
+    "failed": 0,
+    "skipped": 0,
+    "files": 20
+  },
+  "focusedDesktop": {
+    "maxWorkers": 2,
+    "selected": 93,
+    "passed": 93,
+    "failed": 0,
+    "skipped": 0,
+    "files": 6
+  },
+  "fullCore": {
+    "maxWorkers": 2,
+    "selected": 8591,
+    "passed": 8591,
+    "failed": 0,
+    "skipped": 0,
+    "files": 729
+  },
+  "fullDesktop": {
+    "maxWorkers": 2,
+    "selected": 2882,
+    "passed": 2880,
+    "failed": 2,
+    "skipped": 0,
+    "files": 438
+  },
+  "staticGates": {
+    "typecheck": "pass",
+    "desktopBoundary": "pass",
+    "docs": "pass",
+    "evidenceTypecheck": "pass",
+    "exit": 0
+  },
+  "mutationNeedles": {
+    "entries": 1699,
+    "blocking": 0,
+    "stalePointers": 0,
+    "loosePointers": 10,
+    "exit": 0
+  },
+  "mutations": {
+    "killed": 24,
+    "survived": 0,
+    "unverified": 0,
+    "judgeSpawns": 48,
+    "badSelectors": 0,
+    "exit": 0
+  },
+  "acceptanceMatrix": {
+    "rows": 17,
+    "passedRows": 17,
+    "evidenceEntries": 33,
+    "missing": 0,
+    "failed": 0
+  },
+  "headCert": {
+    "status": "blocked",
+    "exit": 1,
+    "core": {
+      "files": 729,
+      "passed": 8591,
+      "failed": 0,
+      "skipped": 0,
+      "maxWorkers": 2
+    },
+    "certificationGates": {
+      "passed": 25,
+      "total": 26,
+      "red": [
+        "desktop-test"
+      ]
+    },
+    "reason": "known CDS upstream drift; desktop 2880/2882"
+  },
+  "fullGates": {
+    "status": "blocked",
+    "exit": 1,
+    "green": 37,
+    "total": 40,
+    "red": [
+      "head-cert-check",
+      "mutate-verify",
+      "desktop-test"
+    ],
+    "unverified": 6,
+    "mutationSurvivors": [
+      "budget-worker-priced-at-session-tier",
+      "spent-usd-claims-calibrated",
+      "goal-window-prices-worker-at-session-tier",
+      "rp-debt-prefix-not-checked"
+    ],
+    "log": "full-gates-5e9c1129.log"
+  },
+  "knownBlockers": [
+    {
+      "gate": "desktop-test",
+      "kind": "external-upstream-drift",
+      "detail": "没能从构建包里还原 tokens.vanilla.css; local Claude 7.37095.0 / asar 1aecd637… vs vendored 6.6395.1 / asar a20c7f9f…"
+    },
+    {
+      "gate": "mutate-verify",
+      "kind": "pre-existing-mutation-survivors",
+      "detail": "budget-worker-priced-at-session-tier, spent-usd-claims-calibrated, goal-window-prices-worker-at-session-tier, rp-debt-prefix-not-checked"
+    }
+  ],
+  "verdict": "blocked"
+}

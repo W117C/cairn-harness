@@ -1,0 +1,140 @@
+{
+  "measuredCommit": "5e9c11295f6ffcf859ec70947030fe28dbe2e0c7",
+  "files": [
+    {
+      "file": "summary.json",
+      "bytes": 2692,
+      "sha256": "51977889184f6315ae694567a0c28f311aa13b3ce8ec52de60eb5848a657d9e7"
+    },
+    {
+      "file": "acceptance-matrix-5e9c1129.json",
+      "bytes": 11703,
+      "sha256": "352c421e794f594ebc59d7f8c22fa8c378d5501e9e9879610a11c0f46fb97538"
+    },
+    {
+      "file": "final-report.md",
+      "bytes": 4021,
+      "sha256": "9da14a7f5dee5016fb048db36727307045070cbf742f376bd1ae6934fd48a638"
+    },
+    {
+      "file": "focused-core-5e9c1129.json",
+      "bytes": 134149,
+      "sha256": "1704b5caeda01d7bd7e7ab3bb056239d19e403e798bb085d0ef5fccc1583054f"
+    },
+    {
+      "file": "focused-desktop-5e9c1129.json",
+      "bytes": 35597,
+      "sha256": "e87017a385f5a5738ddfdb0a088d19a7c8821b172a39808215107b26f59afacf"
+    },
+    {
+      "file": "full-core-5e9c1129.json",
+      "bytes": 3694221,
+      "sha256": "63f25a73c661187c0fdd428ef6d8596a51a285af0a644e0f5bcbd830d7505471"
+    },
+    {
+      "file": "full-desktop-5e9c1129.json",
+      "bytes": 1216087,
+      "sha256": "b385e526ecf67f4faf17248f1197954c71831d791965b35ce3f6656a7ae5b347"
+    },
+    {
+      "file": "static-gates-5e9c1129.log",
+      "bytes": 1496,
+      "sha256": "1edcd45da2f199113c9ee8b2d48349ac6659e91681f2bdeb6160b5feeadce2e1"
+    },
+    {
+      "file": "static-gates-5e9c1129.exit",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "file": "mutate-needles-5e9c1129.log",
+      "bytes": 3799,
+      "sha256": "4c4598c7e8a90626c42a8b604f3321ab8a67b722e9421ee57935f94265869df2"
+    },
+    {
+      "file": "mutate-needles-5e9c1129.exit",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "file": "mutations-5e9c1129.log",
+      "bytes": 4744,
+      "sha256": "1f16f23375313da46ce893711ac0b1903f44d561a990bed80eaf63fcc290be26"
+    },
+    {
+      "file": "mutations-5e9c1129.exit",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    {
+      "file": "head-cert-5e9c1129.log",
+      "bytes": 4869,
+      "sha256": "6a1d791ef6be033be091918c07e70d74a18d042cf500b03d179eaf433706da46"
+    },
+    {
+      "file": "head-cert-5e9c1129.exit",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "file": "head-cert-5e9c1129-provenance.md",
+      "bytes": 5214,
+      "sha256": "b253794f1f7d8bdc44101f1009f2bdb4cd7bb5a391d7a93306fe41377a2d3122"
+    },
+    {
+      "file": "head-cert-5e9c1129-logs/gates.log",
+      "bytes": 7522,
+      "sha256": "0196eb5d81965e6706a47f3adeedacfd90be32dcd21314a2792e14560802e237"
+    },
+    {
+      "file": "head-cert-5e9c1129-logs/summary.txt",
+      "bytes": 4653,
+      "sha256": "ce7fb321cd85e4edcfa78a1f24af088c0ba5c97571d5e0dbecb359b872fd57a9"
+    },
+    {
+      "file": "head-cert-5e9c1129-logs/test.log",
+      "bytes": 330208,
+      "sha256": "6488bca7c4bccb39c28acc113fedf91d1722e13403cdd44f4584357e1c5b9655"
+    },
+    {
+      "file": "head-cert-5e9c1129-logs/typecheck.log",
+      "bytes": 51,
+      "sha256": "3a5477a66b3a04405feccf80343f010174a7287632f94f82a896c02f1aba699a"
+    },
+    {
+      "file": "full-gates-5e9c1129.log",
+      "bytes": 14055,
+      "sha256": "bae4b9a2b5257270307217d2018cdf45d57517fc0f4b4372d0df0950f0128d00"
+    },
+    {
+      "file": "full-gates-5e9c1129.exit",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "file": "shared-recall-revocation-red.json",
+      "bytes": 6117,
+      "sha256": "e64cebe34aa53ea7f2a44cec3db9e5101677322935b1b11aa106ad2ad5754001"
+    },
+    {
+      "file": "shared-recall-revocation-green.json",
+      "bytes": 4896,
+      "sha256": "079cf010f8e0887686502810a3cc7923f61404065a824bb0aeadf4f4e74f37c2"
+    },
+    {
+      "file": "shared-recall-related.json",
+      "bytes": 25763,
+      "sha256": "77423c146d3ee8dcb30e138fd33bbf1672ffdd1b50efb99fb34c9784c893b04e"
+    },
+    {
+      "file": "evidence-typecheck-final.log",
+      "bytes": 340,
+      "sha256": "acc7a2b59d34365874513555d86fc38e7b0d01053a2a1cc068a1262edf9da6de"
+    },
+    {
+      "file": "evidence-typecheck-final.exit",
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-memory-identity-isolation-20261125.lock）
+变异验证：24 条
+✅ map-retrieve-session-query-not-passed — 生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面 ｜本机实测 0.8s／2 拍
+✅ memory-hybrid-skips-prefilter — hybrid 绕过作用域前置过滤，未授权正文仍进入 embedding 与排序 ｜本机实测 0.7s／2 拍
+✅ memory-inject-reads-project-before-filter — 项目固定段在允许判定前读盘，未授权内容仍可能被读取 ｜本机实测 0.7s／2 拍
+✅ memory-member-dir-ignores-generation — 成员目录忽略世代，同名恢复重新继承旧记忆 ｜本机实测 0.6s／2 拍
+✅ memory-safe-wrapper-swallows-identity — safe wrapper 把身份撤销折成普通记忆不可用，调用方继续运行 ｜本机实测 0.8s／2 拍
+✅ memory-no-post-embed-revalidation — embedding 等待期间成员被移除，返回后仍把整批候选注入 ｜本机实测 0.7s／2 拍
+✅ memory-write-bypasses-member-lock — 成员写入绕过生命周期锁，移除可以插入检查与写盘之间 ｜本机实测 0.6s／2 拍
+✅ memory-delayed-stats-skip-revalidation — 延迟强度落账不复核主体，已撤销命中仍写旧世代账 ｜本机实测 1.2s／2 拍
+✅ memory-shared-recall-stats-skip-authority — 成员会话的 project/global 延迟强度账丢失主体与权威，撤销后仍写共享层 ｜本机实测 0.7s／2 拍
+✅ memory-distill-lessons-bypass-write-authority — 确定性教训逐条写入绕过主体复核与生命周期锁，撤销后仍继续写后续条目 ｜本机实测 1.1s／2 拍
+✅ memory-shared-consolidation-bypasses-member-lock — 成员主体触发的共享层巩固绕过生命周期锁，移除可插入巩固读取与强度账写入之间 ｜本机实测 1.1s／2 拍
+✅ memory-hook-skips-target-authority — prompt hook 去掉目标主体复核，初次检查后的撤销仍能把会话载荷发给模型 ｜本机实测 1.1s／2 拍
+✅ memory-principal-source-confinement-removed — 主体来源标记不再约束入口，worker 主体可跨用到主会话 ｜本机实测 1.4s／2 拍
+✅ memory-spawn-empty-member-anonymous — spawn 参数里的空 member 被当作没点成员，退回匿名 worker ｜本机实测 0.6s／2 拍
+✅ memory-loop-swallows-hook-identity — PreToolUse prompt hook 的身份撤销被折成普通引擎故障，工具继续执行 ｜本机实测 1.2s／2 拍
+✅ memory-restore-reuses-generation — 同名恢复复用固定世代，第二次恢复仍继承第一次恢复的记忆 ｜本机实测 2.0s／2 拍
+✅ memory-panel-counts-index — 面板把真实 MEMORY.md 索引当主题，读数永远多一 ｜本机实测 1.0s／2 拍
+✅ memory-empty-member-downgrades-anonymous — 会话 member 补丁为空串时降级匿名，绕过成员撤销与共享层隔离 ｜本机实测 3.1s／2 拍
+✅ memory-run-empty-member-downgrades-anonymous — 主运行把空 member 当作缺省，非法归属绕过权威解析并继续执行 ｜本机实测 1.6s／2 拍
+✅ memory-compact-empty-member-downgrades-anonymous — 手动压缩把空 member 当作缺省，非法归属绕过身份权威并继续压缩 ｜本机实测 1.3s／2 拍
+✅ memory-cli-empty-member-downgrades-anonymous — CLI 续跑把空 member 当作匿名，非法归属先产生工作区与日志副作用 ｜本机实测 3.3s／2 拍
+✅ recovery-member-identity-dropped — 崩溃重派丢失原 agent_id 的成员归属，重派退化成匿名 worker ｜本机实测 0.6s／2 拍
+✅ recovery-parent-mode-reads-rewound-suffix — 恢复父权限直接扫描原日志，被回退丢弃的宽松档位重新覆盖有效只读证据 ｜本机实测 0.6s／2 拍
+✅ remember-topic-replace-mismatch — topic replace 精确命中检查被拆（不匹配也静默改写，报错重试语义失效） ｜本机实测 1.3s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 29.7s · 跑了 24/24 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 48 次／24 条（每条次数分布 2×24）· 单次中位 第1次 0.5s／第2次 0.5s· 最贵一条 memory-cli-empty-member-downgrades-anonymous 3.3s
+跑法单价：selector 48 拍·中位 0.50s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-memory-identity-isolation-20261125.lock）

@@ -1,0 +1,340 @@
+{
+  "measuredCommit": "5e9c11295f6ffcf859ec70947030fe28dbe2e0c7",
+  "maxWorkers": 2,
+  "rows": [
+    {
+      "capability": "hybrid 隔离",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-hybrid.test.ts",
+          "title": "selectRecallHybrid private candidates never reach lexical scoring or embedding",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-hybrid.test.ts",
+          "title": "selectRecallHybrid does not call the embedder when every candidate is hidden",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "lexical 隔离",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-scope.test.ts",
+          "title": "记忆作用域 允许集缺席 = 全放行；空允许集 = 全挡（空集合不是全读）",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-scope.test.ts",
+          "title": "记忆作用域 lexical 只遍历可见候选：隐藏行不能借用同名可见行的分数与正文",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "固定段隔离",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection anonymous injection never reads project fixed sections",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection project-only injection never reads team or member indexes, stats, or bodies",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "成员会话读取",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-e2e.test.ts",
+          "title": "member memory provider wire current-generation canary reaches member wire but not anonymous wire",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "成员会话写入",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-write.test.ts",
+          "title": "member remember identity writes append 只写当前世代且回执不泄露路径或世代",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-write.test.ts",
+          "title": "member remember identity writes replace 只写当前世代且回执不泄露路径或世代",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/remember-member-scope.test.ts",
+          "title": "成员私有记忆写入 伪造 agentId 不能授权成员写入，也不创建成员目录",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "自动沉淀",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-distill.test.ts",
+          "title": "member-bound session-end distillation member distill writes only the trusted current generation",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-distill.test.ts",
+          "title": "member-bound session-end distillation revocation between deterministic lesson writes blocks the later lesson",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "巩固",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-distill.test.ts",
+          "title": "member-bound session-end distillation only the current member generation is consolidated, entirely inside the member lock",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-distill.test.ts",
+          "title": "member-bound session-end distillation anonymous consolidation never touches a member generation",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "延迟强度落账",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-distill.test.ts",
+          "title": "member-bound session-end distillation revoked pending RECALL hit is discarded before stats write",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection revoked pending member RECALL hit is discarded after lock wait without warning or write",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection revoked pending shared RECALL hits from a member are discarded under the member lock",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "移除",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-main-principal.test.ts",
+          "title": "run memory principal early authority revocation prevents settings, provider, tool, and log side effects",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/worker-memory-principal.test.ts",
+          "title": "worker memory principal revalidates a member worker before every transport and stops after revocation",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "竞态",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-write.test.ts",
+          "title": "member remember identity writes remove and member write have only legal serial orders",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-write.test.ts",
+          "title": "member remember identity writes 排队期间发生世代恢复，旧世代写入在锁内复核失败且不落盘",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "同名恢复",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-e2e.test.ts",
+          "title": "member memory lifecycle on real files remove preserves memory and two restores mint distinct empty generations",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "legacy",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-generation.test.ts",
+          "title": "member generation directories legacy remains the old directory",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-write.test.ts",
+          "title": "member remember identity writes legacy 主体仍可 append 与 replace 旧目录",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "回退",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-desktop-5e9c1129.json",
+          "file": "apps/desktop/tests/memory-authority.test.ts",
+          "title": "desktop memory authority removed member fails closed and rewind can remove session ownership",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/recovery-respawn-args.test.ts",
+          "title": "respawn 只转 spawn 合法顶参 rewound permission evidence and worker spawns are not used for recovery",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "不可伪造",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-desktop-5e9c1129.json",
+          "file": "apps/desktop/tests/memory-authority.test.ts",
+          "title": "kernel-host trusted memory handoff a forged request member is rejected by the real validator while host identity stays anonymous",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/worker-memory-principal.test.ts",
+          "title": "worker memory principal orchestrator never resolves attribution-only anonymous worker ids as members",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "错误不被吞",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection identity revocation escapes the safe wrapper",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "embedding 后撤销",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection revocation during embedding discards the whole batch",
+          "status": "passed"
+        },
+        {
+          "report": "focused-core-5e9c1129.json",
+          "file": "tests/memory-identity-injection.test.ts",
+          "title": "identity-bound memory injection revocation during member embedding discards the whole batch",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    },
+    {
+      "capability": "面板计数",
+      "status": "pass",
+      "evidence": [
+        {
+          "report": "focused-desktop-5e9c1129.json",
+          "file": "apps/desktop/tests/memory-generation-panel.test.ts",
+          "title": "generation-aware memory panel index and stats are not topics and only the current generation is counted",
+          "status": "passed"
+        },
+        {
+          "report": "focused-desktop-5e9c1129.json",
+          "file": "apps/desktop/tests/memory-generation-panel.test.ts",
+          "title": "generation-aware memory panel a removed roster member is absent and its retained generation is never counted",
+          "status": "passed"
+        }
+      ],
+      "missing": [],
+      "failed": []
+    }
+  ]
+}
