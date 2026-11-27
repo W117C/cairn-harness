@@ -1325,7 +1325,7 @@ export const MUTATIONS = [
       "if (sessionMetaPatch(events).member !== undefined) {",
       'if ((sessionMetaPatch(events).member ?? "") !== "") {',
     ),
-    expectFail: 'rejects a present member patch "" when no trusted authority is available',
+    expectFail: "rejects an empty member patch when no trusted authority is available",
   },
   {
     id: "memory-compact-empty-member-downgrades-anonymous",

@@ -1944,7 +1944,7 @@ export const MUTATIONS = [
     test: "tests/team-identity.test.ts",
     desc: "spawn 参数里的空 member 被当作没点成员，退回匿名 worker",
     apply: (s) => s.replace("  if (memberId === undefined) return { ok: true, agentId: fallback(), memberId: null };", '  if (memberId === undefined || memberId === "") return { ok: true, agentId: fallback(), memberId: null };'),
-    expectFail: 'present invalid id "" rejects instead of falling back',
+    expectFail: "an empty member id rejects instead of falling back",
   },
   {
     id: "memory-loop-swallows-hook-identity",

@@ -27,7 +27,13 @@ describe("成员线程身份", () => {
     expect(id).toEqual({ ok: true, agentId: "member:m1", memberId: "m1" });
   });
 
-  it.each(["a.b", "a/b", "", "x".repeat(65), "成员", 123, null])("present invalid id %j rejects instead of falling back", (bad) => {
+  it("an empty member id rejects instead of falling back", () => {
+    const id = spawnIdentity("", () => "worker-7");
+    expect(id.ok).toBe(false);
+    if (!id.ok) expect(id.error).toContain("成员 id");
+  });
+
+  it.each(["a.b", "a/b", "x".repeat(65), "成员", 123, null])("present invalid id %j rejects instead of falling back", (bad) => {
     const id = spawnIdentity(bad, () => "worker-7");
     expect(id.ok).toBe(false);
     if (!id.ok) expect(id.error).toContain("成员 id");
