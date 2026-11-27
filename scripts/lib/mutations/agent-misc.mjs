@@ -841,6 +841,28 @@ export const MUTATIONS = [
     expectFail: "取消后写入排空前不放行同一 sidechat 的第二次提问",
   },
   {
+    id: "event-log-short-write-truncates",
+    src: "src/events/log.ts",
+    test: "tests/events-tail-repair.test.ts",
+    desc: "忽略 bytesWritten 只写一次 ⇒ 底层短写留下半条 JSON 并污染下一次追加",
+    apply: (s) => s.replace(
+      'await writeFull(cur, JSON.stringify(redactEventForLog(event)) + "\\n", options?.signal);',
+      'await cur.write(JSON.stringify(redactEventForLog(event)) + "\\n");',
+    ),
+    expectFail: "底层连续短写时仍写满每条记录，重放顺序与行号不变",
+  },
+  {
+    id: "event-log-zero-progress-swallowed",
+    src: "src/events/log.ts",
+    test: "tests/events-tail-repair.test.ts",
+    desc: "写入零进展不显式失败 ⇒ 调用方误以为事件已经持久化",
+    apply: (s) => s.replace(
+      'if (!Number.isInteger(bytesWritten) || bytesWritten <= 0 || bytesWritten > buffer.length - offset) {\n      throw new Error("事件日志写入没有进展");\n    }',
+      'if (!Number.isInteger(bytesWritten) || bytesWritten <= 0 || bytesWritten > buffer.length - offset) {\n      break;\n    }',
+    ),
+    expectFail: "底层写入零进展时显式失败，不把半条记录当成功",
+  },
+  {
     id: "sidechat-late-append-rollback-dropped",
     src: "src/events/log.ts",
     test: "tests/events-tail-repair.test.ts",

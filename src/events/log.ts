@@ -216,6 +216,19 @@ export interface EventLog {
   close?(): Promise<void>;
 }
 
+async function writeFull(fh: FileHandle, data: string, signal?: AbortSignal): Promise<void> {
+  const buffer = Buffer.from(data);
+  let offset = 0;
+  while (offset < buffer.length) {
+    signal?.throwIfAborted();
+    const { bytesWritten } = await fh.write(buffer, offset, buffer.length - offset);
+    if (!Number.isInteger(bytesWritten) || bytesWritten <= 0 || bytesWritten > buffer.length - offset) {
+      throw new Error("事件日志写入没有进展");
+    }
+    offset += bytesWritten;
+  }
+}
+
 /** 创建绑定到日志路径的事件流。 */
 export function createEventLog(path: string): EventLog {
   // A1 + X1：按实例缓存句柄引用 `cur`，但**每次 append 都核对它是否仍是缓存里的当前句柄**
@@ -265,7 +278,7 @@ export function createEventLog(path: string): EventLog {
       const checkpoint = (await cur.stat()).size;
       options?.signal?.throwIfAborted();
       try {
-        await cur.write(JSON.stringify(redactEventForLog(event)) + "\n");
+        await writeFull(cur, JSON.stringify(redactEventForLog(event)) + "\n", options?.signal);
       } finally {
         if (options?.signal?.aborted) {
           const current = await cur.stat();

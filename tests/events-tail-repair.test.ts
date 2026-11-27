@@ -256,6 +256,71 @@ describe("repairPartialTail：硬杀后的续写", () => {
     }
   });
 
+  it("底层连续短写时仍写满每条记录，重放顺序与行号不变", async () => {
+    const log = createEventLog(path);
+    await log.append(EV(1));
+    const prototype = await fileHandlePrototype();
+    const originalWrite = prototype.write;
+    const writeSpy = vi.spyOn(prototype, "write").mockImplementation((async function (
+      this: FileHandle, data: string | Buffer, offset = 0, length?: number
+    ) {
+      const count = Math.min(length ?? data.length - offset, 7);
+      const prefix = typeof data === "string" ? data.slice(offset, offset + count) : data.subarray(offset, offset + count);
+      return await (originalWrite as (...values: unknown[]) => Promise<{ bytesWritten: number }>).call(this, prefix);
+    }) as typeof prototype.write);
+    try {
+      await log.append(EV(2));
+      await log.append(EV(3));
+      const events = await replay(path);
+      expect(events.map((event) => (event as { content: string }).content)).toEqual(["第 1 条", "第 2 条", "第 3 条"]);
+      expect(readFileSync(path, "utf8").trimEnd().split("\n")).toHaveLength(3);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("底层写入零进展时显式失败，不把半条记录当成功", async () => {
+    writeFileSync(path, "", "utf8");
+    const prototype = await fileHandlePrototype();
+    const writeSpy = vi.spyOn(prototype, "write").mockImplementation((async () => (
+      { bytesWritten: 0, buffer: Buffer.alloc(0) }
+    )) as unknown as typeof prototype.write);
+    try {
+      await expect(createEventLog(path).append(EV(1))).rejects.toThrow(/事件日志写入没有进展/u);
+      expect(await replay(path)).toEqual([]);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("连续短写途中取消时回滚整个未完成事件", async () => {
+    writeFileSync(path, line(1) + "\n", "utf8");
+    const log = createEventLog(path);
+    await log.append(EV(2));
+    const before = readFileSync(path);
+    const controller = new AbortController();
+    const prototype = await fileHandlePrototype();
+    const originalWrite = prototype.write;
+    let writes = 0;
+    const writeSpy = vi.spyOn(prototype, "write").mockImplementation((async function (
+      this: FileHandle, data: string | Buffer, offset = 0, length?: number
+    ) {
+      writes += 1;
+      const count = Math.min(length ?? data.length - offset, 7);
+      const prefix = typeof data === "string" ? data.slice(offset, offset + count) : data.subarray(offset, offset + count);
+      const result = await (originalWrite as (...values: unknown[]) => Promise<{ bytesWritten: number }>).call(this, prefix);
+      if (writes === 2) controller.abort();
+      return result;
+    }) as typeof prototype.write);
+    try {
+      await expect(log.append(EV(3), { signal: controller.signal })).rejects.toThrow();
+      expect(readFileSync(path)).toEqual(before);
+      expect((await replay(path)).map((event) => (event as { content: string }).content)).toEqual(["第 1 条", "第 2 条"]);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
   it("空文件 / 新建文件：无告警、正常写入", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
