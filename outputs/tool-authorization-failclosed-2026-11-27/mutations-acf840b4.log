@@ -1,0 +1,12 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：4 条
+✅ hook-pretooluse-policy-failure-fails-open — PreToolUse 的超时/非零/拒跑只记 errors 不置 blocked ⇒ 策略引擎故障时工具继续执行，fail-closed 退化成 fail-open ｜本机实测 0.7s／2 拍
+✅ loop-hook-engine-exception-not-witnessed — 普通工具 PreToolUse 引擎抛错时仍落 tool_result，但结构归因被写错 ⇒ 读者无法把这次失败与权限门/工具自身失败区分 ｜本机实测 0.7s／2 拍
+✅ loop-verify-hook-engine-exception-not-witnessed — verify 的 PreToolUse 引擎抛错时结构归因被写错 ⇒ 验证调用看起来像被权限门拦下，审计面无法识别真正的 hook 故障 ｜本机实测 0.7s／2 拍
+✅ shape-git-force-short-alias-lost — 不再把 git push 的 -f/--f 归一成 --force ⇒ 显式 deny git push --force 被短选项绕过，而 --force-with-lease 的负控仍须保持放行 ｜本机实测 0.6s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 3.0s · 跑了 4/4 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 8 次／4 条（每条次数分布 2×4）· 单次中位 第1次 0.3s／第2次 0.3s· 最贵一条 loop-hook-engine-exception-not-witnessed 0.7s
+跑法单价：selector 8 拍·中位 0.34s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
