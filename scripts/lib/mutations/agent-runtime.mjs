@@ -882,6 +882,36 @@ export const MUTATIONS = [
     apply: (s) => s.replace("  await awaitWorkerOperation(c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent), signal);", "  await c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent);"),
     expectFail: "压缩落流挂起时取消不落 usage 或模型调用",
   },
+  {
+    id: "compaction-threshold-awaits-prediction",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "跨阈值时重新 await 未完成预测 ⇒ 同步压缩和主请求被摘要器永久挂起",
+    apply: (s) => s.replace(
+      '        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {\n          supersedePrediction();\n        }',
+      '        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {\n          await predictionTask;\n        }',
+    ),
+    expectFail: "阈值压缩不等待未完成的预测，主请求仍继续",
+  },
+  {
+    id: "compaction-superseded-prediction-not-retired",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "阈值压缩只清任务引用却不作废旧预测 ⇒ 迟到候选占住位置，下一轮预测不再启动",
+    apply: (s) => s.replace("          supersedePrediction();", "          predictionTask = null;"),
+    expectFail: "被阈值压缩作废的预测完成后不阻塞下一轮预测",
+  },
+  {
+    id: "compaction-superseded-usage-dropped",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "预测已成功返回后，身份复核期间被阈值压缩取代却丢掉 usage ⇒ 已完成模型调用静默免费",
+    apply: (s) => s.replace(
+      "        if (controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);",
+      "        if (false) await recordUsage(outcome);",
+    ),
+    expectFail: "预测成功后身份复核期间被取代仍落 usage 但不采纳候选",
+  },
   // ---- §9.5 PreCompact 生产端（任务 #40：手动/阈值自动/超窗三条压缩路径的唯一必经点）----
   {
     id: "precompact-producer-abolished",

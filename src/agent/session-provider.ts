@@ -468,6 +468,8 @@ export function createSessionProvider(
   let headSurvival: HeadSurvivalReading | null = null;
   let predictionCandidate: PredictiveCompactionCandidate | null = null;
   let predictionTask: Promise<void> | null = null;
+  let predictionController: AbortController | null = null;
+  let predictionGeneration = 0;
   const predictionModelKey = opts.model ?? "default";
   // The trigger, cut and final guard all use the active request's budget.
   const budgetConfig = (effort = opts.thinking): CompactionConfig => {
@@ -684,6 +686,14 @@ export function createSessionProvider(
   const appendSurfaceAccount = async (event: AgentEvent): Promise<void> => {
     await appendInternalEvent(event);
   };
+  const supersedePrediction = (): void => {
+    predictionGeneration += 1;
+    predictionCandidate = null;
+    const controller = predictionController;
+    predictionController = null;
+    predictionTask = null;
+    controller?.abort();
+  };
   const startPrediction = (
     snapshot: AgentEvent[],
     estimate: number,
@@ -703,26 +713,58 @@ export function createSessionProvider(
     const digest = compactionPrefixDigest(snapshot);
     const baseEventCount = snapshot.length;
     const startedAt = Date.now();
+    const generation = ++predictionGeneration;
+    const controller = new AbortController();
+    predictionController = controller;
+    const predictionSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     predictionTask = (async () => {
-      // 两道 abort 复查：任务启动前可能已被取消；predict 等上游摘要返回期间也可能被取消。
-      // 取消后不把这条预测的 usage 落进事件流，更不把过期候选交给下一轮采纳。
-      signal?.throwIfAborted();
-      const outcome = await coordinator.predict([...snapshot], context);
-      signal?.throwIfAborted();
-      await assertMemoryCurrent();
-      if (!outcome?.ok) return;
-      const event = outcome.event;
-      signal?.throwIfAborted();
-      if (event.usage) {
+      const isCurrent = () => generation === predictionGeneration;
+      let usageRecorded = false;
+      const recordUsage = async (outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>): Promise<void> => {
+        if (usageRecorded || !outcome?.ok || !outcome.event.usage) return;
+        usageRecorded = true;
         await appendInternalEvent({
           type: "usage",
-          inputTokens: event.usage.inputTokens,
-          outputTokens: event.usage.outputTokens,
+          inputTokens: outcome.event.usage.inputTokens,
+          outputTokens: outcome.event.usage.outputTokens,
           source: "compaction_prediction",
-          model: event.model ?? predictionModelKey,
+          model: outcome.event.model ?? predictionModelKey,
         });
+      };
+      const recordSupersededUsage = async (
+        outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>,
+      ): Promise<void> => {
+        if (!isCurrent() && controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);
+      };
+      const retireIfSuperseded = async (
+        outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>,
+      ): Promise<boolean> => {
+        if (isCurrent()) return false;
+        // 阈值压缩取代等待中的预测不等于丢弃一次已完成的模型调用：成功返回的 usage 仍要落账。
+        // 父 run 已取消时仍按取消语义不落预测 usage。
+        await recordSupersededUsage(outcome);
+        return true;
+      };
+      // 两道 abort 复查：任务启动前可能已被取消；predict 等上游摘要返回期间也可能被取消。
+      // 取消后不把这条预测的 usage 落进事件流，更不把过期候选交给下一轮采纳。
+      predictionSignal.throwIfAborted();
+      const outcome = await coordinator.predict([...snapshot], { ...context, signal: predictionSignal });
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
+      try {
+        await assertMemoryCurrent();
+      } catch (error) {
+        // 复核自己报错也不能把已经成功的预测调用变成静默免费；仅限内部 supersede，不覆盖父取消。
+        await recordSupersededUsage(outcome);
+        throw error;
       }
-      signal?.throwIfAborted();
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
+      if (!outcome?.ok) return;
+      const event = outcome.event;
+      await recordUsage(outcome);
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
       const adopted = { ...event } as CompactionEvent;
       delete adopted.usage;
       predictionCandidate = {
@@ -733,11 +775,14 @@ export function createSessionProvider(
         createdAt: startedAt,
       };
     })().catch((error) => {
-      // run 取消不是预测失败：不要把预期的 DOMException 当异常告警刷屏。
-      if (signal?.aborted || error instanceof MemoryIdentityError) return;
+      // run 取消或被同步压缩取代都不是预测失败：不要把预期的 AbortError 当异常告警刷屏。
+      if (signal?.aborted || controller.signal.aborted || error instanceof MemoryIdentityError) return;
       console.warn("[compaction] predictive summary failed; synchronous fallback remains available:", error);
     }).finally(() => {
-      predictionTask = null;
+      if (generation === predictionGeneration) {
+        predictionTask = null;
+        predictionController = null;
+      }
     });
   };
   return {
@@ -895,18 +940,8 @@ export function createSessionProvider(
         if (decision === null) {
           startPrediction(events, estimate, { overhead, view, replacements, config: predictionConfig, signal: call?.signal });
         }
-        if (decision?.trigger === "auto" && predictionTask !== null) {
-          // 预测摘要挂起时取消必须立即收束：任务自身带 signal 会自行 unwind，
-          // 但这一轮不该等它；后续 throwIfAborted / streamFn 负责终止主请求链。
-          if (call?.signal && !call.signal.aborted) {
-            await Promise.race([
-              predictionTask,
-              new Promise<void>((resolve) => call.signal!.addEventListener("abort", () => resolve(), { once: true })),
-            ]);
-          } else {
-            await predictionTask;
-          }
-          call?.signal?.throwIfAborted();
+        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {
+          supersedePrediction();
         }
         let adoptedOutcome: Awaited<ReturnType<CompactionCoordinator["maybeCompact"]>> = null;
         if (decision?.trigger === "auto" && predictionCandidate !== null) {
