@@ -57,7 +57,9 @@ function harness(): { wmr: WorkerMergeReview; owners: Set<string>; emitted: Agen
     dropMergeOwner: (id) => { owners.delete(id); },
     registerMergeOwner: (id) => { owners.add(id); },
     markAgentOwner: () => {},
+    dropAgentOwner: () => {},
     runWorker: async () => {},
+    reserveWorkerForRestart: () => ({ ok: true, reservedUsd: 0, calibrated: true }),
     releaseWorkerMemory: () => {},
     rootSignal: new AbortController().signal,
   });

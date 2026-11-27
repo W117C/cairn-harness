@@ -125,10 +125,47 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     expect(r.unbookedWorkers).toBe(1);
   });
 
-  it("终态了却没有 spent_usd（回放或未注册档位）⇒ 不再当作在途，也绝不当成会话档的花费", () => {
+  it("终态了却没有 spent_usd（旧回放）⇒ 零花费且不算在途", () => {
     const r = goalWindowSpend([spawned("w1"), workerUse("w1", 100_000, 1_000), done("w1")], "glm-5.2");
     expect(r.unbookedWorkers).toBe(0);
     expect(r.spentUsd).toBe(0);
+  });
+
+  it("在途 worker 的美元预留进入目标窗口，终态实付替换预留而不双计", () => {
+    const active = spawned("w1", "glm-5.2") as AgentEvent & { reserved_usd?: number };
+    active.reserved_usd = 0.25;
+    expect(goalWindowSpend([active], "glm-5.2").spentUsd).toBeCloseTo(0.25, 6);
+    const finished = goalWindowSpend([active, done("w1", 0.08)], "glm-5.2");
+    expect(finished.spentUsd).toBeCloseTo(0.08, 6);
+    expect(finished.unbookedWorkers).toBe(0);
+  });
+
+  it("取消回执携带实付时结算预留；真实 worker 终态却缺实付 ⇒ null，不冒充免费", () => {
+    const active = spawned("w1", "glm-5.2") as AgentEvent & { reserved_usd?: number };
+    active.reserved_usd = 0.25;
+    const cancelled = {
+      type: "agent_status", agent_id: "w1", status: "cancelled", spent_usd: 0.03,
+    } as unknown as AgentEvent;
+    expect(goalWindowSpend([active, cancelled], "glm-5.2").spentUsd).toBeCloseTo(0.03, 6);
+    const unknown = goalWindowSpend([active, done("w1")], "glm-5.2");
+    expect(unknown.spentUsd).toBeNull();
+    expect(unknown.unbookedWorkers).toBe(1);
+  });
+
+  it("无预算会话的真实 worker 终态却缺实付 ⇒ null，不因零预留而冒充免费", () => {
+    const realSpawn = { ...spawned("w1", "glm-5.2"), usage_model: "glm-5.2" } as AgentEvent;
+    const r = goalWindowSpend([realSpawn, done("w1")], "glm-5.2");
+    expect(r.spentUsd).toBeNull();
+    expect(r.unbookedWorkers).toBe(1);
+  });
+
+  it("评审重启的 running 回执重置旧实付并登记新预留", () => {
+    const active = { ...spawned("w1", "glm-5.2"), usage_model: "glm-5.2", reserved_usd: 0.25 } as AgentEvent;
+    const restarted = {
+      type: "agent_status", agent_id: "w1", status: "running", reserved_usd: 0.25,
+    } as AgentEvent;
+    expect(goalWindowSpend([active, done("w1", 0.08), restarted], "glm-5.2").spentUsd).toBeCloseTo(0.25, 6);
+    expect(goalWindowSpend([active, done("w1", 0.08), restarted, done("w1", 0.12)], "glm-5.2").spentUsd).toBeCloseTo(0.12, 6);
   });
 
   it("算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null", () => {

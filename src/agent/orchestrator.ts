@@ -248,7 +248,9 @@ export class Orchestrator {
       dropMergeOwner: (agentId) => mergeOwners.delete(agentId),
       registerMergeOwner: (agentId) => mergeOwners.set(agentId, this),
       markAgentOwner: (agentId) => agentOwners.set(agentId, this),
+      dropAgentOwner: (id) => agentOwners.delete(id),
       runWorker: (w) => this.runWorker(w),
+      reserveWorkerForRestart: (w) => this.bcb.reserveWorker(w.agentId, w.price ?? null),
       releaseWorkerMemory: (w) => this.releaseWorkerMemory(w),
       ...(this.opts.conflictRadar !== undefined ? { conflictRadar: this.opts.conflictRadar } : {}),
       rootSignal: this.root.signal, // 评审重启消费（B3 同族：拒绝已取消会话的重启 + 重挂监听）
@@ -269,6 +271,7 @@ export class Orchestrator {
       dropAgentOwner: (id) => agentOwners.delete(id),
       dropApprovalOwner: (id) => approvalOwners.delete(id),
       hasMergeOwner: (id) => mergeOwners.has(id),
+      releaseWorkerReservation: (id) => this.bcb.releaseWorker(id),
     });
   }
 
@@ -276,6 +279,10 @@ export class Orchestrator {
 
   budgetEstimateUsd(): number {
     return this.bcb.budgetEstimateUsd();
+  }
+
+  budgetCommittedUsd(): number | null {
+    return this.bcb.budgetCommittedUsd();
   }
 
   budgetBlocked(): boolean {
@@ -819,6 +826,11 @@ export class Orchestrator {
       ...(stageRole?.allowedTools !== undefined ? { allowedTools: stageRole.allowedTools } : {}),
       ...(stageRole?.disallowedTools !== undefined ? { disallowedTools: stageRole.disallowedTools } : {}),
     };
+    const reservation = this.bcb.reserveWorker(agentId, price);
+    if (!reservation.ok) {
+      if (mode === "write") await removeWorktree(this.opts.workspace, agentId, { branch }).catch(() => {});
+      return { ok: false, output: "spawn_agent: [budget] " + reservation.reason };
+    }
     this.workers.set(agentId, handle);
     agentOwners.set(agentId, this);
     if (mode === "write") mergeOwners.set(agentId, this); // 合并控制塔路由（done 后仍可达）
@@ -846,6 +858,10 @@ export class Orchestrator {
       ...(baseCommit ? { base_commit: baseCommit } : {}),
       ...(routeDecision ? { model: routeDecision.picked } : typeof args.model === "string" && args.model !== "" ? { model: args.model } : {}),
       ...(usageModel !== "" ? { usage_model: usageModel } : {}),
+      ...(reservation.reservedUsd > 0 ? {
+        reserved_usd: reservation.reservedUsd,
+        reserved_price_calibrated: reservation.calibrated,
+      } : {}),
       max_turns: maxTurns,
       permission_mode: tier,
       ...(clamped ? { permission_mode_requested: requested } : {}),
@@ -1491,6 +1507,7 @@ export class Orchestrator {
       }
       throw err;
     } finally {
+      this.bcb.releaseWorker(w.agentId);
       w.closed = true;
       this.notifyIdleIfIdle();
     }
@@ -1498,6 +1515,7 @@ export class Orchestrator {
 
   /** 薄委托：终态资源回收（root abort 摘除 + 内存态裁剪 + diff 版本计数同门槛）。 */
   private releaseWorkerMemory(w: WorkerHandle): void {
+    this.bcb.releaseWorker(w.agentId);
     this.wf.releaseWorkerMemory(w);
   }
 
