@@ -1,0 +1,25 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m续写保留已可重放的 17 MiB 无换行尾事件及其行号
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（17825835 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-XfPvvK/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在尾修复之后：补出的换行和完整尾事件都必须保留
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-XWzMyB/events.jsonl
+
+[90mstderr[2m | tests/events-tail-repair.test.ts[2m > [22m[2mrepairPartialTail：硬杀后的续写[2m > [22m[2m取消发生在事件写入之后：只回滚本次追加，不退回尾修复前
+[22m[39m[events] 检测到完整尾事件缺少换行：已补换行保留（52 字节，不裁剪）：/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/events-tail-77ylBe/events.jsonl
+
+ [32m✓[39m tests/events-tail-repair.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 587[2mms[22m[39m
+   [32m✓[39m repairPartialTail：硬杀后的续写 [2m(12)[22m
+     [33m[2m✓[22m[39m 超过可安全判定的无换行尾段拒绝续写并保留原字节[33m 307[2mms[22m[39m
+ [32m✓[39m tests/sidechat-append-cancel.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 177[2mms[22m[39m
+ [32m✓[39m tests/sidechat-parent-workspace.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 197[2mms[22m[39m
+ [32m✓[39m tests/ipc-protocol-version.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/sidechat-core.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m      Tests [22m [1m[32m49 passed[39m[22m[90m (49)[39m
+[2m   Start at [22m 16:32:57
+[2m   Duration [22m 1.47s[2m (tests 46%, transform 28%, import 25%, worker 1%)[22m
+

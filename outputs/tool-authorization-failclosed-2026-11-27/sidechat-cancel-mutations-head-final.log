@@ -1,0 +1,28 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：20 条
+✅ sidechat-compaction-signal-dropped — 压缩器收不到取消信号 ⇒ 摘要器看不到 abort，迟到摘要继续生成 ｜本机实测 0.6s／2 拍
+✅ sidechat-compaction-wait-not-cancellable — 压缩等待不与 abort 竞速 ⇒ 摘要器挂住时取消只能干等，不能及时收束 ｜本机实测 1.2s／2 拍
+✅ sidechat-model-call-signal-dropped — provider 不把 call 交给模型 ⇒ 在途 fetch/流读取收不到取消信号 ｜本机实测 1.2s／2 拍
+✅ sidechat-turn-loop-signal-dropped — runLoop 收不到取消信号 ⇒ 即使模型层已接线，轮界与迟到输出仍按未取消处理 ｜本机实测 1.2s／2 拍
+✅ sidechat-cancel-key-drops-root — 在途登记键去掉归属根 ⇒ 同 id 跨工作区互相覆盖/误停 ｜本机实测 0.8s／2 拍
+✅ sidechat-cancel-noop — 取消入口找到控制器却不 abort ⇒ UI 显示停止但模型继续跑 ｜本机实测 1.6s／2 拍
+✅ sidechat-concurrency-guard-dropped — 在途守卫失效 ⇒ 同一 sidechat 并发写同一 JSONL，并覆盖取消控制器 ｜本机实测 0.9s／2 拍
+✅ sidechat-compaction-append-wait-not-cancellable — 压缩落盘等待不与 abort 竞速 ⇒ 文件写入挂住时取消只能干等 ｜本机实测 1.4s／2 拍
+✅ sidechat-assistant-append-wait-not-cancellable — assistant 落盘等待不与 abort 竞速 ⇒ 迟到输出写入挂住时取消只能干等 ｜本机实测 1.4s／2 拍
+✅ sidechat-cancel-unknown-root-fallback — 取消在父会话归属未知时回落单例根 ⇒ 可能误停启动工作区里的同 id 请求 ｜本机实测 0.8s／2 拍
+✅ sidechat-cancel-drain-release-dropped — 取消后不等在途写入排空就释放在途守卫 ⇒ 第二轮可与迟到写入并发 ｜本机实测 1.1s／2 拍
+✅ sidechat-late-append-rollback-dropped — 取消后不回滚已经落下的迟到事件 ⇒ 停止后日志仍出现 assistant 输出 ｜本机实测 0.6s／2 拍
+✅ sidechat-append-checkpoint-before-repair — 回滚基线取在尾修复之前 ⇒ 取消会把刚补回的完整尾事件一起截掉 ｜本机实测 0.5s／2 拍
+✅ sidechat-append-rollback-not-serialized — 同路径追加不串行 ⇒ 前一条取消回滚会截掉后一条已落事件 ｜本机实测 0.4s／2 拍
+✅ sidechat-cancel-start-registration-dropped — 根解析前不登记在途控制器 ⇒ Stop 与提问启动竞争时取消丢失 ｜本机实测 1.0s／2 拍
+✅ sidechat-cancel-structural-events-dropped — 取消时一并拒收 usage/tool_result ⇒ 成本账丢失且已启动工具没有配对回执 ｜本机实测 0.6s／2 拍
+✅ sidechat-cancel-uses-live-root — 停止按钮改用当前 props 的父会话/工作区 ⇒ 在途期间切项目后取消指向新根，原请求继续跑 ｜本机实测 0.5s／2 拍
+✅ sidechat-session-switch-not-disabled — 在途时会话芯片仍可切换 ⇒ 停止目标与当前显示分家，用户看到一条、实际停另一条 ｜本机实测 0.5s／2 拍
+✅ sidechat-refresh-view-guard-dropped — 刷新响应去掉视图身份闸 ⇒ 切项目后旧工作区快照覆盖新工作区 ｜本机实测 0.5s／2 拍
+✅ sidechat-empty-workspace-stop-dropped — 空工作区不渲染在途停止条 ⇒ 切项目后原请求无法从当前视图停止 ｜本机实测 0.5s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 18.3s · 跑了 20/20 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 40 次／20 条（每条次数分布 2×20）· 单次中位 第1次 0.3s／第2次 0.4s· 最贵一条 sidechat-cancel-noop 1.6s
+跑法单价：selector 40 拍·中位 0.33s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
