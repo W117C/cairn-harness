@@ -19,7 +19,7 @@ describe("SidechatPane 会话索引", () => {
     expect(src).toContain("const [askingTarget, setAskingTarget] = useState<{ id: string; parentSessionId?: string; workspace?: string } | null>(null);");
     expect(src).toContain("setAskingTarget({ id: currentId, parentSessionId: props.sessionId ?? undefined, workspace });");
     expect(src).toContain("window.agent.sidechatCancel(target.id, target.parentSessionId, target.workspace)");
-    expect(src).toMatch(/className=\{"sc-chip"[\s\S]*?disabled=\{busy\}/);
+    expect(src).toMatch(/title=\{`\$\{s\.lines\} 行 · 独立于主会话存放`\}\s+disabled=\{busy\}\s+onClick=/);
   });
 
   it("切换工作区后不接受旧请求的快照或旧完成回调", () => {
@@ -34,7 +34,7 @@ describe("SidechatPane 会话索引", () => {
   });
 
   it("切到空工作区后在途停止按钮仍可达", () => {
-    expect(src).toContain("busy && currentId === null");
-    expect(src).toMatch(/busy && currentId === null[\s\S]*?aria-label="停止旁路回答"/);
+    expect(src).toContain("{busy && currentId === null && (");
+    expect(src).toMatch(/\{busy && currentId === null && \([\s\S]*?aria-label="停止旁路回答"/);
   });
 });

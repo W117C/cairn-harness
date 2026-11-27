@@ -142,6 +142,11 @@ describe("sidechat 的父会话工作区", () => {
   });
 
   it("取消按 sidechat 归属根寻址，不跨工作区误停", async () => {
+    // 两个根都存在同名父会话，误用 sidechatId 单键会跨根命中；否则测试会先被「父会话不存在」挡住，
+    // 根本观测不到在途键是否带根。
+    await createEventLog(join(sessionsRoot(wsA), "parent-b.jsonl")).append({
+      type: "user_message", content: "父会话在 A",
+    });
     const { id } = await handleSidechatCreate("parent-b");
     let release!: () => void;
     let started!: () => void;
