@@ -1901,6 +1901,17 @@ export const MUTATIONS = [
     expectFail: "revoked pending RECALL hit is discarded before stats write",
   },
   {
+    id: "memory-shared-recall-stats-skip-authority",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-injection.test.ts",
+    desc: "成员会话的 project/global 延迟强度账丢失主体与权威，撤销后仍写共享层",
+    apply: (s) => s.replace(
+      '  const recallPrincipal = principal.kind === "member" ? principal : undefined;',
+      "  const recallPrincipal = undefined;",
+    ),
+    expectFail: "revoked pending shared RECALL hits from a member are discarded under the member lock",
+  },
+  {
     id: "memory-distill-lessons-bypass-write-authority",
     src: "src/agent/memory/distill.ts",
     test: "tests/memory-identity-distill.test.ts",

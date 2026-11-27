@@ -800,8 +800,14 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
       : "lexical";
   // 外部引用审批、脱敏与预算治理都已完成；返回前最后一次复核，失败批次不进入延迟记账。
   if (opts.authority !== undefined) await opts.authority.assertCurrent(principal);
-  const survivedRecallProj = recallProjWrapped !== null ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked) : [];
-  const survivedRecallGlob = recallGlobWrapped !== null ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked) : [];
+  const recallPrincipal = principal.kind === "member" ? principal : undefined;
+  const recallAuthority = recallPrincipal === undefined ? undefined : opts.authority;
+  const survivedRecallProj = recallProjWrapped !== null
+    ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked, recallPrincipal, recallAuthority, globDir)
+    : [];
+  const survivedRecallGlob = recallGlobWrapped !== null
+    ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked, recallPrincipal, recallAuthority, globDir)
+    : [];
   const survivedRecallMember = recallMemberWrapped !== null && memberDir !== null && principal.kind === "member" && opts.authority !== undefined
     ? recordRecallHitsForSurvivors(recallMemberWrapped, memberDir, recallMember.picked, principal, opts.authority, globDir)
     : [];

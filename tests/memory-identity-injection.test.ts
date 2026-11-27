@@ -397,6 +397,58 @@ describe("identity-bound memory injection", () => {
     await expect(readFile(join(member, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  test("revoked pending shared RECALL hits from a member are discarded under the member lock", async () => {
+    const { workspace, globalRoot } = await fixture();
+    const project = projectMemoryDir(workspace);
+    const member = memberMemoryDir(globalRoot, "m1", GENERATION);
+    await seedLayer(project, "project-topic", "alpha beta gamma");
+    await seedLayer(globalRoot, "team-topic", "alpha beta gamma");
+    await seedLayer(member, "member-topic", "alpha beta gamma");
+    await Promise.all([
+      rm(join(project, MEMORY_STATS_FILE)),
+      rm(join(globalRoot, MEMORY_STATS_FILE)),
+      rm(join(member, MEMORY_STATS_FILE)),
+    ]);
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    let removed = false;
+    const authority: MemoryAuthority = {
+      resolveSession: async () => principal,
+      resolveAgent: async () => principal,
+      assertCurrent: async () => { if (removed) throw new MemoryIdentityError("member_removed"); },
+      withMemberLock: (memberId, fn) => withMemberMemoryLock(globalRoot, memberId, fn),
+    };
+    const injected = await buildMemoryInjection({
+      workspace,
+      globalRoot,
+      queryText: "alpha beta gamma",
+      principal,
+      authority,
+      refState: { approved: [], declined: [] },
+    });
+    expect(injected.recall).toEqual(["project-topic", "team-topic", "member-topic"]);
+
+    let releaseHolder!: () => void;
+    let notifyHolder!: () => void;
+    const holderEntered = new Promise<void>((resolve) => { notifyHolder = resolve; });
+    const holderGate = new Promise<void>((resolve) => { releaseHolder = resolve; });
+    const holder = withMemberMemoryLock(globalRoot, "m1", async () => {
+      notifyHolder();
+      await holderGate;
+    });
+    await holderEntered;
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const flushing = flushRecallHits();
+    removed = true;
+    releaseHolder();
+    await holder;
+    await flushing;
+
+    expect(warning).not.toHaveBeenCalled();
+    await expect(readFile(join(project, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(globalRoot, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(member, MEMORY_STATS_FILE), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   test("revocation during member embedding discards the whole batch", async () => {
     const { workspace, globalRoot } = await fixture();
     const member = memberMemoryDir(globalRoot, "m1", GENERATION);
