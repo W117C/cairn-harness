@@ -80,7 +80,7 @@ async function settle(orch: Orchestrator): Promise<void> {
 
 describe("会话美元闸按每桶真实档位计价", () => {
   it("会话档=flash、worker 档=standard：worker 一份重活就把上限花完 ⇒ 下一次 spawn 被拒", async () => {
-    // 上限 $0.10：worker 真价 $0.2020 ⇒ 必须拦。旧尺把这份 token 读成 flash 的 $0.0202 ⇒ 不拦。
+    // 上限 $0.10：worker 真价 $0.1241 ⇒ 必须拦。旧尺把这份 token 读成 flash 的 $0.0124 ⇒ 不拦。
     const { orch } = makeOrch(realishModel([HEAVY, REPORT]), { maxUsd: 0.1, pricePerMTok: 0, priceModel: "glm-5.3-flash" });
     const first = await orch.spawn({ mode: "read", task: "重活一", model: "glm-5.2" }, { callId: "b-1" });
     expect(first.ok, first.output).toBe(true);
@@ -103,8 +103,8 @@ describe("会话美元闸按每桶真实档位计价", () => {
   });
 
   it("主会话那一桶与 worker 那一桶各算一次：不漏 main，也不因为拆桶而双计", async () => {
-    // 会话档 = standard（$0.2020 / 100k+1k）。主会话一份 + worker 一份 ⇒ 应当正好两份 = $0.4040。
-    //   · 漏算主会话 ⇒ 0.202；把总量又当主会话量 ⇒ 0.606。两个方向都有人看着。
+    // 会话档 = standard（$0.1241 / 100k+1k）。主会话一份 + worker 一份 ⇒ 应当正好两份 = $0.2482。
+    //   · 漏算主会话 ⇒ 0.124；把总量又当主会话量 ⇒ 0.372。两个方向都有人看着。
     const { orch } = makeOrch(realishModel([HEAVY, REPORT]), { maxUsd: 5, pricePerMTok: 0, priceModel: "glm-5.2" });
     expect(orch.budgetEstimateUsd()).toBe(0); // 还没用量 ⇒ 真 0（不是"算不出"）
     const r = await orch.spawn({ mode: "read", task: "各花一份", model: "glm-5.2" }, { callId: "d-1" });

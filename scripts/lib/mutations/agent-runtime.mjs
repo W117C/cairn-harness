@@ -368,7 +368,7 @@ export const MUTATIONS = [
     id: "goal-window-prices-worker-at-session-tier",
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
-    desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍）",
+    desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（10 倍）",
     apply: (s) => s.replace("      if (e.agent_id === undefined) {", "      if (true) {"),
     expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不把 worker token 按会话档再折一次",
   },
