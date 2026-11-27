@@ -1,46 +1,66 @@
 {
   "date": "2026-11-27",
   "baseline": "4b3ddd3a8945a5a71f6ef5ac4a53641d78e7f52d",
-  "measuredCommit": "41c57431878e1e66a014a3a66a639ffac7defa90",
-  "scope": "worker compaction cancellation signal propagation",
+  "measuredCommit": "11a60023fdf4fb3f0ab3ead4f8c3f11ba5e452a1",
+  "scope": "worker compaction cancellation signal propagation and wait-race closure",
   "implementationCommits": [
-    "41c57431"
+    "41c57431",
+    "11a60023"
   ],
   "coverage": {
-    "redGreen": "working tree before and after the fix",
+    "redGreen": "working tree before and after each fix",
     "focusedCore": "working tree at measuredCommit",
     "fullCore": "working tree at measuredCommit",
-    "targetedMutation": "commit 41c57431 in the linked task worktree",
+    "targetedMutations": "commit 11a60023 in the linked task worktree",
     "staticGates": "working tree at measuredCommit"
   },
   "concurrency": {
     "core": "--maxWorkers=2"
   },
   "redGreen": {
-    "red": {
-      "files": 1,
-      "passed": 2,
-      "failed": 1,
-      "expectedFailure": "seenSignal was undefined; the worker abort signal did not reach the compaction summarizer",
-      "log": "worker-compaction-cancel-red.log"
+    "initialSignalFix": {
+      "red": {
+        "files": 1,
+        "passed": 2,
+        "failed": 1,
+        "expectedFailure": "seenSignal was undefined; the worker abort signal did not reach the compaction summarizer",
+        "log": "worker-compaction-cancel-red.log"
+      },
+      "green": {
+        "files": 2,
+        "passed": 28,
+        "failed": 0,
+        "skipped": 0,
+        "durationSeconds": 2.87,
+        "log": "worker-compaction-cancel-green.log"
+      }
     },
-    "green": {
-      "files": 2,
-      "passed": 28,
-      "failed": 0,
-      "skipped": 0,
-      "durationSeconds": 2.87,
-      "log": "worker-compaction-cancel-green.log"
+    "reviewRaceFixes": {
+      "red": {
+        "files": 1,
+        "passed": 3,
+        "failed": 3,
+        "expectedFailure": "cancellation during authority or emit waits did not reject promptly",
+        "log": "worker-compaction-cancel-races-red.log"
+      },
+      "green": {
+        "files": 3,
+        "passed": 44,
+        "failed": 0,
+        "skipped": 0,
+        "durationSeconds": 2.54,
+        "log": "worker-compaction-cancel-races-final-green.log"
+      }
     }
   },
   "fullCore": {
     "maxWorkers": 2,
     "files": 729,
-    "passed": 8614,
+    "passed": 8617,
     "failed": 0,
     "skipped": 0,
-    "durationSeconds": 201.13,
-    "log": "worker-compaction-cancel-full-core.log"
+    "durationSeconds": 178.8,
+    "log": "worker-compaction-cancel-races-full-core.log"
   },
   "staticGates": {
     "typecheck": "pass",
@@ -52,52 +72,70 @@
     "evidenceTypecheck": "pass",
     "compactionCheck": "assertions pass; 1 real-GLM dark case unverified because CAIRN_API_KEY is absent",
     "mutationNeedles": "pass",
-    "mutationEntries": 1719,
+    "mutationEntries": 1721,
     "mutationNeedleBlocking": 0,
     "mutationNeedleStalePointers": 0,
     "logs": [
-      "worker-compaction-cancel-typecheck.log",
-      "worker-compaction-cancel-boundary.log",
-      "worker-compaction-cancel-hygiene.log",
-      "worker-compaction-cancel-events.log",
-      "worker-compaction-cancel-session.log",
-      "worker-compaction-cancel-renderer.log",
-      "worker-compaction-cancel-evidence-typecheck.log",
-      "worker-compaction-cancel-compaction.log",
-      "worker-compaction-cancel-needles.log"
+      "worker-compaction-cancel-races-typecheck.log",
+      "worker-compaction-cancel-races-boundary.log",
+      "worker-compaction-cancel-races-hygiene.log",
+      "worker-compaction-cancel-races-events.log",
+      "worker-compaction-cancel-races-session.log",
+      "worker-compaction-cancel-races-renderer.log",
+      "worker-compaction-cancel-races-evidence-typecheck.log",
+      "worker-compaction-cancel-races-compaction.log",
+      "worker-compaction-cancel-races-needles.log"
     ]
   },
-  "targetedMutation": {
-    "commit": "41c57431878e1e66a014a3a66a639ffac7defa90",
-    "killed": 1,
+  "targetedMutations": {
+    "commit": "11a60023",
+    "killed": 3,
     "survived": 0,
-    "judgeSpawns": 2,
+    "judgeSpawns": 6,
     "badSelectors": 0,
     "ids": [
-      "worker-compaction-signal-dropped"
+      "worker-compaction-signal-dropped",
+      "worker-compaction-authority-wait-not-cancellable",
+      "worker-compaction-emit-wait-not-cancellable"
     ],
     "exit": 0,
-    "log": "worker-compaction-cancel-mutation.log"
+    "log": "worker-compaction-cancel-races-mutation.log"
   },
   "mutationAttempts": [
     {
-      "exit": 2,
-      "log": "worker-compaction-cancel-mutation-wrapper-error.log",
-      "resolution": "The package wrapper selects the main checkout HEAD and rejected the extra -- argument; reran the same guard-protected script directly in the linked task worktree at 41c57431."
-    },
-    {
-      "commit": "41c57431878e1e66a014a3a66a639ffac7defa90",
+      "commit": "41c57431",
       "killed": 1,
       "survived": 0,
       "exit": 0,
       "log": "worker-compaction-cancel-mutation.log"
+    },
+    {
+      "exit": 2,
+      "log": "worker-compaction-cancel-mutation-wrapper-error.log",
+      "resolution": "The package wrapper selects the main checkout HEAD and rejected the extra -- argument; reran the same guard-protected script directly in the linked task worktree."
+    },
+    {
+      "commit": "11a60023",
+      "killed": 3,
+      "survived": 0,
+      "exit": 0,
+      "log": "worker-compaction-cancel-races-mutation.log"
     }
   ],
+  "review": {
+    "initialFindings": [
+      "Cancellation during memory-authority waits could delay rejection and later invoke summarizer or compaction/usage side effects.",
+      "Cancellation during compaction emit could be followed by usage or model-call effects; tests did not independently prove prompt rejection."
+    ],
+    "resolutionCommit": "11a60023",
+    "fix": "Added abort-racing around authority and emit waits, cancellation checkpoints before every side effect, and three blocked-wait regressions.",
+    "reReview": "no remaining findings"
+  },
   "notRun": [
     "desktop suite",
     "full pnpm gates",
     "head-cert-check",
-    "full 1719-anchor mutate-verify",
+    "full 1721-anchor mutate-verify",
     "e2e",
     "real GLM compaction dark case (CAIRN_API_KEY absent)"
   ],
