@@ -93,15 +93,15 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
       artifacts: spentUsd === undefined ? {} : { spent_usd: spentUsd },
     } as AgentEvent);
 
-  // 100k in + 1k out：flash $0.0124 / standard $0.1241 / strong $0.1241（官方 5.2/5.3 同价）。
+  // 100k in + 1k out：flash $0.0124 / standard/strong $0.1241（官方 5.2/5.3 同价）。
   // 回执里的 0.0202 是测试写死的入账值，不要求等于实际价——这一组量的是「回执 vs 会话档」的分离。
   const FLASH_WORKER = [spawned("w1", "glm-5.3-flash"), workerUse("w1", 100_000, 1_000), done("w1", 0.0202)];
 
-  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808", () => {
-    const r = goalWindowSpend(FLASH_WORKER, "glm-5.2-pro");
+  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不把 worker token 按会话档再折一次", () => {
+    const r = goalWindowSpend(FLASH_WORKER, "glm-5.3");
     expect(r.spentUsd).not.toBeNull();
     expect(r.spentUsd).toBeCloseTo(0.0202, 6);
-    expect(r.spentUsd).not.toBeCloseTo(0.808, 6); // 旧算法（全部 token × 会话档）会读成这个
+    expect(r.spentUsd).not.toBeCloseTo(0.1241067 + 0.0202, 6);
     expect(r.unbookedWorkers).toBe(0);
   });
 
@@ -166,6 +166,8 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     } as AgentEvent;
     expect(goalWindowSpend([active, done("w1", 0.08), restarted], "glm-5.2").spentUsd).toBeCloseTo(0.25, 6);
     expect(goalWindowSpend([active, done("w1", 0.08), restarted, done("w1", 0.12)], "glm-5.2").spentUsd).toBeCloseTo(0.12, 6);
+    const legacyRestarted = { type: "agent_status", agent_id: "w1", status: "running" } as AgentEvent;
+    expect(goalWindowSpend([spawned("w1"), done("w1", 0.08), legacyRestarted, done("w1")], "glm-5.2").spentUsd).toBe(0);
   });
 
   it("算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null", () => {

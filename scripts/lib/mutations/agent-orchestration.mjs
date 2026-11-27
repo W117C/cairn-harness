@@ -210,7 +210,7 @@ export const MUTATIONS = [
     test: "tests/session-spend-ruler.test.ts",
     desc: "worker 终态回收不释放美元预留 ⇒ 实际花费已入账，保底份额却永久占住后续准入",
     apply: (s) => s.replace("    this.deps.releaseWorkerReservation(w.agentId);", "    // reservation leak"),
-    expectFail: "spawn 落流携带美元预留；worker 终态后承诺读数回落到实际花费",
+    expectFail: "worker 终态回收释放美元预留",
   },
   {
     id: "spawn-reservation-not-logged",
@@ -249,7 +249,9 @@ export const MUTATIONS = [
     src: "src/agent/worker-merge.ts",
     test: "tests/merge-review-restart-cancel.test.ts",
     desc: "终态收尾窗口仍允许评审重启 ⇒ 旧 run 的 finally 会释放新 run 的预留与取消监听",
-    apply: (s) => s.replaceAll("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n", ""),
+    apply: (s) => s
+      .replace("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n    const content =", "    const content =")
+      .replace("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n    if (w.finished) {", "    if (w.finished) {"),
     expectFail: "终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留",
   },
   {

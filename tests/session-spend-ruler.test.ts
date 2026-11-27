@@ -17,6 +17,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, type AgentEvent } from "../src/events";
 import { Orchestrator } from "../src/agent/orchestrator";
 import { BudgetCascadeBandit } from "../src/agent/orchestrator-budget";
+import type { WorkerHandle } from "../src/agent/orchestrator-types";
+import { WorkerFinish } from "../src/agent/worker-finish";
+import type { WorkerMergeReview } from "../src/agent/worker-merge";
 import { bucketsSpendUsd, priceForModel, spentUsdFor } from "../src/agent/orchestrator-join";
 import type { ModelOutput } from "../src/providers";
 import type { WorkerModel } from "../src/agent/worker-model";
@@ -35,11 +38,13 @@ afterEach(async () => {
 });
 
 /** 真付钱那条路的剧本：与 scriptedWorkerModel 同形，但**不带 scripted 自述标** ⇒ 有价。 */
-function realishModel(script: ModelOutput[]): WorkerModel {
+function realishModel(script: ModelOutput[], usageName?: string): WorkerModel {
   let cursor = 0;
-  return async function* () {
+  const model: WorkerModel = async function* () {
     while (cursor < script.length) yield script[cursor++] as ModelOutput;
   };
+  if (usageName !== undefined) model.usageName = usageName;
+  return model;
 }
 
 function makeOrch(model: WorkerModel, budget: { maxUsd: number; pricePerMTok: number; priceModel: string }, failSpawnEmit = false, failToolCallId?: string): {
@@ -87,13 +92,13 @@ describe("会话美元闸按每桶真实档位计价", () => {
   });
 
   it("反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦", async () => {
-    // 会话档=strong（贵），worker 实际跑 flash（便宜 40 倍）。上限 $0.5：真价 $0.0202 ⇒ 不该拦。
-    const { orch } = makeOrch(realishModel([HEAVY, REPORT]), { maxUsd: 0.5, pricePerMTok: 0, priceModel: "glm-5.3" });
+    // 会话档=strong（贵），worker 实际跑 flash（便宜 10 倍）。上限 $0.05：真价 $0.0124 ⇒ 不该拦。
+    const { orch } = makeOrch(realishModel([HEAVY, REPORT], "glm-5.3-flash"), { maxUsd: 0.05, pricePerMTok: 0, priceModel: "glm-5.3" });
     const first = await orch.spawn({ mode: "read", task: "轻活", model: "glm-5.3-flash" }, { callId: "c-1" });
     expect(first.ok, first.output).toBe(true);
     await settle(orch);
     const second = await orch.spawn({ mode: "read", task: "再来一条轻活", model: "glm-5.3-flash" }, { callId: "c-2" });
-    expect(second.ok, "worker 跑的是便宜档 ⇒ 不该被会话那一档的贵价顶死").toBe(true);
+    expect(second.ok, second.output).toBe(true);
     await settle(orch);
   });
 
@@ -118,6 +123,36 @@ describe("会话美元闸按每桶真实档位计价", () => {
     expect(orch.budgetCommittedUsd()).toBeGreaterThanOrEqual(1.25);
     await settle(orch);
     expect(orch.budgetCommittedUsd()).toBeCloseTo(orch.budgetEstimateUsd(), 6);
+  });
+
+  it("worker 终态回收释放美元预留", () => {
+    const released: string[] = [];
+    const finish = new WorkerFinish({
+      emit: async () => {},
+      workspace: work,
+      rootSignal: new AbortController().signal,
+      safeMode: "off",
+      pendingApprovals: new Map(),
+      diffVersions: new Map(),
+      wmr: {} as WorkerMergeReview,
+      rewardBandit: async () => {},
+      subagentHook: async () => "",
+      resolveTerminalWaiters: () => {},
+      resolveDependents: () => {},
+      notifyIdleIfIdle: () => {},
+      dropAgentOwner: () => {},
+      dropApprovalOwner: () => {},
+      hasMergeOwner: () => false,
+      releaseWorkerReservation: (agentId) => released.push(agentId),
+    });
+    const worker = {
+      agentId: "worker-release",
+      mode: "read",
+      events: [],
+      onRootAbort: undefined,
+    } as unknown as WorkerHandle;
+    finish.releaseWorkerMemory(worker);
+    expect(released).toEqual(["worker-release"]);
   });
 
   it("spawn 事件落流失败 ⇒ 回滚并释放美元预留", async () => {
