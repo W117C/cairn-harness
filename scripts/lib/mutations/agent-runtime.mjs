@@ -1604,6 +1604,28 @@ export const MUTATIONS = [
   /* ── 第 225 页（#40）：六道「执行前就拦下」的硬闸各留一格结构证人。
    *    四支钉的是四种坏法：删一行（两处的头与尾）、条件反过来、枚举与实跑漂移。 ── */
   {
+    id: "loop-hook-engine-exception-not-witnessed",
+    src: "src/agent/loop.ts",
+    test: "tests/tool-block-witness.test.ts",
+    desc: "普通工具 PreToolUse 引擎抛错时仍落 tool_result，但结构归因被写错 ⇒ 读者无法把这次失败与权限门/工具自身失败区分",
+    apply: (s) => s.replace(
+      'output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n              blockedBy: "hook",',
+      'output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n              blockedBy: "permission",',
+    ),
+    expectFail: "PreToolUse 钩子引擎故障：fail-closed 且带 blockedBy",
+  },
+  {
+    id: "loop-verify-hook-engine-exception-not-witnessed",
+    src: "src/agent/loop.ts",
+    test: "tests/tool-block-witness.test.ts",
+    desc: "verify 的 PreToolUse 引擎抛错时结构归因被写错 ⇒ 验证调用看起来像被权限门拦下，审计面无法识别真正的 hook 故障",
+    apply: (s) => s.replace(
+      'output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n                blockedBy: "hook",',
+      'output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n                blockedBy: "permission",',
+    ),
+    expectFail: "PreToolUse(verify) 钩子引擎故障：验证命令不得执行且带 blockedBy",
+  },
+  {
     id: "loop-block-permission-reason-dropped",
     src: "src/agent/loop.ts",
     test: "tests/tool-block-witness.test.ts",
@@ -1963,8 +1985,8 @@ export const MUTATIONS = [
     test: "tests/worker-memory-principal.test.ts",
     desc: "PreToolUse prompt hook 的身份撤销被折成普通引擎故障，工具继续执行",
     apply: (s) => s.replace(
-      '          } catch (err) {\n            if (err instanceof MemoryIdentityError) throw err;\n            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）',
-      '          } catch (err) {\n            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）',
+      '          } catch (err) {\n            if (err instanceof MemoryIdentityError) throw err;\n            await events.append({',
+      '          } catch (err) {\n            await events.append({',
     ),
     expectFail: "does not run a tool after its PreToolUse prompt hook loses authority",
   },

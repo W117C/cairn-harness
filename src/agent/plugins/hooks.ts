@@ -198,7 +198,7 @@ export function matcherFieldOf(event: HookEventName, payload: HookPayload): stri
 
 
 export interface HookRunResult {
-  /** 任何 handler 以 exit 2 或 deny 决策阻断。 */
+  /** 任何 handler 以 exit 2 或 deny 决策阻断；PreToolUse 的策略故障也 fail-closed。 */
   blocked: boolean;
   blockReason?: string;
   /** stdout JSON 决策合并：deny > ask > allow；缺省 undefined（未表态 → 走原有权限管线）。 */
@@ -795,6 +795,13 @@ export class HookEngine {
   /** 触发一轮 hook（同事件多 handler 并行，Promise.all）。 */
   async run(event: HookEventName, payload: HookPayload): Promise<HookRunResult> {
     const result: HookRunResult = { blocked: false, additionalContext: "", errors: [], overflowFiles: [], droppedContextHandlers: [], ran: 0, skipped: 0 };
+    const policyFailure = (reason: string): void => {
+      result.errors.push(reason);
+      if (event === "PreToolUse") {
+        result.blocked = true;
+        if (result.blockReason === undefined) result.blockReason = reason;
+      }
+    };
     const handlers = this.handlersFor(event, payload);
     if (handlers.length === 0) return result; // 空注册表 = 零行为（既有门字节不变的根基）
 
@@ -808,7 +815,7 @@ export class HookEngine {
       const denied = this.gateHook(h);
       if (denied) {
         result.skipped++;
-        result.errors.push("hook 拒跑（插件 " + h.plugin + "）：" + denied);
+        policyFailure("hook 拒跑（插件 " + h.plugin + "）：" + denied);
         continue;
       }
       plan.push({ h, timeoutSec: this.timeoutSecFor(event, h) });
@@ -839,7 +846,7 @@ export class HookEngine {
       if (out.killed) {
         // 命令档是被 SIGKILL 强杀的；http/mcp 没有进程可杀，是请求被中止——两件事不能说成一件。
         const killWord = out.wording === undefined ? "强杀" : "中止";
-        result.errors.push(transportLabel + " 超时被" + killWord + "（插件 " + h.plugin + "，" + event + "）");
+        policyFailure(transportLabel + " 超时被" + killWord + "（插件 " + h.plugin + "，" + event + "）");
         continue;
       }
       if (out.code === 2) {
@@ -849,10 +856,10 @@ export class HookEngine {
         continue;
       }
       if (out.code !== 0) {
-        result.errors.push(out.wording === undefined
-          ? "hook 非零退出 " + String(out.code) + "（插件 " + h.plugin + "，非阻塞）" +
+        policyFailure(out.wording === undefined
+          ? "hook 非零退出 " + String(out.code) + "（插件 " + h.plugin + "）" +
             (out.error !== undefined && out.error !== "" ? "：起进程失败 " + out.error.slice(0, 200) : "")
-          : transportLabel + " 未被受理（插件 " + h.plugin + "，" + event + "，非阻塞）" +
+          : transportLabel + " 未被受理（插件 " + h.plugin + "，" + event + "）" +
             (out.error !== undefined && out.error !== "" ? "：" + out.error.slice(0, 200) : ""));
         continue;
       }

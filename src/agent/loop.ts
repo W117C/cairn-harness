@@ -743,7 +743,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               }
             } catch (err) {
               if (err instanceof MemoryIdentityError) throw err;
-              console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
+              await events.append({
+                type: "tool_result",
+                callId: output.id,
+                ok: false,
+                output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+                blockedBy: "hook",
+              });
+              return "continue";
             }
           }
           if (opts.signal?.aborted) {
@@ -793,8 +800,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             }
           } catch (err) {
             if (err instanceof MemoryIdentityError) throw err;
-            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
-            console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+              blockedBy: "hook",
+            });
+            return "continue";
           }
         }
 
