@@ -77,7 +77,7 @@ export function createWorkerProvider(opts: {
     }
     let projected: ContextMessage[] = projector.finalize();
     if (opts.compaction) {
-      const compacted = await maybeCompactWorkerEvents(opts.compaction, events, projected, factor, opts.system, assertCurrent);
+      const compacted = await maybeCompactWorkerEvents(opts.compaction, events, projected, factor, opts.system, assertCurrent, opts.signal);
       if (compacted) {
         // 压缩事件已推入同一份 events：它改写排除集与摘要注入位，旧折叠器即刻作废。
         projector = createContextProjector(opts.readEvents());
@@ -105,6 +105,7 @@ async function maybeCompactWorkerEvents(
   factor: number,
   system: GlmMessage[],
   assertCurrent: () => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const systemChars = system.reduce((n, m) => n + (m.content?.length ?? 0), 0);
   const overhead = { systemChars, toolSchemaChars: c.toolsSchemaChars };
@@ -123,6 +124,7 @@ async function maybeCompactWorkerEvents(
     ...(decision.trigger !== "overflow" && summarizer ? { summarizer } : {}),
     config: c.config,
     overhead,
+    ...(signal ? { signal } : {}),
   });
   await assertCurrent();
   if (!outcome.ok) return false; // 压缩失败不阻断 worker（下一轮重判；overflow 兜底仍在）

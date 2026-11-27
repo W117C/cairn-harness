@@ -857,6 +857,15 @@ export const MUTATIONS = [
     apply: (s) => s.replace("      const sk = opts.skillDenial?.(output.name);", '      const sk = output.name === "verify" ? null : opts.skillDenial?.(output.name);'),
     expectFail: "活闸排在 verify 系统门之前：被摘掉的 verify 不能靠「系统门优先」绕过",
   },
+  // ---- worker 压缩取消：模型信号与摘要调用必须同源 ----
+  {
+    id: "worker-compaction-signal-dropped",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "worker 压缩不接收取消信号 ⇒ 摘要请求在 cancel 后继续，压缩与 usage 副作用仍落流，模型调用也可能继续",
+    apply: (s) => s.replace("    ...(signal ? { signal } : {}),\n", ""),
+    expectFail: "worker 压缩摘要收到取消信号，取消后不落压缩、usage 或模型调用",
+  },
   // ---- §9.5 PreCompact 生产端（任务 #40：手动/阈值自动/超窗三条压缩路径的唯一必经点）----
   {
     id: "precompact-producer-abolished",
