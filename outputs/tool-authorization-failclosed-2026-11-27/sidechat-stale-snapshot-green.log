@@ -1,0 +1,10 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop[39m
+
+ [32m✓[39m tests/sidechat-pane-index.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 15:31:33
+[2m   Duration [22m 95ms[2m (import 68%, tests 15%, transform 10%, worker 7%)[22m
+

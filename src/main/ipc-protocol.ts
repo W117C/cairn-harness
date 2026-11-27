@@ -177,8 +177,9 @@ export type { SearchProvider } from "../tools/web-search";
  *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
  *  v80 = IM 通道（飞书 / 邮件 / 企业微信 / 微信）的连接、审批与消息后端面。
  *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
- *  v82 = 团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）。 */
-export const IPC_PROTOCOL_VERSION = 82;
+ *  v82 = 团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）。
+ *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。 */
+export const IPC_PROTOCOL_VERSION = 83;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -1007,6 +1008,8 @@ export interface AgentApi {
    *  旁路档案、提问、清单三处必须与父会话同根，否则换项目会读到另一个项目的旁路内容。 */
   sidechatCreate(parentSessionId: string, name?: string, workspace?: string): Promise<{ id: string }>;
   sidechatAsk(sidechatId: string, message: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }>;
+  /** 取消一条 sidechat 的在途回答；workspace 与提问同一口径，按归属根寻址。 */
+  sidechatCancel(sidechatId: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   /** /promote：把 sidechat 结论提升进主会话（渲染为主会话一条 user_message + origin）。 */
   sidechatPromote(req: {
     sidechatId: string;

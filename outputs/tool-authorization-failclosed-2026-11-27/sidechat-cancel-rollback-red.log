@@ -1,0 +1,36 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/sidechat-append-cancel.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 83[2mms[22m[39m
+   [31m❯[39m sidechat append cancellation [2m(3)[22m
+     [32m✓[39m 压缩落盘挂起时取消立即拒绝，不等文件写入结束[32m 10[2mms[22m[39m
+     [32m✓[39m assistant 落盘挂起时取消立即拒绝，且不推送迟到输出[32m 4[2mms[22m[39m
+[31m     [31m×[31m 取消后写入排空前不放行同一 sidechat 的第二次提问[39m[32m 68[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/sidechat-append-cancel.test.ts[2m > [22msidechat append cancellation[2m > [22m取消后写入排空前不放行同一 sidechat 的第二次提问
+[31m[1mAssertionError[22m: expected true to be false // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+[36m [2m❯[22m tests/sidechat-append-cancel.test.ts:[2m208:8[22m[39m
+    [90m206|[39m     await vi.waitFor(() => expect(sidechatWriteDrain(eventsPath)).toBe…
+    [90m207|[39m     expect((await replay(eventsPath)).some((event) => event.type === "…
+    [90m208|[39m       .toBe(false);
+    [90m   |[39m        [31m^[39m
+    [90m209|[39m     await vi.waitFor(async () => {
+    [90m210|[39m       const retry = await handleSidechatAsk(sidechatId, "after drain",…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 15:28:37
+[2m   Duration [22m 355ms[2m (import 36%, transform 35%, tests 29%, worker 1%)[22m
+

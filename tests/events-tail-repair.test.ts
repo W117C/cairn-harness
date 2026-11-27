@@ -3,6 +3,7 @@
 // **拼成一条坏行**，新事件静默不可见。修复在新开句柄时做（跨进程续写的唯一入口）。
 // 三条边界各钉一条：尾修好且响亮 / 中间坏行**不许**被这条修碰（重放仍要抛）/ 正常追加零打扰。
 import { mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,13 @@ afterEach(async () => {
 
 const EV = (n: number): AgentEvent => ({ type: "user_message", content: `第 ${n} 条` }) as AgentEvent;
 const line = (n: number): string => JSON.stringify({ type: "user_message", content: `第 ${n} 条`, ts: n });
+
+async function fileHandlePrototype(): Promise<FileHandle> {
+  const handle = await open(path, "r+");
+  const prototype = Object.getPrototypeOf(handle) as FileHandle;
+  await handle.close();
+  return prototype;
+}
 
 describe("repairPartialTail：硬杀后的续写", () => {
   it("半写尾行被裁掉并响亮告警；下一条事件独立成行，重放读得到（不修的话它会被拼成坏行而消失）", async () => {
@@ -166,6 +174,86 @@ describe("repairPartialTail：硬杀后的续写", () => {
     // 而修好之后（裁到 0）同一个现场是打得开的：两侧对照，证明尺量的是那条分界。
     writeFileSync(path, line(1) + "\n", "utf8");
     await expect(replay(path)).resolves.toHaveLength(1);
+  });
+
+  it("取消发生在尾修复之后：补出的换行和完整尾事件都必须保留", async () => {
+    const completeTail = line(2);
+    writeFileSync(path, line(1) + "\n" + completeTail, "utf8");
+    const controller = new AbortController();
+    const prototype = await fileHandlePrototype();
+    const originalWrite = prototype.write;
+    const writeSpy = vi.spyOn(prototype, "write").mockImplementation((async function (
+      this: FileHandle, ...args: unknown[]
+    ) {
+      const result = await (originalWrite as (...values: unknown[]) => Promise<{ bytesWritten: number }>).apply(this, args);
+      if (args[0] === "\n") controller.abort();
+      return result;
+    }) as typeof prototype.write);
+    try {
+      await expect(createEventLog(path).append(EV(3), { signal: controller.signal })).rejects.toThrow();
+      expect(readFileSync(path, "utf8")).toBe(line(1) + "\n" + completeTail + "\n");
+      expect((await replay(path)).map((event) => (event as { content: string }).content)).toEqual(["第 1 条", "第 2 条"]);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("取消发生在事件写入之后：只回滚本次追加，不退回尾修复前", async () => {
+    writeFileSync(path, line(1) + "\n" + line(2), "utf8");
+    const log = createEventLog(path);
+    await log.append(EV(0));
+    const repaired = readFileSync(path, "utf8");
+    const controller = new AbortController();
+    const prototype = await fileHandlePrototype();
+    const originalWrite = prototype.write;
+    const writeSpy = vi.spyOn(prototype, "write").mockImplementation((async function (
+      this: FileHandle, ...args: unknown[]
+    ) {
+      const result = await (originalWrite as (...values: unknown[]) => Promise<{ bytesWritten: number }>).apply(this, args);
+      controller.abort();
+      return result;
+    }) as typeof prototype.write);
+    try {
+      await expect(log.append(EV(3), { signal: controller.signal })).rejects.toThrow();
+      expect(readFileSync(path, "utf8")).toBe(repaired);
+      expect((await replay(path)).map((event) => (event as { content: string }).content)).toEqual(["第 1 条", "第 2 条", "第 0 条"]);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("取消回滚与同路径后续追加串行，不能把后一条事件一起截掉", async () => {
+    writeFileSync(path, line(1) + "\n", "utf8");
+    const log = createEventLog(path);
+    await log.append(EV(0));
+    const controller = new AbortController();
+    const prototype = await fileHandlePrototype();
+    const originalWrite = prototype.write;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => {
+      vi.spyOn(prototype, "write").mockImplementation((async function (
+        this: FileHandle, ...args: unknown[]
+      ) {
+        const result = await (originalWrite as (...values: unknown[]) => Promise<{ bytesWritten: number }>).apply(this, args);
+        controller.abort();
+        resolve();
+        await gate;
+        return result;
+      }) as typeof prototype.write);
+    });
+    try {
+      const cancelled = log.append(EV(2), { signal: controller.signal });
+      const following = log.append(EV(3));
+      await entered;
+      release();
+      await expect(cancelled).rejects.toThrow();
+      await following;
+      expect((await replay(path)).map((event) => (event as { content: string }).content)).toEqual(["第 1 条", "第 0 条", "第 3 条"]);
+    } finally {
+      release();
+      vi.restoreAllMocks();
+    }
   });
 
   it("空文件 / 新建文件：无告警、正常写入", async () => {

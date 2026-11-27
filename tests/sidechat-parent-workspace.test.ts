@@ -12,8 +12,10 @@ import { initSettingsStore } from "../src/main/settings-handlers";
 import {
   handleSidechatAsk, handleSidechatCreate, handleSidechatPromote, handleSidechatState, setSidechatHandlerDeps,
 } from "../src/main/sidechat-handlers";
+import * as sidechatHandlers from "../src/main/sidechat-handlers";
 import { setRunWorkspace } from "../src/main/runner-workspace";
-import { scriptedSidechatModel } from "../src/agent/sidechat";
+import { scriptedSidechatModel, type SidechatModel } from "../src/agent/sidechat";
+import type { ProviderCall } from "../src/providers";
 import type { GlmMessage } from "../src/providers/glm";
 
 let dir: string;
@@ -21,6 +23,29 @@ let wsA: string;
 let wsB: string;
 
 const sessionsRoot = (ws: string) => join(ws, ".agent", "sessions");
+
+type SidechatCancel = (
+  sidechatId: string,
+  over?: { parentSessionId?: string; sessionsRoot?: string },
+) => Promise<{ ok: boolean; error?: string }>;
+
+function cancelSidechat(...args: Parameters<SidechatCancel>): ReturnType<SidechatCancel> {
+  const fn = (sidechatHandlers as unknown as { handleSidechatCancel?: SidechatCancel }).handleSidechatCancel;
+  if (fn === undefined) throw new Error("handleSidechatCancel missing");
+  return fn(...args);
+}
+
+async function outcomeWithin(pending: Promise<unknown>, ms = 500): Promise<"resolved" | "rejected" | "timeout"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      pending.then(() => "resolved" as const, () => "rejected" as const),
+      new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), ms); }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(process.env.PI_SCRATCH_DIR ?? tmpdir(), "sidechat-parent-ws-"));
@@ -114,5 +139,134 @@ describe("sidechat 的父会话工作区", () => {
     expect(text).toContain("B-CONTENT");
     expect(text).not.toContain("A-CONTENT");
     expect(text).toContain("父会话在 B");
+  });
+
+  it("取消按 sidechat 归属根寻址，不跨工作区误停", async () => {
+    const { id } = await handleSidechatCreate("parent-b");
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const model: SidechatModel = async function* (_messages, _tools, call?: ProviderCall) {
+      started();
+      await Promise.race([
+        blocked,
+        new Promise<void>((resolve) => call?.signal?.addEventListener("abort", () => resolve(), { once: true })),
+      ]);
+      call?.signal?.throwIfAborted();
+      yield { type: "assistant_message", content: "迟到回答" } as const;
+    };
+    const ask = handleSidechatAsk(id, "在途问题", { parentSessionId: "parent-b", model });
+    try {
+      await entered;
+      const wrongRoot = await cancelSidechat(id, { parentSessionId: "parent-b", sessionsRoot: sessionsRoot(wsA) });
+      expect(wrongRoot.ok).toBe(false);
+      const cancelled = await cancelSidechat(id, { parentSessionId: "parent-b" });
+      expect(cancelled.ok).toBe(true);
+      const verdict = await outcomeWithin(ask);
+      expect(verdict).toBe("resolved");
+      const result = await ask;
+      expect(result.ok).toBe(false);
+      expect((await cancelSidechat(id, { parentSessionId: "parent-b" })).ok).toBe(false);
+    } finally {
+      release();
+      await ask.catch(() => {});
+    }
+  });
+
+  it("提问启动解析根时取消也立即命中，不等模型进入", async () => {
+    const { id } = await handleSidechatCreate("parent-b");
+    let releaseRoot!: () => void;
+    let rootEntered!: () => void;
+    const rootGate = new Promise<void>((resolve) => { releaseRoot = resolve; });
+    const entered = new Promise<void>((resolve) => { rootEntered = resolve; });
+    setSessionRootResolver(async () => {
+      rootEntered();
+      await rootGate;
+      return sessionsRoot(wsB);
+    });
+    let modelCalls = 0;
+    const model: SidechatModel = async function* () {
+      modelCalls += 1;
+      yield { type: "assistant_message", content: "不该开始" } as const;
+    };
+    const ask = handleSidechatAsk(id, "立即停止", { parentSessionId: "parent-b", model });
+    const cancel = cancelSidechat(id, { parentSessionId: "parent-b" });
+    try {
+      await entered;
+      expect(await outcomeWithin(cancel, 200)).toBe("resolved");
+      releaseRoot();
+      expect((await ask).ok).toBe(false);
+      expect(modelCalls).toBe(0);
+    } finally {
+      releaseRoot();
+      await Promise.all([ask.catch(() => {}), cancel.catch(() => {})]);
+    }
+  });
+
+  it("父会话归属未知时取消拒绝回落单例根", async () => {
+    const { id } = await handleSidechatCreate("parent", undefined, sessionsRoot(wsA));
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const model: SidechatModel = async function* (_messages, _tools, call?: ProviderCall) {
+      started();
+      await Promise.race([
+        blocked,
+        new Promise<void>((resolve) => call?.signal?.addEventListener("abort", () => resolve(), { once: true })),
+      ]);
+      call?.signal?.throwIfAborted();
+      yield { type: "assistant_message", content: "迟到回答" } as const;
+    };
+    const ask = handleSidechatAsk(id, "单例根在途", { parentSessionId: "", model });
+    try {
+      await entered;
+      const unknownParent = await cancelSidechat(id, { parentSessionId: "missing-parent" });
+      expect(unknownParent.ok).toBe(false);
+      expect(await outcomeWithin(ask, 50)).toBe("timeout");
+      expect((await cancelSidechat(id, { parentSessionId: "" })).ok).toBe(true);
+      await ask;
+    } finally {
+      release();
+      await ask.catch(() => {});
+    }
+  });
+
+  it("同一 sidechat 在途时拒绝第二次提问，取消后恢复可问", async () => {
+    const { id } = await handleSidechatCreate("parent-b");
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const model: SidechatModel = async function* (_messages, _tools, call?: ProviderCall) {
+      started();
+      await Promise.race([
+        blocked,
+        new Promise<void>((resolve) => call?.signal?.addEventListener("abort", () => resolve(), { once: true })),
+      ]);
+      call?.signal?.throwIfAborted();
+      yield { type: "assistant_message", content: "迟到回答" } as const;
+    };
+    const first = handleSidechatAsk(id, "第一个问题", { parentSessionId: "parent-b", model });
+    try {
+      await entered;
+      const second = await handleSidechatAsk(id, "第二个问题", {
+        parentSessionId: "parent-b",
+        model: scriptedSidechatModel([{ type: "assistant_message", content: "第二个回答" }]),
+      });
+      expect(second.ok).toBe(false);
+      expect(second.error).toContain("正在回答");
+      expect((await cancelSidechat(id, { parentSessionId: "parent-b" })).ok).toBe(true);
+      await first;
+      const after = await handleSidechatAsk(id, "取消后的问题", {
+        parentSessionId: "parent-b",
+        model: scriptedSidechatModel([{ type: "assistant_message", content: "恢复回答" }]),
+      });
+      expect(after.ok, after.error).toBe(true);
+    } finally {
+      release();
+      await first.catch(() => {});
+    }
   });
 });

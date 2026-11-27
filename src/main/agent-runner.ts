@@ -2403,7 +2403,7 @@ export {
   compactSessionLog, resolveSafeMode, runSecurityReportHook, shouldRunSecurityReport,
 } from "./compact-and-report";
 export {
-  handleSidechatAsk, handleSidechatCreate, handleSidechatPromote, handleSidechatState,
+  handleSidechatAsk, handleSidechatCancel, handleSidechatCreate, handleSidechatPromote, handleSidechatState,
 } from "./sidechat-handlers";
 export { handleGoalSet } from "./goal-handlers";
 export {

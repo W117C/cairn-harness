@@ -80,7 +80,8 @@ describe("通道名表完整性", () => {
     // v67：＋teamSecretGrants / teamSecretGrant；v68：＋teamSecretRequest；v70：＋teamGroupStream。
     // v80：＋imList / imAdd / imUpdate / imRemove / imPair / imUnpair / imRetry（IM 通道七件）。
     // v81：＋imLoginStart / imLoginWait（微信扫码登录两段）⇒ 186。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(186);
+    // v83：＋sidechatCancel（按归属根取消在途旁路回答）⇒ 187。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(187);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -195,6 +196,7 @@ describe("通道名表完整性", () => {
       "pluginUserConfigSet",
       "sidechatCreate",
       "sidechatAsk",
+      "sidechatCancel",
       "sidechatPromote",
       "sidechatState",
       "cardAction",

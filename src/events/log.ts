@@ -3,7 +3,7 @@
 // 住 ./types.ts。2026-10-17 从 index.ts 拆出（前 770 行是纯协议面，两张脸不再互相扰动行号）。公开面 = ./index.ts。
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { mkdir, open, readFile, type FileHandle } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { KNOWN_TYPES, type AgentEvent, type AssistantDeltaEvent } from "./types";
 import { redactEventForLog } from "./redact";
 
@@ -21,6 +21,18 @@ interface CachedHandle {
 const logHandles = new Map<string, CachedHandle>();
 /** 按 path 串行化句柄解析（照抄 replayChain 写法）：并发 append 在 await 间隙不得各开一次句柄。 */
 const logHandleChain = new Map<string, Promise<FileHandle>>();
+const logAppendChain = new Map<string, Promise<void>>();
+
+function serializeAppend(path: string, operation: () => Promise<void>): Promise<void> {
+  const key = resolve(path);
+  const previous = logAppendChain.get(key);
+  const job = (previous === undefined ? Promise.resolve() : previous.catch(() => undefined)).then(operation);
+  const tail = job.then(() => undefined, () => undefined);
+  logAppendChain.set(key, tail);
+  return job.finally(() => {
+    if (logAppendChain.get(key) === tail) logAppendChain.delete(key);
+  });
+}
 
 /** Uncertain tails beyond this limit must remain untouched. */
 const TAIL_SCAN_CAP = 64 << 20;
@@ -193,9 +205,13 @@ export async function resolveHandle(path: string, isRecord: (value: unknown) => 
   }
 }
 
+export interface EventAppendOptions {
+  signal?: AbortSignal;
+}
+
 export interface EventLog {
   /** 追加一个事件到日志末尾；只追加，永不改写已有内容。 */
-  append(event: AgentEvent): Promise<void>;
+  append(event: AgentEvent, options?: EventAppendOptions): Promise<void>;
   /** A1：关闭本实例常驻句柄（可选）。退出路径由 closeAllEventLogs 统一收；单实例可显式回收。 */
   close?(): Promise<void>;
 }
@@ -209,8 +225,11 @@ export function createEventLog(path: string): EventLog {
   // 会话 path 会把主 run 的句柄挤出缓存并 close。
   let cur: FileHandle | null = null;
   return {
-    async append(event) {
-      if (!event || typeof event.type !== "string" || !Object.hasOwn(KNOWN_TYPES, event.type)) {
+    async append(event, options) {
+      options?.signal?.throwIfAborted();
+      return serializeAppend(path, async () => {
+        options?.signal?.throwIfAborted();
+        if (!event || typeof event.type !== "string" || !Object.hasOwn(KNOWN_TYPES, event.type)) {
         throw new Error(`未知事件类型: ${JSON.stringify((event as { type?: unknown })?.type)}`);
       }
       // A8（审查）：轻量 payload 校验——{"type":"tool_result"} 缺 output 会一路流进
@@ -242,7 +261,19 @@ export function createEventLog(path: string): EventLog {
       // 写进盘；② 安全扫描面失明（扫描读的是已脱敏的事件，密钥模式一条都不命中）。
       // 现在：内存流是**原件**（扫描面要真内容），**写进盘的那一份**是脱敏副本。
       // 盖戳仍在**原件**上（上面那行）⇒ live 与盘同式那条老不变量不破。
-      await cur.write(JSON.stringify(redactEventForLog(event)) + "\n");
+      // 回滚基线必须取在尾修复之后；取在 append 前会把刚补回来的完整尾事件一起截掉。
+      const checkpoint = (await cur.stat()).size;
+      options?.signal?.throwIfAborted();
+      try {
+        await cur.write(JSON.stringify(redactEventForLog(event)) + "\n");
+      } finally {
+        if (options?.signal?.aborted) {
+          const current = await cur.stat();
+          if (current.size > checkpoint) await cur.truncate(checkpoint);
+        }
+      }
+      options?.signal?.throwIfAborted();
+      });
     },
     async close() {
       // 关闭本实例对应 path 的缓存句柄（仅当缓存中仍是本实例解析的那个）。不在 append 后自动关闭。

@@ -60,6 +60,7 @@ import {
   handleScheduleSnapshot,
   handleScheduleUpsert,
   handleSidechatAsk,
+  handleSidechatCancel,
   handleSidechatCreate,
   handleSidechatPromote,
   handleSidechatState,
@@ -1568,6 +1569,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sidechatAsk: async (sidechatId, message, parentSessionId, workspace) => {
     const root = await explicitSessionsRoot(workspace);
     return handleSidechatAsk(sidechatId as string, message as string, {
+      parentSessionId: parentSessionId as string | undefined,
+      ...(root !== undefined ? { sessionsRoot: root } : {}),
+    });
+  },
+  sidechatCancel: async (sidechatId, parentSessionId, workspace) => {
+    const root = await explicitSessionsRoot(workspace);
+    return handleSidechatCancel(sidechatId as string, {
       parentSessionId: parentSessionId as string | undefined,
       ...(root !== undefined ? { sessionsRoot: root } : {}),
     });

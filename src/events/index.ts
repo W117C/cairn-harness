@@ -27,7 +27,7 @@ export type {
   AgentEvent,
 } from "./types";
 export { AGENT_PERMISSION_MODES, HARNESS_HOLD_PROSE_TOKEN, HARNESS_HOLD_REASONS, isNumericCompaction, isReferencedCompaction, numericCompactionIds, numericCompactionOffset, TOOL_BLOCK_REASONS, isEnvVerifyCause } from "./types";
-export type { AuthorizationReplaySnapshot, EventLog, ForkResult } from "./log";
+export type { AuthorizationReplaySnapshot, EventAppendOptions, EventLog, ForkResult } from "./log";
 export {
   closeAllEventLogs, createEventLog, forkSession, hasEventLogHandle, invalidateEventLogHandle,
   isEventRecord, mergeAssistantDeltas, readEventsStrict, replay, replayForAuthorization, replayIncremental, resolveHandle, validateEventsStrict,
