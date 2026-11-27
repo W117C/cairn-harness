@@ -866,6 +866,22 @@ export const MUTATIONS = [
     apply: (s) => s.replace("    ...(signal ? { signal } : {}),\n", ""),
     expectFail: "worker 压缩摘要收到取消信号，取消后不落压缩、usage 或模型调用",
   },
+  {
+    id: "worker-compaction-authority-wait-not-cancellable",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "身份复核等待不与取消竞速 ⇒ cancel 后仍卡在 authority，摘要或压缩侧副作用在释放等待后继续",
+    apply: (s) => s.replace("        await awaitWorkerOperation(opts.memoryAuthority.assertCurrent(memoryPrincipal), opts.signal);", "        await opts.memoryAuthority.assertCurrent(memoryPrincipal);"),
+    expectFail: "身份复核挂起时取消立即拒绝，且不调用摘要或模型",
+  },
+  {
+    id: "worker-compaction-emit-wait-not-cancellable",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "压缩落流等待不与取消竞速 ⇒ cancel 后仍卡在 emit，释放后 usage 与模型调用继续",
+    apply: (s) => s.replace("  await awaitWorkerOperation(c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent), signal);", "  await c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent);"),
+    expectFail: "压缩落流挂起时取消不落 usage 或模型调用",
+  },
   // ---- §9.5 PreCompact 生产端（任务 #40：手动/阈值自动/超窗三条压缩路径的唯一必经点）----
   {
     id: "precompact-producer-abolished",

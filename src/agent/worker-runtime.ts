@@ -32,6 +32,30 @@ export interface WorkerCompactionRuntime {
   onUsage: (u: { inputTokens: number; outputTokens: number }) => void;
 }
 
+function throwIfWorkerCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new WorkerCancelled();
+}
+
+async function awaitWorkerOperation<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return operation;
+  if (signal.aborted) {
+    void operation.catch(() => {});
+    throw new WorkerCancelled();
+  }
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new WorkerCancelled());
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const result = await Promise.race([operation, aborted]);
+    throwIfWorkerCancelled(signal);
+    return result;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export function createWorkerProvider(opts: {
   readEvents: () => AgentEvent[];
   system: GlmMessage[];
@@ -62,8 +86,10 @@ export function createWorkerProvider(opts: {
     if (opts.signal?.aborted) throw new WorkerCancelled();
     const assertCurrent = async (): Promise<void> => {
       if (opts.memoryAuthority !== undefined && memoryPrincipal !== undefined) {
-        await opts.memoryAuthority.assertCurrent(memoryPrincipal);
+        throwIfWorkerCancelled(opts.signal);
+        await awaitWorkerOperation(opts.memoryAuthority.assertCurrent(memoryPrincipal), opts.signal);
       }
+      throwIfWorkerCancelled(opts.signal);
     };
     const events = opts.readEvents();
     await assertCurrent();
@@ -115,6 +141,7 @@ async function maybeCompactWorkerEvents(
   const summarize = c.summarizer;
   const summarizer = summarize === undefined ? undefined : async (input: Parameters<Summarizer>[0]) => {
     await assertCurrent();
+    throwIfWorkerCancelled(signal);
     return summarize(input);
   };
   const outcome = await runCompaction({
@@ -127,21 +154,26 @@ async function maybeCompactWorkerEvents(
     ...(signal ? { signal } : {}),
   });
   await assertCurrent();
+  throwIfWorkerCancelled(signal);
   if (!outcome.ok) return false; // 压缩失败不阻断 worker（下一轮重判；overflow 兜底仍在）
   // worker 内存态推入**不带 agent_id** 的压缩事件（worker 投影生效，keep_first=task+context 由
   // system 块结构性保障）；落主流时才加 agent_id 归因（主投影按 agent_id 跳过 worker 压缩事件，
   // 其 compressed_event_ids 是 worker 内存态序号，对主流照搬会错误摘除主事件——context.isWorkerCompaction）。
   events.push(outcome.event);
-  await c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent);
+  await awaitWorkerOperation(c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent), signal);
+  throwIfWorkerCancelled(signal);
   if (outcome.event.usage) {
     await assertCurrent();
+    throwIfWorkerCancelled(signal);
     c.onUsage(outcome.event.usage);
-    await c.onCompaction({
+    throwIfWorkerCancelled(signal);
+    await awaitWorkerOperation(c.onCompaction({
       type: "usage",
       inputTokens: outcome.event.usage.inputTokens,
       outputTokens: outcome.event.usage.outputTokens,
       agent_id: c.agentId,
-    } as AgentEvent);
+    } as AgentEvent), signal);
+    throwIfWorkerCancelled(signal);
   }
   return true;
 }
