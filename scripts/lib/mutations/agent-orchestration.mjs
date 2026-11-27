@@ -249,7 +249,7 @@ export const MUTATIONS = [
     src: "src/agent/worker-merge.ts",
     test: "tests/merge-review-restart-cancel.test.ts",
     desc: "终态收尾窗口仍允许评审重启 ⇒ 旧 run 的 finally 会释放新 run 的预留与取消监听",
-    apply: (s) => s.replace("    if (w.finished && !w.closed) {", "    if (false) {"),
+    apply: (s) => s.replaceAll("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n", ""),
     expectFail: "终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留",
   },
   {
