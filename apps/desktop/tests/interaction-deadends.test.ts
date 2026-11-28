@@ -13,7 +13,6 @@ const workbenchView = readRendererFile("panes/WorkbenchView.tsx")
   + readRendererFile("panes/WorkbenchSidebarHost.tsx");
 const workbenchSidebar = readRendererFile("panes/WorkbenchSidebar.tsx");
 const composer = read("../src/renderer/components/Composer.tsx");
-const picker = read("../src/renderer/components/ModelPicker.tsx");
 const sidebar = read("../src/renderer/components/Sidebar.tsx");
 const stream = read("../src/renderer/components/Stream.tsx");
 const css = read("../src/renderer/styles.css");
@@ -74,12 +73,12 @@ describe("⌘⇧E 的落点（不再与 ⌘⇧I 完全同路）", () => {
 
   it("菜单层：⌘⇧I 直落模型面聚焦搜索，⌘⇧E 直落思考面聚焦当前档（2026-11-04 DeepSeek 两级面板）", () => {
     // 打开落点由面板初值决定：effort 优先，未选模型（演示）直落模型面，其余 = root 面。
-    expect(picker).toContain('props.initialFocus === "effort" ? "effort"');
-    expect(picker).toContain('props.initialFocus === "model" || props.value === null ? "model"');
+    expect(app).toContain('props.initialFocus === "effort" ? "effort"');
+    expect(app).toContain('props.initialFocus === "model" || props.value === null ? "model"');
     // 模型面聚焦搜索（⌘⇧I）；思考面聚焦当前档那一行（⌘⇧E）。
-    expect(picker).toContain("searchRef.current?.focus({ preventScroll: true });");
-    expect(picker).toContain(".focus({ preventScroll: true })");
-    expect(picker).toContain('.scrollIntoView({ block: "nearest" });');
+    expect(app).toContain("searchRef.current?.focus({ preventScroll: true });");
+    expect(app).toContain(".focus({ preventScroll: true })");
+    expect(app).toContain('.scrollIntoView({ block: "nearest" });');
   });
 });
 

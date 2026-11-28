@@ -353,7 +353,7 @@ export const STR = {
     searchAria: "搜索模型",
     searchPlaceholder: "搜索模型或 provider…",
     noMatch: "没有匹配「{q}」的模型",
-    noModels: "当前目录里没有可选模型 —— 去设置里接一家自己的",
+    noModels: "当前目录里没有可选模型，请先到设置接入。",
     manage: "管理模型",
     effortLabel: "思考强度",
     runningNote: "运行中：模型档位锁定；思考程度可调（下一轮派活生效）。",

@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { PermissionConfirm, PermissionMenu } from "../src/renderer/components/PermissionMenu";
-import { ModelMenu } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import type { PermissionMode } from "../../../src/main/ipc-protocol";
 
 const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
@@ -124,10 +124,10 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
   });
 });
 
-describe("批 5：模型弹层（DeepSeek 两级面板：选中=尾随✓不铺色 / 未声明收成 info 行）", () => {
-  it("选中行不铺品牌色底，勾是主色细勾（DeepSeek：✓ 就是选中的记号）", () => {
+describe("批 5：模型弹层（DeepSeek 两级面板：选中=中性浅底+尾随✓ / 未声明收成 info 行）", () => {
+  it("选中行只铺中性浅底，勾是主色细勾（不铺品牌色）", () => {
     // token 是 HSL 三元组——必须 hsl() 包裹（裸用 var() 是无效值：真机曾读回透明背景，判卷哨兵补上精确形态）
-    expect(block(menuCss, '.mp-pop [role="option"][aria-selected="true"]')).toContain("background: transparent");
+    expect(block(menuCss, '.mp-pop [role="option"][aria-selected="true"]')).toContain("background: hsl(var(--bg-100))");
     expect(block(menuCss, '.mp-pop [role="option"] .check')).toContain("background: transparent");
     expect(block(menuCss, '.mp-pop [role="option"] .check')).toContain("color: hsl(var(--text-000))");
   });

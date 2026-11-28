@@ -513,7 +513,6 @@
   --t-word-arrive: 420ms;
   --t-genbar-sweep: 1.1s var(--ease-in-out);  /* 生成中细条跑马灯（genbar-sweep） */
   --t-think-expand: 200ms;                    /* 思考体展开（纯时长：还要给 visibility 延迟位） */
-  --t-think-glow: 2.8s var(--ease-in-out);    /* 推理氛围光呼吸（open-claude-ui ReasoningAmbientGlow） */
   --t-live-shimmer: 4s var(--ease-linear);   /* 活动信号流光（zcode gradient-flow 同档：扫一半、歇一半） */
   --t-spin: 1s var(--ease-linear);             /* 转圈（spin） */
   --t-spin-slow: 1.1s var(--ease-linear);      /* 转圈·慢档（会话行状态图标 s-spin） */

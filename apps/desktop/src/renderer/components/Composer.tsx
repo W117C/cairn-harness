@@ -15,7 +15,7 @@
 //    项目外目录=提示（不自动加为项目，避免误触）；
 //  · 发送钮 title「发送（⏎）」、停止钮 title「停止（⌘.）」；⌘. 在本组件 keydown 通道挂通（统一表在 P3-3）。
 // 文案全出处 STR（本文件零裸中文）；副作用全在 App（send/cancel/setSettings/compact）。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../toast";
 import { relInWorkspace } from "../workspace-rel";
 import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
@@ -23,7 +23,11 @@ import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
 import { ArrowUp, Clock, FileText, Folder, Plus, Square } from "lucide-react";
 import { classifyDrop } from "../sessions-view";
-import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
+import { ModelPicker } from "./ModelPicker";
+// 思考档位词表是首屏要的东西（芯片上的档位标签），但它原先住在 ModelPicker 里——
+// 静态 import 会把整个 28KB 的 ModelPicker 拖回首屏 ⇒ 词表拆到独立模块
+// （components/thinking-levels.ts，事实源仍是一份）。
+import { THINKING_LEVELS } from "./thinking-levels";
 import { UsageMeter } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
 import { mentionBreadcrumb, parseMentionQuery, replaceMentionToken } from "../mention";
@@ -656,6 +660,8 @@ export function Composer(props: {
       <div
         ref={cardRef}
         className="composer-card"
+        data-cds="ChatComposerDock"
+        data-cds-part="composer-card"
         data-composer-card="true"
         data-phase={props.activeId === null ? "hero" : "conversation"}
         data-disabled={disabled ? "true" : "false"}
@@ -790,7 +796,7 @@ export function Composer(props: {
             ))}
           </div>
         )}
-        <div className="row2">
+        <div className="row2" data-cds="ChatComposerEditor">
           <div className="composer-text-stack">
           {slashCmd !== null && (
             <div className="composer-mirror" aria-hidden="true">
@@ -964,7 +970,7 @@ export function Composer(props: {
             <div className="suggest-note" role="status">{suggestNote}</div>
           )}
         </div>
-        <div className="row3">
+        <div className="row3" data-cds="ChatComposerChin">
           {/* ＋附件（RunRequest.attachments）：四入口零路径手输——上传文件…/添加文件夹…/粘贴截图（⌘V）/引用最近文件。 */}
           <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
             <button
@@ -1032,6 +1038,7 @@ export function Composer(props: {
           />
           {/* 用量环（v3-lite .ring：环心带上下文百分数；环钉在发送/中断钮左侧——原型 .bar 列序
               模型芯片弹性、ctxRing 与 send 贴右。「模型选择器旁」§3.5 语义随同一控件行保持）。 */}
+          <Suspense fallback={null}>
           <UsageMeter
             usage={props.usage}
             steps={props.steps}
@@ -1041,6 +1048,7 @@ export function Composer(props: {
             onOpenChange={setMeterOpen}
             onCompact={props.onCompact}
           />
+          </Suspense>
           {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
           {showQueueButton(props.running, canSend) && (
             <button

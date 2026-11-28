@@ -13,7 +13,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelMenu, ModelPicker, reconcileThinkingLevel } from "../src/renderer/components/ModelPicker";
+import { ModelPicker, reconcileThinkingLevel } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
 import { readAppSurface } from "./helpers/app-surface";
 
@@ -132,9 +133,10 @@ describe("芯片显示的是**当前档**（既有契约：显示的 = 发出去
         onChange={() => undefined}
       />,
     );
-    // 显示层不许偷换：芯片上写「· 思考 high」＝用户设的那一档＝真正发出去的那一档。
-    // 归位由**状态更新**完成（下面的 effect / pick 两条路径），不是显示层换字。
-    expect(html).toContain("· 思考 high");
+    // 模型名与思考强度分层呈现，但思考强度仍必须是用户当前档（显示层不许偷换）。
+    expect(html).toContain('class="mp-model-name"');
+    expect(html).toContain('class="mp-effort"');
+    expect(html).toContain("思考 high");
   });
 });
 

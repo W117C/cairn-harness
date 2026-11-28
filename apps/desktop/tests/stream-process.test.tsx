@@ -45,6 +45,21 @@ describe("消息过程摘要的真实状态", () => {
     expect(html).toContain('aria-expanded="false"');
   });
 
+  it("失败工具默认收起，只显示一行人话原因，原始输出留到展开态", () => {
+    const html = renderToStaticMarkup(<Stream rows={[tool({ ok: false, output: "Permission denied: src/example.ts" })]} view="normal" streaming={false} />);
+    expect(html).toContain('class="tool-row-notice">read_file 调用失败');
+    expect(html).not.toContain('class="tool-row-notice">Permission denied: src/example.ts');
+  });
+
+  it("思考与工具步骤使用统一的 TurnStatusStep 语义", () => {
+    const think = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先检查接口。" running={false} view="normal" />);
+    expect(think).toContain('data-cds="TurnStatusStep"');
+    expect(think).toContain('data-process-kind="thinking"');
+    const toolHtml = renderToStaticMarkup(<Stream rows={[tool({ ok: true })]} view="normal" streaming={false} />);
+    expect(toolHtml).toContain('data-cds="TurnStatusStep"');
+    expect(toolHtml).toContain('data-process-kind="tool"');
+  });
+
   it("详情提供原始输入、输出和思考的复制入口，保留输出文本转义", () => {
     const html = renderToStaticMarkup(<Stream rows={[
       tool({ ok: true, args: '{"path":"src/example.ts"}', output: "<script>literal</script>" }),
@@ -199,11 +214,10 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (text: string, selector: RegExp): string => text.match(selector)?.[0] ?? "";
 
-  it("运行光场不再用品牌橙：浅色主题下那层陶土橙会染成粉红/肉色，思考块看着像报错", () => {
-    const glow = rule(css, /\.row\.think\[data-running="true"\]::before\s*\{[^}]*\}/s);
-    expect(glow).not.toBe("");
-    expect(glow).not.toContain("--accent-brand");
-    expect(glow).toContain("hsl(var(--text-000) / 6%)");
+  it("思考块不再铺氛围光，运行状态由标题流光与加载标表达", () => {
+    expect(css).not.toContain('.row.think[data-running="true"]::before');
+    expect(css).not.toContain("think-glow-breathe");
+    expect(processCss).toMatch(/\.row\.think\[data-running="true"\] \.think-label\s*\{[^}]*live-shimmer-flow/s);
   });
 
   it("正文比 secondary 深一档：primary 的 86%，两处 color 声明同口径（改一处漏一处会漂）", () => {

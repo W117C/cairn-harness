@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ModelMenu, modelMenuLayout } from "../src/renderer/components/ModelPicker";
+import { modelMenuLayout } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 
 describe("模型弹层的空间与键盘语义", () => {
   it("靠近窗口顶部时向下开，保留标题栏和窗口边距", () => {

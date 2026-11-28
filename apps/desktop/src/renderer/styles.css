@@ -831,13 +831,11 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   transition: background var(--t-instant), color var(--t-instant);
 }
 .tool-head:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-200)); }
-/* 工具类型字形（2026-10-31，R1）：状态字形之后、工具名之前，先认得出在跑什么。 */
-.tool-kind { display: inline-flex; flex: none; color: hsl(var(--text-400)); }
 /* 状态签（2026-10-31）：非完成态给一枚可扫读的 pill；完成态只留灰勾，不占一行文字。 */
 .tool-status {
   display: inline-flex; align-items: center; flex: none;
-  padding: 0 6px; border: 1px solid var(--hairline); border-radius: var(--radius-pill);
-  color: hsl(var(--text-400)); font-size: var(--fs-caption-2xs); line-height: 1.55;
+  padding: 0; border: 0;
+  color: hsl(var(--text-400)); font-size: var(--fs-caption-xs); line-height: 1.55;
 }
 .row.tool[data-tool-status="pending"] .tool-status { color: hsl(var(--accent-brand-ink)); border-color: hsl(var(--accent-brand-ink) / 35%); }
 .row.tool[data-tool-status="failed"] .tool-status { color: hsl(var(--color-risk-ink)); border-color: hsl(var(--color-risk) / 40%); }
@@ -875,43 +873,6 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    右缘吃与助手正文同一条 fluid stop（2026-11-01 第 862 页）：长hand 写在简写之后，
    带 `data-running` 的那一路在 stream-process.css 里同步。 */
 .row.think { position: relative; margin: 2px 0; margin-right: var(--cds-assistant-message-text-stop); padding: 3px 5px 3px 0; border-radius: var(--radius-sm); cursor: pointer; }
-/* 推理氛围光（2026-10-31，移植自 open-claude-ui `ReasoningAmbientGlow`）。
-   只取光场物理：运行中的思考行背后一层陶土径向光，2.8s 呼吸；不换 Cairn 逐格加载标，
-   也不改 Normal 档默认折叠的既有裁决。光层不接指针，内容层压在它上面。
-   基础规则留一枚 opacity:0 的光层（不 anim）：运行中升到 1，停转经 --t-med 淡出——
-   此前 running 声明只在 data-running 下存在，收束那一刻光、字、计时同帧硬切。 */
-.row.think::before {
-  content: "";
-  position: absolute;
-  inset: -3px -6px;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: var(--radius-md);
-  opacity: 0;
-  transition: opacity var(--t-med);
-}
-.row.think[data-running="true"]::before {
-  content: "";
-  position: absolute;
-  inset: -3px -6px;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: var(--radius-md);
-  /* 2026-11-03 业主「颜色有问题」：原先用 --accent-brand（陶土橙）做光场，落在浅色主题上
-     是一层粉红/肉色晕染，思考内容看着像一条被标红的错误。光场改为中性墨色（text-000 低透明度），
-     两种主题下都只是极淡的明暗呼吸，不再给正文染粉。 */
-  background:
-    radial-gradient(42% 120% at 10% 50%, hsl(var(--text-000) / 6%), transparent 72%),
-    radial-gradient(48% 110% at 62% 45%, hsl(var(--text-000) / 3.5%), transparent 78%);
-  filter: blur(7px);
-  opacity: 1;
-  animation: think-glow-breathe var(--t-think-glow) infinite;
-}
-.row.think > * { position: relative; z-index: 1; }
-@keyframes think-glow-breathe {
-  0%, 100% { opacity: .45; transform: scale(.992); }
-  50% { opacity: .9; transform: scale(1.008); }
-}
 .row.think:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .think-line { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); text-align: left; }
 .think-main { display: flex; align-items: center; gap: 6px; min-height: 22px; }
@@ -954,8 +915,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   overflow: hidden;
   /* 内层不留上下 padding：padding 会参与 0fr 轨道的 min-content，收起时仍占 8px（真机读数）。
      呼吸距离改由正文自身的 padding 承担。 */
-  padding: 0 0 0 10px;
-  border-left: 1px solid var(--hairline-strong);
+  padding: 0 0 0 12px;
+  border-left: 0;
   font-size: var(--fs-caption-md);
   line-height: 1.75;
   /* 2026-11-03 业主：思考正文原来是 secondary（浅色主题下比正文浅一大截，读起来像禁用态）。
@@ -1539,22 +1500,25 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   border-radius: var(--radius-composer-card) var(--radius-composer-card) 0 0;
   background: hsl(var(--surface-card, var(--bg-000))); box-shadow: var(--shadow-card);
   transition: border-color var(--t-instant), box-shadow var(--t-instant);
-  /* 2026-11-05 业主裁「输入框和 DeepSeek harness 一模一样」：顶距 8px、文本行高 36 起步、
-     控制行贴文本 12px、+ 钮/芯片 28px 圆、发送 34px 圆（几何对齐官方 InputBar.module.css）。 */
-  padding-top: var(--space-sm);
+  /* 输入区是阅读面里唯一的“书写表面”：16px 正文、44px 最小书写高度、12px 顶距。 */
+  padding-top: var(--space-md);
 }
-.composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 3px hsl(var(--accent-control) / 12%), var(--shadow-card); }
+.composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 2px hsl(var(--accent-control) / 10%), var(--shadow-card); }
 .composer-card[data-disabled="true"] { opacity: 0.72; }
-.row2 { position: relative; padding: var(--space-xs) var(--space-md) 0; }
+.row2 { position: relative; padding: var(--space-sm) var(--space-16) 0; }
 .row2 textarea {
   width: 100%; border: 0; outline: 0; resize: none; background: transparent;
   padding: 0; /* 显式归零（UA 默认 2px）：镜像层与首行基线对齐不靠猜 */
-  font-size: var(--fs-body-md);
+  font-size: var(--fs-body-xl);
   line-height: 1.5; color: hsl(var(--text-000));
   /* 2026-10-31（open-claude-ui ChatComposer v2）：最小 44px、最大 min(40svh, 24rem)。
      JS 自增高仍读这里 computed 的 max-height，不另写一个数。 */
   max-height: min(40svh, calc(24rem * var(--size-scale)));
-  field-sizing: content; min-height: calc(36px * var(--size-scale));
+  field-sizing: content; min-height: calc(44px * var(--size-scale));
+}
+body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
+  min-height: calc(44px * var(--size-scale));
+  font-size: var(--fs-body-xl);
 }
 .row2 textarea::placeholder { color: hsl(var(--text-200)); }
 /* 斜杠命令异色（2026-11-05 业主裁）：textarea 文字透明、镜像层上色——/cmd 品牌色、正文常规色。
@@ -1563,8 +1527,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .composer-text-stack > textarea, .composer-text-stack > .composer-mirror { grid-area: 1 / 1; }
 .composer-mirror {
   pointer-events: none; user-select: none; align-self: start;
-  margin: 0; border: 0; background: transparent; overflow: hidden;
-  font-size: var(--fs-body-md); line-height: 1.5; color: hsl(var(--text-000));
+  margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden;
+  font-size: var(--fs-body-xl); line-height: 1.5; color: hsl(var(--text-000));
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .composer-text-stack > textarea.mirrored { color: transparent; caret-color: hsl(var(--text-000)); }
@@ -1591,23 +1555,24 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* 拖放高亮（§3.1）：文件悬在卡片上时 */
 .composer-card[data-dragging="true"] { border-color: hsl(var(--text-400)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .row3 {
-  display: flex; flex-wrap: wrap; align-items: center; gap: calc(12px * var(--size-scale));
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
   justify-content: flex-end;
-  min-width: 0; min-height: calc(28px * var(--size-scale));
-  padding: 2px var(--space-sm) var(--space-sm);
+  min-width: 0; min-height: var(--h-control-lg);
+  padding: 2px var(--space-md) var(--space-md);
 }
 .spacer { flex: 1 1 0; min-width: 0; }
 .attach-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: var(--h-btn-lg); height: var(--h-btn-lg); border-radius: 50%;
+  width: var(--h-control-lg); height: var(--h-control-lg); border-radius: 50%;
   border: 1px solid transparent; color: hsl(var(--text-000));
-  background: hsl(var(--bg-200)); /* 官方 .add：selector fill 灰圆 */
+  background: transparent;
 }
-.attach-btn:hover { color: hsl(var(--text-000)); background: hsl(var(--bg-300)); }
+.attach-btn:hover { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
 .ctl {
-  display: inline-flex; align-items: center; gap: 5px; flex: none;
-  height: var(--h-btn-lg); padding: 0 var(--space-sm); border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: var(--h-control-lg); padding: 0 10px; border-radius: var(--radius-pill);
   color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium); white-space: nowrap;
+  background: transparent;
   /* 微反馈档：悬停/按下淡入（60ms），别让指针划过一排控件时闪成一串。 */
   transition: background var(--t-instant), color var(--t-instant);
 }
@@ -1623,7 +1588,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .usage-slot { position: relative; flex: none; }
 .usage-ring {
   display: grid; place-items: center; position: relative;
-  width: var(--h-btn-lg); height: var(--h-btn-lg); border-radius: 50%; color: hsl(var(--text-400));
+  width: var(--h-control-lg); height: var(--h-control-lg); border-radius: 50%; color: hsl(var(--text-400));
 }
 .usage-ring:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .usage-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -2119,16 +2084,19 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 
 /* ══ ModelPicker ══════════════════════════════════════════════════ */
 .mp { position: relative; flex: 0 1 auto; min-width: 0; }
+.mp-loading { display: block; width: 72px; height: var(--h-control-lg); border-radius: var(--radius-pill); background: hsl(var(--bg-200)); }
 .mp-trigger {
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: 6px;
   max-width: 100%;
-  height: 28px; padding: 0 var(--space-sm); border: 1px solid var(--hairline); border-radius: var(--radius-pill);
-  background: hsl(var(--bg-100));
-  color: hsl(var(--text-200)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium);
+  height: var(--h-control-lg); padding: 0 10px; border: 1px solid var(--hairline); border-radius: var(--radius-pill);
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-100)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium);
 }
-.mp-trigger:hover { background: hsl(var(--bg-200)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
+.mp-trigger:hover { background: hsl(var(--bg-100)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
 .mp-trigger[disabled] { opacity: 0.55; cursor: default; }
-.mp-trigger .mp-name { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-trigger .mp-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.mp-trigger .mp-model-name { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-trigger .mp-effort { color: hsl(var(--text-400)); font-weight: var(--fw-normal); white-space: nowrap; }
 /* 模型芯片的动效（2026-10-28 第 757 页 · 对标 Claude 的 cds-pill 族）：
    进场 = 缩放弹入（cds-pill-in: scale .8 → 1 + 淡入，overshoot 收尾）；
    **值变了** = 上冲一下再落回（cds-pill-pop: 40% 时长冲到 1.32，余下 60% 用 overshoot 落回）。
@@ -2144,10 +2112,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 @keyframes mp-name-in { from { opacity: 0; transform: scale(.8); } }
 @keyframes mp-name-pop-up { to { transform: scale(1.32); } }
 @keyframes mp-name-pop-down { 0% { transform: scale(1.32); } }
-.mp-trigger .mp-caret { color: hsl(var(--text-400)); transition: transform var(--t-fast); }
+.mp-trigger .mp-caret { display: inline-flex; color: hsl(var(--text-400)); transition: transform var(--t-fast); }
 /* 开合旋转（DeepSeek 同款）：菜单开着时尖角朝上。 */
 .mp-trigger[aria-expanded="true"] .mp-caret { transform: rotate(180deg); }
-.mp-dot { width: 5px; height: 5px; border-radius: 50%; background: hsl(var(--accent-brand)); flex: none; }
+.mp-dot { width: 6px; height: 6px; border-radius: 50%; background: hsl(var(--accent-brand)); flex: none; }
 /* ── 模型选择器两视图（v3-lite「模型选择器（含思考强度）」；业主 21.50.23 裁「太丑」重做）── */
 .mp-head {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
@@ -3482,7 +3450,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   .spark-motes { display: none; }
   .dot.running, .dot.waiting::after, .cursor { animation: none; }
   .cairn-loader path { animation: none; opacity: 1; }  /* 逐格加载标停格为全色（启动屏同款纪律） */
-  .row.think[data-running="true"]::before { animation: none; opacity: .6; transform: none; }
   .side-skeleton-row::after { animation: none; transform: translateX(100%); }
   /* P3-1 生成中细条：静态实色（不做跑马灯） */
   .gen-bar[data-running="true"] { animation: none; background: hsl(var(--accent-brand) / 40%); }
@@ -3516,7 +3483,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   animation: none;
 }
 [data-reduce-motion="true"] .cairn-loader path { animation: none; opacity: 1; }
-[data-reduce-motion="true"] .row.think[data-running="true"]::before { animation: none; opacity: .6; transform: none; }
 [data-reduce-motion="true"] .side-skeleton-row::after { animation: none; transform: translateX(100%); }
 [data-reduce-motion="true"] .gen-bar[data-running="true"] { animation: none; background: hsl(var(--accent-brand) / 40%); }
 [data-reduce-motion="true"] .change-preview { animation: none; }
@@ -4310,8 +4276,14 @@ body[data-dsh-claude-style] .md-body .md-code { background: var(--evidence-surfa
 body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000)); }
 .md-table-wrap { padding: var(--space-xs) var(--space-sm); }
 .md-table thead th { border-bottom-color: var(--evidence-border); }
-.changes-card { overflow: hidden; }
+/* 这里不许写 `.changes-card { overflow: hidden }`：悬停 diff 预览是**卡外**浮层
+   （`.change-preview` 的 bottom 是 `calc(100% + 6px)`），卡一旦裁切，预览整块消失。
+   基档（第 1996 行）已经为这条写了 `overflow: visible`，这里再写 hidden 是把它推翻——
+   2026-11-27 查到的真实回归（f6dca12d 引入）。底缘圆角改由末行自己补，见下。 */
 .changes-head { background: var(--evidence-surface); border-bottom-color: var(--evidence-border); }
+/* overflow 是 visible，末行 hover 底色会从卡的圆角处方着探出去；圆角下沉到真正的末元素。 */
+.changes-list > li:last-child .change-row,
+.changes-more { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 
 /* 暗色语义表面：只靠 2–3 档亮度与低饱和强调分层，不新增裸色值。 */
 [data-theme="dark"] .app,

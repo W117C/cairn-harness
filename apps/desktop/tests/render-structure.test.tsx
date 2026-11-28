@@ -11,7 +11,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runKey } from "../src/renderer/state/session-identity";
-import { ModelMenu, ModelPicker, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelPicker, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import { STR } from "../src/renderer/strings";
 import { keysOf } from "../src/renderer/shortcuts";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
@@ -188,8 +189,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 
   it("目录为空 ⇒ 明确说「去设置里接一家自己的」，而不是给个空菜单", () => {
     const html = render({ options: [{ registryId: null, label: "演示", provider: null }] });
-    expect(html).toContain("当前目录里没有可选模型");
-    expect(html).toContain("去设置里接一家自己的");
+    expect(html).toContain(STR.modelPicker.noModels);
+    expect(html).toContain("请先到设置接入");
   });
 
   it("模型名里的尖括号被转义成文本（是 DOM 文本，不是拼字符串）", () => {
@@ -216,6 +217,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 // 「在这个文件夹里新对话」）随 brief 明裁作废并重写本组；保留两件不变资产：折叠开关的
 // `group-toggle`/`aria-expanded` 锚、以及筛选词表/纯函数判据（数据面未变，词表词面相同）。
 import { Sidebar, SESSION_FILTERS, SESSION_FILTER_NOTE, filterSessions } from "../src/renderer/components/Sidebar";
+import { SessionFilterMenu } from "../src/renderer/components/SessionFilterMenu";
+import { AddProjectMenu } from "../src/renderer/components/AddProjectMenu";
 import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 
 // 显式标注：Sidebar 要 WorkspaceSession[]，而筛选判据还要 origin（定时任务）这一格
@@ -264,6 +267,26 @@ function sidebarHtml(over: Partial<Parameters<typeof Sidebar>[0]> = {}): string 
   return renderToStaticMarkup(<Sidebar {...props} />);
 }
 
+const filterMenuHtml = (): string => renderToStaticMarkup(
+  <SessionFilterMenu
+    filter="all"
+    filterCounts={SESSION_FILTERS.map((filter) => ({ ...filter, count: 0 }))}
+    density="comfortable"
+    onChangeFilter={() => undefined}
+    onChangeDensity={() => undefined}
+  />,
+);
+
+const addProjectMenuHtml = (): string => renderToStaticMarkup(
+  <AddProjectMenu
+    onPickDirectory={async () => null}
+    onAddProject={async () => undefined}
+    onOpenNewProjectDialog={() => undefined}
+    onCloneProject={async () => undefined}
+    activePaths={[]}
+  />,
+);
+
 describe("⑤ 会话列顶部：搜索输入行按需展开（入口在行族）＋ 筛选小工具行", () => {
   it("搜索输入行受行族「搜索」行控制，不冒称全局命令面板（ADR 0019 1:1 换钉）", () => {
     // 2026-11-20 ADR 0019 P3 首刀（官方首屏真机对照 2026-11-19）：搜索开关移到顶部行族
@@ -296,7 +319,9 @@ describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/�
     expect(html).not.toContain('class="side-brand"');
     expect(html).not.toContain('class="side-new"');
     expect(html).toContain('class="side-list-tools"');
-    expect(html).toContain('aria-label="筛选会话：全部"');
+    // 筛选菜单已按需加载：Sidebar 的 SSR 只证明接线，菜单可访问性由真组件单独判卷。
+    expect(readRendererFile("components/Sidebar.tsx")).toContain("<SessionFilterMenu");
+    expect(filterMenuHtml()).toContain('aria-label="筛选会话：全部"');
   });
 
   it("每个会话都有固定状态槽，置顶标记收进次级信息行", () => {
@@ -330,7 +355,8 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
   });
 
   it("底部「添加项目」入口在场（四入口菜单的触发钮；tooltip 指 ⌘O）", () => {
-    const html = sidebarHtml();
+    expect(readRendererFile("components/Sidebar.tsx")).toContain("<AddProjectMenu");
+    const html = addProjectMenuHtml();
     expect(html).toContain("添加项目");
     expect(html).toContain("⌘O");
   });
@@ -358,8 +384,8 @@ describe("⑤ 会话行：「临时对话」组 ＋ 空列表文案 ＋ 行 titl
 });
 
 describe("⑤ 工具行闸：每个按钮都有 title 或 aria-label（brief 第九节；P1-6 tooltip-audit 先行面）", () => {
-  it("渲染整棵侧栏：所有 <button> 都带 title= 或 aria-label=", () => {
-    const html = sidebarHtml();
+  it("渲染整棵侧栏（含按需菜单）：所有 <button> 都带 title= 或 aria-label=", () => {
+    const html = sidebarHtml() + filterMenuHtml() + addProjectMenuHtml();
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(5);
     for (const b of buttons) {
@@ -674,7 +700,8 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     const html = renderToStaticMarkup(
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} thinking="off" thinkingSupported onThinkingChange={() => undefined} />,
     );
-    expect(html).toContain("deepseek-chat · 思考 off");
+    expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 off</span>');
     // 不给 onThinkingChange（如旧消费者）就不显示思考段——触发条保持纯模型名
     const plain = renderToStaticMarkup(<ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} />);
     expect(plain).not.toContain("· 思考");
@@ -744,7 +771,8 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     // 匹配落空时 trigger 是 ""，否定断言会空过。
     expect(trigger).toContain('aria-label="模型选择"');
     expect(trigger).not.toContain("disabled");
-    expect(html).toContain("deepseek-chat · 思考 low");
+    expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 low</span>');
   });
 });
 

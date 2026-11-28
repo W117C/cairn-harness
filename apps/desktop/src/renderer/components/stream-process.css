@@ -57,11 +57,11 @@
 .toolcluster .tool-group-toggle {
   column-gap: 8px;
   row-gap: 5px;
-  min-height: 36px;
+  min-height: 32px;
   /* 左内距归零：过程带与正文挂在同一条左轨上，带里的图标要落在**轨**上，
      不许因为按钮自己的 8px 内距而缩进去一格（此前差 8px ⇒ 带与正文看着不是一条线）。
      文字跟在图标后面（像列表的 marker 那样挂在左缘），与正文里的项目符号同一读法。 */
-  padding: 5px 8px 5px 0;
+  padding: 4px 8px 4px 0;
   border-radius: var(--radius-sm);
   /* 过程轨是 16px 正文旁边的次级阅读面：12 → 13px，避免和 caption 标签混成一团。 */
   font-size: var(--fs-caption-md);
@@ -120,8 +120,10 @@
 }
 .toolcluster .tool-head {
   min-height: 32px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   gap: 8px;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-md);
   vertical-align: top;
 }
 .toolcluster .tool-head > .chev { width: 10px; }
@@ -140,13 +142,17 @@
 .toolcluster .tool-row-notice {
   margin: 0 8px 6px 42px;
   color: hsl(var(--text-200));
-  font-size: var(--fs-caption-sm);
+  font-size: var(--fs-caption-md);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .toolcluster .tool-body {
-  margin: 3px 8px 12px 34px;
+  margin: 4px 8px 10px 34px;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-100));
   animation: none;
 }
 .toolcluster .tool-payload-head {
@@ -235,13 +241,15 @@
   align-items: center;
   width: 100%;
   max-width: 100%;
-  min-height: 36px;
+  min-height: 32px;
   /* 右留位必须盖过绝对定位的复制钮（实测宽 53px + right:2px = 55px），否则摘要尾部压在钮下
      （第 1042 页截图缺陷：旧值 34px ⇒ 重叠 21px）。64px = 55px + 9px 间隙；几何判卷钉死不重叠。
      左内距归零：思考带挂在轨上，图标不缩进。 */
-  padding: 5px 64px 5px 0;
+  padding: 4px 64px 4px 0;
   gap: 8px;
   border-radius: var(--radius-sm);
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-md);
   text-align: left;
 }
 .row.think .think-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
@@ -249,7 +257,7 @@
 .row.think .think-icon {
   display: inline-flex; flex: none;
   width: 18px; height: 18px; padding: 2px;
-  background: transparent; color: hsl(var(--accent-brand-ink));
+  background: transparent; color: hsl(var(--text-400));
 }
 .row.think .think-main { flex: none; }
 .row.think .think-label { flex: none; color: hsl(var(--text-000) / 72%); white-space: nowrap; }
@@ -278,11 +286,8 @@
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
 .row.think .think-body {
   margin: 2px 8px 2px 13px;
-  padding: 0 0 0 10px;
-  /* 2026-11-01 真机：外层的这条 border-left 与 .think-body-inner 的竖线并排成两根线。
-     只保留内层那一根（内容与线的关系由 inner 的 padding 决定）。
-     2026-11-03 业主「颜色有问题」：正文由 secondary 提到 primary@86%，与 styles.css 的
-     .think-body-inner 同一口径（两处都有这条 color，改一处不改另一处就会漂）。 */
+  padding: 0 0 0 12px;
+  /* 思考正文与助手正文同墨色，只靠留白和字号分层，不再用竖线或色块强调。 */
   color: hsl(var(--text-000) / 86%);
   cursor: text;
 }
@@ -323,7 +328,7 @@
 .row.think .think-ticker-line { display: inline-block; min-width: max-content; animation: think-ticker-in var(--t-med); }
 @keyframes think-ticker-in { from { opacity: 0; transform: translateY(0.55em); } to { opacity: 1; transform: none; } }
 @keyframes live-shimmer-flow { 0% { background-position: 100% 0; } 50% { background-position: 0 0; } 100% { background-position: 0 0; } }
-.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-caption-md); line-height: 1.75; }
+.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-body-md); line-height: 1.7; }
 .row.think .think-text .md-body > :first-child { margin-top: 0; }
 .row.think .think-text .md-body > :last-child { margin-bottom: 0; }
 
@@ -382,8 +387,9 @@
 }
 .process-fold-toggle {
   display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: 32px;
   /* 左内距归零：带里的图标落在**轨**上（同工具簇的口径），不许缩进去一格。 */
-  padding: 5px 8px 5px 0; border-radius: var(--radius-sm);
+  padding: 4px 8px 4px 0; border-radius: var(--radius-sm);
   color: hsl(var(--text-300)); font-size: var(--fs-caption-md); text-align: left;
 }
 .process-fold-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }

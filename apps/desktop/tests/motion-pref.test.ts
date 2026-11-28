@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
 import { MOTION_ATTR, appMotionReduced, motionPrefOf } from "../src/renderer/state/motion-pref";
 import { readAppSurface } from "./helpers/app-surface";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8")
+  + "\n" + readFileSync(fileURLToPath(new URL("../src/renderer/components/stream-process.css", import.meta.url)), "utf8");
 
 describe("减弱动效偏好（对标 Claude 的 data-reduce-motion 根属性）", () => {
   it("① 决策是纯函数：强制减弱 ⇒ 减弱；跟系统 ⇒ 听系统的", () => {
@@ -121,9 +122,11 @@ describe("应用内减弱动效与系统偏好同语义（整域中和 + 可读�
       [`${APP} .gen-bar[data-running="true"]`, ["animation: none", "hsl(var(--accent-brand) / 40%)"]],
       [`${APP} .dot.running`, ["animation: none"]],
       [`${APP} .dot.waiting::after`, ["animation: none"]],
-      // 2026-11-17：glyph.pending 的 svg 自旋规则已删（执行中字形 = CairnLoader 逐格点亮，
-      // 图形不转），app 内块里的对应例外随之退役——与系统块保持同一组例外。
-      [`${APP} .row.think[data-running="true"]::before`, ["animation: none", "opacity: .6", "transform: none"]],
+      // 思考标题流光停动后必须还原 flat 墨色，不能留透明字。
+      [`${APP} .row.think[data-running="true"] .think-label`, ["animation: none", "background: none", "color: hsl(var(--text-000) / 88%)"]],
+      [`${APP} .row.tool[data-state="pending"] .tsum`, ["animation: none", "background: none", "color: hsl(var(--text-200))"]],
+      [`${APP} .tool-group-toggle[data-pending="true"] .tool-group-label`, ["animation: none", "background: none", "color: hsl(var(--text-300))"]],
+      [`${APP} .row.think .think-ticker-line`, ["animation: none"]],
       [`${APP} .change-preview`, ["animation: none"]],
     ];
     for (const [sel, decls] of exceptions) {

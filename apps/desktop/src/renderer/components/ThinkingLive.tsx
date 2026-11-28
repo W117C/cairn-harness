@@ -92,6 +92,8 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
     <div
       className={"row think" + (open ? " open" : "")}
       key={`t${props.seq}`}
+      data-cds="TurnStatusStep"
+      data-process-kind="thinking"
       data-running={running}
     >
       <button type="button" className="think-toggle think-line" role="button" aria-expanded={open} aria-controls={bodyId}

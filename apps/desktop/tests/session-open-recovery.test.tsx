@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { composerLockReason } from "../src/renderer/send-queue";
 import { Composer } from "../src/renderer/components/Composer";
-import { QueueDock } from "../src/renderer/panes/QueueDock";
+import { queueDockStripProps } from "../src/renderer/panes/QueueDock";
+import { SendQueueStrip } from "../src/renderer/components/SendQueueStrip";
 
 const noop = () => undefined;
 describe("会话尚未完整读取时的写入保护", () => {
@@ -23,12 +24,12 @@ describe("会话尚未完整读取时的写入保护", () => {
     expect(textarea).toContain("会话未读取完成，请先重试");
   });
   it("读取期间缓存队列仍可见，但所有改写和派发按钮禁用", () => {
-    const html = renderToStaticMarkup(<QueueDock
-      activeId="s1" activeWorkspace="/tmp/ws"
-      queue={{ current: new Map([['["/tmp/ws","s1"]', [{ id: 1, text: "保留的排队消息", attachments: [] }]]]) }}
-      running queueLoading pendingSend={false} pendingClarify={null} pendingPlan={null}
-      setQueueFor={noop} cancelRunHeal={noop} resumeQueueFor={noop}
-    />);
+    const html = renderToStaticMarkup(<SendQueueStrip {...queueDockStripProps({
+      activeId: "s1", activeWorkspace: "/tmp/ws",
+      queue: { current: new Map([['["/tmp/ws","s1"]', [{ id: 1, text: "保留的排队消息", attachments: [] }]]]) },
+      running: true, queueLoading: true, pendingSend: false, pendingClarify: null, pendingPlan: null,
+      setQueueFor: noop, cancelRunHeal: noop, resumeQueueFor: noop,
+    })} />);
     expect(html).toContain("保留的排队消息");
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(0);

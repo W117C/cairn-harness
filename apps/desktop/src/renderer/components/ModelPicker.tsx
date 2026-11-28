@@ -3,26 +3,28 @@
 // 旧两视图（思考面 × 换模型面）作废：一屏说全——上列表、下思考段，少一次翻面。
 // 触发条 = 单芯片形态：`deepseek-chat · 思考 关 ⌄`（档词 = 关/低/中/强/最高；未声明支持不带思考段）。
 // 数据面不变（唯一事实源仍是 `getProviderInfo()`，本层不造第二份）；文案全出处 STR。
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Eye, Info, Search, Settings, SlidersHorizontal, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { ProviderInfo } from "../../../../../src/main/ipc-protocol";
-import { formatTokens } from "../derived/format-tokens";
 import { STR } from "../strings";
-import { isCompositionEnter } from "../ime";
-import { Popover, usePopoverDismiss } from "./Popover";
+import { usePopoverDismiss } from "./Popover";
+import { THINKING_LEVELS, type ThinkingLevel } from "./thinking-levels";
+// 芯片与面板共用的纯函数与类型住在共享模块（两侧都能静态 import，不互相拖 chunk）。
 import {
-  readThinkingHidden,
-  visibleThinkingLevels,
-  toggleThinkingHidden,
-  reconcileVisibleLevel,
-  writeThinkingHidden,
-} from "../state/thinking-prefs";
-import "./model-menu.css";
+  tierBadge,
+  formatCtxWindow,
+  shortModelName,
+  type ModelOption,
+} from "./model-picker-shared";
+// 外部（判卷与调用方）仍从本模块取这些类型/纯函数：路径不变，实现已搬到共享模块。
+export { tierBadge, formatCtxWindow, groupModels, shortModelName, filterModelOptions } from "./model-picker-shared";
+export type { ModelOption, ModelGroup } from "./model-picker-shared";
+// 面板（点了芯片才开）按需加载：它原本和芯片同文件，把芯片的 20KB 也拖进首屏闭包。
+const ModelMenu = lazy(() => import("./ModelMenu").then((m) => ({ default: m.ModelMenu })));
 
-/** 菜单宽度上限（与 model-menu.css 的 `max-width: min(420px, calc(100vw - 24px))` 同一把尺）。
- *  CSS 是 fit-content（240–420）：这里取**最大**宽度做右沿夹取的保守假设。取 344 会让
- *  实际 420 宽的菜单在 880 窄窗右缘溢出 76px（2026-11-05 审计抓到）。 */
-export const MODEL_MENU_WIDTH = 420;
+/** 菜单宽度上限（与 model-menu.css 的 `max-width: min(400px, calc(100vw - 24px))` 同一把尺）。
+ *  CSS 是 fit-content（320–400）：这里取**最大**宽度做右沿夹取的保守假设。 */
+export const MODEL_MENU_WIDTH = 400;
 /** 弹层与窗口边缘的最小留白（与 CSS 的 `100vw - 24px` 一致：左右各 12px）。 */
 const MODEL_MENU_GUTTER = 12;
 
@@ -38,9 +40,14 @@ export function modelMenuMaxHeight(triggerTop: number): number {
  *  （真机窄窗复现）。夹取后菜单向左让位；窗口更窄时 CSS 会把宽度收到 `100vw - 24px`，
  *  这里同步收宽度，保证算出的左沿与真实渲染宽度是同一把尺。 */
 export function modelMenuLeft(triggerLeft: number, viewportWidth: number): number {
-  const width = Math.min(MODEL_MENU_WIDTH, Math.max(0, viewportWidth - MODEL_MENU_GUTTER * 2));
+  const width = modelMenuWidth(viewportWidth);
   const maxLeft = Math.max(MODEL_MENU_GUTTER, viewportWidth - MODEL_MENU_GUTTER - width);
   return Math.min(Math.max(triggerLeft, MODEL_MENU_GUTTER), maxLeft);
+}
+
+/** 菜单实际可用宽度：同时受视口与最近裁剪祖先约束，窄主区不能再按 100vw 撑开。 */
+export function modelMenuWidth(containerWidth: number): number {
+  return Math.max(0, Math.min(MODEL_MENU_WIDTH, containerWidth - MODEL_MENU_GUTTER * 2));
 }
 
 /** 菜单可用的横向边界：最近的横向裁剪祖先（主区 `.main` 是 `overflow-x: clip`；
@@ -72,44 +79,10 @@ export function modelMenuLayout(top: number, bottom: number, viewportHeight: num
 }
 
 /** 菜单项：registryId = null 即「演示」（run 时不透传 model，走 settings 缺省）。 */
-export interface ModelOption {
-  registryId: string | null;
-  label: string;
-  provider: string | null;
-  tier?: string;
-  ctxWindow?: number;
-  /** 识图能力（能力在菜单里可见，用户不用去猜模型名）。 */
-  vision?: boolean;
-  /** 该模型**自己声明**的思考档位（capability.thinking.values）；未声明支持 = 缺席。
-   *  对标 Codex：每个模型带自己的 supportedReasoningEfforts，菜单按**当前模型**出档，
-   *  而不是把全局四档硬塞给所有模型（此前能给不支持的档 ⇒ 请求被 provider 拒）。 */
-  thinkingLevels?: readonly string[];
-  /** 该模型的缺省思考档（capability.thinking.default）。 */
-  thinkingDefault?: string;
-}
-
 /** 档位徽标文字。**必须有文字**：只靠颜色的徽标对色觉障碍用户等于没有（规范 a11y 条）。 */
-export function tierBadge(tier: string | undefined): string {
-  switch (tier) {
-    case "cheap":
-      return STR.modelPicker.tierCheap;
-    case "standard":
-      return STR.modelPicker.tierStandard;
-    case "strong":
-      return STR.modelPicker.tierStrong;
-    default:
-      return STR.modelPicker.tierUndefined;
-  }
-}
-
 /** 上下文窗口的人话写法（第 937 页）：与用量环 / 检查器 / 时间线 / 用量页同一把尺（`formatTokens`）。
  *  这里原来自己写了一套（12000 → `12k`、1_000_000 → `1M`）⇒ 同一个窗口在模型菜单写「128k」、
  *  在用量浮层写「128.0k」。缺省仍给「—」而不是 0。 */
-export function formatCtxWindow(n: number | undefined): string {
-  if (n === undefined || !Number.isFinite(n) || n <= 0) return STR.composer.dash;
-  return formatTokens(n);
-}
-
 /** 真模型铺平（provider 分组交给菜单的分节）。
  *  多个 ProviderInfo 会重复铺同一行 ⇒ 按 spec.id 去重，顺序保持首见。
  *
@@ -137,28 +110,7 @@ export function flattenModels(infos: readonly ProviderInfo[]): ModelOption[] {
   return options;
 }
 
-export interface ModelGroup {
-  provider: string;
-  models: ModelOption[];
-}
-
 /** 按 provider 分组（保持首见顺序）。无 provider 的项（演示通道）不归组。 */
-export function groupModels(options: readonly ModelOption[]): ModelGroup[] {
-  const groups: ModelGroup[] = [];
-  const index = new Map<string, ModelGroup>();
-  for (const o of options) {
-    if (o.provider === null) continue;
-    const hit = index.get(o.provider);
-    if (hit) hit.models.push(o);
-    else {
-      const g: ModelGroup = { provider: o.provider, models: [o] };
-      index.set(o.provider, g);
-      groups.push(g);
-    }
-  }
-  return groups;
-}
-
 /** provider id → 人话标签（唯一事实源 = `ProviderInfo.providers`，主进程从注册表铺出来）。
  *  组头原先直接印 id（「custom」「agnes-ai」）——用户看到的是配置里的机器名，不是这家叫什么。
  *  没登记在册的 id 兜底回 id（不猜、不编）。 */
@@ -193,29 +145,7 @@ export function reconcileThinkingLevel(
 
 /** 菜单搜索（纯函数判卷）。子序列模糊匹配（"ds" 命中 deepseek——fuzzy finder 惯例），
  *  大小写不敏感，命中 label 或 provider；「演示」只在空查询时出现——它不是被搜的对象。 */
-export function filterModelOptions(options: readonly ModelOption[], query: string): ModelOption[] {
-  const q = query.trim().toLowerCase();
-  if (q === "") return [...options];
-  const fuzzy = (hay: string): boolean => {
-    const h = hay.toLowerCase();
-    let i = 0;
-    for (const ch of h) {
-      if (ch === q[i]) i += 1;
-      if (i === q.length) return true;
-    }
-    return false;
-  };
-  return options.filter((o) =>
-    o.provider !== null && (fuzzy(o.label) || fuzzy(o.provider)),
-  );
-}
-
 /** 触发条上的短名（规范：截断 140）。 */
-export function shortModelName(value: string | null, options: readonly ModelOption[]): string {
-  const raw = value === null ? STR.modelPicker.demo : (options.find((o) => o.registryId === value)?.label ?? value);
-  return raw.length > 140 ? `${raw.slice(0, 139)}…` : raw;
-}
-
 /** key 未配置时的置顶提示（fail-visible）。配好了就返回 null。
  *  demo 不算「未配置」—— 它按设计不需要 key（规范里单列一条）。 */
 export function pickerKeyNotice(info: ProviderInfo | null): string | null {
@@ -235,15 +165,9 @@ export function describeSelection(value: string | null, options: readonly ModelO
   return STR.modelPicker.descName.replace("{name}", hit.label) + provider + tier + ctx;
 }
 
-/** 思考档位词表（分段短词族：关/低/中/强/最高；id 即请求侧字面量，不动；文案出处 STR）。 */
-export const THINKING_LEVELS = [
-  { id: "off", short: STR.modelPicker.thinkOff, hint: STR.modelPicker.thinkOffHint },
-  { id: "low", short: STR.modelPicker.thinkLow, hint: STR.modelPicker.thinkLowHint },
-  { id: "medium", short: STR.modelPicker.thinkMedium, hint: STR.modelPicker.thinkMediumHint },
-  { id: "high", short: STR.modelPicker.thinkHigh, hint: STR.modelPicker.thinkHighHint },
-  { id: "xhigh", short: STR.modelPicker.thinkXhigh, hint: STR.modelPicker.thinkXhighHint },
-  { id: "max", short: STR.modelPicker.thinkMax, hint: STR.modelPicker.thinkMaxHint },
-] as const;
+// 思考档位词表住在独立模块（见 thinking-levels.ts 的理由：它是 Composer 首屏要的东西，
+// 不能住在按需加载的 ModelPicker 里）。这里 import 供本模块用、re-export 保持外部路径不变。
+export { THINKING_LEVELS, type ThinkingLevel };
 
 const THINKING_BY_ID = new Map<string, (typeof THINKING_LEVELS)[number]>(THINKING_LEVELS.map((level) => [level.id, level] as const));
 
@@ -315,13 +239,15 @@ export function ModelPicker(props: {
   }, [props.onOpenChange]);
   const box = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   // 菜单向上开，高度必须让出标题栏：空屏输入卡在中部，393px 菜单会顶穿窗口上沿。
   const [menuMax, setMenuMax] = useState<number | undefined>(undefined);
+  const [menuWidth, setMenuWidth] = useState<number | undefined>(undefined);
   const [menuUp, setMenuUp] = useState(true);
   // left 总会给（右沿夹取）；top 只在矮窗口的「窗口内浮层」档给，正常档仍吃 .pop.up/.down 的贴边。
   const [menuPosition, setMenuPosition] = useState<{ top?: number; left: number }>();
   useLayoutEffect(() => {
-    if (!open) { setMenuMax(undefined); return; }
+    if (!open) { setMenuMax(undefined); setMenuWidth(undefined); return; }
     const update = (): void => {
       const rect = box.current?.getBoundingClientRect();
       if (rect === undefined) return;
@@ -330,6 +256,7 @@ export function ModelPicker(props: {
       setMenuUp(layout.up);
       // 在裁剪祖先的坐标系里夹取，再换算回 `.mp` 的相对偏移。
       const bounds = menuBounds(box.current);
+      setMenuWidth(modelMenuWidth(bounds.right - bounds.left));
       const left = modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left) + bounds.left - rect.left;
       setMenuPosition(layout.viewportTop === undefined
         ? { left }
@@ -407,9 +334,11 @@ export function ModelPicker(props: {
         type="button"
         className="mp-trigger"
         ref={triggerRef}
+        data-cds="ModelSelector"
         aria-label={STR.modelPicker.triggerAria}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         title={describeSelection(props.value, options)}
         disabled={props.disabled}
         onClick={() => { props.onUserOpen?.(); setOpen(!open); }}
@@ -418,22 +347,25 @@ export function ModelPicker(props: {
             cds-pill-pop：上冲 40% 时长到 1.32，再落回，overshoot 收尾）。
             key 变了 ⇒ React 重挂 ⇒ CSS 动画重播（不必手动重置动画状态）。 */}
         <span className="mp-name" key={`mp-name-${String(props.value)}`} data-pop={everPicked.current ? "true" : "false"}>
-          {shortModelName(props.value, options)}
+          <span className="mp-model-name">{shortModelName(props.value, options)}</span>
           {/* 「· 思考 X」段只在模型真声明支持时出现——没能力的模型不带这个按键面（业主 22.01 裁）。 */}
           {props.onThinkingChange !== undefined && props.thinkingSupported === true
-            ? STR.modelPicker.thinkingChip.replace("{level}", levelLabel)
-            : ""}
+            ? <span className="mp-effort" data-cds="ModelSelectorEffort">{STR.modelPicker.thinkingChip.replace("{level}", levelLabel)}</span>
+            : null}
         </span>
         {props.sessionOverride === true && <span className="mp-dot" aria-label={STR.modelPicker.sessionDotAria} />}
         <span className="mp-caret" aria-hidden="true"><ChevronDown size={10} /></span>
       </button>
       {open && (
+        <Suspense fallback={null}>
         <ModelMenu
+          id={menuId}
           up={menuUp}
           options={options}
           providerLabels={providerLabels}
           value={props.value}
           maxHeight={menuMax}
+          availableWidth={menuWidth}
           viewportPosition={menuPosition}
           {...(props.disabled === true || props.running === true ? { running: true } : {})}
           initialFocus={props.initialFocus}
@@ -450,431 +382,8 @@ export function ModelPicker(props: {
             : {})}
           onPick={pick}
         />
+        </Suspense>
       )}
     </div>
-  );
-}
-
-/** 菜单面板：root（模型/思考强度 cell）、model（列表+搜索）、effort（档位行）。 */
-type Pane = "root" | "model" | "effort";
-
-/** 菜单本体（2026-11-04 业主裁：做成 DeepSeek 官方 harness `ui-model-selection` 一模一样的两级面板）。
- *  root = 「模型 / 思考强度」两枚 cell（label + 当前值 + 右尖括号），点进去才是各自的面板；
- *  模型面 = 搜索（>4 个模型才出现，带清除 ×）+ provider 分组（组头吸顶）+ 名称行 + 尾随 ✓；
- *  思考面 = 档位 radio 行（旧底部 Segmented 下架）。Esc / ⇧Tab 先退回 root 再关菜单；
- *  Tab 在行上 = 选中该行，在搜索框 = 接受高亮行（对标 DeepSeek MenuSelect 键位）。
- *  既有契约全保留：运行中只禁模型行；key 提示置顶 root；1–9 快选；档位自定义（收起档）；
- *  不支持思考 ⇒ 思考面空态 + 配置折叠（ADR-0009 fail-visible）；「演示」不在列表里。
- *  判卷序列见 render-structure.test.tsx / model-picker-axis.test.tsx。 */
-export function ModelMenu(props: {
-  options: readonly ModelOption[];
-  /** provider id → 人话标签（组头显示它；没登记在册的 id 兜底回 id）。 */
-  providerLabels?: ReadonlyMap<string, string>;
-  value: string | null;
-  /** 运行中：模型列表整列禁用（规范「运行中 disabled」）；**思考强度不在此列**——
-   *  v7.2 业主裁：思考档是「下一轮派活」的旋钮，跑着也能拧（只随 capability 锁）。 */
-  running?: boolean;
-  /** key 未配置时的置顶提示行（root 面板底部）；undefined / null = 不显示。 */
-  keyNotice?: string | null;
-  onPick: (registryId: string | null) => void;
-  onOpenSettings?: () => void;
-  /** 向上开时允许的最大高度（px）；undefined = 不限制（测试/旧调用）。
-   *  视觉上限照 DeepSeek 卡片 ≤360px（超出滚动；空间不足时取实际可用高度）。 */
-  maxHeight?: number;
-  /** 弹层落点（相对 `.mp`）：left 始终给（窗口右沿夹取）；top 只在矮窗口的窗口内浮层档给。 */
-  viewportPosition?: { top?: number; left?: number };
-  up?: boolean;
-  /** 当前思考档位（缺省 off）。 */
-  thinking?: string;
-  /** 当前模型**自己声明**的思考档位；给了就只出这些档（对标 Codex 的 supportedReasoningEfforts）。
-   *  不给 = 沿用全局四档（旧行为；未声明支持的模型整段禁用，见下）。 */
-  thinkingLevels?: readonly string[];
-  /** 当前模型是否**声明**支持思考档位；未声明 ⇒ 思考面出空态 + 配置折叠（ADR-0009 fail-visible）。 */
-  thinkingSupported?: boolean;
-  onThinkingChange?: (level: string) => void;
-  /** 打开落点（2026-10-18）：effort = 直落思考面（⌘⇧E）；model = 直落模型面聚焦搜索（⌘⇧I）；
-   *  缺省（点击开）= root 面板；未选模型（演示）时 root 没有可显示的值 ⇒ 直落模型面。 */
-  initialFocus?: "model" | "effort";
-  /** 请求关闭（⇧Tab 在 root / 退无可退时的 Esc 之外通道；开合真相在上层）。 */
-  onClose?: () => void;
-}): React.JSX.Element {
-  const wantEffort = props.onThinkingChange !== undefined;
-  const [pane, setPane] = useState<Pane>(() =>
-    props.initialFocus === "effort" ? "effort"
-    : props.initialFocus === "model" || props.value === null ? "model"
-    : "root",
-  );
-  const [query, setQuery] = useState("");
-  const [hl, setHl] = useState(() => {
-    // 高亮落在当前选中的那一行；选中项不在列表里（演示通道）⇒ 回到首行，不越界。
-    const ordered = groupModels(props.options).flatMap((g) => g.models);
-    return Math.max(0, ordered.findIndex((m) => m.registryId === props.value));
-  });
-  const listId = useId();
-  const listRef = useRef<HTMLDivElement>(null);
-  const effortRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const modelCellRef = useRef<HTMLButtonElement | null>(null);
-  const effortCellRef = useRef<HTMLButtonElement | null>(null);
-  // DeepSeek 规则：目录 >4 个模型才出搜索；更短的目录不需要搜。
-  const showSearch = props.options.length > 4;
-  // 第 1124 页：搜索/高亮变化不重建目录——filter/group/flat/index 都按上一层引用记忆。
-  const filtered = useMemo(() => filterModelOptions(props.options, showSearch ? query : ""), [props.options, showSearch, query]);
-  const groups = useMemo(() => groupModels(filtered), [filtered]);
-  const flat: ModelOption[] = useMemo(() => groups.flatMap((g) => g.models), [groups]);
-  // 第 1102 页：组内每行原先 indexOfModel(m) 扫全表（菜单打开时 O(n²)）；一次 Map 建索引。
-  const flatIndex = useMemo(() => new Map(flat.map((m, i) => [m, i] as const)), [flat]);
-  const indexOfModel = (m: ModelOption): number => flatIndex.get(m) ?? 0;
-  const warn = props.keyNotice !== undefined && props.keyNotice !== null;
-  const modelsDisabled = props.running === true;
-  const supported = props.thinkingSupported === true;
-  const level = props.thinking ?? "off";
-  // root 思考 cell 的当前值（档位短词；不支持时显示「不支持」注记）。
-  const levelLabel = THINKING_BY_ID.get(level)?.short ?? STR.modelPicker.thinkOff;
-  // 档位列表 = **当前模型声明的档**（对标 Codex：每个模型带自己的 supportedReasoningEfforts）。
-  // 模型没声明 ⇒ 思考面出空态（fail-visible，见下）。
-  const declared = props.thinkingLevels;
-  // 2026-10-31 · 业主「有多少档、用户可以自己定义，但默认从上游得知」：
-  // 声明表仍由上游决定（capability），用户只能收起不想看到的档（存 localStorage，见 state/thinking-prefs）。
-  const [hidden, setHidden] = useState<readonly string[]>(() => {
-    if (props.value === null) return [];
-    return readThinkingHidden()[props.value] ?? [];
-  });
-  const [editingEfforts, setEditingEfforts] = useState(false);
-  useEffect(() => {
-    setHidden(props.value === null ? [] : readThinkingHidden()[props.value] ?? []);
-    setEditingEfforts(false);
-  }, [props.value]);
-  const declaredIds = declared ?? THINKING_LEVELS.map((l) => l.id);
-  const visibleIds = visibleThinkingLevels(declaredIds, hidden);
-  const levels: readonly { id: string; short: string; hint: string }[] = (declared === undefined || declared.length === 0
-    ? THINKING_LEVELS.map((l) => l.id)
-    : declaredIds
-  ).filter((id) => visibleIds.includes(id)).map((id) => THINKING_LEVELS.find((l) => l.id === id) ?? { id, short: id, hint: "" });
-  const levelLabelOf = (id: string): string => THINKING_BY_ID.get(id)?.short ?? id;
-  const modelDefaultLevel = props.options.find((o) => o.registryId === props.value)?.thinkingDefault;
-  // 用户收起当前档 ⇒ 当场归位（显示与请求永远同一个；与换模型归位同一条契约）。
-  useEffect(() => {
-    if (!supported) return;
-    const next = reconcileVisibleLevel(level, levels.map((l) => l.id), modelDefaultLevel);
-    if (next !== level) props.onThinkingChange?.(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hidden, props.value]);
-  const commitHidden = (next: readonly string[]): void => {
-    if (props.value === null) return;
-    const map = { ...readThinkingHidden(), [props.value]: next };
-    writeThinkingHidden(map);
-    setHidden(next);
-  };
-  const optionId = (index: number): string => `${listId}-option-${index}`;
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('[data-highlighted="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [hl, query]);
-  // 面板切换后把焦点送进当前面板（对标 DeepSeek：drill 进的面板聚焦当前值那一行；
-  // root 不抢焦点——触发条保持焦点）。⌘⇧E 首帧（pane 初始即 effort）同走这里：
-  // 聚焦当前档那一行（不支持 ⇒ 聚焦面板容器）。
-  // 注：↑/↓ 只在本面板（Popover）内生效——触发条在 Popover 外，它的键盘事件到不了这里。
-  useEffect(() => {
-    if (pane === "root") return;
-    const raf = requestAnimationFrame(() => {
-      if (pane === "model") {
-        if (showSearch) { searchRef.current?.focus({ preventScroll: true }); return; }
-        const checked = listRef.current?.querySelector<HTMLButtonElement>('button[aria-selected="true"]:not(:disabled)')
-          ?? listRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
-        checked?.focus({ preventScroll: true });
-        checked?.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      const checked = effortRef.current?.querySelector<HTMLButtonElement>('button[aria-selected="true"]:not(:disabled)')
-        ?? effortRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
-      if (checked !== null && checked !== undefined) {
-        checked.focus({ preventScroll: true });
-        checked.scrollIntoView({ block: "nearest" });
-      } else {
-        effortRef.current?.focus({ preventScroll: true }); // 空态/不支持：聚焦面板容器，读屏报空态
-      }
-      // ⌘⇧E 的落点承诺：聚焦后把当前行滚进视口（真机窄窗下当前档可能在滚动区外）。
-      checked?.scrollIntoView({ block: "nearest" });
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [pane, showSearch]);
-
-  // 键位（对标 DeepSeek MenuSelect）：Esc / ⇧Tab 先退回 root 再关菜单；Tab 在行上 = 选中该行，
-  // 在搜索框 = 接受高亮行；↑/↓ 在搜索框 = 移动高亮（焦点留在搜索框），其余场合 = 行间移动焦点；
-  // 1–9 快选第 N 项（蓝本 §3.6；数字在搜索框里是输入，让路）。
-  const onMenuKeyDown = (e: React.KeyboardEvent): void => {
-    if (isCompositionEnter(e, null)) return;
-    const key = e.key;
-    const inSearch = e.target === searchRef.current;
-    // 1–9 快选（模型面；搜索框里的数字是**输入**不是选择——先让路）。
-    // 运行中锁定模型（v7.2：行 disabled + 键盘同口径，思考档行不锁）——否则鼠标被闸挡住、
-    // 键盘 1–9 照样换模型，同一扇门两把锁。
-    if (pane === "model" && !inSearch && /^[1-9]$/.test(key)) {
-      if (modelsDisabled) return;
-      const target = flat[Number(key) - 1];
-      if (target !== undefined) { e.preventDefault(); props.onPick(target.registryId); }
-      return;
-    }
-    if (key === "Enter" && inSearch) {
-      // 搜索框聚焦时的 Enter = 接受高亮行（组字态已在函数头被拦下）。运行中同样不捡模型。
-      if (modelsDisabled) return;
-      const target = flat[hl];
-      if (target !== undefined) { e.preventDefault(); props.onPick(target.registryId); }
-      return;
-    }
-    if (key === "Escape" || (key === "Tab" && e.shiftKey)) {
-      if (pane !== "root") {
-        // 先退回 root，别让 usePopoverDismiss 的文档级 Esc 把菜单整个关掉。
-        e.preventDefault();
-        e.stopPropagation();
-        back(pane);
-      } else if (key === "Tab") {
-        e.preventDefault();
-        props.onClose?.();
-      }
-      return;
-    }
-    if (key === "Tab") {
-      e.preventDefault();
-      const active = document.activeElement;
-      const onButton = active instanceof HTMLButtonElement && surfaceRef.current?.contains(active) === true && active !== searchRef.current;
-      if (onButton) { active.click(); return; }
-      if (inSearch) {
-        if (modelsDisabled) return;
-        const target = flat[hl];
-        if (target !== undefined) props.onPick(target.registryId);
-        return;
-      }
-      // 焦点在面板容器（不在任何行上，如空态 focus 落在 .mp-effort）：送进当前值那一行
-      //（root cell / 选中行 / 当前档行）。
-      const checked = surfaceRef.current?.querySelector<HTMLButtonElement>('button[aria-selected="true"]:not(:disabled)')
-        ?? surfaceRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
-      checked?.focus();
-      return;
-    }
-    if (key === "ArrowDown" || key === "ArrowUp") {
-      e.preventDefault();
-      const dir = key === "ArrowDown" ? 1 : -1;
-      if (pane === "model" && showSearch && inSearch) {
-        if (flat.length === 0) return;
-        setHl((h) => (h + dir + flat.length) % flat.length);
-        return;
-      }
-      moveFocus(dir);
-    }
-  };
-
-  /** Leave a drilled pane for the root one, handing the keyboard back to its cell. */
-  const back = (from: Exclude<Pane, "root">): void => {
-    const cell = from === "model" ? modelCellRef : effortCellRef;
-    setPane("root");
-    window.requestAnimationFrame(() => { cell.current?.focus(); });
-  };
-
-  /** 行间移动焦点（DeepSeek moveFocus：焦点在触发条时，前进进首行、后退进末行）。 */
-  const moveFocus = (offset: number): void => {
-    const items = Array.from(surfaceRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
-    if (items.length === 0) return;
-    const active = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = active === -1
-      ? (offset > 0 ? 0 : items.length - 1)
-      : (active + offset + items.length) % items.length;
-    items[next]?.focus();
-  };
-
-
-  return (
-    <Popover
-      open
-      up={props.up !== false}
-      className="mp-pop"
-      role="dialog"
-      aria-label={STR.modelPicker.menuAria}
-      onKeyDown={onMenuKeyDown}
-      style={{
-        // DeepSeek 卡片视觉上限 360px：更高的列表在内部滚动（空间不足时仍取实际可用高度）。
-        maxHeight: props.maxHeight === undefined ? undefined : Math.min(props.maxHeight, 360),
-        // top 只在窗口内浮层档出现；否则保留 .pop.up/.down 的 bottom/top 贴边。
-        ...(props.viewportPosition?.top === undefined ? {} : { top: props.viewportPosition.top, bottom: "auto" }),
-        ...(props.viewportPosition?.left === undefined ? {} : { left: props.viewportPosition.left }),
-      }}
-    >
-      {pane === "root" && (
-        <div className="mp-cells">
-          <button type="button" ref={modelCellRef} className="mp-cell" onClick={() => setPane("model")}>
-            <span className="mp-cell-label">{STR.modelPicker.menuModel}</span>
-            <span className="mp-cell-value">{shortModelName(props.value, props.options)}</span>
-            <ChevronRight size={12} aria-hidden="true" />
-          </button>
-          {wantEffort && (
-            <button type="button" ref={effortCellRef} className="mp-cell" onClick={() => setPane("effort")}>
-              <span className="mp-cell-label">{STR.modelPicker.effortLabel}</span>
-              <span className="mp-cell-value">{supported ? levelLabel : STR.modelPicker.unsupportedNote}</span>
-            </button>
-          )}
-          {warn && (
-            <button type="button" className="menu-item mp-warn" onClick={() => props.onOpenSettings?.()}>
-              <span>⚠ {props.keyNotice}</span>
-            </button>
-          )}
-          {props.onOpenSettings !== undefined && (
-            <div className="mp-foot">
-              <button type="button" className="menu-item" onClick={() => props.onOpenSettings?.()}>
-                <Settings size={12} aria-hidden="true" />
-                <span>{STR.modelPicker.manage}</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      {pane === "model" && (
-        <>
-          {showSearch && (
-            <div className="mp-search">
-              <Search size={14} aria-hidden="true" />
-              <input
-                ref={searchRef}
-                type="text"
-                role="combobox"
-                aria-expanded="true"
-                aria-autocomplete="list"
-                aria-controls={listId}
-                aria-activedescendant={flat[hl] === undefined || modelsDisabled ? undefined : optionId(hl)}
-                aria-label={STR.modelPicker.searchAria}
-                placeholder={STR.modelPicker.searchPlaceholder}
-                value={query}
-                onChange={(e) => { setQuery(e.target.value); setHl(0); }}
-              />
-              {query !== "" && (
-                <button
-                  type="button"
-                  className="mp-search-clear"
-                  aria-label={STR.modelPicker.searchClear}
-                  onClick={() => { setQuery(""); searchRef.current?.focus(); }}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )}
-          <div id={listId} className="mp-models" role="listbox" aria-label={STR.modelPicker.menuAria} ref={listRef}>
-            {groups.map((g, gi) => (
-              <div key={g.provider} className={"mp-group" + (gi > 0 ? " separated" : "")}>
-                {/* 组头显示人话标签（ProviderInfo.providers）；没登记在册就显示原 id。 */}
-                <div className="mp-group-label">{props.providerLabels?.get(g.provider) ?? g.provider}</div>
-                {g.models.map((m) => (
-                  <button
-                    key={m.registryId ?? "model"}
-                    type="button"
-                    role="option"
-                    id={optionId(indexOfModel(m))}
-                    aria-selected={m.registryId === props.value}
-                    className="menu-item"
-                    disabled={modelsDisabled}
-                    tabIndex={showSearch ? -1 : 0}
-                    data-highlighted={indexOfModel(m) === hl}
-                    title={STR.modelPicker.tierMeta.replace("{tier}", tierBadge(m.tier)).replace("{ctx}", formatCtxWindow(m.ctxWindow))}
-                    onPointerMove={() => setHl(indexOfModel(m))}
-                    onFocus={() => setHl(indexOfModel(m))}
-                    onClick={() => props.onPick(m.registryId)}
-                  >
-                    <span className="mi-name">{m.label}</span>
-                    {m.vision === true && (
-                      <span className="v-badge" title={STR.modelPicker.visionTip}>
-                        <Eye size={10} aria-hidden="true" />
-                        <span>{STR.modelPicker.visionBadge}</span>
-                      </span>
-                    )}
-                    {m.registryId === props.value && <span className="check">✓</span>}
-                  </button>
-                ))}
-              </div>
-            ))}
-            {groups.length === 0 && (
-              <div className="pop-label mp-empty" role="status">
-                {query.trim() === "" ? STR.modelPicker.noModels : STR.modelPicker.noMatch.replace("{q}", query.trim())}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-      {pane === "effort" && (
-        <div className="mp-effort" ref={effortRef} tabIndex={-1} role="listbox" aria-label={STR.modelPicker.effortAria} data-unsupported={supported ? undefined : "true"}>
-          {/* 运行中注记只在真有可调的东西时出现（未声明支持的模型不谎称「思考程度可调」）。 */}
-          {modelsDisabled && supported && <div className="menu-note">{STR.modelPicker.runningNote}</div>}
-          {supported ? (
-            <>
-              {levels.map((lv) => (
-                <button
-                  key={lv.id}
-                  type="button"
-                  role="option"
-                  data-e={lv.id}
-                  title={lv.hint}
-                  aria-selected={level === lv.id}
-                  className="menu-item"
-                  onClick={() => { props.onThinkingChange?.(lv.id); props.onClose?.(); }}
-                >
-                  <span className="mi-name">{lv.short}</span>
-                  {level === lv.id && <span className="check">✓</span>}
-                </button>
-              ))}
-              {declared !== undefined && declared.length > 1 && (
-                <div className="mp-foot">
-                  <button type="button" className="menu-item th-custom" aria-expanded={editingEfforts}
-                    onClick={() => { setEditingEfforts(!editingEfforts); }}>
-                    <SlidersHorizontal size={12} aria-hidden="true" />
-                    <span>{editingEfforts ? STR.modelPicker.effortDone : STR.modelPicker.effortCustom}</span>
-                  </button>
-                </div>
-              )}
-              {editingEfforts && (
-            <div className="th-edit" role="group" aria-label={STR.modelPicker.effortEditAria}>
-              <p className="th-edit-note">{STR.modelPicker.effortEditNote.replace("{levels}", declaredIds.filter((id) => id !== "off").join(" / ") || STR.modelPicker.effortUndeclared)}</p>
-              <div className="th-edit-list">
-                {declaredIds.filter((id) => id !== "off").map((id) => {
-                  const on = !hidden.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      className="th-edit-chip"
-                      onClick={() => { commitHidden(toggleThinkingHidden(hidden, id, declaredIds)); }}
-                    >
-                      <span className="th-edit-box" aria-hidden="true">{on ? "✓" : ""}</span>
-                      <span>{levelLabelOf(id)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="button" className="th-reset" onClick={() => { commitHidden([]); }}>
-                {STR.modelPicker.effortReset}
-              </button>
-            </div>
-              )}
-            </>
-          ) : (
-            <>
-              {/* 只有一句明说（ADR-0009：fail-visible，不谎称可调）；「这家没提供思考能力」收进折叠里，
-                  不再在它旁边摆第三句话——展开后 whyBody 把机制讲全。 */}
-              <div className="mp-empty" role="status">{STR.modelPicker.unsupportedNote}</div>
-              <details className="th-why">
-                <summary className="th-info">
-                  <Info size={12} className="th-info-ico" aria-hidden="true" />
-                  <span className="th-info-link">{STR.modelPicker.whyLink}</span>
-                </summary>
-                <div className="th-why-body">
-                  <p>{STR.modelPicker.whySummary}</p>
-                  <p>{STR.modelPicker.whyBody}</p>
-                </div>
-              </details>
-            </>
-          )}
-        </div>
-      )}
-    </Popover>
   );
 }

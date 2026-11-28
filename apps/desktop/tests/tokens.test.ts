@@ -268,7 +268,7 @@ describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 
   });
 
   it("尺寸轴落到外壳/按钮：固定行高也乘 --size-scale（不再只有 1 处菜单项吃令牌）", () => {
-    for (const name of ["--h-row", "--h-btn", "--h-btn-sm", "--h-btn-lg", "--h-btn-xs", "--h-btn-2xs", "--w-row-action", "--h-row-action", "--w-switch", "--h-switch", "--d-switch-knob", "--sw-knob-inset", "--h-send"]) {
+    for (const name of ["--h-row", "--h-btn", "--h-btn-sm", "--h-btn-lg", "--h-btn-xs", "--h-btn-2xs", "--h-control-lg", "--w-row-action", "--h-row-action", "--w-switch", "--h-switch", "--d-switch-knob", "--sw-knob-inset", "--h-send"]) {
       expect(tokens).toMatch(new RegExp(`${name}:\\s*calc\\([^)]*\\* var\\(--size-scale\\)\\)`));
     }
     expect(styles).toContain("height: var(--h-row)");
@@ -276,9 +276,9 @@ describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 
     expect(styles).toContain("width: var(--h-btn-lg); height: var(--h-btn-lg)");
     expect(styles).toContain("width: var(--h-btn-2xs); height: var(--h-btn-2xs)");
     expect(styles).toContain("width: var(--h-row-action); height: var(--h-row-action)");
-    // 批 112：composer 的左「＋」、模型/权限芯片、上下文环也吃同一档
+    // composer 的左「＋」、模型/权限芯片、上下文环统一吃 32px 控制档
     expect(styles).toContain("width: var(--h-btn-lg); height: var(--h-btn-lg)");
-    expect(styles).toContain("height: var(--h-btn-lg); padding: 0 var(--space-sm)");
+    expect(styles).toContain("height: var(--h-control-lg); padding: 0 10px");
     expect(styles).toContain("width: 100%; height: 100%; transform: rotate(-90deg)");
     expect(styles).toContain("width: var(--w-switch); height: var(--h-switch)");
     expect(styles).toContain("left: calc(100% - var(--d-switch-knob) - var(--sw-knob-inset))");

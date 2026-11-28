@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Composer, fileIconKind } from "../src/renderer/components/Composer";
-import { ModelMenu, ModelPicker, THINKING_LEVELS, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelPicker, THINKING_LEVELS, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import { MODE_DOT, PermissionMenu } from "../src/renderer/components/PermissionMenu";
 import { STR } from "../src/renderer/strings";
 import { keysOf, withKeys } from "../src/renderer/shortcuts";
@@ -112,15 +113,17 @@ describe("P2-2 权限 chip（档位名 + 色点 data-mode）", () => {
 });
 
 describe("P2-2 模型+思考合并单面", () => {
-  it("chip 文案 `名 · 思考 X`；未声明支持不带思考段", () => {
+  it("chip 模型名与思考强度分层；未声明支持不带思考段", () => {
     const supported = renderToStaticMarkup(
       <ModelPicker infos={[]} value="cn:hy3" onChange={() => undefined} thinking="low" thinkingSupported onThinkingChange={() => undefined} />,
     );
-    expect(supported).toContain("cn:hy3 · 思考 low");
+    expect(supported).toContain('class="mp-model-name"');
+    expect(supported).toContain('class="mp-effort"');
+    expect(supported).toContain("思考 low");
     const unsupported = renderToStaticMarkup(
       <ModelPicker infos={[]} value="cn:hy3" onChange={() => undefined} thinking="off" onThinkingChange={() => undefined} />,
     );
-    expect(unsupported).not.toContain("· 思考");
+    expect(unsupported).not.toContain('class="mp-effort"');
   });
 
   it("弹层 root 面：模型/思考强度两枚 cell；模型面：搜索（>4 个模型才出现）+ 分组列表", () => {
@@ -206,11 +209,17 @@ describe("P2-2 模型+思考合并单面", () => {
 
 describe("Composer 控件视觉层级", () => {
   it("附件与权限退为低强调，模型保留轻底与细边，发送仍是唯一主行动", () => {
-    expect(css).toMatch(/\.attach-btn\s*{[^}]*border:\s*1px solid transparent/s);
+    expect(css).toMatch(/\.attach-btn\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
+    expect(css).toMatch(/\.attach-btn\s*{[^}]*background:\s*transparent/s);
+    expect(css).toMatch(/\.ctl\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
     expect(css).toMatch(/\.ctl\s*{[^}]*color:\s*hsl\(var\(--text-300\)\)/s);
+    expect(css).toMatch(/\.mp-trigger\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*border:\s*1px solid var\(--hairline\)/s);
-    expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*hsl\(var\(--bg-100\)\)/s);
-    expect(css).toMatch(/\.mp-trigger \.mp-name\s*{[^}]*max-width:\s*180px/s);
+    expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*hsl\(var\(--bg-000\)\)/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*max-width:\s*180px/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*text-overflow:\s*ellipsis/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--accent-brand\)\)/s);
   });
 });

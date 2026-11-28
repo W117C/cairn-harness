@@ -9,7 +9,8 @@
 // 摘掉 ⇒ 对应那条变红（读数见 `.tmp/audit-design/thinking/REVERSE.md`）。
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelMenu, flattenModels } from "../src/renderer/components/ModelPicker";
+import { flattenModels } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import {
   ModelPickModal,
   declarationPayload,

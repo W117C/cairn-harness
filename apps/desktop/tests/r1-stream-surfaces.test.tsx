@@ -64,14 +64,17 @@ describe("审批卡：pending 态可识别、可聚焦", () => {
   });
 });
 
-describe("R1 工具行视觉：类型字形 + 状态签", () => {
-  it("工具名之前有类型字形；非完成态状态签是 pill，pending/failed 各有色", () => {
+describe("R1 工具行视觉：单一状态字形 + 文本状态", () => {
+  it("去掉重复类型字形与 pill，只保留可扫读的状态文字和语义标记", () => {
     const src = read("../src/renderer/components/Stream.tsx");
     const css = read("../src/renderer/styles.css");
-    expect(src).toContain("<ToolKindGlyph tool={r.tool} />");
-    expect(src).toContain('className="tool-kind"');
-    expect(css).toMatch(/\.tool-kind\s*\{[^}]*display:\s*inline-flex/s);
-    expect(css).toMatch(/\.tool-status\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/s);
+    expect(src).not.toContain("<ToolKindGlyph");
+    expect(src).not.toContain('className="tool-kind"');
+    expect(src).toContain('data-cds="TurnStatusStep"');
+    expect(src).toContain('data-process-kind="tool"');
+    expect(css).toMatch(/\.tool-status\s*\{[^}]*border:\s*0;/s);
+    expect(css).toMatch(/\.tool-status\s*\{[^}]*padding:\s*0;/s);
+    expect(css).not.toMatch(/\.tool-status\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/s);
     expect(css).toContain('.row.tool[data-tool-status="pending"] .tool-status');
     expect(css).toContain('.row.tool[data-tool-status="failed"] .tool-status');
     expect(css).toContain('.row.tool[data-tool-status="unknown"] .tool-status');

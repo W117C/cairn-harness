@@ -12,7 +12,7 @@
 // data-round-anchor、think-live/think-body/think-elapsed/aria 全套、复制/还原 aria-label ——
 // 全部逐字保留（本文件换形态与图标，不动锚）。
 // 图标 = lucide-react（ADR 0003）。
-import { AlertTriangle, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, Globe, History, Image as ImageIcon, Info, Loader2, SquareTerminal, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, History, Image as ImageIcon, Info, Loader2, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Fragment,memo,useEffect,useId,useRef,useState } from "react";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
 import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
@@ -82,16 +82,6 @@ export { TOOL_VERBS, toolVerb };
 // 供既有判卷 import。思考计时用 formatClock（秒档起步），工具耗时用 formatDuration（毫秒档起步）。
 export { formatDuration } from "../derived/format-duration";
 
-/** 工具类型字形（2026-10-31，R1）：先认得出「在跑什么」，再看状态。
- *  认不出的工具给通用文件图标，不猜语义。 */
-function ToolKindGlyph({ tool }: { tool: string }): React.JSX.Element {
-  if (tool === "run_shell") return <SquareTerminal size={12} />;
-  if (tool === "web_fetch" || tool === "web_search") return <Globe size={12} />;
-  if (tool === "read_image") return <ImageIcon size={12} />;
-  if (tool === "spawn_agent") return <GitBranch size={12} />;
-  return <FileText size={12} />;
-}
-
 /** 执行中工具的实时耗时（对标 Claude/Codex 的运行中步骤计时）：pending 期间本地 1s 心跳，
  *  按 call 侧 ts 算 live 值；tool_result 收口后由真值（then − ts）接管，同位无缝切换。
  *  自带 interval 不走 useNow 共享钟——共享钟是 60s 一档，1s 档会卡在别人的档位上；
@@ -156,13 +146,21 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
       .then((payload) => { if (alive) setDiff({ loading: false, payload: payload ?? { ok: false, error: "通道无应答（主进程未返回差异数据）" } }); })
       .catch((err: unknown) => { if (alive) setDiff({ loading: false, payload: { ok: false, error: err instanceof Error ? err.message : String(err) } }); });
     return () => { alive = false; };
-  }, [open, r.ok, diffPath]);
+    // snapshotId 也进依赖：同一路径的两次写入分属不同快照时，diff 必须重取，
+    // 否则展开后看到的是上一轮的内容（本轮刚写完也显示旧 diff）。
+  }, [open, r.ok, diffPath, r.snapshotId]);
   return (
-    <div className={`row tool${open ? " open" : ""}`} data-event-id={String(r.seq + 1)} data-state={state} data-tool-status={state}>
+    <div
+      className={`row tool${open ? " open" : ""}`}
+      data-cds="TurnStatusStep"
+      data-process-kind="tool"
+      data-event-id={String(r.seq + 1)}
+      data-state={state}
+      data-tool-status={state}
+    >
       <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => setOpen(!open)}>
         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
         <ToolGlyph pending={r.pending} interrupted={r.interrupted} ok={r.ok} />
-        <span className="tool-kind" aria-hidden="true"><ToolKindGlyph tool={r.tool} /></span>
         {/* 有中文动词的行不再显示原始工具名：同一行先写 run_shell 再写「运行 …」是把一件事
             说两遍，而实现名本就不该出现在流里（「不暴露实现名」口径）。未知工具没有动词可给，
             原始名是它唯一的身份 ⇒ 保留（宁缺不编）。 */}
@@ -180,7 +178,7 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
             同一行同时出现「5.9s」和「15 分钟前」两份时间，读起来是噪音（真机目验）。
             绝对时间仍可从时间线窗格/事件日志取得，不丢信息。 */}
       </button>
-      {!open && r.ok === false && r.output && <div className="tool-row-notice">{truncateSummary(r.output, 240)}</div>}
+      {!open && r.ok === false && <div className="tool-row-notice">{toolFailureSummary(r, STR.toolGroup)}</div>}
       {open && (
         <div id={bodyId} className="tool-body">
           {/* 命令行单独一排（对标参照）：跑的是什么命令，是这一行最该被看见的事实，
@@ -287,7 +285,7 @@ const ToolCluster = memo(function ToolCluster(props: { rows: Extract<StreamRow, 
   if (failures.length > 0) groupOk = false;
   else if (unknown.length === 0) groupOk = true;
   return (
-    <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"}>
+    <div className="toolcluster" data-cds="TurnStatus" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"}>
       {props.view !== undefined && props.view !== "verbose" && (
         <button className="tool-group-toggle" data-pending={latest !== undefined ? "true" : "false"} aria-expanded={open} aria-controls={id} onClick={() => setExpanded(!expanded)}>
           <span className="tool-group-main">

@@ -103,7 +103,7 @@ describe("排队条 · 焦点收尾", () => {
 
   it("接线：QueueDock 递入落点，WorkbenchView 给的是 focusComposer", () => {
     expect(dock).toContain("onFocusFallback?: () => void;");
-    expect(dock).toContain("onFocusFallback={props.onFocusFallback}");
+    expect(dock).toContain("onFocusFallback: props.onFocusFallback");
     expect(view).toContain("onFocusFallback={focusComposer}");
   });
 });

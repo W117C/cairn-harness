@@ -39,6 +39,8 @@ describe("过程带折叠：最终答复落地 ⇒ 答复之前的一切收成�
   it("收成一行，且默认是折着的（aria-expanded=false + body hidden）", () => {
     const out = html();
     expect(out).toContain('class="process-fold"');
+    expect(out).toContain('data-cds="TurnStatus"');
+    expect(out).toContain('data-process-kind="tools"');
     expect(out).toContain('class="process-fold-toggle"');
     expect(out).toContain('aria-expanded="false"');
     // 2026-11-17（移植设计收敛 R5）：折叠体改 grid-rows 高度过渡（hidden 瞬切退场）；

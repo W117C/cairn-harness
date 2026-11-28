@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readRendererFile } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -34,14 +35,17 @@ const GUARDED: readonly (readonly [string, string])[] = [
   ["../src/renderer/components/DiffView.tsx", '!isCompositionEnter(e, null) && (e.metaKey || e.ctrlKey)'],
   // 浏览器地址栏
   ["../src/renderer/components/PaneDock.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) go('],
-  // 既有的两处（Composer / ModelPicker）继续在场，防回退
-  ["../src/renderer/components/ModelPicker.tsx", "if (isCompositionEnter(e, null)) return;"],
+  // Composer 的发送守卫继续在场，防回退
   ["../src/renderer/components/Composer.tsx", 'if (e.key === "Enter" && isCompositionEnter(e, composing)) return;'],
 ];
 
 describe("IME：文本输入消费 Enter 前必须过 isCompositionEnter", () => {
   it.each(GUARDED)("%s 含守卫锚点", (file, needle) => {
     expect(read(file), `${file} 缺：${needle.slice(0, 60)}…`).toContain(needle);
+  });
+
+  it("模型菜单的组字守卫仍落在 ModelMenu 的 Enter 入口（不因拆文件失明）", () => {
+    expect(readRendererFile("components/ModelMenu.tsx")).toContain("if (isCompositionEnter(e, null)) return;");
   });
 
   it("本仓的组字判定只有一处实现（ime.ts），消费方不另写 nativeEvent.isComposing 副本", () => {

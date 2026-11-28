@@ -1,53 +1,65 @@
 /* 2026-11-04 业主裁：模型菜单对齐 DeepSeek 官方 harness（ui-model-selection）的视觉规格。
-   卡片 fit-content（240–420 夹取）、高 ≤360、内衬 4px；行 34px、圆角、名称行 + 尾随 ✓；
-   组头吸顶；选中行不铺色（✓ 就是选中的记号）；搜索 >4 个模型才出现（带清除 ×）。 */
+   卡片 fit-content（320–400 夹取）、高 ≤360、内衬 6px；行 36px、圆角、名称行 + 尾随 ✓；
+   组头吸顶；选中行只铺中性浅底（✓ 仍是主记号）；搜索 >4 个模型才出现（带清除 ×）。 */
 
-/* 卡片：fit-content 宽（窄窗夹到 100vw-24px），不再固定 344px。 */
+/* 卡片：fit-content 宽（窄窗夹到 100vw-24px）；JS 有裁剪祖先尺寸时再以内联可用宽度覆盖。 */
 .pop.mp-pop.show {
   display: flex;
   flex-direction: column;
   width: fit-content;
-  min-width: min(240px, calc(100vw - 24px));
-  max-width: min(420px, calc(100vw - 24px));
-  padding: 4px;
+  min-width: min(320px, calc(100vw - 24px));
+  max-width: min(400px, calc(100vw - 24px));
+  padding: 6px;
   overflow: hidden;
+  border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-pop);
+  box-shadow: var(--shadow-pop);
 }
 
 /* root 面板：「模型 / 思考强度」两枚 cell（label + 当前值 + 右尖括号），DeepSeek 的根面。 */
 .mp-pop .mp-cell {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   align-items: center;
-  gap: 6px;
+  column-gap: 10px;
+  row-gap: 2px;
   width: auto;
   min-width: 100%;
-  height: 34px;
-  padding: 0 8px;
+  min-height: 52px;
+  padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: hsl(var(--text-000));
-  font-size: var(--fs-body-sm);
   text-align: left;
   cursor: default;
 }
-.mp-pop .mp-cell:hover { background: hsl(var(--bg-200)); }
-.mp-pop .mp-cell-label { flex: 0 0 auto; white-space: nowrap; }
+.mp-pop .mp-cell:hover { background: hsl(var(--bg-100)); }
+.mp-pop .mp-cell-label {
+  grid-column: 1;
+  grid-row: 1;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  line-height: 1.4;
+}
 .mp-pop .mp-cell-value {
-  flex: 1 1 auto;
+  grid-column: 1;
+  grid-row: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
-  color: hsl(var(--text-400));
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-md);
+  font-weight: var(--fw-medium);
 }
-.mp-pop .mp-cell svg { flex: 0 0 auto; color: hsl(var(--text-400)); }
+.mp-pop .mp-cell svg { grid-column: 2; grid-row: 1 / 3; color: hsl(var(--text-400)); }
 
 /* key 未配置提示行（root 底部）；「管理模型」与上方用细线分开，读成「去另一处」。 */
 .mp-pop .mp-foot {
-  margin-top: 2px;
-  padding-top: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
   border-top: 1px solid var(--hairline);
 }
 .mp-pop .mp-foot .menu-item {
@@ -63,26 +75,30 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 0 3px;
-  padding: 0 4px;
+  margin: 2px 0 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-field);
+  background: hsl(var(--bg-100));
   color: hsl(var(--text-400));
 }
+.mp-pop .mp-search:focus-within { border-color: hsl(var(--accent-control) / 55%); box-shadow: 0 0 0 2px hsl(var(--accent-control) / 10%); }
 .mp-pop .mp-search input {
   min-width: 0;
   flex: 1 1 auto;
   height: 30px;
-  padding: 0 26px 0 0;
+  padding: 0 24px 0 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: hsl(var(--text-100));
-  font-size: var(--fs-caption-sm);
+  font-size: var(--fs-caption-md);
 }
 .mp-pop .mp-search input::placeholder { color: hsl(var(--text-400)); }
 .mp-pop .mp-search-clear {
   position: absolute;
-  right: 4px;
+  right: 6px;
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
@@ -113,22 +129,22 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 8px 4px;
+  padding: 10px 10px 5px;
   background: hsl(var(--bg-000));
   color: hsl(var(--text-400));
   font-size: var(--fs-caption-xs);
   font-weight: var(--fw-semibold);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
 }
 /* 分组之间不画线（DeepSeek：组头本身就是分隔），只留呼吸空隙。 */
 .mp-pop .mp-group.separated { margin-top: 4px; }
 
-.mp-pop .menu-item { gap: 6px; min-height: 34px; padding: 5px 8px; border-radius: var(--radius-sm); }
+.mp-pop .menu-item { gap: 8px; min-height: 36px; padding: 6px 10px; border-radius: var(--radius-sm); }
 .mp-pop [role="option"] { font-size: var(--fs-body-sm); }
 .mp-pop [role="option"][data-highlighted="true"] { background: hsl(var(--bg-200)); }
 .mp-pop .menu-item:focus-visible { background: hsl(var(--bg-200)); }
 /* 选中 = 尾随 ✓（DeepSeek：勾是选中的记号，不铺品牌色底）。 */
-.mp-pop [role="option"][aria-selected="true"] { background: transparent; box-shadow: none; }
+.mp-pop [role="option"][aria-selected="true"] { background: hsl(var(--bg-100)); box-shadow: none; }
 .mp-pop [role="option"][aria-selected="true"][data-highlighted="true"] { background: hsl(var(--bg-200)); }
 .mp-pop .menu-item[role="option"] .mi-name { flex: 1 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 能力徽标：眼睛 + 文字，悬停给完整说明（保留既有约定）。 */
@@ -163,7 +179,7 @@
 /* 思考面：档位 radio 行 + 底部「自定义」foot 行。 */
 .mp-pop .mp-effort { min-height: 0; display: flex; flex-direction: column; padding: 0 0 2px; }
 .mp-pop .mp-effort .menu-note { margin: 2px 4px 4px; font-size: var(--fs-caption-xs); }
-.mp-pop .mp-empty { padding: 10px 8px; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
+.mp-pop .mp-empty { padding: 12px 10px; color: hsl(var(--text-400)); font-size: var(--fs-caption-md); line-height: 1.6; }
 
 /* 档位自定义（收起不想看到的档）：编辑块沿用 chip 形态，落在思考面底部。 */
 .mp-pop .th-edit {
