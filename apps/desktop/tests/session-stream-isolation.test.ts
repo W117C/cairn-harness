@@ -80,10 +80,13 @@ describe("审批卡按会话键控：并发门互不覆盖", () => {
   });
 });
 
-describe("排队消息按派发时的权限档执行", () => {
-  it("runOn 读 modeRef.current，不捕获起跑时的 mode 值", () => {
+describe("排队消息按派发时的表面与权限档执行", () => {
+  it("runOn 读 modeRef.current 与 workspace 限定的 surfaceMode，不捕获起跑时的值", () => {
     expect(app).toContain("const modeRef = useRef(mode);");
-    expect(app).toContain("mode: modeRef.current, sessionId: sid");
+    expect(app).toContain(
+      "const effectiveMode = permissionModeForSurface(modeRef.current, surface);",
+    );
+    expect(app).toContain("mode: effectiveMode, sessionId: sid");
     expect(app).not.toContain("message: msg.text, mode, sessionId: sid");
   });
 });

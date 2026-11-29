@@ -87,67 +87,17 @@ svg { display: block; }
 }
 
 /* ══ 外壳 ═══════════════════════════════════════════════════════════ */
-/* .app 是定位基准（position: relative）——工具栏的居中盒 .tb-center 绝对定位在它里面，
-   而它的 left/width 由 TitleBar 按「中栏减去右组」算出。不设 relative 时绝对定位会退到
-   初始包含块（视口），窗口位置一变就对不上。 */
-.app { position: relative; height: 100vh; display: grid; grid-template-rows: 38px minmax(0, 1fr); }
+/* 52px 官方 SessionHeader 的几何与表面在 components/session-header.css。 */
 .shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; }
 .fatal { display: flex; flex-direction: column; gap: var(--space-md); align-items: center; justify-content: center; height: 100%; }
 .fatal h1 { font-size: var(--fs-title-lg); margin: 0; }
 .fatal-note { color: hsl(var(--text-400)); max-width: 520px; text-align: center; }
-
-/* ── 统一工具栏（2026-10-20 批 129 · Apple 统一工具栏 + Claude/Codex 上下文锚点）──
-   一条 38px 栏同时承载：窗口控件（红绿灯避让 + 侧栏开关）· 上下文（品牌名 / 会话名）
-   · 右组（窗格入口 + 专注模式）。原先 26px 的会话条已并入此栏 ⇒ 主区多出 26px。
-   规范 §9 批 120/121 的「标题出现两次」争点由本合并消解：任何时刻只有一个标题。 */
-.titlebar {
-  display: flex; align-items: center; gap: var(--space-xs);
-  padding: 0 var(--space-sm) 0 0;
-  -webkit-app-region: drag;
-}
-.tb-left { display: flex; align-items: center; gap: var(--space-xs); flex: none; }
-/* 工作区上下文（2026-10-21 设计重做）：会话内唯一一处工作区标记。
-   输入区不再重复；窄窗收起（侧栏本身仍显示分组名）。中性描边，不用品牌色。 */
-.tb-workspace {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 24px;
-  padding: 0 8px; margin-left: 2px; border: 1px solid var(--hairline);
-  border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
-}
-.tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1080px) { .tb-workspace { display: none; } }
-.traffic { width: 76px; flex: none; }
-/* 工具栏里一切可交互元素都不能落在拖拽区：输入框要能打字、按钮要能点、
-   Radix 触发器（⋯ 窗格菜单、目标芯片的 ⋮）要能开菜单。 */
-.titlebar button, .titlebar input { -webkit-app-region: no-drag; }
-/* 中栏带：只是定位与居中——left/width 由 TitleBar 的 ResizeObserver 按
-   「中栏中心 ± 左右可用空间」实时算（长名收窄而不是滑到按钮底下）。
-   本体不接管指针 ⇒ 工具栏的拖拽区照旧覆盖中栏（此前 .tb-title 设了 no-drag，
-   而那个盒子本来就横跨整个中栏 ⇒ 中栏整段成了不可拖拽的死区）。 */
-.tb-center {
-  position: absolute; top: 0; height: 38px;
-  display: flex; align-items: center; gap: var(--space-xs);
-  min-width: 0; overflow: hidden; pointer-events: none;
-}
-/* 左右两翼等宽（1fr auto 1fr）⇒ 标题槽恒在带的正中，
-   目标芯片住右翼（贴标题右侧）不会把标题挤偏。 */
-.tb-lead { flex: 1 1 0; min-width: 0; }
-.tb-title-slot { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; }
-.tb-trail { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: flex-start; overflow: hidden; }
-/* 带内可交互件各自接管指针（带本体是 pointer-events:none 的定位框）。 */
-.tb-center .tb-title, .tb-center .tb-rename, .tb-center .goal-chip { pointer-events: auto; }
-/* 品牌名（首页无会话时）：与旧顶栏同一档字重/字号，位置也仍对中栏居中。 */
-.tb-brand {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000));
-  white-space: nowrap;
-}
 .cairn-mark {
   display: inline-block; width: 20px; height: 20px; flex: none;
   background-color: currentColor;
   mask: url("./public/brand/cairn-mark.svg") center / contain no-repeat;
 }
 .cairn-mark-outline { mask-image: url("./public/brand/cairn-outline.svg"); }
-.tb-brand .cairn-mark { color: hsl(var(--accent-brand)); }
 
 /* ══ 侧栏（ADR 0019 1:1 单栏：顶行族 / 搜索 / 工具行 / 列表 / 底账户；240–368 可拖）═══ */
 /* flex column（不是固定轨数 grid）：可选行（搜索/添加/新建项目/notice）随开随合，
@@ -1086,7 +1036,6 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   width: 100%; margin: 0;
   animation: rise-in var(--t-rise-in-long) both;
 }
-.empty-greet-mark { color: hsl(var(--accent-brand)); flex: none; width: 72px; height: 72px; }
 .empty-greet .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* 项目弹层向上开会压到问候线（2026-10-17 上开 vs 2026-10-18 hero 大字的布局相撞）：
    弹层开着时问候语淡出——焦点让给选择弹层，关闭即恢复；不动弹层定位（向下开会盖 composer）。
@@ -2503,9 +2452,9 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .mini-btn.ghost:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 
 /* ══ 设置页（整页覆盖）══════════════════════════════════════════════ */
-/* #71：设置页顶栏与主界面一致——不覆盖 38px 标题栏（顶部让位标题栏/红绿灯/拖拽区），
-   避免窗口顶部一块空白（旧形态 inset:0 + padding-top:38px = 标题栏被蒙住只剩白条）。 */
-.sp-page { position: fixed; inset: 38px 0 0; z-index: 60; background: hsl(var(--bg-100)); animation: fade-in var(--t-med); }
+/* #71：设置页顶栏与主界面一致——让位统一会话头高（红绿灯/拖拽区），
+   避免窗口顶部一块空白（旧形态 inset:0 + padding-top = 标题栏被蒙住只剩白条）。 */
+.sp-page { position: fixed; inset: var(--session-header-height) 0 0; z-index: 60; background: hsl(var(--bg-100)); animation: fade-in var(--t-med); }
 .sp-shell { height: 100%; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
 .sp-nav { border-right: 1px solid var(--hairline); padding: var(--space-md) var(--space-sm); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
 .sp-nav-head { padding: 2px var(--space-sm) 8px; }
@@ -2912,6 +2861,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .inspector-col { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 /* 单窗格占满（2026-10-24 业主）：有开着的窗格时检查器内容整体让位，窗格区独占整条侧栏。 */
 .inspector-col[data-panes-open="true"] .isp { display: none; }
+/* Context 是新的常驻表面；嵌入的旧 Inspector 不再被「窗格独占」规则误藏。 */
+.inspector-col[data-panes-open="true"] .context-pane .isp { display: flex; }
 .inspector-col[data-panes-open="true"] .pane-dock-zone { border-top: none; }
 /* 收起态（2026-10-18 改）：不再用 [hidden]{display:none}。那是把 react-resizable-panels
    正在做的宽度收起动画一刀砍掉（⌘⌥B 变成硬切），而且 display:none 一旦加上，
@@ -3021,7 +2972,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
    避免 280px 最小宽把主栏压到不可读。 */
 @media (max-width: 1120px) {
   .mod-sidebar {
-    position: fixed; top: 38px; right: 0; bottom: 0; z-index: 70;
+    position: fixed; top: var(--session-header-height); right: 0; bottom: 0; z-index: 70;
     width: min(340px, 85vw); box-shadow: var(--shadow-pop);
   }
 }
@@ -3060,8 +3011,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   border-radius: var(--radius-pill); background: hsl(var(--accent-brand)); color: hsl(var(--fg-on-accent));
   font-size: 9px; line-height: 14px; text-align: center;
 }
-.titlebar .iconbtn { position: relative; }
-.tb-right { display: flex; align-items: center; gap: 2px; margin-left: auto; padding-right: var(--space-xs); -webkit-app-region: no-drag; }
+.session-header .iconbtn { position: relative; }
 /* 工具栏分组分隔（macOS 惯例）：内容级动作（窗格入口）与窗口级动作（专注模式）分组。 */
 .tb-sep { width: 1px; height: 16px; flex: none; margin: 0 var(--space-xs); background: var(--hairline-strong); }
 
@@ -3362,7 +3312,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 }
 .at-template-schedule { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
 .ap-note { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); padding-top: var(--space-xs); }
-.ap-drawer { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - 38px - var(--space-lg)); scroll-margin-bottom: var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
+.ap-drawer { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - var(--session-header-height) - var(--space-lg)); scroll-margin-bottom: var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
 .ap-drawer-head { display: flex; flex: none; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--hairline); }
 .ap-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--accent-control)); }
@@ -3653,7 +3603,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   /* 字号不再在窄窗反向上调（原 clamp(1.75rem, 7vw, 2rem) 比基准 22px 还大一档）：
      窄窗只改对齐与换行，字号跟基准走。 */
   .empty h1.empty-greet { align-items: flex-start; gap: 0.35em; }
-  .empty-greet-mark { margin-top: 0.22em; }
   .empty-greet > span { min-width: 0; text-wrap: balance; }
   .empty-greet-period { white-space: nowrap; }
   .start { min-height: 46px; }
@@ -4069,7 +4018,7 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
   position: fixed;
   /* 2026-11-03 业主：只盖中间对话、保留左栏 ⇒ 左边界由 PaneDock 量中心列实时写进 --pane-max-left；
      量不到时退回 0（铺满），不出现负宽。 */
-  top: 38px; left: var(--pane-max-left, 0px); right: 0; bottom: 0;
+  top: var(--session-header-height); left: var(--pane-max-left, 0px); right: 0; bottom: 0;
   z-index: 2000;
   height: auto;
   padding: 10px 12px 12px;
@@ -4079,6 +4028,8 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
 }
 .pane-workbench[data-maximized="true"] .pane-nav { flex: none; }
 .pane-nav { position: relative; display: flex; align-items: center; gap: 3px; padding: 5px 7px; border-bottom: 1px solid var(--hairline); flex: none; }
+.pane-nav-embedded { justify-content: flex-end; padding-block: 2px; }
+.pane-nav-embedded .pane-nav-items { flex: 0 1 auto; gap: 2px; }
 /* 2026-11-02 真机：mask 方案实测无效（遮罩挂上了，首标签照旧是实黑），
    改用覆盖层渐隐：一层从面板底色到透明的渐变盖在左缘，把被裁的半字淡掉。
    只在横滚后（data-scrolled）出现，未溢出时不加，第一个标签不被无故淡化。 */
@@ -4164,17 +4115,6 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
 .ss-desc { margin: -12px 0 18px; max-width: 560px; font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); line-height: 1.6; }
 
 
-/* 实验窗口材质（默认关，仅 CAIRN_WINDOW_VIBRANCY=sidebar）：只让侧栏透出材质。
-   side 用 75% 而非 55%：在亮/暗反向桌面底上，text-400/500 的最差读到 4.7:1
-   （55% 只剩 3.5 左右）；这是当前 token 下保住 AA 的保守下限（默认关，仍待真机验收）。 */
-html[data-vibrancy="sidebar"], html[data-vibrancy="sidebar"] body,
-html[data-vibrancy="sidebar"] body[data-dsh-claude-style],
-html[data-vibrancy="sidebar"] body[data-dsh-claude-style][data-dsh-claude-palette=claude] { background-color: transparent; }
-html[data-vibrancy="sidebar"] #root { background-color: transparent; }
-html[data-vibrancy="sidebar"] .app { background: transparent; }
-html[data-vibrancy="sidebar"] .side-wrap { background: hsl(var(--bg-000) / .75); }
-html[data-vibrancy="sidebar"] .main { background: hsl(var(--bg-100) / .94); }
-
 /* 文件预览：窄面板也能阅读完整相对路径；只读状态随内容一直可见。 */
 .fp-preview-head { display: flex; align-items: flex-start; border-bottom: 1px solid var(--hairline); }
 .fp-preview-head .fp-preview-path { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; border-bottom: 0; }
@@ -4255,7 +4195,7 @@ html[data-vibrancy="sidebar"] .main { background: hsl(var(--bg-100) / .94); }
 .page-frame-actions > .page-frame-filter-inline { display: inline-block; }
 /* The context column owns filtering while visible. A narrow page or tool surface uses one select. */
 @media (min-width: 1120px) {
-  .shell:has(> .workbench-sidebar > .page-context-sidebar) .destination-page .page-frame-filter-chips { display: none; }
+  .app[data-sidebar="expanded"] .shell:has(.workbench-sidebar .page-context-sidebar) .destination-page .page-frame-filter-chips { display: none; }
 }
 @media (max-width: 1119px) {
   .destination-page .page-frame-filter-chips { display: none; }
@@ -4428,14 +4368,7 @@ html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card] {
   background: hsl(0 0% 0% / 9%);
 }
 
-/* ── 2026-11-09 桌面端交互与排版收口（方案 C 顶栏承载层 · 方案 D 正文行高 · 代码/表格流式右缘）──
-   1. 方案 C：会话态顶栏补轻底色与底部分隔线，与滚动正文形成承载边界；空屏保持无边画布。
-   2. 方案 D：助手正文行高微调至 1.62，结构化代码块与表格向右对齐输入卡右缘，散文保持阅读流体止点。 */
-.app:has(.main:not([data-empty="true"])) .titlebar {
-  background: hsl(var(--bg-200) / 55%);
-  border-bottom: 1px solid var(--hairline);
-}
-.tb-center { gap: 8px; }
+/* ── 正文行高与代码/表格流式右缘 ───────────────────────────────────── */
 .tb-cluster { gap: 4px; }
 .row.assistant .t { line-height: 1.62; }
 .row.assistant .md-code,

@@ -1,5 +1,7 @@
 // 窗格登记表（Phase 2 · 批 2.3 配套搬移）。
 //
+import type { StringCatalog } from "./strings";
+
 // 为什么从 components/panes.ts 搬出来：**state/** 不许 import components/**（分层契约 I2），
 // 而「窗格是哪几种、叫什么、怎么重排」是**数据与纯函数**，不是组件——它住在 components/ 只是
 // 历史偶然。搬到这里之后：state 层拿窗格类型/登记表不用越过组件层，组件层照旧从
@@ -18,6 +20,47 @@ export const PANE_META: Record<PaneKind, { label: string }> = {
   session: { label: "会话预览" },
   team: { label: "团队" },
 };
+
+const PANE_LABEL_KEY = {
+  changes: "paneChanges",
+  plan: "panePlan",
+  tasks: "paneTasks",
+  file: "paneFile",
+  terminal: "paneTerminal",
+  browser: "paneBrowser",
+  sidechat: "paneSidechat",
+  plugins: "panePlugins",
+  session: "paneSession",
+  team: "paneTeam",
+} as const satisfies Record<PaneKind, keyof StringCatalog["tools"]>;
+
+const PANE_ARIA_KEY = {
+  switch: "paneSwitchAria",
+  open: "paneOpenAria",
+  view: "paneViewAria",
+  popout: "panePopoutAria",
+  close: "paneCloseAria",
+  section: "paneSectionAria",
+} as const satisfies Record<"switch" | "open" | "view" | "popout" | "close" | "section", keyof StringCatalog["tools"]>;
+
+/** 活动目录优先；旧登记表只作为缺标签时的兼容兜底。 */
+export function paneLabel(kind: PaneKind, catalog: StringCatalog): string {
+  const label = catalog.tools[PANE_LABEL_KEY[kind]];
+  return typeof label === "string" && label.trim() !== "" ? label : PANE_META[kind].label;
+}
+
+export function paneAriaLabel(kind: PaneKind, action: keyof typeof PANE_ARIA_KEY, catalog: StringCatalog): string {
+  const label = paneLabel(kind, catalog);
+  const template = catalog.tools[PANE_ARIA_KEY[action]];
+  if (typeof template === "string" && template.includes("{label}")) return template.replaceAll("{label}", label);
+  const legacy = action === "switch" ? `切换到${label}窗格`
+    : action === "open" ? `打开${label}窗格`
+    : action === "view" ? `查看${label}窗格`
+    : action === "popout" ? `弹出${label}窗格`
+    : action === "close" ? `关闭${label}窗格`
+    : `${label}窗格`;
+  return legacy;
+}
 
 /** 顶栏 ⋮ 菜单的列表面（App 消费；保持与 PaneKind 同集）。 */
 export const PANE_OPENABLE: readonly PaneKind[] = ["changes", "plan", "tasks", "file", "terminal", "browser", "sidechat", "plugins", "team"];

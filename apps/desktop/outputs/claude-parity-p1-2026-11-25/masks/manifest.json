@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-27T07:56:31.607Z",
+  "files": [
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
+      "count": 1,
+      "source": "OS-drawn macOS traffic-light controls only; header/sidebar/card/nav/composer geometry remains unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-light.json",
+      "count": 22,
+      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-zh-CN-light.json",
+      "count": 4,
+      "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
+      "count": 1,
+      "source": "OS-drawn macOS traffic-light controls only; header/sidebar/card/nav/composer geometry remains unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-dark.json",
+      "count": 22,
+      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-zh-CN-dark.json",
+      "count": 4,
+      "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
+      "count": 1,
+      "source": "OS-drawn macOS traffic-light controls only; header/sidebar/card/nav/composer geometry remains unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-light.json",
+      "count": 22,
+      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-light.json",
+      "count": 4,
+      "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/home-geometry-en-light.json",
+      "count": 20,
+      "source": "native controls + privacy-mask text-only rectangles + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
+      "count": 1,
+      "source": "OS-drawn macOS traffic-light controls only; header/sidebar/card/nav/composer geometry remains unmasked"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-dark.json",
+      "count": 22,
+      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+    },
+    {
+      "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-dark.json",
+      "count": 4,
+      "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
+    }
+  ]
+}

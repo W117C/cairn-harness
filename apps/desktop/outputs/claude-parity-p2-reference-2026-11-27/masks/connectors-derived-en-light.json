@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "source": "apps/desktop/.cache/claude-parity-reference-raw/debug-session-en-light.png",
+  "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+  "derivation": "remove red measurement grid; mask private/dynamic content rows only; crop",
+  "rectangles": [
+    {
+      "x": 0,
+      "y": 160,
+      "width": 240,
+      "height": 22,
+      "reason": "private-composer-metadata"
+    },
+    {
+      "x": 0,
+      "y": 4,
+      "width": 240,
+      "height": 6,
+      "reason": "private-context-row"
+    },
+    {
+      "x": 0,
+      "y": 11,
+      "width": 240,
+      "height": 6,
+      "reason": "private-context-row"
+    },
+    {
+      "x": 0,
+      "y": 35,
+      "width": 240,
+      "height": 1,
+      "reason": "private-context-row"
+    },
+    {
+      "x": 0,
+      "y": 54,
+      "width": 240,
+      "height": 6,
+      "reason": "private-context-row"
+    },
+    {
+      "x": 0,
+      "y": 61,
+      "width": 240,
+      "height": 4,
+      "reason": "private-context-row"
+    },
+    {
+      "x": 0,
+      "y": 90,
+      "width": 240,
+      "height": 20,
+      "reason": "private-composer-row"
+    },
+    {
+      "x": 0,
+      "y": 111,
+      "width": 240,
+      "height": 49,
+      "reason": "private-composer-row"
+    }
+  ]
+}

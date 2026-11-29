@@ -22,6 +22,30 @@ beforeEach(async () => {
 });
 afterEach(async () => { await host.orchestrationClose(); await rm(root, { recursive: true, force: true }); });
 
+it("projects scoped surfaceMode for same-id sessions without crossing workspaces", async () => {
+  expect(await host.sessionPrefsSet("same", { surfaceMode: "claude" }, a)).toEqual({ ok: true });
+  expect(await host.sessionPrefsSet("same", { surfaceMode: "code" }, b)).toEqual({ ok: true });
+  const rows = await host.listSessions();
+  expect(rows.find((row) => row.workspace === canonicalWorkspacePath(a))).toMatchObject({ id: "same", surfaceMode: "claude" });
+  expect(rows.find((row) => row.workspace === canonicalWorkspacePath(b))).toMatchObject({ id: "same", surfaceMode: "code" });
+});
+
+it("drops surfaceMode with other fields from ambiguous legacy duplicate-id metadata", async () => {
+  const now = "2026-11-25T00:00:00.000Z";
+  for (const ws of [a, b]) {
+    await writeFile(join(ws, ".agent", "sessions", "session-metadata.json"), JSON.stringify({ version: 1, sessions: {
+      same: { id: "same", title: "Legacy", pinned: false, archived: false, model: "legacy", surfaceMode: "claude", createdAt: now, updatedAt: now },
+    } }));
+  }
+  const rows = await host.listSessions();
+  expect(rows).toHaveLength(2);
+  expect(rows.map((row) => row.workspace).sort()).toEqual([a, b].map(canonicalWorkspacePath).sort());
+  for (const row of rows) {
+    expect(row.model).toBeUndefined();
+    expect(row.surfaceMode).toBeUndefined();
+  }
+});
+
 it("routes an explicit same-id run to its workspace and exact log", async () => {
   const result = await host.run({ sessionId: "same", workspace: b, message: "continue B", model: "model-b", thinking: "low", mode: "default" });
   expect(result.ok).toBe(true);

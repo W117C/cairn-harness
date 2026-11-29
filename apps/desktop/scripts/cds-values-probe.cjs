@@ -82,7 +82,7 @@ async function main() {
         fontSize: cs.fontSize, lineHeight: cs.lineHeight, maxWidth: cs.maxWidth,
         backgroundColor: cs.backgroundColor, borderInlineStartWidth: cs.borderInlineStartWidth,
         animationName: cs.animationName, animationDuration: cs.animationDuration,
-        marginBottom: cs.marginBottom,
+        marginBottom: cs.marginBottom, height: cs.height, backdropFilter: cs.backdropFilter,
       };
     };
     const bubbleRow = mk("div", "row user", { "data-cds": "UserMessage" });
@@ -100,7 +100,8 @@ async function main() {
       assistantProse: geom('.row.assistant[data-cds="AssistantMessage"] .md-body'),
       skeleton: geom('.side-skeleton[data-cds="SkeletonGroup"] .side-skeleton-row[data-cds="Skeleton"]'),
       queueStrip: geom('.queue-strip[data-cds="ChatComposerQueuedMessages"]'),
-      titlebarGround: (() => { const el = document.querySelector('.titlebar'); if (el === null) return null; const cs = getComputedStyle(el, "::before"); return { backgroundColor: cs.backgroundColor, backdropFilter: cs.backdropFilter }; })(),
+      sessionHeader: geom('[data-session-header="true"]'),
+      sessionHeaderGround: (() => { const el = document.querySelector('[data-session-header="true"]'); if (el === null) return null; const cs = getComputedStyle(el, "::before"); return { content: cs.content, backgroundColor: cs.backgroundColor, backdropFilter: cs.backdropFilter }; })(),
       realUserBubble: geom('.row.user .t'),
     };
     for (const el of [bubbleRow, asstRow, skelGroup, queue]) el.remove();

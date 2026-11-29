@@ -23,6 +23,7 @@ import {
   providerStatusParts,
 } from "../src/renderer/components/settings-sections";
 import { DEFAULT_SETTINGS, type AppSettings, type TextSizeSetting, type UiSizeSetting } from "../../../src/main/settings";
+import type { CairnCapability } from "../src/renderer/components/CapabilityLinks";
 
 const S = (over: Partial<AppSettings> = {}): AppSettings => ({ ...DEFAULT_SETTINGS, ...over });
 const noop = (): void => undefined;
@@ -32,10 +33,17 @@ const STATUS = { available: true, stored: [] as string[], envActive: false };
 const VISION = { state: "undeclared" as const, modelId: "cn:hy3", declaredModalities: [] as readonly string[] };
 
 describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", () => {
-  const menu = (over: Partial<AppSettings> = {}, textSize: TextSizeSetting = "md", uiSize: UiSizeSetting = "2"): string =>
-    renderToStaticMarkup(<GeneralSection settings={S(over)} textSize={textSize} uiSize={uiSize} onSave={noop} onCtrlTab={noop} onTextSize={noop} onUiSize={noop} onWindowVibrancy={noop} onNotify={noop} onWallpaperPick={noop} onWallpaperOpacity={noop} onWallpaperScrim={noop} onWallpaperGlass={noop} onWallpaperClear={noop}
+  const menu = (over: Partial<AppSettings> = {}, textSize: TextSizeSetting = "md", uiSize: UiSizeSetting = "2", onOpenCapability?: (capability: CairnCapability) => void): string =>
+    renderToStaticMarkup(<GeneralSection settings={S(over)} textSize={textSize} uiSize={uiSize} onSave={noop} onLocaleChange={noop} onCtrlTab={noop} onTextSize={noop} onUiSize={noop} onWindowVibrancy={noop} onNotify={noop} onWallpaperPick={noop} onWallpaperOpacity={noop} onWallpaperScrim={noop} onWallpaperGlass={noop} onWallpaperClear={noop}
           wallpaperUnavailable={false}
-        onWallpaperRotation={() => {}} />);
+        onWallpaperRotation={() => {}} {...(onOpenCapability !== undefined ? { onOpenCapability } : {})} />);
+
+  it("General exposes the six stable capability entries in product order", () => {
+    const h = menu({}, "md", "2", noop);
+    const links = [...h.matchAll(/<button[^>]*data-capability="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+    expect(links).toEqual(["skills", "plugins", "memory", "automation", "team", "channels"]);
+    for (const label of ["技能", "插件", "记忆", "自动化", "团队", "渠道"]) expect(h).toContain(label);
+  });
 
   it("外观控件合并为一组，壁纸与使用习惯各自成组；保留重启与未支持提示", () => {
     const h = menu();
@@ -91,13 +99,14 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
     expect(h).not.toContain("也可用 ⌘⇧[ / ⌘⇧] 切换");
   });
 
-  it("语言行：单语静态说明（英文未接，不摆可切换的空壳）", () => {
+  it("语言行：可见的双语单选组，默认选中简体中文", () => {
     const h = menu();
-    expect(h).toContain("中文（简体）");
-    // 值本身就摆在右侧（只有一项），不再另配一句复述它的次级说明。
+    expect(h).toContain("简体中文");
+    expect(h).toContain("English");
+    expect(h).toContain('role="radiogroup" aria-label="界面语言"');
     expect(h).not.toContain("英文界面尚未接入");
-    expect(h).not.toContain("English");
-    expect(h).not.toContain('aria-label="界面语言"');
+    const radios = [...h.matchAll(/<button[^>]*role="radio"[^>]*aria-label="(?:简体中文|English)"[^>]*aria-checked="(true|false)"[^>]*tabindex="(-?\d+)"/g)];
+    expect(radios.map((match) => [match[1], match[2]])).toEqual([["true", "0"], ["false", "-1"]]);
   });
 
   // 2026-10-18 字号段：CSS 三档（html[data-text-size=sm|md|lg] → --rem-scale .92|1|1.08）
@@ -124,7 +133,7 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
       const h = menu({}, "md", size);
       expect(h).toContain("界面密度");
       expect(h).toContain('aria-label="界面密度"');
-      const uiGroup = h.slice(h.indexOf('aria-label="界面密度"'));
+      const uiGroup = h.slice(h.indexOf('aria-label="界面密度"'), h.indexOf('aria-label="界面语言"'));
       expect([...uiGroup.matchAll(/class="theme-opt(?: on)?"[^>]*><span>(.*?)<\/span>/g)].map((m) => m[1])).toEqual(["紧凑", "标准", "宽松", "舒适", "超大"]);
       const opts = [...uiGroup.matchAll(/class="theme-opt( on)?"/g)];
       expect(opts.length).toBe(5);
@@ -525,7 +534,7 @@ describe("通用设置移除首启检查", () => {
   it("即使旧调用方带有重显回调，也不再展示该入口", () => {
     const legacyProps = {
       settings: S(), textSize: "md" as const, uiSize: "2" as const,
-      onSave: noop, onCtrlTab: noop, onTextSize: noop, onUiSize: noop,
+      onSave: noop, onLocaleChange: noop, onCtrlTab: noop, onTextSize: noop, onUiSize: noop,
       onWindowVibrancy: noop, onNotify: noop, onShowOnboarding: noop,
       onWallpaperPick: noop, onWallpaperOpacity: noop, onWallpaperScrim: noop,
       onWallpaperGlass: noop, onWallpaperClear: noop,

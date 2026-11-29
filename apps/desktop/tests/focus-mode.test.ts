@@ -23,7 +23,7 @@ describe("专注模式", () => {
 
   it("⌘⌥F 与工具菜单共用专注开关，菜单有勾选状态和可读标签", () => {
     expect(app).toMatch(/case "KeyF":[\s\S]{0,160}if \(e\.altKey && !shift\) \{ e\.preventDefault\(\); h\.toggleFocusMode\(\); \}/);
-    expect(app).toContain('aria-label={props.focusMode ? "退出专注模式" : "进入专注模式"}');
+    expect(app).toContain("aria-label={props.focusMode ? STR.sessionHeader.focusExit : STR.sessionHeader.focusEnter}");
     expect(app).toContain("checked={props.focusMode}");
     expect(app).toContain("onCheckedChange={props.onToggleFocusMode}");
     expect(app).toContain("onToggleFocusMode={toggleFocusMode}");

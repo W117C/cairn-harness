@@ -1,15 +1,15 @@
-import { ArrowUpRight, Check, ChevronDown, Folder, FolderPlus, Monitor, Zap } from "lucide-react";
+import { Check, ChevronDown, Folder, Monitor, Zap } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
+import { getStrings } from "../state/locale";
 import "./project-launcher.css";
 
 export interface ProjectLauncherProps {
   projects: readonly ProjectRecord[];
   activeWorkspace: string | null;
-  branch: string | null;
   autoMode: boolean;
+  surfaceMode: SessionSurfaceMode;
   onPickProject: (project: ProjectRecord) => void;
-  onAddProject: () => void;
   onToggleAuto: () => void;
   onOpenProjectPicker: () => void;
   onPickerTrigger?: (trigger: HTMLButtonElement) => void;
@@ -23,6 +23,7 @@ function projectName(project: ProjectRecord): string {
 }
 
 export function ProjectLauncher(props: ProjectLauncherProps): React.JSX.Element {
+  const strings = getStrings();
   const visibleProjects = props.projects.slice(0, 3);
   const pickerAttributes = {
     "aria-haspopup": "dialog" as const,
@@ -30,84 +31,62 @@ export function ProjectLauncher(props: ProjectLauncherProps): React.JSX.Element 
     "aria-controls": props.pickerDialogId ?? "project-picker",
   };
   return (
-    <section className="project-launcher" aria-label={STR.empty.projectsLabel}>
-      <div className="launch-card project-card" data-cds="Card">
-        <div className="cds-card-fill" aria-hidden="true" />
-        <div className="cds-card-body">
-          {visibleProjects.map((project) => {
-            const active = project.path === props.activeWorkspace;
-            return (
-              <button
-                key={project.id}
-                type="button"
-                className="launch-row project-row"
-                data-cds="CardLink"
-                aria-current={active ? true : undefined}
-                title={project.path}
-                onClick={() => { props.onPickProject(project); }}
-              >
-                <Folder size={16} strokeWidth={1.7} aria-hidden="true" />
-                <span className="launch-label">{projectName(project)}</span>
-                {active ? <Check size={15} strokeWidth={1.8} className="launch-check" aria-hidden="true" /> : <span />}
-              </button>
-            );
-          })}
-          {visibleProjects.length === 0 && (
+    <section className="project-launcher" aria-label={strings.home.projectsAria}>
+      {props.surfaceMode === "code" && (
+        <div className="launch-card project-card" data-cds="Card">
+          <div className="cds-card-fill" aria-hidden="true" />
+          <div className="cds-card-body">
+            <h2 className="launch-title">{strings.home.recentEnvironments}</h2>
+            {visibleProjects.map((project) => {
+              const active = project.path === props.activeWorkspace;
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  className="launch-row project-row"
+                  data-cds="CardLink"
+                  aria-current={active ? true : undefined}
+                  title={project.path}
+                  onClick={() => { props.onPickProject(project); }}
+                >
+                  <Folder size={16} strokeWidth={1.7} aria-hidden="true" />
+                  <span className="launch-label">{projectName(project)}</span>
+                  {active ? <Check size={15} strokeWidth={1.8} className="launch-check" aria-hidden="true" /> : <span />}
+                </button>
+              );
+            })}
             <button
+              ref={props.pickerTriggerRef}
               type="button"
-              className="launch-row project-picker-row"
+              className="launch-row environment-row"
               data-cds="CardLink"
+              aria-label={strings.home.environmentAria}
               {...pickerAttributes}
               onClick={(event) => { props.onPickerTrigger?.(event.currentTarget); props.onOpenProjectPicker(); }}
             >
-              <Folder size={16} strokeWidth={1.7} aria-hidden="true" />
-              <span className="launch-label">{STR.empty.pickProject}</span>
+              <Monitor size={16} strokeWidth={1.7} aria-hidden="true" />
+              <span className="launch-label">{strings.home.chooseEnvironment}</span>
               <ChevronDown size={14} strokeWidth={1.7} aria-hidden="true" />
             </button>
-          )}
+          </div>
+        </div>
+      )}
+      <div className="launch-card action-card" data-cds="Card">
+        <div className="cds-card-fill" aria-hidden="true" />
+        <div className="cds-card-body">
+          <h2 className="launch-title">{strings.home.nextSteps}</h2>
           <button
-            ref={props.pickerTriggerRef}
             type="button"
-            className={"launch-row environment-row" + (props.branch !== null && props.branch !== "" ? " has-branch" : "")}
+            className="launch-row action-row"
             data-cds="CardLink"
-            {...pickerAttributes}
-            onClick={(event) => { props.onPickerTrigger?.(event.currentTarget); props.onOpenProjectPicker(); }}
+            aria-label={strings.home.autoModeAria}
+            aria-pressed={props.autoMode}
+            onClick={props.onToggleAuto}
           >
-            <Monitor size={16} strokeWidth={1.7} aria-hidden="true" />
-            <span className="launch-label">
-              {props.activeWorkspace === null ? STR.empty.chooseEnvironment : STR.empty.localEnvironment}
-            </span>
-            {props.branch !== null && props.branch !== "" && <span className="launch-branch">{props.branch}</span>}
-            <ChevronDown size={14} strokeWidth={1.7} aria-hidden="true" />
+            <Zap size={16} strokeWidth={1.7} aria-hidden="true" />
+            <span className="launch-label">{props.autoMode ? strings.home.autoEnabled : strings.home.enableAuto}</span>
+            <span className="launch-auto-dot" aria-hidden="true" />
           </button>
-        </div>
-      </div>
-      <div className="launch-actions">
-        <div className="launch-card action-card" data-cds="Card">
-          <div className="cds-card-fill" aria-hidden="true" />
-          <div className="cds-card-body">
-            <button type="button" className="launch-row action-row" data-cds="CardLink" onClick={props.onAddProject}>
-              <FolderPlus size={16} strokeWidth={1.7} aria-hidden="true" />
-              <span className="launch-label">{STR.empty.addProject}</span>
-              <ArrowUpRight size={14} strokeWidth={1.7} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        <div className="launch-card action-card" data-cds="Card">
-          <div className="cds-card-fill" aria-hidden="true" />
-          <div className="cds-card-body">
-            <button
-              type="button"
-              className="launch-row action-row"
-              data-cds="CardLink"
-              aria-pressed={props.autoMode}
-              onClick={props.onToggleAuto}
-            >
-              <Zap size={16} strokeWidth={1.7} aria-hidden="true" />
-              <span className="launch-label">{props.autoMode ? STR.empty.autoEnabled : STR.empty.enableAuto}</span>
-              <span className="launch-auto-dot" aria-hidden="true" />
-            </button>
-          </div>
         </div>
       </div>
     </section>

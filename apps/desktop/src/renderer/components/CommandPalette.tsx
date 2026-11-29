@@ -13,7 +13,8 @@ import { relativeTime } from "../projections";
 import { sessionTime, type WorkspaceSession } from "../sessions-view";
 import { keysOf } from "../shortcuts";
 import { SECTIONS, SECTION_KEYWORDS, type SectionId } from "./settings-nav";
-import { APP_DESTINATIONS, APP_DESTINATION_LABEL } from "../navigation";
+import { APP_DESTINATIONS, destinationLabel } from "../navigation";
+import { useStrings } from "../state/locale";
 
 import type { AppDestination, PaletteAction } from "../app-controls";
 export type { PaletteAction } from "../app-controls";
@@ -133,6 +134,7 @@ export interface PaletteContentProps {
 
 /** 内容面（判卷/嵌用）：Command root 由外层给——CommandPalette 用 CommandDialog 包，判卷用裸 Command。 */
 export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
+  const strings = useStrings();
   // 第 1179 页：查询键击/60s 时钟重渲染时不重扫会话表与技能表；数据引用变了才重算。
   const visible = useMemo(() => props.sessions.filter((s) => s.archived !== true), [props.sessions]); // 归档不列（侧栏同口径）；搜索即过滤
   const now = useNow();
@@ -370,12 +372,12 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
           {APP_DESTINATIONS.map((destination) => (
             <Command.Item
               key={destination}
-              value={`页面 ${APP_DESTINATION_LABEL[destination]}`}
+              value={`${strings.navigation.pageWord} ${destinationLabel(destination, strings)}`}
               className="cp-item"
               onSelect={() => { props.onOpenDestination(destination); }}
             >
               <span className="cp-ico" aria-hidden="true">{DESTINATION_ICON[destination]}</span>
-              <span className="cp-label">{APP_DESTINATION_LABEL[destination]}</span>
+              <span className="cp-label">{destinationLabel(destination, strings)}</span>
             </Command.Item>
           ))}
         </Command.Group>

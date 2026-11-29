@@ -1,15 +1,16 @@
-// 独立窗格窗口标题（2026-10-18）：此前和主窗口一样叫「Cairn」，多开时分不清；现在带窗格名。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-
-const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/PopoutApp.tsx", import.meta.url)), "utf8");
+import { formatPopoutTitle } from "../src/renderer/components/PopoutApp";
 
 describe("独立窗格标题", () => {
-  it("按窗格类型设置 document.title", () => {
-    expect(src).toContain('import { PANE_META } from "./panes";');
-    expect(src).toContain("document.title = `Cairn · ${PANE_META[props.kind].label}${sid}`;");
-    expect(src).toContain("props.sessionId.length > 24 ? `${props.sessionId.slice(0, 24)}…` : props.sessionId");
-    expect(src).toContain("}, [props.kind, props.sessionId]);");
+  it("按窗格类型与活动 locale 设置标题", () => {
+    expect(formatPopoutTitle("terminal", null, "zh-CN")).toBe("Cairn · 终端");
+    expect(formatPopoutTitle("terminal", null, "en-US")).toBe("Cairn · Terminal");
+    expect(formatPopoutTitle("changes", "session-1", "en-US")).toBe("Cairn · Changes · session-1");
+  });
+
+  it("长会话 id 截断，中文与英文窗格名都从目录取", () => {
+    const id = "123456789012345678901234567890";
+    expect(formatPopoutTitle("file", id, "zh-CN")).toBe("Cairn · 文件 · 123456789012345678901234…");
+    expect(formatPopoutTitle("team", id, "en-US")).toBe("Cairn · Team · 123456789012345678901234…");
   });
 });

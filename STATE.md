@@ -1,8 +1,8 @@
 # Cairn / DSH —— 现态
 
-rev: d6637c9e
+rev: d9994467
 
-核对日期 2026-11-22（Asia/Shanghai）。IM 通道线第 1320 页收口于 `9b5ef007`：**协议 v81**
+核对日期 2026-11-27（Asia/Shanghai）。IM 通道线第 1320 页收口于 `9b5ef007`：**协议 v81**
 （飞书长连接 + 邮件 IMAP/SMTP + 企业微信智能机器人 + 微信 iLink 扫码登录）。微信走官方 iLink
 机器人：`get_bot_qrcode` 出码 → `get_qrcode_status` 轮询确认 → 建连；游标 `get_updates_buf` 与
 每用户 `context_token` 存**连接运行态**（随 connections.json 持久化，重启不重放）；发送带
@@ -28,16 +28,18 @@ electron-free、零新依赖，连接记录只有 safeStorage 键名。验证：
 
 ## 当前工作
 
-### 桌面 1:1 复刻（ADR 0019，第 1334–1337 页）
+### Claude Desktop P1 shell/home（working-tree，未提交）
 
-- 设计方向已翻转：CDS 官方令牌薄＋组件规则＋适配层是唯一视觉事实源；P1 四件如实
-  `no-cairn-counterpart`，P2 编排器 dock、P3 左栏单栏化各落首刀。
-- 性能：长会话行级 content-visibility **延迟武装**已入 `d6637c9e`（打开路径先无 c-v），
-  打开与流式两预算由 `performance-smoke` 钉住；读数与阈值见第 1337 页。
-- 当前提交：第 1339 页把首屏中央区改为官方项目卡组 / 本地环境 / 启动动作，Card/CardLink
-  移植账 10→12；最近项目回落与刷新、当前项补位、长分支几何、dialog ARIA / 实际 opener 回焦、
-  Card `0.99` 缩放 / `2px` 内缩、危险档确认与权限落盘均已收口。
-  桌面 434/2823、layout-smoke 36/36、四份证据已按现源重签。**未做 HEAD 认证。**
+- 需求与执行计划：[P1 shell/home](docs/superpowers/plans/2026-11-25-claude-parity-p1-shell-home.md)。
+- 机器汇总入口：`apps/desktop/outputs/claude-parity-p1-2026-11-25/summary.json`；截图、diff 分类、掩码和探针同目录。
+- P1 证据已按最新 renderer 重建，Task 9 待最终复审；仅声明工作副本验证，提交、HEAD 认证与后续 P2–P5 待裁决。
+
+### Claude Desktop P2 Composer / Context（working-tree，参考语料已封存）
+
+- 计划：[P2 Composer/Context](docs/superpowers/plans/2026-11-27-claude-parity-p2-composer-context.md)。
+- 官方参考、掩码、哈希与未证状态：`apps/desktop/outputs/claude-parity-p2-reference-2026-11-27/`。
+- 当前未证状态全部留在 `gaps.json`；不以 live app、CSS 推断或猜测几何补洞。
+- P2 Task 1、3、4、5 已有 clean 独立复审；Task 5 的 Context 右栏已完成实现、两轮修正与双项 APPROVED 复审，直接页签激活/关闭/焦点回归已真机通过。Task 6/7 未完成；`composer-running`、runtime computed styles、`connectors`、`context-details` 与 post-send suggestions 仍是阻塞证据缺口。
 
 ### bot ＋ 通道（v81 已提交）
 
@@ -48,8 +50,6 @@ electron-free、零新依赖，连接记录只有 safeStorage 键名。验证：
 - 二维码本地画：`apps/desktop/src/renderer/derived/qr-matrix.ts`（零依赖 ISO/IEC 18004，
   byte 模式 / 纠错 M / v1–10），iLink 回的是待编码文本而不是图片。
 - 团队/派活/定时任务面不动（v59–v79 已收口，见第 1250/1315 页）。
-
-键盘契约（`683a2953`）与桌面打磨批 1–6（`a9262bbb`）已完成，结论迁档见 `docs/archive/state-2026-11-16-merge.md`。
 
 ## 代码入口
 

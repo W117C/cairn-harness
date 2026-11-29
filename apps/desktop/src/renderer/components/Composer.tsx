@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../toast";
 import { relInWorkspace } from "../workspace-rel";
 import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
 import { ArrowUp, Clock, FileText, Folder, Plus, Square } from "lucide-react";
@@ -33,8 +34,12 @@ import { filePathOf, showQueueButton } from "./composer-helpers";
 import { ComposerAttachmentChip, stripRenderFields, type AttachmentItem } from "./ComposerAttachments";
 import { ComposerAttachMenu } from "./ComposerAttachMenu";
 import { ComposerPermissionMenu } from "./ComposerPermissionMenu";
+import { ComposerDock } from "./composer/ComposerDock";
+import { ComposerEditor } from "./composer/ComposerEditor";
+import { ComposerChin } from "./composer/ComposerChin";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
 import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { withKeys } from "../shortcuts";
 import { slashItems, slashMatches, type SlashSkill } from "../slash";
 import { DRAFTS_KEY, HOME_DRAFT_KEY, draftKeyFor, sessionIdOfDraftKey } from "../drafts";
@@ -72,6 +77,7 @@ export function Composer(props: {
    *  缺省（旧调用面）沿用 disabled+running 的旧推断。 */
   disabledReason?: ComposerLockReason;
   mode: PermissionMode;
+  surfaceMode: SessionSurfaceMode;
   running: boolean;
   stopped: boolean;
   activeId: string | null;
@@ -146,6 +152,7 @@ export function Composer(props: {
   /** 草稿有无（2026-10-18）：给侧栏画“有草稿”标记；值 = 草稿桶键（工作区引用键），首页 null。 */
   onDraftPresence?: (draftKey: string | null, hasDraft: boolean) => void;
 }) {
+  const strings = useStrings();
   const [text, setText] = useState("");
   // 附件引用（RunRequest.attachments）：chip 列表 + ＋弹层；发送后清空。
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
@@ -546,13 +553,13 @@ export function Composer(props: {
     if (sig === undefined || sig === null || sig.seq === lastMenuSignal.current) return;
     lastMenuSignal.current = sig.seq;
     if (disabled) return;
-    if (sig.kind === "perm") { setMenu("perm"); setPickerOpenSeq(0); }
+    if (sig.kind === "perm") { if (props.surfaceMode === "code") setMenu("perm"); setPickerOpenSeq(0); }
     else {
       setPickerFocus(sig.kind === "effort" ? "effort" : "model");
       setMenu("none");
       setPickerOpenSeq(sig.seq);
     }
-  }, [props.menuSignal, disabled]);
+  }, [props.menuSignal, disabled, props.surfaceMode]);
   const autoResize = () => {
     const ta = taRef.current;
     if (!ta) return;
@@ -653,11 +660,15 @@ export function Composer(props: {
   const modelInfos = useMemo(() => props.providerInfo ? [props.providerInfo] : [], [props.providerInfo]);
   return (
     <>
-      <div
+      <ComposerDock
         ref={cardRef}
-        className="composer-card"
+        running={props.running}
+        notices={suggestNote !== null && (
+          <div className="suggest-note" role="status">{suggestNote}</div>
+        )}
         data-composer-card="true"
         data-phase={props.activeId === null ? "hero" : "conversation"}
+        data-surface-mode={props.surfaceMode}
         data-disabled={disabled ? "true" : "false"}
         data-dragging={dragging ? "true" : "false"}
         onDragOver={(e) => {
@@ -774,295 +785,297 @@ export function Composer(props: {
             {mentionList.length > 0 && <div className="menu-note">{STR.composer.mentionNav}</div>}
           </div>
         )}
-        {/* 附件 chips（P2-3）：图标 + 文件名 + 大小（拿不到不显）+ 项目外盾牌；点击=打开/定位；路径只进 tooltip */}
-        {(attachments.length > 0 || pickedElements.length > 0) && (
-          <div className="attach-strip show">
-            {pickedElements.map((e, i) => (
-              <ElementPill key={`${e.selector}:${String(i)}`} element={e} onRemove={() => { setPickedElements((prev) => prev.filter((_, j) => j !== i)); }} />
-            ))}
-            {attachments.map((a, i) => (
-              <ComposerAttachmentChip
-                key={`${a.path}:${String(i)}`}
-                item={a}
-                wsPath={wsPath}
-                onRemove={() => { setAttachments((prev) => prev.filter((_, j) => j !== i)); }}
-              />
-            ))}
-          </div>
-        )}
-        <div className="row2">
-          <div className="composer-text-stack">
-          {slashCmd !== null && (
+        <ComposerEditor
+          value={text}
+          onChange={(v) => {
+            setText(v);
+            histIndexRef.current = -1; // 一动笔就退出历史浏览
+            if (suggestNote !== null) setSuggestNote(null); // 一动笔，旧提示即撤（不留过期文案）
+            suggestBlockedRef.current = false; // 第 1049 页：一动笔，Tab 逃生口复位
+            autoResize();
+            refreshMention(v, taRef.current?.selectionStart ?? v.length);
+          }}
+          onKeyDown={(e) => {
+            // IME 组字守卫（2026-10-28）：组字途中的一次回车**归 IME**，应用不消费。
+            // 此前只有"发送"那条路径有守卫；斜杠/@菜单的 Enter 分支没有 ⇒ 拼音组字
+            // 期间按 Enter 会把正在写的字改写成 `/compact `（真机复现，见 PROGRESS
+            // 第 749 页）。守卫口径统一走 `ime.ts` 一处，三条 Enter 路径共用。
+            if (e.key === "Enter" && isCompositionEnter(e, composing)) return;
+            // Esc 先收浮层（2026-10-18）：斜杠/mention 开着时 Esc 只关菜单，不动草稿。
+            // 不依赖“有命中”——加载中/零命中的 mention 也要能 Esc 掉。
+            if (e.key === "Escape") {
+              if (slashHits.length > 0) { e.preventDefault(); setMenuDismissed("slash"); return; }
+              if (mentionVisible) { e.preventDefault(); setMention(null); setMenuDismissed("mention"); return; }
+            }
+            // 斜杠菜单键盘选中（2026-10-18）：↑↓ 移动，⏎/Tab 填入；Enter 不再直发整段 "/x"。
+            if (slashHits.length > 0) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSlashActive((i) => (i + 1) % slashHits.length);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSlashActive((i) => (i - 1 + slashHits.length) % slashHits.length);
+                return;
+              }
+              if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+                e.preventDefault();
+                chooseSlash(slashHits[Math.min(slashActive, slashHits.length - 1)]!);
+                return;
+              }
+            }
+            // @mention 菜单开着时先吃导航键（↑↓ 选项 / Enter 或 Tab 引用 / Esc 关）——Enter 不发送。
+            if (mentionVisible && mentionList.length > 0) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setMention({ ...mention, active: (mention.active + 1) % mentionList.length });
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setMention({ ...mention, active: (mention.active - 1 + mentionList.length) % mentionList.length });
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                chooseMention(mentionList[Math.min(mention.active, mentionList.length - 1)]!);
+                return;
+              }
+            }
+            // ↑/↓ 已发提示历史（2026-10-18）：空输入框按 ↑ 取上一条；↓ 往回走，走到底回空。
+            // 只在空输入框或正在翻历史时接管，不抢多行草稿里的光标移动；菜单开着时上面的块先吃。
+            const hist = historyRef.current.get(draftKeyRef.current) ?? [];
+            if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (text === "" || histIndexRef.current >= 0)) {
+              if (e.key === "ArrowUp" && hist.length > 0) {
+                e.preventDefault();
+                const next = Math.min(histIndexRef.current + 1, hist.length - 1);
+                histIndexRef.current = next;
+                setText(hist[next]!);
+                requestAnimationFrame(autoResize);
+                return;
+              }
+              if (e.key === "ArrowDown" && histIndexRef.current >= 0) {
+                e.preventDefault();
+                const next = histIndexRef.current - 1;
+                histIndexRef.current = next;
+                setText(next < 0 ? "" : hist[next]!);
+                requestAnimationFrame(autoResize);
+                return;
+              }
+            }
+            // ⌘./Ctrl+. = 停止生成（P2-2：先在 Composer 通道挂通；统一快捷键表 P3-3 落）。
+            if ((e.metaKey || e.ctrlKey) && e.key === ".") {
+              if (props.running) {
+                e.preventDefault();
+                props.onCancel();
+              }
+              return;
+            }
+            // 想下一条（第二十四遍·业主 22.02 裁）：空输入框 + 空闲 + 有接线 ⇒ Tab 单发一次
+            // 上下文建议（只填不发；Shift+Tab 不劫持——反向焦点照走；加载中再按 Tab 是静默等待）。
+            // 第 1049 页（离屏真机 30 步 Tab 取证）：上游没接 suggestNext / 模型不可用 / 无上下文时
+            // 建议会失败，若每次 Tab 都 preventDefault，键盘用户就被永久困在输入框里
+            // （连第 1048 页新增的最近会话按钮都 Tab 不到）。失败后给第二次 Tab 放行焦点；
+            // 有建议时 text 已填上 ⇒ 这段不再命中，裁决行为不变。
+            if (props.onSuggestNext !== undefined && e.key === "Tab" && !e.shiftKey && !disabled && !props.running && text === "") {
+              if (suggestBlockedRef.current) { suggestBlockedRef.current = false; return; } // 放行：不 preventDefault
+              e.preventDefault();
+              if (suggesting) return;
+              const onSuggest = props.onSuggestNext;
+              setSuggestNote(null);
+              setSuggesting(true);
+              const my = ++suggestSeq.current;
+              void onSuggest().then((r) => {
+                if (suggestSeq.current !== my) return; // 已切会话：结果作废（不能填进新会话）
+                setSuggesting(false);
+                if (r.ok) {
+                  setText((cur) => (cur === "" ? r.text : cur)); // 拉回时用户已敲字 ⇒ 不覆盖
+                  suggestBlockedRef.current = false;
+                  requestAnimationFrame(autoResize);
+                  taRef.current?.focus();
+                } else {
+                  setSuggestNote(r.hint); // 失败 fail-visible（分类文案来自 main）
+                  suggestBlockedRef.current = true; // 下一次 Tab 放行焦点
+                }
+              }).catch((err: unknown) => {
+                if (suggestSeq.current !== my) return;
+                setSuggesting(false);
+                suggestBlockedRef.current = true; // 接口缺失 / 网络失败同样放行
+                const brief = err instanceof Error ? err.message : String(err);
+                setSuggestNote(STR.composer.suggestionFail.replace("{brief}", brief.slice(0, 60)));
+              });
+              return;
+            }
+            if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
+            if (composing.current) return;
+            e.preventDefault();
+            // ⌘/Ctrl+Enter：运行中=打断并发送（插到队首后打断）；空闲时与回车同义。
+            submit(e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true, front: true } : undefined);
+          }}
+          placeholder={
+            suggesting ? STR.composer.placeholderSuggesting       // 想下一条加载态（Tab 出手中）
+            : disabled && props.disabledReason === "gate" ? STR.composer.placeholderGate
+            : disabled && props.disabledReason === "queue" ? STR.composer.placeholderQueue
+            : disabled && props.disabledReason === "session" ? STR.composer.placeholderSession
+            : disabled && props.disabledReason === "creating" ? STR.composer.placeholderCreating
+            : disabled && props.running ? STR.composer.placeholderGate
+            : disabled ? STR.composer.placeholderCreating
+            : props.stopped ? STR.composer.placeholderStopped
+            : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图，撤销旧「不摆常驻提示」裁）
+            : STR.composer.placeholder
+          }
+          disabled={disabled}
+          textareaRef={taRef}
+          attachments={(attachments.length > 0 || pickedElements.length > 0) && (
+            <div className="attach-strip show">
+              {pickedElements.map((e, i) => (
+                <ElementPill key={`${e.selector}:${String(i)}`} element={e} onRemove={() => { setPickedElements((prev) => prev.filter((_, j) => j !== i)); }} />
+              ))}
+              {attachments.map((a, i) => (
+                <ComposerAttachmentChip
+                  key={`${a.path}:${String(i)}`}
+                  item={a}
+                  wsPath={wsPath}
+                  onRemove={() => { setAttachments((prev) => prev.filter((_, j) => j !== i)); }}
+                />
+              ))}
+            </div>
+          )}
+          mirror={slashCmd !== null && (
             <div className="composer-mirror" aria-hidden="true">
               <span className="composer-cmd">{slashCmd.token}</span>
               {slashCmd.rest}
             </div>
           )}
-          <textarea
-            className={slashCmd !== null ? "mirrored" : undefined}
-            data-composer-input="true"
-            ref={taRef}
-            rows={1}
-            value={text}
-            disabled={disabled}
-            placeholder={
-              suggesting ? STR.composer.placeholderSuggesting       // 想下一条加载态（Tab 出手中）
-              : disabled && props.disabledReason === "gate" ? STR.composer.placeholderGate
-              : disabled && props.disabledReason === "queue" ? STR.composer.placeholderQueue
-              : disabled && props.disabledReason === "session" ? STR.composer.placeholderSession
-              : disabled && props.disabledReason === "creating" ? STR.composer.placeholderCreating
-              : disabled && props.running ? STR.composer.placeholderGate
-              : disabled ? STR.composer.placeholderCreating
-              : props.stopped ? STR.composer.placeholderStopped
-              : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图，撤销旧「不摆常驻提示」裁）
-              : STR.composer.placeholder
-            }
-            aria-label={STR.composer.inputAria}
-            onChange={(e) => {
-              const v = e.target.value;
-              setText(v);
-              histIndexRef.current = -1; // 一动笔就退出历史浏览
-              if (suggestNote !== null) setSuggestNote(null); // 一动笔，旧提示即撤（不留过期文案）
-              suggestBlockedRef.current = false; // 第 1049 页：一动笔，Tab 逃生口复位
-              autoResize();
-              refreshMention(v, e.target.selectionStart ?? v.length);
-            }}
-            onClick={(e) => { refreshMention(text, (e.target as HTMLTextAreaElement).selectionStart ?? text.length); }}
-            onCompositionStart={() => { composing.current = true; }}
-            onCompositionEnd={() => { composing.current = false; }}
-            onPaste={(e) => {
+          mirrored={slashCmd !== null}
+          textareaProps={{
+            "aria-label": STR.composer.inputAria,
+            onClick: (e) => { refreshMention(text, (e.target as HTMLTextAreaElement).selectionStart ?? text.length); },
+            onCompositionStart: () => { composing.current = true; },
+            onCompositionEnd: () => { composing.current = false; },
+            onPaste: (e) => {
               // P2-3：剪贴板带文件（截图/复制的文件）才接管；纯文本粘贴不劫持。
               const files = Array.from(e.clipboardData?.files ?? []);
               if (files.length === 0) return;
               e.preventDefault();
               attachFromFiles(files);
-            }}
-            onKeyDown={(e) => {
-              // IME 组字守卫（2026-10-28）：组字途中的一次回车**归 IME**，应用不消费。
-              // 此前只有"发送"那条路径有守卫；斜杠/@菜单的 Enter 分支没有 ⇒ 拼音组字
-              // 期间按 Enter 会把正在写的字改写成 `/compact `（真机复现，见 PROGRESS
-              // 第 749 页）。守卫口径统一走 `ime.ts` 一处，三条 Enter 路径共用。
-              if (e.key === "Enter" && isCompositionEnter(e, composing)) return;
-              // Esc 先收浮层（2026-10-18）：斜杠/mention 开着时 Esc 只关菜单，不动草稿。
-              // 不依赖“有命中”——加载中/零命中的 mention 也要能 Esc 掉。
-              if (e.key === "Escape") {
-                if (slashHits.length > 0) { e.preventDefault(); setMenuDismissed("slash"); return; }
-                if (mentionVisible) { e.preventDefault(); setMention(null); setMenuDismissed("mention"); return; }
-              }
-              // 斜杠菜单键盘选中（2026-10-18）：↑↓ 移动，⏎/Tab 填入；Enter 不再直发整段 "/x"。
-              if (slashHits.length > 0) {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setSlashActive((i) => (i + 1) % slashHits.length);
-                  return;
-                }
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setSlashActive((i) => (i - 1 + slashHits.length) % slashHits.length);
-                  return;
-                }
-                if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
-                  e.preventDefault();
-                  chooseSlash(slashHits[Math.min(slashActive, slashHits.length - 1)]!);
-                  return;
-                }
-              }
-              // @mention 菜单开着时先吃导航键（↑↓ 选项 / Enter 或 Tab 引用 / Esc 关）——Enter 不发送。
-              if (mentionVisible && mentionList.length > 0) {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setMention({ ...mention, active: (mention.active + 1) % mentionList.length });
-                  return;
-                }
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setMention({ ...mention, active: (mention.active - 1 + mentionList.length) % mentionList.length });
-                  return;
-                }
-                if (e.key === "Enter" || e.key === "Tab") {
-                  e.preventDefault();
-                  chooseMention(mentionList[Math.min(mention.active, mentionList.length - 1)]!);
-                  return;
-                }
-              }
-              // ↑/↓ 已发提示历史（2026-10-18）：空输入框按 ↑ 取上一条；↓ 往回走，走到底回空。
-              // 只在空输入框或正在翻历史时接管，不抢多行草稿里的光标移动；菜单开着时上面的块先吃。
-              const hist = historyRef.current.get(draftKeyRef.current) ?? [];
-              if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (text === "" || histIndexRef.current >= 0)) {
-                if (e.key === "ArrowUp" && hist.length > 0) {
-                  e.preventDefault();
-                  const next = Math.min(histIndexRef.current + 1, hist.length - 1);
-                  histIndexRef.current = next;
-                  setText(hist[next]!);
-                  requestAnimationFrame(autoResize);
-                  return;
-                }
-                if (e.key === "ArrowDown" && histIndexRef.current >= 0) {
-                  e.preventDefault();
-                  const next = histIndexRef.current - 1;
-                  histIndexRef.current = next;
-                  setText(next < 0 ? "" : hist[next]!);
-                  requestAnimationFrame(autoResize);
-                  return;
-                }
-              }
-              // ⌘./Ctrl+. = 停止生成（P2-2：先在 Composer 通道挂通；统一快捷键表 P3-3 落）。
-              if ((e.metaKey || e.ctrlKey) && e.key === ".") {
-                if (props.running) {
-                  e.preventDefault();
-                  props.onCancel();
-                }
-                return;
-              }
-              // 想下一条（第二十四遍·业主 22.02 裁）：空输入框 + 空闲 + 有接线 ⇒ Tab 单发一次
-              // 上下文建议（只填不发；Shift+Tab 不劫持——反向焦点照走；加载中再按 Tab 是静默等待）。
-              // 第 1049 页（离屏真机 30 步 Tab 取证）：上游没接 suggestNext / 模型不可用 / 无上下文时
-              // 建议会失败，若每次 Tab 都 preventDefault，键盘用户就被永久困在输入框里
-              // （连第 1048 页新增的最近会话按钮都 Tab 不到）。失败后给第二次 Tab 放行焦点；
-              // 有建议时 text 已填上 ⇒ 这段不再命中，裁决行为不变。
-              if (props.onSuggestNext !== undefined && e.key === "Tab" && !e.shiftKey && !disabled && !props.running && text === "") {
-                if (suggestBlockedRef.current) { suggestBlockedRef.current = false; return; } // 放行：不 preventDefault
-                e.preventDefault();
-                if (suggesting) return;
-                const onSuggest = props.onSuggestNext;
-                setSuggestNote(null);
-                setSuggesting(true);
-                const my = ++suggestSeq.current;
-                void onSuggest().then((r) => {
-                  if (suggestSeq.current !== my) return; // 已切会话：结果作废（不能填进新会话）
-                  setSuggesting(false);
-                  if (r.ok) {
-                    setText((cur) => (cur === "" ? r.text : cur)); // 拉回时用户已敲字 ⇒ 不覆盖
-                    suggestBlockedRef.current = false;
-                    requestAnimationFrame(autoResize);
-                    taRef.current?.focus();
-                  } else {
-                    setSuggestNote(r.hint); // 失败 fail-visible（分类文案来自 main）
-                    suggestBlockedRef.current = true; // 下一次 Tab 放行焦点
-                  }
-                }).catch((err: unknown) => {
-                  if (suggestSeq.current !== my) return;
-                  setSuggesting(false);
-                  suggestBlockedRef.current = true; // 接口缺失 / 网络失败同样放行
-                  const brief = err instanceof Error ? err.message : String(err);
-                  setSuggestNote(STR.composer.suggestionFail.replace("{brief}", brief.slice(0, 60)));
-                });
-                return;
-              }
-              if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
-              if (composing.current) return;
-              e.preventDefault();
-              // ⌘/Ctrl+Enter：运行中=打断并发送（插到队首后打断）；空闲时与回车同义。
-              submit(e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true, front: true } : undefined);
-            }}
-          />
-          </div>
-          {suggestArmed && (
+            },
+          }}
+          rowExtras={suggestArmed && (
             <span className="suggest-kbd" title={STR.composer.suggestionKbdTip} aria-hidden="true">Tab</span>
           )}
-          {suggestNote !== null && (
-            <div className="suggest-note" role="status">{suggestNote}</div>
-          )}
-        </div>
-        <div className="row3">
-          {/* ＋附件（RunRequest.attachments）：四入口零路径手输——上传文件…/添加文件夹…/粘贴截图（⌘V）/引用最近文件。 */}
-          <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
-            <button
-              className="attach-btn"
-              title={STR.composer.attachTitle}
-              aria-label={STR.composer.attachTitle}
-              aria-haspopup="menu"
-              aria-expanded={menu === "attach"}
+        />
+        <ComposerChin
+          surfaceMode={props.surfaceMode}
+          readOnlyNotice={strings.surfaceMode.claudeDescription}
+          add={
+            <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
+              <button
+                className="attach-btn"
+                title={STR.composer.attachTitle}
+                aria-label={STR.composer.attachTitle}
+                aria-haspopup="menu"
+                aria-expanded={menu === "attach"}
+                disabled={disabled}
+                onClick={() => setAttachOpen(menu !== "attach")}
+              ><Plus size={13} /></button>
+              <ComposerAttachMenu
+                open={menu === "attach"}
+                onClose={closeMenu}
+                {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
+                {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
+                onPaste={pasteFromClipboard}
+                recentRefs={recentRefs}
+                recentOpen={recentOpen}
+                onToggleRecent={() => setRecentOpen((v) => !v)}
+                onAddFile={(p) => addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) })}
+                onAddDirectory={(p) => addAttachment({ path: p, kind: "directory", explicit: true })}
+              />
+            </div>
+          }
+          environment={null}
+          folder={null}
+          worktree={null}
+          model={
+            <ModelPicker
+              // 切会话重挂（2026-10-18）：模型菜单是 Composer 之外的局部开合状态，不重挂的话
+              // 会悬在新会话上（真机：@/附件/权限菜单已收，模型搜索框还开着）。
+              key={draftKey}
+              infos={modelInfos}
+              value={props.pickerValue}
               disabled={disabled}
-              onClick={() => setAttachOpen(menu !== "attach")}
-            ><Plus size={13} /></button>
-            <ComposerAttachMenu
-              open={menu === "attach"}
-              onClose={closeMenu}
-              {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
-              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
-              onPaste={pasteFromClipboard}
-              recentRefs={recentRefs}
-              recentOpen={recentOpen}
-              onToggleRecent={() => setRecentOpen((v) => !v)}
-              onAddFile={(p) => addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) })}
-              onAddDirectory={(p) => addAttachment({ path: p, kind: "directory", explicit: true })}
+              running={props.running}
+              onChange={props.onModelChange}
+              {...(props.onOpenSettings !== undefined ? { onOpenSettings: props.onOpenSettings } : {})}
+              {...(props.modelSessionOverride === true ? { sessionOverride: true } : {})}
+              {...(props.onThinkingChange !== undefined
+                ? {
+                    thinking: props.thinking,
+                    onThinkingChange: props.onThinkingChange,
+                    thinkingSupported,
+                  }
+                : {})}
+              {...(props.configuredProviders !== undefined ? { configuredProviders: props.configuredProviders } : {})}
+              openSeq={pickerOpenSeq}
+              initialFocus={pickerFocus}
+              onUserOpen={() => setPickerFocus(undefined)}
+              // 开合由 Composer 的浮层槽持有（第 752 页）：模型菜单与用量环/附件/权限同带互斥，
+              // 不许同屏叠放。
+              open={overlayLayer === "model"}
+              onOpenChange={setModelOpen}
             />
-          </div>
-          <ComposerPermissionMenu
-            wrapRef={permWrapRef}
-            onKeyDown={permKeys}
-            open={menu === "perm"}
-            onToggle={() => setPermOpen(menu !== "perm")}
-            onClose={closeMenu}
-            mode={props.mode}
-            onModeChange={props.onModeChange}
-            disabled={disabled}
-            running={props.running}
-          />
-          {/* 是否先出方案由 agent 自判（2026-11-03 业主）：提示词自判面 + propose_plan + 方案门写禁，
-              用户不再手动开「方案」。方案批准卡与方案窗格不受影响——agent 提交方案后仍走那一套。 */}
-          <span className="spacer" />
-          <ModelPicker
-            // 切会话重挂（2026-10-18）：模型菜单是 Composer 之外的局部开合状态，不重挂的话
-            // 会悬在新会话上（真机：@/附件/权限菜单已收，模型搜索框还开着）。
-            key={draftKey}
-            infos={modelInfos}
-            value={props.pickerValue}
-            disabled={disabled}
-            running={props.running}
-            onChange={props.onModelChange}
-            {...(props.onOpenSettings !== undefined ? { onOpenSettings: props.onOpenSettings } : {})}
-            {...(props.modelSessionOverride === true ? { sessionOverride: true } : {})}
-            {...(props.onThinkingChange !== undefined
-              ? {
-                  thinking: props.thinking,
-                  onThinkingChange: props.onThinkingChange,
-                  thinkingSupported,
-                }
-              : {})}
-            {...(props.configuredProviders !== undefined ? { configuredProviders: props.configuredProviders } : {})}
-            openSeq={pickerOpenSeq}
-            initialFocus={pickerFocus}
-            onUserOpen={() => setPickerFocus(undefined)}
-            // 开合由 Composer 的浮层槽持有（第 752 页）：模型菜单与用量环/附件/权限同带互斥，
-            // 不许同屏叠放。
-            open={overlayLayer === "model"}
-            onOpenChange={setModelOpen}
-          />
-          {/* 用量环（v3-lite .ring：环心带上下文百分数；环钉在发送/中断钮左侧——原型 .bar 列序
-              模型芯片弹性、ctxRing 与 send 贴右。「模型选择器旁」§3.5 语义随同一控件行保持）。 */}
-          <UsageMeter
-            usage={props.usage}
-            steps={props.steps}
-            {...(props.ctxWindow !== undefined ? { ctxWindow: props.ctxWindow } : {})}
-            events={props.events}
-            open={menu === "meter"}
-            onOpenChange={setMeterOpen}
-            onCompact={props.onCompact}
-          />
-          {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
-          {showQueueButton(props.running, canSend) && (
-            <button
-              className="send-btn queue"
-              aria-label={STR.composer.queueAria}
-              title={STR.composer.queueTitle}
-              onClick={() => { submit({ forceQueue: true }); }}
-            >
-              <Clock size={13} />
-            </button>
-          )}
-          {props.running ? (
-            <button className="send-btn stop" aria-label={STR.composer.stopAria} title={withKeys(STR.composer.stopTitle, "stop")} onClick={props.onCancel}>
-              <Square size={12} fill="currentColor" aria-hidden="true" />
-            </button>
-          ) : (
-            <button className="send-btn" aria-label={STR.composer.sendAria} title={withKeys(STR.composer.sendTitle, "send")} disabled={!canSend} onClick={() => { submit(); }}>
-              <ArrowUp size={14} />
-            </button>
-          )}
-        </div>
-      </div>
+          }
+          permissions={props.surfaceMode === "code" ? (
+            <ComposerPermissionMenu
+              wrapRef={permWrapRef}
+              onKeyDown={permKeys}
+              open={menu === "perm"}
+              onToggle={() => setPermOpen(menu !== "perm")}
+              onClose={closeMenu}
+              mode={props.mode}
+              onModeChange={props.onModeChange}
+              disabled={disabled}
+              running={props.running}
+            />
+          ) : null}
+          usage={
+            <UsageMeter
+              usage={props.usage}
+              steps={props.steps}
+              {...(props.ctxWindow !== undefined ? { ctxWindow: props.ctxWindow } : {})}
+              events={props.events}
+              open={menu === "meter"}
+              onOpenChange={setMeterOpen}
+              onCompact={props.onCompact}
+            />
+          }
+          send={
+            <>
+              {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
+              {showQueueButton(props.running, canSend) && (
+                <button
+                  className="send-btn queue"
+                  aria-label={STR.composer.queueAria}
+                  title={STR.composer.queueTitle}
+                  onClick={() => { submit({ forceQueue: true }); }}
+                >
+                  <Clock size={13} />
+                </button>
+              )}
+              {props.running ? (
+                <button className="send-btn stop" aria-label={STR.composer.stopAria} title={withKeys(STR.composer.stopTitle, "stop")} onClick={props.onCancel}>
+                  <Square size={12} fill="currentColor" aria-hidden="true" />
+                </button>
+              ) : (
+                <button className="send-btn" aria-label={STR.composer.sendAria} title={withKeys(STR.composer.sendTitle, "send")} disabled={!canSend} onClick={() => { submit(); }}>
+                  <ArrowUp size={14} />
+                </button>
+              )}
+            </>
+          }
+        />
+      </ComposerDock>
     </>
   );
 }

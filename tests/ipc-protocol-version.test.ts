@@ -64,6 +64,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v58 → v59：壁纸系统暂停推送（onWallpaperSuspend）+ 团队名单/写入两条 invoke 通道。
     // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
     // v80 → v81：＋imLoginStart / imLoginWait（微信 iLink 扫码登录两段）。
-    expect(IPC_PROTOCOL_VERSION).toBe(81);
+    // v81 → v82：会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
+    expect(IPC_PROTOCOL_VERSION).toBe(82);
   });
 });

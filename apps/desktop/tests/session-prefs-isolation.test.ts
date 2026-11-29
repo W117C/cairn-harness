@@ -7,12 +7,15 @@ afterEach(() => vi.unstubAllGlobals());
 it("hydrates two same-id rows into independent workspace/session keys", () => {
   const models = new Map<string, string | null>();
   const thinking = new Map<string, string>();
+  const surfaceModes = new Map<string, "claude" | "code">();
   hydrateSessionPrefs([
-    { id: "same", workspace: "/a", model: "model-a", thinking: "high" },
-    { id: "same", workspace: "/b", model: "model-b", thinking: "low" },
-  ], models, thinking);
+    { id: "same", workspace: "/a", model: "model-a", thinking: "high", surfaceMode: "claude" },
+    { id: "same", workspace: "/b", model: "model-b", thinking: "low", surfaceMode: "code" },
+  ], models, thinking, surfaceModes);
   expect(models.get('["/a","same"]')).toBe("model-a");
   expect(models.get('["/b","same"]')).toBe("model-b");
+  expect(surfaceModes.get('["/a","same"]')).toBe("claude");
+  expect(surfaceModes.get('["/b","same"]')).toBe("code");
   expect(composerThinking("same", "off", thinking, "/a")).toBe("high");
   expect(composerThinking("same", "off", thinking, "/b")).toBe("low");
 });

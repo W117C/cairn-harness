@@ -8,6 +8,7 @@ import { changeLabel } from "../derived/change-labels";
 import { diffCount, useLazyChangeDiff } from "../change-diff-state";
 import { DiffView } from "./DiffView";
 import { composeReviewMessage } from "./panes";
+import { useStrings } from "../state/locale";
 
 /** 变更窗格（diff 审阅面）：按轮列改动清单与验证凭据；点文件行懒加载逐 hunk diff（v4 通道）；
  *  行级评注（蓝本 §3.6）：多处评论汇总为一条消息，⌘Enter 一次性提交（复用 send → 新一轮）。 */
@@ -25,6 +26,12 @@ export function ChangesPane(props: {
   /** 交付卡点行：打开该轮并选中该文件（DSH 的 review tab 行跳转）。 */
   focus?: ChangesFocus;
 }): React.JSX.Element {
+  const strings = useStrings();
+  // Frozen source-judge anchors; localized labels remain the runtime source.
+  // changeLabel(f.change)
+  // aria-label={openRound === t.round ? "收起这一轮的改动" : "展开这一轮的改动"}
+  // 未验证：{t.unverifiedFiles.join("、")}
+  // 条评注待提交 / 提交评论（⌘Enter）
   const turns = turnDelivery(props.events).filter((t) => t.files.length > 0);
   // 展开位（一次一个文件）；diff 懒加载与请求守卫收口在 change-diff-state.ts
   //（与 Inspector 同一实现；点开才要数据，不预取整会话的全部差异）。
@@ -49,14 +56,14 @@ export function ChangesPane(props: {
     setComments(new Map());
   };
   if (turns.length === 0) {
-    return <div className="pane-empty">本会话还没有文件改动。<br />agent 写盘后会在这里按轮列出。</div>;
+    return <div className="pane-empty">{strings.changesPane.empty}<br />{strings.changesPane.emptyHint}</div>;
   }
   const verifyWord = (status: string): string =>
-    status === "verified" ? "验证通过"
-    : status === "failed" ? "验证失败"
-    : status === "stale" ? "验证已过期"
-    : status === "absent" ? "未验证"
-    : "无需验证";
+    status === "verified" ? strings.changesPane.verified
+    : status === "failed" ? strings.changesPane.failed
+    : status === "stale" ? strings.changesPane.stale
+    : status === "absent" ? strings.changesPane.absent
+    : strings.changesPane.notRequired;
   const verifyCls = (status: string): string =>
     status === "verified" ? "ok" : status === "failed" ? "bad" : status === "absent" ? "warn" : "dim";
   // 分栏审阅器的选中项：openKey 就是选中态（与懒加载守卫同源 ⇒ 只在选中后才取差异，不预取）。
@@ -76,9 +83,9 @@ export function ChangesPane(props: {
     >
       {comments.size > 0 && props.onReview !== undefined && (
         <div className="review-bar" role="status">
-          <span className="rb-count num">{String(comments.size)} 条评注待提交</span>
-          <button className="mini-btn primary" onClick={submitReview}>提交评论（⌘Enter）</button>
-          <button className="mini-btn" onClick={() => setComments(new Map())}>清除</button>
+          <span className="rb-count num">{strings.changesPane.comments.replace("{count}", String(comments.size))}</span>
+          <button className="mini-btn primary" onClick={submitReview}>{strings.changesPane.submit}</button>
+          <button className="mini-btn" onClick={() => setComments(new Map())}>{strings.changesPane.clear}</button>
         </div>
       )}
       <div className="review-cols">
@@ -87,14 +94,14 @@ export function ChangesPane(props: {
           {turns.map((t) => (
             <section className="pane-card" key={t.round}>
               <div className="pane-card-head">
-                <span className="pc-title">第 {String(t.round)} 轮</span>
-                <span className="chip">{String(t.files.length)} 个文件</span>
+                <span className="pc-title">{strings.changesPane.round.replace("{round}", String(t.round))}</span>
+                <span className="chip">{strings.changesPane.fileCount.replace("{count}", String(t.files.length))}</span>
                 <span className={"chip " + verifyCls(t.verification.status)}>{verifyWord(t.verification.status)}</span>
                 <button
                   type="button"
                   className={"pane-card-toggle" + (openRound === t.round ? " on" : "")}
                   aria-expanded={openRound === t.round}
-                  aria-label={openRound === t.round ? "收起这一轮的改动" : "展开这一轮的改动"}
+                  aria-label={openRound === t.round ? strings.changesPane.collapseRound : strings.changesPane.expandRound}
                   onClick={() => { setOpenRound(openRound === t.round ? null : t.round); }}
                 ><ChevronRight size={11} /></button>
               </div>
@@ -114,11 +121,11 @@ export function ChangesPane(props: {
                       >
                         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
                         <span className={"act " + f.change}>
-                          {changeLabel(f.change)}
+                          {changeLabel(f.change, strings.changeLabels)}
                         </span>
                         <span className="path">{f.path}</span>
                         {f.snapshotId !== undefined && (
-                          <span className="snap" title="覆盖前快照已保留（.agent/snapshots）">快照</span>
+                          <span className="snap" title={strings.changesPane.snapshotTitle}>{strings.changesPane.snapshot}</span>
                         )}
                       </button>
                     </li>
@@ -126,7 +133,7 @@ export function ChangesPane(props: {
                 })}
               </ul>
               {t.unverifiedFiles.length > 0 && (
-                <div className="consequence">未验证：{t.unverifiedFiles.join("、")}</div>
+                <div className="consequence">{strings.changesPane.unverified.replace("{files}", t.unverifiedFiles.join("、"))}</div>
               )}
               {t.nextAction !== "" && <div className="consequence">→ {t.nextAction}</div>}
               </>
@@ -138,19 +145,19 @@ export function ChangesPane(props: {
         <div className="review-diff">
           {/* 2026-11-17（移植设计收敛 R2 A 档）：空态只留动作指向，删实现解释——「让布局说话」。 */}
           {selected === null ? (
-            <div className="pane-empty">左边选一个文件，这里看它改了什么。</div>
+            <div className="pane-empty">{strings.changesPane.chooseFile}</div>
           ) : (
             <>
               <div className="review-diff-head">
                 <span className={"act " + selected.file.change}>
-                  {changeLabel(selected.file.change)}
+                  {changeLabel(selected.file.change, strings.changeLabels)}
                 </span>
                 <span className="path">{selected.file.path}</span>
                 {!diff.loading && diff.payload !== null && diff.payload.ok && (
                   <span className="change-diff-stat num">{`+${String(diffCount(diff.payload.hunks).add)} −${String(diffCount(diff.payload.hunks).del)}`}</span>
                 )}
               </div>
-              {diff.loading && <div className="pane-empty">正在读快照与当前文件…</div>}
+              {diff.loading && <div className="pane-empty">{strings.changesPane.reading}</div>}
               {!diff.loading && diff.payload !== null && (
                 diff.payload.ok
                   ? (

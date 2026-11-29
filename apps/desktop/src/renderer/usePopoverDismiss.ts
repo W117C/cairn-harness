@@ -12,7 +12,7 @@ export function usePopoverDismiss(open: boolean, close: () => void, ref: RefObje
       if (ref.current !== null && !ref.current.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !e.defaultPrevented) close();
     };
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);

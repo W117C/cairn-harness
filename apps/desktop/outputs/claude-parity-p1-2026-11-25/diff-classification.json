@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "coverage": "working-tree",
+  "reference": "Claude Desktop 6.28899.6",
+  "classifications": [
+    {
+      "surface": "home",
+      "theme": "light",
+      "language": "en-US",
+      "diff": "diff/home-en-light",
+      "bounds": { "x": 0, "y": 0, "width": 1005, "height": 732 },
+      "changedPixels": 58182,
+      "changedRatio": 0.09653446865558223,
+      "category": "fixed",
+      "reason": "P1 的 Mode/Hide 按 controller 裁决放在侧栏顶部，官方参考放在标题栏；52px SessionHeader、260px 侧栏和 x468/y260/320×120 + x468/y388/320×80 卡几何已命中。P1 退役伪 Import 行，Composer 完整对齐留 P2；其余差异来自确定性项目/会话/团队夹具、Cairn 品牌标和字体回退，均有下一级明确分类，无未解释的 P1 布局差异。",
+      "followUp": "P2 收口 Composer；P4 接真实 CLI Import；P5 再评估官方字体授权与全表面矩阵。",
+      "subFindings": [
+        { "bounds": { "x": 0, "y": 0, "width": 1005, "height": 52 }, "category": "fixed", "reason": "Mode/Hide 在侧栏是 P1 controller 明确裁决；保留官方 52px 左标题头语义，不实例化模糊 Toolbar ground。" },
+        { "bounds": { "x": 468, "y": 260, "width": 320, "height": 208 }, "category": "dynamic-content", "reason": "候选夹具有三条最近项目，官方私有捕获为两条；卡外框、8px 间距和 Composer dock 未整体遮罩。" },
+        { "bounds": { "x": 468, "y": 388, "width": 320, "height": 80 }, "category": "fixed", "reason": "P1 只保留 Next steps/Auto，伪 Import 行按计划退役。" },
+        { "bounds": { "x": 250, "y": 676, "width": 755, "height": 56 }, "category": "fixed", "reason": "Composer 仍是 P2 面；本轮只证其可见、无溢出且 dock 几何未被掩码，不声称 P1 已完成 Composer 像素对齐。" },
+        { "bounds": { "x": 12, "y": 198, "width": 236, "height": 534 }, "category": "dynamic-content", "reason": "项目、会话、Team members 与账户均为隔离夹具；P0 动态侧栏/账户和隐私文本矩形之外没有产品用户数据。" },
+        { "bounds": { "x": 108, "y": 15, "width": 20, "height": 20 }, "category": "brand", "reason": "Cairn 品牌图标与官方 Claude 图标不同，使用精确品牌矩形。" },
+        { "bounds": { "x": 730, "y": 225, "width": 70, "height": 37 }, "category": "proprietary-asset", "reason": "官方字体栈以 anthropic-sans/anthropic-sans-roman-fallback 开头；候选实测字体栈为 \"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif，因而字形与抗锯齿不同。未用字体掩码隐藏导航、标题或卡边框。" }
+      ]
+    },
+    {
+      "surface": "home",
+      "theme": "dark",
+      "language": "en-US",
+      "diff": "diff/home-en-dark",
+      "bounds": { "x": 0, "y": 0, "width": 1005, "height": 732 },
+      "changedPixels": 122892,
+      "changedRatio": 0.2039000708470285,
+      "category": "fixed",
+      "reason": "与浅色同一组 P1 有意差异：Mode/Hide 侧栏化、伪 Import 退役、Composer 留 P2。暗色主区/标题栏 RGB(25,25,25) 与侧栏 RGB(31,31,31) 已由 computed style 和截图采样命中 6.28899.6 参考；剩余差异来自确定性项目/会话/团队夹具、Cairn 品牌标和字体回退，均有下一级明确分类。",
+      "followUp": "P2 收口 Composer 与暗色像素；P5 再评估官方字体授权与全表面矩阵。",
+      "subFindings": [
+        { "bounds": { "x": 0, "y": 0, "width": 1005, "height": 52 }, "category": "fixed", "reason": "P1 Mode/Hide 侧栏布局与 52px 实色 SessionHeader。" },
+        { "bounds": { "x": 468, "y": 260, "width": 320, "height": 208 }, "category": "dynamic-content", "reason": "三条确定性最近项目对官方两条私有项目；卡几何保持一致。" },
+        { "bounds": { "x": 468, "y": 388, "width": 320, "height": 80 }, "category": "fixed", "reason": "P1 Next steps 不含伪 Import。" },
+        { "bounds": { "x": 250, "y": 676, "width": 755, "height": 56 }, "category": "fixed", "reason": "Composer 为 P2，未用整体 dock 掩码降低比例。" },
+        { "bounds": { "x": 0, "y": 52, "width": 1005, "height": 624 }, "category": "fixed", "reason": "暗色主区/标题栏 RGB(25,25,25) 与侧栏 RGB(31,31,31) 已命中官方参考；未掩盖卡边框或导航行。" },
+        { "bounds": { "x": 108, "y": 15, "width": 20, "height": 20 }, "category": "brand", "reason": "Cairn 品牌图标。" },
+        { "bounds": { "x": 730, "y": 225, "width": 70, "height": 37 }, "category": "proprietary-asset", "reason": "官方 anthropic-sans 与候选 Anthropic Sans Web Text/Claude Style Inter 回退栈不同。" }
+      ]
+    },
+    {
+      "surface": "sidebar",
+      "theme": "light",
+      "language": "en-US",
+      "diff": "diff/sidebar-en-light",
+      "bounds": { "x": 0, "y": 0, "width": 260, "height": 732 },
+      "changedPixels": 21412,
+      "changedRatio": 0.30495342809126386,
+      "category": "fixed",
+      "reason": "P1 在 260px 侧栏顶部加入 Mode + Hide，再把 New/Search/Routines/Customize 四行按官方顺序放在其下；因此相对官方标题栏 Mode 的行位差异是 controller 明确裁决。项目/会话/团队/账户为动态夹具，品牌与字体差异已单独记录，没有未解释的导航顺序或侧栏宽度差异。",
+      "followUp": "P5 全表面矩阵继续核对标题栏 Mode 的最终桌面语义；字体授权单独评估。",
+      "subFindings": [
+        { "bounds": { "x": 0, "y": 52, "width": 260, "height": 210 }, "category": "fixed", "reason": "Mode/Hide + 四行导航的 P1 规定顺序；260px 宽度和 seam 未遮罩。" },
+        { "bounds": { "x": 12, "y": 198, "width": 236, "height": 534 }, "category": "dynamic-content", "reason": "项目、会话、Team members、账户为确定性动态数据。" },
+        { "bounds": { "x": 108, "y": 15, "width": 20, "height": 20 }, "category": "brand", "reason": "Cairn 品牌图标精确掩码。" },
+        { "bounds": { "x": 0, "y": 0, "width": 260, "height": 732 }, "category": "proprietary-asset", "reason": "官方 anthropic-sans 与候选 Anthropic Sans Web Text/Claude Style Inter 回退栈造成字形和抗锯齿差异。" }
+      ]
+    },
+    {
+      "surface": "sidebar",
+      "theme": "dark",
+      "language": "en-US",
+      "diff": "diff/sidebar-en-dark",
+      "bounds": { "x": 0, "y": 0, "width": 260, "height": 732 },
+      "changedPixels": 24880,
+      "changedRatio": 0.3543452872646481,
+      "category": "fixed",
+      "reason": "与浅色相同的 P1 Mode/Hide 侧栏裁决；官方暗色侧栏基底 RGB(31,31,31) 已由候选 computed style 与截图采样命中。剩余差异来自动态项目/会话/团队内容和字体回退；四行导航顺序、260px 侧栏、seam 与 Tab 顺序均由 DOM/computed-style 证据独立通过。",
+      "followUp": "P5 继续暗色全表面像素复核与字体授权评估。",
+      "subFindings": [
+        { "bounds": { "x": 0, "y": 52, "width": 260, "height": 210 }, "category": "fixed", "reason": "P1 Mode/Hide 与四行导航顺序。" },
+        { "bounds": { "x": 12, "y": 198, "width": 236, "height": 534 }, "category": "dynamic-content", "reason": "确定性项目、会话、团队和账户数据。" },
+        { "bounds": { "x": 0, "y": 52, "width": 260, "height": 680 }, "category": "fixed", "reason": "暗色侧栏 RGB(31,31,31) 已命中官方参考；真实 computed style 与截图采样一致。" },
+        { "bounds": { "x": 108, "y": 15, "width": 20, "height": 20 }, "category": "brand", "reason": "Cairn 品牌图标精确掩码。" },
+        { "bounds": { "x": 0, "y": 0, "width": 260, "height": 732 }, "category": "proprietary-asset", "reason": "官方 anthropic-sans 与候选 Anthropic Sans Web Text/Claude Style Inter 回退栈不同。" }
+      ]
+    },
+    {
+      "surface": "home-geometry",
+      "theme": "light",
+      "language": "en-US",
+      "diff": "diff/home-geometry-en-light",
+      "bounds": { "x": 0, "y": 0, "width": 1005, "height": 732 },
+      "changedPixels": 52979,
+      "changedRatio": 0.0754370676668176,
+      "category": "fixed",
+      "reason": "隐私安全官方参考与候选的卡外框实测同为 x468/y260/320×120、x468/y388/320×80、8px 间距；本轮未使用 P0 整卡动态掩码。剩余像素是三条对两条项目行、P1 退役 Import、Mode/Hide 侧栏裁决、P2 Composer、品牌和字体回退，均已在子分类解释。",
+      "followUp": "卡几何已收口；P2 Composer、P4 Import、P5 字体/全表面矩阵按计划推进。",
+      "subFindings": [
+        { "bounds": { "x": 468, "y": 260, "width": 320, "height": 120 }, "category": "fixed", "reason": "第一张卡 x/y/width/height 精确命中。" },
+        { "bounds": { "x": 468, "y": 388, "width": 320, "height": 80 }, "category": "fixed", "reason": "第二张卡 x/y/width/height 与 8px 间距精确命中。" },
+        { "bounds": { "x": 468, "y": 260, "width": 320, "height": 208 }, "category": "dynamic-content", "reason": "候选三条最近项目对官方两条；只像素化动态文本，未掩盖卡边框/填充。" },
+        { "bounds": { "x": 468, "y": 388, "width": 320, "height": 80 }, "category": "fixed", "reason": "P1 伪 Import 行退役。" },
+        { "bounds": { "x": 0, "y": 0, "width": 1005, "height": 52 }, "category": "fixed", "reason": "Mode/Hide 侧栏化与 52px SessionHeader。" },
+        { "bounds": { "x": 250, "y": 676, "width": 755, "height": 56 }, "category": "fixed", "reason": "Composer 为 P2，dock 未整体掩码。" },
+        { "bounds": { "x": 108, "y": 15, "width": 20, "height": 20 }, "category": "brand", "reason": "Cairn 品牌图标。" },
+        { "bounds": { "x": 730, "y": 225, "width": 70, "height": 37 }, "category": "proprietary-asset", "reason": "官方 anthropic-sans 与候选 Anthropic Sans Web Text/Claude Style Inter 回退栈不同。" }
+      ]
+    }
+  ],
+  "counts": {
+    "total": 5,
+    "fixed": 5,
+    "brand": 0,
+    "proprietary-asset": 0,
+    "dynamic-content": 0,
+    "environment": 0
+  },
+  "subFindingCounts": {
+    "fixed": 15,
+    "brand": 5,
+    "proprietary-asset": 5,
+    "dynamic-content": 6,
+    "environment": 0
+  }
+}

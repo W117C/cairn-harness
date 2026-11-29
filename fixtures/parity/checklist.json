@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "date": "2026-11-16",
+  "version": 2,
+  "date": "2026-11-26",
   "rule": "范围内的条目按 covered=1 / partial=0.5 / absent=0 计分；范围外必须在 outOfScopeReason 里写清理由。覆盖分必须 ≥ 0.8，且每条 covered/partial 都要有本仓可跑的证人（测试文件或真机冒烟脚本），否则判红。",
   "threshold": 0.96,
   "items": [
@@ -261,15 +261,16 @@
       "id": "wallpaper.website",
       "capability": "网站作为壁纸（受限 CSP 已获批）",
       "reference": "Plash（Make any website your Mac desktop wallpaper）",
-      "ours": "iframe 铺在壁纸层：只收 https（http/data/blob 由主进程校验拒）、sandbox + no-referrer + 不吃鼠标；CSP 只放 `frame-src https:`。真机双臂：https 未被拦、http 被拦 1 次（同一条策略在管）；跨域不读 DOM，页面像素未验——这是这条判据的边界",
-      "status": "covered",
+      "ours": "P1 官方主壳已退休网站壁纸层；https 校验、CSP 与设置持久化保留供 P3 二级页面复用，当前主窗不渲染 iframe。真机双臂策略测试仍保留，但主表面网站壁纸不再作为已交付能力",
+      "status": "partial",
       "evidence": [
         "tests/wallpaper-web.test.ts",
-        "apps/desktop/tests/wallpaper-web-layer.test.tsx",
+        "apps/desktop/tests/window-vibrancy.test.ts",
+        "apps/desktop/tests/wallpaper-settings-ui.test.tsx",
         "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
         "apps/desktop/src/main/csp.ts"
       ]
     }
   ],
-  "thresholdNote": "目标 0.95；现读 1.000（评分面 21 格全 covered；阈值 0.96）。两格 out：scene-engine 不做、native-click 需人工点一次。标准对照九条 + bot 报告 12/12 全 pass；天气源已真网络验过（Open-Meteo）"
+  "thresholdNote": "目标 0.95；现读 0.976（20 covered + 1 partial / 21 格；阈值 0.96）。wallpaper.website 因 P1 主壳退休壁纸层降为 partial，安全策略与设置持久化保留供 P3。两格 out：scene-engine 不做、native-click 需人工点一次。标准对照九条 + bot 报告 12/12 全 pass；天气源已真网络验过（Open-Meteo）"
 }

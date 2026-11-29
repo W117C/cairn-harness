@@ -22,6 +22,7 @@
 import { readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
 import { isRecord } from "../is-record";
+import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 import { isSessionId } from "./session-id";
 
 const SCHEMA_VERSION = 1 as const;
@@ -67,6 +68,8 @@ export interface SessionMetadataRecord extends SessionAuditFields {
   model?: string;
   /** 会话级思考档（provider 声明的 level）。**缺席 = 跟随全局/会话缺省**。 */
   thinking?: string;
+  /** 会话表面模式；缺席或非法存储值按 Code 处理。 */
+  surfaceMode?: SessionSurfaceMode;
   /** sidecar 记录首次建立时间；老会话首次被组织时也以真实建档时间为准，不反推虚构创建时刻。 */
   createdAt: string;
   /** 本 sidecar 的最后一次写入时刻 ＝「会话平面的最后活动」的唯一真身（不另立 lastActivityAt）。 */
@@ -163,6 +166,7 @@ function validateMetadata(raw: unknown, key: string): SessionMetadataRecord {
     ...(raw.projectId !== undefined ? { projectId: raw.projectId } : {}),
     ...(raw.model !== undefined ? { model: raw.model } : {}),
     ...(raw.thinking !== undefined ? { thinking: raw.thinking } : {}),
+    ...(isSessionSurfaceMode(raw.surfaceMode) ? { surfaceMode: raw.surfaceMode } : {}),
     // 审计字段**原样保留缺席**：不补 0 / false / epoch 0（缺席的含义写在 SessionAuditFields 上）。
     ...(raw.viewedAt !== undefined ? { viewedAt: raw.viewedAt } : {}),
     ...(raw.archivedAt !== undefined ? { archivedAt: raw.archivedAt } : {}),
@@ -310,13 +314,16 @@ export class SessionMetadataRepository {
     });
   }
 
-  /** 会话级偏好（模型 / 思考档）。语义：undefined = 不改；null = 摘掉（回到跟随全局）。 */
-  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null }): Promise<SessionMetadataRecord> {
+  /** 会话级偏好（模型 / 思考档 / 表面模式）。undefined = 不改；null = 摘掉。 */
+  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null }): Promise<SessionMetadataRecord> {
     if (patch.model !== undefined && patch.model !== null && !isSessionPreferenceString(patch.model, 200)) {
       throw new Error(`会话 model 非法: ${JSON.stringify(patch.model)}`);
     }
     if (patch.thinking !== undefined && patch.thinking !== null && !isSessionPreferenceString(patch.thinking, 40)) {
       throw new Error(`会话 thinking 非法: ${JSON.stringify(patch.thinking)}`);
+    }
+    if (patch.surfaceMode !== undefined && patch.surfaceMode !== null && !isSessionSurfaceMode(patch.surfaceMode)) {
+      throw new Error(`会话 surfaceMode 非法: ${JSON.stringify(patch.surfaceMode)}`);
     }
     return await this.mutate(id, (record) => {
       const next = { ...record };
@@ -325,6 +332,9 @@ export class SessionMetadataRepository {
       }
       if (patch.thinking !== undefined) {
         if (patch.thinking === null) delete next.thinking; else next.thinking = patch.thinking;
+      }
+      if (patch.surfaceMode !== undefined) {
+        if (patch.surfaceMode === null) delete next.surfaceMode; else next.surfaceMode = patch.surfaceMode;
       }
       return next;
     });

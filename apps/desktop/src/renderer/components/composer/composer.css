@@ -1,0 +1,24 @@
+/* Official Composer markers retain Cairn's measured card/editor/chin geometry.
+   Running and queued geometry is intentionally unchanged until P2 has reference evidence. */
+.composer-dock,
+.composer-editor,
+.composer-chin,
+.composer-editor-slot {
+  min-width: 0;
+}
+
+.composer-control {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  gap: calc(12px * var(--size-scale));
+}
+
+.composer-dock > .suggest-note {
+  padding-inline: var(--space-md);
+}
+
+.composer-readonly {
+  min-width: 0;
+}

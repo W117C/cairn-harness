@@ -1,14 +1,10 @@
 // Electron main 装配根（M1-6）：kernel-host 单点装配 + IPC 薄映射。
 // 装载通道：entry.cjs 注册 repo 根 tsx 后 require 本 TS 源——core 链零打包零漂移
 // （esbuild 打包会把 agent-runner 的 ROOT 漂进 <repo>/apps，fixtures 运行时静默落空）。
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, protocol, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { clampToWorkArea, readWindowState, writeWindowState } from "./window-state";
 import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type ThemePreference } from "./boot-theme";
-import { parseBootWallpaper, bootBackgroundForWallpaper, createTintMemo, NO_WALLPAPER, type BootWallpaper } from "./boot-background";
-import type { TintSource } from "./wallpaper-tint";
-import { installSuspendPause } from "./wallpaper-suspend";
-import { installActivePush, WALLPAPER_ACTIVE_CHANNEL } from "./wallpaper-active";
-import { installWallpaperRotation, resolveWeatherKind } from "./wallpaper-rotation";
+import { resolveWeatherKind } from "./wallpaper-rotation";
 import { fetchWeather } from "./weather-http";
 import { readWeatherKey, saveWeatherKey } from "./weather-key";
 import { pickWallpaper } from "./wallpaper-pick";
@@ -29,7 +25,6 @@ import { memberMemoryDir } from "../../../../src/agent/memory/scope";
 import { planRound } from "../../../../src/orchestration/speech";
 import { memberPatch } from "../../../../src/agent/team/members";
 import { TEAM_USAGE_SESSION_CAP, memoryScopes, permissionRows, usageAcrossSessions } from "../../../../src/agent/team/insights";
-import { windowVibrancyOptions } from "./window-vibrancy";
 import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, runNotificationTarget, shouldNotifyRunSettled } from "./run-notification";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -192,46 +187,8 @@ const readThemePreference = (): ThemePreference => {
     return "system";
   }
 };
-/**
- * 首帧底色的**决策**在 `./boot-background`（纯函数，判卷不启动 Electron）；这里只把
- * Electron 的真东西递进去：settings.json 的读盘、`nativeImage` 的解码、主题底色的算法。
- */
-const readWallpaperPreference = (): BootWallpaper => {
-  try {
-    const raw = JSON.parse(readFileSync(join(app.getPath("userData"), "settings.json"), "utf8")) as {
-      wallpaper?: unknown;
-    };
-    return parseBootWallpaper(raw.wallpaper, isAbsolute);
-  } catch {
-    return NO_WALLPAPER;
-  }
-};
-/**
- * `nativeImage` 的注入面：`resize({width:1,height:1})` 之后的那一个像素就是平均色
- * （规格 §10 写的最小修法；缩放由 Chromium 做，取色由 `wallpaper-tint` 从 PNG 解，
- * 见那边的头注——裸位图的通道顺序随平台变，PNG 不变）。空图返 null，由 tint 模块回落。
- */
-const nativeImageOf = (path: string): TintSource | null => {
-  const img = nativeImage.createFromPath(path);
-  if (img.isEmpty()) return null;
-  return img.resize({ width: 1, height: 1, quality: "good" });
-};
-/** 同一张图在启动期只解码一次（主窗与弹窗创建各调一次 `bootBackground()`）。 */
-const tintMemo = createTintMemo();
-const bootBackground = (): string => {
-  const themeBackground = bootBackgroundFor(resolveBootTheme(readThemePreference(), nativeTheme.shouldUseDarkColors));
-  const wallpaper = readWallpaperPreference();
-  if (wallpaper.kind !== "image") return themeBackground;
-  return tintMemo(wallpaper.path ?? "", () => bootBackgroundForWallpaper({ themeBackground, wallpaper, load: nativeImageOf }));
-};
-const readWindowVibrancyPreference = (): boolean => {
-  try {
-    const raw = JSON.parse(readFileSync(join(app.getPath("userData"), "settings.json"), "utf8")) as { windowVibrancy?: unknown };
-    return raw.windowVibrancy === true;
-  } catch {
-    return false;
-  }
-};
+/** P1 主窗与弹窗的首帧底色只由主题决定；壁纸偏好留给 P3，不参与原生材料。 */
+const bootBackground = (): string => bootBackgroundFor(resolveBootTheme(readThemePreference(), nativeTheme.shouldUseDarkColors));
 
 // ---- v7 朗读宿主（§2.2 消息操作条 read aloud）----
 // macOS 系统 say：无 npm 依赖、无网络、进程随应用退出清理；重复调用先停上一条（一次只念一条）。
@@ -1371,10 +1328,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       // 与 setSettings 同式：主题/窗口材质换了，原生窗口 chrome 也得跟（不等下次启动）。
       const s = await getSettings();
       nativeTheme.themeSource = s.theme;
-      if (process.platform === "darwin" && mainWindow !== null) {
-        mainWindow.setVibrancy(s.windowVibrancy ? "sidebar" : null);
-        mainWindow.setBackgroundColor(s.windowVibrancy ? "#00000000" : bootBackground());
-      }
+      if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bootBackground());
     }
     return r;
   },
@@ -1875,7 +1829,6 @@ const createWindow = () => {
   const statePath = join(app.getPath("userData"), "window-state.json");
   const saved = readWindowState(statePath);
   const bounds = saved === null ? null : clampToWorkArea(saved, screen.getDisplayMatching(saved).workArea);
-  const vibrancy = windowVibrancyOptions(process.platform, process.env, readWindowVibrancyPreference());
   const win = new BrowserWindow({
     icon: appIcon,
     ...(bounds === null ? {} : { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }),
@@ -1892,12 +1845,11 @@ const createWindow = () => {
     // 也就无所谓「覆盖」。真正防覆盖的是下面 createWindow 里 bounds 显式传入 + clampToWorkArea。
     // 因此：删掉这个不存在的键，typecheck 恢复绿；行为不变（本来就没开系统恢复）。
     titleBarStyle: "hiddenInset",
-    ...(vibrancy === null ? { backgroundColor: bootBackground() } : vibrancy),
+    backgroundColor: bootBackground(),
     webPreferences: {
       preload: join(distElectron, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      ...(vibrancy === null ? {} : { additionalArguments: ["--cairn-vibrancy"] }),
     },
   });
   win.on("closed", () => { viewingByWindow.delete(win.id); });
@@ -1954,15 +1906,12 @@ function focusMainWindow(): void {
   mainWindow.focus();
 }
 
-/** setSettings / resetPreferences 共用：主题与窗口材质改完要同步原生 chrome。 */
+/** setSettings / resetPreferences 共用：只同步主题；壁纸与 vibrancy 偏好不改变 P1 主壳。 */
 function applyNativeSettings(patch: Record<string, unknown>): void {
   const theme = patch.theme;
-  if (theme === "light" || theme === "dark" || theme === "system") nativeTheme.themeSource = theme;
-  // 窗口材质：运行期先 best-effort 应用；透明窗口的完整材质仍以重启为准。
-  const vibrancy = patch.windowVibrancy;
-  if (process.platform === "darwin" && typeof vibrancy === "boolean" && mainWindow !== null) {
-    mainWindow.setVibrancy(vibrancy ? "sidebar" : null);
-    mainWindow.setBackgroundColor(vibrancy ? "#00000000" : bootBackground());
+  if (theme === "light" || theme === "dark" || theme === "system") {
+    nativeTheme.themeSource = theme;
+    if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bootBackground());
   }
 }
 
@@ -2027,45 +1976,6 @@ app.whenReady().then(() => {
       range: request.headers.get("range"),
       open: openWallpaperStream,
     });
-  });
-  // 系统休眠/锁屏 ⇒ 暂停视频壁纸（设计规格 §6 的「系统休眠」行）。
-  // 真事件测不了（真休眠会把宿主一起睡掉），所以装配写成可注入的纯函数，由单测判卷；
-  // 这里只把 Electron 的真事件源与真窗口递进去。
-  // 定时轮换（2026-11-16）：每 30s 问一次「该不该换」；决定在核心纯函数里。
-  installWallpaperRotation({
-    read: async () => (await getSettings()).wallpaper,
-    apply: async ({ kind, path }) => {
-      const cur = await getSettings();
-      await setSettings({
-        wallpaper: {
-          ...cur.wallpaper, kind, path,
-          revision: cur.wallpaper.revision + 1,
-          rotation: { ...cur.wallpaper.rotation, lastAt: Date.now() },
-        },
-      } as never);
-    },
-    exists: (p) => existsSync(p),
-    onError: () => undefined,
-  });
-
-  // v72 活跃信号：每个窗口都挂真 focus/blur → 推 `{active}`（渲染层媒体门只认这一个信号）。
-  const pushActiveFor = (win: Electron.BrowserWindow): void => {
-    const send = (channel: string, payload: { active: boolean }): void => {
-      if (win.isDestroyed()) return;
-      win.webContents.send(channel, payload);
-    };
-    installActivePush({ targets: [win], channel: WALLPAPER_ACTIVE_CHANNEL, send, onError: () => undefined });
-    // 首帧给一次当前态（否则渲染层要等到第一次 blur 才知道自己活跃）。
-    win.webContents.on("did-finish-load", () => { send(WALLPAPER_ACTIVE_CHANNEL, { active: win.isFocused() }); });
-  };
-  for (const win of BrowserWindow.getAllWindows()) pushActiveFor(win);
-  app.on("browser-window-created", (_event, win) => { pushActiveFor(win); });
-
-  installSuspendPause({
-    source: powerMonitor,
-    targets: () => BrowserWindow.getAllWindows(),
-    channel: PUSH_CHANNELS.onWallpaperSuspend,
-    onError: (error) => { console.error("[cairn] 壁纸暂停推送失败", error); },
   });
   if (process.env.CAIRN_SMOKE === "1") console.error("[cairn-smoke] app ready");
   if (process.platform === "darwin" && appIcon !== undefined) app.dock?.setIcon(appIcon);

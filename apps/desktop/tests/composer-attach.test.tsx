@@ -12,6 +12,7 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   running: false,
   stopped: false,
   activeId: "s1",

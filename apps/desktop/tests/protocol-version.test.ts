@@ -3,7 +3,7 @@
 // 这里钉的是四格**接线事实**：通道行、wired 行、vite define、renderer 闸——缺一格 = 版本化哑火。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { INVOKE_CHANNELS } from "../src/main/channels";
 import { IPC_PROTOCOL_VERSION } from "../../../src/main/ipc-protocol";
 import { readAppSurface } from "./helpers/app-surface";
@@ -34,6 +34,27 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     expect(appTsx).toMatch(/declare const __IPC_PROTOCOL_VERSION__: number/);
     expect(appTsx).toMatch(/window\.agent\.protocolVersion\(\)/);
     expect(appTsx).toMatch(/live !== __IPC_PROTOCOL_VERSION__/);
+  });
+
+  it("生成 preload 桥保留 sessionPrefsSet，并把 surfaceMode 原样交给既有通道", async () => {
+    const invoke = vi.fn(async () => ({ ok: true }));
+    let exposed: Record<string, unknown> | undefined;
+    vi.doMock("electron", () => ({
+      contextBridge: { exposeInMainWorld: (_name: string, api: Record<string, unknown>) => { exposed = api; } },
+      ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn() },
+      webUtils: { getPathForFile: () => "" },
+    }));
+    vi.resetModules();
+    try {
+      await import("../src/preload/index");
+      const sessionPrefsSet = exposed?.sessionPrefsSet as ((...args: unknown[]) => Promise<unknown>) | undefined;
+      expect(sessionPrefsSet).toBeTypeOf("function");
+      await sessionPrefsSet?.("same", { surfaceMode: "claude" }, "/a");
+      expect(invoke).toHaveBeenCalledWith(INVOKE_CHANNELS.sessionPrefsSet, "same", { surfaceMode: "claude" }, "/a");
+    } finally {
+      vi.doUnmock("electron");
+      vi.resetModules();
+    }
   });
 
   it("版本事实源单点：桌面侧不许另抄一份版本数字（期望值从协议面 import）", () => {
@@ -87,6 +108,7 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v58 → v59：壁纸系统暂停推送 + 团队名单/写入两条 invoke 通道。
     // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
     // v80 → v81：＋imLoginStart/imLoginWait（微信 iLink 扫码登录：出码/查状态）。
-    expect(IPC_PROTOCOL_VERSION).toBe(81);
+    // v81 → v82：会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
+    expect(IPC_PROTOCOL_VERSION).toBe(82);
   });
 });

@@ -1,0 +1,50 @@
+.inspector-col > .context-pane { flex: 1 1 auto; height: auto; }
+.inspector-col > .pane-dock-zone { flex: 1 1 auto; min-height: 0; }
+.context-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-100));
+  font-size: var(--fs-caption-md);
+}
+.context-pane[data-open="false"] { pointer-events: none; }
+.context-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); flex: none; }
+.context-title { font-weight: 600; }
+.context-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); flex: none; }
+.context-sections button { padding: var(--space-sm) var(--space-xs); color: hsl(var(--text-200)); background: transparent; border: 0; border-right: 1px solid var(--hairline); }
+.context-sections button:last-child { border-right: 0; }
+.context-sections button[aria-current="page"] { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
+.context-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.context-section-body { display: flex; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.context-section-body[hidden] { display: none; }
+.context-sections-content { display: flex; flex: 1 1 auto; min-height: 0; width: 100%; }
+.context-sections-content > [hidden] { display: none; }
+.context-sections-content > div:not([hidden]) { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.context-details-content { overflow: auto; }
+.context-embedded-dock { display: flex; flex: 1 1 auto; min-height: 0; }
+.context-embedded-dock[hidden] { display: none; }
+.context-details.context-details-nav-only { flex: 0 0 auto; }
+.context-embedded-dock > .pane-workbench { flex: 1 1 auto; min-width: 0; width: 100%; }
+.context-details { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; }
+.context-tabs { display: flex; gap: var(--space-xs); padding: var(--space-sm); overflow-x: auto; border-bottom: 1px solid var(--hairline); flex: none; }
+.context-tabs [role="tab"] { padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-xs); color: hsl(var(--text-200)); white-space: nowrap; background: transparent; border: 0; }
+.context-tabs [role="tab"][aria-selected="true"] { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
+.context-details-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.context-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); border-bottom: 1px solid var(--hairline); color: hsl(var(--text-000)); flex: none; }
+.context-loading, .context-empty { padding: var(--space-md); color: hsl(var(--text-200)); }
+.context-environment, .context-connectors { width: 100%; padding: var(--space-sm); overflow: auto; }
+.context-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
+.context-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-200)); }
+.context-connection-list { list-style: none; margin: 0; padding: 0; }
+.context-connection-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
+.context-connection-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-connection-kind, .context-connection-detail { color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
+.context-connection-detail { grid-column: 1 / -1; }
+.context-connection-status[data-status="error"] { color: hsl(var(--danger)); }
+.context-deliveries { padding: var(--space-sm); }
+.context-deliveries .delivery-earlier { width: 100%; margin-bottom: var(--space-sm); }
+.context-pane .isp { display: flex; }
+.context-pane .pane-workbench, .context-pane .pane-dock { height: 100%; }
+.context-pane .meter-pop { position: static; display: block; box-shadow: none; }

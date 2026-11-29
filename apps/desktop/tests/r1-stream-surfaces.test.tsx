@@ -79,16 +79,16 @@ describe("R1 工具行视觉：类型字形 + 状态签", () => {
 });
 
 describe("R1 审批卡动作次序", () => {
-  it("拒绝在最左，总是允许居中，允许一次在最右（主钮）", () => {
+  it("官方 radio 组保持拒绝、总是允许、允许一次的次序", () => {
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     const denyAt = html.indexOf(">拒绝<");
-    const alwaysAt = html.indexOf(">总是允许");
+    const alwaysAt = html.indexOf(">总是允许<");
     const allowAt = html.indexOf(">允许 · 本次<");
     expect(denyAt).toBeGreaterThan(-1);
     expect(alwaysAt).toBeGreaterThan(denyAt);
     expect(allowAt).toBeGreaterThan(alwaysAt);
-    const buttons = [...html.matchAll(/<button[^>]*class="btn [^"]*"[^>]*>/g)].map((m) => m[0]);
-    expect(buttons.at(-1)).toContain('class="btn primary"');
+    expect(html).toContain('role="radiogroup"');
+    expect([...html.matchAll(/role="radio"/g)]).toHaveLength(3);
   });
 });
 

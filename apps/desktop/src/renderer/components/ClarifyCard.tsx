@@ -6,6 +6,7 @@ import type { ClarifyAnswerMap, ClarifyQuestion } from "../../../../../src/event
 import { clarifyFormValues } from "./cards";
 import { MessageSquare } from "lucide-react";
 import { STR } from "../strings";
+import { OfficialAskUserQuestion } from "./conversation/OfficialAskUserQuestion";
 
 /**
  * 澄清卡（M2-5）：questions 渲染表单——options 有 ⇒ radio（单选）/ checkbox（multiSelect），
@@ -38,8 +39,8 @@ export function ClarifyCard(props: {
   };
 
   return (
-    <div className="card" data-gate="clarify">
-      <div className="card-head">
+    <div className="card" data-gate="clarify" data-cds="Panel">
+      <div className="card-head" data-cds="Banner">
         <span className="ico-wait" aria-hidden="true"><MessageSquare size={15} /></span>
         <h3>{STR.gate.clarifyTitle.replace("{count}", String(props.questions.length))}</h3>
         <span className="chip wait">{STR.gate.clarifyChip}</span>
@@ -48,11 +49,27 @@ export function ClarifyCard(props: {
       <div className="card-evidence">
         {props.questions.map((q, i) => {
           const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+          const officialSingle = hasOptions && q.multiSelect !== true;
           return (
             <div className="q-block" key={i}>
               {q.header && <div className="q-head">{q.header}</div>}
-              <div className="q-text">{q.question}</div>
-              {hasOptions ? (
+              {!officialSingle && <div className="q-text">{q.question}</div>}
+              {officialSingle ? (
+                /* 单选问题走官方 AskUserQuestion 原语（官方就是这么问的：一问、若干选项、
+                   原生按钮）。多选与自由文本仍走下面的 Cairn 表单——官方那张卡只覆盖单选，
+                   硬套会把「可多选」和「可自由作答」这两种能力弄丢。
+                   提交仍走既有 clarifyFormValues + onSubmit，不新建审批存储。 */
+                <OfficialAskUserQuestion
+                  question={q.question}
+                  value={typeof values[q.question] === "string" ? values[q.question] as string : ""}
+                  choices={q.options!.map((o) => ({
+                    id: o.label,
+                    label: o.label,
+                    ...(o.description !== undefined ? { description: o.description } : {}),
+                  }))}
+                  onValueChange={(choiceId) => { setText(q.question, choiceId); }}
+                />
+              ) : hasOptions ? (
                 <div className="opts">
                   {q.options!.map((o) => (
                     <label

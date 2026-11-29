@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { permissionConfirmCopy } from "../components/PermissionMenu";
 import type { PermissionConfirmApi } from "../state/use-permission-confirm";
 import { ModalSurface } from "../components/ModalSurface";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 
 export interface ConfirmScrimsProps {
   /** 回滚目标在打开确认卡时绑定。 */
@@ -41,6 +41,7 @@ export interface ConfirmScrimsProps {
 }
 
 export function ConfirmScrims(props: ConfirmScrimsProps) {
+  const STR = useStrings();
   const {
     revertConfirm, setRevertConfirm, doRevertTurn,
     projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject,
@@ -85,15 +86,15 @@ export function ConfirmScrims(props: ConfirmScrimsProps) {
       )}
       {/* 归档必问闸（§3.3 硬闸：所有权限模式下都问；取消归档不问）。 */}
       {archiveConfirm !== null && (
-        <ModalSurface className="confirm-scrim" label="归档确认" onClose={() => setArchiveConfirm(null)}>
+        <ModalSurface className="confirm-scrim" label={STR.sessionConfirm.archiveAria} onClose={() => setArchiveConfirm(null)}>
           <div className="confirm-card">
-            <div className="cc-title">归档「{archiveConfirm.title ?? archiveConfirm.id}」？</div>
+            <div className="cc-title">{STR.sessionConfirm.archiveTitle.replace("{name}", archiveConfirm.title ?? archiveConfirm.id)}</div>
             <div className="cc-note">
-              归档后会话移出常规列表，收进侧栏底部的「已归档」分组；随时能取消归档。归档不删任何内容。
-              {archiveConfirm.running === true && <><br />该会话正在运行：归档后本轮（含已排队消息）会在后台继续跑，完成后照常通知。</>}
+              {STR.sessionConfirm.archiveNote}
+              {archiveConfirm.running === true && <><br />{STR.sessionConfirm.archiveRunningNote}</>}
             </div>
             <div className="cc-actions">
-              <button className="mini-btn" onClick={() => setArchiveConfirm(null)}>取消</button>
+              <button className="mini-btn" onClick={() => setArchiveConfirm(null)}>{STR.common.cancel}</button>
               <button
                 className="mini-btn primary"
                 onClick={() => {
@@ -101,23 +102,23 @@ export function ConfirmScrims(props: ConfirmScrimsProps) {
                   setArchiveConfirm(null);
                   void doArchiveSession(target.id, true, target.workspace);
                 }}
-              >归档</button>
+              >{STR.sessionConfirm.archive}</button>
             </div>
           </div>
         </ModalSurface>
       )}
       {/* 删除会话闸（§6.3 文案规范）：后果前置（删什么）+ 明示不可撤销 + 什么没被动（工作区文件）。 */}
       {deleteConfirm !== null && (
-        <ModalSurface className="confirm-scrim" label="删除会话确认" onClose={() => setDeleteConfirm(null)}>
+        <ModalSurface className="confirm-scrim" label={STR.sessionConfirm.deleteAria} onClose={() => setDeleteConfirm(null)}>
           <div className="confirm-card">
-            <div className="cc-title">删除「{deleteConfirm.title ?? deleteConfirm.id}」？</div>
+            <div className="cc-title">{STR.sessionConfirm.deleteTitle.replace("{name}", deleteConfirm.title ?? deleteConfirm.id)}</div>
             <div className="cc-note">
-              此操作无法撤销：该会话的全部记录将从磁盘删除（含旁路提升历史与队列残留）。<br />
-              工作区里的文件不受影响——agent 改过的文件不会随会话回滚。
-              {deleteConfirm.running === true && <><br />该会话正在运行：确认后会先停止本轮，再删除。</>}
+              {STR.sessionConfirm.deleteNote}<br />
+              {STR.sessionConfirm.deleteFilesNote}
+              {deleteConfirm.running === true && <><br />{STR.sessionConfirm.deleteRunningNote}</>}
             </div>
             <div className="cc-actions">
-              <button className="mini-btn" onClick={() => setDeleteConfirm(null)}>取消</button>
+              <button className="mini-btn" onClick={() => setDeleteConfirm(null)}>{STR.common.cancel}</button>
               <button
                 className="mini-btn danger"
                 onClick={() => {
@@ -125,22 +126,22 @@ export function ConfirmScrims(props: ConfirmScrimsProps) {
                   setDeleteConfirm(null);
                   void doDeleteSession(target.id, target);
                 }}
-              >{deleteConfirm.running === true ? "停止并删除" : "删除"}</button>
+              >{deleteConfirm.running === true ? STR.sessionConfirm.stopAndDelete : STR.sessionConfirm.delete}</button>
             </div>
           </div>
         </ModalSurface>
       )}
       {/* §3.7 · G4 丢弃隔离工作区闸：后果前置（哪棵树、会丢什么）+ 明示不可撤销。 */}
       {wtDiscard !== null && (
-        <ModalSurface className="confirm-scrim" label="丢弃隔离工作区确认" onClose={() => setWtDiscard(null)}>
+        <ModalSurface className="confirm-scrim" label={STR.sessionConfirm.discardAria} onClose={() => setWtDiscard(null)}>
           <div className="confirm-card">
-            <div className="cc-title">丢弃「{wtDiscard.title ?? wtDiscard.id}」的隔离工作区？</div>
+            <div className="cc-title">{STR.sessionConfirm.discardTitle.replace("{name}", wtDiscard.title ?? wtDiscard.id)}</div>
             <div className="cc-note">
-              此操作无法撤销：这块隔离工作区会被删除，里面未提交的改动一并消失。<br />
-              主工作区不受影响——合并前它本来就没被动过。
+              {STR.sessionConfirm.discardNote}<br />
+              {STR.sessionConfirm.discardMainNote}
             </div>
             <div className="cc-actions">
-              <button className="mini-btn" onClick={() => setWtDiscard(null)}>取消</button>
+              <button className="mini-btn" onClick={() => setWtDiscard(null)}>{STR.common.cancel}</button>
               <button
                 className="mini-btn danger"
                 onClick={() => {
@@ -148,7 +149,7 @@ export function ConfirmScrims(props: ConfirmScrimsProps) {
                   setWtDiscard(null);
                   void sessionWorktreeOp("discard", target);
                 }}
-              >丢弃</button>
+              >{STR.sessionConfirm.discard}</button>
             </div>
           </div>
         </ModalSurface>

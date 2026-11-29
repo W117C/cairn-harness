@@ -20,6 +20,12 @@
     "package": "node scripts/package.mjs",
     "test": "vitest run --config vitest.config.ts && node --import tsx ../../scripts/desktop-boundary-check.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "parity:seal": "electron scripts/parity/seal-reference.cjs",
+    "parity:reference": "node scripts/parity/check-evidence.mjs",
+    "parity:check": "node scripts/parity/check-evidence.mjs",
+    "parity:self-check": "pnpm parity:reference && pnpm parity:diff outputs/claude-parity-reference-2026-11-24/screenshots/home-en-dark.png outputs/claude-parity-reference-2026-11-24/screenshots/home-en-dark.png /tmp/cairn-parity-self-diff",
+    "parity:diff": "electron scripts/parity/compare-screenshots.cjs",
+    "parity:p1": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p1-smoke.cjs",
     "hardening-smoke": "electron scripts/hardening-smoke.cjs"
   },
   "dependencies": {

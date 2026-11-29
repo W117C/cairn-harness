@@ -3,6 +3,7 @@
 // 纯类型面豁免随 Phase 3 版本化撤名，执行路径由 tests/ipc-protocol-version.test.ts 供给）。
 import type { AgentEvent, EventRef, SessionRef, SessionView } from "../events";
 import type { PermissionMode } from "../permissions";
+import type { SessionSurfaceMode } from "../surface-mode";
 import type { ToolName } from "../tools/base";
 import type { SandboxStatus } from "./sandbox";
 import type { AppSettings } from "./settings";
@@ -174,8 +175,11 @@ export type { SearchProvider } from "../tools/web-search";
  *  v78 = 天气来源可插拔：`wallpaperWeatherNow` 返回当前解析出的天气（manual / file），
  *        file 源读外部 JSON（读不到回落手动档并说明）。
  *  v79 = 联网天气源（默认关）：`wallpaperWeatherFetch` 按设置里的 URL 取一次并解析；
- *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。 */
-export const IPC_PROTOCOL_VERSION = 81;
+ *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
+ *  v80 = IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
+ *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
+ *  v82 = 会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。 */
+export const IPC_PROTOCOL_VERSION = 82;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -573,6 +577,8 @@ export interface SessionInfoPayload {
   model?: string;
   /** 会话级思考档。缺席 = 跟随全局/会话缺省（v35 持久化）。 */
   thinking?: string;
+  /** 会话表面模式（v82）。缺席/非法存储值 = Code。 */
+  surfaceMode?: SessionSurfaceMode;
   /** 审计 sidecar 字段；缺席 = 未记录，不能补成 epoch/0。 */
   viewedAt?: string;
   archivedAt?: string;
@@ -765,10 +771,10 @@ export interface AgentApi {
   searchSettingsTest(input?: SearchSettingsInput): Promise<SearchSettingsTestResult>;
   // ---- M1e：会话列表（JSONL 即会话）----
   listSessions(): Promise<SessionInfoPayload[]>;
-  /** v35：会话级模型/思考档落 sidecar（null = 清除、回到跟随全局）。 */
+  /** v35/v82：会话级模型/思考档/表面模式落 sidecar（null = 清除、回到缺省）。 */
   sessionPrefsSet(
     sessionId: string,
-    prefs: { model?: string | null; thinking?: string | null },
+    prefs: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null },
     workspace?: string,
   ): Promise<{ ok: boolean; error?: string }>;
   /** v14：跨全部已登记工作区的用量账本（只读；按会话日志投影，不触发 openSession）。 */

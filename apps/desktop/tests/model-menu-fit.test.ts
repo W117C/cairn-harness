@@ -7,15 +7,18 @@ import { describe, expect, it } from "vitest";
 import { modelMenuLeft, modelMenuMaxHeight, MODEL_MENU_WIDTH } from "../src/renderer/components/ModelPicker";
 import { readRendererFile } from "./helpers/app-surface";
 
+const HEADER_HEIGHT = 52;
+
 describe("模型菜单高度", () => {
-  it("按触发条上沿留出标题栏：420 → 376（空屏实测）", () => {
-    expect(modelMenuMaxHeight(420)).toBe(376);
+  it("按 CSS 会话头事实源留出 52px 与 6px 间隙：420 → 362", () => {
+    expect(modelMenuMaxHeight(420, HEADER_HEIGHT)).toBe(362);
   });
 
   it("上限 560，不能用最小高度突破真实可用空间", () => {
-    expect(modelMenuMaxHeight(900)).toBe(560);
-    expect(modelMenuMaxHeight(100)).toBe(56);
-    expect(modelMenuMaxHeight(0)).toBe(0);
+    expect(modelMenuMaxHeight(900, HEADER_HEIGHT)).toBe(560);
+    expect(modelMenuMaxHeight(100, HEADER_HEIGHT)).toBe(42);
+    expect(modelMenuMaxHeight(0, HEADER_HEIGHT)).toBe(0);
+    expect(modelMenuMaxHeight(420, 68)).toBe(346);
   });
 
   it("窗口右沿的触发条：菜单向左让位，右半不再被窗口切掉", () => {
@@ -40,7 +43,8 @@ describe("模型菜单高度", () => {
 
   it("接线：打开时测量可用空间，列表独立滚动，底部控制区可见", () => {
     const picker = readRendererFile("components/ModelPicker.tsx");
-    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight)");
+    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight, currentSessionHeaderHeight())");
+    expect(picker).toContain('getPropertyValue("--session-header-height")');
     // 右沿按最近的裁剪祖先算（右侧窗格打开时主区比窗口窄），不能只看 window.innerWidth。
     expect(picker).toContain("modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left)");
     expect(picker).toContain("getComputedStyle(el).overflowX");

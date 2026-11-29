@@ -7,7 +7,7 @@ const src = readAppSurface();
 describe("sessionFilterInfo", () => {
   it("Sidebar/菜单都走同一查询", () => {
     expect(src).toContain("const SESSION_FILTER_BY_ID = new Map(SESSION_FILTERS.map((f) => [f.id, f] as const));");
-    expect(src).toContain("const filterInfo = sessionFilterInfo(filter);");
-    expect(src).toContain("const info = sessionFilterInfo(props.filter);");
+    expect(src).toContain("const filterInfo = sessionFilterInfo(filter, STR.filter[filter]);");
+    expect(src).toContain("const info = sessionFilterInfo(props.filter, props.filterCounts.find((item) => item.id === props.filter)?.label);");
   });
 });

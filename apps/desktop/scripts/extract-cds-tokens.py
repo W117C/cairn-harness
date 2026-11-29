@@ -32,8 +32,12 @@ DEFAULT_ASAR = "/Applications/Claude.app/Contents/Resources/app.asar"
 HERE = os.path.dirname(os.path.abspath(__file__))
 VENDOR = os.path.abspath(os.path.join(HERE, "..", "src", "renderer", "vendor", "cds-official"))
 
-# tokens.vanilla.css 在构建包里的起止锚点。起点是样式薄的第一行，止点是它所在的 <style> 结束标记。
-TOKENS_START = ":root {\\n  --radius: calc(0.5rem * var(--cds-rem-scale, 1));"
+# tokens.vanilla.css 在构建包里的两个起点锚点：旧版模板串与新版单引号压缩串。
+# 止点是它所在的 <style> 结束标记。
+TOKENS_STARTS = (
+    ':root {\\n  --radius: calc(0.5rem * var(--cds-rem-scale, 1));',
+    ':root{--radius: calc(0.5rem * var(--cds-rem-scale, 1));',
+)
 TOKENS_END = "</style>"
 
 
@@ -94,6 +98,36 @@ def js_unescape(text):
     return "".join(out)
 
 
+def extract_js_string(chunk, anchor):
+    start = chunk.find(anchor)
+    if start < 0:
+        return None
+    openings = [pos for pos in (
+        chunk.rfind("'", 0, start),
+        chunk.rfind('"', 0, start),
+        chunk.rfind("`", 0, start),
+    ) if pos >= 0]
+    if not openings:
+        return None
+    opening = max(openings)
+    quote = chunk[opening]
+    i = start
+    while i < len(chunk):
+        if chunk[i] == "\\":
+            i += 2
+            continue
+        # 旧版止点是反引号；新版单/双引号串里的反引号只是普通内容。
+        if chunk[i] == "`":
+            if quote != "`":
+                i += 1
+                continue
+        if chunk[i] == quote:
+            start, end = opening + 1, i
+            return js_unescape(chunk[start:end]), end
+        i += 1
+    return None
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -129,25 +163,14 @@ def main():
         chunk = blob[offset : offset + size].decode("utf-8", "replace")
         if "tokens.vanilla" not in chunk:
             continue
-        start = chunk.find(TOKENS_START)
-        # 止点必须是**这个 JS 字符串自己的**闭合反引号，不是后面的 </style>。
-        # 5.1231.2 把样式薄改成多段模板串拼接（`,b=`</style>...）：照旧用 </style>
-        # 当止点会把 5 字节的压缩 JS 混进 CSS，PostCSS 当场报 Unknown word（构建全红）。
-        # 反斜杠转义过的反引号是内容，跳过；闭合串之后才允许出现 </style>。
-        end = -1
-        if start >= 0:
-            i = start
-            while i < len(chunk):
-                if chunk[i] == "\\":
-                    i += 2
-                    continue
-                if chunk[i] == "`":
-                    end = i
-                    break
-                i += 1
-        if start >= 0 and end >= 0 and chunk.find(TOKENS_END, end) >= 0:
-            tokens_text, tokens_member = js_unescape(chunk[start:end]), path
-            break
+        for anchor in TOKENS_STARTS:
+            extracted = extract_js_string(chunk, anchor)
+            if extracted is None:
+                continue
+            tokens_text, end = extracted
+            if chunk.find(TOKENS_END, end) >= 0:
+                tokens_member = path
+                break
     if tokens_text is None:
         raise SystemExit("没能从构建包里还原 tokens.vanilla.css")
 

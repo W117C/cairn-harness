@@ -11,13 +11,13 @@
 //
 // 账户入口不再是本组件的一部分：它钉在单栏**底部**（WorkbenchSidebar 渲染）——官方轮廓
 // 「顶部行族 → 项目分组列表 → 底部账户」。rail-context（收起侧栏快捷入口）随轨消失：
-// 单栏下收起即整列隐藏（TitleBar ⌘B 承担展开），新建/搜索由行承担，文件/终端窗格
+// 单栏下收起即整列隐藏（SessionHeader ⌘B 承担展开），新建/搜索由行承担，文件/终端窗格
 // 由工具栏「工具」菜单承担（与收起轨无关）。
-import { Brain, Briefcase, Clock3, Plus, Puzzle, Search, type LucideIcon } from "lucide-react";
+import { Briefcase, Clock3, Plus, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { AppDestination, AppPageDestination } from "../app-controls";
-import { STR } from "../strings";
 import { keysOf, withKeys } from "../shortcuts";
+import { useStrings } from "../state/locale";
 
 export interface AppRailProps {
   destination: AppDestination;
@@ -33,13 +33,12 @@ export interface AppRailProps {
 }
 
 /** 目的地行（图标沿用原轨 Icon 表；行名见 strings.sidebar.row* 的出处注释）。 */
-const DESTINATION_ROWS: readonly { destination: AppPageDestination; icon: LucideIcon; label: string }[] = [
-  { destination: "automation", icon: Clock3, label: STR.sidebar.rowRoutines },
-  { destination: "plugins", icon: Puzzle, label: STR.sidebar.rowSkills },
-  { destination: "memory", icon: Brain, label: STR.sidebar.rowMemory },
+const DESTINATION_ROWS: readonly { destination: AppPageDestination; icon: LucideIcon }[] = [
+  { destination: "automation", icon: Clock3 },
 ];
 
 export function AppRail(props: AppRailProps): React.JSX.Element {
+  const STR = useStrings();
   // 切换目的地后焦点落回对应行（原轨行为，键盘用户不丢位置）。
   const activeItem = useRef<HTMLButtonElement | null>(null);
   const previousDestination = useRef(props.destination);
@@ -50,8 +49,9 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
   }, [props.destination]);
 
   const badgeOf = (destination: AppPageDestination): number | undefined => props.badges?.[destination];
-  const destinationRow = ({ destination, icon: Icon, label }: (typeof DESTINATION_ROWS)[number]): React.JSX.Element => {
+  const destinationRow = ({ destination, icon: Icon }: (typeof DESTINATION_ROWS)[number]): React.JSX.Element => {
     const badge = badgeOf(destination);
+    const label = STR.sidebar.rowRoutines;
     const hasBadge = badge !== undefined && Number.isInteger(badge) && badge > 0;
     return (
       <button
@@ -60,7 +60,7 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
         className="app-rail-item"
         ref={props.destination === destination ? activeItem : undefined}
         data-destination={destination}
-        aria-label={hasBadge ? `${label}，${String(badge)} 项` : undefined}
+        aria-label={hasBadge ? STR.navigation.badgeCount.replace("{label}", label).replace("{count}", String(badge)) : undefined}
         aria-current={props.destination === destination ? "page" : undefined}
         title={label}
         onClick={() => { props.onOpen(destination); }}
@@ -73,7 +73,7 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
   };
 
   return (
-    <nav className="app-rail" aria-label="全局功能">
+    <nav className="app-rail" aria-label={STR.navigation.railAria}>
       <button
         type="button"
         className="app-rail-item"

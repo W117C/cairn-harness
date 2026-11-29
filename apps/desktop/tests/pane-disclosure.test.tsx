@@ -30,14 +30,14 @@ it("单窗格占满：两块常驻、只显示激活窗格，标签切换、＋�
   expect(html).not.toContain("恢复多面板布局");
   expect(html).toContain('aria-label="添加面板"');
 });
-it("单栏行族承担新建与搜索（ADR 0019 1:1 换钉）：六行、键位同源、收起态快捷入口随轨消失", () => {
+it("单栏行族承担新建与搜索（ADR 0019 1:1 换钉）：四行、键位同源、收起态快捷入口随轨消失", () => {
   // 2026-11-20 ADR 0019 P3 首刀（官方首屏真机对照 2026-11-19）：窄图标轨下架，
-  // 收起态快捷入口（SidebarRail）随轨消失——收起即整列隐藏（TitleBar ⌘B 承担展开），
+  // 收起态快捷入口（SidebarRail）随轨消失——收起即整列隐藏（SessionHeader ⌘B 承担展开），
   // 新建/搜索由顶部行族承担，文件/终端窗格由工具栏「工具」菜单承担（WorkbenchTools）。
   const html = renderToStaticMarkup(
     <AppRail destination="chat" onOpen={noop} onNewTask={noop} onSettings={noop} />,
   );
-  for (const label of ["新任务", "搜索", "定时任务", "技能", "记忆", "自定义"]) {
+  for (const label of ["新任务", "搜索", "定时任务", "自定义"]) {
     expect(html).toContain(`>${label}</span>`);
   }
   // tooltip 键位与 SHORTCUTS 表同源：表里改键，行族跟着改。
@@ -58,7 +58,7 @@ it("账户菜单固定在单栏底部：任意目的地/收起态都只有这一
   // 2026-11-20 ADR 0019 P3 首刀（官方首屏真机对照 2026-11-19）：窄轨下架后账户入口
   // 钉在**单栏底部**（官方轮廓：顶部行族 → 项目分组列表 → 底部账户）。收起 = 整列
   // CSS 隐藏（列保持挂载），入口随列退场、仍在文档里；专注模式整列卸载（官方一致：
-  // 专注没有左栏），TitleBar ⌘B/专注切换承担回来。
+  // 专注没有左栏），SessionHeader ⌘B/专注切换承担回来。
   const CHAT_SIDEBAR = {
     projects: [],
     sessions: [],
@@ -74,13 +74,17 @@ it("账户菜单固定在单栏底部：任意目的地/收起态都只有这一
         destination={destination}
         sidebarCollapsed={false}
         focusMode={focus}
-        sidebarWidth={304}
+        sidebarWidth={260}
         chatSidebar={CHAT_SIDEBAR}
         pageItems={[{ id: "all", label: "全部" }]}
         activeFilter="all"
         onFilter={noop}
         onOpenDestination={noop}
         onSettings={noop}
+        surfaceMode="code"
+        pendingSurfaceMode="code"
+        selectSurfaceMode={noop}
+        toggleSidebar={noop}
         onNewTask={noop}
         onStartResize={noop}
         onPersistWidth={noop}
@@ -98,13 +102,17 @@ it("账户菜单固定在单栏底部：任意目的地/收起态都只有这一
       destination="chat"
       sidebarCollapsed
       focusMode={false}
-      sidebarWidth={304}
+      sidebarWidth={260}
       chatSidebar={CHAT_SIDEBAR}
       pageItems={[]}
       activeFilter="all"
       onFilter={noop}
       onOpenDestination={noop}
       onSettings={noop}
+      surfaceMode="code"
+      pendingSurfaceMode="code"
+      selectSurfaceMode={noop}
+      toggleSidebar={noop}
       onNewTask={noop}
       onStartResize={noop}
       onPersistWidth={noop}
@@ -124,7 +132,7 @@ it("关掉最后一个窗格：焦点回到工具栏入口，不掉到 document.
   const close = src.slice(src.indexOf("const closePane = (kind: PaneKind)"), src.indexOf("useEffect(() => {", src.indexOf("const closePane")));
   expect(close).toContain("const last = props.tabs.length === 1;");
   expect(close).toContain('document.querySelector<HTMLElement>(\'[data-workbench-changes="true"]\')');
-  expect(close).toContain('document.querySelector<HTMLElement>(\'[aria-label="工作台工具"]\')');
+  expect(close).toContain('document.querySelector<HTMLElement>(\'[data-workbench-tools-trigger]\')');
   expect(close).toContain("opener?.focus();");
   expect(close).toContain("if (last)");
 });

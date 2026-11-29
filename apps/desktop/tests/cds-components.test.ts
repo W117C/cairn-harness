@@ -1,5 +1,5 @@
-// CDS 组件层判卷（2026-10-28 · 第 734 页；2026-11-14 随上游 5.11492.5 重抽；
-// 2026-11-19 上游重取 6.6395.1：组件面 48→50、规则 114→127、声明 472→485，Spinner 首次拿到组件规则体）。
+// CDS 组件层判卷（2026-10-28 · 第 734 页；2026-11-25 钉住 Claude Desktop 6.28899.6：
+// 组件面 50→55、规则 127→146、声明 485→445，Pulse 与 CommentComposer 的规则体状态随本版更新）。
 //
 // 这批判的不是「颜色对不对」（那是 cds-parity.test.ts），而是：
 //   ① 官方 `data-cds=*` 组件是否**逐条有账**（抽取结果 + Cairn 侧状态表，一条不落）；
@@ -40,22 +40,22 @@ const entry = readRenderer("main.tsx");
 
 const statuses = new Set(["ported", "no-cairn-counterpart", "no-component-css"]);
 
-describe("官方组件规则抽取：50 个组件逐条有账", () => {
+describe("官方组件规则抽取：55 个组件逐条有账", () => {
   it("components.css 头部记的源摘要 = components.json 的源摘要 = UPSTREAM 引用的渲染层 CSS", () => {
-    expect(manifest.source.sha256).toBe("81bac4da9222f8e85f23bfb20c059718fb9b783faca17230c2c9c84e85003ef2");
-    expect(manifest.source.bytes).toBe(243101);
+    expect(manifest.source.sha256).toBe("e86d7f2286cc17f33816a5f2a2012a69fa0921d112ad2d774ec31b1e94fdd140");
+    expect(manifest.source.bytes).toBe(258170);
     expect(componentsCss).toContain(`sha256: ${manifest.source.sha256}`);
   });
 
-  it("组件数 50、规则 127、声明 485（与抽取脚本现跑一致，改动须重跑脚本）", () => {
-    expect(manifest.totals).toEqual({ components: 50, rules: 127, declarations: 485 });
-    expect(manifest.components).toHaveLength(50);
-    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(50);
+  it("组件数 55、规则 146、声明 445（与抽取脚本现跑一致，改动须重跑脚本）", () => {
+    expect(manifest.totals).toEqual({ components: 55, rules: 146, declarations: 445 });
+    expect(manifest.components).toHaveLength(55);
+    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(55);
   });
 
-  it("规则条数非零的组件都真有规则体（Pulse 是唯一没有组件规则体的：只在工具类引用里出现，0 条是事实不是漏抽；Spinner 本版起有 5 条 forced-colors 规则）", () => {
+  it("规则条数非零的组件都真有规则体（CommentComposer 是唯一没有组件规则体的：只在工具类引用里出现，0 条是事实不是漏抽；Pulse 本版有 2 条 forced-colors 规则）", () => {
     const zero = manifest.components.filter((c) => c.rules === 0).map((c) => c.name);
-    expect(zero).toEqual(["Pulse"]);
+    expect(zero).toEqual(["CommentComposer"]);
     for (const component of manifest.components.filter((c) => c.rules > 0)) {
       expect(component.declarations, component.name).toBeGreaterThan(0);
     }
@@ -91,15 +91,15 @@ describe("UPSTREAM 记录的三件产物摘要与文件一致（改了生成物�
   });
 });
 
-describe("Cairn 侧组件状态表：50 条一条不落，ported 必须给选择器与原因", () => {
+describe("Cairn 侧组件状态表：55 条一条不落，ported 必须给选择器与原因", () => {
   it("状态表覆盖的组件集合与抽取结果完全一致", () => {
     expect(map.components.map((c) => c.name).sort()).toEqual(manifest.components.map((c) => c.name).sort());
     expect(map.sourceSha256).toBe(manifest.source.sha256);
   });
 
-  it("三档状态都在，且总数 50（ported 12 / 无对应 37 / 无组件 CSS 1）", () => {
+  it("三档状态都在，且总数 55（ported 12 / 无对应 42 / 无组件 CSS 1）", () => {
     for (const component of map.components) expect(statuses.has(component.status)).toBe(true);
-    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 37, "no-component-css": 1 });
+    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 42, "no-component-css": 1 });
   });
 
   it("每条都写了原因（不是空话：至少 20 字）", () => {
@@ -108,11 +108,22 @@ describe("Cairn 侧组件状态表：50 条一条不落，ported 必须给选择
     }
   });
 
-  it("ported 的 cairn 选择器必须真的出现在 cds-components.css 里（防止账上移植、代码没落）", () => {
+  it("ported 的 cairn 选择器必须真的出现在 cds-components.css 里（Toolbar 有意分歧单列）", () => {
     const ported = map.components.filter((c) => c.status === "ported");
     expect(ported).toHaveLength(12);
+    const toolbar = ported.find((component) => component.name === "Toolbar");
+    expect(toolbar?.cairn).toBeTruthy();
     for (const component of ported) {
       expect(component.cairn, component.name).toBeTruthy();
+      if (component.name === "Toolbar") {
+        // P1 有意分歧：注册表指向真实 SessionHeader 语义，但主壳不实例化 glass ground。
+        expect(component.cairn).toBe('.session-header[data-cds="Toolbar"]');
+        expect(layer).not.toContain(component.cairn as string);
+        expect(readAppSurface()).toContain('data-session-header="true" data-cds="Toolbar"');
+        expect(layer).not.toContain('.session-header[data-cds="Toolbar"]::before');
+        expect(readRenderer("components/session-header.css")).toContain("--session-header-height: 52px;");
+        continue;
+      }
       expect(layer, `${component.name} → ${component.cairn}`).toContain(component.cairn as string);
       expect(layer).toContain(`data-cds="${component.name}"`);
     }
@@ -181,17 +192,23 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(componentsCss).toContain("[data-cds=SkeletonGroup][data-motion=wave] [data-cds=Skeleton]");
   });
 
-  it("工具栏地面 = 85% 页面底色 + 12px 模糊，并带降透明度回退", () => {
-    expect(layer).toContain("color-mix(in srgb, hsl(var(--bg-100)) 85%, transparent)");
-    expect(layer).toContain("backdrop-filter: blur(12px)");
-    expect(layer).toContain("prefers-reduced-transparency: reduce");
+  it("官方 Toolbar ground 原样封存；P1 SessionHeader 明确使用 52px 实色而非毛玻璃", () => {
+    expect(componentsCss).toContain("--_toolbar-ground-fill:85%");
+    expect(componentsCss).toContain("backdrop-filter:blur(12px)");
+    expect(componentsCss).toContain("--_toolbar-ground-fill:100%");
+    const headerCss = readRenderer("components/session-header.css");
+    expect(headerCss).toContain("--session-header-height: 52px;");
+    expect(headerCss).toMatch(/\.session-header\s*\{[^}]*height:\s*var\(--session-header-height\)/s);
+    expect(headerCss).toMatch(/\.session-header\s*\{[^}]*background:\s*hsl\(var\(--bg-100\)\)/s);
+    expect(headerCss).not.toContain("blur(");
+    expect(layer).not.toContain('.session-header[data-cds="Toolbar"]::before');
   });
 
-  it("对话正文用官方 prose 档：16px / 24px（用户气泡与助手正文同档）", () => {
+  it("对话正文用官方 prose 档：15px / 21px（用户气泡与助手正文同档）", () => {
     expect(layer).toMatch(/font-size:\s*var\(--font-size-prose\)/);
     expect(layer).toMatch(/line-height:\s*var\(--leading-prose\)/);
-    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*1rem;/);
-    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.5rem;/);
+    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*0\.9375rem;/);
+    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.3125rem;/);
   });
 
   it("正文标题阶按官方 em 规则（h1/h2 = 1em+2px，h3–h6 = 1em）", () => {
@@ -302,14 +319,14 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(measured.appRendered).toBe(true);
   });
 
-  it.skipIf(!hasMeasured)("用户气泡：radius 12px / padding 12px 16px / max-width 85%（官方 desktop 档）", () => {
+  it.skipIf(!hasMeasured)("用户气泡：radius 12px / padding 12px 16px / prose 15px 21px / max-width 85%（官方 desktop 档）", () => {
     expect(geom("userBubble").borderRadius).toBe("12px");
     expect(geom("userBubble").paddingTop).toBe("12px");
     expect(geom("userBubble").paddingRight).toBe("16px");
     expect(geom("userBubble").paddingBottom).toBe("12px");
     expect(geom("userBubble").paddingLeft).toBe("16px");
-    expect(geom("userBubble").fontSize).toBe("16px");
-    expect(geom("userBubble").lineHeight).toBe("24px");
+    expect(geom("userBubble").fontSize).toBe("15px");
+    expect(geom("userBubble").lineHeight).toBe("21px");
     expect(geom("userBubble").maxWidth).toBe("85%");
     // 2026-10-28 第 739 页：皮肤把 --bg-300 桥成白色后气泡在亮色画布上隐形；
     // 现在直接吃官方灰阶 gray-50（亮）/ gray-750（暗），实色有对比。
@@ -322,8 +339,8 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
 
   it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px（--cds-assistant-message-text-inset）", () => {
     expect(geom("assistantProse").borderInlineStartWidth).toBe("4px");
-    expect(geom("assistantProse").fontSize).toBe("16px");
-    expect(geom("assistantProse").lineHeight).toBe("24px");
+    expect(geom("assistantProse").fontSize).toBe("15px");
+    expect(geom("assistantProse").lineHeight).toBe("21px");
   });
 
   it.skipIf(!hasMeasured)("骨架呼吸 = cds-skeleton-breathe / 2s", () => {
@@ -335,7 +352,10 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("queueStrip").marginBottom).toBe("8px");
   });
 
-  it.skipIf(!hasMeasured)("工具栏地面真的模糊（::before 的 backdropFilter 含 blur(12px)）", () => {
-    expect(String(geom("titlebarGround").backdropFilter)).toContain("blur(12px)");
+  it.skipIf(!hasMeasured || staleEvidenceReason(measured) !== null)("P1 官方 SessionHeader 高 52px 且实色不透明，不实例化 Toolbar 毛玻璃地面", () => {
+    expect(geom("sessionHeader").height).toBe("52px");
+    expect(geom("sessionHeader").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(geom("sessionHeader").backdropFilter).toBe("none");
+    expect(geom("sessionHeaderGround").content).toBe("none");
   });
 });

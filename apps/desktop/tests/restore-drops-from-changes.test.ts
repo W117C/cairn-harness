@@ -14,7 +14,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { restoredPathsOf, turnDelivery } from "../src/renderer/projections";
-import { changedFileCount, changedFilesOf } from "../src/renderer/components/panes";
+import { changedFileCount } from "../src/renderer/components/panes";
+import { changedFilesOf } from "../src/renderer/derived/context-data";
 import type { AgentEvent } from "../../../src/events";
 import { readAppSurface } from "./helpers/app-surface";
 

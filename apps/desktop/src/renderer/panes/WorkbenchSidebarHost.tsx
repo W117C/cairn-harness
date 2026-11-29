@@ -8,6 +8,7 @@ import type { PageFilterItem } from "../navigation";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
 import { WorkbenchSidebar } from "./WorkbenchSidebar";
 import { toast } from "../toast";
+import { useStrings } from "../state/locale";
 
 type SessionPreview = { id: string; workspace?: string; title: string; seq: number };
 
@@ -18,6 +19,7 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
   setNewProjectOpen: (open: boolean) => void;
   setSessionPreview: Dispatch<SetStateAction<SessionPreview | null>>;
 }): React.JSX.Element {
+  const STR = useStrings();
   const {
     destination, sidebarCollapsed, focusMode, sidebarWidth,
     projects, sessions, sessionsLoaded, activeId, activeWorkspace, runningSet, waitingIdSet, draftIds, outcomes, registryNotice,
@@ -28,6 +30,7 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
     openSessionInCli, setWtDiscard, sessionWorktreeOp, requestDeleteSession, refreshSessions,
     pageFilter, setPageFilter, openDestination, setSettingsSection, setSettingsOpen,
     themePref, changeTheme, startSidebarDrag, persistSidebarWidth, sidebarWidthRef,
+    surfaceMode, pendingSurfaceMode, selectSurfaceMode, toggleSidebar,
   } = deps;
   return (
     <WorkbenchSidebar
@@ -88,7 +91,7 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
         onAssignSessionProject: (id, projectId, workspace) => {
           void window.agent.assignSessionProject(id, projectId, workspace).then(
             () => { void refreshSessions(); },
-            (err: unknown) => { toast.error("归项目失败：" + (err instanceof Error ? err.message : String(err))); },
+            (err: unknown) => { toast.error(STR.sidebar.assignProjectFailed.replace("{reason}", err instanceof Error ? err.message : String(err))); },
           );
         },
         onSessionWorktree: (kind, s) => {
@@ -103,7 +106,11 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
       activeFilter={pageFilter}
       onFilter={setPageFilter}
       onOpenDestination={openDestination}
-      onSettings={() => { setSettingsSection(undefined); setSettingsOpen(true); }}
+      onSettings={() => { setSettingsSection("general"); setSettingsOpen(true); }}
+      surfaceMode={surfaceMode}
+      pendingSurfaceMode={pendingSurfaceMode}
+      selectSurfaceMode={selectSurfaceMode}
+      toggleSidebar={toggleSidebar}
       account={{
         onOpenSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); },
         onOpenAbout: () => { setSettingsSection("about"); setSettingsOpen(true); },

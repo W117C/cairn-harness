@@ -26,9 +26,13 @@ export const MODEL_MENU_WIDTH = 420;
 /** 弹层与窗口边缘的最小留白（与 CSS 的 `100vw - 24px` 一致：左右各 12px）。 */
 const MODEL_MENU_GUTTER = 12;
 
-/** 向上打开的真实可用高度：38px 标题栏 + 6px 间隙。空间不足交给布局选择向下开。 */
-export function modelMenuMaxHeight(triggerTop: number): number {
-  return Math.max(0, Math.min(560, Math.floor(triggerTop - 44)));
+/** 向上打开的真实可用高度：CSS 会话头 + 6px 间隙。空间不足交给布局选择向下开。 */
+export function modelMenuMaxHeight(triggerTop: number, headerHeight: number): number {
+  return Math.max(0, Math.min(560, Math.floor(triggerTop - headerHeight - 6)));
+}
+
+function currentSessionHeaderHeight(): number {
+  return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--session-header-height"));
 }
 
 /** 水平落点（纯函数）：默认左对齐触发器，但整块必须留在窗口内（左右各让 12px）。
@@ -58,11 +62,14 @@ function menuBounds(from: HTMLElement | null): { left: number; right: number } {
 }
 
 /** 空间不足时向下打开；高度只取真实可用空间，不能靠最小高度越出窗口。 */
-export function modelMenuLayout(top: number, bottom: number, viewportHeight: number): { up: boolean; maxHeight: number; viewportTop?: number } {
-  const above = modelMenuMaxHeight(top);
+export function modelMenuLayout(top: number, bottom: number, viewportHeight: number, headerHeight: number): { up: boolean; maxHeight: number; viewportTop?: number } {
+  const above = modelMenuMaxHeight(top, headerHeight);
   const below = Math.max(0, Math.min(560, Math.floor(viewportHeight - bottom - 8)));
   // 矮窗口两边都放不下一份可操作的列表时，改用窗口内浮层。
-  if (Math.max(above, below) < 260) return { up: false, maxHeight: Math.max(0, viewportHeight - 56), viewportTop: 44 };
+  if (Math.max(above, below) < 260) {
+    const viewportTop = headerHeight + 6;
+    return { up: false, maxHeight: Math.max(0, viewportHeight - viewportTop - 12), viewportTop };
+  }
   // 哪边空间大就往哪边开。旧判据是 `above >= min(320, below)`：上方只要凑够 320 就赢，
   // 于是 1440×900 的空屏上（上 327 / 下 456）明明下面多出 129px 却仍向上开——
   // 列表被挤到 139px（内容 209px），最后一个 provider 的组头露着、它那一行模型整行看不见，
@@ -325,7 +332,7 @@ export function ModelPicker(props: {
     const update = (): void => {
       const rect = box.current?.getBoundingClientRect();
       if (rect === undefined) return;
-      const layout = modelMenuLayout(rect.top, rect.bottom, window.innerHeight);
+      const layout = modelMenuLayout(rect.top, rect.bottom, window.innerHeight, currentSessionHeaderHeight());
       setMenuMax(layout.maxHeight);
       setMenuUp(layout.up);
       // 在裁剪祖先的坐标系里夹取，再换算回 `.mp` 的相对偏移。

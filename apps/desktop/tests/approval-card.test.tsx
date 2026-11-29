@@ -2,9 +2,12 @@
 // 病灶实证：v1 重建样式表时 .btn 族整批漏移植 ⇒ 动作按钮裸文本；remember 卡把
 // `JSON.stringify(args)` 直接上屏（`{"trigger":"session_end_distill"}`）；风险 chip 英文且恒出。
 // 本文件判：describeAsk 人话单点（纯函数）+ SSR 真 HTML（标题/主体/chip 分级/按钮类/回归钉）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "./helpers/render";
+import { fire, reactPropsOf, type ElementNode } from "./helpers/dom-host";
 import { ApprovalCard } from "../src/renderer/components/ApprovalCard";
 import { describeAsk, patchHeadline } from "../src/renderer/components/cards";
 import type { AskPayload } from "../../../src/main/ipc-protocol";
@@ -22,10 +25,15 @@ describe("决策卡动作次序统一", () => {
   const primaryAfterSpacer = (block: string): boolean =>
     block.indexOf("spacer") > -1 && block.lastIndexOf("btn primary") > block.lastIndexOf("spacer");
 
-  it("审批卡：拒绝 / 总是允许 / 提示 → spacer → 允许·本次（主钮最右）", () => {
-    const block = actionsHtml("ApprovalCard.tsx");
-    expect(primaryAfterSpacer(block)).toBe(true);
-    expect(block.indexOf("拒绝")).toBeLessThan(block.indexOf("btn primary"));
+  it("审批卡：官方 radio 组保持拒绝 / 总是允许 / 允许·本次的次序与语义", () => {
+    const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
+    expect(html).toContain('data-cds="Panel"');
+    expect(html).toContain('data-cds="AskUserQuestion"');
+    expect(html).toContain('role="radiogroup"');
+    const labels = [...html.matchAll(/<span class="ask-user-question-choice-label">([^<]*)<\/span>/g)].map((match) => match[1]);
+    expect(labels).toEqual(["拒绝", "总是允许", "允许 · 本次"]);
+    expect(html.indexOf(">拒绝<")).toBeLessThan(html.indexOf(">总是允许<"));
+    expect(html.indexOf(">总是允许<")).toBeLessThan(html.indexOf(">允许 · 本次<"));
   });
 
   it("澄清卡：提示 → spacer → 提交回答（主钮最右，与审批卡同序）", () => {
@@ -206,12 +214,15 @@ describe("ApprovalCard SSR（重设计后）", () => {
     expect(html).toContain("写入全局记忆");
   });
 
-  it("动作行按钮带 .btn 类，且样式表对四档都有定义（v1 漏移植回归钉）", () => {
+  it("动作行使用官方 radio 语义，选中/焦点样式与既有按钮词汇都仍在", () => {
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
-    expect(html).toContain('class="btn primary"');
-    expect(html).toContain('class="btn secondary"');
-    expect(html).toContain('class="btn ghost"');
+    expect(html).toContain('role="radio"');
+    expect(html).toContain('aria-checked="false"');
+    expect(html).toContain('class="ask-user-question-choice"');
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const officialCss = readFileSync(new URL("../src/renderer/components/conversation/conversation.css", import.meta.url), "utf8");
+    expect(officialCss).toContain(".ask-user-question-choice.on");
+    expect(officialCss).toContain(".ask-user-question-choice:focus-visible");
     for (const sel of [".btn {", ".btn.primary", ".btn.secondary", ".btn.ghost", ".btn.danger-text", ".chip.risk", ".chip.danger", ".chip.wait", ".note-net", ".opt {", ".card-head h3"]) {
       expect(css).toContain(sel);
     }
@@ -278,5 +289,99 @@ describe("P3-1 审批卡键盘（⏎ 允许一次；Esc 维持既有口径）", 
     expect(src).toContain("Esc 不做决议");
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     expect(html).toContain("Esc 不做决议");
+  });
+});
+
+describe("审批卡 radio 键盘导航不提交决议", () => {
+  const navigationCases = [
+    { key: "ArrowRight", from: 1, to: 2, approved: true },
+    { key: "ArrowLeft", from: 0, to: 2, approved: true },
+    { key: "ArrowUp", from: 0, to: 2, approved: true },
+    { key: "ArrowDown", from: 2, to: 0, approved: false },
+    { key: "Home", from: 2, to: 0, approved: false },
+    { key: "End", from: 0, to: 2, approved: true },
+  ] as const;
+
+  it.each(navigationCases)("$key 只移动选择与焦点；显式点击才决定", ({ key, from, to, approved }) => {
+    const host = document.createElement("div");
+    const decisions: Array<[boolean, string | undefined]> = [];
+    render(
+      <ApprovalCard
+        ask={ask({ tool: "run_shell", args: { command: "pnpm test" }, risk: "medium" })}
+        onDecide={(value, scope) => { decisions.push([value, scope]); }}
+      />,
+      host,
+    );
+    const radios = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+    expect(radios).toHaveLength(3);
+    const handler = reactPropsOf(radios[from])?.onKeyDown;
+    expect(typeof handler).toBe("function");
+    act(() => {
+      (handler as (event: { key: string; preventDefault(): void }) => void)({ key, preventDefault() {} });
+    });
+    expect(decisions, `${key} 不得提交审批决议`).toEqual([]);
+    expect(radios[to]?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(radios[to]);
+
+    act(() => { fire(radios[to], "onClick"); });
+    expect(decisions).toEqual([[approved, undefined]]);
+  });
+
+  it("总是允许确认项展开与超时恢复都把焦点留在 radio 组", () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement("div");
+      render(<ApprovalCard ask={ask({})} onDecide={() => undefined} />, host);
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      const group = host.querySelector('[data-cds="AskUserQuestion"]') as unknown as ElementNode;
+      const onFocusCapture = reactPropsOf(group)?.onFocusCapture as ((event: unknown) => void) | undefined;
+      act(() => {
+        initial[1]?.focus();
+        onFocusCapture?.({ target: initial[1] });
+        fire(initial[1]!, "onClick");
+        initial[1]?.blur();
+      });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed).toHaveLength(5);
+      expect(document.activeElement).toBe(armed[0]);
+
+      armed[4]?.focus();
+      onFocusCapture?.({ target: armed[4] });
+      armed[4]?.blur();
+      act(() => { vi.advanceTimersByTime(2500); });
+      const restored = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(restored).toHaveLength(3);
+      expect(document.activeElement).toBe(restored[1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("焦点以 null relatedTarget 离开到 body 后，超时恢复不抢焦点", () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement("div");
+      render(<ApprovalCard ask={ask({})} onDecide={() => undefined} />, host);
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      const group = host.querySelector('[data-cds="AskUserQuestion"]') as unknown as ElementNode;
+      const onFocusCapture = reactPropsOf(group)?.onFocusCapture as ((event: unknown) => void) | undefined;
+      act(() => {
+        initial[1]?.focus();
+        onFocusCapture?.({ target: initial[1] });
+        fire(initial[1]!, "onClick");
+        initial[1]?.blur();
+      });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(document.activeElement).toBe(armed[0]);
+      onFocusCapture?.({ target: armed[0] });
+      const onBlurCapture = reactPropsOf(group)?.onBlurCapture as ((event: unknown) => void) | undefined;
+      expect(onBlurCapture).toBeTypeOf("function");
+      onBlurCapture?.({ currentTarget: group, relatedTarget: null });
+      armed[0]?.blur();
+      act(() => { vi.advanceTimersByTime(2500); });
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

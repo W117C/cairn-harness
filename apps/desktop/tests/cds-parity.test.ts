@@ -1,5 +1,5 @@
 // CDS 一比一判卷（2026-10-27）：
-// 事实源是 `src/renderer/vendor/cds-official/tokens.css`——Claude Desktop 3.6556.2 里
+// 事实源是 `src/renderer/vendor/cds-official/tokens.css`——Claude Desktop 6.28899.6 里
 // 逐字节取出的官方 vanilla 令牌样式薄（来源与 sha256 见同目录 UPSTREAM.json）。
 //
 // 为什么判卷读**两个文件**而不是只读 adapter：
@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readRendererFile, readRendererStyleSurfaceExcept } from "./helpers/app-surface";
 import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
 
 const officialPath = fileURLToPath(new URL("../src/renderer/vendor/cds-official/tokens.css", import.meta.url));
@@ -23,9 +24,13 @@ const entry = readFileSync(mainPath, "utf8");
 
 // 真机取料（`electron scripts/cds-values-probe.cjs` 现跑）。缺席时相关断言 skip 并明说不算通过。
 // 把 getComputedStyle 的 `rgb(r, g, b)` 归一成 hex，便于和官方取值逐字比对。
-function hex(rgb: string): string {
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
-  if (m === null) throw new Error(`不是 rgb() 结果: ${rgb}`);
+function hex(color: string): string {
+  const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(color.trim());
+  if (srgb !== null) {
+    return `#${srgb.slice(1).map((value) => Math.round(Number(value) * 255).toString(16).padStart(2, "0")).join("")}`;
+  }
+  const m = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/.exec(color.trim());
+  if (m === null) throw new Error(`不是 rgb()/color(srgb) 结果: ${color}`);
   return `#${[m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
 }
 
@@ -36,8 +41,8 @@ const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) :
   officialSheetLoaded: boolean;
   rendererDigest?: string;
   buildFresh?: boolean;
-  light: { tokens: Record<string, string>; paint?: Record<string, string | null> };
-  dark: { tokens: Record<string, string>; paint?: Record<string, string | null> };
+  light: { tokens: Record<string, string>; paint?: Record<string, string | null>; geometry?: { sessionHeader?: { backgroundColor: string } | null } };
+  dark: { tokens: Record<string, string>; paint?: Record<string, string | null>; geometry?: { sessionHeader?: { backgroundColor: string } | null } };
 };
 
 // 摘要规格住在 tests/helpers/renderer-evidence.ts（与 scripts/lib/renderer-evidence.cjs
@@ -70,7 +75,7 @@ function declarationsIn(css: string, selector: string, name: string): string[] {
       }
     }
     const block = css.slice(open, i + 1);
-    const re = new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`, "m");
+    const re = new RegExp(`(?:^|[;{])\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`);
     const match = block.match(re);
     if (match !== null) out.push(match[1].trim());
     from = i + 1;
@@ -98,7 +103,7 @@ describe("官方 CDS 令牌薄未被改写", () => {
     expect(official).not.toMatch(/^\s*[A-Za-z_$][\w$]*\s*=\s*[`'"{]/m);
   });
   it("声明条数与唯一令牌名数与抽取记录一致（只准随重新抽取变化，不准手改）", () => {
-    const all = [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((m) => m[1] as string);
+    const all = [...official.matchAll(/(--[A-Za-z][\w-]*)\s*:/g)].map((m) => m[1] as string);
     expect(all.length).toBe(upstream.tokenDeclarationCount);
     expect(new Set(all).size).toBe(upstream.uniqueTokenNames);
   });
@@ -118,7 +123,7 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
 
   it("每条 var(--x) 的 x 在官方薄里真有定义", () => {
     const defined = new Set(
-      [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
+      [...official.matchAll(/(--[A-Za-z][\w-]*)\s*:/g)].map((match) => match[1]),
     );
     const dangling = mappings
       .map((mapping) => mapping.value.replace(/^from\s+/, "").replace(/^var\(\s*/, "").replace(/[\s,)].*$/, ""))
@@ -136,6 +141,32 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
   it("没有一条映射把官方值抄成字面量（抄成字面量会让官方升级时静默脱钩）", () => {
     const literal = mappings.filter((mapping) => /#[0-9a-f]{3,8}\b|^\d+(\.\d+)?%?\s/i.test(mapping.value));
     expect(literal).toEqual([]);
+  });
+});
+
+describe("宿主运行时面色只住在令牌层，组件层不得复制字面量", () => {
+  const componentStyles = readRendererStyleSurfaceExcept(["tokens.css"]);
+  const tokenLayer = readRendererFile("tokens.css");
+
+  it("封存截图派生色值带来源地定义在 tokens.css", () => {
+    expect(tokenLayer).toContain("封存 6.28899.6 首页/会话截图的宿主运行时面色");
+    expect(tokenLayer).toContain("--p1-shell-canvas: 0 0% 100%;");
+    expect(tokenLayer).toContain("--p1-shell-sidebar: 0 0% 98%;");
+    expect(tokenLayer).toContain("--p1-card-fill: 0 0% 100%;");
+    expect(tokenLayer).toContain("--p1-shell-canvas: 0 0% 9.8%;");
+    expect(tokenLayer).toContain("--p1-shell-sidebar: 0 0% 12.2%;");
+    expect(tokenLayer).toContain("--p1-card-fill: 0 0% 9.8%;");
+  });
+
+  it("完整组件 CSS 面只消费语义令牌，不重新定义宿主面色", () => {
+    expect(componentStyles).not.toContain("--p1-shell-canvas:");
+    expect(componentStyles).not.toContain("--p1-shell-sidebar:");
+    expect(componentStyles).not.toContain("--p1-card-fill:");
+    expect(componentStyles).not.toContain("--p1-reference-canvas");
+    expect(componentStyles).toContain("--dsh-claude-canvas: hsl(var(--p1-shell-canvas));");
+    expect(componentStyles).toContain("--dsh-claude-sidebar-canvas: hsl(var(--p1-shell-sidebar));");
+    expect(componentStyles).toContain("--bg-100: var(--p1-shell-canvas);");
+    expect(componentStyles).toContain("background-color: hsl(var(--p1-card-fill));");
   });
 });
 
@@ -161,8 +192,10 @@ describe("adapter 真的接线到应用（不是躺在仓库里的孤儿文件�
 });
 
 describe("官方 CDS 的暗色靠 data-mode 划作用域，Cairn 的主题键必须两处都写", () => {
-  it("官方薄里暗色块的选择器是 [data-mode=\"dark\"]（不是 data-theme）", () => {
-    expect(official).toMatch(/\[data-mode="dark"\]\s*,\s*\n\[data-mode="system"\]\s*\{/);
+  it("官方薄里暗色块的选择器是 [data-mode=dark]（不是 data-theme）", () => {
+    expect(official).toContain("[data-mode=dark]");
+    expect(official).toContain("[data-mode=system]");
+    expect(official).not.toContain("data-theme=dark");
     expect(official).not.toContain('data-theme="dark"');
   });
 
@@ -242,17 +275,19 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(m.appRendered).toBe(true);
   });
 
-  it.skipIf(!hasMeasured)("亮色：页面 gray-10 / 侧栏 gray-20 / 卡片 gray-0", () => {
-    expect(hex(m.light.paint?.body as string)).toBe("#fcfcfb");
-    expect(hex(m.light.paint?.sidebar as string)).toBe("#f9f9f7");
+  it.skipIf(!hasMeasured)("亮色：页面/标题栏 #ffffff、侧栏 #fafafa、卡片 #ffffff", () => {
+    expect(hex(m.light.paint?.body as string)).toBe("#ffffff");
+    expect(hex(m.light.paint?.sidebar as string)).toBe("#fafafa");
     expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
+    expect(hex(measured.light.geometry?.sessionHeader?.backgroundColor as string)).toBe("#ffffff");
   });
 
-  it.skipIf(!hasMeasured)("暗色：页面 gray-850 / 侧栏 gray-870 / 输入卡 surface-card（第 1053 页业主裁，真机实测）", () => {
-    expect(hex(m.dark.paint?.body as string)).toBe("#151515");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111111");
+  it.skipIf(!hasMeasured)("暗色：页面/标题栏 #191919、侧栏 #1f1f1f、输入卡 #30302e", () => {
+    expect(hex(m.dark.paint?.body as string)).toBe("#191919");
+    expect(hex(m.dark.paint?.sidebar as string)).toBe("#1f1f1f");
     // 第 1053 页业主裁「A 轻度」：输入卡从 gray-830(#1a1a19) 提到 hsl(60 2.4% 18.4%)。
     expect(hex(m.dark.paint?.composerCard as string)).toBe("#30302e");
+    expect(hex(measured.dark.geometry?.sessionHeader?.backgroundColor as string)).toBe("#191919");
   });
 
   it.skipIf(!hasMeasured)("证据与当前 renderer 源、当前构建同一代（旧读数必须重跑探针）", () => {

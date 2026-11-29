@@ -12,6 +12,7 @@ import { ChevronDown, ChevronUp, FileCode2, FileText } from "lucide-react";
 import type { TurnDelivery } from "../projections";
 import { useChangeStats, type ChangeStat } from "../use-change-stats";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
+import { useStrings } from "../state/locale";
 
 const basenameOf = (path: string): string => path.split("/").pop() ?? path;
 
@@ -19,10 +20,11 @@ const CODE_EXT = /\.(?:[cm]?[jt]sx?|css|scss|html?|json|ya?ml|toml|py|rb|rs|go|j
 const isCodePath = (path: string): boolean => CODE_EXT.test(path);
 
 function Stat(props: { stat: ChangeStat | undefined }): JSX.Element {
+  const strings = useStrings();
   const s = props.stat;
-  if (s === undefined || s.kind === "loading") return <span className="cf-muted" aria-label="正在统计改动">…</span>;
-  if (s.kind === "binary") return <span className="cf-muted">二进制</span>;
-  if (s.kind === "oversized") return <span className="cf-muted">过大</span>;
+  if (s === undefined || s.kind === "loading") return <span className="cf-muted" aria-label={strings.changeSummary.loading}>…</span>;
+  if (s.kind === "binary") return <span className="cf-muted">{strings.changeSummary.binary}</span>;
+  if (s.kind === "oversized") return <span className="cf-muted">{strings.changeSummary.oversized}</span>;
   if (s.kind === "error") return <span className="cf-muted" title={s.message}>—</span>;
   return (
     <>
@@ -53,21 +55,22 @@ function aggregate(files: TurnDelivery["files"], stats: Record<string, ChangeSta
 
 /** DSH 的 500ms 悬停预览：不显示 hunk 头，只给逐行 diff；宽度比卡窄 48px、最高 420px（CSS）。 */
 function ChangePreview(props: { path: string; stat: ChangeStat | undefined; payload: ChangeDiffPayload | undefined }) {
+  const strings = useStrings();
   const p = props.payload;
   return (
-    <div className="change-preview" role="dialog" aria-label={`${props.path} 的改动预览`}>
+    <div className="change-preview" role="dialog" aria-label={strings.changeSummary.previewAria.replace("{path}", props.path)}>
       <div className="change-preview-head">
         <span className="cp-path">{props.path}</span>
         <span className="cp-stat"><Stat stat={props.stat} /></span>
       </div>
       {p === undefined
-        ? <div className="change-preview-note">正在读取改动…</div>
+        ? <div className="change-preview-note">{strings.changeSummary.reading}</div>
         : p.ok !== true
           ? <div className="change-preview-note">{p.error}</div>
           : p.truncated
-            ? <div className="change-preview-note">文件过大，只显示截断前的改动</div>
+            ? <div className="change-preview-note">{strings.changeSummary.truncated}</div>
             : p.hunks.length === 0
-              ? <div className="change-preview-note">两侧内容相同</div>
+              ? <div className="change-preview-note">{strings.changeSummary.identical}</div>
               : (
                 <div className="change-preview-body">
                   {p.hunks.flatMap((h, hi) => h.lines.map((l, li) => (
@@ -89,6 +92,7 @@ export function ChangeSummaryCard(props: {
   /** DSH ChangedFiles 的块头/行动作：打开本轮 review 并选中该文件（Cairn = 「变更」窗格）。 */
   onOpenChanges?: (path: string) => void;
 }) {
+  const strings = useStrings();
   const [expanded, setExpanded] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const previewTimer = useRef<number | null>(null);
@@ -115,7 +119,7 @@ export function ChangeSummaryCard(props: {
   const visible = expanded ? d.files : d.files.slice(0, 4);
   const foldable = d.files.length > 4;
   const sum = aggregate(d.files, stats);
-  const headerLabel = single !== null ? `查看 ${single.path} 的改动` : "在侧边栏查看本轮改动";
+  const headerLabel = single !== null ? strings.changeSummary.openSingle.replace("{path}", single.path) : strings.changeSummary.openRound;
   const openReview = (path: string): void => {
     if (props.onOpenChanges !== undefined) props.onOpenChanges(path);
     else if (foldable) setExpanded((v) => !v);
@@ -123,11 +127,11 @@ export function ChangeSummaryCard(props: {
   const statNode = single !== null
     ? <Stat stat={stats[single.path]} />
     : sum.pending
-      ? <span className="cf-muted" aria-label="正在统计改动">…</span>
+      ? <span className="cf-muted" aria-label={strings.changeSummary.loading}>…</span>
       : sum.add + sum.del > 0
         ? <><span className="cf-add">+{String(sum.add)}</span><span className="cf-del">−{String(sum.del)}</span></>
-        : sum.binary ? <span className="cf-muted">二进制</span>
-          : sum.oversized ? <span className="cf-muted">过大</span>
+        : sum.binary ? <span className="cf-muted">{strings.changeSummary.binary}</span>
+          : sum.oversized ? <span className="cf-muted">{strings.changeSummary.oversized}</span>
             : sum.error ? <span className="cf-muted">—</span>
               : <><span className="cf-add">+0</span><span className="cf-del">−0</span></>;
   return (
@@ -170,23 +174,23 @@ export function ChangeSummaryCard(props: {
             {single === null || isCodePath(single.path) ? <FileCode2 size={20} /> : <FileText size={20} />}
           </span>
           <span className="cf-heading">
-            <span className="cf-t">{single !== null ? `已编辑 ${basenameOf(single.path)}` : `已编辑 ${String(d.files.length)} 个文件`}</span>
+            <span className="cf-t">{single !== null ? strings.changeSummary.editedSingle.replace("{name}", basenameOf(single.path)) : strings.changeSummary.editedMany.replace("{count}", String(d.files.length))}</span>
             <span className="cf-subtitle">
               <span className="cf-stats num">{statNode}</span>
-              <span className="cf-preview-hint">在侧边栏预览</span>
+              <span className="cf-preview-hint">{strings.changeSummary.previewHint}</span>
             </span>
           </span>
         </button>
         {single === null && (
           <>
-            <ul className="changes-list" aria-label="改动文件">
+            <ul className="changes-list" aria-label={strings.changeSummary.filesAria}>
               {visible.map((f) => (
                 <li key={f.path}>
                   <button
                     type="button"
                     className="change-row"
                     title={f.path}
-                    aria-label={`查看 ${f.path} 的改动`}
+                    aria-label={strings.changeSummary.openSingle.replace("{path}", f.path)}
                     onClick={() => { openReview(f.path); }}
                     onMouseEnter={() => { schedulePreview(f.path); }}
                     onFocus={() => { schedulePreview(f.path); }}
@@ -204,7 +208,7 @@ export function ChangeSummaryCard(props: {
                 aria-expanded={expanded}
                 onClick={() => { setExpanded((v) => !v); }}
               >
-                <span>{expanded ? "收起" : `全部 ${String(d.files.length)} 个文件`}</span>
+                <span>{expanded ? strings.changeSummary.collapse : strings.changeSummary.showAll.replace("{count}", String(d.files.length))}</span>
                 {expanded ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
               </button>
             )}

@@ -10,6 +10,7 @@ import type { AskPayload } from "../../../../../src/main/ipc-protocol";
 import { AlertTriangle, BookOpen, ChevronDown, FileText, Globe, SquareTerminal, Timer } from "lucide-react";
 import { describeAsk } from "./cards";
 import { STR } from "../strings";
+import { OfficialAskUserQuestion, type OfficialAskUserQuestionChoice } from "./conversation/OfficialAskUserQuestion";
 
 /** 风险中文化 + 分级：low/none 不出 chip（低风险的日常动作不摆警示），medium 起才说话。 */
 const RISK_CHIP: Record<string, { label: string; cls: string } | undefined> = {
@@ -56,9 +57,31 @@ export function ApprovalCard(props: {
   const dangerHead = a.risk === "high" || a.risk === "critical";
   const Icon = dangerHead ? AlertTriangle : toolIcon(a.tool);
   const isNet = a.riskReasons?.some((r) => r.includes(STR.gate.networkKeyword) || r.toLowerCase().includes("net")) ?? false;
+  const choices: OfficialAskUserQuestionChoice[] = alwaysArmed
+    ? [
+        { id: "reject", label: STR.gate.reject },
+        { id: "approve", label: STR.gate.approve },
+        { id: "session_kind", label: STR.gate.confirmSessionKind },
+        { id: "always", label: STR.gate.confirmAlways },
+        { id: "cancel", label: STR.gate.cancel },
+      ]
+    : [
+        { id: "reject", label: STR.gate.reject },
+        ...(oneShot ? [] : [{ id: "arm_always", label: STR.gate.alwaysAllow }]),
+        { id: "approve", label: STR.gate.approve },
+      ];
+  const decideChoice = (choiceId: string): void => {
+    if (choiceId === "reject") props.onDecide(false);
+    else if (choiceId === "approve") props.onDecide(true);
+    else if (choiceId === "arm_always") setAlwaysArmed(true);
+    else if (choiceId === "session_kind") props.onDecide(true, "session_kind");
+    else if (choiceId === "always") props.onDecide(true, "always");
+    else if (choiceId === "cancel") setAlwaysArmed(false);
+  };
   return (
     <div
       className="card"
+      data-cds="Panel"
       data-gate="approval"
       data-risk={a.risk ?? "none"}
       data-status="pending_approval"
@@ -104,7 +127,7 @@ export function ApprovalCard(props: {
         </>
       )}
       {a.tierWarning !== undefined && (
-        <div className="note-tier" role="status">
+        <div className="note-tier" data-cds="Banner" role="status">
           <span>{a.tierWarning}</span>
           {props.onDowngrade !== undefined && (
             <button className="btn ghost" onClick={() => { props.onDowngrade?.(); }}>{STR.gate.downgrade}</button>
@@ -112,22 +135,14 @@ export function ApprovalCard(props: {
         </div>
       )}
       <div className="card-actions">
-        {/* 动作次序（2026-10-31，R1）：拒绝 / 总是允许 / 允许一次（主钮最右）。
-            与 open-claude-ui McpToolDecisionCard 的三阶决议同序；危险动作不摆在主位。 */}
-        <button className="btn secondary" data-gate-reject onClick={() => props.onDecide(false)}>{STR.gate.reject}</button>
-        {!oneShot && (!alwaysArmed ? (
-          <button className="btn ghost" onClick={() => setAlwaysArmed(true)}>{STR.gate.alwaysAllow} <ChevronDown size={11} /></button>
-        ) : (
-          <>
-            <button className="btn ghost" onClick={() => props.onDecide(true, "session_kind")}>{STR.gate.confirmSessionKind}</button>
-            <button className="btn danger-text" onClick={() => props.onDecide(true, "always")}>{STR.gate.confirmAlways}</button>
-            <button className="btn ghost" onClick={() => setAlwaysArmed(false)}>{STR.gate.cancel}</button>
-          </>
-        ))}
+        <OfficialAskUserQuestion
+          question={digest.title}
+          choices={choices}
+          onSubmit={decideChoice}
+        />
         {/* 2026-11-02：提示贴在次要动作后面，不再夹在 spacer 与主按钮之间把两枚动作挤开。 */}
         <span className="consequence">{STR.gate.escHint}</span>
         <span className="spacer" />
-        <button className="btn primary" data-gate-accept onClick={() => props.onDecide(true)}>{STR.gate.approve}</button>
       </div>
     </div>
   );

@@ -13,9 +13,58 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_LEDGER, evidenceFile } from "./helpers/renderer-evidence";
+import { EVIDENCE_LEDGER, STATIC_REFERENCE_REGISTRY, evidenceFile } from "./helpers/renderer-evidence";
 
 const TESTS_DIR = fileURLToPath(new URL("./", import.meta.url));
+
+type StaticReferenceRecord = { file: string; consumers: readonly string[] };
+const EXPECTED_STATIC_REFERENCES: readonly StaticReferenceRecord[] = [
+  {
+    file: "outputs/claude-parity-reference-2026-11-24/reference-css.json",
+    consumers: ["cds-pinned-baseline.test.ts", "cds-upstream-drift.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p1-2026-11-25/official/home-geometry-en-light.png",
+    consumers: ["privacy-mask.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
+    consumers: ["privacy-mask.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p2-reference-2026-11-27/reference-manifest.json",
+    consumers: ["p2-reference-evidence.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p2-reference-2026-11-27/gaps.json",
+    consumers: ["p2-reference-evidence.test.ts"],
+  },
+];
+const staticReferences = STATIC_REFERENCE_REGISTRY;
+
+describe("静态参考台账：只豁免精确路径，且仍检查产物与真实消费者", () => {
+  it("静态参考注册表是封闭精确集，不混入 renderer 测量证据", () => {
+    expect(staticReferences?.slice().sort((a, b) => a.file.localeCompare(b.file))).toEqual(
+      EXPECTED_STATIC_REFERENCES.slice().sort((a, b) => a.file.localeCompare(b.file)),
+    );
+    expect(EVIDENCE_LEDGER.map((record) => record.file)).not.toEqual(
+      expect.arrayContaining(EXPECTED_STATIC_REFERENCES.map((record) => record.file)),
+    );
+  });
+
+  for (const record of EXPECTED_STATIC_REFERENCES) {
+    it(`${record.file}：静态参考存在且每个消费者真按路径读盘`, () => {
+      expect(existsSync(evidenceFile(record.file)), `缺少静态参考 ${record.file} ⇒ 精确注册表失效`).toBe(true);
+      expect(record.consumers.length, `${record.file} 没有真实消费者 ⇒ 不许豁免`).toBeGreaterThan(0);
+      const rel = record.file.replace(/^outputs\//, "../outputs/");
+      for (const consumer of record.consumers) {
+        const src = readFileSync(join(TESTS_DIR, consumer), "utf8");
+        expect(src, `${consumer} 没引用 ${record.file}`).toContain(record.file);
+        expect(src.includes(`"${rel}"`), `${consumer} 没按 ${rel} 读盘`).toBe(true);
+      }
+    });
+  }
+});
 
 describe("真机证据台账：产物、探针、消费者、保质期章四件齐", () => {
   it("台账非空（空表会让下面每条恒真）", () => {
@@ -73,7 +122,9 @@ describe("真机证据台账：产物、探针、消费者、保质期章四件�
     // 证据路径有两种写法：整份文件，或只写目录（`${dir}/checks.json` 在别处拼）。
     // 目录写法用前缀匹配认领，避免为了过判卷把判卷改成另一种写法。
     const unregistered = [...referenced].filter(
-      (path) => !registered.includes(path) && !registered.some((file) => file.startsWith(path + "/")),
+      (path) => !registered.includes(path)
+        && !STATIC_REFERENCE_REGISTRY.some((record) => record.file === path)
+        && !registered.some((file) => file.startsWith(path + "/")),
     );
     expect(unregistered, "这些读数在判卷里被读却没登记台账 ⇒ 缺席时它们会静默 skip").toEqual([]);
   });

@@ -1,0 +1,138 @@
+[
+  {
+    "id": "session-derived",
+    "theme": "light",
+    "path": "screenshots/session-derived-en-light.png",
+    "sha256": "4d9cd3d4f0627978e25cc9591d35a8d9179496d1be3cf5b535a1c7608792d5d8",
+    "width": 1005,
+    "height": 732,
+    "mask": "masks/session-derived-en-light.json",
+    "maskSha256": "e109727f3e508bdc2489016c09c6c0f2710aa249594c92dcff441867daf37f85",
+    "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+    "box": [
+      0,
+      0,
+      1005,
+      732
+    ]
+  },
+  {
+    "id": "composer-derived",
+    "theme": "light",
+    "path": "screenshots/composer-derived-en-light.png",
+    "sha256": "8b30b8caeacc96fcaded7ac151168fbcdf0a9b60fd52da816388dfea90686982",
+    "width": 431,
+    "height": 102,
+    "mask": "masks/composer-derived-en-light.json",
+    "maskSha256": "76891534329703095110df3952eec86aed8e2055ae58934ed788c4018dc9837d",
+    "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+    "box": [
+      255,
+      630,
+      686,
+      732
+    ]
+  },
+  {
+    "id": "context-derived",
+    "theme": "light",
+    "path": "screenshots/context-derived-en-light.png",
+    "sha256": "40e319d7fdbd86ce4b3f84f1f8a8f10382dabb8cc1dc4a3c8ea954ba222199de",
+    "width": 319,
+    "height": 682,
+    "mask": "masks/context-derived-en-light.json",
+    "maskSha256": "440989754da59ab54344e2b9ee7224f3d2103da8b5af607e9778f8be5de178ae",
+    "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+    "box": [
+      686,
+      50,
+      1005,
+      732
+    ]
+  },
+  {
+    "id": "context-environment-derived",
+    "theme": "light",
+    "path": "screenshots/context-environment-derived-en-light.png",
+    "sha256": "f48a1766319ab2d2f1064a75b15c57706eaeba37187fa40bb1f76bc2c9d77155",
+    "width": 319,
+    "height": 180,
+    "mask": "masks/context-environment-derived-en-light.json",
+    "maskSha256": "31bda09dd4ee8e619f3cfd9416a462119a8826100e3bbbaf2d2a8f401d29b8c9",
+    "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+    "box": [
+      686,
+      50,
+      1005,
+      230
+    ]
+  },
+  {
+    "id": "session-derived",
+    "theme": "dark",
+    "path": "screenshots/session-derived-en-dark.png",
+    "sha256": "9a6bf0d6322a69dbdc2d32b5fc9fb5333a5eaa893c458235f7f17224b03ce9f1",
+    "width": 1005,
+    "height": 732,
+    "mask": "masks/session-derived-en-dark.json",
+    "maskSha256": "a48d1c60be4090e6830dbc16efc41588656c12bdb37f61de75cc8d2e8e086e4e",
+    "sourceSha256": "6d0e0a042d1039deb74bf41ce804fb818c9a557bad5cd4c7314e715f140b4a5b",
+    "box": [
+      0,
+      0,
+      1005,
+      732
+    ]
+  },
+  {
+    "id": "composer-derived",
+    "theme": "dark",
+    "path": "screenshots/composer-derived-en-dark.png",
+    "sha256": "c4b93f9ca74d12d7dc26c0a6a107412a495f02849627bc8bdf01ee1cc3909818",
+    "width": 431,
+    "height": 102,
+    "mask": "masks/composer-derived-en-dark.json",
+    "maskSha256": "9b772db8f4008c4067c23ac988d876cb191e743771648d5d573606a825036d60",
+    "sourceSha256": "6d0e0a042d1039deb74bf41ce804fb818c9a557bad5cd4c7314e715f140b4a5b",
+    "box": [
+      255,
+      630,
+      686,
+      732
+    ]
+  },
+  {
+    "id": "context-derived",
+    "theme": "dark",
+    "path": "screenshots/context-derived-en-dark.png",
+    "sha256": "9251fd563366bc2919313a9a39d36165cf1d5e25ef9af2ebaaec2666494dcfb2",
+    "width": 319,
+    "height": 682,
+    "mask": "masks/context-derived-en-dark.json",
+    "maskSha256": "227f7e03d6ac14c65c63ff33126eb006a283a983a82d91b15496d91f00a691f4",
+    "sourceSha256": "6d0e0a042d1039deb74bf41ce804fb818c9a557bad5cd4c7314e715f140b4a5b",
+    "box": [
+      686,
+      50,
+      1005,
+      732
+    ]
+  },
+  {
+    "id": "context-environment-derived",
+    "theme": "dark",
+    "path": "screenshots/context-environment-derived-en-dark.png",
+    "sha256": "d4918ecf484d35f2489b3afa2fbaf51d1c7fafe9ac038acead358b3d3db487d8",
+    "width": 319,
+    "height": 180,
+    "mask": "masks/context-environment-derived-en-dark.json",
+    "maskSha256": "b7374cceedb57e131299b360179a892bae1f124ea7f2ddf0219181478fb1b079",
+    "sourceSha256": "6d0e0a042d1039deb74bf41ce804fb818c9a557bad5cd4c7314e715f140b4a5b",
+    "box": [
+      686,
+      50,
+      1005,
+      230
+    ]
+  }
+]

@@ -6,7 +6,7 @@ const src = readAppSurface();
 
 describe("AccountMenu 主题索引", () => {
   it("THEME_BY_ID 一次建表", () => {
-    expect(src).toContain("const THEME_BY_ID = new Map(THEME_CHOICES.map((t) => [t.id, t] as const));");
+    expect(src).toContain("const THEME_BY_ID = new Map(themeChoices.map((t) => [t.id, t] as const));");
     expect(src).toContain("THEME_BY_ID.get(theme)?.label");
   });
 });

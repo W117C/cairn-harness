@@ -8,6 +8,7 @@ oh-src/
 node_modules
 # Build/cache outputs
 .tmp/
+apps/desktop/.cache/
 # 代码地图/索引工具的运行缓存（17M 级 codegraph.db + daemon.log，非源码）。
 .codegraph/
 

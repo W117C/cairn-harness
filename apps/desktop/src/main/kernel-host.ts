@@ -815,6 +815,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           const mutable = s as unknown as Record<string, unknown>;
           delete mutable.model;
           delete mutable.thinking;
+          delete mutable.surfaceMode;
           delete mutable.title;
           delete mutable.pinned;
           delete mutable.archived;
@@ -827,6 +828,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         if (scopedPrefs.has(s)) {
           delete s.model;
           delete s.thinking;
+          delete s.surfaceMode;
           Object.assign(s, scopedPrefs.get(s));
         }
       }

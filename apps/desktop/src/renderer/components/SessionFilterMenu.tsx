@@ -6,8 +6,8 @@
 // 外点/Esc 关闭仍走 usePopoverDismiss，键盘与读屏语义用 menuitemradio/checkbox。
 import { useRef, useState } from "react";
 import { Check, Filter } from "lucide-react";
-import { STR } from "../strings";
-import { sessionFilterInfo, SESSION_FILTER_NOTE, type SessionFilterId } from "../sessions-view";
+import { useStrings } from "../state/locale";
+import { sessionFilterInfo, type SessionFilterId } from "../sessions-view";
 import { Popover, useMenuKeyboard, usePopoverDismiss } from "./Popover";
 import "./sidebar-filter.css";
 
@@ -18,7 +18,8 @@ export function SessionFilterMenu(props: {
   onChangeFilter: (next: SessionFilterId) => void;
   onChangeDensity: (next: "comfortable" | "compact") => void;
 }): React.JSX.Element {
-  const info = sessionFilterInfo(props.filter);
+  const STR = useStrings();
+  const info = sessionFilterInfo(props.filter, props.filterCounts.find((item) => item.id === props.filter)?.label);
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -34,8 +35,8 @@ export function SessionFilterMenu(props: {
         type="button"
         className="iconbtn side-filter-btn"
         data-active={props.filter !== "all"}
-        aria-label={`${STR.filter.title}：${info.label}`}
-        title={`${STR.filter.title}：${info.label}`}
+        aria-label={STR.sessionFilter.filterAria.replace("{title}", STR.filter.title).replace("{label}", info.label)}
+        title={STR.sessionFilter.filterAria.replace("{title}", STR.filter.title).replace("{label}", info.label)}
         aria-haspopup="menu"
         aria-expanded={open}
         onKeyDown={onMenuKeys}
@@ -64,10 +65,10 @@ export function SessionFilterMenu(props: {
             type="button"
             role="menuitemradio"
             aria-checked={props.filter === f.id}
-            aria-label={`${f.label}（${String(f.count)}）`}
+            aria-label={STR.sessionFilter.filterCountAria.replace("{label}", f.label).replace("{count}", String(f.count))}
             data-filter={f.id}
             className="menu-item"
-            title={f.id === "running" ? SESSION_FILTER_NOTE : undefined}
+            title={f.id === "running" ? STR.filter.note : undefined}
             onClick={() => { props.onChangeFilter(f.id); close(); }}
           >
             <span className="side-filter-label">{f.label}</span>

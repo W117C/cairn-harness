@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { isCompositionEnter } from "../ime";
 import { ModalSurface } from "./ModalSurface";
 import { menuNavIndex } from "./popover-keys";
@@ -19,6 +19,7 @@ export function ProjectContextMenu(props: {
   onRelocate: () => void;
   onRemove: () => void;
 }): React.JSX.Element {
+  const STR = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
@@ -106,6 +107,7 @@ export function ProjectSettingsDialog(props: {
   onSave: (patch: { name: string; defaultLocation: string }) => Promise<void>;
   onPickDirectory: () => Promise<string | null>;
 }): React.JSX.Element {
+  const STR = useStrings();
   const [name, setName] = useState(props.project.name);
   const [location, setLocation] = useState(props.project.defaultLocation);
   const [busy, setBusy] = useState(false);

@@ -10,16 +10,8 @@ import { useState } from "react";
 import { readMotionPref, setMotionPref, type MotionPref } from "../state/motion-pref";
 import { useAvailableUpdate } from "../state/update-notice";
 import { keysOf, withKeys } from "../shortcuts";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import type { ThemePref } from "../theme";
-
-/** 头像菜单的「外观」三档（原 Sidebar 页脚同一份，2026-10-20 批 130）。 */
-const THEME_CHOICES: readonly { id: ThemePref; label: string }[] = [
-  { id: "system", label: STR.footer.themeSystem },
-  { id: "light", label: STR.footer.themeLight },
-  { id: "dark", label: STR.footer.themeDark },
-];
-const THEME_BY_ID = new Map(THEME_CHOICES.map((t) => [t.id, t] as const));
 
 export interface AccountMenuProps {
   onOpenSettings: () => void;
@@ -33,6 +25,13 @@ export interface AccountMenuProps {
 }
 
 export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
+  const STR = useStrings();
+  const themeChoices: readonly { id: ThemePref; label: string }[] = [
+    { id: "system", label: STR.footer.themeSystem },
+    { id: "light", label: STR.footer.themeLight },
+    { id: "dark", label: STR.footer.themeDark },
+  ];
+  const THEME_BY_ID = new Map(themeChoices.map((t) => [t.id, t] as const));
   // 全局可用更新：notice 随会话走，头像上的点不随会话走（第 811 页）。
   const update = useAvailableUpdate();
   const [motionPref, setMotionPrefState] = useState<MotionPref>(readMotionPref);
@@ -79,7 +78,7 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
                 <span className="sub">{THEME_BY_ID.get(theme)?.label}</span>
               </DropdownMenu.SubTrigger>
               <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
-                {THEME_CHOICES.map((t) => (
+                {themeChoices.map((t) => (
                   <DropdownMenu.Item key={t.id} className="menu-item" onSelect={() => { props.onThemeChange?.(t.id); }}>
                     <span>{t.label}</span>
                     {theme === t.id && <span className="check" aria-hidden="true">✓</span>}

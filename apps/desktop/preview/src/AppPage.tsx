@@ -231,7 +231,7 @@ export function AppPage(props: { app: AppState }) {
 
   return (
     <div className="app-shell">
-      <header className="titlebar">
+      <header className="preview-header">
         <IconButton size="1" variant="ghost" aria-label="切换任务栏" onClick={() => a.setRailOpen(!a.railOpen)}>
           <SidebarIcon size={14} />
         </IconButton>

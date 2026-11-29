@@ -23,6 +23,7 @@ const render = (s: AppSettings) => renderToStaticMarkup(
     settings={s}
     textSize="md"
     onSave={() => {}}
+    onLocaleChange={() => {}}
     onCtrlTab={() => {}}
     onTextSize={() => {}}
     uiSize="3"

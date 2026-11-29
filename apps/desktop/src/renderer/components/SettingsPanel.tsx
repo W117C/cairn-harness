@@ -31,7 +31,7 @@ import { menuNavIndex } from "./popover-keys";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { isCompositionEnter } from "../ime";
 import { readOrError } from "../read-result";
-import { refreshWallpaper, useWallpaperFailed } from "../state/wallpaper";
+import { useWallpaperFailed } from "../state/wallpaper";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { UsageSection } from "./settings/UsageSection";
 import { EvolveSection } from "./settings/EvolveSection";
@@ -43,7 +43,9 @@ import { TeamSection } from "./settings/TeamSection";
 import { ChannelsSection } from "./settings/ChannelsSection";
 import { NAV_GROUP_LABEL, SETTINGS_PAGE_ORDER, SECTIONS, filterSectionRows, filterSections, sectionById, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
+import type { CairnCapability } from "./CapabilityLinks";
 import { STR } from "../strings";
+import { getLocale, getStrings, saveLocalePreference, useLocale } from "../state/locale";
 import "./settings-refinement.css";
 
 export { SECTIONS, type SectionId };
@@ -166,7 +168,13 @@ export function SettingsPanel(props: {
   onClose: () => void;
   initialSection?: SectionId;
   onSettingsSaved?: () => void;
+  /** Production shell router for the temporary General capability hub. */
+  onOpenCapability?: (capability: CairnCapability) => void;
+  /** Real plugin update count shown on the General capability entry. */
+  pluginUpdateCount?: number;
 }): React.JSX.Element {
+  // 语言选择跟随共享 runtime：跨窗广播直接更新已打开面板，不另起状态、不触发设置读写。
+  const activeLocale = useLocale();
   // 壁纸降级态（设计规格 §7）：媒体读不出时壁纸行点名「文件不可用」。订阅与壁纸视图同一份。
   const wallpaperUnavailable = useWallpaperFailed();
   const [section, setSection] = useState<SectionId>(() =>
@@ -174,7 +182,21 @@ export function SettingsPanel(props: {
       ? props.initialSection
       : "general",
   );
+  const previousSection = useRef(section);
   const [settings, setS] = useState<AppSettings | null>(null);
+  const lastRequestedSection = useRef(props.initialSection);
+  const pendingSectionFocus = useRef<SectionId | null>(null);
+  // An already-open panel must follow capability navigation from General. The
+  // initial section is a request, not a second source of truth for local tabs.
+  useEffect(() => {
+    const requested = props.initialSection;
+    if (lastRequestedSection.current === requested) return;
+    lastRequestedSection.current = requested;
+    if (requested !== undefined && destinationForSection(requested) === null) {
+      pendingSectionFocus.current = requested;
+      setSection(requested);
+    }
+  }, [props.initialSection]);
   const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null);
   const [instructionsSaving, setInstructionsSaving] = useState(false);
   const [confirmDiscardInstructions, setConfirmDiscardInstructions] = useState(false);
@@ -219,8 +241,13 @@ export function SettingsPanel(props: {
   // 2026-11-17（批6·审计第 12 条）：切分区 / 清空搜索后，把导航选中项拉回可视区（block:nearest 瞬时，
   // 无动画——reduce-motion 下也不产生 JS 平滑滚动；scroll-behavior 判卷钉的是 App 的两处 smooth 面，与此无关）。
   useEffect(() => {
-    navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.scrollIntoView({ block: "nearest" });
+    navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.scrollIntoView?.({ block: "nearest" });
   }, [section, navQuery]);
+  useEffect(() => {
+    if (previousSection.current === section) return;
+    previousSection.current = section;
+    navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.focus({ preventScroll: true });
+  }, [section]);
   // 第 1167 页：三组导航分区一次分好；设置页局部状态变化不重跑 3 次 filter。
   const navGroups = useMemo(() => (["settings", "workspace", "system"] as const).map((group) => ({
     group,
@@ -232,6 +259,21 @@ export function SettingsPanel(props: {
 
   useLayoutEffect(() => {
     if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
+  }, [section]);
+
+  // Capability links unmount when General is replaced. Move focus only for an
+  // already-mounted panel's external section request; initial modal activation
+  // remains owned by ModalSurface.
+  useLayoutEffect(() => {
+    const requested = pendingSectionFocus.current;
+    if (requested === null) return;
+    pendingSectionFocus.current = null;
+    const navItem = navSectionsRef.current?.querySelector<HTMLElement>(`[data-settings-section="${requested}"]`);
+    const heading = bodyRef.current?.querySelector<HTMLElement>("h1");
+    const target = navItem ?? heading;
+    if (target === null || target === undefined) return;
+    if (navItem === null || navItem === undefined) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
   }, [section]);
 
   const handleSettingsEscape = (event: KeyboardEvent) => {
@@ -261,7 +303,12 @@ export function SettingsPanel(props: {
   }, []);
 
   const refresh = () => {
-    void window.agent.getSettings().then((s) => { setS(s); setTextSize(s.textSize); setUiSize(s.uiSize); }).catch((err: unknown) => {
+    void window.agent.getSettings().then((s) => {
+      // locale 的唯一活动源是共享 runtime；迟到的设置读不能覆盖更新的本地/跨窗选择。
+      setS({ ...s, locale: getLocale() });
+      setTextSize(s.textSize);
+      setUiSize(s.uiSize);
+    }).catch((err: unknown) => {
       setError(err instanceof Error ? err.message : String(err));
     });
     void readOrError(() => window.agent.providerKeyStatus()).then((r) => {
@@ -368,6 +415,19 @@ export function SettingsPanel(props: {
     }
   };
 
+  /** 语言是即时偏好：直写主进程、回灌本面板，再切换共享 runtime；panelPatch 白名单不动。 */
+  const saveLocale = async (next: AppSettings["locale"]): Promise<void> => {
+    setError(null);
+    try {
+      const updated = await saveLocalePreference(next);
+      setS(updated);
+      pulse(getStrings().settingsPanel.savedCheck);
+      props.onSettingsSaved?.();
+    } catch (err) {
+      setError(getStrings().settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+    }
+  };
+
   /** Ctrl+Tab 会话循环（§3.6/§7.3.3）：不走 panelPatch（那份白名单与其判卷口径保持原样），单键直调同一条通道。 */
   const saveCtrlTab = (next: boolean) => {
     setError(null);
@@ -399,7 +459,7 @@ export function SettingsPanel(props: {
 
   /** 选壁纸（2026-11-14 · 设计规格 §3.3）：主进程弹窗选文件，返回 kind + 绝对路径；
    *  path 只落 settings.json，媒体经 cairn-wallpaper:// 取（渲染层不碰文件系统）。 */
-  // v73：应用内选择器选中路径后走**同一条应用链**（先过主进程校验，再落设置、再刷新层）。
+  // P1：路径仍持久化给 P3；主壳不刷新壁纸层。
   const applyWallpaperPath = async (path: string): Promise<void> => {
     setError(null);
     try {
@@ -410,7 +470,6 @@ export function SettingsPanel(props: {
         wallpaper: { ...settings.wallpaper, kind: r.kind, path: r.path, revision: settings.wallpaper.revision + 1 },
       });
       setS(next);
-      await refreshWallpaper();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -436,7 +495,6 @@ export function SettingsPanel(props: {
         },
       });
       setS(next);
-      await refreshWallpaper();
       pulse(STR.settingsPanel.savedCheck);
     } catch (err) {
       setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
@@ -460,7 +518,6 @@ export function SettingsPanel(props: {
         ...(turningOn && settings.windowVibrancy === true ? { windowVibrancy: false } : {}),
       });
       setS(next);
-      await refreshWallpaper();
       pulse(STR.settingsPanel.savedCheck);
     } catch (err) {
       setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
@@ -547,7 +604,7 @@ export function SettingsPanel(props: {
             </button>
           </div>
           {/* 返回必须在 ModalSurface 内部（2026-10-21 评审抓到的 Critical）：settings 打开时
-              isolateOutside 会把 titlebar/shell 标成 inert，鼠标点不到工具栏上的返回。
+              isolateOutside 会把 session-header/shell 标成 inert，鼠标点不到工具栏上的返回。
               这里用面板内按钮；工具栏只负责 chrome（设置时不摆侧栏开关）。 */}
           {/* 分区搜索（2026-10-18 补）：此前九个分区只能靠肉眼扫——⌘K 是「跳到某分区」的导航，
               不是「在设置里找东西」。现在导航列顶部一行搜索，边打边收窄。
@@ -657,10 +714,13 @@ export function SettingsPanel(props: {
           {section === "general" && settings !== null && (
             <SettingsPage title={sectionLabel("general")}>
               <GeneralSection
-                settings={settings}
+                settings={{ ...settings, locale: activeLocale }}
+                {...(props.onOpenCapability !== undefined ? { onOpenCapability: props.onOpenCapability } : {})}
+                {...(props.pluginUpdateCount !== undefined ? { pluginUpdateCount: props.pluginUpdateCount } : {})}
                 textSize={textSize}
                 uiSize={uiSize}
                 onSave={(patch) => { void save(patch); }}
+                onLocaleChange={(next) => { void saveLocale(next); }}
                 onCtrlTab={saveCtrlTab}
                 onTextSize={(next) => { setTextSize(next); void saveSettingKey("textSize", next); }}
                 onUiSize={(next) => { setUiSize(next); void saveSettingKey("uiSize", next); }}
@@ -672,7 +732,7 @@ export function SettingsPanel(props: {
                   if (settings === null) return;
                   void window.agent.setSettings({
                     wallpaper: { ...settings.wallpaper, kind: "web", path: null, url, revision: settings.wallpaper.revision + 1 },
-                  }).then(async (next) => { setS(next); await refreshWallpaper(); })
+                  }).then((next) => { setS(next); })
                     .catch((err: unknown) => { setError(err instanceof Error ? err.message : String(err)); });
                 }}
                 onWallpaperRotation={(rotation) => {

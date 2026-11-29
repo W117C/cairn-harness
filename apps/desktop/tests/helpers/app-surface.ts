@@ -18,6 +18,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as ts from "typescript";
 
 /** 渲染层根目录（apps/desktop/src/renderer）。本仓路径含空格，必须经 fileURLToPath 还原。 */
 const RENDERER_DIR = fileURLToPath(new URL("../../src/renderer", import.meta.url));
@@ -55,14 +56,96 @@ export function appSurfaceFiles(): string[] {
 
 /** 应用外壳面 = 全部渲染层源文件的源码拼接（顺序固定，见 appSurfaceFiles）。 */
 export function readAppSurface(): string {
+  return readAppSurfaceExcept([]);
+}
+
+/** 读完整应用面但排除指定模块；用于证明主路径没有引用仍允许保留的 P3 状态模块。 */
+export function readAppSurfaceExcept(excluded: readonly string[]): string {
+  const excludedSet = new Set(excluded);
   return appSurfaceFiles()
+    .filter((rel) => !excludedSet.has(rel))
     .map((rel) => readFileSync(join(RENDERER_DIR, rel), "utf8"))
     .join("\n");
+}
+
+/** 主壳只允许设置页的精确命名 import；其余模块引用与无法静态证明安全的计算式加载都算重新接线。 */
+export function forbiddenWallpaperModuleReferences(source: string, fileName = "app-surface.tsx"): string[] {
+  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const diagnostics = (sourceFile as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? [];
+  if (diagnostics.length > 0) throw new Error(`壁纸引用扫描器无法解析 ${fileName}`);
+  const found: string[] = [];
+  const moduleText = (node: ts.Expression | undefined): string | null =>
+    node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
+  const isWallpaper = (text: string): boolean => /(?:^|\/)state\/wallpaper(?=$|[/?.?#])/.test(text);
+  const unwrapCallee = (node: ts.Expression): ts.Expression => {
+    let current = node;
+    while (ts.isParenthesizedExpression(current) || ts.isAsExpression(current)
+      || ts.isTypeAssertionExpression(current) || ts.isNonNullExpression(current)
+      || ts.isSatisfiesExpression(current)) current = current.expression;
+    return current;
+  };
+  const isAllowedImport = (node: ts.ImportDeclaration): boolean =>
+    /^import\s*\{\s*(?:useWallpaperFailed|wallpaperUrl)\s*\}\s*from\s*(?:"[^"]*state\/wallpaper"|'[^']*state\/wallpaper')\s*;?$/.test(node.getText(sourceFile));
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      const text = moduleText(node.moduleSpecifier);
+      if (text !== null && isWallpaper(text) && !isAllowedImport(node)) found.push(node.getText(sourceFile));
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined) {
+      const text = moduleText(node.moduleSpecifier);
+      if (text !== null && isWallpaper(text)) found.push(node.getText(sourceFile));
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      const text = moduleText(node.moduleReference.expression);
+      if (text !== null && isWallpaper(text)) found.push(node.getText(sourceFile));
+    } else if (ts.isCallExpression(node)) {
+      const callee = unwrapCallee(node.expression);
+      const dynamicImport = callee.kind === ts.SyntaxKind.ImportKeyword;
+      const requireCall = ts.isIdentifier(callee) && callee.text === "require";
+      if (dynamicImport || requireCall) {
+        const text = moduleText(node.arguments[0]);
+        if (text === null || isWallpaper(text)) found.push(node.getText(sourceFile));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+export function forbiddenWallpaperModuleReferencesInSurface(excluded: readonly string[]): string[] {
+  const excludedSet = new Set(excluded);
+  return appSurfaceFiles().flatMap((rel) => {
+    if (excludedSet.has(rel)) return [];
+    return forbiddenWallpaperModuleReferences(readFileSync(join(RENDERER_DIR, rel), "utf8"), rel);
+  });
 }
 
 /** 读渲染层里的**单个**文件（相对 renderer 根）——位置敏感断言用这个，不用面。 */
 export function readRendererFile(rel: string): string {
   return readFileSync(join(RENDERER_DIR, rel), "utf8");
+}
+
+function listStyleFiles(dir: string, base: string, out: string[]): void {
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (EXCLUDED_DIRS.has(name)) continue;
+      listStyleFiles(full, base, out);
+      continue;
+    }
+    if (!name.endsWith(".css")) continue;
+    out.push(relative(base, full).split(sep).join("/"));
+  }
+}
+
+/** 渲染层 CSS 面（排除 vendor）；用于防止颜色令牌声明从令牌层搬进组件层。 */
+export function readRendererStyleSurfaceExcept(excluded: readonly string[]): string {
+  const excludedSet = new Set(excluded);
+  const files: string[] = [];
+  listStyleFiles(RENDERER_DIR, RENDERER_DIR, files);
+  return files
+    .filter((rel) => !excludedSet.has(rel))
+    .map((rel) => readFileSync(join(RENDERER_DIR, rel), "utf8"))
+    .join("\n");
 }
 
 /** 编排层自己的目录（组成 root 的那几层）。 */

@@ -4,7 +4,7 @@
 import * as DropdownMenu from "./ui/dropdown-menu";
 import { ChevronDown, Target } from "lucide-react";
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 
 export function GoalChip(props: {
   trace: GoalTrace;
@@ -14,6 +14,7 @@ export function GoalChip(props: {
   /** 已停止的目标：核心的 clear 幂等（不再落事件），所以这里是纯本地隐藏。 */
   onDismiss: () => void;
 }): React.JSX.Element {
+  const STR = useStrings();
   const { spec, turn, paused, stopped } = props.trace;
   const usd = spec.maxUsd > 0 ? `$${spec.maxUsd.toFixed(2)}` : STR.goal.noUsd;
   return (

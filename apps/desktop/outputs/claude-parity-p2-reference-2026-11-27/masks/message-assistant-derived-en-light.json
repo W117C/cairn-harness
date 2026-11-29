@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "source": "apps/desktop/.cache/claude-parity-reference-raw/debug-session-en-light.png",
+  "sourceSha256": "e9ef33836375c9faf1d9b432b2aa0f9124511e3a68f3a2de14780dbf6127c6b4",
+  "derivation": "remove red measurement grid; mask private/dynamic content rows only; crop",
+  "rectangles": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 315,
+      "height": 25,
+      "reason": "private-transcript-row"
+    },
+    {
+      "x": 0,
+      "y": 26,
+      "width": 315,
+      "height": 49,
+      "reason": "private-transcript-row"
+    },
+    {
+      "x": 0,
+      "y": 76,
+      "width": 315,
+      "height": 49,
+      "reason": "private-transcript-row"
+    },
+    {
+      "x": 0,
+      "y": 126,
+      "width": 315,
+      "height": 49,
+      "reason": "private-transcript-row"
+    },
+    {
+      "x": 0,
+      "y": 176,
+      "width": 315,
+      "height": 39,
+      "reason": "private-transcript-row"
+    }
+  ]
+}

@@ -1,31 +1,31 @@
 {
   "source": "vendor/cds-official/components.css",
-  "sourceSha256": "81bac4da9222f8e85f23bfb20c059718fb9b783faca17230c2c9c84e85003ef2",
-  "note": "50 个 data-cds 组件逐条对账；ported 由 cds-components.css 消费，其余两档原因见 reason。三档含义：ported＝Cairn 消费该组件的官方契约；no-cairn-counterpart＝官方有规则但 Cairn 无对应形态、规则无处落；no-component-css＝官方产物里没有该组件的规则体（只在 Tailwind 工具类里被引用）。本版相对上一版（2026-11-19 随上游 6.6395.1 重取）：新增 2 个（SegmentedControl、Shortcut）、无消失与无改名；Spinner 从 0 条规则变为 5 条（上游本版下发了 forced-colors 规则体），从 no-component-css 改判 no-cairn-counterpart；规则数与声明数取自 components.json（唯一事实源），状态与理由见本表逐条。",
+  "sourceSha256": "e86d7f2286cc17f33816a5f2a2012a69fa0921d112ad2d774ec31b1e94fdd140",
+  "note": "55 个 data-cds 组件逐条对账；ported 由 cds-components.css 消费，其余两档原因见 reason。三档含义：ported＝Cairn 消费该组件的官方契约；no-cairn-counterpart＝官方有规则但 Cairn 无对应形态、规则无处落；no-component-css＝官方产物里没有该组件的规则体（只在 Tailwind 工具类里被引用）。本版钉住 Claude Desktop 6.28899.6：相对上一版新增 5 个（Switch、Badge、Counter、Reactions、CommentComposer）、无消失与无改名；Pulse 从 0 条规则变为 2 条 forced-colors 规则，改判 no-cairn-counterpart；CommentComposer 仍只有工具类引用、没有组件规则体。规则数与声明数取自 components.json（唯一事实源），状态与理由见本表逐条。",
   "components": [
     {
       "name": "Card",
       "status": "ported",
-      "rules": 21,
-      "declarations": 28,
+      "rules": 22,
+      "declarations": 31,
       "cairn": ".project-launcher [data-cds=\"Card\"]",
       "reason": "空屏项目卡组与两条启动动作使用官方 Card 的 fill/body 两层结构，命中 surface 与按压几何；不再把静态 .card 容器冒充官方组件"
     },
     {
       "name": "MessageActions",
       "status": "ported",
-      "rules": 17,
-      "declarations": 52,
+      "rules": 19,
+      "declarations": 54,
       "cairn": ".row .row-actions[data-cds=\"MessageActions\"]",
       "reason": "操作条显现时序：入 120ms + 0.1s 延迟、出 60ms；官方无位移，去掉 Cairn 原有的 translateY(2px)"
     },
     {
       "name": "CardLink",
       "status": "ported",
-      "rules": 16,
-      "declarations": 22,
+      "rules": 18,
+      "declarations": 26,
       "cairn": ".project-launcher [data-cds=\"CardLink\"]",
-      "reason": "项目行、环境行、添加项目与自动模式动作都是真实可点击的整卡链接，命中官方 hover/focus/press 契约"
+      "reason": "Recent environments 项目行与 Choose environment，以及 Next steps 的 Auto 动作消费官方 CardLink；Choose environment 打开 AddProjectMenu 项目选择路径，不再存在独立 Add Project 卡"
     },
     {
       "name": "MessageAttachmentsVideo",
@@ -38,8 +38,8 @@
     {
       "name": "AssistantMessage",
       "status": "ported",
-      "rules": 11,
-      "declarations": 50,
+      "rules": 8,
+      "declarations": 24,
       "cairn": ".row.assistant[data-cds=\"AssistantMessage\"]",
       "reason": "右侧留白读 --cds-assistant-message-text-stop（第 862 页起吃在助手行自身，与思考带/工具簇/交付卡同一条列）；首列缩进读 --cds-assistant-message-text-inset（落在 .md-body）"
     },
@@ -81,29 +81,29 @@
       "rules": 6,
       "declarations": 14,
       "cairn": null,
-      "reason": "官方 Page 规则给页头的 page-header-ground 铺毛玻璃；Cairn 没有独立 Page 页头（标题在 .titlebar），规则无处落"
+      "reason": "Cairn 没有独立 Page 页头地面；当前页标题由 SessionHeader 的 settings-title 形态承担，官方 page-header-ground 毛玻璃规则不实例化"
     },
     {
       "name": "Toolbar",
       "status": "ported",
       "rules": 6,
       "declarations": 14,
-      "cairn": ".titlebar[data-cds=\"Toolbar\"]::before",
-      "reason": "工具栏地面：页面底色 85% + blur(12px)，降透明度/高对比时回 100% 无模糊"
+      "cairn": ".session-header[data-cds=\"Toolbar\"]",
+      "reason": "P1 使用官方 52px 左标题会话头语义，但有意不实例化模糊 Toolbar ground；主壳保持实色，header 本身不挂 ::before 毛玻璃层"
     },
     {
       "name": "UserMessage",
       "status": "ported",
-      "rules": 5,
-      "declarations": 32,
+      "rules": 2,
+      "declarations": 6,
       "cairn": ".row.user[data-cds=\"UserMessage\"] .t",
       "reason": "气泡几何：radius/pad-x/pad-y/measure 四个契约变量由官方规则定义，Cairn 在 .t 上消费"
     },
     {
       "name": "ChatComposerQueuedMessages",
       "status": "ported",
-      "rules": 4,
-      "declarations": 27,
+      "rules": 1,
+      "declarations": 1,
       "cairn": ".queue-strip[data-cds=\"ChatComposerQueuedMessages\"]",
       "reason": "排队条底距对齐官方 --gap-xs（8px，原 6px）"
     },
@@ -174,10 +174,10 @@
     {
       "name": "SplitDropdownButton",
       "status": "no-cairn-counterpart",
-      "rules": 4,
-      "declarations": 9,
+      "rules": 5,
+      "declarations": 10,
       "cairn": null,
-      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 4 条，无独立分裂按钮样式；Cairn 没有分裂按钮形态，规则无处落。"
+      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 5 条，无独立分裂按钮样式；Cairn 没有分裂按钮形态，规则无处落。"
     },
     {
       "name": "ChatComposerChin",
@@ -190,18 +190,18 @@
     {
       "name": "ChatComposerEditor",
       "status": "no-cairn-counterpart",
-      "rules": 3,
-      "declarations": 3,
+      "rules": 5,
+      "declarations": 5,
       "cairn": null,
-      "reason": "官方规则只做草稿占位可见性（contenteditable 的 data-doc-empty）；Cairn 用 textarea + placeholder，没有对应状态机"
+      "reason": "官方本版除草稿占位可见性外，还给 focus-within 的 composer-card 补高对比度描边；Cairn 用 textarea + placeholder，没有对应 contenteditable 状态机"
     },
     {
       "name": "TurnStatusStep",
       "status": "no-cairn-counterpart",
-      "rules": 2,
-      "declarations": 4,
+      "rules": 1,
+      "declarations": 2,
       "cairn": null,
-      "reason": "同上；官方另有一条 data-text-size 的 button 字号重置，Cairn 无此尺寸轴"
+      "reason": "官方本版只保留 data-text-size 的 button 字号重置一条；Cairn 无此尺寸轴，工具与状态行使用自有 caption 档"
     },
     {
       "name": "Accordion",
@@ -358,10 +358,10 @@
     {
       "name": "Table",
       "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 2,
+      "rules": 5,
+      "declarations": 6,
       "cairn": null,
-      "reason": "官方 Table 仅在 AssistantMessage 的容器重置名单里出现；Cairn 的 markdown 表格是 .md-table，不复用 CDS Table"
+      "reason": "官方本版给 Table 下发了选中行、dimmed 文本与高对比度分档共 5 条规则；Cairn 的 markdown 表格是 .md-table 自有实现，不复用 CDS Table"
     },
     {
       "name": "TurnStatus",
@@ -373,19 +373,19 @@
     },
     {
       "name": "Pulse",
-      "status": "no-component-css",
-      "rules": 0,
-      "declarations": 0,
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
       "cairn": null,
-      "reason": "官方只在工具类选择器里引用 Pulse（.has-[>[data-cds=Pulse]]…），没有 data-cds=Pulse 的组件规则"
+      "reason": "官方本版给 Pulse 下发了 2 条 forced-colors 规则，与 Spinner 同族处理焦点对比度；Cairn 没有接入官方 Pulse 形态，规则无处落"
     },
     {
       "name": "Spinner",
       "status": "no-cairn-counterpart",
-      "rules": 5,
-      "declarations": 6,
+      "rules": 7,
+      "declarations": 8,
       "cairn": null,
-      "reason": "上游本版起给 Spinner 下发了规则体：5 条 forced-colors 规则（@supports (forced-color-adjust:preserve-parent-color) 分档的 conic-gradient 回退）；Cairn 没有接入官方 Spinner 形态（加载态是自有实现），规则无处落。"
+      "reason": "上游本版给 Spinner 下发了 7 条规则（forced-colors 与 preserve-parent-color 分档的 conic-gradient 回退）；Cairn 没有接入官方 Spinner 形态（加载态是自有实现），规则无处落。"
     },
     {
       "name": "SegmentedControl",
@@ -402,11 +402,51 @@
       "declarations": 1,
       "cairn": null,
       "reason": "上游本版新增；官方只在 @layer components 里给按钮标签内的快捷键徽章一条 white-space:nowrap（.cds-btn-label>[data-cds=Shortcut]）；Cairn 的快捷键提示是自有 kbd 样式，没有 cds-btn-label 容器，规则无处落。"
+    },
+    {
+      "name": "Switch",
+      "status": "no-cairn-counterpart",
+      "rules": 4,
+      "declarations": 12,
+      "cairn": null,
+      "reason": "官方本版新增 4 条焦点与高对比度规则，未检查的 Switch 在焦点可见时补描边；Cairn 的开关是自有语义控件，没有对应的 data-cds 形态。"
+    },
+    {
+      "name": "Badge",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": null,
+      "reason": "官方本版新增 2 条焦点与高对比度描边规则；Cairn 的徽章是自有标签样式，不挂官方 Badge 焦点语义，规则无处落。"
+    },
+    {
+      "name": "Counter",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": null,
+      "reason": "官方本版新增 2 条焦点与高对比度描边规则；Cairn 没有官方 Counter 组件形态，现有计数标签不套该焦点契约。"
+    },
+    {
+      "name": "Reactions",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 4,
+      "cairn": null,
+      "reason": "官方本版新增 2 条规则，为已选 reaction 的 paint 层补高对比度轮廓；Cairn 没有消息 reaction 形态，规则无处落。"
+    },
+    {
+      "name": "CommentComposer",
+      "status": "no-component-css",
+      "rules": 0,
+      "declarations": 0,
+      "cairn": null,
+      "reason": "官方只在工具类选择器里引用 CommentComposer，没有 data-cds=CommentComposer 的组件规则体；Cairn 也没有行内评论编辑器。"
     }
   ],
   "totals": {
     "ported": 12,
-    "no-cairn-counterpart": 37,
+    "no-cairn-counterpart": 42,
     "no-component-css": 1
   }
 }

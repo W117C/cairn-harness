@@ -18,6 +18,7 @@ function repo(rel: string): string {
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,

@@ -22,7 +22,7 @@
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
 }
-.side-filter-menu.down { top: calc(100% + 6px); left: auto; right: 0; }
+.side-filter-menu.down { top: calc(100% + 6px); left: 0; right: auto; }
 .side-filter-menu .menu-item { min-height: 34px; padding: 7px 9px; gap: 10px; font-size: var(--fs-body-sm); border-radius: var(--radius-sm); }
 .side-filter-menu .menu-item[aria-checked="true"] { color: hsl(var(--text-100)); }
 .side-filter-menu .menu-item:hover, .side-filter-menu .menu-item:focus-visible { background: hsl(var(--bg-200)); }

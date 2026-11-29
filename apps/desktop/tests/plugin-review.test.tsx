@@ -54,10 +54,10 @@ describe("PluginReview", () => {
 });
 
 describe("插件抽屉与标题栏贴合", () => {
-  it("抽屉从 38px 开始，不盖标题栏也不在下面留缝", () => {
+  it("抽屉从统一会话头高开始，不盖标题栏也不在下面留缝", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/components/plugins/plugins.css", import.meta.url)), "utf8");
-    expect(css).toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*38px/s);
-    expect(css).not.toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*48px/s);
+    expect(css).toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*var\(--session-header-height\)/s);
+    expect(css).not.toMatch(/\.plugin-sheet\s*\{[^}]*top:\s*(?:38|48)px/s);
   });
 });
 

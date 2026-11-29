@@ -30,9 +30,11 @@ describe("快捷键静默死点（F6/F7 + F5）", () => {
     expect(app).toContain('"close-session": closeSessionToHome,');
   });
 
-  it("F2：startRename 返回是否落点；主页不再 preventDefault 后无动作", () => {
+  it("F2：startRename 返回是否落点；无会话主页给回执，非聊天页不建立隐藏态", () => {
     expect(app).toContain("const startBarRename = useCallback((): boolean => {");
-    expect(app).toContain("if (!h.startRename()) toast(STR.shortcut.renameNeedsSession);");
+    expect(app).toContain('if (destination !== "chat") return false;');
+    expect(app).toContain("const renamed = h.startRename();");
+    expect(app).toContain("if (!renamed && h.activeId === null) toast(STR.shortcut.renameNeedsSession);");
   });
 
   it("会话循环无会话时给回执（Ctrl+Tab / ⌘⇧[ / ⌘⇧] 三处 + 菜单两项，同一出口）", () => {
@@ -134,15 +136,12 @@ describe("侧栏首屏：加载 ≠ 空，失败 ≠ 空", () => {
 
 describe("侧栏宽度把手（键盘 / 可读名 / 复位）", () => {
   it("范围与复位值取自常量——不再手写固定像素", () => {
-    // 2026-10-21 设计重做：缺省 200 在 1440 宽下过窄（标题两行截断、画布失衡）⇒ 256；
-    // 上限 320 让多项目/长标题有伸展空间。三个数仍只从常量来，把手文案跟着走。
-    // 2026-11-20 ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）：窄图标轨（48px）下架、
-    // 会话列吃满栏宽——三档各让出 48px（240/304/368），列容量与两栏时期持平。
+    // P1 Task 6: official measured default is 260; retained domain stays 240–368.
     expect(app).toContain("const SIDEBAR_MIN = 240;");
     expect(app).toContain("const SIDEBAR_MAX = 368;");
-    expect(app).toContain("const SIDEBAR_DEFAULT = 304;");
-    expect(workbenchSidebar).toContain("aria-label={`调整侧栏宽度（${SIDEBAR_MIN}–${SIDEBAR_MAX}px）`}");
-    expect(workbenchSidebar).toContain("title={`拖动调整侧栏宽度；双击回到 ${SIDEBAR_DEFAULT}px`}");
+    expect(app).toContain("const SIDEBAR_DEFAULT = 260;");
+    expect(workbenchSidebar).toContain("STR.navigation.resizeAria.replace");
+    expect(workbenchSidebar).toContain("STR.navigation.resizeTitle.replace");
     expect(app).not.toContain("240–280px");
     expect(app).not.toContain("双击回到 240px");
     expect(workbenchSidebar).toContain("props.onPersistWidth(SIDEBAR_DEFAULT)");

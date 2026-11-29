@@ -13,7 +13,7 @@
 // 全部逐字保留（本文件换形态与图标，不动锚）。
 // 图标 = lucide-react（ADR 0003）。
 import { AlertTriangle, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, Globe, History, Image as ImageIcon, Info, Loader2, SquareTerminal, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment,memo,useEffect,useId,useRef,useState } from "react";
+import { Fragment,memo,useCallback,useEffect,useId,useRef,useState } from "react";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
 import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
 import { anchorKeyOf, type AnchoredEvent } from "../state/session-identity";
@@ -25,6 +25,7 @@ import { formatDuration } from "../derived/format-duration";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
 import { ProcessFold } from "./ProcessFold";
 import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { Markdown } from "../markdown";
 import { relativeTime,type StreamRow } from "../projections";
 import { userMessageCopy } from "../transcript";
@@ -34,6 +35,8 @@ import type { ViewMode } from "../view-mode";
 import { CairnLoader } from "./CairnLoader";
 import { CairnMark } from "./CairnMark";
 import { DiffView } from "./DiffView";
+import { OfficialTurnStatus } from "./conversation/OfficialTurnStatus";
+import { OfficialMessageActions } from "./conversation/OfficialMessageActions";
 import { ThinkingLive } from "./ThinkingLive";
 import { canFoldRound,truncateSummary } from "./stream-model";
 import "./stream-process.css";
@@ -125,11 +128,23 @@ function ToolGlyph(props: { pending?: boolean; interrupted?: boolean; ok?: boole
   return <span className="glyph ok" aria-label="完成"><Check size={12} /></span>;
 }
 
-const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
+function sameOwnFields(prev: object, next: object): boolean {
+  const a = prev as Record<string, unknown>;
+  const b = next as Record<string, unknown>;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void; expanded?: boolean; onExpandedChange?: (seq: number, expanded: boolean) => void }) {
   // Verbose 档默认全展开（蓝本 §3.4）；不给 view（旧消费者/判卷）保持折叠默认。
-  const [open, setOpen] = useState(props.view === "verbose");
+  const [localOpen, setLocalOpen] = useState(props.view === "verbose");
+  const open = props.view === "verbose" || (props.expanded ?? localOpen);
+  const setOpen = (next: boolean): void => {
+    if (props.onExpandedChange !== undefined) props.onExpandedChange(props.seq, next);
+    else setLocalOpen(next);
+  };
   useEffect(() => {
-    if (props.view !== undefined) setOpen(props.view === "verbose");
+    if (props.view !== undefined && props.expanded === undefined) setLocalOpen(props.view === "verbose");
   }, [props.view]);
   const r = props;
   const verb = toolVerb(r.tool);
@@ -222,8 +237,11 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
           {r.output === undefined && <p className="tool-result-note">{resultNote}</p>}
         {/* 行内 diff（P3-1 Step 2 · 计划稿）：写文件类且已成功收口——changeDiff 懒加载 + DiffView 复用。 */}
         {diffPath !== null && r.ok === true && (
-          <div className="kv">
-            <span className="k">文件差异</span>
+          // 官方契约：FileDiff 是 AssistantMessage 下的**容器型**组件，
+          // DiffIndicator[data-variant=text] 落在 [data-cds-reply-type] 内。
+          // 两者都是**标记**层——里面的真实差异内容还是那份 DiffView（字节、行号、颜色都不变）。
+          <div className="kv" data-cds="FileDiff">
+            <span className="k" data-cds="DiffIndicator" data-variant="text">文件差异</span>
             {diff.loading && <div className="isp-empty">正在读快照与当前文件…</div>}
             {!diff.loading && diff.payload !== null && (
               diff.payload.ok ? (
@@ -255,14 +273,51 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
       )}
     </div>
   );
-});
+}, sameOwnFields);
+
+interface ToolClusterProps {
+  rows: Extract<StreamRow, { kind: "tool" }>[];
+  view?: ViewMode;
+  onCopyText?: StreamActions["onCopyText"];
+  onOpenArtifact?: StreamActions["onOpenArtifact"];
+  groupKey?: string;
+  expanded?: boolean;
+  onGroupExpandedChange?: (key: string, expanded: boolean) => void;
+  expandedRows?: ReadonlySet<number>;
+  onRowExpandedChange?: (seq: number, expanded: boolean) => void;
+}
+
+function toolClusterPropsEqual(prev: ToolClusterProps, next: ToolClusterProps): boolean {
+  if (prev.view !== next.view
+    || prev.onCopyText !== next.onCopyText
+    || prev.onOpenArtifact !== next.onOpenArtifact
+    || prev.groupKey !== next.groupKey
+    || prev.expanded !== next.expanded
+    || prev.onGroupExpandedChange !== next.onGroupExpandedChange
+    || prev.onRowExpandedChange !== next.onRowExpandedChange
+    || prev.rows.length !== next.rows.length) return false;
+  for (let i = 0; i < prev.rows.length; i++) {
+    const row = prev.rows[i]!;
+    if (!sameOwnFields(row, next.rows[i]!)) return false;
+    if ((prev.expandedRows?.has(row.seq) ?? false) !== (next.expandedRows?.has(row.seq) ?? false)) return false;
+  }
+  return true;
+}
 
 /** 摘要 → 调用列表 → 单次输入/输出；展开选择不随流式追加或收口重置。
- *  memo 按工具行引用逐项浅比：流式追加只动尾部助手行，历史工具簇不因每次 delta 重渲染。 */
-const ToolCluster = memo(function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: StreamActions["onOpenArtifact"] }) {
-  const [expanded, setExpanded] = useState(false);
+ *  memo 按工具行字段逐项值比：投影会重建历史行对象，流式追加不应让历史工具簇重渲染。 */
+const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
+  const [localExpanded, setLocalExpanded] = useState(props.view === undefined || props.view === "verbose");
+  const expanded = props.expanded ?? localExpanded;
+  const setExpanded = (next: boolean): void => {
+    if (props.onGroupExpandedChange !== undefined && props.groupKey !== undefined) props.onGroupExpandedChange(props.groupKey, next);
+    else setLocalExpanded(next);
+  };
+  useEffect(() => {
+    if (props.expanded === undefined) setLocalExpanded(props.view === undefined || props.view === "verbose");
+  }, [props.expanded, props.view]);
   const id = useId();
-  const open = props.view === undefined || props.view === "verbose" || expanded;
+  const open = expanded;
   // 第 1170 页：四个状态桶 + 总耗时原为 4 次 filter + 1 次 reduce（每次流式 delta 重扫 5 遍）。
   // 收成派生层一次遍历；状态判定仍走同一个 toolStatusOf（与单行 data-tool-status 同源）。
   const stats = collectToolClusterStats(props.rows, toolStatusOf);
@@ -287,56 +342,69 @@ const ToolCluster = memo(function ToolCluster(props: { rows: Extract<StreamRow, 
   if (failures.length > 0) groupOk = false;
   else if (unknown.length === 0) groupOk = true;
   return (
-    <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"}>
-      {props.view !== undefined && props.view !== "verbose" && (
-        <button className="tool-group-toggle" data-pending={latest !== undefined ? "true" : "false"} aria-expanded={open} aria-controls={id} onClick={() => setExpanded(!expanded)}>
-          <span className="tool-group-main">
-            <ChevronRight className="chev" size={12} aria-hidden="true" />
-            <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
-            {/* 失败数与总数合成一句：此前「1 次工具调用 | 1 次失败」并排，读成两件事。 */}
-            <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
-              {failureAsLabel ? failureSummary : singleLabel ?? (failures.length > 0
-                ? (props.rows.length === failures.length
-                  ? `${String(failures.length)} 次工具失败`
-                  : `${String(failures.length)} 次工具失败（共 ${String(props.rows.length)} 次）`)
-                : `${String(props.rows.length)} 次工具调用`)}
+    // 官方契约：TurnStatus / TurnStatusStep / DiffIndicator 都要落在带
+    // `data-cds-reply-type` 的回复容器里（vendor components.json 的 sampleSelectors）。
+    // 工具步骤簇本来就是这一轮回复的一部分，所以它自己就是那个回复容器。
+    <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"} data-cds="AssistantMessage" data-cds-reply-type="true">
+      <OfficialTurnStatus
+        steps={props.rows.map((r) => ({
+          id: String(r.seq),
+          label: `${toolVerb(r.tool) ?? r.tool}${r.summary.trim() === "" ? "" : ` ${r.summary}`}`,
+          state: r.pending === true ? "running" : r.ok === false ? "error" : r.ok === true ? "ok" : "pending",
+          ...(r.path !== undefined ? { detail: r.path } : {}),
+        }))}
+        expanded={open}
+        onExpandedChange={setExpanded}
+        controlsId={id}
+        toggleClassName="tool-group-toggle"
+        summary={(
+          <>
+            <span className="tool-group-main">
+              <ChevronRight className="chev" size={12} aria-hidden="true" />
+              <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
+              {/* 失败数与总数合成一句：此前「1 次工具调用 | 1 次失败」并排，读成两件事。 */}
+              <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
+                {failureAsLabel ? failureSummary : singleLabel ?? (failures.length > 0
+                  ? (props.rows.length === failures.length
+                    ? `${String(failures.length)} 次工具失败`
+                    : `${String(failures.length)} 次工具失败（共 ${String(props.rows.length)} 次）`)
+                  : `${String(props.rows.length)} 次工具调用`)}
+              </span>
+              {latest !== undefined && <span className="tool-group-detail">{singleLabel === null ? `执行中 · ${toolVerb(latest.tool) ?? latest.tool} ${latest.summary}` : "执行中"}</span>}
+              {interrupted.length > 0 && <span className="tool-group-detail">{interrupted.length} 次未收到结果</span>}
+              {unknown.length > 0 && <span className="tool-group-detail">{unknown.length} 次状态未知</span>}
+              {totalMs > 0 && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}
             </span>
-            {latest !== undefined && <span className="tool-group-detail">{singleLabel === null ? `执行中 · ${toolVerb(latest.tool) ?? latest.tool} ${latest.summary}` : "执行中"}</span>}
-            {interrupted.length > 0 && <span className="tool-group-detail">{interrupted.length} 次未收到结果</span>}
-            {unknown.length > 0 && <span className="tool-group-detail">{unknown.length} 次状态未知</span>}
-            {totalMs > 0 && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}
-          </span>
-          {failures.length > 0 && !open && failure !== undefined && !failureAsLabel ? (
-            <span className="tool-group-failure" {...(failureTitle !== undefined ? { title: failureTitle } : {})}>
-              <span className="tool-group-failure-detail">{failureSummary}</span>
-            </span>
-          ) : null}
-        </button>
-      )}
+            {failures.length > 0 && !open && failure !== undefined && !failureAsLabel ? (
+              <span className="tool-group-failure" {...(failureTitle !== undefined ? { title: failureTitle } : {})}>
+                <span className="tool-group-failure-detail">{failureSummary}</span>
+              </span>
+            ) : null}
+          </>
+        )}
+      />
       {/* 折叠体走 Grid 0fr→1fr 过渡（与 .think-body 同一套手感）：此前 hidden 属性硬切，
           点「N 次工具调用」整簇瞬间弹出/消失，与思考行的平滑展开不同档。
           aria-hidden + visibility 延迟收起后不可聚焦（正文按钮不再被 Tab 到）。 */}
       <div id={id} className="tool-group-body" aria-hidden={!open}>
         <div className="tool-group-body-inner">
+          {/* 真实工具行仍是展开体本体；OfficialTurnStatus 只负责唯一的摘要控制与步骤语义。 */}
           {props.rows.map((r) => <ToolRow key={r.seq} {...r}
             {...(props.view !== undefined ? { view: props.view } : {})}
             {...(props.onCopyText !== undefined ? { onCopyText: props.onCopyText } : {})}
-            {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})} />)}
+            {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})}
+            expanded={props.expandedRows?.has(r.seq)}
+            onExpandedChange={props.onRowExpandedChange} />)}
         </div>
       </div>
     </div>
   );
-}, (prev, next) =>
-  prev.view === next.view
-  && prev.onCopyText === next.onCopyText
-  && prev.onOpenArtifact === next.onOpenArtifact
-  && prev.rows.length === next.rows.length
-  && prev.rows.every((r, i) => r === next.rows[i]),
-);
+}, toolClusterPropsEqual);
 
 import type { StreamActions } from "../stream-actions";
 
 function AssistantActions(props: { text: string; eventId: number; eventRef?: EventRef; round: number; actions: StreamActions }) {
+  const strings = useStrings();
   // 注释锚点：本地行只有 eventId；祖先行带来源引用（父第 2 行与子第 2 行不能共键）。
   const anchor: AnchoredEvent = { eventId: props.eventId, ...(props.eventRef !== undefined ? { eventRef: props.eventRef } : {}) };
   const key = anchorKeyOf(anchor);
@@ -346,7 +414,11 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
   const feedbackBusy = props.actions.feedbackBusy?.(anchor) === true;
   const pinBusy = props.actions.pinBusy?.(anchor) === true;
   return (
-    <span className="row-actions" data-cds="MessageActions" data-saving={props.actions.annotationPending?.(anchor) === true}>
+    <OfficialMessageActions
+      label={strings.common.outputActions}
+      extra={{ "data-saving": String(props.actions.annotationPending?.(anchor) === true) }}
+      actions={
+        <>
       <button className="row-action" aria-label="复制这行输出" data-hint="复制" onClick={() => onCopyText?.(props.text)}>
         <Copy size={12} />
       </button>
@@ -396,7 +468,9 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
         data-hint={current === "down" ? "已踩（再点撤销）" : "踩"}
         onClick={() => onFeedback?.(anchor, current === "down" ? null : "down")}
       >{feedbackBusy ? <Loader2 size={12} /> : <ThumbsDown size={12} />}</button>
-    </span>
+        </>
+      }
+    />
   );
 }
 
@@ -455,6 +529,7 @@ export function UserText(props: { text: string; round: number }): React.JSX.Elem
 }
 
 const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRef, sourceRow, ...r }: Extract<StreamRow, { kind: "user" }> & { actions?: StreamActions; canFold: boolean; flash: boolean; eventRef?: EventRef; sourceRow?: boolean }) {
+  const strings = useStrings();
   return (
   <div className={"row user" + (flash ? " flash" : "")} data-cds="UserMessage" data-state="done" data-author="self" data-event-id={String(r.seq + 1)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})} style={{ scrollMarginTop: 14 }}>
     <UserText text={r.text} round={r.round} />
@@ -465,7 +540,11 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
     {/* 用户消息的附件（2026-10-18）：此前发出去就再也看不见——本轮起 user_message 事件带引用，
         历史/重放都能显示“这条消息带了哪些文件”。 */}
     {r.attachments !== undefined && r.attachments.length > 0 && (
-      <span className="ur-attach">
+      // 官方契约（vendor components.json 的 sampleSelectors）：附件瓦片容器是
+      //   [data-cds=MessageAttachments][data-fit=natural][data-natural-tiles]
+      // 它的子元素才是 MessageAttachmentsFile / MessageAttachmentsQuote。
+      // 目录引用走 Quote，文件走 File——两类瓦片在官方里是不同的形状。
+      <span className="ur-attach" data-cds="MessageAttachments" data-fit="natural" data-natural-tiles>
         {r.attachments.map((a, i) => {
           const name = a.path.split("/").filter(Boolean).pop() ?? a.path;
           const body = (
@@ -474,24 +553,45 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
               <span>{name}</span>
             </>
           );
-          return actions?.onOpenAttachment !== undefined ? (
+          // 官方标记必须写成**字面量**：判卷读的是应用面**源码文本**，
+          // `data-cds={cond ? "A" : "B"}` 这种拼法在源码里查不到 "A"/"B"，
+          // 判卷会静默失明。所以按附件类型分成两个显式分支，各自写死标记。
+          const openable = actions?.onOpenAttachment !== undefined;
+          if (a.kind === "directory") {
+            return openable ? (
+              <button
+                type="button"
+                className="ur-attach-chip"
+                data-cds="MessageAttachmentsQuote"
+                key={i}
+                title={`${a.path}（点击用默认应用打开）`}
+                aria-label={`打开附件 ${name}`}
+                onClick={() => actions.onOpenAttachment?.(a.path)}
+              >{body}</button>
+            ) : (
+              <span className="ur-attach-chip" data-cds="MessageAttachmentsQuote" key={i} title={a.path}>{body}</span>
+            );
+          }
+          return openable ? (
             <button
               type="button"
               className="ur-attach-chip"
+              data-cds="MessageAttachmentsFile"
               key={i}
               title={`${a.path}（点击用默认应用打开）`}
               aria-label={`打开附件 ${name}`}
               onClick={() => actions.onOpenAttachment?.(a.path)}
             >{body}</button>
           ) : (
-            <span className="ur-attach-chip" key={i} title={a.path}>{body}</span>
+            <span className="ur-attach-chip" data-cds="MessageAttachmentsFile" key={i} title={a.path}>{body}</span>
           );
         })}
       </span>
     )}
     <span className="meta">
       {(actions?.onCopyText !== undefined || actions?.onBranch !== undefined || actions?.onEditRound !== undefined || actions?.onToggleFold !== undefined) && (
-        <span className="row-actions" data-cds="MessageActions">
+        <OfficialMessageActions label={strings.common.messageActions} actions={
+          <>
           {actions?.onCopyText !== undefined && (
             <button className="row-action" aria-label="复制这条消息" data-hint="复制" onClick={() => actions.onCopyText?.(userMessageCopy(r.text, r.attachments))}>
               <Copy size={12} />
@@ -529,7 +629,8 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
               onClick={() => actions.onToggleFold?.(r.round)}
             ><ChevronUp size={12} /></button>
           )}
-        </span>
+          </>
+        } />
       )}
       <RowTime ts={r.ts} />
     </span>
@@ -601,6 +702,24 @@ export const Stream = memo(function Stream(props: {
   const actions = props.actions;
   const view = props.view;
   const folded = props.foldedRounds;
+  const [expandedToolGroups, setExpandedToolGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedToolRows, setExpandedToolRows] = useState<ReadonlySet<number>>(() => new Set());
+  const setToolGroupExpanded = useCallback((key: string, expanded: boolean): void => {
+    setExpandedToolGroups((prev) => {
+      if (expanded === prev.has(key)) return prev;
+      const next = new Set(prev);
+      if (expanded) next.add(key); else next.delete(key);
+      return next;
+    });
+  }, []);
+  const setToolRowExpanded = useCallback((seq: number, expanded: boolean): void => {
+    setExpandedToolRows((prev) => {
+      if (expanded === prev.has(seq)) return prev;
+      const next = new Set(prev);
+      if (expanded) next.add(seq); else next.delete(seq);
+      return next;
+    });
+  }, []);
   const refOfRow = (seq: number): EventRef | undefined => props.refs?.get(seq);
   const keyOf = (prefix: string, seq: number): string => {
     const ref = refOfRow(seq);
@@ -666,7 +785,12 @@ export const Stream = memo(function Stream(props: {
           <ToolCluster rows={toolRows}
             {...(view !== undefined ? { view } : {})}
             {...(actions?.onCopyText !== undefined ? { onCopyText: actions.onCopyText } : {})}
-            {...(actions?.onOpenArtifact !== undefined ? { onOpenArtifact: actions.onOpenArtifact } : {})} />
+            {...(actions?.onOpenArtifact !== undefined ? { onOpenArtifact: actions.onOpenArtifact } : {})}
+            expanded={view !== undefined && view !== "verbose" ? expandedToolGroups.has(key) : undefined}
+            groupKey={key}
+            onGroupExpandedChange={setToolGroupExpanded}
+            expandedRows={expandedToolRows}
+            onRowExpandedChange={setToolRowExpanded} />
         ),
       });
     };

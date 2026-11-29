@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Circle, CircleCheck } from "lucide-react";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { currentTodoText, type TodoProjection } from "../derived/todo";
 
 export interface WorkStatusProps {
@@ -18,9 +18,12 @@ export interface WorkStatusProps {
   elapsedSec: number;
   steps: number;
   todos: TodoProjection | null;
+  /** SessionHeader 详情弹层内联展示进程/清单，不再嵌套第二个浮动 pill。 */
+  embedded?: boolean;
 }
 
 export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null {
+  const STR = useStrings();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -43,7 +46,7 @@ export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null
     if (!visible) { setOpen(false); return; }
     (itemsRef.current ?? panelRef.current)?.focus({ preventScroll: true });
     const observer = new ResizeObserver(place);
-    const anchor = btnRef.current?.closest(".tb-right") ?? btnRef.current;
+    const anchor = btnRef.current?.closest(".sh-tools") ?? btnRef.current;
     if (anchor !== null) observer.observe(anchor);
     window.addEventListener("resize", place);
     const onDown = (e: MouseEvent): void => {
@@ -74,6 +77,30 @@ export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null
   const footer = props.running
     ? `${STR.work.runningLabel} ${String(props.elapsedSec)}s · ${String(props.steps)} ${STR.work.stepsUnit}`
     : null;
+  if (props.embedded === true) {
+    return (
+      <div className="ws-session-details" data-work-status-details="true">
+        <div className="ws-panel">
+          <div className="ws-head">
+            <span className="ws-title">{STR.work.process}</span>
+            {props.todos !== null && <span className="ws-count num">{`${String(props.todos.done)}/${String(props.todos.total)}`}</span>}
+          </div>
+          {props.todos !== null && props.todos.items.length > 0 && (
+            <ul className="ws-items" tabIndex={0} aria-label={STR.work.todoListAria}>
+              {props.todos.items.map((item, i) => (
+                <li key={`${String(i)}:${item.text}`} className={"ws-item" + (item.state === "done" ? " done" : "")}>
+                  {item.state === "done" ? <CircleCheck size={13} aria-hidden="true" /> : <Circle size={13} aria-hidden="true" />}
+                  <span className="ws-item-text" title={item.text}>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {props.todos === null && <div className="ws-empty">{STR.work.todoEmptyRunning}</div>}
+          {footer !== null && <div className="ws-foot num">{footer}</div>}
+        </div>
+      </div>
+    );
+  }
   const toggle = (): void => {
     if (!open) place();
     setOpen((v) => !v);

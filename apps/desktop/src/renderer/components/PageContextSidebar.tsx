@@ -1,8 +1,6 @@
 import type { AppDestination } from "../app-controls";
-import {
-  APP_DESTINATION_LABEL,
-  type PageFilterItem,
-} from "../navigation";
+import { destinationLabel, pageFilterLabel, pageForDestination, type PageFilterItem } from "../navigation";
+import { useStrings } from "../state/locale";
 
 export interface PageContextSidebarProps {
   destination: AppDestination;
@@ -11,18 +9,19 @@ export interface PageContextSidebarProps {
   onFilter: (id: string) => void;
 }
 
-const EMPTY: Record<AppDestination, string> = {
-  chat: "暂无对话",
-  plugins: "暂无可筛选插件",
-  memory: "暂无记忆层",
-  automation: "暂无任务状态",
-};
-
 export function PageContextSidebar(props: PageContextSidebarProps): React.JSX.Element {
-  const label = APP_DESTINATION_LABEL[props.destination];
+  const STR = useStrings();
+  const label = destinationLabel(props.destination, STR);
+  const page = pageForDestination(props.destination);
+  const empty: Record<AppDestination, string> = {
+    chat: STR.navigation.emptyChat,
+    plugins: STR.navigation.emptyPlugins,
+    memory: STR.navigation.emptyMemory,
+    automation: STR.navigation.emptyAutomation,
+  };
 
   return (
-    <nav className="page-context-sidebar" aria-label={`${label}上下文`}>
+    <nav className="page-context-sidebar" aria-label={STR.navigation.contextAria.replace("{label}", label)}>
       {props.items.map((item) => (
         <button
           key={item.id}
@@ -31,11 +30,11 @@ export function PageContextSidebar(props: PageContextSidebarProps): React.JSX.El
           aria-pressed={props.activeFilter === item.id}
           onClick={() => { props.onFilter(item.id); }}
         >
-          {item.label}
+          {page === null ? item.label : pageFilterLabel(page, item.id, item.label, STR)}
         </button>
       ))}
       {props.items.length === 0 && (
-        <p className="page-context-empty">{EMPTY[props.destination]}</p>
+        <p className="page-context-empty">{empty[props.destination]}</p>
       )}
     </nav>
   );

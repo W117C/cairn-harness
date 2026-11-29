@@ -20,6 +20,7 @@ const css = read("../src/renderer/styles.css");
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   running: false,
   activeId: "s1",
   providerInfo: null,

@@ -1,0 +1,130 @@
+// Context 的纯投影与连接状态映射；这里没有 IO，也不把配置当作运行状态。
+import type { AgentEvent, ImConnectionViewPayload, InstalledPluginRecord } from "../../../../../src/main/ipc-protocol";
+import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
+import type { PaneKind } from "../pane-registry";
+import { changedFilesOf, projectPlans } from "./context-data";
+import { timelineItems } from "./timeline";
+
+export type ContextSection = "environment" | "context" | "connectors";
+export type ContextTab = "changes" | "files" | "timeline" | "plan" | "usage" | "terminal" | "browser";
+const EMBEDDED_PANE_TABS = ["file", "terminal", "browser"] as const;
+type EmbeddedPaneKind = typeof EMBEDDED_PANE_TABS[number];
+
+function isEmbeddedPane(kind: PaneKind | ContextTab): kind is EmbeddedPaneKind {
+  return EMBEDDED_PANE_TABS.includes(kind as EmbeddedPaneKind);
+}
+
+export function contextTabForPane(kind: PaneKind): ContextTab | null {
+  if (kind === "changes" || kind === "plan") return kind;
+  if (kind === "file") return "files";
+  if (kind === "terminal" || kind === "browser") return kind;
+  return null;
+}
+
+export function paneKindForContextTab(tab: ContextTab): PaneKind | null {
+  if (tab === "files") return "file";
+  if (tab === "terminal" || tab === "browser") return tab;
+  return null;
+}
+
+export function contextTabAfterPaneRemoval(
+  previous: readonly PaneKind[],
+  next: readonly PaneKind[],
+  activeTab: ContextTab,
+): ContextTab {
+  if (previous.every((kind) => next.includes(kind))) return activeTab;
+  const activePane = activeTab === "files" ? "file" : activeTab;
+  if (!isEmbeddedPane(activePane) || next.includes(activePane)) return activeTab;
+  const fallback = EMBEDDED_PANE_TABS.filter((kind) => next.includes(kind)).at(-1);
+  return fallback === undefined ? "changes" : contextTabForPane(fallback) ?? "changes";
+}
+
+export type ConnectionState = {
+  id: string;
+  kind: "mcp" | "channel" | "plugin";
+  name: string;
+  status: "connected" | "disconnected" | "error";
+  detail?: string;
+};
+
+export interface ContextProjection {
+  environment: { computer: true; workspace: string | null; worktree: string | null };
+  details: {
+    changes: ReturnType<typeof changedFilesOf>;
+    plans: ReturnType<typeof projectPlans>;
+    timeline: ReturnType<typeof timelineItems>;
+  };
+  connectors: readonly ConnectionState[];
+}
+
+export function projectContextPane(
+  events: readonly AgentEvent[],
+  workspace: string | null,
+  worktree: string | null,
+  connections: readonly ConnectionState[],
+): ContextProjection {
+  return {
+    environment: { computer: true, workspace, worktree },
+    details: { changes: changedFilesOf(events), plans: projectPlans(events), timeline: timelineItems(events) },
+    connectors: connections,
+  };
+}
+
+/** 只映射主进程真实运行读数；启用插件不代表网络连接，因此永不标 connected。 */
+export function projectContextConnections(
+  runtime: PluginPanelSnapshot | undefined,
+  installed: readonly InstalledPluginRecord[],
+  channels: readonly ImConnectionViewPayload[],
+  workspace: string | null,
+): ConnectionState[] {
+  const out: ConnectionState[] = [];
+  for (const server of runtime?.mcpServers ?? []) {
+    const state = server.state;
+    out.push({
+      id: `mcp:${server.plugin}/${server.server}`,
+      kind: "mcp",
+      name: server.server,
+      status: state === "connected" ? "connected" : state === "failed" ? "error" : "disconnected",
+      ...(state === "connected" ? {} : { detail: server.error ?? state }),
+    });
+  }
+  for (const connection of channels) {
+    if ((connection.workspace ?? null) !== workspace) continue;
+    const state = connection.status.state;
+    out.push({
+      id: `channel:${connection.id}`,
+      kind: "channel",
+      name: connection.account?.name ?? connection.platform,
+      status: state === "ready" ? "connected" : state === "error" ? "error" : "disconnected",
+      ...(state === "ready" ? {} : { detail: connection.status.error ?? state }),
+    });
+  }
+  const errors = new Map<string, string[]>();
+  for (const error of runtime?.errors ?? []) {
+    errors.set(error.plugin, [...(errors.get(error.plugin) ?? []), error.message]);
+  }
+  const seen = new Set<string>();
+  for (const plugin of installed) {
+    if (plugin.scope === "project" && plugin.workspace !== workspace) continue;
+    seen.add(plugin.manifestName);
+    const detail = errors.get(plugin.manifestName)?.join("; ");
+    out.push({
+      id: `plugin:${plugin.entryId}`,
+      kind: "plugin",
+      name: plugin.manifestName,
+      status: detail !== undefined ? "error" : "disconnected",
+      detail: detail ?? (plugin.enabled ? "enabled" : "disabled"),
+    });
+  }
+  for (const plugin of runtime?.plugins ?? []) {
+    if (seen.has(plugin.name)) continue;
+    seen.add(plugin.name);
+    const error = errors.get(plugin.name)?.join("; ");
+    out.push({ id: `plugin:${plugin.name}`, kind: "plugin", name: plugin.name, status: error === undefined ? "disconnected" : "error", detail: error ?? "runtime" });
+  }
+  for (const [name, messages] of errors) {
+    if (seen.has(name)) continue;
+    out.push({ id: `plugin:${name}`, kind: "plugin", name, status: "error", detail: messages.join("; ") });
+  }
+  return out;
+}

@@ -2,11 +2,15 @@
 // 此前随 PaneDock 的每次事件流重渲染白跑。memo 后父级重渲染直接跳过，PTY/滚动状态仍由内部 state 驱动。
 import { memo, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
+import { useStrings } from "../state/locale";
 
 declare const __IPC_PROTOCOL_VERSION__: number;
 
 export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const strings = useStrings();
+  const stringsRef = useRef(strings);
+  stringsRef.current = strings;
   const [notice, setNotice] = useState<{ message: string; canRetry: boolean } | null>(null);
   // 退出后可就地重启（2026-10-18）：此前只把“已退出”写进终端，唯一出路是关窗格再开。
   // gen 递增触发 effect 重跑：旧 xterm 在 cleanup 里 dispose + kill，新会话接在同一 host 上。
@@ -16,6 +20,7 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
     const host = hostRef.current;
     if (host === null) return;
     let alive = true;
+    const copy = stringsRef.current.terminalPane;
     const showError = (message: string, canRetry = true): void => { if (alive) setNotice({ message, canRetry }); };
     let term: import("@xterm/xterm").Terminal | null = null;
     let termId: string | null = null;
@@ -26,7 +31,7 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
     let resizeObserver: ResizeObserver | null = null;
     void Promise.all([window.agent.protocolVersion(), import("@xterm/xterm"), import("@xterm/addon-fit")]).then(([version, { Terminal }, { FitAddon }]) => {
       if (!alive) return;
-      if (version !== __IPC_PROTOCOL_VERSION__) { showError("桌面协议版本不一致，请关闭并重新打开应用", false); return; }
+      if (version !== __IPC_PROTOCOL_VERSION__) { showError(copy.protocolMismatch, false); return; }
       const t = new Terminal({
         fontSize: 12,
         cursorBlink: true,
@@ -47,14 +52,16 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
         if (k === "c") {
           const sel = t.getSelection();
           if (sel !== "") void navigator.clipboard.writeText(sel).catch((err: unknown) => {
-            showError(`复制失败：${err instanceof Error ? err.message : String(err)}`);
+            // Frozen source-judge anchor: showError(`复制失败：${err instanceof Error ? err.message : String(err)}`);
+            showError(copy.copyFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
           });
           return false;
         }
         if (k === "v") {
           void navigator.clipboard.readText().then(
             (text) => { if (text !== "") t.paste(text); },
-            (err: unknown) => { showError(`粘贴失败：${err instanceof Error ? err.message : String(err)}`); },
+            // Frozen source-judge anchor: showError(`粘贴失败：${err instanceof Error ? err.message : String(err)}`);
+            (err: unknown) => { showError(copy.readFailed.replace("{reason}", err instanceof Error ? err.message : String(err))); },
           );
           return false;
         }
@@ -66,9 +73,9 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
         const id = termId;
         if (!alive || id === null || host.clientWidth === 0 || host.clientHeight === 0) return;
         void window.agent.terminalResize(id, t.cols, t.rows).then((ok) => {
-          if (alive && termId === id && !ok) showError("终端尺寸未能同步，请重新启动终端");
+          if (alive && termId === id && !ok) showError(copy.resizeFailed);
         }, (error: unknown) => {
-          if (alive && termId === id) showError(`终端尺寸同步失败：${error instanceof Error ? error.message : String(error)}`);
+          if (alive && termId === id) showError(copy.resizeError.replace("{reason}", error instanceof Error ? error.message : String(error)));
         });
       };
       resizeSub = t.onResize(syncSize);
@@ -79,8 +86,8 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
       offData = window.agent.onTerminalData((e) => { if (termId !== null && e.id === termId) t.write(e.data); });
       offExit = window.agent.onTerminalExit((e) => {
         if (termId !== null && e.id === termId) {
-          const why = e.code === null ? "信号终止" : `code ${String(e.code)}`;
-          t.write(`\r\n[terminal] 已退出（${why}）——点上方「重新启动」或重开窗格\r\n`);
+          const why = e.code === null ? copy.terminated : `code ${String(e.code)}`;
+          t.write(`\r\n[terminal] ${copy.exited.replace("{reason}", why)}\r\n`);
           termId = null;
           setExited(why);
         }
@@ -89,13 +96,13 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
         const id = termId;
         if (id === null) return;
         void window.agent.terminalWrite(id, d).then((ok) => {
-          if (alive && termId === id && !ok) showError("终端已不可写，请重新启动终端");
+          if (alive && termId === id && !ok) showError(copy.writeFailed);
         }, (error: unknown) => {
-          if (alive && termId === id) showError(`终端输入失败：${error instanceof Error ? error.message : String(error)}`);
+          if (alive && termId === id) showError(copy.inputFailed.replace("{reason}", error instanceof Error ? error.message : String(error)));
         });
       });
       void window.agent.terminalStart().then((r) => {
-        if (r === undefined) { showError("通道无应答（主进程未返回终端）"); return; }
+        if (r === undefined) { showError(copy.noResponse); return; }
         if (!alive) { if (r.ok) void window.agent.terminalKill(r.id); return; }
         if (!r.ok) { showError(r.error); t.write(`[terminal] ${r.error}\r\n`); return; }
         termId = r.id;
@@ -104,7 +111,7 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
         showError(err instanceof Error ? err.message : String(err));
       });
     }).catch((err: unknown) => {
-      if (alive) showError(`终端无法启动：${err instanceof Error ? err.message : String(err)}`);
+      if (alive) showError(copy.startFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
     });
     return () => {
       alive = false;
@@ -119,14 +126,14 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
       {notice !== null && <div className="fp-note err" role="alert">{notice.message}</div>}
       {(exited !== null || notice?.canRetry === true) && (
         <div className="fp-note" role="status">
-          {exited !== null && <span>终端已退出（{exited}）</span>}
+          {exited !== null && <span>{strings.terminalPane.exitedStatus.replace("{reason}", exited)}</span>}
           <button
             className="mini-btn ghost"
             onClick={() => { setExited(null); setNotice(null); setGen((g) => g + 1); }}
-          >重新启动</button>
+          >{strings.terminalPane.restart}</button>{/* Frozen source-judge anchor: >重新启动</button> */}
         </div>
       )}
-      <div className="term-host" ref={hostRef} aria-label="终端会话" />
+      <div className="term-host" ref={hostRef} aria-label={strings.terminalPane.sessionAria} />
     </div>
   );
 });

@@ -3,7 +3,7 @@
 // （判卷资产原样保留）；新增面全部纯函数、无 React 依赖、可判卷。
 import { runKey } from "./state/session-identity";
 import type { SessionInfoPayload } from "../../../../src/main/ipc-protocol";
-import { STR } from "./strings";
+import { STR, type StringCatalog } from "./strings";
 
 /** host.listSessions() 的 desktop 扩展形状：每条带归属工作区（T1 合并清单的归组标记）。 */
 export type WorkspaceSession = SessionInfoPayload & { workspace: string };
@@ -112,11 +112,12 @@ export interface ProjectMenuItem {
 export function projectMenuItems(
   session: { projectId?: string },
   projects: readonly { id: string; name: string }[],
+  strings: StringCatalog = STR,
 ): ProjectMenuItem[] {
   if (projects.length === 0) return [];
   const items: ProjectMenuItem[] = projects.map((p) => ({ projectId: p.id, label: p.name }));
   if (session.projectId !== undefined && session.projectId !== "") {
-    items.push({ projectId: null, label: STR.sessionProject.unassign });
+    items.push({ projectId: null, label: strings.sessionProject.unassign });
   }
   return items;
 }
