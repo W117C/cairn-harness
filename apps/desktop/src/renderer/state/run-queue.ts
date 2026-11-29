@@ -14,6 +14,7 @@ import { saveSessionPrefs } from "./session-prefs";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 import { createQueuePersistence } from "./queue-persistence";
 import type { SessionEditContext } from "../sessions-view";
+import { permissionModeForSurface, type SessionSurfaceMode } from "../../../../../src/surface-mode";
 
 /** 预览/后台会话的发送结果：调用方据此给回执，不靠猜运行态。 */
 export interface SendOutcome {
@@ -37,6 +38,8 @@ interface RunQueueDeps {
   /** 空屏上选的思考档：新会话落成时用它填 thinkingBySession（旧实现直接丢）。 */
   pendingThinking: ThinkingEffort;
   modeRef: MutableRefObject<PermissionMode>;
+  surfaceModeBySession: MutableRefObject<Map<string, SessionSurfaceMode>>;
+  pendingSurfaceMode: SessionSurfaceMode;
   selections: MutableRefObject<Map<string, string | null>>;
   activeId: string | null;
   editCtxRef: MutableRefObject<SessionEditContext | null>;
@@ -57,7 +60,7 @@ interface RunQueueDeps {
 }
 
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -109,8 +112,10 @@ export function useRunQueue(deps: RunQueueDeps) {
         force((n) => n + 1);
         try {
           const thinking = thinkingBySession.current.get(key);
+          const surface = surfaceModeBySession.current.get(key) ?? "code";
+          const effectiveMode = permissionModeForSurface(modeRef.current, surface);
           const res = (await window.agent.run({
-            message: msg.text, mode: modeRef.current, sessionId: sid, model: selections.current.get(key) ?? undefined,
+            message: msg.text, mode: effectiveMode, sessionId: sid, model: selections.current.get(key) ?? undefined,
             ...(runWs !== null ? { workspace: runWs } : {}),
             ...(thinking !== undefined ? { thinking: thinking as "off" | "low" | "medium" | "high" } : {}),
             ...(msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
@@ -154,7 +159,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       }
       force((n) => n + 1);
     }
-  }, [setLastError, setQueueFor, takeQueuedHead]);
+  }, [setLastError, setQueueFor, takeQueuedHead, surfaceModeBySession]);
 
   /** 任意会话的发送入口（预览窗格/后台会话）：与主发送共用插话、队列与 runOn 管線。
    *  `running` 由调用方按目标会话的真实事件态传入；缺省才读本实例 runningSet。
@@ -257,8 +262,13 @@ export function useRunQueue(deps: RunQueueDeps) {
         noticeWorkspace = runWorkspace;
         // 空屏首发采纳主进程实际使用的默认工作区。
         if (activeWorkspace === null) setActiveWorkspace(created.workspace);
-        // 空屏上选的思考档必须落在**这条**新会话上；否则芯片显示「思考 强」、请求里没有 thinking。
+        // 空屏上选的思考档与表面模式必须落在**这条**新会话上；否则芯片显示了请求却没用它。
         seedNewSessionThinking(newId, pendingThinking, thinkingBySession.current, runWorkspace);
+        surfaceModeBySession.current.set(runKey(runWorkspace, newId), pendingSurfaceMode);
+        if (pendingSurfaceMode === "claude") {
+          try { await saveSessionPrefs(newId, { surfaceMode: pendingSurfaceMode }, runWorkspace ?? undefined); }
+          catch (error) { setLastError(`会话表面模式保存失败：${error instanceof Error ? error.message : String(error)}`, newId, runWorkspace); }
+        }
         if (pendingThinking !== "off") {
           try { await saveSessionPrefs(newId, { thinking: pendingThinking }, runWorkspace ?? undefined); }
           catch (error) { setLastError(`会话思考档保存失败：${error instanceof Error ? error.message : String(error)}`, newId, runWorkspace); }
@@ -303,7 +313,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       setPendingSend(false);
       force((n) => n + 1);
     }
-  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking]);
+  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking, surfaceModeBySession, pendingSurfaceMode]);
   /** /goal <目标>（2026-10-18）：先把目标写进会话（setGoal），再用目标原文起第一轮。
    *  此前斜杠项只往输入框塞字，发出去就是一条普通消息，目标从未被设过。
    *  返回值只给「打断并发送」判时点（见 send-queue 的 interruptAfterSend）：普通消息返回 undefined

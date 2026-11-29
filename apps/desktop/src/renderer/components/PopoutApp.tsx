@@ -6,10 +6,19 @@ import type { AgentEvent } from "../../../../../src/events";
 import { applyTheme, browserThemeEnv, type ThemePref } from "../theme";
 import { mergeSessionSnapshot, popoutEventBelongsTo } from "../projections";
 import { registerBrowserLinkFailureHandler } from "../browser-link";
-import { PaneDock, type PaneKind } from "./PaneDock";
-import { PANE_META } from "./panes";
+import { PaneDock } from "./PaneDock";
+import { paneLabel, type PaneKind } from "./panes";
+import { getStrings, useLocale, type Locale } from "../state/locale";
+
+export function formatPopoutTitle(kind: PaneKind, sessionId: string | null, locale: Locale): string {
+  const STR = getStrings(locale);
+  const sid = sessionId === null ? ""
+    : ` · ${sessionId.length > 24 ? `${sessionId.slice(0, 24)}…` : sessionId}`;
+  return `${STR.app.brand} · ${paneLabel(kind, STR)}${sid}`;
+}
 
 export function PopoutApp(props: { kind: PaneKind; sessionId: string | null; workspace?: string | null }): React.JSX.Element {
+  const locale = useLocale();
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [themePref, setThemePref] = useState<ThemePref>("system");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -27,10 +36,8 @@ export function PopoutApp(props: { kind: PaneKind; sessionId: string | null; wor
   // 独立窗口的标题（2026-10-18）：此前和主窗口一样叫「Cairn」，多开时在窗口列表里分不清谁是谁；
   // 再把会话名带上（同一窗格类型开两个会话时也能分）。
   useEffect(() => {
-    const sid = props.sessionId === null ? ""
-      : ` · ${props.sessionId.length > 24 ? `${props.sessionId.slice(0, 24)}…` : props.sessionId}`;
-    document.title = `Cairn · ${PANE_META[props.kind].label}${sid}`;
-  }, [props.kind, props.sessionId]);
+    document.title = formatPopoutTitle(props.kind, props.sessionId, locale);
+  }, [props.kind, props.sessionId, locale]);
   // 通知归属：弹窗在看哪个会话也上报；卸载/无会话清掉，避免旧窗压制通知。
   useEffect(() => {
     if (props.sessionId === null) { void window.agent.reportViewing(null, ""); return; }

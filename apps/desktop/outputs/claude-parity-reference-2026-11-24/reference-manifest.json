@@ -1,0 +1,790 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "app": "Claude",
+    "bundleId": "com.anthropic.claudefordesktop",
+    "shortVersion": "6.28899.6",
+    "platform": "darwin",
+    "mode": "code",
+    "asarSha256": "4407fe8e7abe8452785b327ca68a6d0393c7c924391d94bccc73feef34e4c060",
+    "rendererCssSha256": "e86d7f2286cc17f33816a5f2a2012a69fa0921d112ad2d774ec31b1e94fdd140",
+    "capturedAt": "2026-11-25T03:39:20.966Z"
+  },
+  "matrix": {
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "candidateLanguages": [
+      "zh",
+      "en"
+    ],
+    "referenceLanguages": [
+      "en"
+    ],
+    "sizes": [
+      {
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "width": 1100,
+        "height": 700
+      },
+      {
+        "width": 880,
+        "height": 700
+      }
+    ]
+  },
+  "surfaces": [
+    {
+      "id": "home",
+      "name": "New session",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 730,
+          "y": 225,
+          "width": 70,
+          "height": 55,
+          "reason": "brand-mascot"
+        },
+        {
+          "x": 470,
+          "y": 270,
+          "width": 270,
+          "height": 190,
+          "reason": "dynamic-environments"
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "name": "Sidebar",
+      "required": true,
+      "minWidth": 250,
+      "minHeight": 700,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "name": "Code session",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 254,
+          "y": 0,
+          "width": 511,
+          "height": 60,
+          "reason": "dynamic-session-title"
+        },
+        {
+          "x": 254,
+          "y": 55,
+          "width": 511,
+          "height": 540,
+          "reason": "private-transcript"
+        },
+        {
+          "x": 765,
+          "y": 0,
+          "width": 240,
+          "height": 732,
+          "reason": "dynamic-context"
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "name": "Composer",
+      "required": true,
+      "minWidth": 700,
+      "minHeight": 150,
+      "masks": [
+        {
+          "x": 0,
+          "y": 95,
+          "width": 755,
+          "height": 67,
+          "reason": "dynamic-composer"
+        }
+      ]
+    },
+    {
+      "id": "model-menu",
+      "name": "Model menu",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 730,
+          "y": 225,
+          "width": 70,
+          "height": 55,
+          "reason": "brand-mascot"
+        },
+        {
+          "x": 470,
+          "y": 270,
+          "width": 270,
+          "height": 190,
+          "reason": "dynamic-environments"
+        },
+        {
+          "x": 470,
+          "y": 300,
+          "width": 535,
+          "height": 390,
+          "reason": "dynamic-models"
+        }
+      ]
+    },
+    {
+      "id": "permissions-menu",
+      "name": "Permissions menu",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 730,
+          "y": 225,
+          "width": 70,
+          "height": 55,
+          "reason": "brand-mascot"
+        },
+        {
+          "x": 470,
+          "y": 270,
+          "width": 220,
+          "height": 190,
+          "reason": "dynamic-environments"
+        }
+      ]
+    },
+    {
+      "id": "add-menu",
+      "name": "Add menu",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 455,
+          "reason": "dynamic-sidebar"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 730,
+          "y": 225,
+          "width": 70,
+          "height": 55,
+          "reason": "brand-mascot"
+        },
+        {
+          "x": 470,
+          "y": 270,
+          "width": 270,
+          "height": 190,
+          "reason": "dynamic-environments"
+        }
+      ]
+    },
+    {
+      "id": "session-menu",
+      "name": "Session menu",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 30,
+          "height": 30,
+          "reason": "brand"
+        },
+        {
+          "x": 12,
+          "y": 198,
+          "width": 236,
+          "height": 90,
+          "reason": "dynamic-sidebar-above-menu"
+        },
+        {
+          "x": 12,
+          "y": 660,
+          "width": 236,
+          "height": 30,
+          "reason": "dynamic-sidebar-below-menu"
+        },
+        {
+          "x": 35,
+          "y": 290,
+          "width": 275,
+          "height": 45,
+          "reason": "dynamic-session-menu-header"
+        },
+        {
+          "x": 12,
+          "y": 288,
+          "width": 298,
+          "height": 372,
+          "reason": "private-session-menu-overlap"
+        },
+        {
+          "x": 40,
+          "y": 675,
+          "width": 120,
+          "height": 57,
+          "reason": "dynamic-account"
+        },
+        {
+          "x": 250,
+          "y": 690,
+          "width": 755,
+          "height": 42,
+          "reason": "dynamic-composer"
+        },
+        {
+          "x": 730,
+          "y": 225,
+          "width": 70,
+          "height": 55,
+          "reason": "brand-mascot"
+        },
+        {
+          "x": 470,
+          "y": 270,
+          "width": 270,
+          "height": 190,
+          "reason": "dynamic-environments"
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "name": "Context pane",
+      "required": true,
+      "minWidth": 230,
+      "minHeight": 700,
+      "masks": [
+        {
+          "x": 0,
+          "y": 120,
+          "width": 325,
+          "height": 70,
+          "reason": "private-project-path"
+        },
+        {
+          "x": 0,
+          "y": 220,
+          "width": 150,
+          "height": 370,
+          "reason": "dynamic-context-labels"
+        },
+        {
+          "x": 150,
+          "y": 220,
+          "width": 175,
+          "height": 370,
+          "reason": "dynamic-context-values"
+        },
+        {
+          "x": 0,
+          "y": 584,
+          "width": 325,
+          "height": 44,
+          "reason": "dynamic-connector-count"
+        }
+      ]
+    },
+    {
+      "id": "settings-general",
+      "name": "Settings General",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 930,
+          "height": 24,
+          "reason": "window-frame"
+        },
+        {
+          "x": 0,
+          "y": 676,
+          "width": 930,
+          "height": 24,
+          "reason": "window-frame"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "width": 24,
+          "height": 700,
+          "reason": "window-frame"
+        },
+        {
+          "x": 906,
+          "y": 0,
+          "width": 24,
+          "height": 700,
+          "reason": "window-frame"
+        },
+        {
+          "x": 200,
+          "y": 24,
+          "width": 620,
+          "height": 34,
+          "reason": "dynamic-session-title"
+        },
+        {
+          "x": 0,
+          "y": 646,
+          "width": 930,
+          "height": 54,
+          "reason": "dynamic-status"
+        }
+      ]
+    },
+    {
+      "id": "settings-claude-code",
+      "name": "Settings Claude Code",
+      "required": true,
+      "minWidth": 800,
+      "minHeight": 600,
+      "masks": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 930,
+          "height": 24,
+          "reason": "window-frame"
+        },
+        {
+          "x": 0,
+          "y": 676,
+          "width": 930,
+          "height": 24,
+          "reason": "window-frame"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "width": 24,
+          "height": 700,
+          "reason": "window-frame"
+        },
+        {
+          "x": 906,
+          "y": 0,
+          "width": 24,
+          "height": 700,
+          "reason": "window-frame"
+        },
+        {
+          "x": 200,
+          "y": 24,
+          "width": 620,
+          "height": 34,
+          "reason": "dynamic-session-title"
+        },
+        {
+          "x": 0,
+          "y": 646,
+          "width": 930,
+          "height": 54,
+          "reason": "dynamic-status"
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "screenshots/add-menu-en-dark.png",
+      "surface": "add-menu",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "9aa7d10dd9a6fe376ddb1c6a4049af6e903c73821d6def8dc090369cc0d21397",
+      "bytes": 59987
+    },
+    {
+      "path": "screenshots/add-menu-en-light.png",
+      "surface": "add-menu",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "477885457c564eccd080c69f992340e39273cb6c0d3883b461e5e648b222265e",
+      "bytes": 62628
+    },
+    {
+      "path": "screenshots/composer-en-dark.png",
+      "surface": "composer",
+      "theme": "dark",
+      "language": "en",
+      "width": 755,
+      "height": 162,
+      "sha256": "bf80a39773f1ca23104081574bdd5e10341ced1cd7b4071cb6901f4a7a7f5fa5",
+      "bytes": 2587
+    },
+    {
+      "path": "screenshots/composer-en-light.png",
+      "surface": "composer",
+      "theme": "light",
+      "language": "en",
+      "width": 755,
+      "height": 162,
+      "sha256": "a9251712b5a5a1d3354c351eeda64e5622039da9d3ed94ff17501a9755069e48",
+      "bytes": 1780
+    },
+    {
+      "path": "screenshots/context-en-dark.png",
+      "surface": "context",
+      "theme": "dark",
+      "language": "en",
+      "width": 325,
+      "height": 732,
+      "sha256": "1e1f2034335d61c98f078be8d906b90b429e085c78d55845eed9c6f047901123",
+      "bytes": 14462
+    },
+    {
+      "path": "screenshots/context-en-light.png",
+      "surface": "context",
+      "theme": "light",
+      "language": "en",
+      "width": 325,
+      "height": 732,
+      "sha256": "7c63730b00d1003af40511494046ca5884a28ae1f12e28ff335336b7efe21efa",
+      "bytes": 13849
+    },
+    {
+      "path": "screenshots/home-en-dark.png",
+      "surface": "home",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "08cefc5503ba48b08a74003a0170c3b9e4e26024101620f8f1d06782cb66d359",
+      "bytes": 36086
+    },
+    {
+      "path": "screenshots/home-en-light.png",
+      "surface": "home",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "a4a823a1b978f8f70ad9ec3cb49cc499417586f439b39f4c2e2144a508d506cb",
+      "bytes": 33953
+    },
+    {
+      "path": "screenshots/model-menu-en-dark.png",
+      "surface": "model-menu",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "068fbfe9df328743102aa5c7105b7f95c6819a4ec5b0c2a07c4fd61015712529",
+      "bytes": 42351
+    },
+    {
+      "path": "screenshots/model-menu-en-light.png",
+      "surface": "model-menu",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "9491a1b5eba09e9f550d0167f70fd456cb0c6d901c8702d4413a56ed38daa17e",
+      "bytes": 42653
+    },
+    {
+      "path": "screenshots/permissions-menu-en-dark.png",
+      "surface": "permissions-menu",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "bc95cc5eb7658fd1a4998603d4c6f445741757a108cd6c31ca205e0cd1531642",
+      "bytes": 74686
+    },
+    {
+      "path": "screenshots/permissions-menu-en-light.png",
+      "surface": "permissions-menu",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "261396ab583b31fe0dad04eb5a6ed468d3454e5e4fa14931119c91b02ea0501e",
+      "bytes": 75742
+    },
+    {
+      "path": "screenshots/session-en-dark.png",
+      "surface": "session",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "c45779294797b1b7843b35114655ad9112d064fe0d2bfad0543fed224038d196",
+      "bytes": 30790
+    },
+    {
+      "path": "screenshots/session-en-light.png",
+      "surface": "session",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "c1c4b3fa3e3c8a9dffc7693f4a5bd468b753d034498c2e74e9534044a518dd81",
+      "bytes": 31503
+    },
+    {
+      "path": "screenshots/session-menu-en-dark.png",
+      "surface": "session-menu",
+      "theme": "dark",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "0d3eac56d3424af0785a16ae14817d12a379c8fcd209d5744614ed64470e2ba1",
+      "bytes": 35177
+    },
+    {
+      "path": "screenshots/session-menu-en-light.png",
+      "surface": "session-menu",
+      "theme": "light",
+      "language": "en",
+      "width": 1005,
+      "height": 732,
+      "sha256": "74f9023af10674d868865975db83c3f57b982200ebc9cf1a516e1698d68288de",
+      "bytes": 33274
+    },
+    {
+      "path": "screenshots/settings-claude-code-en-dark.png",
+      "surface": "settings-claude-code",
+      "theme": "dark",
+      "language": "en",
+      "width": 930,
+      "height": 700,
+      "sha256": "07cb44e77e0f5c7434bffad3cfa1237a451123917dd534e0caf7a68b6f2292f5",
+      "bytes": 142259
+    },
+    {
+      "path": "screenshots/settings-claude-code-en-light.png",
+      "surface": "settings-claude-code",
+      "theme": "light",
+      "language": "en",
+      "width": 930,
+      "height": 700,
+      "sha256": "fece8b7986b6bf8f38105f2943a334bc9be00d42744c525317b9a69db45a1dd8",
+      "bytes": 189241
+    },
+    {
+      "path": "screenshots/settings-general-en-dark.png",
+      "surface": "settings-general",
+      "theme": "dark",
+      "language": "en",
+      "width": 930,
+      "height": 700,
+      "sha256": "c169b8189fc79bfadeec7486ed10f8d686fe2eec7bdfaa698970bff48fa7d855",
+      "bytes": 111952
+    },
+    {
+      "path": "screenshots/settings-general-en-light.png",
+      "surface": "settings-general",
+      "theme": "light",
+      "language": "en",
+      "width": 930,
+      "height": 700,
+      "sha256": "acd3bc698910df3cc5d69318113d40d9374e03cea5e25eba8fb2f06e25bee400",
+      "bytes": 149785
+    },
+    {
+      "path": "screenshots/sidebar-en-dark.png",
+      "surface": "sidebar",
+      "theme": "dark",
+      "language": "en",
+      "width": 260,
+      "height": 732,
+      "sha256": "fbfc1a095da6ec78b97f6c7eb6806d878559af34c179297d5883e637cb4121a0",
+      "bytes": 17643
+    },
+    {
+      "path": "screenshots/sidebar-en-light.png",
+      "surface": "sidebar",
+      "theme": "light",
+      "language": "en",
+      "width": 260,
+      "height": 732,
+      "sha256": "fb8cb66a6d7cc0da5e680db89d2f0e96e3f101d1b4fca812709f27d0a416a37f",
+      "bytes": 21666
+    }
+  ]
+}

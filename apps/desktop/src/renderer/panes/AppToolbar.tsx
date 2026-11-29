@@ -4,14 +4,16 @@ import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 import { Folder,List } from "lucide-react";
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
 import { GoalChip } from "../components/GoalChip";
-import { CairnMark } from "../components/CairnMark";
+import { commitHeaderRename } from "../components/SessionHeader";
 import { WorkbenchTools } from "../components/WorkbenchTools";
 import { type PaneKind } from "../components/panes";
 import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
 import { WorkStatusPill } from "../components/WorkStatusPanel";
 import type { TodoProjection } from "../derived/todo";
 import type { WorkspaceSession } from "../sessions-view";
-import { STR } from "../strings";
+import { getStrings } from "../state/locale";
+import type { StringCatalog } from "../strings";
+import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { runKey } from "../state/session-identity";
 
 interface AppToolbarProps {
@@ -51,26 +53,26 @@ interface AppToolbarProps {
   elapsedSec?: number;
   runSteps?: number;
   todos?: TodoProjection | null;
+  /** 会话表面模式；Code 才展示开发者工具。 */
+  surfaceMode?: SessionSurfaceMode;
+  /** 活动文案目录；WorkbenchView 订阅 locale 后传入，测试缺省取当前 runtime。 */
+  strings?: StringCatalog;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
-  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo, onOpenProviderSettings } = deps;
+  const STR = deps.strings ?? getStrings();
+  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo, onOpenProviderSettings, surfaceMode } = deps;
   // 第 1156 页：重命名提交/失焦共用同一原始标题，别在两次事件里各 find 一遍会话表。
   const renameOriginalTitle = barRenaming === null ? "" : sessions.find((s) => s.id === barRenaming.id)?.title ?? "";
   const toolbarContext = !settingsOpen && activeId !== null && activeWorkspace !== null && activeProjectLabel !== null ? (
-    <span className="tb-workspace" title={activeWorkspace} aria-label={`${STR.composer.workspaceAria}：${activeProjectLabel}`}>
+    <span className="tb-workspace" title={activeWorkspace} aria-label={STR.sessionHeader.workspaceAria.replace("{workspace}", STR.composer.workspaceAria).replace("{label}", activeProjectLabel)}>
       <Folder size={12} aria-hidden="true" />
       <span className="tb-workspace-name">{activeProjectLabel}</span>
     </span>
   ) : null;
 
-  // 统一工具栏 · 中栏主体（2026-10-20 批 129）：上下文锚点。
-  // 首页无会话 ⇒ 品牌名（ADR 0019 1:1 单栏化：侧栏 brandline 已随头部行下架，
-  // 品牌标恒在此处，同屏唯一）；会话内 ⇒ 可重命名的会话名。
-  // **任何时刻只有一个标题**——批 120/121 的「标题出现两次」争点随两栏合并自然消解。
-  const toolbarCenter = activeId === null ? (
-    <span className="tb-brand"><CairnMark />Cairn</span>
-  ) : (
+  // 官方左标题区：首页标题由 SessionHeader 单点渲染；已有会话沿用原重命名状态与行为。
+  const toolbarCenter = activeId === null ? null : (
     <>
       {/* 会话名可点重命名（蓝本 §2.1「点工具栏会话名可重命名」）：Enter/失焦提交，Esc 取消。 */}
       {barRenaming !== null ? (
@@ -78,7 +80,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
           className="tb-rename"
           autoFocus
           value={barRenaming.text}
-          aria-label="重命名会话"
+          aria-label={STR.sessionHeader.renameAria}
           onFocus={(e) => {
             // 业主四图批：开态从串首读起——全选（键入即替换整名）并回卷视口到串首
             // （长标题此前停在串尾，只露中段碎片）。rAF 让浏览器先完成首次滚动再回卷。
@@ -92,47 +94,71 @@ export function renderAppToolbar(deps: AppToolbarProps) {
             if (e.key === "Enter" && !isCompositionEnter(e, null)) {
               e.preventDefault();
               // 提交给**绑定的那条会话**（不是 activeId）：会话切换过也不能改名改到别人头上。
-              const v = barRenaming.text.trim();
-              if (v !== "" && v !== renameOriginalTitle) void renameSessionById(barRenaming.id, v);
-              setBarRenaming(null);
+              commitHeaderRename({
+                id: barRenaming.id,
+                text: barRenaming.text,
+                originalTitle: renameOriginalTitle,
+                onRename: renameSessionById,
+                onDone: () => setBarRenaming(null),
+              });
             } else if (e.key === "Escape") {
               e.preventDefault();
               setBarRenaming(null);
             }
           }}
           onBlur={() => {
-            const v = barRenaming.text.trim();
-            if (v !== "" && v !== renameOriginalTitle) void renameSessionById(barRenaming.id, v);
-            setBarRenaming(null);
+            commitHeaderRename({
+              id: barRenaming.id,
+              text: barRenaming.text,
+              originalTitle: renameOriginalTitle,
+              onRename: renameSessionById,
+              onDone: () => setBarRenaming(null),
+            });
           }}
         />
       ) : (
-        <button className="tb-title" title={`${sessionTitle} · 点按或按 F2 重命名`} aria-keyshortcuts="F2" onClick={() => { if (activeId !== null) setBarRenaming({ id: activeId, text: sessionTitle }); }}>
+        <button className="tb-title" title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)} aria-keyshortcuts="F2" onClick={() => { if (activeId !== null) setBarRenaming({ id: activeId, text: sessionTitle }); }}>
           {sessionTitle}
         </button>
       )}
     </>
   );
 
-  // 统一工具栏 · 目标芯片（批 129）：单独占「标题右侧的翼」，
-  // 不与标题同槽 ⇒ 芯片的宽度不会把标题挤偏（标题恒对中栏居中）。
-  const toolbarAside = goalTrace !== null && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at) ? (
-    <GoalChip
-      trace={goalTrace}
-      onPause={() => { goalAct({ pause: true }); }}
-      onResume={() => { goalAct({ resume: true }); }}
-      onClear={() => { goalAct({ clear: true }); }}
-      onDismiss={() => {
-        const sid = activeIdRef.current;
-        if (sid === null) return;
-        const ws = activeWorkspaceRef.current;
-        setDismissedGoals((prev) => {
-          const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);
-          writeDismissedGoals(next);
-          return next;
-        });
-      }}
-    />
+  // Cairn 私有状态收进 SessionHeader 的详情弹层，不占永久 pill。
+  const goalVisible = goalTrace !== null && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at);
+  const workVisible = deps.running === true || deps.todos !== null && deps.todos !== undefined;
+  const toolbarAside = activeId !== null && (goalVisible || workVisible) ? (
+    <>
+      {goalVisible && (
+        <GoalChip
+          trace={goalTrace}
+          onPause={() => { goalAct({ pause: true }); }}
+          onResume={() => { goalAct({ resume: true }); }}
+          onClear={() => { goalAct({ clear: true }); }}
+          onDismiss={() => {
+            const sid = activeIdRef.current;
+            if (sid === null) return;
+            const ws = activeWorkspaceRef.current;
+            setDismissedGoals((prev) => {
+              const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);
+              writeDismissedGoals(next);
+              return next;
+            });
+          }}
+        />
+      )}
+      {workVisible && (
+        <WorkStatusPill
+          key={runKey(activeWorkspace, activeId)}
+          embedded
+          running={deps.running === true}
+          phaseLabel={deps.phaseLabel ?? ""}
+          elapsedSec={deps.elapsedSec ?? 0}
+          steps={deps.runSteps ?? 0}
+          todos={deps.todos ?? null}
+        />
+      )}
+    </>
   ) : null;
 
   // 右组：对话目录按内容出现，改动直达，其余工具按需打开；窄窗保留文字入口。
@@ -151,23 +177,14 @@ export function renderAppToolbar(deps: AppToolbarProps) {
       )}
       {activeId !== null && (
         <div className="tb-cluster">
-          {/* 工作状态 pill（2026-11-04 截图右上角）：当前任务/阶段一行，点开进程面板。 */}
-          <WorkStatusPill
-            key={runKey(activeWorkspace, activeId)}
-            running={deps.running === true}
-            phaseLabel={deps.phaseLabel ?? ""}
-            elapsedSec={deps.elapsedSec ?? 0}
-            steps={deps.runSteps ?? 0}
-            todos={deps.todos ?? null}
-          />
           {/* 对话目录（v7.2 长对话导航）：2026-10-17 从流内浮片迁入会话条
               （真机目验：absolute 浮片压住第一条工具行）。批 129 起随会话条并入工具栏。 */}
           {outlineTurns.length >= 2 && (
             <button
               className="tb-btn"
-              aria-label="对话目录"
+              aria-label={STR.sessionHeader.outlineAria}
               aria-expanded={outlineOpen}
-              title="对话目录（跳到任意一轮）"
+              title={STR.sessionHeader.outlineTitle}
               data-on={outlineOpen}
               onClick={() => setOutlineOpen((v) => !v)}
             >
@@ -178,6 +195,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
       )}
       <WorkbenchTools
         hasSession={activeId !== null}
+        showCodeTools={surfaceMode === "code"}
         paneTabs={paneTabs}
         fileCount={fileCount}
         inspectorOpen={inspectorOpen}

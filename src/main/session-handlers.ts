@@ -35,7 +35,8 @@ import { isSessionId } from "./session-id";
 import { FeedbackStore, type FeedbackRating, type ResolvedFeedback } from "./feedback";
 import { PinStore } from "./pins";
 import { store } from "./settings-handlers";
-import { writeSessionPreferences } from "./session-preferences";
+import { writeSessionPreferences, type SessionPreferencesPatch } from "./session-preferences";
+import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 
 // ---- M1e：会话列表 IPC（会话目录由 index.ts 初始化；headless 脚本未初始化 → 未配置错误） ----
 let sessionsDir: string | null = null;
@@ -337,7 +338,7 @@ export async function handleSessionCreate(name?: string): Promise<{ id: string }
   return { id: await createSession(requireSessionsDir(), name, requireSessionMetadata()) };
 }
 
-/** v35：会话级模型/思考档落 sidecar（null = 清除）。只接受对象且只认这两键——不透传任意形状。
+/** v35/v82：会话级模型/思考档/表面模式落 sidecar（null = 清除）。只接受对象且只认这三键。
  *  会话不存在先拒（不给一个不存在的 id 造 sidecar 记录）。 */
 export async function handleSessionPrefsSet(
   req: { sessionId?: unknown; prefs?: unknown },
@@ -354,16 +355,19 @@ export async function handleSessionPrefsSet(
     const raw = req.prefs;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, error: "prefs 必须是对象" };
     const record = raw as Record<string, unknown>;
-    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking");
+    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking" && k !== "surfaceMode");
     if (unknown.length > 0) return { ok: false, error: `prefs 未知字段：${unknown.join("、")}` };
-    const patch: { model?: string | null; thinking?: string | null } = {};
-    for (const key of ["model", "thinking"] as const) {
+    const patch: SessionPreferencesPatch = {};
+    for (const key of ["model", "thinking", "surfaceMode"] as const) {
       const v = record[key];
       if (v === undefined) continue;
       if (v !== null && typeof v !== "string") return { ok: false, error: `prefs.${key} 必须是字符串或 null` };
-      patch[key] = v as string | null;
+      if (key === "surfaceMode") {
+        if (v !== null && !isSessionSurfaceMode(v)) return { ok: false, error: "prefs.surfaceMode 必须是 claude 或 code" };
+        patch.surfaceMode = v as SessionSurfaceMode | null;
+      } else patch[key] = v as string | null;
     }
-    if (patch.model === undefined && patch.thinking === undefined) return { ok: false, error: "prefs 至少要给 model 或 thinking" };
+    if (patch.model === undefined && patch.thinking === undefined && patch.surfaceMode === undefined) return { ok: false, error: "prefs 至少要给 model、thinking 或 surfaceMode" };
     if (scope === undefined) {
       await (await requireSessionMetadataForMutation(id, dir)).setPrefs(id, patch);
     } else {

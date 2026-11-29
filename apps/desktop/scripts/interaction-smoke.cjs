@@ -42,7 +42,8 @@ async function main() {
   await pause();
   const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const pointerClick = async (selector) => {
-    const point = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
+    const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
+    if (point === null) throw new Error(`Missing pointer target: ${selector}`);
     win.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
     win.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
   };
@@ -53,16 +54,18 @@ async function main() {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   await click('.session'); await pause();
-  let state = await read(`const b = document.querySelector('.tool-group-toggle'); return { text: b.textContent, open: b.getAttribute('aria-expanded'), hidden: document.querySelector('.tool-group-body').hidden };`);
-  check('停转会话的工具组明确未收到结果，失败原因仍可见', state.open === 'false' && state.hidden && state.text.includes('未收到结果') && state.text.includes('Assertion failed'), state);
+  let state = await read(`const b = document.querySelector('.tool-group-toggle'); const body = document.querySelector('.tool-group-body'); return { text: b.textContent, failureBody: body.textContent, open: b.getAttribute('aria-expanded'), ariaHidden: body.getAttribute('aria-hidden'), visibility: getComputedStyle(body).visibility };`);
+  check('停转会话的工具组明确未收到结果，失败原因仍可见', state.open === 'false' && state.ariaHidden === 'true' && state.visibility === 'hidden' && state.text.includes('未收到结果') && state.failureBody.includes('Assertion failed'), state);
   await shot('01-tools-folded');
   await click('.tool-group-toggle'); await pause();
   await click('.tool-head'); await pause();
   check('展开调用可读真实返回内容', await read(`return document.querySelector('.tool-output').innerText.includes('export const desktop = true;');`));
-  await js(`document.querySelector('.toolcluster').dataset.identity = 'retained'; window.agent.run({ sessionId: 's1', text: 'synthetic completion' });`);
+  const toolGroupIdentity = await read(`return document.querySelector('.toolcluster')?.dataset.toolGroup ?? null;`);
+  await js(`window.agent.run({ sessionId: 's1', text: 'synthetic completion' });`);
+  for (let i = 0; i < 20 && !(await read(`return document.querySelectorAll('.toolcluster .tool-head').length === 4;`)); i++) await pause(50);
   await pause();
-  state = await read(`const g = document.querySelector('.toolcluster'); return { identity: g.dataset.identity, open: g.querySelector('.tool-group-toggle').getAttribute('aria-expanded'), body: g.querySelector('.tool-output')?.innerText, count: g.querySelectorAll('.tool-head').length, summary: g.querySelector('.tool-group-toggle').textContent };`);
-  check('流式追加、收口和最终答复保留组与单次展开状态', state.identity === 'retained' && state.open === 'true' && state.body.includes('export const desktop') && state.count === 4 && !state.summary.includes('执行中'), state);
+  state = await read(`const g = document.querySelector('.toolcluster'); const body=g?.querySelector('.tool-group-body'); return { identity: g?.dataset.toolGroup ?? null, open: g?.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded') ?? null, ariaHidden: body?.getAttribute('aria-hidden') ?? null, body: g?.querySelector('.tool-output')?.textContent ?? '', count: g?.querySelectorAll('.tool-head').length ?? 0, summary: g?.querySelector('.tool-group-toggle')?.textContent ?? '' };`);
+  check('流式追加、收口和最终答复保留组与单次展开状态', toolGroupIdentity !== null && state.identity === toolGroupIdentity && state.open === 'true' && state.ariaHidden === 'false' && state.body.includes('export const desktop') && state.count === 4 && !state.summary.includes('执行中'), state);
   await shot('02-tools-expanded');
   await click('.tool-group-toggle'); await pause();
   await click('.group-toggle'); await pause();
@@ -93,7 +96,9 @@ async function main() {
   state = await read(`const items=[...document.querySelectorAll('.side-filter-menu [role="menuitemradio"]')]; return { n: items.length, ids: items.map(e=>e.dataset.filter), checked: items.filter(e=>e.getAttribute('aria-checked')==='true').map(e=>e.dataset.filter), archived: items.find(e=>e.dataset.filter==='archived')?.textContent.trim() ?? null };`);
   check('筛选菜单列全五档并标出当前档', state.n === 5 && state.checked.length === 1 && state.checked[0] === 'all' && state.archived?.includes('0'), state);
   await shot('02b-sidebar-filter');
-  await pointerClick('[data-filter="archived"]'); await pause();
+  const archivedTarget = await read(`const el=document.querySelector('.side-filter-menu [data-filter="archived"]'); const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return {rect:{left:r.left,top:r.top,width:r.width,height:r.height},hit:hit?.outerHTML?.slice(0,240) ?? null,matched:hit===el || !!hit?.closest('[data-filter="archived"]')};`);
+  check('已归档菜单项可被真实指针命中', archivedTarget.matched, archivedTarget);
+  await pointerClick('.side-filter-menu [data-filter="archived"]'); await pause();
   state = await read(`return { active: document.querySelector('.side-filter-btn')?.dataset.active, stored: localStorage.getItem('cairn.sidebar.filter.v1'), empty: document.querySelector('.side-filter-empty')?.textContent ?? null, sessions: document.querySelectorAll('.session').length, emptyGroups: document.querySelectorAll('.group').length };`);
   check('切到已归档：专属空态、不摆空组头、选择已存', state.active === 'true' && state.stored === 'archived' && state.empty?.includes('已归档') && state.sessions === 0 && state.emptyGroups === 0, state);
   await shot('02c-sidebar-filter-empty');
@@ -101,15 +106,15 @@ async function main() {
   state = await read(`return { active: document.querySelector('.side-filter-btn')?.dataset.active, stored: localStorage.getItem('cairn.sidebar.filter.v1'), sessions: document.querySelectorAll('.session').length, collapsed: document.querySelector('.group')?.dataset.collapsed };`);
   check('清除筛选回到全部：会话恢复、折叠组展开', state.active === 'false' && state.stored === 'all' && state.sessions > 0 && state.collapsed === 'false', state);
   // 前序步骤可能已把侧栏留在收起态；⌘B 是切换，先按实际状态只补一次。
-  if (!(await read(`return (document.querySelector('.sidebar-rail')?.getBoundingClientRect().width ?? 0) > 0;`))) {
+  if (!(await read(`return document.querySelector('.app')?.dataset.sidebar === 'collapsed';`))) {
     await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, bubbles: true }))`); await pause();
   }
-  state = await read(`const app = document.querySelector('.app-rail'); const rail = document.querySelector('.sidebar-rail'); return { app: app?.getBoundingClientRect().width ?? null, rail: rail?.getBoundingClientRect().width ?? 0, side: document.querySelector('.side-wrap')?.getBoundingClientRect().width ?? 0 };`);
-  check('侧栏收起仍有可用快捷栏（单轨 48px，快捷入口并进能力轨）', state.app === 48 && state.rail > 0 && state.side === 0, state);
-  state = await read(`const g = document.querySelector('.main-group').getBoundingClientRect(); const rail = document.querySelector('.app-rail').getBoundingClientRect(); return { top: g.top, railTop: rail.top, right: g.right, viewport: innerWidth, railHeight: rail.height };`);
-  check('快捷栏和主区同排且主区填满剩余宽高', Math.abs(state.top-state.railTop) < 1 && Math.abs(state.right-state.viewport) < 1 && state.railHeight > 600, state);
-  await click('.sidebar-rail [aria-label="打开文件窗格"]'); await pause();
-  check('快捷栏文件入口打开可交互的面板', await read(`return document.querySelector('[data-pane="file"]')?.dataset.active === 'true' && !document.querySelector('.inspector-col').hasAttribute('inert');`));
+  state = await read(`const side = document.querySelector('.side-wrap'); const main = document.querySelector('.main-group'); const toggle = document.querySelector('[data-session-header="true"] [data-sidebar-toggle]'); return { collapsed: document.querySelector('.app')?.dataset.sidebar, sideWidth: side?.getBoundingClientRect().width ?? 0, mainRight: main?.getBoundingClientRect().right ?? 0, viewport: innerWidth, toggleLabel: toggle?.getAttribute('aria-label') ?? null };`);
+  check('侧栏收起后整列隐藏，顶栏 Show 入口保持可用', state.collapsed === 'collapsed' && state.sideWidth === 0 && state.toggleLabel === '展开侧栏', state);
+  state = await read(`const main = document.querySelector('.main-group').getBoundingClientRect(); return { top: main.top, right: main.right, viewport: innerWidth };`);
+  check('收起后主区填满剩余宽度且从 52px 头下沿开始', Math.abs(state.top - 52) < 1 && Math.abs(state.right - state.viewport) < 1, state);
+  await click('[data-code-tool="file"]'); await pause();
+  check('顶栏文件入口打开可交互的面板', await read(`return document.querySelector('[data-pane="file"]')?.dataset.active === 'true' && !document.querySelector('.inspector-col').hasAttribute('inert');`));
   await pointerClick('[aria-label="添加面板"]'); await pause();
   await js(`[...document.querySelectorAll('[role="menuitem"]')].find(el => el.textContent.trim() === '方案').click()`); await pause();
   check('添加面板直接聚焦新开的面板', await read(`return document.querySelector('[data-pane="plan"]')?.dataset.active === 'true';`));
@@ -134,16 +139,16 @@ async function main() {
   await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', code: 'KeyI', metaKey: true, altKey: true, bubbles: true }))`); await pause();
   state = await read(`const col = document.querySelector('.inspector-col'); return { pref: localStorage.getItem('cairn.inspector.open.v1'), width: col?.getBoundingClientRect().width ?? -1, inert: col?.hasAttribute('inert') ?? false };`);
   check('关闭后仍可重新打开检查器', state.pref === '1' && state.width > 300 && !state.inert, state);
-  // 上面的 reload 会回到「侧栏展开」的启动态；后续窄窗检查量的是收起快捷栏，先恢复收起。
-  if (!(await read(`return (document.querySelector('.sidebar-rail')?.getBoundingClientRect().width ?? 0) > 0;`))) {
+  // 上面的 reload 会回到「侧栏展开」的启动态；后续窄窗检查量的是收起整列，先恢复收起。
+  if (!(await read(`return document.querySelector('.app')?.dataset.sidebar === 'collapsed';`))) {
     await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, bubbles: true }))`); await pause();
   }
-  check('检查器场景结束后侧栏快捷栏可回到收起态', await read(`return (document.querySelector('.sidebar-rail')?.getBoundingClientRect().width ?? 0) > 0 && !document.querySelector('.side-wrap');`));
+  check('检查器场景结束后侧栏可回到收起态', await read(`return document.querySelector('.app')?.dataset.sidebar === 'collapsed' && document.querySelector('.side-wrap')?.getBoundingClientRect().width === 0;`));
   // 2026-10-21 评审修：设置返回必须在 ModalSurface 内部、且真实指针可命中。
   // 脚本 `.click()` 会绕过 inert/hit-test，不能作为"可点"的证据。
   await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', metaKey: true, bubbles: true }))`); await pause();
-  state = await read(`const b = document.querySelector('.sp-back'); const r = b?.getBoundingClientRect(); const hit = r ? document.elementFromPoint(r.left + r.width/2, r.top + r.height/2) : null; return { page: !!document.querySelector('.sp-page'), back: !!b, hit: !!hit?.closest('.sp-back'), toggle: !!document.querySelector('.titlebar .iconbtn'), tbBack: !!document.querySelector('.tb-back') };`);
-  check('设置返回在 surface 内且命中测试可点', state.page && state.back && state.hit && !state.toggle && !state.tbBack, state);
+  state = await read(`const b = document.querySelector('.sp-back'); const r = b?.getBoundingClientRect(); const hit = r ? document.elementFromPoint(r.left + r.width/2, r.top + r.height/2) : null; return { page: !!document.querySelector('.sp-page'), back: !!b, hit: !!hit?.closest('.sp-back'), headerToggle: !!document.querySelector('[data-session-header="true"] [data-sidebar-toggle]') };`);
+  check('设置返回在 surface 内且命中测试可点', state.page && state.back && state.hit && !state.headerToggle, state);
   await pointerClick('.sp-back'); await pause();
   check('真实指针点击返回关闭设置', !(await read(`return !!document.querySelector('.sp-page');`)));
   // 命令面板（⌘K）是 Codex/Claude 级入口；此前只有源码/单测，没有真实 renderer 的开合证据。
@@ -163,13 +168,13 @@ async function main() {
   state = await read(`return { palette: !!document.querySelector('.cp-panel'), active: document.querySelector('[data-pane="file"]')?.dataset.active, tab: document.querySelector('.pane-tab.on')?.textContent?.trim() ?? null, preview: document.querySelector('.fp-preview-path')?.textContent ?? null, tree: !!document.querySelector('.fp-row[data-path="src/main.ts"]'), expanded: document.querySelector('.fp-row[data-path="src"]')?.getAttribute('aria-expanded') ?? null };`);
   check('选中文件：面板关闭、文件窗格激活、父目录展开并预览', !state.palette && state.active === 'true' && state.tab === '文件' && state.preview === 'src/main.ts' && state.tree && state.expanded === 'true', state);
   await shot('02e-file-quick-open');
-  // 前一段的设置/命令面板/文件窗格可能把侧栏留在展开态；窄窗断言量的是收起快捷栏，先确保收起。
-  if (!(await read(`return (document.querySelector('.sidebar-rail')?.getBoundingClientRect().width ?? 0) > 0;`))) {
+  // 前一段的设置/命令面板/文件窗格可能把侧栏留在展开态；窄窗断言量的是收起整列，先确保收起。
+  if (!(await read(`return document.querySelector('.app')?.dataset.sidebar === 'collapsed';`))) {
     await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, bubbles: true }))`); await pause();
   }
   await win.setContentSize(880, 700); await pause();
-  state = await read(`const app = document.querySelector('.app-rail'); const rail = document.querySelector('.sidebar-rail'); return { overflow: document.documentElement.scrollWidth > innerWidth, app: app?.getBoundingClientRect().width ?? null, rail: rail?.getBoundingClientRect().width ?? 0, side: !!document.querySelector('.side-wrap') };`);
-  check('窄窗快捷栏和面板无横向溢出', !state.overflow && state.app === 48 && state.rail > 0, state);
+  state = await read(`const side = document.querySelector('.side-wrap'); return { overflow: document.documentElement.scrollWidth > innerWidth, collapsed: document.querySelector('.app')?.dataset.sidebar, sideWidth: side?.getBoundingClientRect().width ?? 0 };`);
+  check('窄窗收起整列和面板无横向溢出', !state.overflow && state.collapsed === 'collapsed' && state.sideWidth === 0, state);
   await shot('05-narrow');
   nativeTheme.themeSource = 'dark'; await shot('06-dark');
   check("渲染过程无控制台错误", errors.length === 0, errors);

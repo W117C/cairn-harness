@@ -120,7 +120,8 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
   it("品牌橙仍留在品牌位（主按钮发送键、品牌图标）", () => {
     // 2026-10-28 第 735 页：当前会话的 2px 橙条已撤（暗色下像警示轨）；品牌橙不再用于侧栏选中态。
     expect(block(".send-btn {")).toContain("hsl(var(--accent-brand))");
-    expect(block(".empty-greet-mark {")).toContain("hsl(var(--accent-brand))");
+    const homeMark = readFileSync(fileURLToPath(new URL("../src/renderer/components/new-session-home.css", import.meta.url)), "utf8");
+    expect(homeMark).toMatch(/\.new-session-home-mark\s*{[^}]*color:\s*hsl\(var\(--accent-brand\)\)/s);
     expect(CSS).not.toMatch(/\.session\.active::before\s*\{/);
   });
 });

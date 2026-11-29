@@ -5,9 +5,12 @@ import { readAppSurface } from "./helpers/app-surface";
 const src = readAppSurface();
 
 describe("AppToolbar 重命名原始标题", () => {
-  it("renameOriginalTitle useMemo 与两处共用", () => {
+  it("绑定会话的原始标题只算一次，Enter/blur 共用同一提交 helper", () => {
     expect(src).toContain("const renameOriginalTitle = barRenaming === null ? \"\" : sessions.find((s) => s.id === barRenaming.id)?.title ?? \"\";");
-    expect(src).toContain("if (v !== \"\" && v !== renameOriginalTitle) void renameSessionById(barRenaming.id, v);");
+    expect(src.match(/commitHeaderRename\(\{/g)?.length).toBe(2);
+    expect(src.match(/id: barRenaming\.id/g)?.length).toBe(2);
+    expect(src.match(/originalTitle: renameOriginalTitle/g)?.length).toBe(2);
+    expect(src.match(/onRename: renameSessionById/g)?.length).toBe(2);
     expect(src).not.toContain("const original = sessions.find((s) => s.id === barRenaming.id)?.title ?? \"\";");
   });
 });

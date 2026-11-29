@@ -3,7 +3,8 @@
 // 改动文件去重计数。
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "../../../src/events";
-import { changedFileCount, projectPlans, projectWorkers, workerCardAction } from "../src/renderer/components/panes";
+import { changedFileCount, projectWorkers, workerCardAction } from "../src/renderer/components/panes";
+import { projectPlans } from "../src/renderer/derived/context-data";
 
 const ev = (e: unknown) => e as AgentEvent;
 

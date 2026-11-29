@@ -2,7 +2,7 @@
 //
 // 浏览器窗格不是 DOM：它是一张 WebContentsView，永远画在渲染层之上——z-index 再高也盖不过它。
 // 因此**任何要出现在它上面的渲染层浮层**都得先让原生视图收成零矩形：命令面板、模态面、
-// 拖放蒙层、标题栏下拉菜单（它们从 38px 的工具栏往下伸进窗格区）。
+// 拖放蒙层、标题栏下拉菜单（它们从 52px 的会话头往下伸进窗格区）。
 //
 // 判据收在这里，不让每个浮层各写一遍「我要遮住原生视图」：持有者用计数而不是布尔，
 // 因为浮层会叠着开（命令面板里点开会话日志、设置页里开自定义模型表单），最后一个持有者
@@ -51,5 +51,5 @@ export function useNativeViewOcclusion(active: boolean): void {
 
 /** 视图宿主用：渲染期读到与 store 一致的值（不在渲染期改状态）。 */
 export function useNativeViewHidden(): boolean {
-  return useSyncExternalStore((listener) => subscribeNativeViewHidden(listener), nativeViewHidden);
+  return useSyncExternalStore((listener) => subscribeNativeViewHidden(listener), nativeViewHidden, () => false);
 }

@@ -117,9 +117,11 @@ describe("窗口工作区的上报 → 读因果", () => {
     await expect(windowWorkspaceApplied()).resolves.toBeUndefined();
   });
 
-  it("空屏三查先等上报落定（再读目录 / package.json，否则读到上一个项目）", () => {
+  it("P1 空屏不再读取 git/目录/package.json，也不再缓存旧建议数据", () => {
     expect(app).toContain("const promise = same !== null ? same.promise : window.agent.setWorkspaceContext(workspace ?? \"\");");
-    expect(app).toMatch(/await windowWorkspaceApplied\(\);[\s\S]{0,160}?workspaceListDir\(""\)[\s\S]{0,120}?workspaceReadText\("package\.json"\)/);
+    expect(app).not.toContain("gitStatus(ws)");
+    expect(app).not.toContain('workspaceReadText("package.json")');
+    expect(app).not.toContain("emptyData");
   });
 
   it("同一目标的并发上报并成一次；过期的那次不再当用户错误弹（也不清上下文）", () => {

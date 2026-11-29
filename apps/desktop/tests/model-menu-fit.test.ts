@@ -4,22 +4,25 @@
 // top≈11px —— 第一行「deepseek-chat」被窗口上沿切掉。修法是按触发条位置算可用高度，
 // 超出部分在菜单内滚动；这里钉住算法与接线。
 import { describe, expect, it } from "vitest";
-import { modelMenuLeft, modelMenuMaxHeight, modelMenuWidth, MODEL_MENU_WIDTH } from "../src/renderer/components/ModelPicker";
-import { readAppSurface, readRendererFile } from "./helpers/app-surface";
+import { modelMenuLeft, modelMenuMaxHeight, MODEL_MENU_WIDTH } from "../src/renderer/components/ModelPicker";
+import { readRendererFile } from "./helpers/app-surface";
+
+const HEADER_HEIGHT = 52;
 
 describe("模型菜单高度", () => {
-  it("按触发条上沿留出标题栏：420 → 376（空屏实测）", () => {
-    expect(modelMenuMaxHeight(420)).toBe(376);
+  it("按 CSS 会话头事实源留出 52px 与 6px 间隙：420 → 362", () => {
+    expect(modelMenuMaxHeight(420, HEADER_HEIGHT)).toBe(362);
   });
 
   it("上限 560，不能用最小高度突破真实可用空间", () => {
-    expect(modelMenuMaxHeight(900)).toBe(560);
-    expect(modelMenuMaxHeight(100)).toBe(56);
-    expect(modelMenuMaxHeight(0)).toBe(0);
+    expect(modelMenuMaxHeight(900, HEADER_HEIGHT)).toBe(560);
+    expect(modelMenuMaxHeight(100, HEADER_HEIGHT)).toBe(42);
+    expect(modelMenuMaxHeight(0, HEADER_HEIGHT)).toBe(0);
+    expect(modelMenuMaxHeight(420, 68)).toBe(346);
   });
 
   it("窗口右沿的触发条：菜单向左让位，右半不再被窗口切掉", () => {
-    // 产品最小宽度 880：输入框右侧的触发条 left≈760，400px 的菜单会越出右沿。
+    // 产品最小宽度 880：输入框右侧的触发条 left≈760，344px 的菜单会越出 224px。
     expect(modelMenuLeft(760, 880)).toBe(880 - 12 - MODEL_MENU_WIDTH);
     // 1440 宽且右边有空间：保持左对齐，不被无谓地推开。
     expect(modelMenuLeft(1000, 1440)).toBe(1000);
@@ -38,28 +41,19 @@ describe("模型菜单高度", () => {
     }
   });
 
-  it("窄裁剪祖先：菜单宽度随容器收窄，不按 100vw 撑出主区", () => {
-    expect(modelMenuWidth(1440)).toBe(400);
-    expect(modelMenuWidth(300)).toBe(276);
-    expect(modelMenuWidth(24)).toBe(0);
-  });
-
   it("接线：打开时测量可用空间，列表独立滚动，底部控制区可见", () => {
-    const picker = readAppSurface();
-    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight)");
+    const picker = readRendererFile("components/ModelPicker.tsx");
+    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight, currentSessionHeaderHeight())");
+    expect(picker).toContain('getPropertyValue("--session-header-height")');
     // 右沿按最近的裁剪祖先算（右侧窗格打开时主区比窗口窄），不能只看 window.innerWidth。
     expect(picker).toContain("modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left)");
-    expect(picker).toContain("setMenuWidth(modelMenuWidth(bounds.right - bounds.left));");
-    expect(picker).toContain("availableWidth={menuWidth}");
     expect(picker).toContain("getComputedStyle(el).overflowX");
-    expect(picker).toContain("maxHeight: props.maxHeight");
-    expect(picker).toContain("minWidth: Math.min(320, props.availableWidth)");
-    expect(picker).toContain("maxWidth: Math.min(400, props.availableWidth)");
-    expect(readRendererFile("components/ModelPicker.tsx")).not.toContain('import "./model-menu.css"');
-    expect(readRendererFile("components/ModelMenu.tsx")).toContain('import "./model-menu.css"');
+    // 2026-11-29 迁移：菜单最大高改为 menuMax 状态（layout.maxHeight 经 setState 下传）。
+    expect(picker).toContain("setMenuMax(layout.maxHeight)");
+    expect(picker).toContain("maxHeight={menuMax}");
     const css = readRendererFile("components/model-menu.css");
-    // 模型菜单重做后走 320–400 的 fit-content 宽；JS 侧 MODEL_MENU_WIDTH
-    // 只做右沿夹取的保守假设——夹取只会把菜单往左推，不会越出窗口。
+    // 2026-11-04 起 CSS 走 fit-content 宽（320–400 夹取，第 1342 页随 f0db1f8a 现真值迁移）；
+    // JS 侧只做右沿夹取的保守假设——夹取只会把菜单往左推，不会越出窗口。
     expect(css).toContain("width: fit-content;");
     expect(css).toContain("min-width: min(320px, calc(100vw - 24px))");
     expect(css).toContain("max-width: min(400px, calc(100vw - 24px))");

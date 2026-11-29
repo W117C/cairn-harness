@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
 import { FolderOpen, FolderPlus, GitBranch, History, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { fillKeys } from "../shortcuts";
 import { scheduleAfterOverlayDismissal } from "./overlay-focus";
 import { repoNameFromUrl } from "../../../../../src/git-url";
@@ -22,6 +22,7 @@ export function AddProjectMenu(props: {
   /** 已在场的项目路径（「最近打开」里对应条目禁用 + 标「已添加」）。 */
   activePaths: readonly string[];
 }): React.JSX.Element {
+  const STR = useStrings();
   const [recent, setRecent] = useState<ProjectRecord[] | null>(null);
   const [recentNote, setRecentNote] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);

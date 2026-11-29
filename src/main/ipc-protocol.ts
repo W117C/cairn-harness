@@ -3,6 +3,7 @@
 // 纯类型面豁免随 Phase 3 版本化撤名，执行路径由 tests/ipc-protocol-version.test.ts 供给）。
 import type { AgentEvent, EventRef, SessionRef, SessionView } from "../events";
 import type { PermissionMode } from "../permissions";
+import type { SessionSurfaceMode } from "../surface-mode";
 import type { ToolName } from "../tools/base";
 import type { SandboxStatus } from "./sandbox";
 import type { AppSettings } from "./settings";
@@ -178,7 +179,8 @@ export type { SearchProvider } from "../tools/web-search";
  *  v80 = IM 通道（飞书 / 邮件 / 企业微信 / 微信）的连接、审批与消息后端面。
  *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
  *  v82 = imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）；
- *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）。
+ *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）；
+ *        会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
  *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。 */
 export const IPC_PROTOCOL_VERSION = 83;
 
@@ -597,6 +599,8 @@ export interface SessionInfoPayload {
   model?: string;
   /** 会话级思考档。缺席 = 跟随全局/会话缺省（v35 持久化）。 */
   thinking?: string;
+  /** 会话表面模式（v82）。缺席/非法存储值 = Code。 */
+  surfaceMode?: SessionSurfaceMode;
   /** 审计 sidecar 字段；缺席 = 未记录，不能补成 epoch/0。 */
   viewedAt?: string;
   archivedAt?: string;
@@ -790,10 +794,10 @@ export interface AgentApi {
   searchSettingsTest(input?: SearchSettingsInput): Promise<SearchSettingsTestResult>;
   // ---- M1e：会话列表（JSONL 即会话）----
   listSessions(): Promise<SessionInfoPayload[]>;
-  /** v35：会话级模型/思考档落 sidecar（null = 清除、回到跟随全局）。 */
+  /** v35/v82：会话级模型/思考档/表面模式落 sidecar（null = 清除、回到缺省）。 */
   sessionPrefsSet(
     sessionId: string,
-    prefs: { model?: string | null; thinking?: string | null },
+    prefs: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null },
     workspace?: string,
   ): Promise<{ ok: boolean; error?: string }>;
   /** v14：跨全部已登记工作区的用量账本（只读；按会话日志投影，不触发 openSession）。 */

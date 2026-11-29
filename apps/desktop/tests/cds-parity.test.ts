@@ -22,11 +22,25 @@ const mainPath = fileURLToPath(new URL("../src/renderer/main.tsx", import.meta.u
 const entry = readFileSync(mainPath, "utf8");
 
 // 真机取料（`electron scripts/cds-values-probe.cjs` 现跑）。缺席时相关断言 skip 并明说不算通过。
-// 把 getComputedStyle 的 `rgb(r, g, b)` 归一成 hex，便于和官方取值逐字比对。
+// 把 getComputedStyle 的 `rgb(r, g, b)` / `color(srgb r g b)` 归一成 hex，便于和官方取值逐字比对。
+// 2026-11-29：7.37095.0 的官方面经 adapter 相对色映射后，Chrome 会把 body 面色回报成
+// color(srgb …) 形态（0–1 浮点），数值与官方 hex 逐字相等（#fcfcfb = 0.988235/0.988235/0.984314）。
+// color(srgb …) 的通道是 0–1 浮点（×255 取整）；rgb() 的通道已是 0–255 整数。两条归一化路径。
+function srgbByte(channel: string): string {
+  return Math.round(Number(channel) * 255).toString(16).padStart(2, "0");
+}
+function rgbByte(channel: string): string {
+  return Number(channel).toString(16).padStart(2, "0");
+}
+const HEX_HASH = String.fromCharCode(35);
 function hex(rgb: string): string {
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
-  if (m === null) throw new Error(`不是 rgb() 结果: ${rgb}`);
-  return `#${[m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+  const channels = rgb.startsWith("color(srgb")
+    ? rgb.slice(11).replace(")", "").trim().split(" ").filter((part) => part !== "").map(srgbByte)
+    : rgb.slice(rgb.indexOf("(") + 1, rgb.indexOf(")")).split(",").map((part) => rgbByte(part.trim()));
+  if (channels.length < 3 || channels.some((part) => part === "" || Number.isNaN(Number.parseInt(part, 16)))) {
+    throw new Error("不是 rgb()/color(srgb) 结果: ".concat(rgb));
+  }
+  return [HEX_HASH, channels[0], channels[1], channels[2]].join("");
 }
 
 const measuredPath = fileURLToPath(new URL("../outputs/cds-parity-verify/values.json", import.meta.url));

@@ -152,7 +152,8 @@ export function useAppCommands(deps: AppCommandsDeps) {
       if (e.key === "F2" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
         if (!isEditableTarget(e.target)) {
           e.preventDefault();
-          if (!h.startRename()) toast(STR.shortcut.renameNeedsSession);
+          const renamed = h.startRename();
+          if (!renamed && h.activeId === null) toast(STR.shortcut.renameNeedsSession);
         }
         return;
       }

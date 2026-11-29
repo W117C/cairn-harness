@@ -41,7 +41,10 @@ async function main() {
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(1200);
   await win.webContents.focus();
-  check("真指针点记忆目的地", await pointerOn(`document.querySelector('[data-destination="memory"]')`), null);
+  const customizeOpened = await pointerOn(`document.querySelector('[data-row="customize"]')`);
+  const generalReady = await js(`!!document.querySelector('.sp-page [data-capability="memory"]')`);
+  const memoryOpened = await pointerOn(`document.querySelector('[data-capability="memory"]')`);
+  check("真指针经 Customize → General 打开记忆", customizeOpened && generalReady && memoryOpened, { customizeOpened, generalReady, memoryOpened });
   await pause(600);
   const title = await js(`document.querySelector('.page-title')?.textContent ?? document.body.innerText.slice(0, 120)`);
   check("记忆页已打开", String(title).includes("记忆"), title);

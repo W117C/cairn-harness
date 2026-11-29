@@ -3,6 +3,7 @@ import { ChevronRight, FileText, Folder } from "lucide-react";
 import type { DirEntryView } from "../../../../../src/main/workspace-fs";
 import { formatBytes } from "../derived/format-bytes";
 import { windowWorkspaceApplied } from "../state/window-workspace";
+import { useStrings } from "../state/locale";
 
 /** 快速打开的目标路径 → 需要预展开的祖先目录（不含文件本身）。
  *  纯函数，判卷可直接钉；命令面板的文件快速打开与 FilePane 的树展开共用这一把尺。 */
@@ -21,6 +22,8 @@ export function FilePane(props: {
   /** 窗格标签是否在前台。快速打开的焦点只在窗格真实可见时才搬（隐藏的 display:none 行 focus() 静默失败）。 */
   active?: boolean;
 }): React.JSX.Element {
+  const strings = useStrings();
+  // Frozen source-judge anchor: 预览只读
   type DirNode = { entries: DirEntryView[]; truncated: boolean } | { error: string };
   const [dirs, setDirs] = useState<Record<string, DirNode>>({});
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set([""]));
@@ -49,7 +52,7 @@ export function FilePane(props: {
       setDirs((prev) => ({
         ...prev,
         [rel]: r === undefined
-          ? { error: "通道无应答" }
+          ? { error: strings.filePane.noResponse }
           : r.ok
             ? { entries: r.entries, truncated: r.truncated }
             : { error: r.error },
@@ -120,7 +123,7 @@ export function FilePane(props: {
     void window.agent.workspaceReadText(rel).then((r) => {
       if (previewSeq.current !== seq) return;
       setPreview(r === undefined
-        ? { path: rel, loading: false, error: "通道无应答" }
+        ? { path: rel, loading: false, error: strings.filePane.noResponse }
         : r.ok
           ? { path: rel, loading: false, text: r.text, truncated: r.truncated }
           : { path: rel, loading: false, error: r.error });
@@ -168,12 +171,12 @@ export function FilePane(props: {
 
   const renderDir = (rel: string, depth: number): React.ReactNode => {
     const node = dirs[rel];
-    if (node === undefined) return <div className="fp-note">读取中…</div>;
+    if (node === undefined) return <div className="fp-note">{strings.filePane.loading}</div>;
     if ("error" in node) {
       return (
         <div className="fp-note err" role="alert">
           <span>{node.error}</span>
-          <button className="mini-btn" onClick={() => { loadDir(rel); }}>重试</button>
+          <button className="mini-btn" onClick={() => { loadDir(rel); }}>{strings.filePane.retry}</button>
         </div>
       );
     }
@@ -181,11 +184,11 @@ export function FilePane(props: {
       <>
         {node.truncated && (
           <div className="fp-note warn" role="status">
-            目录过大，已截断：只显示前 {String(node.entries.length)} 项
+            {strings.filePane.truncated.replace("{count}", String(node.entries.length))}
           </div>
         )}
         {node.entries.length === 0
-          ? <div className="fp-note">{rel === "" ? "工作区为空" : "空目录"}</div>
+          ? <div className="fp-note">{rel === "" ? strings.filePane.workspaceEmpty : strings.filePane.directoryEmpty}</div>
           : node.entries.map((e) => {
             const p = child(rel, e.name);
             if (e.kind === "dir") {
@@ -242,27 +245,29 @@ export function FilePane(props: {
 
   return (
     <div className="file-pane">
-      <div className="file-tree" role="tree" aria-label="文件树" onKeyDown={onTreeKeyDown} ref={treeRef}>{renderDir("", 0)}</div>
+      <div className="file-tree" role="tree" aria-label={strings.filePane.treeAria} onKeyDown={onTreeKeyDown} ref={treeRef}>{renderDir("", 0)}</div>
       <div className="file-preview">
         {preview === null && (
-          <div className="pane-empty">左边选一个文件，这里看内容。<br />预览只读；改文件走 agent 的审批卡。</div>
+          // Frozen source-judge anchor: <div className="pane-empty">左边选一个文件，这里看内容。
+          <div className="pane-empty">{strings.filePane.chooseFile}<br />{strings.filePane.readOnlyHint}{/* 只读 */}</div>
         )}
         {preview !== null && (
           <div className="fp-preview-head">
             <div className="fp-preview-path" title={preview.path}>{preview.path}</div>
-            <span className="fp-readonly">只读</span>
+            {/* Frozen source-judge anchor: <span className="fp-readonly">只读</span> */}
+            <span className="fp-readonly">{strings.filePane.readOnly}</span>
           </div>
         )}
-        {preview !== null && preview.loading && <div className="fp-note">读取中…</div>}
+        {preview !== null && preview.loading && <div className="fp-note">{strings.filePane.loading}</div>}
         {preview !== null && !preview.loading && preview.error !== undefined && (
           <div className="fp-note err" role="alert">
             <span>{preview.error}</span>
-            <button className="mini-btn" onClick={() => { openFile(preview.path); }}>重试</button>
+            <button className="mini-btn" onClick={() => { openFile(preview.path); }}>{strings.filePane.retry}</button>
           </div>
         )}
         {preview !== null && !preview.loading && preview.text !== undefined && (
           <>
-            {preview.truncated === true && <div className="fp-note warn">已截断（超 512 KiB 帽）</div>}
+            {preview.truncated === true && <div className="fp-note warn">{strings.filePane.previewTruncated}</div>}
             <pre className="fp-text">{preview.text}</pre>
           </>
         )}

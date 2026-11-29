@@ -80,6 +80,19 @@ describe("WorkStatusPill（截图右上角）", () => {
     expect((h.match(/lucide-circle"/g) ?? []).length).toBe(1);
   });
 
+  it("embedded 详情保留进程、清单与运行读数，不嵌套 pill", () => {
+    const h = renderToStaticMarkup(
+      <WorkStatusPill embedded running phaseLabel="执行工具" elapsedSec={12} steps={3} todos={todos} />,
+    );
+    expect(h).toContain('data-work-status-details="true"');
+    expect(h).toContain(STR.work.process);
+    expect(h).toContain("2/3");
+    expect(h).toContain("方案自治");
+    expect(h).toContain(`运行 12s · 3 ${STR.work.stepsUnit}`);
+    expect(h).not.toContain("tb-workpill");
+    expect(h).not.toContain('role="region"');
+  });
+
   it("不在运行且无清单 ⇒ 整个 pill 不摆", () => {
     const h = renderToStaticMarkup(
       <WorkStatusPill running={false} phaseLabel="" elapsedSec={0} steps={0} todos={null} />,

@@ -5,7 +5,7 @@
 // 头部只在「异常 / 等待恢复」时在场——正常排队时输入框那句「继续输入以排队后续修改」就是状态说明。
 import { useEffect, useRef, useState } from "react";
 import type { QueuedSend } from "../send-queue";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { ArrowUp, ChevronDown, ChevronUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 
 const basenameOf = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
@@ -67,6 +67,8 @@ export function SendQueueStrip(props: {
     if (target !== null) target.focus();
     else props.onFocusFallback?.();
   }, [editingId, props.onFocusFallback]);
+  // useStrings 必须在提前 return 之前调用（React 钩子序；探针抓过 #310 渲染崩溃）。
+  const strings = useStrings();
   if (props.items.length === 0 && !props.saving && !props.saveFailed) return null;
   const commit = (id: number): void => {
     if (props.disabled) return;
@@ -86,33 +88,33 @@ export function SendQueueStrip(props: {
   // 头部只在异常/等待恢复时在场；正常排队（运行中）不摆——placeholder 已说明状态。
   const showHeader = props.saving === true || props.saveFailed === true || !props.running;
   const stateLabel = props.saving
-    ? "正在保存队列…"
+    ? strings.composer.queueSaving
     : props.saveFailed
-      ? "更改尚未保存"
+      ? strings.composer.queueUnsaved
       : props.disabled
-        ? "会话未读取完成，队列暂不可修改"
+        ? strings.composer.queueUnreadable
         : props.running
-          ? "本轮结束后自动发送"
-          : "等待恢复发送";
+          ? strings.composer.queueAuto
+          : strings.composer.queueWaiting;
   return (
     <div
       className="queue-strip"
       data-cds="ChatComposerQueuedMessages"
       role="list"
-      aria-label="待发送队列"
+      aria-label={strings.composer.pendingQueueAria}
       {...(props.disabled || props.saving === true || props.saveFailed === true ? { title: stateLabel } : {})}
     >
       {showHeader && (
         <span className="queue-head">
-          <span className="queue-title">待发送</span>
+          <span className="queue-title">{strings.composer.queueHeadLabel}</span>
           <span className="queue-state">{stateLabel}</span>
           {(props.saving || props.saveFailed) && <span className="sr-only" role="status">{stateLabel}</span>}
           {props.saveFailed && props.onRetrySave !== undefined && (
-            <button className="btn-ghost queue-retry" disabled={props.disabled} onClick={props.onRetrySave}>重试保存</button>
+            <button className="btn-ghost queue-retry" disabled={props.disabled} onClick={props.onRetrySave}>{strings.composer.queueRetrySave}</button>
           )}
           {!props.running && props.onResume !== undefined && (
-            <button className="btn-ghost queue-resume" aria-label="继续发送队列" disabled={props.disabled} onClick={props.onResume}>
-              继续发送
+            <button className="btn-ghost queue-resume" aria-label={strings.composer.queueResumeAria} disabled={props.disabled} onClick={props.onResume}>
+              {strings.composer.queueResume}
             </button>
           )}
         </span>
@@ -134,7 +136,7 @@ export function SendQueueStrip(props: {
               <input
                 className="q-edit"
                 data-esc-owns="true"
-                aria-label={`编辑排队消息：${item.text}`}
+                aria-label={strings.composer.queueEditInputAria.replace("{text}", item.text)}
                 value={draft}
                 disabled={props.disabled}
                 autoFocus
@@ -161,7 +163,7 @@ export function SendQueueStrip(props: {
               <span
                 className="q-sub"
                 title={names.join("\n")}
-              >{names.length === 1 ? names[0] : `${names[0]} 等 ${String(names.length)} 个文件`}</span>
+              >{names.length === 1 ? names[0] : strings.composer.queueAttachmentsMore.replace("{first}", names[0] ?? "").replace("{n}", String(names.length))}</span>
             )}
           </div>
           <div className="q-actions">
@@ -169,15 +171,15 @@ export function SendQueueStrip(props: {
             <>
               <button
                 className="btn-ghost q-order"
-                aria-label={`上移排队项：${item.text}`}
-                title="上移"
+                aria-label={strings.composer.queueMoveUpAria.replace("{text}", item.text)}
+                title={strings.composer.queueMoveUp}
                 disabled={props.disabled || index === 0}
                 onClick={() => { props.onMove?.(index, -1); }}
               ><ChevronUp size={11} /></button>
               <button
                 className="btn-ghost q-order"
-                aria-label={`下移排队项：${item.text}`}
-                title="下移"
+                aria-label={strings.composer.queueMoveDownAria.replace("{text}", item.text)}
+                title={strings.composer.queueMoveDown}
                 disabled={props.disabled || index === props.items.length - 1}
                 onClick={() => { props.onMove?.(index, 1); }}
               ><ChevronDown size={11} /></button>
@@ -186,8 +188,8 @@ export function SendQueueStrip(props: {
           {props.onEdit !== undefined && editingId !== item.id && (
             <button
               className="btn-ghost q-edit-btn"
-              aria-label={`编辑排队项：${item.text}`}
-              title="编辑这条排队消息"
+              aria-label={strings.composer.queueEditAria.replace("{text}", item.text)}
+              title={strings.composer.queueEditTitle}
               disabled={props.disabled}
               onClick={() => { skipBlurRef.current = false; setDraft(item.text); setEditingId(item.id); }}
             ><Pencil size={12} /></button>
@@ -195,13 +197,13 @@ export function SendQueueStrip(props: {
           <button
             className="q-sendnow"
             disabled={!sendNow || props.disabled === true}
-            aria-label={`立即发送：${item.text}`}
-            title={props.running ? "打断本轮并立即发送这条" : "立即发送这条"}
+            aria-label={strings.composer.queueSendNowAria.replace("{text}", item.text)}
+            title={props.running ? strings.composer.queueSendNowRunning : strings.composer.queueSendNowTitle}
             onClick={() => { props.onInterruptSend(index); }}
-          ><ArrowUp size={12} aria-hidden="true" /><span>{STR.composer.queueSendNow}</span></button>
+          ><ArrowUp size={12} aria-hidden="true" /><span>{strings.composer.queueSendNow}</span></button>
           <button
             className="btn-ghost"
-            aria-label={`移出队列：${item.text}`}
+            aria-label={strings.composer.queueRemoveAria.replace("{text}", item.text)}
             disabled={props.disabled}
             onClick={() => { props.onRemove(index); }}
           ><Trash2 size={12} /></button>

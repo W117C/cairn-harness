@@ -4,54 +4,29 @@
 import type { AppSettings } from "../../../../../../src/main/ipc-protocol";
 import type { TextSizeSetting, UiSizeSetting } from "../../../../../../src/main/settings";
 import { useEffect, useState } from "react";
-import { STR } from "../../strings";
+import { useStrings } from "../../state/locale";
 import { applyRadioNavigation } from "../../radio-nav";
 import { wallpaperUrl } from "../../state/wallpaper";
 import { WallpaperBrowser } from "./WallpaperBrowser";
 import { SettingsSection, SettingsRow } from "../settings-ui";
 import { Switch } from "../Switch";
+import { CapabilityLinks, type CairnCapability } from "../CapabilityLinks";
 
-const THEME_OPTIONS: readonly { id: AppSettings["theme"]; label: string }[] = [
-  { id: "system", label: STR.general.themeSystem },
-  { id: "light", label: STR.general.themeLight },
-  { id: "dark", label: STR.general.themeDark },
-];
-
-/** 字号三档（2026-10-18）。id 与 tokens.css 的 `html[data-text-size=…]` 逐字对应；
- *  预览字「A」的字号随档变化，让用户在点下去之前就看见差别（不靠猜）。 */
-const TEXT_SIZE_OPTIONS: readonly { id: TextSizeSetting; label: string }[] = [
-  { id: "sm", label: STR.general.textSizeSm },
-  { id: "md", label: STR.general.textSizeMd },
-  { id: "lg", label: STR.general.textSizeLg },
-];
-
-/** 组件尺寸五档（2026-10-20 · 双轴变体的尺寸轴，销 G2）。
- *  依据 Claude 实测 data-step="1…5"（step2 = 缺省 = --size-scale 1，step4 = comfortable 密度）。
- *  id 与 tokens.css 的 `html[data-ui-size="…"]` 逐字对应。 */
-/** 玻璃强度三档（2026-11-17 玻璃质感打磨）：连续滑杆改离散三档，模糊半径随档联动
- *  （state/wallpaper.ts 的 glassBlurPx：轻 8 / 中 14 / 重 22）。阈值与 glassBlurPx 逐字对齐。 */
-const GLASS_TIERS: readonly { id: "mild" | "mid" | "strong"; value: number; label: string }[] = [
-  { id: "mild", value: 0.12, label: STR.general.wallpaperGlassMild },
-  { id: "mid", value: 0.25, label: STR.general.wallpaperGlassMid },
-  { id: "strong", value: 0.45, label: STR.general.wallpaperGlassStrong },
-];
 function glassTierOf(glassAlpha: number): "mild" | "mid" | "strong" {
   return glassAlpha <= 0.16 ? "mild" : glassAlpha <= 0.3 ? "mid" : "strong";
 }
-
-const UI_SIZE_OPTIONS: readonly { id: UiSizeSetting; label: string }[] = [
-  { id: "1", label: STR.general.uiSize1 },
-  { id: "2", label: STR.general.uiSize2 },
-  { id: "3", label: STR.general.uiSize3 },
-  { id: "4", label: STR.general.uiSize4 },
-  { id: "5", label: STR.general.uiSize5 },
-];
 
 export function GeneralSection(props: {
   settings: AppSettings;
   /** 当前字号档（App 的 live state——与 settings.textSize 同源，但保存后立刻回灌）。 */
   textSize: TextSizeSetting;
   onSave: (patch: Record<string, unknown>) => void;
+  /** 语言立即写设置并切换共享 runtime；不走 panelPatch 白名单。 */
+  onLocaleChange: (next: AppSettings["locale"]) => void;
+  /** Cairn-only capability hub; production SettingsPanel always supplies the real router. */
+  onOpenCapability?: (capability: CairnCapability) => void;
+  /** Real plugin update count retained on the General capability entry after rail retirement. */
+  pluginUpdateCount?: number;
   /** Ctrl+Tab 走单键直调通道（不入 panelPatch 白名单）。 */
   onCtrlTab: (next: boolean) => void;
   /** 字号档同样走单键直调（不入 panelPatch 白名单；理由同 onCtrlTab）。 */
@@ -84,6 +59,34 @@ export function GeneralSection(props: {
   /** 多显示器（v77）：判卷缝——直接给解析结果（生产走 wallpaperDisplays）。 */
   initialDisplays?: { id: string; source: string; path?: string }[];
 }): React.JSX.Element {
+  const STR = useStrings();
+  // 标签数组必须在 render 内取活动目录，不能在模块求值时冻结成中文。
+  const themeOptions: readonly { id: AppSettings["theme"]; label: string }[] = [
+    { id: "system", label: STR.general.themeSystem },
+    { id: "light", label: STR.general.themeLight },
+    { id: "dark", label: STR.general.themeDark },
+  ];
+  const textSizeOptions: readonly { id: TextSizeSetting; label: string }[] = [
+    { id: "sm", label: STR.general.textSizeSm },
+    { id: "md", label: STR.general.textSizeMd },
+    { id: "lg", label: STR.general.textSizeLg },
+  ];
+  const glassTiers: readonly { id: "mild" | "mid" | "strong"; value: number; label: string }[] = [
+    { id: "mild", value: 0.12, label: STR.general.wallpaperGlassMild },
+    { id: "mid", value: 0.25, label: STR.general.wallpaperGlassMid },
+    { id: "strong", value: 0.45, label: STR.general.wallpaperGlassStrong },
+  ];
+  const uiSizeOptions: readonly { id: UiSizeSetting; label: string }[] = [
+    { id: "1", label: STR.general.uiSize1 },
+    { id: "2", label: STR.general.uiSize2 },
+    { id: "3", label: STR.general.uiSize3 },
+    { id: "4", label: STR.general.uiSize4 },
+    { id: "5", label: STR.general.uiSize5 },
+  ];
+  const localeOptions: readonly { id: AppSettings["locale"]; label: string }[] = [
+    { id: "zh-CN", label: STR.general.languageChinese },
+    { id: "en-US", label: STR.general.languageEnglish },
+  ];
   const [browsing, setBrowsing] = useState(false);
   const [displays, setDisplays] = useState<{ id: string; source: string; path?: string }[]>(props.initialDisplays ?? []);
   const [displayNote, setDisplayNote] = useState<string | null>(null);
@@ -117,10 +120,11 @@ export function GeneralSection(props: {
   }, [props.initialDisplays]);
   return (
     <>
+      {props.onOpenCapability !== undefined && <CapabilityLinks onOpenCapability={props.onOpenCapability} {...(props.pluginUpdateCount !== undefined ? { pluginUpdateCount: props.pluginUpdateCount } : {})} />}
       <SettingsSection title={STR.general.appearanceTitle}>
         <SettingsRow label={STR.general.theme}>
           <div className="theme-opts" role="radiogroup" aria-label={STR.general.theme}>
-            {THEME_OPTIONS.map((t) => (
+            {themeOptions.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -130,9 +134,9 @@ export function GeneralSection(props: {
                 className={"theme-opt" + (props.settings.theme === t.id ? " on" : "")}
                 onClick={() => props.onSave({ theme: t.id })}
                 onKeyDown={(e) => {
-                  const current = THEME_OPTIONS.findIndex((o) => o.id === props.settings.theme);
-                  applyRadioNavigation(e, current, THEME_OPTIONS.length, (index) => {
-                    const target = THEME_OPTIONS[index];
+                  const current = themeOptions.findIndex((o) => o.id === props.settings.theme);
+                  applyRadioNavigation(e, current, themeOptions.length, (index) => {
+                    const target = themeOptions[index];
                     if (target !== undefined) props.onSave({ theme: target.id });
                   });
                 }}
@@ -145,7 +149,7 @@ export function GeneralSection(props: {
         </SettingsRow>
         <SettingsRow label={STR.general.textSize}>
           <div className="theme-opts" role="radiogroup" aria-label={STR.general.textSize}>
-            {TEXT_SIZE_OPTIONS.map((t) => (
+            {textSizeOptions.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -155,9 +159,9 @@ export function GeneralSection(props: {
                 className={"theme-opt" + (props.textSize === t.id ? " on" : "")}
                 onClick={() => props.onTextSize(t.id)}
                 onKeyDown={(e) => {
-                  const current = TEXT_SIZE_OPTIONS.findIndex((o) => o.id === props.textSize);
-                  applyRadioNavigation(e, current, TEXT_SIZE_OPTIONS.length, (index) => {
-                    const target = TEXT_SIZE_OPTIONS[index];
+                  const current = textSizeOptions.findIndex((o) => o.id === props.textSize);
+                  applyRadioNavigation(e, current, textSizeOptions.length, (index) => {
+                    const target = textSizeOptions[index];
                     if (target !== undefined) props.onTextSize(target.id);
                   });
                 }}
@@ -170,7 +174,7 @@ export function GeneralSection(props: {
         </SettingsRow>
         <SettingsRow label={STR.general.uiSize}>
           <div className="theme-opts" role="radiogroup" aria-label={STR.general.uiSize}>
-            {UI_SIZE_OPTIONS.map((t) => (
+            {uiSizeOptions.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -180,9 +184,9 @@ export function GeneralSection(props: {
                 className={"theme-opt" + (props.uiSize === t.id ? " on" : "")}
                 onClick={() => props.onUiSize(t.id)}
                 onKeyDown={(e) => {
-                  const current = UI_SIZE_OPTIONS.findIndex((o) => o.id === props.uiSize);
-                  applyRadioNavigation(e, current, UI_SIZE_OPTIONS.length, (index) => {
-                    const target = UI_SIZE_OPTIONS[index];
+                  const current = uiSizeOptions.findIndex((o) => o.id === props.uiSize);
+                  applyRadioNavigation(e, current, uiSizeOptions.length, (index) => {
+                    const target = uiSizeOptions[index];
                     if (target !== undefined) props.onUiSize(target.id);
                   });
                 }}
@@ -584,7 +588,7 @@ export function GeneralSection(props: {
                   <div className="cw-slider cw-glass-tier-row">
                     <span>{STR.general.wallpaperGlass}</span>
                     <div className="cw-glass-tiers" role="group" aria-label={STR.general.wallpaperGlass} data-glass-tiers="true">
-                      {GLASS_TIERS.map((t) => (
+                      {glassTiers.map((t) => (
                         <button
                           key={t.id}
                           type="button"
@@ -607,8 +611,30 @@ export function GeneralSection(props: {
       <SettingsSection title={STR.general.habitTitle}>
         {/* 次级说明不再复述控件已经说的话：语言值就摆在右侧（只有一项），
             快捷键表里另有「⌘⇧] / ⌘⇧[」一行，这里再写一遍是同一屏的第二处。 */}
-        <SettingsRow label={STR.general.locale}>
-          <span className="ss-static">{STR.general.localeValue}</span>
+        <SettingsRow label={STR.general.language}>
+          <div className="theme-opts" role="radiogroup" aria-label={STR.general.language}>
+            {localeOptions.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-label={option.label}
+                aria-checked={props.settings.locale === option.id}
+                tabIndex={props.settings.locale === option.id ? 0 : -1}
+                className={"theme-opt" + (props.settings.locale === option.id ? " on" : "")}
+                onClick={() => props.onLocaleChange(option.id)}
+                onKeyDown={(e) => {
+                  const current = localeOptions.findIndex((candidate) => candidate.id === props.settings.locale);
+                  applyRadioNavigation(e, current, localeOptions.length, (index) => {
+                    const target = localeOptions[index];
+                    if (target !== undefined) props.onLocaleChange(target.id);
+                  });
+                }}
+              >
+                <span>{option.label}</span>
+              </button>
+            ))}
+          </div>
         </SettingsRow>
         <SettingsRow label={STR.general.notify} desc={STR.general.notifyDesc}>
           <Switch

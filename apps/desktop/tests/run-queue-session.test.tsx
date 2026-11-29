@@ -28,6 +28,7 @@ function harness(sessionId: string | null = "current") {
     lastDeltaAt: ref(new Map()), runGen: ref(new Map()), runStartBySession: ref(new Map()),
     force: vi.fn(), thinkingBySession: ref(new Map([[runKey("/workspace", "current"), "high"]])), pendingThinking: "medium",
     modeRef: ref("default"), selections: ref(new Map([[runKey("/workspace", "current"), "chosen-model"]])),
+    surfaceModeBySession: ref(new Map<string, "claude" | "code">()), pendingSurfaceMode: "code" as "claude" | "code",
     activeId: sessionId, activeIdRef: ref(sessionId), editCtxRef: ref(null), setEditCtx: vi.fn(),
     askById: ref(new Map()), setLastNotice: vi.fn(), queueSeq: ref(0), setPendingSend: vi.fn(),
     activeWorkspace: "/workspace", setActiveWorkspace: vi.fn(), activate: vi.fn(),
@@ -42,6 +43,93 @@ function harness(sessionId: string | null = "current") {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("surface mode at real dispatch", () => {
+  it("clamps a Claude full-access request to read-only", async () => {
+    const { actions, agent, deps } = harness();
+    deps.modeRef.current = "full-access";
+    deps.surfaceModeBySession.current.set(runKey("/workspace", "current"), "claude");
+    await actions.send("inspect only");
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "current", mode: "read-only" }));
+  });
+
+  it("preserves a Code full-access request", async () => {
+    const { actions, agent, deps } = harness();
+    deps.modeRef.current = "full-access";
+    deps.surfaceModeBySession.current.set(runKey("/workspace", "current"), "code");
+    await actions.send("make the change");
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "current", mode: "full-access" }));
+  });
+
+  it("uses independent modes for the same session id in different workspaces", async () => {
+    const { actions, agent, deps } = harness("same");
+    deps.modeRef.current = "auto";
+    deps.surfaceModeBySession.current.set(runKey("/a", "same"), "claude");
+    deps.surfaceModeBySession.current.set(runKey("/b", "same"), "code");
+    await actions.sendTo("same", "/a", "read A");
+    await actions.sendTo("same", "/b", "edit B");
+    expect(agent.run.mock.calls.map(([request]) => (request as { mode: string; workspace: string }))).toMatchObject([
+      { mode: "read-only", workspace: "/a" }, { mode: "auto", workspace: "/b" },
+    ]);
+  });
+
+  it("re-reads the surface map for every message in one queue drain", async () => {
+    const { actions, agent, deps } = harness();
+    const key = runKey("/workspace", "current");
+    deps.modeRef.current = "full-access";
+    deps.surfaceModeBySession.current.set(key, "claude");
+    deps.sendQueue.current.set(key, [queued(1), queued(2)]);
+    agent.run.mockImplementationOnce(async () => {
+      deps.surfaceModeBySession.current.set(key, "code");
+      return { ok: true };
+    });
+    actions.resumeQueue();
+    await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(2));
+    await writesDone(deps);
+    expect(agent.run.mock.calls.map(([request]) => (request as { mode: string }).mode)).toEqual(["read-only", "full-access"]);
+  });
+
+  it("seeds pending Claude on first creation and persists it before the first run", async () => {
+    const { agent, deps, render } = harness(null);
+    deps.activeWorkspace = null;
+    deps.pendingSurfaceMode = "claude";
+    deps.modeRef.current = "full-access";
+    let finishSave!: (value: { ok: boolean }) => void;
+    agent.sessionPrefsSet.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    const sending = render().send("first");
+    await vi.waitFor(() => expect(agent.sessionPrefsSet).toHaveBeenCalledWith("created", { surfaceMode: "claude" }, "/workspace"));
+    expect(agent.run).not.toHaveBeenCalled();
+    finishSave({ ok: true });
+    await sending;
+    const key = runKey("/workspace", "created");
+    expect(deps.surfaceModeBySession.current.get(key)).toBe("claude");
+    expect(agent.sessionPrefsSet).toHaveBeenCalledWith("created", { surfaceMode: "claude" }, "/workspace");
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "created", mode: "read-only" }));
+  });
+
+  it("keeps first-session Claude visible and read-only when its persistence fails", async () => {
+    const { agent, deps, render } = harness(null);
+    deps.activeWorkspace = null;
+    deps.pendingSurfaceMode = "claude";
+    deps.modeRef.current = "full-access";
+    agent.sessionPrefsSet.mockImplementationOnce(async () => ({ ok: false, error: "disk full" }));
+    await render().send("first");
+    expect(deps.surfaceModeBySession.current.get(runKey("/workspace", "created"))).toBe("claude");
+    expect(deps.setLastError).toHaveBeenCalledWith(expect.stringContaining("disk full"), "created", "/workspace");
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "created", mode: "read-only" }));
+  });
+
+  it("does not persist the default Code surface for a first session", async () => {
+    const { agent, deps, render } = harness(null);
+    deps.activeWorkspace = null;
+    deps.pendingSurfaceMode = "code";
+    await render().send("first");
+    const wroteSurfaceMode = agent.sessionPrefsSet.mock.calls.some(([, prefs]) =>
+      typeof prefs === "object" && prefs !== null && "surfaceMode" in prefs);
+    expect(wroteSurfaceMode).toBe(false);
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "created", mode: "default" }));
+  });
+});
 
 describe("send keeps the active conversation", () => {
   it("reports a refused background run instead of claiming it started", async () => {

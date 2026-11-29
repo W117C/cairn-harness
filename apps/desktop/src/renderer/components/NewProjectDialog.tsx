@@ -5,7 +5,8 @@
 import { useRef, useState } from "react";
 import { isCompositionEnter } from "../ime";
 import { Atom, BarChart3, ClipboardList, FolderPlus, LayoutTemplate, X } from "lucide-react";
-import { STR } from "../strings";
+import { STR, type StringCatalog } from "../strings";
+import { useStrings } from "../state/locale";
 import { applyRadioNavigation } from "../radio-nav";
 import { ModalSurface } from "./ModalSurface";
 import { projectNameProblem } from "../../../../../src/main/project-name";
@@ -29,18 +30,18 @@ function templateIcon(id: string): React.JSX.Element {
  *  **规矩不在本文件**：它是文件夹名的规矩，本体在 `src/main/project-name.ts`，与核心建目录那条
  *  路径共用一份（2026-11-18 审计：此前这里只查 `\ /` 与控制字符，`a:b`、65 字符、`.隐藏`、`结尾点`
  *  四档都是「对话框绿、点创建才被核心拒」——实时校验在那些字符上是假的）。这里只把档位翻成 STR 文案。 */
-export function validateProjectName(name: string, existingNames: readonly string[]): string | null {
+export function validateProjectName(name: string, existingNames: readonly string[], catalog: StringCatalog = STR): string | null {
   const problem = projectNameProblem(name);
   if (problem !== null) {
     switch (problem.reason) {
-      case "empty": return STR.newProject.nameEmpty;
-      case "too-long": return STR.newProject.nameTooLong;
-      case "bad-char": return STR.newProject.nameInvalid;
-      case "leading-dot": return STR.newProject.nameLeadingDot;
-      case "trailing-dot": return STR.newProject.nameTrailingDot;
+      case "empty": return catalog.newProject.nameEmpty;
+      case "too-long": return catalog.newProject.nameTooLong;
+      case "bad-char": return catalog.newProject.nameInvalid;
+      case "leading-dot": return catalog.newProject.nameLeadingDot;
+      case "trailing-dot": return catalog.newProject.nameTrailingDot;
     }
   }
-  if (existingNames.includes(name.trim())) return STR.newProject.nameTaken;
+  if (existingNames.includes(name.trim())) return catalog.newProject.nameTaken;
   return null;
 }
 
@@ -53,13 +54,14 @@ export function NewProjectDialog(props: {
   /** 成功后由 App 关窗/刷新/聚焦输入框；reject ⇒ 错误行内 fail-visible。 */
   onCreate: (input: { name: string; templateId: string; parentDir?: string }) => Promise<void>;
 }): React.JSX.Element {
+  const STR = useStrings();
   const [templateId, setTemplateId] = useState(props.templates[0]?.id ?? "");
   const [name, setName] = useState("");
   const [parentDir, setParentDir] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement | null>(null);
-  const nameError = validateProjectName(name, props.existingNames);
+  const nameError = validateProjectName(name, props.existingNames, STR);
   const showNameError = name.trim() !== "" && nameError !== null;
   const previewParent = parentDir ?? STR.newProject.defaultParent;
   const close = () => { if (!busy) props.onClose(); };
@@ -67,7 +69,7 @@ export function NewProjectDialog(props: {
   const submit = () => {
     if (busy) return;
     const trimmed = name.trim();
-    const invalid = validateProjectName(trimmed, props.existingNames);
+    const invalid = validateProjectName(trimmed, props.existingNames, STR);
     if (invalid !== null) { setError(invalid); return; }
     setBusy(true);
     setError(null);

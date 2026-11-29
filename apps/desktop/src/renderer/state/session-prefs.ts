@@ -2,6 +2,8 @@
 // 日志旁的偏好 sidecar 保存 model/thinking；列表带回来后按工作区/会话灌进两张内存表。
 // 纪律：**只在本地还没有该会话选择时灌入**——用户刚点过、尚未落盘成功的选择不能被一次刷新打回旧值。
 import { useEffect, type MutableRefObject } from "react";
+import type { SessionPreferencesPatch } from "../../../../../src/main/session-preferences";
+import { isSessionSurfaceMode, type SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { runKey } from "./session-identity";
 
 export interface SessionPrefsSource {
@@ -9,6 +11,7 @@ export interface SessionPrefsSource {
   workspace?: string;
   model?: string;
   thinking?: string;
+  surfaceMode?: SessionSurfaceMode;
 }
 
 /** 纯回读：只补本地还没有的键（用户当前选择优先）。返回是否有变化。 */
@@ -16,6 +19,7 @@ export function hydrateSessionPrefs(
   sessions: readonly SessionPrefsSource[],
   selections: Map<string, string | null>,
   thinking: Map<string, string>,
+  surfaceModes: Map<string, SessionSurfaceMode>,
 ): boolean {
   let changed = false;
   for (const s of sessions) {
@@ -28,6 +32,10 @@ export function hydrateSessionPrefs(
       thinking.set(key, s.thinking);
       changed = true;
     }
+    if (isSessionSurfaceMode(s.surfaceMode) && !surfaceModes.has(key)) {
+      surfaceModes.set(key, s.surfaceMode);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -36,18 +44,19 @@ export function useSessionPrefsHydration(input: {
   sessions: readonly SessionPrefsSource[];
   selections: MutableRefObject<Map<string, string | null>>;
   thinking: MutableRefObject<Map<string, string>>;
+  surfaceModes: MutableRefObject<Map<string, SessionSurfaceMode>>;
   force: (updater: (n: number) => number) => void;
 }): void {
-  const { sessions, selections, thinking, force } = input;
+  const { sessions, selections, thinking, surfaceModes, force } = input;
   useEffect(() => {
-    if (hydrateSessionPrefs(sessions, selections.current, thinking.current)) force((n) => n + 1);
-  }, [sessions, selections, thinking, force]);
+    if (hydrateSessionPrefs(sessions, selections.current, thinking.current, surfaceModes.current)) force((n) => n + 1);
+  }, [sessions, selections, thinking, surfaceModes, force]);
 }
 
 /** IPC 正常返回也可能拒绝保存；统一转成异常，模型/思考档的现有错误条才能收到拒因。 */
 export async function saveSessionPrefs(
   sessionId: string,
-  prefs: { model?: string | null; thinking?: string | null },
+  prefs: SessionPreferencesPatch,
   workspace?: string,
 ): Promise<void> {
   const result = workspace === undefined ? await window.agent.sessionPrefsSet(sessionId, prefs)

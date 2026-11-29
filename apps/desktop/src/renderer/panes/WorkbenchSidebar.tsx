@@ -13,8 +13,11 @@ import { AccountMenu } from "../components/AccountMenu";
 import { AppRail } from "../components/AppRail";
 import { PageContextSidebar } from "../components/PageContextSidebar";
 import { Sidebar } from "../components/Sidebar";
+import { SurfaceModeControl } from "../components/SurfaceModeControl";
+import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { PageFilterItem } from "../navigation";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from "../state/chrome";
+import { useStrings } from "../state/locale";
 
 export interface WorkbenchSidebarProps {
   destination: AppDestination;
@@ -28,6 +31,10 @@ export interface WorkbenchSidebarProps {
   onFilter: (filter: string) => void;
   onOpenDestination: (destination: AppDestination) => void;
   onSettings: () => void;
+  surfaceMode: SessionSurfaceMode;
+  pendingSurfaceMode: SessionSurfaceMode;
+  selectSurfaceMode: (mode: SessionSurfaceMode) => void;
+  toggleSidebar: () => void;
   /** 底部头像菜单的完整配置（设置/外观/用量/关于）。缺省时只给一个「设置」入口，
    *  让纯导航/单元测试面不必构造整套回调。 */
   account?: AccountMenuProps;
@@ -38,15 +45,27 @@ export interface WorkbenchSidebarProps {
 }
 
 export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Element {
+  const STR = useStrings();
   // 侧栏会话搜索的受控态归单栏宿主：行族的「搜索」行是开关，输入行在会话列内。
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchOpen = searchExpanded || searchQuery.trim() !== "";
+  const isChat = props.destination === "chat";
   const toggleSearch = (): void => {
+    if (!isChat) {
+      setSearchExpanded(true);
+      props.onOpenDestination("chat");
+      return;
+    }
     if (searchOpen && searchQuery.trim() === "") { setSearchExpanded(false); return; }
     setSearchExpanded(true);
   };
-  const isChat = props.destination === "chat";
+  const hideSidebar = (): void => {
+    props.toggleSidebar();
+    window.requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]")?.focus({ preventScroll: true });
+    });
+  };
   // 专注模式整列卸载；收起走 CSS（列保持挂载，收/开有宽度过渡）。
   if (props.focusMode) return <div className="workbench-sidebar" data-destination={props.destination} />;
   return (
@@ -57,6 +76,11 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
         data-dsh-claude-part="sidebar-column"
         style={{ width: props.sidebarWidth }}
       >
+        <SurfaceModeControl
+          mode={props.chatSidebar.activeId === null ? props.pendingSurfaceMode : props.surfaceMode}
+          onModeChange={props.selectSurfaceMode}
+          onToggleSidebar={hideSidebar}
+        />
         <AppRail
           destination={props.destination}
           badges={props.badges}
@@ -83,18 +107,18 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           />
         )}
         {/* 账户入口钉在单栏底部（官方一致；2026-11-03 业主「设置和偏好挪到左边底下」的语义位）。
-            每个目的地 / 收起态都是这一道门——列隐藏时入口随列一起退场（TitleBar ⌘B 展开）。 */}
+            每个目的地 / 收起态都是这一道门——列隐藏时入口随列一起退场（SessionHeader ⌘B 展开）。 */}
         <AccountMenu {...(props.account ?? { onOpenSettings: props.onSettings })} />
         {isChat && (
           <div
             className="side-handle"
             role="separator"
             aria-orientation="vertical"
-            aria-label={`调整侧栏宽度（${SIDEBAR_MIN}–${SIDEBAR_MAX}px）`}
+            aria-label={STR.navigation.resizeAria.replace("{min}", String(SIDEBAR_MIN)).replace("{max}", String(SIDEBAR_MAX))}
             aria-valuemin={SIDEBAR_MIN}
             aria-valuemax={SIDEBAR_MAX}
             aria-valuenow={props.sidebarWidth}
-            title={`拖动调整侧栏宽度；双击回到 ${SIDEBAR_DEFAULT}px`}
+            title={STR.navigation.resizeTitle.replace("{default}", String(SIDEBAR_DEFAULT))}
             tabIndex={0}
             onPointerDown={props.onStartResize}
             onDoubleClick={() => { props.onPersistWidth(SIDEBAR_DEFAULT); }}

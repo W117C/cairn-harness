@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AppDestination, AppPageDestination } from "../app-controls";
-import { APP_DESTINATION_LABEL } from "../navigation";
+import { destinationLabel } from "../navigation";
+import { useStrings } from "../state/locale";
 import { addVisitedDestination } from "../state/destination-pages";
 
 /** 隐藏面的唯一 inert 写法（聊天树与已访问 durable 页共用）。
@@ -19,6 +20,7 @@ interface DestinationWorkspaceProps {
 }
 
 export function DestinationWorkspace(props: DestinationWorkspaceProps): React.JSX.Element {
+  const strings = useStrings();
   const hidden = props.destination !== "chat";
   const [visited, setVisited] = useState<readonly AppPageDestination[]>(
     () => addVisitedDestination([], props.destination),
@@ -49,7 +51,7 @@ export function DestinationWorkspace(props: DestinationWorkspaceProps): React.JS
             className="destination-page"
             data-destination-page={destination}
             data-hidden={pageHidden ? "true" : "false"}
-            aria-label={APP_DESTINATION_LABEL[destination]}
+            aria-label={destinationLabel(destination, strings)}
             aria-hidden={pageHidden ? "true" : undefined}
             {...inertProps}
           >

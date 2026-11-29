@@ -8,6 +8,7 @@ import {
   shouldRetryDelete,
 } from "../src/renderer/state/session-delete";
 import { readRendererFile } from "./helpers/app-surface";
+import { STR } from "../src/renderer/strings";
 
 describe("isRunningDeleteError：只认「还在跑」类错误", () => {
   it("核心原文/英文兜底命中；其他失败不命中", () => {
@@ -79,8 +80,10 @@ describe("接线：确认时带运行态、执行时先停再删", () => {
   it("确认卡按运行态换文案与按钮；确认会带上目标会话", () => {
     const scrims = readRendererFile("panes/ConfirmScrims.tsx");
     expect(scrims).toContain("deleteConfirm.running === true");
-    expect(scrims).toContain("该会话正在运行：确认后会先停止本轮，再删除。");
-    expect(scrims).toContain("停止并删除");
+    expect(scrims).toContain("STR.sessionConfirm.deleteRunningNote");
+    expect(STR.sessionConfirm.deleteRunningNote).toBe("该会话正在运行：确认后会先停止本轮，再删除。");
+    expect(scrims).toContain("STR.sessionConfirm.stopAndDelete");
+    expect(STR.sessionConfirm.stopAndDelete).toBe("停止并删除");
     expect(scrims).toContain("doDeleteSession(target.id, target)");
   });
 });

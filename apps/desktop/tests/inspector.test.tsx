@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
-import { changedFilesOf } from "../src/renderer/components/panes";
+import { changedFilesOf } from "../src/renderer/derived/context-data";
 import { Inspector } from "../src/renderer/components/Inspector";
 import { tabNavigationTarget } from "../src/renderer/radio-nav";
 import { STR } from "../src/renderer/strings";

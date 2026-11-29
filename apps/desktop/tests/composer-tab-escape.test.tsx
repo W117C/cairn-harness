@@ -15,6 +15,7 @@ const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/Compo
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,

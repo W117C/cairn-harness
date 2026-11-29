@@ -478,7 +478,7 @@ button {
   color: var(--text-1);
   font-size: var(--fs-sm);
 }
-.titlebar {
+.preview-header {
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -486,7 +486,7 @@ button {
   border-bottom: 1px solid var(--hairline);
   background: var(--canvas);
 }
-.titlebar .tb-title {
+.preview-header .tb-title {
   position: absolute;
   left: 0;
   right: 0;
@@ -501,14 +501,14 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.titlebar .tb-title {
+.preview-header .tb-title {
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.titlebar .right {
+.preview-header .right {
   margin-left: auto;
   display: flex;
   align-items: center;

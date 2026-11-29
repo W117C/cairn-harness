@@ -12,6 +12,7 @@ import { STR } from "../src/renderer/strings";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,

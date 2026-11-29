@@ -30,6 +30,10 @@ describe("invoke 通道消费面：每个通道至少有一个渲染层调用点
       // window.agent.previewStop(...)），不是渲染层代码。
       ["previewStop", "主进程生成的预览页脚本调用"],
       ["getOnboarding", "首启引导已由用户要求移除；旧 IPC 客户端兼容保留，新界面不得再调用"],
+      // gitStatus（分支 + 未提交计数）：旧空屏的 git/README 面板消费（P1 Task 7 整体退役，
+      // 见 plans/2026-11-25-claude-parity-p1-shell-home.md「删除 QuickStarts/branch/git/package
+      // README IO」）；主进程通道与 CLI 复用面保留，渲染层不再调用。
+      ["gitStatus", "P1 Task 7 退役空屏 git/README 面板；通道兼容保留（主进程与 CLI 侧仍用）"],
     ]);
     const missing = Object.keys(INVOKE_CHANNELS).filter((key) => {
       if (allow.has(key)) return false;

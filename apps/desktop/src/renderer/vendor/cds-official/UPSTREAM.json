@@ -34,8 +34,8 @@
     },
     {
       "file": "component-map.json",
-      "sha256": "d0ccc1b93e69ad6c3be2d074fb8141df7dd98ca2d2911e983b67a9e90a7a5ead",
-      "bytes": 19747,
+      "sha256": "f8cc9050ffc5f3364b88f9fc73b43daa7809ea83fc4a6fa887d68a672e647841",
+      "bytes": 19758,
       "adapted": true,
       "note": "Cairn-specific ledger：每个 data-cds 组件逐条标 ported / no-cairn-counterpart / no-component-css 并写明原因；tests/cds-components.test.ts 校验集合与数量。"
     }

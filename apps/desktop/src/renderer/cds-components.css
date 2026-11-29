@@ -177,35 +177,8 @@ body[data-dsh-claude-style] .md-figure[data-cds="MessageAttachments"] img[data-c
   max-height: 320px;
 }
 
-/* ── Toolbar / Page：工具栏地面的 85% 底 + 12px 毛玻璃 ─────────────────
- * 官方 `[data-cds=Toolbar] > [data-cds-part=toolbar-ground]`：
- *   绝对定位铺满、background = color-mix(page-bg 85%, transparent)、backdrop-filter blur(12px)；
- *   降低透明度/高对比/强制色/打印时回到 100% 且去掉模糊。
- * Cairn 的 `.titlebar` 没有 ground 子元素；用同语义的 ::before 伪元素承载，避免改 DOM。
- * 标记：TitleBar 的 `header.titlebar` 写 data-cds="Toolbar"。
- */
-body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"] {
-  position: relative;
-  isolation: isolate;
-}
-body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  user-select: none;
-  background-color: color-mix(in srgb, hsl(var(--bg-100)) 85%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
-  body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"]::before {
-    background-color: hsl(var(--bg-100));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
+/* P1 SessionHeader 有意不实例化官方 Toolbar 的 translucent ground：
+   主壳使用 session-header.css 的实色 surface-1，几何与模糊由真机探针验证。 */
 
 /* ── 首页问候的字号：本地有意偏离上游转录（2026-11-01 第 870 页）────────
  * 上游皮肤把 hero 标题钉在 44.2px（vendor/dsh-claude-style/hero.css，固定 revision

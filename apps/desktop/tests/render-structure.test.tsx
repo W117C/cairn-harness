@@ -27,6 +27,17 @@ describe("Agent OS shell wiring", () => {
     expect(view).toContain("<AppPageBody");
     expect(view).toContain("renderPage=");
   });
+
+  it("keeps the P1 header, mode, home, and four-row rail while retired shell structures stay absent", () => {
+    const surface = readAppSurface();
+    expect(surface).toContain('data-session-header="true"');
+    expect(surface).toContain('data-surface-mode-control="true"');
+    expect(surface).toContain('data-new-session-home="true"');
+    expect(surface).toContain('data-row="customize"');
+    for (const retired of ["<TitleBar", "tb-center", "<QuickStarts", "<EmptyContext", "launch-branch", "<WallpaperLayer"]) {
+      expect(surface).not.toContain(retired);
+    }
+  });
 });
 
 function model(id: string, provider: string, name: string, tier: string, ctxWindow: number) {

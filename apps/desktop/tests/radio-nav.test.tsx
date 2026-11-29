@@ -93,10 +93,10 @@ describe("applyRadioNavigation（选择 + 焦点）", () => {
 describe("接线：应用内单选组共用同一套契约", () => {
   const count = (src: string, needle: string): number => src.split(needle).length - 1;
 
-  it("设置面四组（主题 / 字号 / 尺寸 / 权限档）都走 helper，且只有选中项可 Tab", () => {
+  it("设置面通用四组与权限档都走 helper，且只有选中项可 Tab", () => {
     const general = readRendererFile("components/settings/GeneralSection.tsx");
-    expect(count(general, "applyRadioNavigation(e, current,")).toBe(3);
-    expect(count(general, "? 0 : -1}")).toBe(3);
+    expect(count(general, "applyRadioNavigation(e, current,")).toBe(4);
+    expect(count(general, "? 0 : -1}")).toBe(4);
     const permissions = readRendererFile("components/settings/PermissionsSection.tsx");
     expect(count(permissions, "applyRadioNavigation(e, selectedIndex,")).toBe(1);
     expect(permissions).toContain("tabIndex={selectablePermissionMode(props.settings.mode) === m.id ? 0 : -1}");

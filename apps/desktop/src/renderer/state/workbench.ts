@@ -5,20 +5,21 @@ import { useProjectActions } from "./projects";
 import { useRunQueue } from "./run-queue";
 import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace";
 import { useSessionPrefsHydration } from "./session-prefs";
+import { useSessionSurfaceMode } from "./session-surface-mode";
 import { useRunReadings } from "./run-readings";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
 import { runKey } from "./session-identity";
 import type { SessionRef, SessionView } from "../../../../../src/events";
 import { useSessionSubscription } from "./session-subscription";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
-// App 根（Claude 蓝本 v1 重建）：外壳（TitleBar + Sidebar + Main）+ 覆盖层（设置页）。
+// App 根（Claude 蓝本 v1 重建）：外壳（SessionHeader + Sidebar + Main）+ 覆盖层（设置页）。
 // 状态编排/事件驱动/运行链全部沿用既有实现（逻辑资产原样搬运）：
 //   · 会话清单同步、竞态守卫（openSeq）、运行集（runningSet）、按会话错误/提示条
 //   · 运行链：send → runOn（drainQueue FIFO）→ 收束续派；v2.17 运行中可沟通（回车入队）
 //   · 审批/澄清/计划三卡（GateSlot ≤1）、反馈/回滚/复制、主题、协议握手。
 // 本文件只换外壳与布局（蓝本 §3.1 应用外壳）；业务语义不动。
 import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,ProjectDiagnosis,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { StreamActions } from "../stream-actions";
 // 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
@@ -53,8 +54,7 @@ import { useSessionList } from "./session-list";
 import { useProviderCatalog } from "./use-provider-catalog";
 import { useSessionNotices } from "./session-notices";
 import { useMessageClipboard } from "./message-clipboard";
-import { useWorkbenchBootstrap } from "./use-workbench-bootstrap";
-
+import { useWorkbenchPreferences } from "./workbench-preferences";
 
 declare global { interface Window { agent: import("../../../../../src/main/ipc-protocol").AgentApi } }
 
@@ -65,12 +65,6 @@ declare const __IPC_PROTOCOL_VERSION__: number;
 /** 文本编辑面（输入框/文本域/可编辑元素）：⌘↑/⌘↓ 在这些地方是文本编辑语义，全局快捷键让路（不劫持）。
  *  2026-10-20 搬进 `command-gate.ts`：它同时管着**菜单路径**要不要让给文本编辑——
  *  两处各写一份判法就会漂（keydown 让了、菜单没让 = 同一个键两种行为）。 */
-
-/** P2-1 空屏建议面（App 装配数据 → quick-starts 纯函数出题；缓存单位=项目路径）。 */
-interface EmptySurface {
-  quickStarts: string[];
-  branch: string | null;
-}
 
 export function useWorkbenchModel() {
   const { sessions, sessionsLoaded, sessionsLoadError, sessionsLoadErrorDetail, sessionsRefreshing, refreshSessions, retrySessions } = useSessionList();
@@ -130,10 +124,7 @@ export function useWorkbenchModel() {
   const outcomes = useRef(new Map<string, "ok" | "failed">());
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [dragOverApp, setDragOverApp] = useState(false);
-  // 空屏（对话未开：无会话且零事件）——建议装配 / 居中枢位布局都以此为准。
-  // P2-1 空屏面：建议与分支数据（按项目路径缓存）/ 项目 chip 弹层。
-  const [emptyData, setEmptyData] = useState<EmptySurface | null>(null);
-  const emptyCache = useRef(new Map<string, EmptySurface>());
+  // 空屏（对话未开：无会话且零事件）——项目选择弹层与居中枢位布局都以此为准。
   const [chipOpen, setChipOpen] = useState(false);
   const [chipQuery, setChipQuery] = useState("");
   const [chipRecent, setChipRecent] = useState<ProjectRecord[] | null>(null);
@@ -183,7 +174,7 @@ export function useWorkbenchModel() {
   const {
     sidebarCollapsed, sidebarWidth, sidebarWidthRef, persistSidebarWidth, startSidebarDrag, toggleSidebar,
     pluginSidebarOpen, pluginSidebarWidth, setPluginSidebarWidthPersist, togglePluginSidebar, closePluginSidebar,
-    themePref, setThemePref, changeTheme, setTextSize, setUiSize,
+    themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize,
     viewMode, setViewMode, viewToast, setViewToast, viewRef, viewToastTimer,
     focusMode, toggleFocusMode,
     inspectorCollapsed, setInspectorCollapsed, inspectorDefault, inspectorRef, inspectorColRef,
@@ -200,12 +191,6 @@ export function useWorkbenchModel() {
     setInjectedText(`/${invoke.replace(/^\/+/, "")} `);
     setInjectedTextSeq((seq) => seq + 1);
   }, []);
-  // M4-4：权限档从 settings 读；send 透传。
-  const [mode, setMode] = useState<PermissionMode>("default");
-  // 排队消息在**派发那一刻**读档位：drainQueue 持有起跑时的 run 闭包，若闭包直接捕获 mode，
-  // 用户在运行中切档后排队消息仍按旧档执行（与「下一条消息起生效」的文案相反）。
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
   // Plan 模式（2026-11-03 业主口径）：是否先出方案由 **agent 自己判断**（系统提示词纪律 2 的
   // 自判面 + propose_plan 工具 + 方案门写禁）。用户不再手动武装——渲染层不再发 planRequired，
   // RunRequest 的字段与主进程的方案门机制保留（协议兼容；CLI/判卷仍可用）。
@@ -213,8 +198,6 @@ export function useWorkbenchModel() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // 会话日志查看器（批 132）：错误条 / 命令面板共用；只存 id，标题在渲染时从 sessions 派生。
   const [logTarget, setLogTarget] = useState<string | null>(null);
-  // §3.6/§7.3.3：Ctrl+Tab 会话循环开关（设置页可关；缺省开）。
-  const [ctrlTabCycle, setCtrlTabCycle] = useState(true);
   const [pendingSend, setPendingSend] = useState(false);
   const showEmpty = activeId === null && events.length === 0 && !pendingSend;
   // M3-5 已停态真值驱动。
@@ -286,8 +269,8 @@ export function useWorkbenchModel() {
   const [skills, setSkills] = useState<readonly SlashSkill[]>([]);
   const findRef = useRef<FindBarHandle | null>(null);
   const stick = useStickyScroll(streamEl);
-  // 第 1112 页：设置首读 + 模板目录从 workbench 拆到 useWorkbenchBootstrap（启动面）。
-  const { templates } = useWorkbenchBootstrap({ setMode, setThemePref, setCtrlTabCycle, setTextSize, setUiSize, setLastError });
+  const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
+  const { activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, surfaceModeBySession } = useSessionSurfaceMode({ activeId, activeWorkspace, setLastError });
   // 快捷键统一收口在下方 hotkeysRef 段（蓝本 §3.6 全表；此处不再各自挂监听）。
 
   // SEMA §3.5/§12：协议版本握手（失配/查询失败 fail-closed）。
@@ -411,7 +394,7 @@ export function useWorkbenchModel() {
     });
   }, [sessions]);
 
-  useEmptySurfaceEffects({ showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessionsRef, composerZoneRef, prevEmptyRect });
+  useEmptySurfaceEffects({ showEmpty, composerZoneRef, prevEmptyRect });
 
   const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
     const activate = useCallback((id: string | null) => {
@@ -781,10 +764,10 @@ export function useWorkbenchModel() {
   // ---- v2.17 运行中可沟通：按会话发送队列 ----
   // 队列语义全在 send-queue.ts（本文件只存表与接线）；表是 Map<sessionId, 队列>，
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
-  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
+  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
   const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
-  useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, force });
+  useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, force });
   // usage 只随事件流变（心跳每秒重渲染也走这里）；usageStats 是头像菜单「用量统计」面板（批 130）。
   const usage = useMemo(() => usageAggregate(events), [events]);
   const usageStats = useMemo(() => usageSummary(events), [events]);
@@ -863,11 +846,12 @@ export function useWorkbenchModel() {
   /** F2 重命名当前会话（2026-10-18）：桌面端肌肉记忆；点会话名也能改，这里补键盘入口。
    *  不劫持输入框里的 F2（用户在写正文时按 F2 不是想改名）。 */
   const startBarRename = useCallback((): boolean => {
+    if (destination !== "chat") return false;
     const sid = activeIdRef.current;
     if (sid === null) return false;
     setBarRenaming({ id: sid, text: findSessionByRef(sessions, sid, activeWorkspaceRef.current ?? undefined)?.title ?? sid });
     return true;
-  }, [sessions]);
+  }, [destination, sessions]);
   // 输入区锁因（2026-10-18 唯一处）：快捷键提示、Composer disabled、占位文案三面共用同一判据，
   // 不再各推各的（真机实证：门未决时占位写成「正在创建会话…」）。理由只在这里排优先级。
   const composerLock = composerLockReason({
@@ -964,8 +948,7 @@ export function useWorkbenchModel() {
   const chipList = (chipRecent ?? []).filter((p) =>
     chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
   );
-  return {
-    protocolMismatch,
+  return { themePref, changeTheme, setMode, mode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
     activeWorkspace,
     projects,
     pickerValue,
@@ -1034,8 +1017,6 @@ export function useWorkbenchModel() {
     setWtDiscard,
     sessionWorktreeOp,
     requestDeleteSession,
-    themePref,
-    changeTheme,
     usageStats,
     startSidebarDrag,
     persistSidebarWidth,
@@ -1056,7 +1037,6 @@ export function useWorkbenchModel() {
     chipRef,
     chipOpen,
     openChipPopover,
-    emptyData,
     chipQuery,
     setChipQuery,
     chipRecent,
@@ -1086,7 +1066,6 @@ export function useWorkbenchModel() {
     unfoldAllTurns,
     foldAllTurns,
     askForActive,
-    setMode,
     setLastNotice,
     pendingClarify,
     pendingPlan,
@@ -1111,7 +1090,6 @@ export function useWorkbenchModel() {
     sendTo,
     skills,
     composerLock,
-    mode,
     permissionGuard,
     stopped,
     usage,
@@ -1187,13 +1165,8 @@ export function useWorkbenchModel() {
     logTarget,
     settingsSection,
     refreshProviderKeys,
-    setThemePref,
-    setTextSize,
-    setUiSize,
-    setCtrlTabCycle,
     dragOverApp,
     newProjectOpen,
-    templates,
     handleCreateFromDialog,
   };
 }

@@ -74,7 +74,7 @@ describe("Sidebar 搜索接线", () => {
     expect(filterMenuSrc).toContain("filterCounts.map");
     expect(sidebarSrc).toContain("changeFilter");
     expect(sidebarSrc).toContain("SESSION_FILTER_KEY");
-    expect(filterMenuSrc).toContain("SESSION_FILTER_NOTE");
+    expect(filterMenuSrc).toContain("STR.filter.note");
     expect(filterMenuSrc).toContain("data-filter={f.id}");
   });
 

@@ -1,9 +1,10 @@
 // 首页工具栏品牌标（2026-11-07 第 1041 页；2026-11-20 ADR 0019 P3 首刀换钉）。
 // 判据钉行为，不钉源码字符串：ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）把侧栏
 // brandline 随头部行下架——品牌标只在标题栏，工作区无会话时中栏恒补一枚，同屏恰好一处。
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderAppToolbar } from "../src/renderer/panes/AppToolbar";
+import { setLocale } from "../src/renderer/state/locale";
 
 type ToolbarDeps = Parameters<typeof renderAppToolbar>[0];
 
@@ -37,11 +38,55 @@ const deps: ToolbarDeps = {
   toggleFocusMode: () => undefined,
 };
 
-describe("首页工具栏中栏的品牌标", () => {
-  it("工作区无会话 ⇒ 中栏恒印一枚品牌标（侧栏不再有 brandline，同屏唯一）", () => {
+afterEach(() => setLocale("zh-CN"));
+
+describe("SessionHeader 首页标题装配", () => {
+  it("工作区无会话 ⇒ 标题由 SessionHeader 单点渲染，AppToolbar 不重复品牌", () => {
     const html = renderToStaticMarkup(<>{renderAppToolbar(deps).toolbarCenter}</>);
-    expect((html.match(/class="tb-brand"/g) ?? []).length).toBe(1);
-    expect(html).toContain(">Cairn</span>");
+    expect(html).toBe("");
+    expect(deps.activeId).toBeNull();
+  });
+
+  it("GoalChip 与工作状态进入同一详情槽，Outline 仍是直接会话工具", () => {
+    const toolbar = renderAppToolbar({
+      ...deps,
+      activeId: "s1",
+      activeWorkspace: "/w",
+      activeProjectLabel: "W",
+      sessionTitle: "修登录",
+      goalTrace: { spec: { objective: "完成登录修复", maxTurns: 8, maxUsd: 0 }, turn: 1, stopped: null, paused: null, at: 3 },
+      running: true,
+      phaseLabel: "执行工具",
+      elapsedSec: 12,
+      runSteps: 3,
+      todos: { total: 2, done: 1, items: [{ text: "复现登录失败", state: "done" }, { text: "修复并验证", state: "pending" }] },
+      outlineTurns: [{ round: 1, text: "定位" }, { round: 2, text: "修复" }],
+    });
+    const aside = renderToStaticMarkup(<>{toolbar.toolbarAside}</>);
+    expect(aside).toContain("完成登录修复");
+    expect(aside).toContain('data-work-status-details="true"');
+    expect(aside).toContain("复现登录失败");
+    expect(aside).toContain("修复并验证");
+    expect(aside).toContain("1/2");
+    const right = renderToStaticMarkup(<>{toolbar.toolbarRight}</>);
+    expect(right).toContain('aria-label="对话目录"');
+    expect(right).not.toContain("tb-workpill");
+    expect(right).not.toContain("goal-chip");
+  });
+
+  it("英文运行时翻译重命名、工作区、目录与演示入口", () => {
+    setLocale("en-US");
+    const base = { ...deps, activeId: "s1", activeWorkspace: "/w", activeProjectLabel: "Workspace", sessionTitle: "Fix login" };
+    const renaming = renderToStaticMarkup(<>{renderAppToolbar({ ...base, barRenaming: { id: "s1", text: "Fix login" } }).toolbarCenter}</>);
+    expect(renaming).toContain('aria-label="Rename session"');
+    const context = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarContext}</>);
+    expect(context).toContain('aria-label="Workspace: Workspace"');
+    const title = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarCenter}</>);
+    expect(title).toContain('title="Fix login · Click or press F2 to rename"');
+    const right = renderToStaticMarkup(<>{renderAppToolbar({ ...base, outlineTurns: [{ round: 1, text: "one" }, { round: 2, text: "two" }], demo: true }).toolbarRight}</>);
+    expect(right).toContain('aria-label="Conversation outline"');
+    expect(right).toContain('title="Conversation outline (jump to any turn)"');
+    expect(right).toContain('aria-label="Demo responses are prerecorded; connect a model to make live requests."');
   });
 
   it("会话内 ⇒ 中栏是会话名，不再印品牌", () => {

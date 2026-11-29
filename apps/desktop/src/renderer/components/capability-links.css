@@ -1,0 +1,79 @@
+.capability-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+  border-top: 1px solid hsl(var(--hairline-strong));
+}
+
+.capability-links-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.capability-links-head h2 {
+  margin: 0;
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-md);
+  font-weight: var(--fw-semibold);
+}
+
+.capability-links-head p {
+  margin: 0;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-sm);
+  line-height: 1.5;
+}
+
+.capability-links-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.capability-link {
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 var(--space-sm);
+  border: 1px solid hsl(var(--hairline-strong));
+  border-radius: var(--radius-sm);
+  color: hsl(var(--text-200));
+  font-size: var(--fs-body-sm);
+  text-align: left;
+  transition: background var(--t-instant), color var(--t-instant), border-color var(--t-instant);
+}
+
+.capability-link:hover {
+  border-color: hsl(var(--text-400));
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
+
+.capability-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capability-link .capability-link-badge {
+  margin-left: auto;
+  flex: none;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: hsl(var(--accent-brand));
+  color: hsl(var(--bg-000));
+  font-size: var(--fs-caption-xs);
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .capability-links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

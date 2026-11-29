@@ -1,0 +1,50 @@
+.surface-mode-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 6px;
+}
+
+.surface-mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  padding: 3px;
+  border: 1px solid hsl(var(--hairline-strong));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
+}
+
+.surface-mode-option,
+.surface-mode-hide {
+  min-width: 0;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm);
+  transition: background var(--t-instant), color var(--t-instant);
+}
+
+.surface-mode-option:hover,
+.surface-mode-hide:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
+
+.surface-mode-option.on {
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-000));
+  font-weight: var(--fw-medium);
+  box-shadow: 0 1px 3px hsl(var(--shadow-color) / 12%);
+}
+
+.surface-mode-hide {
+  width: 30px;
+  flex: none;
+  padding: 0;
+}

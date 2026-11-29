@@ -8,7 +8,7 @@
 // 只捕渲染期错误；异步 Promise 的错误仍由各组件自己的 catch / role=alert 面负责。
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
-import { STR } from "../strings";
+import { getStrings, subscribeLocale } from "../state/locale";
 import "./render-error.css";
 
 type Variant = "page" | "inline";
@@ -37,6 +37,7 @@ export function RenderErrorFallback(props: {
   onReload: () => void;
 }): ReactNode {
   const { variant, title, body, error, componentStack, onRetry, onReload } = props;
+  const STR = getStrings();
   return (
     <div className={`render-error ${variant}`} role="alert">
       <div className="re-icon" aria-hidden="true"><AlertTriangle size={variant === "page" ? 26 : 18} /></div>
@@ -62,6 +63,16 @@ export function RenderErrorFallback(props: {
 
 export class RenderErrorBoundary extends Component<Props, State> {
   state: State = { error: null, componentStack: "", generation: 0 };
+  private unsubscribeLocale: (() => void) | null = null;
+
+  componentDidMount(): void {
+    this.unsubscribeLocale = subscribeLocale(() => this.forceUpdate());
+  }
+
+  componentWillUnmount(): void {
+    this.unsubscribeLocale?.();
+    this.unsubscribeLocale = null;
+  }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
@@ -89,6 +100,7 @@ export class RenderErrorBoundary extends Component<Props, State> {
       return <Fragment key={generation}>{this.props.children}</Fragment>;
     }
     const variant = this.props.variant ?? "inline";
+    const STR = getStrings();
     const title = this.props.title ?? (variant === "page" ? STR.crash.pageTitle : STR.crash.inlineTitle);
     const body = this.props.body ?? (variant === "page" ? STR.crash.pageBody : STR.crash.inlineBody);
     return (

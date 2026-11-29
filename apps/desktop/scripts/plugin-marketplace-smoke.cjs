@@ -155,7 +155,9 @@ async function main() {
     await pause(150);
   };
   const openPlugins = async () => {
-    await click('[data-destination="plugins"]');
+    await click('[data-row="customize"]');
+    await waitFor(`!!document.querySelector('.sp-page [data-capability="plugins"]')`, "General plugins capability");
+    await click('[data-capability="plugins"]');
     await waitFor(`!!document.querySelector('.destination-page[data-destination-page="plugins"] .plugins-workspace')`, "plugins workspace");
     await pause(260);
   };
@@ -225,8 +227,12 @@ async function main() {
   await clickText(".plugin-updates-toolbar button", "检查更新");
   await waitFor(`document.querySelectorAll('[data-plugin-row="update"]').length >= 2`, "update rows");
   const updateCount = await js(`document.querySelectorAll('[data-plugin-row="update"]').length`);
-  const railBadge = await js(`document.querySelector('.app-rail-item[data-destination="plugins"] .app-rail-badge')?.textContent || ""`);
-  check("real update count reaches the global rail", String(updateCount) === railBadge, { updateCount, railBadge });
+  await click('[data-row="customize"]');
+  await waitFor(`document.querySelector('.sp-page [data-capability="plugins"] [data-capability-badge="plugins"]')?.textContent === String(document.querySelectorAll('[data-plugin-row="update"]').length)`, "General plugin update badge");
+  const capabilityBadge = await js(`document.querySelector('.sp-page [data-capability="plugins"] [data-capability-badge="plugins"]')?.textContent || ""`);
+  check("real update count reaches the General plugin capability badge", String(updateCount) === capabilityBadge, { updateCount, capabilityBadge });
+  await click('[data-capability="plugins"]');
+  await waitFor(`!!document.querySelector('.destination-page[data-destination-page="plugins"] .plugins-workspace')`, "plugins workspace after badge check");
   await setTheme("dark");
   await shot("04-updates-1120-dark.png");
   await setTheme("light");

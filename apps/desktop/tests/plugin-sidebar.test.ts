@@ -11,9 +11,8 @@ describe("mod 侧栏", () => {
     const app = readAppSurface();
     expect(app).toContain('localStorage.getItem("cairn.pluginSidebar")');
     expect(app).toContain("h.togglePluginSidebar()");
-    expect(app).toContain('{destination === "chat" && pluginSidebarOpen && (');
-    expect(app).toContain('<PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} workspace={activeWorkspace} />');
-    expect(app).toContain('aria-label="插件侧栏"');
+    expect(app).toContain("{destination === \"chat\" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} workspace={activeWorkspace} />}");
+    expect(app).toContain("aria-label={STR.sessionHeader.pluginsAria}");
     expect(app).toContain('aria-controls="mod-sidebar"');
     expect(app).toContain('checked={props.pluginSidebarOpen}');
     expect(app).toContain('onCheckedChange={props.onTogglePluginSidebar}');
@@ -38,7 +37,7 @@ describe("mod 侧栏", () => {
     expect(app).toContain('localStorage.setItem("cairn.pluginSidebar", pluginSidebarOpen ? "1" : "0")');
     expect(app).toContain("setPluginSidebarOpen(false)");
     expect(app).toContain('active.closest(".mod-sidebar")');
-    expect(app).toContain("document.querySelector<HTMLElement>('[aria-label=\"工作台工具\"]')?.focus()");
+    expect(app).toContain("document.querySelector<HTMLElement>('[data-workbench-tools-trigger]')?.focus()");
   });
 
   it("命令行可「填入」到 Composer，不直接发送", () => {
@@ -76,6 +75,6 @@ describe("mod 侧栏", () => {
     expect(block).toContain("min-width: 280px");
     expect(css).toContain(".shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
     expect(css).toContain("@media (max-width: 1120px)");
-    expect(css).toContain("position: fixed; top: 38px; right: 0; bottom: 0; z-index: 70;");
+    expect(css).toContain("position: fixed; top: var(--session-header-height); right: 0; bottom: 0; z-index: 70;");
   });
 });

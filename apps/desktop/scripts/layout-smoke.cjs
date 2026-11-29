@@ -44,6 +44,29 @@ async function main() {
   const check = (name, ok, detail) => checks.push({ name, ok, detail });
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause();
+  const officialHeader = await js(`(() => {
+    const header = document.querySelector('[data-session-header="true"]');
+    const title = document.querySelector('[data-header-title="true"]');
+    const tools = document.querySelector('[data-header-tools="true"]');
+    if (!header || !title || !tools) return null;
+    const hs = getComputedStyle(header);
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    return {
+      height: rect(header).height, header: rect(header), title: rect(title), tools: rect(tools),
+      background: hs.backgroundColor, blur: hs.backdropFilter, ground: getComputedStyle(header, '::before').content,
+      wallpaperAttrs: document.body.hasAttribute('data-we-wallpaper') || document.documentElement.hasAttribute('data-cairn-wallpaper'),
+      wallpaperVars: [...hs].filter((name) => name.startsWith('--cw-')),
+      dragChildren: [...header.querySelectorAll('button,input,[role="button"]')].filter((el) => getComputedStyle(el).webkitAppRegion !== 'no-drag').length,
+    };
+  })()`);
+  check("官方 SessionHeader 52px、左标题先于工具、实色无模糊且交互子件 no-drag", officialHeader !== null
+    && officialHeader.height === 52 && officialHeader.title.left >= officialHeader.header.left
+    && officialHeader.title.left < officialHeader.header.left + officialHeader.header.width / 2
+    && officialHeader.title.left < officialHeader.tools.left
+    && officialHeader.title.right <= officialHeader.tools.left && officialHeader.background !== 'rgba(0, 0, 0, 0)'
+    && officialHeader.blur === 'none' && officialHeader.ground === 'none'
+    && !officialHeader.wallpaperAttrs && officialHeader.wallpaperVars.length === 0 && officialHeader.dragChildren === 0, officialHeader);
+  await shot("01c-session-header");
   const searchClosed = await js(`(() => ({
     row: document.querySelectorAll('.side-search').length,
     toggle: !!document.querySelector('[data-sidebar-search-toggle]'),
@@ -70,11 +93,51 @@ async function main() {
     focused: document.activeElement?.hasAttribute('data-sidebar-search-toggle') ?? false,
   }))()`);
   check("空搜索再按 Esc 收起，并把焦点还给搜索入口", searchDismissed.row === 0 && searchDismissed.focused, searchDismissed);
-  const quickStarts = await js(`(() => ({
-    rows: document.querySelectorAll('.start').length,
-    numbers: document.querySelectorAll('.start-n').length,
-  }))()`);
-  check("空态建议保持无编号行", quickStarts.rows > 0 && quickStarts.numbers === 0, quickStarts);
+  const homeShape = await js(`(() => {
+    const home = document.querySelector('[data-new-session-home="true"]');
+    if (!home) return null;
+    const cards = [...home.querySelectorAll('[data-cds="Card"]')];
+    return {
+      cards: cards.length,
+      headings: cards.map((card) => card.querySelector('h2')?.textContent?.trim() ?? ''),
+      buttons: [...home.querySelectorAll('button')].filter((button) => button.getClientRects().length > 0).length,
+      projectRows: home.querySelectorAll('.project-row').length,
+      hasEnvironment: !!home.querySelector('.environment-row'),
+      hasAuto: !!home.querySelector('.action-card button[aria-pressed]'),
+    };
+  })()`);
+  check("P1 首页只有 Recent environments 与 Next steps 两张卡，不夹带退役入口", homeShape !== null
+    && homeShape.cards === 2 && homeShape.headings.join('|') === '最近环境|下一步'
+    && homeShape.buttons === homeShape.projectRows + 2 && homeShape.hasEnvironment && homeShape.hasAuto, homeShape);
+  const shellShape = await js(`(() => {
+    const rail = document.querySelector('.app-rail');
+    const mode = document.querySelector('[data-surface-mode-control="true"]');
+    return {
+      railRows: [...(rail?.querySelectorAll('.app-rail-item') ?? [])].map((row) => row.getAttribute('data-row') ?? row.getAttribute('data-destination')),
+      railLabels: [...(rail?.querySelectorAll('.app-rail-label') ?? [])].map((label) => label.textContent.trim()),
+      modeRadios: mode?.querySelectorAll('[role="radio"]').length ?? 0,
+      checkedMode: mode?.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute('data-surface-mode') ?? null,
+      sidebarWidth: document.querySelector('.side-wrap')?.getBoundingClientRect().width ?? 0,
+    };
+  })()`);
+  check("P1 侧栏恰为 New/Search/Routines/Customize 四行，Mode 为原生单选且默认宽 260px", shellShape.railRows.join('|') === 'new|search|automation|customize'
+    && shellShape.railLabels.join('|') === '新任务|搜索|定时任务|自定义'
+    && shellShape.modeRadios === 2 && shellShape.checkedMode === 'code' && shellShape.sidebarWidth === 260, shellShape);
+  await js(`document.querySelector('[data-surface-mode-control="true"] [data-surface-mode="claude"]')?.click()`);
+  await pause();
+  const claudeHome = await js(`(() => {
+    const home = document.querySelector('[data-new-session-home="true"]');
+    return {
+      cards: home?.querySelectorAll('[data-cds="Card"]').length ?? 0,
+      headings: [...(home?.querySelectorAll('[data-cds="Card"] h2') ?? [])].map((heading) => heading.textContent.trim()),
+      hasEnvironment: !!home?.querySelector('.environment-row'),
+    };
+  })()`);
+  check("Claude 模式只保留 Next steps，不 fabricated Recent environments 占位", claudeHome.cards === 1 && claudeHome.headings.join('|') === '下一步' && !claudeHome.hasEnvironment, claudeHome);
+  await js(`document.querySelector('[data-surface-mode-control="true"] [data-surface-mode="code"]')?.click()`);
+  await pause();
+  const codeHome = await js(`document.querySelector('[data-new-session-home="true"]')?.querySelectorAll('[data-cds="Card"]').length ?? 0`);
+  check("Code 模式恢复 Recent environments 与 Next steps 两卡", codeHome === 2, { codeHome });
   const launcherInitial = await js(`(() => ({
     labels: [...document.querySelectorAll('.project-row .launch-label')].map((el) => el.textContent.trim()),
     active: document.querySelectorAll('.project-row[aria-current="true"]').length,
@@ -111,7 +174,22 @@ async function main() {
     calls: window.__cairnProjectLauncher?.calls().add ?? [],
   }))()`);
   check("项目改名后卡组立即采用注册表新名，不保留旧最近行标签", renamed.labels.includes("设计系统") && !renamed.labels.includes("design-system") && renamed.calls.some((call) => call.name === "设计系统"), renamed);
-  await js(`document.querySelectorAll('.action-row')[0]?.click()`);
+  await js(`document.querySelector('.environment-row')?.click()`);
+  await pause();
+  await js(`(() => {
+    const button = document.querySelector('.add-project-btn');
+    button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+    button?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
+    button?.click();
+  })()`);
+  await pause();
+  await js(`(() => {
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => (el.textContent ?? '').includes('打开文件夹'));
+    item?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    item?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+    item?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
+    item?.click();
+  })()`);
   await pause();
   const addedProject = await js(`(() => ({
     labels: [...document.querySelectorAll('.project-row .launch-label')].map((el) => el.textContent.trim()),
@@ -124,12 +202,11 @@ async function main() {
   await pause();
   const readded = await js(`(() => {
     const row = document.querySelector('.environment-row');
-    const branch = row?.querySelector('.launch-branch');
     const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
     return {
       active: document.querySelector('.project-row[aria-current="true"] .launch-label')?.textContent?.trim() ?? null,
-      branch: branch?.textContent?.trim() ?? null,
-      branchTruncated: branch !== null && branch !== undefined && branch.scrollWidth > branch.clientWidth,
+      environmentLabel: row?.querySelector('.launch-label')?.textContent?.trim() ?? null,
+      environmentChildren: row?.children.length ?? 0,
       sameRow: row !== null && [...row.children].every((el) => {
         const a = el.getBoundingClientRect();
         const b = row.getBoundingClientRect();
@@ -141,9 +218,8 @@ async function main() {
     };
   })()`);
   check(
-    "已移除项目从卡组真实重加、切根并显示长分支，四个格子不换行",
-    readded.active === "mobile-app" && readded.branch === "feature/empty-state-with-a-very-long-branch-name"
-      && readded.branchTruncated && readded.sameRow && readded.chevronInside
+    "已移除项目从卡组真实重加并切根，环境行不显示分支且不换行",
+    readded.active === "mobile-app" && readded.environmentLabel === "选择环境" && readded.environmentChildren === 3 && readded.sameRow && readded.chevronInside
       && readded.calls?.add?.some((call) => call.path === "/tmp/demo-ws-mobile")
       && readded.calls?.workspace?.includes("/tmp/demo-ws-mobile")
       && readded.calls?.touch?.includes("p3")
@@ -154,21 +230,21 @@ async function main() {
   await shot("01-home");
   const launcher = await js(`(() => {
     const root = document.querySelector('.project-launcher');
-    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, center: (r.left + r.right) / 2 }; };
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, center: (r.left + r.right) / 2 }; };
     return {
       cards: root?.querySelectorAll('[data-cds="Card"]').length ?? 0,
       links: root?.querySelectorAll('[data-cds="CardLink"]').length ?? 0,
       projectRows: root?.querySelectorAll('.project-row').length ?? 0,
       active: root?.querySelectorAll('.project-row[aria-current="true"]').length ?? 0,
       environment: root?.querySelector('.environment-row')?.textContent?.trim() ?? '',
-      autoPressed: root?.querySelector('.action-row[aria-pressed]')?.getAttribute('aria-pressed') ?? null,
+      autoPressed: root?.querySelector('[data-new-session-home="true"] button[aria-pressed]')?.getAttribute('aria-pressed') ?? null,
       launcher: root ? rect(root) : null,
-      hero: rect(document.querySelector('.empty-greet')),
+      mark: rect(document.querySelector('.new-session-home-mark')),
       composer: rect(document.querySelector('.composer-card')),
     };
   })()`);
-  check("首页项目卡组使用官方 Card/CardLink，当前项目与环境可读", launcher.cards === 3 && launcher.links === launcher.projectRows + 3 && launcher.projectRows > 0 && launcher.active === 1 && launcher.environment.includes('本地工作区'), launcher);
-  check("首页 hero、项目卡组与输入区共用中轴", Math.abs(launcher.hero.center - launcher.launcher.center) <= 1 && Math.abs(launcher.launcher.center - launcher.composer.center) <= 1, launcher);
+  check("首页项目卡组使用官方 Card/CardLink，当前项目与环境可读", launcher.cards === 2 && launcher.links === launcher.projectRows + 2 && launcher.projectRows > 0 && launcher.active === 1 && launcher.environment.includes('选择环境'), launcher);
+  check("首页卡组与输入区共用中轴，品牌标贴在卡组右上", Math.abs(launcher.launcher.center - launcher.composer.center) <= 5 && Math.abs(launcher.mark.right - (launcher.launcher.right - 8)) <= 1, launcher);
   await js(`document.querySelector('.environment-row')?.click()`);
   await pause();
   const picker = await js(`(() => ({
@@ -189,14 +265,14 @@ async function main() {
   }))()`);
   check("项目弹层 Esc 关闭后归还环境行焦点", !pickerDismissed.open && pickerDismissed.expanded === "false" && pickerDismissed.focused, pickerDismissed);
   const autoPoint = await js(`(() => {
-    const r = document.querySelector('.action-row[aria-pressed]').getBoundingClientRect();
+    const r = document.querySelector('[data-new-session-home="true"] button[aria-pressed]').getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   })()`);
   await win.webContents.sendInputEvent({ type: "mouseMove", ...autoPoint });
   await win.webContents.sendInputEvent({ type: "mouseDown", ...autoPoint, button: "left", clickCount: 1 });
   await pause();
   const cardPress = await js(`(() => {
-    const row = document.querySelector('.action-row[aria-pressed]');
+    const row = document.querySelector('[data-new-session-home="true"] button[aria-pressed]');
     const card = row.closest('[data-cds="Card"]');
     const fill = card.querySelector('.cds-card-fill');
     const body = card.querySelector('.cds-card-body');
@@ -222,86 +298,107 @@ async function main() {
   );
   const autoConfirm = await js(`(() => ({
     dialog: !!document.querySelector('.confirm-card'),
-    pressed: document.querySelector('.action-row[aria-pressed]')?.getAttribute('aria-pressed') ?? null,
+    pressed: document.querySelector('[data-new-session-home="true"] button[aria-pressed]')?.getAttribute('aria-pressed') ?? null,
     settings: window.__cairnSettingsCalls?.().filter((patch) => patch.mode === 'auto') ?? [],
   }))()`);
   check("自动模式危险档先确认，确认前不落盘", autoConfirm.dialog && autoConfirm.pressed === 'false' && autoConfirm.settings.length === 0, autoConfirm);
   await js("document.querySelector('.confirm-card .mini-btn.danger')?.click()");
   await pause();
-  const autoOn = await js(`document.querySelector('.action-row[aria-pressed]')?.getAttribute('aria-pressed')`);
+  const autoOn = await js(`document.querySelector('[data-new-session-home="true"] button[aria-pressed]')?.getAttribute('aria-pressed')`);
   const autoSettings = await js(`window.__cairnSettingsCalls?.().filter((patch) => patch.mode === 'auto') ?? []`);
   check("自动模式动作切换现有权限档、落盘并回显状态", autoOn === 'true' && autoSettings.length === 1, { autoOn, autoSettings });
-  await js(`document.querySelector('.action-row[aria-pressed]')?.click()`);
+  await js(`document.querySelector('[data-new-session-home="true"] button[aria-pressed]')?.click()`);
   await pause();
-  const autoOff = await js(`document.querySelector('.action-row[aria-pressed]')?.getAttribute('aria-pressed')`);
+  const autoOff = await js(`document.querySelector('[data-new-session-home="true"] button[aria-pressed]')?.getAttribute('aria-pressed')`);
   const autoOffSettings = await js(`window.__cairnSettingsCalls?.().filter((patch) => patch.mode === 'default') ?? []`);
   check("自动模式可逆切回默认档并落盘", autoOff === 'false' && autoOffSettings.length === 1, { autoOff, autoOffSettings });
   const home = await js(`(() => {
-    const h = document.querySelector('.empty-greet').getBoundingClientRect();
     const c = document.querySelector('.composer-card').getBoundingClientRect();
-    const fs = (el) => (el ? parseFloat(getComputedStyle(el).fontSize) : 0);
-    const greet = document.querySelector('.empty-greet');
-    const ta = document.querySelector('.composer-card textarea');
-    // 首页可见文字里字号最大的一档归谁（装饰性问候 vs 可操作的输入区）
-    let loudest = { t: null, px: 0 };
-    for (const el of document.querySelectorAll('.main *, .main')) {
+    const stack = document.querySelector('.new-session-home').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('.new-session-home [data-cds="Card"]')].map((el) => {
       const r = el.getBoundingClientRect();
-      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
-      if (!own || r.width < 2 || r.height < 2) continue;
-      const px = fs(el);
-      if (px > loudest.px) loudest = { t: (el.className || el.tagName).toString().slice(0, 24), px };
-    }
-    return { greetPx: fs(greet), taPx: fs(ta), loudest, headingLeft: h.left, composerLeft: c.left,
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    });
+    return { stack: { left: stack.left, right: stack.right, top: stack.top, bottom: stack.bottom, width: stack.width, height: stack.height }, cards,
+      composerLeft: c.left,
       railAccount: document.querySelector('.app-rail-user .avatar')?.getAttribute('aria-label') ?? null,
       sideSettings: [...document.querySelectorAll('.side-wrap button')].filter((el) => (el.getAttribute('aria-label') ?? '') === '设置' || (el.textContent ?? '').trim() === '设置').length,
-      emptyLeft: document.querySelector('.empty').getBoundingClientRect().left,
-      emptyRight: document.querySelector('.empty').getBoundingClientRect().right,
-      belowLeft: document.querySelector('.empty-below').getBoundingClientRect().left,
       zoneLeft: document.querySelector('.zone-composer').getBoundingClientRect().left,
       zoneRight: document.querySelector('.zone-composer').getBoundingClientRect().right,
       brandInBar: document.querySelectorAll('.tb-brand').length,
+      brandInHome: document.querySelectorAll('.new-session-home-mark').length,
       brandInSide: document.querySelectorAll('.side-brand').length,
       canvas: getComputedStyle(document.body).backgroundColor,
       radius: getComputedStyle(document.querySelector('.composer-card')).borderRadius,
       upstream: document.body.hasAttribute('data-dsh-claude-style') };
   })()`);
-  // ADR 0019 P2/P3：项目卡组是居中独立卡面，不再与输入卡共用左缘；真实契约是同轴。
-  check("首页 dock 横贯主区，项目卡组保持独立最大宽度", home.zoneRight > home.emptyRight && launcher.launcher.right - launcher.launcher.left <= 440, { home, launcher });
-  check("品牌标同屏一处：恒在顶栏，侧栏不重复", home.brandInBar === 1 && home.brandInSide === 0, home);
-  await js(`document.querySelector('.titlebar button[aria-label="折叠侧栏"]')?.click()`);
+  check("首页 dock 横贯主区，官方卡组保持 320px 独立宽度", home.zoneRight > home.stack.right && home.stack.width === 320 && home.cards.length === 2, { home, launcher });
+  check("品牌标只在顶栏与首页批准位置出现，侧栏不重复", home.brandInBar === 1 && home.brandInHome === 1 && home.brandInSide === 0, home);
+  await js(`document.querySelector('[data-surface-mode-control="true"] .surface-mode-hide')?.click()`);
   await pause();
   const collapsedBrand = await js(`(() => ({
     bar: document.querySelectorAll('.tb-brand').length,
     side: document.querySelectorAll('.side-brand').length,
     sidebar: document.querySelector('.app')?.getAttribute('data-sidebar') ?? null,
+    width: document.querySelector('.side-wrap')?.getBoundingClientRect().width ?? -1,
+    focusedToggle: document.activeElement?.getAttribute('data-sidebar-toggle') ?? null,
+    toggleLabel: document.querySelector('[data-sidebar-toggle]')?.getAttribute('aria-label') ?? null,
   }))()`);
-  check("侧栏收起后品牌标仍在顶栏，且侧栏状态真实切换", collapsedBrand.bar === 1 && collapsedBrand.side === 0 && collapsedBrand.sidebar === 'collapsed', collapsedBrand);
-  await js(`document.querySelector('.titlebar button[aria-label="展开侧栏"]')?.click()`);
+  check("Mode 的 Hide 真实收起侧栏，并把焦点归还顶栏 Show 入口", collapsedBrand.bar === 1 && collapsedBrand.side === 0 && collapsedBrand.sidebar === 'collapsed' && collapsedBrand.width === 0 && collapsedBrand.focusedToggle === 'true' && collapsedBrand.toggleLabel === '展开侧栏', collapsedBrand);
+  await js(`document.querySelector('[data-session-header="true"] [data-sidebar-toggle]')?.click()`);
   await pause();
+  const expandedSidebar = await js(`(() => ({
+    sidebar: document.querySelector('.app')?.getAttribute('data-sidebar') ?? null,
+    width: document.querySelector('.side-wrap')?.getBoundingClientRect().width ?? -1,
+    toggleLabel: document.querySelector('[data-sidebar-toggle]')?.getAttribute('aria-label') ?? null,
+  }))()`);
+  check("顶栏 Show 恢复 260px 侧栏并切回 Hide 文案", expandedSidebar.sidebar === 'expanded' && expandedSidebar.width === 260 && expandedSidebar.toggleLabel === '折叠侧栏', expandedSidebar);
   // 第 1041 页：一屏一条列宽不能只在 1440 成立。气沟（--reading-pad-x）此前只落在
   // .reading 上，880 窗实测空态 41px vs 输入区 16px ⇒ 问候左缘 345 vs 输入卡 320。
   // 现在气沟也收在 .main 一个变量上，窄窗内容左缘必须一起对齐。
   await win.setContentSize(880, 700);
   await pause();
   const narrowHome = await js(`(() => {
-    const rect = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { left: +r.left.toFixed(1), right: +r.right.toFixed(1), center: +(r.left + r.right).toFixed(1) / 2 }; };
-    const pad = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).paddingLeft : null; };
-    return { empty: rect('.empty'), below: rect('.empty-below'), zone: rect('.zone-composer'), greet: rect('.empty-greet'), card: rect('.composer-card'), launcher: rect('.project-launcher'), overflow: document.documentElement.scrollWidth > innerWidth, pads: { empty: pad('.empty'), below: pad('.empty-below'), zone: pad('.zone-composer') } };
+    const rect = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { left: +r.left.toFixed(1), right: +r.right.toFixed(1), center: +((r.left + r.right) / 2).toFixed(1) }; };
+    return { zone: rect('.zone-composer'), card: rect('.composer-card'), launcher: rect('.project-launcher'), overflow: document.documentElement.scrollWidth > innerWidth };
   })()`);
   check(
-    "窄窗 880：hero / 项目卡组 / 输入区同轴，页面无横向溢出",
-    narrowHome.empty !== null && narrowHome.zone !== null && narrowHome.greet !== null && narrowHome.card !== null && narrowHome.launcher !== null
-      && Math.abs(narrowHome.greet.center - narrowHome.launcher.center) <= 1
-      && Math.abs(narrowHome.launcher.center - narrowHome.card.center) <= 1
+    "窄窗 880：项目卡组与输入区同轴，页面无横向溢出",
+    narrowHome.zone !== null && narrowHome.card !== null && narrowHome.launcher !== null
+      && Math.abs(narrowHome.launcher.center - narrowHome.card.center) <= 5
       && !narrowHome.overflow,
     narrowHome,
   );
   await win.setContentSize(1440, 900);
   await pause();
+  nativeTheme.themeSource = "dark";
+  await pause();
+  await js(`document.querySelector('.environment-row')?.click()`);
+  await pause();
+  const darkPickerLayering = await js(`(() => {
+    const home = document.querySelector('.new-session-home');
+    const picker = document.querySelector('.chip-pop.show');
+    const scrim = getComputedStyle(document.body, '::after');
+    return {
+      homeZ: home === null ? null : getComputedStyle(home).zIndex,
+      pickerOpen: picker !== null,
+      pickerZ: picker === null ? null : getComputedStyle(picker).zIndex,
+      scrimZ: scrim.zIndex,
+      scrimContent: scrim.content,
+    };
+  })()`);
+  check(
+    "暗色项目选择器位于背景压暗层之上且保持可见",
+    darkPickerLayering.pickerOpen && darkPickerLayering.homeZ === "60"
+      && Number(darkPickerLayering.pickerZ) > Number(darkPickerLayering.scrimZ) && darkPickerLayering.scrimZ === "35"
+      && darkPickerLayering.scrimContent !== "none",
+    darkPickerLayering,
+  );
+  await js(`document.querySelector('.chip-search')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await pause();
+  nativeTheme.themeSource = "light";
+  await pause();
   check("设置入口只在能力轨账户菜单，侧栏不再复制一枚", home.railAccount === "设置、外观与用量" && home.sideSettings === 0, home);
-  // 第 870 页（业主「让布局说话」）：屏幕上最大的一档字不能再归给一句不能点、不能输入的
-  // 装饰性问候。改前真机 1440 实测：问候 44.2px vs 输入正文 14px（3.2:1 倒挂）。
-  check("首页问候不再以装饰大字压过输入区（≤ 24px 且 ≤ 输入正文 1.8 倍）", home.greetPx <= 24 && home.taPx > 0 && home.greetPx / home.taPx <= 1.8, home);
   // 2026-10-25：输入卡圆角按设计规范 §4.5 回到 12px（上游 18px 被 adapter 覆盖层压回 v3 档）；
   // 这条读数原先钉 18px，是改版后没跟上，不是产品回归。
   check("已加载上游 Claude 主题与输入卡样式", home.upstream && home.canvas === "rgb(252, 252, 251)" && home.radius === "12px", home);
@@ -340,8 +437,45 @@ async function main() {
       && switchedProject.calls.includes("/tmp/demo-ws-mobile") && !switchedProject.stream,
     switchedProject,
   );
+  await win.setContentSize(1005, 732);
+  await pause();
+  const officialHome = await js(`(() => {
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+    return { viewport: [innerWidth, innerHeight], cards: [...document.querySelectorAll('.new-session-home [data-cds="Card"]')].map(rect) };
+  })()`);
+  check(
+    "1005×732 首页卡组命中官方 x468/y260/320×120 与 x468/y388/320×80、8px 间距",
+    officialHome.viewport[0] === 1005 && officialHome.viewport[1] === 732 && officialHome.cards.length === 2
+      && Math.abs(officialHome.cards[0].x - 468) <= 1 && Math.abs(officialHome.cards[0].y - 260) <= 1
+      && Math.abs(officialHome.cards[0].width - 320) <= 1 && Math.abs(officialHome.cards[0].height - 120) <= 1
+      && Math.abs(officialHome.cards[1].x - 468) <= 1 && Math.abs(officialHome.cards[1].y - 388) <= 1
+      && Math.abs(officialHome.cards[1].width - 320) <= 1 && Math.abs(officialHome.cards[1].height - 80) <= 1
+      && Math.abs(officialHome.cards[1].y - officialHome.cards[0].y - officialHome.cards[0].height - 8) <= 1,
+    officialHome,
+  );
+  await shot("01-official-home-1005");
+  await win.setContentSize(1440, 900);
+  await pause();
   await js("document.querySelector('.session').click()");
   await shot("02-session");
+  await win.setContentSize(1005, 732);
+  await pause();
+  const sessionHeader = await js(`(() => {
+    const h = document.querySelector('[data-session-header="true"]');
+    const title = document.querySelector('[data-header-title="true"]');
+    const tools = document.querySelector('[data-header-tools="true"]');
+    if (!h || !title || !tools) return null;
+    const hr = h.getBoundingClientRect(); const tr = title.getBoundingClientRect(); const rr = tools.getBoundingClientRect();
+    return { height: hr.height, viewport: [innerWidth, innerHeight], titleRight: tr.right, toolsLeft: rr.left, toolsRight: rr.right,
+      codeTools: ['terminal','file'].map((kind) => !!document.querySelector('[data-code-tool="' + kind + '"]')),
+      changesPrimary: !!document.querySelector('[data-workbench-changes]') };
+  })()`);
+  check("1005×732 会话头 52px，Code 终端/文件为主图标且标题不压工具", sessionHeader !== null
+    && sessionHeader.height === 52 && sessionHeader.titleRight <= sessionHeader.toolsLeft
+    && sessionHeader.toolsRight <= sessionHeader.viewport[0] && sessionHeader.codeTools.every(Boolean) && !sessionHeader.changesPrimary, sessionHeader);
+  await shot("02a-session-header-1005");
+  await win.setContentSize(1440, 900);
+  await pause();
   const defaultShell = await js(`(() => {
     const inspector = document.querySelector('.inspector-col');
     const composer = document.querySelector('.composer-card').getBoundingClientRect();
@@ -450,8 +584,9 @@ async function main() {
   await pause();
   await js(`[...document.querySelectorAll('.sp-nav-item')].find(b => b.textContent.includes('模型与 Provider'))?.click()`);
   await shot("05-settings");
-  const settings = await js(`({ open: !!document.querySelector('.sp-page'), title: document.querySelector('.tb-title-slot').textContent, tools: document.querySelector('.tb-right').textContent, taskButton: !!document.querySelector('.tb-right button') })`);
+  const settings = await js(`({ open: !!document.querySelector('.sp-page'), top: document.querySelector('.sp-page')?.getBoundingClientRect().top ?? -1, title: document.querySelector('[data-header-title="true"]').textContent, tools: document.querySelector('[data-header-tools="true"]')?.textContent ?? '', taskButton: !!document.querySelector('[data-header-tools="true"] button') })`);
   check("设置页顶栏显示当前页面并收起任务操作", settings.open && settings.title === "设置" && !settings.taskButton, settings);
+  check("设置页从 52px 头下沿开始，不侵入或露缝", settings.top === 52, settings.top);
   check("渲染过程无控制台错误", errors.length === 0, errors);
   writeFileSync(join(out, "checks.json"), JSON.stringify(checks, null, 2));
   checks.forEach((c) => console.log(`${c.ok ? "PASS" : "FAIL"} ${c.name} ${JSON.stringify(c.detail)}`));

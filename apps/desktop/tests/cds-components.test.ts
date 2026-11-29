@@ -111,11 +111,17 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
     }
   });
 
-  it("ported 的 cairn 选择器必须真的出现在 cds-components.css 里（防止账上移植、代码没落）", () => {
+  it("ported 的 cairn 选择器必须真的出现在组件层（防止账上移植、代码没落）", () => {
     const ported = map.components.filter((c) => c.status === "ported");
     expect(ported).toHaveLength(12);
     for (const component of ported) {
       expect(component.cairn, component.name).toBeTruthy();
+      if (component.name === "Toolbar") {
+        // P1 Task 4：官方 Toolbar 契约由 SessionHeader 承接，样式迁居 session-header.css。
+        expect(readRenderer("components/session-header.css"), `${component.name} → ${component.cairn}`).toContain(component.cairn as string);
+        expect(readRenderer("components/SessionHeader.tsx")).toContain(`data-cds="${component.name}"`);
+        continue;
+      }
       expect(layer, `${component.name} → ${component.cairn}`).toContain(component.cairn as string);
       expect(layer).toContain(`data-cds="${component.name}"`);
     }
@@ -184,10 +190,11 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(componentsCss).toContain("[data-cds=SkeletonGroup][data-motion=wave] [data-cds=Skeleton]");
   });
 
-  it("工具栏地面 = 85% 页面底色 + 12px 模糊，并带降透明度回退", () => {
-    expect(layer).toContain("color-mix(in srgb, hsl(var(--bg-100)) 85%, transparent)");
-    expect(layer).toContain("backdrop-filter: blur(12px)");
-    expect(layer).toContain("prefers-reduced-transparency: reduce");
+  it("工具栏地面 = P1 实色会话头（玻璃地面退役，primary shell 无 backdrop-filter）", () => {
+    // P1 Task 4 Step 4：主壳退休壁纸/玻璃——旧玻璃地面（85% 底色 + blur(12px)）从组件层移除。
+    expect(layer).not.toContain("backdrop-filter: blur(12px)");
+    expect(layer).not.toContain(".titlebar[data-cds=\"Toolbar\"]");
+    expect(readRenderer("components/session-header.css")).toContain("--session-header-height: 52px");
   });
 
   it("对话正文用官方 prose 档（用户气泡与助手正文同档）", () => {
@@ -345,7 +352,10 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("queueStrip").marginBottom).toBe("8px");
   });
 
-  it.skipIf(!hasMeasured)("工具栏地面真的模糊（::before 的 backdropFilter 含 blur(12px)）", () => {
-    expect(String(geom("titlebarGround").backdropFilter)).toContain("blur(12px)");
+  it.skipIf(!hasMeasured)("会话头实色且不透明（玻璃地面退役的真机读数）", () => {
+    // P1 会话头是实色元素本体（没有 ::before 地面伪元素）；读它自身的背景。
+    const header = geom("sessionHeader") as { backgroundColor?: string } | null;
+    expect(header?.backgroundColor).toBeDefined();
+    expect(header?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 });

@@ -208,7 +208,7 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(barStart).toBeGreaterThan(-1);
     expect(barEnd).toBeGreaterThan(barStart);
     const bar = app.slice(barStart, barEnd);
-    expect(bar).toContain('aria-label="对话目录"');
+    expect(bar).toContain("aria-label={STR.sessionHeader.outlineAria}");
     expect(bar).toContain("outlineTurns.length >= 2");
     expect(bar).toContain("data-on={outlineOpen}");
     expect(bar).toContain("<WorkbenchTools");
@@ -216,9 +216,10 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(bar).toContain("onOpenPane={onOpenPane}");
   });
   it("动作组挂在窗口顶栏（工具栏是第一行，不在主栏里）", () => {
-    expect(app.indexOf("<TitleBar")).toBeGreaterThan(-1);
-    expect(app.indexOf("<TitleBar")).toBeLessThan(app.indexOf('<div className="shell">'));
-    expect(app).toContain('right={toolbarRight}');
+    expect(app.indexOf("<SessionHeader")).toBeGreaterThan(-1);
+    expect(app.indexOf("<SessionHeader")).toBeLessThan(app.indexOf('<div className="shell">'));
+    expect(app).toContain('data-header-tools="true"');
+    expect(app).toContain("codeMode");
   });
   it("旧浮片类名从样式层撤净（没有第二条落点）", () => {
     expect(css).not.toMatch(/\.outline-btn\s*\{/);

@@ -456,8 +456,8 @@
       "status": "ported",
       "rules": 6,
       "declarations": 14,
-      "cairn": ".titlebar[data-cds=\"Toolbar\"]::before",
-      "reason": "工具栏地面：页面底色 85% + blur(12px)，降透明度/高对比时回 100% 无模糊"
+      "cairn": ".session-header",
+      "reason": "P1：官方 Toolbar 契约由 SessionHeader 实色承接（52px 实色，玻璃地面退役；样式迁居 session-header.css）"
     },
     {
       "name": "TurnStatus",

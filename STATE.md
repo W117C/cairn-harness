@@ -1,23 +1,19 @@
 # Cairn / DSH —— 现态
 
-rev: d230eb99
+rev: 14ae2c8c
 
-核对日期 2026-11-29（Asia/Shanghai）。两线已整合入 `integration/auth-closure-20261129`（基座 tool@f0db1f8a）：merge 20465963 收 b1 线（B2 团队/IM 运行时接线，协议 81→82）——成员 run 配置透传（model/thinking/workdir，权限不宽于 maxMode）；群波次真实写回（assistant_message.agent_id，写回失败即停）；IM 同连接串行、pending 计数、路由失败可见；回复边界 afterEventId；defaultSessionsRoot fail-closed。merge d230eb99 收 auth 线 53 commits（协议 →83）——工具授权 fail-closed、侧聊取消 fail-closed、事件短写补全、预算保留、**记忆身份隔离线完整实现**、threshold predictions。四份真机证据按合并后 renderer 重签：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。typecheck 0；核心套件 730 文件 / 8648 条全绿（maxWorkers=2）；桌面 2922/2924 条绿（2 红为已登记的上游漂移对，解＝主树待提交的 CDS 重基线批次）。
+核对日期 2026-11-29（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（CDS 7.37095.0 重基线 + sandbox/lazy 加固 + git-ops 克隆加固，ab6418e7）→ b1+auth 两线 merge（14ae2c8c，协议 v83）→ 本 merge 收入 P1+P2 复刻实现（a5874c3a：P1 九个 task 全量 + P2 官方 Composer/Context/conversation 组件族，vendored CDS 钉回 sealed 6.28899.6）。四份真机证据按合并后 renderer 重签：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。
 
-## 分支拓扑（2026-11-29 盘点，第 1340 页）
+## 分支拓扑（2026-11-29）
 
-- `tool` @ f0db1f8a：主线。b158425f / f0db1f8a 两笔无台账页（第 1340 页补记）。
-- `integration/b1-closure-20261129` @ 3caf07d4：b1 线整合分支（协议 v82）。
-- `integration/auth-closure-20261129` @ d230eb99：auth 线整合分支（协议 v83）——依次包含 b1 线与本线（53 commits：授权 fail-closed／侧聊取消／事件短写／预算保留／**记忆身份隔离线完整实现**／threshold predictions），主树脏批次提交后 tool 一次 ff 即收两线。
-- 主树脏批次（11-28 会话）：CDS 重基线 6.6395.1→7.37095.0（.cds-stage/ 缓存）＋ git-ops 克隆加固＋四份证据重签＋旧设计轮 PNG 退役（清单第 1340 页）。
-- P1 复刻线未开工；CDS 基线策略（钉 6.28899.6 vs 跟随 7.37095.0）裁决后更新 P1 计划 Task 1 并开工。
+- `tool`：主线。全部在飞线已收齐；台账页 1340/1341/1342 逐批记录。
+- `feat/claude-parity-p0-20261124` @ a5874c3a：P1+P2 wip 固化分支（已被 tool 收编，保留作历史）。
+- P2 尾巴：composer-running、runtime computed styles、connectors、context-details、post-send suggestions 证据缺口未补；P3 设置窗口、P4 CLI 导入、P5 全表面矩阵未开工（见第 1342 页）。
 
 ## 未决（业主）
 
 - 微信扫码全流程真机目验（扫码 → 确认 → 外部消息进主 bot 会话 → 回信出通道）。
 - 图片/文件消息 V1 不收（weixin 只收文本与语音转写；图片走 CDN＋AES 面，按需再做）。
-- 玻璃观感与其余通道真机全流程目验（第 1318 页 §五）。
-- 助手行 fluid stop 右缘、设置分段控件强调色边界（沿第 1316 页）。
 - 内测许可与第三方素材外部分发权限发版前确认；ADR 0016 重复 id metadata 归属裁决（第 1241 页）。
 
 ## 代码入口
@@ -27,7 +23,7 @@ rev: d230eb99
 
 ## 下一步
 
-1. 主树脏批次提交后，tool 一次 ff 到 integration/auth-closure-20261129（同时收入 b1 线与 auth 线）。
-2. CDS 基线策略裁决（钉 6.28899.6 vs 跟随 7.37095.0）→ 主树重基线批次入库，上游漂移对转绿。
-3. CDS 基线裁决后 P1 开工（9 tasks，计划在 docs/superpowers/plans/2026-11-25-claude-parity-p1-shell-home.md）。
-4. 长任务控制面实现（设计已入库 b158425f）。
+1. P2 收尾：composer-running/runtime computed styles/connectors/context-details/post-send suggestions 五个证据缺口（gaps.json 已登记）。
+2. P3 设置窗口（官方 11 项导航 + Cairn 分区重映射）。
+3. 长任务控制面实现（设计已入库 b158425f）。
+4. HEAD 认证补做（mutate-verify/head-cert 测 HEAD）。

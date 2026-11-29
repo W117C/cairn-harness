@@ -99,7 +99,7 @@ describe("③ 时间桶分组标签（今天/昨天/过去7天/更早）", () =>
 
 describe("④ 会话条重命名开态可读（业主截图：只露串中段）", () => {
   it("hover 提示 = 完整会话名 + 动作（先读全文，再决定改不改）", () => {
-    expect(appSrc).toContain("title={`${sessionTitle} · 点按或按 F2 重命名`}");
+    expect(appSrc).toContain('title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)}');
   });
   it("开态聚焦：全选 + 视口回串首（chat-bar 与侧栏行内两处输入框同修）", () => {
     expect(appSrc).toContain("el.select()");

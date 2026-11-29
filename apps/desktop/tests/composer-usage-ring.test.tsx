@@ -12,6 +12,7 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,
@@ -108,9 +109,10 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
 
   it("用量明细弹层（2026-11-04 工作流形制）：容量标题行 + 步数行照在（源码哨兵钉键名引用）", () => {
     // 2026-11-04 重排后「上下文已用」行升格为标题行右值（meterCtxDetail），不再是普通明细行。
-    expect(meterSrc).toMatch(/<span>\{STR\.composer\.meterSteps\}<\/span>/);
-    expect(meterSrc).toContain("STR.composer.ctxCapacityTitle");
-    expect(meterSrc).toContain("STR.composer.meterCtxDetail");
+    // 2026-11-29 迁移：P1 双语运行时后该面走 useStrings()（strings.composer.*），不再直读 STR。
+    expect(meterSrc).toMatch(/<span>\{strings\.composer\.meterSteps\}<\/span>/);
+    expect(meterSrc).toContain("strings.composer.ctxCapacityTitle");
+    expect(meterSrc).toContain("strings.composer.meterCtxDetail");
   });
 
   it("发送 = 强调色圆钮；停止 = 高对比方块，不旋转", () => {

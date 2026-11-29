@@ -6,7 +6,7 @@ const src = readAppSurface();
 
 describe("Sidebar 会话菜单按需生成", () => {
   it("projectMenuItems 只在 ctxOpen 时算", () => {
-    expect(src).toContain("const menuItems = ctxOpen ? projectMenuItems(s, props.projectOptions) : [];");
-    expect(src).not.toContain("const menuItems = projectMenuItems(s, props.projectOptions);");
+    expect(src).toContain("const menuItems = ctxOpen ? projectMenuItems(s, props.projectOptions, STR) : [];");
+    expect(src).not.toContain("const menuItems = projectMenuItems(s, props.projectOptions, STR);");
   });
 });

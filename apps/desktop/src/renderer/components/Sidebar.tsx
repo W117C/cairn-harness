@@ -18,13 +18,13 @@ import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizonta
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { relativeTime } from "../projections";
 import { fillKeys, withKeys } from "../shortcuts";
-import { countSessionsByFilter, filterSessions, groupByWorkspace, projectMenuItems, projectSections, sessionFilterInfo, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
+import { countSessionsByFilter, filterSessions, groupByWorkspace, projectMenuItems, projectSections, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
 import { draftKeyFor } from "../drafts";
 import { runKey, sessionKeyOf } from "../state/session-identity";
 import { parseSidebarDensity, SIDEBAR_DENSITY_KEY, type SidebarDensity } from "../state/sidebar-density";
 import { usePinnedOrder } from "../state/use-pinned-order";
 import type { PinnedDragProps, PinnedRowAttrs } from "../state/use-pinned-order";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { isCompositionEnter } from "../ime";
 import { useNow } from "../useNow";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarProjects";
@@ -41,14 +41,7 @@ const SESSION_FILTER_KEY = "cairn.sidebar.filter.v1";
 const isSessionFilter = (value: string | null): value is SessionFilterId =>
   SESSION_FILTERS.some((f) => f.id === value);
 
-/** 时间桶标签（业主四图批：brief §2.1 的「今天/昨天/过去7天/更早」要读得出来——
- *  原「间隔即分组」只剩无声空白，业主截图里读不出桶界）。文案走 STR（判卷钉）。 */
-const BUCKET_LABEL: Record<TimeBucket, string> = {
-  today: STR.sidebar.bucketToday,
-  yesterday: STR.sidebar.bucketYesterday,
-  past7: STR.sidebar.bucketPast7,
-  earlier: STR.sidebar.bucketEarlier,
-};
+/** 时间桶标签从活动文案目录取得，不能模块级冻结。 */
 
 // 筛选纯函数与词表迁居 sessions-view.ts（判据一字未动）；re-export 保旧引用面（P3-3 收进 ⌘K）。
 export { SESSION_FILTERS, SESSION_FILTER_NOTE, filterSessions, matchSession, type SessionFilterId } from "../sessions-view";
@@ -106,6 +99,7 @@ function SessionRow(props: {
     onAssignProject: (projectId: string | null) => void;
   } | null;
 }): React.JSX.Element {
+  const STR = useStrings();
   const s = props.session;
   const title = s.title ?? s.id;
   const t = sessionTime(s);
@@ -120,7 +114,7 @@ function SessionRow(props: {
       const [ctxOpen, setCtxOpen] = useState(false);
   // 第 1104 页：菜单关闭时不再为每行预生成项目子菜单条目（400 行×项目表纯浪费）；
   // 打开才按需算（Radix 关闭时不挂 Content，条目此时无人消费）。
-  const menuItems = ctxOpen ? projectMenuItems(s, props.projectOptions) : [];
+  const menuItems = ctxOpen ? projectMenuItems(s, props.projectOptions, STR) : [];
   // 键盘开菜单时，关闭后把焦点还给这一行（Radix 默认还给 ⋯ 触发器；从 ⋯ 按 ↑/↓ 不会进列表移动）。
   const rowRef = useRef<HTMLDivElement | null>(null);
   const ctxByKeyboard = useRef(false);
@@ -233,7 +227,7 @@ function SessionRow(props: {
             <span className="s-title" title={title} onDoubleClick={() => { props.onRenameStart(); }}>{title}</span>
             <div className="s-meta">
               {s.pinned === true && <Pin size={10} className="s-pin" aria-label={STR.sidebar.pinned} />}
-              {Number.isFinite(t) && <span className="s-time">{relativeTime(now, t)}</span>}
+              {Number.isFinite(t) && <span className="s-time">{relativeTime(now, t, 7, STR)}</span>}
               {props.hasDraft === true && (
                 <span className="s-draft" aria-label={STR.sidebar.draftLabel} title={STR.sidebar.draftLabel}><Pencil size={9} /></span>
               )}
@@ -400,6 +394,13 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps): React.JSX.Element {
+  const STR = useStrings();
+  const BUCKET_LABEL: Record<TimeBucket, string> = {
+    today: STR.sidebar.bucketToday,
+    yesterday: STR.sidebar.bucketYesterday,
+    past7: STR.sidebar.bucketPast7,
+    earlier: STR.sidebar.bucketEarlier,
+  };
   // 置顶段拖排（2026-10-31）：顺序是视图偏好，落 localStorage，不改会话 metadata。
   const pinnedOrder = usePinnedOrder();
   // 第 1116 页：400 行共用一个活时钟，不再每行各订阅一次 useNow。
@@ -463,14 +464,14 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
       return isSessionFilter(saved) ? saved : "all";
     } catch { return "all"; }
   });
-  const filterInfo = sessionFilterInfo(filter);
+  const filterInfo = { ...SESSION_FILTERS.find((item) => item.id === filter)!, label: STR.filter[filter] };
   // 第 1147 页：筛选计数原先每次渲染都做 4 遍 filterSessions；会话/运行集不变时复用。
   const runningKey = [...props.running].sort().join("\u0000");
   const filterCounts = useMemo(() => {
     // 一次遍历算五个筛选计数；纯函数见 sessions-view.countSessionsByFilter。
     const counts = countSessionsByFilter(props.sessions, props.running);
-    return SESSION_FILTERS.map((f) => ({ ...f, count: counts[f.id] }));
-  }, [props.sessions, runningKey]);
+    return SESSION_FILTERS.map((f) => ({ ...f, label: STR.filter[f.id], count: counts[f.id] }));
+  }, [props.sessions, runningKey, STR.filter]);
   const changeFilter = (next: SessionFilterId): void => {
     setFilter(next);
     // 筛选下组一律先展开：命中项藏在折叠组里等于没筛。搜索路径同一原则。
@@ -666,7 +667,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         <div className="side-notice" role="status">
           <span className="side-notice-text">{props.notice}</span>
           {props.onRetryNotice !== undefined && (
-            <button type="button" className="mini-btn" onClick={props.onRetryNotice}>重试</button>
+            <button type="button" className="mini-btn" onClick={props.onRetryNotice}>{STR.common.retry}</button>
           )}
         </div>
       )}

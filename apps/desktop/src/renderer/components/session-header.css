@@ -1,0 +1,46 @@
+/* P1 官方会话头。必须在 cds-adapter.css 之前载入：语义色由适配层接到官方 surface。 */
+:root { --session-header-height: 52px; }
+.app { position: relative; height: 100vh; display: grid; grid-template-rows: var(--session-header-height) minmax(0, 1fr); background: hsl(var(--bg-100)); }
+.session-header {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  height: var(--session-header-height);
+  min-width: 0;
+  padding-right: var(--space-sm);
+  background: hsl(var(--bg-100));
+  border-bottom: 1px solid var(--hairline);
+  -webkit-app-region: drag;
+  backdrop-filter: none;
+}
+.session-header button, .session-header input { -webkit-app-region: no-drag; }
+.sh-left { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; flex: none; }
+.sh-title { display: flex; align-items: center; min-width: 0; overflow: hidden; text-align: left; }
+.sh-title > .tb-title, .sh-title > .tb-rename { max-width: 100%; }
+.sh-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; -webkit-app-region: no-drag; }
+.traffic { width: 76px; flex: none; }
+.tb-workspace {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 24px;
+  padding: 0 8px; margin-left: 2px; border: 1px solid var(--hairline);
+  border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
+}
+.tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1080px) { .tb-workspace { display: none; } }
+.tb-brand { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; }
+.tb-brand .cairn-mark { color: hsl(var(--accent-brand)); }
+.sh-details { position: relative; display: inline-flex; flex: none; }
+.sh-details-pop { position: absolute; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 16px)); max-height: min(560px, calc(100vh - var(--session-header-height) - 20px)); overflow: auto; z-index: 80; background: hsl(var(--bg-elevated)); border: 1px solid var(--hairline); border-radius: var(--radius-md); }
+.sh-details-pop .goal-chip { margin: 4px; }
+.sh-details-pop .ws-session-details { padding: 8px; }
+.sh-details-pop .ws-panel { border: 0; }
+
+/* P1 会话壳别名随官方面（2026-11-29 整合）：adapter 已把 --bg-100 映射官方 surface-1
+   （亮 gray-10 #fcfcfb / 暗 gray-850 #151515）、--bg-200 映射 surface-0（gray-20/gray-870）。
+   不再覆盖 --bg-100——此前 wip 树的 p1-shell 三值与官方档重合，属自造层，取消。 */
+html[data-theme] body[data-dsh-claude-style] {
+  --dsh-claude-canvas: hsl(var(--bg-100));
+  --dsh-claude-sidebar-canvas: hsl(var(--bg-200));
+  --dsw-alias-bg-base: hsl(var(--bg-100));
+}

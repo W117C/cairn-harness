@@ -89,12 +89,13 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
     ".tb-brand .cairn-mark",
     ".row.assistant .spark",
     ".empty-mark",
-    ".empty-greet-mark",
+    ".new-session-home-mark",
     ".mp-cube",
     ".ap-card-ico",
     ".plugin-mark",
   ];
-  const CSS_FILES = ["../src/renderer/styles.css", "../src/renderer/components/stream-process.css",
+  const CSS_FILES = ["../src/renderer/styles.css", "../src/renderer/components/new-session-home.css",
+    "../src/renderer/components/stream-process.css",
     "../src/renderer/components/composer-plan.css", "../src/renderer/components/session-preview.css",
     "../src/renderer/components/sidebar-filter.css", "../src/renderer/components/plugins/plugins.css"];
 

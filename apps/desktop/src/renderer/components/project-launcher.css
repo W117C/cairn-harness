@@ -1,14 +1,16 @@
 .project-launcher {
-  width: min(100%, 440px);
+  width: 320px;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both;
+  gap: 8px;
 }
 
 .launch-card {
   position: relative;
+  flex: none;
   overflow: hidden;
+  box-sizing: border-box;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: hsl(var(--bg-000));
@@ -17,6 +19,9 @@
   --cds-card-press-sy: 0.99;
   --cds-card-press-d: 2px;
 }
+
+.project-card { height: 120px; }
+.action-card { height: 80px; }
 
 .cds-card-fill {
   position: absolute;
@@ -29,7 +34,20 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  padding: 4px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+}
+
+.launch-title {
+  flex: none;
+  margin: 0;
+  padding: 0 8px;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  letter-spacing: 0.02em;
 }
 
 .launch-row {
@@ -38,27 +56,25 @@
   align-items: center;
   gap: var(--space-sm);
   width: 100%;
-  min-height: 40px;
-  padding: 8px 10px;
+  min-height: 22px;
+  padding: 2px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: hsl(var(--text-200));
   font: inherit;
-  font-size: var(--fs-body-md);
+  font-size: var(--fs-body-sm);
   text-align: left;
   cursor: pointer;
   transition: color var(--t-instant), background var(--t-instant);
 }
 
+.action-row { min-height: 40px; }
+
 .launch-row:hover,
 .launch-row:focus-visible {
   color: hsl(var(--text-000));
   background: hsl(from hsl(var(--text-000)) h s l / 0.035);
-}
-
-.environment-row.has-branch {
-  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 44%) 14px;
 }
 
 .launch-row:focus-visible {
@@ -67,8 +83,7 @@
 }
 
 .project-row + .project-row,
-.environment-row,
-.project-picker-row + .environment-row {
+.environment-row {
   border-top-color: var(--hairline);
   border-top-style: solid;
   border-top-width: 1px;
@@ -84,21 +99,6 @@
 .launch-check,
 .launch-row[aria-current="true"] {
   color: hsl(var(--accent-brand));
-}
-
-.launch-branch {
-  max-width: 44%;
-  overflow: hidden;
-  color: hsl(var(--text-400));
-  font-size: var(--fs-caption-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.launch-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
 }
 
 .action-row[aria-pressed="true"] {
@@ -119,4 +119,5 @@
 @media (max-width: 620px) {
   .project-launcher { width: 100%; }
   .launch-row { min-height: 44px; }
+  .project-card { height: auto; min-height: 120px; }
 }

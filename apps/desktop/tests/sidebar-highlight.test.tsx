@@ -20,7 +20,8 @@ function block(sel: string): string {
 describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () => {
   it("筛选浮层挂在漏斗按钮的锚点上（Radix popper 在这里退成 static）", () => {
     // 真机回归（2026-11-01）：Radix Content 在侧栏里退成 position:static，菜单跑到
-    // 左缘 x=87 盖住项目名。契约：仓库自己的 Popover 基座 + `right:0` 贴按钮右缘。
+    // 左缘 x=87 盖住项目名。契约：仓库自己的 Popover 基座；当前漏斗在侧栏左缘，
+    // 菜单必须向右展开，真实指针才命中得到（右缘对齐会把它推出视口）。
     expect(filterMenuSource).toContain('<div className="side-filter-wrap" ref={boxRef}>');
     expect(filterMenuSource).toContain("<Popover");
     expect(filterMenuSource).toContain('className="side-filter-menu"');
@@ -28,7 +29,7 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(filterMenuSource).toContain("useMenuKeyboard(open, setOpen, boxRef)");
     expect(filterMenuSource).toContain("onMenuKeys(event)");
     expect(filterCss).toContain(".side-filter-wrap { position: relative");
-    expect(filterCss).toContain(".side-filter-menu.down { top: calc(100% + 6px); left: auto; right: 0; }");
+    expect(filterCss).toContain(".side-filter-menu.down { top: calc(100% + 6px); left: 0; right: auto; }");
     expect(filterCss).toContain("width: 196px");
   });
   it("选中行只靠淡底 + 字重分层，不再挂品牌色左条（暗色下会被读成警示轨）", () => {
@@ -86,9 +87,9 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(styles).not.toMatch(/\.foot-settings\s*\{/);
   });
 
-  it("设置页顶栏与主界面一致：不覆盖 38px 标题栏、无 padding-top 空白带", () => {
+  it("设置页顶栏与主界面一致：让位统一头高、无 padding-top 空白带", () => {
     const page = block(".sp-page");
-    expect(page).toContain("inset: 38px 0 0");
+    expect(page).toContain("inset: var(--session-header-height) 0 0");
     expect(page).not.toContain("padding-top");
   });
 });

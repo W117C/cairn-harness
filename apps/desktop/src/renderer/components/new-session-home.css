@@ -1,0 +1,26 @@
+.new-session-home {
+  position: absolute;
+  top: 208px;
+  left: calc(50% - 164.5px);
+  width: 320px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both;
+}
+
+.new-session-home:has(.chip-pop.show) { z-index: 60; }
+
+.new-session-home-mark {
+  position: absolute;
+  top: -21px;
+  right: 8px;
+  width: 34px;
+  height: 23px;
+  color: hsl(var(--accent-brand));
+}
+
+@media (max-width: 620px) {
+  .new-session-home { top: 168px; }
+}

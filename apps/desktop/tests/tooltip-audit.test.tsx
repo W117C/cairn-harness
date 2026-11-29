@@ -14,6 +14,7 @@ import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 /** Composer 的最小 props（与 composer-rework 同一套，够渲染控件行）。 */
 const COMPOSER = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
   running: false,
   activeId: "s1",
   providerInfo: null,

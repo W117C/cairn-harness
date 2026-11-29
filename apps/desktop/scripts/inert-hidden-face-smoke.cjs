@@ -92,12 +92,18 @@ async function main() {
   win.showInactive();
   win.webContents.on('console-message', (details) => { if (details.level === 'error') errors.push(details.message); });
   const js = (source) => win.webContents.executeJavaScript(source);
+  const openCapability = async (capability) => {
+    await js(`document.querySelector('[data-row="customize"]')?.click()`);
+    await waitFor(() => js(`!!document.querySelector('.sp-page [data-capability="${capability}"]')`), `${capability} capability link`);
+    await js(`document.querySelector('[data-capability="${capability}"]')?.click()`);
+    await waitFor(() => js(`!document.querySelector('.sp-page') && !!document.querySelector('section[data-destination-page="${capability}"][data-hidden="false"]')`), `${capability} destination`);
+  };
   await waitFor(() => js('!!document.querySelector(".composer-card textarea")'), 'composer');
   await waitFor(() => js('!document.getElementById("boot") || getComputedStyle(document.getElementById("boot")).visibility === "hidden"'), 'startup overlay dismissed');
 
   // ① 演示模式常驻标识（第 812 页形态）：零凭据缺省走 demo，标题栏必须明说回复来自剧本。
   const demo = await js(`(() => {
-    const el = document.querySelector('.tb-demo');
+    const el = document.querySelector('[data-session-header="true"] .tb-demo');
     if (!el) return { present: false };
     const cs = getComputedStyle(el);
     const dot = el.querySelector('.tb-demo-dot');
@@ -117,7 +123,7 @@ async function main() {
     chatActive.present && !chatActive.hasInert && chatActive.focusableFound && chatActive.focusTook, chatActive);
 
   // ③ 切到插件页：聊天树仍挂着（keep-alive），但必须 inert —— 属性 + 真焦点双判。
-  await js('document.querySelector(\'.app-rail-item[data-destination="plugins"]\').click()');
+  await openCapability("plugins");
   await waitFor(() => js('!!document.querySelector(\'section[data-destination-page="plugins"][data-hidden="false"]\')'), 'plugins page visible');
   const chatParked = await js(probeSource('.chat-workspace'));
   check('插件页可见时聊天树仍挂着（keep-alive，不是卸载）',
@@ -152,7 +158,7 @@ async function main() {
   writeFileSync(join(out, '02-plugins-chat-inert.png'), (await win.webContents.capturePage()).toPNG());
 
   // ⑤ 再切到记忆页：插件页变成「已访问但被遮」，那一支此前无判卷覆盖。
-  await js('document.querySelector(\'.app-rail-item[data-destination="memory"]\').click()');
+  await openCapability("memory");
   await waitFor(() => js('!!document.querySelector(\'section[data-destination-page="memory"][data-hidden="false"]\')'), 'memory page visible');
   const pluginsParked = await js(probeSource('section[data-destination-page="plugins"]'));
   const memoryCurrent = await js(probeSource('section[data-destination-page="memory"]'));
@@ -162,7 +168,7 @@ async function main() {
   check('当前记忆页不带 inert（可见面不许被误隔离）', memoryCurrent.present && !memoryCurrent.hasInert && memoryCurrent.dataHidden === 'false', memoryCurrent);
 
   // ⑥ 回到对话：聊天树解除 inert，两个被遮页都带上。
-  await js('document.querySelector(\'.app-rail-item[data-destination="chat"]\').click()');
+  await js('document.querySelector(\'.app-rail-item[data-row="new"]\')?.click()');
   await waitFor(() => js('document.querySelector(".chat-workspace")?.getAttribute("data-hidden") === "false"'), 'back to chat');
   const chatBack = await js(probeSource('.chat-workspace'));
   const parkedBoth = await js(`['plugins','memory'].map((d) => {

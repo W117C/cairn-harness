@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TeamRosterPayload } from "../../../../../src/main/ipc-protocol";
 import { modeLabelOf } from "../permission-labels";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 
 export function TeamRosterBlock(props: { initialRoster?: TeamRosterPayload } = {}): React.JSX.Element {
+  const STR = useStrings();
   const [roster, setRoster] = useState<TeamRosterPayload | null>(props.initialRoster ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -36,9 +37,9 @@ export function TeamRosterBlock(props: { initialRoster?: TeamRosterPayload } = {
         <div className="side-team-empty">{STR.team.emptyValue}</div>
       )}
       {!failed && members.map((m) => (
-        <div className="side-team-row" key={m.id} title={`${m.name} · ${m.role} · ${modeLabelOf(m.tier)}`}>
+        <div className="side-team-row" key={m.id} title={`${m.name} · ${m.role} · ${modeLabelOf(m.tier, STR)}`}>
           <span className="side-team-name">{m.name}</span>
-          <span className="side-team-tier">{modeLabelOf(m.tier)}</span>
+          <span className="side-team-tier">{modeLabelOf(m.tier, STR)}</span>
         </div>
       ))}
       <div className="side-team-hint">{STR.team.manageHint}</div>

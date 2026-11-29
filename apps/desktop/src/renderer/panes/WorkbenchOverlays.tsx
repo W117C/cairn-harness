@@ -8,6 +8,7 @@ import { FolderPlus, X } from "lucide-react";
 import type { PermissionMode, ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
 import type { AppDestination, SectionId } from "../app-controls";
+import type { CairnCapability } from "../components/CapabilityLinks";
 import type { PaletteAction } from "../components/CommandPalette";
 import { ModalSurface } from "../components/ModalSurface";
 import { useNativeViewOcclusion } from "../state/native-view-occlusion";
@@ -76,6 +77,7 @@ export interface WorkbenchOverlaysProps {
   setLogTarget: Dispatch<SetStateAction<string | null>>;
   settingsOpen: boolean;
   settingsSection: SectionId | undefined;
+  pluginUpdateCount: number;
   refreshProviderInfo: () => Promise<void>;
   refreshProviderKeys: () => Promise<void>;
   mode: PermissionMode;
@@ -90,6 +92,18 @@ export interface WorkbenchOverlaysProps {
   setNewProjectOpen: Dispatch<SetStateAction<boolean>>;
   templates: { id: string; name: string; description: string; runKind: "static" | "vite" }[];
   handleCreateFromDialog: (input: { name: string; templateId: string; parentDir?: string | undefined }) => Promise<void>;
+}
+
+export function openCairnCapability(
+  capability: CairnCapability,
+  actions: Pick<WorkbenchOverlaysProps, "openDestination" | "setSettingsSection" | "setSettingsOpen">,
+): void {
+  if (capability === "plugins" || capability === "memory" || capability === "automation") {
+    actions.setSettingsOpen(false);
+    actions.openDestination(capability);
+    return;
+  }
+  actions.setSettingsSection(capability);
 }
 
 export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Element {
@@ -107,7 +121,7 @@ export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Elem
     skills, injectText, activeId, startBarRename,
     requestArchiveSession, requestDeleteSession,
     logTarget, setLogTarget,
-    settingsOpen, settingsSection, refreshProviderInfo, refreshProviderKeys,
+    settingsOpen, settingsSection, pluginUpdateCount, refreshProviderInfo, refreshProviderKeys,
     mode, setMode, setLastNotice, setThemePref, setTextSize, setUiSize, setCtrlTabCycle,
     dragOverApp, newProjectOpen, setNewProjectOpen, templates, handleCreateFromDialog,
   } = props;
@@ -224,6 +238,8 @@ export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Elem
         <Suspense fallback={null}>
           <SettingsPanel
             onClose={() => setSettingsOpen(false)}
+            onOpenCapability={(capability) => { openCairnCapability(capability, props); }}
+            pluginUpdateCount={pluginUpdateCount}
             {...(settingsSection !== undefined ? { initialSection: settingsSection } : {})}
             onSettingsSaved={() => {
               void refreshProviderInfo();

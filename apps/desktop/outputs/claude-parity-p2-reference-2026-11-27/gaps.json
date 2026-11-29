@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "version": "6.28899.6",
+  "gaps": [
+    {
+      "state": "composer-running",
+      "reason": "No sealed 6.28899.6 running or queued Composer capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-hover",
+      "reason": "No sealed 6.28899.6 Composer hover-state capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-attachment",
+      "reason": "No sealed 6.28899.6 Composer attachment-state capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-long-content",
+      "reason": "No sealed 6.28899.6 long Composer draft capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-mention-slash",
+      "reason": "No sealed 6.28899.6 active @/slash suggestion capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-loading",
+      "reason": "No sealed 6.28899.6 Composer loading capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-error",
+      "reason": "No sealed 6.28899.6 Composer error capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-notice",
+      "reason": "No sealed 6.28899.6 Composer notice capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-queue",
+      "reason": "No sealed 6.28899.6 queued-message capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-ime",
+      "reason": "No sealed 6.28899.6 IME composition capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "approval-required",
+      "reason": "No sealed readable 6.28899.6 approval-required capture survives.",
+      "blocking": [
+        "P2 Task 3",
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "message-assistant",
+      "reason": "The sealed assistant transcript cannot be separated from its bubble geometry without exposing private text.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "tool-step",
+      "reason": "The sealed tool rows cannot be separated from their affordances without exposing private transcript content.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-loading",
+      "reason": "No sealed 6.28899.6 conversation loading capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-error",
+      "reason": "No sealed 6.28899.6 conversation error capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "message-user",
+      "reason": "The sealed raw session starts below the visible user bubble; no privacy-safe user-message geometry survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-long-content",
+      "reason": "No sealed 6.28899.6 long-content conversation capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "context-loading",
+      "reason": "No sealed 6.28899.6 Context loading capture survives.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "context-error",
+      "reason": "No sealed 6.28899.6 Context error capture survives.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "context-details",
+      "reason": "The light capture shows loaded values while the dark capture shows loading, so no privacy-safe both-theme details state exists.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "environment-folder-worktree-variants",
+      "reason": "The sealed capture proves one Environment state but not Folder or Worktree variants.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "connectors",
+      "reason": "The light capture shows a reconnect count while the dark capture does not, so no privacy-safe both-theme connectors state survives.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "connectors-connected",
+      "reason": "The sealed capture proves the disconnected/reconnect state only.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "post-send-suggestions",
+      "reason": "P0 home evidence is pre-send and does not prove the post-send suggestion region.",
+      "blocking": [
+        "P2 Task 6"
+      ]
+    },
+    {
+      "state": "responsive-narrow",
+      "reason": "No sealed 6.28899.6 narrow-window capture survives.",
+      "blocking": [
+        "P2 Task 7"
+      ]
+    },
+    {
+      "state": "runtime-computed-styles",
+      "reason": "Stored screenshots and CSS do not provide runtime computed-style records for Composer, conversation, or Context states.",
+      "blocking": [
+        "P2 Task 3",
+        "P2 Task 4",
+        "P2 Task 5",
+        "P2 Task 6",
+        "P2 Task 7"
+      ]
+    },
+    {
+      "state": "sealed-P0-corpus-loss",
+      "reason": "P0 sealed 6.28899.6 PNG corpus (screenshots/, incl. derived P2 crops and the P1 official geometry PNG) was lost with the gitignored extraction cache before the P1/P2 working tree was committed; manifests, masks, boxes and hashes survive as the historical record. Re-seal against the installed 7.37095.0 app before any new diff evidence.",
+      "blocking": [
+        "P2 Task 1 re-seal",
+        "P5 matrix"
+      ]
+    }
+  ]
+}

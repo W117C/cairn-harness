@@ -26,11 +26,10 @@ app.on("quit", () => scheduleProfileCleanup(profile));
 // C：顶栏要不要「独立成条」——轻度给一层浅表面 + 细分隔线，明显档再把标题做成 chip。
 // 纯几何/gap 那版真机只差几百像素（等于看不出来），已撤，不拿不可辨的样板交差。
 const C_LIGHT = `
-.titlebar { background: hsl(60 2% 14% / .6) !important; border-bottom: 1px solid hsl(0 0% 100% / 12%) !important; }
-.tb-center { gap: 8px !important; }
+.session-header { background: hsl(60 2% 14% / .6) !important; border-bottom: 1px solid hsl(0 0% 100% / 12%) !important; }
 .tb-cluster { gap: 4px !important; }`;
 const C_STRONG = C_LIGHT + `
-.titlebar { background: hsl(60 2% 17%) !important; border-bottom: 1px solid hsl(0 0% 100% / 24%) !important; }
+.session-header { background: hsl(60 2% 17%) !important; border-bottom: 1px solid hsl(0 0% 100% / 24%) !important; }
 .tb-title { background: hsl(0 0% 11%) !important; border: 1px solid hsl(0 0% 100% / 22%) !important; border-radius: 999px !important; padding: 2px 12px !important; }
 .tb-workspace-name { opacity: .68 !important; }`;
 
@@ -81,7 +80,7 @@ async function main() {
   const inSession = await js(`(() => { const e = document.querySelector('.session'); if (!e) return false; e.click(); return true; })()`);
   await pause(550);
   const state = await js(`(() => ({ rows: document.querySelectorAll('.row.user,.row.assistant').length,
-    toolbar: !!document.querySelector('.tb-center'), stream: !!document.querySelector('.stream') }))()`);
+    toolbar: !!document.querySelector('[data-session-header="true"]'), stream: !!document.querySelector('.stream') }))()`);
 
   const setOption = (css) => js(`(() => {
     let s = document.getElementById('cairn-option2');

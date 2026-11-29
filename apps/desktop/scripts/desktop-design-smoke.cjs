@@ -117,10 +117,10 @@ async function main() {
     win.setContentSize(width,height); await pause();
     await closeMenu(); await openMenu();
     const d = await rootBounds();
-    check(`${width}×${height}根格两格与底部操作不越界`, d.top >= 38 && d.bottom <= d.height && d.left >= 0 && d.right <= d.width && d.firstBottom <= d.bottom && d.effortBottom <= d.bottom && d.manageBottom <= d.bottom, d);
+    check(`${width}×${height}根格两格与底部操作不越界`, d.top >= 52 && d.bottom <= d.height && d.left >= 0 && d.right <= d.width && d.firstBottom <= d.bottom && d.effortBottom <= d.bottom && d.manageBottom <= d.bottom, d);
     await click('.mp-cell');
     const m = await modelBounds();
-    check(`${width}×${height}模型面列表可滚且菜盒在视口内`, m.top >= 38 && m.bottom <= m.height && m.left >= 0 && m.right <= m.width && m.listOverflow === 'auto', m);
+    check(`${width}×${height}模型面列表可滚且菜盒在视口内`, m.top >= 52 && m.bottom <= m.height && m.left >= 0 && m.right <= m.width && m.listOverflow === 'auto', m);
   }
   await shot('02-model-short');
   await closeMenu();
@@ -135,7 +135,7 @@ async function main() {
   check('不支持思考的模型保留原因面', await js(`document.querySelector('.mp-effort')?.dataset.unsupported === 'true' && !!document.querySelector('.mp-effort .mp-empty') && !!document.querySelector('.mp-effort .th-why')`));
   await click('.th-why summary');
   const explained = await menuBounds();
-  check('展开能力说明后说明面仍在菜单内', explained.top >= 38 && explained.bottom <= explained.height && explained.left >= 0 && explained.right <= explained.width, explained);
+  check('展开能力说明后说明面仍在菜单内', explained.top >= 52 && explained.bottom <= explained.height && explained.left >= 0 && explained.right <= explained.width, explained);
   await closeMenu();
   check('Esc关闭并归还模型入口焦点', await js(`!document.querySelector('.mp-pop') && document.activeElement?.classList.contains('mp-trigger')`));
   win.setContentSize(1440,900); await pause();
@@ -143,9 +143,10 @@ async function main() {
   const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:el.innerText,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:el.querySelectorAll('[role="menuitemradio"]').length}; })()`);
   check('筛选菜单只有五个选项，无重复标题和脚注', filter.items === 5 && !filter.text.includes('筛选对话') && !filter.text.includes('本进程'), filter);
   await shot('03-filter-light');
-  await click('[data-filter="pinned"]');
-  check('筛选生效后入口明确标记，列表有恢复入口', await js(`document.querySelector('.side-filter-btn').dataset.active === 'true' && !!document.querySelector('.side-filter-empty button')`));
-  await click('.side-filter-empty button');
+  await click('.side-filter-menu [data-filter="archived"]'); await pause();
+  const filterState = await js(`({active:document.querySelector('.side-filter-btn')?.dataset.active ?? null,stored:localStorage.getItem('cairn.sidebar.filter.v1'),empty:!!document.querySelector('.side-filter-empty button'),sessions:document.querySelectorAll('.session').length,menuOpen:!!document.querySelector('.side-filter-menu.show')})`);
+  check('筛选生效后入口明确标记，列表有恢复入口', filterState.active === 'true' && filterState.empty, filterState);
+  await click('.side-filter-empty button'); await pause();
   check('清除筛选恢复对话', await js(`document.querySelector('.side-filter-btn').dataset.active === 'false' && !!document.querySelector('.session')`));
   await click('.session');
   await js(`document.querySelector('.stream').scrollTop=0`); await pause();

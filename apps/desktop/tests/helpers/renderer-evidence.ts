@@ -77,6 +77,46 @@ export const EVIDENCE_LEDGER: readonly EvidenceRecord[] = [
     producer: "scripts/overlay-mutex-smoke.cjs",
     consumers: ["overlay-mutex.test.ts"],
   },
+  {
+    file: "outputs/claude-parity-p1-2026-11-25/summary.json",
+    producer: "scripts/parity/summarize-p1-evidence.cjs",
+    consumers: ["p1-evidence-summary.test.ts"],
+  },
+];
+
+export interface StaticReferenceRecord {
+  /** 相对 apps/desktop 的封闭官方参考文件；不是 Cairn renderer 的测量产物。 */
+  readonly file: string;
+  /** 真按该路径读盘的判卷（相对 tests/）。 */
+  readonly consumers: readonly string[];
+}
+
+/** 静态官方参考的封闭精确注册表。
+ *
+ *  这些文件描述 Claude 6.28899.6 的参考面，不应随 Cairn renderer 摘要过期；
+ *  但它们仍必须有产物、有真实消费者。豁免只认下表列出的完整路径，
+ *  不认目录、通配前缀或任何新 outputs 文件。 */
+export const STATIC_REFERENCE_REGISTRY: readonly StaticReferenceRecord[] = [
+  {
+    file: "outputs/claude-parity-reference-2026-11-24/reference-css.json",
+    consumers: ["cds-pinned-baseline.test.ts", "cds-upstream-drift.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p1-2026-11-25/official/home-geometry-en-light.png",
+    consumers: ["privacy-mask.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
+    consumers: ["privacy-mask.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p2-reference-2026-11-27/reference-manifest.json",
+    consumers: ["p2-reference-evidence.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-p2-reference-2026-11-27/gaps.json",
+    consumers: ["p2-reference-evidence.test.ts"],
+  },
 ];
 
 /** 证据文件的绝对路径（本 helper 在 tests/helpers ⇒ 上两级是 apps/desktop）。 */

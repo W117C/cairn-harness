@@ -21,6 +21,7 @@ function markup(over: Partial<AppSettings["wallpaper"]> = {}, unavailable = fals
       textSize="md"
       uiSize="2"
       onSave={noop}
+      onLocaleChange={noop}
       onCtrlTab={noop}
       onTextSize={noop}
       onUiSize={noop}

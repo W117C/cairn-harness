@@ -4,26 +4,20 @@
 // 布局 = 竖轴 + 节点圆点；kind 词在窄列（320–420）里最省位：你 / 回复 / 工具 / 用量。
 import { relativeTime, type TimelineItem } from "../projections";
 import { useNow } from "../useNow";
-
-/** kind 词（窄列可读性）。 */
-const KIND_WORD: Record<TimelineItem["kind"], string> = {
-  user: "你",
-  assistant: "回复",
-  tool: "工具",
-  usage: "用量",
-};
+import { useStrings } from "../state/locale";
 
 export function TimelinePane(props: { items: readonly TimelineItem[]; onJump?: (eventId: number) => void }): React.JSX.Element {
   const now = useNow();
+  const strings = useStrings();
   if (props.items.length === 0) {
-    return <div className="isp-empty">本会话还没有可列的事件。</div>;
+    return <div className="isp-empty">{strings.timeline.empty}</div>;
   }
   return (
     <ol className="tl-list">
       {props.items.map((it) => (
         <li className="tl-row" key={it.eventId}>
-          <button className="tl-item" title="跳到对话中的对应位置" onClick={() => props.onJump?.(it.eventId)}>
-            <span className={`tl-kind ${it.kind}`}>{KIND_WORD[it.kind]}</span>
+          <button className="tl-item" title={strings.timeline.jump} onClick={() => props.onJump?.(it.eventId)}>
+            <span className={`tl-kind ${it.kind}`}>{strings.timeline[it.kind]}</span>
             <span className="tl-label">{it.label}</span>
             {it.at !== undefined && <span className="tl-at">{relativeTime(now, it.at)}</span>}
           </button>

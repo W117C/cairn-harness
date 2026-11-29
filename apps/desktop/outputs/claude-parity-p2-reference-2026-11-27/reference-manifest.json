@@ -1,0 +1,548 @@
+{
+  "schemaVersion": 1,
+  "version": "6.28899.6",
+  "bundleId": "com.anthropic.claudefordesktop",
+  "asarSha256": "4407fe8e7abe8452785b327ca68a6d0393c7c924391d94bccc73feef34e4c060",
+  "rendererCssSha256": "e86d7f2286cc17f33816a5f2a2012a69fa0921d112ad2d774ec31b1e94fdd140",
+  "capturedAt": "2026-11-25T03:39:20.966Z",
+  "coverage": "working-tree-derived-from-sealed-P0",
+  "sourceNote": "Only sealed P0 6.28899.6 artifacts are reused. The installed 7.37095.0 app was not captured or used as a baseline.",
+  "artifacts": [
+    {
+      "id": "composer-empty",
+      "path": "screenshots/composer-en-light.png",
+      "sha256": "a9251712b5a5a1d3354c351eeda64e5622039da9d3ed94ff17501a9755069e48",
+      "width": 755,
+      "height": 162,
+      "theme": "light",
+      "language": "en-US",
+      "state": "composer-empty",
+      "masks": [
+        "masks/composer-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 755,
+          "height": 162,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "composer-empty",
+      "path": "screenshots/composer-en-dark.png",
+      "sha256": "bf80a39773f1ca23104081574bdd5e10341ced1cd7b4071cb6901f4a7a7f5fa5",
+      "width": 755,
+      "height": 162,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "composer-empty",
+      "masks": [
+        "masks/composer-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 755,
+          "height": 162,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "context-environment",
+      "path": "screenshots/context-en-light.png",
+      "sha256": "7c63730b00d1003af40511494046ca5884a28ae1f12e28ff335336b7efe21efa",
+      "width": 325,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "context-environment",
+      "masks": [
+        "masks/context-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "context-details",
+      "path": "screenshots/context-en-light.png",
+      "sha256": "7c63730b00d1003af40511494046ca5884a28ae1f12e28ff335336b7efe21efa",
+      "width": 325,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "context-details",
+      "masks": [
+        "masks/context-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "connectors",
+      "path": "screenshots/context-en-light.png",
+      "sha256": "7c63730b00d1003af40511494046ca5884a28ae1f12e28ff335336b7efe21efa",
+      "width": 325,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "connectors",
+      "masks": [
+        "masks/context-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "context-environment",
+      "path": "screenshots/context-en-dark.png",
+      "sha256": "1e1f2034335d61c98f078be8d906b90b429e085c78d55845eed9c6f047901123",
+      "width": 325,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "context-environment",
+      "masks": [
+        "masks/context-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "context-details",
+      "path": "screenshots/context-en-dark.png",
+      "sha256": "1e1f2034335d61c98f078be8d906b90b429e085c78d55845eed9c6f047901123",
+      "width": 325,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "context-details",
+      "masks": [
+        "masks/context-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "connectors",
+      "path": "screenshots/context-en-dark.png",
+      "sha256": "1e1f2034335d61c98f078be8d906b90b429e085c78d55845eed9c6f047901123",
+      "width": 325,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "connectors",
+      "masks": [
+        "masks/context-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 325,
+          "height": 732,
+          "label": "shared-sealed-context-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "model-selector",
+      "path": "screenshots/model-menu-en-light.png",
+      "sha256": "9491a1b5eba09e9f550d0167f70fd456cb0c6d901c8702d4413a56ed38daa17e",
+      "width": 1005,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "model-selector",
+      "masks": [
+        "masks/model-menu-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "model-selector",
+      "path": "screenshots/model-menu-en-dark.png",
+      "sha256": "068fbfe9df328743102aa5c7105b7f95c6819a4ec5b0c2a07c4fd61015712529",
+      "width": 1005,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "model-selector",
+      "masks": [
+        "masks/model-menu-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "permissions-menu",
+      "path": "screenshots/permissions-menu-en-light.png",
+      "sha256": "261396ab583b31fe0dad04eb5a6ed468d3454e5e4fa14931119c91b02ea0501e",
+      "width": 1005,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "permissions-menu",
+      "masks": [
+        "masks/permissions-menu-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "permissions-menu",
+      "path": "screenshots/permissions-menu-en-dark.png",
+      "sha256": "bc95cc5eb7658fd1a4998603d4c6f445741757a108cd6c31ca205e0cd1531642",
+      "width": 1005,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "permissions-menu",
+      "masks": [
+        "masks/permissions-menu-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "add-menu",
+      "path": "screenshots/add-menu-en-light.png",
+      "sha256": "477885457c564eccd080c69f992340e39273cb6c0d3883b461e5e648b222265e",
+      "width": 1005,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "add-menu",
+      "masks": [
+        "masks/add-menu-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "add-menu",
+      "path": "screenshots/add-menu-en-dark.png",
+      "sha256": "9aa7d10dd9a6fe376ddb1c6a4049af6e903c73821d6def8dc090369cc0d21397",
+      "width": 1005,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "add-menu",
+      "masks": [
+        "masks/add-menu-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "session-shell",
+      "path": "screenshots/session-en-light.png",
+      "sha256": "c1c4b3fa3e3c8a9dffc7693f4a5bd468b753d034498c2e74e9534044a518dd81",
+      "width": 1005,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "session-shell",
+      "masks": [
+        "masks/session-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "session-shell",
+      "path": "screenshots/session-en-dark.png",
+      "sha256": "c45779294797b1b7843b35114655ad9112d064fe0d2bfad0543fed224038d196",
+      "width": 1005,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "session-shell",
+      "masks": [
+        "masks/session-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "home-shell",
+      "path": "screenshots/home-en-light.png",
+      "sha256": "a4a823a1b978f8f70ad9ec3cb49cc499417586f439b39f4c2e2144a508d506cb",
+      "width": 1005,
+      "height": 732,
+      "theme": "light",
+      "language": "en-US",
+      "state": "home-shell",
+      "masks": [
+        "masks/home-en-light.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    },
+    {
+      "id": "home-shell",
+      "path": "screenshots/home-en-dark.png",
+      "sha256": "08cefc5503ba48b08a74003a0170c3b9e4e26024101620f8f1d06782cb66d359",
+      "width": 1005,
+      "height": 732,
+      "theme": "dark",
+      "language": "en-US",
+      "state": "home-shell",
+      "masks": [
+        "masks/home-en-dark.json"
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "width": 1005,
+          "height": 732,
+          "label": "sealed-source-crop"
+        }
+      ],
+      "computed": {
+        "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
+        "values": null
+      },
+      "provenance": "derived-from-sealed-P0-raw-session"
+    }
+  ],
+  "gaps": [
+    {
+      "state": "composer-running",
+      "reason": "Installed Claude auto-updated to 7.37095.0 and no 6.28899.6 binary or running/queue capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "message-user",
+      "reason": "P0 session evidence masks the entire transcript, so user-bubble geometry is not independently readable.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "message-assistant",
+      "reason": "P0 session evidence masks the entire transcript, so assistant-message geometry is not independently readable.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "tool-step",
+      "reason": "No sealed readable 6.28899.6 tool-row or approval state survives; raw debug captures contain private text and grid overlays.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "post-send-suggestions",
+      "reason": "P0 home evidence is pre-send and does not prove the post-send suggestion region.",
+      "blocking": [
+        "P2 Task 6"
+      ]
+    },
+    {
+      "state": "runtime-computed-styles",
+      "reason": "P0 stored screenshots and CSS but no runtime computed-style record for Composer/message/tool/Context states.",
+      "blocking": []
+    },
+    {
+      "state": "sealed-P0-corpus-loss",
+      "reason": "P0 sealed 6.28899.6 PNG corpus (screenshots/, incl. derived P2 crops and the P1 official geometry PNG) was lost with the gitignored extraction cache before the P1/P2 working tree was committed; manifests, masks, boxes and hashes survive as the historical record. Re-seal against the installed 7.37095.0 app before any new diff evidence.",
+      "blocking": [
+        "P2 Task 1 re-seal",
+        "P5 matrix"
+      ]
+    }
+  ]
+}

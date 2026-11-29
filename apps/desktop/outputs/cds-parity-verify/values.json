@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "78fbcc784fa151ee3a3336d24da9cfd89180bd537e537849e1b01fc937c40895",
-  "generatedAt": "2026-11-29T04:58:05.080Z",
+  "rendererDigest": "bd458388c7dd4bd8ee4f8009a0fa5754abb89f39b409ecc182548f5feacca74b",
+  "generatedAt": "2026-11-29T06:11:30.140Z",
   "buildFresh": true,
-  "srcMtime": "2026-11-29T04:57:44.610Z",
-  "distMtime": "2026-11-29T04:57:53.481Z",
+  "srcMtime": "2026-11-29T06:10:07.629Z",
+  "distMtime": "2026-11-29T06:11:14.964Z",
   "light": {
     "theme": "light",
     "tokens": {
@@ -39,14 +39,14 @@
       "--chart-muted-hsl": "color(srgb 0.764706 0.760784 0.717647)"
     },
     "paint": {
-      "body": "rgb(252, 252, 251)",
-      "sidebar": "rgb(249, 249, 247)",
+      "body": "color(srgb 0.988235 0.988235 0.984314)",
+      "sidebar": "color(srgb 0.976471 0.976471 0.968628)",
       "composerCard": "rgb(255, 255, 255)",
       "codeBlock": null
     },
     "probe": {
       "bodyColor": "rgb(11, 11, 11)",
-      "bodyBg": "rgb(252, 252, 251)"
+      "bodyBg": "color(srgb 0.988235 0.988235 0.984314)"
     },
     "geometry": {
       "userBubble": {
@@ -62,7 +62,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "45px",
+        "backdropFilter": "none"
       },
       "assistantText": {
         "borderRadius": "0px",
@@ -77,7 +79,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "21px",
+        "backdropFilter": "none"
       },
       "assistantProse": {
         "borderRadius": "0px",
@@ -92,7 +96,9 @@
         "borderInlineStartWidth": "4px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "21px",
+        "backdropFilter": "none"
       },
       "skeleton": {
         "borderRadius": "7px",
@@ -107,7 +113,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "cds-skeleton-breathe",
         "animationDuration": "2s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "12px",
+        "backdropFilter": "none"
       },
       "queueStrip": {
         "borderRadius": "12px 12px 0px 0px",
@@ -122,11 +130,31 @@
         "borderInlineStartWidth": "1px",
         "animationName": "fade-in",
         "animationDuration": "0.12s",
-        "marginBottom": "8px"
+        "marginBottom": "8px",
+        "height": "1px",
+        "backdropFilter": "none"
       },
-      "titlebarGround": {
-        "backgroundColor": "color(srgb 0.988235 0.988235 0.984314 / 0.85)",
-        "backdropFilter": "blur(12px)"
+      "sessionHeader": {
+        "borderRadius": "0px",
+        "paddingTop": "0px",
+        "paddingRight": "8px",
+        "paddingBottom": "0px",
+        "paddingLeft": "0px",
+        "fontSize": "14px",
+        "lineHeight": "23.8px",
+        "maxWidth": "none",
+        "backgroundColor": "color(srgb 0.988235 0.988235 0.984314)",
+        "borderInlineStartWidth": "0px",
+        "animationName": "none",
+        "animationDuration": "0s",
+        "marginBottom": "0px",
+        "height": "52px",
+        "backdropFilter": "none"
+      },
+      "sessionHeaderGround": {
+        "content": "none",
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backdropFilter": "none"
       },
       "realUserBubble": {
         "borderRadius": "12px",
@@ -141,7 +169,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "45px",
+        "backdropFilter": "none"
       }
     }
   },
@@ -174,14 +204,14 @@
       "--chart-muted-hsl": "color(srgb 0.372549 0.368627 0.352941)"
     },
     "paint": {
-      "body": "rgb(21, 21, 21)",
-      "sidebar": "rgb(17, 17, 17)",
+      "body": "rgb(27, 27, 27)",
+      "sidebar": "color(srgb 0.0431373 0.0431373 0.0431373)",
       "composerCard": "rgb(48, 48, 46)",
       "codeBlock": null
     },
     "probe": {
       "bodyColor": "rgb(240, 239, 236)",
-      "bodyBg": "rgb(21, 21, 21)"
+      "bodyBg": "rgb(27, 27, 27)"
     },
     "geometry": {
       "userBubble": {
@@ -197,7 +227,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "45px",
+        "backdropFilter": "none"
       },
       "assistantText": {
         "borderRadius": "0px",
@@ -212,7 +244,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "21px",
+        "backdropFilter": "none"
       },
       "assistantProse": {
         "borderRadius": "0px",
@@ -227,7 +261,9 @@
         "borderInlineStartWidth": "4px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "21px",
+        "backdropFilter": "none"
       },
       "skeleton": {
         "borderRadius": "7px",
@@ -242,7 +278,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "cds-skeleton-breathe",
         "animationDuration": "2s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "12px",
+        "backdropFilter": "none"
       },
       "queueStrip": {
         "borderRadius": "12px 12px 0px 0px",
@@ -257,11 +295,31 @@
         "borderInlineStartWidth": "1px",
         "animationName": "fade-in",
         "animationDuration": "0.12s",
-        "marginBottom": "8px"
+        "marginBottom": "8px",
+        "height": "1px",
+        "backdropFilter": "none"
       },
-      "titlebarGround": {
-        "backgroundColor": "color(srgb 0.105 0.105 0.105 / 0.85)",
-        "backdropFilter": "blur(12px)"
+      "sessionHeader": {
+        "borderRadius": "0px",
+        "paddingTop": "0px",
+        "paddingRight": "8px",
+        "paddingBottom": "0px",
+        "paddingLeft": "0px",
+        "fontSize": "14px",
+        "lineHeight": "23.8px",
+        "maxWidth": "none",
+        "backgroundColor": "rgb(27, 27, 27)",
+        "borderInlineStartWidth": "0px",
+        "animationName": "none",
+        "animationDuration": "0s",
+        "marginBottom": "0px",
+        "height": "52px",
+        "backdropFilter": "none"
+      },
+      "sessionHeaderGround": {
+        "content": "none",
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backdropFilter": "none"
       },
       "realUserBubble": {
         "borderRadius": "12px",
@@ -276,7 +334,9 @@
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
-        "marginBottom": "0px"
+        "marginBottom": "0px",
+        "height": "45px",
+        "backdropFilter": "none"
       }
     }
   },

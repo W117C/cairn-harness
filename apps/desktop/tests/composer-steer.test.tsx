@@ -48,6 +48,7 @@ describe("运行中：插话与排队的两个入口不混", () => {
     // props 形状照 composer-running.test.tsx 的 base（Composer 有多处必填的读数面）
     const base = {
       mode: "default" as const,
+      surfaceMode: "code" as const,
       activeId: "s1",
       providerInfo: null,
       pickerValue: null,

@@ -17,6 +17,7 @@ import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/set
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import { initialInspectorOpen } from "../inspector-pref";
 import { appMotionReduced } from "./motion-pref";
+import { getStrings } from "./locale";
 import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
@@ -34,7 +35,15 @@ import type { ViewMode } from "../view-mode";
  * 三档各让出 48px（旧 200/256/320 + 轨 48 = 248/304/368），列容量与两栏时期持平。 */
 export const SIDEBAR_MIN = 240;
 export const SIDEBAR_MAX = 368;
-export const SIDEBAR_DEFAULT = 304;
+export const SIDEBAR_DEFAULT = 260;
+
+/** Read the persisted width without allowing legacy values outside the measured domain. */
+export function sidebarWidthFromStorage(raw: string | null): number {
+  if (raw === null || raw.trim() === "") return SIDEBAR_DEFAULT;
+  const width = Number(raw);
+  if (!Number.isFinite(width) || width <= 0) return SIDEBAR_DEFAULT;
+  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width));
+}
 
 /** 主区最小 420 + 检查器最小 320 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。 */
 export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744;
@@ -147,8 +156,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   // 200–280、缺省 200；旧值读回时就地收进新域。
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
-      const raw = Number(window.localStorage.getItem("cairn.sidebar.width"));
-      if (Number.isFinite(raw) && raw > 0) return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, raw));
+      return sidebarWidthFromStorage(window.localStorage.getItem("cairn.sidebar.width"));
     } catch { /* 读不到用缺省 */ }
     return SIDEBAR_DEFAULT;
   });
@@ -201,7 +209,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     void window.agent.setSettings({ theme: next }).then(() => {
       setThemePref(next);
     }).catch((err: unknown) => {
-      toast.error(`主题切换失败：${err instanceof Error ? err.message : String(err)}`);
+      toast.error(getStrings().footer.themeChangeFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
     });
   }, []);
   // 2026-10-18 字号档应用：与主题同一形制——单一事实源写一个 data 属性，tokens.css 消费。
@@ -302,7 +310,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     const fromSidebar = active instanceof HTMLElement && active.closest(".mod-sidebar") !== null;
     setPluginSidebarOpen(false);
     // 从侧栏内部关闭时把焦点还给标题栏入口；点外部关闭不抢焦点。
-    if (fromSidebar) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[aria-label="工作台工具"]')?.focus() });
+    if (fromSidebar) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[data-workbench-tools-trigger]')?.focus() });
   }, []);
   const toggleSidebar = useCallback((): void => {
     exitFocusRef.current();

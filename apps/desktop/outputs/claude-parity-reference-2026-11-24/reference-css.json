@@ -1,0 +1,14 @@
+{
+  "app": "Claude",
+  "shortVersion": "6.28899.6",
+  "asarSha256": "4407fe8e7abe8452785b327ca68a6d0393c7c924391d94bccc73feef34e4c060",
+  "rendererCss": {
+    "member": ".vite/renderer/main_window/assets/MainWindowPage-DSoZMLIv.css",
+    "sha256": "e86d7f2286cc17f33816a5f2a2012a69fa0921d112ad2d774ec31b1e94fdd140",
+    "bytes": 258170
+  },
+  "tokensSha256": "71894fde66a855514d8beeede76afa8e4f508ab42853bc64747c5748eaa561c6",
+  "componentsSha256": "4cc860f493144936f17c134c831ba90e378fc3ae978dbf767dbcecc474ba15cb",
+  "componentCount": 55,
+  "note": "Facts only. Full official CSS remains in the repository-local extraction cache and is not copied into outputs."
+}

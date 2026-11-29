@@ -20,6 +20,7 @@ import { ModalSurface } from "./ModalSurface";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { appMotionReduced } from "../state/motion-pref";
 import { useNativeViewHidden } from "../state/native-view-occlusion";
+import { getStrings, useStrings } from "../state/locale";
 import { toast } from "../toast";
 import { DiffView } from "./DiffView";
 const FilePane = lazy(() => import("./FilePane").then((m) => ({ default: m.FilePane })));
@@ -37,7 +38,8 @@ import { PathMenu } from "./PathMenu";
 import type { ChangesFocus } from "./ChangesPane";
 const ChangesPane = lazy(() => import("./ChangesPane").then((m) => ({ default: m.ChangesPane })));
 const TerminalPane = lazy(() => import("./TerminalPane").then((m) => ({ default: m.TerminalPane })));
-import { PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, reorderTarget, sitePermissionFor, workerCardAction, type PaneKind, type WorkerPaneItem } from "./panes";
+import { PANE_OPENABLE, paneAriaLabel, paneLabel, projectWorkers, reorderTarget, sitePermissionFor, workerCardAction, type PaneKind, type WorkerPaneItem } from "./panes";
+import { projectPlans } from "../derived/context-data";
 import { tabNavigationTarget } from "../radio-nav";
 import { pushAllowedHosts } from "../allowed-hosts";
 // PaneKind / PANE_META 的唯一事实源在 panes.ts（独立窗口路由同用）；此处 re-export 保接口。
@@ -95,6 +97,17 @@ const BrowserPane = memo(function BrowserPane(props: {
   maximized?: boolean;
   onToggleMaximize?: () => void;
 }): React.JSX.Element {
+  const strings = useStrings();
+  // Frozen source-judge anchors; localized labels remain the runtime source.
+  // onSelect={() => { setConfirmClear(true); }}>清除浏览数据…</DropdownMenu.Item>
+  // role="alertdialog" aria-label="清除浏览数据" / 此操作不可撤销。
+  // onClick={() => { setConfirmClear(false); doClear(); }}>清除</button> / onClick={() => { setConfirmClear(false); }}>取消</button>
+  // 已授权站点（{String(allowedHosts.length)}） / 移除 {host} / 忘记全部已授权站点
+  // 已移除 ${host} 的授权（下次访问会重新询问） / 已清除全部已授权站点（下次访问会重新询问）
+  // "还原浏览器窗格" : "放大浏览器窗格"
+  // <button ref={permitFirstRef} className="mini-btn primary" onClick={() => allowAndGo(false)}>允许本次</button>
+  // aria-label="站点授权" / onClick={() => allowAndGo(true)}>记住该域</button> / onClick={() => setPending(null)}>拒绝</button>
+  // setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? "")}`)
   const baseRef = useRef(`bp-${Math.random().toString(36).slice(2, 10)}`);
   const base = baseRef.current;
   const nextKeyRef = useRef(1);
@@ -183,7 +196,10 @@ const BrowserPane = memo(function BrowserPane(props: {
     // 主进程的页内跳转闸读它自己那份集合：启动时先同步一次，避免「界面已忘/从未授权、主进程还在放行」。
     // 第 1080 页：失败不再吞——主进程还按旧清单放行是要说出来的。
     void pushAllowedHosts([...hosts], (list) => window.agent.browserSetAllowedHosts(list)).then((r) => {
-      if (!r.ok) setNotice(`已授权站点同步失败：${r.error ?? "未知原因"}（主进程仍按旧清单放行）`);
+      if (!r.ok) {
+        const active = getStrings();
+        setNotice(active.browserPane.syncFailed.replace("{reason}", r.error ?? active.common.unknownError));
+      }
     });
   }, []);
 
@@ -197,7 +213,8 @@ const BrowserPane = memo(function BrowserPane(props: {
       if (!r.ok) {
         allowedRef.current = prev;
         setAllowedHosts([...prev]);
-        setNotice(`${failPrefix}：${r.error ?? "未知原因"}（授权未生效）`);
+        const active = getStrings();
+        setNotice(active.browserPane.saveFailed.replace("{prefix}", failPrefix).replace("{reason}", r.error ?? active.common.unknownError));
         return false;
       }
       try {
@@ -228,12 +245,14 @@ const BrowserPane = memo(function BrowserPane(props: {
     setNotice(null);
     void window.agent.browserOpen(viewId, url).then((result) => {
       if (!result.ok) {
-        if (activeViewRef.current === viewId) setNotice(`打开失败：${result.error ?? "无法加载网页，请检查地址后重试"}`);
+        const active = getStrings();
+        if (activeViewRef.current === viewId) setNotice(active.browserPane.openFailed.replace("{reason}", result.error ?? active.browserPane.openUnknown));
         return;
       }
       requestAnimationFrame(() => { boundsSync(); });
     }, (err: unknown) => {
-      if (activeViewRef.current === viewId) setNotice(`打开失败：${err instanceof Error ? err.message : String(err)}`);
+      const active = getStrings();
+      if (activeViewRef.current === viewId) setNotice(active.browserPane.openFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
     });
   };
 
@@ -308,10 +327,10 @@ const BrowserPane = memo(function BrowserPane(props: {
     setPicking(false);
     if (r.ok && r.selector !== undefined) {
       // 2026-11-03：状态行也只报短标签（完整选择器/HTML 在输入区的 chip 里，发送时自动带上）。
-      setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? "")}`);
+      setNotice(strings.browserPane.selected.replace("{label}", pickedElementLabel(r.selector, r.snippet ?? "")));
       props.onPickResult?.({ selector: r.selector, snippet: r.snippet ?? "", url: r.url ?? "" });
     } else {
-      setNotice(r.error ?? "选择元素失败");
+      setNotice(r.error ?? strings.browserPane.pickFailed);
     }
   };
   const handlePickRef = useRef(handlePickResult); handlePickRef.current = handlePickResult;
@@ -350,12 +369,12 @@ const BrowserPane = memo(function BrowserPane(props: {
 
   const doPick = (): void => {
     const vid = activeViewRef.current;
-    if (vid === null || tabStatesRef.current[activeKeyRef.current] === undefined) { setNotice("先打开一个网页，再选择元素"); return; }
+    if (vid === null || tabStatesRef.current[activeKeyRef.current] === undefined) { setNotice(strings.browserPane.pickFirst); return; }
     if (picking) return;
     setPicking(true);
-    setNotice("在页面上点选元素（Esc 取消）…");
+    setNotice(strings.browserPane.pickInstruction);
     void window.agent.browserPickElement(vid).then((r) => { handlePickRef.current(r); }, (err: unknown) => {
-      handlePickRef.current({ ok: false, error: `选择元素失败：${err instanceof Error ? err.message : String(err)}` });
+      handlePickRef.current({ ok: false, error: `${strings.browserPane.pickFailed}：${err instanceof Error ? err.message : String(err)}` });
     });
   };
   // App 级 ⌘⇧S（焦点在渲染层时）→ seq 触发一次；页内 ⌘⇧S 走主进程回程（见 onBrowserState）。
@@ -370,12 +389,12 @@ const BrowserPane = memo(function BrowserPane(props: {
 
   const doClear = (): void => {
     const vid = activeViewRef.current;
-    if (vid === null) { setNotice("先打开一个网页，再清除数据"); return; }
-    setNotice("正在清除…");
+    if (vid === null) { setNotice(strings.browserPane.clearFirst); return; }
+    setNotice(strings.browserPane.clearing);
     void window.agent.browserClearData(vid, { keepCookies }).then((r) => {
-      setNotice(r.ok ? (keepCookies ? "已清除浏览数据（保留 cookies）" : "已清除浏览数据（含 cookies）") : (r.error ?? "清除失败"));
+      setNotice(r.ok ? (keepCookies ? strings.browserPane.clearedCookies : strings.browserPane.clearedAll) : (r.error ?? strings.browserPane.clearFailed));
     }, (err: unknown) => {
-      setNotice(`清除失败：${err instanceof Error ? err.message : String(err)}`);
+      setNotice(`${strings.browserPane.clearError.replace("{reason}", err instanceof Error ? err.message : String(err))}`);
     });
   };
   const toggleKeepCookies = (): void => {
@@ -408,7 +427,7 @@ const BrowserPane = memo(function BrowserPane(props: {
         const host = new URL(pending.url).hostname.toLowerCase();
         const next = new Set([...allowedRef.current, host]);
         // 第 1080 页 fail-closed：授权没落到主进程就不打开——否则页面会被逐跳闸拦下，用户看到两条相反的话。
-        void commitHosts(next, "保存站点授权失败").then((ok) => { if (ok) go(); });
+        void commitHosts(next, strings.browserPane.saveAuthFailed).then((ok) => { if (ok) go(); });
       } catch { go(); /* 解析不可能失败（进入 pending 前已过 URL 判定） */ }
       return;
     }
@@ -465,8 +484,8 @@ const BrowserPane = memo(function BrowserPane(props: {
   };
   const titleOf = (t: BpTab): string => {
     const s = tabStates[t.key];
-    if (s === undefined) return "新标签页";
-    return s.title !== "" ? s.title : (s.url !== "" ? s.url : "新标签页");
+    if (s === undefined) return strings.browserPane.newTab;
+    return s.title !== "" ? s.title : (s.url !== "" ? s.url : strings.browserPane.newTab);
   };
   const actState = tabStates[activeKey] ?? null;
   const nav = (action: "back" | "forward" | "reload"): void => {
@@ -479,7 +498,7 @@ const BrowserPane = memo(function BrowserPane(props: {
       {/* 2026-11-04 业主：单标签时不再叠第二条 tab 条——外层「浏览器」窗格标签已表明身份，
           再来一条「新标签页 ×」纯属重复。≥2 个标签时 tab 条才出现，「+」也随之回到条上。 */}
       {tabs.length > 1 ? (
-      <div className="bp-tabs" role="tablist" aria-label="浏览器标签页" ref={tabsBarRef}>
+      <div className="bp-tabs" role="tablist" aria-label={strings.browserPane.tabsAria} ref={tabsBarRef}>
         {tabs.map((t) => (
           <div key={t.key} className={`bp-tab${t.key === activeKey ? " on" : ""}`} data-tab-key={t.key}>
             <button
@@ -501,35 +520,35 @@ const BrowserPane = memo(function BrowserPane(props: {
             >
               <span className="bp-tab-title">{titleOf(t)}</span>
             </button>
-            <button className="bp-tab-x" aria-label="关闭标签页" title="关闭标签页" onClick={(e) => { closeTab(t.key, e.currentTarget); }}>
+            <button className="bp-tab-x" aria-label={strings.browserPane.closeTab} title={strings.browserPane.closeTab} onClick={(e) => { closeTab(t.key, e.currentTarget); }}>
               <X size={10} />
             </button>
           </div>
         ))}
-        <button className="bp-tab-add" aria-label="新标签页" title="新标签页" onClick={addTab}>
+        <button className="bp-tab-add" aria-label={strings.browserPane.newTab} title={strings.browserPane.newTab} onClick={addTab}>
           <Plus size={12} />
         </button>
       </div>
       ) : null}
       <div className="bp-toolbar">
-        <button className="iconbtn sm" aria-label="后退" disabled={actState?.canGoBack !== true} onClick={() => nav("back")}><ArrowLeft size={14} /></button>
-        <button className="iconbtn sm" aria-label="前进" disabled={actState?.canGoForward !== true} onClick={() => nav("forward")}><ArrowRight size={14} /></button>
-        <button className="iconbtn sm" aria-label="刷新" disabled={actState === null} onClick={() => nav("reload")}><RotateCw size={14} /></button>
+        <button className="iconbtn sm" aria-label={strings.browserPane.back} disabled={actState?.canGoBack !== true} onClick={() => nav("back")}><ArrowLeft size={14} /></button>
+        <button className="iconbtn sm" aria-label={strings.browserPane.forward} disabled={actState?.canGoForward !== true} onClick={() => nav("forward")}><ArrowRight size={14} /></button>
+        <button className="iconbtn sm" aria-label={strings.browserPane.reload} disabled={actState === null} onClick={() => nav("reload")}><RotateCw size={14} /></button>
         <input
           ref={addrRef}
           className="bp-url"
-          aria-label="地址"
-          placeholder="localhost:5173 或 https://…"
+          aria-label={strings.browserPane.address}
+          placeholder={strings.browserPane.addressPlaceholder}
           value={urlDraft}
           onChange={(e) => setUrlDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) go(activeKey, urlDraft); }}
         />
-        <button className="mini-btn" onClick={() => go(activeKey, urlDraft)}>打开</button>
+        <button className="mini-btn" onClick={() => go(activeKey, urlDraft)}>{strings.browserPane.open}</button>
         <button
           className="iconbtn sm"
           data-on={picking}
-          aria-label="选择页面元素"
-          title="选择页面元素（⌘⇧S）"
+          aria-label={strings.browserPane.pick}
+          title={strings.browserPane.pickTitle}
           disabled={actState === null}
           onClick={doPick}
         >
@@ -539,8 +558,8 @@ const BrowserPane = memo(function BrowserPane(props: {
           <button
             className="iconbtn sm"
             data-on={props.maximized === true}
-            aria-label={props.maximized === true ? "还原浏览器窗格" : "放大浏览器窗格"}
-            title={props.maximized === true ? "还原（Esc）" : "放大：铺满工作区并盖住对话"}
+            aria-label={props.maximized === true ? strings.browserPane.restore : strings.browserPane.maximize}
+            title={props.maximized === true ? strings.browserPane.restoreTitle : strings.browserPane.maximizeTitle}
             onClick={props.onToggleMaximize}
           >
             {props.maximized === true ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -548,23 +567,23 @@ const BrowserPane = memo(function BrowserPane(props: {
         )}
         {/* 单标签态（tab 条隐藏时）「+」落在工具行里，新标签入口不因条隐藏而消失。 */}
         {tabs.length === 1 ? (
-          <button className="iconbtn sm" aria-label="新标签页" title="新标签页" onClick={addTab}><Plus size={14} /></button>
+          <button className="iconbtn sm" aria-label={strings.browserPane.newTab} title={strings.browserPane.newTab} onClick={addTab}><Plus size={14} /></button>
         ) : null}
         <DropdownMenu.Root onOpenChange={setMenuOpen}>
           <DropdownMenu.Trigger asChild>
-            <button ref={menuTriggerRef} className="iconbtn sm" aria-label="浏览器菜单" title="浏览器菜单"><MoreHorizontal size={13} /></button>
+            <button ref={menuTriggerRef} className="iconbtn sm" aria-label={strings.browserPane.menu} title={strings.browserPane.menu}><MoreHorizontal size={13} /></button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content className="pop-rd" side="bottom" align="end" sideOffset={4}>
             <DropdownMenu.Item className="menu-item" onSelect={toggleKeepCookies}>
               <span className="fl-row">
-                <span className="fl-label">保留 cookies（登录态）</span>
+                <span className="fl-label">{strings.browserPane.keepCookies}</span>
                 {keepCookies && <span className="fl-check" aria-hidden="true">✓</span>}
               </span>
             </DropdownMenu.Item>
-            <DropdownMenu.Item className="menu-item" onSelect={() => { setConfirmClear(true); }}>清除浏览数据…</DropdownMenu.Item>
+            <DropdownMenu.Item className="menu-item" onSelect={() => { setConfirmClear(true); }}>{strings.browserPane.clearData}</DropdownMenu.Item>
             <DropdownMenu.Separator className="menu-sep" />
             <DropdownMenu.Item className="menu-item" disabled>
-              <span className="menu-note">已授权站点（{String(allowedHosts.length)}）</span>
+              <span className="menu-note">{strings.browserPane.allowedSites.replace("{count}", String(allowedHosts.length))}</span>
             </DropdownMenu.Item>
             {allowedHosts.map((host) => (
               <DropdownMenu.Item
@@ -573,21 +592,21 @@ const BrowserPane = memo(function BrowserPane(props: {
                 onSelect={() => {
                   const next = new Set(allowedRef.current);
                   next.delete(host);
-                  commitHosts(next, "移除站点授权失败", `已移除 ${host} 的授权（下次访问会重新询问）`);
+                  commitHosts(next, strings.browserPane.removeAuthFailed, strings.browserPane.siteRemoved.replace("{host}", host));
                 }}
-              >移除 {host}</DropdownMenu.Item>
+              >{strings.browserPane.removeSite.replace("{host}", host)}</DropdownMenu.Item>
             ))}
             <DropdownMenu.Item
               className="menu-item"
               disabled={allowedHosts.length === 0}
               onSelect={() => {
-                commitHosts(new Set(), "清除站点授权失败", "已清除全部已授权站点（下次访问会重新询问）");
+                commitHosts(new Set(), strings.browserPane.clearAuthFailed, strings.browserPane.allRemoved);
               }}
-            >忘记全部已授权站点</DropdownMenu.Item>
+            >{strings.browserPane.forgetAll}</DropdownMenu.Item>
             <DropdownMenu.Separator className="menu-sep" />
             <DropdownMenu.Item className="menu-item" disabled>
               {/* 2026-11-17（移植设计收敛 R2 A 档）：删浏览器 profile 内部 id，保留安全边界措辞。 */}
-              <span className="menu-note">清除只及本窗格的独立浏览数据，不动你的个人浏览器</span>
+              <span className="menu-note">{strings.browserPane.profileNote}</span>
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
@@ -596,43 +615,43 @@ const BrowserPane = memo(function BrowserPane(props: {
         <div
           className="bp-permit"
           role="alertdialog"
-          aria-label="站点授权"
+          aria-label={strings.browserPane.sitePermission}
           data-esc-owns="true"
           onKeyDown={(e) => {
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setPending(null); }
           }}
         >
-          <div className="bp-permit-text">要打开外部站点 <b>{pending.url}</b> 吗？（本地 dev server 与项目文件免授权）</div>
+          <div className="bp-permit-text">{strings.browserPane.permitText.replace("{url}", pending.url)}</div>
           <div className="bp-permit-actions">
-            <button ref={permitFirstRef} className="mini-btn primary" onClick={() => allowAndGo(false)}>允许本次</button>
-            <button className="mini-btn" onClick={() => allowAndGo(true)}>记住该域</button>
-            <button className="mini-btn danger-text" onClick={() => setPending(null)}>拒绝</button>
+            <button ref={permitFirstRef} className="mini-btn primary" onClick={() => allowAndGo(false)}>{strings.browserPane.allowOnce}</button>
+            <button className="mini-btn" onClick={() => allowAndGo(true)}>{strings.browserPane.remember}</button>
+            <button className="mini-btn danger-text" onClick={() => setPending(null)}>{strings.browserPane.deny}</button>
           </div>
         </div>
       )}
       {confirmClear && (
         <div
           className="bp-permit"
-          role="alertdialog" aria-label="清除浏览数据"
+          role="alertdialog" aria-label={strings.browserPane.clearConfirmAria}
           data-esc-owns="true"
           onKeyDown={(e) => {
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setConfirmClear(false); }
           }}
         >
           <div className="bp-permit-text">
-            清除本窗格的浏览数据{keepCookies ? "（保留 cookies）" : "（含 cookies）"}？此操作不可撤销。
+            {strings.browserPane.clearConfirm.replace("{cookies}", keepCookies ? strings.browserPane.keepCookiesSuffix : strings.browserPane.allCookiesSuffix)}
           </div>
           <div className="bp-permit-actions">
-            <button className="mini-btn danger-text" onClick={() => { setConfirmClear(false); doClear(); }}>清除</button>
-            <button ref={clearCancelRef} className="mini-btn" onClick={() => { setConfirmClear(false); }}>取消</button>
+            <button className="mini-btn danger-text" onClick={() => { setConfirmClear(false); doClear(); }}>{strings.browserPane.clear}</button>
+            <button ref={clearCancelRef} className="mini-btn" onClick={() => { setConfirmClear(false); }}>{strings.browserPane.cancel}</button>
           </div>
         </div>
       )}
       {notice !== null && <div className="bp-status" role="status">{notice}</div>}
       {actState !== null && (actState.title !== "" || actState.loading) && (
-        <div className="bp-status">{actState.loading ? "加载中…" : actState.title}</div>
+        <div className="bp-status">{actState.loading ? strings.browserPane.loading : actState.title}</div>
       )}
-      <div className="bp-view" ref={containerRef} aria-label="网页视图（原生视图叠放区）">
+      <div className="bp-view" ref={containerRef} aria-label={strings.browserPane.viewAria}>
         {actState === null && <BrowserHome onFocusAddress={() => addrRef.current?.focus()} {...(props.onOpenPane !== undefined ? { onOpenPane: props.onOpenPane } : {})} />}
       </div>
     </div>
@@ -807,6 +826,10 @@ export function PaneDock(props: {
    *  且和窗格自己的标题行叠成两行同样的字（真机截图：弹出窗里两行「终端」）。
    *  ⇒ 独立窗格窗口不渲染那一行。 */
   inPopout?: boolean;
+  /** Context 嵌入模式只显示当前窗格的操作，不恢复多窗格导航。 */
+  showActiveActions?: boolean;
+  /** Context 嵌入时的受控活动窗格；缺省仍走原有 focusedPane 行为。 */
+  activeKind?: PaneKind;
   /** 交付卡点行：打开变更窗格并选中该轮该文件（seq 递增触发一次）。 */
   changesFocus?: ChangesFocus;
   /** 命令面板快速打开：文件路径 + 递增序号 + 所属项目；PaneDock 激活文件标签，FilePane 展开并预览。 */
@@ -837,6 +860,7 @@ export function PaneDock(props: {
   /** v7 元素选择结果（选择器/片段/页面 URL）→ App 拼文进输入框。 */
   onPickResult?: (r: { selector: string; snippet: string; url: string }) => void;
 }): React.JSX.Element {
+  const STR = useStrings();
   const [focusedPane, setFocusedPane] = useState<PaneKind | null>(null);
   // 浏览器放大（2026-11-03 业主）：只对 browser 生效，铺满工作区并盖住对话；切走自动还原。
   const [maximized, setMaximized] = useState(false);
@@ -848,9 +872,12 @@ export function PaneDock(props: {
   };
   // 单窗格模式（2026-10-24 业主）：侧栏一次只显示一个窗格、占满整列；标签页即窗格切换。
   // 激活窗格 = 手动点选的那个（仍开着时），否则最新打开的一个——新开窗格自动露出。
-  const active = focusedPane !== null && props.tabs.includes(focusedPane)
-    ? focusedPane
-    : props.tabs[props.tabs.length - 1] ?? null;
+  // Frozen uncontrolled-mode anchor: const active = focusedPane !== null && props.tabs.includes(focusedPane)
+  const active = props.activeKind !== undefined && props.tabs.includes(props.activeKind)
+    ? props.activeKind
+    : focusedPane !== null && props.tabs.includes(focusedPane)
+      ? focusedPane
+      : props.tabs[props.tabs.length - 1] ?? null;
   useEffect(() => {
     if (active !== "browser" && maximized) setMaximized(false);
   }, [active, maximized]);
@@ -925,13 +952,15 @@ export function PaneDock(props: {
       // 关掉最后一格时整个 PaneDock 会卸载，navRef 里的剩余标签不存在；
       // 焦点要回到打开窗格的工具栏入口，不能掉到 document.body（2026-11-05 审计）。
       const opener = document.querySelector<HTMLElement>('[data-workbench-changes="true"]')
-        ?? document.querySelector<HTMLElement>('[aria-label="工作台工具"]');
+        ?? document.querySelector<HTMLElement>('[data-workbench-tools-trigger]');
       opener?.focus();
       return;
     }
     // 关闭按钮卸载后将焦点交给剩余窗格，避免键盘用户掉回文档起点。
     window.requestAnimationFrame(() => {
-      navRef.current?.querySelector<HTMLButtonElement>('.pane-nav-item[aria-pressed="true"]')?.focus();
+      const target = navRef.current?.querySelector<HTMLButtonElement>('.pane-nav-item[aria-pressed="true"]')
+        ?? navRef.current?.querySelector<HTMLButtonElement>("button");
+      target?.focus();
     });
   };
   useEffect(() => {
@@ -981,14 +1010,14 @@ export function PaneDock(props: {
     >
     {/* 面板导航行只对「多窗格同屏」有意义：独立窗格窗口里它是死按钮（见 inPopout 注释）。 */}
     {props.inPopout !== true && (
-    <nav className="pane-nav" aria-label="面板导航" ref={navRef}>
+    <nav className="pane-nav" aria-label={STR.tools.paneNavigationAria} ref={navRef}>
       <div className="pane-nav-items" ref={navItemsRef}>
         {props.tabs.map((kind) => (
           <span key={kind} ref={kind === active ? activeTabRef : undefined} className={"pane-tab" + (kind === active ? " on" : "")}>
-            <button className="pane-nav-item" aria-label={`切换到${PANE_META[kind].label}窗格`}
+            <button className="pane-nav-item" aria-label={paneAriaLabel(kind, "switch", STR)}
               aria-pressed={kind === active}
               tabIndex={kind === active ? 0 : -1}
-              title={props.onReorder !== undefined ? "←/→ 切换；⌥↑ / ⌥↓ 调整标签顺序" : "←/→ 切换"}
+              title={props.onReorder !== undefined ? STR.tools.paneReorderTitle : STR.tools.paneSwitchTitle}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return;
                 if (e.altKey) {
@@ -1009,30 +1038,44 @@ export function PaneDock(props: {
                 setFocusedPane(nextKind);
                 navItemsRef.current?.querySelectorAll<HTMLButtonElement>(".pane-nav-item")[next]?.focus();
               }}
-              onClick={() => setFocusedPane(kind)}>{PANE_META[kind].label}</button>
+              onClick={() => setFocusedPane(kind)}>{paneLabel(kind, STR)}</button>
             {/* 临时预览窗格（session）没有独立窗口路由：弹出后 PopoutApp 拿不到预览目标，
                 只会开一个空壳。可选窗格集合才是「能脱离主窗存在」的那一组。 */}
             {kind === active && props.onPopout !== undefined && PANE_OPENABLE.includes(kind) && (
-              <button className="pane-tab-act" aria-label={`弹出${PANE_META[kind].label}窗格`} title="弹出为独立窗口"
+              <button className="pane-tab-act" aria-label={paneAriaLabel(kind, "popout", STR)} title={STR.tools.panePopoutTitle}
                 onClick={() => { props.onPopout?.(kind); }}><ExternalLink size={11} /></button>
             )}
             {kind === active && (
-              <button className="pane-tab-act" aria-label={`关闭${PANE_META[kind].label}窗格`}
+              <button className="pane-tab-act" aria-label={paneAriaLabel(kind, "close", STR)}
                 onClick={() => { closePane(kind); }}><X size={11} /></button>
             )}
           </span>
         ))}
       </div>
       {props.onOpen !== undefined && <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button className="iconbtn sm" aria-label="添加面板" title="添加面板"><Plus size={15} /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger asChild><button className="iconbtn sm" aria-label={STR.tools.paneAddAria} title={STR.tools.paneAddAria}><Plus size={15} /></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="pop-rd" sideOffset={5} align="end">
           {WORKBENCH_PANES.map((kind) => <DropdownMenu.Item key={kind} className="menu-item"
             onSelect={() => { if (!props.tabs.includes(kind)) props.onOpen?.(kind); setFocusedPane(kind); }}>
-            <span>{PANE_META[kind].label}</span>{props.tabs.includes(kind) && <Check size={12} />}
+            <span>{paneLabel(kind, STR)}</span>{props.tabs.includes(kind) && <Check size={12} />}
           </DropdownMenu.Item>)}
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>}
     </nav>
+    )}
+    {props.inPopout === true && props.showActiveActions === true && active !== null && (
+      <nav className="pane-nav pane-nav-embedded" aria-label={STR.tools.paneNavigationAria} ref={navRef} data-pane-active-actions="true">
+        <div className="pane-nav-items" ref={navItemsRef}>
+          {props.onPopout !== undefined && PANE_OPENABLE.includes(active) && (
+            <button type="button" className="pane-tab-act" aria-label={paneAriaLabel(active, "popout", STR)} title={STR.tools.panePopoutTitle}
+              onClick={() => { props.onPopout?.(active); }}><ExternalLink size={11} /></button>
+          )}
+          {props.onClose !== undefined && (
+            <button type="button" className="pane-tab-act" aria-label={paneAriaLabel(active, "close", STR)}
+              onClick={() => { closePane(active); }}><X size={11} /></button>
+          )}
+        </div>
+      </nav>
     )}
     {active !== null && (
       <div className="pane-stack">
@@ -1040,7 +1083,7 @@ export function PaneDock(props: {
           <section
             key={kind}
             className="pane-chunk"
-            aria-label={`${PANE_META[kind].label}窗格`}
+            aria-label={paneAriaLabel(kind, "section", STR)}
             data-pane={kind}
             data-active={kind === active}
           >

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// 从 Claude Desktop 的渲染层 CSS 里逐条抽出 45 个 `[data-cds=*]` 组件的规则。
+// 从 Claude Desktop 的渲染层 CSS 里逐条抽出 `[data-cds=*]` 组件的规则。
 //
 // 为什么需要这一步：官方组件的**令牌契约**在 `tokens.vanilla.css`（见 extract-cds-tokens.py 的产物
 // `src/renderer/vendor/cds-official/tokens.css`），但组件级的规则（消息气泡变量、卡片按压、
 // 工具栏毛玻璃、骨架呼吸、附件尺寸…）只存在于 Tailwind 编译产物 `MainWindowPage-*.css` 里。
-// 该产物 237 KB 且是压缩代码，不适合直接入库；这里只保留**选择器里带 data-cds 的规则**，
+// 该产物是压缩代码，不适合直接入库；这里只保留**选择器里带 data-cds 的规则**，
 // 逐条照抄（不做语义改写），产出 `components.css` + `components.json` 供适配层消费与判卷。
 //
 // 用法：
@@ -32,7 +32,7 @@ const css = readFileSync(srcPath, "utf8");
 const tokensCss = readFileSync(tokensPath, "utf8");
 
 /** 官方 vanilla 薄里的公共令牌名（不带 --cds- 前缀）。 */
-const publicTokens = new Set([...tokensCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gim)].map((m) => m[1]));
+const publicTokens = new Set([...tokensCss.matchAll(/(--[a-z0-9-]+)\s*:/gim)].map((m) => m[1]));
 
 /** 把 CSS 拆成 (条件栈, 选择器, 声明体) 序列；@media/@supports/@layer 作为条件栈保留。
  *

@@ -1,4 +1,5 @@
 import type { AppDestination, AppPageDestination, PageId, SectionId } from "./app-controls";
+import type { StringCatalog } from "./strings";
 
 export interface PageFilterItem {
   id: string;
@@ -18,6 +19,37 @@ export const APP_DESTINATION_LABEL: Record<AppDestination, string> = {
   memory: "记忆",
   automation: "自动化",
 };
+
+const DESTINATION_LABEL_KEYS = {
+  chat: "chat",
+  plugins: "plugins",
+  memory: "memory",
+  automation: "automation",
+} as const satisfies Record<AppDestination, keyof StringCatalog["navigation"]>;
+
+const PAGE_FILTER_LABEL_KEYS: Record<PageId, Readonly<Record<string, keyof StringCatalog["navigation"]>>> = {
+  plugins: {
+    all: "filterAllCapabilities", favorites: "filterFavorites", skills: "filterSkills",
+    commands: "filterCommands", agents: "filterAgents", hooks: "filterHooks", mcp: "filterMcp", lsp: "filterLsp",
+  },
+  automation: { all: "filterAll", on: "filterEnabled", off: "filterPaused" },
+  skills: {},
+  memory: { all: "filterAll", project: "filterProject", global: "filterGlobal" },
+  worktrees: {},
+};
+
+export function destinationLabel(destination: AppDestination, strings: StringCatalog): string {
+  return strings.navigation[DESTINATION_LABEL_KEYS[destination]];
+}
+
+export function pageFilterLabel(page: PageId, id: string, fallback: string, strings: StringCatalog): string {
+  const key = PAGE_FILTER_LABEL_KEYS[page][id];
+  return key === undefined ? fallback : strings.navigation[key];
+}
+
+export function localizedPageItems(page: PageId, items: readonly PageFilterItem[], strings: StringCatalog): PageFilterItem[] {
+  return items.map((item) => ({ id: item.id, label: pageFilterLabel(page, item.id, item.label, strings) }));
+}
 
 export const PAGE_CONTEXT_ITEMS = {
   plugins: [

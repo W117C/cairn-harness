@@ -15,7 +15,8 @@
 //   · 事件：addEventListener / removeEventListener / dispatchEvent（React 的合成事件从
 //     根容器上派发）；window 上补齐 React 会摸的 HTMLIFrameElement 空类。
 // 不覆盖（判卷也不依赖）：布局与几何（getBoundingClientRect 恒 0）、样式计算
-// （getComputedStyle 恒空）、选择器（querySelector 恒 null）、事件冒泡的真实路径。
+// （getComputedStyle 恒空）。选择器只实现 tag / class / 单个属性及其等值形式，
+// 不假装完整 CSS 引擎；事件冒泡仍由 React 合成层负责。
 //
 // 事件怎么派：React 把 handler 挂在宿主节点自己的 `__reactProps$<非确定性 hash>` 上，
 // 所以打事件走 reactPropsOf()（按前缀取，不写死 hash）+ callReactHandler()。
@@ -29,6 +30,7 @@ export function installDomHost(): void {
     "HTMLElement", "Element", "Node", "Document", "DocumentFragment", "HTMLIFrameElement",
     "HTMLInputElement", "HTMLTextAreaElement", "HTMLSelectElement", "HTMLButtonElement",
     "HTMLAnchorElement", "SVGElement", "Event", "MouseEvent", "KeyboardEvent", "FocusEvent",
+    "getComputedStyle",
     "navigator", "requestAnimationFrame", "cancelAnimationFrame",
   ]) {
     if (win[name] === undefined) continue;
@@ -67,6 +69,7 @@ export function fire(container: ElementNode, type: string, props: Record<string,
 export interface ElementNode {
   nodeType: number;
   childNodes: ElementNode[];
+  readonly children: ElementNode[];
   parentNode: ElementNode | null;
   ownerDocument: unknown;
   textContent: string;
@@ -75,6 +78,8 @@ export interface ElementNode {
   getAttribute(k: string): string | null;
   hasAttribute(k: string): boolean;
   removeAttribute(k: string): void;
+  querySelector(selector: string): ElementNode | null;
+  querySelectorAll(selector: string): ElementNode[];
   addEventListener(t: string, fn: unknown): void;
   removeEventListener(t: string, fn: unknown): void;
   dispatchEvent(ev: { type: string }): boolean;
@@ -185,6 +190,7 @@ class ShElement extends ShNode {
     return true;
   }
   focus(): void { (this.ownerDocument as { activeElement: unknown }).activeElement = this; }
+  select(): void { this.focus(); }
   blur(): void {
     const d = this.ownerDocument as { activeElement: unknown; body: unknown };
     if (d.activeElement === this) d.activeElement = d.body;
@@ -196,6 +202,41 @@ class ShElement extends ShNode {
 
   get className(): string { return this.attributes.class ?? ""; }
   set className(v: string) { this.attributes.class = v; }
+  get parentElement(): ShElement | null {
+    return this.parentNode?.nodeType === 1 ? this.parentNode as unknown as ShElement : null;
+  }
+  contains(node: unknown): boolean {
+    for (let current: unknown = node; current !== null && typeof current === "object"; current = (current as { parentNode?: unknown }).parentNode) {
+      if (current === this) return true;
+    }
+    return false;
+  }
+  matches(selector: string): boolean {
+    const value = selector.trim();
+    const attribute = value.match(/^\[([^\]=]+)(?:="([^"]*)")?\]$/);
+    if (attribute !== null) {
+      const name = attribute[1];
+      const expected = attribute[2];
+      return expected === undefined ? this.hasAttribute(name) : this.getAttribute(name) === expected;
+    }
+    const classes = value.match(/^(?:[a-z][a-z0-9-]*)?((?:\.[a-z][a-z0-9_-]*)+)$/i);
+    if (classes !== null) return classes[1].slice(1).split(".").every((name) => this.className.split(/\s+/).includes(name));
+    return /^[a-z][a-z0-9-]*$/i.test(value) && this.localName === value.toLowerCase();
+  }
+  querySelector(selector: string): ElementNode | null { return this.querySelectorAll(selector)[0] ?? null; }
+  querySelectorAll(selector: string): ElementNode[] {
+    const out: ElementNode[] = [];
+    const walk = (node: ElementNode): void => {
+      for (const child of node.childNodes) {
+        if (child.nodeType !== 1) continue;
+        if ((child as unknown as ShElement).matches(selector)) out.push(child as unknown as ElementNode);
+        walk(child);
+      }
+    };
+    walk(this as unknown as ElementNode);
+    return out;
+  }
+  getClientRects(): unknown[] { return []; }
 }
 
 function windowRef(doc: unknown): Record<string, unknown> {
@@ -260,8 +301,8 @@ function documentRef(): Record<string, unknown> {
   doc.body = lambda.createElement("body");
   doc.head = lambda.createElement("head");
   doc.getElementById = () => null;
-  doc.querySelector = () => null;
-  doc.querySelectorAll = () => [];
+  doc.querySelector = (selector: string): unknown => (doc.body as ShElement).querySelector(selector);
+  doc.querySelectorAll = (selector: string): unknown[] => (doc.body as ShElement).querySelectorAll(selector);
   doc.addEventListener = (): void => {};
   doc.removeEventListener = (): void => {};
   return doc;
