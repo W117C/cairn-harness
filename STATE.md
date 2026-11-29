@@ -1,14 +1,14 @@
 # Cairn / DSH —— 现态
 
-rev: 20465963
+rev: d230eb99
 
-核对日期 2026-11-29（Asia/Shanghai）。b1 线已整合：merge 20465963 把 b1/red-tests-20261124（B2 团队/IM 运行时接线，协议 81→82）并入主线。要点：成员 run 配置透传（model/thinking/workdir，权限不宽于 maxMode）；群波次真实写回（assistant_message.agent_id，写回失败即停）；IM 同连接串行、pending 计数、路由失败可见；回复边界 afterEventId；defaultSessionsRoot fail-closed。四份真机证据按合并后 renderer 重签：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。typecheck 0；核心聚焦 20/20（maxWorkers=2）；桌面 2859/2861 条绿（2 红为已登记的上游漂移对，解＝主树待提交的 CDS 重基线批次）。
+核对日期 2026-11-29（Asia/Shanghai）。两线已整合入 `integration/auth-closure-20261129`（基座 tool@f0db1f8a）：merge 20465963 收 b1 线（B2 团队/IM 运行时接线，协议 81→82）——成员 run 配置透传（model/thinking/workdir，权限不宽于 maxMode）；群波次真实写回（assistant_message.agent_id，写回失败即停）；IM 同连接串行、pending 计数、路由失败可见；回复边界 afterEventId；defaultSessionsRoot fail-closed。merge d230eb99 收 auth 线 53 commits（协议 →83）——工具授权 fail-closed、侧聊取消 fail-closed、事件短写补全、预算保留、**记忆身份隔离线完整实现**、threshold predictions。四份真机证据按合并后 renderer 重签：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。typecheck 0；核心套件 730 文件 / 8648 条全绿（maxWorkers=2）；桌面 2922/2924 条绿（2 红为已登记的上游漂移对，解＝主树待提交的 CDS 重基线批次）。
 
 ## 分支拓扑（2026-11-29 盘点，第 1340 页）
 
 - `tool` @ f0db1f8a：主线。b158425f / f0db1f8a 两笔无台账页（第 1340 页补记）。
-- `integration/b1-closure-20261129` @ 20465963：主树脏批次提交后 tool 可 ff 的整合分支。
-- `tool-authorization-failclosed-20261127` @ 7a0c91db：53 commits——授权 fail-closed／侧聊取消 fail-closed／事件短写补全／预算保留／**记忆身份隔离线完整实现**／threshold predictions。冲突面同 4 份证据 JSON；协议钉 83。下一整合批次。
+- `integration/b1-closure-20261129` @ 3caf07d4：b1 线整合分支（协议 v82）。
+- `integration/auth-closure-20261129` @ d230eb99：auth 线整合分支（协议 v83）——依次包含 b1 线与本线（53 commits：授权 fail-closed／侧聊取消／事件短写／预算保留／**记忆身份隔离线完整实现**／threshold predictions），主树脏批次提交后 tool 一次 ff 即收两线。
 - 主树脏批次（11-28 会话）：CDS 重基线 6.6395.1→7.37095.0（.cds-stage/ 缓存）＋ git-ops 克隆加固＋四份证据重签＋旧设计轮 PNG 退役（清单第 1340 页）。
 - P1 复刻线未开工；CDS 基线策略（钉 6.28899.6 vs 跟随 7.37095.0）裁决后更新 P1 计划 Task 1 并开工。
 
@@ -27,7 +27,7 @@ rev: 20465963
 
 ## 下一步
 
-1. 主树脏批次提交后，tool ff 到 integration/b1-closure-20261129。
-2. 下一整合批次：tool-authorization-failclosed-20261127（53 commits，含记忆身份线）——隔离 worktree ＋ merge ＋ 四证据重签 ＋ 门禁；协议合到 83 时同步两支协议版本测试。
+1. 主树脏批次提交后，tool 一次 ff 到 integration/auth-closure-20261129（同时收入 b1 线与 auth 线）。
+2. CDS 基线策略裁决（钉 6.28899.6 vs 跟随 7.37095.0）→ 主树重基线批次入库，上游漂移对转绿。
 3. CDS 基线裁决后 P1 开工（9 tasks，计划在 docs/superpowers/plans/2026-11-25-claude-parity-p1-shell-home.md）。
 4. 长任务控制面实现（设计已入库 b158425f）。

@@ -45654,3 +45654,32 @@ docs-check 绿；typecheck 0。
 5. 未决业主项不变（微信扫码 / 玻璃观感真机目验等，见 STATE）。
 
 凭证 @20465963（integration/b1-closure-20261129）
+
+## 2026-11-29 · 第 1341 页：tool-authorization-failclosed-20261127 线（53 commits）整合入主线
+
+### 一、整合内容（本页主笔）
+
+- worktree `.worktrees/integration-auth-20261129`、分支 `integration/auth-closure-20261129`：merge `tool-authorization-failclosed-20261127`（7a0c91db，基座 b158425f）→ 上一页的整合树（3caf07d4），merge 提交 **d230eb99**。
+- 随线入库的能力：工具授权 fail-closed（git force/hook 缺口关闭）；侧聊取消 fail-closed 端到端（sidechatCancel）；事件短写补全；worker USD 预算保留（未知成本 fail-closed）；**记忆身份隔离线完整实现**——memory-identity-isolation 计划的 trusted principals、世代目录、revocation、distill/consolidate 身份绑定、e2e 与变异锚点全在此线（909c4864…48a9e911）；threshold predictions 收口。
+- IPC 协议 82 → 83：版本历史按事实合并记录（v82 同时记 imList pendingInbound 与 TeamMemberInput.restore 两条；v83 sidechatCancel）。
+
+### 二、冲突与解法
+
+- 冲突 14 处：4 份真机证据 JSON（同前法，探针重签覆盖）＋ 10 处源码。
+- 源码解法：`apps/desktop/src/main/index.ts` 的 import 冲突取双方并集（b1 的 workspaceOfSessionsRoot ＋ auth 的 saveTeamMemberLifecycle，typecheck 验证）；六支接线测试（marketplace/notification/plan-mode/plugin 系列）协议钉 82/83 → 83 并换用「current protocol」命名；desktop `protocol-version.test.ts` 与核心 `ipc-protocol-version.test.ts` 取 83 并保留完整版本历史注释（三行合并）；`src/main/ipc-protocol.ts` 版本历史按上法合并。未删弱任何断言。
+
+### 三、门禁读数（合并树）
+
+- typecheck 0；`pnpm test:capped`（maxWorkers=2）核心 **730 文件 / 8648 条全绿**——记忆身份、侧聊取消、事件短写、预算保留、threshold 各线的红测全部在合并树转绿。
+- 桌面套件 442 文件 / 2924 条：2922 绿，2 红仍为第 1340 页登记的同一上游漂移对（本机 Claude.app 自动更新至 7.37095.0，本分支 vendored CDS 未重基线；解＝主树待提交重基线批次）。
+- desktop-boundary 绿；renderer-layer-check 绿（261 文件）。
+- 四支真机探针按合并后 renderer 重建重签（buildFresh=true）：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。
+
+### 四、主线推进路径（更新）
+
+1. 主树脏批次（CDS 重基线 + git-ops 加固）提交后，`tool` 一次 ff 到 `integration/auth-closure-20261129` tip——该分支已依次包含 b1 线（20465963＋3caf07d4）与本线（d230eb99＋本页 docs 提交）。
+2. CDS 基线策略裁决（钉 6.28899.6 vs 跟随 7.37095.0）→ 主树重基线批次入库 → 上游漂移对转绿。
+3. P1 复刻线按裁决后的基线开工（9 tasks）。
+4. 长任务控制面实现（设计已入库 b158425f）。
+
+凭证 @d230eb99（integration/auth-closure-20261129）
