@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T06:13:38.718Z",
+  "generatedAt": "2026-11-29T08:19:23.180Z",
   "coverage": "working-tree",
-  "base": "d99944674d6617f5e90005a0a6ffae26e4f1733b",
-  "rendererDigest": "bd458388c7dd4bd8ee4f8009a0fa5754abb89f39b409ecc182548f5feacca74b",
+  "base": "6a9bb4d76c1a67858f7b09e34648104df3f50f32",
+  "rendererDigest": "d6b19badd7fce34a25ce76e862042e70d05377df13d87ccb3356ad2376c70f96",
   "buildFresh": true,
-  "srcMtime": "2026-11-29T06:10:07.629Z",
-  "distMtime": "2026-11-29T06:11:14.964Z",
+  "srcMtime": "2026-11-29T07:05:58.589Z",
+  "distMtime": "2026-11-29T08:10:33.291Z",
   "checks": [
     {
       "name": "dist 不旧于 renderer 源",
       "ok": true,
       "detail": {
-        "rendererDigest": "bd458388c7dd4bd8ee4f8009a0fa5754abb89f39b409ecc182548f5feacca74b",
+        "rendererDigest": "d6b19badd7fce34a25ce76e862042e70d05377df13d87ccb3356ad2376c70f96",
         "buildFresh": true,
-        "srcMtime": "2026-11-29T06:10:07.629Z",
-        "distMtime": "2026-11-29T06:11:14.964Z"
+        "srcMtime": "2026-11-29T07:05:58.589Z",
+        "distMtime": "2026-11-29T08:10:33.291Z"
       }
     },
     {
@@ -40,7 +40,7 @@
       }
     },
     {
-      "name": "zh-CN/light 主区/侧栏/标题栏命中 6.28899.6 参考像素",
+      "name": "zh-CN/light 主区/侧栏/标题栏命中 7.37095.0 参考像素",
       "ok": false,
       "detail": {
         "expected": {
@@ -358,7 +358,7 @@
       ]
     },
     {
-      "name": "zh-CN/light 首页卡片内层 fill 命中 6.28899.6 参考像素",
+      "name": "zh-CN/light 首页卡片内层 fill 命中 7.37095.0 参考像素",
       "ok": false,
       "detail": [
         {
@@ -427,8 +427,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 91069,
-        "sha256": "ec45ac5037d9031e0d178e6f765b4dbddfa3c6ee9426b21e600b01a154487372"
+        "bytes": 95847,
+        "sha256": "86096e0e4bf339f075717322e342edfe4b0c6a32313cc9db3bf36b518f502b06"
       }
     },
     {
@@ -461,8 +461,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 91069,
-        "sha256": "ec45ac5037d9031e0d178e6f765b4dbddfa3c6ee9426b21e600b01a154487372"
+        "bytes": 95847,
+        "sha256": "86096e0e4bf339f075717322e342edfe4b0c6a32313cc9db3bf36b518f502b06"
       }
     },
     {
@@ -1367,14 +1367,14 @@
       "name": "zh-CN/light Header rename 真实输入替换草稿",
       "ok": false,
       "detail": {
-        "renameDraft": "接 routing 开关并跑全量验证Parity renamed session"
+        "renameDraft": "接 routing 开关并跑全量验Parity renamed sessioParity renamed sessioParity renamed session"
       }
     },
     {
       "name": "zh-CN/light 用例完成",
       "ok": false,
       "detail": {
-        "error": "Error: Timeout: header rename commit\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:478:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+        "error": "Error: Timeout: header rename commit\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:502:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
       }
     },
     {
@@ -1404,12 +1404,12 @@
       }
     },
     {
-      "name": "zh-CN/dark 主区/侧栏/标题栏命中 6.28899.6 参考像素",
+      "name": "zh-CN/dark 主区/侧栏/标题栏命中 7.37095.0 参考像素",
       "ok": false,
       "detail": {
         "expected": {
           "body": "rgb(25, 25, 25)",
-          "sidebar": "rgb(31, 31, 31)",
+          "sidebar": "rgb(29, 29, 29)",
           "header": "rgb(25, 25, 25)",
           "cardFill": "rgb(25, 25, 25)"
         },
@@ -1548,7 +1548,7 @@
       "detail": []
     },
     {
-      "name": "zh-CN/dark 首页卡片内层 fill 命中 6.28899.6 参考像素",
+      "name": "zh-CN/dark 首页卡片内层 fill 命中 7.37095.0 参考像素",
       "ok": false,
       "detail": []
     },
@@ -1582,8 +1582,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 168090,
-        "sha256": "52e9409b3a894f7506d3ec2acc047a0861742b3e026d9e9187c47d9e576f09e1"
+        "bytes": 174435,
+        "sha256": "60297e0a06677e0f2134656b57ff4146408efd2df6ac2b711e2fb663f204a775"
       }
     },
     {
@@ -1616,8 +1616,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 168090,
-        "sha256": "52e9409b3a894f7506d3ec2acc047a0861742b3e026d9e9187c47d9e576f09e1"
+        "bytes": 174435,
+        "sha256": "60297e0a06677e0f2134656b57ff4146408efd2df6ac2b711e2fb663f204a775"
       }
     },
     {
@@ -1640,7 +1640,7 @@
       "name": "zh-CN/dark 用例完成",
       "ok": false,
       "detail": {
-        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
       }
     },
     {
@@ -1693,7 +1693,7 @@
       }
     },
     {
-      "name": "en-US/light 主区/侧栏/标题栏命中 6.28899.6 参考像素",
+      "name": "en-US/light 主区/侧栏/标题栏命中 7.37095.0 参考像素",
       "ok": false,
       "detail": {
         "expected": {
@@ -1837,7 +1837,7 @@
       "detail": []
     },
     {
-      "name": "en-US/light 首页卡片内层 fill 命中 6.28899.6 参考像素",
+      "name": "en-US/light 首页卡片内层 fill 命中 7.37095.0 参考像素",
       "ok": false,
       "detail": []
     },
@@ -1871,8 +1871,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 169889,
-        "sha256": "03f098bcf1792c0bc4b10e741cdc702c61afb261d3aa5fd9510f540a424ded98"
+        "bytes": 173515,
+        "sha256": "462a278bd991508c13f9af0611e95f68b18f6f3f57891ca4d418e2ffdae9e18a"
       }
     },
     {
@@ -1905,8 +1905,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 169848,
-        "sha256": "220c65547092b3d733a03006daa2d3bae0d97368038389bc9a8a857edd68c7b5"
+        "bytes": 173515,
+        "sha256": "462a278bd991508c13f9af0611e95f68b18f6f3f57891ca4d418e2ffdae9e18a"
       }
     },
     {
@@ -1929,7 +1929,7 @@
       "name": "en-US/light 用例完成",
       "ok": false,
       "detail": {
-        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
       }
     },
     {
@@ -1982,12 +1982,12 @@
       }
     },
     {
-      "name": "en-US/dark 主区/侧栏/标题栏命中 6.28899.6 参考像素",
+      "name": "en-US/dark 主区/侧栏/标题栏命中 7.37095.0 参考像素",
       "ok": false,
       "detail": {
         "expected": {
           "body": "rgb(25, 25, 25)",
-          "sidebar": "rgb(31, 31, 31)",
+          "sidebar": "rgb(29, 29, 29)",
           "header": "rgb(25, 25, 25)",
           "cardFill": "rgb(25, 25, 25)"
         },
@@ -2126,7 +2126,7 @@
       "detail": []
     },
     {
-      "name": "en-US/dark 首页卡片内层 fill 命中 6.28899.6 参考像素",
+      "name": "en-US/dark 首页卡片内层 fill 命中 7.37095.0 参考像素",
       "ok": false,
       "detail": []
     },
@@ -2160,8 +2160,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 174108,
-        "sha256": "740d9b860fec362f981c5eaab21b82b41ae43331179ebe2ff7b09ab1b3e9fcca"
+        "bytes": 178758,
+        "sha256": "f25280f78e5c34cad90aeae86d54cb0798dde24cb8ea544a2f1369a33af55692"
       }
     },
     {
@@ -2194,8 +2194,8 @@
         "nativeWidth": 2010,
         "nativeHeight": 1464,
         "deviceScaleFactor": 2,
-        "bytes": 174108,
-        "sha256": "740d9b860fec362f981c5eaab21b82b41ae43331179ebe2ff7b09ab1b3e9fcca"
+        "bytes": 178758,
+        "sha256": "f25280f78e5c34cad90aeae86d54cb0798dde24cb8ea544a2f1369a33af55692"
       }
     },
     {
@@ -2218,7 +2218,7 @@
       "name": "en-US/dark 用例完成",
       "ok": false,
       "detail": {
-        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+        "error": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
       }
     },
     {
@@ -2245,22 +2245,22 @@
     {
       "theme": "light",
       "locale": "zh-CN",
-      "message": "Error: Timeout: header rename commit\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:478:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+      "message": "Error: Timeout: header rename commit\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:502:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
     },
     {
       "theme": "dark",
       "locale": "zh-CN",
-      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
     },
     {
       "theme": "light",
       "locale": "en-US",
-      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
     },
     {
       "theme": "dark",
       "locale": "en-US",
-      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:80:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:376:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:536:9)"
+      "message": "Error: Timeout: Claude mode\n    at waitFor (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:81:9)\n    at async exerciseCase (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:400:3)\n    at async main (/Users/ze/Downloads/Cairn/cairn/apps/desktop/scripts/parity/parity-p1-smoke.cjs:560:9)"
     }
   ],
   "counts": {

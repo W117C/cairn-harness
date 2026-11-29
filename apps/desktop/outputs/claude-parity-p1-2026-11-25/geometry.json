@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T06:13:38.718Z",
+  "generatedAt": "2026-11-29T08:19:23.180Z",
   "coverage": "working-tree",
-  "rendererDigest": "bd458388c7dd4bd8ee4f8009a0fa5754abb89f39b409ecc182548f5feacca74b",
+  "rendererDigest": "d6b19badd7fce34a25ce76e862042e70d05377df13d87ccb3356ad2376c70f96",
   "buildFresh": true,
-  "srcMtime": "2026-11-29T06:10:07.629Z",
-  "distMtime": "2026-11-29T06:11:14.964Z",
+  "srcMtime": "2026-11-29T07:05:58.589Z",
+  "distMtime": "2026-11-29T08:10:33.291Z",
   "samples": [
     {
       "locale": "zh-CN",
@@ -878,9 +878,9 @@
             "y": 616,
             "left": 276,
             "top": 616,
-            "right": 989,
+            "right": 979,
             "bottom": 732,
-            "width": 713,
+            "width": 703,
             "height": 116
           },
           "style": {

@@ -8,7 +8,7 @@
   "rendererDigest": "d6b19badd7fce34a25ce76e862042e70d05377df13d87ccb3356ad2376c70f96",
   "buildFresh": true,
   "srcMtime": "2026-11-29T07:05:58.589Z",
-  "distMtime": "2026-11-29T07:07:42.176Z",
+  "distMtime": "2026-11-29T08:10:33.291Z",
   "captureMatrix": {
     "comparableSize": "1005x732",
     "responsiveSizes": [
@@ -241,8 +241,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 91069,
-      "sha256": "ec45ac5037d9031e0d178e6f765b4dbddfa3c6ee9426b21e600b01a154487372"
+      "bytes": 95847,
+      "sha256": "86096e0e4bf339f075717322e342edfe4b0c6a32313cc9db3bf36b518f502b06"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light.png",
@@ -256,8 +256,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 91069,
-      "sha256": "ec45ac5037d9031e0d178e6f765b4dbddfa3c6ee9426b21e600b01a154487372"
+      "bytes": 95847,
+      "sha256": "86096e0e4bf339f075717322e342edfe4b0c6a32313cc9db3bf36b518f502b06"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light-260.png",
@@ -283,8 +283,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 168090,
-      "sha256": "52e9409b3a894f7506d3ec2acc047a0861742b3e026d9e9187c47d9e576f09e1"
+      "bytes": 174435,
+      "sha256": "60297e0a06677e0f2134656b57ff4146408efd2df6ac2b711e2fb663f204a775"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark.png",
@@ -298,8 +298,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 168090,
-      "sha256": "52e9409b3a894f7506d3ec2acc047a0861742b3e026d9e9187c47d9e576f09e1"
+      "bytes": 174435,
+      "sha256": "60297e0a06677e0f2134656b57ff4146408efd2df6ac2b711e2fb663f204a775"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark-260.png",
@@ -325,8 +325,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 169889,
-      "sha256": "03f098bcf1792c0bc4b10e741cdc702c61afb261d3aa5fd9510f540a424ded98"
+      "bytes": 173515,
+      "sha256": "462a278bd991508c13f9af0611e95f68b18f6f3f57891ca4d418e2ffdae9e18a"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light.png",
@@ -340,8 +340,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 169848,
-      "sha256": "220c65547092b3d733a03006daa2d3bae0d97368038389bc9a8a857edd68c7b5"
+      "bytes": 173515,
+      "sha256": "462a278bd991508c13f9af0611e95f68b18f6f3f57891ca4d418e2ffdae9e18a"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light-260.png",
@@ -367,8 +367,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 174108,
-      "sha256": "740d9b860fec362f981c5eaab21b82b41ae43331179ebe2ff7b09ab1b3e9fcca"
+      "bytes": 178758,
+      "sha256": "f25280f78e5c34cad90aeae86d54cb0798dde24cb8ea544a2f1369a33af55692"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark.png",
@@ -382,8 +382,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 174108,
-      "sha256": "740d9b860fec362f981c5eaab21b82b41ae43331179ebe2ff7b09ab1b3e9fcca"
+      "bytes": 178758,
+      "sha256": "f25280f78e5c34cad90aeae86d54cb0798dde24cb8ea544a2f1369a33af55692"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark-260.png",
@@ -679,80 +679,80 @@
   },
   "failures": [
     {
-      "check": "zh-CN/light 主区/侧栏/标题栏命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "zh-CN/light 主区/侧栏/标题栏命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "zh-CN/light 首页卡片内层 fill 命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "zh-CN/light 首页卡片内层 fill 命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "zh-CN/light Header rename 真实输入替换草稿",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "zh-CN/light 用例完成",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "zh-CN/dark 主区/侧栏/标题栏命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "zh-CN/dark 主区/侧栏/标题栏命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "zh-CN/dark 首页 Code 双卡与 Composer dock",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "zh-CN/dark 1005×732 首页卡几何命中 x468/y260/320×120 与 x468/y388/320×80",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "zh-CN/dark 首页卡片内层 fill 命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "zh-CN/dark 首页卡片内层 fill 命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "zh-CN/dark 用例完成",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "en-US/light 主区/侧栏/标题栏命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "en-US/light 主区/侧栏/标题栏命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/light 首页 Code 双卡与 Composer dock",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/light 1005×732 首页卡几何命中 x468/y260/320×120 与 x468/y388/320×80",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "en-US/light 首页卡片内层 fill 命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "en-US/light 首页卡片内层 fill 命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/light 用例完成",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "en-US/dark 主区/侧栏/标题栏命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "en-US/dark 主区/侧栏/标题栏命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/dark 首页 Code 双卡与 Composer dock",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/dark 1005×732 首页卡几何命中 x468/y260/320×120 与 x468/y388/320×80",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
-      "check": "en-US/dark 首页卡片内层 fill 命中 6.28899.6 参考像素",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "check": "en-US/dark 首页卡片内层 fill 命中 7.37095.0 参考像素",
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     },
     {
       "check": "en-US/dark 用例完成",
-      "reason": "6.28899.6 sealed-corpus expectation vs 7.37095.0 integrated tree; pending re-seal"
+      "reason": "home surface-scope delta vs official 7.37095.0 (next batch) or rename helper pre-fix run; re-classified after re-seal"
     }
   ],
   "skips": [],

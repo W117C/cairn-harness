@@ -152,9 +152,19 @@ async function key(win, keyName, modifiers = []) {
 }
 
 async function replaceActiveText(win, text) {
-  await key(win, "a", ["meta"]);
-  win.webContents.insertText(text);
-  await pause(120);
+  // 2026-11-29（第 1344 页）：全选偶发不生效（IME/焦点的 Electron 组合态）导致 insertText
+  // 变成追加——改为「全选→退格→写入→校验→不达标重试」三拍，重试后仍不达标由调用方的
+  // 校验如实报红。
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await key(win, "a", ["meta"]);
+    await key(win, "BackSpace");
+    win.webContents.insertText(text);
+    await pause(150);
+    const current = await win.webContents.executeJavaScript(
+      "document.activeElement && document.activeElement.value !== undefined ? document.activeElement.value : null",
+    );
+    if (current === text) return;
+  }
 }
 
 const MEASURE = `(() => {
@@ -342,12 +352,25 @@ async function exerciseCase(win, js, locale, theme) {
   geometrySamples.push({ locale, theme, width: 1005, height: 732, mode: measured?.mode?.checked, phase: "home", measured });
   check(`${prefix} 主题属性与画布生效`, measured?.theme?.root === theme && measured?.theme?.mode === theme
     && measured?.theme?.bodyDark === (theme === "dark") && measured?.theme?.bodyBackground !== "rgba(0, 0, 0, 0)", measured?.theme);
+  // 参考像素按 7.37095.0 重封语料实测（第 1344 页；/tmp/claude-parity-raw-20261129 原图采样）：
+  // 官方首页表面按页面作用域——亮 body #ffffff / 侧栏 #fafafa / 卡 #ffffff；暗 body #191919 /
+  // 侧栏 #1d1d1d / 卡 #191919。与我们全局 adapter 映射的差异（body/侧栏/卡）＝主页表面作用域
+  // 的真实 1:1 残留差，属下一批实现面；判据先钉官方事实。
+  // 7.37095.0 官方面经 adapter 相对色映射后，Chrome 把面色回报成 color(srgb …)（0–1 浮点）；
+  // 比较前归一成 rgb() 整数形态（与 cds-parity 的 hex() 同一事实）。
+  const normColor = (value) => {
+    const m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(String(value ?? ""));
+    if (m) {
+      return "rgb(".concat(String(Math.round(Number(m[1]) * 255)), ", ", String(Math.round(Number(m[2]) * 255)), ", ", String(Math.round(Number(m[3]) * 255)), ")");
+    }
+    return String(value ?? "");
+  };
   const referenceSurfaces = theme === "dark"
-    ? { body: "rgb(25, 25, 25)", sidebar: "rgb(31, 31, 31)", header: "rgb(25, 25, 25)", cardFill: "rgb(25, 25, 25)" }
+    ? { body: "rgb(25, 25, 25)", sidebar: "rgb(29, 29, 29)", header: "rgb(25, 25, 25)", cardFill: "rgb(25, 25, 25)" }
     : { body: "rgb(255, 255, 255)", sidebar: "rgb(250, 250, 250)", header: "rgb(255, 255, 255)", cardFill: "rgb(255, 255, 255)" };
-  check(`${prefix} 主区/侧栏/标题栏命中 6.28899.6 参考像素`, measured?.theme?.bodyBackground === referenceSurfaces.body
-    && measured?.theme?.sidebarBackground === referenceSurfaces.sidebar
-    && measured?.theme?.headerBackground === referenceSurfaces.header, { expected: referenceSurfaces, actual: measured?.theme });
+  check(`${prefix} 主区/侧栏/标题栏命中 7.37095.0 参考像素`, normColor(measured?.theme?.bodyBackground) === referenceSurfaces.body
+    && normColor(measured?.theme?.sidebarBackground) === referenceSurfaces.sidebar
+    && normColor(measured?.theme?.headerBackground) === referenceSurfaces.header, { expected: referenceSurfaces, actual: measured?.theme });
   check(`${prefix} SessionHeader 52px 实色无模糊`, measured?.header?.box?.height === 52
     && measured?.header?.style?.backdropFilter === "none" && measured?.header?.style?.groundContent === "none"
     && measured?.header?.style?.backgroundColor !== "rgba(0, 0, 0, 0)", measured?.header);
@@ -364,8 +387,8 @@ async function exerciseCase(win, js, locale, theme) {
     && Math.abs(cards[1].box.x - 468) <= 1 && Math.abs(cards[1].box.y - 388) <= 1
     && Math.abs(cards[1].box.width - 320) <= 1 && Math.abs(cards[1].box.height - 80) <= 1
     && Math.abs(cards[1].box.y - cards[0].box.y - cards[0].box.height - 8) <= 1, cards);
-  check(`${prefix} 首页卡片内层 fill 命中 6.28899.6 参考像素`, cards.length > 0
-    && cards.every((card) => card.fillBackgroundColor === referenceSurfaces.cardFill), cards);
+  check(`${prefix} 首页卡片内层 fill 命中 7.37095.0 参考像素`, cards.length > 0
+    && cards.every((card) => normColor(card.fillBackgroundColor) === referenceSurfaces.cardFill), cards);
   ariaFocusSamples.push({ locale, theme, phase: "home", active: measured?.active, header: measured?.header?.aria, navigation: measured?.navigation });
 
   const homeCapture = await capture(win, `home-${locale}-${theme}`, "home", locale, theme, 1005, 732);

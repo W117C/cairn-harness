@@ -1,0 +1,14 @@
+{
+  "app": "Claude",
+  "shortVersion": "7.37095.0",
+  "asarSha256": "a20c7f9fa75bcd01dd7e34751ad1e25181977f477f0e5e5df145e375f87ff656",
+  "rendererCss": {
+    "member": ".vite/renderer/main_window/assets/MainWindowPage-7_rzkOn8.css",
+    "sha256": "0401e6fb769d8a26a56c78d357e5d2fc8335d78d0a112c32641cd8f9c31a0414",
+    "bytes": 349700
+  },
+  "tokensSha256": "05e6d8805a1ebd5a7624c47d52016178db0018b76ccc970c49f4feae38c4f993",
+  "componentsSha256": "32700d558c4076858e9dd840956d4b865c521c7ee34d758e08bf71f9b533b833",
+  "componentCount": 60,
+  "note": "Facts only. 7.37095.0 re-sealed reference corpus (2026-11-29); the original asar extraction lives in /private/tmp/claude-asar/ which is temporary, and the full renderer CSS is not copied into outputs. rendererCss facts re-verified against the extracted member before sealing."
+}
