@@ -1,0 +1,24 @@
+$ node --import tsx scripts/event-semantics-check.ts
+[event-semantics-check] 目录 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/adr0005-event-semantics-ZPoj7A
+  ✅ KNOWN_TYPES 登记了 session_rewind
+  ✅ KNOWN_TYPES 登记了 session_meta_update
+  ✅ session_rewind 恰好落进 1 个脱敏桶（实得 1）
+  ✅ session_meta_update 恰好落进 1 个脱敏桶（实得 1）
+  ✅ 回退把有效历史截断到 to_event_id（含）
+  ✅ 回退标记不在有效历史里
+  ✅ 被回退掉的后续事件全部丢弃
+  ✅ 元数据补丁累积进补丁表（后写的键覆盖先写的）
+  ✅ 元数据补丁不进消息历史
+  ✅ 空补丁 = 什么都没改
+  ✅ 回退越过末尾 → 抛
+  ✅ 回退指向 0 → 抛
+  ✅ 回退指向非整数 → 抛
+  ✅ 旧日志经 replay() 逐字不变
+  ✅ 带控制记录的日志经 replay() 原样返回（replay 不解释控制记录）
+  ✅ 控制记录占自己的行（id = 1-based 行号不变）
+  ✅ projection.ts 不含 Date.now（纯函数）
+  ✅ projection.ts 不含 new Date（纯函数）
+  ✅ projection.ts 不含 Math.random（纯函数）
+  ✅ projection.ts 不含 await（纯函数）
+  ✅ 投影是纯函数（同输入同输出、不改入参）
+[event-semantics-check] 全部断言通过

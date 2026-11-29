@@ -25,6 +25,16 @@ describe("成员档案", () => {
     expect(roster.rejected).toEqual([]);
   });
 
+  it("legacy Unicode 成员 id 保持基线档案契约，不凭空获得记忆世代", () => {
+    const patch = memberPatch("成员", { name: "阿岚", role: "调研" });
+    expect(patch).toEqual({ "member.成员.name": "阿岚", "member.成员.role": "调研" });
+    const roster = projectMembers([rec(1, patch)], "guided");
+    expect(roster.members).toEqual([
+      { id: "成员", name: "阿岚", role: "调研", tier: "read-only", memoryScope: "team", capabilities: [] },
+    ]);
+    expect(roster.rejected).toEqual([]);
+  });
+
   it("补丁按写入顺序累积：后者覆盖前者，缺席的键不变", () => {
     const roster = projectMembers([
       rec(1, memberPatch("m1", { name: "阿岚", role: "调研" })),

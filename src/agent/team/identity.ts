@@ -14,10 +14,10 @@ export type SpawnIdentity =
   | { ok: true; agentId: string; memberId: string | null }
   | { ok: false; error: string };
 
-export function spawnIdentity(memberId: string | undefined, fallback: () => string): SpawnIdentity {
-  if (memberId === undefined || memberId === "") return { ok: true, agentId: fallback(), memberId: null };
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
-    return { ok: false, error: `spawn_agent: 成员 id 只收字母/数字/下划线/连字符（1-64 位），收到 ${JSON.stringify(memberId)}` };
+export function spawnIdentity(memberId: unknown, fallback: () => string): SpawnIdentity {
+  if (memberId === undefined) return { ok: true, agentId: fallback(), memberId: null };
+  if (typeof memberId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
+    return { ok: false, error: "spawn_agent: 成员 id 只收字母/数字/下划线/连字符（1-64 位）" };
   }
   return { ok: true, agentId: MEMBER_AGENT_PREFIX + memberId, memberId };
 }

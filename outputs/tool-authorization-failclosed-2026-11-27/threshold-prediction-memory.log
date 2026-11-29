@@ -1,0 +1,74 @@
+$ node --import tsx scripts/memory-check.ts
+[memory-check] A 两层布局与读写/frontmatter
+  ✅ A1 kind=architecture → .agent/ARCHITECTURE.md
+  ✅ A2 kind=decision → .agent/DECISIONS.md 追加式，取代后旧条保留
+  ✅ A3 kind=preference → .agent/preferences.md
+  ✅ A4 kind=memory(project) → .agent/memory/<topic>.md + 索引 upsert
+  ✅ A5 scope=global → <memoryHome>/<topic>.md + 索引
+  ✅ A6 frontmatter 往返不丢字段（type/modified/正文），modified 为 ISO 时间戳
+  ✅ A7 用户删除：不存在 → 幂等 false
+[memory-check] B 操作集与分型 / metadata 越权防线
+  ✅ B1 append 正常写入
+  ✅ B2 replace old_content 精确命中 → 改写
+  ✅ B3 replace 不命中报错（重试语义） — remember: old_content 与 spec-link 正文不精确匹配（replace 报错重试语义）
+  ✅ B4 空白 content → 无内容可沉淀（与调用失败分型） — remember: 无内容可沉淀（content 为空白，空变更显式报错）
+  ✅ B5 metadata 里的 scope 一律无效（只认顶层参数，mem0 三次越权同构防线）
+  ✅ B5b 只塞 metadata.scope（无顶层）→ 拒绝且不落盘
+  ✅ B6 全局层 + 根三文件 kind → 拒绝
+  ✅ B7 topic 路径穿越拒绝
+[memory-check] C 注入预算 / 超限整行丢弃保尾部 / 元数据 / 大纲
+  ✅ C1 项目块：来源标注 + 块首立场声明
+  ✅ C2 全局块：来源标注
+  ✅ C3 预算元数据渲染进块 — chars_current=453
+  ✅ C4 小记忆注入 ≤ 6K token — 155 tokens
+  ✅ C5 超限 → 整行丢弃保尾部 + 截断提示
+  ✅ C6 预算不超（6K token） — 4226 tokens
+  ✅ C7 保尾：注入窗口内最后条目在、最早条目被丢
+  ✅ C8 全局块也有预算元数据
+  ✅ C9 >4KB ARCHITECTURE 只注大纲 — [ARCHITECTURE 大纲（原文 23185 字节 > 4KB，按需 read_file）]
+  ✅ C9b 大纲注入受控（含 [大纲] 标记，远小于 23KB 原文） — 2350 字节
+[memory-check] D 索引硬上限写入端拒绝
+  ✅ D1 超 200 行 → index_overflow 拒绝（不静默截断，topic 不落盘） — remember: MEMORY.md 索引超硬上限（201 行 / 12648 字节，上限 200 行 / 25600 字节）——写入端拒
+[memory-check] E 安全：仿冒标签 / 外部引用
+  ✅ E1 仿冒控制标签转义 + 行首角色标记中和
+  ✅ E2 工作区外引用默认拦下（fail-closed 停用）
+  ✅ E2b 工作区内引用不受影响
+  ✅ E3 首次批准对话框：批准 → 引用放行
+  ✅ E4 拒绝后引用停用且不再询问（持久停用）
+  ✅ E5 ~/ 与 ../ 引用识别为工作区外
+  ✅ E6 remember 描述：密钥卫生 + skip 纪律明文
+[memory-check] F 会话结束自动沉淀（开关 / 分层审批 / 分型）
+  ✅ F1 开关关闭 → 完全不触发
+  ✅ F2 分层开启 → 全局 1 问 + 项目直写：3 写入 1 问 — {"kind":"saved","writes":3,"asks":1}
+  ✅ F2b 沉淀写入落盘
+  ✅ F2c 写入即事件（tool_call/tool_result 落事件流审计）
+  ✅ F3 全局被拒 ⇒ 全局不写、项目层直写（分层裁决） — {"kind":"saved","writes":1,"asks":1}
+  ✅ F4 provider 调用失败显式分型（不静默） — {"kind":"failed","why":"模型 429"}
+[memory-check] G 生命周期 / 压缩接缝
+  ✅ G1 remember 工具面无 delete（删除仅用户经记忆面板）
+  ✅ G2 组装含记忆块（压缩前）
+  ✅ G3 runCompaction 产出压缩事件
+  ✅ G4 压缩后记忆块仍在（固定回注重注）
+  ✅ G5 压缩器不触记忆文件（canary 逐字不变）
+  ✅ G6 压缩器代码路径无 fs/记忆目录引用（静态）
+  ✅ G6b 字面量抽取非空（尺没退化成恒绿）
+[memory-check] H RECALL：问话词面命中的正文进注入
+  ✅ H1 问话命中 ⇒ RECALL 段带正文与命中词 — deploy-timeout
+  ✅ H2 无关主题不进 RECALL（只选相关的，不搬库） — deploy-timeout
+  ✅ H3 加了 RECALL 预算仍守（6K token） — 360 tokens
+  ✅ H4 无问句 ⇒ 无 RECALL 段（老调用方零注入回归）
+  ✅ H5 坏名字索引行只丢那一条（读不动的那份不牵连整段） — deploy-timeout
+[memory-check] I 强度账落账 / 休眠墓碑 / 唤醒 / 巩固 canary / 查重
+  ✅ I1 命中落账：hits=1、已建强度账 — {"topic":"deploy-timeout","hits":1,"lastRetrieved":"2026-11-27T11:15:32.801Z","strength":0.3}
+  ✅ I2 休眠条目索引行不注、墓碑点名行在场
+  ✅ I2b 休眠正文不进 RECALL
+  ✅ I3 强命中唤醒休眠条目（如实标注） — deploy-timeout
+  ✅ I3b 唤醒落账：休眠清除、强度重置、命中 +1 — {"topic":"deploy-timeout","hits":2,"lastRetrieved":"2026-11-27T11:15:32.807Z","strength":0.72}
+  ✅ I4 巩固 canary：索引与正文逐字不变
+  ✅ I4b 年轻库不标休眠、账目收敛到现存 topic — {"dormant":[],"tracked":2}
+  ✅ I5 近重复报对，条子只指 remember op=replace — [巩固报告·疑似重复主题] 以下条目词面高度重合，像是同一件事沉淀了两次：
+- [项目层] deploy-timeout ↔ deploy-timeout-2（
+  ✅ I6 预算淘汰把 RECALL 整段丢掉 ⇒ 观测面为空、无孤儿摘录 — []
+  ✅ I6b 被淘汰的命中不记账（没进模型不算检索练习）
+
+✅ memory-check 全部通过（两层布局/remember/注入预算/索引上限/安全/双轨/压缩接缝/RECALL 检索/强度与巩固）

@@ -1,0 +1,33 @@
+{
+  "verifiedAt": "2026-11-27T07:41:48Z",
+  "surface": "SidechatPane rendered from the real Vite module graph with a controlled window.agent harness",
+  "url": "http://127.0.0.1:4179/",
+  "rendererDigest": "e9261f74dc498270d6ee2511e853e56ddea5e8766564919d2015eda8dfadef89",
+  "actions": [
+    "Render SidechatPane with s1, sessionId=parent, and workspace=/tmp/project-a",
+    "Fill 旁路提问 with 在途问题 and press Enter",
+    "Observe session controls disabled and 停止旁路回答 present while busy",
+    "Switch the mounted pane to sessionId=parent-b and workspace=/tmp/project-b, then resolve its snapshot to an empty session list",
+    "Verify the old snapshot is cleared and the stop control remains reachable",
+    "Click 停止旁路回答 and verify cancellation still targets the original sidechat/parent/workspace",
+    "Switch back to A, start a delayed refresh, switch to B, then resolve the old A refresh after B",
+    "Verify the late A snapshot never appears in B and the cancellation notice does not remain stuck"
+  ],
+  "observed": {
+    "askArgs": ["s1", "在途问题", "parent", "/tmp/project-a"],
+    "cancelArgs": ["s1", "parent", "/tmp/project-a"],
+    "cancelCalls": 1,
+    "sessionControlsDisabledWhileBusy": true,
+    "navigationDuringAsk": true,
+    "oldSnapshotClearedOnNavigation": true,
+    "stopPresentInEmptyWorkspaceWhileBusy": true,
+    "cancelStayedBoundToOriginalRoot": true,
+    "stoppingNoticeStuckAfterNavigation": false,
+    "lateOldWorkspaceSnapshotVisible": false,
+    "finalWorkspaceText": "新建旁路 还没有旁路会话。点「新建旁路」问点不打扰主线程的问题——读得到主会话上下文，但不回写它。"
+  },
+  "consoleErrors": 0,
+  "consoleWarnings": 0,
+  "temporaryHarnessRemoved": true,
+  "devServerStopped": true
+}

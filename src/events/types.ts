@@ -61,7 +61,7 @@ export type UserMessageOrigin = PromoteOrigin | GoalTurnOrigin | SteeringOrigin;
 export interface UserMessageAttachment { path: string; kind: "file" | "directory" }
 
 export interface UserMessageEvent { type: "user_message"; content: string; origin?: UserMessageOrigin; skill?: SkillInvocationMeta; attachments?: readonly UserMessageAttachment[] }
-export interface AssistantMessageEvent { type: "assistant_message"; content: string }
+export interface AssistantMessageEvent { type: "assistant_message"; content: string; agent_id?: string }
 /** 流式增量片段：callId 标识同一轮回复，text 为逐字追加的一小段。 */
 export interface AssistantDeltaEvent { type: "assistant_delta"; callId: string; text: string }
 /** Native continuation state is scoped to one endpoint/model, never general answer text. */
@@ -511,6 +511,10 @@ export interface AgentSpawnedEvent {
    *  ＝回到 2026-09-27 刚修掉的那个形状：按申报档折钱、按真拨档花钱。
    *  取值与 worker 的价格标签同一个式子（`orchestrator` 的 `routedSpec?.model ?? glmDefaultModelName()`）。 */
   usage_model?: string;
+  /** spawn 时原子登记的美元保底预留；终态由实际花费替换。缺席=旧日志或零预留。 */
+  reserved_usd?: number;
+  /** 预留所用水位是否来自已标定价表。 */
+  reserved_price_calibrated?: boolean;
   max_turns: number;
   /** worker 有效权限档（§11.7.6 单调继承：worker ≤ 父，越界裁到父档）。 */
   permission_mode: AgentPermissionMode;
@@ -531,6 +535,12 @@ export interface AgentStatusEvent {
   status: AgentStatus;
   /** failed 的分型原因（max_turns / interrupted / 异常摘要）；cancelled 可带发起方注记。 */
   reason?: string;
+  /** cancelled 没有 agent_result，因此把已发生的实际花费随终态落流。 */
+  spent_usd?: number;
+  price_calibrated?: boolean;
+  /** 评审重启的新一轮美元预留；缺席=旧日志或零预留。 */
+  reserved_usd?: number;
+  reserved_price_calibrated?: boolean;
   /** 终态时间戳（时长投影用；非终态缺省）。 */
   ts?: number;
 }

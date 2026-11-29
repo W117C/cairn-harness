@@ -1,0 +1,254 @@
+{
+  "date": "2026-11-27",
+  "baseline": "08fb6de73b8d69ea6dabe538d7a8c6d64e4dd112",
+  "measuredCommit": "40400d0aef5177410a19b61ad4ba9a5fae766436",
+  "scope": "sidechat cancellation propagation, startup race closure, safe append rollback, structural event preservation, and desktop Stop wiring",
+  "implementationCommits": [
+    "66490b51",
+    "68cd6eee",
+    "40400d0a"
+  ],
+  "coverage": {
+    "redGreen": "working tree before and after each fix",
+    "focusedCore": "commit 40400d0a",
+    "focusedDesktop": "commit 40400d0a",
+    "fullCore": "commit 40400d0a",
+    "fullDesktop": "commit 66490b51; final focused desktop rerun at 40400d0a",
+    "targetedMutations": "commit 40400d0a in the linked task worktree",
+    "staticGates": "commit 40400d0a"
+  },
+  "concurrency": {
+    "core": "--maxWorkers=2",
+    "desktop": "--maxWorkers=2"
+  },
+  "redGreen": {
+    "startupCancellation": {
+      "red": {
+        "files": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 7,
+        "expectedFailure": "cancel timed out while ask was blocked resolving the parent session root",
+        "log": "sidechat-cancel-startup-red.log"
+      },
+      "green": {
+        "files": 1,
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0,
+        "log": "sidechat-cancel-focused-core-head.log"
+      }
+    },
+    "safeAppendRollback": {
+      "red": {
+        "files": 1,
+        "passed": 9,
+        "failed": 3,
+        "skipped": 0,
+        "expectedFailure": "append cancellation options were ignored; post-write cancellation did not reject or roll back",
+        "log": "sidechat-cancel-rollback-red.log"
+      },
+      "green": {
+        "files": 1,
+        "passed": 12,
+        "failed": 0,
+        "skipped": 0,
+        "log": "sidechat-cancel-focused-core-head.log"
+      }
+    },
+    "structuralEventsAfterAbort": {
+      "red": {
+        "files": 1,
+        "passed": 0,
+        "failed": 2,
+        "skipped": 22,
+        "expectedFailure": "usage and the started tool_result were absent after cancellation",
+        "log": "sidechat-cancel-append-red.log"
+      },
+      "green": {
+        "files": 1,
+        "passed": 24,
+        "failed": 0,
+        "skipped": 0,
+        "log": "sidechat-cancel-focused-core-head.log"
+      }
+    },
+    "desktopViewGuards": {
+      "red": {
+        "staleSnapshot": "2 failed, 3 passed",
+        "cancelNotice": "1 failed, 4 passed",
+        "logs": [
+          "sidechat-stale-snapshot-red.log",
+          "sidechat-cancel-notice-red.log"
+        ]
+      },
+      "green": {
+        "files": 1,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "log": "sidechat-cancel-focused-desktop-head.log"
+      }
+    }
+  },
+  "focusedFinal": {
+    "core": {
+      "files": 5,
+      "passed": 49,
+      "failed": 0,
+      "skipped": 0,
+      "log": "sidechat-cancel-focused-core-head.log"
+    },
+    "desktop": {
+      "files": 4,
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "log": "sidechat-cancel-focused-desktop-head.log"
+    }
+  },
+  "fullCore": {
+    "commit": "40400d0a",
+    "maxWorkers": 2,
+    "files": 730,
+    "passed": 8632,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 187.2,
+    "log": "sidechat-cancel-full-core-head.log"
+  },
+  "fullDesktop": {
+    "commit": "66490b51",
+    "maxWorkers": 2,
+    "files": 438,
+    "passed": 2883,
+    "failed": 3,
+    "skipped": 0,
+    "durationSeconds": 29.5,
+    "failures": [
+      "cds-upstream-drift: two assertions could not extract tokens.vanilla.css from the installed Claude build",
+      "desktop-review-batch: native host smoke could not launch Electron through the worktree path; retry with an explicit executable reached Electron but its GPU process was unusable in this environment"
+    ],
+    "log": "sidechat-cancel-full-desktop-final3.log",
+    "nativeRetryLog": "sidechat-cancel-native-host-retry.log"
+  },
+  "staticGates": {
+    "typecheck": "pass",
+    "desktopBoundary": "pass",
+    "rendererLayer": "pass",
+    "eventSemantics": "pass",
+    "sessionSemantics": "pass",
+    "docs": "pass",
+    "evidenceTypecheck": "pass",
+    "repoHygiene": "pass",
+    "desktopBuild": "pass",
+    "compactionCheck": "assertions pass; 1 real-GLM dark case unverified because CAIRN_API_KEY is absent",
+    "mutationNeedles": "pass",
+    "mutationEntries": 1741,
+    "mutationNeedleBlocking": 0,
+    "mutationNeedleStalePointers": 0,
+    "rendererDigest": "e9261f74dc498270d6ee2511e853e56ddea5e8766564919d2015eda8dfadef89",
+    "buildFresh": true,
+    "logs": [
+      "sidechat-cancel-typecheck-head.log",
+      "sidechat-cancel-boundary-head.log",
+      "sidechat-cancel-renderer-head.log",
+      "sidechat-cancel-events-head.log",
+      "sidechat-cancel-session-head.log",
+      "sidechat-cancel-docs-head.log",
+      "sidechat-cancel-evidence-typecheck-head.log",
+      "sidechat-cancel-hygiene-head.log",
+      "sidechat-cancel-desktop-build-head.log",
+      "sidechat-cancel-compaction-head.log",
+      "sidechat-cancel-mutation-needles-final.log",
+      "sidechat-cancel-renderer-digest-head.log"
+    ]
+  },
+  "targetedMutations": {
+    "commit": "40400d0a",
+    "killed": 20,
+    "survived": 0,
+    "judgeSpawns": 40,
+    "badSelectors": 0,
+    "ids": [
+      "sidechat-compaction-signal-dropped",
+      "sidechat-compaction-wait-not-cancellable",
+      "sidechat-model-call-signal-dropped",
+      "sidechat-turn-loop-signal-dropped",
+      "sidechat-cancel-key-drops-root",
+      "sidechat-cancel-noop",
+      "sidechat-concurrency-guard-dropped",
+      "sidechat-compaction-append-wait-not-cancellable",
+      "sidechat-assistant-append-wait-not-cancellable",
+      "sidechat-cancel-unknown-root-fallback",
+      "sidechat-cancel-drain-release-dropped",
+      "sidechat-late-append-rollback-dropped",
+      "sidechat-append-checkpoint-before-repair",
+      "sidechat-append-rollback-not-serialized",
+      "sidechat-cancel-start-registration-dropped",
+      "sidechat-cancel-structural-events-dropped",
+      "sidechat-cancel-uses-live-root",
+      "sidechat-session-switch-not-disabled",
+      "sidechat-refresh-view-guard-dropped",
+      "sidechat-empty-workspace-stop-dropped"
+    ],
+    "exit": 0,
+    "log": "sidechat-cancel-mutations-head-final.log"
+  },
+  "mutationAttempts": [
+    {
+      "commit": "68cd6eee",
+      "killed": 17,
+      "survived": 3,
+      "exit": 1,
+      "log": "sidechat-cancel-mutations-head.log",
+      "resolution": "Strengthened the cross-root setup and exact UI source conditions; rerun killed all three."
+    },
+    {
+      "commit": "40400d0a",
+      "killed": 3,
+      "survived": 0,
+      "exit": 0,
+      "log": "sidechat-cancel-mutations-head-rerun.log"
+    },
+    {
+      "commit": "40400d0a",
+      "killed": 20,
+      "survived": 0,
+      "exit": 0,
+      "log": "sidechat-cancel-mutations-head-final.log"
+    }
+  ],
+  "browserEvidence": {
+    "log": "sidechat-cancel-ui.json",
+    "rendererDigest": "e9261f74dc498270d6ee2511e853e56ddea5e8766564919d2015eda8dfadef89",
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "verified": [
+      "busy Stop control",
+      "session controls disabled while busy",
+      "navigation during ask",
+      "Stop remains bound to the original sidechat/parent/workspace",
+      "Stop remains reachable in an empty workspace",
+      "stale workspace snapshot suppression",
+      "cancel notice clears after navigation"
+    ]
+  },
+  "review": {
+    "initialFindings": [
+      "Cancellation could lose the race with ask startup before the resolved-root controller was registered.",
+      "The rollback offset could precede EventLog torn-tail repair and truncate repaired history.",
+      "Blanket post-abort rejection dropped usage and tool_result records."
+    ],
+    "resolutionCommit": "66490b51",
+    "reReview": "no remaining important or critical findings",
+    "mutationReview": "three surviving anchors were fixed by strengthening judges; final 20/20 killed"
+  },
+  "notRun": [
+    "full pnpm gates",
+    "head-cert-check",
+    "full 1741-anchor mutate-verify",
+    "real GLM compaction dark case (CAIRN_API_KEY absent)"
+  ],
+  "verdict": "pass with explicitly environment-limited desktop checks and one unverified real-GLM case"
+}

@@ -1,6 +1,6 @@
 // M2d remember 工具（§8.1.4 定稿）：.agent/ 与全局 memory 的模型写入唯一入口。
 // 签名 remember({ scope, kind, type?, topic?, content, op?, old_content? })：
-//   scope ∈ project|global 只认顶层参数（mem0 三次 metadata 越权修复 #4490/#6277/#6655 的同构防线）；
+//   scope ∈ project|global|member 只认顶层参数（mem0 三次 metadata 越权修复 #4490/#6277/#6655 的同构防线）；
 //   kind ∈ architecture|decision|preference|memory：前三者映射 .agent/ 根三文件（仅项目层），
 //   memory 必带 type + topic、写 memory/<topic>.md；
 //   操作集：append（日志型 DECISIONS/notes）/ replace（状态型，old_content 精确命中否则报错重试）；
@@ -8,7 +8,13 @@
 // 权限门在 main 层包装（gatedRemember）：本工具只做参数校验与落盘（与 write_file 同构）。
 // 模型没有删除操作：本工具签名/操作集不含 delete（§8.1.7，删除仅用户经记忆面板）。
 import type { Tool, ToolContext, ToolResult } from "./base.js";
-import { memberIdOf, memberMemoryDir } from "../agent/memory/scope.js";
+import {
+  MemoryIdentityError,
+  normalizeMemoryPrincipal,
+  withMemoryWriteAuthority,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../agent/memory/principal.js";
 import {
   MemoryError,
   MEMORY_TYPES,
@@ -16,11 +22,14 @@ import {
   appendDecisionEntry,
   appendRootFile,
   globalMemoryDir,
+  memberMemoryGuard,
+  memberMemoryWriteDir,
   projectMemoryWriteDir,
   appendTopic,
   replaceRootFileIfMatches,
   replaceTopicIfMatches,
   type MemoryType,
+  type MemoryIOOptions,
 } from "../agent/memory/store.js";
 import { redactSecrets } from "../agent/security/scan.js";
 
@@ -66,6 +75,23 @@ function sanitizeForMemory(content: string): { text: string; masked: number } {
   return { text: r.text, masked: r.findings.length };
 }
 
+type MemberPrincipal = Extract<MemoryPrincipal, { kind: "member" }>;
+
+/** 成员写授权只取可信宿主主体；agentId 仍只是事件归因，不能决定记忆落点。 */
+function memberWriteIdentity(ctx: ToolContext): { principal: MemberPrincipal; authority: MemoryAuthority } {
+  const authority = ctx.memoryAuthority;
+  if (ctx.memoryPrincipal === undefined || ctx.memoryPrincipal === null || authority === undefined || authority === null) {
+    throw new MemoryIdentityError("invalid_principal");
+  }
+  const principal = normalizeMemoryPrincipal(ctx.memoryPrincipal);
+  if (principal.kind !== "member") throw new MemoryIdentityError("invalid_principal");
+  return { principal, authority };
+}
+
+async function withWriteAuthority<T>(ctx: ToolContext, write: () => Promise<T>): Promise<T> {
+  return withMemoryWriteAuthority(ctx.memoryPrincipal, ctx.memoryAuthority, write);
+}
+
 export const remember: Tool = {
   name: "remember",
   async run(rawArgs: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
@@ -95,15 +121,8 @@ export const remember: Tool = {
     if (scope === "member" && k !== "memory") {
       throw new MemoryError("call_failed", "remember: 成员层只有记忆笔记（kind=memory），architecture/decision/preference 是项目层 .agent/ 根三文件");
     }
-    // 成员层：身份只能来自运行期（`agent_id = member:<id>`），**模型不能自己指定成员**。
-    // 没有身份就 fail closed——不许把「我是谁」交给模型参数决定。
-    const memberId = scope === "member" ? memberIdOf(ctx.agentId) : null;
-    if (scope === "member" && memberId === null) {
-      throw new MemoryError(
-        "call_failed",
-        "remember: scope=member 需要运行期身份（agent_id = member:<id>），本次运行没有该身份",
-      );
-    }
+    // 成员层：身份只取可信宿主主体，agentId 不参与授权；缺主体/权威/合法 source 都 fail closed。
+    const member = scope === "member" ? memberWriteIdentity(ctx) : null;
     const op = rawArgs.op === undefined ? defaultOp(k) : rawArgs.op;
     if (op !== "append" && op !== "replace") {
       throw new MemoryError("call_failed", "remember: op 必须是 append|replace，收到: " + JSON.stringify(op));
@@ -133,41 +152,61 @@ export const remember: Tool = {
       if (typeof topic !== "string" || topic.length === 0) {
         throw new MemoryError("call_failed", "remember: kind=memory 必带 topic（1-64 位字母/数字/连字符/下划线）");
       }
+      const memberLayer = member === null ? "" : "成员层（" + member.principal.memberId + "）";
+      const writeTopic = async (dir: string, io: MemoryIOOptions = {}): Promise<ToolResult> => {
+        if (op === "replace") {
+          const oldContent = rawArgs.old_content;
+          if (typeof oldContent !== "string") {
+            throw new MemoryError("call_failed", "remember: op=replace 必带 old_content（精确命中原文，否则报错重试）");
+          }
+          if (oldContent === safe.text) {
+            throw new MemoryError("empty_change", "remember: 空变更（old_content === 闸后 content），无内容可沉淀");
+          }
+          // **比较与写合成一段 CAS**（2026-10-19）：旧形状是"先读出来比一比、隔一会儿再整写"
+          // ⇒ 并发追加夹在中间时判据已过期，追加那笔被静默盖掉（它回执的是"已写入"）。
+          // 见 store.ts 的 replaceTopicIfMatches。
+          const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO, io);
+          if (cas.current === null) {
+            throw new MemoryError("old_content_mismatch", "remember: topic 不存在，无法 replace（新建请用 append）: " + topic);
+          }
+          if (!cas.matched) {
+            throw new MemoryError("old_content_mismatch", "remember: old_content 与 " + topic + " 正文不精确匹配（replace 报错重试语义）");
+          }
+          const layer = scope === "project" ? ".agent/" : scope === "member" ? memberLayer : "全局层 ";
+          return { ok: true, output: "已写入 " + layer + "memory/" + topic + ".md（replace，type=" + type + "，" + Buffer.byteLength(safe.text, "utf8") + " 字节，modified 已落账）" + note };
+        }
+        // 追加的"读旧正文 → 拼新正文 → 写"**整段在 store 的锁里**（appendTopic）：
+        // 旧实现读在锁外 ⇒ 两个并发追加都读到同一份旧正文，后一个把前一个整个盖掉
+        // （两笔都回执"已写入"）。见 store.ts 的 appendTopic 注释。
+        const res = await appendTopic(dir, topic, type, safe.text, nowISO, io);
+        const layer = scope === "project" ? ".agent/" : scope === "member" ? memberLayer : "全局层 ";
+        return { ok: true, output: "已写入 " + layer + "memory/" + topic + ".md（append，type=" + type + "，" + res.bytes + " 字节，modified 已落账）" + note };
+      };
+      if (scope === "member") {
+        if (member === null) throw new MemoryIdentityError("invalid_principal");
+        return await member.authority.withMemberLock(member.principal.memberId, async () => {
+          await member.authority.assertCurrent(member.principal);
+          const home = globalMemoryDir();
+          const dir = await memberMemoryWriteDir(
+            home,
+            member.principal.memberId,
+            member.principal.memoryGeneration,
+          );
+          const guard = memberMemoryGuard(home, member.principal.memberId, member.principal.memoryGeneration);
+          return writeTopic(dir, { guard, noFollow: true });
+        });
+      }
       const dir = scope === "project"
         ? await projectMemoryWriteDir(ctx.workspace, topic)
-        : scope === "member"
-          ? memberMemoryDir(globalMemoryDir(), memberId as string)
-          : globalMemoryDir();
-      if (op === "replace") {
-        const oldContent = rawArgs.old_content;
-        if (typeof oldContent !== "string") {
-          throw new MemoryError("call_failed", "remember: op=replace 必带 old_content（精确命中原文，否则报错重试）");
-        }
-        if (oldContent === safe.text) {
-          throw new MemoryError("empty_change", "remember: 空变更（old_content === 闸后 content），无内容可沉淀");
-        }
-        // **比较与写合成一段 CAS**（2026-10-19）：旧形状是"先读出来比一比、隔一会儿再整写"
-        // ⇒ 并发追加夹在中间时判据已过期，追加那笔被静默盖掉（它回执的是"已写入"）。
-        // 见 store.ts 的 replaceTopicIfMatches。
-        const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO);
-        if (cas.current === null) {
-          throw new MemoryError("old_content_mismatch", "remember: topic 不存在，无法 replace（新建请用 append）: " + topic);
-        }
-        if (!cas.matched) {
-          throw new MemoryError("old_content_mismatch", "remember: old_content 与 " + topic + " 正文不精确匹配（replace 报错重试语义）");
-        }
-        return { ok: true, output: "已写入 " + (scope === "project" ? ".agent/" : scope === "member" ? "成员层（" + String(memberId) + "）" : "全局层 ") + "memory/" + topic + ".md（replace，type=" + type + "，" + Buffer.byteLength(safe.text, "utf8") + " 字节，modified 已落账）" + note };
-      }
-      // 追加的"读旧正文 → 拼新正文 → 写"**整段在 store 的锁里**（appendTopic）：
-      // 旧实现读在锁外 ⇒ 两个并发追加都读到同一份旧正文，后一个把前一个整个盖掉
-      // （两笔都回执"已写入"）。见 store.ts 的 appendTopic 注释。
-      const res = await appendTopic(dir, topic, type, safe.text, nowISO);
-      return { ok: true, output: "已写入 " + (scope === "project" ? ".agent/" : scope === "member" ? "成员层（" + String(memberId) + "）" : "全局层 ") + "memory/" + topic + ".md（append，type=" + type + "，" + res.bytes + " 字节，modified 已落账）" + note };
+        : globalMemoryDir();
+      return withWriteAuthority(ctx, () => writeTopic(dir));
     }
     // ---- 根三文件（仅项目层）----
     if (op === "append") {
-      if (k === "decision") await appendDecisionEntry(ctx.workspace, safe.text, nowISO);
-      else await appendRootFile(ctx.workspace, k, safe.text);
+      await withWriteAuthority(ctx, async () => {
+        if (k === "decision") await appendDecisionEntry(ctx.workspace, safe.text, nowISO);
+        else await appendRootFile(ctx.workspace, k, safe.text);
+      });
       return { ok: true, output: "已写入 .agent/" + ROOT_FILES[k] + "（append）" + note };
     }
     const oldContent = rawArgs.old_content;
@@ -179,7 +218,7 @@ export const remember: Tool = {
     }
     // **比较与写合成一段 CAS**（同 topic 那支）：并发追加夹在读与写之间时，
     // 判据已过期 ⇒ 追加那笔被静默盖掉。见 store.ts 的 replaceRootFileIfMatches。
-    const cas = await replaceRootFileIfMatches(ctx.workspace, k, oldContent, safe.text);
+    const cas = await withWriteAuthority(ctx, () => replaceRootFileIfMatches(ctx.workspace, k, oldContent, safe.text));
     if (!cas.matched) {
       throw new MemoryError(
         "old_content_mismatch",

@@ -1,0 +1,23 @@
+{"out":"/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/outputs/cds-parity-verify/values.json","errors":0}
+sandbox_extension_issue_file failed for /Users/ze/Downloads/Cairn/cairn/node_modules/.pnpm/electron@44.9.1_supports-color@7.2.0/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/Resources: 1 (Operation not permitted)
+PASS 斜杠菜单在输入 / 后展开（有可被吃掉的 Enter 分支） {"open":true,"rows":4}
+PASS 组字期间回车不被斜杠菜单吃掉，用户正在写的字不被改写 {"ime":{"defaultPrevented":false},"after":{"value":"/","slashOpen":true}}
+PASS 无菜单时组字回车不发消息（草稿原文留在输入框） {"before":{"value":"/zzz-no-such-command","slashOpen":false},"ime":{"defaultPrevented":false},"after":{"value":"/zzz-no-such-command","slashOpen":false}}
+PASS 非组字的回车仍走菜单选中（守卫只挡组字那一次） {"enter":{"defaultPrevented":true},"after":{"value":"/compact ","slashOpen":false}}
+PASS 候选确认顺序（compositionend 先于 keydown）也不发送半成品拼音 {"order":{"defaultPrevented":false},"runs":"[]"}
+PASS 渲染过程无控制台错误 []
+读数：6 条，6 绿 / 0 红 → /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/outputs/ime-guard-749
+PASS 进入会话 {"session":true}
+sandbox_extension_issue_file failed for /Users/ze/Downloads/Cairn/cairn/node_modules/.pnpm/electron@44.9.1_supports-color@7.2.0/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/Resources: 1 (Operation not permitted)
+PASS 第二条进入队列（队列条在场） {"queuedByBtn":{"clicked":true},"queued":{"present":true,"items":["第二条：排队"]}}
+PASS 移出队列只删这一条，队列条不因写回空表而整条消失 {"removed":{"clicked":true},"afterRemove":{"present":false,"items":[]}}
+PASS 两条排队在场 {"q3":{"clicked":true},"q4":{"clicked":true},"two":{"present":true,"items":["第三条：排队 A","第四条：排队 B"]}}
+PASS 打断并发送：被选中的那条被派出去，另一条仍留在队列（队列不被清空） {"promoted":{"clicked":true},"chosen":"第四条：排队 B","remaining":"第三条：排队 A","before":{"present":true,"items":["第三条：排队 A","第四条：排队 B"]},"after":{"present":true,"items":["第三条：排队 A"]},"runs":"[\"第一条：起跑\",\"第四条：排队 B\"]"}
+PASS 渲染过程无控制台错误 []
+读数：6 条，6 绿 / 0 红 → /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/outputs/queue-key-750
+PASS 模型菜单单独开着：屏上只有它一个 {"count":1,"classes":["pop up show mp-pop"],"modelOpen":true,"usageOpen":false,"overlap":false}
+PASS 模型菜单开着点用量环 ⇒ 只剩一个浮层（模型菜单让路），且不重叠 {"ringClicked":{"clicked":true},"afterRing":{"count":1,"classes":["pop up show meter-pop"],"modelOpen":false,"usageOpen":true,"overlap":false}}
+PASS 反向同样互斥（用量环开着点模型菜单 ⇒ 只剩模型菜单） {"count":1,"classes":["pop up show mp-pop"],"modelOpen":true,"usageOpen":false,"overlap":false}
+PASS 模型菜单仍能自己开、自己关 {"count":0,"classes":[],"modelOpen":false,"usageOpen":false,"overlap":false}
+PASS 渲染过程无控制台错误 []
+读数：5 条，5 绿 / 0 红 → /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/outputs/overlay-mutex-752

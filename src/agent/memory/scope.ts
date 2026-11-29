@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 // 记忆作用域（ADR 0015 §五 S1 的第二步：从「声明」到「检索过滤」）。
 //
 // 三个作用域与成员档案里的 `memoryScope` 同词（team / member / project）：
@@ -33,16 +35,49 @@ export function filterByScope<T extends { scope?: string }>(
   return items.filter((item) => scopeAllowed(item.scope, allowed));
 }
 
-/**
- * 成员私有记忆的落点：`<memory-home>/members/<id>`。
- * id 只收 `[A-Za-z0-9_-]`（与成员档案的 id 规则同口径，不许带`.`/`/`——路径穿越与分隔歧义都在这里挡）。
- * 目录本身不存在也算合法（第一次写入时创建）。
- */
-export function memberMemoryDir(memoryHome: string, memberId: string): string {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(memberId)) {
-    throw new Error(`成员 id 只收字母/数字/下划线/连字符（1-64 位），收到 ${JSON.stringify(memberId)}`);
+/** Runtime validators reject coercion at every member-identity boundary. */
+export function isValidMemberId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
+/** ASCII member ids share a directory namespace on case-insensitive filesystems. */
+export function caseCollidingMemberIds(memberIds: Iterable<string>): Set<string> {
+  const byCaseFold = new Map<string, Set<string>>();
+  for (const id of memberIds) {
+    if (!isValidMemberId(id)) continue;
+    const folded = id.toLowerCase();
+    const ids = byCaseFold.get(folded) ?? new Set<string>();
+    ids.add(id);
+    byCaseFold.set(folded, ids);
   }
-  return `${memoryHome}/members/${memberId}`;
+  const collisions = new Set<string>();
+  for (const ids of byCaseFold.values()) {
+    if (ids.size > 1) for (const id of ids) collisions.add(id);
+  }
+  return collisions;
+}
+
+export function isValidMemoryGeneration(value: unknown): value is string {
+  return typeof value === "string" && (
+    value === "legacy" ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+/**
+ * 成员私有记忆的落点：legacy 为 `<memory-home>/members/<id>`，新世代为
+ * `<memory-home>/members/<id>/generations/<generation>`。
+ * id 与世代都在这里挡路径穿越；目录本身不存在也算合法（第一次写入时创建）。
+ */
+export function memberMemoryDir(memoryHome: string, memberId: string, memoryGeneration = "legacy"): string {
+  if (!isValidMemberId(memberId)) {
+    throw new Error("成员 id 不合法");
+  }
+  if (!isValidMemoryGeneration(memoryGeneration)) {
+    throw new Error("成员记忆世代不合法");
+  }
+  const base = join(memoryHome, "members", memberId);
+  return memoryGeneration === "legacy" ? base : join(base, "generations", memoryGeneration);
 }
 
 /** 三个档位各自的落点描述（面板与文档共用一份，不各自拼路径）。 */
@@ -70,5 +105,5 @@ export function scopesForAgent(agentId: string | undefined): string[] {
 export function memberIdOf(agentId: string | undefined): string | null {
   if (typeof agentId !== "string" || !agentId.startsWith("member:")) return null;
   const id = agentId.slice("member:".length);
-  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+  return isValidMemberId(id) ? id : null;
 }

@@ -1,0 +1,48 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/sidechat-append-cancel.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 1026[2mms[22m[39m
+   [31m❯[39m sidechat append cancellation [2m(2)[22m
+[31m     [31m×[31m 压缩落盘挂起时取消立即拒绝，不等文件写入结束[39m[33m 518[2mms[22m[39m
+[31m     [31m×[31m assistant 落盘挂起时取消立即拒绝，且不推送迟到输出[39m[33m 507[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/sidechat-append-cancel.test.ts[2m > [22msidechat append cancellation[2m > [22m压缩落盘挂起时取消立即拒绝，不等文件写入结束
+[31m[1mAssertionError[22m: expected 'timeout' to be 'rejected' // Object.is equality[39m
+
+Expected: [32m"rejected"[39m
+Received: [31m"timeout"[39m
+
+[36m [2m❯[22m tests/sidechat-append-cancel.test.ts:[2m87:44[22m[39m
+    [90m 85|[39m       await entered;
+    [90m 86|[39m       controller.abort();
+    [90m 87|[39m       expect(await outcomeWithin(pending)).toBe("rejected");
+    [90m   |[39m                                            [31m^[39m
+    [90m 88|[39m     } finally {
+    [90m 89|[39m       release();
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/sidechat-append-cancel.test.ts[2m > [22msidechat append cancellation[2m > [22massistant 落盘挂起时取消立即拒绝，且不推送迟到输出
+[31m[1mAssertionError[22m: expected 'timeout' to be 'rejected' // Object.is equality[39m
+
+Expected: [32m"rejected"[39m
+Received: [31m"timeout"[39m
+
+[36m [2m❯[22m tests/sidechat-append-cancel.test.ts:[2m128:44[22m[39m
+    [90m126|[39m       await entered;
+    [90m127|[39m       controller.abort();
+    [90m128|[39m       expect(await outcomeWithin(pending)).toBe("rejected");
+    [90m   |[39m                                            [31m^[39m
+    [90m129|[39m       expect(onEvent.mock.calls.some(([event]) => event.type === "assi…
+    [90m130|[39m       expect((await replay(eventsPath)).some((e) => e.type === "assist…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[90m (2)[39m
+[2m   Start at [22m 14:41:45
+[2m   Duration [22m 1.27s[2m (tests 86%, import 8%, transform 7%)[22m
+

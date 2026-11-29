@@ -63,9 +63,16 @@ describe("M2e hook 引擎：退出码与决策（任务 5）", () => {
     expect(mergeDecision("ask", "allow")).toBe("ask");
   });
 
-  it("其他退出码 = 非阻塞错误（记录但不阻断）", async () => {
+  it("PreToolUse 其他退出码 = 策略故障，fail-closed 阻断", async () => {
     const e = await makeEngine([mkHook("PreToolUse", 'node -e "process.exit(3)"')]);
     const r = await e.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("3");
+  });
+
+  it("非 PreToolUse 的其他退出码仍是非阻塞错误", async () => {
+    const e = await makeEngine([mkHook("SessionStart", 'node -e "process.exit(3)"')]);
+    const r = await e.run("SessionStart", { event: "SessionStart" });
     expect(r.blocked).toBe(false);
     expect(r.errors.join("\n")).toContain("3");
   });
@@ -97,8 +104,8 @@ describe("M2e hook 引擎：输出上限与超时（任务 5）", () => {
     const t0 = Date.now();
     const r = await e.run("PreToolUse", { event: "PreToolUse", tool_name: "slow_tool", tool_args: {} });
     const elapsed = Date.now() - t0;
-    expect(r.blocked).toBe(false); // 超时 = 非阻塞错误路径
-    expect(r.errors.join(" ")).toContain("强杀");
+    expect(r.blocked).toBe(true); // PreToolUse 超时 = 策略故障，fail-closed
+    expect(r.blockReason).toContain("超时");
     expect(elapsed).toBeLessThan(2500);
   });
 
@@ -157,7 +164,8 @@ describe("M2e hook 引擎：并行、去重、matcher、env、门（任务 5/6�
     const ro = await makeEngine([net], { mode: "read-only" });
     const r1 = await ro.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r1.ran).toBe(0);
-    expect(r1.errors.join(" ")).toContain("只读档");
+    expect(r1.blocked).toBe(true);
+    expect(r1.blockReason).toContain("只读档");
     const normal = await makeEngine([net], { mode: "auto" });
     const r2 = await normal.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r2.ran).toBe(1); // medium 在非只读档放行
@@ -165,7 +173,8 @@ describe("M2e hook 引擎：并行、去重、matcher、env、门（任务 5/6�
     const e3 = await makeEngine([crit], { mode: "auto" });
     const r3 = await e3.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r3.ran).toBe(0);
-    expect(r3.errors.join(" ")).toContain("静态危险检测");
+    expect(r3.blocked).toBe(true);
+    expect(r3.blockReason).toContain("静态危险检测");
   });
 
   it("handler 形态与类型不相称：装载期与执行期同一把闸（不再静默跳过）", async () => {
@@ -177,7 +186,8 @@ describe("M2e hook 引擎：并行、去重、matcher、env、门（任务 5/6�
     const r = await e.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r.ran).toBe(0);
     expect(r.skipped).toBe(1);
-    expect(r.errors.join(" ")).toContain("url");
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("url");
   });
 
   it("PostToolUse 上下文回注 + PostToolUseFailure 失败路径分流", async () => {

@@ -45626,3 +45626,60 @@ docs-check 绿；typecheck 0。
 - 本批随本次提交入库；未做 HEAD 认证，证据覆盖本次提交对应的已构建 dist，不冒充已认证提交。
 
 凭证 @（工作树，未提交）
+
+## 2026-11-29 · 第 1340 页：全仓盘点收口——b1 线（B2 团队/IM 运行时接线）整合入主线 + 分支拓扑归位
+
+### 一、盘点结论（主树 tool@f0db1f8a，2026-11-29 上午）
+
+- 台账债补记：b158425f（长任务控制面与上下文完整性设计 docs）与 f0db1f8a（Composer/模型菜单/思考工具过程界面重构，38 文件）两笔此前无台账页。
+- 主树脏批次（11-28 会话，未提交）：CDS 重基线 6.6395.1 → 7.37095.0（抽取缓存 `.cds-stage/` 四件还在）＋ git-ops 克隆加固（HARDENED_CLONE_ARGS / hardenedGitEnv，对齐 plugin-git-stage 口径）＋ 四份真机证据重签 ＋ 旧设计轮证据 PNG 退役（desktop-design/ux 系列约 50 张）＋ legacy-metadata 2686 行历史日志退役。verify-all 7 门全绿 @ 11-28 09:24（当时树含此脏批次）。
+- 未合并分支（全部已完成、已验证，待整合）：
+  - `tool-authorization-failclosed-20261127` @ 7a0c91db：基座 b158425f，53 commits / 330 文件——工具授权 fail-closed（git force/hook 缺口）、侧聊取消 fail-closed 11a60023→66490b51、事件短写补全 d7940cab、预算保留 5d19024e、**记忆身份隔离线完整实现**（memory-identity-isolation 计划的 principal／世代目录／revocation／e2e＋变异锚点：909c4864…48a9e911）、threshold predictions。冲突面与主线仅 4 份真机证据 JSON；协议版本已钉 83。**下一整合批次。**
+  - `b1/red-tests-20261124` @ eb0032f0：基座 d42514e3，1 commit——B2 团队/IM 运行时接线收口。本页第二笔将其整合入库（见 §二）。
+- P1 复刻线（docs/superpowers/plans/2026-11-25-claude-parity-p1-shell-home.md）未开工：locale.ts / SessionHeader.tsx / session-surface-mode.ts / parity-p1-smoke.cjs / cds-pinned-baseline.test.ts 计划文件均不存在；其 Task 1 钉 CDS 6.28899.6，与主树 7.37095.0 重基线矛盾——开工前需业主裁决 CDS 基线策略（钉死 vs 跟随上游）。
+
+### 二、b1 线整合批次（本页主笔）
+
+- worktree `.worktrees/integration-b1-20261129`、分支 `integration/b1-closure-20261129`：merge b1/red-tests-20261124（eb0032f0）→ tool@f0db1f8a，merge 提交 **20465963**。
+- 源码 0 冲突；冲突仅 4 份真机证据 JSON。对合并后 renderer 重建 ＋ 四支真机探针重签（buildFresh=true）：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。
+- 门禁（合并树）：typecheck 0；核心聚焦 20/20（tests/im/host.test.ts ＋ tests/ipc-protocol-version.test.ts，maxWorkers=2）；桌面套件 437/438 文件 / 2859/2861 条绿——2 红为已登记的上游漂移对（本机 Claude.app 自动更新至 7.37095.0，本分支 vendored CDS 未重基线；解＝主树待提交重基线批次）；desktop-boundary 绿；renderer-layer-check 绿（261 文件）。
+- B1 五组红测全部转绿：成员配置透传、群写回与失败即停、IM 回复边界、同连接串行＋失败可见、缺省会话根接线。
+
+### 三、主线推进路径（留给下一会话/业主）
+
+1. 主树脏批次（CDS 重基线 + git-ops 加固）提交 → tool ff 到 integration/b1-closure-20261129（20465963）。
+2. 下一整合批次：tool-authorization line（53 commits，含记忆身份线）——同法：隔离 worktree ＋ merge ＋ 四证据重签 ＋ 门禁；协议合到 83 时同步两支协议版本测试。
+3. CDS 基线裁决后 P1 开工（9 tasks）。
+4. 长任务控制面实现（设计已入库 b158425f）。
+5. 未决业主项不变（微信扫码 / 玻璃观感真机目验等，见 STATE）。
+
+凭证 @20465963（integration/b1-closure-20261129）
+
+## 2026-11-29 · 第 1341 页：tool-authorization-failclosed-20261127 线（53 commits）整合入主线
+
+### 一、整合内容（本页主笔）
+
+- worktree `.worktrees/integration-auth-20261129`、分支 `integration/auth-closure-20261129`：merge `tool-authorization-failclosed-20261127`（7a0c91db，基座 b158425f）→ 上一页的整合树（3caf07d4），merge 提交 **d230eb99**。
+- 随线入库的能力：工具授权 fail-closed（git force/hook 缺口关闭）；侧聊取消 fail-closed 端到端（sidechatCancel）；事件短写补全；worker USD 预算保留（未知成本 fail-closed）；**记忆身份隔离线完整实现**——memory-identity-isolation 计划的 trusted principals、世代目录、revocation、distill/consolidate 身份绑定、e2e 与变异锚点全在此线（909c4864…48a9e911）；threshold predictions 收口。
+- IPC 协议 82 → 83：版本历史按事实合并记录（v82 同时记 imList pendingInbound 与 TeamMemberInput.restore 两条；v83 sidechatCancel）。
+
+### 二、冲突与解法
+
+- 冲突 14 处：4 份真机证据 JSON（同前法，探针重签覆盖）＋ 10 处源码。
+- 源码解法：`apps/desktop/src/main/index.ts` 的 import 冲突取双方并集（b1 的 workspaceOfSessionsRoot ＋ auth 的 saveTeamMemberLifecycle，typecheck 验证）；六支接线测试（marketplace/notification/plan-mode/plugin 系列）协议钉 82/83 → 83 并换用「current protocol」命名；desktop `protocol-version.test.ts` 与核心 `ipc-protocol-version.test.ts` 取 83 并保留完整版本历史注释（三行合并）；`src/main/ipc-protocol.ts` 版本历史按上法合并。未删弱任何断言。
+
+### 三、门禁读数（合并树）
+
+- typecheck 0；`pnpm test:capped`（maxWorkers=2）核心 **730 文件 / 8648 条全绿**——记忆身份、侧聊取消、事件短写、预算保留、threshold 各线的红测全部在合并树转绿。
+- 桌面套件 442 文件 / 2924 条：2922 绿，2 红仍为第 1340 页登记的同一上游漂移对（本机 Claude.app 自动更新至 7.37095.0，本分支 vendored CDS 未重基线；解＝主树待提交重基线批次）。
+- desktop-boundary 绿；renderer-layer-check 绿（261 文件）。
+- 四支真机探针按合并后 renderer 重建重签（buildFresh=true）：CDS 0 错 / IME 6 绿 / 浮层互斥 5 绿 / 队列键 6 绿。
+
+### 四、主线推进路径（更新）
+
+1. 主树脏批次（CDS 重基线 + git-ops 加固）提交后，`tool` 一次 ff 到 `integration/auth-closure-20261129` tip——该分支已依次包含 b1 线（20465963＋3caf07d4）与本线（d230eb99＋本页 docs 提交）。
+2. CDS 基线策略裁决（钉 6.28899.6 vs 跟随 7.37095.0）→ 主树重基线批次入库 → 上游漂移对转绿。
+3. P1 复刻线按裁决后的基线开工（9 tasks）。
+4. 长任务控制面实现（设计已入库 b158425f）。
+
+凭证 @d230eb99（integration/auth-closure-20261129）

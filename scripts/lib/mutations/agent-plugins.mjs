@@ -150,6 +150,14 @@ export const MUTATIONS = [
     expectFail: "tools/list 的长参数说明进注册表前已被收，且描述里如实标注收窄处数",
   },
   {
+    id: "hook-pretooluse-policy-failure-fails-open",
+    src: "src/agent/plugins/hooks.ts",
+    test: "tests/plugins-hooks.test.ts",
+    desc: "PreToolUse 的超时/非零/拒跑只记 errors 不置 blocked ⇒ 策略引擎故障时工具继续执行，fail-closed 退化成 fail-open",
+    apply: (s) => s.replace("if (event === \"PreToolUse\") {", "if (false) {"),
+    expectFail: "PreToolUse 其他退出码 = 策略故障，fail-closed 阻断",
+  },
+  {
     id: "hook-context-total-budget-removed",
     src: "src/agent/plugins/hooks.ts",
     test: "tests/hooks-context-budget.test.ts",
@@ -712,7 +720,7 @@ export const MUTATIONS = [
     test: "tests/plugins-hook-handlers.test.ts",
     desc: "HTTP 状态不当真 ⇒ 503/404 被折成「跑成功且没意见」，政策服务拒绝了钩子却放行（网络钩子的整个意义没了）",
     apply: (s) => s.replace("      const ok = res.status >= 200 && res.status < 300;", "      const ok = true;"),
-    expectFail: "非 2xx 是非阻塞错误，状态码写进回执",
+    expectFail: "PreToolUse 非 2xx fail-closed，状态码写进回执",
   },
   {
     id: "hook-http-response-body-dropped",
@@ -786,7 +794,7 @@ export const MUTATIONS = [
     desc: "三档共用「强杀」那一句话 ⇒ http 根本没有进程可杀，回执把请求中止说成 SIGKILL，"
       + "排查的人会去查那个不存在的被杀进程而不是查超时",
     apply: (s) => s.replace('        const killWord = out.wording === undefined ? "强杀" : "中止";', '        const killWord = "强杀";'),
-    expectFail: "超时报「中止」、对面拒报「未被受理」：两种失败不能说成一种",
+    expectFail: "PreToolUse 超时 fail-closed；「中止」与「未被受理」不能说成一种",
   },
   /* 第 1001 页：prompt 档（模型判定型钩子）。六条各钉一种「钩子写了、接缝或纪律没跟上」的写法。 */
   {

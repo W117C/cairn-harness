@@ -1,0 +1,4 @@
+$ node --import tsx scripts/mutate-verify.mjs --in-worktree=.worktrees/gate-mutate-verify -- worker-compaction-signal-dropped
+[mutate-verify] checkout exit=0：.worktrees/gate-mutate-verify → b158425
+未知参数：-- —— 无参数即「跑全表」（就地改源文件），不把拼错的 flag 静默当缺省
+[ELIFECYCLE] Command failed with exit code 2.

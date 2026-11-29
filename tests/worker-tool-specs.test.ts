@@ -15,5 +15,7 @@ it("write worker shares the remember parameters and retains main-checkout owners
   expect(specs).toHaveLength(1);
   expect(specs[0].function.parameters).toEqual(base.function.parameters);
   expect(specs[0].function.description).toContain("主 checkout");
+  expect(specs[0].function.description).toContain("scope: project|global|member");
+  expect(specs[0].function.description).toContain("当前可信成员");
   expect(gateToolSpecs().find((spec) => spec.function.name === "remember")).toEqual(base);
 });

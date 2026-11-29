@@ -1,0 +1,31 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [32m✓[39m tests/plugins-hook-handlers.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 1015[2mms[22m[39m
+   [32m✓[39m mcp_tool handler：只走本插件、已连接、裁剪后那张表 [2m(6)[22m
+     [33m[2m✓[22m[39m handler 的 timeout 也落到 mcp 档：到点是「中止」，不是「对面拒了」[33m 1002[2mms[22m[39m
+[90mstderr[2m | tests/worker-hooks.test.ts[2m > [22m[2mworker 接插件钩子[2m > [22m[2mPreToolUse 阻断真的挡住 worker 的写：worktree 里不落盘，tool_result 带钩子理由
+[22m[39m[hooks] SubagentStart 返回阻断（exit 2 的「再多要一轮」未裁，已忽略）：禁改 src/secret.ts
+
+[90mstderr[2m | tests/worker-hooks.test.ts[2m > [22m[2mworker 接插件钩子[2m > [22m[2mPreToolUse 阻断真的挡住 worker 的写：worktree 里不落盘，tool_result 带钩子理由
+[22m[39m[hooks] SubagentStop 返回阻断（exit 2 的「再多要一轮」未裁，已忽略）：禁改 src/secret.ts
+
+ [32m✓[39m tests/plugins-hooks.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 1471[2mms[22m[39m
+   [32m✓[39m M2e hook 引擎：输出上限与超时（任务 5） [2m(3)[22m
+     [33m[2m✓[22m[39m 超时被强杀（SIGKILL，1s timeout vs 3s 睡眠）[33m 1002[2mms[22m[39m
+ [32m✓[39m tests/verify.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m tests/hooks-input-contract.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 58[2mms[22m[39m
+ [32m✓[39m tests/shell-bypass-composition.test.ts [2m([22m[2m38 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+[90mstderr[2m | tests/loop.test.ts[2m > [22m[2mauto-verify on completion (harness 补拍，证据 only)[2m > [22m[2m可验面探测炸（config 存在但 JSON 坏）⇒ 不炸 run、不补拍，但必须出声
+[22m[39m[verify] 可验面探测失败，跳过自动验证拍: Unexpected token 'I'
+
+ [32m✓[39m tests/loop.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/worker-hooks.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 889[2mms[22m[39m
+ [32m✓[39m tests/command-shape.test.ts [2m([22m[2m36 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/tool-block-witness.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m194 passed[39m[22m[90m (194)[39m
+[2m   Start at [22m 11:42:23
+[2m   Duration [22m 2.53s[2m (tests 82%, import 12%, transform 6%)[22m
+

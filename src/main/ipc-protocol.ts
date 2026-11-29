@@ -174,8 +174,13 @@ export type { SearchProvider } from "../tools/web-search";
  *  v78 = 天气来源可插拔：`wallpaperWeatherNow` 返回当前解析出的天气（manual / file），
  *        file 源读外部 JSON（读不到回落手动档并说明）。
  *  v79 = 联网天气源（默认关）：`wallpaperWeatherFetch` 按设置里的 URL 取一次并解析；
- *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。 */
-export const IPC_PROTOCOL_VERSION = 81;
+ *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
+ *  v80 = IM 通道（飞书 / 邮件 / 企业微信 / 微信）的连接、审批与消息后端面。
+ *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
+ *  v82 = imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）；
+ *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）。
+ *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。 */
+export const IPC_PROTOCOL_VERSION = 83;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -204,7 +209,7 @@ export interface TeamRosterPayload {
   records: number;
 }
 
-/** 写一条成员档案（v59）：`remove` 为真时写墓碑（`removed=1`），不删历史。 */
+/** 写一条成员档案（v59/v82）：remove 写墓碑；restore 优先并轮换可信记忆世代，均不删历史。 */
 export interface TeamMemberInput {
   id: string;
   name?: string;
@@ -213,6 +218,8 @@ export interface TeamMemberInput {
   /** v61：记忆作用域（team / member / project）。 */
   memoryScope?: string;
   remove?: boolean;
+  /** v82 可信恢复动作：主进程写 removed=0 并生成新世代；渲染层不能提交世代。 */
+  restore?: boolean;
 }
 
 /** 一轮的发言秩序（v60）：`mode` 决定主持优先还是按序，点名为解析后的成员 id。 */
@@ -251,6 +258,23 @@ export interface ImConnectionViewPayload {
   createdAt: number;
   status: { state: "off" | "connecting" | "ready" | "retrying" | "error"; error?: string; at?: number };
 }
+
+/** v82：imList 判别响应；成功必带待处理入站计数，失败只带原因。 */
+export type ImListResponse =
+  | {
+      ok: true;
+      connections: ImConnectionViewPayload[];
+      pendingInbound: number;
+      platforms: {
+        id: string;
+        name: string;
+        ws: boolean;
+        login?: "fields" | "qr";
+        fields: { key: string; label: string; secret?: boolean; hint?: string }[];
+        textLimit: number;
+      }[];
+    }
+  | { ok: false; error: string };
 
 /** 壁纸媒体的系统级暂停信号（v59）。`reason` 只描述「为什么停」，不描述渲染层怎么做。 */
 export interface WallpaperActivePayload {
@@ -662,7 +686,8 @@ export interface AgentApi {
   onWallpaperActive(cb: (payload: WallpaperActivePayload) => void): () => void;
   /** v59：团队名单（成员档案＝投影；读的是团队事件日志，不是 JSON 配置文件）。 */
   teamRoster(): Promise<TeamRosterPayload>;
-  /** v59：写一条成员档案（新增/改档/删人都是同一条通道；删＝写墓碑，不删历史）。 */
+  /** v59：写一条成员档案（新增/改档/删人/恢复都是同一条通道；删＝写墓碑，不删历史）。
+   *  v82：restore 优先于 remove，由主进程写 removed=0 并轮换记忆世代；无新增通道。 */
   teamMemberSave(input: TeamMemberInput): Promise<{ ok: boolean; error?: string; roster?: TeamRosterPayload }>;
   /** v60：算一轮的发言秩序（发言权的第一个调用方；名单从团队事件日志读，UI 只渲染结果）。 */
   teamRoundPlan(input: TeamRoundInput): Promise<{ ok: boolean; error?: string; plan?: TeamRoundPlanPayload }>;
@@ -726,9 +751,9 @@ export interface AgentApi {
     wave?: { memberId: string; sessionId?: string; sawPrior: boolean }[];
     error?: string;
   }>;
-  // ---- v80：IM 通道（飞书/邮件）────────────────────────────────────────────────
-  /** v80：连接清单（含状态与待审申请；平台表单面由返回的 platforms 渲染）。 */
-  imList(): Promise<{ ok: boolean; error?: string; connections?: ImConnectionViewPayload[]; platforms?: { id: string; name: string; ws: boolean; login?: "fields" | "qr"; fields: { key: string; label: string; secret?: boolean; hint?: string }[]; textLimit: number }[] }>;
+  // ---- v80：IM 通道（飞书/邮件）；v82：清单带待处理入站计数────────────────────────
+  /** v80：连接清单（含状态与待审申请；平台表单面由返回的 platforms 渲染）；v82：pendingInbound 不含活跃 run。 */
+  imList(): Promise<ImListResponse>;
   /** v80：加连接（check 失败=拒存；密钥值落 safeStorage，记录里只有键名）。 */
   imAdd(input: { platform: string; fields: Record<string, string>; sessionId?: string; workspace?: string }): Promise<{ ok: boolean; error?: string; id?: string }>;
   /** v80：改绑定会话/启用开关/改字段（含重存密钥）。 */
@@ -1001,6 +1026,8 @@ export interface AgentApi {
    *  旁路档案、提问、清单三处必须与父会话同根，否则换项目会读到另一个项目的旁路内容。 */
   sidechatCreate(parentSessionId: string, name?: string, workspace?: string): Promise<{ id: string }>;
   sidechatAsk(sidechatId: string, message: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }>;
+  /** 取消一条 sidechat 的在途回答；workspace 与提问同一口径，按归属根寻址。 */
+  sidechatCancel(sidechatId: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   /** /promote：把 sidechat 结论提升进主会话（渲染为主会话一条 user_message + origin）。 */
   sidechatPromote(req: {
     sidechatId: string;

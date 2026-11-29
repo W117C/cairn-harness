@@ -3,6 +3,8 @@ import { runLoop, type LoopOptions } from "../src/agent/loop";
 import { projectContext } from "../src/agent/context";
 import type { AgentEvent } from "../src/events";
 import type { ModelOutput, Provider, ProviderMessage } from "../src/providers";
+import { memberMemoryPrincipal, type MemoryAuthority } from "../src/agent/memory/principal";
+import type { ToolContext } from "../src/tools";
 
 describe("loop context feedback", () => {
   it("includes persisted tool results exactly once in the next provider request", async () => {
@@ -97,6 +99,42 @@ describe("loop context feedback", () => {
     });
     expect(requests[1]).toEqual(projectContext(log));
     expect(requests[1]?.map((message) => message.content)).toEqual([null, "EMITTED", "RESULT"]);
+  });
+
+  it("forwards the trusted memory principal and authority while keeping agentId attribution-only", async () => {
+    const memoryPrincipal = memberMemoryPrincipal("m1", "11111111-1111-4111-8111-111111111111", "session");
+    const memoryAuthority: MemoryAuthority = {
+      resolveSession: async () => memoryPrincipal,
+      resolveAgent: async () => memoryPrincipal,
+      assertCurrent: async () => {},
+      withMemberLock: async (_memberId, fn) => fn(),
+    };
+    let seen: ToolContext | undefined;
+    await runLoop({
+      workspace: "/tmp",
+      agentId: "member:attribution-only",
+      memoryPrincipal,
+      memoryAuthority,
+      events: { async append() {} },
+      provider: {
+        async *stream() {
+          if (seen === undefined) yield { type: "tool_call", id: "c1", name: "read_file", args: {} };
+        },
+      },
+      tools: {
+        read_file: {
+          name: "read_file",
+          async run(_args, ctx) {
+            seen = ctx;
+            return { ok: true, output: "ok" };
+          },
+        },
+      },
+    });
+
+    expect(seen?.memoryPrincipal).toBe(memoryPrincipal);
+    expect(seen?.memoryAuthority).toBe(memoryAuthority);
+    expect(seen?.agentId).toBe("member:attribution-only");
   });
 
   it("does not request another turn after cancellation", async () => {

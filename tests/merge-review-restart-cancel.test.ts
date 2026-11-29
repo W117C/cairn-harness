@@ -9,11 +9,12 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Orchestrator, orchestratorForMerge, scriptedWorkerModel, type SpawnArgs } from "../src/agent/orchestrator";
 import { WORKTREE_ROOT_DIR } from "../src/agent/worktree";
 import { createEventLog, type AgentEvent } from "../src/events";
 import type { ModelOutput } from "../src/providers";
+import type { WorkerModel } from "../src/agent/worker-model";
 
 let root = "";
 let repo = "";
@@ -54,24 +55,153 @@ afterEach(async () => {
   while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true }).catch(() => {});
 });
 
-function makeOrch(script: ModelOutput[]): { orch: Orchestrator; events: AgentEvent[] } {
+function realishModel(script: ModelOutput[], beforeAssistant?: () => Promise<void>): WorkerModel {
+  let cursor = 0;
+  const model: WorkerModel = async function* () {
+    while (cursor < script.length) {
+      const output = script[cursor++] as ModelOutput;
+      if (output.type === "assistant_message") await beforeAssistant?.();
+      yield output;
+    }
+  };
+  model.usageName = "glm-5.2";
+  return model;
+}
+
+function makeOrch(script: ModelOutput[], opts: { realMoney?: boolean; budget?: { maxUsd: number; pricePerMTok: number; priceModel: string }; failRestartRunningEmit?: boolean; beforeDoneResult?: () => Promise<void>; beforeAssistant?: () => Promise<void>; beforeReviewProgress?: () => Promise<void> } = {}): { orch: Orchestrator; events: AgentEvent[] } {
   const events: AgentEvent[] = [];
+  const model = opts.realMoney === true ? realishModel(script, opts.beforeAssistant) : scriptedWorkerModel(script);
   const orch = new Orchestrator({
     logPath,
     workspace: repo,
     parentMode: "auto",
     safeMode: "off",
+    ...(opts.budget !== undefined ? { budget: opts.budget } : {}),
     emit: async (e) => {
       events.push(e);
+      if (opts.failRestartRunningEmit === true && e.type === "agent_status" && e.status === "running"
+        && events.some((seen) => seen.type === "agent_result")) {
+        throw new Error("injected restart running emit failure");
+      }
+      if (e.type === "agent_result") await opts.beforeDoneResult?.();
+      if (e.type === "agent_message" && e.kind === "progress" && e.text.startsWith("[review]")) {
+        await opts.beforeReviewProgress?.();
+      }
       await createEventLog(logPath).append(e);
     },
-    modelFor: () => scriptedWorkerModel(script),
+    modelFor: () => model,
     approvalTimeoutMs: 100,
   });
   return { orch, events };
 }
 
 describe("评审重启与取消树（B3/B7 同族）", () => {
+  it("评审重启也过美元闸：已花接近上限时拒绝重新派活", async () => {
+    const { orch, events } = makeOrch([
+      { type: "tool_call", id: "w1", name: "write_file", args: { path: "a.ts", content: "two\n" } },
+      { type: "usage", inputTokens: 100_000, outputTokens: 1_000 },
+      { type: "assistant_message", content: "## 结论\n已写入 a.ts。" },
+    ] satisfies ModelOutput[], {
+      realMoney: true,
+      budget: { maxUsd: 0.13, pricePerMTok: 0, priceModel: "glm-5.2" },
+    });
+    const spawned = await orch.spawn({ mode: "write", task: "write a.ts" } as SpawnArgs, { callId: "spawn-budget-restart" });
+    expect(spawned.ok, spawned.output).toBe(true);
+    const id = (JSON.parse(spawned.output) as { agent_id: string }).agent_id;
+    await orch.waitAll(20_000);
+    expect(orch.budgetEstimateUsd()).toBeCloseTo(0.124107, 6);
+    const before = events.length;
+    const r = await orch.injectComment(id, "a.ts", 1, "再改一行");
+    expect(r.injected).toBe(false);
+    expect(r.error).toContain("budget");
+    expect(events.slice(before).some((e) => e.type === "agent_status" && e.status === "running")).toBe(false);
+  }, 60_000);
+
+  it("评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留", async () => {
+    const { orch } = makeOrch([
+      { type: "tool_call", id: "w1", name: "write_file", args: { path: "a.ts", content: "two\n" } },
+      { type: "assistant_message", content: "## 结论\n已写入 a.ts。" },
+    ] satisfies ModelOutput[], {
+      realMoney: true,
+      budget: { maxUsd: 5, pricePerMTok: 0, priceModel: "glm-5.2" },
+      failRestartRunningEmit: true,
+    });
+    const spawned = await orch.spawn({ mode: "write", task: "write a.ts" } as SpawnArgs, { callId: "spawn-restart-emit-failure" });
+    expect(spawned.ok, spawned.output).toBe(true);
+    const id = (JSON.parse(spawned.output) as { agent_id: string }).agent_id;
+    await orch.waitAll(20_000);
+    expect(orch.budgetCommittedUsd()).toBe(0);
+    await expect(orch.injectComment(id, "a.ts", 1, "再改一行")).rejects.toThrow("injected restart running emit failure");
+    expect(orch.budgetCommittedUsd()).toBe(0);
+  }, 60_000);
+
+  it("终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留", async () => {
+    let releaseDone!: () => void;
+    const doneGate = new Promise<void>((resolve) => { releaseDone = resolve; });
+    const { orch, events } = makeOrch([
+      { type: "tool_call", id: "w1", name: "write_file", args: { path: "a.ts", content: "two\n" } },
+      { type: "assistant_message", content: "## 结论\n已写入 a.ts。" },
+    ] satisfies ModelOutput[], {
+      realMoney: true,
+      budget: { maxUsd: 5, pricePerMTok: 0, priceModel: "glm-5.2" },
+      beforeDoneResult: () => doneGate,
+    });
+    const spawned = await orch.spawn({ mode: "write", task: "write a.ts" } as SpawnArgs, { callId: "spawn-finalizing" });
+    expect(spawned.ok, spawned.output).toBe(true);
+    const id = (JSON.parse(spawned.output) as { agent_id: string }).agent_id;
+    try {
+      await vi.waitFor(() => expect(events.some((e) => e.type === "agent_result")).toBe(true));
+      const committedBefore = orch.budgetCommittedUsd();
+      expect(committedBefore).toBe(1.25);
+      const r = await orch.injectComment(id, "a.ts", 1, "收尾中评论");
+      expect(r.injected).toBe(false);
+      expect(r.error).toContain("收尾");
+      expect(orch.budgetCommittedUsd()).toBe(committedBefore);
+    } finally {
+      releaseDone();
+      await orch.waitAll(20_000);
+    }
+    expect(events.filter((e) => e.type === "agent_result" && e.agent_id === id)).toHaveLength(1);
+  }, 60_000);
+
+  it("评论发送期间 worker 进入收尾 ⇒ 恢复后原子复查并拒绝重启", async () => {
+    let releaseAssistant!: () => void;
+    let releaseProgress!: () => void;
+    let releaseDone!: () => void;
+    const assistantGate = new Promise<void>((resolve) => { releaseAssistant = resolve; });
+    const progressGate = new Promise<void>((resolve) => { releaseProgress = resolve; });
+    const doneGate = new Promise<void>((resolve) => { releaseDone = resolve; });
+    const { orch, events } = makeOrch([
+      { type: "tool_call", id: "w1", name: "write_file", args: { path: "a.ts", content: "two\n" } },
+      { type: "assistant_message", content: "## 结论\n已写入 a.ts。" },
+    ] satisfies ModelOutput[], {
+      realMoney: true,
+      budget: { maxUsd: 5, pricePerMTok: 0, priceModel: "glm-5.2" },
+      beforeAssistant: () => assistantGate,
+      beforeReviewProgress: () => progressGate,
+      beforeDoneResult: () => doneGate,
+    });
+    const spawned = await orch.spawn({ mode: "write", task: "write a.ts" } as SpawnArgs, { callId: "spawn-review-race" });
+    expect(spawned.ok, spawned.output).toBe(true);
+    const id = (JSON.parse(spawned.output) as { agent_id: string }).agent_id;
+    const comment = orch.injectComment(id, "a.ts", 1, "竞态评论");
+    try {
+      await vi.waitFor(() => expect(events.some((e) => e.type === "agent_message" && e.text.startsWith("[review]"))).toBe(true));
+      releaseAssistant();
+      await vi.waitFor(() => expect(events.some((e) => e.type === "agent_result")).toBe(true));
+      releaseProgress();
+      const r = await comment;
+      expect(r.injected).toBe(false);
+      expect(r.error).toContain("收尾");
+      expect(events.filter((e) => e.type === "agent_status" && e.status === "running")).toHaveLength(1);
+    } finally {
+      releaseAssistant();
+      releaseProgress();
+      releaseDone();
+      await orch.waitAll(20_000);
+    }
+  }, 60_000);
+
   it("主会话取消后评审重启被拒（fail-closed），不造脱离取消树的 worker", async () => {
     const { orch, events } = makeOrch([
       { type: "tool_call", id: "w1", name: "write_file", args: { path: "a.ts", content: "two\n" } },

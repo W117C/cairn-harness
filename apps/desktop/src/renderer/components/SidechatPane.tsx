@@ -7,7 +7,7 @@
 //     原文展示错误，不假装能答。
 import { isCompositionEnter } from "../ime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCirclePlus, Send } from "lucide-react";
+import { MessageCirclePlus, Send, Square } from "lucide-react";
 import type { SidechatPanelSnapshot } from "../../../../../src/main/ipc-protocol";
 
 export function SidechatPane(props: { sessionId: string | null; workspace?: string | null }): React.JSX.Element {
@@ -16,28 +16,43 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
   const [active, setActive] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [askingTarget, setAskingTarget] = useState<{ id: string; parentSessionId?: string; workspace?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [note, setNote] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const cancelRequested = useRef(false);
 
   // 旁路档案跟着父会话的**工作区**走：main 侧单例根是启动工作区，不带 workspace 会读写
   // 另一个项目的旁路内容（跨项目串数据）。
   const workspace = props.workspace ?? undefined;
+  const viewKey = `${props.sessionId ?? ""}\0${workspace ?? ""}`;
+  const viewKeyRef = useRef(viewKey);
+  viewKeyRef.current = viewKey;
+  const refreshSeq = useRef(0);
 
   const refresh = useCallback(() => {
+    const key = viewKey;
+    if (viewKeyRef.current !== key) return;
+    const seq = ++refreshSeq.current;
     void window.agent.sidechatState(props.sessionId ?? undefined, workspace).then((s) => {
+      if (viewKeyRef.current !== key || seq !== refreshSeq.current) return;
       setSnap(s);
       setStateError(null);
     }, (err: unknown) => {
+      if (viewKeyRef.current !== key || seq !== refreshSeq.current) return;
       setStateError(err instanceof Error ? err.message : String(err));
     });
-  }, [props.sessionId, workspace]);
+  }, [props.sessionId, workspace, viewKey]);
   useEffect(() => {
     setActive(null);
     setPicked(new Set());
     setNote("");
     setNotice(null);
+    setDraft("");
+    setSnap(null);
+    setStateError(null);
+    cancelRequested.current = false;
     refresh();
   }, [refresh]);
 
@@ -62,15 +77,37 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
     const text = draft.trim();
     if (text === "" || busy || currentId === null) return;
     setBusy(true);
+    setAskingTarget({ id: currentId, parentSessionId: props.sessionId ?? undefined, workspace });
+    const askViewKey = viewKey;
     setNotice(null);
+    cancelRequested.current = false;
     void window.agent.sidechatAsk(currentId, text, props.sessionId ?? undefined, workspace).then((r) => {
       setBusy(false);
-      if (!r.ok) { setNotice(r.error ?? "旁路提问失败"); return; }
+      setAskingTarget(null);
+      if (viewKeyRef.current !== askViewKey) return;
+      if (!r.ok) { setNotice(cancelRequested.current ? "已停止旁路回答" : (r.error ?? "旁路提问失败")); return; }
       setDraft("");
       refresh();
     }, (err: unknown) => {
       setBusy(false);
-      setNotice(`旁路提问失败：${err instanceof Error ? err.message : String(err)}`);
+      setAskingTarget(null);
+      if (viewKeyRef.current !== askViewKey) return;
+      setNotice(cancelRequested.current ? "已停止旁路回答" : `旁路提问失败：${err instanceof Error ? err.message : String(err)}`);
+    });
+  };
+  const cancel = (): void => {
+    const target = askingTarget;
+    if (target === null) return;
+    const targetViewKey = `${target.parentSessionId ?? ""}\0${target.workspace ?? ""}`;
+    cancelRequested.current = true;
+    setNotice("正在停止旁路回答…");
+    void window.agent.sidechatCancel(target.id, target.parentSessionId, target.workspace).then((r) => {
+      if (viewKeyRef.current !== targetViewKey) { setNotice(null); return; }
+      if (!r.ok) setNotice(r.error ?? "停止失败");
+      else setNotice("已停止旁路回答");
+    }, (err: unknown) => {
+      if (viewKeyRef.current !== targetViewKey) { setNotice(null); return; }
+      setNotice(`停止失败：${err instanceof Error ? err.message : String(err)}`);
     });
   };
   const promote = (): void => {
@@ -111,16 +148,23 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
             key={s.id}
             className={"sc-chip" + (s.id === currentId ? " on" : "")}
             title={`${s.lines} 行 · 独立于主会话存放`}
+            disabled={busy}
             onClick={() => { setActive(s.id); setPicked(new Set()); }}
           >
             {s.id}
           </button>
         ))}
         <span className="spacer" />
-        <button className="mini-btn" onClick={create} title="新建旁路会话"><MessageCirclePlus size={12} /> 新建旁路</button>
+        <button className="mini-btn" onClick={create} title="新建旁路会话" disabled={busy}><MessageCirclePlus size={12} /> 新建旁路</button>
       </div>
       {stateError !== null && <div className="fp-note err" role="alert">{stateError}</div>}
       {notice !== null && <div className="fp-note" role="status">{notice}</div>}
+      {busy && currentId === null && (
+        <div className="sc-input">
+          <input aria-label="旁路提问" placeholder="旁路思考中…" value={draft} disabled />
+          <button className="mini-btn" aria-label="停止旁路回答" onClick={cancel}><Square size={12} /> 停止</button>
+        </div>
+      )}
       {currentId === null ? (
         <div className="pane-empty">还没有旁路会话。<br />点「新建旁路」问点不打扰主线程的问题——读得到主会话上下文，但不回写它。</div>
       ) : (
@@ -164,7 +208,11 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !isCompositionEnter(e, null)) { e.preventDefault(); ask(); } }}
             />
-            <button className="mini-btn primary" aria-label="发送旁路提问" disabled={busy || draft.trim() === ""} onClick={ask}><Send size={12} /></button>
+            {busy ? (
+              <button className="mini-btn" aria-label="停止旁路回答" onClick={cancel}><Square size={12} /> 停止</button>
+            ) : (
+              <button className="mini-btn primary" aria-label="发送旁路提问" disabled={draft.trim() === ""} onClick={ask}><Send size={12} /></button>
+            )}
           </div>
           <div className="sc-foot-note">旁路会话会留档（独立 JSONL，与主会话分开存放）；主会话只在「提升」时被写。</div>
         </>

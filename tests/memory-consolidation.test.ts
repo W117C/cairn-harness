@@ -24,6 +24,7 @@ import {
   consolidateMemoryDir,
   consolidationDigest,
 } from "../src/agent/memory/consolidate";
+import { anonymousMemoryPrincipal, memberMemoryPrincipal } from "../src/agent/memory/principal";
 
 const NOW = "2026-10-25T00:00:00.000Z";
 
@@ -171,6 +172,57 @@ describe("consolidationDigest（合并条子）", () => {
     expect(digest).toContain("0.82");
     expect(digest).toContain("op=replace");
     expect(digest).not.toContain("全局层"); // 全局层无重复不点名
+  });
+
+  it("member duplicates are labelled and guidance names member only for a member principal", () => {
+    const member = memberMemoryPrincipal("m1", "11111111-1111-4111-8111-111111111111", "session");
+    const report = {
+      scope: "member" as const,
+      report: { dir: "/member", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "private-a", b: "private-b", score: 0.91 }] },
+    };
+    const memberDigest = consolidationDigest([report], member);
+    expect(memberDigest).toContain("成员私有层");
+    expect(memberDigest).toContain("private-a ↔ private-b");
+    expect(memberDigest).toContain("scope 只能取以下可写作用域 project|global|member");
+
+    const anonymousDigest = consolidationDigest([report], anonymousMemoryPrincipal("session"));
+    expect(anonymousDigest).toBe("");
+  });
+
+  it("omitted principal defaults to anonymous session scopes and excludes member reports", () => {
+    const memberReport = {
+      scope: "member" as const,
+      report: { dir: "/member", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "private-a", b: "private-b", score: 0.91 }] },
+    };
+    expect(consolidationDigest([memberReport])).toBe("");
+
+    const digest = consolidationDigest([
+      { scope: "project", report: { dir: "/p", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "project-a", b: "project-b", score: 0.8 }] } },
+      { scope: "global", report: { dir: "/g", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "global-a", b: "global-b", score: 0.8 }] } },
+      memberReport,
+    ]);
+    expect(digest).toContain("项目层");
+    expect(digest).toContain("project-a ↔ project-b");
+    expect(digest).toContain("全局层");
+    expect(digest).toContain("global-a ↔ global-b");
+    expect(digest).toContain("scope 只能取以下可写作用域 project|global");
+    expect(digest).not.toContain("成员私有层");
+    expect(digest).not.toContain("private-a");
+    expect(digest).not.toContain("private-b");
+    expect(digest).not.toContain("|member");
+  });
+
+  it("digest filters reports and guidance to the principal's writable scopes", () => {
+    const projectOnly = { ...anonymousMemoryPrincipal("session"), scopes: ["project"] as const };
+    const reports = [
+      { scope: "project" as const, report: { dir: "/p", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "project-a", b: "project-b", score: 0.8 }] } },
+      { scope: "global" as const, report: { dir: "/g", topics: 2, tracked: 2, decayed: 0, dormantMarked: [], duplicates: [{ a: "global-a", b: "global-b", score: 0.8 }] } },
+    ];
+    const digest = consolidationDigest(reports, projectOnly);
+    expect(digest).toContain("project-a ↔ project-b");
+    expect(digest).not.toContain("global-a ↔ global-b");
+    expect(digest).toContain("scope 只能取以下可写作用域 project");
+    expect(digest).not.toContain("global");
   });
 });
 

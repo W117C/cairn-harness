@@ -34,7 +34,10 @@ import {
   listTopics,
   isCompliantTopic,
   parseIndex,
+  memberMemoryGuard,
+  MemoryContainmentError,
   type ExternalRefState,
+  type MemoryIOOptions,
 } from "./store.js";
 import {
   RECALL_MIN_SCORE,
@@ -44,7 +47,14 @@ import {
   type RecallInput,
 } from "./retrieval.js";
 import { selectRecallHybrid, type EmbeddingProvider } from "./semantic.js";
-import { scopeAllowed } from "./scope.js";
+import { memberMemoryDir, scopeAllowed } from "./scope.js";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  memoryScopesOf,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "./principal.js";
 import { bumpStat } from "./strength.js";
 
 export const MEMORY_TOKEN_BUDGET_DEFAULT = 6_000;
@@ -191,7 +201,7 @@ function isDormantIndexLine(line: string, stats: Record<string, import("./streng
  *  **这里不记命中账**：预算治理可能在后面把本段整段/部分丢掉，被丢掉的条目没进模型，
  *  记了「检索练习」就是账实不符——落账点在 buildMemoryInjection 的淘汰之后（见
  *  recordRecallHitsForSurvivors）。picked 一并返回，供淘汰后对账。 */
-async function recallSection(args: {
+interface RecallSectionArgs {
   dir: string;
   label: string;
   queryText: string | undefined;
@@ -199,30 +209,43 @@ async function recallSection(args: {
   limit: number;
   nowISO: string;
   embedding?: { provider: EmbeddingProvider; signal?: AbortSignal };
-  /** 允许读的记忆作用域（ADR 0015 S1）。缺席 = 不过滤（老路径逐字不变）。 */
-  scopes?: readonly string[];
-  /** 成员身份（来自 `agent_id = member:<id>`）。给了才读成员私有档；缺席 = 不读（老路径不变）。 */
-  memberId?: string;
-  /** 这一层的条目属于哪个作用域（项目层 = project，全局层 = team）；缺省按条目自带值。 */
+  /** 允许读的记忆作用域（ADR 0015 S1）。由可信主体推导，不是调用方自报。 */
+  scopes: readonly string[];
+  principal?: MemoryPrincipal;
+  authority?: MemoryAuthority;
+  /** 这一层的条目属于哪个作用域（项目层 = project，全局层 = team，成员层 = member）。 */
   entryScope?: string;
-}): Promise<{
+  /** 成员层在锁内已读好的索引；undefined 表示由本函数读盘，null 表示锁内确认无索引。 */
+  indexRaw?: string | null;
+  io?: MemoryIOOptions;
+}
+
+interface PreparedRecall {
+  query: string;
+  inputs: RecallInput[];
+}
+
+type RecallSectionResult = {
   section: Section | null;
   picked: string[];
   mode: "lexical" | "hybrid" | "hybrid-fallback";
   reason?: string;
-}> {
+};
+
+function emptyRecallResult(args: RecallSectionArgs): RecallSectionResult {
+  return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
+}
+
+/** 只读索引与有界正文；成员层把整个函数放在生命周期锁内，embedding 不在这里。 */
+async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | null> {
   const query = args.queryText?.trim();
-  if (query === undefined || query === "") {
-    return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
-  }
-  const raw = await readTextOrNull(args.dir + "/" + MEMORY_INDEX);
-  if (raw === null) return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
+  if (query === undefined || query === "") return null;
+  const raw = args.indexRaw !== undefined ? args.indexRaw : await readTextOrNull(args.dir + "/" + MEMORY_INDEX, args.io);
+  if (raw === null) return null;
   const entries = parseIndex(raw);
-  if (entries.length === 0) return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
+  if (entries.length === 0) return null;
   const scored = new Map(scoreRecallCandidates(query, entries).map((s) => [s.topic, s]));
-  if (scored.size === 0 && !args.embedding) {
-    return { section: null, picked: [], mode: "lexical" };
-  }
+  if (scored.size === 0 && !args.embedding) return null;
   // 预筛 + 有界读盘：只给「词面分已过线」的候选读正文（休眠条目按更高的唤醒门槛筛），
   // 且最多读 RECALL_CANDIDATE_BODIES_MAX 份——selectRecall 的强度微调只能在这个有界集内重排，
   // 这个界是**词面分降序**切的，不是遍历顺序（确定性不交给 readdir）。
@@ -243,18 +266,25 @@ async function recallSection(args: {
     // selectRecall 按「无正文不注」跳过那一条（与 lessons 的 splitLessonCandidates 同一道门）。
     let body: string | null = null;
     try {
-      body = await readTopicBody(args.dir, e.topic);
-    } catch {
+      body = await readTopicBody(args.dir, e.topic, args.io);
+    } catch (err) {
+      if (err instanceof MemoryContainmentError) throw err;
       body = null;
     }
     inputs.push({ ...e, ...(args.entryScope === undefined ? {} : { scope: args.entryScope }), stat: args.stats[e.topic], body });
   }
-  const outcome = await selectRecallHybrid(query, inputs, {
+  return { query, inputs };
+}
+
+/** 选择与渲染；embedding 返回后、构造任何 RECALL 行之前复核主体。 */
+async function finishRecall(args: RecallSectionArgs, prepared: PreparedRecall): Promise<RecallSectionResult> {
+  const outcome = await selectRecallHybrid(prepared.query, prepared.inputs, {
     k: args.limit,
     nowISO: args.nowISO,
     ...(args.embedding ? { embedding: args.embedding } : {}),
-    ...(args.scopes === undefined ? {} : { scopes: args.scopes }),
+    scopes: args.scopes,
   });
+  if (args.authority !== undefined && args.principal !== undefined) await args.authority.assertCurrent(args.principal);
   const picks = outcome.picks;
   if (picks.length === 0) {
     if (outcome.mode === "hybrid-fallback") {
@@ -268,11 +298,7 @@ async function recallSection(args: {
         ...(outcome.reason ? { reason: outcome.reason } : {}),
       };
     }
-    return {
-      section: null,
-      picked: [],
-      mode: outcome.mode,
-    };
+    return { section: null, picked: [], mode: outcome.mode };
   }
   const lines: string[] = [];
   if (outcome.mode === "hybrid-fallback") {
@@ -298,16 +324,28 @@ async function recallSection(args: {
   };
 }
 
+async function recallSection(args: RecallSectionArgs): Promise<RecallSectionResult> {
+  const prepared = await prepareRecall(args);
+  return prepared === null ? emptyRecallResult(args) : finishRecall(args, prepared);
+}
+
 /** 淘汰之后给「活下来的命中」记账：一条 pick 的**抬头行**（`- topic ｜ …`）还在段里
  *  ⇒ 它真的进了模型 ⇒ 记一笔；抬头被预算治理丢掉 ⇒ 那条没注入 ⇒ 不记。
  *  返回活下来的 topic（MemoryInjection.recall 的观测面——观测量的是实发，不是选材）。 */
-function recordRecallHitsForSurvivors(section: Section, dir: string, picked: readonly string[]): string[] {
+function recordRecallHitsForSurvivors(
+  section: Section,
+  dir: string,
+  picked: readonly string[],
+  principal?: MemoryPrincipal,
+  authority?: MemoryAuthority,
+  memoryHome?: string,
+): string[] {
   const survived: string[] = [];
   for (const topic of picked) {
     const prefix = "- " + topic + " ｜ ";
     if (section.lines.some((l) => l.startsWith(prefix))) {
       survived.push(topic);
-      recordRecallHit(dir, topic);
+      recordRecallHit(dir, topic, principal, authority, memoryHome);
     }
   }
   return survived;
@@ -343,17 +381,25 @@ function wrapExcerptLines(excerpt: string): string[] {
 }
 
 // ---- 命中记账（检索练习）：先攒后落，绝不阻塞注入 ----
-const pendingRecallHits = new Map<string, Set<string>>();
+interface PendingRecallHit {
+  dir: string;
+  topic: string;
+  principal?: MemoryPrincipal;
+  authority?: MemoryAuthority;
+  memoryHome?: string;
+}
+
+const pendingRecallHits = new Map<string, PendingRecallHit[]>();
 let recallFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const RECALL_FLUSH_DEBOUNCE_MS = 3_000;
 
-function recordRecallHit(dir: string, topic: string): void {
-  let set = pendingRecallHits.get(dir);
-  if (set === undefined) {
-    set = new Set();
-    pendingRecallHits.set(dir, set);
+function recordRecallHit(dir: string, topic: string, principal?: MemoryPrincipal, authority?: MemoryAuthority, memoryHome?: string): void {
+  let hits = pendingRecallHits.get(dir);
+  if (hits === undefined) {
+    hits = [];
+    pendingRecallHits.set(dir, hits);
   }
-  set.add(topic);
+  if (!hits.some((hit) => hit.topic === topic && hit.principal === principal && hit.authority === authority)) hits.push({ dir, topic, principal, authority, memoryHome });
   if (recallFlushTimer !== null) return;
   recallFlushTimer = setTimeout(() => {
     recallFlushTimer = null;
@@ -362,24 +408,70 @@ function recordRecallHit(dir: string, topic: string): void {
   recallFlushTimer.unref?.();
 }
 
-/** 把攒下的命中落进强度账（锁内读-改-写）。distill 会话收尾时显式 await 它；判卷/测试也直呼它。
- *  单目录落账失败只 warn 不抛：强度账是启发式缓存，坏一笔不等于注入错一笔。 */
+function warnRecallStats(prefix: string, err: unknown): void {
+  console.warn(prefix + ":", err instanceof Error ? err.message : String(err));
+}
+
+async function bumpTopics(dir: string, topics: readonly string[], nowISO: string, opts: MemoryIOOptions = {}): Promise<void> {
+  await updateStats(dir, async (stats) => {
+    for (const topic of topics) stats[topic] = bumpStat(stats[topic] ?? null, topic, nowISO);
+    return { value: undefined, next: stats };
+  }, opts);
+}
+
+/** 把攒下的命中落进强度账。成员批次在生命周期锁内复核后整批写；身份失效静默丢弃，
+ *  普通 IO 失败仍 warn。distill 会话收尾时显式 await 它；判卷/测试也直呼它。 */
 export async function flushRecallHits(): Promise<void> {
   if (recallFlushTimer !== null) {
     clearTimeout(recallFlushTimer);
     recallFlushTimer = null;
   }
-  const taken = [...pendingRecallHits.entries()].map(([dir, s]) => [dir, [...s]] as const);
+  const taken = [...pendingRecallHits.entries()].map(([dir, hits]) => [dir, [...hits]] as const);
   pendingRecallHits.clear();
   const nowISO = new Date().toISOString();
-  for (const [dir, topics] of taken) {
-    try {
-      await updateStats(dir, async (stats) => {
-        for (const t of topics) stats[t] = bumpStat(stats[t] ?? null, t, nowISO);
-        return { value: undefined, next: stats };
-      });
-    } catch (err) {
-      console.warn("[memory] 强度账落账失败（下次命中或巩固会补建账目，不影响注入）:", err instanceof Error ? err.message : String(err));
+  for (const [dir, hits] of taken) {
+    const ordinary = hits.filter((hit) => hit.principal === undefined && hit.authority === undefined);
+    if (ordinary.length > 0) {
+      try {
+        await bumpTopics(dir, ordinary.map((hit) => hit.topic), nowISO);
+      } catch (err) {
+        warnRecallStats("[memory] 强度账落账失败（下次命中或巩固会补建账目，不影响注入）", err);
+      }
+    }
+    const memberBatches = new Map<MemoryAuthority, Map<MemoryPrincipal, PendingRecallHit[]>>();
+    for (const hit of hits) {
+      if (hit.principal === undefined || hit.authority === undefined || hit.principal.kind !== "member") continue;
+      let principals = memberBatches.get(hit.authority);
+      if (principals === undefined) {
+        principals = new Map();
+        memberBatches.set(hit.authority, principals);
+      }
+      let batch = principals.get(hit.principal);
+      if (batch === undefined) {
+        batch = [];
+        principals.set(hit.principal, batch);
+      }
+      batch.push(hit);
+    }
+    for (const [authority, principals] of memberBatches) {
+      for (const [principal, batch] of principals) {
+        if (principal.kind !== "member") continue;
+        try {
+          await authority.withMemberLock(principal.memberId, async () => {
+            await authority.assertCurrent(principal);
+            const guard = memberMemoryGuard(batch[0]?.memoryHome ?? globalMemoryDir(), principal.memberId, principal.memoryGeneration);
+            await guard();
+            await bumpTopics(dir, batch.map((hit) => hit.topic), nowISO, {
+              guard,
+              noFollow: true,
+              onCorrupt: () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"),
+            });
+          });
+        } catch (err) {
+          if (err instanceof MemoryIdentityError) continue;
+          warnRecallStats("[memory] 强度账落账失败（下次命中或巩固会补建账目，不影响注入）", err);
+        }
+      }
     }
   }
 }
@@ -468,11 +560,10 @@ export interface MemoryInjectionOptions {
   queryText?: string;
   /** RECALL 段每层最多选几条正文，缺省 RECALL_MAX_TOPICS。 */
   recallLimit?: number;
-  /** 允许读的记忆作用域（ADR 0015 S1）。缺席 = 不过滤（老路径逐字不变）。
-   *  运行期由调用方按 agent 身份给：`member:<id>` ⇒ project/team/member，其余 ⇒ project/team。 */
-  scopes?: readonly string[];
-  /** 成员身份（`agent_id = member:<id>` 的 id 那一段）。给了才读成员私有档。 */
-  memberId?: string;
+  /** 可信记忆主体；缺席 = anonymous session，只读 project/team，绝不不过滤。 */
+  principal?: MemoryPrincipal;
+  /** 主体复核与成员生命周期宿主；由桌面主进程提供，核心不读取团队日志。 */
+  authority?: MemoryAuthority;
   /** 外部引用审批状态；缺省从全局记忆目录读。 */
   refState?: ExternalRefState;
   /** 首次批准回调（缺省无 = fail-closed 停用）。 */
@@ -522,6 +613,14 @@ function renderBlock(source: "project" | "global", sections: Section[], charsLim
 /** 构建两层记忆注入块：纯读 + 安全治理 + 预算整行丢弃保尾部。副作用仅两处（ref 决议、强度账），
  *  都不抛进注入路径。 */
 export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promise<MemoryInjection> {
+  const principal = opts.principal ?? anonymousMemoryPrincipal("session");
+  const scopes = memoryScopesOf(principal);
+  const readProject = scopeAllowed("project", scopes);
+  const readTeam = scopeAllowed("team", scopes);
+  const readMember = scopeAllowed("member", scopes) && principal.kind === "member";
+  if (principal.kind === "member" && opts.authority === undefined) throw new MemoryIdentityError("invalid_principal");
+  if (opts.authority !== undefined) await opts.authority.assertCurrent(principal);
+
   const tokenBudget = opts.tokenBudget ?? MEMORY_TOKEN_BUDGET_DEFAULT;
   const charsLimit = tokenBudget * CHARS_PER_TOKEN;
   const loaded = opts.refState ?? (await loadExternalRefState());
@@ -535,44 +634,83 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const globDir = opts.globalRoot ?? globalMemoryDir();
   const nowISO = new Date().toISOString();
   // 强度账与两层索引原文各读一次：休眠过滤（索引段）与 RECALL 选材共用同一份视图，
-  // 分开读会出现「索引里看见、RECALL 里休眠」的两端口径。
+  // 分开读会出现「索引里看见、RECALL 里休眠」的两端口径。未授权层连读函数都不调用。
   const [projStats, globStats, projIndexRaw, globIndexRaw] = await Promise.all([
-    readStats(projDir),
-    readStats(globDir),
-    readTextOrNull(projDir + "/" + MEMORY_INDEX),
-    readTextOrNull(globDir + "/" + MEMORY_INDEX),
+    readProject ? readStats(projDir) : {},
+    readTeam ? readStats(globDir) : {},
+    readProject ? readTextOrNull(projDir + "/" + MEMORY_INDEX) : null,
+    readTeam ? readTextOrNull(globDir + "/" + MEMORY_INDEX) : null,
   ]);
 
-  const arch = await archSection(opts.workspace);
-  const decisions = await decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT);
-  // 作用域不允许的那一层，**连索引都不给看**：给了索引等于告诉人「有这么一条，只是不给你看」，
-  // 与「私密」的语义冲突（ADR 0015 §六.2 的留痕式拒绝是给审计的，不是给读侧的）。
-  const layerAllowed = (scope: string): boolean => scopeAllowed(scope, opts.scopes);
-  const projIndex = layerAllowed("project") ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats) : null;
-  const globIndex = layerAllowed("team") ? indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats) : null;
-  // 成员私有层（`<global>/members/<id>`）：只有拿到成员身份、且作用域允许时才读。
-  const memberDir = opts.memberId !== undefined && layerAllowed("member")
-    ? globDir + "/members/" + opts.memberId
-    : null;
-  const memberStats = memberDir === null ? {} : await readStats(memberDir);
-  const memberIndexRaw = memberDir === null ? null : await readTextOrNull(memberDir + "/" + MEMORY_INDEX);
-  const memberIndex = memberDir === null ? null : indexSectionFiltered("[MEMORY.md 索引（成员）]", memberIndexRaw, memberStats);
+  const [arch, decisions] = await Promise.all([
+    readProject ? archSection(opts.workspace) : null,
+    readProject ? decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT) : null,
+  ]);
+  const projIndex = readProject ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats) : null;
+  const globIndex = readTeam ? indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats) : null;
+  const lessons = readProject ? await lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT) : null;
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;
-  // 每一层的候选按**目录**打作用域标签（项目层 = project，全局层 = team）；
-  // 允许集缺席 ⇒ 不按作用域过滤（老路径逐字不变），给了集合就整层整层地挡。
-  const recallScopes = opts.scopes === undefined ? {} : { scopes: opts.scopes };
-  const recallProj = await recallSection({
+  const emptyRecall: RecallSectionResult = { section: null, picked: [], mode: "lexical" };
+  const recallProj = readProject ? await recallSection({
     dir: projDir, label: "项目层", queryText: opts.queryText, stats: projStats, limit: recallLimit, nowISO,
-    ...(opts.embedding ? { embedding: opts.embedding } : {}), ...recallScopes, entryScope: "project",
-  });
-  const recallGlob = await recallSection({
+    ...(opts.embedding ? { embedding: opts.embedding } : {}), scopes, principal,
+    ...(opts.authority ? { authority: opts.authority } : {}), entryScope: "project",
+  }) : emptyRecall;
+  const recallGlob = readTeam ? await recallSection({
     dir: globDir, label: "全局层", queryText: opts.queryText, stats: globStats, limit: recallLimit, nowISO,
-    ...(opts.embedding ? { embedding: opts.embedding } : {}), ...recallScopes, entryScope: "team",
-  });
-  const recallMember = memberDir === null ? null : await recallSection({
-    dir: memberDir, label: "成员层", queryText: opts.queryText, stats: memberStats, limit: recallLimit, nowISO,
-    ...(opts.embedding ? { embedding: opts.embedding } : {}), ...recallScopes, entryScope: "member",
-  });
+    ...(opts.embedding ? { embedding: opts.embedding } : {}), scopes, principal,
+    ...(opts.authority ? { authority: opts.authority } : {}), entryScope: "team",
+  }) : emptyRecall;
+
+  // 成员索引、强度账与有界正文全在生命周期锁内读；锁释放后才允许 embedding。
+  let memberDir: string | null = null;
+  let memberIndex: Section | null = null;
+  let recallMember: RecallSectionResult = emptyRecall;
+  if (readMember && principal.kind === "member" && opts.authority !== undefined) {
+    const memberPrincipal = principal;
+    const memberAuthority = opts.authority;
+    const memberRead = await memberAuthority.withMemberLock(memberPrincipal.memberId, async () => {
+      await memberAuthority.assertCurrent(memberPrincipal);
+      const guard = memberMemoryGuard(globDir, memberPrincipal.memberId, memberPrincipal.memoryGeneration);
+      await guard();
+      const dir = memberMemoryDir(globDir, memberPrincipal.memberId, memberPrincipal.memoryGeneration);
+      const io: MemoryIOOptions = {
+        guard,
+        noFollow: true,
+        onCorrupt: () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"),
+      };
+      const [stats, indexRaw] = await Promise.all([
+        readStats(dir, () => console.warn("[memory] 成员私有层强度账本损坏，已按空账继续"), io),
+        readTextOrNull(dir + "/" + MEMORY_INDEX, io),
+      ]);
+      const args: RecallSectionArgs = {
+        dir,
+        label: "成员私有层",
+        queryText: opts.queryText,
+        stats,
+        limit: recallLimit,
+        nowISO,
+        ...(opts.embedding ? { embedding: opts.embedding } : {}),
+        scopes,
+        principal: memberPrincipal,
+        authority: memberAuthority,
+        entryScope: "member",
+        indexRaw,
+        io,
+      };
+      return {
+        dir,
+        index: indexSectionFiltered("[MEMORY.md 索引（成员私有层）]", indexRaw, stats),
+        args,
+        prepared: await prepareRecall(args),
+      };
+    });
+    memberDir = memberRead.dir;
+    memberIndex = memberRead.index;
+    recallMember = memberRead.prepared === null
+      ? emptyRecallResult(memberRead.args)
+      : await finishRecall(memberRead.args, memberRead.prepared);
+  }
 
   // 段内容统一过「脱敏 → 外部引用治理 → 控制标签转义」再进块；包装产生**新对象**，
   // 预算淘汰改的是这些新对象——后面给命中记账必须认它们（认淘汰前的旧对象就是账实不符）。
@@ -584,14 +722,14 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   };
   const recallProjWrapped = await wrap(recallProj.section);
   const memberIndexWrapped = await wrap(memberIndex);
-  const recallMemberWrapped = await wrap(recallMember?.section ?? null);
+  const recallMemberWrapped = await wrap(recallMember.section);
   const recallGlobWrapped = await wrap(recallGlob.section);
 
   const projectSections: Section[] = [];
   // 教训段放**最后**：预算治理是从各段**首部**整行丢弃、保尾部（下面那个循环），放最后 ⇒
   // 它是项目段里最后被丢的那一段。RECALL 放索引之后、教训之前：它是本轮任务最相关的正文，
   // 但教训带证据指针、丢了更难自救，所以教训仍在它后面受保护。
-  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), memberIndexWrapped, recallProjWrapped, recallMemberWrapped, await wrap(await lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT))]) {
+  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), memberIndexWrapped, recallProjWrapped, recallMemberWrapped, await wrap(lessons)]) {
     if (s === null) continue;
     projectSections.push(s);
   }
@@ -643,26 +781,40 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   // 记账认「真进了模型的抬头行」，观测量的是实发，不是选材（账实相符）。
   if (recallProjWrapped !== null) trimOrphanExcerpts(recallProjWrapped);
   if (recallGlobWrapped !== null) trimOrphanExcerpts(recallGlobWrapped);
+  if (recallMemberWrapped !== null) trimOrphanExcerpts(recallMemberWrapped);
   const keptProject = projectSections.filter((s) => s.lines.length > 0);
   const keptGlobal = globalSections.filter((s) => s.lines.length > 0);
-  const survivedRecallProj = recallProjWrapped !== null ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked) : [];
-  const survivedRecallGlob = recallGlobWrapped !== null ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked) : [];
   const charsCurrent = totalChars();
   const tokensCurrent = Math.ceil(totalWeight());
   const fallbackReason = recallProj.mode === "hybrid-fallback"
     ? recallProj.reason
     : recallGlob.mode === "hybrid-fallback"
       ? recallGlob.reason
-      : undefined;
+      : recallMember.mode === "hybrid-fallback"
+        ? recallMember.reason
+        : undefined;
   const retrievalMode = fallbackReason !== undefined
     ? "hybrid-fallback"
-    : recallProj.mode === "hybrid" || recallGlob.mode === "hybrid"
+    : recallProj.mode === "hybrid" || recallGlob.mode === "hybrid" || recallMember.mode === "hybrid"
       ? "hybrid"
       : "lexical";
+  // 外部引用审批、脱敏与预算治理都已完成；返回前最后一次复核，失败批次不进入延迟记账。
+  if (opts.authority !== undefined) await opts.authority.assertCurrent(principal);
+  const recallPrincipal = principal.kind === "member" ? principal : undefined;
+  const recallAuthority = recallPrincipal === undefined ? undefined : opts.authority;
+  const survivedRecallProj = recallProjWrapped !== null
+    ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked, recallPrincipal, recallAuthority, globDir)
+    : [];
+  const survivedRecallGlob = recallGlobWrapped !== null
+    ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked, recallPrincipal, recallAuthority, globDir)
+    : [];
+  const survivedRecallMember = recallMemberWrapped !== null && memberDir !== null && principal.kind === "member" && opts.authority !== undefined
+    ? recordRecallHitsForSurvivors(recallMemberWrapped, memberDir, recallMember.picked, principal, opts.authority, globDir)
+    : [];
   return {
     project: keptProject.length > 0 ? renderBlock("project", keptProject, charsLimit, charsCurrent, tokensCurrent, tokenBudget, truncated, evictedOf("project")) : null,
     global: keptGlobal.length > 0 ? renderBlock("global", keptGlobal, charsLimit, charsCurrent, tokensCurrent, tokenBudget, truncated, evictedOf("global")) : null,
-    recall: [...survivedRecallProj, ...survivedRecallGlob],
+    recall: [...survivedRecallProj, ...survivedRecallGlob, ...survivedRecallMember],
     retrieval: {
       mode: retrievalMode,
       ...(fallbackReason !== undefined ? { reason: fallbackReason } : {}),
@@ -699,6 +851,7 @@ export async function buildMemoryInjectionSafe(opts: MemoryInjectionOptions): Pr
   try {
     return { injection: await buildMemoryInjection(opts), unavailable: null };
   } catch (err) {
+    if (err instanceof MemoryIdentityError) throw err;
     return { injection: EMPTY_MEMORY_INJECTION, unavailable: memoryUnavailableText(err instanceof Error ? err.message : String(err)) };
   }
 }

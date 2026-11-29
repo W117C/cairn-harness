@@ -1,75 +1,141 @@
-// 成员作用域写入判卷（ADR 0015 §五 S1 的写入侧；第 1259 页之后补的那一半）。
-//
-// 判的是什么：
-//   ① `scope=member` 只认**运行期身份**（`ctx.agentId = member:<id>`）；
-//      没有身份 ⇒ fail closed，不许把「我是谁」交给模型参数；
-//   ② 有身份 ⇒ 落进 `<memory-home>/members/<id>/`，索引同目录（不污染项目层与全局层）；
-//   ③ 成员层只收记忆笔记（kind=memory），与全局层同一条纪律；
-//   ④ 非法身份（`member`、`members:x`、带点/斜杠）一律拒。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  MemoryIdentityError,
+  anonymousMemoryPrincipal,
+  memberMemoryPrincipal,
+  withMemberMemoryLock,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../src/agent/memory/principal";
+import { MEMORY_INDEX, MemoryError } from "../src/agent/memory/store";
 import { remember } from "../src/tools/remember";
-import { initMemoryHome, globalMemoryDir, MEMORY_INDEX } from "../src/agent/memory/store";
-import { MemoryError } from "../src/agent/memory/store";
 import type { ToolContext } from "../src/tools";
+
+const GENERATION = "11111111-1111-4111-8111-111111111111";
+const originalMemoryHome = process.env.M2D_MEMORY_HOME;
 
 let ws: string;
 let home: string;
+
 beforeEach(() => {
   ws = mkdtempSync(join(tmpdir(), "cairn-member-mem-ws-"));
   home = mkdtempSync(join(tmpdir(), "cairn-member-mem-home-"));
   process.env.M2D_MEMORY_HOME = home;
-  initMemoryHome(home);
 });
+
 afterEach(() => {
+  if (originalMemoryHome === undefined) delete process.env.M2D_MEMORY_HOME;
+  else process.env.M2D_MEMORY_HOME = originalMemoryHome;
   rmSync(ws, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
 });
 
-const ctx = (agentId?: string): ToolContext => ({ workspace: ws, ...(agentId === undefined ? {} : { agentId }) });
+function authorityFor(principal: MemoryPrincipal, overrides: Partial<MemoryAuthority> = {}): MemoryAuthority {
+  return {
+    resolveSession: async () => principal,
+    resolveAgent: async () => principal,
+    assertCurrent: async () => {},
+    withMemberLock: (id, fn) => withMemberMemoryLock(home, id, fn),
+    ...overrides,
+  };
+}
+
+function ctx(principal?: MemoryPrincipal, authority?: MemoryAuthority, agentId?: string): ToolContext {
+  return {
+    workspace: ws,
+    ...(agentId === undefined ? {} : { agentId }),
+    ...(principal === undefined ? {} : { memoryPrincipal: principal }),
+    ...(authority === undefined ? {} : { memoryAuthority: authority }),
+  };
+}
+
+const memberWrite = {
+  scope: "member",
+  kind: "memory",
+  type: "project",
+  topic: "mine",
+  content: "成员私有笔记",
+};
 
 describe("成员私有记忆写入", () => {
-  it("没有运行期身份 ⇒ fail closed（模型不能自己说是谁）", async () => {
-    await expect(
-      remember.run({ scope: "member", kind: "memory", type: "project", topic: "mine", content: "我的笔记" }, ctx()),
-    ).rejects.toBeInstanceOf(MemoryError);
-    // 证人面：错误文案必须把「身份只能来自运行期」说出来（promise-recall 判据认这一句）
-    await expect(
-      remember.run({ scope: "member", kind: "memory", type: "project", topic: "mine", content: "我的笔记" }, ctx()),
-    ).rejects.toThrow(/需要运行期身份/);
-    await expect(
-      remember.run({ scope: "member", kind: "memory", type: "project", topic: "mine", content: "我的笔记" }, ctx("worker-a")),
-    ).rejects.toBeInstanceOf(MemoryError);
-  });
-
-  it("有成员身份 ⇒ 落进 members/<id>/，索引同目录；项目层与全局层都没被写脏", async () => {
+  it.each(["session", "worker"] as const)("%s 成员主体写当前世代，agentId 不改写授权主体", async (source) => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, source);
     const result = await remember.run(
-      { scope: "member", kind: "memory", type: "project", topic: "mine", content: "成员私有笔记" },
-      ctx("member:m1"),
+      memberWrite,
+      ctx(principal, authorityFor(principal), "member:someone-else"),
     );
     expect(result.ok).toBe(true);
-    const memberDir = join(globalMemoryDir(), "members", "m1");
-    expect(existsSync(join(memberDir, "mine.md"))).toBe(true);
-    expect(existsSync(join(memberDir, MEMORY_INDEX))).toBe(true);
-    // 全局层根目录没有被凭空写出 topic 文件
-    expect(existsSync(join(globalMemoryDir(), "mine.md"))).toBe(false);
+    const generationDir = join(home, "members", "m1", "generations", GENERATION);
+    expect(existsSync(join(generationDir, "mine.md"))).toBe(true);
+    expect(existsSync(join(generationDir, MEMORY_INDEX))).toBe(true);
+    expect(existsSync(join(home, "members", "m1", "mine.md"))).toBe(false);
+    expect(existsSync(join(home, "members", "someone-else"))).toBe(false);
+    expect(existsSync(join(home, "mine.md"))).toBe(false);
+    expect(existsSync(join(ws, ".agent", "memory", "mine.md"))).toBe(false);
+  });
+
+  it("伪造 agentId 不能授权成员写入，也不创建成员目录", async () => {
+    const error = await remember.run(memberWrite, ctx(undefined, undefined, "member:m1")).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(MemoryIdentityError);
+    expect(error).toMatchObject({ code: "invalid_principal" });
+    expect(existsSync(join(home, "members", "m1"))).toBe(false);
+  });
+
+  it("匿名主体即使带权威也不能写成员层", async () => {
+    const principal = anonymousMemoryPrincipal("session");
+    const error = await remember.run(
+      memberWrite,
+      ctx(principal, authorityFor(principal), "member:m1"),
+    ).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(MemoryIdentityError);
+    expect(error).toMatchObject({ code: "invalid_principal" });
+    expect(existsSync(join(home, "members", "m1"))).toBe(false);
+  });
+
+  it("成员主体缺少或为空权威时 fail closed", async () => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
+    for (const authority of [undefined, null]) {
+      const context: ToolContext = {
+        workspace: ws,
+        memoryPrincipal: principal,
+        ...(authority === undefined ? {} : { memoryAuthority: authority as unknown as MemoryAuthority }),
+      };
+      const error = await remember.run(memberWrite, context).catch((cause: unknown) => cause);
+      expect(error).toBeInstanceOf(MemoryIdentityError);
+      expect(error).toMatchObject({ code: "invalid_principal" });
+    }
+    expect(existsSync(join(home, "members", "m1"))).toBe(false);
+  });
+
+  it("非法 source 与畸形主体字段一律按 invalid_principal 拒绝", async () => {
+    const valid = memberMemoryPrincipal("m1", GENERATION, "session");
+    const invalidPrincipals = [
+      { ...valid, source: "cli" },
+      { ...valid, memberId: "../m1" },
+      { ...valid, memoryGeneration: "not-a-generation" },
+    ];
+    for (const principal of invalidPrincipals) {
+      const forged = principal as unknown as MemoryPrincipal;
+      const error = await remember.run(
+        { ...memberWrite, topic: "invalid" },
+        ctx(forged, authorityFor(forged)),
+      ).catch((cause: unknown) => cause);
+      expect(error).toBeInstanceOf(MemoryIdentityError);
+      expect(error).toMatchObject({ code: "invalid_principal" });
+    }
+    expect(existsSync(join(home, "members"))).toBe(false);
   });
 
   it("成员层只收记忆笔记（kind 为架构/决策/偏好一律拒）", async () => {
+    const principal = memberMemoryPrincipal("m1", GENERATION, "session");
     for (const kind of ["architecture", "decision", "preference"]) {
       await expect(
-        remember.run({ scope: "member", kind, op: "append", content: "x" }, ctx("member:m1")),
+        remember.run({ scope: "member", kind, op: "append", content: "x" }, ctx(principal, authorityFor(principal))),
       ).rejects.toBeInstanceOf(MemoryError);
     }
-  });
-
-  it("非法身份一律拒（前缀必须精确、id 白名单）", async () => {
-    for (const agentId of ["member", "members:m1", "member:", "member:a.b", "member:a/b"]) {
-      await expect(
-        remember.run({ scope: "member", kind: "memory", type: "project", topic: "x", content: "y" }, ctx(agentId)),
-      ).rejects.toBeInstanceOf(MemoryError);
-    }
+    expect(existsSync(join(home, "members"))).toBe(false);
   });
 });

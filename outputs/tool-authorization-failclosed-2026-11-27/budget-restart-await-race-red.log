@@ -1,0 +1,38 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/merge-review-restart-cancel.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 967[2mms[22m[39m
+   [31m❯[39m 评审重启与取消树（B3/B7 同族） [2m(5)[22m
+     [32m✓[39m 评审重启也过美元闸：已花接近上限时拒绝重新派活[32m 195[2mms[22m[39m
+     [32m✓[39m 评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留[32m 182[2mms[22m[39m
+     [32m✓[39m 终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留[32m 191[2mms[22m[39m
+[31m     [31m×[31m 评论发送期间 worker 进入收尾 ⇒ 恢复后原子复查并拒绝重启[39m[32m 221[2mms[22m[39m
+     [32m✓[39m 主会话取消后评审重启被拒（fail-closed），不造脱离取消树的 worker[32m 177[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/merge-review-restart-cancel.test.ts[2m > [22m评审重启与取消树（B3/B7 同族）[2m > [22m评论发送期间 worker 进入收尾 ⇒ 恢复后原子复查并拒绝重启
+[31m[1mAssertionError[22m: expected true to be false // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+[36m [2m❯[22m tests/merge-review-restart-cancel.test.ts:[2m194:26[22m[39m
+    [90m192|[39m       releaseProgress();
+    [90m193|[39m       const r = await comment;
+    [90m194|[39m       expect(r.injected).toBe(false);
+    [90m   |[39m                          [31m^[39m
+    [90m195|[39m       expect(r.error).toContain("收尾");
+    [90m196|[39m       expect(events.filter((e) => e.type === "agent_status" && e.statu…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 12:48:49
+[2m   Duration [22m 1.25s[2m (tests 83%, import 9%, transform 8%)[22m
+

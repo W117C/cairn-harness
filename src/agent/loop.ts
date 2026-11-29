@@ -21,6 +21,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
 import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
+import { MemoryIdentityError, type MemoryAuthority, type MemoryPrincipal } from "./memory/principal";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -126,8 +127,13 @@ export interface LoopOptions {
   /** M3a 取消信号（编排器 AbortController 树）：等待边界复查，已开始工具的真实结果仍落流。
    *  缺省 undefined = 无取消（既有路径字节不变）。 */
   signal?: AbortSignal;
-  /** worker 归因（§4.4）：只进 hook 的 stdin JSON（agent_id 字段），主会话缺省 = 该字段缺席。 */
+  /** worker 归因（§4.4）：只进 hook 的 stdin JSON（agent_id 字段），主会话缺省 = 该字段缺席。
+   *  仅作归因，不参与记忆授权；记忆主体只认下面的可信 memoryPrincipal。 */
   agentId?: string;
+  /** 可信宿主解析的记忆主体；缺席时不从 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期权威。 */
+  memoryAuthority?: MemoryAuthority;
   /** 识图通道：`read_image` 读到的图片在**下一轮**请求里附上（本轮 tool_result 已经发出去了）。
    *
    *  为什么是下一轮而不是本轮：provider 是会话型，本轮的消息在调 tool 之前就已经发出去；
@@ -736,7 +742,15 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 return "continue";
               }
             } catch (err) {
-              console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
+              if (err instanceof MemoryIdentityError) throw err;
+              await events.append({
+                type: "tool_result",
+                callId: output.id,
+                ok: false,
+                output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+                blockedBy: "hook",
+              });
+              return "continue";
             }
           }
           if (opts.signal?.aborted) {
@@ -755,6 +769,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 agent_id: opts.agentId,
               });
             } catch (err) {
+              if (err instanceof MemoryIdentityError) throw err;
               console.warn("[hooks] PostToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
             }
           }
@@ -784,8 +799,15 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               return "continue";
             }
           } catch (err) {
-            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
-            console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
+            if (err instanceof MemoryIdentityError) throw err;
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+              blockedBy: "hook",
+            });
+            return "continue";
           }
         }
 
@@ -826,6 +848,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           const ctx = {
             workspace,
             ...(opts.agentId === undefined ? {} : { agentId: opts.agentId }),
+            ...(opts.memoryPrincipal === undefined ? {} : { memoryPrincipal: opts.memoryPrincipal }),
+            ...(opts.memoryAuthority === undefined ? {} : { memoryAuthority: opts.memoryAuthority }),
             ...(opts.sessionLogPath === undefined ? {} : { sessionLogPath: opts.sessionLogPath }),
             emit: (e: Parameters<EventLog["append"]>[0]) => events.append(e),
             callId: output.id,
@@ -846,6 +870,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               opts.pendingImages?.push(result.images);
             }
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             result = { ok: false, output: err instanceof Error ? err.message : String(err) };
           }
         }
@@ -937,6 +962,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             });
             if (post.additionalContext !== "") postContext = "\n[hook] " + post.additionalContext;
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             console.warn("[hooks] PostToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }

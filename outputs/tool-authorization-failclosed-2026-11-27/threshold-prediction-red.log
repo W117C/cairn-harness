@@ -1,0 +1,45 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+[90mstdout[2m | tests/compaction-prediction.test.ts[2m > [22m[2msession provider predictive compaction[2m > [22m[2mreplaces a prediction when a large new tail would immediately trigger another compaction
+[22m[39m[compaction] discarded predictive candidate: current tail still needs compaction
+
+[90mstdout[2m | tests/compaction-prediction.test.ts[2m > [22m[2msession provider predictive compaction[2m > [22m[2mrejects an expired candidate, accounts its usage, and falls back synchronously
+[22m[39m[compaction] discarded predictive candidate: expired
+
+ [31m❯[39m tests/compaction-prediction.test.ts [2m([22m[2m11 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1614[2mms[22m[39m
+   [32m✓[39m validatePrediction [2m(4)[22m
+     [32m✓[39m accepts append-only growth after the snapshot[32m 1[2mms[22m[39m
+     [32m✓[39m rejects a rewritten prefix[32m 0[2mms[22m[39m
+     [32m✓[39m rejects a changed model and an expired candidate[32m 0[2mms[22m[39m
+     [32m✓[39m rejects a later compaction even when the prefix bytes are unchanged[32m 0[2mms[22m[39m
+   [32m✓[39m shouldStartCompactionPrediction [2m(2)[22m
+     [32m✓[39m starts only in the warm band below the normal trigger[32m 0[2mms[22m[39m
+     [32m✓[39m never starts for invalid budgets or a custom warm ratio outside (0,1)[32m 0[2mms[22m[39m
+   [31m❯[39m session provider predictive compaction [2m(5)[22m
+     [32m✓[39m adopts an append-only candidate without a second summarizer call[32m 14[2mms[22m[39m
+     [32m✓[39m replaces a prediction when a large new tail would immediately trigger another compaction[32m 8[2mms[22m[39m
+[31m     [31m×[31m 阈值压缩不等待未完成的预测，主请求仍继续[39m[33m 1534[2mms[22m[39m
+     [32m✓[39m 预测摘要收到 signal；等待中取消不落 usage、不采纳候选[32m 38[2mms[22m[39m
+     [32m✓[39m rejects an expired candidate, accounts its usage, and falls back synchronously[32m 18[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/compaction-prediction.test.ts[2m > [22msession provider predictive compaction[2m > [22m阈值压缩不等待未完成的预测，主请求仍继续
+[31m[1mError[22m: threshold compaction waited for pending prediction[39m
+[36m [2m❯[22m Timeout.<anonymous> tests/compaction-prediction.test.ts:[2m312:45[22m[39m
+    [90m310|[39m           drain(provider),
+    [90m311|[39m           new Promise<never>((_resolve, reject) => {
+    [90m312|[39m             timer = setTimeout(() => reject(new Error("threshold compa…
+    [90m   |[39m                                             [31m^[39m
+    [90m313|[39m           }),
+    [90m314|[39m         ]);
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m10 passed[39m[22m[90m (11)[39m
+[2m   Start at [22m 17:21:32
+[2m   Duration [22m 1.84s[2m (tests 92%, transform 5%, import 3%)[22m
+

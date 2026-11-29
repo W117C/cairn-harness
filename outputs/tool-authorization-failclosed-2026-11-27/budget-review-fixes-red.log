@@ -1,0 +1,127 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/session-spend-ruler.test.ts [2m([22m[2m20 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 123[2mms[22m[39m
+   [31m❯[39m 会话美元闸按每桶真实档位计价 [2m(8)[22m
+     [32m✓[39m 会话档=flash、worker 档=standard：worker 一份重活就把上限花完 ⇒ 下一次 spawn 被拒[32m 19[2mms[22m[39m
+     [32m✓[39m 反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦[32m 9[2mms[22m[39m
+     [32m✓[39m 主会话那一桶与 worker 那一桶各算一次：不漏 main，也不因为拆桶而双计[32m 4[2mms[22m[39m
+     [32m✓[39m spawn 落流携带美元预留；worker 终态后承诺读数回落到实际花费[32m 4[2mms[22m[39m
+     [32m✓[39m spawn 事件落流失败 ⇒ 回滚并释放美元预留[32m 1[2mms[22m[39m
+     [32m✓[39m 取消后释放预留，并把已发生的实际花费随 cancelled 终态落流[32m 55[2mms[22m[39m
+[31m     [31m×[31m 终态合成回执落流失败也必须释放美元预留[39m[32m 14[2mms[22m[39m
+     [32m✓[39m 冻结回放的 token 不冒充实付：全脚本 ⇒ 闸读数 0 且不告警（价不可知才要出声）[32m 4[2mms[22m[39m
+   [32m✓[39m BudgetCascadeBandit：worker 美元预留 [2m(6)[22m
+     [32m✓[39m main 价格不可知 ⇒ 新 spawn fail-closed，且只出声一次[32m 2[2mms[22m[39m
+     [32m✓[39m 真实 worker 模型价格不可知 ⇒ 拒绝预留，不拿 $0 冒充免费[32m 2[2mms[22m[39m
+     [32m✓[39m 冻结回放 worker 不产生真钱 ⇒ 零预留仍放行[32m 1[2mms[22m[39m
+     [32m✓[39m 每个在途 worker 持有 1/4 上限的保底预留；实际花费超过后按实际计[32m 1[2mms[22m[39m
+     [32m✓[39m 四个预留达到上限 ⇒ 第五个 worker 被拒[32m 1[2mms[22m[39m
+     [32m✓[39m 释放预留后承诺读数立即回落[32m 0[2mms[22m[39m
+   [32m✓[39m bucketsSpendUsd（每桶按自己那一档折） [2m(5)[22m
+     [32m✓[39m 混合档位 = 两档之和，既不是全按会话档也不是全按最贵档[32m 1[2mms[22m[39m
+     [32m✓[39m 真实但价不可知的一桶：不折成 $0，token 计入 unpricedTokens，已知的部分照算[32m 1[2mms[22m[39m
+     [32m✓[39m 一桶都算不出 ⇒ null（= 「这道闸不生效」），绝不返回 0 冒充实付[32m 0[2mms[22m[39m
+     [32m✓[39m 冻结回放桶（realMoney:false）⇒ 既不计价也不算「算不出」：读数是真 0 且不触发告警[32m 1[2mms[22m[39m
+     [32m✓[39m 已知档位 + 零用量 = 真 0（与「不可知」分开：null 只留给算不出）[32m 1[2mms[22m[39m
+   [32m✓[39m bucketsSpendUsd 的标定态 [2m(1)[22m
+     [32m✓[39m GLM/Anthropic 已标定 ⇒ true[32m 1[2mms[22m[39m
+ [31m❯[39m tests/goal-price.test.ts [2m([22m[2m19 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[32m 68[2mms[22m[39m
+   [32m✓[39m priceForModel：两态输入都要能落到价表 [2m(5)[22m
+     [32m✓[39m 用户在设置里选的那个名字（provider 模型名）逐档都算得出钱[32m 1[2mms[22m[39m
+     [32m✓[39m 档位 id 也认（路由表与调试路径传的就是 id，两态调用方都真实存在）[32m 0[2mms[22m[39m
+     [32m✓[39m 认不出的名字 ⇒ 不产值表键 ⇒ null，绝不折成 $0（不可知不是免费）[32m 0[2mms[22m[39m
+     [32m✓[39m 真拨模型名优先于路由档位（按实际服务的模型计价，不按选择依据）[32m 0[2mms[22m[39m
+     [32m✓[39m 闸在真模型名下真的会拦：$0.05 上限 × 200k/20k 用量 ⇒ stop（不是惰过去）[32m 0[2mms[22m[39m
+   [32m✓[39m 价表键只在 priceForModel 一处成形 [2m(1)[22m
+     [32m✓[39m src 里除 orchestrator-join 外不许再**造**这个字段（对象字面量形态；读它不等于造它）[32m 59[2mms[22m[39m
+   [31m❯[39m goalWindowSpend（主会话一档 + worker 已入账表价） [2m(11)[22m
+     [32m✓[39m 反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808[32m 0[2mms[22m[39m
+     [32m✓[39m 正向那一格：worker 跑贵档并已入账 ⇒ 闸按入账的钱停，不按会话的便宜档低估[32m 0[2mms[22m[39m
+     [32m✓[39m 主会话那一段仍按会话档折（与 #54 那条端到端同一把尺，两半相加不互相顶包）[32m 0[2mms[22m[39m
+     [32m✓[39m 在途 worker（还没终态回执）⇒ 本拍不入账，但 unbookedWorkers 报出来，好让提醒块说「可能晚一步」[32m 0[2mms[22m[39m
+     [32m✓[39m 终态了却没有 spent_usd（旧回放）⇒ 零花费且不算在途[32m 0[2mms[22m[39m
+     [32m✓[39m 在途 worker 的美元预留进入目标窗口，终态实付替换预留而不双计[32m 0[2mms[22m[39m
+     [32m✓[39m 取消回执携带实付时结算预留；真实 worker 终态却缺实付 ⇒ null，不冒充免费[32m 0[2mms[22m[39m
+[31m     [31m×[31m 无预算会话的真实 worker 终态却缺实付 ⇒ null，不因零预留而冒充免费[39m[32m 4[2mms[22m[39m
+[31m     [31m×[31m 评审重启的 running 回执重置旧实付并登记新预留[39m[32m 0[2mms[22m[39m
+     [32m✓[39m 算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null[32m 0[2mms[22m[39m
+     [32m✓[39m 在途 worker 的那一段写进提醒块；没有在途时逐字不提（每轮重送，少一行是一行的 token）[32m 0[2mms[22m[39m
+   [32m✓[39m 价表标定态：占位价只当上界 [2m(2)[22m
+     [32m✓[39m GLM/Anthropic 已标定 ⇒ true；带未标定回执的 worker ⇒ false[32m 0[2mms[22m[39m
+     [32m✓[39m 续跑提醒与美元停止理由都写明「未标定上界」[32m 0[2mms[22m[39m
+ [31m❯[39m tests/merge-review-restart-cancel.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 509[2mms[22m[39m
+   [31m❯[39m 评审重启与取消树（B3/B7 同族） [2m(2)[22m
+[31m     [31m×[31m 评审重启也过美元闸：已花接近上限时拒绝重新派活[39m[32m 287[2mms[22m[39m
+     [32m✓[39m 主会话取消后评审重启被拒（fail-closed），不造脱离取消树的 worker[32m 222[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/goal-price.test.ts[2m > [22mgoalWindowSpend（主会话一档 + worker 已入账表价）[2m > [22m无预算会话的真实 worker 终态却缺实付 ⇒ null，不因零预留而冒充免费
+[31m[1mAssertionError[22m: expected +0 to be null[39m
+
+[32m- Expected:[39m
+null
+
+[31m+ Received:[39m
+0
+
+[36m [2m❯[22m tests/goal-price.test.ts:[2m158:24[22m[39m
+    [90m156|[39m     const realSpawn = { ...spawned("w1", "glm-5.2"), usage_model: "glm…
+    [90m157|[39m     const r = goalWindowSpend([realSpawn, done("w1")], "glm-5.2");
+    [90m158|[39m     expect(r.spentUsd).toBeNull();
+    [90m   |[39m                        [31m^[39m
+    [90m159|[39m     expect(r.unbookedWorkers).toBe(1);
+    [90m160|[39m   });
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/goal-price.test.ts[2m > [22mgoalWindowSpend（主会话一档 + worker 已入账表价）[2m > [22m评审重启的 running 回执重置旧实付并登记新预留
+[31m[1mAssertionError[22m: expected 0.08 to be close to 0.25, received difference is 0.16999999999999998, but expected 5e-7[39m
+[36m [2m❯[22m tests/goal-price.test.ts:[2m167:88[22m[39m
+    [90m165|[39m       type: "agent_status", agent_id: "w1", status: "running", reserve…
+    [90m166|[39m     } as AgentEvent;
+    [90m167|[39m     expect(goalWindowSpend([active, done("w1", 0.08), restarted], "glm…
+    [90m   |[39m                                                                                        [31m^[39m
+    [90m168|[39m     expect(goalWindowSpend([active, done("w1", 0.08), restarted, done(…
+    [90m169|[39m   });
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/merge-review-restart-cancel.test.ts[2m > [22m评审重启与取消树（B3/B7 同族）[2m > [22m评审重启也过美元闸：已花接近上限时拒绝重新派活
+[31m[1mAssertionError[22m: expected true to be false // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+[36m [2m❯[22m tests/merge-review-restart-cancel.test.ts:[2m103:24[22m[39m
+    [90m101|[39m     const before = events.length;
+    [90m102|[39m     const r = await orch.injectComment(id, "a.ts", 1, "再改一行");
+    [90m103|[39m     expect(r.injected).toBe(false);
+    [90m   |[39m                        [31m^[39m
+    [90m104|[39m     expect(r.error).toContain("budget");
+    [90m105|[39m     expect(events.slice(before).some((e) => e.type === "agent_status" …
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/session-spend-ruler.test.ts[2m > [22m会话美元闸按每桶真实档位计价[2m > [22m终态合成回执落流失败也必须释放美元预留
+[31m[1mAssertionError[22m: expected 1.25 to be close to 0.124107, received difference is 1.125893, but expected 5e-7[39m
+[36m [2m❯[22m tests/session-spend-ruler.test.ts:[2m157:39[22m[39m
+    [90m155|[39m     expect(r.ok, r.output).toBe(true);
+    [90m156|[39m     await settle(orch);
+    [90m157|[39m     expect(orch.budgetCommittedUsd()).toBeCloseTo(orch.budgetEstimateU…
+    [90m   |[39m                                       [31m^[39m
+    [90m158|[39m   });
+    [90m159|[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m3 failed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m37 passed[39m[22m[90m (41)[39m
+[2m   Start at [22m 12:41:04
+[2m   Duration [22m 1.05s[2m (tests 43%, transform 34%, import 23%, worker 1%)[22m
+

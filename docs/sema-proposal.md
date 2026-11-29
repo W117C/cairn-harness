@@ -262,6 +262,10 @@ node node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts tests/ev
   vite define **构建期**注入（产物零运行时 import src——「renderer 只经 IPC 协议类型访问核心」
   红线不破），挂载即比对，失配/查询失败 fail-closed 亮 fatal 早退面。改协议形状 = bump 常量 +
   desktop-panel 提案走同一流水线。
+- **IPC v82 变更记账（2026-11-26）**：desktop-panel 变更「成员可信恢复」为既有
+  `teamMemberSave` 的 `TeamMemberInput` 增加 `restore?: boolean`；按 §3.5 将协议 81 → 82，
+  不新增 IPC 通道。裁决依据：业主 Task 2 Fix round 1 指示；验证门为 core/desktop 协议版本判卷、
+  desktop-boundary-check 与 desktop tests。
 - **棘轮换防**：`src-execution-path.test.ts` 的纯类型面豁免表随版本化撤名（ipc-protocol.ts 长出
   运行时出口 ⇒ 按棘轮自己的规矩：补执行路径并删名，豁免表现空）；channels.test 的通道计数钉与
   wired 名单补齐至现盘 45 条（含在飞会话的 revertTurn / submitFeedback / listFeedback 三键）。

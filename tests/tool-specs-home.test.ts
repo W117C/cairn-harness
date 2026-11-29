@@ -4,6 +4,7 @@
 // 反向锚点：谁把规格表搬回装配器（session-provider），或把定义挪走却拆了再导出，本判卷当场红。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { gateToolSpecs } from "../src/agent/tool-specs";
 
 const provider = readFileSync("src/agent/session-provider.ts", "utf8");
 const specs = readFileSync("src/agent/tool-specs.ts", "utf8");
@@ -16,5 +17,12 @@ describe("工具规格表单源（tool-specs.ts）", () => {
 
   it("老地址再导出保持导入面：session-provider 从 tool-specs 再导出 gateToolSpecs/isCoreSurfaceTool", () => {
     expect(provider).toContain('export { gateToolSpecs, isCoreSurfaceTool } from "./tool-specs"');
+  });
+
+  it("remember 的模型可见 scope 包含成员层，运行时仍负责授权", () => {
+    const spec = gateToolSpecs().find((tool) => tool.function.name === "remember") as unknown as {
+      function: { parameters: { properties: { scope: { enum?: string[] } } } };
+    };
+    expect(spec.function.parameters.properties.scope.enum).toEqual(["project", "global", "member"]);
   });
 });

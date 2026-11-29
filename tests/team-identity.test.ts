@@ -4,10 +4,17 @@
 //   ① 点了成员 ⇒ `agent_id = member:<id>`；没点 ⇒ 老路径 `worker-N`（逐字不变）；
 //   ② id 不合法 ⇒ 拒，**不**悄悄退回匿名 worker；
 //   ③ 反向解析：只有 `member:<合法 id>` 才算成员身份；
-//   ④ 身份串起来：`scopesForAgent("member:m1")` 带三档，`memberIdOf` 与 `memberOfAgentId` 同答案。
-import { describe, expect, it } from "vitest";
+//   ④ 归因解析仍同答案，但 `agent_id` 字符串本身不再授权成员私有记忆。
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { memberOfAgentId, spawnIdentity } from "../src/agent/team/identity";
-import { memberIdOf, scopesForAgent } from "../src/agent/memory/scope";
+import { memberIdOf, memberMemoryDir, scopesForAgent } from "../src/agent/memory/scope";
+import {
+  anonymousMemoryPrincipal,
+  memberMemoryPrincipal,
+  type MemoryAuthority,
+} from "../src/agent/memory/principal";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("成员线程身份", () => {
   it("没点成员 ⇒ 老路径 worker-N", () => {
@@ -20,13 +27,16 @@ describe("成员线程身份", () => {
     expect(id).toEqual({ ok: true, agentId: "member:m1", memberId: "m1" });
   });
 
-  it("非法 id ⇒ 拒（不退化成匿名 worker）", () => {
-    for (const bad of ["a.b", "a/b", "", "x".repeat(65), "成员"]) {
-      const id = spawnIdentity(bad, () => "worker-7");
-      if (bad === "") { expect(id.ok).toBe(true); continue; } // 空串 = 没点成员
-      expect(id.ok).toBe(false);
-      if (!id.ok) expect(id.error).toContain("成员 id");
-    }
+  it("an empty member id rejects instead of falling back", () => {
+    const id = spawnIdentity("", () => "worker-7");
+    expect(id.ok).toBe(false);
+    if (!id.ok) expect(id.error).toContain("成员 id");
+  });
+
+  it.each(["a.b", "a/b", "x".repeat(65), "成员", 123, null])("present invalid id %j rejects instead of falling back", (bad) => {
+    const id = spawnIdentity(bad, () => "worker-7");
+    expect(id.ok).toBe(false);
+    if (!id.ok) expect(id.error).toContain("成员 id");
   });
 
   it("反向解析与记忆作用域同一答案", () => {
@@ -39,8 +49,8 @@ describe("成员线程身份", () => {
   });
 });
 
-describe("成员身份 → 记忆读取（端到端一跳）", () => {
-  it("成员线程读得到 members/<id> 的私有记忆；匿名 worker 读不到", async () => {
+describe("归因身份 → 记忆读取边界", () => {
+  it("explicit trusted member principals read their generation while anonymous workers stay isolated", async () => {
     const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -54,18 +64,35 @@ describe("成员身份 → 记忆读取（端到端一跳）", () => {
     try {
       await mkdir(home, { recursive: true });
       await mkdir(ws, { recursive: true });
-      process.env.M2D_MEMORY_HOME = home;
+      vi.stubEnv("M2D_MEMORY_HOME", home);
       initMemoryHome(home);
-      const memberDir = join(globalMemoryDir(), "members", "m1");
+      const generation = "11111111-1111-4111-8111-111111111111";
+      const memberDir = memberMemoryDir(globalMemoryDir(), "m1", generation);
       await mkdir(memberDir, { recursive: true });
-      await writeTopic(memberDir, "mine", "project", "成员私有的排期约定：周五前交付", "2026-11-16T00:00:00.000Z");
+      await writeTopic(memberDir, "mine", "project", "排期 约定 MEMBER_PRIVATE_CANARY", "2026-11-16T00:00:00.000Z");
+      await writeTopic(globalMemoryDir(), "shared", "project", "排期 约定 TEAM_PUBLIC_CANARY", "2026-11-16T00:00:00.000Z");
 
-      const task = { task: "成员私有的排期约定", context: {} as never };
-      const asMember = await buildWorkerSystemMessages(task, ws, "", "", "member:m1");
-      const asWorker = await buildWorkerSystemMessages(task, ws, "", "", "worker-1");
+      const authority: MemoryAuthority = {
+        resolveSession: async () => memberMemoryPrincipal("m1", generation, "session"),
+        resolveAgent: async () => memberMemoryPrincipal("m1", generation, "worker"),
+        assertCurrent: vi.fn(async () => {}),
+        withMemberLock: async (_id, fn) => fn(),
+      };
+      const task = { task: "排期 约定", context: {} as never };
+      const asMember = await buildWorkerSystemMessages(task, ws, "", "", {
+        principal: memberMemoryPrincipal("m1", generation, "worker"), authority,
+      });
+      const asWorker = await buildWorkerSystemMessages(task, ws, "", "", {
+        principal: anonymousMemoryPrincipal("worker"), authority,
+      });
       const textOf = (msgs: readonly { content: string | null }[]): string => msgs.map((m) => m.content ?? "").join("\n");
-      expect(textOf(asMember)).toContain("周五前交付");
-      expect(textOf(asWorker)).not.toContain("周五前交付");
+      expect(textOf(asMember)).toContain("TEAM_PUBLIC_CANARY");
+      expect(textOf(asWorker)).toContain("TEAM_PUBLIC_CANARY");
+      // Task 6 proves principal forwarding; Task 8 now proves current-generation member reads.
+      expect(authority.assertCurrent).toHaveBeenCalledWith(memberMemoryPrincipal("m1", generation, "worker"));
+      expect(authority.assertCurrent).toHaveBeenCalledWith(anonymousMemoryPrincipal("worker"));
+      expect(textOf(asMember)).toContain("MEMBER_PRIVATE_CANARY");
+      expect(textOf(asWorker)).not.toContain("MEMBER_PRIVATE_CANARY");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -17,7 +17,9 @@
 // 已经有什么」（维护侧）。两个消费者、两种生命周期，不合并。
 import { tokensOf } from "../map/retrieve.js";
 import { decayStrength, shouldDormant, type MemoryStat } from "./strength.js";
-import { listTopics, readStats, readTopicBody, updateStats, type TopicEntry } from "./store.js";
+import { listTopics, readStats, readTopicBody, updateStats, type MemoryIOOptions, type TopicEntry } from "./store.js";
+import { anonymousMemoryPrincipal, memoryScopesOf, type MemoryPrincipal } from "./principal.js";
+import { scopeAllowed } from "./scope.js";
 
 export interface DuplicatePair {
   a: string;
@@ -59,12 +61,13 @@ export async function consolidateMemoryDir(opts: {
   dir: string;
   nowISO: string;
   onCorrupt?: (reason: string) => void;
+  io?: MemoryIOOptions;
 }): Promise<ConsolidationReport> {
-  const topics = await listTopics(opts.dir);
+  const topics = await listTopics(opts.dir, opts.io);
   // 查重在锁外跑：只读 topic 正文与一份可能略旧的账（休眠过滤用），不与强度账竞争。
   // 旧账最坏后果：把一条即将休眠的条目也算进比较，多报一对——查重是「递条子」不是判决，可容。
-  const staleStats = await readStats(opts.dir, opts.onCorrupt);
-  const duplicates = await detectDuplicates(opts.dir, topics, staleStats);
+  const staleStats = await readStats(opts.dir, opts.onCorrupt ?? opts.io?.onCorrupt, opts.io);
+  const duplicates = await detectDuplicates(opts.dir, topics, staleStats, opts.io);
 
   return await updateStats(opts.dir, async (stats) => {
     const next: Record<string, MemoryStat> = {};
@@ -99,18 +102,18 @@ export async function consolidateMemoryDir(opts: {
     const stale = Object.keys(stats).length > Object.keys(next).length * STATS_ENTRIES_FACTOR;
     const wrote = changed(stats, next) || stale;
     return { value: report, next: wrote ? next : null };
-  });
+  }, opts.io);
 }
 
 /** 查重（纯读）：**同 type**、双方按旧账未休眠、词集 Jaccard ≥ 阈值；按相似度降序取前 K 对。
  *  同 type 是硬条件：同一段事实沉淀成 project 与 reference 是**两种记忆**，不是重复
  *  （类型本身就是写入时的用途标注，跨 type 合并会把用途抹掉）。 */
-async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record<string, MemoryStat>): Promise<DuplicatePair[]> {
+async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record<string, MemoryStat>, io?: MemoryIOOptions): Promise<DuplicatePair[]> {
   const bodies = new Map<string, { type: string; tokens: Set<string> }>();
   for (const t of topics) {
     if (t.type === "unknown" || t.bytes > DUP_BODY_MAX_BYTES) continue;
     if (stats[t.topic]?.dormant === true) continue;
-    const raw = await readTopicBody(dir, t.topic);
+    const raw = await readTopicBody(dir, t.topic, io);
     if (raw === null) continue;
     bodies.set(t.topic, { type: t.type, tokens: new Set(tokensOf(t.topic + " " + raw)) });
   }
@@ -139,17 +142,32 @@ async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record
  *  合并动作**只指给 remember op=replace**：走原审批/免批分层，不新增写入口；
  *  条子只报证据（哪两层哪两题、相似度），不替模型下「必删」的结论。 */
 export function consolidationDigest(
-  reports: readonly { scope: "project" | "global"; report: ConsolidationReport }[],
+  reports: readonly { scope: "project" | "global" | "member"; report: ConsolidationReport }[],
+  principal: MemoryPrincipal = anonymousMemoryPrincipal("session"),
 ): string {
+  const scopes = memoryScopesOf(principal);
+  const writableScopes = [
+    ...(scopeAllowed("project", scopes) ? ["project"] : []),
+    ...(scopeAllowed("team", scopes) ? ["global"] : []),
+    ...(principal.kind === "member" && scopeAllowed("member", scopes) ? ["member"] : []),
+  ];
   const lines: string[] = [];
   for (const { scope, report } of reports) {
+    const allowed = scope === "project"
+      ? scopeAllowed("project", scopes)
+      : scope === "global"
+        ? scopeAllowed("team", scopes)
+        : principal.kind === "member" && scopeAllowed("member", scopes);
+    if (!allowed) continue;
     for (const d of report.duplicates) {
-      lines.push("- [" + (scope === "project" ? "项目层" : "全局层") + "] " + d.a + " ↔ " + d.b + "（词面相似度 " + d.score.toFixed(2) + "）");
+      const label = scope === "project" ? "项目层" : scope === "global" ? "全局层" : "成员私有层";
+      lines.push("- [" + label + "] " + d.a + " ↔ " + d.b + "（词面相似度 " + d.score.toFixed(2) + "）");
     }
   }
   if (lines.length === 0) return "";
+  const guidance = "scope 只能取以下可写作用域 " + writableScopes.join("|");
   return "[巩固报告·疑似重复主题] 以下条目词面高度重合，像是同一件事沉淀了两次：\n" + lines.join("\n") +
-    "\n若你确认它们是同一件事：用 remember 的 op=replace（scope 对应上面标注的层）把旧主题改写成合并后的内容（仍走既定审批分层），" +
+    "\n若你确认它们是同一件事：用 remember 的 op=replace（" + guidance + "）把旧主题改写成合并后的内容（仍走既定审批分层），" +
     "不要新建第三个重复主题；不确定就保持现状并说明。";
 }
 

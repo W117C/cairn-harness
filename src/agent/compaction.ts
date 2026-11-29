@@ -9,6 +9,7 @@ import { projectSessionContext } from "./session-view-context";
 import { classifyResult, shapeLog, shapeResult, summaryTruncate } from "./shape";
 import { setTimeout as delay } from "node:timers/promises";
 import { deriveBoundaries, snapToProgressBoundary, economicGate, type EconomicState } from "./economics";
+import { MemoryIdentityError } from "./memory/principal";
 
 // ---- 参数（§7.3(f) 定稿默认值；全部可配）----
 export interface CompactionConfig {
@@ -938,6 +939,7 @@ export async function runPreCompactHook(
   try {
     await hook?.(trigger);
   } catch (err) {
+    if (err instanceof MemoryIdentityError) throw err;
     console.warn("[hooks] PreCompact 失败:", err instanceof Error ? err.message : String(err));
   }
 }
@@ -1179,6 +1181,7 @@ export async function runCompaction(args: RunCompactionArgs): Promise<Compaction
       return { ok: true, event };
     } catch (err) {
       args.signal?.throwIfAborted();
+      if (err instanceof MemoryIdentityError) throw err;
       lastErr = err;
     }
   }

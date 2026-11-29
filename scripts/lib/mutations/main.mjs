@@ -493,7 +493,7 @@ export const MUTATIONS = [
     src: "src/main/compact-and-report.ts",
     test: "tests/hook-precompact-producer.test.ts",
     desc: "手动 /compact 不再把钩子引擎递下去 ⇒ 压缩卡照出、钩子一个不跑（回归到「只有函数有源」的老形态；本条用真实 spawn 的哨兵文件计数钉住）",
-    apply: (s) => s.replace('    onPreCompact: (trigger) => firePreCompactHook(hooks, trigger),', '    ...(false ? { onPreCompact: (t: "manual" | "auto") => firePreCompactHook(hooks, t) } : {}),'),
+    apply: (s) => s.replace('    onPreCompact: (trigger) => firePreCompactHook(guardedHooks, trigger),', '    ...(false ? { onPreCompact: (t: "manual" | "auto") => firePreCompactHook(guardedHooks, t) } : {}),'),
     expectFail: "matcher=manual 的那条恰好跑一次，matcher=auto 的那条不跑",
   },
   {
@@ -922,10 +922,10 @@ export const MUTATIONS = [
   {
     id: "recovery-parent-mode-from-settings",
     src: "src/main/session-assembly.ts",
-    // 2026-10-17 搬迁：锚文随实现搬去 session-assembly.ts（agent-runner 三刀之第三刀），逐字未动。
+    // 2026-10-17 搬迁：锚文随实现搬去 session-assembly.ts；2026-11-25 严格事件读取改为复用 events，针脚跟着现读形状更新。
     test: "tests/recovery-parent-mode.test.ts",
     desc: "重派回来的会话又顶著「新对话默认档」当父档 ⇒ 全局 auto 的用户一重启，read-only 会话就变成可派 write worker 的会话（§11.7.6 单调继承被换松一档）",
-    apply: (s) => s.replace("    parentMode: recoveryParentMode(await replay(logPath).catch(() => []), (await store().get()).mode),\n", "    parentMode: (await store().get()).mode,\n"),
+    apply: (s) => s.replace("    parentMode: recoveryParentMode(events, (await store().get()).mode),\n", "    parentMode: (await store().get()).mode,\n"),
     expectFail: "会话历史是 read-only + 设置盘默认 auto ⇒ 重派 write worker 必须被拒（拒因点名 read-only）",
   },
   {
@@ -1284,5 +1284,85 @@ export const MUTATIONS = [
       "const globalForActivation: ExperienceEntry[] = [];",
     ),
     expectFail: "报告与 CLI 两个面读的是同一份核验（不各写一套「为什么不行」）",
+  },
+  // ---- 成员世代与面板读数：恢复必须换世代，索引/账本不得冒充主题 ----
+  {
+    id: "memory-restore-reuses-generation",
+    src: "apps/desktop/src/main/team-store.ts",
+    test: "apps/desktop/tests/team-member-lifecycle.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "同名恢复复用固定世代，第二次恢复仍继承第一次恢复的记忆",
+    apply: (s) => s.replace('if (input.mode === "restore") return memberPatch(input.id, { removed: "0", memoryGeneration: randomUUID() });', 'if (input.mode === "restore") return memberPatch(input.id, { removed: "0", memoryGeneration: "11111111-1111-4111-8111-111111111111" });'),
+    expectFail: "create and restore mint generations; edit and remove preserve them",
+  },
+  {
+    id: "memory-panel-counts-index",
+    src: "apps/desktop/src/main/memory-panel.ts",
+    test: "apps/desktop/tests/memory-generation-panel.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "面板把真实 MEMORY.md 索引当主题，读数永远多一",
+    apply: (s) => s.replace("name !== MEMORY_INDEX && name !== MEMORY_STATS_FILE", "name !== MEMORY_STATS_FILE"),
+    expectFail: "index and stats are not topics and only the current generation is counted",
+  },
+  {
+    id: "memory-empty-member-downgrades-anonymous",
+    src: "apps/desktop/src/main/memory-authority.ts",
+    test: "apps/desktop/tests/memory-authority.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "会话 member 补丁为空串时降级匿名，绕过成员撤销与共享层隔离",
+    apply: (s) => s.replace(
+      'return id === undefined ? anonymousMemoryPrincipal("session") : member(id, "session");',
+      'return id === undefined || id === "" ? anonymousMemoryPrincipal("session") : member(id, "session");',
+    ),
+    expectFail: "a present but empty member id is invalid instead of anonymous",
+  },
+  {
+    id: "memory-run-empty-member-downgrades-anonymous",
+    src: "src/main/agent-runner.ts",
+    test: "tests/memory-main-principal.test.ts",
+    desc: "主运行把空 member 当作缺省，非法归属绕过权威解析并继续执行",
+    apply: (s) => s.replace(
+      "if (sessionMetaPatch(events).member !== undefined) {",
+      'if ((sessionMetaPatch(events).member ?? "") !== "") {',
+    ),
+    expectFail: "rejects an empty member patch when no trusted authority is available",
+  },
+  {
+    id: "memory-compact-empty-member-downgrades-anonymous",
+    src: "src/main/compact-and-report.ts",
+    test: "tests/compact-wiring.test.ts",
+    desc: "手动压缩把空 member 当作缺省，非法归属绕过身份权威并继续压缩",
+    apply: (s) => s.replace(
+      "if (memory?.principal === undefined && sessionMetaPatch(events).member !== undefined) {",
+      'if (memory?.principal === undefined && (sessionMetaPatch(events).member ?? "") !== "") {',
+    ),
+    expectFail: "present empty member metadata rejects manual compaction without writing an event",
+  },
+  {
+    id: "memory-cli-empty-member-downgrades-anonymous",
+    src: "src/cli.ts",
+    test: "tests/cli-surface.test.ts",
+    desc: "CLI 续跑把空 member 当作匿名，非法归属先产生工作区与日志副作用",
+    apply: (s) => s.replace(
+      "if (sessionMetaPatch(snapshot.events).member === undefined) {",
+      'if ((sessionMetaPatch(snapshot.events).member ?? "") === "") {',
+    ),
+    expectFail: "present empty member metadata rejects the run before any side effect",
+  },
+  {
+    id: "recovery-member-identity-dropped",
+    src: "src/agent/recovery.ts",
+    test: "tests/recovery-respawn-args.test.ts",
+    desc: "崩溃重派丢失原 agent_id 的成员归属，重派退化成匿名 worker",
+    apply: (s) => s.replace("    ...(member !== null ? { member } : {}),\n", ""),
+    expectFail: "member worker identity survives recovery without entering the model-visible spawn surface",
+  },
+  {
+    id: "recovery-parent-mode-reads-rewound-suffix",
+    src: "src/agent/recovery.ts",
+    test: "tests/recovery-respawn-args.test.ts",
+    desc: "恢复父权限直接扫描原日志，被回退丢弃的宽松档位重新覆盖有效只读证据",
+    apply: (s) => s.replace("  const effective = effectiveEvents(events);", "  const effective = events;"),
+    expectFail: "rewound permission evidence and worker spawns are not used for recovery",
   },
 ];

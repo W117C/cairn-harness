@@ -315,15 +315,37 @@ export function normalizeCommandForMatch(s: string): string {
     .replace(/\s+/g, " ");
 }
 
+function gitPushForceAliasForm(form: string): string | null {
+  const tokens = tokenize(form);
+  const gitAt = tokens.findIndex((token) => baseName(token) === "git");
+  if (gitAt < 0) return null;
+  const pushAt = tokens.indexOf("push", gitAt + 1);
+  if (pushAt < 0) return null;
+  let changed = false;
+  const normalized = tokens.map((token, index) => {
+    if (index <= pushAt || (token !== "-f" && token !== "--f")) return token;
+    changed = true;
+    return "--force";
+  });
+  return changed ? normalized.join(" ") : null;
+}
+
 export function commandForms(normalizedSegment: string): string[] {
   const out: string[] = [normalizedSegment];
   const seen = new Set<string>([normalizedSegment]);
   for (const inv of invocations(normalizedSegment)) {
     for (const form of [[inv.bin, ...inv.args].join(" "), ...suffixForms(inv)]) {
       const flat = form.replace(/\s+/g, " ").trim();
-      if (flat === "" || seen.has(flat)) continue;
-      seen.add(flat);
-      out.push(flat);
+      if (flat === "") continue;
+      if (!seen.has(flat)) {
+        seen.add(flat);
+        out.push(flat);
+      }
+      const alias = gitPushForceAliasForm(flat);
+      if (alias !== null && !seen.has(alias)) {
+        seen.add(alias);
+        out.push(alias);
+      }
     }
   }
   return out;
