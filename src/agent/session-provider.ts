@@ -22,8 +22,14 @@ import type { ThinkingEffort } from "../providers/capabilities";
 import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import type { ModelOutput, Provider, ProviderCall } from "../providers";
 import { projectContext, type ContextMessage } from "./context";
-import { scopesForAgent } from "./memory/scope";
 import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "./memory/principal";
 import { computePrune, persistedPruneIds, writePruneAttachments } from "./prune";
 import { basename, dirname, join } from "node:path";
 import { createMapBuilder, mapInjectText, mapUnavailableText, type MapBuilder } from "./map/build";
@@ -377,6 +383,10 @@ export function createSessionProvider(
     mapBuilder?: MapBuilder;
     /** M2b：地图工作区（缺省 M2B_WORKSPACE env 或 process.cwd()）。 */
     workspace?: string;
+    /** 可信宿主解析的记忆主体；缺席 = anonymous session，只读 project/team。 */
+    memoryPrincipal?: MemoryPrincipal;
+    /** 成员现状复核与生命周期锁；成员主体缺席时 fail closed。 */
+    memoryAuthority?: MemoryAuthority;
     /** M2b：地图开关（缺省开；单测/暗卷可关）。 */
     map?: boolean;
     /** 分批裁剪可按最近同模型请求的缓存读数决定是否推迟。缺省逐轮裁剪。 */
@@ -423,6 +433,19 @@ export function createSessionProvider(
     solpi?: SolpiRuntime;
   } = {},
 ): Provider {
+  const memoryPrincipal = normalizeMemoryPrincipalForSource(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"), "session");
+  const memoryAuthority = opts.memoryAuthority;
+  if (memoryPrincipal.kind === "member" && memoryAuthority === undefined) {
+    throw new MemoryIdentityError("invalid_principal");
+  }
+  const assertMemoryCurrent = async (): Promise<void> => {
+    if (memoryAuthority !== undefined) await memoryAuthority.assertCurrent(memoryPrincipal);
+  };
+  const transport = opts.transport ?? streamGlm;
+  const guardedTransport: SessionTransport = async function* (messages, options, tools, call) {
+    await assertMemoryCurrent();
+    yield* transport(messages, options, tools, call);
+  };
   let round = 0; // 注入轮次（地图每 N 轮重算用）
   // 压缩重写代价的实测状态：跨请求才量得出「头部还剩多少可缓存」，故放 provider 级
   // 附件引用块的长度闸（fail-closed，越界直接抛，不静默截断）。
@@ -445,6 +468,8 @@ export function createSessionProvider(
   let headSurvival: HeadSurvivalReading | null = null;
   let predictionCandidate: PredictiveCompactionCandidate | null = null;
   let predictionTask: Promise<void> | null = null;
+  let predictionController: AbortController | null = null;
+  let predictionGeneration = 0;
   const predictionModelKey = opts.model ?? "default";
   // The trigger, cut and final guard all use the active request's budget.
   const budgetConfig = (effort = opts.thinking): CompactionConfig => {
@@ -459,12 +484,17 @@ export function createSessionProvider(
       : Math.max(merged.maxOutputReserve, scaledOutputReserve(inputLimit, reserve)) };
   };
   const defaultSummarizer = opts.transport || process.env.CAIRN_API_KEY
-    ? createSessionSummarizer(opts.model, opts.solpi?.meter, opts.transport, opts.transportLabel)
+    ? createSessionSummarizer(opts.model, opts.solpi?.meter, guardedTransport, opts.transportLabel)
     : undefined;
+  const selectedSummarizer = opts.compaction?.summarizer ?? defaultSummarizer;
+  const summarizer: Summarizer | undefined = selectedSummarizer === undefined ? undefined : async (input) => {
+    await assertMemoryCurrent();
+    return selectedSummarizer(input);
+  };
   const coordinator = opts.compaction
     ? new CompactionCoordinator({
         config: budgetConfig(),
-        summarizer: opts.compaction.summarizer ?? defaultSummarizer,
+        ...(summarizer !== undefined ? { summarizer } : {}),
         ...(opts.compaction.onPreCompact ? { onPreCompact: opts.compaction.onPreCompact } : {}),
       })
     : null;
@@ -656,6 +686,14 @@ export function createSessionProvider(
   const appendSurfaceAccount = async (event: AgentEvent): Promise<void> => {
     await appendInternalEvent(event);
   };
+  const supersedePrediction = (): void => {
+    predictionGeneration += 1;
+    predictionCandidate = null;
+    const controller = predictionController;
+    predictionController = null;
+    predictionTask = null;
+    controller?.abort();
+  };
   const startPrediction = (
     snapshot: AgentEvent[],
     estimate: number,
@@ -675,25 +713,58 @@ export function createSessionProvider(
     const digest = compactionPrefixDigest(snapshot);
     const baseEventCount = snapshot.length;
     const startedAt = Date.now();
+    const generation = ++predictionGeneration;
+    const controller = new AbortController();
+    predictionController = controller;
+    const predictionSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     predictionTask = (async () => {
-      // 两道 abort 复查：任务启动前可能已被取消；predict 等上游摘要返回期间也可能被取消。
-      // 取消后不把这条预测的 usage 落进事件流，更不把过期候选交给下一轮采纳。
-      signal?.throwIfAborted();
-      const outcome = await coordinator.predict([...snapshot], context);
-      signal?.throwIfAborted();
-      if (!outcome?.ok) return;
-      const event = outcome.event;
-      signal?.throwIfAborted();
-      if (event.usage) {
+      const isCurrent = () => generation === predictionGeneration;
+      let usageRecorded = false;
+      const recordUsage = async (outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>): Promise<void> => {
+        if (usageRecorded || !outcome?.ok || !outcome.event.usage) return;
+        usageRecorded = true;
         await appendInternalEvent({
           type: "usage",
-          inputTokens: event.usage.inputTokens,
-          outputTokens: event.usage.outputTokens,
+          inputTokens: outcome.event.usage.inputTokens,
+          outputTokens: outcome.event.usage.outputTokens,
           source: "compaction_prediction",
-          model: event.model ?? predictionModelKey,
+          model: outcome.event.model ?? predictionModelKey,
         });
+      };
+      const recordSupersededUsage = async (
+        outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>,
+      ): Promise<void> => {
+        if (!isCurrent() && controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);
+      };
+      const retireIfSuperseded = async (
+        outcome: Awaited<ReturnType<CompactionCoordinator["predict"]>>,
+      ): Promise<boolean> => {
+        if (isCurrent()) return false;
+        // 阈值压缩取代等待中的预测不等于丢弃一次已完成的模型调用：成功返回的 usage 仍要落账。
+        // 父 run 已取消时仍按取消语义不落预测 usage。
+        await recordSupersededUsage(outcome);
+        return true;
+      };
+      // 两道 abort 复查：任务启动前可能已被取消；predict 等上游摘要返回期间也可能被取消。
+      // 取消后不把这条预测的 usage 落进事件流，更不把过期候选交给下一轮采纳。
+      predictionSignal.throwIfAborted();
+      const outcome = await coordinator.predict([...snapshot], { ...context, signal: predictionSignal });
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
+      try {
+        await assertMemoryCurrent();
+      } catch (error) {
+        // 复核自己报错也不能把已经成功的预测调用变成静默免费；仅限内部 supersede，不覆盖父取消。
+        await recordSupersededUsage(outcome);
+        throw error;
       }
-      signal?.throwIfAborted();
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
+      if (!outcome?.ok) return;
+      const event = outcome.event;
+      await recordUsage(outcome);
+      if (await retireIfSuperseded(outcome)) return;
+      predictionSignal.throwIfAborted();
       const adopted = { ...event } as CompactionEvent;
       delete adopted.usage;
       predictionCandidate = {
@@ -704,11 +775,14 @@ export function createSessionProvider(
         createdAt: startedAt,
       };
     })().catch((error) => {
-      // run 取消不是预测失败：不要把预期的 DOMException 当异常告警刷屏。
-      if (signal?.aborted) return;
+      // run 取消或被同步压缩取代都不是预测失败：不要把预期的 AbortError 当异常告警刷屏。
+      if (signal?.aborted || controller.signal.aborted || error instanceof MemoryIdentityError) return;
       console.warn("[compaction] predictive summary failed; synchronous fallback remains available:", error);
     }).finally(() => {
-      predictionTask = null;
+      if (generation === predictionGeneration) {
+        predictionTask = null;
+        predictionController = null;
+      }
     });
   };
   return {
@@ -721,6 +795,7 @@ export function createSessionProvider(
   };
   async function* turnGenerator(call?: ProviderCall): AsyncGenerator<ModelOutput> {
       call?.signal?.throwIfAborted();
+      await assertMemoryCurrent();
       const attempt = ++attemptSeq;
       let { events, history, view, replacements } = await assemble();
       // 逐请求工具面：给了 requestFace 就每轮现算（run 中途激活的 skill 下一轮就不再出现在清单里），
@@ -741,8 +816,13 @@ export function createSessionProvider(
       // 出口在 `buildMemoryInjectionSafe` 那一道（第 315 页）：这里从前是自己的 catch ＋ `console.debug`
       // ⇒ 一次异常把整段 LESSONS/索引变成**无痕**丢失，而模型读到的"没有记忆"与"这仓库没写过记忆"同形。
       // M7：带上本轮问话做词面检索（RECALL 段）——问句取料与符号地图共用 `lastUserContent` 这一支。
-      // 主会话没有成员身份 ⇒ 只读 project/team（把默认口径显式化，而不是靠「没传=不过滤」）。
-      const mem = await buildMemoryInjectionSafe({ workspace, queryText: lastUserContent(events), scopes: scopesForAgent(undefined) });
+      // 同一可信主体贯穿请求复核与记忆读取；agentId 只作归因，不参与授权。
+      const mem = await buildMemoryInjectionSafe({
+        workspace,
+        queryText: lastUserContent(events),
+        principal: memoryPrincipal,
+        ...(memoryAuthority !== undefined ? { authority: memoryAuthority } : {}),
+      });
       const memory = mem.injection;
       const memoryNote = mem.unavailable;
       const memoryChars = (memory.project?.length ?? 0) + (memory.global?.length ?? 0);
@@ -860,18 +940,8 @@ export function createSessionProvider(
         if (decision === null) {
           startPrediction(events, estimate, { overhead, view, replacements, config: predictionConfig, signal: call?.signal });
         }
-        if (decision?.trigger === "auto" && predictionTask !== null) {
-          // 预测摘要挂起时取消必须立即收束：任务自身带 signal 会自行 unwind，
-          // 但这一轮不该等它；后续 throwIfAborted / streamFn 负责终止主请求链。
-          if (call?.signal && !call.signal.aborted) {
-            await Promise.race([
-              predictionTask,
-              new Promise<void>((resolve) => call.signal!.addEventListener("abort", () => resolve(), { once: true })),
-            ]);
-          } else {
-            await predictionTask;
-          }
-          call?.signal?.throwIfAborted();
+        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {
+          supersedePrediction();
         }
         let adoptedOutcome: Awaited<ReturnType<CompactionCoordinator["maybeCompact"]>> = null;
         if (decision?.trigger === "auto" && predictionCandidate !== null) {
@@ -906,6 +976,7 @@ export function createSessionProvider(
             // Never invent horizon or cache pricing from assistant prose/default ratios.
             remainingBoundaries: null, avgIncrementTokens: null, cacheWriteReadRatio: null,
           } } : {}) });
+        await assertMemoryCurrent();
         if (boundaries.length > lastBoundaryCount) {
           if (lastBoundaryCount > 0) boundarySamples.push(successfulRequests - requestsAtBoundary);
           requestsAtBoundary = successfulRequests;
@@ -943,11 +1014,12 @@ export function createSessionProvider(
         mapChars: mapText?.length ?? 0,
         attachmentContextChars,
       });
+      await assertMemoryCurrent();
       // 硬闸过了才清空识图盒：被拦下的那一轮图已经随 `msgs` 组装好却一个字节都没发出去，
       // 先把它们留在盒里，用户点「重试」时同一批帧还能再送一次（take 语义见 image-channel.ts）。
       opts.imageChannel?.take();
       call?.signal?.throwIfAborted();
-      yield* (opts.transport ?? streamGlm)(msgs, { ...(opts.model ? { model: opts.model } : {}),
+      yield* guardedTransport(msgs, { ...(opts.model ? { model: opts.model } : {}),
         ...(effort !== undefined ? { reasoningEffort: effort } : {}),
         ...(opts.solpi?.meter ? { metering: { meter: opts.solpi.meter, category: "main" as const } } : {}) }, tools, call);
       if (opts.compaction?.amortizeRewriteCost === true) {

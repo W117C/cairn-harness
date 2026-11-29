@@ -14,7 +14,7 @@ import { readWeatherKey, saveWeatherKey } from "./weather-key";
 import { pickWallpaper } from "./wallpaper-pick";
 import { browseDirectory } from "./wallpaper-browse";
 import { resolveDisplays } from "./displays-view";
-import { appendTeamPatch, readTeamRecords, readTeamRoster, teamLogPath } from "./team-store";
+import { appendTeamPatch, readTeamRecords, readTeamRoster, saveTeamMemberLifecycle, teamLogPath } from "./team-store";
 import { listSessions, readSessionEvents, workspaceOfSessionsRoot } from "../../../../src/main/sessions";
 import { openSegmentForSession } from "./session-segments";
 import { defaultStartDeps, dispatchToMember } from "./team-dispatch";
@@ -26,9 +26,7 @@ import { projectGroupStream } from "../../../../src/agent/team/stream";
 import { runTeamGroupWave } from "./team-wave-runtime";
 import { memoryPanelFor } from "./memory-panel";
 import { globalMemoryDir, projectMemoryDir } from "../../../../src/agent/memory/store";
-import { memberMemoryDir } from "../../../../src/agent/memory/scope";
 import { planRound } from "../../../../src/orchestration/speech";
-import { memberPatch } from "../../../../src/agent/team/members";
 import { TEAM_USAGE_SESSION_CAP, memoryScopes, permissionRows, usageAcrossSessions } from "../../../../src/agent/team/insights";
 import { windowVibrancyOptions } from "./window-vibrancy";
 import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, runNotificationTarget, shouldNotifyRunSettled } from "./run-notification";
@@ -63,6 +61,7 @@ import {
   handleScheduleSnapshot,
   handleScheduleUpsert,
   handleSidechatAsk,
+  handleSidechatCancel,
   handleSidechatCreate,
   handleSidechatPromote,
   handleSidechatState,
@@ -856,28 +855,34 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       records: roster.records,
     };
   },
-  // v59 写一条成员档案：新增 / 改档 / 移除都是同一条通道。移除＝写墓碑，不删历史。
+  // v59 写一条成员档案：新增 / 改档 / 移除 / 恢复都是同一条通道。移除＝写墓碑，不删历史；
+  // restore 优先于 remove，世代只由主进程生成。读名单与追加必须共用成员记忆生命周期锁。
   teamMemberSave: async (raw) => {
-    const input = (raw ?? {}) as { id?: unknown; name?: unknown; role?: unknown; tier?: unknown; memoryScope?: unknown; remove?: unknown };
+    const input = (raw ?? {}) as { id?: unknown; name?: unknown; role?: unknown; tier?: unknown; memoryScope?: unknown; remove?: unknown; restore?: unknown };
     const id = String(input.id ?? "");
     const path = teamLogPath(app.getPath("userData"));
-    let patch: Record<string, string>;
+    let roster: Awaited<ReturnType<typeof readTeamRoster>>;
     try {
-      patch = input.remove === true
-        ? memberPatch(id, { removed: "1" })
-        : memberPatch(id, {
-          ...(input.name === undefined ? {} : { name: String(input.name) }),
-          ...(input.role === undefined ? {} : { role: String(input.role) }),
-          ...(input.tier === undefined ? {} : { tier: String(input.tier) }),
-          ...(input.memoryScope === undefined ? {} : { memoryScope: String(input.memoryScope) }),
-        });
+      roster = await saveTeamMemberLifecycle({
+        path,
+        memoryHome: globalMemoryDir(),
+        teamTier: (await getSettings()).mode,
+        member: {
+          id,
+          ...(input.restore === true ? { restore: true } : {}),
+          ...(input.remove === true ? { remove: true } : {}),
+          fields: {
+            ...(input.name === undefined ? {} : { name: String(input.name) }),
+            ...(input.role === undefined ? {} : { role: String(input.role) }),
+            ...(input.tier === undefined ? {} : { tier: String(input.tier) }),
+            ...(input.memoryScope === undefined ? {} : { memoryScope: String(input.memoryScope) }),
+          },
+        },
+      });
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
-    if (Object.keys(patch).length === 0) return { ok: false, error: "没有要写的字段" };
-    await appendTeamPatch(path, patch);
     const s = await getSettings();
-    const roster = await readTeamRoster(path, s.mode);
     return {
       ok: true,
       roster: {
@@ -991,8 +996,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const view = await memoryPanelFor({
         projectDir: projectMemoryDir(ws),
         teamDir: home,
-        memberIds: roster.members.map((m) => m.id),
-        memberDirOf: (id) => memberMemoryDir(home, id),
+        memoryHome: home,
+        members: roster.members.map(({ id, memoryGeneration }) => ({ id, ...(memoryGeneration ? { memoryGeneration } : {}) })),
       });
       return { ok: true, rows: view.rows, total: view.total, missingScopes: view.missingScopes };
     } catch (error) {
@@ -1587,6 +1592,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sidechatAsk: async (sidechatId, message, parentSessionId, workspace) => {
     const root = await explicitSessionsRoot(workspace);
     return handleSidechatAsk(sidechatId as string, message as string, {
+      parentSessionId: parentSessionId as string | undefined,
+      ...(root !== undefined ? { sessionsRoot: root } : {}),
+    });
+  },
+  sidechatCancel: async (sidechatId, parentSessionId, workspace) => {
+    const root = await explicitSessionsRoot(workspace);
+    return handleSidechatCancel(sidechatId as string, {
       parentSessionId: parentSessionId as string | undefined,
       ...(root !== undefined ? { sessionsRoot: root } : {}),
     });

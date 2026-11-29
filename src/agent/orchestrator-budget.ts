@@ -9,7 +9,8 @@ import { cascadeLadder } from "../routing/cascade";
 import { costUsd } from "../routing/pricing";
 import type { AgentEvent } from "../events";
 import type { ToolResult } from "../tools/base";
-import { bucketsSpendUsd, priceForModel, spentUsdFor, type SpendBucket } from "./orchestrator-join";
+import { bucketsSpendUsd, priceForModel, roundUsd, spentUsdFor, type SpendBucket, type WorkerPrice } from "./orchestrator-join";
+import { MAX_CONCURRENT_WORKERS } from "./orchestrator-config";
 import type { WorkerHandle } from "./orchestrator-types";
 
 export interface BudgetCascadeBanditDeps {
@@ -41,6 +42,13 @@ export class BudgetCascadeBandit {
   private budgetPartialWarned = false;
   /** 价表含未标定行（占位价）只出声一次：读数是上界，不是实付。 */
   private budgetUncalibratedWarned = false;
+  /** 在途 worker 的保底美元预留；实际花费超过预留后按实际计，终态/回滚统一释放。 */
+  private readonly workerReservations = new Map<string, {
+    usd: number;
+    price: WorkerPrice | null;
+    manualPricePerMTok: number | null;
+    calibrated: boolean;
+  }>();
   /** 级联前提不成立（开关开了但 routing 关着）只出声一次，不每环刷一遍。 */
   private cascadeWarned = false;
   /** M5b 步骤 9：bandit 在线学习状态（懒加载；routing+banditStatePath 双开才激活）。 */
@@ -49,15 +57,93 @@ export class BudgetCascadeBandit {
 
   constructor(private readonly deps: BudgetCascadeBanditDeps) {}
 
-  /** 预算估价（纯查询）。两把尺按优先级：
+  /** 已花估价（纯查询，不含在途预留）。两把尺按优先级：
    *  ① 用户手填的 `pricePerMTok`（输入+输出同价的粗口径）——语义逐字保留，填了就以它为准；
    *  ② 没填 ⇒ **分桶各按各档折**（主会话一桶按会话档、每个 worker 一桶按它自己那一档）。
    *  旧写法是「全部 token × 会话那一档」，而 worker 可以跑在别的档上（价表里 flash 与 strong 差 40 倍）
    *  ⇒ 上限会晚几十倍才触发，而同一屏的 worker 回执报的是真价：限制类判据与它要限制的那个读数分叉。
-   *  都拿不到 ⇒ 0，但 `budgetBlocked` 会因此出声，不把 0 当成"这会话免费"。 */
+   *  都拿不到 ⇒ 0；这道查询只回答「已花多少」，准入判定读 `budgetCommittedUsd`。 */
   budgetEstimateUsd(): number {
     const spend = this.budgetSpendReading();
     return spend === null ? 0 : spend.usd;
+  }
+
+  /** 承诺估价 = 已花 + 在途 worker 尚未花掉的保底预留；`null` = 成本不可知（不得当 0）。 */
+  budgetCommittedUsd(): number | null {
+    const b = this.deps.budget;
+    if (!b) return 0;
+    return this.budgetCommittedReading()?.usd ?? null;
+  }
+
+  private workerActualUsd(w: WorkerHandle, reservation: { price: WorkerPrice | null; manualPricePerMTok: number | null }): number | null {
+    if (reservation.manualPricePerMTok !== null) {
+      return roundUsd(((w.usage.inputTokens + w.usage.outputTokens) / 1_000_000) * reservation.manualPricePerMTok);
+    }
+    return spentUsdFor(reservation.price ?? w.price, w.usage)?.usd ?? null;
+  }
+
+  private budgetCommittedReading(): { usd: number; actualUsd: number; reservedUsd: number; unpricedTokens: number; calibrated: boolean } | null {
+    const actual = this.budgetSpendReading();
+    if (actual === null) return null;
+    let reservedUsd = 0;
+    for (const [agentId, reservation] of this.workerReservations) {
+      const worker = this.deps.workers.get(agentId);
+      const spent = worker === undefined ? 0 : this.workerActualUsd(worker, reservation);
+      if (spent === null) continue;
+      reservedUsd += Math.max(0, reservation.usd - spent);
+    }
+    return {
+      usd: roundUsd(actual.usd + reservedUsd),
+      actualUsd: actual.usd,
+      reservedUsd: roundUsd(reservedUsd),
+      unpricedTokens: actual.unpricedTokens,
+      calibrated: actual.calibrated,
+    };
+  }
+
+  /** 原子预留一个 worker 的保底美元份额。真实模型价不可知 ⇒ fail-closed；冻结回放不产生真钱 ⇒ 零预留。 */
+  reserveWorker(
+    agentId: string,
+    price: WorkerPrice | null,
+  ): { ok: true; reservedUsd: number; calibrated: boolean } | { ok: false; reason: string } {
+    const b = this.deps.budget;
+    if (!b || !(b.maxUsd > 0)) return { ok: true, reservedUsd: 0, calibrated: true };
+    if (price === null) return { ok: true, reservedUsd: 0, calibrated: true };
+    let calibrated = true;
+    if (b.pricePerMTok <= 0) {
+      const probe = spentUsdFor(price, { inputTokens: 1, outputTokens: 0 });
+      if (probe === null) {
+        return { ok: false, reason: "worker 模型价格不可知（" + JSON.stringify(price.model) + "）⇒ 无法预留美元预算" };
+      }
+      calibrated = probe.calibrated;
+    }
+    const committed = this.budgetCommittedReading();
+    if (committed === null) {
+      return { ok: false, reason: "主会话成本不可知 ⇒ 无法安全预留 worker 预算" };
+    }
+    if (committed.unpricedTokens > 0) {
+      return { ok: false, reason: "已有 " + String(committed.unpricedTokens) + " 个 token 价格不可知 ⇒ 拒绝新增 worker" };
+    }
+    const reservedUsd = roundUsd(b.maxUsd / MAX_CONCURRENT_WORKERS);
+    if (committed.usd + reservedUsd > b.maxUsd) {
+      return {
+        ok: false,
+        reason: "已承诺 $" + committed.usd.toFixed(4) + " + 本次预留 $" + reservedUsd.toFixed(4) +
+          " > maxBudgetUsd $" + String(b.maxUsd),
+      };
+    }
+    this.workerReservations.set(agentId, {
+      usd: reservedUsd,
+      price,
+      manualPricePerMTok: b.pricePerMTok > 0 ? b.pricePerMTok : null,
+      calibrated,
+    });
+    return { ok: true, reservedUsd, calibrated };
+  }
+
+  /** 终态、取消、spawn 回滚都走同一个释放口；幂等。 */
+  releaseWorker(agentId: string): void {
+    this.workerReservations.delete(agentId);
   }
 
   /** 花费读数：`null` = 一桶都算不出（⇒ 闸惰掉但必须出声）；否则给出算得出的美元与**算不出的 token 数**
@@ -91,22 +177,21 @@ export class BudgetCascadeBandit {
     ];
   }
 
-  /** 闸判定：maxUsd >0 且估价 ≥ 上限 → 拒绝新 spawn。估不出价 ⇒ 不拦，但**出声一次**：
-   *  用户设的 BYOK 成本底线不许因为"单价没填且表里没这个模型"就静默变成不存在。
-   *  只有一部分算得出时**照触**（已知的钱是真的），另外出声说这道闸可能晚于实际上限。 */
+  /** 闸判定：maxUsd >0 且承诺估价 ≥ 上限 → 拒绝新 spawn。
+   *  成本不可知或存在未计价 token ⇒ fail-closed；未知不是免费，也不能拿已知的一半冒充完整读数。 */
   budgetBlocked(): boolean {
     const b = this.deps.budget;
     if (!b || !(b.maxUsd > 0)) return false;
-    const spend = this.budgetSpendReading();
+    const spend = this.budgetCommittedReading();
     if (spend === null) {
       if (!this.budgetInertWarned) {
         this.budgetInertWarned = true;
         console.warn(
           "[budget] 会话成本上限 $" + String(b.maxUsd) + " 设了，但既没填单价、价表里也查不到模型 " +
-          JSON.stringify(b.priceModel ?? "") + " ⇒ 这道闸本次不生效（不拿 $0 冒充实付）",
+          JSON.stringify(b.priceModel ?? "") + " ⇒ 成本不可知，新 spawn fail-closed（不拿 $0 冒充实付）",
         );
       }
-      return false;
+      return true;
     }
     if (!spend.calibrated && !this.budgetUncalibratedWarned) {
       this.budgetUncalibratedWarned = true;
@@ -114,12 +199,15 @@ export class BudgetCascadeBandit {
         "[budget] 价表含未标定行 ⇒ 成本读数按上界计（不是实付），闸可能早于或晚于真实花费",
       );
     }
-    if (spend.unpricedTokens > 0 && !this.budgetPartialWarned) {
-      this.budgetPartialWarned = true;
-      console.warn(
-        "[budget] 会话成本上限 $" + String(b.maxUsd) + "：另有 " + String(spend.unpricedTokens) +
-        " 个 token 价不可知未计入 ⇒ 这道闸只按算得出的那部分拦，可能**晚于**实际上限",
-      );
+    if (spend.unpricedTokens > 0) {
+      if (!this.budgetPartialWarned) {
+        this.budgetPartialWarned = true;
+        console.warn(
+          "[budget] 会话成本上限 $" + String(b.maxUsd) + "：另有 " + String(spend.unpricedTokens) +
+          " 个 token 价不可知未计入 ⇒ 新 spawn fail-closed，不能按半份读数放行",
+        );
+      }
+      return true;
     }
     return spend.usd >= b.maxUsd;
   }
@@ -130,7 +218,11 @@ export class BudgetCascadeBandit {
    *  harness 按住的」，与 callId 真不真无关。自造 callId 要不要换成真 callId（换成后两条会不会被
    *  `mergeToolResultsById` 折成一条模型可见消息）属裁决，不属这一笔——第 229 页登记为仍开的一半。 */
   async rejectOnBudget(callId?: string): Promise<ToolResult> {
-    const estimate = this.budgetEstimateUsd().toFixed(4);
+    const committed = this.budgetCommittedReading();
+    const estimate = committed === null ? "未知" : committed.usd.toFixed(4);
+    const detail = committed === null
+      ? "成本不可知"
+      : "已花 $" + committed.actualUsd.toFixed(4) + " + 在途预留 $" + committed.reservedUsd.toFixed(4);
     const cap = String(this.deps.budget?.maxUsd ?? 0);
     // 落流事件挂真 callId（第 245 页登记的穿线，第 250 页折叠判定安全）：与返回体同 id，
     // mergeToolResultsById 并成一条、正文不丢；无 callId 的调用点才落回 budget-<ts>（照旧孤儿降级）。
@@ -140,9 +232,9 @@ export class BudgetCascadeBandit {
       callId: rid,
       ok: false,
       hold: "budget",
-      output: "[budget] 会话成本超限：估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "（编排扩张被拒；主 loop 不受闸）",
+      output: "[budget] 会话成本超限或不可知：估价 $" + estimate + "（" + detail + "）≥ maxBudgetUsd $" + cap + "（编排扩张被拒；主 loop 不受闸）",
     } as AgentEvent).catch(() => {});
-    return { ok: false, hold: "budget", output: "spawn_agent: [budget] 会话成本超限（估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "），新 spawn 被拒" };
+    return { ok: false, hold: "budget", output: "spawn_agent: [budget] 会话成本超限或不可知（估价 $" + estimate + "，maxBudgetUsd $" + cap + "），新 spawn 被拒" };
   }
 
   /** W3② 本编排器已派 worker 的表价累计（价格不可知的不计；一个都算不出 → null，不报 $0）。

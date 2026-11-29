@@ -1,0 +1,20 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [32m✓[39m tests/merge-review-restart-cancel.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1203[2mms[22m[39m
+ [32m✓[39m tests/orchestrator-hold.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 507[2mms[22m[39m
+ [32m✓[39m tests/session-spend-ruler.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 97[2mms[22m[39m
+ [32m✓[39m tests/goal-price.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 90[2mms[22m[39m
+ [32m✓[39m tests/cancel-agents-tool.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+[90mstderr[2m | tests/conflict-radar-merge.test.ts[2m > [22m[2m雷达在合并塔的接线[2m > [22m[2m图不可用（抛错）⇒ fail-open：合并照走，不落 [radar]
+[22m[39m[radar] 影响面图不可用，本次跳过语义冲突预检: ImpactUnavailableError: wasm missing
+
+ [32m✓[39m tests/conflict-radar-merge.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/worker-merge-failure-path.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/m3c.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 3009[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m8 passed[39m[22m[90m (8)[39m
+[2m      Tests [22m [1m[32m105 passed[39m[22m[90m (105)[39m
+[2m   Start at [22m 13:10:03
+[2m   Duration [22m 3.64s[2m (tests 79%, import 14%, transform 8%)[22m
+

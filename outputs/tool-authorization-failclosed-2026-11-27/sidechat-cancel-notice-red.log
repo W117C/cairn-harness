@@ -1,0 +1,10 @@
+RED excerpt — full output condensed because Vitest printed the entire App.tsx surface for a source-text assertion.
+
+Command: pnpm --filter cairn-desktop exec vitest run --config vitest.config.ts --maxWorkers=2 tests/sidechat-pane-index.test.ts
+
+FAIL tests/sidechat-pane-index.test.ts > SidechatPane 会话索引 > 切换工作区后不接受旧请求的快照或旧完成回调
+AssertionError: expected app surface to contain 'const targetViewKey = `${target.parentSessionId ?? ""}\0${target.workspace ?? ""}`;'
+
+Test Files  1 failed (1)
+Tests       1 failed | 4 passed (5)
+Result      exit 1

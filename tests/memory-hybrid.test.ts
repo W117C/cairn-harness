@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   selectRecallHybrid,
   type EmbeddingProvider,
@@ -29,6 +29,42 @@ function fakeEmbedder(table: ReadonlyArray<{ includes: string; vector: readonly 
 }
 
 describe("selectRecallHybrid", () => {
+  it("private candidates never reach lexical scoring or embedding", async () => {
+    const embed = vi.fn(async (texts: readonly string[]) => texts.map((_, i) => [1, i === 0 ? 0 : 1]));
+    const result = await selectRecallHybrid("public", [
+      { topic: "public", type: "project", digest: "public", body: "PUBLIC", scope: "team" },
+      { topic: "secret", type: "reference", digest: "secret", body: "SECRET", scope: "member" },
+    ], { scopes: ["team"], embedding: { provider: { id: "fake", embed } } });
+    expect(result.picks.map((p) => p.topic)).toEqual(["public"]);
+    expect(embed.mock.calls[0]?.[0]).toEqual(["public", "public\npublic\nPUBLIC"]);
+    // Visible-only lexical IDF is log(2); including the private row would make it log(3).
+    const lexical = Math.log(2);
+    expect(result.picks[0]?.score).toBeCloseTo(0.65 * lexical / (1 + lexical) + 0.35 / Math.sqrt(2), 12);
+  });
+
+  it("does not call the embedder when every candidate is hidden", async () => {
+    const embed = vi.fn(async (texts: readonly string[]) => texts.map(() => [1, 0]));
+    const result = await selectRecallHybrid("secret", [
+      { topic: "secret", type: "reference", digest: "secret", body: "SECRET", scope: "member" },
+    ], { scopes: ["team"], embedding: { provider: { id: "fake", embed } } });
+    expect(result).toEqual({ mode: "hybrid", picks: [] });
+    expect(embed).not.toHaveBeenCalled();
+  });
+
+  it("keeps embedding fallback on the same visible set", async () => {
+    const embed = vi.fn(async (_texts: readonly string[]): Promise<readonly (readonly number[])[]> => {
+      throw new Error("embedding unavailable");
+    });
+    const result = await selectRecallHybrid("shared alpha beta", [
+      { topic: "public", type: "project", digest: "shared alpha beta", body: "PUBLIC", scope: "team" },
+      { topic: "secret", type: "reference", digest: "shared alpha beta", body: "SECRET", scope: "member" },
+    ], { scopes: ["team"], embedding: { provider: { id: "fake", embed } } });
+    expect(result.mode).toBe("hybrid-fallback");
+    expect(result.picks.map((p) => p.topic)).toEqual(["public"]);
+    expect(result.picks[0]?.score).toBeCloseTo(3 * Math.log(2), 12);
+    expect(embed.mock.calls[0]?.[0]).toEqual(["shared alpha beta", "public\nshared alpha beta\nPUBLIC"]);
+  });
+
   it("recovers a paraphrase that lexical recall misses", async () => {
     const candidates = [
       candidate("prod-runbook", "production failure runbook", "check the gateway health endpoint"),

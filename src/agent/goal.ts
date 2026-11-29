@@ -269,25 +269,41 @@ export function projectGoal(events: AgentEvent[]): GoalView | null {
   };
 }
 
-/** 目标窗口的花费读数（美元闸的输入）。
- *  主会话那一段按**会话那一档**折；worker 那一段**只用它终态回执里已入账的表价**
- *  （`agent_result.artifacts.spent_usd`），绝不再按会话档位估 —— worker 可以跑在别的档上
- *  （本仓价表 flash/standard/strong 对同一份用量差 40 倍），一乘就和同一屏上那条
- *  「这份交付花了多少钱」的回执分叉。2026-09-23 实测：会话成本闸正是这样比实付晚几十倍才触发的。
- *  代价写清楚：worker 的钱在**终态**才落账 ⇒ 在途那一段本拍不计（`unbookedWorkers` 报出来，
- *  由提醒块说"可能晚一步"），这是有界滞后，不是失真；回放/未注册档的 worker 永远不入账——那本来就不是真钱。
- *  `spentUsd === null` 只留给「主会话价不可知 且 一笔 worker 钱都没入账」：不可知不当免费，也不当 0。 */
+/** 目标窗口花费：主会话即时用量按会话档折；worker 在途按 spawn 预留、终态按实付替换。
+ *  旧日志没有预留时保持零预留语义；真实 worker 终态却缺实付 ⇒ null，绝不把未知当免费。 */
 export function goalWindowSpend(
   window: readonly AgentEvent[],
   sessionPriceModel: string,
 ): { spentUsd: number | null; unbookedWorkers: number; priceCalibrated: boolean } {
   let mainIn = 0;
   let mainOut = 0;
-  let booked = 0;
-  /** 任一段用了未标定行的占位价 ⇒ 整笔是上界（不是实付）。 */
   let priceCalibrated = true;
-  const spawnedIds: string[] = [];
-  const settledIds = new Set<string>();
+  const workers = new Map<string, {
+    reservedUsd?: number;
+    reservedCalibrated: boolean;
+    realMoney: boolean;
+    terminal: boolean;
+    actualUsd?: number;
+    unknownCost: boolean;
+  }>();
+  const workerState = (agentId: string) => {
+    let state = workers.get(agentId);
+    if (state === undefined) {
+      state = { reservedCalibrated: true, realMoney: false, terminal: false, unknownCost: false };
+      workers.set(agentId, state);
+    }
+    return state;
+  };
+  const bookActual = (agentId: string, usd: unknown, calibrated: unknown): void => {
+    const state = workerState(agentId);
+    state.terminal = true;
+    if (typeof usd === "number" && Number.isFinite(usd) && usd >= 0) {
+      state.actualUsd = usd;
+      if (calibrated !== true) priceCalibrated = false;
+    } else {
+      state.unknownCost = state.realMoney || state.reservedUsd !== undefined;
+    }
+  };
   for (const e of window) {
     if (e.type === "usage") {
       if (e.agent_id === undefined) {
@@ -295,15 +311,26 @@ export function goalWindowSpend(
         mainOut += e.outputTokens;
       }
     } else if (e.type === "agent_spawned") {
-      spawnedIds.push(e.agent_id);
-    } else if (e.type === "agent_result") {
-      settledIds.add(e.agent_id);
-      const s = e.artifacts?.spent_usd;
-      if (typeof s === "number" && Number.isFinite(s) && s > 0) {
-        // worker 回执自报标定态；旧日志/缺字段按「未标定」处理（宁可标上界，不冒充实付）。
-        if (e.artifacts?.price_calibrated !== true) priceCalibrated = false;
-        booked += s;
+      const state = workerState(e.agent_id);
+      if (typeof e.reserved_usd === "number" && Number.isFinite(e.reserved_usd) && e.reserved_usd >= 0) {
+        state.reservedUsd = e.reserved_usd;
       }
+      state.reservedCalibrated = e.reserved_price_calibrated !== false;
+      state.realMoney = e.usage_model !== undefined || state.reservedUsd !== undefined;
+    } else if (e.type === "agent_result") {
+      bookActual(e.agent_id, e.artifacts?.spent_usd, e.artifacts?.price_calibrated);
+    } else if (e.type === "agent_status" && e.status === "running") {
+      const state = workerState(e.agent_id);
+      state.terminal = false;
+      state.actualUsd = undefined;
+      state.unknownCost = false;
+      if (typeof e.reserved_usd === "number" && Number.isFinite(e.reserved_usd) && e.reserved_usd >= 0) {
+        state.reservedUsd = e.reserved_usd;
+        state.reservedCalibrated = e.reserved_price_calibrated !== false;
+        state.realMoney = true;
+      }
+    } else if (e.type === "agent_status" && e.status === "cancelled") {
+      bookActual(e.agent_id, e.spent_usd, e.price_calibrated);
     }
   }
   let mainUsd: number | null = 0;
@@ -312,9 +339,28 @@ export function goalWindowSpend(
     mainUsd = r === null ? null : r.usd;
     if (r !== null && !r.calibrated) priceCalibrated = false;
   }
-  const unbookedWorkers = spawnedIds.filter((id) => !settledIds.has(id)).length;
-  if (mainUsd === null && booked === 0) return { spentUsd: null, unbookedWorkers, priceCalibrated };
-  return { spentUsd: roundUsd((mainUsd ?? 0) + booked), unbookedWorkers, priceCalibrated };
+  let workerUsd = 0;
+  let unbookedWorkers = 0;
+  let unknownCost = false;
+  for (const state of workers.values()) {
+    if (state.terminal) {
+      if (state.actualUsd !== undefined) workerUsd += state.actualUsd;
+      else if (state.unknownCost) {
+        unknownCost = true;
+        unbookedWorkers++;
+      }
+    } else if (state.reservedUsd !== undefined) {
+      workerUsd += state.reservedUsd;
+      unbookedWorkers++;
+      if (!state.reservedCalibrated) priceCalibrated = false;
+    } else {
+      unbookedWorkers++;
+    }
+  }
+  if (unknownCost || (mainUsd === null && workerUsd === 0)) {
+    return { spentUsd: null, unbookedWorkers, priceCalibrated };
+  }
+  return { spentUsd: roundUsd((mainUsd ?? 0) + workerUsd), unbookedWorkers, priceCalibrated };
 }
 
 /** 窗口累计 token（从 `usage` 事件重算，不留第二份账）。provider 没上报 ⇒ 0/0，

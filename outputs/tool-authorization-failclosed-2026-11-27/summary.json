@@ -1,0 +1,64 @@
+{
+  "date": "2026-11-27",
+  "baseline": "5e9c11295f6ffcf859ec70947030fe28dbe2e0c7",
+  "measuredCommit": "acf840b40e2e75d6c934ce373071206f8ab6928b",
+  "scope": "tool authorization fail-closed",
+  "coverage": {
+    "fullCore": "working tree; source bytes identical to measuredCommit",
+    "targetedMutations": "commit",
+    "staticGates": "commit"
+  },
+  "concurrency": {
+    "core": "--maxWorkers=2"
+  },
+  "focusedCore": {
+    "maxWorkers": 2,
+    "files": 9,
+    "passed": 194,
+    "failed": 0,
+    "skipped": 0
+  },
+  "fullCore": {
+    "maxWorkers": 2,
+    "files": 729,
+    "passed": 8594,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 213.75,
+    "log": "full-core-precommit.log"
+  },
+  "staticGates": {
+    "typecheck": "pass",
+    "desktopBoundary": "pass",
+    "docs": "pass",
+    "repoHygiene": "pass",
+    "mutationAnchorTitles": "pass",
+    "mutationNeedles": "pass",
+    "mutationEntries": 1703,
+    "mutationNeedleBlocking": 0,
+    "mutationNeedleStalePointers": 0,
+    "exit": 0,
+    "log": "static-gates-acf840b4.log"
+  },
+  "targetedMutations": {
+    "killed": 4,
+    "survived": 0,
+    "judgeSpawns": 8,
+    "badSelectors": 0,
+    "ids": [
+      "shape-git-force-short-alias-lost",
+      "hook-pretooluse-policy-failure-fails-open",
+      "loop-hook-engine-exception-not-witnessed",
+      "loop-verify-hook-engine-exception-not-witnessed"
+    ],
+    "exit": 0,
+    "log": "mutations-acf840b4.log"
+  },
+  "notRun": [
+    "desktop-test",
+    "head-cert-check",
+    "full 1699-anchor mutate-verify",
+    "full pnpm gates"
+  ],
+  "verdict": "pass"
+}

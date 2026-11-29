@@ -1,0 +1,9 @@
+
+ RUN  v5.0.5 /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127
+
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  19:15:31
+   Duration  736ms (transform 41%, tests 38%, import 21%)
+

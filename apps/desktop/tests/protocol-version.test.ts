@@ -93,6 +93,8 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
     // v80 → v81：＋imLoginStart/imLoginWait（微信 iLink 扫码登录：出码/查状态）。
     // v81 → v82：imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）。
-    expect(IPC_PROTOCOL_VERSION).toBe(82);
+    // v81 → v82：TeamMemberInput 增 restore（可信恢复；无新 IPC 通道）。
+    // v82 → v83：＋sidechatCancel（按父会话归属根取消在途旁路回答）。
+    expect(IPC_PROTOCOL_VERSION).toBe(83);
   });
 });

@@ -12,6 +12,7 @@
 // 命名从本仓既有词长出来（spec §1 的对照表）：成员 / 档案 / 档位 / 团队档 / 能力。
 // 上游的 `roster` / `state.json` 这套名字在这里一个都不出现。
 import { AGENT_PERMISSION_MODES, type AgentPermissionMode } from "../../events/types";
+import { isValidMemoryGeneration } from "../memory/scope";
 import { clampTier } from "../worker-report";
 
 /** 记忆作用域的三种取值（S1：扩展现有轴，不另造坐标系）。 */
@@ -22,7 +23,7 @@ export type MemberMemoryScope = (typeof MEMBER_MEMORY_SCOPES)[number];
 export const MEMBER_KEY_PREFIX = "member.";
 
 /** 档案字段白名单（多一个都要改这里，避免「随手加个键就成字段」）。 */
-export const MEMBER_FIELDS = ["name", "role", "model", "thinking", "workdir", "tier", "capabilities", "removed", "memoryScope"] as const;
+export const MEMBER_FIELDS = ["name", "role", "model", "thinking", "workdir", "tier", "capabilities", "removed", "memoryScope", "memoryGeneration"] as const;
 export type MemberField = (typeof MEMBER_FIELDS)[number];
 
 export interface MemberProfile {
@@ -36,6 +37,8 @@ export interface MemberProfile {
   tier: AgentPermissionMode;
   /** 记忆作用域（ADR 0015 §五 S1 的轴）：团队共享 / 成员私有 / 跟随项目。缺省＝团队。 */
   memoryScope: MemberMemoryScope;
+  /** 内部可信世代；缺席＝legacy。只由主进程生命周期动作生成，不经渲染层输入。 */
+  memoryGeneration?: string;
   capabilities: string[];
 }
 
@@ -71,6 +74,7 @@ export function memberPatch(id: string, fields: Partial<Record<MemberField, stri
   return patch;
 }
 
+/** Team-profile IDs keep their baseline contract; memory paths apply the stricter identity validator. */
 function isMemberId(id: string): boolean {
   return id !== "" && !id.includes(".") && !/\s/u.test(id);
 }
@@ -86,6 +90,18 @@ function parseKey(key: string): { id: string; field: string } | null {
   const dot = rest.lastIndexOf(".");
   if (dot <= 0) return null;
   return { id: rest.slice(0, dot), field: rest.slice(dot + 1) };
+}
+
+/** Includes removed and rejected profiles so old private memory cannot be inherited by an alias. */
+export function memberIdsInRecords(records: readonly MemberPatchRecord[]): string[] {
+  const ids = new Set<string>();
+  for (const record of records) {
+    for (const key of Object.keys(record.patch)) {
+      const parsed = parseKey(key);
+      if (parsed !== null) ids.add(parsed.id);
+    }
+  }
+  return [...ids];
 }
 
 /**
@@ -125,6 +141,10 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       }
       if (field === "memoryScope" && !(MEMBER_MEMORY_SCOPES as readonly string[]).includes(raw)) {
         group.errors.push(`memoryScope 只收 ${MEMBER_MEMORY_SCOPES.join(" / ")}，实测 ${JSON.stringify(raw)}`);
+        continue;
+      }
+      if (field === "memoryGeneration" && !isValidMemoryGeneration(raw)) {
+        group.errors.push(`memoryGeneration 只收 legacy 或 UUID-v4，实测 ${JSON.stringify(raw)}`);
         continue;
       }
       if (field === "removed" && raw !== "0" && raw !== "1") {
@@ -185,6 +205,7 @@ export function projectMembers(records: readonly MemberPatchRecord[], teamTier: 
       role: p.role,
       tier: tier.mode,
       memoryScope: p.memoryScope ?? "team",
+      ...(p.memoryGeneration === undefined ? {} : { memoryGeneration: p.memoryGeneration }),
       capabilities: p.capabilities ?? [],
       ...(p.model === undefined ? {} : { model: p.model }),
       ...(p.thinking === undefined ? {} : { thinking: p.thinking }),

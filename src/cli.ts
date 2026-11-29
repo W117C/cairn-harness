@@ -101,6 +101,9 @@ import {
   readSessionView,
   mergeAssistantDeltas,
   replay,
+  replayForAuthorization,
+  sessionMetaPatch,
+  validateEventsStrict,
   type AgentEvent,
   type AssistantDeltaEvent,
   type ClarifyAnswerMap,
@@ -111,6 +114,7 @@ import {
   type VerifyDeclaration,
 } from "./events";
 import { validateVerifyDeclaration } from "./agent/verify-plan";
+import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "./agent/memory/principal";
 import { GATE_VERDICTS, PERMISSION_MODES, type PermissionMode } from "./permissions";
 
 /** 权限层的负向结果：门直接拦（未执行）、被问过但没批成、无人值守拒。 */
@@ -1725,13 +1729,23 @@ async function main(): Promise<number> {
   // 否则 goal_set 会在锁外先落（实测：会话被占用时仍写 goal_set，然后才报运行失败），
   // 收束旁路同样会插进别人的转录。
   let cliLock: SessionRunLock | null = null;
+  let cliMemoryPrincipal: MemoryPrincipal | undefined;
   try {
     // 续跑一条已存在的会话前先验日志：非尾部坏行会让事件 id 与 1-based 行号错位。
     // 此前这种日志要等到 tool 已经写盘、收束读数时才炸——副作用落了盘，转录却接不上。
     // 坏行只许在尾部（replay 对尾部坏行本就降级容错）；验不过就不开始这一轮。
     if (opts.wireSession && existsSync(opts.logPath)) {
       try {
-        await replay(opts.logPath);
+        const snapshot = await replayForAuthorization(opts.logPath);
+        // CLI 没有成员身份权威：有效前缀仍按授权边界严校；对象形坏尾可能是被截断的归属控制记录，
+        // 身份未定时不得推断匿名。纯非 JSON 坏尾继续沿用 replay 的既有容错。
+        validateEventsStrict(snapshot.events);
+        if (snapshot.unresolvedTail) throw new Error("日志尾部包含无法解析的事件记录");
+        if (sessionMetaPatch(snapshot.events).member === undefined) {
+          cliMemoryPrincipal = anonymousMemoryPrincipal("session");
+        } else {
+          throw new MemoryIdentityError("invalid_principal");
+        }
       } catch (error) {
         process.stderr.write(paint(RED, `[cairn] 无法续跑这条会话：${error instanceof Error ? error.message : String(error)}\n`));
         return EXIT_FAILED;
@@ -1778,6 +1792,7 @@ async function main(): Promise<number> {
       {
         workspace: opts.workspace,
         logPath: opts.logPath,
+        ...(cliMemoryPrincipal !== undefined ? { memoryPrincipal: cliMemoryPrincipal } : {}),
         ...(opts.wireSession ? { sessionId: opts.sessionId } : {}),
         // **这里刻意不传 onEvent**。`handleAgentRun` 的事件有两个出口（agent-runner.ts:1808-1814）：
         // 每轮的 `over.onEvent`，与全局的 `hooks.onEvent`（`setAppHooks` 那一个）。它们本该是两个

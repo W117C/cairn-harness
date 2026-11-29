@@ -1,0 +1,56 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/merge-review-restart-cancel.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 758[2mms[22m[39m
+   [31m❯[39m 评审重启与取消树（B3/B7 同族） [2m(4)[22m
+     [32m✓[39m 评审重启也过美元闸：已花接近上限时拒绝重新派活[32m 192[2mms[22m[39m
+[31m     [31m×[31m 评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留[39m[32m 183[2mms[22m[39m
+[31m     [31m×[31m 终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留[39m[32m 207[2mms[22m[39m
+     [32m✓[39m 主会话取消后评审重启被拒（fail-closed），不造脱离取消树的 worker[32m 175[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/merge-review-restart-cancel.test.ts[2m > [22m评审重启与取消树（B3/B7 同族）[2m > [22m评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留
+[31m[1mAssertionError[22m: expected 1.25 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1.25[39m
+
+[36m [2m❯[22m tests/merge-review-restart-cancel.test.ts:[2m128:39[22m[39m
+    [90m126|[39m     expect(orch.budgetCommittedUsd()).toBe(0);
+    [90m127|[39m     await expect(orch.injectComment(id, "a.ts", 1, "再改一行")).rejects.to…
+    [90m128|[39m     expect(orch.budgetCommittedUsd()).toBe(0);
+    [90m   |[39m                                       [31m^[39m
+    [90m129|[39m   }, 60_000);
+    [90m130|[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/merge-review-restart-cancel.test.ts[2m > [22m评审重启与取消树（B3/B7 同族）[2m > [22m终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留
+[31m[1mAssertionError[22m: expected true to be false // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+[36m [2m❯[22m tests/merge-review-restart-cancel.test.ts:[2m148:26[22m[39m
+    [90m146|[39m       await vi.waitFor(() => expect(events.some((e) => e.type === "age…
+    [90m147|[39m       const r = await orch.injectComment(id, "a.ts", 1, "收尾中评论");
+    [90m148|[39m       expect(r.injected).toBe(false);
+    [90m   |[39m                          [31m^[39m
+    [90m149|[39m       expect(r.error).toContain("收尾");
+    [90m150|[39m       expect(orch.budgetCommittedUsd()).toBe(0);
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 12:45:13
+[2m   Duration [22m 1.07s[2m (tests 78%, transform 11%, import 11%)[22m
+

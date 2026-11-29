@@ -11,8 +11,8 @@ import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const repo = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
-it("协议（现 v80）：RunRequest.planRequired 字段与 validator 保留，主进程两路透传不变", () => {
-  expect(IPC_PROTOCOL_VERSION).toBe(82);
+it("协议（现 v83）：RunRequest.planRequired 字段与 validator 保留，主进程两路连同记忆身份透传", () => {
+  expect(IPC_PROTOCOL_VERSION).toBe(83);
   const protocol = repo("../../../src/main/ipc-protocol.ts");
   expect(protocol).toContain("planRequired?: boolean;");
   const validator = repo("../../../src/main/run-request.ts");
@@ -20,8 +20,13 @@ it("协议（现 v80）：RunRequest.planRequired 字段与 validator 保留，�
   expect(validator).toContain('typeof value.planRequired !== "boolean"');
   expect(validator).toContain("planRequired: value.planRequired as boolean");
   const host = repo("../src/main/kernel-host.ts");
-  expect(host).toContain("handleAgentRun(req, req.planRequired !== undefined ? { planRequired: req.planRequired } : {})");
-  expect(host).toContain("...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),");
+  expect(host).toContain(`return await handleAgentRun(req, {
+            memoryPrincipal: anonymousMemoryPrincipal("session"), memoryAuthority,
+            ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),`);
+  expect(host).toContain(`const res = await handleAgentRun(req, {
+          sessionId, logPath, workspace: runWs, signal: controller.signal, steering,
+          memoryPrincipal, memoryAuthority,
+          ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),`);
 });
 
 it("renderer 不再有用户武装面：Composer 开关、设置默认值、按轮 override 全部撤下", () => {

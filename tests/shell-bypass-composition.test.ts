@@ -245,15 +245,20 @@ describe("shell_ro：静态只读闸与权限层的合取", () => {
   });
 });
 
-/* ---------------- ⑨ 选项的 token 边界（09-22 已裁：修过覆盖那一侧） ----------------
-   根因同 ⑤：规则匹配是**整串前缀**（`form.startsWith(pattern)`），于是一头宽一头窄——
-   `-f` / `--f`（同一件被禁的事）漏判，而 `--force-with-lease`（**更安全**的那个）被过覆盖。
-   裁决取「先修过覆盖 + 卡面点名规则」：命中处右邻必须是行尾或空白，纯机械、不建按二进制的别名表；
-   `-f` 那一侧继续留作已知边界（要它得建别名表，另账）。worker 侧不受影响（push 本就非只读）。 */
-describe("⑨ deny 的 token 边界：过覆盖那一侧已修，漏判那一侧另账", () => {
-  it("过覆盖侧已修：`git push --force-with-lease` 不再被这条 deny 命中", () => {
+/* ---------------- ⑨ 选项的 token 边界与 git 强推别名 ----------------
+   `-f` / `--f` 与 `--force` 是同一个破坏性操作，规则层必须归一后命中；
+   `--force-with-lease` 是更安全的负控，不能被顺带禁掉。worker 侧不受影响（push 本就非只读）。 */
+describe("⑨ deny 的 token 边界与 git 强推别名", () => {
+  it("过覆盖侧保持：`git push --force-with-lease` 不再被这条 deny 命中", () => {
     for (const cmd of FLAG_BOUNDARY_OVERHIT) {
       expect(judgeChain(RULES, "run_shell", cmd).verdict, cmd).not.toBe("deny");
+    }
+  });
+
+  it("漏判侧已修：`git push -f` / `--f` 在规则层与组合层都按强推 deny", () => {
+    for (const cmd of FLAG_UNDERHIT) {
+      expect(judgeChain(RULES, "run_shell", cmd).verdict, cmd).toBe("deny");
+      expect(at(evaluate("run_shell", { command: cmd }, session())), cmd).toBe("deny@L1-deny");
     }
   });
 
@@ -291,10 +296,6 @@ describe("⑨ deny 的 token 边界：过覆盖那一侧已修，漏判那一侧
     );
     expect(judgeChain(rules, "run_shell", "git status").verdict).toBe("allow");
     expect(judgeChain(rules, "run_shell", "git status-bar").verdict).toBe("miss");
-  });
-
-  it("漏判侧仍留账：`git push -f` / `--f` 今天不进 L1-deny（要收它得建别名表，另裁）", () => {
-    for (const cmd of FLAG_UNDERHIT) expect(judgeChain(RULES, "run_shell", cmd).verdict, cmd).toBe("miss");
   });
 
   it("worker 侧不受本裁影响：push 根本不是只读子命令，两侧都拦", () => {

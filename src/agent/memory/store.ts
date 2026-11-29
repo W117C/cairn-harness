@@ -9,6 +9,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
+import { isValidMemberId, memberMemoryDir } from "./scope";
 import type { MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
@@ -69,6 +70,46 @@ export async function projectMemoryWriteDir(workspace: string, topic?: string): 
   return dir;
 }
 
+/** Resolve a member write directory without allowing traversal or symlink redirection. */
+export async function memberMemoryWriteDir(memoryHome: string, memberId: string, memoryGeneration: string): Promise<string> {
+  const root = await realpath(memoryHome).catch(() => resolve(memoryHome));
+  const expected = resolve(memberMemoryDir(root, memberId, memoryGeneration));
+  const rel = relative(join(root, "members", memberId), expected);
+  if (isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep)) {
+    throw new MemoryError("call_failed", "成员记忆目录越界");
+  }
+  let deepest: string;
+  try {
+    deepest = await resolveDeepest(expected, "memory");
+  } catch {
+    throw new MemoryError("call_failed", "成员记忆不能通过符号链接访问");
+  }
+  if (deepest !== expected) {
+    throw new MemoryError("call_failed", "成员记忆不能通过符号链接访问");
+  }
+  return expected;
+}
+
+export interface MemoryIOOptions {
+  guard?: () => Promise<void>;
+  noFollow?: boolean;
+  onCorrupt?: (reason: string) => void;
+  // Node exposes no openat-style directory-handle-relative IO. These guards detect static
+  // ancestor symlinks and revalidate around Cairn's own lifecycle lock; preventing a concurrent
+  // hostile process from swapping an ancestor still requires a trusted local filesystem.
+}
+
+/** Revalidate the canonical member directory at every read/write boundary. */
+export function memberMemoryGuard(memoryHome: string, memberId: string, memoryGeneration: string): () => Promise<void> {
+  return async () => {
+    try {
+      await memberMemoryWriteDir(memoryHome, memberId, memoryGeneration);
+    } catch {
+      throw new MemoryContainmentError();
+    }
+  };
+}
+
 /** 根三文件路径（kind → 文件名映射 §8.1.4；仅项目层——全局层只有 memory）。 */
 export function rootFilePath(workspace: string, kind: keyof typeof ROOT_FILES): string {
   return projectAgentPath(workspace, ROOT_FILES[kind]);
@@ -86,6 +127,33 @@ export class MemoryError extends Error {
   constructor(code: MemoryErrorCode, message: string) {
     super(message);
     this.code = code;
+  }
+}
+
+export class MemoryContainmentError extends MemoryError {
+  constructor() {
+    super("call_failed", "成员私有记忆不可访问（路径、权限或文件形态不安全）");
+    this.name = "MemoryContainmentError";
+  }
+}
+
+/** Existing directory names reserve the case-insensitive member namespace even without a roster. */
+export async function memberStorageIds(memoryHome: string): Promise<string[]> {
+  const root = await realpath(memoryHome).catch(() => resolve(memoryHome));
+  try {
+    return (await readdir(join(root, "members"))).filter(isValidMemberId);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw new MemoryContainmentError();
+  }
+}
+
+async function withMemberIo<T>(opts: MemoryIOOptions, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (opts.noFollow === true && !(err instanceof MemoryError)) throw new MemoryContainmentError();
+    throw err;
   }
 }
 
@@ -186,8 +254,8 @@ export function parseIndex(raw: string): IndexEntry[] {
   return out;
 }
 
-async function readIndex(dir: string): Promise<string> {
-  return (await readOrNull(join(dir, MEMORY_INDEX))) ?? "";
+async function readIndex(dir: string, opts: MemoryIOOptions = {}): Promise<string> {
+  return (await readOrNull(join(dir, MEMORY_INDEX), opts)) ?? "";
 }
 
 // ---- 外部引用审批状态（§8.1.8 第 3 条：@path 工作区外 → 首次批准，拒绝则停用）----
@@ -284,13 +352,38 @@ export function memoryReadCacheStats(): { hits: number; misses: number } {
   return { ...readCacheStats };
 }
 
-async function readOrNull(path: string): Promise<string | null> {
+async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<string | null> {
   try {
+    await opts.guard?.();
+    if (opts.noFollow === true) {
+      const fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const st = await fh.stat();
+        if (!st.isFile()) throw new MemoryContainmentError();
+        await opts.guard?.();
+        const hit = READ_CACHE.get(path);
+        if (hit !== undefined && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+          readCacheStats.hits += 1;
+          READ_CACHE.delete(path);
+          READ_CACHE.set(path, hit);
+          return hit.text;
+        }
+        const text = await fh.readFile("utf8");
+        readCacheStats.misses += 1;
+        if (READ_CACHE.size >= READ_CACHE_MAX) {
+          const oldest = READ_CACHE.keys().next().value;
+          if (oldest !== undefined) READ_CACHE.delete(oldest);
+        }
+        READ_CACHE.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
+        return text;
+      } finally {
+        await fh.close();
+      }
+    }
     const st = await stat(path);
     const hit = READ_CACHE.get(path);
     if (hit !== undefined && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
       readCacheStats.hits += 1;
-      // LRU 触碰：删了重插让 Map 插入序保持访问序
       READ_CACHE.delete(path);
       READ_CACHE.set(path, hit);
       return hit.text;
@@ -303,9 +396,10 @@ async function readOrNull(path: string): Promise<string | null> {
     }
     READ_CACHE.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
     return text;
-  } catch {
-    // 读失败（ENOENT 等）= 无文件：缓存里若还留着旧条目一并逐出（文件被删场景）。
+  } catch (err) {
     READ_CACHE.delete(path);
+    if (err instanceof MemoryContainmentError) throw err;
+    if (opts.noFollow === true && (err as NodeJS.ErrnoException)?.code !== "ENOENT") throw new MemoryContainmentError();
     return null;
   }
 }
@@ -367,18 +461,19 @@ export async function writeTopic(
   type: MemoryType,
   body: string,
   nowISO: string,
+  opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(dir, async () => {
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
     const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
+    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
-    await writeFileAtomic(join(dir, topic + ".md"), doc);
-    await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    await writeFileAtomic(join(dir, topic + ".md"), doc, { guard: opts.guard });
+    await writeFileAtomic(join(dir, MEMORY_INDEX), projected, { guard: opts.guard });
     return { bytes: Buffer.byteLength(doc, "utf8") };
-  });
+  }));
 }
 
 /** 追加一节到 topic（读-改-写**全程在锁里**）。
@@ -398,20 +493,21 @@ export async function appendTopic(
   type: MemoryType,
   text: string,
   nowISO: string,
+  opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(dir, async () => {
-    const prev = await readTopicBody(dir, topic);
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+    const prev = await readTopicBody(dir, topic, opts);
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
     const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
+    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
-    await writeFileAtomic(join(dir, topic + ".md"), doc);
-    await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    await writeFileAtomic(join(dir, topic + ".md"), doc, { guard: opts.guard });
+    await writeFileAtomic(join(dir, MEMORY_INDEX), projected, { guard: opts.guard });
     return { bytes: Buffer.byteLength(doc, "utf8") };
-  });
+  }));
 }
 
 /** 根三文件的**比较-替换**（CAS）：`expected` 必须逐字等于当前内容才改写。
@@ -448,25 +544,26 @@ export async function replaceTopicIfMatches(
   expected: string,
   body: string,
   nowISO: string,
+  opts: MemoryIOOptions = {},
 ): Promise<{ matched: boolean; current: string | null }> {
   validateTopic(topic);
-  return await serializeOn(dir, async () => {
-    const current = await readTopicBody(dir, topic);
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+    const current = await readTopicBody(dir, topic, opts);
     if (current === null || current !== expected) return { matched: false, current };
     const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
+    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
-    await writeFileAtomic(join(dir, topic + ".md"), doc);
-    await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    await writeFileAtomic(join(dir, topic + ".md"), doc, { guard: opts.guard });
+    await writeFileAtomic(join(dir, MEMORY_INDEX), projected, { guard: opts.guard });
     return { matched: true, current };
-  });
+  }));
 }
 
 /** 读 topic 正文（不含 frontmatter）。 */
-export async function readTopicBody(dir: string, topic: string): Promise<string | null> {
-  const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"));
+export async function readTopicBody(dir: string, topic: string, opts: MemoryIOOptions = {}): Promise<string | null> {
+  const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"), opts);
   if (raw === null) return null;
   return parseTopicDoc(raw).body;
 }
@@ -479,17 +576,24 @@ export interface TopicEntry {
   bytes: number;
 }
 
-export async function listTopics(dir: string): Promise<TopicEntry[]> {
+export async function listTopics(dir: string, opts: MemoryIOOptions = {}): Promise<TopicEntry[]> {
   let names: string[];
   try {
-    names = await readdir(dir);
-  } catch {
+    await opts.guard?.();
+    names = opts.noFollow === true
+      ? (await readdir(dir, { withFileTypes: true })).map((entry) => {
+          if (entry.name.endsWith(".md") && entry.isSymbolicLink()) throw new MemoryContainmentError();
+          return entry.name;
+        }).filter((name) => name.endsWith(".md") && name !== MEMORY_INDEX)
+      : await readdir(dir);
+  } catch (err) {
+    if (err instanceof MemoryContainmentError) throw err;
     return [];
   }
   const out: TopicEntry[] = [];
   for (const name of names) {
     if (!name.endsWith(".md") || name === MEMORY_INDEX) continue;
-    const raw = await readOrNull(join(dir, name));
+    const raw = await readOrNull(join(dir, name), opts);
     if (raw === null) continue;
     const { meta } = parseTopicDoc(raw);
     out.push({
@@ -502,28 +606,28 @@ export async function listTopics(dir: string): Promise<TopicEntry[]> {
   return out.sort((a, b) => a.topic.localeCompare(b.topic));
 }
 
-export async function readTextOrNull(path: string): Promise<string | null> {
-  return readOrNull(path);
+export async function readTextOrNull(path: string, opts: MemoryIOOptions = {}): Promise<string | null> {
+  return readOrNull(path, opts);
 }
 
 /** 删除 topic（用户经记忆面板的专属删除权；模型无删除操作）。返回是否确有文件被删。 */
-export async function deleteTopic(dir: string, topic: string): Promise<boolean> {
+export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOptions = {}): Promise<boolean> {
   validateTopic(topic);
   const path = join(dir, topic + ".md");
   // 审查 S2-11：必须与 writeTopic 同锁（dir 键）串行，索引走 tmp+rename。旧实现不在锁内
   // 且直写：并发 writeTopic 刚 rename 的新索引会被这里的旧全文覆盖（topic 文件在、
   // MEMORY.md 行丢 = 注入器与面板看不见），直写还可能被读到半截索引。
-  return await serializeOn(dir, async () => {
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
     try {
       await unlink(path);
     } catch {
       return false;
     }
-    const cur = await readIndex(dir);
+    const cur = await readIndex(dir, opts);
     const kept = cur.split("\n").filter((l) => l.trim().length > 0 && !l.startsWith("- " + topic + " ·"));
-    await writeFileAtomic(join(dir, MEMORY_INDEX), kept.length > 0 ? kept.join("\n") + "\n" : "");
+    await writeFileAtomic(join(dir, MEMORY_INDEX), kept.length > 0 ? kept.join("\n") + "\n" : "", { guard: opts.guard });
     return true;
-  });
+  }));
 }
 
 // ---- M7 强度账本（memory-stats.json；算术在 strength.ts，这里只有布局与 IO）----
@@ -542,13 +646,10 @@ export interface MemoryStatsFile {
 export async function readStats(
   dir: string,
   onCorrupt: (reason: string) => void = (reason) => console.warn("[memory] " + reason),
+  opts: MemoryIOOptions = {},
 ): Promise<Record<string, MemoryStat>> {
-  let raw: string | null;
-  try {
-    raw = await readFile(join(dir, MEMORY_STATS_FILE), "utf8");
-  } catch {
-    return {}; // 首启无账：正常静默
-  }
+  const raw = await readTextOrNull(join(dir, MEMORY_STATS_FILE), opts);
+  if (raw === null) return {}; // 首启无账：正常静默
   try {
     const parsed = JSON.parse(raw) as Partial<MemoryStatsFile>;
     if (parsed === null || typeof parsed !== "object" || parsed.version !== 1 || typeof parsed.entries !== "object" || parsed.entries === null || Array.isArray(parsed.entries)) {
@@ -568,11 +669,11 @@ export async function readStats(
 }
 
 /** 落账（与 writeTopic 同一把 dir 锁 + 原子替换；schema 恒 version 1）。 */
-export async function writeStats(dir: string, entries: Record<string, MemoryStat>): Promise<void> {
-  return await serializeOn(dir, async () => {
+export async function writeStats(dir: string, entries: Record<string, MemoryStat>, opts: MemoryIOOptions = {}): Promise<void> {
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
     const file: MemoryStatsFile = { version: 1, entries };
-    await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2));
-  });
+    await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2), { guard: opts.guard });
+  }));
 }
 
 /** 锁内的读-改-写（命中落账与巩固共用这一支）：整段在 dir 锁里，读到的账与写回的账之间
@@ -582,14 +683,15 @@ export async function writeStats(dir: string, entries: Record<string, MemoryStat
 export async function updateStats<T>(
   dir: string,
   mutate: (stats: Record<string, MemoryStat>) => Promise<{ value: T; next: Record<string, MemoryStat> | null }>,
+  opts: MemoryIOOptions = {},
 ): Promise<T> {
-  return await serializeOn(dir, async () => {
-    const stats = await readStats(dir);
+  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+    const stats = await readStats(dir, opts.onCorrupt, opts);
     const { value, next } = await mutate(stats);
     if (next !== null) {
       const file: MemoryStatsFile = { version: 1, entries: next };
-      await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2));
+      await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2), { guard: opts.guard });
     }
     return value;
-  });
+  }));
 }

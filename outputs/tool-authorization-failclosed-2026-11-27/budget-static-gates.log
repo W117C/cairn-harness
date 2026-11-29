@@ -1,0 +1,145 @@
+=== scripts/cost-per-progress-check.ts ===
+  ✅ CP1-分子只取与分母同的一面 — 主面 3300（期望 3300）、worker 12900（期望 12900，且必须原样出现在 excludedWorkerTokens 里）｜比值=3300
+  ✅ CP2-比值里不许混进 worker 开销 — tokensPerBoundary=3300（期望 3300 = 主面/边界数）；若把 worker 算进来会是 16200——那才是本门要挡的那个错
+  ✅ CP3-零前进是不可测不是 0 也不是 Infinity — measurable=false reason=no-progress-boundary 比值=null｜死跑成本=68535（应等于主面总额 68535）
+  ✅ CP4-均值只从可测样本取且点名跳过 — 均值=22979（期望 22979）用了 4 条、跳过 2 条[real-red-verify-stagnation:no-progress-boundary,synth-no-usage:no-usage]｜成功跑 4 条：带 verified 边界 4 条、取不到边界的 0 条｜失败跑里 1 条零前进（它们的整笔主面开销就是"死跑成本"，可点名）
+[cost-per-progress-check] 4/4 通过
+=== scripts/event-semantics-check.ts ===
+[event-semantics-check] 目录 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/adr0005-event-semantics-J3mgYl
+  ✅ KNOWN_TYPES 登记了 session_rewind
+  ✅ KNOWN_TYPES 登记了 session_meta_update
+  ✅ session_rewind 恰好落进 1 个脱敏桶（实得 1）
+  ✅ session_meta_update 恰好落进 1 个脱敏桶（实得 1）
+  ✅ 回退把有效历史截断到 to_event_id（含）
+  ✅ 回退标记不在有效历史里
+  ✅ 被回退掉的后续事件全部丢弃
+  ✅ 元数据补丁累积进补丁表（后写的键覆盖先写的）
+  ✅ 元数据补丁不进消息历史
+  ✅ 空补丁 = 什么都没改
+  ✅ 回退越过末尾 → 抛
+  ✅ 回退指向 0 → 抛
+  ✅ 回退指向非整数 → 抛
+  ✅ 旧日志经 replay() 逐字不变
+  ✅ 带控制记录的日志经 replay() 原样返回（replay 不解释控制记录）
+  ✅ 控制记录占自己的行（id = 1-based 行号不变）
+  ✅ projection.ts 不含 Date.now（纯函数）
+  ✅ projection.ts 不含 new Date（纯函数）
+  ✅ projection.ts 不含 Math.random（纯函数）
+  ✅ projection.ts 不含 await（纯函数）
+  ✅ 投影是纯函数（同输入同输出、不改入参）
+[event-semantics-check] 全部断言通过
+=== scripts/session-semantics-check.ts ===
+[session-semantics-check] 目录 /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/adr0005-session-semantics-UAr505
+  ✅ 游标往返无损（会话 id + 位置 + 种类）
+  ✅ 游标不透明（载荷里不出现明文会话 id 与位置）
+  ✅ 手改过的游标 → malformed（校验和不符）
+  ✅ 解不开的游标 → malformed
+  ✅ 版本不对的游标 → malformed
+  ✅ 种类不支持的游标 → unsupported-kind
+  ✅ 会话不匹配 → session-mismatch
+  ✅ 位置越界 → out-of-range
+  ✅ 坏游标抛错，不回落成别的位置
+  ✅ 游标 → 分叉点 = lastIncluded（游标位置，含）
+  ✅ 重放范围含指针那条
+  ✅ 分叉点：会话不匹配 → 抛
+  ✅ 分叉点：位置越界 → 抛
+  ✅ 指针分叉：子会话 raw 文件只有一行（不复制父事件）
+  ✅ 子首行保存规范父路径、含边界与父会话身份
+  ✅ 解析器合成父前缀 + 子事件（包含边界、不包含父后缀）
+  ✅ 分叉与子会话追加后，父文件 sha256 保持不变
+  ✅ raw replay 仍逐行返回各自物理文件，不偷偷展开父历史
+  ✅ 边界 0：父存在，但不继承任何消息
+  ✅ 嵌套分叉边界取父 raw 第 1 行，而不是展开后第 1 项
+  ✅ 已收尾工具调用可继承，父在飞调用不继承（worker 同 id 不能替主流收尾）；子在飞调用保留
+  ✅ 父澄清、方案、审批的未收尾请求不继承
+  ✅ 创建分叉：边界越界 → 拒绝
+  ✅ 创建分叉：负数边界 → 拒绝
+  ✅ 创建分叉：非整数边界 → 拒绝
+  ✅ 非法分叉不留下子会话文件
+  ✅ 读取分叉：父边界越界 → 抛，不回落
+  ✅ 读取分叉：父缺失即抛，边界 0 也不掩盖坏血缘
+  ✅ 读取分叉：父链自环 → 抛
+  ✅ 读取分叉：多会话父链成环 → 抛
+  ✅ 可信根校验覆盖父链，不能借分叉读允许目录外的日志
+  ✅ submit：重复的在飞提交返回同一 promise
+  ✅ submit：并发重放只执行一次工作
+  ✅ submit：完成后重放返回既有结果，不重做副作用
+  ✅ submit：同步错误原样返回
+  ✅ submit：失败也粘滞，重放重抛同一错误且不重跑
+  ✅ submit：异步拒绝也保留终态，不重跑
+  ✅ claimOnce：在飞提交共享同一 promise
+  ✅ claimOnce：成功完成后允许下一次执行
+  ✅ claimOnce：失败前的并发重放也共享同一 promise
+  ✅ claimOnce：失败不粘滞，之后可以重试
+  ✅ requestId 按会话分域，同名工具调用不串会话
+  ✅ requestId 元组编码无分隔符碰撞
+[session-semantics-check] 全部断言通过（43 项）
+=== scripts/routing-check.ts ===
+[routing-check] A 编排器接入（routing_decision / pin / 老路径零行为 / respawn 按 pin）
+  ✅ A1a routing 路径 spawn 受理
+  ✅ A1b 每次 spawn 恰有一条 routing_decision（1）
+  ✅ A1c routing_decision.agent_id 与 agent_spawned 匹配
+  ✅ A2a pin spawn 受理
+  ✅ A2 pin → reason=pinned 且 picked 等于 pin 值
+  ✅ A2b agent_spawned.model 填选中的 model id
+  ✅ A2c 候选面 = 全档位表（可审计）
+  ✅ A3a 老路径 spawn 受理（modelFor 剧本）
+  ✅ A3 老路径零 routing_decision 事件（零行为）
+  ✅ A4a respawn 受理
+  ✅ A4 respawn 重派落 routing_decision 且 picked === respawn.model（reason=pinned）
+  ✅ A5a 路由路径无凭据 → 当场拒绝（不再造必败 worker）：spawn_agent: 路由路径需要 CAIRN_API_KEY 凭据（无注入模型且无凭据；fail-closed 不造必败 worker）
+  ✅ A5b 拒绝原因可读（凭据缺失，非模型报错）
+  ✅ A5c 拒绝路径零 routing_decision 孤儿事件（决策事件与 spawn 一对一）
+[routing-check] B bandit 在线学习（收敛 / 反向验证 / 确定性 / settings 开关）
+  ✅ B1 明卷：代价折算后 200 轮便宜档被选比例 > 0.8
+  ✅ B2 反向验证：奖励取反 → 收敛到强档（证明 B1 非恒真）
+  ✅ B4 确定性：同 seed 两次跑选择轨迹逐字段一致
+  ✅ B4b 同 seed 两次跑计数一致
+  ✅ B3a 缺省 routingBandit=false（零行为）
+  ✅ B3b set({routingBandit:true}) 持久化成功（白名单未吞 routingBandit）
+  ✅ B3c 非布尔 routingBandit 回退默认 false
+  ✅ B3d1 关档（不传 bandit）两次决策逐字一致（确定性）picked=glm-flash
+  ✅ B3d2 开档走 bandit 分支（reason=bandit，非档位表）
+  ✅ B3d3 开档决策与关档可区分（判据有判别力）on=glm-strong off=glm-flash
+[routing-check] C 级联升级（恰好升级一次 / maxRungs 有界 / 无 verify fail-closed）
+  ✅ C1 便宜档必挂 → 恰好升级一次且最终成功
+  ✅ C1b 每次升级落 cascade-upgrade 决策（from=cheap）
+  ✅ C1c 便宜档只执行一次（升级即换档，不重跑）
+  ✅ C2 maxRungs=1 → 只升一级即停（不无限爬升到 strong）
+  ✅ C3 无 verify 配置 → 断言不升级
+  ✅ C3b fail-closed 显式说明落流（不静默放行）
+[routing-check] F 价格表接线（覆盖护栏 / 真钱折算 / 真钱代价 bandit 收敛 / 反向验证）
+  ✅ F1 价格表覆盖档位表全部 14 个 id（漂移护栏）
+  ✅ F2 costUsd 真钱折算（1M in + 1M out @anthropic-standard = $12，Sonnet 5 现行价 $2/$10）
+  ✅ F2b 价格表读取（2.5-Flash $0.30）
+  ✅ F2c cheap 严格最低；standard/strong 同价须两侧已标定
+  ℹ️ 官方价倒挂（非缺陷，档位语义待裁决）：openai（standard $0.400 > strong $0.360）
+  ✅ F2d 占位价与实测价可分辨（未标定 0 行：）
+  ✅ F2d2 合成表：未标定行被列出、已标定行不被列出（机制自证，不靠线上留占位）
+  ✅ F2e Anthropic 行认作实测（官方页读到过）
+  ✅ F3 真钱代价：cheap $0.2 vs strong $8 → 200 轮便宜档被选 > 0.8
+  ✅ F4 反向验证：价格对调（strong 便宜）→ 收敛强档（证明 F3 非恒真，真钱驱动）
+  ✅ F5 同 seed 两次跑计数一致（真钱代价确定性）
+[routing-check] 全部断言通过 ✅（40 ✅ / 0 ❌）
+=== scripts/desktop-boundary-check.ts ===
+desktop-boundary-check: 绿（src 无反向依赖、无 UI import）
+=== scripts/docs-check.ts ===
+  台账 sha 面：抽到 590 条候选｜非提交形而带理由豁免 5 条
+  凭证对账面：可比对 523 个读数（红 0）｜页未点名取料目录 0 个＝未检｜未点名页 0 页（帽 0，只准调低）｜点名但目录读不到 0 个＝取不到｜登记不可回查 8 条｜弱证 0 对（帽 0，只准调低）｜证人无身份行 263 对＝这一格无从判｜已登记不可回查 10 页／20 条
+  证人点名面（整本台账）：527 页点名 760 条 dated 工件（红 0）｜登记 12 条（帽，只准调低）
+  省略式点名面：7 处（帽 7，只准调低；少一处也要出声）
+  页号唯一面：1384 张页标题（另有 2537 个抬头不是页，如 h3 小节）｜重复号 106 个（登记 106，只准调低）｜新撞的 0 个红在下方｜下一个未占用页号：1340
+docs-check: 受检项全绿
+=== scripts/repo-hygiene-check.ts ===
+== 仓库体量门（取料占比 + 单文件体量，各带分母）==
+  ✅ 面① 取料占比 — outputs/ 5689 / 已跟踪 9078 = 62.7%（其余 3389）｜帽 70%
+  ✅ 面② 单文件体量 — src 单文件全部 ≤ 2600 行（最大 2423 行 / 439 支）
+  ✅ 面②-b 单文件体量 — scripts 单文件全部 ≤ 2600 行（最大 2177 行 / 188 支）
+  ✅ 面③ 提交面删除形状 — 提交面删除形状：出声 0 条（阻断 0，只报 0）｜帽：消失文件 ≤ 4、备案标记「删除备案：」
+[repo-hygiene-check] 四面全绿 ✅（帽：取料 ≤ 70%、src 单文件 ≤ 2600 行、scripts 单文件 ≤ 2600 行、一笔里从树消失的文件 ≤ 4 支；现状站住，后续逐波降帽）
+=== scripts/head-import-face.ts ===
+head-import-face（HEAD）：文件 1349 个｜import 边 8159 条｜符号缺失 0｜模块悬空 0（存量已豁免 0）
+head-import-face: ✅ import 面自洽（或在内存量已逐条带理由）
+=== scripts/evidence-typecheck-check.ts ===
+✅ evidence-typecheck：证据面危险码 0 条／帽 0 条（HEAD 口径｜在飞未入库 0 条／0 个文件（只点名，不计我的账）；登记 0 个文件；全量报错 204 条）（3645ms｜解析 204/204 条）
+   归属面取料：前缀 outputs｜未跟踪 18 支

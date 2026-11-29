@@ -1,0 +1,45 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop[39m
+
+ [31m❯[39m tests/desktop-review-batch.test.ts [2m([22m[2m8 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 4967[2mms[22m[39m
+   [32m✓[39m 改名绑定到发起时那条会话（切会话不能改错对象） [2m(2)[22m
+     [32m✓[39m 改名状态带着 id；提交时用绑定的 id，不用 activeId[32m 1[2mms[22m[39m
+     [32m✓[39m 切会话（含跨工作区同名会话）⇒ 取消改名（输入框不跨会话活着）[32m 0[2mms[22m[39m
+   [32m✓[39m 空分支删除前先搬走用户还没发出去的稿 [2m(2)[22m
+     [32m✓[39m 删除前走**既有的草稿搬家通道**（Composer 是草稿桶的唯一写手，另起一条路会被它盖回去）[32m 0[2mms[22m[39m
+     [32m✓[39m 通道本身：Composer 侧搬的是桶里的那一格（不覆盖目标已有的稿）[32m 1[2mms[22m[39m
+   [32m✓[39m 换渲染层实例后接管在跑的会话：秒表接着真值算 [2m(1)[22m
+     [32m✓[39m main 报这一轮的起点；渲染层拿它补上本机没有的起点[32m 0[2mms[22m[39m
+   [31m❯[39m 测量脚本要有预算（量过了 ≠ 没变） [2m(3)[22m
+     [32m✓[39m 性能冒烟：帧时间/启动时间各有一道帽，且**退出码看它**[32m 0[2mms[22m[39m
+     [32m✓[39m 首屏 JS 审计：给一个帽，超了 exit 非 0[32m 0[2mms[22m[39m
+[31m     [31m×[31m 原生宿主实际运行：无系统配置前提，完整验证导航、窗口归属和 PTY[39m[33m 4964[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/desktop-review-batch.test.ts[2m > [22m测量脚本要有预算（量过了 ≠ 没变）[2m > [22m原生宿主实际运行：无系统配置前提，完整验证导航、窗口归属和 PTY
+[31m[1mError[22m: Command failed: /tmp/cairn-electron-override.Hv7IzI/electron /Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop/scripts/native-host-smoke.cjs /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-native-regression-Uzrjep/checks.json
+[41971:1127/162809.507555:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162809.513929:ERROR:content/browser/network_service_instance_impl.cc:650] Network service crashed or was terminated, restarting service.
+[41971:1127/162810.280444:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162810.553965:ERROR:content/browser/network_service_instance_impl.cc:650] Network service crashed or was terminated, restarting service.
+[41971:1127/162810.827108:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162811.074716:ERROR:content/browser/network_service_instance_impl.cc:650] Network service crashed or was terminated, restarting service.
+[41971:1127/162811.323894:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162811.575317:ERROR:content/browser/network_service_instance_impl.cc:650] Network service crashed or was terminated, restarting service.
+[41971:1127/162811.837026:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162812.094990:ERROR:content/browser/network_service_instance_impl.cc:650] Network service crashed or was terminated, restarting service.
+[41971:1127/162812.358883:ERROR:content/browser/gpu/gpu_process_host.cc:1035] GPU process exited unexpectedly: exit_code=5
+[41971:1127/162812.358902:FATAL:content/browser/gpu/gpu_data_manager_impl_private.cc:417] GPU process isn't usable. Goodbye.
+[39m
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m7 passed[39m[22m[90m (8)[39m
+[2m   Start at [22m 16:28:07
+[2m   Duration [22m 5.10s[2m (tests 99%, import 1%)[22m
+
+undefined
+/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127/apps/desktop:
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command failed with exit code 1: vitest run --config vitest.config.ts '--maxWorkers=2' tests/desktop-review-batch.test.ts

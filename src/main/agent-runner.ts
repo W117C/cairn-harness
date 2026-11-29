@@ -53,7 +53,7 @@ import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } fro
 import { run_shell } from "../tools/run_shell";
 import type { AgentEvent, EventLog, GoalTurnOrigin } from "../events";
 import { frozenJudgePathSet } from "../frozen";
-import { createEventLog, redactEventForLog, replay } from "../events";
+import { createEventLog, readEventsStrict, redactEventForLog, replay, sessionMetaPatch } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
 import { GOAL_TURN_CAP_MAX, projectGoal } from "../agent/goal";
 // 收束后的三支观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
@@ -112,6 +112,13 @@ import { TOOLS, type Tool, type ToolResult } from "../tools";
 import { remember } from "../tools/remember";
 import type { ToolName } from "../tools/base";
 export { initMemoryHome } from "../agent/memory/store"; // shell 启动时注入 userData/memory
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../agent/memory/principal";
 import { runSessionEndDistill } from "../agent/memory/distill";
 import { AskGate } from "./ask-gate";
 import type { AskOutcomePayload, AskPayload, RunRequest } from "./ipc-protocol";
@@ -246,6 +253,7 @@ setSessionAssemblyDeps({
   lastLogPath: () => lastLogPath,
   onEvent: (e, logPath) => hooks.onEvent?.(e, logPath),
   sandboxState: () => sandboxState,
+  memoryAuthority: () => recoveryMemoryAuthority,
   orchestratorExtras: (sandbox, runModel, trust, over) => orchestratorExtras(sandbox, runModel, trust, over),
 });
 
@@ -287,6 +295,12 @@ const appPlanGate = new PlanGate();
 // activeOrchestrator 在 runAgent 收束后**不清空**：worker 的审批应答/取消路由须在父 turn 结束后
 // 仍可达（§4.4.3 最大前车之鉴）；跨编排器路由走 orchestratorForAgent / orchestratorForApproval。
 let activeOrchestrator: Orchestrator | null = null;
+
+/** 宿主自有的恢复身份权威。只由桌面装配器注册；请求、模型与事件面均看不到它。 */
+let recoveryMemoryAuthority: MemoryAuthority | null = null;
+export function setRecoveryMemoryAuthority(authority: MemoryAuthority | null): void {
+  recoveryMemoryAuthority = authority;
+}
 
 // P3（审查）：交互 run 取消入口——控制器挂模块面，IPC agent:run-cancel 触达；信号沿 runLoop
 // 轮界/门等待/长驻工具透传（loop.ts）。unattended run 不经此通道（其取消归超时闸/门控）。
@@ -570,6 +584,7 @@ export async function handleCompact(
           hooks.onEvent?.(hookEvent, logPath);
         },
         currentPluginRuntime()?.hooks,
+        recoveryMemoryAuthority !== null ? { memoryAuthority: recoveryMemoryAuthority } : undefined,
       );
       return { ok: res.ok, error: res.error, cardPayload: res.cardPayload };
     });
@@ -941,6 +956,10 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   modelSelection?: MainModelSelection;
   /** Canonical in-workspace references; contents are never copied into RunRequest or preload. */
   attachments?: ValidatedRunAttachment[];
+  /** 可信宿主解析的记忆主体；绝不从 RunRequest 读取，也不进入模型上下文。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
+  memoryAuthority?: MemoryAuthority;
   /** 出网工具的传输层注入点（**测试缝**，生产永不传）。
    *
    *  为什么需要它：`web_fetch` 此前在 `installAppTools` 里挂的是模块级单件
@@ -1158,6 +1177,20 @@ async function settleSessionTailWork(logPath: string): Promise<void> {
 }
 
 export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
+  // 授权主体在任何 settings/provider/工具安装/日志改写之前定形并复核。
+  // 严格读只把 ENOENT 当空历史；坏尾与合法 JSON 非事件都不能降级成 anonymous。
+  let memoryPrincipal = normalizeMemoryPrincipalForSource(opts.memoryPrincipal ?? anonymousMemoryPrincipal("session"), "session");
+  if (opts.memoryPrincipal === undefined && opts.sessionId !== undefined) {
+    const events = await readEventsStrict(opts.logPath);
+    if (sessionMetaPatch(events).member !== undefined) {
+      if (opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
+      memoryPrincipal = normalizeMemoryPrincipalForSource(await opts.memoryAuthority.resolveSession(events), "session");
+    }
+  }
+  if (memoryPrincipal.kind === "member" && opts.memoryAuthority === undefined) {
+    throw new MemoryIdentityError("invalid_principal");
+  }
+  if (opts.memoryAuthority !== undefined) await opts.memoryAuthority.assertCurrent(memoryPrincipal);
   // 能力没开的可选工具：从模型可见面摘掉说明书（见 OPTIONAL_TOOL_NAMES）。
   // 判据取**这一场 run 的真实状态**，不是 settings 里的意图：
   //  · refine_goal 只在真武装了长任务目标时才有语义（否则该工具恒 fail-closed）；
@@ -1343,6 +1376,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       emit: pipeline,
       sandbox: opts.sandbox ?? null,
       rules,
+      memoryPrincipal,
+      ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
       trustedRepo: opts.trustedRepo ?? false, // 调用方断言那一层（判卷/脚本）；问人这条路走 verifyTrust
       verifyTrust, // worker 那条 verify 路径同口径，但 worker 的键是自己的 worktree 目录 ⇒ 不继承父决议
       ...(demoModelFor ? { modelFor: demoModelFor } : {}),
@@ -1412,6 +1447,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         const ss = await rt.hooks.run("SessionStart", { event: "SessionStart", trigger: "startup" });
         hookContext = ss.additionalContext;
       } catch (err) {
+        if (err instanceof MemoryIdentityError) throw err;
         console.warn("[hooks] SessionStart 失败:", err instanceof Error ? err.message : String(err));
       }
       try {
@@ -1424,6 +1460,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         }
         if (ups.additionalContext !== "") hookContext += (hookContext === "" ? "" : "\n") + ups.additionalContext;
       } catch (err) {
+        if (err instanceof MemoryIdentityError) throw err;
         console.warn("[hooks] UserPromptSubmit 失败:", err instanceof Error ? err.message : String(err));
       }
     }
@@ -1451,7 +1488,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // legacy GLM 缺省——用户配的是别家时，钩子要么被判成"没注入"，要么把判定发给一个没在用的家。
     // 拨不出去（家没配 key / demo 通道）就留空：钩子在闸上如实拒，不拖垮这一场 run。
     if (rt !== null) {
-      const hookCall = hookModelCallFor(modelSelection);
+      const hookCall = hookModelCallFor(modelSelection, undefined,
+        opts.memoryAuthority !== undefined ? { principal: memoryPrincipal, memoryAuthority: opts.memoryAuthority } : undefined);
       if (hookCall !== null) rt.bindModelCall(hookCall);
     }
     const baseSystem = systemPromptFor(opts.mode, providerSettings.customInstructions);
@@ -1464,6 +1502,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 工具面给空：反思只出文本（runEvolution 只收正文），模型想调工具也无处调。
       requestFace: () => ({ tools: [], note: "" }),
       ephemeralUserTurn: instruction,
+      memoryPrincipal,
+      ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
     });
     // 归因用的档位名与美元闸同源（同一个 budgetPriceKeyOf，见第 145 页）；剧本通道置空＝这笔不折钱。
     mainUsageModel = mainUsageModelOf(modelSelection);
@@ -1638,6 +1678,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       ...(rt ? { resolveTool: (name: string) => resolveLivePluginTool(name, rt) } : {}),
       provider: createProvider(promptText, sessionSystem, modelSelection, {
         ...opts, emit: pipeline, solpi, promptCache: providerSettings.promptCache,
+        memoryPrincipal,
+        ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
         prediction: { enabled: true },
         // 自进化「提前压缩」（批次 A4）：上一轮读数说贵 ⇒ 自动压缩触发线从缺省 0.9 压到
         // COMPRESS_EARLY_RATIO（值唯一事实源在 evolution/advice.ts）。缺省不传 = 逐字旧行为。
@@ -1664,6 +1706,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         imageChannel,
       }),
       events: { append: pipeline },
+      memoryPrincipal,
+      ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
       // 识图的 loop 侧：只负责把 read_image 读到的图存进盒子（取走发生在 provider 组装请求时）。
       pendingImages: imageChannel,
       // 第 9 点·轮中插话的 loop 侧：只在轮界取料（缺省 undefined = 零行为，见 RunOverrides.steering）。
@@ -1749,7 +1793,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 钩子引擎同 handleCompact 一路取 `rt.hooks`：不带 = 这条演示通道上的 PreCompact 永不触发，
     // 而它恰是 compaction-check 走的那条（带下去才能被门看见）。
     if (process.env.M1D_COMPACTION_DEMO === "1") {
-      const res = await compactSessionLog(opts.logPath, pipeline, rt?.hooks);
+      const res = await compactSessionLog(opts.logPath, pipeline, rt?.hooks, {
+        principal: memoryPrincipal,
+        ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
+      });
       if (!res.ok) console.warn("[compaction] 演示通道压缩未发生:", res.error);
     }
     // M2b 演示通道：M2B_MAP_DEMO=1 时对本次事件流跑真实 buildMap + computePrune，
@@ -1823,6 +1870,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             enabled: autoMemory && opts.mode !== "read-only" && opts.unattended !== true,
             logPath: opts.logPath,
             workspace: opts.workspace,
+            memoryPrincipal,
+            ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
             // 指令走惰性构造口：distill 内部算好指令（含失败轨迹摘要）再建 provider，
             // 经 `ephemeralUserTurn` 送到**请求末尾**——既不落日志（否则下一轮当用户发言重放），
             // 又真能到达模型（真 provider 忽略传入的 messages，只认事件日志）。
@@ -1833,6 +1882,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
               ephemeralUserTurn: instruction,
+              memoryPrincipal,
+              ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
             }),
             // 脚本化通道（M0A_MOCK_DELTA 之外的暗卷路径）仍要一份 provider：它读 messages 入参，
             // 与 providerFor 二选一——`providerFor` 优先，这条只是不破坏既有脚本路径。
@@ -1842,6 +1893,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               emit: pipeline,
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
+              memoryPrincipal,
+              ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
             }),
             signal: tailAbort.signal, // 尾工专用通道：run 停止/下一场让位都经它收束（fail-closed）
             rememberTool: remember, // 未加门的工具本体：项目层免批 / 全局层合并审批即本轮权限门（见 mergedApproval）
@@ -2000,6 +2053,10 @@ export interface RunOverrides
     Omit<ImpactOptions, "impactAnalysis"> {
   workspace?: string;
   logPath?: string;
+  /** 可信宿主解析的记忆身份；绝不从 RunRequest 读取，也不进入模型上下文。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
+  memoryAuthority?: MemoryAuthority;
   /** M1e：会话模式 —— run 追加到该会话（不 rm 日志），消息落该会话 JSONL。 */
   sessionId?: string;
   onAppend?: (e: AgentEvent) => void | (() => void);
@@ -2238,6 +2295,8 @@ async function runValidatedRequest(
         ...(goalTurn ? { goalTurn } : {}),
         logPath,
         modelSelection,
+        ...(over.memoryPrincipal !== undefined ? { memoryPrincipal: over.memoryPrincipal } : {}),
+        ...(over.memoryAuthority !== undefined ? { memoryAuthority: over.memoryAuthority } : {}),
         ...(over.automationTools === false ? { automationTools: false as const } : {}),
         ...(attachmentCount > 0 ? { attachments } : {}),
         ...(sessionMode ? { sessionId } : {}),
@@ -2344,7 +2403,7 @@ export {
   compactSessionLog, resolveSafeMode, runSecurityReportHook, shouldRunSecurityReport,
 } from "./compact-and-report";
 export {
-  handleSidechatAsk, handleSidechatCreate, handleSidechatPromote, handleSidechatState,
+  handleSidechatAsk, handleSidechatCancel, handleSidechatCreate, handleSidechatPromote, handleSidechatState,
 } from "./sidechat-handlers";
 export { handleGoalSet } from "./goal-handlers";
 export {

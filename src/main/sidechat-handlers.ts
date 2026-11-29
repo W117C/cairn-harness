@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentEvent } from "../events";
 import { createMockSummarizer, type Summarizer } from "../agent/compaction";
 import { createSessionSummarizer } from "../agent/session-provider";
-import { promoteToMain, runSidechatTurn, scriptedSidechatModel, type SidechatModel } from "../agent/sidechat";
+import { promoteToMain, runSidechatTurn, scriptedSidechatModel, sidechatWriteDrain, type SidechatModel } from "../agent/sidechat";
 import { isEventRef, type EventRef } from "../events";
 import { glob } from "../tools/glob";
 import { grep } from "../tools/grep";
@@ -36,6 +36,17 @@ export interface SidechatHandlerDeps {
 }
 
 let deps: SidechatHandlerDeps | null = null;
+/** 每个 sidechat 归属根至多一轮在途回答；键含根，避免同 id 跨工作区互相取消。 */
+const activeSidechatAsks = new Map<string, AbortController>();
+/** 根解析完成前的在途登记：Stop 可比父会话/根解析先到，不能在这段窗口里漏掉。 */
+const startingSidechatAsks = new Map<string, AbortController>();
+
+function sidechatStartKey(
+  sidechatId: string,
+  over: { parentSessionId?: string; sessionsRoot?: string },
+): string {
+  return JSON.stringify([sidechatId, over.parentSessionId ?? null, over.sessionsRoot ?? null]);
+}
 /** 装配根启动时注入（可重入：判卷 `vi.resetModules` 重组时按新装配根重注）。 */
 export function setSidechatHandlerDeps(d: SidechatHandlerDeps): void {
   deps = d;
@@ -135,46 +146,108 @@ export async function handleSidechatCreate(parentSessionId: string, name?: strin
 export async function handleSidechatAsk(
   sidechatId: string,
   message: string,
-  over: { parentSessionId?: string; sessionsRoot?: string; model?: SidechatModel; summarizer?: Summarizer; onEvent?: (e: AgentEvent) => void } = {},
+  over: {
+    parentSessionId?: string;
+    sessionsRoot?: string;
+    model?: SidechatModel;
+    summarizer?: Summarizer;
+    onEvent?: (e: AgentEvent) => void;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }> {
   try {
+    const startKey = sidechatStartKey(sidechatId, over);
+    if (startingSidechatAsks.has(startKey)) return { ok: false, error: `旁路正在回答: ${sidechatId}` };
+    const controller = new AbortController();
+    startingSidechatAsks.set(startKey, controller);
+    const signal = over.signal ? AbortSignal.any([over.signal, controller.signal]) : controller.signal;
+    let key: string | undefined;
+    let dir: string | undefined;
+    try {
+      const parentId = over.parentSessionId ?? (await store().get()).currentSession ?? "";
+      // 旁路档案与父会话同根：留档、提问、清单三处必须落在同一个工作区，否则换个项目打开
+      // 面板看到的是另一个项目的旁路内容。
+      const parentRoot = parentId !== "" ? (over.sessionsRoot ?? await resolveSessionRoot(parentId)) : null;
+      if (parentId !== "" && (parentRoot === null || !(await sessionExists(parentRoot, parentId)))) {
+        return { ok: false, error: `父会话不存在: ${parentId}` };
+      }
+      signal.throwIfAborted();
+      dir = parentRoot ?? requireSessionsDir();
+      key = resolve(sidechatDir(dir, sidechatId));
+      if (activeSidechatAsks.has(key)) return { ok: false, error: `旁路正在回答: ${sidechatId}` };
+      activeSidechatAsks.set(key, controller);
+      if (startingSidechatAsks.get(startKey) === controller) startingSidechatAsks.delete(startKey);
+      signal.throwIfAborted();
+      const picked = resolveSidechatModel(over.model);
+      if (picked.error) return { ok: false, error: picked.error };
+      // 旁路的工作区必须跟**父会话**走。旧实现用 `currentWorkspace()`（= 最近一次 run 的工作区）：
+      // 在 B 打开会话却没在 B 跑过 run 时，规则库、@ 引用与投影仍读 A——一个项目的问题被另一个
+      // 项目的文件回答。父会话根已由上面解析（显式根 / 归属解析器），解析不到 = 显式失败。
+      let workspace = await D().currentWorkspace();
+      let mainLogPath = parentId !== "" ? pathOf(dir, parentId) : (D().lastLogPath() ?? "");
+      if (parentRoot !== null) {
+        const derivedWorkspace = workspaceOfSessionsRoot(parentRoot);
+        if (derivedWorkspace === null) {
+          return { ok: false, error: `父会话根不是标准 <workspace>/.agent/sessions 布局，拒绝猜测工作区: ${parentRoot}` };
+        }
+        workspace = derivedWorkspace;
+        mainLogPath = pathOf(parentRoot, parentId);
+      }
+      // 规则库读不出/解析不了 ⇒ readOnlyGateSession 抛错，这一轮显式失败（fail-closed）。
+      const face = sidechatToolTable(workspace);
+      const events = await runSidechatTurn({
+        sidechatDir: sidechatDir(dir, sidechatId),
+        mainLogPath,
+        workspace,
+        tools: face.tools,
+        atRefGate: face.atRefGate,
+        message,
+        signal,
+        ...(picked.model ? { model: picked.model } : {}),
+        ...(over.summarizer ? { summarizer: over.summarizer } : { summarizer: resolveSidechatSummarizer() }),
+        onEvent: (e) => over.onEvent?.(e),
+      });
+      return { ok: true, events };
+    } finally {
+      if (startingSidechatAsks.get(startKey) === controller) startingSidechatAsks.delete(startKey);
+      if (key !== undefined && dir !== undefined) {
+        const activeKey = key;
+        const activeDir = dir;
+        const release = (): void => {
+          if (activeSidechatAsks.get(activeKey) === controller) activeSidechatAsks.delete(activeKey);
+        };
+        const drain = signal.aborted ? sidechatWriteDrain(sidechatEventsPath(activeDir, sidechatId)) : null;
+        if (drain === null) release();
+        else void drain.finally(release);
+      }
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** 取消一条 sidechat 的在途回答；按归属根寻址，绝不跨工作区误停同 id。 */
+export async function handleSidechatCancel(
+  sidechatId: string,
+  over: { parentSessionId?: string; sessionsRoot?: string } = {},
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const startKey = sidechatStartKey(sidechatId, over);
+    const starting = startingSidechatAsks.get(startKey);
+    if (starting !== undefined) {
+      starting.abort();
+      return { ok: true };
+    }
     const parentId = over.parentSessionId ?? (await store().get()).currentSession ?? "";
-    // 旁路档案与父会话同根：留档、提问、清单三处必须落在同一个工作区，否则换个项目打开
-    // 面板看到的是另一个项目的旁路内容。
     const parentRoot = parentId !== "" ? (over.sessionsRoot ?? await resolveSessionRoot(parentId)) : null;
     if (parentId !== "" && (parentRoot === null || !(await sessionExists(parentRoot, parentId)))) {
       return { ok: false, error: `父会话不存在: ${parentId}` };
     }
     const dir = parentRoot ?? requireSessionsDir();
-    const picked = resolveSidechatModel(over.model);
-    if (picked.error) return { ok: false, error: picked.error };
-    // 旁路的工作区必须跟**父会话**走。旧实现用 `currentWorkspace()`（= 最近一次 run 的工作区）：
-    // 在 B 打开会话却没在 B 跑过 run 时，规则库、@ 引用与投影仍读 A——一个项目的问题被另一个
-    // 项目的文件回答。父会话根已由上面解析（显式根 / 归属解析器），解析不到 = 显式失败。
-    let workspace = await D().currentWorkspace();
-    let mainLogPath = parentId !== "" ? pathOf(dir, parentId) : (D().lastLogPath() ?? "");
-    if (parentRoot !== null) {
-      const derivedWorkspace = workspaceOfSessionsRoot(parentRoot);
-      if (derivedWorkspace === null) {
-        return { ok: false, error: `父会话根不是标准 <workspace>/.agent/sessions 布局，拒绝猜测工作区: ${parentRoot}` };
-      }
-      workspace = derivedWorkspace;
-      mainLogPath = pathOf(parentRoot, parentId);
-    }
-    // 规则库读不出/解析不了 ⇒ readOnlyGateSession 抛错，这一轮显式失败（fail-closed）。
-    const face = sidechatToolTable(workspace);
-    const events = await runSidechatTurn({
-      sidechatDir: sidechatDir(dir, sidechatId),
-      mainLogPath,
-      workspace,
-      tools: face.tools,
-      atRefGate: face.atRefGate,
-      message,
-      ...(picked.model ? { model: picked.model } : {}),
-      ...(over.summarizer ? { summarizer: over.summarizer } : { summarizer: resolveSidechatSummarizer() }),
-      onEvent: (e) => over.onEvent?.(e),
-    });
-    return { ok: true, events };
+    const controller = activeSidechatAsks.get(resolve(sidechatDir(dir, sidechatId)));
+    if (controller === undefined) return { ok: false, error: `旁路当前不在回答: ${sidechatId}` };
+    controller.abort();
+    return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

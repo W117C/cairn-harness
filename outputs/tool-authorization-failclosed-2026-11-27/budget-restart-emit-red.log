@@ -1,0 +1,36 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/merge-review-restart-cancel.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 849[2mms[22m[39m
+   [31m❯[39m 评审重启与取消树（B3/B7 同族） [2m(3)[22m
+     [33m[2m✓[22m[39m 评审重启也过美元闸：已花接近上限时拒绝重新派活[33m 455[2mms[22m[39m
+[31m     [31m×[31m 评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留[39m[32m 201[2mms[22m[39m
+     [32m✓[39m 主会话取消后评审重启被拒（fail-closed），不造脱离取消树的 worker[32m 192[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/merge-review-restart-cancel.test.ts[2m > [22m评审重启与取消树（B3/B7 同族）[2m > [22m评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留
+[31m[1mAssertionError[22m: expected 1.25 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1.25[39m
+
+[36m [2m❯[22m tests/merge-review-restart-cancel.test.ts:[2m127:39[22m[39m
+    [90m125|[39m     expect(orch.budgetCommittedUsd()).toBe(0);
+    [90m126|[39m     await expect(orch.injectComment(id, "a.ts", 1, "再改一行")).rejects.to…
+    [90m127|[39m     expect(orch.budgetCommittedUsd()).toBe(0);
+    [90m   |[39m                                       [31m^[39m
+    [90m128|[39m   }, 60_000);
+    [90m129|[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 12:44:20
+[2m   Duration [22m 1.55s[2m (tests 62%, transform 26%, import 12%)[22m
+

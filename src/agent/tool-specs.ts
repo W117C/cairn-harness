@@ -590,7 +590,7 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
         description: REMEMBER_DESCRIPTION,
         parameters: obj(
           {
-            scope: { type: "string", enum: ["project", "global"], description: "只认顶层参数：project=项目层 .agent/（团队共享），global=用户全局记忆" },
+            scope: { type: "string", enum: ["project", "global", "member"], description: "只认顶层参数：project=项目层 .agent/（团队共享），global=用户全局记忆，member=当前可信成员的私有记忆（匿名调用会被拒绝）" },
             kind: { type: "string", enum: ["architecture", "decision", "preference", "memory"], description: "写入目标：前三者映射项目层根三文件，memory 写记忆笔记" },
             op: { type: "string", enum: ["append", "replace"], description: "append 追加（decision/memory 缺省）、replace 整段改写（architecture/preference 缺省）" },
             type: { type: "string", enum: ["user", "feedback", "project", "reference"], description: "kind=memory 必带" },

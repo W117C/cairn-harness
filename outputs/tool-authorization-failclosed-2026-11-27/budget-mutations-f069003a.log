@@ -1,0 +1,40 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：18 条
+❌ budget-worker-priced-at-session-tier — worker 桶改按**会话那一档**计价（= 旧尺换了个位置）⇒ 便宜档 worker 被贵档顶死，上限早触发白停 ｜本机实测 1.0s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「budgetBuckets」里，而「反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+  ↳ 出口计数：函数「budgetBuckets」里有 21 条 return ⇒ 存活时先问「判卷喂到了第几支」，补一条能让那一支走到的输入（规则 329）；**别撤锚点、别改针脚**——撤掉就是把那支出口重新变回没人守
+✅ budget-unknown-main-fails-open — 主会话成本不可知时放行新 spawn ⇒ 美元闸静默失效，未知被当成免费 ｜本机实测 0.8s／2 拍
+✅ budget-worker-reservation-dropped — worker 美元预留不落账 ⇒ 并发尚未满时承诺花费读数为零，第五个 worker 也能进来 ｜本机实测 0.9s／2 拍
+✅ budget-worker-reservation-not-released — 终态/取消/回滚不释放预留 ⇒ 已结束 worker 永久占用美元预算 ｜本机实测 0.8s／2 拍
+❌ worker-finish-reservation-release-dropped — worker 终态回收不释放美元预留 ⇒ 实际花费已入账，保底份额却永久占住后续准入 ｜本机实测 0.8s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「releaseWorkerMemory」里，而「spawn 落流携带美元预留；worker 终态后承诺读数回落到实际花费」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+✅ spawn-reservation-not-logged — 内存里预留了却不写进 agent_spawned ⇒ 崩溃/重放后的 goal 窗口看不到在途承诺 ｜本机实测 1.0s／2 拍
+✅ budget-reservation-floor-always-wins — worker 实际花费超过保底预留后仍只按预留计 ⇒ 承诺成本被低估，超支 worker 还能继续进来 ｜本机实测 0.8s／2 拍
+✅ review-restart-reservation-skipped — 评审重启绕过美元预留 ⇒ 已花接近上限的 worker 仍可重新派活 ｜本机实测 1.2s／2 拍
+✅ terminal-failure-reservation-leaked — 终态合成回执失败时 finally 不释放预留 ⇒ 已结束 worker 永久占用美元预算 ｜本机实测 0.8s／2 拍
+✅ review-restart-during-finalize-allowed — 终态收尾窗口仍允许评审重启 ⇒ 旧 run 的 finally 会释放新 run 的预留与取消监听 ｜本机实测 1.1s／2 拍
+✅ review-restart-running-emit-leaks-reservation — 评审重启 running 落流失败时不释放预留 ⇒ 未启动的新一轮永久占用美元预算 ｜本机实测 1.6s／2 拍
+✅ review-restart-post-await-guard-dropped — 评论进度 emit 的 await 后不复查收尾态 ⇒ worker 在这段窗口进终态时仍会重启并丢预留 ｜本机实测 1.2s／2 拍
+✅ goal-window-booked-sum-dropped — worker 回执里已入账的表价不再累加 ⇒ 闸只看主会话那一段，派多少活都不涨钱（上限形同虚设） ｜本机实测 0.7s／2 拍
+❌ goal-window-prices-worker-at-session-tier — 把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍） ｜本机实测 0.9s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「if」里，而「反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+  ↳ 出口计数：函数「if」里有 2 条 return ⇒ 存活时先问「判卷喂到了第几支」，补一条能让那一支走到的输入（规则 329）；**别撤锚点、别改针脚**——撤掉就是把那支出口重新变回没人守
+✅ goal-active-reservation-dropped — 目标窗口不计在途 worker 的美元预留 ⇒ 已承诺成本被读成零，续跑闸晚触发 ｜本机实测 0.8s／2 拍
+✅ goal-terminal-unknown-as-free — 真实 worker 终态却缺实付时按零花费结算 ⇒ 未知成本被冒充实付为零 ｜本机实测 0.7s／2 拍
+✅ goal-real-unknown-terminal-as-free — 无预算会话的真实 worker 终态缺实付时按零花费结算 ⇒ 未知成本被冒充实付为零 ｜本机实测 0.7s／2 拍
+❌ goal-review-restart-keeps-stale-actual — 评审重启 running 不清旧实付 ⇒ 新一轮在途成本被上一轮终态读数顶替 ｜本机实测 0.7s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「if」里，而「评审重启的 running 回执重置旧实付并登记新预留」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+  ↳ 出口计数：函数「if」里有 2 条 return ⇒ 存活时先问「判卷喂到了第几支」，补一条能让那一支走到的输入（规则 329）；**别撤锚点、别改针脚**——撤掉就是把那支出口重新变回没人守
+
+4 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+  ❌ 判红 4 条，按类别分开（修法各不同，混成一句会把人指错方向）：survived 4
+  ❌ 判红·变异存活（测试仍全绿 ⇒ 该不变量没有观测者）（4 条）：budget-worker-priced-at-session-tier worker-finish-reservation-release-dropped goal-window-prices-worker-at-session-tier goal-review-restart-keeps-stale-actual
+REDKINDS=survived:4,misattributed:0,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+[mutate-verify] 本次耗时 17.7s · 跑了 18/18 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 36 次／18 条（每条次数分布 2×18）· 单次中位 第1次 0.4s／第2次 0.4s· 最贵一条 review-restart-running-emit-leaks-reservation 1.6s
+跑法单价：selector 36 拍·中位 0.41s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）

@@ -1,0 +1,57 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/session-spend-ruler.test.ts [2m([22m[2m21 tests[22m[2m | [22m[31m1 failed[39m[2m | [22m[33m20 skipped[39m[2m)[22m[32m 13[2mms[22m[39m
+   [31m❯[39m 会话美元闸按每桶真实档位计价 [2m(9)[22m
+     [2m[90m↓[39m[22m 会话档=flash、worker 档=standard：worker 一份重活就把上限花完 ⇒ 下一次 spawn 被拒
+[31m     [31m×[31m 反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦[39m[32m 12[2mms[22m[39m
+     [2m[90m↓[39m[22m 主会话那一桶与 worker 那一桶各算一次：不漏 main，也不因为拆桶而双计
+     [2m[90m↓[39m[22m spawn 落流携带美元预留；worker 终态后承诺读数回落到实际花费
+     [2m[90m↓[39m[22m worker 终态回收释放美元预留
+     [2m[90m↓[39m[22m spawn 事件落流失败 ⇒ 回滚并释放美元预留
+     [2m[90m↓[39m[22m 取消后释放预留，并把已发生的实际花费随 cancelled 终态落流
+     [2m[90m↓[39m[22m 终态合成回执落流失败也必须释放美元预留
+     [2m[90m↓[39m[22m 冻结回放的 token 不冒充实付：全脚本 ⇒ 闸读数 0 且不告警（价不可知才要出声）
+   [2m[90m↓[39m[22m BudgetCascadeBandit：worker 美元预留 [2m(6)[22m
+     [2m[90m↓[39m[22m main 价格不可知 ⇒ 新 spawn fail-closed，且只出声一次
+     [2m[90m↓[39m[22m 真实 worker 模型价格不可知 ⇒ 拒绝预留，不拿 $0 冒充免费
+     [2m[90m↓[39m[22m 冻结回放 worker 不产生真钱 ⇒ 零预留仍放行
+     [2m[90m↓[39m[22m 每个在途 worker 持有 1/4 上限的保底预留；实际花费超过后按实际计
+     [2m[90m↓[39m[22m 四个预留达到上限 ⇒ 第五个 worker 被拒
+     [2m[90m↓[39m[22m 释放预留后承诺读数立即回落
+   [2m[90m↓[39m[22m bucketsSpendUsd（每桶按自己那一档折） [2m(5)[22m
+     [2m[90m↓[39m[22m 混合档位 = 两档之和，既不是全按会话档也不是全按最贵档
+     [2m[90m↓[39m[22m 真实但价不可知的一桶：不折成 $0，token 计入 unpricedTokens，已知的部分照算
+     [2m[90m↓[39m[22m 一桶都算不出 ⇒ null（= 「这道闸不生效」），绝不返回 0 冒充实付
+     [2m[90m↓[39m[22m 冻结回放桶（realMoney:false）⇒ 既不计价也不算「算不出」：读数是真 0 且不触发告警
+     [2m[90m↓[39m[22m 已知档位 + 零用量 = 真 0（与「不可知」分开：null 只留给算不出）
+   [2m[90m↓[39m[22m bucketsSpendUsd 的标定态 [2m(1)[22m
+     [2m[90m↓[39m[22m GLM/Anthropic 已标定 ⇒ true
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/session-spend-ruler.test.ts[2m > [22m会话美元闸按每桶真实档位计价[2m > [22m反向那一半：worker 档比会话档便宜 ⇒ 尺跟着降，不再把便宜档的 token 按会话价高估到白拦
+[31m[1mAssertionError[22m: spawn_agent: [budget] 会话成本超限或不可知（估价 $0.1241，maxBudgetUsd $0.05），新 spawn 被拒: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m tests/session-spend-ruler.test.ts:[2m99:38[22m[39m
+    [90m 97|[39m     await settle(orch);
+    [90m 98|[39m     const second = await orch.spawn({ mode: "read", task: "再来一条轻活", mo…
+    [90m 99|[39m     expect(second.ok, second.output).toBe(true);
+    [90m   |[39m                                      [31m^[39m
+    [90m100|[39m     await settle(orch);
+    [90m101|[39m   });
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[33m20 skipped[39m[90m (21)[39m
+[2m   Start at [22m 13:00:37
+[2m   Duration [22m 334ms[2m (transform 57%, import 37%, tests 5%, worker 1%)[22m
+

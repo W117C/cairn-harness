@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:p
 import { frozenJudgePathSet } from "../frozen";
 import { isSensitivePath, SENSITIVE_PATH_SEGMENTS } from "../sensitive-paths";
 import type { AgentEvent, ClarifyAnswerMap, HarnessHoldReason, ImpactReportEvent } from "../events";
+import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
 
 /** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。 */
 export class ToolError extends Error {}
@@ -37,9 +38,13 @@ export interface ExternalReadGrant {
 export interface ToolContext {
   /** 工具执行的工作区（绝对路径）。 */
   workspace: string;
-  /** 运行身份（`member:<id>` 等）。缺省 = 没有身份（不是「主会话」的别名）。
-   *  记忆写入的成员作用域只认这一格——**模型参数不能指定成员**。 */
+  /** 运行归因（`member:<id>` 等）。缺省 = 没有归因（不是「主会话」的别名）。
+   *  仅作 hook/事件归因，不参与记忆授权；模型参数不能指定记忆主体。 */
   agentId?: string;
+  /** 可信宿主解析的记忆主体；记忆授权只认这一格，不从 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期权威。 */
+  memoryAuthority?: MemoryAuthority;
   /** 会话日志定位跨 worktree 保持稳定，用于隔离后台命令。 */
   sessionLogPath?: string;
   /** 仅由通过审批的沙箱启动路径设置。 */

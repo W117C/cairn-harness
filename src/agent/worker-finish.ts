@@ -34,6 +34,7 @@ export interface WorkerFinishDeps {
   dropAgentOwner: (agentId: string) => void;
   dropApprovalOwner: (id: string) => void;
   hasMergeOwner: (agentId: string) => boolean;
+  releaseWorkerReservation: (agentId: string) => void;
 }
 
 export class WorkerFinish {
@@ -89,12 +90,14 @@ export class WorkerFinish {
       w.terminalStatus = status;
       settlePendingApprovals(status);
       if (w.mode === "write") await this.wmr.cleanupWrite(w, "cancelled");
+      const cancelledSpent = spentUsdFor(w.price, w.usage);
       await this.opts.emit({
         type: "agent_status",
         agent_id: w.agentId,
         ...workerThreadFields(w),
         status: "cancelled",
         ...(reason ? { reason } : {}),
+        ...(cancelledSpent ? { spent_usd: cancelledSpent.usd, price_calibrated: cancelledSpent.calibrated } : {}),
         ts,
       } as AgentEvent);
       await this.wmr.emitSyntheticResult(w, {
@@ -267,6 +270,7 @@ export class WorkerFinish {
    *  评审重启（injectComment：write 且合并决策未决）需要 w.events 作上下文——只在不可重启态
    *  （read worker，或 write 已过合并决策点）裁剪。幂等，可多处调用。 */
   releaseWorkerMemory(w: WorkerHandle): void {
+    this.deps.releaseWorkerReservation(w.agentId);
     if (w.onRootAbort) {
       this.root.signal.removeEventListener("abort", w.onRootAbort);
       w.onRootAbort = undefined;

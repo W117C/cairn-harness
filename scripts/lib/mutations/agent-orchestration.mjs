@@ -178,7 +178,97 @@ export const MUTATIONS = [
     test: "tests/m3c.test.ts",
     desc: "「估不出价所以闸不生效」不再出声（用户设的成本底线悄悄不存在，且读日志的人也拿不到模型名）",
     apply: (s) => s.replace("      if (!this.budgetInertWarned) {", "      if (false) {"),
-    expectFail: "单价填了仍以单价为准（旧语义逐字保留）；估不出价 ⇒ 不拦但出声一次，不拿 $0 冒充实付",
+    expectFail: "单价填了仍以单价为准；估不出价 ⇒ fail-closed 拦住新 spawn，只出声一次",
+  },
+  {
+    id: "budget-unknown-main-fails-open",
+    src: "src/agent/orchestrator-budget.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "主会话成本不可知时放行新 spawn ⇒ 美元闸静默失效，未知被当成免费",
+    apply: (s) => s.replace("      return true;\n    }\n    if (!spend.calibrated", "      return false;\n    }\n    if (!spend.calibrated"),
+    expectFail: "main 价格不可知 ⇒ 新 spawn fail-closed，且只出声一次",
+  },
+  {
+    id: "budget-worker-reservation-dropped",
+    src: "src/agent/orchestrator-budget.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "worker 美元预留不落账 ⇒ 并发尚未满时承诺花费读数为零，第五个 worker 也能进来",
+    apply: (s) => s.replace("    this.workerReservations.set(agentId, {", "    if (false) this.workerReservations.set(agentId, {"),
+    expectFail: "四个预留达到上限 ⇒ 第五个 worker 被拒",
+  },
+  {
+    id: "budget-worker-reservation-not-released",
+    src: "src/agent/orchestrator-budget.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "终态/取消/回滚不释放预留 ⇒ 已结束 worker 永久占用美元预算",
+    apply: (s) => s.replace("    this.workerReservations.delete(agentId);", "    // reservation leak"),
+    expectFail: "释放预留后承诺读数立即回落",
+  },
+  {
+    id: "worker-finish-reservation-release-dropped",
+    src: "src/agent/worker-finish.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "worker 终态回收不释放美元预留 ⇒ 实际花费已入账，保底份额却永久占住后续准入",
+    apply: (s) => s.replace("    this.deps.releaseWorkerReservation(w.agentId);", "    // reservation leak"),
+    expectFail: "worker 终态回收释放美元预留",
+  },
+  {
+    id: "spawn-reservation-not-logged",
+    src: "src/agent/orchestrator.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "内存里预留了却不写进 agent_spawned ⇒ 崩溃/重放后的 goal 窗口看不到在途承诺",
+    apply: (s) => s.replace("      ...(reservation.reservedUsd > 0 ? {\n        reserved_usd: reservation.reservedUsd,\n        reserved_price_calibrated: reservation.calibrated,\n      } : {}),\n", ""),
+    expectFail: "spawn 落流携带美元预留；worker 终态后承诺读数回落到实际花费",
+  },
+  {
+    id: "budget-reservation-floor-always-wins",
+    src: "src/agent/orchestrator-budget.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "worker 实际花费超过保底预留后仍只按预留计 ⇒ 承诺成本被低估，超支 worker 还能继续进来",
+    apply: (s) => s.replace("      reservedUsd += Math.max(0, reservation.usd - spent);", "      reservedUsd += reservation.usd;"),
+    expectFail: "每个在途 worker 持有 1/4 上限的保底预留；实际花费超过后按实际计",
+  },
+  {
+    id: "review-restart-reservation-skipped",
+    src: "src/agent/worker-merge.ts",
+    test: "tests/merge-review-restart-cancel.test.ts",
+    desc: "评审重启绕过美元预留 ⇒ 已花接近上限的 worker 仍可重新派活",
+    apply: (s) => s.replace("      const reservation = this.deps.reserveWorkerForRestart(w);", "      const reservation: { ok: true; reservedUsd: number; calibrated: boolean } = { ok: true, reservedUsd: 0, calibrated: true };"),
+    expectFail: "评审重启也过美元闸：已花接近上限时拒绝重新派活",
+  },
+  {
+    id: "terminal-failure-reservation-leaked",
+    src: "src/agent/orchestrator.ts",
+    test: "tests/session-spend-ruler.test.ts",
+    desc: "终态合成回执失败时 finally 不释放预留 ⇒ 已结束 worker 永久占用美元预算",
+    apply: (s) => s.replace("      this.bcb.releaseWorker(w.agentId);\n      w.closed = true;", "      w.closed = true;"),
+    expectFail: "终态合成回执落流失败也必须释放美元预留",
+  },
+  {
+    id: "review-restart-during-finalize-allowed",
+    src: "src/agent/worker-merge.ts",
+    test: "tests/merge-review-restart-cancel.test.ts",
+    desc: "终态收尾窗口仍允许评审重启 ⇒ 旧 run 的 finally 会释放新 run 的预留与取消监听",
+    apply: (s) => s
+      .replace("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n    const content =", "    const content =")
+      .replace("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n    if (w.finished) {", "    if (w.finished) {"),
+    expectFail: "终态收尾尚未完成时拒绝评审重启，避免旧 run 清理新预留",
+  },
+  {
+    id: "review-restart-running-emit-leaks-reservation",
+    src: "src/agent/worker-merge.ts",
+    test: "tests/merge-review-restart-cancel.test.ts",
+    desc: "评审重启 running 落流失败时不释放预留 ⇒ 未启动的新一轮永久占用美元预算",
+    apply: (s) => s.replace("      } catch (err) {\n        this.deps.releaseWorkerMemory(w);", "      } catch (err) {"),
+    expectFail: "评审重启的 running 落流失败 ⇒ 释放刚登记的美元预留",
+  },
+  {
+    id: "review-restart-post-await-guard-dropped",
+    src: "src/agent/worker-merge.ts",
+    test: "tests/merge-review-restart-cancel.test.ts",
+    desc: "评论进度 emit 的 await 后不复查收尾态 ⇒ worker 在这段窗口进终态时仍会重启并丢预留",
+    apply: (s) => s.replace("    if (w.finished && !w.closed) {\n      return { ok: true, injected: false, error: \"worker 正在收尾，请稍后重试评审评论\" };\n    }\n    if (w.finished) {", "    if (w.finished) {"),
+    expectFail: "评论发送期间 worker 进入收尾 ⇒ 恢复后原子复查并拒绝重启",
   },
   {
     id: "orchestrator-prompt-cache-not-plumbed",
@@ -448,10 +538,9 @@ export const MUTATIONS = [
     src: "src/agent/orchestrator.ts",
     test: "tests/worker-hooks.test.ts",
     desc: "发了 SubagentStart 却不把 additionalContext 传进 system ⇒ 钩子跑了、模型一个字也没看到——「收下即丢」的第三种写法（前两种：字段不读、回执不接）",
-    // 2026-11-18（head-cert 抓到的存量红）：`6b927878` 给这个调用加了第 5 个实参 `w.agentId`
-    // （记忆作用域按 agent 身份推允许集），针脚还写着四参形状 ⇒ 变体搜不到原文，这一条变异变成空操作，
-    // 表上却一直是 ✅。改法只认「把 startContext 摘掉」这件事，参数表变了就跟着改形状，别改判据。
-    apply: (s) => s.replace('buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, w.agentId)', 'buildWorkerSystemMessages(w, this.opts.workspace, experienceNote, w.agentId)'),
+    // 2026-11-25：worker 身份已改为可信 principal/authority 选项，旧 `w.agentId` 针脚成为空操作。
+    // 只摘 `startContext`，保留身份选项与其余实参；安全意图（SubagentStart 注入不得丢）不变。
+    apply: (s) => s.replace('buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, {\n        principal,\n        ...(this.opts.memoryAuthority ? { authority: this.opts.memoryAuthority } : {}),\n      })', 'buildWorkerSystemMessages(w, this.opts.workspace, experienceNote, {\n        principal,\n        ...(this.opts.memoryAuthority ? { authority: this.opts.memoryAuthority } : {}),\n      })'),
     expectFail: "SubagentStart 的 additionalContext 真的进模型收到的 system 块（不是发完就丢）",
   },
   {

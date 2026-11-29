@@ -1,0 +1,24 @@
+$ node --import tsx scripts/compaction-check.ts
+[compaction-check] 判卷文件冻结校验
+  ✅ 判卷文件 sha256 = 冻结基线
+[compaction-check] 任务 5：200k 级长会话模拟（mock 摘要器明卷）
+  ✅ 长会话：压缩触发（比例条件 A）且产出 compaction 事件
+  ✅ 长会话①：摘要文本含原始目标关键词（不是把原文塞回去的假压缩）
+  ✅ 长会话②：tail 长度落在 clamp(可用×0.25, 2k, 15k) 区间
+  ✅ 长会话③：compressed_event_ids 不含固定回注名单（用户目标/当前 plan）
+  ✅ 长会话④：fresh start 投影（摘要注入 + 被压内容不可见）且重放投影 === 活投影、幂等
+  ✅ 长会话⑤：第二次压缩滚动合并——旧 compaction 事件永不被吞、旧摘要不再注入
+[compaction-check] 任务 4：/compact 手动入口 + 压缩卡 payload
+  ✅ 手动触发产生 trigger=manual 事件且卡 payload 字段齐全
+[compaction-check] 任务 3：质量闸三件套 + 降级链
+  ✅ 质量闸①：空摘要拒绝，不落流
+  ✅ 【反向验证钩子】质量闸②：膨胀拒绝（tokens_after ≥ tokens_before）——本闸被摘除时此断言变红
+  ✅ 质量闸③：最小进度拒绝（被压 < 可见×0.1）
+  ✅ 降级链：失败退避重试 1 次；连续 2 败停用摘要（auto 跳过、overflow 截断照走）
+  ✅ overflow 紧急：半分截断兜底（不调摘要器、keep-first 与最近 user 保留、必省 token）
+[compaction-check] 任务 6：暗卷（真实 GLM）
+  暗卷跳过（无 CAIRN_API_KEY）
+UNVERIFIED=1
+[compaction-check] 未证项（前提不成立、断言无从谈起——不等于通过）：
+  ⚠️  任务 6 暗卷：真实 GLM 摘要（无 CAIRN_API_KEY，跳过）
+[compaction-check] 断言全过，但有 1 项未证（不得宣称全绿）

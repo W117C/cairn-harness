@@ -1,0 +1,11 @@
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）
+变异验证：3 条
+✅ sidechat-cancel-key-drops-root — 在途登记键去掉归属根 ⇒ 同 id 跨工作区互相覆盖/误停 ｜本机实测 0.9s／2 拍
+✅ sidechat-session-switch-not-disabled — 在途时会话芯片仍可切换 ⇒ 停止目标与当前显示分家，用户看到一条、实际停另一条 ｜本机实测 0.5s／2 拍
+✅ sidechat-empty-workspace-stop-dropped — 空工作区不渲染在途停止条 ⇒ 切项目后原请求无法从当前视图停止 ｜本机实测 0.5s／2 拍
+
+全部变异被正确杀死（断言非恒真）
+[mutate-verify] 本次耗时 2.1s · 跑了 3/3 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 6 次／3 条（每条次数分布 2×3）· 单次中位 第1次 0.3s／第2次 0.3s· 最贵一条 sidechat-cancel-key-drops-root 0.9s
+跑法单价：selector 6 拍·中位 0.27s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-tool-authorization-failclosed-20261127.lock）

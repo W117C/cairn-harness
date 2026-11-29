@@ -28,7 +28,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     expectTypeOf<Failure["error"]>().toEqualTypeOf<string>();
   });
 
-  it("bump 版本必须有意为之：现钉 80——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
+  it("bump 版本必须有意为之：现钉 83——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
     // v8 → v9（2026-10-16 建议批）：＋suggestNext（「Tab 想下一条」按上下文单发模型调用）。
     // v9 → v10（2026-10-16 能力在场性批）：＋capabilities（搜索端点配没配——让「模型为什么少一把工具」上屏）。
     // v10 → v11（2026-10-16 主界面重做批）：＋gitStatus / gitClone / workspaceSearch / touchProject /
@@ -83,6 +83,8 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
     // v80 → v81：＋imLoginStart / imLoginWait（微信 iLink 扫码登录两段）。
     // v81 → v82：imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）。
-    expect(IPC_PROTOCOL_VERSION).toBe(82);
+    // v81 → v82：TeamMemberInput 增 restore（可信恢复；无新 IPC 通道）。
+    // v82 → v83：＋sidechatCancel（按父会话归属根取消在途旁路回答）。
+    expect(IPC_PROTOCOL_VERSION).toBe(83);
   });
 });

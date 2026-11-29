@@ -81,7 +81,9 @@ function harness(opts: {
     registerMergeOwner: (id) => { owners.add(id); },
     conflictRadar: { buildGraph: opts.buildGraph ?? (async () => graphOf()) },
     markAgentOwner: () => {},
+    dropAgentOwner: () => {},
     runWorker: async () => {},
+    reserveWorkerForRestart: () => ({ ok: true, reservedUsd: 0, calibrated: true }),
     releaseWorkerMemory: () => {},
     rootSignal: new AbortController().signal,
   });

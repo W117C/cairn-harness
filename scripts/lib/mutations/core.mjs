@@ -651,6 +651,14 @@ export const MUTATIONS = [
     expectFail: "非只读一律拦：包装、链段、值选项、`shell -c` 载荷、`command -p` 都不给缝",
   },
   {
+    id: "shape-git-force-short-alias-lost",
+    src: "src/permissions/command-shape.ts",
+    test: "tests/shell-bypass-composition.test.ts",
+    desc: "不再把 git push 的 -f/--f 归一成 --force ⇒ 显式 deny git push --force 被短选项绕过，而 --force-with-lease 的负控仍须保持放行",
+    apply: (s) => s.replace("const alias = gitPushForceAliasForm(flat);", "const alias = null;"),
+    expectFail: "漏判侧已修：`git push -f` / `--f` 在规则层与组合层都按强推 deny",
+  },
+  {
     id: "shape-downstream-option-forms-lost",
     src: "src/permissions/command-shape.ts",
     test: "tests/command-shape.test.ts",
@@ -766,7 +774,7 @@ export const MUTATIONS = [
       "  return text.length === pat.length || /\\s/.test(text.charAt(pat.length)) ? pat.length : -1;",
       "  return pat.length;",
     ),
-    expectFail: "过覆盖侧已修：`git push --force-with-lease` 不再被这条 deny 命中",
+    expectFail: "过覆盖侧保持：`git push --force-with-lease` 不再被这条 deny 命中",
   },
   {
     id: "rule-matcher-allow-ignores-token-boundary",

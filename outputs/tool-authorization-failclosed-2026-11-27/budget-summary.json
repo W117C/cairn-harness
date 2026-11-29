@@ -1,0 +1,125 @@
+{
+  "date": "2026-11-27",
+  "baseline": "a89251df",
+  "measuredCommit": "68b9bc6006eb671e82d46d2e1d3330fe71ddb65f",
+  "scope": "goal execution cost completeness and worker budget reservation",
+  "implementationCommits": [
+    "5d19024e",
+    "f069003a",
+    "cfb33867",
+    "68b9bc60"
+  ],
+  "coverage": {
+    "focusedCore": "working tree at measuredCommit",
+    "fullCore": "working tree at measuredCommit",
+    "targetedMutations": "commit",
+    "staticGates": "working tree at measuredCommit",
+    "desktopTest": "working tree at measuredCommit"
+  },
+  "concurrency": {
+    "core": "--maxWorkers=2",
+    "desktop": "--maxWorkers=2"
+  },
+  "focusedCore": {
+    "maxWorkers": 2,
+    "files": 8,
+    "passed": 105,
+    "failed": 0,
+    "skipped": 0,
+    "log": "budget-related-final.log"
+  },
+  "fullCore": {
+    "maxWorkers": 2,
+    "files": 729,
+    "passed": 8613,
+    "failed": 0,
+    "skipped": 0,
+    "durationSeconds": 230.82,
+    "log": "budget-full-core-final.log"
+  },
+  "staticGates": {
+    "typecheck": "pass",
+    "desktopBoundary": "pass",
+    "docs": "pass",
+    "repoHygiene": "pass",
+    "eventSemantics": "pass",
+    "rendererLayer": "pass",
+    "evidenceTypecheck": "pass",
+    "mutationNeedles": "pass",
+    "mutationEntries": 1718,
+    "mutationNeedleBlocking": 0,
+    "mutationNeedleStalePointers": 0,
+    "exit": 0,
+    "log": "budget-static-only-final.log"
+  },
+  "targetedMutations": {
+    "killed": 18,
+    "survived": 0,
+    "judgeSpawns": 36,
+    "badSelectors": 0,
+    "ids": [
+      "budget-unknown-main-fails-open",
+      "budget-worker-reservation-dropped",
+      "budget-worker-reservation-not-released",
+      "worker-finish-reservation-release-dropped",
+      "spawn-reservation-not-logged",
+      "budget-reservation-floor-always-wins",
+      "review-restart-reservation-skipped",
+      "terminal-failure-reservation-leaked",
+      "review-restart-during-finalize-allowed",
+      "review-restart-running-emit-leaks-reservation",
+      "review-restart-post-await-guard-dropped",
+      "goal-window-booked-sum-dropped",
+      "goal-active-reservation-dropped",
+      "goal-terminal-unknown-as-free",
+      "goal-real-unknown-terminal-as-free",
+      "goal-review-restart-keeps-stale-actual",
+      "budget-worker-priced-at-session-tier",
+      "goal-window-prices-worker-at-session-tier"
+    ],
+    "exit": 0,
+    "log": "budget-mutations-68b9bc60.log"
+  },
+  "mutationAttempts": [
+    {
+      "commit": "f069003a",
+      "killed": 14,
+      "survived": 4,
+      "exit": 1,
+      "log": "budget-mutations-f069003a.log",
+      "resolution": "Strengthened four non-observing tests and reran at final HEAD."
+    },
+    {
+      "commit": "68b9bc60",
+      "killed": 18,
+      "survived": 0,
+      "exit": 0,
+      "log": "budget-mutations-68b9bc60.log"
+    }
+  ],
+  "desktopTest": {
+    "status": "failed",
+    "maxWorkers": 2,
+    "files": 438,
+    "passedFiles": 433,
+    "failedFiles": 5,
+    "tests": 2868,
+    "passedTests": 2864,
+    "failedTests": 4,
+    "failures": [
+      "Electron binary is not installed correctly: browser-frame-gate and browser-local-ipv6 suites could not load.",
+      "Known CDS upstream drift: extract-cds-tokens.py --check could not restore tokens.vanilla.css (2 tests).",
+      "Native host regression test timed out at 35000ms.",
+      "gallery-guard child process timed out at 20000ms."
+    ],
+    "batchRelation": "No desktop or CDS vendor files changed in this batch; failures are baseline/environment, not budget regressions.",
+    "log": "budget-desktop-final.log"
+  },
+  "notRun": [
+    "full pnpm gates",
+    "head-cert-check",
+    "full 1718-anchor mutate-verify",
+    "e2e"
+  ],
+  "verdict": "pass"
+}

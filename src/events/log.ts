@@ -3,7 +3,7 @@
 // 住 ./types.ts。2026-10-17 从 index.ts 拆出（前 770 行是纯协议面，两张脸不再互相扰动行号）。公开面 = ./index.ts。
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { mkdir, open, readFile, type FileHandle } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { KNOWN_TYPES, type AgentEvent, type AssistantDeltaEvent } from "./types";
 import { redactEventForLog } from "./redact";
 
@@ -21,12 +21,78 @@ interface CachedHandle {
 const logHandles = new Map<string, CachedHandle>();
 /** 按 path 串行化句柄解析（照抄 replayChain 写法）：并发 append 在 await 间隙不得各开一次句柄。 */
 const logHandleChain = new Map<string, Promise<FileHandle>>();
+const logAppendChain = new Map<string, Promise<void>>();
+
+function serializeAppend(path: string, operation: () => Promise<void>): Promise<void> {
+  const key = resolve(path);
+  const previous = logAppendChain.get(key);
+  const job = (previous === undefined ? Promise.resolve() : previous.catch(() => undefined)).then(operation);
+  const tail = job.then(() => undefined, () => undefined);
+  logAppendChain.set(key, tail);
+  return job.finally(() => {
+    if (logAppendChain.get(key) === tail) logAppendChain.delete(key);
+  });
+}
 
 /** Uncertain tails beyond this limit must remain untouched. */
 const TAIL_SCAN_CAP = 64 << 20;
 
-function isEventRecord(value: unknown): value is AgentEvent {
+export function isEventRecord(value: unknown): value is AgentEvent {
   return value !== null && typeof value === "object" && typeof (value as { type?: unknown }).type === "string";
+}
+
+/** Authorization reads accept only JSON objects with string-valued metadata patches. */
+function isPlainStringRecord(value: unknown): value is Record<string, string> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null)
+    && Object.values(value).every((entry) => typeof entry === "string");
+}
+
+/** Validate already-parsed events at the authorization boundary. Forgiving replay can use this
+ *  to validate its surviving prefix without rejecting the malformed tail it deliberately skips. */
+export function validateEventsStrict(events: readonly AgentEvent[]): void {
+  for (const parsed of events) {
+    if (!Object.hasOwn(KNOWN_TYPES, parsed.type)) throw new Error("日志包含未知事件类型");
+    if (parsed.type === "session_meta_update") {
+      const patch: unknown = parsed.patch;
+      if (!isPlainStringRecord(patch)) throw new Error("日志包含非法的 session_meta_update 补丁");
+    }
+    if (parsed.type === "session_rewind") {
+      const target: unknown = parsed.to_event_id;
+      if (typeof target !== "number" || !Number.isInteger(target) || target < 1) {
+        throw new Error("日志包含非法的 session_rewind 目标");
+      }
+    }
+  }
+}
+
+/** Strict event read for authorization: only a missing file is empty history.
+ * Unlike replay's crash-tolerant tail handling, every non-empty line must be a known event with
+ * valid authorization-control fields. Errors are fixed so record values, content, and paths do not
+ * leak through this boundary; the forgiving `isEventRecord`/`replay` contract stays unchanged. */
+export async function readEventsStrict(path: string): Promise<AgentEvent[]> {
+  let raw: string;
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const events: AgentEvent[] = [];
+  raw.split("\n").forEach((line, index) => {
+    if (line.trim() === "") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      throw new Error(`日志第 ${String(index + 1)} 行不是合法 JSON`);
+    }
+    if (!isEventRecord(parsed)) throw new Error(`日志第 ${String(index + 1)} 行不是事件记录`);
+    events.push(parsed);
+  });
+  validateEventsStrict(events);
+  return events;
 }
 
 /** Retain a complete record even when the writer died before its newline. Truncate only a
@@ -139,11 +205,28 @@ export async function resolveHandle(path: string, isRecord: (value: unknown) => 
   }
 }
 
+export interface EventAppendOptions {
+  signal?: AbortSignal;
+}
+
 export interface EventLog {
   /** 追加一个事件到日志末尾；只追加，永不改写已有内容。 */
-  append(event: AgentEvent): Promise<void>;
+  append(event: AgentEvent, options?: EventAppendOptions): Promise<void>;
   /** A1：关闭本实例常驻句柄（可选）。退出路径由 closeAllEventLogs 统一收；单实例可显式回收。 */
   close?(): Promise<void>;
+}
+
+async function writeFull(fh: FileHandle, data: string, signal?: AbortSignal): Promise<void> {
+  const buffer = Buffer.from(data);
+  let offset = 0;
+  while (offset < buffer.length) {
+    signal?.throwIfAborted();
+    const { bytesWritten } = await fh.write(buffer, offset, buffer.length - offset);
+    if (!Number.isInteger(bytesWritten) || bytesWritten <= 0 || bytesWritten > buffer.length - offset) {
+      throw new Error("事件日志写入没有进展");
+    }
+    offset += bytesWritten;
+  }
 }
 
 /** 创建绑定到日志路径的事件流。 */
@@ -155,8 +238,11 @@ export function createEventLog(path: string): EventLog {
   // 会话 path 会把主 run 的句柄挤出缓存并 close。
   let cur: FileHandle | null = null;
   return {
-    async append(event) {
-      if (!event || typeof event.type !== "string" || !Object.hasOwn(KNOWN_TYPES, event.type)) {
+    async append(event, options) {
+      options?.signal?.throwIfAborted();
+      return serializeAppend(path, async () => {
+        options?.signal?.throwIfAborted();
+        if (!event || typeof event.type !== "string" || !Object.hasOwn(KNOWN_TYPES, event.type)) {
         throw new Error(`未知事件类型: ${JSON.stringify((event as { type?: unknown })?.type)}`);
       }
       // A8（审查）：轻量 payload 校验——{"type":"tool_result"} 缺 output 会一路流进
@@ -188,7 +274,19 @@ export function createEventLog(path: string): EventLog {
       // 写进盘；② 安全扫描面失明（扫描读的是已脱敏的事件，密钥模式一条都不命中）。
       // 现在：内存流是**原件**（扫描面要真内容），**写进盘的那一份**是脱敏副本。
       // 盖戳仍在**原件**上（上面那行）⇒ live 与盘同式那条老不变量不破。
-      await cur.write(JSON.stringify(redactEventForLog(event)) + "\n");
+      // 回滚基线必须取在尾修复之后；取在 append 前会把刚补回来的完整尾事件一起截掉。
+      const checkpoint = (await cur.stat()).size;
+      options?.signal?.throwIfAborted();
+      try {
+        await writeFull(cur, JSON.stringify(redactEventForLog(event)) + "\n", options?.signal);
+      } finally {
+        if (options?.signal?.aborted) {
+          const current = await cur.stat();
+          if (current.size > checkpoint) await cur.truncate(checkpoint);
+        }
+      }
+      options?.signal?.throwIfAborted();
+      });
     },
     async close() {
       // 关闭本实例对应 path 的缓存句柄（仅当缓存中仍是本实例解析的那个）。不在 append 后自动关闭。
@@ -249,7 +347,12 @@ function midBadLineError(path: string, midBad: number[]): Error {
  * compaction 的 compressed_event_ids、prune、promote 的 events[id-1] 全按此取事件），
  * 跳一行会让其后所有 id 静默错位一格：promote 取到错误的源消息、fork/回滚落错事件点。
  * 那种文件真已损坏，显式失败比静默错数据安全（与 agent-loop「不猜」的口径一致）。 */
-export async function replay(path: string, untilEventId?: string): Promise<AgentEvent[]> {
+interface ReplaySnapshot {
+  events: AgentEvent[];
+  badTailLines: string[];
+}
+
+async function replaySnapshot(path: string, untilEventId?: string): Promise<ReplaySnapshot> {
   const raw = await readFile(path, "utf8");
   const events: AgentEvent[] = [];
   const badLines: number[] = []; // 坏行的 1-based 行号
@@ -275,12 +378,34 @@ export async function replay(path: string, untilEventId?: string): Promise<Agent
   const midBad = badLines.filter((l) => l < lastGoodLine);
   if (midBad.length > 0) throw midBadLineError(path, midBad);
   if (badLines.length > 0) console.warn(`[events] replay 跳过尾部 ${String(badLines.length)} 条坏行（降级容错）: ${path}`);
-  if (untilEventId === undefined) return events;
-  const n = Number(untilEventId);
-  if (!Number.isInteger(n) || n < 1 || n > events.length) {
-    throw new Error(`无效 untilEventId: ${JSON.stringify(untilEventId)}（会话共 ${events.length} 条事件）`);
+  let visible = events;
+  if (untilEventId !== undefined) {
+    const n = Number(untilEventId);
+    if (!Number.isInteger(n) || n < 1 || n > events.length) {
+      throw new Error(`无效 untilEventId: ${JSON.stringify(untilEventId)}（会话共 ${events.length} 条事件）`);
+    }
+    visible = events.slice(0, n);
   }
-  return events.slice(0, n);
+  return { events: visible, badTailLines: badLines.map((line) => lines[line - 1].trim()) };
+}
+
+export async function replay(path: string, untilEventId?: string): Promise<AgentEvent[]> {
+  return (await replaySnapshot(path, untilEventId)).events;
+}
+
+export interface AuthorizationReplaySnapshot {
+  events: AgentEvent[];
+  unresolvedTail: boolean;
+}
+
+/** Authorization keeps replay's non-JSON tail tolerance, but an object-shaped bad suffix may be
+ * a truncated control record and must not be interpreted as proof of anonymous ownership. */
+export async function replayForAuthorization(path: string): Promise<AuthorizationReplaySnapshot> {
+  const snapshot = await replaySnapshot(path);
+  return {
+    events: snapshot.events,
+    unresolvedTail: snapshot.badTailLines.some((line) => line.startsWith("{")),
+  };
 }
 
 // ---- A5（审查根因 5）：增量重放——session-provider/sidechat 每轮全量读盘 → 只解析追加段 ----

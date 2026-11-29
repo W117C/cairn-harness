@@ -1,0 +1,13 @@
+RED excerpt — full output condensed because Vitest printed the entire App.tsx surface for source-text assertions.
+
+Command: pnpm --filter cairn-desktop exec vitest run --config vitest.config.ts --maxWorkers=2 tests/sidechat-pane-index.test.ts
+
+FAIL tests/sidechat-pane-index.test.ts > SidechatPane 会话索引 > 切换工作区后不接受旧请求的快照或旧完成回调
+AssertionError: expected app surface to contain 'const viewKey = `${props.sessionId ?? ""}\0${workspace ?? ""}`;'
+
+FAIL tests/sidechat-pane-index.test.ts > SidechatPane 会话索引 > 切到空工作区后在途停止按钮仍可达
+AssertionError: expected app surface to contain 'busy && currentId === null'
+
+Test Files  1 failed (1)
+Tests       2 failed | 3 passed (5)
+Result      exit 1

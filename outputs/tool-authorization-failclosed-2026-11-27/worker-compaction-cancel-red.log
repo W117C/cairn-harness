@@ -1,0 +1,46 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/worker-model-signal.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 8[2mms[22m[39m
+   [31m❯[39m worker 模型调用携带 AbortSignal [2m(3)[22m
+     [32m✓[39m 有 signal ⇒ 第三参 call.signal 原样透传[32m 2[2mms[22m[39m
+     [32m✓[39m 没有 signal ⇒ 第三参缺席（旧的两参调用面不因本修多出一个空对象）[32m 0[2mms[22m[39m
+[31m     [31m×[31m worker 压缩摘要收到取消信号，取消后不落压缩、usage 或模型调用[39m[32m 5[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/worker-model-signal.test.ts[2m > [22mworker 模型调用携带 AbortSignal[2m > [22mworker 压缩摘要收到取消信号，取消后不落压缩、usage 或模型调用
+[31m[1mAssertionError[22m: expected undefined to be AbortSignal { aborted: true } // Object.is equality[39m
+
+[32m- Expected:[39m
+AbortSignal {
+  Symbol(kEvents): undefined,
+  Symbol(events.maxEventTargetListeners): 0,
+  Symbol(events.maxEventTargetListenersWarned): false,
+  Symbol(kHandlers): undefined,
+  Symbol(kAborted): true,
+  Symbol(kReason): AbortError {
+    "message": "This operation was aborted",
+  },
+  Symbol(kComposite): false,
+}
+
+[31m+ Received:[39m
+undefined
+
+[36m [2m❯[22m tests/worker-model-signal.test.ts:[2m100:24[22m[39m
+    [90m 98|[39m     release();
+    [90m 99|[39m     await expect(consuming).rejects.toThrow();
+    [90m100|[39m     expect(seenSignal).toBe(controller.signal);
+    [90m   |[39m                        [31m^[39m
+    [90m101|[39m     expect(emitted).toEqual([]);
+    [90m102|[39m     expect(usageCalls).toBe(0);
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 13:29:15
+[2m   Duration [22m 449ms[2m (transform 54%, import 43%, tests 2%, worker 1%)[22m
+

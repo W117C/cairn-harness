@@ -1,0 +1,41 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/.worktrees/tool-authorization-failclosed-20261127[39m
+
+ [31m❯[39m tests/sidechat-parent-workspace.test.ts [2m([22m[2m7 tests[22m[2m | [22m[31m1 failed[39m[2m | [22m[33m6 skipped[39m[2m)[22m[32m 21[2mms[22m[39m
+   [2m[90m↓[39m[22m 会话根 → 工作区 [2m(1)[22m
+     [2m[90m↓[39m[22m 标准布局 <ws>/.agent/sessions ⇒ 工作区；其它根 ⇒ null（不把 /tmp 当项目）
+   [31m❯[39m sidechat 的父会话工作区 [2m(6)[22m
+     [2m[90m↓[39m[22m @ 引用走同一只读门：大小写变体、宿主配置、项目 deny 都进不来
+     [2m[90m↓[39m[22m /promote 写回父会话所在的 B，不在启动工作区 A 造幽灵会话
+     [2m[90m↓[39m[22m 父会话在 B ⇒ @ 引用与主会话投影都读 B，不读最近 run 的 A
+     [2m[90m↓[39m[22m 取消按 sidechat 归属根寻址，不跨工作区误停
+[31m     [31m×[31m 父会话归属未知时取消拒绝回落单例根[39m[32m 20[2mms[22m[39m
+     [2m[90m↓[39m[22m 同一 sidechat 在途时拒绝第二次提问，取消后恢复可问
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/sidechat-parent-workspace.test.ts[2m > [22msidechat 的父会话工作区[2m > [22m父会话归属未知时取消拒绝回落单例根
+[31m[1mAssertionError[22m: expected true to be false // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- false[39m
+[31m+ true[39m
+
+[36m [2m❯[22m tests/sidechat-parent-workspace.test.ts:[2m196:32[22m[39m
+    [90m194|[39m       await entered;
+    [90m195|[39m       const unknownParent = await cancelSidechat(id, { parentSessionId…
+    [90m196|[39m       expect(unknownParent.ok).toBe(false);
+    [90m   |[39m                                [31m^[39m
+    [90m197|[39m       expect(await outcomeWithin(ask, 50)).toBe("timeout");
+    [90m198|[39m       expect((await cancelSidechat(id, { parentSessionId: "" })).ok).t…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[33m6 skipped[39m[90m (7)[39m
+[2m   Start at [22m 15:48:28
+[2m   Duration [22m 353ms[2m (transform 54%, import 38%, tests 7%, worker 1%)[22m
+
