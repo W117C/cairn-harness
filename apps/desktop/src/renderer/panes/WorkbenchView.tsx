@@ -24,12 +24,12 @@ import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectRecor
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import type { TextSizeSetting,UiSizeSetting } from "../../../../../src/main/settings";
 import type { AppDestination,SectionId } from "../app-controls";
-import { AddProjectMenu } from "../components/AddProjectMenu";
-import { ApprovalCard } from "../components/ApprovalCard";
-import { BackgroundCommands } from "../components/BackgroundCommands";
-import { ChangeSummaryCard } from "../components/ChangeSummaryCard";
+const AddProjectMenu = lazy(() => import("../components/AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
+const ApprovalCard = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalCard })));
+const BackgroundCommands = lazy(() => import("../components/BackgroundCommands").then((m) => ({ default: m.BackgroundCommands })));
+const ChangeSummaryCard = lazy(() => import("../components/ChangeSummaryCard").then((m) => ({ default: m.ChangeSummaryCard })));
 import type { ChangesFocus } from "../components/ChangesPane";
-import { ClarifyCard } from "../components/ClarifyCard";
+const ClarifyCard = lazy(() => import("../components/ClarifyCard").then((m) => ({ default: m.ClarifyCard })));
 import type { PaletteAction } from "../components/CommandPalette";
 import { Composer } from "../components/Composer";
 import { ErrorStrip } from "../components/ErrorStrip";
@@ -40,14 +40,14 @@ import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { WorkbenchInspector } from "./WorkbenchInspector";
 import { OutlinePanel } from "../components/Outline";
 import { MODE_LABEL } from "../components/PermissionMenu";
-import { PlanCard } from "../components/PlanCard";
-import { PluginSidebar } from "../components/PluginSidebar";
+const PlanCard = lazy(() => import("../components/PlanCard").then((m) => ({ default: m.PlanCard })));
+const PluginSidebar = lazy(() => import("../components/PluginSidebar").then((m) => ({ default: m.PluginSidebar })));
 import { Popover } from "../components/Popover";
 import { ProviderBanner } from "../components/ProviderBanner";
 import { pickRecentSessions } from "../derived/recent-sessions";
 import { launcherProjects } from "../derived/project-launcher";
 import { EmptyContext } from "../components/EmptyContext";
-import { ProjectLauncher } from "../components/ProjectLauncher";
+const ProjectLauncher = lazy(() => import("../components/ProjectLauncher").then((m) => ({ default: m.ProjectLauncher })));
 import { QuickStarts } from "../components/QuickStarts";
 import { QueueDock } from "./QueueDock";
 import { todoProjection } from "../derived/todo";
@@ -546,6 +546,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 </h1>
                 {/* 项目 chip：📁 名 · 分支；点开 = 搜索 + 最近项目 + 复用 AddProjectMenu 四入口。 */}
                 <div className="empty-chip-row" ref={chipRef}>
+                  <Suspense fallback={null}>
                   <ProjectLauncher
                     projects={visibleLauncherProjects}
                     activeWorkspace={activeWorkspace}
@@ -560,6 +561,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                     pickerOpen={chipOpen}
                     pickerDialogId="project-picker"
                   />
+                  </Suspense>
                   {/* 项目选择弹层向上开（2026-10-17 真机目验：向下开会盖住 composer 本身，
                       你一边选项目一边看不见自己要发的输入）。 */}
                   <Popover
@@ -613,6 +615,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                       })}
                     </div>
                     <div className="chip-foot">
+                      <Suspense fallback={null}>
                       <AddProjectMenu
                         onPickDirectory={() => window.agent.pickDirectory()}
                         onAddProject={handleAddProject}
@@ -620,6 +623,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                         onCloneProject={handleCloneProject}
                         activePaths={projects.map((p) => p.path)}
                       />
+                      </Suspense>
                       <div className="menu-note">{STR.empty.dropHint}</div>
                     </div>
                   </Popover>
@@ -937,7 +941,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           </Panel>
         </Group>
         </DestinationWorkspace>
-        {destination === "chat" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} workspace={activeWorkspace} />}
+        {destination === "chat" && pluginSidebarOpen && (
+          <Suspense fallback={null}>
+            <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} workspace={activeWorkspace} />
+          </Suspense>
+        )}
       </div>
       {/* 视图三档 toast（§3.4）：Ctrl+O 切换时一闪即走 */}
       {viewToast !== null && (

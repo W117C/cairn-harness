@@ -9,6 +9,37 @@ import { repoNameFromUrl } from "../git-url";
 
 const pexec = promisify(execFile);
 
+/**
+ * 克隆时的 git 侧加固参数（与 `src/main/plugin-git-stage.ts` 的 cloneArgs 同一口径）。
+ *
+ * 为什么 clone 也需要：`gitStatus` 已经带了 `core.fsmonitor=false`，但 clone 以前是裸的。
+ * 裸 clone 的风险面：`core.hooksPath` 指向仓库里的钩子（克隆后首次 checkout 就跑）、
+ * `protocol.file.allow` 允许仓库用 submodule 拉本地路径、`credential.helper` 把凭据写盘。
+ * `--recurse-submodules=no` 与 `--no-tags` 同时减少可控面与耗时。
+ *
+ * 注：这里**不**做 DNS pinning。克隆源是用户自己在「从 Git 仓库克隆」里输入的地址，
+ * 不是插件市场里的第三方 URL（那条在 plugin-git-stage.ts，那里 pin 了 IP）。
+ */
+const HARDENED_CLONE_ARGS = [
+  "-c", "protocol.file.allow=never",
+  "-c", "protocol.ext.allow=never",
+  "-c", "core.hooksPath=/dev/null",
+  "-c", "core.fsmonitor=false",
+  "-c", "credential.helper=",
+];
+
+/** 子进程环境：禁掉系统/全局 git 配置与交互提示（同 plugin-git-stage.ts 的 hardenedGitEnvironment）。 */
+function hardenedGitEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_LFS_SKIP_SMUDGE: "1",
+    GCM_INTERACTIVE: "never",
+  };
+}
+
 /** 远端 URL 最小白名单：https:// / ssh:// / git@host:path。file:// 与本地路径拒（克隆源必须是远端）。 */
 export function isCloneableUrl(url: string): boolean {
   if (url === "" || /\s/.test(url)) return false;
@@ -56,7 +87,12 @@ export async function gitClone(url: string, parentDir: string): Promise<GitClone
   const dest = join(parentDir, name);
   if (existsSync(dest)) return { ok: false, error: `目标已存在：${dest}——换个位置或先移除它` };
   try {
-    await pexec("git", ["clone", url, dest], { timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
+    // 加固参数在前，`clone` 在后（`-c` 必须出现在子命令前才生效）。
+    await pexec(
+      "git",
+      [...HARDENED_CLONE_ARGS, "clone", "--no-tags", "--recurse-submodules=no", "--", url, dest],
+      { timeout: 600_000, maxBuffer: 8 * 1024 * 1024, env: hardenedGitEnv() },
+    );
     return { ok: true, path: dest };
   } catch (err) {
     const e = err as { code?: string | number; stderr?: string; message?: string };

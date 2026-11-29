@@ -66,10 +66,17 @@ describe("上游钉：版本与摘要必须记在仓里（与机器无关，永�
     expect(upstream.upstreamDrift.why.trim().length).toBeGreaterThan(10);
   });
 
-  it("抽取器止点是 JS 模板串的闭合反引号，不是 </style>（第 1175 页）", () => {
+  it("抽取器止点是 JS 字符串自己的闭合定界符，不是 </style>（第 1175 页）", () => {
+    // 钉的是**机制**不是某个字符：2026-11-27 上游 7.37095.0 把样式薄从多行模板串压成
+    // 单引号压缩串，旧写法只认反引号就找不到止点（抽不出东西）。现在两种定界符都认，
+    // 但两者都必须满足同一件事：止点按**起始定界符**找，不是按 </style> 找。
     const src = readFileSync(extractor, "utf8");
-    expect(src).toContain('if chunk[i] == "`":');
-    expect(src).toContain("js_unescape(chunk[start:end])");
+    // 两种定界符都出现在扫描表里（漏一个就有一代上游抽不出来）。
+    expect(src).toMatch(/TOKENS_START\b[^\n]*"`"/);
+    expect(src).toMatch(/TOKENS_START_MIN[^\n]*"'"/);
+    // 止点按记录下来的 quote 比，不是写死的反引号。
+    expect(src).toContain("if chunk[i] == quote:");
+    expect(src).toContain("js_unescape(chunk[start + 1 : end])");
     // 旧写法 chunk[start:chunk.find(TOKENS_END, start)] 会把压缩 JS 尾巴一起写进 CSS。
     expect(src).not.toContain("end = chunk.find(TOKENS_END, start)");
   });
@@ -84,9 +91,13 @@ describe("上游钉：版本与摘要必须记在仓里（与机器无关，永�
     // 形状三钉保留作**尾部/切在半途失衡**的便宜早报，不再冒充完整性证明。
     const sheet = readFileSync(`${vendorDir}tokens.css`, "utf8");
     // 起点：官方薄的第一块是 :root 的 radius 刻度（抽取器起点锚点所在处）。
-    expect(sheet).toMatch(/^:root \{\n\s*--radius: calc\(0\.5rem \* var\(--cds-rem-scale, 1\)\);/);
+    // 不判排版：上游 7.37095.0 起把整张薄压成单行、且把 `:root` 写成
+    // `:root,[data-mode=light],[data-mode=dark],[data-mode=system]`（多档选择器合并成一条规则）。
+    // 判的仍是同一件事：**第一块是 :root 的 radius 刻度**——起点锚点没被切错。
+    expect(sheet).toMatch(/^:root\s*[,{]/);
+    expect(sheet).toContain("--radius: calc(0.5rem * var(--cds-rem-scale, 1));");
     // 终点：官方薄的最后是「跟随系统偏好」的暗色媒体块。
-    expect(sheet).toContain('[data-mode="system"]:not(:root)');
+    expect(sheet).toMatch(/\[data-mode\s*=\s*"?system"?\]\s*:not\(:root\)/);
     expect(sheet.trimEnd().endsWith("}")).toBe(true);
     // 花括号配平：切在半路必然失衡。
     const open = (sheet.match(/\{/g) ?? []).length;

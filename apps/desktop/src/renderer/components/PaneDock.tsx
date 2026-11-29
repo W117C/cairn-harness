@@ -7,7 +7,7 @@
 // 数据面全部来自 panes.ts 纯投影 + turnDelivery（既有）+ changeDiff（v4 通道，懒加载）。
 import { isCompositionEnter } from "../ime";
 import { floatingSurfaceOpen, readGateInput } from "../command-gate";
-import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Suspense, lazy, memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import "@xterm/xterm/css/xterm.css";
 import "./pane-tabs.css";
 import { AlertTriangle, AppWindow, ArrowLeft, ArrowRight, Check, ClipboardList, Crosshair, ExternalLink, GitBranch, Loader2, Maximize2, Minimize2, MoreHorizontal, Plus, RotateCw, X } from "lucide-react";
@@ -22,19 +22,21 @@ import { appMotionReduced } from "../state/motion-pref";
 import { useNativeViewHidden } from "../state/native-view-occlusion";
 import { toast } from "../toast";
 import { DiffView } from "./DiffView";
-import { FilePane } from "./FilePane";
+const FilePane = lazy(() => import("./FilePane").then((m) => ({ default: m.FilePane })));
 import { PluginSurface } from "./PluginSurface";
 import { BrowserHome } from "./BrowserHome";
 import { useMaximizedLeft } from "./use-maximized-left";
 import { pickedElementLabel } from "../picked-element";
 import { WORKBENCH_PANES } from "../pane-registry";
-import { SessionPreviewPane,type PreviewSendOutcome } from "./SessionPreviewPane";
-import { SidechatPane } from "./SidechatPane";
-import { TeamPane } from "../panes/TeamPane";
-import { OrchestrationPane } from "./OrchestrationPane";
+import type { PreviewSendOutcome } from "./SessionPreviewPane";
+const SessionPreviewPane = lazy(() => import("./SessionPreviewPane").then((m) => ({ default: m.SessionPreviewPane })));
+const SidechatPane = lazy(() => import("./SidechatPane").then((m) => ({ default: m.SidechatPane })));
+const TeamPane = lazy(() => import("../panes/TeamPane").then((m) => ({ default: m.TeamPane })));
+const OrchestrationPane = lazy(() => import("./OrchestrationPane").then((m) => ({ default: m.OrchestrationPane })));
 import { PathMenu } from "./PathMenu";
-import { ChangesPane, type ChangesFocus } from "./ChangesPane";
-import { TerminalPane } from "./TerminalPane";
+import type { ChangesFocus } from "./ChangesPane";
+const ChangesPane = lazy(() => import("./ChangesPane").then((m) => ({ default: m.ChangesPane })));
+const TerminalPane = lazy(() => import("./TerminalPane").then((m) => ({ default: m.TerminalPane })));
 import { PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, reorderTarget, sitePermissionFor, workerCardAction, type PaneKind, type WorkerPaneItem } from "./panes";
 import { tabNavigationTarget } from "../radio-nav";
 import { pushAllowedHosts } from "../allowed-hosts";
@@ -682,7 +684,9 @@ const PlanPane = memo(function PlanPane(props: { events: readonly AgentEvent[] }
 
 /** 任务窗格：多 agent 状态（worker 簇）。workspace 必须给：worker 的隔离树在**会话自己的**工作区里，
  *  缺了它主进程按构造期的 activeWorkspace 找，读到的会是启动工作区（或干脆 ENOENT）。 */
-const TasksPane = memo(function TasksPane(props: { events: readonly AgentEvent[]; workspace: string | null }): React.JSX.Element {
+/** 导出给判卷：窗格体改按需加载后，SSR 渲染 PaneDock 只能拿到 Suspense 占位，
+ *  内容面判卷需要直接渲染这一块（见 tests/panes-structure.test.tsx）。 */
+export const TasksPane = memo(function TasksPane(props: { events: readonly AgentEvent[]; workspace: string | null }): React.JSX.Element {
   const workers = projectWorkers(props.events);
   const [ask, setAsk] = useState<{ w: WorkerPaneItem; action: "merge" | "reject" } | null>(null);
   const [diff, setDiff] = useState<{ agentId: string; text: string; hunks: ReturnType<typeof parseUnifiedPatch>; truncated: boolean } | null>(null);
@@ -1044,6 +1048,9 @@ export function PaneDock(props: {
               {/* 每个窗格各自成界：一个窗格炸掉不牵连标签条与其他窗格；
                   无错时边界返回 Fragment，直接子元素关系不变。 */}
               <RenderErrorBoundary variant="inline">
+              {/* 窗格按需加载（popout 只渲染一个窗格，不该拖进全部八类）：
+                  占位用同一句话，避免切窗格时先闪一片空白。 */}
+              <Suspense fallback={<div className="ap-empty">正在加载窗格…</div>}>
               {kind === "changes" && (
                 <ChangesPane
                   // 评注与展开位按会话隔离：不换 key 时，A 会话的行级评论会跟着切到 B，
@@ -1092,6 +1099,7 @@ export function PaneDock(props: {
                   {...(props.onSessionPreviewResume !== undefined ? { onResume: props.onSessionPreviewResume } : {})}
                 />
               )}
+              </Suspense>
               </RenderErrorBoundary>
             </div>
           </section>

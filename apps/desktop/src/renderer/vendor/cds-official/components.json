@@ -1,39 +1,23 @@
 {
   "source": {
-    "file": "MainWindowPage-40ELxWNf.css",
-    "sha256": "81bac4da9222f8e85f23bfb20c059718fb9b783faca17230c2c9c84e85003ef2",
-    "bytes": 243101
+    "file": "renderer.css",
+    "sha256": "0401e6fb769d8a26a56c78d357e5d2fc8335d78d0a112c32641cd8f9c31a0414",
+    "bytes": 349700
   },
   "transform": {
     "root": ".cds-root -> body[data-dsh-claude-style]",
     "tokens": "var(--cds-x) -> var(--x) only when --x exists in vendor/cds-official/tokens.css"
   },
   "totals": {
-    "components": 50,
-    "rules": 127,
-    "declarations": 485
+    "components": 60,
+    "rules": 141,
+    "declarations": 449
   },
   "components": [
     {
-      "name": "Card",
-      "rules": 21,
-      "declarations": 28,
-      "conditions": [
-        "@layer cds-card",
-        "@layer base",
-        "@media (forced-colors:active)",
-        "@media (prefers-reduced-motion:reduce)"
-      ],
-      "sampleSelectors": [
-        ".cds-root [data-cds=Card]>.cds-card-fill",
-        ".cds-root [data-cds=Card]:has([data-cds=CardLink]):hover>.cds-card-fill",
-        ":where(.cds-root [data-cds=Card]:has([data-cds=CardLink])) :where(a,button,input,select,textarea,label,summary,iframe,[role=button],[contenteditable]:not([contenteditable=false]),[tabindex]:not([tabindex^=\\-])):where(:not([data-cds=CardLink"
-      ]
-    },
-    {
       "name": "MessageActions",
-      "rules": 17,
-      "declarations": 52,
+      "rules": 19,
+      "declarations": 54,
       "conditions": [
         "@starting-style",
         "@media (hover:hover)",
@@ -43,22 +27,7 @@
       "sampleSelectors": [
         ".cds-root [data-reveal][data-cds=MessageActions]",
         ".cds-root [data-reveal][data-cds=MessageActions][data-always-visible]",
-        ".cds-root [data-reveal][data-cds=MessageActions]:where([data-always-visible]:has(>[data-cds-reveal-on-hover]))"
-      ]
-    },
-    {
-      "name": "CardLink",
-      "rules": 16,
-      "declarations": 22,
-      "conditions": [
-        "@layer cds-card",
-        "@media (forced-colors:active)",
-        "@media (prefers-reduced-motion:reduce)"
-      ],
-      "sampleSelectors": [
-        ".cds-root [data-cds=Card]:has([data-cds=CardLink]):hover>.cds-card-fill",
-        ":where(.cds-root [data-cds=Card]:has([data-cds=CardLink])) :where(a,button,input,select,textarea,label,summary,iframe,[role=button],[contenteditable]:not([contenteditable=false]),[tabindex]:not([tabindex^=\\-])):where(:not([data-cds=CardLink",
-        ":where(.cds-root) :where([data-cds=CardLink]:focus-visible):after"
+        ".cds-root [data-reveal][data-cds=MessageActions]:where([data-always-visible]:has(>[data-cds-reveal-on-hover]:not([data-cds-own-fade])))"
       ]
     },
     {
@@ -115,15 +84,31 @@
     },
     {
       "name": "AssistantMessage",
-      "rules": 11,
-      "declarations": 50,
+      "rules": 9,
+      "declarations": 26,
       "conditions": [
         "@media print"
       ],
       "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds=TurnStatus]:not([data-cds-reply-type] :where([data-cds]:not([data-cds-reply-type])) *)>div:first-child,.cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds",
+        ".cds-root [data-cds=AssistantMessage] [data-cds=TurnStatus]:not([data-cds=AssistantMessage] :where([data-cds]:not([data-cds=AssistantMessage],[data-unframed])) *)>div:first-child,.cds-root [data-cds=AssistantMessage] [data-cds=TurnStatusSte",
         ".cds-root [data-cds=AssistantMessage]",
         ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d"
+      ]
+    },
+    {
+      "name": "Card",
+      "rules": 9,
+      "declarations": 13,
+      "conditions": [
+        "@layer cds-card",
+        "@media (forced-colors:active)",
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        ".cds-root [data-cds=Card]>.cds-card-fill",
+        ".cds-root [data-cds=Card]:has([data-cds=CardLink]):hover>.cds-card-fill",
+        ":where(.cds-root [data-cds=Card]:has([data-cds=CardLink])>.cds-card-body) :where(a,button,input,select,textarea,label,summary,iframe,[role=button],[contenteditable]:not([contenteditable=false]),[tabindex]:not([tabindex^=\\-])):where(:not([da"
       ]
     },
     {
@@ -135,6 +120,38 @@
         ".cds-root [data-cds=MessageAttachments][data-thumbnail-height] :is([data-cds=MessageAttachmentsImage],[data-cds=MessageAttachmentsVideo])[data-fit=natural]",
         ".cds-root [data-cds=MessageAttachments][data-thumbnail-height] :is([data-cds=MessageAttachmentsImage],[data-cds=MessageAttachmentsVideo])[data-fit=natural]:not([data-cds-composer-attachments] *) [data-cds-tile-media]:has([data-cds-tile-pict",
         ".cds-root [data-cds=MessageAttachments][data-thumbnail-height] :is([data-cds=MessageAttachmentsImage],[data-cds=MessageAttachmentsVideo])[data-fit=natural]:not([data-cds-composer-attachments] *) [data-cds-tile-picture][data-loaded]"
+      ]
+    },
+    {
+      "name": "CardLink",
+      "rules": 8,
+      "declarations": 12,
+      "conditions": [
+        "@layer cds-card",
+        "@media (forced-colors:active)",
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        ".cds-root [data-cds=Card]:has([data-cds=CardLink]):hover>.cds-card-fill",
+        ":where(.cds-root [data-cds=Card]:has([data-cds=CardLink])>.cds-card-body) :where(a,button,input,select,textarea,label,summary,iframe,[role=button],[contenteditable]:not([contenteditable=false]),[tabindex]:not([tabindex^=\\-])):where(:not([da",
+        ":where(.cds-root) :where([data-cds=CardLink]:focus-visible):after"
+      ]
+    },
+    {
+      "name": "Spinner",
+      "rules": 7,
+      "declarations": 8,
+      "conditions": [
+        "@media (forced-colors:active)",
+        "@supports (forced-color-adjust:preserve-parent-color)",
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds=Spinner]>span",
+        "[data-cds=Spinner]>span:first-child",
+        "[data-cds=Spinner]>span:last-child"
       ]
     },
     {
@@ -168,6 +185,20 @@
       ]
     },
     {
+      "name": "ChatComposerEditor",
+      "rules": 5,
+      "declarations": 5,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds-part=composer-card]:has([data-cds=ChatComposerEditor]:focus-within)",
+        "[data-cds-contrast=more] [data-cds-part=composer-card]:has([data-cds=ChatComposerEditor]:focus-within)",
+        ".cds-root [data-composer-placeholder]:has(+[data-cds=ChatComposerEditor] [data-doc-empty=false])"
+      ]
+    },
+    {
       "name": "ShimmerText",
       "rules": 5,
       "declarations": 5,
@@ -181,28 +212,47 @@
       ]
     },
     {
-      "name": "Spinner",
+      "name": "SplitDropdownButton",
       "rules": 5,
-      "declarations": 6,
+      "declarations": 10,
       "conditions": [
-        "@media (forced-colors:active)",
-        "@supports (forced-color-adjust:preserve-parent-color)"
+        "@layer components",
+        "@media (pointer:coarse),(hover:none)",
+        "@media screen"
       ],
       "sampleSelectors": [
-        "[data-cds=Spinner]>span",
-        "[data-cds=Spinner]>span:first-child",
-        "[data-cds=Spinner]>span:last-child"
+        ".cds-btn-wraps:where([class~=justify-start],[class~=justify-end],[class~=justify-between],[class~=ms-outset],[class~=me-outset],[class~=mx-outset]),:where([data-cds=SplitDropdownButton]) .cds-btn-wraps",
+        ".cds-btn-cap:where([data-cds=SplitDropdownButton])",
+        ".cds-root [data-cds=ChatComposerChin] [data-touch-size] :is([data-cds=ButtonGroup],[data-cds=SplitDropdownButton]):not([data-size]:not(:where([data-size=xxs],[data-size=base]))),.cds-root [data-cds=ChatComposerChin] [data-touch-size] :is([d"
       ]
     },
     {
-      "name": "UserMessage",
+      "name": "Switch",
       "rules": 5,
-      "declarations": 32,
-      "conditions": [],
+      "declarations": 14,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)",
+        "@supports not (color:hsl(from red h s l))"
+      ],
       "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d",
-        ".cds-root [data-cds=UserMessage],.cds-root [data-cds=AssistantMessage][data-variant=bubble]",
-        ".cds-root :where([data-cds=AssistantMessage],[data-cds=UserMessage],[data-cds=ChatComposerQueuedMessages])[data-text-size=sm]"
+        "[data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Switch][data-unchecked]",
+        "[data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Switch][data-unchecked]:focus-visible",
+        "[data-cds-contrast=more] [data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Switch][data-unchecked]"
+      ]
+    },
+    {
+      "name": "Table",
+      "rules": 5,
+      "declarations": 6,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds=Table] tr:is([data-selected=true],[data-active=true])>td:first-child:not(.sticky)",
+        "[data-cds=Table] tr:is([data-selected=true],[data-active=true]):is(:lang(ae),:lang(ar),:lang(arc),:lang(bcc),:lang(bqi),:lang(ckb),:lang(dv),:lang(fa),:lang(glk),:lang(he),:lang(ku),:lang(mzn),:lang(nqo),:lang(pnb),:lang(ps),:lang(sd),:lang",
+        "[data-cds-contrast=more] [data-cds=Table] tr:is([data-selected=true],[data-active=true])>td:first-child:not(.sticky)"
       ]
     },
     {
@@ -217,17 +267,6 @@
       ]
     },
     {
-      "name": "ChatComposerQueuedMessages",
-      "rules": 4,
-      "declarations": 27,
-      "conditions": [],
-      "sampleSelectors": [
-        ".cds-root [data-cds=ChatComposerDock]>:not([data-cds-dock-item],[data-cds=ChatComposerNotices],[data-cds=ChatComposerQueuedMessages],[data-cds-dock-group],[data-cds-dock-static],[hidden],:last-child)",
-        ".cds-root :where([data-cds=AssistantMessage],[data-cds=UserMessage],[data-cds=ChatComposerQueuedMessages])[data-text-size=sm]",
-        ".cds-root :where([data-cds=AssistantMessage],[data-cds=UserMessage],[data-cds=ChatComposerQueuedMessages])[data-text-size=lg]"
-      ]
-    },
-    {
       "name": "DataTable",
       "rules": 4,
       "declarations": 16,
@@ -236,6 +275,19 @@
         ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d",
         ".cds-root [data-cds=DataTable]",
         ".cds-root [data-cds=DataTable] tr[data-dimmed]"
+      ]
+    },
+    {
+      "name": "Prose",
+      "rules": 4,
+      "declarations": 11,
+      "conditions": [
+        "@media print"
+      ],
+      "sampleSelectors": [
+        ".cds-root [data-cds=AssistantMessage][data-variant=bubble] [data-cds=Prose]:not([data-cds=AssistantMessage][data-variant=bubble] :where([data-cds]:not([data-cds=AssistantMessage][data-variant=bubble])) *)",
+        ".cds-root [data-cds=AssistantMessage][data-variant=bubble]>div>.prose[data-cds=Prose]+.prose[data-cds=Prose]",
+        ".cds-root [data-cds=AssistantMessage][data-variant=bubble]>div>.prose[data-cds=Prose]+.prose[data-cds=Prose]"
       ]
     },
     {
@@ -249,21 +301,6 @@
         ".cds-root [data-cds=Skeleton][data-cds=Skeleton]:where(:root[dir=rtl] :is(:lang(ae),:lang(ar),:lang(arc),:lang(bcc),:lang(bqi),:lang(ckb),:lang(dv),:lang(fa),:lang(glk),:lang(he),:lang(ku),:lang(mzn),:lang(nqo),:lang(pnb),:lang(ps),:lang(sd",
         ".cds-root [data-cds=SkeletonGroup][data-motion=wave] [data-cds=Skeleton]",
         ".cds-root [data-cds=SkeletonGroup][data-hold][data-motion] [data-cds=Skeleton]"
-      ]
-    },
-    {
-      "name": "SplitDropdownButton",
-      "rules": 4,
-      "declarations": 9,
-      "conditions": [
-        "@layer components",
-        "@media (pointer:coarse),(hover:none)",
-        "@media screen"
-      ],
-      "sampleSelectors": [
-        ".cds-btn-cap:where([data-cds=SplitDropdownButton])",
-        ".cds-root [data-cds=ChatComposerChin] [data-touch-size] :is([data-cds=ButtonGroup],[data-cds=SplitDropdownButton]):not([data-size]:not(:where([data-size=xxs],[data-size=base]))),.cds-root [data-cds=ChatComposerChin] [data-touch-size] :is([d",
-        "[data-window-active=false] [data-cds=Button],[data-window-active=false] [data-cds=ButtonGroup],[data-window-active=false] [data-cds=SplitDropdownButton]"
       ]
     },
     {
@@ -323,37 +360,140 @@
       ]
     },
     {
-      "name": "ChatComposerEditor",
+      "name": "MessageAttachmentsFile",
       "rules": 3,
-      "declarations": 3,
-      "conditions": [],
-      "sampleSelectors": [
-        ".cds-root [data-composer-placeholder]:has(+[data-cds=ChatComposerEditor] [data-doc-empty=false])",
-        ".cds-root [data-cds=ChatComposerEditor]:has([data-doc-empty=false]) [data-cds-part=draft-stand-in]",
-        ".cds-root [data-composer-placeholder][data-follows-document]:has(+[data-cds=ChatComposerEditor] [data-doc-placeholder=false])"
-      ]
-    },
-    {
-      "name": "Prose",
-      "rules": 3,
-      "declarations": 10,
+      "declarations": 4,
       "conditions": [
-        "@media print"
+        "@supports (interpolate-size:allow-keywords)"
       ],
       "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage][data-variant=bubble] [data-cds=Prose]:not([data-cds=AssistantMessage][data-variant=bubble] :where([data-cds]:not([data-cds=AssistantMessage][data-variant=bubble])) *)",
-        ".cds-root [data-cds=AssistantMessage][data-variant=bubble]>div>.prose[data-cds=Prose]+.prose[data-cds=Prose]",
-        ".cds-root [data-cds=AssistantMessage][data-variant=bubble]>div>.prose[data-cds=Prose]+.prose[data-cds=Prose]"
+        ".cds-root [data-cds-composer-attachments] [data-cds-attachment][data-cds=MessageAttachmentsFile]",
+        ":root:active-view-transition-type(cds-attachments) [data-cds-composer-attachments] [data-cds-attachment][data-cds=MessageAttachmentsFile]",
+        ".cds-root [data-cds=MessageAttachments][data-fit=natural][data-natural-tiles]:not([data-cds-composer-attachments] *)>*,.cds-root [data-cds=MessageAttachments][data-fit=natural][data-natural-tiles]:not([data-cds-composer-attachments] *)>*>:i"
       ]
     },
     {
-      "name": "TurnStatusStep",
+      "name": "Badge",
+      "rules": 2,
+      "declarations": 2,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Badge]:not(.text-gray-0)",
+        "[data-cds-contrast=more] [data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Badge]:not(.text-gray-0)"
+      ]
+    },
+    {
+      "name": "CommentPin",
+      "rules": 2,
+      "declarations": 8,
+      "conditions": [
+        "@media (prefers-contrast:more)"
+      ],
+      "sampleSelectors": [
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))),[data-cds=SelectionRing]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-",
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))):where([data-cds-contrast=more],[data-cds-contrast=more] *),[data-cds=SelectionRing]:not(:where([data-cds-theme],[d"
+      ]
+    },
+    {
+      "name": "Counter",
+      "rules": 2,
+      "declarations": 2,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Counter]",
+        "[data-cds-contrast=more] [data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) [data-cds=Counter]"
+      ]
+    },
+    {
+      "name": "NumberInput",
+      "rules": 2,
+      "declarations": 2,
+      "conditions": [
+        "@layer utilities",
+        "@media (hover:hover)"
+      ],
+      "sampleSelectors": [
+        ".field-fill.bg-fill-field.shadow-field-ring:not([data-cds=TextInput]):not([data-cds=NumberInput]):has(>*>[aria-haspopup][aria-expanded=true]):not([data-invalid]):not([aria-invalid=true])",
+        ".field-fill-hover.bg-fill-field.shadow-field-ring:hover:not(:focus-visible):not(:has(:focus-visible)):not([data-invalid]):not([aria-invalid=true]):not([data-disabled]):not(:disabled):not([aria-haspopup][aria-expanded=true]):not(:has(>[aria-"
+      ]
+    },
+    {
+      "name": "Pulse",
+      "rules": 2,
+      "declarations": 2,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) :is([data-cds=Spinner],[data-cds=Pulse])",
+        "[data-cds-contrast=more] [data-cds-focus-by]:is(:focus,:is([data-highlighted],[data-popup-open]):hover):not([data-disabled]) :is([data-cds=Spinner],[data-cds=Pulse])"
+      ]
+    },
+    {
+      "name": "Reactions",
       "rules": 2,
       "declarations": 4,
+      "conditions": [
+        "@media (prefers-contrast:more) and (forced-colors:none)",
+        "@media (forced-colors:none)"
+      ],
+      "sampleSelectors": [
+        "[data-cds-tab-variant=pill][data-active]:before,:is([aria-pressed=true],[aria-current]:not([aria-current=false]))>*>[data-cds-part=paint],[data-cds=Reactions] [aria-pressed=true]:not(:focus-visible)",
+        "[data-cds-contrast=more] [data-cds-tab-variant=pill][data-active]:before,[data-cds-contrast=more] :is([aria-pressed=true],[aria-current]:not([aria-current=false]))>*>[data-cds-part=paint],[data-cds-contrast=more] [data-cds=Reactions] [aria-"
+      ]
+    },
+    {
+      "name": "SelectionPoints",
+      "rules": 2,
+      "declarations": 8,
+      "conditions": [
+        "@media (prefers-contrast:more)"
+      ],
+      "sampleSelectors": [
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))),[data-cds=SelectionRing]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-",
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))):where([data-cds-contrast=more],[data-cds-contrast=more] *),[data-cds=SelectionRing]:not(:where([data-cds-theme],[d"
+      ]
+    },
+    {
+      "name": "SelectionRing",
+      "rules": 2,
+      "declarations": 8,
+      "conditions": [
+        "@media (prefers-contrast:more)"
+      ],
+      "sampleSelectors": [
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))),[data-cds=SelectionRing]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-",
+        "[data-cds=CommentPin]:not(:where([data-cds-theme],[data-cds-theme] *):where(:not([data-cds-unthemed],[data-cds-unthemed] *))):where([data-cds-contrast=more],[data-cds-contrast=more] *),[data-cds=SelectionRing]:not(:where([data-cds-theme],[d"
+      ]
+    },
+    {
+      "name": "TextInput",
+      "rules": 2,
+      "declarations": 2,
+      "conditions": [
+        "@layer utilities",
+        "@media (hover:hover)"
+      ],
+      "sampleSelectors": [
+        ".field-fill.bg-fill-field.shadow-field-ring:not([data-cds=TextInput]):not([data-cds=NumberInput]):has(>*>[aria-haspopup][aria-expanded=true]):not([data-invalid]):not([aria-invalid=true])",
+        ".field-fill-hover.bg-fill-field.shadow-field-ring:hover:not(:focus-visible):not(:has(:focus-visible)):not([data-invalid]):not([aria-invalid=true]):not([data-disabled]):not(:disabled):not([aria-haspopup][aria-expanded=true]):not(:has(>[aria-"
+      ]
+    },
+    {
+      "name": "UserMessage",
+      "rules": 2,
+      "declarations": 6,
       "conditions": [],
       "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds=TurnStatus]:not([data-cds-reply-type] :where([data-cds]:not([data-cds-reply-type])) *)>div:first-child,.cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds",
-        ".cds-root :where([data-cds=AssistantMessage],[data-cds=UserMessage],[data-cds=ChatComposerQueuedMessages])[data-text-size] :where(button):not(:where([data-size],[data-text-size] [data-size] *,[data-cds=TurnStatusStep]>*)),.cds-root :where(["
+        ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d",
+        ".cds-root [data-cds=UserMessage],.cds-root [data-cds=AssistantMessage][data-variant=bubble]"
       ]
     },
     {
@@ -416,7 +556,16 @@
       "declarations": 1,
       "conditions": [],
       "sampleSelectors": [
-        ".cds-root [data-cds=ChatComposerDock]>:not([data-cds-dock-item],[data-cds=ChatComposerNotices],[data-cds=ChatComposerQueuedMessages],[data-cds-dock-group],[data-cds-dock-static],[hidden],:last-child)"
+        ".cds-root [data-cds=ChatComposerDock]:where([data-cds-dock-group])>:not([data-cds-dock-item],[data-cds=ChatComposerNotices],[data-cds=ChatComposerQueuedMessages],[data-cds-dock-group],[data-cds-dock-static],[hidden],:last-child)"
+      ]
+    },
+    {
+      "name": "ChatComposerQueuedMessages",
+      "rules": 1,
+      "declarations": 1,
+      "conditions": [],
+      "sampleSelectors": [
+        ".cds-root [data-cds=ChatComposerDock]:where([data-cds-dock-group])>:not([data-cds-dock-item],[data-cds=ChatComposerNotices],[data-cds=ChatComposerQueuedMessages],[data-cds-dock-group],[data-cds-dock-static],[hidden],:last-child)"
       ]
     },
     {
@@ -445,7 +594,7 @@
       "declarations": 2,
       "conditions": [],
       "sampleSelectors": [
-        ".cds-root [data-cds-reply-type] [data-cds=DiffIndicator][data-variant=text]"
+        ".cds-root [data-cds=AssistantMessage] [data-cds=DiffIndicator][data-variant=text]"
       ]
     },
     {
@@ -455,15 +604,6 @@
       "conditions": [],
       "sampleSelectors": [
         ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d"
-      ]
-    },
-    {
-      "name": "MessageAttachmentsFile",
-      "rules": 1,
-      "declarations": 1,
-      "conditions": [],
-      "sampleSelectors": [
-        ".cds-root [data-cds=MessageAttachments][data-fit=natural][data-natural-tiles]:not([data-cds-composer-attachments] *)>*,.cds-root [data-cds=MessageAttachments][data-fit=natural][data-natural-tiles]:not([data-cds-composer-attachments] *)>*>:i"
       ]
     },
     {
@@ -554,25 +694,25 @@
       ]
     },
     {
-      "name": "Table",
-      "rules": 1,
-      "declarations": 2,
-      "conditions": [],
-      "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage] :is([data-cds=Card],[data-cds=Surface],[data-cds=Panel],[data-cds=Banner],[data-cds=Aside],[data-cds=Accordion],[data-cds=PreviewCard],[data-cds=Table],[data-cds=DataTable],[data-cds=AskUserQuestion],[d"
-      ]
-    },
-    {
       "name": "TurnStatus",
       "rules": 1,
       "declarations": 2,
       "conditions": [],
       "sampleSelectors": [
-        ".cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds=TurnStatus]:not([data-cds-reply-type] :where([data-cds]:not([data-cds-reply-type])) *)>div:first-child,.cds-root [data-cds=AssistantMessage][data-cds-reply-type] [data-cds"
+        ".cds-root [data-cds=AssistantMessage] [data-cds=TurnStatus]:not([data-cds=AssistantMessage] :where([data-cds]:not([data-cds=AssistantMessage],[data-unframed])) *)>div:first-child,.cds-root [data-cds=AssistantMessage] [data-cds=TurnStatusSte"
       ]
     },
     {
-      "name": "Pulse",
+      "name": "TurnStatusStep",
+      "rules": 1,
+      "declarations": 2,
+      "conditions": [],
+      "sampleSelectors": [
+        ".cds-root [data-cds=AssistantMessage] [data-cds=TurnStatus]:not([data-cds=AssistantMessage] :where([data-cds]:not([data-cds=AssistantMessage],[data-unframed])) *)>div:first-child,.cds-root [data-cds=AssistantMessage] [data-cds=TurnStatusSte"
+      ]
+    },
+    {
+      "name": "CommentComposer",
       "rules": 0,
       "declarations": 0,
       "conditions": [

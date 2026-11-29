@@ -120,3 +120,38 @@ describe("路由 JS 闭包：整页工作台不进弹出窗/主窗的静态依�
     expect(rel(appPage)).toBe(join("src", "renderer", "components", "AppPage.tsx"));
   });
 });
+
+describe("窗格按需加载：popout 的静态闭包只该有它自己那一格", () => {
+  // 2026-11-27：PaneDock 曾静态 import 全部八类窗格 ⇒ 弹出窗（只渲染一个窗格的小窗口）
+  // 把 ChangesPane/FilePane/TerminalPane/TeamPane… 全拖进静态闭包，popout 467KB > 400KB 帽。
+  // 改成 lazy 后实测 467,286 → 363,682B（帽内）。这里守的是**依赖图的形状**：
+  // 回归时先变的是图，体积是它的后果（体积侧的真闸门是 scripts/bundle-audit.mjs）。
+  const paneDock = join(RENDERER, "components", "PaneDock.tsx");
+  /** [源文件相对 renderer 的路径, PaneDock 里取它的说明符] */
+  const paneModules = [
+    ["components/ChangesPane.tsx", "./ChangesPane"],
+    ["components/FilePane.tsx", "./FilePane"],
+    ["components/TerminalPane.tsx", "./TerminalPane"],
+    ["components/OrchestrationPane.tsx", "./OrchestrationPane"],
+    ["components/SidechatPane.tsx", "./SidechatPane"],
+    ["components/SessionPreviewPane.tsx", "./SessionPreviewPane"],
+    ["panes/TeamPane.tsx", "../panes/TeamPane"],
+  ] as const;
+
+  it("反空转：解析器确实走得到 PaneDock（否则下面的「不在」是恒真）", () => {
+    expect(staticClosure(popoutEntry).has(paneDock)).toBe(true);
+  });
+
+  it("PaneDock 的静态闭包不含任何一个窗格体（都走 lazy）", () => {
+    const closure = staticClosure(paneDock);
+    const offenders = paneModules.map(([relPath]) => join(RENDERER, relPath)).filter((f) => closure.has(f));
+    expect(offenders.map(rel)).toEqual([]);
+  });
+
+  it("PaneDock 里每个窗格都有 lazy 边界（删掉 lazy 就退回静态图）", () => {
+    const src = stripComments(readFileSync(paneDock, "utf8"));
+    for (const [relPath, spec] of paneModules) {
+      expect(src, `${relPath} 应当通过 import() 取，而不是顶层 import`).toContain(`import("${spec}")`);
+    }
+  });
+});

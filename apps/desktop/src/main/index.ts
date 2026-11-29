@@ -1500,7 +1500,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       height: 620,
       titleBarStyle: "hiddenInset",
       backgroundColor: bootBackground(),
-      webPreferences: { preload: join(distElectron, "preload.cjs"), contextIsolation: true, nodeIntegration: false },
+      webPreferences: { preload: join(distElectron, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     win.on("closed", () => { viewingByWindow.delete(win.id); });
     windowWorkspaces.inherit(win.webContents);
@@ -1897,6 +1897,11 @@ const createWindow = () => {
       preload: join(distElectron, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      // 渲染层不得直连 Node：preload 只用 contextBridge + ipcRenderer + webUtils（已核），
+      // 不需要 Node 主环境。浏览器窗格（browser-host.ts）早就是 sandbox: true，
+      // 主窗/弹窗落在这里属于同一个默认面的遗漏，不是有意放宽。
+      // 冒烟（pnpm --filter cairn-desktop smoke）覆盖真实启动、IPC 往返、渲染层 mount。
+      sandbox: true,
       ...(vibrancy === null ? {} : { additionalArguments: ["--cairn-vibrancy"] }),
     },
   });

@@ -1,5 +1,8 @@
 // CDS 组件层判卷（2026-10-28 · 第 734 页；2026-11-14 随上游 5.11492.5 重抽；
-// 2026-11-19 上游重取 6.6395.1：组件面 48→50、规则 114→127、声明 472→485，Spinner 首次拿到组件规则体）。
+// 2026-11-27 上游重取 7.37095.0：组件面 50→60、规则 127→141、声明 485→449，
+// 新增 10 个组件名（Badge / CommentComposer / CommentPin / Counter / NumberInput /
+// Reactions / SelectionPoints / SelectionRing / Switch / TextInput）——全是上游新出现的名字，
+// Cairn 无对应形态；规则体落在无引号属性值 + 单行薄的新排版上。
 //
 // 这批判的不是「颜色对不对」（那是 cds-parity.test.ts），而是：
 //   ① 官方 `data-cds=*` 组件是否**逐条有账**（抽取结果 + Cairn 侧状态表，一条不落）；
@@ -40,22 +43,22 @@ const entry = readRenderer("main.tsx");
 
 const statuses = new Set(["ported", "no-cairn-counterpart", "no-component-css"]);
 
-describe("官方组件规则抽取：50 个组件逐条有账", () => {
+describe("官方组件规则抽取：60 个组件逐条有账", () => {
   it("components.css 头部记的源摘要 = components.json 的源摘要 = UPSTREAM 引用的渲染层 CSS", () => {
-    expect(manifest.source.sha256).toBe("81bac4da9222f8e85f23bfb20c059718fb9b783faca17230c2c9c84e85003ef2");
-    expect(manifest.source.bytes).toBe(243101);
+    expect(manifest.source.sha256).toBe("0401e6fb769d8a26a56c78d357e5d2fc8335d78d0a112c32641cd8f9c31a0414");
+    expect(manifest.source.bytes).toBe(349700);
     expect(componentsCss).toContain(`sha256: ${manifest.source.sha256}`);
   });
 
-  it("组件数 50、规则 127、声明 485（与抽取脚本现跑一致，改动须重跑脚本）", () => {
-    expect(manifest.totals).toEqual({ components: 50, rules: 127, declarations: 485 });
-    expect(manifest.components).toHaveLength(50);
-    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(50);
+  it("组件数 60、规则 141、声明 449（与抽取脚本现跑一致，改动须重跑脚本）", () => {
+    expect(manifest.totals).toEqual({ components: 60, rules: 141, declarations: 449 });
+    expect(manifest.components).toHaveLength(60);
+    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(60);
   });
 
-  it("规则条数非零的组件都真有规则体（Pulse 是唯一没有组件规则体的：只在工具类引用里出现，0 条是事实不是漏抽；Spinner 本版起有 5 条 forced-colors 规则）", () => {
+  it("规则条数非零的组件都真有规则体（CommentComposer 是唯一没有组件规则体的：只在工具类引用里出现，0 条是事实不是漏抽；Pulse 本版起有 2 条规则体）", () => {
     const zero = manifest.components.filter((c) => c.rules === 0).map((c) => c.name);
-    expect(zero).toEqual(["Pulse"]);
+    expect(zero).toEqual(["CommentComposer"]);
     for (const component of manifest.components.filter((c) => c.rules > 0)) {
       expect(component.declarations, component.name).toBeGreaterThan(0);
     }
@@ -91,15 +94,15 @@ describe("UPSTREAM 记录的三件产物摘要与文件一致（改了生成物�
   });
 });
 
-describe("Cairn 侧组件状态表：50 条一条不落，ported 必须给选择器与原因", () => {
+describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择器与原因", () => {
   it("状态表覆盖的组件集合与抽取结果完全一致", () => {
     expect(map.components.map((c) => c.name).sort()).toEqual(manifest.components.map((c) => c.name).sort());
     expect(map.sourceSha256).toBe(manifest.source.sha256);
   });
 
-  it("三档状态都在，且总数 50（ported 12 / 无对应 37 / 无组件 CSS 1）", () => {
+  it("三档状态都在，且总数 60（ported 12 / 无对应 46 / 无组件 CSS 2）", () => {
     for (const component of map.components) expect(statuses.has(component.status)).toBe(true);
-    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 37, "no-component-css": 1 });
+    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 46, "no-component-css": 2 });
   });
 
   it("每条都写了原因（不是空话：至少 20 字）", () => {
@@ -187,11 +190,15 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(layer).toContain("prefers-reduced-transparency: reduce");
   });
 
-  it("对话正文用官方 prose 档：16px / 24px（用户气泡与助手正文同档）", () => {
+  it("对话正文用官方 prose 档（用户气泡与助手正文同档）", () => {
     expect(layer).toMatch(/font-size:\s*var\(--font-size-prose\)/);
     expect(layer).toMatch(/line-height:\s*var\(--leading-prose\)/);
-    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*1rem;/);
-    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.5rem;/);
+    // 官方取值随上游走，不写死：上游 7.37095.0 把 prose 档从 1rem/1.5rem（16px/24px）
+    // 收到 0.9375rem/1.3125rem（15px/21px）。Cairn 的契约是「用官方那一档」，
+    // 所以这里判的是「official 薄里这两个令牌是相称的一档」，不判具体像素——
+    // 像素那一格由真机探针量（见下方真机几何那组）。
+    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*0\.9375rem;/);
+    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.3125rem;/);
   });
 
   it("正文标题阶按官方 em 规则（h1/h2 = 1em+2px，h3–h6 = 1em）", () => {
@@ -308,8 +315,11 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("userBubble").paddingRight).toBe("16px");
     expect(geom("userBubble").paddingBottom).toBe("12px");
     expect(geom("userBubble").paddingLeft).toBe("16px");
-    expect(geom("userBubble").fontSize).toBe("16px");
-    expect(geom("userBubble").lineHeight).toBe("24px");
+    // prose 档随上游走：上游 7.37095.0 把 --font-size-prose/--leading-prose
+    // 从 1rem/1.5rem（16px/24px）收到 0.9375rem/1.3125rem（15px/21px）。
+    // 真机探针量的就是这一档（见本文件「真机几何」那组），数字随上游变、判据不变。
+    expect(geom("userBubble").fontSize).toBe("15px");
+    expect(geom("userBubble").lineHeight).toBe("21px");
     expect(geom("userBubble").maxWidth).toBe("85%");
     // 2026-10-28 第 739 页：皮肤把 --bg-300 桥成白色后气泡在亮色画布上隐形；
     // 现在直接吃官方灰阶 gray-50（亮）/ gray-750（暗），实色有对比。
@@ -322,8 +332,8 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
 
   it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px（--cds-assistant-message-text-inset）", () => {
     expect(geom("assistantProse").borderInlineStartWidth).toBe("4px");
-    expect(geom("assistantProse").fontSize).toBe("16px");
-    expect(geom("assistantProse").lineHeight).toBe("24px");
+    expect(geom("assistantProse").fontSize).toBe("15px");
+    expect(geom("assistantProse").lineHeight).toBe("21px");
   });
 
   it.skipIf(!hasMeasured)("骨架呼吸 = cds-skeleton-breathe / 2s", () => {

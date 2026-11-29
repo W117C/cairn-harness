@@ -1,143 +1,15 @@
 {
   "source": "vendor/cds-official/components.css",
-  "sourceSha256": "81bac4da9222f8e85f23bfb20c059718fb9b783faca17230c2c9c84e85003ef2",
-  "note": "50 个 data-cds 组件逐条对账；ported 由 cds-components.css 消费，其余两档原因见 reason。三档含义：ported＝Cairn 消费该组件的官方契约；no-cairn-counterpart＝官方有规则但 Cairn 无对应形态、规则无处落；no-component-css＝官方产物里没有该组件的规则体（只在 Tailwind 工具类里被引用）。本版相对上一版（2026-11-19 随上游 6.6395.1 重取）：新增 2 个（SegmentedControl、Shortcut）、无消失与无改名；Spinner 从 0 条规则变为 5 条（上游本版下发了 forced-colors 规则体），从 no-component-css 改判 no-cairn-counterpart；规则数与声明数取自 components.json（唯一事实源），状态与理由见本表逐条。",
+  "sourceSha256": "0401e6fb769d8a26a56c78d357e5d2fc8335d78d0a112c32641cd8f9c31a0414",
+  "note": "60 个 data-cds 组件逐条对账；ported 由 cds-components.css 消费，其余两档原因见 reason。三档含义：ported＝Cairn 消费该组件的官方契约；no-cairn-counterpart＝官方有规则但 Cairn 无对应形态、规则无处落；no-component-css＝官方产物里没有该组件的规则体（只在 Tailwind 工具类里被引用）。本版相对上一版（2026-11-19 随上游 6.6395.1 重取）：新增 10 个（Badge、CommentComposer、CommentPin、Counter、NumberInput、Reactions、SelectionPoints、SelectionRing、Switch、TextInput）——全部是上游 7.37095.0 新出现的组件名，Cairn 当前无对应形态、无消费点；无消失与无改名。规则数与声明数取自 components.json（唯一事实源），状态与理由见本表逐条。",
   "components": [
     {
-      "name": "Card",
-      "status": "ported",
-      "rules": 21,
-      "declarations": 28,
-      "cairn": ".project-launcher [data-cds=\"Card\"]",
-      "reason": "空屏项目卡组与两条启动动作使用官方 Card 的 fill/body 两层结构，命中 surface 与按压几何；不再把静态 .card 容器冒充官方组件"
-    },
-    {
-      "name": "MessageActions",
-      "status": "ported",
-      "rules": 17,
-      "declarations": 52,
-      "cairn": ".row .row-actions[data-cds=\"MessageActions\"]",
-      "reason": "操作条显现时序：入 120ms + 0.1s 延迟、出 60ms；官方无位移，去掉 Cairn 原有的 translateY(2px)"
-    },
-    {
-      "name": "CardLink",
-      "status": "ported",
-      "rules": 16,
-      "declarations": 22,
-      "cairn": ".project-launcher [data-cds=\"CardLink\"]",
-      "reason": "项目行、环境行、添加项目与自动模式动作都是真实可点击的整卡链接，命中官方 hover/focus/press 契约"
-    },
-    {
-      "name": "MessageAttachmentsVideo",
+      "name": "Accordion",
       "status": "no-cairn-counterpart",
-      "rules": 13,
-      "declarations": 22,
+      "rules": 1,
+      "declarations": 2,
       "cairn": null,
-      "reason": "官方本版给 video 补了一条 natural 档缩略图规则（13 条）；官方 Video 与 Image 共用同一档尺寸规则，Cairn 正文没有 video 节点，等有视频渲染面时再挂。"
-    },
-    {
-      "name": "AssistantMessage",
-      "status": "ported",
-      "rules": 11,
-      "declarations": 50,
-      "cairn": ".row.assistant[data-cds=\"AssistantMessage\"]",
-      "reason": "右侧留白读 --cds-assistant-message-text-stop（第 862 页起吃在助手行自身，与思考带/工具簇/交付卡同一条列）；首列缩进读 --cds-assistant-message-text-inset（落在 .md-body）"
-    },
-    {
-      "name": "MessageAttachmentsImage",
-      "status": "ported",
-      "rules": 12,
-      "declarations": 21,
-      "cairn": ".md-figure[data-cds=\"MessageAttachments\"] img[data-cds=\"MessageAttachmentsImage\"][data-fit=\"natural\"]",
-      "reason": "单图 natural 档：max-width 480px、max-height 320px（原 100% / 480px）"
-    },
-    {
-      "name": "Icon",
-      "status": "no-cairn-counterpart",
-      "rules": 13,
-      "declarations": 35,
-      "cairn": null,
-      "reason": "官方 13 条规则（RTL 镜像、icon layer 与 @supports/forced-colors 分档）；但规则针对 Anthropicons 字体字形（:not(svg)），Cairn 全部用 lucide 内联 SVG、尺寸由 size prop 控制，套字体规则会破坏图标。"
-    },
-    {
-      "name": "SkeletonGroup",
-      "status": "ported",
-      "rules": 12,
-      "declarations": 17,
-      "cairn": ".side-skeleton[data-cds=\"SkeletonGroup\"]",
-      "reason": "骨架组：data-motion=wave 触发官方 cds-skeleton-breathe 规则"
-    },
-    {
-      "name": "MessageAttachments",
-      "status": "ported",
-      "rules": 9,
-      "declarations": 13,
-      "cairn": ".md-figure[data-cds=\"MessageAttachments\"]",
-      "reason": "正文图容器标记；官方 natural 档布局规则的作用域"
-    },
-    {
-      "name": "Page",
-      "status": "no-cairn-counterpart",
-      "rules": 6,
-      "declarations": 14,
-      "cairn": null,
-      "reason": "官方 Page 规则给页头的 page-header-ground 铺毛玻璃；Cairn 没有独立 Page 页头（标题在 .titlebar），规则无处落"
-    },
-    {
-      "name": "Toolbar",
-      "status": "ported",
-      "rules": 6,
-      "declarations": 14,
-      "cairn": ".titlebar[data-cds=\"Toolbar\"]::before",
-      "reason": "工具栏地面：页面底色 85% + blur(12px)，降透明度/高对比时回 100% 无模糊"
-    },
-    {
-      "name": "UserMessage",
-      "status": "ported",
-      "rules": 5,
-      "declarations": 32,
-      "cairn": ".row.user[data-cds=\"UserMessage\"] .t",
-      "reason": "气泡几何：radius/pad-x/pad-y/measure 四个契约变量由官方规则定义，Cairn 在 .t 上消费"
-    },
-    {
-      "name": "ChatComposerQueuedMessages",
-      "status": "ported",
-      "rules": 4,
-      "declarations": 27,
-      "cairn": ".queue-strip[data-cds=\"ChatComposerQueuedMessages\"]",
-      "reason": "排队条底距对齐官方 --gap-xs（8px，原 6px）"
-    },
-    {
-      "name": "ChatComposerDock",
-      "status": "no-cairn-counterpart",
-      "rules": 4,
-      "declarations": 4,
-      "cairn": null,
-      "reason": "官方 dock 规则处理 masked 分组、dock-item 之间的伪元素分隔；Cairn 的输入卡是单一容器，没有 dock 子层"
-    },
-    {
-      "name": "DataTable",
-      "status": "no-cairn-counterpart",
-      "rules": 4,
-      "declarations": 16,
-      "cairn": null,
-      "reason": "Cairn 没有 DataTable 组件；官方规则是 dimmed 行的变量重映射，落到普通 table 上语义不成立"
-    },
-    {
-      "name": "ShimmerText",
-      "status": "no-cairn-counterpart",
-      "rules": 5,
-      "declarations": 5,
-      "cairn": null,
-      "reason": "上游本版新增的正文扫光组件（@supports color-mix 门控，定义 --cds-shimmer-text-ink/-peak/-bell-stops）；ADR 0009 已裁决本仓走 Codex 的逐词到达、不做扫光克隆层，两条不叠加。"
-    },
-    {
-      "name": "Skeleton",
-      "status": "ported",
-      "rules": 4,
-      "declarations": 4,
-      "cairn": ".side-skeleton-row[data-cds=\"Skeleton\"]",
-      "reason": "骨架条：官方 2s 呼吸 + 90ms 错峰；去掉 Cairn 私有的扫光 ::after"
+      "reason": "官方 Accordion 仅出现在 AssistantMessage 容器重置名单；Cairn 的折叠行是 .tool/.think 自有实现"
     },
     {
       "name": "AccordionHeader",
@@ -146,70 +18,6 @@
       "declarations": 4,
       "cairn": null,
       "reason": "官方只有打印态规则（隐藏区域可见、隐藏 caret）；Cairn 的折叠头不参与打印展开"
-    },
-    {
-      "name": "Button",
-      "status": "no-cairn-counterpart",
-      "rules": 3,
-      "declarations": 8,
-      "cairn": null,
-      "reason": "官方只下发触摸设备（pointer:coarse）与 screen 媒体查询下的 margin 补偿与失焦降档共 3 条；按钮本体样式仍在 React utility 类里、产物未下发，Cairn 的按钮是自有语义层组件，不套官方按钮规则。"
-    },
-    {
-      "name": "ButtonGroup",
-      "status": "no-cairn-counterpart",
-      "rules": 3,
-      "declarations": 8,
-      "cairn": null,
-      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 3 条，无独立按钮组样式；Cairn 的按钮组是自有布局，规则无处落。"
-    },
-    {
-      "name": "Prose",
-      "status": "ported",
-      "rules": 3,
-      "declarations": 10,
-      "cairn": "[data-cds-reply-type] .md-body[data-cds=\"Prose\"]",
-      "reason": "上游本版把 prose 的屏幕排版规则撤出 CDS 层（只剩 @media print 三条）；Cairn 的正文排版是自己的端口——官方 em 标题阶（h1/h2 = 1em+2px，h3–h6 = 1em、字重 580）加自有 font-size/leading 令牌，不依赖官方 --_prose-* 私有变量。"
-    },
-    {
-      "name": "SplitDropdownButton",
-      "status": "no-cairn-counterpart",
-      "rules": 4,
-      "declarations": 9,
-      "cairn": null,
-      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 4 条，无独立分裂按钮样式；Cairn 没有分裂按钮形态，规则无处落。"
-    },
-    {
-      "name": "ChatComposerChin",
-      "status": "no-cairn-counterpart",
-      "rules": 3,
-      "declarations": 18,
-      "cairn": null,
-      "reason": "官方触摸设备下 chin 的控件高度/圆角继承补了声明（3 条 18 声明）；Cairn 的底部行是 .composer-foot 自有布局，没有 data-touch-size 两档。"
-    },
-    {
-      "name": "ChatComposerEditor",
-      "status": "no-cairn-counterpart",
-      "rules": 3,
-      "declarations": 3,
-      "cairn": null,
-      "reason": "官方规则只做草稿占位可见性（contenteditable 的 data-doc-empty）；Cairn 用 textarea + placeholder，没有对应状态机"
-    },
-    {
-      "name": "TurnStatusStep",
-      "status": "no-cairn-counterpart",
-      "rules": 2,
-      "declarations": 4,
-      "cairn": null,
-      "reason": "同上；官方另有一条 data-text-size 的 button 字号重置，Cairn 无此尺寸轴"
-    },
-    {
-      "name": "Accordion",
-      "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 2,
-      "cairn": null,
-      "reason": "官方 Accordion 仅出现在 AssistantMessage 容器重置名单；Cairn 的折叠行是 .tool/.think 自有实现"
     },
     {
       "name": "Aside",
@@ -228,12 +36,60 @@
       "reason": "官方 AskUserQuestion 仅出现在 AssistantMessage 容器重置名单；Cairn 的提问卡是 ClarifyCard，DOM 与语义都不同"
     },
     {
+      "name": "AssistantMessage",
+      "status": "ported",
+      "rules": 9,
+      "declarations": 26,
+      "cairn": ".row.assistant[data-cds=\"AssistantMessage\"]",
+      "reason": "右侧留白读 --cds-assistant-message-text-stop（第 862 页起吃在助手行自身，与思考带/工具簇/交付卡同一条列）；首列缩进读 --cds-assistant-message-text-inset（落在 .md-body）"
+    },
+    {
+      "name": "Badge",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（对比度/强制色两档规则各一条）；Cairn 当前没有徽标形态，规则无处落，采纳时再补 DOM 锚与消费契约。"
+    },
+    {
       "name": "Banner",
       "status": "no-cairn-counterpart",
       "rules": 1,
       "declarations": 2,
       "cairn": null,
       "reason": "官方 Banner 仅出现在 AssistantMessage 容器重置名单；Cairn 的提示条是 .notice-strip/.error-strip"
+    },
+    {
+      "name": "Button",
+      "status": "no-cairn-counterpart",
+      "rules": 3,
+      "declarations": 8,
+      "cairn": null,
+      "reason": "官方只下发触摸设备（pointer:coarse）与 screen 媒体查询下的 margin 补偿与失焦降档共 3 条；按钮本体样式仍在 React utility 类里、产物未下发，Cairn 的按钮是自有语义层组件，不套官方按钮规则。"
+    },
+    {
+      "name": "ButtonGroup",
+      "status": "no-cairn-counterpart",
+      "rules": 3,
+      "declarations": 8,
+      "cairn": null,
+      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 3 条，无独立按钮组样式；Cairn 的按钮组是自有布局，规则无处落。"
+    },
+    {
+      "name": "Card",
+      "status": "ported",
+      "rules": 9,
+      "declarations": 13,
+      "cairn": ".project-launcher [data-cds=\"Card\"]",
+      "reason": "空屏项目卡组与两条启动动作使用官方 Card 的 fill/body 两层结构，命中 surface 与按压几何；不再把静态 .card 容器冒充官方组件"
+    },
+    {
+      "name": "CardLink",
+      "status": "ported",
+      "rules": 8,
+      "declarations": 12,
+      "cairn": ".project-launcher [data-cds=\"CardLink\"]",
+      "reason": "项目行、环境行、添加项目与自动模式动作都是真实可点击的整卡链接，命中官方 hover/focus/press 契约"
     },
     {
       "name": "CellChartContainer",
@@ -252,12 +108,44 @@
       "reason": "官方 ChartContainer 仅出现在 AssistantMessage 容器重置名单；Cairn 无图表组件"
     },
     {
+      "name": "ChatComposerChin",
+      "status": "no-cairn-counterpart",
+      "rules": 3,
+      "declarations": 18,
+      "cairn": null,
+      "reason": "官方触摸设备下 chin 的控件高度/圆角继承补了声明（3 条 18 声明）；Cairn 的底部行是 .composer-foot 自有布局，没有 data-touch-size 两档。"
+    },
+    {
+      "name": "ChatComposerDock",
+      "status": "no-cairn-counterpart",
+      "rules": 4,
+      "declarations": 4,
+      "cairn": null,
+      "reason": "官方 dock 规则处理 masked 分组、dock-item 之间的伪元素分隔；Cairn 的输入卡是单一容器，没有 dock 子层"
+    },
+    {
+      "name": "ChatComposerEditor",
+      "status": "no-cairn-counterpart",
+      "rules": 5,
+      "declarations": 5,
+      "cairn": null,
+      "reason": "官方规则只做草稿占位可见性（contenteditable 的 data-doc-empty）；Cairn 用 textarea + placeholder，没有对应状态机"
+    },
+    {
       "name": "ChatComposerNotices",
       "status": "no-cairn-counterpart",
       "rules": 1,
       "declarations": 1,
       "cairn": null,
       "reason": "官方只给 dock 内 notices 一条 margin-bottom；Cairn 的错误/notice 条不在输入卡 dock 内"
+    },
+    {
+      "name": "ChatComposerQueuedMessages",
+      "status": "ported",
+      "rules": 1,
+      "declarations": 1,
+      "cairn": ".queue-strip[data-cds=\"ChatComposerQueuedMessages\"]",
+      "reason": "排队条底距对齐官方 --gap-xs（8px，原 6px）"
     },
     {
       "name": "CoachMark",
@@ -276,6 +164,38 @@
       "reason": "官方 CommentCard 仅出现在 AssistantMessage 容器重置名单；Cairn 没有行内评论卡"
     },
     {
+      "name": "CommentComposer",
+      "status": "no-component-css",
+      "rules": 0,
+      "declarations": 0,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件名，但上游产物里只被 Tailwind 工具类引用、没有下发组件规则体（components.css 里零条）⇒ Cairn 无可抄的契约。"
+    },
+    {
+      "name": "CommentPin",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 8,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（高对比度档一条规则）；Cairn 当前没有评注锚点形态，规则无处落。"
+    },
+    {
+      "name": "Counter",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（对比度/强制色两档规则各一条）；Cairn 当前没有计数徽标形态，规则无处落。"
+    },
+    {
+      "name": "DataTable",
+      "status": "no-cairn-counterpart",
+      "rules": 4,
+      "declarations": 16,
+      "cairn": null,
+      "reason": "Cairn 没有 DataTable 组件；官方规则是 dimmed 行的变量重映射，落到普通 table 上语义不成立"
+    },
+    {
       "name": "DiffIndicator",
       "status": "no-cairn-counterpart",
       "rules": 1,
@@ -292,12 +212,44 @@
       "reason": "官方 FileDiff 仅出现在 AssistantMessage 容器重置名单；Cairn 的 DiffView 是自有实现，行高/字体另有判卷"
     },
     {
+      "name": "Icon",
+      "status": "no-cairn-counterpart",
+      "rules": 13,
+      "declarations": 35,
+      "cairn": null,
+      "reason": "官方 13 条规则（RTL 镜像、icon layer 与 @supports/forced-colors 分档）；但规则针对 Anthropicons 字体字形（:not(svg)），Cairn 全部用 lucide 内联 SVG、尺寸由 size prop 控制，套字体规则会破坏图标。"
+    },
+    {
+      "name": "MessageActions",
+      "status": "ported",
+      "rules": 19,
+      "declarations": 54,
+      "cairn": ".row .row-actions[data-cds=\"MessageActions\"]",
+      "reason": "操作条显现时序：入 120ms + 0.1s 延迟、出 60ms；官方无位移，去掉 Cairn 原有的 translateY(2px)"
+    },
+    {
+      "name": "MessageAttachments",
+      "status": "ported",
+      "rules": 9,
+      "declarations": 13,
+      "cairn": ".md-figure[data-cds=\"MessageAttachments\"]",
+      "reason": "正文图容器标记；官方 natural 档布局规则的作用域"
+    },
+    {
       "name": "MessageAttachmentsFile",
       "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 1,
+      "rules": 3,
+      "declarations": 4,
       "cairn": null,
       "reason": "官方只给附件瓦片一条 margin-top；Cairn 的 file 附件是 .ur-attach-chip（行内 chip），不是瓦片布局"
+    },
+    {
+      "name": "MessageAttachmentsImage",
+      "status": "ported",
+      "rules": 12,
+      "declarations": 21,
+      "cairn": ".md-figure[data-cds=\"MessageAttachments\"] img[data-cds=\"MessageAttachmentsImage\"][data-fit=\"natural\"]",
+      "reason": "单图 natural 档：max-width 480px、max-height 320px（原 100% / 480px）"
     },
     {
       "name": "MessageAttachmentsQuote",
@@ -306,6 +258,14 @@
       "declarations": 1,
       "cairn": null,
       "reason": "官方只给附件瓦片一条 margin-top；Cairn 没有引用瓦片组件"
+    },
+    {
+      "name": "MessageAttachmentsVideo",
+      "status": "no-cairn-counterpart",
+      "rules": 13,
+      "declarations": 22,
+      "cairn": null,
+      "reason": "官方本版给 video 补了一条 natural 档缩略图规则（13 条）；官方 Video 与 Image 共用同一档尺寸规则，Cairn 正文没有 video 节点，等有视频渲染面时再挂。"
     },
     {
       "name": "ModelSelector",
@@ -322,6 +282,22 @@
       "declarations": 1,
       "cairn": null,
       "reason": "官方只下发触摸设备下 ChatComposerChin 内的负 margin 一条；Cairn 的思考档选择是自有组件（ADR 0009 批次 A），不套官方规则。"
+    },
+    {
+      "name": "NumberInput",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（工具层与悬停档各一条规则）；Cairn 当前没有数字输入形态，规则无处落。"
+    },
+    {
+      "name": "Page",
+      "status": "no-cairn-counterpart",
+      "rules": 6,
+      "declarations": 14,
+      "cairn": null,
+      "reason": "官方 Page 规则给页头的 page-header-ground 铺毛玻璃；Cairn 没有独立 Page 页头（标题在 .titlebar），规则无处落"
     },
     {
       "name": "Panel",
@@ -348,44 +324,28 @@
       "reason": "官方 PreviewCard 仅出现在 AssistantMessage 容器重置名单；Cairn 无此组件"
     },
     {
-      "name": "Surface",
-      "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 2,
-      "cairn": null,
-      "reason": "官方 Surface 仅出现在 AssistantMessage 容器重置名单；Cairn 没有 CDS Surface 层"
-    },
-    {
-      "name": "Table",
-      "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 2,
-      "cairn": null,
-      "reason": "官方 Table 仅在 AssistantMessage 的容器重置名单里出现；Cairn 的 markdown 表格是 .md-table，不复用 CDS Table"
-    },
-    {
-      "name": "TurnStatus",
-      "status": "no-cairn-counterpart",
-      "rules": 1,
-      "declarations": 2,
-      "cairn": null,
-      "reason": "官方只给 TurnStatus 首列 prose 字号；Cairn 的工具/状态行是 caption 档自有组件，字号不能按 prose 走"
+      "name": "Prose",
+      "status": "ported",
+      "rules": 4,
+      "declarations": 11,
+      "cairn": "[data-cds-reply-type] .md-body[data-cds=\"Prose\"]",
+      "reason": "上游本版把 prose 的屏幕排版规则撤出 CDS 层（只剩 @media print 三条）；Cairn 的正文排版是自己的端口——官方 em 标题阶（h1/h2 = 1em+2px，h3–h6 = 1em、字重 580）加自有 font-size/leading 令牌，不依赖官方 --_prose-* 私有变量。"
     },
     {
       "name": "Pulse",
       "status": "no-component-css",
-      "rules": 0,
-      "declarations": 0,
+      "rules": 2,
+      "declarations": 2,
       "cairn": null,
       "reason": "官方只在工具类选择器里引用 Pulse（.has-[>[data-cds=Pulse]]…），没有 data-cds=Pulse 的组件规则"
     },
     {
-      "name": "Spinner",
+      "name": "Reactions",
       "status": "no-cairn-counterpart",
-      "rules": 5,
-      "declarations": 6,
-      "cairn": null,
-      "reason": "上游本版起给 Spinner 下发了规则体：5 条 forced-colors 规则（@supports (forced-color-adjust:preserve-parent-color) 分档的 conic-gradient 回退）；Cairn 没有接入官方 Spinner 形态（加载态是自有实现），规则无处落。"
+      "rules": 2,
+      "declarations": 4,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（对比度/强制色两档规则各一条）；Cairn 当前没有表情回应形态，规则无处落。"
     },
     {
       "name": "SegmentedControl",
@@ -396,17 +356,137 @@
       "reason": "上游本版新增；唯一一条规则给分段控件的 radio 图标禁用指针事件（pointer-events:none）；Cairn 没有分段控件形态，规则无处落。"
     },
     {
+      "name": "SelectionPoints",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 8,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（高对比度档一条规则）；Cairn 当前没有选区多点形态，规则无处落。"
+    },
+    {
+      "name": "SelectionRing",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 8,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（高对比度档一条规则）；Cairn 当前没有选区环形态，规则无处落。"
+    },
+    {
+      "name": "ShimmerText",
+      "status": "no-cairn-counterpart",
+      "rules": 5,
+      "declarations": 5,
+      "cairn": null,
+      "reason": "上游本版新增的正文扫光组件（@supports color-mix 门控，定义 --cds-shimmer-text-ink/-peak/-bell-stops）；ADR 0009 已裁决本仓走 Codex 的逐词到达、不做扫光克隆层，两条不叠加。"
+    },
+    {
       "name": "Shortcut",
       "status": "no-cairn-counterpart",
       "rules": 1,
       "declarations": 1,
       "cairn": null,
       "reason": "上游本版新增；官方只在 @layer components 里给按钮标签内的快捷键徽章一条 white-space:nowrap（.cds-btn-label>[data-cds=Shortcut]）；Cairn 的快捷键提示是自有 kbd 样式，没有 cds-btn-label 容器，规则无处落。"
+    },
+    {
+      "name": "Skeleton",
+      "status": "ported",
+      "rules": 4,
+      "declarations": 4,
+      "cairn": ".side-skeleton-row[data-cds=\"Skeleton\"]",
+      "reason": "骨架条：官方 2s 呼吸 + 90ms 错峰；去掉 Cairn 私有的扫光 ::after"
+    },
+    {
+      "name": "SkeletonGroup",
+      "status": "ported",
+      "rules": 12,
+      "declarations": 17,
+      "cairn": ".side-skeleton[data-cds=\"SkeletonGroup\"]",
+      "reason": "骨架组：data-motion=wave 触发官方 cds-skeleton-breathe 规则"
+    },
+    {
+      "name": "Spinner",
+      "status": "no-cairn-counterpart",
+      "rules": 7,
+      "declarations": 8,
+      "cairn": null,
+      "reason": "上游本版起给 Spinner 下发了规则体：5 条 forced-colors 规则（@supports (forced-color-adjust:preserve-parent-color) 分档的 conic-gradient 回退）；Cairn 没有接入官方 Spinner 形态（加载态是自有实现），规则无处落。"
+    },
+    {
+      "name": "SplitDropdownButton",
+      "status": "no-cairn-counterpart",
+      "rules": 5,
+      "declarations": 10,
+      "cairn": null,
+      "reason": "与 Button 同族：官方只下发触摸设备与 screen 媒体查询下的 margin 补偿共 4 条，无独立分裂按钮样式；Cairn 没有分裂按钮形态，规则无处落。"
+    },
+    {
+      "name": "Surface",
+      "status": "no-cairn-counterpart",
+      "rules": 1,
+      "declarations": 2,
+      "cairn": null,
+      "reason": "官方 Surface 仅出现在 AssistantMessage 容器重置名单；Cairn 没有 CDS Surface 层"
+    },
+    {
+      "name": "Switch",
+      "status": "no-cairn-counterpart",
+      "rules": 5,
+      "declarations": 14,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（对比度/强制色两档与不支持相对色语法时的兜底共五条规则）；Cairn 当前没有开关形态，规则无处落。"
+    },
+    {
+      "name": "Table",
+      "status": "no-cairn-counterpart",
+      "rules": 5,
+      "declarations": 6,
+      "cairn": null,
+      "reason": "官方 Table 仅在 AssistantMessage 的容器重置名单里出现；Cairn 的 markdown 表格是 .md-table，不复用 CDS Table"
+    },
+    {
+      "name": "TextInput",
+      "status": "no-cairn-counterpart",
+      "rules": 2,
+      "declarations": 2,
+      "cairn": "",
+      "reason": "上游 7.37095.0 新增组件（工具层与悬停档各一条规则）；Cairn 当前没有该形态，规则无处落。"
+    },
+    {
+      "name": "Toolbar",
+      "status": "ported",
+      "rules": 6,
+      "declarations": 14,
+      "cairn": ".titlebar[data-cds=\"Toolbar\"]::before",
+      "reason": "工具栏地面：页面底色 85% + blur(12px)，降透明度/高对比时回 100% 无模糊"
+    },
+    {
+      "name": "TurnStatus",
+      "status": "no-cairn-counterpart",
+      "rules": 1,
+      "declarations": 2,
+      "cairn": null,
+      "reason": "官方只给 TurnStatus 首列 prose 字号；Cairn 的工具/状态行是 caption 档自有组件，字号不能按 prose 走"
+    },
+    {
+      "name": "TurnStatusStep",
+      "status": "no-cairn-counterpart",
+      "rules": 1,
+      "declarations": 2,
+      "cairn": null,
+      "reason": "同上；官方另有一条 data-text-size 的 button 字号重置，Cairn 无此尺寸轴"
+    },
+    {
+      "name": "UserMessage",
+      "status": "ported",
+      "rules": 2,
+      "declarations": 6,
+      "cairn": ".row.user[data-cds=\"UserMessage\"] .t",
+      "reason": "气泡几何：radius/pad-x/pad-y/measure 四个契约变量由官方规则定义，Cairn 在 .t 上消费"
     }
   ],
   "totals": {
     "ported": 12,
-    "no-cairn-counterpart": 37,
-    "no-component-css": 1
+    "no-cairn-counterpart": 46,
+    "no-component-css": 2
   }
 }

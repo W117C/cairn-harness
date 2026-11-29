@@ -32,8 +32,18 @@ DEFAULT_ASAR = "/Applications/Claude.app/Contents/Resources/app.asar"
 HERE = os.path.dirname(os.path.abspath(__file__))
 VENDOR = os.path.abspath(os.path.join(HERE, "..", "src", "renderer", "vendor", "cds-official"))
 
-# tokens.vanilla.css 在构建包里的起止锚点。起点是样式薄的第一行，止点是它所在的 <style> 结束标记。
-TOKENS_START = ":root {\\n  --radius: calc(0.5rem * var(--cds-rem-scale, 1));"
+# tokens.vanilla.css 在构建包里的起止锚点。
+#
+# 锚点只认**语义不变的头部**，不认排版：2026-11-27 上游 7.37095.0 把样式薄从
+# 多行模板串（`@ant/cds/tokens.vanilla.css` 原样嵌入）压成了单引号压缩串，
+# 换行没了。旧锚点写死 `:root {\\n  --radius:` 于是 `find` 恒 -1，
+# 报「没能从构建包里还原」——看着像上游没了，实际只是排版变了。
+# 所以两个起点各认一种排版，并在取的时候按实际定界符决定止点。
+TOKENS_HEAD = "--radius: calc(0.5rem * var(--cds-rem-scale, 1));"
+# 多行格式（≤ 6.6395.1）的起点（含 `:root` 与换行）——优先按它切，切到就保住原文。
+TOKENS_START = ":root {\\n  " + TOKENS_HEAD
+# 压缩格式（7.37095.0+）的起点：`:root{--radius: …`（定界符本身不算内容）。
+TOKENS_START_MIN = ":root{" + TOKENS_HEAD
 TOKENS_END = "</style>"
 
 
@@ -129,24 +139,36 @@ def main():
         chunk = blob[offset : offset + size].decode("utf-8", "replace")
         if "tokens.vanilla" not in chunk:
             continue
-        start = chunk.find(TOKENS_START)
-        # 止点必须是**这个 JS 字符串自己的**闭合反引号，不是后面的 </style>。
+        # 两种排版各试一次：多行模板串（旧）优先，压缩单引号串（新）兵底。
+        # 起点往前回退到定界符本身，因为止点要按**同一个**定界符找（模板串里内容可以
+        # 含单引号，单引号串里内容可以含反引号——两者不能混用）。
+        start, quote = -1, None
+        for anchor, q in ((TOKENS_START, "`"), (TOKENS_START_MIN, "'")):
+            at = chunk.find(anchor)
+            if at < 0:
+                continue
+            # 定界符就在锚点前 1 字节（`:root…` 前面紧跟 ` 或 '）。
+            if at >= 1 and chunk[at - 1] == q:
+                start, quote = at - 1, q
+                break
+        # 止点必须是**这个 JS 字符串自己的**闭合定界符，不是后面的 </style>。
         # 5.1231.2 把样式薄改成多段模板串拼接（`,b=`</style>...）：照旧用 </style>
-        # 当止点会把 5 字节的压缩 JS 混进 CSS，PostCSS 当场报 Unknown word（构建全红）。
-        # 反斜杠转义过的反引号是内容，跳过；闭合串之后才允许出现 </style>。
+        # 当止点会把压缩 JS 混进 CSS，PostCSS 当场报 Unknown word（构建全红）。
+        # 反斜杠转义过的定界符是内容，跳过；闭合串之后才允许出现 </style>。
         end = -1
-        if start >= 0:
-            i = start
+        if start >= 0 and quote is not None:
+            i = start + 1
             while i < len(chunk):
                 if chunk[i] == "\\":
                     i += 2
                     continue
-                if chunk[i] == "`":
+                if chunk[i] == quote:
                     end = i
                     break
                 i += 1
         if start >= 0 and end >= 0 and chunk.find(TOKENS_END, end) >= 0:
-            tokens_text, tokens_member = js_unescape(chunk[start:end]), path
+            # start 是定界符本身，内容从 +1 开始。
+            tokens_text, tokens_member = js_unescape(chunk[start + 1 : end]), path
             break
     if tokens_text is None:
         raise SystemExit("没能从构建包里还原 tokens.vanilla.css")

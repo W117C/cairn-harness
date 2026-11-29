@@ -12,7 +12,7 @@
 //   底部「添加项目」四入口（打开文件夹…/新建项目…/从 Git 仓库克隆…/最近打开）；
 //   2026-11-03：页脚用户菜单整体下架——账户入口钉在单栏底部（AccountMenu），侧栏只保留会话上下文。
 // 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
 import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
@@ -29,8 +29,8 @@ import { isCompositionEnter } from "../ime";
 import { useNow } from "../useNow";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarProjects";
 export { ProjectSettingsDialog } from "./SidebarProjects";
-import { AddProjectMenu } from "./AddProjectMenu";
-import { SessionFilterMenu } from "./SessionFilterMenu";
+const AddProjectMenu = lazy(() => import("./AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
+const SessionFilterMenu = lazy(() => import("./SessionFilterMenu").then((m) => ({ default: m.SessionFilterMenu })));
 import { TeamRosterBlock } from "./TeamRosterBlock";
 import { toast } from "../toast";
 import "./sidebar-filter.css";
@@ -606,6 +606,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           会话筛选是自有能力，按自有小工具行安置在列表上方（不入行族：官方 4 行 vs 我们 6 行
           的多出行是技能/记忆，判卷钉死行族构成）。 */}
       <div className="side-list-tools">
+        <Suspense fallback={null}>
         <SessionFilterMenu
           filter={filter}
           filterCounts={filterCounts}
@@ -613,6 +614,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           onChangeFilter={changeFilter}
           onChangeDensity={changeDensity}
         />
+        </Suspense>
       </div>
 
       {/* 侧栏会话搜索（2026-10-27 收口）：入口在顶部行族的「搜索」行，点击展开；有内容才显示清空钮。
@@ -866,6 +868,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             </div>
           </div>
         )}
+        <Suspense fallback={null}>
         <AddProjectMenu
           onPickDirectory={props.onPickDirectory}
           onAddProject={props.onAddProject}
@@ -873,6 +876,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           onCloneProject={props.onCloneProject}
           activePaths={props.projects.map((p) => p.path)}
         />
+        </Suspense>
       </nav>
 
 

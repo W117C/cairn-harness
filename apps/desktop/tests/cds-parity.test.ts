@@ -56,8 +56,26 @@ function declarationsIn(css: string, selector: string, name: string): string[] {
   const out: string[] = [];
   let from = 0;
   for (;;) {
+    // 选择器必须**整段相等**才取它的块，不能用子串匹配：
+    // 上游 7.37095.0 把 `:root` 写成 `:root,[data-mode=light],[data-mode=dark],[data-mode=system]`
+    // （多档选择器合并成一条规则），子串匹配会把 `:root` 命中到 `:root,[data-mode=…]` 那一块上——
+    // 那一块里没有 surface/page-bg，取到的就是 undefined，判卷报「官方值没了」这种假象。
     const at = css.indexOf(selector, from);
     if (at < 0) return out;
+    // 确认这是一段**选择器**而不是声明值/标识符里恰好含 ":root"：
+    // 前一个非空白字符必须是 `{`、`}` 或 `,`（选择器列表里的逗号）之一。
+    const before = css.slice(0, at).replace(/\s+$/, "");
+    const prev = before.at(-1);
+    if (prev !== "{" && prev !== "}" && prev !== ",") {
+      from = at + selector.length;
+      continue;
+    }
+    // 后面必须紧跟 `{`（或选择器列表里的 `,`）——不能是 `:root-other` 这种更长标识符。
+    const after = css.slice(at + selector.length);
+    if (!/^\s*[,{]/.test(after)) {
+      from = at + selector.length;
+      continue;
+    }
     const open = css.indexOf("{", at);
     if (open < 0) return out;
     let depth = 0;
@@ -70,7 +88,9 @@ function declarationsIn(css: string, selector: string, name: string): string[] {
       }
     }
     const block = css.slice(open, i + 1);
-    const re = new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`, "m");
+    // 声明同样不许要求「行首」：上游把整张薄压成**单行**，
+    // 旧写法 `^\s*--x\s*:` 在多行薄上成立、在单行薄上恒不命中 ⇒ 计数读成 0。
+    const re = new RegExp(`(?:^|[{;])\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`, "m");
     const match = block.match(re);
     if (match !== null) out.push(match[1].trim());
     from = i + 1;
@@ -98,7 +118,10 @@ describe("官方 CDS 令牌薄未被改写", () => {
     expect(official).not.toMatch(/^\s*[A-Za-z_$][\w$]*\s*=\s*[`'"{]/m);
   });
   it("声明条数与唯一令牌名数与抽取记录一致（只准随重新抽取变化，不准手改）", () => {
-    const all = [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((m) => m[1] as string);
+    // 计数不许依赖「声明在行首」：上游 7.37095.0 起把整张薄压成**单行**，
+    // 旧写法 `^\s*--x\s*:` 在多行薄上成立、在单行薄上只认到第一条 ⇒ 读数错成 1。
+    // 改按「声明前必须是 `{` 或 `;`」计数——那是 CSS 语法本身，与排版无关。
+    const all = [...official.matchAll(/(?:^|[{;])\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((m) => m[1] as string);
     expect(all.length).toBe(upstream.tokenDeclarationCount);
     expect(new Set(all).size).toBe(upstream.uniqueTokenNames);
   });
@@ -118,7 +141,7 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
 
   it("每条 var(--x) 的 x 在官方薄里真有定义", () => {
     const defined = new Set(
-      [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
+      [...official.matchAll(/(?:^|[{;])\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
     );
     const dangling = mappings
       .map((mapping) => mapping.value.replace(/^from\s+/, "").replace(/^var\(\s*/, "").replace(/[\s,)].*$/, ""))
@@ -162,7 +185,11 @@ describe("adapter 真的接线到应用（不是躺在仓库里的孤儿文件�
 
 describe("官方 CDS 的暗色靠 data-mode 划作用域，Cairn 的主题键必须两处都写", () => {
   it("官方薄里暗色块的选择器是 [data-mode=\"dark\"]（不是 data-theme）", () => {
-    expect(official).toMatch(/\[data-mode="dark"\]\s*,\s*\n\[data-mode="system"\]\s*\{/);
+    // 判的是**作用域键**，不判排版：上游 7.37095.0 把属性值去掉了引号（`[data-mode=dark]`）
+    // 并把整张薄压成单行，旧正则（`[data-mode="dark"]` + 换行 + `[data-mode="system"]`）恒不命中。
+    // 两种写法都认，但**只认 data-mode**：出现 data-theme 就红（那才是真的接错键）。
+    expect(official).toMatch(/\[data-mode\s*=\s*"?dark"?\]/);
+    expect(official).toMatch(/\[data-mode\s*=\s*"?system"?\]/);
     expect(official).not.toContain('data-theme="dark"');
   });
 

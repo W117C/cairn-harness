@@ -1,17 +1,17 @@
 {
-  "at": "2026-11-18T15:11:00.965Z",
+  "at": "2026-11-28T09:24:38.121Z",
   "fast": false,
   "verdict": "pass",
   "gates": [
     {
       "gate": "typecheck",
       "verdict": "pass",
-      "detail": "node --import tsx scripts/typecheck.ts ⇒ exit 0（24s）"
+      "detail": "node --import tsx scripts/typecheck.ts ⇒ exit 0（8s）"
     },
     {
       "gate": "docs-check",
       "verdict": "pass",
-      "detail": "npx tsx scripts/docs-check.ts ⇒ exit 0（3s）"
+      "detail": "npx tsx scripts/docs-check.ts ⇒ exit 0（1s）"
     },
     {
       "gate": "bot-report",
@@ -31,12 +31,12 @@
     {
       "gate": "core-suite",
       "verdict": "pass",
-      "detail": "pnpm test:capped ⇒ exit 0（468s）"
+      "detail": "pnpm test:capped ⇒ exit 0（217s）"
     },
     {
       "gate": "desktop-suite",
       "verdict": "pass",
-      "detail": "npx vitest run --config vitest.config.ts ⇒ exit 0（51s）"
+      "detail": "npx vitest run --config vitest.config.ts ⇒ exit 0（18s）"
     }
   ],
   "failed": [],

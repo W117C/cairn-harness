@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
 import type { DiffHunkView } from "../../../src/main/change-diff";
-import { PaneDock } from "../src/renderer/components/PaneDock";
+import { PaneDock, TasksPane } from "../src/renderer/components/PaneDock";
+// 2026-11-27：窗格体改按需加载（popout 体积面）后，SSR 渲染 PaneDock 只会拿到
+// Suspense 占位——服务端没有第二个 tick 去 resolve 动态 import。所以**内容面**直接渲染
+// 被懒加载的那个模块；「窗格挂在哪个区块、谁是激活态、关闭钮属于谁」这类**容器接线**
+// 仍由上面那组 PaneDock 断言守着（那里不依赖窗格体是否已 resolve）。
+import { ChangesPane } from "../src/renderer/components/ChangesPane";
 import { DiffView } from "../src/renderer/components/DiffView";
 
 const ev = (e: unknown) => e as AgentEvent;
@@ -51,18 +56,14 @@ describe("PaneDock 容器（真 HTML，单窗格占满）", () => {
 
 describe("变更窗格", () => {
   it("按轮列改动：动作词 + 路径 + 快照脚注；验证词走五态词表；空则诚实说明", () => {
-    const html = renderToStaticMarkup(
-      <PaneDock tabs={["changes"]} events={changesEvents} onClose={noop} />,
-    );
+    const html = renderToStaticMarkup(<ChangesPane events={changesEvents} onPathMenu={noop} />);
     expect(html).toContain("第 1 轮");
     expect(html).toContain("修改");
     expect(html).toContain("src/duration.ts");
     expect(html).toContain("快照");
     // 无验证事件 ⇒ 「未验证」词（不是绿）
     expect(html).toContain("未验证");
-    const empty = renderToStaticMarkup(
-      <PaneDock tabs={["changes"]} events={[]} onClose={noop} />,
-    );
+    const empty = renderToStaticMarkup(<ChangesPane events={[]} onPathMenu={noop} />);
     expect(empty).toContain("本会话还没有文件改动");
   });
 });
@@ -85,18 +86,14 @@ describe("方案窗格", () => {
 
 describe("任务窗格", () => {
   it("worker 行：任务/角色/状态/证据词；花费缺席 ⇒「价格不可知」（不当 0）", () => {
-    const html = renderToStaticMarkup(
-      <PaneDock tabs={["tasks"]} events={workerEvents} onClose={noop} />,
-    );
+    const html = renderToStaticMarkup(<TasksPane events={workerEvents} workspace={null} />);
     expect(html).toContain("修 parseDuration");
     expect(html).toContain("修复工");
     expect(html).toContain("完成");
     expect(html).toContain("证据：验证通过");
     expect(html).toContain("价格不可知");
     expect(html).not.toContain("$0.0000");
-    const empty = renderToStaticMarkup(
-      <PaneDock tabs={["tasks"]} events={[]} onClose={noop} />,
-    );
+    const empty = renderToStaticMarkup(<TasksPane events={[]} workspace={null} />);
     expect(empty).toContain("本会话还没有派过子任务");
   });
 });

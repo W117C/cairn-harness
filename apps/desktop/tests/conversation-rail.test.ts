@@ -215,4 +215,23 @@ describe("对话轨道（第 754 页）", () => {
     const barH = pxIn(ruleOf(processCss, ".row .row-action {"), "height");
     expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(6);
   });
+
+  it("⑩ 交付卡的悬停预览不被卡裁切：卡外浮层不许被 overflow 收回（2026-11-27 回归）", () => {
+    // 实测事故：f6dca12d 的「证据块」补丁在文件尾部又写了一条 `.changes-card { overflow: hidden }`，
+    // 把基档为悬停预览专门声明的 `overflow: visible` 推翻。`.change-preview` 的 bottom 是
+    // `calc(100% + 6px)`——它是**卡外**浮层，卡一裁切就整块消失，而 hover 的 500ms 预览是
+    // 这张卡唯一的内容预览手段，等于功能静默失效。
+    //
+    // 钉的是「最终生效值」而不是「有没有某个字面量」：CSS 里同一个选择器出现多次是合法的，
+    // 只有最后一条胜出。所以这条判据取全部声明里的**最后一条**，跟浏览器一样。
+    // 先剔注释再取规则：注释里为了说明「不许这么写」会原样引用这条声明，
+    // 不剔就会把文档当成实现（本文件别处的 readCssFace 也是同一做法）。
+    const face = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+    const decls = [...face.matchAll(/\.changes-card\s*\{([^}]*)\}/g)].map((m) => m[1] ?? "");
+    expect(decls.length, "`.changes-card` 至少要有基档声明").toBeGreaterThan(0);
+    const overflowDecls = decls.flatMap((body) => [...body.matchAll(/(?:^|;)\s*overflow\s*:\s*([^;]+)/g)].map((m) => (m[1] ?? "").trim()));
+    const effective = overflowDecls.at(-1);
+    expect(effective, "交付卡必须声明 overflow（基档是 visible，为悬停预览让路）").toBeDefined();
+    expect(effective, "最后一条 overflow 决定生效值：卡一裁切，`.change-preview` 就整块消失").toBe("visible");
+  });
 });
