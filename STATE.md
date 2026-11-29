@@ -1,6 +1,6 @@
 # Cairn / DSH —— 现态
 
-rev: eb018047
+rev: 4381feb1
 
 核对日期 2026-11-29（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**（a5874c3a 抢救固化→merge→快照 512f14ab→红尾清零收尾提交）。CDS 基线钉现源 7.37095.0（6.28899.6 密封缓存已失，reference-css.json 留作历史封存）。桌面 460 文件 / 3142 条全绿（2 skip＝丢失工件 skipIf 守护）；核心 731 文件 / 8662 条全绿；四探针全绿重签；boundary/layer/docs-check 绿。
 
@@ -10,7 +10,7 @@ rev: eb018047
 
 - P1 完成：双语 locale 运行时、SessionHeader（52px 实色，TitleBar/壁纸/玻璃退役）、侧栏四行＋Mode 控制、会话级 Claude/Code surface mode（sidecar 持久化）、NewSessionHome 两卡首屏。
 - P2 半程：官方 ComposerDock/Editor/Chin、Context 三分区窗格、conversation 官方面（TurnStatus/MessageActions/AskUserQuestion）已入库；**环境行/worktree 行已接线点亮**（composer-actions 纯函数路由＋浮层互斥槽两层扩充，eb018047）；Task 6/7 余面（ComposerNotices/Queue/WorkspaceControls 官方件、post-send suggestions）待做。
-- 唯一在册红面＝**重封欠账**：P0 密封 6.28899.6 截图随 gitignored 缓存丢失，smoke 19 条像素/几何预期红＋P2 语料四格 accounting——全部登记在 checks/summary/gaps（'sealed-P0-corpus-loss'）；业主已同意按 P0 授权对 7.37095.0 重封（parity:seal）。
+- 唯一在册红面＝**主页表面作用域 1:1 残留差**：官方按页面作用域表面（首页亮 body #ffffff/侧栏 #fafafa/卡 #ffffff；暗 #191919/#1d1d1d/#191919），我们全局 adapter 映射与其有差——smoke 19 条判定已钉官方真值，实现面（主页/会话表面阶按官方作用域落令牌）为下一批。7.37095.0 参考语料已重封（22 面，outputs/claude-parity-reference-2026-11-29/），6.28899.6 旧语料的缺口就此闭合。
 
 ### bot ＋ 通道（v81 已提交；团队/IM 接线已收编）
 

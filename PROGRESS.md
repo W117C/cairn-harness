@@ -45780,3 +45780,45 @@ docs-check 绿；typecheck 0。
 3. 长任务控制面实现；HEAD 认证补做。
 
 凭证 @eb018047（tool）
+
+## 2026-11-29 · 第 1344 页：7.37095.0 官方参考语料重封（22 面真机采集）＋ smoke 判据钉官方事实
+
+### 一、采集与封存（本页主笔，提交 4381feb1）
+
+- computer-use 真机驱动官方 Claude 7.37095.0（业主配合显示窗口）：全窗 8 面（home/sidebar 区/
+  session/model-menu/permissions-menu/add-menu/session-menu/两节 settings）× 亮暗 16 张原图
+  （JPEG 落 /tmp/claude-parity-raw-20261129/，不入库）→ 后处理管线裁剪 sidebar(260×732)/
+  composer(755×162)/context(325×708) 三裁剪件 × 2 主题＋按 seal 脚本 surfaces 掩码像素化动态区
+  → `outputs/claude-parity-reference-2026-11-29/` 22 张封存件＋reference-css.json（7.37095.0，
+  asar/rendererCss 哈希实算复核 0401e6fb/349700B）＋reference-manifest.json。
+- parity:seal 通过（22 artifacts）；check-evidence 对新目录 ok:true errors:0；session 正文掩码
+  覆盖实测 uncovered=0/survivingRuns=0（两主题，区域内检出 13993/4666 字形像素——非 vacuous）。
+  旧 6.28899.6 目录两份 JSON 备份后字节还原（git 零 diff）；旧目录无参数化入口，封存走
+  「临时换入→seal→manifest 移出→还原」路径，全程记录于 pipeline-summary.json。
+- 官方 app 采后还原：主题切回亮色＋回到 New session 首屏（P0 规则照守）。
+
+### 二、smoke 判据钉官方事实＋两处修复
+
+- 参考像素按新语料原图实测迁移：官方**按页面作用域**表面——亮 body #ffffff/侧栏 #fafafa/
+  卡 #ffffff；暗 body #191919/侧栏 #1d1d1d/卡 #191919。与我们全局 adapter 映射
+  （#fcfcfb/#f9f9f7/#1b1b1b/#0b0b0b）的差异＝**主页表面作用域的真实 1:1 残留差**，
+  登记为下一批实现面（判定先钉官方事实，现跑 19 红逐条入 summary.failures）。
+- smoke 比较加 color(srgb…)→rgb() 归一化（官方相对色映射下 Chrome 的回报形态，
+  与 cds-parity hex() 同一事实）；checks.json base 改按现取 git HEAD；
+  replaceActiveText 加全选→退格→写入→校验→重试三拍（此前全选偶发失效致 insertText
+  变追加，改名提交超时并级联污染后续用例）。
+- summary/checks 按现证据重算同步（83 checks：64 绿/19 红）。
+
+### 三、门禁读数
+
+- typecheck 0；桌面套件 461 文件 / 3147 条全绿（2 skip＝丢失工件守护）；boundary/docs-check 绿；
+  window-vibrancy 5/5 绿。
+- 在册红面收窄为单一项：**smoke 19 条主页表面作用域残留差**（判定已钉官方真值，
+  实现面＝下一批把主页/会话表面阶按官方作用域落令牌）。
+
+### 四、下一批队列
+
+1. 主页/会话表面作用域令牌（按官方作用域落 1:1 表面阶，清 smoke 19 红）。
+2. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
+
+凭证 @4381feb1（tool）
