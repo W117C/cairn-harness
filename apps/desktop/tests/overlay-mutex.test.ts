@@ -24,10 +24,10 @@ const composer = readRendererFile("components/Composer.tsx");
 const picker = readRendererFile("components/ModelPicker.tsx");
 
 describe("浮层互斥 · 纯函数层", () => {
-  it("锚点带：模型与用量在右带、附件与权限在左带（读面用）", async () => {
+  it("锚点带：模型与用量在右带；左带＝附件、权限＋P2 环境行与工作树（读面用）", async () => {
     const mod = await import("../src/renderer/overlay-mutex");
     expect(mod.overlayLayersAt("composer-right")).toEqual(["model", "meter"]);
-    expect(mod.overlayLayersAt("composer-left")).toEqual(["attach", "perm"]);
+    expect(mod.overlayLayersAt("composer-left")).toEqual(["attach", "perm", "environment", "worktree"]);
   });
 
   it("一个槽一次只装一个层 ⇒ 任何两个不同的层互斥", async () => {

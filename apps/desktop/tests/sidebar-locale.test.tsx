@@ -17,14 +17,6 @@ const noop = (): void => undefined;
 const SIDEBAR_PROPS = {
   projects: [],
   sessions: [{ id: "s", workspace: "/tmp", title: "Session", mtimeMs: Date.now(), lines: 1 }],
-  filter: "all" as const,
-  filterCounts: [
-    { id: "all" as const, label: "全部", count: 1 },
-    { id: "running" as const, label: "运行中", count: 0 },
-    { id: "pinned" as const, label: "已置顶", count: 0 },
-    { id: "archived" as const, label: "已归档", count: 0 },
-    { id: "scheduled" as const, label: "定时任务", count: 0 },
-  ],
   activeId: null,
   activeWorkspace: null,
   running: new Set<string>(),

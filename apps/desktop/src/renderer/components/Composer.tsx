@@ -18,11 +18,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../toast";
 import { relInWorkspace } from "../workspace-rel";
-import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { PermissionMode, ProjectRecord, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, Clock, FileText, Folder, Plus, Square } from "lucide-react";
+import { ArrowUp, Clock, FileText, Folder, FolderOpen, FolderPlus, GitBranch, Plus, Square } from "lucide-react";
 import { classifyDrop } from "../sessions-view";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
@@ -99,6 +99,16 @@ export function Composer(props: {
   ctxWindow?: number;
   /** 当前工作区绝对路径（@ 搜索范围 / 项目内外判定 / 项目内文件「点开」）——未选项目 = null/缺省。 */
   workspacePath?: string | null;
+  /** P2 官方环境行（Code 模式）：已登记项目清单（环境选择浮层数据面）。 */
+  environmentProjects?: readonly ProjectRecord[];
+  /** 当前环境路径（null = 本机）。 */
+  activeEnvironmentPath?: string | null;
+  /** 选环境：null = 本机（WorkbenchView 经 composer-actions 路由）。 */
+  onSelectEnvironment?: (project: ProjectRecord | null) => void;
+  /** worktree 行为（WorkbenchView 经 composer-actions 路由：破坏性动作先确认）。 */
+  onWorktreeAction?: (action: "create" | "merge" | "discard") => void;
+  /** 当前会话是否已隔离工作树（决定 worktree 行的形态）。 */
+  worktreeIsolated?: boolean;
   /** 本会话已引用文件（最近在前）：＋菜单「引用最近文件」子菜单数据面（App 内存级维护）。 */
   recentRefs?: readonly string[];
   /** 新引用一条文件（App 记录进本会话历史；目录不算）。 */
@@ -314,13 +324,16 @@ export function Composer(props: {
   // 两个浮层同屏叠放（真机复现：几何真的重叠，用量浮层盖住模型菜单右半，命中测试落在
   // 用量浮层上）。现在模型菜单也写这个槽（受控件），同带互斥。
   // 逻辑在 composer-overlays.ts（Composer 已近行数帽，浮层槽有自己的家 + 自己的判卷面）。
-  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen } = useComposerOverlaySlot();
+  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen, setEnvironmentOpen, setWorktreeOpen } = useComposerOverlaySlot();
   // v7 附件注入（路径右键「附为上下文」）：seq 变化 append 一次（同一路径已在列表则不加）。
   const lastInjectedAttachment = useRef(0);
   // 附件/权限两个菜单的外点与 Esc 关闭（2026-10-17 真机实证：菜单开着按 Esc 不关，点外面也不关——
   // Composer 只 import 了 Popover 基座，漏了 usePopoverDismiss；模型菜单有、这两个没有）。
   const attachWrapRef = useRef<HTMLDivElement | null>(null);
   const permWrapRef = useRef<HTMLDivElement | null>(null);
+  // P2 环境行与工作树行的浮层收口（与 attach/perm 同一套外点/Esc 手势）。
+  const envWrapRef = useRef<HTMLDivElement | null>(null);
+  const wtWrapRef = useRef<HTMLDivElement | null>(null);
   // 用量环的明细浮层（2026-10-19 独立评审追出）：此前只有 attach/perm 两个菜单接了
   // usePopoverDismiss，用量浮层两个手势都不认 ⇒ 点开后按 Esc 不关、点外面也不关，
   // 它一直钉在输入框上方盖着内容，用户只能再点一次环、或点里面的「压缩历史…」、或切会话。
@@ -329,6 +342,9 @@ export function Composer(props: {
   const closeMenu = useCallback(() => { setMenu("none"); }, []);
   usePopoverDismiss(menu === "attach", closeMenu, attachWrapRef);
   usePopoverDismiss(menu === "perm", closeMenu, permWrapRef);
+  // 环境行/worktree 行的浮层与 attach/perm 同一套外点/Esc 手势（setMenu("none") 即关整槽）。
+  usePopoverDismiss(overlayLayer === "environment", closeMenu, envWrapRef);
+  usePopoverDismiss(overlayLayer === "worktree", closeMenu, wtWrapRef);
   // 键盘导航（2026-10-18）：两个自绘菜单支持 ↓/↑ / Home / End，焦点在触发钮上时 ↓ 也能开菜单；
   // 此前只有 Tab 能进菜单，与模型菜单/命令面板的手感不一致。
   const attachKeys = useMenuKeyboard(menu === "attach", setAttachOpen, attachWrapRef);
@@ -656,6 +672,11 @@ export function Composer(props: {
     return spec?.capability.thinking.supported === true;
   })();
   const recentRefs = props.recentRefs ?? [];
+  // 环境行标签：当前路径在项目清单里用项目名，否则取路径尾段；本机态走词表。
+  const envLabel = props.activeEnvironmentPath == null
+    ? strings.composer.thisComputer
+    : (props.environmentProjects ?? []).find((project) => project.path === props.activeEnvironmentPath)?.name
+      ?? (props.activeEnvironmentPath.split("/").filter(Boolean).pop() ?? strings.composer.environmentLabel);
   // 第 1126 页：ModelPicker 的 infos 必须稳定，否则其 flatten/标签表 useMemo 永远不命中。
   const modelInfos = useMemo(() => props.providerInfo ? [props.providerInfo] : [], [props.providerInfo]);
   return (
@@ -994,9 +1015,88 @@ export function Composer(props: {
               />
             </div>
           }
-          environment={null}
-          folder={null}
-          worktree={null}
+          environment={props.onSelectEnvironment !== undefined ? (
+            <div style={{ position: "relative" }} ref={envWrapRef}>
+              <button
+                className="attach-btn"
+                title={strings.composer.environmentAria}
+                aria-label={strings.composer.environmentAria}
+                aria-haspopup="menu"
+                aria-expanded={overlayLayer === "environment"}
+                disabled={disabled}
+                onClick={() => { setEnvironmentOpen(overlayLayer !== "environment"); }}
+              ><FolderOpen size={13} aria-hidden="true" /><span>{envLabel}</span></button>
+              {overlayLayer === "environment" && (
+                <div className="slash-menu pop show" role="menu" aria-label={strings.composer.environmentAria}>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={props.activeEnvironmentPath == null}
+                    className={"menu-item" + (props.activeEnvironmentPath == null ? " on" : "")}
+                    onClick={() => { props.onSelectEnvironment?.(null); setEnvironmentOpen(false); }}
+                  ><span>{strings.composer.thisComputer}</span></button>
+                  {(props.environmentProjects ?? []).map((project) => (
+                    <button
+                      key={project.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={project.path === props.activeEnvironmentPath}
+                      className={"menu-item" + (project.path === props.activeEnvironmentPath ? " on" : "")}
+                      onClick={() => { props.onSelectEnvironment?.(project); setEnvironmentOpen(false); }}
+                    ><span>{project.name}</span></button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+          folder={
+            <button
+              className="attach-btn"
+              title={strings.composer.folderAria}
+              aria-label={strings.composer.folderAria}
+              disabled={disabled || props.onPickDirectory === undefined}
+              onClick={() => {
+                void props.onPickDirectory?.().then((picked: string | null) => {
+                  if (picked !== null) addAttachment({ path: picked, kind: "directory", explicit: true });
+                }, (err: unknown) => {
+                  setSuggestNote(strings.composer.folderPickFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
+                });
+              }}
+            ><FolderPlus size={13} aria-hidden="true" /><span>{strings.composer.folder}</span></button>
+          }
+          worktree={props.onWorktreeAction !== undefined ? (
+            props.worktreeIsolated === true ? (
+              <div style={{ position: "relative" }} ref={wtWrapRef}>
+                <button
+                  className="attach-btn"
+                  title={strings.composer.worktreeAria}
+                  aria-label={strings.composer.worktreeAria}
+                  aria-haspopup="menu"
+                  aria-expanded={overlayLayer === "worktree"}
+                  disabled={disabled}
+                  onClick={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
+                ><GitBranch size={13} aria-hidden="true" /><span>{strings.composer.worktreeIsolated}</span></button>
+                {overlayLayer === "worktree" && (
+                  <div className="slash-menu pop show" role="menu" aria-label={strings.composer.worktreeAria}>
+                    <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("merge"); setWorktreeOpen(false); }}>
+                      <span>{strings.composer.worktreeMerge}</span>
+                    </button>
+                    <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("discard"); setWorktreeOpen(false); }}>
+                      <span>{strings.composer.worktreeDiscard}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                className="attach-btn"
+                title={strings.composer.worktreeCreate}
+                aria-label={strings.composer.worktreeAria}
+                disabled={disabled}
+                onClick={() => { props.onWorktreeAction?.("create"); }}
+              ><GitBranch size={13} aria-hidden="true" /><span>{strings.composer.worktree}</span></button>
+            )
+          ) : null}
           model={
             <ModelPicker
               // 切会话重挂（2026-10-18）：模型菜单是 Composer 之外的局部开合状态，不重挂的话

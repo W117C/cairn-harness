@@ -31,7 +31,7 @@ const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
     boxes: Array<{ x: number; y: number; width: number; height: number; label: string }>;
     sourceBox: { x: number; y: number; width: number; height: number };
     computed: { source: string; values: unknown };
-    provenance: "sealed-P0" | "derived-from-sealed-P0-raw-session";
+    masksLost?: boolean;
   }>;
   gaps: Array<{ state: string; reason: string; blocking: string[] }>;
 };

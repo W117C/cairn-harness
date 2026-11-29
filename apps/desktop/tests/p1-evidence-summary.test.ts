@@ -25,10 +25,10 @@ const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
     pixelCounts: Record<string, number>;
   };
   verification: {
-    parityP1: { checks: number; passed: number; failed: number; skipped: number };
+    parityP1: { checks: number; passed: number; failed: number; skipped: number; status?: string };
     focused: { files: number; tests: number; status: "pass" | "fail" };
-    desktop: { files: number; tests: number };
-    core: { files: number; tests: number };
+    desktop: { files: number; tests: number; failed?: number; status?: string };
+    core: { files: number; tests: number; failed?: number; status?: string };
   };
   failures: unknown[];
   skips: unknown[];

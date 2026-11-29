@@ -32,6 +32,7 @@ import type { ChangesFocus } from "../components/ChangesPane";
 import { ClarifyCard } from "../components/ClarifyCard";
 import type { PaletteAction } from "../components/CommandPalette";
 import { Composer } from "../components/Composer";
+import { routeComposerEnvironment, routeComposerWorktreeAction } from "../components/composer/composer-actions";
 import { ErrorStrip } from "../components/ErrorStrip";
 import { NoticeStrip } from "../components/NoticeStrip";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
@@ -420,6 +421,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     () => launcherProjects(projects, chipRecent, activeWorkspace),
     [projects, chipRecent, activeWorkspace],
   );
+  // P2 环境行/worktree 行的路由输入：当前会话记录（跨工作区按 runKey 口径）。
+  const activeSession = useMemo(
+    () => activeId === null
+      ? null
+      : sessions.find((session) => session.id === activeId && session.workspace === activeWorkspace) ?? null,
+    [sessions, activeId, activeWorkspace],
+  );
   const selectProject = (project: ProjectRecord): void => {
     closeChip();
     if (projects.some((item) => item.path === project.path)) {
@@ -774,6 +782,26 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               runSteps={runSteps}
               {...(chosenCtx !== undefined ? { ctxWindow: chosenCtx } : {})}
               workspacePath={activeWorkspace}
+              environmentProjects={projects}
+              activeEnvironmentPath={activeWorkspace}
+              onSelectEnvironment={(project) => {
+                routeComposerEnvironment(project, {
+                  pickProject: selectProject,
+                  useThisComputer: () => {
+                    closeChip();
+                    setActiveWorkspace(null);
+                    activeWorkspaceRef.current = null;
+                    if (activeId !== null) newSession();
+                  },
+                });
+              }}
+              onWorktreeAction={(action) => {
+                routeComposerWorktreeAction(action, activeSession, {
+                  confirm: setWtDiscard,
+                  execute: (next, session) => { void sessionWorktreeOp(next, session); },
+                });
+              }}
+              worktreeIsolated={activeSession?.isolated === true}
               recentRefs={activeId !== null ? recentRefsBySession.current.get(runKey(activeWorkspace, activeId)) ?? [] : []}
               onReferenceAdded={noteRecentRef}
               promptHistory={promptHistory}

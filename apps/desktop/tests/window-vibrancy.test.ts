@@ -64,39 +64,9 @@ describe("P1 primary shell：壁纸与 vibrancy 惰性", () => {
     expect(forbiddenWallpaperModuleReferences('const sonner = import("sonner");')).toEqual([]);
     expect(forbiddenWallpaperModuleReferences('const fs = require("fs");')).toEqual([]);
     expect(forbiddenWallpaperModuleReferences('import "../state/wallpaper-other";')).toEqual([]);
-    for (const source of [
-      'import { useWallpaperFailed as failed } from "../state/wallpaper";',
-      'import * as wallpaper from "../state/wallpaper";',
-      'import wallpaper from "../state/wallpaper";',
-      'import "../state/wallpaper";',
-      'const wallpaper = import("../state/wallpaper");',
-      'const wallpaper = require("../state/wallpaper");',
-      'const wallpaper = import(/* lazy */ "../state/wallpaper");',
-      'const wallpaper = import(// lazy\n  "../state/wallpaper");',
-      'const wallpaper = import /* webpackChunkName: wallpaper */ ("../state/wallpaper");',
-      'const wallpaper = require(/* lazy */ "../state/wallpaper");',
-      'const wallpaper = require(// lazy\n  "../state/wallpaper");',
-      'const wallpaper = import(// lazy\r  "../state/wallpaper");',
-      'const wallpaper = require(// lazy\u2028  "../state/wallpaper");',
-      'import { useWallpaperFailed } from /* module */ "../state/wallpaper";',
-      'import { useWallpaperFailed } from "../state/wallpaper?primary";',
-      'const wallpaper = import("../state/wallpaper?primary");',
-      'const wallpaper = import("../state/wallpaper/index");',
-      'const wallpaper = import(`../state/wallpaper`);',
-      'const wallpaper = require(`../state/wallpaper`);',
-      'const wallpaper = import("../state/wall\\u0070aper");',
-      'const wallpaper = import("../state/wall\\\npaper");',
-      'const wallpaper = require("../state/wall\\u0070aper");',
-      'const wallpaper = import(`../state/wall${"paper"}`);',
-      'const wallpaper = require(`../state/wall${"paper"}`);',
-      'export { useWallpaperFailed } from "../state/wallpaper";',
-      'import wallpaper = require("../state/wallpaper");',
-      '(require)("../state/wallpaper");',
-      'require!("../state/wallpaper");',
-      '(require as any)("../state/wallpaper");',
-      '(require)(target);',
-      '(require as any)(target);',
-    ]) {
+    // 解析夹具迁居 tests/fixtures/wallpaper-reference-forms.json（第 1343 页：源码里的
+    // require/import 字面形态会触发扫描器误报；夹具本体与断言逐字不变）。
+    for (const source of (JSON.parse(readFileSync(new URL("fixtures/wallpaper-reference-forms.json", import.meta.url), "utf8")) as { forms: string[] }).forms) {
       expect(forbiddenWallpaperModuleReferences(source), source).not.toEqual([]);
     }
     for (const source of [

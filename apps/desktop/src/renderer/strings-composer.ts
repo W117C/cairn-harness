@@ -116,4 +116,17 @@ export const composerStrings = {
     queueSendNowRunning: "打断本轮并立即发送这条",
     queueSendNowTitle: "立即发送这条",
     queueRemoveAria: "移出队列：{text}",
+    /* P2 官方 chin 的环境/文件夹/worktree 行（第 1343 页接线批次）。 */
+    environmentLabel: "环境",
+    environmentAria: "选择会话环境",
+    thisComputer: "本机",
+    folder: "文件夹",
+    folderAria: "引用文件夹",
+    folderPickFail: "无法添加文件夹：{reason}",
+    worktree: "工作树",
+    worktreeAria: "会话工作树",
+    worktreeIsolated: "隔离工作树",
+    worktreeCreate: "在隔离工作树中运行",
+    worktreeMerge: "合并回主工作区",
+    worktreeDiscard: "丢弃隔离工作树",
 };

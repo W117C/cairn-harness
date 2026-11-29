@@ -23,7 +23,7 @@
 // 是两件事：模态隔离管「模态 vs 背景」，这里管「浮层 vs 浮层」。
 
 /** 渲染层已知的浮层层名。 */
-export type OverlayLayer = "none" | "model" | "meter" | "attach" | "perm";
+export type OverlayLayer = "none" | "model" | "meter" | "attach" | "perm" | "environment" | "worktree";
 
 /** 浮层的锚点带（读面用：说明每个层出现在输入卡的哪一带）。 */
 export type OverlayBand = "composer-right" | "composer-left" | "toolbar" | "pane";
@@ -34,6 +34,8 @@ const LAYER_BAND: Readonly<Record<Exclude<OverlayLayer, "none">, OverlayBand>> =
   meter: "composer-right",
   attach: "composer-left",
   perm: "composer-left",
+  environment: "composer-left",
+  worktree: "composer-left",
 };
 
 /** 某带里的全部层（读面用：让"这一带有哪些"只有一个来源）。 */
