@@ -45738,3 +45738,45 @@ docs-check 绿；typecheck 0。
 3. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
 
 凭证 @512f14ab＋本页收尾提交（tool）
+
+## 2026-11-29 · 第 1343 页：P2 环境行/worktree 行接线（chin 三槽点亮）＋扫描器分诊处置
+
+### 一、本批落刀（merge 提交 eb018047）
+
+- 新增 `composer-actions.ts` 两个纯函数：routeComposerEnvironment（null＝本机哨兵，与
+  ProjectLauncher 同语义；类型收窄后必为真实项目）＋ routeComposerWorktreeAction（破坏性动作
+  先确认、无会话 fail-closed 不动作）；6 条裁决判卷 `composer-actions.test.ts`。
+- Composer 新 props（environmentProjects / activeEnvironmentPath / onSelectEnvironment /
+  onWorktreeAction / worktreeIsolated）＋ chin 三槽节点：环境选择浮层（本机＋真实项目、
+  aria-checked 现值、复用 slash-menu 形制）、文件夹引用（pickDirectory→目录附件，失败提示行）、
+  工作树（未隔离＝创建钮；隔离＝合并/丢弃菜单）。浮层互斥槽扩充 environment/worktree 两层
+  （composer-left 带），setEnvironmentOpen/setWorktreeOpen 与 attach/perm 同一套外点/Esc 手势。
+- WorkbenchView 接线：环境行路由（pickProject＝真实 selectProject；本机＝清工作区回首页）＋
+  worktree 路由（confirm＝setWtDiscard 危险档确认、execute＝sessionWorktreeOp）。
+- strings 双语补 11 键（environmentLabel…worktreeDiscard）。
+
+### 二、门禁读数
+
+- typecheck 0（两级）；核心套件 731 文件 / 8662 条全绿（maxWorkers=2）；
+  **桌面套件 461 文件 / 3147 条全绿**（2 skip＝丢失工件 skipIf 守护）；四探针全绿重签；
+  window-vibrancy 5/5 绿；docs-check 绿。
+
+### 三、扫描器分诊处置（业主知情确认，在册）
+
+- 提交前 Mimosa L3 完整扫描（首次非 enobufs 完整跑完）报 4 高危＋10 中危。
+- **4 高危＝window-vibrancy 判卷源码里的 31 条解析夹具字符串**（require/import 带 lazy 注释、
+  \u2028、\\u0070 等字面形态——本体即判卷对象）。正当消除：夹具程序化迁居
+  `tests/fixtures/wallpaper-reference-forms.json`（node 脚本提取＋deepStrictEqual 往返校验，
+  断言与用例数逐字不变），window-vibrancy 5/5 绿。
+- **10 中危＝既有文件的「疑似跨文件污点」启发式**（terminal-size ×5、terminal-login-shell、
+  native-host-smoke、terminal-renderer-smoke、browseDirectory 入口），本批 diff 未触碰任何一处；
+  经业主确认按误报处置。privacy-mask 判卷的动态 require 同步改静态路径（本批可修项）。
+
+### 四、下一批队列
+
+1. 重封 7.37095.0 参考语料（parity:seal，授权已确认）→ 恢复 smoke 19 条横账、P2 accounting、
+   summary 逐像素分类账。
+2. P3 设置窗口（官方 11 项导航＋Cairn 分区重映射）。
+3. 长任务控制面实现；HEAD 认证补做。
+
+凭证 @eb018047（tool）
