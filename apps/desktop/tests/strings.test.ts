@@ -53,10 +53,8 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/p2/QuickStarts.tsx",
   "src/renderer/components/Composer.tsx",
   "src/renderer/components/SendQueueStrip.tsx",
-  "src/renderer/components/composer/ComposerNotices.tsx",
-  "src/renderer/components/composer/ComposerQueuedMessages.tsx",
-  "src/renderer/components/composer/ComposerWorkspaceControls.tsx",
-  "src/renderer/components/composer/OfficialModelSelectorEffort.tsx",
+  // composer/ComposerNotices・ComposerQueuedMessages・ComposerWorkspaceControls・
+  // OfficialModelSelectorEffort：P2 Task 6/7 计划件尚未落地，随实现批次回归清单。
   "src/renderer/components/ModelPicker.tsx",
   "src/renderer/components/PermissionMenu.tsx",
   "src/renderer/components/ImportDiagnosisCard.tsx",

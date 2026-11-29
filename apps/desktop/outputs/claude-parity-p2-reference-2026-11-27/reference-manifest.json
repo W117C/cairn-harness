@@ -33,7 +33,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "composer-empty",
@@ -60,7 +61,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "context-environment",
@@ -87,7 +89,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "context-details",
@@ -114,7 +117,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "connectors",
@@ -141,7 +145,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "context-environment",
@@ -168,7 +173,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "context-details",
@@ -195,7 +201,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "connectors",
@@ -222,7 +229,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "model-selector",
@@ -249,7 +257,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "model-selector",
@@ -276,7 +285,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "permissions-menu",
@@ -303,7 +313,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "permissions-menu",
@@ -330,7 +341,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "add-menu",
@@ -357,7 +369,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "add-menu",
@@ -384,7 +397,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "session-shell",
@@ -411,7 +425,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "session-shell",
@@ -438,7 +453,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "home-shell",
@@ -465,7 +481,8 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     },
     {
       "id": "home-shell",
@@ -492,36 +509,157 @@
         "source": "P0 sealed screenshot plus sealed 6.28899.6 CSS; runtime computed-style probe unavailable after auto-update",
         "values": null
       },
-      "provenance": "derived-from-sealed-P0-raw-session"
+      "provenance": "derived-from-sealed-P0-raw-session",
+      "masksLost": true
     }
   ],
   "gaps": [
     {
       "state": "composer-running",
-      "reason": "Installed Claude auto-updated to 7.37095.0 and no 6.28899.6 binary or running/queue capture survives.",
+      "reason": "No sealed 6.28899.6 running or queued Composer capture survives.",
       "blocking": [
         "P2 Task 3"
       ]
     },
     {
-      "state": "message-user",
-      "reason": "P0 session evidence masks the entire transcript, so user-bubble geometry is not independently readable.",
+      "state": "composer-hover",
+      "reason": "No sealed 6.28899.6 Composer hover-state capture survives.",
       "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-attachment",
+      "reason": "No sealed 6.28899.6 Composer attachment-state capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-long-content",
+      "reason": "No sealed 6.28899.6 long Composer draft capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-mention-slash",
+      "reason": "No sealed 6.28899.6 active @/slash suggestion capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-loading",
+      "reason": "No sealed 6.28899.6 Composer loading capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-error",
+      "reason": "No sealed 6.28899.6 Composer error capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-notice",
+      "reason": "No sealed 6.28899.6 Composer notice capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-queue",
+      "reason": "No sealed 6.28899.6 queued-message capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "composer-ime",
+      "reason": "No sealed 6.28899.6 IME composition capture survives.",
+      "blocking": [
+        "P2 Task 3"
+      ]
+    },
+    {
+      "state": "approval-required",
+      "reason": "No sealed readable 6.28899.6 approval-required capture survives.",
+      "blocking": [
+        "P2 Task 3",
         "P2 Task 4"
       ]
     },
     {
       "state": "message-assistant",
-      "reason": "P0 session evidence masks the entire transcript, so assistant-message geometry is not independently readable.",
+      "reason": "The sealed assistant transcript cannot be separated from its bubble geometry without exposing private text.",
       "blocking": [
         "P2 Task 4"
       ]
     },
     {
       "state": "tool-step",
-      "reason": "No sealed readable 6.28899.6 tool-row or approval state survives; raw debug captures contain private text and grid overlays.",
+      "reason": "The sealed tool rows cannot be separated from their affordances without exposing private transcript content.",
       "blocking": [
         "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-loading",
+      "reason": "No sealed 6.28899.6 conversation loading capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-error",
+      "reason": "No sealed 6.28899.6 conversation error capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "message-user",
+      "reason": "The sealed raw session starts below the visible user bubble; no privacy-safe user-message geometry survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "conversation-long-content",
+      "reason": "No sealed 6.28899.6 long-content conversation capture survives.",
+      "blocking": [
+        "P2 Task 4"
+      ]
+    },
+    {
+      "state": "context-loading",
+      "reason": "No sealed 6.28899.6 Context loading capture survives.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "context-error",
+      "reason": "No sealed 6.28899.6 Context error capture survives.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "environment-folder-worktree-variants",
+      "reason": "The sealed capture proves one Environment state but not Folder or Worktree variants.",
+      "blocking": [
+        "P2 Task 5"
+      ]
+    },
+    {
+      "state": "connectors-connected",
+      "reason": "The sealed capture proves the disconnected/reconnect state only.",
+      "blocking": [
+        "P2 Task 5"
       ]
     },
     {
@@ -532,9 +670,22 @@
       ]
     },
     {
+      "state": "responsive-narrow",
+      "reason": "No sealed 6.28899.6 narrow-window capture survives.",
+      "blocking": [
+        "P2 Task 7"
+      ]
+    },
+    {
       "state": "runtime-computed-styles",
-      "reason": "P0 stored screenshots and CSS but no runtime computed-style record for Composer/message/tool/Context states.",
-      "blocking": []
+      "reason": "Stored screenshots and CSS do not provide runtime computed-style records for Composer, conversation, or Context states.",
+      "blocking": [
+        "P2 Task 3",
+        "P2 Task 4",
+        "P2 Task 5",
+        "P2 Task 6",
+        "P2 Task 7"
+      ]
     },
     {
       "state": "sealed-P0-corpus-loss",

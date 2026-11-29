@@ -17,6 +17,14 @@ const noop = (): void => undefined;
 const SIDEBAR_PROPS = {
   projects: [],
   sessions: [{ id: "s", workspace: "/tmp", title: "Session", mtimeMs: Date.now(), lines: 1 }],
+  filter: "all" as const,
+  filterCounts: [
+    { id: "all" as const, label: "全部", count: 1 },
+    { id: "running" as const, label: "运行中", count: 0 },
+    { id: "pinned" as const, label: "已置顶", count: 0 },
+    { id: "archived" as const, label: "已归档", count: 0 },
+    { id: "scheduled" as const, label: "定时任务", count: 0 },
+  ],
   activeId: null,
   activeWorkspace: null,
   running: new Set<string>(),
@@ -63,8 +71,10 @@ describe("sidebar active English catalog", () => {
     document.body.appendChild(host as unknown as HTMLElement);
     let root: Root | null = null;
     await act(async () => { root = createRoot(host as unknown as HTMLElement); root.render(<Sidebar {...SIDEBAR_PROPS} />); });
-    // SessionFilterMenu 是 lazy()：懒包先落地再找触发钮。
-    await act(async () => { await Promise.resolve(); });
+    // SessionFilterMenu 是 lazy()：轮询等懒包落地（宏任务几拍后才出现触发钮）。
+    for (let attempt = 0; attempt < 10 && elements(host).find((node) => node.getAttribute("class") === "iconbtn side-filter-btn") === undefined; attempt++) {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    }
     try {
       const trigger = elements(host).find((node) => node.getAttribute("class") === "iconbtn side-filter-btn");
       expect(trigger).toBeDefined();

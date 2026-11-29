@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29T06:13:38.718Z",
+  "coverage": "working-tree",
+  "samples": [
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "phase": "home",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "className": "",
+        "text": "新会话工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system添加项目团队成员1示例成员只读在 设置 › ",
+        "ariaLabel": null,
+        "ariaChecked": null,
+        "ariaExpanded": null,
+        "dataRow": null,
+        "dataDestination": null,
+        "dataSurfaceMode": null
+      },
+      "header": {
+        "sidebarToggle": "折叠侧栏"
+      },
+      "navigation": [
+        {
+          "row": "new",
+          "destination": null,
+          "label": "新任务",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 112,
+            "left": 8,
+            "top": 112,
+            "right": 251.5,
+            "bottom": 146,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "search",
+          "destination": null,
+          "label": "搜索",
+          "ariaLabel": "搜索会话",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 148,
+            "left": 8,
+            "top": 148,
+            "right": 251.5,
+            "bottom": 182,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": "automation",
+          "label": "定时任务",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 184,
+            "left": 8,
+            "top": 184,
+            "right": 251.5,
+            "bottom": 218,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "customize",
+          "destination": null,
+          "label": "自定义",
+          "ariaLabel": "自定义",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 220,
+            "left": 8,
+            "top": 220,
+            "right": 251.5,
+            "bottom": 254,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "phase": "home",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "className": "",
+        "text": "demo-ws接 routing 开关并跑全量验证工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system",
+        "ariaLabel": null,
+        "ariaChecked": null,
+        "ariaExpanded": null,
+        "dataRow": null,
+        "dataDestination": null,
+        "dataSurfaceMode": null
+      },
+      "header": {
+        "sidebarToggle": "折叠侧栏"
+      },
+      "navigation": [
+        {
+          "row": "new",
+          "destination": null,
+          "label": "新任务",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 112,
+            "left": 8,
+            "top": 112,
+            "right": 251,
+            "bottom": 146,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "search",
+          "destination": null,
+          "label": "搜索",
+          "ariaLabel": "搜索会话",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 148,
+            "left": 8,
+            "top": 148,
+            "right": 251,
+            "bottom": 182,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": "automation",
+          "label": "定时任务",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 184,
+            "left": 8,
+            "top": 184,
+            "right": 251,
+            "bottom": 218,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "customize",
+          "destination": null,
+          "label": "自定义",
+          "ariaLabel": "自定义",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 220,
+            "left": 8,
+            "top": 220,
+            "right": 251,
+            "bottom": 254,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "phase": "home",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "className": "",
+        "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+        "ariaLabel": null,
+        "ariaChecked": null,
+        "ariaExpanded": null,
+        "dataRow": null,
+        "dataDestination": null,
+        "dataSurfaceMode": null
+      },
+      "header": {
+        "sidebarToggle": "Collapse sidebar"
+      },
+      "navigation": [
+        {
+          "row": "new",
+          "destination": null,
+          "label": "New",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 112,
+            "left": 8,
+            "top": 112,
+            "right": 251.5,
+            "bottom": 146,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "search",
+          "destination": null,
+          "label": "Search",
+          "ariaLabel": "Search sessions",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 148,
+            "left": 8,
+            "top": 148,
+            "right": 251.5,
+            "bottom": 182,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": "automation",
+          "label": "Routines",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 184,
+            "left": 8,
+            "top": 184,
+            "right": 251.5,
+            "bottom": 218,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "customize",
+          "destination": null,
+          "label": "Customize",
+          "ariaLabel": "Customize",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 220,
+            "left": 8,
+            "top": 220,
+            "right": 251.5,
+            "bottom": 254,
+            "width": 243.5,
+            "height": 34
+          },
+          "clipped": false
+        }
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "phase": "home",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "className": "",
+        "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+        "ariaLabel": null,
+        "ariaChecked": null,
+        "ariaExpanded": null,
+        "dataRow": null,
+        "dataDestination": null,
+        "dataSurfaceMode": null
+      },
+      "header": {
+        "sidebarToggle": "Collapse sidebar"
+      },
+      "navigation": [
+        {
+          "row": "new",
+          "destination": null,
+          "label": "New",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 112,
+            "left": 8,
+            "top": 112,
+            "right": 251,
+            "bottom": 146,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "search",
+          "destination": null,
+          "label": "Search",
+          "ariaLabel": "Search sessions",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 148,
+            "left": 8,
+            "top": 148,
+            "right": 251,
+            "bottom": 182,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": "automation",
+          "label": "Routines",
+          "ariaLabel": null,
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 184,
+            "left": 8,
+            "top": 184,
+            "right": 251,
+            "bottom": 218,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        },
+        {
+          "row": "customize",
+          "destination": null,
+          "label": "Customize",
+          "ariaLabel": "Customize",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 220,
+            "left": 8,
+            "top": 220,
+            "right": 251,
+            "bottom": 254,
+            "width": 243,
+            "height": 34
+          },
+          "clipped": false
+        }
+      ]
+    }
+  ]
+}

@@ -137,22 +137,8 @@
       ]
     },
     {
-      "state": "context-details",
-      "reason": "The light capture shows loaded values while the dark capture shows loading, so no privacy-safe both-theme details state exists.",
-      "blocking": [
-        "P2 Task 5"
-      ]
-    },
-    {
       "state": "environment-folder-worktree-variants",
       "reason": "The sealed capture proves one Environment state but not Folder or Worktree variants.",
-      "blocking": [
-        "P2 Task 5"
-      ]
-    },
-    {
-      "state": "connectors",
-      "reason": "The light capture shows a reconnect count while the dark capture does not, so no privacy-safe both-theme connectors state survives.",
       "blocking": [
         "P2 Task 5"
       ]

@@ -289,9 +289,12 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
   });
 
-  it.skipIf(!hasMeasured)("暗色：页面 gray-850 / 侧栏 gray-870 / 输入卡 surface-card（第 1053 页业主裁，真机实测）", () => {
-    expect(hex(m.dark.paint?.body as string)).toBe("#151515");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111111");
+  it.skipIf(!hasMeasured)("暗色：页面 = P1 实测画布 / 侧栏 gray-870 / 输入卡 surface-card（第 1053 页业主裁，真机实测）", () => {
+    // 2026-11-29 整合：P1 按官方真机实测把暗画布从 8.2%(#151515) 提到 10.5%(#1b1b1b)
+    // （styles.css 暗色块在册）；surface-1 令牌档仍钉 gray-850 #151515，两档各有其位。
+    expect(hex(m.dark.paint?.body as string)).toBe("#1b1b1b");
+    // 7.37095.0 官方把暗侧栏从 gray-870(#111111) 收到 gray-900(#0b0b0b)——paint 随官方走。
+    expect(hex(m.dark.paint?.sidebar as string)).toBe("#0b0b0b");
     // 第 1053 页业主裁「A 轻度」：输入卡从 gray-830(#1a1a19) 提到 hsl(60 2.4% 18.4%)。
     expect(hex(m.dark.paint?.composerCard as string)).toBe("#30302e");
   });

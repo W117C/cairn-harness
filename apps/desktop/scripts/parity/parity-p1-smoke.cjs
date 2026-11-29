@@ -6,6 +6,7 @@ const { scheduleProfileCleanup } = require("../lib/profile-cleanup.cjs");
 const { buildState, rendererDigest } = require("../lib/renderer-evidence.cjs");
 const { masks: privacyMasks } = require("./privacy-mask.cjs");
 const { createHash } = require("node:crypto");
+const { execSync } = require("node:child_process");
 const {
   existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync,
 } = require("node:fs");
@@ -551,7 +552,9 @@ async function main() {
   writeJson("aria-focus.json", { schemaVersion: 1, generatedAt, coverage: "working-tree", samples: ariaFocusSamples });
   writeJson("masks/manifest.json", { schemaVersion: 1, generatedAt, files: maskFiles });
   writeJson("checks.json", {
-    schemaVersion: 1, generatedAt, coverage: "working-tree", base: "d99944674d6617f5e90005a0a6ffae26e4f1733b",
+    schemaVersion: 1, generatedAt, coverage: "working-tree",
+    // 基座按现取 git HEAD 记账（2026-11-29 整合：不再硬编码 wip 时代的提交）。
+    base: execSync("git rev-parse HEAD", { cwd: DESKTOP }).toString().trim(),
     rendererDigest: digest, ...freshness, checks, errors,
     counts: { total: checks.length, passed: checks.filter((entry) => entry.ok).length, failed: checks.filter((entry) => !entry.ok).length, skipped: 0 },
   });

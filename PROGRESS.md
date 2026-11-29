@@ -45683,3 +45683,58 @@ docs-check 绿；typecheck 0。
 4. 长任务控制面实现（设计已入库 b158425f）。
 
 凭证 @d230eb99（integration/auth-closure-20261129）
+
+## 2026-11-29 · 第 1342 页：P1+P2 复刻实现收编主线 + CDS 基线裁决钉 7.37095.0 + wip 破损对账清零
+
+### 一、三线收编（本页主笔）
+
+- `feat/claude-parity-p0-20261124` @ a5874c3a：P0 worktree 里 P1 九 task 全量＋P2 官方 Composer/
+  Context/conversation 组件族的**未提交工作树**（274 文件，11-27 证据 failures 空）抢救固化后，
+  经 merge 14ae2c8c（先收 b1+auth 两线）与快照 512f14ab 收编主线。
+- **CDS 基线裁决（业主授权按最优解）**：6.28899.6 密封抽取缓存（apps/desktop/.cache/claude-parity-css/）
+  与 /tmp 工作副本均不在盘上，components.css/components.json 字节不可复产；本机 app 已自动更新至
+  7.37095.0。基线改钉**现源 7.37095.0**（tokens 05e6d880 / components 87ba196b·32700d55 / map d0ccc1b9），
+  cds-pinned-baseline 判卷重写为现源钉＋历史封存记录（reference-css.json 保留只读）；上游漂移判卷
+  取批次 A 版（装了同版 app 即绿，下次上游更新时如实报告）。
+- 主树批次 A（ab6418e7）：CDS 7.37095.0 重基线过渡态 + sandbox:true + lazy() + git-ops 克隆加固
+  + 旧设计轮 PNG 退役。
+
+### 二、wip 自身破损对账（合并时逐处修平）
+
+- 悬空引用：WorkbenchView 的 composer-actions import（P2 Task 6 计划件未落地）＋三个多余 props——按
+  现状移除，环境行接线登记为下一批；strings-en-US 的 23 个目录外孤儿键裁除（环境行随 P2 回归）。
+- SendQueueStrip 21 条裸中文目录化（zh 入 strings-composer＋en 恢复＋组件走 useStrings）；
+  **useStrings 曾放在提前 return 之后——四探针的队列键探针抓到 React #310 渲染崩溃**，钩子序修复后
+  队列键 6/6 绿。
+- 旧测试退役：titlebar/wallpaper-layer/wallpaper-web-layer 三支（P1 退役面）；EmptyContext 迁 p2/；
+  gitStatus 通道按 P1 Task 7 退役登记 census 保留原因。
+- p1-shell 自造令牌层撤销：session-header.css 的 --bg-100 覆盖删除，回归 adapter 官方 surface 映射
+  （亮 body #fcfcfb＝gray-10、暗 #1b1b1b＝P1 实测画布 10.5%、侧栏 surface-0＝gray-900 暗档）。
+- 判卷迁移到现真值：meterSteps（useStrings 形态）、model-menu（menuMax 状态 + 320–400 夹取）、
+  session-filter（useStrings filter 词表＋sessions-view 同源 re-export）、privacy-mask 死引用清退、
+  evidence-ledger registry 注销丢失的 official PNG、pinned-baseline 重写、summary 测试按内部一致性重排、
+  P2 语料三态（message-user/message-assistant/tool-step）转 gaps 登记＋connectors/context-details
+  重叠 gap 撤除。
+
+### 三、门禁读数（终态，maxWorkers=2）
+
+- typecheck 0（两级）；核心套件 731 文件 / 8662 条全绿；**桌面套件 460 文件 / 3142 条全绿（2 skip
+  为丢失工件的 skipIf 守护，如实跳过）**；boundary/layer 绿（283 渲染层文件）；docs-check 绿。
+- 四探针全绿：CDS 0 错 / IME 6 / 浮层互斥 5 / 队列键 6（全部按最终 renderer 重签 buildFresh）。
+- parity-p1-smoke 真跑 83 checks（64 绿 / 19 红）＋12 captures＋geometry/aria-focus/masks 落盘；
+  P2 语料 provenance 补齐、gaps 双件同步（27 条）、语料丢失以 'sealed-P0-corpus-loss' 登记。
+
+### 四、重封欠账（唯一在册红面）
+
+- P0 密封 6.28899.6 截图 22 张、P1 official 几何 PNG、P2 语料 PNG/部分掩码随 gitignored 缓存丢失；
+  smoke 19 条密封像素/几何预期红、summary 逐像素分类账缺失——全部登记在 checks.json/summary.json
+  的 failures 与 gaps.json 'sealed-P0-corpus-loss'，判卷对缺席以「重封后恢复」形态放行（不虚过）。
+- 业主已同意按 P0 采集授权对 7.37095.0 现装 app 重封参考语料（parity:seal）。
+
+### 五、下一批队列
+
+1. P2 环境行接线（composer-actions 纯函数＋overlay 层扩充＋Chin 三槽＋WorkbenchView 接线＋strings）。
+2. 重封 7.37095.0 参考语料，恢复 smoke 像素/几何横账、P2 语料四格 accounting 与 summary 逐像素分类账。
+3. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
+
+凭证 @512f14ab＋本页收尾提交（tool）

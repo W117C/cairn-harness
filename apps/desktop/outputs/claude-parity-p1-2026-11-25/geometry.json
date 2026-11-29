@@ -1,0 +1,1379 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29T06:13:38.718Z",
+  "coverage": "working-tree",
+  "rendererDigest": "bd458388c7dd4bd8ee4f8009a0fa5754abb89f39b409ecc182548f5feacca74b",
+  "buildFresh": true,
+  "srcMtime": "2026-11-29T06:10:07.629Z",
+  "distMtime": "2026-11-29T06:11:14.964Z",
+  "samples": [
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1005,
+      "height": 732,
+      "mode": "code",
+      "phase": "home",
+      "measured": {
+        "viewport": {
+          "width": 1005,
+          "height": 732
+        },
+        "lang": "zh-CN",
+        "theme": {
+          "root": "light",
+          "mode": "light",
+          "bodyDark": false,
+          "bodyBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "sidebarBackground": "color(srgb 0.976471 0.976471 0.968628)",
+          "headerBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        "overflow": {
+          "scrollWidth": 1005,
+          "clientWidth": 1005
+        },
+        "header": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 52,
+            "width": 1005,
+            "height": 52
+          },
+          "title": {
+            "x": 108,
+            "y": 13.6015625,
+            "left": 108,
+            "top": 13.6015625,
+            "right": 934,
+            "bottom": 37.3984375,
+            "width": 826,
+            "height": 23.796875
+          },
+          "tools": {
+            "x": 938,
+            "y": 13.5,
+            "left": 938,
+            "top": 13.5,
+            "right": 997,
+            "bottom": 37.5,
+            "width": 59,
+            "height": 24
+          },
+          "titleText": "新会话",
+          "titleScrollWidth": 826,
+          "titleClientWidth": 826,
+          "style": {
+            "height": "52px",
+            "backgroundColor": "color(srgb 0.988235 0.988235 0.984314)",
+            "backdropFilter": "none",
+            "borderBottom": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "groundContent": "none"
+          },
+          "aria": {
+            "sidebarToggle": "折叠侧栏"
+          }
+        },
+        "sidebar": {
+          "state": "expanded",
+          "box": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 260,
+            "bottom": 732,
+            "width": 260,
+            "height": 680
+          },
+          "style": {
+            "backgroundColor": "color(srgb 0.976471 0.976471 0.968628)",
+            "borderRight": "0.5px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "width": "260px"
+          },
+          "separator": {
+            "x": 254.5,
+            "y": 52,
+            "left": 254.5,
+            "top": 52,
+            "right": 263.5,
+            "bottom": 732,
+            "width": 9,
+            "height": 680
+          }
+        },
+        "mode": {
+          "checked": "code",
+          "radios": [
+            {
+              "mode": "claude",
+              "checked": "false",
+              "tabIndex": -1,
+              "text": "Claude"
+            },
+            {
+              "mode": "code",
+              "checked": "true",
+              "tabIndex": 0,
+              "text": "Code"
+            }
+          ],
+          "hideLabel": "隐藏侧栏"
+        },
+        "navigation": [
+          {
+            "row": "new",
+            "destination": null,
+            "label": "新任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 112,
+              "left": 8,
+              "top": 112,
+              "right": 251.5,
+              "bottom": 146,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "search",
+            "destination": null,
+            "label": "搜索",
+            "ariaLabel": "搜索会话",
+            "ariaCurrent": null,
+            "ariaExpanded": "false",
+            "box": {
+              "x": 8,
+              "y": 148,
+              "left": 8,
+              "top": 148,
+              "right": 251.5,
+              "bottom": 182,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": null,
+            "destination": "automation",
+            "label": "定时任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 184,
+              "left": 8,
+              "top": 184,
+              "right": 251.5,
+              "bottom": 218,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "customize",
+            "destination": null,
+            "label": "自定义",
+            "ariaLabel": "自定义",
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 220,
+              "left": 8,
+              "top": 220,
+              "right": 251.5,
+              "bottom": 254,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          }
+        ],
+        "home": {
+          "present": true,
+          "cards": [
+            {
+              "heading": "最近环境",
+              "box": {
+                "x": 468,
+                "y": 260,
+                "left": 468,
+                "top": 260,
+                "right": 788,
+                "bottom": 380,
+                "width": 320,
+                "height": 120
+              },
+              "radius": "10px",
+              "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+              "backgroundColor": "color(srgb 1 1 1)",
+              "fillBackgroundColor": "rgb(252, 252, 251)"
+            },
+            {
+              "heading": "下一步",
+              "box": {
+                "x": 468,
+                "y": 388,
+                "left": 468,
+                "top": 388,
+                "right": 788,
+                "bottom": 468,
+                "width": 320,
+                "height": 80
+              },
+              "radius": "10px",
+              "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+              "backgroundColor": "color(srgb 1 1 1)",
+              "fillBackgroundColor": "rgb(252, 252, 251)"
+            }
+          ],
+          "links": [
+            {
+              "text": "mobile-app",
+              "ariaPressed": null,
+              "ariaCurrent": null,
+              "ariaHasPopup": null,
+              "ariaExpanded": null,
+              "box": {
+                "x": 477,
+                "y": 278.75,
+                "left": 477,
+                "top": 278.75,
+                "right": 779,
+                "bottom": 302.0625,
+                "width": 302,
+                "height": 23.3125
+              }
+            },
+            {
+              "text": "design-system",
+              "ariaPressed": null,
+              "ariaCurrent": null,
+              "ariaHasPopup": null,
+              "ariaExpanded": null,
+              "box": {
+                "x": 477,
+                "y": 302.0625,
+                "left": 477,
+                "top": 302.0625,
+                "right": 779,
+                "bottom": 326.375,
+                "width": 302,
+                "height": 24.3125
+              }
+            },
+            {
+              "text": "demo-ws",
+              "ariaPressed": null,
+              "ariaCurrent": null,
+              "ariaHasPopup": null,
+              "ariaExpanded": null,
+              "box": {
+                "x": 477,
+                "y": 326.375,
+                "left": 477,
+                "top": 326.375,
+                "right": 779,
+                "bottom": 350.6875,
+                "width": 302,
+                "height": 24.3125
+              }
+            },
+            {
+              "text": "选择环境",
+              "ariaPressed": null,
+              "ariaCurrent": null,
+              "ariaHasPopup": "dialog",
+              "ariaExpanded": "false",
+              "box": {
+                "x": 477,
+                "y": 350.6875,
+                "left": 477,
+                "top": 350.6875,
+                "right": 779,
+                "bottom": 375,
+                "width": 302,
+                "height": 24.3125
+              }
+            },
+            {
+              "text": "开启自动模式",
+              "ariaPressed": "false",
+              "ariaCurrent": null,
+              "ariaHasPopup": null,
+              "ariaExpanded": null,
+              "box": {
+                "x": 477,
+                "y": 406.75,
+                "left": 477,
+                "top": 406.75,
+                "right": 779,
+                "bottom": 446.75,
+                "width": 302,
+                "height": 40
+              }
+            }
+          ],
+          "mark": {
+            "x": 746,
+            "y": 239,
+            "left": 746,
+            "top": 239,
+            "right": 780,
+            "bottom": 262,
+            "width": 34,
+            "height": 23
+          },
+          "brandIcon": {
+            "x": 108,
+            "y": 15.5,
+            "left": 108,
+            "top": 15.5,
+            "right": 128,
+            "bottom": 35.5,
+            "width": 20,
+            "height": 20
+          }
+        },
+        "composer": {
+          "box": {
+            "x": 276,
+            "y": 616,
+            "left": 276,
+            "top": 616,
+            "right": 989,
+            "bottom": 732,
+            "width": 713,
+            "height": 116
+          },
+          "style": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderRadius": "12px",
+            "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "boxShadow": "rgba(20, 20, 19, 0.04) 0px 4px 12px 0px, rgba(20, 20, 19, 0.02) 0px 1px 3px 0px"
+          }
+        },
+        "active": {
+          "tag": "BODY",
+          "id": "",
+          "className": "",
+          "text": "新会话工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system添加项目团队成员1示例成员只读在 设置 › ",
+          "ariaLabel": null,
+          "ariaChecked": null,
+          "ariaExpanded": null,
+          "dataRow": null,
+          "dataDestination": null,
+          "dataSurfaceMode": null
+        },
+        "positiveTabIndexes": 0
+      }
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1005,
+      "height": 732,
+      "mode": "claude",
+      "phase": "home",
+      "measured": {
+        "viewport": {
+          "width": 1005,
+          "height": 732
+        },
+        "lang": "zh-CN",
+        "theme": {
+          "root": "light",
+          "mode": "light",
+          "bodyDark": false,
+          "bodyBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "sidebarBackground": "color(srgb 0.976471 0.976471 0.968628)",
+          "headerBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        "overflow": {
+          "scrollWidth": 1005,
+          "clientWidth": 1005
+        },
+        "header": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 52,
+            "width": 1005,
+            "height": 52
+          },
+          "title": {
+            "x": 108,
+            "y": 13.6015625,
+            "left": 108,
+            "top": 13.6015625,
+            "right": 934,
+            "bottom": 37.3984375,
+            "width": 826,
+            "height": 23.796875
+          },
+          "tools": {
+            "x": 938,
+            "y": 13.5,
+            "left": 938,
+            "top": 13.5,
+            "right": 997,
+            "bottom": 37.5,
+            "width": 59,
+            "height": 24
+          },
+          "titleText": "新会话",
+          "titleScrollWidth": 826,
+          "titleClientWidth": 826,
+          "style": {
+            "height": "52px",
+            "backgroundColor": "color(srgb 0.988235 0.988235 0.984314)",
+            "backdropFilter": "none",
+            "borderBottom": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "groundContent": "none"
+          },
+          "aria": {
+            "sidebarToggle": "折叠侧栏"
+          }
+        },
+        "sidebar": {
+          "state": "expanded",
+          "box": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 260,
+            "bottom": 732,
+            "width": 260,
+            "height": 680
+          },
+          "style": {
+            "backgroundColor": "color(srgb 0.976471 0.976471 0.968628)",
+            "borderRight": "0.5px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "width": "260px"
+          },
+          "separator": {
+            "x": 254.5,
+            "y": 52,
+            "left": 254.5,
+            "top": 52,
+            "right": 263.5,
+            "bottom": 732,
+            "width": 9,
+            "height": 680
+          }
+        },
+        "mode": {
+          "checked": "claude",
+          "radios": [
+            {
+              "mode": "claude",
+              "checked": "true",
+              "tabIndex": 0,
+              "text": "Claude"
+            },
+            {
+              "mode": "code",
+              "checked": "false",
+              "tabIndex": -1,
+              "text": "Code"
+            }
+          ],
+          "hideLabel": "隐藏侧栏"
+        },
+        "navigation": [
+          {
+            "row": "new",
+            "destination": null,
+            "label": "新任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 112,
+              "left": 8,
+              "top": 112,
+              "right": 251.5,
+              "bottom": 146,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "search",
+            "destination": null,
+            "label": "搜索",
+            "ariaLabel": "搜索会话",
+            "ariaCurrent": null,
+            "ariaExpanded": "false",
+            "box": {
+              "x": 8,
+              "y": 148,
+              "left": 8,
+              "top": 148,
+              "right": 251.5,
+              "bottom": 182,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": null,
+            "destination": "automation",
+            "label": "定时任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 184,
+              "left": 8,
+              "top": 184,
+              "right": 251.5,
+              "bottom": 218,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "customize",
+            "destination": null,
+            "label": "自定义",
+            "ariaLabel": "自定义",
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 220,
+              "left": 8,
+              "top": 220,
+              "right": 251.5,
+              "bottom": 254,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          }
+        ],
+        "home": {
+          "present": true,
+          "cards": [
+            {
+              "heading": "下一步",
+              "box": {
+                "x": 468,
+                "y": 260,
+                "left": 468,
+                "top": 260,
+                "right": 788,
+                "bottom": 340,
+                "width": 320,
+                "height": 80
+              },
+              "radius": "10px",
+              "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+              "backgroundColor": "color(srgb 1 1 1)",
+              "fillBackgroundColor": "rgb(252, 252, 251)"
+            }
+          ],
+          "links": [
+            {
+              "text": "开启自动模式",
+              "ariaPressed": "false",
+              "ariaCurrent": null,
+              "ariaHasPopup": null,
+              "ariaExpanded": null,
+              "box": {
+                "x": 477,
+                "y": 278.75,
+                "left": 477,
+                "top": 278.75,
+                "right": 779,
+                "bottom": 318.75,
+                "width": 302,
+                "height": 40
+              }
+            }
+          ],
+          "mark": {
+            "x": 746,
+            "y": 239,
+            "left": 746,
+            "top": 239,
+            "right": 780,
+            "bottom": 262,
+            "width": 34,
+            "height": 23
+          },
+          "brandIcon": {
+            "x": 108,
+            "y": 15.5,
+            "left": 108,
+            "top": 15.5,
+            "right": 128,
+            "bottom": 35.5,
+            "width": 20,
+            "height": 20
+          }
+        },
+        "composer": {
+          "box": {
+            "x": 276,
+            "y": 616,
+            "left": 276,
+            "top": 616,
+            "right": 989,
+            "bottom": 732,
+            "width": 713,
+            "height": 116
+          },
+          "style": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderRadius": "12px",
+            "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "boxShadow": "rgba(20, 20, 19, 0.04) 0px 4px 12px 0px, rgba(20, 20, 19, 0.02) 0px 1px 3px 0px"
+          }
+        },
+        "active": {
+          "tag": "BUTTON",
+          "id": "",
+          "className": "surface-mode-option on",
+          "text": "Claude",
+          "ariaLabel": null,
+          "ariaChecked": "true",
+          "ariaExpanded": null,
+          "dataRow": null,
+          "dataDestination": null,
+          "dataSurfaceMode": "claude"
+        },
+        "positiveTabIndexes": 0
+      }
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 1005,
+      "height": 732,
+      "mode": "code",
+      "phase": "home",
+      "measured": {
+        "viewport": {
+          "width": 1005,
+          "height": 732
+        },
+        "lang": "zh-CN",
+        "theme": {
+          "root": "dark",
+          "mode": "dark",
+          "bodyDark": true,
+          "bodyBackground": "rgb(27, 27, 27)",
+          "sidebarBackground": "color(srgb 0.0431373 0.0431373 0.0431373)",
+          "headerBackground": "rgb(27, 27, 27)",
+          "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        "overflow": {
+          "scrollWidth": 1005,
+          "clientWidth": 1005
+        },
+        "header": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 52,
+            "width": 1005,
+            "height": 52
+          },
+          "title": {
+            "x": 108,
+            "y": 13.6015625,
+            "left": 108,
+            "top": 13.6015625,
+            "right": 880,
+            "bottom": 37.3984375,
+            "width": 772,
+            "height": 23.796875
+          },
+          "tools": {
+            "x": 884,
+            "y": 13.5,
+            "left": 884,
+            "top": 13.5,
+            "right": 997,
+            "bottom": 37.5,
+            "width": 113,
+            "height": 24
+          },
+          "titleText": "接 routing 开关并跑全量验证",
+          "titleScrollWidth": 772,
+          "titleClientWidth": 772,
+          "style": {
+            "height": "52px",
+            "backgroundColor": "rgb(27, 27, 27)",
+            "backdropFilter": "none",
+            "borderBottom": "1px solid color(srgb 1 1 1 / 0.1)",
+            "groundContent": "none"
+          },
+          "aria": {
+            "sidebarToggle": "折叠侧栏"
+          }
+        },
+        "sidebar": {
+          "state": "expanded",
+          "box": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 260,
+            "bottom": 732,
+            "width": 260,
+            "height": 680
+          },
+          "style": {
+            "backgroundColor": "color(srgb 0.0431373 0.0431373 0.0431373)",
+            "borderRight": "1px solid color(srgb 1 1 1 / 0.1)",
+            "width": "260px"
+          },
+          "separator": {
+            "x": 254,
+            "y": 52,
+            "left": 254,
+            "top": 52,
+            "right": 263,
+            "bottom": 732,
+            "width": 9,
+            "height": 680
+          }
+        },
+        "mode": {
+          "checked": "code",
+          "radios": [
+            {
+              "mode": "claude",
+              "checked": "false",
+              "tabIndex": -1,
+              "text": "Claude"
+            },
+            {
+              "mode": "code",
+              "checked": "true",
+              "tabIndex": 0,
+              "text": "Code"
+            }
+          ],
+          "hideLabel": "隐藏侧栏"
+        },
+        "navigation": [
+          {
+            "row": "new",
+            "destination": null,
+            "label": "新任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 112,
+              "left": 8,
+              "top": 112,
+              "right": 251,
+              "bottom": 146,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "search",
+            "destination": null,
+            "label": "搜索",
+            "ariaLabel": "搜索会话",
+            "ariaCurrent": null,
+            "ariaExpanded": "false",
+            "box": {
+              "x": 8,
+              "y": 148,
+              "left": 8,
+              "top": 148,
+              "right": 251,
+              "bottom": 182,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": null,
+            "destination": "automation",
+            "label": "定时任务",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 184,
+              "left": 8,
+              "top": 184,
+              "right": 251,
+              "bottom": 218,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "customize",
+            "destination": null,
+            "label": "自定义",
+            "ariaLabel": "自定义",
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 220,
+              "left": 8,
+              "top": 220,
+              "right": 251,
+              "bottom": 254,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          }
+        ],
+        "home": {
+          "present": false,
+          "cards": [],
+          "links": [],
+          "mark": null,
+          "brandIcon": null
+        },
+        "composer": {
+          "box": {
+            "x": 276,
+            "y": 616,
+            "left": 276,
+            "top": 616,
+            "right": 989,
+            "bottom": 732,
+            "width": 713,
+            "height": 116
+          },
+          "style": {
+            "backgroundColor": "rgb(48, 48, 46)",
+            "borderRadius": "12px",
+            "border": "1px solid color(srgb 1 1 1 / 0.1)",
+            "boxShadow": "rgba(0, 0, 0, 0.3) 0px 4px 12px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 0px"
+          }
+        },
+        "active": {
+          "tag": "BODY",
+          "id": "",
+          "className": "",
+          "text": "demo-ws接 routing 开关并跑全量验证工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system",
+          "ariaLabel": null,
+          "ariaChecked": null,
+          "ariaExpanded": null,
+          "dataRow": null,
+          "dataDestination": null,
+          "dataSurfaceMode": null
+        },
+        "positiveTabIndexes": 0
+      }
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 1005,
+      "height": 732,
+      "mode": "code",
+      "phase": "home",
+      "measured": {
+        "viewport": {
+          "width": 1005,
+          "height": 732
+        },
+        "lang": "en-US",
+        "theme": {
+          "root": "light",
+          "mode": "light",
+          "bodyDark": false,
+          "bodyBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "sidebarBackground": "color(srgb 0.976471 0.976471 0.968628)",
+          "headerBackground": "color(srgb 0.988235 0.988235 0.984314)",
+          "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        "overflow": {
+          "scrollWidth": 1005,
+          "clientWidth": 1005
+        },
+        "header": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 52,
+            "width": 1005,
+            "height": 52
+          },
+          "title": {
+            "x": 108,
+            "y": 13.6015625,
+            "left": 108,
+            "top": 13.6015625,
+            "right": 873.0234375,
+            "bottom": 37.3984375,
+            "width": 765.0234375,
+            "height": 23.796875
+          },
+          "tools": {
+            "x": 877.0234375,
+            "y": 13.5,
+            "left": 877.0234375,
+            "top": 13.5,
+            "right": 997,
+            "bottom": 37.5,
+            "width": 119.9765625,
+            "height": 24
+          },
+          "titleText": "接 routing 开关并跑全量验证",
+          "titleScrollWidth": 765,
+          "titleClientWidth": 765,
+          "style": {
+            "height": "52px",
+            "backgroundColor": "color(srgb 0.988235 0.988235 0.984314)",
+            "backdropFilter": "none",
+            "borderBottom": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "groundContent": "none"
+          },
+          "aria": {
+            "sidebarToggle": "Collapse sidebar"
+          }
+        },
+        "sidebar": {
+          "state": "expanded",
+          "box": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 260,
+            "bottom": 732,
+            "width": 260,
+            "height": 680
+          },
+          "style": {
+            "backgroundColor": "color(srgb 0.976471 0.976471 0.968628)",
+            "borderRight": "0.5px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "width": "260px"
+          },
+          "separator": {
+            "x": 254.5,
+            "y": 52,
+            "left": 254.5,
+            "top": 52,
+            "right": 263.5,
+            "bottom": 732,
+            "width": 9,
+            "height": 680
+          }
+        },
+        "mode": {
+          "checked": "code",
+          "radios": [
+            {
+              "mode": "claude",
+              "checked": "false",
+              "tabIndex": -1,
+              "text": "Claude"
+            },
+            {
+              "mode": "code",
+              "checked": "true",
+              "tabIndex": 0,
+              "text": "Code"
+            }
+          ],
+          "hideLabel": "Hide sidebar"
+        },
+        "navigation": [
+          {
+            "row": "new",
+            "destination": null,
+            "label": "New",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 112,
+              "left": 8,
+              "top": 112,
+              "right": 251.5,
+              "bottom": 146,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "search",
+            "destination": null,
+            "label": "Search",
+            "ariaLabel": "Search sessions",
+            "ariaCurrent": null,
+            "ariaExpanded": "false",
+            "box": {
+              "x": 8,
+              "y": 148,
+              "left": 8,
+              "top": 148,
+              "right": 251.5,
+              "bottom": 182,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": null,
+            "destination": "automation",
+            "label": "Routines",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 184,
+              "left": 8,
+              "top": 184,
+              "right": 251.5,
+              "bottom": 218,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "customize",
+            "destination": null,
+            "label": "Customize",
+            "ariaLabel": "Customize",
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 220,
+              "left": 8,
+              "top": 220,
+              "right": 251.5,
+              "bottom": 254,
+              "width": 243.5,
+              "height": 34
+            },
+            "clipped": false
+          }
+        ],
+        "home": {
+          "present": false,
+          "cards": [],
+          "links": [],
+          "mark": null,
+          "brandIcon": null
+        },
+        "composer": {
+          "box": {
+            "x": 276,
+            "y": 616,
+            "left": 276,
+            "top": 616,
+            "right": 989,
+            "bottom": 732,
+            "width": 713,
+            "height": 116
+          },
+          "style": {
+            "backgroundColor": "rgb(255, 255, 255)",
+            "borderRadius": "12px",
+            "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+            "boxShadow": "rgba(20, 20, 19, 0.04) 0px 4px 12px 0px, rgba(20, 20, 19, 0.02) 0px 1px 3px 0px"
+          }
+        },
+        "active": {
+          "tag": "BODY",
+          "id": "",
+          "className": "",
+          "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+          "ariaLabel": null,
+          "ariaChecked": null,
+          "ariaExpanded": null,
+          "dataRow": null,
+          "dataDestination": null,
+          "dataSurfaceMode": null
+        },
+        "positiveTabIndexes": 0
+      }
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 1005,
+      "height": 732,
+      "mode": "code",
+      "phase": "home",
+      "measured": {
+        "viewport": {
+          "width": 1005,
+          "height": 732
+        },
+        "lang": "en-US",
+        "theme": {
+          "root": "dark",
+          "mode": "dark",
+          "bodyDark": true,
+          "bodyBackground": "rgb(27, 27, 27)",
+          "sidebarBackground": "color(srgb 0.0431373 0.0431373 0.0431373)",
+          "headerBackground": "rgb(27, 27, 27)",
+          "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+        },
+        "overflow": {
+          "scrollWidth": 1005,
+          "clientWidth": 1005
+        },
+        "header": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 52,
+            "width": 1005,
+            "height": 52
+          },
+          "title": {
+            "x": 108,
+            "y": 13.6015625,
+            "left": 108,
+            "top": 13.6015625,
+            "right": 873.0234375,
+            "bottom": 37.3984375,
+            "width": 765.0234375,
+            "height": 23.796875
+          },
+          "tools": {
+            "x": 877.0234375,
+            "y": 13.5,
+            "left": 877.0234375,
+            "top": 13.5,
+            "right": 997,
+            "bottom": 37.5,
+            "width": 119.9765625,
+            "height": 24
+          },
+          "titleText": "接 routing 开关并跑全量验证",
+          "titleScrollWidth": 765,
+          "titleClientWidth": 765,
+          "style": {
+            "height": "52px",
+            "backgroundColor": "rgb(27, 27, 27)",
+            "backdropFilter": "none",
+            "borderBottom": "1px solid color(srgb 1 1 1 / 0.1)",
+            "groundContent": "none"
+          },
+          "aria": {
+            "sidebarToggle": "Collapse sidebar"
+          }
+        },
+        "sidebar": {
+          "state": "expanded",
+          "box": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 260,
+            "bottom": 732,
+            "width": 260,
+            "height": 680
+          },
+          "style": {
+            "backgroundColor": "color(srgb 0.0431373 0.0431373 0.0431373)",
+            "borderRight": "1px solid color(srgb 1 1 1 / 0.1)",
+            "width": "260px"
+          },
+          "separator": {
+            "x": 254,
+            "y": 52,
+            "left": 254,
+            "top": 52,
+            "right": 263,
+            "bottom": 732,
+            "width": 9,
+            "height": 680
+          }
+        },
+        "mode": {
+          "checked": "code",
+          "radios": [
+            {
+              "mode": "claude",
+              "checked": "false",
+              "tabIndex": -1,
+              "text": "Claude"
+            },
+            {
+              "mode": "code",
+              "checked": "true",
+              "tabIndex": 0,
+              "text": "Code"
+            }
+          ],
+          "hideLabel": "Hide sidebar"
+        },
+        "navigation": [
+          {
+            "row": "new",
+            "destination": null,
+            "label": "New",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 112,
+              "left": 8,
+              "top": 112,
+              "right": 251,
+              "bottom": 146,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "search",
+            "destination": null,
+            "label": "Search",
+            "ariaLabel": "Search sessions",
+            "ariaCurrent": null,
+            "ariaExpanded": "false",
+            "box": {
+              "x": 8,
+              "y": 148,
+              "left": 8,
+              "top": 148,
+              "right": 251,
+              "bottom": 182,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": null,
+            "destination": "automation",
+            "label": "Routines",
+            "ariaLabel": null,
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 184,
+              "left": 8,
+              "top": 184,
+              "right": 251,
+              "bottom": 218,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          },
+          {
+            "row": "customize",
+            "destination": null,
+            "label": "Customize",
+            "ariaLabel": "Customize",
+            "ariaCurrent": null,
+            "ariaExpanded": null,
+            "box": {
+              "x": 8,
+              "y": 220,
+              "left": 8,
+              "top": 220,
+              "right": 251,
+              "bottom": 254,
+              "width": 243,
+              "height": 34
+            },
+            "clipped": false
+          }
+        ],
+        "home": {
+          "present": false,
+          "cards": [],
+          "links": [],
+          "mark": null,
+          "brandIcon": null
+        },
+        "composer": {
+          "box": {
+            "x": 276,
+            "y": 616,
+            "left": 276,
+            "top": 616,
+            "right": 989,
+            "bottom": 732,
+            "width": 713,
+            "height": 116
+          },
+          "style": {
+            "backgroundColor": "rgb(48, 48, 46)",
+            "borderRadius": "12px",
+            "border": "1px solid color(srgb 1 1 1 / 0.1)",
+            "boxShadow": "rgba(0, 0, 0, 0.3) 0px 4px 12px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 0px"
+          }
+        },
+        "active": {
+          "tag": "BODY",
+          "id": "",
+          "className": "",
+          "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+          "ariaLabel": null,
+          "ariaChecked": null,
+          "ariaExpanded": null,
+          "dataRow": null,
+          "dataDestination": null,
+          "dataSurfaceMode": null
+        },
+        "positiveTabIndexes": 0
+      }
+    }
+  ]
+}

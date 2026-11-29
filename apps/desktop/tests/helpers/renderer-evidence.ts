@@ -99,12 +99,10 @@ export interface StaticReferenceRecord {
 export const STATIC_REFERENCE_REGISTRY: readonly StaticReferenceRecord[] = [
   {
     file: "outputs/claude-parity-reference-2026-11-24/reference-css.json",
-    consumers: ["cds-pinned-baseline.test.ts", "cds-upstream-drift.test.ts"],
+    consumers: ["cds-pinned-baseline.test.ts"],
   },
-  {
-    file: "outputs/claude-parity-p1-2026-11-25/official/home-geometry-en-light.png",
-    consumers: ["privacy-mask.test.ts"],
-  },
+  // official/home-geometry-en-light.png 注销（2026-11-29 整合，台账第 1342 页）：随 P0
+  // gitignored 抽取缓存丢失，无法复产；重封新参考后按新语料重新登记。
   {
     file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
     consumers: ["privacy-mask.test.ts"],
