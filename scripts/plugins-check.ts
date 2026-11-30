@@ -2,7 +2,7 @@
 // 断言面（任务书任务 3/5/6/7 明确要求落在本脚本的条目）：
 //   A 容器与发现：三级作用域 / 散装 skill / manifest 超集（未知字段警告不阻断）/ 失败隔离 / JS 入口拒载
 //   B skill：路由清单超 1536 截断 / 触发后全文进上下文（runAgent 事件流实证）/ 压缩重挂不超预算
-//   C hook：exit 2 真的阻断该次工具调用 / JSON decision 放行 / 超时被强杀（引擎级精确计时）
+//   C hook：exit 2 真的阻断该次工具调用 / JSON decision 放行 / PreToolUse 策略故障（含超时）fail-closed
 //   D 信任门：未信任时 hook 不执行、MCP 不连接（只列出）；信任后同样样本开始生效（决议持久化）
 //   E MCP：tools/list 进注册表且名字为 scoped 形态 / tools/call 结果回传 / 权限门对 MCP 工具同样生效（deny 规则）
 //          / §11.7.2 注解分级（无注解按写处理、只读档只放行带 readOnlyHint 的）
@@ -206,7 +206,11 @@ async function main(): Promise<void> {
     const allowed = resultOf(evC, "c-glob");
     assert(allowed !== null && allowed.ok && !allowed.output.startsWith("[hook blocked]") && allowed.output.includes("[hook] hookctx:post-tooluse"), "C2 stdout JSON decision 放行 + PostToolUse 上下文回注 tool_result 尾部");
     const slow = resultOf(evC, "c-slow");
-    assert(slow !== null && slow.output.includes("unknown tool: slow_tool"), "C3 超时 hook 非阻塞（loop 继续，工具照常走注册表查表）");
+    // 2026-11-27 `acf840b4` 的安全契约：PreToolUse 的任何策略故障（超时/非零退出/拒跑）fail-closed。
+    // C4/C5 仍分别钉「确实等满窗口」与「SIGKILL 强杀」；这一条钉的是**阻断且理由可见**，
+    // 而不是旧契约的「超时后继续跑到 unknown tool」。
+    assert(slow !== null && !slow.ok && slow.output.startsWith("[hook blocked]") && slow.output.includes("超时被强杀"),
+      "C3 超时 hook fail-closed（PreToolUse 策略故障阻断，理由可见）", slow?.output);
     assert(elapsed >= 900, "C4 超时 hook 确实等待了 timeout 窗口（1s，总耗时 " + String(elapsed) + "ms）");
     // 引擎级强杀断言（精确计时 + SIGKILL 证据）
     const rtC = await PluginRuntime.load({
@@ -396,7 +400,19 @@ async function main(): Promise<void> {
 
 function git(args: string[]): Promise<void> {
   return new Promise((resolveP, rejectP) => {
-    execFile("git", args, { timeout: 180_000 }, (err) => (err ? rejectP(err) : resolveP()));
+    // 单源 60s 是**网络可达性探测的预算**，不是克隆性能目标：60s 还拉不下来的源按不可达处理
+    // （走下面的「未证」分支，不假红也不静默绿）。旧值 180s × 2 源 × 重试一次会把一道 15s 的门拖成 5min。
+    execFile("git", args, { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (err) => (err ? rejectP(err) : resolveP()));
+  });
+}
+
+/** 10s 可达性预检：离线/被墙时不要拿 60s×2 的克隆超时去等。
+ *  预检失败 = 该源按不可达处理（下面的克隆根本不跑），与「克隆失败」同一个「未证」出口。 */
+function gitReachable(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile("git", ["ls-remote", "--exit-code", url], { timeout: 10_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (err) => resolve(!err));
   });
 }
 
@@ -461,6 +477,10 @@ async function darkBox(): Promise<void> {
   };
   let cloned = 0;
   for (const [url, name] of repos) {
+    if (!(await gitReachable(url))) {
+      console.log("  ⚠️  暗卷源 " + name + " 不可达（10s preflight）→ 跳过克隆");
+      continue;
+    }
     const minSkills = name === "anthropics-skills" ? MIN_SKILLS : 0;
     const attempt = async (): Promise<boolean> => {
       await git(["clone", "--depth", "1", "--filter=blob:none", url, join(target, name)]);

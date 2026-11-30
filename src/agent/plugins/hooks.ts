@@ -4,7 +4,8 @@
 // 剩一处口径没打满，是有意的：Stop 与 Subagent* 的 exit 2 语义是
 // "要求再多跑一轮模型"——那要花真钱，未裁（任务 #32），所以这三条的回执只出声不拦、不改收束行为。
 // 双形态：string = shell form（经 shell 执行），string[] = exec form（直接 spawn，不经 shell）。
-// 退出码 0 成功 / 2 阻断（stderr 反馈）/ 其他非阻塞错误；stdout JSON 决策字段（CC 格式）；
+// 退出码 0 成功 / 2 阻断（stderr 反馈）；PreToolUse 的其他策略故障（超时/非零退出/拒跑）一律 fail-closed，
+// 其余事件非阻塞；stdout JSON 决策字段（CC 格式）；
 // 输出 10k 上限、超限全文落盘；timeout 缺省 600s（UserPromptSubmit 降 30s）、到点 SIGKILL 强杀；
 // 同事件多 handler 并行；跨层按 handler 身份去重；${user_config.*} 禁入 shell-form（装载已拒）。
 // 环境变量：插件相关只给 PLUGIN_ROOT / PLUGIN_DATA / PROJECT_DIR（宿主密钥类变量显式剥离）。
