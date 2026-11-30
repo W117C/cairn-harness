@@ -1825,13 +1825,13 @@ export const MUTATIONS = [
     id: "memory-degraded-composer-note-not-pushed",
     src: "src/agent/session-provider.ts",
     test: "tests/memory-degradation.test.ts",
-    desc: "装配口收了 memoryNote 却不落位 ⇒ 主会话仍然无痕；这条同时钉住落点（在 skills 之前）："
-      + "挪到尾部会把已经攒下的前缀缓存自己抖掉，那正是这套装配花钱省的地方",
+    desc: "装配口收了 memoryNote 却不落位 ⇒ 主会话仍然无痕；这条同时钉住落点（稳定段，在 skills 之前）："
+      + "把它跟易变段一起后置会让一句跨轮不变的话也被当成每轮重写",
     apply: (s) => s.replace(
       'if (opts.memoryNote) msgs.push({ role: "system", content: opts.memoryNote });',
       'if (false) msgs.push({ role: "system", content: opts.memoryNote });',
     ),
-    expectFail: "落位纪律：那句说明排在『记忆该出现的位置』，不许挪到尾部（前缀缓存按前缀匹配，尾部追加才不动前面几段）",
+    expectFail: "落位纪律：那句说明紧跟记忆块（在 skills 之前）——它是稳定段，不跟易变段一起后置",
   },
   // 第 323 页：四格能力断言——其中一格（goal-drift 的理由）不是"补一句判卷"，是把那个字段接进出声的那一半。
   {
@@ -2072,9 +2072,46 @@ export const MUTATIONS = [
     test: "tests/worker-memory-principal.test.ts",
     desc: "PreToolUse prompt hook 的身份撤销被折成普通引擎故障，工具继续执行",
     apply: (s) => s.replace(
-      '          } catch (err) {\n            if (err instanceof MemoryIdentityError) throw err;\n            await events.append({',
-      '          } catch (err) {\n            await events.append({',
+      '          } catch (err) {\n            if (err instanceof MemoryIdentityError) throw err;\n            await events.append({\n              type: "tool_result",\n              callId: output.id,\n              ok: false,\n              output: "[hook error blocked] PreToolUse 引擎故障："',
+      '          } catch (err) {\n            await events.append({\n              type: "tool_result",\n              callId: output.id,\n              ok: false,\n              output: "[hook error blocked] PreToolUse 引擎故障："',
     ),
     expectFail: "does not run a tool after its PreToolUse prompt hook loses authority",
+  },
+  // ---- 会话游标：不透明 + fail-closed（ADR 0005 §7，此前这支零锚点）----
+  // 游标是「继续一条会话，从哪儿接着」的指针。契约有四条：坏游标抛错、绝不换成另一个位置。
+  // 这四条此前**一条锚点都没有**（2026-11-29 实测：`src/agent/session-cursor.ts` 在变异表里零命中）
+  // ⇒ 把「抛」改成「放行」当时不会让任何常驻门变红，而后果是续跑接到另一个状态上、
+  // 模型看着一段不是它自己写的历史继续干，日志里查不出断点。
+  {
+    id: "cursor-checksum-not-verified",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "游标不验校验和 ⇒ 手改过的那一位（改 eid 不改 c）被当成合法游标，"
+      + "调用方可以指定任意续跑位置（ADR 0005 §7「明文游标会被手改」）",
+    apply: (s) => s.replace("  if (checksum(body) !== p.c) {", "  if (false) {"),
+    expectFail: "坏游标一律抛 `malformed`：不是 base64url / 不是 JSON / 校验和不符 / 版本不对",
+  },
+  {
+    id: "cursor-session-mismatch-not-checked",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "游标不校验会话归属 ⇒ 拿 A 的游标续 B 会被放行，续跑接到另一条会话的历史上",
+    apply: (s) => s.replace(
+      "  if (ctx?.sessionId !== undefined && cursor.sessionId !== ctx.sessionId) {",
+      "  if (false) {",
+    ),
+    expectFail: "会话不匹配 ⇒ `session-mismatch`；位置越界 ⇒ `out-of-range`",
+  },
+  {
+    id: "cursor-fork-point-range-not-checked",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "分叉点不校验位置越界 ⇒ 游标指到第 99 条而会话只有 2 条时，分叉点照样给出去，"
+      + "越界位置不再被拒（ADR 0005 §7「out-of-range 一律抛」）",
+    apply: (s) => s.replace(
+      "  if (!Number.isSafeInteger(cursor.eventId) || cursor.eventId < 1 || cursor.eventId > events.length) {",
+      "  if (false) {",
+    ),
+    expectFail: "游标指向别的会话 / 越界 ⇒ 抛（分叉点也不许兜底）",
   },
 ];

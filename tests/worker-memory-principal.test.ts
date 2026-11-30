@@ -13,7 +13,7 @@ import {
 import type { MemoryScopeName } from "../src/agent/memory/scope";
 import { buildWorkerSystemMessages } from "../src/agent/worker-prompt";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../src/agent/compaction";
-import { closeAllEventLogs, createEventLog, type AgentEvent } from "../src/events";
+import { closeAllEventLogs, createEventLog, replay, type AgentEvent } from "../src/events";
 import { TOOLS, type ToolContext } from "../src/tools";
 import { HookEngine } from "../src/agent/plugins";
 import type { LoadedHookDef } from "../src/agent/plugins/types";
@@ -172,6 +172,11 @@ describe("worker memory principal", () => {
 
     expect(modelCall).not.toHaveBeenCalled();
     expect(tool).not.toHaveBeenCalled();
+    const result = (await replay(logPath)).find((event) => event.type === "agent_result");
+    expect(result?.status, "身份撤销必须让 worker 失败，不能被折成一条 hook 阻断后继续跑").toBe("failed");
+    expect((await replay(logPath)).some((event) =>
+      event.type === "tool_result" && String(event.output).startsWith("[hook error blocked] PreToolUse")),
+    "身份撤销不能被折成一条 hook 阻断回执（那会把「身份失效」伪装成「钩子故障」）").toBe(false);
   });
 
   it("anonymous worker prompt stays anonymous even when authority could resolve a member", async () => {
