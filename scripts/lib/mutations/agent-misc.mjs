@@ -289,7 +289,7 @@ export const MUTATIONS = [
     test: "tests/reproducibility.test.ts",
     desc: "债条目不看路径前缀 ⇒ 任何字段上的毫秒都被某条登记债吸收，「白名单只管登记过的位置」失效",
     apply: (s) => s.replace("    const debt = debts.find((x) => d.path.startsWith(x.pathPrefix) && differsOnlyByWallClock(d.left, d.right));", "    const debt = debts.find(() => differsOnlyByWallClock(d.left, d.right));"),
-    expectFail: "白名单只管登记过的前缀；别处的毫秒一律算泄漏",
+    expectFail: "debt prefix: outside-prefix milliseconds leak",
   },
   {
     id: "rp-clean-state-reads-red",

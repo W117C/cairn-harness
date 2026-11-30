@@ -42,7 +42,7 @@ describe("可复现性判据：纯函数", () => {
     for (const debt of IDENTITY_DEBTS) expect(debtProbeIsAbsorbable(debt), "条目 " + debt.id + " 吸收不了自己的同形差异").toBe(true);
   });
 
-  it("白名单只管登记过的前缀；别处的毫秒一律算泄漏", () => {
+  it("debt prefix: outside-prefix milliseconds leak", () => {
     const f = classifyDivergence(diffJsonPaths(
       { somewhereElse: "1790134752319" },
       { somewhereElse: "1790134752987" },
