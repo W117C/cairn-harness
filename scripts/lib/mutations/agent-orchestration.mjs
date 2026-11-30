@@ -443,7 +443,7 @@ export const MUTATIONS = [
     test: "tests/worker-spent-usd.test.ts",
     desc: "标定态写死 true ⇒ GLM 三档的占位单价被读成厂商实测价，「省了钱」的宣称失去约束",
     apply: (s) => s.replace("calibrated: row.calibrated === true };", "calibrated: true };"),
-    expectFail: "已知档位：花费 = costUsd 同值，且如实带上标定态",
+    expectFail: "未标定价档不得被写成 calibrated:true（自定义 provider 的价是占位口径）",
   },
   {
     id: "spent-usd-price-drift-as-free",
