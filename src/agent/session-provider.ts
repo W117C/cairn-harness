@@ -23,6 +23,7 @@ import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import type { ModelOutput, Provider, ProviderCall } from "../providers";
 import { projectContext, type ContextMessage } from "./context";
 import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject";
+import { AUTOMATION_TOOL_NAMES } from "./automation-surface";
 import {
   anonymousMemoryPrincipal,
   MemoryIdentityError,
@@ -58,7 +59,7 @@ import type { ImageChannel } from "./image-channel";
 import type { SolpiRuntime } from "./solpi-runtime";
 import type { RequestMeter } from "./metering";
 import { deriveProgressBoundaries } from "./economics";
-import { planSurfaceBudget, surfaceSpecChars } from "./model-surface";
+import { planSurfaceBudget, surfaceLimitCharsForWindow, surfaceSpecChars } from "./model-surface";
 import { serializeLayer } from "./prefix-churn";
 import { amortizedCompactionConfig, measureHeadSurvival, type HeadSurvivalReading } from "./compaction-cost";
 import { freshSavings, hasWarmMainPrefix, shouldApplyPrune } from "./prune-batching";
@@ -100,6 +101,24 @@ export const OPTIONAL_TOOL_NAMES = {
    *  「未启用——工作区 .agent/lsp.json 缺少 lsp 配置」（lsp.ts:602）⇒ 挂着它只有成本没有能力。 */
   lspTools: ["lsp"],
 } as const;
+
+/** 按需面（progressive disclosure）里**不进常驻工具表**的工具：执行面仍然装着，模型用
+ *  `tool_search` 拿到 schema 后可以直接调用（loop 查的是 TOOLS 全表，不是这张可见面）。
+ *  选取判据是真实语料的调用分布（`outputs/kernel-probe-2026-11-30/tool-usage.mjs`）：
+ *  这 17 把合计约 9.3k 字符/轮，大多数 run 一次都不用；常驻的 20 把覆盖了 15/15 的实际调用。
+ *  **不是权限边界**：隐藏不等于禁用；sidechat/worker 的硬白名单是另一层（allowedTools）。 */
+export const DEFERRED_TOOL_NAMES: readonly string[] = [
+  ...OPTIONAL_TOOL_NAMES.subagentTools,
+  ...AUTOMATION_TOOL_NAMES,
+  "fs_ops", "git_read", "calc", "web_doc", "read_doc",
+];
+
+/** 按需面随 run 只发一次的系统说明：不解释的话，模型会把「看不见」读成「不存在」。
+ *  放在稳定段（历史之前）：它为整个 run 不变，不破坏前缀缓存。 */
+export const TOOL_DISCLOSURE_NOTE =
+  "[工具面] 本会话的常驻工具表是工作集，不是全部能力：子代理、定时任务、文件生命周期（fs_ops）、" +
+  "git 只读、计算、文档读取按需提供。需要这些能力时先调 tool_search（query 一句话，detail=schema 取完整参数），" +
+  "拿到 schema 后直接发同名工具的 tool call；不要用文字描述“已选定 X”。执行面已授权。缺什么先 tool_search 查。";
 /** 附件引用块（`opts.attachmentContext`）的字符上限。生产产物来自
  *  `formatAttachmentContext()`（`src/main/run-attachments.ts`），入口限路径总字符 16,384、
  *  每附件一行包装，产物约 17.4k ⇒ 这里留约 1.9 倍余量，只为拦住**绕过入口**的无界输入。 */
@@ -131,10 +150,20 @@ export function sessionToolSpecs(
     /** 本 run 没开的能力对应的工具名（见 OPTIONAL_TOOL_NAMES）：从模型可见面摘掉，
      *  与执行面 `installAppTools` 的同名开关必须同进同退。 */
     omitTools?: readonly string[];
+    /** `core` = 按需面（默认由 runAgent 传）：`DEFERRED_TOOL_NAMES` 不进常驻表。
+     *  `full` = 逐字旧行为（所有静态工具都可见）。判卷与特种面显式传 `full`。 */
+    disclosure?: "full" | "core";
+    /** 本 run 已通过 `tool_search` 激活的按需静态工具名：core 面据此把它们加回常驻表。
+     *  缺省空 = 核心面；`full` 面忽略它。 */
+    activeTools?: readonly string[];
   } = {},
 ): { specs: GlmToolSpec[]; skipped: string[]; removed: { name: string; by: string }[]; note: string } {
   const omit = new Set(opts.omitTools ?? []);
-  const specs = gateToolSpecs(opts.mode).filter((s) => !omit.has(s.function.name));
+  const deferred = opts.disclosure === "core" ? new Set(DEFERRED_TOOL_NAMES) : null;
+  const active = new Set(opts.activeTools ?? []);
+  const specs = gateToolSpecs(opts.mode).filter((s) =>
+    !omit.has(s.function.name) && (deferred === null || !deferred.has(s.function.name) || active.has(s.function.name)),
+  );
   const seen = new Set(specs.map((s) => s.function.name));
   const skipped: string[] = [];
   for (const tool of opts.pluginTools ?? []) {
@@ -295,12 +324,22 @@ export interface SessionCompaction {
  *  M1d：每次组装前做双条件触发检查——命中即压缩（compaction 事件落盘）再重组装（fresh start）。
  *  M2b：组装投影叠加 prune 类型化裁剪（§7.4，本地零 LLM）+ 符号地图注入（§6.4，指纹缓存；
  *  两者任一异常静默降级为无裁剪/无地图，绝不阻断 loop）。 */
-/** M2d：单轮消息组装（纯函数）——system → 记忆块（固定回注，每轮重注）→ 符号地图（首轮）→ 历史投影。
- *  压缩接缝（§8.1.9）：记忆块在组装层注入，压缩器永不触达；压缩后重组装自然重注。 */
+/** M2d：单轮消息组装（纯函数）——稳定段（system / 稳定记忆 / skills / 符号地图 / 降配说明）→
+ *  历史投影 → 易变段（RECALL / 附件引用）→ 临时 user 消息。
+ *
+ *  **为什么只有易变段排在历史之后**（缓存对齐，2026-11-30）：OpenAI 兼容端点的自动前缀缓存吃的是
+ *  「整个请求的最长公共前缀」。M7 的 RECALL 段随**本轮问话**变 ⇒ 它若排在历史之前，每次新用户发言
+ *  都会在它那里分叉，把后面的整段历史一起重写。稳定记忆（ARCH/DECISIONS/索引/教训）跨轮基本不变，
+ *  留在历史之前，才能跟着历史一起命中。
+ *  实测真实会话：仅把易变段后置，缓存命中从「只剩固定面（约 6.8k）」变成「覆盖全部历史」。
+ *  Anthropic / Gemini 适配器把 system 块整体上提为 systemInstruction（`toAnthropicBody` /
+ *  `toGeminiBody`），位置变化对它们只是 system 文本顺序变化，不改变可见性；显式 cache_control
+ *  断点本就只落在首条 system 与末个 tool 上，不因这一移动而移动。 */
 export function composeTurnMessages(opts: {
   system?: string;
   mapText?: string | null;
-  memory?: Pick<MemoryInjection, "project" | "global">;
+  /** 稳定段 + 易变段：`project`/`global` 进前缀，`recallBlock` 进尾部（见文件头口径）。 */
+  memory?: Pick<MemoryInjection, "project" | "global"> & { recallBlock?: string | null };
   /** 本次记忆**什么都没注入**时的如实说明（`memoryUnavailableText` 出品）。缺省零行为。
    *  与 `mapText` 那一支同形：缺了它，模型读到的"没有 LESSONS"与"这个工作区没写过教训"就同形（第 315 页）。 */
   memoryNote?: string;
@@ -311,6 +350,9 @@ export function composeTurnMessages(opts: {
    *  刻意排在最后一个 system 块：这一句本来就只在「池子满了」那几轮出现，放前头会把
    *  可缓存前缀自己抖掉——而它要省的就是这份缓存。 */
   surfaceNote?: string;
+  /** 按需工具面的说明（`TOOL_DISCLOSURE_NOTE`）：只在 core 面出现，逐 run 不变。
+   *  必须落在稳定段（历史之前）——它是一句会话级事实，不该跟易变段一起每轮重写。 */
+  toolNote?: string;
   /** Validated local attachment paths. Never contains file contents. */
   attachmentContext?: string;
   /** 本请求末尾额外追加的一条 user 消息，**不进事件日志**（2026-09-30 P2）。
@@ -335,10 +377,11 @@ export function composeTurnMessages(opts: {
   ephemeralImages?: readonly { type: "image"; dataUrl: string }[];
 }): GlmMessage[] {
   const msgs: GlmMessage[] = [];
+  // ── 稳定段：整轮不变或只在声明的变异源下变（记忆/skills/地图/降配）───────────────
   if (opts.system) msgs.push({ role: "system", content: opts.system });
   if (opts.memory?.project) msgs.push({ role: "system", content: opts.memory.project });
   if (opts.memory?.global) msgs.push({ role: "system", content: opts.memory.global });
-  // 两段都没有、但有那句说明 ⇒ 出声一次（顺序紧跟记忆该出现的位置，别挪到尾部去当装饰）。
+  // 两段都没有、但有那句说明 ⇒ 出声一次（顺序紧跟记忆该出现的位置）。
   if (opts.memoryNote) msgs.push({ role: "system", content: opts.memoryNote });
   if (opts.skills) msgs.push({ role: "system", content: opts.skills });
   if (opts.mapText) {
@@ -348,8 +391,11 @@ export function composeTurnMessages(opts: {
     });
   }
   if (opts.surfaceNote) msgs.push({ role: "system", content: opts.surfaceNote });
-  if (opts.attachmentContext) msgs.push({ role: "system", content: opts.attachmentContext });
+  if (opts.toolNote) msgs.push({ role: "system", content: opts.toolNote });
   for (const m of opts.history) msgs.push(m);
+  // ── 易变段：每次用户发言都会变 ⇒ 排在历史之后，只让它们自己失去缓存 ────────────────
+  if (opts.memory?.recallBlock) msgs.push({ role: "system", content: opts.memory.recallBlock });
+  if (opts.attachmentContext) msgs.push({ role: "system", content: opts.attachmentContext });
   // 末尾那条临时 user 消息：位置在最后，前面一段逐字不动（前缀缓存靠这个才不被打掉）。
   if (opts.ephemeralUserTurn !== undefined && opts.ephemeralUserTurn !== "") {
     msgs.push({ role: "user", content: opts.ephemeralUserTurn });
@@ -414,6 +460,8 @@ export function createSessionProvider(
     ctxWindow?: number;
     /** Path-only context for validated in-workspace RunRequest attachments. */
     attachmentContext?: string;
+    /** 按需工具面的说明（见 `composeTurnMessages` 的 `toolNote`）；缺省零行为。 */
+    toolNote?: string;
     /** Provider label used in summarizer failures when transport is not GLM. */
     transportLabel?: string;
     /** 本 provider 每次请求末尾追加的临时 user 消息（不进日志）。见 `composeTurnMessages` 上那条注释：
@@ -471,12 +519,17 @@ export function createSessionProvider(
   let predictionController: AbortController | null = null;
   let predictionGeneration = 0;
   const predictionModelKey = opts.model ?? "default";
+  /** 本次请求的**有效模型窗口**（唯一取料口）。
+   *  显式窗口优先于查表：自由档位的模型名不在表里，查表那条对它恒为 undefined（M-1）。
+   *  走**有效**档位表：自定义家有自述的 contextWindow 时要用它，否则会按内置缺省算窗口
+   *  （低估只是提前压缩，高估会撞远端 400 —— 用户在自己配置里写的那个值才是真值）。
+   *  压缩预算与工具面帽**共用这一只**（2026-11-30）：两处各算一份窗口 = 同一事实两份真相。
+   *  窗口不可得时返回 undefined：两侧各自回落到自己的缺省（压缩按 128k、工具面按绝对帽）。 */
+  const activeCtxWindow = (): number | undefined =>
+    opts.ctxWindow ?? findSpecByNameOrId(effectiveModelTable(), opts.model)?.ctxWindow;
   // The trigger, cut and final guard all use the active request's budget.
   const budgetConfig = (effort = opts.thinking): CompactionConfig => {
-    // 显式窗口优先于查表：自由档位的模型名不在表里，查表那条对它恒为 undefined（M-1）。
-    // 走**有效**档位表：自定义家有自述的 contextWindow 时要用它，否则会按内置缺省算窗口
-    //（低估只是提前压缩，高估会撞远端 400 —— 用户在自己配置里写的那个值才是真值）。
-    const window = opts.ctxWindow ?? findSpecByNameOrId(effectiveModelTable(), opts.model)?.ctxWindow;
+    const window = activeCtxWindow();
     const merged: CompactionConfig = { ...withModelBudget(DEFAULT_COMPACTION_CONFIG, window), ...opts.compaction?.config };
     const inputLimit = typeof window === "number" ? Math.min(merged.inputLimit, window) : merged.inputLimit;
     const reserve = opts.compaction?.outputReserve?.(effort);
@@ -825,7 +878,7 @@ export function createSessionProvider(
       });
       const memory = mem.injection;
       const memoryNote = mem.unavailable;
-      const memoryChars = (memory.project?.length ?? 0) + (memory.global?.length ?? 0);
+      const memoryChars = (memory.project?.length ?? 0) + (memory.global?.length ?? 0) + (memory.recallBlock?.length ?? 0);
       let skillsBlock = pluginContext(events, liveNote);
       // M2b 符号地图：仅首轮（历史尚短）注入；异常静默跳过（§6.4 失败降级）。
       // A-4：地图文本先于压缩判定构建——它是**本请求真实要发出去的内容**，
@@ -867,11 +920,15 @@ export function createSessionProvider(
       // 解决不了记忆/skills 块的问题（那是渐进披露的地盘），只会误伤工具面。
       // 另有一个解不开的循环：压缩那侧的开销估算要消费**降配后**的 tools ⇒ 降配必须排在压缩前，
       // 而压缩会重建易变侧 ⇒ 真值要到降配之后才知道。所以易变侧只进**观测**（本事件），不进**判定**。
+      // 窗口感知的帽（2026-11-30）：绝对帽不认模型窗口 ⇒ 小窗口模型**第一轮就装不下**
+      // （实测窗口 32k ⇒ 可用输入 24k < 缺省固定面 25,565 字符），而压缩对这块结构性无效</
+      // （`compaction.ts` 原文：「占大头的是工具面，不是历史」）。窗口不可得时恒用绝对帽。
       const surface = declaredTools && declaredTools.length > 0
         ? planSurfaceBudget({
             specs: declaredTools,
             systemChars: opts.system?.length ?? 0,
             coreNames: CORE_SURFACE_TOOL_NAMES,
+            limitChars: surfaceLimitCharsForWindow(activeCtxWindow()),
           })
         : null;
       const tools = surface ? surface.specs : declaredTools;
@@ -902,6 +959,7 @@ export function createSessionProvider(
         ...(memoryNote ? { memoryNote } : {}),
         ...(skillsBlock ? { skills: skillsBlock } : {}),
         ...(surfaceNoteText ? { surfaceNote: surfaceNoteText } : {}),
+        ...(opts.toolNote ? { toolNote: opts.toolNote } : {}),
         ...(opts.attachmentContext ? { attachmentContext: opts.attachmentContext } : {}),
         ephemeralUserTurn,
         ephemeralImages,

@@ -12,6 +12,9 @@
 import { assistantTurnsFromEvents, goalDriftCell, goalDriftFindings } from "../agent/goal-drift";
 import { costPerProgress } from "../agent/cost-per-progress";
 import { eventsForCurrentRun } from "../agent/delivery-guard";
+import { formatRate, reviewFailHealRate, routingDecisionCoverage } from "../agent/acceptance-sampler";
+import { decodeCursor, encodeCursor } from "../agent/session-cursor";
+import { projectAgentThreads } from "../agent/agent-thread-projector";
 import { runEvolution, type ReflectFn } from "../agent/evolution";
 import { basename } from "node:path";
 import { recordEpisode } from "./evolve/episode-store";
@@ -110,6 +113,37 @@ export async function emitPostRunReadings(input: PostRunReadingInput): Promise<v
     }
   } catch (err) {
     console.warn("[cost-per-progress] 读数失败（这一格未检）: " + (err instanceof Error ? err.message : String(err)));
+  }
+  // M5 效果面：review-fail 自愈率 / spawn 路由决策覆盖率（`acceptance-sampler` 的唯一生产消费者）。
+  // 与 cost-per-progress 同一纪律：只观测、不落事件流、不影响主流程；分母 0 明确印「不可测」，
+  // 不把「没量到」折成 0。
+  try {
+    console.warn("[acceptance] " + formatRate("验证红自愈率", reviewFailHealRate(events)));
+    console.warn("[acceptance] " + formatRate("spawn 路由决策覆盖率", routingDecisionCoverage(events)));
+  } catch (err) {
+    console.warn("[acceptance] 读数失败（这一格未检）: " + (err instanceof Error ? err.message : String(err)));
+  }
+  // 会话游标契约自检 + 逻辑 agent 线程异常读数：两个模块此前只有 tests 引用，
+  // 这里给它们真生产消费者（只观测，不落流、不影响主流程）。
+  const sessionId = input.sessionId ?? basename(input.logPath, ".jsonl");
+  try {
+    if (allEvents.length > 0) {
+      const raw = encodeCursor({ sessionId, eventId: allEvents.length });
+      const decoded = decodeCursor(raw, { sessionId, eventCount: allEvents.length });
+      if (decoded.sessionId !== sessionId || decoded.eventId !== allEvents.length) {
+        throw new Error("游标 round-trip 不一致");
+      }
+    }
+  } catch (err) {
+    console.warn("[session-cursor] 游标自检失败（续跑指针这一格已坏）: " + (err instanceof Error ? err.message : String(err)));
+  }
+  try {
+    const snapshot = projectAgentThreads(allEvents, input.workspace, sessionId);
+    if (snapshot.anomalies.length > 0) {
+      console.warn("[agent-threads] " + snapshot.anomalies.join(" | "));
+    }
+  } catch (err) {
+    console.warn("[agent-threads] 投影失败（这一格未检）: " + (err instanceof Error ? err.message : String(err)));
   }
   // Episode 证据基座（Evolve P0）：只观测、不驱动决策；失败只出声，不阻塞主流程。
   try {
