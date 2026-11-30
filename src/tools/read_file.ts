@@ -279,11 +279,13 @@ export const read_file: Tool = {
     const paths = Array.isArray(args.paths)
       ? args.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
       : [];
+    const single = typeof args.path === "string" && args.path.trim() !== "" ? args.path : "";
     if (paths.length > 0) {
-      if (typeof args.path === "string" && args.path.trim() !== "") {
-        throw new ToolError("read_file: path 与 paths 只给一个（一次要读多份就给 paths 数组，别再给 path）");
-      }
-      return readBatch(ctx, paths, args.offset, args.limit);
+      // 2026-11-30：`path` 与 `paths` 同时给不再报错——合并后按序读，重复项去重。
+      // 两条路读的是同一个 `readOne`，合并不改变任何一条的内容；旧行为只会多烧一轮重试
+      // （真实语料 4 次 `path 与 paths 只给一个`）。单给 `path` 的路径逐字不变。
+      const all = [...new Set([...(single !== "" ? [single] : []), ...paths])];
+      return readBatch(ctx, all, args.offset, args.limit);
     }
     const rel = typeof args.path === "string" ? args.path : "";
     return { ok: true, output: await readOne(ctx, rel, args.offset, args.limit) };

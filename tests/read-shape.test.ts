@@ -154,10 +154,15 @@ describe("read_file 一次多份（第 477 页）", () => {
     expect(res.output).toContain("[读取失败]");
   });
 
-  it("path 与 paths 同时给 ⇒ 拒绝（两条路读出来的东西不一样，不许静默选一条）", async () => {
+  it("path 与 paths 同时给 ⇒ 合并去重后读（不静默丢任何一条，也不白烧一轮）", async () => {
     const ctx = await newCtx();
     await writeFile(join(ws, "a.txt"), "AAA\n", "utf8");
-    await expect(read_file.run({ path: "a.txt", paths: ["a.txt"] }, ctx)).rejects.toThrow(/只给一个/);
+    await writeFile(join(ws, "b.txt"), "BBB\n", "utf8");
+    const res = await read_file.run({ path: "a.txt", paths: ["a.txt", "b.txt"] }, ctx);
+    expect(res.ok).toBe(true);
+    expect(res.output).toContain("--- a.txt ---\nAAA");
+    expect(res.output).toContain("--- b.txt ---\nBBB");
+    expect(res.output.match(/--- a\.txt ---/g), "重复项必须去重").toHaveLength(1);
   });
 
   it("总额帽：塞不下的那一份**整份不交**并点名，且不交半份", async () => {

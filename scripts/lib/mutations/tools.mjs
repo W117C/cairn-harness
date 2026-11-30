@@ -1288,10 +1288,13 @@ export const MUTATIONS = [
     id: "read-batch-ambiguity-silently-resolved",
     src: "src/tools/read_file.ts",
     test: "tests/read-shape.test.ts",
-    desc: "`path` 与 `paths` 同时给时不再拒绝 ⇒ 两条路读出来的东西混成一份，来源再也分不出来"
-      + "（单份的片段提示与批量的抬头混着走），而调用方以为两种写法都等价",
-    apply: (s) => s.replace('      if (typeof args.path === "string" && args.path.trim() !== "") {', "      if (false) {"),
-    expectFail: "path 与 paths 同时给 ⇒ 拒绝（两条路读出来的东西不一样，不许静默选一条）",
+    desc: "`path` 与 `paths` 同时给时静默丢掉 path（只读 paths）⇒ 模型明确点名的那份不读，"
+      + "而调用方以为两边合并了；新契约要求合并去重、每条都交",
+    apply: (s) => s.replace(
+      'const all = [...new Set([...(single !== "" ? [single] : []), ...paths])];',
+      'const all = [...new Set(paths)];',
+    ),
+    expectFail: "path 与 paths 同时给 ⇒ 合并去重后读（不静默丢任何一条，也不白烧一轮）",
   },
   {
     id: "read-batch-concurrency-serialized",
