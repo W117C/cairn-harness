@@ -2,7 +2,7 @@
 // 断网判据（三种真实 OS 形状抓住、两种「像但不是」不误伤）、env 白名单+秘密剥除。
 // 四项真实断言（写收敛/拒读/断网/自检）由 pnpm sandbox:check 端到端负责。
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,22 @@ describe("buildSandboxProfile", () => {
     expect(profile).toContain(
       '(deny file-read* (subpath "' + join(realpathSync(homedir()), ".ssh") + '"))',
     );
+  });
+
+  it("符号链接根按 realpath 写进 SBPL，不用字面量", async () => {
+    const real = await mkdtemp(join(tmpdir(), "sbx-real-"));
+    const link = join(tmpdir(), "sbx-link-" + String(Date.now()));
+    await symlink(real, link, "dir");
+    try {
+      const profile = buildSandboxProfile(link);
+      expect(profile).toContain('(allow file-write* (subpath "' + realpathSync(real) + '"))');
+      expect(profile, "字面量链接路径进 SBPL = 规则对真实路径不生效").not.toContain(
+        '(allow file-write* (subpath "' + link + '"))',
+      );
+    } finally {
+      await rm(link, { force: true });
+      await rm(real, { recursive: true, force: true });
+    }
   });
 
   it("默认断网：deny default 且无任何 network 放行", () => {

@@ -158,11 +158,15 @@ describe("read_file 一次多份（第 477 页）", () => {
     const ctx = await newCtx();
     await writeFile(join(ws, "a.txt"), "AAA\n", "utf8");
     await writeFile(join(ws, "b.txt"), "BBB\n", "utf8");
-    const res = await read_file.run({ path: "a.txt", paths: ["a.txt", "b.txt"] }, ctx);
-    expect(res.ok).toBe(true);
-    expect(res.output).toContain("--- a.txt ---\nAAA");
-    expect(res.output).toContain("--- b.txt ---\nBBB");
-    expect(res.output.match(/--- a\.txt ---/g), "重复项必须去重").toHaveLength(1);
+    await writeFile(join(ws, "c.txt"), "CCC\n", "utf8");
+    // path 不在 paths 里：静默丢掉 path 的变异必须让这一条红（旧夹具把 path 也放进 paths，丢不丢一样）。
+    const outside = await read_file.run({ path: "c.txt", paths: ["a.txt", "b.txt"] }, ctx);
+    expect(outside.ok).toBe(true);
+    expect(outside.output).toContain("--- a.txt ---\nAAA");
+    expect(outside.output).toContain("--- b.txt ---\nBBB");
+    expect(outside.output).toContain("--- c.txt ---\nCCC");
+    const dup = await read_file.run({ path: "a.txt", paths: ["a.txt", "b.txt"] }, ctx);
+    expect(dup.output.match(/--- a\.txt ---/g), "重复项必须去重").toHaveLength(1);
   });
 
   it("总额帽：塞不下的那一份**整份不交**并点名，且不交半份", async () => {
