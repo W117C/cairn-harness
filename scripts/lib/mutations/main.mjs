@@ -148,7 +148,7 @@ export const MUTATIONS = [
       "  const root = real(writableRoot);\n  const home = real(homedir());",
       "  const root = writableRoot;\n  const home = homedir();",
     ),
-    expectFail: "可写根与敏感目录路径全部 realpath（坑一：/tmp 实为 /private/tmp）",
+    expectFail: "符号链接根按 realpath 写进 SBPL，不用字面量",
   },
   {
     id: "sessions-delete-force-false",
