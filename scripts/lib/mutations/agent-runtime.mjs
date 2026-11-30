@@ -1831,7 +1831,7 @@ export const MUTATIONS = [
       'if (opts.memoryNote) msgs.push({ role: "system", content: opts.memoryNote });',
       'if (false) msgs.push({ role: "system", content: opts.memoryNote });',
     ),
-    expectFail: "落位纪律：那句说明排在『记忆该出现的位置』，不许挪到尾部（前缀缓存按前缀匹配，尾部追加才不动前面几段）",
+    expectFail: "落位纪律：那句说明紧跟记忆块（在 skills 之前）——它是稳定段，不跟易变段一起后置",
   },
   // 第 323 页：四格能力断言——其中一格（goal-drift 的理由）不是"补一句判卷"，是把那个字段接进出声的那一半。
   {
