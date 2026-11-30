@@ -13,6 +13,8 @@ export const composerStrings = {
     suggestionKbdTip: "想下一条：按 Tab 让 Cairn 提一个下一步建议",
     suggestionFail: "想建议失败（{brief}）——再按一次 Tab 重试。",
     attachTitle: "添加引用",
+    developerToolsAria: "开发工具",
+    toolbarAria: "输入工具",
     attachUpload: "上传文件…",
     attachFolder: "添加文件夹…",
     attachFolderSub: "目录内文本按引用读取",

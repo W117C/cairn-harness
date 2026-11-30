@@ -6,9 +6,10 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { ProviderInfo } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import { getStrings, useStrings } from "../state/locale";
+import type { StringCatalog } from "../strings";
 import { usePopoverDismiss } from "./Popover";
-import { THINKING_LEVELS, type ThinkingLevel } from "./thinking-levels";
+import { THINKING_LEVELS, thinkingLevelLabel, type ThinkingLevel } from "./thinking-levels";
 // 芯片与面板共用的纯函数与类型住在共享模块（两侧都能静态 import，不互相拖 chunk）。
 import {
   tierBadge,
@@ -155,28 +156,26 @@ export function reconcileThinkingLevel(
 /** 触发条上的短名（规范：截断 140）。 */
 /** key 未配置时的置顶提示（fail-visible）。配好了就返回 null。
  *  demo 不算「未配置」—— 它按设计不需要 key（规范里单列一条）。 */
-export function pickerKeyNotice(info: ProviderInfo | null): string | null {
+export function pickerKeyNotice(info: ProviderInfo | null, strings: StringCatalog["modelPicker"] = getStrings().modelPicker): string | null {
   if (info === null || info.kind === "demo") return null;
   if (info.keyConfigured) return null;
-  return STR.modelPicker.unconfiguredKey.replace("{provider}", info.provider);
+  return strings.unconfiguredKey.replace("{provider}", info.provider);
 }
 
 /** 选中项描述（触发条的 title 唯一事实源；三态都说人话）。 */
-export function describeSelection(value: string | null, options: readonly ModelOption[]): string {
-  if (value === null) return STR.modelPicker.demoDesc;
+export function describeSelection(value: string | null, options: readonly ModelOption[], strings: StringCatalog["modelPicker"] = getStrings().modelPicker): string {
+  if (value === null) return strings.demoDesc;
   const hit = options.find((o) => o.registryId === value);
-  if (!hit) return STR.modelPicker.fallbackDesc.replace("{value}", value);
-  const provider = hit.provider ? STR.modelPicker.descProvider.replace("{provider}", hit.provider) : "";
-  const tier = hit.tier !== undefined ? STR.modelPicker.descTier.replace("{tier}", tierBadge(hit.tier)) : "";
-  const ctx = hit.ctxWindow !== undefined ? STR.modelPicker.descCtx.replace("{ctx}", formatCtxWindow(hit.ctxWindow)) : "";
-  return STR.modelPicker.descName.replace("{name}", hit.label) + provider + tier + ctx;
+  if (!hit) return strings.fallbackDesc.replace("{value}", value);
+  const provider = hit.provider ? strings.descProvider.replace("{provider}", hit.provider) : "";
+  const tier = hit.tier !== undefined ? strings.descTier.replace("{tier}", tierBadge(hit.tier)) : "";
+  const ctx = hit.ctxWindow !== undefined ? strings.descCtx.replace("{ctx}", formatCtxWindow(hit.ctxWindow)) : "";
+  return strings.descName.replace("{name}", hit.label) + provider + tier + ctx;
 }
 
 // 思考档位词表住在独立模块（见 thinking-levels.ts 的理由：它是 Composer 首屏要的东西，
 // 不能住在按需加载的 ModelPicker 里）。这里 import 供本模块用、re-export 保持外部路径不变。
 export { THINKING_LEVELS, type ThinkingLevel };
-
-const THINKING_BY_ID = new Map<string, (typeof THINKING_LEVELS)[number]>(THINKING_LEVELS.map((level) => [level.id, level] as const));
 
 /** 「信号开菜单」这一步的判据（纯函数）：seq 前进一次 = 开一次。
  *
@@ -233,6 +232,7 @@ export function ModelPicker(props: {
   /** 请求开/关（受控件的唯一出口）：上层据此收口同带的其他浮层。 */
   onOpenChange?: (open: boolean) => void;
 }) {
+  const strings = useStrings();
   const [internalOpen, setInternalOpen] = useState(false);
   // 受控优先：给了 `open` 就以外部为准；没给（嵌用面）退回内部态（旧行为不变）。
   const controlled = props.open !== undefined;
@@ -298,7 +298,7 @@ export function ModelPicker(props: {
   // 组头显示人话标签（「DeepSeek」而不是「deepseek」）——标签表随 infos 一路带下来。
   const providerLabels = useMemo(() => providerLabelMap(props.infos), [props.infos]);
   const info = props.infos[0] ?? null;
-  const notice = pickerKeyNotice(info);
+  const notice = pickerKeyNotice(info, strings.modelPicker);
   // 当前选中模型**自己声明**的思考档（缺席 = 该模型不支持思考）。
   const selected = options.find((o) => o.registryId === props.value);
   // 芯片显示的是**当前档**（用户设的那一档 = 真正发出去的那一档；既有契约）。
@@ -307,7 +307,7 @@ export function ModelPicker(props: {
   // 归位**不在显示层偷换**（芯片不许显示一档、请求发另一档），
   // 而是由下面的 effect 把它写回状态 ⇒ 显示与请求永远同一个。
   const reconciled = reconcileThinkingLevel(level, selected?.thinkingLevels, selected?.thinkingDefault);
-  const levelLabel = THINKING_BY_ID.get(level)?.short ?? STR.modelPicker.thinkOff;
+  const levelLabel = thinkingLevelLabel(level, strings.modelPicker);
   // 首次挂载不弹（那是「进场」）；换过模型之后才弹（那是「值变了」）。
   const everPicked = useRef(false);
   // 换模型 ⇒ 思考档归位（对标 Codex）：两条路径都走这里——用户在菜单里点模型，
@@ -342,11 +342,11 @@ export function ModelPicker(props: {
         className="mp-trigger"
         ref={triggerRef}
         data-cds="ModelSelector"
-        aria-label={STR.modelPicker.triggerAria}
+        aria-label={strings.modelPicker.triggerAria}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        title={describeSelection(props.value, options)}
+        title={describeSelection(props.value, options, strings.modelPicker)}
         disabled={props.disabled}
         onClick={() => { props.onUserOpen?.(); setOpen(!open); }}
       >
@@ -357,10 +357,10 @@ export function ModelPicker(props: {
           <span className="mp-model-name">{shortModelName(props.value, options)}</span>
           {/* 「· 思考 X」段只在模型真声明支持时出现——没能力的模型不带这个按键面（业主 22.01 裁）。 */}
           {props.onThinkingChange !== undefined && props.thinkingSupported === true
-            ? <span className="mp-effort" data-cds="ModelSelectorEffort">{STR.modelPicker.thinkingChip.replace("{level}", levelLabel)}</span>
+            ? <span className="mp-effort" data-cds="ModelSelectorEffort">{strings.modelPicker.thinkingChip.replace("{level}", levelLabel)}</span>
             : null}
         </span>
-        {props.sessionOverride === true && <span className="mp-dot" aria-label={STR.modelPicker.sessionDotAria} />}
+        {props.sessionOverride === true && <span className="mp-dot" aria-label={strings.modelPicker.sessionDotAria} />}
         <span className="mp-caret" aria-hidden="true"><ChevronDown size={10} /></span>
       </button>
       {open && (

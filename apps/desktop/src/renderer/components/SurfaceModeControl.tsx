@@ -1,4 +1,3 @@
-import { PanelLeftClose } from "lucide-react";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { applyRadioNavigation } from "../radio-nav";
 import { useStrings } from "../state/locale";
@@ -7,10 +6,9 @@ import "./surface-mode-control.css";
 export interface SurfaceModeControlProps {
   mode: SessionSurfaceMode;
   onModeChange: (mode: SessionSurfaceMode) => void;
-  onToggleSidebar: () => void;
 }
 
-/** Official Claude/Code surface switch plus the sidebar hide action. */
+/** Contextual permission surface switch used inside Composer developer tools. */
 export function SurfaceModeControl(props: SurfaceModeControlProps): React.JSX.Element {
   const STR = useStrings();
   const modes = [
@@ -43,15 +41,6 @@ export function SurfaceModeControl(props: SurfaceModeControlProps): React.JSX.El
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        className="surface-mode-hide"
-        aria-label={STR.surfaceMode.hideSidebar}
-        title={STR.surfaceMode.hideSidebar}
-        onClick={props.onToggleSidebar}
-      >
-        <PanelLeftClose size={15} aria-hidden="true" />
-      </button>
     </div>
   );
 }

@@ -133,11 +133,11 @@
     },
     {
       "name": "ChatComposerNotices",
-      "status": "no-cairn-counterpart",
+      "status": "ported",
       "rules": 1,
       "declarations": 1,
-      "cairn": null,
-      "reason": "官方只给 dock 内 notices 一条 margin-bottom；Cairn 的错误/notice 条不在输入卡 dock 内"
+      "cairn": "[data-cds=\"ChatComposerNotices\"]",
+      "reason": "ComposerDock 将真实 notice 内容包在官方组件边界内，并消费 dock 子项的 8px 底距契约"
     },
     {
       "name": "ChatComposerQueuedMessages",
@@ -485,8 +485,8 @@
     }
   ],
   "totals": {
-    "ported": 12,
-    "no-cairn-counterpart": 46,
+    "ported": 13,
+    "no-cairn-counterpart": 45,
     "no-component-css": 2
   }
 }

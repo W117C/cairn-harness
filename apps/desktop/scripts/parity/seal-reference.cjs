@@ -146,7 +146,7 @@ const surfaces = [
 ];
 
 app.whenReady().then(async () => {
-  const root = resolve(__dirname, "../../outputs/claude-parity-reference-2026-11-24");
+  const root = process.argv[2] ? resolve(process.argv[2]) : resolve(__dirname, "../../outputs/claude-parity-reference-2026-11-29");
   const referenceCss = JSON.parse(readFileSync(join(root, "reference-css.json"), "utf8"));
   const upstream = JSON.parse(readFileSync(resolve(__dirname, "../../src/renderer/vendor/cds-official/UPSTREAM.json"), "utf8"));
   const { sha256File, validateReferenceManifest } = await import("./reference-manifest.mjs");

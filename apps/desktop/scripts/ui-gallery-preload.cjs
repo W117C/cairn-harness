@@ -13,6 +13,7 @@ const cairnDeletes = [];
 let deleteBusyUntil = 0;
 /** 队列编辑冒烟：queueSet 落盘载荷记录（判「改过的正文真的写回队列 sidecar」）。 */
 const cairnQueueSets = [];
+let cairnP2ResumeSeed = false;
 /** 进化冻结冒烟：冻结开关调用记录 / 当前冻结态（evolveReport 回读要看到同一状态）。 */
 const cairnEvolveFreezes = [];
 let cairnEvolveFrozen = false;
@@ -30,6 +31,7 @@ const cairnSessionPrefsCalls = [];
 /** 权限档循环冒烟（2026-10-30）：setSettings 的补丁记录——「哪条入口改了哪一档」只能从应答侧看。 */
 const cairnSettingsCalls = [];
 const cairnDecisions = [];
+const cairnWorktreeCalls = [];
 let cairnHoldRun = null;
 let cairnSteerReject = false;
 const holdFixture = process.argv.includes("--cairn-steer-fixture") || process.argv.includes("--cairn-cancel-fixture");
@@ -532,9 +534,15 @@ const stub = {
         : [];
     res({ ok: true, hits, truncated: false });
   }, 30)),
-  pickDirectory: reply(process.argv.includes("--cairn-relocate-fixture") ? "/tmp/demo-ws-moved" : null),
+  pickDirectory: process.argv.includes("--cairn-p2-notice-fixture")
+    ? () => Promise.reject(new Error("夹具：目录选择失败"))
+    : reply(process.argv.includes("--cairn-relocate-fixture") ? "/tmp/demo-ws-moved" : null),
   openSession: reply({ events: EVENTS }),
   createSession: reply({ id: "s2" }),
+  sessionWorktree: (req) => new Promise((res) => setTimeout(() => {
+    cairnWorktreeCalls.push({ ...req });
+    res(req.kind === "create" ? { ok: true, path: "/tmp/demo-ws-worktree", branch: "demo/s2" } : { ok: true });
+  }, 30)),
   // 第 9 点冒烟：`run` **可以挂住不返回**（`--cairn-steer-fixture` 时）。
   // 为什么必须挂住：活动会话的 running 置位只在 `send()` 那条路里、run 返回后立刻摘掉
   // （session-subscription.ts 的注释：「运行集口径」）。桩若 30ms 就返回，运行态根本立不住，
@@ -592,7 +600,7 @@ const stub = {
   scheduleSnapshot: reply(scheduleSnapshotFixture),
   deleteMemory: reply({ ok: true }),
   // 发送队列 sidecar：返回数组字段，否则渲染层 .map 会炸（此前落在兜底 {} ⇒ 首屏挂错误条）。
-  queueGet: reply({ items: [] }),
+  queueGet: () => Promise.resolve({ items: cairnP2ResumeSeed ? [{ text: "resume me", attachments: [] }] : [] }),
   queueSet: (sessionId, entries, workspace) => new Promise((res) => setTimeout(() => {
     cairnQueueSets.push({ sessionId, entries: entries.map((e) => ({ ...e })), workspace });
     res({ ok: true });
@@ -643,6 +651,7 @@ contextBridge.exposeInMainWorld("__cairnPushAskDone", (payload) => {
   for (const fn of askDoneListeners) { try { fn(payload); } catch { /* 一个订阅者抛了不该挡住别人 */ } }
 });
 contextBridge.exposeInMainWorld("__cairnDecisions", () => cairnDecisions.map((d) => ({ ...d })));
+contextBridge.exposeInMainWorld("__cairnWorktreeCalls", () => cairnWorktreeCalls.map((c) => ({ ...c })));
 // v21 完成通知点击：桩只做事件收集；真实 main 的 Notification click 在离屏环境不可造。
 const notificationListeners = new Set();
 stub.onNotificationOpen = (fn) => { notificationListeners.add(fn); return () => notificationListeners.delete(fn); };
@@ -653,6 +662,7 @@ contextBridge.exposeInMainWorld("__cairnSteers", () => cairnSteers.slice());
 contextBridge.exposeInMainWorld("__cairnCancels", () => cairnCancels.slice());
 contextBridge.exposeInMainWorld("__cairnDeletes", () => cairnDeletes.map((d) => ({ ...d })));
 contextBridge.exposeInMainWorld("__cairnQueueSets", () => cairnQueueSets.map((c) => ({ sessionId: c.sessionId, entries: c.entries.map((e) => ({ ...e })), workspace: c.workspace })));
+contextBridge.exposeInMainWorld("__cairnSeedP2Resume", () => { cairnP2ResumeSeed = true; });
 contextBridge.exposeInMainWorld("__cairnEvolveFreezes", () => cairnEvolveFreezes.slice());
 contextBridge.exposeInMainWorld("__cairnRuns", () => cairnRuns.slice());
 contextBridge.exposeInMainWorld("__cairnSettingsCalls", () => cairnSettingsCalls.map((patch) => ({ ...patch })));
@@ -1809,6 +1819,9 @@ stub.onPreviewState = (cb) => { previewStateListeners.add(cb); return () => prev
 // 菜单事件推送（ipc-protocol.ts:655）：app-commands.ts:101 挂载即订阅，形状同 onPreviewState。
 const menuListeners = new Set();
 stub.onMenu = (cb) => { menuListeners.add(cb); return () => menuListeners.delete(cb); };
+contextBridge.exposeInMainWorld("__cairnMenuCommand", (id) => {
+  for (const listener of menuListeners) listener(id);
+});
 
 // 首页项目卡组专用夹具：已移除项目重加、长分支与跨工作区会话都走真实 renderer 状态链。
 if (process.argv.includes("--cairn-project-launcher-fixture")) {
@@ -1841,7 +1854,9 @@ if (process.argv.includes("--cairn-project-launcher-fixture")) {
     resolve(copy(record));
   }, 30));
   stub.projectDiagnose = reply({ verdict: "supported", runKind: "static-html", form: "static-html", summary: "", reasons: [] });
-  stub.pickDirectory = reply("/tmp/demo-ws-new");
+  stub.pickDirectory = process.argv.includes("--cairn-p2-notice-fixture")
+    ? () => Promise.reject(new Error("夹具：目录选择失败"))
+    : reply("/tmp/demo-ws-new");
   stub.touchProject = (id) => new Promise((resolve) => setTimeout(() => {
     calls.touch.push(id);
     const record = records.find((item) => item.id === id);

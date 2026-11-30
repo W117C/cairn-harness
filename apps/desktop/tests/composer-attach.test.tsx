@@ -8,11 +8,13 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/renderer/components/Composer";
 import { STR } from "../src/renderer/strings";
+import { getStrings, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
 
 const base = {
   mode: "default" as const,
   surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   running: false,
   stopped: false,
   activeId: "s1",
@@ -51,6 +53,24 @@ describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
     expect(at(STR.composer.attachUpload)).toBeLessThan(at(STR.composer.attachFolder));
     expect(at(STR.composer.attachFolder)).toBeLessThan(at(STR.composer.attachPaste));
     expect(at(STR.composer.attachPaste)).toBeLessThan(at(STR.composer.attachRecent));
+  });
+
+  it("英文 runtime 切换后附件菜单随 locale 更新", () => {
+    const english = getStrings("en-US");
+    setLocale("en-US");
+    try {
+      const html = renderToStaticMarkup(
+        <Composer {...base} onPickFiles={() => Promise.resolve(null)} onPickDirectory={() => Promise.resolve(null)} />,
+      );
+      expect(html).toContain(`>${english.composer.attachUpload}<`);
+      expect(html).toContain(`>${english.composer.attachFolder}<`);
+      expect(html).toContain(`>${english.composer.attachPaste}<`);
+      expect(html).toContain(`>${english.composer.attachRecent}<`);
+      expect(html).toContain(english.modelPicker.triggerAria);
+      expect(html).toContain(english.permissionModes.default);
+    } finally {
+      setLocale("zh-CN");
+    }
   });
 
   it("不给选择器 ⇒ 两枚选择器入口不在；粘贴截图与引用最近文件恒在（不依赖系统选择器）", () => {

@@ -2,7 +2,7 @@
 // 菜单只负责四入口与最近文件子列表；选择器回调、添加动作由 Composer 注入。
 import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
 import { Popover } from "./Popover";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { baseNameOf, fileIconKind } from "./composer-helpers";
 
 export function ComposerAttachMenu(props: {
@@ -17,6 +17,7 @@ export function ComposerAttachMenu(props: {
   onAddFile: (path: string) => void;
   onAddDirectory: (path: string) => void;
 }): React.JSX.Element {
+  const strings = useStrings();
   return (
     <Popover open={props.open} up role="menu" style={{ minWidth: 270 }}>
       {props.onPickFiles !== undefined && (
@@ -31,7 +32,7 @@ export function ComposerAttachMenu(props: {
             }, () => undefined);
           }}
         >
-          <span>{STR.composer.attachUpload}</span>
+          <span>{strings.composer.attachUpload}</span>
         </button>
       )}
       {props.onPickDirectory !== undefined && (
@@ -45,7 +46,7 @@ export function ComposerAttachMenu(props: {
             }, () => undefined);
           }}
         >
-          <span>{STR.composer.attachFolder}</span><span className="sub">{STR.composer.attachFolderSub}</span>
+          <span>{strings.composer.attachFolder}</span><span className="sub">{strings.composer.attachFolderSub}</span>
         </button>
       )}
       <button
@@ -53,16 +54,16 @@ export function ComposerAttachMenu(props: {
         role="menuitem"
         onClick={() => { props.onClose(); props.onPaste(); }}
       >
-        <span>{STR.composer.attachPaste}</span>
+        <span>{strings.composer.attachPaste}</span>
       </button>
       <button
         className="menu-item"
         role="menuitem"
         disabled={props.recentRefs.length === 0}
-        title={props.recentRefs.length === 0 ? STR.composer.attachRecentEmpty : undefined}
+        title={props.recentRefs.length === 0 ? strings.composer.attachRecentEmpty : undefined}
         onClick={props.onToggleRecent}
       >
-        <span>{STR.composer.attachRecent}</span>
+        <span>{strings.composer.attachRecent}</span>
         <span className="sub">{String(props.recentRefs.length)}</span>
         <span className="ac-chev" aria-hidden="true"><ChevronRight size={11} /></span>
       </button>

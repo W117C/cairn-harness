@@ -22,6 +22,7 @@ const css = read("../src/renderer/styles.css");
 const base = {
   mode: "default" as const,
   surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   running: false,
   activeId: "s1",
   providerInfo: null,
@@ -210,7 +211,7 @@ describe("P2-2 模型+思考合并单面", () => {
 
 describe("Composer 控件视觉层级", () => {
   it("附件与权限退为低强调，模型保留轻底与细边，发送仍是唯一主行动", () => {
-    expect(css).toMatch(/\.attach-btn\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
+    expect(css).toMatch(/\.attach-btn\s*{[^}]*height:\s*var\(--h-btn-lg\)/s);
     expect(css).toMatch(/\.attach-btn\s*{[^}]*background:\s*transparent/s);
     expect(css).toMatch(/\.ctl\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
     expect(css).toMatch(/\.ctl\s*{[^}]*color:\s*hsl\(var\(--text-300\)\)/s);

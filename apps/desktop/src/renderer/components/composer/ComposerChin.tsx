@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { SessionSurfaceMode } from "../../../../../../src/surface-mode";
+import { useStrings } from "../../state/locale";
+import { ComposerDeveloperToolsMenu } from "./ComposerDeveloperToolsMenu";
 
 export interface ComposerChinProps {
   surfaceMode: SessionSurfaceMode;
-  readOnlyNotice: string;
+  onSurfaceModeChange: (mode: SessionSurfaceMode) => void;
   add: ReactNode;
   environment: ReactNode;
   folder: ReactNode;
@@ -12,37 +14,46 @@ export interface ComposerChinProps {
   permissions: ReactNode;
   usage: ReactNode;
   send: ReactNode;
+  onDeveloperToolsOpen?: () => void;
 }
 
 type ComposerControl = readonly [name: string, node: ReactNode];
 
 export function ComposerChin(props: ComposerChinProps): React.JSX.Element {
-  const controls: readonly ComposerControl[] = props.surfaceMode === "code"
-    ? [
-        ["add", props.add],
-        ["environment", props.environment],
-        ["folder", props.folder],
-        ["worktree", props.worktree],
-        ["model", props.model],
-        ["permissions", props.permissions],
-        ["usage", props.usage],
-        ["send", props.send],
-      ]
-    : [["add", props.add], ["model", props.model], ["usage", props.usage], ["send", props.send]];
+  const STR = useStrings();
+  const controls: readonly ComposerControl[] = [
+    ["add", props.add],
+    ["tools", (
+      <ComposerDeveloperToolsMenu
+        mode={props.surfaceMode}
+        onModeChange={props.onSurfaceModeChange}
+        environment={props.environment}
+        folder={props.folder}
+        worktree={props.worktree}
+        permissions={props.permissions}
+        {...(props.onDeveloperToolsOpen !== undefined ? { onOpen: props.onDeveloperToolsOpen } : {})}
+      />
+    )],
+    ["model", props.model],
+    ["usage", props.usage],
+    ["send", props.send],
+  ];
   const isVisible = ([, node]: ComposerControl): boolean => node !== null && node !== undefined && node !== false;
-  const leadingCount = props.surfaceMode === "code" ? 6 : 1;
-  const leading = controls.slice(0, leadingCount).filter(isVisible);
-  const trailing = controls.slice(leadingCount).filter(isVisible);
   const control = ([name, node]: ComposerControl): React.JSX.Element => (
     <span key={name} className="composer-control" data-composer-control={name}>{node}</span>
   );
+  const leading = controls.slice(0, 3).filter(isVisible);
+  const trailing = controls.slice(3).filter(isVisible);
 
   return (
-    <div className="row3 composer-chin" data-cds="ChatComposerChin">
+    <div
+      className="row3 composer-chin"
+      data-cds="ChatComposerChin"
+      role="toolbar"
+      aria-label={STR.composer.toolbarAria}
+      {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
+    >
       {leading.map(control)}
-      {props.surfaceMode === "claude" && (
-        <span className="sub composer-readonly" data-surface-mode="claude" role="status">{props.readOnlyNotice}</span>
-      )}
       <span key="composer-spacer" className="spacer" />
       {trailing.map(control)}
     </div>

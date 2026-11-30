@@ -41,9 +41,9 @@ async function mount(props: React.ComponentProps<typeof SurfaceModeControl>) {
 
 afterEach(() => { setLocale("zh-CN"); });
 
-describe("SurfaceModeControl", () => {
+describe("SurfaceModeControl（开发工具内的上下文模式）", () => {
   it("renders Claude and Code as native buttons in a radiogroup with one checked mode", () => {
-    const html = renderToStaticMarkup(<SurfaceModeControl mode="claude" onModeChange={() => undefined} onToggleSidebar={() => undefined} />);
+    const html = renderToStaticMarkup(<SurfaceModeControl mode="claude" onModeChange={() => undefined} />);
     expect(html).toContain('data-surface-mode-control="true"');
     expect(html).toContain('role="radiogroup"');
     const radios = [...html.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((match) => match[0]);
@@ -53,11 +53,12 @@ describe("SurfaceModeControl", () => {
     expect(radios[0]).toContain('aria-checked="true"');
     expect(radios[1]).toContain('data-surface-mode="code"');
     expect(radios[1]).toContain('aria-checked="false"');
+    expect(html).not.toContain("隐藏侧栏");
   });
 
   it("invokes the real mode callback from a native radio button", async () => {
     const onModeChange = vi.fn();
-    const view = await mount({ mode: "claude", onModeChange, onToggleSidebar: () => undefined });
+    const view = await mount({ mode: "claude", onModeChange });
     try {
       const code = view.find((node) => node.getAttribute("data-surface-mode") === "code");
       act(() => { fire(code, "onClick"); });
@@ -67,7 +68,7 @@ describe("SurfaceModeControl", () => {
 
   it("supports radio-group arrow navigation without moving focus outside the group", async () => {
     const onModeChange = vi.fn();
-    const view = await mount({ mode: "claude", onModeChange, onToggleSidebar: () => undefined });
+    const view = await mount({ mode: "claude", onModeChange });
     try {
       const claude = view.find((node) => node.getAttribute("data-surface-mode") === "claude");
       const code = view.find((node) => node.getAttribute("data-surface-mode") === "code");
@@ -81,23 +82,10 @@ describe("SurfaceModeControl", () => {
     } finally { view.unmount(); }
   });
 
-  it("gives Hide sidebar an accessible name and invokes the real toggle callback", async () => {
-    const onToggleSidebar = vi.fn();
-    const view = await mount({ mode: "code", onModeChange: () => undefined, onToggleSidebar });
-    try {
-      const hide = view.find((node) => node.getAttribute("class") === "surface-mode-hide");
-      expect(hide.getAttribute("aria-label")).toBe("隐藏侧栏");
-      expect(hide.getAttribute("type")).toBe("button");
-      act(() => { fire(hide, "onClick"); });
-      expect(onToggleSidebar).toHaveBeenCalledTimes(1);
-    } finally { view.unmount(); }
-  });
-
   it("renders its accessible labels from the active English catalog", () => {
     setLocale("en-US");
-    const html = renderToStaticMarkup(<SurfaceModeControl mode="code" onModeChange={() => undefined} onToggleSidebar={() => undefined} />);
+    const html = renderToStaticMarkup(<SurfaceModeControl mode="code" onModeChange={() => undefined} />);
     expect(html).toContain('aria-label="Session mode"');
-    expect(html).toContain('aria-label="Hide sidebar"');
     expect(html).toContain('title="Full workspace and developer tools"');
   });
 });

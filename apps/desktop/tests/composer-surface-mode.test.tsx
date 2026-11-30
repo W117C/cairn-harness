@@ -10,6 +10,7 @@ import { readAppSurface } from "./helpers/app-surface";
 const base = {
   mode: "full-access" as const,
   surfaceMode: "code" as "claude" | "code",
+  onSurfaceModeChange: () => undefined,
   running: false,
   stopped: false,
   activeId: "s1",
@@ -53,11 +54,30 @@ describe("Composer surface mode", () => {
     expect(html).toContain(STR.composer.attachTitle);
   });
 
-  it("Code retains the selected permission UI and does not show the Claude explanation", () => {
+  it("Code retains the selected permission UI inside contextual developer tools", () => {
     const html = renderToStaticMarkup(<Composer {...base} />);
     expect(html).toContain('data-mode="full-access"');
-    expect(html).toContain('aria-haspopup="menu"');
-    expect(html).not.toContain(STR.surfaceMode.claudeDescription);
+    expect(html).toContain('data-surface-mode="code"');
+    expect(html).toContain('aria-checked="true"');
+  });
+
+  it("exposes stable markers for contextual developer controls", () => {
+    const html = renderToStaticMarkup(
+      <Composer
+        {...base}
+        onSelectEnvironment={() => undefined}
+        onPickDirectory={() => Promise.resolve(null)}
+        onWorktreeAction={() => undefined}
+      />,
+    );
+    for (const name of ["environment", "folder", "worktree", "permissions"]) {
+      expect(html).toContain(`data-composer-control="${name}"`);
+    }
+  });
+
+  it("applies a new injected text signal before the controlled editor commits", () => {
+    const html = renderToStaticMarkup(<Composer {...base} injectedText="Explain this project" injectedTextSeq={1} />);
+    expect(html).toContain('>Explain this project</textarea>');
   });
 
   it("uses the active locale for the Claude explanation", () => {
@@ -69,12 +89,13 @@ describe("Composer surface mode", () => {
 });
 
 describe("surface mode composition wiring", () => {
-  it("threads the real mode into header, tools and Composer instead of Task 4 literals", () => {
+  it("threads the real mode into Composer while developer tools stay on demand", () => {
     const app = readAppSurface();
     expect(app).toContain('codeMode={surfaceMode === "code"}');
-    expect(app).toContain('showCodeTools={surfaceMode === "code"}');
-    expect(app).toContain("surfaceMode,");
+    expect(app).toContain("<ComposerDeveloperToolsMenu");
+    expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode={surfaceMode}");
+    expect(app).not.toContain("showCodeTools={surfaceMode === \"code\"}");
     expect(app).not.toContain("codeMode\n");
     const view = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)), "utf8");
     expect(view).toContain("surfaceMode: SessionSurfaceMode");

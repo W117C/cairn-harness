@@ -29,9 +29,7 @@ import { isCompositionEnter } from "../ime";
 import { useNow } from "../useNow";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarProjects";
 export { ProjectSettingsDialog } from "./SidebarProjects";
-const AddProjectMenu = lazy(() => import("./AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
 const SessionFilterMenu = lazy(() => import("./SessionFilterMenu").then((m) => ({ default: m.SessionFilterMenu })));
-import { TeamRosterBlock } from "./TeamRosterBlock";
 import { toast } from "../toast";
 import "./sidebar-filter.css";
 
@@ -869,21 +867,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             </div>
           </div>
         )}
-        <Suspense fallback={null}>
-        <AddProjectMenu
-          onPickDirectory={props.onPickDirectory}
-          onAddProject={props.onAddProject}
-          onOpenNewProjectDialog={props.onOpenNewProjectDialog}
-          onCloneProject={props.onCloneProject}
-          activePaths={props.projects.map((p) => p.path)}
-        />
-        </Suspense>
       </nav>
-
-
-
-      {/* 成员区（2026-11-16，v59）：名单在侧栏可见，写入口仍在设置 › 团队。 */}
-      <TeamRosterBlock />
 
       {ctxMenu !== null && (
         <ProjectContextMenu

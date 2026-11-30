@@ -30,16 +30,15 @@ it("单窗格占满：两块常驻、只显示激活窗格，标签切换、＋�
   expect(html).not.toContain("恢复多面板布局");
   expect(html).toContain('aria-label="添加面板"');
 });
-it("单栏行族承担新建与搜索（ADR 0019 1:1 换钉）：四行、键位同源、收起态快捷入口随轨消失", () => {
-  // 2026-11-20 ADR 0019 P3 首刀（官方首屏真机对照 2026-11-19）：窄图标轨下架，
-  // 收起态快捷入口（SidebarRail）随轨消失——收起即整列隐藏（SessionHeader ⌘B 承担展开），
-  // 新建/搜索由顶部行族承担，文件/终端窗格由工具栏「工具」菜单承担（WorkbenchTools）。
+it("单栏行族只承担新建与搜索；次要能力收进账户菜单（ADR 0019 1:1 换钉）", () => {
   const html = renderToStaticMarkup(
-    <AppRail destination="chat" onOpen={noop} onNewTask={noop} onSettings={noop} />,
+    <AppRail onNewTask={noop} onToggleSearch={noop} />,
   );
-  for (const label of ["新任务", "搜索", "定时任务", "自定义"]) {
+  for (const label of ["新任务", "搜索"]) {
     expect(html).toContain(`>${label}</span>`);
   }
+  expect(html).not.toContain(">定时任务</span>");
+  expect(html).not.toContain(">自定义</span>");
   // tooltip 键位与 SHORTCUTS 表同源：表里改键，行族跟着改。
   // 2026-11-16 抓到漂移：这里曾手抄「（⌘N）」，表改了不会跟，判卷只读 strings.ts 也看不见。
   expect(html).toContain(`title="新任务（${keysOf("new-session")}）"`);
@@ -81,10 +80,6 @@ it("账户菜单固定在单栏底部：任意目的地/收起态都只有这一
         onFilter={noop}
         onOpenDestination={noop}
         onSettings={noop}
-        surfaceMode="code"
-        pendingSurfaceMode="code"
-        selectSurfaceMode={noop}
-        toggleSidebar={noop}
         onNewTask={noop}
         onStartResize={noop}
         onPersistWidth={noop}
@@ -109,10 +104,6 @@ it("账户菜单固定在单栏底部：任意目的地/收起态都只有这一
       onFilter={noop}
       onOpenDestination={noop}
       onSettings={noop}
-      surfaceMode="code"
-      pendingSurfaceMode="code"
-      selectSurfaceMode={noop}
-      toggleSidebar={noop}
       onNewTask={noop}
       onStartResize={noop}
       onPersistWidth={noop}

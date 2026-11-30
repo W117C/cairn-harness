@@ -258,7 +258,7 @@ export function checkReferenceEvidence(root) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const defaultRoot = fileURLToPath(new URL("../../outputs/claude-parity-reference-2026-11-24", import.meta.url));
+  const defaultRoot = fileURLToPath(new URL("../../outputs/claude-parity-reference-2026-11-29", import.meta.url));
   const result = checkReferenceEvidence(process.argv[2] ?? defaultRoot);
   console.log(JSON.stringify(result, null, 2));
   process.exitCode = result.ok ? 0 : 1;

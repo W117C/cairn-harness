@@ -115,8 +115,8 @@ body[data-dsh-claude-style] {
  * 早先我写在 `body[..]`（0,1,1）上，结果被盖住 —— 实测整屏仍是 #141413、判卷却绿。
  * 所以下面按亮/暗两块、用同等特异性 + 更晚载入取胜。 */
 body[data-dsh-claude-style]:not([data-ds-dark-theme]) {
-  --dsh-claude-canvas: var(--surface-1);
-  --dsh-claude-sidebar-canvas: var(--surface-0);
+  --dsh-claude-canvas: hsl(var(--shell-canvas));
+  --dsh-claude-sidebar-canvas: hsl(var(--shell-sidebar));
   --dsh-claude-card: var(--surface-2);
   --dsw-alias-bg-base: var(--surface-1);
   --dsw-alias-bg-layer-2: var(--surface-3);
@@ -131,12 +131,11 @@ body[data-dsh-claude-style]:not([data-ds-dark-theme]) {
   --dsw-alias-markdown-code-block-banner: var(--surface-3);
 }
 
-/* 暗色侧栏 = gray-870 (#111111)：**真机实测** Claude 主窗侧栏比页面（surface-1 #151515）
- * 更暗一档；官方 --surface-0 是 gray-900 #0b0b0b，实测没那么黑，故暗色单取 gray-870。
- * 亮色侧栏取 surface-0 属推断（未把真机切到亮色量过），不当已认证。 */
+/* 暗色页面壳按 7.37095.0 真机实测：画布 #191919、侧栏 #1d1d1d；
+   全局 --bg-* 仍保留会话二级面口径，壳层只消费 --shell-*。 */
 body[data-dsh-claude-style][data-ds-dark-theme] {
-  --dsh-claude-canvas: var(--surface-1);
-  --dsh-claude-sidebar-canvas: var(--gray-870);
+  --dsh-claude-canvas: hsl(var(--shell-canvas));
+  --dsh-claude-sidebar-canvas: hsl(var(--shell-sidebar));
   --dsh-claude-card: var(--surface-2);
   --dsw-alias-bg-base: var(--surface-1);
   --dsw-alias-bg-layer-2: var(--surface-3);

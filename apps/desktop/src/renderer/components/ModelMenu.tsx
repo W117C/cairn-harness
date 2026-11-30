@@ -8,10 +8,10 @@
 // 判卷序列见 render-structure.test.tsx / model-picker-axis.test.tsx。
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronRight, Eye, Info, Search, Settings, SlidersHorizontal, X } from "lucide-react";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { isCompositionEnter } from "../ime";
 import { Popover } from "./Popover";
-import { THINKING_LEVELS } from "./thinking-levels";
+import { THINKING_LEVELS, thinkingLevelHint, thinkingLevelLabel } from "./thinking-levels";
 import {
   readThinkingHidden,
   visibleThinkingLevels,
@@ -30,10 +30,6 @@ import {
 import "./model-menu.css";
 
 type Pane = "root" | "model" | "effort";
-
-const THINKING_BY_ID = new Map<string, (typeof THINKING_LEVELS)[number]>(
-  THINKING_LEVELS.map((level) => [level.id, level] as const),
-);
 
 export function ModelMenu(props: {
   id?: string;
@@ -70,6 +66,7 @@ export function ModelMenu(props: {
   /** 请求关闭（⇧Tab 在 root / 退无可退时的 Esc 之外通道；开合真相在上层）。 */
   onClose?: () => void;
 }): React.JSX.Element {
+  const strings = useStrings();
   const wantEffort = props.onThinkingChange !== undefined;
   const [pane, setPane] = useState<Pane>(() =>
     props.initialFocus === "effort" ? "effort"
@@ -103,7 +100,7 @@ export function ModelMenu(props: {
   const supported = props.thinkingSupported === true;
   const level = props.thinking ?? "off";
   // root 思考 cell 的当前值（档位短词；不支持时显示「不支持」注记）。
-  const levelLabel = THINKING_BY_ID.get(level)?.short ?? STR.modelPicker.thinkOff;
+  const levelLabel = thinkingLevelLabel(level, strings.modelPicker);
   // 档位列表 = **当前模型声明的档**（对标 Codex：每个模型带自己的 supportedReasoningEfforts）。
   // 模型没声明 ⇒ 思考面出空态（fail-visible，见下）。
   const declared = props.thinkingLevels;
@@ -120,16 +117,16 @@ export function ModelMenu(props: {
   }, [props.value]);
   const declaredIds = declared ?? THINKING_LEVELS.map((l) => l.id);
   const visibleIds = visibleThinkingLevels(declaredIds, hidden);
-  const levels: readonly { id: string; short: string; hint: string }[] = (declared === undefined || declared.length === 0
+  const levels: readonly string[] = (declared === undefined || declared.length === 0
     ? THINKING_LEVELS.map((l) => l.id)
     : declaredIds
-  ).filter((id) => visibleIds.includes(id)).map((id) => THINKING_LEVELS.find((l) => l.id === id) ?? { id, short: id, hint: "" });
-  const levelLabelOf = (id: string): string => THINKING_BY_ID.get(id)?.short ?? id;
+  ).filter((id) => visibleIds.includes(id));
+  const levelLabelOf = (id: string): string => thinkingLevelLabel(id, strings.modelPicker);
   const modelDefaultLevel = props.options.find((o) => o.registryId === props.value)?.thinkingDefault;
   // 用户收起当前档 ⇒ 当场归位（显示与请求永远同一个；与换模型归位同一条契约）。
   useEffect(() => {
     if (!supported) return;
-    const next = reconcileVisibleLevel(level, levels.map((l) => l.id), modelDefaultLevel);
+    const next = reconcileVisibleLevel(level, levels, modelDefaultLevel);
     if (next !== level) props.onThinkingChange?.(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden, props.value]);
@@ -263,7 +260,7 @@ export function ModelMenu(props: {
       up={props.up !== false}
       className="mp-pop"
       role="dialog"
-      aria-label={STR.modelPicker.menuAria}
+      aria-label={strings.modelPicker.menuAria}
       onKeyDown={onMenuKeyDown}
       style={{
         // DeepSeek 卡片视觉上限 360px：更高的列表在内部滚动（空间不足时仍取实际可用高度）。
@@ -280,14 +277,14 @@ export function ModelMenu(props: {
       {pane === "root" && (
         <div className="mp-cells">
           <button type="button" ref={modelCellRef} className="mp-cell" onClick={() => setPane("model")}>
-            <span className="mp-cell-label">{STR.modelPicker.menuModel}</span>
+            <span className="mp-cell-label">{strings.modelPicker.menuModel}</span>
             <span className="mp-cell-value">{shortModelName(props.value, props.options)}</span>
             <ChevronRight size={12} aria-hidden="true" />
           </button>
           {wantEffort && (
             <button type="button" ref={effortCellRef} className="mp-cell" onClick={() => setPane("effort")}>
-              <span className="mp-cell-label">{STR.modelPicker.effortLabel}</span>
-              <span className="mp-cell-value">{supported ? levelLabel : STR.modelPicker.unsupportedNote}</span>
+              <span className="mp-cell-label">{strings.modelPicker.effortLabel}</span>
+              <span className="mp-cell-value">{supported ? levelLabel : strings.modelPicker.unsupportedNote}</span>
             </button>
           )}
           {warn && (
@@ -299,7 +296,7 @@ export function ModelMenu(props: {
             <div className="mp-foot">
               <button type="button" className="menu-item" onClick={() => props.onOpenSettings?.()}>
                 <Settings size={12} aria-hidden="true" />
-                <span>{STR.modelPicker.manage}</span>
+                <span>{strings.modelPicker.manage}</span>
               </button>
             </div>
           )}
@@ -318,8 +315,8 @@ export function ModelMenu(props: {
                 aria-autocomplete="list"
                 aria-controls={listId}
                 aria-activedescendant={flat[hl] === undefined || modelsDisabled ? undefined : optionId(hl)}
-                aria-label={STR.modelPicker.searchAria}
-                placeholder={STR.modelPicker.searchPlaceholder}
+                aria-label={strings.modelPicker.searchAria}
+                placeholder={strings.modelPicker.searchPlaceholder}
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setHl(0); }}
               />
@@ -327,7 +324,7 @@ export function ModelMenu(props: {
                 <button
                   type="button"
                   className="mp-search-clear"
-                  aria-label={STR.modelPicker.searchClear}
+                  aria-label={strings.modelPicker.searchClear}
                   onClick={() => { setQuery(""); searchRef.current?.focus(); }}
                 >
                   <X size={12} aria-hidden="true" />
@@ -335,7 +332,7 @@ export function ModelMenu(props: {
               )}
             </div>
           )}
-          <div id={listId} className="mp-models" role="listbox" aria-label={STR.modelPicker.menuAria} ref={listRef}>
+          <div id={listId} className="mp-models" role="listbox" aria-label={strings.modelPicker.menuAria} ref={listRef}>
             {groups.map((g, gi) => (
               <div key={g.provider} className={"mp-group" + (gi > 0 ? " separated" : "")}>
                 {/* 组头显示人话标签（ProviderInfo.providers）；没登记在册就显示原 id。 */}
@@ -351,16 +348,16 @@ export function ModelMenu(props: {
                     disabled={modelsDisabled}
                     tabIndex={showSearch ? -1 : 0}
                     data-highlighted={indexOfModel(m) === hl}
-                    title={STR.modelPicker.tierMeta.replace("{tier}", tierBadge(m.tier)).replace("{ctx}", formatCtxWindow(m.ctxWindow))}
+                    title={strings.modelPicker.tierMeta.replace("{tier}", tierBadge(m.tier)).replace("{ctx}", formatCtxWindow(m.ctxWindow))}
                     onPointerMove={() => setHl(indexOfModel(m))}
                     onFocus={() => setHl(indexOfModel(m))}
                     onClick={() => props.onPick(m.registryId)}
                   >
                     <span className="mi-name">{m.label}</span>
                     {m.vision === true && (
-                      <span className="v-badge" title={STR.modelPicker.visionTip}>
+                      <span className="v-badge" title={strings.modelPicker.visionTip}>
                         <Eye size={10} aria-hidden="true" />
-                        <span>{STR.modelPicker.visionBadge}</span>
+                        <span>{strings.modelPicker.visionBadge}</span>
                       </span>
                     )}
                     {m.registryId === props.value && <span className="check">✓</span>}
@@ -370,31 +367,31 @@ export function ModelMenu(props: {
             ))}
             {groups.length === 0 && (
               <div className="pop-label mp-empty" role="status">
-                {query.trim() === "" ? STR.modelPicker.noModels : STR.modelPicker.noMatch.replace("{q}", query.trim())}
+                {query.trim() === "" ? strings.modelPicker.noModels : strings.modelPicker.noMatch.replace("{q}", query.trim())}
               </div>
             )}
           </div>
         </>
       )}
       {pane === "effort" && (
-        <div className="mp-effort" ref={effortRef} tabIndex={-1} role="listbox" aria-label={STR.modelPicker.effortAria} data-unsupported={supported ? undefined : "true"}>
+        <div className="mp-effort" ref={effortRef} tabIndex={-1} role="listbox" aria-label={strings.modelPicker.effortAria} data-unsupported={supported ? undefined : "true"}>
           {/* 运行中注记只在真有可调的东西时出现（未声明支持的模型不谎称「思考程度可调」）。 */}
-          {modelsDisabled && supported && <div className="menu-note">{STR.modelPicker.runningNote}</div>}
+          {modelsDisabled && supported && <div className="menu-note">{strings.modelPicker.runningNote}</div>}
           {supported ? (
             <>
               {levels.map((lv) => (
                 <button
-                  key={lv.id}
+                  key={lv}
                   type="button"
                   role="option"
-                  data-e={lv.id}
-                  title={lv.hint}
-                  aria-selected={level === lv.id}
+                  data-e={lv}
+                  title={thinkingLevelHint(lv, strings.modelPicker)}
+                  aria-selected={level === lv}
                   className="menu-item"
-                  onClick={() => { props.onThinkingChange?.(lv.id); props.onClose?.(); }}
+                  onClick={() => { props.onThinkingChange?.(lv); props.onClose?.(); }}
                 >
-                  <span className="mi-name">{lv.short}</span>
-                  {level === lv.id && <span className="check">✓</span>}
+                  <span className="mi-name">{levelLabelOf(lv)}</span>
+                  {level === lv && <span className="check">✓</span>}
                 </button>
               ))}
               {declared !== undefined && declared.length > 1 && (
@@ -402,13 +399,13 @@ export function ModelMenu(props: {
                   <button type="button" className="menu-item th-custom" aria-expanded={editingEfforts}
                     onClick={() => { setEditingEfforts(!editingEfforts); }}>
                     <SlidersHorizontal size={12} aria-hidden="true" />
-                    <span>{editingEfforts ? STR.modelPicker.effortDone : STR.modelPicker.effortCustom}</span>
+                    <span>{editingEfforts ? strings.modelPicker.effortDone : strings.modelPicker.effortCustom}</span>
                   </button>
                 </div>
               )}
               {editingEfforts && (
-            <div className="th-edit" role="group" aria-label={STR.modelPicker.effortEditAria}>
-              <p className="th-edit-note">{STR.modelPicker.effortEditNote.replace("{levels}", declaredIds.filter((id) => id !== "off").join(" / ") || STR.modelPicker.effortUndeclared)}</p>
+            <div className="th-edit" role="group" aria-label={strings.modelPicker.effortEditAria}>
+              <p className="th-edit-note">{strings.modelPicker.effortEditNote.replace("{levels}", declaredIds.filter((id) => id !== "off").join(" / ") || strings.modelPicker.effortUndeclared)}</p>
               <div className="th-edit-list">
                 {declaredIds.filter((id) => id !== "off").map((id) => {
                   const on = !hidden.includes(id);
@@ -428,7 +425,7 @@ export function ModelMenu(props: {
                 })}
               </div>
               <button type="button" className="th-reset" onClick={() => { commitHidden([]); }}>
-                {STR.modelPicker.effortReset}
+                {strings.modelPicker.effortReset}
               </button>
             </div>
               )}
@@ -437,15 +434,15 @@ export function ModelMenu(props: {
             <>
               {/* 只有一句明说（ADR-0009：fail-visible，不谎称可调）；「这家没提供思考能力」收进折叠里，
                   不再在它旁边摆第三句话——展开后 whyBody 把机制讲全。 */}
-              <div className="mp-empty" role="status">{STR.modelPicker.unsupportedNote}</div>
+              <div className="mp-empty" role="status">{strings.modelPicker.unsupportedNote}</div>
               <details className="th-why">
                 <summary className="th-info">
                   <Info size={12} className="th-info-ico" aria-hidden="true" />
-                  <span className="th-info-link">{STR.modelPicker.whyLink}</span>
+                  <span className="th-info-link">{strings.modelPicker.whyLink}</span>
                 </summary>
                 <div className="th-why-body">
-                  <p>{STR.modelPicker.whySummary}</p>
-                  <p>{STR.modelPicker.whyBody}</p>
+                  <p>{strings.modelPicker.whySummary}</p>
+                  <p>{strings.modelPicker.whyBody}</p>
                 </div>
               </details>
             </>

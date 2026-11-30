@@ -11,6 +11,7 @@ import { fire, reactPropsOf, type ElementNode } from "./helpers/dom-host";
 import { ApprovalCard } from "../src/renderer/components/ApprovalCard";
 import { describeAsk, patchHeadline } from "../src/renderer/components/cards";
 import type { AskPayload } from "../../../src/main/ipc-protocol";
+import { getStrings, setLocale } from "../src/renderer/state/locale";
 
 /** 三张决策卡（审批/澄清/方案）的动作次序必须一致：拒绝在前、主按钮钉最右（2026-11-02）。 */
 describe("决策卡动作次序统一", () => {
@@ -34,6 +35,66 @@ describe("决策卡动作次序统一", () => {
     expect(labels).toEqual(["拒绝", "总是允许", "允许 · 本次"]);
     expect(html.indexOf(">拒绝<")).toBeLessThan(html.indexOf(">总是允许<"));
     expect(html.indexOf(">总是允许<")).toBeLessThan(html.indexOf(">允许 · 本次<"));
+  });
+
+  it("英文 runtime 切换后审批动作与风险标签随 locale 更新", () => {
+    setLocale("en-US");
+    try {
+      const html = renderToStaticMarkup(<ApprovalCard ask={ask({ args: { command: "pnpm test" }, risk: "high" })} onDecide={() => undefined} />);
+      const labels = [...html.matchAll(/<span class="ask-user-question-choice-label">([^<]*)<\/span>/g)].map((match) => match[1]);
+      expect(labels).toEqual(["Reject", "Always allow", "Allow once"]);
+      expect(html).toContain("High risk");
+      expect(html).toContain("<h3>Run command</h3>");
+      expect(html).toContain("pnpm test");
+    } finally {
+      setLocale("zh-CN");
+    }
+  });
+
+  it("英文 shell 会话级授权明确限定当前命令并转发 session_kind", () => {
+    act(() => setLocale("en-US"));
+    try {
+      const host = document.createElement("div");
+      const decisions: Array<[boolean, string | undefined]> = [];
+      render(
+        <ApprovalCard
+          ask={ask({ tool: "run_shell", args: { command: "pnpm test" }, risk: "high" })}
+          onDecide={(value, scope) => { decisions.push([value, scope]); }}
+        />,
+        host,
+      );
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      act(() => { fire(initial[1]!, "onClick"); });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed[2]?.textContent).toContain("Allow this command for this session");
+      act(() => { fire(armed[2]!, "onClick"); });
+      expect(decisions).toEqual([[true, "session_kind"]]);
+    } finally {
+      act(() => setLocale("zh-CN"));
+    }
+  });
+
+  it("英文非 shell 会话级授权限定当前工具并转发 session_kind", () => {
+    act(() => setLocale("en-US"));
+    try {
+      const host = document.createElement("div");
+      const decisions: Array<[boolean, string | undefined]> = [];
+      render(
+        <ApprovalCard
+          ask={ask({ tool: "write_file", args: { path: "src/a.ts" }, risk: "high" })}
+          onDecide={(value, scope) => { decisions.push([value, scope]); }}
+        />,
+        host,
+      );
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      act(() => { fire(initial[1]!, "onClick"); });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed[2]?.textContent).toContain("Allow this tool for this session");
+      act(() => { fire(armed[2]!, "onClick"); });
+      expect(decisions).toEqual([[true, "session_kind"]]);
+    } finally {
+      act(() => setLocale("zh-CN"));
+    }
   });
 
   it("澄清卡：提示 → spacer → 提交回答（主钮最右，与审批卡同序）", () => {
@@ -77,6 +138,16 @@ describe("describeAsk（批准卡人话单点）", () => {
     expect(d.title).toBe("写入全局记忆");
     expect(d.subject).toContain("跨项目记忆");
     expect(d.body).toBeUndefined();
+  });
+
+  it("英文目录覆盖补丁、记忆、附件与未知工具标题", () => {
+    const copy = getStrings("en-US").gate;
+    expect(describeAsk({ tool: "apply_patch", args: { patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new" } }, copy).subject).toContain("1 file");
+    expect(describeAsk({ tool: "remember", args: { scope: "global", kind: "decision", topic: "d1" } }, copy))
+      .toEqual({ title: "Write global memory", subject: "Decision “d1”" });
+    expect(describeAsk({ tool: "attachment", args: { paths: ["/tmp/a.txt"], autoApprovedImages: 2 } }, copy).subject)
+      .toBe("1 item · 2 images auto-approved");
+    expect(describeAsk({ tool: "mystery_tool", args: {} }, copy).title).toBe("Approval required");
   });
 
   it("web_fetch 出网地址入 subject；名单外工具保留 JSON 兜底（可诊断性）", () => {

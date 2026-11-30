@@ -58,7 +58,7 @@ describe("接线：命令面板 + ConfirmScrims", () => {
 
   it("composer 的内联确认仍走同一份文案", () => {
     const src = read("../src/renderer/components/PermissionMenu.tsx");
-    expect(src).toContain("const copy = permissionConfirmCopy(props.mode);");
+    expect(src).toContain("const copy = permissionConfirmCopy(props.mode, strings);");
     expect(src).toContain("onConfirm={() => {");
   });
 });

@@ -9,4 +9,11 @@ describe("AccountMenu 主题索引", () => {
     expect(src).toContain("const THEME_BY_ID = new Map(themeChoices.map((t) => [t.id, t] as const));");
     expect(src).toContain("THEME_BY_ID.get(theme)?.label");
   });
+
+  it("定时任务与添加项目从账户菜单按需进入", () => {
+    expect(src).toContain("onOpenAutomation");
+    expect(src).toContain("STR.sidebar.rowRoutines");
+    expect(src).toContain("onOpenNewProject");
+    expect(src).toContain("STR.addProject.title");
+  });
 });

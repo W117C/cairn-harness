@@ -13,8 +13,6 @@ import { AccountMenu } from "../components/AccountMenu";
 import { AppRail } from "../components/AppRail";
 import { PageContextSidebar } from "../components/PageContextSidebar";
 import { Sidebar } from "../components/Sidebar";
-import { SurfaceModeControl } from "../components/SurfaceModeControl";
-import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { PageFilterItem } from "../navigation";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from "../state/chrome";
 import { useStrings } from "../state/locale";
@@ -25,17 +23,12 @@ export interface WorkbenchSidebarProps {
   focusMode: boolean;
   sidebarWidth: number;
   chatSidebar: ComponentProps<typeof Sidebar>;
-  badges?: Partial<Record<AppDestination, number>>;
   pageItems: readonly PageFilterItem[];
   activeFilter: string;
   onFilter: (filter: string) => void;
   onOpenDestination: (destination: AppDestination) => void;
   onSettings: () => void;
-  surfaceMode: SessionSurfaceMode;
-  pendingSurfaceMode: SessionSurfaceMode;
-  selectSurfaceMode: (mode: SessionSurfaceMode) => void;
-  toggleSidebar: () => void;
-  /** 底部头像菜单的完整配置（设置/外观/用量/关于）。缺省时只给一个「设置」入口，
+  /** 底部头像菜单的完整配置（设置/外观/用量/关于/定时任务）。缺省时只给一个「设置」入口，
    *  让纯导航/单元测试面不必构造整套回调。 */
   account?: AccountMenuProps;
   onNewTask: () => void;
@@ -60,12 +53,6 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
     if (searchOpen && searchQuery.trim() === "") { setSearchExpanded(false); return; }
     setSearchExpanded(true);
   };
-  const hideSidebar = (): void => {
-    props.toggleSidebar();
-    window.requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]")?.focus({ preventScroll: true });
-    });
-  };
   // 专注模式整列卸载；收起走 CSS（列保持挂载，收/开有宽度过渡）。
   if (props.focusMode) return <div className="workbench-sidebar" data-destination={props.destination} />;
   return (
@@ -76,17 +63,8 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
         data-dsh-claude-part="sidebar-column"
         style={{ width: props.sidebarWidth }}
       >
-        <SurfaceModeControl
-          mode={props.chatSidebar.activeId === null ? props.pendingSurfaceMode : props.surfaceMode}
-          onModeChange={props.selectSurfaceMode}
-          onToggleSidebar={hideSidebar}
-        />
         <AppRail
-          destination={props.destination}
-          badges={props.badges}
-          onOpen={props.onOpenDestination}
           onNewTask={props.onNewTask}
-          onSettings={props.onSettings}
           searchOpen={searchOpen}
           onToggleSearch={toggleSearch}
         />

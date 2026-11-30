@@ -1,8 +1,7 @@
 .surface-mode-control {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 8px 6px;
+  min-width: 0;
 }
 
 .surface-mode-options {
@@ -10,15 +9,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   min-width: 0;
-  flex: 1;
+  width: 100%;
   padding: 3px;
   border: 1px solid hsl(var(--hairline-strong));
   border-radius: var(--radius-sm);
   background: hsl(var(--bg-200));
 }
 
-.surface-mode-option,
-.surface-mode-hide {
+.surface-mode-option {
   min-width: 0;
   height: 28px;
   display: inline-flex;
@@ -30,8 +28,7 @@
   transition: background var(--t-instant), color var(--t-instant);
 }
 
-.surface-mode-option:hover,
-.surface-mode-hide:hover {
+.surface-mode-option:hover {
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
   color: hsl(var(--text-000));
 }
@@ -41,10 +38,4 @@
   color: hsl(var(--text-000));
   font-weight: var(--fw-medium);
   box-shadow: 0 1px 3px hsl(var(--shadow-color) / 12%);
-}
-
-.surface-mode-hide {
-  width: 30px;
-  flex: none;
-  padding: 0;
 }

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { QuickStarts } from "../src/renderer/p2/QuickStarts";
+import { NewSessionHome } from "../src/renderer/components/NewSessionHome";
 import { SessionHeader } from "../src/renderer/components/SessionHeader";
 import { readAppSurface, readAppShell } from "./helpers/app-surface";
 
@@ -47,10 +48,11 @@ describe("QuickStarts（P2 保留组件）", () => {
 });
 
 describe("P1 首页接线", () => {
-  it("使用 NewSessionHome，不再挂载 greeting、QuickStarts、EmptyContext 或最近会话", () => {
+  it("使用 NewSessionHome，首页不挂载 greeting、QuickStarts、EmptyContext 或最近会话", () => {
     expect(appSrc).toContain("<NewSessionHome");
-    expect(appSrc).not.toContain("<QuickStarts");
-    expect(appSrc).not.toContain("<EmptyContext");
+    const home = renderToStaticMarkup(<NewSessionHome projects={[]} activeWorkspace={null} autoMode={false} surfaceMode="code" onPickProject={() => undefined} onToggleAuto={() => undefined} onOpenProjectPicker={() => undefined} />);
+    expect(home).not.toContain('class="start"');
+    expect(home).not.toContain("empty-context");
     expect(appSrc).not.toContain('className="empty-greet"');
     expect(appSrc).not.toContain('className="empty-recent"');
     expect(appSrc).not.toContain("greetingFor(new Date().getHours())");

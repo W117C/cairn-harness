@@ -13,7 +13,6 @@ import type { TodoProjection } from "../derived/todo";
 import type { WorkspaceSession } from "../sessions-view";
 import { getStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
-import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { runKey } from "../state/session-identity";
 
 interface AppToolbarProps {
@@ -53,15 +52,13 @@ interface AppToolbarProps {
   elapsedSec?: number;
   runSteps?: number;
   todos?: TodoProjection | null;
-  /** 会话表面模式；Code 才展示开发者工具。 */
-  surfaceMode?: SessionSurfaceMode;
   /** 活动文案目录；WorkbenchView 订阅 locale 后传入，测试缺省取当前 runtime。 */
   strings?: StringCatalog;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
   const STR = deps.strings ?? getStrings();
-  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo, onOpenProviderSettings, surfaceMode } = deps;
+  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo, onOpenProviderSettings } = deps;
   // 第 1156 页：重命名提交/失焦共用同一原始标题，别在两次事件里各 find 一遍会话表。
   const renameOriginalTitle = barRenaming === null ? "" : sessions.find((s) => s.id === barRenaming.id)?.title ?? "";
   const toolbarContext = !settingsOpen && activeId !== null && activeWorkspace !== null && activeProjectLabel !== null ? (
@@ -195,7 +192,6 @@ export function renderAppToolbar(deps: AppToolbarProps) {
       )}
       <WorkbenchTools
         hasSession={activeId !== null}
-        showCodeTools={surfaceMode === "code"}
         paneTabs={paneTabs}
         fileCount={fileCount}
         inspectorOpen={inspectorOpen}

@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SECTIONS, sectionById, sectionLabel } from "../src/renderer/components/settings-nav";
+import { SECTIONS, navGroupLabel, sectionById, sectionLabel } from "../src/renderer/components/settings-nav";
+import { getLocale, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
 import { resolveValue, SRC_VALUE } from "./helpers/str-source";
 
@@ -19,6 +20,18 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
     expect(sectionLabel("nope" as never)).toBe("nope"); // 认不出的原样返回，不编
     expect(sectionById("general")?.label).toBe("通用");
     expect(panel).toContain("const s = sectionById(id);");
+  });
+
+  it("英文环境的分区名与分组名跟随活动文案目录", () => {
+    const previous = getLocale();
+    try {
+      setLocale("en-US");
+      expect(sectionLabel("general")).toBe("General");
+      expect(sectionLabel("about")).toBe("About & updates");
+      expect(navGroupLabel("settings")).toBe("Settings");
+    } finally {
+      setLocale(previous);
+    }
   });
 
   it("页头不再写字面量，且六个分区都走 sectionLabel", () => {

@@ -45822,3 +45822,52 @@ docs-check 绿；typecheck 0。
 2. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
 
 凭证 @4381feb1（tool）
+
+## 2026-11-29 · 第 1345 页：P1 表面作用域清零＋P2 post-send/Notices 收口＋证据链重签
+
+### 一、实现面
+
+- 主页/会话壳画布、侧栏、卡填充改由 `--shell-*` 页面作用域令牌承载：亮 `#ffffff/#fafafa/#ffffff`，暗 `#191919/#1d1d1d/#191919`；adapter 只做映射，不复制官方字面量。
+- post-send suggestions 以纯投影判定「非运行中＋最后一条 assistant 已完成」，最多四条；点击走既有 injectText，只回填聚焦、不自动发送。中英文案分语言目录注册。
+- ComposerNotices 官方边界补齐，空值不挂壳；组件账 ported 12→13。
+- 修复环境/文件夹/工作树按钮复用圆形附件钮导致中文标签竖排、主区溢出 6px 并触发暗色滚动条占位的问题；带标签钮改单行省略，圆形添加钮不变。smoke 新增主区无滚动条占位横账。
+
+### 二、证据与门禁
+
+- P1 真机矩阵 **226/226 PASS、24 张捕获、0 renderer error**；四探针同代重签（rendererDigest `968c46ef…`，buildFresh=true）。
+- 四张 7.37095.0 官方面重跑 diff/classification：**4 面、950 项、0 unexplained**。旧 6.28899.6 privacy mask 会盖住新版导航行，已停用；22 面新参考本身已封存，当前掩码只保留原生控件、动态 fixture 与品牌标记。
+- focused **18 文件 / 302 条**全绿；桌面回归 **461 文件 / 3150 条通过 / 2 条既有跳过**，summary 判卷另跑 **1 文件 / 8 条**全绿（合计 462 文件 / 3158 通过 / 2 跳过）。summary 与桌面日志分开生产，避免自指循环。
+- 核心 `pnpm test:capped` **731 文件 / 8662 条全绿（maxWorkers=2）**。首跑 sidechat 取消竞态单红，单文件 24 条重跑全绿，capped 全套重跑仍全绿。
+- typecheck、desktop-boundary、renderer-layer（286 文件）、docs-check、evidence-typecheck、`git diff --check` 全绿。
+- 本页为未提交工作树证据，基线 `97b1195b`；未做 HEAD 认证、提交、推送、合并或发布。
+
+### 三、剩余队列
+
+1. P2 Task 7：Queue 官方 dock 嵌套归位，补齐 P2 全矩阵 smoke/accounting/classification。
+2. P3 Settings/Customize；长任务控制面；P4 真实 CLI Import；P5 全表面与 HEAD 认证。
+
+凭证 工作树 @97b1195b（未提交）
+
+## 2026-11-30 · 第 1346 页：Claude 默认壳收敛＋Composer 开发工具上下文化＋独立分支提交
+
+### 一、实现面
+
+- 侧栏只保留新会话、搜索、会话列表与账户；移除常驻 Claude/Code 开关、旧 Routines/Customize 行与 TeamRosterBlock。
+- Composer Chin 统一为附件／开发工具／模型／用量／发送；Claude/Code、环境、文件夹、worktree、权限收进按需开发工具弹层；顶栏 Terminal/File/Browser/Changes 收进单一工作台工具菜单。
+- 修复隐藏 Electron 窗口下 post-send 建议回填不提交；嵌套 Escape 只收最上层并回焦；Queue/Notices 归入官方 ComposerDock；设置导航与审批文案随 runtime locale 切换，搜索随 locale 重算。
+
+### 二、证据与门禁
+
+- P1 真机矩阵 **230/230 PASS、24 张捕获、0 renderer error**；四张 7.37095.0 官方面分类 **4 面、1057 项、0 unexplained**，rendererDigest `06176b59…`，buildFresh=true。
+- P2 全矩阵 **1016/1018 PASS**；两项红均为已登记的官方 session/runtime 像素参考缺口，状态保持 `blocked`。**316 张矩阵捕获＋8 张对比捕获**经证据判卷逐张复算字节、尺寸与 sha256，0 renderer error。
+- P1 focused **18 文件 / 307 条**全绿；桌面回归 **461 文件 / 3160 条通过 / 2 条既有跳过**；P1 summary 判卷 **1 文件 / 8 条**全绿。
+- P2 verifier：focused **13 文件 / 171 条**、桌面 **462 文件 / 3170 条通过 / 2 条既有跳过**、core **731 文件 / 8662 条（maxWorkers=2）**、evidence judge **1 文件 / 3 条**全绿；typecheck、desktop-boundary、renderer-layer、docs-check、evidence-typecheck、`git diff --check` 全绿。
+- core 首跑出现一条已知 sidechat 取消竞态；单文件 **24/24** 复核通过后，capped 全套重跑与 P2 verifier 内 core 均全绿，未改判卷或放宽断言。
+- 证据覆盖 `97b1195b` 临时工作树。主树 `tool` 已前进到 `cde65ce`，且其当前未提交的 `module-wiring-check` 接线造成 3 条认证面漂移；为不收录或覆盖他人在飞改动，本提交保留在独立分支 `commit/claude-parity-p2-20261130`，不改写主树。
+
+### 三、剩余队列
+
+1. 关闭 P2 Task 7 官方会话菜单与运行时态参考缺口；缺口未闭合前不宣称全量像素签收。
+2. P3 Settings/Customize；长任务控制面；P4 真实 CLI Import；P5 全表面与 HEAD 认证。
+
+凭证 工作树 @97b1195b（提交前）

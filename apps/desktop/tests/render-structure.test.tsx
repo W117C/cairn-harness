@@ -28,13 +28,16 @@ describe("Agent OS shell wiring", () => {
     expect(view).toContain("renderPage=");
   });
 
-  it("keeps the P1 header, mode, home, and four-row rail while retired shell structures stay absent", () => {
+  it("keeps the P1 header and home while the mode switch moves out of the sidebar", () => {
     const surface = readAppSurface();
     expect(surface).toContain('data-session-header="true"');
-    expect(surface).toContain('data-surface-mode-control="true"');
     expect(surface).toContain('data-new-session-home="true"');
-    expect(surface).toContain('data-row="customize"');
-    for (const retired of ["<TitleBar", "tb-center", "<QuickStarts", "<EmptyContext", "launch-branch", "<WallpaperLayer"]) {
+    expect(readRendererFile("panes/WorkbenchSidebar.tsx")).not.toContain("<SurfaceModeControl");
+    expect(readRendererFile("components/composer/ComposerChin.tsx")).toContain("<ComposerDeveloperToolsMenu");
+    expect(surface).not.toContain('data-row="customize"');
+    expect(readRendererFile("components/NewSessionHome.tsx")).not.toContain("<QuickStarts");
+    expect(surface).toContain("<PostSendSuggestions");
+    for (const retired of ["<TitleBar", "tb-center", "<EmptyContext", "launch-branch", "<WallpaperLayer"]) {
       expect(surface).not.toContain(retired);
     }
   });
@@ -352,7 +355,7 @@ describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/�
   });
 });
 
-describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）＋ 折叠开关 ＋「添加项目」入口", () => {
+describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）＋ 折叠开关 ＋ 按需添加项目", () => {
   it("项目名上屏、完整路径只进 title（不把绝对路径当文案）", () => {
     const html = sidebarHtml();
     expect(html).toContain(">工作区甲<");
@@ -365,8 +368,9 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
     expect(toggle).toContain('aria-expanded="true"');
   });
 
-  it("底部「添加项目」入口在场（四入口菜单的触发钮；tooltip 指 ⌘O）", () => {
-    expect(readRendererFile("components/Sidebar.tsx")).toContain("<AddProjectMenu");
+  it("「添加项目」收进账户菜单，不再占用侧栏底部（四入口菜单仍保留）", () => {
+    expect(readRendererFile("components/Sidebar.tsx")).not.toContain("<AddProjectMenu");
+    expect(readRendererFile("components/AccountMenu.tsx")).toContain("onOpenNewProject");
     const html = addProjectMenuHtml();
     expect(html).toContain("添加项目");
     expect(html).toContain("⌘O");

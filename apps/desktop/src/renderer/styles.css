@@ -13,7 +13,8 @@ body {
   margin: 0;
   font: var(--fs-md) / 1.7 -apple-system, "PingFang SC", "Segoe UI", system-ui, sans-serif;
   color: hsl(var(--text-000));
-  background: hsl(var(--bg-100));
+  /* 主页/会话壳画布（7.37095.0 官方作用域，第 1344 页；适配层定义亮暗两档）。 */
+  background: hsl(var(--shell-canvas));
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -106,7 +107,8 @@ svg { display: block; }
    行族（AppRail）与账户入口（AccountMenu）同住这一列，vibrancy 材质也直接打在列上。 */
 .side-wrap {
   position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: none;
-  background: hsl(var(--bg-200));
+  /* 主页/会话壳侧栏（7.37095.0 官方作用域，第 1344 页；适配层定义亮暗两档）。 */
+  background: hsl(var(--shell-sidebar));
   border-right: 1px solid var(--hairline);
   /* 侧栏收/开做宽度过渡（2026-10-18）：此前 display:none 是瞬切，主区“跳”一下。
      visibility 延迟到过渡结束才隐藏——收起的控件立刻退出 Tab 序，又不在动画中途消失。 */
@@ -409,7 +411,7 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 
 /* ══ 主区：流 / 门 / 输入三区（flex column——同侧栏教训：子元素数随条数变化，
    固定轨数 grid 会错位；flex 下流恒吃剩余、其余恒贴底）═══════════════ */
-.main { position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; overflow-x: clip; background: hsl(var(--bg-100)); --col-max: min(var(--reading), 100%); }
+.main { position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; overflow-x: clip; background: hsl(var(--shell-canvas)); --col-max: min(var(--reading), 100%); }
 .zone-stream { position: relative; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
 
 /* 会话条已并入统一工具栏（批 129）——原 .chat-bar 一行撤净；下面 .cb-* 一族改为
@@ -1047,6 +1049,14 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   margin: 0 auto; padding: var(--space-md) 41px 0;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-sm);
 }
+.post-send-suggestions {
+  width: 100%; max-width: var(--col-max); margin: var(--space-md) auto 0;
+  padding: 0 var(--reading-pad-x);
+}
+.post-send-suggestions .empty-below {
+  width: 100%; max-width: none; margin: 0; padding: 0;
+  align-items: stretch; gap: 0;
+}
 .empty-recent { flex: none; width: 100%; display: flex; flex-direction: column; align-items: flex-start; }
 /* 空屏下半区承接（2026-11-08 第 1048 页）：最近会话。
    issues.md #1 说「给下半屏一个轻量承接，保持 focus-first，不再堆卡片」——
@@ -1439,34 +1449,36 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .vchip { display: inline-flex; padding: 1px 7px; border-radius: var(--radius-pill); background: hsl(var(--bg-300)); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 
 /* ══ Composer ══════════════════════════════════════════════════════ */
-/* 2026-11-19 ADR 0019 1:1：官方编排器 = **底部 dock**（横贯主区、左右 16px 边距、上圆角
+/* 2026-11-19 ADR 0019 1:1：官方编排器 = **底部 dock**（横贯主区、上圆角
    ~16px、底贴窗口下沿、下巴工具条在 dock 内）——不再是阅读列宽的浮动卡。
-   空态与会话态同形；阅读列约束只属于 .reading，不再约束输入 dock。 */
-.zone-composer { max-width: none; margin: 0 auto; width: 100%; flex: none; padding: 0 16px 0; }
+   空态与会话态同形；阅读列约束只属于 .reading，不再约束输入 dock。
+   7.37095.0 官方会话里 dock 左缘越过 260px 侧栏接缝 10px，Context 打开时右缘贴 Context。 */
+.zone-composer { max-width: none; margin: 0 auto; width: 100%; flex: none; padding: 0; }
+.app[data-sidebar="expanded"] .zone-composer { margin-left: -10px; width: calc(100% + 10px); }
 .composer-card {
   position: relative;
   border: 1px solid var(--hairline-strong); border-bottom: none;
   border-radius: var(--radius-composer-card) var(--radius-composer-card) 0 0;
   background: hsl(var(--surface-card, var(--bg-000))); box-shadow: var(--shadow-card);
   transition: border-color var(--t-instant), box-shadow var(--t-instant);
-  /* 输入区是阅读面里唯一的“书写表面”：16px 正文、44px 最小书写高度、12px 顶距。 */
-  padding-top: var(--space-md);
+  /* 输入区是阅读面里唯一的“书写表面”：16px 正文、64px 最小书写高度、14px 顶距。 */
+  padding: 14px 18px 0;
 }
 .composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 2px hsl(var(--accent-control) / 10%), var(--shadow-card); }
 .composer-card[data-disabled="true"] { opacity: 0.72; }
-.row2 { position: relative; padding: var(--space-sm) var(--space-16) 0; }
+.row2 { position: relative; padding: 4px 18px 0; }
 .row2 textarea {
   width: 100%; border: 0; outline: 0; resize: none; background: transparent;
   padding: 0; /* 显式归零（UA 默认 2px）：镜像层与首行基线对齐不靠猜 */
   font-size: var(--fs-body-xl);
   line-height: 1.5; color: hsl(var(--text-000));
-  /* 2026-10-31（open-claude-ui ChatComposer v2）：最小 44px、最大 min(40svh, 24rem)。
+  /* 2026-10-31（open-claude-ui ChatComposer v2）：最小 64px、最大 min(40svh, 24rem)。
      JS 自增高仍读这里 computed 的 max-height，不另写一个数。 */
   max-height: min(40svh, calc(24rem * var(--size-scale)));
-  field-sizing: content; min-height: calc(44px * var(--size-scale));
+  field-sizing: content; min-height: calc(64px * var(--size-scale));
 }
 body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
-  min-height: calc(44px * var(--size-scale));
+  min-height: calc(64px * var(--size-scale));
   font-size: var(--fs-body-xl);
 }
 .row2 textarea::placeholder { color: hsl(var(--text-200)); }
@@ -1504,15 +1516,15 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 /* 拖放高亮（§3.1）：文件悬在卡片上时 */
 .composer-card[data-dragging="true"] { border-color: hsl(var(--text-400)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .row3 {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
   justify-content: flex-end;
-  min-width: 0; min-height: var(--h-control-lg);
-  padding: 2px var(--space-md) var(--space-md);
+  min-width: 0; min-height: calc(40px * var(--size-scale));
+  padding: 6px 14px 14px;
 }
 .spacer { flex: 1 1 0; min-width: 0; }
 .attach-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: var(--h-control-lg); height: var(--h-control-lg); border-radius: 50%;
+  width: var(--h-btn-lg); height: var(--h-btn-lg); border-radius: 50%;
   border: 1px solid transparent; color: hsl(var(--text-000));
   background: transparent;
 }
@@ -1623,7 +1635,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .send-btn { transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform var(--t-fast); }
 .send-btn:active { transform: scale(var(--press-btn)); }
 .queue-strip { animation: fade-in var(--t-fast); }
-.send-btn.queue { width: 32px; height: 32px; background: hsl(var(--bg-000)); border: 1px solid var(--hairline-strong); color: hsl(var(--text-400)); }
+.send-btn.queue { width: var(--h-send); height: var(--h-send); background: hsl(var(--bg-000)); border: 1px solid var(--hairline-strong); color: hsl(var(--text-400)); }
 .send-btn.queue:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); opacity: 1; }
 
 .attach-strip { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-sm) var(--space-md) 0; }
@@ -1882,11 +1894,20 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .q-sendnow:not(:disabled):hover { border-color: hsl(var(--text-400)); }
 .q-sendnow:disabled { opacity: 0.4; cursor: default; }
 .q-sendnow svg { width: 12px; height: 12px; }
-/* 排队条与输入框合一张卡：composer-card 在有排队条时让出上圆角
-   （:has 选择器；Electron 44 / Chromium 130+ 支持）。 */
-.zone-composer:has(.queue-strip) .composer-card {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+/* 排队条是 ComposerDock 的首个子项：队列独占卡片顶沿，编辑/提示区保留原有内边距。 */
+.composer-card:has(.queue-strip) { padding: 0; }
+.composer-card:has(.queue-strip) .composer-editor-slot,
+.composer-card:has(.queue-strip) > [data-cds="ChatComposerNotices"] {
+  padding: 14px 18px 0;
+}
+.composer-card:has(.queue-strip) > .queue-strip {
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  border-radius: 0;
+  background: transparent;
+}
+.composer-card:has(.queue-strip) > .queue-strip .queue-head {
+  border-radius: var(--radius-composer-card) var(--radius-composer-card) 0 0;
 }
 @container (max-width: 480px) {
   .queue-item { flex-wrap: wrap; gap: 4px 8px; }
@@ -3840,10 +3861,10 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .app-rail {
   width: 100%; flex: none; min-height: 0;
   display: flex; flex-direction: column; gap: 2px;
-  padding: 10px 8px 6px;
+  padding: 8px 8px 6px;
 }
 .app-rail-item {
-  position: relative; width: 100%; height: 34px; flex: none;
+  position: relative; width: 100%; height: 32px; flex: none;
   display: flex; align-items: center; gap: 10px;
   padding: 0 10px; border-radius: var(--radius-sm);
   color: hsl(var(--text-300)); font-size: var(--fs-body-sm);
@@ -4226,7 +4247,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000));
 .changes-more { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 
 /* 暗色语义表面：只靠 2–3 档亮度与低饱和强调分层，不新增裸色值。 */
-[data-theme="dark"] .app,
+/* 主页/会话壳暗画布走 shell 作用域；二级页面（destination/sp）留全局口径（P3 重映射时再统一）。 */
+[data-theme="dark"] .app { background: hsl(var(--shell-canvas)); }
 [data-theme="dark"] .destination-page,
 [data-theme="dark"] .sp-page { background: hsl(var(--bg-100)); }
 [data-theme="dark"] .ss-card,
@@ -4255,10 +4277,10 @@ body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000));
 .ap-drawer { background: var(--gate-surface); box-shadow: var(--shadow-gate); }
 .ap-drawer-head { min-height: var(--h-control-xl); }
 
-/* 空态与门卡的阅读列：气沟由 .main 上的 --reading-pad-x 一处驱动，消费者不各写 41/24/16。 */
+/* 空态与门卡保留阅读列；官方 Composer Dock 横贯主区，不随阅读列内缩。 */
 .main[data-empty="true"] .empty { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }
 .empty-below { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }
-.zone-composer { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }
+.zone-composer { padding-left: 0; padding-right: 0; }
 
 /* 容器断点：以主工作区实际可用宽为准，而不是整窗宽；960 以下收左栏/右栏，
    960–1200 收正文列，≥1200 恢复完整列宽。动效仍只走 --t-*。 */

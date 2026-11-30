@@ -5,10 +5,10 @@
 import { LockOpen,Shield,ShieldAlert,ShieldCheck,ShieldOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import { getStrings, useStrings } from "../state/locale";
 
 /** 权限档词表：label 短词（触发器与条目共用）、desc 一句人话说明、warn = 危险档标记。 */
-import { MODE_LABEL } from "../permission-labels";
+import { permissionModeLabels } from "../permission-labels";
 import { selectablePermissionMode, SELECTABLE_PERMISSION_MODES } from "../../../../../src/permissions/modes";
 export { MODE_LABEL } from "../permission-labels";
 
@@ -54,6 +54,8 @@ export function PermissionMenu(props: {
    *  不留一帧「没有 menuitem 的菜单」。取消回列表时上报 null。 */
   onConfirmingChange?: (mode: PermissionMode | null) => void;
 }) {
+  const strings = useStrings();
+  const labels = permissionModeLabels(strings);
   // 二次确认态携带目标档（自动 / 完全允许两张危险档共用一张确认卡，文案按档取）。
   const [confirming, setConfirming] = useState<PermissionMode | null>(null);
   // 确认卡取消后列表整段重挂：被点的那一行按 data-mode 找回来接住焦点。
@@ -88,9 +90,9 @@ export function PermissionMenu(props: {
   }
   return (
     <div ref={listRef}>
-      <div className="pop-label">{STR.permissionMenu.label}</div>
+      <div className="pop-label">{strings.permissionMenu.label}</div>
       {MODE_ORDER.map((m) => {
-        const info = MODE_LABEL[m];
+        const info = labels[m];
         const Ico = MODE_ICON[m];
         return (
           <button
@@ -117,7 +119,7 @@ export function PermissionMenu(props: {
             <span className="perm-text">
               <span className="perm-label">
                 {info.label}
-                {info.warn === true && <span className="tag-warn">{STR.permissionMenu.warnTag}</span>}
+                {info.warn === true && <span className="tag-warn">{strings.permissionMenu.warnTag}</span>}
               </span>
               <span className="perm-desc">{info.desc}</span>
             </span>
@@ -130,10 +132,10 @@ export function PermissionMenu(props: {
 }
 
 /** 危险档确认文案（菜单内联确认卡与 Workbench 模态确认共用这一处，防两处措辞漂移）。 */
-export function permissionConfirmCopy(mode: PermissionMode): { aria: string; title: string; desc: string } {
+export function permissionConfirmCopy(mode: PermissionMode, strings = getStrings()): { aria: string; title: string; desc: string } {
   return mode === "full-access"
-    ? { aria: STR.permissionMenu.confirmFullAria, title: STR.permissionMenu.confirmFullTitle, desc: STR.permissionMenu.confirmFullDesc }
-    : { aria: STR.permissionMenu.confirmAria, title: STR.permissionMenu.confirmTitle, desc: STR.permissionMenu.confirmDesc };
+    ? { aria: strings.permissionMenu.confirmFullAria, title: strings.permissionMenu.confirmFullTitle, desc: strings.permissionMenu.confirmFullDesc }
+    : { aria: strings.permissionMenu.confirmAria, title: strings.permissionMenu.confirmTitle, desc: strings.permissionMenu.confirmDesc };
 }
 
 /** 危险档二次确认卡（自动 / 完全允许；危险动作显式确认；确认按钮才是真切换）。
@@ -144,7 +146,8 @@ export function PermissionConfirm(props: {
   onConfirm: () => void;
   embedded?: boolean;
 }) {
-  const copy = permissionConfirmCopy(props.mode);
+  const strings = useStrings();
+  const copy = permissionConfirmCopy(props.mode, strings);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const okRef = useRef<HTMLButtonElement | null>(null);
   // 确认卡顶替了菜单列表：被点的行随列表卸载，焦点要自己接住（默认落在安全项「取消」）。
@@ -174,8 +177,8 @@ export function PermissionConfirm(props: {
       <div className="perm-confirm-title">{copy.title}</div>
       <div className="perm-confirm-desc">{copy.desc}</div>
       <div className="perm-confirm-actions">
-        <button ref={cancelRef} type="button" className="mini-btn" onClick={props.onCancel}>{STR.common.cancel}</button>
-        <button ref={okRef} type="button" className="mini-btn danger" onClick={props.onConfirm}>{STR.permissionMenu.confirmOk}</button>
+        <button ref={cancelRef} type="button" className="mini-btn" onClick={props.onCancel}>{strings.common.cancel}</button>
+        <button ref={okRef} type="button" className="mini-btn danger" onClick={props.onConfirm}>{strings.permissionMenu.confirmOk}</button>
       </div>
     </div>
   );

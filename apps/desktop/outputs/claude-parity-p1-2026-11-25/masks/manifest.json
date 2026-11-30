@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T08:19:23.180Z",
+  "generatedAt": "2026-11-30T13:05:36.197Z",
   "files": [
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
@@ -9,8 +9,8 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-light.json",
-      "count": 22,
-      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+      "count": 6,
+      "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-zh-CN-light.json",
@@ -24,12 +24,12 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-dark.json",
-      "count": 20,
-      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+      "count": 6,
+      "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-zh-CN-dark.json",
-      "count": 3,
+      "count": 4,
       "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
     },
     {
@@ -39,18 +39,18 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-light.json",
-      "count": 20,
-      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+      "count": 6,
+      "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-light.json",
-      "count": 3,
+      "count": 4,
       "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-geometry-en-light.json",
-      "count": 18,
-      "source": "native controls + privacy-mask text-only rectangles + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked"
+      "count": 4,
+      "source": "native controls + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
@@ -59,12 +59,12 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-dark.json",
-      "count": 20,
-      "source": "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask"
+      "count": 6,
+      "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-dark.json",
-      "count": 3,
+      "count": 4,
       "source": "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked"
     }
   ]

@@ -23,6 +23,7 @@ import { collectToolClusterStats } from "../derived/tool-cluster-stats";
 import { isPlainShortOutput } from "../derived/tool-output";
 import { formatDuration } from "../derived/format-duration";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
+import { projectPostSendSuggestions } from "../derived/post-send-suggestions";
 import { ProcessFold } from "./ProcessFold";
 import { STR } from "../strings";
 import { useStrings } from "../state/locale";
@@ -37,6 +38,7 @@ import { CairnMark } from "./CairnMark";
 import { DiffView } from "./DiffView";
 import { OfficialTurnStatus } from "./conversation/OfficialTurnStatus";
 import { OfficialMessageActions } from "./conversation/OfficialMessageActions";
+import { PostSendSuggestions } from "./conversation/PostSendSuggestions";
 import { ThinkingLive } from "./ThinkingLive";
 import { canFoldRound,truncateSummary } from "./stream-model";
 import "./stream-process.css";
@@ -696,6 +698,8 @@ export const Stream = memo(function Stream(props: {
   refs?: ReadonlyMap<number, EventRef> | null;
   /** 祖先行的显示序（来源标记由此挂）。 */
   inherited?: ReadonlySet<number> | null;
+  suggestions?: readonly string[];
+  onSuggestionPick?: (text: string) => void;
 }) {
   const actions = props.actions;
   const view = props.view;
@@ -916,6 +920,7 @@ export const Stream = memo(function Stream(props: {
     return renderRows(rows, canFold);
   };
 
+  const suggestions = projectPostSendSuggestions(props.rows, props.suggestions ?? [], streaming);
   const out: Array<{ key: string; node: React.ReactNode }> = [];
   const lastGroupIdx = groups.length - 1;
   for (const [gi, g] of groups.entries()) {
@@ -953,6 +958,9 @@ export const Stream = memo(function Stream(props: {
     <>
       <div className="gen-bar" data-running={streaming ? "true" : "false"} aria-hidden="true" />
       {out.map((o) => <Fragment key={o.key}>{o.node}</Fragment>)}
+      {suggestions.visible && props.onSuggestionPick !== undefined && (
+        <PostSendSuggestions items={suggestions.items} onPick={props.onSuggestionPick} />
+      )}
       {streaming && props.waiting === true && lastLiveSeq === -1 && (
         <div className="row assistant assistant-waiting" role="status" aria-label="等待模型输出">
           <span className="spark" aria-hidden="true"><CairnLoader /></span>

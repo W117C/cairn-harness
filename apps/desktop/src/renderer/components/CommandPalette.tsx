@@ -12,7 +12,7 @@ import { SessionSearchResults, type SessionSearchState } from "./SessionSearchRe
 import { relativeTime } from "../projections";
 import { sessionTime, type WorkspaceSession } from "../sessions-view";
 import { keysOf } from "../shortcuts";
-import { SECTIONS, SECTION_KEYWORDS, type SectionId } from "./settings-nav";
+import { SECTIONS, SECTION_KEYWORDS, sectionLabel, type SectionId } from "./settings-nav";
 import { APP_DESTINATIONS, destinationLabel } from "../navigation";
 import { useStrings } from "../state/locale";
 
@@ -381,18 +381,18 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
             </Command.Item>
           ))}
         </Command.Group>
-        <Command.Group heading="设置" className="cp-group">
+        <Command.Group heading={strings.navigation.settings} className="cp-group">
           {SECTIONS.map((s) => (
             // value 带「设置」前缀（2026-10-17 真机实证）：占位符承诺可搜「设置」，但条目文本全是
             // 「通用 / 记忆系统…」，输入「设置」命中 0 条——把分组语义并进 value，搜索才兑现承诺。
             <Command.Item
               key={s.id}
-              value={`设置 ${s.label} ${SECTION_KEYWORDS[s.id] ?? ""}`}
+              value={`${strings.navigation.settings} ${sectionLabel(s.id)} ${SECTION_KEYWORDS[s.id] ?? ""}`}
               className="cp-item"
               onSelect={() => props.onOpenSettings(s.id)}
             >
               <span className="cp-ico" aria-hidden="true">{s.icon}</span>
-              <span className="cp-label">{s.label}</span>
+              <span className="cp-label">{sectionLabel(s.id)}</span>
             </Command.Item>
           ))}
         </Command.Group>

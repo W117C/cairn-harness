@@ -115,7 +115,7 @@ describe("NewSessionHome：P1 official home", () => {
     expect(shell).not.toContain("gitStatus(ws)");
     expect(shell).not.toContain('workspaceListDir("")');
     expect(shell).not.toContain('workspaceReadText("package.json")');
-    expect(surface).not.toContain("<QuickStarts");
+    expect(read("../src/renderer/components/NewSessionHome.tsx")).not.toContain("<QuickStarts");
     expect(surface).not.toContain("<EmptyContext");
     expect(surface).not.toContain('className="empty-recent"');
   });

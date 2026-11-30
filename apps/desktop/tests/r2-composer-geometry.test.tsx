@@ -10,13 +10,13 @@ describe("Composer：输入框高度轴", () => {
   const css = read("../src/renderer/styles.css");
   const src = read("../src/renderer/components/Composer.tsx");
 
-  it("16px / 1.5 行高；最小 44px，最大 min(40svh, 24rem)", () => {
+  it("16px / 1.5 行高；最小 64px，最大 min(40svh, 24rem)", () => {
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*font-size:\s*var\(--fs-body-xl\)/s);
-    expect(css).toMatch(/body\[data-dsh-claude-style\] \.row2 textarea\[data-composer-input\]\s*\{[^}]*min-height:\s*calc\(44px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/body\[data-dsh-claude-style\] \.row2 textarea\[data-composer-input\]\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*line-height:\s*1\.5/s);
-    expect(css).toMatch(/\.row2 textarea\s*\{[^}]*min-height:\s*calc\(44px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row2 textarea\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*max-height:\s*min\(40svh, calc\(24rem \* var\(--size-scale\)\)\)/s);
-    expect(css).toMatch(/\.composer-card\s*\{[^}]*padding-top:\s*var\(--space-md\)/s);
+    expect(css).toMatch(/\.composer-card\s*\{[^}]*padding:\s*14px 18px 0/s);
   });
 
   it("斜杠命令镜像与真实输入同字号、同行高、同零内边距", () => {
@@ -34,9 +34,9 @@ describe("Composer：输入框高度轴", () => {
 describe("Composer：下颌与附件磁贴", () => {
   const css = read("../src/renderer/styles.css");
 
-  it("下颌无上分线、32px 控件行、8px 间距", () => {
-    expect(css).toMatch(/\.row3\s*\{[^}]*min-height:\s*var\(--h-control-lg\)/s);
-    expect(css).toMatch(/\.row3\s*\{[^}]*gap:\s*var\(--space-sm\)/s);
+  it("下颌无上分线、40px 控件行、6px 间距", () => {
+    expect(css).toMatch(/\.row3\s*\{[^}]*min-height:\s*calc\(40px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row3\s*\{[^}]*gap:\s*6px/s);
     expect(css).not.toMatch(/\.row3\s*\{[^}]*border-top/s);
   });
 

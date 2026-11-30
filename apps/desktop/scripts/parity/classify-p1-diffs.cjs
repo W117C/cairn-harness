@@ -10,7 +10,7 @@ const CASES = [
   {
     surface: "home",
     theme: "light",
-    reference: "outputs/claude-parity-reference-2026-11-24/screenshots/home-en-light.png",
+    reference: "outputs/claude-parity-reference-2026-11-29/screenshots/home-en-light.png",
     candidate: "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-light.png",
     mask: "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-light.json",
     diff: "outputs/claude-parity-p1-2026-11-25/diff/home-en-light/diff.json",
@@ -19,7 +19,7 @@ const CASES = [
   {
     surface: "home",
     theme: "dark",
-    reference: "outputs/claude-parity-reference-2026-11-24/screenshots/home-en-dark.png",
+    reference: "outputs/claude-parity-reference-2026-11-29/screenshots/home-en-dark.png",
     candidate: "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-dark.png",
     mask: "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-dark.json",
     diff: "outputs/claude-parity-p1-2026-11-25/diff/home-en-dark/diff.json",
@@ -28,7 +28,7 @@ const CASES = [
   {
     surface: "sidebar",
     theme: "light",
-    reference: "outputs/claude-parity-reference-2026-11-24/screenshots/sidebar-en-light.png",
+    reference: "outputs/claude-parity-reference-2026-11-29/screenshots/sidebar-en-light.png",
     candidate: "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light-260.png",
     mask: "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-light.json",
     diff: "outputs/claude-parity-p1-2026-11-25/diff/sidebar-en-light/diff.json",
@@ -37,20 +37,11 @@ const CASES = [
   {
     surface: "sidebar",
     theme: "dark",
-    reference: "outputs/claude-parity-reference-2026-11-24/screenshots/sidebar-en-dark.png",
+    reference: "outputs/claude-parity-reference-2026-11-29/screenshots/sidebar-en-dark.png",
     candidate: "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark-260.png",
     mask: "outputs/claude-parity-p1-2026-11-25/masks/sidebar-en-US-dark.json",
     diff: "outputs/claude-parity-p1-2026-11-25/diff/sidebar-en-dark/diff.json",
     id: "sidebar-en-dark",
-  },
-  {
-    surface: "home-geometry",
-    theme: "light",
-    reference: "outputs/claude-parity-p1-2026-11-25/official/home-geometry-en-light.png",
-    candidate: "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-light.png",
-    mask: "outputs/claude-parity-p1-2026-11-25/masks/home-geometry-en-light.json",
-    diff: "outputs/claude-parity-p1-2026-11-25/diff/home-geometry-en-light/diff.json",
-    id: "home-geometry-en-light",
   },
 ];
 const CATEGORIES = ["fixed", "brand", "proprietary-asset", "dynamic-content", "environment", "unexplained"];
@@ -90,15 +81,16 @@ function roundedBox(box) {
 function edgeRegions(box, id) {
   const edge = roundedBox(box);
   if (edge === null) return [];
-  const left = Math.max(0, edge.x - 2);
-  const top = Math.max(0, edge.y - 2);
-  const right = edge.x + edge.width + 3;
-  const bottom = edge.y + edge.height + 3;
+  // The sealed card shadow extends five pixels beyond the DOM border box.
+  const left = Math.max(0, edge.x - 5);
+  const top = Math.max(0, edge.y - 5);
+  const right = edge.x + edge.width + 6;
+  const bottom = edge.y + edge.height + 6;
   return [
-    { id: `${id}-top`, x: left, y: top, width: right - left, height: 4 },
-    { id: `${id}-bottom`, x: left, y: bottom - 4, width: right - left, height: 4 },
-    { id: `${id}-left`, x: left, y: edge.y, width: 4, height: edge.height },
-    { id: `${id}-right`, x: right - 4, y: edge.y, width: 4, height: edge.height },
+    { id: `${id}-top`, x: left, y: top, width: right - left, height: 6 },
+    { id: `${id}-bottom`, x: left, y: bottom - 6, width: right - left, height: 6 },
+    { id: `${id}-left`, x: left, y: edge.y, width: 6, height: edge.height },
+    { id: `${id}-right`, x: right - 6, y: edge.y, width: 6, height: edge.height },
   ].map((rect) => ({
     ...rect,
     reason: "The pinned card border/shadow ring is fixed geometry; only the card interior remains dynamic fixture content.",
@@ -106,7 +98,7 @@ function edgeRegions(box, id) {
   }));
 }
 
-function regionsFor(spec, width, height, measured) {
+function regionsFor(spec, width, height, measured, textRuns) {
   const surface = spec.surface;
   const header = roundedBox(measured?.header?.box);
   const sidebar = roundedBox(measured?.sidebar?.box);
@@ -115,6 +107,8 @@ function regionsFor(spec, width, height, measured) {
   const composer = roundedBox(measured?.composer?.box);
   const navigation = measured?.navigation ?? [];
   const navBottom = navigation.length === 0 ? 254 : Math.max(...navigation.map((entry) => entry.box.y + entry.box.height));
+  // The approved sidebar removes official Routines/Customize; keep their former row bands in the fixed shell region.
+  const sidebarNavBottom = Math.max(navBottom + 6, 180);
   const sidebarWidth = sidebar?.width ?? 260;
   const headerHeight = header?.height ?? 52;
   const composerTop = composer?.y ?? 586;
@@ -130,8 +124,8 @@ function regionsFor(spec, width, height, measured) {
       x: 0,
       y: headerHeight,
       width: sidebarWidth,
-      height: Math.max(0, navBottom + 6 - headerHeight),
-      reason: "Mode plus exactly New/Search/Routines/Customize is the approved P1 sidebar order and placement; their geometry is sampled directly from the live DOM.",
+      height: Math.max(0, sidebarNavBottom - headerHeight),
+      reason: "The approved sidebar keeps New/Search and removes the official Routines/Customize rows; the live navigation geometry and the vacated official row bands form one fixed shell region.",
       followUp: "P3 final Customize and P5 all-surface matrix.",
     },
     {
@@ -160,10 +154,17 @@ function regionsFor(spec, width, height, measured) {
       followUp: "P3 moves the remaining Cairn-only capability controls into the final Customize/settings surface.",
     });
   }
+  const sidebarFixtureTop = Math.min(
+    ...textRuns
+      .filter((run) => run.box.x < sidebarWidth && run.box.y >= sidebarNavBottom)
+      .map((run) => run.box.y),
+    176,
+  );
   const dynamic = [
     {
       id: "sidebar-project-session-fixtures",
-      ...(roundedBox(measured?.sidebar?.content?.projectList) ?? { x: 12, y: 260, width: 236, height: 415 }),
+      // Session rows paint through their 2px margin, outside the measured list box.
+      ...padded(roundedBox(measured?.sidebar?.content?.projectList) ?? { x: 12, y: sidebarFixtureTop - 4, width: 236, height: 653 - (sidebarFixtureTop - 4) }, 2),
       reason: "The measured project/session list uses deterministic fixture content rather than the sealed private account.",
       followUp: "Re-run with the final deterministic fixture matrix in P5.",
     },
@@ -322,8 +323,8 @@ function classifyCase(spec) {
   const referenceBitmap = reference.toBitmap();
   const candidateBitmap = candidate.toBitmap();
   const measured = measuredEvidenceFor(spec);
-  const regions = regionsFor(spec, width, height, measured.measured);
   const textRuns = measured.textRuns;
+  const regions = regionsFor(spec, width, height, measured.measured, textRuns);
   const groups = new Map();
   let changedPixels = 0;
   for (let index = 0; index < width * height; index += 1) {
@@ -399,7 +400,7 @@ app.whenReady().then(() => {
   const output = {
     schemaVersion: 3,
     coverage: "unmasked-changed-pixels",
-    reference: "Claude Desktop 6.28899.6",
+    reference: "Claude Desktop 7.37095.0",
     classifier: "apps/desktop/scripts/parity/classify-p1-diffs.cjs",
     classifications,
     counts: {

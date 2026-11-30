@@ -264,6 +264,12 @@ describe("checkReferenceEvidence", () => {
     expect(JSON.parse(run.stdout)).toEqual({ ok: true, errors: [], artifactCount: 1 });
   });
 
+  it("defaults the CLI to the current sealed reference corpus", () => {
+    const run = spawnSync(process.execPath, [checkerPath], { encoding: "utf8" });
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({ ok: true, errors: [], artifactCount: 22 });
+  });
+
   it("exits nonzero through the CLI when evidence is invalid", () => {
     const { root } = fixture();
     rmSync(join(root, "screenshots/home.png"));
