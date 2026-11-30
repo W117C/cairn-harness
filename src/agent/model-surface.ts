@@ -48,6 +48,34 @@ import type { GlmToolSpec } from "../providers/glm";
  *  **不含易变侧**：记忆 / skills 块 / 符号地图 / 附件引用各有自己的硬帽，见文件头口径更正。 */
 export const MODEL_SURFACE_TOTAL_CHAR_LIMIT = 28_000;
 
+/** 固定面在**模型窗口**里允许占的份额。
+ *
+ *  为什么要有这一份额（2026-11-30 实测）：`MODEL_SURFACE_TOTAL_CHAR_LIMIT` 是一顶**绝对**帽，
+ *  它不认模型窗口 ⇒ 窗口小的模型**连第一轮都发不出去**：
+ *  窗口 32k ⇒ 可用输入 24k，而缺省固定面 25,565 字符 ⇒ 装不下 ⇒
+ *  `session-provider.ts` 的最终硬闸报 `[context_budget_exceeded]`，请求根本不发。
+ *  而压缩救不了它——`compaction.ts` 自己记着这句（原文）：
+ *  「因为占大头的是工具面，不是历史，压缩历史对这块**结构性无效**」。
+ *  ⇒ 唯一出路是让降配梯在小窗口下**真的启动**，而不是拿历史去挤工具面。
+ *
+ *  取 1/4 的理由与 `scaledOutputReserve` 同源：输出预留按窗口的 1/4 算，固定面再吃 1/4，
+ *  两头加起来正好一半，留一半给历史——长会话还有活路。 */
+export const MODEL_SURFACE_WINDOW_SHARE = 0.25;
+
+/** 窗口感知的固定面帽：**绝对帽**与**窗口份额**取小。
+ *
+ *  口径：窗口未得（undefined）⇒ 恒用绝对帽（**逐字零回归**，大窗口模型行为不变）。
+ *  窗口非法（≤0 / 非有限）⇒ 同样回落到绝对帽：宁可保守也不放大。
+ *
+ *  这只函数是**判据**，不是策略：它只回答「这顶帽该是几」，怎么降到这顶帽是降配梯的事。
+ *  门与生产共用这一只（一条判据一只函数，两处出口）。 */
+export function surfaceLimitCharsForWindow(ctxWindow: number | undefined, absoluteLimit = MODEL_SURFACE_TOTAL_CHAR_LIMIT): number {
+  if (typeof ctxWindow !== "number" || !Number.isFinite(ctxWindow) || ctxWindow <= 0) return absoluteLimit;
+  const windowShare = Math.floor(ctxWindow * MODEL_SURFACE_WINDOW_SHARE);
+  // 窗口份额比绝对帽还大时，恒用绝对帽（大窗口模型的行为一个字都不变）。
+  return Math.max(1, Math.min(absoluteLimit, windowShare));
+}
+
 /** 梯级 A 的紧帽：超预算时把可降档工具的描述压到这里。
  *  比 `MCP_DESCRIPTION_CHAR_LIMIT`（2048，装载期守住的单条上限）更狠，因为它只在**池子已满**时生效。 */
 export const MODEL_SURFACE_TIGHT_DESC_CHAR_CAP = 600;
