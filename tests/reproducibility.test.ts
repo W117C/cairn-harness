@@ -49,7 +49,6 @@ describe("可复现性判据：纯函数", () => {
     ));
     expect(f.leaks.map((x) => x.path)).toEqual(["somewhereElse"]);
     expect(reproducibleVerdict(f).ok).toBe(false);
-  });
 
     // 非空债务表：前缀内的毫秒被吸收，前缀外必须泄漏。空表时这条变异与现状等价，测不出。
     const debt = { id: "prefix-debt", pathPrefix: "allowedField", paidWhen: "", why: "判据自证" };
@@ -64,6 +63,7 @@ describe("可复现性判据：纯函数", () => {
       { somewhereElse: "1790134752987" },
     ), [debt]);
     expect(outside.leaks.map((x) => x.path), "前缀外的毫秒不许被这条债吸收").toEqual(["somewhereElse"]);
+  });
 
   it("stripObservation 只剥观测字段，判卷字段一个不动", () => {
     const e = { type: "usage", inputTokens: 10, ts: 1_790_134_752_319 };
