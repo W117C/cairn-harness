@@ -69,6 +69,8 @@
     "head-import-check": "node --import tsx scripts/head-import-face.ts",
     "head-cert-check": "node --import tsx scripts/head-cert.ts --tree=.worktrees/gate-head-cert",
     "mutate-verify": "node --import tsx scripts/mutate-verify.mjs --in-worktree=.worktrees/gate-mutate-verify",
+    "evolution-gate": "node --import tsx scripts/evolution-gate.ts",
+    "module-wiring-check": "node --import tsx scripts/module-wiring-check.ts",
     "bench": "node --import tsx scripts/loop-eval.ts --tasks fixtures/bench/tasks.json --reps 1 --max-steps 25 --out outputs/bench",
     "eval-report": "node --import tsx scripts/eval/report.ts",
     "bench:long30": "node --import tsx scripts/loop-eval.ts --tasks fixtures/bench/tasks-long30.json --reps 1 --max-steps 35 --out outputs/bench-long30",

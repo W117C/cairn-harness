@@ -29,7 +29,8 @@
   pnpm test:capped
   # 2026-10-12：cert face 23 → 25（买进 e2e 与 desktop-test，理由见 scripts/gate-manifest.ts 的 CERT_GATES 买入注）
   # 2026-11-16：25 → 26（买进 renderer-layer-check：面外唯一「≤1.5s 且无人覆盖」的一道）
-  pnpm gates --only=no-progress-check,prune-check,fork-check,compaction-check,docs-check,memory-check,head-import-check,autonomy-check,sandbox:check,security-check,provider:check,routing-check,model-surface-check,prefix-churn-check,prompt-surface-check,replay-determinism-check,cost-per-progress-check,web-fetch-check,gym-check,evidence-typecheck-check,gate-check,mutate-needles-check,repo-hygiene-check,e2e,desktop-test,renderer-layer-check
+  # 2026-11-30：26 → 27（买进 module-wiring-check：每个 eval/evolution/verification 模块必须有非测试消费者）
+  pnpm gates --only=no-progress-check,prune-check,fork-check,compaction-check,docs-check,memory-check,head-import-check,module-wiring-check,autonomy-check,sandbox:check,security-check,provider:check,routing-check,model-surface-check,prefix-churn-check,prompt-surface-check,replay-determinism-check,cost-per-progress-check,web-fetch-check,gym-check,evidence-typecheck-check,gate-check,mutate-needles-check,repo-hygiene-check,e2e,desktop-test,renderer-layer-check
   ```
 
 ### 深门：认证面之外的 4 道重门（必须在 CI 里跑）

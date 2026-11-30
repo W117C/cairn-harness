@@ -51,6 +51,8 @@ export const GATES: readonly string[] = [
   // 第 146 页登记：0.26s 的一把尺，量的正是「消费者入库了新文件没入库」这一格——
   // 那一格从第 131 页起让认证树连续多笔读不到东西（167 条格子量不出来），而默认门表里没人问它。
   "head-import-check",
+  // 模块接线尺：每个 eval/evolution/verification 模块必须至少有一个非测试消费者（0.26s）。
+  "module-wiring-check",
   // web_fetch 出网门（走明卷：判据是纯函数、传输层打 loopback ⇒ 不需要 key 也不需要出网，
   //  所以它进常跑路径而不是降级成"没 key 就不跑"——缺席当通过比跳过更坏）。
   // 第 146 页当初写的是「刻意不进 `CERT_GATES`：那张表的 `budgetMs` 是实测读数，本轮没量过就不占那个位」——
@@ -224,6 +226,7 @@ export const CERT_GATES: readonly { name: string; budgetMs: number }[] = [
   { name: "docs-check", budgetMs: 1300 },            // 实测 606ms
   { name: "memory-check", budgetMs: 1300 },          // 实测 638ms
   { name: "head-import-check", budgetMs: 2400 },     // 实测 1180ms（2026-10-02 本机现读，中位；三趟 1.17/1.18/1.33）
+  { name: "module-wiring-check", budgetMs: 1500 },  // 实测 259ms（2026-11-30 本机现读）
   { name: "autonomy-check", budgetMs: 1500 },        // 实测 737ms
   /* 第 226 页：另外 14 道**没量过的**门逐道量完（主树现读、@`8966310`，取料
      `outputs/hard-gate-block-witness-2026-09-30/gates-14-unmeasured.log`），按「实测 <1.5s 全进」这条线买十道：
