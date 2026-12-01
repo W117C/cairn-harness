@@ -172,7 +172,7 @@ function pickWorkerModel(spec: ModelSpec, opts: ToWorkerModelOptions): RegistryW
       const bound = {
         model: spec.model,
         baseURL: custom.baseURL,
-        apiKeyEnv: custom.apiKeyEnv,
+        apiKeyEnv: custom.keyEnvName,
         apiKey: providerApiKey(custom.id) ?? "",
         label: custom.label,
         ...(fetchImpl ? { fetchImpl } : {}),

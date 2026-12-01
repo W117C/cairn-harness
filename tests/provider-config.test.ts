@@ -71,7 +71,7 @@ describe("好配置：解析通过并派生", () => {
     const [d] = deriveCustomProviders(file, { builtinTable: TABLE });
     expect(d.id).toBe("mydeepseek");
     expect(d.label).toBe("DeepSeek");
-    expect(d.apiKeyEnv).toBe("DEEPSEEK_API_KEY");
+    expect(d.keyEnvName).toBe("DEEPSEEK_API_KEY");
     expect(d.specs).toEqual([
       {
         id: "mydeepseek-chat", provider: "mydeepseek", model: "deepseek-chat", tier: "standard", ctxWindow: 131072,

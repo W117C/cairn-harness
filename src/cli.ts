@@ -727,7 +727,7 @@ function resolveProviderSelection(flagProvider: string | undefined, flagModel?: 
       }
     }
     for (const custom of installedCustomProviders()) {
-      const value = (process.env[custom.apiKeyEnv] ?? "").trim();
+      const value = (process.env[custom.keyEnvName] ?? "").trim();
       if (value !== "") return forward(custom.id);
     }
     const names = PROVIDER_IDS
@@ -738,10 +738,10 @@ function resolveProviderSelection(flagProvider: string | undefined, flagModel?: 
     const customHint =
       "  DeepSeek（V4.1 Flash）：export DEEPSEEK_API_KEY=<你的 key>（缺省模型 deepseek-flash）\n" +
       (custom.length > 0
-        ? `  你已声明自定义 provider：${custom.map((p) => `${p.id}（需要 ${p.apiKeyEnv}）`).join("、")}\n`
+        ? `  你已声明自定义 provider：${custom.map((p) => `${p.id}（需要 ${p.keyEnvName}）`).join("、")}\n`
         : "");
     throw new ConfigError(
-      `没有配置任何 provider 的 API key（查过：${names}${custom.length > 0 ? `，以及自定义家的 ${custom.map((p) => p.apiKeyEnv).join(" / ")}` : ""}）。\n` +
+      `没有配置任何 provider 的 API key（查过：${names}${custom.length > 0 ? `，以及自定义家的 ${custom.map((p) => p.keyEnvName).join(" / ")}` : ""}）。\n` +
         "  设一个再跑，例如：export CAIRN_API_KEY=<你的 key>\n" +
         customHint +
         "  想接一家自己的（不改源码）：写 .agent/providers.json，或在设置页里填地址与钥匙\n"
