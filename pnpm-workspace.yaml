@@ -13,6 +13,10 @@ onlyBuiltDependencies:
 # 所以下面这一格必须住在这里。source-map-js 是 postcss ← vite/vitest 的传递依赖，postcss 自己的范围
 # （`^1.2.1`）已经容得下 1.2.2，但 `pnpm update -r` 没能把它抬上去 ⇒ 用 overrides 钉死补丁线。
 overrides:
+  # GHSA-ghv9-86vm-4v8m / CVE-2026-137199（critical）：cross-spawn 7.0.x 在 Windows
+  # 对非 node_modules/.bin 的 .bat/.cmd 参数二次解析可命令注入，补丁线 7.1.0。
+  # 传递依赖，用 override 钉死；6.x 分支的补丁是 6.0.7，本树只有 7.0.6。
+  cross-spawn: "7.1.0"
   source-map-js: "^1.2.2"
   # GHSA-rmxm-3fg6-px4f / GHSA-6pq8-jhm2-2vcw：传递依赖补丁线。2026-11-13 抬到 2.1.6+：
   # GHSA-qv5m-9pm6-hqp3（WebSocket 升级期 ECONNRESET 崩进程）＋ GHSA-jpvv-r467-5p4w
