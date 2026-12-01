@@ -23,3 +23,10 @@ overrides:
   # GHSA-mrhx-c7xc-m3w5：zod 3.x 没有补丁线，MCP SDK 已声明兼容 ^4.0，
   # 因此把传递依赖抬到 4.6.7。zod-to-json-schema 同样声明支持 zod 4。
   zod: "^4.6.7"
+  # 2026-12-01：hono 自身五条开放告警（补丁线 4.13.16）——mount 前缀绕过中间件
+  # （GHSA-4m76-xfj5-7975）、csrf() 不检查 text/ping（GHSA-46wx-v44x-9hh2）、
+  # validator('form') 漏检 multipart 附加参数（GHSA-4h7h-rv7c-7m2v）、
+  # RegExpRouter 通配中间件漏跑（GHSA-h7mg-cq63-vhpq）、
+  # css 助手未转义闭合标签（GHSA-3gg2-335m-rxc6，low）。
+  # @hono/node-server 的 peer 是 `^4 || ^5.0.0-0`，4.13.16 在范围内。
+  hono: "^4.13.16"
