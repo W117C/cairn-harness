@@ -1,0 +1,58 @@
+[
+  {
+    "x": 8,
+    "y": 8,
+    "width": 52,
+    "height": 20,
+    "reason": "OS-drawn macOS traffic lights."
+  },
+  {
+    "x": 8,
+    "y": 8,
+    "width": 30,
+    "height": 30,
+    "reason": "official:brand"
+  },
+  {
+    "x": 12,
+    "y": 198,
+    "width": 236,
+    "height": 455,
+    "reason": "official:dynamic-sidebar"
+  },
+  {
+    "x": 40,
+    "y": 675,
+    "width": 120,
+    "height": 57,
+    "reason": "official:dynamic-account"
+  },
+  {
+    "x": 250,
+    "y": 690,
+    "width": 755,
+    "height": 42,
+    "reason": "official:dynamic-composer"
+  },
+  {
+    "x": 254,
+    "y": 0,
+    "width": 511,
+    "height": 60,
+    "reason": "official:dynamic-session-title"
+  },
+  {
+    "x": 254,
+    "y": 55,
+    "width": 511,
+    "height": 540,
+    "reason": "official:private-transcript"
+  },
+  {
+    "x": 765,
+    "y": 0,
+    "width": 240,
+    "height": 732,
+    "reason": "official:dynamic-context"
+  }
+]

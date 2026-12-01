@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T08:19:23.180Z",
+  "generatedAt": "2026-11-30T15:53:09.016Z",
   "coverage": "working-tree",
   "samples": [
     {
@@ -11,7 +11,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "新会话工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system添加项目团队成员1示例成员只读在 设置 › ",
+        "text": "新会话工具新任务⌘N搜索全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system最近环境mobile-appdesign-systemdemo-ws选择环境下",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -32,13 +32,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 112,
+            "y": 60,
             "left": 8,
-            "top": 112,
+            "top": 60,
             "right": 251.5,
-            "bottom": 146,
+            "bottom": 92,
             "width": 243.5,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         },
@@ -51,54 +51,100 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 148,
+            "y": 94,
             "left": 8,
-            "top": 148,
+            "top": 94,
             "right": 251.5,
-            "bottom": 182,
+            "bottom": 126,
             "width": 243.5,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": null,
-          "destination": "automation",
-          "label": "定时任务",
-          "ariaLabel": null,
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 184,
-            "left": 8,
-            "top": 184,
-            "right": 251.5,
-            "bottom": 218,
-            "width": 243.5,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": "customize",
-          "destination": null,
-          "label": "自定义",
-          "ariaLabel": "自定义",
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 220,
-            "left": 8,
-            "top": 220,
-            "right": 251.5,
-            "bottom": 254,
-            "width": 243.5,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         }
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1100,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 1100,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 880,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "width": 880,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
       ]
     },
     {
@@ -109,7 +155,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "demo-ws接 routing 开关并跑全量验证工具ClaudeCode新任务⌘N搜索定时任务自定义全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system",
+        "text": "新会话工具新任务⌘N搜索全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system最近环境mobile-appdesign-systemdemo-ws选择环境下",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -130,13 +176,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 112,
+            "y": 60,
             "left": 8,
-            "top": 112,
+            "top": 60,
             "right": 251,
-            "bottom": 146,
+            "bottom": 92,
             "width": 243,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         },
@@ -149,54 +195,100 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 148,
+            "y": 94,
             "left": 8,
-            "top": 148,
+            "top": 94,
             "right": 251,
-            "bottom": 182,
+            "bottom": 126,
             "width": 243,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": null,
-          "destination": "automation",
-          "label": "定时任务",
-          "ariaLabel": null,
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 184,
-            "left": 8,
-            "top": 184,
-            "right": 251,
-            "bottom": 218,
-            "width": 243,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": "customize",
-          "destination": null,
-          "label": "自定义",
-          "ariaLabel": "自定义",
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 220,
-            "left": 8,
-            "top": 220,
-            "right": 251,
-            "bottom": 254,
-            "width": 243,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         }
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 1100,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 1100,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 880,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "zh-CN",
+      "theme": "dark",
+      "width": 880,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
       ]
     },
     {
@@ -207,7 +299,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+        "text": "New sessionToolsNew⌘NSearchAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 routing 开关并跑全量验证1 minutes agod",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -228,13 +320,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 112,
+            "y": 60,
             "left": 8,
-            "top": 112,
+            "top": 60,
             "right": 251.5,
-            "bottom": 146,
+            "bottom": 92,
             "width": 243.5,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         },
@@ -247,54 +339,100 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 148,
+            "y": 94,
             "left": 8,
-            "top": 148,
+            "top": 94,
             "right": 251.5,
-            "bottom": 182,
+            "bottom": 126,
             "width": 243.5,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": null,
-          "destination": "automation",
-          "label": "Routines",
-          "ariaLabel": null,
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 184,
-            "left": 8,
-            "top": 184,
-            "right": 251.5,
-            "bottom": 218,
-            "width": 243.5,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": "customize",
-          "destination": null,
-          "label": "Customize",
-          "ariaLabel": "Customize",
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 220,
-            "left": 8,
-            "top": 220,
-            "right": 251.5,
-            "bottom": 254,
-            "width": 243.5,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         }
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 1100,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 1100,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 880,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "light",
+      "width": 880,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
       ]
     },
     {
@@ -305,7 +443,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "demo-ws接 routing 开关并跑全量验证ToolsClaudeCodeNew⌘NSearchRoutinesCustomizeAll1Running0Pinned0Archived0Routines0Compact viewdem",
+        "text": "New sessionToolsNew⌘NSearchAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 routing 开关并跑全量验证1 minutes agod",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -326,13 +464,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 112,
+            "y": 60,
             "left": 8,
-            "top": 112,
+            "top": 60,
             "right": 251,
-            "bottom": 146,
+            "bottom": 92,
             "width": 243,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         },
@@ -345,54 +483,100 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 148,
+            "y": 94,
             "left": 8,
-            "top": 148,
+            "top": 94,
             "right": 251,
-            "bottom": 182,
+            "bottom": 126,
             "width": 243,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": null,
-          "destination": "automation",
-          "label": "Routines",
-          "ariaLabel": null,
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 184,
-            "left": 8,
-            "top": 184,
-            "right": 251,
-            "bottom": 218,
-            "width": 243,
-            "height": 34
-          },
-          "clipped": false
-        },
-        {
-          "row": "customize",
-          "destination": null,
-          "label": "Customize",
-          "ariaLabel": "Customize",
-          "ariaCurrent": null,
-          "ariaExpanded": null,
-          "box": {
-            "x": 8,
-            "y": 220,
-            "left": 8,
-            "top": 220,
-            "right": 251,
-            "bottom": 254,
-            "width": 243,
-            "height": 34
+            "height": 32
           },
           "clipped": false
         }
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 1100,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 1100,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 880,
+      "height": 700,
+      "mode": "code",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
+      ]
+    },
+    {
+      "locale": "en-US",
+      "theme": "dark",
+      "width": 880,
+      "height": 700,
+      "mode": "claude",
+      "phase": "structure-tab",
+      "order": [
+        "new",
+        "search",
+        "iconbtn side-filter-btn",
+        "group-toggle"
       ]
     }
   ]

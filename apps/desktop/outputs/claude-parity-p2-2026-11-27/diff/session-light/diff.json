@@ -1,0 +1,14 @@
+{
+  "width": 1005,
+  "height": 732,
+  "comparedPixels": 118745,
+  "changedPixels": 19350,
+  "changedRatio": 0.1629542296517748,
+  "maxChannelDelta": 250,
+  "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 765,
+    "height": 720
+  }
+}
