@@ -64,6 +64,7 @@ async function readSkillResources(dir: string): Promise<{ path: string; bytes: n
       const abs = join(current, ent.name);
       if (ent.isDirectory()) {
         if (depth === 0 && !RESOURCE_TOP_DIRS.has(ent.name)) continue;
+        if (depth >= RESOURCE_MAX_DEPTH) continue;
         await walk(abs, rel, depth + 1);
         continue;
       }

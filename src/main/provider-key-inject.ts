@@ -66,7 +66,7 @@ export async function injectStoredProviderKey(
       }
       continue;
     }
-    if (revokeInjectedProviderKey(provider, envName)) injected = true;
+    revokeInjectedProviderKey(provider, envName);
     process.env[envName] = stored;
     injectedValues.set(envName, { provider, value: stored, route });
     injected = true;

@@ -40,8 +40,14 @@ export function bearerTokensMatch(expected: string, presented: string): boolean 
 function extractBearer(req: IncomingMessage): string | null {
   const header = req.headers["authorization"];
   if (typeof header !== "string") return null;
-  const match = /^Bearer\s+(.+)$/.exec(header.trim());
-  return match === null ? null : match[1]!.trim();
+  // 线性解析，不用 `/^Bearer\s+(.+)$/`：用户可控的 Authorization 头里塞一长串空白
+  // 会让回溯式正则退化（CodeQL js/polynomial-redos）。
+  const trimmed = header.trim();
+  if (!trimmed.startsWith("Bearer")) return null;
+  const rest = trimmed.slice("Bearer".length);
+  if (rest === "" || !/\s/.test(rest[0]!)) return null;
+  const token = rest.trim();
+  return token === "" ? null : token;
 }
 
 interface HttpError {
@@ -111,7 +117,8 @@ async function serveStream(
     }
   } catch (error) {
     const code = error instanceof A2AError ? error.code : -32603;
-    writeEvent({ jsonrpc: "2.0", id: rpcId, error: { code, message: error instanceof Error ? error.message : String(error) } });
+    const message = error instanceof A2AError ? error.message : "internal error";
+    writeEvent({ jsonrpc: "2.0", id: rpcId, error: { code, message } });
   } finally {
     res.end();
   }
@@ -168,14 +175,14 @@ export function createA2AHttpHandler(
         sendJson(res, httpError.status, jsonRpcError(null, httpError.code, httpError.message));
         return;
       }
-      sendJson(res, 400, jsonRpcError(null, -32700, error instanceof Error ? error.message : String(error)));
+      sendJson(res, 400, jsonRpcError(null, -32700, "invalid request body"));
       return;
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(body);
-    } catch (error) {
-      sendJson(res, 400, jsonRpcError(null, -32700, "parse error: " + (error instanceof Error ? error.message : String(error))));
+    } catch {
+      sendJson(res, 400, jsonRpcError(null, -32700, "parse error"));
       return;
     }
     if (!isRecord(parsed) || typeof parsed.method !== "string") {
@@ -220,12 +227,12 @@ export function serveA2AHttp(opts: ServeA2AOptions): Promise<A2AHttpServer> {
   const listener = createA2AHttpHandler(opts.handler, opts);
   const host = opts.host ?? "127.0.0.1";
   const server = createServer((req, res) => {
-    void listener(req, res).catch((error: unknown) => {
+    void listener(req, res).catch(() => {
       if (res.headersSent) {
         res.destroy();
         return;
       }
-      sendJson(res, 500, jsonRpcError(null, -32603, error instanceof Error ? error.message : String(error)));
+      sendJson(res, 500, jsonRpcError(null, -32603, "internal server error"));
     });
   });
   return new Promise((resolve, reject) => {

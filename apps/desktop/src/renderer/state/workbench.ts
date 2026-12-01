@@ -9,7 +9,7 @@ import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "..
 import { runKey } from "./session-identity";
 import type { SessionRef, SessionView } from "../../../../../src/events";
 import { useSessionSubscription } from "./session-subscription";
-import { composerThinking, thinkingChangeTarget } from "./thinking-selection";
+
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 // App 根（Claude 蓝本 v1 重建）：外壳（TitleBar + Sidebar + Main）+ 覆盖层（设置页）。
 // 状态编排/事件驱动/运行链全部沿用既有实现（逻辑资产原样搬运）：
@@ -23,7 +23,7 @@ import type { StreamActions } from "../stream-actions";
 // 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
 import { traceGoal } from "../../../../../src/agent/goal-trace";
-import type { AppDestination,AppPageDestination,PaletteAction,SectionId } from "../app-controls";
+import type { PaletteAction, SectionId } from "../app-controls";
 import { type FindBarHandle } from "../app-controls";
 import { readDismissedGoals } from "../goal-dismiss";
 import { decideLastSessionRestore,parseLastSession,serializeLastSession,type LastSessionRef } from "../last-session";
@@ -31,13 +31,12 @@ import { changedFileCount } from "../changed-files";
 import { nextPermissionMode } from "../permission-labels";
 import { usePermissionConfirm } from "./use-permission-confirm";
 import { deliveryTrail,formatRevertNotice,mergeSessionSnapshot,projectStream,turnDelivery,usageAggregate,usageSummary } from "../projections";
-import { type QuickStartInput } from "../quick-starts";
 import type { SurfaceError } from "../surface-error";
 import { composerLockReason,fromSessionQueueEntries,type QueuedSend } from "../send-queue";
 import type { DeleteConfirmTarget, SessionConfirmTarget, WorkspaceSession } from "../sessions-view";
 import { findSessionByRef } from "../sessions-view";
 import type { SlashSkill } from "../slash";
-import { truncateSummary, turnSummaries } from "../stream-model";
+import { turnSummaries } from "../stream-model";
 import { STR } from "../strings";
 import { buildSuggestContext } from "../suggest";
 import { type ThemePref } from "../theme";
@@ -230,14 +229,14 @@ export function useWorkbenchModel() {
   // 外观与布局簇（Phase 2 · 批 2.3）：侧栏 / 插件侧栏 / 主题与字号 / 视图三档 / 专注模式 /
   // 检查器 / 窗格集 / v6 预览。
   const {
-    sidebarCollapsed, setSidebarCollapsed, sidebarWidth, sidebarWidthRef, persistSidebarWidth, startSidebarDrag, toggleSidebar,
+    sidebarCollapsed, sidebarWidth, sidebarWidthRef, persistSidebarWidth, startSidebarDrag, toggleSidebar,
     pluginSidebarOpen, pluginSidebarWidth, setPluginSidebarWidthPersist, togglePluginSidebar, closePluginSidebar,
-    themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize,
+    themePref, setThemePref, changeTheme, setTextSize, setUiSize,
     viewMode, setViewMode, viewToast, setViewToast, viewRef, viewToastTimer,
-    focusMode, focusModeRef, focusRestoreRef, exitFocusRef, toggleFocusMode,
+    focusMode, toggleFocusMode,
     inspectorCollapsed, setInspectorCollapsed, inspectorDefault, inspectorRef, inspectorColRef,
-    mainGroupRef, inspectorSaveTimer, revealInspector, revealInspectorRef, toggleInspector,
-    paneTabs, setPaneTabs, notePaneOpened, togglePane, closePane, closeLastPane, openPane, requestPickElement,
+    mainGroupRef, inspectorSaveTimer, toggleInspector,
+    paneTabs, setPaneTabs, togglePane, closePane, closeLastPane, openPane, requestPickElement,
     preview, openPreview, exportActiveProject,
   } = useChrome({ setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef });
 
@@ -596,7 +595,7 @@ export function useWorkbenchModel() {
   // 撤回（编辑）前停生成：cancelRunHeal 声明在后，经 ref 晚绑（revealInspectorRef 同款）。
   const cancelRunHealRef = useRef<((sid: string) => void) | null>(null);
   const {
-    speakingEventId, setSpeakingEventId, handleBranch, compactNow, goalAct,
+    speakingEventId, handleBranch, compactNow, goalAct,
     handleEditUser, handleRestoreSnapshot, handleSpeak,
   } = useMessageActions({
     activeIdRef, eventsRef, sessions, activeWorkspaceRef, refreshSessions, openSession, cancelRunHealRef,
@@ -831,14 +830,6 @@ export function useWorkbenchModel() {
   const outlineTurns = useMemo(() => turnSummaries(streamRows), [streamRows]);
   // 置顶消息进对话目录（2026-11-04 补全「只是做了个外观」）：pin 此前只落 sidecar、大纲零呈现。
   // 锚 = assistant 行 eventId（Stream 行面自带 eventId+round+text），映射零猜测。
-  const pinnedTurns = useMemo(() => {
-    if (pinnedEventIds.size === 0) return [];
-    return streamRows.flatMap((r) => (
-      r.kind === "assistant" && pinnedEventIds.has(`#${String(r.eventId)}`)
-        ? [{ round: r.round, text: truncateSummary(r.text) }]
-        : []
-    ));
-  }, [streamRows, pinnedEventIds]);
   const hasThinking = useMemo(
     () => streamRows.some((r) => r.kind === "assistant" && r.thinking !== undefined && r.thinking !== ""),
     [streamRows],

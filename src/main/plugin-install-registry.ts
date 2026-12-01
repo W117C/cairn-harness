@@ -1,4 +1,5 @@
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { readFileBounded } from "../fs-safe-read.js";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "../atomic-write";
 import {
@@ -170,32 +171,17 @@ export class InstalledPluginRegistry implements PluginInstallRegistryPort {
   ) {}
 
   private async load(): Promise<RegistryFile> {
-    let size: number;
-    try {
-      size = (await stat(this.filePath)).size;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return { schemaVersion: 2, records: [] };
-      throw new InstalledPluginRegistryError(
-        `installed registry read failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+    // 同一句柄上量、读：stat 与 read 之间路径被换掉时，帽按量过的字节数执行，
+    // 读到的字节也不会超过它（CodeQL js/file-system-race）。
+    const read = await readFileBounded(this.filePath, MAX_REGISTRY_BYTES);
+    if (!read.ok) {
+      if (read.reason === "missing") return { schemaVersion: 2, records: [] };
+      if (read.reason === "too-large") {
+        throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
+      }
+      throw new InstalledPluginRegistryError("installed registry read failed");
     }
-    if (size > MAX_REGISTRY_BYTES) {
-      throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
-    }
-    // 读后复查（CodeQL js/file-system-race，2026-11-13）：stat 限长与读取之间文件可能被换大
-    // ⇒ 上限在读到的**实际内容**上再判一次。读取与尺寸两格都在 parse 的 try 外抛——
-    // 「读不出」「超限」「内容坏」是三种病，报错必须分开说，尺寸病不许被包装成 malformed。
-    let raw: string;
-    try {
-      raw = await readFile(this.filePath, "utf8");
-    } catch (err) {
-      throw new InstalledPluginRegistryError(
-        `installed registry read failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (Buffer.byteLength(raw, "utf8") > MAX_REGISTRY_BYTES) {
-      throw new InstalledPluginRegistryError(`installed registry exceeds ${String(MAX_REGISTRY_BYTES)} byte limit`);
-    }
+    const raw = read.bytes.toString("utf8");
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);

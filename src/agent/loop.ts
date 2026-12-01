@@ -209,12 +209,6 @@ function readToolOutput(output: unknown): string {
 // verify 是系统门不是普通工具：调 verify_hook 跑 lint/test，
 //   通过 → 立即停止（不再调用模型）；失败 → 错误输出注入同轮继续修；
 //   连续失败达上限（缺省 3）→ verify_result(failed) 后停止（不再调用模型）。
-/** 取消与失败的边界：AbortError（Error 与 DOMException 两种形态）是取消，不是出错。 */
-function isAbortLike(err: unknown): boolean {
-  return typeof err === "object" && err !== null &&
-    (err as { name?: unknown }).name === "AbortError";
-}
-
 /** 事件日志落盘前的凭据脱敏（§A4）。
  *
  *  事件日志是**可重放**的：一份 JSONL 存着每一条 tool_call 的 args 与每一条 tool_result 的
@@ -455,7 +449,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     // 失败 → 错误输出注入同轮继续修（自动拍加 [harness] 前缀：这条不是模型自己调的）
     const digest = hookError !== null
       ? "[verify] 钩子异常（harness 侧原因，不占修复额度）：" + hookError
-      : (auto ? "[harness 自动验证] " : "") + failureDigest(outcome);
+      : failureDigest(outcome);
     // 环境拍先说清"这不占你的额度"：否则模型读到一条红就去改本来正确的代码（语料里 3/3 是这一类）。
     const envPreface = envBeat
       ? "[verify] 这一拍因 harness 侧原因没跑成（cause=" + String(cause) + "）——不是代码失败，"
@@ -493,7 +487,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     // 自动拍未开返修时也不读（模型不会再有下一轮，读了是白花 IO）。失败不外抛。
     let experienceNote = "";
     let nudgeExperienceIds: string[] = [];
-    if (!envBeat && opts.experienceNudge !== undefined && (!auto || opts.autoVerifyRepair === true)) {
+    if (!envBeat && opts.experienceNudge !== undefined) {
       try {
         const nudged = await opts.experienceNudge([
           "verify:red",
@@ -1020,7 +1014,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       const qualityRefresh = opts.requireGreenVerify === true && wroteSinceVerifyBeat
         && autoBeats < 2 && chargedAttempts < maxVerify && envVerifyBeats < MAX_ENV_VERIFY_BEATS;
       if (opts.verify && opts.autoVerify === true && wroteThisRun && (firstBeat || repairBeat || qualityRefresh)) {
-        let hasSurface = true;
+        let hasSurface: boolean;
         try {
           hasSurface = (await opts.verify.surface?.(opts.signal)) !== false;
         } catch (err) {
