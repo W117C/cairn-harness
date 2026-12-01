@@ -145,7 +145,6 @@ function literalText(node: ts.Node): string | null {
 /** 弱标记：英文的 "available" 单独不成承诺——`[context_budget_exceeded] … available 4321; request not sent`
  *  就是一句容量说明。只有同一句里**点了一个可调用的工具名**，它才构成"照这句做就能取回"。
  *  工具名一律取事实源（TOOL_NAMES + INJECTED_TOOLS），不在此抄清单（规则 64/122）。 */
-const WEAK_MARKS: readonly string[] = [" available"];
 const CALLABLE_NAMES: readonly string[] = [...TOOL_NAMES, ...INJECTED_TOOLS.map((t) => t.name)];
 
 /** 两把 claim 网共用的 AST 收料：同一棵树、同一个受众判定（规则 100：取料各抄一遍迟早漂）。
