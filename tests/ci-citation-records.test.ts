@@ -42,3 +42,31 @@ it("a damaged archive fails recovery instead of certifying missing records", () 
   const result = spawnSync("git", ["unpack-objects"], { cwd: repository(), input: broken });
   expect(result.status).not.toBe(0);
 });
+
+/* 2026-12-01：第二份恢复件（`tool` 台账引的旧簇 25 笔）。
+ *  它守的是**另一件事**：D-5 只问 `sha^{commit}` 解不解得开，所以这一份刻意只装 commit
+ *  对象、不含 tree/blob（30KB）。判据因此不能照抄上一份的「对象库全集等于名单」——
+ *  那份比的是全等，这里要比「名单逐条解得开、且对象库里没有名单外的 commit」。 */
+const pack2 = readFileSync(new URL("../archive/git-citation-records-2026-12-01.pack", import.meta.url));
+const manifest2 = JSON.parse(readFileSync(new URL("../archive/git-citation-records-2026-12-01.json", import.meta.url), "utf8")) as {
+  packSha256: string; commits: string[];
+};
+
+it("第二份恢复件：25 笔旧簇 commit 在空对象库里逐条解得开，且不多装 tree/blob", () => {
+  expect(createHash("sha256").update(pack2).digest("hex")).toBe(manifest2.packSha256);
+  expect(manifest2.commits.length).toBe(25);
+  expect(new Set(manifest2.commits).size).toBe(25);
+  const cwd = repository();
+  const restored = spawnSync("git", ["unpack-objects"], { cwd, input: pack2 });
+  expect(restored.status, restored.stderr.toString()).toBe(0);
+  // 只装 commit：混进 tree/blob 会让「恢复引用身份」变成「顺手恢复代码快照」，那是另一件事。
+  const objects = spawnSync("git", ["cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)"], { cwd, encoding: "utf8" });
+  expect(objects.status).toBe(0);
+  expect(objects.stdout.trim().split("\n").sort()).toEqual(manifest2.commits.map((sha) => sha + " commit").sort());
+  // D-5 的真实问法：逐条 `^{commit}`。
+  const probe = spawnSync("git", ["cat-file", "--batch-check=%(objecttype)"], {
+    cwd, input: manifest2.commits.map((sha) => sha + "^{commit}").join("\n") + "\n", encoding: "utf8",
+  });
+  expect(probe.status).toBe(0);
+  expect(probe.stdout.trim().split("\n")).toEqual(manifest2.commits.map(() => "commit"));
+});

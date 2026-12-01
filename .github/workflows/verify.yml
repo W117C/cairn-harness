@@ -40,8 +40,13 @@ jobs:
           fetch-depth: 0
       # 旧开发链的祖先与部分树对象已损坏，无法作为分支推送。这里只恢复台账引用的
       # 原始 commit 对象（原 SHA 不变），供 D-5 查身份；不宣称恢复了整条历史或代码快照。
+      # 2026-12-01 补第二份：台账另引了 25 个只在本地对象库里、没有任何 ref 可达的旧簇
+      # commit（2026-09-19..2026-11-15）——全新 clone 会把它们读成「不存在的提交」⇒ D-5 假红。
+      # 两份 pack 都只装 commit 对象（不含 tree/blob）：D-5 只问 `^{commit}` 解不解得开。
       - name: restore archived citation objects
-        run: git unpack-objects < archive/git-citation-records-2026-11-01.pack
+        run: |
+          git unpack-objects < archive/git-citation-records-2026-11-01.pack
+          git unpack-objects < archive/git-citation-records-2026-12-01.pack
       - uses: pnpm/action-setup@v6
         # 第 475 页：**这一格刻意不写 `with: version:`**——版本只住在 package.json 的 `packageManager`
         # 里（现读 `pnpm@11.21.0`），action 自己会去读它。两处同时写会被 action 直接判红
