@@ -5,7 +5,7 @@
  * 这里把两者拼成一份 Markdown：报告在前、日志尾部在后，一个文件就能贴进 issue。
  * 纯拼接 + 有界读尾：不跑模型、不扫工作区，只读 `logs/main.log` 的最后若干行。
  */
-import { open, readFile, stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 
 export const DIAGNOSTICS_LOG_MAX_BYTES = 256 * 1024;
 export const DIAGNOSTICS_LOG_MAX_LINES = 200;
@@ -24,32 +24,32 @@ export async function readLogTail(
 ): Promise<LogTail | null> {
   const maxBytes = opts.maxBytes ?? DIAGNOSTICS_LOG_MAX_BYTES;
   const maxLines = opts.maxLines ?? DIAGNOSTICS_LOG_MAX_LINES;
-  let info;
-  try {
-    info = await stat(file);
-  } catch {
-    return null;
-  }
-  if (!info.isFile()) return null;
   let text: string;
   let truncated = false;
   try {
-    // 句柄内取大小并读（CodeQL js/file-system-race，2026-11-13）：stat→readFile 的换文件
-    // 窗口曾让「换大的文件」绕过上限整读。两个分支都走同一个句柄：fstat 定分支、
-    // 按句柄大小有界读，读到的内容与做判断的大小出自同一个 open。
+    // 句柄内取大小并读（CodeQL js/file-system-race）：stat→readFile 的换文件窗口曾让
+    // 「换大的文件」绕过上限整读。两个分支都走同一个句柄：fstat 定分支、按句柄大小有界读。
     const handle = await open(file, "r");
     try {
-      const size = (await handle.stat()).size;
+      const info = await handle.stat();
+      if (!info.isFile()) return null;
+      const size = info.size;
+      const readAt = async (start: number, length: number): Promise<string> => {
+        const buffer = Buffer.alloc(length);
+        let offset = 0;
+        while (offset < length) {
+          const { bytesRead } = await handle.read(buffer, offset, length - offset, start + offset);
+          if (bytesRead === 0) break;
+          offset += bytesRead;
+        }
+        return buffer.subarray(0, offset).toString("utf8");
+      };
       if (size > maxBytes) {
         // 只读尾部：日志是追加写的，头部对一次事故的定位价值最低。
-        const buffer = Buffer.alloc(maxBytes);
-        await handle.read(buffer, 0, maxBytes, Math.max(0, size - maxBytes));
-        text = buffer.toString("utf8");
+        text = await readAt(Math.max(0, size - maxBytes), maxBytes);
         truncated = true;
       } else {
-        const buffer = Buffer.alloc(size);
-        await handle.read(buffer, 0, size, 0);
-        text = buffer.toString("utf8");
+        text = await readAt(0, size);
       }
     } finally {
       await handle.close();

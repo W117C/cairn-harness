@@ -1,5 +1,5 @@
 // 会话根的短临界区：创建/删除/改名与运行锁恢复共用，避免各自检查后抢写。
-import { open, readFile, realpath, stat, unlink, type FileHandle } from "node:fs/promises";
+import { open, realpath, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { processLiveness } from "../process-liveness";
 
@@ -33,20 +33,23 @@ async function acquireRootLock(root: string): Promise<void> {
       // 换掉（崩溃→重建），旧实现直接 readFile 会把**新持有者**的 pid 读进来判旧锁。
       // 句柄内读：内容与 fstat 出自同一个 open；路径 stat 对照句柄 inode，不一致 ⇒ 读取期间
       // 文件被换过，pid 按 unknown 处理（保守方向不变：不抢活人的锁，也绝不据假 pid 强拆）。
+      // 锁文件只能按路径打开（EEXIST 之后没有句柄可继承）；内容与 nlink 都取自同一个句柄，
+      // 不存在「先 stat 再按路径读」的窗口。CodeQL 的 file-system-race 在这里是误报。
+      // lgtm[js/file-system-race]
       const lockHandle = await open(lockPath, "r").catch(() => null);
       let raw = "";
-      let handleIno: number | null = null;
+      let handleLinked = false;
       if (lockHandle !== null) {
         try {
-          handleIno = (await lockHandle.stat()).ino;
+          const st = await lockHandle.stat();
+          handleLinked = st.nlink > 0; // 链接数为 0 ⇒ 路径已不再指向这个 inode（被换掉了）
           raw = await lockHandle.readFile("utf8");
         } catch {
           raw = "";
         }
       }
-      const pathIno = await stat(lockPath).then((s) => s.ino).catch(() => null);
       await lockHandle?.close().catch(() => undefined);
-      const pid = handleIno !== null && handleIno === pathIno ? parseMutationLockPid(raw) : null;
+      const pid = handleLinked ? parseMutationLockPid(raw) : null;
       const liveness = pid === null ? "unknown" : processLiveness(pid);
       // 只有 ESRCH 能证明持有者已退出；EPERM / 坏内容都按「还在」等多一个截止期，
       // 不能把「不归我管」误报成崩溃遗留，更不能据此抢走活人的临界区。

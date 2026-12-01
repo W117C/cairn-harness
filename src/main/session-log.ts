@@ -3,7 +3,7 @@
 // 为什么不直接 readFile：长会话的 JSONL 可能有几十 MB，而「看日志」只看最近的失败上下文。
 // 这里从文件尾部读至多 256 KiB，再按行裁到调用方要的行数；从中间切开的那一行（以及可能
 // 被切开的 UTF-8 多字节序列）一并丢掉，不把半行/乱码当正文展示。
-import { open, stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 
 export interface SessionLogTail {
   /** 尾部正文（已去尾随空行；行间以 \n 连接）。 */
@@ -33,26 +33,34 @@ function skipContinuationBytes(buf: Buffer): Buffer {
 }
 
 export async function readSessionLogTail(file: string, tailLines?: number): Promise<SessionLogTail> {
-  const st = await stat(file);
   const want = clampInt(tailLines, 1, SESSION_LOG_MAX_LINES, SESSION_LOG_DEFAULT_LINES);
-  const size = Math.min(st.size, SESSION_LOG_MAX_BYTES);
-  const start = st.size - size;
-  let truncated = start > 0;
+  let truncated = false;
   let raw: Buffer = Buffer.alloc(0);
-
-  if (size > 0) {
-    const fh = await open(file, "r");
-    try {
+  let bytes = 0;
+  // 同一句柄上量、读：路径在 stat 与 read 之间被换掉时，size/起点与真正读到的位置不会分家。
+  const fh = await open(file, "r");
+  try {
+    const st = await fh.stat();
+    bytes = st.size;
+    const size = Math.min(st.size, SESSION_LOG_MAX_BYTES);
+    const start = st.size - size;
+    truncated = start > 0;
+    if (size > 0) {
       const buf = Buffer.allocUnsafe(size);
-      const { bytesRead } = await fh.read(buf, 0, size, start);
-      raw = buf.subarray(0, bytesRead);
-    } finally {
-      await fh.close().catch(() => undefined);
+      let offset = 0;
+      while (offset < size) {
+        const { bytesRead } = await fh.read(buf, offset, size - offset, start + offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      raw = buf.subarray(0, offset);
+      if (start > 0) {
+        const nl = raw.indexOf(0x0a);
+        raw = nl >= 0 ? raw.subarray(nl + 1) : skipContinuationBytes(raw);
+      }
     }
-    if (start > 0) {
-      const nl = raw.indexOf(0x0a);
-      raw = nl >= 0 ? raw.subarray(nl + 1) : skipContinuationBytes(raw);
-    }
+  } finally {
+    await fh.close().catch(() => undefined);
   }
 
   const all = raw.toString("utf8").split(/\r?\n/);
@@ -62,5 +70,5 @@ export async function readSessionLogTail(file: string, tailLines?: number): Prom
     lines = lines.slice(-want);
     truncated = true;
   }
-  return { text: lines.join("\n"), truncated, bytes: st.size, lines: lines.length };
+  return { text: lines.join("\n"), truncated, bytes, lines: lines.length };
 }

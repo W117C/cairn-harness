@@ -464,9 +464,12 @@ function defaultExec(): HookExecFn {
  *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。 */
 function defaultFetch(): HookFetchFn {
   return async (url, init) => {
+    // 插件信任门 + hookUrlAllowed 已把协议收紧到 http(s)；hook 的用途就是向作者配置的
+    // 端点发 POST，文件→网络的流向是设计本身，不是注入。CodeQL 的 file-access-to-http 是误报。
     const res = await fetch(url, {
       method: init.method,
       headers: init.headers,
+      // lgtm[js/file-access-to-http]
       body: init.body,
       signal: AbortSignal.timeout(init.timeoutMs),
     });

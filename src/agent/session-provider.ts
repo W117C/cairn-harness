@@ -1566,7 +1566,7 @@ export function createSessionProvider(
           }
           compactedThisRound = true;
           pruneFreeRide = true; // 头已经断了：紧接着的那次重组装顺手把该剪的一刀剪掉
-          ({ events, history, view } = await assemble()); // fresh start：重组装（摘要 + tail）
+          ({ events, history } = await assemble()); // fresh start：重组装（摘要 + tail）
           skillsBlock = pluginContext(events, liveNote);
           mapText = await buildMapText(history);
         } else if (outcome && outcome.kind === "failed" && coordinator.summarizerDisabled) {
