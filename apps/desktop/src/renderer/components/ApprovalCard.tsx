@@ -9,15 +9,8 @@ import { useEffect, useState } from "react";
 import type { AskPayload } from "../../../../../src/main/ipc-protocol";
 import { AlertTriangle, BookOpen, ChevronDown, FileText, Globe, SquareTerminal, Timer } from "lucide-react";
 import { describeAsk } from "./cards";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
 import { OfficialAskUserQuestion, type OfficialAskUserQuestionChoice } from "./conversation/OfficialAskUserQuestion";
-
-/** 风险中文化 + 分级：low/none 不出 chip（低风险的日常动作不摆警示），medium 起才说话。 */
-const RISK_CHIP: Record<string, { label: string; cls: string } | undefined> = {
-  medium: { label: STR.gate.riskMedium, cls: "chip risk" },
-  high: { label: STR.gate.riskHigh, cls: "chip danger" },
-  critical: { label: STR.gate.riskCritical, cls: "chip danger" },
-};
 
 /** 工具 → 头行图标（认不出的工具不硬凑图标，留给 ⚠/空位）。 */
 function toolIcon(tool: string) {
@@ -40,6 +33,7 @@ export function ApprovalCard(props: {
   /** 一键降档（缺省 = 只提示不给按钮；不摆按不动的按钮）。 */
   onDowngrade?: () => void;
 }) {
+  const strings = useStrings();
   const [expanded, setExpanded] = useState(false);
   const [alwaysArmed, setAlwaysArmed] = useState(false);
   // 二次确认 2.5s 回退（持久提权值得一次确认）。
@@ -49,26 +43,32 @@ export function ApprovalCard(props: {
     return () => clearTimeout(t);
   }, [alwaysArmed]);
   const a = props.ask;
-  const digest = describeAsk(a);
+  const digest = describeAsk(a, strings.gate);
   // 项目外附件是**本轮一次性**读取授权：不提供「本会话此类 / 总是允许」——
   // 那两个按钮的语义是持久 scope，而附件 grant 按设计不落盘、不跨 run。
   const oneShot = a.tool === "attachment";
-  const chip = a.risk !== undefined ? RISK_CHIP[a.risk] : undefined;
+  const chip = a.risk === "medium"
+    ? { label: strings.gate.riskMedium, cls: "chip risk" }
+    : a.risk === "high"
+      ? { label: strings.gate.riskHigh, cls: "chip danger" }
+      : a.risk === "critical"
+        ? { label: strings.gate.riskCritical, cls: "chip danger" }
+        : undefined;
   const dangerHead = a.risk === "high" || a.risk === "critical";
   const Icon = dangerHead ? AlertTriangle : toolIcon(a.tool);
-  const isNet = a.riskReasons?.some((r) => r.includes(STR.gate.networkKeyword) || r.toLowerCase().includes("net")) ?? false;
+  const isNet = a.riskReasons?.some((r) => r.includes(strings.gate.networkKeyword) || r.toLowerCase().includes("net")) ?? false;
   const choices: OfficialAskUserQuestionChoice[] = alwaysArmed
     ? [
-        { id: "reject", label: STR.gate.reject },
-        { id: "approve", label: STR.gate.approve },
-        { id: "session_kind", label: STR.gate.confirmSessionKind },
-        { id: "always", label: STR.gate.confirmAlways },
-        { id: "cancel", label: STR.gate.cancel },
+        { id: "reject", label: strings.gate.reject },
+        { id: "approve", label: strings.gate.approve },
+        { id: "session_kind", label: a.tool === "run_shell" ? strings.gate.confirmSessionCommand : strings.gate.confirmSessionKind },
+        { id: "always", label: strings.gate.confirmAlways },
+        { id: "cancel", label: strings.gate.cancel },
       ]
     : [
-        { id: "reject", label: STR.gate.reject },
-        ...(oneShot ? [] : [{ id: "arm_always", label: STR.gate.alwaysAllow }]),
-        { id: "approve", label: STR.gate.approve },
+        { id: "reject", label: strings.gate.reject },
+        ...(oneShot ? [] : [{ id: "arm_always", label: strings.gate.alwaysAllow }]),
+        { id: "approve", label: strings.gate.approve },
       ];
   const decideChoice = (choiceId: string): void => {
     if (choiceId === "reject") props.onDecide(false);
@@ -87,7 +87,7 @@ export function ApprovalCard(props: {
       data-status="pending_approval"
       data-exp={expanded ? "true" : "false"}
       role="region"
-      aria-label={STR.gate.approvalAria.replace("{tool}", a.tool)}
+      aria-label={strings.gate.approvalAria.replace("{tool}", a.tool)}
       tabIndex={0}
       onKeyDown={(e) => {
         // ⏎ = 允许一次（P3-1 Step 3）：仅当焦点在卡本体（按钮自带原生 ⏎，不抢不双发）。
@@ -101,7 +101,7 @@ export function ApprovalCard(props: {
         <h3>{digest.title}</h3>
         {chip !== undefined && <span className={chip.cls}>{chip.label}</span>}
         <span className="spacer" />
-        <button className="iconbtn sm" data-card-exp aria-label={expanded ? STR.gate.collapse : STR.gate.expand} onClick={() => setExpanded(!expanded)}>
+        <button className="iconbtn sm" data-card-exp aria-label={expanded ? strings.gate.collapse : strings.gate.expand} onClick={() => setExpanded(!expanded)}>
           <span style={{ display: "inline-flex", transform: expanded ? "rotate(180deg)" : undefined, transition: "transform var(--t-fast)" }}><ChevronDown size={12} /></span>
         </button>
       </div>
@@ -109,7 +109,7 @@ export function ApprovalCard(props: {
         {digest.subject !== undefined && <div className="ask-subject" title={digest.subject}>{digest.subject}</div>}
         {digest.body !== undefined && <div className="cmdline" title={digest.body}>{digest.body}</div>}
         {digest.subject === undefined && digest.body === undefined && (
-          <div className="consequence">{a.reason ?? STR.gate.approvalRegion}</div>
+          <div className="consequence">{a.reason ?? strings.gate.approvalRegion}</div>
         )}
       </div>
       {expanded && (
@@ -121,7 +121,7 @@ export function ApprovalCard(props: {
           {isNet && (
             <div className="note-net">
               <span aria-hidden="true"><Globe size={13} /></span>
-              <span>{STR.gate.networkNote}</span>
+              <span>{strings.gate.networkNote}</span>
             </div>
           )}
         </>
@@ -130,7 +130,7 @@ export function ApprovalCard(props: {
         <div className="note-tier" data-cds="Banner" role="status">
           <span>{a.tierWarning}</span>
           {props.onDowngrade !== undefined && (
-            <button className="btn ghost" onClick={() => { props.onDowngrade?.(); }}>{STR.gate.downgrade}</button>
+            <button className="btn ghost" onClick={() => { props.onDowngrade?.(); }}>{strings.gate.downgrade}</button>
           )}
         </div>
       )}
@@ -141,7 +141,7 @@ export function ApprovalCard(props: {
           onSubmit={decideChoice}
         />
         {/* 2026-11-02：提示贴在次要动作后面，不再夹在 spacer 与主按钮之间把两枚动作挤开。 */}
-        <span className="consequence">{STR.gate.escHint}</span>
+        <span className="consequence">{strings.gate.escHint}</span>
         <span className="spacer" />
       </div>
     </div>

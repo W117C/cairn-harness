@@ -13,7 +13,7 @@ describe("会话尚未完整读取时的写入保护", () => {
   });
   it("输入框说明读取失败需要重试，不冒充仍在加载", () => {
     const html = renderToStaticMarkup(<Composer
-      disabled disabledReason="session" mode="default" surfaceMode="code" activeId="s1" providerInfo={null} pickerValue={null}
+      disabled disabledReason="session" mode="default" surfaceMode="code" onSurfaceModeChange={noop} activeId="s1" providerInfo={null} pickerValue={null}
       usage={{ inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 }}
       events={[]}
       phaseLabel="" phase="idle" elapsedSec={0} steps={0} running={false} stopped={false}

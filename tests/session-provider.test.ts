@@ -61,6 +61,24 @@ describe("session provider transport", () => {
     expect(closed).toBe(true);
   });
 
+  it("toolNote 进稳定段（历史之前）：按需工具面的说明每轮都在、且不破坏前缀", async () => {
+    const path = await setup();
+    const requests: GlmMessage[][] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir, system: "SYSTEM", toolNote: "TOOL-NOTE",
+      transport: async function* (messages) {
+        requests.push(messages);
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+    for await (const _ of provider.stream([])) void _;
+    const texts = requests[0]!.map((m) => (typeof m.content === "string" ? m.content : ""));
+    const noteAt = texts.findIndex((t) => t.includes("TOOL-NOTE"));
+    const historyAt = texts.findIndex((t) => t === "TASK");
+    expect(noteAt).toBeGreaterThan(0);
+    expect(noteAt).toBeLessThan(historyAt);
+  });
+
   it("reassembles log history and forwards tools and cancellation on every request", async () => {    const path = await setup();
     const abort = new AbortController();
     const requests: GlmMessage[][] = [];

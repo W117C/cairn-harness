@@ -221,7 +221,7 @@ describe("PluginsWorkspace", () => {
       "utf8",
     );
     expect(workbench).toContain("const [pluginUpdateCount, setPluginUpdateCount] = useState(0)");
-    expect(workbench).toContain("badges={pluginUpdateCount > 0 ? { plugins: pluginUpdateCount } : {}}");
+    expect(workbench).not.toContain("badges={pluginUpdateCount");
     expect(workbench).toContain("workspace={activeWorkspace}");
     expect(workbench).toContain("onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}");
     expect(appPage).toContain("<PluginsDestination");

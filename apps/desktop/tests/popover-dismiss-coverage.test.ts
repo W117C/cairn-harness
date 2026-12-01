@@ -44,7 +44,7 @@ describe("usePopoverDismiss 的两个手势（单源实现，行为面）", () =
   });
 
   it("未被子层处理的 Esc 才关闭当前浮层", () => {
-    expect(popover).toContain('if (e.key === "Escape" && !e.defaultPrevented) close();');
+    expect(popover).toContain('if (e.key === "Escape" && !e.defaultPrevented && dismissStack[dismissStack.length - 1] === id) close();');
   });
 
   it("外点关：点在 ref 之外才关；点在浮层自身之内不关", () => {

@@ -35,6 +35,7 @@ function fakeRuntime(): {
   calls: Array<{ tool: string; args: Record<string, unknown> }>;
 } {
   const active = new Set<string>();
+  const staticActive = new Set<string>();
   const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
   const schemas: Record<string, Record<string, unknown>> = {
     echo: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
@@ -69,6 +70,9 @@ function fakeRuntime(): {
         return { ok: true, output: "called " + tool };
       },
     },
+    skillDenial: () => null,
+    activateStaticTool: (name: string) => { staticActive.add(name); },
+    staticToolsActive: () => staticActive,
   };
   return { rt: runtime as unknown as PluginRuntime, active, calls };
 }
@@ -136,7 +140,9 @@ describe("tool_search runtime wiring", () => {
     for (const name of installPluginTools(rt)) injected.add(name);
     const ctx = { workspace: process.cwd() };
     const surface = pluginToolSpecsFromRuntime(rt).find((t) => t.name === "tool_search")!;
-    expect(surface.parameters.required).toContain("detail");
+    // 2026-11-30：detail 不是必填——执行面缺省 summary；写成 required 会让模型每轮多填一个字段。
+    expect(surface.parameters.required).toContain("query");
+    expect(surface.parameters.required).not.toContain("detail");
     const summary = await TOOLS["tool_search"]!.run({ query: scoped("echo"), detail: "summary", max_results: 1 }, ctx);
     const hit = JSON.parse(summary.output).hits[0];
     expect(hit.name).toBe(scoped("echo"));
@@ -158,6 +164,23 @@ describe("tool_search runtime wiring", () => {
     const result = await resolveLivePluginTool(scoped("echo"), rt)!.run({ text: "receipt" }, ctx);
     expect(result.ok).toBe(true);
     expect(calls).toEqual([{ tool: "echo", args: { text: "receipt" } }]);
+  });
+
+  it("按需静态工具：search 命中 → 激活 → 下一轮工具面带上它（藏起来不等于做不到）", async () => {
+    const { rt } = fakeRuntime();
+    for (const name of installPluginTools(rt)) injected.add(name);
+    const ctx = { workspace: process.cwd() };
+    const faceOf = () => sessionToolFace(rt, {
+      mode: "default", disclosure: "core", pluginTools: pluginToolSpecsFromRuntime(rt),
+    });
+    expect(faceOf().tools.map((t) => t.function.name), "初始 core 面不应含 fs_ops").not.toContain("fs_ops");
+    const found = await TOOLS["tool_search"]!.run({ query: "fs_ops", detail: "schema" }, ctx);
+    const hit = JSON.parse(found.output).hits[0];
+    expect(hit.name).toBe("fs_ops");
+    expect(hit.active).toBe(true);
+    expect(hit.next_turn).toContain("下一轮工具表");
+    const after = faceOf().tools.map((t) => t.function.name);
+    expect(after, "激活后下一轮必须带上它").toContain("fs_ops");
   });
 
   it("honors a legacy tool_name receipt without activating the entire server", async () => {

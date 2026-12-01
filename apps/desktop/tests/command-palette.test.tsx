@@ -230,10 +230,10 @@ describe("⑥ 命令面板布局契约（真机量得的缺陷）", () => {
 
 // 2026-10-17 真机实证：占位符承诺搜「设置」，但设置条目文本是「通用/记忆系统…」，输入「设置」零命中。
 // 修法 = 设置条目的 value 带上「设置」前缀（cmdk 按 value 过滤）。
-describe("设置条目可被「设置」搜到", () => {
-  it("每个设置条目 value 以「设置 」开头", () => {
+describe("设置条目可被活动语言的「设置」搜到", () => {
+  it("每个设置条目 value 以本地化的设置前缀开头", () => {
     const src = readFileSync2(fileURLToPath2(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");
-    expect(src).toContain('value={`设置 ${s.label} ${SECTION_KEYWORDS[s.id]');
+    expect(src).toContain('value={`${strings.navigation.settings} ${sectionLabel(s.id)} ${SECTION_KEYWORDS[s.id]');
   });
 });
 

@@ -88,15 +88,14 @@ describe("sidebar active English catalog", () => {
     }
   });
 
-  it("localizes the official rail and navigation semantics", () => {
+  it("localizes the compact rail and navigation semantics", () => {
     setLocale("en-US");
-    const html = renderToStaticMarkup(<AppRail destination="automation" onOpen={noop} onNewTask={noop} onSettings={noop} badges={{ automation: 2 }} />);
+    const html = renderToStaticMarkup(<AppRail onNewTask={noop} onToggleSearch={noop} />);
     expect(html).toContain('aria-label="Global navigation"');
     expect(html).toContain(">New</span>");
     expect(html).toContain(">Search</span>");
-    expect(html).toContain(">Routines</span>");
-    expect(html).toContain(">Customize</span>");
-    expect(html).toContain('aria-label="Routines, 2 items"');
+    expect(html).not.toContain(">Routines</span>");
+    expect(html).not.toContain(">Customize</span>");
   });
 
   it("localizes account, theme and reduced-motion menu labels", () => {

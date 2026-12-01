@@ -46,6 +46,7 @@ const englishOverrides = {
   inspector: STR.inspector,
   surfaceMode: STR.surfaceMode,
   home: STR.home,
+  quickStarts: STR.quickStarts,
   capabilityLinks: STR.capabilityLinks,
   tools: STR.tools,
   navigation: STR.navigation,
@@ -72,6 +73,7 @@ const englishOverrides = {
   team: STR.team,
   permissionMenu: STR.permissionMenu,
   permissionModes: STR.permissionModes,
+  gate: STR.gate,
   general: STR.general,
 };
 

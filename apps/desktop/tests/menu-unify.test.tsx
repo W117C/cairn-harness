@@ -100,7 +100,7 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     // 完全允许档有自己的确认文案（2026-10-31 抽成 permissionConfirmCopy 单一来源，
     // composer 内联确认与 Workbench 模态确认共用；判据跟着契约走，原意不变）
     expect(permSrc).toContain('mode === "full-access"');
-    expect(permSrc).toContain("permissionConfirmCopy(props.mode)");
+    expect(permSrc).toContain("permissionConfirmCopy(props.mode, strings)");
   });
 
   it("确认卡文案：标题 + 危险说明 +〔取消 / 确认切换（danger）〕", () => {

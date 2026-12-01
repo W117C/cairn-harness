@@ -82,6 +82,11 @@ export const EVIDENCE_LEDGER: readonly EvidenceRecord[] = [
     producer: "scripts/parity/summarize-p1-evidence.cjs",
     consumers: ["p1-evidence-summary.test.ts"],
   },
+  {
+    file: "outputs/claude-parity-p2-2026-11-27/summary.json",
+    producer: "scripts/parity/parity-p2-smoke.cjs",
+    consumers: ["p2-evidence.test.ts"],
+  },
 ];
 
 export interface StaticReferenceRecord {
@@ -93,7 +98,7 @@ export interface StaticReferenceRecord {
 
 /** 静态官方参考的封闭精确注册表。
  *
- *  这些文件描述 Claude 6.28899.6 的参考面，不应随 Cairn renderer 摘要过期；
+ *  这些文件描述 Claude 官方参考面，不应随 Cairn renderer 摘要过期；
  *  但它们仍必须有产物、有真实消费者。豁免只认下表列出的完整路径，
  *  不认目录、通配前缀或任何新 outputs 文件。 */
 export const STATIC_REFERENCE_REGISTRY: readonly StaticReferenceRecord[] = [
@@ -106,6 +111,10 @@ export const STATIC_REFERENCE_REGISTRY: readonly StaticReferenceRecord[] = [
   {
     file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
     consumers: ["privacy-mask.test.ts"],
+  },
+  {
+    file: "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
+    consumers: ["p2-evidence.test.ts"],
   },
   {
     file: "outputs/claude-parity-p2-reference-2026-11-27/reference-manifest.json",

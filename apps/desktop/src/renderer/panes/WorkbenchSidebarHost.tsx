@@ -12,10 +12,9 @@ import { useStrings } from "../state/locale";
 
 type SessionPreview = { id: string; workspace?: string; title: string; seq: number };
 
-export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNewProjectOpen, setSessionPreview }: {
+export function WorkbenchSidebarHost({ deps, pageItems, setNewProjectOpen, setSessionPreview }: {
   deps: WorkbenchViewDeps;
   pageItems: readonly PageFilterItem[];
-  pluginUpdateCount: number;
   setNewProjectOpen: (open: boolean) => void;
   setSessionPreview: Dispatch<SetStateAction<SessionPreview | null>>;
 }): React.JSX.Element {
@@ -30,7 +29,6 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
     openSessionInCli, setWtDiscard, sessionWorktreeOp, requestDeleteSession, refreshSessions,
     pageFilter, setPageFilter, openDestination, setSettingsSection, setSettingsOpen,
     themePref, changeTheme, startSidebarDrag, persistSidebarWidth, sidebarWidthRef,
-    surfaceMode, pendingSurfaceMode, selectSurfaceMode, toggleSidebar,
   } = deps;
   return (
     <WorkbenchSidebar
@@ -101,21 +99,18 @@ export function WorkbenchSidebarHost({ deps, pageItems, pluginUpdateCount, setNe
         onDeleteSession: requestDeleteSession,
         onPickDirectory: () => window.agent.pickDirectory(),
       }}
-      badges={pluginUpdateCount > 0 ? { plugins: pluginUpdateCount } : {}}
       pageItems={pageItems}
       activeFilter={pageFilter}
       onFilter={setPageFilter}
       onOpenDestination={openDestination}
       onSettings={() => { setSettingsSection("general"); setSettingsOpen(true); }}
-      surfaceMode={surfaceMode}
-      pendingSurfaceMode={pendingSurfaceMode}
-      selectSurfaceMode={selectSurfaceMode}
-      toggleSidebar={toggleSidebar}
       account={{
         onOpenSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); },
         onOpenAbout: () => { setSettingsSection("about"); setSettingsOpen(true); },
         onOpenUpdateSettings: () => { setSettingsSection("about"); setSettingsOpen(true); },
         onOpenUsage: () => { setSettingsSection("usage"); setSettingsOpen(true); },
+        onOpenAutomation: () => openDestination("automation"),
+        onOpenNewProject: () => setNewProjectOpen(true),
         theme: themePref,
         onThemeChange: changeTheme,
       }}

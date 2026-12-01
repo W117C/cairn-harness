@@ -18,9 +18,9 @@ export const ComposerDock = forwardRef<HTMLDivElement, ComposerDockProps>(functi
       data-cds-part="composer-card"
       data-running={running}
     >
-      <div className="composer-editor-slot">{children}</div>
-      {notices}
       {queued}
+      <div className="composer-editor-slot">{children}</div>
+      {notices !== undefined && notices !== null && notices !== false && <div data-cds="ChatComposerNotices">{notices}</div>}
     </div>
   );
 });

@@ -1200,4 +1200,67 @@ export const MUTATIONS = [
     apply: (s) => s.replace("  if (Array.isArray(args.paths)) {", "  if (false) {"),
     expectFail: "一次多读（paths）逐条进路径面：夹一条敏感路径同样抬到 high，普通批量仍是 none",
   },
+  // ---- ADR 0005 的 fail-closed 面：控制记录投影 / 指针分叉 / 游标（此前这几支零锚点）----
+  // 背景：ADR 0005 把「回退 / 元数据 / 分叉 / 游标」四条能力都定成**响亮地失败**——
+  // 坏控制记录抛错、坏游标抛错、父链越界抛错。抛出面没有反向验证时，它只是一段注释；
+  // 变异表才是「改坏它必红」的常驻证人。这几支此前**一条锚点都没有**（2026-11-29 实测：
+  // `src/events/projection.ts` / `src/events/session.ts` / `src/events/verify-declaration.ts`
+  // 在变异表里零命中），即「把 fail-closed 改成 fail-open」当时不会让任何常驻门变红。
+  {
+    id: "rewind-out-of-range-not-checked",
+    src: "src/events/projection.ts",
+    test: "tests/event-semantics.test.ts",
+    desc: "回退越界不抛（`to_event_id` 越过当前边界也照收）⇒ 一条坏控制记录让整份历史变得不可判读，"
+      + "而读侧照样给出一份看着没事、其实算错的历史（ADR 0005 §5「坏控制记录一律抛」）",
+    apply: (s) => s.replace("      if (target > boundary) {", "      if (false) {"),
+    expectFail: "回退指向末尾之后 → 抛（rewind-out-of-range）",
+  },
+  {
+    id: "rewind-truncation-dropped",
+    src: "src/events/projection.ts",
+    test: "tests/event-semantics.test.ts",
+    desc: "回退不截断历史（kept 不砍后缀）⇒ 「回退」退化成一条不生效的记录：回退标记之后的事件"
+      + "照旧进模型上下文，用户以为退了，其实什么都没退",
+    apply: (s) => s.replace(
+      "      while (kept.length > 0 && kept[kept.length - 1]!.id > target) kept.pop();",
+      "      void target;",
+    ),
+    expectFail: "session_rewind 把有效历史截断到 to_event_id（含）",
+  },
+  {
+    id: "fork-boundary-range-not-checked",
+    src: "src/events/session.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "分叉边界不校验（越界/负数/非整数一律放行）⇒ 子会话继承一段不存在的前缀，"
+      + "血缘树整个歪掉却无人出声（ADR 0005 §6「解析器 fail-closed」）",
+    apply: (s) => s.replace(
+      "  if (!Number.isSafeInteger(boundary) || boundary < 0 || boundary > count) {",
+      "  if (false) {",
+    ),
+    expectFail: "父缺失 / 边界越界 / 非整数 / 负数全都拒绝且不创建子文件",
+  },
+  {
+    id: "fork-parent-outside-root-not-checked",
+    src: "src/events/session.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "父链不校验 allowedRoot（软链/相对路径能把读取引到会话根之外）⇒ 父链解析器变成"
+      + "一根任意文件读取的通道（ADR 0005 §6「父会话文件缺失、边界越界、父链成环 ⇒ 抛」）",
+    apply: (s) => s.replace(
+      '    if (child === ".." || child.startsWith(".." + sep) || isAbsolute(child)) {',
+      "    if (false) {",
+    ),
+    expectFail: "allowedRoot把父链读限制在真实路径下，软链不能绕过",
+  },
+  {
+    id: "verify-declaration-bad-falls-back-to-earlier",
+    src: "src/events/verify-declaration.ts",
+    test: "tests/task-acceptance-contract.test.ts",
+    desc: "坏声明退回更早一条合法声明（`found` 不清空）⇒ fail-closed 变成 fail-open："
+      + "宿主刚写坏判据，模型却拿着上一条已被作废的验收命令继续干",
+    apply: (s) => s.replace(
+      "    found = declaration === null\n      ? null\n      : { declaration, origin: event.type, eventId, anchorEventId: taskStartIdx + 1 };",
+      "    found = declaration === null\n      ? found\n      : { declaration, origin: event.type, eventId, anchorEventId: taskStartIdx + 1 };",
+    ),
+    expectFail: "坏声明 fail-closed：不退回更早一条合法声明",
+  },
 ];

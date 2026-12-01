@@ -27,8 +27,6 @@ function renderSidebar(
   collapsed = false,
   focus = false,
   chat: ComponentProps<typeof Sidebar> = CHAT_SIDEBAR,
-  surfaceMode: "claude" | "code" = "code",
-  pendingSurfaceMode: "claude" | "code" = "code",
 ): string {
   return renderToStaticMarkup(
     <WorkbenchSidebar
@@ -42,22 +40,12 @@ function renderSidebar(
       onFilter={() => undefined}
       onOpenDestination={() => undefined}
       onSettings={() => undefined}
-      surfaceMode={surfaceMode}
-      pendingSurfaceMode={pendingSurfaceMode}
-      selectSurfaceMode={() => undefined}
-      toggleSidebar={() => undefined}
       onNewTask={() => undefined}
       onStartResize={() => undefined}
       onPersistWidth={() => undefined}
       onKeyResize={() => undefined}
     />,
   );
-}
-
-function modeButton(html: string, mode: "claude" | "code"): string {
-  const tag = html.match(new RegExp(`<button[^>]*data-surface-mode="${mode}"[^>]*>`))?.[0];
-  expect(tag, `${mode} radio button`).toBeDefined();
-  return tag ?? "";
 }
 
 function elements(node: ElementNode): ElementNode[] {
@@ -87,10 +75,6 @@ async function mountSidebarShell(initialDestination: "chat" | "plugins" | "memor
         onFilter={() => undefined}
         onOpenDestination={(next) => { opened.push(next); setDestination(next); }}
         onSettings={() => undefined}
-        surfaceMode="code"
-        pendingSurfaceMode="code"
-        selectSurfaceMode={() => undefined}
-        toggleSidebar={() => setCollapsed((value) => !value)}
         onNewTask={() => undefined}
         onStartResize={() => undefined}
         onPersistWidth={() => undefined}
@@ -129,26 +113,17 @@ async function mountSidebarShell(initialDestination: "chat" | "plugins" | "memor
 // ADR 0019 1:1（官方首屏真机对照 2026-11-19）：单栏 = 顶部行族（AppRail）→ 中段上下文
 // （chat 会话列表 / 目的地筛选）→ 底部账户。判卷按这一轮廓钉。
 describe("WorkbenchSidebar（单栏）", () => {
-  it("Mode and Hide sidebar controls precede the four-row navigation rail", () => {
+  it("不再把 Claude/Code 模式或第二个收起按钮常驻在侧栏顶部", () => {
     const html = renderSidebar("chat");
-    expect(html).toContain('role="radiogroup"');
-    expect(html).toContain('role="radio"');
-    expect(html).toContain('aria-checked="true"');
-    expect(html).toContain("隐藏侧栏");
-    expect(html.indexOf('role="radiogroup"')).toBeLessThan(html.indexOf('class="app-rail"'));
-    expect(html.indexOf("隐藏侧栏")).toBeLessThan(html.indexOf('class="app-rail"'));
+    expect(html).not.toContain('data-surface-mode-control="true"');
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("隐藏侧栏");
+    expect(html).not.toContain("团队成员");
+    expect(html).not.toContain("添加项目");
+    expect(html.indexOf('class="app-rail"')).toBeLessThan(html.indexOf('class="side"'));
   });
 
-  it("uses the session mode for an active session and the pending mode on home", () => {
-    const active = renderSidebar("chat", false, false, { ...CHAT_SIDEBAR, activeId: "s" } as ComponentProps<typeof Sidebar>, "claude", "code");
-    const home = renderSidebar("chat", false, false, CHAT_SIDEBAR, "claude", "code");
-    expect(modeButton(active, "claude")).toContain('aria-checked="true"');
-    expect(modeButton(active, "code")).toContain('aria-checked="false"');
-    expect(modeButton(home, "code")).toContain('aria-checked="true"');
-    expect(modeButton(home, "claude")).toContain('aria-checked="false"');
-  });
-
-  it("两个目的地都渲染全局行族；目的地上下文只在目的地页挂载", () => {
+  it("两个目的地都渲染收敛后的两行导航；目的地上下文只在目的地页挂载", () => {
     expect(renderSidebar("plugins")).toContain('aria-label="插件上下文"');
     expect(renderSidebar("chat")).not.toContain('aria-label="插件上下文"');
     for (const destination of ["chat", "plugins"] as const) {
@@ -222,20 +197,6 @@ describe("WorkbenchSidebar live navigation and focus", () => {
       expect(view.searchToggle().getAttribute("aria-expanded")).toBe("false");
       expect(view.searchInput()).toBeUndefined();
       expect(view.opened).toEqual([]);
-    } finally { view.unmount(); }
-  });
-
-  it("Hide sidebar moves focus to the visible header Show sidebar control after collapse renders", async () => {
-    const view = await mountSidebarShell("chat");
-    try {
-      const hide = view.find((node) => node.getAttribute("class") === "surface-mode-hide");
-      hide.focus();
-      expect(document.activeElement).toBe(hide);
-      act(() => { fire(hide, "onClick"); });
-      await view.settle();
-      const show = view.headerToggle();
-      expect(show.getAttribute("aria-label")).toBe("展开侧栏");
-      expect(document.activeElement).toBe(show);
     } finally { view.unmount(); }
   });
 

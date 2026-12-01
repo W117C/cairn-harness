@@ -1,7 +1,7 @@
 // 列宽单源判卷（2026-11-07 第 1041 页）。
 // 病灶：1200 容器断点只收 .reading / .zone-gate / .zone-composer 三处，首页 .empty 与
 // .empty-below 仍留 52rem ⇒ 1440 窗下问候/起手行与输入卡左缘差 48px，一屏两条列宽。
-// 修法是把列宽收成 .main 上的 --col-max，断点只改这一个变量；本判卷钉住「八处同读一个变量
+// 修法是把列宽收成 .main 上的 --col-max，断点只改这一个变量；本判卷钉住「七处同读一个变量
 // + 回到底部锚点同源 + 气沟同源」，谁再给某一处单独写死列宽（或把断点拆回逐消费者覆盖）立刻红。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,7 @@ describe("阅读列宽单源（--col-max）", () => {
     expect(body).not.toContain("max-width");
   });
 
-  it("八个列消费者同读一个变量，不各写死列宽", () => {
+  it("七个列消费者同读一个变量，不各写死列宽", () => {
     for (const sel of CONSUMERS) {
       const rule = widthRuleOf(sel);
       expect(rule, `${sel} 的列宽要读 --col-max`).toContain("max-width: var(--col-max)");
@@ -84,11 +84,12 @@ describe("阅读气沟单源（--reading-pad-x）", () => {
     expect(css).toContain(".main { --reading-pad-x: 24px; }");
     expect(css).toContain(".main { --reading-pad-x: 16px; }");
     expect(css).toContain(".main { --reading-pad-x: var(--space-16); }");
-    // 令牌不许再落到单个消费者上：只改 .reading 会让首页 hero 与输入卡错开 25px。
+    // 令牌不许再落到单个消费者上：只改 .reading 会让首页 hero 与门卡错开 25px。
     expect(css).not.toMatch(/\.reading\s*\{[^}]*--reading-pad-x\s*:/);
     expect(css).toContain('.main[data-empty="true"] .empty { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }');
     expect(css).toContain(".empty-below { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }");
-    expect(css).toContain(".zone-composer { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }");
+    expect(css).toContain(".zone-composer { padding-left: 0; padding-right: 0; }");
+    expect(css).not.toContain(".zone-composer { padding-left: var(--reading-pad-x); padding-right: var(--reading-pad-x); }");
     expect(ruleOf(".zone-gate")).toContain("--gate-pad-x: var(--reading-pad-x)");
   });
 });

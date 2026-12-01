@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { mkdir, realpath } from "node:fs/promises";
 import { createActionFusion } from "../agent/action-fusion";
 import { AUTOMATION_TOOL_NAMES } from "../agent/automation-surface";
-import { gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
+import { DEFERRED_TOOL_NAMES, gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
 import { currentPluginRuntime, type PluginRuntime } from "../agent/plugins";
 import { capMcpDescription, MCP_ACTIVE_TOOL_LIMIT, MCP_CATALOG_DESC_CHAR_LIMIT, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
 import {
@@ -542,13 +542,17 @@ function mcpReleaseTool(rt: PluginRuntime): Tool {
  *  `active` 只说明此刻是否已在模型面，不参与权限判定——搜索不授予任何执行权。 */
 function toolSearchCatalog(rt: PluginRuntime): ToolCatalogEntry[] {
   const catalog: ToolCatalogEntry[] = [];
+  const activeStatic = typeof rt.staticToolsActive === "function" ? rt.staticToolsActive() : new Set<string>();
   for (const spec of gateToolSpecs()) {
+    const name = spec.function.name;
     catalog.push({
-      name: spec.function.name,
+      name,
       description: spec.function.description ?? "",
       inputSchema: spec.function.parameters,
       source: "static",
-      active: true,
+      // 按需面里未激活的静态工具：`active: false` 是给模型的提示，不是权限——
+      // 执行面仍装着它；tool_search 命中会把名字加进 activation 集，下一轮工具表就带上。
+      active: !DEFERRED_TOOL_NAMES.includes(name) || activeStatic.has(name),
     });
   }
   for (const [scoped, info] of rt.mcpTools) {
@@ -581,21 +585,28 @@ function toolSearchTool(rt: PluginRuntime): Tool {
         ? Math.trunc(args.max_results)
         : TOOL_SEARCH_DEFAULT_RESULTS;
       const outcome = searchToolCatalog(toolSearchCatalog(rt), query, { maxResults: requested });
-      if (detail === undefined || !outcome.ok) return { ok: outcome.ok, output: JSON.stringify(outcome) };
-
+      // 静态命中 = 模型表达了「要用它」的意图 ⇒ 加入本 run 的激活集，**下一轮工具表**带上它。
+      // 只给 schema 不够：实测模型不会调用不在工具表里的名字（两跳探针 0/3）——藏起来必须可激活，
+      // 否则就是「看不见也调不到」。MCP 那条走 next_call（mcp_activate）同一个语义。
+      const activated = new Set(outcome.hits.filter((h) => h.source === "static").map((h) => h.name));
+      for (const name of activated) {
+        if (typeof rt.activateStaticTool === "function") rt.activateStaticTool(name);
+      }
       const withSchema = detail === "schema";
       const hits = outcome.hits.map(({ name, description, inputSchema, source, server, active, activation }) => ({
         name,
         description: withSchema ? description : capMcpDescription(description, MCP_CATALOG_DESC_CHAR_LIMIT),
         source,
         server,
-        active,
-        ...(withSchema ? { inputSchema } : {}),
-        ...(activation === undefined ? {} : {
+        active: activated.has(name) ? true : active,
+        ...(activated.has(name) ? { next_turn: "已加入下一轮工具表，可直接调用同名工具" } : {}),
+        ...(detail !== "summary" ? { inputSchema } : {}),
+        ...(detail === undefined && activation !== undefined ? { activation } : {}),
+        ...(detail !== undefined && activation !== undefined ? {
           next_call: { name: activation.tool, arguments: { server: activation.server, tool: activation.tool_name } },
-        }),
+        } : {}),
       }));
-      return { ok: true, output: JSON.stringify({ ok: true, hits, truncated: outcome.truncated }) };
+      return { ok: outcome.ok, output: JSON.stringify({ ...outcome, hits }) };
     },
   };
 }
@@ -619,12 +630,14 @@ export function installPluginTools(rt: PluginRuntime): string[] {
     };
     injected.push("skill");
   }
+  // 执行面：tool_search 与 MCP 数量无关——按需静态工具的发现入口也要它。
+  table["tool_search"] = toolSearchTool(rt);
+  injected.push("tool_search");
   if (rt.mcpTools.size > 0) {
-    table["tool_search"] = toolSearchTool(rt);
     table["mcp_list"] = mcpListTool(rt);
     table["mcp_activate"] = mcpActivateTool(rt);
     table["mcp_release"] = mcpReleaseTool(rt);
-    injected.push("tool_search", "mcp_list", "mcp_activate", "mcp_release");
+    injected.push("mcp_list", "mcp_activate", "mcp_release");
   }
   for (const [scoped, info] of rt.mcpTools) {
     // 最小测试桩没有 active 语义 ⇒ 保持旧行为（全部可执行）；生产 PluginRuntime 必有。
@@ -684,8 +697,8 @@ export interface PluginToolSource {
 export type PluginToolProvider = readonly SessionPluginTool[] | (() => readonly SessionPluginTool[]);
 
 export function sessionToolFace(
-  rt: { skillDenial(tool: string): string | null } | null,
-  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[] },
+  rt: { skillDenial(tool: string): string | null; staticToolsActive?(): ReadonlySet<string> } | null,
+  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[]; disclosure?: "full" | "core" },
 ): { tools: GlmToolSpec[]; note: string; skipped: string[]; removed: { name: string; by: string }[]; skillDenial: ((tool: string) => string | null) | undefined } {
   const skillDenial = rt ? (tool: string): string | null => rt.skillDenial(tool) : undefined;
   const pluginTools = typeof opts.pluginTools === "function" ? opts.pluginTools() : opts.pluginTools ?? [];
@@ -694,6 +707,8 @@ export function sessionToolFace(
     pluginTools,
     // 能力没开就不挂说明书（见 OPTIONAL_TOOL_NAMES）：与执行面 installAppTools 同进同退。
     ...(opts.omitTools !== undefined && opts.omitTools.length > 0 ? { omitTools: opts.omitTools } : {}),
+    ...(rt && typeof rt.staticToolsActive === "function" ? { activeTools: [...rt.staticToolsActive()] } : {}),
+    ...(opts.disclosure !== undefined ? { disclosure: opts.disclosure } : {}),
     ...(skillDenial ? { skillDenial } : {}),
   });
   /* 定时五件：**规格面与执行面一起摘**，判据是同一个 `automationTools`。
@@ -711,6 +726,28 @@ export function sessionToolFace(
       ? face.specs.filter((s) => !AUTOMATION_TOOL_NAMES.includes(s.function.name))
       : face.specs;
   return { tools: specs, note: face.note, skipped: face.skipped, removed: face.removed, skillDenial };
+}
+
+/** `tool_search` 的规格面唯一一份：MCP 元工具与静态按需工具共用。
+ *  `detail` **不是必填**——执行面缺省就是 summary（`toolSearchTool` 的 `detail === undefined` 分支）；
+ *  把它写成 required 会让模型每轮多填一个字段，且与实现不一致。 */
+function toolSearchSpec(): SessionPluginTool {
+  return {
+    name: "tool_search",
+    description:
+      "查找工具（含按需静态工具与未激活的 MCP）。先 summary 选候选；需要完整参数时 detail=schema。" +
+      "静态工具拿到 schema 后可直接调用同名工具（执行面已授权）；MCP 工具按 next_call 激活。",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "要查的能力，一句话或工具名（≤200 字符）" },
+        detail: { type: "string", enum: ["summary", "schema"], description: "缺省 summary；仅需核对完整参数时用 schema" },
+        max_results: { type: "number", description: "可选：返回条数（缺省 5，上限 8）" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  };
 }
 
 export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): SessionPluginTool[] {
@@ -734,26 +771,13 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
       },
     });
   }
-  // 懒加载：目录/激活/释放三个小工具常驻；真正的 scoped 工具只在 active（整台或按工具）上出现。
-  // 最小测试桩没有 active 语义时保持旧行为（不塞元工具、全部工具可见），
-  // 这样 `session-tools.test.ts` 的显式 SessionPluginTool 输入面不被生产策略污染。
+  // tool_search **常驻**：即使一台 MCP 都没有，它也是按需静态工具的发现入口
+  // （progressive disclosure）。判据不是 MCP 数量，而是「有没有 rt」——rt 在，
+  // installPluginTools 就装这把执行面。
+  out.push(toolSearchSpec());
   const lazy = typeof rt.isMcpServerActive === "function" || typeof rt.isMcpToolActive === "function";
   if (lazy && rt.mcpTools.size > 0) {
     out.push(
-      {
-        name: "tool_search",
-        description: "查找工具（含未激活的 MCP）。先用 summary 选候选，按 next_call 激活单个 MCP 工具，调用前核对下一轮工具表。",
-        parameters: {
-          type: "object",
-          properties: {
-            query: { type: "string", description: "要查的能力，一句话或工具名（≤200 字符）" },
-            detail: { type: "string", enum: ["summary", "schema"], description: "summary 返回简要候选。仅需核对完整参数时用 schema" },
-            max_results: { type: "number", description: "可选：返回条数（缺省 5，上限 8）" },
-          },
-          required: ["query", "detail"],
-          additionalProperties: false,
-        },
-      },
       {
         name: "mcp_list",
         description: "列出已连接的 MCP server；给 server 时列出工具名（不加载 schema）。先取 key，再 mcp_activate。",

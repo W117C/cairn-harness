@@ -4,7 +4,6 @@
 const { app, BrowserWindow, nativeImage, nativeTheme } = require("electron");
 const { scheduleProfileCleanup } = require("../lib/profile-cleanup.cjs");
 const { buildState, rendererDigest } = require("../lib/renderer-evidence.cjs");
-const { masks: privacyMasks } = require("./privacy-mask.cjs");
 const { createHash } = require("node:crypto");
 const { execSync } = require("node:child_process");
 const {
@@ -126,15 +125,22 @@ async function makeWindow(theme, api) {
 
 async function pointerClick(win, selector, text) {
   const expectedText = JSON.stringify(text ?? null);
-  const point = await win.webContents.executeJavaScript(`(() => {
+  const point = await win.webContents.executeJavaScript(`(async () => {
     const expected = ${expectedText};
     const matches = expected === null ? [document.querySelector(${JSON.stringify(selector)})] : [...document.querySelectorAll(${JSON.stringify(selector)})];
     const el = matches.find((candidate) => candidate && (expected === null || candidate.textContent.includes(expected)));
     if (!el) return null;
     el.scrollIntoView({ block: "center", inline: "nearest" });
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return null;
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    for (let frame = 0; frame < 12; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      const x = Math.round(r.left + r.width / 2);
+      const y = Math.round(r.top + r.height / 2);
+      const hit = document.elementFromPoint(x, y);
+      if (hit !== null && (hit === el || el.contains(hit))) return { x, y };
+    }
+    return null;
   })()`);
   if (point === null) throw new Error(`No visible pointer target: ${selector}${text === undefined ? "" : ` (${text})`}`);
   win.webContents.sendInputEvent({ type: "mouseMove", ...point });
@@ -156,7 +162,7 @@ async function replaceActiveText(win, text) {
   // 变成追加——改为「全选→退格→写入→校验→不达标重试」三拍，重试后仍不达标由调用方的
   // 校验如实报红。
   for (let attempt = 0; attempt < 3; attempt++) {
-    await key(win, "a", ["meta"]);
+    win.webContents.selectAll();
     await key(win, "BackSpace");
     win.webContents.insertText(text);
     await pause(150);
@@ -201,8 +207,12 @@ const MEASURE = `(() => {
       sidebarBackground: getComputedStyle(document.querySelector('.side-wrap')).backgroundColor,
       headerBackground: getComputedStyle(header).backgroundColor,
       fontFamily: getComputedStyle(document.body).fontFamily,
+      shellCanvas: getComputedStyle(document.body).getPropertyValue('--shell-canvas').trim(),
+      shellCard: getComputedStyle(document.body).getPropertyValue('--shell-card').trim(),
+      cardFillMatches: document.querySelector('.cds-card-fill')?.matches('.project-launcher [data-cds="Card"] > .cds-card-fill') ?? false,
     },
     overflow: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
+    main: (() => { const el = document.querySelector('.main'); if (!el) return null; const box = rect(el); return { box, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight, overflowX: getComputedStyle(el).overflowX, overflowY: getComputedStyle(el).overflowY, children: [...el.children].map((child) => ({ className: child.className, box: rect(child), scrollHeight: child.scrollHeight, clientHeight: child.clientHeight })), overflowing: [...el.querySelectorAll('*')].map((child) => ({ tag: child.tagName, className: child.className, box: rect(child) })).filter((child) => child.box.bottom > box.bottom + 0.5 || child.box.right > box.right + 0.5).slice(0, 20) }; })(),
     header: {
       box: rect(header), title: rect(title), tools: rect(tools),
       titleText: title?.textContent?.trim() ?? '', titleScrollWidth: title?.scrollWidth ?? -1, titleClientWidth: title?.clientWidth ?? -1,
@@ -294,7 +304,6 @@ function writeMask(name, rects, source) {
 function writeSurfaceMasks(locale, theme, measured) {
   const native = [{ x: 10, y: 8, width: 52, height: 20 }];
   writeMask("native-chrome", native, "OS-drawn macOS traffic-light controls only; header/sidebar/card/nav/composer geometry remains unmasked");
-  const privacy = privacyMasks.map((rect) => ({ ...cleanMask(rect), reason: rect.reason }));
   const dynamicSidebar = [{ x: 12, y: 260, width: 236, height: 393, reason: "dynamic-sidebar-projects" }];
   const dynamicAccount = [{ x: 40, y: 675, width: 198, height: 57, reason: "dynamic-account" }];
   const officialMascot = [{ x: 730, y: 225, width: 70, height: 34, reason: "brand-mascot" }];
@@ -304,14 +313,14 @@ function writeSurfaceMasks(locale, theme, measured) {
   ].filter(Boolean);
   const brand = [...officialMascot, ...candidateMarks];
   const home = [
-    ...native, ...dynamicSidebar, ...dynamicAccount, ...privacy, ...brand,
+    ...native, ...dynamicSidebar, ...dynamicAccount, ...brand,
   ];
   const sidebar = [...native, ...dynamicSidebar, ...dynamicAccount, ...candidateMarks.filter((rect) => rect.reason === "brand-cairn-header-icon")];
-  const geometry = [...native, ...privacy, ...brand];
-  writeMask(`home-${locale}-${theme}`, home, "P0 dynamic-sidebar/account regions plus privacy-mask text-only composer/environment rectangles and documented brand/native controls; no whole-card or whole-composer mask");
+  const geometry = [...native, ...brand];
+  writeMask(`home-${locale}-${theme}`, home, "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask");
   writeMask(`sidebar-${locale}-${theme}`, sidebar, "P0 dynamic-sidebar/account regions plus precise brand/native controls; navigation rows and sidebar seam remain unmasked");
   if (locale === "en-US" && theme === "light") {
-    writeMask("home-geometry-en-light", geometry, "native controls + privacy-mask text-only rectangles + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked");
+    writeMask("home-geometry-en-light", geometry, "native controls + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked");
   }
 }
 
@@ -346,6 +355,21 @@ async function selectLocale(win, js, locale, theme) {
   check(`${theme} 英文导航与 document.lang 同步`, after?.lang === "en-US" && after?.newLabel === "New", after);
 }
 
+async function setHomeMode(win, js, mode) {
+  const open = await js(`!!document.querySelector('.composer-tools-pop.show')`);
+  if (!open) await pointerClick(win, '[data-composer-control="tools"] button');
+  await waitFor(() => js(`!!document.querySelector('.composer-tools-pop.show')`), "Developer tools open");
+  await pointerClick(win, `[data-composer-control="tools"] [data-surface-mode="${mode}"]`);
+  await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === '${mode}'`), `${mode} mode`);
+  await key(win, "Escape");
+}
+
+async function chooseAccountMenuItem(win, js, label) {
+  await pointerClick(win, ".app-rail-user .avatar");
+  await waitFor(() => js(`!!document.querySelector('.pop-account')`), "account menu");
+  await pointerClick(win, ".pop-account [role=\"menuitem\"]", label);
+}
+
 async function exerciseCase(win, js, locale, theme) {
   const prefix = `${locale}/${theme}`;
   let measured = await js(MEASURE);
@@ -375,11 +399,13 @@ async function exerciseCase(win, js, locale, theme) {
     && measured?.header?.style?.backdropFilter === "none" && measured?.header?.style?.groundContent === "none"
     && measured?.header?.style?.backgroundColor !== "rgba(0, 0, 0, 0)", measured?.header);
   const labels = measured?.navigation?.map((row) => row.label) ?? [];
-  const expectedLabels = locale === "zh-CN" ? ["新任务", "搜索", "定时任务", "自定义"] : ["New", "Search", "Routines", "Customize"];
-  check(`${prefix} 侧栏恰为 New/Search/Routines/Customize`, JSON.stringify(labels) === JSON.stringify(expectedLabels)
-    && measured?.sidebar?.box?.width === 260 && measured?.mode?.radios?.length === 2, { labels, sidebar: measured?.sidebar, mode: measured?.mode });
+  const expectedLabels = locale === "zh-CN" ? ["新任务", "搜索"] : ["New", "Search"];
+  check(`${prefix} 侧栏恰为 New/Search`, JSON.stringify(labels) === JSON.stringify(expectedLabels)
+    && measured?.sidebar?.box?.width === 260, { labels, sidebar: measured?.sidebar, mode: measured?.mode });
   check(`${prefix} 首页 Code 双卡与 Composer dock`, measured?.home?.cards?.length === 2
     && measured?.home?.links?.length === 5 && measured?.composer?.box?.width > 0, measured?.home);
+  check(`${prefix} 主页主区无滚动条占位`, measured?.main?.scrollHeight <= measured?.main?.clientHeight
+    && measured?.main?.clientWidth === measured?.main?.box?.width, measured?.main);
   const cards = measured?.home?.cards ?? [];
   check(`${prefix} 1005×732 首页卡几何命中 x468/y260/320×120 与 x468/y388/320×80`, cards.length === 2
     && Math.abs(cards[0].box.x - 468) <= 1 && Math.abs(cards[0].box.y - 260) <= 1
@@ -396,18 +422,16 @@ async function exerciseCase(win, js, locale, theme) {
   await cropSidebar(sidebarCapture, locale, theme);
   writeSurfaceMasks(locale, theme, measured);
 
-  await pointerClick(win, '[data-surface-mode="claude"]');
-  await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === 'claude'`), "Claude mode");
+  await setHomeMode(win, js, "claude");
   const claude = await js(MEASURE);
   geometrySamples.push({ locale, theme, width: 1005, height: 732, mode: "claude", phase: "home", measured: claude });
   check(`${prefix} Claude 模式只留 Next steps`, claude?.mode?.checked === "claude" && claude?.home?.cards?.length === 1
     && claude?.home?.cards?.[0]?.heading === (locale === "zh-CN" ? "下一步" : "Next steps"), claude?.home);
-  await pointerClick(win, '[data-surface-mode="code"]');
-  await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === 'code'`), "Code mode");
+  await setHomeMode(win, js, "code");
   const code = await js(MEASURE);
   check(`${prefix} Code 模式恢复 Recent environments + Next steps`, code?.mode?.checked === "code" && code?.home?.cards?.length === 2, code?.home);
 
-  await pointerClick(win, ".surface-mode-hide");
+  await pointerClick(win, "[data-sidebar-toggle]");
   await waitFor(() => js(`document.querySelector('.app')?.getAttribute('data-sidebar') === 'collapsed'`), "sidebar collapse");
   await pause(350);
   const collapsed = await js(MEASURE);
@@ -440,23 +464,23 @@ async function exerciseCase(win, js, locale, theme) {
   const searchClosed = await js(MEASURE);
   check(`${prefix} Search Esc 收起并回焦入口`, searchClosed?.active?.dataRow === "search", searchClosed?.active);
 
-  await pointerClick(win, '.app-rail-item[data-destination="automation"]');
-  await waitFor(() => js(`document.querySelector('.app-rail-item[data-destination="automation"]')?.getAttribute('aria-current') === 'page'`), "Routines page");
-  const routines = await js(MEASURE);
-  check(`${prefix} Routines 打开真实目的地`, routines?.navigation?.find((row) => row.destination === "automation")?.ariaCurrent === "page", routines?.navigation);
+  await chooseAccountMenuItem(win, js, locale === "zh-CN" ? "定时任务" : "Routines");
+  await waitFor(() => js(`!!document.querySelector('.destination-page')`), "Routines page");
+  const routines = await js(`({ page: !!document.querySelector('.destination-page'), title: document.querySelector('[data-header-title="true"]')?.textContent?.trim() ?? '' })`);
+  check(`${prefix} Routines 从账户菜单打开真实目的地`, routines?.page === true, routines);
   await pointerClick(win, '[data-row="new"]');
   await waitFor(() => js(`!!document.querySelector('[data-new-session-home="true"]')`), "New returns home");
 
-  await pointerClick(win, '[data-row="customize"]');
-  await waitFor(() => js(`!!document.querySelector('.sp-page')`), "Customize settings");
+  await chooseAccountMenuItem(win, js, locale === "zh-CN" ? "设置" : "Settings");
+  await waitFor(() => js(`!!document.querySelector('.sp-page')`), "Settings");
   await waitFor(() => js(`document.querySelectorAll('.sp-nav-item').length > 0`), "settings navigation");
-  await pointerClick(win, ".sp-nav-item", "通用");
+  await pointerClick(win, ".sp-nav-item", locale === "zh-CN" ? "通用" : "General");
   await waitFor(() => js(`[...document.querySelectorAll('[role="radio"]')].some((el) => el.getAttribute('aria-label') === 'English')`), "General language selector");
   const settings = await js(`({ title: document.querySelector('[data-header-title="true"]')?.textContent?.trim() ?? '', top: document.querySelector('.sp-page')?.getBoundingClientRect().top ?? -1, language: [...document.querySelectorAll('[role="radio"]')].filter((el) => ['简体中文', '中文', 'English', '英语'].includes(el.getAttribute('aria-label'))).map((el) => el.getAttribute('aria-label')) })`);
-  check(`${prefix} Customize 打开设置且标题从 52px 头下开始`, settings?.top === 52
+  check(`${prefix} Settings 打开设置且标题从 52px 头下开始`, settings?.top === 52
     && settings?.title === (locale === "zh-CN" ? "设置" : "Settings") && settings?.language?.length === 2, settings);
   await key(win, "Escape");
-  await waitFor(() => js(`!document.querySelector('.sp-page')`), "settings close after Customize");
+  await waitFor(() => js(`!document.querySelector('.sp-page')`), "settings close after Settings");
 
   await pointerClick(win, ".environment-row");
   await waitFor(() => js(`!!document.querySelector('.chip-pop.show')`), "environment picker");
@@ -490,8 +514,21 @@ async function exerciseCase(win, js, locale, theme) {
   await pointerClick(win, ".session");
   await waitFor(() => js(`!!document.querySelector('.stream') && !!document.querySelector('.tb-title')`), "session open");
   const sessionHeader = await js(MEASURE);
-  check(`${prefix} 会话头 52px 且 Code 工具只在 Code 模式`, sessionHeader?.header?.box?.height === 52
-    && await js(`['terminal','file'].every((kind) => !!document.querySelector('[data-code-tool="' + kind + '"]'))`), sessionHeader?.header);
+  check(`${prefix} 会话头 52px 且开发工具收进单一入口`, sessionHeader?.header?.box?.height === 52
+    && await js(`document.querySelectorAll('[data-workbench-tools-trigger="true"]').length === 1 && !document.querySelector('[data-code-tool]')`), sessionHeader?.header);
+  await pointerClick(win, '[data-workbench-tools-trigger="true"]');
+  await waitFor(() => js(`!!document.querySelector('[data-workbench-menu="true"]')`), "Workbench tools menu");
+  const workbenchItems = await js(`[...document.querySelectorAll('[data-workbench-menu="true"] [role="menuitem"]')].map((el) => el.textContent.trim())`);
+  const expectedToolLabels = locale === "zh-CN" ? ["终端", "文件", "浏览器"] : ["terminal", "file", "browser"];
+  check(`${prefix} 工作台工具菜单按需提供终端/文件/浏览器`, expectedToolLabels.every((label) => workbenchItems.some((text) => text.toLowerCase().includes(label.toLowerCase()))), workbenchItems);
+  await key(win, "Escape");
+  await js(`window.__cairnPushEvent({ type: 'assistant_message', session_id: 's1', content: 'Parity complete', ts: Date.now() })`);
+  await waitFor(() => js(`!!document.querySelector('[data-cds="PostSendSuggestions"]')`), "post-send suggestions");
+  const suggestionText = await js(`document.querySelector('[data-cds="PostSendSuggestions"] button')?.textContent?.trim() ?? ''`);
+  await pointerClick(win, '[data-cds="PostSendSuggestions"] button');
+  await waitFor(() => js(`document.querySelector('[data-composer-input]')?.value === ${JSON.stringify(suggestionText)}`), "post-send suggestion fills composer");
+  const suggestionPick = await js(`({ text: document.querySelector('[data-composer-input]')?.value ?? '', runs: window.__cairnRuns?.() ?? [] })`);
+  check(`${prefix} post-send 建议点击只回填不发送`, suggestionText !== "" && suggestionPick.text === suggestionText && suggestionPick.runs.length === 0, suggestionPick);
   await pointerClick(win, ".tb-title");
   await waitFor(() => js(`!!document.querySelector('.tb-rename')`), "header rename input");
   const renameFocus = await js(`document.activeElement?.classList.contains('tb-rename') === true`);
@@ -510,8 +547,7 @@ async function exerciseCase(win, js, locale, theme) {
     await win.setContentSize(width, height);
     await pause(350);
     for (const mode of ["code", "claude"]) {
-      await pointerClick(win, `[data-surface-mode="${mode}"]`);
-      await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === '${mode}'`), `${mode} at ${width}`);
+      await setHomeMode(win, js, mode);
       await pause(650);
       const sample = await js(MEASURE);
       geometrySamples.push({ locale, theme, width, height, mode, phase: "structure", measured: sample });
@@ -523,20 +559,18 @@ async function exerciseCase(win, js, locale, theme) {
       check(`${prefix} ${width}×${height} ${mode} 无溢出/裁切且卡与 Composer 完整`, sample?.overflow?.scrollWidth <= width
         && sample?.header?.box?.height === 52 && sample?.sidebar?.box?.width === 260 && cardsInside && composerInside && unclipped
         && cardBoxes.length === (mode === "code" ? 2 : 1), { overflow: sample?.overflow, header: sample?.header, sidebar: sample?.sidebar, cards: cardBoxes, composer: sample?.composer });
-      await js(`document.querySelector('[data-surface-mode="${mode}"]')?.focus()`);
+      await js(`document.querySelector('[data-row="new"]')?.focus()`);
       const order = [];
-      for (let index = 0; index < 6; index += 1) {
+      for (let index = 0; index < 4; index += 1) {
         order.push(await js(`(() => { const el = document.activeElement; return { row: el?.getAttribute('data-row'), destination: el?.getAttribute('data-destination'), mode: el?.getAttribute('data-surface-mode'), hide: el?.classList.contains('surface-mode-hide'), className: el?.getAttribute('class') ?? '' }; })()`));
         await key(win, "Tab");
       }
       const normalized = order.map((item) => item.row ?? item.destination ?? (item.mode ? `mode:${item.mode}` : item.hide ? "hide" : item.className));
-      check(`${prefix} ${width}×${height} ${mode} Tab 顺序跳过未选 radio 且先 Mode/Hide/New/Search/Routines/Customize`, normalized[0] === `mode:${mode}`
-        && normalized[1] === "hide" && normalized[2] === "new" && normalized[3] === "search"
-        && normalized[4] === "automation" && normalized[5] === "customize", normalized);
+      check(`${prefix} ${width}×${height} ${mode} Tab 顺序从 New/Search 开始且不经过旧模式开关`, normalized[0] === "new"
+        && normalized[1] === "search" && !normalized.some((item) => item.startsWith("mode:") || item === "hide" || item === "automation" || item === "customize"), normalized);
       ariaFocusSamples.push({ locale, theme, width, height, mode, phase: "structure-tab", order: normalized });
     }
-    await pointerClick(win, '[data-surface-mode="code"]');
-    await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === 'code'`), `Code capture at ${width}`);
+    await setHomeMode(win, js, "code");
     await capture(win, `structure-${width}x${height}-${locale}-${theme}`, "structure", locale, theme, width, height);
   }
   const runs = await js(`window.__cairnRuns ? window.__cairnRuns() : []`);

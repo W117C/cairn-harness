@@ -18,6 +18,23 @@ import { splitCommandChain } from "./rules";
  *  它不是文件名，由 `push` 的 `&` 前缀过滤掉（与 snapshot.ts 的 NOT_A_FILE_TARGET 同向）。 */
 const REDIRECT_OP = /^(?:[0-9*&]?)(?:&>>|&>|>>|>\||>)(.*)$/;
 
+/** 原地编辑开关：`-i` / `-pi` / `-ie`（纯字母簇里的 i）与**带备份后缀**的 `-i.bak` / `-i~` /
+ *  `-ibak`（GNU sed 的 `-iSUFFIX`、perl 的 `-i<extension>`），以及长选项 `--in-place` /
+ *  `--in-place=SUFFIX`。
+ *
+ *  为什么后缀形态必须认：`-i.bak` 是「**原地改写** f.txt + 另留一份 f.txt.bak」，
+ *  不是「只写副本」——文件照样被改了。旧判定只认纯字母簇（`-[A-Za-z]*i[A-Za-z]*`），
+ *  后缀形态与长选项一律取不到目标 ⇒ 权限层冻结闸与工具层 spawn 前复查**两层同时漏**
+ *  （两层同吃这一份取料，见文件头）。
+ *
+ *  形状取舍：字母簇里的 i（`-i` / `-pi` / `-ie`）与「i 之后跟非字母」的后缀形态都算原地；
+ *  长选项单独认（`--in-place` 不含字母簇的 i，走的是另一条路）。 */
+function isInPlaceFlag(arg: string): boolean {
+  if (arg === "--in-place" || arg.startsWith("--in-place=")) return true;
+  if (!arg.startsWith("-") || arg.startsWith("--")) return false;
+  return /^-[A-Za-z]*i(?:[A-Za-z]*|[^A-Za-z].*)$/.test(arg);
+}
+
 /** 一条命令里所有「被写到/被删掉」的操作数（按出现顺序、去重）。
  *  取料走 `splitCommandChain` 切段 + `invocations`：后者跳过 exec 包装器与环境赋值，并把
  *  `bash -c '…'` 与 `$(…)` 载荷递归展开——`bash -c 'echo x > judge'` 里的 `>` 与 `judge`
@@ -64,7 +81,7 @@ export function shellWriteTargetsOf(command: string): string[] {
       // 原地编辑器：-i 在时才动盘；第一个位置实参是脚本/表达式，其后才是文件。
       case "sed":
       case "perl": {
-        const inPlace = args.some((a) => a === "-i" || /^-[A-Za-z]*i[A-Za-z]*$/.test(a));
+        const inPlace = args.some((a) => isInPlaceFlag(a));
         if (!inPlace) break;
         const positional = args.filter((a) => !a.startsWith("-"));
         for (const f of positional.slice(1)) push(f);

@@ -1,6 +1,16 @@
 /* P1 官方会话头。必须在 cds-adapter.css 之前载入：语义色由适配层接到官方 surface。 */
-:root { --session-header-height: 52px; }
-.app { position: relative; height: 100vh; display: grid; grid-template-rows: var(--session-header-height) minmax(0, 1fr); background: hsl(var(--bg-100)); }
+:root {
+  --session-header-height: 52px;
+  --shell-canvas: 0 0% 100%;
+  --shell-sidebar: 0 0% 98%;
+  --shell-card: 0 0% 100%;
+}
+html[data-theme="dark"] {
+  --shell-canvas: 0 0% 9.8%;
+  --shell-sidebar: 0 0% 11.4%;
+  --shell-card: 0 0% 9.8%;
+}
+.app { position: relative; height: 100vh; display: grid; grid-template-rows: var(--session-header-height) minmax(0, 1fr); background: hsl(var(--shell-canvas)); }
 .session-header {
   position: relative;
   display: grid;
@@ -10,7 +20,7 @@
   height: var(--session-header-height);
   min-width: 0;
   padding-right: var(--space-sm);
-  background: hsl(var(--bg-100));
+  background: hsl(var(--shell-canvas));
   border-bottom: 1px solid var(--hairline);
   -webkit-app-region: drag;
   backdrop-filter: none;
@@ -36,11 +46,10 @@
 .sh-details-pop .ws-session-details { padding: 8px; }
 .sh-details-pop .ws-panel { border: 0; }
 
-/* P1 会话壳别名随官方面（2026-11-29 整合）：adapter 已把 --bg-100 映射官方 surface-1
-   （亮 gray-10 #fcfcfb / 暗 gray-850 #151515）、--bg-200 映射 surface-0（gray-20/gray-870）。
-   不再覆盖 --bg-100——此前 wip 树的 p1-shell 三值与官方档重合，属自造层，取消。 */
+/* P1 会话壳别名随 7.37095.0 真机页面作用域：画布与侧栏分别读 shell 令牌，
+   不回到全局 surface-1/surface-0 映射。 */
 html[data-theme] body[data-dsh-claude-style] {
-  --dsh-claude-canvas: hsl(var(--bg-100));
-  --dsh-claude-sidebar-canvas: hsl(var(--bg-200));
-  --dsw-alias-bg-base: hsl(var(--bg-100));
+  --dsh-claude-canvas: hsl(var(--shell-canvas));
+  --dsh-claude-sidebar-canvas: hsl(var(--shell-sidebar));
+  --dsw-alias-bg-base: hsl(var(--shell-canvas));
 }

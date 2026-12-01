@@ -41,7 +41,7 @@ import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
 import { TeamSection } from "./settings/TeamSection";
 import { ChannelsSection } from "./settings/ChannelsSection";
-import { NAV_GROUP_LABEL, SETTINGS_PAGE_ORDER, SECTIONS, filterSectionRows, filterSections, sectionById, sectionLabel, type SectionId } from "./settings-nav";
+import { SETTINGS_PAGE_ORDER, SECTIONS, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
 import type { CairnCapability } from "./CapabilityLinks";
 import { STR } from "../strings";
@@ -235,9 +235,9 @@ export function SettingsPanel(props: {
   const navSearchRef = useRef<HTMLInputElement | null>(null);
   const navSectionsRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const visibleSections = useMemo(() => filterSections(navQuery), [navQuery]);
+  const visibleSections = useMemo(() => filterSections(navQuery), [navQuery, activeLocale]);
   // 行级命中（2026-11-17）：分区搜索打到「行」这一级——命中显示「分区 › 行」，点击跳分区。
-  const rowHits = useMemo(() => filterSectionRows(navQuery), [navQuery]);
+  const rowHits = useMemo(() => filterSectionRows(navQuery), [navQuery, activeLocale]);
   // 2026-11-17（批6·审计第 12 条）：切分区 / 清空搜索后，把导航选中项拉回可视区（block:nearest 瞬时，
   // 无动画——reduce-motion 下也不产生 JS 平滑滚动；scroll-behavior 判卷钉的是 App 的两处 smooth 面，与此无关）。
   useEffect(() => {
@@ -653,7 +653,7 @@ export function SettingsPanel(props: {
             // 判卷钉「工作台」在导航里恰好出现一次、位置在快捷键与技能中心之间——词面保持不变。
             return (
               <div className="sp-nav-group" data-group={group} key={group}>
-                <div className="sp-nav-label" aria-hidden="true">{NAV_GROUP_LABEL[group]}</div>
+                <div className="sp-nav-label" aria-hidden="true">{navGroupLabel(group)}</div>
                 {groupIds.map((id) => {
                   const s = sectionById(id);
                   if (s === undefined) return null;
@@ -665,7 +665,7 @@ export function SettingsPanel(props: {
                       onClick={() => setSection(s.id)}
                     >
                       <span className="sp-ni-ico" aria-hidden="true">{s.icon}</span>
-                      {s.label}
+                      {sectionLabel(s.id)}
                     </button>
                   );
                 })}

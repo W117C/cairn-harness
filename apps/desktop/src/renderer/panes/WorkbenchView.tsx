@@ -361,6 +361,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const pendingSession = pendingSend && activeId === null;
   const page = pageForDestination(destination);
   const headerStrings = useStrings();
+  const postSendSuggestions = useMemo(() => [
+    headerStrings.quickStarts.suggestExplain,
+    headerStrings.quickStarts.suggestRun,
+    headerStrings.quickStarts.suggestPlan,
+  ], [headerStrings]);
   const pageItems = page === null ? [] : localizedPageItems(page, PAGE_CONTEXT_ITEMS[page], headerStrings);
   const openToolbarPane = (kind: PaneKind): void => {
     openPane(kind);
@@ -451,7 +456,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）：侧栏 brandline 随头部行下架——
   // 品牌标只在标题栏（工作区无会话时中栏补印），不再有「侧栏在场就不印」的第二判据。
   // 第 1041 页的不变量仍成立：同屏恰好一枚品牌标（SessionHeader 单点渲染）。
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, surfaceMode });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -474,7 +479,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         <WorkbenchSidebarHost
           deps={deps}
           pageItems={pageItems}
-          pluginUpdateCount={pluginUpdateCount}
           setNewProjectOpen={setNewProjectOpen}
           setSessionPreview={setSessionPreview}
         />
@@ -639,6 +643,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                       foldedRounds={foldedRounds}
                       flashRound={flashRound}
                       actions={streamActions}
+                      suggestions={postSendSuggestions}
+                      onSuggestionPick={injectText}
                     />
                   </Suspense>
                 </div>
@@ -750,15 +756,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               </div>
             )}
             {activeId !== null && (
-              <QueueDock
-                activeId={activeId} activeWorkspace={activeWorkspace} queue={sendQueue} running={runningActive}
-                queueLoading={queueLoading || deps.sessionLoadError !== null} pendingSend={pendingSend} pendingClarify={pendingClarify} pendingPlan={pendingPlan}
-                queueSaving={deps.queueSaving} queueSaveFailed={deps.queueSaveFailed}
-                setQueueFor={setQueueFor} cancelRunHeal={cancelRunHeal} resumeQueueFor={resumeQueueFor}
-                onFocusFallback={focusComposer}
-              />
-            )}
-            {activeId !== null && (
               <BackgroundCommands key={runKey(activeWorkspace, activeId)} sessionId={activeId} workspace={activeWorkspace ?? undefined} />
             )}
             {activeId !== null && <SessionLoadNotice loading={queueLoading} error={deps.sessionLoadError} onRetry={deps.retrySessionOpen} />}
@@ -768,9 +765,19 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               {...(composerLock !== null ? { disabledReason: composerLock } : {})}
               mode={mode}
               surfaceMode={surfaceMode}
+              onSurfaceModeChange={deps.selectSurfaceMode}
               running={runningActive}
               stopped={stopped}
               activeId={activeId}
+              queued={activeId !== null ? (
+                <QueueDock
+                  activeId={activeId} activeWorkspace={activeWorkspace} queue={sendQueue} running={runningActive}
+                  queueLoading={queueLoading || deps.sessionLoadError !== null} pendingSend={pendingSend} pendingClarify={pendingClarify} pendingPlan={pendingPlan}
+                  queueSaving={deps.queueSaving} queueSaveFailed={deps.queueSaveFailed}
+                  setQueueFor={setQueueFor} cancelRunHeal={cancelRunHeal} resumeQueueFor={resumeQueueFor}
+                  onFocusFallback={focusComposer}
+                />
+              ) : null}
               providerInfo={providerInfo}
               pickerValue={pickerValue}
               usage={usage}
@@ -843,7 +850,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         </main>
           </Panel>
           {/* P3-2 右侧检查器（brief 七）：常驻 Panel、默认收起（collapsible + collapsedSize 0；
-              ⌘⌥I 开合 / 打开窗格自动露出 / 边沿拖出）。宽 320–420（defaultSize 360）。
+              ⌘⌥I 开合 / 打开窗格自动露出 / 边沿拖出）。官方默认 240px，可拖到 420px。
               Inspector 三 Tab（改动/计划/时间线）在上；开了窗格时 PaneDock 在下方（组件与数据面不动）。 */}
           <Separator className="pane-handle" aria-label="调整检查器宽度" />
           <Panel
@@ -851,13 +858,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             collapsible
             collapsedSize={0}
             defaultSize={inspectorDefault}
-            minSize={320}
+            minSize={240}
             maxSize={420}
             className="pane-panel"
             onResize={(panelSize) => {
               setInspectorCollapsed(panelSize.inPixels <= 0);
               const px = Math.round(panelSize.inPixels);
-              if (px < 320 || px > 420) return;
+              if (px < 240 || px > 420) return;
               if (inspectorSaveTimer.current !== null) window.clearTimeout(inspectorSaveTimer.current);
               inspectorSaveTimer.current = window.setTimeout(() => {
                 try { window.localStorage.setItem("cairn.inspector.width", String(px)); } catch { /* 存不下则忽略 */ }

@@ -10,9 +10,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-24-claude-desktop-full-parity-design.md`
 
+> **2026-11-29 baseline amendment:** the sealed 6.28899.6 PNG corpus was lost with the gitignored extraction cache. Current pixel evidence is re-pinned to the installed Claude Desktop 7.37095.0 corpus in `outputs/claude-parity-reference-2026-11-29/`; 6.28899.6 manifests remain historical. Missing official runtime states stay blocking and are not replaced by candidate-measured geometry.
+
+> **2026-11-30 shell amendment:** the approved product direction supersedes the early four-row sidebar and split Claude/Code footer layouts in Task 2 examples. The sidebar now keeps only new session, search, session list, and account. Composer Chin keeps `add/tools/model/usage/send`; the tools popover owns Claude/Code plus environment, folder, worktree, and permissions. Workbench Terminal/File/Browser/Changes move behind one header tools menu. Preserve all underlying capabilities and evidence requirements.
+
 ## Global Constraints
 
-- Reference baseline is Claude Desktop `6.28899.6`, macOS, Code mode. P0's `6.6395.1` assets are historical only.
+- Reference baseline is Claude Desktop `7.37095.0` after the 2026-11-29 re-seal; `6.28899.6` and `6.6395.1` assets are historical only. Missing official states remain blocking.
 - Cairn-only capabilities are preserved in secondary surfaces; no primary-shell capability is deleted or faked.
 - Chinese is default; English uses the same official structure. Both languages must pass semantic and layout checks.
 - Do not send messages, import/delete sessions, or alter session content while capturing the official app. Existing official sessions may be inspected read-only; private text must be masked while preserving bubble/control geometry.
@@ -580,7 +584,7 @@ Expected: all pass.
 - Consumes: `buildQuickStarts`, existing `injectedText`/`injectedTextSeq`, `StreamRow[]`.
 - Produces: `projectPostSendSuggestions(rows, candidates)` returning `{ visible: boolean; items: readonly string[] }`; `PostSendSuggestionsProps { items: readonly string[]; onPick(text: string): void }`.
 
-- [ ] **Step 1: Write failing eligibility and placement tests**
+- [x] **Step 1: Write failing eligibility and placement tests**
 
 ```tsx
 import { projectPostSendSuggestions } from "../src/renderer/derived/post-send-suggestions";
@@ -600,13 +604,13 @@ test("suggestions appear only after a completed assistant response and never on 
 });
 ```
 
-- [ ] **Step 2: Run the test and observe missing post-send projection**
+- [x] **Step 2: Run the test and observe missing post-send projection**
 
 Run: `pnpm --filter cairn-desktop exec vitest run tests/post-send-suggestions.test.tsx --config vitest.config.ts --maxWorkers=2`
 
 Expected: FAIL because the projection does not exist.
 
-- [ ] **Step 3: Implement the pure projection and official region**
+- [x] **Step 3: Implement the pure projection and official region**
 
 ```ts
 export function projectPostSendSuggestions(rows: readonly StreamRow[], candidates: readonly string[]) {
@@ -618,11 +622,11 @@ export function projectPostSendSuggestions(rows: readonly StreamRow[], candidate
 
 `PostSendSuggestions` uses the official suggestion-row geometry captured in Task 1. `QuickStarts` remains the Cairn content/icon adapter but loses the old `.empty-below`/`.starts` home layout and receives the official class names.
 
-- [ ] **Step 4: Wire selection without auto-send**
+- [x] **Step 4: Wire selection without auto-send**
 
 Render the region after the final assistant row in `Stream`. `onPick` calls the existing `injectedText` path and focuses the Composer; it must not send. Preserve the existing no-home-mount assertion in `quick-starts-ui.test.tsx` and add an explicit post-send placement assertion.
 
-- [ ] **Step 5: Run suggestion, stream, and composer tests**
+- [x] **Step 5: Run suggestion, stream, and composer tests**
 
 Run: `pnpm --filter cairn-desktop exec vitest run tests/post-send-suggestions.test.tsx tests/quick-starts-ui.test.tsx tests/stream-process.test.tsx tests/composer-rework.test.tsx --config vitest.config.ts --maxWorkers=2`
 
@@ -631,6 +635,8 @@ Expected: all pass; no suggestion appears on the new-session home or during a li
 ---
 
 ### Task 7: Integrate responsive behavior, capture P2 evidence, and close the batch
+
+**Status:** implementation and evidence tooling are complete; final visual sign-off remains blocked by the official session-state/runtime gaps recorded in the P2 summary.
 
 **Files:**
 - Create: `apps/desktop/scripts/parity/parity-p2-smoke.cjs`
@@ -644,7 +650,7 @@ Expected: all pass; no suggestion appears on the new-session home or during a li
 - Consumes: Tasks 1–6 outputs and the P0 diff CLI.
 - Produces: deterministic `candidate/*.png`, `checks[]`, geometry/computed-style readings, per-diff classifications, and a working-tree summary.
 
-- [ ] **Step 1: Write the failing P2 evidence test**
+- [x] **Step 1: Write the failing P2 evidence test**
 
 ```ts
 import { readFileSync } from "node:fs";
@@ -668,19 +674,19 @@ test("P2 evidence covers the full required matrix and has no silent skips", () =
 });
 ```
 
-- [ ] **Step 2: Run the test and observe missing P2 evidence**
+- [x] **Step 2: Run the test and observe missing P2 evidence**
 
 Run: `pnpm --filter cairn-desktop exec vitest run tests/p2-evidence.test.ts --config vitest.config.ts --maxWorkers=2`
 
 Expected: FAIL because the P2 summary does not exist.
 
-- [ ] **Step 3: Implement the deterministic Electron smoke**
+- [x] **Step 3: Implement the deterministic Electron smoke**
 
-Add `"parity:p2": "pnpm run build && electron scripts/parity/parity-p2-smoke.cjs"`. Reuse the isolated-profile and fixture preload pattern. Exercise real pointer/keyboard paths for Add, Environment, Folder, Worktree, Model + Effort, Permissions, Usage, Send/Stop, queue, notices, approvals, Context sections/tabs, Connectors, suggestion pick/focus, sidebar Hide/Show, and 880px overlay behavior. Capture every required viewport/language/theme/state and fail on renderer console errors.
+Add `"parity:p2": "pnpm run build && electron scripts/parity/parity-p2-smoke.cjs"`. Reuse the isolated-profile and fixture preload pattern. Exercise real pointer/keyboard/renderer menu-command paths for Add, Environment, Folder, Worktree, Model + Effort, Permissions, Usage, Send/Stop, queue, notices, approvals, Context sections/tabs, Connectors, suggestion pick/focus, sidebar Hide/Show, and 880px overlay behavior. Capture every required viewport/language/theme/state and fail on renderer console errors.
 
-- [ ] **Step 4: Compare and classify**
+- [x] **Step 4: Compare and classify**
 
-Run the P0 comparator for every English light/dark capture with a comparable official reference. Classify every unmasked diff as `fixed`, `brand`, `proprietary-asset`, `dynamic-content`, or `environment`; unexplained Composer/conversation/Context layout differences block completion. Chinese captures require semantic/computed-style checks and must not be diffed against English text references.
+Run the P0 comparator for every English light/dark capture with a state-matched official reference. The 7.37095.0 add/model/permissions captures are new-session home states, so session-menu pixel parity remains a registered gap rather than a forced comparison. Geometry equality is a separate gate and never auto-classifies arbitrary pixel differences as `fixed`; without an approved pixel-level mask or runtime computed-style evidence, changed pixels remain `unexplained` and block visual sign-off. Chinese captures require semantic/computed-style checks and must not be diffed against English text references.
 
 - [ ] **Step 5: Run the complete verification matrix**
 

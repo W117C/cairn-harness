@@ -120,7 +120,7 @@ describe("SessionHeader 几何与拖拽", () => {
   it("52px 实色不透明主壳，所有交互子件 no-drag", () => {
     expect(headerCss).toContain("--session-header-height: 52px;");
     expect(headerCss).toMatch(/\.session-header\s*\{[^}]*height:\s*var\(--session-header-height\)/s);
-    expect(headerCss).toMatch(/\.session-header\s*\{[^}]*background:\s*hsl\(var\(--bg-100\)\)/s);
+    expect(headerCss).toMatch(/\.session-header\s*\{[^}]*background:\s*hsl\(var\(--shell-canvas\)\)/s);
     expect(headerCss).toMatch(/\.session-header\s*\{[^}]*backdrop-filter:\s*none/s);
     expect(headerCss).toMatch(/\.session-header button,\s*\.session-header input\s*\{[^}]*-webkit-app-region:\s*no-drag/s);
     expect(headerCss).not.toMatch(/backdrop-filter:\s*blur/);
@@ -155,7 +155,8 @@ describe("SessionHeader 几何与拖拽", () => {
     const app = readAppSurface();
     expect(app).toContain("<SessionHeader");
     expect(app).toContain('codeMode={surfaceMode === "code"}');
-    expect(app).toContain('showCodeTools={surfaceMode === "code"}');
+    expect(app).toContain("<ComposerDeveloperToolsMenu");
+    expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode,");
     expect(app).toContain('pageMode={destination !== "chat"}');
     expect(app).not.toContain("<TitleBar");

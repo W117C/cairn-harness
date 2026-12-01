@@ -83,6 +83,8 @@ export async function buildWorkerSystemMessages(
   });
   if (mem.injection.project) messages.push({ role: "system", content: mem.injection.project });
   if (mem.injection.global) messages.push({ role: "system", content: mem.injection.global });
+  // RECALL 按任务书检索（worker 的任务书就是它的问话）：放在任务书之前，worker 一开工就看得见。
+  if (mem.injection.recallBlock) messages.push({ role: "system", content: mem.injection.recallBlock });
   if (mem.unavailable) messages.push({ role: "system", content: mem.unavailable });
   if (experienceNote !== "") messages.push({ role: "system", content: experienceNote });
   if (hookContext !== "") messages.push({ role: "system", content: "[SubagentStart hook] " + hookContext });

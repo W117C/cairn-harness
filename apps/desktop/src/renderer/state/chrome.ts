@@ -45,8 +45,8 @@ export function sidebarWidthFromStorage(raw: string | null): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width));
 }
 
-/** 主区最小 420 + 检查器最小 320 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。 */
-export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744;
+/** 主区最小 420 + 检查器最小 240 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。 */
+export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 664;
 /** 超宽屏首次进入会话时自动展开检查器（2026-10-27 专注优先）。
  *  1440 逻辑像素仍常见于笔记本内屏：此时默认保持侧栏 + 对话两栏，右栏只在用户
  *  打开窗格或显式触发检查器时出现；外部宽屏才让概览自动进入视野。 */
@@ -238,12 +238,12 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   const mainGroupRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<PanelImperativeHandle | null>(null);
   const inspectorColRef = useRef<HTMLDivElement | null>(null);
-  // 检查器宽度跨重启（2026-10-18）：320–420 内才记（0 = 收起不记）；拖动防抖 300ms 再落盘。
+  // 检查器宽度跨重启：官方默认 240px，240–420 内才记（0 = 收起不记）；拖动防抖 300ms 再落盘。
   const [inspectorDefault] = useState<number>(() => {
     try {
       const n = Number(window.localStorage.getItem("cairn.inspector.width"));
-      return Number.isFinite(n) && n >= 320 && n <= 420 ? Math.round(n) : 360;
-    } catch { return 360; }
+      return Number.isFinite(n) && n >= 240 && n <= 420 ? Math.round(n) : 240;
+    } catch { return 240; }
   });
   const inspectorSaveTimer = useRef<number | null>(null);
   // 检查器开合状态（2026-10-18）：只记用户显式 ⌘⌥I 的结果；有恢复窗格时窗格优先可见。
@@ -285,7 +285,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   const revealInspectorRef = useRef<(() => void) | null>(null);
   revealInspectorRef.current = revealInspector; // 供上方 openPreview 绕开 TDZ 调用
   // 超宽屏首次进入会话：用户从未显式开合过检查器 ⇒ 自动展开右栏；
-  // 1440 级内屏保持专注两栏，避免检查器在默认视野里抢走 360px。
+  // 1440 级内屏保持专注两栏，避免检查器在默认视野里抢走 240px。
   // 用户关过一次（storage="0"）就不再抢——默认值只在「没有偏好」时生效。
   useEffect(() => {
     if (activeId === null || inspectorAutoOpened.current) return;

@@ -38,7 +38,6 @@ import { ComposerDock } from "./composer/ComposerDock";
 import { ComposerEditor } from "./composer/ComposerEditor";
 import { ComposerChin } from "./composer/ComposerChin";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
-import { STR } from "../strings";
 import { useStrings } from "../state/locale";
 import { withKeys } from "../shortcuts";
 import { slashItems, slashMatches, type SlashSkill } from "../slash";
@@ -78,9 +77,11 @@ export function Composer(props: {
   disabledReason?: ComposerLockReason;
   mode: PermissionMode;
   surfaceMode: SessionSurfaceMode;
+  onSurfaceModeChange: (mode: SessionSurfaceMode) => void;
   running: boolean;
   stopped: boolean;
   activeId: string | null;
+  queued?: React.ReactNode;
   providerInfo: ProviderInfo | null;
   pickerValue: string | null;
   usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number };
@@ -162,8 +163,10 @@ export function Composer(props: {
   /** 草稿有无（2026-10-18）：给侧栏画“有草稿”标记；值 = 草稿桶键（工作区引用键），首页 null。 */
   onDraftPresence?: (draftKey: string | null, hasDraft: boolean) => void;
 }) {
-  const strings = useStrings();
+  const STR = useStrings();
   const [text, setText] = useState("");
+  const lastInjected = useRef<string | undefined>(undefined);
+  const lastInjectedSeq = useRef(0);
   // 附件引用（RunRequest.attachments）：chip 列表 + ＋弹层；发送后清空。
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   // 元素选择（2026-11-03）：输入区只摆短 chip；完整选择器/HTML 留在这里，发送时拼到消息前。
@@ -214,6 +217,16 @@ export function Composer(props: {
     setText(takeDraft(draftKey) ?? "");
     setAttachments(takeAttach(draftKey) ?? []);
     setPickedElements(elementsByKey.current.get(draftKey) ?? []);
+  }
+  if (props.injectedText !== undefined) {
+    const seq = props.injectedTextSeq ?? 0;
+    const seqChanged = seq !== 0 && seq !== lastInjectedSeq.current;
+    const textChanged = props.injectedText !== lastInjected.current;
+    if (seqChanged || textChanged) {
+      lastInjectedSeq.current = seq;
+      lastInjected.current = props.injectedText;
+      setText(props.injectedText);
+    }
   }
   // 旧会话历史回填：本地桶还没有这个会话时，用投影行填一次（之后以本地发送栈为准）。
   useEffect(() => {
@@ -266,18 +279,8 @@ export function Composer(props: {
   }, [text, draftKey]);
   // pill 填入：injectedText 变化时覆盖草稿并聚焦（不直接发送——C-24 裁定）。
   useEffect(() => { autoResize(); }, [draftKey]);
-  const lastInjected = useRef<string | undefined>(undefined);
-  const lastInjectedSeq = useRef(0);
   useEffect(() => {
-    if (props.injectedText === undefined) return;
-    const seq = props.injectedTextSeq ?? 0;
-    const seqChanged = seq !== 0 && seq !== lastInjectedSeq.current;
-    const textChanged = props.injectedText !== lastInjected.current;
-    if (!seqChanged && !textChanged) return;
-    lastInjectedSeq.current = seq;
-    lastInjected.current = props.injectedText;
-    setText(props.injectedText);
-    taRef.current?.focus();
+    if (props.injectedText !== undefined) taRef.current?.focus();
   }, [props.injectedText, props.injectedTextSeq]);
   // 重命名换 id：渲染期已把字/附件存回旧桶并读了新桶（空），这里把旧桶搬到新键并回填。
   // 信号带的是裸 id，落桶键要补上工作区（与 draftKey 同口径）。
@@ -674,9 +677,9 @@ export function Composer(props: {
   const recentRefs = props.recentRefs ?? [];
   // 环境行标签：当前路径在项目清单里用项目名，否则取路径尾段；本机态走词表。
   const envLabel = props.activeEnvironmentPath == null
-    ? strings.composer.thisComputer
+    ? STR.composer.thisComputer
     : (props.environmentProjects ?? []).find((project) => project.path === props.activeEnvironmentPath)?.name
-      ?? (props.activeEnvironmentPath.split("/").filter(Boolean).pop() ?? strings.composer.environmentLabel);
+      ?? (props.activeEnvironmentPath.split("/").filter(Boolean).pop() ?? STR.composer.environmentLabel);
   // 第 1126 页：ModelPicker 的 infos 必须稳定，否则其 flatten/标签表 useMemo 永远不命中。
   const modelInfos = useMemo(() => props.providerInfo ? [props.providerInfo] : [], [props.providerInfo]);
   return (
@@ -684,6 +687,7 @@ export function Composer(props: {
       <ComposerDock
         ref={cardRef}
         running={props.running}
+        queued={props.queued}
         notices={suggestNote !== null && (
           <div className="suggest-note" role="status">{suggestNote}</div>
         )}
@@ -989,7 +993,8 @@ export function Composer(props: {
         />
         <ComposerChin
           surfaceMode={props.surfaceMode}
-          readOnlyNotice={strings.surfaceMode.claudeDescription}
+          onSurfaceModeChange={props.onSurfaceModeChange}
+          onDeveloperToolsOpen={() => setMenu("none")}
           add={
             <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
               <button
@@ -1016,25 +1021,25 @@ export function Composer(props: {
             </div>
           }
           environment={props.onSelectEnvironment !== undefined ? (
-            <div style={{ position: "relative" }} ref={envWrapRef}>
+            <div style={{ position: "relative" }} ref={envWrapRef} data-composer-control="environment">
               <button
-                className="attach-btn"
-                title={strings.composer.environmentAria}
-                aria-label={strings.composer.environmentAria}
+                className="attach-btn labeled"
+                title={STR.composer.environmentAria}
+                aria-label={STR.composer.environmentAria}
                 aria-haspopup="menu"
                 aria-expanded={overlayLayer === "environment"}
                 disabled={disabled}
                 onClick={() => { setEnvironmentOpen(overlayLayer !== "environment"); }}
               ><FolderOpen size={13} aria-hidden="true" /><span>{envLabel}</span></button>
               {overlayLayer === "environment" && (
-                <div className="slash-menu pop show" role="menu" aria-label={strings.composer.environmentAria}>
+                <div className="slash-menu pop show" role="menu" aria-label={STR.composer.environmentAria}>
                   <button
                     type="button"
                     role="menuitemradio"
                     aria-checked={props.activeEnvironmentPath == null}
                     className={"menu-item" + (props.activeEnvironmentPath == null ? " on" : "")}
                     onClick={() => { props.onSelectEnvironment?.(null); setEnvironmentOpen(false); }}
-                  ><span>{strings.composer.thisComputer}</span></button>
+                  ><span>{STR.composer.thisComputer}</span></button>
                   {(props.environmentProjects ?? []).map((project) => (
                     <button
                       key={project.id}
@@ -1050,52 +1055,56 @@ export function Composer(props: {
             </div>
           ) : null}
           folder={
-            <button
-              className="attach-btn"
-              title={strings.composer.folderAria}
-              aria-label={strings.composer.folderAria}
-              disabled={disabled || props.onPickDirectory === undefined}
-              onClick={() => {
-                void props.onPickDirectory?.().then((picked: string | null) => {
-                  if (picked !== null) addAttachment({ path: picked, kind: "directory", explicit: true });
-                }, (err: unknown) => {
-                  setSuggestNote(strings.composer.folderPickFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
-                });
-              }}
-            ><FolderPlus size={13} aria-hidden="true" /><span>{strings.composer.folder}</span></button>
+            <span data-composer-control="folder">
+              <button
+                className="attach-btn labeled"
+                title={STR.composer.folderAria}
+                aria-label={STR.composer.folderAria}
+                disabled={disabled || props.onPickDirectory === undefined}
+                onClick={() => {
+                  void props.onPickDirectory?.().then((picked: string | null) => {
+                    if (picked !== null) addAttachment({ path: picked, kind: "directory", explicit: true });
+                  }, (err: unknown) => {
+                    setSuggestNote(STR.composer.folderPickFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
+                  });
+                }}
+              ><FolderPlus size={13} aria-hidden="true" /><span>{STR.composer.folder}</span></button>
+            </span>
           }
           worktree={props.onWorktreeAction !== undefined ? (
-            props.worktreeIsolated === true ? (
-              <div style={{ position: "relative" }} ref={wtWrapRef}>
+            <span data-composer-control="worktree">
+              {props.worktreeIsolated === true ? (
+                <div style={{ position: "relative" }} ref={wtWrapRef}>
+                  <button
+                    className="attach-btn labeled"
+                    title={STR.composer.worktreeAria}
+                    aria-label={STR.composer.worktreeAria}
+                    aria-haspopup="menu"
+                    aria-expanded={overlayLayer === "worktree"}
+                    disabled={disabled}
+                    onClick={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
+                  ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktreeIsolated}</span></button>
+                  {overlayLayer === "worktree" && (
+                    <div className="slash-menu pop show" role="menu" aria-label={STR.composer.worktreeAria}>
+                      <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("merge"); setWorktreeOpen(false); }}>
+                        <span>{STR.composer.worktreeMerge}</span>
+                      </button>
+                      <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("discard"); setWorktreeOpen(false); }}>
+                        <span>{STR.composer.worktreeDiscard}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
                 <button
-                  className="attach-btn"
-                  title={strings.composer.worktreeAria}
-                  aria-label={strings.composer.worktreeAria}
-                  aria-haspopup="menu"
-                  aria-expanded={overlayLayer === "worktree"}
+                  className="attach-btn labeled"
+                  title={STR.composer.worktreeCreate}
+                  aria-label={STR.composer.worktreeAria}
                   disabled={disabled}
-                  onClick={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
-                ><GitBranch size={13} aria-hidden="true" /><span>{strings.composer.worktreeIsolated}</span></button>
-                {overlayLayer === "worktree" && (
-                  <div className="slash-menu pop show" role="menu" aria-label={strings.composer.worktreeAria}>
-                    <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("merge"); setWorktreeOpen(false); }}>
-                      <span>{strings.composer.worktreeMerge}</span>
-                    </button>
-                    <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("discard"); setWorktreeOpen(false); }}>
-                      <span>{strings.composer.worktreeDiscard}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button
-                className="attach-btn"
-                title={strings.composer.worktreeCreate}
-                aria-label={strings.composer.worktreeAria}
-                disabled={disabled}
-                onClick={() => { props.onWorktreeAction?.("create"); }}
-              ><GitBranch size={13} aria-hidden="true" /><span>{strings.composer.worktree}</span></button>
-            )
+                  onClick={() => { props.onWorktreeAction?.("create"); }}
+                ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktree}</span></button>
+              )}
+            </span>
           ) : null}
           model={
             <ModelPicker

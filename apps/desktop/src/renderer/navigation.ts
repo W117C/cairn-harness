@@ -20,14 +20,18 @@ export const APP_DESTINATION_LABEL: Record<AppDestination, string> = {
   automation: "自动化",
 };
 
+type NavigationLabelKey = {
+  [K in keyof StringCatalog["navigation"]]: StringCatalog["navigation"][K] extends string ? K : never;
+}[keyof StringCatalog["navigation"]];
+
 const DESTINATION_LABEL_KEYS = {
   chat: "chat",
   plugins: "plugins",
   memory: "memory",
   automation: "automation",
-} as const satisfies Record<AppDestination, keyof StringCatalog["navigation"]>;
+} as const satisfies Record<AppDestination, NavigationLabelKey>;
 
-const PAGE_FILTER_LABEL_KEYS: Record<PageId, Readonly<Record<string, keyof StringCatalog["navigation"]>>> = {
+const PAGE_FILTER_LABEL_KEYS: Record<PageId, Readonly<Record<string, NavigationLabelKey>>> = {
   plugins: {
     all: "filterAllCapabilities", favorites: "filterFavorites", skills: "filterSkills",
     commands: "filterCommands", agents: "filterAgents", hooks: "filterHooks", mcp: "filterMcp", lsp: "filterLsp",

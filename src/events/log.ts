@@ -423,7 +423,7 @@ export async function replayForAuthorization(path: string): Promise<Authorizatio
 const replayCache = new Map<string, ReplayCacheEntry>();
 /** line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
  *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */
-interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[] }
+interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[]; tail: string }
 const REPLAY_CACHE_MAX = 32;
 
 function parseReplayLine(t: string): AgentEvent | null {
@@ -434,6 +434,21 @@ function parseReplayLine(t: string): AgentEvent | null {
     return null;
   }
   return isEventRecord(parsed) ? parsed : null;
+}
+
+/** 缓存里的「完整行事件」＋「末尾未换行的那条（若是完整记录）」＝ 与 `replay()` 同形的历史。
+ *
+ *  末尾那段**不入缓存本体**：它随时可能被写方补上换行（或长成另一条），
+ *  每次读都从字节重新派生 ⇒ 补上换行后它变成一条完整行时自然**只算一次**。
+ *  半写尾行（解不开）不产出事件——它由 `replay()` 当成尾坏行容忍，两入口同判。 */
+function eventsWithTail(entry: ReplayCacheEntry): AgentEvent[] {
+  const out = entry.events.slice();
+  const t = entry.tail.trim();
+  if (t !== "") {
+    const e = parseReplayLine(t);
+    if (e !== null) out.push(e);
+  }
+  return out;
 }
 
 /** B8 同型（审查 S1-2）：共享缓存的「读尾部 + push + offset 推进」在 await 间隙会被并发
@@ -490,6 +505,20 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
         const e = parseReplayLine(t);
         if (e) { lastGood = i + 1; events.push(e); } else bad.push(i + 1);
       }
+      // 末尾未换行的那一段：**可能是一条完整记录**（`repairPartialTail` 认它为「完整尾事件缺少
+      //  换行」⇒ 保留、只补换行），也可能是半写尾行。全量入口 `replay()` 按「最后一行」处理它；
+      //  增量入口此前把这一段直接丢掉 ⇒ **同一份文件两个入口给出两份历史**：
+      //  主会话装配（src/agent/session-provider.ts）与旁路问答（src/agent/sidechat.ts）走增量，
+      //  压缩面（src/main/compact-and-report.ts）走全量 ⇒ 模型少看最后一条，摘除集却按全量算。
+      //  这里对齐全量：完整的收进来（但**不入缓存本体**，见 eventsWithTail），不完整的算尾坏行。
+      const tailText = raw === "" ? "" : (allParts[allParts.length - 1] ?? "");
+      let tailIsBad = false;
+      if (tailText.trim() !== "") {
+        const e = parseReplayLine(tailText.trim());
+        // 尾记录是好的 ⇒ 它也是 lastGood 那一行（更早的坏行因此成中段坏行 ⇒ 必炸，与 replay 同判）
+        if (e) lastGood = completeInit.length + 1;
+        else { tailIsBad = true; bad.push(completeInit.length + 1); }
+      }
       const midBad = bad.filter((l) => l < lastGood);
       if (midBad.length > 0) throw midBadLineError(path, midBad);
       if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
@@ -497,13 +526,19 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
         const oldest = replayCache.keys().next().value;
         if (oldest !== undefined) replayCache.delete(oldest);
       }
-      const entry: ReplayCacheEntry = { ino: st.ino, offset, events, line: completeInit.length, tailBad: bad };
+      // 尾坏行**不进 tailBad**：它还没成行。等它补上换行时增量路径会按绝对行号重新记它一次
+      // （重复记会让「N 条非尾部坏行」的数字虚高一格）。
+      const entry: ReplayCacheEntry = {
+        ino: st.ino, offset, events, line: completeInit.length,
+        tailBad: tailIsBad ? bad.filter((l) => l !== completeInit.length + 1) : bad,
+        tail: tailText,
+      };
       replayCache.set(path, entry);
-      return entry.events.slice();
+      return eventsWithTail(entry);
     }
     // 增量：只读上次偏移之后的完整行（半写尾行留待完整落盘——不推进偏移、不重复解析）
     const len = st.size - cached.offset;
-    if (len <= 0) return cached.events.slice();
+    if (len <= 0) return eventsWithTail(cached);
     const fresh: AgentEvent[] = [];
     const bad: number[] = [];
     let lastGood = 0;
@@ -524,6 +559,16 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
       const e = parseReplayLine(t);
       if (e) { lastGood = abs; fresh.push(e); } else bad.push(abs);
     }
+    // 本批末尾未换行的那一段：同上面的裁决（完整记录 ⇒ 收；半写 ⇒ 尾坏行）。
+    // 绝对行号 = 本批完整行数之后的下一行。
+    const newTail = parts[parts.length - 1] ?? "";
+    const tailLineNo = cached.line + complete.length + 1;
+    let tailIsBad = false;
+    if (newTail.trim() !== "") {
+      const e = parseReplayLine(newTail.trim());
+      if (e) lastGood = tailLineNo;
+      else { tailIsBad = true; bad.push(tailLineNo); }
+    }
     // 跨批裁决：上一批留下的尾坏，只要本批出现新事件就已离开尾部 ⇒ 与 replay 同判必炸。
     const midBad = [...(fresh.length > 0 ? cached.tailBad : []), ...bad.filter((l) => l < lastGood)];
     if (midBad.length > 0) throw midBadLineError(path, midBad);
@@ -531,8 +576,11 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
     cached.events.push(...fresh);
     cached.offset += consumed;
     cached.line += done;
-    cached.tailBad = fresh.length > 0 ? [...bad] : [...cached.tailBad, ...bad];
-    return cached.events.slice();
+    // 尾坏行还没成行 ⇒ 不进 tailBad（补上换行时由增量路径按绝对行号记一次）。
+    const badComplete = tailIsBad ? bad.filter((l) => l !== tailLineNo) : bad;
+    cached.tailBad = fresh.length > 0 ? [...badComplete] : [...cached.tailBad, ...badComplete];
+    cached.tail = newTail;
+    return eventsWithTail(cached);
   } finally {
     closeSync(fd);
   }

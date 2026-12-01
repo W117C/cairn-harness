@@ -1,0 +1,144 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
+
+const summaryUrl = new URL("../outputs/claude-parity-p2-2026-11-27/summary.json", import.meta.url);
+const output = new URL("./", summaryUrl);
+expect(
+  existsSync(fileURLToPath(summaryUrl)),
+  evidenceMissingMessage("outputs/claude-parity-p2-2026-11-27/summary.json", "pnpm --filter cairn-desktop parity:p2"),
+).toBe(true);
+
+const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
+  schemaVersion: number;
+  coverage: string;
+  head: string;
+  rendererDigest: string;
+  officialGeometrySha256: string;
+  buildFresh: boolean;
+  p1Baseline: { commit: string | null; rendererDigest: string; evidencePath: string };
+  viewports: string[];
+  languages: string[];
+  themes: string[];
+  comparableViewport: string;
+  status: "pass" | "blocked" | "failed";
+  blockingReasons: string[];
+  failedChecks: number;
+  skippedChecks: number;
+  errors: Array<{ message: string }>;
+  finalizedAt?: string;
+  verification?: Record<string, { status: string }>;
+  failures?: Array<{ name: string; ok: boolean }>;
+  captures: Array<{ path: string; width: number; height: number; bytes: number; sha256: string; locale: string; theme: string; viewport: string; state: string }>;
+  comparisonCaptures: Array<{ path: string; width: number; height: number; bytes: number; sha256: string; locale: string; theme: string; viewport: string; state: string }>;
+  checks: Array<{ name: string; ok: boolean }>;
+  classification: { file: string; comparisons: number; unexplainedLayoutDifferences: number; unexplainedPixels: number; missingReferenceStates: string[] };
+  unverified: string[];
+};
+
+const REQUIRED_STATES = [
+  "session-default", "add-menu", "environment-menu", "folder-notice", "worktree-created",
+  "model-root", "model-list", "model-effort", "permissions-menu", "usage-meter",
+  "send-stop", "queue-nested", "queue-resume", "context-environment", "context-changes",
+  "context-files", "context-timeline", "context-plan", "context-usage", "context-terminal",
+  "context-browser", "context-connectors", "approval", "post-send-suggestions",
+  "sidebar-hidden", "sidebar-shown",
+] as const;
+
+const classification = JSON.parse(readFileSync(new URL(summary.classification.file.replace(/^outputs\/claude-parity-p2-2026-11-27\//, ""), output), "utf8")) as {
+  schemaVersion: number;
+  officialGeometry: string;
+  officialGeometrySha256: string;
+  comparisons: Array<{ id: string; changedPixels: number; classifiedPixels: number; unexplainedPixels: number; officialGeometry: string; geometryMismatches: unknown[] }>;
+  missingReferenceStates: string[];
+};
+const p1Summary = JSON.parse(readFileSync(new URL("../outputs/claude-parity-p1-2026-11-25/summary.json", import.meta.url), "utf8")) as {
+  head: string;
+  rendererDigest: string;
+};
+
+describe("P2 machine evidence", () => {
+  it("covers the full required working-tree matrix without silent skips", () => {
+    expect(summary.schemaVersion).toBe(1);
+    expect(summary.coverage).toBe("working-tree");
+    expect(summary.head).toMatch(/^[0-9a-f]{40}$/);
+    expect(summary.rendererDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(summary.buildFresh).toBe(true);
+    expect(staleEvidenceReason(summary)).toBeNull();
+    expect(summary.p1Baseline.rendererDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(summary.p1Baseline.rendererDigest).toBe(p1Summary.rendererDigest);
+    expect(summary.head).toBe(p1Summary.head);
+    expect(summary.p1Baseline.evidencePath).toContain("claude-parity-p1-2026-11-25");
+    expect(summary.p1Baseline.commit === null || /^[0-9a-f]{40}$/.test(summary.p1Baseline.commit)).toBe(true);
+    expect(summary.viewports).toEqual(["1440x900", "1100x700", "880x700"]);
+    expect(summary.languages).toEqual(["zh-CN", "en-US"]);
+    expect(summary.themes).toEqual(["light", "dark"]);
+    expect(summary.status).toBe("blocked");
+    expect(summary.blockingReasons).toEqual(["session-light 差分全分类", "session-dark 差分全分类"]);
+    expect(summary.failedChecks).toBe(2);
+    expect(summary.skippedChecks).toBe(0);
+    expect(summary.errors).toEqual([]);
+    expect(summary.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual(summary.blockingReasons);
+    expect(summary.finalizedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(summary.verification).toBeDefined();
+    expect(Object.values(summary.verification ?? {}).every((entry) => entry.status === "pass")).toBe(true);
+    expect(summary.failures?.map((entry) => entry.name)).toEqual(summary.blockingReasons);
+  });
+
+  it("records every required state for each locale/theme/viewport case and re-hashes every capture", () => {
+    const cases = new Map<string, Set<string>>();
+    for (const capture of summary.captures) {
+      const id = `${capture.locale}/${capture.theme}/${capture.viewport}`;
+      if (!cases.has(id)) cases.set(id, new Set());
+      cases.get(id)!.add(capture.state);
+    }
+    expect([...cases.keys()].sort()).toEqual([
+      "en-US/dark/1100x700", "en-US/dark/1440x900", "en-US/dark/880x700",
+      "en-US/light/1100x700", "en-US/light/1440x900", "en-US/light/880x700",
+      "zh-CN/dark/1100x700", "zh-CN/dark/1440x900", "zh-CN/dark/880x700",
+      "zh-CN/light/1100x700", "zh-CN/light/1440x900", "zh-CN/light/880x700",
+    ]);
+    for (const [id, states] of cases) {
+      for (const state of REQUIRED_STATES) expect(states.has(state), `${id} missing ${state}`).toBe(true);
+      if (id.endsWith("880x700")) expect(states.has("model-narrow-overlay"), `${id} missing narrow overlay`).toBe(true);
+    }
+    expect(summary.comparisonCaptures).toHaveLength(8);
+    for (const theme of ["light", "dark"]) {
+      expect(summary.comparisonCaptures.filter((capture) => capture.theme === theme).map((capture) => capture.state).sort())
+        .toEqual(["add-menu", "model-root", "permissions-menu", "session-default"]);
+    }
+    for (const capture of [...summary.captures, ...summary.comparisonCaptures]) {
+      const bytes = readFileSync(new URL(capture.path.replace(/^outputs\/claude-parity-p2-2026-11-27\//, ""), output));
+      expect(bytes.byteLength, capture.path).toBe(capture.bytes);
+      expect(createHash("sha256").update(bytes).digest("hex"), capture.path).toBe(capture.sha256);
+      expect(bytes.readUInt32BE(16), capture.path).toBe(capture.width);
+      expect(bytes.readUInt32BE(20), capture.path).toBe(capture.height);
+    }
+  });
+
+  it("pins comparable diffs as visually blocked and names missing official states", () => {
+    expect(classification.schemaVersion).toBe(2);
+    expect(classification.officialGeometry).toContain("claude-parity-reference-2026-11-29/official-geometry.json");
+    expect(classification.officialGeometrySha256).toBe(summary.officialGeometrySha256);
+    const officialGeometryBytes = readFileSync(new URL("../outputs/claude-parity-reference-2026-11-29/official-geometry.json", import.meta.url));
+    expect(createHash("sha256").update(officialGeometryBytes).digest("hex")).toBe(summary.officialGeometrySha256);
+    expect(summary.classification.comparisons).toBe(2);
+    expect(summary.classification.comparisons).toBe(classification.comparisons.length);
+    expect(summary.classification.unexplainedLayoutDifferences).toBe(0);
+    expect(summary.classification.unexplainedPixels).toBeGreaterThan(0);
+    expect(summary.classification.missingReferenceStates).toEqual(classification.missingReferenceStates);
+    expect(classification.missingReferenceStates).toEqual(expect.arrayContaining([
+      "add-menu-session-state", "model-menu-session-state", "permissions-menu-session-state",
+    ]));
+    for (const comparison of classification.comparisons) {
+      expect(comparison.officialGeometry, comparison.id).toContain("official-geometry.json");
+      expect(comparison.geometryMismatches, comparison.id).toEqual([]);
+      expect(comparison.classifiedPixels, comparison.id).toBe(0);
+      expect(comparison.unexplainedPixels, comparison.id).toBe(comparison.changedPixels);
+      expect(comparison.unexplainedPixels, comparison.id).toBeGreaterThan(0);
+    }
+    expect(summary.unverified.join("\n")).toContain("official");
+  });
+});

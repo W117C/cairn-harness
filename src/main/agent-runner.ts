@@ -19,6 +19,7 @@ import { computePrune, writePruneAttachments } from "../agent/prune";
 import {
   createSessionSummarizer,
   OPTIONAL_TOOL_NAMES,
+  TOOL_DISCLOSURE_NOTE,
   type SessionPluginTool,
 } from "../agent/session-provider";
 import { ClarifyGate, PlanGate } from "../agent/gates";
@@ -1598,12 +1599,17 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       ...(interactive && registeredBrowserAgentTools() !== null ? BROWSER_AGENT_SPECS : []),
       ...pluginToolSpecsFromRuntime(rt).filter(t => !recall || t.name !== "obs_recall"),
     ];
+    // 按需工具面（progressive disclosure）：默认 core；`CAIRN_TOOL_DISCLOSURE=full` 回退到全量。
+    // 判据是「rt 在不在」——tool_search 的执行面由 installPluginTools 装，rt 不在就没有发现入口，
+    // 那种降级路径必须回 full，不能把工具藏起来又不给找。
+    const toolDisclosure: "full" | "core" = process.env.CAIRN_TOOL_DISCLOSURE === "full" ? "full" : "core";
     const faceArgs = {
       mode: opts.mode,
       // 同一个字段喂给规格面（sessionToolFace）与执行面（installAppTools）——两面必须同时摘。
       automationTools: opts.automationTools,
       // 能力没开的可选工具：规格面摘说明书，执行面不注入实例。两处同源同一个数组。
       ...(omitTools.length > 0 ? { omitTools } : {}),
+      disclosure: rt ? toolDisclosure : "full" as const,
       pluginTools: pluginToolsForFace,
     };
     const historySearchTool = createCurrentSessionSearchHistoryTool({
@@ -1704,6 +1710,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         } } : {}),
         // 识图：loop 读到的图经这只盒子在下一轮请求里附上（不进事件日志，理由见 image-channel.ts）。
         imageChannel,
+        // 按需面说明只在这一面出现：它解释「清单之外的能力怎么找」，与 tool_search 成对。
+        ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
       }),
       events: { append: pipeline },
       memoryPrincipal,
@@ -1881,6 +1889,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               emit: pipeline,
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
+              // 与主会话同一份稳定段：少了这句，沉淀轮的系统前缀与主轮不一致，缓存必断。
+              ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
               ephemeralUserTurn: instruction,
               memoryPrincipal,
               ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
@@ -1893,6 +1903,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               emit: pipeline,
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
+              ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
               memoryPrincipal,
               ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
             }),

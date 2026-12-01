@@ -1,6 +1,7 @@
 // 设置导航的轻量单源：命令面板只需要分区 id/标签，不应因此把设置页正文与工作台一起拉进首屏。
 import { BarChart3, BookOpen, Brain, Bot, Cable, Users, Clock, FolderInput, GitBranch, Globe, KeyRound, Keyboard, Plug, Puzzle, RotateCw, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
 import { STR } from "../strings";
+import { getStrings } from "../state/locale";
 
 import type { PageId } from "../app-controls";
 export type { PageId } from "../app-controls";
@@ -60,6 +61,10 @@ export const NAV_GROUP_LABEL: Record<"settings" | "workspace" | "system", string
   system: "系统",
 };
 
+export function navGroupLabel(group: keyof typeof NAV_GROUP_LABEL): string {
+  return getStrings().navigation.navGroups[group];
+}
+
 // 第 1137 页：分区 id → 元数据一次建表；导航/标题/页头不再各自 find。
 const SECTION_BY_ID = new Map(SECTIONS.map((s) => [s.id, s] as const));
 
@@ -70,7 +75,7 @@ export function sectionById(id: SectionId): (typeof SECTIONS)[number] | undefine
 /** 分区标题的唯一出口（第 949 页）：导航、命令面板与设置页头都从这里取。
  *  此前设置页头把七个标题又抄了一遍字面量——导航改了名、页头还留旧话。 */
 export function sectionLabel(id: SectionId): string {
-  return sectionById(id)?.label ?? id;
+  return getStrings().navigation.sectionLabels[id] ?? id;
 }
 
 /** 分区搜索词（2026-10-18 补设置页搜索）：只补**同义/口语**词，不进 SECTIONS 本体——
@@ -109,7 +114,7 @@ export function filterSections(query: string): readonly SectionId[] {
   const q = query.trim().toLowerCase();
   if (q === "") return SECTIONS.map((s) => s.id);
   return SECTIONS.filter((s) => {
-    if (s.label.toLowerCase().includes(q) === true) return true;
+    if (sectionLabel(s.id).toLowerCase().includes(q) === true) return true;
     const keys = (SECTION_KEYWORDS[s.id] ?? "").toLowerCase().split(/\s+/);
     return keys.some((k) => k !== "" && (k.includes(q) || q.includes(k)));
   }).map((s) => s.id);

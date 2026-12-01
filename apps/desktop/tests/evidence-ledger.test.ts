@@ -30,6 +30,10 @@ const EXPECTED_STATIC_REFERENCES: readonly StaticReferenceRecord[] = [
     consumers: ["privacy-mask.test.ts"],
   },
   {
+    file: "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
+    consumers: ["p2-evidence.test.ts"],
+  },
+  {
     file: "outputs/claude-parity-p2-reference-2026-11-27/reference-manifest.json",
     consumers: ["p2-reference-evidence.test.ts"],
   },

@@ -49,6 +49,7 @@ describe("运行中：插话与排队的两个入口不混", () => {
     const base = {
       mode: "default" as const,
       surfaceMode: "code" as const,
+      onSurfaceModeChange: () => undefined,
       activeId: "s1",
       providerInfo: null,
       pickerValue: null,

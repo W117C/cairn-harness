@@ -27,7 +27,7 @@ const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
   verification: {
     parityP1: { checks: number; passed: number; failed: number; skipped: number; status?: string };
     focused: { files: number; tests: number; status: "pass" | "fail" };
-    desktop: { files: number; tests: number; failed?: number; status?: string };
+    desktop: { files: number; tests: number; failed?: number; status?: string; scope?: string };
     core: { files: number; tests: number; failed?: number; status?: string };
   };
   failures: unknown[];
@@ -71,8 +71,7 @@ describe("P1 machine evidence summary", () => {
   });
 
   it("matches the capture and check counts instead of carrying a hand-copied total", () => {
-    // 2026-11-29 整合：captures 12（zh/en × light/dark 主面；重封后补全 24 全矩阵）；
-    // parityP1 计数与 checks.json 同源，状态如实带 fail（19 条密封语料预期待重封）。
+    // 重封后 captures 为 24 张全矩阵；parityP1 计数与 checks.json 同源，失败必须为 0。
     expect(captures.captures).toHaveLength(summary.captures.length);
     expect(summary.verification.parityP1).toMatchObject({
       checks: checks.counts.total,
@@ -80,9 +79,9 @@ describe("P1 machine evidence summary", () => {
       failed: checks.counts.failed,
       skipped: checks.counts.skipped,
     });
-    expect(summary.verification.parityP1.status).toBe("fail");
-    expect(summary.verification.parityP1.failed).toBeGreaterThan(0);
-    expect(checks.errors.length).toBeGreaterThan(0);
+    expect(summary.verification.parityP1.status).toBe("pass");
+    expect(summary.verification.parityP1.failed).toBe(0);
+    expect(checks.errors).toEqual([]);
   });
 
   it("re-hashes every declared capture and rejects byte or dimension drift", () => {
@@ -96,7 +95,7 @@ describe("P1 machine evidence summary", () => {
   });
 
   it("matches every diff metric and leaves no unexplained classified region", () => {
-    expect(summary.diffs).toHaveLength(5);
+    expect(summary.diffs).toHaveLength(4);
     for (const diff of summary.diffs) {
       const actual = JSON.parse(readFileSync(new URL(diff.path.replace(/^outputs\/claude-parity-p1-2026-11-25\//, ""), output), "utf8")) as {
         changedPixels: number;
@@ -168,7 +167,6 @@ describe("P1 machine evidence summary", () => {
       ["home", "dark", "home-en-US-dark.json"],
       ["sidebar", "light", "sidebar-en-US-light.json"],
       ["sidebar", "dark", "sidebar-en-US-dark.json"],
-      ["home-geometry", "light", "home-geometry-en-light.json"],
     ];
     for (const [surface, theme, file] of surfaceMasks) {
       const sample = geometry.samples.find((candidate) =>
@@ -188,10 +186,10 @@ describe("P1 machine evidence summary", () => {
     }
   });
 
-  it("records the runnable verification commands and deregisters un-rerunnable diffs", () => {
-    // 2026-11-29 整合：对密封 6.28899.6 截图的 parity:diff 随语料丢失注销（台账第 1342 页）；
-    // 命令面只保留可复跑项。diff 记录本体（5 份 json，随 a5874c3a 入库）仍按上节重哈希对账。
-    expect(summary.commands.filter((entry) => entry.includes("parity:diff"))).toEqual([]);
+  it("records the runnable verification commands against the current sealed corpus", () => {
+    const diffCommands = summary.commands.filter((entry) => entry.includes("parity:diff"));
+    expect(diffCommands).toHaveLength(4);
+    expect(diffCommands.every((entry) => entry.includes("claude-parity-reference-2026-11-29"))).toBe(true);
     const focused = summary.commands.find((entry) => entry.includes("vitest run") && entry.includes("parity-evidence.test.ts"));
     expect(focused).toBeDefined();
     const expectedFiles = [
@@ -207,16 +205,19 @@ describe("P1 machine evidence summary", () => {
     ];
     for (const file of expectedFiles) expect(focused).toContain(`tests/${file}`);
     expect(focused).not.toContain("<");
+    const desktop = summary.commands.find((entry) => entry.includes("vitest run --config vitest.config.ts --maxWorkers=2 --exclude"));
+    expect(desktop).toContain("--exclude tests/p1-evidence-summary.test.ts");
+    expect(summary.commands).toContain("pnpm --filter cairn-desktop exec vitest run tests/p1-evidence-summary.test.ts --config vitest.config.ts --maxWorkers=1");
+    expect(summary.verification.desktop.scope).toContain("self-referential");
   });
 
   it("keeps all probes on the same fresh renderer generation and records failures honestly", () => {
     expect(summary.probes.length).toBe(4);
     expect(summary.probes.every((probe) => probe.rendererDigest === summary.rendererDigest && probe.buildFresh === true)).toBe(true);
-    // 2026-11-29 整合：failures = checks.json 的 19 条密封语料预期红（重封后清零），如实登记。
     expect(summary.failures.length).toBe(checks.counts.failed);
-    expect(summary.failures.length).toBeGreaterThan(0);
+    expect(summary.failures).toEqual([]);
     expect(summary.skips).toEqual([]);
-    expect(summary.verification.desktop.failed).toBeGreaterThan(0);
+    expect(summary.verification.desktop.failed).toBe(0);
     expect(summary.verification.core.status).toBe("pass");
     expect(summary.verification.core.failed).toBe(0);
   });

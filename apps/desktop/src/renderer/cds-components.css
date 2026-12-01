@@ -154,12 +154,16 @@ body[data-dsh-claude-style] .side-skeleton[data-cds="SkeletonGroup"] .side-skele
 body[data-dsh-claude-style] .queue-strip[data-cds="ChatComposerQueuedMessages"] {
   margin-bottom: var(--gap-xs);
 }
+body[data-dsh-claude-style] [data-cds="ChatComposerNotices"] {
+  margin-bottom: var(--gap-xs);
+}
 
 /* ── Card / CardLink：首页项目卡组与启动动作 ───────────────────────────
  * 官方 Card 规则只下发 fill/body 的 surface 与按压几何；Cairn 在启动区提供
  * 同构 DOM，让项目行、环境行和两条动作真实命中整卡链接契约。 */
 body[data-dsh-claude-style] .project-launcher [data-cds="Card"] > .cds-card-fill {
-  background-color: var(--surface-1);
+  /* 官方首页卡填充 = 页面作用域画布同值（7.37095.0 实测，第 1344 页）。 */
+  background-color: hsl(var(--shell-card));
 }
 body[data-dsh-claude-style] .project-launcher [data-cds="CardLink"] {
   -webkit-tap-highlight-color: transparent;

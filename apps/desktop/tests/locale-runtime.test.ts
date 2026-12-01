@@ -129,8 +129,7 @@ const P1_SIDEBAR_GROUPS = [
 /** Task 6 expands the original P1 promise to every leaf reachable from the sidebar shell. */
 const P1_ENGLISH_KEYS = [
   ...P1_CORE_KEYS,
-  ...P1_SIDEBAR_GROUPS.flatMap((group) =>
-    Object.keys(valueAt(STR_ZH, [group]) as Record<string, unknown>).map((key) => [group, key] as const)),
+  ...P1_SIDEBAR_GROUPS.flatMap((group) => leafPaths(valueAt(STR_ZH, [group]), [group])),
   ["team", "title"],
   ["team", "loading"],
   ["team", "emptyValue"],
@@ -140,6 +139,13 @@ const P1_ENGLISH_KEYS = [
 
 function valueAt(catalog: unknown, path: readonly string[]): unknown {
   return path.reduce<unknown>((value, key) => (value as Record<string, unknown>)[key], catalog);
+}
+
+function leafPaths(value: unknown, prefix: readonly string[] = []): readonly (readonly string[])[] {
+  if (typeof value === "string") return [prefix];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.entries(value as Record<string, unknown>)
+    .flatMap(([key, child]) => leafPaths(child, [...prefix, key]));
 }
 
 class FakeBroadcastChannel {
@@ -202,7 +208,7 @@ describe("locale runtime", () => {
   });
 
   it("has a non-empty Chinese and English value for every P1 key", () => {
-    expect(P1_ENGLISH_KEYS).toHaveLength(429);
+    expect(P1_ENGLISH_KEYS.length).toBeGreaterThan(429);
     const zh = getStrings("zh-CN");
     const en = getStrings("en-US");
     for (const path of P1_ENGLISH_KEYS) {
@@ -214,11 +220,11 @@ describe("locale runtime", () => {
 
   it("has an explicit English override for every sidebar catalog leaf", () => {
     for (const group of P1_SIDEBAR_GROUPS) {
-      const leaves = Object.keys(valueAt(STR_ZH, [group]) as Record<string, unknown>);
+      const leaves = leafPaths(valueAt(STR_ZH, [group]), [group]);
       expect(leaves.length, group).toBeGreaterThan(0);
-      for (const key of leaves) {
-        expect(valueAt(STR_EN, [group, key]), `en-US ${group}.${key}`).toEqual(expect.any(String));
-        expect(String(valueAt(STR_EN, [group, key])).trim(), `en-US ${group}.${key}`).not.toBe("");
+      for (const path of leaves) {
+        expect(valueAt(STR_EN, path), `en-US ${path.join(".")}`).toEqual(expect.any(String));
+        expect(String(valueAt(STR_EN, path)).trim(), `en-US ${path.join(".")}`).not.toBe("");
       }
     }
   });

@@ -15,6 +15,7 @@ import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 const COMPOSER = {
   mode: "default" as const,
   surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   running: false,
   activeId: "s1",
   providerInfo: null,

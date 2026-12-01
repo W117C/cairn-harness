@@ -13,6 +13,7 @@ import { readAppSurface } from "./helpers/app-surface";
 const base = {
   mode: "default" as const,
   surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,

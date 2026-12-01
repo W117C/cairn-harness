@@ -9,6 +9,7 @@
 //    不把「全文搜索」说成有的样子——所以词表单独一份，SECTIONS 形状不动
 //    （它的形状被壳导航与命令面板消费，加字段要连带改两处与它们的判据）。
 // ② 顺序保序：结果按 SECTIONS 原序返回，不让匹配度重排（用户对固定顺序有肌肉记忆）。
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { filterSectionRows, filterSections, SECTION_KEYWORDS, SECTION_ROWS, SECTIONS, SETTINGS_PAGE_ORDER } from "../src/renderer/components/settings-nav";
 
@@ -69,6 +70,12 @@ describe("filterSections（分区搜索）", () => {
 
   it("无命中返回空数组（调用方据此显示「没有匹配」而不是空导航）", () => {
     expect(filterSections("zzzz不存在的词")).toEqual([]);
+  });
+
+  it("语言切换会重算当前搜索词的分区与行级命中", () => {
+    const panel = readFileSync(new URL("../src/renderer/components/SettingsPanel.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("filterSections(navQuery), [navQuery, activeLocale]");
+    expect(panel).toContain("filterSectionRows(navQuery), [navQuery, activeLocale]");
   });
 
   it("结果顺序恒等于 SECTIONS 原序（不按匹配度重排）", () => {

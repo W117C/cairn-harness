@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "d6b19badd7fce34a25ce76e862042e70d05377df13d87ccb3356ad2376c70f96",
-  "generatedAt": "2026-11-29T07:11:43.967Z",
+  "rendererDigest": "06176b59207294239e4619ecb41a699247f0feaf2f42f632ac4f0a3d75495b89",
+  "generatedAt": "2026-11-30T11:43:46.441Z",
   "buildFresh": true,
-  "srcMtime": "2026-11-29T07:05:58.589Z",
-  "distMtime": "2026-11-29T07:07:42.176Z",
+  "srcMtime": "2026-11-30T11:36:04.606Z",
+  "distMtime": "2026-11-30T11:39:08.061Z",
   "light": {
     "theme": "light",
     "tokens": {
@@ -39,14 +39,14 @@
       "--chart-muted-hsl": "color(srgb 0.764706 0.760784 0.717647)"
     },
     "paint": {
-      "body": "color(srgb 0.988235 0.988235 0.984314)",
-      "sidebar": "color(srgb 0.976471 0.976471 0.968628)",
+      "body": "rgb(255, 255, 255)",
+      "sidebar": "rgb(250, 250, 250)",
       "composerCard": "rgb(255, 255, 255)",
       "codeBlock": null
     },
     "probe": {
       "bodyColor": "rgb(11, 11, 11)",
-      "bodyBg": "color(srgb 0.988235 0.988235 0.984314)"
+      "bodyBg": "rgb(255, 255, 255)"
     },
     "geometry": {
       "userBubble": {
@@ -143,7 +143,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.988235 0.988235 0.984314)",
+        "backgroundColor": "rgb(255, 255, 255)",
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
@@ -204,14 +204,14 @@
       "--chart-muted-hsl": "color(srgb 0.372549 0.368627 0.352941)"
     },
     "paint": {
-      "body": "rgb(27, 27, 27)",
-      "sidebar": "color(srgb 0.0431373 0.0431373 0.0431373)",
+      "body": "rgb(25, 25, 25)",
+      "sidebar": "rgb(29, 29, 29)",
       "composerCard": "rgb(48, 48, 46)",
       "codeBlock": null
     },
     "probe": {
       "bodyColor": "rgb(240, 239, 236)",
-      "bodyBg": "rgb(27, 27, 27)"
+      "bodyBg": "rgb(25, 25, 25)"
     },
     "geometry": {
       "userBubble": {
@@ -308,7 +308,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "rgb(27, 27, 27)",
+        "backgroundColor": "rgb(25, 25, 25)",
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",

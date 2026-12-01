@@ -45822,3 +45822,28 @@ docs-check 绿；typecheck 0。
 2. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
 
 凭证 @4381feb1（tool）
+
+## 2026-11-29 · 第 1345 页：P1 表面作用域清零＋P2 post-send/Notices 收口＋证据链重签
+
+### 一、实现面
+
+- 主页/会话壳画布、侧栏、卡填充改由 `--shell-*` 页面作用域令牌承载：亮 `#ffffff/#fafafa/#ffffff`，暗 `#191919/#1d1d1d/#191919`；adapter 只做映射，不复制官方字面量。
+- post-send suggestions 以纯投影判定「非运行中＋最后一条 assistant 已完成」，最多四条；点击走既有 injectText，只回填聚焦、不自动发送。中英文案分语言目录注册。
+- ComposerNotices 官方边界补齐，空值不挂壳；组件账 ported 12→13。
+- 修复环境/文件夹/工作树按钮复用圆形附件钮导致中文标签竖排、主区溢出 6px 并触发暗色滚动条占位的问题；带标签钮改单行省略，圆形添加钮不变。smoke 新增主区无滚动条占位横账。
+
+### 二、证据与门禁
+
+- P1 真机矩阵 **226/226 PASS、24 张捕获、0 renderer error**；四探针同代重签（rendererDigest `968c46ef…`，buildFresh=true）。
+- 四张 7.37095.0 官方面重跑 diff/classification：**4 面、950 项、0 unexplained**。旧 6.28899.6 privacy mask 会盖住新版导航行，已停用；22 面新参考本身已封存，当前掩码只保留原生控件、动态 fixture 与品牌标记。
+- focused **18 文件 / 302 条**全绿；桌面回归 **461 文件 / 3150 条通过 / 2 条既有跳过**，summary 判卷另跑 **1 文件 / 8 条**全绿（合计 462 文件 / 3158 通过 / 2 跳过）。summary 与桌面日志分开生产，避免自指循环。
+- 核心 `pnpm test:capped` **731 文件 / 8662 条全绿（maxWorkers=2）**。首跑 sidechat 取消竞态单红，单文件 24 条重跑全绿，capped 全套重跑仍全绿。
+- typecheck、desktop-boundary、renderer-layer（286 文件）、docs-check、evidence-typecheck、`git diff --check` 全绿。
+- 本页为未提交工作树证据，基线 `97b1195b`；未做 HEAD 认证、提交、推送、合并或发布。
+
+### 三、剩余队列
+
+1. P2 Task 7：Queue 官方 dock 嵌套归位，补齐 P2 全矩阵 smoke/accounting/classification。
+2. P3 Settings/Customize；长任务控制面；P4 真实 CLI Import；P5 全表面与 HEAD 认证。
+
+凭证 工作树 @97b1195b（未提交）

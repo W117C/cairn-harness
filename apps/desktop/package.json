@@ -23,9 +23,11 @@
     "parity:seal": "electron scripts/parity/seal-reference.cjs",
     "parity:reference": "node scripts/parity/check-evidence.mjs",
     "parity:check": "node scripts/parity/check-evidence.mjs",
-    "parity:self-check": "pnpm parity:reference && pnpm parity:diff outputs/claude-parity-reference-2026-11-24/screenshots/home-en-dark.png outputs/claude-parity-reference-2026-11-24/screenshots/home-en-dark.png /tmp/cairn-parity-self-diff",
+    "parity:self-check": "pnpm parity:reference && pnpm parity:diff outputs/claude-parity-reference-2026-11-29/screenshots/home-en-dark.png outputs/claude-parity-reference-2026-11-29/screenshots/home-en-dark.png /tmp/cairn-parity-self-diff",
     "parity:diff": "electron scripts/parity/compare-screenshots.cjs",
     "parity:p1": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p1-smoke.cjs",
+    "parity:p2": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p2-smoke.cjs",
+    "parity:p2:verify": "node scripts/parity/verify-p2-evidence.cjs",
     "hardening-smoke": "electron scripts/hardening-smoke.cjs"
   },
   "dependencies": {

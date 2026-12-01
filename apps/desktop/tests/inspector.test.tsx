@@ -170,13 +170,13 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
 });
 
 describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销）", () => {
-  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 360/320/420 + 初始收起", () => {
+  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 240/320/420 + 初始收起", () => {
     expect(appSrc).toContain("panelRef={inspectorRef}");
     expect(appSrc).toContain("collapsible");
     expect(appSrc).toContain("collapsedSize={0}");
-    // 2026-10-18：宽度可持久化，默认值来自 inspectorDefault（读到 320–420 则用它，否则 360）。
+    // 2026-11-29：官方 Context 默认 240px；保留 Cairn 的 420px 拖拽上限。
     expect(appSrc).toContain("defaultSize={inspectorDefault}");
-    expect(appSrc).toContain("minSize={320}");
+    expect(appSrc).toContain("minSize={240}");
     expect(appSrc).toContain("maxSize={420}");
     expect(appSrc).toContain("inspectorRef.current?.collapse()");
     expect(appSrc).toContain("<Inspector");
@@ -212,7 +212,7 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
 
   it("窄窗开检查器先让侧栏避让；侧栏收起后主区铺满整行", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    expect(appSrc).toContain("const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744");
+    expect(appSrc).toContain("const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 664");
     expect(appSrc).toContain("mainGroupRef.current.getBoundingClientRect().width");
     expect(appSrc).toContain("setSidebarCollapsed(true)");
     // 2026-10-20：expand 改到侧栏 240ms 收起过渡之后（旧两个 rAF 会抢跑被夹回 0，真机

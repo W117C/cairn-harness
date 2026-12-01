@@ -100,9 +100,9 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
     expect(map.sourceSha256).toBe(manifest.source.sha256);
   });
 
-  it("三档状态都在，且总数 60（ported 12 / 无对应 46 / 无组件 CSS 2）", () => {
+  it("三档状态都在，且总数 60（ported 13 / 无对应 45 / 无组件 CSS 2）", () => {
     for (const component of map.components) expect(statuses.has(component.status)).toBe(true);
-    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 46, "no-component-css": 2 });
+    expect(map.totals).toEqual({ ported: 13, "no-cairn-counterpart": 45, "no-component-css": 2 });
   });
 
   it("每条都写了原因（不是空话：至少 20 字）", () => {
@@ -113,7 +113,7 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
 
   it("ported 的 cairn 选择器必须真的出现在组件层（防止账上移植、代码没落）", () => {
     const ported = map.components.filter((c) => c.status === "ported");
-    expect(ported).toHaveLength(12);
+    expect(ported).toHaveLength(13);
     for (const component of ported) {
       expect(component.cairn, component.name).toBeTruthy();
       if (component.name === "Toolbar") {

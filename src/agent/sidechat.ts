@@ -415,7 +415,7 @@ export async function buildSidechatContext(opts: {
   // 从前这里是空 catch ⇒ 一次异常把整段记忆变成无痕丢失，旁路模型读到的"没有记忆"与"这个工作区没写过记忆"同形。
   // M7：旁路问句也做 RECALL 词面检索（取料与 @ 引用同一条用户消息）。
   const mem = await buildMemoryInjectionSafe({ workspace: opts.workspace, queryText: lastUserText });
-  const memory = { project: mem.injection.project, global: mem.injection.global };
+  const memory = { project: mem.injection.project, global: mem.injection.global, recallBlock: mem.injection.recallBlock };
   // @ 引用（取最近一条 user_message）
   const refs =
     lastUser && lastUser.type === "user_message"
@@ -440,6 +440,7 @@ export async function buildSidechatContext(opts: {
   const messages: GlmMessage[] = [{ role: "system", content: SIDECHAT_SYSTEM }];
   if (memory.project) messages.push({ role: "system", content: memory.project });
   if (memory.global) messages.push({ role: "system", content: memory.global });
+  if (memory.recallBlock) messages.push({ role: "system", content: memory.recallBlock });
   // 一段都没有但有那句说明 ⇒ 出声一次（与主会话那一支同形，措辞只有一份）。
   if (mem.unavailable) messages.push({ role: "system", content: mem.unavailable });
   if (mainProjection.text !== "") {
@@ -466,7 +467,7 @@ export async function buildSidechatContext(opts: {
     messages,
     mainProjection,
     atRefs: refs,
-    memoryChars: (memory.project?.length ?? 0) + (memory.global?.length ?? 0),
+    memoryChars: (memory.project?.length ?? 0) + (memory.global?.length ?? 0) + (memory.recallBlock?.length ?? 0),
     historyCount: history.length,
   };
 }
@@ -549,7 +550,7 @@ export async function runSidechatTurn(opts: SidechatTurnOptions): Promise<AgentE
     let reserveChars = 0;
     try {
       const mem = await buildMemoryInjectionSafe({ workspace: opts.workspace, queryText: opts.message });
-      reserveChars += (mem.injection.project ?? "").length + (mem.injection.global ?? "").length;
+      reserveChars += (mem.injection.project ?? "").length + (mem.injection.global ?? "").length + (mem.injection.recallBlock ?? "").length;
     } catch { /* 记忆不可用 = 不注入，不占预算 */ }
     try {
       const mainEvents = await replayIncremental(opts.mainLogPath);

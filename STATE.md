@@ -1,16 +1,17 @@
 # Cairn / DSH —— 现态
 
-rev: 4381feb1
+rev: 97b1195b
 
-核对日期 2026-11-29（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**（a5874c3a 抢救固化→merge→快照 512f14ab→红尾清零收尾提交）。CDS 基线钉现源 7.37095.0（6.28899.6 密封缓存已失，reference-css.json 留作历史封存）。桌面 460 文件 / 3142 条全绿（2 skip＝丢失工件 skipIf 守护）；核心 731 文件 / 8662 条全绿；四探针全绿重签；boundary/layer/docs-check 绿。
+核对日期 2026-11-30（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**。CDS 基线钉现源 7.37095.0；6.28899.6 密封 PNG 语料已失，manifest、mask、几何与哈希留作历史封存。当前证据均覆盖工作树，不冒充提交或 HEAD 认证。
 
 ## 当前工作
 
 ### Claude Desktop 1:1 复刻（ADR 0019）
 
-- P1 完成：双语 locale 运行时、SessionHeader（52px 实色，TitleBar/壁纸/玻璃退役）、侧栏四行＋Mode 控制、会话级 Claude/Code surface mode（sidecar 持久化）、NewSessionHome 两卡首屏。
-- P2 半程：官方 ComposerDock/Editor/Chin、Context 三分区窗格、conversation 官方面（TurnStatus/MessageActions/AskUserQuestion）已入库；**环境行/worktree 行已接线点亮**（composer-actions 纯函数路由＋浮层互斥槽两层扩充，eb018047）；Task 6/7 余面（ComposerNotices/Queue/WorkspaceControls 官方件、post-send suggestions）待做。
-- 唯一在册红面＝**主页表面作用域 1:1 残留差**：官方按页面作用域表面（首页亮 body #ffffff/侧栏 #fafafa/卡 #ffffff；暗 #191919/#1d1d1d/#191919），我们全局 adapter 映射与其有差——smoke 19 条判定已钉官方真值，实现面（主页/会话表面阶按官方作用域落令牌）为下一批。7.37095.0 参考语料已重封（22 面，outputs/claude-parity-reference-2026-11-29/），6.28899.6 旧语料的缺口就此闭合。
+- P1 完成：双语 locale 运行时、SessionHeader（52px 实色，TitleBar/壁纸/玻璃退役）、会话级 Claude/Code surface mode（sidecar 持久化）、NewSessionHome 两卡首屏。侧栏已收敛为新会话、搜索、会话列表与账户；Claude/Code 不再是常驻外观开关，而是 Composer「开发工具」里的上下文权限模式。证据见 `apps/desktop/outputs/claude-parity-p1-2026-11-25/summary.json`。
+- P2 实现完成：官方 ComposerDock/Editor/Chin、Context 三分区窗格、conversation 官方面、环境行/worktree 行、post-send suggestions、ComposerNotices、Queue 官方 dock 嵌套均已接线；审批标题与工具描述随 runtime locale 切换。Composer 底栏统一为附件、开发工具、模型、用量、发送；环境、文件夹、worktree、权限收进开发工具弹层，顶栏 Terminal/File/Browser/Changes 收进单一工作台工具菜单。
+- P2 Task 7 证据已改为官方几何清单驱动：Composer 接缝、240px Context 与 header/sidebar 几何由 `apps/desktop/outputs/claude-parity-reference-2026-11-29/official-geometry.json` 钉住；几何匹配与像素签收是两道独立门，几何通过不再自动把任意像素差记为 `fixed`。部分调试运行写独立目录，不再覆盖正式证据。
+- **P2 Task 7 视觉签收仍未闭合**：当前官方 add/model/permissions 截图是新会话首页态，不是会话态；queue/notice/approval/post-send/Effort/Usage/narrow-window/Context 等运行时态仍缺官方像素参考。缺失清单与未验证项见 `apps/desktop/outputs/claude-parity-p2-2026-11-27/summary.json`，不得用候选自测几何替代官方证据。
 
 ### bot ＋ 通道（v81 已提交；团队/IM 接线已收编）
 
@@ -19,6 +20,7 @@ rev: 4381feb1
 
 ## 未决（业主）
 
+- P2 Task 7：补齐或明确接受缺失的官方会话菜单与运行时态参考；在此之前只认实现与语义/几何证据，不认全量像素一比一。
 - 微信扫码全流程真机目验；内测许可与第三方素材外部分发权限发版前确认；ADR 0016 重复 id metadata 归属裁决（第 1241 页）。
 
 ## 代码入口
@@ -28,6 +30,5 @@ rev: 4381feb1
 
 ## 下一步
 
-1. P2 环境行接线（composer-actions 纯函数＋overlay 层扩充＋Chin 三槽＋WorkbenchView 接线）。
-2. 重封 7.37095.0 参考语料（parity:seal），恢复 smoke 像素/几何横账、P2 accounting 与 summary 分类账。
-3. P3 设置窗口；长任务控制面实现；HEAD 认证补做。
+1. 关闭 P2 Task 7 官方参考缺口：会话态 Add/Model/Permissions 与全局状态矩阵；缺口未闭合前不宣称全量像素签收。
+2. P3 设置窗口；长任务控制面实现；P4 CLI Import；P5 HEAD 认证补做。

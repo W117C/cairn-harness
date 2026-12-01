@@ -19,6 +19,8 @@ export interface AccountMenuProps {
   onOpenUpdateSettings?: () => void;
   onOpenUsage?: () => void;
   onOpenAbout?: () => void;
+  onOpenAutomation?: () => void;
+  onOpenNewProject?: () => void;
   /** 当前主题（外观子菜单打勾用）。缺省 system 只影响打勾显示，不影响主题本身。 */
   theme?: ThemePref;
   onThemeChange?: (theme: ThemePref) => void;
@@ -101,6 +103,16 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
           <DropdownMenu.Item className="menu-item" onSelect={() => { (props.onOpenUsage ?? props.onOpenSettings)(); }}>
             <span>{STR.footer.usage}</span>
           </DropdownMenu.Item>
+          {props.onOpenAutomation !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={() => { props.onOpenAutomation?.(); }}>
+              <span>{STR.sidebar.rowRoutines}</span>
+            </DropdownMenu.Item>
+          )}
+          {props.onOpenNewProject !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={() => { props.onOpenNewProject?.(); }}>
+              <span>{STR.addProject.title}</span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className="menu-sep" />
           <DropdownMenu.Item
             className="menu-item"
