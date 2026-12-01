@@ -48,7 +48,7 @@ export function withCustomProviders<T>(
   fn: () => T,
 ): T {
   const credentials = new Map(list.map((provider) => [
-    provider.id, { envName: provider.apiKeyEnv, key: keyFor(provider) },
+    provider.id, { envName: provider.keyEnvName, key: keyFor(provider) },
   ]));
   return runCustomProviders.run(list, () => withCustomProviderEnv(credentials, fn));
 }
@@ -58,7 +58,7 @@ export function withCustomProviders<T>(
  *  调用方不可能只装一半 —— 那正是本仓「能力发货、入口不通」的历史形状。 */
 export function installCustomProviders(list: readonly DerivedCustomProvider[]): void {
   customProviders = list;
-  installCustomEnvKeys(Object.fromEntries(list.map((p) => [p.id, p.apiKeyEnv])));
+  installCustomEnvKeys(Object.fromEntries(list.map((p) => [p.id, p.keyEnvName])));
 }
 
 export function installedCustomProviders(): readonly DerivedCustomProvider[] {

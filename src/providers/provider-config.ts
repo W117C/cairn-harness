@@ -447,7 +447,8 @@ export interface DerivedCustomProvider {
   label: string;
   protocol: DiscoveryProtocol;
   baseURL: string;
-  apiKeyEnv: string;
+  /** 环境变量名（外部 providers.json 的字段仍叫 apiKeyEnv；内部类型刻意不把它叫 key）。 */
+  keyEnvName: string;
   allowLocalEndpoint: boolean;
   /** 可直接并进档位表的行（id 全局唯一）。 */
   specs: readonly ModelSpec[];
@@ -532,7 +533,7 @@ export function deriveCustomProviders(file: CustomProvidersFile, opts: DeriveOpt
       label: p.label ?? p.id,
       protocol: p.protocol,
       baseURL: p.baseURL,
-      apiKeyEnv: p.apiKeyEnv,
+      keyEnvName: p.apiKeyEnv,
       allowLocalEndpoint: p.allowLocalEndpoint === true,
       specs,
       prices,
