@@ -152,7 +152,7 @@ describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => 
       const inj = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定", tokenBudget: 120 });
       expect(inj.recall).toEqual([]);
       // 段首孤儿摘录一并清掉：RECALL 段要么整段在，要么整段没（不许留无主正文）。
-      expect(inj.project === null || !inj.project.includes("[RECALL")).toBe(true);
+      expect(inj.recallBlock).toBeNull();
       await flushRecallHits();
       expect(await readStats(f.memDir)).toEqual({}); // 无账：被淘汰的命中不落盘
     } finally {
@@ -173,7 +173,7 @@ describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => 
       await writeFile(indexPath, (await readFile(indexPath, "utf8")) + "- ../escape · project · 2026-10-25T00:00:00.000Z · 部署超时阈值与告警策略\n", "utf8");
       const inj = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定" });
       expect(inj.project).not.toBeNull();
-      expect(inj.project).toContain("[RECALL");
+      expect(inj.recallBlock).toContain("[RECALL");
       expect(inj.recall).toEqual(["deploy-ok"]); // 坏那条按「无正文不注」跳过，不牵连整段
     } finally {
       await f.cleanup();

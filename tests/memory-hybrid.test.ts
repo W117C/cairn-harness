@@ -171,7 +171,7 @@ describe("hybrid memory injection", () => {
 
       expect(result.retrieval).toEqual({ mode: "hybrid" });
       expect(result.recall).toContain("prod-runbook");
-      expect(result.project).toContain("[RECALL");
+      expect(result.recallBlock).toContain("[RECALL");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -211,7 +211,7 @@ describe("hybrid memory injection", () => {
       expect(result.recall).toEqual(["deploy-timeout"]);
       expect(result.retrieval.mode).toBe("hybrid-fallback");
       expect(result.retrieval.reason).toBe(failure);
-      expect(result.project).toContain("hybrid-fallback");
+      expect(result.recallBlock).toContain("hybrid-fallback");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

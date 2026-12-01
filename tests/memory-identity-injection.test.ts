@@ -332,7 +332,7 @@ describe("identity-bound memory injection", () => {
       });
 
       expect(out.recall).toEqual(["member-topic"]);
-      expect(out.project).toContain("MEMBER_BODY");
+      expect(out.recallBlock).toContain("MEMBER_BODY");
       expect(memberStatsReadLocks.length).toBeGreaterThan(0);
       expect(memberIndexReadLocks.length).toBeGreaterThan(0);
       expect(memberBodyReadLocks.length).toBeGreaterThan(0);
