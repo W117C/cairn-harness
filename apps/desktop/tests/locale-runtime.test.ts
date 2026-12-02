@@ -277,7 +277,7 @@ describe("locale runtime", () => {
     function Probe(): React.JSX.Element {
       return createElement("span", null, `${useLocale()}:${useStrings().home.title}`);
     }
-    expect(renderToStaticMarkup(createElement(Probe))).toContain("zh-CN:新会话");
+    expect(renderToStaticMarkup(createElement(Probe))).toContain("zh-CN:新任务");
   });
 
   it("persists exactly the locale patch before updating the runtime", async () => {

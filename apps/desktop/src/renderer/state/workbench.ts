@@ -159,6 +159,7 @@ export function useWorkbenchModel() {
   // 输入与草稿簇（Phase 2 · 批 2.3）：填入信号 / 草稿搬家 / 附件注入 / 元素选择 / 菜单信号。
   const {
     injectedText, injectedTextSeq, injectText, setInjectedText, setInjectedTextSeq,
+    injectedToken, injectToken,
     draftRemap, draftRemapSeq, setDraftRemap,
     draftRestore, draftRestoreSeq, setDraftRestore,
     draftIds, noteDraft,
@@ -424,6 +425,24 @@ export function useWorkbenchModel() {
     );
   }, []);
   useEffect(() => { if (showEmpty) refreshChipRecent(); }, [showEmpty, activeWorkspace, projects, refreshChipRecent]);
+  // 「最近环境」清单（2026-12-01 规范：环境下拉最上面一组）。
+  // 与 chipRecent 分开：chipRecent 是**首页弹层**用的（只在 showEmpty 时拉，带已移除项）；
+  // 这一份给 composer 的环境下拉用 —— 会话页也要能选环境，不能只在首页有「最近」。
+  // 只留**仍已登记**的项目（已移除的不给选），上限 8。
+  const [recentEnvironmentProjects, setRecentEnvironmentProjects] = useState<readonly ProjectRecord[]>([]);
+  const recentEnvSeq = useRef(0);
+  const refreshRecentEnvironments = useCallback((): void => {
+    const seq = ++recentEnvSeq.current;
+    void window.agent.listProjects({ recentFirst: true }).then(
+      (all) => {
+        if (seq !== recentEnvSeq.current) return;
+        const known = new Set(projects.map((project) => project.path));
+        setRecentEnvironmentProjects(all.filter((project) => known.has(project.path)).slice(0, 8));
+      },
+      () => { if (seq === recentEnvSeq.current) setRecentEnvironmentProjects([]); },
+    );
+  }, [projects]);
+  useEffect(() => { refreshRecentEnvironments(); }, [refreshRecentEnvironments]);
   const openChipPopover = useCallback((): void => {
     if (chipOpen) { setChipOpen(false); return; }
     setChipOpen(true);
@@ -1105,6 +1124,9 @@ export function useWorkbenchModel() {
     noteDraft,
     injectedText,
     injectedTextSeq,
+    injectedToken,
+    injectToken,
+    recentEnvironmentProjects,
     draftRemap,
     draftRestore,
     sendWithGoal,

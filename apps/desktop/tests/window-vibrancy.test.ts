@@ -49,7 +49,9 @@ describe("P1 primary shell：壁纸与 vibrancy 惰性", () => {
     expect(readRendererFile("cds-components.css")).not.toContain('.session-header[data-cds="Toolbar"]::before');
   });
 
-  it("设置保存不刷新主壳壁纸，P3 状态模块保留但主路径不接线", () => {
+  // 2026-12-02：这条读**整个 app 面**（100+ 文件 + TS 解析），单跑 ~870ms。
+  // 全量并发时 8 个 worker 抢 CPU，默认 5s 超时会假红 —— 显式放宽到 20s。
+  it("设置保存不刷新主壳壁纸，P3 状态模块保留但主路径不接线", { timeout: 20_000 }, () => {
     const wallpaper = readRendererFile("state/wallpaper.ts");
     expect(wallpaper).toContain("export function wallpaperViewOf");
     expect(wallpaper).toContain("export function useWallpaperFailed");

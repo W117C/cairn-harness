@@ -67,7 +67,7 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(h).toContain('class="kx-list"');
     expect(h).toContain('<kbd class="kx-keys">⌘N</kbd>');
     // 2026-11-02：13 条精简版升级为与 ⌘/ 弹层同源的完整分组表（会话 13 / 窗格 10 / 视图 13）。
-    expect(h).toContain('class="kx-what">新会话（回到主页）');
+    expect(h).toContain('class="kx-what">新任务（回到主页）');
     expect((h.match(/class="kx-row"/g) ?? []).length).toBe(37);
     expect(h).toContain('class="ss-sec-title kx-group-title">会话');
     expect(h).toContain('class="ss-sec-title kx-group-title">窗格');
@@ -173,22 +173,24 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     expect(block(refinement, ".sp-page .sp-body")).not.toContain("max-width");
   });
 
-  it("分组靠间距与细线分层，正文不再包嵌套外卡片", () => {
+  it("小节标题 13px 弱化色 + 一张卡片 + 行间细分割线（2026-12-01 业主口径）", () => {
     const title = block(refinement, ".sp-page .ss-sec-head > .ss-sec-title");
     expect(title).toContain("font-family: inherit");
-    expect(title).toContain("font-size: var(--fs-body-md)");
+    expect(title).toContain("font-size: var(--fs-body-sm)");
     expect(title).toContain("font-weight: var(--fw-semibold)");
-    const card = block(refinement, ".sp-page .ss-card");
-    expect(card).toContain("border: 0");
-    expect(card).toContain("border-radius: 0");
-    expect(card).toContain("background: transparent");
-    // 分区之间的细线（靠 .ss-content 包裹才生效）
-    expect(block(refinement, ".sp-page .ss-content > .ss-sec + .ss-sec")).toContain("border-top: 1px solid var(--hairline)");
-    // 2026-11-01 真机（进化页）：分区头与内容之间要有一条细线——头不再浮在一片空白上
-    // （读作「标题 + 分隔线」，不是一个洞）。
+    expect(title).toContain("color: hsl(var(--cairn-text-muted))");
+    // 标题下面不再画横线（旧形制是「标题 + 分隔线」，现在是「标题 + 卡片」）。
     const head = block(refinement, ".sp-page .ss-sec-head");
-    expect(head).toContain("border-bottom: 1px solid var(--hairline)");
-    expect(head).toContain("padding: 0 0 10px");
+    expect(head).toContain("border-bottom: 0");
+    // 卡片：底色 + 圆角 14（--radius-pop 就是 14）+ 细边框。此前被剥成透明无框。
+    const card = block(refinement, ".sp-page .ss-card");
+    expect(card).toContain("border: 1px solid var(--hairline)");
+    expect(card).toContain("border-radius: var(--radius-pop)");
+    expect(card).toContain("background: hsl(var(--cairn-surface-card))");
+    // 行与行之间用细分割线（不是每行一张卡）。
+    expect(block(refinement, ".sp-page .ss-card > .cds-card-body > .ss-row + .ss-row")).toContain("border-top: 1px solid var(--hairline)");
+    // 分区之间仍靠间距分层。
+    expect(block(refinement, ".sp-page .ss-content > .ss-sec + .ss-sec")).toContain("border-top: 1px solid var(--hairline)");
   });
 
   it("表单标签稳定占一列，控件可收缩；窄内容列回落单列防止挤成碎字", () => {

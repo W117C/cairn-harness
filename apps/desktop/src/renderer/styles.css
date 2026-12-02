@@ -49,11 +49,15 @@ body {
   outline-offset: 2px;
   box-shadow:
     inset 0 0 0 1px hsl(var(--bg-100)),
-    0 0 0 1px hsl(var(--accent-control)),
-    0 0 6px 1px hsl(var(--focus-ring-glow) / var(--focus-ring-glow-alpha));
+    0 0 0 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)),
+    0 0 6px 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha));
   border-radius: var(--radius-xs);
   /* 焦点是**微反馈**（60ms 档）：环要「亮起来」而不是啪地出现；离开焦点时也一起淡出。
-     只过渡 box-shadow（不碰 outline／不碰布局）——outline 走占位色，不需要动。 */
+     只过渡 box-shadow（不碰 outline／不碰布局）——outline 走占位色，不需要动。
+     2026-12-01：暗色的实环与外发光改**中性色**（主文字色的低透明度描边），
+     不用强调色也不用官方控件蓝——业主裁「焦点环用中性色，不用强调色，也不能去掉」。
+     亮色不动：--cairn-focus-ring 在亮色下取官方控件蓝（cairn-theme.css 的亮色块），
+     两种主题共用同一个 token 名，切换时自动跟过去。 */
   transition: box-shadow var(--t-instant);
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -133,9 +137,41 @@ svg { display: block; }
    不收这一刀，把手的位移会被插值 140ms——肉眼可见地落后于光标，松手再补一段，
    读作「把手坏了/发飘」。收/开（⌘B）仍走上面的过渡，两者互不影响。 */
 body[data-resizing="sidebar"] .side-wrap { transition: none; }
+/* 会话工具带（2026-12-01 业主：筛选图标放某行右侧，不单独占一行）。
+   · 搜索展开时：输入框吃余量 + 筛选贴右端，同一行。
+   · 搜索收起时：整条不占高度（height:0），筛选浮到**列表首个分组标题行**的右端 ——
+     那里本来就有一行「文件夹图标 + 项目名 + 折叠箭头」，筛选是同一层的列表级操作。 */
+.side-toolbar {
+  display: flex; align-items: center; gap: var(--space-xs);
+  flex: none; padding: 0 var(--space-sm) 0 var(--space-md);
+}
+.side-toolbar:has(.side-search) { padding-top: 2px; padding-bottom: 2px; }
+.side-toolbar > .side-search { flex: 1 1 auto; min-width: 0; }
+.side-toolbar:not(:has(.side-search)) { height: 0; padding-top: 0; padding-bottom: 0; overflow: visible; }
 .side-list-tools {
   display: flex; align-items: center; gap: 2px; flex: none;
-  padding: 2px var(--space-sm) 2px var(--space-md);
+  margin-left: auto; padding: 0;
+}
+/* 收起态：整条不占高度（筛选按钮已搬到列表首个分组标题行里，见 Sidebar.tsx）。 */
+.side-toolbar:not(:has(.side-search)) { height: 0; min-height: 0; padding: 0; overflow: visible; }
+.side-toolbar:not(:has(.side-search)) .side-list-tools { display: none; }
+/* 筛选挂在首个分组标题行的右端（2026-12-01 业主：不单独占一行）。 */
+.side-filter-slot { display: inline-flex; align-items: center; flex: none; margin-left: auto; }
+/* ── 任务列表的「任务」小标题（2026-12-02 业主第 3 条）──────────────
+   筛选图标钉在它右端（筛选作用于整个列表，不属于某个工作区）。
+   小标题 13px 弱化色，与工作区标题、日期标题同一种形制。
+   第 4 条：导航区（.app-rail）与任务列表之间留 24px —— 落在这里，
+   因为 .sidenav 就是列表的起点。 */
+.sidenav-head {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 26px; padding: 0 var(--space-sm) 0 10px;
+  margin-bottom: 2px;
+}
+.sidenav-title {
+  flex: 1; min-width: 0;
+  color: hsl(var(--cairn-text-muted));
+  font-size: 13px; font-weight: var(--fw-regular);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sec-label { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); font-weight: var(--fw-medium); }
 
@@ -205,7 +241,10 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .side-notice .mini-btn { flex: none; }
 
 /* 会话列表 */
-.sidenav { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-xs) var(--space-xs) var(--space-sm); }
+/* 2026-12-02 业主第 4 条：导航区（.app-rail）与任务列表之间留 24px。
+   落在这里而不是 .app-rail 的 margin-bottom —— 列表是滚动容器，间距属于它自己的上内距，
+   滚动时「任务」小标题跟着列表走，不会在顶上留一条悬空的空白。 */
+.sidenav { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px var(--space-xs) var(--space-sm); }
 .side-empty { padding: var(--space-md); font-size: var(--fs-body-sm); color: hsl(var(--text-400)); text-align: center; }
 /* 首屏会话骨架（2026-10-18）：只表示「正在读」，不冒充内容；呼吸用既有 breathe 档，
    reduced-motion 块会把动画停掉（静态灰条仍是可读的占位）。 */
@@ -283,11 +322,14 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
   font-size: var(--fs-caption-xs);
   line-height: 1.5;
 }
-.group-head { display: flex; align-items: center; gap: 2px; width: 100%; margin-top: 16px; }
+/* 2026-12-01 业主：展开箭头要与「今天」行的箭头对齐到同一列。
+   「今天」行 .s-bucket 的右内边距是 8px（space-sm）⇒ head 用同一个值，
+   箭头才是同一个 x。箭头已移出 group-toggle（否则 flex:1 会把它挤到筛选前面）。 */
+.group-head { display: flex; align-items: center; gap: 2px; width: 100%; margin-top: 16px; padding-right: var(--space-sm); }
 .group:first-child .group-head { margin-top: 2px; }
 .group-toggle {
   display: flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0;
-  height: var(--h-row); padding: 0 var(--space-xs) 0 var(--space-sm);
+  height: var(--h-row); padding: 0 0 0 var(--space-sm);
   border-radius: var(--radius-xs); color: hsl(var(--text-300));
   font-size: var(--fs-caption-sm); font-weight: var(--fw-semibold); text-align: left;
 }
@@ -295,7 +337,14 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 /* #71：文件夹行不再参与选中态着色——选中态唯一（会话行强调条）。
    旧形态 data-active 时把 g-folder 提亮成 text-000，与选中行同场时读作「两处高亮」。 */
 .g-folder { flex: none; }
-.g-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+/* 2026-12-02 业主第 3 条：工作区标题与日期标题用**同一种小标题样式** ——
+   13px、弱化色、字重常规，不带文件夹图标（图标已从 DOM 移除）。
+   两者只有缩进不同：工作区在外层，日期缩进一级（.s-bucket 的 padding-left 更大）。 */
+.g-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  color: hsl(var(--cairn-text-muted));
+  font-size: 13px; font-weight: var(--fw-regular);
+}
 .g-chev { flex: none; transform: rotate(90deg); transition: transform var(--t-fast); color: hsl(var(--text-400)); }
 .group[data-collapsed="true"] .g-chev { transform: rotate(0deg); }
 .group-body {
@@ -406,6 +455,9 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .menu-dot { width: 6px; height: 6px; border-radius: 50%; background: hsl(var(--color-risk)); }
 .avatar:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); }
 .menu-note { padding: var(--space-xs) var(--space-sm); font-size: var(--fs-footnote); line-height: 1.5; color: hsl(var(--text-400)); white-space: normal; max-width: 260px; }
+/* 菜单分组标题（2026-12-01 规范：环境下拉分「最近环境 / 全部项目」两组）。
+   弱化色 + 12px（规范：分组标题 12px，字距 0.5px），只做定位，不抢条目的注意力。 */
+.menu-group-label { padding: var(--space-xs) var(--space-sm) 2px; font-size: var(--fs-caption-sm); letter-spacing: 0.5px; color: hsl(var(--text-400)); }
 .fl-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-md); }
 .fl-row[data-on="true"] { color: hsl(var(--text-000)); }
 
@@ -704,7 +756,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* 助手行 = 轨道的一节：标列放品牌标，正文挂在同一条左轨（--rail-gutter）上。
    顶距仍是 brief §二.1 的 24px（判卷钉住那个字面量）——这一轮把**所有**档统一到 24：
    行的顶距 24、过程带的顶距 24、过程带的底距 0 ⇒ 段与段之间恒为 24。 */
-.row.assistant { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; margin: 24px var(--cds-assistant-message-text-stop) 0 0; }
+/* 2026-12-02 业主《对话页》口径：品牌标悬挂到内容列**之外**，正文吃满整列。
+   原来是「20px 标列 + 1fr 正文 + 右侧 --stop 留白」，正文因此永远比输入卡窄 52+28。
+   改成单列 block，标用绝对定位挂到列左空白处（见 cairn-theme.css）。 */
+.row.assistant { display: block; margin: 24px 0 0 0; position: relative; }
 /* 2026-11-17（移植设计收敛 R5 C 档）：流式粒子只挂 caret 行——8 粒品牌色微粒 mote-rise
    （升起/横漂/淡出，负延时错峰 ⇒ 一挂载就是 mid-flight）；纯 CSS、只动 transform/opacity、
    will-change 提合成层；历史/等待态没有（判卷钉）。 */
@@ -744,7 +799,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .row.assistant .meta { grid-column: 2; justify-self: end; }
 .cursor { display: inline-block; width: 7px; height: 15px; margin-left: 2px; background: hsl(var(--accent-brand)); vertical-align: text-bottom; animation: breathe var(--t-breathe) infinite; }
 
-.row.error-row { display: flex; gap: 8px; align-items: flex-start; margin: 24px var(--cds-assistant-message-text-stop) 0 0; color: hsl(var(--color-danger-ink)); }
+/* 2026-12-02：对话内所有块与正文同一条左缘（右侧 stop 留白归零）。 */
+.row.error-row { display: flex; gap: 8px; align-items: flex-start; margin: 24px 0 0 0; color: hsl(var(--color-danger-ink)); }
 /* 错误正文降到正文色（2026-10-22 减法）：此前**整段**错误文案都是危险色，四行散文在阅读面里
    非常跳。失败的标记已经够三重了——左侧红三角、上方「N 次失败」红字摘要、旁边的危险色「重试」钮
    ⇒ 文案本身只是**内容**，不必再整段喊。 */
@@ -764,7 +820,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* ── 截断提示行（第 1328 页反方复核）──
    截断不是失败（error 的语义），是「没说完」：视觉权重低于错误行——无危险色、次级文字档，
    只用 Info 图标 + 一行说明。用户必须看见（不进过程折叠带），但不必被吓一跳。 */
-.row.notice-row { display: flex; gap: 8px; align-items: flex-start; margin: 16px var(--cds-assistant-message-text-stop) 0 0; }
+.row.notice-row { display: flex; gap: 8px; align-items: flex-start; margin: 16px 0 0 0; }
 .row.notice-row .notice-glyph { color: hsl(var(--text-400)); flex: 0 0 auto; display: inline-flex; padding-top: 2px; }
 .row.notice-row .t { color: hsl(var(--text-300)); font-size: var(--fs-body-sm); min-width: 0; flex: 1 1 auto; }
 .row.notice-row .meta { margin-left: auto; gap: var(--space-sm); color: hsl(var(--text-400)); }
@@ -774,7 +830,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    现形态 = **贴着内容的一行**：无底、悬停才起淡底；耗时紧跟摘要、不再右对齐；
    摘要走正文字体（整段 mono 才是「终端转储」观感的真正来源）。
    层级：摘要（读了什么）= 正文档 · 工具名（read_file）= 标签档 · 耗时 = 元数据档。 */
-.toolcluster { display: flex; flex-direction: column; gap: 1px; margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter); }
+/* 2026-12-02：工具行与正文共用同一条左缘（品牌标已悬挂到列外，旧轨 28px 不再需要）。 */
+.toolcluster { display: flex; flex-direction: column; gap: 1px; margin: var(--turn-gap) 0 0 0; }
 .row.tool { margin: 0; }
 .tool-head {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
@@ -824,7 +881,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* 左内距归零：思考带与过程带同轨（--rail-gutter），左缘不许各缩各的。
    右缘吃与助手正文同一条 fluid stop（2026-11-01 第 862 页）：长hand 写在简写之后，
    带 `data-running` 的那一路在 stream-process.css 里同步。 */
-.row.think { position: relative; margin: 2px 0; margin-right: var(--cds-assistant-message-text-stop); padding: 3px 5px 3px 0; border-radius: var(--radius-sm); cursor: pointer; }
+.row.think { position: relative; margin: 2px 0; padding: 3px 5px 3px 0; border-radius: var(--radius-sm); cursor: pointer; }
 .row.think:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .think-line { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); text-align: left; }
 .think-main { display: flex; align-items: center; gap: 6px; min-height: 22px; }
@@ -979,6 +1036,25 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   .find-input { width: 140px; }
 }
 
+/* ── 首页空状态：四块作为一组整体居中（2026-12-01 业主）─────────────
+   logo + 问候语（zone-stream 里）+ 输入框 + 快捷按钮（zone-composer 里）
+   **当成一个整体**放进视野中央。做法是让 .main 自己居中这两块，而不是各自定位：
+     · data-empty=true  → 两块 flex:none，.main 用 justify-content:center 收拢它们
+     · data-empty=false → 恢复 flex:1（对话流吃满）+ 输入区回底部
+   这样「任务开始后输入框回到底部」不需要额外代码 —— 它本来就是 .main 的末块。 */
+.main[data-empty="true"] { justify-content: center; }
+.main[data-empty="true"] > .zone-stream { flex: 0 0 auto; min-height: 0; }
+.main[data-empty="true"] > .zone-composer { flex: 0 0 auto; }
+/* 整组与上下缘至少留 48px：窗口很矮时不许贴着工具栏或窗口底。 */
+.main[data-empty="true"] > .zone-stream { padding-top: var(--space-xl); padding-bottom: var(--space-lg); }
+.main[data-empty="true"] > .zone-composer { padding-bottom: var(--space-xl); }
+/* 输入框限宽 680 + 圆角 20（规范 §6）。这两条只在空状态下生效 ——
+   任务开始后输入区回到常规底部形态（全宽、上方圆角，见 .composer-card）。 */
+.main[data-empty="true"] .zone-composer > * { width: min(680px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
+.main[data-empty="true"] .composer-card { border-radius: 20px; border-bottom: 1px solid var(--hairline-strong); }
+/* 空屏的流区不再吃满高度：它只承载 logo + 问候 + 错误条，内容高度由自己决定。 */
+.main[data-empty="true"] .zone-stream > div { display: flex; flex-direction: column; align-items: center; }
+
 /* 居中枢位：hero 贴 zone-stream 底（紧贴输入区上方），输入区下方留 .empty-tail 弹性空带，
    flex 比例 2.5:1 ⇒ 输入区落在视觉中心偏上（顶层空档 s、底带 2.5s）。 */
 .main[data-empty="true"] .empty {
@@ -1022,6 +1098,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .empty-chip:hover { border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
 .empty-chip .chip-sep { color: hsl(var(--text-400)); }
 .empty-chip .chip-caret { color: hsl(var(--text-400)); }
+/* 「全部项目」弹层的定位锚（2026-12-01 规范：弹层从首页卡片搬到了页面级）。
+   锚点贴着主区域底部居中，弹层向上开；JS 侧按上下可用空间决定是否翻到下方
+   （.chip-pop.down）。绝对定位不占布局，锚点自身零尺寸。 */
+.chip-pop-anchor { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; }
 .chip-pop { min-width: 300px; max-width: 380px; width: 300px; left: calc(50% - 150px); }
 /* 2026-10-24：弹层整体按 chip 上方实测空间封顶后，改纵向 flex——列表吃剩余高度并内滚，
    搜索框与页脚（添加项目 / 拖入提示）始终可见；此前三项固定高相加可顶出窗口上沿。 */
@@ -1515,12 +1595,21 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 /* 拖放高亮（§3.1）：文件悬在卡片上时 */
 .composer-card[data-dragging="true"] { border-color: hsl(var(--text-400)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+/* 2026-12-02 修真 bug：会话页窄主区（检查器打开 + 侧栏展开时主区可到 ~405px）
+   时，底行控件合计 610px 装不下，`nowrap` 把最左边的「+」和工具按钮挤出视口左边
+   （实测 add 按钮 left = -40，点不到）。
+   修法：允许换行（放不下就排第二行），并给控件一个可收缩的下限。
+   —— 换行比「横向滚动」好：滚动条会把「+」藏起来，用户不知道它存在。 */
 .row3 {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   justify-content: flex-end;
   min-width: 0; min-height: calc(40px * var(--size-scale));
   padding: 6px 14px 14px;
 }
+/* 模型/环境这类**带文字**的控件允许收缩，别把整行顶穿。
+   注意：只给 .labeled 这类有文字的，不要给全部 —— `min-width:0` 会把纯图标按钮
+   压成 0 宽（实测 folder/worktree 直接消失，点不到）。 */
+.row3 .composer-control > button.labeled { min-width: 0; max-width: 100%; }
 .spacer { flex: 1 1 0; min-width: 0; }
 .attach-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -1553,25 +1642,28 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 .usage-ring:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .usage-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.usage-ring .ur-track { fill: none; stroke: var(--alpha-2); stroke-width: 2.6; }
+/* 底环 = 边框色（2026-12-02 业主）：它是「容量上限」这个事实，不是数据。 */
+.usage-ring .ur-track { fill: none; stroke: var(--hairline); stroke-width: 2.6; }
 /* 弧头用平口（butt），不用圆头（2026-11-02 真机订正）：圆头在低水位时会退化成一颗
    独立的圆点——1% 时弧长只有周长的 1%（≈0.7px），剩下的全是线帽本身，于是环上凭空多出
    一颗橙色圆点，读起来像「这里有个未读/待办通知」，而它其实什么都不表示（真值就是 1%，
    环本来就该是空的）。平口 ⇒ 低水位是一条贴着 12 点起笔的细线（≈1% 真值），高水位是一段
    干净的弧；任何水位下环上都不会出现一颗无来由的圆点。 */
-.usage-ring .ur-bar { fill: none; stroke: hsl(var(--accent-brand)); stroke-width: 2.6; stroke-linecap: butt; transition: stroke-dashoffset var(--t-med); }
-.usage-ring .ur-num {
-  position: relative;
-  font-size: 9.5px; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1;
-  color: hsl(var(--text-400));
+/* 弧线 = 弱化文字色（2026-12-02 业主）：用量是读数，不是主行动作，所以不吃强调色。
+   旧值是 `--accent-brand` —— 它已被重定向成灰阶（gray-700 一档），弧线几乎看不见（这也是
+   「只剩一个空圆圈」的根因：不是没画，是画了但和底环同色）。
+   低于 70% 时整体淡化到 62%，但**不归零** —— 淡化的弧线仍能读出比例。 */
+.usage-ring .ur-bar {
+  fill: none;
+  stroke: hsl(var(--cairn-text-muted));
+  stroke-width: 2.6; stroke-linecap: butt;
+  transition: stroke-dashoffset var(--t-med), opacity var(--t-med);
+  opacity: 1;
 }
-/* 环心带单位（2026-11-02 真机订正）：光一个「1」不知道是百分比还是步数——要看懂必须悬停。
-   单位用小一号字（em，跟着数字一起缩）：「100%」三个数字 + 百分号 ≈ 19px，落在环的内径
-   （≈20.4px）里；数字与单位都走 tabular-nums，宽度不随数值跳动。 */
-.usage-ring .ur-unit { font-size: 0.68em; font-weight: var(--fw-medium); letter-spacing: -0.02em; }
-/* 三位数（只剩 100% 一种）缩一档字号：9.5px 的「100%」会顶到环的内壁（真机截图量到
-   百分号被环压住），缩到 7.5px 后整串 ≈ 19.2px，内径 ≈20.4px，两侧各留出一点余量。 */
-.usage-ring .ur-num[data-len="3"] { font-size: 7.5px; }
+.usage-ring[data-usage="low"] .ur-bar { opacity: .62; }
+/* 2026-12-02 业主：环心不再放数字 —— 9.5px（三位数时 7.5px）远低于 11px 可读线，
+   在 28px 的环里读不出来。百分比改由悬停提示承担（title 已含 pct + 余量 + 缓存）。
+   环本身仍是水位表：弧长 = 已用比例，低水位换色。原来的 .ur-num / .ur-unit 样式随之删除。 */
 .meter-detail { min-width: 280px; padding: var(--space-xs) 0; }
 /* 用量浮层的高度预算（2026-11-01 真机订正）：这是唯一没有高度上限的输入区浮层——面板比
    视口高时，底部那行「压缩历史…」直接被窗缘切掉，用户够不着。给一个上限 + 自身滚动，
@@ -1617,7 +1709,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .send-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--h-send); height: var(--h-send); border-radius: 50%;
-  background: hsl(var(--accent-brand)); color: hsl(var(--fg-on-accent));
+  /* 规范点名的强调色三处之一：发送按钮底色走 --cairn-accent（--clay），
+     不走 --accent-brand（那个已被重定向到中性档，服务选中/开关等状态标记）。 */
+  background: hsl(var(--cairn-accent)); color: hsl(var(--fg-on-accent));
   /* 过渡统一下方「三态」那条（含 opacity）——此处不再重复声明，重复即覆盖、覆盖即丢属性。 */
 }
 .send-btn:hover { opacity: 0.88; }
@@ -1635,7 +1729,15 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .send-btn { transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform var(--t-fast); }
 .send-btn:active { transform: scale(var(--press-btn)); }
 .queue-strip { animation: fade-in var(--t-fast); }
-.send-btn.queue { width: var(--h-send); height: var(--h-send); background: hsl(var(--bg-000)); border: 1px solid var(--hairline-strong); color: hsl(var(--text-400)); }
+/* 2026-12-01 业主：带文字提示，不再是一个认不出的圆点。胶囊形，高度仍对齐发送键。 */
+.send-btn.queue {
+  width: auto; min-width: var(--h-send); height: var(--h-send);
+  padding: 0 10px; gap: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: calc(var(--h-send) / 2);
+  background: hsl(var(--bg-000)); border: 1px solid var(--hairline-strong); color: hsl(var(--text-400));
+  font-size: var(--fs-caption-sm);
+}
 .send-btn.queue:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); opacity: 1; }
 
 .attach-strip { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-sm) var(--space-md) 0; }
@@ -1931,7 +2033,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .changes-card {
   border: 0.5px solid var(--hairline-strong); border-radius: var(--radius-lg);
   background: hsl(var(--bg-000));
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) var(--space-sm) var(--rail-gutter);
+  margin: var(--turn-gap) 0 var(--space-sm) 0;
   /* 悬停 diff 预览是卡外浮层，不能被卡的圆角裁剪；头部自己补上圆角。 */
   overflow: visible;
 }
@@ -1943,7 +2045,10 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   transition: background var(--t-instant);
 }
 .changes-head:hover { background: hsl(var(--bg-300)); }
-.changes-card[data-single="true"] .changes-head { border-radius: var(--radius-lg); }
+/* 2026-12-02 业主第 3 条：单文件卡没有下面的列表，头部就是整张卡 ——
+   此时头部的 border-bottom 会紧贴卡片自身的边框，形成「双线」。
+   圆角已经是四角全圆（说明它是唯一内容），底边线同理要去掉。 */
+.changes-card[data-single="true"] .changes-head { border-radius: var(--radius-lg); border-bottom: none; }
 .changes-head .sum { flex: 1; min-width: 0; color: hsl(var(--text-200)); font-weight: var(--fw-regular); font-size: var(--fs-body-sm); }
 .cf-ico {
   box-sizing: border-box; display: grid; place-items: center; flex: none;
@@ -2007,7 +2112,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .change-preview-note { padding: 10px; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
 @keyframes change-preview-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 .cf-add { color: hsl(var(--color-diff-add-ink)); }
-.cf-del { color: hsl(var(--color-wait)); }
+/* 2026-12-02 业主第 3 条：删除行必须用**删除语义的红色**，不是等待态蓝。
+   原值是 --color-wait（等待/挂起），那是状态色被误用到语义色上。 */
+.cf-del { color: hsl(var(--color-diff-del-ink)); }
 /* 「变更」= 投影不判定新建/修改的那一档，用中性色——它不是好消息也不是坏消息，是"没判定"。 */
 .cf-chg { color: hsl(var(--text-300)); }
 .cf-sep { color: hsl(var(--text-400)); }
@@ -2183,17 +2290,25 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .ss-title { margin: 0 0 var(--space-lg); font-size: 28px; font-weight: var(--fw-bold); letter-spacing: -0.01em; line-height: 1.2; color: hsl(var(--text-000)); }
 .ss-content { display: flex; flex-direction: column; gap: var(--space-lg); }
 .ss-sec { display: flex; flex-direction: column; gap: var(--space-sm); }
-.ss-sec-head { display: flex; align-items: baseline; gap: var(--space-sm); padding: 0 2px; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+/* 小节标题（2026-12-01 规范 §6 设置页）：13px + 弱化色，下面跟一张卡片。
+   原来是 11px（fs-caption-xs），规范要 13px；弱化色沿用 gray-300 那一档。 */
+.ss-sec-head { display: flex; align-items: baseline; gap: var(--space-sm); padding: 0 2px; font-size: var(--fs-body-sm); color: hsl(var(--cairn-text-muted)); }
 .ss-sec-title { margin: 0; font-size: inherit; line-height: inherit; font-weight: var(--fw-bold); letter-spacing: 0.02em; }
 .ss-sec-hint { color: hsl(var(--text-400)); }
 /* 分区头里放值时（当前通道），值用 mono 药丸、说明跟在后面：两者不是一句话。 */
 .ss-sec-hint .sp-tag { margin-right: 8px; }
 .ss-sec-hint::before { content: "·"; margin-right: 6px; }
 .ss-card {
+  position: relative;
   border: 1px solid var(--hairline); border-radius: var(--radius-pop);
   background: hsl(var(--bg-000));
   padding: 0; overflow: hidden;
 }
+/* 官方 Card 的两层结构（fill / body）：fill 铺满整卡画 fill 色，body 是内容层。
+   2026-12-01：首页卡片下架后，设置页的分组卡片改用官方 Card 契约
+   （规范 §6 设置页「再是一张卡片」）。 */
+.ss-card > .cds-card-fill { position: absolute; inset: 0; pointer-events: none; }
+.ss-card > .cds-card-body { position: relative; z-index: 1; }
 /* 2026-10-16（模型/通道页重做 · 追加问题 C）：标题列定 220px、控件列吃余量且**左对齐**
    （原 flex + 控件列右对齐 max 60% ⇒ 控件被挤到右半边、标签区虚胖）。 */
 .ss-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg); min-height: 56px; padding: 13px 20px; border-top: 1px solid var(--hairline); transition: background var(--t-instant); }
@@ -2693,6 +2808,10 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 
 /* ══ markdown（转录渲染）═══════════════════════════════════════════ */
+/* 2026-12-01 业主《对话页》口径：正文 16px / 行高 1.7。
+   此前是 `inherit`（跟着 .t 的 14px 走）。这里给显式值 ——
+   在 cairn-theme.css 里覆盖会跟一堆皮肤规则打特异性战争（实测压不动），
+   改源头才是「同一事实一个真相」。 */
 .md-body { font-size: inherit; line-height: inherit; }
 /* ── 逐词到达（2026-10-28 第 757 页建 · 2026-11-08 第 1043 页改）────────────
    刚到的词自己落一次墨（浅墨 → 正文色）⇒ 读起来是「字在到」，而不是「一段字啪地出现」。
@@ -2967,7 +3086,14 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 }
 .plugin-pane { height: 100%; min-height: 0; overflow-y: auto; padding: var(--space-sm); }
 .plugin-pane .ap-split.has-drawer { grid-template-columns: minmax(0, 1fr); }
-.pane-card { border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
+/* 2026-12-02 业主：「第 1 轮」卡要与上方的「已编辑」卡同宽对齐。
+   两者在不同容器里（.context-deliveries 有 16px 内距，.changes-pane 是裸 div），
+   所以这里补同样的 16px 左右外距 —— 只补横向，纵向由容器自己的间距管。 */
+.pane-card {
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg);
+  background: hsl(var(--bg-000)); overflow: hidden;
+  margin: 0 16px;
+}
 .wk-actions { display: flex; gap: var(--space-xs); padding-top: var(--space-xs); }
 .diff-patch { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 62vh; overflow: auto; margin: 0; padding: var(--space-sm) var(--space-md); font-family: var(--mono); font-size: var(--fs-caption-xs); line-height: 1.55; background: hsl(var(--bg-000)); }
 .diff-modal-head { padding: var(--space-sm) var(--space-md); font-weight: var(--fw-bold); border-bottom: 1px solid var(--hairline); }
@@ -3659,11 +3785,17 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .s-bucket {
   display: flex; align-items: center; gap: 5px; width: 100%;
   min-height: 28px;
-  padding: 6px 8px 2px; border-radius: var(--radius-xs);
-  font-size: var(--fs-caption-xs); font-weight: var(--fw-bold); color: hsl(var(--text-200));
+  /* 2026-12-02 业主第 3 条：日期标题 = 与工作区标题同一种小标题（13px / 弱化色 / 常规字重），
+     但缩进一级 —— 工作区在外层，日期在它里面，缩进是这两层关系的唯一视觉区别。 */
+  padding: 6px 8px 2px 20px; border-radius: var(--radius-xs);
+  font-size: 13px; font-weight: var(--fw-regular); color: hsl(var(--cairn-text-muted));
 }
+/* 2026-12-02 业主第 2 条：单工作区时日期标题与「任务」小标题左对齐。
+   缩进本身是「日期在工作区里面」这层关系的表达；工作区标题不出现时那层关系不存在，
+   20px 就成了没有来源的空白。对齐到 .sidenav-title 的 10px。 */
+.sidenav[data-single-workspace="true"] .s-bucket { padding-left: 10px; }
 .s-bucket:hover { color: hsl(var(--text-200)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
-.s-bucket-count { font-weight: var(--fw-regular); color: hsl(var(--text-200)); }
+.s-bucket-count { font-weight: var(--fw-regular); color: hsl(var(--cairn-text-muted)); }
 .s-bucket-chev { margin-left: auto; transition: transform var(--t-instant); }
 .s-bucket[aria-expanded="true"] .s-bucket-chev { transform: rotate(90deg); }
 
@@ -3878,31 +4010,75 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
   color: hsl(var(--text-000)); font-weight: var(--fw-medium);
 }
-/* New 主行/高亮块（官方 New 同形制）：常驻轻底的主行动作，不是选中态。 */
+/* 2026-12-02 业主第 1 条：新任务改成**描边按钮**，不再用填充底色 ——
+   这样整个侧栏里只有「当前选中的任务」是填充的，主行动作不再和选中态抢同一种视觉。
+   边框走主题令牌 --hairline-strong（与输入框底行三个胶囊同一条链）。 */
 .app-rail-item[data-row="new"] {
-  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  border: 1px solid var(--hairline-strong);
   color: hsl(var(--text-000)); font-weight: var(--fw-medium);
 }
-.app-rail-item[data-row="new"]:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
+.app-rail-item[data-row="new"]:hover {
+  border-color: hsl(from hsl(var(--text-000)) h s l / 26%);
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
 .app-rail-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+/* ── 「能力」分组（2026-12-02 业主第 2 条）──────────────────────────
+   技能 / 工作树 / 插件 / 记忆 收进一个可折叠分组，默认折叠、展开状态落盘记住。
+   分组标题 = 13px 弱化色（与「任务」小标题、工作区/日期标题同一种形制）。 */
+.rail-group { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.rail-group-label {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; height: 26px; padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: hsl(var(--cairn-text-muted));
+  font-size: 13px; font-weight: var(--fw-regular);
+  text-align: left;
+  transition: color var(--t-instant);
+}
+.rail-group-label > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-group-label:hover { color: hsl(var(--text-200)); }
+.rail-group-chev { flex: none; transition: transform var(--t-fast); }
+.rail-group[data-open="true"] .rail-group-chev { transform: rotate(90deg); }
 .app-rail-keys { color: inherit; opacity: .55; font-family: inherit; font-size: var(--fs-caption-2xs); font-weight: var(--fw-regular); }
 .app-rail-badge {
   position: absolute; top: 50%; transform: translateY(-50%); right: 8px; min-width: 14px; height: 14px; padding: 0 3px;
   border-radius: 7px; background: hsl(var(--accent-control)); color: hsl(var(--bg-000));
   font-size: 8px; font-weight: var(--fw-bold); line-height: 14px; text-align: center;
 }
-/* 账户入口钉在单栏底部（官方一致）：头像行贴列底，左侧对齐行族。 */
+/* 账户入口钉在单栏底部（官方一致）：整行贴列底。
+   2026-12-02 业主第 5 条：左下角是**一整行** —— 头像、名称、设置图标。
+   整行（.account-row）是账户菜单的触发器；设置图标是行尾的独立快捷入口。 */
 .app-rail-user {
   margin-top: auto; flex: none;
-  display: flex; align-items: center;
+  display: flex; align-items: center; gap: 2px;
   padding: 6px 8px;
 }
-.app-rail-user .avatar {
-  width: 34px; height: 34px; padding: 0; gap: 0;
-  justify-content: center; border-radius: var(--radius-sm);
+.account-row {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 6px;
+  border-radius: var(--radius-sm);
   color: hsl(var(--text-400));
+  text-align: left;
+  transition: background var(--t-instant), color var(--t-instant);
 }
-.app-rail-user .avatar:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
+.account-row:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
+.account-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; }
+.account-name {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-body-sm); color: hsl(var(--text-200));
+}
+/* 设置图标：行尾常驻，悬停显示「设置」（title）。视觉上比账户行低一档 —— 它是快捷位，
+   不是主入口（主入口在菜单里）。 */
+.account-settings {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: var(--radius-sm);
+  color: hsl(var(--text-400));
+  transition: background var(--t-instant), color var(--t-instant);
+}
+.account-settings:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 .workbench-sidebar { min-height: 0; height: 100%; display: flex; min-width: 0; flex: none; }
 .workspace-host { position: relative; min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
 .chat-workspace { width: 100%; height: 100%; min-width: 0; min-height: 0; }

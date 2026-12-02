@@ -59,7 +59,8 @@ describe("最小尺寸档的命中区兜底（第 1050 页）", () => {
   it("默认档基础规则原样：按钮仍由 --h-btn-* / --h-row 驱动", () => {
     expect(css).toContain(".iconbtn.sm { width: var(--h-btn-sm); height: var(--h-btn-sm); }");
     expect(css).toContain("width: var(--h-btn-sm); height: var(--h-btn-sm); border-radius: var(--radius-sm)");
-    expect(css).toContain("height: var(--h-row); padding: 0 var(--space-xs) 0 var(--space-sm)");
+    // 2026-12-01：展开箭头移出 group-toggle（要让筛选排在箭头左边），右内边距归零。
+    expect(css).toContain("height: var(--h-row); padding: 0 0 0 var(--space-sm)");
   });
 
   it("硬判据：baseline 与 min 两档都不许有小靶面", () => {

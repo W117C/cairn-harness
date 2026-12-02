@@ -72,6 +72,7 @@ export const composerStrings = {
     stopAria: "停止",
     stopTitle: "停止",
     queueAria: "加入队列",
+    queueLabel: "排队",
     queueTitle: "加入队列：本轮结束后自动发送（⌘↩ 打断并立即发送）",
     // 排队占位（2026-11-04 业主截图：运行中输入框明说排队语义——撤销 2026-11-0x「不摆常驻提示」旧裁）。
     queuePlaceholder: "继续输入以排队后续修改",
@@ -122,6 +123,10 @@ export const composerStrings = {
     environmentLabel: "环境",
     environmentAria: "选择会话环境",
     thisComputer: "本机",
+    /** 环境下拉里最近用过的一组（2026-12-01 规范：显示在最上面）。 */
+    recentEnvironments: "最近环境",
+    /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
+    browseAllProjects: "全部项目…",
     folder: "文件夹",
     folderAria: "引用文件夹",
     folderPickFail: "无法添加文件夹：{reason}",

@@ -25,7 +25,6 @@ describe("ComposerDeveloperTools", () => {
           <ComposerDeveloperToolsMenu
             mode="claude"
             onModeChange={onModeChange}
-            environment={<button type="button">Environment</button>}
             folder={<button type="button">Folder</button>}
             worktree={<button type="button">Worktree</button>}
             permissions={<button type="button">Permissions</button>}
@@ -51,7 +50,6 @@ describe("ComposerDeveloperTools", () => {
       <ComposerDeveloperTools
         mode="claude"
         onModeChange={() => undefined}
-        environment={<button type="button">Environment</button>}
         folder={<button type="button">Folder</button>}
         worktree={<button type="button">Worktree</button>}
         permissions={<button type="button">Permissions</button>}
@@ -60,7 +58,9 @@ describe("ComposerDeveloperTools", () => {
     expect(html).toContain('data-composer-developer-tools="true"');
     expect(html).toContain('aria-label="开发工具"');
     expect(html).toContain('data-surface-mode-control="true"');
-    for (const label of ["Environment", "Folder", "Worktree", "Permissions"]) {
+    // 2026-12-01 规范：「选择环境」已提到主行（与模型选择并排），不再在这个弹层里。
+    expect(html).not.toContain("Environment");
+    for (const label of ["Folder", "Worktree", "Permissions"]) {
       expect(html).toContain(label);
     }
   });

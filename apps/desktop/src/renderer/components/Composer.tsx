@@ -22,21 +22,25 @@ import type { PermissionMode, ProjectRecord, ProviderInfo, RunAttachmentReferenc
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, Clock, FileText, Folder, FolderOpen, FolderPlus, GitBranch, Plus, Square } from "lucide-react";
-import { classifyDrop } from "../sessions-view";
+import { ArrowUp, FolderOpen, ListEnd, Square, Zap } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
-import { mentionBreadcrumb, parseMentionQuery, replaceMentionToken } from "../mention";
+import { parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
 import { useComposerOverlaySlot } from "../composer-overlays";
 import { filePathOf, showQueueButton } from "./composer-helpers";
 import { ComposerAttachmentChip, stripRenderFields, type AttachmentItem } from "./ComposerAttachments";
-import { ComposerAttachMenu } from "./ComposerAttachMenu";
 import { ComposerPermissionMenu } from "./ComposerPermissionMenu";
 import { ComposerDock } from "./composer/ComposerDock";
 import { ComposerEditor } from "./composer/ComposerEditor";
 import { ComposerChin } from "./composer/ComposerChin";
+import { ComposerMentionMenu, type ComposerMentionHit, type ComposerMentionState } from "./composer/ComposerMentionMenu";
+import { ComposerFolderControl, ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
+import { ComposerAttachControl } from "./composer/ComposerAttachControl";
+import { environmentLabel, slashCommandOf, thinkingSupportedFor } from "./composer/composer-labels";
+import { composerDropHandlers } from "./composer/composer-drop";
+import { storedDrafts } from "./composer/composer-draft-store";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
 import { useStrings } from "../state/locale";
 import { withKeys } from "../shortcuts";
@@ -49,33 +53,15 @@ import { interruptAfterSend,type ComposerLockReason,type SendDisposition } from 
 
 /** @ 模糊搜索的 debounce（P2-4：输入停顿 120ms 才发通道查询）。 */
 const MENTION_DEBOUNCE_MS = 120;
-
-// 草稿持久化（2026-10-18）：localStorage 在渲染层已有先例（侧栏宽度/浏览器白名单）。
-// 只存文本草稿；附件不落盘（路径可能失效，不能让下次启动带着一堆已删除的文件）。
-let storedDraftsCache: Map<string, string> | null = null;
-
-function storedDrafts(): Map<string, string> {
-  if (storedDraftsCache !== null) return storedDraftsCache;
-  storedDraftsCache = new Map();
-  if (typeof window === "undefined") return storedDraftsCache;
-  try {
-    const raw = window.localStorage.getItem(DRAFTS_KEY);
-    const obj: unknown = raw === null ? null : JSON.parse(raw);
-    if (obj !== null && typeof obj === "object") {
-      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-        if (typeof v === "string") storedDraftsCache.set(k, v);
-      }
-    }
-  } catch { /* 坏数据当没有 */ }
-  return storedDraftsCache;
-}
-
 export function Composer(props: {
   disabled?: boolean;
   /** 禁用原因（2026-10-18）：占位文案必须与真实锁因一致——门未决不能写成「正在创建会话」。
    *  缺省（旧调用面）沿用 disabled+running 的旧推断。 */
   disabledReason?: ComposerLockReason;
   mode: PermissionMode;
+  /** 「开启自动模式」的开关状态（2026-12-01 业主：挪进输入框底部那一行）。 */
+  autoMode?: boolean;
+  onToggleAuto?: () => void;
   surfaceMode: SessionSurfaceMode;
   onSurfaceModeChange: (mode: SessionSurfaceMode) => void;
   running: boolean;
@@ -101,6 +87,11 @@ export function Composer(props: {
   /** 当前工作区绝对路径（@ 搜索范围 / 项目内外判定 / 项目内文件「点开」）——未选项目 = null/缺省。 */
   workspacePath?: string | null;
   /** P2 官方环境行（Code 模式）：已登记项目清单（环境选择浮层数据面）。 */
+  /** 最近打开过的项目（2026-12-01 规范：环境下拉最上面一组「最近环境」）。 */
+  recentEnvironmentProjects?: readonly ProjectRecord[];
+  /** 打开「全部项目」弹层（带搜索 + 添加项目；2026-12-01 规范：环境下拉底部的二级入口）。
+   *  传入触发按钮：弹层关闭后焦点要还给触发点（键盘用户的落脚点不能丢）。 */
+  onOpenProjectBrowser?: (trigger: HTMLButtonElement) => void;
   environmentProjects?: readonly ProjectRecord[];
   /** 当前环境路径（null = 本机）。 */
   activeEnvironmentPath?: string | null;
@@ -118,6 +109,12 @@ export function Composer(props: {
   injectedText?: string;
   /** 与 injectedText 配对：seq 递增即触发一次（同一段文案连点两次也要重新填入）。 */
   injectedTextSeq?: number;
+  /** 首页快捷按钮往输入框**追加**一个触发 token（2026-12-01 规范：/ 调用技能、@ 引用文件）。
+   *  与 injectedText 不同：那个是**替换**整段草稿，这个是**追加**——用户已经写了半句时，
+   *  点「/ 调用技能」不应该把他写的东西冲掉。
+   *  追加后光标落在 token 末尾，slash / mention 菜单随后由文本内容自然弹出（那两个菜单是
+   *  **内容驱动**的，不靠额外状态）。 */
+  injectedToken?: { token: string; seq: number };
   /** 会话重命名换 id：把草稿/附件桶从旧 id 迁到新 id。 */
   draftRemap?: { from: string; to: string; seq: number };
   /** 发送失败回滚：把原文与附件还给对应会话的输入框（用户已切走则只存桶，切回可见）。 */
@@ -381,10 +378,30 @@ export function Composer(props: {
   // Esc 关闭（2026-10-18）：此前斜杠菜单根本没有 Esc 路径；mention 只在“已有命中”时处理，
   // 加载中/零命中的 Esc 落到空处。dismissed 按菜单记，文本一变就复位（继续打字会重新打开）。
   const [menuDismissed, setMenuDismissed] = useState<"slash" | "mention" | null>(null);
+  // 首页「/ 调用技能」快捷按钮的强制打开信号（seq 递增触发一次）。
+  // 为什么需要它：slash 菜单平时靠「文本以 / 开头」驱动，用户已经写了半句时按钮就哑了。
+  const [slashForced, setSlashForced] = useState(false);
   // 斜杠菜单的键盘选中（2026-10-18）：此前只能鼠标点；↑↓/⏎ 是命令面板的肌肉记忆。
   const [slashActive, setSlashActive] = useState(0);
   useEffect(() => { setMenuDismissed(null); }, [text]);
-  const slashQuery = text.startsWith("/") && !text.includes(" ") ? text.slice(1).toLowerCase() : null;
+  // forced 只活到「下一次**用户**文本变化」：用户一旦动了输入框，就回到「/ 前缀驱动」的老规矩。
+  // 注意不能用 [text, slashForcedSeq] 当依赖 —— 注入那一下 setText 也会触发它，
+  // 于是刚打开的菜单立刻被自己清掉。改用 ref 记住「注入时的文本」，
+  // 只有文本**偏离**了那个值才清（那才是用户动了输入框）。
+  const textAtSlashForce = useRef<string | null>(null);
+  useEffect(() => {
+    if (!slashForced) return;
+    if (textAtSlashForce.current === null) { textAtSlashForce.current = text; return; }
+    if (text === textAtSlashForce.current) return;
+    textAtSlashForce.current = null;
+    setSlashForced(false);
+  }, [text, slashForced]);
+  // slash 菜单的查询串：正常由「文本以 / 开头」驱动；
+  // 首页快捷按钮点「/ 调用技能」时走 forced（seq 触发）——此时即使输入框里已经有半句，
+  // 也要把技能菜单打开（否则按钮在已有文字时点了没反应）。
+  const slashQuery = slashForced
+    ? ""
+    : text.startsWith("/") && !text.includes(" ") ? text.slice(1).toLowerCase() : null;
   const SLASH_ITEMS = slashItems([
     { invoke: "/compact", desc: STR.composer.slashCompact },
     { invoke: "/goal", desc: STR.composer.slashGoal },
@@ -434,14 +451,7 @@ export function Composer(props: {
   };
   // @引用（P2-4）：触发段 → debounce 120ms → workspaceSearch 扁平模糊搜索；目录 = 定范围再搜；
   // 选中文件 = 清 @段 落附件 chip。逐层下钻的旧语义（mentionTarget 族）随改薄下架。
-  const [mention, setMention] = useState<{
-    start: number;
-    query: string;
-    hits: { path: string; kind: "file" | "directory" }[] | null;
-    note?: string;
-    truncated?: boolean;
-    active: number;
-  } | null>(null);
+  const [mention, setMention] = useState<ComposerMentionState | null>(null);
   const mentionTimer = useRef<number | null>(null);
   const mentionSeq = useRef(0);
   // 浮层的外部收口（2026-10-18）：点卡片外面关菜单；Esc 在焦点已移出输入框时也能关。
@@ -517,7 +527,37 @@ export function Composer(props: {
       });
     }, MENTION_DEBOUNCE_MS);
   };
-  const chooseMention = (hit: { path: string; kind: "file" | "directory" }): void => {
+  // 首页快捷按钮的 token 注入（2026-12-01 规范：/ 调用技能、@ 引用文件）。
+  // **追加**而不是替换：用户已经写了半句时，点快捷按钮不该把他写的东西冲掉。
+  // 追加后光标落在 token 末尾并聚焦：slash 菜单由文本内容自然弹出；mention 菜单需要光标位置，
+  // 所以额外调一次 refreshMention（与用户手打「@」同一条路径）。
+  // 位置：必须在 refreshMention 定义**之后**（它是 const 声明，提前引用是 TDZ 错误）。
+  const lastInjectedToken = useRef(0);
+  useEffect(() => {
+    const t = props.injectedToken;
+    if (t === undefined || t.seq === lastInjectedToken.current) return;
+    lastInjectedToken.current = t.seq;
+    const token = t.token;
+    // 「/ 调用技能」：插字符 + **强制打开**技能菜单。
+    // 为什么不靠「文本以 / 开头」自动弹：用户已经写了半句时，前缀解析不成立，
+    // 按钮点了会没反应（规范要求它是个可靠入口）。
+    const isSlash = token.startsWith("/");
+    setText((cur) => (cur === "" ? token : cur + token));
+    if (isSlash) {
+      textAtSlashForce.current = null; // 下一轮 effect 会把当前 text 记成基准
+      setSlashForced(true);
+      setMenuDismissed(null);
+    }
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (ta === null) return;
+      ta.focus();
+      const caret = ta.value.length;
+      ta.setSelectionRange(caret, caret);
+      refreshMention(ta.value, caret);
+    });
+  }, [props.injectedToken]);
+  const chooseMention = (hit: ComposerMentionHit): void => {
     if (mention === null) return;
     const caretNow = taRef.current?.selectionStart ?? text.length;
     if (hit.kind === "directory") {
@@ -553,10 +593,7 @@ export function Composer(props: {
   const suggestArmed = props.onSuggestNext !== undefined && !disabled && !props.running && text === "";
   // 斜杠命令异色（2026-11-05 业主裁）：输入以 /cmd 开头时命令 token 上品牌色、正文保持常规色，
   // 镜像层 + textarea 文字透明只留光标（同格同字距，选区/组字照常）。
-  const slashMatch = text.match(/^\/([a-zA-Z][\w:-]*)/);
-  const slashCmd = slashMatch === null
-    ? null
-    : { token: slashMatch[0], rest: text.slice(slashMatch[0].length) };
+  const slashCmd = slashCommandOf(text);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
   // ＋菜单「引用最近文件」子菜单开合（内联展开，不套第二层弹层）。
@@ -670,16 +707,19 @@ export function Composer(props: {
       }
     }).catch(() => { toast(STR.composer.pasteEmpty); }); // 无内容 / 拒授权同口径（fail-visible）
   };
-  const thinkingSupported = (() => {
-    const spec = props.providerInfo?.models.find((m) => m.id === props.pickerValue);
-    return spec?.capability.thinking.supported === true;
-  })();
+  const thinkingSupported = thinkingSupportedFor(props.providerInfo, props.pickerValue);
   const recentRefs = props.recentRefs ?? [];
   // 环境行标签：当前路径在项目清单里用项目名，否则取路径尾段；本机态走词表。
-  const envLabel = props.activeEnvironmentPath == null
-    ? STR.composer.thisComputer
-    : (props.environmentProjects ?? []).find((project) => project.path === props.activeEnvironmentPath)?.name
-      ?? (props.activeEnvironmentPath.split("/").filter(Boolean).pop() ?? STR.composer.environmentLabel);
+  const envLabel = environmentLabel(props.activeEnvironmentPath, props.environmentProjects, STR.composer);
+  // 「最近环境」分组（2026-12-01 规范：环境下拉最上面一组，业主点名 demo-ws 要在里面）。
+  // 这一组是**最近用过的全部**环境（不管它是不是已登记项目）；下面「全部项目」组
+  // 要把这一组里的去掉，否则同一个环境会在下拉里出现两次。
+  const recentEnvs = props.recentEnvironmentProjects ?? [];
+  const browseAllRef = useRef<HTMLButtonElement | null>(null);
+  const recentEnvPaths = new Set(recentEnvs.map((project) => project.path));
+  const otherProjects = (props.environmentProjects ?? []).filter(
+    (project) => !recentEnvPaths.has(project.path),
+  );
   // 第 1126 页：ModelPicker 的 infos 必须稳定，否则其 flatten/标签表 useMemo 永远不命中。
   const modelInfos = useMemo(() => props.providerInfo ? [props.providerInfo] : [], [props.providerInfo]);
   return (
@@ -696,52 +736,14 @@ export function Composer(props: {
         data-surface-mode={props.surfaceMode}
         data-disabled={disabled ? "true" : "false"}
         data-dragging={dragging ? "true" : "false"}
-        onDragOver={(e) => {
-          if (Array.from(e.dataTransfer.types).includes("Files")) {
-            e.preventDefault();
-            if (!dragging) setDragging(true);
-          }
-        }}
-        onDragLeave={(e) => {
-          // 只有真正离开卡片才清高亮（在子元素之间移动会反复触发 leave）
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          // P2-4 分流（复用 classifyDrop）：文件按项目内外分桶；
-          // 目录 = 项目内落目录附件、项目外只提示（不自动加为项目，避免误触——加项目走侧栏/窗口投放）。
-          const dtItems = Array.from(e.dataTransfer.items ?? []);
-          const entries: { path: string; isDirectory: boolean; size: number }[] = [];
-          const files = Array.from(e.dataTransfer.files);
-          for (let i = 0; i < files.length; i++) {
-            const f = files[i]!;
-            const p = filePathOf(f);
-            if (p === null) continue;
-            const entry = dtItems[i]?.webkitGetAsEntry?.() ?? null;
-            entries.push({ path: p, isDirectory: entry?.isDirectory === true, size: f.size });
-          }
-          if (entries.length === 0) return;
-          const fileEntries = entries.filter((en) => !en.isDirectory);
-          const { outside } = classifyDrop(
-            fileEntries.map((en) => ({ path: en.path, isDirectory: false })),
-            wsPath !== null ? [wsPath] : [],
-          );
-          // 无项目（范围空）时 classifyDrop 全落 outside——但"项目外"无从谈起，不挂盾牌。
-          const outsideSet = new Set(wsPath === null ? [] : outside);
-          let hinted = false;
-          for (const en of entries) {
-            if (en.isDirectory && !inWorkspace(en.path)) { hinted = true; continue; }
-            addAttachment({
-              path: en.path,
-              kind: en.isDirectory ? "directory" : "file",
-              explicit: true,
-              ...(!en.isDirectory ? { outside: outsideSet.has(en.path) } : {}),
-              ...(Number.isFinite(en.size) && en.size > 0 && !en.isDirectory ? { size: en.size } : {}),
-            });
-          }
-          if (hinted) toast(STR.composer.dropDirHint);
-        }}
+        {...composerDropHandlers({
+          dragging,
+          setDragging,
+          wsPath,
+          inWorkspace,
+          addAttachment,
+          onDirectoryOutside: () => { toast(STR.composer.dropDirHint); },
+        })}
       >
         {/* 运行状态条（2026-10-18）：phaseLabel/elapsed/steps 三件此前只传不用——用户看得到停止键，
             却看不到“在等审批 / 思考中 / 已停止”，也看不到跑了多久。仅在跑或已停时占位。
@@ -781,34 +783,12 @@ export function Composer(props: {
         )}
         {/* @引用（P2-4）：扁平模糊搜索；相对路径带面包屑灰字；选中文件=落 chip，选中目录=定范围再搜 */}
         {mentionVisible && mention !== null && (
-          <div className="mention-menu pop show" role="listbox" aria-label={STR.composer.mentionAria}>
-            {mention.hits === null && <div className="menu-note">{STR.common.loading}</div>}
-            {mention.hits !== null && mentionList.length === 0 && (
-              <div className="menu-note">{mention.note ?? STR.composer.mentionEmpty}</div>
-            )}
-            {mentionList.map((hit, i) => {
-              const crumb = mentionBreadcrumb(hit.path);
-              return (
-                <button
-                  key={`${hit.kind}:${hit.path}`}
-                  className={"menu-item" + (i === mention.active ? " on" : "")}
-                  role="option"
-                  aria-selected={i === mention.active}
-                  onMouseDown={(e) => { e.preventDefault(); chooseMention(hit); }}
-                  onMouseEnter={() => { setMention((cur) => (cur !== null ? { ...cur, active: i } : cur)); }}
-                >
-                  <span className="mi-ico" aria-hidden="true">{hit.kind === "directory" ? <Folder size={12} /> : <FileText size={12} />}</span>
-                  <span>{crumb.name}{hit.kind === "directory" ? "/" : ""}</span>
-                  <span className="sub">{crumb.dir}</span>
-                </button>
-              );
-            })}
-            {mention.hits !== null && mentionList.length > 0 && mention.note !== undefined && (
-              <div className="menu-note">{mention.note}</div>
-            )}
-            {/* 无结果时不摆「↑↓ 选择 · ⏎ 引用」——没有可选项的按键说明是误导。 */}
-            {mentionList.length > 0 && <div className="menu-note">{STR.composer.mentionNav}</div>}
-          </div>
+          <ComposerMentionMenu
+            state={mention}
+            list={mentionList}
+            onChoose={chooseMention}
+            onHover={(i) => { setMention((cur) => (cur !== null ? { ...cur, active: i } : cur)); }}
+          />
         )}
         <ComposerEditor
           value={text}
@@ -995,30 +975,36 @@ export function Composer(props: {
           surfaceMode={props.surfaceMode}
           onSurfaceModeChange={props.onSurfaceModeChange}
           onDeveloperToolsOpen={() => setMenu("none")}
+          auto={(props.onToggleAuto === undefined ? null : (
+            <button
+              type="button"
+              className="attach-btn labeled auto-mode-btn"
+              data-quick="auto"
+              aria-pressed={props.autoMode === true}
+              title={STR.home.autoModeAria}
+              onClick={() => { props.onToggleAuto?.(); }}
+            >
+              <Zap size={13} aria-hidden="true" />
+              <span>{props.autoMode === true ? STR.home.autoEnabled : STR.home.enableAuto}</span>
+            </button>
+          ))}
           add={
-            <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
-              <button
-                className="attach-btn"
-                title={STR.composer.attachTitle}
-                aria-label={STR.composer.attachTitle}
-                aria-haspopup="menu"
-                aria-expanded={menu === "attach"}
-                disabled={disabled}
-                onClick={() => setAttachOpen(menu !== "attach")}
-              ><Plus size={13} /></button>
-              <ComposerAttachMenu
-                open={menu === "attach"}
-                onClose={closeMenu}
-                {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
-                {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
-                onPaste={pasteFromClipboard}
-                recentRefs={recentRefs}
-                recentOpen={recentOpen}
-                onToggleRecent={() => setRecentOpen((v) => !v)}
-                onAddFile={(p) => addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) })}
-                onAddDirectory={(p) => addAttachment({ path: p, kind: "directory", explicit: true })}
-              />
-            </div>
+            <ComposerAttachControl
+              ref={attachWrapRef}
+              onKeyDown={attachKeys}
+              open={menu === "attach"}
+              disabled={disabled}
+              onToggle={() => setAttachOpen(menu !== "attach")}
+              onClose={closeMenu}
+              onPaste={pasteFromClipboard}
+              recentRefs={recentRefs}
+              recentOpen={recentOpen}
+              onToggleRecent={() => setRecentOpen((v) => !v)}
+              onAddFile={(p) => addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) })}
+              onAddDirectory={(p) => addAttachment({ path: p, kind: "directory", explicit: true })}
+              {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
+              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
+            />
           }
           environment={props.onSelectEnvironment !== undefined ? (
             <div style={{ position: "relative" }} ref={envWrapRef} data-composer-control="environment">
@@ -1033,6 +1019,22 @@ export function Composer(props: {
               ><FolderOpen size={13} aria-hidden="true" /><span>{envLabel}</span></button>
               {overlayLayer === "environment" && (
                 <div className="slash-menu pop show" role="menu" aria-label={STR.composer.environmentAria}>
+                  {recentEnvs.length > 0 && (
+                    <>
+                      <div className="menu-group-label" role="presentation">{STR.composer.recentEnvironments}</div>
+                      {recentEnvs.map((project) => (
+                        <button
+                          key={"recent-" + project.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={project.path === props.activeEnvironmentPath}
+                          className={"menu-item" + (project.path === props.activeEnvironmentPath ? " on" : "")}
+                          onClick={() => { props.onSelectEnvironment?.(project); setEnvironmentOpen(false); }}
+                        ><span>{project.name || project.path.slice(project.path.lastIndexOf("/") + 1)}</span></button>
+                      ))}
+                      <div className="menu-sep" role="presentation" />
+                    </>
+                  )}
                   <button
                     type="button"
                     role="menuitemradio"
@@ -1040,7 +1042,7 @@ export function Composer(props: {
                     className={"menu-item" + (props.activeEnvironmentPath == null ? " on" : "")}
                     onClick={() => { props.onSelectEnvironment?.(null); setEnvironmentOpen(false); }}
                   ><span>{STR.composer.thisComputer}</span></button>
-                  {(props.environmentProjects ?? []).map((project) => (
+                  {otherProjects.map((project) => (
                     <button
                       key={project.id}
                       type="button"
@@ -1048,63 +1050,42 @@ export function Composer(props: {
                       aria-checked={project.path === props.activeEnvironmentPath}
                       className={"menu-item" + (project.path === props.activeEnvironmentPath ? " on" : "")}
                       onClick={() => { props.onSelectEnvironment?.(project); setEnvironmentOpen(false); }}
-                    ><span>{project.name}</span></button>
+                    ><span>{project.name || project.path.slice(project.path.lastIndexOf("/") + 1)}</span></button>
                   ))}
+                  {props.onOpenProjectBrowser !== undefined && (
+                    <>
+                      <div className="menu-sep" role="presentation" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        ref={browseAllRef}
+                        onClick={(event) => { setEnvironmentOpen(false); props.onOpenProjectBrowser?.(event.currentTarget); }}
+                      ><span>{STR.composer.browseAllProjects}</span></button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
           ) : null}
           folder={
-            <span data-composer-control="folder">
-              <button
-                className="attach-btn labeled"
-                title={STR.composer.folderAria}
-                aria-label={STR.composer.folderAria}
-                disabled={disabled || props.onPickDirectory === undefined}
-                onClick={() => {
-                  void props.onPickDirectory?.().then((picked: string | null) => {
-                    if (picked !== null) addAttachment({ path: picked, kind: "directory", explicit: true });
-                  }, (err: unknown) => {
-                    setSuggestNote(STR.composer.folderPickFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
-                  });
-                }}
-              ><FolderPlus size={13} aria-hidden="true" /><span>{STR.composer.folder}</span></button>
-            </span>
+            <ComposerFolderControl
+              disabled={disabled}
+              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
+              onAddDirectory={(picked) => { addAttachment({ path: picked, kind: "directory", explicit: true }); }}
+              onPickFail={setSuggestNote}
+            />
           }
           worktree={props.onWorktreeAction !== undefined ? (
-            <span data-composer-control="worktree">
-              {props.worktreeIsolated === true ? (
-                <div style={{ position: "relative" }} ref={wtWrapRef}>
-                  <button
-                    className="attach-btn labeled"
-                    title={STR.composer.worktreeAria}
-                    aria-label={STR.composer.worktreeAria}
-                    aria-haspopup="menu"
-                    aria-expanded={overlayLayer === "worktree"}
-                    disabled={disabled}
-                    onClick={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
-                  ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktreeIsolated}</span></button>
-                  {overlayLayer === "worktree" && (
-                    <div className="slash-menu pop show" role="menu" aria-label={STR.composer.worktreeAria}>
-                      <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("merge"); setWorktreeOpen(false); }}>
-                        <span>{STR.composer.worktreeMerge}</span>
-                      </button>
-                      <button type="button" role="menuitem" className="menu-item" onClick={() => { props.onWorktreeAction?.("discard"); setWorktreeOpen(false); }}>
-                        <span>{STR.composer.worktreeDiscard}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <button
-                  className="attach-btn labeled"
-                  title={STR.composer.worktreeCreate}
-                  aria-label={STR.composer.worktreeAria}
-                  disabled={disabled}
-                  onClick={() => { props.onWorktreeAction?.("create"); }}
-                ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktree}</span></button>
-              )}
-            </span>
+            <ComposerWorktreeControl
+              wrapRef={wtWrapRef}
+              open={overlayLayer === "worktree"}
+              isolated={props.worktreeIsolated === true}
+              disabled={disabled}
+              onToggle={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
+              onClose={() => { setWorktreeOpen(false); }}
+              onAction={props.onWorktreeAction}
+            />
           ) : null}
           model={
             <ModelPicker
@@ -1169,7 +1150,11 @@ export function Composer(props: {
                   title={STR.composer.queueTitle}
                   onClick={() => { submit({ forceQueue: true }); }}
                 >
-                  <Clock size={13} />
+                  {/* 2026-12-01 业主：空闲时不出现（showQueueButton 已保证），
+                      运行中且有内容才显示；图标换「排到队尾」语义并带文字，
+                      不再是一个认不出的圆点。 */}
+                  <ListEnd size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{STR.composer.queueLabel}</span>
                 </button>
               )}
               {props.running ? (

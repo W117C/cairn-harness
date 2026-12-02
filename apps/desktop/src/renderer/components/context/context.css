@@ -28,12 +28,39 @@
 .context-details.context-details-nav-only { flex: 0 0 auto; }
 .context-embedded-dock > .pane-workbench { flex: 1 1 auto; min-width: 0; width: 100%; }
 .context-details { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; }
-.context-tabs { display: flex; gap: var(--space-xs); padding: var(--space-sm); overflow-x: auto; border-bottom: 1px solid var(--hairline); flex: none; }
-.context-tabs [role="tab"] { padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-xs); color: hsl(var(--text-200)); white-space: nowrap; background: transparent; border: 0; }
+/* 第二排标签（2026-12-02 业主）：340 宽下要**完整显示、不用滚动**，且不要那条灰色滚动条。
+   做法是让标签等分容器宽度而不是各占自然宽度 —— 自然宽度加起来超了就必然出现滚动条。
+   overflow-x 从 auto 改 hidden：宁可挤压也不出滚动条（等分后本来也不会溢出）。 */
+/* 第二排标签（2026-12-02 业主）：340 宽下要**完整显示、不用滚动、不要灰色滚动条**。
+   等分 + 省略号会把「时间线」「浏览器」截成「时…」「浏…」，那不是「完整显示」。
+   改成 flex-wrap：放不下就换行，标签永远是完整词。
+   （行数变多时整块仍 flex:none，面板不会因此抖动。） */
+/* 2026-12-02 业主：七个标签要**在一行内**放下（不是换行、不是省略号）。
+   算过：七词文字宽合计 320px（改动/文件/时间线/计划/用量/终端/浏览器），
+   容器 340 减去左右内距 8×2 = 324 ⇒ 每个标签只能分到 4px 左右内边距。
+   原来 8px 侧内距 + 2px gap 会让总宽超到 348，所以才换行。 */
+.context-tabs {
+  display: flex; flex-wrap: nowrap; gap: 0; padding: var(--space-sm) var(--space-xs);
+  border-bottom: 1px solid var(--hairline); flex: none;
+  overflow-x: hidden;
+}
+.context-tabs [role="tab"] {
+  flex: 0 0 auto;
+  padding: var(--space-xs) 4px; border-radius: var(--radius-xs);
+  color: hsl(var(--text-200)); white-space: nowrap;
+  background: transparent; border: 0;
+}
 .context-tabs [role="tab"][aria-selected="true"] { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
 .context-details-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .context-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); border-bottom: 1px solid var(--hairline); color: hsl(var(--text-000)); flex: none; }
-.context-loading, .context-empty { padding: var(--space-md); color: hsl(var(--text-200)); }
+/* 空状态（2026-12-02 业主）：文字居中，且不许出现单字换行。
+   text-wrap: pretty 让最后一行至少两个字；balance 让整段更均匀。 */
+.context-loading, .context-empty {
+  padding: var(--space-md);
+  color: hsl(var(--text-200));
+  text-align: center;
+  text-wrap: pretty;
+}
 .context-environment, .context-connectors { width: 100%; padding: var(--space-sm); overflow: auto; }
 .context-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
 .context-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-200)); }
@@ -43,7 +70,9 @@
 .context-connection-kind, .context-connection-detail { color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
 .context-connection-detail { grid-column: 1 / -1; }
 .context-connection-status[data-status="error"] { color: hsl(var(--danger)); }
-.context-deliveries { padding: var(--space-sm); }
+/* 2026-12-02 业主：「第 1 轮」卡片左右各留 16px 内边距，与上方「已编辑」卡片同宽对齐。
+   两张卡在同一个容器里，只要容器内距统一成 16，它们自然同宽同左缘。 */
+.context-deliveries { padding: 16px; }
 .context-deliveries .delivery-earlier { width: 100%; margin-bottom: var(--space-sm); }
 .context-pane .isp { display: flex; }
 .context-pane .pane-workbench, .context-pane .pane-dock { height: 100%; }

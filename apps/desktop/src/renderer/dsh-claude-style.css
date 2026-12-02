@@ -50,7 +50,10 @@ body[data-dsh-claude-style] .side-wrap { background: var(--dsh-claude-sidebar-ca
 body[data-dsh-claude-style] .row.user .t { background: var(--dsw-specific-bubble); }
 body[data-dsh-claude-style] .md-code { background: var(--dsw-alias-markdown-code-block); border-color: var(--dsw-alias-border-l1); }
 body[data-dsh-claude-style] .md-code-head { background: var(--dsw-alias-markdown-code-block-banner); }
-body[data-dsh-claude-style] .md-body { font-size: var(--fs-body-lg); }
+/* 2026-12-01 业主《对话页》口径：正文 16px（--fs-body-lg 是 15px）。
+   注意：这条规则会被构建期选择器优化压成裸 `.md-body{...}`，它会盖住
+   styles.css 里同名的 `.md-body` —— 所以**必须改这里**，在上层覆盖是压不动的。 */
+body[data-dsh-claude-style] .md-body { font-size: 16px; }
 body[data-dsh-claude-style] [data-composer-card] { color: var(--dsw-alias-label-primary); background: var(--dsw-specific-input-major); }
 /* 2026-10-21：皮肤自带的 composer 是 18px，会盖住 tokens.css 的 12px；这里用同特异性、后加载的
    覆盖层压回 v3 的 --radius-composer-card（12px）。伪元素焦点环同步，否则环与卡片错位。 */

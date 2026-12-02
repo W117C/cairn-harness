@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SECTIONS, navGroupLabel, sectionById, sectionLabel } from "../src/renderer/components/settings-nav";
+import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, navGroupLabel, sectionById, sectionLabel } from "../src/renderer/components/settings-nav";
 import { getLocale, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
 import { resolveValue, SRC_VALUE } from "./helpers/str-source";
@@ -28,10 +28,29 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
       setLocale("en-US");
       expect(sectionLabel("general")).toBe("General");
       expect(sectionLabel("about")).toBe("About & updates");
-      expect(navGroupLabel("settings")).toBe("Settings");
+      expect(navGroupLabel("basic")).toBe("Basics");
+      expect(navGroupLabel("tools")).toBe("Models & tools");
     } finally {
       setLocale(previous);
     }
+  });
+
+  it("每个分区恰好在一个导航组里（2026-12-01 规范 §6 四组），且不重不漏", () => {
+    // 分组的唯一事实源是 settings-nav 的 NAV_GROUPS：漏一个分区 ⇒ 它在导航里消失，
+    // 用户没有入口；重复一个分区 ⇒ 导航里出现两项同一个分区。
+    // 导航项全集 = SECTIONS 运行时值 **减去** 页面式那两项（技能中心 / 工作树）。
+    // 那两项 2026-12-01 起移到主界面侧栏，不再是设置页导航项（业主裁 + 一处入口纪律）。
+    // 用运行时值而不是源码正则：SECTIONS 里有 `...PAGE_SECTIONS` 展开，正则数不出来。
+    const grouped = NAV_GROUPS.flatMap((g) => g.sections);
+    const pageSectionIds = new Set<string>(SETTINGS_PAGE_ORDER);
+    const all = SECTIONS.map((s) => s.id).filter((id) => !pageSectionIds.has(id));
+    expect([...grouped].sort()).toEqual([...all].sort());
+    // 反向：技能中心 / 工作树确实**不在**导航里（它们在主界面侧栏）。
+    for (const id of pageSectionIds) expect(grouped).not.toContain(id);
+    expect(new Set(grouped).size).toBe(grouped.length);
+    // 规范的四组（顺序也钉住）
+    expect(NAV_GROUPS.map((g) => g.id)).toEqual(["basic", "tools", "agent", "advanced"]);
+    for (const g of NAV_GROUPS) expect(navGroupLabel(g.id), g.id).not.toBe("");
   });
 
   it("页头不再写字面量，且六个分区都走 sectionLabel", () => {

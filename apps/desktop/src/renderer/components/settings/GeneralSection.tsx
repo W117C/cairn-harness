@@ -10,7 +10,6 @@ import { wallpaperUrl } from "../../state/wallpaper";
 import { WallpaperBrowser } from "./WallpaperBrowser";
 import { SettingsSection, SettingsRow } from "../settings-ui";
 import { Switch } from "../Switch";
-import { CapabilityLinks, type CairnCapability } from "../CapabilityLinks";
 
 function glassTierOf(glassAlpha: number): "mild" | "mid" | "strong" {
   return glassAlpha <= 0.16 ? "mild" : glassAlpha <= 0.3 ? "mid" : "strong";
@@ -23,10 +22,6 @@ export function GeneralSection(props: {
   onSave: (patch: Record<string, unknown>) => void;
   /** 语言立即写设置并切换共享 runtime；不走 panelPatch 白名单。 */
   onLocaleChange: (next: AppSettings["locale"]) => void;
-  /** Cairn-only capability hub; production SettingsPanel always supplies the real router. */
-  onOpenCapability?: (capability: CairnCapability) => void;
-  /** Real plugin update count retained on the General capability entry after rail retirement. */
-  pluginUpdateCount?: number;
   /** Ctrl+Tab 走单键直调通道（不入 panelPatch 白名单）。 */
   onCtrlTab: (next: boolean) => void;
   /** 字号档同样走单键直调（不入 panelPatch 白名单；理由同 onCtrlTab）。 */
@@ -58,6 +53,9 @@ export function GeneralSection(props: {
   onWallpaperSetWeb?: (url: string) => void;
   /** 多显示器（v77）：判卷缝——直接给解析结果（生产走 wallpaperDisplays）。 */
   initialDisplays?: { id: string; source: string; path?: string }[];
+  /** 壁纸二级页初始是否展开（2026-12-01 规范 §6：折叠成一行入口，点进去才展示）。
+   *  生产不传 = 折叠态；判卷用它渲染展开态（静态渲染点不了按钮）。 */
+  initialWallpaperOpen?: boolean;
 }): React.JSX.Element {
   const STR = useStrings();
   // 标签数组必须在 render 内取活动目录，不能在模块求值时冻结成中文。
@@ -97,6 +95,12 @@ export function GeneralSection(props: {
   // 壁纸滑杆草稿（2026-11-17）：拖动过程只改本地预览，松手/失焦/键盘松键才落盘——此前
   // onChange 每个事件都走一次 setSettings IPC 并重置右下「已保存 ✓」闪条，拖一格连写 N 次盘。
   const [sliderDraft, setSliderDraft] = useState<{ opacity: number; scrim: number; glassAlpha: number } | null>(null);
+  // 2026-12-01《Agent 桌面端 UI 规范》§6 设置页：「壁纸相关（当前壁纸 / 网站壁纸 / 定时轮换 /
+  // 轮换依据）折叠成一个『壁纸』入口，进入二级页面再展示」。
+  // 这四块原本是「通用」页里一个近 400 行的分区 —— 一屏塞满四类决定，读不出主次。
+  // 现在：通用页只留一行入口；点进去在**同一页内**展开壁纸区（带返回），
+  // 不换导航分区（换分区会丢「通用」的位置感，也让侧栏选中态说谎）。
+  const [wallpaperOpen, setWallpaperOpen] = useState(props.initialWallpaperOpen === true);
 
   useEffect(() => {
     const w = props.settings.wallpaper.rotation.weather;
@@ -120,7 +124,7 @@ export function GeneralSection(props: {
   }, [props.initialDisplays]);
   return (
     <>
-      {props.onOpenCapability !== undefined && <CapabilityLinks onOpenCapability={props.onOpenCapability} {...(props.pluginUpdateCount !== undefined ? { pluginUpdateCount: props.pluginUpdateCount } : {})} />}
+      {wallpaperOpen ? null : (
       <SettingsSection title={STR.general.appearanceTitle}>
         <SettingsRow label={STR.general.theme}>
           <div className="theme-opts" role="radiogroup" aria-label={STR.general.theme}>
@@ -205,9 +209,26 @@ export function GeneralSection(props: {
             offText={STR.general.off}
           />
         </SettingsRow>
+        {/* 壁纸入口（2026-12-01 规范 §6）：当前壁纸 / 网站壁纸 / 定时轮换 / 轮换依据
+            四类决定折叠成一行入口，点进去才展开它们。 */}
+        <SettingsRow label={STR.general.wallpaper}>
+          <button type="button" className="mini-btn" onClick={() => { setWallpaperOpen(true); }}>
+            {STR.general.wallpaperOpen}
+          </button>
+        </SettingsRow>
       </SettingsSection>
+      )}
       {/* 壁纸自成一段：它有一套自己的决定（来源 / 网站 / 轮换 / 多屏 / 显示），
-          挂在「外观」段尾会让一整段读成外观的第六条。 */}
+          挂在「外观」段尾会让一整段读成外观的第六条。
+          2026-12-01 规范 §6：折叠成「壁纸」入口后，这里只在二级页面里出现。 */}
+      {wallpaperOpen ? (
+      <>
+      {/* 二级页的返回行（2026-12-01 规范 §6）：进二级页后要能原路回去。 */}
+      <SettingsRow label={STR.general.wallpaper}>
+        <button type="button" className="mini-btn" onClick={() => { setWallpaperOpen(false); }}>
+          {STR.general.wallpaperBack}
+        </button>
+      </SettingsRow>
       <SettingsSection title={STR.general.wallpaper}>
         {/* 壁纸（2026-11-16 重构）：此前选图、网站、轮换（含天气）、多屏与三个滑杆**全塞在一条**
             SettingsRow 的控件列里——真机截图里就是一条从右往左堆的控件带，而「壁纸」这个标签
@@ -608,6 +629,8 @@ export function GeneralSection(props: {
         </SettingsRow>
 
       </SettingsSection>
+      </>
+      ) : null}
       <SettingsSection title={STR.general.habitTitle}>
         {/* 次级说明不再复述控件已经说的话：语言值就摆在右侧（只有一项），
             快捷键表里另有「⌘⇧] / ⌘⇧[」一行，这里再写一遍是同一屏的第二处。 */}

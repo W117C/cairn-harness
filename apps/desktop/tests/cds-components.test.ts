@@ -100,9 +100,11 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
     expect(map.sourceSha256).toBe(manifest.source.sha256);
   });
 
-  it("三档状态都在，且总数 60（ported 13 / 无对应 45 / 无组件 CSS 2）", () => {
+  it("三档状态都在，且总数 60（ported 12 / 无对应 46 / 无组件 CSS 2）", () => {
+    // 2026-12-01：首页卡片按规范下架 ⇒ CardLink 在 Cairn 侧无整卡链接消费点（改为无对应），
+    // Card 契约由设置页分组卡片承接（ported 数 13 → 12）。
     for (const component of map.components) expect(statuses.has(component.status)).toBe(true);
-    expect(map.totals).toEqual({ ported: 13, "no-cairn-counterpart": 45, "no-component-css": 2 });
+    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 46, "no-component-css": 2 });
   });
 
   it("每条都写了原因（不是空话：至少 20 字）", () => {
@@ -113,7 +115,8 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
 
   it("ported 的 cairn 选择器必须真的出现在组件层（防止账上移植、代码没落）", () => {
     const ported = map.components.filter((c) => c.status === "ported");
-    expect(ported).toHaveLength(13);
+    // 2026-12-01：CardLink 改为无对应（首页卡片下架，Cairn 侧无整卡链接场景）⇒ 13 → 12。
+    expect(ported).toHaveLength(12);
     for (const component of ported) {
       expect(component.cairn, component.name).toBeTruthy();
       if (component.name === "Toolbar") {
@@ -160,7 +163,6 @@ describe("接线：官方层真的进产物，DOM 标记真的在源码里", () 
       'data-cds="Toolbar"',
       'data-cds="ChatComposerQueuedMessages"',
       'data-cds="Card"',
-      'data-cds="CardLink"',
     ]) {
       expect(surface, marker).toContain(marker);
     }
@@ -178,7 +180,8 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     // 消费点从 `.t` 的 padding-right 搬到 `.row.assistant` 的 margin-right：
     // 思考带 / 工具簇 / 交付卡同为 `.reading` 直接子元素，`100%` 基准才一致。
     // 原意不变——仍不许把官方公式写成字面量（反向哨兵保留并加一条）。
-    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*margin-right:\s*var\(--cds-assistant-message-text-stop\)/);
+    // 2026-12-02 业主：正文块占满 680，与输入卡左右边缘对齐 ⇒ 助手行的右侧 stop 归零。
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*margin-right:\s*0/);
     expect(layer).not.toContain("padding-right: var(--cds-assistant-message-text-stop)");
     expect(layer).not.toContain("padding-right: clamp(0px, (100% - 384px)");
     expect(layer).not.toContain("margin-right: clamp(0px, (100% - 384px)");
@@ -337,10 +340,12 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("realUserBubble").paddingLeft).toBe("16px");
   });
 
-  it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px（--cds-assistant-message-text-inset）", () => {
-    expect(geom("assistantProse").borderInlineStartWidth).toBe("4px");
-    expect(geom("assistantProse").fontSize).toBe("15px");
-    expect(geom("assistantProse").lineHeight).toBe("21px");
+  it.skipIf(!hasMeasured)("助手正文左缩进归零（2026-12-02 业主口径：占满内容列）", () => {
+    // 旧口径：官方 inset 4px 透明左边框，把正文推离列左缘。
+    // 新口径：正文块占满 680，左右边缘与输入卡/用户消息对齐 ⇒ 该边框归零。
+    // 注意：本探针只 loadFile 不进会话，量到的是空态页面上的 .md-body（走 15px 皮肤档），
+    // 真实对话页的 16px/1.7 由 design-audit 的 session-state 读数覆盖 —— 两处别混。
+    expect(geom("assistantProse").borderInlineStartWidth).toBe("0px");
   });
 
   it.skipIf(!hasMeasured)("骨架呼吸 = cds-skeleton-breathe / 2s", () => {

@@ -71,8 +71,11 @@ describe("tooltip 审计：重做面所有 <button> 都有 title 或 aria-label"
   it("侧栏全量（顶栏 ＋ 新任务/搜索、项目行、会话行、页脚、添加项目）", () => {
     const html = renderToStaticMarkup(
       <Sidebar
-        projects={[PROJECT]}
-        sessions={[{ id: "s1", title: "修左栏样式", mtimeMs: 1, lines: 3, workspace: "/tmp/ws", pinned: true }]}
+        projects={[PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }]}
+        sessions={[
+          { id: "s1", title: "修左栏样式", mtimeMs: 1, lines: 3, workspace: "/tmp/ws", pinned: true },
+          { id: "s2", title: "另一个工作区的任务", mtimeMs: 2, lines: 1, workspace: "/tmp/ws-b" },
+        ]}
         activeId="s1"
         activeWorkspace="/tmp/ws"
         running={new Set(["s1"])}

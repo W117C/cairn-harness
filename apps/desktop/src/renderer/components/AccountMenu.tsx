@@ -5,7 +5,7 @@
 // 菜单内容与旧页脚逐项相同（更新 / 外观 / 用量 / 设置 / 关于），不新增语义；
 // 唯一变化是位置与触发件：头像图标 + `aria-haspopup`，不再有文字标签。
 import * as DropdownMenu from "./ui/dropdown-menu";
-import { CircleUser } from "lucide-react";
+import { CircleUser, Settings } from "lucide-react";
 import { useState } from "react";
 import { readMotionPref, setMotionPref, type MotionPref } from "../state/motion-pref";
 import { useAvailableUpdate } from "../state/update-notice";
@@ -15,6 +15,10 @@ import type { ThemePref } from "../theme";
 
 export interface AccountMenuProps {
   onOpenSettings: () => void;
+  /** 底行显示的账户名（2026-12-02 业主第 5 条：头像 + 名称 + 设置图标一整行）。
+   *  项目里目前**没有本地用户名这个事实**（IPC 没有对应用户信息的接口），所以它是可选的：
+   *  不传就只渲染头像 + 设置图标，不编一个假名字。 */
+  name?: string;
   /** 有新版本时优先打开「关于与更新」；缺省回落到 onOpenSettings。 */
   onOpenUpdateSettings?: () => void;
   onOpenUsage?: () => void;
@@ -42,14 +46,18 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
     <div className="app-rail-user">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
+          {/* 2026-12-02 业主第 5 条：左下角是**一整行** —— 头像 + 名称 + 设置图标。
+              整行是账户菜单的触发器；设置图标是它右边的一个独立入口（悬停显示「设置」）。
+              名称没有真实来源时不渲染（见 AccountMenuProps.name 的注释）。 */}
           <button
             type="button"
-            className="avatar"
+            className="account-row"
             aria-label={STR.footer.accountTip}
             title={update !== null ? `${STR.sidebar.updateAvailableTitle} ${update.version}` : STR.footer.accountTip}
             data-update={update !== null ? "true" : undefined}
           >
-            <CircleUser size={18} aria-hidden="true" />
+            <span className="account-avatar"><CircleUser size={18} aria-hidden="true" /></span>
+            {props.name !== undefined && <span className="account-name">{props.name}</span>}
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Content
@@ -128,6 +136,17 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
           )}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
+      {/* 设置图标：整行的右端，悬停显示「设置」。与菜单里的「设置」是同一语义的两处入口，
+          但这一处是**快捷位**（业主第 5 条明确要它常驻在行尾）。 */}
+      <button
+        type="button"
+        className="account-settings"
+        aria-label={STR.footer.settings}
+        title={STR.footer.settings}
+        onClick={props.onOpenSettings}
+      >
+        <Settings size={15} aria-hidden="true" />
+      </button>
     </div>
   );
 }

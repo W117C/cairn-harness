@@ -25,6 +25,10 @@ export interface ComposerDraftsState {
   injectText: (text: string) => void;
   setInjectedText: React.Dispatch<React.SetStateAction<string | undefined>>;
   setInjectedTextSeq: React.Dispatch<React.SetStateAction<number>>;
+  // 首页快捷按钮往输入框**追加**一个触发 token（2026-12-01 规范：/ 调用技能、@ 引用文件）。
+  // 与 injectedText 不同：那个是**替换**整段草稿，这个是**追加**——用户写了半句时不该被冲掉。
+  injectedToken: { token: string; seq: number } | undefined;
+  injectToken: (token: string) => void;
   // 草稿桶搬家通道（`{from, to, seq}`）：Composer's 草稿桶跟着换键。
   draftRemap: { from: string; to: string; seq: number } | undefined;
   draftRemapSeq: React.MutableRefObject<number>;
@@ -65,6 +69,13 @@ export function useComposerDrafts(deps: ComposerDraftsDeps): ComposerDraftsState
   const injectText = useCallback((text: string) => {
     setInjectedText(text);
     setInjectedTextSeq(++injectedSeqRef.current);
+  }, []);
+  // 首页快捷按钮的 token 注入（2026-12-01 规范）：追加而非替换。
+  const [injectedToken, setInjectedToken] = useState<{ token: string; seq: number } | undefined>(undefined);
+  const injectedTokenSeqRef = useRef(0);
+  const injectToken = useCallback((token: string) => {
+    injectedTokenSeqRef.current += 1;
+    setInjectedToken({ token, seq: injectedTokenSeqRef.current });
   }, []);
   // 草稿桶搬家通道（`{from, to, seq}`）：Composer's 草稿桶跟着换键。
   // ① 重命名换 id：否则 Composer 在渲染期把字存回旧 id、再读新 id 的空桶；
@@ -131,6 +142,8 @@ export function useComposerDrafts(deps: ComposerDraftsDeps): ComposerDraftsState
     injectText,
     setInjectedText,
     setInjectedTextSeq,
+    injectedToken,
+    injectToken,
     draftRemap,
     draftRemapSeq,
     setDraftRemap,

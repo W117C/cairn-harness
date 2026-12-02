@@ -21,8 +21,8 @@ describe("设置页档位与词表逐个对上（第 950 页）", () => {
     const ids = MODE_OPTIONS.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(["read-only", "default", "auto", "full-access"]);
-    expect(MODE_OPTIONS.map((m) => m.label)).toEqual(["只读", "需要审批", "智能审批", "完全允许"]);
-    expect(MODE_LABEL.guided.label).toBe("智能审批");
+    expect(MODE_OPTIONS.map((m) => m.label)).toEqual(["只读", "需要审批", "自动模式", "完全允许"]);
+    expect(MODE_LABEL.guided.label).toBe("自动模式");
   });
 
   it("每一项都有人话标题与说明（空串不许混过去）", () => {

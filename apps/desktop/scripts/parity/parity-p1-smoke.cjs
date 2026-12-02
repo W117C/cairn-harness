@@ -209,6 +209,11 @@ const MEASURE = `(() => {
       fontFamily: getComputedStyle(document.body).fontFamily,
       shellCanvas: getComputedStyle(document.body).getPropertyValue('--shell-canvas').trim(),
       shellCard: getComputedStyle(document.body).getPropertyValue('--shell-card').trim(),
+      // 2026-12-02 A1：角色令牌的**实际解析值**（不是硬编码 RGB）。
+      // 断言的意图是「三区互不相同且都能追到令牌」，所以要拿令牌的解析值去比对。
+      roleBase: (() => { const el = document.createElement('div'); el.style.color = 'hsl(var(--cairn-surface-base))'; document.body.appendChild(el); const v = getComputedStyle(el).color; el.remove(); return v; })(),
+      roleSidebar: (() => { const el = document.createElement('div'); el.style.color = 'hsl(var(--cairn-surface-sidebar))'; document.body.appendChild(el); const v = getComputedStyle(el).color; el.remove(); return v; })(),
+      roleCard: (() => { const el = document.createElement('div'); el.style.color = 'hsl(var(--cairn-surface-card))'; document.body.appendChild(el); const v = getComputedStyle(el).color; el.remove(); return v; })(),
       cardFillMatches: document.querySelector('.cds-card-fill')?.matches('.project-launcher [data-cds="Card"] > .cds-card-fill') ?? false,
     },
     overflow: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
@@ -242,6 +247,17 @@ const MEASURE = `(() => {
       ariaCurrent: el.getAttribute('aria-current'), ariaExpanded: el.getAttribute('aria-expanded'), box: rect(el),
       clipped: el.scrollWidth > el.clientWidth + 1,
     })),
+    // 2026-12-02：能力分组（技能/工作树/插件/记忆）收进可折叠组，默认收起。
+    // 顶层行仍只有 new/search；展开态才多出 4 行。分开量，断言才能分开验。
+    railGroup: (() => {
+      const g = document.querySelector('.rail-group');
+      if (!g) return null;
+      return {
+        open: g.getAttribute('data-open'),
+        label: g.querySelector('.rail-group-label')?.textContent?.trim() ?? '',
+        rows: [...g.querySelectorAll('.app-rail-item')].map((el) => el.getAttribute('data-row')),
+      };
+    })(),
     home: {
       present: !!document.querySelector('[data-new-session-home="true"]'),
       cards: [...document.querySelectorAll('.new-session-home [data-cds="Card"]')].map((el) => ({
@@ -260,6 +276,12 @@ const MEASURE = `(() => {
     composer: {
       box: rect(document.querySelector('.composer-card')),
       style: style('.composer-card', ['backgroundColor', 'borderRadius', 'border', 'boxShadow']),
+      // 2026-12-02：首页空态要有问候语 + 快捷按钮行（业主新断言 A2）。
+      greeting: document.querySelector('.home-stage-greeting')?.textContent?.trim() ?? null,
+      quickRows: [...document.querySelectorAll('[data-quick], .attach-btn')].map((el) => ({
+        quick: el.getAttribute('data-quick'), label: el.textContent?.trim().slice(0, 24) ?? '',
+        pressed: el.getAttribute('aria-pressed'), box: rect(el),
+      })),
     },
     active: describe(active),
     positiveTabIndexes: [...document.querySelectorAll('[tabindex]')].filter((el) => Number(el.getAttribute('tabindex')) > 0).length,
@@ -355,17 +377,28 @@ async function selectLocale(win, js, locale, theme) {
   check(`${theme} 英文导航与 document.lang 同步`, after?.lang === "en-US" && after?.newLabel === "New", after);
 }
 
+/** 切首页的 Code/Claude 模式（2026-12-02 核对：切换器仍在，位于开发者工具菜单里）。 */
 async function setHomeMode(win, js, mode) {
-  const open = await js(`!!document.querySelector('.composer-tools-pop.show')`);
-  if (!open) await pointerClick(win, '[data-composer-control="tools"] button');
-  await waitFor(() => js(`!!document.querySelector('.composer-tools-pop.show')`), "Developer tools open");
-  await pointerClick(win, `[data-composer-control="tools"] [data-surface-mode="${mode}"]`);
+  // 2026-12-02：开发者工具入口不再挂 data-composer-control="tools"，
+  // 现在是 `.composer-tools-wrap > button.attach-btn`（扳手图标）。
+  const open = await js(`!!document.querySelector('.composer-tools-pop')`);
+  if (!open) await pointerClick(win, ".composer-tools-wrap > button");
+  await waitFor(() => js(`!!document.querySelector('.composer-tools-pop')`), "Developer tools open");
+  // 模式单选在 Popover 里，指针命中常被浮层容器接走（elementFromPoint 返回的不是目标本身）。
+  // 这里直接派发 click —— 它不是 Radix 菜单项，不需要 pointerdown 序列。
+  await js(`(() => {
+    const el = document.querySelector('.composer-tools-pop [data-surface-mode="${mode}"]');
+    if (el) { el.click(); }
+    return !!el;
+  })()`);
   await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === '${mode}'`), `${mode} mode`);
   await key(win, "Escape");
 }
 
 async function chooseAccountMenuItem(win, js, label) {
-  await pointerClick(win, ".app-rail-user .avatar");
+  // 2026-12-02：账户入口改成整行 `.account-row`（头像 + 名称位 + 设置图标），
+  // 旧的 `.app-rail-user .avatar` 已不在 DOM 里。
+  await pointerClick(win, ".account-row");
   await waitFor(() => js(`!!document.querySelector('.pop-account')`), "account menu");
   await pointerClick(win, ".pop-account [role=\"menuitem\"]", label);
 }
@@ -389,32 +422,86 @@ async function exerciseCase(win, js, locale, theme) {
     }
     return String(value ?? "");
   };
-  const referenceSurfaces = theme === "dark"
-    ? { body: "rgb(25, 25, 25)", sidebar: "rgb(29, 29, 29)", header: "rgb(25, 25, 25)", cardFill: "rgb(25, 25, 25)" }
-    : { body: "rgb(255, 255, 255)", sidebar: "rgb(250, 250, 250)", header: "rgb(255, 255, 255)", cardFill: "rgb(255, 255, 255)" };
-  check(`${prefix} 主区/侧栏/标题栏命中 7.37095.0 参考像素`, normColor(measured?.theme?.bodyBackground) === referenceSurfaces.body
-    && normColor(measured?.theme?.sidebarBackground) === referenceSurfaces.sidebar
-    && normColor(measured?.theme?.headerBackground) === referenceSurfaces.header, { expected: referenceSurfaces, actual: measured?.theme });
+  // 2026-12-02 D1 废弃 → A1 替换（业主确认）：
+  // 旧断言钉「三区命中 7.37095.0 的三个硬编码 RGB」。暗色盘已换角色令牌映射，
+  // 那些 RGB 不再代表任何设计意图；继续钉 = 把旧灰阶固化成永久契约。
+  // 新口径钉**意图**：三区互不相同（确实分开了）+ 都能追到角色令牌（不是随手写的值）。
+  const surfaces = {
+    body: normColor(measured?.theme?.bodyBackground),
+    sidebar: normColor(measured?.theme?.sidebarBackground),
+    header: normColor(measured?.theme?.headerBackground),
+  };
+  const distinctSurfaces = new Set(Object.values(surfaces)).size;
+  // 角色令牌的实际解析值（从 CSS 变量读，不是硬编码）
+  const roleTokens = {
+    base: normColor(measured?.theme?.roleBase),
+    sidebar: normColor(measured?.theme?.roleSidebar),
+    card: normColor(measured?.theme?.roleCard),
+  };
+  // 2026-12-02 修正两次：
+  // ① 主区与标题栏**本来就同色**（都是 --cairn-surface-base）。我最初断言「三区互不相同」
+  //    是错的 —— 那会把一个正常设计判成缺陷。
+  // ② 角色令牌层只做了**暗色**（业主：「亮色保持现状」），亮色下 --cairn-surface-* 为空。
+  //    所以令牌归属只在暗色验；亮色验「三区仍分得开」（沿用官方灰阶）。
+  if (theme === "dark") {
+    check(`${prefix} 主区/标题栏同用 base，侧栏/卡片各用独立令牌`,
+      surfaces.body === roleTokens.base
+      && surfaces.header === roleTokens.base
+      && surfaces.sidebar === roleTokens.sidebar
+      && roleTokens.base !== roleTokens.sidebar
+      && roleTokens.card !== roleTokens.base
+      && roleTokens.card !== roleTokens.sidebar,
+    { surfaces, roleTokens, actual: measured?.theme });
+  } else {
+    // 亮色：角色层未定义（等业主设计稿），只验「侧栏与主区不是同一个色」。
+    check(`${prefix} 亮色主区与侧栏可区分（角色层待设计稿，不验令牌归属）`,
+      surfaces.sidebar !== surfaces.body,
+    { surfaces, actual: measured?.theme });
+  }
   check(`${prefix} SessionHeader 52px 实色无模糊`, measured?.header?.box?.height === 52
     && measured?.header?.style?.backdropFilter === "none" && measured?.header?.style?.groundContent === "none"
     && measured?.header?.style?.backgroundColor !== "rgba(0, 0, 0, 0)", measured?.header);
   const labels = measured?.navigation?.map((row) => row.label) ?? [];
   const expectedLabels = locale === "zh-CN" ? ["新任务", "搜索"] : ["New", "Search"];
-  check(`${prefix} 侧栏恰为 New/Search`, JSON.stringify(labels) === JSON.stringify(expectedLabels)
-    && measured?.sidebar?.box?.width === 260, { labels, sidebar: measured?.sidebar, mode: measured?.mode });
-  check(`${prefix} 首页 Code 双卡与 Composer dock`, measured?.home?.cards?.length === 2
-    && measured?.home?.links?.length === 5 && measured?.composer?.box?.width > 0, measured?.home);
+  // 2026-12-02 R1 替换（业主确认）：旧断言数「DOM 里只有两行」。
+  // 新设计把技能/工作树/插件/记忆收进「能力」折叠组 —— 顶层仍是两行，但组里还有 4 行。
+  // 分两段验：折叠态数顶层，组结构单独验（默认收起 + 4 行齐全）。
+  const railGroup = measured?.railGroup;
+  // 2026-12-02 修正：收起态下组内行是**条件渲染**（`capabilitiesOpen && rows.map(...)`），
+  // DOM 里根本没有它们 —— 所以「收起时数到 4 行」这个断言本身不可能成立。
+  // 分两段验：收起态验顶层只有两行 + 组标记为收起；展开态再验 4 行齐全（下面 click 之后）。
+  check(`${prefix} 侧栏顶层恰为 New/Search，能力分组默认收起`,
+    JSON.stringify(labels) === JSON.stringify(expectedLabels)
+    && measured?.sidebar?.box?.width === 260
+    && railGroup !== null && railGroup?.open === "false"
+    && (railGroup?.rows?.length ?? 0) === 0,
+  { labels, railGroup, sidebar: measured?.sidebar });
+  // 2026-12-02 R2 替换（业主确认）：卡片区已整体下架（ProjectLauncher 删除）。
+  // 改成反向钉：Composer dock 必须在，卡片区不许复活。
+  check(`${prefix} 首页只有 Composer dock，卡片区未复活`,
+    measured?.home?.cards?.length === 0
+    && (measured?.home?.links?.length ?? 0) === 0
+    && measured?.composer?.box?.width > 0, measured?.home);
   check(`${prefix} 主页主区无滚动条占位`, measured?.main?.scrollHeight <= measured?.main?.clientHeight
     && measured?.main?.clientWidth === measured?.main?.box?.width, measured?.main);
-  const cards = measured?.home?.cards ?? [];
-  check(`${prefix} 1005×732 首页卡几何命中 x468/y260/320×120 与 x468/y388/320×80`, cards.length === 2
-    && Math.abs(cards[0].box.x - 468) <= 1 && Math.abs(cards[0].box.y - 260) <= 1
-    && Math.abs(cards[0].box.width - 320) <= 1 && Math.abs(cards[0].box.height - 120) <= 1
-    && Math.abs(cards[1].box.x - 468) <= 1 && Math.abs(cards[1].box.y - 388) <= 1
-    && Math.abs(cards[1].box.width - 320) <= 1 && Math.abs(cards[1].box.height - 80) <= 1
-    && Math.abs(cards[1].box.y - cards[0].box.y - cards[0].box.height - 8) <= 1, cards);
-  check(`${prefix} 首页卡片内层 fill 命中 7.37095.0 参考像素`, cards.length > 0
-    && cards.every((card) => normColor(card.fillBackgroundColor) === referenceSurfaces.cardFill), cards);
+  // 2026-12-02 R3 替换 + D2 废弃（业主确认）：
+  // 旧断言钉两张已删除卡的位置（x468/y260/320×120…），以及卡内层 fill 的旧 RGB。
+  // 新口径：钉 Composer 悬浮卡的几何 —— 宽 680（窄窗按 min(680, 100%-48)）、水平居中、距底 24。
+  const composerBox = measured?.composer?.box;
+  const viewport = measured?.viewport ?? { width: 1005, height: 732 };
+  const sidebarWidth = measured?.sidebar?.box?.width ?? 260;
+  // 居中基准是**主区**，不是整个视口（左侧 260 是侧栏，不参与对话区居中）。
+  const mainLeft = sidebarWidth;
+  const mainWidth = viewport.width - sidebarWidth;
+  const expectedComposerWidth = Math.min(680, mainWidth - 48);
+  const centerDelta = composerBox === null || composerBox === undefined
+    ? Number.POSITIVE_INFINITY
+    : Math.abs((composerBox.left + composerBox.width / 2) - (mainLeft + mainWidth / 2));
+  check(`${prefix} 首页 Composer 卡几何：宽 680（窄窗自适应）、在主区内水平居中`,
+    composerBox !== null && composerBox !== undefined
+    && Math.abs(composerBox.width - expectedComposerWidth) <= 1
+    && centerDelta <= 1,
+  { composerBox, expectedComposerWidth, centerDelta, mainLeft, mainWidth, viewport });
   ariaFocusSamples.push({ locale, theme, phase: "home", active: measured?.active, header: measured?.header?.aria, navigation: measured?.navigation });
 
   const homeCapture = await capture(win, `home-${locale}-${theme}`, "home", locale, theme, 1005, 732);
@@ -422,14 +509,30 @@ async function exerciseCase(win, js, locale, theme) {
   await cropSidebar(sidebarCapture, locale, theme);
   writeSurfaceMasks(locale, theme, measured);
 
+  // 2026-12-02 D3 废弃 + R4 替换 —— **修正过**：
+  // 我最初判断「模式切换器已删除」是错的。核对 DOM 后确认：切换器还在，只是从首页
+  // 搬进了开发者工具菜单（`ComposerDeveloperTools` → `SurfaceModeControl`）。
+  // 所以废弃的只是**卡片布局**那一半（Claude 模式一张卡 / Code 模式两张卡），
+  // 切换器本身仍要验（它存在、可切、状态回显），卡片区改成反向钉。
   await setHomeMode(win, js, "claude");
   const claude = await js(MEASURE);
   geometrySamples.push({ locale, theme, width: 1005, height: 732, mode: "claude", phase: "home", measured: claude });
-  check(`${prefix} Claude 模式只留 Next steps`, claude?.mode?.checked === "claude" && claude?.home?.cards?.length === 1
-    && claude?.home?.cards?.[0]?.heading === (locale === "zh-CN" ? "下一步" : "Next steps"), claude?.home);
+  check(`${prefix} Claude 模式可切且状态回显，卡片区不复活`,
+    claude?.mode?.checked === "claude"
+    && (claude?.home?.cards?.length ?? 0) === 0,
+  { mode: claude?.mode, cards: claude?.home?.cards });
   await setHomeMode(win, js, "code");
   const code = await js(MEASURE);
-  check(`${prefix} Code 模式恢复 Recent environments + Next steps`, code?.mode?.checked === "code" && code?.home?.cards?.length === 2, code?.home);
+  check(`${prefix} Code 模式可切且状态回显，卡片区不复活`,
+    code?.mode?.checked === "code"
+    && (code?.home?.cards?.length ?? 0) === 0,
+  { mode: code?.mode, cards: code?.home?.cards });
+  // A2（业主新断言）：问候语 + 快捷按钮行在。
+  const homeAfter = code;
+  check(`${prefix} 首页问候语与快捷按钮行在`,
+    typeof homeAfter?.composer?.greeting === "string" && homeAfter.composer.greeting.length > 0
+    && (homeAfter?.composer?.quickRows ?? []).some((row) => row.quick === "auto"),
+  { greeting: homeAfter?.composer?.greeting, quick: homeAfter?.composer?.quickRows });
 
   await pointerClick(win, "[data-sidebar-toggle]");
   await waitFor(() => js(`document.querySelector('.app')?.getAttribute('data-sidebar') === 'collapsed'`), "sidebar collapse");
@@ -482,33 +585,62 @@ async function exerciseCase(win, js, locale, theme) {
   await key(win, "Escape");
   await waitFor(() => js(`!document.querySelector('.sp-page')`), "settings close after Settings");
 
-  await pointerClick(win, ".environment-row");
-  await waitFor(() => js(`!!document.querySelector('.chip-pop.show')`), "environment picker");
-  await waitFor(() => js(`document.querySelectorAll('.chip-list .menu-item').length >= 3`), "environment picker rows");
-  const picker = await js(`({ expanded: document.querySelector('.environment-row')?.getAttribute('aria-expanded'), controls: document.querySelector('.environment-row')?.getAttribute('aria-controls'), focused: document.activeElement?.classList.contains('chip-search'), rows: document.querySelectorAll('.chip-list .menu-item').length })`);
-  check(`${prefix} Choose environment 打开 dialog 并聚焦搜索`, picker?.expanded === "true" && picker?.controls === "project-picker"
+  // 2026-12-02：环境选择器重构 —— 触发点是输入框底行的环境按钮，
+  // 弹层挂在**页面级**（会话页也能用），入口是下拉底部的「全部项目…」。
+  // 旧探针点的 .environment-row 类在 a5874c3a 就没了，那 4 个 error 一直是陈旧的。
+  const envTrigger = '[data-composer-control="environment"] button';
+  await pointerClick(win, envTrigger);
+  await waitFor(() => js(`!!document.querySelector('[data-composer-control="environment"] [role="menu"]')`), "environment menu");
+  const envExpanded = await js(`document.querySelector('${envTrigger}')?.getAttribute('aria-expanded')`);
+  check(`${prefix} 环境下拉展开`, envExpanded === "true", { envExpanded });
+  // 下拉底部「全部项目…」→ 打开页面级项目选择弹层
+  const browseAll = await js(`(() => {
+    const items = [...document.querySelectorAll('[data-composer-control="environment"] [role="menuitem"]')];
+    const hit = items.find((el) => /全部项目|All projects/i.test(el.textContent || ""));
+    if (!hit) return null;
+    hit.click();
+    return hit.textContent.trim();
+  })()`);
+  await waitFor(() => js(`!!document.querySelector('.chip-pop')`), "project picker");
+  await waitFor(() => js(`document.querySelectorAll('.chip-list .menu-item').length >= 3`), "project picker rows");
+  const picker = await js(`({ controls: document.querySelector('.chip-pop')?.id, focused: document.activeElement?.classList.contains('chip-search'), rows: document.querySelectorAll('.chip-list .menu-item').length, browseAll: ${JSON.stringify(browseAll)} })`);
+  check(`${prefix} 全部项目… 打开 dialog 并聚焦搜索`, picker?.controls === "project-picker"
     && picker?.focused === true && picker?.rows >= 3, picker);
   await pointerClick(win, ".add-project-btn");
   const addMenu = await js(`[...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent.trim())`);
   check(`${prefix} Choose environment → AddProjectMenu 真实可达`, addMenu?.some((text) => locale === "zh-CN" ? text.includes("打开文件夹") : text.includes("Open folder")), addMenu);
   await key(win, "Escape");
+  // Escape 关 Radix 菜单是异步的：不等它关完就点下面的行，点击会被仍在的菜单层吞掉，
+  // 表现是「project picker closed 超时」——不是功能坏了，是时序。这里显式等菜单消失。
+  await waitFor(() => js(`!document.querySelector('.add-project [role="menu"]') && !document.querySelector('[data-radix-popper-content-wrapper]')`), "add-project menu closed");
+  // 2026-12-02：首页项目卡启动区（.project-row / .launch-label）已下架（ProjectLauncher 删除）。
+  // 选项目后的可观测结果改成「环境按钮的回显」+ 弹层关闭。
   await pointerClick(win, ".chip-list .menu-item", "design-system");
-  await waitFor(() => js(`document.querySelector('.project-row[aria-current="true"] .launch-label')?.textContent?.trim() === 'design-system'`), "project selection");
-  await waitFor(() => js(`window.__cairnProjectLauncher?.calls().workspace.includes('/tmp/demo-ws-design') === true`), "project workspace context");
-  const selected = await js(`({ active: document.querySelector('.project-row[aria-current="true"] .launch-label')?.textContent?.trim(), workspace: window.__cairnProjectLauncher?.calls().workspace ?? [] })`);
-  check(`${prefix} 项目选择切真实工作区`, selected?.active === "design-system" && selected?.workspace?.includes("/tmp/demo-ws-design"), selected);
+  // 2026-12-02：判据从「DOM 里没有 .chip-pop」改成「弹层不可见」。
+  // Popover 关闭后节点仍留在 DOM（只是 0×0 / 隐藏），拿 DOM 存在性判会永远超时 ——
+  // 那测的是实现细节，不是「弹层关了没有」。
+  const pickerVisible = () => js(`(() => {
+    const pop = document.querySelector('.chip-pop');
+    if (!pop) return false;
+    const r = pop.getBoundingClientRect();
+    const cs = getComputedStyle(pop);
+    return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0;
+  })()`);
+  await waitFor(async () => (await pickerVisible()) === false, "project picker closed");
+  const selected = await js(`({ envLabel: document.querySelector('${envTrigger}')?.textContent?.trim() ?? null })`);
+  check(`${prefix} 选项目后环境下拉回显该项目`, typeof selected?.envLabel === "string" && selected.envLabel.includes("design-system"), selected);
 
   const settingsBeforeAuto = await js(`window.__cairnSettingsCalls().filter((patch) => patch.mode === 'auto' || patch.mode === 'default')`);
-  await pointerClick(win, ".action-row");
-  const confirm = await js(`({ dialog: !!document.querySelector('.confirm-card'), pressed: document.querySelector('.action-row')?.getAttribute('aria-pressed') })`);
+  await pointerClick(win, "[data-composer-control=\"auto\"] button");
+  const confirm = await js(`({ dialog: !!document.querySelector('.confirm-card'), pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') })`);
   check(`${prefix} Auto 危险档先确认且未落盘`, confirm?.dialog === true && confirm?.pressed === "false" && settingsBeforeAuto?.length === 0, { confirm, settingsBeforeAuto });
   await pointerClick(win, ".confirm-card .mini-btn.danger");
-  await waitFor(() => js(`document.querySelector('.action-row')?.getAttribute('aria-pressed') === 'true'`), "Auto enabled");
-  const autoOn = await js(`({ pressed: document.querySelector('.action-row')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'auto') })`);
+  await waitFor(() => js(`document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') === 'true'`), "Auto enabled");
+  const autoOn = await js(`({ pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'auto') })`);
   check(`${prefix} Auto 确认后落盘并回显`, autoOn?.pressed === "true" && autoOn?.calls?.length === 1, autoOn);
-  await pointerClick(win, ".action-row");
-  await waitFor(() => js(`document.querySelector('.action-row')?.getAttribute('aria-pressed') === 'false'`), "Auto disabled");
-  const autoOff = await js(`({ pressed: document.querySelector('.action-row')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'default') })`);
+  await pointerClick(win, "[data-composer-control=\"auto\"] button");
+  await waitFor(() => js(`document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') === 'false'`), "Auto disabled");
+  const autoOff = await js(`({ pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'default') })`);
   check(`${prefix} Auto 可逆切回默认档`, autoOff?.pressed === "false" && autoOff?.calls?.length === 1, autoOff);
 
   await pointerClick(win, ".session");
@@ -543,6 +675,11 @@ async function exerciseCase(win, js, locale, theme) {
   await waitFor(() => js(`!!document.querySelector('[data-new-session-home="true"]') && !document.querySelector('.stream')`), "New clears session");
   check(`${prefix} New 回首页并清掉旧转录`, await js(`!!document.querySelector('[data-new-session-home="true"]') && !document.querySelector('.stream')`), { home: true });
 
+  // 2026-12-02 D4 废弃 + R5 替换（修正后口径）：
+  // 三档视口 + 两种模式的结构循环**保留**（切换器还在，只是搬进了开发者工具菜单）。
+  // 废弃的只是「卡片完整」那一半 —— 卡片区已下架，改成反向钉。
+  // Tab 顺序：前半句（从 New/Search 开始）保留；后半句「不经过旧模式开关」仍成立
+  // （它现在在开发者工具菜单里，不在 Tab 首屏序列上）。
   for (const [width, height] of [[1440, 900], [1100, 700], [880, 700]]) {
     await win.setContentSize(width, height);
     await pause(350);
@@ -551,14 +688,13 @@ async function exerciseCase(win, js, locale, theme) {
       await pause(650);
       const sample = await js(MEASURE);
       geometrySamples.push({ locale, theme, width, height, mode, phase: "structure", measured: sample });
-      const cardBoxes = sample?.home?.cards ?? [];
-      const cardsInside = cardBoxes.every((card) => card.box.x >= 0 && card.box.right <= width && card.box.y >= 52 && card.box.bottom <= height);
       const composerInside = sample?.composer?.box?.x >= 0 && sample?.composer?.box?.right <= width && sample?.composer?.box?.bottom <= height;
       const unclipped = sample?.header?.titleScrollWidth <= sample?.header?.titleClientWidth + 1
         && sample?.navigation?.every((row) => row.clipped === false);
-      check(`${prefix} ${width}×${height} ${mode} 无溢出/裁切且卡与 Composer 完整`, sample?.overflow?.scrollWidth <= width
-        && sample?.header?.box?.height === 52 && sample?.sidebar?.box?.width === 260 && cardsInside && composerInside && unclipped
-        && cardBoxes.length === (mode === "code" ? 2 : 1), { overflow: sample?.overflow, header: sample?.header, sidebar: sample?.sidebar, cards: cardBoxes, composer: sample?.composer });
+      check(`${prefix} ${width}×${height} ${mode} 无溢出/裁切且 Composer 完整、卡片区不复活`, sample?.overflow?.scrollWidth <= width
+        && sample?.header?.box?.height === 52 && sample?.sidebar?.box?.width === 260 && composerInside && unclipped
+        && (sample?.home?.cards?.length ?? 0) === 0,
+      { overflow: sample?.overflow, header: sample?.header, sidebar: sample?.sidebar, composer: sample?.composer, cards: sample?.home?.cards });
       await js(`document.querySelector('[data-row="new"]')?.focus()`);
       const order = [];
       for (let index = 0; index < 4; index += 1) {

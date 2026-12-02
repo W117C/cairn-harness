@@ -50,7 +50,7 @@ describe("QuickStarts（P2 保留组件）", () => {
 describe("P1 首页接线", () => {
   it("使用 NewSessionHome，首页不挂载 greeting、QuickStarts、EmptyContext 或最近会话", () => {
     expect(appSrc).toContain("<NewSessionHome");
-    const home = renderToStaticMarkup(<NewSessionHome projects={[]} activeWorkspace={null} autoMode={false} surfaceMode="code" onPickProject={() => undefined} onToggleAuto={() => undefined} onOpenProjectPicker={() => undefined} />);
+    const home = renderToStaticMarkup(<NewSessionHome greeting="g" surfaceMode="code" />);
     expect(home).not.toContain('class="start"');
     expect(home).not.toContain("empty-context");
     expect(appSrc).not.toContain('className="empty-greet"');
@@ -63,7 +63,9 @@ describe("P1 首页接线", () => {
     expect(appSrc).not.toContain('className="ctx-chip"');
     expect(appSrc).toContain('className="tb-workspace"');
     expect(appSrc).toContain("<NewSessionHome");
-    expect(appSrc).toContain("containerRef={chipRef}");
+    // 2026-12-01：首页卡片下架 ⇒ 项目弹层从首页容器里搬到了页面级，
+    // chipRef 现在绑在弹层的定位锚容器上（定位翻转/限高 + 焦点归还都靠它）。
+    expect(appSrc).toContain('ref={chipRef} className="chip-pop-anchor"');
   });
 
   it("会话名只出现在官方左标题区一处", () => {
@@ -106,12 +108,16 @@ describe("项目选择弹层方向与焦点", () => {
     expect(appSrc).toMatch(/<Popover\s+open=\{chipOpen\}\s+up\s+className="chip-pop"\s+id="project-picker"\s+role="dialog"/);
   });
 
-  it("关闭后把焦点归还 Choose environment 触发按钮", () => {
-    expect(appSrc).toContain("pickerTriggerRef={chipTriggerRef}");
-    expect(appSrc).toContain("onOpenProjectPicker={openChipPopover}");
-    expect(appSrc).toContain("onPickerTrigger={rememberChipTrigger}");
+  it("关闭后把焦点归还触发按钮（2026-12-01：触发点从首页卡片搬到了 composer 的「全部项目…」）", () => {
+    // 触发按钮由 composer 的环境下拉「全部项目…」项提供 ⇒ Composer 把按钮元素传出来。
+    expect(appSrc).toContain("onOpenProjectBrowser={(trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }}");
     expect(appSrc).toContain("chipTriggerRef.current = trigger");
     expect(appSrc).toContain('row?.querySelector<HTMLInputElement>(".chip-search")?.focus()');
     expect(appSrc).toContain("if (lost) chipTriggerRef.current?.focus();");
+    // 弹层的定位容器必须带 chipRef —— 弹层从首页容器里搬出来后，定位/限高靠它。
+    expect(appSrc).toContain('ref={chipRef} className="chip-pop-anchor"');
+    // 旧接线不许复活（首页卡片已下架，没有「选择环境」卡片按钮了）。
+    expect(appSrc).not.toContain("pickerTriggerRef={chipTriggerRef}");
+    expect(appSrc).not.toContain("onPickerTrigger={rememberChipTrigger}");
   });
 });

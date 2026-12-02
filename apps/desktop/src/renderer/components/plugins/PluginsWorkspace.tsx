@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
 import {
   filterPluginRows,
@@ -260,15 +260,11 @@ export function PluginsDestination(props: {
   readonly onError: (message: string) => void;
   readonly filter?: string;
   readonly onFilter?: (id: string) => void;
-  readonly onUpdateCount?: (count: number) => void;
   readonly mutationBlocked?: boolean;
   readonly className?: string;
   readonly onOpenSkills?: () => void;
 }): React.JSX.Element {
   const state = usePluginsMarketplace({ workspace: props.workspace, onError: props.onError });
-  useEffect(() => {
-    props.onUpdateCount?.(state.updates.length);
-  }, [props.onUpdateCount, state.updates.length]);
   return (
     <PluginsWorkspace
       state={state}

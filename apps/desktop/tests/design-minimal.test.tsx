@@ -61,7 +61,7 @@ describe("设计面·减法", () => {
     expect(risky).not.toBe(block(".tool-output[data-failed=\"true\"] pre"));
   });
 
-  it("⑥ 过程轨与交付卡落在正文阅读列内（失败摘要限 72ch，交付卡左 --rail-gutter / 右读同一条 stop 变量）", () => {
+  it("⑥ 过程轨与交付卡落在正文阅读列内（2026-12-02：与正文同一条左右缘，缩进归零）", () => {
     // 2026-10-28 第 736 页：失败摘要原先一行铺到 990px；交付卡左缘比正文少 28px、右缘多 56px。
     // 2026-11-01 第 862 页：交付卡与助手行原本各抄一份 clamp 字面量 ⇒ 公式一改就漂；
     // 现在四处（助手行 / 思考带 / 工具簇 / 交付卡）统一读 `.reading` 上声明的那一条变量。
@@ -70,7 +70,7 @@ describe("设计面·减法", () => {
     // 2026-11-02 形状适配：顶距那一格从 --space-sm 改成 --turn-gap（署名条浮层必须落在
     // 卡片之上，理由与读数记在 conversation-rail 判卷 ⑨）。本条钉的是**左轨与右缘**，
     // 那两格逐字不动；顶距不是本条的意图，随产品口径更新。
-    expect(card).toMatch(/margin:\s*var\(--turn-gap\)\s*var\(--cds-assistant-message-text-stop\)\s*var\(--space-sm\)\s*var\(--rail-gutter\)/);
+    expect(card).toMatch(/margin:\s*var\(--turn-gap\)\s*0\s*var\(--space-sm\)\s*0/);
     expect(card).not.toContain("clamp(0px, (100% - 384px)");
   });
 

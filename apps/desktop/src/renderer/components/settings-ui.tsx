@@ -21,7 +21,13 @@ export function SettingsSection(props: { title: string; hint?: ReactNode; childr
         <h2 className="ss-sec-title">{props.title}</h2>
         {props.hint !== undefined && <span className="ss-sec-hint">{props.hint}</span>}
       </div>
-      <div className="ss-card">{props.children}</div>
+      {/* 官方 Card 契约（2026-12-01 规范 §6 设置页：「再是一张卡片」）：
+          fill / body 两层是官方形制，官方规则自动命中（surface 与按压几何）。
+          卡片外观本身由 .ss-card 定（底色走 --bg-000 = 规范「卡片背景」）。 */}
+      <div className="ss-card" data-cds="Card">
+        <div className="cds-card-fill" aria-hidden="true" />
+        <div className="cds-card-body">{props.children}</div>
+      </div>
     </section>
   );
 }

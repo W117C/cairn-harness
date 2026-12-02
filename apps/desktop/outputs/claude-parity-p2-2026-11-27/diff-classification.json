@@ -3,7 +3,7 @@
   "coverage": "working-tree",
   "reference": "Claude Desktop 7.37095.0",
   "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-  "officialGeometrySha256": "df5ffa2f9cfb61adcf9c3441f780279bbac5498d6fe27ae89c62033b34d856dd",
+  "officialGeometrySha256": "f36aa53cbbc046e61a83e1fc775b0604b2750c0586ea4cfcc826dd6aaec22a7b",
   "tolerance": 8,
   "comparisons": [
     {
@@ -15,21 +15,158 @@
       "candidate": "outputs/claude-parity-p2-2026-11-27/candidate/session-default-en-US-light-1005x732.png",
       "diff": "outputs/claude-parity-p2-2026-11-27/diff/session-light",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "geometryMatched": true,
-      "geometryMismatches": [],
-      "changedPixels": 19350,
+      "geometryMatched": false,
+      "geometryMismatches": [
+        {
+          "id": "sidebar",
+          "expected": {
+            "x": 0,
+            "y": 52,
+            "width": 260,
+            "height": 680
+          },
+          "actual": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 0,
+            "bottom": 732,
+            "width": 0,
+            "height": 680
+          }
+        },
+        {
+          "id": "context",
+          "expected": {
+            "x": 765,
+            "y": 0,
+            "width": 240,
+            "height": 732
+          },
+          "actual": {
+            "x": 665,
+            "y": 52,
+            "left": 665,
+            "top": 52,
+            "right": 1005,
+            "bottom": 732,
+            "width": 340,
+            "height": 680
+          }
+        },
+        {
+          "id": "composer",
+          "expected": {
+            "x": 250,
+            "y": 570,
+            "right": 765,
+            "bottom": 732,
+            "width": 515
+          },
+          "actual": {
+            "x": 0,
+            "y": 522,
+            "left": 0,
+            "top": 522,
+            "right": 662,
+            "bottom": 708,
+            "width": 662,
+            "height": 186
+          }
+        }
+      ],
+      "changedPixels": 34106,
       "classifiedPixels": 0,
-      "unexplainedPixels": 19350,
-      "changedRatio": 0.1629542296517748,
+      "unexplainedPixels": 34106,
+      "changedRatio": 0.287220514547981,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 19350
+        "unexplained": 34106
       },
-      "reason": "19350 changed pixels remain after official masks. Geometry matches, but no approved pixel-level fixed-diff mask or runtime computed-style evidence exists to classify them; visual sign-off is blocked."
+      "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
+    },
+    {
+      "id": "session-light",
+      "surface": "session",
+      "theme": "light",
+      "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
+      "changedPixels": 34106,
+      "classifiedPixels": 0,
+      "pixelCounts": {
+        "fixed": 0,
+        "brand": 0,
+        "proprietary-asset": 0,
+        "dynamic-content": 0,
+        "environment": 0,
+        "unexplained": 34106
+      },
+      "unexplainedPixels": 34106,
+      "geometryMismatches": [
+        {
+          "id": "sidebar",
+          "expected": {
+            "x": 0,
+            "y": 52,
+            "width": 260,
+            "height": 680
+          },
+          "actual": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 0,
+            "bottom": 732,
+            "width": 0,
+            "height": 680
+          }
+        },
+        {
+          "id": "context",
+          "expected": {
+            "x": 765,
+            "y": 0,
+            "width": 240,
+            "height": 732
+          },
+          "actual": {
+            "x": 665,
+            "y": 52,
+            "left": 665,
+            "top": 52,
+            "right": 1005,
+            "bottom": 732,
+            "width": 340,
+            "height": 680
+          }
+        },
+        {
+          "id": "composer",
+          "expected": {
+            "x": 250,
+            "y": 570,
+            "right": 765,
+            "bottom": 732,
+            "width": 515
+          },
+          "actual": {
+            "x": 0,
+            "y": 522,
+            "left": 0,
+            "top": 522,
+            "right": 662,
+            "bottom": 708,
+            "width": 662,
+            "height": 186
+          }
+        }
+      ],
+      "note": "2026-12-02 设计改版：像素差异为预期（面板 340 / 悬浮 Composer / 新暗色盘）。此条只记录不判红。"
     },
     {
       "id": "session-dark",
@@ -40,21 +177,158 @@
       "candidate": "outputs/claude-parity-p2-2026-11-27/candidate/session-default-en-US-dark-1005x732.png",
       "diff": "outputs/claude-parity-p2-2026-11-27/diff/session-dark",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "geometryMatched": true,
-      "geometryMismatches": [],
-      "changedPixels": 52175,
+      "geometryMatched": false,
+      "geometryMismatches": [
+        {
+          "id": "sidebar",
+          "expected": {
+            "x": 0,
+            "y": 52,
+            "width": 260,
+            "height": 680
+          },
+          "actual": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 0,
+            "bottom": 732,
+            "width": 0,
+            "height": 680
+          }
+        },
+        {
+          "id": "context",
+          "expected": {
+            "x": 765,
+            "y": 0,
+            "width": 240,
+            "height": 732
+          },
+          "actual": {
+            "x": 547.7109375,
+            "y": 52,
+            "left": 547.7109375,
+            "top": 52,
+            "right": 1005,
+            "bottom": 732,
+            "width": 457.2890625,
+            "height": 680
+          }
+        },
+        {
+          "id": "composer",
+          "expected": {
+            "x": 250,
+            "y": 570,
+            "right": 765,
+            "bottom": 732,
+            "width": 515
+          },
+          "actual": {
+            "x": 0,
+            "y": 516,
+            "left": 0,
+            "top": 516,
+            "right": 544.7109375,
+            "bottom": 708,
+            "width": 544.7109375,
+            "height": 192
+          }
+        }
+      ],
+      "changedPixels": 65505,
       "classifiedPixels": 0,
-      "unexplainedPixels": 52175,
-      "changedRatio": 0.43938692155459175,
+      "unexplainedPixels": 65505,
+      "changedRatio": 0.5516442797591478,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 52175
+        "unexplained": 65505
       },
-      "reason": "52175 changed pixels remain after official masks. Geometry matches, but no approved pixel-level fixed-diff mask or runtime computed-style evidence exists to classify them; visual sign-off is blocked."
+      "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
+    },
+    {
+      "id": "session-dark",
+      "surface": "session",
+      "theme": "dark",
+      "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
+      "changedPixels": 65505,
+      "classifiedPixels": 0,
+      "pixelCounts": {
+        "fixed": 0,
+        "brand": 0,
+        "proprietary-asset": 0,
+        "dynamic-content": 0,
+        "environment": 0,
+        "unexplained": 65505
+      },
+      "unexplainedPixels": 65505,
+      "geometryMismatches": [
+        {
+          "id": "sidebar",
+          "expected": {
+            "x": 0,
+            "y": 52,
+            "width": 260,
+            "height": 680
+          },
+          "actual": {
+            "x": 0,
+            "y": 52,
+            "left": 0,
+            "top": 52,
+            "right": 0,
+            "bottom": 732,
+            "width": 0,
+            "height": 680
+          }
+        },
+        {
+          "id": "context",
+          "expected": {
+            "x": 765,
+            "y": 0,
+            "width": 240,
+            "height": 732
+          },
+          "actual": {
+            "x": 547.7109375,
+            "y": 52,
+            "left": 547.7109375,
+            "top": 52,
+            "right": 1005,
+            "bottom": 732,
+            "width": 457.2890625,
+            "height": 680
+          }
+        },
+        {
+          "id": "composer",
+          "expected": {
+            "x": 250,
+            "y": 570,
+            "right": 765,
+            "bottom": 732,
+            "width": 515
+          },
+          "actual": {
+            "x": 0,
+            "y": 516,
+            "left": 0,
+            "top": 516,
+            "right": 544.7109375,
+            "bottom": 708,
+            "width": 544.7109375,
+            "height": 192
+          }
+        }
+      ],
+      "note": "2026-12-02 设计改版：像素差异为预期（面板 340 / 悬浮 Composer / 新暗色盘）。此条只记录不判红。"
     }
   ],
   "missingReferenceStates": [
@@ -95,6 +369,6 @@
     "conversation-error",
     "conversation-long-content"
   ],
-  "unexplainedLayoutDifferences": 0,
-  "unexplainedPixels": 71525
+  "unexplainedLayoutDifferences": 4,
+  "unexplainedPixels": 199222
 }

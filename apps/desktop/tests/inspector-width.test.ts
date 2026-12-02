@@ -5,9 +5,9 @@ import { readAppSurface } from "./helpers/app-surface";
 const app = readAppSurface();
 
 describe("检查器宽度持久化", () => {
-  it("启动读 key，240–420 外回 240", () => {
+  it("启动读 key，340–460 外回 340（2026-12-02 业主：加宽到 340）", () => {
     expect(app).toContain('window.localStorage.getItem("cairn.inspector.width")');
-    expect(app).toContain("return Number.isFinite(n) && n >= 240 && n <= 420 ? Math.round(n) : 240;");
+    expect(app).toContain("return Number.isFinite(n) && n >= 340 && n <= 460 ? Math.round(n) : 340;");
     expect(app).toContain("defaultSize={inspectorDefault}");
   });
 
@@ -33,8 +33,8 @@ describe("检查器宽度持久化", () => {
     expect(auto).not.toContain("if (inspectorPrefSet) return;");
   });
 
-  it("resize 后防抖写回；收起（<240）不写", () => {
-    expect(app).toContain('if (px < 240 || px > 420) return;');
+  it("resize 后防抖写回；收起（<340）不写", () => {
+    expect(app).toContain('if (px < 340 || px > 460) return;');
     expect(app).toContain("inspectorSaveTimer.current = window.setTimeout(() => {");
     expect(app).toContain('window.localStorage.setItem("cairn.inspector.width", String(px));');
     expect(app).toContain("}, 300);");

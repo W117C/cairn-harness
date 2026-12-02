@@ -20,7 +20,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     details: "Error details",
   },
   sessionHeader: {
-    newSession: "New session",
+    newSession: "New task",
     rename: "Rename…",
     renameAria: "Rename session",
     terminal: "Open terminal",
@@ -272,7 +272,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     saveFailed: "Could not save session surface mode: {reason}",
   },
   home: {
-    title: "New session",
+    title: "New task",
     recentEnvironments: "Recent environments",
     nextSteps: "Next steps",
     chooseEnvironment: "Choose environment",
@@ -283,6 +283,12 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     environmentAria: "Choose project environment",
     addProjectAria: "Add project",
     autoModeAria: "Auto mode",
+    /** 首页问候语（2026-12-01 规范：固定一句，不是时段轮换）。 */
+    greeting: "What should the Agent do today?",
+    /** 快捷按钮（输入框下方一排）。 */
+    quickActionsAria: "Quick actions",
+    quickSkills: "Call skill",
+    quickMention: "Reference file",
   },
   capabilityLinks: {
     title: "Cairn capabilities",
@@ -376,9 +382,11 @@ export const STR_EN: DeepPartial<StringCatalog> = {
       about: "About & updates",
     },
     navGroups: {
-      settings: "Settings",
-      workspace: "Workspace",
-      system: "System",
+      // 2026-12-01《Agent 桌面端 UI 规范》§6：左侧导航分四组。
+      basic: "Basics",
+      tools: "Models & tools",
+      agent: "Agent & collaboration",
+      advanced: "Security & advanced",
     },
   },
   work: {
@@ -503,6 +511,10 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     environmentLabel: "Environment",
     environmentAria: "Choose session environment",
     thisComputer: "This computer",
+    /** 环境下拉里最近用过的一组（2026-12-01 规范：显示在最上面）。 */
+    recentEnvironments: "Recent environments",
+    /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
+    browseAllProjects: "All projects…",
     folder: "Folder",
     folderAria: "Add folder reference",
     folderPickFail: "Could not add folder: {reason}",
@@ -625,9 +637,14 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     archivedGroup: "Archived",
     archivedTip: "Archived sessions: open one to view it, or use its menu to unarchive.",
     rowSearch: "Search",
+    /** 侧栏行族（2026-12-01 规范 §6：技能中心 / 工作树不在设置页导航，入口在主界面侧栏）。 */
+    rowWorktrees: "Worktrees",
     rowRoutines: "Routines",
     rowSkills: "Skills",
+    railGroupCapabilities: "Capabilities",
+    tasksHeading: "Tasks",
     rowMemory: "Memory",
+    rowPlugins: "Plugins",
     rowCustomize: "Customize",
   },
   sessionMenu: {
@@ -915,6 +932,9 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     vibrancy: "Window material",
     vibrancyDesc: "Restart the window for this change to take effect.",
     wallpaper: "Wallpaper",
+    /** 壁纸二级页（2026-12-01 规范 §6）：入口与返回。 */
+    wallpaperOpen: "Open",
+    wallpaperBack: "Back",
     wallpaperCurrent: "Current wallpaper",
     wallpaperWeb: "Website wallpaper",
     wallpaperDayNight: "Day/night wallpaper",
@@ -984,9 +1004,15 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     languageChinese: "简体中文",
     languageEnglish: "English",
     notify: "Notify when a task finishes",
-    notifyDesc: "Click the notification to return to that session.",
-    ctrlTab: "Ctrl+Tab switches sessions",
+    notifyDesc: "Click the notification to return to that task.",
+    ctrlTab: "Ctrl+Tab switches tasks",
     on: "On",
     off: "Off",
+  },
+  mcp: {
+    serversTitle: "Servers",
+  },
+  settingsPanel: {
+    personalizationSectionTitle: "Custom instructions",
   },
 };

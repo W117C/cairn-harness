@@ -60,8 +60,9 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
 
   it("四档每项：图标（perm-ico×4）+ 标题 + 副标题两行；无旧 risk-dot", () => {
     const h = html();
-    // 2026-11-03 业主：引导与自动文案重叠 ⇒ 合并成「智能审批」，选择面只留四档。
-    for (const s of ["只读", "需要审批", "智能审批", "完全允许"]) expect(h).toContain(s);
+    // 2026-11-03 业主：引导与自动文案重叠 ⇒ 合并成一档，选择面只留四档。
+    // 2026-12-01 业主：这档与首页「开启自动模式」是同一功能 ⇒ 统一叫「自动模式」。
+    for (const s of ["只读", "需要审批", "自动模式", "完全允许"]) expect(h).toContain(s);
     for (const d of ["写工具一律拒", "写/跑逐次审批出卡", "按风险自动放行：低风险直接做，高风险再出卡", "什么都允许：出网、方案门与禁止规则都放行"]) {
       expect(h).toContain(d);
     }
@@ -81,7 +82,7 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     expect(h).toContain('class="tag-warn"');
   });
 
-  it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到智能审批行）", () => {
+  it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到自动模式行）", () => {
     expect((html("guided").match(/class="check"/g) ?? []).length).toBe(1);
     const h = html("guided");
     const autoAt = h.indexOf('data-mode="auto"');
@@ -105,7 +106,7 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
 
   it("确认卡文案：标题 + 危险说明 +〔取消 / 确认切换（danger）〕", () => {
     const h = renderToStaticMarkup(<PermissionConfirm mode="auto" onCancel={() => undefined} onConfirm={() => undefined} />);
-    expect(h).toContain("切到「智能审批」权限档？");
+    expect(h).toContain("开启自动模式？");
     expect(h).toContain("不再逐笔出卡");
     expect(h).toContain("出网仍要审批");
     expect(h).toContain("取消");

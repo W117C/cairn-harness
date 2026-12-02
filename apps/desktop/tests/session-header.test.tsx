@@ -49,9 +49,9 @@ describe("官方 SessionHeader", () => {
     expect(chat).toContain('aria-keyshortcuts="F2"');
   });
 
-  it("新会话显示本地化主页标题与 Cairn 标，不提供重命名", () => {
+  it("新任务显示本地化主页标题与 Cairn 标，不提供重命名", () => {
     const home = renderToStaticMarkup(<SessionHeader title="ignored" activeId={null} codeMode={false} onRename={() => undefined} />);
-    expect(home).toContain("新会话");
+    expect(home).toContain("新任务");
     expect(home).toContain("tb-brand");
     expect(home).toContain("cairn-mark");
     expect(home).not.toContain("tb-title");
@@ -138,7 +138,8 @@ describe("SessionHeader 几何与拖拽", () => {
     expect(headerCss).toContain("max-height: min(560px, calc(100vh - var(--session-header-height) - 20px));");
   });
 
-  it("主壳严格实色，没有 wallpaper/vibrancy 运行入口", () => {
+  // 2026-12-02：同上 —— 读整个 app 面，并发下 5s 不够（单跑 ~715ms）。
+  it("主壳严格实色，没有 wallpaper/vibrancy 运行入口", { timeout: 20_000 }, () => {
     const wallpaper = readRendererFile("state/wallpaper.ts");
     expect(wallpaper).toContain("export function wallpaperViewOf");
     expect(wallpaper).toContain("export function useWallpaperFailed");
@@ -148,7 +149,9 @@ describe("SessionHeader 几何与拖拽", () => {
     const entry = readRendererFile("main.tsx");
     const imports = [...entry.matchAll(/import "([^"]+\.css)";/g)].map((m) => m[1]);
     expect(imports.indexOf("./components/session-header.css")).toBeLessThan(imports.indexOf("./cds-adapter.css"));
-    expect(imports.slice(imports.indexOf("./cds-adapter.css") + 1)).toEqual(["./cds-components.css"]);
+    // 2026-12-01：规范主题层（cairn-theme.css）加在最后——它把规范角色映射到官方令牌，
+    // 必须晚于 cds-adapter.css（否则适配层的官方 surface 映射会盖掉它）。顺序逐个钉住。
+    expect(imports.slice(imports.indexOf("./cds-adapter.css") + 1)).toEqual(["./cds-components.css", "./cairn-theme.css"]);
   });
 
   it("WorkbenchView 使用真实 surfaceMode 缝，TitleBar 已退役", () => {

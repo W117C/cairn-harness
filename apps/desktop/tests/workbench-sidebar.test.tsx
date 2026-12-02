@@ -155,13 +155,16 @@ describe("WorkbenchSidebar（单栏）", () => {
     const session = { id: "same", workspace: "/a", title: "A", mtimeMs: 0, lines: 1 };
     const base = {
       ...CHAT_SIDEBAR,
-      projects: [project],
-      sessions: [session],
+      // 两个工作区（2026-12-02 业主第 3 条）：单工作区时标题不渲染，忙碌点没有落点。
+      projects: [project, { ...project, id: "p2", name: "B", path: "/b" }],
+      sessions: [session, { ...session, id: "s-b", workspace: "/b" }],
     } as unknown as ComponentProps<typeof Sidebar>;
     for (const state of [
       { running: new Set([runKey("/a", "same")]), waitingIds: new Set<string>() },
       { running: new Set<string>(), waitingIds: new Set([runKey("/a", "same")]) },
     ]) {
+      // 2026-12-02：单工作区时工作区标题不渲染（业主第 3 条），忙碌点挂在标题行上，
+      // 所以这条判卷必须给两个工作区才有标题可挂。
       expect(renderSidebar("chat", false, false, { ...base, ...state })).toContain('class="g-dot"');
     }
     expect(renderSidebar("chat", false, false, {
@@ -242,7 +245,10 @@ describe("用户头像固定在单栏底部", () => {
       expect(html).toContain('aria-haspopup="menu"');
       expect(html).toContain('aria-label="设置、外观与用量"');
       expect(html).toContain('lucide-circle-user');
-      expect((html.match(/class="avatar"/g) ?? []).length).toBe(1);
+      // 2026-12-02 业主第 5 条：左下角是**一整行**（头像 + 名称 + 设置图标）。
+      // 名称没有真实来源时不渲染，所以这里钉的是「整行 + 设置图标」都在。
+      expect((html.match(/class="account-row"/g) ?? []).length).toBe(1);
+      expect((html.match(/class="account-settings"/g) ?? []).length).toBe(1);
       expect(html).not.toContain('avatar-label');
       expect(html).not.toContain('side-foot');
       expect(html).not.toContain('provider-dot');

@@ -3,11 +3,14 @@
 // 判卷 strings.test.ts 钉三件事：值非空无占位、无开发者禁词、重做面组件源文里字面量无 CJK。
 // 2026-11-07 设置面整批收编后本表超行数帽（I4=1200）⇒ 进化分区文案独立成表
 // ./strings-evolve（EVOLVE_STR），此处并入；设置面其余各段仍在本表。
+// 2026-12-02 会话头部段同样撞帽（1205 > 1200）⇒ 该段独立成表 ./strings-session-header
+// （sessionHeaderStrings），仍在原位置并入；键名与值逐字不变。
 import { EVOLVE_STR } from "./strings-evolve";
 import { settingsStrings } from "./strings-settings";
 import { composerStrings } from "./strings-composer";
 import { paneStrings } from "./strings-panes";
 import { gateStrings } from "./strings-gate";
+import { sessionHeaderStrings } from "./strings-session-header";
 export const STR = {
   sessionLoad: {
     loading: "正在读取会话…",
@@ -15,36 +18,7 @@ export const STR = {
     retry: "重新读取",
   },
   // P1 双语面：Task 2 先登记完整键面，Task 4/6/7 的组件只消费活动文案目录。
-  sessionHeader: {
-    newSession: "新会话",
-    rename: "重命名…",
-    renameAria: "重命名会话",
-    terminal: "打开终端",
-    files: "打开文件",
-    changes: "打开改动",
-    tools: "会话工具",
-    details: "会话详情",
-    outline: "大纲",
-    collapseSidebar: "折叠侧栏",
-    expandSidebar: "展开侧栏",
-    workspaceAria: "{workspace}：{label}",
-    renameHint: "{title} · 点按或按 F2 重命名",
-    outlineAria: "对话目录",
-    outlineTitle: "对话目录（跳到任意一轮）",
-    workbenchTools: "工作台工具",
-    toolsShort: "工具",
-    changesAria: "查看本会话改动（{count} 个文件）",
-    changesTitle: "查看本会话改动（{key}）",
-    changesMenu: "查看本会话改动（{count} 个文件）",
-    changesShort: "改动",
-    inspectorShow: "显示右侧面板",
-    inspectorHide: "收起右侧面板",
-    pluginsAria: "插件侧栏",
-    pluginsShow: "已加载插件",
-    pluginsHide: "收起已加载插件",
-    focusEnter: "进入专注模式",
-    focusExit: "退出专注模式",
-  },
+  sessionHeader: sessionHeaderStrings,
   surfaceMode: {
     label: "会话模式",
     claude: "Claude",
@@ -55,7 +29,7 @@ export const STR = {
     saveFailed: "会话表面模式保存失败：{reason}",
   },
   home: {
-    title: "新会话",
+    title: "新任务",
     recentEnvironments: "最近环境",
     nextSteps: "下一步",
     chooseEnvironment: "选择环境",
@@ -66,6 +40,12 @@ export const STR = {
     environmentAria: "选择项目环境",
     addProjectAria: "添加项目",
     autoModeAria: "自动模式",
+    /** 首页问候语（2026-12-01 规范：固定一句，不是时段轮换）。 */
+    greeting: "今天想让 Agent 做什么？",
+    /** 快捷按钮（输入框下方一排）。 */
+    quickActionsAria: "快捷操作",
+    quickSkills: "调用技能",
+    quickMention: "引用文件",
   },
   capabilityLinks: {
     title: "Cairn 能力",
@@ -141,7 +121,7 @@ export const STR = {
       personalization: "个性化",
       subagents: "子 Agent",
       team: "团队",
-      channels: "通道",
+      channels: "渠道",
       mcp: "MCP 服务器",
       hooks: "Hooks",
       network: "联网搜索",
@@ -159,9 +139,11 @@ export const STR = {
       about: "关于与更新",
     },
     navGroups: {
-      settings: "设置",
-      workspace: "工作台",
-      system: "系统",
+      // 2026-12-01《Agent 桌面端 UI 规范》§6：左侧导航分四组。
+      basic: "基础",
+      tools: "模型与工具",
+      agent: "Agent 与协作",
+      advanced: "安全与高级",
     },
   },
   app: {
@@ -239,9 +221,15 @@ export const STR = {
     // 会话列顶部的行族，与官方 New/Search/Routines/Customize 同形制。行名是左栏自己的
     // 面目（官方 Routines/Customize 对位），与页面 vocabulary（插件/自动化）分开各表。
     rowSearch: "搜索",
+    /** 侧栏行族（2026-12-01 规范 §6：技能中心 / 工作树不在设置页导航，入口在主界面侧栏）。 */
+    rowWorktrees: "工作树",
     rowRoutines: "定时任务",
     rowSkills: "技能",
+    // 2026-12-02：能力分组标题 + 任务列表小标题
+    railGroupCapabilities: "能力",
+    tasksHeading: "任务",
     rowMemory: "记忆",
+    rowPlugins: "插件",
     rowCustomize: "自定义",
   },
   markdown: {
@@ -581,8 +569,8 @@ export const STR = {
   permissionMenu: {
     label: "权限档（下一轮派活生效）",
     warnTag: "危险",
-    confirmAria: "切换到智能审批权限档确认",
-    confirmTitle: "切到「智能审批」权限档？",
+    confirmAria: "切换到自动模式确认",
+    confirmTitle: "开启自动模式？",
     confirmDesc: "写文件、跑命令不再逐笔出卡；高风险动作与出网仍要审批。",
     confirmOk: "确认切换",
     confirmFullAria: "切换到完全允许权限档确认",
@@ -594,9 +582,9 @@ export const STR = {
     readOnlyDesc: "写工具一律拒",
     default: "需要审批",
     defaultDesc: "写/跑逐次审批出卡",
-    guided: "智能审批",
+    guided: "自动模式",
     guidedDesc: "按风险自动放行：低风险直接做，高风险再出卡",
-    auto: "智能审批",
+    auto: "自动模式",
     autoDesc: "按风险自动放行：低风险直接做，高风险再出卡",
     fullAccess: "完全允许",
     fullAccessDesc: "什么都允许：出网、方案门与禁止规则都放行；只有评测判卷文件仍受保护",
@@ -669,7 +657,7 @@ export const STR = {
     pane: "窗格",
     viewInput: "视图与输入",
     // 会话组
-    newSession: "新会话（回到主页）",
+    newSession: "新任务（回到主页）",
     openFolder: "打开文件夹…（登记为新项目）",
     palette: "命令面板（搜索会话/项目/设置/操作）",
     find: "在对话里查找（⏎ 下一个 / ⇧⏎ 上一个）",
@@ -714,7 +702,7 @@ export const STR = {
     promptCacheDesc: "目前只有 Anthropic 通道吃这个开关。",
     budgetTitle: "花费上限",
     maxBudgetUsd: "单会话成本上限（美元）",
-    maxBudgetUsdDesc: "0 = 不设限。达到上限后本会话停止继续请求，需要开新会话才会重置。",
+    maxBudgetUsdDesc: "0 = 不设限。达到上限后本任务停止继续请求，需要开新任务才会重置。",
     budgetPrice: "每百万 token 单价（美元）",
     budgetPriceDesc: "0 = 用不到上限（没有单价就算不出花费）。填你所用通道的实际单价。",
     privacyTitle: "隐私",
@@ -938,6 +926,8 @@ export const STR = {
     testFail: "连接未成功，请检查服务地址与密钥。",
   },
   settingsPanel: {
+    /** 个性化分区那张卡片的标题。 */
+    personalizationSectionTitle: "自定义指令",
     openPageFail: "打开下载页失败",
     openPageFailPrefix: "打开下载页失败：",
     newVersionTitle: "新版本",
@@ -1117,6 +1107,8 @@ export const STR = {
     loadingSessions: "正在读取会话用量…",
   },
   mcp: {
+    /** 设置页「MCP 服务器」分区里那张卡片的标题（2026-12-01 规范 §6：小节标题 + 卡片）。 */
+    serversTitle: "服务器",
     mapParseFail: "需要 JSON 字符串键值对象",
     needName: "请输入服务器名称。",
     needCommand: "请输入启动命令。",

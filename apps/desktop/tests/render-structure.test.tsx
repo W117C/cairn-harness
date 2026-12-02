@@ -179,7 +179,7 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 
   it("key 未配置 ⇒ root 面底部警示行 + 可跳设置，但**不**因此禁掉整列", () => {
     // 2026-10-06 修正：旧判据钉的是"整列禁用"，而那条规则本身是错的 —— key 按家算，
-    // 拿当前通道的状态去灰掉别人家的模型，正好造成用户实测的"列表出来了但点不动"。
+    // 拿当前渠道的状态去灰掉别人家的模型，正好造成用户实测的"列表出来了但点不动"。
     const html = renderRoot({ keyNotice: "OpenAI 未配置 key · 去设置配置" });
     expect(html).toContain("⚠ OpenAI 未配置 key · 去设置配置");
     expect(html).not.toContain("点这里去设置"); // 提示本身已经给出「去设置配置」，不重复 CTA。
@@ -194,8 +194,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     expect(html).not.toContain(">演示<");
   });
 
-  it("key 未配置只是**提示**：整列仍可点（key 按家算，不能拿当前通道的状态灰掉别人家的模型）", () => {
-    // 2026-10-06 用户实测「列表出来了但点不动」的第二处根因：旧实现拿当前通道的 key 状态禁整列。
+  it("key 未配置只是**提示**：整列仍可点（key 按家算，不能拿当前渠道的状态灰掉别人家的模型）", () => {
+    // 2026-10-06 用户实测「列表出来了但点不动」的第二处根因：旧实现拿当前渠道的 key 状态禁整列。
     // 但那两条模型可能属于另一家（那家有 key），灰掉它们等于把用户想要的能力藏起来。
     const html = render({ keyNotice: "OpenAI 未配置 key · 去设置配置" });
     expect((html.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(0); // 但一行都不禁
@@ -332,7 +332,9 @@ describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/�
     expect(html).not.toContain('class="side-brandline"');
     expect(html).not.toContain('class="side-brand"');
     expect(html).not.toContain('class="side-new"');
-    expect(html).toContain('class="side-list-tools"');
+    // 2026-12-01 业主：筛选不单独占一行 —— 它挂在首个分组标题行的右端（side-filter-slot）。
+    expect(html).toContain('class="side-filter-slot"');
+    expect(html).toContain('aria-label="筛选会话：全部"');
     // 筛选菜单已按需加载：Sidebar 的 SSR 只证明接线，菜单可访问性由真组件单独判卷。
     expect(readRendererFile("components/Sidebar.tsx")).toContain("<SessionFilterMenu");
     expect(filterMenuHtml()).toContain('aria-label="筛选会话：全部"');
@@ -357,10 +359,27 @@ describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/�
 
 describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）＋ 折叠开关 ＋ 按需添加项目", () => {
   it("项目名上屏、完整路径只进 title（不把绝对路径当文案）", () => {
-    const html = sidebarHtml();
+    // 2026-12-02 业主第 3 条：只有一个工作区时不显示工作区标题 —— 那时标题不区分任何东西。
+    // 所以这条判卷必须给**两个**工作区，标题才会渲染出来。
+    const html = sidebarHtml({
+      projects: [PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }],
+      sessions: [...SESSIONS, { id: "s9", title: "另一个工作区的任务", mtimeMs: 5, lines: 1, workspace: "/tmp/ws-b" }],
+    });
     expect(html).toContain(">工作区甲<");
     expect(html).toContain('title="/tmp/ws"');
     expect(html).not.toContain(">/tmp/ws<");
+  });
+
+  it("只有一个工作区时不渲染工作区标题（标题不区分任何东西，只是把日期压低一层）", () => {
+    // 注意：归档组也用 .g-name（它的标题是「已归档 · N」），所以夹具要去掉归档会话，
+    // 否则数到的是归档组标题，不是工作区标题。
+    const single = sidebarHtml({ sessions: SESSIONS.filter((s) => s.archived !== true) });
+    expect(single).not.toContain('class="g-name"');
+    const two = sidebarHtml({
+      projects: [PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }],
+      sessions: [...SESSIONS, { id: "s9", title: "另一个工作区的任务", mtimeMs: 5, lines: 1, workspace: "/tmp/ws-b" }],
+    });
+    expect(two).toContain('class="g-name"');
   });
 
   it("折叠开关保留 aria-expanded 锚（默认展开；收起走 data-collapsed）", () => {
@@ -379,11 +398,15 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
 
 describe("⑤ 会话行：「临时对话」组 ＋ 空列表文案 ＋ 行 title 全称与相对时间", () => {
   it("无项目归属的会话落「临时对话」组（防吞数据的哨兵），有项目归属不出现它", () => {
-    const withProjects = sidebarHtml();
-    expect(withProjects).not.toContain("临时对话");
-    const noProjects = sidebarHtml({ projects: [] });
-    expect(noProjects).toContain("临时对话");
-    expect(noProjects).toContain('data-sentinel="true"');
+    // 2026-12-02：单分组时标题不渲染（业主第 3 条），所以「临时对话」要能看见
+    // 必须有两个分组 —— 这里给「一个项目 + 一条无归属会话」。
+    const withOrphan = sidebarHtml({
+      sessions: [...SESSIONS, { id: "s-orphan", title: "没有项目的任务", mtimeMs: 6, lines: 1, workspace: "" }],
+    });
+    expect(withOrphan).toContain("临时对话");
+    expect(withOrphan).toContain('data-sentinel="true"');
+    const allOwned = sidebarHtml();
+    expect(allOwned).not.toContain("临时对话");
   });
 
   it("全空 ⇒ 空列表文案（⌘N 指路，不摆空壳）", () => {
@@ -449,7 +472,7 @@ describe("⑤ 左栏筛选：只列有数据支撑的项，并把缺的那半边
 import { readFileSync } from "node:fs";
 import { Switch } from "../src/renderer/components/Switch";
 import { SettingsPanel } from "../src/renderer/components/SettingsPanel";
-import { SECTIONS } from "../src/renderer/components/settings-nav";
+import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, sectionLabel } from "../src/renderer/components/settings-nav";
 
 describe("④ Switch：不是裸复选框，而是一个说人话的开关", () => {
   const render = (over: Partial<Parameters<typeof Switch>[0]> = {}): string =>
@@ -493,7 +516,7 @@ describe("④ 设置页：不摆裸复选框，开关走 Switch（说人话的�
     // 批 6 换壳：正文四段迁至 settings-sections.tsx（壳只留导航+状态）——锚随正文走、断言不放宽。
     // 第 1070 页：AdvancedSection（六枚 Switch 的唯一所在）再拆到 settings/——Switch 正断言随段走，负断言扩扫新文件。
     // 第 1071 页：AboutSection 再拆到 settings/——负断言续扩扫，防「关于与更新」段回潮裸复选框。
-    // 第 1072 页：ProviderSection 再拆到 settings/——负断言续扩扫，防「当前通道与密钥」段回潮裸复选框。
+    // 第 1072 页：ProviderSection 再拆到 settings/——负断言续扩扫，防「当前渠道与密钥」段回潮裸复选框。
     const shell = src("../src/renderer/components/SettingsPanel.tsx");
     const sections = src("../src/renderer/components/settings-sections.tsx");
     const advanced = src("../src/renderer/components/settings/AdvancedSection.tsx");
@@ -524,18 +547,40 @@ describe("设置页左侧导航：一处事实源，不许重复", () => {
   it("设置分区各出现一次、顺序固定（导航只从 SECTIONS 渲染）", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
     const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-nav-foot"'));
-    const labels = SECTIONS.map((section) => section.label);
+    // 技能中心 / 工作树 2026-12-01 起不在设置页导航（业主裁：移到主界面侧栏）。
+    const movedToSidebar = new Set<string>(SETTINGS_PAGE_ORDER);
+    const labels = SECTIONS.filter((section) => !movedToSidebar.has(section.id)).map((section) => section.label);
+    // 按**精确文本节点**计数（`>标签<`），不用子串：分组名「安全与高级」含分区名
+    // 「高级」（规范 §6 原文如此），子串计数会把它算成两次。
     for (const label of labels) {
-      const n = (nav.match(new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length;
+      const n = (nav.match(new RegExp(`>${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}<`, "g")) ?? []).length;
       expect(n, `${label} 出现了 ${String(n)} 次`).toBe(1);
     }
-    // 顺序也钉住（顺序错乱同样是导航不可用的形态）
-    const idx = labels.map((l) => nav.indexOf(`>${l}<`));
+    // 顺序也钉住（顺序错乱同样是导航不可用的形态）。
+    // 顺序基准 = NAV_GROUPS 展平后的顺序（分组内的分区按组排）—— 不是 SECTIONS 的旧顺序：
+    // 2026-12-01 规范 §6 把导航重排成四组，分区在组内的次序由 NAV_GROUPS 决定。
+    const ordered = NAV_GROUPS.flatMap((g) => g.sections)
+      .map((id) => sectionLabel(id))
+      .filter((label) => labels.includes(label));
+    const idx = ordered.map((l) => nav.indexOf(`>${l}<`));
+    expect(idx.every((v) => v >= 0), "NAV_GROUPS 里的分区都要在导航里").toBe(true);
     expect(idx).toEqual([...idx].sort((a, b) => a - b));
-    // 「工作台」分组行恰一次，且夹在「快捷键」与「技能中心」之间（纯标记，不可点）
-    expect((nav.match(/>工作台</g) ?? []).length).toBe(1);
-    expect(nav.indexOf(">工作台<")).toBeGreaterThan(nav.indexOf(">快捷键<"));
-    expect(nav.indexOf(">工作台<")).toBeLessThan(nav.indexOf(">技能中心<"));
+  });
+
+  it("左侧导航按规范 §6 分**四组**（基础 / 模型与工具 / Agent 与协作 / 安全与高级）", () => {
+    const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
+    const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-nav-foot"'));
+    // 四组各一枚分组标记，顺序固定。
+    const groups = ["基础", "模型与工具", "Agent 与协作", "安全与高级"];
+    for (const g of groups) expect((nav.match(new RegExp(`>${g}<`, "g")) ?? []).length, g).toBe(1);
+    const groupIdx = groups.map((g) => nav.indexOf(`>${g}<`));
+    expect(groupIdx).toEqual([...groupIdx].sort((a, b) => a - b));
+    // 组内分区按 NAV_GROUPS 的顺序渲染（判据是事实源，不是手抄的列表）。
+    for (const g of NAV_GROUPS) {
+      const positions = g.sections.map((id) => nav.indexOf(`>${sectionLabel(id)}<`));
+      const present = positions.filter((p) => p >= 0);
+      expect(present, g.id).toEqual([...present].sort((a, b) => a - b));
+    }
   });
 
   it("不再出现第二个硬编码的导航渲染（回归哨兵）", () => {
@@ -545,18 +590,17 @@ describe("设置页左侧导航：一处事实源，不许重复", () => {
 });
 
 describe("设置页信息架构：导航分组与面板标题", () => {
-  it("导航按设置 / 工作台 / 系统三段分组，搜索仍保留；不重复工具栏的「设置」标题", () => {
+  it("导航按规范 §6 分四组，搜索仍保留；不重复工具栏的「设置」标题", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
-    expect(html).toContain('class="sp-nav-head"');
-    expect(html).not.toContain('class="sp-nav-title"');
-    expect(html).toContain('aria-label="搜索设置分区"');
-    expect(html).toContain('class="sp-nav-group" data-group="settings"');
-    expect(html).toContain('class="sp-nav-group" data-group="workspace"');
-    expect(html).toContain('class="sp-nav-group" data-group="system"');
-    expect((html.match(/class="sp-nav-group"/g) ?? []).length).toBe(3);
-    expect(html.indexOf('data-group="settings"')).toBeLessThan(html.indexOf('data-group="workspace"'));
-    expect(html.indexOf('data-group="workspace"')).toBeLessThan(html.indexOf('data-group="system"'));
-    expect(html.indexOf(">关于与更新<")).toBeGreaterThan(html.indexOf('data-group="system"'));
+    // 四组分组标记（2026-12-01 规范 §6），顺序固定。
+    for (const g of ["基础", "模型与工具", "Agent 与协作", "安全与高级"]) {
+      expect((html.match(new RegExp(`class="sp-nav-group" data-group="[^"]*"`, "g")) ?? []).length).toBeGreaterThan(0);
+      expect(html, g).toContain(`>${g}<`);
+    }
+    // 搜索框仍在导航里（设置分区搜索没被这轮改版动过）。
+    expect(html).toContain('class="sp-nav-search"');
+    // 工具栏不再重复「设置」标题。
+    expect(html).not.toContain('class="tb-title">设置<');
   });
 });
 

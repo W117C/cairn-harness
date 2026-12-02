@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "06176b59207294239e4619ecb41a699247f0feaf2f42f632ac4f0a3d75495b89",
-  "generatedAt": "2026-11-30T11:43:46.441Z",
+  "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+  "generatedAt": "2026-12-02T05:36:03.278Z",
   "buildFresh": true,
-  "srcMtime": "2026-11-30T11:36:04.606Z",
-  "distMtime": "2026-11-30T11:39:08.061Z",
+  "srcMtime": "2026-12-02T04:53:26.990Z",
+  "distMtime": "2026-12-02T04:53:27.994Z",
   "light": {
     "theme": "light",
     "tokens": {
@@ -80,7 +80,7 @@
         "animationName": "none",
         "animationDuration": "0s",
         "marginBottom": "0px",
-        "height": "21px",
+        "height": "auto",
         "backdropFilter": "none"
       },
       "assistantProse": {
@@ -93,7 +93,7 @@
         "lineHeight": "21px",
         "maxWidth": "none",
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "borderInlineStartWidth": "4px",
+        "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
         "marginBottom": "0px",
@@ -191,27 +191,27 @@
       "--h-control": "32px"
     },
     "triplets": {
-      "--bg-000": "color(srgb 0.101961 0.101961 0.0980392)",
-      "--bg-100": "rgb(27, 27, 27)",
-      "--bg-200": "color(srgb 0.0431373 0.0431373 0.0431373)",
-      "--bg-300": "color(srgb 0.0823529 0.0823529 0.0823529)",
-      "--bg-elevated": "color(srgb 0.12549 0.12549 0.121569)",
+      "--bg-000": "color(srgb 0.12549 0.12549 0.121569)",
+      "--bg-100": "color(srgb 0.117647 0.117647 0.113725)",
+      "--bg-200": "color(srgb 0.0941176 0.0941176 0.0901961)",
+      "--bg-300": "color(srgb 0.172549 0.172549 0.164706)",
+      "--bg-elevated": "color(srgb 0.172549 0.172549 0.164706)",
       "--text-000": "color(srgb 0.941176 0.937255 0.92549)",
       "--text-200": "color(srgb 0.764706 0.760784 0.717647)",
-      "--text-400": "color(srgb 0.537255 0.529412 0.505882)",
-      "--accent-brand": "color(srgb 0.85098 0.466667 0.341177)",
+      "--text-400": "color(srgb 0.647059 0.643137 0.603922)",
+      "--accent-brand": "color(srgb 0.219608 0.219608 0.207843)",
       "--accent-control": "color(srgb 0.164706 0.470588 0.839216)",
       "--chart-muted-hsl": "color(srgb 0.372549 0.368627 0.352941)"
     },
     "paint": {
-      "body": "rgb(25, 25, 25)",
-      "sidebar": "rgb(29, 29, 29)",
+      "body": "color(srgb 0.117647 0.117647 0.113725)",
+      "sidebar": "color(srgb 0.0941176 0.0941176 0.0901961)",
       "composerCard": "rgb(48, 48, 46)",
       "codeBlock": null
     },
     "probe": {
       "bodyColor": "rgb(240, 239, 236)",
-      "bodyBg": "rgb(25, 25, 25)"
+      "bodyBg": "color(srgb 0.117647 0.117647 0.113725)"
     },
     "geometry": {
       "userBubble": {
@@ -245,7 +245,7 @@
         "animationName": "none",
         "animationDuration": "0s",
         "marginBottom": "0px",
-        "height": "21px",
+        "height": "auto",
         "backdropFilter": "none"
       },
       "assistantProse": {
@@ -258,7 +258,7 @@
         "lineHeight": "21px",
         "maxWidth": "none",
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "borderInlineStartWidth": "4px",
+        "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",
         "marginBottom": "0px",
@@ -274,7 +274,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.0823529 0.0823529 0.0823529)",
+        "backgroundColor": "color(srgb 0.172549 0.172549 0.164706)",
         "borderInlineStartWidth": "0px",
         "animationName": "cds-skeleton-breathe",
         "animationDuration": "2s",
@@ -291,7 +291,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.101961 0.101961 0.0980392)",
+        "backgroundColor": "color(srgb 0.12549 0.12549 0.121569)",
         "borderInlineStartWidth": "1px",
         "animationName": "fade-in",
         "animationDuration": "0.12s",
@@ -308,7 +308,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "rgb(25, 25, 25)",
+        "backgroundColor": "color(srgb 0.117647 0.117647 0.113725)",
         "borderInlineStartWidth": "0px",
         "animationName": "none",
         "animationDuration": "0s",

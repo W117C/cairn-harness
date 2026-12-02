@@ -44,7 +44,6 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/components/SidebarProjects.tsx",
   "src/renderer/components/SessionFilterMenu.tsx",
   "src/renderer/components/SurfaceModeControl.tsx",
-  "src/renderer/components/CapabilityLinks.tsx",
   "src/renderer/panes/WorkbenchSidebar.tsx",
   "src/renderer/relative-time.ts",
   "src/renderer/components/AddProjectMenu.tsx",

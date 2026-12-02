@@ -208,7 +208,7 @@ describe("PluginsWorkspace", () => {
     expect(html).toContain('data-plugin-row="installed"');
   });
 
-  it("passes the real workspace and update count into the plugin destination", () => {
+  it("passes the real workspace into the plugin destination（更新数上报已随能力区下架）", () => {
     const workbench = readFileSync(
       fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)),
       "utf8",
@@ -220,12 +220,13 @@ describe("PluginsWorkspace", () => {
       fileURLToPath(new URL("../src/renderer/components/AppPage.tsx", import.meta.url)),
       "utf8",
     );
-    expect(workbench).toContain("const [pluginUpdateCount, setPluginUpdateCount] = useState(0)");
-    expect(workbench).not.toContain("badges={pluginUpdateCount");
     expect(workbench).toContain("workspace={activeWorkspace}");
-    expect(workbench).toContain("onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}");
     expect(appPage).toContain("<PluginsDestination");
     expect(appPage).toContain("workspace={props.workspace ?? null}");
-    expect(appPage).toContain("onUpdateCount: props.onPluginUpdateCount");
+    // 2026-12-01：能力区下架（规范 §6「需要删除：Cairn 能力 入口区」），它是更新数徽标
+    // 的唯一消费方 ⇒ 「面板 → 设置页徽标」这条上报链整条移除，不许以任何形式复活。
+    expect(workbench).not.toContain("pluginUpdateCount");
+    expect(appPage).not.toContain("onPluginUpdateCount");
+    expect(appPage).not.toContain("onUpdateCount");
   });
 });

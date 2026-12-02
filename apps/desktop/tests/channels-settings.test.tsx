@@ -72,7 +72,7 @@ describe("通道分区", () => {
     expect(html).toContain("重连");
     expect(html).toContain("移除");
     const empty = renderToStaticMarkup(<ChannelsSection initialConnections={[]} initialPlatforms={PLATFORMS} />);
-    expect(empty).toContain("还没有通道");
+    expect(empty).toContain("还没有渠道");
   });
 
   it("待审批请求点名显示，允许/拒绝都在", () => {

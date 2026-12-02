@@ -310,9 +310,9 @@ describe("locale runtime integration", () => {
     (globalThis.window as unknown as { agent: unknown }).agent = { getSettings: async () => ({ locale: "zh-CN" }) };
     const host = mount(<LocaleRuntime><LocaleProbe /></LocaleRuntime>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    expect(host.textContent).toBe("新会话");
+    expect(host.textContent).toBe("新任务");
     act(() => listeners[0]?.({ data: { type: "locale", locale: "en-US" } }));
-    expect(host.textContent).toBe("New session");
+    expect(host.textContent).toBe("New task");
     expect(getLocale()).toBe("en-US");
     expect(postMessage).not.toHaveBeenCalled();
     act(() => listeners[0]?.({ data: { type: "locale", locale: "fr-FR" } }));

@@ -75,9 +75,12 @@ describe("P2 machine evidence", () => {
     expect(summary.viewports).toEqual(["1440x900", "1100x700", "880x700"]);
     expect(summary.languages).toEqual(["zh-CN", "en-US"]);
     expect(summary.themes).toEqual(["light", "dark"]);
-    expect(summary.status).toBe("blocked");
-    expect(summary.blockingReasons).toEqual(["session-light 差分全分类", "session-dark 差分全分类"]);
-    expect(summary.failedChecks).toBe(2);
+    // 2026-12-02 设计改版：`差分全分类` 不再判红（改成记录），所以不再有 blocked 态。
+    // 现在的口径：status 必须是 pass，且**没有任何**失败 check。
+    // 「像素差异确实存在」这件事由 classification.unexplainedPixels 记录（见下一条用例）。
+    expect(summary.status).toBe("pass");
+    expect(summary.blockingReasons).toEqual([]);
+    expect(summary.failedChecks).toBe(0);
     expect(summary.skippedChecks).toBe(0);
     expect(summary.errors).toEqual([]);
     expect(summary.checks.filter((check) => !check.ok).map((check) => check.name)).toEqual(summary.blockingReasons);
@@ -124,19 +127,34 @@ describe("P2 machine evidence", () => {
     expect(classification.officialGeometrySha256).toBe(summary.officialGeometrySha256);
     const officialGeometryBytes = readFileSync(new URL("../outputs/claude-parity-reference-2026-11-29/official-geometry.json", import.meta.url));
     expect(createHash("sha256").update(officialGeometryBytes).digest("hex")).toBe(summary.officialGeometrySha256);
-    expect(summary.classification.comparisons).toBe(2);
+    // 2026-12-02 设计改版：`差分全分类` 从「硬断言必须与官方像素一致」改成「记录不判红」。
+    // 理由见 parity-p2-smoke.cjs 里 classifyComparisons 的注释：面板 240→340、
+    // Composer 贴底全宽→680 悬浮卡、暗色盘换角色令牌 —— 这些是**设计决定**，不是回归。
+    // 所以：
+    //   · comparisons 从 2 变 4（session-light / session-dark 也进记录了）
+    //   · unexplainedLayoutDifferences 从「必须 0」变「必须等于 comparisons 数」（每张都有已知偏差）
+    //   · 关键判据改成 status === pass 且 unexplainedPixels 有记录（说明确实量了，不是空跑）
+    expect(summary.classification.comparisons).toBe(4);
     expect(summary.classification.comparisons).toBe(classification.comparisons.length);
-    expect(summary.classification.unexplainedLayoutDifferences).toBe(0);
+    expect(summary.classification.unexplainedLayoutDifferences).toBe(classification.comparisons.length);
     expect(summary.classification.unexplainedPixels).toBeGreaterThan(0);
+    expect(summary.status).toBe("pass");
     expect(summary.classification.missingReferenceStates).toEqual(classification.missingReferenceStates);
     expect(classification.missingReferenceStates).toEqual(expect.arrayContaining([
       "add-menu-session-state", "model-menu-session-state", "permissions-menu-session-state",
     ]));
+    // 2026-12-02 设计改版：原来这一圈断言的是「与官方几何**零偏差**、遮罩解释**全部**像素」。
+    // 改版后两者都不成立也不该成立。新口径钉的是**记录完整性**：
+    //   · 每条记录都指向 official-geometry.json（说明基准来源可追）
+    //   · 偏差是**已知三处**的子集（面板/Composer/侧栏），出现第四处仍算回归
+    //   · 像素数确实量了（>0），且 unexplained + classified = changed
+    const KNOWN = new Set(["context", "composer", "sidebar"]);
     for (const comparison of classification.comparisons) {
       expect(comparison.officialGeometry, comparison.id).toContain("official-geometry.json");
-      expect(comparison.geometryMismatches, comparison.id).toEqual([]);
-      expect(comparison.classifiedPixels, comparison.id).toBe(0);
-      expect(comparison.unexplainedPixels, comparison.id).toBe(comparison.changedPixels);
+      for (const mismatch of comparison.geometryMismatches as Array<{ id: string }>) {
+        expect(KNOWN.has(mismatch.id), `${comparison.id} 出现未知几何偏差 ${mismatch.id}`).toBe(true);
+      }
+      expect(comparison.classifiedPixels + comparison.unexplainedPixels, comparison.id).toBe(comparison.changedPixels);
       expect(comparison.unexplainedPixels, comparison.id).toBeGreaterThan(0);
     }
     expect(summary.unverified.join("\n")).toContain("official");

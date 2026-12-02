@@ -34,9 +34,66 @@ function markup(over: Partial<AppSettings["wallpaper"]> = {}, unavailable = fals
       onWallpaperClear={noop}
       wallpaperUnavailable={unavailable}
         onWallpaperRotation={() => {}}
+      // 2026-12-01 规范 §6：壁纸折叠成一行入口，进入二级页才展示。
+      // 这组判卷测的是**二级页里的内容**，所以渲染展开态（生产默认是折叠的）。
+      initialWallpaperOpen
     />,
   );
 }
+
+/** 折叠态渲染（生产默认）：不传 initialWallpaperOpen。 */
+function collapsed(over: Partial<AppSettings["wallpaper"]> = {}): string {
+  const settings: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    wallpaper: { ...DEFAULT_SETTINGS.wallpaper, ...over },
+  };
+  return renderToStaticMarkup(
+    <GeneralSection
+      settings={settings}
+      textSize="md"
+      uiSize="2"
+      onSave={noop}
+      onLocaleChange={noop}
+      onCtrlTab={noop}
+      onTextSize={noop}
+      onUiSize={noop}
+      onWindowVibrancy={noop}
+      onNotify={noop}
+      onWallpaperPick={noop}
+      onWallpaperOpacity={noop}
+      onWallpaperScrim={noop}
+      onWallpaperGlass={noop}
+      onWallpaperClear={noop}
+      wallpaperUnavailable={false}
+      onWallpaperRotation={() => {}}
+    />,
+  );
+}
+
+describe("壁纸折叠成二级页（2026-12-01 规范 §6）", () => {
+  it("折叠态：通用页只有一行「壁纸」入口，四类决定的内容都不渲染", () => {
+    const html = collapsed();
+    // 入口在（一行 + 「打开」按钮）。
+    expect(html).toContain("壁纸");
+    expect(html).toContain("打开");
+    // 壁纸各类决定的内容都不在通用页里（判据同展开态，用必然出现的四行）。
+    for (const absent of ["当前壁纸", "定时轮换", "轮换依据"]) {
+      expect(html, `折叠态不该渲染「${absent}」的内容`).not.toContain(absent);
+    }
+  });
+
+  it("展开态：壁纸的各类决定都在，且带「返回」能回去", () => {
+    const html = markup();
+    // 判据用**必然出现**的四行：当前壁纸 / 定时轮换 / 轮换依据 / 显示。
+    // 「网站壁纸」行要 onWallpaperSetWeb 才渲染（入口按需出现），不放进必现集合。
+    for (const present of ["当前壁纸", "定时轮换", "轮换依据", "显示"]) {
+      expect(html, `展开态要渲染「${present}」`).toContain(present);
+    }
+    expect(html).toContain("返回");
+    // 展开态不再显示「打开」（那是折叠态的入口）。
+    expect(html).not.toContain(">打开<");
+  });
+});
 
 describe("壁纸设置行", () => {
   it("外观分段里有壁纸行：两张滑杆 + 玻璃强度三档（2026-11-17 玻璃质感打磨）", () => {

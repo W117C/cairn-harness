@@ -47,7 +47,6 @@ export function AppPageBody(props: {
   onFilter?: (filter: string) => void;
   workspace?: string | null;
   mutationBlocked?: boolean;
-  onPluginUpdateCount?: (count: number) => void;
   /** 打开设置并落到某个分区（记忆页的「记忆设置…」用它；不给 = 不显示该入口）。 */
   onOpenSection?: (id: SectionId) => void;
 }): React.JSX.Element {
@@ -130,7 +129,6 @@ export function AppPageBody(props: {
           onFilter={setActiveFilter}
           mutationBlocked={props.mutationBlocked === true}
           {...(props.onOpenSection !== undefined ? { onOpenSkills: () => { props.onOpenSection?.("skills"); } } : {})}
-          {...(props.onPluginUpdateCount !== undefined ? { onUpdateCount: props.onPluginUpdateCount } : {})}
         />
       ) : (
         <>

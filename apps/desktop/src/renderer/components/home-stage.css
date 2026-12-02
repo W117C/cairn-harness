@@ -1,0 +1,107 @@
+/* 首页主区域（2026-12-01《Agent 桌面端 UI 规范》§3 字体 / §4 尺寸 / §6 首页）。
+ *
+ * 数值全部来自规范，token 名沿用本仓既有刻度（间距只用 4/8/12/16/20/24/32 这几档）。
+ * 颜色一律走 token（--cairn-* 角色 / 既有语义位），本文件零字面色值。
+ *
+ * 规范要点：
+ *   · 主区域整体居中：logo（44px）、问候语、输入框、一排快捷按钮
+ *   · 页面标题和问候语：Noto Serif SC，字重 500，34px，字距 1px，回退 Songti SC 和系统衬线
+ *   · 按钮和控件 14px
+ *   · 间距只使用 4、8、12、16、20、24、32 这几档
+ *   · 层次靠三档底色拉开，不靠粗边框和阴影
+ */
+
+/* ── 容器 ──────────────────────────────────────────────────────────
+   2026-12-01 业主：logo + 问候语 + 输入框 + 快捷按钮**作为一组整体居中**。
+   所以这里不再绝对定位 —— 它只是这组的第一段，由 .main[data-empty] 的
+   flex 居中把「这一叠 + 输入区」当成一个整体放进视野中央（见 styles.css 的
+   「首页空状态整体居中」一节）。任务开始后 data-empty 变 false，输入区自动回底部。 */
+.home-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  pointer-events: none;
+}
+.home-stage > * { pointer-events: auto; }
+
+/* ── logo（规范：44px）────────────────────────────────────────── */
+.home-stage-mark {
+  width: 44px;
+  height: 44px;
+  color: hsl(var(--cairn-accent));
+}
+
+/* ── 问候语（规范：Noto Serif SC / 500 / 34px / 字距 1px）─────────
+   字体栈：仓库自带的 "Claude Style Noto Serif"（拉丁与数字，已 @font-face 注册）
+   → 系统中文衬线 Songti SC → 通用 serif。
+   规范给的是 "Noto Serif SC"（带中文子集），本机没装；仓库自带的可变字体不含中文子集，
+   所以中文落到 Songti SC（业主 2026-12-01 裁：首选仓库自带 Noto Serif，
+   后面依次回退系统中文衬线与通用 serif，不下载新字体）。 */
+/* 特异性必须压过第三方皮肤的标题规则：
+   vendor/dsh-claude-style/typography.css 有
+   `body[data-dsh-claude-style] :is(h1, …) { font-family: var(--dsh-claude-font-serif) }`
+   = (0,2,1)，而 `.home-stage-greeting` 只有 (0,1,0) ⇒ 皮肤赢，问候语会落成
+   皮肤的无衬线中文栈（Noto Sans SC），不是规范要的衬线。
+   这里用 (0,3,1) 明确压过它。（2026-12-01 实测：字体栈写对了也不生效。） */
+body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeting {
+  margin: 0;
+  /* 仓库自带的 Noto Serif 可变字体（拉丁/数字）+ 系统中文衬线 Songti SC；
+     macOS 上没有 Noto Serif SC（中文无衬线），故 Songti SC 承担中文。 */
+  font-family: "Claude Style Noto Serif", "Noto Serif SC", "Songti SC", "Songti SC Pro", serif;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  line-height: 1.35;
+  text-align: center;
+  color: hsl(var(--cairn-text-primary));
+}
+
+/* ── 「开启自动模式」（2026-12-01 业主：挪进输入框底部那一行）─────────
+   上一版是 composer 下方独立一排的三个按钮（组件已删）；现在它挂在
+   ComposerChin 的 auto 槽位里，外观跟着输入框底行的控件走（.attach-btn）。
+   这里只保留一条规范点名的语义：**图标用强调色**（三处真强调色之一）。 */
+/* ── 底行三种描边胶囊统一形制（2026-12-02 业主）────────────────────
+   模型 / 环境 / 自动模式 = 同一种描边胶囊：高 40、圆角 20、边框走主题令牌
+   --hairline-strong（cairn-theme.css:157 映射到 --cairn-border-control）。
+   "+" 与工具图标保持无边框（它们仍是 .attach-btn 的圆形图标钮，不吃这条）。 */
+.composer-chin [data-composer-control="model"] button,
+.composer-chin [data-composer-control="environment"] button,
+.composer-chin [data-composer-control="auto"] button {
+  height: 40px;
+  width: auto;
+  min-width: 0;
+  padding: 0 14px;
+  gap: 6px;
+  border-radius: 20px;
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
+  color: hsl(var(--cairn-text-secondary));
+  font-size: var(--fs-caption-md);
+  white-space: nowrap;
+}
+.composer-chin [data-composer-control="model"] button:hover,
+.composer-chin [data-composer-control="environment"] button:hover,
+.composer-chin [data-composer-control="auto"] button:hover {
+  color: hsl(var(--cairn-text-primary));
+  border-color: hsl(from hsl(var(--text-000)) h s l / 26%);
+  background: transparent;
+}
+.composer-chin [data-composer-control="auto"] button[aria-pressed="true"] {
+  color: hsl(var(--cairn-text-primary));
+}
+
+.composer-chin [data-quick="auto"] > svg {
+  color: hsl(var(--cairn-accent));
+}
+/* 激活时文字抬到主文字色，表态由文字承担（图标已经是强调色了）。 */
+.composer-chin [data-quick="auto"][aria-pressed="true"] {
+  color: hsl(var(--cairn-text-primary));
+}
+
+@media (max-width: 620px) {
+  .home-stage { top: 64px; }
+  .home-stage-greeting { font-size: 26px; letter-spacing: 0.5px; }
+}

@@ -51,7 +51,10 @@
    标题/摘要/耗时按三层排开——一眼能分出「这是一段过程」而不是散落的元数据。 */
 .toolcluster[data-tool-group] {
   gap: 2px;
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02 业主：工具行（思考与工具 / 调用失败）的箭头对齐正文左边缘。
+     旧轨 rail-gutter(28) 与右侧 stop 留白都归零 —— 品牌标已悬挂到列外，
+     正文左缘 = 列左缘，工具行也必须是同一条 x。 */
+  margin: var(--turn-gap) 0 0 0;
   min-width: 0;
 }
 .toolcluster .tool-group-toggle {
@@ -230,7 +233,8 @@
 }
 
 .row.think[data-running] {
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02：与正文同一条左缘（旧轨 + 右侧 stop 留白归零）。 */
+  margin: var(--turn-gap) 0 0 0;
   padding: 0;
   cursor: auto;
 }
@@ -382,7 +386,10 @@
    这一行是它们两个的上一层。 */
 .process-fold {
   display: flex; flex-direction: column; gap: 2px;
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02 业主：工具行（思考与工具 / 调用失败）的箭头对齐正文左边缘。
+     旧轨 rail-gutter(28) 与右侧 stop 留白都归零 —— 品牌标已悬挂到列外，
+     正文左缘 = 列左缘，工具行必须是同一条 x。 */
+  margin: var(--turn-gap) 0 0 0;
   min-width: 0;
 }
 .process-fold-toggle {
@@ -403,7 +410,8 @@
    （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */
 .process-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s var(--t-med); }
 .process-fold[data-open="true"] .process-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s; }
-.process-fold-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 6px 14px; }
+/* padding-left 从 14 归零：折叠体内的行也要与正文同一条左缘（2026-12-02 业主）。 */
+.process-fold-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 6px 0; }
 /* 2026-11-19 修右缘锯齿（75 支探针重估 layout-smoke 取证，fold-diag 实测定根因）：
    stop margin 被**双重施加**——`.process-fold` 包裹层自己已吃一次 stop（右缘 1150 与助手行对齐），
    折叠体内的行组件（.row.think / .toolcluster，与外层共用同一套类规则）又各自再吃一次

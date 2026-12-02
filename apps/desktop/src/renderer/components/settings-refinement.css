@@ -31,17 +31,30 @@
 .sp-page .ss-sec { gap: 10px; }
 .sp-page .ss-content > .ss-sec + .ss-sec { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline); }
 /* 分区头与内容之间一条细线：头不再浮在一片空白上（读作「标题 + 分隔线」而不是一个洞）。 */
-.sp-page .ss-sec-head { padding: 0 0 10px; flex-wrap: wrap; gap: 6px 12px; color: hsl(var(--text-000)); border-bottom: 1px solid var(--hairline); }
+/* 2026-12-01 业主口径（设置页统一形制）：
+   小节标题 13px 弱化色，标题下面**不再画横线**；下面一张卡片（卡片底色 + 圆角 14）；
+   行与行之间用细分割线。所有分区一致，包括外观 / 壁纸 / 使用习惯。 */
+.sp-page .ss-sec-head { padding: 0 0 10px; flex-wrap: wrap; gap: 6px 12px; color: hsl(var(--cairn-text-muted)); border-bottom: 0; }
 .sp-page .ss-sec-head > .ss-sec-title {
   font-family: inherit;
-  font-size: var(--fs-body-md);
+  font-size: var(--fs-body-sm);
   font-weight: var(--fw-semibold);
   letter-spacing: 0;
   line-height: 1.5;
+  color: hsl(var(--cairn-text-muted));
 }
-.sp-page .ss-sec-hint { font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
+.sp-page .ss-sec-hint { font-size: var(--fs-caption-sm); color: hsl(var(--cairn-text-muted)); }
 .sp-page .ss-sec-hint::before { content: none; }
-.sp-page .ss-card { border: 0; border-radius: 0; background: transparent; padding: 0; overflow: visible; }
+/* 卡片：底色 + 圆角 14（此前被剥成透明无框，与「一张卡片」的规范不符）。 */
+.sp-page .ss-card {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pop);
+  background: hsl(var(--cairn-surface-card));
+  padding: 0 16px;
+  overflow: hidden;
+}
+/* 行与行之间细分割线；最后一行不画。 */
+.sp-page .ss-card > .cds-card-body > .ss-row + .ss-row { border-top: 1px solid var(--hairline); }
 /* 2026-11-01 真机（进化页）：控件列此前是 1.5fr，比文字列还宽 ⇒ 徽章被推到天边，
    文字与值之间空出一大片。值列改为 auto（贴着内容走），控件列不再拉满。 */
 .sp-page .ss-row {

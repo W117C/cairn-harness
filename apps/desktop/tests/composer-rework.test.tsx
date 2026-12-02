@@ -222,7 +222,9 @@ describe("Composer 控件视觉层级", () => {
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*text-overflow:\s*ellipsis/s);
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*white-space:\s*nowrap/s);
-    expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--accent-brand\)\)/s);
+    // 2026-12-01 规范：发送键的橙走 --cairn-accent（真橙）；--accent-brand 已重定向到中性档，
+    // 服务选中/开关这类状态标记。写它会让按钮变灰，丢掉「发送是唯一主行动」。
+    expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--cairn-accent\)\)/s);
   });
 });
 

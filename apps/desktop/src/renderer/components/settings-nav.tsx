@@ -8,6 +8,8 @@ export type { PageId } from "../app-controls";
 
 /** Page metadata remains the shared source for durable pages and the two page-style settings sections. */
 export const PAGE_ORDER: readonly PageId[] = ["plugins", "automation", "skills", "memory", "worktrees"];
+/** 页面式分区（设置页里以整页形式呈现的那几个）：技能中心 / 工作树。
+ *  2026-12-01：业主裁这两项移到主界面侧栏；留在设置页的这两项仍按整页渲染。 */
 export const SETTINGS_PAGE_ORDER: readonly PageId[] = ["skills", "worktrees"];
 
 export const PAGE_META: Record<PageId, { label: string; icon: React.JSX.Element }> = {
@@ -21,7 +23,8 @@ export const PAGE_META: Record<PageId, { label: string; icon: React.JSX.Element 
 import type { SectionId } from "../app-controls";
 export type { SectionId } from "../app-controls";
 
-const PAGE_SECTIONS = SETTINGS_PAGE_ORDER.map((id) => ({ id, label: PAGE_META[id].label, icon: PAGE_META[id].icon }));
+/** 页面式分区（技能中心 / 工作树）：设置页里以整页形式呈现的那几个。 */
+export const PAGE_SECTIONS = SETTINGS_PAGE_ORDER.map((id) => ({ id, label: PAGE_META[id].label, icon: PAGE_META[id].icon }));
 
 /** 设置分区（顺序固定，唯一事实源——导航与命令面板只许从这里取）。 */
 export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.Element }[] = [
@@ -31,8 +34,9 @@ export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.
   { id: "subagents", label: "子 Agent", icon: <Bot size={14} /> },
   // 2026-11-16（v59）：团队成员——档案是补丁投影，名单与写入口都走团队事件日志。
   { id: "team", label: "团队", icon: <Users size={14} /> },
-  // 2026-11-17（v80）：IM 通道——飞书/邮件连接，消息进主 bot 会话，回信出通道。
-  { id: "channels", label: "通道", icon: <Cable size={14} /> },
+  // 2026-11-17（v80）：IM 渠道——飞书/邮件连接，消息进主 bot 任务，回信出渠道。
+  // 2026-12-01 术语：界面统一叫「渠道」，不再出现「通道」。
+  { id: "channels", label: "渠道", icon: <Cable size={14} /> },
   // 用户级 MCP 服务器（ZCode 独立管理对应面，2026-11-05）：<appData>/mcp.json 的管理面。
   { id: "mcp", label: "MCP 服务器", icon: <Plug size={14} /> },
   // 用户级 Hooks（ZCode HooksSection 对应面，2026-11-05）：<appData>/hooks.json 的管理面。
@@ -53,15 +57,49 @@ export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.
   { id: "about", label: "关于与更新", icon: <RotateCw size={14} /> },
 ];
 
-/** 导航分组标签（分组与分区标签同住这份导航元数据单源）：三组各一枚，纯标记不可点。
- *  此前 19 个分区只有中组有标签，首尾组语义读不出。 */
-export const NAV_GROUP_LABEL: Record<"settings" | "workspace" | "system", string> = {
-  settings: "设置",
-  workspace: "工作台",
-  system: "系统",
+/** 导航分组（2026-12-01《Agent 桌面端 UI 规范》§6 设置页）：
+ *  左侧导航分**四组**，组内分区按下列顺序。分组与分区同住这份导航元数据单源。 */
+export type NavGroupId = "basic" | "tools" | "agent" | "advanced";
+
+/** 四组各含哪些分区（顺序即显示顺序）—— 唯一事实源，导航只从这里取。
+ *
+ *  为什么少了五个（2026-12-01 规范 §6 的四组表里列了它们）：
+ *   规范的四组表把「插件 / 技能 / 记忆 / 自动化 / 工作树」都列进去了，但那五个在
+ *   Cairn 里**不是设置项** —— 它们是主界面目的地（插件 / 记忆 / 自动化）或整页面板
+ *   （技能中心 / 工作树）。在设置页导航里再列一份 = 同一个东西两处入口
+ *   （仓库纪律：一个概念全界面只有一个叫法 / 一处入口）。
+ *   业主 2026-12-01 另裁「技能中心」与「工作树」移到主界面侧栏。
+ *   所以这里的四组只含**真正的设置分区**，那五个入口统一在主界面侧栏。
+ *   —— 本表是导航的唯一事实源：漏一个 ⇒ 它在导航里消失（用户没入口）；
+ *      重复一个 ⇒ 导航里出现两项同一个分区。判卷：settings-section-titles.test.ts。 */
+export const NAV_GROUPS: readonly { id: NavGroupId; sections: readonly SectionId[] }[] = [
+  {
+    id: "basic",
+    sections: ["general", "personalization", "shortcuts"],
+  },
+  {
+    id: "tools",
+    sections: ["provider", "network", "mcp"],
+  },
+  {
+    id: "agent",
+    sections: ["subagents", "team", "channels", "evolve"],
+  },
+  {
+    id: "advanced",
+    // 迁移导入 / 关于与更新是系统级操作，归在最后一组末尾（规范四组没单列它们）。
+    sections: ["permissions", "hooks", "usage", "advanced", "migration", "about"],
+  },
+];
+
+export const NAV_GROUP_LABEL: Record<NavGroupId, string> = {
+  basic: "基础",
+  tools: "模型与工具",
+  agent: "Agent 与协作",
+  advanced: "安全与高级",
 };
 
-export function navGroupLabel(group: keyof typeof NAV_GROUP_LABEL): string {
+export function navGroupLabel(group: NavGroupId): string {
   return getStrings().navigation.navGroups[group];
 }
 
@@ -87,7 +125,7 @@ export const SECTION_KEYWORDS: Readonly<Record<SectionId, string>> = {
   personalization: "全局 自定义 指令 提示词 prompt 个性化 工作偏好",
   subagents: "子代理 子智能体 并行 worker 角色 委派 subagent",
   team: "团队 成员 成员档案 团队档 名单 roster 团队日志",
-  channels: "通道 连接 飞书 lark 邮件 邮箱 email imap smtp 微信 wecom 机器人",
+  channels: "渠道 通道 连接 飞书 lark 邮件 邮箱 email imap smtp 微信 wecom 机器人",
   migration: "迁移 导入 claude code codex 兼容 配置",
   provider: "模型 通道 api key 密钥 接口 glm openai anthropic gemini deepseek 自定义 识图 视觉",
   mcp: "mcp server 服务器 工具 模型上下文协议 stdio sse http 接入",

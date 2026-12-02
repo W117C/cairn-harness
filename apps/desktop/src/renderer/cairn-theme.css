@@ -1,0 +1,468 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Cairn 主题层（2026-12-01 · 业主《Agent 桌面端 UI 规范》实现）
+   ───────────────────────────────────────────────────────────────────
+   这一层**不新增颜色**，只做「规范角色 → 官方 CDS 令牌」的映射。
+
+   为什么单独一层、且必须最后载入
+   ──────────────────────────────
+   颜色的真实来源有三层，后载入者胜：
+     ① tokens.css          —— Cairn 自己的语义层（HSL 三元组）
+     ② dsh-claude-style.css —— 第三方皮肤的 --dsw-* 近似调色板
+     ③ cds-adapter.css     —— 把 ①② 钉到**官方 CDS 令牌**上（最后一道）
+   实测（2026-12-01，getComputedStyle 读真 renderer）：
+     暗色下 --bg-100 解析成 `from var(--surface-1) h s l` → #151515，
+     即**暗色实际渲染值来自 ③，不来自 ①**。改 tokens.css 的暗色块不会生效。
+
+   所以本文件放在 cds-adapter.css 之后，用「规范角色名」重新声明同一批语义位，
+   组件只引用角色名（--cairn-*），不引用官方名 —— 官方升级时本层跟着走，
+   组件不动。
+
+   规范角色 → 官方令牌（暗色；业主 2026-12-01 拍板「不新建暗色盘，
+   沿用 CDS 官方灰阶，规范底色按角色映射到最接近的官方令牌」）
+   ───────────────────────────────────────────────────────────────────
+     规范角色                  规范 hex   官方令牌         官方实际值   备注
+     主背景（主区域/设置内容区）  #1F1E1D   --gray-810      #1e1e1d   RGB 距离 1
+     侧栏背景                    #181716   --gray-840      #181817   RGB 距离 1
+     浮起背景（输入框/选中项）     #2A2827   --gray-750      #2c2c2a   RGB 距离 5
+     卡片背景（设置页分组卡片）    #242322   --gray-800      #20201f   RGB 距离 6
+     选中与开关底色               #3A3836   --gray-700      #383835   RGB 距离 2
+     分割线                     #2E2C2A   --gray-750      #2c2c2a   RGB 距离 2
+     卡片边框                   #34322F   --border        alpha-2   官方弱边框档
+     控件边框                   #3A3836   --border-strong alpha-3   官方强边框档
+     主文字                     #ECE9E2   --text-primary  gray-50    #f0efec
+     次级文字                   #C9C5BC   --text-secondary gray-200  #c3c2b7
+     弱化文字                   #A29D92   --gray-300      #a5a49a   见下方注
+     强调色                     #D97757   --clay          #d97757   完全一致
+     强调色上的文字              #1F1E1D   --gray-810      #1e1e1d   5.34:1
+
+   两个与官方不同的地方，都是算过对比度的决定（不是偏好）：
+   ───────────────────────────────────────────────────────────────────
+   ① 弱化文字用 --gray-300，不用官方 --text-muted。
+      官方 muted（暗 = gray-400 #898781）在浮起面 gray-750 上只有 3.90:1、
+      在选中面 gray-700 上 3.27:1，**不过 AA 4.5:1**。gray-300 #a5a49a 在
+      五个面上是 4.69–7.09:1，全部过线。业主 2026-12-01 裁：「弱化文字统一用
+      gray-300，官方 text-muted 不用于任何承载信息的文字」。
+
+   ② 强调色上的文字用 --gray-810（深字），不用官方 --on-accent（gray-0 白字）。
+      白字在 clay #d97757 上只有 3.12:1（仅够非文本 3:1），深字 5.34:1 过 AA。
+
+   层次不足的一处（业主 2026-12-01 要求保留现状 + 在截图里说明）
+   ───────────────────────────────────────────────────────────────────
+     卡片背景 gray-800 (#20201f) 与主背景 gray-810 (#1e1e1d) 只差 2 个色阶。
+     官方灰阶在 750 与 800 之间**没有中间档**（750 → 800 直接跳），
+     最近的候选是 gray-750，但它等于「浮起背景」，会把卡片抬到输入框同一档、
+     反而糊掉输入框与卡片的区别 —— 业主明确指示不要改成 gray-750。
+     故卡片保持 gray-800，层次差距在截图里说明。
+
+   亮色主题
+   ───────────────────────────────────────────────────────────────────
+     业主 2026-12-01 裁：「亮色保持现状，只改暗色」。
+     本文件**只在暗色作用域里声明**，不碰亮色 —— 亮色继续走
+     cds-adapter.css 的官方 surface 映射（#FAF9F5 暖米白盘）。
+     亮色沿用同一套 token 名称，数值待业主后续提供设计稿后补。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 暗色 · 规范角色层 ─────────────────────────────────────────────
+   作用域的选择（2026-12-01 实测，不是推断）：
+     · 角色 token 放在 **html** 上。理由：shell 层（--shell-canvas 等）定义在 html
+       作用域且要引用角色 token；body 上的语义桥接也能继承到 html 的角色值。
+       CSS 变量继承是向下的：html 定义 → body 继承 → body 自己的声明覆盖继承值。
+     · 语义桥接放在 **body** 上（下一块）。理由：cds-adapter.css 把映射挂在
+       `body[data-dsh-claude-style]` 上 = 特异性 (0,1,1)；若本层只写 html 作用域
+       = (0,1,0)，**body 上自己的声明会盖掉从 html 继承下来的值** ⇒ 语义位会回落
+       到官方 surface，本层等于没生效。所以桥接层与适配层同为 body、同特异性，
+       靠**载入顺序**取胜（本文件在 cds-adapter.css 之后）。
+     · 暗色标记：theme.ts 把 data-theme / data-mode 写在 html，把 data-ds-dark-theme
+       写在 body。两个键都写，任一都不会漏。
+     · 亮色不声明 ⇒ 亮色仍是官方 surface 映射（业主裁「亮色保持现状」）。 */
+html[data-theme="dark"] {
+  /* ── 底色三档 + 卡片 + 选中 ───────────────────────────────────
+     主背景 gray-810 → 卡片 gray-800 → 浮起 gray-750 → 选中 gray-700。
+     卡片与主背景只差 2 阶（见文件头说明：官方该区间无中间档）。 */
+  --cairn-surface-base: from var(--gray-810) h s l;      /* #1e1e1d 主区域 */
+  --cairn-surface-sidebar: from var(--gray-840) h s l;    /* #181817 侧栏 */
+  --cairn-surface-raised: from var(--gray-750) h s l;     /* #2c2c2a 浮起 */
+  --cairn-surface-card: from var(--gray-800) h s l;       /* #20201f 卡片 */
+  --cairn-surface-selected: from var(--gray-700) h s l;   /* #383835 选中 */
+
+  /* ── 边框两档 ────────────────────────────────────────────────
+     卡片边框用官方弱档 --border（alpha-2），控件边框用强档 --border-strong
+     （alpha-3）—— 官方只有这两档，正好差一档。 */
+  --cairn-border-subtle: var(--border);
+  --cairn-border-control: var(--border-strong);
+
+  /* ── 文字三档 ──────────────────────────────────────────────── */
+  --cairn-text-primary: from var(--text-primary) h s l;    /* gray-50 #f0efec */
+  --cairn-text-secondary: from var(--text-secondary) h s l; /* gray-200 #c3c2b7 */
+  --cairn-text-muted: from var(--gray-300) h s l;          /* #a5a49a（不用官方 muted，见文件头） */
+
+  /* ── 强调色与其上的文字 ──────────────────────────────────────
+     规范：强调色只用于 logo、发送按钮底色、「开启自动模式」的图标。
+     其上的文字用主背景色（深字 5.34:1），不用官方 --on-accent 白字（3.12:1）。 */
+  --cairn-accent: from var(--clay) h s l;                  /* #d97757 */
+  --cairn-accent-ink: from var(--gray-810) h s l;          /* #1e1e1d */
+
+  /* ── 焦点环（中性色，不用 --clay）────────────────────────────
+     业主 2026-12-01 裁：「键盘焦点环用中性色（主文字色的低透明度描边），
+     不用强调色，也不能去掉」。三层结构沿用 Claude 实测形制：
+       ① inset 1px 页面底色（隔离层）② 1px 实环 ③ 6px 外发光
+     实环改中性：主文字色 60% 透明度；外发光同色 30%。 */
+  --cairn-focus-ring: from var(--gray-50) h s l;           /* #f0efec */
+  --cairn-focus-ring-alpha: 60%;
+  --cairn-focus-glow-alpha: 30%;
+}
+
+/* ── 语义位桥接（暗色）───────────────────────────────────────────
+   组件消费的语义名（--bg-000 / --text-200 / --hairline …）在 cds-adapter.css 里
+   被映射到官方 surface / text / border。本块把同一批语义名重新指向**规范角色**，
+   于是：组件一个都不用改，值的来源从「官方 surface」换成「规范角色 → 官方令牌」。
+
+   语义名的既有含义（保留，不重新定义概念）：
+     --bg-100      主区域画布      → 规范「主背景」
+     --bg-200      侧栏 / 次级面    → 规范「侧栏背景」
+     --bg-300      浮起 / 最强底   → 规范「浮起背景」
+     --bg-000      卡片 / 输入底   → 规范「卡片背景」
+     --bg-elevated 弹层底          → 规范「浮起背景」
+     --text-000    主文字          → 规范「主文字」
+     --text-200    次级文字        → 规范「次级文字」
+     --text-400    弱化文字        → 规范「弱化文字」（gray-300，非官方 muted）
+     --hairline    分割线          → 官方 --border（alpha-2）
+     --hairline-strong 控件边框    → 官方 --border-strong（alpha-3）
+
+   注意：这两个语义位**故意不重定义**——
+     --accent-control     官方控件蓝（焦点环等）→ 焦点环另有中性位，不动它
+     --accent-brand       在文件末尾**被重定向到中性档**（见「强调色收敛」一节）：
+                          它被 83 处消费在选中/开关/滑杆这类状态标记上，不是强调色用法。
+                          真强调色走 --cairn-accent（--clay），只给三处。 */
+body[data-dsh-claude-style][data-ds-dark-theme] {
+  /* 底色 */
+  --bg-100: var(--cairn-surface-base);        /* #1e1e1d 主区域 */
+  --bg-200: var(--cairn-surface-sidebar);      /* #181817 侧栏 */
+  --bg-000: var(--cairn-surface-card);         /* #20201f 卡片/输入底 */
+  --bg-300: var(--cairn-surface-raised);       /* #2c2c2a 浮起 */
+  --bg-400: var(--cairn-surface-selected);     /* #383835 最强底/选中 */
+  --bg-500: var(--cairn-surface-selected);
+  --bg-elevated: var(--cairn-surface-raised); /* #2c2c2a 弹层 */
+
+  /* 文字三档 */
+  --text-000: var(--cairn-text-primary);   /* #f0efec */
+  --text-100: var(--cairn-text-primary);
+  --text-200: var(--cairn-text-secondary); /* #c3c2b7 */
+  --text-300: var(--cairn-text-secondary);
+  --text-400: var(--cairn-text-muted);      /* #a5a49a */
+  --text-500: var(--cairn-text-muted);
+
+  /* 边框两档 */
+  --hairline: var(--cairn-border-subtle);        /* alpha-2 */
+  --hairline-strong: var(--cairn-border-control); /* alpha-3 */
+
+  /* 强调色上的文字：规范要深字（5.34:1），官方 --on-accent 白字只有 3.12:1。
+     这条只给**三处真强调色**用（logo / 发送按钮 / 自动模式图标）。 */
+  --fg-on-accent: var(--cairn-accent-ink);
+
+  /* ── 强调色收敛（2026-12-01 规范「只用一个强调色，而且只出现在少数几处」）──
+     --accent-brand 在旧样式里被 83 处消费（选中态、开关、滑杆、进度环、光标、
+     卡片描边、动画…）。那些位置**不是**强调色的用法，是「这里被选中/正在运行」的
+     状态标记 —— 用橙色标记它们会让整屏到处是橙，强调色就不强调任何东西了。
+     所以把这两个令牌重定向到中性档：
+       --accent-brand      → 选中/激活的底色  = gray-700（规范「选中与开关底色」）
+       --accent-brand-ink  → 选中/激活的前景  = 主文字色
+     三处真强调色改走 --cairn-accent（--clay），不受这里影响。 */
+  --accent-brand: from var(--gray-700) h s l;              /* #383835 */
+  --accent-brand-ink: from var(--gray-50) h s l;           /* #f0efec */
+}
+
+/* ── 外壳层（暗色）──────────────────────────────────────────────────
+   --shell-canvas / --shell-sidebar / --shell-card 定义在 session-header.css（html 作用域），
+   是主区、侧栏、卡片外壳的底色消费点。它们**不走** --bg-*（那批是组件语义位），
+   所以这里单独接一份到规范角色：
+     shell-canvas  主区外壳    → 规范「主背景」gray-810
+     shell-sidebar 侧栏外壳    → 规范「侧栏背景」gray-840
+     shell-card    卡片外壳    → 规范「卡片背景」gray-800
+   作用域是 html（与 session-header.css 的定义同处，靠载入顺序取胜）。 */
+html[data-theme="dark"] {
+  --shell-canvas: var(--cairn-surface-base);     /* #1e1e1d 主区 */
+  --shell-sidebar: var(--cairn-surface-sidebar); /* #181817 侧栏 */
+  --shell-card: var(--cairn-surface-card);       /* #20201f 卡片 */
+}
+
+/* ── 亮色 · 同构 token 名称（底色数值待业主提供设计稿后补）────────────
+   业主 2026-12-01 裁「亮色保持现状，只改暗色」——所以这里**不重定义底色/文字/边框**，
+   只把角色名占住，让亮暗两套是同一套结构；亮色组件继续读既有
+   --bg-* / --text-* / --hairline（由 cds-adapter.css 映射到官方 surface）。
+   亮色数值补齐时，只需在这里填值，不用再改任何组件。
+
+   **例外：焦点环**。styles.css 的 :focus-visible 现在读 --cairn-focus-ring，
+   若亮色不声明这个名，焦点环在亮色下会拿到空值 ⇒ 整条 box-shadow 失效 ⇒
+   亮色下键盘焦点**完全不可见**（这比「焦点环是蓝的还是中性」严重得多）。
+   所以亮色块把焦点环三个 token 落回官方控件蓝（= 改动前的行为），
+   暗色块再覆盖成中性色。 */
+body[data-dsh-claude-style] {
+  --cairn-focus-ring: var(--accent-control);   /* 官方控件蓝 = 改动前行为 */
+  --cairn-focus-ring-alpha: 100%;
+  --cairn-focus-glow-alpha: 60%;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   对话页（2026-12-01 业主七条口径）
+
+   一句话概括：**对话页是一个 680 宽的阅读列，输入框是一张浮在这列底部的卡片。**
+   空态和任务态用同一个形制 —— 之前空态居中 680、任务态贴底全宽，是两套东西。
+
+   这一节只改「对话页」这一个面，不碰设置页/插件页。所有值走 token，
+   组件里不再写死颜色尺寸。
+   ─────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 对话页专用尺度：内容列 = 输入卡宽 = 680。两者同宽才能左右边缘对齐。 */
+  --chat-col: 680px;
+  --chat-gap: 16px;          /* 块与块之间 */
+  --chat-gap-head: 24px;     /* 标题上方 */
+  --chat-radius-card: 20px;  /* 输入卡 */
+  --chat-radius-user: 16px;  /* 用户消息气泡 */
+  --chat-radius-block: 12px; /* 代码块 / 表格 */
+  --chat-bottom: 24px;       /* 输入卡距窗口底 */
+}
+
+/* ── 1) 内容列：680 居中 ──────────────────────────────────────────────
+   --col-max 原来是 832（--reading）。对话页把它收到 680，
+   这样正文、输入卡、代码块、表格共用同一条左右边缘。 */
+.main {
+  --col-max: min(var(--chat-col), 100%);
+  --reading-pad-x: 24px;
+}
+
+/* ── 2) 输入卡：浮起卡片，不贴底全宽 ─────────────────────────────────
+   空态与任务态同形制。任务态此前是「贴底 + 全宽 + 上方圆角」，
+   现在一律：680 宽、圆角 20、居中、距底 24。 */
+/* 特异性说明：styles.css 里有一条 `.zone-composer { max-width: none; padding: 0 }`，
+   与本节的 `.main > .zone-composer` 同为 (0,1,0)+元素选择器时可能被后载入者压过。
+   用 `main.main` 提到 (0,2,1) 确保赢，别指望载入顺序。 */
+/* 三条既有规则必须逐条压过（都在 styles.css 里，特异性比本节高）：
+   · `.zone-composer { max-width: none; padding: 0 }`          → 1507
+   · `.app[data-sidebar="expanded"] .zone-composer { margin-left: -10px; width: calc(100% + 10px) }` → 1508（偏左的根因）
+   · `.composer-card { border-bottom: none; border-radius: X X 0 0 }` → 1511-1512（贴底、圆角不全的根因）
+   所以这里一律加 `.app` 前缀 + 元素限定，不赌载入顺序。 */
+.app .main > .zone-composer,
+.app[data-sidebar] .main > .zone-composer {
+  position: relative;          /* 渐隐伪元素要相对它定位 */
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: var(--chat-col);
+  margin: 0 auto;
+  padding: 0 0 var(--chat-bottom);
+}
+.app .main .composer-card {
+  border: 1px solid var(--hairline-strong);
+  border-bottom: 1px solid var(--hairline-strong);
+  border-radius: var(--chat-radius-card);
+  background: hsl(var(--bg-300));
+  box-shadow: 0 8px 28px hsl(from hsl(var(--cairn-surface-base)) h s l / 55%);
+}
+/* 空态的旧覆盖（20px 圆角 + 底边线）已由上面统一接管，这里只留宽度收口。 */
+.app .main[data-empty="true"] .zone-composer > * {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+.app .main[data-empty="true"] .composer-card {
+  border-radius: var(--chat-radius-card);
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+/* 输入卡下方的内容渐隐：文字滚到卡片下面时用主背景色淡出，不硬切。
+   贴在 composer 之上，高 28，从透明到主背景色。 */
+.main > .zone-composer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 4px);
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, hsl(var(--cairn-surface-base)));
+}
+
+/* ── 3) 正文排版：16px / 1.7，块间距 16，标题上方 24 ─────────────────
+   前提：回复行要**占满内容列**。styles.css 的 `.row.assistant` 有一条
+   `margin-right: var(--cds-assistant-message-text-stop)`（右侧留白），
+   那是旧形制（给右侧检查器留呼吸），它把正文压到 474 宽 —— 必须先归零。 */
+.app .main .row.assistant {
+  margin-left: 0;
+  margin-right: 0;
+}
+/* 品牌标列固定 20，正文吃满剩下的全部宽度。 */
+.app .main .row.assistant > .t { min-width: 0; width: 100%; display: block; }
+
+/* 内容列要与输入卡**左右边缘对齐**（业主口径）。
+   .reading 原来 `max-width: --col-max` + `padding: 0 24px` ⇒ 实际内容 632，
+   而输入卡是纯 680 ⇒ 差 48。把水平气沟归零，让两者共用同一条边。 */
+.app .main .reading {
+  max-width: var(--chat-col);
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* ── 工具行（「思考与工具」「调用失败」）对齐正文左边缘（业主 2026-12-02）──
+   .toolcluster 原来 `margin-left: var(--rail-gutter)`（28px，旧标列轨），
+   .row.think 另有 `padding-left` 与箭头前的间距 ⇒ 箭头落在正文右侧 66px 处。
+   现在品牌标已悬挂到列外，正文左缘 = 列左缘 ⇒ 工具行也归零，箭头与正文同一个 x。 */
+.app .main .toolcluster,
+.app .main .row.think,
+.app .main .row.tool,
+.app .main .error-row {
+  margin-left: 0;
+  padding-left: 0;
+}
+/* ── 品牌标悬挂在内容列**之外**（业主 2026-12-02 口径）──────────────
+   目标：段落 / 列表 / 代码块 / 表格一律占满 680，左右边缘与输入卡、用户消息对齐。
+   做法：助手行不再用「20px 标列 + 1fr 正文」的网格（那样正文永远少 28），
+   改成单列网格 + 品牌标绝对定位到列左空白处（left: -28px，垂直对齐首行）。
+   这样正文的盒子就是整列 680，不需要任何负边距魔法。 */
+.app .main .row.assistant {
+  position: relative;
+  display: block;
+  grid-template-columns: none;
+  gap: 0;
+  margin-left: 0;
+  margin-right: 0;
+  /* 给悬挂的品牌标留出左边距，避免它被 .reading 的 overflow 裁掉。 */
+  padding-left: 0;
+}
+.app .main .row.assistant > .spark {
+  position: absolute;
+  left: -28px;
+  top: 4px;              /* 对齐正文首行的视觉中线（正文 16px/1.7 ⇒ 首行盒高 27.2） */
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 用户消息同样对齐到 680 列的右边缘（气泡贴列右缘，不出列）。 */
+.app .main .row.user { margin-left: 0; margin-right: 0; }
+
+/* 特异性说明（2026-12-01 实测）：仓库里存在
+   `body[data-dsh-claude-style] .row.assistant[data-cds=AssistantMessage] .md-body` = (0,4,1)，
+   它比 (0,4,0) 高 —— 只有 `!important` 能压过它。但 `!important` 会连带压掉
+   用户在设置里的「文字大小」档（那是靠 --rem-scale 生效的），所以**不**用它。
+   改用同族选择器 + 多一级类 = (0,5,1)，靠结构赢，不靠蛮力。 */
+body[data-dsh-claude-style] .app .main .row.assistant[data-cds="AssistantMessage"] .md-body,
+.app .main .row .md-body {
+  font-size: 16px;   /* 规范 16；--fs-body-lg 是 15px，不够 */
+  line-height: 1.7;
+  color: hsl(var(--text-000));
+}
+.app .main .md-p { margin: 0 0 var(--chat-gap); }
+.app .main .md-p:last-child { margin-bottom: 0; }
+.app .main .md-ul, .app .main .md-ol { margin: 0 0 var(--chat-gap); padding-left: 1.4em; }
+.app .main .md-ul > li, .app .main .md-ol > li { margin: 0 0 6px; }
+.app .main .md-ul > li:last-child, .app .main .md-ol > li:last-child { margin-bottom: 0; }
+
+/* 标题：18px / 600 / 无衬线；上方 24，下方 8。四级同规格（对话里不需要五级层次）。 */
+.app .main .row .md-h1, .app .main .row .md-h2, .app .main .row .md-h3,
+.app .main .row .md-h4, .app .main .row .md-h5, .app .main .row .md-h6 {
+  font-family: inherit;
+  font-size: 18px;               /* 规范 18；--fs-body-lg 是 15px，不够 */
+  font-weight: 600;              /* 规范 600；--fw-semibold 是 550 */
+  line-height: 1.4;
+  color: hsl(var(--text-000));
+  margin: var(--chat-gap-head) 0 8px;
+}
+.app .main .row .md-h1:first-child, .app .main .row .md-h2:first-child, .app .main .row .md-h3:first-child { margin-top: 0; }
+
+/* ── 4) 链接：主文字色 + 弱化色下划线（不用蓝）────────────────────── */
+.app .main .row .md-body a,
+.app .main .row .md-body a:visited {
+  color: hsl(var(--text-000));
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--cairn-text-muted));
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.app .main .row .md-body a:hover {
+  text-decoration-color: hsl(var(--text-000));
+}
+
+/* ── 5) 行内代码：主文字色 + 浮起背景 + 圆角 6 + 无边框 ───────────── */
+.app .main .row .md-body code:not(pre code) {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-300));
+  border: 0;
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+/* ── 6) 代码块与表格：圆角 12 + 1px 卡片边框 + 占满内容列 ─────────── */
+.app .main .md-code {
+  border: 1px solid var(--hairline);
+  border-radius: var(--chat-radius-block);
+  margin: 0 0 var(--chat-gap);
+  background: hsl(var(--cairn-surface-card));
+}
+.app .main .md-code-head {
+  border-bottom: 1px solid var(--hairline);
+}
+.app .main .md-table-wrap {
+  border: 1px solid var(--hairline);
+  border-radius: var(--chat-radius-block);
+  margin: 0 0 var(--chat-gap);
+  padding: 0 12px;
+}
+/* 表格行间用分割线，不加外层粗框（外层已经是 1px 细框 + 圆角）。 */
+.app .main .md-table thead th {
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* ── 7) 用户消息：浮起背景圆角块；回复不加气泡 ────────────────────── */
+/* 用户消息 = 浮起背景的圆角块（业主口径）。
+   皮肤层 `body[data-dsh-claude-style] .row.user .t` 用的是 --dsw-specific-bubble
+   （= --fill-secondary，比浮起档淡），所以这里点名回 --bg-300。
+   特异性要压过皮肤层：带 body[data-dsh-claude-style] 同族 + 多一级 .main。 */
+body[data-dsh-claude-style] .app .main .row.user .t,
+.app .main .row.user .t {
+  background: hsl(var(--bg-300));
+  border: 0;
+  border-radius: var(--chat-radius-user);
+  padding: 10px 14px;
+  /* 气泡最宽 82% 是旧形制（长消息读起来像一堵墙）。规范只要求圆角块，
+     这里放开到整列宽，长句不再被硬折成窄柱。 */
+  max-width: 100%;
+}
+/* 回复侧保持无底无框 —— 它靠左侧品牌标与内容列对齐来区分，不靠气泡。 */
+.app .main .row.assistant > .t {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* ── 8) 顶栏下横线去掉 ────────────────────────────────────────────── */
+.main > .zone-stream,
+.toolbar,
+.app-toolbar {
+  border-bottom: 0;
+}
+
+/* ── 9) 滚动条：细、平时淡、悬停变深 ──────────────────────────────── */
+.main * {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(from hsl(var(--text-000)) h s l / 12%) transparent;
+}
+.main *:hover {
+  scrollbar-color: hsl(from hsl(var(--text-000)) h s l / 28%) transparent;
+}
+.main ::-webkit-scrollbar { width: 8px; height: 8px; }
+.main ::-webkit-scrollbar-track { background: transparent; }
+.main ::-webkit-scrollbar-thumb {
+  background: hsl(from hsl(var(--text-000)) h s l / 12%);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.main ::-webkit-scrollbar-thumb:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / 28%);
+  background-clip: content-box;
+}

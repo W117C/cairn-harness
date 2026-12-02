@@ -45,7 +45,6 @@ import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
 import { ProviderBanner } from "../components/ProviderBanner";
-import { launcherProjects } from "../derived/project-launcher";
 import { NewSessionHome } from "../components/NewSessionHome";
 import { QueueDock } from "./QueueDock";
 import { todoProjection } from "../derived/todo";
@@ -235,6 +234,11 @@ export interface WorkbenchViewDeps {
   noteDraft: (draftKey: string | null, has: boolean) => void;
   injectedText: string | undefined;
   injectedTextSeq: number;
+  /** 首页快捷按钮往输入框追加 token（/ 调用技能、@ 引用文件）。 */
+  injectedToken: { token: string; seq: number } | undefined;
+  injectToken: (token: string) => void;
+  /** 「最近环境」清单（环境下拉最上面一组）。 */
+  recentEnvironmentProjects: readonly ProjectRecord[];
   draftRemap: { from: string; to: string; seq: number; } | undefined;
   draftRestore: { forSession: string | null; forWorkspace: string | null; text: string; attachments: RunAttachmentReference[]; seq: number; } | undefined;
   /** 第三参 `forceQueue`（第 9 点）：只入队、不插话（「加入队列」钮专用）。
@@ -326,7 +330,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     }, 800);
     return () => { window.clearTimeout(t); };
   }, [cvOn, deps.activeId]);
-  const [pluginUpdateCount, setPluginUpdateCount] = useState(0);
   // 命令面板快速打开的文件目标（本地信号；递增 seq 允许连续打开同一文件）。
   const [fileTarget, setFileTarget] = useState<{ path: string; seq: number; workspace: string | null } | null>(null);
   // ⌘+点击侧栏会话：右侧预览目标（可继续发送；seq 允许连续预览同一会话）。
@@ -339,7 +342,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const browserLinkSeqRef = useRef(0);
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
-  const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
+  const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -406,7 +409,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // （键盘用户不必从触发按钮逐格 Tab）；关闭后焦点若仍在弹层里或掉回 body，
   // 还给触发按钮。外点关闭不抢焦点（用户点哪儿焦点就在哪儿）。
   const chipTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const rememberChipTrigger = (trigger: HTMLButtonElement): void => { chipTriggerRef.current = trigger; };
   useEffect(() => {
     if (!chipOpen) return;
     const row = chipRef.current;
@@ -422,10 +424,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // 第 1163 页：工作区显示名按 projects/activeWorkspace 记忆；事件渲染不重复 find。
   const activeProjectLabel = useMemo(() => activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1)), [projects, activeWorkspace]);
-  const visibleLauncherProjects = useMemo(
-    () => launcherProjects(projects, chipRecent, activeWorkspace),
-    [projects, chipRecent, activeWorkspace],
-  );
   // P2 环境行/worktree 行的路由输入：当前会话记录（跨工作区按 runKey 口径）。
   const activeSession = useMemo(
     () => activeId === null
@@ -490,7 +488,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 page={next}
                 workspace={activeWorkspace}
                 mutationBlocked={runningActive}
-                onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}
                 onOpenSection={(id) => { setSettingsSection(id); setSettingsOpen(true); }}
                 {...(next === destination ? { filter: pageFilter, onFilter: setPageFilter } : {})}
               />
@@ -536,79 +533,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 )}
               </div>
               <NewSessionHome
-                containerRef={chipRef}
-                projects={visibleLauncherProjects}
-                activeWorkspace={activeWorkspace}
-                autoMode={mode === "auto"}
                 surfaceMode={activeId === null ? pendingSurfaceMode : surfaceMode}
-                onPickProject={selectProject}
-                onToggleAuto={() => { permissionGuard.cycle(mode === "auto" ? "default" : "auto"); }}
-                onOpenProjectPicker={openChipPopover}
-                onPickerTrigger={rememberChipTrigger}
-                pickerTriggerRef={chipTriggerRef}
-                pickerOpen={chipOpen}
-                pickerDialogId="project-picker"
-              >
-                {/* 项目选择弹层向上开：选项目时仍能看到 composer。 */}
-                <Popover
-                  open={chipOpen}
-                  up
-                  className="chip-pop"
-                  id="project-picker"
-                  role="dialog"
-                  aria-label={STR.empty.projectsLabel}
-                  onKeyDown={(e) => {
-                    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(".chip-list .menu-item:not(:disabled)"));
-                    if (items.length === 0) return;
-                    const current = items.indexOf(document.activeElement as HTMLButtonElement);
-                    if (current < 0 && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                    const next = menuNavIndex(e.key, current, items.length);
-                    if (next === null) return;
-                    e.preventDefault();
-                    items[next]?.focus();
-                  }}
-                >
-                  <input
-                    className="chip-search"
-                    aria-label={STR.empty.searchProjects}
-                    placeholder={STR.empty.searchProjects}
-                    value={chipQuery}
-                    onChange={(e) => { setChipQuery(e.target.value); }}
-                  />
-                  <div className="chip-list">
-                    {chipRecent === null && <div className="menu-note">{STR.common.loading}</div>}
-                    {chipRecent !== null && chipList.length === 0 && (
-                      <div className="menu-note">{projects.length === 0 ? STR.empty.pickProject : STR.empty.noProjectMatch}</div>
-                    )}
-                    {chipList.map((p) => {
-                      return (
-                        <button
-                          key={p.id}
-                          className={"menu-item" + (p.path === activeWorkspace ? " on" : "")}
-                          title={p.path}
-                          aria-current={p.path === activeWorkspace ? true : undefined}
-                          onClick={() => { selectProject(p); }}
-                        >
-                          <span className="mi-ico" aria-hidden="true"><Folder size={12} /></span>
-                          <span>{p.name || p.path.slice(p.path.lastIndexOf("/") + 1)}</span>
-                          <span className="sub">{p.path}</span>
-                          {p.path === activeWorkspace && <Check size={12} className="mi-check" aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="chip-foot">
-                    <AddProjectMenu
-                      onPickDirectory={() => window.agent.pickDirectory()}
-                      onAddProject={handleAddProject}
-                      onOpenNewProjectDialog={() => { closeChip(); setNewProjectOpen(true); }}
-                      onCloneProject={handleCloneProject}
-                      activePaths={projects.map((p) => p.path)}
-                    />
-                    <div className="menu-note">{STR.empty.dropHint}</div>
-                  </div>
-                </Popover>
-              </NewSessionHome>
+                greeting={STR.home.greeting}
+              />
             </div>
           ) : (
             <div className="zone-stream">
@@ -790,6 +717,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               {...(chosenCtx !== undefined ? { ctxWindow: chosenCtx } : {})}
               workspacePath={activeWorkspace}
               environmentProjects={projects}
+              recentEnvironmentProjects={recentEnvironmentProjects}
+              onOpenProjectBrowser={(trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }}
               activeEnvironmentPath={activeWorkspace}
               onSelectEnvironment={(project) => {
                 routeComposerEnvironment(project, {
@@ -815,6 +744,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               onDraftPresence={noteDraft}
               injectedText={injectedText}
               injectedTextSeq={injectedTextSeq}
+              injectedToken={injectedToken}
               draftRemap={draftRemap}
               {...(draftRestore !== undefined ? { restoreDraft: draftRestore } : {})}
               onSend={(t, attachments, forceQueue, front) => sendWithGoal(t, attachments, forceQueue ?? false, front ?? false)}
@@ -845,8 +775,82 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               onSuggestNext={onSuggestNext}
               injectedAttachment={injectedAttachment}
               injectedElement={injectedElement}
+              /* 自动模式挪进输入框底部行（2026-12-01 业主裁）—— 它必须在场：
+                 输入框里的权限档 chip 在运行中是 disabled，不保留就没有切换入口。 */
+              autoMode={mode === "auto"}
+              onToggleAuto={() => { permissionGuard.cycle(mode === "auto" ? "default" : "auto"); }}
             />
+            {/* 2026-12-01 业主：快捷按钮不再单独占一行 —— 「开启自动模式」挪进输入框底部那一行
+                （ComposerChin 的 auto 槽位），「/ 调用技能」「@ 引用文件」由输入框内的控件承担。
+                injectToken 通道仍保留（Composer 的 slash/mention 菜单与外部注入都走它），
+                只是这里不再有按钮直接调它。 */}
+            {void injectToken}
           </div>
+            {/* 「全部项目」弹层（2026-12-01 规范）：环境下拉底部的二级入口。
+                  容器带 chipRef —— 弹层的定位（翻转/限高）与焦点归还都靠它。
+                  带搜索 + 添加项目（打开文件夹 / 新建项目 / 克隆 / 最近打开）。
+                  挂在页面级而非首页内 —— 会话页也要能选环境。
+                  向上开：选项目时仍能看到 composer。 */}
+            <div ref={chipRef} className="chip-pop-anchor">
+            <Popover
+              open={chipOpen}
+              up
+              className="chip-pop"
+              id="project-picker"
+              role="dialog"
+              aria-label={STR.empty.projectsLabel}
+              onKeyDown={(e) => {
+                const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(".chip-list .menu-item:not(:disabled)"));
+                if (items.length === 0) return;
+                const current = items.indexOf(document.activeElement as HTMLButtonElement);
+                if (current < 0 && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                const next = menuNavIndex(e.key, current, items.length);
+                if (next === null) return;
+                e.preventDefault();
+                items[next]?.focus();
+              }}
+            >
+              <input
+                className="chip-search"
+                aria-label={STR.empty.searchProjects}
+                placeholder={STR.empty.searchProjects}
+                value={chipQuery}
+                onChange={(e) => { setChipQuery(e.target.value); }}
+              />
+              <div className="chip-list">
+                {chipRecent === null && <div className="menu-note">{STR.common.loading}</div>}
+                {chipRecent !== null && chipList.length === 0 && (
+                  <div className="menu-note">{projects.length === 0 ? STR.empty.pickProject : STR.empty.noProjectMatch}</div>
+                )}
+                {chipList.map((p) => {
+                  return (
+                    <button
+                      key={p.id}
+                      className={"menu-item" + (p.path === activeWorkspace ? " on" : "")}
+                      title={p.path}
+                      aria-current={p.path === activeWorkspace ? true : undefined}
+                      onClick={() => { selectProject(p); }}
+                    >
+                      <span className="mi-ico" aria-hidden="true"><Folder size={12} /></span>
+                      <span>{p.name || p.path.slice(p.path.lastIndexOf("/") + 1)}</span>
+                      <span className="sub">{p.path}</span>
+                      {p.path === activeWorkspace && <Check size={12} className="mi-check" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="chip-foot">
+                <AddProjectMenu
+                  onPickDirectory={() => window.agent.pickDirectory()}
+                  onAddProject={handleAddProject}
+                  onOpenNewProjectDialog={() => { closeChip(); setNewProjectOpen(true); }}
+                  onCloneProject={handleCloneProject}
+                  activePaths={projects.map((p) => p.path)}
+                />
+                <div className="menu-note">{STR.empty.dropHint}</div>
+              </div>
+            </Popover>
+            </div>
         </main>
           </Panel>
           {/* P3-2 右侧检查器（brief 七）：常驻 Panel、默认收起（collapsible + collapsedSize 0；
@@ -858,13 +862,15 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             collapsible
             collapsedSize={0}
             defaultSize={inspectorDefault}
-            minSize={240}
-            maxSize={420}
+            /* 2026-12-02 业主：检查器加宽到 340（第二排标签要完整显示、不用滚动）。
+               拖拽域同步到 340–460 —— 只改默认值不改域，用户一拖就被夹回 240。 */
+            minSize={340}
+            maxSize={460}
             className="pane-panel"
             onResize={(panelSize) => {
               setInspectorCollapsed(panelSize.inPixels <= 0);
               const px = Math.round(panelSize.inPixels);
-              if (px < 240 || px > 420) return;
+              if (px < 340 || px > 460) return;
               if (inspectorSaveTimer.current !== null) window.clearTimeout(inspectorSaveTimer.current);
               inspectorSaveTimer.current = window.setTimeout(() => {
                 try { window.localStorage.setItem("cairn.inspector.width", String(px)); } catch { /* 存不下则忽略 */ }
@@ -955,7 +961,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         setLogTarget={setLogTarget}
         settingsOpen={settingsOpen}
         settingsSection={settingsSection}
-        pluginUpdateCount={pluginUpdateCount}
         refreshProviderInfo={refreshProviderInfo}
         refreshProviderKeys={refreshProviderKeys}
         mode={mode}

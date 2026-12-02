@@ -22,6 +22,11 @@ import { bootMotionPref } from "./state/motion-pref";
 import "./cds-adapter.css";
 // 组件层：官方 data-cds 规则 + Cairn 对契约变量的消费点（消息气泡/正文缩进/骨架/工具栏）。
 import "./cds-components.css";
+// 规范主题层（2026-12-01《Agent 桌面端 UI 规范》）：把「规范角色」映射到官方 CDS 令牌。
+// 必须在 cds-adapter.css **之后** —— 暗色实际渲染值来自适配层的官方映射（实测 --bg-100
+// 解析成 `from var(--surface-1) h s l` → #151515，不是 tokens.css 的暗色块），
+// 所以覆盖必须发生在适配层之后。本层不新增颜色，只做角色 → 官方令牌的映射。
+import "./cairn-theme.css";
 
 // 减弱动效落位（应用内开关 + 系统媒体查询两路事实 ⇒ 一个根属性）。
 bootMotionPref();

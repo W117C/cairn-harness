@@ -94,6 +94,8 @@ export function UsageMeter(props: {
       <button
         className="usage-ring"
         data-level={budget !== null && budget.low ? "low" : "normal"}
+        /* 2026-12-02 业主：占用低于 70% 时弧线淡化（但不空）。低水位淡化 = 同一件事的视觉降噪。 */
+        data-usage={ctxPct !== null && ctxPct >= 70 ? "high" : "low"}
         aria-label={ringAria}
         title={ringTitle}
         aria-expanded={props.open}
@@ -106,20 +108,18 @@ export function UsageMeter(props: {
             cx="14" cy="14" r={USAGE_RING_R}
             style={{
               strokeDasharray: USAGE_RING_C,
-              strokeDashoffset: USAGE_RING_C * (1 - (ctxPct ?? 0) / 100),
+              /* 2026-12-02 业主：不要出现「空圆圈」。
+                 无数据（ctxPct=null）或占用极低时，弧线仍保留一小段可见刻度（约 8%），
+                 它表示「环在工作、只是还没用上」——比一个什么都没有的圆圈诚实。 */
+              strokeDashoffset: USAGE_RING_C * (1 - Math.max(ctxPct ?? 0, 8) / 100),
             }}
           />
         </svg>
-        <b className="ur-num" {...(ctxPct !== null ? { "data-len": String(ctxPct).length } : {})}>
-          {ctxPct !== null ? (
-            <>
-              {ctxPct}
-              {/* 单位跟数字同格（2026-11-02 真机订正）：环心只有「1」时读不出它是百分比还是
-                  步数，非悬停不可懂。单位用小一号字，环心仍是一枚 28px 的小环。 */}
-              <span className="ur-unit">{strings.composer.pctUnit}</span>
-            </>
-          ) : strings.composer.dash}
-        </b>
+        {/* 2026-12-02 业主：环心不再放数字（9.5px 在 28px 的环里读不出，且低于 11px 可读线）。
+            百分比改由悬停提示（title）承担 —— 它已经含 pct + 余量 + 缓存，信息比环心那两位多。
+            环本身仍然是水位表：弧长 = 已用比例，低水位换色。
+            无障碍名走 button 自己的 aria-label（ringAria），这里不再放隐藏文本：
+            全仓没有全局 .sr-only，局部那个只在 .empty-greet 作用域里，放这儿会裸奔成竖排文字。 */}
       </button>
       {/* 这是一块读数面板，不是菜单：没有 menuitem，标成 menu 会让读屏进入「菜单模式」却
           找不到可选项、方向键也没有响应。改成非模态 dialog 并给出名字。 */}

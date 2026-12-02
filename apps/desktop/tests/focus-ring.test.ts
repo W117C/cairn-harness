@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-const TOKENS = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
+const THEME = readFileSync(fileURLToPath(new URL("../src/renderer/cairn-theme.css", import.meta.url)), "utf8");
 const PLUGIN_CSS = readFileSync(fileURLToPath(new URL("../src/renderer/components/plugins/plugins.css", import.meta.url)), "utf8");
 /** 取出全局 :focus-visible 规则体（到第一个 } 为止）。 */
 function focusRule(): string {
@@ -22,16 +22,25 @@ function focusRule(): string {
   return m[1];
 }
 
-describe("焦点环（裁 B：强调色域 · 2026-10-20 三层结构）", () => {
-  it("三层 box-shadow：隔离层 + 实环 + 外发光（Claude --cds-focus-shadow 形制）", () => {
-    expect(TOKENS).toContain("--accent-control: 212.8 67.7% 50.2%");
+describe("焦点环（2026-12-01 改：中性色，不用强调色）", () => {
+  it("三层 box-shadow：隔离层 + 实环 + 外发光（形制不变，只换色源）", () => {
+    // 焦点环的三个 token 由规范主题层（cairn-theme.css）提供：
+    // 暗色 = 中性色（主文字色的低透明度描边），亮色 = 官方控件蓝。
+    // 三层结构不许被删（业主裁「不能去掉」）。
+    expect(THEME).toContain("--cairn-focus-ring:");
+    expect(THEME).toContain("--cairn-focus-ring-alpha:");
+    expect(THEME).toContain("--cairn-focus-glow-alpha:");
     const rule = focusRule();
     // ① 隔离层：inset 1px，用页面底色
     expect(rule).toMatch(/inset\s+0\s+0\s+0\s+1px\s+hsl\(var\(--bg-100\)\)/);
-    // ② 实环：1px 强调色
-    expect(rule).toMatch(/0\s+0\s+0\s+1px\s+hsl\(var\(--accent-control\)/);
-    // ③ 外发光：6px 扩散（第③层两主题值不同，走 --focus-ring-glow + 各自的 alpha）
-    expect(rule).toMatch(/0\s+0\s+6px\s+1px\s+hsl\(var\(--focus-ring-glow\)\s*\/\s*var\(--focus-ring-glow-alpha\)\)/);
+    // ② 实环：1px。2026-12-01 起读 --cairn-focus-ring（角色 token）——
+    //    暗色落成中性色（主文字色的低透明度描边），亮色落回官方控件蓝。
+    //    业主裁「焦点环用中性色，不用强调色，也不能去掉」⇒ 三层结构完整保留。
+    expect(rule).toMatch(/0\s+0\s+0\s+1px\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-ring-alpha\)\)/);
+    // ③ 外发光：6px 扩散，同色不同透明度
+    expect(rule).toMatch(/0\s+0\s+6px\s+1px\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-glow-alpha\)\)/);
+    // 焦点环不许用品牌陶土（强调色）：那是 logo / 发送按钮 / 开启自动模式图标三处的专用色。
+    expect(rule).not.toContain("accent-brand");
   });
 
   it("三层顺序不能颠倒（inset 必须在前——它是最内层）", () => {

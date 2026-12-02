@@ -15,7 +15,10 @@ const sidebar = readFileSync(fileURLToPath(new URL("../src/renderer/components/S
 
 describe("侧栏会话列表 ARIA 结构", () => {
   it(".sidenav 是 listbox（一组可选项、一次选一个的正解）", () => {
-    expect(sidebar).toContain('<nav className="sidenav" role="listbox"');
+    // 2026-12-02：nav 属性拆成了多行（加了 data-single-workspace），所以分两段验，
+    // 不再钉「同一行里连着出现」。钉的是**语义**（它是 listbox 且有名字），不是排版。
+    expect(sidebar).toContain('className="sidenav"');
+    expect(sidebar).toContain('role="listbox"');
   });
 
   it("行是 option，带选中态与位置读数", () => {

@@ -8,7 +8,7 @@ import { ComposerDeveloperTools } from "./ComposerDeveloperTools";
 export interface ComposerDeveloperToolsMenuProps {
   mode: SessionSurfaceMode;
   onModeChange: (mode: SessionSurfaceMode) => void;
-  environment: ReactNode;
+  /** 环境选择已提到主行（2026-12-01 规范：与模型选择并排），不再在本弹层里重复。 */
   folder: ReactNode;
   worktree: ReactNode;
   permissions: ReactNode;
@@ -51,7 +51,6 @@ export function ComposerDeveloperToolsMenu(props: ComposerDeveloperToolsMenuProp
         <ComposerDeveloperTools
           mode={props.mode}
           onModeChange={props.onModeChange}
-          environment={props.environment}
           folder={props.folder}
           worktree={props.worktree}
           permissions={props.permissions}

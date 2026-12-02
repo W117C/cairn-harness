@@ -11,96 +11,91 @@ import { readAppSurface, readAppShell } from "./helpers/app-surface";
 import type { ElementNode } from "./helpers/dom-host";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-const noop = (): void => undefined;
 
 beforeEach(() => { setLocale("en-US"); });
 afterEach(() => { setLocale("zh-CN"); });
 
-describe("NewSessionHome：P1 official home", () => {
-  it("renders the Cairn mark and exactly the two Code cards without retired home content", () => {
-    const html = renderToStaticMarkup(
-      <NewSessionHome
-        projects={[]}
-        activeWorkspace="/tmp/active"
-        autoMode={false}
-        surfaceMode="code"
-        onPickProject={noop}
-        onToggleAuto={noop}
-        onOpenProjectPicker={noop}
-      />,
-    );
+const props = {
+  surfaceMode: "code" as const,
+  greeting: "What should the Agent do today?",
+} as const;
+
+describe("NewSessionHome：2026-12-01 规范首页（logo + 问候语 + 快捷按钮）", () => {
+  it("渲染 logo、问候语与三个快捷按钮，且**没有卡片式入口**", () => {
+    const html = renderToStaticMarkup(<NewSessionHome {...props} />);
     expect(html).toContain('data-new-session-home="true"');
     expect(html).toContain('class="new-session-home"');
+    // logo
     expect(html).toContain("cairn-mark");
-    expect(html.match(/class="launch-card/g)).toHaveLength(2);
-    expect(html).toContain("Recent environments");
-    expect(html).toContain("Next steps");
-    for (const retired of ["empty-greet", "empty-below", "empty-context", "empty-recent", "launch-branch", "Add project", "Import"]) {
-      expect(html).not.toContain(retired);
-    }
+    // 问候语
+    expect(html).toContain("What should the Agent do today?");
+    expect(html).toContain("home-stage-greeting");
+    // 快捷按钮**不在**首页主区域里 —— 它们在输入框下方（HomeQuickActions）。
+    expect(html).not.toContain("Enable auto mode");
+    expect(html).not.toContain("Call skill");
+    expect(html).not.toContain("Reference file");
+    // 规范：「不使用卡片式入口」——旧的两块卡片（launch-card / project-launcher）必须没有
+    expect(html).not.toContain("launch-card");
+    expect(html).not.toContain("project-launcher");
+    expect(html).not.toContain("Recent environments");
+    expect(html).not.toContain("Next steps");
+    expect(html).not.toContain("Choose environment");
   });
 
-  it("allows only the approved mark and card stack as home children, with no decorative status row", async () => {
+  it("容器只有 HomeStage 一层（不再有 mark + launcher 两层堆叠）", async () => {
     const host = document.createElement("div") as unknown as ElementNode;
     document.body.appendChild(host as unknown as HTMLElement);
     let root: Root | null = null;
     await act(async () => {
       root = createRoot(host as unknown as HTMLElement);
-      root.render(
-        <NewSessionHome
-          projects={[]}
-          activeWorkspace="/tmp/active"
-          autoMode={false}
-          surfaceMode="code"
-          onPickProject={noop}
-          onToggleAuto={noop}
-          onOpenProjectPicker={noop}
-        />,
-      );
+      root.render(<NewSessionHome {...props} />);
     });
     try {
       const home = host.childNodes[0];
       expect(home?.getAttribute("class")).toBe("new-session-home");
       const children = (home?.childNodes ?? []).filter((node) => node.nodeType === 1);
-      expect(children.map((node) => node.getAttribute("class"))).toEqual([
-        "cairn-mark new-session-home-mark",
-        "project-launcher",
-      ]);
+      expect(children.map((node) => node.getAttribute("class"))).toEqual(["home-stage"]);
     } finally {
       act(() => { root?.unmount(); });
       host.parentNode?.removeChild(host);
     }
   });
 
-  it("Claude mode renders only Next steps and never a disabled Recent environments placeholder", () => {
-    const html = renderToStaticMarkup(
-      <NewSessionHome
-        projects={[]}
-        activeWorkspace={null}
-        autoMode={false}
-        surfaceMode="claude"
-        onPickProject={noop}
-        onToggleAuto={noop}
-        onOpenProjectPicker={noop}
-      />,
-    );
-    expect(html).toContain("Next steps");
-    expect(html).not.toContain("Recent environments");
-    expect(html).not.toContain("Choose environment");
-    expect(html.match(/class="launch-card/g)).toHaveLength(1);
+  it("自动模式按钮挂在输入框底部行，aria-pressed 可读（2026-12-01 业主：不再单独占一行）", () => {
+    // 上一版是 composer 下方的独立一排（HomeQuickActions，组件已删）；
+    // 现在它是 ComposerChin 的 auto 槽位，外观与底行其它控件一致。
+    const composer = read("../src/renderer/components/Composer.tsx");
+    expect(composer).toContain('data-quick="auto"');
+    expect(composer).toContain("aria-pressed={props.autoMode === true}");
+    expect(composer).toContain('className="attach-btn labeled auto-mode-btn"');
   });
 
-  it("pins the measured 320px card stack, 120/80 heights, 8px gap, and brand position", () => {
-    const homeCss = read("../src/renderer/components/new-session-home.css");
-    const launcherCss = read("../src/renderer/components/project-launcher.css");
-    expect(homeCss).toMatch(/\.new-session-home\s*{[^}]*width:\s*320px/s);
-    expect(homeCss).toMatch(/\.new-session-home\s*{[^}]*gap:\s*8px/s);
-    expect(homeCss).toMatch(/\.new-session-home-mark\s*{[^}]*width:\s*34px/s);
-    expect(homeCss).toMatch(/\.new-session-home-mark\s*{[^}]*height:\s*23px/s);
-    expect(homeCss).toMatch(/\.new-session-home-mark\s*{[^}]*top:\s*-21px/s);
-    expect(homeCss).toMatch(/\.new-session-home-mark\s*{[^}]*right:\s*8px/s);
-    expect(launcherCss).toMatch(/\.project-card\s*{[^}]*height:\s*120px/s);
-    expect(launcherCss).toMatch(/\.action-card\s*{[^}]*height:\s*80px/s);
+  it("规范数值钉住：logo 44px、问候语 Noto Serif SC/500/34px/字距 1px、快捷按钮 14px", () => {
+    const css = read("../src/renderer/components/home-stage.css");
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*width:\s*44px/s);
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*height:\s*44px/s);
+    // 字体栈：仓库自带的 Noto Serif → 系统中文衬线 → 通用 serif
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:[^;]*"Claude Style Noto Serif"/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:[^;]*"Songti SC"/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*500/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*34px/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*1px/s);
+    // 按钮 14px（走 --fs-body-md）
+    // 2026-12-01：快捷按钮那一排已下架（自动模式进了输入框底行），
+    // 所以不再有独立的 .home-stage-quick-btn 字号规则；外观跟底行控件（.attach-btn）一致。
+    expect(css).toContain('.composer-chin [data-quick="auto"] > svg');
+  });
+
+  it("首页样式零字面色值（颜色一律走 token）", () => {
+    const css = read("../src/renderer/components/home-stage.css");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+  });
+
+  it("旧卡片样式表与 ProjectLauncher 已下架（不留孤儿文件）", () => {
+    // 「最近环境 / 下一步」两张卡片随首页改版一起换掉（业主 2026-12-01 裁）。
+    expect(read("../src/renderer/components/NewSessionHome.tsx")).not.toContain("ProjectLauncher");
+    expect(read("../src/renderer/components/NewSessionHome.tsx")).not.toContain("CairnMark");
   });
 
   it("retires the old empty-surface IO/cache and home composition while retaining motion measurement", () => {

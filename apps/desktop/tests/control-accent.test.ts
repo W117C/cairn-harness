@@ -46,22 +46,29 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     expect(TOKENS).toContain("--accent-brand: 15 63.1% 59.6%;");
   });
 
-  it("焦点环三层用控件蓝（v3 --cds-focus-shadow 用 --cds-fill-accent）", () => {
+  it("焦点环三层：亮色用控件蓝，暗色用中性色（2026-12-01 业主裁「焦点环用中性色，不用强调色」）", () => {
     const rule = block(":focus-visible {");
-    // 真机亮色 ①② 两层满不透明；原实现误乘 60%（2026-10-30 更正）
-    expect(rule).toContain("hsl(var(--accent-control))");
-    expect(rule).toContain("hsl(var(--focus-ring-glow) / var(--focus-ring-glow-alpha))");
+    // 2026-12-01 变更：实环与外发光改读 --cairn-focus-ring（角色 token）。
+    //   · 暗色：cairn-theme.css 的暗色块把它落成**中性色**（主文字色 60% / 30%）——
+    //     业主裁「键盘焦点环用中性色（主文字色的低透明度描边），不用强调色，也不能去掉」。
+    //   · 亮色：cairn-theme.css 的亮色块把它落回官方控件蓝（= 改动前行为，不动亮色）。
+    //   焦点环**不能去掉**：三层结构（隔离层 + 实环 + 外发光）整体保留。
+    expect(rule).toContain("hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))");
+    expect(rule).toContain("hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha))");
+    // 焦点环不许用品牌陶土（强调色）：那是 logo / 发送按钮 / 开启自动模式图标三处的专用色。
     expect(rule).not.toContain("accent-brand");
   });
 
-  it("选中态分工：主题选项卡与权限档卡走品牌陶土（2026-11-05 业主裁决：点击后不要蓝框），chip 仍控件蓝", () => {
-    // 2026-11-05 变更：权限档卡（.ss-opt.on）此前跟 chip 一起用控件蓝，点击后是一圈蓝框 +
-    // 8% 蓝底，业主读成「焦点框残留在页面上」。选中态改走品牌陶土，与主题选项卡同取值；
-    // 控件蓝只留给键盘 :focus-visible 环（见下一条）。chip 是轻量标签态，不在本次裁决面内。
+  it("选中态：不吃强调色，也不吃控件蓝（2026-12-01 规范「只用一个强调色，只出现在少数几处」）", () => {
+    // 2026-11-05 业主裁「点击后不要蓝框」→ 当时改走品牌陶土。
+    // 2026-12-01 规范再收一档：强调色只留三处（logo / 发送按钮底色 / 自动模式图标），
+    // 选中态是**状态标记**，用中性档表态（--accent-brand 已被重定向到 gray-700）。
+    // 所以这里判的是：选中态不写死品牌/控件蓝这两枚语义色，走的是被重定向的那一枚。
     for (const sel of [".theme-opt.on {", ".ss-opt.on {"]) {
       const rule = block(sel);
-      expect(rule, sel).toContain("accent-brand");
-      expect(rule, sel).not.toContain("accent-control");
+      expect(rule, sel).toContain("accent-brand");        // 这枚现在 = 中性 gray-700
+      expect(rule, sel).not.toContain("accent-control"); // 控件蓝只留键盘焦点环
+      expect(rule, sel).not.toContain("--cairn-accent"); // 强调色不许出现在选中态
     }
     const chipRule = block(".chip.on {");
     expect(chipRule).toContain("accent-control");
@@ -119,9 +126,18 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
 
   it("品牌橙仍留在品牌位（主按钮发送键、品牌图标）", () => {
     // 2026-10-28 第 735 页：当前会话的 2px 橙条已撤（暗色下像警示轨）；品牌橙不再用于侧栏选中态。
-    expect(block(".send-btn {")).toContain("hsl(var(--accent-brand))");
-    const homeMark = readFileSync(fileURLToPath(new URL("../src/renderer/components/new-session-home.css", import.meta.url)), "utf8");
-    expect(homeMark).toMatch(/\.new-session-home-mark\s*{[^}]*color:\s*hsl\(var\(--accent-brand\)\)/s);
+    // 2026-12-01 规范：发送键的橙改走 --cairn-accent（= --clay，真橙）。
+    // --accent-brand 已被重定向到中性 gray-700，它服务的是选中/开关这类状态标记，
+    // 不再是「品牌橙」——发送键若写它，收敛后按钮会变灰，规范点名的第二处就丢了。
+    expect(block(".send-btn {")).toContain("hsl(var(--cairn-accent))");
+    // 2026-12-01 规范：首页 logo 搬到了 HomeStage（.home-stage-mark），
+    // 它是规范点名的三处强调色位置之一（logo / 发送按钮底色 / 开启自动模式图标）。
+    const homeStage = readFileSync(fileURLToPath(new URL("../src/renderer/components/home-stage.css", import.meta.url)), "utf8");
+    expect(homeStage).toMatch(/\.home-stage-mark\s*{[^}]*color:\s*hsl\(var\(--cairn-accent\)\)/s);
+    // 开启自动模式的图标是第三处。
+    // 2026-12-01 业主：自动模式图标改成**常驻**强调色（规范把它列为三处之一，
+    // 激活与否都该认得出那一处），选择器从 [aria-pressed=true] 换成 [data-quick=auto]。
+    expect(homeStage).toMatch(/\[data-quick="auto"\]\s*>\s*svg\s*{[^}]*color:\s*hsl\(var\(--cairn-accent\)\)/s);
     expect(CSS).not.toMatch(/\.session\.active::before\s*\{/);
   });
 });

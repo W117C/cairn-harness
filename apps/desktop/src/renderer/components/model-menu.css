@@ -223,7 +223,8 @@
 .mp-pop .th-edit-chip[aria-checked="true"] .th-edit-box {
   border-color: hsl(var(--accent-brand));
   background: hsl(var(--accent-brand));
-  color: #fff;
+  /* 2026-12-02：原为字面 #fff —— 选中态前景有自己的令牌，不该在组件里写死白。 */
+  color: hsl(var(--accent-brand-ink));
 }
 .mp-pop .th-reset {
   margin-top: 9px;

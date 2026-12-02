@@ -8,6 +8,8 @@ import { ComposerChin } from "../src/renderer/components/composer/ComposerChin";
 import { readAppSurface } from "./helpers/app-surface";
 
 const controls = {
+  // 2026-12-01 业主：「开启自动模式」挪进输入框底部行，排在附件之前。
+  auto: <button type="button">Auto</button>,
   add: <button type="button">Add</button>,
   tools: <button type="button">Tools</button>,
   environment: <button type="button">Environment</button>,
@@ -30,7 +32,13 @@ describe("official Composer surface", () => {
     );
 
     const names = [...host.querySelectorAll("[data-composer-control]")].map((node) => node.getAttribute("data-composer-control"));
-    expect(names).toEqual(["add", "tools", "model", "usage", "send"]);
+    // 2026-12-01 规范：「选择环境」从开发工具弹层提到主行，**放在模型选择旁边**
+    // （controls 数组里 environment 紧跟 model ⇒ DOM 上也就紧挨着）。
+    // 2026-12-02 业主：左 = +/工具/模型/环境；右 = 自动模式/用量环/发送。
+    expect(names).toEqual(["add", "tools", "model", "environment", "auto", "usage", "send"]);
+    const modelAt = names.indexOf("model");
+    const envAt = names.indexOf("environment");
+    expect(envAt - modelAt, "environment 必须紧挨 model（规范：作为另一个按钮放在它旁边）").toBe(1);
 
     const labels = ["Add", "Model", "Usage", "Send"];
     const nodes = [...host.querySelectorAll("[data-composer-control]")];
@@ -43,7 +51,9 @@ describe("official Composer surface", () => {
     }
     expect(host.querySelector('[data-cds="ChatComposerDock"]')).not.toBeNull();
     expect(host.querySelector('[data-cds="ChatComposerChin"]')).not.toBeNull();
-    expect(host.querySelector('[data-composer-control="environment"]')).toBeNull();
+    // 2026-12-01 规范：「选择环境」提到主行（与模型选择并排）⇒ 它**在**主行里，
+    // 不再只藏在开发工具弹层里。folder / worktree / permissions 仍在弹层里。
+    expect(host.querySelector('[data-composer-control="environment"]')).not.toBeNull();
     expect(host.querySelector('[data-composer-control="folder"]')).toBeNull();
     expect(host.querySelector('[data-composer-control="worktree"]')).toBeNull();
     expect(host.querySelector('[data-composer-control="permissions"]')).toBeNull();

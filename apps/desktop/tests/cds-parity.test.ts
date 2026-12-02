@@ -187,9 +187,12 @@ describe("adapter 真的接线到应用（不是躺在仓库里的孤儿文件�
     }
     // 2026-10-28 第 734 页：adapter 之后只允许组件层（cds-components.css）——
     // 它消费官方契约变量，必须晚于 adapter 才能压过缺省；任何第三个样式 import 都算接线漂移。
+    // 2026-12-01：规范主题层（cairn-theme.css）加在**最末**——它把「规范角色」映射到官方令牌，
+    // 必须晚于 adapter（否则 adapter 的官方 surface 映射会盖掉它）。
+    // 顺序因此是 adapter → 组件层 → 规范主题层，且**逐个钉住**（不是「允许任意」）。
     const after = entry.slice(adapter + '"./cds-adapter.css"'.length);
     const laterImports = [...after.matchAll(/^import "\.\/([^"]+\.css)";/gm)].map((match) => match[1]);
-    expect(laterImports).toEqual(["cds-components.css"]);
+    expect(laterImports).toEqual(["cds-components.css", "cairn-theme.css"]);
   });
 
   it("adapter 把官方薄 import 进来（官方令牌因此真的进入产物）", () => {
@@ -289,10 +292,15 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
   });
 
-  it.skipIf(!hasMeasured)("暗色：页面壳 #191919 / 侧栏 #1d1d1d / 输入卡 #30302e（7.37095.0 真机）", () => {
-    expect(hex(m.dark.paint?.body as string)).toBe("#191919");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#1d1d1d");
-    // 第 1053 页业主裁「A 轻度」：输入卡从 gray-830(#1a1a19) 提到 hsl(60 2.4% 18.4%)。
+  it.skipIf(!hasMeasured)("暗色：页面壳 #1e1e1d / 侧栏 #181817 / 输入卡 #30302e（2026-12-01 规范角色映射）", () => {
+    // 2026-12-01《Agent 桌面端 UI 规范》改：暗色不再直接用官方 surface-1/surface-0，
+    // 而是由 cairn-theme.css 把「规范角色」映射到官方灰阶（业主拍板「不新建暗色盘，
+    // 沿用 CDS 官方灰阶，规范底色按角色映射到最接近的官方令牌」）：
+    //   主背景 → gray-810 #1e1e1d / 侧栏 → gray-840 #181817。
+    // 官方 --surface-* 令牌本身**未变**（官方薄不许改），变的是元素实际画出来的颜色。
+    expect(hex(m.dark.paint?.body as string)).toBe("#1e1e1d");
+    expect(hex(m.dark.paint?.sidebar as string)).toBe("#181817");
+    // 输入卡：第 1053 页业主裁「A 轻度」从 gray-830(#1a1a19) 提到 hsl(60 2.4% 18.4%)。
     expect(hex(m.dark.paint?.composerCard as string)).toBe("#30302e");
   });
 

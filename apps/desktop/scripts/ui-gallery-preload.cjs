@@ -75,6 +75,18 @@ const EVENTS = [
   { type: "tool_result", callId: "t3", ok: false, output: "Permission denied: 写操作被拒\n被拒的动作：pnpm test（写 .git 之外的路径）\n这一档权限不许写工作区\n要继续请换只读命令，或调高权限档位", ts: now - 81_000 },
 ];
 
+// 错误行 / 通知行（2026-12-02 业主：这两类行各要一张截图）。
+// 开关控制，别的探针的事件流原样（多两行会改变它们的截图读数）。
+if (process.argv.includes("--cairn-row-kinds-fixture")) {
+  // 字段按 derived/stream.ts 的实际读取口径：
+  //   error  → RunErrorEvent.message（不是 text）
+  //   notice → turn_truncated.outcome（'output_budget' | 内容策略）
+  EVENTS.push(
+    { type: "error", message: "这一轮没跑完：provider 返回 502（上游网关超时）。已保留上文，可以直接重试。", ts: now - 80_000 },
+    { type: "turn_truncated", outcome: "output_budget", ts: now - 79_000 },
+  );
+}
+
 const MODEL = (id, provider, name, tier, ctx, image, thinking) => ({
   id, provider, model: name, tier, ctxWindow: ctx,
   capability: {
@@ -478,7 +490,12 @@ const stub = {
   providerKeySet: reply({ ok: true }),
   providerKeyDelete: reply({ ok: true }),
   listSessions: reply(() => {
+    // 2026-12-02 侧栏两工作区截图：追加一条属于另一个项目的会话（不动主事件流）。
+    const twoWs = process.argv.includes("--cairn-two-workspaces-fixture")
+      ? [{ id: "s-other-ws", title: "另一个项目里的任务", mtimeMs: now - 120_000, lines: 2, workspace: "/tmp/demo-ws-other" }]
+      : [];
     const base = process.argv.includes("--cairn-session-preview-fixture") ? [DEMO_SESSION, DEMO_SESSION_2] : [DEMO_SESSION];
+    if (twoWs.length > 0) return [...base, ...twoWs];
     if (process.argv.includes("--cairn-session-prefs-fixture")) {
       return base.map((s) => (s.id === "s1" ? { ...s, model: "deepseek-chat", thinking: "high" } : s));
     }
@@ -486,6 +503,12 @@ const stub = {
   }),
   listProjects: reply(() => {
     if (relocatedProject !== null) return [relocatedProject];
+    if (process.argv.includes("--cairn-two-workspaces-fixture")) {
+      return [
+        { path: "/tmp/demo-ws", name: "demo-ws" },
+        { path: "/tmp/demo-ws-other", name: "demo-ws-other" },
+      ];
+    }
     if (process.argv.includes("--cairn-relocate-fixture")) {
       return [{ id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now, missing: true }];
     }

@@ -104,6 +104,9 @@ export function WorkbenchSidebarHost({ deps, pageItems, setNewProjectOpen, setSe
       onFilter={setPageFilter}
       onOpenDestination={openDestination}
       onSettings={() => { setSettingsSection("general"); setSettingsOpen(true); }}
+      // 技能中心 / 工作树：2026-12-01 规范 §6 把它们移出设置页导航，入口放主界面侧栏。
+      // 它们不是主界面目的地（只有 plugins/memory/automation 是），所以落到设置页对应分区。
+      onOpenSettingsSection={(id) => { setSettingsSection(id); setSettingsOpen(true); }}
       account={{
         onOpenSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); },
         onOpenAbout: () => { setSettingsSection("about"); setSettingsOpen(true); },

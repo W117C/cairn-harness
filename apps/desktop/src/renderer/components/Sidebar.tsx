@@ -14,7 +14,7 @@
 // 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
-import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
+import { Archive, Check, ChevronRight, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { relativeTime } from "../projections";
 import { fillKeys, withKeys } from "../shortcuts";
@@ -512,6 +512,12 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   const groups = useMemo(() => (searchOpen || filter !== "all") && visibleActive.length === 0
     ? []
     : groupByWorkspace(visibleActive, props.projects.map((p) => p.path)), [searchOpen, filter, visibleActive, props.projects]);
+  // 2026-12-02 业主第 3 条：只有一个工作区时不显示工作区标题 —— 那时标题不区分任何东西，
+  // 只是把「今天 / 昨天」整体压低一层。判定放在 groups 之后（要看实际分组数）。
+  // 例外：项目目录失联（missing）时标题仍要出现 —— 那不是「区分两个工作区」的冗余标题，
+  // 是「这个工作区的目录不在了」这条事实的唯一落点。藏掉它等于把异常静音。
+  const anyProjectMissing = props.projects.some((p) => p.missing === true);
+  const showWorkspaceHeading = groups.length > 1 || anyProjectMissing;
   const byPath = useMemo(() => new Map(props.projects.map((p) => [p.path, p])), [props.projects]);
   const now = nowMs;
   const sectionsFor = (list: readonly WorkspaceSession[]): ReturnType<typeof projectSections> => projectSections(pinnedOrder.ordered(list), now);
@@ -604,18 +610,9 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           （工作区无会话时中栏补印，同屏唯一），新任务/搜索两动作升为顶部行族（AppRail），
           会话筛选是自有能力，按自有小工具行安置在列表上方（不入行族：官方 4 行 vs 我们 6 行
           的多出行是技能/记忆，判卷钉死行族构成）。 */}
-      <div className="side-list-tools">
-        <Suspense fallback={null}>
-        <SessionFilterMenu
-          filter={filter}
-          filterCounts={filterCounts}
-          density={density}
-          onChangeFilter={changeFilter}
-          onChangeDensity={changeDensity}
-        />
-        </Suspense>
-      </div>
-
+      {/* 2026-12-01 业主：筛选图标不单独占一行 —— 它与会话搜索同住一条工具带，
+          靠右端。搜索展开时输入框吃余量、筛选贴右边；收起时筛选也还在原位。 */}
+      <div className="side-toolbar">
       {/* 侧栏会话搜索（2026-10-27 收口）：入口在顶部行族的「搜索」行，点击展开；有内容才显示清空钮。
           Esc 两级语义：有字先清空，空着再收起并把焦点还给入口（行族里的搜索行，按 data 属性找回）。
           ⏎ 直接打开第一个命中（搜索的终点就是打开它）。 */}
@@ -660,6 +657,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           )}
         </div>
       )}
+      </div>
 
       {props.notice !== null && props.notice !== undefined && props.notice !== "" && (
         <div className="side-notice" role="status">
@@ -674,7 +672,33 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           「第几项 / 共几项」，方向键也无从判断边界。listbox + option 是「一组可选项、一次选一个」
           的正解；行内「…」按钮是 option 的子控件（listbox 允许 option 内含可聚焦后代）。
           分组标题用 role=group 包住各自的 option，读屏能报出「哪个项目里第几项」。 */}
-      <nav className="sidenav" role="listbox" aria-label={STR.sidebar.listAria} aria-busy={props.loading === true || props.refreshing === true}>
+      {/* data-single-workspace（2026-12-02 业主第 2 条）：只有一个工作区时，日期标题
+          与「任务」小标题左对齐（不再缩进）—— 缩进是为了表达「日期在工作区里面」，
+          工作区标题不出现时那层关系不存在，缩进就成了没有来源的空白。 */}
+      <nav
+        className="sidenav"
+        role="listbox"
+        aria-label={STR.sidebar.listAria}
+        aria-busy={props.loading === true || props.refreshing === true}
+        data-single-workspace={showWorkspaceHeading ? undefined : "true"}
+      >
+        {/* 「任务」小标题（2026-12-02 业主第 3 条）：筛选图标钉在它的右端，
+            不再挂到工作区标题行上 —— 筛选是对整个列表的，不是对某个工作区的。
+            标题本身不可聚焦、不参与 listbox 语义（role=presentation）。 */}
+        <div className="sidenav-head" role="presentation">
+          <span className="sidenav-title">{STR.sidebar.tasksHeading}</span>
+          <span className="side-filter-slot">
+            <Suspense fallback={null}>
+              <SessionFilterMenu
+                filter={filter}
+                filterCounts={filterCounts}
+                density={density}
+                onChangeFilter={changeFilter}
+                onChangeDensity={changeDensity}
+              />
+            </Suspense>
+          </span>
+        </div>
         {/* 首屏读取中（2026-10-18）：三条骨架只占位，不摆「还没有任务」——
             用户没有『空』这个事实，只有『还没读完』这个事实。 */}
         {props.loading === true && (
@@ -732,7 +756,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           const isRenaming = renamingProject !== null && project !== null && renamingProject.id === project.id;
           return (
             <div key={key} className="group" data-active={activeGroup} data-collapsed={isCollapsed} data-sentinel={isTemp}>
-              <div
+              {showWorkspaceHeading && <div
                 className="group-head"
                 title={isTemp ? undefined : g.workspace}
                 onContextMenu={project === null ? undefined : (e) => {
@@ -746,9 +770,8 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                   title={STR.sidebar.collapseTip}
                   onClick={() => toggleGroup(key)}
                 >
-                  <span className="g-folder" aria-hidden="true">
-                    <Folder size={14} />
-                  </span>
+                  {/* 2026-12-02 业主第 3 条：工作区标题不带文件夹图标（标题本身就是身份，
+                      图标只是噪声）。 */}
                   {isRenaming && project !== null ? (
                     <input
                       className="s-rename"
@@ -784,10 +807,12 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                     </span>
                   )}
                   {busyDot && <span className="g-dot" aria-hidden="true" title={STR.sidebar.projectDotTip} />}
-                  <span className="g-chev" aria-hidden="true">
-                    <ChevronRight size={11} />
-                  </span>
                 </button>
+                {/* 2026-12-02：筛选已搬到「任务」小标题右端（它作用于整个列表）。
+                    这里只剩展开箭头 —— 仍是移出按钮、排在 head 末尾，与「今天」行同一列。 */}
+                <span className="g-chev" aria-hidden="true">
+                  <ChevronRight size={11} />
+                </span>
                 {project !== null && (
                   <button
                     className="g-more"
@@ -811,7 +836,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                     <Plus size={12} />
                   </button>
                 )}
-              </div>
+              </div>}
               <div className="group-body">
                 {/* 收/开做高度过渡（2026-10-18）：此前 display:none 瞬切。包一层 inner 是
                     grid-template-rows 0fr→1fr 动画的前提（直接多行子项不会整体收）。 */}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T15:53:09.016Z",
+  "generatedAt": "2026-12-02T05:18:25.255Z",
   "files": [
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/native-chrome.json",
@@ -9,7 +9,7 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-light.json",
-      "count": 6,
+      "count": 5,
       "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
@@ -24,7 +24,7 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-zh-CN-dark.json",
-      "count": 6,
+      "count": 5,
       "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
@@ -39,7 +39,7 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-light.json",
-      "count": 6,
+      "count": 5,
       "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {
@@ -49,7 +49,7 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-geometry-en-light.json",
-      "count": 4,
+      "count": 3,
       "source": "native controls + documented brand marks; both 320px card borders/fills and 8px gap remain unmasked"
     },
     {
@@ -59,7 +59,7 @@
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/masks/home-en-US-dark.json",
-      "count": 6,
+      "count": 5,
       "source": "dynamic-sidebar/account fixture regions plus documented brand/native controls; the sealed 7.37095.0 reference already carries its own privacy treatment; no whole-card or whole-composer mask"
     },
     {

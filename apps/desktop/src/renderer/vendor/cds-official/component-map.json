@@ -80,16 +80,16 @@
       "status": "ported",
       "rules": 9,
       "declarations": 13,
-      "cairn": ".project-launcher [data-cds=\"Card\"]",
-      "reason": "空屏项目卡组与两条启动动作使用官方 Card 的 fill/body 两层结构，命中 surface 与按压几何；不再把静态 .card 容器冒充官方组件"
+      "cairn": ".ss-card[data-cds=\"Card\"]",
+      "reason": "设置页的分组卡片使用官方 Card 的 fill/body 两层结构，命中 surface 与按压几何；2026-12-01 首页卡片按规范下架后，Card 契约由设置页承接"
     },
     {
       "name": "CardLink",
-      "status": "ported",
+      "status": "no-cairn-counterpart",
       "rules": 8,
       "declarations": 12,
-      "cairn": ".project-launcher [data-cds=\"CardLink\"]",
-      "reason": "项目行、环境行、添加项目与自动模式动作都是真实可点击的整卡链接，命中官方 hover/focus/press 契约"
+      "cairn": null,
+      "reason": "Cairn 侧无整卡链接场景：设置页行是「左名称 / 右控件」结构，分段控件是 radiogroup 内的按钮；2026-12-01 首页卡片按规范下架后该组件无消费点"
     },
     {
       "name": "CellChartContainer",
@@ -485,8 +485,8 @@
     }
   ],
   "totals": {
-    "ported": 13,
-    "no-cairn-counterpart": 45,
+    "ported": 12,
+    "no-cairn-counterpart": 46,
     "no-component-css": 2
   }
 }

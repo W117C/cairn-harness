@@ -104,7 +104,8 @@ describe("sidebar active English catalog", () => {
     expect(html).toContain('aria-label="Settings, appearance &amp; usage"');
     // Radix menu content is mounted only when open; its active-catalog keys are
     // covered by locale-runtime's P1 key contract.
-    expect(html).toContain('class="avatar"');
+    // 2026-12-02 业主第 5 条：头像钮换成账户整行（头像 + 名称 + 设置图标）。
+    expect(html).toContain('class="account-row"');
   });
 
   it("localizes page context labels and filters without changing filter ids", () => {

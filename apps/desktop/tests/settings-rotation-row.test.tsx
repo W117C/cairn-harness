@@ -37,6 +37,8 @@ const render = (s: AppSettings) => renderToStaticMarkup(
     onWallpaperClear={() => {}}
     wallpaperUnavailable={false}
     onWallpaperRotation={() => {}}
+    // 2026-12-01 规范 §6：轮换这几行在壁纸二级页里；判卷渲染展开态。
+    initialWallpaperOpen
   />,
 );
 

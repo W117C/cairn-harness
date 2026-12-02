@@ -104,8 +104,10 @@ describe("对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u/.u-wra
     expect(layer).toMatch(/padding:\s*var\(--cds-message-bubble-pad-y\) var\(--cds-message-bubble-pad-x\)/);
   });
 
-  it("模型侧仍左对齐独立面（✦ 行不带 justify-items:end——左右才构成对照）", () => {
-    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*20px/s);
+  it("模型侧仍左对齐独立面（✦ 悬挂在列外，行本身不带 justify-items:end）", () => {
+    // 2026-12-02：助手行从「20px 标列 + 1fr 正文」的网格改成单列 block，
+    // 品牌标绝对定位悬挂到列左空白处 —— 正文因此占满整列，仍是左对齐独立面。
+    expect(css).toMatch(/\.row\.assistant\s*{[^}]*display:\s*block/s);
     expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*justify-items:\s*end/s);
   });
 });

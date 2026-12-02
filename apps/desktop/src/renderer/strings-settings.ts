@@ -6,7 +6,7 @@ export const settingsStrings = {
   // 2026-11-12（第 1077 页）：模型与 Provider 段＋其纯函数资产（provider-assets）收编——值一字不改。
   provider: {
     glmLabel: "智谱 GLM",
-    channelTitle: "当前通道与密钥",
+    channelTitle: "当前渠道与密钥",
     channelHint: "{provider} · 下次发送生效",
     providersAria: "供应商",
     currentTag: "当前",
@@ -83,6 +83,9 @@ export const settingsStrings = {
     // 2026-11-14（设计规格 §3.4/§5.4）：壁纸层——用户自选本地图片/视频，
     // 铺在对话界面背后；三个滑杆（不透明度 / 压暗 / 玻璃透明度）。
     wallpaper: "壁纸",
+    /** 壁纸二级页（2026-12-01 规范 §6）：入口与返回。 */
+    wallpaperOpen: "打开",
+    wallpaperBack: "返回",
     /* 2026-11-16（R3 修）：壁纸从「一条控件带」拆成一行一件事，行标签落在这里。 */
     wallpaperCurrent: "当前壁纸",
     wallpaperWeb: "网站壁纸",
@@ -154,8 +157,8 @@ export const settingsStrings = {
     languageChinese: "简体中文",
     languageEnglish: "English",
     notify: "任务完成时通知",
-    notifyDesc: "点击通知回到该会话。",
-    ctrlTab: "Ctrl+Tab 切会话",
+    notifyDesc: "点击通知回到该任务。",
+    ctrlTab: "Ctrl+Tab 切任务",
     on: "开",
     off: "关",
   },
@@ -234,9 +237,9 @@ export const settingsStrings = {
   },
   // 2026-11-17（v80）：IM 通道面文案。话术对着「外部账号 → Cairn 主 bot」这一件事说。
   channels: {
-    title: "通道",
-    hostTitle: "通道服务",
-    addTitle: "连接一个通道",
+    title: "渠道",
+    hostTitle: "渠道服务",
+    addTitle: "连接一个渠道",
     platform: "平台",
     fields: "连接参数",
     secretHint: "密钥只写一次，值落在系统安全存储；记录里只有键名。",
@@ -244,7 +247,7 @@ export const settingsStrings = {
     addFailed: "连接失败",
     listTitle: "连接清单",
     pendingInbound: "待处理入站消息：{n} 条",
-    empty: "还没有通道。先连接一个，外部消息就会进你的主 bot 会话。",
+    empty: "还没有渠道。先连接一个，外部消息就会进你的主 bot 任务。",
     boundSession: "绑定会话",
     sessionEmpty: "未绑定（首条消息自动新建）",
     status: "状态",
@@ -264,7 +267,7 @@ export const settingsStrings = {
     deny: "拒绝",
     paired: "已配对",
     unpair: "解除",
-    readFailed: "读不到通道清单",
+    readFailed: "读不到渠道清单",
     writeFailed: "写入失败",
     issue: "状态",
     hostNotReady: "IM 宿主未就绪",

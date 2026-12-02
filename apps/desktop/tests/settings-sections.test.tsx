@@ -1,6 +1,6 @@
 // 批 6（总纲阶段 3-1/3-2 + 细则 §六）：设置页正文四段拆分重建——
 // 通用 = 外观/语言/快捷键三卡（主题 = 3 选项卡带小预览图）；模型与 Provider 三段
-// （当前通道与密钥 / 联网搜索 / 自定义接口）；权限与安全 = 四档 OptionCard（自动 = danger + 警示行）
+// （当前渠道与密钥 / 联网搜索 / 自定义接口）；权限与安全 = 四档 OptionCard（自动 = danger + 警示行）
 // + 方案门通俗文案 + 网络只读行；关于与更新保持。全部走 settings-ui 公共件（ss-* 结构锚）。
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -23,7 +23,6 @@ import {
   providerStatusParts,
 } from "../src/renderer/components/settings-sections";
 import { DEFAULT_SETTINGS, type AppSettings, type TextSizeSetting, type UiSizeSetting } from "../../../src/main/settings";
-import type { CairnCapability } from "../src/renderer/components/CapabilityLinks";
 
 const S = (over: Partial<AppSettings> = {}): AppSettings => ({ ...DEFAULT_SETTINGS, ...over });
 const noop = (): void => undefined;
@@ -33,26 +32,30 @@ const STATUS = { available: true, stored: [] as string[], envActive: false };
 const VISION = { state: "undeclared" as const, modelId: "cn:hy3", declaredModalities: [] as readonly string[] };
 
 describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", () => {
-  const menu = (over: Partial<AppSettings> = {}, textSize: TextSizeSetting = "md", uiSize: UiSizeSetting = "2", onOpenCapability?: (capability: CairnCapability) => void): string =>
+  const menu = (over: Partial<AppSettings> = {}, textSize: TextSizeSetting = "md", uiSize: UiSizeSetting = "2"): string =>
     renderToStaticMarkup(<GeneralSection settings={S(over)} textSize={textSize} uiSize={uiSize} onSave={noop} onLocaleChange={noop} onCtrlTab={noop} onTextSize={noop} onUiSize={noop} onWindowVibrancy={noop} onNotify={noop} onWallpaperPick={noop} onWallpaperOpacity={noop} onWallpaperScrim={noop} onWallpaperGlass={noop} onWallpaperClear={noop}
           wallpaperUnavailable={false}
-        onWallpaperRotation={() => {}} {...(onOpenCapability !== undefined ? { onOpenCapability } : {})} />);
+        onWallpaperRotation={() => {}} />);
 
-  it("General exposes the six stable capability entries in product order", () => {
-    const h = menu({}, "md", "2", noop);
-    const links = [...h.matchAll(/<button[^>]*data-capability="([^"]+)"[^>]*>/g)].map((match) => match[1]);
-    expect(links).toEqual(["skills", "plugins", "memory", "automation", "team", "channels"]);
-    for (const label of ["技能", "插件", "记忆", "自动化", "团队", "渠道"]) expect(h).toContain(label);
+  it("「Cairn 能力」入口区已下架（2026-12-01 规范 §6「需要删除：Cairn 能力 入口区」）", () => {
+    // 六个能力各有自己的入口：技能中心 / 工作树在主界面侧栏，团队 / 渠道在设置页导航，
+    // 插件 / 记忆 / 自动化是主界面目的地。能力区是它们的**重复入口**，删掉。
+    const h = menu();
+    expect(h).not.toContain("data-capability=");
+    expect(h).not.toContain("Cairn 能力");
   });
 
   it("外观控件合并为一组，壁纸与使用习惯各自成组；保留重启与未支持提示", () => {
     const h = menu();
-    for (const t of ["外观", "壁纸", "使用习惯", "主题", "文字大小", "界面密度", "窗口材质", "界面语言", "Ctrl+Tab 切会话"]) expect(h).toContain(t);
-    // 2026-11-16（R3）：壁纸从「外观」段尾的一条大行拆成独立一段（一行一件事），
-    // 段数 2 → 3；这条断言同时保证三段都在场，不会因为把壁纸并回去而失效。
-    expect((h.match(/class="ss-sec"/g) ?? []).length).toBe(3);
+    for (const t of ["外观", "壁纸", "使用习惯", "主题", "文字大小", "界面密度", "窗口材质", "界面语言", "Ctrl+Tab 切任务"]) expect(h).toContain(t);
+    // 2026-12-01 规范 §6：壁纸相关折叠成一行入口，进入二级页才展示 ⇒ 通用页只剩两段
+    // （外观 / 使用习惯），壁纸的段在折叠状态下不渲染。
+    expect((h.match(/class="ss-sec"/g) ?? []).length).toBe(2);
     const appearance = h.slice(0, h.indexOf("使用习惯"));
     for (const label of ["主题", "文字大小", "界面密度", "窗口材质"]) expect(appearance).toContain(label);
+    // 壁纸入口在外观段里（四类决定折叠成一行）。
+    expect(appearance).toContain("壁纸");
+    expect(appearance).toContain("打开");
     // 第 866 页「让布局说话」：不可推导的那半句留下（要重启），
     // 复述控件/标签的半句走掉（「默认关」= 开关当下位置；「英文尚未接入」= 右侧只有一个值）。
     expect(h).toContain("改动需重启窗口");
@@ -82,7 +85,7 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
     expect(on).toContain("任务完成时通知");
     // 第 866 页「让布局说话」：开关本身已经说了「开/关」，行标签已经说了「任务完成时通知」，
     // 次级说明只留不可推导的那半句（点通知会落回哪个会话）。
-    expect(on).toContain("点击通知回到该会话");
+    expect(on).toContain("点击通知回到该任务");
     expect(on).not.toContain("窗口不在前台时发系统通知");
     expect(notifySwitch(on)).toContain('aria-checked="true"');
     const off = menu({ notifyOnComplete: false });
@@ -91,8 +94,8 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
 
   it("Ctrl+Tab 行：只剩标签与开关；同一条快捷键全应用只说一次", () => {
     const h = menu();
-    expect(h).toContain("Ctrl+Tab 切会话");
-    expect(h.match(/aria-label="Ctrl\+Tab 切会话"/), "开关仍在场").toBeTruthy();
+    expect(h).toContain("Ctrl+Tab 切任务");
+    expect(h.match(/aria-label="Ctrl\+Tab 切任务"/), "开关仍在场").toBeTruthy();
     // 第 866 页业主口径「让布局说话」：这句此前在通用页复述了快捷键表已有的一行。
     // 反向自证不是空话——先确证信息确实还在**唯一**该在的地方（快捷键表）。
     expect(shortcutsTable).toContain("⌘⇧] / ⌘⇧[");
@@ -198,20 +201,20 @@ describe("批 6：模型与 Provider 三段", () => {
     );
 
   it("同屏不许两处同词：分区标题已经说了的事，行标签不再念一遍（第 892 页）", () => {
-    // 「当前通道与密钥」分区里原本第一行就叫「当前通道」，整行只有一枚值 + 六个字；
-    // 现在值与生效时机进分区头 hint，行撤掉。反向钉：整段渲染里「当前通道」只许出现一次。
+    // 「当前渠道与密钥」分区里原本第一行就叫「当前渠道」，整行只有一枚值 + 六个字；
+    // 现在值与生效时机进分区头 hint，行撤掉。反向钉：整段渲染里「当前渠道」只许出现一次。
     const h = provider({ cap: { search: { kind: "ok" }, vision: { state: "declared", modelId: "m", declaredModalities: ["image"] } } });
-    expect((h.match(/当前通道/g) ?? []).length, "「当前通道」在同屏出现的次数").toBe(1);
+    expect((h.match(/当前渠道/g) ?? []).length, "「当前渠道」在同屏出现的次数").toBe(1);
     expect(h).toContain("ss-sec-hint");
     expect(h).toContain("下次发送生效");
     // 2026-11-02：分区头走 providers 表的登记标签；默认夹具 label 就是 glm ⇒ 这里换
     // 一份带人话名的夹具单独钉（见下方新例）。
-    expect(h).not.toContain(">当前通道<");
+    expect(h).not.toContain(">当前渠道<");
   });
 
   it("密钥管理与能力各成一组，搜索和识图保留独立入口与状态", () => {
     const h = provider();
-    for (const t of ["当前通道与密钥", "联网搜索", "识图能力"]) expect(h).toContain(t);
+    for (const t of ["当前渠道与密钥", "联网搜索", "识图能力"]) expect(h).toContain(t);
     expect(h).not.toContain("自定义接口");
     expect(h).toContain('<h2 class="ss-sec-title">能力</h2>');
     expect((h.match(/class="ss-sec"/g) ?? []).length).toBe(2);
@@ -272,7 +275,7 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(h).not.toContain(">glm · 下次发送生效<");
   });
 
-  it("当前通道行：provider 名 + 查看说明；检查连接（结果就地显示在这卡内）", () => {
+  it("当前渠道行：provider 名 + 查看说明；检查连接（结果就地显示在这卡内）", () => {
     const h = provider({ checkMsg: { tone: "ok", text: "连接成功：发现 3 个可用模型" } });
     expect(h).toContain("glm");
     expect(h).toContain("下次发送生效");
@@ -281,7 +284,7 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(h).toContain("连接成功：发现 3 个可用模型");
     // 「不消耗额度」进 tooltip（title），不再占行内
     expect(h).toContain("向 glm 拉一次模型清单（不消耗模型额度）");
-    expect(h.indexOf(">当前通道</span>")).toBeLessThan(h.indexOf('class="pv-split"'));
+    expect(h.indexOf(">当前渠道</span>")).toBeLessThan(h.indexOf('class="pv-split"'));
   });
 
   it("供应商管理（2026-10-24 参照 Codex 供应商页）：左列表选通道 + 右详情表单（堆叠字段）+ 徽章可删", () => {
@@ -391,7 +394,7 @@ describe("批 6：模型与 Provider 三段", () => {
   });
 });
 
-describe("批 6：权限与安全段（OptionCard 四档 + danger 智能审批/完全允许）", () => {
+describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/完全允许）", () => {
   const perms = (over: Partial<AppSettings> = {}): string =>
     renderToStaticMarkup(<PermissionsSection settings={S(over)} onSave={noop} />);
 
@@ -399,8 +402,8 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 智能审批/�
     const h = perms({ mode: "guided" });
     expect((h.match(/role="radio"/g) ?? []).length).toBe(4);
     expect((h.match(/ss-opt on( |")/g) ?? []).length).toBe(1);
-    for (const t of ["只读", "需要审批", "智能审批", "完全允许"]) expect(h).toContain(t);
-    // 旧 guided 配置落到「智能审批」那一格；已存值是最松档时也要有选中项。
+    for (const t of ["只读", "需要审批", "自动模式", "完全允许"]) expect(h).toContain(t);
+    // 旧 guided 配置落到「自动模式」那一格；已存值是最松档时也要有选中项。
     expect((perms({ mode: "full-access" }).match(/ss-opt on( |")/g) ?? []).length).toBe(1);
   });
 

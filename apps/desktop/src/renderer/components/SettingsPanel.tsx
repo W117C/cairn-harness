@@ -41,9 +41,8 @@ import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
 import { TeamSection } from "./settings/TeamSection";
 import { ChannelsSection } from "./settings/ChannelsSection";
-import { SETTINGS_PAGE_ORDER, SECTIONS, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
+import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
-import type { CairnCapability } from "./CapabilityLinks";
 import { STR } from "../strings";
 import { getLocale, getStrings, saveLocalePreference, useLocale } from "../state/locale";
 import "./settings-refinement.css";
@@ -168,10 +167,6 @@ export function SettingsPanel(props: {
   onClose: () => void;
   initialSection?: SectionId;
   onSettingsSaved?: () => void;
-  /** Production shell router for the temporary General capability hub. */
-  onOpenCapability?: (capability: CairnCapability) => void;
-  /** Real plugin update count shown on the General capability entry. */
-  pluginUpdateCount?: number;
 }): React.JSX.Element {
   // 语言选择跟随共享 runtime：跨窗广播直接更新已打开面板，不另起状态、不触发设置读写。
   const activeLocale = useLocale();
@@ -248,13 +243,12 @@ export function SettingsPanel(props: {
     previousSection.current = section;
     navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.focus({ preventScroll: true });
   }, [section]);
-  // 第 1167 页：三组导航分区一次分好；设置页局部状态变化不重跑 3 次 filter。
-  const navGroups = useMemo(() => (["settings", "workspace", "system"] as const).map((group) => ({
-    group,
-    ids: visibleSections.filter((id) => {
-      const inWorkspace = (SETTINGS_PAGE_ORDER as readonly string[]).includes(id);
-      return group === "workspace" ? inWorkspace : group === "system" ? id === "about" || id === "migration" : !inWorkspace && id !== "about" && id !== "migration";
-    }),
+  // 第 1167 页：导航分区一次分好；设置页局部状态变化不重跑 filter。
+  // 2026-12-01 规范 §6：左侧导航分**四组**（基础 / 模型与工具 / Agent 与协作 / 安全与高级）。
+  // 分组与组内顺序的唯一事实源是 settings-nav 的 NAV_GROUPS；这里只按可见性过滤。
+  const navGroups = useMemo(() => NAV_GROUPS.map((group) => ({
+    group: group.id,
+    ids: group.sections.filter((id) => visibleSections.includes(id)),
   })), [visibleSections]);
 
   useLayoutEffect(() => {
@@ -715,8 +709,6 @@ export function SettingsPanel(props: {
             <SettingsPage title={sectionLabel("general")}>
               <GeneralSection
                 settings={{ ...settings, locale: activeLocale }}
-                {...(props.onOpenCapability !== undefined ? { onOpenCapability: props.onOpenCapability } : {})}
-                {...(props.pluginUpdateCount !== undefined ? { pluginUpdateCount: props.pluginUpdateCount } : {})}
                 textSize={textSize}
                 uiSize={uiSize}
                 onSave={(patch) => { void save(patch); }}
@@ -751,9 +743,11 @@ export function SettingsPanel(props: {
 
           {section === "personalization" && settings !== null && (
             <SettingsPage title={sectionLabel("personalization")} desc={STR.settingsPanel.personalizationDesc}>
+              <SettingsSection title={STR.settingsPanel.personalizationSectionTitle}>
               <PersonalizationSection saved={settings.customInstructions ?? ""} draft={instructionsDraft}
                 onDraft={setInstructionsDraft} unavailable={settingsIssue !== null}
                 saving={instructionsSaving} onSave={saveInstructions} />
+              </SettingsSection>
             </SettingsPage>
           )}
 
@@ -800,13 +794,17 @@ export function SettingsPanel(props: {
 
           {section === "mcp" && (
             <SettingsPage title={sectionLabel("mcp")}>
-              <McpSection />
+              <SettingsSection title={STR.mcp.serversTitle}>
+                <McpSection />
+              </SettingsSection>
             </SettingsPage>
           )}
 
           {section === "hooks" && (
             <SettingsPage title={sectionLabel("hooks")}>
-              <HooksSection />
+              <SettingsSection title={STR.hooks.hookList}>
+                <HooksSection />
+              </SettingsSection>
             </SettingsPage>
           )}
 

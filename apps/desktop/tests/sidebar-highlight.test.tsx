@@ -37,15 +37,18 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(block(".session.active")).toContain("var(--alpha-selected)");
   });
 
-  it("New 主行是常驻高亮块（ADR 0019 1:1 换钉，官方首屏真机对照 2026-11-19）：不是描边 pill", () => {
-    // 官方 New 行形制 = 常驻轻底的行（高亮块），不再是旧头部行的描边胶囊；
-    // hover 加深一档（alpha-selected），同族行的 hover 仍是 alpha-hover。
+  it("New 主行是**描边**按钮，不再常驻填充底（2026-12-02 业主第 1 条）", () => {
+    // 业主口径：新任务改成描边按钮，不再用填充底色 ——
+    // 这样整个侧栏里只有「当前选中的任务」是填充的，主行动作不跟选中态抢同一种视觉。
+    // 边框走主题令牌 --hairline-strong（与输入框底行三个胶囊同一条链）。
     const rule = block('.app-rail-item[data-row="new"]');
-    expect(rule).not.toContain("1px solid var(--hairline)");
-    expect(rule).not.toContain("background: transparent");
-    expect(rule).toContain("var(--alpha-hover)");
+    expect(rule).toContain("1px solid var(--hairline-strong)");
+    expect(rule).not.toContain("background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover))");
     expect(rule).toContain("hsl(var(--text-000))");
-    expect(block('.app-rail-item[data-row="new"]:hover')).toContain("var(--alpha-selected)");
+    // hover 只加深边框 + 轻底，不进选中态那一档（选中态归 .session.active 独占）。
+    const hover = block('.app-rail-item[data-row="new"]:hover');
+    expect(hover).toContain("var(--alpha-hover)");
+    expect(hover).not.toContain("var(--alpha-selected)");
     expect(block(".app-rail-item:hover")).toContain("var(--alpha-hover)");
   });
 

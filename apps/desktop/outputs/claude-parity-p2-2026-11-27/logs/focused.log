@@ -1,25 +1,25 @@
 
 [1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/apps/desktop[39m
 
- [32m✓[39m tests/gallery-fixture-parity.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 92[2mms[22m[39m
- [32m✓[39m tests/context-pane.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 66[2mms[22m[39m
- [32m✓[39m tests/locale-selector.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[32m 125[2mms[22m[39m
- [32m✓[39m tests/queue-key.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 51[2mms[22m[39m
- [32m✓[39m tests/approval-card.test.tsx [2m([22m[2m36 tests[22m[2m)[22m[32m 34[2mms[22m[39m
- [32m✓[39m tests/post-send-suggestions.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 44[2mms[22m[39m
- [32m✓[39m tests/composer-official-dock.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 32[2mms[22m[39m
- [32m✓[39m tests/composer-rework.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 46[2mms[22m[39m
- [32m✓[39m tests/model-picker-axis.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[32m 29[2mms[22m[39m
- [32m✓[39m tests/sidebar-locale.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 43[2mms[22m[39m
- [32m✓[39m tests/composer-attach.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 34[2mms[22m[39m
- [32m✓[39m tests/locale-runtime.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 34[2mms[22m[39m
- [32m✓[39m tests/quick-starts-ui.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/gallery-fixture-parity.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 78[2mms[22m[39m
+ [32m✓[39m tests/context-pane.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/locale-selector.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[32m 63[2mms[22m[39m
+ [32m✓[39m tests/queue-key.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/approval-card.test.tsx [2m([22m[2m36 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/post-send-suggestions.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/composer-official-dock.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/locale-runtime.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/sidebar-locale.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/composer-attach.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/model-picker-axis.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/composer-rework.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/quick-starts-ui.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 17[2mms[22m[39m
 
 [2m Test Files [22m [1m[32m13 passed[39m[22m[90m (13)[39m
 [2m      Tests [22m [1m[32m171 passed[39m[22m[90m (171)[39m
-[2m   Start at [22m 20:14:06
-[2m   Duration [22m 2.27s[2m (import 70%, tests 20%, transform 10%, worker 1%)[22m
+[2m   Start at [22m 14:04:03
+[2m   Duration [22m 1.70s[2m (import 72%, tests 18%, transform 9%, worker 1%)[22m
 
-[2m    Isolate [22m [33m13 workers spawned[39m[2m · ~66ms startup each (spawn + environment, per file)[22m
-[2m            [22m [2mat least ~363ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+[2m    Isolate [22m [33m13 workers spawned[39m[2m · ~54ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~298ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
 

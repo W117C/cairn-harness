@@ -21,7 +21,9 @@ html[data-theme="dark"] {
   min-width: 0;
   padding-right: var(--space-sm);
   background: hsl(var(--shell-canvas));
-  border-bottom: 1px solid var(--hairline);
+  /* 2026-12-01 业主《对话页》第 7 条：顶栏下面的横线去掉。
+     分隔靠背景色差（顶栏 shell-canvas vs 内容列）就够，不需要再画一条线。 */
+  border-bottom: 0;
   -webkit-app-region: drag;
   backdrop-filter: none;
 }

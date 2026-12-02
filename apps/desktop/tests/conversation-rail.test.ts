@@ -28,6 +28,7 @@ const read = (rel: string): string => readFileSync(join(RENDERER_DIR, rel), "utf
 const styles = read("styles.css");
 const tokens = read("tokens.css");
 const processCss = read("components/stream-process.css");
+const theme = read("cairn-theme.css");
 const railCss = read("components/conversation-rail.css");
 
 /** 取一个选择器规则体（{…}，含嵌套）。选择器不存在返回 ""。 */
@@ -84,32 +85,35 @@ function pxIn(rule: string, prop: string): number {
 }
 
 describe("对话轨道（第 754 页）", () => {
-  it("① 过程带与助手正文挂在同一条左轨（左轨宽 = 标列 + 间隙）", () => {
+  it("① 品牌标悬挂到内容列之外，正文与工具行共用列左缘（2026-12-02 业主口径）", () => {
+    // 旧模型：助手行是「20px 标列 + 1fr 正文」的网格，正文永远比列窄 28（rail-gutter）。
+    // 新模型：助手行是单列 block，品牌标绝对定位挂到列左空白处（left: -28px），
+    // 正文因此占满整列 680 —— 与输入卡、用户消息左右边缘对齐。
     const assistant = ruleOf(styles, ".row.assistant {");
-    expect(assistant).not.toBe("");
-    // 标列与间隙是**字面量**（stream-nav 判卷逐字钉着 20px），左轨走令牌。
-    const mark = pxIn(assistant, "grid-template-columns");
-    const gap = pxIn(assistant, "gap");
-    expect(tokenPx("rail-gutter")).toBe(mark + gap);
-    // 过程带与思考带：左边距用同一条轨的令牌。
-    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("var(--rail-gutter)");
-    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("var(--rail-gutter)");
-    // 底座那条 .toolcluster 也得在轨上：它带着 22px 的旧缩进时，
-    // 任何不带 data-tool-group 的工具簇一渲染出来就会掉出轨道。
-    expect(ruleOf(styles, ".toolcluster {")).toContain("var(--rail-gutter)");
+    expect(assistant).toContain("display: block");
+    expect(assistant).toContain("margin: 24px 0 0");
+    expect(assistant).not.toContain("grid-template-columns");
+    // 品牌标悬挂：绝对定位到列外，不再是网格的第一列。
+    expect(theme).toContain(".app .main .row.assistant > .spark {");
+    expect(theme).toMatch(/\.spark\s*{[^}]*position:\s*absolute/s);
+    expect(theme).toMatch(/\.spark\s*{[^}]*left:\s*-28px/s);
+    // 工具行与正文同一条左缘：三处缩进全部归零，不许再有 rail-gutter。
+    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).not.toContain("var(--rail-gutter)");
+    expect(ruleOf(processCss, ".row.think[data-running] {")).not.toContain("var(--rail-gutter)");
+    expect(ruleOf(styles, ".toolcluster {")).not.toContain("var(--rail-gutter)");
+    // 折叠体内层那 14px 也归零（否则折叠展开后工具行又缩进去）。
+    expect(processCss).toContain("padding: 4px 0 6px 0;");
   });
 
-  it("② 每一档都是 24px：过程带的档 = brief §二.1 的 24px（与行上的字面量同值）", () => {
-    // 行上的字面量 24px 由 tool-rows 判卷钉着（brief §二.1），这里钉住令牌与它同值。
+  it("② 顶距仍是 24px，但左右缩进与右侧 stop 留白都归零（2026-12-02）", () => {
     expect(tokenPx("turn-gap")).toBe(24);
-    // 过程带/思考带：顶距走令牌，底距 0 ⇒ 段与段之间恒为 24。
-    // 第 862 页把右缘那一档从 0 改成 fluid stop（见 ⑧），顶/左两档原样不动。
-    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    expect(ruleOf(styles, ".toolcluster {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    // 三种行的顶距仍是 24px（判卷正文，这里复核同一事实）。
+    // 过程带/思考带：顶距走令牌，左右两档归零 ⇒ 与正文同一条左右缘。
+    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("margin: var(--turn-gap) 0 0 0");
+    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("margin: var(--turn-gap) 0 0 0");
+    expect(ruleOf(styles, ".toolcluster {")).toContain("margin: var(--turn-gap) 0 0 0");
+    // 行顶距 24px（判卷正文，这里复核同一事实）。
     expect(ruleOf(styles, ".row.user {")).toContain("margin: 24px 0 0");
-    expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px var(--cds-assistant-message-text-stop) 0 0");
+    expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px 0 0");
   });
 
   it("③ 署名条是浮层：不占流内高度（回到流里就白吃 30px，节奏重新散掉）", () => {
@@ -170,16 +174,13 @@ describe("对话轨道（第 754 页）", () => {
     expect(face).not.toMatch(/\.row\.think[^{]*\{[^}]*margin:\s*[^;]*\b22px/);
   });
 
-  it("⑧ 一轮 = 一条列（右缘，第 862 页）：四段共用同一条 fluid stop，且只有一处公式", () => {
-    // ① 把左轨对齐了，右缘漏了：真机 1440 读数（第 862 页取证）
-    //   正文 .md-body 519..1185、交付卡 519..1185，而思考带 / 工具簇 519..1241
-    //   ⇒ 同一轮里两种右缘，56px 的锯齿。现在四段（助手行 / 思考带 / 工具簇 / 交付卡）
-    //   共用 `.reading` 上声明的那一条变量。
-    //   2026-11-19 机制升级（babb5275）：R5 把思考带/工具簇挪进折叠体后「直接子元素」假设被打破，
-    //   基准改 100cqw（container-type:inline-size，对任意嵌套免疫）；同批修掉折叠体内行的
-    //   **双重 stop**（wrapper 已吃一次，行内再吃一次 ⇒ 内缩 47.25px）——折叠体归零规则一并钉住。
+  it("⑧ 一轮 = 一条列（右缘）：四段共用同一条右缘，2026-12-02 起该右缘就是列右缘", () => {
+    // 旧口径（第 862 页）：四段共用 fluid stop，右缘比列窄 56px。
+    // 新口径（2026-12-02 业主）：正文块占满 680，右缘 = 列右缘 ⇒ 所有块右缘归零。
+    // 公式本身仍只许出现在 .reading 的声明里（那是 stop 变量的单源，别的块不再消费它）。
     expect(ruleOf(styles, ".reading {")).toContain("--cds-assistant-message-text-stop: clamp(0px, (100cqw - 384px) * 0.175, 56px)");
     expect(ruleOf(styles, ".reading {")).toContain("container-type: inline-size");
+    // 四段（助手行 / 思考带 / 工具簇 / 交付卡）都不许再吃 stop：右缘与列一致。
     for (const [src, sel] of [
       [styles, ".row.assistant {"],
       [styles, ".row.think {"],
@@ -190,17 +191,13 @@ describe("对话轨道（第 754 页）", () => {
       [processCss, ".row.think[data-running] {"],
     ] as const) {
       const rule = ruleOf(src, sel);
-      expect(rule, sel).not.toBe("");
-      expect(rule, `${sel} 的右缘要读那一条 stop 变量`).toMatch(/(?:margin(?:-right)?:[^;]*var\(--cds-assistant-message-text-stop\)|margin-right:\s*var\(--cds-assistant-message-text-stop\))/);
+      expect(rule, `${sel} 的右缘不许再吃 stop（2026-12-02：占满内容列）`).not.toContain("var(--cds-assistant-message-text-stop)");
     }
-    // ② 单源：公式只许出现在 `.reading` 的声明里（抄第二份就会漂）。
-    //    先去注释再查声明面——注释里复述官方公式是文档，不是第二处实现。
+    // 单源：公式只许出现在 `.reading` 的声明里（抄第二份就会漂）。
     const face = readCssFace().replace(/\/\*[\s\S]*?\*\//g, "");
     const formulas = face.match(/clamp\(0px,\s*\(100cqw - 384px\)/g) ?? [];
     expect(formulas.length, `fluid stop 公式只许一处，实际 ${formulas.length} 处`).toBe(1);
-    // ②b 折叠体双重 stop 的归零规则钉住（babb5275 修法的另一半，删掉就回锯齿）。
-    expect(processCss).toContain(".process-fold-body .row.think,\n.process-fold-body .toolcluster { margin-right: 0; }");
-    // ③ 反向自证：正文自己不再吃 padding-right（否则行 + 正文两份留白，列会再窄 56px）。
+    // 正文自己不吃 padding-right（否则行 + 正文两份留白，列会再窄 56px）。
     expect(ruleOf(styles, ".row.assistant .t {")).not.toContain("padding-right");
   });
 
@@ -211,7 +208,8 @@ describe("对话轨道（第 754 页）", () => {
     // 浮层的盒子最多压到卡边 6px——与它压在别的段上时同一口径。
     // 判据钉数值关系，不钉某一次写的字面量：卡片回到 --space-sm、或操作条再长高，都会红。
     const card = ruleOf(styles, ".changes-card {");
-    expect(card).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop)");
+    // 2026-12-02：交付卡与正文同一条左右缘（左右缩进归零，只保留顶距与底距）。
+    expect(card).toContain("margin: var(--turn-gap) 0 var(--space-sm) 0");
     const barH = pxIn(ruleOf(processCss, ".row .row-action {"), "height");
     expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(6);
   });

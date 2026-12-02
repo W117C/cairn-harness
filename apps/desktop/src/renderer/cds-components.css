@@ -63,11 +63,17 @@ body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] .md-body
  * 与思考带 / 工具簇 / 交付卡（同为 `.reading` 直接子元素）同一条基准，一轮一条列。
  * 标记：Stream.tsx 的 `.row.assistant` 写 data-cds="AssistantMessage"。
  */
+/* 2026-12-02 业主《对话页》口径：正文块占满 680，左右边缘与输入卡/用户消息对齐。
+   官方 stop 公式（右侧 52px 留白）是给「一轮一条列、右侧留呼吸」的旧形制用的；
+   现在品牌标已悬挂到列外，右侧也不需要留白 ⇒ 归零。
+   注意：这条的特异性是 (0,4,1)，在 cairn-theme.css 里用 (0,3,0) 压不动，必须改这里。 */
 body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] {
-  margin-right: var(--cds-assistant-message-text-stop);
+  margin-right: 0;
 }
 body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] .md-body {
-  border-inline-start: var(--cds-assistant-message-text-inset, 0px) solid transparent;
+  /* 2026-12-02：这 4px 透明左边框把正文推离列左缘 4px（业主口径要严格对齐）。
+     官方 inset 是给「气泡内缩」用的形制，现在正文块要占满 680 ⇒ 归零。 */
+  border-inline-start: 0 solid transparent;
 }
 
 /* ── Prose：回复正文的标题阶 ────────────────────────────────────────
@@ -158,15 +164,13 @@ body[data-dsh-claude-style] [data-cds="ChatComposerNotices"] {
   margin-bottom: var(--gap-xs);
 }
 
-/* ── Card / CardLink：首页项目卡组与启动动作 ───────────────────────────
- * 官方 Card 规则只下发 fill/body 的 surface 与按压几何；Cairn 在启动区提供
- * 同构 DOM，让项目行、环境行和两条动作真实命中整卡链接契约。 */
-body[data-dsh-claude-style] .project-launcher [data-cds="Card"] > .cds-card-fill {
-  /* 官方首页卡填充 = 页面作用域画布同值（7.37095.0 实测，第 1344 页）。 */
-  background-color: hsl(var(--shell-card));
-}
-body[data-dsh-claude-style] .project-launcher [data-cds="CardLink"] {
-  -webkit-tap-highlight-color: transparent;
+/* ── Card：设置页分组卡片承接官方 Card 契约（2026-12-01）────────────────
+ * 官方 Card 的 fill/body 两层结构与按压几何由 vendor/components.css 下发；
+ * 这里只定 **fill 的底色**——官方 fill 用 surface-1（暗 #151515），
+ * 而规范给设置页卡片的是「卡片背景」= --cairn-surface-card（gray-800 #20201f），
+ * 层次要比主区亮一档。改的是 Cairn 侧的值，官方规则形状不动。 */
+body[data-dsh-claude-style] .ss-card[data-cds="Card"] > .cds-card-fill {
+  background-color: hsl(var(--cairn-surface-card));
 }
 
 /* ── MessageAttachmentsImage / Video：正文图片的尺寸档 ────────────────
