@@ -57,11 +57,19 @@ export const settingsStrings = {
     // 档位名 / 说明不在这里：单一事实源是 components/PermissionMenu 的 MODE_LABEL（菜单、确认框、设置面同读一份）。
     // 设置面只补风险警示行——这两句是"选了会怎样"的补充，不是档位语义的副本。
     modeAutoWarn: "不设逐笔防线——确认后果再开。",
-    modeFullWarn: "最松档——风险线与 critical 也不再询问。确认你在受信任的项目里。",
+    /** 选项卡上的风险徽标（2026-12-03 业主第 5 条）：风险**只用一个小标签**说，
+     *  不再把整张卡染红、也不再在正文里塞 critical / 方案门 这类内部词。 */
+    riskWarnTag: "谨慎开启",
+    riskDangerTag: "最高风险",
+    modeFullWarn: "最松档：不再逐笔确认任何动作。",
+    /** 内部词收进「详情」（Seatbelt / 方案门 / critical / 评测判卷文件）。 */
+    internalsTitle: "技术细节",
+    internalsBody: "沙箱在 macOS 走 Seatbelt；「方案门」指开工前的方案确认；critical 属风险分级；评测判卷文件在所有档位下都受保护。",
+
     confirmSwitch: "确认切换",
     securityTitle: "安全",
     network: "网络",
-    networkDesc: "默认断网；除「完全允许」档外出网都要一次性批准（不记忆）。沙箱在 macOS 走 Seatbelt。",
+    networkDesc: "默认断网；除「完全允许」档外，出网每次都要一次性批准，不记忆。",
   },
   // 2026-11-12（第 1075 页）：通用段裸中文收编——值与拆分前逐字相同；选项表/行标签/aria/开关词全在这里，
   // 组件侧只引用键（GeneralSection 已进 strings.test 的 REWORKED_FILES，裸中文即红）。
@@ -210,7 +218,7 @@ export const settingsStrings = {
     roundAction: "排一轮",
     roundPlan: "排出来的秩序",
     roundPaused: "空转已达阈值：整体停机等人",
-    segmentTitle: "当前会话的段",
+    segmentTitle: "当前任务的段",
     segmentAction: "开新段",
     groupName: "群会话名字（可空）",
     groupCreate: "新建群会话",
@@ -241,7 +249,7 @@ export const settingsStrings = {
     memoryScopeTeam: "团队",
     memoryScopeMember: "成员",
     memoryScopeProject: "项目",
-    permissions: "权限（成员维）",
+    permissions: "成员权限",
     memory: "记忆作用域分布",
     usage: "用量（按成员，当前会话）",
     usageEmpty: "当前会话还没有用量读数",
@@ -257,6 +265,9 @@ export const settingsStrings = {
     fields: "连接参数",
     secretHint: "密钥只写一次，值落在系统安全存储；记录里只有键名。",
     add: "连接",
+    /** 密钥字段的就地显示开关（2026-12-03 第 4 条）。 */
+    revealShow: "显示",
+    revealHide: "隐藏",
     addFailed: "连接失败",
     listTitle: "连接清单",
     pendingInbound: "待处理入站消息：{n} 条",

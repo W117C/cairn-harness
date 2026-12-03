@@ -270,7 +270,7 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 /* 分段（2026-12-03 业主第 4 条）：导航区与滚动列表之间、列表与账户行之间各一条发丝线。
    三段式是壳的结构，线只是把这件事实画出来——不额外加标题。 */
 .sidenav { border-top: 1px solid var(--hairline); }
-.account-row { border-top: 1px solid var(--hairline); }
+
 .side-empty { padding: var(--space-md); font-size: var(--fs-body-sm); color: hsl(var(--text-400)); text-align: center; }
 /* 首屏会话骨架（2026-10-18）：只表示「正在读」，不冒充内容；呼吸用既有 breathe 档，
    reduced-motion 块会把动画停掉（静态灰条仍是可读的占位）。 */
@@ -563,7 +563,7 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .ws-title { color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); }
 .ws-count { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; }
 .ws-items { list-style: none; margin: 0; padding: 0; min-height: 0; max-height: 300px; overflow-y: auto; }
-.ws-items:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--accent-control)); }
+.ws-items:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--cairn-focus-ring)); }
 .ws-head, .ws-empty, .ws-foot { flex: none; }
 .ws-item { display: flex; align-items: flex-start; gap: 8px; padding: 5px var(--space-md); font-size: var(--fs-body-sm); line-height: 1.55; color: hsl(var(--text-100)); }
 .ws-item > svg { flex: none; margin-top: 3px; color: hsl(var(--text-400)); }
@@ -1197,7 +1197,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .empty-context-item:hover {
   color: hsl(var(--text-000)); border-color: var(--hairline-strong); background: hsl(var(--bg-100));
 }
-.empty-context-item:focus-visible { outline: 2px solid hsl(var(--accent-control)); outline-offset: 2px; }
+.empty-context-item:focus-visible { outline: 2px solid hsl(var(--cairn-focus-ring)); outline-offset: 2px; }
 
 /* ── 回到底部（阶段 2 · brief §二.6）：右下角小圆形图标钮，未滚到底才出现（淡入）。 ── */
 .jump-latest {
@@ -1632,7 +1632,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   background: hsl(var(--bg-100)); color: hsl(var(--text-000)); font-size: var(--fs-body-sm); line-height: 1.6;
   outline: 0; transition: border-color var(--t-fast);
 }
-.q-free textarea:focus { border-color: hsl(var(--accent-control)); }
+.q-free textarea:focus { border-color: hsl(var(--cairn-focus-ring)); }
 .q-free textarea:focus-visible { box-shadow: none; border-radius: var(--radius-md); }
 .vchip { display: inline-flex; padding: 1px 7px; border-radius: var(--radius-pill); background: hsl(var(--bg-300)); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 
@@ -1652,7 +1652,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   /* 输入区是阅读面里唯一的“书写表面”：16px 正文、64px 最小书写高度、14px 顶距。 */
   padding: 14px 18px 0;
 }
-.composer-card:focus-within { border-color: hsl(var(--accent-control) / 40%); box-shadow: 0 0 0 2px hsl(var(--accent-control) / 10%), var(--shadow-card); }
+.composer-card:focus-within { border-color: hsl(var(--cairn-focus-ring) / 40%); box-shadow: 0 0 0 2px hsl(var(--cairn-focus-ring) / 10%), var(--shadow-card); }
 .composer-card[data-disabled="true"] { opacity: 0.72; }
 .row2 { position: relative; padding: 4px 18px 0; }
 .row2 textarea {
@@ -2541,12 +2541,23 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .ss-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ss-opt-title { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
 .ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow-wrap: anywhere; }
-.ss-opt-warn { font-size: var(--fs-caption-xs); color: hsl(var(--color-risk-ink)); overflow-wrap: anywhere; }
+/* 警示句用中性文字；风险色只留在小徽标上（2026-12-03 业主第 5 条）。 */
+.ss-opt-warn { font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); overflow-wrap: anywhere; }
 /* 2026-12-03 业主第 1 条（权限卡溢出）：文字列右侧留出内距，长句必须能换行——
    原来 warn/desc 只有 min-width:0，末行会顶到卡片边框，读成「被裁掉」。 */
 .ss-opt { padding-right: 16px; }
-.ss-opt.on { border-color: hsl(var(--accent-brand) / 55%); background: hsl(var(--accent-brand) / 10%); }
+/* 2026-12-03 业主第 5 条：四个选项同一种卡片——选中只加**实心底 + 对勾**，
+   不再用红/黄描边区分档位（那让「选项」看起来像「错误」）。 */
+.ss-opt { border-color: var(--hairline); background: var(--fill-field); }
+.ss-opt.on { border-color: hsl(var(--text-000) / 45%); background: hsl(var(--bg-300)); }
+.ss-opt.on .ss-opt-dot { border-color: hsl(var(--text-000)); background: hsl(var(--text-000)); color: hsl(var(--bg-100)); font-size: 9px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.ss-opt-risk { align-self: flex-start; margin-top: 4px; padding: 1px 6px; border-radius: var(--radius-pill); font-size: var(--fs-caption-2xs); background: hsl(var(--color-risk) / 14%); color: hsl(var(--color-risk-ink)); }
+.ss-opt-risk.is-danger { background: hsl(var(--color-danger) / 14%); color: hsl(var(--color-danger)); }
 .ss-opt.danger { border-color: hsl(var(--color-danger) / 35%); }
+/* 技术细节折叠（权限页页尾） */
+.ss-details { margin-top: 20px; color: hsl(var(--cairn-text-muted)); font-size: var(--fs-caption-sm); }
+.ss-details > summary { cursor: pointer; }
+.ss-details > p { margin: 8px 0 0; line-height: 1.7; }
 .ss-opt.danger .ss-opt-title { color: hsl(var(--color-danger-ink)); }
 .ss-opt.danger.on { border-color: hsl(var(--color-danger) / 60%); background: hsl(var(--color-danger) / 8%); }
 /* 警告级（2026-11-02）：权限「自动」是低风险免批，不该与「完全允许」同为红描边。
@@ -2575,7 +2586,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
    button 默认样式必须整组清掉，否则字体会从设置正文跳到系统 UI 字体。 */
 .ss-doctor-row-action { width: calc(100% + 8px); margin: -2px -4px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ss-doctor-row-action:hover { background: hsl(var(--bg-200)); }
-.ss-doctor-row-action:focus-visible { outline: 2px solid hsl(var(--accent-control)); outline-offset: 1px; }
+.ss-doctor-row-action:focus-visible { outline: 2px solid hsl(var(--cairn-focus-ring)); outline-offset: 1px; }
 .ss-doctor-row-action .ss-doctor-detail { flex: 1; }
 .ss-doctor-go { flex: none; align-self: center; color: hsl(var(--text-400)); }
 .ss-doctor-mark { flex: none; width: 12px; text-align: center; }
@@ -2805,7 +2816,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   background: var(--fill-field); color: hsl(var(--text-000)); outline: 0; font-size: var(--fs-body-md);
 }
 .ss-field > input::placeholder { color: hsl(var(--text-500)); }
-.ss-field > input:focus, .ss-field > select:focus { border-color: hsl(var(--accent-control) / 60%); }
+.ss-field > input:focus, .ss-field > select:focus { border-color: hsl(var(--cairn-focus-ring) / 60%); }
 .ss-field > input:disabled, .ss-field > select:disabled { opacity: 0.55; cursor: default; }
 /* select 自绘箭头（原生外观与按钮风格割裂的修法：appearance:none + CSS 箭头，色走 token） */
 .ss-field[data-select] { position: relative; }
@@ -2828,7 +2839,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   font-family: inherit; font-size: var(--fs-body-md);
 }
 .ss-input::placeholder { color: hsl(var(--text-500)); }
-.ss-input:focus-visible, .ss-select:focus-visible { border-color: hsl(var(--accent-control) / 60%); }
+.ss-input:focus-visible, .ss-select:focus-visible { border-color: hsl(var(--cairn-focus-ring) / 60%); }
 .ss-input:disabled, .ss-select:disabled { opacity: 0.55; cursor: default; }
 /* 自绘箭头（data URI 走 CSP 的 img-src data:）：原生箭头在自涂底色上会跟主题打架。 */
 .ss-select {
@@ -3573,7 +3584,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .ap-drawer { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - var(--session-header-height) - var(--space-lg)); scroll-margin-bottom: var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
 .ap-drawer-head { display: flex; flex: none; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--hairline); }
 .ap-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
-.ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--accent-control)); }
+.ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--cairn-focus-ring)); }
 .ap-drawer-head .nm { font-weight: var(--fw-bold); font-size: var(--fs-body-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .ap-drawer-sub { padding: var(--space-xs) var(--space-md); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
 .ap-drawer-body { padding: var(--space-sm) var(--space-md) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
@@ -3775,7 +3786,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
    ⇒ 这一行不用那个环：焦点改由搜索行自己的下缘亮起来（focus-within），是**结构性**提示，
    键盘用户照样一眼看到焦点在哪（这一行就是面板里唯一的输入），也不再和面板的几何打架。 */
 .cp-input:focus-visible { box-shadow: none; outline: 0; }
-.cp-search:focus-within { border-bottom-color: hsl(var(--accent-control)); }
+.cp-search:focus-within { border-bottom-color: hsl(var(--cairn-focus-ring)); }
 .cp-list {
   /* 2026-11-02：底缘不再用遮罩（它会在已经滚到底时也把最后一行淡掉）。
      改为列表内底部留白 + `scroll-padding`，滚到底时最后一项完整可见，不再被面板缘硬切半行。 */
@@ -4196,7 +4207,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .rail-group[data-open="true"] .rail-group-chev { transform: rotate(90deg); }
 /* 看板（进化 / 用量）与能力之间：一条线 + 一点间距（2026-12-03 业主第 4 条）。
    它们是读数不是能力，分组由位置说，不加小标题。 */
-.app-rail-board[data-row="evolve"] { margin-top: 8px; border-top: 1px solid var(--hairline); padding-top: 8px; }
+.app-rail-board[data-row="evolve"] { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 10px; }
+/* 账户行上方的分隔线改**通栏**（2026-12-03 业主第 7 条）：挂在列底容器上，
+   这样它横跨整列，不再缩在行内边距里。 */
 .app-rail-keys { color: inherit; opacity: .55; font-family: inherit; font-size: var(--fs-caption-2xs); font-weight: var(--fw-regular); }
 .app-rail-badge {
   position: absolute; top: 50%; transform: translateY(-50%); right: 8px; min-width: 14px; height: 14px; padding: 0 3px;
@@ -4207,6 +4220,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
    2026-12-02 业主第 5 条：左下角是**一整行** —— 头像、名称、设置图标。
    整行（.account-row）是账户菜单的触发器；设置图标是行尾的独立快捷入口。 */
 .app-rail-user {
+  /* 2026-12-03 业主第 7 条：账户行上方的分隔线**通栏**——挂在列底容器上，横跨整列。 */
+  border-top: 1px solid var(--hairline);
   margin-top: auto; flex: none;
   display: flex; align-items: center; gap: 2px;
   padding: 6px 8px;

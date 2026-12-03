@@ -414,9 +414,11 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect((perms({ mode: "full-access" }).match(/ss-opt on( |")/g) ?? []).length).toBe(1);
   });
 
-  it("「自动」= danger 档 + 警示行（不拿整行变色冒充）", () => {
+  it("四个选项同一种卡片；风险只用一个徽标（2026-12-03 业主第 5 条）", () => {
     const h = perms();
-    expect(h).toContain("ss-opt danger");
+    // 卡片不再染红/染黄：风险改由小徽标说，避免「选项」看起来像「错误」。
+    expect(h).not.toContain("ss-opt danger");
+    expect(h).toContain("ss-opt-risk");
     expect(h).toContain("ss-opt-warn");
     // 口径与 PermissionMenu 的 MODE_LABEL 同源（设置面直接读那份词表，不再抄第二份）
     // （riskAskAt 仍是 high）。旧文案「全部放行」让用户以为切了就万事大吉 ⇒ 实测读成"切换没用"。
@@ -433,7 +435,9 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect(h).not.toContain("写文件前先提交方案，等我批准");
     expect(h).toContain("网络");
     expect(h).toContain("默认断网");
-    expect(h).toContain('<span class="ui-row-desc">默认断网；除「完全允许」档外出网都要一次性批准（不记忆）。沙箱在 macOS 走 Seatbelt。</span>');
+    // 内部词（Seatbelt）移进「技术细节」折叠，行上只留读者要做的判断。
+    expect(h).toContain('<span class="ui-row-desc">默认断网；除「完全允许」档外，出网每次都要一次性批准，不记忆。</span>');
+    expect(h).toContain("技术细节");
     expect(h).not.toContain('<span class="sp-tag">默认断网</span>');
     // 网络行不给按钮/开关，也不摆空控制列（布局自己解释，第 1092 页）
     const netRowAt = h.indexOf("网络");

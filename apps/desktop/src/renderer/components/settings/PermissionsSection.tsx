@@ -73,10 +73,12 @@ export function PermissionsSection(props: {
                     if (target !== undefined) requestMode(target.id);
                   });
                 }}
-                {...(m.warn !== undefined ? { danger: true, warn: m.warn } : {})}
-                // 2026-11-02 真机：五档里「自动」和「完全允许」此前同样红描边，风险梯度读不出。
-                // 自动 = 警告级（黄），完全允许 = 危险级（红），与权限菜单的档位色点口径一致。
-                tone={m.id === "auto" ? "warn" : m.id === "full-access" ? "danger" : "normal"}
+                // 2026-12-03 业主第 5 条：四个选项**同一种卡片**。
+                // 风险不再染整张卡（红描边 + 红底会让「选项」看起来像「错误」），
+                // 只用一个很小的徽标说；内部词收进页尾「技术细节」。
+                {...(m.warn !== undefined ? { warn: m.warn } : {})}
+                {...(m.warn !== undefined ? { riskTag: m.id === "full-access" ? STR.permissions.riskDangerTag : STR.permissions.riskWarnTag } : {})}
+                {...(m.warn !== undefined ? { riskTone: m.id === "full-access" ? ("danger" as const) : ("warn" as const) } : {})}
                 onSelect={() => { requestMode(m.id); }}
               />
             ))}
@@ -87,9 +89,14 @@ export function PermissionsSection(props: {
       <Section title={STR.permissions.securityTitle}>
         <Card>
           {/* 方案模式（2026-11-03 业主）：是否先出方案由 agent 自判，这里不再有用户开关。 */}
-          <Row label={STR.permissions.network} desc={STR.permissions.networkDesc} />
+          <Row label={STR.permissions.network} desc={STR.permissions.networkDesc} wide />
         </Card>
       </Section>
+      {/* 内部词只出现在这里（2026-12-03 业主第 5 条）：它们解释的是实现，不是读者要做的决定。 */}
+      <details className="ss-details">
+        <summary>{STR.permissions.internalsTitle}</summary>
+        <p>{STR.permissions.internalsBody}</p>
+      </details>
       {confirmMode !== null && confirmCopy !== null && (
         <ConfirmDialog
           title={confirmCopy.title}

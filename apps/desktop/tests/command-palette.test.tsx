@@ -371,7 +371,8 @@ describe("⑦ 搜索行的焦点不再是「面板里嵌一个小框」（2026-1
   it("焦点改由搜索行自己的下缘亮起来（结构性提示，不是把焦点提示删掉）", () => {
     // 反向自证：不是「看不见焦点也没关系」——焦点换成了这一行的下边框。
     expect(ruleOf(".cp-search:focus-within")).toContain("border-bottom-color");
-    expect(ruleOf(".cp-search:focus-within")).toContain("var(--accent-control)");
+    // 2026-12-03：焦点下缘改中性（全站 :focus-visible 不得为蓝）。
+    expect(ruleOf(".cp-search:focus-within")).toContain("var(--cairn-focus-ring)");
     // 搜索行本身仍带下边框（改的是颜色那一格，不是把边框去掉）。
     expect(ruleOf(".cp-search {")).toContain("border-bottom: 1px solid var(--hairline)");
   });

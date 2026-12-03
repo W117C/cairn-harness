@@ -172,6 +172,7 @@ describe("③ 侧栏三段式：中段自己滚，顶/底固定（业主第 1 �
 
   it("顶段/底段不参与伸缩（flex: none），高度链从壳一路闭合", () => {
     expect(block(".app-rail")).toContain("flex: none");
+    // 2026-12-03：账户行上方那条分隔线改挂在列底容器上（通栏），不再缩在行内边距里。
     expect(block(".app-rail-user")).toContain("flex: none");
     expect(block(".workbench-sidebar")).toContain("height: 100%");
     expect(block(".side-wrap")).toContain("min-height: 0");

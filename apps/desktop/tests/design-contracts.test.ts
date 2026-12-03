@@ -137,7 +137,7 @@ describe("A3 侧栏行顺序：新任务 → 搜索 → 能力 → 任务列表 
     // 2026-12-03 业主第 4 条：能力 = 技能 / 插件 / 记忆 / 工作树；进化与用量是**读数**，
     // 单独一组（BOARD_PAGES）排在下面，用分隔线隔开。
     expect(rail).toContain('const CAPABILITY_PAGES = ["skills", "plugins", "memory", "worktrees"]');
-    expect(rail).toContain('const BOARD_PAGES = ["evolve", "usage"]');
+    expect(rail).toContain('const BOARD_PAGES = ["automation", "evolve", "usage"]');
     expect(rail).toContain("CAPABILITY_PAGES.map");
   });
 

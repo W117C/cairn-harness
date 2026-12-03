@@ -73,6 +73,8 @@
   color: hsl(var(--text-300));
 }
 .at-empty-line { color: hsl(var(--text-200)); font-size: var(--fs-body-sm); }
+/* 2026-12-03 业主第 2 条：按钮内的「创建任务 ∨」不许折行——一折，箭头就掉到按钮下面去了。 */
+.at-empty-card .mini-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 /* 两个标签同高（2026-12-03 业主第 6 条）：min-height 写死，不随 primary/aria-pressed 漂。 */
 .automation-views { display: inline-flex; align-items: center; gap: 6px; }
 .automation-views > .mini-btn { min-height: 32px; padding: 0 14px; }

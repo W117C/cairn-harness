@@ -61,3 +61,7 @@ body[data-dsh-claude-style] .agent-role-section code {
   border-radius: var(--radius-xs);
   padding: 1px 5px;
 }
+
+/* 团队：姓名与角色并排 + 卡底右对齐主按钮（2026-12-03 业主第 3 条） */
+.team-add-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.team-add-foot { display: flex; justify-content: flex-end; padding: 12px 0 4px; }

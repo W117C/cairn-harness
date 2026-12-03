@@ -66,6 +66,8 @@ export function ChannelsSection(
   const [issue, setIssue] = useState<string | null>(null);
   const [platform, setPlatform] = useState("");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
+  /** 哪个密钥字段当前明文显示（2026-12-03 第 4 条）。按字段名存，切平台不清空。 */
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   /** 待移除的连接 id（ConfirmDialog 的目标；null = 没有进行中的移除）。 */
   const [removing, setRemoving] = useState<string | null>(null);
   /** 扫码流：null = 还没出码（或已建连）；非 null 时按 2s 节奏查状态。 */
@@ -270,17 +272,28 @@ export function ChannelsSection(
                 <InputRow
                   key={f.key}
                   label={f.label}
-                  type={f.secret === true ? "password" : "text"}
+                  /* 密钥字段：密码框 + 就地显示开关（2026-12-03 业主第 4 条）。
+                     没有开关时，粘错了只能整段重打；有开关也只是把已有值露出来，不改值。 */
+                  type={f.secret === true && !revealed.has(f.key) ? "password" : "text"}
                   value={fieldValues[f.key] ?? ""}
                   onChange={(next) => { setFieldValues({ ...fieldValues, [f.key]: next }); }}
+                  {...(f.secret === true
+                    ? { control: (
+                      <button type="button" className="mini-btn" aria-pressed={revealed.has(f.key)}
+                        onClick={() => { const next = new Set(revealed); if (next.has(f.key)) next.delete(f.key); else next.add(f.key); setRevealed(next); }}>
+                        {revealed.has(f.key) ? STR.channels.revealHide : STR.channels.revealShow}
+                      </button>
+                    ) }
+                    : {})}
                   {...(f.hint === undefined ? {} : { placeholder: f.hint })}
                 />
               ))}
-              <Row
-                label={STR.channels.fields}
-                desc={STR.channels.secretHint}
-                control={<Button tone="primary" onClick={() => { void add(); }}>{STR.channels.add}</Button>}
-              />
+              {/* 卡片底部：说明在左、主按钮在右（2026-12-03 业主第 4 条）。
+                  原来它是一行「连接参数 + 说明 + 按钮」，按钮被拉进行网格里，和上面的输入框对齐不上。 */}
+              <div className="channel-connect-foot">
+                <span className="channel-connect-hint">{STR.channels.secretHint}</span>
+                <Button tone="primary" onClick={() => { void add(); }}>{STR.channels.add}</Button>
+              </div>
             </>
           )}
         </Card>

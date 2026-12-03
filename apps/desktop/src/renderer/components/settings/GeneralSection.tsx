@@ -628,7 +628,8 @@ export function GeneralSection(props: {
               ))}
             </div>
           </SettingsRow>
-          {displays.length > 0 && (
+          {/* 2026-12-03 业主第 6 条：只有一块屏时这一行没有第二块屏可选，隐藏。 */}
+          {displays.length > 1 && (
             <SettingsRow label={STR.general.wallpaperDisplay}>
               <div className="cw-displays" data-wallpaper-displays="true">
                 {displays.map((d) => (

@@ -225,8 +225,10 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
   });
 
   it(".ss-opt 选中 = 品牌描边 + 淡底（2026-11-05 业主裁：点击后不要蓝框）；danger 档 = 危险色描边（不铺大红底）", () => {
+    // 2026-12-03 业主第 5 条：权限四档统一成「中性实心底 + 主文字色」，不再用品牌描边区分。
     const on = styles.match(/\.ss-opt\.on \{[^}]*\}/) ?? [""];
-    expect(on[0]).toContain("accent-brand");
+    expect(on[0]).toContain("--bg-300");
+    expect(on[0]).toContain("--text-000");
     expect(on[0]).not.toContain("accent-control");
     expect(styles).toContain(".ss-opt.danger .ss-opt-title");
     expect(styles).toMatch(/\.ss-opt\.danger \{[^}]*color-danger/);

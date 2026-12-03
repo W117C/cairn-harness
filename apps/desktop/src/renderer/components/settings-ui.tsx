@@ -79,6 +79,9 @@ export function OptionCard(props: {
   tone?: "normal" | "warn" | "danger";
   /** 危险档的额外警示行（显示在说明下方）。 */
   warn?: string;
+  /** 风险徽标（2026-12-03 业主第 5 条）：风险只用一个很小的标签说，不染整张卡。 */
+  riskTag?: string;
+  riskTone?: "warn" | "danger";
   /** 单选组里只有选中项是 Tab 停点（方向键移动由组的 helper 处理）。 */
   tabIndex?: 0 | -1;
   onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
@@ -97,11 +100,16 @@ export function OptionCard(props: {
         + (props.tone === undefined || props.tone === "normal" ? "" : ` tone-${props.tone}`)}
       onClick={props.onSelect}
     >
-      <span className="ss-opt-dot" aria-hidden="true" />
+      {/* 选中标记：圆点 + 对勾（2026-12-03 业主第 5 条）——只靠一个空心/实心圆点，
+          扫视时和「未选中」的差别不够一眼。 */}
+      <span className="ss-opt-dot" aria-hidden="true">{props.checked ? "✓" : ""}</span>
       <span className="ss-opt-text">
         <span className="ss-opt-title">{props.title}</span>
         {props.desc !== undefined && <span className="ss-opt-desc">{props.desc}</span>}
         {props.warn !== undefined && <span className="ss-opt-warn">{props.warn}</span>}
+        {props.riskTag !== undefined && (
+          <span className={`ss-opt-risk${props.riskTone === "danger" ? " is-danger" : ""}`}>{props.riskTag}</span>
+        )}
       </span>
     </button>
   );

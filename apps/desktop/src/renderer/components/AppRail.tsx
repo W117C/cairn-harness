@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Brain, ChevronRight, GitBranch, Plus, Puzzle, Search, Sparkles } from "lucide-react";
+import { BarChart3, BookOpen, Brain, CalendarClock, ChevronRight, GitBranch, Plus, Puzzle, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { keysOf, withKeys } from "../shortcuts";
 import { useStrings } from "../state/locale";
@@ -44,7 +44,7 @@ export interface AppRailProps {
 const CAPABILITY_PAGES = ["skills", "plugins", "memory", "worktrees"] as const satisfies readonly AppDestination[];
 /** 看板（2026-12-03 业主第 4 条）：进化和用量不是「能力」，是**读数**。
  *  它们排在能力组下面，用一条分隔线隔开——顺序与分组本身就是那句话，不再加小标题。 */
-const BOARD_PAGES = ["evolve", "usage"] as const satisfies readonly AppDestination[];
+const BOARD_PAGES = ["automation", "evolve", "usage"] as const satisfies readonly AppDestination[];
 
 export function AppRail(props: AppRailProps): React.JSX.Element {
   const STR = useStrings();
@@ -58,6 +58,7 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
   type RailPage = (typeof CAPABILITY_PAGES)[number] | (typeof BOARD_PAGES)[number];
   const icon = (destination: RailPage): React.JSX.Element => {
     switch (destination) {
+      case "automation": return <CalendarClock size={17} aria-hidden="true" />;
       case "plugins": return <Puzzle size={17} aria-hidden="true" />;
       case "skills": return <BookOpen size={17} aria-hidden="true" />;
       case "worktrees": return <GitBranch size={17} aria-hidden="true" />;
@@ -68,6 +69,7 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
   };
   const label = (destination: RailPage): string => {
     switch (destination) {
+      case "automation": return STR.navigation.sectionLabels.automation;
       case "plugins": return STR.sidebar.rowPlugins;
       case "skills": return STR.sidebar.rowSkills;
       case "worktrees": return STR.sidebar.rowWorktrees;

@@ -82,7 +82,7 @@ describe("团队成员面板", () => {
 
   it("段的序数如实显示（写入点回包为 3 就画 3）", () => {
     const html = renderToStaticMarkup(<TeamSection initialRoster={roster()} initialSegment={3} />);
-    expect(html).toContain("当前会话的段");
+    expect(html).toContain("当前任务的段");
     expect(/>3</.test(html)).toBe(true);
   });
 

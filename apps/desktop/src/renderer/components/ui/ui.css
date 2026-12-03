@@ -100,6 +100,10 @@
   min-width: 0;
 }
 .ui-row[data-stacked="true"] { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+/* 说明铺满（2026-12-03 业主第 5 条）：默认 62ch 是给长段落可读性设的，
+   「这张卡的说明就该一行到底」时由调用方显式声明。 */
+.ui-row[data-wide="true"] > .ui-row-main { max-width: none; }
+.ui-row[data-wide="true"] .ui-row-desc { max-width: none; }
 .ui-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ui-row-label {
   display: flex;
@@ -160,8 +164,8 @@
 .ui-input > input:focus-visible,
 .ui-select > select:focus-visible,
 .ui-textarea > textarea:focus-visible {
-  border-color: hsl(var(--accent-control) / 60%);
-  box-shadow: 0 0 0 3px hsl(var(--accent-control) / 12%);
+  border-color: hsl(var(--cairn-focus-ring) / 60%);
+  box-shadow: 0 0 0 3px hsl(var(--cairn-focus-ring) / 12%);
 }
 .ui-input > input:disabled,
 .ui-select > select:disabled,
@@ -364,3 +368,18 @@
   .ui-page { padding: 24px 24px 44px; }
   .sp-page .sp-body > .ui-page { padding: 0 0 44px; }
 }
+
+/* 分段控件统一配方（2026-12-03 业主第 1 条）：无边框、选中 = 实心底 + 主文字色。
+   通用页 / 壁纸 / 渠道用的都是这一套；渠道原来的 .ui-chip 是「描边胶囊」，与其它页不是同一个控件。 */
+.ui-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ui-chip {
+  min-height: 32px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--radius-pill);
+  background: transparent; color: hsl(var(--text-200)); font-size: var(--fs-body-sm); cursor: pointer;
+}
+.ui-chip:hover { background: var(--fill-field); color: hsl(var(--text-000)); }
+.ui-chip[data-on="true"], .ui-chip[aria-pressed="true"] {
+  background: hsl(var(--bg-300)); color: hsl(var(--text-000)); font-weight: var(--fw-medium);
+}
+/* 渠道页底部：说明在左、主按钮在右 */
+.channel-connect-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 4px; }
+.channel-connect-hint { color: hsl(var(--cairn-text-muted)); font-size: var(--fs-caption-sm); }

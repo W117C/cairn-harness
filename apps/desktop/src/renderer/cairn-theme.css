@@ -198,7 +198,9 @@ html[data-theme="dark"] {
    所以亮色块把焦点环三个 token 落回官方控件蓝（= 改动前的行为），
    暗色块再覆盖成中性色。 */
 body[data-dsh-claude-style] {
-  --cairn-focus-ring: var(--accent-control);   /* 官方控件蓝 = 改动前行为 */
+  /* 2026-12-03 业主第 1 条：全站 :focus-visible 用中性色，不得出现蓝色。
+     这里是**唯一**定义点；各主题块只调 alpha，不再各自选色。 */
+  --cairn-focus-ring: from var(--gray-50) h s l;
   --cairn-focus-ring-alpha: 100%;
   --cairn-focus-glow-alpha: 60%;
 }

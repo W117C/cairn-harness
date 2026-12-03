@@ -190,24 +190,19 @@ export function TeamSection(
 
       {/* 2026-11-17（批6·审计第 7 条）：团队页原先 17 行挤在一张卡 → 新增 / 名单 / 本轮协作 / 密钥授权 四段。
           行与数据全部不动，只拆容器；段名避行标签（成员与名单 ⊅ 成员名单）。 */}
-      <Section
-        title={STR.team.add}
-        action={<Button tone="primary" disabled={busy} onClick={() => { void add(); }}>{STR.team.addAction}</Button>}
-      >
+      <Section title={STR.team.add}>
         <Card>
-          <InputRow
-            label={STR.team.name}
-            placeholder={STR.team.name}
-            value={name}
-            onChange={(next) => { setName(next); }}
-          />
-          <InputRow
-            label={STR.team.role}
-            placeholder={STR.team.role}
-            value={role}
-            onChange={(next) => { setRole(next); }}
-          />
+          {/* 姓名与角色并排（2026-12-03 业主第 3 条）：两格都是短词，上下排会让这张卡变成一条竖井。
+              占位符不再重复标签——输入框里写着和标题一样的字，读者要读两遍才知道该填什么。 */}
+          <div className="team-add-pair">
+            <InputRow label={STR.team.name} value={name} onChange={(next) => { setName(next); }} />
+            <InputRow label={STR.team.role} value={role} onChange={(next) => { setRole(next); }} />
+          </div>
           <SelectRow label={STR.team.tier} value={tier} options={TIER_SELECT} onChange={(next) => { setTier(next); }} />
+          {/* 卡片底部右对齐主按钮（2026-12-03 第 1 条：每个卡片只有一个主按钮） */}
+          <div className="team-add-foot">
+            <Button tone="primary" disabled={busy} onClick={() => { void add(); }}>{STR.team.addAction}</Button>
+          </div>
         </Card>
       </Section>
 

@@ -144,7 +144,9 @@ describe("次级说明不许替布局说话（2026-11-01 第 866 页 · 业主�
     // 第 1075 页把 STR 形纳入扫描后，样本 6→22（存量 STR 对此前完全不在扫描面里）⇒ 下限随实测抬到 22。
     // 第 1168 页撤掉 EvolvePanel「需要处理」行那条复述 chips 的 desc ⇒ 样本 22→21；
     // 下限跟着 desc 总量调低（与第 1024 页同口径），不是为让红变绿放宽判据。
-    expect(pairs.length, "至少要真扫到成对的 label+desc，否则这条判卷是空转的").toBeGreaterThanOrEqual(21);
+    // 2026-12-03：渠道「连接参数」行改成卡片底部（说明 + 主按钮）⇒ 样本 21→20。
+    // 与上面几次同口径：下限跟着 desc 总量调低，不是为了让红变绿放宽判据。
+    expect(pairs.length, "至少要真扫到成对的 label+desc，否则这条判卷是空转的").toBeGreaterThanOrEqual(20);
     const echoes = pairs.filter(([label, desc]) => desc.includes(label.slice(0, 4))).map(([l, d]) => `${l} → ${d}`);
     expect(echoes, "次级说明在复述行标签：" + echoes.join(" ｜ ")).toEqual([]);
   });

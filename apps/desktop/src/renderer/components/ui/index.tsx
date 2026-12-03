@@ -105,9 +105,11 @@ export function Row(props: {
   stacked?: boolean;
   /** 标签旁的注记（「需重启」）。 */
   note?: ReactNode;
+  /** 说明文字铺满整行（2026-12-03 业主第 5 条：网络卡片的说明不缩在 62ch 里）。 */
+  wide?: boolean;
 }): React.JSX.Element {
   return (
-    <div className="ui-row" data-stacked={props.stacked === true ? "true" : undefined}>
+    <div className="ui-row" data-stacked={props.stacked === true ? "true" : undefined} data-wide={props.wide === true ? "true" : undefined}>
       <div className="ui-row-main">
         <span className="ui-row-label">
           {props.label}

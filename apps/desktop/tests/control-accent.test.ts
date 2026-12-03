@@ -71,10 +71,11 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     expect(themeOpt).toContain("--text-000");
     expect(themeOpt).not.toContain("accent-control");
     expect(themeOpt).not.toContain("--cairn-accent");
+    // 2026-12-03 业主第 5 条：权限选项卡也改成「中性实心底 + 主文字色」，四档统一。
     const ssOpt = block(".ss-opt.on {");
-    expect(ssOpt).toContain("accent-brand");        // 这枚现在 = 中性 gray-700
-    expect(ssOpt).not.toContain("accent-control"); // 控件蓝只留键盘焦点环
-    expect(ssOpt).not.toContain("--cairn-accent"); // 强调色不许出现在选中态
+    expect(ssOpt).toContain("--bg-300");
+    expect(ssOpt).toContain("--text-000");
+    expect(ssOpt).not.toContain("accent-control");
     const chipRule = block(".chip.on {");
     expect(chipRule).toContain("accent-control");
     expect(chipRule).not.toContain("accent-brand");
