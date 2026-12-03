@@ -6,18 +6,27 @@ export interface PageFilterItem {
   label: string;
 }
 
+/** 主窗口的目的地顺序（左栏「能力」分组的渲染顺序也取这份）。 */
 export const APP_DESTINATIONS: readonly AppDestination[] = [
   "chat",
   "plugins",
+  "skills",
+  "worktrees",
   "memory",
   "automation",
+  "evolve",
+  "usage",
 ];
 
 export const APP_DESTINATION_LABEL: Record<AppDestination, string> = {
   chat: "对话",
   plugins: "插件",
+  skills: "技能",
+  worktrees: "工作树",
   memory: "记忆",
   automation: "自动化",
+  evolve: "进化",
+  usage: "用量",
 };
 
 type NavigationLabelKey = {
@@ -29,6 +38,10 @@ const DESTINATION_LABEL_KEYS = {
   plugins: "plugins",
   memory: "memory",
   automation: "automation",
+  skills: "skills",
+  worktrees: "worktrees",
+  evolve: "evolve",
+  usage: "usage",
 } as const satisfies Record<AppDestination, NavigationLabelKey>;
 
 const PAGE_FILTER_LABEL_KEYS: Record<PageId, Readonly<Record<string, NavigationLabelKey>>> = {
@@ -40,6 +53,8 @@ const PAGE_FILTER_LABEL_KEYS: Record<PageId, Readonly<Record<string, NavigationL
   skills: {},
   memory: { all: "filterAll", project: "filterProject", global: "filterGlobal" },
   worktrees: {},
+  evolve: {},
+  usage: {},
 };
 
 export function destinationLabel(destination: AppDestination, strings: StringCatalog): string {
@@ -64,8 +79,8 @@ export const PAGE_CONTEXT_ITEMS = {
     { id: "favorites", label: "精选" },
     { id: "skills", label: "技能" },
     { id: "commands", label: "命令" },
-    { id: "agents", label: "智能体" },
-    { id: "hooks", label: "钩子" },
+    { id: "agents", label: "子 Agent" },
+    { id: "hooks", label: "Hooks" },
     { id: "mcp", label: "MCP" },
     { id: "lsp", label: "LSP" },
   ],
@@ -81,14 +96,18 @@ export const PAGE_CONTEXT_ITEMS = {
     { id: "global", label: "全局层" },
   ],
   worktrees: [],
+  evolve: [],
+  usage: [],
 } as const satisfies Record<PageId, readonly PageFilterItem[]>;
 
 export function pageForDestination(destination: AppDestination): PageId | null {
   return destination === "chat" ? null : destination;
 }
 
+/** 设置分区 → 主窗口目的地。技能 / 工作树 / 进化 / 用量不在设置页里，入口一律在主窗口。 */
 export function destinationForSection(section: SectionId): AppDestination | null {
   return section === "plugins" || section === "memory" || section === "automation"
+    || section === "skills" || section === "worktrees" || section === "evolve" || section === "usage"
     ? section
     : null;
 }

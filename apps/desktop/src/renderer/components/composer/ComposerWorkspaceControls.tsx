@@ -45,6 +45,8 @@ export function ComposerWorktreeControl(props: {
 }): React.JSX.Element {
   const STR = useStrings();
   return (
+    // 隔离态是**已选中**的状态（2026-12-02 业主第 8 条：要显示选中状态）。
+    // aria-pressed 让读屏也知道它是「开着的选项」，不只是个普通按钮。
     <span data-composer-control="worktree">
       {props.isolated ? (
         <div style={{ position: "relative" }} ref={props.wrapRef}>
@@ -54,6 +56,8 @@ export function ComposerWorktreeControl(props: {
             aria-label={STR.composer.worktreeAria}
             aria-haspopup="menu"
             aria-expanded={props.open}
+            aria-pressed={true}
+            data-active="true"
             disabled={props.disabled}
             onClick={props.onToggle}
           ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktreeIsolated}</span></button>
@@ -73,6 +77,8 @@ export function ComposerWorktreeControl(props: {
           className="attach-btn labeled"
           title={STR.composer.worktreeCreate}
           aria-label={STR.composer.worktreeAria}
+          aria-pressed={false}
+          data-active="false"
           disabled={props.disabled}
           onClick={() => { props.onAction?.("create"); }}
         ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktree}</span></button>

@@ -11,14 +11,16 @@ export function Switch(props: {
   /** 忙的时候禁用，并在 title 里说明原因（禁用不许没有解释）。 */
   busy?: boolean;
   disabled?: boolean;
-  /** 归一化开关旁边那行状态字（缺省「已开启 / 已关闭」）。 */
+  /** 开关旁边的状态字。缺省「开 / 关」（2026-12-02 业主第 2 条：状态文字统一）。
+   *  改默认值而不是改每个调用点：调用点写的是**业务词**（如「跟随系统」），
+   *  而「开/关」是控件自己的语言，属于控件职责。 */
   onText?: string;
   offText?: string;
   /** 额外的行尾内容（例如「需重启」之类的注记）。 */
   trailing?: ReactNode;
 }): React.JSX.Element {
   const off = props.disabled === true || props.busy === true;
-  const stateText = props.checked ? (props.onText ?? "已开启") : (props.offText ?? "已关闭");
+  const stateText = props.checked ? (props.onText ?? "开") : (props.offText ?? "关");
   return (
     <span className="sw-wrap">
       <button

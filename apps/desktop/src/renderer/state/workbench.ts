@@ -38,6 +38,7 @@ import { findSessionByRef } from "../sessions-view";
 import type { SlashSkill } from "../slash";
 import { turnSummaries } from "../stream-model";
 import { STR } from "../strings";
+import { sessionTitleOf } from "../sessions-view";
 import { buildSuggestContext } from "../suggest";
 import { type ThemePref } from "../theme";
 import { toast } from "../toast";
@@ -783,7 +784,7 @@ export function useWorkbenchModel() {
   // ---- v2.17 运行中可沟通：按会话发送队列 ----
   // 队列语义全在 send-queue.ts（本文件只存表与接线）；表是 Map<sessionId, 队列>，
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
-  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
+  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
   const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, force });
@@ -850,7 +851,10 @@ export function useWorkbenchModel() {
     [streamRows],
   );
   // 会话条标题（§2.2 会话名 13px）：取会话真实标题；索引未到时退 id（不编名字）。
-  const sessionTitle = activeId === null ? "" : (findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId);
+  // 顶栏标题（2026-12-03 任务 B）：占位名（`会话 <时间戳> #N`）显示成「新任务」——
+  // 与侧栏、命令面板同一处判据（sessions-view.sessionTitleOf），不在这里另写一份正则。
+  const activeSessionRecord = activeId === null ? null : findSessionByRef(sessions, activeId, activeWorkspace ?? undefined);
+  const sessionTitle = activeId === null ? "" : sessionTitleOf(activeSessionRecord ?? { id: activeId }, STR.sidebar.untitled);
   const { cycleView, toggleFoldRound, foldAllTurns, unfoldAllTurns, jumpToRound, jumpToEvent } = useConversationNavigation({ viewRef, hasThinking, setViewMode, setViewToast, viewToastTimer, foldedBySession, activeId, activeWorkspace, setFoldedRounds, outlineTurns, setFlashRound, streamEl, flashRound, events, activeIdRef, activeWorkspaceRef, stick, setOutlineOpen, setOutlineCurrent, outlineOpen, streamRows, foldedRounds });
 
     // 切会话 ⇒ **取消改名**（2026-10-20 独立评审追出，MEDIUM 的第二道保险）：

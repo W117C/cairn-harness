@@ -1,5 +1,10 @@
+// 列表页壳（兼容层）：2026-12-02 起几何与层级全部交给 ui/PageShell（列表页 960）。
+// 保留 PageFrame 这个名字因为十来个面板已经在用；它现在只做「搜索 / 筛选 / 刷新 → PageShell.tools」的映射，
+// 不再自己声明 max-width 或标题字号。
 import { RotateCw, Search } from "lucide-react";
 import type { PageFilterItem } from "../navigation";
+import { useStrings } from "../state/locale";
+import { PageShell } from "./ui";
 
 export interface PageFrameProps {
   title: string;
@@ -22,71 +27,58 @@ export interface PageFrameProps {
 }
 
 export function PageFrame(props: PageFrameProps): React.JSX.Element {
+  const STR = useStrings();
   const filters = props.filters ?? [];
   const selectedFilter = props.activeFilter ?? filters[0]?.id ?? "";
-
+  const hasTools = props.search !== undefined || props.actions !== undefined || (filters.length > 0 && props.onFilter !== undefined);
   return (
-    <section className="page-frame">
-      <header className="page-frame-head">
-        <div className="page-frame-heading">
-          <h1 className="page-frame-title">
-            {props.title}
-            {props.titleAccent !== undefined && <span className="page-frame-title-accent"> {props.titleAccent}</span>}
-          </h1>
-          {props.subtitle !== undefined && <p className="page-frame-subtitle">{props.subtitle}</p>}
-        </div>
-        <div className="page-frame-actions">
-          {props.actions}
-          {props.search !== undefined && (
-            <label className="page-frame-search">
-              <Search size={14} aria-hidden="true" />
-              <input
-                value={props.search.value}
-                placeholder={props.search.label}
-                aria-label={props.search.label}
-                onChange={(event) => { props.search?.onChange(event.target.value); }}
-              />
-            </label>
-          )}
-          {filters.length > 0 && props.onFilter !== undefined && props.inlineFilter !== true && (
-            <div className="page-frame-filter-chips" role="group" aria-label="筛选">
-              {filters.map((filter) => (
-                <button
-                  type="button"
-                  key={filter.id}
-                  className={"page-frame-chip" + (selectedFilter === filter.id ? " on" : "")}
-                  aria-pressed={selectedFilter === filter.id}
-                  onClick={() => { props.onFilter?.(filter.id); }}
-                >{filter.label}</button>
-              ))}
-            </div>
-          )}
-          {filters.length > 0 && props.onFilter !== undefined && (
-            <select
-              className={"page-frame-filter" + (props.inlineFilter === true ? " page-frame-filter-inline" : "")}
-              aria-label="筛选"
-              value={selectedFilter}
-              onChange={(event) => { props.onFilter?.(event.target.value); }}
-            >
-              {filters.map((filter) => (
-                <option key={filter.id} value={filter.id}>{filter.label}</option>
-              ))}
-            </select>
-          )}
-          {props.onRefresh !== undefined && (
-            <button
-              type="button"
-              className="iconbtn"
-              aria-label="刷新"
-              title="刷新"
-              onClick={props.onRefresh}
-            >
-              <RotateCw size={15} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </header>
-      <div className="page-frame-content">{props.children}</div>
-    </section>
+    <PageShell
+      title={props.titleAccent === undefined ? props.title : <>{props.title}<span className="ui-page-title-accent"> {props.titleAccent}</span></>}
+      {...(props.subtitle === undefined ? {} : { description: props.subtitle })}
+      width="list"
+      {...(props.onRefresh === undefined ? {} : {
+        actions: (
+          <button type="button" className="ui-btn" onClick={props.onRefresh} aria-label={STR.common.retry} title={STR.common.retry}>
+            <RotateCw size={14} aria-hidden="true" />
+          </button>
+        ),
+      })}
+      {...(hasTools ? {
+        tools: (
+          <>
+            {props.actions}
+            {props.search !== undefined && (
+              <label className="ui-search">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  value={props.search.value}
+                  placeholder={props.search.label}
+                  aria-label={props.search.label}
+                  onChange={(event) => { props.search?.onChange(event.target.value); }}
+                />
+              </label>
+            )}
+            {filters.length > 0 && props.onFilter !== undefined && (
+              <div className="ui-chips" role="group" aria-label={STR.navigation.filter}>
+                {filters.map((filter) => (
+                  <button
+                    type="button"
+                    key={filter.id}
+                    className="ui-chip"
+                    aria-pressed={selectedFilter === filter.id}
+                    data-on={selectedFilter === filter.id ? "true" : undefined}
+                    onClick={() => { props.onFilter?.(filter.id); }}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ),
+      } : {})}
+    >
+      {props.children}
+    </PageShell>
   );
 }

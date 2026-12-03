@@ -3,6 +3,7 @@ import { AlertCircle, ArrowDown, BarChart3, ChevronDown, ClipboardCopy, RefreshC
 import type { UsageLedgerPayload } from "../../../../../../src/main/ipc-protocol";
 import { sumUsageMetrics, usageCsv, usagePeriod, usageTokenLabel, type UsageDay, type UsageMetrics } from "./usage-dashboard-data";
 import { STR } from "../../strings";
+import { ErrorBanner, PageShell } from "../ui";
 import "./usage-dashboard.css";
 
 export { usagePeriod, usageTokenLabel } from "./usage-dashboard-data";
@@ -99,8 +100,9 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
   const inputPercent = periodTokens > 0 && period ? period.totals.inputTokens / periodTokens * 100 : 0;
   const hasWarnings = data.skipped > 0 || data.badLines > 0 || (analytics?.sessionsWithoutUsage ?? 0) > 0 || (undated?.usageCount ?? 0) > 0 || unknownModel > 0 || missingTokens > 0;
   const lowSample = period === null || period.totals.usageCount < 2;
-  return <div className="ss-page usage-dashboard">
-    <header className="ud-header"><div><h1 className="ss-title">{STR.usage.title}</h1></div>
+  return <PageShell title={STR.usage.title} width="list">
+    <div className="usage-dashboard">
+    <header className="ud-header"><div />
       <div className="ud-header-actions">
         <button type="button" className="ud-refresh" disabled={period === null} onClick={() => { if (period === null) return; void navigator.clipboard.writeText(usageCsv(period)).then(() => { setCopyMsg(STR.usage.csvCopied); setTimeout(() => { setCopyMsg(null); }, 1800); }).catch(() => { setCopyMsg(STR.usage.csvCopyFailed); }); }} aria-label={STR.usage.copyCsvAria}><ClipboardCopy size={14} aria-hidden="true" />{copyMsg ?? STR.usage.copyCsv}</button>
         <button type="button" className="ud-refresh" disabled={refreshing} onClick={onRefresh} aria-label={error ? STR.usage.retryAria : STR.usage.refreshAria}><RefreshCw size={14} aria-hidden="true" />{refreshing ? STR.usage.counting : error ? STR.usage.retry : STR.usage.refresh}</button>
@@ -139,7 +141,8 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
       </section>
     </>}
     <footer className="ud-footer">{STR.usage.footerNote}{analytics && <span>{STR.usage.updatedAt + new Date(analytics.generatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</span>}</footer>
-  </div>;
+    </div>
+  </PageShell>;
 }
 
 /** 设置页独立加载；刷新保留上次读数，卸载后的迟到响应不会回写。 */
@@ -166,5 +169,15 @@ export function UsageSection(): React.JSX.Element {
   }, []);
   useEffect(() => { void load(); return () => { generation.current += 1; }; }, [load]);
   if (data) return <UsageDashboard data={data} refreshing={refreshing} error={error} onRefresh={() => { void load(); }} />;
-  return <div className="ss-page usage-dashboard"><h1 className="ss-title">{STR.usage.title}</h1>{error ? <div className="ud-initial-error" role="alert"><AlertCircle size={24} aria-hidden="true" /><h2>{STR.usage.loadFailedTitle}</h2><p>{error}</p><button type="button" className="ud-refresh" onClick={() => { void load(); }}>{STR.usage.retry}</button></div> : <div className="ud-loading" role="status" aria-label={STR.usage.countingAria}><p>{STR.usage.loadingSessions}</p><div /><div /><div /></div>}</div>;
+  return (
+    <PageShell title={STR.usage.title} width="list">
+      {error ? (
+        <ErrorBanner summary={STR.usage.loadFailedTitle} detail={error} onRetry={() => { void load(); }} />
+      ) : (
+        <div className="ud-loading" role="status" aria-label={STR.usage.countingAria}>
+          <p>{STR.usage.loadingSessions}</p><div /><div /><div />
+        </div>
+      )}
+    </PageShell>
+  );
 }

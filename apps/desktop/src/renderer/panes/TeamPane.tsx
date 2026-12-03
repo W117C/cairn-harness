@@ -137,7 +137,9 @@ export function TeamPane(props: {
   return (
     <div className="team-pane" data-team-pane="true">
       <div className="team-pane-head">
-        <span className="team-pane-title">{STR.team.title}</span>
+        {/* 标题用 h2（2026-12-03 业主第 1 条）：团队页此前只有一枚 14px 的 span，
+        读起来像列表表头，不像「这是一个页面」。语义上它本来就该是标题。 */}
+        <h2 className="team-pane-title">{STR.team.title}</h2>
         <span className="team-pane-count">{roster === null ? STR.team.loading : String(members.length)}</span>
         {/* 打开即拉一次，之后无轮询（OrchestrationPane 有 2s 轮询）——去设置改档回来看到的是旧名单。
             手动刷新兜底；成员行/秩序在派活与建群后也会就地重拉。 */}

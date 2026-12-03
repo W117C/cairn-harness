@@ -56,7 +56,10 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
   it("页头不再写字面量，且六个分区都走 sectionLabel", () => {
     // 字面量页头全应用不许再有（拆到 settings/*.tsx 的页也算回退；第 1304 页分类迁移）。
     expect(readAppSurface()).not.toContain('SettingsPage title="');
-    for (const id of ["general", "provider", "permissions", "shortcuts", "advanced", "about"]) {
+    // 2026-12-03：通用页的壳归 GeneralSection（它要在同一页里切出「壁纸」二级页，
+    // 外面再包一层一级页壳会长出两个标题）⇒ 通用不再由 panel 包，其余分区不变。
+    expect(panel).not.toContain('<SettingsPage title={sectionLabel("general")}>');
+    for (const id of ["provider", "permissions", "shortcuts", "advanced", "about"]) {
       expect(panel).toContain(`<SettingsPage title={sectionLabel("${id}")}>`);
     }
   });

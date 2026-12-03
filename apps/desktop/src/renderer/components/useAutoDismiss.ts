@@ -14,21 +14,22 @@ export interface AutoDismissHandlers {
 }
 
 /** @param key 内容键：变了 = 换了一条新消息，倒计时从头走；同内容新 props 对象不重置。
- *  @param ms 整段停留时长。 */
-export function useAutoDismiss(key: string, onDismiss: () => void, ms: number): { paused: boolean; containerProps: AutoDismissHandlers } {
+ *  @param ms 整段停留时长；`null` = 不自动消失（配置类提示：它等的是用户去做一件事，
+ *            到点自己走掉等于把「下一步」抽走。关闭钮仍在，用户想关就关）。 */
+export function useAutoDismiss(key: string, onDismiss: () => void, ms: number | null): { paused: boolean; containerProps: AutoDismissHandlers } {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
-  const remaining = useRef(ms);
+  const remaining = useRef(ms ?? 0);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
 
   useEffect(() => {
-    remaining.current = ms;
+    remaining.current = ms ?? 0;
   }, [key, ms]);
 
   useEffect(() => {
-    if (paused) return;
+    if (paused || ms === null) return;
     const startedAt = Date.now();
     const timer = setTimeout(() => dismiss.current(), remaining.current);
     return () => {

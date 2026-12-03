@@ -492,7 +492,10 @@ export const apply_patch: Tool = {
     let output = summary;
     for (const p of prepared) {
       const diag = await collectDiagnostics(ctx.workspace, p.abs);
-      if (diag !== "") output = await appendImpact(ctx, p.rel, output + diag);
+      // 无条件走 appendImpact（来源：antigravity worktree optimize_kernel_core 脏 diff）：
+      // appendImpact 的决策只认 ctx.impact/rel，与 base 里有没有诊断文本无关——原
+      // `diag !== ""` 门把影响面钩子错误地绑在诊断存在上，无诊断但有影响面的文件会静默跳过。
+      output = await appendImpact(ctx, p.rel, output + diag);
     }
     return {
       ok: true,

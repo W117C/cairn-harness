@@ -1,6 +1,6 @@
 export const paneStrings = {
   filePane: {
-    noResponse: "通道无应答",
+    noResponse: "没有响应",
     loading: "读取中…",
     retry: "重试",
     truncated: "目录过大，已截断：只显示前 {count} 项",
@@ -15,7 +15,7 @@ export const paneStrings = {
   terminalPane: {
     sessionAria: "终端会话",
     protocolMismatch: "桌面协议版本不一致，请关闭并重新打开应用",
-    noResponse: "通道无应答（主进程未返回终端）",
+    noResponse: "没有响应（主进程未返回终端）",
     resizeFailed: "终端尺寸未能同步，请重新启动终端",
     resizeError: "终端尺寸同步失败：{reason}",
     copyFailed: "复制失败：{reason}",
@@ -106,7 +106,7 @@ export const paneStrings = {
     collapseRound: "收起这一轮的改动",
     expandRound: "展开这一轮的改动",
     snapshot: "快照",
-    snapshotTitle: "覆盖前快照已保留（.agent/snapshots）",
+    snapshotTitle: "覆盖前快照已保留",
     unverified: "未验证：{files}",
     chooseFile: "左边选一个文件，这里看它改了什么。",
     reading: "正在读快照与当前文件…",

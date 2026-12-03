@@ -304,7 +304,8 @@ describe("命令面板 · 技能组", () => {
 
   it("无技能不摆空组（与 P3 同一纪律）", () => {
     const html = renderToStaticMarkup(<Command><PaletteContent {...base} /></Command>);
-    expect(html).not.toContain(">技能<");
+    // 「技能」作为页面目的地会出现一次；技能条目组为空时不许再摆第二个同名分组。
+    expect((html.match(/>技能</g) ?? []).length).toBe(1);
   });
 
   it("接线：App 传 skills/onUseSkill；选中只填入不发送；描述可搜", () => {

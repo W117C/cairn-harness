@@ -1,14 +1,14 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T05:36:57.222Z",
+  "generatedAt": "2026-12-02T12:23:48.164Z",
   "coverage": "working-tree",
-  "base": "7568d71c8817f286dd261022dd861de7638aea5a",
+  "base": "8184f19f05403b951d7f92177e47eb5782138404",
   "branch": "tool",
-  "head": "7568d71c8817f286dd261022dd861de7638aea5a",
-  "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+  "head": "8184f19f05403b951d7f92177e47eb5782138404",
+  "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
   "buildFresh": true,
-  "srcMtime": "2026-12-02T04:53:26.990Z",
-  "distMtime": "2026-12-02T04:53:27.994Z",
+  "srcMtime": "2026-12-02T12:21:32.561Z",
+  "distMtime": "2026-12-02T12:21:42.318Z",
   "captureMatrix": {
     "comparableSize": "1005x732",
     "responsiveSizes": [
@@ -201,7 +201,7 @@
         {
           "quick": null,
           "label": "Worktree",
-          "pressed": null,
+          "pressed": "false",
           "box": {
             "x": 0,
             "y": 0,
@@ -746,7 +746,7 @@
       "passed": 0,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+      "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
       "buildFresh": true
     },
     {
@@ -758,7 +758,7 @@
       "passed": 6,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+      "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
       "buildFresh": true
     },
     {
@@ -770,7 +770,7 @@
       "passed": 5,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+      "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
       "buildFresh": true
     },
     {
@@ -782,7 +782,7 @@
       "passed": 6,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+      "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
       "buildFresh": true
     }
   ],

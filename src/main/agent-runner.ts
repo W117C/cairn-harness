@@ -104,6 +104,7 @@ export {
 };
 import { isImageRunAttachment, validateRunAttachments, type ValidatedRunAttachment } from "./run-attachments";
 import {
+  ProviderKeyMissingError,
   providerKindFromEnv,
   preferCheapSelection,
   resolveMainModel,
@@ -122,7 +123,7 @@ import {
 } from "../agent/memory/principal";
 import { runSessionEndDistill } from "../agent/memory/distill";
 import { AskGate } from "./ask-gate";
-import type { AskOutcomePayload, AskPayload, RunRequest } from "./ipc-protocol";
+import type { AskOutcomePayload, AskPayload, RunFailure, RunRequest } from "./ipc-protocol";
 import { checkSandbox, runInSandbox, type SandboxStatus } from "./sandbox";
 import { resolveRoutingFlags, type RoutingFlagOverrides } from "./routing-flags";
 import { PluginRuntime, trustFilePathOf, setCurrentPluginRuntime, currentPluginRuntime, expandPromptCommand, expandSkillInvocation, commandInvokeName, skillInvokeName } from "../agent/plugins";
@@ -2160,12 +2161,32 @@ export function resolveRunWorkspace(
   return fallback;
 }
 
+/** 把一次失败翻成**结构化**事实（2026-12-03）。
+ *
+ *  为什么要在抛出点带类型、而不是让渲染层拿 `error` 的前缀去猜：原文是散文（「provider=custom
+ *  未配置 API key……」），散文会改；改完一边的分支就静默失效，而判据还在两个进程里各写一遍。
+ *  这里只承认"认得的"错误：认不得就返回 undefined（渲染层按运行时失败渲染，不猜）。
+ *
+ *  `cause` 链要跟着走：自定义 provider 配置坏掉时外层会包一层 `new Error(..., { cause })`，
+ *  真正的原因在链尾。链长给个上限，不跟着一个自引用循环转。 */
+function runFailureOf(err: unknown): RunFailure | undefined {
+  let cursor: unknown = err;
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (cursor instanceof ProviderKeyMissingError) {
+      return { kind: "provider-key-missing", provider: cursor.provider, envName: cursor.envName };
+    }
+    if (typeof cursor !== "object" || cursor === null) return undefined;
+    cursor = (cursor as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
 /** IPC "agent:run" 的处理函数 —— main 暴露的同一入口，ipc:check 直调（不经 UI）。
- *  M4a：定时触发同走本入口（headless、unattended 覆盖 + signal 透传），真实代码路径零分叉。 */
+*  M4a：定时触发同走本入口（headless、unattended 覆盖 + signal 透传），真实代码路径零分叉。 */
 export async function handleAgentRun(
   req: RunRequest,
   over: RunOverrides = {},
-): Promise<{ ok: boolean; error?: string; attachmentCount?: number; notStarted?: boolean }> {
+): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean }> {
   try {
     const validated = validateRunRequestEnvelope(req, { deferModelLookup: true });
     if (!validated.ok) return { ok: false, error: validated.error };
@@ -2182,7 +2203,7 @@ export async function handleAgentRun(
           const provider = customProviderById(model.providerId);
           if (!provider || (!isFreeformModelId(model.spec.id) &&
               !provider.specs.some((spec) => spec.id === model.spec.id && spec.model === model.spec.model))) {
-            throw new Error(`当前工作区未登记自定义模型: ${model.spec.id}`);
+            throw new Error(`当前项目未添加自定义模型: ${model.spec.id}`);
           }
         }
         return await runValidatedRequest(validated.value, over, workspace, model);
@@ -2194,7 +2215,8 @@ export async function handleAgentRun(
       }
     });
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    const failure = runFailureOf(err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err), ...(failure !== undefined ? { failure } : {}) };
   }
 }
 
@@ -2203,7 +2225,7 @@ async function runValidatedRequest(
   over: RunOverrides,
   workspace: string,
   modelSelection: MainModelSelection,
-): Promise<{ ok: boolean; error?: string; attachmentCount?: number; notStarted?: boolean }> {
+): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean }> {
   let runLock: SessionRunLock | null = null;
   try {
     const sessionId = over.sessionId ?? req.sessionId;
@@ -2384,7 +2406,8 @@ async function runValidatedRequest(
     }
     return { ok: false, error: capReason };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    const failure = runFailureOf(err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err), ...(failure !== undefined ? { failure } : {}) };
   } finally {
     if (runLock !== null) await runLock.release();
   }

@@ -11,14 +11,17 @@ const app = readAppSurface();
 describe("设置读面失败不再折成默认值（第 1087 页）", () => {
   it("providerKeyStatus 读取走 readOrError + 密钥状态读取失败文案", () => {
     expect(app).toContain("readOrError(() => window.agent.providerKeyStatus())");
-    expect(app).toContain("STR.settingsPanel.keyStatusReadFailedPrefix + r.error");
+    // 2026-12-02：结构化错误（同 providerInfo 那条）。密钥状态属于供应商面，scope: "provider"。
+    expect(app).toContain("fail(STR.settingsPanel.keyStatusReadFailedPrefix.replace(");
     // 旧静默形不许回来（then 直接 setStatus + catch 吞）
     expect(app).not.toContain("providerKeyStatus().then((s) => setStatus");
   });
 
   it("NetworkSection 的 getSettings 读取走 readOrError + 联网免批读取失败文案", () => {
     expect(app).toContain("readOrError(() => window.agent.getSettings())");
-    expect(app).toContain("STR.network.webAutoLoadFailedPrefix + r.error");
+    // 2026-12-02 业主第 1 条：结构化错误（summary / detail 分层），
+    // 原文进 detail，不再拼成一整串。
+    expect(app).toContain("summary: STR.network.webAutoLoadFailedPrefix.replace(");
     expect(app).not.toContain("getSettings().then((s) => { if (alive.current) setWebAuto");
   });
 
@@ -31,7 +34,11 @@ describe("设置读面失败不再折成默认值（第 1087 页）", () => {
   // 界面看起来像「一个供应商都没有」；改走 readOrError + 供应商列表读取失败文案。
   it("getProviderInfo 读取失败走 readOrError + 供应商列表读取失败文案", () => {
     expect(app).toContain("readOrError(() => window.agent.getProviderInfo())");
-    expect(app).toContain("STR.settingsPanel.providerInfoReadFailedPrefix + r.error");
+    // 2026-12-02 业主第 1 条：错误从「前缀 + r.error 拼成一个字符串」改成结构化（人话 / 原文分层）。
+    // 判据跟着改：仍然必须走 readOrError（不静默），但原文要进 `fail(...)` 的 detail 位，
+    // 且这个错误只能出现在模型页（scope: "provider"）。
+    expect(app).toContain("fail(STR.settingsPanel.providerInfoReadFailedPrefix.replace(");
+    expect(app).toContain('{ scope: "provider"');
     expect(app).not.toContain("window.agent.getProviderInfo().then(setPvInfo).catch(() => setPvInfo(null))");
   });
 
@@ -47,9 +54,12 @@ describe("设置读面失败不再折成默认值（第 1087 页）", () => {
   // 置 null、把 cap 置 null；ProviderSection 的搜索行遇到 cap=null 会永远显示「正在读取配置…」。
   it("getState / capabilities 读取失败走 readOrError + 错误文案", () => {
     expect(app).toContain("readOrError(() => window.agent.getState())");
-    expect(app).toContain("STR.settingsPanel.stateReadFailedPrefix + r.error");
+    // 同上（2026-12-02）：结构化错误。getState 失败影响全局，所以**不设 scope**；
+    // capabilities 只影响能力页，带 scope: "capability"。
+    expect(app).toContain("fail(STR.settingsPanel.stateReadFailedPrefix.replace(");
     expect(app).toContain("readOrError(() => window.agent.capabilities())");
-    expect(app).toContain("STR.settingsPanel.capabilitiesReadFailedPrefix + r.error");
+    expect(app).toContain("fail(STR.settingsPanel.capabilitiesReadFailedPrefix.replace(");
+    expect(app).toContain('{ scope: "capability"');
     expect(app).not.toContain("capabilities().then(setCap).catch(() => setCap(null))");
     expect(app).toContain("capError={capError}");
     expect(app).toContain("STR.provider.capReadFailedPrefix + props.capError");

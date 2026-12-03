@@ -21,23 +21,23 @@ export const STR = {
   sessionHeader: sessionHeaderStrings,
   surfaceMode: {
     label: "会话模式",
-    claude: "Claude",
-    code: "Code",
-    claudeDescription: "使用只读工具对话",
-    codeDescription: "完整工作区与开发者工具",
+    claude: "对话",
+    code: "工作区",
+    claudeDescription: "只读：能查能看，不改文件、不跑命令",
+    codeDescription: "可改：能写文件、跑命令、用开发者工具",
     hideSidebar: "隐藏侧栏",
     saveFailed: "会话表面模式保存失败：{reason}",
   },
   home: {
     title: "新任务",
-    recentEnvironments: "最近环境",
+    recentEnvironments: "最近项目",
     nextSteps: "下一步",
-    chooseEnvironment: "选择环境",
+    chooseEnvironment: "选择项目",
     localEnvironment: "本地",
     autoEnabled: "自动模式已开启",
     enableAuto: "开启自动模式",
     projectsAria: "项目",
-    environmentAria: "选择项目环境",
+    environmentAria: "选择项目",
     addProjectAria: "添加项目",
     autoModeAria: "自动模式",
     /** 首页问候语（2026-12-01 规范：固定一句，不是时段轮换）。 */
@@ -92,19 +92,25 @@ export const STR = {
     pageWord: "页面",
     chat: "对话",
     plugins: "插件",
+    skills: "技能",
+    worktrees: "工作树",
     memory: "记忆",
     automation: "自动化",
+    evolve: "进化",
+    usage: "用量",
+    filter: "筛选",
     contextAria: "{label}上下文",
     emptyChat: "暂无对话",
     emptyPlugins: "暂无可筛选插件",
     emptyMemory: "暂无记忆层",
     emptyAutomation: "暂无任务状态",
+    emptyPage: "此页没有可筛选的内容",
     filterAllCapabilities: "全部能力",
     filterFavorites: "精选",
     filterSkills: "技能",
     filterCommands: "命令",
-    filterAgents: "智能体",
-    filterHooks: "钩子",
+    filterAgents: "子 Agent",
+    filterHooks: "Hooks",
     filterMcp: "MCP",
     filterLsp: "LSP",
     filterAll: "全部",
@@ -158,6 +164,7 @@ export const STR = {
     loading: "读取中…",
     unknownError: "未知原因",
     messageActions: "这条消息的操作",
+    techDetails: "技术详情",
     outputActions: "这条输出的操作",
   },
   // 工作状态面板（2026-11-04 业主截图右上角）：顶栏 pill（当前任务一行）+ 进程清单 + 运行读数。
@@ -179,6 +186,8 @@ export const STR = {
     details: "错误详情",
   },
   sidebar: {
+    /** 还没有名字的任务（id 是 `会话 <时间戳> #N` 的那种）：显示层统一叫「新任务」，见 sessions-view.sessionTitleOf。 */
+    untitled: "新任务",
     newTask: "新任务",
     newTaskTip: "新任务",
     search: "搜索会话",
@@ -202,14 +211,17 @@ export const STR = {
     updateAvailableTitle: "有新版本",
     updateMenuItem: "发现新版本",
     sessionMore: "会话操作",
-    draftLabel: "有未发送草稿",
-    isolatedLabel: "这条会话在隔离工作区里跑（改动先落在这里，合并才回主工作区）",
+    /** ✎ 的悬停说明（2026-12-03 任务 C）：不只说「有草稿」，要說清「草稿在哪、为什么还在」——
+     *  发送失败后这条标记是用户唯一能看出「我的话没丢」的东西。 */
+    draftLabel: "有未发送的草稿（内容还在输入框里，没发出去）",
+    isolatedLabel: "这条会话在工作树里跑（改动先落在这里，合并才回主目录）",
     sessionMoreTip: "会话操作：{title}",
     assignProjectFailed: "归到项目失败：{reason}",
     sessionRunning: "运行中",
     sessionWaiting: "等待你的决定",
     sessionDone: "已完成",
-    sessionFailed: "失败",
+    /** 失败不再是红点（红点只给「需要你处理」）：改成中性破折号 + 这句说明。 */
+    sessionFailed: "上次没有跑完（失败已结束，不需要你处理）",
     pinned: "已置顶",
     bucketToday: "今天",
     bucketYesterday: "昨天",
@@ -217,14 +229,22 @@ export const STR = {
     bucketEarlier: "更早",
     archivedGroup: "已归档",
     archivedTip: "已归档的会话：点开可查看，会话菜单里可取消归档",
+    /** 分组默认只渲染最近 10 条（2026-12-03 业主第 3 条）：组末尾那一行的两个面。 */
+    showMore: "显示更多（{n}）",
+    showFewer: "收起",
     // ADR 0019 1:1（官方首屏真机对照 2026-11-19/20）：左栏单栏化后，全局导航改为
     // 会话列顶部的行族，与官方 New/Search/Routines/Customize 同形制。行名是左栏自己的
     // 面目（官方 Routines/Customize 对位），与页面 vocabulary（插件/自动化）分开各表。
     rowSearch: "搜索",
     /** 侧栏行族（2026-12-01 规范 §6：技能中心 / 工作树不在设置页导航，入口在主界面侧栏）。 */
     rowWorktrees: "工作树",
-    rowRoutines: "定时任务",
+    rowRoutines: "自动化",
     rowSkills: "技能",
+    rowEvolve: "进化",
+    rowUsage: "用量",
+    /** 主窗口页面标题（与侧栏行名分开：行名短，标题要说全）。 */
+    pageEvolve: "进化看板",
+    pageUsage: "用量看板",
     // 2026-12-02：能力分组标题 + 任务列表小标题
     railGroupCapabilities: "能力",
     tasksHeading: "任务",
@@ -268,9 +288,9 @@ export const STR = {
     unarchive: "取消归档",
     delete: "删除…",
     openInCli: "在 CLI 续跑（复制命令）",
-    wtIsolate: "在隔离工作区里跑",
+    wtIsolate: "在工作树里跑",
     wtMerge: "合并回主工作区…",
-    wtDiscard: "丢弃隔离工作区…",
+    wtDiscard: "丢弃工作树…",
   },
   addProject: {
     title: "添加项目",
@@ -416,9 +436,9 @@ export const STR = {
     deleteRunningNote: "该会话正在运行：确认后会先停止本轮，再删除。",
     delete: "删除",
     stopAndDelete: "停止并删除",
-    discardAria: "丢弃隔离工作区确认",
-    discardTitle: "丢弃「{name}」的隔离工作区？",
-    discardNote: "此操作无法撤销：这块隔离工作区会被删除，里面未提交的改动一并消失。",
+    discardAria: "丢弃工作树确认",
+    discardTitle: "丢弃「{name}」的工作树？",
+    discardNote: "此操作无法撤销：这棵工作树会被删除，里面未提交的改动一并消失。",
     discardMainNote: "主工作区不受影响——合并前它本来就没被动过。",
     discard: "丢弃",
   },
@@ -440,6 +460,28 @@ export const STR = {
   errors: {
     settingsLoadFailedPrefix: "设置读取失败：",
     diagnoseFailed: "没能检查这个文件夹：{message}",
+    /** 一轮 run 失败但没有任何结构化信息时的兜底正文（不再把主进程原串当正文）。 */
+    runFailed: "这一轮没有跑完",
+  },
+  /** 配置类失败（2026-12-03 任务 D）：缺模型密钥 / 选择解不开。
+   *  · 标题一句人话，说明一行说清「消息没有发出」；技术原文（provider= 环境变量名、「通道」）
+   *    只许出现在错误条的「查看详情」里，所以它们不在这些串里；
+   *  · 两个按钮就是下一步：去配置 / 切换到演示（真的切，不是提示去哪里切）。 */
+  providerFailure: {
+    /** 取不到供应商名时的兜底（2026-12-03 业主第 2 条）：不许把 undefined / id 印进人话。 */
+    unknownProvider: "自定义供应商",
+    missingKeyTitle: "还没有配置模型密钥",
+    missingKeyBody: "当前供应商「{provider}」没有可用的密钥，消息没有发出。",
+    selectionBrokenTitle: "当前的模型选择打不开",
+    selectionBrokenBody: "{provider} 的模型选择现在解不开，消息没有发出",
+    actionOpenSettings: "去配置",
+    actionOpenSettingsTip: "打开设置里的「模型服务」，选一家或填一把密钥",
+    actionSwitchDemo: "切换到演示",
+    actionSwitchDemoTip: "改用演示通道：不拨真模型，不消耗密钥",
+    detailKeyMissing: "provider={provider}；密钥未配置（keyConfigured=false）",
+    /** 空屏/输入区上那句常驻提示复用上面两条人话（原 ProviderBanner 已合并进错误条）：
+     *  同一件事只写一份文案，不另开一组首页专用的句子。 */
+    switchDemoFailed: "切换到演示通道失败：{reason}",
   },
   drop: {
     hintAddProject: "松手把这个文件夹添加为项目",
@@ -528,7 +570,7 @@ export const STR = {
     unsupportedNote: "当前模型不支持思考强度",
     whySummary: "这家没提供思考能力",
     whyLink: "了解如何配置",
-    whyBody: "未声明 reasoningEfforts；在「设置 → 模型与 Provider → 自定义接口」里编辑这家、给该模型勾上它支持的思考档即可（也可以手写 .agent/providers.json 的 reasoningEfforts），声明后档位会自动出现。",
+    whyBody: "这家供应商没有声明思考档。在「设置 → 模型与 Provider → 自定义接口」里编辑它，勾上模型支持的思考档即可；声明后档位会自动出现。",
     sessionDotAria: "本会话已显式选择",
     visionTip: "支持识图（可发图片）",
     visionBadge: "图片",
@@ -613,6 +655,9 @@ export const STR = {
   errorStrip: {
     why: "为什么",
     next: "下一步",
+    /** 技术原文的折叠入口（环境变量名、provider 代号只许出现在展开后）。 */
+    viewDetail: "查看详情",
+    hideDetail: "收起详情",
   },
   // 预览失败（2026-11-02 真机订正）：阶段枚举（spec/prepare/start/ready）翻成人话。
   preview: {
@@ -699,12 +744,12 @@ export const STR = {
     impactAnalysis: "写入后提示跨文件波及",
     impactAnalysisDesc: "每次写入多一次扫描。",
     promptCache: "Prompt 缓存断点",
-    promptCacheDesc: "目前只有 Anthropic 通道吃这个开关。",
+    promptCacheDesc: "目前只有 Anthropic 供应商吃这个开关。",
     budgetTitle: "花费上限",
     maxBudgetUsd: "单会话成本上限（美元）",
     maxBudgetUsdDesc: "0 = 不设限。达到上限后本任务停止继续请求，需要开新任务才会重置。",
     budgetPrice: "每百万 token 单价（美元）",
-    budgetPriceDesc: "0 = 用不到上限（没有单价就算不出花费）。填你所用通道的实际单价。",
+    budgetPriceDesc: "0 = 用不到上限（没有单价就算不出花费）。填你所用供应商的实际单价。",
     privacyTitle: "隐私",
     telemetry: "匿名使用统计",
     verifyTitle: "验证与子代理",
@@ -719,7 +764,7 @@ export const STR = {
     scheduleCapDesc: "1-8；改小不影响正在跑的，只约束之后派发的。",
     lspTitle: "语言服务器",
     lspServers: "工作区语言服务器",
-    lspServersDesc: "读 .agent/lsp.json 的状态：配了几台、信任态。只读——不起进程、不改授权；「在跑」是当前进程的事实。",
+    lspServersDesc: "配了几台、信任态。只读——不起进程、不改授权；「在跑」是当前进程的事实。",
   },
   gate: gateStrings,
   design: {
@@ -800,7 +845,7 @@ export const STR = {
     envActive: "环境变量在位：",
     storedCount: "设置页已存 {n} 家：",
     noCredentials: "环境变量与设置页都没有可用凭据",
-    keysHint: "到「模型与 Provider」保存一把密钥；或用 demo 通道零凭据看流程",
+    keysHint: "到「模型与 Provider」保存一把密钥；或使用演示供应商，无需凭据。",
     verdictPass: "总档：{verdict}（{n} 项全过）",
     verdictFailing: "总档：{verdict}（{n} 项要处理）",
     reportTitle: "Cairn 诊断报告",
@@ -890,11 +935,23 @@ export const STR = {
     testFailedPrefix: "测试失败：",
     title: "联网搜索",
     loading: "正在读取搜索设置…",
-    reload: "重新加载",
+    // 「重新加载」已并入通用错误条的「重试」（settingsPanel.errRetry）——
+    // 同一页两个按钮做同一件事会让人猜哪个才是对的。2026-12-02 删除本键。
     currentProject: "当前项目",
+    // 联网搜索的配置是**按项目**存的（.agent/ 下，密钥也按项目分）。没打开项目时读不到
+    // 不是故障，是「还没轮到这一步」。2026-12-02：以前它和「配置读坏了」长得一样，
+    // 用户看不出该做什么。这两件事要分开说。
+    // 判据串（**不是给用户看的文案**）：主进程 WindowWorkspaceContext.require() 在未选工作区时
+    // 抛这条 message，IPC 只透传 message（自定义属性会被丢掉，实测 keys:[]），
+    // 所以渲染层只能按文本认。它必须和 src/main/window-workspace-context.ts:35 逐字一致。
+    workspaceMissingMark: "工作区未知",
+    needsProjectTitle: "联网搜索是按项目设置的",
+    needsProjectTitleEvolve: "进化是按项目统计的",
+    needsProjectBodyEvolve: "先在当前窗口打开一个项目，这一页才有可看的数据。经验、实验与候选都记在该项目的 .agent 目录下，不同项目互不影响。",
+    needsProjectBody: "先在当前窗口打开一个项目，这一页才有可配置的对象。搜索服务地址和 API Key 会保存在该项目的 .agent 目录下，不同项目互不影响。",
     enableLabel: "启用联网搜索",
-    on: "开启",
-    off: "关闭",
+    // on / off 已删除（2026-12-02）：本页两处布尔值都改走 Switch 控件，
+    // 「开 / 关」由控件自己渲染（业主第 2 条：状态文字统一）。留在这里就是死键。
     webAutoApprove: "联网免批",
     webAutoLoadFailedPrefix: "联网免批状态读取失败：",
     providerLabel: "服务商",
@@ -913,7 +970,8 @@ export const STR = {
     secureStorageUnavailable: "当前系统安全存储不可用，暂时无法保存新的密钥。",
     advancedOptions: "高级连接选项",
     allowLocalLabel: "允许本机或局域网服务",
-    allowLocalAria: "允许本机或局域网搜索服务",
+    // allowLocalAria 已删除（2026-12-02）：Switch 的 label 同时喂 aria-label 和 title，
+    // 再单独留一个无障碍串就是同一事实的第二份真相。
     allow: "允许",
     test: "测试连接",
     testing: "测试中…",
@@ -945,6 +1003,11 @@ export const STR = {
     keyDeleteFailedPrefix: "key 删除失败：",
     keyStatusReadFailedPrefix: "密钥状态读取失败：",
     providerInfoReadFailedPrefix: "供应商列表读取失败：",
+    // 顶部横幅：人话摘要 + 可展开的技术原文（2026-12-02 业主第 1 条）
+    errRetry: "重试",
+    // 「custom 未声明」自解释文案：说清是什么、该做什么，不只报错。
+    providerUndeclared: "当前选择的供应商「{p}」未声明，请选择一个可用的供应商或补充声明",
+    providerUndeclaredScope: "自定义供应商需先在「自定义接口」里声明，才会出现在上面。",
     stateReadFailedPrefix: "设置状态读取失败：",
     capabilitiesReadFailedPrefix: "能力状态读取失败：",
     liveRefreshFailedPrefix: "设置已保存，但界面状态刷新失败：",
@@ -1007,24 +1070,24 @@ export const STR = {
     saveNote: "保存后，Cairn 会在下一次运行的匹配事件中执行这些处理器。",
     cancel: "取消",
     saving: "正在保存…",
-    saveHook: "保存钩子",
-    editHook: "编辑钩子",
-    addHook: "添加钩子",
-    hookDetail: "钩子详情",
-    hookList: "钩子清单",
+    saveHook: "保存 Hooks",
+    editHook: "编辑 Hooks",
+    addHook: "添加 Hooks",
+    hookDetail: "Hooks 详情",
+    hookList: "Hooks 清单",
     event: "事件",
     extraCondition: "附加条件",
     unsupportedEvent: "Cairn 暂不支持此事件。编辑时可改为支持的事件。",
     delete: "删除",
     edit: "编辑",
-    deleteConfirmTitle: "删除「{label}」钩子？",
-    deleteConfirmNote: "本条钩子的 {n} 个处理器将一并移除，下一次运行生效。",
-    deleteHook: "删除钩子",
-    listAria: "生命周期钩子",
+    deleteConfirmTitle: "删除「{label}」Hooks？",
+    deleteConfirmNote: "本条 Hooks 的 {n} 个处理器将一并移除，下一次运行生效。",
+    deleteHook: "删除 Hooks",
+    listAria: "生命周期 Hooks",
     matchAll: "匹配全部",
     handlerCount: "{n} 个处理器",
     unsupported: "未支持",
-    emptyTitle: "还没有钩子",
+    emptyTitle: "还没有 Hooks",
     // 2026-11-17（批6 回补）：空态 desc 是「下一步指引」不是复述——第 1169 页判卷钉它在面里（空态仍给下一步）。
     emptyDesc: "选择一个生命周期事件，并配置该事件触发时执行的命令。",
   },

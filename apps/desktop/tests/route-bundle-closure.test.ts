@@ -114,9 +114,11 @@ describe("路由 JS 闭包：整页工作台不进弹出窗/主窗的静态依�
     expect(staticClosure(pluginSurface).has(appPage)).toBe(false);
   });
 
-  it("AppPage 仍可达：设置页静态引用它（动态 chunk，不是消失）", () => {
-    const closure = staticClosure(join(RENDERER, "components", "SettingsPanel.tsx"));
-    expect(closure.has(appPage)).toBe(true);
+  it("AppPage 仍可达：主窗口按需加载它（设置页不再连接页面目的地）", () => {
+    const settings = stripComments(readFileSync(join(RENDERER, "components", "SettingsPanel.tsx"), "utf8"));
+    expect(settings).not.toContain("AppPageBody");
+    const view = readFileSync(join(RENDERER, "panes", "WorkbenchView.tsx"), "utf8");
+    expect(view).toContain('import("../components/AppPage")');
     expect(rel(appPage)).toBe(join("src", "renderer", "components", "AppPage.tsx"));
   });
 });

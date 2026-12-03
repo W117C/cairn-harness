@@ -6,6 +6,11 @@ import { LocaleRuntime } from "./components/LocaleRuntime";
 import { ToastHost } from "./components/ToastHost";
 import "./tokens.css";
 import "./styles.css";
+// 壁纸层与玻璃表面（2026-12-03 业主 F 条）：本文件此前**没有任何 import**——
+// 组件侧写着 cw-* 类名，样式表却从没进过包里 ⇒ 滑杆退回浏览器默认蓝、轮换行挤成一条。
+// 「代码在、没接线」这一类断点与 Celery 的 include 名单同族：不报错，只是永远不生效。
+import "./wallpaper.css";
+import "./components/ui/ui.css";
 import "./dsh-claude-style.css";
 // 对话轨道（第 754 页）：轴线与首行齐平。
 // 位置在 CDS 适配层**之前**：`cds-parity` 钉住「adapter 之后只允许组件层」——

@@ -191,8 +191,10 @@ describe("parseCapField（并发上限界面侧先拦）", () => {
 describe("设置输入框：回车 = 提交（blur 触发既有校验/保存）", () => {
   it("花费上限 / 单价 / 并发上限三个数字框都接了 Enter → blur", () => {
     const enterBlur = 'onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); } }}';
-    // 第 1070/1071 页：三个高级数字框随 AdvancedSection、更新源输入框随 AboutSection 迁出——三份合计保 ≥4 原意（不放宽）。
-    const count = advancedSrc.split(enterBlur).length - 1 + aboutSrc.split(enterBlur).length - 1 + (sectionsSrc.split(enterBlur).length - 1);
-    expect(count, "三个高级数字框 + 更新源输入框各一处").toBeGreaterThanOrEqual(4);
+    // 2026-12-02：高级数字框改走 ui/TextInput 的 onEnter（统一守卫）；更新源仍在自己处理。
+    expect((advancedSrc.match(/<NumberRow/g) ?? []).length, "三个数字框").toBe(3);
+    expect(advancedSrc).toContain("onEnter={() => { props.onCommit(draft); }}");
+    const count = aboutSrc.split(enterBlur).length - 1 + (sectionsSrc.split(enterBlur).length - 1);
+    expect(count, "更新源输入框仍走 Enter → blur").toBeGreaterThanOrEqual(1);
   });
 });

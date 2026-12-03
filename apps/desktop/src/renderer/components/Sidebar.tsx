@@ -18,7 +18,7 @@ import { Archive, Check, ChevronRight, GitBranch, Loader2, MoreHorizontal, Penci
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { relativeTime } from "../projections";
 import { fillKeys, withKeys } from "../shortcuts";
-import { countSessionsByFilter, filterSessions, groupByWorkspace, projectMenuItems, projectSections, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
+import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, sessionStatus, sessionTime, sessionTitleOf, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
 import { draftKeyFor } from "../drafts";
 import { runKey, sessionKeyOf } from "../state/session-identity";
 import { parseSidebarDensity, SIDEBAR_DENSITY_KEY, type SidebarDensity } from "../state/sidebar-density";
@@ -44,15 +44,69 @@ const isSessionFilter = (value: string | null): value is SessionFilterId =>
 // 筛选纯函数与词表迁居 sessions-view.ts（判据一字未动）；re-export 保旧引用面（P3-3 收进 ⌘K）。
 export { SESSION_FILTERS, SESSION_FILTER_NOTE, filterSessions, matchSession, type SessionFilterId } from "../sessions-view";
 
-/** 状态图标（brief：运行中转圈 / 等待审批黄点 / 完成对勾 / 失败红点；none 不显示）。
- *  tooltip 分档说清——「等待你的决定」与「运行中」是两回事，不合并成一个灯。 */
+/** 每个分组默认只渲染最近的这么多条（2026-12-03 业主第 3 条）。
+ *  一个展开的分组不该把侧栏变成长列表：超出部分藏在组末尾的「显示更多（N）」后面。
+ *  搜索/筛选生效时**不截断** —— 理由写在 render 里的 capMode 处。 */
+const GROUP_ROW_LIMIT = 10;
+const ARCHIVED_GROUP_KEY = "\u0000archived";
+
+/** 组内分段按预算切开后的样子：rows 是这次真的渲染的行，hidden 是本段被藏起的条数。 */
+type CappedSection = { sec: SessionSection; rows: readonly WorkspaceSession[]; hidden: number };
+
+/** 10 条上限落在**用户看得见的那一层分组头**上，分两种形态（2026-12-03）：
+ *  · "group"：有工作区标题时（多工作区 / 目录失联），整个工作区分组共用一个预算，跨时间桶 ——
+ *    组体末尾一行「显示更多（N）」把这组全放出来；
+ *  · "bucket"：单工作区（没有工作区标题，见 showWorkspaceHeading）时，日期桶就是用户看见的那一层，
+ *    每个桶各自一个预算。
+ *  两层各截一次会让用户点两次才看到全部 —— 所以按当前实际可见的组头择一。 */
+function capSections(
+  sections: readonly SessionSection[],
+  mode: "group" | "bucket",
+  expanded: ReadonlySet<string>,
+  keyOf: (sec: SessionSection) => string,
+  groupKey: string,
+): { sections: CappedSection[]; hidden: number } {
+  if (mode === "group") {
+    if (expanded.has(groupKey)) {
+      return { sections: sections.map((sec) => ({ sec, rows: sec.sessions, hidden: 0 })), hidden: 0 };
+    }
+    const out: CappedSection[] = [];
+    let budget = GROUP_ROW_LIMIT;
+    let hidden = 0;
+    for (const sec of sections) {
+      const rows = budget > 0 ? sec.sessions.slice(0, budget) : [];
+      budget -= rows.length;
+      hidden += sec.sessions.length - rows.length;
+      // 预算用完的桶整段不进渲染树：摆一个没有行的桶标题只会让人以为里面空了。
+      if (rows.length > 0) out.push({ sec, rows, hidden: 0 });
+    }
+    return { sections: out, hidden };
+  }
+  return {
+    sections: sections.map((sec) => {
+      if (expanded.has(keyOf(sec))) return { sec, rows: sec.sessions, hidden: 0 };
+      const rows = sec.sessions.slice(0, GROUP_ROW_LIMIT);
+      return { sec, rows, hidden: sec.sessions.length - rows.length };
+    }),
+    hidden: 0,
+  };
+}
+
+/** 状态图标（2026-12-03 任务 C 重订语义）：**每一枚标记都必须有 title 说明，且悬停就说人话**。
+ *
+ *  红点只给「需要你处理」——等待审批（`waiting`）是唯一需要用户动手的那一档，所以只剩它带点。
+ *  此前 `failed` 也画一个红点：运行失败是**已经结束**的事，用户不需要做任何事，红点却像在喊
+ *  「出事了你快看」——与「等你决定」完全两回事，却长得一样。业主原话：
+ *  「红点只用于『需要你处理』」。所以失败改成中性的破折号（痕迹还在、不再报警）。
+ *  运行中用转圈、完成用对勾，两者语义一目了然；none 不出标记。 */
 function StatusIcon(props: { status: ReturnType<typeof sessionStatus>; title: string }) {
   const s = props.status;
   if (s === "none") return null;
   if (s === "running") return <span className="s-ico" title={props.title}><Loader2 size={12} className="s-spin" aria-hidden="true" /></span>;
   if (s === "waiting") return <span className="s-dot waiting" aria-hidden="true" title={props.title} />;
   if (s === "done") return <span className="s-ico" title={props.title}><Check size={12} className="s-check" aria-hidden="true" /></span>;
-  return <span className="s-dot failed" aria-hidden="true" title={props.title} />;
+  // failed：中性破折号。不是「没事」——title 会把「上次没有跑完」说全，只是不再抢注意力。
+  return <span className="s-ico s-failed-mark" title={props.title} aria-hidden="true">–</span>;
 }
 
 function SessionRow(props: {
@@ -76,6 +130,9 @@ function SessionRow(props: {
   /** 会话已归到的项目名（null = 未归属）。行上的标签据此画——**归属必须看得见**，
    *  看不见的归属等于没接：用户改完什么都不知道。 */
   projectName: string | null;
+  /** 同名任务（2026-12-02 业主第 6 条）：标题在列表里重复时，标题旁补一个相对时间，
+   *  否则两条同名行只剩右侧同一个时间轴可看。 */
+  duplicateTitle?: boolean;
   /** 可归属的项目（子菜单用；空 = 没有可选项 ⇒ 子菜单不摆）。 */
   projectOptions: readonly { id: string; name: string }[];
   /** 由 Sidebar 单点订阅的活时钟；每行不再各开一个 useNow（第 1116 页）。 */
@@ -99,7 +156,10 @@ function SessionRow(props: {
 }): React.JSX.Element {
   const STR = useStrings();
   const s = props.session;
-  const title = s.title ?? s.id;
+  // 占位名（`会话 2026-12-02 22:06:27 #1`）不给人看（2026-12-03 任务 B）：id 不动，显示换「新任务」。
+  // hover 仍给全名——重命名/排查时用户需要看到它到底是哪一条。
+  const placeholder = isPlaceholderSessionTitle(s.id, s.title);
+  const title = sessionTitleOf(s, STR.sidebar.untitled);
   const t = sessionTime(s);
   const a = props.actions;
   const now = props.now;
@@ -116,11 +176,14 @@ function SessionRow(props: {
   // 键盘开菜单时，关闭后把焦点还给这一行（Radix 默认还给 ⋯ 触发器；从 ⋯ 按 ↑/↓ 不会进列表移动）。
   const rowRef = useRef<HTMLDivElement | null>(null);
   const ctxByKeyboard = useRef(false);
+  // 「这一行现在怎么了」的那句话（悬停就读到）。none 时**不说**：旧实现在 else 分支里默认
+  // 拿「失败」填充，结果一个完全正常的会话悬停也写着「失败：标题」——标记没有了，谎话还在。
   const statusTitle =
     props.status === "running" ? `${STR.sidebar.sessionRunning}：${title}`
     : props.status === "waiting" ? `${STR.sidebar.sessionWaiting}：${title}`
     : props.status === "done" ? `${STR.sidebar.sessionDone}：${title}`
-    : `${STR.sidebar.sessionFailed}：${title}`;
+    : props.status === "failed" ? `${STR.sidebar.sessionFailed}：${title}`
+    : null;
   return (
     <div
       ref={rowRef}
@@ -137,7 +200,7 @@ function SessionRow(props: {
         }
         props.onOpen(s.id, s.workspace);
       }}
-      title={props.onPreview !== undefined ? `${statusTitle}${STR.sidebar.previewHint}` : undefined}
+      title={props.onPreview !== undefined ? `${statusTitle ?? title}${STR.sidebar.previewHint}` : undefined}
       // 右键开会话菜单（2026-10-18 补）：只在有行操作可做时接管；没有 actions 时让默认右键菜单出来。
       // 不 stopPropagation 会让整行的 onClick 跟着触发（React 合成事件冒泡回本行）=> 先开菜单也换了会话。
       onContextMenu={(e) => {
@@ -195,7 +258,7 @@ function SessionRow(props: {
       }}
     >
       <span className="s-status">
-        <StatusIcon status={props.status} title={statusTitle} />
+        <StatusIcon status={props.status} title={statusTitle ?? title} />
       </span>
       {props.renaming ? (
         <input
@@ -222,7 +285,10 @@ function SessionRow(props: {
       ) : (
         <>
           <div className="s-summary">
-            <span className="s-title" title={title} onDoubleClick={() => { props.onRenameStart(); }}>{title}</span>
+            <span className={`s-title${placeholder ? " is-untitled" : ""}`} title={s.title ?? s.id} onDoubleClick={() => { props.onRenameStart(); }}>
+              {title}
+              {props.duplicateTitle === true && <span className="s-dup-time" aria-hidden="true"> · {relativeTime(now, t, 7, STR)}</span>}
+            </span>
             <div className="s-meta">
               {s.pinned === true && <Pin size={10} className="s-pin" aria-label={STR.sidebar.pinned} />}
               {Number.isFinite(t) && <span className="s-time">{relativeTime(now, t, 7, STR)}</span>}
@@ -413,6 +479,16 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   useEffect(() => {
     try { window.localStorage.setItem("cairn.sidebar.groups.v1", JSON.stringify([...collapsed])); } catch { /* 本窗口仍然生效 */ }
   }, [collapsed]);
+  // 「显示更多」的展开态（2026-12-03 业主第 3 条）：**不落盘**。它是「这一眼想多看几条」的
+  // 临时动作，不是视图偏好；下次打开应用回到每个分组 10 条，与业主的诉状同口径。
+  const [showAllRows, setShowAllRows] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleShowAllRows = (key: string): void => {
+    setShowAllRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
   const [density, setDensity] = useState<SidebarDensity>(() => {
     if (typeof window === "undefined") return "comfortable";
     try { return parseSidebarDensity(window.localStorage.getItem(SIDEBAR_DENSITY_KEY)); } catch { return "comfortable"; }
@@ -543,6 +619,15 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 键盘移动靠 `.session:not([inert])` 或可见性另行过滤（见 SessionRow 的 ↑↓ 处理）。
   // 第 1131 页：每组 section 只算一次，位置表与渲染树共用（此前 flatOrder 和行渲染各算一遍）。
   const sectionsByGroup = useMemo(() => new Map(groups.map((g) => [g.workspace, sectionsFor(g.sessions)])), [groups, now, pinnedOrder.order]);
+  // 同名任务：标题去掉首尾空白后比较；只有真的重复才补时间，不重复的行保持干净。
+  const duplicateTitles = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const session of props.sessions) {
+      const key = (session.title ?? session.id).trim();
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    return new Set([...seen].filter(([, count]) => count > 1).map(([key]) => key));
+  }, [props.sessions]);
   // 第 1153 页：flatOrder 与位置表同一次遍历建好；不再先 flatMap 两份数组、再 map 一遍。
   const { flatOrder, positionOf } = useMemo(() => {
     const flatOrder: WorkspaceSession[] = [];
@@ -577,6 +662,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                       renameValue={renaming !== null && renaming.id === s.id ? renaming.value : (s.title ?? s.id)}
                       hasDraft={props.draftIds?.has(draftKeyFor(s.workspace, s.id)) === true || props.draftIds?.has(s.id) === true}
                       projectName={projectNameOf(s)}
+                      duplicateTitle={duplicateTitles.has((s.title ?? s.id).trim())}
                       dragAttrs={!searchOpen && filter === "all" ? pinnedOrder.rowAttrs(s) : {}}
                       dragProps={!searchOpen && filter === "all" ? pinnedOrder.dragProps(s) : undefined}
                       onReorder={!searchOpen && filter === "all" ? (delta) => { pinnedOrder.moveByKeyboard(s, delta); } : undefined}
@@ -603,7 +689,29 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                       } : null}
                     />
   );
-
+  /** 组末尾那一行：「显示更多（N）」/「收起」（2026-12-03 业主第 3 条）。
+   *  它是被截断的行**唯一**的出口 —— 没有它，第 11 条以后就真的不存在了。 */
+  const moreRowsFor = (capKey: string, hidden: number): React.JSX.Element => (
+    <button
+      type="button"
+      className="s-more-row"
+      aria-expanded={showAllRows.has(capKey)}
+      onClick={() => { toggleShowAllRows(capKey); }}
+    >
+      {showAllRows.has(capKey)
+        ? STR.sidebar.showFewer
+        : STR.sidebar.showMore.replace("{n}", String(hidden))}
+    </button>
+  );
+  // 截断开关：搜索/筛选生效时**不截断** —— 命中项被藏到「显示更多」后面，就是搜索在说谎
+  // （用户看到「没有匹配」或只看到 10 条，就以为没有别的了）。这也是折叠态在搜索时恒展开的同一条理由。
+  const capMode: "group" | "bucket" | null = searchOpen || filter !== "all"
+    ? null
+    : (showWorkspaceHeading ? "group" : "bucket");
+  // 「已归档」分组也是一层分组头：同样吃 10 条预算。
+  const archivedCapped = capMode !== null && !showAllRows.has(ARCHIVED_GROUP_KEY) && visibleArchived.length > GROUP_ROW_LIMIT;
+  const archivedRows = archivedCapped ? visibleArchived.slice(0, GROUP_ROW_LIMIT) : visibleArchived;
+  const archivedHidden = visibleArchived.length - archivedRows.length;
   return (
     <aside className="side" data-density={density} aria-label={STR.app.brand}>
       {/* ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）：头部行整体下架——品牌标归标题栏
@@ -753,6 +861,15 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             return props.running.has(key) || props.waitingIds.has(key);
           });
           const sections = sectionsByGroup.get(g.workspace) ?? [];
+          // 2026-12-03 业主第 3 条：这一组默认只渲染最近 10 条（capMode 的两种形态见 capSections）；
+          // 组内分段的折叠键 / 截断键同源（组键 + 桶 id / pinned）。
+          const sectionKeyOf = (sec: SessionSection): string => (sec.kind === "time" ? `${key}#${sec.bucket}` : `${key}#pinned`);
+          const capped = capMode === null
+            ? { sections: sections.map((sec) => ({ sec, rows: sec.sessions, hidden: 0 })), hidden: 0 }
+            : capSections(sections, capMode, showAllRows, sectionKeyOf, key);
+          // 组级「显示更多」只在 group 形态摆（bucket 形态每个桶各有一行）；总行数够不够 10 决定要不要摆。
+          const groupRowCount = sections.reduce((n, sec) => n + sec.sessions.length, 0);
+          const groupMore = capMode === "group" && (capped.hidden > 0 || (showAllRows.has(key) && groupRowCount > GROUP_ROW_LIMIT));
           const isRenaming = renamingProject !== null && project !== null && renamingProject.id === project.id;
           return (
             <div key={key} className="group" data-active={activeGroup} data-collapsed={isCollapsed} data-sentinel={isTemp}>
@@ -841,11 +958,15 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                 {/* 收/开做高度过渡（2026-10-18）：此前 display:none 瞬切。包一层 inner 是
                     grid-template-rows 0fr→1fr 动画的前提（直接多行子项不会整体收）。 */}
                 <div className="group-body-inner">
-                  {sections.map((sec) => {
+                  {capped.sections.map(({ sec, rows, hidden }) => {
                     // 时间桶可折叠（2026-10-24 业主：一个项目对话太多，别的项目不好找）。
                     // 折叠键复用同一张持久化集合（组键 + 桶 id）；搜索时恒展开（与项目组同口径）。
                     const bucketKey = sec.kind === "time" ? `${key}#${sec.bucket}` : null;
                     const bucketCollapsed = bucketKey !== null && !searchOpen && collapsed.has(bucketKey);
+                    const sectionKey = sectionKeyOf(sec);
+                    // 桶级「显示更多」只在 bucket 形态摆（单工作区：桶就是那一层分组头）。
+                    const sectionMore = capMode === "bucket"
+                      && (hidden > 0 || (showAllRows.has(sectionKey) && sec.sessions.length > GROUP_ROW_LIMIT));
                     return (
                       <div key={sec.kind === "pinned" ? "pinned" : sec.bucket} className="sess-section">
                         {/* 置顶段不摆标签（钉形图标已自证）；时间桶标签 = 折叠开关（朝向；枚数只在收起时出现——展开时行本身就是枚数） */}
@@ -857,14 +978,18 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                             onClick={() => { if (bucketKey !== null) toggleGroup(bucketKey); }}
                           >
                             <span>{BUCKET_LABEL[sec.bucket]}</span>
+                            {/* 收起的枚数说全数（不是被截断的那 10 条）——收起时用户要知道里面到底有多少。 */}
                             {bucketCollapsed && <span className="s-bucket-count">{sec.sessions.length}</span>}
                             <ChevronRight size={10} className="s-bucket-chev" aria-hidden="true" />
                           </button>
                         )}
-                        {!bucketCollapsed && sec.sessions.map((s) => rowFor(s))}
+                        {!bucketCollapsed && rows.map((s) => rowFor(s))}
+                        {!bucketCollapsed && sectionMore && moreRowsFor(sectionKey, hidden)}
                       </div>
                     );
                   })}
+                  {/* 分组体的尾巴：整组共用预算时，剩下的行全在这一行后面。 */}
+                  {groupMore && moreRowsFor(key, capped.hidden)}
                 </div>
               </div>
             </div>
@@ -887,7 +1012,10 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             {/* 与项目组同一套收/开过渡（2026-10-18）：常驻 + inner 包一层，grid 0fr/1fr 才收得动。 */}
             <div className="group-body">
               <div className="group-body-inner">
-                {visibleArchived.map((s) => rowFor(s))}
+                {archivedRows.map((s) => rowFor(s))}
+                {/* 「已归档」也是一层分组头：同样默认 10 条，剩下在行尾那个钮后面（搜索/筛选时不截）。 */}
+                {(archivedHidden > 0 || (showAllRows.has(ARCHIVED_GROUP_KEY) && visibleArchived.length > GROUP_ROW_LIMIT))
+                  && moreRowsFor(ARCHIVED_GROUP_KEY, archivedHidden)}
               </div>
             </div>
           </div>

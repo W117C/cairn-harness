@@ -200,7 +200,11 @@ describe("splitArchived（归档分区）", () => {
     expect(src).toContain("groupByWorkspace(visibleActive");
     // 归档组渲染/计数都走 visibleArchived（2026-10-18 接通侧栏搜索后）：
     // 搜索时归档会话也要能命中并在归档组里显示，所以不能再直接 map archivedSessions。
-    expect(src).toContain("visibleArchived.map");
+    // 2026-12-03 业主 A 第 3 条换钉：「已归档」也是一层分组头，默认只渲染最近 10 条
+    // ⇒ 渲染走 archivedRows（= visibleArchived 的切片，搜索/筛选生效时等于全量），
+    // 计数仍读全数 visibleArchived.length（组头说的是里面到底有多少条）。
+    expect(src).toContain("visibleArchived.slice(0, GROUP_ROW_LIMIT)");
+    expect(src).toContain("archivedRows.map");
     expect(src).toContain("visibleArchived.length");
     expect(src).toContain("STR.sidebar.archivedGroup");
   });

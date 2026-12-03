@@ -14,8 +14,9 @@ const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", imp
 const TOKENS = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 
 describe("输入框底（v3 fill-field 两态）", () => {
-  it("亮色白半透 50%，暗色 5% 亮墨", () => {
-    expect(TOKENS).toContain("--fill-field: hsl(0 0% 100% / 50%);");
+  it("两态都用「主文字色低透明度」：亮色 4%、暗色 5%（2026-12-03 业主第 1 条）", () => {
+    // 亮色原来是 #ffffff80（白半透）——压在浅色卡上就是一块纯白，读成「没上样式」。
+    expect(TOKENS).toContain("--fill-field: hsl(from hsl(var(--text-000)) h s l / 4%);");
     const darkAt = TOKENS.indexOf('[data-theme="dark"] {');
     expect(TOKENS.slice(darkAt)).toContain("--fill-field: hsl(from hsl(var(--text-000)) h s l / 5%);");
   });

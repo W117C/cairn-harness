@@ -19,7 +19,7 @@ describe("批 6：四页空状态（数据为 0 只显示 EmptyState，不摆统
   // 空态哨兵因此覆盖两种类名：旧卡片 .ap-stats 与摘要行 .ap-summary 都不许在场。
   it("记忆：「还没有记忆。Cairn 会在对话中记下项目约定和你的偏好。」+ 统计行不在场", () => {
     const h = renderToStaticMarkup(<MemoryPane snap={MEM_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain("ss-empty");
+    expect(h).toContain("ui-empty");
     expect(h).toContain("还没有记忆");
     expect(h).toContain("Cairn 会在对话中记下项目约定和你的偏好");
     expect(h).not.toContain("ap-stats");
@@ -28,18 +28,18 @@ describe("批 6：四页空状态（数据为 0 只显示 EmptyState，不摆统
 
   it("技能：「还没有技能。输入技能名即可调用。」+ 统计行不在场", () => {
     const h = renderToStaticMarkup(<SkillsPane snap={PLUGINS_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain("ss-empty");
+    expect(h).toContain("ui-empty");
     expect(h).toContain("还没有技能");
-    expect(h).toContain("输入技能名即可调用");
+    expect(h).toContain("放入一个技能目录即可调用");
     expect(h).not.toContain("ap-stats");
     expect(h).not.toContain("ap-summary");
   });
 
   it("自动化（2026-11-04 工作流形制）：大卡「还没有定时任务」+ 胶囊「创建定时任务」；统计行/工具栏不在场", () => {
     const h = renderToStaticMarkup(<AutomationPane snap={SCHED_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain("at-hero-card");
-    expect(h).toContain("还没有定时任务");
-    expect(h).toContain("创建定时任务");
+    expect(h).toContain("at-empty-card");
+    expect(h).toContain("还没有自动化任务");
+    expect(h).toContain("创建任务");
     expect(h).not.toContain("ap-stats");
     expect(h).not.toContain("ap-summary");
     expect(h).not.toContain("ap-toolbar");
@@ -47,9 +47,9 @@ describe("批 6：四页空状态（数据为 0 只显示 EmptyState，不摆统
 
   it("插件：「还没有插件」+ 路径说法（.agent/plugins）；统计行不在场", () => {
     const h = renderToStaticMarkup(<PluginsPane snap={PLUGINS_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain("ss-empty");
+    expect(h).toContain("ui-empty");
     expect(h).toContain("还没有插件");
-    expect(h).toContain(".agent/plugins");
+    expect(h).toContain("插件目录：工作区 .agent/plugins/");
     expect(h).not.toContain("ap-stats");
   });
 
@@ -61,7 +61,7 @@ describe("批 6：四页空状态（数据为 0 只显示 EmptyState，不摆统
         refresh={noop}
       />,
     );
-    expect(h).toContain("page-frame");
+    expect(h).toContain("ui-page");
     expect(h).toContain("ap-grid");
     expect(h).not.toContain("ap-stats");
     expect(h).not.toContain("还没有技能");

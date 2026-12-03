@@ -1,10 +1,17 @@
 # Cairn / DSH —— 现态
 
-rev: 97b1195b
+rev: 7568d71c
 
-核对日期 2026-11-30（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**。CDS 基线钉现源 7.37095.0；6.28899.6 密封 PNG 语料已失，manifest、mask、几何与哈希留作历史封存。当前证据均覆盖工作树，不冒充提交或 HEAD 认证。
+核对日期 2026-12-02（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**。CDS 基线钉现源 7.37095.0；6.28899.6 密封 PNG 语料已失，manifest、mask、几何与哈希留作历史封存。当前证据均覆盖工作树，不冒充提交或 HEAD 认证。
 
 ## 当前工作
+
+### 工作树未提交：桌面改版 + 内核收尾（第 1345–1346 页）
+
+- 桌面改版一批（设置页四组导航、壁纸折叠二级页、强调色收敛到三处、侧栏账户行整行、首页空状态四块居中、术语「会话→任务 / 通道→渠道」、对话页 680 列与悬浮输入卡）仍是**未提交工作树证据**，未做 HEAD 认证。
+- 内核收尾（第 1346 页）：`src/events/log.ts` 增量重放改按 **0x0a 字节边界**切行（`scanCompletedLines` / `readRangeSync` / `adjudicateTail` / `mergeMidBad`），修掉 decode 有损导致的 `cached.offset` 漂移——非法 UTF-8 会让一条合法事件被静默吞掉；反重力 worktree 另五个文件已确认在主线。`Composer.tsx` / `strings.ts` 拆回 1200 行帽下。
+- 门禁：`renderer-layer-check` 绿、`typecheck` 0 报错、事件重放五文件 79 条全绿、核心 736 文件 / 8689 条全绿、桌面 3191/3197（4 红为 P1/P2 证据代际陈旧）、`desktop-boundary-check`／`evidence-typecheck`／`docs-check` 绿。
+
 
 ### Claude Desktop 1:1 复刻（ADR 0019）
 
@@ -20,6 +27,7 @@ rev: 97b1195b
 
 ## 未决（业主）
 
+- P1/P2 证据重签（`parity:p1` / `parity:p2` + 四探针重跑）：桌面 4 条红全是证据代际陈旧，重跑即清——按业主 2026-12-01 的「暂不重封基线」暂不动。
 - P2 Task 7：补齐或明确接受缺失的官方会话菜单与运行时态参考；在此之前只认实现与语义/几何证据，不认全量像素一比一。
 - 微信扫码全流程真机目验；内测许可与第三方素材外部分发权限发版前确认；ADR 0016 重复 id metadata 归属裁决（第 1241 页）。
 

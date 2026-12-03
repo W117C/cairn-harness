@@ -64,12 +64,17 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     // 2026-12-01 规范再收一档：强调色只留三处（logo / 发送按钮底色 / 自动模式图标），
     // 选中态是**状态标记**，用中性档表态（--accent-brand 已被重定向到 gray-700）。
     // 所以这里判的是：选中态不写死品牌/控件蓝这两枚语义色，走的是被重定向的那一枚。
-    for (const sel of [".theme-opt.on {", ".ss-opt.on {"]) {
-      const rule = block(sel);
-      expect(rule, sel).toContain("accent-brand");        // 这枚现在 = 中性 gray-700
-      expect(rule, sel).not.toContain("accent-control"); // 控件蓝只留键盘焦点环
-      expect(rule, sel).not.toContain("--cairn-accent"); // 强调色不许出现在选中态
-    }
+    // 2026-12-03 业主第 3 条：分段控件选中态改「实心底 + 主文字色」——
+    // 仍然不吃两枚语义色，只是把「淡底 + 同色边」换成中性实心底（可一眼扫出选了谁）。
+    const themeOpt = block(".theme-opt.on {");
+    expect(themeOpt).toContain("--bg-300");
+    expect(themeOpt).toContain("--text-000");
+    expect(themeOpt).not.toContain("accent-control");
+    expect(themeOpt).not.toContain("--cairn-accent");
+    const ssOpt = block(".ss-opt.on {");
+    expect(ssOpt).toContain("accent-brand");        // 这枚现在 = 中性 gray-700
+    expect(ssOpt).not.toContain("accent-control"); // 控件蓝只留键盘焦点环
+    expect(ssOpt).not.toContain("--cairn-accent"); // 强调色不许出现在选中态
     const chipRule = block(".chip.on {");
     expect(chipRule).toContain("accent-control");
     expect(chipRule).not.toContain("accent-brand");

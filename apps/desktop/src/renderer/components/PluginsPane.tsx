@@ -4,7 +4,7 @@ import { Puzzle } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { STR } from "../strings";
 import { Switch } from "./Switch";
-import { EmptyState } from "./settings-ui";
+import { EmptyState, TechDetails } from "./ui";
 import { McpServerRow } from "./McpServerRow";
 import { PageFrame } from "./PageFrame";
 import { categoryLabel } from "./plugins/labels";
@@ -88,11 +88,8 @@ export function PluginsPane(props: {
         activeFilter={filter}
         onFilter={setFilter}
       >
-        <EmptyState
-          icon={<Puzzle size={22} />}
-          title="还没有插件"
-          desc="把插件文件夹放进工作区的 .agent/plugins/ 目录即可被 Cairn 加载。"
-        />
+        <EmptyState icon={<Puzzle size={22} />} text="还没有插件。" />
+        <TechDetails><span>插件目录：工作区 .agent/plugins/</span></TechDetails>
       </PageFrame>
     );
   }

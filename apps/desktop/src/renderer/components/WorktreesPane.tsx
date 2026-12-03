@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { GitBranch } from "lucide-react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PageFrame } from "./PageFrame";
+import { EmptyState } from "./ui";
 
 export function WorktreesPane(props: {
   snap: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] };
@@ -38,7 +39,7 @@ export function WorktreesPane(props: {
           <div className="ap-note">运行中、待合并的树不在此列。</div>
         </div>
         {props.snap.orphans.length === 0 ? (
-          <div className="ap-empty">没有遗留的工作树。</div>
+          <EmptyState icon={<GitBranch size={22} />} text="没有遗留的工作树。" />
         ) : (
           <div className="ap-list" aria-label="孤儿工作树">
             {props.snap.orphans.map((name) => {
@@ -49,7 +50,7 @@ export function WorktreesPane(props: {
                 <span className="nm">wt-{name}</span>
                 {dirty && <span className="sp-tag" style={{ color: "hsl(var(--color-risk-ink))" }}>有未提交改动</span>}
                 <button
-                  className="mini-btn danger"
+                  className="ui-btn" data-tone="danger"
                   disabled={busy === name}
                   onClick={() => setAsk(name)}
                 >{busy === name ? "清理中…" : "清理"}</button>

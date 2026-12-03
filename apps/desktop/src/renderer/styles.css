@@ -23,7 +23,13 @@ body {
    滑块静息压淡（12%），指针进入内容区才提亮（24%），直接压在滑块上更亮（30%）。
    macOS 的滚动条不抢注意力；但**不做完全隐藏**——隐藏会让「下面还有内容」这个
    信息一起消失，在长对话流里代价比收益大。 */
-::-webkit-scrollbar { width: 10px; height: 10px; }
+/* 滚动条（2026-12-02 业主第 7 条：改细、平时淡色、悬停变深）。
+   6px 是「能用鼠标抓住」与「不抢视线」的交点：再细就点不中，10px 在 340 宽的面板里
+   会明显吃掉内容宽度。thumb 平时 10% 白（弱于 --hairline 的 10%），悬停抬到 28%。 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: hsl(var(--text-000) / 10%); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--text-000) / 28%); }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: hsl(var(--text-000) / 12%); border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: hsl(var(--text-000) / 30%); }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -121,6 +127,11 @@ svg { display: block; }
 }
 .side {
   width: 100%; min-width: 0; flex: 1;
+  /* 2026-12-03 业主第 1 条（侧栏三段式）：根因就在这里 —— flex 项默认 min-height: auto，
+     自动最小尺寸取内容的 min-content 高，展开一个分组就把这一列顶到内容高
+     （实测 848 的窗口里量到 1891），子级 .sidenav 于是永远 scrollHeight == clientHeight
+     （不滚），底部账户整行被推出视口。补 min-height: 0，中段才真的吃「剩余高度」。 */
+  min-height: 0;
   display: flex; flex-direction: column;
 }
 /* 拖拽把手（§2.1「可拖拽，把手在 242px 处停住」）：贴右缘的热区；悬停显 1px 提示线。
@@ -240,11 +251,26 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .side-notice-text { min-width: 0; }
 .side-notice .mini-btn { flex: none; }
 
-/* 会话列表 */
-/* 2026-12-02 业主第 4 条：导航区（.app-rail）与任务列表之间留 24px。
+/* 会话列表 —— 2026-12-03 业主第 1 条：侧栏三段式的**中段**（顶 = 行族 / 底 = 账户行，都是 flex:none）。
+   中段吃满剩余高度（flex: 1 1 auto + min-height: 0）并且自己滚（overflow-y: auto）——
+   展开/折叠任何分组只改变这里滚什么，顶底两段不动。高度链从应用壳一路闭合到这里：
+   .app(100vh · grid 行 minmax(0,1fr)) → .shell → .workbench-sidebar(height:100%) →
+   .side-wrap(min-height:0) → .side(**min-height:0**，见上方那条注释) → .sidenav。 */
+/* 2026-12-02 业主第 4 条（2026-12-03 收敛）：导航区与任务列表之间净距 = 24px，
+   且只由这一处给 —— .app-rail 的下内距已归零，这里是唯一的 24。
    落在这里而不是 .app-rail 的 margin-bottom —— 列表是滚动容器，间距属于它自己的上内距，
    滚动时「任务」小标题跟着列表走，不会在顶上留一条悬空的空白。 */
 .sidenav { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px var(--space-xs) var(--space-sm); }
+/* 滚动条（2026-12-03 业主第 4 条）：4px、平时 8% 白、悬停才 22%。
+   列表有几十条时，一条常亮的粗滚动条比列表本身还抢眼。 */
+.sidenav::-webkit-scrollbar { width: 4px; }
+.sidenav::-webkit-scrollbar-track { background: transparent; }
+.sidenav::-webkit-scrollbar-thumb { background: hsl(var(--text-000) / 8%); border-radius: 999px; }
+.sidenav:hover::-webkit-scrollbar-thumb { background: hsl(var(--text-000) / 22%); }
+/* 分段（2026-12-03 业主第 4 条）：导航区与滚动列表之间、列表与账户行之间各一条发丝线。
+   三段式是壳的结构，线只是把这件事实画出来——不额外加标题。 */
+.sidenav { border-top: 1px solid var(--hairline); }
+.account-row { border-top: 1px solid var(--hairline); }
 .side-empty { padding: var(--space-md); font-size: var(--fs-body-sm); color: hsl(var(--text-400)); text-align: center; }
 /* 首屏会话骨架（2026-10-18）：只表示「正在读」，不冒充内容；呼吸用既有 breathe 档，
    reduced-motion 块会把动画停掉（静态灰条仍是可读的占位）。 */
@@ -333,7 +359,10 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
   border-radius: var(--radius-xs); color: hsl(var(--text-300));
   font-size: var(--fs-caption-sm); font-weight: var(--fw-semibold); text-align: left;
 }
-.group-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
+/* 2026-12-02 业主第 6 条：分组标题不用填充底色。
+   填充属于「可点的一行」，而分组标题是**分组的名字**；给它铺底会让整列看起来
+   像一串可点的行，反而读不出层级。悬停只提亮文字。 */
+.group-toggle:hover { color: hsl(var(--text-000)); }
 /* #71：文件夹行不再参与选中态着色——选中态唯一（会话行强调条）。
    旧形态 data-active 时把 g-folder 提亮成 text-000，与选中行同场时读作「两处高亮」。 */
 .g-folder { flex: none; }
@@ -403,6 +432,11 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
      「超长标题用省略号，不用渐隐」（渐隐把长标题切在半个字上，读不出收束）；
      改回 ellipsis，全文仍由 title 提示承载。 */
 }
+/* 占位名（「新任务」）：弱化色（2026-12-03 任务 B）。
+   同名不加序号——两条「新任务」靠行尾相对时间区分；这里只把「还没有名字」画得像占位。 */
+.s-title.is-untitled { color: hsl(var(--text-400)); }
+/* 同名任务（2026-12-02 业主第 6 条）：标题旁补相对时间，弱化到与行尾时间同档。 */
+.s-dup-time { color: hsl(var(--cairn-text-muted)); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 .session.active .s-title { font-weight: var(--fw-medium); }
 /* 业主四图批（23.16 截图）：右侧相对时间恒显——brief §2.1 行三件套 = 状态图标 + 标题 + 右侧
    相对时间；原「hover/活跃才显」让非选中行右侧全空，读不出新旧。padding-right 仍为行尾
@@ -1305,6 +1339,80 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .error-strip .row .tag { flex: none; opacity: .72; font-size: var(--fs-caption-xs); }
 .error-strip .reasons { margin: 0 0 0 var(--space-xs); padding-left: 1.2em; }
 .error-strip .reasons li { margin: 1px 0; overflow-wrap: anywhere; }
+/* 配置类（warning）语气（2026-12-03 任务 D）：琥珀 + 左侧 3px 细色条，**不**整块红底红字。
+   业主原话：「配置类问题用琥珀色加左侧细色条，不用整块红底红字，红色只留给运行时真正的失败。」
+   整块底色已经够指认一条错误了，再加红字就是「这里炸了」的语气——而缺一把 key 不是炸了，
+   是还差一步。颜色取既有语义令牌（--color-risk / --color-risk-ink），不新造色。 */
+.error-strip.is-warning {
+  border-color: var(--semantic-warning-border);
+  border-left: 3px solid hsl(var(--color-risk));
+  background: var(--semantic-warning-surface);
+  color: hsl(var(--color-risk-ink));
+}
+.error-strip.is-warning .error-log { border-color: hsl(var(--color-risk) / 30%); }
+.error-strip.is-warning .error-log:hover { background: hsl(var(--color-risk) / 10%); color: hsl(var(--color-risk-ink)); }
+
+/* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽。
+   宽度用与 `.zone-composer > *` 逐字相同的公式（680 或窗口 - 48），
+   否则「和输入框对齐」会在窄窗里先坏掉。 */
+.main-banner {
+  flex: none;
+  width: min(680px, calc(100% - 48px));
+  margin: 0 auto;
+  padding-top: 12px;
+  z-index: 12;
+}
+/* 空屏把整列子项垂直居中（.main[data-empty] { justify-content: center }）——
+   横幅属于壳层状态，不许跟着 logo 一起沉到页面中间，所以空屏下它脱离这条居中轴。 */
+.main[data-empty="true"] > .main-banner { position: absolute; top: 8px; left: 0; right: 0; padding-top: 0; margin: 0 auto; }
+.main { position: relative; }
+.error-strip.is-banner {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 12px 14px;
+  gap: 10px;
+  border-radius: var(--radius-pop);
+  /* 琥珀 + 左侧细色条：配置问题不是「跑起来之后失败了」。 */
+  border: 1px solid hsl(var(--color-risk) / 32%);
+  border-left: 3px solid hsl(var(--color-risk));
+  background: hsl(var(--color-risk) / 8%);
+  color: hsl(var(--color-risk-ink));
+  font-size: 14px;
+  line-height: 1.55;
+}
+.error-strip.is-banner .title { font-size: 14px; font-weight: var(--fw-semibold); }
+.error-strip.is-banner .line { font-size: 14px; }
+.error-strip.is-banner .acts { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+/* 按钮高度 36（业主第 1 条）：主按钮实心、次按钮描边——两个动作不同级别，不该长得一样。 */
+.error-strip.is-banner .error-act {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-field, var(--radius-sm));
+  font-size: var(--fs-body-sm);
+  border: 1px solid hsl(var(--color-risk) / 45%);
+  background: transparent;
+  color: inherit;
+}
+.error-strip.is-banner .error-act[data-tone="primary"] {
+  background: hsl(var(--color-risk));
+  border-color: transparent;
+  color: hsl(var(--text-000));
+  font-weight: var(--fw-medium);
+}
+.error-strip.is-banner .error-act[data-tone="primary"]:hover { background: hsl(var(--color-risk) / 88%); }
+.error-strip.is-banner .error-act[data-tone="secondary"]:hover { background: hsl(var(--color-risk) / 12%); }
+/* 就地操作（去配置 / 切换到演示）：与「查看日志」同族的小胶囊，但排在人话正下方——
+   读完了下一步就在眼前，不必再去别处找入口。 */
+.error-strip .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.error-strip .error-act { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption-xs); color: inherit; border: 1px solid currentColor; padding: 2px 8px; border-radius: var(--radius-sm); }
+.error-strip .error-act:hover { background: hsl(var(--color-risk) / 10%); }
+.error-strip:not(.is-warning) .error-act:hover { background: hsl(var(--color-danger) / 10%); }
+/* 技术原文：默认收起，展开后等宽小字。环境变量名 / provider 代号只能待在这里。 */
+.error-strip .detail { display: flex; flex-direction: column; gap: 2px; }
+.error-strip .error-detail-toggle { display: inline-flex; align-items: center; gap: 2px; width: fit-content; font-size: var(--fs-caption-xs); color: inherit; opacity: .8; }
+.error-strip .error-detail-toggle:hover { opacity: 1; }
+.error-strip .detail-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-caption-xs); opacity: .85; }
 .notice-strip {
   display: flex; align-items: center; gap: var(--space-xs);
   max-width: var(--col-max); margin: var(--space-sm) auto 0;
@@ -1618,6 +1726,15 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   background: transparent;
 }
 .attach-btn:hover { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
+/* 带文字的胶囊控件（「文件夹」/「工作树」/「开启自动模式」）。
+   2026-12-02 业主第 8 条：选中状态要看得见。
+   用**浮起底 + 描边**而不是只换字色：这一行有 6 个控件，只改字色在暗色下几乎看不出。
+   不吃强调色：选中态是「状态标记」，强调色留给发送键与品牌标。 */
+.attach-btn.labeled[data-active="true"] {
+  background: hsl(var(--bg-200));
+  border-color: var(--hairline);
+  color: hsl(var(--text-000));
+}
 .ctl {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   height: var(--h-control-lg); padding: 0 10px; border-radius: var(--radius-pill);
@@ -2173,7 +2290,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .mp-trigger[disabled] { opacity: 0.55; cursor: default; }
 .mp-trigger .mp-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .mp-trigger .mp-model-name { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-trigger .mp-effort { color: hsl(var(--text-400)); font-weight: var(--fw-normal); white-space: nowrap; }
+.mp-trigger .mp-effort { color: hsl(var(--text-400)); font-weight: var(--fw-regular); white-space: nowrap; }
 /* 模型芯片的动效（2026-10-28 第 757 页 · 对标 Claude 的 cds-pill 族）：
    进场 = 缩放弹入（cds-pill-in: scale .8 → 1 + 淡入，overshoot 收尾）；
    **值变了** = 上冲一下再落回（cds-pill-pop: 40% 时长冲到 1.32，余下 60% 用 overshoot 落回）。
@@ -2287,7 +2404,18 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .ss-inline { display: inline-flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .ss-err { font-size: var(--fs-caption-xs); color: hsl(var(--color-danger-ink)); }
 .ss-head { display: block; }
-.ss-title { margin: 0 0 var(--space-lg); font-size: 28px; font-weight: var(--fw-bold); letter-spacing: -0.01em; line-height: 1.2; color: hsl(var(--text-000)); }
+.ss-title {
+  margin: 0 0 var(--space-lg);
+  font-size: 28px;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: hsl(var(--text-000));
+  /* 页面标题用衬线（2026-12-02 业主第 4 条 / 规范 §3）。
+     字体栈复用首页问候语那一套（仓库自带 Noto Serif 可变字体 + 系统中文衬线），
+     不另引字体：同一个事实只留一处真相，换字体时改这里与 home-stage 同步。 */
+  font-family: "Claude Style Noto Serif", "Noto Serif SC", "Songti SC", "Songti SC Pro", serif;
+}
 .ss-content { display: flex; flex-direction: column; gap: var(--space-lg); }
 .ss-sec { display: flex; flex-direction: column; gap: var(--space-sm); }
 /* 小节标题（2026-12-01 规范 §6 设置页）：13px + 弱化色，下面跟一张卡片。
@@ -2412,8 +2540,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .ss-opt.on .ss-opt-dot { border-color: hsl(var(--accent-brand)); box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand)); }
 .ss-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ss-opt-title { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
-.ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
-.ss-opt-warn { font-size: var(--fs-caption-xs); color: hsl(var(--color-risk-ink)); }
+.ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow-wrap: anywhere; }
+.ss-opt-warn { font-size: var(--fs-caption-xs); color: hsl(var(--color-risk-ink)); overflow-wrap: anywhere; }
+/* 2026-12-03 业主第 1 条（权限卡溢出）：文字列右侧留出内距，长句必须能换行——
+   原来 warn/desc 只有 min-width:0，末行会顶到卡片边框，读成「被裁掉」。 */
+.ss-opt { padding-right: 16px; }
 .ss-opt.on { border-color: hsl(var(--accent-brand) / 55%); background: hsl(var(--accent-brand) / 10%); }
 .ss-opt.danger { border-color: hsl(var(--color-danger) / 35%); }
 .ss-opt.danger .ss-opt-title { color: hsl(var(--color-danger-ink)); }
@@ -2479,7 +2610,12 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .theme-opt:hover { border-color: hsl(var(--text-400)); }
 /* 选中态走品牌陶土（2026-11-01 业主裁决：蓝色控件描边在设置页里太扎眼）；
    焦点环仍走 --accent-control 的蓝色控件语义，两者分开。 */
-.theme-opt.on { border-color: hsl(var(--accent-brand) / 55%); background: hsl(var(--accent-brand) / 10%); color: hsl(var(--text-000)); }
+/* 选中态（2026-12-03 业主第 3 条）：**实心底色 + 主文字色**。
+   此前是「半透明强调色底 + 同色边」——在深色里与未选中只差一点点，读者要靠扫边框才知道选了谁。
+   实心底 + 主文字色把「选中」变成一个可一眼扫出的块。 */
+.theme-opt.on { border-color: transparent; background: hsl(var(--bg-300)); color: hsl(var(--text-000)); font-weight: var(--fw-medium); }
+/* 分段控件（单选 pill）通用同一配方：.mini-btn.on / aria-pressed=true。 */
+.mini-btn.on, .mini-btn[aria-pressed="true"] { border-color: transparent; background: hsl(var(--bg-300)); color: hsl(var(--text-000)); }
 /* 字号档小预览（2026-10-18）：一个「A」按档变字号——点下去之前就看见差别，不靠猜。
    用 --fs-body-* 三档自身做预览（同一个 token 体系的三个值），不另造缩放系数。 */
 .ts-thumb {
@@ -2794,8 +2930,15 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .chip.on .sub { color: hsl(var(--accent-control-text)); }
 .sp-note { font-size: var(--fs-body-sm); color: hsl(var(--text-400)); padding: var(--space-xs) 0; }
 .sp-note.err { color: hsl(var(--color-danger-ink)); }
+/* 顶部错误横幅（2026-12-02 业主第 1 条）：人话 + 操作 + 可收起的原文。
+   宽度/对齐不用另写 —— 它就在 `.sp-body` 的内容列里，与卡片同宽。
+   原文用 `pre` + 可滚动：堆栈换行是信息，压成一行就丢了缩进和分帧。 */
 /* 连接检查成功回执（v6）：成功与失败都要有颜色可辨，不能都灰成一条说明文字。 */
 .sp-note.ok { color: hsl(var(--color-diff-add-ink)); }
+/* 配置状态说明（2026-12-02 业主第 3 条）：两句话必须各自成行。
+   两个 span 都是行内元素，不设布局时它们会连成一句 ——「…补充声明自定义供应商需先在…」。 */
+.sp-issue { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-sm); }
+.sp-issue-hint { color: hsl(var(--text-500)); }
 
 .delivery-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); flex-wrap: wrap; border-top: 1px solid var(--hairline); background: hsl(var(--bg-100)); }
 .delivery-action { display: inline-flex; align-items: center; gap: 5px; }
@@ -3393,7 +3536,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   border: 1px solid var(--hairline); border-radius: var(--radius-lg, var(--radius-md));
   background: hsl(var(--bg-100));
 }
-.at-hero-empty { color: hsl(var(--text-300)); font-size: var(--fs-body); }
+.at-hero-empty { color: hsl(var(--text-300)); font-size: var(--fs-body-md); }
 .at-hero-create {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--space-md);
   border: 0; border-radius: var(--radius-pill); cursor: pointer;
@@ -3507,29 +3650,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 }
 
 /* 空屏告警横幅（2026-10-18 对照 Claude 桌面端）：可操作的黄色条，不是灰字提示。 */
-.home-banner {
-  display: flex; align-items: center; gap: var(--space-sm);
-  margin: 10px auto 0; width: calc(100% - var(--space-xl) * 2); max-width: 760px;
-  padding: 11px var(--space-md);
-  border: 1px solid hsl(var(--color-risk) / 35%);
-  background: hsl(var(--color-risk) / 10%);
-  border-radius: var(--radius-md);
-}
-.home-banner-ico { color: hsl(var(--color-risk-ink)); flex: none; }
-.home-banner-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.home-banner-text strong { font-size: var(--fs-body-sm); color: hsl(var(--text-000)); font-weight: var(--fw-bold); }
-.home-banner-text span { font-size: var(--fs-caption-xs); color: hsl(var(--text-300, var(--text-200))); }
-.home-banner .mini-btn { flex: none; }
 /* 演示模式：标题栏常驻胶囊（不占空屏弹性高度）。零凭据缺省走 demo 通道时，这是唯一常驻的
    「回复来自预录剧本」告知面——模型芯片上的「演示」只在芯片上，点开菜单才有那句完整说明。 */
-.tb-demo {
-  display: inline-flex; align-items: center; gap: 5px; flex: none;
-  height: 22px; padding: 0 8px; border-radius: var(--radius-pill);
-  border: 1px solid hsl(var(--hairline)); color: hsl(var(--text-300));
-  font-size: var(--fs-caption-2xs); transition: color var(--t-instant), border-color var(--t-instant);
-}
-.tb-demo:hover { color: hsl(var(--text-000)); border-color: var(--hairline-strong); }
-.tb-demo-dot { width: 5px; height: 5px; border-radius: 50%; background: hsl(var(--color-run)); }
 
 /* 输入类控件的键盘焦点环（2026-10-20 收口）：焦点环已改为全局 `:focus-visible` 的三层
    box-shadow（见文件头），不再依赖 outline —— 组件写 `outline:0` 也盖不掉它。旧的那条
@@ -3775,7 +3897,10 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .s-dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; position: relative; }
 .s-dot.waiting { background: hsl(var(--accent-100)); }
 .s-dot.waiting::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; box-shadow: 0 0 0 0 hsl(var(--accent-100) / 45%); animation: pulse-ring var(--t-pulse-ring); }
-.s-dot.failed { background: hsl(var(--color-danger)); }
+/* 2026-12-03 任务 C：`failed` 不再画红点。红点是「需要你处理」的语言（只剩 `waiting` 用它），
+   运行失败是已经结束的事，画红点等于让每一条陈年失败都在那里报警——业主侧栏里那 64 个任务
+   有一大批就是这么被看见的。失败改成中性破折号：痕迹还在，不抢注意力，悬停有说明。 */
+.s-failed-mark { color: hsl(var(--text-400)); font-size: 12px; line-height: 1; }
 
 /* 组内分段（置顶段恒前；时间桶带标签——业主四图批：原「桶无标签，间隔即分组」只剩无声空白，
    业主截图读不出桶界）。段间仍留一拍；标签字阶对齐行内时间戳（caption-xs/text-400，不抢标题焦点）。 */
@@ -3789,15 +3914,32 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
      但缩进一级 —— 工作区在外层，日期在它里面，缩进是这两层关系的唯一视觉区别。 */
   padding: 6px 8px 2px 20px; border-radius: var(--radius-xs);
   font-size: 13px; font-weight: var(--fw-regular); color: hsl(var(--cairn-text-muted));
+  /* 2026-12-03 业主第 4 条：分组标题（时间桶）**没有**填充底色 —— 填充是「选中行」的语言
+     （.session.active 独用 --alpha-selected），照到标题上就让整列看着像一串被选中的行。
+     写死 transparent 而不是“不写”：这一行是 button，缺省值恰好也是透明，显式声明才是可判的契约。 */
+  background: transparent;
 }
 /* 2026-12-02 业主第 2 条：单工作区时日期标题与「任务」小标题左对齐。
    缩进本身是「日期在工作区里面」这层关系的表达；工作区标题不出现时那层关系不存在，
    20px 就成了没有来源的空白。对齐到 .sidenav-title 的 10px。 */
 .sidenav[data-single-workspace="true"] .s-bucket { padding-left: 10px; }
-.s-bucket:hover { color: hsl(var(--text-200)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+/* 分组标题不铺底（同上）：日期/时间桶是标签，不是可点行。悬停只提亮文字。 */
+.s-bucket:hover { color: hsl(var(--text-200)); }
 .s-bucket-count { font-weight: var(--fw-regular); color: hsl(var(--cairn-text-muted)); }
 .s-bucket-chev { margin-left: auto; transition: transform var(--t-instant); }
 .s-bucket[aria-expanded="true"] .s-bucket-chev { transform: rotate(90deg); }
+/* 分组末尾的「显示更多（N）」/「收起」（2026-12-03 业主第 3 条）：每个分组默认只渲染最近的
+   10 条（见 Sidebar.tsx 的 GROUP_ROW_LIMIT）。视觉上与日期标题同一档 —— 弱化文字、无填充底：
+   它是分组的一部分，不是一条任务行，不能与选中态抢同一种信号。 */
+.s-more-row {
+  display: flex; align-items: center; width: 100%; min-height: 26px;
+  padding: 2px 8px 2px 20px; border-radius: var(--radius-xs);
+  background: transparent; color: hsl(var(--cairn-text-muted));
+  font-size: 13px; font-weight: var(--fw-regular); text-align: left;
+  transition: color var(--t-instant);
+}
+.s-more-row:hover { color: hsl(var(--text-200)); }
+.sidenav[data-single-workspace="true"] .s-more-row { padding-left: 10px; }
 
 /* 项目行 hover 两钮（⋯ 项目菜单 / ＋ 新任务）：与 .g-new 同现形纪律（hover / 键盘焦点） */
 .g-more {
@@ -3892,15 +4034,24 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .modal-path {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 4px 8px; border: 1px solid var(--hairline); border-radius: var(--radius-xs);
-  background: hsl(var(--bg-100)); font-family: var(--mono); font-size: var(--fs-caption-xs); color: hsl(var(--text-200));
+  background: hsl(var(--bg-100)); font-family: var(--mono); font-size: var(--fs-caption-xs);
+  /* 2026-12-03 业主第 5 条：路径是**你要读的事实**，用主文字色；橙色留给警示。 */
+  color: hsl(var(--text-000));
 }
 .modal-foot { display: flex; justify-content: flex-end; gap: 6px; }
 .modal-field input {
   height: 28px; padding: 0 var(--space-xs); border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-xs); background: hsl(var(--bg-000)); color: hsl(var(--text-000));
+  border-radius: var(--radius-xs); background: var(--fill-field); color: hsl(var(--text-000));
   outline: 0; font-size: var(--fs-body-md);
 }
-.modal-field input:focus { border-color: hsl(var(--text-400)); }
+/* 聚焦环用中性色（2026-12-03 业主第 5 条）：弹窗里出现品牌蓝会被读成「这是个可点的控件」，
+   而这里只是「你现在在这格输入」。中性环 = 主文字色淡描边，不引任何语义色。 */
+.modal-field input:focus,
+.modal-field input:focus-visible {
+  border-color: hsl(var(--text-300));
+  box-shadow: 0 0 0 3px hsl(var(--text-000) / 8%);
+  outline: 0;
+}
 
 /* 模板卡网格（新建项目：radio 语义卡片，选中 = 边框 + 淡底） */
 .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -3993,7 +4144,11 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .app-rail {
   width: 100%; flex: none; min-height: 0;
   display: flex; flex-direction: column; gap: 2px;
-  padding: 8px 8px 6px;
+  /* 2026-12-03 业主第 5 条：「能力」区与「任务」列表之间净距 = 24px，且必须是**一处**给的。
+     此前行族自带 padding-bottom: 6px、.sidenav 又有 padding-top: 24px —— 两个盒子叠加，
+     真机上量到的净距是 30px（最后一行行底 → 「任务」标题盒顶），不是 24。
+     现在下内距归零，24px 的全部来源只剩 .sidenav 的 padding-top（它也是随列表滚走的那一份）。 */
+  padding: 8px 8px 0;
 }
 .app-rail-item {
   position: relative; width: 100%; height: 32px; flex: none;
@@ -4039,6 +4194,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .rail-group-label:hover { color: hsl(var(--text-200)); }
 .rail-group-chev { flex: none; transition: transform var(--t-fast); }
 .rail-group[data-open="true"] .rail-group-chev { transform: rotate(90deg); }
+/* 看板（进化 / 用量）与能力之间：一条线 + 一点间距（2026-12-03 业主第 4 条）。
+   它们是读数不是能力，分组由位置说，不加小标题。 */
+.app-rail-board[data-row="evolve"] { margin-top: 8px; border-top: 1px solid var(--hairline); padding-top: 8px; }
 .app-rail-keys { color: inherit; opacity: .55; font-family: inherit; font-size: var(--fs-caption-2xs); font-weight: var(--fw-regular); }
 .app-rail-badge {
   position: absolute; top: 50%; transform: translateY(-50%); right: 8px; min-width: 14px; height: 14px; padding: 0 3px;
@@ -4318,6 +4476,19 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
   min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold);
 }
+/* 记忆标题提示（2026-12-03 业主第 1 条）：**在标题上方**，不压卡片正文；
+   只在标题真的被截断时出现（判据在 MemoryTitle：scrollWidth > clientWidth）。
+   卡片没有 overflow:hidden，所以绝对定位能从卡里伸出去。 */
+.memory-card-head .nm { position: relative; }
+.nm-tip {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30;
+  max-width: 320px; padding: 6px 8px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200)); color: hsl(var(--text-000));
+  font-size: var(--fs-caption-sm); font-weight: var(--fw-regular); line-height: 1.45;
+  white-space: normal; overflow-wrap: anywhere;
+  box-shadow: var(--shadow-pop); pointer-events: none;
+}
 .memory-layer-pill {
   flex: none; display: inline-flex; align-items: center; height: 17px; padding: 0 7px;
   border-radius: var(--radius-pill); background: hsl(var(--bg-200));
@@ -4395,8 +4566,10 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
 }
 /* 语义警示：destructive / warning / informational 共用一对 token，按钮只改语义不改尺寸。 */
 .error-strip { border-color: var(--semantic-danger-border); background: var(--semantic-danger-surface); }
-.sp-note.warn { border-left: 2px solid var(--semantic-warning-border); padding-left: var(--space-sm); }
-.sp-note.err { border-left: 2px solid var(--semantic-danger-border); padding-left: var(--space-sm); }
+/* 2026-12-02：`.sp-note.err` 不再画左侧竖线。
+   理由：错误条（`.sp-err`）已经有自己的形状（人话 + 按钮 + 可收起的原文），
+   再叠一条竖线就是两层装饰说同一件事，而且竖线会把「重试」按钮推到视觉重心之外。
+   普通 `.sp-note` 的 warn/err 仍靠文字颜色区分语义。 */
 .ss-opt.danger, .mini-btn.danger-text,
 .btn.danger-text { border-color: var(--semantic-danger-border); }
 .ss-opt.tone-warn { border-color: var(--semantic-warning-border); }

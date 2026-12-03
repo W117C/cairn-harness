@@ -130,7 +130,7 @@ describe("窗口工作区的上报 → 读因果", () => {
   });
 
   it("应用页 / 插件面 / 插件市场在切换工作区后重取快照（删除、信任写进新项目，清单不能还是旧的）", () => {
-    expect(app).toContain("}, [props.page, props.workspace, refresh]);");
+    expect(app).toContain("}, [props.page, props.workspace, refresh, snapshotless]);");
     expect(app).toContain("void windowWorkspaceApplied().then(() => {");
     // 换项目那一帧就不能再渲染旧清单（渲染期按快照所属工作区判定，不等 effect 晚一拍）。
     expect(app).toContain("const current = snap !== null && snap.forWorkspace === (props.workspace ?? null) ? snap.value : null;");

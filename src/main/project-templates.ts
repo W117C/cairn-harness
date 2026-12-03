@@ -371,7 +371,7 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
   },
   {
     id: "react-vite",
-    name: "React 小工具（需联网装依赖）",
+    name: "React 小工具",
     description: "待办 / 交互应用：首次预览会先安装依赖，需要本机有 Node 与 pnpm。",
     runKind: "vite",
     files: {

@@ -45847,3 +45847,30 @@ docs-check 绿；typecheck 0。
 2. P3 Settings/Customize；长任务控制面；P4 真实 CLI Import；P5 全表面与 HEAD 认证。
 
 凭证 工作树 @97b1195b（未提交）
+
+## 2026-12-02 · 第 1346 页：反重力内核收尾（log.ts 字节边界重放）＋两处行帽回正
+
+### 一、实现面
+
+- **反重力 worktree 六文件对账**：hooks / mcp / call-id-index / sessions / apply_patch 五处已在主线（重连代次、关停退场、overflow 收口、停在句柄读），只剩 `src/events/log.ts` 是真空缺。那份脏版基于旧 log.ts（缺 `serializeAppend` / `EventAppendOptions` / `eventsWithTail`），**不能整文件覆盖**，只移植语义。
+- `src/events/log.ts`：新增 `scanCompletedLines`（按 0x0a 字节边界切行）、`readRangeSync`（短读读到读满或 EOF）、`adjudicateTail`（尾段裁决两个入口共用一份）、`mergeMidBad`（两路中段坏行去重）；`ReplayCacheEntry` 加 `dev`，文件身份改看 `(dev, ino)`。
+- 修的根因：旧增量路径「整块 decode → split('\\n') → `Buffer.byteLength(rawLine,'utf8')` 重算偏移」。decode 是有损的——非法 UTF-8 字节被替换成 U+FFFD（编码 3 字节）⇒ consumed 比真实字节多 ⇒ `cached.offset` 漂到下一行中间 ⇒ 下一批读到半行 ⇒ 一条**完全合法**的事件被静默吞掉；同时单次 `readSync` 短读会把未初始化的堆内存当成日志内容。行边界现在只在字节层判一次，与 decode 结果无关。
+- 尾记录语义一个字没变：`consumed` 之后那段仍交给 `entry.tail` 与 `eventsWithTail`（完整记录收进来、不入缓存本体、补上换行后只算一次）。
+- `mcp.ts` 的 `task` 自引用（TS2454）改用句柄盒 `taskRef`：`finally` 仍按自身句柄退场，只是不再在初始化表达式里引用自己。
+- 行帽回正（纯结构搬移，零行为变化）：`Composer.tsx` 1312→1178、`strings.ts` 1205→1178。新增 `components/composer/{ComposerMentionMenu,ComposerWorkspaceControls,ComposerAttachControl}.tsx`、`composer-{drop,draft-store,labels}.ts`、`strings-session-header.ts`。被测试按源码字面量钉住的行（发送/停止/队列三钮、`role="listbox"`、`data-composer-control`、`slash-menu pop show`）故意留在原文件。
+
+### 二、证据与门禁
+
+- `renderer-layer-check` 绿（293 个渲染层源文件，I4 帽 1200），exit 0；改前是 `Composer.tsx` 1312 / `strings.ts` 1205 两条红线 exit 1。
+- `typecheck` 0 报错（改前卡在 `mcp.ts(381,44) TS2454`）。
+- 事件重放五文件 79 条全绿；新回归测试改前红（得到 `['甲','\\ufffd']`，应为 `['甲','\\ufffd','丙']`）、改后绿。
+- 桌面套件 3197 条：3191 绿 / 4 红 / 2 skip。4 红全是 P1/P2 证据代际陈旧（renderer 源已换），未重封基线前不动。
+- 核心 `pnpm test:capped` 736 文件 / 8689 条全绿（maxWorkers=2，墙钟 231s）；`desktop-boundary-check`、`evidence-typecheck`、`docs-check` 全绿，`git diff --check` 无空白错。
+- 本页为未提交工作树证据。
+
+### 三、剩余队列
+
+1. P1/P2 证据重签（parity:p1 / parity:p2 + 四探针）——需业主点头后才跑。
+2. 反重力 worktree 那 6 文件已全部对齐主线，脏 diff 可作废留档。
+
+凭证 工作树 @7568d71c（未提交）

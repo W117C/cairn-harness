@@ -409,7 +409,7 @@ export async function replayForAuthorization(path: string): Promise<Authorizatio
 }
 
 // ---- A5（审查根因 5）：增量重放——session-provider/sidechat 每轮全量读盘 → 只解析追加段 ----
-// 会话 JSONL append-only：按 (ino, 完整行字节偏移) 缓存已解析事件数组，每轮只读尾部新行。
+// 会话 JSONL append-only：按 ((dev, ino), 完整行字节偏移) 缓存已解析事件数组，每轮只读尾部新行。
 // 坏行裁决与 replay 同一条（共用 midBadLineError）：**尾坏可容、非尾坏必炸**，且「当时在尾部」
 // 不是永久豁免——崩溃留下的半行会被下一次 append 粘成一条完整的坏行，此后再追加就成了中段坏行；
 // 那时 replay 会抛，增量若继续静默跳过，缓存下标就与 1-based 行号错位（正是 S1-4 要防的）。
@@ -421,9 +421,20 @@ export async function replayForAuthorization(path: string): Promise<Authorizatio
 //  ③ prune replacements 每请求重算，投影器的 replacements 是构造期冻结量。
 // 三坑合计 = 每请求省几十 ms 换并发隔离与叉路正确性两处风险，负期望。等真有长会话实测数据再立案。）
 const replayCache = new Map<string, ReplayCacheEntry>();
-/** line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
- *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */
-interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[]; tail: string }
+/** dev + ino = 文件身份（inode 复用 / 跨设备重建都能识别，只比 ino 会认错文件）；
+ *  offset = 已消费的**完整行字节偏移**（= 最后一个 0x0a 之后，尾段不消费）；
+ *  line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
+ *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）；
+ *  tail = 末尾未换行的那一段原文（**不入缓存本体**，见 eventsWithTail）。 */
+interface ReplayCacheEntry {
+  dev: number;
+  ino: number;
+  offset: number;
+  events: AgentEvent[];
+  line: number;
+  tailBad: number[];
+  tail: string;
+}
 const REPLAY_CACHE_MAX = 32;
 
 function parseReplayLine(t: string): AgentEvent | null {
@@ -434,6 +445,108 @@ function parseReplayLine(t: string): AgentEvent | null {
     return null;
   }
   return isEventRecord(parsed) ? parsed : null;
+}
+
+/** 唯一的一处行切分：按 **0x0a 字节边界**扫完整行。两个入口都必须走这里。
+ *
+ *  为什么不是「整块 decode → split('\n') → `Buffer.byteLength(rawLine,'utf8')` 重算偏移」：
+ *  那条路把字节偏移建在**decode 之后**的字符串长度上，而 decode 是有损的——非法 UTF-8 字节
+ *  被替换成 U+FFFD（编码 3 字节），重算出的 consumed 比真实字节多 ⇒ `cached.offset` 漂到
+ *  下一行中间 ⇒ 下一批读到半行 ⇒ 一条**完全合法的**事件被静默吞掉（生产形态：断电/硬杀
+ *  把一行写成中间截断、或坏掉一个扇区，只要该行其余字节仍能被 JSON.parse 接受就既不告警
+ *  也不触发任何裁决）。见 tests/events-byte-boundary.test.ts。
+ *
+ *  0x0a 绝不会落在多字节序列内部，所以按字节找换行得到的行边界**永远**精确——
+ *  也因此不需要关心某一次 read 是否正好停在多字节序列中间。
+ *
+ *  @param startLine    本批第 1 个完整行的绝对行号 - 1（= 已消费的完整行数）
+ *  @param priorTailBad 上一批留在尾部的坏行行号；本批一旦出现有效事件就已离开尾部 ⇒ 必炸
+ *  @returns consumed = **最后一个 0x0a 之后的字节偏移**（尾段不消费：它可能是一条完整记录，
+ *           由调用方交给 eventsWithTail 裁决）；done = 本批消费的完整行数（含空行/坏行，
+ *           它们同样占行号）；midBad = 只按**完整行**算出的中段坏行（尾段的追加见
+ *           adjudicateTail）。 */
+function scanCompletedLines(
+  buf: Buffer,
+  startLine: number,
+  priorTailBad: readonly number[],
+): { fresh: AgentEvent[]; bad: number[]; consumed: number; done: number; midBad: number[] } {
+  const fresh: AgentEvent[] = [];
+  const bad: number[] = [];
+  let lastGood = 0;
+  let done = 0;
+  let pos = 0;
+  for (;;) {
+    const nl = buf.indexOf(0x0a, pos);
+    if (nl < 0) break; // 剩下的都是尾段（未换行）：不消费
+    const rawLine = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    done++;
+    const t = rawLine.trim();
+    if (!t) continue;
+    const abs = startLine + done;
+    const e = parseReplayLine(t);
+    if (e) { lastGood = abs; fresh.push(e); } else bad.push(abs);
+  }
+  return {
+    fresh,
+    bad,
+    consumed: pos,
+    done,
+    midBad: [...(fresh.length > 0 ? priorTailBad : []), ...bad.filter((l) => l < lastGood)],
+  };
+}
+
+/** 读到读满或 EOF 为止。单次 readSync 会短读（信号/内存压力/文件在读的过程中被截断都会），
+ *  而 `Buffer.allocUnsafe` 里**没读到的尾部是未初始化的堆内存**——按整个 buffer 去 decode
+ *  等于把垃圾字节当成日志内容，甚至能在垃圾里扫出 0x0a 把偏移推到 EOF 之外。
+ *  内存在这里一次分配、按 totalRead 收窄，不做二次拷贝。 */
+function readRangeSync(fd: number, offset: number, len: number): Buffer {
+  if (len <= 0) return Buffer.alloc(0);
+  const buf = Buffer.allocUnsafe(len);
+  let total = 0;
+  while (total < len) {
+    const n = readSync(fd, buf, total, len - total, offset + total);
+    if (n === 0) break; // EOF：文件在读的过程中被截断
+    total += n;
+  }
+  return total === len ? buf : buf.subarray(0, total);
+}
+
+/** 尾段裁决（两个入口共用这一份，否则同一份文件会得到两份历史）：
+ *
+ *  末尾未换行的那一段**可能是一条完整记录**（`repairPartialTail` 认它为「完整尾事件缺少
+ *  换行」⇒ 保留、只补换行），也可能是半写尾行。
+ *   * 完整记录 ⇒ 它是**最末有效事件** ⇒ 本批所有坏行、以及上一批留在尾部的坏行，都已经
+ *     离开尾部 ⇒ 与 `replay()` 同判必炸（promotedMid 就是要补进 midBad 的行号）；
+ *   * 半写尾行 ⇒ 仍在尾部 ⇒ 可容，并就地补进 `bad`（只用于告警计数，不进 tailBad——
+ *     它还没成行，等补上换行时由增量路径按绝对行号重新记一次）；
+ *   * 空尾（文件精确落在换行边界）⇒ 无新增裁决。
+ *
+ *  完整行的裁决已由 scanCompletedLines 做完，所以这里只返回**增量**结论。 */
+function adjudicateTail(args: {
+  tailText: string;
+  /** 尾段的绝对行号 = 起始行号 + 本批完整行数 + 1。 */
+  tailLineNo: number;
+  /** 本批完整行的坏行绝对行号；坏尾行就地追加。 */
+  bad: number[];
+  priorTailBad: readonly number[];
+}): { tailIsBad: boolean; promotedMid: number[] } {
+  const text = args.tailText.trim();
+  if (text === "") return { tailIsBad: false, promotedMid: [] };
+  if (parseReplayLine(text) === null) {
+    args.bad.push(args.tailLineNo);
+    return { tailIsBad: true, promotedMid: [] };
+  }
+  return {
+    tailIsBad: false,
+    promotedMid: [...args.priorTailBad, ...args.bad.filter((l) => l < args.tailLineNo)],
+  };
+}
+
+/** 两处 midBad 的合流：scanCompletedLines 报的是完整行的，adjudicateTail 报的是尾段
+ *  额外推翻的，两者天然重叠（完整坏行 ≤ 尾段行号）⇒ 去重，别让「N 条非尾部坏行」虚高。 */
+function mergeMidBad(a: readonly number[], b: readonly number[]): number[] {
+  return b.length === 0 ? [...a] : [...new Set([...a, ...b])];
 }
 
 /** 缓存里的「完整行事件」＋「末尾未换行的那条（若是完整记录）」＝ 与 `replay()` 同形的历史。
@@ -481,8 +594,9 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
   try {
     const st = fstatSync(fd);
     const cached = replayCache.get(path);
-    if (!cached || cached.ino !== st.ino || cached.offset > st.size) {
-      // 首访 / 文件被重建（inode 变化）/ 被截断 → 从同一个句柄全量解析并重建缓存
+    if (!cached || cached.dev !== st.dev || cached.ino !== st.ino || cached.offset > st.size) {
+      // 首访 / 文件被重建（dev 或 inode 变化：inode 会被复用，所以身份看 (dev, ino) 两元组）
+      // 或被截断 → 从同一个句柄全量解析并重建缓存
       const chunks: Buffer[] = [];
       const buf = Buffer.allocUnsafe(64 * 1024);
       for (;;) {
@@ -490,38 +604,21 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
         if (bytesRead === 0) break;
         chunks.push(Buffer.from(buf.subarray(0, bytesRead)));
       }
-      const raw = Buffer.concat(chunks).toString("utf8");
-      const events: AgentEvent[] = [];
-      const bad: number[] = [];
-      let offset = 0;
-      let lastGood = 0;
-      const allParts = raw.split("\n");
-      const completeInit = raw === "" ? [] : allParts.slice(0, -1);
-      for (let i = 0; i < completeInit.length; i++) {
-        const rawLine = completeInit[i];
-        offset += Buffer.byteLength(rawLine, "utf8") + 1;
-        const t = rawLine.trim();
-        if (!t) continue;
-        const e = parseReplayLine(t);
-        if (e) { lastGood = i + 1; events.push(e); } else bad.push(i + 1);
-      }
+      // 拼成**一个** Buffer 再扫：行边界只在字节层判定一次（跨 chunk 的多字节序列与换行不再分家）。
+      const rawBuf = chunks.length === 1 && chunks[0] !== undefined ? chunks[0] : Buffer.concat(chunks);
+      const scan = scanCompletedLines(rawBuf, 0, []);
       // 末尾未换行的那一段：**可能是一条完整记录**（`repairPartialTail` 认它为「完整尾事件缺少
       //  换行」⇒ 保留、只补换行），也可能是半写尾行。全量入口 `replay()` 按「最后一行」处理它；
       //  增量入口此前把这一段直接丢掉 ⇒ **同一份文件两个入口给出两份历史**：
       //  主会话装配（src/agent/session-provider.ts）与旁路问答（src/agent/sidechat.ts）走增量，
       //  压缩面（src/main/compact-and-report.ts）走全量 ⇒ 模型少看最后一条，摘除集却按全量算。
       //  这里对齐全量：完整的收进来（但**不入缓存本体**，见 eventsWithTail），不完整的算尾坏行。
-      const tailText = raw === "" ? "" : (allParts[allParts.length - 1] ?? "");
-      let tailIsBad = false;
-      if (tailText.trim() !== "") {
-        const e = parseReplayLine(tailText.trim());
-        // 尾记录是好的 ⇒ 它也是 lastGood 那一行（更早的坏行因此成中段坏行 ⇒ 必炸，与 replay 同判）
-        if (e) lastGood = completeInit.length + 1;
-        else { tailIsBad = true; bad.push(completeInit.length + 1); }
-      }
-      const midBad = bad.filter((l) => l < lastGood);
+      const tailText = rawBuf.subarray(scan.consumed).toString("utf8");
+      const tailLineNo = scan.done + 1;
+      const tail = adjudicateTail({ tailText, tailLineNo, bad: scan.bad, priorTailBad: [] });
+      const midBad = mergeMidBad(scan.midBad, tail.promotedMid);
       if (midBad.length > 0) throw midBadLineError(path, midBad);
-      if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
+      if (scan.bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(scan.bad.length)} 条坏行（降级容错）: ${path}`);
       if (replayCache.size >= REPLAY_CACHE_MAX) {
         const oldest = replayCache.keys().next().value;
         if (oldest !== undefined) replayCache.delete(oldest);
@@ -529,8 +626,12 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
       // 尾坏行**不进 tailBad**：它还没成行。等它补上换行时增量路径会按绝对行号重新记它一次
       // （重复记会让「N 条非尾部坏行」的数字虚高一格）。
       const entry: ReplayCacheEntry = {
-        ino: st.ino, offset, events, line: completeInit.length,
-        tailBad: tailIsBad ? bad.filter((l) => l !== completeInit.length + 1) : bad,
+        dev: st.dev,
+        ino: st.ino,
+        offset: scan.consumed,
+        events: scan.fresh,
+        line: scan.done,
+        tailBad: tail.tailIsBad ? scan.bad.filter((l) => l !== tailLineNo) : scan.bad,
         tail: tailText,
       };
       replayCache.set(path, entry);
@@ -539,47 +640,26 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
     // 增量：只读上次偏移之后的完整行（半写尾行留待完整落盘——不推进偏移、不重复解析）
     const len = st.size - cached.offset;
     if (len <= 0) return eventsWithTail(cached);
-    const fresh: AgentEvent[] = [];
-    const bad: number[] = [];
-    let lastGood = 0;
-    let consumed = 0;
-    let done = 0; // 本批消费的完整行数（含空行/坏行——它们同样占行号）
-    const buf = Buffer.allocUnsafe(len);
-    readSync(fd, buf, 0, len, cached.offset);
-    const text = buf.toString("utf8");
-    const parts = text.split("\n");
-    const complete = parts.slice(0, -1); // 最后一段是尾行（空串=到 EOF；否则半写）
-    done = complete.length;
-    for (let i = 0; i < complete.length; i++) {
-      const rawLine = complete[i];
-      consumed += Buffer.byteLength(rawLine, "utf8") + 1;
-      const t = rawLine.trim();
-      if (!t) continue;
-      const abs = cached.line + i + 1;
-      const e = parseReplayLine(t);
-      if (e) { lastGood = abs; fresh.push(e); } else bad.push(abs);
-    }
-    // 本批末尾未换行的那一段：同上面的裁决（完整记录 ⇒ 收；半写 ⇒ 尾坏行）。
-    // 绝对行号 = 本批完整行数之后的下一行。
-    const newTail = parts[parts.length - 1] ?? "";
-    const tailLineNo = cached.line + complete.length + 1;
-    let tailIsBad = false;
-    if (newTail.trim() !== "") {
-      const e = parseReplayLine(newTail.trim());
-      if (e) lastGood = tailLineNo;
-      else { tailIsBad = true; bad.push(tailLineNo); }
-    }
+    // 切片可能停在多字节序列中间（也可能短读）：无害——行边界只按 0x0a 判，
+    // 最坏情况只是尾段多出一个 U+FFFD，绝不会让 consumed 漂移。
+    const slice = readRangeSync(fd, cached.offset, len);
+    const scan = scanCompletedLines(slice, cached.line, cached.tailBad);
+    // 本批末尾未换行的那一段：同全量分支的裁决（完整记录 ⇒ 收；半写 ⇒ 尾坏行）。
+    // 尾段的绝对行号 = 已消费完整行数 + 本批完整行数 + 1。
+    const tailText = slice.subarray(scan.consumed).toString("utf8");
+    const tailLineNo = cached.line + scan.done + 1;
     // 跨批裁决：上一批留下的尾坏，只要本批出现新事件就已离开尾部 ⇒ 与 replay 同判必炸。
-    const midBad = [...(fresh.length > 0 ? cached.tailBad : []), ...bad.filter((l) => l < lastGood)];
+    const tail = adjudicateTail({ tailText, tailLineNo, bad: scan.bad, priorTailBad: cached.tailBad });
+    const midBad = mergeMidBad(scan.midBad, tail.promotedMid);
     if (midBad.length > 0) throw midBadLineError(path, midBad);
-    if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
-    cached.events.push(...fresh);
-    cached.offset += consumed;
-    cached.line += done;
+    if (scan.bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(scan.bad.length)} 条坏行（降级容错）: ${path}`);
+    cached.events.push(...scan.fresh);
+    cached.offset += scan.consumed;
+    cached.line += scan.done;
     // 尾坏行还没成行 ⇒ 不进 tailBad（补上换行时由增量路径按绝对行号记一次）。
-    const badComplete = tailIsBad ? bad.filter((l) => l !== tailLineNo) : bad;
-    cached.tailBad = fresh.length > 0 ? [...badComplete] : [...cached.tailBad, ...badComplete];
-    cached.tail = newTail;
+    const badComplete = tail.tailIsBad ? scan.bad.filter((l) => l !== tailLineNo) : scan.bad;
+    cached.tailBad = scan.fresh.length > 0 ? [...badComplete] : [...cached.tailBad, ...badComplete];
+    cached.tail = tailText;
     return eventsWithTail(cached);
   } finally {
     closeSync(fd);

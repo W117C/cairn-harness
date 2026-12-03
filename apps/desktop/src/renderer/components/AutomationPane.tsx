@@ -1,11 +1,10 @@
 // 自动化任务页（定时工作流模板、保唤开关、任务启停与运行历史）。
 import { useEffect, useMemo, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
-import { Activity, ChevronDown, FileText, Info, ListChecks, Target, TriangleAlert } from "lucide-react";
+import { Activity, CalendarClock, ChevronDown, FileText, Info, ListChecks, Target, TriangleAlert } from "lucide-react";
 import type { AutomationDefinition, AutomationSchedule } from "../../../../../src/main/automations";
 import type { HistoryEntry, ScheduleSnapshot } from "../../../../../src/main/scheduler";
 import { fullTime } from "../memory-view";
-import { PAGE_CONTEXT_ITEMS } from "../navigation";
 import { activates } from "./a11y-activate";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { IdleTaskPane } from "./IdleTaskPane";
@@ -139,7 +138,7 @@ function AutomationWakeRow(): React.JSX.Element {
       <Info size={14} aria-hidden="true" />
       <span className="at-wake-text">{error !== null
         ? <span className="danger-text" role="alert">{error}</span>
-        : "Cairn 运行会话时保持电脑唤醒。"}</span>
+        : "Cairn 运行任务时保持电脑唤醒。"}</span>
       {on === null && error !== null && <button type="button" className="mini-btn" aria-label="重新读取保持唤醒设置" onClick={() => setAttempt((value) => value + 1)}>重试</button>}
       {on === null && error === null && <span className="sp-dim" role="status">读取中…</span>}
       {on !== null && <Switch
@@ -336,8 +335,10 @@ export function AutomationPane(props: {
 
   const tabs = (
     <div className="automation-views" role="group" aria-label="自动化类型">
-      <button className={`mini-btn${idleView ? "" : " primary"}`} aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
-      <button className={`mini-btn${idleView ? " primary" : ""}`} aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
+      {/* 两个标签形制必须一致（2026-12-03 业主第 6 条）：不靠 primary 档（它会改边距），
+          选中只由 aria-pressed 表态——同一套 .mini-btn[aria-pressed="true"] 配方。 */}
+      <button className="mini-btn" aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
+      <button className="mini-btn" aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
     </div>
   );
   if (idleView) return <IdleTaskPane key={props.workspace ?? ""} tabs={tabs} filter={filter} onFilter={setFilter} />;
@@ -348,26 +349,23 @@ export function AutomationPane(props: {
     return (
       <PageFrame
         title="自动化"
-        titleAccent="工作流"
         subtitle={AUTOMATION_SUBTITLE}
         actions={tabs}
         search={{ label: "搜索任务", value: query, onChange: setQuery }}
         onRefresh={props.refresh}
-        filters={PAGE_CONTEXT_ITEMS.automation}
-        activeFilter={filter}
-        onFilter={setFilter}
       >
         {warningBanner}
         {creating ? createForm : (
           /* 空态大卡（2026-11-04 业主截图形制）：居中一句 + 白色胶囊下拉（模板/空白）。
              下拉内容必须包 Portal——页体容器 overflow:hidden 会把内联弹层裁掉（工具菜单同款坑）。 */
-          <div className="at-hero">
-            <div className="at-hero-card">
-              <div className="at-hero-empty">还没有定时任务</div>
+          <div className="at-empty">
+            <div className="at-empty-card">
+              <CalendarClock size={20} aria-hidden="true" />
+              <div className="at-empty-line">还没有自动化任务</div>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <button className="at-hero-create" aria-haspopup="menu">
-                    创建定时任务
+                  <button className="mini-btn" aria-haspopup="menu">
+                    创建任务
                     <ChevronDown size={14} aria-hidden="true" />
                   </button>
                 </DropdownMenu.Trigger>
@@ -399,14 +397,10 @@ export function AutomationPane(props: {
   return (
     <PageFrame
       title="自动化"
-      titleAccent="工作流"
       subtitle={AUTOMATION_SUBTITLE}
       actions={tabs}
       search={{ label: "搜索任务", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
-      filters={PAGE_CONTEXT_ITEMS.automation}
-      activeFilter={filter}
-      onFilter={setFilter}
     >
       {warningBanner}
       <AutomationWakeRow />

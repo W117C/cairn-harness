@@ -141,8 +141,9 @@ describe("批 5：模型弹层（DeepSeek 两级面板：选中=中性浅底+尾
     expect(h).toContain("th-info-ico");
     expect(h).toContain("了解如何配置");
     expect(h).toContain("这家没提供思考能力");
-    expect(h).toContain("reasoningEfforts");
-    expect(h).toContain(".agent/providers.json");
+    expect(h).toContain("这家供应商没有声明思考档");
+    expect(h).not.toContain("reasoningEfforts");
+    expect(h).not.toContain(".agent/providers.json");
     // 折叠件是原生 details（SSR 也在 DOM；展开零 JS）
     expect(h).toContain("<details");
     expect(h).toContain("<summary");

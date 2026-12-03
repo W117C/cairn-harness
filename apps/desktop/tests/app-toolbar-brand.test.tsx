@@ -85,8 +85,11 @@ describe("SessionHeader 首页标题装配", () => {
     expect(title).toContain('title="Fix login · Click or press F2 to rename"');
     const right = renderToStaticMarkup(<>{renderAppToolbar({ ...base, outlineTurns: [{ round: 1, text: "one" }, { round: 2, text: "two" }], demo: true }).toolbarRight}</>);
     expect(right).toContain('aria-label="Conversation outline"');
+    // 2026-12-03 业主 E 条：顶栏不再画演示胶囊（演示状态只由输入框的模型胶囊体现）。
+    expect(right).not.toContain("演示模式");
     expect(right).toContain('title="Conversation outline (jump to any turn)"');
-    expect(right).toContain('aria-label="Demo responses are prerecorded; connect a model to make live requests."');
+    // 演示的说明文案不再由顶栏承担（它随胶囊一起下架），但仍必须在中英两版里可用。
+    expect(right).not.toContain("Demo responses are prerecorded");
   });
 
   it("会话内 ⇒ 中栏是会话名，不再印品牌", () => {

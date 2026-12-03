@@ -5,7 +5,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { MutableRefObject } from "react";
 import { Plus } from "lucide-react";
 import type { AppSettings } from "../../../../../../src/main/ipc-protocol";
-import { Badge, Field, SettingsSection, SettingsRow, StatusDot } from "../settings-ui";
+import { Badge, StatusDot } from "../settings-ui";
+import { Button, Card, ErrorBanner, Row, Section, TechDetails, TextInput } from "../ui";
 import { STR } from "../../strings";
 import { CustomProviderForm } from "../CustomProviderForm";
 import { providerNeedsKey, providerStatusParts, visionCapabilityLabel } from "./provider-assets";
@@ -51,6 +52,13 @@ export function ProviderSection(props: {
 }): React.JSX.Element {
   const provider = props.settings?.provider ?? "—";
   // 分区头给人话名字（DeepSeek），不印配置里的机器 id（deepseek）；未登记才回落原值。
+  // 当前选择是否在已知清单里。**这是「hint 能不能说『下次发送生效』」的判据**：
+  //   custom 未声明时 providerLabel 回退成 id，而那句「下次发送生效」就是在撒谎 ——
+  //   它用不了，谈不上生效。（2026-12-02 业主第 3 条：界面要明确提示，不要说反话。）
+  const selectedKnown = useMemo(
+    () => props.providers.some((p) => p.id === provider),
+    [props.providers, provider],
+  );
   const providerLabel = useMemo(() => props.providers.find((p) => p.id === provider)?.label ?? provider, [props.providers, provider]);
   const statusParts = providerStatusParts(props.status);
   const capErrorText = props.cap === null && (props.capError ?? "") !== ""
@@ -122,7 +130,11 @@ export function ProviderSection(props: {
           「当前通道」⇒ 同一屏两处同词，而那一行的全部内容就是一枚值 + 六个字。
           现在值与生效时机挂在分区标题右侧，读到的顺序不变（先结论、再列表/表单）。 */}
       {/* 分区头只留结论：当前通道与其生效时机放一句人话，不再把名词、标签、短句挤成三截。 */}
-      <SettingsSection title={STR.provider.channelTitle} hint={STR.provider.channelHint.replace("{provider}", providerLabel)}>
+      <Section
+        title={STR.provider.channelTitle}
+        {...(selectedKnown ? { hint: STR.provider.channelHint.replace("{provider}", providerLabel) } : {})}
+      >
+        <Card>
         {/* 供应商管理（2026-10-24 参照 Codex 供应商页）：左列表（状态点=已存 key）选通道，
             右侧详情 = 该通道的密钥表单（标签在上、字段整行）。换选中即清空 key 输入框。 */}
         <div className="pv-split">
@@ -191,7 +203,7 @@ export function ProviderSection(props: {
                     key = 编辑/新增分支各持独立实例——条件链同位复用会把上一家的预填带进新增表单。 */}
                 {editingEntry === null ? (
                   customLoadError !== null ? (
-                    <div className="sp-note err" role="alert">{STR.provider.loadConfigFailedPrefix}{customLoadError}</div>
+                    <ErrorBanner summary={STR.provider.loadConfigFailedPrefix.replace(/[：:]$/, "")} detail={customLoadError ?? undefined} />
                   ) : (
                     <div className="ap-empty">{STR.provider.loadingConfig}</div>
                   )
@@ -210,26 +222,30 @@ export function ProviderSection(props: {
               <>
                 <div className="pv-detail-head">
                   <span className="pv-detail-name">{PROVIDER_LABELS[props.keyProvider] ?? props.keyProvider}</span>
-                  <button
-                    type="button"
-                    className="mini-btn"
+                  <Button
                     disabled={props.checkMsg?.tone === "wait"}
                     title={STR.provider.checkTitle.replace("{provider}", props.keyProvider)}
                     onClick={props.onCheck}
                   >
                     {STR.provider.checkConnection}
-                  </button>
+                  </Button>
                 </div>
                 {/* key 只进系统钥匙串，不落明文文件。 */}
                 <div className="ss-field-block">
                   <label className="ss-flabel" htmlFor="provider-api-key">API Key</label>
-                  <div className="ss-frow">
-                    <Field width="full">
-                      <input id="provider-api-key" ref={props.keyInputRef} type="password" aria-label="API key" placeholder={STR.provider.apiKeyPlaceholder} />
-                    </Field>
-                    <button className="mini-btn primary" disabled={props.busy} onClick={props.onSaveKey}>
+                  <div className="ui-input-row">
+                    <TextInput
+                      id="provider-api-key"
+                      inputRef={props.keyInputRef}
+                      uncontrolled
+                      type="password"
+                      width="full"
+                      ariaLabel="API key"
+                      placeholder={STR.provider.apiKeyPlaceholder}
+                    />
+                    <Button tone="primary" disabled={props.busy} onClick={props.onSaveKey}>
                       {props.busy ? STR.provider.saveBusy : STR.provider.saveKey}
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="ss-key-status">
@@ -251,30 +267,43 @@ export function ProviderSection(props: {
             )}
           </div>
         </div>
-      </SettingsSection>
+        </Card>
+      </Section>
 
-      <SettingsSection title={STR.provider.capabilitiesTitle}>
-        <SettingsRow label={STR.provider.webSearch}>
+      <Section title={STR.provider.capabilitiesTitle}>
+        <Card>
+        <Row label={STR.provider.webSearch} control={
           <div className="ss-search">
             <StatusDot tone={props.cap?.search.kind === "ok" ? "ok" : "off"} />
             <span className="ss-search-line">{capErrorText ?? (props.cap === null ? STR.provider.loadingConfig : props.cap.search.kind === "ok" ? STR.provider.searchConfigured : STR.provider.searchUnset)}</span>
-            <button type="button" className="mini-btn" onClick={props.onOpenSearch}>{STR.provider.openSearch}</button>
+            <Button onClick={props.onOpenSearch}>{STR.provider.openSearch}</Button>
           </div>
-        </SettingsRow>
+        } />
         {/* 识图能力（第 886 页改语法，不改口径）：三态原先是三种右列——一个「—」、
             一整条页面级 Banner、一句 desc 加一枚把句首词重复一遍的「已声明/未验证」药丸
             ⇒ 同一个「能力」分区里两行各说各的话。现在与上一行同一语法：
             状态点 + 状态句；未声明/未验证仍**可扫读**（琥珀点 + 风险墨），
             那句「调用成功 ≠ 看得懂」的原文一字未动。 */}
-        <SettingsRow label={STR.provider.vision}>
+        {props.cap !== null && props.cap.search.kind !== "unset" && (
+          <TechDetails>
+            {props.cap.search.kind === "broken" && (
+              <span>{STR.provider.searchBrokenDetail.replace("{reason}", props.cap.search.message)}</span>
+            )}
+            {props.cap.search.kind === "ok" && props.cap.searchEndpoint !== undefined && (
+              <span>{STR.provider.searchEndpointDetail.replace("{endpoint}", props.cap.searchEndpoint)}</span>
+            )}
+          </TechDetails>
+        )}
+        <Row label={STR.provider.vision} control={
           <div className="ss-search">
             <StatusDot tone={props.cap === null ? (capErrorText !== null ? "warn" : "off") : props.cap.vision.state === "declared" ? "ok" : props.cap.vision.state === "undeclared" ? "warn" : "off"} />
             <span className="ss-search-line" data-warn={props.cap !== null && props.cap.vision.state !== "declared" ? "true" : undefined}>
               {capErrorText ?? (props.cap === null ? STR.provider.visionLoading : visionCapabilityLabel(props.cap))}
             </span>
           </div>
-        </SettingsRow>
-      </SettingsSection>
+        } />
+        </Card>
+      </Section>
     </>
   );
 }

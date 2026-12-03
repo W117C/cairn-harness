@@ -130,13 +130,15 @@ describe("A3 侧栏行顺序：新任务 → 搜索 → 能力 → 任务列表 
     expect(newAt, "新任务必须在搜索之前").toBeLessThan(searchAt);
   });
 
-  it("「能力」分组排在两行之后，且四个能力行的顺序固定", () => {
+  it("「能力」分组排在两行之后，能力四行 + 看板两行的顺序固定", () => {
     const groupAt = rail.indexOf("rail-group");
     expect(groupAt).toBeGreaterThan(rail.indexOf('data-row="search"'));
-    // capabilityRows 的声明顺序就是渲染顺序
-    const order = ["skills", "worktrees", "plugins", "memory"].map((r) => rail.indexOf(`row: "${r}"`));
-    expect(order.every((i) => i > -1), "能力行声明不全").toBe(true);
-    expect([...order].sort((a, b) => a - b), "能力行顺序被改了").toEqual(order);
+    // 能力页清单是唯一事实源（CAPABILITY_PAGES），渲染顺序 = 数组顺序
+    // 2026-12-03 业主第 4 条：能力 = 技能 / 插件 / 记忆 / 工作树；进化与用量是**读数**，
+    // 单独一组（BOARD_PAGES）排在下面，用分隔线隔开。
+    expect(rail).toContain('const CAPABILITY_PAGES = ["skills", "plugins", "memory", "worktrees"]');
+    expect(rail).toContain('const BOARD_PAGES = ["evolve", "usage"]');
+    expect(rail).toContain("CAPABILITY_PAGES.map");
   });
 
   it("「任务」小标题带筛选槽，且排在任务列表之前", () => {

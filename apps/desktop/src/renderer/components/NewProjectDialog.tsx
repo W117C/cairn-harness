@@ -163,7 +163,8 @@ export function NewProjectDialog(props: {
               {STR.newProject.locationChange}
             </button>
           </div>
-          <span className="sp-dim">{STR.newProject.locationHint}</span>
+          {/* 位置说明只留一处（2026-12-03 业主第 5 条）：它已经在「更改…」的 title 里，
+              这里再印一遍是同一句话说两次；留下的只有**结果**——这条路会建在哪。 */}
           <span className="sp-dim">{STR.newProject.preview.replace("{path}", `${previewParent}/${name.trim() !== "" ? name.trim() : "…"}`)}</span>
         </div>
 

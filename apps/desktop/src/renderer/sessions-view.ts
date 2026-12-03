@@ -289,3 +289,24 @@ export function countSessionsByFilter(
   }
   return counts;
 }
+
+/** 会话缺省名的形状（`createSession` 的 id 就是它，见 kernel-host 的 host 级唯一段）：
+ *  `会话 2026-12-02 22:06:27 #1`，撞名时再加 ` (2)`。
+ *
+ *  为什么要在**显示层**认出它：这个串同时是会话 id / JSONL 文件名 / 归属表键，
+ *  改它会动身份（跨工作区唯一、磁盘残留避让、CLI 续跑全都指着它）。而它做标题很难看：
+ *  含旧术语「会话」、一个与下面「刚刚」重复的时间戳、一个用户无从解读的序号。
+ *  所以 id 一个字不动，只在**给人看的地方**换成「新任务」。 */
+const PLACEHOLDER_TITLE = /^会话 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: #\d+(?: \(\d+\))?)?$/;
+
+/** 这条会话还没有人给它起过名（或缺记录）。 */
+export function isPlaceholderSessionTitle(id: string, title: string | undefined): boolean {
+  const t = title?.trim() ?? "";
+  return t === "" || t === id || PLACEHOLDER_TITLE.test(t);
+}
+
+/** 显示用标题：占位名一律换成 `untitled`（弱化色由调用方加类）。
+ *  重名不加序号——两条「新任务」靠第二行的相对时间区分，序号只会变成新的噪音。 */
+export function sessionTitleOf(s: { id: string; title?: string }, untitled: string): string {
+  return isPlaceholderSessionTitle(s.id, s.title) ? untitled : (s.title ?? untitled);
+}

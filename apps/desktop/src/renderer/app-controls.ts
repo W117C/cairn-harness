@@ -6,9 +6,9 @@ export interface FindBarHandle {
   focus: () => void;
 }
 
-export type PageId = "plugins" | "automation" | "skills" | "memory" | "worktrees";
+export type PageId = "plugins" | "automation" | "skills" | "memory" | "worktrees" | "evolve" | "usage";
 
-export type AppDestination = "chat" | "plugins" | "memory" | "automation";
+export type AppDestination = "chat" | PageId;
 
 export type AppPageDestination = Exclude<AppDestination, "chat">;
 

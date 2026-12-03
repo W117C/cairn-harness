@@ -7,7 +7,7 @@
 // 旧的 rail-context（收起态快捷入口）随轨消失：新建/搜索由行承担，文件/终端窗格
 // 由工具栏「工具」菜单承担（SidebarRail 已删）。
 import { useState, type ComponentProps, type KeyboardEvent, type PointerEvent } from "react";
-import type { AppDestination, SectionId } from "../app-controls";
+import type { AppDestination } from "../app-controls";
 import type { AccountMenuProps } from "../components/AccountMenu";
 import { AccountMenu } from "../components/AccountMenu";
 import { AppRail } from "../components/AppRail";
@@ -28,9 +28,6 @@ export interface WorkbenchSidebarProps {
   onFilter: (filter: string) => void;
   onOpenDestination: (destination: AppDestination) => void;
   onSettings: () => void;
-  /** 打开设置页的某个分区（2026-12-01 规范 §6：技能中心 / 工作树不在设置页导航里，
-   *  入口在主界面侧栏 ⇒ 点侧栏行要能落到设置页的对应分区）。 */
-  onOpenSettingsSection?: (id: SectionId) => void;
   /** 打开主界面目的地（插件 / 记忆）：能力区下架后补回的入口。 */
   /** 底部头像菜单的完整配置（设置/外观/用量/关于/定时任务）。缺省时只给一个「设置」入口，
    *  让纯导航/单元测试面不必构造整套回调。 */
@@ -71,18 +68,8 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           onNewTask={props.onNewTask}
           searchOpen={searchOpen}
           onToggleSearch={toggleSearch}
-          {...(props.onOpenSettingsSection !== undefined
-            ? {
-                onOpenSkills: () => { props.onOpenSettingsSection?.("skills"); },
-                onOpenWorktrees: () => { props.onOpenSettingsSection?.("worktrees"); },
-              }
-            : {})}
-          {...(props.onOpenDestination !== undefined
-            ? {
-                onOpenPlugins: () => { props.onOpenDestination?.("plugins"); },
-                onOpenMemory: () => { props.onOpenDestination?.("memory"); },
-              }
-            : {})}
+          activeDestination={props.destination}
+          onOpenDestination={props.onOpenDestination}
         />
         {isChat ? (
           <Sidebar
@@ -92,14 +79,14 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
           />
-        ) : (
+        ) : props.pageItems.length > 0 ? (
           <PageContextSidebar
             destination={props.destination}
             items={props.pageItems}
             activeFilter={props.activeFilter}
             onFilter={props.onFilter}
           />
-        )}
+        ) : null}
         {/* 账户入口钉在单栏底部（官方一致；2026-11-03 业主「设置和偏好挪到左边底下」的语义位）。
             每个目的地 / 收起态都是这一道门——列隐藏时入口随列一起退场（SessionHeader ⌘B 展开）。 */}
         <AccountMenu {...(props.account ?? { onOpenSettings: props.onSettings })} />

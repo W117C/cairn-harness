@@ -10,7 +10,7 @@ import { type PaneKind } from "../components/panes";
 import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
 import { WorkStatusPill } from "../components/WorkStatusPanel";
 import type { TodoProjection } from "../derived/todo";
-import type { WorkspaceSession } from "../sessions-view";
+import { isPlaceholderSessionTitle, type WorkspaceSession } from "../sessions-view";
 import { getStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
 import { runKey } from "../state/session-identity";
@@ -43,7 +43,9 @@ interface AppToolbarProps {
   togglePluginSidebar: () => void;
   focusMode: boolean;
   toggleFocusMode: () => void;
-  /** demo provider：标题栏常驻「演示模式」小胶囊，点开模型设置。 */
+  /** 演示状态（2026-12-03 业主 E 条）：**标题栏不再画胶囊**，只由输入框的模型胶囊体现。
+   *  这里仍接收这两个字段：调用方（WorkbenchView）按 providerInfo 计算它们，
+   *  留着是为了不让「谁是演示」出现第二处判据——将来若有别处要用，不必重新推导。 */
   demo?: boolean;
   onOpenProviderSettings?: () => void;
   /** 工作状态面板（2026-11-04 截图右上角）：运行读数 + todo_write 清单。 */
@@ -58,9 +60,15 @@ interface AppToolbarProps {
 
 export function renderAppToolbar(deps: AppToolbarProps) {
   const STR = deps.strings ?? getStrings();
-  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo, onOpenProviderSettings } = deps;
+  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode } = deps;
   // 第 1156 页：重命名提交/失焦共用同一原始标题，别在两次事件里各 find 一遍会话表。
   const renameOriginalTitle = barRenaming === null ? "" : sessions.find((s) => s.id === barRenaming.id)?.title ?? "";
+  // 重命名输入框的初值（2026-12-03 任务 B）：占位名不进输入框——否则用户一按 F2 就先得删掉
+  // 「会话 2026-12-02 22:06:27 #1」。空串提交会被 commitHeaderRename 当作「没改」。
+  const renameStartText = (): string => {
+    const s = sessions.find((x) => x.id === activeId && (activeWorkspace === null || x.workspace === activeWorkspace));
+    return s !== undefined && isPlaceholderSessionTitle(s.id, s.title) ? "" : sessionTitle;
+  };
   const toolbarContext = !settingsOpen && activeId !== null && activeWorkspace !== null && activeProjectLabel !== null ? (
     <span className="tb-workspace" title={activeWorkspace} aria-label={STR.sessionHeader.workspaceAria.replace("{workspace}", STR.composer.workspaceAria).replace("{label}", activeProjectLabel)}>
       <Folder size={12} aria-hidden="true" />
@@ -114,7 +122,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
           }}
         />
       ) : (
-        <button className="tb-title" title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)} aria-keyshortcuts="F2" onClick={() => { if (activeId !== null) setBarRenaming({ id: activeId, text: sessionTitle }); }}>
+        <button className="tb-title" title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)} aria-keyshortcuts="F2" onClick={() => { if (activeId !== null) setBarRenaming({ id: activeId, text: renameStartText() }); }}>
           {sessionTitle}
         </button>
       )}
@@ -161,17 +169,9 @@ export function renderAppToolbar(deps: AppToolbarProps) {
   // 右组：对话目录按内容出现，改动直达，其余工具按需打开；窄窗保留文字入口。
   const toolbarRight = !settingsOpen && (
     <>
-      {demo === true && (
-        <button
-          className="tb-demo"
-          title={STR.demoBanner.tip}
-          aria-label={STR.demoBanner.tip}
-          onClick={onOpenProviderSettings}
-        >
-          <span className="tb-demo-dot" aria-hidden="true" />
-          {STR.demoBanner.chip}
-        </button>
-      )}
+      {/* 演示状态**只在输入框的胶囊里出现一次**（规范早就这么写；2026-12-03 业主 E 条：
+          右上角「● 演示模式」与输入框里的「演示」同时出现，是同一件事说了两遍）。
+          顶栏右侧只留「工具」一类动作入口。 */}
       {activeId !== null && (
         <div className="tb-cluster">
           {/* 对话目录（v7.2 长对话导航）：2026-10-17 从流内浮片迁入会话条

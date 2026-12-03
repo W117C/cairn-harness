@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { PageFrame } from "./PageFrame";
-import { EmptyState } from "./settings-ui";
+import { EmptyState } from "./ui";
 import { Switch } from "./Switch";
 import { Drawer, PaneCard } from "./app-page-chrome";
 
@@ -68,8 +68,7 @@ export function SkillsPane(props: {
       >
         <EmptyState
           icon={<BookOpen size={22} />}
-          title="还没有技能"
-          desc="输入技能名即可调用。"
+          text="还没有技能，放入一个技能目录即可调用。"
         />
       </PageFrame>
     );
@@ -105,7 +104,7 @@ export function SkillsPane(props: {
             ))}
           </div>
           {hidden > 0 && (
-            <button className="ap-more" onClick={() => setShowAll(true)}>
+            <button className="ap-more ui-btn" onClick={() => setShowAll(true)}>
               查看{shown.slice(-2).map((s) => s.invoke).join("、")}，另有 {String(hidden)} 项
             </button>
           )}

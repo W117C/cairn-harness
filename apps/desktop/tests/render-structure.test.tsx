@@ -485,15 +485,19 @@ describe("④ Switch：不是裸复选框，而是一个说人话的开关", () 
     expect(render()).toContain('aria-label="遥测"');
   });
 
-  it("状态有文字：已开启 / 已关闭，而不是只有勾的形态", () => {
-    expect(render({ checked: true })).toContain("已开启");
-    expect(render({ checked: false })).toContain("已关闭");
+  // 2026-12-02 业主第 2 条：「状态文字统一 开 / 关」。
+  // 原来是「已开启 / 已关闭」——两个字就能说清的事用了三个字，且和分段控件的
+  // 「开 / 关」不是一套词。改默认值而不是改每个调用点：业务词由调用点传，
+  // 「开/关」是控件自己的语言。
+  it("状态有文字：开 / 关，而不是只有勾的形态", () => {
+    expect(render({ checked: true })).toContain(">开<");
+    expect(render({ checked: false })).toContain(">关<");
   });
 
   it("可以自定义状态词（插件信任用「已信任 / 未信任」）", () => {
     const html = render({ checked: true, onText: "已信任", offText: "未信任" });
     expect(html).toContain("已信任");
-    expect(html).not.toContain("已开启");
+    expect(html).not.toContain(">开<");
   });
 
   it("在忙 ⇒ 禁用且状态位写「保存中…」，title 也解释原因（禁用不许没解释）", () => {
@@ -523,7 +527,7 @@ describe("④ 设置页：不摆裸复选框，开关走 Switch（说人话的�
     const about = src("../src/renderer/components/settings/AboutSection.tsx");
     const provider = src("../src/renderer/components/settings/ProviderSection.tsx");
     expect(shell + sections + advanced + about + provider).not.toContain('type="checkbox"');
-    expect(advanced).toContain("<Switch");
+    expect(advanced).toContain("<ToggleRow");
   });
 });
 
@@ -786,8 +790,10 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     expect((html.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(0); // 没有可禁的档位键（空态，不摆假按键）
     expect(html).toContain("当前模型不支持思考强度");
     expect(html).toContain("th-why");
-    expect(html).toContain("reasoningEfforts");
-    expect(html).toContain(".agent/providers.json");
+    // 2026-12-02：技术术语收进「技术详情」语义之外——这一句只说人话，不出现字段名与配置路径。
+    expect(html).toContain("这家供应商没有声明思考档");
+    expect(html).not.toContain("reasoningEfforts");
+    expect(html).not.toContain(".agent/providers.json");
     // 思考面挂上标记：不支持时这是空态说明，不是可调控件
     expect(html).toContain('data-unsupported="true"');
     const supportedHtml = menu({ thinkingSupported: true, thinking: "low", initialFocus: "effort" });

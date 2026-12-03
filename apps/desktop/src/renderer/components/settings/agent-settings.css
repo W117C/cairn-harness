@@ -16,10 +16,15 @@
   box-sizing: border-box;
   min-height: 9em;
   resize: vertical;
-  padding: var(--space-sm);
-  border: 1px solid var(--hairline-strong, var(--hairline));
-  border-radius: var(--radius-md);
-  background: hsl(var(--bg-100));
+  padding: var(--space-sm) var(--space-md);
+  /* 不再套一层带边框的输入框（2026-12-02 业主第 6 条）。
+     原来 `border + bg-100`：卡片本身也是 bg-100，边框就变成「卡里还有一张卡」的视觉。
+     现在用 **浮起底** 区分输入区与卡片：没有边框时靠色阶表达「这里可以打字」，
+     这也是输入行的统一形制（第 2 条：输入框占满卡片宽度）。
+     焦点环仍在（:focus-visible），否则键盘用户看不出焦点在哪。 */
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
   color: hsl(var(--text-100));
   font: inherit;
   line-height: 1.55;

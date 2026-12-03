@@ -87,7 +87,9 @@ describe("ProviderSection · 自定义配置读取失败（第 1086 页）", () 
         await Promise.resolve();
       });
       const detail = elementNodes(w.host).find((node) => node.className === "pv-detail");
-      expect(detail?.textContent).toContain(STR.provider.loadConfigFailedPrefix + "IPC down");
+      expect(detail?.textContent).toContain(STR.provider.loadConfigFailedPrefix.replace(/[：:]$/, ""));
+      // 原始错误收进「技术详情」，默认不占版面。
+      expect(detail?.textContent).not.toContain("IPC down");
       expect(detail?.textContent).not.toContain(STR.provider.loadingConfig);
     } finally {
       w.unmount();
@@ -110,7 +112,7 @@ describe("ProviderSection · 自定义配置读取失败（第 1086 页）", () 
         await Promise.resolve();
       });
       const detail = elementNodes(w.host).find((node) => node.className === "pv-detail");
-      expect(detail?.textContent).toContain("manifest 坏了");
+      expect(detail?.textContent).toContain(STR.provider.loadConfigFailedPrefix.replace(/[：:]$/, ""));
       expect(detail?.textContent).not.toContain(STR.provider.loadingConfig);
     } finally {
       w.unmount();

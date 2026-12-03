@@ -12,6 +12,7 @@ import { ChevronLeft, Search, X } from "lucide-react";
 import type { AgentApi, AppSettings, CapabilityReadout, ProviderInfo } from "../../../../../src/main/ipc-protocol";
 import type { SettingsLoadIssue, TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
 import { SettingsPage, SettingsRow, SettingsSection } from "./settings-ui";
+import { ErrorBanner } from "./ui";
 import {
   AboutSection,
   AdvancedSection,
@@ -25,7 +26,6 @@ import {
   defaultKeyProvider,
   panelPatch,
 } from "./settings-sections";
-import { AppPageBody, type PageId } from "./AppPage";
 import { ModalSurface } from "./ModalSurface";
 import { menuNavIndex } from "./popover-keys";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -33,15 +33,13 @@ import { isCompositionEnter } from "../ime";
 import { readOrError } from "../read-result";
 import { useWallpaperFailed } from "../state/wallpaper";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
-import { UsageSection } from "./settings/UsageSection";
-import { EvolveSection } from "./settings/EvolveSection";
 import { NetworkSection } from "./settings/NetworkSection";
 import { MigrationSection } from "./settings/MigrationSection";
 import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
 import { TeamSection } from "./settings/TeamSection";
 import { ChannelsSection } from "./settings/ChannelsSection";
-import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
+import { NAV_GROUPS, SECTIONS, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
 import { STR } from "../strings";
 import { getLocale, getStrings, saveLocalePreference, useLocale } from "../state/locale";
@@ -61,7 +59,6 @@ export {
   SEARCH_CONFIG_HINT,
 } from "./settings-sections";
 
-const PAGE_SECTION_IDS = new Set<string>(SETTINGS_PAGE_ORDER);
 /** 三档模板：内容少的分区（Hooks/Migration/Skills/Worktrees）给紧凑双列；表格式分区保留宽列；
     其余单组分区回标准内容列。模板只改版式，不新增数据、不改分区归属。 */
 const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact">> = {
@@ -96,6 +93,20 @@ const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact
 
 /** 主进程检查结果（从 AgentApi 派生——渲染层不直接引 updater 模块）。 */
 type UpdateCheckResult = Awaited<ReturnType<AgentApi["checkUpdate"]>>;
+
+/** 顶部横幅的错误。**分成两层**：summary 给人看，detail 给查问题看。
+ *  以前是一个拼好的字符串（`前缀 + r.error`），导致：
+ *    · 只想显示人话时拿不到（原文焊在后面）
+ *    · 想按页面隐藏时也做不到（同一个 state 被所有页面共用）
+ *  所以拆开。`scope` 是“这个错只属于哪页”，未设 = 全局。
+ *  注：这不是新功能，只是把已有的错误信息按展示需要分层。 */
+type PanelError = {
+  summary: string;
+  detail?: string;
+  scope?: "provider" | "general" | "capability";
+  onRetry?: () => void;
+  action?: { label: string; run: () => void };
+};
 
 /** 更新区读数。available 变体必须带 url/notes：丢掉它们＝把"有新版"变成死胡同。 */
 export type UpdateState =
@@ -163,6 +174,23 @@ export function UpdateOffer(props: {
   );
 }
 
+/** 分区 id → 错误 scope。**为什么需要映射而不是把 scope 存成 section id**：
+ *  一个错误可能属于多页（密钥状态在「模型与 Provider」和「用量统计」都要看），
+ *  而 section 是单一值。scope 表达的是「哪一类信息」，比 section 稳定。 */
+function currentScope(section: string): PanelError["scope"] {
+  if (section === "provider") return "provider";
+  if (section === "capabilities" || section === "subagents") return "capability";
+  return "general";
+}
+
+/** 这条错误该不该出现在这一页（2026-12-03 业主第 2 条）。
+ *  抽成纯函数是为了能被判卷直接钉住：`scope` 未设的错误是全局的（读盘失败等），
+ *  设了 scope 的就只属于那一类页面——供应商列表读取失败**只许出现在「模型与 Provider」**。
+ *  同一条判据此前内联在 JSX 里，只有源码哨兵能看，测不到行为。 */
+export function errorVisibleOn(errorScope: PanelError["scope"], section: string): boolean {
+  return errorScope === undefined || errorScope === currentScope(section);
+}
+
 export function SettingsPanel(props: {
   onClose: () => void;
   initialSection?: SectionId;
@@ -217,7 +245,29 @@ export function SettingsPanel(props: {
   const [flashClosing, setFlashClosing] = useState(false);
   const flashTimer = useRef<number | null>(null);
   const flashCloseTimer = useRef<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 顶部错误横幅：**结构化**而非拼好的字符串（2026-12-02 业主第 1 条）。
+  // 理由：拼字符串时「人话」和「技术原文」焊死在一起，既不能只显示人话，
+  // 也不能把原文收进详情；还不能按页面决定显不显示。
+  //   summary  —— 一句人话（如「供应商列表读取失败」）
+  //   detail   —— 原始错误（默认收起）
+  //   scope    —— 只在哪个页面显示；undefined = 全局
+  //   onRetry  —— 「重试」按钮要重跑什么
+  //   action   —— 可选的跳转入口（如「去选择供应商」）
+  const [error, setError] = useState<PanelError | null>(null);
+  /** 报错统一入口。**前缀只在这里拼一次**：以前 20 多处各写 `前缀 + r.error`，
+   *  想改展示方式要改 20 处，且人话与原文永远粘在一起。
+   *  @param summary 一句人话（会显示）
+   *  @param detail  技术原文（默认收起）
+   *  @param scope   只在哪个页面显示；不传 = 全局
+   *  @param onRetry 重试按钮要重跑的函数 */
+  const fail = (
+    summary: string,
+    detail?: unknown,
+    opts?: { scope?: PanelError["scope"]; onRetry?: () => void; action?: PanelError["action"] },
+  ): void => {
+    const raw = detail instanceof Error ? detail.message : detail === undefined || detail === null ? "" : String(detail);
+    setError({ summary, detail: raw === "" ? undefined : raw, scope: opts?.scope, onRetry: opts?.onRetry, action: opts?.action });
+  };
   const [busy, setBusy] = useState(false);
   // key 明文零进 React state：输入框非受控，用 ref 取值（与旧实现同一条纪律）。
   const keyInput = useRef<HTMLInputElement | null>(null);
@@ -303,15 +353,15 @@ export function SettingsPanel(props: {
       setTextSize(s.textSize);
       setUiSize(s.uiSize);
     }).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : String(err));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     });
     void readOrError(() => window.agent.providerKeyStatus()).then((r) => {
       if (r.ok) setStatus({ available: r.value.available, stored: r.value.stored, envActive: r.value.envActive });
-      else setError(STR.settingsPanel.keyStatusReadFailedPrefix + r.error);
+      else fail(STR.settingsPanel.keyStatusReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "provider", onRetry: refresh });
     });
     void readOrError(() => window.agent.getProviderInfo()).then((r) => {
       if (r.ok) setPvInfo(r.value);
-      else setError(STR.settingsPanel.providerInfoReadFailedPrefix + r.error);
+      else fail(STR.settingsPanel.providerInfoReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "provider", onRetry: refresh });
     });
   };
 
@@ -319,7 +369,7 @@ export function SettingsPanel(props: {
   const loadState = () => {
     void readOrError(() => window.agent.getState()).then((r) => {
       if (!r.ok) {
-        setError(STR.settingsPanel.stateReadFailedPrefix + r.error);
+        fail(STR.settingsPanel.stateReadFailedPrefix.replace(/[：:]$/, ""), r.error, { onRetry: loadState });
         return;
       }
       const s = r.value;
@@ -334,7 +384,7 @@ export function SettingsPanel(props: {
       else {
         setCap(null);
         setCapError(r.error);
-        setError(STR.settingsPanel.capabilitiesReadFailedPrefix + r.error);
+        fail(STR.settingsPanel.capabilitiesReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "capability", onRetry: refreshCapabilities });
       }
     });
   };
@@ -370,13 +420,13 @@ export function SettingsPanel(props: {
     setReloadingSettings(true);
     try {
       const r = await window.agent.reloadSettings();
-      if (!r.ok) { setError(STR.settingsPanel.reloadFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.reloadFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError, { onRetry: reloadFromDisk }); return; }
       refresh();
       loadState();
       props.onSettingsSaved?.();
       pulse(STR.settingsPanel.reloaded);
     } catch (err) {
-      setError(STR.settingsPanel.reloadFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.reloadFailedPrefix.replace(/[：:]$/, ""), err, { onRetry: reloadFromDisk });
     } finally {
       setReloadingSettings(false);
     }
@@ -390,7 +440,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -403,7 +453,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedNextRun);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     } finally {
       setInstructionsSaving(false);
     }
@@ -418,7 +468,7 @@ export function SettingsPanel(props: {
       pulse(getStrings().settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(getStrings().settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(getStrings().settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -430,7 +480,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     }, (err: unknown) => {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     });
   };
 
@@ -447,7 +497,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -458,14 +508,14 @@ export function SettingsPanel(props: {
     setError(null);
     try {
       const r = await window.agent.wallpaperApplyPath(path);
-      if (r.ok !== true) { setError(r.error ?? STR.settingsPanel.saveFailedPrefix); return; }
+      if (r.ok !== true) { fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), r.error); return; }
       if (r.path === undefined || r.kind === undefined || settings === null) return;
       const next = await window.agent.setSettings({
         wallpaper: { ...settings.wallpaper, kind: r.kind, path: r.path, revision: settings.wallpaper.revision + 1 },
       });
       setS(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -476,7 +526,7 @@ export function SettingsPanel(props: {
       // 用户自己取消 = 不是错误（canceled 是显式形状，不拿错误文案做判断）。
       if (r.canceled === true) return;
       if (!r.ok) {
-        setError(r.error ?? STR.settingsPanel.saveFailedPrefix);
+        fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), r.error);
         return;
       }
       if (r.path === undefined || r.kind === undefined || settings === null) return;
@@ -491,7 +541,7 @@ export function SettingsPanel(props: {
       setS(next);
       pulse(STR.settingsPanel.savedCheck);
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -514,7 +564,7 @@ export function SettingsPanel(props: {
       setS(next);
       pulse(STR.settingsPanel.savedCheck);
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -523,16 +573,16 @@ export function SettingsPanel(props: {
     setBusy(true);
     try {
       const value = keyInput.current?.value ?? "";
-      if (value.trim() === "") { setError(STR.settingsPanel.keyEmpty); return; }
+      if (value.trim() === "") { fail(STR.settingsPanel.keyEmpty); return; }
       const r = await window.agent.providerKeySet(keyProvider, value);
-      if (!r.ok) { setError(STR.settingsPanel.keySaveFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.keySaveFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError); return; }
       if (keyInput.current) keyInput.current.value = "";
       const st = await window.agent.providerKeyStatus();
       setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
       pulse(STR.settingsPanel.keyStored.replace("{p}", keyProvider));
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.keySaveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.keySaveFailedPrefix.replace(/[：:]$/, ""), err);
     } finally {
       setBusy(false);
     }
@@ -542,13 +592,13 @@ export function SettingsPanel(props: {
     setError(null);
     try {
       const r = await window.agent.providerKeyDelete(provider);
-      if (!r.ok) { setError(STR.settingsPanel.keyDeleteFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.keyDeleteFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError); return; }
       const st = await window.agent.providerKeyStatus();
       setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
       pulse(STR.settingsPanel.keyDeleted.replace("{p}", provider));
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.keyDeleteFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.keyDeleteFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -695,18 +745,28 @@ export function SettingsPanel(props: {
               {STR.design.settingsSearchHint.replace("{query}", navQuery.trim())}
             </div>
           )}
-          {error !== null && <div className="sp-note err" role="alert">{error}</div>}
+          {/* 顶部错误横幅（2026-12-02 业主第 1 条）：
+              ① 只在**属于这个页**的错误上显示（scope 未设 = 全局，如读盘失败）；
+              ② 默认只给人话 + 「重试」+「查看详情」，技术原文收在详情里；
+              ③ 宽度/对齐与内容区一致（`.sp-note` 本来就在内容列里）。 */}
+          {error !== null && errorVisibleOn(error.scope, section) && (
+            <ErrorBanner
+              summary={error.summary}
+              {...(error.detail === undefined ? {} : { detail: error.detail })}
+              {...(error.onRetry === undefined ? {} : { onRetry: error.onRetry })}
+              {...(error.action === undefined ? {} : { action: error.action })}
+            />
+          )}
           <SettingsIssueBanner issue={settingsIssue} onReload={() => { void reloadFromDisk(); }} reloading={reloadingSettings} />
-          {settings === null && !["about", "usage", "network", "evolve", "migration", "team"].includes(section) && !PAGE_SECTION_IDS.has(section) && <div className="sp-note">正在载入设置…</div>}
+          {settings === null && !["about", "network", "migration", "team"].includes(section) && <div className="sp-note">正在载入设置…</div>}
 
           {/* 分区各自成界：一个分区渲染炸了不许把整窗打回启动占位。
               key={section}：切分区即重挂，换到好分区自动恢复，不需要先点重试。 */}
           <RenderErrorBoundary key={section} variant="inline">
-          {/* Skills and Worktrees remain settings pages; durable destinations render outside this overlay. */}
-          {PAGE_SECTION_IDS.has(section) && <AppPageBody page={section as PageId} />}
-
           {section === "general" && settings !== null && (
-            <SettingsPage title={sectionLabel("general")}>
+            // 页面壳归 GeneralSection：它在同一页里还要切出「壁纸」二级页（标题 + 面包屑），
+            // 外面再包一层一级页壳就会长出两个标题（2026-12-03 业主 F 条）。
+            <>
               <GeneralSection
                 settings={{ ...settings, locale: activeLocale }}
                 textSize={textSize}
@@ -725,7 +785,7 @@ export function SettingsPanel(props: {
                   void window.agent.setSettings({
                     wallpaper: { ...settings.wallpaper, kind: "web", path: null, url, revision: settings.wallpaper.revision + 1 },
                   }).then((next) => { setS(next); })
-                    .catch((err: unknown) => { setError(err instanceof Error ? err.message : String(err)); });
+                    .catch((err: unknown) => { fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err); });
                 }}
                 onWallpaperRotation={(rotation) => {
                   if (settings === null) return;
@@ -738,7 +798,7 @@ export function SettingsPanel(props: {
                 onWallpaperClear={() => { void saveWallpaper({ kind: "none", path: null }); }}
                 wallpaperUnavailable={wallpaperUnavailable}
               />
-            </SettingsPage>
+            </>
           )}
 
           {section === "personalization" && settings !== null && (
@@ -771,6 +831,15 @@ export function SettingsPanel(props: {
 
           {section === "provider" && (
             <SettingsPage title={sectionLabel("provider")}>
+              {/* 选择解不开（2026-12-02 业主第 3 条）：说清是什么 + 给入口。
+                  为什么不做成红色错误：这是**配置状态**，不是故障 —— 下面那些控件
+                  全部可用（换一家就恢复了），红色横幅会把「可修」说成「坏了」。 */}
+              {pvInfo?.selectionIssue !== undefined && (
+                <div className="sp-note sp-issue" role="status">
+                  <span>{STR.settingsPanel.providerUndeclared.replace("{p}", pvInfo.selectionIssue.provider)}</span>
+                  <span className="sp-issue-hint">{STR.settingsPanel.providerUndeclaredScope}</span>
+                </div>
+              )}
               <ProviderSection
                 settings={settings}
                 status={status}
@@ -813,12 +882,16 @@ export function SettingsPanel(props: {
             props.onSettingsSaved?.();
           }} />}
 
-          {section === "usage" && <UsageSection />}
-
-          {section === "evolve" && <EvolveSection />}
-
-          {section === "team" && <TeamSection />}
-          {section === "channels" && <ChannelsSection />}
+          {section === "team" && (
+            <SettingsPage title={sectionLabel("team")}>
+              <TeamSection />
+            </SettingsPage>
+          )}
+          {section === "channels" && (
+            <SettingsPage title={sectionLabel("channels")}>
+              <ChannelsSection />
+            </SettingsPage>
+          )}
 
           {section === "permissions" && settings !== null && (
             <SettingsPage title={sectionLabel("permissions")}>

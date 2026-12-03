@@ -27,12 +27,10 @@ describe("filterSections（分区搜索）", () => {
     expect(filterSections("关于")).toEqual(["about"]);
   });
 
-  it("用量与联网配置有独立、可搜索的设置入口", () => {
-    expect(filterSections("用量")).toContain("usage");
-    expect(filterSections("Token 活动")).toContain("usage");
+  it("联网配置仍在设置里可搜索；用量已拆成主窗口看板，不再是设置分区", () => {
     expect(filterSections("联网搜索")).toContain("network");
     expect(filterSections("Tavily")).toContain("network");
-    expect(SECTIONS.find((s) => s.id === "usage")?.label).toBe("用量统计");
+    expect(filterSections("用量")).not.toContain("usage");
     expect(SECTIONS.find((s) => s.id === "network")?.label).toBe("联网搜索");
   });
 
@@ -40,7 +38,7 @@ describe("filterSections（分区搜索）", () => {
     // 「模型」在 provider 的分区名里没有（它叫「模型与 Provider」——其实有，换一个真的没有的）
     expect(filterSections("密钥")).toContain("provider");
     expect(filterSections("预算")).toContain("advanced");
-    expect(filterSections("技能")).toContain("skills");
+    expect(filterSections("Hooks")).toContain("hooks");
     expect(filterSections("诊断")).toContain("about");
     // 第 805/807/809/813 页的维护动作都在「关于与更新」里：搜索要能打到。
     expect(filterSections("备份")).toContain("about");
@@ -53,7 +51,9 @@ describe("filterSections（分区搜索）", () => {
     expect(filterSections("插件")).not.toContain("plugins");
     expect(filterSections("记忆")).not.toContain("memory");
     expect(filterSections("自动化")).not.toContain("automation");
-    expect(SETTINGS_PAGE_ORDER).toEqual(["skills", "worktrees"]);
+    expect(SETTINGS_PAGE_ORDER).toEqual([]);
+    expect(filterSections("技能")).not.toContain("skills");
+    expect(filterSections("工作树")).not.toContain("worktrees");
   });
 
   it("大小写不敏感（provider 名里带英文）", () => {

@@ -208,7 +208,11 @@
   --color-mode-default: 218 19% 44%;     /* #5C6B85 蓝灰 */
   --color-mode-guided: 32.1 94.6% 43.7%; /* #D97706 黄 */
   --color-mode-auto: 0 72.2% 50.6%;      /* #DC2626 红 */
-  --color-mode-full: 292 65% 49%;       /* #9333EA 紫（完全允许 = 档位机之外，色相上也要一眼分出来） */
+  /* 完全允许（2026-12-02 业主第 8 条）：紫点换成**琥珀风险色**。
+     为什么不是紫：紫色在本产品里不表达任何东西 —— 它是「档位机之外」这个概念唯一的落点，
+     读者学不到任何语义。而这一档真正要说的是「这里会放行高风险动作」，
+     那正是风险色的既有含义（`--color-risk` 已被权限告警、危险按钮复用）。 */
+  --color-mode-full: var(--role-warning-450);
   --color-diff-add-bg: 137 43.8% 93.7%;/* #E8F6EC */
   --color-diff-del-bg: 0 75% 95.3%;    /* #FCEAEA */
   /* 第 881 页（同页对比度闸门抓出的第二处）：增行墨色落在淡绿码面
@@ -257,8 +261,9 @@
   /* v3 亮色：hover 5%（= alpha-1）、选中 10%（= alpha-2）。 */
   --alpha-hover: 5%;
   --alpha-selected: 10%;
-  /* v3 亮色 `--cds-fill-field` = #ffffff80（白半透，压在页面底上）。 */
-  --fill-field: hsl(0 0% 100% / 50%);
+  /* 亮色输入框底（2026-12-03 业主第 1 条）：原来是「50% 白」，压在浅色卡上就是一块纯白——
+     读成「这个输入框没上样式」。改为主文字色 4% 的中性底：与卡片同族、仍能看出是个输入框。 */
+  --fill-field: hsl(from hsl(var(--text-000)) h s l / 4%);
   --alpha-0: hsl(from hsl(var(--text-000)) h s l / 0%);
   --alpha-1: hsl(from hsl(var(--text-000)) h s l / 5%);
   --alpha-2: hsl(from hsl(var(--text-000)) h s l / 10%);
@@ -683,7 +688,7 @@
   --color-mode-default: 218 24% 66%;     /* #93A7C4 蓝灰 */
   --color-mode-guided: 38.3 89.9% 61.4%; /* #F5B544 黄 */
   --color-mode-auto: 0 90.6% 70.8%;      /* #F87171 红 */
-  --color-mode-full: 292 60% 72%;       /* #C084FC 紫（暗色提亮同构） */
+  --color-mode-full: var(--role-warning-400);   /* 暗色：琥珀提亮同构（同上） */
   --color-diff-add-bg: 140 29% 12.2%; /* #16281C */
   --color-diff-del-bg: 0 28.8% 14.3%; /* #2F1A1A */
   --color-diff-add-ink: 142 69.2% 58%;

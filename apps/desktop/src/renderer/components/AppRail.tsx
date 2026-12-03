@@ -1,7 +1,8 @@
-import { BookOpen, Brain, ChevronRight, GitBranch, Plus, Puzzle, Search } from "lucide-react";
+import { BarChart3, BookOpen, Brain, ChevronRight, GitBranch, Plus, Puzzle, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { keysOf, withKeys } from "../shortcuts";
 import { useStrings } from "../state/locale";
+import type { AppDestination } from "../app-controls";
 
 /** 侧栏折叠集合的 localStorage 键（与 Sidebar 的组/桶折叠共用一张表，见 Sidebar.tsx）。
  *  用一个不可见前缀避免与工作区路径 / 时间桶 id 撞名。 */
@@ -32,29 +33,49 @@ export interface AppRailProps {
   onNewTask: () => void;
   searchOpen?: boolean;
   onToggleSearch?: () => void;
-  /** 打开「技能中心」（2026-12-01 规范 §6：技能中心不在设置页导航里，入口在主界面侧栏）。 */
-  onOpenSkills?: () => void;
-  /** 打开「工作树」（同上）。 */
-  onOpenWorktrees?: () => void;
-  /** 打开「插件」（2026-12-01：能力区下架后补回入口 —— 它是主界面目的地，不是设置分区）。 */
-  onOpenPlugins?: () => void;
-  /** 打开「记忆」（同上）。 */
-  onOpenMemory?: () => void;
+  /** 打开主窗口目的地（插件 / 技能 / 工作树 / 记忆 / 进化 / 用量）。 */
+  onOpenDestination?: (destination: AppDestination) => void;
+  /** 当前目的地：正在看的能力页自动展开分组，避免「我在这页，但侧栏没有它」。 */
+  activeDestination?: AppDestination;
 }
+
+/** 「能力」分组：与插件 / 记忆同级（2026-12-02 业主第 2 条）。
+ *  顺序即显示顺序；label 走 strings 单源，不在这里另抄一份。 */
+const CAPABILITY_PAGES = ["skills", "plugins", "memory", "worktrees"] as const satisfies readonly AppDestination[];
+/** 看板（2026-12-03 业主第 4 条）：进化和用量不是「能力」，是**读数**。
+ *  它们排在能力组下面，用一条分隔线隔开——顺序与分组本身就是那句话，不再加小标题。 */
+const BOARD_PAGES = ["evolve", "usage"] as const satisfies readonly AppDestination[];
 
 export function AppRail(props: AppRailProps): React.JSX.Element {
   const STR = useStrings();
-  // 2026-12-02 业主第 2 条：技能 / 工作树 / 插件 / 记忆 收进「能力」分组，
-  // 默认折叠（⇒ 顶部只有「新任务 / 搜索」两行），展开状态落盘记住。
-  const [capabilitiesOpen, setCapabilitiesOpen] = useState(readCapabilitiesOpen);
-  useEffect(() => { writeCapabilitiesOpen(capabilitiesOpen); }, [capabilitiesOpen]);
+  const [storedOpen, setStoredOpen] = useState(readCapabilitiesOpen);
+  useEffect(() => { writeCapabilitiesOpen(storedOpen); }, [storedOpen]);
+  const ALL_RAIL_PAGES = [...CAPABILITY_PAGES, ...BOARD_PAGES] as readonly AppDestination[];
+  const onCapabilityPage = props.activeDestination !== undefined
+    && ALL_RAIL_PAGES.includes(props.activeDestination);
+  const capabilitiesOpen = storedOpen || onCapabilityPage;
 
-  const capabilityRows: readonly { row: string; label: string; icon: React.JSX.Element; onOpen: () => void }[] = [
-    ...(props.onOpenSkills !== undefined ? [{ row: "skills", label: STR.sidebar.rowSkills, icon: <BookOpen size={17} aria-hidden="true" />, onOpen: props.onOpenSkills }] : []),
-    ...(props.onOpenWorktrees !== undefined ? [{ row: "worktrees", label: STR.sidebar.rowWorktrees, icon: <GitBranch size={17} aria-hidden="true" />, onOpen: props.onOpenWorktrees }] : []),
-    ...(props.onOpenPlugins !== undefined ? [{ row: "plugins", label: STR.sidebar.rowPlugins, icon: <Puzzle size={17} aria-hidden="true" />, onOpen: props.onOpenPlugins }] : []),
-    ...(props.onOpenMemory !== undefined ? [{ row: "memory", label: STR.sidebar.rowMemory, icon: <Brain size={17} aria-hidden="true" />, onOpen: props.onOpenMemory }] : []),
-  ];
+  type RailPage = (typeof CAPABILITY_PAGES)[number] | (typeof BOARD_PAGES)[number];
+  const icon = (destination: RailPage): React.JSX.Element => {
+    switch (destination) {
+      case "plugins": return <Puzzle size={17} aria-hidden="true" />;
+      case "skills": return <BookOpen size={17} aria-hidden="true" />;
+      case "worktrees": return <GitBranch size={17} aria-hidden="true" />;
+      case "memory": return <Brain size={17} aria-hidden="true" />;
+      case "evolve": return <Sparkles size={17} aria-hidden="true" />;
+      case "usage": return <BarChart3 size={17} aria-hidden="true" />;
+    }
+  };
+  const label = (destination: RailPage): string => {
+    switch (destination) {
+      case "plugins": return STR.sidebar.rowPlugins;
+      case "skills": return STR.sidebar.rowSkills;
+      case "worktrees": return STR.sidebar.rowWorktrees;
+      case "memory": return STR.sidebar.rowMemory;
+      case "evolve": return STR.sidebar.rowEvolve;
+      case "usage": return STR.sidebar.rowUsage;
+    }
+  };
 
   return (
     <nav className="app-rail" aria-label={STR.navigation.railAria}>
@@ -83,29 +104,47 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
         <Search size={17} aria-hidden="true" />
         <span className="app-rail-label">{STR.sidebar.rowSearch}</span>
       </button>
-      {capabilityRows.length > 0 && (
+      {props.onOpenDestination !== undefined && (
         <div className="rail-group" data-open={capabilitiesOpen} data-rail-group="capabilities">
           <button
             type="button"
             className="rail-group-label"
             aria-expanded={capabilitiesOpen}
-            onClick={() => { setCapabilitiesOpen((v) => !v); }}
+            onClick={() => { setStoredOpen((v) => !v); }}
           >
             <span>{STR.sidebar.railGroupCapabilities}</span>
             <ChevronRight size={11} className="rail-group-chev" aria-hidden="true" />
           </button>
-          {capabilitiesOpen && capabilityRows.map((r) => (
+          {capabilitiesOpen && CAPABILITY_PAGES.map((destination) => (
             <button
-              key={r.row}
+              key={destination}
               type="button"
               className="app-rail-item"
-              data-row={r.row}
-              aria-label={r.label}
-              title={r.label}
-              onClick={r.onOpen}
+              data-row={destination}
+              data-selected={props.activeDestination === destination ? "true" : undefined}
+              aria-current={props.activeDestination === destination ? "page" : undefined}
+              aria-label={label(destination)}
+              title={label(destination)}
+              onClick={() => { props.onOpenDestination?.(destination); }}
             >
-              {r.icon}
-              <span className="app-rail-label">{r.label}</span>
+              {icon(destination)}
+              <span className="app-rail-label">{label(destination)}</span>
+            </button>
+          ))}
+          {capabilitiesOpen && BOARD_PAGES.map((destination) => (
+            <button
+              key={destination}
+              type="button"
+              className="app-rail-item app-rail-board"
+              data-row={destination}
+              data-selected={props.activeDestination === destination ? "true" : undefined}
+              aria-current={props.activeDestination === destination ? "page" : undefined}
+              aria-label={label(destination)}
+              title={label(destination)}
+              onClick={() => { props.onOpenDestination?.(destination); }}
+            >
+              {icon(destination)}
+              <span className="app-rail-label">{label(destination)}</span>
             </button>
           ))}
         </div>

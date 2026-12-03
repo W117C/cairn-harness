@@ -912,7 +912,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // 工作区归属由 host 自己判：渲染层传的是工作区名，不是路径（路径面是泄露面）。
       const known = workspaces.find((ws) => ws === workspace);
       if (known === undefined) {
-        return { kind: "unavailable", reason: "workspace-unknown", detail: `工作区未登记：${workspace}` };
+        return { kind: "unavailable", reason: "workspace-unknown", detail: `项目未添加：${workspace}` };
       }
       const records = await listSessionMetadataForRoot(wsRoot(known));
       const metadataById = new Map(records.map((record) => [record.id, record]));
@@ -966,7 +966,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // 显式传工作区（与 getState 的 workspace 同源）：activeWorkspace 是构造期固定的默认值，
       // 用户切项目后 getState 列的是新工作区的孤儿；拿 activeWorkspace 去删会删错仓/找不到。
       const ws = canonicalWorkspacePath(workspace ?? activeWorkspace);
-      if (!workspaces.includes(ws)) return { ok: false, error: `工作区未登记：${ws}` };
+      if (!workspaces.includes(ws)) return { ok: false, error: `项目未添加：${ws}` };
       const r = await cleanOrphanWorktree(ws, name, { ownedAgentIds: new Set(ownedWorktreeAgentIds()) });
       return r.removed ? { ok: true } : { ok: false, error: r.error ?? "worktree 清理失败" };
     },
@@ -974,7 +974,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       const parsed = parseWorktreeRef(ref);
       if (parsed === null) return { ok: false, error: "diff_ref 形状非法（只认 .agents/wt-<id>@<hex>）：" + ref };
       const ws = canonicalWorkspacePath(workspace ?? activeWorkspace);
-      if (!workspaces.includes(ws)) return { ok: false, error: `工作区未登记：${ws}` };
+      if (!workspaces.includes(ws)) return { ok: false, error: `项目未添加：${ws}` };
       const wt = join(ws, parsed.worktree);
       const prefix = join(ws, ".agents") + sep;
       if (!wt.startsWith(prefix)) return { ok: false, error: "diff_ref 逃出 .agents： " + ref };

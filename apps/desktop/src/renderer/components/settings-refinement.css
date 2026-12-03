@@ -29,7 +29,11 @@
 .sp-page .ss-desc { margin: 8px 0 0; max-width: 64ch; color: hsl(var(--text-200)); }
 .sp-page .ss-content { gap: 0; }
 .sp-page .ss-sec { gap: 10px; }
-.sp-page .ss-content > .ss-sec + .ss-sec { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline); }
+/* 分区之间不再画横线（2026-12-02 业主第 7 条）。
+   为什么可以去掉：每个分区已经是一张卡片（有底色 + 圆角），卡片边界本身就是分隔；
+   再画一条线等于把同一个边界说两遍，而它又会把两张卡连成一条长条，
+   反而看不出「这是两块」。间距 28px 足够表达分组。 */
+.sp-page .ss-content > .ss-sec + .ss-sec { margin-top: 28px; }
 /* 分区头与内容之间一条细线：头不再浮在一片空白上（读作「标题 + 分隔线」而不是一个洞）。 */
 /* 2026-12-01 业主口径（设置页统一形制）：
    小节标题 13px 弱化色，标题下面**不再画横线**；下面一张卡片（卡片底色 + 圆角 14）；
@@ -50,9 +54,16 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-pop);
   background: hsl(var(--cairn-surface-card));
+  /* 上下 0 是给**行式卡片**的（`.ss-row` 自带 14px 上下内距，再加会双倍）。
+     2026-12-02 业主第 6 条：非行式内容（表单卡、自定义指令）直接贴边 ——
+     标题压在卡片边框上。下面那条 :not 规则只给这类卡片补上下内距。 */
   padding: 0 16px;
   overflow: hidden;
 }
+/* 卡片里没有 `.ss-row` 时（表单卡 / 自定义指令）补上下内距。
+   用 :has() 而不是给表单卡另加类：**同一个事实只留一处真相** ——
+   「这张卡是不是行式的」由 DOM 结构决定，不该再靠一个手工类名维持同步。 */
+.sp-page .ss-card:not(:has(.ss-row)) > .cds-card-body { padding-block: 14px; }
 /* 行与行之间细分割线；最后一行不画。 */
 .sp-page .ss-card > .cds-card-body > .ss-row + .ss-row { border-top: 1px solid var(--hairline); }
 /* 2026-11-01 真机（进化页）：控件列此前是 1.5fr，比文字列还宽 ⇒ 徽章被推到天边，
@@ -100,7 +111,10 @@
 .sp-page .sp-tech-v { font-family: var(--mono); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); line-height: 1.6; overflow-wrap: anywhere; }
 
 .sp-page .ss-card > .ss-row:has(+ .pv-split) { padding-top: 0; padding-bottom: 18px; min-height: 0; }
-.sp-page .pv-split { grid-template-columns: 164px minmax(0, 1fr); gap: 24px; padding-top: 20px; border-top: 1px solid var(--hairline); }
+/* 供应商卡片内部的顶线去掉（2026-12-02 业主第 7 条）。
+   它上面的那一行已经是卡片的第一行，横线只会在卡片顶部多出一条与卡片边框平行的线，
+   看起来像「卡里还有一张卡」。靠 20px 的 padding 已经能分段。 */
+.sp-page .pv-split { grid-template-columns: 164px minmax(0, 1fr); gap: 24px; padding-top: 20px; }
 .sp-page .pv-list { gap: 4px; min-width: 0; }
 .sp-page .pv-item { min-height: 36px; padding: 8px 10px; }
 .sp-page .pv-add { min-height: 36px; border: 1px solid transparent; color: hsl(var(--text-200)); }
@@ -140,4 +154,35 @@
   .sp-page .sp-shell { grid-template-columns: 184px minmax(0, 1fr); }
   .sp-page .sp-nav { padding: 18px 10px 14px; }
   .sp-page .sp-body { padding: 26px 24px 40px; }
+}
+
+/* 输入行（2026-12-02 业主第 2 条第三型）：名称在上、输入框占满卡片、说明在下。
+   与 `.ss-row`（两列网格）是**两种结构**，不是一个类名的两种打扮。 */
+.sp-page .ss-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 0;
+}
+.sp-page .ss-input-row + .ss-input-row,
+.sp-page .ss-row + .ss-input-row,
+.sp-page .ss-input-row + .ss-row { border-top: 1px solid var(--hairline); }
+.sp-page .ss-input-row-label {
+  font-size: var(--fs-body-md);
+  color: hsl(var(--text-100));
+  line-height: 1.5;
+}
+.sp-page .ss-input-row-ctl { width: 100%; }
+/* 输入框自己撑满。注意 `.ss-field[data-w]` 是**固定宽度**（sm 160 / md 240 / lg 320），
+   而 `full` 只在 `.ss-fstack` 里有规则 —— 所以 `width="full"` 放在别处其实是个空承诺。
+   这里给输入行一个真正撑满的口径。 */
+.sp-page .ss-input-row-ctl .ss-field,
+.sp-page .ss-input-row-ctl .ss-field[data-w],
+.sp-page .ss-input-row-ctl input { width: 100%; max-width: none; }
+.sp-page .ss-input-row-ctl .ss-secret { display: flex; gap: 8px; align-items: center; }
+.sp-page .ss-input-row-ctl .ss-secret .ss-field { flex: 1 1 auto; min-width: 0; }
+.sp-page .ss-input-row-desc {
+  font-size: var(--fs-body-sm);
+  color: hsl(var(--cairn-text-muted));
+  line-height: 1.6;
 }

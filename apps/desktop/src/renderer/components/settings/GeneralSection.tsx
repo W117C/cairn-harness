@@ -8,6 +8,8 @@ import { useStrings } from "../../state/locale";
 import { applyRadioNavigation } from "../../radio-nav";
 import { wallpaperUrl } from "../../state/wallpaper";
 import { WallpaperBrowser } from "./WallpaperBrowser";
+import { PageShell } from "../ui";
+import { sectionLabel } from "../settings-nav";
 import { SettingsSection, SettingsRow } from "../settings-ui";
 import { Switch } from "../Switch";
 
@@ -16,6 +18,9 @@ function glassTierOf(glassAlpha: number): "mild" | "mid" | "strong" {
 }
 
 export function GeneralSection(props: {
+  /** 一级页标题（「通用」）——二级页的面包屑也用它。
+   *  缺省取 `sectionLabel("general")`（导航分区名的唯一来源），判卷不必为此构造标题。 */
+  title?: string;
   settings: AppSettings;
   /** 当前字号档（App 的 live state——与 settings.textSize 同源，但保存后立刻回灌）。 */
   textSize: TextSizeSetting;
@@ -58,6 +63,7 @@ export function GeneralSection(props: {
   initialWallpaperOpen?: boolean;
 }): React.JSX.Element {
   const STR = useStrings();
+  const pageTitle = props.title ?? sectionLabel("general");
   // 标签数组必须在 render 内取活动目录，不能在模块求值时冻结成中文。
   const themeOptions: readonly { id: AppSettings["theme"]; label: string }[] = [
     { id: "system", label: STR.general.themeSystem },
@@ -101,6 +107,9 @@ export function GeneralSection(props: {
   // 现在：通用页只留一行入口；点进去在**同一页内**展开壁纸区（带返回），
   // 不换导航分区（换分区会丢「通用」的位置感，也让侧栏选中态说谎）。
   const [wallpaperOpen, setWallpaperOpen] = useState(props.initialWallpaperOpen === true);
+  /** 「当前壁纸 › 选择…」里的第二个来源（网站地址）展开态。
+   *  默认按当前壁纸类型：已经用着网站壁纸的人打开页面就该看见地址，而不是再点一次。 */
+  const [webOpen, setWebOpen] = useState(props.settings.wallpaper.kind === "web");
 
   useEffect(() => {
     const w = props.settings.wallpaper.rotation.weather;
@@ -122,8 +131,33 @@ export function GeneralSection(props: {
       } catch { /* 读不到就不显示 */ }
     })();
   }, [props.initialDisplays]);
+  // 壁纸压暗三档的本地草稿与提交（提到组件层：不透明度在一级页，压暗/玻璃在「更多选项」，
+  // 两处必须共用同一份草稿与同一次合并落盘——否则拖动时会各写各的快照，后一笔覆盖前一笔）。
+  const wp = sliderDraft ?? {
+    opacity: props.settings.wallpaper.opacity,
+    scrim: props.settings.wallpaper.scrim,
+    glassAlpha: props.settings.wallpaper.glassAlpha,
+  };
+  const pct = (v: number): string => `${String(Math.round(v * 100))}%`;
+  const commitScales = (): void => {
+    if (sliderDraft === null) return;
+    if (props.onWallpaperDisplay !== undefined) {
+      props.onWallpaperDisplay({ opacity: sliderDraft.opacity, scrim: sliderDraft.scrim, glassAlpha: sliderDraft.glassAlpha });
+    } else {
+      props.onWallpaperOpacity(sliderDraft.opacity);
+      props.onWallpaperScrim(sliderDraft.scrim);
+      props.onWallpaperGlass(sliderDraft.glassAlpha);
+    }
+    setSliderDraft(null);
+  };
   return (
-    <>
+    // 页面壳由本组件持有（2026-12-03 业主 F 条）：通用是**一级页**，壁纸是**二级页**，
+    // 两者的标题/面包屑/滚动容器必须同源——放在 SettingsPanel 里包一层，二级页就会
+    // 长出一级页的标题（图 3 里「壁纸」压在「通用」上面就是这么来的）。
+    <PageShell
+      title={wallpaperOpen ? STR.general.wallpaper : pageTitle}
+      {...(wallpaperOpen ? { parent: { label: pageTitle, onOpen: () => { setWallpaperOpen(false); } } } : {})}
+    >
       {wallpaperOpen ? null : (
       <SettingsSection title={STR.general.appearanceTitle}>
         <SettingsRow label={STR.general.theme}>
@@ -223,18 +257,18 @@ export function GeneralSection(props: {
           2026-12-01 规范 §6：折叠成「壁纸」入口后，这里只在二级页面里出现。 */}
       {wallpaperOpen ? (
       <>
-      {/* 二级页的返回行（2026-12-01 规范 §6）：进二级页后要能原路回去。 */}
-      <SettingsRow label={STR.general.wallpaper}>
-        <button type="button" className="mini-btn" onClick={() => { setWallpaperOpen(false); }}>
-          {STR.general.wallpaperBack}
-        </button>
-      </SettingsRow>
-      <SettingsSection title={STR.general.wallpaper}>
+      {/* 二级页不再有页内「返回」（2026-12-03 业主 F 条）：
+          左上角「返回」是退出设置，右上角「返回」是回通用 —— 同一个词两种意思。
+          位置感交给面包屑「通用 › 壁纸」，标题只写「壁纸」。
+          段落标题也不重复：页面标题已经是「壁纸」，再写一遍就是同一事实两份。 */}
+      <SettingsSection>
         {/* 壁纸（2026-11-16 重构）：此前选图、网站、轮换（含天气）、多屏与三个滑杆**全塞在一条**
             SettingsRow 的控件列里——真机截图里就是一条从右往左堆的控件带，而「壁纸」这个标签
             孤零零悬在左边。现在按「一次决定一行」拆开：标签说是哪件事，控件自己说怎么做；
             轮换依据 / 天气 / 昼夜这类从属行只在相关时出现。 */}
-        <SettingsRow label={STR.general.wallpaperCurrent}>
+        {/* 控件换成「标签在上、控件占满卡片」的堆叠行（2026-12-03 业主 F 条）：
+            预览 + 三个按钮塞在右列时整条挤成一串，「未设置」紧贴按钮、占位文字被截。 */}
+        <SettingsRow stacked label={STR.general.wallpaperCurrent}>
           <div className="cw-settings">
             {/* 2026-11-17（玻璃质感打磨）：效果预览小样——壁纸缩略 + 一块真实地板公式的迷你玻璃卡，
                 不用先应用就能看见「这张图 + 这档玻璃」长什么样。 */}
@@ -252,9 +286,22 @@ export function GeneralSection(props: {
               {props.settings.wallpaper.kind === "none" && (
                 <span className="ss-static">{STR.general.wallpaperNone}</span>
               )}
-              <button type="button" className="mini-btn" onClick={props.onWallpaperPick}>
-                {STR.general.wallpaperPick}
-              </button>
+              {/* 「选择…」是一个菜单，不是按钮（2026-12-03 业主第 4 条）：图片来源与网站地址
+                  是同一个问题的两个答案，分成两个平行按钮等于让读者先做一次分类。 */}
+              <details className="cw-pick">
+                <summary className="mini-btn">{STR.general.wallpaperChoose}</summary>
+                <div className="cw-pick-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); props.onWallpaperPick(); }}>
+                    {STR.general.wallpaperPick}
+                  </button>
+                  {props.onWallpaperSetWeb !== undefined && (
+                    <button type="button" role="menuitem" data-wallpaper-web-open="true"
+                      onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setWebOpen(true); }}>
+                      {STR.general.wallpaperWebMenuItem}
+                    </button>
+                  )}
+                </div>
+              </details>
               {props.onWallpaperPickPath !== undefined && (
                 <button type="button" className="mini-btn" data-wallpaper-browse-toggle="true"
                   onClick={() => { setBrowsing(!browsing); }}>
@@ -271,34 +318,35 @@ export function GeneralSection(props: {
                 <span className="ss-static">{STR.general.wallpaperUnavailable}</span>
               )}
             </div>
+            {/* 网站地址（原「网站壁纸」行，2026-12-03 业主第 4 条并进「选择…」）：
+                只收 https；iframe 带 sandbox 隔离——这句安全边界收进输入框的悬停提示，
+                行上只留「https」这一个要遵守的约束。 */}
+            {webOpen && props.onWallpaperSetWeb !== undefined && (
+              <div className="cw-web-row" data-wallpaper-web-row="true">
+                <span className="cw-web-label">{STR.general.wallpaperWeb}<span className="ui-row-note">{STR.general.wallpaperWebNote}</span></span>
+                <input
+                  className="ss-input cw-web-url"
+                  aria-label={STR.general.wallpaperWebUrl}
+                  title={STR.general.wallpaperWebHint}
+                  placeholder={STR.general.wallpaperWebUrl}
+                  value={webUrl}
+                  onChange={(e) => setWebUrl(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  data-wallpaper-web-apply="true"
+                  onClick={() => props.onWallpaperSetWeb?.(webUrl)}
+                >
+                  {STR.general.wallpaperWebApply}
+                </button>
+              </div>
+            )}
             {browsing && props.onWallpaperPickPath !== undefined && (
               <WallpaperBrowser onPickPath={props.onWallpaperPickPath} {...(props.initialBrowser === undefined ? {} : { initial: props.initialBrowser })} />
             )}
           </div>
         </SettingsRow>
-        {/* 网站壁纸（2026-11-16 业主批「准放 CSP」）：只收 https；页面在 iframe 里带 sandbox 隔离。
-            这句是安全边界（C 档），改成行的说明位——常驻、可读，不挤在控件旁边抢宽度。 */}
-        {props.onWallpaperSetWeb !== undefined && (
-          <SettingsRow label={STR.general.wallpaperWeb} desc={STR.general.wallpaperWebHint}>
-            <div className="cw-web-row" data-wallpaper-web-row="true">
-              <input
-                className="ss-input cw-web-url"
-                aria-label={STR.general.wallpaperWebUrl}
-                placeholder={STR.general.wallpaperWebUrl}
-                value={webUrl}
-                onChange={(e) => setWebUrl(e.target.value)}
-              />
-              <button
-                type="button"
-                className="mini-btn"
-                data-wallpaper-web-apply="true"
-                onClick={() => props.onWallpaperSetWeb?.(webUrl)}
-              >
-                {STR.general.wallpaperWebApply}
-              </button>
-            </div>
-          </SettingsRow>
-        )}
         {/* 定时轮换（2026-11-16）：到点换下一张；候选少于两张时按纯函数口径不轮换。 */}
         <SettingsRow label={STR.general.wallpaperRotation}>
           <div className="cw-rotation" data-wallpaper-rotation="true">
@@ -313,6 +361,9 @@ export function GeneralSection(props: {
                 label={STR.general.wallpaperRotation}
               />
             </span>
+            {/* 轮换关着时不摆「分钟 / 加入轮换 / 候选数」：它们只在开着时决定得了东西，
+                摆在那里会让一级页面看起来比实际复杂（业主 2026-12-03 F 条·渐进展示）。 */}
+            {props.settings.wallpaper.rotation.enabled && (<>
             <input
               className="ss-input cw-rotation-minutes"
               type="number"
@@ -332,6 +383,9 @@ export function GeneralSection(props: {
               className="mini-btn"
               data-wallpaper-rotation-add="true"
               disabled={props.settings.wallpaper.path === null}
+              /* 禁用态要说清为什么（业主 2026-12-03 F 条）：「看起来像被禁用」而不说原因，
+                 用户只能猜是自己点错了还是应用坏了。 */
+              title={props.settings.wallpaper.path === null ? STR.general.wallpaperRotationAddHint : undefined}
               onClick={() => {
                 const path = props.settings.wallpaper.path;
                 if (path === null) return;
@@ -345,9 +399,11 @@ export function GeneralSection(props: {
             <span className="ss-static" data-wallpaper-rotation-count="true">
               {`${STR.general.wallpaperRotationCount}${String(props.settings.wallpaper.rotation.paths.length)}`}
             </span>
+            </>)}
           </div>
         </SettingsRow>
-        {/* 轮换依据：用三个按钮（分段控件）——比 select 更好点，也更好判 */}
+        {/* 轮换依据只在「定时轮换」开着时出现：关着时它决定不了任何事。 */}
+        {props.settings.wallpaper.rotation.enabled && (
         <SettingsRow label={STR.general.wallpaperRotationMode}>
           <span className="cw-rotation-modes" role="group" aria-label={STR.general.wallpaperRotationMode}>
             {([
@@ -368,7 +424,8 @@ export function GeneralSection(props: {
             ))}
           </span>
         </SettingsRow>
-        {props.settings.wallpaper.rotation.mode === "dayNight" && (
+        )}
+        {props.settings.wallpaper.rotation.enabled && props.settings.wallpaper.rotation.mode === "dayNight" && (
           <SettingsRow label={STR.general.wallpaperDayNight}>
             <div className="cw-rotation">
               <button
@@ -399,7 +456,7 @@ export function GeneralSection(props: {
             </div>
           </SettingsRow>
         )}
-        {props.settings.wallpaper.rotation.mode === "weather" && (
+        {props.settings.wallpaper.rotation.enabled && props.settings.wallpaper.rotation.mode === "weather" && (
           <SettingsRow label={STR.general.wallpaperWeather}>
             <div className="cw-rotation">
               <span className="cw-rotation-modes" role="group" aria-label={STR.general.wallpaperWeatherKind}>
@@ -521,116 +578,91 @@ export function GeneralSection(props: {
             </div>
           </SettingsRow>
         )}
-        {/* 多显示器（v77）：每块屏一张；没有专属就回落全局。 */}
-        {displays.length > 0 && (
-          <SettingsRow label={STR.general.wallpaperDisplay}>
-            <div className="cw-displays" data-wallpaper-displays="true">
-              {displays.map((d) => (
-                <span key={d.id} className="ss-static" data-display-id={d.id}>
-                  {`${STR.general.wallpaperDisplayPrefix} ${d.id} · ${d.source === "display" ? STR.general.wallpaperDisplayOwn : d.source === "fallback" ? STR.general.wallpaperDisplayFallback : STR.general.wallpaperDisplayNone}`}
-                </span>
+        {/* 一级页只留「壁纸不透明度」（2026-12-03 业主第 4 条·渐进展示）。
+            压暗 / 玻璃强度 / 多显示器是进阶项，收进「更多选项」；不展开也仍然可用。 */}
+        <SettingsRow stacked label={STR.general.wallpaperOpacity}>
+          <label className="cw-slider cw-slider--bare">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={wp.opacity}
+              onChange={(e) => { setSliderDraft({ ...wp, opacity: Number(e.target.value) }); }}
+              onPointerUp={commitScales}
+              onKeyUp={commitScales}
+              onBlur={commitScales}
+            />
+            <span className="cw-slider-value">{pct(wp.opacity)}</span>
+          </label>
+        </SettingsRow>
+        <details className="cw-more">
+          <summary>{STR.general.wallpaperMore}</summary>
+          <SettingsRow stacked label={STR.general.wallpaperScrim}>
+            <label className="cw-slider cw-slider--bare">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={wp.scrim}
+                onChange={(e) => { setSliderDraft({ ...wp, scrim: Number(e.target.value) }); }}
+                onPointerUp={commitScales}
+                onKeyUp={commitScales}
+                onBlur={commitScales}
+              />
+              <span className="cw-slider-value">{pct(wp.scrim)}</span>
+            </label>
+          </SettingsRow>
+          <SettingsRow label={STR.general.wallpaperGlass}>
+            <div className="cw-glass-tiers" role="group" aria-label={STR.general.wallpaperGlass} data-glass-tiers="true">
+              {glassTiers.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={"mini-btn" + (glassTierOf(wp.glassAlpha) === t.id ? " on" : "")}
+                  aria-pressed={glassTierOf(wp.glassAlpha) === t.id}
+                  data-glass-tier={t.id}
+                  onClick={() => { props.onWallpaperGlass(t.value); }}
+                >{t.label}</button>
               ))}
-              <button
-                type="button"
-                className="mini-btn"
-                data-wallpaper-display-set="true"
-                disabled={props.settings.wallpaper.path === null}
-                onClick={() => {
-                  const first = displays[0];
-                  if (first === undefined) return;
-                  void window.agent.wallpaperSetForDisplay(first.id).then((r) => {
-                    setDisplayNote(r.ok === true ? STR.general.wallpaperDisplaySetOk : (r.error ?? STR.general.wallpaperDisplaySetFailed));
-                  });
-                }}
-              >
-                {STR.general.wallpaperDisplaySet}
-              </button>
-              {displayNote !== null && <span className="ss-static" data-wallpaper-display-note="true">{displayNote}</span>}
             </div>
           </SettingsRow>
-        )}
-        {/* 三个滑杆是同一件事（壁纸怎么压）⇒ 一行三档，各自带标签；不拆成三条重复的「壁纸」行。
-            落盘走松手（onPointerUp / onKeyUp / onBlur），拖动中只动本地草稿 + 数值回显。 */}
-        <SettingsRow label={STR.general.wallpaperBlock}>
-          <div className="cw-settings">
-            {(() => {
-              const wp = sliderDraft ?? {
-                opacity: props.settings.wallpaper.opacity,
-                scrim: props.settings.wallpaper.scrim,
-                glassAlpha: props.settings.wallpaper.glassAlpha,
-              };
-              const pct = (v: number): string => `${String(Math.round(v * 100))}%`;
-              const commit = (): void => {
-                if (sliderDraft === null) return;
-                // 2026-11-17（真机 bug 修）：此前松手发三笔 setSettings（opacity/scrim/glassAlpha 各一笔），
-                // 后两笔用**旧 settings 快照**展开壁纸对象 ⇒ 把第一笔刚写进去的新值覆盖回旧值，
-                // 表现是「拖完弹回原位」。合并成一笔：一次 setSettings 带全三格，落盘只有一个快照。
-                if (props.onWallpaperDisplay !== undefined) {
-                  props.onWallpaperDisplay({ opacity: sliderDraft.opacity, scrim: sliderDraft.scrim, glassAlpha: sliderDraft.glassAlpha });
-                } else {
-                  props.onWallpaperOpacity(sliderDraft.opacity);
-                  props.onWallpaperScrim(sliderDraft.scrim);
-                  props.onWallpaperGlass(sliderDraft.glassAlpha);
-                }
-                setSliderDraft(null);
-              };
-              return (
-                <>
-                  <label className="cw-slider">
-                    <span>{STR.general.wallpaperOpacity}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={wp.opacity}
-                      onChange={(e) => { setSliderDraft({ ...wp, opacity: Number(e.target.value) }); }}
-                      onPointerUp={commit}
-                      onKeyUp={commit}
-                      onBlur={commit}
-                    />
-                    <span className="cw-slider-value">{pct(wp.opacity)}</span>
-                  </label>
-                  <label className="cw-slider">
-                    <span>{STR.general.wallpaperScrim}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={wp.scrim}
-                      onChange={(e) => { setSliderDraft({ ...wp, scrim: Number(e.target.value) }); }}
-                      onPointerUp={commit}
-                      onKeyUp={commit}
-                      onBlur={commit}
-                    />
-                    <span className="cw-slider-value">{pct(wp.scrim)}</span>
-                  </label>
-                  <div className="cw-slider cw-glass-tier-row">
-                    <span>{STR.general.wallpaperGlass}</span>
-                    <div className="cw-glass-tiers" role="group" aria-label={STR.general.wallpaperGlass} data-glass-tiers="true">
-                      {glassTiers.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className={"mini-btn" + (glassTierOf(wp.glassAlpha) === t.id ? " on" : "")}
-                          aria-pressed={glassTierOf(wp.glassAlpha) === t.id}
-                          data-glass-tier={t.id}
-                          onClick={() => { props.onWallpaperGlass(t.value); }}
-                        >{t.label}</button>
-                      ))}
-                    </div>
-                    <span className="cw-slider-value">{pct(wp.glassAlpha)}</span>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </SettingsRow>
+          {displays.length > 0 && (
+            <SettingsRow label={STR.general.wallpaperDisplay}>
+              <div className="cw-displays" data-wallpaper-displays="true">
+                {displays.map((d) => (
+                  <span key={d.id} className="ss-static" data-display-id={d.id}>
+                    {`${STR.general.wallpaperDisplayPrefix} ${d.id} · ${d.source === "display" ? STR.general.wallpaperDisplayOwn : d.source === "fallback" ? STR.general.wallpaperDisplayFallback : STR.general.wallpaperDisplayNone}`}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  className="mini-btn"
+                  data-wallpaper-display-set="true"
+                  disabled={props.settings.wallpaper.path === null}
+                  title={props.settings.wallpaper.path === null ? STR.general.wallpaperRotationAddHint : undefined}
+                  onClick={() => {
+                    const first = displays[0];
+                    if (first === undefined) return;
+                    void window.agent.wallpaperSetForDisplay(first.id).then((r) => {
+                      setDisplayNote(r.ok === true ? STR.general.wallpaperDisplaySetOk : (r.error ?? STR.general.wallpaperDisplaySetFailed));
+                    });
+                  }}
+                >
+                  {STR.general.wallpaperDisplaySet}
+                </button>
+                {displayNote !== null && <span className="ss-static" data-wallpaper-display-note="true">{displayNote}</span>}
+              </div>
+            </SettingsRow>
+          )}
+        </details>
 
       </SettingsSection>
       </>
       ) : null}
+      {/* 二级页只装壁纸：通用页的其余两段不跟着一起显示（否则「壁纸页」里一半内容与壁纸无关）。 */}
+      {wallpaperOpen ? null : (
       <SettingsSection title={STR.general.habitTitle}>
         {/* 次级说明不再复述控件已经说的话：语言值就摆在右侧（只有一项），
             快捷键表里另有「⌘⇧] / ⌘⇧[」一行，这里再写一遍是同一屏的第二处。 */}
@@ -678,6 +710,7 @@ export function GeneralSection(props: {
           />
         </SettingsRow>
       </SettingsSection>
-    </>
+      )}
+    </PageShell>
   );
 }

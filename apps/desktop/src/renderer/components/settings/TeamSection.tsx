@@ -1,11 +1,17 @@
 // 团队成员面板（ADR 0015 §四 第一件最小件的**界面**；设计规格 §5 的「成员区」第一刀）。
+// 2026-12-02 迁到 ui/ 页面骨架：旧的分区/行适配层 → Section + Card，控件行换成 Row / InputRow / SelectRow。
 //
 // 面子的三条纪律：
 //  ① 名单**不是**本地状态的真源：每次都问主进程现算的投影（`teamRoster`），写完之后也用回包重画；
 //  ② 写入口只有一条（`teamMemberSave`）：新增、改档、移除都走它；移除是**墓碑**，历史不删；
 //  ③ 拒绝要看得见：被拒的补丁与被裁剪的档位都在页面上点名，不糊成一句「保存失败」。
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { UsersRound } from "lucide-react";
 import type { TeamMemberInput, TeamRosterPayload, TeamRoundPlanPayload } from "../../../../../../src/main/ipc-protocol";
+import { Button, Card, EmptyState, ErrorBanner, InputRow, Row, Section, SelectRow, Value } from "../ui";
+import { STR } from "../../strings";
+import { MODE_LABEL } from "../../permission-labels";
+import { TEAM } from "./strings-team";
 /** 记忆作用域的三个线值（v61 的线格式）。渲染层不 import 核心模块——那会把 node 依赖拉进
  *  浏览器包（实测：构建会因 vscode-languageserver-protocol 的 `./node` 导出直接失败）。
  *  形状由 `TeamRosterPayload.members[].memoryScope` 的类型钉住。 */
@@ -26,11 +32,18 @@ const TIER_OPTIONS = [
   { id: "auto", label: MODE_LABEL.auto.label },
   { id: "full-access", label: MODE_LABEL["full-access"].label },
 ] as const;
+/** 选择器只吃 { value, label } 这一种形状（SelectRow 的契约）；显式写成 string 档，
+ *  免得 SelectRow 的泛型在「值的联合」与「state 的 string」之间二选一。 */
+const TIER_SELECT: readonly { value: string; label: string }[] =
+  TIER_OPTIONS.map((option) => ({ value: option.id, label: option.label }));
+const MEMORY_SELECT: readonly { value: string; label: string }[] =
+  MEMORY_SCOPES.map((scope) => ({ value: scope, label: MEMORY_LABEL[scope] }));
+const ROUND_SELECT: readonly { value: string; label: string }[] = [
+  { value: "chairFirst", label: STR.team.roundChairFirst },
+  { value: "turnOrder", label: STR.team.roundTurnOrder },
+];
 const tierLabel = (id: string): string =>
   TIER_OPTIONS.find((o) => o.id === id)?.label ?? (id === "guided" ? MODE_LABEL.guided.label : id);
-import { SettingsRow, SettingsSection } from "../settings-ui";
-import { STR } from "../../strings";
-import { MODE_LABEL } from "../../permission-labels";
 
 /** 新成员的 id：`m` + 36 进制时间戳。不拿名字当 id——名字可改，id 不能。 */
 function newMemberId(): string {
@@ -163,222 +176,211 @@ export function TeamSection(
 
   const nameOf = (id: string): string => plan?.roster.find((r) => r.id === id)?.name ?? id;
 
+  const memberSelect = [
+    { value: "", label: STR.team.secretMemberDefault },
+    ...members.map((m) => ({ value: m.id, label: m.name })),
+  ];
+
   return (
     <>
-      {/* 2026-11-17（批6·审计第 7 条）：团队页 17 行挤在一张卡 → 名单 / 本轮协作 / 密钥授权 三段。
+      {/* 一个错误条管全页：一句人话 + 原始错误进「技术详情」（不再拼「状态：<原始错误>」）。 */}
+      {issue !== null && (
+        <ErrorBanner summary={TEAM.issueSummary} detail={issue} onRetry={() => { void load(); }} />
+      )}
+
+      {/* 2026-11-17（批6·审计第 7 条）：团队页原先 17 行挤在一张卡 → 新增 / 名单 / 本轮协作 / 密钥授权 四段。
           行与数据全部不动，只拆容器；段名避行标签（成员与名单 ⊅ 成员名单）。 */}
-      <SettingsSection title={STR.team.rosterTitle}>
-      <SettingsRow label={STR.team.add} desc={STR.team.addDesc}>
-        <div className="team-add">
-          <input
-            className="ss-input"
-            aria-label={STR.team.name}
+      <Section
+        title={STR.team.add}
+        action={<Button tone="primary" disabled={busy} onClick={() => { void add(); }}>{STR.team.addAction}</Button>}
+      >
+        <Card>
+          <InputRow
+            label={STR.team.name}
             placeholder={STR.team.name}
             value={name}
-            onChange={(e) => { setName(e.target.value); }}
+            onChange={(next) => { setName(next); }}
           />
-          <input
-            className="ss-input"
-            aria-label={STR.team.role}
+          <InputRow
+            label={STR.team.role}
             placeholder={STR.team.role}
             value={role}
-            onChange={(e) => { setRole(e.target.value); }}
+            onChange={(next) => { setRole(next); }}
           />
-          <select
-            className="ss-select"
-            aria-label={STR.team.tier}
-            value={tier}
-            onChange={(e) => { setTier(e.target.value); }}
-          >
-            {TIER_OPTIONS.map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}
-          </select>
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void add(); }}>
-            {STR.team.addAction}
-          </button>
-        </div>
-      </SettingsRow>
+          <SelectRow label={STR.team.tier} value={tier} options={TIER_SELECT} onChange={(next) => { setTier(next); }} />
+        </Card>
+      </Section>
 
-      {members.length === 0 && (
-        <SettingsRow label={STR.team.list} desc={STR.team.empty}>
-          <span className="ss-static">{roster === null ? STR.team.loading : STR.team.emptyValue}</span>
-        </SettingsRow>
-      )}
+      <Section title={STR.team.rosterTitle}>
+        <Card>
+          {members.length === 0 ? (
+            <EmptyState
+              icon={<UsersRound size={18} aria-hidden="true" />}
+              text={roster === null ? STR.team.loading : TEAM.empty}
+            />
+          ) : members.map((m) => (
+            <Fragment key={m.id}>
+              <Row
+                label={m.name}
+                desc={[m.role, m.model, m.thinking, m.id].filter((v): v is string => typeof v === "string" && v !== "").join(" · ")}
+                control={(
+                  <Button tone="danger" disabled={busy} onClick={() => { void write({ id: m.id, remove: true }); }}>
+                    {STR.team.remove}
+                  </Button>
+                )}
+              />
+              <SelectRow
+                label={STR.team.tier}
+                value={m.tier}
+                options={TIER_SELECT}
+                disabled={busy}
+                onChange={(next) => { void write({ id: m.id, tier: next }); }}
+              />
+              <SelectRow
+                label={STR.team.memoryScope}
+                value={m.memoryScope ?? "team"}
+                options={MEMORY_SELECT}
+                disabled={busy}
+                onChange={(next) => { void write({ id: m.id, memoryScope: next }); }}
+              />
+            </Fragment>
+          ))}
 
-      {members.map((m) => (
-        <SettingsRow
-          key={m.id}
-          label={m.name}
-          desc={[m.role, m.model, m.thinking, m.id].filter((v): v is string => typeof v === "string" && v !== "").join(" · ")}
-        >
-          <div className="team-member">
-            <select
-              className="ss-select"
-              aria-label={STR.team.tier}
-              value={m.tier}
-              disabled={busy}
-              onChange={(e) => { void write({ id: m.id, tier: e.target.value }); }}
-            >
-              {TIER_OPTIONS.map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}
-            </select>
-            <select
-              className="ss-select"
-              aria-label={STR.team.memoryScope}
-              value={m.memoryScope ?? "team"}
-              disabled={busy}
-              onChange={(e) => { void write({ id: m.id, memoryScope: e.target.value }); }}
-            >
-              {MEMORY_SCOPES.map((scope) => <option key={scope} value={scope}>{MEMORY_LABEL[scope]}</option>)}
-            </select>
-            <button type="button" className="mini-btn danger-text" disabled={busy} onClick={() => { void write({ id: m.id, remove: true }); }}>
-              {STR.team.remove}
-            </button>
-          </div>
-        </SettingsRow>
-      ))}
+          {(roster?.clamped.length ?? 0) > 0 && (
+            <Row
+              label={STR.team.clamped}
+              control={<Value>{roster!.clamped.map((c) => `${c.id} ${c.requested}→${c.applied}`).join("；")}</Value>}
+            />
+          )}
 
-      {(roster?.clamped.length ?? 0) > 0 && (
-        <SettingsRow label={STR.team.clamped}>
-          <span className="ss-static">
-            {roster!.clamped.map((c) => `${c.id} ${c.requested}→${c.applied}`).join("；")}
-          </span>
-        </SettingsRow>
-      )}
+          {(roster?.rejected.length ?? 0) > 0 && (
+            <Row
+              label={STR.team.rejected}
+              control={<Value>{roster!.rejected.map((r) => `#${String(r.at)} ${r.error}`).join("；")}</Value>}
+            />
+          )}
+        </Card>
+      </Section>
 
-      {(roster?.rejected.length ?? 0) > 0 && (
-        <SettingsRow label={STR.team.rejected}>
-          <span className="ss-static">
-            {roster!.rejected.map((r) => `#${String(r.at)} ${r.error}`).join("；")}
-          </span>
-        </SettingsRow>
-      )}
-
-      </SettingsSection>
-
-      <SettingsSection title={STR.team.coopTitle}>
-      <SettingsRow label={STR.team.roundTitle}>
-        <div className="team-member">
-          <select
-            className="ss-select"
-            aria-label={STR.team.roundMode}
+      <Section
+        title={STR.team.coopTitle}
+        action={<Button disabled={busy} onClick={() => { void planRound(); }}>{STR.team.roundAction}</Button>}
+      >
+        <Card>
+          <SelectRow
+            label={STR.team.roundMode}
             value={roundMode}
-            onChange={(e) => { setRoundMode(e.target.value === "chairFirst" ? "chairFirst" : "turnOrder"); }}
-          >
-            <option value="chairFirst">{STR.team.roundChairFirst}</option>
-            <option value="turnOrder">{STR.team.roundTurnOrder}</option>
-          </select>
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void planRound(); }}>
-            {STR.team.roundAction}
-          </button>
-        </div>
-      </SettingsRow>
-
-      {plan !== null && (
-        <SettingsRow label={STR.team.roundPlan}>
-          <span className="ss-static">
-            {plan.paused
-              ? STR.team.roundPaused
-              : plan.batches.map((b) => `${String(b.order)}. ${b.speakers.map(nameOf).join("、")}`).join("　")}
-          </span>
-        </SettingsRow>
-      )}
-
-      <SettingsRow label={STR.team.segmentTitle}>
-        <div className="team-member">
-          <span className="ss-static">{segment === null ? "—" : String(segment)}</span>
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void openSegment(); }}>
-            {STR.team.segmentAction}
-          </button>
-        </div>
-      </SettingsRow>
-
-      {roster?.insights !== undefined && (
-        <SettingsRow label={STR.team.permissions}>
-          <span className="ss-static">
-            {`团队档 ${tierLabel(roster.insights.permissions.teamTier)}`}
-            {roster.insights.permissions.clamped.length > 0
-              ? ` · 裁剪 ${roster.insights.permissions.clamped.map((c) => `${nameOf(c.id)} ${tierLabel(c.requested)}→${tierLabel(c.applied)}`).join("；")}`
-              : ` · 无裁剪`}
-          </span>
-        </SettingsRow>
-      )}
-
-      {roster?.insights !== undefined && (
-        <SettingsRow label={STR.team.memory}>
-          <span className="ss-static">
-            {roster.insights.memory.scopes
-              .map((s) => `${MEMORY_LABEL[s.scope as (typeof MEMORY_SCOPES)[number]] ?? s.scope} ${String(s.members.length)}`)
-              .join(" · ")}
-          </span>
-        </SettingsRow>
-      )}
-
-      {roster?.insights !== undefined && (
-        <SettingsRow label={STR.team.usage}>
-          <span className="ss-static">
-            {roster.insights.usage.totalEvents === 0
-              ? STR.team.usageEmpty
-              : roster.insights.usage.byOwner
-                .map((u) => `${u.owner} ${String(u.inputTokens)}/${String(u.outputTokens)}`)
-                .join("　")}
-          </span>
-        </SettingsRow>
-      )}
-
-      </SettingsSection>
-
-      <SettingsSection title={STR.team.secretSectionTitle}>
-      <SettingsRow label={STR.team.secretTitle}>
-        <div className="team-member">
-          <select
-            className="ss-select"
-            aria-label={STR.team.secretMember}
-            value={secretMember}
-            onChange={(e) => { setSecretMember(e.target.value); }}
-          >
-            <option value="">{STR.team.secretMemberDefault}</option>
-            {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-          <input
-            className="ss-input"
-            aria-label={STR.team.secretName}
-            placeholder={STR.team.secretName}
-            value={secretName}
-            onChange={(e) => { setSecretName(e.target.value); }}
+            options={ROUND_SELECT}
+            onChange={(next) => { setRoundMode(next === "chairFirst" ? "chairFirst" : "turnOrder"); }}
           />
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void grant(true); }}>
-            {STR.team.secretAllow}
-          </button>
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void grant(false); }}>
-            {STR.team.secretDeny}
-          </button>
-          <button type="button" className="mini-btn" disabled={busy} onClick={() => { void askSecret(); }}>
-            {STR.team.secretAsk}
-          </button>
-        </div>
-      </SettingsRow>
 
-      {requests.length > 0 && (
-        <SettingsRow label={STR.team.secretRequests}>
-          <span className="ss-static">
-            {requests.map((r) => `${r.memberId} ${r.secret} ${r.state}`).join("；")}
-          </span>
-        </SettingsRow>
-      )}
+          {plan !== null && (
+            <Row
+              label={STR.team.roundPlan}
+              control={<Value>
+                {plan.paused
+                  ? STR.team.roundPaused
+                  : plan.batches.map((b) => `${String(b.order)}. ${b.speakers.map(nameOf).join("、")}`).join("　")}
+              </Value>}
+            />
+          )}
 
-      {grants.length > 0 && (
-        <SettingsRow label={STR.team.secretGrants}>
-          <span className="ss-static">{grants.map((g) => `${g.memberId} ${g.secret} ${g.allow ? STR.team.secretAllow : STR.team.secretDeny}`).join("；")}</span>
-        </SettingsRow>
-      )}
+          <Row
+            label={STR.team.segmentTitle}
+            control={
+              <>
+                <Value>{segment === null ? "—" : String(segment)}</Value>
+                <Button disabled={busy} onClick={() => { void openSegment(); }}>{STR.team.segmentAction}</Button>
+              </>
+            }
+          />
 
-      <SettingsRow label={STR.team.records} desc={STR.team.recordsDesc}>
-        <span className="ss-static">{roster === null ? "—" : String(roster.records)}</span>
-      </SettingsRow>
+          {roster?.insights !== undefined && (
+            <Row
+              label={STR.team.permissions}
+              control={<Value>
+                {`团队档 ${tierLabel(roster.insights.permissions.teamTier)}`}
+                {roster.insights.permissions.clamped.length > 0
+                  ? ` · 裁剪 ${roster.insights.permissions.clamped.map((c) => `${nameOf(c.id)} ${tierLabel(c.requested)}→${tierLabel(c.applied)}`).join("；")}`
+                  : ` · 无裁剪`}
+              </Value>}
+            />
+          )}
 
-      {issue !== null && (
-        <p className="sp-note err" role="alert">{STR.team.issue}：{issue}</p>
-      )}
-      </SettingsSection>
+          {roster?.insights !== undefined && (
+            <Row
+              label={STR.team.memory}
+              control={<Value>
+                {roster.insights.memory.scopes
+                  .map((s) => `${MEMORY_LABEL[s.scope as (typeof MEMORY_SCOPES)[number]] ?? s.scope} ${String(s.members.length)}`)
+                  .join(" · ")}
+              </Value>}
+            />
+          )}
+
+          {roster?.insights !== undefined && (
+            <Row
+              label={STR.team.usage}
+              control={<Value>
+                {roster.insights.usage.totalEvents === 0
+                  ? STR.team.usageEmpty
+                  : roster.insights.usage.byOwner
+                    .map((u) => `${u.owner} ${String(u.inputTokens)}/${String(u.outputTokens)}`)
+                    .join("　")}
+              </Value>}
+            />
+          )}
+        </Card>
+      </Section>
+
+      <Section title={STR.team.secretSectionTitle}>
+        <Card>
+          <SelectRow
+            label={STR.team.secretMember}
+            value={secretMember}
+            options={memberSelect}
+            onChange={(next) => { setSecretMember(next); }}
+          />
+          <InputRow
+            label={TEAM.secretName}
+            placeholder="例如供应商_API_KEY"
+            value={secretName}
+            onChange={(next) => { setSecretName(next); }}
+          />
+          <Row
+            label={STR.team.secretTitle}
+            control={
+              <>
+                <Button tone="primary" disabled={busy} onClick={() => { void grant(true); }}>{STR.team.secretAllow}</Button>
+                <Button disabled={busy} onClick={() => { void grant(false); }}>{STR.team.secretDeny}</Button>
+                <Button disabled={busy} onClick={() => { void askSecret(); }}>{STR.team.secretAsk}</Button>
+              </>
+            }
+          />
+
+          {requests.length > 0 && (
+            <Row
+              label={STR.team.secretRequests}
+              control={<Value>{requests.map((r) => `${r.memberId} ${r.secret} ${r.state}`).join("；")}</Value>}
+            />
+          )}
+
+          {grants.length > 0 && (
+            <Row
+              label={STR.team.secretGrants}
+              control={<Value>
+                {grants.map((g) => `${g.memberId} ${g.secret} ${g.allow ? STR.team.secretAllow : STR.team.secretDeny}`).join("；")}
+              </Value>}
+            />
+          )}
+
+          <Row
+            label={STR.team.records}
+            desc={STR.team.recordsDesc}
+            control={<Value>{roster === null ? "—" : String(roster.records)}</Value>}
+          />
+        </Card>
+      </Section>
     </>
   );
 }

@@ -1072,7 +1072,37 @@ for (const { name, isArray } of members) {
   // 数组型给 []（渲染层会 .map 它，给 {} 会抛 "v.map is not a function"），其余给 {}。
   stub[name] = name.startsWith("on") ? () => () => undefined : reply(isArray ? [] : {});
 }
+// 缺模型密钥夹具（2026-12-03 任务 C/D）：getProviderInfo 回一份「选了自定义家、key 没配」的读模型，
+// 用来截「发送被预检拦下」与琥珀色配置提示。缺省仍是循环给的 {}（其它截图不受影响）。
+if (process.env.CAIRN_GALLERY_PROVIDER_UNCONFIGURED === "1") {
+  stub.getProviderInfo = reply({
+    kind: "custom",
+    provider: "custom",
+    providers: [{ id: "custom", label: "自定义供应商", custom: true }],
+    models: [],
+    model: "",
+    modelId: null,
+    keyConfigured: false,
+  });
+}
 // 协议版本必须与渲染层期望一致，否则渲染层亮「协议版本失配」fatal 面——画廊要的是产品面。
+// 侧栏夹具（2026-12-03 业主第 5 条取图用）：一条占位名（id 就是缺省戳）+ 跨桶的一批会话，
+// 用来拍「新任务」占位标题、每组 10 条 + 显示更多、「更早」展开后底栏仍在。
+if (process.env.CAIRN_GALLERY_SIDEBAR_DEMO === "1") {
+  const base = Date.now();
+  const rows = [];
+  rows.push({ id: "会话 2026-12-02 22:06:27 #1", title: "会话 2026-12-02 22:06:27 #1", mtimeMs: base - 60_000, lines: 1, workspace: "/tmp/demo-ws" });
+  // 同名任务不再靠「· N」区分（2026-12-03 业主第 4 条）：标题就用首条消息那句，
+  // 区分交给行尾的相对时间；「会话」是旧术语，演示数据里也统一叫「任务」。
+  const openers = ["接 routing 开关并跑全量验证", "整理竞品对照册", "修侧栏溢出", "给事件页加关联面板"];
+  for (let i = 0; i < 13; i++) {
+    rows.push({ id: `today-${String(i)}`, title: openers[i % openers.length], mtimeMs: base - (i + 2) * 60_000, lines: 12, workspace: "/tmp/demo-ws" });
+  }
+  for (let i = 0; i < 5; i++) {
+    rows.push({ id: `older-${String(i)}`, title: `更早的任务 ${String(i + 1)}`, mtimeMs: base - (5 + i) * 86_400_000, lines: 30, workspace: "/tmp/demo-ws" });
+  }
+  stub.listSessions = reply(rows);
+}
 stub.protocolVersion = reply(Number(argOf("--cairn-protocol-version=", "0")));
 // 主题：新窗口（弹窗）按 settings.theme 上主题，不吃主窗口的 DOM 注入 ⇒ 桩里也得是同一档。
 const galleryTheme = argOf("--cairn-theme=", "");

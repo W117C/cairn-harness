@@ -7,10 +7,10 @@ import type { PageId } from "../app-controls";
 export type { PageId } from "../app-controls";
 
 /** Page metadata remains the shared source for durable pages and the two page-style settings sections. */
-export const PAGE_ORDER: readonly PageId[] = ["plugins", "automation", "skills", "memory", "worktrees"];
-/** 页面式分区（设置页里以整页形式呈现的那几个）：技能中心 / 工作树。
- *  2026-12-01：业主裁这两项移到主界面侧栏；留在设置页的这两项仍按整页渲染。 */
-export const SETTINGS_PAGE_ORDER: readonly PageId[] = ["skills", "worktrees"];
+export const PAGE_ORDER: readonly PageId[] = ["plugins", "skills", "worktrees", "memory", "automation", "evolve", "usage"];
+/** 设置页里不再有整页分区（2026-12-02 业主第 2 条：技能 / 工作树进主窗口，进化 / 用量拆成只读看板）。
+ *  保留这个空表是为了让「设置页不含页面目的地」成为一条可判卷的事实，而不是各个调用点各记一次。 */
+export const SETTINGS_PAGE_ORDER: readonly PageId[] = [];
 
 export const PAGE_META: Record<PageId, { label: string; icon: React.JSX.Element }> = {
   plugins: { label: "插件", icon: <Puzzle size={14} /> },
@@ -18,6 +18,8 @@ export const PAGE_META: Record<PageId, { label: string; icon: React.JSX.Element 
   skills: { label: "技能中心", icon: <BookOpen size={14} /> },
   memory: { label: "记忆系统", icon: <Brain size={14} /> },
   worktrees: { label: "工作树", icon: <GitBranch size={14} /> },
+  evolve: { label: "进化", icon: <Sparkles size={14} /> },
+  usage: { label: "用量统计", icon: <BarChart3 size={14} /> },
 };
 
 import type { SectionId } from "../app-controls";
@@ -42,15 +44,11 @@ export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.
   // 用户级 Hooks（ZCode HooksSection 对应面，2026-11-05）：<appData>/hooks.json 的管理面。
   { id: "hooks", label: "Hooks", icon: <Webhook size={14} /> },
   { id: "network", label: "联网搜索", icon: <Globe size={14} /> },
-  { id: "usage", label: "用量统计", icon: <BarChart3 size={14} /> },
-  // 2026-10-27：Evolve 只读报告（经验/实验/候选/预算/冻结态）。不注入、不晋升。
-  { id: "evolve", label: "进化", icon: <Sparkles size={14} /> },
   { id: "permissions", label: "权限与安全", icon: <Shield size={14} /> },
   // 2026-10-18 补：AppSettings 里一直在生效、却没有开关的字段（记忆沉淀 / 跨文件波及 /
   // prompt 缓存 / 花费上限 / 隐私）——用户看不见也改不了，等于悄悄替他决定。
   { id: "advanced", label: "高级", icon: <Wrench size={14} /> },
   { id: "shortcuts", label: "快捷键", icon: <Keyboard size={14} /> },
-  ...PAGE_SECTIONS,
   { id: "migration", label: "迁移导入", icon: <FolderInput size={14} /> },
   // 2026-11-17：about 从 Globe 换成 RotateCw（19 区里唯一一对撞图标：与「联网搜索」键盘上下扫
   // 时两行视觉不可分；RotateCw 呼应「更新」）。
@@ -83,12 +81,12 @@ export const NAV_GROUPS: readonly { id: NavGroupId; sections: readonly SectionId
   },
   {
     id: "agent",
-    sections: ["subagents", "team", "channels", "evolve"],
+    sections: ["subagents", "team", "channels"],
   },
   {
     id: "advanced",
     // 迁移导入 / 关于与更新是系统级操作，归在最后一组末尾（规范四组没单列它们）。
-    sections: ["permissions", "hooks", "usage", "advanced", "migration", "about"],
+    sections: ["permissions", "hooks", "advanced", "migration", "about"],
   },
 ];
 

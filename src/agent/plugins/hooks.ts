@@ -14,10 +14,12 @@
 // 四档折进**同一套**决策/回注/错误语义，只有措辞按传输区分（把 HTTP 503 说成「非零退出 503」、把请求中止说成
 // 「SIGKILL 强杀」都是假话）；成功但有条件的事（剥过密钥、只回了一半）走 `notes`，同样进可见回执。
 // agent 档仍未兑现：装载期按「未兑现」拒载并出声，不是运行时一行刷掉的警告。
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isShellFamily, staticRisk } from "../../permissions/risk";
 import { redactSecrets } from "../../events/redact";
+import { readBodyCapped } from "../../net";
 import { createChunkText } from "../../tools/output-ring";
 import type { PermissionMode } from "../../permissions/modes";
 import type { McpGrade } from "../../permissions/autonomy";
@@ -469,7 +471,12 @@ function defaultExec(): HookExecFn {
 }
 
 /** http 档的缺省传输：真 fetch，带超时（到点 AbortSignal 抛，落进非阻塞错误）与体积帽。
- *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。 */
+ *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。
+ *  （来源：antigravity worktree optimize_kernel_core 脏 diff。正文改走 src/net.ts 的
+ *  readBodyCapped 流式限读：旧写法 `await res.text()` 先把整个响应体拉进内存再 slice，
+ *  超帽的大响应照样吃满内存；流式读在帽处收束，超限声明体按 truncate 处理。） */
+const HOOK_HTTP_BODY_BYTE_CAP = HOOK_OUTPUT_CAP * 12;
+
 function defaultFetch(): HookFetchFn {
   return async (url, init) => {
     const res = await fetch(url, {
@@ -478,7 +485,8 @@ function defaultFetch(): HookFetchFn {
       body: init.body,
       signal: AbortSignal.timeout(init.timeoutMs),
     });
-    return { status: res.status, body: (await res.text()).slice(0, HOOK_OUTPUT_CAP * 4) };
+    const capped = await readBodyCapped(res, HOOK_HTTP_BODY_BYTE_CAP, undefined, { oversizedHeader: "truncate" });
+    return { status: res.status, body: capped.text.slice(0, HOOK_OUTPUT_CAP * 4) };
   };
 }
 
@@ -904,11 +912,20 @@ export class HookEngine {
   private async persistOverflow(h: LoadedHookDef, event: HookEventName, full: string): Promise<string> {
     const dir = this.opts.overflowDir ?? join(this.opts.pluginDataRoot, "overflow");
     await mkdir(dir, { recursive: true });
-    const file = join(dir, event + "-" + h.plugin + "-" + String(Date.now()) + ".txt");
+    // （来源：antigravity worktree optimize_kernel_core 脏 diff 的 overflowSeq/randomUUID 命名，
+    //  在其 worktree 中此重构未收口，此处完成。）
+    overflowSeq += 1;
+    const file = join(dir, event + "-" + h.plugin + "-" + String(overflowSeq) + "-" + randomUUID() + ".txt");
     await writeFile(file, full, "utf8");
     return file;
   }
 }
+
+/** 落盘溢出文件的序号（来源：antigravity worktree optimize_kernel_core 脏 diff 的
+ *  overflowSeq/randomUUID 重构，在其 worktree 里该重构只做了一半——删了旧实现却没接上，
+ *  这里把活收完）：旧文件名用 Date.now()，同一毫秒内连续溢出会撞名互相覆盖（证据被吞），
+ *  改成进程内单调序号 + UUID 前缀，唯一且可排序。 */
+let overflowSeq = 0;
 
 /** 决策合并（deny > ask > allow）。 */
 export function mergeDecision(

@@ -20,6 +20,7 @@ import { ShortcutsSection } from "../src/renderer/components/settings-sections";
 const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
 const refinementPath = new URL("../src/renderer/components/settings-refinement.css", import.meta.url);
 const refinement = existsSync(refinementPath) ? readFileSync(refinementPath, "utf8") : "";
+const uiCss = readFileSync(new URL("../src/renderer/components/ui/ui.css", import.meta.url), "utf8");
 function block(css: string, sel: string): string {
   const i = css.indexOf(`\n${sel} {`);
   if (i < 0) throw new Error(`CSS 块不存在：${sel}`);
@@ -27,12 +28,12 @@ function block(css: string, sel: string): string {
 }
 
 describe("批 6：设置页公共组件（SSR 结构）", () => {
-  it("SettingsPage：20px 页面标题 + ≤720px 内容列", () => {
+  it("SettingsPage：页面标题 + 设置页 720 内容列", () => {
     const h = renderToStaticMarkup(<SettingsPage title="通用"><div id="x" /></SettingsPage>);
-    expect(h).toContain("ss-page");
-    expect(h).toContain("ss-title");
+    expect(h).toContain('class="ui-page" data-width="settings"');
+    expect(h).toContain("ui-page-title");
     expect(h).toContain("通用");
-    expect(h).toContain("ss-content");
+    expect(h).toContain("ui-page-body");
     expect(h).toContain('id="x"');
   });
 
@@ -42,14 +43,14 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
         <div id="row" />
       </SettingsSection>,
     );
-    expect(h).toContain("ss-sec");
-    expect(h).toContain("ss-sec-head");
+    expect(h).toContain("ui-section");
+    expect(h).toContain("ui-section-head");
     expect(h).toContain("外观");
     expect(h).toContain("主题与密度");
-    expect(h).toContain("ss-card");
+    expect(h).toContain("ui-card");
     expect(h).toContain('id="row"');
     const bare = renderToStaticMarkup(<SettingsSection title="快捷键"><span /></SettingsSection>);
-    expect(bare).not.toContain("ss-sec-hint");
+    expect(bare).not.toContain("ui-section-hint");
   });
 
   it("页面标题与说明组成独立页头，分组名使用真正的二级标题", () => {
@@ -58,8 +59,10 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
         <SettingsSection title="外观"><div /></SettingsSection>
       </SettingsPage>,
     );
-    expect(h).toContain('<header class="ss-head"><h1 class="ss-title">通用</h1><p class="ss-desc">外观、文字与输入习惯。</p></header>');
-    expect(h).toContain('<h2 class="ss-sec-title">外观</h2>');
+    expect(h).toContain('<header class="ui-page-head">');
+    expect(h).toContain('<h1 class="ui-page-title">通用</h1>');
+    expect(h).toContain('<p class="ui-page-desc">外观、文字与输入习惯。</p>');
+    expect(h).toContain('<h2 class="ui-section-title">外观</h2>');
   });
 
   it("快捷键速查：完整分组双列表（37 行）；窄窗一列", () => {
@@ -88,37 +91,34 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
         <select aria-label="locale"><option>中文</option></select>
       </SettingsRow>,
     );
-    expect(h).toContain("ss-row");
-    expect(h).toContain("ss-row-label");
+    expect(h).toContain("ui-row");
+    expect(h).toContain("ui-row-label");
     expect(h).toContain("界面语言");
-    expect(h).toContain("ss-row-desc");
+    expect(h).toContain("ui-row-desc");
     expect(h).toContain("菜单与提示文案的语言");
-    expect(h).toContain("ss-row-ctl");
+    expect(h).toContain("ui-row-ctl");
     expect(h).toContain("locale");
     const bare = renderToStaticMarkup(<SettingsRow label="版本"><span /></SettingsRow>);
-    expect(bare).not.toContain("ss-row-desc");
-    // 第 1092 页：只读行不摆空控制列——没有 children 就不渲染 ss-row-ctl。
+    expect(bare).not.toContain("ui-row-desc");
+    // 只读行不摆空控制列——没有 children 就不渲染 ui-row-ctl。
     const noControl = renderToStaticMarkup(<SettingsRow label="网络" desc="默认断网" />);
-    expect(noControl).not.toContain("ss-row-ctl");
+    expect(noControl).not.toContain("ui-row-ctl");
   });
 
-  it("EmptyState：图标+标题+说明+按钮；说明/按钮可缺省不占位", () => {
+  it("EmptyState：图标 + 一句话 + 一个操作；没有第二句说明", () => {
     const h = renderToStaticMarkup(
       <EmptyState
         icon={<svg data-ico="1" />}
         title="还没有技能"
-        desc="在输入框输入技能名即可调用。"
         action={<button className="mini-btn primary">新建任务</button>}
       />,
     );
-    expect(h).toContain("ss-empty");
+    expect(h).toContain("ui-empty");
     expect(h).toContain('data-ico="1"');
     expect(h).toContain("还没有技能");
-    expect(h).toContain("在输入框输入技能名即可调用。");
     expect(h).toContain("新建任务");
     const bare = renderToStaticMarkup(<EmptyState title="还没有记忆" />);
-    expect(bare).not.toContain("ss-empty-desc");
-    expect(bare).not.toContain("ss-empty-action");
+    expect(bare).not.toContain("ui-empty-action");
   });
 
   it("OptionCard：单选圆点 + 标题/说明上下排；选中 = aria-checked + on 类；danger 档危险色", () => {
@@ -150,7 +150,7 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(withDetails).toContain("warn");
     expect(withDetails).toContain("联网搜索未配");
     expect(withDetails).toContain("<details");
-    expect(withDetails).toContain("查看详情");
+    expect(withDetails).toContain("技术详情");
     const bare = renderToStaticMarkup(<Banner tone="info">桌面端调度器已接线</Banner>);
     expect(bare).toContain("info");
     expect(bare).not.toContain("<details");
@@ -160,16 +160,14 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
 describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
   it("设置页加载局部样式：无衬线标题、宽内容列与全宽滚动容器", () => {
     expect(readAppSurface().includes('import "./settings-refinement.css"')).toBe(true);
-    const t = block(refinement, ".sp-page .ss-head > .ss-title");
-    expect(t).toContain("font-family: inherit");
-    // 2026-11-02：标题从 22px 抬到 26px（此前比插件/记忆页标题轻一档）。
+    const t = block(uiCss, ".ui-page-title");
     expect(t).toContain("font-size: 26px");
     expect(t).toContain("font-weight: var(--fw-semibold)");
     expect(t).toContain("letter-spacing: -0.02em");
-    const page = block(refinement, ".sp-page .sp-body > .ss-page");
-    // 2026-11-02：760 → 880（1440 宽窗口右侧不再空一整片）。
-    expect(page).toContain("max-width: 880px");
-    expect(page).toContain("margin: 0 auto");
+    const page = block(uiCss, ".sp-page .sp-body > .ui-page");
+    // 2026-12-02：内容列统一为 720（设置页）。
+    expect(page).toContain("max-width: 720px");
+    expect(page).toContain("padding: 0 0 56px");
     expect(block(refinement, ".sp-page .sp-body")).not.toContain("max-width");
   });
 
@@ -189,8 +187,13 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     expect(card).toContain("background: hsl(var(--cairn-surface-card))");
     // 行与行之间用细分割线（不是每行一张卡）。
     expect(block(refinement, ".sp-page .ss-card > .cds-card-body > .ss-row + .ss-row")).toContain("border-top: 1px solid var(--hairline)");
-    // 分区之间仍靠间距分层。
-    expect(block(refinement, ".sp-page .ss-content > .ss-sec + .ss-sec")).toContain("border-top: 1px solid var(--hairline)");
+    // 分区之间只靠间距分层，**不再画横线**（2026-12-02 业主第 7 条）。
+    // 反向钉住：每张卡自己就有底色 + 圆角，边界已经说清了分组；
+    // 再加一条线会把两张卡连成一条长条，反而看不出这是两块。
+    // 注意与上一行区分：**卡片内部**的行间分割线要保留（那是同一个列表的条目分隔）。
+    const betweenSections = block(refinement, ".sp-page .ss-content > .ss-sec + .ss-sec");
+    expect(betweenSections).toContain("margin-top: 28px");
+    expect(betweenSections).not.toContain("border-top");
   });
 
   it("表单标签稳定占一列，控件可收缩；窄内容列回落单列防止挤成碎字", () => {

@@ -14,6 +14,12 @@ import { resolveValue, SRC_VALUE } from "./helpers/str-source";
 import { readAppSurface } from "./helpers/app-surface";
 
 const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const uiCss = readFileSync(fileURLToPath(new URL("../src/renderer/components/ui/ui.css", import.meta.url)), "utf8");
+function uiBlock(sel: string): string {
+  const i = uiCss.indexOf(`\n${sel} {`);
+  if (i < 0) throw new Error(`ui CSS 块不存在：${sel}`);
+  return uiCss.slice(i, uiCss.indexOf("}", i));
+}
 
 /** 取一个选择器规则块的内容。 */
 function block(sel: string): string {
@@ -23,22 +29,22 @@ function block(sel: string): string {
 }
 
 describe("设计面·减法", () => {
-  it("③ 设置行：标题/说明同列上下排（说明在 .ss-row-main 内），控件靠右垂直居中（2026-10-24 参照 ChatGPT 设置）", () => {
+  it("③ 设置行：标题/说明同列上下排（说明在 .ui-row-main 内），控件靠右垂直居中（2026-10-24 参照 ChatGPT 设置）", () => {
     const h = renderToStaticMarkup(
       <SettingsRow label="界面语言" desc="目前只有中文界面；英文界面尚未接入。">
         <select aria-label="locale"><option>中文</option></select>
       </SettingsRow>,
     );
     // 说明在标题之后、同在 .ss-row-main 里（拿到整条左列宽度，中文长句不碎行）
-    const main = h.slice(h.indexOf('class="ss-row-main"'), h.indexOf('class="ss-row-ctl"'));
-    expect(main.indexOf("ss-row-label")).toBeGreaterThan(-1);
-    expect(main.indexOf("ss-row-desc")).toBeGreaterThan(main.indexOf("ss-row-label"));
+    const main = h.slice(h.indexOf('class="ui-row-main"'), h.indexOf('class="ui-row-ctl"'));
+    expect(main.indexOf("ui-row-label")).toBeGreaterThan(-1);
+    expect(main.indexOf("ui-row-desc")).toBeGreaterThan(main.indexOf("ui-row-label"));
     expect(main).toContain("目前只有中文界面");
     // CSS：左列 1fr、控件列 auto 靠右垂直居中；说明不再跨两列
-    expect(block(".ss-row")).toContain("grid-template-columns: minmax(0, 1fr) auto");
-    expect(block(".ss-row")).toContain("align-items: center");
-    expect(block(".ss-row-desc")).not.toContain("grid-column");
-    expect(block(".ss-row-ctl")).toContain("justify-content: flex-end");
+    expect(uiBlock(".ui-row")).toContain("grid-template-columns: minmax(0, 1fr) auto");
+    expect(uiBlock(".ui-row")).toContain("align-items: center");
+    expect(uiBlock(".ui-row-desc")).not.toContain("grid-column");
+    expect(uiBlock(".ui-row-ctl")).toContain("justify-content: flex-end");
   });
 
   it("④ 错误正文降到正文色，失败标记仍然在（红三角 + 危险色重试钮 + 危险色的「N 次失败」）", () => {

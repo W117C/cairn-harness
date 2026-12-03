@@ -34,6 +34,10 @@ const SINGLE_FILE_NEGATIVES: Readonly<Record<string, { max: number; why: string 
     max: 1,
     why: "SHORTCUTS.map 在快捷键弹层合法，断言的是「设置页不再复读键位表」",
   },
+  "settings-evolve.test.tsx": {
+    max: 1,
+    why: "evolve 字样在 SettingsPanel 的注释与历史代码里合法，断言限定「设置页不再连 evolve 分区」；读面会被注释误红",
+  },
   "terminal-clipboard.test.ts": {
     max: 1,
     why: "() => undefined 全应用常见，断言限定「PaneDock 内仅此两处被修掉」",

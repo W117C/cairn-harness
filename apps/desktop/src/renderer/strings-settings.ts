@@ -6,7 +6,7 @@ export const settingsStrings = {
   // 2026-11-12（第 1077 页）：模型与 Provider 段＋其纯函数资产（provider-assets）收编——值一字不改。
   provider: {
     glmLabel: "智谱 GLM",
-    channelTitle: "当前渠道与密钥",
+    channelTitle: "当前供应商与密钥",
     channelHint: "{provider} · 下次发送生效",
     providersAria: "供应商",
     currentTag: "当前",
@@ -23,7 +23,7 @@ export const settingsStrings = {
     saveKey: "保存到钥匙串",
     safeStorageBlocked: "安全存储不可用，无法保存密钥。密钥不会写入明文文件。",
     removeKey: "删除 {provider} 的 key",
-    capabilitiesTitle: "能力",
+    capabilitiesTitle: "模型能力",
     webSearch: "联网搜索",
     vision: "识图能力",
     openSearch: "配置联网搜索",
@@ -35,10 +35,12 @@ export const settingsStrings = {
     statusNoKey: "尚未存储任何 key",
     statusStored: "已存 key：{list}",
     searchOk: "联网搜索已配",
-    searchOkWith: "联网搜索已配（{endpoint}）",
+    searchOkWith: "联网搜索已配",
     searchMissing: "联网搜索未配：web_search 工具不会出现，模型只能说「我没有检索能力」",
-    searchBroken: ".agent/config.json 解析失败：{reason}（web_search 同样不注入）",
-    searchConfigHint: "工作区 .agent/config.json 里加 \"search\": { \"endpoint\": \"https://searx.example/search?q={query}&format=json\" }（endpoint 必须含 {query} 占位符）",
+    searchBroken: "联网搜索配置读取失败，联网工具不会出现。",
+    searchBrokenDetail: "配置位置：工作区 .agent/config.json。错误：{reason}",
+    searchEndpointDetail: "服务地址：{endpoint}",
+    searchConfigHint: "在项目的搜索设置里填服务地址（必须含 {query} 占位符）。",
     visionDeclared: "{model} 已声明支持图片输入；尚未验证实际效果。",
     visionUndeclared: "{model} 未声明支持图片输入，图片理解能力尚未确认。",
     visionUnverified: "识图能力未验证：无法读取当前模型，暂时无法确认是否支持图片输入。",
@@ -49,12 +51,13 @@ export const settingsStrings = {
     title: "按键一览",
   },
   permissions: {
+    currentTier: "当前权限档",
     modesTitle: "权限档",
     modesHint: "下一轮派活生效",
     // 档位名 / 说明不在这里：单一事实源是 components/PermissionMenu 的 MODE_LABEL（菜单、确认框、设置面同读一份）。
     // 设置面只补风险警示行——这两句是"选了会怎样"的补充，不是档位语义的副本。
     modeAutoWarn: "不设逐笔防线——确认后果再开。",
-    modeFullWarn: "最松档——风险线与 critical 也不再询问。确认你在受信任的仓库里。",
+    modeFullWarn: "最松档——风险线与 critical 也不再询问。确认你在受信任的项目里。",
     confirmSwitch: "确认切换",
     securityTitle: "安全",
     network: "网络",
@@ -96,10 +99,15 @@ export const settingsStrings = {
     wallpaperWebUrl: "网站壁纸地址（https）",
     wallpaperWebApply: "应用为壁纸",
     wallpaperWebHint: "只收 https；页面在 iframe 里带 sandbox 隔离",
+    /** 行注记（2026-12-03 业主第 2 条）：iframe/sandbox 那句收进输入框的悬停提示，
+     *  行上只留「https」这一个真正要遵守的约束。 */
+    wallpaperWebNote: "https",
     wallpaperRotation: "定时轮换",
     wallpaperRotationMinutes: "轮换间隔（分钟）",
     wallpaperRotationUnit: "分钟",
     wallpaperRotationAdd: "把当前壁纸加入轮换",
+    /** 禁用态的理由（业主 2026-12-03 F 条：按钮看起来像被禁用时要说明为什么）。 */
+    wallpaperRotationAddHint: "先设置一张壁纸，才能把它加入轮换",
     wallpaperRotationCount: "候选：",
     wallpaperRotationMode: "轮换依据",
     wallpaperDisplaySet: "把当前壁纸设为这块屏",
@@ -138,6 +146,11 @@ export const settingsStrings = {
     wallpaperBrowseEmpty: "没有可用的图片或视频",
     wallpaperBrowseFailed: "这个目录读不到",
     wallpaperPick: "选择图片或视频",
+    /** 「当前壁纸 › 选择…」菜单（2026-12-03 业主第 4 条）：两种来源收进这一个入口。 */
+    /** 「更多选项」（2026-12-03 业主第 4 条·渐进展示）：一级只留三件事。 */
+    wallpaperMore: "更多选项",
+    wallpaperChoose: "选择…",
+    wallpaperWebMenuItem: "使用网站地址…",
     wallpaperClear: "清除",
     wallpaperNone: "未设置",
     wallpaperOpacity: "壁纸不透明度",

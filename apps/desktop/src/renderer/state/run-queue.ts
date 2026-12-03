@@ -2,11 +2,15 @@ import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 // useRunQueue: extracted without changing event or callback behavior.
 import { useCallback,useMemo,useRef } from "react";
-import type { AgentEvent,AskPayload,RunAttachmentReference,RunResponse } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,ProviderInfo,RunAttachmentReference,RunResponse } from "../../../../../src/main/ipc-protocol";
 import { parseGoalCommand,type GoalCommand } from "../goal-command";
 import { userTextOfRound } from "../projections";
 import { continueAfterRun,drainQueue,enqueueQueued,isSessionEndDistillAsk,shouldHealStaleRun,steerAccepted,steerRouteOf,type QueuedSend,type SendDisposition } from "../send-queue";
+// 发送预检与失败载荷的纯函数面（2026-12-03 任务 C/D）：判据不写在本文件的钩子体里，
+// 才能被判卷直接钉住（缺 key / 选择解不开 / 读不到 / demo 四支）。
+import { runFailureError, sendBlockedError } from "../provider-failure";
 import { STR } from "../strings";
+import type { SurfaceError } from "../surface-error";
 import { toast } from "../toast";
 import { runKey } from "./session-identity";
 import { seedNewSessionThinking } from "./thinking-selection";
@@ -26,7 +30,7 @@ interface RunQueueDeps {
   setQueueLocal: (sid: string, list: QueuedSend[]) => void;
   queueWrites: MutableRefObject<Map<string, Promise<unknown>>>;
   queueDirty: MutableRefObject<Set<string>>;
-  setLastError: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
+  setLastError: (message: string | SurfaceError, sessionId?: string | undefined, workspace?: string | null) => void;
   sendQueue: MutableRefObject<Map<string, QueuedSend[]>>;
   setStoppedIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
   runningSet: MutableRefObject<Set<string>>;
@@ -57,10 +61,13 @@ interface RunQueueDeps {
   compactNow: () => void;
   activeIdRef: MutableRefObject<string | null>;
   eventsRef: MutableRefObject<AgentEvent[]>;
+  /** provider 目录与 key 现状（主进程读模型）。
+   *  缺省 / null = 还没读到或读失败——预检**不**拿它当「坏了」，见 provider-failure.sendBlockedError。 */
+  providerInfo?: ProviderInfo | null;
 }
 
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -135,11 +142,14 @@ export function useRunQueue(deps: RunQueueDeps) {
             });
           }
           const keepGoing = res.ok === false && res.accepted === false ? false : continueAfterRun(res);
-          if (!keepGoing) setLastError(res.error ?? "本轮运行失败", sid, runWs);
+          // 失败载荷（2026-12-03）：主进程给了结构化事实（`failure`）就出人话 + 就地操作，
+          // 原始 error 只进「查看详情」；没给就照旧拿原串当正文（运行时失败，红色）。
+          // 判据是**字段**不是字符串前缀——不猜错误文案。
+          if (!keepGoing) setLastError(runFailureError(res, providerInfo) ?? (res.error ?? STR.errors.runFailed), sid, runWs);
           return keepGoing;
         }
         catch (err) {
-          setLastError(`本轮运行失败：${err instanceof Error ? err.message : String(err)}`, sid, runWs);
+          setLastError(`${STR.errors.runFailed}：${err instanceof Error ? err.message : String(err)}`, sid, runWs);
           return false;
         }
         finally {
@@ -159,7 +169,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       }
       force((n) => n + 1);
     }
-  }, [setLastError, setQueueFor, takeQueuedHead, surfaceModeBySession]);
+  }, [setLastError, setQueueFor, takeQueuedHead, surfaceModeBySession, providerInfo]);
 
   /** 任意会话的发送入口（预览窗格/后台会话）：与主发送共用插话、队列与 runOn 管線。
    *  `running` 由调用方按目标会话的真实事件态传入；缺省才读本实例 runningSet。
@@ -244,6 +254,27 @@ export function useRunQueue(deps: RunQueueDeps) {
       setQueueFor(sid, enqueueQueued(sendQueue.current.get(sendKey!) ?? [], { id: ++queueSeq.current, text, attachments }, front), sendWorkspace);
       return "queued";
     }
+    // ---- 发送预检（2026-12-03 任务 C）----
+    // 业主原话：「密钥缺失导致发送失败，但侧栏里仍然新建了一个带红点的任务，输入框里还留着“你好”，
+    // 对话区空白，用户不知道消息有没有发出去。」
+    //
+    // 缺陷本体：旧顺序是 createSession → activate → refreshSessions → runOn，而缺 key 的失败发生在
+    // runOn **里面** ⇒ 会话行（连带侧栏那一枚标记）已经落盘，这句话却一个字都没送达。
+    //
+    // 所以预检必须站在 createSession **之前**：
+    //   · 判据只有一条：渲染层已经拿到的 provider 读模型（`providerInfo`）。读不到就不拦（见 sendBlockedError）。
+    //   · 只拦**首页首发**（sid === null）：已有会话可能带着自己的模型（sidecar 里的 registry id），
+    //     全局 providerInfo 未必描述得了它；那种情况由主进程回来的结构化失败负责（同一个载荷）。
+    if (sid === null) {
+      const block = sendBlockedError(providerInfo);
+      if (block !== null) {
+        // 不建会话、不 activate、不 refreshSessions ⇒ 侧栏不会多出一行，更不会有任何标记。
+        // 原文与附件还给输入框（Composer 提交时就已清空），错误就地显示（预检与运行期失败同一个渲染口）。
+        setDraftRestore({ forSession: null, forWorkspace: sendWorkspace, text, attachments, seq: ++draftRestoreSeq.current });
+        setLastError(block);
+        return "failed";
+      }
+    }
     const isNew = sid === null;
     if (isNew) setPendingSend(true);
     let id = sid;
@@ -313,7 +344,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       setPendingSend(false);
       force((n) => n + 1);
     }
-  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking, surfaceModeBySession, pendingSurfaceMode]);
+  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking, surfaceModeBySession, pendingSurfaceMode, providerInfo, setDraftRestore, draftRestoreSeq]);
   /** /goal <目标>（2026-10-18）：先把目标写进会话（setGoal），再用目标原文起第一轮。
    *  此前斜杠项只往输入框塞字，发出去就是一条普通消息，目标从未被设过。
    *  返回值只给「打断并发送」判时点（见 send-queue 的 interruptAfterSend）：普通消息返回 undefined

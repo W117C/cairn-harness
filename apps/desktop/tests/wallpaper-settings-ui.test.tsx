@@ -82,14 +82,19 @@ describe("壁纸折叠成二级页（2026-12-01 规范 §6）", () => {
     }
   });
 
-  it("展开态：壁纸的各类决定都在，且带「返回」能回去", () => {
+  it("展开态：壁纸是独立的二级页（面包屑「通用 › 壁纸」），一级三行都在", () => {
     const html = markup();
-    // 判据用**必然出现**的四行：当前壁纸 / 定时轮换 / 轮换依据 / 显示。
-    // 「网站壁纸」行要 onWallpaperSetWeb 才渲染（入口按需出现），不放进必现集合。
-    for (const present of ["当前壁纸", "定时轮换", "轮换依据", "显示"]) {
+    // 2026-12-03 业主 F 条：二级页有**自己的页面标题**，位置感由面包屑承担；
+    // 页内不再有「返回」按钮（同页两个「返回」含义不同）。
+    expect(html).toContain('class="ui-page-crumb"');
+    expect(html).toContain(">通用</button>");
+    expect(html).toContain("壁纸</h1>");
+    expect(html).not.toContain("返回");
+    // 一级只留三件事：当前壁纸 / 定时轮换 / 显示。轮换关着时「轮换依据」不出现（渐进展示）。
+    for (const present of ["当前壁纸", "定时轮换", "壁纸不透明度"]) {
       expect(html, `展开态要渲染「${present}」`).toContain(present);
     }
-    expect(html).toContain("返回");
+    expect(html).not.toContain("轮换依据");
     // 展开态不再显示「打开」（那是折叠态的入口）。
     expect(html).not.toContain(">打开<");
   });
@@ -135,14 +140,17 @@ describe("壁纸设置行", () => {
     expect(markup({ kind: "image", path: "/tmp/a.png" }, false)).not.toContain("文件不可用");
   });
 
-  it("壁纸自成一段：来源 / 轮换 / 依据 / 显示各行分开，不再是一条控件带", () => {
+  it("壁纸自成一段：各行分开，二级页里只有壁纸（通用其余两段不跟着来）", () => {
     // 2026-11-16（R3）：整块壁纸原先挂在「外观」段尾的**一条** SettingsRow 里，
     // 真机截图上是一条从右往左堆的控件带。拆行后每件事各占一行，行标签就是它的名字。
     const html = markup();
-    for (const label of ["当前壁纸", "定时轮换", "轮换依据", "显示"]) expect(html).toContain(label);
-    // 顺序：壁纸各行在「使用习惯」之前——它没有被并回外观段尾以外的位置。
-    expect(html.indexOf("当前壁纸")).toBeGreaterThan(-1);
-    expect(html.indexOf("使用习惯")).toBeGreaterThan(html.indexOf("当前壁纸"));
+    for (const label of ["当前壁纸", "定时轮换", "壁纸不透明度"]) expect(html).toContain(label);
+    // 进阶项收进「更多选项」（2026-12-03 业主第 4 条·渐进展示）。
+    expect(html).toContain("更多选项");
+    // 2026-12-03 业主 F 条：进了壁纸二级页就只装壁纸——通用页的外观/使用习惯不跟着一起显示
+    // （否则「壁纸页」里一半内容与壁纸无关）。
+    expect(html).not.toContain("使用习惯");
+    expect(html).not.toContain("外观");
   });
 
   it("没设壁纸时给「选择」入口、设了才给「清除」", () => {
@@ -163,7 +171,7 @@ describe("滑杆松手一次落盘（三连写覆盖 bug 的防回归）", () =>
     expect(src).toContain("props.onWallpaperDisplay({");
     expect(src).toMatch(/if \(props\.onWallpaperDisplay !== undefined\)/);
     // 三笔调用仍在，但只能在 else 分支（回落），不能是唯一路径
-    const commitBlock = src.slice(src.indexOf("const commit = (): void => {"), src.indexOf("return (", src.indexOf("const commit = (): void => {")));
+    const commitBlock = src.slice(src.indexOf("const commitScales = (): void => {"), src.indexOf("return (", src.indexOf("const commitScales = (): void => {")));
     expect(commitBlock).toContain("onWallpaperDisplay");
   });
   it("SettingsPanel 把合并写接到同一笔 saveWallpaper（一次 setSettings）", () => {

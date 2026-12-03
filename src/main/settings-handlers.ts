@@ -120,16 +120,34 @@ export async function onboardingGroups(): Promise<OnboardingGroup[]> {
   return [...ONBOARDING_GROUPS];
 }
 
-/** Settings/provider read model. It resolves the same selection as a run and exposes only registry rows. */
+/** Settings/provider read model. It resolves the same selection as a run and exposes only registry rows.
+ *
+ *  2026-12-02：选择解不开时**不再整份抛错**。原因见 `ProviderInfo.selectionIssue` 的注释 ——
+ *  抛错会让 `providers` / `models` 一起消失，设置页连「换一家」的下拉都没了。
+ *  现在的行为：清单照发（`kind: "demo"` 的中性形状 + 全量档位表），选择相关字段置空，
+ *  原因写进 `selectionIssue`。**不静默**：渲染层据此显示「custom 未声明」的提示与入口。 */
 export async function providerInfo(): Promise<ProviderInfo> {
   const settings = await store().get();
-  const selection = resolveMainModel({
-    forcedKind: providerKindFromEnv(process.env.M0A_PROVIDER),
-    configuredKind: await host.resolveProviderKind(),
-    settingsModel: settings.model,
-    legacyEnvModel: process.env.CAIRN_MODEL,
-  });
-  return buildProviderInfo(selection);
+  const configuredKind = await host.resolveProviderKind();
+  try {
+    const selection = resolveMainModel({
+      forcedKind: providerKindFromEnv(process.env.M0A_PROVIDER),
+      configuredKind,
+      settingsModel: settings.model,
+      legacyEnvModel: process.env.CAIRN_MODEL,
+    });
+    return buildProviderInfo(selection);
+  } catch (err) {
+    // 清单与档位表不依赖 selection：用 demo 形状拿一份中性读模型，再贴上失败原因。
+    const fallback = buildProviderInfo({ kind: "demo" });
+    return {
+      ...fallback,
+      selectionIssue: {
+        reason: err instanceof Error ? err.message : String(err),
+        provider: String(configuredKind),
+      },
+    };
+  }
 }
 
 // ---- M4b：BYOK key（safeStorage）+ license V1 + 更新检查（§2.1/§2.2/§2.3）----

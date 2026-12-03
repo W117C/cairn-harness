@@ -49,8 +49,8 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
   });
 
   it("PAGE_ORDER 顺序固定、PAGE_META 标签齐备（设置页导航从这里渲染，不许各抄一份）", () => {
-    expect(PAGE_ORDER).toEqual(["plugins", "automation", "skills", "memory", "worktrees"]);
-    expect(PAGE_ORDER.map((p) => PAGE_META[p].label)).toEqual(["插件", "自动化任务", "技能中心", "记忆系统", "工作树"]);
+    expect(PAGE_ORDER).toEqual(["plugins", "skills", "worktrees", "memory", "automation", "evolve", "usage"]);
+    expect(PAGE_ORDER.map((p) => PAGE_META[p].label)).toEqual(["插件", "技能中心", "工作树", "记忆系统", "自动化任务", "进化", "用量统计"]);
   });
 
   it("记忆页给出去处：沉淀开关在设置·高级，记忆页有直达入口（不给就不摆）", () => {
@@ -58,7 +58,7 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
     // 入口由宿主注入：给了 onOpenSection 才渲染按钮（空态与有数据态各一处）。
     expect(src).toContain("onOpenMemorySettings?: () => void");
     expect(src).toContain("onOpenSection?.(\"advanced\")");
-    expect(src).toMatch(/props\.onOpenMemorySettings !== undefined\s*\?\s*\{ action: <button/);
+    expect(src).toMatch(/props\.onOpenMemorySettings !== undefined\s*\?\s*\{ action: <Button/);
     // 反向：宿主不注入 onOpenSection 时，页体不许凭空摆出这个按钮（属性用 spread 条件注入）。
     expect(src).toContain('{...(props.onOpenSection !== undefined ? { onOpenMemorySettings');
   });
@@ -93,16 +93,15 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/AppPage.tsx", import.meta.url)), "utf8");
     // 否定断言读应用页整面：旧状态字搬到同组拆出的面板里也算回退（第 1304 页分类迁移）。
     expect(readAppPageSurface()).not.toContain('stateFrame("工作区未解析（无可用工作区）")');
-    expect(src).toContain("还没有可分析的工作区");
-    expect(src).toMatch(/还没有可分析的工作区[\s\S]{0,400}先在侧栏打开一个文件夹/);
+    expect(src).toContain("先在侧栏打开一个文件夹，工作树会列出它的隔离分支与残留。");
   });
 
   it("SSR 首帧：页体带 aria-label 与诚实占位（快照未到时说明，不摆空壳内容）", () => {
     const html = renderToStaticMarkup(<AppPageBody page="automation" />);
     expect(html).toContain('aria-label="自动化任务"');
-    expect(html).toContain('class="page-frame"');
-    expect(html).toContain('<h1 class="page-frame-title">自动化任务</h1>');
-    expect(html).toContain("正在读取快照…");
+    expect(html).toContain('class="ui-page"');
+    expect(html).toContain('<h1 class="ui-page-title">自动化任务</h1>');
+    expect(html).toContain("正在读取…");
   });
 });
 
@@ -140,7 +139,9 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
   });
 
   it("H：卡片行顺序 = 名称 / 正文 hero / 卡脚元信息（2026-11-05 内容前置卡重做；层别随卡徽标）", () => {
-    const rowAt = src.indexOf('<span className="nm" title={r.topic.topic}>');
+    // 2026-12-03 业主第 1 条：标题改用 MemoryTitle（只在真截断时弹、且提示在标题上方），
+    // 原来的 `title=` 系统提示会压住卡片正文。顺序契约不变：名称 → 正文 → 卡脚。
+    const rowAt = src.indexOf("<MemoryTitle text={r.topic.topic} />");
     const bodyAt = src.indexOf('className="memory-card-body"');
     const footAt = src.indexOf('className="memory-card-foot"');
     expect(rowAt).toBeGreaterThan(-1);
@@ -198,7 +199,7 @@ describe("自动化页：装载警告上屏（空态分支也要摆）", () => {
     expect(html).toContain("调度任务文件损坏");
     expect(html).toContain("/tmp/cairn/automations.json");
     expect(html).toContain("新建、修改、删除任务都会被拒绝");
-    expect(html, "坏档整页只剩空态 = 用户读成「本来就没有任务」").toContain("还没有定时任务");
+    expect(html, "坏档整页只剩空态 = 用户读成「本来就没有任务」").toContain("还没有自动化任务");
     expect(html).toContain("ss-banner warn");
   });
 
@@ -206,7 +207,7 @@ describe("自动化页：装载警告上屏（空态分支也要摆）", () => {
     const html = renderToStaticMarkup(<AutomationPane snap={clean} onError={() => undefined} refresh={() => undefined} />);
     expect(html).not.toContain("调度任务文件损坏");
     expect(html).not.toContain("ss-banner warn");
-    expect(html).toContain("还没有定时任务");
+    expect(html).toContain("还没有自动化任务");
   });
 
   it("坏条目（文件仍可写）：横幅说「已跳过」，不说写路径会被拒", () => {

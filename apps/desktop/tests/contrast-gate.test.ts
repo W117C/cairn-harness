@@ -219,17 +219,17 @@ describe("运行黄的前景档（--color-run-ink）", () => {
     const fills = [...raw.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter((m) => /background[^:]*:\s*hsl\(var\(--color-run\)/.test(m[2]))
       .map((m) => m[1].trim().replace(/\s+/g, " "));
-    expect(fills.sort()).toEqual([
-      ".dot.running",
-      ".tb-demo-dot",
-    ].sort());
+    // 2026-12-03 业主 E 条：标题栏演示胶囊下架（演示状态只由输入框胶囊体现），
+    // `.tb-demo-dot` 随之删除 —— 圆点族只剩运行态一个真用户。
+    expect(fills.sort()).toEqual([".dot.running"].sort());
   });
 
   it("从未发出的类名不许留在样式里（.home-banner-demo 属横幅旧形制残留）", () => {
     const css = read("../src/renderer/styles.css");
     expect(css).not.toContain("home-banner-demo");
-    // 反向：真在用的横幅类名与标题栏演示胶囊都还在（不是把整族误删）。
-    expect(css).toContain(".home-banner ");
-    expect(css).toContain(".tb-demo-dot");
+    // 2026-12-03：`ProviderBanner` 合并进错误条后 `.home-banner` 整族成了死样式，一并删除；
+    // 反向钉住错误条真在用的类名（不是把整族误删）。
+    expect(css).not.toContain("home-banner");
+    expect(css).toContain(".error-strip.is-warning");
   });
 });

@@ -18,6 +18,10 @@ export function PageContextSidebar(props: PageContextSidebarProps): React.JSX.El
     plugins: STR.navigation.emptyPlugins,
     memory: STR.navigation.emptyMemory,
     automation: STR.navigation.emptyAutomation,
+    skills: STR.navigation.emptyPage,
+    worktrees: STR.navigation.emptyPage,
+    evolve: STR.navigation.emptyPage,
+    usage: STR.navigation.emptyPage,
   };
 
   return (

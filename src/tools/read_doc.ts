@@ -137,13 +137,39 @@ function decodeEntities(s: string): string {
     .replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
+function stripXmlComments(input: string): string {
+  let out = "";
+  let i = 0;
+  while (i < input.length) {
+    const start = input.indexOf("<!--", i);
+    if (start < 0) { out += input.slice(i); break; }
+    out += input.slice(i, start);
+    const end = input.indexOf("-->", start + 4);
+    if (end < 0) break; // 未闭合注释：后面全丢，宁可少读也不把标记当正文
+    i = end + 3;
+  }
+  return out;
+}
+
+/** 去掉尖括号标签。字符扫描而不是 `<[^>]+>` 一次替换：未闭合的 `<script` 不会漏到输出里。 */
+function stripAngleBrackets(input: string): string {
+  let out = "";
+  let inTag = false;
+  for (const ch of input) {
+    if (ch === "<") { inTag = true; continue; }
+    if (ch === ">") { if (inTag) { inTag = false; continue; } }
+    if (!inTag) out += ch;
+  }
+  return out;
+}
+
 /** XML 通用洗料：把结构标记换成换行/制表，其余标签剥掉，实体解码，压掉三连以上空行。 */
 function xmlToText(xml: string, paragraphTags: boolean): string {
   let t = xml
     .replace(/<(w:tab|a:br)\b[^>]*\/>/g, "\t")
     .replace(/<w:br\b[^>]*\/>/g, "\n");
   if (paragraphTags) t = t.replace(/<\/w:p>/g, "\n").replace(/<w:p\b[^>]*\/>/g, "\n");
-  t = t.replace(/<[^>]+>/g, "");
+  t = stripAngleBrackets(t);
   t = decodeEntities(t).replace(/\n{3,}/g, "\n\n");
   return t.trim();
 }
@@ -165,7 +191,7 @@ function attributesOf(tag: string): Map<string, string> {
 
 function firstSheetPath(archive: ZipDocument, workbook: string): string | undefined {
   const relationships = archive.read("xl/_rels/workbook.xml.rels")?.toString("utf8");
-  const sheet = workbook.replace(/<!--[\s\S]*?-->/g, "").match(/<(?:[\w.-]+:)?sheet\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/);
+  const sheet = stripXmlComments(workbook).match(/<(?:[\w.-]+:)?sheet\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/);
   const attributes = attributesOf(sheet?.[0] ?? "");
   const relationshipId = attributes.get("r:id") ?? [...attributes].find(([name]) => name.endsWith(":id"))?.[1];
   // 旧简化档缺席关系元数据时仍能读取。声明了关系的文件必须兑现，不按文件编号猜表。
@@ -175,7 +201,7 @@ function firstSheetPath(archive: ZipDocument, workbook: string): string | undefi
       : [...archive.entries.keys()].find((name) => name.startsWith("xl/worksheets/") && name.endsWith(".xml"));
   }
   if (relationshipId === undefined || relationships === undefined) throw new ToolError("read_doc: xlsx 首表关系缺失");
-  for (const match of relationships.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<(?:[\w.-]+:)?Relationship\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g)) {
+  for (const match of stripXmlComments(relationships).matchAll(/<(?:[\w.-]+:)?Relationship\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g)) {
     const relation = attributesOf(match[0]);
     if (relation.get("Id") !== relationshipId) continue;
     const target = relation.get("Target");

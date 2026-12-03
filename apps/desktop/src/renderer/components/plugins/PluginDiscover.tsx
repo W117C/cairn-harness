@@ -9,8 +9,17 @@ import type { PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Switch } from "../Switch";
+import { Button, EmptyState, ErrorBanner, TechDetails } from "../ui";
 import { PluginMark } from "./PluginMark";
 import { PLUGIN_CATEGORY_LABEL, sourceKindLabel } from "./labels";
+
+/** 主进程的目录说明可能带环境变量名（如 CAIRN_PLUGIN_MARKETPLACE_URL）；界面只说人话，
+ *  原文收进「技术详情」。 */
+function catalogNoteParts(note: string | undefined): { text: string; raw?: string } {
+  if (note === undefined || note === "") return { text: "" };
+  if (/CAIRN_[A-Z_]+/.test(note)) return { text: "插件市场地址还没有配置。", raw: note };
+  return { text: note };
+}
 
 function capabilityText(row: PluginRowView): string {
   if (row.capabilities === null) return "能力未扫描";
@@ -164,23 +173,31 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
   }
   if (props.state.catalogStatus === "error") {
     return (
-      <section className="plugin-discover plugin-state-block" data-catalog-state="error" role="alert">
-        <WifiOff size={20} aria-hidden="true" />
-        <strong>插件目录读取失败</strong>
-        <span>{props.state.catalogError}</span>
-        <button type="button" className="plugin-secondary" onClick={props.state.refresh}>重试</button>
+      <section className="plugin-discover" data-catalog-state="error">
+        <ErrorBanner
+          summary="插件目录读取失败"
+          {...(props.state.catalogError === undefined || props.state.catalogError === null ? {} : { detail: props.state.catalogError })}
+          onRetry={props.state.refresh}
+        />
       </section>
     );
   }
   if (catalog.status !== "ready" || catalog.catalog === null) {
     return (
       <section className="plugin-discover" data-catalog-state="unavailable">
-        <div className="plugin-state-block" role="status">
-          <WifiOff size={20} aria-hidden="true" />
-          <strong>插件目录不可用</strong>
-          {catalog.note !== undefined && <span>{catalog.note}</span>}
-          <button type="button" className="plugin-secondary" onClick={props.state.refresh}>重试</button>
-        </div>
+        {(() => {
+          const note = catalogNoteParts(catalog.note);
+          return (
+            <div className="plugin-unavailable">
+              <EmptyState
+                icon={<WifiOff size={20} />}
+                text={note.text === "" ? "插件目录还不可用。" : note.text}
+                action={<Button onClick={props.state.refresh}>重试</Button>}
+              />
+              {note.raw !== undefined && <TechDetails><span>{note.raw}</span></TechDetails>}
+            </div>
+          );
+        })()}
       </section>
     );
   }

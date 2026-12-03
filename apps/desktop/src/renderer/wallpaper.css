@@ -160,9 +160,11 @@ body[data-we-wallpaper] :is(.side, .side-wrap) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-sm);
+  gap: 10px;
   flex-wrap: wrap;
 }
+/* 堆叠行里控件占满整行 ⇒ 动作从左边起读（右对齐只适合「控件在右列」那种行）。 */
+.ui-row[data-stacked="true"] .cw-settings-actions { justify-content: flex-start; }
 
 /* 一行一个滑杆：标签定宽、滑杆吃余量、右缘数值回显（tabular-nums 不跳宽）。
    标签列按最长那条（六个汉字）算且不许换行——5.5em 实测会把「壁纸不透明度」折成两行；
@@ -193,15 +195,44 @@ body[data-we-wallpaper] :is(.side, .side-wrap) {
    而本文件的纪律是零字面色值）。accent-color 走主题的品牌强调色。
    宽度走控件宽度契约的 md 档（240px，同 .ss-field[data-w=md]）：.ss-row 的控件列是
    auto 轨，width:100% 在其中会塌回 range 的固有宽（实测 129px）⇒ 必须给定宽。 */
+/* 滑块（2026-12-03 业主 F 条）：此前只有 accent-color，渲染层拿不到时就是浏览器默认蓝 ——
+   而蓝不在我们的配色里。现在自绘轨道与拇指：未填充轨道用弱化底色，已填充与拇指用**主文字色**。
+   不自造色值：全部取主题 token。 */
 .cw-slider > input[type="range"] {
-  width: 240px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 420px;
   min-width: 0;
   height: 16px;
   margin: 0;
-  accent-color: hsl(var(--accent-brand));
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
   cursor: pointer;
 }
+.cw-slider > input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  /* 2026-12-03 业主第 2 条：轨道用**边框色**、已填充用主文字色（accent-color 那条）。 */
+  /* 轨道 = 边框色（--hairline-strong）。上一版写的是不存在的 `--border` ⇒ 整条轨道透明，
+     业主看到的就是「没有轨道，只有个滑块」。 */
+  background: var(--hairline-strong);
+}
+.cw-slider > input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: hsl(var(--text-000));
+  border: 0;
+}
+.cw-slider > input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid hsl(var(--accent-control));
+  outline-offset: 2px;
+}
+/* 已填充段：Chromium 不暴露「填充比例」，用 accent-color 让引擎按主文字色画填充段；
+   轨道底色仍由上面的规则决定。 */
+.cw-slider > input[type="range"] { accent-color: hsl(var(--text-000)); }
 
 /* 窄容器（设置页 .sp-body 是 @container）：标签与滑杆上下叠，标签左对齐。 */
 @container (max-width: 640px) {
@@ -222,19 +253,23 @@ body[data-we-wallpaper] :is(.side, .side-wrap) {
   display: flex; flex-direction: column; gap: 2px;
   max-height: 180px; overflow-y: auto;
   border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 4px; background: var(--card);
+  padding: 4px; background: hsl(var(--cairn-surface-card));
 }
 .cw-browser-row {
   text-align: left; background: none; border: 0; cursor: pointer;
   padding: 3px 6px; border-radius: calc(var(--radius) - 2px);
-  color: var(--foreground); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: hsl(var(--text-000)); font-size: var(--fs-caption-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cw-browser-row:hover { background: var(--accent); }
-.cw-browser-row.dir { color: var(--muted-foreground); }
-.cw-browser-issue { color: var(--destructive); }
+.cw-browser-row.dir { color: hsl(var(--text-400)); }
+.cw-browser-issue { color: hsl(var(--color-danger)); }
 
 /* 定时轮换（2026-11-16）：开 / 间隔 / 把当前加入 / 候选数 */
-.cw-rotation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; font-size: 12px; }
+/* 轮换行（2026-12-03 业主 F 条）：控件之间的间距是**固定档**，不是随手 gap——
+   原来「开关 分钟 加入轮换 候选：0」挤在一行里，读者分不清哪几个字属于哪个控件。 */
+.cw-rotation { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0; font-size: var(--fs-caption-sm); }
+/* 数值回显（候选：N）固定宽度右对齐，不随数字位数抖动。 */
+.cw-rotation > .ss-static[data-wallpaper-rotation-count] { min-width: 5.5em; text-align: right; }
 .cw-rotation-toggle { display: inline-flex; gap: 6px; align-items: center; }
 .cw-rotation-minutes { width: 72px; }
 
@@ -251,10 +286,52 @@ body[data-we-wallpaper] :is(.side, .side-wrap) {
 /* 选中态与设置页其它分段控件同一条配方（accent-brand 10% 底 + 55% 边）。 */
 .cw-rotation-modes > .mini-btn.on,
 .cw-rotation-modes > .mini-btn[aria-pressed="true"] {
-  border-color: hsl(var(--accent-brand) / 55%);
-  background: hsl(var(--accent-brand) / 10%);
+  /* 与设置页其它分段控件同一条配方（2026-12-03 业主第 3 条：实心底 + 主文字色）。 */
+  border-color: transparent;
+  background: hsl(var(--bg-300));
   color: hsl(var(--text-000));
 }
 
 /* 网站壁纸（2026-11-16 业主批「准放 CSP」）：iframe 铺满、不吃交互 */
 .cw-web { border: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ── 2026-12-03 业主第 4 条：一级/更多选项分层 ─────────────────────────── */
+/* 只有滑杆、没有左侧标签的形态：标签已经在行首（SettingsRow 的 label）。 */
+/* 直接放在 .ui-row-ctl（flex）里时，grid 会收缩到内容宽（实测 129px）⇒ 显式占满。 */
+/* 数值列贴卡片右边缘（2026-12-03 业主第 3 条）：控制列吃满整行，数值列定宽右对齐。 */
+.cw-slider--bare { grid-template-columns: minmax(0, 1fr) 4em; width: 100%; }
+.cw-slider > .cw-slider-value { text-align: right; }
+
+/* 「选择…」菜单：图片与网站地址是同一问题的两个答案 */
+.cw-pick { position: relative; display: inline-flex; }
+.cw-pick > summary { list-style: none; cursor: pointer; }
+.cw-pick > summary::-webkit-details-marker { display: none; }
+.cw-pick[open] > summary { color: hsl(var(--text-000)); }
+.cw-pick-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 6;
+  display: flex; flex-direction: column; min-width: 208px; padding: 4px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
+  /* 阴影走主题 token：本文件零字面色值（判卷 wallpaper-contrast 钉这条）。 */
+  box-shadow: var(--shadow-pop);
+}
+.cw-pick-menu > button {
+  text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-xs);
+  background: none; color: hsl(var(--text-100)); font-size: var(--fs-body-sm); cursor: pointer;
+}
+.cw-pick-menu > button:hover { background: hsl(var(--bg-300)); color: hsl(var(--text-000)); }
+
+/* 网站地址行（原「网站壁纸」行）：并进当前壁纸后仍然要能一眼认出来源 */
+.cw-web-label { display: inline-flex; align-items: center; gap: 6px; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); }
+
+/* 「更多选项」折叠：与仓库既有 details 形制一致（无边框 + 左旋转箭头） */
+.cw-more { margin-top: 4px; }
+.cw-more > summary {
+  display: flex; align-items: center; gap: 6px;
+  padding: 14px 2px 10px; cursor: pointer; list-style: none;
+  /* 2026-12-03 业主第 3 条：字号与对比度提高——它是一级入口，不是脚注。 */
+  color: hsl(var(--text-200)); font-size: var(--fs-body-sm);
+}
+.cw-more > summary::-webkit-details-marker { display: none; }
+.cw-more > summary::before { content: "›"; transition: transform var(--t-instant); }
+.cw-more[open] > summary::before { transform: rotate(90deg); }

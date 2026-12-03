@@ -1,6 +1,6 @@
 // 批 6（总纲阶段 3-1/3-2 + 细则 §六）：设置页正文四段拆分重建——
 // 通用 = 外观/语言/快捷键三卡（主题 = 3 选项卡带小预览图）；模型与 Provider 三段
-// （当前渠道与密钥 / 联网搜索 / 自定义接口）；权限与安全 = 四档 OptionCard（自动 = danger + 警示行）
+// （当前供应商与密钥 / 联网搜索 / 自定义接口）；权限与安全 = 四档 OptionCard（自动 = danger + 警示行）
 // + 方案门通俗文案 + 网络只读行；关于与更新保持。全部走 settings-ui 公共件（ss-* 结构锚）。
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -50,7 +50,7 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
     for (const t of ["外观", "壁纸", "使用习惯", "主题", "文字大小", "界面密度", "窗口材质", "界面语言", "Ctrl+Tab 切任务"]) expect(h).toContain(t);
     // 2026-12-01 规范 §6：壁纸相关折叠成一行入口，进入二级页才展示 ⇒ 通用页只剩两段
     // （外观 / 使用习惯），壁纸的段在折叠状态下不渲染。
-    expect((h.match(/class="ss-sec"/g) ?? []).length).toBe(2);
+    expect((h.match(/class="ui-section"/g) ?? []).length).toBe(2);
     const appearance = h.slice(0, h.indexOf("使用习惯"));
     for (const label of ["主题", "文字大小", "界面密度", "窗口材质"]) expect(appearance).toContain(label);
     // 壁纸入口在外观段里（四类决定折叠成一行）。
@@ -162,7 +162,7 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
     expect(h).not.toContain("整界面文字一起缩放");
     expect(h).not.toContain("控件高 / 圆角");
     expect(h).not.toContain("未做视觉验收");
-    expect(h).not.toContain("ss-sec-hint");
+    expect(h).not.toContain("ui-section-hint");
   });
 });
 
@@ -201,23 +201,30 @@ describe("批 6：模型与 Provider 三段", () => {
     );
 
   it("同屏不许两处同词：分区标题已经说了的事，行标签不再念一遍（第 892 页）", () => {
-    // 「当前渠道与密钥」分区里原本第一行就叫「当前渠道」，整行只有一枚值 + 六个字；
-    // 现在值与生效时机进分区头 hint，行撤掉。反向钉：整段渲染里「当前渠道」只许出现一次。
+    // 「当前供应商与密钥」分区里原本第一行就叫「当前渠道」，整行只有一枚值 + 六个字；
+    // 现在值与生效时机进分区头 hint，行撤掉。反向钉：整段渲染里「当前供应商」只许出现一次。
+    // 2026-12-02 业主第 5 条：「渠道」改「供应商」（这一页说的是 LLM provider，不是 IM 通道）。
+    // 判据的结构不变，只换词 —— 换词本身要能被这条钉住，否则同一事实会有两个名字。
     const h = provider({ cap: { search: { kind: "ok" }, vision: { state: "declared", modelId: "m", declaredModalities: ["image"] } } });
-    expect((h.match(/当前渠道/g) ?? []).length, "「当前渠道」在同屏出现的次数").toBe(1);
-    expect(h).toContain("ss-sec-hint");
+    expect((h.match(/当前供应商/g) ?? []).length, "「当前供应商」在同屏出现的次数").toBe(1);
+    expect(h).not.toMatch(/当前渠道/);
+    expect(h).toContain("ui-section-hint");
     expect(h).toContain("下次发送生效");
     // 2026-11-02：分区头走 providers 表的登记标签；默认夹具 label 就是 glm ⇒ 这里换
     // 一份带人话名的夹具单独钉（见下方新例）。
-    expect(h).not.toContain(">当前渠道<");
+    expect(h).not.toContain(">当前供应商<");
   });
 
   it("密钥管理与能力各成一组，搜索和识图保留独立入口与状态", () => {
     const h = provider();
-    for (const t of ["当前渠道与密钥", "联网搜索", "识图能力"]) expect(h).toContain(t);
+    // 2026-12-02 业主第 5 条：分区标题「当前渠道与密钥」→「当前供应商与密钥」。
+    // 「识图能力」保留：它是模型能力的一种，和「供应商」不是同一个概念。
+    for (const t of ["当前供应商与密钥", "联网搜索", "识图能力"]) expect(h).toContain(t);
     expect(h).not.toContain("自定义接口");
-    expect(h).toContain('<h2 class="ss-sec-title">能力</h2>');
-    expect((h.match(/class="ss-sec"/g) ?? []).length).toBe(2);
+    // 2026-12-02 业主第 5 条：「能力」→「模型能力」（说清这一组说的是模型的哪一面，
+    // 不和侧栏的「能力」分组撞名 —— 那个指技能/插件/记忆，不是模型本事）。
+    expect(h).toContain('<h2 class="ui-section-title">模型能力</h2>');
+    expect((h.match(/class="ui-section"/g) ?? []).length).toBe(2);
   });
 
   it("花费/并发三个数字输入框在字段缺省时不显示字面 undefined（2026-11-02 真机）", () => {
@@ -297,8 +304,8 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(h).toContain("添加供应商");       // 列表底部添加入口（详情里出空白新增表单）
     // API Key 字段：标签在上、输入 + 保存按钮同一行
     expect(h).toContain("ss-flabel");
-    expect(h).toContain('class="ss-frow"');
-    expect(h.indexOf("ss-frow") < h.indexOf('type="password"')).toBe(true);
+    expect(h).toContain('class="ui-input-row"');
+    expect(h.indexOf("ui-input-row") < h.indexOf('type="password"')).toBe(true);
     expect(h.indexOf('type="password"') < h.indexOf("保存到钥匙串")).toBe(true);
     // 已存 key 的徽章（按选中通道过滤）+ env 提示色小字
     expect(h).toContain("ss-badge");
@@ -426,7 +433,7 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect(h).not.toContain("写文件前先提交方案，等我批准");
     expect(h).toContain("网络");
     expect(h).toContain("默认断网");
-    expect(h).toContain('<span class="ss-row-desc">默认断网；除「完全允许」档外出网都要一次性批准（不记忆）。沙箱在 macOS 走 Seatbelt。</span>');
+    expect(h).toContain('<span class="ui-row-desc">默认断网；除「完全允许」档外出网都要一次性批准（不记忆）。沙箱在 macOS 走 Seatbelt。</span>');
     expect(h).not.toContain('<span class="sp-tag">默认断网</span>');
     // 网络行不给按钮/开关，也不摆空控制列（布局自己解释，第 1092 页）
     const netRowAt = h.indexOf("网络");
@@ -487,8 +494,9 @@ describe("批 6：样式哨兵（主题选项卡/段落样式）", () => {
     expect(styles).toMatch(/\.theme-opts\s*\{[^}]*flex-wrap:\s*wrap/s);
   });
 
-  it(".theme-opt = 纯文字药丸（2026-10-24 业主：色块撤下）；选中 = 品牌陶土描边 + 淡底（2026-11-01 业主裁决：控件蓝太扎眼）", () => {
-    expect(styles).toMatch(/\.theme-opt\.on \{[^}]*accent-brand[^}]*\}/);
+  it(".theme-opt = 纯文字药丸；选中 = 实心底 + 主文字色（2026-12-03 业主第 3 条）", () => {
+    expect(styles).toMatch(/\.theme-opt\.on \{[^}]*--bg-300[^}]*\}/);
+    expect(styles).toMatch(/\.theme-opt\.on \{[^}]*--text-000[^}]*\}/);
     expect(styles).not.toContain(".theme-thumb");
   });
   it(".ss-banner 样式在（信息/警告两 tone）", () => {

@@ -20,9 +20,9 @@ const GUARDED: readonly (readonly [string, string])[] = [
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                          e.preventDefault();\n                          const v = renamingProject.value.trim();'],
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                const first = visibleActive[0]'],
   // 设置数字框 / 更新源：回车 = blur（走既有校验）
-  // 第 1070–1071 页：数字框随 AdvancedSection、更新源随 AboutSection 拆到 settings/——锚随段走，两处各钉（不放宽）。
-  ["../src/renderer/components/settings/AdvancedSection.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); }'],
+  // 2026-12-02：数字框迁到 ui/TextInput 的 onEnter（统一守卫），AdvancedSection 不再自己消费键盘。
   ["../src/renderer/components/settings/AboutSection.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); }'],
+  ["../src/renderer/components/ui/index.tsx", 'if (event.key === "Enter" && !isCompositionEnter(event, null)) props.onEnter?.();'],
   // 设置导航搜索：组字期间回车与上下键均不跳转；实际键盘行为另由 settings-navigation-smoke 验证。
   ["../src/renderer/components/SettingsPanel.tsx", 'if (isCompositionEnter(e, null)) return;\n                if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp")'],
   // 会话内查找

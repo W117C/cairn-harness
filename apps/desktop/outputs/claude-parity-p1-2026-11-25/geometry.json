@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T05:18:25.255Z",
+  "generatedAt": "2026-12-02T12:21:57.330Z",
   "coverage": "working-tree",
-  "rendererDigest": "5164d0c788361117a6b33402218017d73495582388ddb42146832dec7e6366d3",
+  "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
   "buildFresh": true,
-  "srcMtime": "2026-12-02T04:53:26.990Z",
-  "distMtime": "2026-12-02T04:53:27.994Z",
+  "srcMtime": "2026-12-02T12:21:32.561Z",
+  "distMtime": "2026-12-02T12:21:42.318Z",
   "samples": [
     {
       "locale": "zh-CN",
@@ -200,13 +200,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -339,7 +339,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -591,13 +591,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -730,7 +730,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -982,13 +982,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -1121,7 +1121,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -1373,13 +1373,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -1512,7 +1512,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -1764,13 +1764,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -1903,7 +1903,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -2155,13 +2155,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -2294,7 +2294,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -2546,13 +2546,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -2685,7 +2685,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -2937,13 +2937,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -3076,7 +3076,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -3328,13 +3328,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -3467,7 +3467,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -3719,13 +3719,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -3858,7 +3858,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -4110,13 +4110,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -4249,7 +4249,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -4501,13 +4501,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -4640,7 +4640,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -4892,13 +4892,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -5031,7 +5031,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -5283,13 +5283,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -5422,7 +5422,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -5674,13 +5674,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -5813,7 +5813,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -6065,13 +6065,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "对话"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "工作区"
             }
           ],
           "hideLabel": null
@@ -6204,7 +6204,7 @@
             {
               "quick": null,
               "label": "工作树",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -6456,13 +6456,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -6595,7 +6595,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -6847,13 +6847,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -6986,7 +6986,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -7238,13 +7238,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -7377,7 +7377,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -7629,13 +7629,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -7768,7 +7768,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -8020,13 +8020,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -8159,7 +8159,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -8411,13 +8411,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -8550,7 +8550,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -8802,13 +8802,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -8941,7 +8941,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -9193,13 +9193,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -9332,7 +9332,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -9584,13 +9584,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -9723,7 +9723,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -9975,13 +9975,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -10114,7 +10114,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -10366,13 +10366,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -10505,7 +10505,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -10757,13 +10757,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -10896,7 +10896,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -11148,13 +11148,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -11287,7 +11287,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -11539,13 +11539,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -11678,7 +11678,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -11930,13 +11930,13 @@
               "mode": "claude",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -12069,7 +12069,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,
@@ -12321,13 +12321,13 @@
               "mode": "claude",
               "checked": "true",
               "tabIndex": 0,
-              "text": "Claude"
+              "text": "Chat"
             },
             {
               "mode": "code",
               "checked": "false",
               "tabIndex": -1,
-              "text": "Code"
+              "text": "Workspace"
             }
           ],
           "hideLabel": null
@@ -12460,7 +12460,7 @@
             {
               "quick": null,
               "label": "Worktree",
-              "pressed": null,
+              "pressed": "false",
               "box": {
                 "x": 0,
                 "y": 0,

@@ -1,0 +1,387 @@
+{
+  "version": 83,
+  "protocolShots": [
+    {
+      "name": "01-home",
+      "bytes": 49750,
+      "sha256": "5dc6f03e455f430c"
+    },
+    {
+      "name": "02-session",
+      "bytes": 109754,
+      "sha256": "d8e38fc3525157e9"
+    },
+    {
+      "name": "03-inspector-changes",
+      "bytes": 128900,
+      "sha256": "aaa56daa37e1d740"
+    },
+    {
+      "name": "04-inspector-plan",
+      "bytes": 136431,
+      "sha256": "f88092517787a24d"
+    },
+    {
+      "name": "05-inspector-timeline",
+      "bytes": 136431,
+      "sha256": "f88092517787a24d"
+    },
+    {
+      "name": "06-settings",
+      "bytes": 74499,
+      "sha256": "099c554762702b92"
+    },
+    {
+      "name": "07-settings-general",
+      "bytes": 58682,
+      "sha256": "258676ad0e044f4f"
+    },
+    {
+      "name": "08-settings-provider",
+      "bytes": 83101,
+      "sha256": "f0c2d3fe86cac677"
+    },
+    {
+      "name": "09-settings-personalization",
+      "bytes": 62607,
+      "sha256": "6273e3af47d57b3d"
+    },
+    {
+      "name": "10-settings-subagents",
+      "bytes": 79205,
+      "sha256": "62502579c8a2c9ef"
+    },
+    {
+      "name": "11-settings-integrations",
+      "bytes": 61787,
+      "sha256": "2ba9d1ab37c1aeec"
+    },
+    {
+      "name": "12-settings-hooks",
+      "bytes": 59792,
+      "sha256": "3cafe9a4dc7d22e4"
+    },
+    {
+      "name": "13-settings-network",
+      "bytes": 64410,
+      "sha256": "63b6e70a08d0a254"
+    },
+    {
+      "name": "14-settings-usage",
+      "bytes": 91749,
+      "sha256": "34996f669a6fa23b"
+    },
+    {
+      "name": "15-settings-evolve",
+      "bytes": 85432,
+      "sha256": "5375a389014c3918"
+    },
+    {
+      "name": "16-settings-permissions",
+      "bytes": 88324,
+      "sha256": "b18c20cb92384de8"
+    },
+    {
+      "name": "17-settings-advanced",
+      "bytes": 95804,
+      "sha256": "70dc7b4184737d99"
+    },
+    {
+      "name": "18-settings-shortcuts",
+      "bytes": 144820,
+      "sha256": "c7cec68229f23843"
+    },
+    {
+      "name": "19-settings-migration",
+      "bytes": 72481,
+      "sha256": "4a8e40ed01aa383e"
+    },
+    {
+      "name": "20-settings-about",
+      "bytes": 103968,
+      "sha256": "f79a77817644aa50"
+    },
+    {
+      "name": "23-settings-team",
+      "bytes": 102022,
+      "sha256": "52d7de2942726f7f"
+    },
+    {
+      "name": "23-plugins",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "24-plugins-installed",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "25-plugins-updates",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "27-plugins-detail",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "28-memory",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "29-memory-detail",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "30-automation",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "31-automation-idle",
+      "bytes": 116871,
+      "sha256": "8f087eb19b069e1c"
+    },
+    {
+      "name": "32-clarify-card",
+      "bytes": 78523,
+      "sha256": "cc4a14ba7b438e6d"
+    },
+    {
+      "name": "33-approval-card",
+      "bytes": 69339,
+      "sha256": "6e8750996b16830e"
+    },
+    {
+      "name": "34-plan-card",
+      "bytes": 79514,
+      "sha256": "9eaa54b30b527b65"
+    },
+    {
+      "name": "35-dark-home",
+      "bytes": 53083,
+      "sha256": "55e36349601ba166"
+    },
+    {
+      "name": "35b-dark-home-typed",
+      "bytes": 53083,
+      "sha256": "55e36349601ba166"
+    },
+    {
+      "name": "35c-dark-home-env-menu",
+      "bytes": 57955,
+      "sha256": "99ef47c403f5d562"
+    },
+    {
+      "name": "35d-dark-home-running",
+      "bytes": 114979,
+      "sha256": "aac2e62c65554a2e"
+    },
+    {
+      "name": "36-dark-session",
+      "bytes": 115489,
+      "sha256": "bf5a217c96e6f1dd"
+    },
+    {
+      "name": "37-dark-plugins",
+      "bytes": 114979,
+      "sha256": "aac2e62c65554a2e"
+    },
+    {
+      "name": "38-dark-settings",
+      "bytes": 76296,
+      "sha256": "499618931aebe718"
+    },
+    {
+      "name": "39-narrow-880-plugins",
+      "bytes": 100259,
+      "sha256": "188585e40730a6ba"
+    },
+    {
+      "name": "40-narrow-880-chat",
+      "bytes": 100259,
+      "sha256": "188585e40730a6ba"
+    },
+    {
+      "name": "41-1120-chat",
+      "bytes": 104737,
+      "sha256": "37e6018ac58494b0"
+    },
+    {
+      "name": "42-session-1440",
+      "bytes": 109642,
+      "sha256": "6d3c0eb1623cc08d"
+    }
+  ],
+  "duplicates": [
+    {
+      "shot": "05-inspector-timeline",
+      "identicalTo": "04-inspector-plan"
+    },
+    {
+      "shot": "24-plugins-installed",
+      "identicalTo": "23-plugins"
+    },
+    {
+      "shot": "25-plugins-updates",
+      "identicalTo": "24-plugins-installed"
+    },
+    {
+      "shot": "27-plugins-detail",
+      "identicalTo": "25-plugins-updates"
+    },
+    {
+      "shot": "28-memory",
+      "identicalTo": "27-plugins-detail"
+    },
+    {
+      "shot": "29-memory-detail",
+      "identicalTo": "28-memory"
+    },
+    {
+      "shot": "30-automation",
+      "identicalTo": "29-memory-detail"
+    },
+    {
+      "shot": "31-automation-idle",
+      "identicalTo": "30-automation"
+    },
+    {
+      "shot": "35b-dark-home-typed",
+      "identicalTo": "35-dark-home"
+    },
+    {
+      "shot": "37-dark-plugins",
+      "identicalTo": "35d-dark-home-running"
+    },
+    {
+      "shot": "40-narrow-880-chat",
+      "identicalTo": "39-narrow-880-plugins"
+    }
+  ],
+  "misses": [
+    {
+      "step": "03-inspector-changes",
+      "selector": ".isp-tab",
+      "text": "改动"
+    },
+    {
+      "step": "04-inspector-plan",
+      "selector": ".isp-tab",
+      "text": "计划"
+    },
+    {
+      "step": "05-inspector-timeline",
+      "selector": ".isp-tab",
+      "text": "时间线"
+    },
+    {
+      "step": "21-settings-skills",
+      "selector": ".sp-nav-item",
+      "text": "技能中心"
+    },
+    {
+      "step": "21-settings-skills",
+      "selector": ".sp-nav-item",
+      "text": "技能中心"
+    },
+    {
+      "step": "22-settings-worktrees",
+      "selector": ".sp-nav-item",
+      "text": "工作树"
+    },
+    {
+      "step": "22-settings-worktrees",
+      "selector": ".sp-nav-item",
+      "text": "工作树"
+    },
+    {
+      "step": "23-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    },
+    {
+      "step": "24-plugins-installed",
+      "selector": ".plugin-tabs button",
+      "text": "已安装"
+    },
+    {
+      "step": "25-plugins-updates",
+      "selector": ".plugin-tabs button",
+      "text": "可更新"
+    },
+    {
+      "step": "26-plugins-discover",
+      "selector": ".plugin-tabs button",
+      "text": "发现"
+    },
+    {
+      "step": "27-plugins-detail",
+      "selector": ".plugin-card, .plugin-store-main, .plugin-list-card"
+    },
+    {
+      "step": "28-memory",
+      "selector": "[data-destination=\"memory\"]"
+    },
+    {
+      "step": "29-memory-detail",
+      "selector": ".memory-grid .memory-card, .memory-topic"
+    },
+    {
+      "step": "30-automation",
+      "selector": "[data-destination=\"automation\"]"
+    },
+    {
+      "step": "31-automation-idle",
+      "selector": ".automation-views button",
+      "text": "闲时队列"
+    },
+    {
+      "step": "37-dark-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    },
+    {
+      "step": "39-narrow-880-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    }
+  ],
+  "pageErrors": [],
+  "themeChecks": [
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    },
+    {
+      "want": "dark",
+      "got": {
+        "theme": "dark",
+        "mode": "dark",
+        "dark": true
+      }
+    },
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    }
+  ],
+  "accentHits": null,
+  "summary": {
+    "shots": 43,
+    "unique": 32,
+    "duplicates": 11,
+    "misses": 18,
+    "pageErrors": 0,
+    "themes": "light,dark,light"
+  }
+}

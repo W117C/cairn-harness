@@ -192,7 +192,11 @@ describe("locale persistence component path", () => {
     expect(api.setSettings).toHaveBeenCalledWith({ locale: "en-US" });
     expect(getLocale()).toBe("zh-CN");
     expect(english.getAttribute("aria-checked")).toBe("false");
-    expect(host.textContent).toContain("保存失败：disk full");
+    // 2026-12-02 业主第 1 条：人话与原文分层 —— 默认只显示「保存失败」，
+    // 原文收在「查看详情」里（不再拼成「保存失败：disk full」一整串）。
+    expect(host.textContent).toContain("保存失败");
+    expect(host.textContent).not.toContain("保存失败：disk full");
+    expect(find(host, (el) => (el.textContent ?? "").trim() === "技术详情")).toBeTruthy();
     expect(host.textContent).not.toContain("已保存 ✓");
     expect(onSettingsSaved).not.toHaveBeenCalled();
   });
@@ -237,7 +241,7 @@ describe("open settings panel locale broadcasts", () => {
     expect(english.getAttribute("aria-checked")).toBe("true");
     expect(english.getAttribute("tabindex")).toBe("0");
     expect(languageGroup.getAttribute("aria-label")).toBe("Language");
-    expect(find(host, (element) => element.getAttribute("class") === "ss-row-label" && element.textContent === "Language")).toBeDefined();
+    expect(find(host, (element) => element.getAttribute("class") === "ui-row-label" && element.textContent === "Language")).toBeDefined();
     expect(getStrings().general.language).toBe("Language");
     expect(getStrings().general.languageEnglish).toBe("English");
   });

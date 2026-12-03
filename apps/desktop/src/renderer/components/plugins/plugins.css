@@ -226,6 +226,11 @@
   text-align: center;
 }
 
+/* 「目录不可用」：空态居中，技术详情靠左收在下面（它是附注，不该跟着图标居中）。 */
+.plugin-unavailable { display: flex; flex-direction: column; align-items: stretch; }
+.plugin-unavailable .ui-empty { padding-bottom: 4px; }
+.plugin-unavailable .ui-tech { align-self: flex-start; padding-inline: 24px; margin-top: 0; }
+
 .plugin-state-block strong {
   color: hsl(var(--text-100));
   font-size: var(--fs-body-md);

@@ -9,7 +9,6 @@ describe("SkillsPane 行表记忆", () => {
     expect(src).toContain("const rows = useMemo(() => plugins.looseSkills");
     expect(src).toContain("const selected = useMemo(() => sel === null ? null : plugins.looseSkills.find");
     expect(src).toContain("const scope = useMemo(() => selected === null ? undefined : plugins.toolScopes.find");
-    expect(src).toContain("输入技能名即可调用。");
-    expect(src).not.toContain("在输入框输入技能名即可调用。");
+    expect(src).toContain("还没有技能，放入一个技能目录即可调用。");
   });
 });

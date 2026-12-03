@@ -1,4 +1,4 @@
-// 错误条的结构化载荷（2026-11-02 真机订正）。
+// 错误条的结构化载荷（2026-11-02 真机订正；2026-12-03 加语气 / 操作 / 技术原文）。
 //
 // 为什么不用一串字符串：**原因、依据、下一步是三件不同的事**。
 // 拍平成一行（用「——」串起来）之后，读的人分不清哪句是结论、哪句是证据、哪句是自己该做的事——
@@ -16,9 +16,29 @@ export interface SurfaceError {
   reasons?: readonly string[];
   /** 下一步：用户现在能做的事。 */
   next?: string;
+  /** 语气（2026-12-03）。缺省 danger＝运行时真的失败了。
+   *  `warning`＝配置类问题（缺 key / 选择解不开）：**没有东西坏掉，是还差一步配置**，
+   *  所以不整块红底红字，改琥珀 + 左侧细色条。红色留给「跑起来之后失败了」。 */
+  tone?: SurfaceErrorTone;
+  /** 就地可点的操作。载荷只带 id，文案与副作用都由渲染层出——
+   *  状态里存的是数据，不存回调（回调进 state 会跨渲染代际悬空）。 */
+  actions?: readonly SurfaceErrorAction[];
+  /** 技术原文（环境变量名、provider 代号、「通道」这类内部词只许出现在这里），
+   *  渲染层折叠收起。人话那几行里不许出现它们。 */
+  detail?: string;
 }
+
+export type SurfaceErrorTone = "danger" | "warning";
+
+/** 错误条上认得的操作。加一个新的 = 这里加一格 + 渲染层接一个副作用，缺一边编译期就红。 */
+export type SurfaceErrorAction = "open-provider-settings" | "switch-to-demo";
 
 /** 判断一个错误载荷是不是结构化的（渲染层据此选两套排版）。 */
 export function isSurfaceError(value: unknown): value is SurfaceError {
   return typeof value === "object" && value !== null && typeof (value as { title?: unknown }).title === "string";
+}
+
+/** 语气取值的保险丝：未知 tone（旧载荷 / 未来的新档）按 danger——宁可红一下，不要静默淡化一次真失败。 */
+export function toneOf(error: SurfaceError): SurfaceErrorTone {
+  return error.tone === "warning" ? "warning" : "danger";
 }

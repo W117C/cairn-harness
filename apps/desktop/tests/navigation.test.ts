@@ -8,7 +8,7 @@ import {
 
 describe("Agent OS navigation facts", () => {
   it("orders Chat, Plugins, Memory, Automation", () => {
-    expect(APP_DESTINATIONS).toEqual(["chat", "plugins", "memory", "automation"]);
+    expect(APP_DESTINATIONS).toEqual(["chat", "plugins", "skills", "worktrees", "memory", "automation", "evolve", "usage"]);
   });
 
   it("maps durable pages and unrelated settings independently", () => {
@@ -17,7 +17,10 @@ describe("Agent OS navigation facts", () => {
     expect(pageForDestination("automation")).toBe("automation");
     expect(pageForDestination("chat")).toBeNull();
     expect(destinationForSection("memory")).toBe("memory");
-    expect(destinationForSection("skills")).toBeNull();
+    expect(destinationForSection("skills")).toBe("skills");
+    expect(destinationForSection("worktrees")).toBe("worktrees");
+    expect(destinationForSection("evolve")).toBe("evolve");
+    expect(destinationForSection("usage")).toBe("usage");
     expect(destinationForSection("provider")).toBeNull();
   });
 
@@ -29,8 +32,8 @@ describe("Agent OS navigation facts", () => {
       { id: "favorites", label: "精选" },
       { id: "skills", label: "技能" },
       { id: "commands", label: "命令" },
-      { id: "agents", label: "智能体" },
-      { id: "hooks", label: "钩子" },
+      { id: "agents", label: "子 Agent" },
+      { id: "hooks", label: "Hooks" },
       { id: "mcp", label: "MCP" },
       { id: "lsp", label: "LSP" },
     ]);

@@ -1,14 +1,17 @@
-// 通道分区（2026-11-17 · v80 IM 通道线的设置面）。
+// 渠道分区（2026-11-17 · v80 IM 通道线的设置面；2026-12-02 迁到 ui/ 页面骨架）。
 //
 // 四件事：连接一个通道（平台+表单+密钥 / 扫码平台走二维码流）、看连接清单
 // （状态/绑定会话/启停/重连/移除）、审批外部发件人的连接请求。所有数据现读（imList），窗格不留状态；密钥值只在 safeStorage，
 // 表单里密钥字段是密码框（不回显、不落盘）。
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { Inbox, PlugZap } from "lucide-react";
 import type { ImConnectionViewPayload, ImListResponse } from "../../../../../../src/main/ipc-protocol";
-import { SettingsSection, SettingsRow } from "../settings-ui";
+import { Button, Card, EmptyState, ErrorBanner, InputRow, Row, Section, TechDetails, Value } from "../ui";
+import { Switch } from "../Switch";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { qrMatrix, qrPath } from "../../derived/qr-matrix";
 import { STR } from "../../strings";
+import { CHANNELS } from "./strings-channels";
 
 type ImPlatforms = Extract<ImListResponse, { ok: true }>["platforms"];
 
@@ -165,146 +168,184 @@ export function ChannelsSection(
 
   if (spec === undefined && specs.length === 0 && list !== null) {
     return (
-      <SettingsSection title={STR.channels.hostTitle}>
-        <p className="sp-note">{STR.channels.hostNotReady}</p>
-      </SettingsSection>
+      <Section title={STR.channels.hostTitle}>
+        <Card>
+          <EmptyState icon={<PlugZap size={18} aria-hidden="true" />} text={CHANNELS.hostUnavailable} />
+          {/* 内部叫法（宿主名）只在技术详情里出现。 */}
+          <TechDetails><span>{STR.channels.hostNotReady}</span></TechDetails>
+        </Card>
+      </Section>
     );
   }
+
+  const connections = list?.connections ?? [];
+  const pendingInbound = list?.pendingInbound ?? 0;
+  const requests = connections.flatMap((c) => c.requests.map((r) => ({ connection: c, request: r })));
 
   // 2026-11-19 修产品回归（75 支探针重估跑批 settings-sweep 取证）：这里此前误用 `.sp-page`
   // （设置弹窗根覆盖层类，position:fixed inset 全屏 z-index:60，styles.css:2501）——点「通道」后
   // 面板体内多出一层全屏 fixed 盖层，其余分区鼠标全部不可达（引入于 bddf2f94，IM v80）。
-  // 对齐兄弟分区（EvolvePanel/UsageSection）的页面类 `.ss-page`。
+  // 页面壳由外层 SettingsPanel 的 PageShell 给；这里只排内容。
   return (
-    <div className="ss-page">
-      <SettingsSection title={STR.channels.addTitle}>
-        <SettingsRow label={STR.channels.platform}>
-          {specs.map((p) => (
-            <button
-              key={p.id}
-              className={"mini-btn" + (spec?.id === p.id ? " on" : "")}
-              aria-pressed={spec?.id === p.id}
-              onClick={() => { setPlatform(p.id); setQr(null); }}
-            >
-              {p.name}
-            </button>
-          ))}
-        </SettingsRow>
-        {spec?.login === "qr" ? (
-          <>
-            <SettingsRow label={STR.channels.qrLogin}>
-              <button className="btn" disabled={qrBusy} onClick={() => { void startQr(); }}>
-                {qr === null ? STR.channels.qrGenerate : STR.channels.qrRegenerate}
-              </button>
-              <span className="sp-note">{STR.channels.qrHint}</span>
-            </SettingsRow>
-            {qr !== null && (() => {
-              const asImage = qrLooksLikeImage(qr.image);
-              const geometry = asImage ? null : qrGeometryOf(qr.image);
-              return (
-                <>
-                  <SettingsRow label={STR.channels.qrScan}>
-                    {asImage ? (
-                      <img
-                        src={qr.image}
-                        alt={STR.channels.qrAlt}
-                        style={{ width: 168, height: 168, padding: 8, background: "#fff", borderRadius: "var(--radius-xs)", display: "block" }}
-                      />
-                    ) : geometry !== null ? (
-                      <svg
-                        width={168}
-                        height={168}
-                        viewBox={`0 0 ${geometry.side} ${geometry.side}`}
-                        role="img"
-                        aria-label={STR.channels.qrAlt}
-                        style={{ display: "block", background: "#fff", padding: 8, borderRadius: "var(--radius-xs)" }}
-                      >
-                        <path fill="#000" shapeRendering="crispEdges" d={geometry.path} />
-                      </svg>
-                    ) : (
-                      <span className="sp-note">{STR.channels.qrUnsupported}</span>
-                    )}
-                  </SettingsRow>
-                  <p className="sp-note" role="status">
-                    {qr.status === "expired"
-                      ? STR.channels.qrExpired
-                      : qr.status === "scanned" ? STR.channels.qrScanned : STR.channels.qrWaiting}
-                  </p>
-                </>
-              );
-            })()}
-          </>
-        ) : (
-          <>
-            {spec?.fields.map((f) => (
-              <SettingsRow key={f.key} label={f.label}>
-                <input
+    <>
+      {/* 一个错误条管全页：读不到清单与写失败都说一句人话，原始错误进「技术详情」。 */}
+      {issue !== null && (
+        <ErrorBanner summary={CHANNELS.issueSummary} detail={issue} onRetry={() => { void load(); }} />
+      )}
+
+      <Section title={STR.channels.addTitle}>
+        <Card>
+          <Row
+            label={STR.channels.platform}
+            control={
+              /* 平台组是「按下/未按下」的分段选择（aria-pressed），不是普通按钮：开关语义只能由
+                 原生 button 承载，外观走共用的 .ui-chips/.ui-chip。 */
+              <span className="ui-chips" role="group" aria-label={STR.channels.platform}>
+                {specs.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="ui-chip"
+                    data-on={spec?.id === p.id ? "true" : undefined}
+                    aria-pressed={spec?.id === p.id}
+                    onClick={() => { setPlatform(p.id); setQr(null); }}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </span>
+            }
+          />
+          {spec?.login === "qr" ? (
+            <>
+              <Row
+                label={STR.channels.qrLogin}
+                desc={STR.channels.qrHint}
+                control={(
+                  <Button disabled={qrBusy} onClick={() => { void startQr(); }}>
+                    {qr === null ? STR.channels.qrGenerate : STR.channels.qrRegenerate}
+                  </Button>
+                )}
+              />
+              {qr !== null && (() => {
+                const asImage = qrLooksLikeImage(qr.image);
+                const geometry = asImage ? null : qrGeometryOf(qr.image);
+                return (
+                  <>
+                    <Row label={STR.channels.qrScan} control={
+                      asImage ? (
+                        <img
+                          src={qr.image}
+                          alt={STR.channels.qrAlt}
+                          style={{ width: 168, height: 168, padding: 8, background: "#fff", borderRadius: "var(--radius-xs)", display: "block" }}
+                        />
+                      ) : geometry !== null ? (
+                        <svg
+                          width={168}
+                          height={168}
+                          viewBox={`0 0 ${geometry.side} ${geometry.side}`}
+                          role="img"
+                          aria-label={STR.channels.qrAlt}
+                          style={{ display: "block", background: "#fff", padding: 8, borderRadius: "var(--radius-xs)" }}
+                        >
+                          <path fill="#000" shapeRendering="crispEdges" d={geometry.path} />
+                        </svg>
+                      ) : (
+                        <span className="sp-note">{STR.channels.qrUnsupported}</span>
+                      )
+                    } />
+                    {/* 状态是活区（读屏要听到「已扫码」），所以留在行外的 role="status" 句子。 */}
+                    <p className="sp-note" role="status">
+                      {qr.status === "expired"
+                        ? STR.channels.qrExpired
+                        : qr.status === "scanned" ? STR.channels.qrScanned : STR.channels.qrWaiting}
+                    </p>
+                  </>
+                );
+              })()}
+            </>
+          ) : (
+            <>
+              {spec?.fields.map((f) => (
+                <InputRow
+                  key={f.key}
+                  label={f.label}
                   type={f.secret === true ? "password" : "text"}
                   value={fieldValues[f.key] ?? ""}
-                  placeholder={f.hint}
-                  onChange={(e) => setFieldValues({ ...fieldValues, [f.key]: e.target.value })}
+                  onChange={(next) => { setFieldValues({ ...fieldValues, [f.key]: next }); }}
+                  {...(f.hint === undefined ? {} : { placeholder: f.hint })}
                 />
-              </SettingsRow>
-            ))}
-            <SettingsRow label={STR.channels.fields}>
-              <button className="btn" onClick={() => { void add(); }}>{STR.channels.add}</button>
-              <span className="sp-note">{STR.channels.secretHint}</span>
-            </SettingsRow>
-          </>
-        )}
-        {issue !== null && <p className="sp-note err" role="alert">{issue}</p>}
-      </SettingsSection>
+              ))}
+              <Row
+                label={STR.channels.fields}
+                desc={STR.channels.secretHint}
+                control={<Button tone="primary" onClick={() => { void add(); }}>{STR.channels.add}</Button>}
+              />
+            </>
+          )}
+        </Card>
+      </Section>
 
-      <SettingsSection title={STR.channels.listTitle}>
-        {(list?.pendingInbound ?? 0) > 0 && (
-          <p className="sp-note" role="status">
-            {STR.channels.pendingInbound.replace("{n}", String(list?.pendingInbound ?? 0))}
-          </p>
-        )}
-        {(list?.connections ?? []).length === 0
-          ? <p className="sp-note">{STR.channels.empty}</p>
-          : (list?.connections ?? []).map((c) => (
-            <div key={c.id}>
-              <SettingsRow
-                label={<span>{c.account?.name ?? c.platform}<span className="sp-note"> {statusLabelOf(c.status)}</span></span>}
-              >
-                <button className="mini-btn" onClick={() => { void act(async () => await window.agent.imUpdate({ id: c.id, enabled: !c.enabled })); }}>
-                  {c.enabled ? STR.channels.disable : STR.channels.enable}
-                </button>
-                <button className="mini-btn" onClick={() => { void act(async () => await window.agent.imRetry(c.id)); }}>{STR.channels.retry}</button>
-                <button className="mini-btn" onClick={() => { setRemoving(c.id); }}>{STR.channels.remove}</button>
-              </SettingsRow>
-              {/* 绑定会话走行内说明（不占 desc 帽：会话绑定是行内读数，不是替布局说话的说明）。 */}
-              <p className="sp-note">{c.sessionId === "" ? STR.channels.sessionEmpty : `${STR.channels.boundSession} ${c.sessionId}`}</p>
-              {/* 已配对发件人 + 解除（imUnpair 的消费点；配对是外部账号白名单，不是聊天清单）。 */}
-              {c.paired.length > 0 && (
-                <p className="sp-note">
-                  {STR.channels.paired}：
-                  {c.paired.map((p) => (
-                    <span key={p.id} className="cw-rotation-modes" style={{ marginRight: 8 }}>
-                      {p.name}
-                      <button className="mini-btn" onClick={() => { void act(async () => await window.agent.imUnpair(c.id, p.id)); }}>{STR.channels.unpair}</button>
-                    </span>
+      <Section
+        title={STR.channels.listTitle}
+        {...(pendingInbound > 0 ? { hint: STR.channels.pendingInbound.replace("{n}", String(pendingInbound)) } : {})}
+      >
+        <Card>
+          {connections.length === 0 ? (
+            <EmptyState icon={<Inbox size={18} aria-hidden="true" />} text={CHANNELS.empty} />
+          ) : connections.map((c) => {
+            const name = c.account?.name ?? c.platform;
+            return (
+              <Fragment key={c.id}>
+                <Row
+                  label={name}
+                  note={statusLabelOf(c.status)}
+                  {...(c.sessionId === "" ? {} : { desc: `${STR.channels.boundSession} ${c.sessionId}` })}
+                  control={
+                    <>
+                      <Switch
+                        label={`${STR.channels.enable}：${name}`}
+                        checked={c.enabled}
+                        onChange={(next) => { void act(async () => await window.agent.imUpdate({ id: c.id, enabled: next })); }}
+                      />
+                      <Button onClick={() => { void act(async () => await window.agent.imRetry(c.id)); }}>{STR.channels.retry}</Button>
+                      <Button tone="danger" onClick={() => { setRemoving(c.id); }}>{STR.channels.remove}</Button>
+                    </>
+                  }
+                />
+                {/* 已配对发件人 + 解除（imUnpair 的消费点；配对是外部账号白名单，不是聊天清单）。 */}
+                {c.paired.length > 0 && (
+                  <Row
+                    label={STR.channels.paired}
+                    control={c.paired.map((p) => (
+                      <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        <Value>{p.name}</Value>
+                        <Button onClick={() => { void act(async () => await window.agent.imUnpair(c.id, p.id)); }}>{STR.channels.unpair}</Button>
+                      </span>
+                    ))}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
+          {requests.length > 0 && (
+            <Row
+              label={STR.channels.requests}
+              control={
+                <div className="cw-browser-list" style={{ minWidth: 260 }}>
+                  {requests.map(({ connection, request }) => (
+                    <div key={connection.id + ":" + request.id} className="cw-browser-row" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <span style={{ flex: 1 }}>{request.name}（{connection.account?.name ?? connection.platform}）</span>
+                      <Button onClick={() => { void act(async () => await window.agent.imPair(connection.id, request.id, true)); }}>{STR.channels.allow}</Button>
+                      <Button tone="danger" onClick={() => { void act(async () => await window.agent.imPair(connection.id, request.id, false)); }}>{STR.channels.deny}</Button>
+                    </div>
                   ))}
-                </p>
-              )}
-            </div>
-          ))}
-        {(list?.connections ?? []).some((c) => c.requests.length > 0) && (
-          <SettingsRow label={STR.channels.requests}>
-            <div className="cw-browser-list" style={{ minWidth: 260 }}>
-              {(list?.connections ?? []).flatMap((c) => c.requests.map((r) => (
-                <div key={c.id + ":" + r.id} className="cw-browser-row" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ flex: 1 }}>{r.name}（{c.account?.name ?? c.platform}）</span>
-                  <button className="mini-btn" onClick={() => { void act(async () => await window.agent.imPair(c.id, r.id, true)); }}>{STR.channels.allow}</button>
-                  <button className="mini-btn" onClick={() => { void act(async () => await window.agent.imPair(c.id, r.id, false)); }}>{STR.channels.deny}</button>
                 </div>
-              )))}
-            </div>
-          </SettingsRow>
-        )}
-        {issue !== null && <p className="sp-note err" role="alert">{issue}</p>}
-      </SettingsSection>
+              }
+            />
+          )}
+        </Card>
+      </Section>
 
       {removing !== null && (
         <ConfirmDialog
@@ -320,6 +361,6 @@ export function ChannelsSection(
           onClose={() => setRemoving(null)}
         />
       )}
-    </div>
+    </>
   );
 }

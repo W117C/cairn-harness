@@ -44,7 +44,9 @@ import { MODE_LABEL } from "../components/PermissionMenu";
 import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
-import { ProviderBanner } from "../components/ProviderBanner";
+// 「没配模型」只剩一条提示（2026-12-03 任务 D）：原 ProviderBanner 是第二条长得不一样的告警条，
+// 同一件事两份说法会让用户先分辨「它们是不是同一个问题」——已合并进 ErrorStrip 的 warning 语气。
+import { providerNotConfiguredNotice } from "../provider-failure";
 import { NewSessionHome } from "../components/NewSessionHome";
 import { QueueDock } from "./QueueDock";
 import { todoProjection } from "../derived/todo";
@@ -53,7 +55,7 @@ import { SessionHeader } from "../components/SessionHeader";
 import { type PaneKind } from "../components/panes";
 import { PAGE_CONTEXT_ITEMS, localizedPageItems, pageForDestination } from "../navigation";
 import type { QueuedSend } from "../send-queue";
-import type { SurfaceError } from "../surface-error";
+import type { SurfaceError, SurfaceErrorAction } from "../surface-error";
 import type { DeleteConfirmTarget, SessionConfirmTarget, SessionEditContext, WorkspaceSession } from "../sessions-view";
 import type { SlashSkill } from "../slash";
 import { STR } from "../strings";
@@ -369,7 +371,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     headerStrings.quickStarts.suggestRun,
     headerStrings.quickStarts.suggestPlan,
   ], [headerStrings]);
-  const pageItems = page === null ? [] : localizedPageItems(page, PAGE_CONTEXT_ITEMS[page], headerStrings);
+  // 2026-12-03 业主第 6 条：自动化页的「全部 / 已启用 / 已暂停」**只留在页内顶部那一组**。
+  // 侧栏再放一份是同一件事两个入口（而且侧栏那三行比页面内容还抢眼）⇒ 这一页不往侧栏投筛选项。
+  const pageItems = page === null || page === "automation"
+    ? []
+    : localizedPageItems(page, PAGE_CONTEXT_ITEMS[page], headerStrings);
   const openToolbarPane = (kind: PaneKind): void => {
     openPane(kind);
     setPaneTarget(prev => ({ kind, seq: (prev?.seq ?? 0) + 1 }));
@@ -431,6 +437,27 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
       : sessions.find((session) => session.id === activeId && session.workspace === activeWorkspace) ?? null,
     [sessions, activeId, activeWorkspace],
   );
+  // 错误条上的两个就地操作（2026-12-03 任务 D）：读完了下一步就在眼前，不用再去别处找入口。
+  // 「去配置」= 打开设置里的 provider 分区（与空屏横幅原先那个按钮同一个副作用）；
+  // 「切换到演示」= **真的**把主进程的 provider 改成 demo（不是提示「去哪里切」），再把目录读回来。
+  // 设置关掉时重读一次 provider 目录（2026-12-03 业主第 2 条）：
+  // 「去配置」→ 填好 key → 保存 → 关设置，横幅必须当场消失。
+  // 此前目录只在**切换工作区**时重读 ⇒ 保存完回来横幅还在，用户会以为没生效。
+  useEffect(() => {
+    if (!settingsOpen) void refreshProviderInfo();
+  }, [settingsOpen, refreshProviderInfo]);
+  const onErrorAction = (action: SurfaceErrorAction): void => {
+    if (action === "open-provider-settings") {
+      setSettingsSection("provider");
+      setSettingsOpen(true);
+    } else {
+      void window.agent.setSettings({ provider: "demo", model: "" })
+        .then(() => refreshProviderInfo())
+        .catch((err: unknown) => {
+          setLastError(STR.providerFailure.switchDemoFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
+        });
+    }
+  };
   const selectProject = (project: ProjectRecord): void => {
     closeChip();
     if (projects.some((item) => item.path === project.path)) {
@@ -497,6 +524,19 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
           <Panel minSize={420}>
         <main className="main" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(askForActive ?? pendingClarify ?? pendingPlan) ? "" : undefined}>
+          {/* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽（680）。
+              此前它长在 zone-stream 里，也就是**居中的 logo 组**内部 ⇒ 把品牌字标顶下去、
+              还跟着空屏一起居中，看起来像页面内容的一部分。它说的是「你现在发不出去」，
+              属于壳层状态，不该参与内容排版。 */}
+          {providerOk === false && providerInfo !== null && (
+            <div className="main-banner">
+              <ErrorStrip
+                variant="banner"
+                message={providerNotConfiguredNotice(providerInfo)}
+                onAction={onErrorAction}
+              />
+            </div>
+          )}
           <FindBar
             ref={findRef}
             open={findOpen && !showEmpty}
@@ -516,14 +556,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 <ErrorStrip
                   message={lastError}
                   onDismiss={clearLastError}
+                  onAction={onErrorAction}
                   {...(activeId !== null ? { onViewLog: () => { setLogTarget(activeId); } } : {})}
                 />
               )}
                 {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
-                {/* 未配置模型服务的空屏横幅（2026-10-18）：发送前就说清楚，别等错误行。 */}
-                {providerOk === false && (
-                  <ProviderBanner onOpenSettings={() => { setSettingsSection("provider"); setSettingsOpen(true); }} />
-                )}
                 {importDiagnosis !== null && (
                   <ImportDiagnosisCard
                     name={importDiagnosis.name}
@@ -539,11 +576,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             </div>
           ) : (
             <div className="zone-stream">
-              {lastError !== null && <ErrorStrip message={lastError} onDismiss={clearLastError} />}
+              {lastError !== null && <ErrorStrip message={lastError} onDismiss={clearLastError} onAction={onErrorAction} />}
               {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
-              {providerOk === false && (
-                <ProviderBanner onOpenSettings={() => { setSettingsSection("provider"); setSettingsOpen(true); }} />
-              )}
               {importDiagnosis !== null && (
                 <ImportDiagnosisCard
                   name={importDiagnosis.name}

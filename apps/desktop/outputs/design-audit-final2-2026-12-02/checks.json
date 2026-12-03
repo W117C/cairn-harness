@@ -1,0 +1,499 @@
+{
+  "version": 83,
+  "protocolShots": [
+    {
+      "name": "01-home",
+      "bytes": 46653,
+      "sha256": "8963ede7ffa0fd68"
+    },
+    {
+      "name": "02-session",
+      "bytes": 96521,
+      "sha256": "cf3e86714032f985"
+    },
+    {
+      "name": "03-inspector-changes",
+      "bytes": 118019,
+      "sha256": "612963b761299879"
+    },
+    {
+      "name": "04-inspector-plan",
+      "bytes": 128969,
+      "sha256": "4e730dcd8d9fe626"
+    },
+    {
+      "name": "05-inspector-timeline",
+      "bytes": 128969,
+      "sha256": "4e730dcd8d9fe626"
+    },
+    {
+      "name": "06-settings",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "23-plugins",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "24-plugins-installed",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "25-plugins-updates",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "27-plugins-detail",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "28-memory",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "29-memory-detail",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "30-automation",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "31-automation-idle",
+      "bytes": 107187,
+      "sha256": "3d71891cc7262050"
+    },
+    {
+      "name": "32-clarify-card",
+      "bytes": 74043,
+      "sha256": "11e80aeadc08150b"
+    },
+    {
+      "name": "33-approval-card",
+      "bytes": 64837,
+      "sha256": "39f2fee2e566551a"
+    },
+    {
+      "name": "34-plan-card",
+      "bytes": 75030,
+      "sha256": "a46f5742b2b9779f"
+    },
+    {
+      "name": "35-dark-home",
+      "bytes": 49559,
+      "sha256": "48d57e76ee9069fe"
+    },
+    {
+      "name": "35b-dark-home-typed",
+      "bytes": 49559,
+      "sha256": "48d57e76ee9069fe"
+    },
+    {
+      "name": "35c-dark-home-env-menu",
+      "bytes": 54194,
+      "sha256": "50d8ce2d95f464ae"
+    },
+    {
+      "name": "35d-dark-home-running",
+      "bytes": 102529,
+      "sha256": "c59d8291473acda6"
+    },
+    {
+      "name": "35e-dark-session-top",
+      "bytes": 109921,
+      "sha256": "3fe4a5fced1b8f31"
+    },
+    {
+      "name": "35f-dark-code-table",
+      "bytes": 102529,
+      "sha256": "c59d8291473acda6"
+    },
+    {
+      "name": "35g-dark-model-menu",
+      "bytes": 108955,
+      "sha256": "7fb8e271ae027dbd"
+    },
+    {
+      "name": "36-dark-session",
+      "bytes": 109162,
+      "sha256": "cb079c5848c4ebfa"
+    },
+    {
+      "name": "37-dark-plugins",
+      "bytes": 108958,
+      "sha256": "ab9ce4f0177fc55d"
+    },
+    {
+      "name": "38-dark-settings",
+      "bytes": 108958,
+      "sha256": "ab9ce4f0177fc55d"
+    },
+    {
+      "name": "39-narrow-880-plugins",
+      "bytes": 84712,
+      "sha256": "9469d42e4242d29e"
+    },
+    {
+      "name": "40-narrow-880-chat",
+      "bytes": 84712,
+      "sha256": "9469d42e4242d29e"
+    },
+    {
+      "name": "41-1120-chat",
+      "bytes": 93234,
+      "sha256": "682bef7a8ec59939"
+    },
+    {
+      "name": "42-session-1440",
+      "bytes": 96156,
+      "sha256": "bb5554be7b41dd7e"
+    }
+  ],
+  "duplicates": [
+    {
+      "shot": "05-inspector-timeline",
+      "identicalTo": "04-inspector-plan"
+    },
+    {
+      "shot": "23-plugins",
+      "identicalTo": "06-settings"
+    },
+    {
+      "shot": "24-plugins-installed",
+      "identicalTo": "23-plugins"
+    },
+    {
+      "shot": "25-plugins-updates",
+      "identicalTo": "24-plugins-installed"
+    },
+    {
+      "shot": "27-plugins-detail",
+      "identicalTo": "25-plugins-updates"
+    },
+    {
+      "shot": "28-memory",
+      "identicalTo": "27-plugins-detail"
+    },
+    {
+      "shot": "29-memory-detail",
+      "identicalTo": "28-memory"
+    },
+    {
+      "shot": "30-automation",
+      "identicalTo": "29-memory-detail"
+    },
+    {
+      "shot": "31-automation-idle",
+      "identicalTo": "30-automation"
+    },
+    {
+      "shot": "35b-dark-home-typed",
+      "identicalTo": "35-dark-home"
+    },
+    {
+      "shot": "35f-dark-code-table",
+      "identicalTo": "35d-dark-home-running"
+    },
+    {
+      "shot": "38-dark-settings",
+      "identicalTo": "37-dark-plugins"
+    },
+    {
+      "shot": "40-narrow-880-chat",
+      "identicalTo": "39-narrow-880-plugins"
+    }
+  ],
+  "misses": [
+    {
+      "step": "03-inspector-changes",
+      "selector": ".isp-tab",
+      "text": "改动"
+    },
+    {
+      "step": "04-inspector-plan",
+      "selector": ".isp-tab",
+      "text": "计划"
+    },
+    {
+      "step": "05-inspector-timeline",
+      "selector": ".isp-tab",
+      "text": "时间线"
+    },
+    {
+      "step": "06-settings",
+      "selector": ".pop-rd .menu-item",
+      "text": "设置"
+    },
+    {
+      "step": "07-settings-general",
+      "selector": ".sp-nav-item",
+      "text": "通用"
+    },
+    {
+      "step": "07-settings-general",
+      "selector": ".sp-nav-item",
+      "text": "通用"
+    },
+    {
+      "step": "08-settings-provider",
+      "selector": ".sp-nav-item",
+      "text": "模型与 Provider"
+    },
+    {
+      "step": "08-settings-provider",
+      "selector": ".sp-nav-item",
+      "text": "模型与 Provider"
+    },
+    {
+      "step": "09-settings-personalization",
+      "selector": ".sp-nav-item",
+      "text": "个性化"
+    },
+    {
+      "step": "09-settings-personalization",
+      "selector": ".sp-nav-item",
+      "text": "个性化"
+    },
+    {
+      "step": "10-settings-subagents",
+      "selector": ".sp-nav-item",
+      "text": "子 Agent"
+    },
+    {
+      "step": "10-settings-subagents",
+      "selector": ".sp-nav-item",
+      "text": "子 Agent"
+    },
+    {
+      "step": "11-settings-integrations",
+      "selector": ".sp-nav-item",
+      "text": "MCP 服务器"
+    },
+    {
+      "step": "11-settings-integrations",
+      "selector": ".sp-nav-item",
+      "text": "MCP 服务器"
+    },
+    {
+      "step": "12-settings-hooks",
+      "selector": ".sp-nav-item",
+      "text": "Hooks"
+    },
+    {
+      "step": "12-settings-hooks",
+      "selector": ".sp-nav-item",
+      "text": "Hooks"
+    },
+    {
+      "step": "13-settings-network",
+      "selector": ".sp-nav-item",
+      "text": "联网搜索"
+    },
+    {
+      "step": "13-settings-network",
+      "selector": ".sp-nav-item",
+      "text": "联网搜索"
+    },
+    {
+      "step": "14-settings-usage",
+      "selector": ".sp-nav-item",
+      "text": "用量统计"
+    },
+    {
+      "step": "14-settings-usage",
+      "selector": ".sp-nav-item",
+      "text": "用量统计"
+    },
+    {
+      "step": "15-settings-evolve",
+      "selector": ".sp-nav-item",
+      "text": "进化"
+    },
+    {
+      "step": "15-settings-evolve",
+      "selector": ".sp-nav-item",
+      "text": "进化"
+    },
+    {
+      "step": "16-settings-permissions",
+      "selector": ".sp-nav-item",
+      "text": "权限与安全"
+    },
+    {
+      "step": "16-settings-permissions",
+      "selector": ".sp-nav-item",
+      "text": "权限与安全"
+    },
+    {
+      "step": "17-settings-advanced",
+      "selector": ".sp-nav-item",
+      "text": "高级"
+    },
+    {
+      "step": "17-settings-advanced",
+      "selector": ".sp-nav-item",
+      "text": "高级"
+    },
+    {
+      "step": "18-settings-shortcuts",
+      "selector": ".sp-nav-item",
+      "text": "快捷键"
+    },
+    {
+      "step": "18-settings-shortcuts",
+      "selector": ".sp-nav-item",
+      "text": "快捷键"
+    },
+    {
+      "step": "19-settings-migration",
+      "selector": ".sp-nav-item",
+      "text": "迁移导入"
+    },
+    {
+      "step": "19-settings-migration",
+      "selector": ".sp-nav-item",
+      "text": "迁移导入"
+    },
+    {
+      "step": "20-settings-about",
+      "selector": ".sp-nav-item",
+      "text": "关于与更新"
+    },
+    {
+      "step": "20-settings-about",
+      "selector": ".sp-nav-item",
+      "text": "关于与更新"
+    },
+    {
+      "step": "21-settings-skills",
+      "selector": ".sp-nav-item",
+      "text": "技能中心"
+    },
+    {
+      "step": "21-settings-skills",
+      "selector": ".sp-nav-item",
+      "text": "技能中心"
+    },
+    {
+      "step": "22-settings-worktrees",
+      "selector": ".sp-nav-item",
+      "text": "工作树"
+    },
+    {
+      "step": "22-settings-worktrees",
+      "selector": ".sp-nav-item",
+      "text": "工作树"
+    },
+    {
+      "step": "23-settings-team",
+      "selector": ".sp-nav-item",
+      "text": "团队"
+    },
+    {
+      "step": "23-settings-team",
+      "selector": ".sp-nav-item",
+      "text": "团队"
+    },
+    {
+      "step": "23-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    },
+    {
+      "step": "24-plugins-installed",
+      "selector": ".plugin-tabs button",
+      "text": "已安装"
+    },
+    {
+      "step": "25-plugins-updates",
+      "selector": ".plugin-tabs button",
+      "text": "可更新"
+    },
+    {
+      "step": "26-plugins-discover",
+      "selector": ".plugin-tabs button",
+      "text": "发现"
+    },
+    {
+      "step": "27-plugins-detail",
+      "selector": ".plugin-card, .plugin-store-main, .plugin-list-card"
+    },
+    {
+      "step": "28-memory",
+      "selector": "[data-destination=\"memory\"]"
+    },
+    {
+      "step": "29-memory-detail",
+      "selector": ".memory-grid .memory-card, .memory-topic"
+    },
+    {
+      "step": "30-automation",
+      "selector": "[data-destination=\"automation\"]"
+    },
+    {
+      "step": "31-automation-idle",
+      "selector": ".automation-views button",
+      "text": "闲时队列"
+    },
+    {
+      "step": "35-dark-home",
+      "selector": ".new-task-btn, .side-new, button[aria-label*='新任务']"
+    },
+    {
+      "step": "37-dark-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    },
+    {
+      "step": "38-dark-settings",
+      "selector": ".pop-rd .menu-item",
+      "text": "设置"
+    },
+    {
+      "step": "39-narrow-880-plugins",
+      "selector": "[data-destination=\"plugins\"]"
+    }
+  ],
+  "pageErrors": [],
+  "themeChecks": [
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    },
+    {
+      "want": "dark",
+      "got": {
+        "theme": "dark",
+        "mode": "dark",
+        "dark": true
+      }
+    },
+    {
+      "want": "light",
+      "got": {
+        "theme": "light",
+        "mode": "light",
+        "dark": false
+      }
+    }
+  ],
+  "accentHits": null,
+  "summary": {
+    "shots": 31,
+    "unique": 18,
+    "duplicates": 13,
+    "misses": 51,
+    "pageErrors": 0,
+    "themes": "light,dark,light"
+  }
+}

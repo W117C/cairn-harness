@@ -3,17 +3,41 @@
   "reference": {
     "shortVersion": "7.37095.0",
     "manifest": "reference-manifest.json",
-    "manifestSha256": "d8921d89bb8757bcb1a9a057c518fec0fe470dd33faae899c5b259b2001d3467",
+    "manifestSha256": "1c70058fa001572cca136de46e270d2609a1b285813a4e85c360c922f6f3ad08",
     "pipelineSummary": "pipeline-summary.json",
     "pipelineSummarySha256": "aa1ee846746a87fa7f898afff29b32676781d275727aad42ad534ab8cab7e2b8",
     "p1Geometry": "../claude-parity-p1-2026-11-25/reference-geometry.json",
     "p1GeometrySha256": "2fe4f5e086c9d8eb9c3be62b93b1eaed8dbd404ea89f5b1b140c1cb27e3bcda1"
   },
-  "viewport": { "width": 1005, "height": 732 },
-  "header": { "x": 0, "y": 0, "width": 1005, "height": 52 },
-  "sidebar": { "x": 0, "y": 52, "width": 260, "height": 680 },
-  "context": { "x": 765, "y": 0, "width": 240, "height": 732 },
-  "composer": { "x": 250, "y": 570, "right": 765, "bottom": 732, "width": 515 },
+  "viewport": {
+    "width": 1005,
+    "height": 732
+  },
+  "header": {
+    "x": 0,
+    "y": 0,
+    "width": 1005,
+    "height": 52
+  },
+  "sidebar": {
+    "x": 0,
+    "y": 52,
+    "width": 260,
+    "height": 680
+  },
+  "context": {
+    "x": 765,
+    "y": 0,
+    "width": 240,
+    "height": 732
+  },
+  "composer": {
+    "x": 250,
+    "y": 570,
+    "right": 765,
+    "bottom": 732,
+    "width": 515
+  },
   "derivation": {
     "header": "P1 reference-geometry.json home.headerHeight=52; source hash pinned above.",
     "sidebar": "reference-manifest.json sidebar crop is 260x732.",

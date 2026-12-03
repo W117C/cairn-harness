@@ -7,12 +7,16 @@ import { describe, expect, it } from "vitest";
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 describe("演示模式标识", () => {
-  it("标题栏有 tb-demo 胶囊与说明文案", () => {
+  // 2026-12-03 业主 E 条：右上角「● 演示模式」与输入框里的「演示」同时出现 = 同一件事说两遍。
+  // 规范早已写明「模式只在输入框里出现一次」⇒ 顶栏胶囊下架，演示状态只由输入框的模型胶囊体现。
+  it("标题栏不再画演示胶囊（演示只由输入框的模型胶囊体现）", () => {
     const toolbar = read("../src/renderer/panes/AppToolbar.tsx");
-    expect(toolbar).toContain('className="tb-demo"');
-    expect(toolbar).toContain("STR.demoBanner.chip");
-    expect(toolbar).toContain("STR.demoBanner.tip");
-    expect(toolbar).toContain("demo === true");
+    expect(toolbar).not.toContain('className="tb-demo"');
+    expect(toolbar).not.toContain("demo === true");
+    // 反向：字段仍收（谁是演示只有一处判据），文案仍在中英两版里给输入框胶囊用。
+    expect(toolbar).toContain("demo?: boolean");
+    expect(read("../src/renderer/strings.ts")).toContain("demoBanner: {");
+    expect(read("../src/renderer/strings-en-US.ts")).toContain("demoBanner: {");
   });
 
   it("WorkbenchView 只在 kind === demo 时传 demo，页脚不重复显示服务状态", () => {

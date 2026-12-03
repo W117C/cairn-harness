@@ -1,16 +1,35 @@
 .network-settings { width: 100%; }
 .network-settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .network-settings fieldset:disabled { opacity: .7; }
-.ns-context { display: flex; align-items: center; gap: 8px; color: hsl(var(--text-300)); font-size: var(--fs-caption); margin-bottom: 24px; }
+.ns-context { display: flex; align-items: center; gap: 8px; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); margin-bottom: 24px; }
 .ns-status { margin-left: auto; font-size: var(--fs-caption-sm); }
 .ns-status.on { color: hsl(var(--text-100)); }
 .ns-switch { display: inline-flex; gap: 9px; align-items: center; font-size: var(--fs-body-sm); cursor: pointer; }
 .ns-switch input { width: 16px; height: 16px; accent-color: hsl(var(--accent-brand)); }
-.ns-secret { display: flex; gap: 6px; width: min(100%, 460px); align-items: center; }
+/* 460px 上限是「选择行」时代的产物（那时输入框挤在右列里，再宽就出卡）。
+   2026-12-02 改成输入行后，业主的要求是「输入框占满卡片宽度」——
+   这个上限现在只会让 API Key 比上面的服务地址短一截，两条输入行看起来不是一回事。 */
+.ns-secret { display: flex; gap: 6px; width: 100%; align-items: center; }
 .ns-secret .ss-field { flex: 1; min-width: 0; }
 .ns-eye { flex: 0 0 36px; padding-inline: 0; justify-content: center; }
-.ns-advanced { margin-block: 20px 24px; border-block: 1px solid var(--hairline); }
-.ns-advanced > summary { padding-block: 16px; font-size: var(--fs-body-sm); color: hsl(var(--text-200)); cursor: pointer; }
+/* 「高级连接选项」用与其他地方一致的折叠形制（2026-12-02 业主第 6 条）。
+   原来：上下各一条边框 + 没有展开指示 —— 看起来像一节静态内容，
+   用户不知道它可点，也不知道点开后会变长。
+   现在对齐 `.sp-tech`：无边框（不额外画线）、左侧旋转箭头表示可展开。 */
+.ns-advanced { margin-block: 20px 24px; }
+.ns-advanced > summary {
+  display: flex; align-items: center; gap: 6px;
+  padding-block: 8px; font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-300)); cursor: pointer; list-style: none;
+}
+.ns-advanced > summary::-webkit-details-marker { display: none; }
+.ns-advanced > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform 120ms ease;
+}
+.ns-advanced[open] > summary::before { transform: rotate(45deg); }
+.ns-advanced > summary:hover { color: hsl(var(--text-100)); }
 .ns-advanced > summary:focus-visible { outline: 2px solid hsl(var(--accent-control)); outline-offset: 4px; border-radius: var(--radius-xs); }
 .ns-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ns-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -23,3 +42,4 @@
 @keyframes ns-spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) { .ns-context { flex-wrap: wrap; } .ns-status { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .ns-spinner { animation: none; } }
+

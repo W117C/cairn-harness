@@ -52,11 +52,11 @@ function elements(node: ElementNode): ElementNode[] {
   return node.childNodes.flatMap((child) => child.nodeType === 1 ? [child, ...elements(child)] : []);
 }
 
-async function mountSidebarShell(initialDestination: "chat" | "plugins" | "memory" | "automation") {
+async function mountSidebarShell(initialDestination: import("../src/renderer/app-controls").AppDestination) {
   const host = document.createElement("div") as unknown as ElementNode;
   document.body.appendChild(host as unknown as HTMLElement);
   let root: Root | null = null;
-  const opened: Array<"chat" | "plugins" | "memory" | "automation"> = [];
+  const opened: import("../src/renderer/app-controls").AppDestination[] = [];
   function Shell(): React.JSX.Element {
     const [destination, setDestination] = useState(initialDestination);
     const [collapsed, setCollapsed] = useState(false);

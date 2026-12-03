@@ -188,7 +188,8 @@ describe("P2-2 模型+思考合并单面", () => {
     expect((html.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(0); // 空态，不摆假按键
     expect(html).toContain(STR.modelPicker.unsupportedNote);
     expect(html).toContain("th-why");
-    expect(html).toContain("reasoningEfforts");
+    expect(html).toContain("这家供应商没有声明思考档");
+    expect(html).not.toContain("reasoningEfforts");
   });
 
   it("运行中：模型面禁用、思考面照开（跑着也能拧）+ 运行注记在场", () => {

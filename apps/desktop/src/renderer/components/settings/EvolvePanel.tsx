@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
+import { ErrorBanner, NeedsSetup, PageShell } from "../ui";
 import { STR } from "../../strings";
 
 /** 经验状态/类型的人话标签（2026-11-02）：数据面仍是 active/candidate/lesson/pitfall，
@@ -116,18 +117,18 @@ export function EvolvePanel(props: {
 }): React.JSX.Element {
   const { state } = props;
   return (
-    <div className="ss-page">
-      {/* 头与内容列都跟其它设置分区同形（SettingsPage）：此前这里只有裸 h1，
-          少了 .ss-content ⇒ settings-refinement.css 的「分区之间一条细线」从不生效。 */}
-      <header className="ss-head"><h1 className="ss-title">{STR.evolve.title}</h1></header>
-      <div className="ss-content">
+    <PageShell title={STR.evolve.title} width="list">
         {state.status === "loading" && <p className="sp-note" role="status">{STR.evolve.loading}</p>}
-        {state.status === "error" && (
-          <div className="sp-note err" role="alert">
-            <p>{STR.evolve.loadFailedPrefix}{state.error.trim() || STR.common.unknownError}</p>
-            <button type="button" className="mini-btn" onClick={props.onRetry}>{STR.common.retry}</button>
-          </div>
-        )}
+        {state.status === "error" && (state.error.includes(STR.network.workspaceMissingMark) ? (
+          // 「没打开项目」不是故障：正确动作是去开一个项目，不是去排查配置。
+          <NeedsSetup title={STR.network.needsProjectTitleEvolve} body={STR.network.needsProjectBodyEvolve} />
+        ) : (
+          <ErrorBanner
+            summary={STR.evolve.loadFailedPrefix.replace(/[：:]$/, "")}
+            detail={state.error.trim() || STR.common.unknownError}
+            onRetry={props.onRetry}
+          />
+        ))}
         {state.status === "ready" && (
           <EvolveReportBody
             report={state.report}
@@ -146,8 +147,7 @@ export function EvolvePanel(props: {
             {...(props.actionError !== undefined ? { actionError: props.actionError } : {})}
           />
         )}
-      </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -297,7 +297,7 @@ function EvolveReportBody(props: {
               {props.onActivate !== undefined && !report.frozen && (
                 <button
                   type="button"
-                  className="mini-btn"
+                  className="ui-btn"
                   disabled={props.activateBusyId === candidate.id}
                   aria-label={STR.evolve.activateAria.replace("{id}", candidate.id)}
                   onClick={() => { setActivateTarget(candidate.id); }}
@@ -321,7 +321,7 @@ function EvolveReportBody(props: {
               {props.onDormant !== undefined && !report.frozen && (
                 <button
                   type="button"
-                  className="mini-btn"
+                  className="ui-btn"
                   disabled={props.dormantBusyId === candidate.id}
                   aria-label={STR.evolve.dormantAria.replace("{id}", candidate.id)}
                   onClick={() => { setDormantTarget(candidate.id); }}
@@ -356,7 +356,7 @@ function EvolveReportBody(props: {
                 {props.onRevokeGlobal !== undefined && entry.status === "active" && !report.global.frozen && (
                   <button
                     type="button"
-                    className="mini-btn"
+                    className="ui-btn"
                     disabled={props.globalBusyId === entry.id}
                     aria-label={STR.evolve.revokeAria.replace("{id}", entry.id)}
                     onClick={() => { setRevokeTarget(entry.id); }}
@@ -365,7 +365,7 @@ function EvolveReportBody(props: {
                 {props.onRestoreGlobal !== undefined && entry.status === "dormant" && !report.global.frozen && (
                   <button
                     type="button"
-                    className="mini-btn"
+                    className="ui-btn"
                     disabled={props.restoreBusyId === entry.id}
                     aria-label={STR.evolve.restoreAria.replace("{id}", entry.id)}
                     onClick={() => { setRestoreTarget(entry.id); }}
@@ -386,7 +386,7 @@ function EvolveReportBody(props: {
           {props.onSetGlobalFrozen !== undefined && (
             <button
               type="button"
-              className="mini-btn"
+              className="ui-btn"
               disabled={props.globalFrozenBusy === true}
               aria-label={report.global.frozen ? STR.evolve.unfreezeGlobalAria : STR.evolve.freezeGlobalAria}
               onClick={() => { setConfirmGlobalFreeze(true); }}
@@ -458,7 +458,7 @@ function EvolveReportBody(props: {
           {props.onSetFrozen !== undefined && (
             <button
               type="button"
-              className="mini-btn"
+              className="ui-btn"
               disabled={props.frozenBusy === true}
               aria-label={nextFrozen ? STR.evolve.freezeAria : STR.evolve.unfreezeEvolveAria}
               onClick={() => { setConfirmFreeze(true); }}

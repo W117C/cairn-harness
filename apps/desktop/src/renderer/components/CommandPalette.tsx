@@ -4,7 +4,7 @@
 // 技能分组（2026-10-21 批 136）：与斜杠菜单共用 App 的 skills 数据面；空则整组缺席，不摆空组。
 import { Command } from "./ui/command";
 import { useNow } from "../useNow";
-import { Archive, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sun, Trash2, Wand2 } from "lucide-react";
+import { Archive, BarChart3, BookOpen, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, GitBranch, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sparkles, Sun, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useNativeViewOcclusion } from "../state/native-view-occlusion";
@@ -22,8 +22,12 @@ export type { PaletteAction } from "../app-controls";
 const DESTINATION_ICON: Record<AppDestination, React.JSX.Element> = {
   chat: <MessageSquare size={14} />,
   plugins: <Puzzle size={14} />,
+  skills: <BookOpen size={14} />,
+  worktrees: <GitBranch size={14} />,
   memory: <Brain size={14} />,
   automation: <Clock3 size={14} />,
+  evolve: <Sparkles size={14} />,
+  usage: <BarChart3 size={14} />,
 };
 
 /** 操作组条目表（shortcutId 从 SHORTCUTS 取键位——表里改键，这里自动跟）。

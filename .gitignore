@@ -174,3 +174,6 @@ fixtures/gym/drafts/
 # python 编译缓存不入库（py_compile 曾把一个 .pyc 扫进过提交）。
 __pycache__/
 .alma-snapshots
+
+# 本地生成的 parity 归档（约 65MB，可重跑生成，不进历史）
+apps/desktop/outputs/archive-parity-2026-12-02/

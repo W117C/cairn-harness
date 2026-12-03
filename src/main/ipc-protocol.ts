@@ -468,6 +468,18 @@ export interface RunRequest {
   planRequired?: boolean;
 }
 
+/** 一次 run 的**结构化**失败（2026-12-03）。
+ *
+ *  为什么不靠 `error` 的字符串前缀判：错误原文是给人和日志看的散文，不是协议。
+ *  拿 `startsWith("provider=")` 之类去分支，意味着文案一改分支就静默失效，而且同一个
+ *  判据会在两个进程里各写一遍、迟早不同步。这里只运事实（哪一类、哪一家、缺哪枚变量），
+ *  人话与按钮文案交给渲染层按当前语言拼；`error` 原串继续保留给日志与「查看详情」。
+ *
+ *  未知的 `kind` 渲染层必须当「没有结构化信息」处理（回落到 `error` 那句原文）。 */
+export type RunFailure =
+  /** 这家 provider 没配 key，且不会静默回落 demo。 */
+  | { kind: "provider-key-missing"; provider: string; envName: string };
+
 export interface RunResponse {
   ok: boolean;
   error?: string;
@@ -475,6 +487,8 @@ export interface RunResponse {
   accepted?: boolean;
   /** Present only when validated references were consumed as path context. */
   attachmentCount?: number;
+  /** 结构化失败（配置类）；缺席 = 没有结构化信息，按运行时失败渲染。 */
+  failure?: RunFailure;
 }
 
 /** v21：完成通知点击后回传的目标会话。workspace 缺省 = 由 renderer 按唯一命中解析；
