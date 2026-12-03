@@ -1,0 +1,165 @@
+/* 整理空任务对话框（2026-12-03）。只引用主题令牌，不写死颜色或尺寸。 */
+
+.et-backdrop {
+  position: fixed;
+  inset: 0;
+  /* 层级必须高于 .confirm-scrim（120）：归档闸的遮罩会整片盖住本对话框，
+     实测 elementFromPoint 命中的是 DIV.confirm-scrim ⇒ 主按钮点不动。
+     与命令面板（116 压自己的 115 遮罩）同一条教训：遮罩与面板必须同一栈内定序。 */
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: hsl(var(--bg-000) / 62%);
+  backdrop-filter: blur(2px);
+}
+
+.et-card {
+  width: min(520px, calc(100vw - 48px));
+  max-height: min(560px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: 1px solid hsl(var(--hairline));
+  background: hsl(var(--bg-100));
+  box-shadow: var(--shadow-lg);
+}
+
+.et-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.et-title {
+  margin: 0;
+  font-size: var(--fs-heading-sm);
+  font-weight: var(--fw-semibold);
+  color: hsl(var(--text-000));
+}
+
+.et-x {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-300));
+  cursor: pointer;
+}
+
+.et-x:hover {
+  background: hsl(var(--bg-200));
+  color: hsl(var(--text-000));
+}
+
+.et-note {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  line-height: 1.55;
+  color: hsl(var(--text-200));
+}
+
+.et-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid hsl(var(--hairline));
+  border-bottom: 1px solid hsl(var(--hairline));
+}
+
+.et-row {
+  border-bottom: 1px solid hsl(var(--hairline));
+}
+
+.et-row:last-child {
+  border-bottom: 0;
+}
+
+.et-row-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 8px 2px;
+  font-size: var(--fs-body-sm);
+  color: hsl(var(--text-100));
+  cursor: pointer;
+}
+
+.et-row-label input {
+  accent-color: hsl(var(--text-000));
+}
+
+.et-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--text-000));
+}
+
+.et-row-why {
+  font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-300));
+}
+
+.et-row-lines {
+  font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-300));
+  text-align: right;
+}
+
+.et-foot {
+  margin: 0;
+  font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-300));
+}
+
+.et-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+.et-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid hsl(var(--hairline-strong));
+  background: transparent;
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+
+.et-btn:hover:not(:disabled) {
+  background: hsl(var(--bg-200));
+}
+
+.et-btn:disabled {
+  opacity: 45%;
+  cursor: not-allowed;
+}
+
+/* 主按钮：实心 + 主文字色（全站唯一的主/次形制） */
+.et-btn--primary {
+  border-color: transparent;
+  background: hsl(var(--text-000));
+  color: hsl(var(--bg-100));
+}
+
+.et-btn--primary:hover:not(:disabled) {
+  background: hsl(var(--text-000) / 88%);
+}

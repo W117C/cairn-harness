@@ -288,6 +288,8 @@ const filterMenuHtml = (): string => renderToStaticMarkup(
     density="comfortable"
     onChangeFilter={() => undefined}
     onChangeDensity={() => undefined}
+    emptyCount={0}
+    onTidyEmpty={() => undefined}
   />,
 );
 

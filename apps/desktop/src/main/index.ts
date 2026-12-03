@@ -12,6 +12,7 @@ import { browseDirectory } from "./wallpaper-browse";
 import { resolveDisplays } from "./displays-view";
 import { appendTeamPatch, readTeamRecords, readTeamRoster, saveTeamMemberLifecycle, teamLogPath } from "./team-store";
 import { listSessions, readSessionEvents, workspaceOfSessionsRoot } from "../../../../src/main/sessions";
+import { collectEmptySessionCandidates } from "./empty-session-collect";
 import { openSegmentForSession } from "./session-segments";
 import { defaultStartDeps, dispatchToMember } from "./team-dispatch";
 import { startRosterMember } from "./team-member-run";
@@ -98,6 +99,8 @@ import {
   handleWorkspaceListDir,
   handleWorkspaceReadText,
   handleSessionSetArchived,
+  requireSessionsDir,
+  requireSessionMetadata,
   handleSessionSetPinned,
   resolveSessionRoot,
 } from "../../../../src/main/session-handlers";
@@ -1529,6 +1532,16 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     handleSessionSetPinned(sessionId as string, pinned as boolean, await explicitSessionsRoot(workspace)),
   setSessionArchived: async (sessionId, archived, workspace) =>
     handleSessionSetArchived(sessionId as string, archived as boolean, await explicitSessionsRoot(workspace)),
+  // 2026-12-03 业主批准：空任务候选（**只读**，不改任何文件）。
+  // 清理动作仍走 setSessionArchived —— 归档=可恢复，不删盘。
+  emptySessionCandidates: async (workspace) => {
+    // 显式根优先（已过登记闸）；没有显式根时回落当前窗口的会话根 ——
+    // 与 handleSessionList 同一个「当前工作区」语义，否则侧栏有任务、清理列表却是空的。
+    const root = (await explicitSessionsRoot(workspace)) ?? requireSessionsDir();
+    // 元数据表必须一起传：归档位/置顶/项目归属都在 sidecar 里，不传就等于看不见刚归档的。
+    const records = await requireSessionMetadata().list();
+    return await collectEmptySessionCandidates(root, Date.now(), new Map(records.map((r) => [r.id, r])));
+  },
   // §3.7 · G4 会话级 worktree 隔离：解析归属/在跑拒绝/创建合并清理全在 kernel-host 与 core 侧。
   sessionWorktree: (req) => host.sessionWorktree(req as never),
   worktreeClean: (name, workspace) => host.worktreeClean(name as string, workspace as string | undefined),

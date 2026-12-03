@@ -17,6 +17,9 @@ export function SessionFilterMenu(props: {
   density: "comfortable" | "compact";
   onChangeFilter: (next: SessionFilterId) => void;
   onChangeDensity: (next: "comfortable" | "compact") => void;
+  /** 可清理的空任务数；0 时不渲染入口（业主：N 为 0 时不显示）。 */
+  emptyCount: number;
+  onTidyEmpty: () => void;
 }): React.JSX.Element {
   const STR = useStrings();
   const [open, setOpen] = useState(false);
@@ -90,6 +93,22 @@ export function SessionFilterMenu(props: {
           <span className="side-filter-label">{STR.filter.compact}</span>
           <span className="side-filter-check" aria-hidden="true">{props.density === "compact" ? <Check size={13} /> : null}</span>
         </button>
+        {/* 2026-12-03 业主：入口在侧栏筛选菜单，N 为 0 时不显示。 */}
+        {props.emptyCount > 0 && (
+          <>
+            <div className="menu-sep" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              data-tidy-empty="true"
+              aria-label={STR.filter.tidyEmpty.replace("{n}", String(props.emptyCount))}
+              onClick={() => { close(); props.onTidyEmpty(); }}
+            >
+              <span className="side-filter-label">{STR.filter.tidyEmpty.replace("{n}", String(props.emptyCount))}</span>
+            </button>
+          </>
+        )}
       </Popover>
     </div>
   );

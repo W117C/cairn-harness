@@ -75,14 +75,14 @@ describe("域不是名存实亡：每个域都有通道、都有说明", () => {
 });
 
 describe("各域的通道数被钉住（改归属是显式动作）", () => {
-  it("invoke 侧 187 条按 20 个域分布，计数如下", () => {
+  it("invoke 侧 188 条按 20 个域分布，计数如下", () => {
     const counts: Record<string, number> = {};
     for (const domain of Object.values(CHANNEL_DOMAINS)) {
       counts[domain] = (counts[domain] ?? 0) + 1;
     }
     expect(counts).toEqual({
       run: 10,
-      session: 22,
+      session: 23,
       project: 18,
       provider: 8,
       settings: 15,

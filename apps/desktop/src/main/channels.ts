@@ -128,6 +128,8 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   removeProject: "agent:projects-remove",
   setSessionPinned: "agent:session-pin",
   setSessionArchived: "agent:session-archive",
+  // 2026-12-03：空任务候选（只读）。清理仍走 session-archive（归档=可恢复）。
+  emptySessionCandidates: "agent:session-empty-candidates",
   sessionWorktree: "agent:session-worktree",
   worktreeClean: "agent:worktree-clean",
   worktreeDiff: "agent:worktree-diff",
@@ -335,6 +337,7 @@ export const CHANNEL_DOMAINS: { [K in InvokeChannel]: ChannelDomain } = {
   sessionSearch: "session",
   setSessionPinned: "session",
   setSessionArchived: "session",
+  emptySessionCandidates: "session",
   queueGet: "session",
   queueSet: "session",
   setMessagePinned: "session",

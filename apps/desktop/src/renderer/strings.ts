@@ -419,7 +419,23 @@ export const STR = {
     empty: "「{label}」下没有任务",
     clear: "清除筛选",
     compact: "紧凑视图",
+    tidyEmpty: "整理空任务（{n}）",
     note: "运行中 = 本进程里正在跑的任务；已置顶 / 已归档 / 定时任务按任务属性。等待决定、出错、已完成这类实时状态要等任务索引接上后再加，先不摆空壳。",
+  },
+  // 整理空任务（2026-12-03 业主批准：A+B 可清 / C 默认不清 / 清理=归档不删盘）
+  emptyTasks: {
+    title: "整理空任务",
+    titleWithCount: "整理 {n} 个空任务",
+    intro: "这些任务里没有你的内容，归档后不影响其他任务。归档不会删文件。",
+    lines: "{n} 行",
+    excluded: "已置顶、定时任务、已绑定项目的任务不会出现在这里。",
+    cancel: "取消",
+    confirm: "归档这 {n} 个",
+    doneTitle: "已归档 {n} 个",
+    doneNote: "它们在筛选菜单的「已归档」里，随时可以取消归档。",
+    undo: "撤销",
+    close: "知道了",
+    loadFailed: "读不到空任务清单：{reason}",
   },
   sessionFilter: {
     filterAria: "{title}：{label}",

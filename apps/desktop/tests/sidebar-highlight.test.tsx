@@ -29,7 +29,10 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(filterMenuSource).toContain("useMenuKeyboard(open, setOpen, boxRef)");
     expect(filterMenuSource).toContain("onMenuKeys(event)");
     expect(filterCss).toContain(".side-filter-wrap { position: relative");
-    expect(filterCss).toContain(".side-filter-menu.down { top: calc(100% + 6px); left: 0; right: auto; }");
+    // 2026-12-03 改钉：菜单改为**右对齐**（left:auto / right:0）。
+    // 根因是 .side-wrap 的 overflow:hidden 会裁掉右溢部分——实测菜单右缘 397px、
+    // 裁剪右缘 242px，被切掉 155px，文字全断。左对齐必然溢出，所以右对齐是契约不是偏好。
+    expect(filterCss).toContain(".side-filter-menu.down { top: calc(100% + 6px); left: auto; right: 0; }");
     expect(filterCss).toContain("width: 196px");
   });
   it("选中行只靠淡底 + 字重分层，不再挂品牌色左条（暗色下会被读成警示轨）", () => {

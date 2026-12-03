@@ -20,6 +20,7 @@ import type { UpdateCheckResult } from "./updater";
 import type { AddProjectInput, ProjectRecord } from "./project-registry";
 import type { ChangeDiffPayload } from "./change-diff";
 import type { ListDirPayload, ReadTextPayload } from "./workspace-fs";
+import type { EmptySessionCandidate } from "./empty-sessions";
 import type { SessionMetadataRecord } from "./session-metadata";
 import type { RunAttachmentReference } from "./run-attachments";
 import type { SessionQueueEntry } from "./sessions";
@@ -1010,6 +1011,12 @@ export interface AgentApi {
   setSessionPinned(sessionId: string, pinned: boolean, workspace?: string): Promise<SessionMetadataRecord>;
   setSessionArchived(sessionId: string, archived: boolean, workspace?: string): Promise<SessionMetadataRecord>;
   assignSessionProject(sessionId: string, projectId: string | null, workspace?: string): Promise<SessionMetadataRecord>;
+  /**
+   * 只读：可清理的空任务候选（2026-12-03 业主批准）。
+   * **不修改任何文件** —— 清理动作仍走 setSessionArchived（归档=可恢复，不删盘）。
+   * 返回的 preselect 为 false 的项（C 档：只有用户消息）必须由用户自己勾选。
+   */
+  emptySessionCandidates(workspace?: string): Promise<EmptySessionCandidate[]>;
   // ---- M2g：preload 清账（六条通道全部桥接完成，`?` 按实际**收紧**为必选）----
   // 收紧理由：preload 现已无条件暴露这六条，optional 只会掩盖「桥接被删」的回归——
   // 收紧后谁删桥接行 typecheck 即红（静态兜住，不再靠运行时 typeof 探测）。

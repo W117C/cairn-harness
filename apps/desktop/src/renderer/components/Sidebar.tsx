@@ -12,10 +12,11 @@
 //   底部「添加项目」四入口（打开文件夹…/新建项目…/从 Git 仓库克隆…/最近打开）；
 //   2026-11-03：页脚用户菜单整体下架——账户入口钉在单栏底部（AccountMenu），侧栏只保留会话上下文。
 // 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
 import { Archive, Check, ChevronRight, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
+import type { EmptySessionCandidate } from "../../../../../src/main/empty-sessions";
 import { relativeTime } from "../projections";
 import { fillKeys, withKeys } from "../shortcuts";
 import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, sessionStatus, sessionTime, sessionTitleOf, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
@@ -30,6 +31,7 @@ import { useNow } from "../useNow";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarProjects";
 export { ProjectSettingsDialog } from "./SidebarProjects";
 const SessionFilterMenu = lazy(() => import("./SessionFilterMenu").then((m) => ({ default: m.SessionFilterMenu })));
+const EmptyTasksDialog = lazy(() => import("./EmptyTasksDialog").then((m) => ({ default: m.EmptyTasksDialog })));
 import { toast } from "../toast";
 import "./sidebar-filter.css";
 
@@ -597,6 +599,43 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   const byPath = useMemo(() => new Map(props.projects.map((p) => [p.path, p])), [props.projects]);
   const now = nowMs;
   const sectionsFor = (list: readonly WorkspaceSession[]): ReturnType<typeof projectSections> => projectSections(pinnedOrder.ordered(list), now);
+  // ── 整理空任务（2026-12-03 业主批准）─────────────────────────────────
+  // 候选由**只读 IPC** 返回（不写盘）；清理复用已有的归档通道（归档=可恢复，不删盘）。
+  const [emptyCands, setEmptyCands] = useState<readonly EmptySessionCandidate[] | null>(null);
+  const [tidyOpen, setTidyOpen] = useState(false);
+  // 打开对话框时**冻结**候选快照：归档成功后父级会把候选刷成空，
+  // 若直接把活列表传进去，对话框会在 setDone 生效前被重渲染成「0 个」（实测）。
+  const [tidySnapshot, setTidySnapshot] = useState<readonly EmptySessionCandidate[]>([]);
+  const refreshEmptyCandidates = useCallback((): void => {
+    const api = (window as unknown as { agent?: { emptySessionCandidates?: () => Promise<EmptySessionCandidate[]> } }).agent;
+    if (api?.emptySessionCandidates === undefined) return;
+    void api.emptySessionCandidates()
+      .then((list) => { setEmptyCands(list); })
+      .catch((err: unknown) => {
+        // 读不到清单要说出来，不能静默当「没有空任务」——那会让用户以为判定没找到东西。
+        setEmptyCands([]);
+        toast.error(STR.emptyTasks.loadFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
+      });
+  }, []);
+  // 任务集变化（新建/归档/删除）时重算：候选数要跟着侧栏实际内容走。
+  useEffect(() => { refreshEmptyCandidates(); }, [refreshEmptyCandidates, props.sessions]);
+  // 直接走 IPC，不依赖 props.onArchiveSession —— 实测 WorkbenchView 从没把它传下来，
+  // 走 props 会静默什么都不做（点击成功、候选数不变）。归档 = 可恢复，不删盘。
+  const setArchived = async (ids: readonly string[], archived: boolean): Promise<void> => {
+    const api = (window as unknown as { agent?: { setSessionArchived?: (id: string, v: boolean) => Promise<unknown> } }).agent;
+    if (api?.setSessionArchived === undefined) return;
+    for (const id of ids) {
+      try { await api.setSessionArchived(id, archived); } catch { /* 单条失败不阻塞其余 */ }
+    }
+    refreshEmptyCandidates();
+  };
+  const tidyConfirm = async (ids: readonly string[]): Promise<void> => {
+    await setArchived(ids, true);
+    setEmptyCands(null);
+  };
+  const tidyUndo = async (ids: readonly string[]): Promise<void> => {
+    await setArchived(ids, false);
+  };
   const hasRowActions =
     props.onRenameSession !== undefined || props.onPinSession !== undefined ||
     props.onArchiveSession !== undefined || props.onDeleteSession !== undefined ||
@@ -803,6 +842,8 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                 density={density}
                 onChangeFilter={changeFilter}
                 onChangeDensity={changeDensity}
+                emptyCount={emptyCands?.length ?? 0}
+                onTidyEmpty={() => { setTidySnapshot(emptyCands ?? []); setTidyOpen(true); refreshEmptyCandidates(); }}
               />
             </Suspense>
           </span>
@@ -1049,6 +1090,20 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           onSave={(patch) => props.onUpdateProject(settingsFor, patch)}
           onPickDirectory={props.onPickDirectory}
         />
+      )}
+
+      {/* 注意：这里**不能**用 `emptyCands.length > 0` 当条件 —— 归档成功后候选变空，
+          对话框会被立刻卸载，用户就看不到「已归档 N 个 / 撤销」那一屏了（实测）。
+          入口在 N=0 时本来就不显示，所以「打开着」是唯一需要的条件。 */}
+      {tidyOpen && tidySnapshot.length > 0 && (
+        <Suspense fallback={null}>
+          <EmptyTasksDialog
+            candidates={tidySnapshot}
+            onCancel={() => { setTidyOpen(false); }}
+            onConfirm={tidyConfirm}
+            onUndo={tidyUndo}
+          />
+        </Suspense>
       )}
     </aside>
   );
