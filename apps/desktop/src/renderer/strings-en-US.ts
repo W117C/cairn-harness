@@ -31,7 +31,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   network: {
     workspaceMissingMark: "工作区未知",
     needsProjectTitle: "Web search is configured per project",
-    needsProjectBody: "Open a project in this window first. The endpoint and API key are stored in that project's .agent folder, so projects do not share them.",
+    needsProjectBody: "Open a project in this window first. The endpoint and API key are stored inside that project, so projects do not share them.",
   },
   quickStarts: {
     suggestedNext: "Suggested next steps",

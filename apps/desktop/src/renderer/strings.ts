@@ -965,8 +965,8 @@ export const STR = {
     workspaceMissingMark: "工作区未知",
     needsProjectTitle: "联网搜索是按项目设置的",
     needsProjectTitleEvolve: "进化是按项目统计的",
-    needsProjectBodyEvolve: "先在当前窗口打开一个项目，这一页才有可看的数据。经验、实验与候选都记在该项目的 .agent 目录下，不同项目互不影响。",
-    needsProjectBody: "先在当前窗口打开一个项目，这一页才有可配置的对象。搜索服务地址和 API Key 会保存在该项目的 .agent 目录下，不同项目互不影响。",
+    needsProjectBodyEvolve: "先在当前窗口打开一个项目，这一页才有可看的数据。经验、实验与候选都记在那个项目里，不同项目互不影响。",
+    needsProjectBody: "先在当前窗口打开一个项目，这一页才有可配置的对象。搜索服务地址和 API Key 会保存在那个项目里，不同项目互不影响。",
     enableLabel: "启用联网搜索",
     // on / off 已删除（2026-12-02）：本页两处布尔值都改走 Switch 控件，
     // 「开 / 关」由控件自己渲染（业主第 2 条：状态文字统一）。留在这里就是死键。

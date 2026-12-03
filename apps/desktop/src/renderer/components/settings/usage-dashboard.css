@@ -19,7 +19,10 @@
 .ud-period-bar h2 { margin: 0; font-size: var(--fs-body-lg); font-weight: 600; }
 .ud-range { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--hairline); border-radius: 9px; }
 .ud-range button { min-height: 28px; padding: 0 11px; border-radius: 6px; font-size: var(--fs-caption-sm); white-space: nowrap; color: hsl(var(--text-300)); }
-.ud-range button[aria-pressed="true"] { background: hsl(var(--text-000) / 9%); color: hsl(var(--text-000)); font-weight: 550; }
+/* 选中段（2026-12-03 统一）：与 .theme-opt.on 同一配方 —— 实心底 --bg-300 + 主文字色 + 无边框。
+   此前是 9% 主文字色叠色，比别的页面的分段控件「虚」一档：同一件事在通用页是实心块、
+   在用量页是淡淡一层，读者要重新学一次。轨道本身是凹陷底，bg-300 仍能浮起。 */
+.ud-range button[aria-pressed="true"] { background: hsl(var(--bg-300)); color: hsl(var(--text-000)); font-weight: var(--fw-medium); }
 .ud-section { border: 1px solid var(--hairline); border-radius: 12px; padding: 18px 20px; min-width: 0; }
 .ud-section h3 { margin: 0; font-size: var(--fs-body-md); font-weight: 600; }
 .ud-section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }

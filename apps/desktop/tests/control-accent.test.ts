@@ -93,6 +93,14 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
       ".diff-view-tabs button[aria-pressed=\"true\"] {",
       ".page-context-item[aria-pressed=\"true\"] {",
     ];
+    // 用量页的配方在另一份样式表里，单独读（它不在 styles.css）。
+    const usageCss = readFileSync(
+      fileURLToPath(new URL("../src/renderer/components/settings/usage-dashboard.css", import.meta.url)),
+      "utf8",
+    );
+    const usageBlock = usageCss.slice(usageCss.indexOf(".ud-range button[aria-pressed=\"true\"]"));
+    expect(usageBlock.slice(0, usageBlock.indexOf("}")), "用量页分段控件缺 --bg-300").toContain("--bg-300");
+    expect(usageBlock.slice(0, usageBlock.indexOf("}")), "用量页分段控件还在用叠色").not.toContain("/ 9%");
     for (const sel of rules) {
       const b = block(sel);
       expect(b, `${sel} 缺 --bg-300`).toContain("--bg-300");
