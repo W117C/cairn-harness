@@ -2348,11 +2348,12 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   border: 1px solid transparent; color: hsl(var(--text-200)); cursor: pointer;
 }
 .th-row button:hover:not(:disabled) { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
-/* 选中段 = elevated 背景 + primary 文字（批 5 细则 §五；未选 = secondary，不再用近隐灰）。
-   注意：--bg-elevated 是 HSL 三元组，必须 hsl() 包裹（裸 var() 是无效值）。 */
+/* 选中段（2026-12-03 统一）：与 .theme-opt.on / .mini-btn.on **同一配方** ——
+   实心底 --bg-300 + 主文字色 + 无边框。此前这里是「elevated 底 + 描边 + 卡片阴影」，
+   和通用页的分段控件长得不一样：同一件事（选一个档）在两张页面上是两套视觉语言。 */
 .th-row button[aria-pressed="true"] {
-  background: hsl(var(--bg-elevated)); border-color: var(--hairline-strong);
-  color: hsl(var(--text-000)); font-weight: var(--fw-bold); box-shadow: var(--shadow-card);
+  background: hsl(var(--bg-300)); border-color: transparent;
+  color: hsl(var(--text-000)); font-weight: var(--fw-medium);
 }
 /* 档位按键整组按模型能力开合（P2-2 brief：Segmented 四键常摆，未声明支持 = 整组禁用 + 注记）。 */
 .th-row button:disabled { opacity: 0.5; cursor: default; }
@@ -2935,7 +2936,8 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .cp-th { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); padding: 0 var(--space-sm) 8px calc(var(--space-sm) + 28px + var(--space-xs)); }
 .cp-th-chip { height: 20px; padding: 0 7px; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: hsl(var(--bg-100)); color: hsl(var(--text-300)); font-size: var(--fs-caption-2xs); cursor: pointer; }
 .cp-th-chip:hover:not(:disabled) { border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
-.cp-th-chip[aria-pressed="true"] { background: hsl(var(--bg-elevated)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
+/* 同配方：实心底 + 主文字色 + 无边框（2026-12-03 统一）。 */
+.cp-th-chip[aria-pressed="true"] { background: hsl(var(--bg-300)); border-color: transparent; color: hsl(var(--text-000)); }
 .cp-th-def { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; color: hsl(var(--text-400)); font-size: var(--fs-caption-xs); }
 .cp-th-def select { height: 20px; padding: 0 var(--space-xs); border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: hsl(var(--bg-100)); color: hsl(var(--text-200)); font-size: var(--fs-caption-2xs); }
 .cp-th-note { flex-basis: 100%; color: hsl(var(--text-400)); font-size: var(--fs-caption-xs); }
@@ -3334,7 +3336,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .diff-view-head { display: flex; justify-content: flex-end; padding: 4px 6px; border-bottom: 1px solid var(--hairline); background: hsl(var(--bg-300)); }
 .diff-view-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: hsl(from hsl(var(--text-000)) h s l / 6%); }
 .diff-view-tabs button { min-height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: calc(var(--radius-xs) - 1px); font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); }
-.diff-view-tabs button[aria-pressed="true"] { background: hsl(var(--bg-000)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); font-weight: var(--fw-semibold); box-shadow: var(--shadow-card); }
+/* 同配方（2026-12-03 统一）。注意这个控件在**凹陷轨道**里，实心底仍要能浮起：
+   轨道是 6% 主文字色，bg-300 比它更亮，视觉上仍然分离。 */
+.diff-view-tabs button[aria-pressed="true"] { background: hsl(var(--bg-300)); border-color: transparent; color: hsl(var(--text-000)); font-weight: var(--fw-medium); }
 .diff-split { display: flex; flex-direction: column; }
 .diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .diff-cell { display: flex; align-items: baseline; min-width: 0; position: relative;
@@ -4287,7 +4291,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   color: hsl(var(--text-000));
 }
 .page-context-item[aria-pressed="true"] {
-  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
+  /* 同配方（2026-12-03 统一）：实心底，不再用半透明叠色。 */
+  background: hsl(var(--bg-300));
   color: hsl(var(--text-000)); font-weight: var(--fw-medium);
 }
 .page-context-empty {

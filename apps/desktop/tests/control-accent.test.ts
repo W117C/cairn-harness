@@ -81,6 +81,30 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     expect(chipRule).not.toContain("accent-brand");
   });
 
+  it("所有分段控件的选中态用**同一配方**（2026-12-03 统一）", () => {
+    // 统一前实测四种写法并存：bg-300 / bg-elevated / bg-000+边框+阴影 / 半透明叠色。
+    // 同一件事（在一组里选一个）在四张页面上长成四种样子，读者每换一页就要重新学一次。
+    // 契约：选中 = 实心底 --bg-300 + 主文字色 + 无边框。
+    const rules = [
+      ".theme-opt.on {",
+      ".mini-btn.on, .mini-btn[aria-pressed=\"true\"] {",
+      ".th-row button[aria-pressed=\"true\"] {",
+      ".cp-th-chip[aria-pressed=\"true\"] {",
+      ".diff-view-tabs button[aria-pressed=\"true\"] {",
+      ".page-context-item[aria-pressed=\"true\"] {",
+    ];
+    for (const sel of rules) {
+      const b = block(sel);
+      expect(b, `${sel} 缺 --bg-300`).toContain("--bg-300");
+      expect(b, `${sel} 缺 --text-000`).toContain("--text-000");
+      // 不吃语义色（强调色只留少数几处）
+      expect(b, `${sel} 用了强调色`).not.toContain("accent-brand");
+      expect(b, `${sel} 用了控件蓝`).not.toContain("accent-control");
+      // 不再靠卡片阴影表达「选中」
+      expect(b, `${sel} 还在用阴影表选中`).not.toContain("--shadow-card");
+    }
+  });
+
   it("原生勾选框不吃控件蓝（2026-11-05）：点选后是品牌色方块，不是浏览器默认蓝", () => {
     expect(CSS).toContain('input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--accent-brand)); }');
     const network = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/network-settings.css", import.meta.url)), "utf8");
