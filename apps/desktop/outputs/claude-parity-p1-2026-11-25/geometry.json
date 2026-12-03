@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T12:21:57.330Z",
+  "generatedAt": "2026-12-03T13:17:31.970Z",
   "coverage": "working-tree",
-  "rendererDigest": "e06eac152c29539591506994c733d0c71953953eda4c162eee65646c9b5744c1",
+  "rendererDigest": "6e95a49189cae7ee5203748b195ec28240d689226ca17d3767f7147b5cb70726",
   "buildFresh": true,
-  "srcMtime": "2026-12-02T12:21:32.561Z",
-  "distMtime": "2026-12-02T12:21:42.318Z",
+  "srcMtime": "2026-12-03T12:57:17.758Z",
+  "distMtime": "2026-12-03T12:58:08.662Z",
   "samples": [
     {
       "locale": "zh-CN",
@@ -235,7 +235,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -356,11 +356,11 @@
               "label": "本机",
               "pressed": null,
               "box": {
-                "x": 611.6015625,
+                "x": 611.375,
                 "y": 474.9453125,
-                "left": 611.6015625,
+                "left": 611.375,
                 "top": 474.9453125,
-                "right": 686.6015625,
+                "right": 686.375,
                 "bottom": 514.9453125,
                 "width": 75,
                 "height": 40
@@ -626,7 +626,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -747,11 +747,11 @@
               "label": "本机",
               "pressed": null,
               "box": {
-                "x": 611.6015625,
+                "x": 611.375,
                 "y": 474.9453125,
-                "left": 611.6015625,
+                "left": 611.375,
                 "top": 474.9453125,
-                "right": 686.6015625,
+                "right": 686.375,
                 "bottom": 514.9453125,
                 "width": 75,
                 "height": 40
@@ -1017,7 +1017,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -1138,11 +1138,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 827.6015625,
+                "x": 827.375,
                 "y": 578.9921875,
-                "left": 827.6015625,
+                "left": 827.375,
                 "top": 578.9921875,
-                "right": 934.8046875,
+                "right": 934.578125,
                 "bottom": 618.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -1408,7 +1408,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -1529,11 +1529,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 827.6015625,
+                "x": 827.375,
                 "y": 578.9921875,
-                "left": 827.6015625,
+                "left": 827.375,
                 "top": 578.9921875,
-                "right": 934.8046875,
+                "right": 934.578125,
                 "bottom": 618.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -1799,7 +1799,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -1920,11 +1920,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 659.1015625,
+                "x": 658.875,
                 "y": 458.9453125,
-                "left": 659.1015625,
+                "left": 658.875,
                 "top": 458.9453125,
-                "right": 766.3046875,
+                "right": 766.078125,
                 "bottom": 498.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -2190,7 +2190,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -2311,11 +2311,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 659.1015625,
+                "x": 658.875,
                 "y": 458.9453125,
-                "left": 659.1015625,
+                "left": 658.875,
                 "top": 458.9453125,
-                "right": 766.3046875,
+                "right": 766.078125,
                 "bottom": 498.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -2581,7 +2581,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -2702,11 +2702,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 579.1015625,
+                "x": 578.875,
                 "y": 438.9453125,
-                "left": 579.1015625,
+                "left": 578.875,
                 "top": 438.9453125,
-                "right": 686.3046875,
+                "right": 686.078125,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -2972,7 +2972,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -3093,11 +3093,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 579.1015625,
+                "x": 578.875,
                 "y": 438.9453125,
-                "left": 579.1015625,
+                "left": 578.875,
                 "top": 438.9453125,
-                "right": 686.3046875,
+                "right": 686.078125,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -3363,7 +3363,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -3484,11 +3484,11 @@
               "label": "本机",
               "pressed": null,
               "box": {
-                "x": 611.078125,
+                "x": 610.5859375,
                 "y": 474.9453125,
-                "left": 611.078125,
+                "left": 610.5859375,
                 "top": 474.9453125,
-                "right": 686.078125,
+                "right": 685.5859375,
                 "bottom": 514.9453125,
                 "width": 75,
                 "height": 40
@@ -3754,7 +3754,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -3875,11 +3875,11 @@
               "label": "本机",
               "pressed": null,
               "box": {
-                "x": 611.078125,
+                "x": 610.5859375,
                 "y": 474.9453125,
-                "left": 611.078125,
+                "left": 610.5859375,
                 "top": 474.9453125,
-                "right": 686.078125,
+                "right": 685.5859375,
                 "bottom": 514.9453125,
                 "width": 75,
                 "height": 40
@@ -4145,7 +4145,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -4266,11 +4266,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 827.078125,
+                "x": 826.5859375,
                 "y": 578.9921875,
-                "left": 827.078125,
+                "left": 826.5859375,
                 "top": 578.9921875,
-                "right": 934.28125,
+                "right": 933.7890625,
                 "bottom": 618.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -4536,7 +4536,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -4657,11 +4657,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 827.078125,
+                "x": 826.5859375,
                 "y": 578.9921875,
-                "left": 827.078125,
+                "left": 826.5859375,
                 "top": 578.9921875,
-                "right": 934.28125,
+                "right": 933.7890625,
                 "bottom": 618.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -4927,7 +4927,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -5048,11 +5048,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 658.578125,
+                "x": 658.0859375,
                 "y": 458.9453125,
-                "left": 658.578125,
+                "left": 658.0859375,
                 "top": 458.9453125,
-                "right": 765.78125,
+                "right": 765.2890625,
                 "bottom": 498.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -5318,7 +5318,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -5439,11 +5439,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 658.578125,
+                "x": 658.0859375,
                 "y": 458.9453125,
-                "left": 658.578125,
+                "left": 658.0859375,
                 "top": 458.9453125,
-                "right": 765.78125,
+                "right": 765.2890625,
                 "bottom": 498.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -5709,7 +5709,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -5830,11 +5830,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 578.578125,
+                "x": 578.0859375,
                 "y": 438.9453125,
-                "left": 578.578125,
+                "left": 578.0859375,
                 "top": 438.9453125,
-                "right": 685.78125,
+                "right": 685.2890625,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -6100,7 +6100,7 @@
             "row": "search",
             "destination": null,
             "label": "搜索",
-            "ariaLabel": "搜索会话",
+            "ariaLabel": "搜索任务",
             "ariaCurrent": null,
             "ariaExpanded": "false",
             "box": {
@@ -6221,11 +6221,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 578.578125,
+                "x": 578.0859375,
                 "y": 438.9453125,
-                "left": 578.578125,
+                "left": 578.0859375,
                 "top": 438.9453125,
-                "right": 685.78125,
+                "right": 685.2890625,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -6612,11 +6612,11 @@
               "label": "This computer",
               "pressed": null,
               "box": {
-                "x": 638.328125,
+                "x": 635.828125,
                 "y": 451.9453125,
-                "left": 638.328125,
+                "left": 635.828125,
                 "top": 451.9453125,
-                "right": 775.9296875,
+                "right": 773.4296875,
                 "bottom": 491.9453125,
                 "width": 137.6015625,
                 "height": 40
@@ -7003,11 +7003,11 @@
               "label": "This computer",
               "pressed": null,
               "box": {
-                "x": 638.328125,
+                "x": 635.828125,
                 "y": 451.9453125,
-                "left": 638.328125,
+                "left": 635.828125,
                 "top": 451.9453125,
-                "right": 775.9296875,
+                "right": 773.4296875,
                 "bottom": 491.9453125,
                 "width": 137.6015625,
                 "height": 40
@@ -7394,11 +7394,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 854.328125,
+                "x": 851.828125,
                 "y": 558.9921875,
-                "left": 854.328125,
+                "left": 851.828125,
                 "top": 558.9921875,
-                "right": 961.53125,
+                "right": 959.03125,
                 "bottom": 598.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -7785,11 +7785,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 854.328125,
+                "x": 851.828125,
                 "y": 558.9921875,
-                "left": 854.328125,
+                "left": 851.828125,
                 "top": 558.9921875,
-                "right": 961.53125,
+                "right": 959.03125,
                 "bottom": 598.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -8176,11 +8176,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 685.828125,
+                "x": 683.328125,
                 "y": 438.9453125,
-                "left": 685.828125,
+                "left": 683.328125,
                 "top": 438.9453125,
-                "right": 793.03125,
+                "right": 790.53125,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -8567,11 +8567,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 685.828125,
+                "x": 683.328125,
                 "y": 438.9453125,
-                "left": 685.828125,
+                "left": 683.328125,
                 "top": 438.9453125,
-                "right": 793.03125,
+                "right": 790.53125,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -8958,11 +8958,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 605.828125,
+                "x": 603.328125,
                 "y": 435.9453125,
-                "left": 605.828125,
+                "left": 603.328125,
                 "top": 435.9453125,
-                "right": 713.03125,
+                "right": 710.53125,
                 "bottom": 475.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -9349,11 +9349,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 605.828125,
+                "x": 603.328125,
                 "y": 435.9453125,
-                "left": 605.828125,
+                "left": 603.328125,
                 "top": 435.9453125,
-                "right": 713.03125,
+                "right": 710.53125,
                 "bottom": 475.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -9740,11 +9740,11 @@
               "label": "This computer",
               "pressed": null,
               "box": {
-                "x": 637.3515625,
+                "x": 634.5625,
                 "y": 451.9453125,
-                "left": 637.3515625,
+                "left": 634.5625,
                 "top": 451.9453125,
-                "right": 774.953125,
+                "right": 772.1640625,
                 "bottom": 491.9453125,
                 "width": 137.6015625,
                 "height": 40
@@ -10131,11 +10131,11 @@
               "label": "This computer",
               "pressed": null,
               "box": {
-                "x": 637.3515625,
+                "x": 634.5625,
                 "y": 451.9453125,
-                "left": 637.3515625,
+                "left": 634.5625,
                 "top": 451.9453125,
-                "right": 774.953125,
+                "right": 772.1640625,
                 "bottom": 491.9453125,
                 "width": 137.6015625,
                 "height": 40
@@ -10522,11 +10522,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 853.3515625,
+                "x": 850.5625,
                 "y": 558.9921875,
-                "left": 853.3515625,
+                "left": 850.5625,
                 "top": 558.9921875,
-                "right": 960.5546875,
+                "right": 957.765625,
                 "bottom": 598.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -10913,11 +10913,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 853.3515625,
+                "x": 850.5625,
                 "y": 558.9921875,
-                "left": 853.3515625,
+                "left": 850.5625,
                 "top": 558.9921875,
-                "right": 960.5546875,
+                "right": 957.765625,
                 "bottom": 598.9921875,
                 "width": 107.203125,
                 "height": 40
@@ -11304,11 +11304,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 684.8515625,
+                "x": 682.0625,
                 "y": 438.9453125,
-                "left": 684.8515625,
+                "left": 682.0625,
                 "top": 438.9453125,
-                "right": 792.0546875,
+                "right": 789.265625,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -11695,11 +11695,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 684.8515625,
+                "x": 682.0625,
                 "y": 438.9453125,
-                "left": 684.8515625,
+                "left": 682.0625,
                 "top": 438.9453125,
-                "right": 792.0546875,
+                "right": 789.265625,
                 "bottom": 478.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -12086,11 +12086,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 604.8515625,
+                "x": 602.0625,
                 "y": 435.9453125,
-                "left": 604.8515625,
+                "left": 602.0625,
                 "top": 435.9453125,
-                "right": 712.0546875,
+                "right": 709.265625,
                 "bottom": 475.9453125,
                 "width": 107.203125,
                 "height": 40
@@ -12477,11 +12477,11 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 604.8515625,
+                "x": 602.0625,
                 "y": 435.9453125,
-                "left": 604.8515625,
+                "left": 602.0625,
                 "top": 435.9453125,
-                "right": 712.0546875,
+                "right": 709.265625,
                 "bottom": 475.9453125,
                 "width": 107.203125,
                 "height": 40

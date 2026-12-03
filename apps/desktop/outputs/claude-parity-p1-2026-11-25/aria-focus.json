@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T12:21:57.330Z",
+  "generatedAt": "2026-12-03T13:17:31.970Z",
   "coverage": "working-tree",
   "samples": [
     {
@@ -46,7 +46,7 @@
           "row": "search",
           "destination": null,
           "label": "搜索",
-          "ariaLabel": "搜索会话",
+          "ariaLabel": "搜索任务",
           "ariaCurrent": null,
           "ariaExpanded": "false",
           "box": {
@@ -190,7 +190,7 @@
           "row": "search",
           "destination": null,
           "label": "搜索",
-          "ariaLabel": "搜索会话",
+          "ariaLabel": "搜索任务",
           "ariaCurrent": null,
           "ariaExpanded": "false",
           "box": {

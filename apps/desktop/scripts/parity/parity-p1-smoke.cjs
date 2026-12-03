@@ -567,7 +567,11 @@ async function exerciseCase(win, js, locale, theme) {
   const searchClosed = await js(MEASURE);
   check(`${prefix} Search Esc 收起并回焦入口`, searchClosed?.active?.dataRow === "search", searchClosed?.active);
 
-  await chooseAccountMenuItem(win, js, locale === "zh-CN" ? "定时任务" : "Routines");
+  // 2026-12-03：账户菜单这一项的中文文案已从「定时任务」迁到「自动化」
+  // （侧栏「能力/看板」分组那轮术语统一，见 strings.ts 的 sidebar.rowRoutines）。
+  // 探针按文案点菜单项 ⇒ 文案变了探针必须跟上，否则报的是「找不到目标」
+  // 而不是真实缺陷。英文侧一直是 Routines，未变。
+  await chooseAccountMenuItem(win, js, locale === "zh-CN" ? "自动化" : "Routines");
   await waitFor(() => js(`!!document.querySelector('.destination-page')`), "Routines page");
   const routines = await js(`({ page: !!document.querySelector('.destination-page'), title: document.querySelector('[data-header-title="true"]')?.textContent?.trim() ?? '' })`);
   check(`${prefix} Routines 从账户菜单打开真实目的地`, routines?.page === true, routines);
