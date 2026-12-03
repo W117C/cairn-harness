@@ -131,7 +131,7 @@ import {
 import { isAppShellUrl, shellAppPath } from "./shell-url";
 import { WindowWorkspaceContext } from "./window-workspace-context";
 import { ProjectRegistry } from "../../../../src/main/project-registry";
-import { loadCustomProviders } from "../../../../src/main/custom-provider-store";
+import { customProvidersPath, loadCustomProviders } from "../../../../src/main/custom-provider-store";
 import { installCustomProviders } from "../../../../src/providers/registry";
 import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } from "../../../../src/main/provider-setup";
 import { createProjectFolder } from "../../../../src/main/project-create";
@@ -699,7 +699,19 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 透传、App.tsx 挂载即调，wired 表却从没这行 ⇒ renderer 调用即 reject「No handler registered」，
   // 模型选择器自 M2 起静默失效（providerInfo 恒 null）。实现直走 settings-handlers 的同名 read
   // model（无参异步，kernel-host 已注入 resolveProviderKind 依赖面），选择器恢复真值目录。
-  getProviderInfo: () => providerInfo(),
+  // 2026-12-03 业主第 9 条：失败时把**原始路径与错误**写进日志。
+  // providers.json 的路径是 `<workspace>/.agent/providers.json`，而启动期的 workspace
+  // 取决于 `CAIRN_DESKTOP_WORKSPACE` / 打包态的 `userData/workspace` / 开发态仓库根
+  // —— 也就是说它**依赖启动位置**，不是用户当前打开的那个项目。真出问题时，
+  // 日志里必须有这个路径，否则「列表读取失败」只能靠猜。
+  getProviderInfo: () => providerInfo().catch((err: unknown) => {
+    const ws = workspaceContext() ?? workspace;
+    console.error(
+      `[provider-info] 读取失败：workspace=${ws}；providers=${JSON.stringify(customProvidersPath(ws))}；` +
+      `错误=${err instanceof Error ? err.message : String(err)}`,
+    );
+    throw err;
+  }),
   // v11：listProjects 收 options（recentFirst = 「最近打开」菜单序；includeRemoved = 含软删除记录）。
   listProjects: async (options) => {
     const records = await projectRegistry.list(options as { includeRemoved?: boolean; recentFirst?: boolean } | undefined);
