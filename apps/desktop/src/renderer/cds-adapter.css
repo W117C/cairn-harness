@@ -59,8 +59,17 @@ body[data-dsh-claude-style] {
   --hairline: var(--border);
   --hairline-strong: var(--border-strong);
   --surface: from var(--surface-2) h s l;
-  --surface-2: var(--surface-panel);
-  --surface-3: var(--surface-popover);
+  /* --surface-2 / --surface-3 **不再在这里重定义**（2026-12-03 修）。
+     原因：vendor 的 :root 里有 `--surface-panel: var(--surface-2)` 与
+     `--surface-popover: var(--surface-3)`；本文件曾在 body 上写
+     `--surface-2: var(--surface-panel)` / `--surface-3: var(--surface-popover)`，
+     继承下来就成了**自引用环** ⇒ 这两个变量在 body 上整体 invalid ⇒
+     `--dsh-claude-card: var(--surface-2)` 跟着 invalid ⇒
+     `dsh-claude-style.css` 的 `.pop/.pop-rd { background: var(--dsh-claude-card) }`
+     整条声明作废 ⇒ 浮层背景 unset ⇒ **透明**，背后页面文字直接穿过来。
+     实测：`.pop` 的 computed background = rgba(0,0,0,0)。
+     现在直接继承 vendor 的 :root 值（暗色 surface-2=#1a1a19 / surface-3=#20201f），
+     不另起一套；同名变量的语义由 vendor 一处定义。 */
 
   /* ── 品牌陶土橙：CDS 的 clay（`brand` 角色专属，只给 Claude 主动作）── */
   --accent-brand: from var(--clay) h s l;

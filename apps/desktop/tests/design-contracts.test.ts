@@ -152,6 +152,19 @@ describe("A3 侧栏行顺序：新任务 → 搜索 → 能力 → 任务列表 
     expect(filterAt).toBeLessThan(sidebar.indexOf('className="group-head"', headAt));
   });
 
+  it("筛选菜单开着时，筛选空态整块收起（不切出残字）", () => {
+    // 2026-12-03 业主截图第 5/6 张：菜单向下开、压在「「运行中」下没有任务 / 清除筛选」
+    // 上时，空态文案被切成两半，左边露出两个残字（「「」和「清」）。
+    // 解法是菜单开着时把空态整块收掉（浮层盖东西正常，切出残字不正常）；
+    // **不改菜单方向** —— 向上开会被 .sidenav 的 overflow:auto 裁掉，菜单内容直接消失。
+    const filterCss = read("components/sidebar-filter.css");
+    expect(filterCss).toContain(".sidenav:has(.side-filter-menu.show) .side-filter-empty { display: none; }");
+    // 菜单仍是向下开（贴着触发器，常规下拉菜单方向）
+    const filterMenu = read("components/SessionFilterMenu.tsx");
+    expect(filterMenu).toContain('className="side-filter-menu"');
+    expect(filterMenu).not.toMatch(/up=\{up\}/);
+  });
+
   it("底部账户整行在 AppRail 之后（DOM 顺序 = 视觉顺序）", () => {
     // AppRail 是 nav.app-rail，账户行在 .app-rail-user；两者同属单栏
     expect(rail).toMatch(/className="app-rail"/);

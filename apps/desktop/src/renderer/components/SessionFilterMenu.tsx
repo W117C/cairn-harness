@@ -25,6 +25,13 @@ export function SessionFilterMenu(props: {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  /** 菜单开着时把下方的空态整块收掉（2026-12-03 业主截图第 5/6 张）。
+   *  菜单向下开、压在空态上时，空态文案会被**切成两半**——左边露出两个残字
+   *  （业主截图里就是「「」和「清」挂在菜单左边）。
+   *  浮层盖住东西是正常的，切出残字不是。
+   *  而空态的内容与菜单重复（都在说「这个筛选下没有任务」），收起不丢信息。
+   *  为什么不改菜单方向：向上开会被 .sidenav 的 overflow:auto 裁掉，菜单内容直接消失；
+   *  而向下开才是常规下拉菜单的方向（贴着触发器）。 */
   const close = (): void => { setOpen(false); };
   usePopoverDismiss(open, close, boxRef, buttonRef);
   // 2026-11-02 审查补漏：换成自绘菜单后丢掉了方向键导航（Radix 原本提供）。
