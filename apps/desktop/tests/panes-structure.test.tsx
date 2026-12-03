@@ -64,7 +64,7 @@ describe("变更窗格", () => {
     // 无验证事件 ⇒ 「未验证」词（不是绿）
     expect(html).toContain("未验证");
     const empty = renderToStaticMarkup(<ChangesPane events={[]} onPathMenu={noop} />);
-    expect(empty).toContain("本会话还没有文件改动");
+    expect(empty).toContain("本任务还没有文件改动");
   });
 });
 

@@ -77,7 +77,7 @@ export async function handleCardAction(req: CardActionRequest): Promise<{ ok: bo
   if (req.scope === "always" && req.targetAgentId) {
     return {
       ok: false,
-      error: "worker 永不写 always：scope=always 仅主会话可发（§11.7.6），该 card_action 拒绝落流",
+      error: "worker 永不写 always：scope=always 仅主任务可发（§11.7.6），该 card_action 拒绝落流",
     };
   }
   const approvalId =

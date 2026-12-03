@@ -67,7 +67,7 @@ describe("usage dashboard", () => {
     expect(html).toContain("new-model");
     expect(html).toContain("未记录日期");
     expect(html).toContain("未记录模型");
-    expect(html).toContain("1 个会话无法读取");
+    expect(html).toContain("1 个任务无法读取");
     expect(html).toContain("2 行损坏记录");
     expect(html).toContain('aria-label="统计时间范围"');
     expect(html).toContain('aria-label="最近 30 天的每日用量"');
@@ -111,7 +111,7 @@ describe("usage dashboard", () => {
   it("does not turn sessions without usage or an older payload into measured zero", () => {
     const html = renderToStaticMarkup(<UsageDashboard data={{ ...data, totals: { ...data.totals, usageCount: 0 }, analytics: { ...data.analytics!, buckets: [], activity: [], sessionsWithUsage: 0, sessionsWithoutUsage: 2 } }} refreshing={false} error={null} onRefresh={() => undefined} />);
     expect(html).toContain("尚无用量记录");
-    expect(html).toContain("2 个会话没有上报用量");
+    expect(html).toContain("2 个任务没有上报用量");
     const older = renderToStaticMarkup(<UsageDashboard data={{ ...data, analytics: undefined }} refreshing={false} error={null} onRefresh={() => undefined} />);
     expect(older).toContain("详细统计暂不可用");
   });

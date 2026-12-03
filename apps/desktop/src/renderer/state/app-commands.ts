@@ -32,7 +32,9 @@ interface AppCommandsDeps {
   toggleCheat: () => void;
   closeCheat: () => void;
   ctrlTabCycle: boolean;
-  composerMenuBlock: "暂不可切换：正在载入排队消息…" | "暂不可切换：正在创建会话…" | "暂不可切换：先处理上方的决定卡…" | "暂不可切换：会话读取失败，请先重试" | null;
+  /** 这些是**字面量类型**（调用方要能按文案判等）；文案改一次这里要跟着改。
+   *  2026-12-03 术语统一：会话 → 任务。 */
+  composerMenuBlock: "暂不可切换：正在载入排队消息…" | "暂不可切换：正在创建任务…" | "暂不可切换：先处理上方的决定卡…" | "暂不可切换：任务读取失败，请先重试" | null;
   askForActive: AskPayload | null;
   pendingClarify: { callId: string; questions: ClarifyQuestion[]; } | null;
   pendingPlan: { callId: string; plan: PlanProposal; } | null;

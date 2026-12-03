@@ -9,5 +9,5 @@ it("归档确认带运行态，卡片前置后台继续跑说明", () => {
   const scrims = readRendererFile("panes/ConfirmScrims.tsx");
   expect(scrims).toContain("archiveConfirm.running === true");
   expect(scrims).toContain("STR.sessionConfirm.archiveRunningNote");
-  expect(STR.sessionConfirm.archiveRunningNote).toBe("该会话正在运行：归档后本轮（含已排队消息）会在后台继续跑，完成后照常通知。");
+  expect(STR.sessionConfirm.archiveRunningNote).toBe("该任务正在运行：归档后本轮（含已排队消息）会在后台继续跑，完成后照常通知。");
 });

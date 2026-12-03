@@ -292,7 +292,8 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     planFiles: "{count} files",
   },
   surfaceMode: {
-    label: "Session mode",
+    label: "Task mode",
+    desc: "Read-only chat, or allow it to change files in this project.",
     claude: "Chat",
     code: "Workspace",
     claudeDescription: "Chat with read-only tools",

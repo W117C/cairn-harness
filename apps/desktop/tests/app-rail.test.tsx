@@ -41,7 +41,7 @@ describe("AppRail（收敛后的单栏顶部）", () => {
   it("keeps Search controlled and distinct from the command palette", () => {
     const closed = html();
     expect(closed).toContain('data-sidebar-search-toggle="true"');
-    expect(closed).toContain('aria-label="搜索会话"');
+    expect(closed).toContain('aria-label="搜索任务"');
     expect(closed).toContain('aria-expanded="false"');
     expect(html(true)).toContain('aria-expanded="true"');
   });

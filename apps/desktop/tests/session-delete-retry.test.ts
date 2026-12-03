@@ -81,7 +81,7 @@ describe("接线：确认时带运行态、执行时先停再删", () => {
     const scrims = readRendererFile("panes/ConfirmScrims.tsx");
     expect(scrims).toContain("deleteConfirm.running === true");
     expect(scrims).toContain("STR.sessionConfirm.deleteRunningNote");
-    expect(STR.sessionConfirm.deleteRunningNote).toBe("该会话正在运行：确认后会先停止本轮，再删除。");
+    expect(STR.sessionConfirm.deleteRunningNote).toBe("该任务正在运行：确认后会先停止本轮，再删除。");
     expect(scrims).toContain("STR.sessionConfirm.stopAndDelete");
     expect(STR.sessionConfirm.stopAndDelete).toBe("停止并删除");
     expect(scrims).toContain("doDeleteSession(target.id, target)");

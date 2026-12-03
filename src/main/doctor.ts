@@ -351,8 +351,8 @@ export function collectDoctorChecks(f: DoctorFacts): DoctorCheck[] {
     hint: "修好或删除该文件后重跑；桌面设置页也会出同一条横幅",
   }));
   checks.push(fileFaceCheck("sessions", f.sessionsFace, {
-    absent: "还没有会话（会话目录未建）",
-    ok: "会话元数据可读",
+    absent: "还没有任务（任务目录未建）",
+    ok: "任务元数据可读",
     // 仓库的原句已带路径与出路（第 770 页），不再前缀第二遍。
     broken: (face) => face.message.includes(face.path) ? face.message : `会话元数据损坏：${face.path}（${face.message}）`,
     hint: "按原句里的去处处理后重跑本命令（桌面会同步显示同一问题）",

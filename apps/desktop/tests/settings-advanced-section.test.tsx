@@ -84,10 +84,10 @@ describe("高级段的字段真的接上了", () => {
     const html = renderToStaticMarkup(
       <AdvancedSection settings={DEFAULT_SETTINGS} onSaveKey={() => undefined} />,
     );
-    for (const label of ["子代理工具", "收束前补一拍验证", "验证红了自动返修一轮", "同时运行的定时会话上限"]) {
+    for (const label of ["子代理工具", "收束前补一拍验证", "验证红了自动返修一轮", "同时运行的定时任务上限"]) {
       expect(html, `${label} 未渲染`).toContain(label);
     }
-    expect(html).toContain('aria-label="同时运行的定时会话上限"');
+    expect(html).toContain('aria-label="同时运行的定时任务上限"');
     expect(html).toContain(`value="${String(DEFAULT_SETTINGS.scheduleConcurrencyCap)}"`);
     // 三枚开关的缺省态与 DEFAULT_SETTINGS 同源：subagentTools/autoVerify 开、autoVerifyRepair 关。
     const sw = (label: string): string => html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "";

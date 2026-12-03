@@ -32,6 +32,6 @@ describe("F2 重命名", () => {
     expect(app.match(/startRename: startBarRename/g)?.length).toBe(2);
     // 收编后（第 1065 页）：F2 行文案走 STR 单源——源里钉接线，值在 STR 锚定（口径不变）。
     expect(shortcuts).toContain('{ keys: "F2", what: STR.shortcutTable.rename }');
-    expect(STR.shortcutTable.rename).toBe("重命名当前会话（点工具栏会话名亦可）");
+    expect(STR.shortcutTable.rename).toBe("重命名当前任务（点工具栏任务名亦可）");
   });
 });

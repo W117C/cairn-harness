@@ -140,8 +140,8 @@ describe("③ 同源哨兵（tooltip 与表同源，防漂移）", () => {
     expect(appSrc).not.toContain("设置（⌘,）");
     // 裸词组是「strings.ts 里搜索只描述会话筛选」的原判据（命令面板本来就可以这样说），仍读表文件。
     expect(stringsSrc).not.toContain("搜索会话与命令");
-    expect(stringsSrc).toContain('search: "搜索会话"');
-    expect(stringsSrc).toContain('searchTip: "搜索会话"');
+    expect(stringsSrc).toContain('search: "搜索任务"');
+    expect(stringsSrc).toContain('searchTip: "搜索任务"');
   });
 });
 
@@ -345,7 +345,7 @@ describe("⑥ 面板键位提示全部走表（第 910 页：文件头自己写�
     const shortcuts = readFileSync(fileURLToPath(new URL("../src/renderer/shortcuts.ts", import.meta.url)), "utf8");
     // 收编后（第 1065 页）：核心 label 走 STR.shortcut——源里钉接线，值在 STR 锚定。
     expect(shortcuts).toContain('{ id: "rename", keys: "F2", label: STR.shortcut.rename }');
-    expect(STR.shortcut.rename).toBe("重命名当前会话");
+    expect(STR.shortcut.rename).toBe("重命名当前任务");
     // 反向自证：不是把提示删掉了事——渲染分支仍在（值为 null 才不摆）。
     expect(paletteSrc).toContain('{renameKeys !== null && <span className="cp-keys">{renameKeys}</span>}');
   });

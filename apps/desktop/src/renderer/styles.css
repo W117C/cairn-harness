@@ -51,11 +51,17 @@ body {
    单层 outline 的问题：元素与环之间没有隔离层，深色元素上"环"会糊进本体。
    这里用 box-shadow 三层复现；outline 保留一条透明占位以兼容读屏/强制颜色模式。 */
 :focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
+  /* 2026-12-03 业主第 1 条：焦点环**画在 outline 上**，不再只靠 box-shadow。
+     实测根因：`.tb-btn` / `.app-rail-item` 等组件自带 `box-shadow: none`，
+     把全局那三层阴影整条覆盖掉 —— 键盘焦点在这些控件上肉眼不可见。
+     outline 不会被 box-shadow 重置，且颜色可测（对比度能算）。 */
+  /* `!important` 是刻意的：大量组件用 `outline: 0` / `outline: none` 做重置，
+     不加这一层，键盘焦点会在这些控件上被静默抹掉（实测 tb-btn 就是这样）。
+     焦点环是可访问性底线，不是主题偏好——所以它优先级最高。 */
+  outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
+  outline-offset: 2px !important;
   box-shadow:
     inset 0 0 0 1px hsl(var(--bg-100)),
-    0 0 0 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)),
     0 0 6px 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha));
   border-radius: var(--radius-xs);
   /* 焦点是**微反馈**（60ms 档）：环要「亮起来」而不是啪地出现；离开焦点时也一起淡出。
@@ -2517,7 +2523,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 
 /* 空态：垂直居中；图标 + 标题 + 说明 + 主按钮；不摆统计卡 */
-.ss-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding: 48px var(--space-lg); }
+.ss-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; box-sizing: border-box; max-height: 160px; padding: 20px var(--space-lg); }
 .ss-empty-ico { color: hsl(var(--text-400)); margin-bottom: var(--space-sm); }
 .ss-empty-title { font-size: var(--fs-body-md); font-weight: var(--fw-bold); color: hsl(var(--text-000)); }
 .ss-empty-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); max-width: 380px; line-height: 1.6; }

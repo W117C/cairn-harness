@@ -309,11 +309,11 @@ describe("⑤ 会话列顶部：搜索输入行按需展开（入口在行族）
     const html = sidebarHtml();
     expect(html).not.toContain('class="side-head"');
     expect(html).not.toContain('class="side-actions"');
-    expect(html).not.toContain('title="搜索会话（⌘K）"');
+    expect(html).not.toContain('title="搜索任务（⌘K）"');
     const expanded = sidebarHtml({ searchExpanded: true });
     expect(expanded).toContain('id="sidebar-session-search"');
-    expect(expanded).toContain('aria-label="搜索会话"');
-    expect(expanded).toContain('placeholder="搜索会话…"');
+    expect(expanded).toContain('aria-label="搜索任务"');
+    expect(expanded).toContain('placeholder="搜索任务…"');
   });
 
   it("旧入口下架：无行内「工作区路径」表单、无绝对路径 placeholder、无「新建工作区」钮", () => {
@@ -334,10 +334,10 @@ describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/�
     expect(html).not.toContain('class="side-new"');
     // 2026-12-01 业主：筛选不单独占一行 —— 它挂在首个分组标题行的右端（side-filter-slot）。
     expect(html).toContain('class="side-filter-slot"');
-    expect(html).toContain('aria-label="筛选会话：全部"');
+    expect(html).toContain('aria-label="筛选任务：全部"');
     // 筛选菜单已按需加载：Sidebar 的 SSR 只证明接线，菜单可访问性由真组件单独判卷。
     expect(readRendererFile("components/Sidebar.tsx")).toContain("<SessionFilterMenu");
-    expect(filterMenuHtml()).toContain('aria-label="筛选会话：全部"');
+    expect(filterMenuHtml()).toContain('aria-label="筛选任务：全部"');
   });
 
   it("每个会话都有固定状态槽，置顶标记收进次级信息行", () => {

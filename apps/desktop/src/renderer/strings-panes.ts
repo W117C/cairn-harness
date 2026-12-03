@@ -94,7 +94,7 @@ export const paneStrings = {
     terminal: "终端",
   },
   changesPane: {
-    empty: "本会话还没有文件改动。",
+    empty: "本任务还没有文件改动。",
     emptyHint: "agent 写盘后会在这里按轮列出。",
     verified: "验证通过",
     failed: "验证失败",
@@ -124,7 +124,7 @@ export const paneStrings = {
     assistant: "回复",
     tool: "工具",
     usage: "用量",
-    empty: "本会话还没有可列的事件。",
+    empty: "本任务还没有可列的事件。",
     jump: "跳到对话中的对应位置",
   },
   changeSummary: {

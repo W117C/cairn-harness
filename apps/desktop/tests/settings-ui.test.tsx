@@ -69,10 +69,10 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     const h = renderToStaticMarkup(<ShortcutsSection />);
     expect(h).toContain('class="kx-list"');
     expect(h).toContain('<kbd class="kx-keys">⌘N</kbd>');
-    // 2026-11-02：13 条精简版升级为与 ⌘/ 弹层同源的完整分组表（会话 13 / 窗格 10 / 视图 13）。
+    // 2026-11-02：13 条精简版升级为与 ⌘/ 弹层同源的完整分组表（任务 13 / 窗格 10 / 视图 13）。
     expect(h).toContain('class="kx-what">新任务（回到主页）');
     expect((h.match(/class="kx-row"/g) ?? []).length).toBe(37);
-    expect(h).toContain('class="ss-sec-title kx-group-title">会话');
+    expect(h).toContain('class="ss-sec-title kx-group-title">任务');
     expect(h).toContain('class="ss-sec-title kx-group-title">窗格');
     expect(h).toContain('class="ss-sec-title kx-group-title">视图与输入');
     // 2026-11-17（批6 移植 R3 A 档）：段 hint「完整速查表按 ⌘/ 随时调出」撤——这一页本身就是完整表。

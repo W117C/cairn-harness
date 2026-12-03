@@ -416,8 +416,7 @@ export async function applyCrashRecovery(logPath: string, emit?: (e: AgentEvent)
       agent_id: iw.agentId,
       status: "failed",
       reason: "interrupted",
-      summary:
-        "[recovery] 崩溃恢复：该 worker 上次会话被中断（重启扫描无终态事件）。" +
+      summary: "[recovery] 崩溃恢复：该 worker 上次任务被中断（重启扫描无终态事件）。" +
         "可在恢复卡「重派」（全新 agent_id 按原 spawn 参数再 spawn，V1 无热恢复）或忽略。" +
         "write worker 的旧 worktree 走孤儿列表（可清理，不自动删）。",
       artifacts: {

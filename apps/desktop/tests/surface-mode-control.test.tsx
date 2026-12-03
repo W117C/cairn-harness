@@ -85,7 +85,7 @@ describe("SurfaceModeControl（开发工具内的上下文模式）", () => {
   it("renders its accessible labels from the active English catalog", () => {
     setLocale("en-US");
     const html = renderToStaticMarkup(<SurfaceModeControl mode="code" onModeChange={() => undefined} />);
-    expect(html).toContain('aria-label="Session mode"');
+    expect(html).toContain('aria-label="Task mode"');
     expect(html).toContain('title="Full workspace and developer tools"');
   });
 });

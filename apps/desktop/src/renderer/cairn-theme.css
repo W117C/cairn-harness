@@ -107,7 +107,9 @@ html[data-theme="dark"] {
      不用强调色，也不能去掉」。三层结构沿用 Claude 实测形制：
        ① inset 1px 页面底色（隔离层）② 1px 实环 ③ 6px 外发光
      实环改中性：主文字色 60% 透明度；外发光同色 30%。 */
-  --cairn-focus-ring: from var(--gray-50) h s l;           /* #f0efec */
+  /* 2026-12-03 业主第 1 条：焦点环要**随主题翻转**，不能钉死 gray-50（亮色下等于白环）。
+     `--text-000` 在深色是近白、亮色是近黑 ⇒ 同一个表达式两套主题都对。 */
+  --cairn-focus-ring: var(--text-000);                      /* 三元组：随主题翻转（深色近白 / 亮色近黑） */
   --cairn-focus-ring-alpha: 60%;
   --cairn-focus-glow-alpha: 30%;
 }
@@ -200,7 +202,9 @@ html[data-theme="dark"] {
 body[data-dsh-claude-style] {
   /* 2026-12-03 业主第 1 条：全站 :focus-visible 用中性色，不得出现蓝色。
      这里是**唯一**定义点；各主题块只调 alpha，不再各自选色。 */
-  --cairn-focus-ring: from var(--gray-50) h s l;
+  /* 焦点环 = 主文字色的三元组（不是 `from <color>`：`--text-000` 是 "h s l" 三元组，
+     `hsl(from ...)` 要求真颜色，写错会让整条声明失效——实测就是环「消失」）。 */
+  --cairn-focus-ring: var(--text-000);
   --cairn-focus-ring-alpha: 100%;
   --cairn-focus-glow-alpha: 60%;
 }

@@ -36,7 +36,8 @@ describe("焦点环（2026-12-01 改：中性色，不用强调色）", () => {
     // ② 实环：1px。2026-12-01 起读 --cairn-focus-ring（角色 token）——
     //    暗色落成中性色（主文字色的低透明度描边），亮色落回官方控件蓝。
     //    业主裁「焦点环用中性色，不用强调色，也不能去掉」⇒ 三层结构完整保留。
-    expect(rule).toMatch(/0\s+0\s+0\s+1px\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-ring-alpha\)\)/);
+    // 2026-12-03：实环改由 outline 承载（组件自带的 box-shadow:none 会把它抹掉）。
+    expect(rule).toMatch(/outline:\s*2px solid\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-ring-alpha\)\)/);
     // ③ 外发光：6px 扩散，同色不同透明度
     expect(rule).toMatch(/0\s+0\s+6px\s+1px\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-glow-alpha\)\)/);
     // 焦点环不许用品牌陶土（强调色）：那是 logo / 发送按钮 / 开启自动模式图标三处的专用色。
@@ -55,8 +56,8 @@ describe("焦点环（2026-12-01 改：中性色，不用强调色）", () => {
     expect(rule).not.toMatch(/rgba?\(/);
   });
 
-  it("保留 outline 透明占位（兼容强制颜色模式 / 读屏）", () => {
-    expect(focusRule()).toMatch(/outline:\s*2px solid transparent/);
+  it("焦点环写在 outline 上且带 !important（组件的 outline:0 不得抹掉它）", () => {
+    expect(focusRule()).toMatch(/outline:\s*2px solid\s+hsl\(var\(--cairn-focus-ring\)[^}]*!important/);
   });
 
   it("插件页不再叠第二层 outline：键盘焦点只有全局三层环", () => {

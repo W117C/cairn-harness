@@ -74,7 +74,7 @@ describe("sidebar active English catalog", () => {
       const running = () => elements(host).find((node) => node.getAttribute("data-filter") === "running");
       expect(running()?.getAttribute("aria-label")).toBe("运行中（0）");
       expect(running()?.textContent).toContain("运行中");
-      expect(trigger?.getAttribute("aria-label")).toBe("筛选会话：全部");
+      expect(trigger?.getAttribute("aria-label")).toBe("筛选任务：全部");
 
       act(() => { setLocale("en-US"); });
 

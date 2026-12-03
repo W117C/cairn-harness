@@ -37,7 +37,7 @@ describe("规范主题层（cairn-theme.css）", () => {
       "--cairn-text-muted": "--gray-300",
       "--cairn-accent": "--clay",
       "--cairn-accent-ink": "--gray-810",
-      "--cairn-focus-ring": "--gray-50",
+      "--cairn-focus-ring": "--text-000",
     };
     for (const [role, officialName] of Object.entries(expected)) {
       const m = new RegExp(`${role}:\\s*([^;]+);`).exec(theme);
@@ -78,7 +78,7 @@ describe("规范主题层（cairn-theme.css）", () => {
 
   it("焦点环走中性色（不用 --clay），但**不能去掉**", () => {
     // 业主裁「键盘焦点环用中性色（主文字色的低透明度描边），不用强调色，也不能去掉」。
-    expect(theme).toMatch(/--cairn-focus-ring:\s*from var\(--gray-50\) h s l;/);
+    expect(theme).toMatch(/--cairn-focus-ring:\s*var\(--text-000\);/);
     // 2026-12-03 业主第 1 条：全站中性色，亮色也不再落回官方控件蓝。
     expect(theme).not.toMatch(/--cairn-focus-ring:\s*var\(--accent-control\)/);
     // 焦点环的三个 token 在亮暗两套里都有定义（缺一个 ⇒ 亮色下焦点不可见）

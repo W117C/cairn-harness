@@ -21,7 +21,7 @@ describe("会话尚未完整读取时的写入保护", () => {
     />);
     const textarea = html.match(/<textarea[^>]*>/)?.[0] ?? "";
     expect(textarea).toContain("disabled");
-    expect(textarea).toContain("会话未读取完成，请先重试");
+    expect(textarea).toContain("任务未读取完成，请先重试");
   });
   it("读取期间缓存队列仍可见，但所有改写和派发按钮禁用", () => {
     const html = renderToStaticMarkup(<SendQueueStrip {...queueDockStripProps({
@@ -34,6 +34,6 @@ describe("会话尚未完整读取时的写入保护", () => {
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(0);
     expect(buttons.every((button) => button.includes("disabled"))).toBe(true);
-    expect(html).toContain("会话未读取完成，队列暂不可修改");
+    expect(html).toContain("任务未读取完成，队列暂不可修改");
   });
 });

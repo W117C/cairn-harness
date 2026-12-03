@@ -57,10 +57,10 @@ describe("团队会话窗格", () => {
     expect(html).toContain("放进他的线程");
   });
 
-  it("群会话入口在：名字输入 + 「新建群会话」", () => {
+  it("群会话入口在：名字输入 + 「新建群聊」", () => {
     const html = renderToStaticMarkup(<TeamPane initialRoster={roster} initialPlan={plan} />);
-    expect(html).toContain("新建群会话");
-    expect(html).toContain("群会话名字");
+    expect(html).toContain("新建群聊");
+    expect(html).toContain("群聊名字");
   });
 
   it("群轮次入口在：「下一轮」", () => {

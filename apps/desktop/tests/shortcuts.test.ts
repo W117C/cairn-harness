@@ -71,10 +71,10 @@ describe("速查表文案走 STR 单源（第 1065 页收编）", () => {
     ["palette", "palette", "命令面板"],
     ["sidebar", "sidebar", "开合侧栏"],
     ["find", "find", "对话内查找"],
-    ["rename", "rename", "重命名当前会话"],
+    ["rename", "rename", "重命名当前任务"],
     ["inspector", "inspector", "检查器"],
     ["stop", "stop", "停止生成"],
-    ["cycle-session", "cycleSession", "切换会话"],
+    ["cycle-session", "cycleSession", "切换任务"],
     ["settings", "settings", "设置"],
     ["send", "send", "发送"],
     ["newline", "newline", "换行"],
@@ -88,23 +88,23 @@ describe("速查表文案走 STR 单源（第 1065 页收编）", () => {
   });
 
   it("3 组标题接 STR.shortcutTable，值一字不改", () => {
-    expect(STR.shortcutTable.session).toBe("会话");
+    expect(STR.shortcutTable.session).toBe("任务");
     expect(STR.shortcutTable.pane).toBe("窗格");
     expect(STR.shortcutTable.viewInput).toBe("视图与输入");
-    expect(SHORTCUT_GROUPS.map((g) => g.title)).toEqual(["会话", "窗格", "视图与输入"]);
+    expect(SHORTCUT_GROUPS.map((g) => g.title)).toEqual(["任务", "窗格", "视图与输入"]);
   });
 
   // 28 条显式 what：keys → 精确值（窗格族 7 条由 PANE_SHORTCUTS 单源生成，不在此钉）。
   const ROWS: Readonly<Record<string, string>> = {
     "⌘N": "新任务（回到主页）",
     "⌘O": "打开文件夹…（登记为新项目）",
-    "⌘K": "命令面板（搜索会话/项目/设置/操作）",
+    "⌘K": "命令面板（搜索任务/项目/设置/操作）",
     "⌘F": "在对话里查找（⏎ 下一个 / ⇧⏎ 上一个）",
     "⌘G / ⇧⌘G": "查找下一个 / 上一个",
-    "⌘W": "关闭当前会话（回主页；窗口不关）",
-    F2: "重命名当前会话（点工具栏会话名亦可）",
-    "Ctrl+Tab / Ctrl+⇧+Tab": "下一个 / 上一个会话（可在设置里关）",
-    "⌘⇧] / ⌘⇧[": "下一个 / 上一个会话",
+    "⌘W": "关闭当前任务（回主页；窗口不关）",
+    F2: "重命名当前任务（点工具栏任务名亦可）",
+    "Ctrl+Tab / Ctrl+⇧+Tab": "下一个 / 上一个任务（可在设置里关）",
+    "⌘⇧] / ⌘⇧[": "下一个 / 上一个任务",
     "⌘B": "开关侧栏",
     "⌘⌥B": "开合插件侧栏（右侧：插件/技能/命令）",
     "⌘⌥I": "开合检查器（右侧：改动 / 计划 / 时间线）",

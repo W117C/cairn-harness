@@ -74,7 +74,7 @@ export function workflowProposal(topic: string, hits: number, body: string): { m
     permissions: [],
     gates: [...WORKFLOW_PACK_GATES],
     title: "打法：" + topic,
-    description: "由跨会话反复命中的 workflow 记忆毕业而来（hits=" + String(hits) + "）。",
+    description: "由跨任务反复命中的 workflow 记忆毕业而来（hits=" + String(hits) + "）。",
   };
   return { manifest, files: { "prompt.md": body } };
 }

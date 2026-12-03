@@ -252,7 +252,11 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 48px 24px;
+  /* 2026-12-03 业主第 2 条：空状态**不超过 160**。原来上下 48px 内距，
+     团队/渠道量到约 290px——一整屏的空白只为说「还没有内容」。 */
+  box-sizing: border-box;
+  max-height: 160px;
+  padding: 20px 24px;
   text-align: center;
 }
 .ui-empty-icon { color: hsl(var(--text-400)); display: inline-flex; }

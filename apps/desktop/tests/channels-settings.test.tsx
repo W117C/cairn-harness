@@ -68,7 +68,7 @@ describe("通道分区", () => {
     const html = renderToStaticMarkup(<ChannelsSection initialConnections={[CONN()]} initialPlatforms={PLATFORMS} />);
     expect(html).toContain("卡恩助手");
     expect(html).toContain("已连接");
-    expect(html).toContain("绑定会话 s1");
+    expect(html).toContain("绑定任务 s1");
     expect(html).toContain("重连");
     expect(html).toContain("移除");
     const empty = renderToStaticMarkup(<ChannelsSection initialConnections={[]} initialPlatforms={PLATFORMS} />);
