@@ -1,0 +1,286 @@
+# Cairn 桌面端 · 设计变量现状
+
+> 阶段 1 产出（2026-12-04）。本文件只做**盘点**：现有 token 有哪些、分布在哪、优先级怎么叠加。
+> 没有新建 token 体系，也没有大面积替换硬编码值。
+> 配套的历史设计稿在 `design/`（`desktop-design-spec.md` / `desktop-ui-spec.md`），本文件只讲**代码里的现状**。
+
+---
+
+## 1. 结论速览
+
+九类设计变量**全部已有**，没有缺失项：
+
+| 类别 | 状态 | 位置 |
+|---|---|---|
+| 主色 | ✅ 已有 | `tokens.css` `--accent-brand`（clay #d97757） |
+| 背景 | ✅ 已有 | `tokens.css` `--bg-000…--bg-500` + `--bg-elevated` |
+| 卡片背景 | ✅ 已有 | `--shell-card`（`session-header.css`）/ `--surface-card`（`styles.css`）/ `--cairn-surface-card`（`cairn-theme.css`） |
+| 边框 | ✅ 已有 | `tokens.css` `--hairline` / `--hairline-strong` |
+| 文字 主/次/弱 | ✅ 已有 | `tokens.css` `--text-000` / `--text-200` / `--text-400` |
+| 危险色 | ✅ 已有 | `tokens.css` `--color-danger` / `--color-danger-ink`（挂角色层） |
+| 圆角档 | ✅ 已有 | 10 档（`--radius-xs…--radius-pill`） |
+| 间距档 | ✅ 已有 | 6 档（`--space-xs…--space-xl`）+ 5 档内边距（`--pad-*`） |
+| 阴影档 | ⚠️ 已有但只 2 档 | `--shadow-card` / `--shadow-pop`（+ 别名 `--shadow-gate`） |
+
+**唯一与「3-4 档」要求有差距的是阴影**：现有 2 档（卡片 / 弹层）+ 1 个别名。
+本阶段**没有**新增第 3 档，理由见 §6。
+
+---
+
+## 2. 变量定义在哪个文件
+
+### 2.1 `tokens.css` —— 唯一的设计变量源（772 行）
+
+三层结构，组件只许消费**第 ② 层语义令牌**：
+
+```
+① 命名色阶 / 角色层（role-*）
+     --orange-100…700        蓝本族留档（消费已迁语义色，族值保留防断代）
+     --role-accent-*         蓝（链接与信息强调）50/100/250/300/400/450/600/700/800
+     --role-danger-*         红，同档
+     --role-success-*        黄绿，同档
+     --role-warning-*        琥珀，同档
+     每个 role 另有 fill / fill-hover / on 三个语义位
+   ↓ 亮暗分档由角色层承担（暗色块只重定义 role，语义名自动换档）
+② 语义令牌（组件唯一消费面）
+     背景  --bg-000（surface）/ --bg-100（base 画布）/ --bg-200（侧栏）
+           --bg-300（well）/ --bg-400 / --bg-500 / --bg-elevated
+     文字  --text-000（主）/ --text-100（强调正文）/ --text-200（次）
+           --text-300 / --text-400（弱）/ --text-500
+     边框  --hairline（8%）/ --hairline-strong（13%）
+     主色  --accent-brand / --accent-brand-ink（前景档，过 AA）
+     控件  --accent-control / --accent-control-text（焦点与选中，蓝）
+     语义  --color-danger / --color-danger-ink / --color-risk / --success
+     按钮  --btn-primary-bg / -bg-hover / -fg / -border
+     焦点  --focus-ring-glow / --focus-ring-glow-alpha
+   ↓
+③ 刻度
+     字号  21 档（--fs-caption-2xs … --fs-prose-2xl + --fs-code / --fs-footnote / --fs-entry-floor）
+     字重  5 档（--fw-regular 400 / medium 500 / semibold 580 / bold 600 / heavy 700）
+     控件高 --h-control-xs…xl（20/24/28/32/40）+ --h-btn-* + --h-switch + --h-row …
+     圆角  10 档（见 §3）
+     间距  6 档 + 内边距 5 档（见 §3）
+     阴影  2 档（见 §3）
+```
+
+**存储纪律**：色彩一律 HSL 三元组裸值（`--bg-100: 48 33.3% 97.1%`），
+消费时写 `hsl(var(--bg-100))` 或 `hsl(var(--bg-100) / α)`。色阶永不被组件直接引用。
+
+**主题**：亮色在 `:root`，暗色在 `[data-theme="dark"]`。
+**双轴缩放**：字号乘 `--rem-scale`（用户字号偏好），几何令牌乘 `--size-scale`（界面密度，5 档）。
+
+### 2.2 其他 css 文件不定义设计变量，只做映射
+
+| 文件 | 负责什么 |
+|---|---|
+| `styles.css`（4765 行） | 组件样式。例外：暗色块里定义了一个 `--surface-card`（见 §4） |
+| `cairn-theme.css`（622 行） | 规范角色 → 官方 CDS 令牌的映射。**不新增颜色** |
+| `cds-adapter.css`（160 行） | Cairn 三元组 ⇄ 官方 CDS 整色值的桥接（`from <整色> h s l`） |
+| `cds-components.css`（231 行） | 官方 `data-cds` 规则 + Cairn 对契约变量的消费点 |
+| `session-header.css` | 定义 `--shell-canvas` / `--shell-sidebar` / `--shell-card`（html 作用域） |
+| `components/ui/ui.css` | 页面骨架（PageShell / Section / Card / Row）的几何 |
+
+---
+
+## 3. 九类变量逐项清单
+
+### 3.1 主色
+
+| token | 亮色 | 暗色 | 用途 |
+|---|---|---|---|
+| `--accent-brand` | `15 63.1% 59.6%` #d97757 | `from var(--gray-700)` #383835 | 品牌 / 主按钮 / 开关打开态 |
+| `--accent-brand-ink` | `15 63.1% 42%` | `15 63.1% 66%` | **前景档**：小图标/小字用（亮色在 bg-100 上 5.24:1） |
+
+> 注：暗色下 `--accent-brand` 被 `cairn-theme.css` 重定义为 gray-700 #383835，
+> 开关打开态另有 `[data-theme="dark"] .sw.on { background: hsl(var(--accent-brand-ink)) }` 兜底。
+
+### 3.2 背景（亮 / 暗）
+
+| token | 亮色 | 暗色 | 语义 |
+|---|---|---|---|
+| `--bg-000` | #FFFFFF | #1F1E1D | surface（最底） |
+| `--bg-100` | #FAF9F5 | #151515 | base 画布（主区） |
+| `--bg-200` | #F5F4ED | #2A2A28 | 侧栏 / 卡片 |
+| `--bg-300` | #F0EEE6 | #383836 | well / 用户气泡 |
+| `--bg-400` | #E8E6DC | #424240 | 最强底 |
+| `--bg-500` | #E8E6DC | #424240 | 同 400 |
+| `--bg-elevated` | #FFFFFF | #383836 | 弹层 |
+
+### 3.3 卡片背景
+
+三个来源，优先级见 §4：
+
+| token | 定义处 | 说明 |
+|---|---|---|
+| `--shell-card` | `session-header.css`（html 作用域） | 外壳层卡片，接 `--cairn-surface-card` |
+| `--cairn-surface-card` | `cairn-theme.css` | 规范角色，映射官方 `--gray-800` |
+| `--surface-card` | `styles.css:4738`（**仅暗色**） | 输入卡/浮层表面；亮色不定义，消费点回退 `--bg-000` |
+
+### 3.4 边框
+
+| token | 值 | 说明 |
+|---|---|---|
+| `--hairline` | `hsl(var(--text-000) / 8%)` | 分割线 / 卡片描边（暗色走文字主色，不写死纯白） |
+| `--hairline-strong` | `hsl(var(--text-000) / 13%)` | 控件边框 |
+
+### 3.5 文字（亮 / 暗）
+
+| token | 亮色 | 暗色 | 语义 |
+|---|---|---|---|
+| `--text-000` | #141413 | #FAF9F5 | 主文字 |
+| `--text-100` | #282826 | #F2F0EA | 强调正文（`<strong>`） |
+| `--text-200` | #3D3D3A | #C2C0B6 | 次级 |
+| `--text-300` | #3D3D3A | #C2C0B6 | 同 200 |
+| `--text-400` | #66655C | #A8A69E | 弱化（≥4.5:1） |
+| `--text-500` | #66655C | #A8A69E | 同 400 |
+
+> 亮色 `--text-400` 由规范值 #73726C 压到 #66655C：原值在 bg-400 上只有 4.34:1，过不了 4.5:1 闸。
+
+### 3.6 危险色
+
+| token | 亮色 | 暗色 |
+|---|---|---|
+| `--color-danger` | `from var(--fill-danger)` | 同（角色层换档） |
+| `--color-danger-ink` | `from var(--text-danger)` | 同 |
+| `--fg-on-danger` | #FFFFFF（红底 4.8:1） | #262624 |
+| `--color-risk` / `-ink` | `--role-warning-450` / `-400` | 同 |
+
+另有 `--color-run`（运行态 #D97706）、`--color-wait`（等待态 #4A6FAE）。
+
+### 3.7 圆角（10 档）
+
+| token | 值（×`--size-scale`） | 用途 |
+|---|---|---|
+| `--radius-xs` | 6 | 焦点环 / 小控件 |
+| `--radius-sm` | 7 | CDS radius--sm（桌面档） |
+| `--radius-md` | 10 | 通用 |
+| `--radius-lg` | 10 | 通用（同 md） |
+| `--radius-composer` | 14 | 用户气泡 |
+| `--radius-composer-card` | 12 | v3 composer |
+| `--radius-pop` | 14 | 设置卡 / 大面板 |
+| `--radius-pop-v3` | 10 | 菜单 / 浮层 |
+| `--radius-field` | 8 | 设置页控件 |
+| `--radius-pill` | 999px | 胶囊 |
+
+### 3.8 间距（6 档 + 内边距 5 档）
+
+| token | 值（×`--size-scale`） |
+|---|---|
+| `--space-xs` | 4 |
+| `--space-sm` | 8 |
+| `--space-md` | 12 |
+| `--space-16` | 16 |
+| `--space-lg` | 24 |
+| `--space-xl` | 32 |
+
+内边距：`--pad-xs` 6 / `--pad-sm` 8 / `--pad-md` 12 / `--pad-lg` 16 / `--pad-xl` 24。
+另有 `--scroll-fade` 28（流底渐隐）。
+
+### 3.9 阴影（2 档 + 1 别名）
+
+| token | 亮色 | 暗色 |
+|---|---|---|
+| `--shadow-card` | `0 1px 2px rgb(0 0 0 / 0.05)` | `0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.24)` |
+| `--shadow-pop` | `0 8px 24px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.08)` | `0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2)` |
+| `--shadow-gate` | `= var(--shadow-pop)` | 同 |
+
+---
+
+## 4. CSS 文件优先级怎么叠加
+
+### 4.1 加载顺序（`main.tsx`，后者覆盖前者）
+
+```
+ 1. tokens.css                 ← 语义层，HSL 三元组
+ 2. styles.css                 ← 组件样式
+ 3. wallpaper.css
+ 4. components/ui/ui.css       ← 页面骨架几何
+ 5. dsh-claude-style.css       ← 第三方皮肤（--dsw-* 近似调色板）
+ 6. components/conversation-rail.css
+ 7. components/session-header.css  ← 定义 --shell-*
+ 8. cds-adapter.css            ← 把 1/5 钉到官方 CDS 令牌（最后一道颜色映射）
+ 9. cds-components.css         ← 官方 data-cds 规则
+10. cairn-theme.css            ← 规范角色 → 官方令牌（必须最后）
+```
+
+### 4.2 三层颜色叠加（`cairn-theme.css` 文件头记录）
+
+```
+① tokens.css           Cairn 语义层（HSL 三元组）
+② dsh-claude-style.css 第三方皮肤的 --dsw-* 近似调色板
+③ cds-adapter.css      把 ①② 钉到官方 CDS 令牌
+      ↓
+cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件只引用 --cairn-*
+```
+
+**实测结论（2026-12-01，getComputedStyle 读真 renderer）**：
+暗色下 `--bg-100` 解析成 `from var(--surface-1) h s l` → #151515，
+即**暗色实际渲染值来自 ③，不来自 ①**。改 `tokens.css` 的暗色块**不会生效**。
+
+**排错口径**：暗色颜色问题先查 `cds-adapter.css` 与 `cairn-theme.css`，
+不要直接改 `tokens.css` 的暗色块。
+
+### 4.3 同名变量被多次定义的地方
+
+| 变量 | 定义处 | 生效的是 |
+|---|---|---|
+| `--bg-100`（暗色） | `tokens.css` / `dsh-claude-style.css` / `cds-adapter.css` | `cds-adapter.css` |
+| `--hairline` | `tokens.css` / `cairn-theme.css` | `cairn-theme.css`（接 `--cairn-border-subtle`） |
+| `--accent-brand`（暗色） | `tokens.css` / `cairn-theme.css` | `cairn-theme.css`（gray-700） |
+| `--surface-card` | `styles.css`（仅暗色） | 亮色未定义 → 消费点 `var(--surface-card, var(--bg-000))` 回退 |
+
+### 4.4 焦点样式（`styles.css:53`）
+
+```css
+:focus-visible {
+  outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
+  outline-offset: 2px !important;
+  box-shadow: inset 0 0 0 1px hsl(var(--bg-100)),
+              0 0 6px 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha));
+}
+```
+
+`!important` 是刻意的：大量组件用 `outline: 0` 做重置，不加这层键盘焦点会被静默抹掉。
+`--cairn-focus-ring` 在 `cairn-theme.css` 里接 `--text-000`（随主题翻转）。
+
+---
+
+## 5. 现状里的已知不整齐（只记录，本阶段不改）
+
+1. **`--surface-card` 只在暗色定义**，`styles.css` 两处消费点靠 `var(--surface-card, var(--bg-000))` 回退。亮暗走不同分支。
+2. **`--radius-md` 与 `--radius-lg` 同值**（都 10），`--text-300`/`--text-500` 分别与 200/400 同值，`--bg-500` 与 `--bg-400` 同值。历史遗留的占位档。
+3. **阴影只有 2 档**（见 §6）。
+4. **`--space-16` 命名不跟 xs/sm/md/lg/xl 序列**（是栅格补齐时按像素值起的名）。
+5. **卡片背景三处定义**（`--shell-card` / `--cairn-surface-card` / `--surface-card`），语义相近但作用域不同。
+6. **硬编码 box-shadow 约 20 处**（`styles.css` 内），多数是焦点光晕、拖放指示线、脉冲动画等一次性效果，不是可复用阴影档。
+
+---
+
+## 6. 为什么本阶段没有新增阴影档
+
+要求是「阴影 3-4 档」，现状 2 档（卡片 / 弹层）+ 1 个别名（`--shadow-gate`）。
+
+本阶段**没有**补第 3 档，原因：
+
+1. **阶段 1 要求零视觉变化**。新增 token 本身不改变渲染，但「补档」要真用起来才有意义；
+   一旦替换任何消费点就是视觉变化。
+2. **现有 20 处硬编码 box-shadow 都不是「第三档阴影」**——它们是焦点光晕（`0 0 0 3px …`）、
+   拖放指示线（`inset 0 2px 0 …`）、脉冲动画（`pulse-ring`）、底部分隔（`inset 0 -1px 0 …`），
+   语义上不属于「卡片 / 弹层」这一族，硬塞进新档反而制造第四个真相。
+3. **真正的需求在阶段 2**：bug 5（按钮层级统一）会需要「主按钮 / 次按钮 / 弱按钮」的表面与描边，
+   那时才知道第三档该叫什么、该长什么样。现在凭空定义一个名字，是给未来自己埋一个没消费方的空转层
+   ——`tokens.css` 文件头已经记录过一次这种教训（13 阶冷灰谱整块删除，因为它零消费方）。
+
+**结论**：待阶段 2 的按钮层级落地时，按实际消费点补档，届时本文件同步更新。
+
+---
+
+## 7. 阶段 2 排查优先级（依据 §4）
+
+| 症状 | 先查 |
+|---|---|
+| 灰色输入框背景 | `cds-adapter.css` / `cairn-theme.css` 是否覆盖了 `styles.css` 的 `background: transparent` |
+| 标题悬浮 / 吸顶错位 | 滚动容器的 `padding-top` 与 `position: sticky; top: 0` 的关系（sticky 相对 padding box 定位） |
+| 暗色颜色不对 | `cds-adapter.css`（暗色实际值来源），不是 `tokens.css` 暗色块 |
+| 开关颜色 | `.sw.on` 在 `styles.css`，暗色另有 `[data-theme="dark"]` 覆盖 |
+| 焦点框 | `styles.css:53` 全局 `:focus-visible`（带 `!important`），组件里的 `outline: 0` 会被它压过 |
