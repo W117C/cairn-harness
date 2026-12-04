@@ -7,8 +7,6 @@
 //
 // 纪律：键名与值**逐字不变**——只是换个文件住，不是改文案。
 export const mcpStrings = {
-  /** 设置页「MCP 服务器」分区里那张卡片的标题（2026-12-01 规范 §6：小节标题 + 卡片）。 */
-  serversTitle: "服务器",
   mapParseFail: "需要 JSON 字符串键值对象",
   needName: "请输入服务器名称。",
   needCommand: "请输入启动命令。",

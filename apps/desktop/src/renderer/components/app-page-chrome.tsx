@@ -3,24 +3,28 @@ import { Check, CircleDashed } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { isCompositionEnter } from "../ime";
 import { STR } from "../strings";
+import { Button, Card } from "./ui";
 
-/** 双列卡片网格（图标 + 名称 + 一句话描述 + 右侧动作）——Codex 自定义页的卡片形制。 */
+/** 双列卡片网格（图标 + 名称 + 一句话描述 + 右侧动作）——Codex 自定义页的卡片形制。
+ *  2026-12-04：外框交给 ui/Card（同一边框/圆角/底色），内部仍保持整卡可点的按钮语义。 */
 export function PaneCard(props: {
   ico: string; name: string; sub: string; nameTitle?: string;
   trusted: boolean; trustTitle: string;
   selected?: boolean; onOpen: () => void;
 }): React.JSX.Element {
   return (
-    <button className={"ap-card" + (props.selected === true ? " on" : "")} onClick={props.onOpen}>
-      <span className="ap-card-ico" aria-hidden="true">{props.ico}</span>
-      <span className="ap-card-main">
-        <span className="ap-card-nm" {...(props.nameTitle !== undefined ? { title: props.nameTitle } : {})}>{props.name}</span>
-        <span className="ap-card-sub" title={props.sub}>{props.sub !== "" ? props.sub : "（无描述）"}</span>
-      </span>
-      <span className={"ap-card-act" + (props.trusted ? " ok" : "")} title={props.trustTitle} aria-hidden="true">
-        {props.trusted ? <Check size={15} /> : <CircleDashed size={15} />}
-      </span>
-    </button>
+    <Card className={"ap-card-card" + (props.selected === true ? " on" : "")}>
+      <button className="ap-card" onClick={props.onOpen}>
+        <span className="ap-card-ico" aria-hidden="true">{props.ico}</span>
+        <span className="ap-card-main">
+          <span className="ap-card-nm" {...(props.nameTitle !== undefined ? { title: props.nameTitle } : {})}>{props.name}</span>
+          <span className="ap-card-sub" title={props.sub}>{props.sub !== "" ? props.sub : "（无描述）"}</span>
+        </span>
+        <span className={"ap-card-act" + (props.trusted ? " ok" : "")} title={props.trustTitle} aria-hidden="true">
+          {props.trusted ? <Check size={15} /> : <CircleDashed size={15} />}
+        </span>
+      </button>
+    </Card>
   );
 }
 
@@ -50,7 +54,7 @@ export function Drawer(props: { title: string; sub?: string; subTitle?: string; 
     }}>
       <div className="ap-drawer-head">
         <span className="nm" title={props.title}>{props.title}</span>
-        <button ref={closeRef} className="mini-btn" aria-label={STR.design.drawerClose} onClick={close}>关闭</button>
+        <Button buttonRef={closeRef} tone="ghost" ariaLabel={STR.design.drawerClose} onClick={close}>关闭</Button>
       </div>
       <div className="ap-drawer-scroll" role="region" aria-label="详情内容" tabIndex={0}>
         {props.sub !== undefined && <div className="ap-drawer-sub" title={props.subTitle}>{props.sub}</div>}

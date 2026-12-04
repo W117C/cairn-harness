@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { GitBranch } from "lucide-react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PageFrame } from "./PageFrame";
-import { EmptyState } from "./ui";
+import { Button, Card, EmptyState, ListRow } from "./ui";
 
 export function WorktreesPane(props: {
   snap: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] };
@@ -33,33 +33,36 @@ export function WorktreesPane(props: {
   };
 
   return (
-    <PageFrame title="工作树" onRefresh={props.refresh}>
-      <div className="ap-worktrees" data-workspace={props.snap.workspace}>
-        <div className="ap-toolbar">
-          <div className="ap-note">运行中、待合并的树不在此列。</div>
-        </div>
-        {props.snap.orphans.length === 0 ? (
-          <EmptyState icon={<GitBranch size={22} />} text="没有遗留的工作树。" />
-        ) : (
-          <div className="ap-list" aria-label="孤儿工作树">
+    <PageFrame title="工作树" subtitle="运行中、待合并的树不在此列。" onRefresh={props.refresh}>
+      {props.snap.orphans.length === 0 ? (
+        <EmptyState icon={<GitBranch size={22} />} text="没有遗留的工作树。" />
+      ) : (
+        <Card className="ui-list-card" attrs={{ "data-workspace": props.snap.workspace }}>
+          <ul className="ui-list" aria-label="孤儿工作树">
             {props.snap.orphans.map((name) => {
               const dirty = dirtyByName.get(name) === true;
               return (
-              <div className="ap-item" key={name} data-orphan={name} data-dirty={dirty ? "true" : "false"}>
-                <GitBranch size={14} aria-hidden="true" />
-                <span className="nm">wt-{name}</span>
-                {dirty && <span className="sp-tag" style={{ color: "hsl(var(--color-risk-ink))" }}>有未提交改动</span>}
-                <button
-                  className="ui-btn" data-tone="danger"
-                  disabled={busy === name}
-                  onClick={() => setAsk(name)}
-                >{busy === name ? "清理中…" : "清理"}</button>
-              </div>
+                <li key={name}>
+                  <ListRow
+                    icon={<GitBranch size={15} />}
+                    title={`wt-${name}`}
+                    status={dirty ? "有未提交改动" : undefined}
+                    statusTone={dirty ? "warn" : "default"}
+                    attrs={{ "data-orphan": name, "data-dirty": dirty ? "true" : "false" }}
+                    actions={(
+                      <Button
+                        tone="danger"
+                        disabled={busy === name}
+                        onClick={() => setAsk(name)}
+                      >{busy === name ? "清理中…" : "清理"}</Button>
+                    )}
+                  />
+                </li>
               );
             })}
-          </div>
-        )}
-      </div>
+          </ul>
+        </Card>
+      )}
       {ask !== null && (
         <ConfirmDialog
           title={`清理 wt-${ask}？`}

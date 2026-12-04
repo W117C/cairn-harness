@@ -1,0 +1,151 @@
+{
+  "fixtureData": true,
+  "window": {
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "viewport": [
+      1440,
+      898
+    ],
+    "dpr": 2
+  },
+  "providerFixture": {
+    "path": "/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json",
+    "broken": true
+  },
+  "checks": [
+    {
+      "name": "视口宽度 1440（窗口内容高度由 macOS 工作区夹到 898，PNG 仍落 1440×900）",
+      "ok": true,
+      "detail": {
+        "width": 1440,
+        "height": 898,
+        "dpr": 2
+      }
+    },
+    {
+      "name": "深色主题",
+      "ok": true,
+      "detail": "dark"
+    },
+    {
+      "name": "全局提示可见（非零尺寸）",
+      "ok": true,
+      "detail": {
+        "text": "自定义供应商配置不可用\n「/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json」里的配置读不出来，自定义供应商暂时不可用。\n为什么\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)\n下一步\n修好这个文件后重新打开「模型与 Provider」即可恢复；其他通道照常工作，消息仍可发送。\n打开供应商设置",
+        "action": "打开供应商设置",
+        "close": "关闭错误提示",
+        "visible": true,
+        "top": 67.34728240966797
+      }
+    },
+    {
+      "name": "提示包含「自定义供应商配置不可用」",
+      "ok": true,
+      "detail": "自定义供应商配置不可用\n「/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json」里的配置读不出来，自定义供应商暂时不可用。\n为什么\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)\n下一步\n修好这个文件后重新打开「模型与 Provider」即可恢复；其他通道照常工作，消息仍可发送。\n打开供应商设置"
+    },
+    {
+      "name": "提示包含工作区内的 providers.json 路径",
+      "ok": true,
+      "detail": "自定义供应商配置不可用\n「/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json」里的配置读不出来，自定义供应商暂时不可用。\n为什么\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)\n下一步\n修好这个文件后重新打开「模型与 Provider」即可恢复；其他通道照常工作，消息仍可发送。\n打开供应商设置"
+    },
+    {
+      "name": "提示包含主进程读出的原始错误（JSON 解析失败）",
+      "ok": true,
+      "detail": "自定义供应商配置不可用\n「/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json」里的配置读不出来，自定义供应商暂时不可用。\n为什么\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)\n下一步\n修好这个文件后重新打开「模型与 Provider」即可恢复；其他通道照常工作，消息仍可发送。\n打开供应商设置"
+    },
+    {
+      "name": "动作文案是「打开供应商设置」",
+      "ok": true,
+      "detail": "打开供应商设置"
+    },
+    {
+      "name": "有关闭钮（可关闭，不常驻到无法收走）",
+      "ok": true,
+      "detail": "关闭错误提示"
+    },
+    {
+      "name": "提示不阻塞输入（textarea 仍可用）",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "提示位于主区顶栏下方（top < 160）",
+      "ok": true,
+      "detail": 67.34728240966797
+    },
+    {
+      "name": "01-global-broken-notice 尺寸 1440×900",
+      "ok": true,
+      "detail": {
+        "raw": {
+          "width": 2880,
+          "height": 1796
+        },
+        "saved": {
+          "width": 1440,
+          "height": 900
+        }
+      }
+    },
+    {
+      "name": "设置当前分区是「模型与 Provider」",
+      "ok": true,
+      "detail": "模型与 Provider"
+    },
+    {
+      "name": "供应商页自身显示错误（不是静默空态）",
+      "ok": true,
+      "detail": {
+        "text": "自定义供应商配置不可用\n技术详情\n/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)",
+        "tone": "warn",
+        "detailOpen": true
+      }
+    },
+    {
+      "name": "供应商页包含 path",
+      "ok": true,
+      "detail": "自定义供应商配置不可用\n技术详情\n/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)"
+    },
+    {
+      "name": "供应商页包含原始错误",
+      "ok": true,
+      "detail": "自定义供应商配置不可用\n技术详情\n/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)"
+    },
+    {
+      "name": "供应商页技术详情默认展开",
+      "ok": true,
+      "detail": {
+        "text": "自定义供应商配置不可用\n技术详情\n/private/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-provider-notice-OHchPJ/workspace/.agent/providers.json\nJSON 解析失败：Expected double-quoted property name in JSON at position 170 (line 4 column 136)",
+        "tone": "warn",
+        "detailOpen": true
+      }
+    },
+    {
+      "name": "供应商页错误语气是 warn（配置问题，不是运行失败）",
+      "ok": true,
+      "detail": "warn"
+    },
+    {
+      "name": "02-provider-page-error 尺寸 1440×900",
+      "ok": true,
+      "detail": {
+        "raw": {
+          "width": 2880,
+          "height": 1796
+        },
+        "saved": {
+          "width": 1440,
+          "height": 900
+        }
+      }
+    },
+    {
+      "name": "全程无渲染层控制台错误",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "errors": []
+}

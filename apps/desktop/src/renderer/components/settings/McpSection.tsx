@@ -3,9 +3,10 @@ import { Network, Plug, Plus, Terminal } from "lucide-react";
 import type { McpServerConfig } from "../../../../../../src/agent/plugins/types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, EmptyState, StatusDot } from "../settings-ui";
+import { Button } from "../ui";
 import { Switch } from "../Switch";
 import {
-  IntegrationFeedback, IntegrationInput, IntegrationItem, IntegrationLoading, IntegrationPath,
+  IntegrationFeedback, IntegrationInput, IntegrationItem, IntegrationList, IntegrationLoading, IntegrationPath,
   IntegrationSubview, IntegrationToolbar, errorMessage, parseStringArray, useIntegrationConfig,
 } from "./integration-ui";
 import { STR } from "../../strings";
@@ -182,8 +183,8 @@ function McpForm({ draft, setDraft, busy, blocked, onSave, onCancel }: {
         </div>
       </details>
       <div className="integrations-actions">
-        <button type="button" className="mini-btn" onClick={onCancel}>{STR.mcp.cancel}</button>
-        <button type="button" className="mini-btn primary" disabled={blocked} onClick={onSave}>{busy ? STR.mcp.saving : STR.mcp.saveServer}</button>
+        <Button onClick={onCancel}>{STR.mcp.cancel}</Button>
+        <Button tone="primary" disabled={blocked} onClick={onSave}>{busy ? STR.mcp.saving : STR.mcp.saveServer}</Button>
       </div>
     </fieldset>
   );
@@ -286,11 +287,11 @@ export function McpSection(): React.JSX.Element {
           <IntegrationFeedback error={store.error ?? (config?.errors.join("；") || null)} notice={store.notice} />
           {probe?.name === selected.name && <IntegrationFeedback error={probe.error ? probe.text : null} notice={probe.error ? null : probe.text} />}
           <div className="integrations-actions">
-            <button type="button" className="mini-btn danger-text" disabled={store.blocked || probing} onClick={() => setConfirm("remove")}>{STR.mcp.delete}</button>
-            <button type="button" className="mini-btn" disabled={store.blocked || probing} onClick={() => setConfirm("probe")}>
+            <Button tone="danger" disabled={store.blocked || probing} onClick={() => setConfirm("remove")}>{STR.mcp.delete}</Button>
+            <Button disabled={store.blocked || probing} onClick={() => setConfirm("probe")}>
               {probing ? STR.mcp.testing : STR.mcp.test}
-            </button>
-            <button type="button" className="mini-btn primary" disabled={store.blocked || probing} onClick={() => edit(selected)}>{STR.mcp.edit}</button>
+            </Button>
+            <Button tone="primary" disabled={store.blocked || probing} onClick={() => edit(selected)}>{STR.mcp.edit}</Button>
           </div>
           {confirm === "remove" && <ConfirmDialog title={STR.mcp.deleteTitle.replace("{name}", selected.name)} note={STR.mcp.deleteNote}
             danger confirmLabel={STR.mcp.deleteServer} onClose={() => setConfirm(null)} onConfirm={() => void remove(selected)} />}
@@ -300,25 +301,24 @@ export function McpSection(): React.JSX.Element {
         </IntegrationSubview>
       ) : <>
         <IntegrationToolbar headingRef={listTitle} title={STR.mcp.serverList}>
-          {servers.length > 0 && <button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit()}>
+          {servers.length > 0 && <Button tone="primary" disabled={store.blocked} onClick={() => edit()}>
             <Plus size={15} aria-hidden="true" />{STR.mcp.addServer}
-          </button>}
+          </Button>}
         </IntegrationToolbar>
         <IntegrationFeedback error={store.loadError ?? store.error ?? (config?.errors.join("；") || null)} notice={store.notice} />
         {store.loading ? <IntegrationLoading /> : config === null
-          ? <button type="button" className="mini-btn" onClick={() => void store.load()}>{STR.integrations.reload}</button>
+          ? <Button onClick={() => void store.load()}>{STR.integrations.reload}</Button>
           : <>
-            {servers.length > 0 ? <ul className="integrations-list" aria-label={STR.mcp.listAria}>
+            {servers.length > 0 ? <IntegrationList ariaLabel={STR.mcp.listAria}>
               {servers.map((server) => (
                 <IntegrationItem key={server.name} title={server.name} secondary={previewServer(server.config)}
                   icon={server.config.command !== undefined ? <Terminal size={18} /> : <Network size={18} />}
                   status={<><Badge>{TRANSPORT_LABEL[serverKind(server.config)]}</Badge><span className="integrations-status">{server.config.disabled ? STR.mcp.disabled : STR.mcp.enabled}</span></>}
                   onOpen={() => { if (!store.conflict) store.setError(null); setSelectedName(server.name); }} />
               ))}
-            </ul> : config.ok && config.errors.length === 0 && <EmptyState icon={<Plug size={22} />} title={STR.mcp.emptyTitle}
-              // 2026-11-17（批6 回补）：空态 desc 是「下一步指引」——第 1169 页判卷钉它在面里；设置行级的次级说明帽只数那两形，不数这个。
+            </IntegrationList> : config.ok && config.errors.length === 0 && <EmptyState icon={<Plug size={22} />} title={STR.mcp.emptyTitle}
               desc={STR.mcp.emptyDesc}
-              action={<button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit()}><Plus size={15} aria-hidden="true" />{STR.mcp.addServer}</button>} />}
+              action={<Button tone="primary" disabled={store.blocked} onClick={() => edit()}><Plus size={15} aria-hidden="true" />{STR.mcp.addServer}</Button>} />}
             <IntegrationPath path={config.path} onReload={() => { setProbe(null); void store.load(); }} />
           </>}
       </>}

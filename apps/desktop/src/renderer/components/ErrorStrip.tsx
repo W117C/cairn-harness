@@ -44,6 +44,8 @@ function actionLabel(action: SurfaceErrorAction): { label: string; title: string
   switch (action) {
     case "open-provider-settings":
       return { label: STR.providerFailure.actionOpenSettings, title: STR.providerFailure.actionOpenSettingsTip };
+    case "open-custom-provider-settings":
+      return { label: STR.providerFailure.actionOpenCustomSettings, title: STR.providerFailure.actionOpenCustomSettingsTip };
     case "switch-to-demo":
       return { label: STR.providerFailure.actionSwitchDemo, title: STR.providerFailure.actionSwitchDemoTip };
     default:
@@ -53,7 +55,9 @@ function actionLabel(action: SurfaceErrorAction): { label: string; title: string
 
 export function ErrorStrip(props: {
   message: string | SurfaceError;
-  /** 关闭钮。**横幅形制不传**：配置没改好之前它就一直在（关掉只会让人以为问题解决了）。 */
+  /** 关闭钮。配置横幅一般**不传**：配置没改好之前它就一直在（关掉只会让人以为问题解决了）。
+   *  例外：工作区 `.agent/providers.json` broken 的全局提示（2026-12-04 业主裁决）可关闭——
+   *  关闭只记当前工作区，切项目/修好后会重新评估。 */
   onDismiss?: () => void;
   onViewLog?: () => void;
   /** 结构化载荷里的 actions 在这里落地（WorkbenchView 接线：去配置 → 设置 provider 分区，切演示 → 真的切）。 */

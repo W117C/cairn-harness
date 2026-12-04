@@ -4,7 +4,7 @@ import { Puzzle } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { STR } from "../strings";
 import { Switch } from "./Switch";
-import { EmptyState, TechDetails } from "./ui";
+import { Button, EmptyState, InputRow, ListRow, Row, Section, TechDetails } from "./ui";
 import { McpServerRow } from "./McpServerRow";
 import { PageFrame } from "./PageFrame";
 import { categoryLabel } from "./plugins/labels";
@@ -107,7 +107,7 @@ export function PluginsPane(props: {
     >
       <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
         <div className="ap-gridcol">
-          {rows.length === 0 && <div className="ap-empty">没有匹配的插件</div>}
+          {rows.length === 0 && <EmptyState text="没有匹配的插件" />}
           <div className="ap-grid">
             {shown.map((p) => {
               const activeForPlugin = activeMcpByPlugin.get(p.name) ?? 0;
@@ -126,74 +126,78 @@ export function PluginsPane(props: {
             })}
           </div>
           {hidden > 0 && (
-            <button className="ap-more" onClick={() => setShowAll(true)}>
+            <Button tone="ghost" onClick={() => setShowAll(true)}>
               查看{shown.slice(-2).map((p) => p.name).join("、")}，另有 {String(hidden)} 项
-            </button>
+            </Button>
           )}
         </div>
         {selected !== null && (
           <Drawer key={sel} title={selected.name} sub={`${selected.scope} · 信任态：${selected.trust}`} onClose={() => setSel(null)}>
-            <section className="ap-sec">
-              <h3>组成</h3>
-              <div className="ap-kv">
-                <span>{categoryLabel("skills")} {String(selected.counts.skills)} · {categoryLabel("commands")} {String(selected.counts.commands)} · {categoryLabel("agents")} {String(selected.counts.agents)} · {categoryLabel("hooks")} {String(selected.counts.hooks)} · {categoryLabel("mcp")} {String(selected.counts.mcp)}（激活 {hasMcpActiveData ? String(activeMcpByPlugin.get(selected.name) ?? 0) : "—"}） · {categoryLabel("lsp")} {String(selected.counts.lspActive)}/{String(selected.counts.lsp)}</span>
-              </div>
-            </section>
-            <section className="ap-sec">
-              <h3>技能（{String(selected.skills?.length ?? 0)}）</h3>
+            <Section title="组成">
+              <Row
+                label="能力计数"
+                desc={`${categoryLabel("skills")} ${String(selected.counts.skills)} · ${categoryLabel("commands")} ${String(selected.counts.commands)} · ${categoryLabel("agents")} ${String(selected.counts.agents)} · ${categoryLabel("hooks")} ${String(selected.counts.hooks)} · ${categoryLabel("mcp")} ${String(selected.counts.mcp)}（激活 ${hasMcpActiveData ? String(activeMcpByPlugin.get(selected.name) ?? 0) : "—"}） · ${categoryLabel("lsp")} ${String(selected.counts.lspActive)}/${String(selected.counts.lsp)}`}
+              />
+            </Section>
+            <Section title={`技能（${String(selected.skills?.length ?? 0)}）`}>
               {(selected.skills ?? []).length === 0
                 ? null
                 : (selected.skills ?? []).map((sk) => (
                   <div key={sk.invoke} className="plugin-skill">
-                    <div className="ap-li">
-                      <span className="kind mono-k">{sk.invoke}</span><span className="p">{sk.description}</span>
-                      <button className="mini-btn" aria-expanded={bodyFor === sk.invoke} onClick={() => toggleBody(sk.invoke)}>
-                        {bodyFor === sk.invoke ? "收起正文" : "读正文"}
-                      </button>
-                    </div>
+                    <ListRow
+                      title={sk.invoke}
+                      desc={sk.description}
+                      actions={(
+                        <Button ariaLabel={bodyFor === sk.invoke ? "收起正文" : "读正文"} onClick={() => toggleBody(sk.invoke)}>
+                          {bodyFor === sk.invoke ? "收起正文" : "读正文"}
+                        </Button>
+                      )}
+                    />
                     {bodyFor === sk.invoke && (
-                      bodies[sk.invoke]?.loading === true ? <div className="ap-empty">读取中…</div>
-                      : bodies[sk.invoke]?.error !== undefined ? <div className="ap-empty">读取失败：{bodies[sk.invoke]?.error}</div>
+                      bodies[sk.invoke]?.loading === true ? <EmptyState text="读取中…" />
+                      : bodies[sk.invoke]?.error !== undefined ? <EmptyState text={`读取失败：${bodies[sk.invoke]?.error ?? ""}`} />
                       : <pre className="skill-body">{bodies[sk.invoke]?.text}</pre>
                     )}
                   </div>
                 ))}
-            </section>
-            <section className="ap-sec">
-              <h3>命令（{String(selected.commands?.length ?? 0)}）</h3>
+            </Section>
+            <Section title={`命令（${String(selected.commands?.length ?? 0)}）`}>
               {(selected.commands ?? []).length === 0
                 ? null
                 : (selected.commands ?? []).map((c) => (
-                  <div key={c.invoke} className="ap-li"><span className="kind mono-k">{c.invoke}</span><span className="p">{c.description}</span>{props.onInvoke !== undefined && <button className="mini-btn" onClick={() => { props.onInvoke?.(c.invoke); }}>{STR.pluginSurface.fill}</button>}</div>
+                  <ListRow
+                    key={c.invoke}
+                    title={c.invoke}
+                    desc={c.description}
+                    {...(props.onInvoke === undefined ? {} : {
+                      actions: <Button onClick={() => { props.onInvoke?.(c.invoke); }}>{STR.pluginSurface.fill}</Button>,
+                    })}
+                  />
                 ))}
-            </section>
-            <section className="ap-sec">
-              <h3>配置（{String(selected.userConfig?.length ?? 0)}）</h3>
+            </Section>
+            <Section title={`配置（${String(selected.userConfig?.length ?? 0)}）`}>
               {(selected.userConfig ?? []).length === 0
                 ? null
                 : (selected.userConfig ?? []).map((f) => {
                   const key = selected.name + "::" + f.key;
                   return (
-                    <div className="ap-form-row" key={f.key}>
-                      <label className="ap-k" htmlFor={"uc-" + key}>{f.title ?? f.key}{f.required ? " *" : ""}</label>
-                      <div className="ap-form-ctl">
-                        <input
-                          id={"uc-" + key}
-                          type={f.sensitive ? "password" : "text"}
-                          autoComplete="off"
-                          value={ucDraft[key] ?? ""}
-                          placeholder={f.hasValue ? "已设置（留空保持不变）" : f.missing ? "未设置（必填）" : "未设置"}
-                          onChange={(e) => setUcDraft((prev) => ({ ...prev, [key]: e.target.value }))}
-                        />
-                        {f.sensitive && <span className="sub">值经 safeStorage 加密，界面不回显</span>}
-                        {f.description !== undefined && <span className="sub">{f.description}</span>}
-                      </div>
-                    </div>
+                    <InputRow
+                      key={f.key}
+                      label={(f.title ?? f.key) + (f.required ? " *" : "")}
+                      {...(f.sensitive || f.description !== undefined
+                        ? { desc: [f.sensitive ? "值经 safeStorage 加密，界面不回显" : null, f.description ?? null].filter((part): part is string => part !== null).join("；") }
+                        : {})}
+                      type={f.sensitive ? "password" : "text"}
+                      value={ucDraft[key] ?? ""}
+                      placeholder={f.hasValue ? "已设置（留空保持不变）" : f.missing ? "未设置（必填）" : "未设置"}
+                      onChange={(value) => setUcDraft((prev) => ({ ...prev, [key]: value }))}
+                      ariaLabel={(f.title ?? f.key) + (f.required ? " *" : "")}
+                    />
                   );
                 })}
               {(selected.userConfig ?? []).length > 0 && (
-                <button
-                  className="mini-btn primary"
+                <Button
+                  tone="primary"
                   disabled={ucBusy}
                   onClick={() => {
                     const values: Record<string, string> = {};
@@ -210,38 +214,40 @@ export function PluginsPane(props: {
                     }).catch((err: unknown) => props.onError(`配置保存失败：${err instanceof Error ? err.message : String(err)}`))
                       .finally(() => setUcBusy(false));
                   }}
-                >保存配置</button>
+                >保存配置</Button>
               )}
-            </section>
-            <section className="ap-sec">
-              <h3>信任</h3>
-              <div className="ap-kv">未信任不激活（技能与 MCP 均不挂载）；决议走 pluginDecide。</div>
-              <Switch
+            </Section>
+            <Section title="信任">
+              <Row
                 label="信任该插件"
-                checked={selected.trust === "trusted"}
-                busy={trustBusy === selected.name}
-                onText="已信任"
-                offText="未信任"
-                onChange={(next) => {
-                  setTrustBusy(selected.name);
-                  void window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined).then((r) => {
-                    if (!r.ok) props.onError(r.error ?? "信任决议失败");
-                    else props.refresh();
-                  }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`))
-                    .finally(() => setTrustBusy(null));
-                }}
+                desc="未信任不激活（技能与 MCP 均不挂载）；决议走 pluginDecide。"
+                control={(
+                  <Switch
+                    label="信任该插件"
+                    checked={selected.trust === "trusted"}
+                    busy={trustBusy === selected.name}
+                    onText="已信任"
+                    offText="未信任"
+                    onChange={(next) => {
+                      setTrustBusy(selected.name);
+                      void window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined).then((r) => {
+                        if (!r.ok) props.onError(r.error ?? "信任决议失败");
+                        else props.refresh();
+                      }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`))
+                        .finally(() => setTrustBusy(null));
+                    }}
+                  />
+                )}
               />
-            </section>
+            </Section>
             {(selected.errors.length > 0 || selected.warnings.length > 0) && (
-              <section className="ap-sec">
-                <h3>错误与警告</h3>
-                {selected.errors.map((e, i) => <div key={`e${String(i)}`} className="ap-li"><span className="kind err">错误</span><span className="p">{e}</span></div>)}
-                {selected.warnings.map((w, i) => <div key={`w${String(i)}`} className="ap-li"><span className="kind">警告</span><span className="p">{w}</span></div>)}
-              </section>
+              <Section title="错误与警告">
+                {selected.errors.map((e, i) => <Row key={`e${String(i)}`} label="错误" desc={e} />)}
+                {selected.warnings.map((w, i) => <Row key={`w${String(i)}`} label="警告" desc={w} />)}
+              </Section>
             )}
-            <section className="ap-sec">
+            <Section title={`该插件 MCP（${String(selectedMcp.length)}）`}>
               {/* 2026-11-17（移植设计收敛 R2 A 档）：二次报零收敛为标题计数。 */}
-              <h3>该插件 MCP（{String(selectedMcp.length)}）</h3>
               {selectedMcp.map((m) => {
                 const key = selected.name + "/" + m.server;
                 const toolPrefix = "mcp__plugin_" + selected.name + "_" + m.server + "__";
@@ -269,7 +275,7 @@ export function PluginsPane(props: {
                   />
                 );
               })}
-            </section>
+            </Section>
           </Drawer>
         )}
       </div>

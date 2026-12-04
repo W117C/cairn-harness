@@ -137,6 +137,75 @@
   color: hsl(var(--color-danger-ink));
 }
 
+/* ── 列表行（管理页：hooks / mcp / worktrees …） ─────────── */
+/* 与 .ui-row 同一行高节奏（52px）；整行可点区与右侧动作分开，避免按钮嵌按钮。 */
+.ui-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--hairline);
+  min-width: 0;
+}
+.ui-list-row:first-child { border-top: 0; }
+.ui-list-row:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.ui-list-row[data-selected="true"] { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
+.ui-list-row-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+div.ui-list-row-open { cursor: default; }
+.ui-list-row-open:focus-visible {
+  outline: 2px solid hsl(var(--accent-control) / 55%);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.ui-list-row-icon {
+  flex: 0 0 32px;
+  min-height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
+  color: hsl(var(--text-300));
+}
+.ui-list-row-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
+.ui-list-row-title {
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-md);
+  font-weight: var(--fw-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-list-row-desc {
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-list-row-status { display: inline-flex; flex: none; align-items: center; gap: 8px; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); }
+.ui-list-row[data-status-tone="warn"] .ui-list-row-status { color: hsl(var(--color-risk-ink)); }
+.ui-list-row[data-status-tone="danger"] .ui-list-row-status { color: hsl(var(--color-danger-ink)); }
+.ui-list-row-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+/* 卡片包裹列表：卡片只管边界，行自己管内距与分隔线。 */
+.ui-card.ui-list-card { padding: 0; }
+.ui-list { margin: 0; padding: 0; list-style: none; }
+.ui-list .ui-list-row { border-top: 0; }
+.ui-list > li + li .ui-list-row { border-top: 1px solid var(--hairline); }
+
 /* ── 输入 ─────────────────────────────────────────────── */
 .ui-input { display: inline-flex; min-width: 0; max-width: 100%; }
 .ui-input[data-w="sm"] { width: 160px; }
@@ -244,6 +313,25 @@
 }
 .ui-btn[data-tone="danger"] { color: hsl(var(--color-danger-ink)); border-color: hsl(var(--color-danger) / 45%); }
 .ui-btn[data-tone="ghost"] { border-color: transparent; color: hsl(var(--text-200)); }
+.ui-icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: hsl(var(--text-400));
+  cursor: pointer;
+}
+.ui-icon-btn:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.ui-icon-btn:focus-visible { outline: 2px solid hsl(var(--accent-control) / 55%); outline-offset: 2px; }
+.ui-icon-btn:disabled { opacity: 0.5; cursor: default; }
+.ui-icon-btn[data-tone="danger"] { color: hsl(var(--color-danger-ink)); }
+.ui-icon-btn[data-tone="danger"]:hover { background: hsl(var(--color-danger) / 6%); }
 
 /* ── 空状态 / 错误 / 技术详情 ─────────────────────────── */
 .ui-empty {
@@ -260,6 +348,13 @@
   text-align: center;
 }
 .ui-empty-icon { color: hsl(var(--text-400)); display: inline-flex; }
+.ui-empty-desc {
+  max-width: 46ch;
+  color: hsl(var(--cairn-text-muted));
+  font-size: var(--fs-caption-sm);
+  line-height: 1.6;
+  text-align: center;
+}
 .ui-empty-text { margin: 0; max-width: 42ch; font-size: var(--fs-body-sm); color: hsl(var(--cairn-text-muted)); line-height: 1.6; }
 .ui-empty-action { margin-top: 4px; }
 

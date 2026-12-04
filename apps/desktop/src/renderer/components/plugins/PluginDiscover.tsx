@@ -9,7 +9,7 @@ import type { PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Switch } from "../Switch";
-import { Button, EmptyState, ErrorBanner, TechDetails } from "../ui";
+import { Button, Card, EmptyState, ErrorBanner, IconButton, TechDetails } from "../ui";
 import { PluginMark } from "./PluginMark";
 import { PLUGIN_CATEGORY_LABEL, sourceKindLabel } from "./labels";
 
@@ -46,7 +46,7 @@ function DiscoverRow(props: {
   const installed = row.installed !== null;
   const enabled = row.installed?.enabled === true;
   return (
-    <article className="plugin-store-card" data-plugin-row="discover" data-plugin-id={row.id}>
+    <Card as="article" className="plugin-store-card" attrs={{ "data-plugin-row": "discover", "data-plugin-id": row.id }}>
       <button type="button" className="plugin-store-main" onClick={() => { props.onSelect(row.id); }}>
         <PluginMark id={row.id} name={row.name} variant="lg" />
         <span className="plugin-store-copy">
@@ -60,16 +60,15 @@ function DiscoverRow(props: {
         </span>
       </button>
       <div className="plugin-store-actions">
-        <button
-          type="button"
-          className="plugin-icon-btn plugin-hover-act"
-          aria-label={row.favorite ? `取消收藏 ${row.name}` : `收藏 ${row.name}`}
+        <IconButton
+          className="plugin-hover-act"
+          ariaLabel={row.favorite ? `取消收藏 ${row.name}` : `收藏 ${row.name}`}
           title={row.favorite ? "取消收藏" : "收藏"}
-          aria-pressed={row.favorite}
+          pressed={row.favorite}
           onClick={() => { props.onFavorite(row.id); }}
         >
           <Star size={14} fill={row.favorite ? "currentColor" : "none"} aria-hidden="true" />
-        </button>
+        </IconButton>
         {installed ? (
           <>
             <Switch
@@ -79,32 +78,30 @@ function DiscoverRow(props: {
               label={`启用 ${row.name}`}
               onChange={(next) => { props.onToggle(row, next); }}
             />
-            <button
-              type="button"
-              className="plugin-icon-btn plugin-danger plugin-hover-act"
-              aria-label={`卸载 ${row.name}`}
+            <IconButton
+              className="plugin-hover-act"
+              tone="danger"
+              ariaLabel={`卸载 ${row.name}`}
               title="卸载"
               disabled={disabled}
               onClick={() => { props.onUninstall(row); }}
             >
               <Trash2 size={14} aria-hidden="true" />
-            </button>
+            </IconButton>
           </>
         ) : (
-          <button
-            type="button"
-            className="plugin-pill-btn"
-            aria-label={`安装 ${row.name}`}
+          <Button
+            ariaLabel={`安装 ${row.name}`}
             title={row.state === "name-conflict" ? "存在同名插件" : props.installTarget ? "安装中" : "安装"}
             disabled={disabled}
             onClick={() => { props.onInstall(row.id); }}
           >
             {props.installTarget ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
             {props.installTarget ? "安装中…" : "安装"}
-          </button>
+          </Button>
         )}
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -213,21 +210,12 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
         </div>
       )}
       {entries.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>目录为空</strong>
-          <span>先导入本地插件，或换一个有目录的源；安装后能力会列在这里。</span>
-        </div>
+        <EmptyState text="目录为空。先导入本地插件，或换一个有目录的源；安装后能力会列在这里。" />
       ) : props.rows.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>没有匹配的插件</strong>
-          <span>清空搜索或切回「全部能力」再看看。</span>
-          {/* 一键清筛选：此前用户要自己想起三个入口（搜索/分类/精选）各清一遍。 */}
-          <button
-            type="button"
-            className="plugin-secondary"
-            onClick={() => { props.state.setQuery(""); props.state.setCategory("all"); props.state.setFavoriteOnly(false); }}
-          >清空筛选</button>
-        </div>
+        <EmptyState
+          text="没有匹配的插件。清空搜索或切回「全部能力」再看看。"
+          action={<Button onClick={() => { props.state.setQuery(""); props.state.setCategory("all"); props.state.setFavoriteOnly(false); }}>清空筛选</Button>}
+        />
       ) : props.showShelves && catalog.catalog.shelves.length > 0 ? (
         <>
           {catalog.catalog.shelves.map((shelf) => {

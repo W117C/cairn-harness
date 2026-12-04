@@ -12,96 +12,6 @@
   font: inherit;
 }
 
-.plugin-command,
-.plugin-primary,
-.plugin-secondary,
-.plugin-danger-text,
-.plugin-row-action,
-.plugin-icon-btn,
-.plugin-text-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.plugin-command,
-.plugin-secondary {
-  padding: 0 10px;
-  border-color: var(--hairline-strong);
-  background: hsl(var(--bg-000));
-  color: hsl(var(--text-200));
-}
-
-.plugin-command:hover,
-.plugin-secondary:hover {
-  color: hsl(var(--text-000));
-  border-color: hsl(var(--text-400) / 42%);
-}
-
-.plugin-primary {
-  min-height: 32px;
-  padding: 0 13px;
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-}
-
-.plugin-primary:hover {
-  background: var(--btn-primary-bg-hover);
-}
-
-.plugin-danger-text {
-  padding: 0 9px;
-  color: hsl(var(--color-danger-ink));
-  background: transparent;
-}
-
-.plugin-danger-text:hover {
-  border-color: hsl(var(--color-danger) / 45%);
-  background: hsl(var(--color-danger) / 6%);
-}
-
-.plugin-text-btn {
-  min-height: 24px;
-  padding: 0 4px;
-  color: hsl(var(--accent-control-text));
-  background: transparent;
-}
-
-.plugin-icon-btn,
-.plugin-row-action {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  padding: 0;
-  color: hsl(var(--text-400));
-  background: transparent;
-}
-
-.plugin-icon-btn:hover,
-.plugin-row-action:hover {
-  color: hsl(var(--text-000));
-  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
-}
-
-.plugin-icon-btn:disabled,
-.plugin-row-action:disabled,
-.plugin-primary:disabled,
-.plugin-secondary:disabled,
-.plugin-command:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.plugin-danger:hover {
-  color: hsl(var(--color-danger-ink));
-}
-
 .plugin-tabs {
   display: flex;
   align-items: center;
@@ -258,46 +168,6 @@
   flex-direction: column;
 }
 
-.plugin-discover-row,
-.plugin-operational-row {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-top: 1px solid var(--hairline);
-}
-
-.plugin-discover-row:last-child,
-.plugin-operational-row:last-child {
-  border-bottom: 1px solid var(--hairline);
-}
-
-.plugin-discover-main,
-.plugin-operational-main {
-  min-width: 0;
-  flex: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(180px, 0.9fr);
-  align-items: center;
-  gap: 12px;
-  padding: 11px 8px;
-  border: 0;
-  border-radius: 5px;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.plugin-operational-main {
-  grid-template-columns: minmax(0, 1fr) minmax(240px, auto);
-}
-
-.plugin-discover-main:hover,
-.plugin-operational-main:hover {
-  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
-}
-
 /* 占位标颜色走 --mark-hue（PluginMark 注入的纯数字色相；未注入时回落品牌色相 24）。
    识别面：每行一个稳定色块，不再全市场同一枚拼图块；s/l 固定中档，两主题都可读。 */
 .plugin-mark {
@@ -313,51 +183,6 @@
   background: hsl(var(--mark-hue, 24) 52% 50% / 12%);
 }
 
-.plugin-row-copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.plugin-row-copy strong {
-  min-width: 0;
-  overflow: hidden;
-  color: hsl(var(--text-000));
-  font-size: var(--fs-body-md);
-  line-height: 1.35;
-  font-weight: var(--fw-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plugin-row-copy > span {
-  min-width: 0;
-  overflow: hidden;
-  color: hsl(var(--text-400));
-  font-size: var(--fs-caption-sm);
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plugin-row-meta {
-  min-width: 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px 10px;
-  flex-wrap: wrap;
-  color: hsl(var(--text-400));
-  font-size: var(--fs-caption-xs);
-  line-height: 1.4;
-}
-
-.plugin-row-meta > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.plugin-row-actions,
 .plugin-head-actions {
   display: inline-flex;
   align-items: center;
@@ -371,11 +196,6 @@
 
 .plugin-operational-list + .plugin-operational-list {
   margin-top: var(--space-lg);
-}
-
-.plugin-operational-row {
-  min-height: 52px;
-  padding-right: 6px;
 }
 
 .plugin-skeleton-row {
@@ -421,16 +241,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-}
-
-.plugin-updates-toolbar {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  color: hsl(var(--text-400));
-  font-size: var(--fs-caption-sm);
 }
 
 .plugin-import-menu {
@@ -491,35 +301,6 @@
   flex-direction: column;
   gap: 9px;
   padding: 4px;
-}
-
-.plugin-import-form label,
-.plugin-config-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: hsl(var(--text-400));
-  font-size: var(--fs-caption-xs);
-}
-
-.plugin-import-form input,
-.plugin-import-form select,
-.plugin-config-form input {
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 5px;
-  outline: 0;
-  color: hsl(var(--text-000));
-  background: hsl(var(--bg-100));
-}
-
-.plugin-import-form input:focus,
-.plugin-import-form select:focus,
-.plugin-config-form input:focus {
-  border-color: hsl(var(--accent-control) / 60%);
 }
 
 .plugin-import-path {
@@ -722,26 +503,13 @@
   gap: 9px;
 }
 
-.plugin-config-form .plugin-secondary {
+.plugin-config-submit {
   align-self: flex-start;
-}
-
-.plugin-favorite[aria-pressed="true"] {
-  color: hsl(var(--accent-brand-ink));
 }
 
 @media (max-width: 1119px) {
   .plugins-workspace .page-frame {
     max-width: 100%;
-  }
-
-  .plugin-discover-main {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .plugin-discover-main .plugin-row-meta {
-    grid-column: 2;
-    justify-content: flex-start;
   }
 
   .plugin-sheet {
@@ -769,24 +537,10 @@
   .plugin-sheet-footer > div > button {
     flex: 1;
   }
-
-  .plugin-operational-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .plugin-row-meta {
-    justify-content: flex-start;
-  }
 }
 
 @media (max-width: 640px) {
-  .plugin-row-actions {
-    display: grid;
-    grid-template-columns: repeat(2, 30px);
-  }
-
-  .plugin-shelf h2,
-  .plugin-operational-list h2 {
+  .plugin-shelf h2 {
     font-size: var(--fs-body-sm);
   }
 
@@ -814,15 +568,14 @@
 
 /* 卡片描边 + hover 抬升（此前静止时像一堵文字墙：无边框、hover 才有底色）。
    静止 = 发丝线 + 卡底；hover = 边框提亮 + 淡底。 */
-.plugin-store-card {
+.ui-card.plugin-store-card {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 8px;
-  border: 1px solid var(--hairline);
-  background: hsl(var(--bg-000));
-  border-radius: var(--radius-md);
+  background: hsl(var(--cairn-surface-card));
+  border-radius: var(--radius-pop);
   transition: background var(--t-instant), border-color var(--t-instant);
 }
 
@@ -903,25 +656,6 @@
 @media (hover: none) {
   .plugin-store-card .plugin-hover-act { opacity: 1; }
 }
-
-/* 安装胶囊钮（ZCode 的 rounded-full secondary）。 */
-.plugin-pill-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-pill);
-  background: hsl(var(--bg-100));
-  color: hsl(var(--text-000));
-  font-size: var(--fs-caption-sm);
-  font-weight: var(--fw-medium);
-  cursor: pointer;
-}
-.plugin-pill-btn:hover:not(:disabled) { background: hsl(var(--bg-200)); }
-.plugin-pill-btn:disabled { opacity: 0.55; cursor: default; }
 
 .spin { animation: spin var(--t-spin) infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

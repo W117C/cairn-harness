@@ -3,6 +3,7 @@ import { Download, FolderOpen, GitBranch, X } from "lucide-react";
 import type { PluginImportRequest, PluginInstallScope } from "../../../../../../src/main/ipc-protocol";
 import { menuNavIndex } from "../popover-keys";
 import { usePopoverDismiss } from "../../usePopoverDismiss";
+import { Button, IconButton, InputRow, SelectRow } from "../ui";
 
 export interface PluginImportMenuProps {
   readonly open?: boolean;
@@ -105,14 +106,14 @@ export function PluginImportMenu(props: PluginImportMenuProps): React.JSX.Elemen
       ref={boxRef}
       {...(open ? { "data-esc-owns": "true" } : {})}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="plugin-command"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={open ? panelId : undefined}
+      <Button
+        buttonRef={triggerRef}
         disabled={disabled}
+        attrs={{
+          "aria-expanded": open,
+          "aria-haspopup": "dialog",
+          "aria-controls": open ? panelId : undefined,
+        }}
         onClick={() => {
           setError(null);
           setMode(null);
@@ -121,14 +122,14 @@ export function PluginImportMenu(props: PluginImportMenuProps): React.JSX.Elemen
       >
         <Download size={15} aria-hidden="true" />
         <span>导入</span>
-      </button>
+      </Button>
       {open && (
         <div className="plugin-import-popover" id={panelId} role="dialog" aria-label="导入插件">
           <div className="plugin-import-head">
             <span>导入插件</span>
-            <button type="button" className="plugin-icon-btn" aria-label="关闭导入" title="关闭" onClick={close}>
+            <IconButton ariaLabel="关闭导入" title="关闭" onClick={close}>
               <X size={14} aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
           {error !== null && <div className="plugin-form-error" role="alert">{error}</div>}
           {mode === null ? (
@@ -172,51 +173,46 @@ export function PluginImportMenu(props: PluginImportMenuProps): React.JSX.Elemen
             >
               {mode === "git" ? (
                 <>
-                  <label>
-                    <span>仓库</span>
-                    <input
-                      type="url"
-                      required
-                      value={repositoryUrl}
-                      placeholder="https://github.com/owner/plugin"
-                      onChange={(event) => { setRepositoryUrl(event.target.value); }}
-                    />
-                  </label>
-                  <label>
-                    <span>分支或标签</span>
-                    <input
-                      value={ref}
-                      placeholder="main"
-                      onChange={(event) => { setRef(event.target.value); }}
-                    />
-                  </label>
+                  <InputRow
+                    label="仓库"
+                    type="url"
+                    required
+                    value={repositoryUrl}
+                    placeholder="https://github.com/owner/plugin"
+                    onChange={setRepositoryUrl}
+                  />
+                  <InputRow
+                    label="分支或标签"
+                    value={ref}
+                    placeholder="main"
+                    onChange={setRef}
+                  />
                 </>
               ) : (
                 <div className="plugin-import-path" title={localPath ?? ""}>
                   {localPath === null ? "正在选择目录…" : localPath}
                 </div>
               )}
-              <label>
-                <span>作用域</span>
-                <select
-                  value={scope}
-                  onChange={(event) => { setScope(event.target.value as PluginInstallScope); }}
-                >
-                  <option value="user">全局</option>
-                  <option value="project" disabled={props.workspaceAvailable === false}>当前项目</option>
-                </select>
-              </label>
+              <SelectRow
+                label="作用域"
+                value={scope}
+                options={[
+                  { value: "user", label: "全局" },
+                  { value: "project", label: "当前项目", disabled: props.workspaceAvailable === false },
+                ]}
+                onChange={setScope}
+              />
               <div className="plugin-import-actions">
-                <button type="button" className="plugin-secondary" onClick={() => { setMode(null); setError(null); }}>
+                <Button onClick={() => { setMode(null); setError(null); }}>
                   返回
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
-                  className="plugin-primary"
+                  tone="primary"
                   disabled={busy || disabled || (mode === "local" && localPath === null)}
                 >
                   {busy ? "导入中…" : "导入"}
-                </button>
+                </Button>
               </div>
             </form>
           )}

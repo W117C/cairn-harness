@@ -10,6 +10,7 @@ import { pluginUpdateCheckKey, type PluginRowView } from "../../derived/plugins"
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Switch } from "../Switch";
+import { Button, Card, EmptyState, IconButton } from "../ui";
 import { PluginMark } from "./PluginMark";
 import { scopeLabelOf, sourceKindLabel } from "./labels";
 
@@ -37,11 +38,14 @@ function InstalledRow(props: {
   // failed 出警示标（详情进 title）。读数键与派生层同一份（pluginUpdateCheckKey）。
   const check = installed !== null ? props.state.updateChecks[pluginUpdateCheckKey(installed.source)] : undefined;
   return (
-    <article
+    <Card
+      as="article"
       className="plugin-store-card"
-      data-plugin-row="installed"
-      data-plugin-id={props.row.id}
-      data-plugin-state={props.row.state}
+      attrs={{
+        "data-plugin-row": "installed",
+        "data-plugin-id": props.row.id,
+        "data-plugin-state": props.row.state,
+      }}
     >
       <button type="button" className="plugin-store-main" onClick={() => { props.state.select(props.row.id); }}>
         <PluginMark id={props.row.id} name={props.row.name} variant="lg" />
@@ -66,10 +70,9 @@ function InstalledRow(props: {
               label={`${enabled ? "停用" : "启用"} ${props.row.name}`}
               onChange={(next) => { void props.state.setPluginEnabled(props.row, next); }}
             />
-            <button
-              type="button"
-              className="plugin-icon-btn plugin-hover-act"
-              aria-label={`检查更新 ${props.row.name}`}
+            <IconButton
+              className="plugin-hover-act"
+              ariaLabel={`检查更新 ${props.row.name}`}
               title={check?.status === "failed" ? check.detail ?? "检查更新失败" : "检查更新"}
               disabled={disabled}
               onClick={() => { void props.state.checkPluginUpdate(props.row); }}
@@ -79,31 +82,30 @@ function InstalledRow(props: {
                 : check?.status === "failed"
                   ? <AlertTriangle size={14} className="plugin-check-failed" aria-hidden="true" />
                   : <RefreshCw size={14} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              className="plugin-icon-btn plugin-hover-act"
-              aria-label={`更新 ${props.row.name}`}
+            </IconButton>
+            <IconButton
+              className="plugin-hover-act"
+              ariaLabel={`更新 ${props.row.name}`}
               title="更新"
               disabled={disabled}
               onClick={() => { void props.state.updatePlugin(props.row); }}
             >
               <ArrowUpCircle size={14} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="plugin-icon-btn plugin-danger plugin-hover-act"
-              aria-label={`卸载 ${props.row.name}`}
+            </IconButton>
+            <IconButton
+              className="plugin-hover-act"
+              tone="danger"
+              ariaLabel={`卸载 ${props.row.name}`}
               title="卸载"
               disabled={disabled}
               onClick={() => { props.onConfirmUninstall(props.row); }}
             >
               <Trash2 size={14} aria-hidden="true" />
-            </button>
+            </IconButton>
           </>
         )}
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -122,12 +124,10 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
   return (
     <section className="plugin-installed" data-marketplace-view="installed">
       {installed.length === 0 && unmanaged.length === 0 ? (
-        <div className="plugin-state-block">
-          <strong>还没有插件</strong>
-          <span>到「发现」里挑一个，或用页头的「导入」接入本地插件。</span>
-          {/* 空态给出路：一键切到发现页（此前只有一句灰字）。 */}
-          <button type="button" className="plugin-secondary" onClick={() => { props.state.setView("discover"); }}>去发现</button>
-        </div>
+        <EmptyState
+          text="还没有插件。到「发现」里挑一个，或用页头的「导入」接入本地插件。"
+          action={<Button onClick={() => { props.state.setView("discover"); }}>去发现</Button>}
+        />
       ) : (
         <>
           {installed.length > 0 && (

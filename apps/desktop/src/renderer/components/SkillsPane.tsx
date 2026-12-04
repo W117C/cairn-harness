@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { PageFrame } from "./PageFrame";
-import { EmptyState } from "./ui";
+import { Button, EmptyState, Row, Section } from "./ui";
 import { Switch } from "./Switch";
 import { Drawer, PaneCard } from "./app-page-chrome";
 
@@ -88,7 +88,7 @@ export function SkillsPane(props: {
     >
       <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
         <div className="ap-gridcol">
-          {rows.length === 0 && <div className="ap-empty">没有匹配的技能</div>}
+          {rows.length === 0 && <EmptyState text="没有匹配的技能" />}
           <div className="ap-grid">
             {shown.map((s) => (
               <PaneCard
@@ -104,42 +104,45 @@ export function SkillsPane(props: {
             ))}
           </div>
           {hidden > 0 && (
-            <button className="ap-more ui-btn" onClick={() => setShowAll(true)}>
+            <Button tone="ghost" onClick={() => setShowAll(true)}>
               查看{shown.slice(-2).map((s) => s.invoke).join("、")}，另有 {String(hidden)} 项
-            </button>
+            </Button>
           )}
         </div>
         {selected !== null && (
           <Drawer key={selected.invoke} title={selected.invoke} sub={selected.description} onClose={() => setSel(null)}>
-            <section className="ap-sec">
-              <h3>来源</h3>
-              {/* 2026-11-17（移植设计收敛 R2 A 档）：删「(loose)」内部词。 */}
-              <div className="ap-kv">信任态 {selected.trust}</div>
-              <Switch
-                label="信任该技能"
-                checked={selected.trust === "trusted"}
-                onText="已信任"
-                offText="未信任"
-                onChange={(next) => {
-                  void window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined).then((r) => {
-                    if (!r.ok) props.onError(r.error ?? "信任决议失败"); else props.refresh();
-                  }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`));
-                }}
+            <Section title="来源">
+              <Row
+                label="信任态"
+                control={(
+                  <Switch
+                    label="信任该技能"
+                    checked={selected.trust === "trusted"}
+                    onText="已信任"
+                    offText="未信任"
+                    onChange={(next) => {
+                      void window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined).then((r) => {
+                        if (!r.ok) props.onError(r.error ?? "信任决议失败"); else props.refresh();
+                      }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`));
+                    }}
+                  />
+                )}
               />
-            </section>
-            <section className="ap-sec">
-              <h3>权限联动（toolScopes）</h3>
-              {scope === undefined && <div className="ap-empty">本 turn 无申报记录</div>}
+            </Section>
+            <Section title="权限联动（toolScopes）">
+              {scope === undefined && <EmptyState text="本 turn 无申报记录" />}
               {scope !== undefined && (
-                <div className="ap-li"><span className="kind">scope</span><span className="p">allow: {scope.allow.length > 0 ? scope.allow.join("、") : "—"} · deny: {scope.deny.length > 0 ? scope.deny.join("、") : "—"}</span></div>
+                <Row
+                  label="scope"
+                  desc={`allow: ${scope.allow.length > 0 ? scope.allow.join("、") : "—"} · deny: ${scope.deny.length > 0 ? scope.deny.join("、") : "—"}`}
+                />
               )}
-            </section>
-            <section className="ap-sec">
-              <h3>指令正文</h3>
+            </Section>
+            <Section title="指令正文">
               {body === null || body.loading ? (
-                <div className="ap-empty">读取中…</div>
+                <EmptyState text="读取中…" />
               ) : body.error !== undefined ? (
-                <div className="ap-empty">读取失败：{body.error}</div>
+                <EmptyState text={`读取失败：${body.error}`} />
               ) : (
                 <>
                   <pre className="skill-body">{body.text}</pre>
@@ -147,7 +150,7 @@ export function SkillsPane(props: {
                   {body.path !== undefined && <div className="sp-dim mono-k">{body.path}</div>}
                 </>
               )}
-            </section>
+            </Section>
           </Drawer>
         )}
       </div>

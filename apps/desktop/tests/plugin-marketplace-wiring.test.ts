@@ -10,7 +10,7 @@ function repo(path: string): string {
 
 describe("plugin marketplace end-to-end wiring", () => {
   it("keeps the current protocol and exposes the full marketplace API", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(83);
+    expect(IPC_PROTOCOL_VERSION).toBe(84);
     for (const key of [
       "marketplaceCatalog",
       "marketplacePluginImport",
@@ -34,7 +34,7 @@ describe("plugin marketplace end-to-end wiring", () => {
     expect(workspace).toContain("data-marketplace-view={effectiveView}");
     expect(workspace).toContain("data-plugin-job-state={state.activeJob.state}");
     expect(discover).toContain('data-catalog-state={stale ? "stale" : "live"}');
-    expect(installed).toContain('data-plugin-row="installed"');
+    expect(installed).toContain('"data-plugin-row": "installed"');
   });
 
   it("drives the built renderer through window.agent and captures the required viewport matrix", () => {

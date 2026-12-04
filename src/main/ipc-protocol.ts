@@ -183,7 +183,7 @@ export type { SearchProvider } from "../tools/web-search";
  *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）；
  *        会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
  *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。 */
-export const IPC_PROTOCOL_VERSION = 83;
+export const IPC_PROTOCOL_VERSION = 84;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -421,6 +421,33 @@ export type ProviderDiscoverPayload =
       matchedProviderId?: string;
     }
   | { ok: false; reason: string; message: string };
+
+/** 自定义供应商配置坏掉时的只读回执（2026-12-04）：文件在但读不了 / JSON 坏 / 校验不过。
+ *  绝不把 broken 折成 absent：界面要能说清「这个文件为什么没生效」，而不是显示成空列表。 */
+export interface ProviderCustomListBroken {
+  path: string;
+  message: string;
+}
+
+/** `providerCustomList` 的界面投影（编辑预填 + broken 回执）。 */
+export interface ProviderCustomListEntry {
+  id: string;
+  label: string;
+  protocol: string;
+  baseURL: string;
+  apiKeyEnv: string;
+  modelIds: readonly string[];
+  /** 每模型的思考声明（`reasoningEfforts` 空 = 不支持；`reasoningDefault` 缺席 = off）。 */
+  models?: readonly { id: string; reasoningEfforts?: readonly string[]; reasoningDefault?: string }[];
+}
+
+export interface ProviderCustomListResult {
+  ok: boolean;
+  error?: string;
+  entries: readonly ProviderCustomListEntry[];
+  /** 仅当 `.agent/providers.json` 在但不可用时出现；absent / ok 不带此字段。 */
+  broken?: ProviderCustomListBroken;
+}
 
 export interface ProviderSaveRequest {
   providerId: string;
@@ -1110,21 +1137,10 @@ export interface AgentApi {
   providerSave(req: ProviderSaveRequest): Promise<ProviderSaveResult>;
   /** 已装自定义供应商的预填数据（编辑模式）：DerivedCustomProvider 的界面投影（不含 key 明文）。
    *  `models` 带每个模型的思考声明：编辑时表单要回填「支持哪些档 / 首选哪一档」（缺了它，
-   *  用户改个 key 再保存就会把自己手写的声明悄悄冲掉）。 */
-  providerCustomList(): Promise<{
-    ok: boolean;
-    error?: string;
-    entries: readonly {
-      id: string;
-      label: string;
-      protocol: string;
-      baseURL: string;
-      apiKeyEnv: string;
-      modelIds: readonly string[];
-      /** 每模型的思考声明（`reasoningEfforts` 空 = 不支持；`reasoningDefault` 缺席 = off）。 */
-      models?: readonly { id: string; reasoningEfforts?: readonly string[]; reasoningDefault?: string }[];
-    }[];
-  }>;
+   *  用户改个 key 再保存就会把自己手写的声明悄悄冲掉）。
+   *  `broken` 是只读回执：文件在但读不了 / JSON 坏 / 校验不过 ⇒ 带 path + message 且 entries 空；
+   *  absent / ok 不带这个字段。保存仍由 providerSave 的 prepare/commit 把关（fail-closed）。 */
+  providerCustomList(): Promise<ProviderCustomListResult>;
   // ---- 用户级 MCP 服务器管理（ZCode 独立管理对应面，2026-11-05 业主裁）----
   /** 用户级 MCP 配置（<appData>/mcp.json）：当前服务器表 + 解析期错误（fail-visible）。
    *  这些 server 在运行时以虚拟插件 user-mcp 激活，工具名 = mcp__plugin_user-mcp_<server>__<tool>。 */

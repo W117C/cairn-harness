@@ -82,6 +82,7 @@ describe("通道名表完整性", () => {
     // v81：＋imLoginStart / imLoginWait（微信扫码登录两段）⇒ 186。
     // v83：＋sidechatCancel（按归属根取消在途旁路回答）⇒ 187。
     // 2026-12-03：＋emptySessionCandidates（空任务候选，只读）⇒ 188。
+    // v84：providerCustomList 响应增 broken（只读回执；无新通道）⇒ 188 不变。
     expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(188);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);

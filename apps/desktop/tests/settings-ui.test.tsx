@@ -106,20 +106,26 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(noControl).not.toContain("ui-row-ctl");
   });
 
-  it("EmptyState：图标 + 一句话 + 一个操作；没有第二句说明", () => {
+  it("EmptyState：图标 + 一句话 + 可选说明 + 一个操作；说明只在显式给出时出现", () => {
     const h = renderToStaticMarkup(
       <EmptyState
         icon={<svg data-ico="1" />}
         title="还没有技能"
+        desc="放一个技能目录即可开始。"
         action={<button className="mini-btn primary">新建任务</button>}
       />,
     );
     expect(h).toContain("ui-empty");
     expect(h).toContain('data-ico="1"');
     expect(h).toContain("还没有技能");
+    expect(h).toContain("ui-empty-desc");
+    expect(h).toContain("放一个技能目录即可开始。");
     expect(h).toContain("新建任务");
     const bare = renderToStaticMarkup(<EmptyState title="还没有记忆" />);
     expect(bare).not.toContain("ui-empty-action");
+    expect(bare).not.toContain("ui-empty-desc");
+    // 五页共用同一个空态帽：160px（2026-12-03 业主口径）。
+    expect(block(uiCss, ".ui-empty")).toContain("max-height: 160px");
   });
 
   it("OptionCard：单选圆点 + 标题/说明上下排；选中 = aria-checked + on 类；danger 档危险色", () => {

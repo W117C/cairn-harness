@@ -119,6 +119,43 @@ describe("ProviderSection · 自定义配置读取失败（第 1086 页）", () 
     }
   });
 
+  it("providerCustomList 回 broken ⇒ 页面一打开就显示 path 与原始错误（全局提示之外的页面回执）", async () => {
+    const path = "/tmp/cairn-fixture/.agent/providers.json";
+    const message = "JSON 解析失败：Unexpected token } in JSON at position 18";
+    (globalThis.window as unknown as { agent: { providerCustomList: () => Promise<unknown> } }).agent = {
+      providerCustomList: async () => ({ ok: true, entries: [], broken: { path, message } }),
+    };
+    const w = await mountProvider();
+    try {
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const banner = elementNodes(w.host).find((node) => String(node.className).split(/\s+/).includes("ui-error"));
+      expect(banner).toBeDefined();
+      expect(banner?.textContent).toContain(STR.providerFailure.customConfigBrokenTitle);
+      expect(banner?.textContent).toContain(path);
+      // detailOpen：原始错误当场可见，不用再点「技术详情」。
+      expect(banner?.textContent).toContain(message);
+
+      // 点进自定义行时也不能永远停在「正在读取配置…」：broken 要落成错误态。
+      const customRow = elementNodes(w.host).find(
+        (node) => node.className === "pv-item" && node.textContent.includes("agnes"),
+      );
+      expect(customRow).toBeDefined();
+      await act(async () => {
+        fire(customRow as ElementNode, "onClick");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const detail = elementNodes(w.host).find((node) => node.className === "pv-detail");
+      expect(detail?.textContent).toContain(STR.provider.loadConfigFailedPrefix.replace(/[：:]$/, ""));
+      expect(detail?.textContent).not.toContain(STR.provider.loadingConfig);
+    } finally {
+      w.unmount();
+    }
+  });
+
   it("cap 为 null 且 capError 非空 ⇒ 搜索/识图显示读取失败，不显示加载中（第 1090 页）", () => {
     const html = renderToStaticMarkup(
       <ProviderSection

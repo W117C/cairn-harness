@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { PluginRowView } from "../../derived/plugins";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { Button, IconButton, InputRow } from "../ui";
 import { PluginCapabilities } from "./PluginCapabilities";
 
 export interface PluginDetailProps {
@@ -62,19 +63,17 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
             <div>{props.row.summary}</div>
           </div>
           <div className="plugin-head-actions">
-            <button
-              type="button"
-              className="plugin-icon-btn"
-              aria-label={props.row.favorite ? `取消收藏 ${props.row.name}` : `收藏 ${props.row.name}`}
+            <IconButton
+              ariaLabel={props.row.favorite ? `取消收藏 ${props.row.name}` : `收藏 ${props.row.name}`}
               title={props.row.favorite ? "取消收藏" : "收藏"}
-              aria-pressed={props.row.favorite}
+              pressed={props.row.favorite}
               onClick={props.onFavorite}
             >
               <Star size={15} fill={props.row.favorite ? "currentColor" : "none"} aria-hidden="true" />
-            </button>
-            <button ref={closeRef} type="button" className="plugin-icon-btn" aria-label="关闭详情" title="关闭" onClick={props.onClose}>
+            </IconButton>
+            <IconButton buttonRef={closeRef} ariaLabel="关闭详情" title="关闭" onClick={props.onClose}>
               <X size={15} aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
         </header>
 
@@ -83,16 +82,15 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
             /* 2026-11-05 业主裁「这个很丑」：主动作沉在满高抽屉的底部 = 上面一屏空白。
                导入是未托管插件的唯一出路 ⇒ 提到正文顶部，主行动作先行。 */
             <div className="plugin-import-cta">
-              <button
-                type="button"
-                className="plugin-primary"
+              <Button
+                tone="primary"
                 disabled={disabled}
                 title={`把 ${props.row.runtime.root} 导入为托管插件（走同一道审查流）`}
                 onClick={() => { props.onImportLocal?.(props.row.runtime!.root); }}
               >
                 <Download size={15} aria-hidden="true" />
                 导入为托管插件
-              </button>
+              </Button>
               <span className="plugin-muted">导入后才有启停 / 更新 / 卸载；未托管态只有读取面。</span>
             </div>
           )}
@@ -171,18 +169,19 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 }}
               >
                 {configFields.map((field) => (
-                  <label key={field.key}>
-                    <span>{field.title ?? field.key}{field.required ? " *" : ""}</span>
-                    <input
-                      type={field.sensitive ? "password" : "text"}
-                      autoComplete="off"
-                      value={draft[field.key] ?? ""}
-                      placeholder={field.hasValue ? "已设置" : field.required ? "必填" : "未设置"}
-                      onChange={(event) => { setDraft((current) => ({ ...current, [field.key]: event.target.value })); }}
-                    />
-                  </label>
+                  <InputRow
+                    key={field.key}
+                    label={`${field.title ?? field.key}${field.required ? " *" : ""}`}
+                    type={field.sensitive ? "password" : "text"}
+                    autoComplete="off"
+                    value={draft[field.key] ?? ""}
+                    placeholder={field.hasValue ? "已设置" : field.required ? "必填" : "未设置"}
+                    onChange={(next) => { setDraft((current) => ({ ...current, [field.key]: next })); }}
+                  />
                 ))}
-                <button type="submit" className="plugin-secondary" disabled={props.mutationBlocked === true}>保存配置</button>
+                <div className="plugin-config-submit">
+                  <Button type="submit" disabled={props.mutationBlocked === true}>保存配置</Button>
+                </div>
               </form>
             )}
           </section>
@@ -201,25 +200,25 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
         {(installed !== null || props.row.catalogEntry !== null) && (
         <footer className="plugin-sheet-footer plugin-detail-actions">
           {installed === null && props.row.catalogEntry !== null && (
-            <button type="button" className="plugin-primary" disabled={disabled} onClick={() => { void props.onInstall(); }}>
+            <Button tone="primary" disabled={disabled} onClick={() => { void props.onInstall(); }}>
               <Download size={15} aria-hidden="true" />
               安装
-            </button>
+            </Button>
           )}
           {installed !== null && (
             <>
-              <button type="button" className="plugin-secondary" disabled={disabled} onClick={() => { void props.onUpdate(); }}>
+              <Button disabled={disabled} onClick={() => { void props.onUpdate(); }}>
                 <ArrowUpCircle size={15} aria-hidden="true" />
                 更新
-              </button>
-              <button type="button" className="plugin-secondary" disabled={disabled} onClick={() => { void props.onEnabled(!installed.enabled); }}>
+              </Button>
+              <Button disabled={disabled} onClick={() => { void props.onEnabled(!installed.enabled); }}>
                 {installed.enabled ? <PowerOff size={15} aria-hidden="true" /> : <Power size={15} aria-hidden="true" />}
                 {installed.enabled ? "停用" : "启用"}
-              </button>
-              <button type="button" className="plugin-danger-text" disabled={disabled} onClick={() => { setConfirmUninstall(true); }}>
+              </Button>
+              <Button tone="danger" disabled={disabled} onClick={() => { setConfirmUninstall(true); }}>
                 <Trash2 size={15} aria-hidden="true" />
                 卸载
-              </button>
+              </Button>
             </>
           )}
         </footer>

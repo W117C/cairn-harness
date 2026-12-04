@@ -496,6 +496,13 @@ export const STR = {
     selectionBrokenBody: "{provider} 的模型选择现在解不开，消息没有发出",
     actionOpenSettings: "去配置",
     actionOpenSettingsTip: "打开设置里的「模型服务」，选一家或填一把密钥",
+    /** 自定义供应商文件坏掉时的专用动作（2026-12-04）：文案就是去修那份文件，不复用「去配置」。
+     *  副作用与 open-provider-settings 相同（打开「模型与 Provider」），但用户读到的下一步更具体。 */
+    actionOpenCustomSettings: "打开供应商设置",
+    actionOpenCustomSettingsTip: "打开设置里的「模型与 Provider」，修复自定义供应商配置",
+    customConfigBrokenTitle: "自定义供应商配置不可用",
+    customConfigBrokenBody: "「{path}」里的配置读不出来，自定义供应商暂时不可用。",
+    customConfigBrokenNext: "修好这个文件后重新打开「模型与 Provider」即可恢复；其他通道照常工作，消息仍可发送。",
     actionSwitchDemo: "切换到演示",
     actionSwitchDemoTip: "改用演示通道：不拨真模型，不消耗密钥",
     detailKeyMissing: "provider={provider}；密钥未配置（keyConfigured=false）",

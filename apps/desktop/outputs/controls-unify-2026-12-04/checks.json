@@ -1,0 +1,324 @@
+{
+  "generatedAt": "2026-12-04T00:59:03.071Z",
+  "fixture": "ui-gallery-preload.cjs: --cairn-plugin-marketplace-fixture --cairn-controls-unify-fixture --cairn-theme=dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "theme": "dark"
+  },
+  "screenshots": [
+    {
+      "name": "01-plugins-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "01b-plugins-empty-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "02-skills-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "02b-skills-empty-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "03-worktrees-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "03b-worktrees-empty-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "04-hooks-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "04b-hooks-empty-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "05-mcp-dark.png",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "05b-mcp-empty-dark.png",
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "checks": [
+    {
+      "page": "shell",
+      "name": "深色主题落位",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "page": "plugins",
+      "name": "页内视图标签存在",
+      "ok": true,
+      "detail": [
+        "发现",
+        "已安装",
+        "可更新"
+      ]
+    },
+    {
+      "page": "plugins",
+      "name": "PageShell/Card/Button 公共控件出现",
+      "ok": true,
+      "detail": {
+        "pageShell": true,
+        "cards": 4,
+        "cardRows": 4,
+        "buttons": 2,
+        "legacyRows": 0,
+        "oldRowShell": 0
+      }
+    },
+    {
+      "page": "plugins",
+      "name": "无旧行壳（ap-li / mini-btn / plugin-operational-row）",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "page": "plugins",
+      "name": "空态可见且高度 ≤160",
+      "ok": true,
+      "detail": {
+        "height": 81.59,
+        "text": "目录为空。先导入本地插件，或换一个有目录的源；安装后能力会列在这里。",
+        "maxHeight": "160px"
+      }
+    },
+    {
+      "page": "skills",
+      "name": "PageShell/Card/Button 公共控件出现",
+      "ok": true,
+      "detail": {
+        "pageShell": true,
+        "cards": 3,
+        "buttons": 1,
+        "oldRowShell": 0
+      }
+    },
+    {
+      "page": "skills",
+      "name": "无旧行壳（ap-li / mini-btn）",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "page": "skills",
+      "name": "空态可见且高度 ≤160",
+      "ok": true,
+      "detail": {
+        "height": 92.8,
+        "text": "还没有技能，放入一个技能目录即可调用。",
+        "maxHeight": "160px"
+      }
+    },
+    {
+      "page": "skills",
+      "name": "空态文案保留",
+      "ok": true,
+      "detail": "还没有技能，放入一个技能目录即可调用。"
+    },
+    {
+      "page": "worktrees",
+      "name": "PageShell/Card/ListRow/Button 出现",
+      "ok": true,
+      "detail": {
+        "pageShell": true,
+        "card": true,
+        "rows": 3,
+        "buttons": 4,
+        "rowButtons": 3,
+        "dirty": 1,
+        "oldRowShell": 0,
+        "subtitle": ""
+      }
+    },
+    {
+      "page": "worktrees",
+      "name": "dirty 行保留警示且无旧行壳",
+      "ok": true,
+      "detail": {
+        "pageShell": true,
+        "card": true,
+        "rows": 3,
+        "buttons": 4,
+        "rowButtons": 3,
+        "dirty": 1,
+        "oldRowShell": 0,
+        "subtitle": ""
+      }
+    },
+    {
+      "page": "worktrees",
+      "name": "空态可见且高度 ≤160",
+      "ok": true,
+      "detail": {
+        "height": 92.8,
+        "text": "没有遗留的工作树。",
+        "maxHeight": "160px"
+      }
+    },
+    {
+      "page": "worktrees",
+      "name": "空态文案保留",
+      "ok": true,
+      "detail": "没有遗留的工作树。"
+    },
+    {
+      "page": "hooks",
+      "name": "Card/ListRow/Button 公共控件出现",
+      "ok": true,
+      "detail": {
+        "card": true,
+        "rows": 2,
+        "buttons": 2,
+        "legacy": 0
+      }
+    },
+    {
+      "page": "hooks",
+      "name": "无旧列表项/按钮类",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "page": "hooks",
+      "name": "空态可见且高度 ≤160",
+      "ok": true,
+      "detail": {
+        "height": 160,
+        "text": "还没有 Hooks选择一个生命周期事件，并配置该事件触发时执行的命令。添加 Hooks",
+        "maxHeight": "160px"
+      }
+    },
+    {
+      "page": "hooks",
+      "name": "空态标题与说明保留",
+      "ok": true,
+      "detail": "还没有 Hooks选择一个生命周期事件，并配置该事件触发时执行的命令。添加 Hooks"
+    },
+    {
+      "page": "mcp",
+      "name": "Card/ListRow/Button 公共控件出现",
+      "ok": true,
+      "detail": {
+        "card": true,
+        "rows": 2,
+        "buttons": 2,
+        "status": 2,
+        "legacy": 0
+      }
+    },
+    {
+      "page": "mcp",
+      "name": "状态文字与无旧列表项",
+      "ok": true,
+      "detail": {
+        "card": true,
+        "rows": 2,
+        "buttons": 2,
+        "status": 2,
+        "legacy": 0
+      }
+    },
+    {
+      "page": "mcp",
+      "name": "空态可见且高度 ≤160",
+      "ok": true,
+      "detail": {
+        "height": 160,
+        "text": "还没有 MCP 服务器添加服务器后，可在这里编辑配置或手动测试连接。添加服务器",
+        "maxHeight": "160px"
+      }
+    },
+    {
+      "page": "mcp",
+      "name": "空态标题与说明保留",
+      "ok": true,
+      "detail": "还没有 MCP 服务器添加服务器后，可在这里编辑配置或手动测试连接。添加服务器"
+    },
+    {
+      "page": "evidence",
+      "name": "五页内容态截图 1440×900",
+      "ok": true,
+      "detail": [
+        {
+          "name": "01-plugins-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "01b-plugins-empty-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "02-skills-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "02b-skills-empty-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "03-worktrees-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "03b-worktrees-empty-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "04-hooks-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "04b-hooks-empty-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "05-mcp-dark.png",
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "name": "05b-mcp-empty-dark.png",
+          "width": 1440,
+          "height": 900
+        }
+      ]
+    },
+    {
+      "page": "evidence",
+      "name": "无渲染层控制台错误",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "consoleErrors": []
+}

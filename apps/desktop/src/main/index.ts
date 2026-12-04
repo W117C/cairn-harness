@@ -135,6 +135,7 @@ import { isAppShellUrl, shellAppPath } from "./shell-url";
 import { WindowWorkspaceContext } from "./window-workspace-context";
 import { ProjectRegistry } from "../../../../src/main/project-registry";
 import { customProvidersPath, loadCustomProviders } from "../../../../src/main/custom-provider-store";
+import { customProviderListPayload } from "./provider-custom-list";
 import { installCustomProviders } from "../../../../src/providers/registry";
 import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } from "../../../../src/main/provider-setup";
 import { createProjectFolder } from "../../../../src/main/project-create";
@@ -1664,28 +1665,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     };
   },
   // 自定义供应商编辑模式的预填数据面：DerivedCustomProvider 的界面投影（不含 key 明文）。
-  providerCustomList: async () => {
-    const loaded = loadCustomProviders(resolveWorkspace());
-    if (loaded.kind !== "ok") return { ok: true, entries: [] };
-    return {
-      ok: true,
-      entries: loaded.derived.map((d) => ({
-        id: d.id,
-        label: d.label,
-        protocol: d.protocol,
-        baseURL: d.baseURL,
-        apiKeyEnv: d.apiKeyEnv,
-        modelIds: d.specs.map((sp) => sp.id),
-        // 每模型的思考声明（用户自己声明的那些）：编辑表单据此回填。缺了它，改个 key 再保存
-        // 就会把 `reasoningEfforts` / `reasoningDefault` 一起冲掉 —— 那是静默丢用户配置。
-        models: d.specs.map((sp) => ({
-          id: sp.id,
-          ...(sp.reasoningEfforts !== undefined ? { reasoningEfforts: [...sp.reasoningEfforts] } : {}),
-          ...(sp.reasoningDefault !== undefined ? { reasoningDefault: sp.reasoningDefault } : {}),
-        })),
-      })),
-    };
-  },
+  // broken 不能折成 absent/空列表：界面要能看见 path + 原始 message（供应商页 / 全局提示共用）。
+  providerCustomList: async () => customProviderListPayload(loadCustomProviders(resolveWorkspace())),
   subagentSettingsList: () => subagentSettings.list(),
   subagentSettingsRead: (file) => subagentSettings.read(file as string),
   subagentSettingsSave: (file, markdown, expectedRevision) => subagentSettings.save(file as string, markdown as string, expectedRevision as string | null),

@@ -85,11 +85,23 @@ export function Section(props: {
 }
 
 /** 卡片：一种形制（底色 + 细描边 + 14 圆角）。行式卡片上下不补内距，表单卡补。 */
-export function Card(props: { children: ReactNode; className?: string }): React.JSX.Element {
+export function Card(props: {
+  children: ReactNode;
+  className?: string;
+  /** 语义标签：列表卡片可以是 article / section；缺省 div。 */
+  as?: "div" | "article" | "section";
+  /** 页面测试/状态钩子用的 data-*（只放字符串，不放事件）。 */
+  attrs?: Record<string, string | undefined>;
+}): React.JSX.Element {
+  const Tag = props.as ?? "div";
   return (
-    <div className={"ui-card" + (props.className === undefined ? "" : " " + props.className)} data-cds="Card">
+    <Tag
+      className={"ui-card" + (props.className === undefined ? "" : " " + props.className)}
+      data-cds="Card"
+      {...props.attrs}
+    >
       {props.children}
-    </div>
+    </Tag>
   );
 }
 
@@ -118,6 +130,50 @@ export function Row(props: {
         {props.desc !== undefined && props.desc !== "" && <span className="ui-row-desc">{props.desc}</span>}
       </div>
       {props.control !== undefined && <div className="ui-row-ctl">{props.control}</div>}
+    </div>
+  );
+}
+
+/** 列表行（可点整行 + 独立动作）：设置/管理列表共用的一种行。
+ *
+ *  为什么不是 Row：Row 是「左标签 + 右控件」的只读/表单行；列表行需要**整行可点**，
+ *  同时右侧还可能有独立的按钮（清理/启用…）。按钮里不能嵌按钮，所以打开区与动作区分开。
+ *  行高/内距/悬停与 Row 对齐（52px），空态仍走 EmptyState。 */
+export function ListRow(props: {
+  title: ReactNode;
+  desc?: ReactNode;
+  icon?: ReactNode;
+  status?: ReactNode;
+  /** 状态字的语气：warn/danger 只染状态列，不染整行。 */
+  statusTone?: "default" | "warn" | "danger";
+  actions?: ReactNode;
+  onOpen?: () => void;
+  selected?: boolean;
+  ariaLabel?: string;
+  className?: string;
+  attrs?: Record<string, string | undefined>;
+}): React.JSX.Element {
+  const content = (
+    <>
+      {props.icon !== undefined && <span className="ui-list-row-icon" aria-hidden="true">{props.icon}</span>}
+      <span className="ui-list-row-main">
+        <span className="ui-list-row-title">{props.title}</span>
+        {props.desc !== undefined && props.desc !== "" && <span className="ui-list-row-desc">{props.desc}</span>}
+      </span>
+      {props.status !== undefined && <span className="ui-list-row-status">{props.status}</span>}
+    </>
+  );
+  return (
+    <div
+      className={"ui-list-row" + (props.className === undefined ? "" : " " + props.className)}
+      data-selected={props.selected === true ? "true" : undefined}
+      data-status-tone={props.statusTone === undefined || props.statusTone === "default" ? undefined : props.statusTone}
+      {...props.attrs}
+    >
+      {props.onOpen !== undefined
+        ? <button type="button" className="ui-list-row-open" aria-label={props.ariaLabel} onClick={props.onOpen}>{content}</button>
+        : <div className="ui-list-row-open">{content}</div>}
+      {props.actions !== undefined && <div className="ui-list-row-actions">{props.actions}</div>}
     </div>
   );
 }
@@ -204,6 +260,8 @@ export function InputRow(props: {
   suffix?: string;
   mono?: boolean;
   ariaLabel?: string;
+  autoComplete?: React.InputHTMLAttributes<HTMLInputElement>["autoComplete"];
+  required?: boolean;
 }): React.JSX.Element {
   return (
     <div className="ui-row-stack">
@@ -223,6 +281,8 @@ export function InputRow(props: {
               {...(props.onEnter === undefined ? {} : { onEnter: props.onEnter })}
               {...(props.inputRef === undefined ? {} : { inputRef: props.inputRef })}
               {...(props.mono === undefined ? {} : { mono: props.mono })}
+              {...(props.autoComplete === undefined ? {} : { autoComplete: props.autoComplete })}
+              required={props.required === true}
               ariaLabel={props.ariaLabel ?? props.label}
               value={props.value}
               onChange={props.onChange}
@@ -260,6 +320,7 @@ export function TextInput(props: {
   name?: string;
   autoComplete?: InputHTMLAttributes<HTMLInputElement>["autoComplete"];
   inputMode?: "decimal" | "numeric" | "text";
+  required?: boolean;
 }): React.JSX.Element {
   return (
     <span
@@ -282,6 +343,7 @@ export function TextInput(props: {
           : { value: props.value ?? "" })}
         placeholder={props.placeholder ?? ""}
         disabled={props.disabled === true}
+        required={props.required === true}
         onChange={(event) => { props.onChange?.(event.target.value); }}
         {...(props.onBlur === undefined ? {} : { onBlur: props.onBlur })}
         {...(props.onEnter === undefined ? {} : {
@@ -300,12 +362,14 @@ export function TextInput(props: {
 export function EmptyState(props: {
   icon?: ReactNode;
   text: string;
+  desc?: string;
   action?: ReactNode;
 }): React.JSX.Element {
   return (
     <div className="ui-empty">
       {props.icon !== undefined && <div className="ui-empty-icon" aria-hidden="true">{props.icon}</div>}
       <p className="ui-empty-text">{props.text}</p>
+      {props.desc !== undefined && props.desc !== "" && <p className="ui-empty-desc">{props.desc}</p>}
       {props.action !== undefined && <div className="ui-empty-action">{props.action}</div>}
     </div>
   );
@@ -328,12 +392,14 @@ export function NeedsSetup(props: { title: string; body: string }): React.JSX.El
 export function ErrorBanner(props: {
   summary: string;
   detail?: string;
+  /** 初始展开技术详情：供应商页的 broken 提示要求 path + 原始错误当场可见，不用再点一次。 */
+  detailOpen?: boolean;
   onRetry?: () => void;
   action?: { label: string; run: () => void };
   tone?: "danger" | "warn";
 }): React.JSX.Element {
   const STR = useStrings();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.detailOpen === true);
   const detailId = useId();
   const hasDetail = props.detail !== undefined && props.detail !== "";
   return (
@@ -386,19 +452,55 @@ export function Button(props: {
   type?: "button" | "submit";
   title?: string;
   ariaLabel?: string;
+  /** 只给布局类（如抽屉/页脚里的间距）；颜色与尺寸仍由 ui-btn 决定。 */
+  className?: string;
+  /** 仅补 aria-* / data-* 等连接属性；样式与禁停仍由 ui-btn 决定。 */
+  attrs?: Record<string, string | boolean | undefined>;
+  buttonRef?: React.RefObject<HTMLButtonElement>;
 }): React.JSX.Element {
   return (
     <button
+      ref={props.buttonRef}
       type={props.type ?? "button"}
-      className="ui-btn"
+      className={"ui-btn" + (props.className === undefined ? "" : " " + props.className)}
       data-tone={props.tone ?? "default"}
       data-size={props.size ?? "sm"}
       disabled={props.disabled === true || props.busy === true}
       onClick={props.onClick}
       {...(props.title === undefined ? {} : { title: props.title })}
       {...(props.ariaLabel === undefined ? {} : { "aria-label": props.ariaLabel })}
+      {...props.attrs}
     >
       {props.busy === true ? "…" : props.children}
+    </button>
+  );
+}
+
+/** 图标按钮（关闭 / 收藏 / 行内危险动作）。与 Button 同尺寸节奏，只省掉文字内距。 */
+export function IconButton(props: {
+  children: ReactNode;
+  onClick?: () => void;
+  ariaLabel: string;
+  title?: string;
+  pressed?: boolean;
+  tone?: "default" | "danger";
+  disabled?: boolean;
+  className?: string;
+  buttonRef?: React.RefObject<HTMLButtonElement>;
+}): React.JSX.Element {
+  return (
+    <button
+      ref={props.buttonRef}
+      type="button"
+      className={"ui-icon-btn" + (props.className === undefined ? "" : " " + props.className)}
+      data-tone={props.tone ?? "default"}
+      disabled={props.disabled === true}
+      aria-label={props.ariaLabel}
+      {...(props.title === undefined ? {} : { title: props.title })}
+      {...(props.pressed === undefined ? {} : { "aria-pressed": props.pressed })}
+      onClick={props.onClick}
+    >
+      {props.children}
     </button>
   );
 }

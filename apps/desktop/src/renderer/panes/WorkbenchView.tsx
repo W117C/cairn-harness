@@ -34,6 +34,7 @@ import type { PaletteAction } from "../components/CommandPalette";
 import { Composer } from "../components/Composer";
 import { routeComposerEnvironment, routeComposerWorktreeAction } from "../components/composer/composer-actions";
 import { ErrorStrip } from "../components/ErrorStrip";
+import { CustomProviderBrokenBanner } from "../components/CustomProviderBrokenBanner";
 import { NoticeStrip } from "../components/NoticeStrip";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { FindBar,type FindBarHandle } from "../components/FindBar";
@@ -62,6 +63,7 @@ import { STR } from "../strings";
 import { type ThemePref } from "../theme";
 import { type ViewMode } from "../view-mode";
 import type { PermissionConfirmApi } from "../state/use-permission-confirm";
+import type { CustomProviderBrokenView } from "../state/use-provider-catalog";
 import { DestinationWorkspace } from "./DestinationWorkspace";
 import { WorkbenchOverlays } from "./WorkbenchOverlays";
 import { WorkbenchSidebarHost } from "./WorkbenchSidebarHost";
@@ -73,6 +75,8 @@ export interface WorkbenchViewDeps {
   projects: ProjectRecord[];
   pickerValue: string | null;
   providerInfo: ProviderInfo | null;
+  /** 工作区 `.agent/providers.json` 的 broken 回执与关闭动作（2026-12-04）。 */
+  customProviderBroken: CustomProviderBrokenView;
   settingsOpen: boolean;
   destination: AppDestination;
   pageFilter: string;
@@ -447,7 +451,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (!settingsOpen) void refreshProviderInfo();
   }, [settingsOpen, refreshProviderInfo]);
   const onErrorAction = (action: SurfaceErrorAction): void => {
-    if (action === "open-provider-settings") {
+    if (action === "open-provider-settings" || action === "open-custom-provider-settings") {
       setSettingsSection("provider");
       setSettingsOpen(true);
     } else {
@@ -537,6 +541,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               />
             </div>
           )}
+          {/* broken 的 .agent/providers.json：broken 不是 absent，全局提示必须能看见 path + 原始错误；
+              关闭只记当前工作区（状态层），切项目/修好后重新评估。不参与发送预检。 */}
+          <CustomProviderBrokenBanner
+            broken={deps.customProviderBroken.broken}
+            onDismiss={deps.customProviderBroken.dismiss}
+            onAction={onErrorAction}
+          />
           <FindBar
             ref={findRef}
             open={findOpen && !showEmpty}

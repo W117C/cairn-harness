@@ -52,6 +52,7 @@ export function EmptyState(props: {
     <UiEmptyState
       {...(props.icon === undefined ? {} : { icon: props.icon })}
       text={props.title}
+      {...(props.desc === undefined ? {} : { desc: props.desc })}
       {...(props.action === undefined ? {} : { action: props.action })}
     />
   );

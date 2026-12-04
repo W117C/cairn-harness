@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { MutableRefObject } from "react";
 import { Plus } from "lucide-react";
-import type { AppSettings } from "../../../../../../src/main/ipc-protocol";
+import type { AppSettings, ProviderCustomListBroken } from "../../../../../../src/main/ipc-protocol";
 import { Badge, StatusDot } from "../settings-ui";
 import { Button, Card, ErrorBanner, Row, Section, TechDetails, TextInput } from "../ui";
 import { STR } from "../../strings";
@@ -79,11 +79,31 @@ export function ProviderSection(props: {
   const [customEntries, setCustomEntries] = useState<readonly { id: string; label: string; protocol: string; baseURL: string; apiKeyEnv: string; modelIds: readonly string[] }[]>([]);
   // 读取失败不能一直停在「正在读取配置…」：那会把 IPC 失败伪装成加载中（第 1086 页）。
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
+  // 全局提示之外的页面内回执（2026-12-04）：`providerCustomList` 带 broken 时，供应商页自己也要看见。
+  // 不只在编辑/新增模式下读：页面一打开就查，坏文件不会以「空列表」蒙混过去。
+  const [customBroken, setCustomBroken] = useState<ProviderCustomListBroken | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void window.agent.providerCustomList().then((r) => {
+      // ok:false 是读取失败，不是「配置干净」：没有 broken 就保持现状，不伪造空态结论。
+      if (alive && r.ok) setCustomBroken(r.broken ?? null);
+    }).catch(() => {
+      // IPC 失败由编辑分支的错误条负责；这里没有「坏配置」的证据，不伪造 broken。
+      if (alive) setCustomBroken(null);
+    });
+    return () => { alive = false; };
+  }, [props.onCustomSaved, props.providers]);
   useEffect(() => {
     if (activeCustom === null && !addMode) return;
     setCustomLoadError(null);
     setCustomEntries([]);
     void window.agent.providerCustomList().then((r) => {
+      if (r.broken !== undefined) {
+        setCustomBroken(r.broken);
+        // 坏文件不是「空列表」：编辑区也不能永远停在「正在读取配置…」。
+        setCustomLoadError(r.broken.message);
+        return;
+      }
       if (r.ok) setCustomEntries(r.entries);
       else setCustomLoadError(r.error ?? STR.provider.loadConfigUnknownError);
     }).catch((err: unknown) => {
@@ -135,6 +155,16 @@ export function ProviderSection(props: {
         {...(selectedKnown ? { hint: STR.provider.channelHint.replace("{provider}", providerLabel) } : {})}
       >
         <Card>
+        {/* 坏文件回执（2026-12-04）：不静默空列表。path 与原始 message 当场展开可见；
+            全局通知是主入口，这里保证用户到供应商页时仍看得到同一件事。 */}
+        {customBroken !== null && (
+          <ErrorBanner
+            tone="warn"
+            summary={STR.providerFailure.customConfigBrokenTitle}
+            detail={`${customBroken.path}\n${customBroken.message}`}
+            detailOpen
+          />
+        )}
         {/* 供应商管理（2026-10-24 参照 Codex 供应商页）：左列表（状态点=已存 key）选通道，
             右侧详情 = 该通道的密钥表单（标签在上、字段整行）。换选中即清空 key 输入框。 */}
         <div className="pv-split">

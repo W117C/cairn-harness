@@ -47,7 +47,13 @@ function changedTestFiles() {
 
 function readAtRev(rev, path) {
   try {
-    return git("show", `${rev}:${path}`);
+    // 新增文件在基线里不存在时 git 会往 stderr 打 fatal:，那是正常的，
+    // 但混进输出会让人以为闸出错 ⇒ 吞掉 stderr，只在返回值上区分。
+    return execFileSync("git", ["show", `${rev}:${path}`], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
   } catch {
     return null; // 新增文件在基线里不存在
   }

@@ -1937,4 +1937,67 @@ if (process.argv.includes("--cairn-project-launcher-fixture")) {
   });
 }
 
+// 控件收敛批次（2026-12-04）：五页截图需要**有内容**的插件/技能/工作树快照。
+// 只覆盖 getState 的三块（插件运行时 / 工作树），市场目录与安装清单仍由
+// --cairn-plugin-marketplace-fixture 提供；没有这个参数时其余页面行为不变。
+if (process.argv.includes("--cairn-controls-unify-fixture")) {
+  const fullLooseSkills = [
+    { name: "review-diff", invoke: "review-diff", description: "按仓库规矩审一遍改动，先列失败用例再下结论。", trust: "trusted" },
+    { name: "release-notes", invoke: "release-notes", description: "把本轮变更整理成对外可读的发布说明。", trust: "trusted" },
+    { name: "draft-migration", invoke: "draft-migration", description: "从旧配置生成迁移草案；信任前只读。", trust: "pending" },
+  ];
+  const fullWorktrees = [
+    { name: "alpha", dirty: true },
+    { name: "beta", dirty: false },
+    { name: "gamma", dirty: false },
+  ];
+  const fullHooks = {
+    ok: true, path: "/Users/demo/.cairn/hooks.json", revision: "hooks-rev-1",
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "command", command: "echo 'cairn session start'" }] }],
+      PreToolUse: [{ matcher: "run_shell", hooks: [{ type: "command", command: ["/usr/bin/true", "--dry-run"] }] }],
+    },
+    errors: [],
+  };
+  const fullMcp = {
+    ok: true, path: "/Users/demo/.cairn/mcp.json", revision: "mcp-rev-1",
+    servers: [
+      { name: "filesystem", config: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"] } },
+      { name: "search", config: { url: "https://example.com/mcp", type: "http", headers: { Authorization: "Bearer demo" } } },
+    ],
+    errors: [],
+  };
+  let looseSkills = fullLooseSkills;
+  let worktrees = fullWorktrees;
+  let hooksConfig = fullHooks;
+  let mcpConfig = fullMcp;
+  stub.getState = reply(() => ({
+    plugins: { ...PLUGIN_SNAPSHOT, looseSkills },
+    worktree: {
+      workspace: "/tmp/demo-ws",
+      orphans: worktrees.map((item) => item.name),
+      details: worktrees,
+    },
+    about: { version: "0.2.0", build: { version: "0.2.0", platform: "darwin", arch: "arm64", sourceLockSha256: "fixture", packagedSmoke: "passed", signature: "ad-hoc", createdAt: "2026-10-30T07:47:07.229Z" } },
+  }));
+  stub.hooksUserConfig = reply(() => hooksConfig);
+  stub.mcpUserConfig = reply(() => mcpConfig);
+  contextBridge.exposeInMainWorld("__cairnControlsUnify", {
+    setEmpty: (kind, empty) => {
+      const on = empty === true;
+      if (kind === "skills") looseSkills = on ? [] : fullLooseSkills;
+      else if (kind === "worktrees") worktrees = on ? [] : fullWorktrees;
+      else if (kind === "hooks") hooksConfig = on ? { ...fullHooks, hooks: {} } : fullHooks;
+      else if (kind === "mcp") mcpConfig = on ? { ...fullMcp, servers: [] } : fullMcp;
+      else throw new Error(`未知控件夹具：${String(kind)}`);
+    },
+    reset: () => {
+      looseSkills = fullLooseSkills;
+      worktrees = fullWorktrees;
+      hooksConfig = fullHooks;
+      mcpConfig = fullMcp;
+    },
+  });
+}
+
 contextBridge.exposeInMainWorld("agent", stub);

@@ -1073,9 +1073,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     on: "On",
     off: "Off",
   },
-  mcp: {
-    serversTitle: "Servers",
-  },
+  mcp: {},
   settingsPanel: {
     personalizationSectionTitle: "Custom instructions",
   },

@@ -863,17 +863,13 @@ export function SettingsPanel(props: {
 
           {section === "mcp" && (
             <SettingsPage title={sectionLabel("mcp")}>
-              <SettingsSection title={STR.mcp.serversTitle}>
-                <McpSection />
-              </SettingsSection>
+              <McpSection />
             </SettingsPage>
           )}
 
           {section === "hooks" && (
             <SettingsPage title={sectionLabel("hooks")}>
-              <SettingsSection title={STR.hooks.hookList}>
-                <HooksSection />
-              </SettingsSection>
+              <HooksSection />
             </SettingsPage>
           )}
 

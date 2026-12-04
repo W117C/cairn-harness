@@ -13,7 +13,7 @@
 //   actions 两个真按钮（去配置 / 切换到演示）、detail 收技术原文。
 //
 // 这里的每个函数都是纯函数：给事实，出载荷。判卷直接比对字段，不渲染也能钉住。
-import type { ProviderInfo, RunResponse } from "../../../../src/main/ipc-protocol";
+import type { ProviderCustomListBroken, ProviderInfo, RunResponse } from "../../../../src/main/ipc-protocol";
 import type { SurfaceError } from "./surface-error";
 import { STR } from "./strings";
 
@@ -78,6 +78,23 @@ export function providerNotConfiguredNotice(providerInfo: ProviderInfo): Surface
     });
   }
   return providerKeyMissingError({ provider: providerInfo.kind, providerInfo });
+}
+
+/** 工作区 `.agent/providers.json` 在但不可用（2026-12-04 业主裁决）。
+ *
+ *  broken 不是 absent：文件确实存在、用户也确实以为配上了，只是读不出来/校验不过。
+ *  这里把 path 放在正文、原始 message 放在依据行，动作是「打开供应商设置」；
+ *  语气是 warning（配置还差一步），不自动消失，但可关闭——关闭只作用于该工作区。
+ *  发送不被拦截：自定义供应商这一路不可用，其他通道照常工作。 */
+export function customProvidersBrokenNotice(broken: ProviderCustomListBroken): SurfaceError {
+  return {
+    tone: "warning",
+    title: STR.providerFailure.customConfigBrokenTitle,
+    body: STR.providerFailure.customConfigBrokenBody.replace("{path}", broken.path),
+    reasons: [broken.message],
+    next: STR.providerFailure.customConfigBrokenNext,
+    actions: ["open-custom-provider-settings"],
+  };
 }
 
 /** 发送预检：**现在这一发**能不能出去。`null` = 放行。

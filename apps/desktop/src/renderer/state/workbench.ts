@@ -155,7 +155,7 @@ export function useWorkbenchModel() {
   // 第 1115 页：附件打开/复制回执拆到 state/message-clipboard.ts（消息级动作，不占 workbench 主体）。
   const { openAttachment, handleCopyText } = useMessageClipboard(activeWorkspace, setLastError);
 
-  const { providerInfo, refreshProviderInfo, refreshProviderKeys, configuredProviders } = useProviderCatalog(setLastNotice);
+  const { providerInfo, refreshProviderInfo, refreshProviderKeys, configuredProviders, customProviderBroken } = useProviderCatalog(setLastNotice, activeWorkspace);
 
   // 输入与草稿簇（Phase 2 · 批 2.3）：填入信号 / 草稿搬家 / 附件注入 / 元素选择 / 菜单信号。
   const {
@@ -976,6 +976,7 @@ export function useWorkbenchModel() {
     projects,
     pickerValue,
     providerInfo,
+    customProviderBroken,
     settingsOpen,
     destination,
     pageFilter,
