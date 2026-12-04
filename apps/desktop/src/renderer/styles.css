@@ -1459,32 +1459,29 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* ══ 门卡（至多一张；紧凑）═════════════════════════════════════════ */
 /* 设计体检：门卡不再从正文流里抢高度。覆盖层挂在 stream 之上，卡片高度封顶并自滚；
    原先卡片作为 zone-gate 的 flex 子项会把滚动位置顶走，读到的正文被挤上去。 */
+/* 2026-12-04（阶段 3A-2a）：门卡**回到正文流**，不再做覆盖层。
+   原实现 height:0 + 绝对定位，靠 .reading 的 padding-bottom 留白 ——
+   那只保证「滚到底」时不遮挡；滚在中间时卡片仍盖住正文（业主截图实证）。
+   入流后卡片占据真实高度，正文自然被推上去，任何滚动位置都不遮挡。
+   宽度与输入框同源：都走 --col-max + --reading-pad-x，不另起一套。 */
 .zone-gate {
   position: relative;
   z-index: 12;
+  flex: none;
   width: 100%;
   max-width: var(--col-max);
-  height: 0;
   margin: 0 auto;
+  /* 横向不加内边距：.zone-composer 的 padL/padR 是 0，卡片要与输入框**逐像素对齐**。
+     实测加了 --reading-pad-x(24px) 后卡片 x=533 w=632，而输入框 x=509 w=680。 */
+  padding: 0 0 var(--space-sm);
   --gate-pad-x: var(--reading-pad-x);
-  overflow: visible;
-  pointer-events: none;
 }
 .zone-gate:empty { display: none; }
 .zone-gate > * {
-  position: absolute;
-  left: var(--gate-pad-x);
-  right: var(--gate-pad-x);
-  bottom: var(--space-sm);
   max-height: min(62vh, 520px);
   overflow-y: auto;
-  pointer-events: auto;
   animation: gate-in var(--t-fast);
 }
-/* 门卡出现时给滚动内容留出空白，最后一条消息仍可滚到卡片上方。
-   读取门卡状态，避免流式追加 DOM 时使整列历史的样式失效。 */
-.main[data-gate-open] .reading { padding-bottom: min(62vh, 520px); }
-.main[data-gate-open] .stream { scroll-padding-bottom: min(62vh, 520px); }
 .zone-composer { position: relative; z-index: 11; }
 .card {
   margin: 0;
@@ -1556,8 +1553,23 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .cmdline, .card .cmd { font-family: var(--mono); font-size: var(--fs-caption-sm); background: hsl(var(--bg-300)); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
 .consequence { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
 .danger-text { color: hsl(var(--color-danger-ink)); }
+/* 2026-12-04（阶段 3A-2b）：.why / .risk-list / .note-net 是 .card 的**直接子元素**，
+   原先没有任何横向内边距 ⇒ 文字紧贴左边框；且紧跟 .card-actions 的 border-top，
+   最后一行被分割线压住。这里给与 .card-head / .card-evidence 同一档 --space-md，
+   并在末尾留出与分割线的间距。 */
+.card > .why,
+.card > .risk-list,
+.card > .note-net {
+  margin: 0 var(--space-md) var(--space-xs);
+}
+.card > .risk-list { padding-left: calc(var(--space-md) + 18px); margin-right: var(--space-md); }
+.card > .why + .risk-list { margin-top: 0; }
+.card > .note-net:last-of-type,
+.card > .risk-list:last-of-type,
+.card > .why:last-of-type { margin-bottom: var(--space-sm); }
 .risk-list { margin: 0; padding: 0 0 0 18px; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
-.why { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
+.risk-list li { overflow-wrap: anywhere; }
+.why { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); overflow-wrap: anywhere; }
 
 /* 门卡族（第十一遍）：按钮 / 风险变体 / 语义注记 / 表单选项。
    头行与动作区的几何统一挂在上面的 GateSlot 骨架里，本段不再重复定义。 */

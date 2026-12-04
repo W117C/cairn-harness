@@ -99,7 +99,7 @@ export const MAIN_SESSION_EVENTS = [
   {
     type: "approval_requested", ts: at(29), id: "approval-1",
     tool: "run_shell", args_digest: "pnpm vitest run --update", risk: "high",
-    risk_reasons: ["会改写已封存的快照基线", "写入面覆盖 tests/__snapshots__"],
+    risk_reasons: ["这条命令会覆盖已保存的测试快照", "会覆盖 tests/__snapshots__ 下的文件"],
   },
 
   // 进行中：**不写 ts**（否则秒表每次不同），且不配对 tool_result

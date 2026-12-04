@@ -9,7 +9,7 @@ export const gateStrings = {
   confirmAlways: "确认 · 总是",
   cancel: "取消",
   downgrade: "降档回默认档",
-  escHint: "Esc 不做决议",
+  escHint: "按 Esc 稍后决定",
   networkNote: "批准 = 本次命令放行网络出网（一次性，不记忆）",
   expand: "展开详情",
   collapse: "收起详情",

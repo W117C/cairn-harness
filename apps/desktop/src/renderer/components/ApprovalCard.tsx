@@ -59,16 +59,20 @@ export function ApprovalCard(props: {
   const isNet = a.riskReasons?.some((r) => r.includes(strings.gate.networkKeyword) || r.toLowerCase().includes("net")) ?? false;
   const choices: OfficialAskUserQuestionChoice[] = alwaysArmed
     ? [
-        { id: "reject", label: strings.gate.reject },
-        { id: "approve", label: strings.gate.approve },
-        { id: "session_kind", label: a.tool === "run_shell" ? strings.gate.confirmSessionCommand : strings.gate.confirmSessionKind },
-        { id: "always", label: strings.gate.confirmAlways },
-        { id: "cancel", label: strings.gate.cancel },
+        { id: "reject", label: strings.gate.reject, tone: "outline" },
+        { id: "approve", label: strings.gate.approve, tone: "primary" },
+        { id: "session_kind", label: a.tool === "run_shell" ? strings.gate.confirmSessionCommand : strings.gate.confirmSessionKind, tone: "outline" },
+        { id: "always", label: strings.gate.confirmAlways, tone: "outline" },
+        { id: "cancel", label: strings.gate.cancel, tone: "ghost" },
       ]
     : [
-        { id: "reject", label: strings.gate.reject },
-        ...(oneShot ? [] : [{ id: "arm_always", label: strings.gate.alwaysAllow }]),
-        { id: "approve", label: strings.gate.approve },
+        /* 2026-12-04（阶段 3A-2c）：三档层级 —— 允许·本次=实心主操作，
+           拒绝=描边次要，总是允许=弱化纯文字（它是持久提权，不该与本次决议同等抢眼）。
+           注意：这里只改视觉权重，**不动权限逻辑**——「总是允许」在高风险时
+           仍照常渲染（现有逻辑唯一排除条件是 tool==="attachment"，见 :49/:70）。 */
+        { id: "reject", label: strings.gate.reject, tone: "outline" },
+        ...(oneShot ? [] : [{ id: "arm_always", label: strings.gate.alwaysAllow, tone: "ghost" as const }]),
+        { id: "approve", label: strings.gate.approve, tone: "primary" },
       ];
   const decideChoice = (choiceId: string): void => {
     if (choiceId === "reject") props.onDecide(false);

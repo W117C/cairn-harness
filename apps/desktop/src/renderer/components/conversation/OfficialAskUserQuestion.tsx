@@ -16,6 +16,9 @@ export interface OfficialAskUserQuestionChoice {
   id: string;
   label: string;
   description?: string;
+  /** 2026-12-04（阶段 3A-2c）：动作层级。primary=实心主操作，outline=描边次要，
+   *  ghost=弱化纯文字。缺席沿用原样式，不影响其他调用方。 */
+  tone?: "primary" | "outline" | "ghost";
 }
 
 export interface OfficialAskUserQuestionProps {
@@ -133,6 +136,7 @@ export function OfficialAskUserQuestion({
               aria-checked={checked}
               tabIndex={index === tabStopIndex ? 0 : -1}
               className={"ask-user-question-choice" + (checked ? " on" : "")}
+              {...(choice.tone === undefined ? {} : { "data-tone": choice.tone })}
               disabled={busy === true}
               onClick={() => { activate(choice.id); }}
               onKeyDown={(event) => { onChoiceKeyDown(event, index); }}

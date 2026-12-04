@@ -909,7 +909,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     confirmAlways: "Always allow",
     cancel: "Cancel",
     downgrade: "Return to default mode",
-    escHint: "Esc does not decide",
+    escHint: "Press Esc to decide later",
     networkNote: "Approval allows network access for this command once; it is not remembered",
     expand: "Expand details",
     collapse: "Collapse details",

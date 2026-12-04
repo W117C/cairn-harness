@@ -445,9 +445,9 @@ if (SEED) {
       askId: "fixture-ask-1",
       tool: "run_shell",
       args: { command: "pnpm vitest run --update" },
-      reason: "这条命令会改写已封存的快照基线，需要你确认。",
+      reason: "执行前需要你确认。",
       risk: "high",
-      riskReasons: ["会改写已封存的快照基线", "写入面覆盖 tests/__snapshots__"],
+      riskReasons: ["这条命令会覆盖已保存的测试快照", "会覆盖 tests/__snapshots__ 下的文件"],
     });
     await page.waitForTimeout(900);
     const gate = page.locator(".zone-gate").first();
