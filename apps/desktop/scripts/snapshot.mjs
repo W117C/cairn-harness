@@ -21,6 +21,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { buildSeedFixture } from "./seed-fixture.mjs";
+import { FIXED_NOW } from "./fixtures/seed-data.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = resolve(HERE, "..");
@@ -38,6 +40,8 @@ const OUT = resolve(DESKTOP, argOf("--out", "screenshots"));
 const ONLY = argOf("--only");
 const HEADED = flag("--headed");
 const REAL_PROFILE = flag("--real-profile");
+/** --seed：注入 fixtures/seed-data.mjs 的稳定测试数据（离线、可重复、不碰真实数据）。 */
+const SEED = flag("--seed");
 /** 连正在跑的 vite dev server（默认截 dist）。业主平时跑的是 `pnpm dev`，两者可能不同步。 */
 const DEV_URL = flag("--dev") ? "http://localhost:5173" : null;
 const ONLY_SET = ONLY === null ? null : new Set(ONLY.split(",").map((s) => s.trim()).filter(Boolean));
@@ -79,7 +83,32 @@ if (DEV_URL === null) {
   }
 }
 
-const profile = REAL_PROFILE ? null : mkdtempSync(join(tmpdir(), "cairn-snapshot-profile-"));
+// --seed 下用固定 profile 名：userData 路径会出现在设置页文案里，随机名会破坏可重复性。
+const profile = REAL_PROFILE ? null
+  : SEED ? join(tmpdir(), "cairn-seed-profile")
+  : mkdtempSync(join(tmpdir(), "cairn-snapshot-profile-"));
+if (SEED && profile !== null) { rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true }); }
+
+/* --seed：在隔离 profile + **独立工作区**里落 fixture。
+   工作区也放临时目录，绝不指向真实项目（否则会在别人的 .agent/sessions 里写文件）。 */
+let seedEnv = {};
+let seedWorkspace = null;
+if (SEED) {
+  if (REAL_PROFILE) {
+    console.error("[snapshot] --seed 与 --real-profile 互斥：fixture 必须落在隔离面");
+    process.exit(1);
+  }
+  // **固定目录名**：工作区名会显示在标题栏 chip 上，随机 mkdtemp 名会让每次截图不同。
+  // 用固定路径 + 每次清空，兼顾可重复与隔离（仍在 tmpdir 下，不碰真实项目）。
+  seedWorkspace = join(tmpdir(), "cairn-seed-workspace");
+  rmSync(seedWorkspace, { recursive: true, force: true });
+  mkdirSync(seedWorkspace, { recursive: true });
+  const built = buildSeedFixture({ profileDir: profile, workspaceDir: seedWorkspace, clean: true });
+  seedEnv = built.env;
+  console.log(`[snapshot] seed fixture: ${built.written.length} 个文件`);
+  console.log(`[snapshot] seed 工作区: ${seedWorkspace}`);
+}
+
 const env = {
   ...process.env,
   // 截图要稳定：关掉会动的东西（壁纸轮换/动画）不影响界面结构，但会让 diff 噪声变大。
@@ -88,6 +117,8 @@ const env = {
   ...(DEV_URL === null ? {} : { VITE_DEV_SERVER_URL: DEV_URL }),
   // 工作区：隔离 profile 下不指就落 repoRoot（与业主平时一致）。显式给是为了可复现。
   CAIRN_DESKTOP_WORKSPACE: argOf("--workspace", resolve(DESKTOP, "../..")),
+  // seed 的工作区/记忆根/市场源必须压过上面的默认值，所以放最后。
+  ...seedEnv,
 };
 // 关键：Electron 的 userData 由 app.setPath 决定，而本仓的 main 只在 CAIRN_SMOKE=1 时
 // 隔离 userData。用命令行开关覆盖 userData 目录（Electron 原生支持），不改产品代码。
@@ -142,6 +173,13 @@ const log = (msg) => console.log(`[snapshot] ${msg}`);
 
 /** 强制一个确定的视口，避免上次会话的窗口状态（window-state.json）影响构图。 */
 await page.setViewportSize({ width: 1440, height: 900 });
+/* --seed：冻结渲染层时钟。相对时间标签（「4 小时前」「11 小时前」）按 Date.now() 算，
+   不钉住就会随真实钟点漂移。setFixedTime 只固定 Date.now()/new Date()，
+   定时器照常跑 —— settle() 的 rAF 与过渡动画不受影响。 */
+if (SEED) {
+  await page.clock.setFixedTime(new Date(FIXED_NOW));
+  log(`渲染层时钟已冻结在 ${new Date(FIXED_NOW).toISOString()}`);
+}
 await page.waitForTimeout(300);
 
 /* ── 1. 首页 ──────────────────────────────────────────────────────────── */
@@ -286,6 +324,136 @@ if (WANT_SETTINGS) {
   }
 }
 
+/* ── 6. seed fixture 专属页面（只在 --seed 下跑） ───────────────────────── */
+
+if (SEED) {
+  log("seed 专属页面");
+
+  /* 先关设置页：它是 ModalSurface，开着的时候侧栏是 inert，点不动。
+     上一段（设置各分区）结束时不一定关干净，这里显式收到 .sp-page 消失为止。 */
+  for (let i = 0; i < 4; i += 1) {
+    if ((await page.locator(".sp-page").count()) === 0) break;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(450);
+  }
+  if ((await page.locator(".sp-page").count()) > 0) {
+    console.log("  ! 设置页没关掉，侧栏仍是 inert —— seed 段可能拍不全");
+  }
+
+  // 回到 chat 目的地，侧栏才有任务列表
+  const backToChat = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await backToChat.count()) > 0) { await backToChat.click().catch(() => {}); await page.waitForTimeout(600); }
+
+  // 展开时间桶，主会话行才可见
+  const seedBuckets = page.locator(".s-bucket");
+  for (let i = 0; i < (await seedBuckets.count()); i += 1) {
+    const b = seedBuckets.nth(i);
+    if ((await b.getAttribute("aria-expanded")) === "false") { await b.click(); await page.waitForTimeout(180); }
+  }
+
+  const mainRow = page.locator(".session", { hasText: "测试失败排查" }).first();
+  if ((await mainRow.count()) === 0) {
+    console.log("  ! 找不到 fixture 主会话行——跳过对话页");
+  } else {
+    await mainRow.click();
+    await page.waitForTimeout(2000);
+
+    // 对话滚动容器是 .stream（实测 scrollHeight 877 / clientHeight 678）
+    const scrollInfo = await page.evaluate(() => {
+      const el = document.querySelector(".stream");
+      return el === null ? null : { sh: el.scrollHeight, ch: el.clientHeight };
+    });
+    if (scrollInfo === null) {
+      console.log("  ! 找不到 .stream 滚动容器");
+    } else {
+      const maxScroll = Math.max(0, scrollInfo.sh - scrollInfo.ch);
+      const setScroll = async (top) => {
+        await page.evaluate((t) => { const el = document.querySelector(".stream"); if (el) el.scrollTop = t; }, top);
+        await page.waitForTimeout(450);
+      };
+      await setScroll(0);
+      await shot("06-chat-top", "对话页 · 顶部");
+      await setScroll(Math.round(maxScroll / 2));
+      await shot("06-chat-mid", "对话页 · 中间");
+      await setScroll(maxScroll);
+      await shot("06-chat-bottom", "对话页 · 底部");
+    }
+
+    /* 审批卡片：**持久化事件重建不出来**。
+       askBySid 只由实时 IPC `agent:ask` 填（session-subscription.ts:137），
+       JSONL 里的 approval_requested 不进这张卡。所以走应用**自己的推送通道**注入 ——
+       不改产品代码，payload 与真实 run 发的完全同型。
+       不带 sessionId ⇒ 落 "" 键，run-readings.ts:47 的兜底分支照样显示。
+       不带 sentAt ⇒ 不渲染等待秒表（否则每次截图数字不同）。 */
+    await app.evaluate(({ BrowserWindow }, payload) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      if (win) win.webContents.send("agent:ask", payload);
+    }, {
+      askId: "fixture-ask-1",
+      tool: "run_shell",
+      args: { command: "pnpm vitest run --update" },
+      reason: "这条命令会改写已封存的快照基线，需要你确认。",
+      risk: "high",
+      riskReasons: ["会改写已封存的快照基线", "写入面覆盖 tests/__snapshots__"],
+    });
+    await page.waitForTimeout(900);
+    const gate = page.locator(".zone-gate").first();
+    if ((await gate.count()) === 0 || (await gate.innerText().catch(() => "")) === "") {
+      console.log("  ! 审批卡片未渲染（agent:ask 注入没生效）");
+    } else {
+      await shot("07-approval", "审批卡片 · 折叠");
+      // 展开详情：卡里的「详情」按钮
+      const detail = page.locator(".zone-gate [data-card-exp]").first();
+      if ((await detail.count()) > 0) {
+        await detail.click();
+        await page.waitForTimeout(500);
+        await shot("07-approval-expanded", "审批卡片 · 展开详情");
+      } else {
+        console.log("  · 找不到展开钮 [data-card-exp]，只截了折叠态");
+      }
+      // 撤掉这张卡，别影响后面的页面
+      await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (win) win.webContents.send("agent:ask-done", { askId: "fixture-ask-1" });
+      });
+      await page.waitForTimeout(500);
+    }
+
+    /* 右侧面板：工具下拉里的「变更」（有会话才出现）。 */
+    const toolsTrigger = page.locator('[data-workbench-tools-trigger="true"]').first();
+    if ((await toolsTrigger.count()) > 0) {
+      await toolsTrigger.click();
+      await page.waitForTimeout(400);
+      const paneItem = page.locator('[data-workbench-menu="true"] [role="menuitem"]').first();
+      if ((await paneItem.count()) > 0) {
+        await paneItem.click();
+        await page.waitForTimeout(1200);
+        await shot("09-right-panel", "右侧面板打开");
+      } else {
+        await page.keyboard.press("Escape");
+        console.log("  · 工具菜单里没有面板项——跳过右侧面板");
+      }
+    }
+  }
+
+  // 记忆页（侧栏「能力 › 记忆」；能力组默认折叠，先展开）
+  // 「能力」组可能**已经展开**——无条件点它会反而折叠掉，记忆项就消失了。
+  // 只在记忆项当前不可见时才点组头。
+  let memoryRow = page.locator('.app-rail-item[data-row="memory"]').first();
+  if ((await memoryRow.count()) === 0) {
+    const capGroup = page.locator(".app-rail-item, button", { hasText: "能力" }).first();
+    if ((await capGroup.count()) > 0) { await capGroup.click().catch(() => {}); await page.waitForTimeout(600); }
+    memoryRow = page.locator('.app-rail-item[data-row="memory"]').first();
+  }
+  if ((await memoryRow.count()) === 0) {
+    console.log("  ! 找不到「记忆」导航项");
+  } else {
+    await memoryRow.click();
+    await page.waitForTimeout(1500);
+    await shot("08-memory", "记忆页（项目层 3 张 + 用户层 2 张）");
+  }
+}
+
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
 writeFileSync(
@@ -297,5 +465,8 @@ log(`共 ${shots.length} 张 → ${OUT}`);
 await app.close();
 if (profile !== null) {
   try { rmSync(profile, { recursive: true, force: true }); } catch { /* 临时目录，删不掉也不影响结论 */ }
+}
+if (seedWorkspace !== null) {
+  try { rmSync(seedWorkspace, { recursive: true, force: true }); } catch { /* 同上 */ }
 }
 process.exit(0);

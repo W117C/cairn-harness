@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// seed fixture 落盘器：把 fixtures/seed-data.mjs 的内容写进**隔离**的 profile 与工作区。
+//
+// 用法：
+//   node scripts/seed-fixture.mjs --print                 # 只看落盘计划，不写文件
+//   node scripts/seed-fixture.mjs --profile P --workspace W [--memory-home M]
+//   snapshot.mjs --seed                                   # 内部调用本模块
+//
+// 隔离口径（三条，缺一不可）：
+//   ① profile 由调用方给（snapshot.mjs 用 mkdtemp + --user-data-dir），不碰真实 userData；
+//   ② workspace 是**独立目录**，会话/项目记忆落在它下面，不碰真实项目；
+//   ③ 用户层记忆走 M2D_MEMORY_HOME（store.ts:40 优先级最高），不写 ~/.config/cairn/memory。
+//
+// 可重复性：所有时间戳来自 seed-data 的固定基准；签名密钥由**固定种子**派生，
+// 所以同一份 seed-data 每次产出的字节完全一致（含缓存签名）。
+
+import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { mkdirSync, writeFileSync, utimesSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  BASE_TS, FIXED_NOW, MAIN_SESSION_ID, MAIN_SESSION_EVENTS, TASK_SESSIONS,
+  MEMORY_PROJECT, MEMORY_USER, MARKETPLACE_CATALOG, SETTINGS_OVERRIDES,
+} from "./fixtures/seed-data.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/* ── 固定密钥：从 32 字节常量种子派生 Ed25519 密钥对 ──────────────────────
+   不提交私钥文件（避免密钥扫描误报），也不每次随机生成（会让缓存字节漂移）。
+   这是**测试专用**密钥，只用于给 fixture 目录签名，没有任何真实信任含义。 */
+const FIXTURE_SEED = Buffer.from("cairn-screenshot-seed-fixture-01", "utf8").subarray(0, 32);
+const PKCS8_ED25519_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
+const FIXTURE_KEY_ID = "fixture-key";
+
+function fixtureKeyPair() {
+  const der = Buffer.concat([PKCS8_ED25519_PREFIX, FIXTURE_SEED]);
+  const privateKey = createPrivateKey({ key: der, format: "der", type: "pkcs8" });
+  const publicKey = createPublicKey(privateKey);
+  const pem = publicKey.export({ format: "pem", type: "spki" }).toString();
+  return { privateKey, pem };
+}
+
+/** 签名信封：payload = JSON 字节的 base64，signature = ed25519(payload) 的 base64。 */
+function signedCacheRecord(catalog, fetchedAtIso) {
+  const { privateKey } = fixtureKeyPair();
+  const payload = Buffer.from(JSON.stringify(catalog), "utf8");
+  const signature = sign(null, payload, privateKey);
+  return {
+    schemaVersion: 1,
+    fetchedAt: fetchedAtIso,
+    envelope: {
+      schemaVersion: 1,
+      keyId: FIXTURE_KEY_ID,
+      payload: payload.toString("base64"),
+      signature: signature.toString("base64"),
+    },
+  };
+}
+
+/* ── 时间桶：按 JSONL 文件 mtime 落桶（sessions-view.ts:141 用 mtimeMs） ── */
+const DAY_MS = 86_400_000;
+function bucketMtime(bucket, now) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const dayStart = d.getTime();
+  switch (bucket) {
+    // today 用「now 减固定偏移」而不是「今天某点」：后者会让相对时间标签
+    // （「N 小时前」）随真实钟点变化。now 由调用方钉成 FIXED_NOW ⇒ 标签恒定。
+    case "today": return Math.max(dayStart + 60_000, now - 2 * 3600_000);
+    case "yesterday": return dayStart - 12 * 3600_000;  // 昨天 12:00
+    case "past7": return dayStart - 3 * DAY_MS;         // 3 天前 00:00
+    case "earlier": return dayStart - 30 * DAY_MS;      // 30 天前
+    default: throw new Error(`未知时间桶: ${bucket}`);
+  }
+}
+
+const jsonl = (events) => events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+const write = (p, text) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text, "utf8"); };
+
+/** 记忆卡：手写 frontmatter 解析器要求以 `---\n` 开头、LF 换行（store.ts:168）。 */
+function memoryFile(entry, modifiedIso) {
+  return `---\ntype: ${entry.type}\nmodified: ${modifiedIso}\n---\n${entry.body}\n`;
+}
+function memoryIndex(entries, modifiedIso) {
+  return entries.map((e) => `- ${e.topic} · ${e.type} · ${modifiedIso} · ${e.body.slice(0, 80)}`).join("\n") + "\n";
+}
+
+/**
+ * 落盘。返回要合并进 Electron env 的变量。
+ * @param {{profileDir:string, workspaceDir:string, memoryHome?:string, now?:number, clean?:boolean}} opts
+ */
+export function buildSeedFixture(opts) {
+  const { profileDir, workspaceDir } = opts;
+  const memoryHome = opts.memoryHome ?? join(profileDir, "fixture-memory");
+  const now = opts.now ?? FIXED_NOW;
+  // 记忆卡的「N 小时前」按 modified 算：钉成 now-4h ⇒ 标签恒为「4 小时前」。
+  const modifiedIso = new Date(now - 4 * 3600_000).toISOString();
+
+  if (opts.clean === true) {
+    for (const d of [join(workspaceDir, ".agent"), join(profileDir, "plugin-marketplace"), memoryHome]) {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  const sessionsRoot = join(workspaceDir, ".agent", "sessions");
+  const written = [];
+
+  // ① 主对话
+  const mainPath = join(sessionsRoot, `${MAIN_SESSION_ID}.jsonl`);
+  write(mainPath, jsonl(MAIN_SESSION_EVENTS));
+  utimesSync(mainPath, new Date(now), new Date(bucketMtime("today", now)));
+  written.push(mainPath);
+
+  // ② 侧栏任务：每个一条最小会话（user_message 首行即可被 listSessions 认出）
+  for (const t of TASK_SESSIONS) {
+    const p = join(sessionsRoot, `${t.id}.jsonl`);
+    const mtime = bucketMtime(t.bucket, now);
+    write(p, jsonl([
+      { type: "session_meta" },
+      { type: "user_message", ts: mtime, content: t.title },
+    ]));
+    utimesSync(p, new Date(mtime), new Date(mtime));
+    written.push(p);
+  }
+
+  // ③ 显示标题 sidecar（时间戳必须 toISOString 全等，毫秒 + Z）
+  const meta = { version: 1, sessions: {} };
+  const isoOf = (ms) => new Date(ms).toISOString();
+  meta.sessions[MAIN_SESSION_ID] = {
+    id: MAIN_SESSION_ID, workspaceScoped: true, title: "测试失败排查与说明整理",
+    pinned: false, archived: false, createdAt: isoOf(BASE_TS), updatedAt: isoOf(BASE_TS + 60_000),
+  };
+  for (const t of TASK_SESSIONS) {
+    const ms = bucketMtime(t.bucket, now);
+    meta.sessions[t.id] = {
+      id: t.id, workspaceScoped: true, title: t.title,
+      pinned: false, archived: false, createdAt: isoOf(ms), updatedAt: isoOf(ms),
+    };
+  }
+  const metaPath = join(sessionsRoot, "session-metadata.json");
+  write(metaPath, JSON.stringify(meta, null, 2) + "\n");
+  written.push(metaPath);
+
+  // ④ 记忆：项目层进工作区，用户层进 M2D_MEMORY_HOME
+  for (const [dir, entries] of [[join(workspaceDir, ".agent", "memory"), MEMORY_PROJECT], [memoryHome, MEMORY_USER]]) {
+    for (const e of entries) {
+      const p = join(dir, `${e.topic}.md`);
+      write(p, memoryFile(e, modifiedIso));
+      written.push(p);
+    }
+    const idx = join(dir, "MEMORY.md");
+    write(idx, memoryIndex(entries, modifiedIso));
+    written.push(idx);
+  }
+
+  // ⑤ 插件市场缓存（签名信封）
+  //    fetchedAt 必须 <= now（age<0 也算 stale），且签名密钥固定 ⇒ 字节可重复。
+  // fetchedAt 会**显示在离线缓存横幅上**，所以必须是常量，不能用 Date.now()。
+  // 钉成 now-30min：既保证 age>=0（age<0 也判 stale），又让横幅文字恒定。
+  const fetchedAt = new Date(now - 30 * 60_000).toISOString();
+  const cachePath = join(profileDir, "plugin-marketplace", "catalog.json");
+  write(cachePath, JSON.stringify(signedCacheRecord(MARKETPLACE_CATALOG, fetchedAt), null, 2) + "\n");
+  written.push(cachePath);
+
+  // ⑥ settings：开面板 + 钉亮色主题（避免跟随系统导致基线漂移）
+  const settingsPath = join(profileDir, "settings.json");
+  write(settingsPath, JSON.stringify(SETTINGS_OVERRIDES, null, 2) + "\n");
+  written.push(settingsPath);
+
+  const { pem } = fixtureKeyPair();
+  return {
+    written,
+    sessionsRoot,
+    memoryHome,
+    env: {
+      CAIRN_DESKTOP_WORKSPACE: workspaceDir,
+      M2D_MEMORY_HOME: memoryHome,
+      CAIRN_PLUGIN_MARKETPLACE_URL: "https://plugins.example.com/catalog.json",
+      CAIRN_PLUGIN_MARKETPLACE_KEYS_JSON: JSON.stringify([{ id: FIXTURE_KEY_ID, pem }]),
+    },
+  };
+}
+
+/* ── CLI ──────────────────────────────────────────────────────────────── */
+if (process.argv[1] !== undefined && process.argv[1].endsWith("seed-fixture.mjs")) {
+  const argv = process.argv.slice(2);
+  const argOf = (n, d = null) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
+  if (argv.includes("--print")) {
+    console.log("seed fixture 落盘计划（--print 不写文件）：");
+    console.log(`  主对话      ${MAIN_SESSION_ID}.jsonl  ${MAIN_SESSION_EVENTS.length} 条事件`);
+    console.log(`  侧栏任务    ${TASK_SESSIONS.length} 条（含超长标题）`);
+    console.log(`  记忆卡      项目层 ${MEMORY_PROJECT.length} + 用户层 ${MEMORY_USER.length}`);
+    console.log(`  市场条目    ${MARKETPLACE_CATALOG.entries.length} 个 / ${MARKETPLACE_CATALOG.shelves.length} 个货架`);
+    console.log(`  基准时刻    ${new Date(BASE_TS).toISOString()}`);
+    process.exit(0);
+  }
+  const profileDir = argOf("--profile");
+  const workspaceDir = argOf("--workspace");
+  if (profileDir === null || workspaceDir === null) {
+    console.error("用法：node scripts/seed-fixture.mjs --profile <dir> --workspace <dir> [--memory-home <dir>] [--clean]");
+    process.exit(1);
+  }
+  const r = buildSeedFixture({ profileDir, workspaceDir, memoryHome: argOf("--memory-home") ?? undefined, clean: argv.includes("--clean") });
+  console.log(`已写 ${r.written.length} 个文件：`);
+  for (const p of r.written) console.log(`  ${p}`);
+  console.log("\n要合并进 Electron env：");
+  for (const [k, v] of Object.entries(r.env)) console.log(`  ${k}=${k.includes("KEYS_JSON") ? "<公钥 PEM，已省略>" : v}`);
+}
