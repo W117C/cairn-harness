@@ -195,7 +195,7 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
             同一行同时出现「5.9s」和「15 分钟前」两份时间，读起来是噪音（真机目验）。
             绝对时间仍可从时间线窗格/事件日志取得，不丢信息。 */}
       </button>
-      {!open && r.ok === false && <div className="tool-row-notice">{toolFailureSummary(r, STR.toolGroup)}</div>}
+      {!open && r.ok === false && <div className="tool-row-notice">{toolFailureSummary({ ...r, toolLabel: toolVerb(r.tool) ?? "命令" }, STR.toolGroup)}</div>}
       {open && (
         <div id={bodyId} className="tool-body">
           {/* 命令行单独一排（对标参照）：跑的是什么命令，是这一行最该被看见的事实，
@@ -331,7 +331,7 @@ const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
   // 收起态的失败摘要 = **一行人话**（"web_fetch 未执行 · 审批等待超时"），不是机器面原文
   // （2026-11-01 真机缺陷 1：原文是写给模型读的解释面，用户读不懂）。原文不丢：
   // 展开体里仍是 <pre> 全文，收起态悬停（title）也能看到截断版。
-  const failureSummary = failure !== undefined ? toolFailureSummary(failure, STR.toolGroup) : "";
+  const failureSummary = failure !== undefined ? toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool) ?? "命令" }, STR.toolGroup) : "";
   const failureTitle = failure !== undefined && failure.output !== undefined && failure.output !== ""
     ? STR.toolGroup.failureDetailTip.replace("{raw}", truncateSummary(failure.output, 400))
     : undefined;
@@ -364,10 +364,11 @@ const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
               <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
               {/* 失败数与总数合成一句：此前「1 次工具调用 | 1 次失败」并排，读成两件事。 */}
               <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
+                {/* 2026-12-04（阶段 3A-1）：标题统一「N 次工具调用 · M 次失败」。
+                    原写法「1 次工具失败（共 4 次）」把总数塞进括号，读起来要先解析；
+                    业主要求一行说清「几次调用、几次失败」，耗时由右侧 tool-group-duration 承担。 */}
                 {failureAsLabel ? failureSummary : singleLabel ?? (failures.length > 0
-                  ? (props.rows.length === failures.length
-                    ? `${String(failures.length)} 次工具失败`
-                    : `${String(failures.length)} 次工具失败（共 ${String(props.rows.length)} 次）`)
+                  ? `${String(props.rows.length)} 次工具调用 · ${String(failures.length)} 次失败`
                   : `${String(props.rows.length)} 次工具调用`)}
               </span>
               {latest !== undefined && <span className="tool-group-detail">{singleLabel === null ? `执行中 · ${toolVerb(latest.tool) ?? latest.tool} ${latest.summary}` : "执行中"}</span>}
@@ -706,6 +707,20 @@ export const Stream = memo(function Stream(props: {
   const folded = props.foldedRounds;
   const [expandedToolGroups, setExpandedToolGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [expandedToolRows, setExpandedToolRows] = useState<ReadonlySet<number>>(() => new Set());
+  /* 2026-12-04（阶段 3A-1）：**失败的工具行默认展开**，成功行保持收起。
+     只在「第一次见到这个 seq」时自动展开一次 —— 用 ref 记名，
+     否则用户手动收起后会被下一次渲染重新摊开（那是抢用户的操作）。 */
+  const autoOpenedFailures = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const fresh = props.rows.filter((r) => r.kind === "tool" && r.ok === false && !autoOpenedFailures.current.has(r.seq));
+    if (fresh.length === 0) return;
+    for (const r of fresh) autoOpenedFailures.current.add(r.seq);
+    setExpandedToolRows((prev) => {
+      const next = new Set(prev);
+      for (const r of fresh) next.add(r.seq);
+      return next;
+    });
+  }, [props.rows]);
   const setToolGroupExpanded = useCallback((key: string, expanded: boolean): void => {
     setExpandedToolGroups((prev) => {
       if (expanded === prev.has(key)) return prev;
@@ -897,7 +912,12 @@ export const Stream = memo(function Stream(props: {
       const foldable = head.every((r) => r.kind !== "user" && r.kind !== "error" && r.kind !== "notice");
       // 摘要连**最终答复自己的思考**一起数：那段思考是「答之前」的思考，不该单独占一行。
       const summary = summarizeProcess(finalRow.kind === "assistant" ? [...head, finalRow] : head);
-      if (foldable && (summary.tools > 0 || summary.thinks > 0)) {
+      /* 2026-12-04（阶段 3A-1）：过程带里**只有工具行**时不再套 ProcessFold。
+         它的摘要（「思考与工具 · 4 次工具调用 · 1 次失败」）与内层工具簇标题
+         说的是同一件事，套起来就是三层标题嵌套。工具簇自己就是折叠组。
+         有思考行/旁白行时仍要 ProcessFold —— 那些内容没有别的容器。 */
+      const toolsOnly = summary.thinks === 0 && head.length > 0 && head.every((r) => r.kind === "tool");
+      if (foldable && !toolsOnly && (summary.tools > 0 || summary.thinks > 0)) {
         const headNodes = renderRows(head, canFold);
         const finalThinking = finalRow.kind === "assistant" && finalRow.thinking !== undefined && finalRow.thinking !== ""
           ? { key: `t${finalRow.seq}`, node: thinkingNode(finalRow) }

@@ -624,14 +624,14 @@ export const STR = {
     effortUndeclared: "未声明",
   },
   toolGroup: {
-    /** 折叠态的一句话人话摘要：{tool}=工具名，{reason}=为什么没执行。 */
-    failureBlocked: "{tool} 未执行 · {reason}",
+    /** 折叠态的一句话人话摘要：{tool}=中文动作词（运行/读取/写入），{reason}=为什么没执行。 */
+    failureBlocked: "{tool}未执行 · {reason}",
     reasonTimeout: "审批等待超时（无人应答即按拒绝收束）",
     reasonDenied: "被权限门拒绝",
     reasonUnattended: "无人值守模式下被拒绝",
     reasonRejected: "执行被拒绝",
-    /** 拿不到工具名/原因时的兜底（仍不冒充成功）。 */
-    failureGeneric: "{tool} 调用失败",
+    /** 拿不到原因时的兜底（仍不冒充成功）。2026-12-04：不再印内部工具名。 */
+    failureGeneric: "{tool}未能完成",
     /** 折叠卡片上悬停可见原文。 */
     failureDetailTip: "原始报错：{raw}",
   },

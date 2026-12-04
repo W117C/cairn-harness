@@ -20,6 +20,10 @@ export interface ToolFailureInput {
   output?: string;
   /** 权限判定留痕的结果（tool_result.gate.verdict）；缺席 = 这次判定没留痕（老日志/非门路径）。 */
   gateVerdict?: GateVerdict;
+  /** 2026-12-04（阶段 3A-1）：面向读者的动作词（「运行」「读取」「写入」）。
+   *  内部工具名（run_shell）不该出现在用户可见文案里（DESIGN.md 口径）。
+   *  缺席时回落 tool，保持老调用方不变。 */
+  toolLabel?: string;
 }
 
 /** 失败原因的五种人话分类（generic = 认不出的兜底，仍然是失败）。 */
@@ -33,7 +37,7 @@ export interface ToolFailureCopy {
   reasonDenied: string;
   reasonUnattended: string;
   reasonRejected: string;
-  /** "{tool} 调用失败"。 */
+  /** "{tool}未能完成"（{tool} 现在收中文动作词）。 */
   failureGeneric: string;
 }
 
@@ -74,10 +78,11 @@ export function toolFailureReasonOf(row: ToolFailureInput): ToolFailureReason {
 /** 失败工具的一句话人话摘要（纯函数，判卷锚）：一行说完「哪个工具、为什么没执行」。 */
 export function toolFailureSummary(row: ToolFailureInput, copy: ToolFailureCopy): string {
   const reason = toolFailureReasonOf(row);
-  if (reason === "generic") return copy.failureGeneric.replace("{tool}", row.tool);
+  const label = row.toolLabel ?? row.tool;
+  if (reason === "generic") return copy.failureGeneric.replace("{tool}", label);
   const text = reason === "timeout" ? copy.reasonTimeout
     : reason === "unattended" ? copy.reasonUnattended
       : reason === "denied" ? copy.reasonDenied
         : copy.reasonRejected;
-  return copy.failureBlocked.replace("{tool}", row.tool).replace("{reason}", text);
+  return copy.failureBlocked.replace("{tool}", label).replace("{reason}", text);
 }

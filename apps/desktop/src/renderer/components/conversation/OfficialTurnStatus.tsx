@@ -61,7 +61,12 @@ export function OfficialTurnStatus({
           )}
         </button>
       </div>
-      {expanded && (
+      {/* 2026-12-04（阶段 3A-1）：**给了 summary 就只当开关，不再自己渲染步骤列表**。
+          ToolCluster 的展开体已经用 ToolRow 渲染了同一批调用（带状态图标/耗时/可展开详情），
+          这里再画一份纯文字步骤就是同一份数据渲染两遍 —— 实测同一批 4 次调用出现两组行。
+          官方契约不受影响：ToolRow 自己带 data-cds="TurnStatusStep"（Stream.tsx:172）。
+          没给 summary 的调用方仍走下面这份 fallback 列表（本组件目前只有 ToolCluster 一个调用方）。 */}
+      {expanded && summary === undefined && (
         <div className="turn-status-steps">
           {steps.map((step) => (
             <div key={step.id} className="turn-status-step" data-cds="TurnStatusStep" data-state={step.state}>
