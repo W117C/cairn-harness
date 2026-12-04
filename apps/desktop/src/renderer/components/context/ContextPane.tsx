@@ -55,7 +55,11 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       data-cds="Panel"
     >
       <header className="context-head">
-        <div className="context-title" id={`${panelId}-title`}>{props.title}</div>
+        {/* 2026-12-04（阶段 3B-1）：不再画静态面板标题。
+            它恒为「上下文」，而下面 section 导航里选中项也叫「上下文」——
+            同一件事说两遍；选中「环境」时标题还写「上下文」，是错的。
+            面板名由导航自身与 aria-label 承担（让布局说话）。 */}
+        <div className="context-title" id={`${panelId}-title`} hidden>{props.title}</div>
         <button type="button" className="iconbtn sm" data-context-close aria-label={strings.contextPane.close} title={strings.contextPane.close} onClick={close}>
           <X size={14} />
         </button>
