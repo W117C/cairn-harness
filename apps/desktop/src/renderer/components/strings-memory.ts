@@ -9,7 +9,10 @@ export const MEMORY_STR = {
   /** 小节标题右侧的同层计数——是数据，不是解释标题的第二句话。 */
   scopeProject: "项目层",
   scopeGlobal: "全局层",
-  scopePending: "待批引用",
+  /** 2026-12-04（3C-4）：原「待批引用」看不出是什么。
+   *  它是「记忆里引用了外部来源、还没决定采不采纳」的条数
+   *  （memory-handlers.ts:45：既不在 approved 也不在 declined）。为 0 时不显示。 */
+  scopePending: "条外部引用待你确认",
   sortLabel: "排序",
   sortRecent: "最近更新",
   sortName: "按名称",

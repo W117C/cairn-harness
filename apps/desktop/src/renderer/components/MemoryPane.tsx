@@ -12,7 +12,7 @@ import { PAGE_CONTEXT_ITEMS } from "../navigation";
 import { useNow } from "../useNow";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PageFrame } from "./PageFrame";
-import { Button, Card, EmptyState, SelectRow, Section } from "./ui";
+import { Button, EmptyState } from "./ui";
 import { MEMORY_STR } from "./strings-memory";
 import { Drawer, Notice } from "./app-page-chrome";
 
@@ -96,8 +96,28 @@ export function MemoryPane(props: {
           {MEMORY_STR.settingsAction}
         </Button>
       )}
+      {/* 2026-12-04（阶段 3C-4）：排序移到工具栏右侧。
+          原来它独占一整张卡片（卡里只有一个下拉），那是给一行控件套了一层容器。 */}
+      <label className="memory-sort">
+        <span className="memory-sort-label">{MEMORY_STR.sortLabel}</span>
+        <select
+          value={sortByName ? "name" : "recent"}
+          onChange={(e) => { setSortByName(e.target.value === "name"); }}
+        >
+          <option value="recent">{MEMORY_STR.sortRecent}</option>
+          <option value="name">{MEMORY_STR.sortName}</option>
+        </select>
+      </label>
     </>
   );
+  /* 计数并进筛选标签（3C-4）：原来「主题 项目层 3 · 全局层 2 · 待批引用 0」
+     是一行与筛选标签重复的统计。标签自己带数就够了，不再另起一行。 */
+  const memoryFilters = PAGE_CONTEXT_ITEMS.memory.map((f) => {
+    const n = f.id === "project" ? memory.project.topics.length
+      : f.id === "global" ? memory.global.topics.length
+      : memory.project.topics.length + memory.global.topics.length;
+    return { ...f, label: `${f.label} ${String(n)}` };
+  });
   // 批 6（总纲阶段 3-3）：数据为 0 时只显示 EmptyState，不摆统计与筛选。
   if (memory.project.topics.length + memory.global.topics.length === 0) {
     return (
@@ -125,36 +145,21 @@ export function MemoryPane(props: {
       actions={headerActions}
       search={{ label: "搜索记忆", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
-      filters={PAGE_CONTEXT_ITEMS.memory}
+      filters={memoryFilters}
       activeFilter={filter}
       onFilter={setFilter}
     >
-      {/* 小节头给计数（两层的枚数与待批引用），排序收进卡片里的一行——不再有一整条自带边框的工具栏。 */}
-      <Section
-        title={MEMORY_STR.scopeTitle}
-        hint={(
-          <span role="status">
-            {MEMORY_STR.scopeProject} <strong>{String(memory.project.topics.length)}</strong>
-            {" · "}
-            {MEMORY_STR.scopeGlobal} <strong>{String(memory.global.topics.length)}</strong>
-            {" · "}
-            {MEMORY_STR.scopePending} <strong>{String(pendingRefs)}</strong>
-          </span>
-        )}
-      >
-        <div className="ap-gridcol">
-          <Card>
-            <SelectRow
-              label={MEMORY_STR.sortLabel}
-              value={sortByName ? "name" : "recent"}
-              options={[
-                { value: "recent", label: MEMORY_STR.sortRecent },
-                { value: "name", label: MEMORY_STR.sortName },
-              ]}
-              width="sm"
-              onChange={(next) => { setSortByName(next === "name"); }}
-            />
-          </Card>
+      {/* 2026-12-04（阶段 3C-4）：删掉「主题」小节头与那张只装一个排序下拉的卡片。
+          计数已并进上方筛选标签；排序已进工具栏。
+          「待批引用」= 记忆里引用了外部来源、还没决定采不采纳的条数
+          （memory-handlers.ts:45：既不在 approved 也不在 declined）。
+          改成普通话，且**为 0 时不显示** —— 一个恒为 0 的计数是噪声。 */}
+      <div className="ap-gridcol">
+          {pendingRefs > 0 && (
+            <div className="consequence" role="status">
+              {MEMORY_STR.scopePending} <strong>{String(pendingRefs)}</strong>
+            </div>
+          )}
           <Notice text={notice} />
           <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
             {sorted.length === 0 ? (
@@ -252,8 +257,7 @@ export function MemoryPane(props: {
               </Drawer>
             )}
           </div>
-        </div>
-      </Section>
+      </div>
       {topicAsk !== null && (
         <ConfirmDialog
           title={`删除记忆主题「${topicAsk.topic}」？`}
