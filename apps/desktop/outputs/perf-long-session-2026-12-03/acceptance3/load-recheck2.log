@@ -1,0 +1,6 @@
+== uptime recheck2 after another 60s ==
+ 0:38  up  6:56, 1 user, load averages: 1.67 3.31 3.89
+== load recheck2 ==
+{ 1.67 3.31 3.89 }
+== competing processes ==
+NONE

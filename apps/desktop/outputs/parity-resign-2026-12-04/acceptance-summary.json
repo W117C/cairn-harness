@@ -1,0 +1,179 @@
+{
+  "generatedAt": "2026-12-03T17:05:23.196Z",
+  "head": "befc0c27",
+  "digest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+  "buildFresh": true,
+  "p1": {
+    "captures": 24,
+    "focused": {
+      "status": "pass",
+      "files": 18,
+      "tests": 311,
+      "failed": 0,
+      "skipped": 0
+    },
+    "desktop": {
+      "status": "pass",
+      "files": 470,
+      "tests": 3276,
+      "failed": 0,
+      "skipped": 2,
+      "scope": "all desktop tests except the self-referential P1 evidence summary and the P2 summary that depends on it; both summaries are verified by their own commands"
+    },
+    "core": {
+      "status": "pass",
+      "files": 737,
+      "tests": 8715,
+      "failed": 0,
+      "skipped": 0
+    },
+    "probes": [
+      {
+        "id": "cds-values",
+        "file": "outputs/cds-parity-verify/values.json",
+        "producer": "scripts/cds-values-probe.cjs",
+        "status": "pass",
+        "checks": 0,
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+        "buildFresh": true
+      },
+      {
+        "id": "ime-guard",
+        "file": "outputs/ime-guard-749/checks.json",
+        "producer": "scripts/ime-guard-smoke.cjs",
+        "status": "pass",
+        "checks": 6,
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+        "buildFresh": true
+      },
+      {
+        "id": "overlay-mutex",
+        "file": "outputs/overlay-mutex-752/checks.json",
+        "producer": "scripts/overlay-mutex-smoke.cjs",
+        "status": "pass",
+        "checks": 5,
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+        "buildFresh": true
+      },
+      {
+        "id": "queue-key",
+        "file": "outputs/queue-key-750/checks.json",
+        "producer": "scripts/queue-key-smoke.cjs",
+        "status": "pass",
+        "checks": 6,
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+        "buildFresh": true
+      }
+    ],
+    "failures": []
+  },
+  "p2": {
+    "status": "pass",
+    "failedChecks": 0,
+    "captures": 316,
+    "p1BaselineDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+    "verification": {
+      "parityReference": {
+        "status": "pass",
+        "command": "pnpm parity:reference",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+        "log": "logs/parityReference.log"
+      },
+      "focused": {
+        "status": "pass",
+        "command": "pnpm exec vitest run tests/composer-official-dock.test.tsx tests/composer-attach.test.tsx tests/approval-card.test.tsx tests/model-picker-axis.test.tsx tests/queue-key.test.ts tests/context-pane.test.tsx tests/post-send-suggestions.test.tsx tests/quick-starts-ui.test.tsx tests/composer-rework.test.tsx tests/gallery-fixture-parity.test.ts tests/locale-runtime.test.ts tests/locale-selector.test.tsx tests/sidebar-locale.test.tsx --config vitest.config.ts --maxWorkers=2",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+        "log": "logs/focused.log",
+        "files": 13,
+        "tests": 171,
+        "failed": 0,
+        "skipped": 0,
+        "concurrency": "--maxWorkers=2"
+      },
+      "desktop": {
+        "status": "pass",
+        "command": "pnpm exec vitest run --config vitest.config.ts --maxWorkers=2 --exclude tests/p2-evidence.test.ts",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+        "log": "logs/desktop.log",
+        "files": 471,
+        "tests": 3284,
+        "failed": 0,
+        "skipped": 2,
+        "concurrency": "--maxWorkers=2"
+      },
+      "core": {
+        "status": "pass",
+        "command": "pnpm test:capped",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/core.log",
+        "files": 737,
+        "tests": 8715,
+        "failed": 0,
+        "skipped": 0,
+        "concurrency": "--maxWorkers=2"
+      },
+      "typecheck": {
+        "status": "pass",
+        "command": "node --import tsx scripts/typecheck.ts",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/typecheck.log"
+      },
+      "desktopBoundary": {
+        "status": "pass",
+        "command": "pnpm desktop-boundary-check",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/desktopBoundary.log"
+      },
+      "rendererLayer": {
+        "status": "pass",
+        "command": "pnpm renderer-layer-check",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/rendererLayer.log"
+      },
+      "docsCheck": {
+        "status": "pass",
+        "command": "pnpm docs-check",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/docsCheck.log"
+      },
+      "diffCheck": {
+        "status": "pass",
+        "command": "git diff --check",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn",
+        "log": "logs/diffCheck.log"
+      },
+      "evidenceJudge": {
+        "status": "pass",
+        "command": "pnpm --filter cairn-desktop exec vitest run tests/p2-evidence.test.ts --config vitest.config.ts --maxWorkers=2",
+        "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+        "log": "logs/evidenceJudge.log",
+        "files": 1,
+        "tests": 3,
+        "failed": 0,
+        "skipped": 0,
+        "concurrency": "--maxWorkers=2"
+      }
+    },
+    "failures": [],
+    "checks": 1004,
+    "comparable": 8,
+    "unexplained": 199142
+  },
+  "full": {
+    "desktop": "472 files / 3285 passed + 2 skipped",
+    "core": "737 files / 8715 passed"
+  },
+  "gates": "root typecheck, desktop typecheck/build, boundary, renderer, docs, diff all exit 0"
+}

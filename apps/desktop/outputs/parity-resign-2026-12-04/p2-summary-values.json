@@ -1,0 +1,61 @@
+{
+  "status": "pass",
+  "failedChecks": 0,
+  "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+  "p1Baseline": {
+    "commit": null,
+    "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+    "evidencePath": "outputs/claude-parity-p1-2026-11-25/summary.json"
+  },
+  "checks": 1004,
+  "captures": 316,
+  "verification": {
+    "parityReference": {
+      "status": "pass"
+    },
+    "focused": {
+      "status": "pass",
+      "files": 13,
+      "tests": 171,
+      "failed": 0,
+      "skipped": 0
+    },
+    "desktop": {
+      "status": "pass",
+      "files": 471,
+      "tests": 3284,
+      "failed": 0,
+      "skipped": 2
+    },
+    "core": {
+      "status": "pass",
+      "files": 737,
+      "tests": 8715,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": {
+      "status": "pass"
+    },
+    "desktopBoundary": {
+      "status": "pass"
+    },
+    "rendererLayer": {
+      "status": "pass"
+    },
+    "docsCheck": {
+      "status": "pass"
+    },
+    "diffCheck": {
+      "status": "pass"
+    },
+    "evidenceJudge": {
+      "status": "pass",
+      "files": 1,
+      "tests": 3,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "failures": []
+}

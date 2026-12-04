@@ -1,0 +1,7 @@
+PASS 斜杠菜单在输入 / 后展开（有可被吃掉的 Enter 分支） {"open":true,"rows":4}
+PASS 组字期间回车不被斜杠菜单吃掉，用户正在写的字不被改写 {"ime":{"defaultPrevented":false},"after":{"value":"/","slashOpen":true}}
+PASS 无菜单时组字回车不发消息（草稿原文留在输入框） {"before":{"value":"/zzz-no-such-command","slashOpen":false},"ime":{"defaultPrevented":false},"after":{"value":"/zzz-no-such-command","slashOpen":false}}
+PASS 非组字的回车仍走菜单选中（守卫只挡组字那一次） {"enter":{"defaultPrevented":true},"after":{"value":"/compact ","slashOpen":false}}
+PASS 候选确认顺序（compositionend 先于 keydown）也不发送半成品拼音 {"order":{"defaultPrevented":false},"runs":"[]"}
+PASS 渲染过程无控制台错误 []
+读数：6 条，6 绿 / 0 红 → /Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/ime-guard-749

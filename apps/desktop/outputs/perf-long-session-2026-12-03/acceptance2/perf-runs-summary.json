@@ -1,0 +1,137 @@
+{
+  "generatedAt": "2026-12-03T16:21:33.683Z",
+  "command": "env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron scripts/performance-smoke.cjs <out> <turns> 40",
+  "env": "no CAIRN_PERF_* variables",
+  "runs": [
+    {
+      "file": "run-400-1.json",
+      "turns": 400,
+      "exit": 0,
+      "openMs": 519.7,
+      "p95": 41.78,
+      "max": 51.13,
+      "startupMs": 311.6,
+      "dom": 47499,
+      "users": 401,
+      "assistants": 401,
+      "tools": 400,
+      "errors": 0,
+      "budgets": {
+        "p95Ms": 200,
+        "maxMs": 500,
+        "startupMs": 1500,
+        "openMs": 1500
+      },
+      "overBudget": false,
+      "taskDuration": 0.538092,
+      "scriptDuration": 0.175272
+    },
+    {
+      "file": "run-400-2.json",
+      "turns": 400,
+      "exit": 0,
+      "openMs": 509,
+      "p95": 33.57,
+      "max": 62.78,
+      "startupMs": 216.3,
+      "dom": 47499,
+      "users": 401,
+      "assistants": 401,
+      "tools": 400,
+      "errors": 0,
+      "budgets": {
+        "p95Ms": 200,
+        "maxMs": 500,
+        "startupMs": 1500,
+        "openMs": 1500
+      },
+      "overBudget": false,
+      "taskDuration": 0.522255,
+      "scriptDuration": 0.168309
+    },
+    {
+      "file": "run-800-1.json",
+      "turns": 800,
+      "exit": 0,
+      "openMs": 1081.8,
+      "p95": 55.55,
+      "max": 56.81,
+      "startupMs": 224.6,
+      "dom": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "budgets": {
+        "p95Ms": 200,
+        "maxMs": 500,
+        "startupMs": 1500,
+        "openMs": 1500
+      },
+      "overBudget": false,
+      "taskDuration": 1.0999430000000001,
+      "scriptDuration": 0.35903
+    },
+    {
+      "file": "run-800-2.json",
+      "turns": 800,
+      "exit": 0,
+      "openMs": 1014.8,
+      "p95": 57.51,
+      "max": 57.69,
+      "startupMs": 211.1,
+      "dom": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "budgets": {
+        "p95Ms": 200,
+        "maxMs": 500,
+        "startupMs": 1500,
+        "openMs": 1500
+      },
+      "overBudget": false,
+      "taskDuration": 1.009755,
+      "scriptDuration": 0.354259
+    },
+    {
+      "file": "run-800-3.json",
+      "turns": 800,
+      "exit": 1,
+      "openMs": 1554.1,
+      "p95": 76.08,
+      "max": 90.41,
+      "startupMs": 294.4,
+      "dom": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "budgets": {
+        "p95Ms": 200,
+        "maxMs": 500,
+        "startupMs": 1500,
+        "openMs": 1500
+      },
+      "overBudget": true,
+      "taskDuration": 1.579295,
+      "scriptDuration": 0.692445
+    }
+  ],
+  "notRun": [
+    {
+      "file": "run-800-4.json",
+      "reason": "stopped after 800-3 over cap"
+    },
+    {
+      "file": "run-800-5.json",
+      "reason": "stopped after 800-3 over cap"
+    },
+    {
+      "file": "behavior-800",
+      "reason": "stopped after 800-3 over cap"
+    }
+  ],
+  "verdict": "FAIL"
+}

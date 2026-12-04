@@ -1,0 +1,597 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "theme": "dark",
+  "profile": "/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-ui-g-profile-pDKKaT",
+  "capturedAt": "2026-12-03T15:05:28.788Z",
+  "popovers": {
+    "devTools": {
+      "trigger": ".composer-tools-wrap > button.attach-btn",
+      "pop": ".composer-tools-pop.pop.show",
+      "appeared": true,
+      "metrics": {
+        "cls": "pop up show composer-tools-pop",
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1",
+        "width": 280,
+        "height": 172,
+        "rect": {
+          "left": 575.5,
+          "right": 855.5,
+          "top": 370.4,
+          "bottom": 542.4
+        },
+        "withinViewport": true,
+        "scrollCut": false,
+        "clientHeight": 170,
+        "scrollHeight": 170,
+        "textEscaped": 0,
+        "escaped": []
+      },
+      "hero": {
+        "overlap": true,
+        "w": 29,
+        "h": 1.1,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "hitsPop": false
+      }
+    },
+    "usage": {
+      "trigger": ".usage-ring",
+      "pop": ".meter-pop.pop.show",
+      "appeared": true,
+      "metrics": {
+        "cls": "pop up show meter-pop",
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1",
+        "width": 298,
+        "height": 305.8,
+        "rect": {
+          "left": 817.5,
+          "right": 1115.5,
+          "top": 234.7,
+          "bottom": 540.4
+        },
+        "withinViewport": true,
+        "scrollCut": false,
+        "clientHeight": 304,
+        "scrollHeight": 304,
+        "textEscaped": 0,
+        "escaped": []
+      },
+      "hero": {
+        "overlap": true,
+        "w": 44,
+        "h": 44,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "hitsPop": true
+      }
+    },
+    "attach": {
+      "trigger": "[data-composer-control='add'] button",
+      "pop": "[data-composer-control='add'] .pop.show",
+      "appeared": true,
+      "metrics": {
+        "cls": "pop up show",
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1",
+        "width": 270,
+        "height": 162,
+        "rect": {
+          "left": 541.5,
+          "right": 811.5,
+          "top": 380.4,
+          "bottom": 542.4
+        },
+        "withinViewport": true,
+        "scrollCut": false,
+        "clientHeight": 160,
+        "scrollHeight": 160,
+        "textEscaped": 0,
+        "escaped": []
+      },
+      "hero": {
+        "overlap": false,
+        "w": 0,
+        "h": 0,
+        "hitsPop": null
+      }
+    },
+    "environment": {
+      "trigger": "[data-composer-control='environment'] > button",
+      "pop": "[data-composer-control='environment'] .slash-menu.pop.show",
+      "appeared": true,
+      "metrics": {
+        "cls": "slash-menu pop show",
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1",
+        "width": 220,
+        "height": 182.4,
+        "rect": {
+          "left": 838.6,
+          "right": 1058.6,
+          "top": 354,
+          "bottom": 536.4
+        },
+        "withinViewport": true,
+        "scrollCut": false,
+        "clientHeight": 180,
+        "scrollHeight": 180,
+        "textEscaped": 0,
+        "escaped": []
+      },
+      "hero": {
+        "overlap": true,
+        "w": 31.9,
+        "h": 17.5,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "hitsPop": true
+      }
+    }
+  },
+  "sidebar": {
+    "runningFilter": {
+      "state": {
+        "label": "筛选任务：运行中",
+        "rows": 0,
+        "emptyPresent": true,
+        "emptyDisplay": "flex",
+        "emptyText": "「运行中」下没有任务清除筛选"
+      },
+      "menu": {
+        "emptyPresent": true,
+        "emptyDisplay": "none",
+        "menuOpen": true
+      }
+    },
+    "restore": {
+      "label": "筛选任务：全部",
+      "rows": 1
+    }
+  },
+  "settings": {
+    "personalization": {
+      "heading": "个性化",
+      "textarea": {
+        "rows": 9,
+        "placeholder": "例如：默认用简体中文回复。修改代码后，说明运行了哪些测试。",
+        "ariaLabel": null,
+        "value": ""
+      },
+      "labelFor": "全局自定义指令",
+      "actions": [
+        {
+          "text": "取消",
+          "disabled": true
+        },
+        {
+          "text": "保存",
+          "disabled": true
+        }
+      ],
+      "saveDisabled": true,
+      "cancelDisabled": true,
+      "bytesNote": "0 / 12,000 字节"
+    },
+    "shortcuts": {
+      "keyCount": 37,
+      "sampleKeys": [
+        "⌘N",
+        "⌘O",
+        "⌘K",
+        "⌘F",
+        "⌘G / ⇧⌘G",
+        "⌘W",
+        "F2",
+        "Ctrl+Tab / Ctrl+⇧+Tab"
+      ],
+      "groups": [
+        "按键一览",
+        "任务",
+        "窗格",
+        "视图与输入"
+      ],
+      "rowCount": 37,
+      "hasSettingsKey": true,
+      "heading": "快捷键"
+    },
+    "about": {
+      "heading": "关于与更新",
+      "versionTag": [
+        "0.2.0",
+        "未读取"
+      ],
+      "buttons": [
+        "导入许可证…",
+        "检查更新",
+        "导出偏好…",
+        "导入偏好…",
+        "恢复默认…",
+        "运行",
+        "复制报告",
+        "导出诊断包…"
+      ],
+      "hasLicense": true,
+      "hasUpdate": true,
+      "hasBackup": true,
+      "hasDoctor": true,
+      "textHasSections": [
+        "版本",
+        "许可证",
+        "更新",
+        "备份与恢复",
+        "诊断与细节"
+      ]
+    },
+    "doctor": {
+      "hasRegion": true,
+      "text": "总档：部分就绪（1 项要处理）\n✓\nNode\nNode v24.19.0（engines >=20.11.0 <25）\n✓\n凭据\n环境变量在位：glm；设置页已存 2 家：deepseek、glm\n✓\n模型档位\n模型档位表 12 条（che",
+      "buttons": [
+        "复制报告",
+        "导出诊断包…"
+      ]
+    }
+  },
+  "consoleErrors": [],
+  "checks": [
+    {
+      "name": "弹层 devTools 打开并量到 .pop",
+      "ok": true
+    },
+    {
+      "name": "弹层 devTools 背景不透明",
+      "ok": true,
+      "detail": {
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "弹层 devTools 无文字越界/无内容裁切/视口内",
+      "ok": true,
+      "detail": {
+        "textEscaped": 0,
+        "scrollCut": false,
+        "withinViewport": true,
+        "escaped": []
+      }
+    },
+    {
+      "name": "弹层 usage 打开并量到 .pop",
+      "ok": true
+    },
+    {
+      "name": "弹层 usage 背景不透明",
+      "ok": true,
+      "detail": {
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "弹层 usage 无文字越界/无内容裁切/视口内",
+      "ok": true,
+      "detail": {
+        "textEscaped": 0,
+        "scrollCut": false,
+        "withinViewport": true,
+        "escaped": []
+      }
+    },
+    {
+      "name": "弹层 attach 打开并量到 .pop",
+      "ok": true
+    },
+    {
+      "name": "弹层 attach 背景不透明",
+      "ok": true,
+      "detail": {
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "弹层 attach 无文字越界/无内容裁切/视口内",
+      "ok": true,
+      "detail": {
+        "textEscaped": 0,
+        "scrollCut": false,
+        "withinViewport": true,
+        "escaped": []
+      }
+    },
+    {
+      "name": "弹层 environment 打开并量到 .pop",
+      "ok": true
+    },
+    {
+      "name": "弹层 environment 背景不透明",
+      "ok": true,
+      "detail": {
+        "bg": "rgb(26, 26, 25)",
+        "bgAlpha": 1,
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "弹层 environment 无文字越界/无内容裁切/视口内",
+      "ok": true,
+      "detail": {
+        "textEscaped": 0,
+        "scrollCut": false,
+        "withinViewport": true,
+        "escaped": []
+      }
+    },
+    {
+      "name": "usage 弹层压住 hero logo（几何相交且交点命中弹层）",
+      "ok": true,
+      "detail": {
+        "overlap": true,
+        "w": 44,
+        "h": 44,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "hitsPop": true
+      }
+    },
+    {
+      "name": "侧栏启动筛选为「全部」且有任务行",
+      "ok": true,
+      "detail": {
+        "label": "筛选任务：全部",
+        "rows": 1
+      }
+    },
+    {
+      "name": "侧栏筛选菜单 196px 宽",
+      "ok": true,
+      "detail": {
+        "width": 196
+      }
+    },
+    {
+      "name": "侧栏筛选菜单不裁文字、在侧栏与视口内",
+      "ok": true,
+      "detail": {
+        "clipsText": false,
+        "withinSidebar": true,
+        "withinViewport": true,
+        "labels": [
+          {
+            "text": "全部",
+            "client": 26,
+            "scroll": 26
+          },
+          {
+            "text": "运行中",
+            "client": 39,
+            "scroll": 39
+          },
+          {
+            "text": "已置顶",
+            "client": 39,
+            "scroll": 39
+          },
+          {
+            "text": "已归档",
+            "client": 39,
+            "scroll": 39
+          },
+          {
+            "text": "定时任务",
+            "client": 52,
+            "scroll": 52
+          },
+          {
+            "text": "紧凑视图",
+            "client": 52,
+            "scroll": 52
+          }
+        ]
+      }
+    },
+    {
+      "name": "运行中筛选：空态在场且开菜单时不露残字（display:none）",
+      "ok": true,
+      "detail": {
+        "running": {
+          "label": "筛选任务：运行中",
+          "rows": 0,
+          "emptyPresent": true,
+          "emptyDisplay": "flex",
+          "emptyText": "「运行中」下没有任务清除筛选"
+        },
+        "menu": {
+          "emptyPresent": true,
+          "emptyDisplay": "none",
+          "menuOpen": true
+        }
+      }
+    },
+    {
+      "name": "localStorage=running 启动回落「全部」并显示任务行",
+      "ok": true,
+      "detail": {
+        "label": "筛选任务：全部",
+        "rows": 1
+      }
+    },
+    {
+      "name": "设置面板从账户行打开",
+      "ok": true
+    },
+    {
+      "name": "个性化页：标题/textarea/真 label[for]/保存/取消均在",
+      "ok": true,
+      "detail": {
+        "heading": "个性化",
+        "textarea": {
+          "rows": 9,
+          "placeholder": "例如：默认用简体中文回复。修改代码后，说明运行了哪些测试。",
+          "ariaLabel": null,
+          "value": ""
+        },
+        "labelFor": "全局自定义指令",
+        "actions": [
+          {
+            "text": "取消",
+            "disabled": true
+          },
+          {
+            "text": "保存",
+            "disabled": true
+          }
+        ],
+        "saveDisabled": true,
+        "cancelDisabled": true,
+        "bytesNote": "0 / 12,000 字节"
+      }
+    },
+    {
+      "name": "个性化保存把 customInstructions 打到 setSettings",
+      "ok": true,
+      "detail": {
+        "dirtyState": {
+          "saveDisabled": false,
+          "cancelDisabled": false,
+          "bytes": "14 / 12,000 字节 · 有未保存的修改"
+        },
+        "saveCall": {
+          "customInstructions": "验收指令 G"
+        }
+      }
+    },
+    {
+      "name": "个性化取消回退到已保存值",
+      "ok": true,
+      "detail": {
+        "afterSave": "验收指令 G",
+        "afterCancel": "验收指令 G"
+      }
+    },
+    {
+      "name": "快捷键页：分组、键帽行与 ⌘, 设置键实际渲染",
+      "ok": true,
+      "detail": {
+        "keyCount": 37,
+        "sampleKeys": [
+          "⌘N",
+          "⌘O",
+          "⌘K",
+          "⌘F",
+          "⌘G / ⇧⌘G",
+          "⌘W",
+          "F2",
+          "Ctrl+Tab / Ctrl+⇧+Tab"
+        ],
+        "groups": [
+          "按键一览",
+          "任务",
+          "窗格",
+          "视图与输入"
+        ],
+        "rowCount": 37,
+        "hasSettingsKey": true,
+        "heading": "快捷键"
+      }
+    },
+    {
+      "name": "关于页：版本/许可证/更新/备份/诊断四组接线按钮全在",
+      "ok": true,
+      "detail": {
+        "heading": "关于与更新",
+        "versionTag": [
+          "0.2.0",
+          "未读取"
+        ],
+        "buttons": [
+          "导入许可证…",
+          "检查更新",
+          "导出偏好…",
+          "导入偏好…",
+          "恢复默认…",
+          "运行",
+          "复制报告",
+          "导出诊断包…"
+        ],
+        "hasLicense": true,
+        "hasUpdate": true,
+        "hasBackup": true,
+        "hasDoctor": true,
+        "textHasSections": [
+          "版本",
+          "许可证",
+          "更新",
+          "备份与恢复",
+          "诊断与细节"
+        ]
+      }
+    },
+    {
+      "name": "关于页「运行」诊断后结果区渲染",
+      "ok": true,
+      "detail": {
+        "hasRegion": true,
+        "text": "总档：部分就绪（1 项要处理）\n✓\nNode\nNode v24.19.0（engines >=20.11.0 <25）\n✓\n凭据\n环境变量在位：glm；设置页已存 2 家：deepseek、glm\n✓\n模型档位\n模型档位表 12 条（che",
+        "buttons": [
+          "复制报告",
+          "导出诊断包…"
+        ]
+      }
+    },
+    {
+      "name": "控制台错误为 0",
+      "ok": true,
+      "detail": []
+    }
+  ]
+}

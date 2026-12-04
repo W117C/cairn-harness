@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkMotionPolicy, type CheckOutcome, type RuleResult } from "../scripts/motion-policy-check";
+import { checkMotionPolicy, IMPORTANT_EXEMPTIONS, type CheckOutcome, type RuleResult } from "../scripts/motion-policy-check";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, "scripts", "motion-policy-check.ts");
@@ -155,6 +155,16 @@ describe("好标本仍绿（本仓现读面）", () => {
     const m7 = ruleOf(outcome, "M7");
     expect(ids(m7).filter((i) => i === "E4")).toHaveLength(2);
     expect(ids(m7).filter((i) => i === "E5")).toHaveLength(1);
+    // 2026-12-03（评审 m1）：焦点环豁免也必须显式登记，且 value 与 CSS 精确一致。
+    expect(ids(m7).filter((i) => i === "E6")).toHaveLength(1);
+    expect(ids(m7).filter((i) => i === "E7")).toHaveLength(1);
+    const exemptValue = (id: string): string => {
+      const e = IMPORTANT_EXEMPTIONS.find((x) => x.id === id);
+      if (e === undefined) throw new Error(`豁免表里没有 ${id}`);
+      return e.value;
+    };
+    expect(exemptValue("E6")).toBe("2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))");
+    expect(exemptValue("E7")).toBe("2px");
     // 每条豁免都必须带理由（空理由＝无声放行）
     for (const r of outcome.results) {
       for (const e of r.exempted) expect(e.why.trim(), `${r.rule}/${e.id} 缺理由`).not.toBe("");
@@ -460,6 +470,21 @@ describe("M7 — 降级面之外不许 !important", () => {
     const m7 = ruleOf(specimen({}), "M7");
     expect(m7.findings).toEqual([]);
     expect(m7.exempted.some((e) => e.id === "E0")).toBe(true);
+  });
+
+  it("值不参与匹配就是免死金牌：把焦点环改成别的值，E6 不再豁免", () => {
+    // 2026-12-03（评审 m1）：selector+prop 相同、只有值被改——必须红，不能靠「同一条属性」白拿豁免。
+    const mutated = stylesText.replace(
+      "outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;",
+      "outline: 3px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;",
+    );
+    expect(mutated, "真读面里找不到焦点环声明（标本没造出来）").not.toBe(stylesText);
+    const m7 = ruleOf(specimen({ styles: mutated }), "M7");
+    expect(m7.findings).toHaveLength(1);
+    expect(m7.findings[0].message).toContain("outline: 3px solid");
+    expect(m7.exempted.some((e) => e.id === "E6")).toBe(false);
+    // 同一规则里的 outline-offset（E7）不受影响，仍是登记豁免。
+    expect(m7.exempted.some((e) => e.id === "E7")).toBe(true);
   });
 
   it("块外伪装：组件级 [data-reduce-motion] 规则上的 !important 仍红", () => {

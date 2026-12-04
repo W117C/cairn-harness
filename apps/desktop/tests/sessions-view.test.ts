@@ -6,6 +6,7 @@ import {
   countSessionsByFilter,
   groupByTime,
   projectSections,
+  restoredSessionFilter,
   sessionStatus,
   sessionTime,
   timeBucket,
@@ -120,5 +121,24 @@ describe("countSessionsByFilter（侧栏筛选计数）", () => {
       sess("sched", "2026-10-16T11:00:00", { origin: "scheduled" }),
     ], running);
     expect(counts).toEqual({ all: 4, running: 1, pinned: 1, archived: 1, scheduled: 1 });
+  });
+});
+
+describe("restoredSessionFilter（启动恢复上次筛选）", () => {
+  it("saved=running 启动时回落 all —— running 是进程内实时态，重启后必为 0，恢复它会开成空列表", () => {
+    expect(restoredSessionFilter("running")).toBe("all");
+  });
+
+  it("其余已持久化的筛选原样恢复（运行中切换的持久化行为不变）", () => {
+    expect(restoredSessionFilter("all")).toBe("all");
+    expect(restoredSessionFilter("pinned")).toBe("pinned");
+    expect(restoredSessionFilter("archived")).toBe("archived");
+    expect(restoredSessionFilter("scheduled")).toBe("scheduled");
+  });
+
+  it("未知值与缺省（首启）⇒ all，不抛错", () => {
+    expect(restoredSessionFilter(null)).toBe("all");
+    expect(restoredSessionFilter("bogus")).toBe("all");
+    expect(restoredSessionFilter("")).toBe("all");
   });
 });

@@ -1,0 +1,34 @@
+{
+  "rowsChecked": 7,
+  "rows": [
+    {
+      "file": "run-400-1.json",
+      "ok": true
+    },
+    {
+      "file": "run-400-2.json",
+      "ok": true
+    },
+    {
+      "file": "run-800-1.json",
+      "ok": true
+    },
+    {
+      "file": "run-800-2.json",
+      "ok": true
+    },
+    {
+      "file": "run-800-3.json",
+      "ok": true
+    },
+    {
+      "file": "run-800-4.json",
+      "ok": true
+    },
+    {
+      "file": "run-800-5.json",
+      "ok": true
+    }
+  ],
+  "bad": []
+}

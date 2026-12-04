@@ -1,18 +1,17 @@
 // 关于与更新段（第 1071 页从 settings-sections.tsx 按区拆分）——版本 / 许可证 / 更新源 /
 // 偏好备份 / 运行诊断 / 工程细节折叠区（术语收容所 DIAGNOSTICS_TEXT）。自助手 licenseDate /
 // licenseLabel / licenseExpiryHint / DoctorResultView / DoctorState 随段走；monolith 重导出保旧 import 面。
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { LicenseState } from "../../../../../../src/main/license";
 import type { BuildInfo } from "../../../../../../src/main/build-info";
 import type { DoctorReport } from "../../../../../../src/main/doctor";
 import type { AppSettings } from "../../../../../../src/main/ipc-protocol";
-import { Field, SettingsSection, SettingsRow } from "../settings-ui";
+import { Button, Card, ErrorBanner, InputRow, Row, Section, TechDetails } from "../ui";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { doctorReportText, doctorRows, doctorTarget, doctorVerdictText, type DoctorKeyStatus, type DoctorRow } from "./doctor-view";
 import { STR } from "../../strings";
 import type { SectionId } from "../../app-controls";
-import { isCompositionEnter } from "../../ime";
 
 /** 「关于与更新」诊断信息折叠区文案（术语收容所）：工程词集中在这里供对照，
  *  正文一律说人话（总纲阶段 3-3「去掉界面中所有内部术语」的收容侧）。 */
@@ -129,6 +128,15 @@ export function AboutSection(props: {
   /** 偏好备份的忙碌/回执：导入会覆盖当前偏好，成功/失败都要有回执。 */
   const [prefBusy, setPrefBusy] = useState(false);
   const [prefMsg, setPrefMsg] = useState<string | null>(null);
+  /** 更新源输入：受控草稿（null = 跟随设置里的值），失焦/回车时保存。
+   *  原来是 defaultValue 非受控 + onBlur 读 target.value；换 InputRow 后值走 state，行为不变。 */
+  const [manifestDraft, setManifestDraft] = useState<string | null>(null);
+  const manifestRef = useRef<HTMLInputElement | null>(null);
+  const manifestValue = manifestDraft ?? props.updateManifestUrl ?? "";
+  const saveManifest = (): void => {
+    const next = manifestValue.trim();
+    if (next !== (props.updateManifestUrl ?? "")) props.onSaveManifest?.(next);
+  };
   const exportPreferences = async (): Promise<void> => {
     setPrefBusy(true);
     setPrefMsg(null);
@@ -255,137 +263,135 @@ export function AboutSection(props: {
     <>
       {/* 2026-11-17（批6 余下项）：「版本与更新」六件事拆成三段——版本/许可/更新源、偏好备份、运行诊断。
           数据与行全部不动，只拆容器（审计第 4 条：六件事挤在一个巨型分区里，与其他页「分区+短卡片」节奏不一致）。 */}
-      <SettingsSection title={STR.about.sectionTitle}>
-      <SettingsRow label={STR.about.version}>
-        {/* 2026-11-02 真机：版本 + 构建时间 + 签名 + 冒烟 + commit 全挤在一行，右侧被裁成「已过」。
-            版本号单独一行，构建信息另起一行允许折行。 */}
-        <div className="ss-inline ss-version">
-          <span className="sp-tag">{props.version ?? "—"}</span>
-          {props.build !== undefined && props.build !== null && (
-            <span className="sp-dim ss-version-meta" role="status">
-              {STR.about.buildMeta.replace("{date}", props.build.createdAt.slice(0, 10)).replace("{signature}", props.build.signature).replace("{smoke}", props.build.packagedSmoke === "passed" ? STR.about.smokePassed : STR.about.smokeFailed)}
-              {props.build.sourceCommit !== undefined && <> · {props.build.sourceCommit.slice(0, 8)}{props.build.sourceDirty ? STR.about.dirtySuffix : ""}</>}
-            </span>
+      <Section title={STR.about.sectionTitle}>
+        <Card>
+          <Row label={STR.about.version} control={
+            /* 2026-11-02 真机：版本 + 构建时间 + 签名 + 冒烟 + commit 全挤在一行，右侧被裁成「已过」。
+               版本号单独一行，构建信息另起一行允许折行。 */
+            <div className="ss-inline ss-version">
+              <span className="sp-tag">{props.version ?? "—"}</span>
+              {props.build !== undefined && props.build !== null && (
+                <span className="sp-dim ss-version-meta" role="status">
+                  {STR.about.buildMeta.replace("{date}", props.build.createdAt.slice(0, 10)).replace("{signature}", props.build.signature).replace("{smoke}", props.build.packagedSmoke === "passed" ? STR.about.smokePassed : STR.about.smokeFailed)}
+                  {props.build.sourceCommit !== undefined && <> · {props.build.sourceCommit.slice(0, 8)}{props.build.sourceDirty ? STR.about.dirtySuffix : ""}</>}
+                </span>
+              )}
+            </div>
+          } />
+          <Row label={STR.about.license} desc={STR.about.licenseDesc} control={
+            <div className="ss-inline">
+              <span className="sp-tag">{licenseLabel(props.license)}</span>
+              {licenseExpiryHint(props.license) !== null && <span className="sp-dim" role="status">{licenseExpiryHint(props.license)}</span>}
+              <Button tone="ghost" disabled={licenseBusy} onClick={() => { void importLicense(); }}>
+                {licenseBusy ? STR.about.licenseImporting : STR.about.licenseImport}
+              </Button>
+              {licenseMsg !== null && <span className="sp-dim" role="status">{licenseMsg}</span>}
+            </div>
+          } />
+          <Row label={STR.about.update} control={
+            <div className="ss-inline">
+              {/* 2026-11-02：此前是 ghost 变体（透明底、无描边），读作一行文字而不是按钮。
+                  它是这个分区的主操作，回到默认描边按钮。 */}
+              <Button onClick={props.onCheckUpdate}>{STR.about.checkUpdate}</Button>
+              {props.updateMsg !== null && <span className="sp-dim">{props.updateMsg}</span>}
+            </div>
+          } />
+          {/* 更新源（2026-10-18 补）：此前这个字段只能改 settings.json，界面上是死胡同——
+              「未配置更新源」永远消不掉，用户没有任何地方可以填。字段本身一直在 settings 里
+              （settings.ts updateManifestUrl），缺的只是一个入口。 */}
+          {props.onSaveManifest !== undefined && (
+            <InputRow
+              label={STR.update.manifestLabel}
+              desc={STR.update.manifestDesc}
+              value={manifestValue}
+              onChange={setManifestDraft}
+              placeholder={STR.update.manifestPlaceholder}
+              ariaLabel={STR.update.manifestLabel}
+              inputRef={manifestRef}
+              onBlur={saveManifest}
+              onEnter={() => { manifestRef.current?.blur(); }}
+              suffix={(props.updateManifestUrl ?? "") === "" ? STR.update.manifestEmpty : undefined}
+            />
           )}
-        </div>
-      </SettingsRow>
-      <SettingsRow label={STR.about.license} desc={STR.about.licenseDesc}>
-        <div className="ss-inline">
-          <span className="sp-tag">{licenseLabel(props.license)}</span>
-          {licenseExpiryHint(props.license) !== null && <span className="sp-dim" role="status">{licenseExpiryHint(props.license)}</span>}
-          <button type="button" className="mini-btn ghost" disabled={licenseBusy} onClick={() => { void importLicense(); }}>
-            {licenseBusy ? STR.about.licenseImporting : STR.about.licenseImport}
-          </button>
-          {licenseMsg !== null && <span className="sp-dim" role="status">{licenseMsg}</span>}
-        </div>
-      </SettingsRow>
-      <SettingsRow label={STR.about.update}>
-        {/* 2026-11-02：此前是 ghost 变体（透明底、无描边），读作一行文字而不是按钮。
-            它是这个分区的主操作，回到默认描边按钮。 */}
-        <button type="button" className="mini-btn" onClick={props.onCheckUpdate}>{STR.about.checkUpdate}</button>
-        {props.updateMsg !== null && <span className="sp-dim">{props.updateMsg}</span>}
-      </SettingsRow>
-      {/* 更新源（2026-10-18 补）：此前这个字段只能改 settings.json，界面上是死胡同——
-          「未配置更新源」永远消不掉，用户没有任何地方可以填。字段本身一直在 settings 里
-          （settings.ts updateManifestUrl），缺的只是一个入口。 */}
-      {props.onSaveManifest !== undefined && (
-        <SettingsRow label={STR.update.manifestLabel} desc={STR.update.manifestDesc}>
-          <div className="ss-inline">
-            <Field width="full">
-              <input
-                aria-label={STR.update.manifestLabel}
-                defaultValue={props.updateManifestUrl ?? ""}
-                placeholder={STR.update.manifestPlaceholder}
-                onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); } }}
-                onBlur={(e) => {
-                  const next = e.target.value.trim();
-                  if (next !== (props.updateManifestUrl ?? "")) props.onSaveManifest?.(next);
+        </Card>
+      </Section>
+
+      <Section title={STR.about.preferencesTitle}>
+        <Card>
+          <Row label={STR.about.preferences} desc={STR.about.preferencesDesc} control={
+            <div className="ss-inline">
+              <Button disabled={prefBusy} onClick={() => { void exportPreferences(); }}>
+                {STR.about.exportPreferences}
+              </Button>
+              <Button tone="ghost" disabled={prefBusy} onClick={() => { void importPreferences(); }}>
+                {STR.about.importPreferences}
+              </Button>
+              <Button tone="danger" disabled={prefBusy} onClick={() => { setResetOpen(true); }}>
+                {STR.about.resetPreferences}
+              </Button>
+              {prefMsg !== null && <span className="sp-dim" role="status">{prefMsg}</span>}
+            </div>
+          } />
+        </Card>
+      </Section>
+
+      <Section title={STR.about.doctorTitle}>
+        <Card>
+          <Row label={STR.about.doctor} desc={STR.about.doctorDesc} control={
+            <div className="ss-inline">
+              <Button disabled={doctor.status === "loading"} onClick={() => { void runDoctor(); }}>
+                {doctor.status === "loading" ? STR.about.doctorRunning : STR.about.doctorRun}
+              </Button>
+              <Button
+                tone="ghost"
+                disabled={doctor.status !== "ready"}
+                title={STR.about.copyReportTitle}
+                onClick={() => {
+                  if (doctor.status !== "ready") return;
+                  if (typeof navigator === "undefined" || navigator.clipboard === undefined) {
+                    setCopyMsg(STR.about.copyClipboardUnavailable);
+                    return;
+                  }
+                  const text = doctorReportText({
+                    version: props.version,
+                    generatedAt: new Date().toISOString(),
+                    verdict: doctorVerdict,
+                    rows: doctorRowsView,
+                  });
+                  void navigator.clipboard.writeText(text).then(
+                    () => { setCopyMsg(STR.about.copyDone); },
+                    (err: unknown) => { setCopyMsg(STR.about.copyFailed.replace("{reason}", err instanceof Error ? err.message : String(err))); },
+                  );
                 }}
-              />
-            </Field>
-            {(props.updateManifestUrl ?? "") === "" && <span className="sp-dim">{STR.update.manifestEmpty}</span>}
-          </div>
-        </SettingsRow>
-      )}
-      </SettingsSection>
-
-      <SettingsSection title={STR.about.preferencesTitle}>
-      <SettingsRow label={STR.about.preferences} desc={STR.about.preferencesDesc}>
-        <div className="ss-inline">
-          <button type="button" className="mini-btn" disabled={prefBusy} onClick={() => { void exportPreferences(); }}>
-            {STR.about.exportPreferences}
-          </button>
-          <button type="button" className="mini-btn ghost" disabled={prefBusy} onClick={() => { void importPreferences(); }}>
-            {STR.about.importPreferences}
-          </button>
-          <button type="button" className="mini-btn danger-text" disabled={prefBusy} onClick={() => { setResetOpen(true); }}>
-            {STR.about.resetPreferences}
-          </button>
-          {prefMsg !== null && <span className="sp-dim" role="status">{prefMsg}</span>}
-        </div>
-      </SettingsRow>
-      </SettingsSection>
-
-      <SettingsSection title={STR.about.doctorTitle}>
-      <SettingsRow label={STR.about.doctor} desc={STR.about.doctorDesc}>
-        <div className="ss-inline">
-          <button type="button" className="mini-btn" disabled={doctor.status === "loading"} onClick={() => { void runDoctor(); }}>
-            {doctor.status === "loading" ? STR.about.doctorRunning : STR.about.doctorRun}
-          </button>
-          <button
-            type="button"
-            className="mini-btn ghost"
-            disabled={doctor.status !== "ready"}
-            title={STR.about.copyReportTitle}
-            onClick={() => {
-              if (doctor.status !== "ready") return;
-              if (typeof navigator === "undefined" || navigator.clipboard === undefined) {
-                setCopyMsg(STR.about.copyClipboardUnavailable);
-                return;
-              }
-              const text = doctorReportText({
-                version: props.version,
-                generatedAt: new Date().toISOString(),
-                verdict: doctorVerdict,
-                rows: doctorRowsView,
-              });
-              void navigator.clipboard.writeText(text).then(
-                () => { setCopyMsg(STR.about.copyDone); },
-                (err: unknown) => { setCopyMsg(STR.about.copyFailed.replace("{reason}", err instanceof Error ? err.message : String(err))); },
-              );
-            }}
-          >
-            {STR.about.copyReport}
-          </button>
-          <button
-            type="button"
-            className="mini-btn ghost"
-            disabled={doctor.status !== "ready" || exportBusy}
-            title={STR.about.exportDiagnosticsTitle}
-            onClick={() => { void exportDiagnostics(); }}
-          >
-            {exportBusy ? STR.about.exportBusy : STR.about.exportDiagnostics}
-          </button>
-          {copyMsg !== null && <span className="sp-dim" role="status">{copyMsg}</span>}
-          {exportMsg !== null && <span className="sp-dim" role="status">{exportMsg}</span>}
-        </div>
-      </SettingsRow>
-      {doctor.status === "error" && (
-        <div className="ss-note err" role="alert">{STR.about.diagnosisFailed.replace("{reason}", doctor.error)}</div>
-      )}
-      {doctor.status === "ready" && (
-        <div className="ss-doctor" role="status" aria-label={STR.about.diagnosisResultAria}>
-          <div className="ss-doctor-verdict">{doctorVerdict}</div>
-          <DoctorResultView rows={doctorRowsView} onOpenSection={props.onOpenSection} />
-        </div>
-      )}
-      <SettingsRow label={STR.about.details}>
-        <details className="ss-diag">
-          <summary>{STR.about.expand}</summary>
-          <div className="ss-diag-body">{props.diagnostics ?? DIAGNOSTICS_TEXT}</div>
-        </details>
-      </SettingsRow>
-      </SettingsSection>
+              >
+                {STR.about.copyReport}
+              </Button>
+              <Button
+                tone="ghost"
+                disabled={doctor.status !== "ready" || exportBusy}
+                title={STR.about.exportDiagnosticsTitle}
+                onClick={() => { void exportDiagnostics(); }}
+              >
+                {exportBusy ? STR.about.exportBusy : STR.about.exportDiagnostics}
+              </Button>
+              {copyMsg !== null && <span className="sp-dim" role="status">{copyMsg}</span>}
+              {exportMsg !== null && <span className="sp-dim" role="status">{exportMsg}</span>}
+            </div>
+          } />
+          {doctor.status === "error" && (
+            <ErrorBanner summary={STR.about.diagnosisFailed.replace("{reason}", doctor.error)} />
+          )}
+          {doctor.status === "ready" && (
+            <div className="ss-doctor" role="status" aria-label={STR.about.diagnosisResultAria}>
+              <div className="ss-doctor-verdict">{doctorVerdict}</div>
+              <DoctorResultView rows={doctorRowsView} onOpenSection={props.onOpenSection} />
+            </div>
+          )}
+          <Row label={STR.about.details} control={
+            <TechDetails label={STR.about.expand}>{props.diagnostics ?? DIAGNOSTICS_TEXT}</TechDetails>
+          } />
+        </Card>
+      </Section>
 
       {pendingImport !== null && (
         <ConfirmDialog

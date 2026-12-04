@@ -24,11 +24,11 @@ import type { LspServerStatusEntry } from "../../../src/tools/lsp";
 import { DEFAULT_SETTINGS } from "../../../src/main/settings";
 import { SECTIONS } from "../src/renderer/components/settings-nav";
 
-const sectionsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url)), "utf8");
 // 第 1070 页：AdvancedSection 按区拆分至 settings/，钉其正文的源文断言随段走（读新文件，不放宽）。
 const advancedSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AdvancedSection.tsx", import.meta.url)), "utf8");
 // 第 1071 页：AboutSection 按区拆分至 settings/，更新源输入框随段走——钉其正文的源文断言读新文件（不放宽）。
 const aboutSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url)), "utf8");
+const uiTextInputSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/ui/index.tsx", import.meta.url)), "utf8");
 // 第 1072 页：patch 白名单等纯函数资产解耦到叶子 settings/provider-assets.ts——钉白名单五键的源文断言随资产走（不放宽）。
 const providerAssetsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/provider-assets.ts", import.meta.url)), "utf8");
 const lspSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/LspStatusRow.tsx", import.meta.url)), "utf8");
@@ -157,7 +157,7 @@ describe("语言服务器状态进桌面（协议 v52 的 lspStatus）", () => {
 describe("更新源不再死胡同", () => {
   it("关于段给更新源输入框（此前只能改 settings.json）", () => {
     expect(aboutSrc).toContain("props.onSaveManifest !== undefined &&");
-    expect(aboutSrc).toContain("aria-label={STR.update.manifestLabel}");
+    expect(aboutSrc).toContain("ariaLabel={STR.update.manifestLabel}");
   });
 
   it("未配置时明说（不是留个空框让用户猜）", () => {
@@ -190,11 +190,12 @@ describe("parseCapField（并发上限界面侧先拦）", () => {
 
 describe("设置输入框：回车 = 提交（blur 触发既有校验/保存）", () => {
   it("花费上限 / 单价 / 并发上限三个数字框都接了 Enter → blur", () => {
-    const enterBlur = 'onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); } }}';
-    // 2026-12-02：高级数字框改走 ui/TextInput 的 onEnter（统一守卫）；更新源仍在自己处理。
+    // 2026-12-02：高级数字框改走 ui/TextInput 的 onEnter（统一守卫）。
     expect((advancedSrc.match(/<NumberRow/g) ?? []).length, "三个数字框").toBe(3);
     expect(advancedSrc).toContain("onEnter={() => { props.onCommit(draft); }}");
-    const count = aboutSrc.split(enterBlur).length - 1 + (sectionsSrc.split(enterBlur).length - 1);
-    expect(count, "更新源输入框仍走 Enter → blur").toBeGreaterThanOrEqual(1);
+    // 2026-12-03：更新源输入框收进 ui/InputRow；Enter 仍落到 blur（随后 onBlur 保存），
+    // 组字守卫由 ui/TextInput 统一承担。
+    expect(aboutSrc, "更新源输入框仍走 Enter → blur").toContain("onEnter={() => { manifestRef.current?.blur(); }}");
+    expect(uiTextInputSrc).toContain('if (event.key === "Enter" && !isCompositionEnter(event, null)) props.onEnter?.();');
   });
 });

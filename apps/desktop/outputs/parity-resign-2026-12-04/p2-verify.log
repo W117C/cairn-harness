@@ -1,0 +1,21 @@
+$ node scripts/parity/verify-p2-evidence.cjs
+[p2-verify] parityReference: pnpm parity:reference
+[p2-verify] parityReference: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] focused: pnpm exec vitest run tests/composer-official-dock.test.tsx tests/composer-attach.test.tsx tests/approval-card.test.tsx tests/model-picker-axis.test.tsx tests/queue-key.test.ts tests/context-pane.test.tsx tests/post-send-suggestions.test.tsx tests/quick-starts-ui.test.tsx tests/composer-rework.test.tsx tests/gallery-fixture-parity.test.ts tests/locale-runtime.test.ts tests/locale-selector.test.tsx tests/sidebar-locale.test.tsx --config vitest.config.ts --maxWorkers=2
+[p2-verify] focused: pass (13 files / 171 tests, 0 skipped)
+[p2-verify] desktop: pnpm exec vitest run --config vitest.config.ts --maxWorkers=2 --exclude tests/p2-evidence.test.ts
+[p2-verify] desktop: pass (471 files / 3284 tests, 2 skipped)
+[p2-verify] core: pnpm test:capped
+[p2-verify] core: pass (737 files / 8715 tests, 0 skipped)
+[p2-verify] typecheck: node --import tsx scripts/typecheck.ts
+[p2-verify] typecheck: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] desktopBoundary: pnpm desktop-boundary-check
+[p2-verify] desktopBoundary: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] rendererLayer: pnpm renderer-layer-check
+[p2-verify] rendererLayer: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] docsCheck: pnpm docs-check
+[p2-verify] docsCheck: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] diffCheck: git diff --check
+[p2-verify] diffCheck: pass (undefined files / undefined tests, undefined skipped)
+[p2-verify] evidenceJudge: pass (1 files / 3 tests, 0 skipped)
+[p2-verify] PASS; evidence=pass; summary=/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/claude-parity-p2-2026-11-27/summary.json

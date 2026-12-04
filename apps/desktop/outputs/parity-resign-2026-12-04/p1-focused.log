@@ -1,0 +1,137 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn/apps/desktop[39m
+
+[memory-guard] setup /Users/ze/Downloads/Cairn/cairn/.agent/memory 1236eff71dce
+ [32m✓[39m tests/cds-components.test.ts [2m([22m[2m32 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/queue-key.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m tests/cds-parity.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/ime-guard.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/overlay-mutex.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/parity-evidence.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 123[2mms[22m[39m
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2mModelPicker 触发条（真 HTML）[2m > [22m[2m是个带 aria 的可点按钮，title 就是选中项描述
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2mModelPicker 触发条（真 HTML）[2m > [22m[2m会话内显式选择 ⇒ 触发条上现出小圆点
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2mModelPicker 触发条（真 HTML）[2m > [22m[2m演示选中时触发条显示「演示」，title 写明不产生真实调用
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+ [32m✓[39m tests/session-header.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 382[2mms[22m[39m
+   [32m✓[39m SessionHeader 几何与拖拽 [2m(5)[22m
+     [33m[2m✓[22m[39m 主壳严格实色，没有 wallpaper/vibrancy 运行入口[33m 360[2mms[22m[39m
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2m设置页左侧导航：一处事实源，不许重复[2m > [22m[2m设置分区各出现一次、顺序固定（导航只从 SECTIONS 渲染）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2m设置页左侧导航：一处事实源，不许重复[2m > [22m[2m左侧导航按规范 §6 分**四组**（基础 / 模型与工具 / Agent 与协作 / 安全与高级）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2m设置页信息架构：导航分组与面板标题[2m > [22m[2m导航按规范 §6 分四组，搜索仍保留；不重复工具栏的「设置」标题
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at SettingsPanel (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/SettingsPanel.tsx:204:59)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2m思考段合并单面（P2-2；触发条短档词族）[2m > [22m[2m触发条 = 「deepseek-chat · 思考 off」单芯片（英文标准档名；请求侧 off 字面量不变）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+[90mstderr[2m | tests/render-structure.test.tsx[2m > [22m[2m思考段合并单面（P2-2；触发条短档词族）[2m > [22m[2m运行中：触发器不灰（可开菜单拧思考档）；标签照常显示当前档（短词）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+ [32m✓[39m tests/render-structure.test.tsx [2m([22m[2m72 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m tests/evidence-ledger.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m tests/new-session-home.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+[90mstderr[2m | tests/composer-rework.test.tsx[2m > [22m[2mP2-2 ＋ 菜单四项（零路径输入）[2m > [22m[2m四项文案在场：上传文件… / 添加文件夹… / 粘贴截图（⌘V） / 引用最近文件
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+    at span
+    at div
+    at ComposerChin (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerChin.tsx:10:50)
+    at div
+    at div
+    at ComposerDock (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerDock.tsx:9:83)
+    at Composer (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/Composer.tsx:91:51)
+
+[90mstderr[2m | tests/composer-rework.test.tsx[2m > [22m[2mP2-2 ＋ 菜单四项（零路径输入）[2m > [22m[2m最近文件空态：该项 disabled 且 tooltip 说明（不摆空壳入口）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+    at span
+    at div
+    at ComposerChin (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerChin.tsx:10:50)
+    at div
+    at div
+    at ComposerDock (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerDock.tsx:9:83)
+    at Composer (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/Composer.tsx:91:51)
+
+[90mstderr[2m | tests/composer-rework.test.tsx[2m > [22m[2mP2-2 权限 chip（档位名 + 色点 data-mode）[2m > [22m[2m触发 chip：模式名 + 色点 data-mode + token 色（组件零字面色值）
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+    at span
+    at div
+    at ComposerChin (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerChin.tsx:10:50)
+    at div
+    at div
+    at ComposerDock (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerDock.tsx:9:83)
+    at Composer (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/Composer.tsx:91:51)
+
+[90mstderr[2m | tests/composer-rework.test.tsx[2m > [22m[2mP2-2 模型+思考合并单面[2m > [22m[2mchip 模型名与思考强度分层；未声明支持不带思考段
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+
+[90mstderr[2m | tests/composer-rework.test.tsx[2m > [22m[2mP2-2 发送/停止钮 title[2m > [22m[2m空闲：发送钮 title 含 ⏎；运行中：停止钮 title 含 ⌘.
+[22m[39mWarning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+    at span
+    at div
+    at ComposerChin (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerChin.tsx:10:50)
+    at div
+    at div
+    at ComposerDock (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerDock.tsx:9:83)
+    at Composer (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/Composer.tsx:91:51)
+Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+    at ModelPicker (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/ModelPicker.tsx:226:54)
+    at span
+    at div
+    at ComposerChin (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerChin.tsx:10:50)
+    at div
+    at div
+    at ComposerDock (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/composer/ComposerDock.tsx:9:83)
+    at Composer (/Users/ze/Downloads/Cairn/cairn/apps/desktop/src/renderer/components/Composer.tsx:91:51)
+
+ [32m✓[39m tests/composer-rework.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/quick-starts-ui.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/post-send-suggestions.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/composer-official-dock.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/stream-process.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/parity-manifest.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/parity-diff.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/column-single-source.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m18 passed[39m[22m[90m (18)[39m
+[2m      Tests [22m [1m[32m311 passed[39m[22m[90m (311)[39m
+[2m   Start at [22m 00:46:59
+[2m   Duration [22m 2.03s[2m (import 62%, tests 29%, transform 8%, worker 1%)[22m
+
+[2m    Isolate [22m [33m18 workers spawned[39m[2m · ~51ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~412ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+[memory-guard] teardown 1236eff71dce

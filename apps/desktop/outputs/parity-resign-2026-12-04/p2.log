@@ -1,0 +1,1181 @@
+$ pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p2-smoke.cjs
+$ node scripts/parity/check-evidence.mjs
+{
+  "ok": true,
+  "errors": [],
+  "artifactCount": 22
+}
+$ pnpm run build:preload && vite build && tsc -p tsconfig.json --noEmit
+$ esbuild src/preload/index.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/preload.cjs
+
+  dist-electron/preload.cjs  14.0kb
+
+⚡ Done in 8ms
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "../../src/main/ipc-protocol" without a file extension (vite.config.ts:5:38). Add the file extension
+  - import "./src/main/csp" without a file extension (vite.config.ts:7:29). Add the file extension
+  - import "../../../../src/main/wallpaper-protocol" without a file extension (src/main/csp.ts:11:34). Add the file extension
+  - import "../events" resolves to a directory index (../../src/main/ipc-protocol.ts:4:68). Import the index file directly
+  - import "../permissions" resolves to a directory index (../../src/main/ipc-protocol.ts:5:37). Import the index file directly
+  - import "../surface-mode" without a file extension (../../src/main/ipc-protocol.ts:6:41). Add the file extension
+  - import "../tools/base" without a file extension (../../src/main/ipc-protocol.ts:7:31). Add the file extension
+  - import "./sandbox" without a file extension (../../src/main/ipc-protocol.ts:8:36). Add the file extension
+  - import "./settings" without a file extension (../../src/main/ipc-protocol.ts:9:34). Add the file extension
+  - import "./onboarding-groups" without a file extension (../../src/main/ipc-protocol.ts:10:38). Add the file extension
+  - import "./scheduler" without a file extension (../../src/main/ipc-protocol.ts:11:39). Add the file extension
+  - import "./idle-tasks" without a file extension (../../src/main/ipc-protocol.ts:12:86). Add the file extension
+  - import "../tools/background-tasks" without a file extension (../../src/main/ipc-protocol.ts:13:43). Add the file extension
+  - import "./subagent-settings" without a file extension (../../src/main/ipc-protocol.ts:14:65). Add the file extension
+  - import "./user-integration-settings" without a file extension (../../src/main/ipc-protocol.ts:15:48). Add the file extension
+  - import "./license" without a file extension (../../src/main/ipc-protocol.ts:16:57). Add the file extension
+  - import "./build-info" without a file extension (../../src/main/ipc-protocol.ts:17:32). Add the file extension
+  - import "./preferences" without a file extension (../../src/main/ipc-protocol.ts:18:38). Add the file extension
+  - import "./updater" without a file extension (../../src/main/ipc-protocol.ts:19:40). Add the file extension
+  - import "./project-registry" without a file extension (../../src/main/ipc-protocol.ts:20:53). Add the file extension
+  - import "./change-diff" without a file extension (../../src/main/ipc-protocol.ts:21:40). Add the file extension
+  - import "./workspace-fs" without a file extension (../../src/main/ipc-protocol.ts:22:54). Add the file extension
+  - import "./empty-sessions" without a file extension (../../src/main/ipc-protocol.ts:23:44). Add the file extension
+  - import "./session-metadata" without a file extension (../../src/main/ipc-protocol.ts:24:44). Add the file extension
+  - import "./run-attachments" without a file extension (../../src/main/ipc-protocol.ts:25:45). Add the file extension
+  - import "./sessions" without a file extension (../../src/main/ipc-protocol.ts:26:40). Add the file extension
+  - import "../tools/lsp" without a file extension (../../src/main/ipc-protocol.ts:27:32). Add the file extension
+  - import "../providers/capabilities" without a file extension (../../src/main/ipc-protocol.ts:28:37). Add the file extension
+  - import "./provider-runtime" without a file extension (../../src/main/ipc-protocol.ts:29:35). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:30:40). Add the file extension
+  - import "../agent/plugins/types" without a file extension (../../src/main/ipc-protocol.ts:31:38). Add the file extension
+  - import "./suggest-next" without a file extension (../../src/main/ipc-protocol.ts:33:40). Add the file extension
+  - import "./orchestration-service" without a file extension (../../src/main/ipc-protocol.ts:34:123). Add the file extension
+  - import "./plugin-marketplace-store" without a file extension (../../src/main/ipc-protocol.ts:35:48). Add the file extension
+  - import "./plugin-install-jobs" without a file extension (../../src/main/ipc-protocol.ts:36:39). Add the file extension
+  - import "./plugin-install-registry" without a file extension (../../src/main/ipc-protocol.ts:37:64). Add the file extension
+  - import "./plugin-source" without a file extension (../../src/main/ipc-protocol.ts:38:42). Add the file extension
+  - import "./plugin-update-check" without a file extension (../../src/main/ipc-protocol.ts:39:40). Add the file extension
+  - import "./orchestration-service" without a file extension (../../src/main/ipc-protocol.ts:40:146). Add the file extension
+  - import "./plugin-marketplace-store" without a file extension (../../src/main/ipc-protocol.ts:41:48). Add the file extension
+  - import "./plugin-install-jobs" without a file extension (../../src/main/ipc-protocol.ts:42:83). Add the file extension
+  - import "./plugin-install-registry" without a file extension (../../src/main/ipc-protocol.ts:43:64). Add the file extension
+  - import "./plugin-source" without a file extension (../../src/main/ipc-protocol.ts:44:56). Add the file extension
+  - import "./plugin-update-check" without a file extension (../../src/main/ipc-protocol.ts:45:60). Add the file extension
+  - import "../events" resolves to a directory index (../../src/main/ipc-protocol.ts:47:33). Import the index file directly
+  - import "../permissions" resolves to a directory index (../../src/main/ipc-protocol.ts:48:37). Import the index file directly
+  - import "./settings" without a file extension (../../src/main/ipc-protocol.ts:49:34). Add the file extension
+  - import "./project-registry" without a file extension (../../src/main/ipc-protocol.ts:50:53). Add the file extension
+  - import "./session-metadata" without a file extension (../../src/main/ipc-protocol.ts:56:44). Add the file extension
+  - import "./run-attachments" without a file extension (../../src/main/ipc-protocol.ts:57:45). Add the file extension
+  - import "./sessions" without a file extension (../../src/main/ipc-protocol.ts:58:40). Add the file extension
+  - import "../providers/capabilities" without a file extension (../../src/main/ipc-protocol.ts:59:37). Add the file extension
+  - import "./suggest-next" without a file extension (../../src/main/ipc-protocol.ts:60:59). Add the file extension
+  - import "./provider-runtime" without a file extension (../../src/main/ipc-protocol.ts:61:35). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:62:40). Add the file extension
+  - import "./project-templates" without a file extension (../../src/main/ipc-protocol.ts:63:64). Add the file extension
+  - import "../providers/discovery" without a file extension (../../src/main/ipc-protocol.ts:64:40). Add the file extension
+  - import "../providers/provider-draft" without a file extension (../../src/main/ipc-protocol.ts:65:36). Add the file extension
+  - import "../providers/discovery" without a file extension (../../src/main/ipc-protocol.ts:67:40). Add the file extension
+  - import "../providers/provider-draft" without a file extension (../../src/main/ipc-protocol.ts:68:36). Add the file extension
+  - import "./project-preview" without a file extension (../../src/main/ipc-protocol.ts:69:38). Add the file extension
+  - import "./project-templates" without a file extension (../../src/main/ipc-protocol.ts:71:39). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:74:35). Add the file extension
+  - import "./evolve/report" without a file extension (../../src/main/ipc-protocol.ts:75:35). Add the file extension
+  - import "./evolve/report" without a file extension (../../src/main/ipc-protocol.ts:76:35). Add the file extension
+  - import "./session-search" without a file extension (../../src/main/ipc-protocol.ts:84:42). Add the file extension
+  - import "./session-search" without a file extension (../../src/main/ipc-protocol.ts:85:42). Add the file extension
+  - import "./provider-connection" without a file extension (../../src/main/ipc-protocol.ts:86:47). Add the file extension
+  - import "../tools/web-search" without a file extension (../../src/main/ipc-protocol.ts:87:37). Add the file extension
+  - import "../tools/web-search" without a file extension (../../src/main/ipc-protocol.ts:88:37). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2334 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                   4.25 kB │ gzip:  2.02 kB
+dist/assets/NotoSerifVariable-f932DlCQ.woff2     76.55 kB
+dist/assets/InterVariable-DJwk3cVO.woff2        137.26 kB
+dist/assets/JetBrainsMonoVariable-DgTxpPXt.ttf  303.14 kB
+dist/assets/BackgroundCommands-BBELTBGi.css       0.88 kB │ gzip:  0.37 kB
+dist/assets/OrchestrationPane-Cr4HHusk.css        2.27 kB │ gzip:  0.80 kB
+dist/assets/EmptyTasksDialog-CGKDKCML.css         2.44 kB │ gzip:  0.81 kB
+dist/assets/transcript-CQCTj1t0.css               2.55 kB │ gzip:  0.69 kB
+dist/assets/SessionPreviewPane-B1NjivNq.css       2.55 kB │ gzip:  0.79 kB
+dist/assets/TeamPane-C6KEkx52.css                 2.88 kB │ gzip:  0.81 kB
+dist/assets/PaneDock-BdKLqAy8.css                 5.48 kB │ gzip:  1.53 kB
+dist/assets/ModelMenu-B_b5Z7hi.css                5.50 kB │ gzip:  1.41 kB
+dist/assets/App-Bz58oB1l.css                      9.58 kB │ gzip:  2.34 kB
+dist/assets/Stream-CuTXdCcZ.css                  11.98 kB │ gzip:  2.62 kB
+dist/assets/SettingsPanel-CdO4t8h-.css           17.16 kB │ gzip:  3.71 kB
+dist/assets/AppPage-OIWVFEmS.css                 28.66 kB │ gzip:  5.66 kB
+dist/assets/index-DzsNGNWY.css                  356.77 kB │ gzip: 59.37 kB
+dist/assets/chevron-left-DQ9iyGjG.js              0.17 kB │ gzip:  0.17 kB
+dist/assets/chevron-right-DATPzG4a.js             0.17 kB │ gzip:  0.16 kB
+dist/assets/square-wfadaCHE.js                    0.18 kB │ gzip:  0.17 kB
+dist/assets/format-bytes-bYoPl2zN.js              0.20 kB │ gzip:  0.17 kB
+dist/assets/arrow-left-CQm8Qgk3.js                0.20 kB │ gzip:  0.18 kB
+dist/assets/arrow-up-right-BLn6pEpu.js            0.20 kB │ gzip:  0.18 kB
+dist/assets/rotate-cw-CxJSXpmh.js                 0.24 kB │ gzip:  0.21 kB
+dist/assets/folder-NzhGGNqC.js                    0.26 kB │ gzip:  0.21 kB
+dist/assets/download-BxOPYzlg.js                  0.27 kB │ gzip:  0.22 kB
+dist/assets/copy-cGIT9Y7_.js                      0.27 kB │ gzip:  0.23 kB
+dist/assets/globe-DQHML-24.js                     0.28 kB │ gzip:  0.21 kB
+dist/assets/eye-Q3Hf40YB.js                       0.29 kB │ gzip:  0.23 kB
+dist/assets/rotate-ccw-clock-ClzexdDp.js          0.30 kB │ gzip:  0.24 kB
+dist/assets/send-B3AWStPS.js                      0.33 kB │ gzip:  0.25 kB
+dist/assets/triangle-alert-Tb-SvJ5y.js            0.33 kB │ gzip:  0.25 kB
+dist/assets/refresh-cw-CYJpKsqa.js                0.36 kB │ gzip:  0.25 kB
+dist/assets/trash-ClDughuA.js                     0.38 kB │ gzip:  0.25 kB
+dist/assets/file-text-BPDTZwJu.js                 0.42 kB │ gzip:  0.27 kB
+dist/assets/clipboard-list-9m4GYNw_.js            0.45 kB │ gzip:  0.28 kB
+dist/assets/sliders-horizontal-H-GjgFdY.js        0.46 kB │ gzip:  0.26 kB
+dist/assets/relative-time-hRUvxQ2P.js             0.51 kB │ gzip:  0.30 kB
+dist/assets/ConfirmDialog-CQw6P6L5.js             0.67 kB │ gzip:  0.34 kB
+dist/assets/permission-labels-rZftAH5R.js         0.80 kB │ gzip:  0.33 kB
+dist/assets/addon-fit-DIOBYJe3.js                 1.20 kB │ gzip:  0.49 kB
+dist/assets/useNow-D7W2s6WP.js                    1.53 kB │ gzip:  0.83 kB
+dist/assets/preload-helper-CRzLMJPS.js            1.53 kB │ gzip:  0.80 kB
+dist/assets/PopoutApp-CD19zMBa.js                 1.80 kB │ gzip:  0.86 kB
+dist/assets/BackgroundCommands-C7ujoT8_.js        2.00 kB │ gzip:  1.05 kB
+dist/assets/SessionFilterMenu-CkuUC2Id.js         2.98 kB │ gzip:  1.14 kB
+dist/assets/createLucideIcon-BU0We1Ir.js          3.07 kB │ gzip:  1.47 kB
+dist/assets/EmptyTasksDialog-COHo857W.js          3.26 kB │ gzip:  1.07 kB
+dist/assets/TerminalPane-BpDDWExS.js              3.32 kB │ gzip:  1.47 kB
+dist/assets/ConfirmScrims-DdHm9NW6.js             3.67 kB │ gzip:  1.10 kB
+dist/assets/SessionLogDialog-Cx66HzBl.js          3.77 kB │ gzip:  1.34 kB
+dist/assets/ApprovalCard-DLI6ueCj.js              4.52 kB │ gzip:  1.83 kB
+dist/assets/AddProjectMenu-Cxuc_PDY.js            5.02 kB │ gzip:  1.72 kB
+dist/assets/SessionPreviewPane-5nr6CSst.js        5.16 kB │ gzip:  2.13 kB
+dist/assets/NewProjectDialog-ga9Fb1JJ.js          5.29 kB │ gzip:  2.03 kB
+dist/assets/ChangesPane-Cl6Ob6hH.js               5.54 kB │ gzip:  2.09 kB
+dist/assets/SendQueueStrip-B4gPaa8Y.js            5.61 kB │ gzip:  1.90 kB
+dist/assets/FilePane-CCL1QQw-.js                  6.03 kB │ gzip:  2.12 kB
+dist/assets/SidechatPane-DI2VQvWb.js              6.78 kB │ gzip:  2.69 kB
+dist/assets/TeamPane-BmihSsy_.js                  7.00 kB │ gzip:  2.06 kB
+dist/assets/react-BQ7o4F5D.js                     7.17 kB │ gzip:  2.83 kB
+dist/assets/settings-nav-CWctDag_.js              8.76 kB │ gzip:  3.80 kB
+dist/assets/settings-ui-SwLsaI7v.js               9.86 kB │ gzip:  2.47 kB
+dist/assets/navigation-C8sO2khO.js               10.09 kB │ gzip:  3.89 kB
+dist/assets/transcript-bvwf5ezd.js               10.12 kB │ gzip:  4.38 kB
+dist/assets/ModelMenu-RkJmpiXq.js                10.62 kB │ gzip:  3.48 kB
+dist/assets/OrchestrationPane-DuZsOMJi.js        14.01 kB │ gzip:  5.25 kB
+dist/assets/markdown-DcEKD8PH.js                 15.14 kB │ gzip:  5.32 kB
+dist/assets/dist-8htTKZlS.js                     33.87 kB │ gzip:  9.39 kB
+dist/assets/Stream-DDWYWczx.js                   35.62 kB │ gzip: 11.27 kB
+dist/assets/PaneDock-D3JF_yaX.js                 36.26 kB │ gzip: 11.42 kB
+dist/assets/locale-BTpPq8ud.js                   39.13 kB │ gzip: 13.97 kB
+dist/assets/CommandPalette-AzSacYaA.js           39.45 kB │ gzip: 13.19 kB
+dist/assets/strings-BEOUURs6.js                  74.77 kB │ gzip: 29.37 kB
+dist/assets/command-gate-B9cvGr_v.js            107.89 kB │ gzip: 36.77 kB
+dist/assets/SettingsPanel-dJKHgcZH.js           137.10 kB │ gzip: 36.74 kB
+dist/assets/AppPage-DJnHqukx.js                 139.54 kB │ gzip: 36.55 kB
+dist/assets/index-BR9jhCzX.js                   147.05 kB │ gzip: 49.18 kB
+dist/assets/xterm-BMsy1fDS.js                   330.92 kB │ gzip: 83.01 kB
+dist/assets/App-AY3M-AW1.js                     335.71 kB │ gzip: 99.96 kB
+
+✓ built in 259ms
+PASS P2 构建覆盖当前 renderer {"buildFresh":true,"srcMtime":"2026-12-03T16:30:54.275Z","distMtime":"2026-12-03T16:51:08.575Z","rendererDigest":"73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7"}
+[82819:1204/005115.776212:ERROR:net/disk_cache/simple/simple_backend_impl.cc:81] Failed to create directory: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-parity-p2-profile-Xh7kh9/Shared Dictionary/cache
+[82819:1204/005115.776666:ERROR:net/disk_cache/simple/simple_backend_impl.cc:81] Failed to create directory: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-parity-p2-profile-Xh7kh9/Shared Dictionary/cache
+[82819:1204/005115.776702:ERROR:net/disk_cache/simple/simple_backend_impl.cc:749] Simple Cache Backend: wrong file structure on disk: 1 path: /var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/cairn-parity-p2-profile-Xh7kh9/Shared Dictionary/cache
+[82819:1204/005115.778209:ERROR:net/disk_cache/disk_cache.cc:290] Unable to create cache
+PASS light/1005x732 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS light/1005x732 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/light/1005x732 官方几何偏差只落在已知三处（面板 340 / Composer 悬浮卡 / 侧栏可收起） {"expected":{"schemaVersion":1,"reference":{"shortVersion":"7.37095.0","manifest":"reference-manifest.json","manifestSha256":"1c70058fa001572cca136de46e270d2609a1b285813a4e85c360c922f6f3ad08","pipelineSummary":"pipeline-summary.json","pipelineSummarySha256":"aa1ee846746a87fa7f898afff29b32676781d275727aad42ad534ab8cab7e2b8","p1Geometry":"../claude-parity-p1-2026-11-25/reference-geometry.json","p1GeometrySha256":"2fe4f5e086c9d8eb9c3be62b93b1eaed8dbd404ea89f5b1b140c1cb27e3bcda1"},"viewport":{"width":1005,"height":732},"header":{"x":0,"y":0,"width":1005,"height":52},"sidebar":{"x":0,"y":52,"width":260,"height":680},"context":{"x":765,"y":0,"width":240,"height":732},"composer":{"x":250,"y":570,"right":765,"bottom":732,"width":515},"derivation":{"header":"P1 reference-geometry.json home.headerHeight=52; source hash pinned above.","sidebar":"reference-manifest.json sidebar crop is 260x732.","context":"reference-manifest.json session dynamic-context mask is x=765, width=240, height=732.","composer":"pipeline-summary.json composer crop starts at x=250. right = context.x (765); width = right - x (515); bottom = viewport.height (732). The crop is vertically padded, so only horizontal edges and bottom are authoritative."}},"actual":{"viewport":{"width":1005,"height":732},"lang":"en-US","theme":{"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"},"overflow":{"scrollWidth":1005,"clientWidth":1005},"main":{"box":{"x":0,"y":52,"left":0,"top":52,"right":662,"bottom":732,"width":662,"height":680},"clientWidth":662,"scrollWidth":662,"clientHeight":680,"scrollHeight":680},"header":{"x":0,"y":0,"left":0,"top":0,"right":1005,"bottom":52,"width":1005,"height":52},"sidebar":{"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":732,"width":0,"height":680}},"composer":{"box":{"x":0,"y":522,"left":0,"top":522,"right":662,"bottom":708,"width":662,"height":186},"controls":["add","tools","folder","worktree","permissions","model","environment","environment","auto","usage","send"]},"queue":null,"notice":null,"model":{"trigger":{"x":101,"y":611,"left":101,"top":611,"right":337.328125,"bottom":651,"width":236.328125,"height":40},"effort":"· thinking off"},"popups":[],"context":{"open":"true","section":"context","inert":false,"box":{"x":665,"y":52,"left":665,"top":52,"right":1005,"bottom":732,"width":340,"height":680},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"},"active":{"tag":"BODY","className":"","ariaLabel":null,"text":"demo-ws接 routing 开关并跑全量验证ToolsNew⌘NSearchCapabilitiesTasksAll1Running0Pinned0Archived0Routines0Compa"},"textRuns":[{"text":"接 routing 开关并跑全量验证","box":{"x":112,"y":17.1015625,"left":112,"top":17.1015625,"right":292.4140625,"bottom":34.1015625,"width":180.4140625,"height":17}},{"text":"Tools","box":{"x":939.0234375,"y":17.953125,"left":939.0234375,"top":17.953125,"right":972,"bottom":33.453125,"width":32.9765625,"height":15.5}},{"text":"Today","box":{"x":24,"y":262,"left":24,"top":262,"right":61.546875,"bottom":277.5,"width":37.546875,"height":15.5}},{"text":"1 minutes ago","box":{"x":33,"y":317.390625,"left":33,"top":317.390625,"right":106.578125,"bottom":330.390625,"width":73.578125,"height":13}},{"text":"理一下 routingBandit / routingCascade 的接线方式，直接改代码","box":{"x":209.8203125,"y":-181,"left":209.8203125,"top":-181,"right":648,"bottom":-163,"width":438.1796875,"height":18}},{"text":"1 分钟前","box":{"x":618.90625,"y":-143.3515625,"left":618.90625,"top":-143.3515625,"right":662,"bottom":-130.3515625,"width":43.09375,"height":13}},{"text":"思考与工具","box":{"x":40,"y":-119.546875,"left":40,"top":-119.546875,"right":105,"bottom":-104.046875,"width":65,"height":15.5}},{"text":"2 次工具调用","box":{"x":113,"y":-119.546875,"left":113,"top":-119.546875,"right":189.5859375,"bottom":-104.046875,"width":76.5859375,"height":15.5}},{"text":"1 段思考","box":{"x":197.5859375,"y":-119.546875,"left":197.5859375,"top":-119.546875,"right":245.53125,"bottom":-104.046875,"width":47.9453125,"height":15.5}},{"text":"改动说明","box":{"x":0,"y":-65.5,"left":0,"top":-65.5,"right":71.28125,"bottom":-43.5,"width":71.28125,"height":22}},{"text":"把","box":{"x":0,"y":-28,"left":0,"top":-28,"right":20.4453125,"bottom":-8.5,"width":20.4453125,"height":19.5}},{"text":"runOverrides","box":{"x":25.4453125,"y":-28,"left":25.4453125,"top":-28,"right":133.4453125,"bottom":-8,"width":108,"height":20}},{"text":"的两个开关接进了运行面，结论：","box":{"x":138.4453125,"y":-28,"left":138.4453125,"top":-28,"right":382.890625,"bottom":-8.5,"width":244.4453125,"height":19.5}},{"text":"routingBandit","box":{"x":22.3984375,"y":15.1953125,"left":22.3984375,"top":15.1953125,"right":126.2734375,"bottom":34.6953125,"width":103.875,"height":19.5}},{"text":"按收益自动选档，缺省关","box":{"x":126.2734375,"y":15.1953125,"left":126.2734375,"top":15.1953125,"right":306.71875,"bottom":34.6953125,"width":180.4453125,"height":19.5}},{"text":"routingCascade","box":{"x":22.3984375,"y":48.390625,"left":22.3984375,"top":48.390625,"right":144.6484375,"bottom":67.890625,"width":122.25,"height":19.5}},{"text":"档位降级重试，缺省关","box":{"x":144.6484375,"y":48.390625,"left":144.6484375,"top":48.390625,"right":309.09375,"bottom":67.890625,"width":164.4453125,"height":19.5}},{"text":"运行面用","box":{"x":22.3984375,"y":81.5859375,"left":22.3984375,"top":81.5859375,"right":90.84375,"bottom":101.0859375,"width":68.4453125,"height":19.5}},{"text":"??","box":{"x":95.84375,"y":81.5859375,"left":95.84375,"top":81.5859375,"right":113.84375,"bottom":101.5859375,"width":18,"height":20}},{"text":"取值，不写 settings 存储","box":{"x":118.84375,"y":81.5859375,"left":118.84375,"top":81.5859375,"right":303.390625,"bottom":101.0859375,"width":184.546875,"height":19.5}},{"text":"ts","box":{"x":13,"y":132.4296875,"left":13,"top":132.4296875,"right":27.5234375,"bottom":146.9296875,"width":14.5234375,"height":14.5}},{"text":"复制","box":{"x":619,"y":133.28125,"left":619,"top":133.28125,"right":641,"bottom":146.28125,"width":22,"height":13}},{"text":"export function resolveFlag(overrides, key) {\n  return overrides[key] ?? DEFAULT_FLAGS[key];\n}","box":{"x":13,"y":170.28125,"left":13,"top":170.28125,"right":427,"bottom":238.28125,"width":414,"height":68}},{"text":"开关","box":{"x":17,"y":276.28125,"left":17,"top":276.28125,"right":45,"bottom":293.28125,"width":28,"height":17}},{"text":"缺省","box":{"x":221,"y":276.28125,"left":221,"top":276.28125,"right":249,"bottom":293.28125,"width":28,"height":17}},{"text":"说明","box":{"x":441,"y":276.28125,"left":441,"top":276.28125,"right":469,"bottom":293.28125,"width":28,"height":17}},{"text":"routingBandit","box":{"x":17,"y":311.078125,"left":17,"top":311.078125,"right":105.375,"bottom":328.078125,"width":88.375,"height":17}},{"text":"off","box":{"x":221,"y":311.078125,"left":221,"top":311.078125,"right":239.2109375,"bottom":328.078125,"width":18.2109375,"height":17}},{"text":"按收益选档","box":{"x":441,"y":311.078125,"left":441,"top":311.078125,"right":511,"bottom":328.078125,"width":70,"height":17}},{"text":"routingCascade","box":{"x":17,"y":345.875,"left":17,"top":345.875,"right":121.75,"bottom":362.875,"width":104.75,"height":17}},{"text":"off","box":{"x":221,"y":345.875,"left":221,"top":345.875,"right":239.2109375,"bottom":362.875,"width":18.2109375,"height":17}},{"text":"降级重试","box":{"x":441,"y":345.875,"left":441,"top":345.875,"right":497,"bottom":362.875,"width":56,"height":17}},{"text":"详见","box":{"x":0,"y":392.171875,"left":0,"top":392.171875,"right":36.4453125,"bottom":411.671875,"width":36.4453125,"height":19.5}},{"text":"设计文档","box":{"x":36.4453125,"y":392.171875,"left":36.4453125,"top":392.171875,"right":100.4453125,"bottom":411.671875,"width":64,"height":19.5}},{"text":"。","box":{"x":100.4453125,"y":392.171875,"left":100.4453125,"top":392.171875,"right":116.4453125,"bottom":411.671875,"width":16,"height":19.5}},{"text":"1 分钟前","box":{"x":618.90625,"y":424.015625,"left":618.90625,"top":424.015625,"right":662,"bottom":437.015625,"width":43.09375,"height":13}},{"text":"run_shell 调用失败","box":{"x":48,"y":447.8671875,"left":48,"top":447.8671875,"right":159.15625,"bottom":463.3671875,"width":111.15625,"height":15.5}},{"text":"1.0s","box":{"x":630.96875,"y":449.3671875,"left":630.96875,"top":449.3671875,"right":654,"bottom":462.3671875,"width":23.03125,"height":13}},{"text":"Tab","box":{"x":607.5390625,"y":545.5,"left":607.5390625,"top":545.5,"right":625,"bottom":557.5,"width":17.4609375,"height":12}},{"text":"deepseek-chat","box":{"x":116,"y":622.1015625,"left":116,"top":622.1015625,"right":217.75,"bottom":639.1015625,"width":101.75,"height":17}},{"text":"· thinking off","box":{"x":223.75,"y":622.1015625,"left":223.75,"top":622.1015625,"right":306.328125,"bottom":639.1015625,"width":82.578125,"height":17}},{"text":"demo-ws","box":{"x":377.328125,"y":622.953125,"left":377.328125,"top":622.953125,"right":435.53125,"bottom":638.453125,"width":58.203125,"height":15.5}},{"text":"Enable auto mode","box":{"x":503.5703125,"y":622.953125,"left":503.5703125,"top":622.953125,"right":614,"bottom":638.453125,"width":110.4296875,"height":15.5}},{"text":"Context","box":{"x":673,"y":63.953125,"left":673,"top":63.953125,"right":722.5234375,"bottom":79.453125,"width":49.5234375,"height":15.5}},{"text":"Environment","box":{"x":682.75,"y":104,"left":682.75,"top":104,"right":759.5703125,"bottom":119.5,"width":76.8203125,"height":15.5}},{"text":"Context","box":{"x":810.5,"y":104,"left":810.5,"top":104,"right":858.4921875,"bottom":119.5,"width":47.9921875,"height":15.5}},{"text":"Connectors","box":{"x":912.6640625,"y":104,"left":912.6640625,"top":104,"right":984,"bottom":119.5,"width":71.3359375,"height":15.5}},{"text":"Changes","box":{"x":673,"y":147.09375,"left":673,"top":147.09375,"right":728.25,"bottom":162.59375,"width":55.25,"height":15.5}},{"text":"Files","box":{"x":736.25,"y":147.09375,"left":736.25,"top":147.09375,"right":765.1015625,"bottom":162.59375,"width":28.8515625,"height":15.5}},{"text":"Timeline","box":{"x":773.1015625,"y":147.09375,"left":773.1015625,"top":147.09375,"right":826.046875,"bottom":162.59375,"width":52.9453125,"height":15.5}},{"text":"Plan","box":{"x":834.046875,"y":147.09375,"left":834.046875,"top":147.09375,"right":860.8671875,"bottom":162.59375,"width":26.8203125,"height":15.5}},{"text":"Usage","box":{"x":868.8671875,"y":147.09375,"left":868.8671875,"top":147.09375,"right":908.5625,"bottom":162.59375,"width":39.6953125,"height":15.5}},{"text":"Terminal","box":{"x":916.5625,"y":147.09375,"left":916.5625,"top":147.09375,"right":970.15625,"bottom":162.59375,"width":53.59375,"height":15.5}},{"text":"Browser","box":{"x":978.15625,"y":147.09375,"left":978.15625,"top":147.09375,"right":1029.5546875,"bottom":162.59375,"width":51.3984375,"height":15.5}},{"text":"Edited agent-runner.ts","box":{"x":742,"y":233.1875,"left":742,"top":233.1875,"right":881.2578125,"bottom":248.6875,"width":139.2578125,"height":15.5}},{"text":"+","box":{"x":742,"y":254.6875,"left":742,"top":254.6875,"right":748,"bottom":267.6875,"width":6,"height":13}},{"text":"2","box":{"x":748,"y":254.6875,"left":748,"top":254.6875,"right":754,"bottom":267.6875,"width":6,"height":13}},{"text":"−","box":{"x":760,"y":254.6875,"left":760,"top":254.6875,"right":766,"bottom":267.6875,"width":6,"height":13}},{"text":"1","box":{"x":766,"y":254.6875,"left":766,"top":254.6875,"right":772,"bottom":267.6875,"width":6,"height":13}},{"text":"Turn 1","box":{"x":694,"y":318.484375,"left":694,"top":318.484375,"right":731.609375,"bottom":333.984375,"width":37.609375,"height":15.5}},{"text":"1 files","box":{"x":744.609375,"y":319.6875,"left":744.609375,"top":319.6875,"right":774.2421875,"bottom":332.6875,"width":29.6328125,"height":13}},{"text":"Not verified","box":{"x":796.2421875,"y":319.6875,"left":796.2421875,"top":319.6875,"right":857.8046875,"bottom":332.6875,"width":61.5625,"height":13}},{"text":"Select a file on the left to see what changed.","box":{"x":698.6328125,"y":383.8828125,"left":698.6328125,"top":383.8828125,"right":971.3671875,"bottom":399.3828125,"width":272.734375,"height":15.5}}]},"mismatches":[{"id":"sidebar","expected":{"x":0,"y":52,"width":260,"height":680},"actual":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":732,"width":0,"height":680}},{"id":"context","expected":{"x":765,"y":0,"width":240,"height":732},"actual":{"x":665,"y":52,"left":665,"top":52,"right":1005,"bottom":732,"width":340,"height":680}},{"id":"composer","expected":{"x":250,"y":570,"right":765,"bottom":732,"width":515},"actual":{"x":0,"y":522,"left":0,"top":522,"right":662,"bottom":708,"width":662,"height":186}}],"unknownMismatches":[]}
+PASS session-default-en-US-light-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS session-default-en-US-light-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":138198,"sha256":"3c686df0c557feeeb0f7a42474e4aa1e83be4e1f1e584a28be342c0d8f53535e"}
+PASS add-menu-en-US-light-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS add-menu-en-US-light-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":152609,"sha256":"f1d7bbea83f0e2c154545ac15b28f54718c09a91795c1d2b9773ab4a1b906714"}
+PASS model-root-en-US-light-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS model-root-en-US-light-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":149161,"sha256":"58f68e6cfdbb7cedacf48858a3d54a55f9db7d4acc521dd715320617e37773f4"}
+PASS permissions-menu-en-US-light-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS permissions-menu-en-US-light-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":175183,"sha256":"38007e5d7a4f3ab34b04addda323e4e184c63109038c756d06cc7ca6f5147527"}
+PASS en-US/light/1005x732 官方可比状态采集完成 {"comparable":["session-light"],"captures":["session-default","add-menu","model-root","permissions-menu"]}
+PASS dark/1005x732 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS dark/1005x732 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/dark/1005x732 官方几何偏差只落在已知三处（面板 340 / Composer 悬浮卡 / 侧栏可收起） {"expected":{"schemaVersion":1,"reference":{"shortVersion":"7.37095.0","manifest":"reference-manifest.json","manifestSha256":"1c70058fa001572cca136de46e270d2609a1b285813a4e85c360c922f6f3ad08","pipelineSummary":"pipeline-summary.json","pipelineSummarySha256":"aa1ee846746a87fa7f898afff29b32676781d275727aad42ad534ab8cab7e2b8","p1Geometry":"../claude-parity-p1-2026-11-25/reference-geometry.json","p1GeometrySha256":"2fe4f5e086c9d8eb9c3be62b93b1eaed8dbd404ea89f5b1b140c1cb27e3bcda1"},"viewport":{"width":1005,"height":732},"header":{"x":0,"y":0,"width":1005,"height":52},"sidebar":{"x":0,"y":52,"width":260,"height":680},"context":{"x":765,"y":0,"width":240,"height":732},"composer":{"x":250,"y":570,"right":765,"bottom":732,"width":515},"derivation":{"header":"P1 reference-geometry.json home.headerHeight=52; source hash pinned above.","sidebar":"reference-manifest.json sidebar crop is 260x732.","context":"reference-manifest.json session dynamic-context mask is x=765, width=240, height=732.","composer":"pipeline-summary.json composer crop starts at x=250. right = context.x (765); width = right - x (515); bottom = viewport.height (732). The crop is vertically padded, so only horizontal edges and bottom are authoritative."}},"actual":{"viewport":{"width":1005,"height":732},"lang":"en-US","theme":{"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"},"overflow":{"scrollWidth":1005,"clientWidth":1005},"main":{"box":{"x":0,"y":52,"left":0,"top":52,"right":544.7109375,"bottom":732,"width":544.7109375,"height":680},"clientWidth":545,"scrollWidth":545,"clientHeight":680,"scrollHeight":680},"header":{"x":0,"y":0,"left":0,"top":0,"right":1005,"bottom":52,"width":1005,"height":52},"sidebar":{"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":732,"width":0,"height":680}},"composer":{"box":{"x":0,"y":516,"left":0,"top":516,"right":544.7109375,"bottom":708,"width":544.7109375,"height":192},"controls":["add","tools","folder","worktree","permissions","model","environment","environment","auto","usage","send"]},"queue":null,"notice":null,"model":{"trigger":{"x":101,"y":605,"left":101,"top":605,"right":336.0625,"bottom":645,"width":235.0625,"height":40},"effort":"· thinking off"},"popups":[],"context":{"open":"true","section":"context","inert":false,"box":{"x":547.7109375,"y":52,"left":547.7109375,"top":52,"right":1005,"bottom":732,"width":457.2890625,"height":680},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"},"active":{"tag":"DIV","className":"session active","ariaLabel":null,"text":"接 routing 开关并跑全量验证1 minutes ago"},"textRuns":[{"text":"接 routing 开关并跑全量验证","box":{"x":112,"y":17.1015625,"left":112,"top":17.1015625,"right":292.4140625,"bottom":34.1015625,"width":180.4140625,"height":17}},{"text":"Tools","box":{"x":939.0234375,"y":17.953125,"left":939.0234375,"top":17.953125,"right":972,"bottom":33.453125,"width":32.9765625,"height":15.5}},{"text":"Today","box":{"x":24,"y":262,"left":24,"top":262,"right":61.3046875,"bottom":277.5,"width":37.3046875,"height":15.5}},{"text":"1 minutes ago","box":{"x":33,"y":317.390625,"left":33,"top":317.390625,"right":106.578125,"bottom":330.390625,"width":73.578125,"height":13}},{"text":"理一下 routingBandit / routingCascade 的接线方式，直接改代码","box":{"x":92.53125,"y":-187,"left":92.53125,"top":-187,"right":530.7109375,"bottom":-169,"width":438.1796875,"height":18}},{"text":"1 分钟前","box":{"x":501.6171875,"y":-149.3515625,"left":501.6171875,"top":-149.3515625,"right":544.7109375,"bottom":-136.3515625,"width":43.09375,"height":13}},{"text":"思考与工具","box":{"x":40,"y":-125.546875,"left":40,"top":-125.546875,"right":105,"bottom":-110.046875,"width":65,"height":15.5}},{"text":"2 次工具调用","box":{"x":113,"y":-125.546875,"left":113,"top":-125.546875,"right":189.5859375,"bottom":-110.046875,"width":76.5859375,"height":15.5}},{"text":"1 段思考","box":{"x":197.5859375,"y":-125.546875,"left":197.5859375,"top":-125.546875,"right":245.53125,"bottom":-110.046875,"width":47.9453125,"height":15.5}},{"text":"改动说明","box":{"x":0,"y":-71.5,"left":0,"top":-71.5,"right":71.28125,"bottom":-49.5,"width":71.28125,"height":22}},{"text":"把","box":{"x":0,"y":-34,"left":0,"top":-34,"right":20.4453125,"bottom":-14.5,"width":20.4453125,"height":19.5}},{"text":"runOverrides","box":{"x":25.4453125,"y":-34,"left":25.4453125,"top":-34,"right":133.4453125,"bottom":-14,"width":108,"height":20}},{"text":"的两个开关接进了运行面，结论：","box":{"x":138.4453125,"y":-34,"left":138.4453125,"top":-34,"right":382.890625,"bottom":-14.5,"width":244.4453125,"height":19.5}},{"text":"routingBandit","box":{"x":22.3984375,"y":9.1953125,"left":22.3984375,"top":9.1953125,"right":125.53125,"bottom":28.6953125,"width":103.1328125,"height":19.5}},{"text":"按收益自动选档，缺省关","box":{"x":125.53125,"y":9.1953125,"left":125.53125,"top":9.1953125,"right":305.9765625,"bottom":28.6953125,"width":180.4453125,"height":19.5}},{"text":"routingCascade","box":{"x":22.3984375,"y":42.390625,"left":22.3984375,"top":42.390625,"right":143.9375,"bottom":61.890625,"width":121.5390625,"height":19.5}},{"text":"档位降级重试，缺省关","box":{"x":143.9375,"y":42.390625,"left":143.9375,"top":42.390625,"right":308.3828125,"bottom":61.890625,"width":164.4453125,"height":19.5}},{"text":"运行面用","box":{"x":22.3984375,"y":75.5859375,"left":22.3984375,"top":75.5859375,"right":90.84375,"bottom":95.0859375,"width":68.4453125,"height":19.5}},{"text":"??","box":{"x":95.84375,"y":75.5859375,"left":95.84375,"top":75.5859375,"right":113.84375,"bottom":95.5859375,"width":18,"height":20}},{"text":"取值，不写 settings 存储","box":{"x":118.84375,"y":75.5859375,"left":118.84375,"top":75.5859375,"right":303.390625,"bottom":95.0859375,"width":184.546875,"height":19.5}},{"text":"ts","box":{"x":13,"y":126.4296875,"left":13,"top":126.4296875,"right":27.5234375,"bottom":140.9296875,"width":14.5234375,"height":14.5}},{"text":"复制","box":{"x":501.7109375,"y":127.28125,"left":501.7109375,"top":127.28125,"right":523.7109375,"bottom":140.28125,"width":22,"height":13}},{"text":"export function resolveFlag(overrides, key) {\n  return overrides[key] ?? DEFAULT_FLAGS[key];\n}","box":{"x":13,"y":164.28125,"left":13,"top":164.28125,"right":427,"bottom":232.28125,"width":414,"height":68}},{"text":"开关","box":{"x":17,"y":270.28125,"left":17,"top":270.28125,"right":45,"bottom":287.28125,"width":28,"height":17}},{"text":"缺省","box":{"x":181.8984375,"y":270.28125,"left":181.8984375,"top":270.28125,"right":209.8984375,"bottom":287.28125,"width":28,"height":17}},{"text":"说明","box":{"x":362.796875,"y":270.28125,"left":362.796875,"top":270.28125,"right":390.796875,"bottom":287.28125,"width":28,"height":17}},{"text":"routingBandit","box":{"x":17,"y":305.078125,"left":17,"top":305.078125,"right":105.375,"bottom":322.078125,"width":88.375,"height":17}},{"text":"off","box":{"x":181.8984375,"y":305.078125,"left":181.8984375,"top":305.078125,"right":200.109375,"bottom":322.078125,"width":18.2109375,"height":17}},{"text":"按收益选档","box":{"x":362.796875,"y":305.078125,"left":362.796875,"top":305.078125,"right":432.796875,"bottom":322.078125,"width":70,"height":17}},{"text":"routingCascade","box":{"x":17,"y":339.875,"left":17,"top":339.875,"right":121.75,"bottom":356.875,"width":104.75,"height":17}},{"text":"off","box":{"x":181.8984375,"y":339.875,"left":181.8984375,"top":339.875,"right":200.109375,"bottom":356.875,"width":18.2109375,"height":17}},{"text":"降级重试","box":{"x":362.796875,"y":339.875,"left":362.796875,"top":339.875,"right":418.796875,"bottom":356.875,"width":56,"height":17}},{"text":"详见","box":{"x":0,"y":386.171875,"left":0,"top":386.171875,"right":36.4453125,"bottom":405.671875,"width":36.4453125,"height":19.5}},{"text":"设计文档","box":{"x":36.4453125,"y":386.171875,"left":36.4453125,"top":386.171875,"right":100.4453125,"bottom":405.671875,"width":64,"height":19.5}},{"text":"。","box":{"x":100.4453125,"y":386.171875,"left":100.4453125,"top":386.171875,"right":116.4453125,"bottom":405.671875,"width":16,"height":19.5}},{"text":"1 分钟前","box":{"x":501.6171875,"y":418.015625,"left":501.6171875,"top":418.015625,"right":544.7109375,"bottom":431.015625,"width":43.09375,"height":13}},{"text":"run_shell 调用失败","box":{"x":48,"y":441.8671875,"left":48,"top":441.8671875,"right":158.8046875,"bottom":457.3671875,"width":110.8046875,"height":15.5}},{"text":"1.0s","box":{"x":513.6796875,"y":443.3671875,"left":513.6796875,"top":443.3671875,"right":536.7109375,"bottom":456.3671875,"width":23.03125,"height":13}},{"text":"Tab","box":{"x":490.25,"y":539.5,"left":490.25,"top":539.5,"right":507.7109375,"bottom":551.5,"width":17.4609375,"height":12}},{"text":"deepseek-chat","box":{"x":116,"y":616.1015625,"left":116,"top":616.1015625,"right":217.2734375,"bottom":633.1015625,"width":101.2734375,"height":17}},{"text":"· thinking off","box":{"x":223.2734375,"y":616.1015625,"left":223.2734375,"top":616.1015625,"right":305.0625,"bottom":633.1015625,"width":81.7890625,"height":17}},{"text":"demo-ws","box":{"x":376.0625,"y":616.953125,"left":376.0625,"top":616.953125,"right":434.265625,"bottom":632.453125,"width":58.203125,"height":15.5}},{"text":"Enable auto mode","box":{"x":308.28125,"y":662.953125,"left":308.28125,"top":662.953125,"right":418.7109375,"bottom":678.453125,"width":110.4296875,"height":15.5}},{"text":"Context","box":{"x":555.7109375,"y":63.953125,"left":555.7109375,"top":63.953125,"right":605.234375,"bottom":79.453125,"width":49.5234375,"height":15.5}},{"text":"Environment","box":{"x":585.015625,"y":104,"left":585.015625,"top":104,"right":661.8359375,"bottom":119.5,"width":76.8203125,"height":15.5}},{"text":"Context","box":{"x":751.859375,"y":104,"left":751.859375,"top":104,"right":799.8515625,"bottom":119.5,"width":47.9921875,"height":15.5}},{"text":"Connectors","box":{"x":893.1171875,"y":104,"left":893.1171875,"top":104,"right":964.453125,"bottom":119.5,"width":71.3359375,"height":15.5}},{"text":"Changes","box":{"x":555.7109375,"y":147.09375,"left":555.7109375,"top":147.09375,"right":610.9609375,"bottom":162.59375,"width":55.25,"height":15.5}},{"text":"Files","box":{"x":618.9609375,"y":147.09375,"left":618.9609375,"top":147.09375,"right":647.8125,"bottom":162.59375,"width":28.8515625,"height":15.5}},{"text":"Timeline","box":{"x":655.8125,"y":147.09375,"left":655.8125,"top":147.09375,"right":708.7578125,"bottom":162.59375,"width":52.9453125,"height":15.5}},{"text":"Plan","box":{"x":716.7578125,"y":147.09375,"left":716.7578125,"top":147.09375,"right":743.578125,"bottom":162.59375,"width":26.8203125,"height":15.5}},{"text":"Usage","box":{"x":751.578125,"y":147.09375,"left":751.578125,"top":147.09375,"right":791.2734375,"bottom":162.59375,"width":39.6953125,"height":15.5}},{"text":"Terminal","box":{"x":799.2734375,"y":147.09375,"left":799.2734375,"top":147.09375,"right":852.8671875,"bottom":162.59375,"width":53.59375,"height":15.5}},{"text":"Browser","box":{"x":860.8671875,"y":147.09375,"left":860.8671875,"top":147.09375,"right":912.265625,"bottom":162.59375,"width":51.3984375,"height":15.5}},{"text":"Edited agent-runner.ts","box":{"x":624.7109375,"y":233.1875,"left":624.7109375,"top":233.1875,"right":763.1015625,"bottom":248.6875,"width":138.390625,"height":15.5}},{"text":"+","box":{"x":624.7109375,"y":254.6875,"left":624.7109375,"top":254.6875,"right":630.7109375,"bottom":267.6875,"width":6,"height":13}},{"text":"2","box":{"x":630.7109375,"y":254.6875,"left":630.7109375,"top":254.6875,"right":636.7109375,"bottom":267.6875,"width":6,"height":13}},{"text":"−","box":{"x":642.7109375,"y":254.6875,"left":642.7109375,"top":254.6875,"right":648.7109375,"bottom":267.6875,"width":6,"height":13}},{"text":"1","box":{"x":648.7109375,"y":254.6875,"left":648.7109375,"top":254.6875,"right":654.7109375,"bottom":267.6875,"width":6,"height":13}},{"text":"Turn 1","box":{"x":576.7109375,"y":318.484375,"left":576.7109375,"top":318.484375,"right":614.1640625,"bottom":333.984375,"width":37.453125,"height":15.5}},{"text":"1 files","box":{"x":627.1640625,"y":319.6875,"left":627.1640625,"top":319.6875,"right":656.6171875,"bottom":332.6875,"width":29.453125,"height":13}},{"text":"Not verified","box":{"x":678.6171875,"y":319.6875,"left":678.6171875,"top":319.6875,"right":739.859375,"bottom":332.6875,"width":61.2421875,"height":13}},{"text":"Select a file on the left to see what changed.","box":{"x":639.984375,"y":383.8828125,"left":639.984375,"top":383.8828125,"right":912.71875,"bottom":399.3828125,"width":272.734375,"height":15.5}}]},"mismatches":[{"id":"sidebar","expected":{"x":0,"y":52,"width":260,"height":680},"actual":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":732,"width":0,"height":680}},{"id":"context","expected":{"x":765,"y":0,"width":240,"height":732},"actual":{"x":547.7109375,"y":52,"left":547.7109375,"top":52,"right":1005,"bottom":732,"width":457.2890625,"height":680}},{"id":"composer","expected":{"x":250,"y":570,"right":765,"bottom":732,"width":515},"actual":{"x":0,"y":516,"left":0,"top":516,"right":544.7109375,"bottom":708,"width":544.7109375,"height":192}}],"unknownMismatches":[]}
+PASS session-default-en-US-dark-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS session-default-en-US-dark-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":142891,"sha256":"2b3ce3726843df19ec014395f832f3cb7611493595e0ff36d09476f03f1e1e68"}
+PASS add-menu-en-US-dark-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS add-menu-en-US-dark-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":159612,"sha256":"8a5b8fe32dc4ed60c5e0a6a6dd393eb1d91fcb9520b1f00b7610a6c87b54a78c"}
+PASS model-root-en-US-dark-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS model-root-en-US-dark-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":155318,"sha256":"031d8d1a991b60aeb37100e19410cc95a0bb9c2b4fc93b5b66e8c2368dd09edf"}
+PASS permissions-menu-en-US-dark-1005x732 捕获前 Electron 视口 {"nativeSize":{"width":2010,"height":1464},"windowSize":[1005,732],"scale":2}
+PASS permissions-menu-en-US-dark-1005x732 PNG 尺寸与摘要 {"width":1005,"height":732,"bytes":184261,"sha256":"830aa2c9c3ea027be44de8f182efa15320ea1b907599d8e32bd7b679dc96d69f"}
+PASS en-US/dark/1005x732 官方可比状态采集完成 {"comparable":["session-dark"],"captures":["session-default","add-menu","model-root","permissions-menu"]}
+PASS light/1440x900 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/light/1440x900 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS zh-CN/light/1440x900 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":979.9921875,"bottom":900,"width":719.9921875,"height":848},"clientWidth":720,"scrollWidth":720,"clientHeight":848,"scrollHeight":848}
+PASS zh-CN/light/1440x900 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":279.9921875,"y":730,"left":279.9921875,"top":730,"right":959.9921875,"bottom":876,"width":680,"height":146},"main":{"x":260,"y":52,"left":260,"top":52,"right":979.9921875,"bottom":900,"width":719.9921875,"height":848},"dockExpectedW":680,"dockCenter":0.00390625}
+PASS session-default-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS session-default-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":194952,"sha256":"c0bf5f42a4df0a595d6bdca2bbbccee4ede55efce5504a8441536a3149c9e9ee"}
+PASS zh-CN/light/1440x900 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS add-menu-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":204784,"sha256":"e3da2c3546bf64c43f54887229d37cfe0d507472168066fae28ea40dc16dbd30"}
+PASS zh-CN/light/1440x900 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS environment-menu-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":216888,"sha256":"1024624cdf1fce4facaabdeac837e1af058d2d1e3ed0c21ec227b4bdf7a8191a"}
+PASS zh-CN/light/1440x900 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":298.9921875,"y":832.90625,"left":298.9921875,"top":832.90625,"right":940.9921875,"bottom":865,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS folder-notice-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":207519,"sha256":"72f90557396487a702c5310f50235b82ea33d2ef5540214a89f5adf536cc16bb"}
+PASS zh-CN/light/1440x900 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS worktree-created-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":218188,"sha256":"84cc8105e6be99945dfc4c675da80b48bb297405da712cb0a06c7748f02c6ce5"}
+PASS zh-CN/light/1440x900 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":380.9921875,"y":603.90625,"left":380.9921875,"top":603.90625,"right":700.9921875,"bottom":772.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-root-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":223395,"sha256":"e3f663d89e6dcf281000040c25056df4a8b0a535b6fd8e8ebb98c4761c96f53c"}
+PASS zh-CN/light/1440x900 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-list-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":228061,"sha256":"62534cc3d65fe81118e0d76316d4995fd1506947ade07d8792f2d2e1d802d9b6"}
+PASS zh-CN/light/1440x900 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-effort-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":223789,"sha256":"dcca63b036c90d6b6469b2235515d19baf47a042604e69dc74611f5130366618"}
+PASS zh-CN/light/1440x900 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/light/1440x900 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS permissions-menu-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":234548,"sha256":"71b7310e6dc56e5d26d132a4396cd38124166e92eab7b7afbd905571190fb6b0"}
+PASS zh-CN/light/1440x900 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS usage-meter-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":221087,"sha256":"ff0afb2e18d1ca2b64a31a79f14426e25acbd59253684cf39578fa3e950acb79"}
+PASS send-stop-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS send-stop-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":194774,"sha256":"d24f71bf000d07a57c74d90f261ed950bdf0bcfb808c4861d1996354a21bb115"}
+PASS zh-CN/light/1440x900 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":280.9921875,"y":522.6015625,"left":280.9921875,"top":522.6015625,"right":958.9921875,"bottom":655.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-nested-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":202164,"sha256":"12ba5ff636edcbbcdf4fc5e2ce3a226e5ab70eca1c6cddae560eb1b0b7e8dc52"}
+PASS zh-CN/light/1440x900 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/light/1440x900 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/light/1440x900 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/light/1440x900 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-resume-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":186257,"sha256":"671f03d05b5cd47e2b53749d283e780581f05c0e0cad1c9f33ed5b0b89804538"}
+PASS zh-CN/light/1440x900 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/light/1440x900 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":900,"width":260,"height":848}}
+PASS zh-CN/light/1440x900 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":982.9921875,"y":52,"left":982.9921875,"top":52,"right":1440,"bottom":900,"width":457.0078125,"height":848},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-environment-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":167049,"sha256":"d90353abd66fed0f4600caf04808627c967461c34fe630d93ccabe94f0147c40"}
+PASS context-changes-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-changes-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":189000,"sha256":"cb9b8cc74ccd3cff4e6ed4b5c47f814bb5efb5c3674426cc871152bdfea5299b"}
+PASS context-files-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-files-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":188117,"sha256":"93f7d0fa905ac8aa2ec6e059b9f3d39c113ded3932af437a9d8d13289c3b3660"}
+PASS context-timeline-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-timeline-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":214559,"sha256":"4d81f08578ca9725284519e32a603dd1c3413814c3cecabe10142789d8ae4a3c"}
+PASS context-plan-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-plan-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":167652,"sha256":"350777d98ddda727b839e46e8106f27e4fdcb5508c96fcf81685e02d1790c9d7"}
+PASS context-usage-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-usage-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":194359,"sha256":"4b0c26a2e0dcdf6af960afeba87441e158294416b21442f7a27dadd7b4f68397"}
+PASS context-terminal-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-terminal-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":174012,"sha256":"0e325e7a4edde8edf50d9831893dce80a32d7768f9ac19b71a214e60872ae70c"}
+PASS context-browser-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-browser-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":197777,"sha256":"fbc1f0c71e82ef527c89b4700378dd9584fbf8b0a8c8c85cd39def1252e6ec0e"}
+PASS zh-CN/light/1440x900 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-connectors-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":176145,"sha256":"941a943d11c4b7fbc8de500e6215b65fcb2c07176b30781308b3e8a9cd60fa1f"}
+PASS zh-CN/light/1440x900 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/light/1440x900 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS approval-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":168421,"sha256":"2b731f2035cd7536cdb44c9784fa9dcf00992e02e1e44b673e784787a9132fb2"}
+PASS zh-CN/light/1440x900 Approval 真实指针提交一次 {"askId":"p2-zh-CN-light-1440","approved":true}
+PASS post-send-suggestions-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS post-send-suggestions-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":110656,"sha256":"043cb47260c60c206ba1360af981b98e2e10bad74d1e5b1c194f4dd537c99057"}
+PASS zh-CN/light/1440x900 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-hidden-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":85532,"sha256":"3b930cdcf78c6a750f4693b0fbd3e69610435bafc8eaf6fab653d008572c3a6f"}
+PASS sidebar-shown-zh-CN-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-shown-zh-CN-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":110231,"sha256":"ceec906a2d2845372fe32a15910d0ad7a505f3df989647d5c938a07f5573984c"}
+PASS zh-CN/light/1440x900 renderer 控制台零错误 []
+PASS light/1100x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/light/1100x700 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS zh-CN/light/1100x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"clientWidth":840,"scrollWidth":840,"clientHeight":648,"scrollHeight":648}
+PASS zh-CN/light/1100x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":340,"y":530,"left":340,"top":530,"right":1020,"bottom":676,"width":680,"height":146},"main":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS session-default-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":126804,"sha256":"02cce33bd305375c02b52d3cd8b2c88d132a89d5700dc1c0b67018eaf1e124fd"}
+PASS zh-CN/light/1100x700 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS add-menu-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":136406,"sha256":"98999477b96b2318127f7350b80e52a837b39b8f5dfe301b5ffbc551b9befc81"}
+PASS zh-CN/light/1100x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS environment-menu-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":148035,"sha256":"ffabeaa3d41cfefe14d741027f1a2627282baef944a21beefb52d3d455602ea4"}
+PASS zh-CN/light/1100x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":359,"y":632.90625,"left":359,"top":632.90625,"right":1001,"bottom":665,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS folder-notice-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":139147,"sha256":"ce41f00cf6331c418114432cd4afb7ce7b5d90ce6ae2ff295f94163fa9de2a23"}
+PASS zh-CN/light/1100x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS worktree-created-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":149076,"sha256":"5ca8fac9e9ab32970bc1e797b182c06f4d2a3b207d0e84eb8d0ad2991b412de9"}
+PASS zh-CN/light/1100x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":441,"y":403.90625,"left":441,"top":403.90625,"right":761,"bottom":572.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-root-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":153948,"sha256":"fb09ddb4a0093efe5c6f5d42bd9d45ba1bedcca4a216277472cceee52457e72f"}
+PASS zh-CN/light/1100x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-list-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":158279,"sha256":"0106324103fb942324b7132cc2e9fde2893e9045a421983e3bed4a8632ebe7e5"}
+PASS zh-CN/light/1100x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-effort-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":154681,"sha256":"d3f28df00dee270212683c261c18c35f2d9bd171ef100dae3061b909cbe2a0d2"}
+PASS zh-CN/light/1100x700 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/light/1100x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS permissions-menu-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":165313,"sha256":"a3b14d0151ad1ddd5177066bfbe34445053f31ffa79a4b7b3761f113e064c543"}
+PASS zh-CN/light/1100x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS usage-meter-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":152557,"sha256":"690695d1573ead23ebcb8accf76a9c91295726df857c42f161c502594c983ec9"}
+PASS send-stop-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS send-stop-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":130592,"sha256":"4e6ad39c7bf547bf8d0cd2d322d60e8b19764d2a8b2506e9cc7601a31ace8248"}
+PASS zh-CN/light/1100x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":341,"y":322.6015625,"left":341,"top":322.6015625,"right":1019,"bottom":455.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-nested-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":126609,"sha256":"8b591bbff6d5ea9f494a5c88540a7884e429e5a943f828e563cd59633241bc38"}
+PASS zh-CN/light/1100x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/light/1100x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/light/1100x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/light/1100x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-resume-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":109872,"sha256":"0a26c8231e15491fe37ad128774986776c6ae74320d12087708ec64dc763407c"}
+PASS zh-CN/light/1100x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/light/1100x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":700,"width":260,"height":648}}
+PASS zh-CN/light/1100x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":680,"y":52,"left":680,"top":52,"right":1100,"bottom":700,"width":420,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-environment-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":124238,"sha256":"87c974fcc6943f3afa3d947276ba136a4ed34e98b1df32327b041824cf34ddb0"}
+PASS context-changes-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-changes-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":144606,"sha256":"84735e20590350f69eccd6e34ff5d71d6c46b2fbebb6b93792df2ff162b8855c"}
+PASS context-files-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-files-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":143479,"sha256":"848d79b843afa35b2e3449a702e72a3d63839969a652aa2e8ab778d686a234d9"}
+PASS context-timeline-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-timeline-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":169793,"sha256":"078f7bc18072a5ff35a9448f10c52bf05bc30e1bc2dbe29fdca2c8ecce8ddbf7"}
+PASS context-plan-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-plan-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":124195,"sha256":"97776a1e6531c28ca2211b94fdba77e574042fc358f8fb0a3de495ec38f725b9"}
+PASS context-usage-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-usage-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":150591,"sha256":"5be58b5c99cae70d18824fcc25be7dc33b49023a9af5bdb5b5dafd32ffa188b0"}
+PASS context-terminal-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-terminal-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":130204,"sha256":"bc9421e31f6d7e90454f4a4e4f9f6d41f0f83dfff8e2213fb9dddcd157212704"}
+PASS context-browser-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-browser-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":152829,"sha256":"ee92c39fcffdffb8c0707ad3cc5d20aa45deb12ca6c43fa699ac7ff4e8f9a893"}
+PASS zh-CN/light/1100x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-connectors-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":132771,"sha256":"a74521a41db55f2cb3ae8bf83b12f052413805bd3a855ed2be91500d0782d8a8"}
+PASS zh-CN/light/1100x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/light/1100x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS approval-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":113265,"sha256":"20d35b650976a965d95e71a26d685853fe55687f63556d1870eae581eb0d4b00"}
+PASS zh-CN/light/1100x700 Approval 真实指针提交一次 {"askId":"p2-zh-CN-light-1100","approved":true}
+PASS post-send-suggestions-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS post-send-suggestions-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":105274,"sha256":"4ada8f6cb82228462622fcd401f95ab7e0b129b59e3a0e4cf0d2d9a275dd88ed"}
+PASS zh-CN/light/1100x700 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-hidden-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":80440,"sha256":"50dac696252f3f5aabb0f6eb33bdd39b928d972eb3bebf2a6160491a5d68287a"}
+PASS sidebar-shown-zh-CN-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-shown-zh-CN-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":104024,"sha256":"9c590440e2f9503ca4237cb9c1de7543fa4e5a89be1aee56fa46224fba6a4fac"}
+PASS zh-CN/light/1100x700 renderer 控制台零错误 []
+PASS light/880x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/light/880x700 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS zh-CN/light/880x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"clientWidth":620,"scrollWidth":620,"clientHeight":648,"scrollHeight":648}
+PASS zh-CN/light/880x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":260,"y":490,"left":260,"top":490,"right":880,"bottom":676,"width":620,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"dockExpectedW":620,"dockCenter":0}
+PASS session-default-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS session-default-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":111902,"sha256":"b216236c600039331792a1899e53020baf09f9546c0d0b087470e9293e2269f4"}
+PASS zh-CN/light/880x700 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS add-menu-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":120707,"sha256":"b5e3d4f19c268c9ab431dadb57f0dde2bc11af67f2cc42edf1a3213e5ff0d0db"}
+PASS zh-CN/light/880x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS environment-menu-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":131974,"sha256":"01a6cd24f88631751e9dbc3b889a549491fb840571d95fb08d8c5fe7aea88eef"}
+PASS zh-CN/light/880x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":279,"y":632.90625,"left":279,"top":632.90625,"right":861,"bottom":665,"width":582,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS folder-notice-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":123347,"sha256":"169085df259e52f46ae6adf921c65572862b2020949c4d1b29273d56db03af2d"}
+PASS zh-CN/light/880x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS worktree-created-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":134110,"sha256":"96e31b5521aec69b1dc38b90b5be612e6dc66951b6ae8806b75f04dddedc9d5d"}
+PASS zh-CN/light/880x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":363.90625,"left":361,"top":363.90625,"right":681,"bottom":532.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-root-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":138478,"sha256":"fcf73f8b4209366089d80a4b5bc712898340b2428237285bf713f88c2aa0db30"}
+PASS zh-CN/light/880x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-list-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":142030,"sha256":"98323c9625b8968103af523e0ce4f440f74c400881f61c7cc1deb1c269469abb"}
+PASS zh-CN/light/880x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-effort-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":138147,"sha256":"397e744162bb95ef7472209e25571b4cc8105dd226fdc31e5518f433bb5a2331"}
+PASS zh-CN/light/880x700 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/light/880x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS permissions-menu-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":150431,"sha256":"a65d2b2f653b5df16e3ee6ac3351de29de62b5274718d9c35eb52e5d46befa40"}
+PASS zh-CN/light/880x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS usage-meter-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":135598,"sha256":"9dba28ea3d955bcf712b39e361acde5b5a9ba93e0e4db01ddaa8a40940f8bf5f"}
+PASS send-stop-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS send-stop-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":117714,"sha256":"ffa4cec96120ff22b675c58301fee6d2ec6bff9a9922c5fa911939fcd925b445"}
+PASS zh-CN/light/880x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":261,"y":322.6015625,"left":261,"top":322.6015625,"right":879,"bottom":455.6015625,"width":618,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-nested-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":119489,"sha256":"bd82507b937b622d1446680ca4fd0b25a2510b5fe2d9a99730545deea6909e9c"}
+PASS zh-CN/light/880x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/light/880x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/light/880x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/light/880x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-resume-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":104078,"sha256":"b7cc42c061d796b6969a51d4a4376d6d12b60a02ef91ad502e7bf1336a476663"}
+PASS zh-CN/light/880x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/light/880x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":700,"width":0,"height":648}}
+PASS zh-CN/light/880x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":420,"y":52,"left":420,"top":52,"right":880,"bottom":700,"width":460,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-environment-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":97110,"sha256":"0fedfffad4c75fbad3407c96d46d73bae70203826df4dbfe2dabdf917e26ac51"}
+PASS context-changes-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-changes-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":117073,"sha256":"2c94faf3fdd638edd6abfe7014de1448faaa2a6e778842b09912579e6a8ed99e"}
+PASS context-files-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-files-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":115781,"sha256":"903975461860a6d6791a8100bc97cbb80910a354f991bb82f6b313776bc88504"}
+PASS context-timeline-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-timeline-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":143757,"sha256":"6340a30a81a986a8c5eda5550dea24974220f0854ae34e181e490b1815bb6ec0"}
+PASS context-plan-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-plan-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":96829,"sha256":"78e7fc106dd1aa3228624d7787a62e979ba37ee8a22efe5ab5c5e2b5389b8861"}
+PASS context-usage-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-usage-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":122904,"sha256":"01b01ffc12f759e6f989313d22f37115283024eba0c03369182d6d280428c9c1"}
+PASS context-terminal-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-terminal-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":102939,"sha256":"05b43523937b6b2bf091d18df44158e3ffa9652300d494dcfc9ad0818630f789"}
+PASS context-browser-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-browser-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":125699,"sha256":"79305c97244dc63a6aa3dd22ed161fb287b3a884505da42c16e94d63f67ed86a"}
+PASS zh-CN/light/880x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-connectors-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":105409,"sha256":"beabd1c1408f30ec125a66c59dd8f99eb09563e6260d9aec951da3030927d6c1"}
+PASS zh-CN/light/880x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/light/880x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS approval-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":107442,"sha256":"9e064427d38a9ba274bfa5b73809bc819afc9d306e3b6e3034f1ebf6e4af6b36"}
+PASS zh-CN/light/880x700 Approval 真实指针提交一次 {"askId":"p2-zh-CN-light-880","approved":true}
+PASS post-send-suggestions-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS post-send-suggestions-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":99247,"sha256":"b19f4bbabf12985997eab47baf4ea02d7ec6fc8ced21908439a9cb10c474991c"}
+PASS zh-CN/light/880x700 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-hidden-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":76585,"sha256":"879ac28bd28ed1198fc5e4496cce5d01f5a181051df7045738b42e93a7ce3f3d"}
+PASS sidebar-shown-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-shown-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":98042,"sha256":"7af9d1387f8f0d5f5a7d26f07673b6a023e9e73e6e6370e5fa40c8c1cab36ef2"}
+PASS zh-CN/light/880x700 880px Model overlay 完整落在视口内 {"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":404,"left":361,"top":404,"right":681,"bottom":573,"width":320,"height":169}}
+PASS model-narrow-overlay-zh-CN-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-narrow-overlay-zh-CN-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":112793,"sha256":"c79114dc4df995950f3bc22394405c81ab2306fa6b34099e711b04802818c3b3"}
+PASS zh-CN/light/880x700 renderer 控制台零错误 []
+PASS dark/1440x900 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/dark/1440x900 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS zh-CN/dark/1440x900 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"clientWidth":1177,"scrollWidth":1177,"clientHeight":848,"scrollHeight":848}
+PASS zh-CN/dark/1440x900 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":508.5,"y":730,"left":508.5,"top":730,"right":1188.5,"bottom":876,"width":680,"height":146},"main":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS session-default-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":176340,"sha256":"8d26888f459fb6987a49904c7292c1bab5bf63ef90be62c6a73f2e4974c5c2b5"}
+PASS zh-CN/dark/1440x900 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS add-menu-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":189122,"sha256":"8f36f7167f8ce985675e9c1a73449141d2c0b842e7b283950d1d54552eba5909"}
+PASS zh-CN/dark/1440x900 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS environment-menu-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":200533,"sha256":"2f81338e5a0181e6a2e778988e19572234d21f8cd85655a21f6b8512353d5dfa"}
+PASS zh-CN/dark/1440x900 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":527.5,"y":832.90625,"left":527.5,"top":832.90625,"right":1169.5,"bottom":865,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS folder-notice-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":191023,"sha256":"02220f8eb3d846a6671d8ac4e205b58df8c14e5bfddc303a487fa800ebc1eee3"}
+PASS zh-CN/dark/1440x900 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS worktree-created-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":201359,"sha256":"957ac3277462f6d340d843684178d90e238024197720024e6a62a2900adfc1d9"}
+PASS zh-CN/dark/1440x900 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":609.5,"y":603.90625,"left":609.5,"top":603.90625,"right":929.5,"bottom":772.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-root-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":207896,"sha256":"5286fdc0801c0b910faf92fe5c09d5d8c79f18fb0b459b93fdbaf25a4c839b6a"}
+PASS zh-CN/dark/1440x900 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-list-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":212670,"sha256":"de25f0c2af978030aef8e7017b9d0395da96e62027bf60f6c05525f30a88c5f9"}
+PASS zh-CN/dark/1440x900 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-effort-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":207713,"sha256":"d8d1e4e310aa9c3ba4199e37f64f0110b12c1f15d2591d3bc4c0c3c906c7bb40"}
+PASS zh-CN/dark/1440x900 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/dark/1440x900 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS permissions-menu-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":220872,"sha256":"4cb12687a9a3c056388df6805afa9bd13858d6d52a99826c19c0cd875344ebb0"}
+PASS zh-CN/dark/1440x900 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS usage-meter-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":207405,"sha256":"21b062b64fa74658777cc66fcaf2f076fede1f95a0682fd5e543927343dfd2c4"}
+PASS send-stop-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS send-stop-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":173886,"sha256":"71dec5fd8d1a083abe16d7906dda34baf6040063d5f1b263ed55cff00b928895"}
+PASS zh-CN/dark/1440x900 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":509.5,"y":522.6015625,"left":509.5,"top":522.6015625,"right":1187.5,"bottom":655.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-nested-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":180319,"sha256":"b45e9b7336ee6694ce9bdf8f70812efe4675f244439f52853e320a0a5f1b09e5"}
+PASS zh-CN/dark/1440x900 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/dark/1440x900 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/dark/1440x900 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/dark/1440x900 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-resume-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":162435,"sha256":"381f58dbad0877828255b553f4d2e5b0fa76561415e90b589f943a8fdc178994"}
+PASS zh-CN/dark/1440x900 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/dark/1440x900 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":900,"width":260,"height":848}}
+PASS zh-CN/dark/1440x900 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":980.0078125,"y":52,"left":980.0078125,"top":52,"right":1440,"bottom":900,"width":459.9921875,"height":848},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-environment-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":181281,"sha256":"a9d2cbaad066af93eaff4480673e14d4e05be823efeefe292ecb679d231cfabb"}
+PASS context-changes-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-changes-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":202849,"sha256":"ffa8e0dc8fe0c78941b2d4753cdf09fab80b04d6481d0c121a55bb1c026daa5b"}
+PASS context-files-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-files-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":205681,"sha256":"5c5ab633b179ae6d334b2d041e671de5ee47abf95944a497f3be37c2eb9c27eb"}
+PASS context-timeline-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-timeline-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":229719,"sha256":"7fa5004952f4143c76c47754080f79e615938f3322708cbdd0c950ad6f476207"}
+PASS context-plan-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-plan-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":181523,"sha256":"8109e5a562fcc7bff0f1fa67c6ef0806d7ab67c0bd70002499dccf6125bff4bd"}
+PASS context-usage-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-usage-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":211571,"sha256":"c1aab7e32057ea589518e7e5388afa60a47dc8b9371b02ba8f7580e8c36819af"}
+PASS context-terminal-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-terminal-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":187786,"sha256":"0134a36e894a099ac0715c9c0f4578dc4958862aa65d6af1b1d20f2feab0a0b8"}
+PASS context-browser-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-browser-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":213605,"sha256":"afece5e883c93f77960b5645ae3473a4e1c324d6aca3d3aac8a0f5d652456804"}
+PASS zh-CN/dark/1440x900 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-connectors-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":190583,"sha256":"5560b37298df566d4c978c4fa0a4c8f1cf291a80da7041df9ebfca6788cd5ed1"}
+PASS zh-CN/dark/1440x900 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/dark/1440x900 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS approval-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":183361,"sha256":"5fbc75ee22fc057caa468d843657825a7483a92f1e2fafd5ff8fd0590c8d92e4"}
+PASS zh-CN/dark/1440x900 Approval 真实指针提交一次 {"askId":"p2-zh-CN-dark-1440","approved":true}
+PASS post-send-suggestions-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS post-send-suggestions-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":121421,"sha256":"7d47ecb5729c89ce2ece5f8d476d87df6664572a1f515a6f17c15d2e71a5d21e"}
+PASS zh-CN/dark/1440x900 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-hidden-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":98771,"sha256":"b29755829c40d721160f5c66d4d92d3f4474f5cd831d2c7f6a826a4832ab5154"}
+PASS sidebar-shown-zh-CN-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-shown-zh-CN-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":124465,"sha256":"6471b1e5ecdda61f7a95ccb4c8fcd696fb3e142475f6525f025fbe1fdd0bb0e2"}
+PASS zh-CN/dark/1440x900 renderer 控制台零错误 []
+PASS dark/1100x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/dark/1100x700 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS zh-CN/dark/1100x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"clientWidth":840,"scrollWidth":840,"clientHeight":648,"scrollHeight":648}
+PASS zh-CN/dark/1100x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":340,"y":530,"left":340,"top":530,"right":1020,"bottom":676,"width":680,"height":146},"main":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS session-default-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":135927,"sha256":"db9244adf521db36c3bd81abea56ce16421c0303568c84d55fe643cc599d3752"}
+PASS zh-CN/dark/1100x700 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS add-menu-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":148014,"sha256":"2bc96ef9669422affa8e90ab5f79e4845c0f68af0ceafa7dd398adec51a854a9"}
+PASS zh-CN/dark/1100x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS environment-menu-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":159485,"sha256":"d236b49b90b8b28af6b6129ab45f5b6ab51aa2033700790754031a62d44cfcf2"}
+PASS zh-CN/dark/1100x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":359,"y":632.90625,"left":359,"top":632.90625,"right":1001,"bottom":665,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS folder-notice-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":149993,"sha256":"fe9dfcfe6050ab1c38674e03e3963f16e615c552c8e8e52c41486f41f6b7a079"}
+PASS zh-CN/dark/1100x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS worktree-created-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":160325,"sha256":"56544e398c5e1f1ea1cc4e25de182a278dbd957698dc0bcd52d865779ce8d5fc"}
+PASS zh-CN/dark/1100x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":441,"y":403.90625,"left":441,"top":403.90625,"right":761,"bottom":572.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-root-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":166564,"sha256":"a0f9bf73e54a192c581d6f2679e0bc8a4dcf459a01b3cc5fcc8c9d10ee4d7c71"}
+PASS zh-CN/dark/1100x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-list-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":171366,"sha256":"1a7b35fc3517e1a0b869ec674e08f3b520194cc099ac61c341af2b0ce3391cc0"}
+PASS zh-CN/dark/1100x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-effort-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":166421,"sha256":"7bd83689e6bc35c388086f5e81d8236e22d93129ed84115f4e2af64751856700"}
+PASS zh-CN/dark/1100x700 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/dark/1100x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS permissions-menu-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":179320,"sha256":"5fd0b61e6922ae9a3180d5704ba5b6eb2fc96734459396e0b3fcceacb7255ba2"}
+PASS zh-CN/dark/1100x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS usage-meter-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":166377,"sha256":"0404fb4a1497f83485f23051310ffbfa7dc0eb72bf1af73c6f89e9b89db366a4"}
+PASS send-stop-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS send-stop-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":138106,"sha256":"b04e28f1d094fd2eec5599eb26149a7d7fb577d04cb2fcef2f0c9d6bdaa2f1f5"}
+PASS zh-CN/dark/1100x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":341,"y":322.6015625,"left":341,"top":322.6015625,"right":1019,"bottom":455.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-nested-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":134897,"sha256":"c49939369464d4b4deccdab22336e9f035fd657230611b82261f37f26d45a275"}
+PASS zh-CN/dark/1100x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/dark/1100x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/dark/1100x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/dark/1100x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-resume-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":115233,"sha256":"48d31c33ca32844c6de51113de9c1b40f43f6bdcffb692e659860b31638eb363"}
+PASS zh-CN/dark/1100x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/dark/1100x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":700,"width":260,"height":648}}
+PASS zh-CN/dark/1100x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":680,"y":52,"left":680,"top":52,"right":1100,"bottom":700,"width":420,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-environment-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":128943,"sha256":"baf9180a426b0ce0c918512a586754fa5e65b02cbe2ef38364c90504670e54fd"}
+PASS context-changes-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-changes-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":149485,"sha256":"cfbb14d1f699f9317e8eceeae15968de93298cac5183eefe411d70787a0fffee"}
+PASS context-files-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-files-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":151839,"sha256":"cee7526f106d13246be590a5bd3b909891f66217f747dca9f9bc6e267c7592ae"}
+PASS context-timeline-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-timeline-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":175172,"sha256":"76b79e136e7f3be8e1baf3fff271df563c1851b5eb5e1a06dc0c1dc7e0bed842"}
+PASS context-plan-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-plan-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":128628,"sha256":"ea1dd9090005213339184235d31c5661681de26585bcad687a9324c8c8c5cdfb"}
+PASS context-usage-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-usage-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":158223,"sha256":"910ad04d5aadfbe75956fb89c649f1389a0263c413afe2471bd02677f6bbaab4"}
+PASS context-terminal-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-terminal-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":134593,"sha256":"021f080621e90341e07c1bb8b18f81e129c4150270759c435d48800ad29e6fa5"}
+PASS context-browser-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-browser-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":159561,"sha256":"f460ba3c0a84938162074d850e73618ea57d73a8f39fba22345b1487ad1d6591"}
+PASS zh-CN/dark/1100x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-connectors-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":137689,"sha256":"47029bfd86352fd953fbeaaf05ccfe2cc4274fa8adff70e9740343f7401e0e95"}
+PASS zh-CN/dark/1100x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/dark/1100x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS approval-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":117934,"sha256":"9dcc2750f42c2a39080e4c942834e870d1a795f1756663a57b36ebae518f4d11"}
+PASS zh-CN/dark/1100x700 Approval 真实指针提交一次 {"askId":"p2-zh-CN-dark-1100","approved":true}
+PASS post-send-suggestions-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS post-send-suggestions-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":116206,"sha256":"d498785c0b24586b51ee5cfc9c53e65720a37299380cee9c6d04555219a4c430"}
+PASS zh-CN/dark/1100x700 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-hidden-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":93528,"sha256":"6ab046026844df7d452c7fd828f98fb397e876cce54a666bd9e798ab0206646c"}
+PASS sidebar-shown-zh-CN-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-shown-zh-CN-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":117980,"sha256":"84e303031c18138cac4a320a482450bbda867a6e790daa4a91b4a925af4c1aab"}
+PASS zh-CN/dark/1100x700 renderer 控制台零错误 []
+PASS dark/880x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS zh-CN/dark/880x700 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS zh-CN/dark/880x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"clientWidth":620,"scrollWidth":620,"clientHeight":648,"scrollHeight":648}
+PASS zh-CN/dark/880x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":260,"y":490,"left":260,"top":490,"right":880,"bottom":676,"width":620,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"dockExpectedW":620,"dockCenter":0}
+PASS session-default-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS session-default-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":117641,"sha256":"9e6609c90504a95747a634c3d99b0a5a1471bad6a0b1d0ea348cb5ca9306e889"}
+PASS zh-CN/dark/880x700 Add 菜单真实可达 ["上传文件…","添加文件夹…目录内文本按引用读取","粘贴截图（⌘V）","引用最近文件0"]
+PASS add-menu-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS add-menu-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":128351,"sha256":"544a5349143efb2bf87648e4dbc719ca25690fdd0566d2aa952ee11dfeaf90da"}
+PASS zh-CN/dark/880x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS environment-menu-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":139907,"sha256":"7963b92a1fb498d30b1039a1fd2824614ddb12d647663a5267813233f368d965"}
+PASS zh-CN/dark/880x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"无法添加文件夹：夹具：目录选择失败","box":{"x":279,"y":632.90625,"left":279,"top":632.90625,"right":861,"bottom":665,"width":582,"height":32.09375},"nested":true}
+PASS folder-notice-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS folder-notice-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":130073,"sha256":"d3b0d4333645d7a5c1865e186be8211cc68bd3190985c3d4e46d791f89887fc7"}
+PASS zh-CN/dark/880x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS worktree-created-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":140824,"sha256":"4d36959d8aef01204a425e31fd20de59509b3507dac2aeb52819ca13cc79f758"}
+PASS zh-CN/dark/880x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":363.90625,"left":361,"top":363.90625,"right":681,"bottom":532.90625,"width":320,"height":169}}]
+PASS model-root-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-root-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":146555,"sha256":"c58de4bace0f5e4540b51ec06ce81a1e5028219c2f0fbd2100eaefe2c48b6927"}
+PASS zh-CN/dark/880x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-list-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":150540,"sha256":"1ae7aa86fd517058854c5112442b5da75c9a3fbddb0ab7983f78a38ee8d70cde"}
+PASS zh-CN/dark/880x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-effort-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":145536,"sha256":"cea71152b5017e542c268323c1725a2a622b226ce8c581382b518775464d528e"}
+PASS zh-CN/dark/880x700 Effort 选择回显 {"effortBefore":"· 思考 off","effortAfter":"· 思考 low"}
+PASS zh-CN/dark/880x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS permissions-menu-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":160121,"sha256":"0dad120efea132a4b48fd7b573b7b7c4743f3f5172443740b92c4ca67f45b5ef"}
+PASS zh-CN/dark/880x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS usage-meter-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":144864,"sha256":"2b5e4bfa2e48cb2010790e86005420060ac7c2be41553d8ca45cd1cb13ea970b"}
+PASS send-stop-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS send-stop-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":121836,"sha256":"88334da253414234447aa3721c633cfa6702f42bab1b9dd9f2396ae532e1d750"}
+PASS zh-CN/dark/880x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":261,"y":322.6015625,"left":261,"top":322.6015625,"right":879,"bottom":455.6015625,"width":618,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-nested-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":122630,"sha256":"c7526adfb697d847fb68711dba1bf73e32a474d09689017b6edde4c368c23775"}
+PASS zh-CN/dark/880x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS zh-CN/dark/880x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS zh-CN/dark/880x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS zh-CN/dark/880x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-resume-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":108720,"sha256":"88324196cf69e06540889cb80942624e25eef4bc81fd32987df8656dad2cf1e7"}
+PASS zh-CN/dark/880x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS zh-CN/dark/880x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":700,"width":0,"height":648}}
+PASS zh-CN/dark/880x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":420,"y":52,"left":420,"top":52,"right":880,"bottom":700,"width":460,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-environment-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":100197,"sha256":"d275a61761d2d8850a3cd2f12b365854297d00b9c4fb463268706aed5becfc1b"}
+PASS context-changes-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-changes-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":120597,"sha256":"7f2a980dd76c0f2976d09c4b15f3ebf460d877aeaaef514f8c62b87d148948d9"}
+PASS context-files-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-files-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":122479,"sha256":"bd34ab70f7e6bad624e1f09d742663546a5f17503ad4e913a5ccf640cd49fa13"}
+PASS context-timeline-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-timeline-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":147746,"sha256":"3d1a2a8b1da5feda805fa217e78ce69f1fa8633233f64c990f9c33a714c4927c"}
+PASS context-plan-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-plan-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":99714,"sha256":"ea167d8a526f7f5f92632a057686d1a4bbe67680bf22cf5be4302923be2b8ed7"}
+PASS context-usage-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-usage-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":129098,"sha256":"2c3edc9433acce7452473310a36861932054c3eb04b7abfcb13f13ed79e8352c"}
+PASS context-terminal-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-terminal-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":105760,"sha256":"d3aa8097fc19d34c28f88c7de3eb45d5047625b6c327d86af5d6cba822cb9bbf"}
+PASS context-browser-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-browser-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":131114,"sha256":"8903b4117b866d00a41670370f6d1008d9292f1afbd7b73ec660fbb513157d37"}
+PASS zh-CN/dark/880x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-connectors-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":109024,"sha256":"d3bccb49d5c5e96c5f2435dc0547c4855b917ac00a72e30728b1424d1ca0d4c5"}
+PASS zh-CN/dark/880x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS zh-CN/dark/880x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"运行命令"}
+PASS approval-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS approval-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":111806,"sha256":"676cd4e59cc007b888edff5a47b9c2b6a0a625fc3eefed32a1c23acc7870fbe3"}
+PASS zh-CN/dark/880x700 Approval 真实指针提交一次 {"askId":"p2-zh-CN-dark-880","approved":true}
+PASS post-send-suggestions-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS post-send-suggestions-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":109720,"sha256":"005aa72c914e7093d5f1f960b06f56dd0c85aaf85d66740654a898fd73862250"}
+PASS zh-CN/dark/880x700 Suggestion 只回填、不发送并聚焦 {"text":"解释这个项目的结构","runs":4,"focused":true}
+PASS sidebar-hidden-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-hidden-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":89017,"sha256":"c85490059dc03daada68ab0d8ea5e48f3e7147a262761ef30e6d778962372f7f"}
+PASS sidebar-shown-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-shown-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":111423,"sha256":"9cace379d1f95b67092c35fe91918b773ad8c94362e7e1efbde076a2b460bbb4"}
+PASS zh-CN/dark/880x700 880px Model overlay 完整落在视口内 {"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":404,"left":361,"top":404,"right":681,"bottom":573,"width":320,"height":169}}
+PASS model-narrow-overlay-zh-CN-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-narrow-overlay-zh-CN-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":128576,"sha256":"8197d71a264c320c6a15c79bf4797beccf1b7ac50e348d955c4ddabf56bfac6c"}
+PASS zh-CN/dark/880x700 renderer 控制台零错误 []
+PASS light/1440x900 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS light/1440x900 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/light/1440x900 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS en-US/light/1440x900 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"clientWidth":1177,"scrollWidth":1177,"clientHeight":848,"scrollHeight":848}
+PASS en-US/light/1440x900 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":508.5,"y":690,"left":508.5,"top":690,"right":1188.5,"bottom":876,"width":680,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS session-default-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":162639,"sha256":"5264473048e8d50d397f14107da618a7026996cbd0c562fcb51d180151c6b54f"}
+PASS en-US/light/1440x900 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS add-menu-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":177766,"sha256":"3e5f402f765fddde76cc62e4217705879ab7abb851a0b019fad7d9ca5f975cbb"}
+PASS en-US/light/1440x900 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS environment-menu-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":185391,"sha256":"c457d6fe11564dc40805e76128532a8f5b114c7c356f58497f23b89e7a5ac3b3"}
+PASS en-US/light/1440x900 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":527.5,"y":832.90625,"left":527.5,"top":832.90625,"right":1169.5,"bottom":865,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS folder-notice-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":176077,"sha256":"87cd6c8403a64994c978dbb142f4ed63219816bba2cd26f1c2b6c987551f771b"}
+PASS en-US/light/1440x900 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS worktree-created-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":185891,"sha256":"ea7fe8363b2f34773e5075f2ba93fda2de93ab79cc09511acb5da57bbdd31a36"}
+PASS en-US/light/1440x900 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":609.5,"y":563.90625,"left":609.5,"top":563.90625,"right":929.5,"bottom":732.90625,"width":320,"height":169}}]
+PASS model-root-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-root-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":189621,"sha256":"85f838cc109ae985088dcc674d36f6ee6351a036e272b3b6e265b96fdc3be353"}
+PASS en-US/light/1440x900 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-list-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":193139,"sha256":"90de296d385844dc3564f968b9f3211b5f384ecacc9be40eb935a9b188fc67d5"}
+PASS en-US/light/1440x900 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-effort-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":189681,"sha256":"468b5031c2733e4c92b1149821fbba6e5bdc2f501717cdb2d453afa478f96a5b"}
+PASS en-US/light/1440x900 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/light/1440x900 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS permissions-menu-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":206182,"sha256":"9cabad9f89682664aabd5a2df0df7056c3b522a3aa1f0bd1d55666b357bf90cf"}
+PASS en-US/light/1440x900 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS usage-meter-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":190454,"sha256":"bdf66980d521a6a08f7491631cb0454a7de76a2d792ea289fb41593c7c2757d8"}
+PASS send-stop-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS send-stop-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":165813,"sha256":"b8a6d2415d1c169c07b8428fd0f64426d72f159b7f98ac4112876a398592548b"}
+PASS en-US/light/1440x900 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":509.5,"y":522.6015625,"left":509.5,"top":522.6015625,"right":1187.5,"bottom":655.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-nested-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":170249,"sha256":"51f0b79c3f3a631d68f3614c9cab25e8d4eda5f45bfca99913b61895f2ab4695"}
+PASS en-US/light/1440x900 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/light/1440x900 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/light/1440x900 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/light/1440x900 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-resume-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":153766,"sha256":"8086d6febcba954cc260b6729c29472f0fd01dd387d7a5f2f967f272abe4596c"}
+PASS en-US/light/1440x900 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/light/1440x900 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":900,"width":260,"height":848}}
+PASS en-US/light/1440x900 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":980.0078125,"y":52,"left":980.0078125,"top":52,"right":1440,"bottom":900,"width":459.9921875,"height":848},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-environment-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":175982,"sha256":"fd70ed771d861ab161cfc0a9d51c8ef629e9136247fb41a39ecad99b1b20f268"}
+PASS context-changes-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-changes-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":193365,"sha256":"42c65f8b1c27392e182d67135ed0d42e84bc38211cf734ffa1dda9b44df629db"}
+PASS context-files-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-files-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":195270,"sha256":"5e9ddbcc8037444b50e3a7bf256cc41e31d488e9239118b4dcee24a7122568b0"}
+PASS context-timeline-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-timeline-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":219921,"sha256":"01b07e559eab86fdd8ac20d959c85e7d44ced64654aacee19938cefce8676322"}
+PASS context-plan-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-plan-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":172327,"sha256":"1e19eb44fc8b92d022f4c4eac282b95c390dc2d81ae3facd0bd374c598569013"}
+PASS context-usage-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-usage-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":203183,"sha256":"0751931c78a50661ccae952cff9efe386d756b99ea624a973d0065b06f11b0cf"}
+PASS context-terminal-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-terminal-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":178512,"sha256":"dd55b0987c83e21c0d3f9e1b7291775adb1cd70a7094fd6076056473e0dc6c0d"}
+PASS context-browser-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-browser-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":204508,"sha256":"bed72bb11ee01fca3e1819db6ba1e4ffedb0b25fe73a7362b1fecd080aebf14e"}
+PASS en-US/light/1440x900 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-connectors-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":184574,"sha256":"8a044a00d1fb90c7a42e9fd844c257cd9017ac0fd55c5fc10e3325ca06b4a39f"}
+PASS en-US/light/1440x900 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/light/1440x900 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS approval-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":167601,"sha256":"89d135bdb24fc6a16ebd2bc85b1e7da9f18904417e275dec574a455cfc8fc838"}
+PASS en-US/light/1440x900 Approval 真实指针提交一次 {"askId":"p2-en-US-light-1440","approved":true}
+PASS post-send-suggestions-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS post-send-suggestions-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":114013,"sha256":"005d806ee8ba67bea15138a699190b86b24d2710e257fba457ce22afc3cc9d39"}
+PASS en-US/light/1440x900 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-hidden-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":86353,"sha256":"43c355b60a8a04dd34092e13f3034b1e9d08cc86d7ee8140b923452245a646f3"}
+PASS sidebar-shown-en-US-light-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-shown-en-US-light-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":112389,"sha256":"db695276fec76e41f71ab013ffe80893ef10ce7877b38181fadf5974cd1d0806"}
+PASS en-US/light/1440x900 renderer 控制台零错误 []
+PASS light/1100x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS light/1100x700 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/light/1100x700 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS en-US/light/1100x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"clientWidth":840,"scrollWidth":840,"clientHeight":648,"scrollHeight":648}
+PASS en-US/light/1100x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":340,"y":490,"left":340,"top":490,"right":1020,"bottom":676,"width":680,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS session-default-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":122135,"sha256":"56004cafecd3f3fb5d478444455be3aa17ee33a3bf741909c9dfffce299ff0b3"}
+PASS en-US/light/1100x700 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS add-menu-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":137221,"sha256":"d7bd5664196ac71b97c9658e750b9792328e4bbb2eef43134cff6645cbe616e8"}
+PASS en-US/light/1100x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS environment-menu-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":143662,"sha256":"19cbe51501f19b07927d71277b1c3f6173c8637f98c542bb8e754ba8c8f5b877"}
+PASS en-US/light/1100x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":359,"y":632.90625,"left":359,"top":632.90625,"right":1001,"bottom":665,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS folder-notice-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":135608,"sha256":"85174893c8eaa1fcde6be737633164e50c88f6f48d5157c9abf18dc7c13cf56a"}
+PASS en-US/light/1100x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS worktree-created-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":146728,"sha256":"5c952ad7a4aed53661f2b58cf322d39c1ddbcb721357b71f39559df50d7e7e96"}
+PASS en-US/light/1100x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":441,"y":363.90625,"left":441,"top":363.90625,"right":761,"bottom":532.90625,"width":320,"height":169}}]
+PASS model-root-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-root-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":150075,"sha256":"619d7560be8e6068fe19b0804df106ad3993d754f36f6da2ec0887909709f59a"}
+PASS en-US/light/1100x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-list-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":153571,"sha256":"a89cc89c8458d6c79677a8b833b4efa5ffdc9b7eaea791d85c003390887716ae"}
+PASS en-US/light/1100x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-effort-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":150139,"sha256":"86c47034e7b4c0c2e1f82f1b4b6e64842aa2992f2664d16b6e33d3841ca0cb9a"}
+PASS en-US/light/1100x700 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/light/1100x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS permissions-menu-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":164656,"sha256":"5ae85bc31c74aaeeca5b2d2ffd358d1311dba0742146bb8674488c3d8e8ba619"}
+PASS en-US/light/1100x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS usage-meter-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":148991,"sha256":"f0e5fbff79001747121026457e0887d852a6195f67b12a5da88783d414147957"}
+PASS send-stop-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS send-stop-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":127001,"sha256":"ef58539dae65a009ca109e57ee12f8d67d9c6828b0426280a99104bea5b77325"}
+PASS en-US/light/1100x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":341,"y":322.6015625,"left":341,"top":322.6015625,"right":1019,"bottom":455.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-nested-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":131441,"sha256":"8ea4763c3796f72760f3a1f60b57ba9cd481a811eda52aa902c1facbd1c4c5c4"}
+PASS en-US/light/1100x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/light/1100x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/light/1100x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/light/1100x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-resume-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":113270,"sha256":"04c50b57f5749cb6b2eea5ed67146af7e214b903c2c1a8a95819cf2593e2e946"}
+PASS en-US/light/1100x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/light/1100x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":700,"width":260,"height":648}}
+PASS en-US/light/1100x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":680,"y":52,"left":680,"top":52,"right":1100,"bottom":700,"width":420,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-environment-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":131413,"sha256":"686f0e55b11fd9b8b2545a817cd22aed2c6439be050d33f45ef26860facbe512"}
+PASS context-changes-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-changes-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":147650,"sha256":"a84bb2230c0de9c800ea4bf02205a9a7cd659a0fc1451e75ab218ec808f7e14e"}
+PASS context-files-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-files-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":149753,"sha256":"e95a7d2f9ab6662761b1e9765a63f58ab7fd15e984fe9a415205792cad5fb53f"}
+PASS context-timeline-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-timeline-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":172940,"sha256":"ab2193d46eae7d84b4f9bd8a5b4e05f9d772e22fba04bf87d6db19fd84697ab5"}
+PASS context-plan-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-plan-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":127052,"sha256":"de1b63ebb20b97d928805c0cf576ff9c091f50c6bc01d7f93012e60290e0fd5a"}
+PASS context-usage-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-usage-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":157398,"sha256":"eba04e1419d622c078cd0e931131b46a01ef6725dfb243993d491cc7653e8119"}
+PASS context-terminal-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-terminal-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":133187,"sha256":"99967e2e10a84882144cc98dfc8e1812f296cb223ab0abb70d23b6062c89bb83"}
+PASS context-browser-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-browser-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":158341,"sha256":"9daa17c0c88c8422d65ed16899ca0dc34faced9affc3f4a333d98aa65fa20b00"}
+PASS en-US/light/1100x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-connectors-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":138910,"sha256":"07e106d41b2e06ed57ee1e0980c23b796b3727ffa41af05af7da63238807f217"}
+PASS en-US/light/1100x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/light/1100x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS approval-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":118108,"sha256":"6534e58b3790ac6cab4079c8c7e25e0f185a6ba7ec9b45b0c32320f85e3208d6"}
+PASS en-US/light/1100x700 Approval 真实指针提交一次 {"askId":"p2-en-US-light-1100","approved":true}
+PASS post-send-suggestions-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS post-send-suggestions-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":108201,"sha256":"eecc59ad947a51338d691307e8a2434ff18330194b537206a56657fa18233963"}
+PASS en-US/light/1100x700 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-hidden-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":81089,"sha256":"6a85a5a542b034dc2389a5a8ae3f44e0486e8c28249f0a8e40c89438dd6b8337"}
+PASS sidebar-shown-en-US-light-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-shown-en-US-light-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":105869,"sha256":"1e31a976ea02214fe2975b430e39d8bf9000a62c15f8225fe134b9a86a929933"}
+PASS en-US/light/1100x700 renderer 控制台零错误 []
+PASS light/880x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS light/880x700 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/light/880x700 主题与 document.lang 同步 {"root":"light","mode":"light","bodyDark":false,"bodyBackground":"rgb(255, 255, 255)"}
+PASS en-US/light/880x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"clientWidth":620,"scrollWidth":620,"clientHeight":648,"scrollHeight":648}
+PASS en-US/light/880x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":260,"y":484,"left":260,"top":484,"right":880,"bottom":676,"width":620,"height":192},"main":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"dockExpectedW":620,"dockCenter":0}
+PASS session-default-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS session-default-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":114558,"sha256":"00d1488cfb881daedfaaa8da33994fea37adf19a72cb1e14c9c9e83783d0e8be"}
+PASS en-US/light/880x700 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS add-menu-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":128590,"sha256":"185a8466ed48c48f6ed3ee8a9902751a4cce82aae875d54f4a7ba76a845b4952"}
+PASS en-US/light/880x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS environment-menu-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":134520,"sha256":"fbf35977e66ce4e4f5d38270d7f6473d845259ceee5e2f8d98c76d33976f0fae"}
+PASS en-US/light/880x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":279,"y":632.90625,"left":279,"top":632.90625,"right":861,"bottom":665,"width":582,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS folder-notice-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":126712,"sha256":"333fbe007f7012ff77797e00f81c091543697382c6fcf6db4ae1dc58bc6d726b"}
+PASS en-US/light/880x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS worktree-created-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":136945,"sha256":"a9ad188250d11b2bc4d9aaed106dc167c3bf939ea6ef3510afc51504497dc27f"}
+PASS en-US/light/880x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":357.90625,"left":361,"top":357.90625,"right":681,"bottom":526.90625,"width":320,"height":169}}]
+PASS model-root-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-root-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":139979,"sha256":"9b79c82472a2e298b950904f987a5a0d7cb1a1cc8d72cfc300f7099aab2abeba"}
+PASS en-US/light/880x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-list-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":142907,"sha256":"925011ed580c95b6c9a6c2621d88f5c128e6c54de7b5f13a6c2ff339940c8f77"}
+PASS en-US/light/880x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-effort-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":139295,"sha256":"d9f80ffb2b6e8a9b95de9cce7c86a3cba83802bc461287d281db68759b402e05"}
+PASS en-US/light/880x700 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/light/880x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS permissions-menu-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":155184,"sha256":"ad378fa4d5a2112930ce4b590a8c4d29ee5c52b3709e7ee899d068888e0cdb64"}
+PASS en-US/light/880x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS usage-meter-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":139219,"sha256":"081eb33a4b0a0a8cc27dc8417e3f9e41c077565bc251689dcf616aec63e83edc"}
+PASS send-stop-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS send-stop-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":118138,"sha256":"5e16510aa9ea009cf6c3beb8e766e95e19b49388ee0d848fe4f6caf279e80dd4"}
+PASS en-US/light/880x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":261,"y":316.6015625,"left":261,"top":316.6015625,"right":879,"bottom":449.6015625,"width":618,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-nested-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":122393,"sha256":"6c9b3131c10dda955c2c08ce9dd9672bbb993eaeeb0acc2ac647c61d6c7216fc"}
+PASS en-US/light/880x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/light/880x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/light/880x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/light/880x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-resume-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":105354,"sha256":"f56315896a5f17d0011001f7a9159efba76c01c651019c945f2cf0225712092f"}
+PASS en-US/light/880x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/light/880x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":700,"width":0,"height":648}}
+PASS en-US/light/880x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":420,"y":52,"left":420,"top":52,"right":880,"bottom":700,"width":460,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-environment-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":103261,"sha256":"e4510d289ec03909c5d594e0b65cb70e31ecf198addb0bbfc0651f25ffccc73b"}
+PASS context-changes-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-changes-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":119053,"sha256":"8b6196a80c05cd4f3f2da46b40e80381423a5817afb874bedad5a6efd85b1c4a"}
+PASS context-files-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-files-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":120756,"sha256":"f83f3de5468960d07654e14f76754dc1806250a241f44f219076025028957a44"}
+PASS context-timeline-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-timeline-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":145888,"sha256":"6301117c953f7013ae022edb5e2ac2b8e5d47d4981d480a493c40a229e0d06e4"}
+PASS context-plan-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-plan-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":98652,"sha256":"7fa7a8350e2c9f81bd4862597c93cc1aa3b5d9cfb1980d92836e6615e07165dc"}
+PASS context-usage-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-usage-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":128472,"sha256":"0c6ee1f1cf7917d8e1801fcda4333632174f75728e539bd98a5c031be3f0c870"}
+PASS context-terminal-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-terminal-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":104538,"sha256":"34189ddd6990422399323b60a059785198eeadd069abbf81841befba82720080"}
+PASS context-browser-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-browser-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":130057,"sha256":"14931ff66e3fc638e4259ffb869f85cfd6ff16efe7856fb9e50f1d9844a0d392"}
+PASS en-US/light/880x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-connectors-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":110455,"sha256":"be8dab95c6cd39ea4cec595f2836435fd06230d7c7d06e16eab8f5e0d5c75225"}
+PASS en-US/light/880x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/light/880x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS approval-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":113171,"sha256":"64645d068446fb549030859a10bee2d5713913deeacb6bbac635ea2f8fc7ec82"}
+PASS en-US/light/880x700 Approval 真实指针提交一次 {"askId":"p2-en-US-light-880","approved":true}
+PASS post-send-suggestions-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS post-send-suggestions-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":102995,"sha256":"db8b9200b12f3f71cb1b9053d36d3035091dc4e2a1b349e13b0954a21cae9ed8"}
+PASS en-US/light/880x700 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-hidden-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":77340,"sha256":"2a8f5789ea9c8216b2336c59639c60190b65431bb8d7754942b60ff626df5fd1"}
+PASS sidebar-shown-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-shown-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":100906,"sha256":"be725cc6352175401e947766a5fd1c26cdd9dae1da4b2bfa60deefb0e0075c91"}
+PASS en-US/light/880x700 880px Model overlay 完整落在视口内 {"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":398,"left":361,"top":398,"right":681,"bottom":567,"width":320,"height":169}}
+PASS model-narrow-overlay-en-US-light-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-narrow-overlay-en-US-light-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":116003,"sha256":"dd9a8524ea7741ab6f31b76c68b026c60d0f157df78f7383cd771c9763b337f1"}
+PASS en-US/light/880x700 renderer 控制台零错误 []
+PASS dark/1440x900 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS dark/1440x900 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/dark/1440x900 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS en-US/dark/1440x900 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"clientWidth":1177,"scrollWidth":1177,"clientHeight":848,"scrollHeight":848}
+PASS en-US/dark/1440x900 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":508.5,"y":690,"left":508.5,"top":690,"right":1188.5,"bottom":876,"width":680,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":1437,"bottom":900,"width":1177,"height":848},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS session-default-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":178482,"sha256":"d4d594997774e354a728a7288c8f5f838f6433935155128d10017d95974558e7"}
+PASS en-US/dark/1440x900 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS add-menu-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":197192,"sha256":"3e687edb23697404c213b86ccbba60727cff18187a2a2843b7ce797e6ff95a90"}
+PASS en-US/dark/1440x900 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS environment-menu-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":204194,"sha256":"6c2150eaafd8e2434b10449d2851995cb279fe8489b9ce82f69dd65b1c51e1a1"}
+PASS en-US/dark/1440x900 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":527.5,"y":832.90625,"left":527.5,"top":832.90625,"right":1169.5,"bottom":865,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS folder-notice-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":194405,"sha256":"5bbe38c8c9722a48fa17699fa029f632cdb604bd5546dc5765a7bbf974f2a107"}
+PASS en-US/dark/1440x900 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS worktree-created-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":204547,"sha256":"b6f8a4874e0121f45faf9c3fef63c534849f4e53eb05bacfef16fe8baa93eca1"}
+PASS en-US/dark/1440x900 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":609.5,"y":563.90625,"left":609.5,"top":563.90625,"right":929.5,"bottom":732.90625,"width":320,"height":169}}]
+PASS model-root-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-root-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":209996,"sha256":"a21a3a01bec3966742269732786b525a99ff84b770278db51635da5bfb323168"}
+PASS en-US/dark/1440x900 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-list-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":213405,"sha256":"de5b69c50c69ae70aa624c6b3b70744cf833ea7b6dc9e8c0b68338530dca5c39"}
+PASS en-US/dark/1440x900 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS model-effort-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":208900,"sha256":"8c8b622fe05848ab9d987f72d30d3165b574da6097e9e89e1eca46902bbc0022"}
+PASS en-US/dark/1440x900 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/dark/1440x900 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS permissions-menu-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":227859,"sha256":"42d196c70e4811965d2880c70567ac7e86a0fda6596ca22c065c3f6506005ad8"}
+PASS en-US/dark/1440x900 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS usage-meter-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":211246,"sha256":"b4eee0b0993d4885e676dfc6f14f63cf53f4b51d9e2d3ba9b0e11828f0f3a6d2"}
+PASS send-stop-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS send-stop-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":182344,"sha256":"35f3059720fa7b8444ccd1e5cb440d9207140569f12b33fcf46cc352e4b0e4cb"}
+PASS en-US/dark/1440x900 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":509.5,"y":522.6015625,"left":509.5,"top":522.6015625,"right":1187.5,"bottom":655.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-nested-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":184285,"sha256":"f3985af124926d58290300c7ad0b4f2b5b0619f064caccda569f60ef651c5a62"}
+PASS en-US/dark/1440x900 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/dark/1440x900 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/dark/1440x900 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/dark/1440x900 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS queue-resume-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":167088,"sha256":"243e29aeda9ed11e6307243ef788914f7230d9a1eca371a0939dc79966482e2b"}
+PASS en-US/dark/1440x900 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/dark/1440x900 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":900,"width":260,"height":848}}
+PASS en-US/dark/1440x900 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":980.0078125,"y":52,"left":980.0078125,"top":52,"right":1440,"bottom":900,"width":459.9921875,"height":848},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-environment-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":192871,"sha256":"96aa7daf757dd71ea32a19ad6e9287731db2bf83e70e949a7e89521f1d0bef62"}
+PASS context-changes-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-changes-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":209539,"sha256":"0f00effe26e3a88ab6591ea7b56bee61d4f612aa990ea33160d2881bd5c51346"}
+PASS context-files-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-files-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":216172,"sha256":"942ae02bf2e86cd1bf4fcea8a22ccb65f2c579408e8fb3c9717774cb42b9dba8"}
+PASS context-timeline-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-timeline-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":236954,"sha256":"97f52191de270f980ba79624e6c2702ca27023bfbb393d0ea947bc35da718a55"}
+PASS context-plan-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-plan-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":188581,"sha256":"d0508dc0ec4fc884da73764c3040eddc0a650c2903ae8f9d1ea55fbe506056ac"}
+PASS context-usage-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-usage-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":223248,"sha256":"184afbe195c2861aad067e0805d865f84b45e4f7e624d771d28f84f04d1bf4be"}
+PASS context-terminal-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-terminal-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":194750,"sha256":"d6cbd380a5b783e455a725b29b439628ac3f7051760885cce90c9cac7cc2c80e"}
+PASS context-browser-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-browser-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":224128,"sha256":"5fe813f9c6ddf84be0af630696d537fceada9278406bec2f780d73f1a8cdfdac"}
+PASS en-US/dark/1440x900 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS context-connectors-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":201300,"sha256":"b49609bdb50cca4bd18b381237f4a9f9bba9c6a20a7aa8168bb04b64daaf5e32"}
+PASS en-US/dark/1440x900 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/dark/1440x900 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS approval-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":184575,"sha256":"09fe4708bcda8fa80c8d8be727ee62dffa5bede4cf119cbef7fde1921ab31d0a"}
+PASS en-US/dark/1440x900 Approval 真实指针提交一次 {"askId":"p2-en-US-dark-1440","approved":true}
+PASS post-send-suggestions-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS post-send-suggestions-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":126777,"sha256":"15beec423b5304990fd974bf71ea55462273e63a9f9da54dd37858a6645d58a4"}
+PASS en-US/dark/1440x900 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-hidden-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":101147,"sha256":"0bff35987f4cf31ac517df60973e94267254a8057e5797afa3fbf91fe3883e9b"}
+PASS sidebar-shown-en-US-dark-1440x900 捕获前 Electron 视口 {"nativeSize":{"width":2880,"height":1800},"windowSize":[1440,900],"scale":2}
+PASS sidebar-shown-en-US-dark-1440x900 PNG 尺寸与摘要 {"width":1440,"height":900,"bytes":128416,"sha256":"3f85dc2da9426445b5fcbf6b0931bfd599c2b62bb13d77aa0a80efb5f2154d9f"}
+PASS en-US/dark/1440x900 renderer 控制台零错误 []
+PASS dark/1100x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS dark/1100x700 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/dark/1100x700 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS en-US/dark/1100x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"clientWidth":840,"scrollWidth":840,"clientHeight":648,"scrollHeight":648}
+PASS en-US/dark/1100x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":340,"y":490,"left":340,"top":490,"right":1020,"bottom":676,"width":680,"height":186},"main":{"x":260,"y":52,"left":260,"top":52,"right":1100,"bottom":700,"width":840,"height":648},"dockExpectedW":680,"dockCenter":0}
+PASS session-default-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS session-default-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":128684,"sha256":"c7d0dbac43c9af52662e4d177b34cf522a2920621219d94a576115a09d1858ce"}
+PASS en-US/dark/1100x700 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS add-menu-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":146838,"sha256":"8e622d5b72b6e71c1c15674919d609dccfb4c136dff315926d6b94229122416c"}
+PASS en-US/dark/1100x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS environment-menu-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":153218,"sha256":"10d6b23a83f4074f87bb7a9bdc2c584481905547d0d8fcc49280ba04c54eadd4"}
+PASS en-US/dark/1100x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":359,"y":632.90625,"left":359,"top":632.90625,"right":1001,"bottom":665,"width":642,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS folder-notice-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":144152,"sha256":"aacc27c289efbbcc313467c98cec017d97e7d7e59d8ad40b245a3723cd17fde7"}
+PASS en-US/dark/1100x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS worktree-created-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":154969,"sha256":"a5eb6b707c8eb200f0e05a6f82c41448ce13f7e5286d815cb17493b87d2adc65"}
+PASS en-US/dark/1100x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":441,"y":363.90625,"left":441,"top":363.90625,"right":761,"bottom":532.90625,"width":320,"height":169}}]
+PASS model-root-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-root-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":160035,"sha256":"db82fcd98a53d6ef8c9728cf8afb6b18a2f951aceb6f6ecca88fe417f4ca0b85"}
+PASS en-US/dark/1100x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-list-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":163425,"sha256":"7976ef59c58835bf18f68d419d3d38c27c0e703a938fcb3de8a8777f45faedce"}
+PASS en-US/dark/1100x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS model-effort-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":158541,"sha256":"021fe8b0f7902ce00910f955ccd6b8b6353ccaae37f148c80b5d36b48b86f874"}
+PASS en-US/dark/1100x700 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/dark/1100x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS permissions-menu-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":176884,"sha256":"661a778411b5b927e6168c5e108ba56f566b8ecdab4bb618bd88f39730073a91"}
+PASS en-US/dark/1100x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS usage-meter-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":160644,"sha256":"efff0f6b6f02f8e3dad4667a52664738bc22d905e243ba467888db868661379f"}
+PASS send-stop-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS send-stop-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":133587,"sha256":"a1015f885d49c6634f166ed68eadf3269a2e61472d010782ef903f70029deaad"}
+PASS en-US/dark/1100x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":341,"y":322.6015625,"left":341,"top":322.6015625,"right":1019,"bottom":455.6015625,"width":678,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-nested-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":135832,"sha256":"0243e2ebda6e6d64511763674fef07a3915ba20848c0bb565548fcc696e16647"}
+PASS en-US/dark/1100x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/dark/1100x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/dark/1100x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/dark/1100x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS queue-resume-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":119809,"sha256":"35982aa312d9b473ec3266345581e12902c852416458d6f06c7d9d205c0cc848"}
+PASS en-US/dark/1100x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/dark/1100x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"expanded","box":{"x":0,"y":52,"left":0,"top":52,"right":260,"bottom":700,"width":260,"height":648}}
+PASS en-US/dark/1100x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":680,"y":52,"left":680,"top":52,"right":1100,"bottom":700,"width":420,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-environment-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":137976,"sha256":"a090c6b6a05a7e64701a3ec0d14451d45019547c8c74a457bf6f52059b5e8966"}
+PASS context-changes-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-changes-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":154125,"sha256":"fac408b3b6023c6073d206cd717969369e644152c446dba0c8c899f518fc727a"}
+PASS context-files-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-files-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":160012,"sha256":"3d61984076d7e6841cfb887f43fede06b16431f89f25fdd0c756ec5119fb365a"}
+PASS context-timeline-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-timeline-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":179819,"sha256":"a44ba6c479dfaa57ee27a1a05ebe2fe47d7fe9d5266c1734f4cc96899383b740"}
+PASS context-plan-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-plan-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":133148,"sha256":"4e8601cec548553034bf981f6d160d74228e0e8bb85edb7c6dade6a07ed3a076"}
+PASS context-usage-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-usage-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":167263,"sha256":"82e9e8c244b4242e8172a3483684dfebd5b95e6f2634042cc5d58ef5ffd113e0"}
+PASS context-terminal-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-terminal-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":139011,"sha256":"1be956f9385380a98faa117e3bc8ba7abe2388f5c7ed9519e8d6aee9d86afa7a"}
+PASS context-browser-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-browser-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":167604,"sha256":"40ed04e49da21d269c80f6829b3c1ba94292535093e71464ee2baf12a352e7f0"}
+PASS en-US/dark/1100x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS context-connectors-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":145776,"sha256":"f5fc60b847da5872c7d414a37d7ff8334ed08ffdd44c59ccad10c29bd664e8d1"}
+PASS en-US/dark/1100x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/dark/1100x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS approval-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":124679,"sha256":"345bd84d5508310758c9c0340ef1bbff48369aa2a2d6faf4b0385ef46e7e52e0"}
+PASS en-US/dark/1100x700 Approval 真实指针提交一次 {"askId":"p2-en-US-dark-1100","approved":true}
+PASS post-send-suggestions-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS post-send-suggestions-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":120902,"sha256":"dfb2e162b907591b5f464435c9828c61fc1e14f90733e5563d9c2b1fdf7b9d94"}
+PASS en-US/dark/1100x700 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-hidden-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":95757,"sha256":"9cbaa2e3e8a09c893a6216f20a4ae841d335a84da7b8f8655536e4aade3ed34e"}
+PASS sidebar-shown-en-US-dark-1100x700 捕获前 Electron 视口 {"nativeSize":{"width":2200,"height":1400},"windowSize":[1100,700],"scale":2}
+PASS sidebar-shown-en-US-dark-1100x700 PNG 尺寸与摘要 {"width":1100,"height":700,"bytes":121063,"sha256":"c2450a9435a7b2e580c714ab60a030087fe6f9a49a439d99132713cebf57d4e4"}
+PASS en-US/dark/1100x700 renderer 控制台零错误 []
+PASS dark/880x700 新窗口默认中文 {"lang":"zh-CN","label":"新任务"}
+PASS dark/880x700 可见语言选择器写盘 [{"locale":"en-US"}]
+PASS en-US/dark/880x700 主题与 document.lang 同步 {"root":"dark","mode":"dark","bodyDark":true,"bodyBackground":"color(srgb 0.117647 0.117647 0.113725)"}
+PASS en-US/dark/880x700 会话主区无横向溢出 {"box":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"clientWidth":620,"scrollWidth":620,"clientHeight":648,"scrollHeight":648}
+PASS en-US/dark/880x700 Composer 是 680 悬浮卡、在主区内水平居中 {"composer":{"x":260,"y":484,"left":260,"top":484,"right":880,"bottom":676,"width":620,"height":192},"main":{"x":260,"y":52,"left":260,"top":52,"right":880,"bottom":700,"width":620,"height":648},"dockExpectedW":620,"dockCenter":0}
+PASS session-default-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS session-default-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":119915,"sha256":"7437fd510559dff96a758f0e5ed941ab3de3fd4ee3d63672c894e454dd86f65c"}
+PASS en-US/dark/880x700 Add 菜单真实可达 ["Upload files…","Add folder…Read text files in the folder as references","Paste screenshot (⌘V)","Reference a recent file0"]
+PASS add-menu-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS add-menu-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":136508,"sha256":"5acb67574dfe3b45a8ec355afd79d4bbe21b910c20bb234b1da14fe470fa5520"}
+PASS en-US/dark/880x700 Environment 菜单在主行直接展开且有项目 {"expanded":"true","open":true,"rows":4}
+PASS environment-menu-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS environment-menu-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":142733,"sha256":"a2f1008f5b825cccf59106cdeec84b402689e01e2bd88cb36e1d7dc2a996a1b1"}
+PASS en-US/dark/880x700 Folder 失败进入官方 Notices 且仍在 Dock 内 {"text":"Could not add folder: 夹具：目录选择失败","box":{"x":279,"y":632.90625,"left":279,"top":632.90625,"right":861,"bottom":665,"width":582,"height":32.09375},"nested":true}
+PASS folder-notice-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS folder-notice-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":133479,"sha256":"9d00aa397ab1635e2f4a7439937b016f65aabdce21d26ad56c3c7cb13e998897"}
+PASS en-US/dark/880x700 Worktree 动作打到真实 IPC 形状 [{"kind":"create","sessionId":"s1","workspace":"/tmp/demo-ws","title":"接 routing 开关并跑全量验证"}]
+PASS worktree-created-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS worktree-created-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":143369,"sha256":"ea88dd080ffa6d33e24e4e87cf594f50bf130e7e473b1311e69e8f8b5d862b43"}
+PASS en-US/dark/880x700 Model 浮层不越窗 [{"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":357.90625,"left":361,"top":357.90625,"right":681,"bottom":526.90625,"width":320,"height":169}}]
+PASS model-root-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-root-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":147806,"sha256":"e251eaa6a233ae46831765978e5c87763c3116070d5ed4ae7ba5188a997919ab"}
+PASS en-US/dark/880x700 Model 列表有真实选项 {"modelOptions":3}
+PASS model-list-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-list-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":150710,"sha256":"59b7e230e75c949f5081043d9bcdf46473528f494bd524b3941a85b2c7d76b89"}
+PASS en-US/dark/880x700 Effort 四档可调 ["off","low","medium","high"]
+PASS model-effort-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-effort-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":146095,"sha256":"af0c8163328e2b78b83e6aae7ce70ee6a504aea4556a1a56cc768b61f2701325"}
+PASS en-US/dark/880x700 Effort 选择回显 {"effortBefore":"· thinking off","effortAfter":"· thinking low"}
+PASS en-US/dark/880x700 Permissions 档位完整 ["read-only","default","auto","full-access"]
+PASS permissions-menu-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS permissions-menu-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":165757,"sha256":"90d875d3b09d2e1835f7068563b99fbdaface5e6c239782d40c9b03d6886c990"}
+PASS en-US/dark/880x700 Usage 是非模态读数面板 {"role":"dialog","rows":6}
+PASS usage-meter-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS usage-meter-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":149941,"sha256":"a535cb6dc4a2e9858c81048d2da414156dc4e4334c2d0aae5ae705fa1c599be2"}
+PASS send-stop-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS send-stop-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":122908,"sha256":"b1b3b57dc4a12d0094032f88e7e5842e41dccdf8cf6750543f1a700b3e26fef2"}
+PASS en-US/dark/880x700 Queue 是 Dock 首个子项且保持三条 {"count":3,"nested":true,"box":{"x":261,"y":316.6015625,"left":261,"top":316.6015625,"right":879,"bottom":449.6015625,"width":618,"height":133},"texts":["queue one","queue two","queue three"]}
+PASS queue-nested-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-nested-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":125969,"sha256":"aa937f3ae6f2bf95e2be52da4709051911e559679c3c7fb08474e29c4329e243"}
+PASS en-US/dark/880x700 Queue 编辑写回 {"edited":"queue two edited"}
+PASS en-US/dark/880x700 Queue 下移保留顺序 ["queue one","queue three","queue two edited"]
+PASS en-US/dark/880x700 Queue 删除只移除目标行 ["queue one","queue three"]
+PASS en-US/dark/880x700 Queue 立即发送打断旧轮并派新轮 {"runs":2,"cancels":1}
+PASS queue-resume-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS queue-resume-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":111834,"sha256":"acc3ad85f6f48d16b35fe1b4fc1ef7f171528811533a24bfaf34bff267be1d99"}
+PASS en-US/dark/880x700 Queue 空闲继续发送派新轮 {"runsBeforeResume":3,"resumed":4}
+PASS en-US/dark/880x700 880px 开 Context 自动收侧栏，宽窗保留侧栏 {"state":"collapsed","box":{"x":0,"y":52,"left":0,"top":52,"right":0,"bottom":700,"width":0,"height":648}}
+PASS en-US/dark/880x700 Context 三分区与七页签 {"open":"true","section":"context","inert":false,"box":{"x":420,"y":52,"left":420,"top":52,"right":880,"bottom":700,"width":460,"height":648},"tabs":["changes","files","timeline","plan","usage","terminal","browser"],"selectedTab":"changes"}
+PASS context-environment-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-environment-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":107913,"sha256":"0c76d153fb6a51e057ccfc89f3ef5151b92d09ead0871de8a8feff7d0ecd319b"}
+PASS context-changes-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-changes-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":123257,"sha256":"f6c4c5b0cd32834a1558a9c548e91eb9aabf2a63296239aa3b24d49f29dabecd"}
+PASS context-files-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-files-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":128988,"sha256":"f1f8a503d8dbb6b923148f3423fcd9c765ea368ec7f6bec5de43cd0cfc446a28"}
+PASS context-timeline-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-timeline-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":150505,"sha256":"1f65745e92432b8dbd1efd2187b4e22a2fa19016f16465aab04057309f01b5d8"}
+PASS context-plan-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-plan-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":102373,"sha256":"d2ffdd7d35d42a878dbefe2aac57e0f6f2b39a1118ea256e7b100e0a0c8fe1e0"}
+PASS context-usage-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-usage-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":136264,"sha256":"435b369f23193b91a9a9225cee89d65787d7fc864fb1e2e294fc9a05d5bbf8d5"}
+PASS context-terminal-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-terminal-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":108273,"sha256":"4e8be0ac7de29a261982a99c19470095b7470a7e849fde8e40c43e5f41ad1285"}
+PASS context-browser-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-browser-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":137218,"sha256":"f7103de62ba9d7fb966bd7c6def711fb1ab05432eecc9ad75d26035f18b4a031"}
+PASS en-US/dark/880x700 Connectors 诚实空态或真实连接 {"root":true,"rows":2,"empty":false}
+PASS context-connectors-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS context-connectors-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":115107,"sha256":"aadcc861bde0d5566db91f897e8ed3000f6c5bdfc4c74bb91104202e4baf4ee1"}
+PASS en-US/dark/880x700 Approval 是 pending 且有三项选择 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS en-US/dark/880x700 Approval 标题随 locale 切换 {"status":"pending_approval","choices":3,"title":"Run command"}
+PASS approval-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS approval-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":119636,"sha256":"2bea741b3cb3de71f1a173a22ff4735d27f04ca74a1bb8be3ffd52a23d5cea9c"}
+PASS en-US/dark/880x700 Approval 真实指针提交一次 {"askId":"p2-en-US-dark-880","approved":true}
+PASS post-send-suggestions-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS post-send-suggestions-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":115276,"sha256":"055d1381be704a531d93c57c0b639a5e9a033a9ff42d599da201a45fde4d95a9"}
+PASS en-US/dark/880x700 Suggestion 只回填、不发送并聚焦 {"text":"Explain the project structure","runs":4,"focused":true}
+PASS sidebar-hidden-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-hidden-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":91230,"sha256":"c0fefeaecb9c58c060ae4d24d39986d24d5fc22e3d87a4249f6f764da7e5656a"}
+PASS sidebar-shown-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS sidebar-shown-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":115438,"sha256":"43b11888b3a9b93f81785292a7a45371b29e21af0b20cf2d53d7fd74f30db766"}
+PASS en-US/dark/880x700 880px Model overlay 完整落在视口内 {"className":"pop up show mp-pop","role":"dialog","box":{"x":361,"y":398,"left":361,"top":398,"right":681,"bottom":567,"width":320,"height":169}}
+PASS model-narrow-overlay-en-US-dark-880x700 捕获前 Electron 视口 {"nativeSize":{"width":1760,"height":1400},"windowSize":[880,700],"scale":2}
+PASS model-narrow-overlay-en-US-dark-880x700 PNG 尺寸与摘要 {"width":880,"height":700,"bytes":132685,"sha256":"a0c44f588d1dad54623a93edbef745f16d2337e202ae3b15367841c27d7b3832"}
+PASS en-US/dark/880x700 renderer 控制台零错误 []
+PASS P2 采集前后 renderer 摘要未变 {"before":"73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7","after":"73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7"}
+[parity-p2] PASS; 1004/1004 PASS; captures=316; comparable=8; unexplained=199142; errors=0

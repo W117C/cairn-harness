@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T13:17:31.970Z",
+  "generatedAt": "2026-12-03T16:45:01.140Z",
   "coverage": "working-tree",
-  "base": "cee3e664177e8350f9a07479fb3c6bfe95e9d191",
-  "rendererDigest": "6e95a49189cae7ee5203748b195ec28240d689226ca17d3767f7147b5cb70726",
+  "base": "befc0c276f71ae4afce1549a6fe76321275439fc",
+  "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
   "buildFresh": true,
-  "srcMtime": "2026-12-03T12:57:17.758Z",
-  "distMtime": "2026-12-03T12:58:08.662Z",
+  "srcMtime": "2026-12-03T16:30:54.275Z",
+  "distMtime": "2026-12-03T16:44:54.547Z",
   "checks": [
     {
       "name": "dist 不旧于 renderer 源",
       "ok": true,
       "detail": {
-        "rendererDigest": "6e95a49189cae7ee5203748b195ec28240d689226ca17d3767f7147b5cb70726",
+        "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
         "buildFresh": true,
-        "srcMtime": "2026-12-03T12:57:17.758Z",
-        "distMtime": "2026-12-03T12:58:08.662Z"
+        "srcMtime": "2026-12-03T16:30:54.275Z",
+        "distMtime": "2026-12-03T16:44:54.547Z"
       }
     },
     {
@@ -7111,8 +7111,8 @@
         "nativeWidth": 2200,
         "nativeHeight": 1400,
         "deviceScaleFactor": 2,
-        "bytes": 77204,
-        "sha256": "02641e3b0da17d821b8d86a2345545ae440fe631192302e7ecb0faceb61d052a"
+        "bytes": 77206,
+        "sha256": "a7d56ffdb4bc6ae634f6a80cfb25f08f0d49a79fc428236dda85d6674b7ce4e4"
       }
     },
     {
@@ -9649,8 +9649,8 @@
         "nativeWidth": 2200,
         "nativeHeight": 1400,
         "deviceScaleFactor": 2,
-        "bytes": 87251,
-        "sha256": "4682c1bac421baa42fb53f426e34bf828ea54601311b4a78d91031ac424e5a37"
+        "bytes": 87239,
+        "sha256": "8421c1254823502e2fd02f428b2d73d76f00e0016c0bf63de3c51b13c1deb46f"
       }
     },
     {

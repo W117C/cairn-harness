@@ -1,0 +1,10 @@
+PASS 夹具构造：折叠存在且收起: {"foldOpen":"false","contentVisibility":"hidden","ariaHidden":"true","midInDom":true,"midText":"中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"}
+PASS 夹具构造：中间 assistant 正文在收起折叠内: "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"
+PASS 查找后 process-fold data-open=true: "true"
+PASS 查找后折叠体 content-visibility=visible: "visible"
+PASS 命中行带 find-hit 且文本唯一: "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"
+PASS 命中行 getBoundingClientRect 在视口且非零: {"rect":{"top":227,"bottom":254.1953125,"left":434,"right":1114,"height":27.1953125,"width":680},"viewport":{"w":1291,"h":866}}
+PASS 命中行不是只滚折叠行（命中 rect 与 fold rect 同时记录）: {"hit":{"top":227,"bottom":254.1953125,"left":434,"right":1114,"height":27.1953125,"width":680},"fold":{"top":165,"bottom":322.1953125}}
+PASS FindBar 计数为 1/1: "1/1"
+PASS 控制台错误 0: []
+{"ok":true,"checks":9,"failed":[],"shots":{"before":"/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/findbar-fold-before.png","after":"/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/findbar-fold-hit.png"}}

@@ -242,6 +242,16 @@ export function sessionFilterInfo(id: SessionFilterId): (typeof SESSION_FILTERS)
 
 export type SessionFilterId = (typeof SESSION_FILTERS)[number]["id"];
 
+/** 启动时恢复上次筛选（Sidebar 的 `cairn.sidebar.filter.v1`）。
+ *  `running` 是进程内实时态：重启后运行集必然为空，恢复它只会把侧栏开成空列表
+ *  （2026-12-03 业主截图 20.19.25 的根因）⇒ 启动时回落 `all`；其余筛选照旧持久化，
+ *  运行中切换（changeFilter 写入）行为不变。 */
+export function restoredSessionFilter(saved: string | null): SessionFilterId {
+  if (saved === "running") return "all";
+  return SESSION_FILTERS.some((f) => f.id === saved) ? (saved as SessionFilterId) : "all";
+}
+
+
 export const SESSION_FILTER_NOTE = STR.filter.note;
 
 export function matchSession(

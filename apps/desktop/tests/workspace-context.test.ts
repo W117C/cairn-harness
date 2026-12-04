@@ -40,8 +40,14 @@ describe("活动工作区上下文（override）", () => {
     // 切项目后会把新项目的模型写进旧项目的 .agent/providers.json，选择器也继续挂着旧家。
     expect(main).toContain("prepareCustomProvider(resolveWorkspace(),");
     expect(main).toContain("loadCustomProviders(resolveWorkspace())");
+    expect(main).toContain("const current = workspaceContext();");
     expect(main).toContain("const loaded = current === null ? null : loadCustomProviders(current);");
     expect(main).toContain('installCustomProviders(loaded?.kind === "ok" ? loaded.derived : []);');
+    // 切项目时配置坏掉不许静默：日志带工作区/路径/message；getProviderInfo 失败带原始错误。
+    expect(main).toContain("console.warn(`[custom-providers] ${loaded.path} 配置有问题：${loaded.message}`)");
+    expect(main).toContain("[provider-info] 读取失败：workspace=");
+    expect(main).toContain("providers=${JSON.stringify(customProvidersPath(ws))}");
+    expect(main).toContain("错误=${err instanceof Error ? err.message : String(err)}");
     const app = readAppSurface();
     // 切换工作区与上报必须同拍：effect 会晚于子组件的挂载读，切项目后的第一屏仍读旧根。
     expect(app).toMatch(/const setActiveWorkspace = useCallback\(\(workspace: string \| null\): void => \{[\s\S]{0,80}?applyWorkspaceContext\(workspace\);/);

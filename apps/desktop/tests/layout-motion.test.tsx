@@ -30,6 +30,11 @@ describe("移植 R5 ② 过程带折叠体：grid-rows 高度过渡取代 hidden
     expect(procCss).not.toContain(".process-fold-body[hidden]");
     expect(procCss).toContain("var(--ease-out)");
   });
+  it("收起态折叠体跳过样式/布局；悬停/聚焦期间仍参与收起过渡（长会话首开）", () => {
+    expect(procCss).toMatch(/\.process-fold-body\[data-open="false"\]\s*\{\s*content-visibility: hidden;\s*\}/);
+    expect(procCss).toMatch(/\.process-fold:hover \.process-fold-body\[data-open="false"\],\s*\.process-fold:focus-within \.process-fold-body\[data-open="false"\]\s*\{\s*content-visibility: visible;\s*\}/);
+    expect(procCss).not.toMatch(/process-fold-body\[data-open="true"\][^}]*content-visibility: hidden/);
+  });
   it("减弱动效两路都关掉折叠过渡（根属性显式 none + 系统媒体全局归零）", () => {
     expect(css).toContain('[data-reduce-motion="true"] .process-fold-body { transition: none; }');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*transition-duration: 0\.01ms !important/);

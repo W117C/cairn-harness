@@ -1,0 +1,217 @@
+{
+  "round": "performance + API batch, first independent acceptance",
+  "date": "2026-12-04",
+  "repo": "/Users/ze/Downloads/Cairn/cairn",
+  "head": "befc0c27",
+  "worktree": "uncommitted",
+  "productCodeChanged": false,
+  "verdict": "FAIL",
+  "verdictReason": "Target B core claim is false in effect: setWorkspaceContext installs the pre-switch workspace's providers (first open installs []); the new workspace-context assertions are source-text only and pass despite this. Target A long runs were stopped per instruction after the behavior FAIL.",
+  "checks": [
+    {
+      "id": "gates.diff-check",
+      "command": "git diff --check",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "no output",
+      "evidence": "gates.log"
+    },
+    {
+      "id": "gates.desktop-boundary",
+      "command": "pnpm desktop-boundary-check",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "green: src has no reverse dependencies / no UI imports",
+      "evidence": "gates.log"
+    },
+    {
+      "id": "gates.renderer-layer",
+      "command": "pnpm renderer-layer-check",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "302 renderer source files; I1-I4 green",
+      "evidence": "gates.log"
+    },
+    {
+      "id": "gates.docs",
+      "command": "pnpm docs-check",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "all checked items green",
+      "evidence": "gates.log"
+    },
+    {
+      "id": "desktop.typecheck",
+      "command": "cd apps/desktop && pnpm typecheck",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "0 TS errors",
+      "evidence": "typecheck.log"
+    },
+    {
+      "id": "desktop.build",
+      "command": "cd apps/desktop && pnpm build",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "preload + vite + tsc all exit 0",
+      "evidence": "build.log"
+    },
+    {
+      "id": "A.json-structure",
+      "command": "node --import tsx apps/desktop/outputs/perf-long-session-2026-12-03/acceptance/validate-perf-json.ts",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "7 files x 15 checks = 105 checks, 0 failures; budgets unchanged; DOM invariants hold",
+      "evidence": "perf-json-validation.json"
+    },
+    {
+      "id": "A.doc-consistency",
+      "command": "inline cross-check of 前后对照.md table vs 7 JSONs",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "7/7 rows match exactly (open/p95/max/DOM/errors)",
+      "evidence": "perf-doc-consistency.json"
+    },
+    {
+      "id": "A.affected-tests",
+      "command": "cd apps/desktop && pnpm exec vitest run --config vitest.config.ts --maxWorkers=2 tests/layout-motion.test.tsx tests/process-fold.test.tsx tests/find-bar.test.tsx tests/stream-memo.test.ts tests/stream-nav.test.tsx tests/inspector.test.tsx",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "6 files / 71 tests passed",
+      "evidence": "perf-affected-tests.log"
+    },
+    {
+      "id": "A.long-runs",
+      "command": "electron scripts/performance-smoke.cjs <out> 400|800 40",
+      "exit": null,
+      "status": "UNVERIFIED",
+      "reading": "not executed: stopped per instruction after Target B behavior FAIL",
+      "evidence": "说明.md"
+    },
+    {
+      "id": "A.behavior-electron",
+      "command": "real Electron >=800 turns behavior probe",
+      "exit": null,
+      "status": "UNVERIFIED",
+      "reading": "not executed: stopped per instruction after Target B behavior FAIL",
+      "evidence": "说明.md"
+    },
+    {
+      "id": "B.root-tests",
+      "command": "pnpm exec vitest run --config tests/vitest.config.ts --maxWorkers=2 tests/custom-provider-store.test.ts tests/custom-provider-wiring.test.ts tests/main-run-routing.test.ts",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "3 files / 43 tests passed (store 6, wiring 10, routing 27)",
+      "evidence": "api-root-tests.log"
+    },
+    {
+      "id": "B.desktop-tests",
+      "command": "cd apps/desktop && pnpm exec vitest run --config vitest.config.ts --maxWorkers=2 tests/workspace-context.test.ts tests/provider-failure.test.ts",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "2 files / 10 tests passed (workspace-context 3, provider-failure 7)",
+      "evidence": "api-desktop-tests.log"
+    },
+    {
+      "id": "B.api-success-claim",
+      "command": "node --import tsx apps/desktop/outputs/perf-long-session-2026-12-03/acceptance/repro-window-workspace-snapshot.ts",
+      "exit": 0,
+      "status": "FAIL",
+      "reading": "first open installs []; switch A->B installs providers-of:/ws/A while window is /ws/B; next invocation still sees A's providers",
+      "evidence": "repro-window-workspace-snapshot.log"
+    },
+    {
+      "id": "B.failure-clear-claim",
+      "command": "same repro, scenario 2",
+      "exit": 0,
+      "status": "FAIL",
+      "reading": "after failed switch + renderer clear call: workspace=null but providers=[providers-of:/ws/GOOD]",
+      "evidence": "repro-window-workspace-snapshot.log"
+    },
+    {
+      "id": "B.getProviderInfo-log-claim",
+      "command": "source audit apps/desktop/src/main/index.ts:710-717",
+      "exit": null,
+      "status": "PASS",
+      "reading": "log includes workspace, providers path, raw error",
+      "evidence": "说明.md"
+    },
+    {
+      "id": "B.loadCustomProviders-broken-claim",
+      "command": "source audit src/main/custom-provider-store.ts:41-43 + EISDIR test",
+      "exit": 0,
+      "status": "PASS",
+      "reading": "non-ENOENT read failure returns broken with path and message; test uses a real directory at the file path",
+      "evidence": "api-root-tests.log"
+    },
+    {
+      "id": "B.broken-silent-empty-claim",
+      "command": "source audit apps/desktop/src/main/index.ts:1667-1669 + apps/desktop/src/renderer/components/settings/ProviderSection.tsx:86-91",
+      "exit": null,
+      "status": "PASS",
+      "reading": "broken config yields {ok:true, entries:[]}; UI sets an empty list and no global banner",
+      "evidence": "说明.md"
+    },
+    {
+      "id": "B.workspace-context-not-vacuous",
+      "command": "read apps/desktop/tests/workspace-context.test.ts:43-45",
+      "exit": 0,
+      "status": "FAIL",
+      "reading": "new assertions are expect(main).toContain(source text) only; no WindowWorkspaceContext instance / handler execution",
+      "evidence": "说明.md"
+    }
+  ],
+  "perfEvidence": {
+    "memberFiles": 7,
+    "allChecksPass": true,
+    "runs400": {
+      "count": 2,
+      "openMs": [455.7, 460.5],
+      "p95Ms": [33.77, 37.16],
+      "maxMs": [49.05, 49.77],
+      "dom": 47499,
+      "errors": 0
+    },
+    "runs800": {
+      "count": 5,
+      "openMs": [914.4, 1020.1],
+      "p95Ms": [56.08, 58.47],
+      "maxMs": [57.96, 64.11],
+      "dom": 94299,
+      "errors": 0
+    },
+    "budgets": { "p95Ms": 200, "maxMs": 500, "startupMs": 1500, "openMs": 1500 },
+    "independentRerun": "not executed (stopped per instruction)"
+  },
+  "apiRepro": {
+    "steps": [
+      { "step": "open A (first report for window)", "before": null, "selected": { "ok": true }, "after": null, "installed": [] },
+      { "step": "providerInfo after opening A", "workspace": "/ws/A", "providers": [] },
+      { "step": "switch to B", "before": "/ws/A", "selected": { "ok": true }, "after": "/ws/A", "installed": ["providers-of:/ws/A"] },
+      { "step": "providerInfo after switching to B", "workspace": "/ws/B", "providers": ["providers-of:/ws/A"] },
+      { "step": "scenario2 open GOOD", "before": null, "selected": { "ok": true }, "after": null, "installed": [] },
+      { "step": "scenario2 failed switch", "before": "/ws/GOOD", "selected": { "ok": false }, "after": "/ws/GOOD", "installed": [] },
+      { "step": "scenario2 renderer clear call", "before": "/ws/GOOD", "selected": { "ok": true }, "after": "/ws/GOOD", "installed": ["providers-of:/ws/GOOD"] },
+      { "step": "providerInfo after failure + clear", "workspace": null, "providers": ["providers-of:/ws/GOOD"] }
+    ],
+    "rootCause": "WindowWorkspaceContext.run() snapshots entry.workspace at invocation start (window-workspace-context.ts:19); select() mutates only entry.workspace (:47); current() returns the snapshot (:24). setWorkspaceContext reads current() after select (index.ts:1420).",
+    "scope": "class-level faithful emulation of the handler; full Electron IPC end-to-end not covered"
+  },
+  "boundaries": [
+    "Performance numbers are single-machine Apple M3 synthetic-fixture readings; not independently rerun in this round.",
+    "API repro is class-level with the real WindowWorkspaceContext, not a full Electron IPC end-to-end run.",
+    "The member comparison document's pre-change 400 ms figure (699.5) has no corresponding JSON in diagnostics (baseline-recheck-400 is 862.3); 7 final JSONs do not contain process exit codes.",
+    "No real API/credentials/network were used by the five test files; fetch is injected/stubbed and keys are test literals.",
+    "No parity:p1/p2 re-sign, no root/desktop full suite in this round (not requested)."
+  ],
+  "memberFilesSha256": {
+    "前后对照.md": "a4e8a8cf03ec998e1130f3116bfe27a603ff41d1781162128411b3604b54fec3",
+    "run-400-1.json": "f454233122d3ab4f7ef6fd56e723e728cdb18244277a5cef2cc04becd9ba8cc4",
+    "run-400-2.json": "c50e6b96ebe380bd21b3aa18ed58cb4e7bc8be2b2d0adefd4c8b0e7072866865",
+    "run-800-1.json": "fe68a9a647f7247f048eaccd42827b75a12918289ad2102f6a013c8ef593569d",
+    "run-800-2.json": "e99d9db409b0c56a67fcb545242edcf22c8280cfe957f097d21fa89038dad799",
+    "run-800-3.json": "c5fc32585599ab23d2d9d91e674b94d665786f9b3cb6cbbd9078b4497de9fd0a",
+    "run-800-4.json": "f93b2169a8539ab7d48fdb29472deacd4827448433bf46c441635654fd70459d",
+    "run-800-5.json": "f2076ea506c184107d03b930e22bab3868e96d6a60509d71b404da4d160878cb"
+  }
+}

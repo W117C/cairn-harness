@@ -99,6 +99,10 @@ describe("空任务判定 · 硬性排除", () => {
     expect(emptySessionExclusion(facts({ mtimeMs: OLD }), NOW)).toBeNull();
   });
 
+  it("恰好等于 24 小时 ⇒ 不排除（等号边界：判据是 < 24h 才排除）", () => {
+    expect(emptySessionExclusion(facts({ mtimeMs: NOW - EMPTY_SESSION_MIN_AGE_MS }), NOW)).toBeNull();
+  });
+
   it("反例：一条干净的老空任务不被任何理由排除", () => {
     expect(emptySessionExclusion(facts(), NOW)).toBeNull();
   });
@@ -121,6 +125,19 @@ describe("空任务判定 · 候选清单", () => {
     );
     expect(out.map((x) => x.id)).toEqual(["a", "b", "c"]);
     expect(out.map((x) => x.tier)).toEqual(["A", "B", "C"]);
+  });
+
+  it("同档按行数升序（让 a.lines - b.lines 分支真的执行）", () => {
+    const out = emptySessionCandidates(
+      [
+        facts({ id: "c5", lines: 5, eventTypes: ["session_meta", "user_message"] }),
+        facts({ id: "c2", lines: 2, eventTypes: ["session_meta", "user_message"] }),
+        facts({ id: "b1", lines: 1, headIsForkMeta: true }),
+      ],
+      NOW,
+    );
+    expect(out.map((x) => x.id)).toEqual(["b1", "c2", "c5"]);
+    expect(out.map((x) => x.tier)).toEqual(["B", "C", "C"]);
   });
 
   it("混合输入：只留下真正可清的，被排除的与有内容的都不出现", () => {

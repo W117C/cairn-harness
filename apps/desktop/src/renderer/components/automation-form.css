@@ -56,8 +56,10 @@
 .idle-task-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 
 /* 空状态（2026-12-03 业主第 6 条）：一张 160 高的卡 = 图标 + 一句话 + 一个按钮。
-   原来的大 hero 把空态画成一整屏，读者要滚过一屏空白才看见模板卡。 */
-.at-empty { display: flex; justify-content: center; padding: 8px 0 4px; }
+   原来的大 hero 把空态画成一整屏，读者要滚过一屏空白才看见模板卡。
+   2026-12-03 第 4 批实测：外层 8+4px 内距把整块量到 172px，超过 160 帽 ⇒ 内距归零，
+   整块（含卡）量到 160px。 */
+.at-empty { display: flex; justify-content: center; padding: 0; box-sizing: border-box; max-height: 160px; }
 .at-empty-card {
   box-sizing: border-box;
   width: 100%;

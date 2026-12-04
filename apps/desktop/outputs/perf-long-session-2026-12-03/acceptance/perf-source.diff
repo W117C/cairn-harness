@@ -1,0 +1,96 @@
+diff --git a/apps/desktop/src/renderer/components/FindBar.tsx b/apps/desktop/src/renderer/components/FindBar.tsx
+index f465937c..0017bc1b 100644
+--- a/apps/desktop/src/renderer/components/FindBar.tsx
++++ b/apps/desktop/src/renderer/components/FindBar.tsx
+@@ -53,8 +53,11 @@ export function foldedHitSeqs(rows: readonly StreamRow[], folded: ReadonlySet<nu
+ }
+ 
+ function flash(el: HTMLElement): void {
++  // 2026-12-03：收起态 process-fold 走 content-visibility:hidden（不布局子树）——
++  // 命中的节点没有盒，scrollIntoView 是空操作；滚到它所属的折叠行，保持原来的落点。
++  const anchor = el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el;
+   // inline: "nearest" ——只定位纵向，不许把祖先（对话列）横向拖走。
+-  el.scrollIntoView({ block: "center", behavior: scrollBehavior("smooth"), inline: "nearest" });
++  anchor.scrollIntoView({ block: "center", behavior: scrollBehavior("smooth"), inline: "nearest" });
+   const row = el.closest(".row");
+   if (!(row instanceof HTMLElement)) return;
+   row.classList.remove("find-hit");
+diff --git a/apps/desktop/src/renderer/components/stream-process.css b/apps/desktop/src/renderer/components/stream-process.css
+index 83283025..84d6bb2f 100644
+--- a/apps/desktop/src/renderer/components/stream-process.css
++++ b/apps/desktop/src/renderer/components/stream-process.css
+@@ -410,6 +410,14 @@
+    （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */
+ .process-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s var(--t-med); }
+ .process-fold[data-open="true"] .process-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s; }
++/* 2026-12-03（长会话首开实测）：收起态折叠体已 aria-hidden，内容无需参与样式/布局——
++   content-visibility 让 800 轮会话里的 800 个折叠子树在首开时跳过计算；DOM 与
++   `.fold-inner` 原样保留（process-fold.test.tsx 的「折起来不等于扔掉」不破），展开时
++   选择器失配、内容照常进入布局。悬停/聚焦期间例外：收起动画要从内容高度收到 0，
++   抽掉内容会变成瞬跳（与 R5 的 grid-rows 过渡冲突）；指针/焦点离开后即恢复跳过。 */
++.process-fold-body[data-open="false"] { content-visibility: hidden; }
++.process-fold:hover .process-fold-body[data-open="false"],
++.process-fold:focus-within .process-fold-body[data-open="false"] { content-visibility: visible; }
+ /* padding-left 从 14 归零：折叠体内的行也要与正文同一条左缘（2026-12-02 业主）。 */
+ .process-fold-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 6px 0; }
+ /* 2026-11-19 修右缘锯齿（75 支探针重估 layout-smoke 取证，fold-diag 实测定根因）：
+diff --git a/apps/desktop/src/renderer/state/conversation-navigation.ts b/apps/desktop/src/renderer/state/conversation-navigation.ts
+index d24f5763..c401fd46 100644
+--- a/apps/desktop/src/renderer/state/conversation-navigation.ts
++++ b/apps/desktop/src/renderer/state/conversation-navigation.ts
+@@ -108,7 +108,12 @@ export function useConversationNavigation(deps: ConversationNavigationDeps) {
+       const toggle = el?.closest(".toolcluster")?.querySelector<HTMLButtonElement>('.tool-group-toggle[aria-expanded="false"]');
+       toggle?.click();
+       requestAnimationFrame(() => {
+-        (el instanceof HTMLElement ? el : null)?.scrollIntoView({ behavior: scrollBehavior("smooth"), block: "center", inline: "nearest" });
++        // 2026-12-03：收起态 process-fold 走 content-visibility:hidden（不布局子树）——
++        // 时间线命中折叠内的事件时它没有盒，滚到所属折叠行（落点与改动前一致）。
++        const anchor = el instanceof HTMLElement
++          ? (el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el)
++          : null;
++        anchor?.scrollIntoView({ behavior: scrollBehavior("smooth"), block: "center", inline: "nearest" });
+       });
+     }));
+   }, [events, streamEl]);
+diff --git a/apps/desktop/tests/find-bar.test.tsx b/apps/desktop/tests/find-bar.test.tsx
+index 14b772da..a585646f 100644
+--- a/apps/desktop/tests/find-bar.test.tsx
++++ b/apps/desktop/tests/find-bar.test.tsx
+@@ -99,6 +99,8 @@ describe("折叠轮次里的命中（第 926 页）", () => {
+     expect(src).toContain("props.onExpandRound?.(round);");
+     expect(src).toContain("revealFolded(hit.seq, hit.round);");
+     expect(src).toContain('querySelector<HTMLElement>(`[data-event-id="${String(seq + 1)}"] .t`)');
++    // 收起态 process-fold 的子树不布局：命中在折叠内时滚折叠行，避免 scrollIntoView 空操作。
++    expect(src).toContain(`el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el`);
+     const view = read("../src/renderer/panes/WorkbenchView.tsx");
+     expect(view).toContain("rows={streamRows}");
+     expect(view).toContain("foldedRounds={foldedRounds}");
+diff --git a/apps/desktop/tests/inspector.test.tsx b/apps/desktop/tests/inspector.test.tsx
+index 43de77b5..98eaf2cb 100644
+--- a/apps/desktop/tests/inspector.test.tsx
++++ b/apps/desktop/tests/inspector.test.tsx
+@@ -258,6 +258,8 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销
+   it("timeline 跳转锚（data-event-id → scrollIntoView）与快照撤销接线", () => {
+     expect(appSrc).toContain("const jumpToEvent = useCallback");
+     expect(appSrc).toContain('querySelector(`[data-event-id="${String(eventId)}"]`)');
++    // 收起态 process-fold 的子树不布局：折叠内事件滚折叠行，避免 scrollIntoView 空操作。
++    expect(appSrc).toContain(`el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el`);
+     // 还原要带上 sessionId（2026-10-19）：主进程据此往**这个会话**的事件流落 file_restored，
+     //  否则改动面（改动 Tab / 变更窗格 / Changes 徽标 / 交付卡的「改动已验证」）还当文件没撤。
+     // 这一条比旧的"只认 `{ path, snapshotId }`"更严：少了 sessionId 就不许过。
+diff --git a/apps/desktop/tests/layout-motion.test.tsx b/apps/desktop/tests/layout-motion.test.tsx
+index 5148c850..182dda62 100644
+--- a/apps/desktop/tests/layout-motion.test.tsx
++++ b/apps/desktop/tests/layout-motion.test.tsx
+@@ -30,6 +30,11 @@ describe("移植 R5 ② 过程带折叠体：grid-rows 高度过渡取代 hidden
+     expect(procCss).not.toContain(".process-fold-body[hidden]");
+     expect(procCss).toContain("var(--ease-out)");
+   });
++  it("收起态折叠体跳过样式/布局；悬停/聚焦期间仍参与收起过渡（长会话首开）", () => {
++    expect(procCss).toMatch(/\.process-fold-body\[data-open="false"\]\s*\{\s*content-visibility: hidden;\s*\}/);
++    expect(procCss).toMatch(/\.process-fold:hover \.process-fold-body\[data-open="false"\],\s*\.process-fold:focus-within \.process-fold-body\[data-open="false"\]\s*\{\s*content-visibility: visible;\s*\}/);
++    expect(procCss).not.toMatch(/process-fold-body\[data-open="true"\][^}]*content-visibility: hidden/);
++  });
+   it("减弱动效两路都关掉折叠过渡（根属性显式 none + 系统媒体全局归零）", () => {
+     expect(css).toContain('[data-reduce-motion="true"] .process-fold-body { transition: none; }');
+     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*transition-duration: 0\.01ms !important/);

@@ -1,0 +1,91 @@
+{
+  "mode": "fold",
+  "startedAt": "2026-12-03T16:40:04.130Z",
+  "checks": [
+    {
+      "name": "夹具构造：折叠存在且收起",
+      "ok": true,
+      "reading": {
+        "foldOpen": "false",
+        "contentVisibility": "hidden",
+        "ariaHidden": "true",
+        "midInDom": true,
+        "midText": "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"
+      }
+    },
+    {
+      "name": "夹具构造：中间 assistant 正文在收起折叠内",
+      "ok": true,
+      "reading": "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"
+    },
+    {
+      "name": "查找后 process-fold data-open=true",
+      "ok": true,
+      "reading": "true"
+    },
+    {
+      "name": "查找后折叠体 content-visibility=visible",
+      "ok": true,
+      "reading": "visible"
+    },
+    {
+      "name": "命中行带 find-hit 且文本唯一",
+      "ok": true,
+      "reading": "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026"
+    },
+    {
+      "name": "命中行 getBoundingClientRect 在视口且非零",
+      "ok": true,
+      "reading": {
+        "rect": {
+          "top": 227,
+          "bottom": 254.1953125,
+          "left": 434,
+          "right": 1114,
+          "height": 27.1953125,
+          "width": 680
+        },
+        "viewport": {
+          "w": 1291,
+          "h": 866
+        }
+      }
+    },
+    {
+      "name": "命中行不是只滚折叠行（命中 rect 与 fold rect 同时记录）",
+      "ok": true,
+      "reading": {
+        "hit": {
+          "top": 227,
+          "bottom": 254.1953125,
+          "left": 434,
+          "right": 1114,
+          "height": 27.1953125,
+          "width": 680
+        },
+        "fold": {
+          "top": 165,
+          "bottom": 322.1953125
+        }
+      }
+    },
+    {
+      "name": "FindBar 计数为 1/1",
+      "ok": true,
+      "reading": "1/1"
+    },
+    {
+      "name": "控制台错误 0",
+      "ok": true,
+      "reading": []
+    }
+  ],
+  "errors": [],
+  "shots": {
+    "before": "/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/findbar-fold-before.png",
+    "after": "/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/findbar-fold-hit.png"
+  },
+  "consoleErrors": [],
+  "finishedAt": "2026-12-03T16:40:05.325Z",
+  "ok": true
+}

@@ -410,6 +410,14 @@
    （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */
 .process-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s var(--t-med); }
 .process-fold[data-open="true"] .process-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s; }
+/* 2026-12-03（长会话首开实测）：收起态折叠体已 aria-hidden，内容无需参与样式/布局——
+   content-visibility 让 800 轮会话里的 800 个折叠子树在首开时跳过计算；DOM 与
+   `.fold-inner` 原样保留（process-fold.test.tsx 的「折起来不等于扔掉」不破），展开时
+   选择器失配、内容照常进入布局。悬停/聚焦期间例外：收起动画要从内容高度收到 0，
+   抽掉内容会变成瞬跳（与 R5 的 grid-rows 过渡冲突）；指针/焦点离开后即恢复跳过。 */
+.process-fold-body[data-open="false"] { content-visibility: hidden; }
+.process-fold:hover .process-fold-body[data-open="false"],
+.process-fold:focus-within .process-fold-body[data-open="false"] { content-visibility: visible; }
 /* padding-left 从 14 归零：折叠体内的行也要与正文同一条左缘（2026-12-02 业主）。 */
 .process-fold-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 6px 0; }
 /* 2026-11-19 修右缘锯齿（75 支探针重估 layout-smoke 取证，fold-diag 实测定根因）：

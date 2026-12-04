@@ -1,0 +1,13 @@
+backup=/tmp/cairn-evidence-backup-round3-20261204
+outputs/claude-parity-p1-2026-11-25 files=51
+ size=3.3M
+outputs/claude-parity-p2-2026-11-27 files=344
+ size=57M
+outputs/cds-parity-verify files=10
+ size=1.7M
+outputs/ime-guard-749 files=1
+ size=4.0K
+outputs/queue-key-750 files=1
+ size=4.0K
+outputs/overlay-mutex-752 files=1
+ size=4.0K

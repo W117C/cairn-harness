@@ -1,0 +1,192 @@
+== root typecheck ==
+typecheck: tsc --noEmit 通过（0 条报错）✅
+ROOT_TYPECHECK_EXIT=0
+== desktop typecheck ==
+$ tsc -p tsconfig.json --noEmit
+DESKTOP_TYPECHECK_EXIT=0
+== desktop build ==
+$ pnpm run build:preload && vite build && tsc -p tsconfig.json --noEmit
+$ esbuild src/preload/index.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/preload.cjs
+
+  dist-electron/preload.cjs  14.0kb
+
+⚡ Done in 7ms
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "../../src/main/ipc-protocol" without a file extension (vite.config.ts:5:38). Add the file extension
+  - import "./src/main/csp" without a file extension (vite.config.ts:7:29). Add the file extension
+  - import "../../../../src/main/wallpaper-protocol" without a file extension (src/main/csp.ts:11:34). Add the file extension
+  - import "../events" resolves to a directory index (../../src/main/ipc-protocol.ts:4:68). Import the index file directly
+  - import "../permissions" resolves to a directory index (../../src/main/ipc-protocol.ts:5:37). Import the index file directly
+  - import "../surface-mode" without a file extension (../../src/main/ipc-protocol.ts:6:41). Add the file extension
+  - import "../tools/base" without a file extension (../../src/main/ipc-protocol.ts:7:31). Add the file extension
+  - import "./sandbox" without a file extension (../../src/main/ipc-protocol.ts:8:36). Add the file extension
+  - import "./settings" without a file extension (../../src/main/ipc-protocol.ts:9:34). Add the file extension
+  - import "./onboarding-groups" without a file extension (../../src/main/ipc-protocol.ts:10:38). Add the file extension
+  - import "./scheduler" without a file extension (../../src/main/ipc-protocol.ts:11:39). Add the file extension
+  - import "./idle-tasks" without a file extension (../../src/main/ipc-protocol.ts:12:86). Add the file extension
+  - import "../tools/background-tasks" without a file extension (../../src/main/ipc-protocol.ts:13:43). Add the file extension
+  - import "./subagent-settings" without a file extension (../../src/main/ipc-protocol.ts:14:65). Add the file extension
+  - import "./user-integration-settings" without a file extension (../../src/main/ipc-protocol.ts:15:48). Add the file extension
+  - import "./license" without a file extension (../../src/main/ipc-protocol.ts:16:57). Add the file extension
+  - import "./build-info" without a file extension (../../src/main/ipc-protocol.ts:17:32). Add the file extension
+  - import "./preferences" without a file extension (../../src/main/ipc-protocol.ts:18:38). Add the file extension
+  - import "./updater" without a file extension (../../src/main/ipc-protocol.ts:19:40). Add the file extension
+  - import "./project-registry" without a file extension (../../src/main/ipc-protocol.ts:20:53). Add the file extension
+  - import "./change-diff" without a file extension (../../src/main/ipc-protocol.ts:21:40). Add the file extension
+  - import "./workspace-fs" without a file extension (../../src/main/ipc-protocol.ts:22:54). Add the file extension
+  - import "./empty-sessions" without a file extension (../../src/main/ipc-protocol.ts:23:44). Add the file extension
+  - import "./session-metadata" without a file extension (../../src/main/ipc-protocol.ts:24:44). Add the file extension
+  - import "./run-attachments" without a file extension (../../src/main/ipc-protocol.ts:25:45). Add the file extension
+  - import "./sessions" without a file extension (../../src/main/ipc-protocol.ts:26:40). Add the file extension
+  - import "../tools/lsp" without a file extension (../../src/main/ipc-protocol.ts:27:32). Add the file extension
+  - import "../providers/capabilities" without a file extension (../../src/main/ipc-protocol.ts:28:37). Add the file extension
+  - import "./provider-runtime" without a file extension (../../src/main/ipc-protocol.ts:29:35). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:30:40). Add the file extension
+  - import "../agent/plugins/types" without a file extension (../../src/main/ipc-protocol.ts:31:38). Add the file extension
+  - import "./suggest-next" without a file extension (../../src/main/ipc-protocol.ts:33:40). Add the file extension
+  - import "./orchestration-service" without a file extension (../../src/main/ipc-protocol.ts:34:123). Add the file extension
+  - import "./plugin-marketplace-store" without a file extension (../../src/main/ipc-protocol.ts:35:48). Add the file extension
+  - import "./plugin-install-jobs" without a file extension (../../src/main/ipc-protocol.ts:36:39). Add the file extension
+  - import "./plugin-install-registry" without a file extension (../../src/main/ipc-protocol.ts:37:64). Add the file extension
+  - import "./plugin-source" without a file extension (../../src/main/ipc-protocol.ts:38:42). Add the file extension
+  - import "./plugin-update-check" without a file extension (../../src/main/ipc-protocol.ts:39:40). Add the file extension
+  - import "./orchestration-service" without a file extension (../../src/main/ipc-protocol.ts:40:146). Add the file extension
+  - import "./plugin-marketplace-store" without a file extension (../../src/main/ipc-protocol.ts:41:48). Add the file extension
+  - import "./plugin-install-jobs" without a file extension (../../src/main/ipc-protocol.ts:42:83). Add the file extension
+  - import "./plugin-install-registry" without a file extension (../../src/main/ipc-protocol.ts:43:64). Add the file extension
+  - import "./plugin-source" without a file extension (../../src/main/ipc-protocol.ts:44:56). Add the file extension
+  - import "./plugin-update-check" without a file extension (../../src/main/ipc-protocol.ts:45:60). Add the file extension
+  - import "../events" resolves to a directory index (../../src/main/ipc-protocol.ts:47:33). Import the index file directly
+  - import "../permissions" resolves to a directory index (../../src/main/ipc-protocol.ts:48:37). Import the index file directly
+  - import "./settings" without a file extension (../../src/main/ipc-protocol.ts:49:34). Add the file extension
+  - import "./project-registry" without a file extension (../../src/main/ipc-protocol.ts:50:53). Add the file extension
+  - import "./session-metadata" without a file extension (../../src/main/ipc-protocol.ts:56:44). Add the file extension
+  - import "./run-attachments" without a file extension (../../src/main/ipc-protocol.ts:57:45). Add the file extension
+  - import "./sessions" without a file extension (../../src/main/ipc-protocol.ts:58:40). Add the file extension
+  - import "../providers/capabilities" without a file extension (../../src/main/ipc-protocol.ts:59:37). Add the file extension
+  - import "./suggest-next" without a file extension (../../src/main/ipc-protocol.ts:60:59). Add the file extension
+  - import "./provider-runtime" without a file extension (../../src/main/ipc-protocol.ts:61:35). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:62:40). Add the file extension
+  - import "./project-templates" without a file extension (../../src/main/ipc-protocol.ts:63:64). Add the file extension
+  - import "../providers/discovery" without a file extension (../../src/main/ipc-protocol.ts:64:40). Add the file extension
+  - import "../providers/provider-draft" without a file extension (../../src/main/ipc-protocol.ts:65:36). Add the file extension
+  - import "../providers/discovery" without a file extension (../../src/main/ipc-protocol.ts:67:40). Add the file extension
+  - import "../providers/provider-draft" without a file extension (../../src/main/ipc-protocol.ts:68:36). Add the file extension
+  - import "./project-preview" without a file extension (../../src/main/ipc-protocol.ts:69:38). Add the file extension
+  - import "./project-templates" without a file extension (../../src/main/ipc-protocol.ts:71:39). Add the file extension
+  - import "./doctor" without a file extension (../../src/main/ipc-protocol.ts:74:35). Add the file extension
+  - import "./evolve/report" without a file extension (../../src/main/ipc-protocol.ts:75:35). Add the file extension
+  - import "./evolve/report" without a file extension (../../src/main/ipc-protocol.ts:76:35). Add the file extension
+  - import "./session-search" without a file extension (../../src/main/ipc-protocol.ts:84:42). Add the file extension
+  - import "./session-search" without a file extension (../../src/main/ipc-protocol.ts:85:42). Add the file extension
+  - import "./provider-connection" without a file extension (../../src/main/ipc-protocol.ts:86:47). Add the file extension
+  - import "../tools/web-search" without a file extension (../../src/main/ipc-protocol.ts:87:37). Add the file extension
+  - import "../tools/web-search" without a file extension (../../src/main/ipc-protocol.ts:88:37). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2334 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                   4.25 kB │ gzip:  2.02 kB
+dist/assets/NotoSerifVariable-f932DlCQ.woff2     76.55 kB
+dist/assets/InterVariable-DJwk3cVO.woff2        137.26 kB
+dist/assets/JetBrainsMonoVariable-DgTxpPXt.ttf  303.14 kB
+dist/assets/BackgroundCommands-BBELTBGi.css       0.88 kB │ gzip:  0.37 kB
+dist/assets/OrchestrationPane-Cr4HHusk.css        2.27 kB │ gzip:  0.80 kB
+dist/assets/EmptyTasksDialog-CGKDKCML.css         2.44 kB │ gzip:  0.81 kB
+dist/assets/transcript-CQCTj1t0.css               2.55 kB │ gzip:  0.69 kB
+dist/assets/SessionPreviewPane-B1NjivNq.css       2.55 kB │ gzip:  0.79 kB
+dist/assets/TeamPane-C6KEkx52.css                 2.88 kB │ gzip:  0.81 kB
+dist/assets/PaneDock-BdKLqAy8.css                 5.48 kB │ gzip:  1.53 kB
+dist/assets/ModelMenu-B_b5Z7hi.css                5.50 kB │ gzip:  1.41 kB
+dist/assets/App-Bz58oB1l.css                      9.58 kB │ gzip:  2.34 kB
+dist/assets/Stream-CuTXdCcZ.css                  11.98 kB │ gzip:  2.62 kB
+dist/assets/SettingsPanel-CdO4t8h-.css           17.16 kB │ gzip:  3.71 kB
+dist/assets/AppPage-OIWVFEmS.css                 28.66 kB │ gzip:  5.66 kB
+dist/assets/index-DzsNGNWY.css                  356.77 kB │ gzip: 59.37 kB
+dist/assets/chevron-left-DQ9iyGjG.js              0.17 kB │ gzip:  0.17 kB
+dist/assets/chevron-right-DATPzG4a.js             0.17 kB │ gzip:  0.16 kB
+dist/assets/square-wfadaCHE.js                    0.18 kB │ gzip:  0.17 kB
+dist/assets/format-bytes-bYoPl2zN.js              0.20 kB │ gzip:  0.17 kB
+dist/assets/arrow-left-CQm8Qgk3.js                0.20 kB │ gzip:  0.18 kB
+dist/assets/arrow-up-right-BLn6pEpu.js            0.20 kB │ gzip:  0.18 kB
+dist/assets/rotate-cw-CxJSXpmh.js                 0.24 kB │ gzip:  0.21 kB
+dist/assets/folder-NzhGGNqC.js                    0.26 kB │ gzip:  0.21 kB
+dist/assets/download-BxOPYzlg.js                  0.27 kB │ gzip:  0.22 kB
+dist/assets/copy-cGIT9Y7_.js                      0.27 kB │ gzip:  0.23 kB
+dist/assets/globe-DQHML-24.js                     0.28 kB │ gzip:  0.21 kB
+dist/assets/eye-Q3Hf40YB.js                       0.29 kB │ gzip:  0.23 kB
+dist/assets/rotate-ccw-clock-ClzexdDp.js          0.30 kB │ gzip:  0.24 kB
+dist/assets/send-B3AWStPS.js                      0.33 kB │ gzip:  0.25 kB
+dist/assets/triangle-alert-Tb-SvJ5y.js            0.33 kB │ gzip:  0.25 kB
+dist/assets/refresh-cw-CYJpKsqa.js                0.36 kB │ gzip:  0.25 kB
+dist/assets/trash-ClDughuA.js                     0.38 kB │ gzip:  0.25 kB
+dist/assets/file-text-BPDTZwJu.js                 0.42 kB │ gzip:  0.27 kB
+dist/assets/clipboard-list-9m4GYNw_.js            0.45 kB │ gzip:  0.28 kB
+dist/assets/sliders-horizontal-H-GjgFdY.js        0.46 kB │ gzip:  0.26 kB
+dist/assets/relative-time-hRUvxQ2P.js             0.51 kB │ gzip:  0.30 kB
+dist/assets/ConfirmDialog-CQw6P6L5.js             0.67 kB │ gzip:  0.34 kB
+dist/assets/permission-labels-rZftAH5R.js         0.80 kB │ gzip:  0.33 kB
+dist/assets/addon-fit-DIOBYJe3.js                 1.20 kB │ gzip:  0.49 kB
+dist/assets/useNow-D7W2s6WP.js                    1.53 kB │ gzip:  0.83 kB
+dist/assets/preload-helper-CRzLMJPS.js            1.53 kB │ gzip:  0.80 kB
+dist/assets/PopoutApp-CD19zMBa.js                 1.80 kB │ gzip:  0.86 kB
+dist/assets/BackgroundCommands-C7ujoT8_.js        2.00 kB │ gzip:  1.05 kB
+dist/assets/SessionFilterMenu-CkuUC2Id.js         2.98 kB │ gzip:  1.14 kB
+dist/assets/createLucideIcon-BU0We1Ir.js          3.07 kB │ gzip:  1.47 kB
+dist/assets/EmptyTasksDialog-COHo857W.js          3.26 kB │ gzip:  1.07 kB
+dist/assets/TerminalPane-BpDDWExS.js              3.32 kB │ gzip:  1.47 kB
+dist/assets/ConfirmScrims-DdHm9NW6.js             3.67 kB │ gzip:  1.10 kB
+dist/assets/SessionLogDialog-Cx66HzBl.js          3.77 kB │ gzip:  1.34 kB
+dist/assets/ApprovalCard-DLI6ueCj.js              4.52 kB │ gzip:  1.83 kB
+dist/assets/AddProjectMenu-Cxuc_PDY.js            5.02 kB │ gzip:  1.72 kB
+dist/assets/SessionPreviewPane-5nr6CSst.js        5.16 kB │ gzip:  2.13 kB
+dist/assets/NewProjectDialog-ga9Fb1JJ.js          5.29 kB │ gzip:  2.03 kB
+dist/assets/ChangesPane-Cl6Ob6hH.js               5.54 kB │ gzip:  2.09 kB
+dist/assets/SendQueueStrip-B4gPaa8Y.js            5.61 kB │ gzip:  1.90 kB
+dist/assets/FilePane-CCL1QQw-.js                  6.03 kB │ gzip:  2.12 kB
+dist/assets/SidechatPane-DI2VQvWb.js              6.78 kB │ gzip:  2.69 kB
+dist/assets/TeamPane-BmihSsy_.js                  7.00 kB │ gzip:  2.06 kB
+dist/assets/react-BQ7o4F5D.js                     7.17 kB │ gzip:  2.83 kB
+dist/assets/settings-nav-CWctDag_.js              8.76 kB │ gzip:  3.80 kB
+dist/assets/settings-ui-SwLsaI7v.js               9.86 kB │ gzip:  2.47 kB
+dist/assets/navigation-C8sO2khO.js               10.09 kB │ gzip:  3.89 kB
+dist/assets/transcript-bvwf5ezd.js               10.12 kB │ gzip:  4.38 kB
+dist/assets/ModelMenu-RkJmpiXq.js                10.62 kB │ gzip:  3.48 kB
+dist/assets/OrchestrationPane-DuZsOMJi.js        14.01 kB │ gzip:  5.25 kB
+dist/assets/markdown-DcEKD8PH.js                 15.14 kB │ gzip:  5.32 kB
+dist/assets/dist-8htTKZlS.js                     33.87 kB │ gzip:  9.39 kB
+dist/assets/Stream-DDWYWczx.js                   35.62 kB │ gzip: 11.27 kB
+dist/assets/PaneDock-D3JF_yaX.js                 36.26 kB │ gzip: 11.42 kB
+dist/assets/locale-BTpPq8ud.js                   39.13 kB │ gzip: 13.97 kB
+dist/assets/CommandPalette-AzSacYaA.js           39.45 kB │ gzip: 13.19 kB
+dist/assets/strings-BEOUURs6.js                  74.77 kB │ gzip: 29.37 kB
+dist/assets/command-gate-B9cvGr_v.js            107.89 kB │ gzip: 36.77 kB
+dist/assets/SettingsPanel-dJKHgcZH.js           137.10 kB │ gzip: 36.74 kB
+dist/assets/AppPage-DJnHqukx.js                 139.54 kB │ gzip: 36.55 kB
+dist/assets/index-BR9jhCzX.js                   147.05 kB │ gzip: 49.18 kB
+dist/assets/xterm-BMsy1fDS.js                   330.92 kB │ gzip: 83.01 kB
+dist/assets/App-AY3M-AW1.js                     335.71 kB │ gzip: 99.96 kB
+
+✓ built in 265ms
+DESKTOP_BUILD_EXIT=0
+== desktop boundary ==
+$ node --import tsx scripts/desktop-boundary-check.ts
+desktop-boundary-check: 绿（src 无反向依赖、无 UI import）
+BOUNDARY_EXIT=0
+== renderer layer ==
+$ node --import tsx scripts/renderer-layer-check.ts
+renderer-layer-check: 绿（303 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 1200·App 900）
+RENDERER_EXIT=0
+== docs check ==
+$ node --import tsx scripts/docs-check.ts
+  台账 sha 面：抽到 590 条候选｜非提交形而带理由豁免 5 条
+  凭证对账面：可比对 523 个读数（红 0）｜页未点名取料目录 0 个＝未检｜未点名页 0 页（帽 0，只准调低）｜点名但目录读不到 0 个＝取不到｜登记不可回查 8 条｜弱证 0 对（帽 0，只准调低）｜证人无身份行 263 对＝这一格无从判｜已登记不可回查 10 页／20 条
+  证人点名面（整本台账）：528 页点名 761 条 dated 工件（红 0）｜登记 12 条（帽，只准调低）
+  省略式点名面：7 处（帽 7，只准调低；少一处也要出声）
+  页号唯一面：1391 张页标题（另有 2563 个抬头不是页，如 h3 小节）｜重复号 106 个（登记 106，只准调低）｜新撞的 0 个红在下方｜下一个未占用页号：1347
+docs-check: 受检项全绿
+DOCS_EXIT=0
+== diff check ==
+DIFF_EXIT=0

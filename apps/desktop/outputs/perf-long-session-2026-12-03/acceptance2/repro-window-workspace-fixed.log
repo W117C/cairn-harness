@@ -1,0 +1,139 @@
+{
+  "node": "v24.19.0",
+  "steps": [
+    {
+      "step": "open A (first report for this window)",
+      "result": {
+        "before": null,
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/A",
+        "installed": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after opening A",
+      "result": {
+        "workspace": "/ws/A",
+        "providers": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "switch to B",
+      "result": {
+        "before": "/ws/A",
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/B",
+        "installed": [
+          "providers-of:/ws/B"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after switching to B",
+      "result": {
+        "workspace": "/ws/B",
+        "providers": [
+          "providers-of:/ws/B"
+        ]
+      }
+    },
+    {
+      "step": "next invocation: set context to A (no-op switch)",
+      "result": {
+        "before": "/ws/B",
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/A",
+        "installed": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after that call",
+      "result": {
+        "workspace": "/ws/A",
+        "providers": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 open GOOD",
+      "result": {
+        "before": null,
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/GOOD",
+        "installed": [
+          "providers-of:/ws/GOOD"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 switch to unregistered path (fails)",
+      "result": {
+        "before": "/ws/GOOD",
+        "selected": {
+          "ok": false,
+          "error": "未注册的工作区，已拒绝：/ws/NOT-REGISTERED"
+        },
+        "after": "/ws/GOOD",
+        "installed": [
+          "providers-of:/ws/GOOD"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 providerInfo after failed switch",
+      "result": {
+        "workspace": "/ws/GOOD",
+        "providers": [
+          "providers-of:/ws/GOOD"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 renderer follow-up clear call",
+      "result": {
+        "before": "/ws/GOOD",
+        "selected": {
+          "ok": true
+        },
+        "after": null,
+        "installed": []
+      }
+    },
+    {
+      "step": "scenario2 providerInfo after failure + clear",
+      "result": {
+        "workspace": null,
+        "providers": []
+      }
+    }
+  ]
+}
+PASS 首开 A 当次 current=A
+PASS 首开 A 装 A
+PASS 首开后 providerInfo workspace=A
+PASS 首开后 providerInfo providers=A
+PASS A→B 当次 current=B
+PASS A→B 装 B
+PASS 切 B 后 providerInfo workspace/providers 一致
+PASS 再切 A 装 A
+PASS 失败切换不清空当前 GOOD
+PASS 失败切换后 providerInfo 仍是 GOOD
+PASS 清空当次 current=null
+PASS 清空后注册表为空
+PASS 清空后 providerInfo workspace=null/providers=[]
+REPRO-FIXED: 13/13 断言通过

@@ -1,0 +1,151 @@
+{
+  "generatedAt": "2026-12-03T16:08:12.198Z",
+  "memberFiles": 7,
+  "allChecksPass": true,
+  "failures": [],
+  "runs400": [
+    {
+      "file": "run-400-1.json",
+      "sha256": "f454233122d3ab4f7ef6fd56e723e728cdb18244277a5cef2cc04becd9ba8cc4",
+      "turns": 400,
+      "openMs": 460.5,
+      "p95": 37.16,
+      "max": 49.77,
+      "startupMs": 214.6,
+      "domNodes": 47499,
+      "users": 401,
+      "assistants": 401,
+      "tools": 400,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    },
+    {
+      "file": "run-400-2.json",
+      "sha256": "c50e6b96ebe380bd21b3aa18ed58cb4e7bc8be2b2d0adefd4c8b0e7072866865",
+      "turns": 400,
+      "openMs": 455.7,
+      "p95": 33.77,
+      "max": 49.05,
+      "startupMs": 209,
+      "domNodes": 47499,
+      "users": 401,
+      "assistants": 401,
+      "tools": 400,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    }
+  ],
+  "runs800": [
+    {
+      "file": "run-800-1.json",
+      "sha256": "fe68a9a647f7247f048eaccd42827b75a12918289ad2102f6a013c8ef593569d",
+      "turns": 800,
+      "openMs": 979.7,
+      "p95": 58.05,
+      "max": 58.2,
+      "startupMs": 351,
+      "domNodes": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    },
+    {
+      "file": "run-800-2.json",
+      "sha256": "e99d9db409b0c56a67fcb545242edcf22c8280cfe957f097d21fa89038dad799",
+      "turns": 800,
+      "openMs": 1020.1,
+      "p95": 56.99,
+      "max": 64.11,
+      "startupMs": 211,
+      "domNodes": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    },
+    {
+      "file": "run-800-3.json",
+      "sha256": "c5fc32585599ab23d2d9d91e674b94d665786f9b3cb6cbbd9078b4497de9fd0a",
+      "turns": 800,
+      "openMs": 914.4,
+      "p95": 58.47,
+      "max": 62.32,
+      "startupMs": 221.7,
+      "domNodes": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    },
+    {
+      "file": "run-800-4.json",
+      "sha256": "f93b2169a8539ab7d48fdb29472deacd4827448433bf46c441635654fd70459d",
+      "turns": 800,
+      "openMs": 970.9,
+      "p95": 56.08,
+      "max": 57.96,
+      "startupMs": 242.6,
+      "domNodes": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    },
+    {
+      "file": "run-800-5.json",
+      "sha256": "f2076ea506c184107d03b930e22bab3868e96d6a60509d71b404da4d160878cb",
+      "turns": 800,
+      "openMs": 975.3,
+      "p95": 57.01,
+      "max": 58.26,
+      "startupMs": 228.1,
+      "domNodes": 94299,
+      "users": 801,
+      "assistants": 801,
+      "tools": 800,
+      "errors": 0,
+      "checks": 15,
+      "failedChecks": []
+    }
+  ],
+  "range800": {
+    "openMs": [
+      914.4,
+      1020.1
+    ],
+    "p95": [
+      56.08,
+      58.47
+    ],
+    "max": [
+      57.96,
+      64.11
+    ]
+  },
+  "range400": {
+    "openMs": [
+      455.7,
+      460.5
+    ],
+    "p95": [
+      33.77,
+      37.16
+    ],
+    "max": [
+      49.05,
+      49.77
+    ]
+  },
+  "note": "结构/预算校验通过不等于独立复现；本轮未重跑 400/800 长跑（见 说明.md）。"
+}

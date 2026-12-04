@@ -4,14 +4,27 @@
 //   · 快捷键表：⌘F 进速查与会话组（不摆没接的键）。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FindBar, foldedHitSeqs } from "../src/renderer/components/FindBar";
+import { FindBar, flashFindHit, foldedHitSeqs } from "../src/renderer/components/FindBar";
+import { openClosedProcessFold, processFoldScrollAnchor } from "../src/renderer/process-fold-dom";
 import type { StreamRow } from "../src/renderer/derived/stream";
 import { readAppSurface } from "./helpers/app-surface";
 import { STR } from "../src/renderer/strings";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+/** 最小 fake DOM：只实现 flash/anchor 路径实际用到的面。 */
+class FakeElement {
+  classList = { add: vi.fn(), remove: vi.fn() };
+  offsetWidth = 0;
+  scrollIntoView = vi.fn();
+  click = vi.fn();
+  closest: (selector: string) => FakeElement | null = () => null;
+  querySelector: (selector: string) => FakeElement | null = () => null;
+}
 
 describe("FindBar 面板", () => {
   it("关闭时不渲染任何东西", () => {
@@ -70,6 +83,80 @@ describe("FindBar 面板", () => {
   });
 });
 
+describe("收起态过程折叠的展开助手", () => {
+  it("命中在收起折叠内：点开 toggle 并返回折叠容器", () => {
+    let clicks = 0;
+    let seenSelector = "";
+    const toggle = { click: () => { clicks += 1; } };
+    const fold = { querySelector: (selector: string) => selector === ".process-fold-toggle" ? toggle : null };
+    const el = {
+      closest: (selector: string) => {
+        seenSelector = selector;
+        return fold;
+      },
+    };
+    expect(openClosedProcessFold(el as unknown as Element)).toBe(fold);
+    expect(seenSelector).toBe('.process-fold[data-open="false"]');
+    expect(clicks).toBe(1);
+  });
+
+  it("没有收起折叠：返回 null，不点任何东西", () => {
+    const el = { closest: () => null };
+    expect(openClosedProcessFold(el as unknown as Element)).toBeNull();
+  });
+
+  it("折叠在但 toggle 缺失：返回折叠容器，调用方回退滚折叠行", () => {
+    const fold = { querySelector: () => null };
+    const el = { closest: () => fold };
+    expect(openClosedProcessFold(el as unknown as Element)).toBe(fold);
+  });
+});
+
+describe("flashFindHit / processFoldScrollAnchor 行为", () => {
+  it("收起折叠内命中：先点开 toggle，滚命中元素（不是折叠行），并给 row 加 find-hit", () => {
+    vi.stubGlobal("HTMLElement", FakeElement);
+    vi.stubGlobal("window", { setTimeout: (fn: () => void) => { fn(); return 0; } });
+
+    let foldOpen = false;
+    const fold = new FakeElement();
+    const toggle = new FakeElement();
+    toggle.click = vi.fn(() => { foldOpen = true; });
+    fold.querySelector = (selector) => selector === ".process-fold-toggle" ? toggle : null;
+    const row = new FakeElement();
+    const hit = new FakeElement();
+    hit.closest = (selector) => {
+      if (selector === '.process-fold[data-open="false"]') return foldOpen ? null : fold;
+      if (selector === ".row") return row;
+      return null;
+    };
+
+    flashFindHit(hit as unknown as HTMLElement);
+
+    expect(toggle.click).toHaveBeenCalledTimes(1);
+    expect(hit.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(fold.scrollIntoView).not.toHaveBeenCalled();
+    expect(row.classList.add).toHaveBeenCalledWith("find-hit");
+  });
+
+  it("processFoldScrollAnchor：折叠态返回 fold，展开态返回自身，null 返回 null", () => {
+    vi.stubGlobal("HTMLElement", FakeElement);
+    const fold = new FakeElement();
+    const folded = new FakeElement();
+    let seenSelector = "";
+    folded.closest = (selector) => {
+      seenSelector = selector;
+      return selector === '.process-fold[data-open="false"]' ? fold : null;
+    };
+    expect(processFoldScrollAnchor(folded as unknown as Element)).toBe(fold);
+    expect(seenSelector).toBe('.process-fold[data-open="false"]');
+
+    const open = new FakeElement();
+    open.closest = () => null;
+    expect(processFoldScrollAnchor(open as unknown as Element)).toBe(open);
+    expect(processFoldScrollAnchor(null)).toBeNull();
+  });
+});
+
 describe("折叠轮次里的命中（第 926 页）", () => {
   const rows = [
     { kind: "user", text: "旧问题：登录重试", seq: 0, round: 1 },
@@ -99,6 +186,14 @@ describe("折叠轮次里的命中（第 926 页）", () => {
     expect(src).toContain("props.onExpandRound?.(round);");
     expect(src).toContain("revealFolded(hit.seq, hit.round);");
     expect(src).toContain('querySelector<HTMLElement>(`[data-event-id="${String(seq + 1)}"] .t`)');
+    // 收起态 process-fold 的子树不布局：FindBar 延迟回调走 anchor 助手；
+    // 助手在折叠未提交时回退折叠行，已展开时返回命中元素自身。
+    const domSrc = read("../src/renderer/process-fold-dom.ts");
+    expect(src).toContain("processFoldScrollAnchor(el)");
+    // reveal 与 revealFolded 都必须真的调用 flashFindHit；删掉调用会红。
+    expect(src).toContain("flashFindHit(hit.el);");
+    expect(src).toContain("flashFindHit(el);");
+    expect(domSrc).toContain(`el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el`);
     const view = read("../src/renderer/panes/WorkbenchView.tsx");
     expect(view).toContain("rows={streamRows}");
     expect(view).toContain("foldedRounds={foldedRounds}");

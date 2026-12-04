@@ -1,0 +1,14 @@
+PASS 折叠态 content-visibility=hidden: {"contentVisibility":"hidden","visibility":"hidden","ariaHidden":"true","clientHeight":0}
+PASS 折叠态 aria-hidden=true: "true"
+PASS .tool-head=800: 800
+PASS DOM=94299: 94299
+PASS 收起中 toggle 聚焦 content-visibility=visible: "visible"
+PASS 失焦后 content-visibility=hidden: "hidden"
+PASS 展开 content-visibility=visible: {"contentVisibility":"visible","visibility":"visible","clientHeight":68,"toolHeads":800,"nodes":94303}
+PASS 展开 clientHeight>0: 68
+PASS 展开后 .tool-head=800: 800
+PASS 展开后 DOM 不减少: {"before":94299,"after":94303}
+PASS 收起完成后 toggle 仍聚焦 content-visibility=visible: "visible"
+PASS 收起后失焦 content-visibility=hidden: "hidden"
+PASS 控制台错误 0: []
+{"ok":true,"checks":13,"failed":[],"shots":{"collapsed":"/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/behavior-800-collapsed.png","expanded":"/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/behavior-800-expanded.png"}}

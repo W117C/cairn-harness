@@ -19,7 +19,7 @@ import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import type { EmptySessionCandidate } from "../../../../../src/main/empty-sessions";
 import { relativeTime } from "../projections";
 import { fillKeys, withKeys } from "../shortcuts";
-import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, sessionStatus, sessionTime, sessionTitleOf, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
+import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, restoredSessionFilter, sessionStatus, sessionTime, sessionTitleOf, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
 import { draftKeyFor } from "../drafts";
 import { runKey, sessionKeyOf } from "../state/session-identity";
 import { parseSidebarDensity, SIDEBAR_DENSITY_KEY, type SidebarDensity } from "../state/sidebar-density";
@@ -38,8 +38,6 @@ import "./sidebar-filter.css";
 /** 会话筛选（2026-10-25）：词表/纯函数在 sessions-view.ts，侧栏此前硬编码 filter:"all"。
  *  选择持久化；筛选变化后展开全部项目组，避免命中项藏在旧折叠状态里（搜索用的是同一原则）。 */
 const SESSION_FILTER_KEY = "cairn.sidebar.filter.v1";
-const isSessionFilter = (value: string | null): value is SessionFilterId =>
-  SESSION_FILTERS.some((f) => f.id === value);
 
 /** 时间桶标签从活动文案目录取得，不能模块级冻结。 */
 
@@ -536,8 +534,8 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   const [filter, setFilter] = useState<SessionFilterId>(() => {
     try {
       if (typeof window === "undefined") return "all";
-      const saved = window.localStorage.getItem(SESSION_FILTER_KEY);
-      return isSessionFilter(saved) ? saved : "all";
+      // running 启动时回落 all：它是进程内实时态，重启后必为 0，恢复它只会开成空列表。
+      return restoredSessionFilter(window.localStorage.getItem(SESSION_FILTER_KEY));
     } catch { return "all"; }
   });
   const filterInfo = { ...SESSION_FILTERS.find((item) => item.id === filter)!, label: STR.filter[filter] };

@@ -1,0 +1,117 @@
+{
+  "node": "v24.19.0",
+  "steps": [
+    {
+      "step": "open A (first report for this window)",
+      "result": {
+        "before": null,
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/A",
+        "installed": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after opening A",
+      "result": {
+        "workspace": "/ws/A",
+        "providers": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "switch to B",
+      "result": {
+        "before": "/ws/A",
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/B",
+        "installed": [
+          "providers-of:/ws/B"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after switching to B",
+      "result": {
+        "workspace": "/ws/B",
+        "providers": [
+          "providers-of:/ws/B"
+        ]
+      }
+    },
+    {
+      "step": "next invocation: set context to A (no-op switch)",
+      "result": {
+        "before": "/ws/B",
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/A",
+        "installed": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "providerInfo after that call",
+      "result": {
+        "workspace": "/ws/A",
+        "providers": [
+          "providers-of:/ws/A"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 open GOOD",
+      "result": {
+        "before": null,
+        "selected": {
+          "ok": true
+        },
+        "after": "/ws/GOOD",
+        "installed": [
+          "providers-of:/ws/GOOD"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 switch to unregistered path (fails)",
+      "result": {
+        "before": "/ws/GOOD",
+        "selected": {
+          "ok": false,
+          "error": "未注册的工作区，已拒绝：/ws/NOT-REGISTERED"
+        },
+        "after": "/ws/GOOD",
+        "installed": [
+          "providers-of:/ws/GOOD"
+        ]
+      }
+    },
+    {
+      "step": "scenario2 renderer follow-up clear call",
+      "result": {
+        "before": "/ws/GOOD",
+        "selected": {
+          "ok": true
+        },
+        "after": null,
+        "installed": []
+      }
+    },
+    {
+      "step": "scenario2 providerInfo after failure + clear",
+      "result": {
+        "workspace": null,
+        "providers": []
+      }
+    }
+  ]
+}
+REPRO: 与验收结论不一致（复核脚本）

@@ -1,0 +1,146 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 900,
+    "dpr": 1
+  },
+  "capturedAt": "2026-12-03T14:21:42.651Z",
+  "devTools": {
+    "cls": "pop up show composer-tools-pop",
+    "bg": "rgb(26, 26, 25)",
+    "bgOpaque": true,
+    "opacity": "1",
+    "width": 280,
+    "height": 172,
+    "rect": {
+      "left": 565.5,
+      "right": 845.5,
+      "top": 386.9,
+      "bottom": 558.9
+    },
+    "withinViewport": true,
+    "scrollCut": false,
+    "textEscaped": 0,
+    "samplesInside": true,
+    "heroOverlap": true,
+    "heroIntersection": {
+      "w": 29,
+      "h": 1.1
+    },
+    "heroIntersectionHitsPop": false,
+    "heroIntersectionHits": [
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "usage": {
+    "cls": "pop up show meter-pop",
+    "bg": "rgb(26, 26, 25)",
+    "bgOpaque": true,
+    "opacity": "1",
+    "width": 298,
+    "height": 305.8,
+    "rect": {
+      "left": 807.5,
+      "right": 1105.5,
+      "top": 251.2,
+      "bottom": 556.9
+    },
+    "withinViewport": true,
+    "scrollCut": false,
+    "textEscaped": 0,
+    "samplesInside": true,
+    "heroOverlap": true,
+    "heroIntersection": {
+      "w": 44,
+      "h": 44
+    },
+    "heroIntersectionHitsPop": true,
+    "heroIntersectionHits": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "attach": {
+    "cls": "pop up show",
+    "bg": "rgb(26, 26, 25)",
+    "bgOpaque": true,
+    "opacity": "1",
+    "width": 270,
+    "height": 162,
+    "rect": {
+      "left": 531.5,
+      "right": 801.5,
+      "top": 396.9,
+      "bottom": 558.9
+    },
+    "withinViewport": true,
+    "scrollCut": false,
+    "textEscaped": 0,
+    "samplesInside": true,
+    "heroOverlap": false,
+    "heroIntersection": null,
+    "heroIntersectionHitsPop": null,
+    "heroIntersectionHits": []
+  },
+  "environment": {
+    "cls": "slash-menu pop show",
+    "bg": "rgb(26, 26, 25)",
+    "bgOpaque": true,
+    "opacity": "1",
+    "width": 220,
+    "height": 107,
+    "rect": {
+      "left": 691.5,
+      "right": 911.5,
+      "top": 445.9,
+      "bottom": 552.9
+    },
+    "withinViewport": true,
+    "scrollCut": false,
+    "textEscaped": 0,
+    "samplesInside": true,
+    "heroOverlap": false,
+    "heroIntersection": null,
+    "heroIntersectionHitsPop": null,
+    "heroIntersectionHits": []
+  },
+  "sidebarOnBoot": {
+    "filter": "筛选任务：全部",
+    "stored": "running",
+    "rows": 11
+  },
+  "sidebarRunning": {
+    "filter": "筛选任务：运行中",
+    "rows": 0,
+    "empty": true,
+    "emptyHeight": 74.1875
+  },
+  "filterMenu": {
+    "bg": "rgb(26, 26, 25)",
+    "opacity": "1",
+    "width": 196,
+    "height": 282.7,
+    "right": 227,
+    "sideWrapRight": 240,
+    "withinSidebar": true,
+    "withinViewport": true,
+    "emptyDisplay": "none",
+    "clipsText": false,
+    "hitsInside": true
+  }
+}

@@ -258,6 +258,14 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
   it("timeline 跳转锚（data-event-id → scrollIntoView）与快照撤销接线", () => {
     expect(appSrc).toContain("const jumpToEvent = useCallback");
     expect(appSrc).toContain('querySelector(`[data-event-id="${String(eventId)}"]`)');
+    // 收起态 process-fold 的子树不布局：先展开再滚事件自身；未提交/无 toggle 回退折叠行。
+    const navSrc = readFileSync(fileURLToPath(new URL("../src/renderer/state/conversation-navigation.ts", import.meta.url)), "utf8");
+    expect(navSrc).toContain("processFoldScrollAnchor(el ?? null)");
+    // 时间线路径必须真的点开 process-fold 并保留 toolcluster 的既有展开点击。
+    expect(navSrc).toContain("openClosedProcessFold(el)");
+    expect(navSrc).toContain("toggle?.click();");
+    expect(appSrc).toContain("processFoldScrollAnchor(el)");
+    expect(appSrc).toContain(`el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el`);
     // 还原要带上 sessionId（2026-10-19）：主进程据此往**这个会话**的事件流落 file_restored，
     //  否则改动面（改动 Tab / 变更窗格 / Changes 徽标 / 交付卡的「改动已验证」）还当文件没撤。
     // 这一条比旧的"只认 `{ path, snapshotId }`"更严：少了 sessionId 就不许过。

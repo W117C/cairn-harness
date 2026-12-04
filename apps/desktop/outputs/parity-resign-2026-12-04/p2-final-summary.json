@@ -1,0 +1,92 @@
+{
+  "status": "pass",
+  "failedChecks": 0,
+  "digest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+  "p1Digest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+  "checks": 1004,
+  "captures": 316,
+  "errors": [],
+  "verification": {
+    "parityReference": {
+      "status": "pass",
+      "command": "pnpm parity:reference",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+      "log": "logs/parityReference.log"
+    },
+    "focused": {
+      "status": "pass",
+      "command": "pnpm exec vitest run tests/composer-official-dock.test.tsx tests/composer-attach.test.tsx tests/approval-card.test.tsx tests/model-picker-axis.test.tsx tests/queue-key.test.ts tests/context-pane.test.tsx tests/post-send-suggestions.test.tsx tests/quick-starts-ui.test.tsx tests/composer-rework.test.tsx tests/gallery-fixture-parity.test.ts tests/locale-runtime.test.ts tests/locale-selector.test.tsx tests/sidebar-locale.test.tsx --config vitest.config.ts --maxWorkers=2",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+      "log": "logs/focused.log",
+      "files": 13,
+      "tests": 171,
+      "failed": 0,
+      "skipped": 0,
+      "concurrency": "--maxWorkers=2"
+    },
+    "desktop": {
+      "status": "pass",
+      "command": "pnpm exec vitest run --config vitest.config.ts --maxWorkers=2 --exclude tests/p2-evidence.test.ts",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+      "log": "logs/desktop.log",
+      "files": 471,
+      "tests": 3284,
+      "failed": 0,
+      "skipped": 2,
+      "concurrency": "--maxWorkers=2"
+    },
+    "core": {
+      "status": "pass",
+      "command": "pnpm test:capped",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/core.log",
+      "files": 737,
+      "tests": 8715,
+      "failed": 0,
+      "skipped": 0,
+      "concurrency": "--maxWorkers=2"
+    },
+    "typecheck": {
+      "status": "pass",
+      "command": "node --import tsx scripts/typecheck.ts",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/typecheck.log"
+    },
+    "desktopBoundary": {
+      "status": "pass",
+      "command": "pnpm desktop-boundary-check",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/desktopBoundary.log"
+    },
+    "rendererLayer": {
+      "status": "pass",
+      "command": "pnpm renderer-layer-check",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/rendererLayer.log"
+    },
+    "docsCheck": {
+      "status": "pass",
+      "command": "pnpm docs-check",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/docsCheck.log"
+    },
+    "diffCheck": {
+      "status": "pass",
+      "command": "git diff --check",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn",
+      "log": "logs/diffCheck.log"
+    },
+    "evidenceJudge": {
+      "status": "pass",
+      "command": "pnpm --filter cairn-desktop exec vitest run tests/p2-evidence.test.ts --config vitest.config.ts --maxWorkers=2",
+      "cwd": "/Users/ze/Downloads/Cairn/cairn/apps/desktop",
+      "log": "logs/evidenceJudge.log",
+      "files": 1,
+      "tests": 3,
+      "failed": 0,
+      "skipped": 0,
+      "concurrency": "--maxWorkers=2"
+    }
+  },
+  "failures": []
+}

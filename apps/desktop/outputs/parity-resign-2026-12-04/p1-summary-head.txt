@@ -1,0 +1,8 @@
+{
+  "rendererDigest": "5f524b3c09dadda4f8a2060ddc8bd4df6a2ae78291bd09e41e7ead87d4118569",
+  "buildFresh": true,
+  "head": "befc0c276f71ae4afce1549a6fe76321275439fc",
+  "base": "befc0c276f71ae4afce1549a6fe76321275439fc",
+  "captures": 24,
+  "failures": 0
+}

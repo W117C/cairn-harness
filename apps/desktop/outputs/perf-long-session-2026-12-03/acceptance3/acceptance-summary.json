@@ -1,0 +1,98 @@
+{
+  "round": "performance + API + FindBar, third independent acceptance (exclusive machine)",
+  "date": "2026-12-04",
+  "repo": "/Users/ze/Downloads/Cairn/cairn",
+  "head": "befc0c27",
+  "worktree": "uncommitted",
+  "verdict": "PASS",
+  "verdictScope": "performance, API fix, FindBar folded-hit behavior; evidence re-sign and full desktop suite deferred to next round",
+  "loadGate": {
+    "beforePhase2": 5.58,
+    "recheck1": 3.07,
+    "recheck2": 1.67,
+    "waitedSeconds": 120,
+    "phase2RunsStartedWithLoad1m": [1.65, 2.0, 1.79, 1.96, 1.97, 1.97, 2.05],
+    "note": "800 runs all started with competing=NONE; 400-2 saw the previous smoke's 1.2s profile-cleanup helper (not vitest/tsc/performance load)"
+  },
+  "build": {
+    "typecheck": { "exit": 0, "evidence": "typecheck.log" },
+    "build": { "exit": 0, "distIndexMtime": "2026-12-04 00:34:54", "sourceMtimes": { "window-workspace-context.ts": "2026-12-04 00:32:00", "FindBar.tsx": "2026-12-04 00:30:54", "process-fold-dom.ts": "2026-12-04 00:28:58" }, "evidence": "build.log" }
+  },
+  "tests": {
+    "behaviorSixFiles": { "files": 6, "tests": 86, "exit": 0, "breakdown": { "window-workspace-context": 14, "find-bar": 12, "inspector": 23, "layout-motion": 5, "process-fold": 9, "stream-nav": 23 }, "evidence": "behavior-tests.log" },
+    "apiRootThreeFiles": { "files": 3, "tests": 43, "exit": 0, "breakdown": { "custom-provider-store": 6, "custom-provider-wiring": 10, "main-run-routing": 27 }, "evidence": "api-root-tests.log" },
+    "apiDesktopTwoFiles": { "files": 2, "tests": 10, "exit": 0, "breakdown": { "workspace-context": 3, "provider-failure": 7 }, "evidence": "api-desktop-tests.log" },
+    "apiReproFixed": { "exit": 0, "assertions": 13, "evidence": "repro-fixed.log" }
+  },
+  "performance": {
+    "command": "env -u ELECTRON_RUN_AS_NODE ./node_modules/.bin/electron scripts/performance-smoke.cjs <out> <turns> 40",
+    "budgets": { "p95Ms": 200, "maxMs": 500, "startupMs": 1500, "openMs": 1500 },
+    "env": "no CAIRN_PERF_* variables",
+    "runs": [
+      { "file": "run-400-1.json", "turns": 400, "exit": 0, "openMs": 482.8, "p95": 34.85, "max": 62.15, "startupMs": 301.3, "dom": 47499, "errors": 0, "overBudget": false },
+      { "file": "run-400-2.json", "turns": 400, "exit": 0, "openMs": 449.0, "p95": 36.44, "max": 60.97, "startupMs": 215.0, "dom": 47499, "errors": 0, "overBudget": false },
+      { "file": "run-800-1.json", "turns": 800, "exit": 0, "openMs": 924.8, "p95": 52.92, "max": 54.75, "startupMs": 208.5, "dom": 94299, "errors": 0, "overBudget": false },
+      { "file": "run-800-2.json", "turns": 800, "exit": 0, "openMs": 947.8, "p95": 53.58, "max": 54.47, "startupMs": 215.2, "dom": 94299, "errors": 0, "overBudget": false },
+      { "file": "run-800-3.json", "turns": 800, "exit": 0, "openMs": 936.8, "p95": 53.81, "max": 57.05, "startupMs": 211.1, "dom": 94299, "errors": 0, "overBudget": false },
+      { "file": "run-800-4.json", "turns": 800, "exit": 0, "openMs": 937.3, "p95": 55.63, "max": 57.31, "startupMs": 208.9, "dom": 94299, "errors": 0, "overBudget": false },
+      { "file": "run-800-5.json", "turns": 800, "exit": 0, "openMs": 945.9, "p95": 56.54, "max": 57.63, "startupMs": 210.0, "dom": 94299, "errors": 0, "overBudget": false }
+    ],
+    "allWithinBudget": true,
+    "evidence": "perf-runs-summary.json"
+  },
+  "electronBehavior": {
+    "perf800": {
+      "exit": 0,
+      "checks": 13,
+      "failed": [],
+      "collapsed": { "contentVisibility": "hidden", "ariaHidden": "true", "toolHeads": 800, "dom": 94299 },
+      "expanded": { "contentVisibility": "visible", "clientHeight": 68, "toolHeads": 800, "dom": 94303 },
+      "focus": { "collapsedToggleFocused": "visible", "blurred": "hidden", "collapsedAfterToggleStillFocused": "visible", "blurAfterCollapse": "hidden" },
+      "consoleErrors": 0,
+      "evidence": ["behavior-perf.json", "behavior-800-collapsed.png", "behavior-800-expanded.png"]
+    },
+    "findBarFold": {
+      "exit": 0,
+      "checks": 9,
+      "failed": [],
+      "foldAfterFind": "true",
+      "foldBody": "visible",
+      "hitText": "中间过程正文：折叠内唯一命中文本-FOLD-HIT-2026",
+      "hitRect": { "top": 227, "bottom": 254.1953125, "height": 27.1953125, "left": 434, "right": 1114 },
+      "viewport": { "w": 1291, "h": 866 },
+      "foldRect": { "top": 165, "bottom": 322.1953125 },
+      "findCount": "1/1",
+      "consoleErrors": 0,
+      "evidence": ["behavior-fold.json", "findbar-fold-before.png", "findbar-fold-hit.png"]
+    }
+  },
+  "memberEvidence": {
+    "jsonValidation": "105/105 checks pass",
+    "docConsistency": "7/7 rows match",
+    "sha256Compare": "8/8 SAME",
+    "protectedFiles": "WorkbenchView.tsx and performance-smoke.cjs: 0 diff lines"
+  },
+  "gates": {
+    "gitDiffCheck": { "exit": 0 },
+    "rendererLayer": { "exit": 0, "files": 303 },
+    "docs": { "exit": 0 },
+    "desktopBoundary": { "exit": 0 },
+    "evidence": "gates.log"
+  },
+  "expectedEvidenceRedsNotRun": [
+    "cds-components.test.ts",
+    "cds-parity.test.ts",
+    "ime-guard.test.ts",
+    "overlay-mutex.test.ts",
+    "p1-evidence-summary.test.ts",
+    "p2-evidence.test.ts",
+    "queue-key.test.ts"
+  ],
+  "boundaries": [
+    "Performance is single-machine Apple M3 synthetic fixture; 800 runs 924.8-947.8ms do not generalize to CI.",
+    "The 800 behavior probe executes one live run + 40 synthetic deltas to reach the performance-smoke DOM 94,299 state; not real model throughput.",
+    "FindBar fixture is a custom 5-event single-turn sample, not a hit inside the 800-turn fixture.",
+    "API repro is class-level WindowWorkspaceContext + handler-equivalent timing, not full Electron IPC end-to-end.",
+    "Full desktop suite, parity:p1/p2, and evidence re-sign are deferred; seven evidence-generation tests are expected red because the renderer changed."
+  ]
+}

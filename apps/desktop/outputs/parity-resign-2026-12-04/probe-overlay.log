@@ -1,0 +1,6 @@
+PASS 模型菜单单独开着：屏上只有它一个 {"count":1,"classes":["pop up show mp-pop"],"modelOpen":true,"usageOpen":false,"overlap":false}
+PASS 模型菜单开着点用量环 ⇒ 只剩一个浮层（模型菜单让路），且不重叠 {"ringClicked":{"clicked":true},"afterRing":{"count":1,"classes":["pop up show meter-pop"],"modelOpen":false,"usageOpen":true,"overlap":false}}
+PASS 反向同样互斥（用量环开着点模型菜单 ⇒ 只剩模型菜单） {"count":1,"classes":["pop up show mp-pop"],"modelOpen":true,"usageOpen":false,"overlap":false}
+PASS 模型菜单仍能自己开、自己关 {"count":0,"classes":[],"modelOpen":false,"usageOpen":false,"overlap":false}
+PASS 渲染过程无控制台错误 []
+读数：5 条，5 绿 / 0 红 → /Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/overlay-mutex-752

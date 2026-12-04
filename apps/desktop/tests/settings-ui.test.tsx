@@ -65,24 +65,25 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(h).toContain('<h2 class="ui-section-title">外观</h2>');
   });
 
-  it("快捷键速查：完整分组双列表（37 行）；窄窗一列", () => {
+  it("快捷键速查：完整分组表（37 行），行壳走 ui-row、键帽仍是 .kx-keys", () => {
     const h = renderToStaticMarkup(<ShortcutsSection />);
-    expect(h).toContain('class="kx-list"');
+    // 2026-12-03 控件统一第 4 批：自写 kx-row / kx-list 换成 ui/Section + ui/Card + ui/Row；
+    // 键帽保留 .kx-keys（同一枚键的样子全应用只有一套）。
     expect(h).toContain('<kbd class="kx-keys">⌘N</kbd>');
     // 2026-11-02：13 条精简版升级为与 ⌘/ 弹层同源的完整分组表（任务 13 / 窗格 10 / 视图 13）。
     expect(h).toContain('class="kx-what">新任务（回到主页）');
-    expect((h.match(/class="kx-row"/g) ?? []).length).toBe(37);
-    expect(h).toContain('class="ss-sec-title kx-group-title">任务');
-    expect(h).toContain('class="ss-sec-title kx-group-title">窗格');
-    expect(h).toContain('class="ss-sec-title kx-group-title">视图与输入');
+    expect((h.match(/class="ui-row"/g) ?? []).length).toBe(37);
+    expect(h).toContain('class="ui-section-title">任务');
+    expect(h).toContain('class="ui-section-title">窗格');
+    expect(h).toContain('class="ui-section-title">视图与输入');
     // 2026-11-17（批6 移植 R3 A 档）：段 hint「完整速查表按 ⌘/ 随时调出」撤——这一页本身就是完整表。
     expect(h).not.toContain("完整速查表");
-    const list = block(styles, ".kx-list");
-    expect(list).toContain("repeat(2, minmax(0, 1fr))");
-    // 2026-11-02：键帽列改内容自适应（固定 108px 会裁长键位）。
-    expect(block(styles, ".kx-row")).toContain("grid-template-columns: minmax(56px, max-content) minmax(0, 1fr)");
+    // 键帽 37 枚：长键位不能被截（.kx-keys 上限 168px，内容自适应），行壳右侧吃键帽。
+    expect((h.match(/class="kx-keys"/g) ?? []).length).toBe(37);
     expect(block(styles, ".kx-keys")).toContain("font-family: var(--mono)");
-    expect(styles).toContain("@media (max-width: 760px)");
+    expect(block(styles, ".kx-keys")).toContain("max-width: 168px");
+    expect(block(uiCss, ".ui-row")).toContain("grid-template-columns: minmax(0, 1fr) auto");
+    expect(block(uiCss, ".ui-row-ctl")).toContain("justify-content: flex-end");
   });
 
   it("SettingsRow：左标题+说明、右控件；desc 可选", () => {
@@ -327,11 +328,24 @@ describe("分区标题与行标签不重复（第 892 页 · 让布局说话）"
     "../src/renderer/components/settings/ProviderSection.tsx",
   ];
   it("没有「分区标题 ⊃ 行标签」的同屏重复", () => {
-    // 第 1075 页：标题与行标签都可能已收编成 {STR.x.y}——两种形状都解析回值再判；
-    // 并加一条逐文件覆盖哨兵：文件里明明有 SettingsSection、却一个都没解析到 ⇒ 判它（不许静默跳过整个文件）。
+    // 第 1075 页：标题与行标签都可能已收编成 {STR.x.y}——两种形状都解析回值再判。
+    // 2026-12-03（评审 M1）：壳组件两代并存——`SettingsSection`（settings-ui 适配层）与
+    // `Section`（ui 直用）。只认前者会让 About/Shortcuts 这类已迁移文件**静默退出**判据
+    // （字面不存在 ⇒ 旧哨兵不报，总量守卫照样绿）。现在两种拼写都扫描、都算覆盖。
     // 第三种形状：title={表达式}（NetworkSection 拿工作区目录名当标题）——值运行时才定，算「扫到」但不参与同词判定。
-    const sectionRe = new RegExp("<SettingsSection title=(?:\"([^\"]{1,})\"|\\{STR\\.([A-Za-z0-9_.]+)\\}|\\{([^}]*)\\})([\\s\\S]*?)<\\/SettingsSection>", "g");
-    const rowRe = new RegExp("<SettingsRow label=" + SRC_VALUE, "gu");
+    const sectionRe = new RegExp("<(?:SettingsSection|Section) title=(?:\"([^\"]{1,})\"|\\{STR\\.([A-Za-z0-9_.]+)\\}|\\{([^}]*)\\})([\\s\\S]*?)<\\/(?:SettingsSection|Section)>", "g");
+    // 行壳两代都认；label 前允许有其他属性（有的是 key 先出现）。
+    const rowRe = new RegExp("<(?:SettingsRow|Row)\\b[^>]*?\\blabel=" + SRC_VALUE, "gu");
+    const shellRe = /<(?:SettingsSection|Section)\b|<(?:SettingsRow|Row)\b/;
+    /** 形状例外：这些文件此刻确实没有分区标题/行标签可判——
+     *  · UsageSection：只有 PageShell + 图表；
+     *  · settings-sections.tsx：第 1066–1072 页拆分后只剩横幅与 re-export（正文在 settings/*.tsx）。
+     *  保留在 FILES 里并加**反向哨兵**：哪天它们长出 Section/Row，这条会红，逼其进入解析判据；
+     *  不许用「从名单删掉」的办法让它失明。 */
+    const SHELL_FREE = new Set([
+      "../src/renderer/components/settings/UsageSection.tsx",
+      "../src/renderer/components/settings-sections.tsx",
+    ]);
     const dups: string[] = [];
     const unparsed: string[] = [];
     for (const rel of FILES) {
@@ -348,9 +362,15 @@ describe("分区标题与行标签不重复（第 892 页 · 让布局说话）"
           if (lab.length >= 3 && title.includes(lab)) dups.push(`${rel} :: ${title} ⊃ ${lab}`);
         }
       }
-      if (seen === 0 && src.includes("<SettingsSection")) unparsed.push(rel);
+      // 逐文件哨兵（无条件）：FILES 里每个文件要么解析到 ≥1 个 section/row，
+      // 要么在 SHELL_FREE 里且此刻确实没有壳。不能只把下限调低或删文件。
+      const knownShellFree = SHELL_FREE.has(rel) && !shellRe.test(src);
+      if (seen === 0 && !knownShellFree) unparsed.push(rel);
     }
     expect(dups, "同屏同词：\n" + dups.join("\n")).toEqual([]);
-    expect(unparsed, "这些文件有 SettingsSection 却一个都没解析到（判据被新形状绕过了）：" + unparsed.join(" | ")).toEqual([]);
+    expect(
+      unparsed,
+      "这些文件在 FILES 里却一个 section/row 都没解析到（判据被新形状绕过了；或 SHELL_FREE 登记已过期）：" + unparsed.join(" | "),
+    ).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, navGroupLabel, sectionById, sectionLabel } from "../src/renderer/components/settings-nav";
 import { getLocale, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
-import { resolveValue, SRC_VALUE } from "./helpers/str-source";
+import { resolveValue, strValue, SRC_VALUE } from "./helpers/str-source";
 
 const ROOT = join(import.meta.dirname, "..");
 const panel = readFileSync(join(ROOT, "src/renderer/components/SettingsPanel.tsx"), "utf8");
@@ -73,11 +73,21 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
     ].join("\n");
     // 第 1075 页：标题收编进 STR 后只剩 {STR.general.appearanceTitle} 这种形状——两种形状都解析回值再判，
     // 否则 GeneralSection 会从扫描面里静默消失（判据空跑成绿就是放低门槛）。
-    const titleRe = new RegExp("<SettingsSection title=" + SRC_VALUE, "gu");
+    // 2026-12-03（评审 M1）：壳组件两代并存（SettingsSection / ui 的 Section）——只认旧拼写会让
+    // About（3 条）与 Shortcuts（1 条）静默退出扫描面。两种拼写都扫，并把总量钉死：
+    // 33 = HEAD 旧扫描器可见的 19 条 SettingsSection + 14 条此前只认旧拼写而漏掉的 Section
+    //（Channels 2 / Team 3 / Provider 1 / Advanced 6 / Permissions 2）；About 3 + Shortcuts 1 重新入场。
+    const titleRe = new RegExp("<(?:SettingsSection|Section) title=" + SRC_VALUE, "gu");
     const titles = [...sections.matchAll(titleRe)]
       .map((m) => resolveValue(m[1], m[2]))
       .filter((t): t is string => t !== undefined);
-    expect(titles.length).toBeGreaterThanOrEqual(8); // 取不到标题说明正则坏了，不许空跑成绿
+    expect(titles.length, "标题总量（两代壳都扫；改了标题面就要同步这条真值）").toBe(33);
+    // 逐条钉住本批迁移的 4 条标题确实重新进入判据（不是靠别的文件把总数撑过线）。
+    for (const key of ["about.sectionTitle", "about.preferencesTitle", "about.doctorTitle", "shortcutsSection.title"]) {
+      const value = strValue(key);
+      expect(value, `STR.${key} 取不到`).toBeTypeOf("string");
+      expect(titles, `STR.${key} 没进入标题扫描面`).toContain(value);
+    }
     const nav = new Set(SECTIONS.map((s) => s.label));
     const dup = titles.filter((t) => nav.has(t));
     expect(dup, "这些段标题与分区名同名：" + dup.join(" | ")).toEqual([]);

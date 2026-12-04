@@ -1,0 +1,168 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/ze/Downloads/Cairn/cairn[39m
+
+ [32m✓[39m tests/custom-provider-wiring.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m tests/custom-provider-store.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mRunRequest boundary[2m > [22m[2mruns with an outside-workspace image without any approval ask
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mRunRequest boundary[2m > [22m[2masks only for the non-image paths in a mixed outside bundle
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mRunRequest boundary[2m > [22m[2masks once for an outside attachment and passes the approved canonical path to the run
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mglm missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[goal-drift] 读数失败（这一格未检，不等于没有漂移）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-ZOxjKI/glm-missing-key.jsonl'
+[cost-per-progress] 读数失败（这一格未检）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-ZOxjKI/glm-missing-key.jsonl'
+[evolution] 读数/落盘失败（不影响主流程）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-ZOxjKI/glm-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mglm missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[delivery] 交付断言补落失败: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-ZOxjKI/glm-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mopenai missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[goal-drift] 读数失败（这一格未检，不等于没有漂移）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-rcphTl/openai-missing-key.jsonl'
+[cost-per-progress] 读数失败（这一格未检）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-rcphTl/openai-missing-key.jsonl'
+[evolution] 读数/落盘失败（不影响主流程）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-rcphTl/openai-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mopenai missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[delivery] 交付断言补落失败: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-rcphTl/openai-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2manthropic missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[goal-drift] 读数失败（这一格未检，不等于没有漂移）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-2Pvlja/anthropic-missing-key.jsonl'
+[cost-per-progress] 读数失败（这一格未检）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-2Pvlja/anthropic-missing-key.jsonl'
+[evolution] 读数/落盘失败（不影响主流程）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-2Pvlja/anthropic-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2manthropic missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[delivery] 交付断言补落失败: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-2Pvlja/anthropic-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mgemini missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[goal-drift] 读数失败（这一格未检，不等于没有漂移）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-9ofBi6/gemini-missing-key.jsonl'
+[cost-per-progress] 读数失败（这一格未检）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-9ofBi6/gemini-missing-key.jsonl'
+[evolution] 读数/落盘失败（不影响主流程）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-9ofBi6/gemini-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mgemini missing-key behavior[2m > [22m[2mfails visibly and never falls back to demo or another provider
+[22m[39m[delivery] 交付断言补落失败: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-9ofBi6/gemini-missing-key.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mglm main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=false
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mglm main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=true
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mopenai main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=false
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mopenai main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=true
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2manthropic main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=false
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2manthropic main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=true
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mgemini main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=false
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mgemini main-session routing[2m > [22m[2muses the shared adapter for RunRequest sessionMode=true
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mnon-session transport reuse[2m > [22m[2msession-end distillation uses the same selected real adapter rather than falling back to GLM/demo
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstdout[2m | tests/main-run-routing.test.ts[2m > [22m[2mnon-session transport reuse[2m > [22m[2msession-end distillation uses the same selected real adapter rather than falling back to GLM/demo
+[22m[39m[memory] 会话结束沉淀: {"kind":"no_content"}
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2min-workspace attachment is consumed as a path reference[2m > [22m[2madds a bounded path-only context block and acknowledges the validated count
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2m思考首选档接线[2m > [22m[2m客户端没传 thinking ⇒ 模型声明的 reasoningDefault 进第一跳请求体；显式档位/off 仍优先
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2m思考首选档接线[2m > [22m[2m客户端没传 thinking ⇒ 模型声明的 reasoningDefault 进第一跳请求体；显式档位/off 仍优先
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2m思考首选档接线[2m > [22m[2m客户端没传 thinking ⇒ 模型声明的 reasoningDefault 进第一跳请求体；显式档位/off 仍优先
+[22m[39m[cost-per-progress] 本跑不可测（no-usage）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m同名 provider 按运行工作区拨号，且不会被未配置的工作区继承
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m同名 provider 按运行工作区拨号，且不会被未配置的工作区继承
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m禁止同名但不同端点的项目复用 Cairn 为另一端点注入的密钥
+[22m[39m[goal-drift] 读数失败（这一格未检，不等于没有漂移）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-zckOOZ/byok.jsonl'
+[cost-per-progress] 读数失败（这一格未检）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-zckOOZ/byok.jsonl'
+[evolution] 读数/落盘失败（不影响主流程）: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-zckOOZ/byok.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m禁止同名但不同端点的项目复用 Cairn 为另一端点注入的密钥
+[22m[39m[delivery] 交付断言补落失败: ENOENT: no such file or directory, open '/var/folders/pc/fqvmbm2s2ydc22z1z2frt08m0000gn/T/dsh-main-provider-zckOOZ/byok.jsonl'
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m冷启动后，当前窗口未装载的自定义模型仍可在实际工作区显式选择
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m冷启动后，当前窗口未装载的自定义模型仍可在实际工作区显式选择
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+[90mstderr[2m | tests/main-run-routing.test.ts[2m > [22m[2mrun 工作区自定义家并装（P1 修）[2m > [22m[2m注册表未装而 run 工作区声明的自定义家：起跑前并装 ⇒ 解析过、按那家拨号
+[22m[39m[cost-per-progress] 本跑不可测（no-progress-boundary）——不许折成 0 或 Infinity
+[acceptance] 验证红自愈率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+[acceptance] spawn 路由决策覆盖率：不可测（分母 0 ⇒ 这一格没有尺，读数不是零）
+
+ [32m✓[39m tests/main-run-routing.test.ts [2m([22m[2m27 tests[22m[2m)[22m[33m 5291[2mms[22m[39m
+   [32m✓[39m glm main-session routing [2m(2)[22m
+     [33m[2m✓[22m[39m uses the shared adapter for RunRequest sessionMode=true[33m 1498[2mms[22m[39m
+   [32m✓[39m openai main-session routing [2m(2)[22m
+     [33m[2m✓[22m[39m uses the shared adapter for RunRequest sessionMode=true[33m 1122[2mms[22m[39m
+   [32m✓[39m anthropic main-session routing [2m(2)[22m
+     [33m[2m✓[22m[39m uses the shared adapter for RunRequest sessionMode=true[33m 1140[2mms[22m[39m
+   [32m✓[39m gemini main-session routing [2m(2)[22m
+     [33m[2m✓[22m[39m uses the shared adapter for RunRequest sessionMode=true[33m 1152[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m43 passed[39m[22m[90m (43)[39m
+[2m   Start at [22m 00:06:55
+[2m   Duration [22m 5.79s[2m (tests 92%, transform 4%, import 4%)[22m
+

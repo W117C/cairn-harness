@@ -145,6 +145,27 @@ export const IMPORTANT_EXEMPTIONS: readonly {
       "聚焦态要把窗格区从 grid 布局换成单块绝对定位（同一棵内容树不重挂载）；" +
       "没有 !important 时压不住 .pane-grid 的 grid 布局 ⇒ 聚焦后仍并排两格。",
   },
+  {
+    id: "E6",
+    selector: ":focus-visible",
+    prop: "outline",
+    value: "2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))",
+    why:
+      "2026-12-03 业主第 1 条：焦点环画在 outline 上（实测根因：.tb-btn / .app-rail-item " +
+      "自带 box-shadow:none 把全局三层阴影整条覆盖，键盘焦点在这些控件上肉眼不可见）。" +
+      "outline 不会被 box-shadow 重置，但会被组件的 `outline: 0` / `outline: none` 重置盖掉" +
+      "（.tb-btn 就是这样）⇒ 必须 !important，否则键盘焦点会被静默抹掉。" +
+      "焦点环是可访问性底线，不是主题偏好。",
+  },
+  {
+    id: "E7",
+    selector: ":focus-visible",
+    prop: "outline-offset",
+    value: "2px",
+    why:
+      "与 E6 同一处声明（焦点环与环的间距）。组件同样会用 outline-offset: 0 重置，" +
+      "不加 !important 时焦点环会贴死在元素边缘上。",
+  },
 ];
 
 /** 降级面里的 0.01ms：**按位置**豁免，不按值。两路入口同语义：
@@ -852,8 +873,14 @@ function ruleM7(decls: Decl[], file: string): RuleResult {
       });
       continue;
     }
+    // 2026-12-03（评审 m1）：selector+prop 之外还必须 **值** 对上。
+    // 只按「谁 + 哪个属性」豁免，等于把整条属性变成免死金牌——改个宽度/颜色/时长都能白拿豁免。
+    // 比较前剥掉 !important 并做空白归一（CSS 侧的 `0 !important` ↔ 表里的 `0`）。
     const hit = IMPORTANT_EXEMPTIONS.find(
-      (e) => normalize(e.selector) === normalize(d.selector) && e.prop === d.prop,
+      (e) =>
+        normalize(e.selector) === normalize(d.selector) &&
+        e.prop === d.prop &&
+        normalize(e.value) === normalize(stripImportant(d.value)),
     );
     if (hit !== undefined) {
       exempted.push({

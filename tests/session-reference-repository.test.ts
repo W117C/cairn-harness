@@ -50,7 +50,7 @@ describe("resolveSessionRef：同名会话必须精确寻址", () => {
     const a = await setup();
     const outsider = await setup();
     await writeSession(a.root, "only", [user("X")]);
-    await expect(resolveSessionRef({ sessionId: "only", workspace: outsider.ws }, [a.ws])).rejects.toThrow(/未登记/);
+    await expect(resolveSessionRef({ sessionId: "only", workspace: outsider.ws }, [a.ws])).rejects.toThrow(/项目未添加/);
     await expect(resolveSessionRef({ sessionId: "gone" }, [a.ws])).rejects.toThrow(/不存在/);
     await expect(resolveSessionRef({ sessionId: "" }, [a.ws])).rejects.toThrow(/空串/);
   });

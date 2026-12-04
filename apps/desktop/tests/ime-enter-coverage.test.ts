@@ -21,7 +21,9 @@ const GUARDED: readonly (readonly [string, string])[] = [
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                const first = visibleActive[0]'],
   // 设置数字框 / 更新源：回车 = blur（走既有校验）
   // 2026-12-02：数字框迁到 ui/TextInput 的 onEnter（统一守卫），AdvancedSection 不再自己消费键盘。
-  ["../src/renderer/components/settings/AboutSection.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); }'],
+  // 2026-12-03：更新源输入框同样收进 ui/InputRow；Enter → onEnter → blur 的落点留在 AboutSection，
+  // 组字守卫由 ui/TextInput 统一承担（下一条锚点）。
+  ["../src/renderer/components/settings/AboutSection.tsx", 'onEnter={() => { manifestRef.current?.blur(); }}'],
   ["../src/renderer/components/ui/index.tsx", 'if (event.key === "Enter" && !isCompositionEnter(event, null)) props.onEnter?.();'],
   // 设置导航搜索：组字期间回车与上下键均不跳转；实际键盘行为另由 settings-navigation-smoke 验证。
   ["../src/renderer/components/SettingsPanel.tsx", 'if (isCompositionEnter(e, null)) return;\n                if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp")'],

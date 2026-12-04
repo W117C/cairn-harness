@@ -1,0 +1,93 @@
+{
+  "mode": "perf",
+  "startedAt": "2026-12-03T16:39:57.176Z",
+  "checks": [
+    {
+      "name": "折叠态 content-visibility=hidden",
+      "ok": true,
+      "reading": {
+        "contentVisibility": "hidden",
+        "visibility": "hidden",
+        "ariaHidden": "true",
+        "clientHeight": 0
+      }
+    },
+    {
+      "name": "折叠态 aria-hidden=true",
+      "ok": true,
+      "reading": "true"
+    },
+    {
+      "name": ".tool-head=800",
+      "ok": true,
+      "reading": 800
+    },
+    {
+      "name": "DOM=94299",
+      "ok": true,
+      "reading": 94299
+    },
+    {
+      "name": "收起中 toggle 聚焦 content-visibility=visible",
+      "ok": true,
+      "reading": "visible"
+    },
+    {
+      "name": "失焦后 content-visibility=hidden",
+      "ok": true,
+      "reading": "hidden"
+    },
+    {
+      "name": "展开 content-visibility=visible",
+      "ok": true,
+      "reading": {
+        "contentVisibility": "visible",
+        "visibility": "visible",
+        "clientHeight": 68,
+        "toolHeads": 800,
+        "nodes": 94303
+      }
+    },
+    {
+      "name": "展开 clientHeight>0",
+      "ok": true,
+      "reading": 68
+    },
+    {
+      "name": "展开后 .tool-head=800",
+      "ok": true,
+      "reading": 800
+    },
+    {
+      "name": "展开后 DOM 不减少",
+      "ok": true,
+      "reading": {
+        "before": 94299,
+        "after": 94303
+      }
+    },
+    {
+      "name": "收起完成后 toggle 仍聚焦 content-visibility=visible",
+      "ok": true,
+      "reading": "visible"
+    },
+    {
+      "name": "收起后失焦 content-visibility=hidden",
+      "ok": true,
+      "reading": "hidden"
+    },
+    {
+      "name": "控制台错误 0",
+      "ok": true,
+      "reading": []
+    }
+  ],
+  "errors": [],
+  "shots": {
+    "collapsed": "/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/behavior-800-collapsed.png",
+    "expanded": "/Users/ze/Downloads/Cairn/cairn/apps/desktop/outputs/perf-long-session-2026-12-03/acceptance3/behavior-800-expanded.png"
+  },
+  "consoleErrors": [],
+  "finishedAt": "2026-12-03T16:40:01.114Z",
+  "ok": true
+}

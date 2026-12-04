@@ -6,6 +6,7 @@ import type { ViewMode } from "../view-mode";
 import { useCallback,useEffect,useRef } from "react";
 import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
 import { foldAllButLast } from "../fold-rounds";
+import { openClosedProcessFold, processFoldScrollAnchor } from "../process-fold-dom";
 import { roundOfEvent } from "../projections";
 import { scrollBehavior } from "../useStickyScroll";
 import { nextViewMode,VIEW_LABEL } from "../view-mode";
@@ -107,8 +108,12 @@ export function useConversationNavigation(deps: ConversationNavigationDeps) {
       // 工具组也可能收起；时间线跳转先沿既有披露入口展开，再定位。
       const toggle = el?.closest(".toolcluster")?.querySelector<HTMLButtonElement>('.tool-group-toggle[aria-expanded="false"]');
       toggle?.click();
+      // 2026-12-03：事件也可能在收起态 process-fold 里；先点开，下一帧滚事件本身。
+      if (el instanceof HTMLElement) openClosedProcessFold(el);
       requestAnimationFrame(() => {
-        (el instanceof HTMLElement ? el : null)?.scrollIntoView({ behavior: scrollBehavior("smooth"), block: "center", inline: "nearest" });
+        // 展开是 React 状态更新：若尚未提交/没有 toggle，anchor 回退折叠行。
+        const anchor = processFoldScrollAnchor(el ?? null);
+        anchor?.scrollIntoView({ behavior: scrollBehavior("smooth"), block: "center", inline: "nearest" });
       });
     }));
   }, [events, streamEl]);

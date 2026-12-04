@@ -4,6 +4,20 @@
   min-width: 0;
 }
 
+/* visually-hidden 的原生 <label>（2026-12-03 评审 m3）：textarea 的表单标签关联必须是真的
+   label[for]，不能只靠 aria-label。视觉上不占位，读屏仍可读。 */
+.agent-settings-sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .agent-settings-editor label {
   color: hsl(var(--text-100));
   font-size: var(--fs-sm);

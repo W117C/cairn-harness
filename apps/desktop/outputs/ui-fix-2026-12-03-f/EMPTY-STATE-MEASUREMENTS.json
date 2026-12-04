@@ -1,0 +1,65 @@
+{
+  "measuredAt": "2026-12-03",
+  "method": "real Electron (dist) + CDP, dark theme, viewport 1440x900, isolated copy of userData; getBoundingClientRect().height",
+  "cap": 160,
+  "rule": ".ui-empty 由 ui.css 封顶 160（box-sizing:border-box）；自定义空态同样要求 <=160",
+  "pages": {
+    "skills": {
+      "selector": ".ui-empty",
+      "height": 92.8,
+      "text": "还没有技能，放入一个技能目录即可调用。"
+    },
+    "plugins": {
+      "selector": ".ui-empty",
+      "height": 120.8,
+      "text": "插件市场地址还没有配置。"
+    },
+    "worktrees": {
+      "selector": ".ui-empty",
+      "height": 92.8,
+      "text": "没有遗留的工作树。"
+    },
+    "memory": {
+      "selector": ".ui-empty",
+      "height": 138.8,
+      "text": "还没有记忆，Cairn 会在对话中记下项目约定和你的偏好"
+    },
+    "automation": {
+      "selector": ".at-empty",
+      "heightBeforeFix": 172,
+      "heightAfterFix": 160,
+      "cardSelector": ".at-empty-card",
+      "cardHeight": 160,
+      "fix": "外层 padding 8px 0 4px 归零并加 box-sizing:border-box + max-height:160（automation-form.css）"
+    },
+    "evolve": {
+      "selector": ".ui-needs",
+      "height": 85.9,
+      "text": "进化是按项目统计的",
+      "note": "这是 NeedsSetup 提示卡，不是空态；也 <=160"
+    },
+    "usage": {
+      "emptyState": null,
+      "note": "当前 userData 有用量数据，页面未渲染空态"
+    },
+    "hooks": {
+      "selector": ".ui-empty",
+      "height": 138.8
+    },
+    "mcp": {
+      "selector": ".ui-empty",
+      "height": 138.8
+    },
+    "sidebarFilterEmpty": {
+      "selector": ".side-filter-empty",
+      "height": 74.2
+    }
+  },
+  "overCapFound": [
+    {
+      "page": "automation",
+      "before": 172,
+      "after": 160
+    }
+  ]
+}
