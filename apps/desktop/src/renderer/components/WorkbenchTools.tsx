@@ -20,6 +20,9 @@ export interface WorkbenchToolsProps {
 export function WorkbenchTools(props: WorkbenchToolsProps) {
   const STR = useStrings();
   const menuPanes = props.hasSession ? ["terminal", "file", "browser"] as const : [];
+  // 分割线上方有没有菜单项：无会话时 hasSession=false，「变更」不渲染且 menuPanes 为空，
+  // 无条件画分割线会在菜单顶部留一条无内容空线（bug 7）。
+  const hasItemsAboveSeparator = props.hasSession;
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -41,7 +44,7 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
               <span className="sub">{paneShortcutKeys(kind)}</span>
             </DropdownMenu.Item>
           ))}
-          <DropdownMenu.Separator className="menu-sep" />
+          {hasItemsAboveSeparator && <DropdownMenu.Separator className="menu-sep" />}
           {props.hasSession && (
             <DropdownMenu.CheckboxItem className="menu-item" checked={props.inspectorOpen} onCheckedChange={props.onToggleInspector}>
               <span>{props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow}</span><span className="sub">⌘⌥I</span>
