@@ -173,7 +173,9 @@ export const remember: Tool = {
             throw new MemoryError("old_content_mismatch", "remember: old_content 与 " + topic + " 正文不精确匹配（replace 报错重试语义）");
           }
           const layer = scope === "project" ? ".agent/" : scope === "member" ? memberLayer : "全局层 ";
-          return { ok: true, output: "已写入 " + layer + "memory/" + topic + ".md（replace，type=" + type + "，" + Buffer.byteLength(safe.text, "utf8") + " 字节，modified 已落账）" + note };
+          // 缓存告警必须跟着回执走：正文已经写入成功，但强度缓存没跟上时，读者若不被告知，
+          // 会把「改写过的条目仍是休眠态/低强度」当成改写无效。
+          return { ok: true, output: "已写入 " + layer + "memory/" + topic + ".md（replace，type=" + type + "，" + Buffer.byteLength(safe.text, "utf8") + " 字节，modified 已落账）" + note + (cas.statsWarning === undefined ? "" : "\n[warning] " + cas.statsWarning) };
         }
         // 追加的"读旧正文 → 拼新正文 → 写"**整段在 store 的锁里**（appendTopic）：
         // 旧实现读在锁外 ⇒ 两个并发追加都读到同一份旧正文，后一个把前一个整个盖掉

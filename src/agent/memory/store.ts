@@ -10,7 +10,7 @@ import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
 import { isValidMemberId, memberMemoryDir } from "./scope";
-import type { MemoryStat } from "./strength.js";
+import { WAKE_STRENGTH, type MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
 export const ROOT_FILES = {
@@ -352,7 +352,12 @@ export function memoryReadCacheStats(): { hits: number; misses: number } {
   return { ...readCacheStats };
 }
 
-async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<string | null> {
+/** 读文件的三态结果：**缺失 ≠ 读不动**。记忆正文的读路径把两者都当「没有」，
+ *  但缓存账本（memory-stats.json）必须把「读不动」报给 onCorrupt——否则一个权限坏掉
+ *  的账本会永远看起来像「首启无账」，命中计数与休眠判定就这样无声丢掉。 */
+type ReadOutcome = { kind: "ok"; text: string } | { kind: "missing" } | { kind: "error"; error: unknown };
+
+async function readOutcome(path: string, opts: MemoryIOOptions = {}): Promise<ReadOutcome> {
   try {
     await opts.guard?.();
     if (opts.noFollow === true) {
@@ -366,7 +371,7 @@ async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<str
           readCacheStats.hits += 1;
           READ_CACHE.delete(path);
           READ_CACHE.set(path, hit);
-          return hit.text;
+          return { kind: "ok", text: hit.text };
         }
         const text = await fh.readFile("utf8");
         readCacheStats.misses += 1;
@@ -375,7 +380,7 @@ async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<str
           if (oldest !== undefined) READ_CACHE.delete(oldest);
         }
         READ_CACHE.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
-        return text;
+        return { kind: "ok", text };
       } finally {
         await fh.close();
       }
@@ -386,7 +391,7 @@ async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<str
       readCacheStats.hits += 1;
       READ_CACHE.delete(path);
       READ_CACHE.set(path, hit);
-      return hit.text;
+      return { kind: "ok", text: hit.text };
     }
     const text = await readFile(path, "utf8");
     readCacheStats.misses += 1;
@@ -395,13 +400,19 @@ async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<str
       if (oldest !== undefined) READ_CACHE.delete(oldest);
     }
     READ_CACHE.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
-    return text;
+    return { kind: "ok", text };
   } catch (err) {
     READ_CACHE.delete(path);
     if (err instanceof MemoryContainmentError) throw err;
-    if (opts.noFollow === true && (err as NodeJS.ErrnoException)?.code !== "ENOENT") throw new MemoryContainmentError();
-    return null;
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "missing" };
+    if (opts.noFollow === true) throw new MemoryContainmentError();
+    return { kind: "error", error: err };
   }
+}
+
+async function readOrNull(path: string, opts: MemoryIOOptions = {}): Promise<string | null> {
+  const outcome = await readOutcome(path, opts);
+  return outcome.kind === "ok" ? outcome.text : null;
 }
 
 /** 追加根文件（日志型：DECISIONS）。
@@ -545,9 +556,9 @@ export async function replaceTopicIfMatches(
   body: string,
   nowISO: string,
   opts: MemoryIOOptions = {},
-): Promise<{ matched: boolean; current: string | null }> {
+): Promise<{ matched: boolean; current: string | null; statsWarning?: string }> {
   validateTopic(topic);
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  const cas = await serializeOn(dir, () => withMemberIo(opts, async () => {
     const current = await readTopicBody(dir, topic, opts);
     if (current === null || current !== expected) return { matched: false, current };
     const firstLine = (body.split("\n")[0] ?? "").trim();
@@ -559,6 +570,47 @@ export async function replaceTopicIfMatches(
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected, { guard: opts.guard });
     return { matched: true, current };
   }));
+  if (!cas.matched) return cas;
+
+  // 正文/索引落盘后**释放 dir 锁**再单独更新强度缓存：在 CAS 锁里调 updateStats 会重入同
+  // 一把 serializeOn(dir) 锁而死锁。缓存是派生账——没有旧 stat 就不建账（新建条目的首账
+  // 仍由巩固 pass 建），更新失败只告警，绝不把已经成功的正文写入改报成失败。
+  let readWarning: string | undefined;
+  let writeFailure: string | undefined;
+  try {
+    await updateStats(dir, async (stats) => {
+      const prev = stats[topic];
+      if (prev === undefined) return { value: undefined, next: null };
+      // 改写后的正文是「刚写入」，但命中计数保留（那些命中确实发生过）。强度至少回到
+      // WAKE_STRENGTH：旧缓存若已把这条判休眠，继续沿用旧强度会让新内容一出生就是休眠态。
+      const strength = Math.min(1, Math.max(WAKE_STRENGTH, prev.strength));
+      const next = { ...stats, [topic]: { topic, hits: prev.hits, lastRetrieved: nowISO, strength } };
+      return { value: undefined, next };
+    }, {
+      ...opts,
+      onCorrupt: (reason) => {
+        readWarning = reason;
+        opts.onCorrupt?.(reason);
+      },
+    });
+  } catch (err) {
+    writeFailure = err instanceof Error ? err.message : String(err);
+  }
+  if (readWarning !== undefined) {
+    return {
+      ...cas,
+      statsWarning: "memory-stats.json 强度缓存读取失败，未更新缓存（" + readWarning +
+        "）；正文与索引已写入，但旧缓存（强度/休眠）仍在，请运行巩固修复",
+    };
+  }
+  if (writeFailure !== undefined) {
+    return {
+      ...cas,
+      statsWarning: "memory-stats.json 强度缓存更新失败（" + writeFailure +
+        "）；正文与索引已写入，但旧缓存（强度/休眠）仍在，请运行巩固修复",
+    };
+  }
+  return cas;
 }
 
 /** 读 topic 正文（不含 frontmatter）。 */
@@ -648,8 +700,14 @@ export async function readStats(
   onCorrupt: (reason: string) => void = (reason) => console.warn("[memory] " + reason),
   opts: MemoryIOOptions = {},
 ): Promise<Record<string, MemoryStat>> {
-  const raw = await readTextOrNull(join(dir, MEMORY_STATS_FILE), opts);
-  if (raw === null) return {}; // 首启无账：正常静默
+  const outcome = await readOutcome(join(dir, MEMORY_STATS_FILE), opts);
+  if (outcome.kind === "missing") return {}; // 首启无账：正常静默
+  if (outcome.kind === "error") {
+    onCorrupt("强度账本读取失败，已按空账继续（命中计数丢失，强度回到缺省；记忆正文不受影响）：" +
+      join(dir, MEMORY_STATS_FILE) + "：" + (outcome.error instanceof Error ? outcome.error.message : String(outcome.error)));
+    return {};
+  }
+  const raw = outcome.text;
   try {
     const parsed = JSON.parse(raw) as Partial<MemoryStatsFile>;
     if (parsed === null || typeof parsed !== "object" || parsed.version !== 1 || typeof parsed.entries !== "object" || parsed.entries === null || Array.isArray(parsed.entries)) {

@@ -22,6 +22,10 @@ import {
   checkIndexLimit,
   indexLine,
   loadExternalRefState,
+  MEMORY_STATS_FILE,
+  readStats,
+  replaceTopicIfMatches,
+  writeStats,
   parseTopicDoc,
   renderTopicDoc,
   saveExternalRefDecision,
@@ -30,6 +34,8 @@ import {
   validateTopic,
   writeTopic,
 } from "../src/agent/memory/store";
+import { WAKE_STRENGTH } from "../src/agent/memory/strength";
+import { consolidateMemoryDir } from "../src/agent/memory/consolidate";
 
 /** 每个用例一份干净的全局记忆目录：走 store **自己的**测试钩子 `M2D_MEMORY_HOME`
  *  （模块头写着「可配：M2D_MEMORY_HOME / initMemoryHome，测试用临时目录」），**不再改 `process.env.HOME`**。
@@ -296,6 +302,151 @@ describe("writeTopic 落盘", () => {
       await expect(readFile(join(dir, MEMORY_INDEX), "utf8")).rejects.toThrow(); // 索引也没建
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+});
+
+
+// ── ⑦ replace 后的强度缓存重锚（2026-12-04）：正文改写了，缓存不能还停在旧正文的账上 ──
+// 旧形状：replace 只写 topic 正文与索引，memory-stats.json 一字不动。后果是一条被改成
+// 「仍然有效」的决议仍带着 dormant/低强度，注入器就当它不存在——改写看起来生效了，实际没被用。
+describe("replaceTopicIfMatches：改写后重锚强度缓存", () => {
+  const OLD = "2026-01-01T00:00:00.000Z";
+  const MODIFIED = "2026-10-25T00:00:00.000Z";
+
+  it("旧 dormant/旧 lastRetrieved 不压住新内容：保留 hits、重锚 modified、清休眠并抬到 WAKE_STRENGTH", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    try {
+      await writeTopic(dir, "policy", "project", "旧策略正文", OLD);
+      await writeTopic(dir, "neighbor", "reference", "邻条正文不许被动", OLD);
+      await writeStats(dir, {
+        policy: { topic: "policy", hits: 7, lastRetrieved: OLD, strength: 0.05, dormant: true },
+        neighbor: { topic: "neighbor", hits: 2, lastRetrieved: OLD, strength: 0.8 },
+      });
+      const cas = await replaceTopicIfMatches(dir, "policy", "project", "旧策略正文", "新策略正文", MODIFIED);
+      expect(cas.matched).toBe(true);
+      expect(cas.statsWarning).toBeUndefined();
+      expect(await readStats(dir)).toEqual({
+        policy: { topic: "policy", hits: 7, lastRetrieved: MODIFIED, strength: WAKE_STRENGTH },
+        neighbor: { topic: "neighbor", hits: 2, lastRetrieved: OLD, strength: 0.8 },
+      });
+      // 正文/索引写回不能丢：目标更新，邻条 canary 逐字保留。
+      expect(await readFile(join(dir, "policy.md"), "utf8")).toBe(
+        "---\ntype: project\nmodified: " + MODIFIED + "\n---\n新策略正文",
+      );
+      expect(await readFile(join(dir, MEMORY_INDEX), "utf8")).toBe(
+        "- neighbor · reference · " + OLD + " · 邻条正文不许被动\n" +
+        "- policy · project · " + MODIFIED + " · 新策略正文\n",
+      );
+      // 再跑一次巩固：刚改写的条目不应当场被判休眠。
+      const report = await consolidateMemoryDir({ dir, nowISO: MODIFIED });
+      expect(report.dormantMarked).not.toContain("policy");
+      expect((await readStats(dir))["policy"]).toEqual({
+        topic: "policy", hits: 7, lastRetrieved: MODIFIED, strength: WAKE_STRENGTH,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [0.05, WAKE_STRENGTH],
+    [0.6, 0.6],
+    [0.95, 0.95],
+    [1, 1],
+    [2, 1],
+  ])("旧强度 %s ⇒ %s：至少 WAKE_STRENGTH、不清零、不突破 1", async (strength, expected) => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    try {
+      await writeTopic(dir, "policy", "project", "旧正文", OLD);
+      await writeStats(dir, { policy: { topic: "policy", hits: 3, lastRetrieved: OLD, strength, dormant: true } });
+      await replaceTopicIfMatches(dir, "policy", "project", "旧正文", "新正文", MODIFIED);
+      expect((await readStats(dir))["policy"]).toEqual({
+        topic: "policy", hits: 3, lastRetrieved: MODIFIED, strength: expected,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("无旧 stat 不凭空建账；后续巩固仍按既有规则建账", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    try {
+      await writeTopic(dir, "fresh", "project", "旧正文", OLD);
+      await replaceTopicIfMatches(dir, "fresh", "project", "旧正文", "新正文", MODIFIED);
+      await expect(readFile(join(dir, MEMORY_STATS_FILE), "utf8")).rejects.toThrow();
+      await consolidateMemoryDir({ dir, nowISO: MODIFIED });
+      expect((await readStats(dir))["fresh"]).toEqual({
+        topic: "fresh", hits: 0, lastRetrieved: MODIFIED, strength: 1,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("CAS 不命中 ⇒ 正文/索引/stat 一个字节都不改", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    try {
+      await writeTopic(dir, "policy", "project", "当前正文", OLD);
+      await writeStats(dir, { policy: { topic: "policy", hits: 4, lastRetrieved: OLD, strength: 0.2, dormant: true } });
+      const beforeBody = await readFile(join(dir, "policy.md"), "utf8");
+      const beforeIndex = await readFile(join(dir, MEMORY_INDEX), "utf8");
+      const beforeStats = await readFile(join(dir, MEMORY_STATS_FILE), "utf8");
+      const cas = await replaceTopicIfMatches(dir, "policy", "project", "过期正文", "新正文", MODIFIED);
+      expect(cas.matched).toBe(false);
+      expect(cas.current).toBe("当前正文");
+      expect(cas.statsWarning).toBeUndefined();
+      expect(await readFile(join(dir, "policy.md"), "utf8")).toBe(beforeBody);
+      expect(await readFile(join(dir, MEMORY_INDEX), "utf8")).toBe(beforeIndex);
+      expect(await readFile(join(dir, MEMORY_STATS_FILE), "utf8")).toBe(beforeStats);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("stats 损坏必须告警；replace 仍确认正文写入并把缓存风险交给调用方", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    try {
+      await writeTopic(dir, "policy", "project", "旧正文", OLD);
+      await writeFile(join(dir, MEMORY_STATS_FILE), "{ 不是 JSON", "utf8");
+      const warnings: string[] = [];
+      expect(await readStats(dir, (reason) => warnings.push(reason))).toEqual({});
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("损坏");
+      const cas = await replaceTopicIfMatches(dir, "policy", "project", "旧正文", "新正文", MODIFIED);
+      expect(cas.matched).toBe(true);
+      expect(cas.statsWarning).toContain("memory-stats.json");
+      expect(cas.statsWarning).toContain("读取失败");
+      expect(cas.statsWarning).toContain("正文");
+      expect(await readFile(join(dir, "policy.md"), "utf8")).toContain("新正文");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // 缺失 ≠ 读不动：读不动的账本不能静默扮成「首启无账」。
+  // 用「账本路径换成一个目录」（EISDIR）而不是 chmod 000：权限位在 root / 带 ACL 的盘上
+  // 不一定是道闸，而那种用例会红得莫名其妙（实测：全量跑里假红过一次）。
+  it("stats 读不动（非 ENOENT）也走告警，不被当成首启无账", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dsh-memw-"));
+    const statsPath = join(dir, MEMORY_STATS_FILE);
+    try {
+      await writeTopic(dir, "policy", "project", "旧正文", OLD);
+      await writeStats(dir, { policy: { topic: "policy", hits: 5, lastRetrieved: OLD, strength: 0.1, dormant: true } });
+      await rm(statsPath);
+      await mkdir(statsPath);
+      const warnings: string[] = [];
+      expect(await readStats(dir, (reason) => warnings.push(reason))).toEqual({});
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("读取失败");
+      const cas = await replaceTopicIfMatches(dir, "policy", "project", "旧正文", "新正文", MODIFIED);
+      expect(cas.matched).toBe(true);
+      expect(cas.statsWarning).toContain("memory-stats.json");
+      expect(cas.statsWarning).toContain("读取失败");
+      expect(cas.statsWarning).toContain("正文");
+      expect(await readFile(join(dir, "policy.md"), "utf8")).toContain("新正文");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });
