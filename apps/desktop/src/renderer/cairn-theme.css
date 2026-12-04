@@ -328,10 +328,20 @@ html[data-theme="light"] select {
    （未定位到来源，先按业主口径钉住颜色与宽度；定位到之后应删掉这里的显式宽度）。 */
 html[data-theme="light"] .side-wrap { border-right: 1px solid var(--cairn-border-container); }
 
-html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
-html[data-theme="light"] textarea {
+/* 2026-12-04（bug 2）：这条全局 input 底色**不能**无差别盖在所有输入框上。
+   三类输入框的「外层容器」已经负责背景、描边与圆角（.composer-card / .ui-search /
+   .sp-nav-search），它们自己声明的 background: transparent 被本条压掉
+   （本条特异性 0,2,1 > .row2 textarea 的 0,1,1），于是外层圆角容器里出现一块方形灰底，
+   与圆角对不上。按容器排除，而不是逐个输入框打补丁。 */
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not(.sp-nav-search-input),
+html[data-theme="light"] textarea:not([data-composer-input]) {
   background: hsl(var(--bg-200));
 }
+/* .ui-search 内的搜索框：外层 .ui-search 已有 --fill-field 底 + 描边 + 圆角。
+   注：`:not()` 不接受复杂选择器（`.ui-search > input`），所以这处用独立一条覆盖。
+   实测：仅靠选择器优先级压不过上面那条全局规则（同特异性 0,2,1，Chrome 实测层叠仍取全局那条），
+   所以用 !important 钉住。 */
+html[data-theme="light"] .ui-search > input { background: transparent !important; }
 
 /* ── 亮色 · 分段控件选中态（业主第 1 条：浅色要更明显）──────────────────
    深色用 --bg-300 实心底（比卡片更亮，浮起）；浅色 --bg-300 比白卡片**更暗**，
