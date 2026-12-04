@@ -25,7 +25,7 @@ function Stat(props: { stat: ChangeStat | undefined }): JSX.Element {
   if (s === undefined || s.kind === "loading") return <span className="cf-muted" aria-label={strings.changeSummary.loading}>…</span>;
   if (s.kind === "binary") return <span className="cf-muted">{strings.changeSummary.binary}</span>;
   if (s.kind === "oversized") return <span className="cf-muted">{strings.changeSummary.oversized}</span>;
-  if (s.kind === "error") return <span className="cf-muted" title={s.message}>—</span>;
+  if (s.kind === "error") return <span className="cf-muted" title={s.message}>{strings.changeSummary.statsUnknown}</span>;
   return (
     <>
       <span className="cf-add">+{String(s.add)}</span>
