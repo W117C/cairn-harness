@@ -166,11 +166,7 @@
   cursor: pointer;
 }
 div.ui-list-row-open { cursor: default; }
-.ui-list-row-open:focus-visible {
-  outline: 2px solid hsl(var(--accent-control) / 55%);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
+/* 焦点环由 styles.css 全局 :focus-visible（带 !important）统一出，不另写。 */
 .ui-list-row-icon {
   flex: 0 0 32px;
   min-height: 32px;
@@ -230,11 +226,12 @@ div.ui-list-row-open { cursor: default; }
 }
 .ui-input > input::placeholder,
 .ui-textarea > textarea::placeholder { color: hsl(var(--text-500)); }
+/* 聚焦时边框亮起（输入框本身已带描边，焦点不需再画环）；
+   2026-12-04（bug 4）：去掉 3px 外发光，全站焦点环统一为 styles.css 的 1px 无发光。 */
 .ui-input > input:focus-visible,
 .ui-select > select:focus-visible,
 .ui-textarea > textarea:focus-visible {
   border-color: hsl(var(--cairn-focus-ring) / 60%);
-  box-shadow: 0 0 0 3px hsl(var(--cairn-focus-ring) / 12%);
 }
 .ui-input > input:disabled,
 .ui-select > select:disabled,
@@ -304,11 +301,16 @@ div.ui-list-row-open { cursor: default; }
 }
 .ui-btn[data-size="md"] { height: 36px; padding: 0 16px; }
 .ui-btn:hover { background: hsl(var(--text-000) / 5%); }
-.ui-btn:focus-visible { outline: 2px solid hsl(var(--accent-control) / 55%); outline-offset: 2px; }
+/* 焦点环由 styles.css 全局 :focus-visible（带 !important）统一出：中性色 1px + 2px offset。
+   这里原本另写了一条 2px --accent-control 的环 —— 它会被全局压过，是死规则，删掉。 */
 .ui-btn:disabled { opacity: 0.5; cursor: default; }
+/* 2026-12-04（bug 5）：--btn-primary-bg / --btn-primary-fg 在 tokens.css 里已是**完整颜色**
+   （`hsl(var(--text-000))`，暗色是 `hsl(var(--bg-elevated))`），不是 "h s l" 三元组。
+   原来写 `hsl(var(--btn-primary-bg))` 是**双重包裹** ⇒ 整条声明解析失败 ⇒ 主按钮背景透明、
+   只剩文字色，与次要按钮看不出层级差。同 .mini-btn.primary（styles.css:224）用的是裸 var()。 */
 .ui-btn[data-tone="primary"] {
-  background: hsl(var(--btn-primary-bg));
-  color: hsl(var(--btn-primary-fg));
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
   border-color: var(--btn-primary-border, transparent);
 }
 .ui-btn[data-tone="danger"] { color: hsl(var(--color-danger-ink)); border-color: hsl(var(--color-danger) / 45%); }
@@ -328,7 +330,7 @@ div.ui-list-row-open { cursor: default; }
   cursor: pointer;
 }
 .ui-icon-btn:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
-.ui-icon-btn:focus-visible { outline: 2px solid hsl(var(--accent-control) / 55%); outline-offset: 2px; }
+
 .ui-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .ui-icon-btn[data-tone="danger"] { color: hsl(var(--color-danger-ink)); }
 .ui-icon-btn[data-tone="danger"]:hover { background: hsl(var(--color-danger) / 6%); }
