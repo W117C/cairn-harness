@@ -662,7 +662,7 @@ const BrowserPane = memo(function BrowserPane(props: {
 const PlanPane = memo(function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
   const plans = projectPlans(props.events);
   if (plans.length === 0) {
-    return <PaneEmpty mark={<ClipboardList size={18} />} title="本会话还没有提交过方案。" />;
+    return <PaneEmpty mark={<ClipboardList size={18} />} title="本任务还没有提交过方案。" />;
   }
   const stateWord = (s: string): string => (s === "approved" ? "已批准" : s === "rejected" ? "已拒绝" : "待决");
   const stateCls = (s: string): string => (s === "approved" ? "ok" : s === "rejected" ? "bad" : "warn");
@@ -710,7 +710,7 @@ export const TasksPane = memo(function TasksPane(props: { events: readonly Agent
   const [ask, setAsk] = useState<{ w: WorkerPaneItem; action: "merge" | "reject" } | null>(null);
   const [diff, setDiff] = useState<{ agentId: string; text: string; hunks: ReturnType<typeof parseUnifiedPatch>; truncated: boolean } | null>(null);
   if (workers.length === 0) {
-    return <PaneEmpty mark={<GitBranch size={18} />} title="本会话还没有派过子任务。" note="agent 派出 worker 后会在这里列出。" />;
+    return <PaneEmpty mark={<GitBranch size={18} />} title="本任务还没有派过子任务。" note="agent 派出 worker 后会在这里列出。" />;
   }
   const statusWord = (s: WorkerPaneItem["status"]): string =>
     s === "running" ? "运行中"

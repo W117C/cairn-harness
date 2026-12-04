@@ -1766,7 +1766,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .usage-ring:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .usage-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 /* 底环 = 边框色（2026-12-02 业主）：它是「容量上限」这个事实，不是数据。 */
-.usage-ring .ur-track { fill: none; stroke: var(--hairline); stroke-width: 2.6; }
+/* 2026-12-04 业主第 1 条：轨道用 --bg-300、已用用主文字色。
+   原来轨道是 --hairline（8% 描边档）—— 在浅色白底上几乎看不见「还剩多少」的参照。 */
+.usage-ring .ur-track { fill: none; stroke: hsl(var(--bg-300)); stroke-width: 2.6; }
 /* 弧头用平口（butt），不用圆头（2026-11-02 真机订正）：圆头在低水位时会退化成一颗
    独立的圆点——1% 时弧长只有周长的 1%（≈0.7px），剩下的全是线帽本身，于是环上凭空多出
    一颗橙色圆点，读起来像「这里有个未读/待办通知」，而它其实什么都不表示（真值就是 1%，
@@ -1778,7 +1780,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
    低于 70% 时整体淡化到 62%，但**不归零** —— 淡化的弧线仍能读出比例。 */
 .usage-ring .ur-bar {
   fill: none;
-  stroke: hsl(var(--cairn-text-muted));
+  stroke: hsl(var(--text-000));
   stroke-width: 2.6; stroke-linecap: butt;
   transition: stroke-dashoffset var(--t-med), opacity var(--t-med);
   opacity: 1;
@@ -4223,7 +4225,18 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .rail-group[data-open="true"] .rail-group-chev { transform: rotate(90deg); }
 /* 看板（进化 / 用量）与能力之间：一条线 + 一点间距（2026-12-03 业主第 4 条）。
    它们是读数不是能力，分组由位置说，不加小标题。 */
-.app-rail-board[data-row="evolve"] { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 10px; }
+/* 2026-12-04 业主第 3 条：分隔线去掉弯角。
+   原来 border-top 画在**带圆角的按钮**上，线两端跟着 radius 弯下去（截图里像个小括号）。
+   改成在按钮外层的伪元素上画一条通栏直线，不跟随圆角。 */
+.app-rail-board[data-row="evolve"] { position: relative; margin-top: 10px; padding-top: 10px; border-top: 0; }
+.app-rail-board[data-row="evolve"]::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 1px;
+  background: var(--hairline);
+  border-radius: 0;
+}
 /* 账户行上方的分隔线改**通栏**（2026-12-03 业主第 7 条）：挂在列底容器上，
    这样它横跨整列，不再缩在行内边距里。 */
 .app-rail-keys { color: inherit; opacity: .55; font-family: inherit; font-size: var(--fs-caption-2xs); font-weight: var(--fw-regular); }

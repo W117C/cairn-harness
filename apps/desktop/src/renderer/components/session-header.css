@@ -1,14 +1,14 @@
 /* P1 官方会话头。必须在 cds-adapter.css 之前载入：语义色由适配层接到官方 surface。 */
 :root {
   --session-header-height: 52px;
-  --shell-canvas: 0 0% 100%;
-  --shell-sidebar: 0 0% 98%;
-  --shell-card: 0 0% 100%;
-}
-html[data-theme="dark"] {
-  --shell-canvas: 0 0% 9.8%;
-  --shell-sidebar: 0 0% 11.4%;
-  --shell-card: 0 0% 9.8%;
+  /* 2026-12-04 业主第 1 条：「顶栏与主区用同一令牌」。
+     这里原来是**第二份**写死的底色（:root 白 / html[data-theme=dark] 深），
+     与 cairn-theme.css 的 --cairn-surface-* 各自维护 —— 两份值一旦不同步，
+     顶栏和主区就会差半个色阶，而且改一处不会改另一处。
+     现在只做别名：真值只在 cairn-theme.css 定义一次（深/浅各一块）。 */
+  --shell-canvas: var(--cairn-surface-base);
+  --shell-sidebar: var(--cairn-surface-sidebar);
+  --shell-card: var(--cairn-surface-card);
 }
 .app { position: relative; height: 100vh; display: grid; grid-template-rows: var(--session-header-height) minmax(0, 1fr); background: hsl(var(--shell-canvas)); }
 .session-header {

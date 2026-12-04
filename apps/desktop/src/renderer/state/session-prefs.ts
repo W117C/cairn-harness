@@ -61,7 +61,7 @@ export async function saveSessionPrefs(
 ): Promise<void> {
   const result = workspace === undefined ? await window.agent.sessionPrefsSet(sessionId, prefs)
     : await window.agent.sessionPrefsSet(sessionId, prefs, workspace);
-  if (!result.ok) throw new Error(result.error ?? "会话偏好保存被拒绝");
+  if (!result.ok) throw new Error(result.error ?? "任务偏好保存被拒绝");
 }
 
 /** 模型选择：有会话 ⇒ 只改本会话并落 sidecar（v35）；主页 ⇒ 只改全局缺省。

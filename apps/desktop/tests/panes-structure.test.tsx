@@ -94,7 +94,7 @@ describe("任务窗格", () => {
     expect(html).toContain("价格不可知");
     expect(html).not.toContain("$0.0000");
     const empty = renderToStaticMarkup(<TasksPane events={[]} workspace={null} />);
-    expect(empty).toContain("本会话还没有派过子任务");
+    expect(empty).toContain("本任务还没有派过子任务");
   });
 });
 

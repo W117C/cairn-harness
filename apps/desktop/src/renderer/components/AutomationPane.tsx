@@ -247,7 +247,7 @@ export function AutomationPane(props: {
       setCreating(false);
       setEditing(null);
       setFName(""); setFPrompt(""); setFAt("");
-      setNotice(wasEditing ? "任务已更新（按新排程重算下次触发）" : "任务已创建（触发 = 全新会话 · unattended）");
+      setNotice(wasEditing ? "任务已更新（按新排程重算下次触发）" : "任务已创建（触发 = 全新任务 · unattended）");
       props.refresh();
     }).catch((err: unknown) => props.onError(`${editing === null ? "创建" : "保存"}失败：${err instanceof Error ? err.message : String(err)}`))
       .finally(() => setBusy(false));
@@ -488,7 +488,7 @@ export function AutomationPane(props: {
                   onClick={() => {
                     void window.agent.scheduleRunNow(selected.id).then((r) => {
                       if (!r.ok) props.onError(r.error ?? "触发失败");
-                      else setNotice("已触发 · 新会话运行中");
+                      else setNotice("已触发 · 新任务运行中");
                     }).catch((err: unknown) => props.onError(`触发失败：${err instanceof Error ? err.message : String(err)}`));
                   }}
                 >立即运行</button>

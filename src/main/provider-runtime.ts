@@ -236,7 +236,7 @@ export function resolveMainModel(input: ResolveMainModelInput): MainModelSelecti
   }
 
   const provider = input.forcedKind ?? input.configuredKind;
-  if (!isKnownProviderId(provider)) throw new Error(`未知主会话 provider: ${provider}（内置 ${String(PROVIDER_LABELS_KEYS.length)} 家，或在 .agent/providers.json 里声明并已装上的自定义家）`);
+  if (!isKnownProviderId(provider)) throw new Error(`未知主会话 provider: ${provider}（可选清单里没有它；自定义供应商可在项目里声明）`);
   const requested = input.settingsModel !== ""
     ? input.settingsModel
     : provider === "glm" ? input.legacyEnvModel : undefined;

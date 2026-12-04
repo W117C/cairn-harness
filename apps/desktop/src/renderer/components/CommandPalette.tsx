@@ -41,16 +41,16 @@ const OPS: readonly {
   keywords?: string;
   sessionOnly?: boolean;
 }[] = [
-  { id: "new-session", label: "新任务", icon: <Plus size={14} />, shortcutId: "new-session", keywords: "新建 会话 任务" },
+  { id: "new-session", label: "新任务", icon: <Plus size={14} />, shortcutId: "new-session", keywords: "新建 任务" },
   { id: "open-folder", label: "打开文件夹", icon: <FolderOpen size={14} />, shortcutId: "open-folder", keywords: "目录 项目 打开" },
   { id: "new-project", label: "添加项目", icon: <FolderPlus size={14} />, keywords: "创建 新建 文件夹" },
   { id: "toggle-theme", label: "切换主题", icon: <Sun size={14} />, keywords: "外观 深色 暗色 亮色" },
   { id: "cycle-perm", label: "切换权限档", icon: <Shield size={14} />, keywords: "权限 只读 自动 审批" },
   { id: "toggle-sidebar", label: "开合侧栏", icon: <PanelLeft size={14} />, shortcutId: "sidebar", keywords: "收起 展开 左侧" },
   { id: "toggle-inspector", label: "开合检查器", icon: <PanelRight size={14} />, shortcutId: "inspector", keywords: "右侧 面板 收起 展开" },
-  { id: "find-in-session", label: "在当前会话中查找", icon: <Search size={14} />, shortcutId: "find", keywords: "搜索 查找", sessionOnly: true },
+  { id: "find-in-session", label: "在当前任务中查找", icon: <Search size={14} />, shortcutId: "find", keywords: "搜索 查找", sessionOnly: true },
   { id: "copy-transcript", label: "复制整段对话", icon: <Copy size={14} />, keywords: "复制 对话 全文", sessionOnly: true },
-  { id: "compact", label: "压缩当前会话历史", icon: <Archive size={14} />, keywords: "压缩 上下文 历史", sessionOnly: true },
+  { id: "compact", label: "压缩当前任务历史", icon: <Archive size={14} />, keywords: "压缩 上下文 历史", sessionOnly: true },
   { id: "view-log", label: "查看当前会话日志", icon: <FileText size={14} />, keywords: "日志 错误 排障", sessionOnly: true },
   { id: "export-transcript", label: "导出整段对话（Markdown 文件）", icon: <Download size={14} />, keywords: "导出 保存 文件 markdown", sessionOnly: true },
 ];
@@ -213,7 +213,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
         <Search size={14} className="cp-search-ico" aria-hidden="true" />
         <Command.Input
           className="cp-input"
-          placeholder="搜索会话、项目、设置与常用操作…"
+          placeholder="搜索任务、项目、设置与常用操作…"
           value={query}
           onValueChange={setQuery}
           autoFocus
@@ -320,7 +320,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
           />
         )}
         {visible.length > 0 && (
-          <Command.Group heading="会话" className="cp-group">
+          <Command.Group heading="任务" className="cp-group">
             {visible.slice(0, 30).map((s) => (
               <Command.Item key={`${s.workspace ?? ""}|${s.id}`} value={`${s.title ?? s.id} ${s.id}`} className="cp-item" onSelect={() => props.onOpenSession(s.id, s.workspace)}>
                 <span className="cp-ico" aria-hidden="true"><MessageSquare size={14} /></span>
@@ -334,7 +334,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
               <>
                 <Command.Item
                   className="cp-item"
-                  value="重命名当前会话"
+                  value="重命名当前任务"
                   onSelect={() => { props.onSessionAction?.("rename", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Pencil size={14} /></span>
@@ -343,7 +343,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
                 </Command.Item>
                 <Command.Item
                   className="cp-item"
-                  value="归档当前会话"
+                  value="归档当前任务"
                   onSelect={() => { props.onSessionAction?.("archive", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Archive size={14} /></span>
@@ -351,7 +351,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
                 </Command.Item>
                 <Command.Item
                   className="cp-item"
-                  value="删除当前会话"
+                  value="删除当前任务"
                   onSelect={() => { props.onSessionAction?.("delete", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Trash2 size={14} /></span>

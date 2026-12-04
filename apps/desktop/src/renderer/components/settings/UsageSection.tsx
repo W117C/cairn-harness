@@ -33,13 +33,13 @@ function DailyTrend({ days }: { days: UsageDay[] }) {
         const inputHeight = day.inputTokens / maximum * 128;
         const outputHeight = day.outputTokens / maximum * 128;
         return <g key={day.day}><title>{STR.usage.dayTitle.replace("{day}", day.day).replace("{input}", usageTokenLabel(day.inputTokens, day.inputMeasured)).replace("{output}", usageTokenLabel(day.outputTokens, day.outputMeasured)).replace("{n}", String(day.usageCount))}</title>
-          <rect className="ud-input-fill" x={49 + index * step} y={152 - inputHeight} width={Math.max(1, step - 3)} height={inputHeight} rx="1" />
-          <rect className="ud-output-fill" x={49 + index * step} y={152 - inputHeight - outputHeight} width={Math.max(1, step - 3)} height={outputHeight} rx="1" />
+          <rect className={"ud-input-fill" + (index === days.length - 1 ? " is-latest" : "")} x={49 + index * step} y={152 - inputHeight} width={Math.max(1, step - 3)} height={inputHeight} rx="1" />
+          <rect className={"ud-output-fill" + (index === days.length - 1 ? " is-latest" : "")} x={49 + index * step} y={152 - inputHeight - outputHeight} width={Math.max(1, step - 3)} height={outputHeight} rx="1" />
         </g>;
       })}
       {ticks.map((index) => <text key={index} x={49 + index * step + step / 2} y="180" textAnchor={index === 0 ? "start" : index === days.length - 1 ? "end" : "middle"} className="ud-axis">{dateLabel(days[index]!.day)}</text>)}
     </svg>
-    <details className="ud-data-details"><summary>{STR.usage.showDailyData}</summary>
+    <details className="ud-data-details"><summary>{STR.usage.showDailyData}<ChevronDown className="ud-details-chevron" size={13} aria-hidden="true" /></summary>
       <div className="ud-table-scroll"><table className="ud-table"><caption className="ud-sr-only">{STR.usage.dailyCaption}</caption>
         <thead><tr><th scope="col">{STR.usage.colDate}</th><th scope="col">{STR.usage.colInput}</th><th scope="col">{STR.usage.colOutput}</th><th scope="col">{STR.usage.colUsage}</th></tr></thead>
         <tbody>{[...days].reverse().map((day) => <tr key={day.day}><th scope="row">{day.day}</th><td>{usageTokenLabel(day.inputTokens, day.inputMeasured)}</td><td>{usageTokenLabel(day.outputTokens, day.outputMeasured)}</td><td>{day.usageCount}</td></tr>)}</tbody>
@@ -100,14 +100,17 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
   const inputPercent = periodTokens > 0 && period ? period.totals.inputTokens / periodTokens * 100 : 0;
   const hasWarnings = data.skipped > 0 || data.badLines > 0 || (analytics?.sessionsWithoutUsage ?? 0) > 0 || (undated?.usageCount ?? 0) > 0 || unknownModel > 0 || missingTokens > 0;
   const lowSample = period === null || period.totals.usageCount < 2;
-  return <PageShell title={STR.usage.title} width="list">
+  // 2026-12-04 业主第 3 条：「复制 CSV / 刷新」放到标题右侧。
+  // 原来它们在自己的 .ud-header 里（左边是个空 div 占位）⇒ 落在标题**下方**一行，
+  // 读者要在两行里找同一个页面的动作。PageShell 本来就有 actions 槽，接进去即可。
+  const headerActions = (
+    <>
+      <button type="button" className="ud-refresh" disabled={period === null} onClick={() => { if (period === null) return; void navigator.clipboard.writeText(usageCsv(period)).then(() => { setCopyMsg(STR.usage.csvCopied); setTimeout(() => { setCopyMsg(null); }, 1800); }).catch(() => { setCopyMsg(STR.usage.csvCopyFailed); }); }} aria-label={STR.usage.copyCsvAria}><ClipboardCopy size={14} aria-hidden="true" />{copyMsg ?? STR.usage.copyCsv}</button>
+      <button type="button" className="ud-refresh" disabled={refreshing} onClick={onRefresh} aria-label={error ? STR.usage.retryAria : STR.usage.refreshAria}><RefreshCw size={14} aria-hidden="true" />{refreshing ? STR.usage.counting : error ? STR.usage.retry : STR.usage.refresh}</button>
+    </>
+  );
+  return <PageShell title={STR.usage.title} width="list" actions={headerActions}>
     <div className="usage-dashboard">
-    <header className="ud-header"><div />
-      <div className="ud-header-actions">
-        <button type="button" className="ud-refresh" disabled={period === null} onClick={() => { if (period === null) return; void navigator.clipboard.writeText(usageCsv(period)).then(() => { setCopyMsg(STR.usage.csvCopied); setTimeout(() => { setCopyMsg(null); }, 1800); }).catch(() => { setCopyMsg(STR.usage.csvCopyFailed); }); }} aria-label={STR.usage.copyCsvAria}><ClipboardCopy size={14} aria-hidden="true" />{copyMsg ?? STR.usage.copyCsv}</button>
-        <button type="button" className="ud-refresh" disabled={refreshing} onClick={onRefresh} aria-label={error ? STR.usage.retryAria : STR.usage.refreshAria}><RefreshCw size={14} aria-hidden="true" />{refreshing ? STR.usage.counting : error ? STR.usage.retry : STR.usage.refresh}</button>
-      </div>
-    </header>
     {error && <p className="ud-notice ud-error" role="alert"><AlertCircle size={15} aria-hidden="true" />{STR.usage.refreshFailedPrefix + error + STR.usage.refreshFailedSuffix}</p>}
     <dl className="ud-overview">
       <div><dt>{STR.usage.lifetimeTokens}</dt><dd><TokenValue value={data.totals.inputTokens + data.totals.outputTokens} measurements={lifetime ? measured(lifetime) : data.totals.usageCount} /></dd>{missingTokens > 0 && <small>{STR.usage.partiallyMissing}</small>}</div>

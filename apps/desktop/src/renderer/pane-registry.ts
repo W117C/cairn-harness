@@ -17,7 +17,7 @@ export const PANE_META: Record<PaneKind, { label: string }> = {
   browser: { label: "浏览器" },
   sidechat: { label: "旁路" },
   plugins: { label: "插件" },
-  session: { label: "会话预览" },
+  session: { label: "任务预览" },
   team: { label: "团队" },
 };
 

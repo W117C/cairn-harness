@@ -377,7 +377,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   ], [headerStrings]);
   // 2026-12-03 业主第 6 条：自动化页的「全部 / 已启用 / 已暂停」**只留在页内顶部那一组**。
   // 侧栏再放一份是同一件事两个入口（而且侧栏那三行比页面内容还抢眼）⇒ 这一页不往侧栏投筛选项。
-  const pageItems = page === null || page === "automation"
+  // 2026-12-04 业主第 3 条：记忆页同理 —— 「全部 / 项目层 / 全局层」只留在页内顶部那一组，
+  // 侧栏再放一份就是同一件事两个入口，而且侧栏那三行比页面内容还抢眼。
+  const pageItems = page === null || page === "automation" || page === "memory"
     ? []
     : localizedPageItems(page, PAGE_CONTEXT_ITEMS[page], headerStrings);
   const openToolbarPane = (kind: PaneKind): void => {
@@ -559,7 +561,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           />
           {showEmpty ? (
             /* 空屏（P2-1）：品牌字标 → 问候 → 项目 chip →（输入区居中枢位见 zone-composer）→ 建议行。
-               错误/提示条在这里也渲染：新建项目与预览的失败发生在"还没有会话"时，
+               错误/提示条在这里也渲染：新建项目与预览的失败发生在"还没有任务"时，
                以前这条路径不显示 strips ⇒ 用户点了创建却看不到失败原因。 */
             <div className="zone-stream">
               <div>

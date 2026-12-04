@@ -204,7 +204,7 @@ export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Elem
             onSessionAction={(action, id) => {
               setPaletteOpen(false);
               const target = sessions.find((s) => s.id === id && s.workspace === activeWorkspace);
-              if (target === undefined) { toast.error("会话已不存在"); return; }
+              if (target === undefined) { toast.error("任务已不存在"); return; }
               if (action === "rename") startBarRename();
               else if (action === "archive") requestArchiveSession(target, target.archived !== true);
               else requestDeleteSession(target);

@@ -429,7 +429,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
           aria-pressed={pinned}
           disabled={pinBusy}
           aria-busy={pinBusy}
-          data-hint={pinned ? "已置顶（再点取消）" : "置顶：钉在会话大纲里，长对话好找"}
+          data-hint={pinned ? "已置顶（再点取消）" : "置顶：钉在任务大纲里，长对话好找"}
           onClick={() => onPin(anchor, !pinned)}
         >{pinBusy ? <Loader2 size={12} /> : <Pin size={12} />}</button>
       )}
@@ -446,7 +446,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
         <button
           className="row-action"
           aria-label={`从第 ${String(props.round)} 轮分叉新会话`}
-          data-hint="分叉：从该轮起新建会话，原会话不动"
+          data-hint="分叉：从该轮起新建任务，原任务不动"
           onClick={() => onBranch(props.round)}
         ><GitBranch size={12} /></button>
       )}
@@ -601,7 +601,7 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
             <button
               className="row-action"
               aria-label={`撤回第 ${String(r.round)} 轮消息（停止生成，放回输入框，可改后重发）`}
-              data-hint="撤回：停止生成，这条消息放回输入框——改完再发，原会话保留"
+              data-hint="撤回：停止生成，这条消息放回输入框——改完再发，原任务保留"
               onClick={() => actions.onEditRound?.(r.round, r.text)}
             ><Undo2 size={12} /></button>
           )}
@@ -609,7 +609,7 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
             <button
               className="row-action"
               aria-label={`从这条消息分叉新会话（到第 ${String(r.round)} 轮）`}
-              data-hint="分叉：从该轮起新建会话，原会话不动"
+              data-hint="分叉：从该轮起新建任务，原任务不动"
               onClick={() => actions.onBranch?.(r.round)}
             ><GitBranch size={12} /></button>
           )}

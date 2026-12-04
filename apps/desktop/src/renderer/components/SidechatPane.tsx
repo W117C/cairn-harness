@@ -68,7 +68,7 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
     void window.agent.sidechatCreate(props.sessionId, undefined, workspace).then((r) => {
       setActive(r.id);
       refresh();
-      setNotice("旁路会话已建（读主线程上下文；不回写主会话）");
+      setNotice("旁路对话已建（读主任务上下文；不回写主任务）");
     }, (err: unknown) => {
       setNotice(`新建失败：${err instanceof Error ? err.message : String(err)}`);
     });
@@ -123,7 +123,7 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
       if (!r.ok) { setNotice(r.error ?? "提升失败"); return; }
       setPicked(new Set());
       setNote("");
-      setNotice("已提升进主会话（主会话新增一条带来源的 user 消息，可再派活）");
+      setNotice("已提升进主任务（主任务新增一条带来源的 user 消息，可再派活）");
       refresh();
     }, (err: unknown) => {
       setNotice(`提升失败：${err instanceof Error ? err.message : String(err)}`);
@@ -155,7 +155,7 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
           </button>
         ))}
         <span className="spacer" />
-        <button className="mini-btn" onClick={create} title="新建旁路会话" disabled={busy}><MessageCirclePlus size={12} /> 新建旁路</button>
+        <button className="mini-btn" onClick={create} title="新建旁路对话" disabled={busy}><MessageCirclePlus size={12} /> 新建旁路</button>
       </div>
       {stateError !== null && <div className="fp-note err" role="alert">{stateError}</div>}
       {notice !== null && <div className="fp-note" role="status">{notice}</div>}
@@ -173,7 +173,7 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
             {current !== null && current.messages.length === 0 && <div className="pane-empty">旁路是空的——先把问题投进来。</div>}
             {current?.messages.map((m) => (
               <div key={m.eventId} className={"sc-msg " + m.role}>
-                <label className="sc-pick" title="勾选后可提升进主会话">
+                <label className="sc-pick" title="勾选后可提升进主任务">
                   <input type="checkbox" checked={picked.has(m.eventId)} onChange={() => { togglePick(m.eventId); }} />
                 </label>
                 <div className="sc-body">
@@ -202,7 +202,7 @@ export function SidechatPane(props: { sessionId: string | null; workspace?: stri
           <div className="sc-input">
             <input
               aria-label="旁路提问"
-              placeholder={busy ? "旁路思考中…" : "问点旁的（不改主会话；Enter 发送）"}
+              placeholder={busy ? "旁路思考中…" : "问点旁的（不改主任务；Enter 发送）"}
               value={draft}
               disabled={busy}
               onChange={(e) => setDraft(e.target.value)}

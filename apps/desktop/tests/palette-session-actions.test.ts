@@ -16,9 +16,9 @@ const appSrc = readAppSurface();
 describe("命令面板：单会话动作", () => {
   it("面板提供重命名/归档/删除三个会话动作", () => {
     expect(palette).toContain('"rename" | "archive" | "delete"');
-    expect(palette).toContain("重命名当前会话");
-    expect(palette).toContain("归档当前会话");
-    expect(palette).toContain("删除当前会话");
+    expect(palette).toContain("重命名当前任务");
+    expect(palette).toContain("归档当前任务");
+    expect(palette).toContain("删除当前任务");
   });
 
   it("只在有当前会话时给这三条（主页不摆做不了的动作）", () => {
@@ -33,7 +33,7 @@ describe("命令面板：单会话动作", () => {
   });
 
   it("会话不存在时 fail-visible（不静默 no-op）", () => {
-    expect(appSrc).toContain('toast.error("会话已不存在")');
+    expect(appSrc).toContain('toast.error("任务已不存在")');
   });
 });
 

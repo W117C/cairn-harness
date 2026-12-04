@@ -119,7 +119,7 @@ export function sectionLabel(id: SectionId): string {
  *  词表单独一份，改词不影响任何既有 import 面。
  *  收录口径：用户会打、但分区名里没有的字（如「暗模式」「密钥」「预算」）。 */
 export const SECTION_KEYWORDS: Readonly<Record<SectionId, string>> = {
-  general: "主题 暗 亮 深色 夜间 外观 界面 语言 ctrl tab 循环 会话切换",
+  general: "主题 暗 亮 深色 夜间 外观 界面 语言 ctrl tab 循环 任务切换",
   personalization: "全局 自定义 指令 提示词 prompt 个性化 工作偏好",
   subagents: "子代理 子智能体 并行 worker 角色 委派 subagent",
   team: "团队 成员 成员档案 团队档 名单 roster 团队日志",
@@ -127,7 +127,7 @@ export const SECTION_KEYWORDS: Readonly<Record<SectionId, string>> = {
   migration: "迁移 导入 claude code codex 兼容 配置",
   provider: "模型 通道 api key 密钥 接口 glm openai anthropic gemini deepseek 自定义 识图 视觉",
   mcp: "mcp server 服务器 工具 模型上下文协议 stdio sse http 接入",
-  hooks: "hooks 钩子 生命周期 会话开始结束 触发 命令 自动化",
+  hooks: "hooks 钩子 生命周期 任务开始结束 触发 命令 自动化",
   network: "联网 搜索 网络 检索 brave tavily searxng 服务地址 api key",
   usage: "用量 统计 token 活动 趋势 模型消耗 缓存 调用 账单",
   evolve: "进化 自进化 经验 实验 候选 预算 冻结 stop 证据 holdout",
@@ -174,7 +174,7 @@ export const SECTION_ROWS: readonly SectionRowHint[] = [
   { section: "general", label: STR.general.textSize, keys: "字号 字体大小 文字大小" },
   { section: "general", label: STR.general.uiSize, keys: "缩放 界面缩放 显示大小" },
   { section: "general", label: STR.general.wallpaperBlock, keys: "壁纸 压暗 不透明度 遮罩 玻璃 墙纸" },
-  { section: "general", label: STR.general.ctrlTab, keys: "ctrl tab 会话切换 循环切换" },
+  { section: "general", label: STR.general.ctrlTab, keys: "ctrl tab 任务切换 循环切换" },
   // 高级
   { section: "advanced", label: STR.advanced.autoMemory, keys: "记忆 沉淀 自动沉淀 自动记忆" },
   { section: "advanced", label: STR.advanced.promptCache, keys: "prompt 缓存 提示词缓存" },

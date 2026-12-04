@@ -47,10 +47,10 @@ describe("编排族与 clarify：挑主语，不甩 JSON（第 917 页）", () =
 
   it("wait/cancel：有点名就数个数，没点名就说全部——不摆 {} 也不摆数组原文", () => {
     expect(summarize("wait_for_agents", { agent_ids: ["a1", "a2"] })).toBe("2 个子任务");
-    expect(summarize("wait_for_agents", {})).toBe("本会话全部子任务");
+    expect(summarize("wait_for_agents", {})).toBe("本任务全部子任务");
     expect(summarize("cancel_agents", { agent_ids: ["a1"] })).toBe("1 个子任务");
-    expect(summarize("cancel_agents", {})).toBe("本会话全部子任务");
-    expect(summarize("list_agents", {})).toBe("本会话全部子任务");
+    expect(summarize("cancel_agents", {})).toBe("本任务全部子任务");
+    expect(summarize("list_agents", {})).toBe("本任务全部子任务");
   });
 
   it("resume/close：thread id 就是这一行唯一的事实", () => {

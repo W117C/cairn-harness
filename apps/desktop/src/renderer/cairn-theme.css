@@ -112,6 +112,20 @@ html[data-theme="dark"] {
   --cairn-focus-ring: var(--text-000);                      /* 三元组：随主题翻转（深色近白 / 亮色近黑） */
   --cairn-focus-ring-alpha: 60%;
   --cairn-focus-glow-alpha: 30%;
+
+  /* ── 容器描边（2026-12-04 业主裁）────────────────────────────────
+     深色靠「亮的东西浮起」天然分层，容器不需要更重的边；浅色没有这个直觉，
+     必须靠描边撑层次。所以容器（卡片/输入框/分段控件外框/侧栏右缘）走这一档：
+       深色 = --hairline（8%）     浅色 = --hairline-strong（13%）
+     **卡片内部行间线不走它**，永远是 --hairline —— 行间线是「同一张卡里的分隔」，
+     加重会让整张卡出现网格感。 */
+  --cairn-border-container: var(--hairline);
+
+  /* ── 小图标用的橙 ─────────────────────────────────────────────
+     深色底上 #d97757 有 5.22:1，够用，保持原色；
+     浅色白底上它只有 3.12:1，当图标勉强过 3:1、当小字不够 —— 所以浅色降一档。
+     两档都是实测值（见 tests/theme-contrast.test.ts 的读数表）。 */
+  --cairn-accent-icon: var(--cairn-accent);
 }
 
 /* ── 语义位桥接（暗色）───────────────────────────────────────────
@@ -188,11 +202,145 @@ html[data-theme="dark"] {
   --shell-card: var(--cairn-surface-card);       /* #20201f 卡片 */
 }
 
-/* ── 亮色 · 同构 token 名称（底色数值待业主提供设计稿后补）────────────
-   业主 2026-12-01 裁「亮色保持现状，只改暗色」——所以这里**不重定义底色/文字/边框**，
-   只把角色名占住，让亮暗两套是同一套结构；亮色组件继续读既有
-   --bg-* / --text-* / --hairline（由 cds-adapter.css 映射到官方 surface）。
-   亮色数值补齐时，只需在这里填值，不用再改任何组件。
+/* ── 亮色 · 显式定义（2026-12-04 业主第 1 条）─────────────────────────
+   此前浅色没有这一块：值是 cds-adapter 的默认值兜出来的 —— 能跑，但**没有「一处定义」**，
+   想知道「浅色主区是什么色」要顺着三层 fallback 去找，改一个值得猜它会不会被盖。
+   现在把深色块的每个 --cairn-* **逐个**给出浅色对应值，两套同构；
+   闸 tests/theme-token-parity.test.ts 会检查「深色定义了的，浅色一个都不能少」。
+
+   浅色的分层方向与深色相反：深色越浮起越亮，浅色越浮起越白/越暗。
+   卡片取纯白（最亮），主区 #faf9f5，侧栏 #f5f4ed，浮起 #f0eee6。
+   层次靠 --cairn-border-container（13% 描边）撑——底色差只有 1.05~1.10:1，谁都看不出来。 */
+html[data-theme="light"] {
+  --cairn-surface-base: 48 33.3% 97.1%;      /* #faf9f5 主区域 */
+  --cairn-surface-sidebar: 52.5 28.6% 94.5%; /* #f5f4ed 侧栏 */
+  --cairn-surface-raised: 48 25% 92.2%;      /* #f0eee6 浮起 */
+  --cairn-surface-card: 0 0% 100%;           /* #ffffff 卡片 */
+  --cairn-surface-selected: 47 20% 89%;      /* #ebe8e0 选中 */
+
+  /* 与深色同构：直接引用官方边框令牌（官方两档本身就是按主题翻转的）。
+     不能写成完整颜色 `hsl(...)` —— 有消费点写的是 `hsl(var(--hairline))`，
+     再包一层就整条失效、退化成 currentColor（实测行间线变成不透明黑）。 */
+  --cairn-border-subtle: var(--border);
+  --cairn-border-control: var(--border-strong);
+
+  --cairn-text-primary: 60 2.6% 7.6%;        /* #141413  18.43:1 on 白 */
+  --cairn-text-secondary: 60 2.5% 23.3%;     /* #3d3d3a  10.90:1 */
+  --cairn-text-muted: 50 3% 38.8%;           /* #66655f   4.77:1（在最强底 #ebe8e0 上；4.60 那档只有 4.43） */
+
+  --cairn-accent: 15 63.1% 59.6%;            /* #d97757 clay */
+  --cairn-accent-ink: 60 2.6% 7.6%;          /* 橙底深字 4.57:1（白字只有 3.12:1） */
+  --cairn-accent-icon: 16.2 58.6% 44.5%;     /* #b4532f  4.98:1 on 白（小图标/小字） */
+
+  --cairn-focus-ring: var(--text-000);
+  --cairn-focus-ring-alpha: 100%;
+  --cairn-focus-glow-alpha: 60%;
+
+  --cairn-border-container: var(--hairline-strong);
+
+  /* 外壳三个消费点（与深色同构） */
+  --shell-canvas: var(--cairn-surface-base);
+  --shell-sidebar: var(--cairn-surface-sidebar);
+  --shell-card: var(--cairn-surface-card);
+}
+
+/* ── 亮色语义桥接（与深色那一块逐行同构）──────────────────────────────
+   深色用 body[data-ds-dark-theme] 覆盖语义位；亮色没有那个属性，此前只能吃
+   cds-adapter 的官方映射。这里把同一批语义名显式指向规范角色，
+   于是两套主题走**同一条**「角色 → 语义位」通路，组件一个都不用改。 */
+body[data-dsh-claude-style]:not([data-ds-dark-theme]) {
+  --bg-100: var(--cairn-surface-base);         /* #faf9f5 主区域 */
+  --bg-200: var(--cairn-surface-sidebar);      /* #f5f4ed 侧栏 */
+  --bg-000: var(--cairn-surface-card);         /* #ffffff 卡片/输入底 */
+  --bg-300: var(--cairn-surface-raised);       /* #f0eee6 浮起 */
+  --bg-400: var(--cairn-surface-selected);     /* #ebe8e0 最强底/选中 */
+  --bg-500: var(--cairn-surface-selected);
+  /* 浅色的「浮起」必须是更白，不是更暗：卡片已经是纯白，所以弹层也用卡片色，
+     层次靠描边 + 阴影（--shadow-lg），不靠底色。 */
+  --bg-elevated: var(--cairn-surface-card);
+
+  --text-000: var(--cairn-text-primary);
+  --text-100: var(--cairn-text-primary);
+  --text-200: var(--cairn-text-secondary);
+  --text-300: var(--cairn-text-secondary);
+  --text-400: var(--cairn-text-muted);
+  --text-500: var(--cairn-text-muted);
+
+  --hairline: var(--cairn-border-subtle);
+  --hairline-strong: var(--cairn-border-control);
+
+  --fg-on-accent: var(--cairn-accent-ink);
+
+  /* 与深色同一套收敛：--accent-brand 是「选中/激活」的状态标记，不是强调色。 */
+  --accent-brand: var(--cairn-surface-selected);
+  --accent-brand-ink: var(--cairn-text-primary);
+}
+
+/* 亮色外壳（与深色那一块同构；深色版本在上文 html[data-theme="dark"]） */
+html[data-theme="light"] {
+  --shell-canvas: var(--cairn-surface-base);
+  --shell-sidebar: var(--cairn-surface-sidebar);
+  --shell-card: var(--cairn-surface-card);
+}
+
+/* ── 亮色 · 容器描边加深一档（2026-12-04 业主裁）──────────────────────
+   只作用于**容器**：卡片、输入框、分段控件外框、侧栏右缘。
+   行间线（.ui-row / .ss-row / .cds-card-body 的 border-top）**不在这里**，
+   它们继续走 --hairline —— 见 tests/theme-container-border.test.ts。 */
+html[data-theme="light"] .ui-section,
+html[data-theme="light"] .ui-card,
+html[data-theme="light"] .cds-card,
+html[data-theme="light"] .ss-card,
+html[data-theme="light"] .ud-section,
+html[data-theme="light"] .at-empty-card,
+html[data-theme="light"] .ns-card,
+html[data-theme="light"] .mem-card,
+html[data-theme="light"] .ud-range,
+html[data-theme="light"] .theme-opts,
+html[data-theme="light"] .modal-card,
+html[data-theme="light"] .et-card {
+  border-color: var(--cairn-border-container);
+}
+
+/* 侧栏右缘单独写：它是 border-right，而且被另一条更靠后的规则改成了 0.5px/10%
+   （未定位到来源，先按业主口径钉住颜色与宽度；定位到之后应删掉这里的显式宽度）。 */
+html[data-theme="light"] .side-wrap { border-right: 1px solid var(--cairn-border-container); }
+
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] textarea,
+html[data-theme="light"] select {
+  border-color: var(--cairn-border-container);
+}
+
+/* 输入框底（业主第 1 条）：浅色下不能是白色 50%（白上白 = 看不见），
+   改成 --bg-200（侧栏那档 #f5f4ed）+ 13% 描边，于是「这是个可输入的格子」看得出来。 */
+/* 侧栏右缘单独写：它是 border-right，而且被另一条更靠后的规则改成了 0.5px/10%
+   （未定位到来源，先按业主口径钉住颜色与宽度；定位到之后应删掉这里的显式宽度）。 */
+html[data-theme="light"] .side-wrap { border-right: 1px solid var(--cairn-border-container); }
+
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] textarea {
+  background: hsl(var(--bg-200));
+}
+
+/* ── 亮色 · 分段控件选中态（业主第 1 条：浅色要更明显）──────────────────
+   深色用 --bg-300 实心底（比卡片更亮，浮起）；浅色 --bg-300 比白卡片**更暗**，
+   对比方向反了，看起来像「被按下」而不是「被选中」。
+   浅色改成：白底 + 13% 描边 + 主文字色 + 极轻阴影 —— 与深色同一语义（选中项浮起），
+   只是浅色靠描边表达浮起。 */
+html[data-theme="light"] .theme-opt.on,
+html[data-theme="light"] .mini-btn.on,
+html[data-theme="light"] .mini-btn[aria-pressed="true"],
+html[data-theme="light"] .th-row button[aria-pressed="true"],
+html[data-theme="light"] .cp-th-chip[aria-pressed="true"],
+html[data-theme="light"] .diff-view-tabs button[aria-pressed="true"],
+html[data-theme="light"] .page-context-item[aria-pressed="true"],
+html[data-theme="light"] .ud-range button[aria-pressed="true"] {
+  background: hsl(var(--bg-000));
+  border-color: hsl(var(--hairline-strong));
+  color: hsl(var(--text-000));
+  box-shadow: 0 1px 2px hsl(60 2.6% 7.6% / 8%);
+}
 
    **例外：焦点环**。styles.css 的 :focus-visible 现在读 --cairn-focus-ring，
    若亮色不声明这个名，焦点环在亮色下会拿到空值 ⇒ 整条 box-shadow 失效 ⇒

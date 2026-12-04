@@ -82,7 +82,7 @@ export function useAppCommands(deps: AppCommandsDeps) {
     "find": openFindBar,
     "find-next": () => { findStep(1); },
     // 查找条没开时「查找上一个」也要有回执（与「查找…」同一口径：没会话就说没会话）
-    "find-prev": () => { if (!findStep(-1)) toast.error("先打开一个会话再查找"); },
+    "find-prev": () => { if (!findStep(-1)) toast.error("先打开一个任务再查找"); },
     "palette": handleOpenPalette,
     "toggle-sidebar": toggleSidebar,
     "toggle-inspector": toggleInspector,

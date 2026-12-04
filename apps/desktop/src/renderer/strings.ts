@@ -434,7 +434,7 @@ export const STR = {
     cancel: "取消",
     confirm: "归档这 {n} 个",
     doneTitle: "已归档 {n} 个",
-    doneNote: "它们在筛选菜单的「已归档」里，随时可以取消归档。",
+    doneNote: "可在 筛选 › 已归档 中找回。",
     undo: "撤销",
     close: "知道了",
     loadFailed: "读不到空任务清单：{reason}",
@@ -1088,7 +1088,9 @@ export const STR = {
     intensityAria: "活动强度由少到多",
     less: "少",
     more: "多",
-    title: "用量统计",
+    /* 2026-12-04 业主第 3 条：与侧栏「用量」统一。侧栏叫用量、页面叫用量统计，
+       是同一个页面的两个名字，读者要自己确认「这是不是同一处」。 */
+    title: "用量",
     csvCopied: "CSV 已复制",
     csvCopyFailed: "复制失败：剪贴板不可用",
     copyCsvAria: "复制用量 CSV",

@@ -138,7 +138,7 @@ export function SessionPreviewPane(props: {
   const target = props.target;
   if (target === null) {
     return (
-      <div className="session-preview" aria-label="会话预览">
+      <div className="session-preview" aria-label="任务预览">
         <div className="svp-empty">
           <p>在侧栏按住 ⌘ 点击一个会话，或从行菜单选「在侧栏预览」。</p>
           <p className="svp-dim">不会切走当前会话，也不会打断正在运行的任务。</p>
@@ -147,10 +147,10 @@ export function SessionPreviewPane(props: {
     );
   }
   return (
-    <div className="session-preview" aria-label="会话预览">
+    <div className="session-preview" aria-label="任务预览">
       <div className="svp-head">
         <div className="svp-title" title={target.title}>{target.title}</div>
-        <span className="svp-badge" title="发送只作用于这个预览会话；点「切到会话」才换主体">不切主会话</span>
+        <span className="svp-badge" title="发送只作用于这个预览任务；点「切到任务」才换主体">不切主会话</span>
         {running && <span className="svp-live">运行中</span>}
         {props.onSwitch !== undefined && (
           <button type="button" className="mini-btn svp-switch" onClick={() => { props.onSwitch?.(target.id, target.workspace); }}>
@@ -197,7 +197,7 @@ export function SessionPreviewPane(props: {
                 <button
                   type="button"
                   className="mini-btn svp-stop"
-                  aria-label="停止预览会话本轮"
+                  aria-label="停止预览任务本轮"
                   title="停止这一轮"
                   onClick={() => { props.onStop?.(); setNotice("已请求停止"); }}
                 >
@@ -207,8 +207,8 @@ export function SessionPreviewPane(props: {
               <button
                 type="button"
                 className="mini-btn svp-send"
-                aria-label={running ? "发送到预览会话（本轮运行中则插入本轮）" : "发送到预览会话"}
-                title={running ? "本轮运行中：发送即插话；主进程拒绝时自动入队" : "发送到预览会话"}
+                aria-label={running ? "发送到预览任务（本轮运行中则插入本轮）" : "发送到预览任务"}
+                title={running ? "本轮运行中：发送即插话；主进程拒绝时自动入队" : "发送到预览任务"}
                 disabled={draft.trim() === "" || sending || loading || error !== null}
                 onClick={() => void submit()}
               >

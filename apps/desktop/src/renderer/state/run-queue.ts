@@ -467,7 +467,7 @@ export function useRunQueue(deps: RunQueueDeps) {
     const genAtClick = runGen.current.get(key) ?? 0;
     void window.agent.runCancel(sid, runWs ?? undefined).then((res) => {
       if (!res.ok && res.code !== undefined) {
-        setLastError(res.error ?? "停止失败：会话目标校验未通过", sid, runWs);
+        setLastError(res.error ?? "停止失败：任务目标校验未通过", sid, runWs);
         return;
       }
       const heal = shouldHealStaleRun({

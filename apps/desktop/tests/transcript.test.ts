@@ -26,7 +26,7 @@ describe("transcriptMarkdown", () => {
       ev({ type: "user_message", content: "   " }),
       ev({ type: "assistant_message", content: "只有这句" }),
     ], "   ");
-    expect(md).toBe("# 未命名会话\n\n## Cairn\n\n只有这句\n");
+    expect(md).toBe("# 未命名任务\n\n## Cairn\n\n只有这句\n");
     expect(md).not.toContain("内心戏");
   });
 
@@ -110,7 +110,7 @@ describe("transcriptFileName", () => {
   it("清非法字符、压空白、空标题回落、截断 80 字符", () => {
     expect(transcriptFileName("会话/第 1 轮")).toBe("会话 第 1 轮.md");
     expect(transcriptFileName('a:b*c?d"e<f>g|h')).toBe("a b c d e f g h.md");
-    expect(transcriptFileName("   ")).toBe("会话.md");
+    expect(transcriptFileName("   ")).toBe("任务.md");
     expect(transcriptFileName("x".repeat(120)).length).toBe(83); // 80 + ".md"
   });
 

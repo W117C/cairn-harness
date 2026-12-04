@@ -30,6 +30,6 @@ describe("/compact 命令", () => {
     expect(app).toContain('case "compact":');
     const palette = read("../src/renderer/components/CommandPalette.tsx");
     // 2026-10-21 面板 2.0：条目多了图标/上下文标记，仍钉「compact 入口 + 原文案」这一不变量。
-    expect(palette).toMatch(/\{ id: "compact", label: "压缩当前会话历史"/);
+    expect(palette).toMatch(/\{ id: "compact", label: "压缩当前任务历史"/);
   });
 });

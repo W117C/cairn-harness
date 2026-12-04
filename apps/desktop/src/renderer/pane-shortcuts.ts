@@ -18,13 +18,13 @@ export interface PaneShortcutSpec {
 }
 
 export const PANE_SHORTCUTS: readonly PaneShortcutSpec[] = [
-  { kind: "changes", keys: "⌘⇧D", what: "变更窗格（审阅本会话改动）", code: "KeyD", mod: "cmd", shift: true, alt: false },
+  { kind: "changes", keys: "⌘⇧D", what: "变更窗格（审阅本任务改动）", code: "KeyD", mod: "cmd", shift: true, alt: false },
   { kind: "plan", keys: "⌘⇧P", what: "方案窗格（计划与决议）", code: "KeyP", mod: "cmd", shift: true, alt: false },
   { kind: "tasks", keys: "⌘⇧T", what: "任务窗格（子任务进度）", code: "KeyT", mod: "cmd", shift: true, alt: false },
   { kind: "file", keys: "⌘⇧F", what: "文件窗格（工作区文件树）", code: "KeyF", mod: "cmd", shift: true, alt: false },
   { kind: "browser", keys: "⌘⇧B", what: "浏览器窗格", code: "KeyB", mod: "cmd", shift: true, alt: false },
   { kind: "terminal", keys: "Ctrl+`", what: "终端窗格", code: "Backquote", mod: "ctrl", shift: false, alt: false },
-  { kind: "sidechat", keys: "⌘;", what: "旁路对话窗格（不回写主会话）", code: "Semicolon", mod: "cmd", shift: false, alt: false },
+  { kind: "sidechat", keys: "⌘;", what: "旁路对话窗格（不回写主任务）", code: "Semicolon", mod: "cmd", shift: false, alt: false },
   { kind: "plugins", keys: "⌘⇧U", what: "插件窗格（技能/命令/信任）", code: "KeyU", mod: "cmd", shift: true, alt: false },
   { kind: "team", keys: "⌘⇧K", what: "团队窗格（成员与这一轮的发言秩序）", code: "KeyK", mod: "cmd", shift: true, alt: false },
 ];

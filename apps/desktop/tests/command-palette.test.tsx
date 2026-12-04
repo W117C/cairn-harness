@@ -48,7 +48,7 @@ describe("① PaletteContent SSR（命令面板内容面）", () => {
     );
     expect(html).toContain("操作");
     // 2026-10-18：⌘F 查找进操作组（键位从 SHORTCUTS 取，不手写）
-    expect(html).toContain("在当前会话中查找");
+    expect(html).toContain("在当前任务中查找");
     expect(html).toContain("新任务");
     expect(html).toContain("打开文件夹");
     expect(html).toContain("切换主题");
@@ -90,7 +90,7 @@ describe("① PaletteContent SSR（命令面板内容面）", () => {
     expect(html).not.toContain("cairn");
     // 无活动会话：会话专属动作不摆（不再给必然报错的入口）
     expect(html).not.toContain("复制整段对话");
-    expect(html).not.toContain("压缩当前会话历史");
+    expect(html).not.toContain("压缩当前任务历史");
     expect(html).not.toContain("查看当前会话日志");
   });
 });
@@ -259,7 +259,7 @@ describe("命令面板 2.0", () => {
 
   it("有活动会话才摆会话动作（复制/查找/压缩/日志/导出）", () => {
     const html = renderToStaticMarkup(<Command><PaletteContent {...base} /></Command>);
-    for (const label of ["复制整段对话", "在当前会话中查找", "压缩当前会话历史", "查看当前会话日志", "导出整段对话"]) {
+    for (const label of ["复制整段对话", "在当前任务中查找", "压缩当前任务历史", "查看当前会话日志", "导出整段对话"]) {
       expect(html).toContain(label);
     }
   });

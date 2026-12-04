@@ -1,5 +1,12 @@
 .sp-body > .ss-page.usage-dashboard { max-width: 1040px; }
-.usage-dashboard { --ud-input: hsl(var(--accent-brand)); --ud-output: hsl(var(--text-300)); font-variant-numeric: tabular-nums; }
+/* 图表配色（2026-12-04 业主第 1 条）：柱子用中性灰，橙色只留「最后一根」（最新一天）。
+   原来整片走 --accent-brand —— 深色下它被收敛成灰阶、浅色下是陶土，
+   于是同一个图表在两种主题里是两种强调量，而「用了一整个月的量」不该是强调色。 */
+.usage-dashboard {
+  --ud-input: hsl(var(--text-300));
+  --ud-output: hsl(var(--text-400));
+  font-variant-numeric: tabular-nums;
+}
 .ud-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }
 .ud-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
 .ud-header .ss-desc { margin-bottom: 0; }
@@ -31,6 +38,9 @@
 .ud-chart-legend span { display: flex; align-items: center; gap: 6px; }
 .ud-chart-legend i, .ud-composition-values i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .ud-input-fill { fill: var(--ud-input); background: var(--ud-input); }
+/* 最新一天：橙色只在这里出现一次。 */
+.ud-input-fill.is-latest { fill: hsl(var(--cairn-accent)); }
+.ud-output-fill.is-latest { fill: hsl(var(--cairn-accent-icon)); }
 .ud-output-fill { fill: var(--ud-output); background: var(--ud-output); }
 .ud-trend { width: 100%; height: auto; margin: 14px 0 0; overflow: visible; }
 .ud-gridline { stroke: var(--hairline); stroke-width: 1; }
@@ -80,7 +90,10 @@
 .ud-model-track i { display: block; height: 100%; background: var(--ud-input); opacity: 0.6; }
 .ud-total-cell { font-weight: 550; }
 .ud-data-details { font-size: var(--fs-caption-sm); color: hsl(var(--text-300)); margin-top: 2px; }
-.ud-data-details summary { width: fit-content; cursor: pointer; }
+.ud-data-details summary { width: fit-content; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+/* 2026-12-04 业主第 3 条：「查看每日数据」用统一箭头（与「覆盖情况」同一枚 ChevronDown）。 */
+.ud-details-chevron { transition: transform var(--t-fast); }
+.ud-data-details[open] .ud-details-chevron { transform: rotate(180deg); }
 .ud-data-details .ud-table-scroll { max-height: 280px; }
 .ud-data-details .ud-table { color: hsl(var(--text-200)); }
 .ud-period-empty { color: hsl(var(--text-300)); font-size: var(--fs-body-sm); margin: 20px 0 10px; }

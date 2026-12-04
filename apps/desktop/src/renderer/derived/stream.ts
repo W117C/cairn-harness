@@ -53,9 +53,9 @@ function ownSubject(tool: string, args: Record<string, unknown>): string | undef
   if (tool === "resume_agent" || tool === "close_agent") return str(args.thread_id);
   if (tool === "wait_for_agents" || tool === "cancel_agents") {
     const n = idsOf(args.agent_ids).length;
-    return n > 0 ? `${String(n)} 个子任务` : "本会话全部子任务";
+    return n > 0 ? `${String(n)} 个子任务` : "本任务全部子任务";
   }
-  if (tool === "list_agents") return "本会话全部子任务";
+  if (tool === "list_agents") return "本任务全部子任务";
   if (tool === "obs_recall") return str(args.id);
   if (tool === "impact_query") return str(args.symbol);
   if (tool === "diagnose") {

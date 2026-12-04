@@ -702,7 +702,7 @@ export function useWorkbenchModel() {
   /** 复制整段对话（2026-10-18，命令面板）：用户/助手正文成 Markdown 进剪贴板，toast 回执。
    *  标题不从 sessionTitle 取（它在本回调之后才声明，TDZ）——直接由 sessions + activeId 派生。 */
   const copyTranscript = useCallback((): void => {
-    if (activeId === null) { toast.error("先打开一个会话再复制"); return; }
+    if (activeId === null) { toast.error("先打开一个任务再复制"); return; }
     const title = findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId;
     const text = transcriptMarkdown(events, title);
     void navigator.clipboard.writeText(text).then(
@@ -713,7 +713,7 @@ export function useWorkbenchModel() {
 
   /** 导出整段对话为 .md（2026-10-18）：原生保存面板在 main；取消 = 合法结果，不报错误。 */
   const exportTranscriptFile = useCallback((): void => {
-    if (activeId === null) { toast.error("先打开一个会话再导出"); return; }
+    if (activeId === null) { toast.error("先打开一个任务再导出"); return; }
     const title = findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId;
     void window.agent.exportTranscript(transcriptMarkdown(events, title), transcriptFileName(title)).then((r) => {
       if (r.ok) { toast.success(`已导出：${r.path ?? ""}`); return; }
@@ -767,7 +767,7 @@ export function useWorkbenchModel() {
         exportTranscriptFile();
         break;
       case "find-in-session":
-        if (activeId === null) { toast.error("先打开一个会话再查找"); return; }
+        if (activeId === null) { toast.error("先打开一个任务再查找"); return; }
         setFindOpen(true);
         findRef.current?.focus();
         break;
@@ -775,7 +775,7 @@ export function useWorkbenchModel() {
         compactNow();
         break;
       case "view-log":
-        if (activeId === null) { toast.error("先打开一个会话再查看日志"); return; }
+        if (activeId === null) { toast.error("先打开一个任务再查看日志"); return; }
         setLogTarget(activeId);
         break;
     }
@@ -825,7 +825,7 @@ export function useWorkbenchModel() {
   const onSuggestNext = useCallback(async (): Promise<SuggestNextResult> => {
     const excerpt = buildSuggestContext(streamRows);
     if (excerpt === null) {
-      return { ok: false, reason: "error", message: "会话还没有内容", hint: "先说两句或派一条任务，Tab 才有上下文可依。" };
+      return { ok: false, reason: "error", message: "任务还没有内容", hint: "先说两句或派一条任务，Tab 才有上下文可依。" };
     }
     try {
       return await window.agent.suggestNext({ model: chosen ?? null, excerpt });
@@ -910,7 +910,7 @@ export function useWorkbenchModel() {
   }, [findOpen]);
   /** ⌘F / 菜单「查找…」：没开会话时给回执，不静默。 */
   const openFindBar = useCallback((): void => {
-    if (activeIdRef.current === null) { toast.error("先打开一个会话再查找"); return; }
+    if (activeIdRef.current === null) { toast.error("先打开一个任务再查找"); return; }
     setFindOpen(true);
     findRef.current?.focus();
   }, []);
