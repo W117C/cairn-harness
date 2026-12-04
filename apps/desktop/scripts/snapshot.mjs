@@ -372,6 +372,16 @@ if (SEED) {
     if ((await b.getAttribute("aria-expanded")) === "false") { await b.click(); await page.waitForTimeout(180); }
   }
 
+  /* 3C-1：把「能力」组收回默认折叠态再拍对话页。
+     产品行为已验证正确（默认折叠 / 手动展开后持久记住 / 折叠时任务列表上移），
+     但本脚本前面访问过能力页并点过组头，storedOpen 被置真 ⇒ 对话页拍成展开态，
+     读者会误以为「默认展开」。这里显式收回，让基线反映用户首次看到的样子。 */
+  const capToggle = page.locator('[data-rail-group="capabilities"] button').first();
+  if ((await capToggle.count()) > 0 && (await capToggle.getAttribute("aria-expanded")) === "true") {
+    await capToggle.click().catch(() => {});
+    await page.waitForTimeout(400);
+  }
+
   const mainRow = page.locator(".session", { hasText: "测试失败排查" }).first();
   if ((await mainRow.count()) === 0) {
     console.log("  ! 找不到 fixture 主会话行——跳过对话页");
