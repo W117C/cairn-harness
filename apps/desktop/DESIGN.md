@@ -247,9 +247,11 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 
 ---
 
-## 4.5 开关 vs 选中（2026-12-04 业主裁定，勿回退）
+## 4.5 选中态规则（2026-12-04 业主裁定，勿回退）
 
-> **开关表示布尔启用状态，使用 `--switch-on`（橙）；列表选中、滑杆、进度环等仍使用中性选中色。**
+> **布尔启用状态 = 橙色开关（`--switch-on`）**
+> **列表 / 单选 / 多选的「选中」= 深色实心（主文字色 `--text-000`）**
+> **强调色橙色不再扩散到其他控件**
 
 **背景**：`cairn-theme.css` 把 `--accent-brand` 在亮暗两块都重定向到中性选中色
 （亮 #ebe8e0 / 暗 #383835），理由是「83 处选中态都用橙色会让整屏到处是橙，
@@ -308,7 +310,8 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 
 背景：bug 3 修复时扫描了 44 个 css / 3376 条规则，命中 **22 条**消费被重定向的
 `--accent-brand*` 的选中态规则（`scripts/scan-binary-controls.mjs`）。
-开关已改用 `--switch-on`（§4.5），其余按业主裁定**保持中性灰**，但需逐个确认「选中后分不清」。
+业主 2026-12-04 裁定（§4.5）：布尔开关已改 `--switch-on`（橙）；**列表/单选/多选的「选中」统一改为深色实心 `--text-000`**。
+已按此落地：权限单选圆点、原生 checkbox/radio 的 `accent-color`。
 
 ### 已实测（可辨，无需处理）
 
@@ -317,27 +320,34 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 | 主题分段 `.theme-opt` | 设置 › 通用 | 边框 #141413 vs #faf9f5，对比 **17.5**；字重 400→500 | 可辨 |
 | 权限单选外框 `.ss-opt` | 设置 › 权限与安全 | 边框 #93928f vs #e2e1de，对比 **2.39**；背景 #f0eee6 vs #fdfcfa | 可辨（偏弱） |
 
-### 已实测（弱，仅报告，等业主决定）
+### 已修：权限单选圆点 `.ss-opt.on .ss-opt-dot`（业主 2026-12-04 选方案 2）
 
-**权限单选圆点 `.ss-opt.on .ss-opt-dot`**（`styles.css`，`box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand))`）
+**根因**：圆点有两条 `.ss-opt.on .ss-opt-dot` 规则。`styles.css` 后一条（实心 `--text-000` + 白勾）覆盖了前一条的
+`border-color` 与 `background`，**但前一条的 `box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand))` 没人覆盖** ——
+内阴影画在实心 background **上面**，把圆心染成中性灰。
 
-实测（`scripts/probe-ss-opt-dot.mjs`，圆点 14×14px，亮暗各一次）：
+| 主题 | 卡片底 | 修前圆心 | 修前对比 | 修后圆心 | 修后对比 |
+|---|---|---|---|---|---|
+| 亮色 | `#ffffff` | `#e9e6dd` | 1.25 | `#141413` | **18.43** |
+| 暗色 | `#20201f` | `#383835` | 1.39 | `#f0efec` | **14.18** |
 
-| 主题 | 卡片底 | 圆点填充（内阴影环） | 圆心 vs 卡片底 | 未选中 |
-|---|---|---|---|---|
-| 亮色 | `#ffffff` | `#e9e6dd` | **1.25** | 无填充，仅 `#666560` 1.5px 描边 |
-| 暗色 | `#20201f` | `#383835` | **1.39** | 无填充，仅 `#a5a49a` 1.5px 描边 |
+**修法**：删除前一条规则（整条删，不留 box-shadow）。圆点由后一条的实心 `--text-000` + 白勾独立负责。
+裁图证据：`screenshots/dot-{light,dark}-{on,off}.png`，全景 `dot-{light,dark}-full.png`。
 
-**怀疑点**：选中圆点的中心填充与卡片底几乎同色（1.25 / 1.39），**「选中」的视觉线索只剩外圈描边变深 + 一个几乎看不见的中心点**。
-裁图证据：`screenshots/dot-light-on.png` / `dot-light-off.png` / `dot-dark-on.png` / `dot-dark-off.png`，
-全景 `dot-light-full.png` / `dot-dark-full.png`。
+### 已修：原生 checkbox / radio 的 accent-color（业主 2026-12-04）
 
-**候选方案（未实施，等业主选）**：
-1. 圆点填充改用 `--switch-on`（橙）——与开关同源理由：单选是「当前选中的那一个」，比列表选中语义更强；
-2. 圆点填充改用 `--text-000`（主文字色）——保持中性，但对比度足够；
-3. 保持现状，仅把内阴影宽度从 3.5px 加大，让灰心面积变大。
+`styles.css` 的 `input[type="checkbox"], input[type="radio"] { accent-color }` 从 `--accent-brand`（已被重定向成中性灰）
+改为 `--text-000`。实测（`scripts/probe-checkbox-accent.mjs`，亮暗各一次）：
 
-注意：选项 1 会让强调色再多一处，与「全站只用一个强调色且只出现在少数几处」的约束相关。
+| 主题 | accent-color | 勾选态 |
+|---|---|---|
+| 亮色 | `rgb(20, 20, 19)` = `#141413` | 深色实心 + 白勾，清晰 |
+| 暗色 | `srgb(0.941, 0.937, 0.925)` = `#f0efec` | 浅色实心 + 深勾 |
+
+裁图：`screenshots/cb-light.png` / `cb-dark.png`。
+**测量边界**：隔离 profile 下「迁移导入」页无可导入条目，**没有真实 checkbox 实例**；上述读数来自页面内注入的
+checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 处（按顺序执行 / 清理空任务 / 侧聊面板）
+在隔离 profile 下无入口，未逐个截图。
 
 ### 未实测（业主定：暂不测量）
 
@@ -365,9 +375,13 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 
 另：`components/settings/NetworkSection.tsx:161` 有一条注释说明该处**已从裸 checkbox 换成 Switch**，不是使用点。
 
-**待查**：前 4 处都走渲染层 `accent-color`（灰），与业主 2026-12-02 「布尔值一律使用开关而非裸 checkbox」的规范不一致；
-但它们是**多选列表**（不是单个布尔开关），语义上不该换成 Switch。是否需要给多选 checkbox 一档中性勾选色，待业主定。
-`src/main/project-templates.ts:321` 不受渲染层样式影响，勾选色是浏览器默认。
+**已处理（2026-12-04）**：前 4 处都走渲染层 `accent-color`，已从 `--accent-brand`（被重定向的中性灰）改为 `--text-000`
+（主文字色），见上方「已修：原生 checkbox / radio 的 accent-color」。业主裁定：**不换成 Switch** ——
+它们是多选列表，语义上不是单个布尔开关。
+
+**待查（业主 2026-12-04 定：暂不处理）**：`src/main/project-templates.ts:321` 的 checkbox 在**主进程生成的 HTML 模板**里，
+不走渲染层 CSS，勾选色是浏览器默认（未跟随 §4.5 选中态规则）。要修需在主进程那段 HTML 里内联 `accent-color`，
+属主进程改动，超出阶段 2「只改 UI 和样式」的边界。位置：`src/main/project-templates.ts:321`。
 ---
 
 ## 6. 为什么本阶段没有新增阴影档

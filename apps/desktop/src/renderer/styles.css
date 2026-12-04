@@ -74,9 +74,11 @@ body {
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
-/* 原生 checkbox/radio 的 accent 色（2026-11-05 业主裁：点选后不要蓝色方块）。
-   应用里没有第二套原生勾选框视觉，直接用品牌陶土；自定义 Switch 仍是主推形态。 */
-input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--accent-brand)); }
+/* 原生 checkbox/radio 的 accent 色。2026-11-05 业主裁：点选后不要蓝色方块。
+   2026-12-04 业主裁（选中态规则）：列表/单选/多选的「选中」= 深色实心（--text-000），
+   强调色橙只留给布尔启用开关（--switch-on），不再扩散到其他控件。
+   应用里 4 处多选 checkbox（迁移导入 / 按顺序执行 / 清理空任务 / 侧聊面板）都走这条。 */
+input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--text-000)); }
 input::placeholder, textarea::placeholder { color: hsl(var(--text-400)); opacity: 1; }
 /* 按下态收口（阶段 1 四态：hover / active / focus-visible / disabled；过渡 = --t-fast 140ms ease-out）。
    focus-visible 全局声明、disabled 各族自带，这里统一补 :active——按下一档加深，反馈不喧哗。 */
@@ -2547,8 +2549,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 /* 2026-11-05 业主裁：点击后的选中卡不许留蓝框（此前选中态走 --accent-control 的控件蓝，
    点击权限档会得到一圈蓝边 + 8% 蓝底，读起来像键盘焦点框而不是「已选中」）。
-   选中态改走品牌陶土，与 .theme-opt.on 同一套取值；控件蓝只保留给键盘 focus-visible 环。 */
-.ss-opt.on .ss-opt-dot { border-color: hsl(var(--accent-brand)); box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand)); }
+   2026-12-04 业主裁（选中态规则）：列表/单选/多选的「选中」= 深色实心（--text-000），
+   强调色橙只留给布尔启用开关（--switch-on）。
+   原先这里还有一条 `.ss-opt.on .ss-opt-dot { box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand)) }`，
+   已被下方「实心 + 对勾」的写法取代，但它的 box-shadow 没人覆盖——内阴影盖在实心 background 上面，
+   把圆心染成中性灰（实测 #e9e6dd，与卡片底 #ffffff 对比只有 1.25）。整条删除。 */
 .ss-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ss-opt-title { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
 .ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow-wrap: anywhere; }
