@@ -442,6 +442,19 @@
   --fw-heavy: 700;
 
   /* 非色彩刻度 */
+  /* ── 字体栈（2026-12-04 阶段 2 第 9 项，业主定）─────────────────────
+     全站只有这三个真相，消费点一律 var()，不再各处硬编码。
+     正文 = 系统无衬线（-apple-system / PingFang SC 优先）。
+     为什么不沿用 vendor 的 --dsw-font-family：它以 'Anthropic Sans Web Text' /
+     'Claude Style Inter'（仓库自带 webfont）优先，中文落 PingFang SC、拉丁落 Inter，
+     两套字形混排；业主要正文统一走系统面。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  /* 大标题 = 衬线。**中英文必须同一个字体家族**，否则笔画粗细不一致
+     （改前实测：问候语拉丁走仓库自带 Noto Serif 7 字形、中文走系统 Songti SC 8 字形，
+      两个家族混排 —— CDP CSS.getPlatformFontsForNode 读数）。
+     本机没有 Noto Serif SC（中文衬线子集），仓库自带的 NotoSerifVariable.woff2 只含拉丁，
+     所以中文衬线只能由系统 Songti SC 承担；拉丁也一并交给它，保证同族。 */
+  --font-serif: "Songti SC", "Songti SC Pro", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   /* 卡片投影（v3 `--cds-shadow-sm` 亮色实测）：0 1px 2px 0 #0000000d。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);

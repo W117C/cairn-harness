@@ -640,3 +640,29 @@ body[data-dsh-claude-style] .app .main .row.user .t,
   background: hsl(from hsl(var(--text-000)) h s l / 28%);
   background-clip: content-box;
 }
+
+/* ── 字体统一（2026-12-04 阶段 2 第 9 项，业主定）────────────────────────
+   正文 = 系统无衬线（--font-sans）；大标题 = 衬线（--font-serif），中英文同族。
+   两个 token 在 tokens.css 定义，这里是唯一接线点。
+
+   为什么必须写在 cairn-theme.css（最后加载）而不是 styles.css：
+   vendor/dsh-claude-style/typography.css 有
+     body[data-dsh-claude-style] { font-family: var(--dsw-font-family) }            (0,1,1)
+     body[data-dsh-claude-style] :is(h1,h2,h3,h4,[…headline],[…title]) { … }        (0,2,1)
+   它们把 vendor 的 Anthropic Sans / Anthropic Serif 栈铺到全站。
+   styles.css:14 的系统栈写在 body 上（0,0,1），被 vendor 压掉 —— 实测正文
+   实际渲染是 PingFang SC + Inter 混排（CDP CSS.getPlatformFontsForNode）。
+   这里用同等或更高特异性 + 更靠后的加载顺序压过它。 */
+body[data-dsh-claude-style] {
+  font-family: var(--font-sans);
+}
+/* 大标题：与 vendor 的 :is(h1…h4) 同特异性 (0,2,1)，靠加载顺序胜出。
+   额外覆盖 vendor 用属性选择器标记的 headline / title part。 */
+body[data-dsh-claude-style] :is(h1, h2, h3, h4, [data-dsh-claude-part~="text-headline"], [data-dsh-claude-part~="text-title"]) {
+  font-family: var(--font-serif);
+}
+/* 首页问候语：home-stage.css 用 (0,3,1) 压 vendor，这里同特异性接管字体栈，
+   让它也走同一个 --font-serif（原先它自己硬编码了一份衬线栈，是第二个真相）。 */
+body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeting {
+  font-family: var(--font-serif);
+}

@@ -11,7 +11,10 @@ html, body { height: 100%; }
 #root { height: 100%; }
 body {
   margin: 0;
-  font: var(--fs-md) / 1.7 -apple-system, "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  /* 2026-12-04（第 9 项）：正文栈收敛到 tokens.css 的 --font-sans。
+     注意 vendor typography.css 会用更高特异性覆盖 body 的 font-family，
+     真正的接线点在 cairn-theme.css（最后加载）。这里保留兜底。 */
+  font: var(--fs-md) / 1.7 var(--font-sans);
   color: hsl(var(--text-000));
   /* 主页/会话壳画布（7.37095.0 官方作用域，第 1344 页；适配层定义亮暗两档）。 */
   background: hsl(var(--shell-canvas));
@@ -2414,9 +2417,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   line-height: 1.2;
   color: hsl(var(--text-000));
   /* 页面标题用衬线（2026-12-02 业主第 4 条 / 规范 §3）。
-     字体栈复用首页问候语那一套（仓库自带 Noto Serif 可变字体 + 系统中文衬线），
-     不另引字体：同一个事实只留一处真相，换字体时改这里与 home-stage 同步。 */
-  font-family: "Claude Style Noto Serif", "Noto Serif SC", "Songti SC", "Songti SC Pro", serif;
+     2026-12-04（第 9 项）：字体栈收敛到 tokens.css 的 --font-serif。
+     原注释写「换字体时改这里与 home-stage 同步」—— 那正是同一事实两处真相，已消除。 */
+  font-family: var(--font-serif);
 }
 .ss-content { display: flex; flex-direction: column; gap: var(--space-lg); }
 .ss-sec { display: flex; flex-direction: column; gap: var(--space-sm); }

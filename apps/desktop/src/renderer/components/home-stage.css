@@ -48,9 +48,11 @@
    这里用 (0,3,1) 明确压过它。（2026-12-01 实测：字体栈写对了也不生效。） */
 body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeting {
   margin: 0;
-  /* 仓库自带的 Noto Serif 可变字体（拉丁/数字）+ 系统中文衬线 Songti SC；
-     macOS 上没有 Noto Serif SC（中文无衬线），故 Songti SC 承担中文。 */
-  font-family: "Claude Style Noto Serif", "Noto Serif SC", "Songti SC", "Songti SC Pro", serif;
+  /* 2026-12-04（第 9 项）：收敛到 tokens.css 的 --font-serif。
+     改前实测（CDP CSS.getPlatformFontsForNode）：拉丁 7 字形走仓库自带 Noto Serif、
+     中文 8 字形走系统 Songti SC —— **两个家族混排**，笔画粗细不一致。
+     现在中英文都交给 Songti SC（本机唯一的中文衬线），同族同字重。 */
+  font-family: var(--font-serif);
   font-size: 34px;
   font-weight: 500;
   letter-spacing: 1px;

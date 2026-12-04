@@ -324,6 +324,58 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 
 ---
 
+## 4.6 字体栈：一处真相（2026-12-04 阶段 2 第 9 项，勿回退）
+
+**两个 token，定义在 `tokens.css`，消费点一律 `var()`：**
+
+| token | 值 | 用途 |
+|---|---|---|
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif` | 正文 / 按钮 / 输入框 |
+| `--font-serif` | `"Songti SC", "Songti SC Pro", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif` | 大标题（h1-h4 / 页面标题 / 首页问候语）|
+| `--mono` | `ui-monospace, SFMono-Regular, Menlo, monospace`（vendor 下接 JetBrains Mono）| 代码 / 路径 / 计数 |
+
+### 为什么不用 vendor 的字体栈
+
+`vendor/dsh-claude-style/palette.css:77-78` 定义了两套栈，`typography.css:18/29` 把它们铺到全站：
+- `--dsw-font-family` 以 `Anthropic Sans Web Text` / `Claude Style Inter`（仓库自带 webfont）优先
+- `--dsh-claude-font-serif` 以 `Anthropic Serif Web Text` 优先，**末尾是 `sans-serif`**
+
+`styles.css` 的系统栈写在 `body`（0,0,1），被 vendor 的 `body[data-dsh-claude-style]`（0,1,1）压掉。
+接线点必须在 **`cairn-theme.css`（最后加载）**，用同等或更高特异性。
+
+### 首页中英文字重不一致：根因与修法
+
+**测量方法坐坑（重要）**：先用 canvas `measureText` 逐字符比对宽度判字体归属 —— **对 CJK 不可靠**，
+全宽字符宽度都等于字号，区分不了字体；另外 Range 宽度含 `letter-spacing`，不减掉每个字都差 1px。
+权威读数是 **CDP `CSS.getPlatformFontsForNode`**，它直接报渲染时真正用到的字体名与字形数。
+
+| | 改前 | 改后 |
+|---|---|---|
+| 首页问候语 | `Noto Serif` 7 字形（仓库 webfont，仅拉丁）+ `Songti SC` 8 字形（系统）—— **两族混排** | **`Songti SC` 15 字形（单一族）** |
+| 输入框正文 | `PingFang SC` 14 + `Inter` 4（webfont）| `PingFang SC` 14 + `.SF NS` 4（**都是系统面**）|
+
+拉丁走 Noto Serif、中文走 Songti SC，两个家族笔画粗细不同 ⇒ 胉眼就是「Agent 比中文粗」。
+现在中英文都交给 `Songti SC`（本机唯一的中文衬线），同族同字重。
+
+**为什么不继续用仓库自带的 Noto Serif**：`NotoSerifVariable.woff2` **只含拉丁子集**，不含中文；
+本机没有 `Noto Serif SC`。只要拉丁用它、中文用系统衬线，就永远是两族混排。
+不下载新字体（业主 2026-12-01 裁），所以唯一能做到同族的选择是全部交给系统中文衬线。
+
+### 消除的重复真相
+
+改前衷线栈硬编码在**两处**：`styles.css`（页面标题）与 `home-stage.css`（首页问候语）。
+`styles.css` 那条注释自己写着「换字体时改这里与 home-stage 同步」—— 那正是同一事实两处真相。
+现在两处都消费 `--font-serif`，产品层已无硬编码衬线栈。
+
+### 布局回归（字体换了，容器不应位移）
+
+`scripts/probe-fonts-layout.mjs` 量 9 个关键容器的 rect，改前基线用 `git stash` 取：
+- 8 个完全一致（composer-card / textarea / sidenav / session-header / sp-nav-search / sp-body / ui-page-head / sp-nav）
+- 1 个变化：问候语自身宽 400 → 387px（Songti SC 拉丁字形比 Noto Serif 窄），**居中线不变**
+  （648+400/2 = 848；655+387/2 = 848.5）—— 是文本宽度变化，不是布局位移。
+
+---
+
 ## 5. 现状里的已知不整齐（只记录，本阶段不改）
 
 1. **`--surface-card` 只在暗色定义**，`styles.css` 两处消费点靠 `var(--surface-card, var(--bg-000))` 回退。亮暗走不同分支。
