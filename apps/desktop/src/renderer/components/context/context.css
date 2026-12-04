@@ -50,7 +50,26 @@
   color: hsl(var(--text-200)); white-space: nowrap;
   background: transparent; border: 0;
 }
-.context-tabs [role="tab"][aria-selected="true"] { color: hsl(var(--text-000)); background: hsl(var(--bg-200)); }
+/* 2026-12-04（阶段 3B-2）：选中态原来只有一层浅灰底（--bg-200），
+   在同样是浅底的面板里几乎看不出来。改成**文字加深 + 底部细线**，
+   与第一层 section 导航的形制区分开（那层是胶囊，这层是下划线）。 */
+.context-tabs [role="tab"] {
+  position: relative;
+  border-radius: 0;
+}
+.context-tabs [role="tab"][aria-selected="true"] {
+  color: hsl(var(--text-000));
+  background: transparent;
+  font-weight: var(--fw-medium);
+}
+.context-tabs [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 4px; right: 4px; bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: hsl(var(--text-000));
+}
 .context-details-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .context-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); border-bottom: 1px solid var(--hairline); color: hsl(var(--text-000)); flex: none; }
 /* 空状态（2026-12-02 业主）：文字居中，且不许出现单字换行。
