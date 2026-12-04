@@ -64,6 +64,21 @@ body {
   /* 焦点是**微反馈**（60ms 档）：环要「亮起来」而不是啪地出现；离开焦点时也一起淡出。 */
   transition: outline-color var(--t-instant);
 }
+/* 2026-12-04（阶段 3A-3）：**文本输入类控件不在内部元素上画焦点框**。
+   全局那条带 !important，把产品里 5 处 `outline: 0` 豁免全压过了
+   （.side-search-input / .sp-nav-search-input / .composer-card textarea / .cp-input / .q-free textarea）
+   —— 于是圆角输入框里套了一个方角深色框（业主截图）。这是阶段 2 全局规则的副作用。
+   这里用同等 !important 把文本输入摘出来；可见焦点指示改由**外层圆角容器**
+   的 :focus-within 边框加深承担（下面一组）。按钮等仍走上面的 1px 环。
+   checkbox / radio / range 不摘 —— 它们没有外层容器，摘了就没有焦点指示。 */
+textarea:focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+/* 外层容器的 :focus-within 边框加深统一放在 cairn-theme.css（最后加载）——
+   本文件后面还有 .sp-nav-search / .composer-card 等同特异性的 focus-within 规则，
+   放在这里会被它们压过（实测设置搜索仍是 --text-400 55%，对比度只有 2.27）。 */
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
 /* 原生 checkbox/radio 的 accent 色。2026-11-05 业主裁：点选后不要蓝色方块。
@@ -1664,7 +1679,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   /* 输入区是阅读面里唯一的“书写表面”：16px 正文、64px 最小书写高度、14px 顶距。 */
   padding: 14px 18px 0;
 }
-.composer-card:focus-within { border-color: hsl(var(--cairn-focus-ring) / 40%); box-shadow: 0 0 0 2px hsl(var(--cairn-focus-ring) / 10%), var(--shadow-card); }
+/* 2026-12-04（3A-3）：边框加深由上面统一组承担；这里只留卡片自身投影，去掉 2px 光晕。 */
+.composer-card:focus-within { box-shadow: var(--shadow-card); }
 .composer-card[data-disabled="true"] { opacity: 0.72; }
 .row2 { position: relative; padding: 4px 18px 0; }
 .row2 textarea {

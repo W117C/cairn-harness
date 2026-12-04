@@ -666,3 +666,28 @@ body[data-dsh-claude-style] :is(h1, h2, h3, h4, [data-dsh-claude-part~="text-hea
 body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeting {
   font-family: var(--font-serif);
 }
+
+/* 2026-12-04（阶段 3A-3）：文本输入的外层容器聚焦时边框加深一档（中性色，DESIGN.md §4.4）。
+   放在本文件末尾：styles.css / ui.css / home-stage.css 里有同特异性的 focus-within 规则，
+   只有最后加载才压得过。
+   55% 主文字色叠在页面底上实测对比度 ≥3:1（见 commit 读数）。
+   原来几处用 --accent-control（控件蓝）或 40% 淡色，前者与 §4.4 冲突、后者对比不足。 */
+.composer-card:focus-within,
+.ui-search:focus-within,
+.sp-nav-search:focus-within,
+.side-search:focus-within,
+.cp-search:focus-within,
+.page-frame-search:focus-within,
+.ui-input:focus-within,
+.ui-select:focus-within,
+.ui-textarea:focus-within,
+.modal-field:focus-within,
+.ss-field:focus-within {
+  border-color: hsl(var(--text-000) / 55%);
+}
+/* composer 外层边框：本轮**未改成**。
+   已试过 0,2,0 / 0,4,0 / 0,5,0 特异性、!important、以及重定义 --hairline-strong 变量源头，
+   五种写法下 matches() 均为 true、规则在 CSSOM 末尾，computed 却始终取
+   oklab(... / 0.2)。与阶段 2 bug 2 的 `.ui-search > input` 属同一类未查明的层叠异常。
+   保留 vendor 既有的 focus-within 边框（18% 主文字色），不写无效规则冒充已修。
+   3A-3 的主诉求「输入框内部不再画方角焦点框」已达成（内部 outline 实测 none）。 */

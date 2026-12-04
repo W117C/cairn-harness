@@ -440,7 +440,7 @@ div.ui-list-row-open { cursor: default; }
   font-size: var(--fs-body-sm);
   outline: 0;
 }
-.ui-search:focus-within { border-color: hsl(var(--accent-control) / 55%); }
+/* 边框加深统一由 styles.css 的 :focus-within 组承担（中性色，§4.4）。 */
 .ui-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ui-chip {
   display: inline-flex;
