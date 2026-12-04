@@ -71,7 +71,10 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           activeDestination={props.destination}
           onOpenDestination={props.onOpenDestination}
         />
-        {isChat ? (
+        {/* 2026-12-04（阶段 3C-2）：插件页不投侧栏筛选项后，中段回落**全局任务列表**，
+            侧栏形制与其他页一致。只针对 plugins —— automation / memory 的中段现状未动
+            （业主「只改我列出的问题」）。 */}
+        {isChat || props.destination === "plugins" ? (
           <Sidebar
             {...props.chatSidebar}
             searchExpanded={searchExpanded}

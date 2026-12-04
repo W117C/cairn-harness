@@ -379,7 +379,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // 侧栏再放一份是同一件事两个入口（而且侧栏那三行比页面内容还抢眼）⇒ 这一页不往侧栏投筛选项。
   // 2026-12-04 业主第 3 条：记忆页同理 —— 「全部 / 项目层 / 全局层」只留在页内顶部那一组，
   // 侧栏再放一份就是同一件事两个入口，而且侧栏那三行比页面内容还抢眼。
-  const pageItems = page === null || page === "automation" || page === "memory"
+  // 2026-12-04 阶段 3C-2：插件页同理 —— 页内 PageFrame 已经渲染了同一组分类标签
+  // （PluginsWorkspace.tsx:126-128 → PageFrame.tsx:61-76），两处读的是**同一个常量**
+  // PAGE_CONTEXT_ITEMS.plugins、落到**同一个** setPageFilter，功能完全等价（逐项核过 8 个 id）。
+  // 侧栏再放一份是同一件事两个入口，还把任务列表整块挤掉。
+  const pageItems = page === null || page === "automation" || page === "memory" || page === "plugins"
     ? []
     : localizedPageItems(page, PAGE_CONTEXT_ITEMS[page], headerStrings);
   const openToolbarPane = (kind: PaneKind): void => {
