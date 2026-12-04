@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { paneAriaLabel, type PaneKind } from "../pane-registry";
@@ -23,10 +24,43 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
   // 分割线上方有没有菜单项：无会话时 hasSession=false，「变更」不渲染且 menuPanes 为空，
   // 无条件画分割线会在菜单顶部留一条无内容空线（bug 7）。
   const hasItemsAboveSeparator = props.hasSession;
+
+  /* 2026-12-04（bug 6）：标题栏上的「工具」触发器**拖动不应打开菜单**。
+     根因：Radix DropdownMenu.Trigger 在 **pointerdown** 就 toggle（不是 click），
+     所以「按下 → 移动 → 抬起」这串拖动会被当成一次点击。
+     `.session-header button { -webkit-app-region: no-drag }` 只挡住了窗口移动，
+     挡不住 Radix 的 pointerdown —— 实测拖动触发器 120px 后菜单被打开。
+     修法：受控 open + 自己在 pointerup 上按位移判定。
+     `e.preventDefault()` 让 Radix 自己的 pointerdown handler 跳过（Slot 的
+     composeEventHandlers 默认 checkForDefaultPrevented），于是开合只由这里决定。
+     preventDefault 会连带压掉 mousedown 的默认聚焦，所以 pointerup 里显式 focus。
+     键盘路径不动：Radix 的 onKeyDown（Enter / Space / ArrowDown）仍负责开菜单。 */
+  const [open, setOpen] = useState(false);
+  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const DRAG_THRESHOLD_PX = 4;
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger asChild>
-        <button className="tb-btn tb-action" data-workbench-tools-trigger="true" aria-label={STR.sessionHeader.workbenchTools} title={STR.sessionHeader.workbenchTools}>
+        <button
+          className="tb-btn tb-action"
+          data-workbench-tools-trigger="true"
+          aria-label={STR.sessionHeader.workbenchTools}
+          title={STR.sessionHeader.workbenchTools}
+          onPointerDown={(e) => {
+            downAt.current = { x: e.clientX, y: e.clientY };
+            e.preventDefault();
+          }}
+          onPointerUp={(e) => {
+            const start = downAt.current;
+            downAt.current = null;
+            e.currentTarget.focus();
+            if (start === null) return;
+            // 位移超过阈值 = 拖动（用户想拖窗口），不是点击 —— 不开菜单。
+            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_THRESHOLD_PX) return;
+            setOpen((v) => !v);
+          }}
+          onPointerCancel={() => { downAt.current = null; }}
+        >
           <span>{STR.sessionHeader.toolsShort}</span><ChevronDown size={12} aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
