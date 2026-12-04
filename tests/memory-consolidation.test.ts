@@ -239,3 +239,69 @@ describe("listTopics 不把强度账当主题", () => {
     }
   });
 });
+
+
+// ── 查重的极性隔离（2026-12-04）──
+// 词集 Jaccard 看不见否定：「必须 X」与「禁止 X」词面重合度极高，会被报成「同一件事沉淀了两次」。
+// 但它们在语义上是两条相反的决议——合并它会直接抹掉一条安全边界。
+describe("查重：相反极性的决议不报成可合并重复", () => {
+  it("明确矛盾的事实不报成可合并重复", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "deploy-allow", "project", "部署超时阈值策略：网关超时必须统一 30 秒，重试两次，超时后立即切换备用网关并记录审计日志", NOW);
+      await writeTopic(dir, "deploy-deny", "project", "部署超时阈值策略：网关超时禁止统一 30 秒，重试两次，超时后立即切换备用网关并记录审计日志", NOW);
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.duplicates).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("同一主语上的必须/禁止互换不能被其他同向极性句掩盖", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "deploy-allow", "project", "网关超时必须统一 30 秒；必须记录审计日志；禁止删除日志", NOW);
+      await writeTopic(dir, "deploy-deny", "project", "网关超时禁止统一 30 秒；必须记录审计日志；禁止删除日志", NOW);
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.duplicates).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("并列子句里的相反极性不被整体跳过", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "retry-allow", "project", "必须重试且禁止删除日志", NOW);
+      await writeTopic(dir, "retry-deny", "project", "禁止重试且禁止删除日志", NOW);
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.duplicates).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("同向必须事实仍报为疑似重复（极性隔离不能把真重也吞掉）", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "deploy-a", "project", "网关超时必须统一 30 秒；必须记录审计日志；禁止删除日志", NOW);
+      await writeTopic(dir, "deploy-b", "project", "网关超时必须统一 30 秒；必须记录审计日志；禁止删除日志", NOW);
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.duplicates).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("同向并列极性句仍报为疑似重复", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "retry-a", "project", "必须重试且禁止删除日志", NOW);
+      await writeTopic(dir, "retry-b", "project", "必须重试且禁止删除日志", NOW);
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.duplicates).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

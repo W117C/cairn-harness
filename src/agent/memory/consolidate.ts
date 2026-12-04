@@ -52,6 +52,47 @@ const DUP_BODY_MAX_BYTES = 16 * 1024;
 /** 陈账超过现存 topic 数这个倍数时，即使强度没变化也落一次盘清账（有界那一条的落点）。 */
 const STATS_ENTRIES_FACTOR = 2;
 
+/** 极性词：同一骨架上的「必须」与「禁止」是两条相反的决议，不能被查重报成可合并重复。
+ *  长词在前（「不是必须」先于「必须」），否则前缀会被短词吃掉。 */
+const POLARITY_RE = /不是必须|并非必须|不需要|必须|禁止|不得|不能|不要|无需|无须|不可|不允许|不准|\b(?:must\s+not|must|not|never|no|false)\b/giu;
+type Polarity = "affirmative" | "negative";
+
+/** 把正文拆成「去掉极性词的子句骨架 → 该骨架在本文件里出现过的极性」。
+ *  只默认单极性子句：一个子句里出现多个极性词时，它到底肯定还是否定靠规则判不了，跳过。 */
+function polarityClauses(text: string): Map<string, Set<Polarity>> {
+  const out = new Map<string, Set<Polarity>>();
+  for (const clause of text.split(/[，,。；;！？!?\n]+|并且|而且|同时|且|以及|\band\b|\bwhile\b/giu)) {
+    const matches = [...clause.matchAll(POLARITY_RE)];
+    if (matches.length !== 1) continue;
+    const match = matches[0]!;
+    const marker = match[0].toLowerCase().replace(/\s+/gu, " ");
+    const skeleton = (clause.slice(0, match.index) + clause.slice(match.index + match[0].length))
+      .toLowerCase().replace(/\s+/gu, "");
+    if (skeleton === "") continue;
+    const polarity: Polarity = marker === "必须" || marker === "must" ? "affirmative" : "negative";
+    const seen = out.get(skeleton) ?? new Set<Polarity>();
+    seen.add(polarity);
+    out.set(skeleton, seen);
+  }
+  return out;
+}
+
+/** 两份正文对同一骨架给出相反且互不包含的极性 ⇒ 矛盾，不得报为可合并重复。
+ *  互不包含（双方各有对方没有的极性）而非「一有一无」：同一文件自己就两种都写了时，
+ *  它本身已经是歧义的，不靠这一条来判。 */
+function contradictoryPolarity(
+  left: Map<string, Set<Polarity>>,
+  right: Map<string, Set<Polarity>>,
+): boolean {
+  for (const [skeleton, leftPolarities] of left) {
+    const rightPolarities = right.get(skeleton);
+    if (rightPolarities === undefined) continue;
+    if ([...leftPolarities].some((p) => !rightPolarities.has(p)) &&
+      [...rightPolarities].some((p) => !leftPolarities.has(p))) return true;
+  }
+  return false;
+}
+
 /** 会话结束的确定性整理（对**一个**记忆目录跑；项目层与全局层各跑一次）。
  *  只写 memory-stats.json，**绝不触碰** topic 正文与 MEMORY.md（判卷 canary 钉这条）。
  *  强度整理整段在 dir 锁里（`updateStats`）：与命中落账（inject 侧 flush）并发时不丢更新。
@@ -109,13 +150,13 @@ export async function consolidateMemoryDir(opts: {
  *  同 type 是硬条件：同一段事实沉淀成 project 与 reference 是**两种记忆**，不是重复
  *  （类型本身就是写入时的用途标注，跨 type 合并会把用途抹掉）。 */
 async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record<string, MemoryStat>, io?: MemoryIOOptions): Promise<DuplicatePair[]> {
-  const bodies = new Map<string, { type: string; tokens: Set<string> }>();
+  const bodies = new Map<string, { type: string; tokens: Set<string>; polarity: Map<string, Set<Polarity>> }>();
   for (const t of topics) {
     if (t.type === "unknown" || t.bytes > DUP_BODY_MAX_BYTES) continue;
     if (stats[t.topic]?.dormant === true) continue;
     const raw = await readTopicBody(dir, t.topic, io);
     if (raw === null) continue;
-    bodies.set(t.topic, { type: t.type, tokens: new Set(tokensOf(t.topic + " " + raw)) });
+    bodies.set(t.topic, { type: t.type, tokens: new Set(tokensOf(t.topic + " " + raw)), polarity: polarityClauses(raw) });
   }
   const names = [...bodies.keys()].sort();
   const pairs: DuplicatePair[] = [];
@@ -125,7 +166,7 @@ async function detectDuplicates(dir: string, topics: TopicEntry[], stats: Record
       const b = names[j]!;
       const ta = bodies.get(a)!;
       const tb = bodies.get(b)!;
-      if (ta.type !== tb.type) continue;
+      if (ta.type !== tb.type || contradictoryPolarity(ta.polarity, tb.polarity)) continue;
       let inter = 0;
       for (const tok of ta.tokens) if (tb.tokens.has(tok)) inter += 1;
       const union = ta.tokens.size + tb.tokens.size - inter;
