@@ -3300,6 +3300,14 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 /* 2026-12-02 业主：「第 1 轮」卡要与上方的「已编辑」卡同宽对齐。
    两者在不同容器里（.context-deliveries 有 16px 内距，.changes-pane 是裸 div），
    所以这里补同样的 16px 左右外距 —— 只补横向，纵向由容器自己的间距管。 */
+/* 2026-12-04（阶段 3B-5）：轮卡里的验证提示（.consequence）是 .pane-card 的
+   直接子元素，原先没有横向内边距 ⇒ 紧贴卡片边缘；长路径不换行 ⇒ 右侧被截断。
+   给与 .pane-card-head 同档内边距，并允许长串换行。 */
+.pane-card > .consequence {
+  margin: 0 var(--space-md) var(--space-xs);
+  overflow-wrap: anywhere;
+}
+.pane-card > .consequence:last-child { margin-bottom: var(--space-sm); }
 .pane-card {
   border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg);
   background: hsl(var(--bg-000)); overflow: hidden;
