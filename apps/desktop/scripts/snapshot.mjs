@@ -1,0 +1,301 @@
+#!/usr/bin/env node
+// 阶段 0 截图工具：Playwright 的 Electron 支持（_electron.launch）驱动真实应用，逐页截图。
+//
+// 用法：
+//   pnpm --dir apps/desktop snapshot                 # 全部页面 → screenshots/
+//   pnpm --dir apps/desktop snapshot --only home     # 只截某几个（逗号分隔）
+//   pnpm --dir apps/desktop snapshot --out screenshots/baseline
+//   pnpm --dir apps/desktop snapshot --headed        # 看着它点（调试用）
+//
+// 为什么不复用仓库里的 smoke 脚本：那些是 `electron scripts/xxx.cjs`（在主进程里自己
+// 建 BrowserWindow），没有页面对象，取不到选择器/滚动/键盘。这里要「点开这个菜单再截」，
+// 需要 Playwright 的 page 句柄。
+//
+// 隔离口径（重要）：脚本把 Electron 的 userData 指到 mkdtemp 临时目录，**不碰用户真实
+// 配置**（~/Library/Application Support/cairn-desktop）。副作用是：截图里没有用户的
+// 真实项目、真实插件、真实密钥——首页是空态、插件面板可能「还没有插件」。
+// 需要真实内容时用 `--real-profile`（会读写真实 userData，慎用）。
+
+import { _electron as electron } from "playwright";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DESKTOP = resolve(HERE, "..");
+
+/* ── 参数 ─────────────────────────────────────────────────────────────── */
+
+const argv = process.argv.slice(2);
+const argOf = (name, fallback = null) => {
+  const index = argv.indexOf(name);
+  return index >= 0 && argv[index + 1] !== undefined ? argv[index + 1] : fallback;
+};
+const flag = (name) => argv.includes(name);
+
+const OUT = resolve(DESKTOP, argOf("--out", "screenshots"));
+const ONLY = argOf("--only");
+const HEADED = flag("--headed");
+const REAL_PROFILE = flag("--real-profile");
+/** 连正在跑的 vite dev server（默认截 dist）。业主平时跑的是 `pnpm dev`，两者可能不同步。 */
+const DEV_URL = flag("--dev") ? "http://localhost:5173" : null;
+const ONLY_SET = ONLY === null ? null : new Set(ONLY.split(",").map((s) => s.trim()).filter(Boolean));
+const want = (name) => ONLY_SET === null || ONLY_SET.has(name);
+
+/* ── 设置分区（与 settings-nav.tsx 的 SECTIONS 同序；这里只取 id 与中文名做文件名） ── */
+
+const SETTINGS_SECTIONS = [
+  { id: "general", label: "通用" },
+  { id: "provider", label: "模型与 Provider" },
+  { id: "personalization", label: "个性化" },
+  { id: "shortcuts", label: "快捷键" },
+  { id: "network", label: "联网搜索" },
+  { id: "mcp", label: "MCP 服务器" },
+  { id: "subagents", label: "子 Agent" },
+  { id: "team", label: "团队" },
+  { id: "channels", label: "渠道" },
+  { id: "permissions", label: "权限与安全" },
+  { id: "hooks", label: "Hooks" },
+  { id: "advanced", label: "高级" },
+  { id: "migration", label: "迁移导入" },
+  { id: "about", label: "关于与更新" },
+];
+
+/* ── 启动 ─────────────────────────────────────────────────────────────── */
+
+mkdirSync(OUT, { recursive: true });
+
+// dist 是 vite build 的产物（file:// 起壳）。**只有不用 --dev 时才要求它存在**。
+// 为什么默认仍是 dist：截图要可复现——dist 是固定产物，dev server 的 HMR 会让两次截图不同。
+// 但要复现「业主看到的那个界面」必须用 --dev（他平时跑的是 pnpm dev）。
+if (DEV_URL === null) {
+  const distIndex = join(DESKTOP, "dist", "index.html");
+  try {
+    readFileSync(distIndex, "utf8");
+  } catch {
+    console.error("找不到 dist/index.html —— 先跑 `pnpm --dir apps/desktop build`，或用 --dev 连 dev server。");
+    process.exit(1);
+  }
+}
+
+const profile = REAL_PROFILE ? null : mkdtempSync(join(tmpdir(), "cairn-snapshot-profile-"));
+const env = {
+  ...process.env,
+  // 截图要稳定：关掉会动的东西（壁纸轮换/动画）不影响界面结构，但会让 diff 噪声变大。
+  CAIRN_SNAPSHOT: "1",
+  // main/index.ts:1508 —— 有 VITE_DEV_SERVER_URL 就 loadURL，否则 loadFile(dist)。
+  ...(DEV_URL === null ? {} : { VITE_DEV_SERVER_URL: DEV_URL }),
+  // 工作区：隔离 profile 下不指就落 repoRoot（与业主平时一致）。显式给是为了可复现。
+  CAIRN_DESKTOP_WORKSPACE: argOf("--workspace", resolve(DESKTOP, "../..")),
+};
+// 关键：Electron 的 userData 由 app.setPath 决定，而本仓的 main 只在 CAIRN_SMOKE=1 时
+// 隔离 userData。用命令行开关覆盖 userData 目录（Electron 原生支持），不改产品代码。
+const electronArgs = [DESKTOP, "--no-sandbox"];
+if (profile !== null) electronArgs.push(`--user-data-dir=${profile}`);
+
+console.log(`[snapshot] 启动 Electron（${HEADED ? "有头" : "无头"}）…`);
+console.log(`[snapshot] 界面来源: ${DEV_URL ?? "dist（构建产物）"}`);
+console.log(`[snapshot] userData: ${profile ?? "真实配置（--real-profile）"}`);
+
+const app = await electron.launch({
+  args: electronArgs,
+  cwd: DESKTOP,
+  env,
+  headless: !HEADED,
+  timeout: 120_000,
+});
+
+const page = await app.firstWindow({ timeout: 120_000 });
+await page.waitForLoadState("domcontentloaded");
+// 渲染层是 React 懒挂载（App 是 lazy + Suspense fallback={null}），root 有内容才算起来了。
+await page.waitForFunction(() => {
+  const root = document.getElementById("root");
+  return root !== null && root.children.length > 0;
+}, null, { timeout: 60_000 });
+await page.waitForTimeout(1200);
+
+/* ── 工具 ─────────────────────────────────────────────────────────────── */
+
+const shots = [];
+/**
+ * 截图前先做两件“去抖动”——否则两次跑同一份代码也会 diff（实测 2026-12-04）：
+ *   ① 鼠标移到视口外：Playwright 的 click 会把指针留在被点元素上，
+ *      `.ss-opt:hover` / `.ui-btn:hover` 等悬停态会被拍进去；且鼠标停在滚动容器上
+ *      会让 `.sp-body:hover::-webkit-scrollbar-thumb` 显形。
+ *   ② 强制合成一帧：等滚动条淡入动画与 React 提交都落定。
+ */
+const settle = async () => {
+  await page.mouse.move(-10, -10);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))));
+  await page.waitForTimeout(350);
+};
+const shot = async (name, note = "") => {
+  const file = join(OUT, `${name}.png`);
+  await settle();
+  await page.screenshot({ path: file });
+  shots.push({ name, file: file.replace(`${DESKTOP}/`, ""), note });
+  console.log(`  ✓ ${name}${note ? ` — ${note}` : ""}`);
+};
+
+const log = (msg) => console.log(`[snapshot] ${msg}`);
+
+/** 强制一个确定的视口，避免上次会话的窗口状态（window-state.json）影响构图。 */
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.waitForTimeout(300);
+
+/* ── 1. 首页 ──────────────────────────────────────────────────────────── */
+
+if (want("home")) {
+  log("首页");
+  await settle();
+  await page.screenshot({ path: join(OUT, "01-home.png") });
+  shots.push({ name: "01-home", file: "screenshots/01-home.png", note: "首页" });
+  console.log("  ✓ 01-home");
+}
+
+/* ── 2. 「工具」下拉菜单 ─────────────────────────────────────────────── */
+
+if (want("tools-menu")) {
+  log("「工具」下拉菜单");
+  // 工具按钮在会话头（tb-action）。首页没有会话时这个按钮可能不存在——先探测。
+  const trigger = page.locator('[data-workbench-tools-trigger="true"]');
+  if ((await trigger.count()) === 0) {
+    console.log("  ! 找不到「工具」按钮（当前无会话）——跳过");
+  } else {
+    await trigger.first().click();
+    await page.waitForTimeout(400);
+    await shot("02-tools-menu", "工具下拉菜单展开");
+    // 关掉菜单，别影响下一张。
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+  }
+}
+
+/* ── 3. 插件面板（「工具」下拉 → 已加载插件 侧栏） ───────────────────── */
+
+if (want("plugins")) {
+  log("插件面板");
+  // 「插件面板」是**右侧侧栏**（#mod-sidebar，PluginSurface → PluginsPane），入口在「工具」
+  // 下拉菜单里的「已加载插件」一项（⌘⌥B）。侧栏的「插件」目的地是**插件市场**，是另一页。
+  const trigger = page.locator('[data-workbench-tools-trigger="true"]').first();
+  if ((await trigger.count()) === 0) {
+    console.log("  ! 找不到「工具」按钮——跳过");
+  } else {
+    await trigger.click();
+    await page.waitForTimeout(350);
+    const item = page.locator('[data-workbench-menu] [aria-controls="mod-sidebar"]').first();
+    if ((await item.count()) === 0) {
+      console.log("  ! 菜单里没有「已加载插件」——跳过");
+      await page.keyboard.press("Escape");
+    } else {
+      await item.click();
+      await page.waitForTimeout(1200);
+      await shot("03-plugins-panel", "插件面板（已加载插件侧栏）");
+      // 收起侧栏，别影响下一张。
+      const close = page.locator("#mod-sidebar button[aria-label]").first();
+      if ((await close.count()) > 0) { await close.click().catch(() => {}); await page.waitForTimeout(300); }
+    }
+  }
+  // 另拍一张侧栏「插件」目的地（插件市场），两个入口都留证据。
+  const railGroup = page.locator('[data-rail-group="capabilities"] .rail-group-label').first();
+  if ((await railGroup.count()) > 0 && (await railGroup.getAttribute("aria-expanded")) !== "true") {
+    await railGroup.click();
+    await page.waitForTimeout(350);
+  }
+  const market = page.locator('.app-rail-item[data-row="plugins"]').first();
+  if ((await market.count()) > 0) {
+    await market.click();
+    await page.waitForTimeout(1000);
+    await shot("03b-plugins-market", "插件目的地（插件市场）");
+  }
+}
+
+/* ── 4. 侧栏任务列表（含「更早」展开） ───────────────────────────────── */
+
+if (want("sidebar")) {
+  log("侧栏任务列表");
+  // 回到 chat 目的地（点「新任务」按钮），侧栏才有任务列表。
+  const back = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await back.count()) > 0) { await back.click().catch(() => {}); await page.waitForTimeout(500); }
+  // 展开所有时间桶（「更早」默认可能折叠）。
+  const buckets = page.locator(".s-bucket");
+  const bucketCount = await buckets.count();
+  for (let i = 0; i < bucketCount; i += 1) {
+    const bucket = buckets.nth(i);
+    const expanded = await bucket.getAttribute("aria-expanded");
+    if (expanded === "false") { await bucket.click(); await page.waitForTimeout(200); }
+  }
+  // 组级/桶级「显示更多」也点开，任务列表才是完整的。
+  const more = page.locator(".s-more-row");
+  const moreCount = await more.count();
+  for (let i = 0; i < moreCount; i += 1) {
+    await more.nth(i).click().catch(() => {});
+    await page.waitForTimeout(150);
+  }
+  await shot("04-sidebar-tasks", `侧栏任务列表（${bucketCount} 个时间桶，全部展开）`);
+}
+
+/* ── 5. 设置每一个分区（每区两态：顶部 + 向下滚动后） ─────────────────── */
+
+// --only 里只要出现 settings-* 或 settings，就跑设置页。
+const WANT_SETTINGS = ONLY_SET === null || ONLY_SET.has("settings") || [...ONLY_SET].some((k) => k.startsWith("settings-"));
+if (WANT_SETTINGS) {
+  log("设置各分区");
+  // 打开设置：账户行右侧的设置图标（.account-settings），比 ⌘, 稳（无头下菜单加速键可能被系统吃掉）。
+  const gear = page.locator(".account-settings").first();
+  if ((await gear.count()) === 0) {
+    console.log("  ! 找不到设置入口——跳过设置页");
+  } else {
+    await gear.click();
+    await page.waitForTimeout(900);
+    for (const section of SETTINGS_SECTIONS) {
+      const key = `settings-${section.id}`;
+      if (ONLY_SET !== null && !want(key) && !want("settings")) continue;
+      const item = page.locator(`[data-settings-section="${section.id}"]`).first();
+      // 导航项没有 data-settings-section 时（老版本）退到按文本找。
+      const navItem = (await item.count()) > 0
+        ? item
+        : page.locator(".sp-nav-item", { hasText: section.label }).first();
+      if ((await navItem.count()) === 0) {
+        console.log(`  ! 分区「${section.label}」不在导航里——跳过`);
+        continue;
+      }
+      await navItem.click();
+      await page.waitForTimeout(700);
+      const base = `05-settings-${section.id}`;
+      await shot(`${base}-top`, `${section.label} · 顶部`);
+      // 向下滚动：设置正文容器是 .sp-body。
+      const scrolled = await page.evaluate(() => {
+        const el = document.querySelector(".sp-body");
+        if (el === null) return null;
+        const before = el.scrollTop;
+        el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        return { before, after: el.scrollTop, scrollable: el.scrollHeight - el.clientHeight };
+      });
+      if (scrolled === null) {
+        console.log(`  ! ${section.label}：找不到 .sp-body——只截了顶部`);
+      } else if (scrolled.after <= scrolled.before) {
+        console.log(`  · ${section.label}：内容不足一屏，无滚动后状态`);
+      } else {
+        await page.waitForTimeout(500);
+        await shot(`${base}-scrolled`, `${section.label} · 滚动到底`);
+      }
+      await page.evaluate(() => { const el = document.querySelector(".sp-body"); if (el) el.scrollTop = 0; });
+    }
+  }
+}
+
+/* ── 收尾 ─────────────────────────────────────────────────────────────── */
+
+writeFileSync(
+  join(OUT, "manifest.json"),
+  `${JSON.stringify({ generatedAt: new Date().toISOString(), viewport: { width: 1440, height: 900 }, shots }, null, 2)}\n`,
+);
+log(`共 ${shots.length} 张 → ${OUT}`);
+
+await app.close();
+if (profile !== null) {
+  try { rmSync(profile, { recursive: true, force: true }); } catch { /* 临时目录，删不掉也不影响结论 */ }
+}
+process.exit(0);
