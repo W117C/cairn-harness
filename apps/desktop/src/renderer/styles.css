@@ -3238,14 +3238,23 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .mod-sidebar-title { font-size: var(--fs-body-md); font-weight: var(--fw-bold); color: hsl(var(--text-000)); }
 .mod-sidebar-body { flex: 1; min-height: 0; overflow: auto; }
 .mod-sidebar-body .plugin-pane { padding: var(--space-sm); }
-.mod-plugin-surface .page-frame { padding: 8px 4px 24px; gap: 12px; }
-.mod-plugin-surface .page-frame-title { display: none; }
-.mod-plugin-surface .page-frame-actions { width: 100%; flex-wrap: wrap; }
-.mod-plugin-surface .page-frame-search { flex: 1; min-width: 120px; width: auto; }
-.mod-plugin-surface .page-frame-filter-chips { display: none; }
-.mod-plugin-surface .page-frame-actions > .page-frame-filter { display: block; max-width: 100%; }
+/* 2026-12-04（bug 8）：这组规则原先写的是 `.page-frame*` —— PageFrame 早已改用 PageShell
+   （渲染 .ui-page / .ui-page-head / .ui-page-title / .ui-page-tools），旧类名在 tsx 里零使用，
+   于是整组规则静默失效：侧栏内重复的大标题「插件」没被隐藏，筛选 chips 也没隐藏。
+   「代码在、没接线」——同壁纸页 wallpaper.css 未 import 那次。类名已迁到 .ui-page*。 */
+.mod-plugin-surface .ui-page { padding: 8px 4px 24px; gap: 12px; }
+/* 侧栏已有 .mod-sidebar-title「已加载插件」，内层不再重复大标题。 */
+.mod-plugin-surface .ui-page-head { display: none; }
+.mod-plugin-surface .ui-page-tools { width: 100%; flex-wrap: wrap; }
+.mod-plugin-surface .ui-page-tools .ui-search { flex: 1; min-width: 120px; width: auto; }
+/* 筛选 chips 在窄侧栏里换行占高；侧栏只有三张卡，全选/已信任/未信任 意义不大。 */
+.mod-plugin-surface .ui-page-tools .ui-chips { display: none; }
 .mod-plugin-surface .ap-grid { grid-template-columns: minmax(0, 1fr); }
 .mod-plugin-surface .ap-card { width: 100%; min-width: 0; }
+/* 2026-12-04（bug 8，业主要求）：压缩三张插件卡片高度。
+   默认卡片 68px（padding 10px×2 + 图标 34px + 边框 2px）。侧栏内收紧内边距与图标。 */
+.mod-plugin-surface .ap-card { padding: 7px 10px; gap: var(--space-xs); }
+.mod-plugin-surface .ap-card-ico { width: 26px; height: 26px; font-size: 13px; }
 
 /* 窄窗自适应（2026-10-21）：宽窗是挤窄主栏的第三列；窄窗改成覆盖层，
    避免 280px 最小宽把主栏压到不可读。 */
