@@ -177,8 +177,29 @@ await page.setViewportSize({ width: 1440, height: 900 });
    不钉住就会随真实钟点漂移。setFixedTime 只固定 Date.now()/new Date()，
    定时器照常跑 —— settle() 的 rAF 与过渡动画不受影响。 */
 if (SEED) {
-  await page.clock.setFixedTime(new Date(FIXED_NOW));
-  log(`渲染层时钟已冻结在 ${new Date(FIXED_NOW).toISOString()}`);
+  /* 必须在**应用渲染之前**冻结。原来用 page.clock.setFixedTime() 在加载后调用，
+     实测 Date.now() 确实被钉住了，但侧栏「N 小时前」是加载那一刻算好的，
+     冻结后 React 不会重渲染 ⇒ 标签仍是真实钟点的值，跨小时跑就漂。
+     （2026-12-04 实测：mtime 距冻结 now 恰好 2h，标签却显示「4 小时前」。）
+     改成 addInitScript + reload：每次导航都在页面脚本之前换掉 Date。 */
+  await page.addInitScript((fixedMs) => {
+    const RealDate = Date;
+    class FrozenDate extends RealDate {
+      constructor(...args) {
+        if (args.length === 0) super(fixedMs);
+        else super(...args);
+      }
+      static now() { return fixedMs; }
+    }
+    window.Date = FrozenDate;
+  }, FIXED_NOW);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => {
+    const root = document.getElementById("root");
+    return root !== null && root.children.length > 0;
+  }, null, { timeout: 60_000 });
+  await page.waitForTimeout(1200);
+  log(`渲染层时钟已在加载前冻结在 ${new Date(FIXED_NOW).toISOString()}`);
 }
 await page.waitForTimeout(300);
 
