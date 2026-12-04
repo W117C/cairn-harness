@@ -2391,7 +2391,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   position: relative; width: var(--w-switch); height: var(--h-switch); border-radius: var(--radius-pill);
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); transition: background var(--t-instant);
 }
-.sw.on { background: hsl(var(--accent-brand)); }
+/* 开启态走 --switch-on（橙）而不是 --accent-brand：后者在 cairn-theme.css 里已被重定向成
+   中性选中色（亮 #ebe8e0 / 暗 #383835），开关吃了它会与关闭态分不清。理由见 DESIGN.md §「开关 vs 选中」。 */
+.sw.on { background: hsl(var(--switch-on)); }
 .sw[disabled] { opacity: 0.5; }
 .sw-knob {
   position: absolute; top: var(--sw-knob-inset); left: var(--sw-knob-inset);
@@ -2918,7 +2920,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   border-radius: 50%; background: hsl(var(--bg-000)); box-shadow: var(--shadow-card);
   transition: transform var(--t-fast);
 }
-.cp-switch[aria-checked="true"] { background: hsl(var(--accent-brand)); border-color: hsl(var(--accent-brand)); }
+.cp-switch[aria-checked="true"] { background: hsl(var(--switch-on)); border-color: hsl(var(--switch-on)); }
 .cp-switch[aria-checked="true"]::after { transform: translateX(12px); }
 .cp-switch[disabled] { opacity: 0.6; cursor: default; }
 .cp-row .nm { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-000)); }
@@ -4658,7 +4660,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000));
 /* （ADR 0019 1:1 单栏化：目的地行选中态改用中性淡底，随 .app-rail-item 基档在暗色下成立，
     不再需要品牌色覆写。） */
 [data-theme="dark"] .memory-card.on { background: hsl(var(--accent-brand) / 8%); color: hsl(var(--accent-brand-ink)); }
-[data-theme="dark"] .sw.on { background: hsl(var(--accent-brand-ink)); }
+/* 开关开启态不跟随暗色覆写：--switch-on 在亮暗两块都接 --cairn-accent（橙）。
+   此前这条用 --accent-brand-ink（暗下 = 主文字色）把开关改成中性色，与 2396 行的亮色改法同源问题。 */
 [data-theme="dark"] .md-code,
 [data-theme="dark"] .md-table-wrap { background: hsl(var(--bg-200)); }
 

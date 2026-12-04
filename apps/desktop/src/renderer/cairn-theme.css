@@ -102,6 +102,14 @@ html[data-theme="dark"] {
   --cairn-accent: from var(--clay) h s l;                  /* #d97757 */
   --cairn-accent-ink: from var(--gray-810) h s l;          /* #1e1e1d */
 
+  /* ── 开关「已启用」轨道色 ────────────────────────────────────────
+     业主 2026-12-04 裁：开关表示**布尔启用状态**（开/关），必须一眼可辨，
+     所以走强调色；列表选中 / 滑杆 / 进度环 / 卡片描边等「当前项」标记仍走中性选中色
+     （--accent-brand 已被本文件重定向到 --cairn-surface-selected，开关不能消费它）。
+     开关因此是强调色的一处额外用法——此前三处之外新增，原因见 DESIGN.md §「开关 vs 选中」。 */
+  /* 注意：--cairn-accent 在本块已经是三元组（from … h s l 的产物），不能再套一层 from。 */
+  --switch-on: var(--cairn-accent);
+
   /* ── 焦点环（中性色，不用 --clay）────────────────────────────
      业主 2026-12-01 裁：「键盘焦点环用中性色（主文字色的低透明度描边），
      不用强调色，也不能去掉」。三层结构沿用 Claude 实测形制：
@@ -231,6 +239,8 @@ html[data-theme="light"] {
   --cairn-accent: 15 63.1% 59.6%;            /* #d97757 clay */
   --cairn-accent-ink: 60 2.6% 7.6%;          /* 橙底深字 4.57:1（白字只有 3.12:1） */
   --cairn-accent-icon: 16.2 58.6% 44.5%;     /* #b4532f  4.98:1 on 白（小图标/小字） */
+  /* 开关「已启用」轨道色——与深色块同义，理由见该处注释与 DESIGN.md §「开关 vs 选中」。 */
+  --switch-on: var(--cairn-accent);
 
   --cairn-focus-ring: var(--text-000);
   --cairn-focus-ring-alpha: 100%;
