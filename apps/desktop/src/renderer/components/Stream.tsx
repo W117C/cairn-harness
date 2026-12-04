@@ -856,7 +856,9 @@ export const Stream = memo(function Stream(props: {
             key: `e${r.seq}`,
             node: (
               <div className="row error-row" data-event-id={String(r.seq + 1)}>
-                <span className="err-glyph" aria-hidden="true"><AlertTriangle size={14} /></span>
+                {/* 2026-12-04（阶段 3A-5）：图标与正文同高。原 14px 图标配 1.7 行高
+                    （约 24px 行盒）显得偏小；改成 16px 并由 CSS 对齐首行中线。 */}
+                <span className="err-glyph" aria-hidden="true"><AlertTriangle size={16} /></span>
                 <span className="t">{r.text}</span>
                 <span className="meta">
                   {canRetry && (

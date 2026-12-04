@@ -853,7 +853,18 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* 错误正文降到正文色（2026-10-22 减法）：此前**整段**错误文案都是危险色，四行散文在阅读面里
    非常跳。失败的标记已经够三重了——左侧红三角、上方「N 次失败」红字摘要、旁边的危险色「重试」钮
    ⇒ 文案本身只是**内容**，不必再整段喊。 */
-.row.error-row .t { color: hsl(var(--text-200)); font-size: var(--fs-body-md); min-width: 0; flex: 1 1 auto; }
+.row.error-row .t { color: hsl(var(--text-200)); font-size: var(--fs-body-md); min-width: 0; flex: 1 1 auto; line-height: 1.6; }
+/* 2026-12-04（阶段 3A-5）：图标与正文首行同高对齐。
+   原来 align-items:flex-start 让 14px 图标贴着行盒顶，正文行盒 ~22px ⇒ 图标显小。
+   图标给固定 16px 方块 + 与首行等高的行盒，视觉上与文字齐平。 */
+.row.error-row .err-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: calc(var(--fs-body-md) * 1.6);
+}
+.row.error-row .err-glyph svg { display: block; }
 .row.error-row .meta { margin-left: auto; gap: var(--space-sm); color: hsl(var(--text-400)); }
 /* 错误行重试（brief 六）：常驻可见、danger 描边但不满涂——错误态里它是恢复动作，不是删除动作。 */
 .err-retry {
