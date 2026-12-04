@@ -304,6 +304,72 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 
 ---
 
+## 5.5 待查清单：选中态控件（2026-12-04，业主定：只记录，不改）
+
+背景：bug 3 修复时扫描了 44 个 css / 3376 条规则，命中 **22 条**消费被重定向的
+`--accent-brand*` 的选中态规则（`scripts/scan-binary-controls.mjs`）。
+开关已改用 `--switch-on`（§4.5），其余按业主裁定**保持中性灰**，但需逐个确认「选中后分不清」。
+
+### 已实测（可辨，无需处理）
+
+| 控件 | 位置 | 选中 vs 未选（亮色实测） | 判定 |
+|---|---|---|---|
+| 主题分段 `.theme-opt` | 设置 › 通用 | 边框 #141413 vs #faf9f5，对比 **17.5**；字重 400→500 | 可辨 |
+| 权限单选外框 `.ss-opt` | 设置 › 权限与安全 | 边框 #93928f vs #e2e1de，对比 **2.39**；背景 #f0eee6 vs #fdfcfa | 可辨（偏弱） |
+
+### 已实测（弱，仅报告，等业主决定）
+
+**权限单选圆点 `.ss-opt.on .ss-opt-dot`**（`styles.css`，`box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand))`）
+
+实测（`scripts/probe-ss-opt-dot.mjs`，圆点 14×14px，亮暗各一次）：
+
+| 主题 | 卡片底 | 圆点填充（内阴影环） | 圆心 vs 卡片底 | 未选中 |
+|---|---|---|---|---|
+| 亮色 | `#ffffff` | `#e9e6dd` | **1.25** | 无填充，仅 `#666560` 1.5px 描边 |
+| 暗色 | `#20201f` | `#383835` | **1.39** | 无填充，仅 `#a5a49a` 1.5px 描边 |
+
+**怀疑点**：选中圆点的中心填充与卡片底几乎同色（1.25 / 1.39），**「选中」的视觉线索只剩外圈描边变深 + 一个几乎看不见的中心点**。
+裁图证据：`screenshots/dot-light-on.png` / `dot-light-off.png` / `dot-dark-on.png` / `dot-dark-off.png`，
+全景 `dot-light-full.png` / `dot-dark-full.png`。
+
+**候选方案（未实施，等业主选）**：
+1. 圆点填充改用 `--switch-on`（橙）——与开关同源理由：单选是「当前选中的那一个」，比列表选中语义更强；
+2. 圆点填充改用 `--text-000`（主文字色）——保持中性，但对比度足够；
+3. 保持现状，仅把内阴影宽度从 3.5px 加大，让灰心面积变大。
+
+注意：选项 1 会让强调色再多一处，与「全站只用一个强调色且只出现在少数几处」的约束相关。
+
+### 未实测（业主定：暂不测量）
+
+| 控件 | 位置 | 怀疑点 | 需要什么数据才能测 |
+|---|---|---|---|
+| 记忆卡 `.memory-card.on` | `MemoryPane.tsx:173`（侧栏「记忆」目的地） | `border-color: hsl(var(--accent-brand) / 45%)` + `background: hsl(var(--accent-brand) / 6%)`，两道都是低透明度中性色，选中态可能只靠描边深浅 | **隔离 profile 里 0 张卡**（记忆数据在 `.agent/memory` 与 `~/.config/cairn/memory`）。需 seed fixture 注入记忆卡，或走真实 profile |
+| 模型编辑 chip `.th-edit-chip[aria-checked="true"]` | `components/model-menu.css`（模型菜单浮层） | `border-color: hsl(var(--accent-brand) / 45%)` + `background: hsl(var(--accent-brand) / 8%)`；其子元素 `.th-edit-box` 用实心 `--accent-brand` 底 + `--accent-brand-ink` 字 | 需先展开「模型与 Provider」页的模型下拉浮层，并让至少一个 chip 处于 checked。浮层可能需要真实 provider 配置 |
+| 插件标签页 `.plugin-tabs button[aria-current="page"]::after` | `components/plugins/plugins.css` 与 `styles.css`（**两处都有，同名选择器**） | 两处分别用 `--accent-brand` 与 `--accent-brand-ink` 做下划线，可能互相覆盖；下划线是唯一选中线索，灰色下划线与卡片底对比存疑 | 需进入插件市场页并切换标签页。**注意两处同名规则需先确认哪处生效**（`scan-binary-controls.mjs` 报了两条） |
+| 对话提问选项 `.ask-user-question-choice.on` | `components/conversation/conversation.css` | `border-color: hsl(var(--accent-brand))` + `background: hsl(var(--accent-brand) / 10%)` + `box-shadow: inset 0 0 0 1px hsl(var(--accent-brand))`，三道同色低透明度 | 需一段**含提问卡片**的对话。隔离 profile 无会话，需 seed fixture 注入对话 |
+
+### 原生 checkbox / radio 普查（2026-12-04，只报告）
+
+**原生 radio：产品代码未使用**（仅 `apps/desktop/tests/control-accent.test.ts` 测试夹具里出现）。
+
+**原生 checkbox：产品代码 5 处**，全部吃 `styles.css:79` 的
+`input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--accent-brand)) }` —— 即**勾选色是中性灰**：
+
+| 位置 | 用途 |
+|---|---|
+| `components/settings/MigrationSection.tsx:133` | 迁移导入的条目多选 |
+| `components/OrchestrationPane.tsx:204` | 「按顺序执行（后项依赖前项）」（外层 `.orch-check` 只排版，不自绘） |
+| `components/EmptyTasksDialog.tsx:116` | 清理空任务对话框的条目多选 |
+| `components/SidechatPane.tsx:177` | 侧聊面板的条目多选 |
+| `src/main/project-templates.ts:321` | 项目模板的待办勾选（**主进程里的 HTML 模板**，不走渲染层 CSS） |
+
+另：`components/settings/NetworkSection.tsx:161` 有一条注释说明该处**已从裸 checkbox 换成 Switch**，不是使用点。
+
+**待查**：前 4 处都走渲染层 `accent-color`（灰），与业主 2026-12-02 「布尔值一律使用开关而非裸 checkbox」的规范不一致；
+但它们是**多选列表**（不是单个布尔开关），语义上不该换成 Switch。是否需要给多选 checkbox 一档中性勾选色，待业主定。
+`src/main/project-templates.ts:321` 不受渲染层样式影响，勾选色是浏览器默认。
+---
+
 ## 6. 为什么本阶段没有新增阴影档
 
 要求是「阴影 3-4 档」，现状 2 档（卡片 / 弹层）+ 1 个别名（`--shadow-gate`）。

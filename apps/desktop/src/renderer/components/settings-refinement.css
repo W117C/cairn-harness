@@ -10,7 +10,14 @@
 .sp-page .sp-nav-item { min-height: 34px; height: auto; padding: 7px 10px; font-size: var(--fs-body-sm); text-align: left; }
 .sp-page .sp-nav-group + .sp-nav-group { margin-top: 12px; }
 .sp-page .sp-nav-label { padding: 4px 10px 6px; }
-.sp-page .sp-body { padding: 34px 48px 56px; }
+/* 2026-12-04（bug 1）：顶部内边距从滚动容器 `.sp-body` 挪到内容列 `.ss-page` / `.ui-page`。
+   原因：`position: sticky; top: 0` 是相对滚动容器的 **padding box** 定位的，
+   容器有 padding-top 时吸顶元素永远停在内容区顶部往下那么多 px，
+   上方那块 padding 区域仍属于滚动可见区 —— 正文会从标题上方露出来。
+   内边距改由内容列承担后，吸顶标题真正贴到滚动容器顶边。不用负 margin 抵消。 */
+.sp-page .sp-body { padding: 0 48px 56px; }
+.sp-page .sp-body > .ss-page,
+.sp-page .sp-body > .ui-page { padding-top: 34px; }
 /* 2026-11-02：760px 上限在 1440 宽的窗口里留下整屏右侧空白，且标题比页面标题轻。
    放宽到 880px（仍留出可读行长），标题抬到与页面标题同一档。 */
 .sp-page .sp-body > .ss-page { max-width: 880px; margin: 0 auto; width: 100%; }
