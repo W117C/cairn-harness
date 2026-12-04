@@ -38,7 +38,7 @@ import { ComposerChin } from "./composer/ComposerChin";
 import { ComposerMentionMenu, type ComposerMentionHit, type ComposerMentionState } from "./composer/ComposerMentionMenu";
 import { ComposerFolderControl, ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
 import { ComposerAttachControl } from "./composer/ComposerAttachControl";
-import { environmentLabel, slashCommandOf, thinkingSupportedFor } from "./composer/composer-labels";
+import { environmentLabel, slashCommandOf, thinkingSupportedFor, middleEllipsis } from "./composer/composer-labels";
 import { composerDropHandlers } from "./composer/composer-drop";
 import { storedDrafts } from "./composer/composer-draft-store";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
@@ -1010,13 +1010,19 @@ export function Composer(props: {
             <div style={{ position: "relative" }} ref={envWrapRef} data-composer-control="environment">
               <button
                 className="attach-btn labeled"
-                title={STR.composer.environmentAria}
+                title={envLabel}
                 aria-label={STR.composer.environmentAria}
                 aria-haspopup="menu"
                 aria-expanded={overlayLayer === "environment"}
                 disabled={disabled}
                 onClick={() => { setEnvironmentOpen(overlayLayer !== "environment"); }}
-              ><FolderOpen size={13} aria-hidden="true" /><span>{envLabel}</span></button>
+              ><FolderOpen size={13} aria-hidden="true" />{(() => {
+                  // 长名中间省略（3A-4）：头尾都留，尾段是辨识度最高的部分。
+                  const mid = middleEllipsis(envLabel);
+                  return mid === null
+                    ? <span>{envLabel}</span>
+                    : <span className="env-mid"><span className="env-head">{mid.head}</span><span className="env-ell" aria-hidden="true">…</span><span className="env-tail">{mid.tail}</span></span>;
+                })()}</button>
               {overlayLayer === "environment" && (
                 <div className="slash-menu pop show" role="menu" aria-label={STR.composer.environmentAria}>
                   {recentEnvs.length > 0 && (

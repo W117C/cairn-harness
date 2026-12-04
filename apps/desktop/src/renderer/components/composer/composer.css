@@ -67,3 +67,25 @@
   justify-content: flex-start;
   max-width: none;
 }
+
+/* 2026-12-04（阶段 3A-4）：工作区芯片的中间省略。
+   头段可压缩、尾段不压缩 —— 尾段是辨识度最高的部分（workspace 而不是 worksp…）。
+   全名由按钮的 title 提供（Composer.tsx 传 envLabel，不再是通用的「选择项目」）。 */
+.attach-btn.labeled .env-mid {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+.attach-btn.labeled .env-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.attach-btn.labeled .env-ell,
+.attach-btn.labeled .env-tail {
+  flex: none;
+  white-space: nowrap;
+}

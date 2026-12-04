@@ -22,6 +22,18 @@ export function environmentLabel(
     ?? (activeEnvironmentPath.split("/").filter(Boolean).pop() ?? copy.environmentLabel);
 }
 
+/** 2026-12-04（阶段 3A-4）：长名**中间省略**。
+ *  尾部省略（CSS text-overflow）会把最有辨识度的尾段吃掉 ——
+ *  `cairn-seed-workspace` 截成 `cairn-seed-worksp…`，看不出是哪个工作区。
+ *  中间省略保留头尾：`cairn-se…workspace`。CSS 做不到，只能在这里切。
+ *  返回 null 表示不需要省略（短名原样渲染）。 */
+export function middleEllipsis(label: string, max = 18): { head: string; tail: string } | null {
+  if (label.length <= max) return null;
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+  return { head: label.slice(0, head), tail: label.slice(label.length - (keep - head)) };
+}
+
 /** 斜杠命令异色（2026-11-05 业主裁）：输入以 /cmd 开头时拆出命令 token 与正文。
  *  镜像层把 token 上品牌色、正文保持常规色（同格同字距，选区/组字照常）。 */
 export function slashCommandOf(text: string): { token: string; rest: string } | null {
