@@ -114,6 +114,15 @@ export interface PluginDiscoverProps {
   readonly busy?: boolean;
 }
 
+/** 2026-12-04（阶段 3C-3）：目录时间与全站统一 yyyy-MM-dd HH:mm。
+ *  原来 toLocaleString("zh-CN") 出的是 2026/12/4 21:24:35 —— 斜杠日期 + 秒，
+ *  与全站其他时间戳不同形。这里按本地时区补零，不带秒。 */
+function formatCatalogTime(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
   const catalog = props.state.catalog;
   const entries = catalog.catalog?.entries ?? [];
@@ -206,7 +215,7 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
         <div className="plugin-cache-banner" role="status">
           <WifiOff size={15} aria-hidden="true" />
           <span>离线缓存</span>
-          {catalog.fetchedAt !== null && <time dateTime={catalog.fetchedAt}>{new Date(catalog.fetchedAt).toLocaleString("zh-CN")}</time>}
+          {catalog.fetchedAt !== null && <time dateTime={catalog.fetchedAt}>{formatCatalogTime(catalog.fetchedAt)}</time>}
         </div>
       )}
       {entries.length === 0 ? (

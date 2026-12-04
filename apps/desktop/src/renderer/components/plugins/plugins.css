@@ -46,7 +46,9 @@
   left: 8px;
   height: 2px;
   border-radius: 2px;
-  background: hsl(var(--accent-brand));
+  /* 2026-12-04（3C-3）：--accent-brand 在亮色主题被重定向成中性选中底，
+     画出来的下划线几乎看不见。改用主文字色，与 §4.4 中性口径一致。 */
+  background: hsl(var(--text-000));
   content: "";
 }
 
@@ -112,10 +114,13 @@
   gap: var(--space-lg);
 }
 
+/* 2026-12-04（阶段 3C-3）：离线缓存是**状态说明**不是风险 ——
+   原来用 --color-risk 的橙粉底 + 橙描边，读起来像出了事。
+   改中性灰信息提示：弱化文字 + 浅底 + 常规描边。 */
 .plugin-cache-banner {
-  color: hsl(var(--color-risk-ink));
-  background: hsl(var(--color-risk) / 7%);
-  border-color: hsl(var(--color-risk) / 24%);
+  color: hsl(var(--text-200));
+  background: hsl(var(--bg-200));
+  border-color: var(--hairline);
 }
 
 .plugin-cache-banner time {
@@ -571,7 +576,9 @@
 .ui-card.plugin-store-card {
   min-width: 0;
   display: flex;
-  align-items: center;
+  /* 2026-12-04（3C-3）：标题顶部对齐。原来 align-items:center 让摘要行数不同的卡片
+     标题上下浮动，同一行两张卡的标题不在一条线上。 */
+  align-items: flex-start;
   gap: 10px;
   padding: 10px 8px;
   background: hsl(var(--cairn-surface-card));
@@ -671,4 +678,22 @@
   flex-wrap: wrap;
   padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--hairline);
+}
+
+/* 2026-12-04（阶段 3C-4）：记忆页排序 —— 从独占一张卡片改为工具栏右侧的一枚紧凑控件。 */
+.memory-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-body-sm);
+  color: hsl(var(--text-400));
+}
+.memory-sort select {
+  height: 32px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: hsl(var(--text-100));
+  font: inherit;
 }
