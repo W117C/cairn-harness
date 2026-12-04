@@ -108,7 +108,7 @@ export const paneStrings = {
     snapshot: "快照",
     snapshotTitle: "覆盖前快照已保留",
     unverified: "未验证：{files}",
-    chooseFile: "左边选一个文件，这里看它改了什么。",
+    chooseFile: "选一个文件，查看它改了什么。",
     reading: "正在读快照与当前文件…",
     comments: "{count} 条评注待提交",
     submit: "提交评论（⌘Enter）",
@@ -137,6 +137,10 @@ export const paneStrings = {
     identical: "两侧内容相同",
     openSingle: "查看 {path} 的改动",
     openRound: "在侧边栏查看本轮改动",
+    /** 2026-12-04（3B-4）：changeDiff 通道失败时的行数占位。
+     *  原来印一个「—」，看起来像空占位；它其实是**读失败**，不能静默隐藏
+     *  （项目口径：不拿不知道冒充没有）。改成短词，原文仍在 title 里。 */
+    statsUnknown: "行数未知",
     editedSingle: "已编辑 {name}",
     editedMany: "已编辑 {count} 个文件",
     previewHint: "在侧边栏预览",
