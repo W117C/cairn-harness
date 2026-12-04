@@ -355,8 +355,40 @@ if (SEED) {
   if ((await mainRow.count()) === 0) {
     console.log("  ! 找不到 fixture 主会话行——跳过对话页");
   } else {
-    await mainRow.click();
-    await page.waitForTimeout(2000);
+    /* 点击后**自验证**：实测两次跑里有一个打开了别的会话（列表重渲染时序），
+       光 click 不够。按 data-active 确认活动会话确实是 fixture-main，不对就重试。 */
+    let opened = false;
+    for (let attempt = 0; attempt < 4 && !opened; attempt += 1) {
+      await mainRow.click().catch(() => {});
+      await page.waitForTimeout(1600);
+      opened = (await page.locator('.session[data-session-id="fixture-main"][data-active="true"]').count()) > 0;
+      if (!opened) {
+        // 列表可能又折叠了，重新展开再试
+        const bs = page.locator(".s-bucket");
+        for (let i = 0; i < (await bs.count()); i += 1) {
+          const b = bs.nth(i);
+          if ((await b.getAttribute("aria-expanded")) === "false") { await b.click().catch(() => {}); await page.waitForTimeout(200); }
+        }
+      }
+    }
+    if (!opened) console.log("  ! 主会话没能打开（4 次重试后仍不是活动会话）");
+
+    /* 展开「思考与工具」折叠组：默认折叠时只看到一行摘要
+       （「4 次工具调用 · 1 次失败」），四种工具卡片本身拍不到。
+       逐个点开 data-open="false" 的组，卡片才进画面。 */
+    for (let pass = 0; pass < 5; pass += 1) {
+      // 两层折叠：外层 .process-fold（「思考与工具」），内层 .toolcluster（「N 次工具失败」）。
+      // 只展开外层的话卡片仍在内层里藏着。
+      const folds = page.locator('.process-fold[data-open="false"] .process-fold-toggle, .toolcluster[data-open="false"] .tool-group-toggle');
+      const n = await folds.count();
+      if (n === 0) break;
+      for (let i = 0; i < n; i += 1) {
+        await folds.nth(i).click().catch(() => {});
+        await page.waitForTimeout(220);
+      }
+    }
+    const toolCards = await page.locator(".row.tool").count();
+    log(`工具卡片展开后可见 ${toolCards} 张`);
 
     // 对话滚动容器是 .stream（实测 scrollHeight 877 / clientHeight 678）
     const scrollInfo = await page.evaluate(() => {
@@ -451,6 +483,40 @@ if (SEED) {
     await memoryRow.click();
     await page.waitForTimeout(1500);
     await shot("08-memory", "记忆页（项目层 3 张 + 用户层 2 张）");
+  }
+
+  /* ── 真实「进行中」：起一场剧本 run ──────────────────────────────────
+     前面 fixture 会话里那条 unmatched tool_call 只会显示「未收到结果」——
+     runningActive=false 时 interruptTools() 会把 pending 改成 interrupted。
+     而 runningSet 只由真实 send / openSession 回包填，window.agent 被 contextBridge
+     冻结（实测 frozen + non-configurable），harness 包装不了。
+     所以这里真起一场 run：M3A_MAIN_SCRIPT 剧本通道零网络零模型调用，
+     末尾 `sleep 300` 让工具真的在执行 ⇒ 卡片 pending ⇒「执行中」。
+     渲染层时钟已冻结 ⇒ 秒表数字恒定。 */
+  const newBtn = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await newBtn.count()) > 0) {
+    await newBtn.click();
+    await page.waitForTimeout(900);
+    const composer = page.locator("[data-composer-input]").first();
+    if ((await composer.count()) > 0) {
+      await composer.fill("跑一下格式测试");
+      await page.waitForTimeout(300);
+      await composer.press("Enter");
+      // 等工具卡片进入 pending（剧本第一步是 assistant_message，第二步才是 tool_call）
+      let sawPending = false;
+      for (let i = 0; i < 30; i += 1) {
+        await page.waitForTimeout(400);
+        if ((await page.locator('.row.tool[data-state="pending"]').count()) > 0) { sawPending = true; break; }
+      }
+      if (sawPending) {
+        await shot("10-live-running", "真实进行中（剧本 run，工具执行中）");
+        // 停掉这场 run，别让 sleep 挂着
+        const stop = page.locator('button[aria-label*="停止"], button[title*="停止"]').first();
+        if ((await stop.count()) > 0) await stop.click().catch(() => {});
+      } else {
+        console.log("  ! 剧本 run 没进入 pending 态——跳过 10-live-running");
+      }
+    }
   }
 }
 

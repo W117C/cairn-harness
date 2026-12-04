@@ -50,7 +50,8 @@ node scripts/snapshot.mjs --dev --seed --out screenshots/新目录
 
 ## 内容清单
 
-- **对话**：用户消息 → 读文件(成功) → 运行命令(成功) → 写文件(成功) → 运行命令(**失败**) → markdown 回复（标题/列表/代码块/表格各一处）→ 用量 → **报错条** → **待审批卡片** → **进行中工具卡片**
+- **对话**：用户消息 → 读文件(成功) → 运行命令(成功) → 写文件(成功) → 运行命令(**失败**) → markdown 回复（标题/列表/代码块/表格各一处）→ 用量 → **报错条** → **待审批卡片**
+- **真实进行中**：另起一场剧本 run（`10-live-running`），见下
 - **记忆**：项目层 3 张 + 用户层 2 张
 - **市场**：5 个条目 / 2 个货架（精选、写作与文档）
 - **侧栏**：6 个任务，含一个 61 字的超长标题（测截断），分布在今天/昨天/过去 7 天/更早四个桶
@@ -79,9 +80,30 @@ node scripts/snapshot.mjs --dev --seed --out screenshots/新目录
 | 主题跟随系统 | `SETTINGS_OVERRIDES.theme = "light"` 钉死 |
 | 悬停态 / 滚动条动画 | 沿用 `settle()`：鼠标移出视口 + 合成两帧 + 350ms |
 
-实测（同代码连跑两次，31 张）：**19 张完全相同，7 张仅 ≤10 通道差的 GPU 抖动，
-5 张设置页有 1–17 像素抗锯齿噪声**（阶段 2 全程同样现象）。
-**seed 专属的 7 张（对话 ×3 / 审批 ×2 / 记忆 / 右侧面板）全部一致或仅 ≤10 抖动。**
+实测（同代码连跑两次，32 张）：**7 张完全相同，13 张仅 ≤10 通道差 GPU 抖动，
+12 张有 1–568 像素的抗锯齿噪声**（阶段 2 全程同样现象）。
+
+seed 专属页面逐张：
+
+| 页面 | 总差异像素 | 真实差异(>10) | 判定 |
+|---|---|---|---|
+| 06-chat-top | 0 | 0 | 完全一致 |
+| 06-chat-bottom | 0 | 0 | 完全一致 |
+| 07-approval-expanded | 0 | 0 | 完全一致 |
+| 06-chat-mid | 28 | 0 | 仅抖动 |
+| 07-approval | 28 | 0 | 仅抖动 |
+| 09-right-panel | 6 | 0 | 仅抖动 |
+| 08-memory | 7 | 2 | 抗锯齿 |
+| 03b-plugins-market | 1090937 | 291 | 文字抗锯齿（视觉逐字核对一致）|
+| 10-live-running | 4692 | 17 | 侧栏转圈动画相位（x14-24 y512-522，10×10 区域）|
+
+**唯一已知的非确定性元素是侧栏运行指示灯的旋转相位**（17 像素）。
+要消掉它需全局禁用动画，那会改变全部 32 张的观感，本轮不做。
+
+### 一个踩过的坑：点击会话必须自验证
+第一版只 `mainRow.click()`，两次跑里有一次打开了**别的会话**（列表重渲染时序），
+对话页三张全部对不上。现在按 `.session[data-session-id="fixture-main"][data-active="true"]`
+确认活动会话，不对就重新展开时间桶再试，最多 4 次。
 
 ## 两个已知限制（不是 fixture 能绕过的）
 
@@ -95,15 +117,25 @@ node scripts/snapshot.mjs --dev --seed --out screenshots/新目录
 > 另：`fetchedAt` 是常量，超过 24h 后 `age > maxAgeMs` 会再立一个过期旗。
 > 因为 `origin=cache` 已经立了横幅，视觉差异预计为零，但**未实测跨 24h 的表现**。
 
-### 会话级「正在运行」拍不到
-`runningSet` 只由两处填：真实 send（`run-queue.ts:109`）和 `openSession` 回包的 `running`
-（`workbench.ts:516`，来源是主进程内存里的 `runControllers`）。
-`session-subscription.ts:93` 注释明写「活动会话不由事件置位」。
-锁文件 `<logPath>.lock` 只做并发互斥，**不参与 UI 运行态**，且会 `ps` 探活，伪造 pid 会被判死。
+### 会话级「正在运行」：用剧本通道真起一场 run
 
-所以 fixture 里的进行中是**工具卡片级**（unmatched `tool_call` → 转圈 + 「执行中」），
-会话级仍显示 idle。要拍会话级运行态需要真起一场 run（可用 `M3A_MAIN_SCRIPT` 剧本通道，
-零网络零真实模型调用，但那是另一条路，本轮未做）。
+fixture 会话里那条 unmatched `tool_call` **只会显示「未收到结果」**——
+`runningActive=false` 时 `interruptTools()` 把 pending 改成 interrupted。
+
+三条伪造路径都堵死（实测）：
+- `window.agent` 被 contextBridge 冻结：`Object.isFrozen === true`，
+  `openSession` 描述符 `writable:false, configurable:false`；
+  连 `Object.defineProperty(window,"agent",…)` 也抛 `Cannot redefine property`。
+- 锁文件 `<logPath>.lock` 不参与 UI 运行态，且会 `ps` 探活，伪造 pid 会被判死。
+- `session-subscription.ts:93` 注释明写「活动会话不由事件置位」。
+
+**所以走剧本通道真起一场 run**：`M3A_MAIN_SCRIPT` 指向 `LIVE_SCRIPT`，
+`provider-assembly.ts:163` 只要它非空就走 `createMockProvider`，
+**与 provider 选择无关，不需要任何密钥，零网络零真实模型调用**。
+剧本末尾是 `run_shell: sleep 300`，工具真的在执行 ⇒ 卡片 pending ⇒「执行中」。
+截图后点停止按钮收掉这场 run。
+
+产物：`10-live-running.png`。
 
 ## 审批卡片为什么要走 IPC 注入
 

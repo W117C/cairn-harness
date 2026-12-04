@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BASE_TS, FIXED_NOW, MAIN_SESSION_ID, MAIN_SESSION_EVENTS, TASK_SESSIONS,
-  MEMORY_PROJECT, MEMORY_USER, MARKETPLACE_CATALOG, SETTINGS_OVERRIDES,
+  MEMORY_PROJECT, MEMORY_USER, MARKETPLACE_CATALOG, SETTINGS_OVERRIDES, LIVE_SCRIPT,
 } from "./fixtures/seed-data.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -167,6 +167,11 @@ export function buildSeedFixture(opts) {
   write(settingsPath, JSON.stringify(SETTINGS_OVERRIDES, null, 2) + "\n");
   written.push(settingsPath);
 
+  // 剧本文件：给「进行中」那一场真实 run 用（零网络零模型调用）
+  const scriptPath = join(profileDir, "fixture-live-script.jsonl");
+  write(scriptPath, jsonl(LIVE_SCRIPT));
+  written.push(scriptPath);
+
   const { pem } = fixtureKeyPair();
   return {
     written,
@@ -175,6 +180,7 @@ export function buildSeedFixture(opts) {
     env: {
       CAIRN_DESKTOP_WORKSPACE: workspaceDir,
       M2D_MEMORY_HOME: memoryHome,
+      M3A_MAIN_SCRIPT: scriptPath,
       CAIRN_PLUGIN_MARKETPLACE_URL: "https://plugins.example.com/catalog.json",
       CAIRN_PLUGIN_MARKETPLACE_KEYS_JSON: JSON.stringify([{ id: FIXTURE_KEY_ID, pem }]),
     },

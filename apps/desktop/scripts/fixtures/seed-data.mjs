@@ -215,3 +215,18 @@ export const SETTINGS_OVERRIDES = {
     open: { memory: true, plugins: true, approvals: true, token: true },
   },
 };
+
+/** 剧本通道（M3A_MAIN_SCRIPT）：让「进行中」是**真实运行态**而不是伪造。
+ *
+ *  为什么需要它：runningSet 只由真实 send 与 openSession 回包填，
+ *  window.agent 被 contextBridge 冻结（frozen + non-configurable），harness 包装不了。
+ *  唯一干净路径是真起一场 run —— 而剧本通道零网络、零真实模型调用、确定性。
+ *  provider-assembly.ts:163 只要 scriptedMainModelPath() 非空就走 createMockProvider，
+ *  与 provider 选择无关，所以不需要配任何密钥。
+ *
+ *  末尾放一条长 sleep：工具真的在执行 ⇒ 卡片 pending ⇒「执行中」。
+ *  秒表读 Date.now()，而截图时渲染层时钟已冻结 ⇒ 数字恒定。 */
+export const LIVE_SCRIPT = [
+  { type: "assistant_message", content: "我跑一下格式测试，这一轮会比较久。" },
+  { type: "tool_call", id: "live-1", name: "run_shell", args: { command: "sleep 300" } },
+];
