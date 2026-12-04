@@ -14,6 +14,28 @@ export interface HistorySearchHit {
   score: number;
 }
 
+/** 命中排序的唯一真相：分数降序 → eventId 升序 → workspace → session。
+ *  `searchHistory` 与有界插入共用这一份，避免两处排序键漂移。 */
+export function compareHistoryHits(left: HistorySearchHit, right: HistorySearchHit): number {
+  return right.score - left.score ||
+    left.ref.eventId - right.ref.eventId ||
+    left.ref.workspace.localeCompare(right.ref.workspace) ||
+    left.ref.sessionId.localeCompare(right.ref.sessionId);
+}
+
+/** 有界 Top-K 插入：候选进不了榜时**原数组返回**（同一引用），调用方可据此跳过一次拷贝。
+ *  `searchHistory` 的扫描上限是 10k 事件，旧实现把所有命中先收进数组再整体排序，
+ *  命中多时内存与排序成本随扫描量线性增长，而调用方只要前 maxResults（≤ 50）条。 */
+export function insertBoundedHistoryHit(
+  rows: readonly HistorySearchHit[],
+  hit: HistorySearchHit,
+  limit: number,
+): HistorySearchHit[] {
+  if (limit <= 0) return [];
+  if (rows.length >= limit && compareHistoryHits(hit, rows[rows.length - 1]!) >= 0) return rows as HistorySearchHit[];
+  return [...rows, hit].sort(compareHistoryHits).slice(0, limit);
+}
+
 export type HistorySearchResult =
   | {
       kind: "ok";
@@ -145,7 +167,7 @@ export function searchHistory(input: {
   const totalEvents = input.entries.length;
   const scanStart = Math.max(0, totalEvents - maxEvents);
   const querySet = new Set(queryTokens);
-  const matchedRows: HistorySearchHit[] = [];
+  let matchedRows: HistorySearchHit[] = [];
 
   for (let index = totalEvents - 1; index >= scanStart; index -= 1) {
     const item = input.entries[index]!;
@@ -153,22 +175,16 @@ export function searchHistory(input: {
     if (text === null) continue;
     const matched = [...new Set(tokensOf(text))].filter((token) => querySet.has(token)).sort();
     if (matched.length === 0) continue;
-    matchedRows.push({
+    matchedRows = insertBoundedHistoryHit(matchedRows, {
       ref: item.ref,
       type: item.event.type,
       excerpt: historyExcerpt(text, matched, maxExcerptChars),
       matched,
       score: matched.length,
-    });
+    }, maxResults);
   }
 
-  matchedRows.sort((left, right) =>
-    right.score - left.score ||
-    left.ref.eventId - right.ref.eventId ||
-    left.ref.workspace.localeCompare(right.ref.workspace) ||
-    left.ref.sessionId.localeCompare(right.ref.sessionId));
-
-  const hits = matchedRows.slice(0, maxResults);
+  const hits = matchedRows;
   const scannedEvents = totalEvents - scanStart;
   const limitReason = scanStart > 0 ? "event-limit" : null;
   if (limitReason !== null || unreadableEntries > 0) {
