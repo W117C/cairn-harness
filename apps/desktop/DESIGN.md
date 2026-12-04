@@ -231,19 +231,48 @@ cairn-theme.css 用「规范角色名」重新声明同一批语义位，组件�
 | `--accent-brand`（暗色） | `tokens.css` / `cairn-theme.css` | `cairn-theme.css`（gray-700） |
 | `--surface-card` | `styles.css`（仅暗色） | 亮色未定义 → 消费点 `var(--surface-card, var(--bg-000))` 回退 |
 
-### 4.4 焦点样式（`styles.css:53`）
+### 4.4 焦点样式：中性色 · 细 · 无发光（2026-12-04 业主选方案 A，勿回退）
 
 ```css
 :focus-visible {
-  outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
+  outline: 1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
   outline-offset: 2px !important;
-  box-shadow: inset 0 0 0 1px hsl(var(--bg-100)),
-              0 0 6px 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha));
+  /* 不贡献 box-shadow：无外发光、无 inset 隔离层 */
+  border-radius: var(--radius-xs);
+  transition: outline-color var(--t-instant);
 }
 ```
 
+**三条性质**：中性色（`--cairn-focus-ring` = `--text-000`，随主题翻转）、细（1px）、无发光（无 box-shadow）。
+
+**与既有裁定一致**（不是新口径）：
+- 2026-12-01「键盘焦点环用中性色（主文字色低透明度描边），不用强调色」——本条满足
+- 2026-12-03「全站 `:focus-visible` 用中性色，不得出现蓝色」——本条满足
+
+**bug 4 的指令冲突与处置**：bug 4 原文写「统一为细的**主色** `:focus-visible`」。在 Cairn 里「主色」
+指 clay 橙（`--cairn-accent`），改用它会推翻上面两条裁定，也会与 §4.5「橙色只留给
+布尔开关」冲突。业主 2026-12-04 选方案 A：保持中性色，只改细、去发光。
+
+**实测对比度**（`scripts/probe-bug4-contrast.mjs`，设置 › 权限与安全 ›「技术细节」）：
+
+| 主题 | 环色 | 页面底 | 环 vs 背景 | 底线 3:1 |
+|---|---|---|---|---|
+| 亮 | `rgb(20,20,19)` alpha 100% | `rgb(250,249,245)` | **17.5** | ✓ |
+| 暗 | `rgba(250,249,245)` alpha 60% | `rgb(30,30,29)` | **6.48** | ✓ |
+
+**最终取值：1px + 100%（亮）/ 60%（暗）+ 2px offset**。1px 已达标，无需加到 1.5px。
+
+**六类控件实测统一**（`scripts/probe-bug4-controls.mjs`，真实键盘 Tab）：按钮（`.tb-btn` / `.ui-btn`）、
+输入框（`.sp-nav-search-input` / `.ui-search > input`）、开关（`.sw`）、`<summary>` 折叠条、
+侧栏条目（`.sp-nav-item`）、下拉菜单项（`.menu-item`）—— 全部 `1px solid` + `offset 2px` + `box-shadow: none`。
+
+**只在键盘聚焦时出现**：鼠标点击「技术细节」实测 `focus-visible=false`、无环；键盘 Tab 实测 `true`。
+
 `!important` 是刻意的：大量组件用 `outline: 0` 做重置，不加这层键盘焦点会被静默抹掉。
-`--cairn-focus-ring` 在 `cairn-theme.css` 里接 `--text-000`（随主题翻转）。
+
+**改动历史**：2026-10-16 曾裁「焦点环 = 强调色域」→ 2026-10-20 改成 Claude 三层 box-shadow
+（inset 1px + 1px 实环 + 6px 外发光）→ 2026-12-03 改为画在 outline 上（box-shadow 会被组件
+自带的 `box-shadow: none` 整条覆盖）→ **2026-12-04 只留 1px outline，无发光**。
 
 ---
 
@@ -411,4 +440,4 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 | 标题悬浮 / 吸顶错位 | 滚动容器的 `padding-top` 与 `position: sticky; top: 0` 的关系（sticky 相对 padding box 定位） |
 | 暗色颜色不对 | `cds-adapter.css`（暗色实际值来源），不是 `tokens.css` 暗色块 |
 | 开关颜色 | `.sw.on` 在 `styles.css`，暗色另有 `[data-theme="dark"]` 覆盖 |
-| 焦点框 | `styles.css:53` 全局 `:focus-visible`（带 `!important`），组件里的 `outline: 0` 会被它压过 |
+| 焦点框 | `styles.css:43` 全局 `:focus-visible`（带 `!important`），组件里的 `outline: 0` 会被它压过；中性色 1px + 2px offset，无发光（详见 §4.4） |

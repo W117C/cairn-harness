@@ -40,37 +40,26 @@ body {
 .sp-nav:hover::-webkit-scrollbar-thumb,
 .ol-list:hover::-webkit-scrollbar-thumb,
 .mp-pop:hover::-webkit-scrollbar-thumb { background: hsl(var(--text-000) / 24%); }
-/* 焦点环 = 强调色域（业主 2026-10-16 裁 B：覆盖第十一遍「蓝→中性」的泛化——那一轮去的是**蓝**，
-   不是永禁强调色；焦点环与选中态/主按钮同域。实现走 token，零字面色值）。 */
-/* 焦点环（2026-10-20 改为 Claude 实测的三层结构，原单层 2px outline 作废）
-   真机 v3.6556.2 `--cds-focus-shadow` 三层：① inset 1px 页面底色
-   ② 1px `--fill-accent` 实环 ③ 6px `--bg-accent` 外发光（暗色改用亮色 blue-600 的 60%）。
-   2026-10-30 更正：①② 两层**满不透明**——原先两处又乘了 60%，环比蓝本淡一档。
-   第③层的两主题值放在 --focus-ring-glow / --focus-ring-glow-alpha（暗色那层既不是
-   --bg-accent 也不是它的翻转）；逐值见 tokens.css 的注释，本文件不写字面色值。
-   单层 outline 的问题：元素与环之间没有隔离层，深色元素上"环"会糊进本体。
-   这里用 box-shadow 三层复现；outline 保留一条透明占位以兼容读屏/强制颜色模式。 */
+/* 焦点环（2026-12-04 bug 4，业主选方案 A）：**中性色 · 细 · 无发光**。
+   与 2026-12-01「焦点环用中性色，不用强调色」和 2026-12-03「全站 :focus-visible 用中性色、
+   不得出现蓝色」两条裁定一致。
+   改前：2px 实环 + 6px 外发光 + inset 1px 隔离层 —— 实测是一个「粗黑框」（bug 4）。
+   改后：1px 实环 + 2px 外偏移，无 box-shadow。1px 环与本体之间隔 2px 页面底色，
+   深色元素上「环」不会糊进本体 —— 隔离由偏移做到，不再需要 inset 阴影层。
+   历史：2026-10-16 曾裁「焦点环 = 强调色域」，2026-10-20 曾改成 Claude 三层 box-shadow
+   （inset 1px + 1px 实环 + 6px 外发光），2026-12-03 改为画在 outline 上（box-shadow 会被
+   组件自带的 `box-shadow: none` 整条覆盖）。本次是这条链的终点：只留 outline。 */
 :focus-visible {
-  /* 2026-12-03 业主第 1 条：焦点环**画在 outline 上**，不再只靠 box-shadow。
-     实测根因：`.tb-btn` / `.app-rail-item` 等组件自带 `box-shadow: none`，
-     把全局那三层阴影整条覆盖掉 —— 键盘焦点在这些控件上肉眼不可见。
-     outline 不会被 box-shadow 重置，且颜色可测（对比度能算）。 */
   /* `!important` 是刻意的：大量组件用 `outline: 0` / `outline: none` 做重置，
      不加这一层，键盘焦点会在这些控件上被静默抹掉（实测 tb-btn 就是这样）。
      焦点环是可访问性底线，不是主题偏好——所以它优先级最高。 */
-  outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
+  outline: 1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;
   outline-offset: 2px !important;
-  box-shadow:
-    inset 0 0 0 1px hsl(var(--bg-100)),
-    0 0 6px 1px hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha));
+  /* 不写 box-shadow —— 组件自带的 box-shadow 是它们自己的东西（卡片浮起等），
+     全局不该把人家清掉；本层也不贡献 box-shadow（无发光、无 inset 隔离层）。 */
   border-radius: var(--radius-xs);
-  /* 焦点是**微反馈**（60ms 档）：环要「亮起来」而不是啪地出现；离开焦点时也一起淡出。
-     只过渡 box-shadow（不碰 outline／不碰布局）——outline 走占位色，不需要动。
-     2026-12-01：暗色的实环与外发光改**中性色**（主文字色的低透明度描边），
-     不用强调色也不用官方控件蓝——业主裁「焦点环用中性色，不用强调色，也不能去掉」。
-     亮色不动：--cairn-focus-ring 在亮色下取官方控件蓝（cairn-theme.css 的亮色块），
-     两种主题共用同一个 token 名，切换时自动跟过去。 */
-  transition: box-shadow var(--t-instant);
+  /* 焦点是**微反馈**（60ms 档）：环要「亮起来」而不是啪地出现；离开焦点时也一起淡出。 */
+  transition: outline-color var(--t-instant);
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
