@@ -2,7 +2,7 @@
 // 顶部常驻「当前权限档」：最松档（完全允许）用危险色，其余用中性色。
 // 档位名与说明只在 MODE_LABEL 里写一份（芯片菜单 / 确认框 / 设置面同源）。
 import { useState } from "react";
-import { ShieldAlert } from "lucide-react";
+import { ChevronRight, ShieldAlert } from "lucide-react";
 import type { AppSettings, PermissionMode } from "../../../../../../src/main/ipc-protocol";
 import { selectablePermissionMode } from "../../../../../../src/permissions/modes";
 import { STR } from "../../strings";
@@ -94,7 +94,7 @@ export function PermissionsSection(props: {
       </Section>
       {/* 内部词只出现在这里（2026-12-03 业主第 5 条）：它们解释的是实现，不是读者要做的决定。 */}
       <details className="ss-details">
-        <summary>{STR.permissions.internalsTitle}</summary>
+        <summary className="ui-fold-summary"><ChevronRight size={11} className="ui-fold-chev" aria-hidden="true" />{STR.permissions.internalsTitle}</summary>
         <p>{STR.permissions.internalsBody}</p>
       </details>
       {confirmMode !== null && confirmCopy !== null && (

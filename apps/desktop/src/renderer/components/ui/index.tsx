@@ -8,6 +8,7 @@
 //   · 错误永远是一句人话，技术原文收进「技术详情」（ErrorBanner）。
 // 判卷见 tests/ui-kit.test.tsx：页面组件里出现自写 max-width / 裸 <input> 要能被点名。
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { Switch } from "../Switch";
 import { isCompositionEnter } from "../../ime";
 import { useStrings } from "../../state/locale";
@@ -434,7 +435,7 @@ export function TechDetails(props: { children: ReactNode; label?: string }): Rea
   const STR = useStrings();
   return (
     <details className="ui-tech">
-      <summary>{props.label ?? STR.common.techDetails}</summary>
+      <summary className="ui-fold-summary"><ChevronRight size={11} className="ui-fold-chev" aria-hidden="true" />{props.label ?? STR.common.techDetails}</summary>
       <div className="ui-tech-body">{props.children}</div>
     </details>
   );

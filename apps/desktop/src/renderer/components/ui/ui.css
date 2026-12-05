@@ -417,6 +417,17 @@ div.ui-list-row-open { cursor: default; }
 .ui-tech[open] > summary { margin-bottom: 8px; }
 .ui-tech-body { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); }
 
+/* 折叠条统一形制（2026-12-05 阶段 4-4，业主：统一成一个细 chevron）。
+   四处共用同一份声明：.ui-tech（通用技术详情）/ .sp-tech（进化页）/
+   .ss-details（权限页技术细节）/ .integrations-advanced（MCP 高级配置）。
+   chevron 用与侧栏分组同一枚 lucide ChevronRight(11) + 展开转 90°，不另起一套视觉语言。
+   list-style:none + ::-webkit-details-marker 负责摸掉 UA 的粗黑三角。
+   字号/颜色/宽度仍由各页面自己的规则决定（这里只管「折叠行长什么样」）。 */
+.ui-fold-summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+.ui-fold-summary::-webkit-details-marker { display: none; }
+.ui-fold-chev { flex: none; transition: transform var(--t-fast); }
+details[open] > .ui-fold-summary .ui-fold-chev { transform: rotate(90deg); }
+
 .ui-value { font-size: var(--fs-caption-sm); color: hsl(var(--cairn-text-muted)); }
 .ui-value[data-mono="true"] { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 

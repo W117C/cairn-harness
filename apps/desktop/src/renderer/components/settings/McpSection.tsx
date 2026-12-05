@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Network, Plug, Plus, Terminal } from "lucide-react";
+import { ChevronRight, Network, Plug, Plus, Terminal } from "lucide-react";
 import type { McpServerConfig } from "../../../../../../src/agent/plugins/types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, EmptyState, StatusDot } from "../settings-ui";
@@ -170,7 +170,7 @@ function McpForm({ draft, setDraft, busy, blocked, onSave, onCancel }: {
         <small>{draft.kind === "stdio" ? STR.mcp.enableStdioNote : STR.mcp.enableRemoteNote}</small>
       </div>
       <details className="integrations-advanced">
-        <summary>{STR.mcp.advanced}</summary>
+        <summary className="ui-fold-summary"><ChevronRight size={11} className="ui-fold-chev" aria-hidden="true" />{STR.mcp.advanced}</summary>
         {(draft.kind !== "stdio" || draft.headers !== "") && <IntegrationInput label={STR.mcp.labelHeaders} value={draft.headers} onChange={(value) => change("headers", value)}
           multiline placeholder='{"Authorization": "Bearer …"}' hint={STR.mcp.headersHint} />}
         <IntegrationInput label={STR.mcp.labelEnv} value={draft.env} onChange={(value) => change("env", value)}

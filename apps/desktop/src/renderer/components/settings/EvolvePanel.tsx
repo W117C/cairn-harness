@@ -8,6 +8,7 @@
 // 原始计数串原样收进分区末尾的「技术详情」折叠（默认收起，不占默认版面）。
 
 import { useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
@@ -67,7 +68,7 @@ function CountChips(props: { items: { key: string; value: number; unit?: string 
 function TechDetails(props: { lines: { key: string; raw: string }[] }): React.JSX.Element {
   return (
     <details className="sp-tech">
-      <summary>{STR.evolve.techDetails}</summary>
+      <summary className="ui-fold-summary"><ChevronRight size={11} className="ui-fold-chev" aria-hidden="true" />{STR.evolve.techDetails}</summary>
       <div className="sp-tech-body">
         {props.lines.map((line) => (
           <div className="sp-tech-line" key={line.key}>

@@ -107,15 +107,19 @@
 }
 .sp-page .sp-chip-v { font-family: var(--mono); color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; }
 
-/* 技术详情（原生 details，默认收起）：原始计数串备查区，不占默认版面。 */
-.sp-page .sp-tech { margin-top: 14px; }
-.sp-page .sp-tech > summary { list-style: none; cursor: pointer; font-size: var(--fs-caption-xs); color: hsl(var(--accent-control-text)); }
-.sp-page .sp-tech > summary::-webkit-details-marker { display: none; }
-.sp-page .sp-tech[open] > summary { margin-bottom: 8px; }
-.sp-page .sp-tech-body { display: flex; flex-direction: column; gap: 6px; }
-.sp-page .sp-tech-line { display: flex; gap: 10px; align-items: baseline; }
-.sp-page .sp-tech-k { flex: none; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
-.sp-page .sp-tech-v { font-family: var(--mono); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); line-height: 1.6; overflow-wrap: anywhere; }
+/* 技术详情（原生 details，默认收起）：原始计数串备查区，不占默认版面。
+   2026-12-05（阶段 4-4）：去掉 .sp-page 前缀。.sp-page 是**设置模态**的类，
+   而进化/用量在 2026-12-03 改成侧栏目的地后渲染在 .ap-body 里，够不着这些规则
+   ⇒ summary 保持 UA 默认的 display:list-item + disclosure-closed，画粗黑原生三角（实测）。
+   .sp-tech* 是 EvolvePanel 自己的组件类，本来不需要页面作用域。 */
+.sp-tech { margin-top: 14px; }
+.sp-tech > summary { list-style: none; cursor: pointer; font-size: var(--fs-caption-xs); color: hsl(var(--accent-control-text)); }
+.sp-tech > summary::-webkit-details-marker { display: none; }
+.sp-tech[open] > summary { margin-bottom: 8px; }
+.sp-tech-body { display: flex; flex-direction: column; gap: 6px; }
+.sp-tech-line { display: flex; gap: 10px; align-items: baseline; }
+.sp-tech-k { flex: none; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+.sp-tech-v { font-family: var(--mono); font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); line-height: 1.6; overflow-wrap: anywhere; }
 
 .sp-page .ss-card > .ss-row:has(+ .pv-split) { padding-top: 0; padding-bottom: 18px; min-height: 0; }
 /* 供应商卡片内部的顶线去掉（2026-12-02 业主第 7 条）。

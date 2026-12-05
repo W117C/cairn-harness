@@ -227,8 +227,16 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     const chip = block(refinement, ".sp-page .sp-chip");
     expect(chip).toContain("white-space: nowrap");
     expect(chip).toContain("display: inline-flex");
-    expect(refinement).toContain(".sp-page .sp-tech > summary");
-    expect(refinement).toContain(".sp-page .sp-tech-body");
+    // 2026-12-05（阶段 4-4）：按新契约更新锚——这两条规则已去掉 .sp-page 前缀。
+    // .sp-page 是设置模态的类，进化页改成侧栏目的地后够不着它，原生三角因此露出来。
+    // 断言强度不变（仍钉同一选择器存在），只是选择器本身变了。
+    expect(refinement).toContain(".sp-tech > summary");
+    expect(refinement).toContain(".sp-tech-body");
+    // 新增：折叠条统一形制必须在场（细 chevron + 摸掉 UA 三角），否则原生三角会回来。
+    expect(uiCss).toContain(".ui-fold-summary");
+    expect(block(uiCss, ".ui-fold-summary")).toContain("list-style: none");
+    expect(uiCss).toContain(".ui-fold-summary::-webkit-details-marker { display: none; }");
+    expect(uiCss).toContain("details[open] > .ui-fold-summary .ui-fold-chev { transform: rotate(90deg); }");
   });
 
   it(".ss-opt 选中 = 品牌描边 + 淡底（2026-11-05 业主裁：点击后不要蓝框）；danger 档 = 危险色描边（不铺大红底）", () => {
