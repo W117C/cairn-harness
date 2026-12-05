@@ -216,7 +216,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     identical: "Both sides are identical",
     openSingle: "View changes to {path}",
     openRound: "Review this turn in the sidebar",
-    statsUnknown: "line count unknown",
     editedSingle: "Edited {name}",
     editedMany: "Edited {count} files",
     previewHint: "Preview in sidebar",

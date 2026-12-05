@@ -137,10 +137,6 @@ export const paneStrings = {
     identical: "两侧内容相同",
     openSingle: "查看 {path} 的改动",
     openRound: "在侧边栏查看本轮改动",
-    /** 2026-12-04（3B-4）：changeDiff 通道失败时的行数占位。
-     *  原来印一个「—」，看起来像空占位；它其实是**读失败**，不能静默隐藏
-     *  （项目口径：不拿不知道冒充没有）。改成短词，原文仍在 title 里。 */
-    statsUnknown: "行数未知",
     editedSingle: "已编辑 {name}",
     editedMany: "已编辑 {count} 个文件",
     previewHint: "在侧边栏预览",
