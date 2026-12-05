@@ -206,16 +206,21 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
               <code className="tool-cmd-line">{r.command}</code>
             </div>
           )}
-          {/* 展开区（brief §二.4）：原始参数 JSON 默认折叠，点击才见；老事件（无 args）回落摘要。 */}
+          {/* 2026-12-05（阶段 3.5-5）：原始参数收进折叠的「查看原始数据」。
+              上面已经把命令单独排了一行，这里再摊开 {"command":"…"} 就是同一件事第二遍。
+              原注释写着「默认折叠，点击才见」，但实现是**无条件渲染** —— 注释声称的行为没兑现。
+              改用原生 details（不引入 React 状态）；复制按钮保留在折叠体内。
+              老事件（无 args）仍回落摘要，不折叠。 */}
           {r.args !== undefined ? (
-            <div className="kv">
+            <details className="kv tool-raw">
+              <summary className="tool-raw-summary">查看原始数据</summary>
               <div className="tool-payload-head">
                 <span className="k">原始参数（JSON）</span>
                 {props.onCopyText !== undefined && <button className="process-copy" aria-label={r.args.endsWith("…") ? "复制已显示参数" : "复制原始参数"} title="复制当前显示的参数" onClick={() => props.onCopyText?.(r.args!)}><Copy size={12} /> 复制</button>}
               </div>
               <pre>{r.args}</pre>
               {r.args.endsWith("…") && <span className="tool-output-note">参数过长，当前为截断视图；完整参数可在事件日志中查看。</span>}
-            </div>
+            </details>
           ) : (
             <div className="kv">
               {/* 2026-11-17（移植设计收敛 R2 A 档）：删「摘要」小标题——值本身即摘要。 */}

@@ -4819,3 +4819,25 @@ html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card] {
 .row.assistant .md-table-wrap {
   margin-right: calc(-1 * var(--cds-assistant-message-text-stop));
 }
+
+/* 2026-12-05（阶段 3.5-5）：工具展开区里的「查看原始数据」折叠条。
+   默认收起 —— 命令已在上面单独一行，原始 JSON 是同一件事的第二遍。 */
+.tool-raw > .tool-raw-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-400));
+  padding: 2px 0;
+}
+.tool-raw > .tool-raw-summary::-webkit-details-marker { display: none; }
+.tool-raw > .tool-raw-summary::before {
+  content: "▸";
+  font-size: 9px;
+  transition: transform var(--t-instant);
+}
+.tool-raw[open] > .tool-raw-summary::before { transform: rotate(90deg); }
+.tool-raw > .tool-raw-summary:hover { color: hsl(var(--text-000)); }
+.tool-raw[open] > .tool-payload-head { margin-top: var(--space-xs); }
