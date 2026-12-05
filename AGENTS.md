@@ -101,6 +101,7 @@ Run commands from the repository root. Start with checks covering the changed be
 - Report the checks actually run, real assertion/test counts, failures, skipped or
   unverified items, and whether the evidence covers the working tree or a commit. Split
   verified / unverified / at-risk; correct misjudgements in docs and comments too, not just in chat.
+- Report to the owner in Chinese.
 
 ## Conversation rail
 
