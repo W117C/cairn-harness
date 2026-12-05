@@ -328,29 +328,32 @@ html[data-theme="light"] select {
    （未定位到来源，先按业主口径钉住颜色与宽度；定位到之后应删掉这里的显式宽度）。 */
 html[data-theme="light"] .side-wrap { border-right: 1px solid var(--cairn-border-container); }
 
-/* 2026-12-04（bug 2）：这条全局 input 底色**不能**无差别盖在所有输入框上。
-   三类输入框的「外层容器」已经负责背景、描边与圆角（.composer-card / .ui-search /
-   .sp-nav-search），它们自己声明的 background: transparent 被本条压掉
-   （本条特异性 **(0,4,2)** > .row2 textarea 的 (0,1,1)），于是外层圆角容器里出现一块方形灰底，
-   与圆角对不上。按容器排除，而不是逐个输入框打补丁。
-   ⚠ 2026-12-05 订正：原注释写「0,2,1」是**错的** —— `:not()` 的参数计入特异性，
-   三个 :not 各贡献 1（两个属性 + 一个类），加上 [data-theme] 共 4，元素 html/input 共 2。 */
-html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not(.sp-nav-search-input),
-html[data-theme="light"] textarea:not([data-composer-input]) {
+/* 2026-12-04（bug 2）・2026-12-05（阶段 4-3 收口）：这条全局 input 底色是**默认值**，
+   不能盖在「外层容器已经负责背景/描边/圆角」的输入框上——否则圆角容器里出现一块方形灰底。
+   本条特异性 **(0,4,2)**（`:not()` 的参数计入：三个 :not 各贡献 1，加 [data-theme] 共 4；元素 html/input 共 2），
+   压得过组件自己的 `.xxx-input { background: transparent }` (0,1,0)。
+
+   阶段 2 的修法是「逐个容器排除」：两个 :not(...) + 一条 .ui-search 专项覆盖。
+   阶段 4 全站普查（scripts/scan-input-bg.mjs，62 个面 / 198 条读数）又抓到两处同类：
+   侧栏「搜索任务」.side-search-input、命令面板 .cp-input——排除名单会随新搜索框一直长。
+   现在反过来写：**一处列出「自己画字段外壳的容器」**，它们的后代输入框一律透明。
+   同一个事实（哪些容器拥有字段外壳）从三处机制收成一份名单。 */
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] textarea {
   background: hsl(var(--bg-200));
 }
-/* .ui-search 内的搜索框：外层 .ui-search 已有 --fill-field 底 + 描边 + 圆角。
-   注：`:not()` 不接受复杂选择器（`.ui-search > input`），所以这处用独立一条覆盖。
+/* 拥有字段外壳（底 + 描边 + 圆角）的容器：后代输入框必须透明，把底色交给容器。
+   用后代而不是 `>`：composer 的 textarea 嵌在 .composer-editor-slot 里，不是直接子元素。
 
    为什么必须 !important（2026-12-05 订正，原注释的归因是错的）：
-   本条 `html[data-theme="light"] .ui-search > input` = **(0,2,2)**；
-   上面那条全局 `html[data-theme="light"] input:not([type=checkbox]):not([type=radio]):not(.sp-nav-search-input)`
-   = **(0,4,2)** —— `:not()` 的参数计入特异性，三个 :not 各贡献 1。
-   **全局本来就更高，这是正常层叠，不是 Chrome 异常。**
-   原注释写「同特异性 0,2,1，Chrome 实测层叠仍取全局那条」是漏算 :not 参数导致的误判。
+   本条 `html[data-theme="light"] :is(…) input` = **(0,2,2)**，上面那条全局 = **(0,4,2)**
+   —— `:not()` 的参数计入特异性，全局本来就更高，**这是正常层叠，不是 Chrome 异常**。
    可逆实验（3.5-6）：去掉 !important 后等 400ms 仍是灰底 ⇒ !important 确实必要，保留。
    等效替代写法是把特异性提到 (0,4,2) 以上，但 !important 更短且意图明确。 */
-html[data-theme="light"] .ui-search > input { background: transparent !important; }
+html[data-theme="light"] :is(.ui-search, .sp-nav-search, .side-search, .cp-search, .composer-card) input,
+html[data-theme="light"] :is(.ui-search, .sp-nav-search, .side-search, .cp-search, .composer-card) textarea {
+  background: transparent !important;
+}
 
 /* ── 亮色 · 分段控件选中态（业主第 1 条：浅色要更明显）──────────────────
    深色用 --bg-300 实心底（比卡片更亮，浮起）；浅色 --bg-300 比白卡片**更暗**，
