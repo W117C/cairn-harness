@@ -353,7 +353,12 @@ export function ModelPicker(props: {
         {/* 芯片的值变了 ⇒ 名字这一格**重挂** ⇒ 播放「弹一下」的动效（对标 Claude 的
             cds-pill-pop：上冲 40% 时长到 1.32，再落回，overshoot 收尾）。
             key 变了 ⇒ React 重挂 ⇒ CSS 动画重播（不必手动重置动画状态）。 */}
-        <span className="mp-name" key={`mp-name-${String(props.value)}`} data-pop={everPicked.current ? "true" : "false"}>
+        <span
+          className="mp-name"
+          key={`mp-name-${String(props.value)}`}
+          data-pop={everPicked.current ? "true" : "false"}
+          {...(props.value === null ? { "data-unset": "true" } : {})}
+        >
           <span className="mp-model-name">{shortModelName(props.value, options)}</span>
           {/* 「· 思考 X」段只在模型真声明支持时出现——没能力的模型不带这个按键面（业主 22.01 裁）。 */}
           {props.onThinkingChange !== undefined && props.thinkingSupported === true

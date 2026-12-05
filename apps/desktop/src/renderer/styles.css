@@ -4841,3 +4841,11 @@ html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card] {
 .tool-raw[open] > .tool-raw-summary::before { transform: rotate(90deg); }
 .tool-raw > .tool-raw-summary:hover { color: hsl(var(--text-000)); }
 .tool-raw[open] > .tool-payload-head { margin-top: var(--space-xs); }
+
+/* 2026-12-05（阶段 3.6-1）：未选模型 = 浅灰占位态。
+   字重与颜色都弱于已选中的模型名 —— 它是「还没填」而不是一个正常取值。
+   已选态样式完全不动。 */
+.mp-trigger .mp-name[data-unset="true"] .mp-model-name {
+  color: hsl(var(--text-400));
+  font-weight: var(--fw-regular);
+}

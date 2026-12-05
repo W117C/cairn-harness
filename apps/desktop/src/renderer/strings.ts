@@ -570,8 +570,10 @@ export const STR = {
   composer: { ...composerStrings, send: "发送" },
   modelPicker: {
     triggerAria: "模型选择",
-    demo: "演示",
-    demoDesc: "模型：演示（预录剧本 · 不产生真实调用 · 结果与你的任务无关）",
+    /** 2026-12-05（阶段 3.6-1，业主选方案 A）：原「演示」普通用户看不懂。
+     *  它是模型选择器 value===null 的缺省态，事实是「没选模型」。直说事实。 */
+    demo: "未选模型",
+    demoDesc: "未选择模型时不会产生真实回复，回复为预录示例。点这里选择模型。",
     // demoTitle / demoSub / demoPlayback 随「演示」不再作为可选项从模型菜单里消失（2026-11-01 业主裁「不要演示」）而下线。
     fallbackDesc: "模型：{value}（不在当前目录，实际回落设置里的缺省）",
     descName: "模型：{name}",

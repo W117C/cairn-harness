@@ -583,8 +583,8 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   modelPicker: {
     triggerAria: "Choose model",
-    demo: "Demo",
-    demoDesc: "Model: Demo (prerecorded · no real provider call · results are unrelated to your task)",
+    demo: "No model",
+    demoDesc: "No model selected: replies are prerecorded samples, not real responses. Click to pick a model.",
     fallbackDesc: "Model: {value} (not in the current catalog; the configured default is used)",
     descName: "Model: {name}",
     descProvider: " · {provider}",
