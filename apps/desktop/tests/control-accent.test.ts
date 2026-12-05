@@ -54,7 +54,11 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     //   · 亮色：cairn-theme.css 的亮色块把它落回官方控件蓝（= 改动前行为，不动亮色）。
     //   焦点环**不能去掉**：三层结构（隔离层 + 实环 + 外发光）整体保留。
     expect(rule).toContain("hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))");
-    expect(rule).toContain("hsl(var(--cairn-focus-ring) / var(--cairn-focus-glow-alpha))");
+    // 2026-12-05 契约变更（阶段 2 bug 4，业主选方案 A）：外发光与 inset 隔离层整体去掉，
+    // 焦点环只由 1px outline 承载（DESIGN.md §4.4）。这里把「有外发光」换成「无外发光 + 精确 1px」，
+    // 断言更严不是更宽：由 1 条变 2 条，且 outline 那条是逐字精确匹配。
+    expect(rule).toContain("outline: 1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important");
+    expect(rule).not.toContain("--cairn-focus-glow-alpha");
     // 焦点环不许用品牌陶土（强调色）：那是 logo / 发送按钮 / 开启自动模式图标三处的专用色。
     expect(rule).not.toContain("accent-brand");
   });
@@ -114,7 +118,9 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
   });
 
   it("原生勾选框不吃控件蓝（2026-11-05）：点选后是品牌色方块，不是浏览器默认蓝", () => {
-    expect(CSS).toContain('input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--accent-brand)); }');
+    // 2026-12-05 契约变更（业主 2026-12-04 选中态规则）：列表/单选/多选的「选中」= 深色实心
+    // --text-000；橙色只留给布尔开关。仍是逐字精确匹配，只换取值来源。
+    expect(CSS).toContain('input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--text-000)); }');
     const network = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/network-settings.css", import.meta.url)), "utf8");
     expect(network).toContain("accent-color: hsl(var(--accent-brand))");
     expect(network).not.toContain("accent-color: hsl(var(--accent-control))");

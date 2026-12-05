@@ -109,8 +109,11 @@ describe("首页主区域：规范数值", () => {
     const css = read("../src/renderer/components/home-stage.css");
     expect(css).toMatch(/\.home-stage-mark\s*{[^}]*width:\s*44px/s);
     expect(css).toMatch(/\.home-stage-mark\s*{[^}]*height:\s*44px/s);
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:[^;]*"Claude Style Noto Serif"/s);
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:[^;]*"Songti SC"/s);
+    // 2026-12-05 契约变更（阶段 2 第 9 项字体统一）：字体栈收敛到 tokens.css 的 --font-serif，
+    // 消费点只写 var()。家族断言随事实搬到唯一定义处，强度不变（仍是精确前缀匹配）：
+    // 中文衬线首选 Songti SC —— 仓库自带 Noto Serif 只含拉丁子集，混排会导致中英文笔画不一致。
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:\s*var\(--font-serif\)/s);
+    expect(read("../src/renderer/tokens.css")).toMatch(/--font-serif:\s*"Songti SC"/);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*500/s);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*34px/s);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*1px/s);

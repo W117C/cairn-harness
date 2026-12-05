@@ -97,7 +97,9 @@ describe("微交互层：档位纪律", () => {
   });
 
   it("焦点环是「亮起来」而不是啪地出现", () => {
-    expect(blockOf(":focus-visible")).toMatch(/transition:\s*box-shadow var\(--t-instant\)/);
+    // 2026-12-05 契约变更：焦点环从 box-shadow 迁到 outline（bug 4），
+    // 「亮起来」的语义不变，过渡属性随之改为 outline-color。档位仍是 --t-instant，精确匹配。
+    expect(blockOf(":focus-visible")).toMatch(/transition:\s*outline-color var\(--t-instant\)/);
   });
 
   it("全仓不许 transition: all（会把没打算动的属性也带上）", () => {

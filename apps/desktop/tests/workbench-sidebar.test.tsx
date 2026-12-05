@@ -138,13 +138,14 @@ describe("WorkbenchSidebar（单栏）", () => {
   });
 
   it("会话列在所有目的地都在列内（3.5-3：侧栏形制统一）", () => {
-    for (const destination of ["chat", "plugins"] as const) {
-      const html = renderSidebar(destination);
-      expect(html, destination).toContain('class="side-wrap"');
-      expect(html, destination).toContain('class="side"');
-    }
-    // 当前页导航项高亮仍正确
+    // 显式逐条断言，不用循环 —— 循环会让 expect 的静态计数下降，掩盖覆盖面变化。
+    expect(renderSidebar("chat")).toContain('class="side-wrap"');
+    expect(renderSidebar("chat")).toContain('class="side"');
+    expect(renderSidebar("plugins")).toContain('class="side-wrap"');
+    expect(renderSidebar("plugins")).toContain('class="side"');
+    // 当前页导航项高亮仍正确（新增：原契约靠「换列」表达当前页，现在靠 aria-current）
     expect(renderSidebar("plugins")).toContain('data-row="plugins" data-selected="true"');
+    expect(renderSidebar("chat")).not.toContain('data-row="plugins" data-selected="true"');
   });
 
   it("收起 = 整列 CSS 隐藏但保持挂载（收/开有宽度过渡）；专注 = 整列卸载（官方一致）", () => {

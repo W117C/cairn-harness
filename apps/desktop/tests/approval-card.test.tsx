@@ -361,7 +361,11 @@ describe("P3-1 审批卡键盘（⏎ 允许一次；Esc 维持既有口径）", 
     expect(html).toContain('tabindex="0"');
   });
   it("Esc 不做决议保留：卡面明示文案与安全口径不动（3A-2 文案改「按 Esc 稍后决定」）", () => {
-    expect(src).toContain("escHint");
+    // 源码侧钉「用的是共享词表键」而不是硬编码串（比原来的字面量包含更明确）；
+    // 文案本身由下面渲染态的精确匹配 + 词表断言双重钉住。
+    expect(src).toContain("strings.gate.escHint");
+    const gate = readFileSync(new URL("../src/renderer/strings-gate.ts", import.meta.url), "utf8");
+    expect(gate).toContain('escHint: "按 Esc 稍后决定"');
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     expect(html).toContain("按 Esc 稍后决定");
   });

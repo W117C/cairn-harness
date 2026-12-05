@@ -31,22 +31,27 @@ describe("焦点环（2026-12-01 改：中性色，不用强调色）", () => {
     expect(THEME).toContain("--cairn-focus-ring-alpha:");
     expect(THEME).toContain("--cairn-focus-glow-alpha:");
     const rule = focusRule();
-    // ① 隔离层：inset 1px，用页面底色
-    expect(rule).toMatch(/inset\s+0\s+0\s+0\s+1px\s+hsl\(var\(--bg-100\)\)/);
+    // ① 2026-12-05 契约变更（bug 4 方案 A）：inset 隔离层已去掉 ——
+    //    隔离改由 outline-offset 的 2px 间隙承担，不再需要阴影层。
+    expect(rule).not.toMatch(/inset\s+0\s+0\s+0\s+1px/);
+    expect(rule).toMatch(/outline-offset:\s*2px\s+!important/);
     // ② 实环：1px。2026-12-01 起读 --cairn-focus-ring（角色 token）——
     //    暗色落成中性色（主文字色的低透明度描边），亮色落回官方控件蓝。
     //    业主裁「焦点环用中性色，不用强调色，也不能去掉」⇒ 三层结构完整保留。
     // 2026-12-03：实环改由 outline 承载（组件自带的 box-shadow:none 会把它抹掉）。
-    expect(rule).toMatch(/outline:\s*2px solid\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-ring-alpha\)\)/);
-    // ③ 外发光：6px 扩散，同色不同透明度
-    expect(rule).toMatch(/0\s+0\s+6px\s+1px\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-glow-alpha\)\)/);
+    expect(rule).toMatch(/outline:\s*1px solid\s+hsl\(var\(--cairn-focus-ring\)\s*\/\s*var\(--cairn-focus-ring-alpha\)\)/);
+    // ③ 2026-12-05 契约变更：外发光去掉（业主要求「无发光」）。
+    expect(rule).not.toMatch(/0\s+0\s+6px\s+1px/);
     // 焦点环不许用品牌陶土（强调色）：那是 logo / 发送按钮 / 开启自动模式图标三处的专用色。
     expect(rule).not.toContain("accent-brand");
   });
 
-  it("三层顺序不能颠倒（inset 必须在前——它是最内层）", () => {
+  it("焦点环只由 outline 承载：规则体内不得再声明 box-shadow（2026-12-05 契约变更）", () => {
+    // 原判据钉「三层顺序 inset 在前」。三层结构已按 bug 4 方案 A 收敛为单层 outline，
+    // 顺序判据失去对象。换成等价强度的新不变量：本规则**完全不声明 box-shadow**
+    // （既不画发光也不画隔离层，且不得清掉组件自己的 box-shadow）。
     const rule = focusRule();
-    expect(rule.indexOf("inset")).toBeLessThan(rule.indexOf("0 0 6px 1px"));
+    expect(rule).not.toMatch(/box-shadow\s*:/);
   });
 
   it("零字面色值：三层全部走 token（换主题自动跟随）", () => {
@@ -57,7 +62,7 @@ describe("焦点环（2026-12-01 改：中性色，不用强调色）", () => {
   });
 
   it("焦点环写在 outline 上且带 !important（组件的 outline:0 不得抹掉它）", () => {
-    expect(focusRule()).toMatch(/outline:\s*2px solid\s+hsl\(var\(--cairn-focus-ring\)[^}]*!important/);
+    expect(focusRule()).toMatch(/outline:\s*1px solid\s+hsl\(var\(--cairn-focus-ring\)[^}]*!important/);
   });
 
   it("插件页不再叠第二层 outline：键盘焦点只有全局三层环", () => {
