@@ -20,6 +20,13 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* 返回链接（2026-12-05 阶段 4-7）：左对齐，不居中。
+   根因：.integrations 是 display:grid，Button 作为网格项默认 stretch ⇒ 盒子被拉到整行宽
+   （实测 720px = 容器宽），而 .ui-btn 自带 justify-content:center ⇒ 「← 服务器清单」落在行中间。
+   修法：justify-self:start + width:fit-content 让盒子只包内容并靠左；
+   不改 .ui-btn 的居中（那是按钮通用形制，其他按钮靠它）。
+   标题 .integrations-title 已经是 width:fit-content，这里与它同一口径。 */
+.integrations-back { justify-self: start; width: fit-content; }
 .integrations-title {
   width: fit-content;
   max-width: 100%;

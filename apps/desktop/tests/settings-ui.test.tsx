@@ -250,6 +250,18 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     expect(uiCss).toContain("details[open] > .ui-fold-summary .ui-fold-chev { transform: rotate(90deg); }");
   });
 
+  it("集成页返回链接左对齐（2026-12-05 阶段 4-7）：不靠 .ui-btn 的居中把它摆到行中间", () => {
+    // 根因：.integrations 是 grid，Button 默认 stretch ⇒ 盒子整行宽（实测 720px），
+    // .ui-btn 的 justify-content:center 于是把「← 服务器清单」顶到行中间。
+    // 修后实测：盒宽 111px、left 384 = 容器 left 384、justify-self:start。
+    const integrations = readFileSync(new URL("../src/renderer/components/settings/integrations.css", import.meta.url), "utf8");
+    const back = block(integrations, ".integrations-back");
+    expect(back).toContain("justify-self: start");
+    expect(back).toContain("width: fit-content");
+    // 不得反过来改按钮通用形制（那会连带所有按钮）。
+    expect(block(uiCss, ".ui-btn")).toContain("justify-content: center");
+  });
+
   it(".ss-opt 选中 = 品牌描边 + 淡底（2026-11-05 业主裁：点击后不要蓝框）；danger 档 = 危险色描边（不铺大红底）", () => {
     // 2026-12-03 业主第 5 条：权限四档统一成「中性实心底 + 主文字色」，不再用品牌描边区分。
     const on = styles.match(/\.ss-opt\.on \{[^}]*\}/) ?? [""];
