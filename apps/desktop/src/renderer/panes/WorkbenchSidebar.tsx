@@ -11,7 +11,6 @@ import type { AppDestination } from "../app-controls";
 import type { AccountMenuProps } from "../components/AccountMenu";
 import { AccountMenu } from "../components/AccountMenu";
 import { AppRail } from "../components/AppRail";
-import { PageContextSidebar } from "../components/PageContextSidebar";
 import { Sidebar } from "../components/Sidebar";
 import type { PageFilterItem } from "../navigation";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN } from "../state/chrome";
@@ -71,25 +70,21 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           activeDestination={props.destination}
           onOpenDestination={props.onOpenDestination}
         />
-        {/* 2026-12-04（阶段 3C-2）：插件页不投侧栏筛选项后，中段回落**全局任务列表**，
-            侧栏形制与其他页一致。只针对 plugins —— automation / memory 的中段现状未动
-            （业主「只改我列出的问题」）。 */}
-        {isChat || props.destination === "plugins" ? (
-          <Sidebar
-            {...props.chatSidebar}
-            searchExpanded={searchExpanded}
-            onSearchExpandedChange={setSearchExpanded}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-          />
-        ) : props.pageItems.length > 0 ? (
-          <PageContextSidebar
-            destination={props.destination}
-            items={props.pageItems}
-            activeFilter={props.activeFilter}
-            onFilter={props.onFilter}
-          />
-        ) : null}
+        {/* 2026-12-05（阶段 3.5-3）：侧栏中段**恒为全局任务列表**，不再按目的地替换。
+            审计（scripts/probe-sidebar-consistency.mjs）：7 个能力页里 6 个中段是空的
+            （skills/memory/worktrees/automation/evolve/usage），只有 plugins 在 3C-2 修过。
+            而此刻 PAGE_CONTEXT_ITEMS 对全部七个目的地都产出 []：
+            plugins/automation/memory 在 WorkbenchView 显式排除，
+            skills/worktrees/evolve/usage 在常量里本就是 []。
+            ⇒ PageContextSidebar 分支已无输入，是死分支。改成一条统一规则，
+            去掉 3C-2 那个 plugins 特例。当前页高亮由 AppRail 的 aria-current 承担（已正确）。 */}
+        <Sidebar
+          {...props.chatSidebar}
+          searchExpanded={searchExpanded}
+          onSearchExpandedChange={setSearchExpanded}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+        />
         {/* 账户入口钉在单栏底部（官方一致；2026-11-03 业主「设置和偏好挪到左边底下」的语义位）。
             每个目的地 / 收起态都是这一道门——列隐藏时入口随列一起退场（SessionHeader ⌘B 展开）。 */}
         <AccountMenu {...(props.account ?? { onOpenSettings: props.onSettings })} />
