@@ -19,13 +19,16 @@ const basenameOf = (path: string): string => path.split("/").pop() ?? path;
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|css|scss|html?|json|ya?ml|toml|py|rb|rs|go|java|kt|swift|c|cc|cpp|h|hpp|sh|zsh|fish|sql|md|mdx)$/i;
 const isCodePath = (path: string): boolean => CODE_EXT.test(path);
 
-function Stat(props: { stat: ChangeStat | undefined }): JSX.Element {
+function Stat(props: { stat: ChangeStat | undefined }): JSX.Element | null {
   const strings = useStrings();
   const s = props.stat;
   if (s === undefined || s.kind === "loading") return <span className="cf-muted" aria-label={strings.changeSummary.loading}>…</span>;
   if (s.kind === "binary") return <span className="cf-muted">{strings.changeSummary.binary}</span>;
   if (s.kind === "oversized") return <span className="cf-muted">{strings.changeSummary.oversized}</span>;
-  if (s.kind === "error") return <span className="cf-muted" title={s.message}>{strings.changeSummary.statsUnknown}</span>;
+  /* 2026-12-05（阶段 3.5-2）：读不到行数就**整行不显示**（业主定）。
+     不再印「—」也不印「行数未知」—— 没有数据时一个占位词仍是噪声。
+     原始错误不丢：由调用方挂在容器 title 上（见 statTitle），悬停可见。 */
+  if (s.kind === "error") return null;
   return (
     <>
       <span className="cf-add">+{String(s.add)}</span>
@@ -132,8 +135,12 @@ export function ChangeSummaryCard(props: {
         ? <><span className="cf-add">+{String(sum.add)}</span><span className="cf-del">−{String(sum.del)}</span></>
         : sum.binary ? <span className="cf-muted">{strings.changeSummary.binary}</span>
           : sum.oversized ? <span className="cf-muted">{strings.changeSummary.oversized}</span>
-            : sum.error ? <span className="cf-muted">—</span>
+            : sum.error ? null
               : <><span className="cf-add">+0</span><span className="cf-del">−0</span></>;
+  /* 读失败时把原文挂到容器 title：可见行不显示，但信息没有静默丢弃。 */
+  const statTitle = single !== null
+    ? (stats[single.path]?.kind === "error" ? (stats[single.path] as { message: string }).message : null)
+    : null;
   return (
     <>
       <div
@@ -176,7 +183,9 @@ export function ChangeSummaryCard(props: {
           <span className="cf-heading">
             <span className="cf-t">{single !== null ? strings.changeSummary.editedSingle.replace("{name}", basenameOf(single.path)) : strings.changeSummary.editedMany.replace("{count}", String(d.files.length))}</span>
             <span className="cf-subtitle">
-              <span className="cf-stats num">{statNode}</span>
+              {statNode !== null && (
+                <span className="cf-stats num" {...(statTitle === null ? {} : { title: statTitle })}>{statNode}</span>
+              )}
               <span className="cf-preview-hint">{strings.changeSummary.previewHint}</span>
             </span>
           </span>
