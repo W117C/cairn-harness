@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Brain, Search } from "lucide-react";
 import type { MemorySnapshot } from "../../../../../src/main/ipc-protocol";
-import { renderInline } from "../markdown";
+import { Markdown, renderInline } from "../markdown";
 import { bodyLines, fullTime, indexLines, memoryExportMarkdown, memoryRows, memorySemanticGroup, relativeTime } from "../memory-view";
 import { PAGE_CONTEXT_ITEMS } from "../navigation";
 import { useNow } from "../useNow";
@@ -190,20 +190,23 @@ export function MemoryPane(props: {
                             <span key={String(i)} className="memory-card-line">{renderInline(line, false, "text")}</span>
                           ))}
                       </span>
-                      <span className="memory-card-foot" title={fullTime(r.topic.modified)}>
-                        {relativeTime(r.topic.modified, now)} · {String(r.topic.bytes)} B
+                      {/* 字节数同样收进悬停（与详情抽屉同一口径）：卡脚只留「什么时候改的」。 */}
+                      <span className="memory-card-foot" title={`${fullTime(r.topic.modified)} · ${String(r.topic.bytes)} B`}>
+                        {relativeTime(r.topic.modified, now)}
                       </span>
                     </button>
                   </Fragment>
                 ))}
               </div>
             )}
+            {/* 2026-12-05（阶段 4-6）：字节数从元信息行收进悬停提示（subTitle）。
+                「349 B」不是读者要做的判断——他不靠文件大小决定读不读这条记忆。 */}
             {selected !== null && (
               <Drawer
                 key={sel}
                 title={selected.topic}
-                sub={`${selLayer === "project" ? "项目层" : "全局层"} · ${String(selected.bytes)} B · ${relativeTime(selected.modified, now)}`}
-                subTitle={fullTime(selected.modified)}
+                sub={`${selLayer === "project" ? "项目层" : "全局层"} · ${relativeTime(selected.modified, now)}`}
+                subTitle={`${fullTime(selected.modified)} · ${String(selected.bytes)} B`}
                 onClose={() => setSel(null)}
               >
                 {/* D（2026-10-16 记忆页重做）：顺序 = 标题+元信息 → 主题正文 → 索引 → 待批外部引用 → 删除（底置）。
@@ -211,10 +214,12 @@ export function MemoryPane(props: {
                 <section className="ap-sec">
                   <h3>主题正文</h3>
                   {selectedBody.length === 0 && <div className="ap-empty">此主题暂无正文</div>}
+                  {/* 2026-12-05（阶段 4-6）：正文按 markdown 渲染。
+                      原先逐行 renderInline 只处理行内强调，代码围栅 ``` 以原文上屏（实测），
+                      列表也不成列表。改用与对话流同一个 Markdown 组件，不另写一套解析。
+                      selectedBody 仍只 split 一次，供空态判断（判卷钉的那个不变量）。 */}
                   <div className="ap-drawer-body">
-                    {selectedBody.map((line, i) => (
-                      <div key={String(i)} className="ap-body-line">{renderInline(line)}</div>
-                    ))}
+                    <Markdown text={selected.body} />
                   </div>
                 </section>
                 <section className="ap-sec">

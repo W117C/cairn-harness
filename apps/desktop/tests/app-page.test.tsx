@@ -134,8 +134,12 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
     // 2026-10-18：now 改由 useNow() 提供（页面停留时相对时间会自己走），参数序不变。
     expect(src).toContain("relativeTime(r.topic.modified, now)");
     expect(src).toContain("const now = useNow();");
-    expect(src).toContain("title={fullTime(r.topic.modified)}");
-    expect(src).toContain("subTitle={fullTime(selected.modified)}");
+    // 2026-12-05（阶段 4-6）：按新契约更新两条悬停锚——字节数从可见文本收进悬停提示，
+    // 所以 title / subTitle 现在都是「完整时间 · N B」。断言强度不变（仍是精确字串匹配）。
+    expect(src).toContain("title={`${fullTime(r.topic.modified)} · ${String(r.topic.bytes)} B`}");
+    expect(src).toContain("subTitle={`${fullTime(selected.modified)} · ${String(selected.bytes)} B`}");
+    // 新增：抽屉元信息行只留层别 + 相对时间，不再印字节数。
+    expect(src).toContain('sub={`${selLayer === "project" ? "项目层" : "全局层"} · ${relativeTime(selected.modified, now)}`}');
   });
 
   it("H：卡片行顺序 = 名称 / 正文 hero / 卡脚元信息（2026-11-05 内容前置卡重做；层别随卡徽标）", () => {
@@ -176,7 +180,10 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
     expect(sec).not.toContain("快照不含正文");
     expect(src).toContain("const selectedBody = selected === null ? [] : bodyLines(selected.body);"); // 正文切行走同一纯函数
     expect(sec).toContain("selectedBody");
-    expect(sec).toContain("renderInline(line)");
+    // 2026-12-05（阶段 4-6）：按新契约更新锚——正文改走 Markdown 组件（代码围栅/列表真渲染），
+    // 不再逐行 renderInline。断言仍是精确字串匹配，未改宽松；另补一条钉住旧逐行体已下架。
+    expect(sec).toContain("<Markdown text={selected.body} />");
+    expect(sec).not.toContain("renderInline(line)");
     expect(sec).toContain('className="ap-drawer-body"');
     expect(sec).toContain("此主题暂无正文");               // 空正文回落不摆空壳
     // 空态文案只在空数组分支（有正文时不渲染回落句）

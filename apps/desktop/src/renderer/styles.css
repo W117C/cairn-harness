@@ -3661,6 +3661,10 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .ap-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--cairn-focus-ring)); }
 .ap-drawer-head .nm { font-weight: var(--fw-bold); font-size: var(--fs-body-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+/* 关闭钮（2026-12-05 阶段 4-6）：× 图标而不是「关闭」两个字。
+   只给尺寸/内距（布局类）：颜色、描边、焦点仍由 ui-btn[data-tone=ghost] 决定。
+   28×28 达到本项目「可见按钮 ≥24×24」的命中区底线。 */
+.ap-drawer-close { flex: none; width: 28px; height: 28px; padding: 0; justify-content: center; }
 .ap-drawer-sub { padding: var(--space-xs) var(--space-md); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
 .ap-drawer-body { padding: var(--space-sm) var(--space-md) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
 /* 抽屉内的小节头比页面小节更紧：否则三个小节各吃 32px，抽屉首屏只剩标题。 */

@@ -1,5 +1,5 @@
 // 应用页各面板共享的轻量壳件（卡片、详情抽屉、操作回执条）。
-import { Check, CircleDashed } from "lucide-react";
+import { Check, CircleDashed, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { isCompositionEnter } from "../ime";
 import { STR } from "../strings";
@@ -54,7 +54,12 @@ export function Drawer(props: { title: string; sub?: string; subTitle?: string; 
     }}>
       <div className="ap-drawer-head">
         <span className="nm" title={props.title}>{props.title}</span>
-        <Button buttonRef={closeRef} tone="ghost" ariaLabel={STR.design.drawerClose} onClick={close}>关闭</Button>
+        {/* 2026-12-05（阶段 4-6）：关闭改 × 图标。标题已经说了这是详情，
+            「关闭」两个字是重复标签；aria-label / title 仍给完整的「关闭详情」。
+            尺寸由 .ap-drawer-close 负责（方形图标钮），颜色/焦点仍走 ui-btn。 */}
+        <Button buttonRef={closeRef} tone="ghost" className="ap-drawer-close" ariaLabel={STR.design.drawerClose} title={STR.design.drawerClose} onClick={close}>
+          <X size={14} aria-hidden="true" />
+        </Button>
       </div>
       <div className="ap-drawer-scroll" role="region" aria-label="详情内容" tabIndex={0}>
         {props.sub !== undefined && <div className="ap-drawer-sub" title={props.subTitle}>{props.sub}</div>}
