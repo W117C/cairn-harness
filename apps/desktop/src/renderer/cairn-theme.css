@@ -685,9 +685,15 @@ body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeti
 .ss-field:focus-within {
   border-color: hsl(var(--text-000) / 55%);
 }
-/* composer 外层边框：本轮**未改成**。
-   已试过 0,2,0 / 0,4,0 / 0,5,0 特异性、!important、以及重定义 --hairline-strong 变量源头，
-   五种写法下 matches() 均为 true、规则在 CSSOM 末尾，computed 却始终取
-   oklab(... / 0.2)。与阶段 2 bug 2 的 `.ui-search > input` 属同一类未查明的层叠异常。
-   保留 vendor 既有的 focus-within 边框（18% 主文字色），不写无效规则冒充已修。
-   3A-3 的主诉求「输入框内部不再画方角焦点框」已达成（内部 outline 实测 none）。 */
+/* 2026-12-05（阶段 3.6-2）：composer 聚焦边框改 55%，与其余输入容器同档。
+   写法要点（3.5-6 实测确认）：
+   ① 特异性要压过两条既有规则 —— vendor composer-card.css:88 的
+      body[data-dsh-claude-style]:not([data-ds-dark-theme]) [data-composer-card]:focus-within (0,4,0)
+      与 styles.css 的 .app .main .composer-card (0,3,0)。
+   ② 之前判「改不动」是**测量错误**：.composer-card 有 transition: border-color .12s，
+      focus() 后立刻读 computed 拿到的是过渡起始值。等落定再读就是目标值。
+   只写亮色分支 —— 本轮不做暗色主题。 */
+body[data-dsh-claude-style]:not([data-ds-dark-theme]) [data-composer-card]:focus-within,
+.app .main .composer-card:focus-within {
+  border-color: hsl(var(--text-000) / 55%) !important;
+}
