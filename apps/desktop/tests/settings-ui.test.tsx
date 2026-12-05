@@ -21,6 +21,9 @@ const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.ur
 const refinementPath = new URL("../src/renderer/components/settings-refinement.css", import.meta.url);
 const refinement = existsSync(refinementPath) ? readFileSync(refinementPath, "utf8") : "";
 const uiCss = readFileSync(new URL("../src/renderer/components/ui/ui.css", import.meta.url), "utf8");
+// 进化页自有样式（2026-12-05 阶段 4-5 从 settings-refinement.css 搬出）。
+// 直读硬失败，不像 refinement 那样缺文件就置空——置空会在搬家后变成静默假通过。
+const evolveCss = readFileSync(new URL("../src/renderer/components/settings/evolve.css", import.meta.url), "utf8");
 function block(css: string, sel: string): string {
   const i = css.indexOf(`\n${sel} {`);
   if (i < 0) throw new Error(`CSS 块不存在：${sel}`);
@@ -223,15 +226,23 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
   });
 
   it("计数小片：一格一个数，CJK 词不许折行（进化页真机）", () => {
-    expect(block(refinement, ".sp-page .sp-chips")).toContain("flex-wrap: wrap");
-    const chip = block(refinement, ".sp-page .sp-chip");
+    // 2026-12-05（阶段 4-5）：按新契约更新锚——计数小片与技术详情规则已从
+    // settings-refinement.css 搬到 settings/evolve.css，并去掉 .sp-page 前缀。
+    // 根因：settings-refinement.css 由 lazy 的 SettingsPanel import，进化页作为侧栏目的地
+    // 在 fresh 启动时拿不到这份 CSS。断言强度不变（仍钉同几条声明），只是取料文件与选择器变了。
+    expect(block(evolveCss, ".sp-chips")).toContain("flex-wrap: wrap");
+    const chip = block(evolveCss, ".sp-chip");
     expect(chip).toContain("white-space: nowrap");
     expect(chip).toContain("display: inline-flex");
-    // 2026-12-05（阶段 4-4）：按新契约更新锚——这两条规则已去掉 .sp-page 前缀。
-    // .sp-page 是设置模态的类，进化页改成侧栏目的地后够不着它，原生三角因此露出来。
-    // 断言强度不变（仍钉同一选择器存在），只是选择器本身变了。
-    expect(refinement).toContain(".sp-tech > summary");
-    expect(refinement).toContain(".sp-tech-body");
+    // 新增：片与片、标签与值之间必须有间距（粘连回归的直接判据）。
+    expect(block(evolveCss, ".sp-chips")).toContain("gap: 6px");
+    expect(chip).toContain("gap: 6px");
+    expect(evolveCss).toContain(".sp-tech > summary");
+    expect(evolveCss).toContain(".sp-tech-body");
+    // 新增：接线锚——样式必须由 EvolvePanel 自己 import，否则搬了也白搬。
+    // 验证方式：删掉 EvolvePanel 里那行 import "./evolve.css"，本条必须变红。
+    const evolvePanelSrc = readFileSync(new URL("../src/renderer/components/settings/EvolvePanel.tsx", import.meta.url), "utf8");
+    expect(evolvePanelSrc).toContain('import "./evolve.css";');
     // 新增：折叠条统一形制必须在场（细 chevron + 摸掉 UA 三角），否则原生三角会回来。
     expect(uiCss).toContain(".ui-fold-summary");
     expect(block(uiCss, ".ui-fold-summary")).toContain("list-style: none");

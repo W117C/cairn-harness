@@ -9,6 +9,9 @@
 
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
+// 自己的样式自己带（同 UsageSection 带 usage-dashboard.css）：进化页是侧栏目的地，
+// 不能指望惰加载的设置面把 settings-refinement.css 注入文档。详见 evolve.css 文件头。
+import "./evolve.css";
 import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
