@@ -169,7 +169,8 @@ describe("失败摘要可读（2026-10-21 设计重做；2026-11-01 收起卡改
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*flex:\s*1 1 100%/s);
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*white-space:\s*normal/s);
     // 2026-11-01：收起卡那一行换成人话摘要（机器面原文是写给模型读的解释面，用户读不懂）。
-    expect(stream).toContain("toolFailureSummary(failure, STR.toolGroup)");
+    // 2026-12-05：3A-1 起失败摘要传中文动作词（toolLabel），不再印内部工具名。
+    expect(stream).toContain("toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool)");
     expect(stream).not.toContain("truncateSummary(failure.output, 240)");
     expect(stream).not.toContain("truncateSummary(failure.output, 80)");
     // 原文不丢：悬停提示（title）里给截断版；展开体里另有全文。

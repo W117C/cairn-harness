@@ -127,8 +127,14 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
     expect(src).toMatch(/aria-label=\{STR\.composer\.stopAria\}[\s\S]{0,240}Square/);
   });
 
-  it("聚焦：输入卡描边强调 40%（brief「聚焦描边强调 40%」）", () => {
-    expect(css).toMatch(/\.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--cairn-focus-ring\)\s*\/\s*40%\)/s);
+  it("聚焦：输入卡描边加深到 55%（3.6-2 改档，与其余输入容器同口径）", () => {
+    // 原契约是 40%（brief），3A-3 去掉 2px 光晕、3.6-2 统一改 55% 中性色。
+    // 55% 叠在页面底上实测对比度 4.02（≥3:1），40% 只有 2.9 不达标。
+    // 规则现落在 cairn-theme.css（最后加载才压得过 vendor 的 0,4,0）。
+    const theme = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
+    expect(theme).toMatch(/\.app \.main \.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--text-000\)\s*\/\s*55%\)/s);
+    // 光晕已去除：composer 的 focus-within 不再画 2px 环
+    expect(css).not.toMatch(/\.composer-card:focus-within\s*{[^}]*0 0 0 2px/s);
   });
 });
 

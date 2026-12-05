@@ -24,10 +24,10 @@ describe("消息过程摘要的真实状态", () => {
     ]} view="normal" />);
     expect(html).toContain("执行中 · 运行 pnpm test");
     // 2026-11-02：失败数与总数合成一句（见 tool-group-label）。
-    expect(html).toContain("1 次工具失败（共 2 次）");
+    expect(html).toContain("2 次工具调用 · 1 次失败");
     // 2026-11-01 真机缺陷 1：收起卡不再摆机器面原文（原样是写给模型读的解释面），
     // 只给一行人话；原文仍可达——悬停提示（title）里给截断版。
-    expect(html).toContain("read_file 调用失败");
+    expect(html).toContain("读取未能完成");
     expect(html).toContain("原始报错：Permission denied: src/example.ts");
     // 2026-11-17：折叠体改 Grid 0fr→1fr 折叠过渡（与思考体同一套手感），hidden 属性换成
     // aria-hidden + CSS visibility 延迟（收起动画结束后正文按钮不再被 Tab 到）。
@@ -47,7 +47,7 @@ describe("消息过程摘要的真实状态", () => {
 
   it("失败工具默认收起，只显示一行人话原因，原始输出留到展开态", () => {
     const html = renderToStaticMarkup(<Stream rows={[tool({ ok: false, output: "Permission denied: src/example.ts" })]} view="normal" streaming={false} />);
-    expect(html).toContain('class="tool-row-notice">read_file 调用失败');
+    expect(html).toContain('class="tool-row-notice">读取未能完成');
     expect(html).not.toContain('class="tool-row-notice">Permission denied: src/example.ts');
   });
 
@@ -162,13 +162,13 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
 
   it("gate 判定说了算：超时 / 无人值守 / 门拦 / 人拒，各一句人话", () => {
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "timeout" }, copy))
-      .toBe("web_fetch 未执行 · 审批等待超时（无人应答即按拒绝收束）");
+      .toBe("web_fetch未执行 · 审批等待超时（无人应答即按拒绝收束）");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "unattended" }, copy))
-      .toBe("web_fetch 未执行 · 无人值守模式下被拒绝");
+      .toBe("web_fetch未执行 · 无人值守模式下被拒绝");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "denied" }, copy))
-      .toBe("web_fetch 未执行 · 被权限门拒绝");
+      .toBe("web_fetch未执行 · 被权限门拒绝");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "rejected" }, copy))
-      .toBe("web_fetch 未执行 · 执行被拒绝");
+      .toBe("web_fetch未执行 · 执行被拒绝");
   });
 
   it("没有 gate 留痕时认机器面原文的特征片段（壳里的那一句优先于壳本身）", () => {
@@ -178,9 +178,9 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
     expect(toolFailureReasonOf({ tool: "web_fetch", output: "[permission denied] web_fetch 在 default 档下被门拒绝（工具门未接线（fail-closed））" })).toBe("denied");
   });
 
-  it("门放行了但工具自己失败 ⇒ 兜底「调用失败」（不谎称没执行，也不冒充成功）", () => {
-    expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "approved", output: "boom" }, copy)).toBe("web_fetch 调用失败");
-    expect(toolFailureSummary({ tool: "web_fetch", output: "Assertion failed" }, copy)).toBe("web_fetch 调用失败");
+  it("门放行了但工具自己失败 ⇒ 兜底「未能完成」（不谎称没执行，也不冒充成功）", () => {
+    expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "approved", output: "boom" }, copy)).toBe("web_fetch未能完成");
+    expect(toolFailureSummary({ tool: "web_fetch", output: "Assertion failed" }, copy)).toBe("web_fetch未能完成");
   });
 
   it("收起卡：一行人话上屏，机器面原文只留在悬停提示里", () => {
@@ -188,7 +188,8 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
     const html = renderToStaticMarkup(<Stream rows={[tool({ tool: "web_fetch", ok: false, output: raw })]} view="normal" />);
     // 收起卡上摆的就是这一行（原文不上屏）。
     const detail = html.match(/class="tool-group-failure-detail">([^<]*)</)?.[1] ?? "";
-    expect(detail).toBe("web_fetch 未执行 · 审批等待超时（无人应答即按拒绝收束）");
+    // 组件路径传中文动作词（web_fetch → 抓取），内部工具名不上屏（3A-1）。
+    expect(detail).toBe("抓取未执行 · 审批等待超时（无人应答即按拒绝收束）");
     // 原文仍可达：悬停提示（title；展开体里另有全文 <pre>）。
     const title = html.match(/class="tool-group-failure" title="([^"]*)"/)?.[1] ?? "";
     expect(title).toContain("原始报错：[permission denied] web_fetch 在 full-access 档下被门拒绝");

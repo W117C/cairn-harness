@@ -123,8 +123,11 @@ describe("WorkbenchSidebar（单栏）", () => {
     expect(html.indexOf('class="app-rail"')).toBeLessThan(html.indexOf('class="side"'));
   });
 
-  it("两个目的地都渲染收敛后的两行导航；目的地上下文只在目的地页挂载", () => {
-    expect(renderSidebar("plugins")).toContain('aria-label="插件上下文"');
+  /* 2026-12-05（3.5-3 契约变更）：侧栏中段**恒为全局任务列表**，不再按目的地换成上下文列。
+     原判据「目的地页挂上下文列」钉的是旧行为；PAGE_CONTEXT_ITEMS 对全部七个能力目的地都产出 []，
+     上下文列已无输入。新契约：两页都不挂上下文列，都挂任务列表，当前页由 aria-current 高亮。 */
+  it("两个目的地都渲染收敛后的两行导航；上下文列不再按目的地挂载（3.5-3）", () => {
+    expect(renderSidebar("plugins")).not.toContain('aria-label="插件上下文"');
     expect(renderSidebar("chat")).not.toContain('aria-label="插件上下文"');
     for (const destination of ["chat", "plugins"] as const) {
       const html = renderSidebar(destination);
@@ -134,11 +137,14 @@ describe("WorkbenchSidebar（单栏）", () => {
     }
   });
 
-  it("会话列按目的地挂载：chat 在列内、目的地页换成上下文列", () => {
-    expect(renderSidebar("chat")).toContain('class="side-wrap"');
-    expect(renderSidebar("chat")).toContain('class="side"');
-    expect(renderSidebar("plugins")).toContain('class="side-wrap"');
-    expect(renderSidebar("plugins")).not.toContain('class="side"');
+  it("会话列在所有目的地都在列内（3.5-3：侧栏形制统一）", () => {
+    for (const destination of ["chat", "plugins"] as const) {
+      const html = renderSidebar(destination);
+      expect(html, destination).toContain('class="side-wrap"');
+      expect(html, destination).toContain('class="side"');
+    }
+    // 当前页导航项高亮仍正确
+    expect(renderSidebar("plugins")).toContain('data-row="plugins" data-selected="true"');
   });
 
   it("收起 = 整列 CSS 隐藏但保持挂载（收/开有宽度过渡）；专注 = 整列卸载（官方一致）", () => {

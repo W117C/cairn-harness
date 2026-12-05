@@ -102,10 +102,10 @@ describe("ModelPicker 触发条（真 HTML）", () => {
     expect(without).not.toContain("mp-dot");
   });
 
-  it("演示选中时触发条显示「演示」，title 写明不产生真实调用", () => {
+  it("未选态触发条显示「未选模型」，title 写明不会产生真实回复", () => {
     const html = renderToStaticMarkup(<ModelPicker infos={[info]} value={null} onChange={() => undefined} />);
-    expect(html).toContain(">演示<");
-    expect(html).toContain("不产生真实调用");
+    expect(html).toContain(">未选模型<");
+    expect(html).toContain("不会产生真实回复");
   });
 });
 

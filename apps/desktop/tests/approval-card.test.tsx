@@ -293,7 +293,11 @@ describe("ApprovalCard SSR（重设计后）", () => {
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
     const officialCss = readFileSync(new URL("../src/renderer/components/conversation/conversation.css", import.meta.url), "utf8");
     expect(officialCss).toContain(".ask-user-question-choice.on");
-    expect(officialCss).toContain(".ask-user-question-choice:focus-visible");
+    // 2026-12-05：3A-2 删掉了 .ask-user-question-choice:focus-visible —— 它写 2px --accent-brand，
+    // 被全局 :focus-visible(!important) 1px 中性环压过，是死规则且与 DESIGN.md §4.4 冲突。
+    // 焦点环契约改由 tests/focus-ring.test.ts 与全局规则守。这里只钉三档 tone 仍在。
+    expect(officialCss).toContain('.ask-user-question-choice[data-tone="primary"]');
+    expect(officialCss).toContain('.ask-user-question-choice[data-tone="ghost"]');
     for (const sel of [".btn {", ".btn.primary", ".btn.secondary", ".btn.ghost", ".btn.danger-text", ".chip.risk", ".chip.danger", ".chip.wait", ".note-net", ".opt {", ".card-head h3"]) {
       expect(css).toContain(sel);
     }
@@ -356,10 +360,10 @@ describe("P3-1 审批卡键盘（⏎ 允许一次；Esc 维持既有口径）", 
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     expect(html).toContain('tabindex="0"');
   });
-  it("Esc 不做决议保留：卡面明示文案与安全口径不动（防误触 + 不与全局 Esc 语义打架）", () => {
-    expect(src).toContain("Esc 不做决议");
+  it("Esc 不做决议保留：卡面明示文案与安全口径不动（3A-2 文案改「按 Esc 稍后决定」）", () => {
+    expect(src).toContain("escHint");
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
-    expect(html).toContain("Esc 不做决议");
+    expect(html).toContain("按 Esc 稍后决定");
   });
 });
 
