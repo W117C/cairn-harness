@@ -121,7 +121,11 @@
 /* 供应商卡片内部的顶线去掉（2026-12-02 业主第 7 条）。
    它上面的那一行已经是卡片的第一行，横线只会在卡片顶部多出一条与卡片边框平行的线，
    看起来像「卡里还有一张卡」。靠 20px 的 padding 已经能分段。 */
-.sp-page .pv-split { grid-template-columns: 164px minmax(0, 1fr); gap: 24px; padding-top: 20px; }
+/* align-items: stretch（2026-12-05 阶段 4-2）：竖分割线画在 .pv-detail 的 border-left 上，
+   而 styles.css 的 .pv-split 是 align-items: start ⇒ 线只跟着详情自己的内容高。
+   内置供应商详情短时（实测 152px）线就在半空中断掉，列表高 244.6px。
+   改成 stretch：两列等高 = 最高那列，分割线到底。 */
+.sp-page .pv-split { grid-template-columns: 164px minmax(0, 1fr); gap: 24px; padding-top: 20px; align-items: stretch; }
 .sp-page .pv-list { gap: 4px; min-width: 0; }
 .sp-page .pv-item { min-height: 36px; padding: 8px 10px; }
 .sp-page .pv-add { min-height: 36px; border: 1px solid transparent; color: hsl(var(--text-200)); }
@@ -134,6 +138,10 @@
 .sp-page .pv-detail .ss-frow { flex-wrap: wrap; width: 100%; max-width: none; gap: 8px; }
 .sp-page .pv-detail .ss-frow .ss-field { flex: 1 1 180px; width: auto; min-width: 0; max-width: none; }
 .sp-page .pv-detail .ss-frow > button { flex: 0 0 auto; }
+/* 表单里的按钮标签不得在词中间折行（2026-12-05 阶段 4-2）。
+   实测「获取模型」在 56.8px 宽的按钮里折成两行（scrollHeight 44 vs clientHeight 24）。
+   只钉本表单：其他面的 mini-btn 本轮没量过，不顺手改全局。 */
+.sp-page .pv-detail .mini-btn { flex: none; white-space: nowrap; }
 .sp-page .ss-key-status { flex: initial; gap: 8px; font-size: var(--fs-caption-sm); }
 .sp-page .ss-search { justify-content: flex-end; flex-wrap: wrap; }
 .sp-page .ss-search-line { color: hsl(var(--text-200)); }

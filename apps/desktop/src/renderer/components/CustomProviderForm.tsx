@@ -1,6 +1,6 @@
 // 设置页「自定义接口」表单（Claude 蓝本 v1 重建）：填地址 + 钥匙 → 拉取模型 → 勾选 → 存盘。
 // 2026-10-16（模型/通道页重做）：分步视觉（①地址 ②协议 ③变量名 ④密钥；拉取后面出 ⑤启用模型 + 保存），
-// 行走 SettingsRow（220px 标签列、卡内距一致）、控件走 Field（36px/8px、统一宽 ≤420）；逻辑零改动。
+// 行走 SettingsRow 的**纵向形制**（stacked：标签在上、控件占满宽度，同 MCP 添加页）、控件走 Field；逻辑零改动。
 // 三条纪律照抄命令行那一侧（两边共用 src 里的同一套核心，行为不分叉）：
 //   · 钥匙明文零进 React state（输入框非受控，用 ref 取值）；
 //   · 「拉取」零副作用（只调 providerDiscover，不改任何文件；要存必须再点「保存」）；
@@ -377,8 +377,11 @@ export function CustomProviderForm(props: {
   }, [discovered, selected, thinking, props]);
 
   const localHint = baseURL.trim() !== "" && isLocalEndpointURL(baseURL.trim());
-  // 2026-10-16（模型/通道页重做）：行改 SettingsRow（220px 标签列，卡内距与其余卡一致）、
-  // 控件走 Field（36px/8px/统一宽 ≤420、select 自绘箭头）；顶部说明压一行、全文收进「帮助」。
+  // 2026-12-05（阶段 4-2）：行改**纵向表单**（stacked）——标签在上、控件占满宽度，
+  // 与 MCP 添加页（.integrations-field）同一形制。原先的「左标签 + 右控件」行在 473px 宽的
+  // 详情列里装不下：实测接口地址输入框只剩 180px（内容 416px 被截）、三行控件宽 182/283/179 各不相同、
+  // API Key 标签宽被压到 0 而被输入框盖住、「获取模型」折成两行。
+  // 控件仍走 Field（统一高/圆角/自绘箭头）；宽度由 stacked 行解除 420 上限。
   const step = (n: number, text: string): React.JSX.Element => (
     <><span className="ss-step">{String(n)}</span>{text}</>
   );
@@ -397,7 +400,7 @@ export function CustomProviderForm(props: {
           </div>
         </details>
       </div>
-      <SettingsRow label={step(1, "接口地址")}>
+      <SettingsRow stacked label={step(1, "接口地址")} {...(localHint ? { note: <span className="sp-tag">本地模型服务</span> } : {})}>
         <Field width="full">
           <input
             type="text"
@@ -408,9 +411,8 @@ export function CustomProviderForm(props: {
             onChange={(e) => setBaseURL(e.target.value)}
           />
         </Field>
-        {localHint && <span className="sp-tag">本地模型服务</span>}
       </SettingsRow>
-      <SettingsRow label={step(2, "协议")}>
+      <SettingsRow stacked label={step(2, "协议")}>
         <Field width="full" select>
           <select aria-label="自定义接口协议" value={protocol} disabled={busy} onChange={(e) => setProtocol(e.target.value as Protocol)}>
             <option value="openai">openai（含 DeepSeek / GLM / 中转）</option>
@@ -419,12 +421,11 @@ export function CustomProviderForm(props: {
           </select>
         </Field>
       </SettingsRow>
-      <SettingsRow label={step(3, "API Key")}>
+      <SettingsRow stacked label={step(3, "API Key")} desc="密钥只保存在本机安全存储中。本地免密服务可留空。">
         <Field width="full">
           <input ref={keyInput} type="password" aria-label="自定义接口 API key" placeholder="粘贴 API key（可选）" disabled={busy} />
         </Field>
         <button className="mini-btn" disabled={busy} onClick={() => void refresh()}>获取模型</button>
-        <span className="ss-hint">密钥只保存在本机安全存储中。本地免密服务可留空。</span>
       </SettingsRow>
 
       {discovered !== null && (
@@ -436,7 +437,7 @@ export function CustomProviderForm(props: {
             {discovered.truncated > 0 ? `｜另有 ${String(discovered.truncated)} 条未列出` : ""}
           </div>
           {discovered.catalogNote !== undefined && <div className="sp-note">目录：{discovered.catalogNote}</div>}
-          <SettingsRow label={step(4, "启用模型")}>
+          <SettingsRow stacked label={step(4, "启用模型")}>
             <button ref={pickerButton} className="mini-btn" disabled={busy} onClick={() => setPickerOpen(true)}>选择模型…</button>
             <span className="ss-hint">
               已选 {String(discovered.rows.filter((row) => selected[row.id] === true).length)} / {String(discovered.rows.length)}

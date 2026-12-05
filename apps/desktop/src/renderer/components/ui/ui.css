@@ -130,6 +130,10 @@
 /* 输入行（业主第 2 条）：名称在上、输入框占满卡片内宽、说明在下——不是「控件靠右」那种行。 */
 .ui-row[data-stacked="true"] .ui-row-ctl { width: 100%; }
 .ui-row[data-stacked="true"] .ui-input[data-w="full"] { max-width: none; flex: 1 1 auto; }
+/* Field（.ss-field）是同一件事的另一个入口：settings-ui 的 Field 包 input/select，
+   默认 max-width: 420px。纵向行里它与 .ui-input 一样要占满，否则「标签在上、控件占满宽度」
+   只对一半调用方成立（2026-12-05 阶段 4-2：Provider 表单三行控件宽 182/283/179）。 */
+.ui-row[data-stacked="true"] .ss-field[data-w="full"] { max-width: none; flex: 1 1 auto; }
 .ui-row-stack { display: flex; flex-direction: column; }
 .ui-row-error {
   margin: -4px 0 10px;
