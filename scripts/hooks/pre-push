@@ -1,0 +1,21 @@
+#!/bin/sh
+# pre-push：推送前跑桌面三道门禁 + 真基线三栏对比。
+#
+# 为什么是 pre-push 而不是 pre-commit：verify 含桌面全量套件（~35s），
+# 每次 commit 都跑会让人绕过它；推送是交付边界，拦在这里成本可接受。
+#
+# 安装：pnpm hooks:install（.git/hooks 不受版本控制，新克隆必须重装）
+# 绕过：git push --no-verify —— 绕过属一次裁决，要在报告里说明理由。
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+echo "pre-push: pnpm --dir apps/desktop verify"
+if ! pnpm --dir apps/desktop verify; then
+  echo ""
+  echo "✗ pre-push 拦下：verify 未过（新增失败 / typecheck / 令牌闸）。"
+  echo "  修好再推；确需绕过用 git push --no-verify 并在报告里写明理由。"
+  exit 1
+fi
+exit 0

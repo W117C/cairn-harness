@@ -25,6 +25,7 @@
     "node": ">=20.11.0 <25"
   },
   "scripts": {
+    "hooks:install": "node -e \"const{copyFileSync,chmodSync}=require('fs');const{execSync}=require('child_process');const h=execSync('git rev-parse --git-path hooks').toString().trim();copyFileSync('scripts/hooks/pre-push',h+'/pre-push');chmodSync(h+'/pre-push',0o755);console.log('installed pre-push →',h)\"",
     "gates": "node --import tsx scripts/gates.ts",
     "mutate-needles-check": "node --import tsx scripts/mutate-verify.mjs --check-needles",
     "evidence-typecheck-check": "node --import tsx scripts/evidence-typecheck-check.ts",
