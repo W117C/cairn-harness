@@ -6,9 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AccountMenu } from "../src/renderer/components/AccountMenu";
 import { AddProjectMenu } from "../src/renderer/components/AddProjectMenu";
 import { AppRail } from "../src/renderer/components/AppRail";
-import { PageContextSidebar } from "../src/renderer/components/PageContextSidebar";
 import { Sidebar } from "../src/renderer/components/Sidebar";
-import { PAGE_CONTEXT_ITEMS } from "../src/renderer/navigation";
 import { setLocale } from "../src/renderer/state/locale";
 import { fire, type ElementNode } from "./helpers/dom-host";
 
@@ -106,18 +104,6 @@ describe("sidebar active English catalog", () => {
     // covered by locale-runtime's P1 key contract.
     // 2026-12-02 业主第 5 条：头像钮换成账户整行（头像 + 名称 + 设置图标）。
     expect(html).toContain('class="account-row"');
-  });
-
-  it("localizes page context labels and filters without changing filter ids", () => {
-    setLocale("en-US");
-    const html = renderToStaticMarkup(
-      <PageContextSidebar destination="plugins" items={PAGE_CONTEXT_ITEMS.plugins} activeFilter="all" onFilter={noop} />,
-    );
-    expect(html).toContain('aria-label="Plugins context"');
-    expect(html).toContain("All capabilities");
-    expect(html).toContain("Favorites");
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain("MCP");
   });
 
   it("localizes relative timestamps in session rows", () => {

@@ -40,7 +40,6 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/components/Sidebar.tsx",
   "src/renderer/components/AppRail.tsx",
   "src/renderer/components/AccountMenu.tsx",
-  "src/renderer/components/PageContextSidebar.tsx",
   "src/renderer/components/SidebarProjects.tsx",
   "src/renderer/components/SessionFilterMenu.tsx",
   "src/renderer/components/SurfaceModeControl.tsx",
