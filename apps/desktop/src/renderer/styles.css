@@ -1379,11 +1379,13 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .error-strip.is-warning .error-log:hover { background: hsl(var(--color-risk) / 10%); color: hsl(var(--color-risk-ink)); }
 
 /* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽。
-   宽度用与 `.zone-composer > *` 逐字相同的公式（680 或窗口 - 48），
-   否则「和输入框对齐」会在窄窗里先坏掉。 */
+   宽度读 cairn-theme.css 在 .main 上声明的 --chat-col-fit（680 或主列 - 2×气沟），
+   与阅读列 / 输入区 / 门卡同一个公式——否则「和输入框对齐」会在窄主列里先坏掉。
+   （2026-12-05：原先这里手写 min(680px, calc(100% - 48px))，是同一公式的第二份；
+   而它声称逐字相同的 `.zone-composer > *` 已被 cairn-theme 改成 width:100%，注释当时已过期。） */
 .main-banner {
   flex: none;
-  width: min(680px, calc(100% - 48px));
+  width: var(--chat-col-fit);
   margin: 0 auto;
   padding-top: 12px;
   z-index: 12;
@@ -1489,7 +1491,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    原实现 height:0 + 绝对定位，靠 .reading 的 padding-bottom 留白 ——
    那只保证「滚到底」时不遮挡；滚在中间时卡片仍盖住正文（业主截图实证）。
    入流后卡片占据真实高度，正文自然被推上去，任何滚动位置都不遮挡。
-   宽度与输入框同源：都走 --col-max + --reading-pad-x，不另起一套。 */
+   宽度与输入框同源：都走 --col-max + --reading-pad-x，不另起一套。
+   （对话页层另有一条拟合覆盖：cairn-theme.css 的 `.app .main .zone-gate`，窄主列时让出气沟。） */
 .zone-gate {
   position: relative;
   z-index: 12;

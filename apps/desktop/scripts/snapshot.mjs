@@ -44,6 +44,11 @@ const REAL_PROFILE = flag("--real-profile");
 const SEED = flag("--seed");
 /** 连正在跑的 vite dev server（默认截 dist）。业主平时跑的是 `pnpm dev`，两者可能不同步。 */
 const DEV_URL = flag("--dev") ? "http://localhost:5173" : null;
+/** --width / --height：视口。默认 1440×900（历史基线构图）。
+ *  阶段 4 第 1 项的缺陷只在主列被右面板压到 680 以下时现形（1280 窗），
+ *  所以取证要能在别的宽度重跑同一套页面，而不是另写一份截图脚本。 */
+const VIEW_W = Number(argOf("--width", "1440"));
+const VIEW_H = Number(argOf("--height", "900"));
 const ONLY_SET = ONLY === null ? null : new Set(ONLY.split(",").map((s) => s.trim()).filter(Boolean));
 const want = (name) => ONLY_SET === null || ONLY_SET.has(name);
 
@@ -202,6 +207,11 @@ if (SEED) {
   log(`渲染层时钟已在加载前冻结在 ${new Date(FIXED_NOW).toISOString()}`);
 }
 await page.waitForTimeout(300);
+/* 视口要在 --seed 的 reload **之后**再施一次：reload 会把 Electron 的窗口尺寸重置回
+   window-state 里的值。实测（2026-12-05）：只在 reload 前 setViewportSize(1280)，
+   manifest 写着 1280 而截图仍是 1440×900 —— 取证会假。 */
+await page.setViewportSize({ width: VIEW_W, height: VIEW_H });
+await page.waitForTimeout(400);
 
 /* ── 1. 首页 ──────────────────────────────────────────────────────────── */
 
@@ -555,7 +565,7 @@ if (SEED) {
 
 writeFileSync(
   join(OUT, "manifest.json"),
-  `${JSON.stringify({ generatedAt: new Date().toISOString(), viewport: { width: 1440, height: 900 }, shots }, null, 2)}\n`,
+  `${JSON.stringify({ generatedAt: new Date().toISOString(), viewport: { width: VIEW_W, height: VIEW_H }, shots }, null, 2)}\n`,
 );
 log(`共 ${shots.length} 张 → ${OUT}`);
 

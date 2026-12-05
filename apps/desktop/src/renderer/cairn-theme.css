@@ -413,6 +413,14 @@ body[data-dsh-claude-style] {
 .main {
   --col-max: min(var(--chat-col), 100%);
   --reading-pad-x: 24px;
+  /* 主列安全区（2026-12-05 阶段 4 第 1 项）：680 是**理想**列宽，不是下限。
+     右面板把主列压到 680 以下时，`max-width: 680px` + `width: 100%` 就等于主列全宽
+     ⇒ 气沟 0，输入卡/正文/日期贴到侧栏与面板接缝上（1280 窗实测主列 677、气沟 0/0）。
+     这里把「让出两侧气沟」写进列宽公式**一次**，三个横向零内边距的共边消费点
+     （.reading / .zone-composer / .zone-gate）都读它，共边不变。
+     气沟取 --reading-pad-x：与 .empty / .empty-below / .empty-context 自带的横向内边距同一个值，
+     所以窄主列下它们的**内容**边缘仍与阅读列逐像素对齐（都是 100% - 48px）。 */
+  --chat-col-fit: min(var(--chat-col), calc(100% - 2 * var(--reading-pad-x)));
 }
 
 /* ── 2) 输入卡：浮起卡片，不贴底全宽 ─────────────────────────────────
@@ -431,7 +439,7 @@ body[data-dsh-claude-style] {
   position: relative;          /* 渐隐伪元素要相对它定位 */
   flex: 0 0 auto;
   width: 100%;
-  max-width: var(--chat-col);
+  max-width: var(--chat-col-fit);
   margin: 0 auto;
   padding: 0 0 var(--chat-bottom);
 }
@@ -481,10 +489,15 @@ body[data-dsh-claude-style] {
    .reading 原来 `max-width: --col-max` + `padding: 0 24px` ⇒ 实际内容 632，
    而输入卡是纯 680 ⇒ 差 48。把水平气沟归零，让两者共用同一条边。 */
 .app .main .reading {
-  max-width: var(--chat-col);
+  max-width: var(--chat-col-fit);
   padding-left: 0;
   padding-right: 0;
 }
+/* 门卡与阅读列 / 输入区共边（styles.css 的 .zone-gate 横向内边距为 0），
+   所以列宽读同一个拟合变量，窄主列下三者一起让出气沟。
+   放在对话页层而不是改 styles.css 的基档：与 .reading 同一分层，
+   且 styles.css 的列宽单源判卷（tests/column-single-source.test.ts）钉的是基档那一层。 */
+.app .main .zone-gate { max-width: var(--chat-col-fit); }
 
 /* ── 工具行（「思考与工具」「调用失败」）对齐正文左边缘（业主 2026-12-02）──
    .toolcluster 原来 `margin-left: var(--rail-gutter)`（28px，旧标列轨），
