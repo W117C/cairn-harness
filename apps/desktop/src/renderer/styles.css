@@ -2425,7 +2425,8 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); transition: background var(--t-instant);
 }
 /* 开启态走 --switch-on（橙）而不是 --accent-brand：后者在 cairn-theme.css 里已被重定向成
-   中性选中色（亮 #ebe8e0 / 暗 #383835），开关吃了它会与关闭态分不清。理由见 DESIGN.md §「开关 vs 选中」。 */
+   中性选中色，开关吃了它会与关闭态分不清。亮暗两档的实测色值与理由见 DESIGN.md §4.5。
+   （本文件保持零字面色值 —— 数值证据只留在 DESIGN.md 一处，不在注释里抄第二份。） */
 .sw.on { background: hsl(var(--switch-on)); }
 .sw[disabled] { opacity: 0.5; }
 .sw-knob {
@@ -2584,7 +2585,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
    强调色橙只留给布尔启用开关（--switch-on）。
    原先这里还有一条 `.ss-opt.on .ss-opt-dot { box-shadow: inset 0 0 0 3.5px hsl(var(--accent-brand)) }`，
    已被下方「实心 + 对勾」的写法取代，但它的 box-shadow 没人覆盖——内阴影盖在实心 background 上面，
-   把圆心染成中性灰（实测 #e9e6dd，与卡片底 #ffffff 对比只有 1.25）。整条删除。 */
+   把圆心染成中性灰，与卡片底几乎同色（实测对比度 1.25，读数见 DESIGN.md §5.5）。整条删除。 */
 .ss-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ss-opt-title { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
 .ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow-wrap: anywhere; }
