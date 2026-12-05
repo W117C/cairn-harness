@@ -162,10 +162,13 @@ await page.locator(".account-settings").first().click();
 await page.waitForTimeout(800);
 await page.locator(".sp-nav-item", { hasText: "关于与更新" }).first().click();
 await page.waitForTimeout(700);
+/* 2026-12-05（阶段 3.6-4）：focus 与读值分开 —— outline-color 有 .06s 过渡，
+   focus() 后立刻读会拿到起始值。先 focus，等 400ms 落定再读。 */
+await page.evaluate(() => { document.querySelector("details > summary")?.focus(); });
+await page.waitForTimeout(400);
 out.techDetails = await page.evaluate(() => {
   const el = document.querySelector("details > summary");
   if (el === null) return { error: "找不到 details > summary" };
-  el.focus();
   const s = getComputedStyle(el);
   return {
     tag: el.tagName,

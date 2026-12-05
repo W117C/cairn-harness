@@ -496,6 +496,41 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 
 ---
 
+## 8. 验证约定（2026-12-05 立，长期有效）
+
+### 8.1 量带 `transition` 的属性，必须等过渡落定再读
+
+**`matches(":focus-within")` 立即为 true，但颜色还在过渡中——两者不同步。**
+`focus()` 后立刻 `getComputedStyle` 拿到的是**起始值**，不是终值。
+
+实测（`.composer-card`，`transition: border-color .12s`）：
+
+| 时刻 | `border-top-color` |
+|---|---|
+| 聚焦前 | `color(srgb 0.0431373 … / 0.2)` |
+| `focus()` 后立刻 | `oklab(0.149576 … / 0.2)` ← 起始值 |
+| +60ms | `oklab(0.184182 … / 0.183291)` 过渡中 |
+| +360ms | `rgba(20, 20, 19, 0.18)` 落定 |
+
+**约定**：探针里 `focus()` / `click()` 与读 computed **必须分成两步**，中间 `waitForTimeout(400)`
+（≥ 最长过渡时长的 3 倍；本项目最长 `--t-med`，`.composer-card` 是 .12s）。
+截图侧 `settle()` 已等 350ms + 2×rAF，大于全部过渡时长，**已检查无需改**。
+
+同类风险属性：`border-color` / `background-color` / `color` / `outline-color` / `box-shadow` / `opacity`。
+
+### 8.2 算特异性时 `:not()` / `:is()` / `:has()` 的参数要计入
+
+```
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not(.sp-nav-search-input)
+     ↑元素1  ↑属性1        ↑元素2  ↑属性2              ↑属性3            ↑类1
+   = (0, 4, 2)
+```
+
+三个 `:not` 各贡献 1（两个属性 + 一个类）。**不是 (0,2,1)。**
+`:not()` 本身不加权，但**它的参数按各自类型计入**——这是漏算的高发点。
+
+---
+
 ## 9. 订正记录（2026-12-05）
 
 阶段 2 / 3 的两条结论是错的，在此订正。**旧 commit 不改写历史**，以本节为准。
