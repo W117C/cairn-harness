@@ -172,12 +172,26 @@
   background: transparent;
   border-color: transparent;
   color: hsl(var(--text-400));
-  /* 与另外两枚拉开间距：它是持久提权，不该挨着本次决议误点。 */
-  margin-right: var(--space-md);
 }
 .ask-user-question-choice[data-tone="ghost"]:hover { color: hsl(var(--text-000)); background: hsl(var(--text-000) / 5%); }
 /* 主操作靠右，与次要动作分居两端（沿用 .card-actions .btn.primary 的既有编排口径）。 */
-.card-actions .ask-user-question-choice[data-tone="primary"] { order: 10; margin-left: auto; }
+/* 2026-12-05（阶段 3.5-4）：按钮行重排 ——
+   左：总是允许（弱化）+ Esc 提示（浅灰小字）；右：拒绝（描边）→ 允许·本次（实心，最靠右）。
+   让 wrapper 与 choices 都 display:contents，按钮与提示成为 .card-actions 的同级 flex 项，
+   这样 order 才能跨容器生效（否则提示在 wrapper 外、按钮在 wrapper 内，排不到一起）。
+   高度与内边距不变：仍是同一行，只改顺序与间距。 */
+.card-actions .ask-user-question,
+.card-actions .ask-user-question-choices { display: contents; }
+.card-actions .ask-user-question-head { display: none; }
+.card-actions .ask-user-question-choice[data-tone="ghost"] { order: 0; margin-right: 0; }
+.card-actions .consequence {
+  order: 1;
+  margin-left: var(--space-sm);
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+}
+.card-actions .ask-user-question-choice[data-tone="outline"] { order: 10; margin-left: 0; }
+.card-actions .ask-user-question-choice[data-tone="primary"] { order: 11; margin-left: var(--space-xs); }
 
 .ask-user-question-choice:disabled {
   cursor: default;
