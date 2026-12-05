@@ -12,6 +12,10 @@
 .context-pane[data-open="false"] { pointer-events: none; }
 .context-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); flex: none; }
 .context-title { font-weight: 600; }
+/* 2026-12-05（阶段 3.5-1）：标题隐藏后 .context-head 只剩关闭钮一个子元素，
+   justify-content:space-between 会把它推到**左边**。
+   用 margin-left:auto 钉右侧 —— 与子元素个数无关，标题在/不在都靠右。 */
+.context-head > [data-context-close] { margin-left: auto; }
 .context-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); flex: none; }
 .context-sections button { padding: var(--space-sm) var(--space-xs); color: hsl(var(--text-200)); background: transparent; border: 0; border-right: 1px solid var(--hairline); }
 .context-sections button:last-child { border-right: 0; }
