@@ -493,3 +493,39 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 | 暗色颜色不对 | `cds-adapter.css`（暗色实际值来源），不是 `tokens.css` 暗色块 |
 | 开关颜色 | `.sw.on` 在 `styles.css`，暗色另有 `[data-theme="dark"]` 覆盖 |
 | 焦点框 | `styles.css:43` 全局 `:focus-visible`（带 `!important`），组件里的 `outline: 0` 会被它压过；中性色 1px + 2px offset，无发光（详见 §4.4） |
+
+---
+
+## 9. 订正记录（2026-12-05）
+
+阶段 2 / 3 的两条结论是错的，在此订正。**旧 commit 不改写历史**，以本节为准。
+
+### 9.1 「composer 边框改不动 / 未查明的层叠异常」——错
+
+- **旧结论**（阶段 3A-3，commit `7738a3d1`）：试过 0,2,0 / 0,4,0 / 0,5,0 特异性、`!important`、
+  重定义变量源头共五种写法，`matches()` 均为 true、规则在 CSSOM 末尾，computed 始终不变，
+  判为「与 bug 2 同类的未查明层叠异常」，并记「未达成」。
+- **为什么错**：探针在 `focus()` 后**立刻**读 computed，拿到的是 `transition` 的起始值（见 §8.1）。
+  五种写法可能都生效了，只是每次都在过渡起点测量。
+- **正确结论**：**边框一直改得动**。可逆实验：加
+  `.app .main .composer-card:focus-within { border-color: hsl(var(--text-000)/55%) !important }`
+  等 360ms 后读到 `rgba(20, 20, 19, 0.55)`，正是目标值。
+  已于 3.6-2 正式落地，真实 dev 窗口实测对比度 **4.02**（亮色，页面底 `rgb(250,249,245)`）。
+
+### 9.2 「`.ui-search > input` 同特异性 0,2,1，Chrome 层叠仍取全局那条」——错
+
+- **旧结论**（阶段 2 bug 2，commit `07d0f741`）：本条与全局规则同特异性 `(0,2,1)`，
+  但 Chrome 实测层叠取全局那条，属异常，故用 `!important` 钉住。
+- **为什么错**：漏算 `:not()` 参数（见 §8.2）。
+  全局是 **(0,4,2)**，本条 `html[data-theme="light"] .ui-search > input` 是 **(0,2,2)**。
+  **全局本来就更高，这是正常层叠，没有任何异常。**
+- **正确结论**：`!important` **保留**（可逆实验：去掉后等 400ms 仍是灰底 ⇒ 确实必要），
+  但归因改为「全局特异性更高」。等效替代是把本条提到 (0,4,2) 以上；
+  选 `!important` 是因为更短且意图明确。CSS 注释已同步订正。
+
+### 9.3 顺带订正的方法论错误
+
+- **「vite 提供过期 CSS」**（3A-3 中途）：依据是 `curl /src/renderer/cairn-theme.css` 不含新内容。
+  实际那个 URL 返回的是 SPA fallback 的 `index.html`，**判据本身错了**，结论已撤回。
+- **共同形状**：三次误判都是「测量方式错了，却把读数当成事实」。
+  §8 的两条约定就是为拦这一类而立。

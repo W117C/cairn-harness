@@ -1,4 +1,7 @@
-// 阶段 3.5-6：排查 composer 边框「改不动」与 .ui-search !important 异常。
+// 阶段 3.5-6：排查 composer 边框「改不动」与 .ui-search 的 !important。
+// 结论（2026-12-05 订正）：**两处都不是层叠异常**。
+//   composer：transition: border-color .12s，focus() 后立刻读 computed 拿到的是过渡起始值。
+//   .ui-search：:not() 的参数计入特异性，全局 (0,4,2) > 本条 (0,2,2)，正常层叠。
 // 两个猜测：(a) vendor @layer + !important 导致优先级反转；(b) transition 停在起始值。
 // 只读，不改任何产品代码。
 import { _electron as electron } from "playwright";
