@@ -518,7 +518,52 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 
 同类风险属性：`border-color` / `background-color` / `color` / `outline-color` / `box-shadow` / `opacity`。
 
-### 8.2 算特异性时 `:not()` / `:is()` / `:has()` 的参数要计入
+### 8.2 改渲染结构、判卷锚或侧栏契约，必须跑桌面全量套件
+
+**typecheck 不是结构改动的充分验证。** 判卷锚钉的是 DOM 结构、CSS 规则文本、
+精确文案 —— 这些 typecheck 一个都看不见。
+
+事故（2026-12-05 复盘）：阶段 3 / 3.5 / 3.6 只跑 typecheck 与设计令牌闸就报完成，
+漏掉 **9 个判卷锚失配**。补跑才发现。
+
+**约定**：动到下列任一项，完成报告前必须跑 `pnpm --dir apps/desktop verify`：
+- 组件 JSX 结构（增删元素、改类名、改条件渲染）
+- 侧栏 / 导航契约（哪个目的地挂什么）
+- 判卷锚本身（`tests/**`）
+- 用户可见文案（词表）
+
+### 8.3 「既有失败」必须对真基线证明，不能拿含本轮改动的 tag 当基线
+
+**循环论证反例**：曾用 `stage2-done` 当基线，把 9 条失败报成「既有失败面」。
+但那个 tag **已经包含阶段 2 的 9 个 UI 改动** —— 它红了不能证明改动前就红。
+
+**真基线 = `3ecc9b21`**（阶段 1 结束、阶段 2 开始前）。
+用 `git worktree` 独立检出后实测，清单固化在 `tests/baseline-failures.json`。
+
+```bash
+git worktree add --detach /tmp/cairn-A 3ecc9b21
+ln -s <主仓>/node_modules /tmp/cairn-A/node_modules
+ln -s <主仓>/apps/desktop/node_modules /tmp/cairn-A/apps/desktop/node_modules
+mkdir -p /tmp/cairn-A/.agent/memory   # 缺它 globalSetup 会抛错，且被 vite 错误打印器掩盖
+cp -R <主仓>/.agent/memory/. /tmp/cairn-A/.agent/memory/
+```
+
+**比用例名，不比数量。** 数量相同也可能是「修好一条、弄坏一条」。
+
+### 8.4 完成报告必须附三栏
+
+`pnpm --dir apps/desktop verify` 依次跑 typecheck → 设计令牌闸 → 桌面全量，
+然后输出：**新增失败 / 已修复 / 持续失败**。
+
+- **新增失败**：我们引起的，必须逐条归因（锚过期 / 真回归 / 判卷有问题），不许当既有失败报
+- **持续失败**：在真基线里就红，注明原因
+- 用例总数变化必须逐条说明来源
+
+改判卷锚的纪律：**不删用例；不把严格断言改宽松**
+（禁 `toBe`→`toBeTruthy`、精确文案→包含匹配）；**每个文件的 `expect` 静态计数不减少**。
+用循环写断言会让静态计数下降、掩盖覆盖面变化 —— 逐条显式写。
+
+### 8.5 算特异性时 `:not()` / `:is()` / `:has()` 的参数要计入
 
 ```
 html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not(.sp-nav-search-input)
@@ -551,7 +596,7 @@ html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not(.s
 
 - **旧结论**（阶段 2 bug 2，commit `07d0f741`）：本条与全局规则同特异性 `(0,2,1)`，
   但 Chrome 实测层叠取全局那条，属异常，故用 `!important` 钉住。
-- **为什么错**：漏算 `:not()` 参数（见 §8.2）。
+- **为什么错**：漏算 `:not()` 参数（见 §8.5）。
   全局是 **(0,4,2)**，本条 `html[data-theme="light"] .ui-search > input` 是 **(0,2,2)**。
   **全局本来就更高，这是正常层叠，没有任何异常。**
 - **正确结论**：`!important` **保留**（可逆实验：去掉后等 400ms 仍是灰底 ⇒ 确实必要），

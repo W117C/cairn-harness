@@ -21,6 +21,7 @@
     "test": "vitest run --config vitest.config.ts && node --import tsx ../../scripts/desktop-boundary-check.ts",
     "test:expect-guard": "node scripts/expect-count-guard.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "verify": "node scripts/verify.mjs",
     "parity:seal": "electron scripts/parity/seal-reference.cjs",
     "parity:reference": "node scripts/parity/check-evidence.mjs",
     "parity:check": "node scripts/parity/check-evidence.mjs",
