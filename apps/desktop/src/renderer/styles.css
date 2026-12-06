@@ -2494,14 +2494,15 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   font-size: var(--fs-caption-xs); font-weight: var(--fw-bold); color: hsl(var(--text-400));
 }
 .mp-effort-seg {
-  display: flex; gap: 2px; padding: var(--space-xs);
+  display: flex; gap: 0; padding: var(--space-xs);
   border-top: 1px solid var(--hairline); margin-top: var(--space-xs);
 }
 .mp-effort-seg .mp-seg-btn { overflow: visible; text-overflow: clip; }
-/* 模型项整行化（验收小修 2b）：原 .menu-item 已是整行 flex（width:100%)，但选中项
-   被 sonner/别处样式套了胶囊框看起来像一个个 pill——这里显式钉死行形：无框、左对齐、
-   当前项只加行底色 + 右端勾，不给每项套胶囊边框。 */
-.mp-models .menu-item { border: 0; border-radius: 0; background: transparent; }
+.mp-effort-seg .mp-seg-btn:not(:first-child) { border-left-width: 0; border-radius: 0; }
+.mp-effort-seg .mp-seg-btn:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.mp-effort-seg .mp-seg-btn:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+/* 模型项整行化在 components/model-menu.css（.mp-pop .mp-models .menu-item）——
+   本文件那条压不过它（同特异性、对方后载入），不要在这里再写一份假生效的覆盖。 */
 .mp-models .menu-item[aria-selected="true"] { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
 /* 键盘聚焦当前模型项时只走全局 1px :focus-visible 环（验收小修 2c）：
    行本身不加粗边框，选中态靠底色 + 右端勾，不靠外圈。 */
@@ -2509,7 +2510,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .mp-seg-btn {
   flex: 1 1 0; min-width: 0; padding: 5px 2px;
   font-size: var(--fs-caption-2xs); color: hsl(var(--text-300));
-  background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; border: 1px solid var(--hairline); border-radius: 0;
   cursor: pointer; white-space: nowrap; overflow: visible; text-overflow: clip;
 }
 .mp-seg-btn:hover:not(:disabled) { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }

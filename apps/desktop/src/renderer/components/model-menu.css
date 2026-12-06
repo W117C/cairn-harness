@@ -62,6 +62,7 @@
   padding-top: 6px;
   border-top: 1px solid var(--hairline);
 }
+.mp-pop .mp-manage-foot .menu-item { border: 0; border-radius: 0; background: transparent; }
 .mp-pop .mp-foot .menu-item {
   min-height: 30px;
   color: hsl(var(--text-300));
@@ -140,6 +141,12 @@
 .mp-pop .mp-group.separated { margin-top: 4px; }
 
 .mp-pop .menu-item { gap: 8px; min-height: 36px; padding: 6px 10px; border-radius: var(--radius-sm); }
+/* 2026-12-06 验收小修 2b（第一遍写错了文件）：模型项是整行列表项，不是胶囊。
+   上面那条 .mp-pop .menu-item 给了 radius-sm + （经 .pop 的）看起来的 pill 感；
+   模型行显式归零边框与圆角，选中只铺浅底，勾靠行右端（margin-left:auto），
+   不再紧贴文字。规则住在本文件、选择器比 .mp-pop .menu-item 更具体，层叠必胜。 */
+.mp-pop .mp-models .menu-item { border: 0; border-radius: 0; justify-content: flex-start; }
+.mp-pop .mp-models .menu-item .check { margin-left: auto; }
 .mp-pop [role="option"] { font-size: var(--fs-body-sm); }
 .mp-pop [role="option"][data-highlighted="true"] { background: hsl(var(--bg-200)); }
 .mp-pop .menu-item:focus-visible { background: hsl(var(--bg-200)); }
