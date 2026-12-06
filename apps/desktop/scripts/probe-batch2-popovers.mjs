@@ -207,7 +207,8 @@ console.log(JSON.stringify(rows, null, 1));
     rows.push({ w, shot: await shot("1280-fix-project"), ...(await geom()) });
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
   }
-  if (await openSession("fixture-perm-chat")) {
+  if (!(await openSession("fixture-perm-chat"))) await openSession("fixture-perm-chat");
+  if (await page.locator('.session[data-session-id="fixture-perm-chat"][data-active="true"]').count() > 0) {
     await ensurePanel();
     await click(page.locator('[data-perm-chip="true"]').first());
     await page.waitForTimeout(450);
@@ -215,12 +216,37 @@ console.log(JSON.stringify(rows, null, 1));
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
   }
   await click(page.locator('.app-rail-item[data-row="new"]').first());
-  await page.waitForTimeout(900);
+  await page.waitForFunction(() => document.querySelector('[data-new-session-home="true"]') !== null, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(800);
   await click(page.locator('[data-perm-chip="true"]').first());
   await page.waitForTimeout(450);
-  rows.push({ w, shot: await shot("1280-fix-perm-home"), ...(await geom()) });
+  const _homeTitle = await page.evaluate(() => { const el = document.querySelector('.pop.show'); return el === null ? null : el.textContent.slice(0, 60); });
+  rows.push({ w, shot: await shot("1280-fix-perm-home"), homePermTitle: _homeTitle, ...(await geom()) });
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
-  console.log("FIXSHOTS=" + JSON.stringify(rows.filter((r) => String(r.shot).includes("fix-"))));
+
+  // 验收小修 2c 两张：非 git（当前 ws 普通文件夹）置灰 / git 仓库可用。
+  // ws 本身非 git —— 上面 fix-project 已是非-git 置灰态；这里再把 recent-a 初始化为 git 并切过去拍。
+  try {
+    const { execFileSync } = await import("node:child_process");
+    execFileSync("git", ["init", "-q"], { cwd: join(workspace, "..", "recent-a") });
+    await click(page.locator('[data-project-picker="header"] button').first());
+    await page.waitForTimeout(400);
+    await click(page.locator('.slash-menu .menu-item:has-text("最近项目甲")').first());
+    await page.waitForTimeout(900);
+    // 切项目后落在首页：底栏同款 ProjectPicker（同一份菜单 + footer），其上开下拉即可。
+    await page.waitForTimeout(600);
+    const foot = page.locator('[data-composer-control="environment"] button').first();
+    if (await foot.isVisible().catch(() => false)) {
+      await click(foot);
+      await page.waitForTimeout(450);
+      rows.push({ w, shot: await shot("1280-fix-project-git"), ...(await geom()) });
+    } else {
+      rows.push({ w, shot: "1280-fix-project-git", error: "底栏项目下拉未出现" });
+    }
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  } catch (e) { rows.push({ w, shot: "1280-fix-project-git", error: String(e) }); }
+
+    console.log("FIXSHOTS=" + JSON.stringify(rows.filter((r) => String(r.shot).includes("fix-"))));
 }
 
 await app.close();

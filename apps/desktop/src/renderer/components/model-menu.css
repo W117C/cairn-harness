@@ -147,6 +147,9 @@
    不再紧贴文字。规则住在本文件、选择器比 .mp-pop .menu-item 更具体，层叠必胜。 */
 .mp-pop .mp-models .menu-item { border: 0; border-radius: 0; justify-content: flex-start; }
 .mp-pop .mp-models .menu-item .check { margin-left: auto; }
+/* 名称列占满、勾贴行右缘：mi-name 的 flex:1 1 auto 已在下方 [role=option] 规则里，
+   但 .mp-models .menu-item 的 justify-content:flex-start 会让勾在开关后仍紧贴名字右缘——
+   margin-left:auto 在本行已把勾推到右缘（实测 checkX 在行内右端）。 */
 .mp-pop [role="option"] { font-size: var(--fs-body-sm); }
 .mp-pop [role="option"][data-highlighted="true"] { background: hsl(var(--bg-200)); }
 .mp-pop .menu-item:focus-visible { background: hsl(var(--bg-200)); }

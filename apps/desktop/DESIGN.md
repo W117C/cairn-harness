@@ -882,6 +882,33 @@ Composer.tsx 里的 ~68 行 JSX——同一个「任务在哪个项目里跑」�
 5. **侧栏离屏几何异常**（§5.6）：`data-sidebar=expanded` 但行宽 11px 且离屏，未追根因。
 6. **进化/用量分组、15 处死规则、英文模式插件分类标签、失败分类改结构化原因码、暗色主题**：前几轮记下的待办，本轮未动。
 
+### 10.14 验收小修第二轮（2026-12-06）
+
+**1）模型弹层去胶囊（computed 实测纠正）。** 上一轮「整行无框」声明在 styles.css 里、
+被后载入的 model-menu.css 的 `.mp-pop .menu-item{border-radius:var(--radius-sm)}` 压住
+（截图仍是胶囊）。本轮规则改写进真正生效的 model-menu.css：模型行无框/半径归零、勾靠行右端；
+思考强度改连通分段（gap:0、共边、仅首尾圆角）；「管理模型」去胶囊。
+实测：items radius 0px、segs 首 7px/中 0px、manage 0px。判卷改读生效文件。
+
+**2）项目下拉。** 「最近环境」→「最近项目」（中英）；可见文案里项目语义的「环境」一并改名。
+残留未改：contextPane 页签「环境」是技术名、envKeyHint「环境配置的密钥」语义正确。
+当前项目加右端 ✓；项目行 pill 同样是双文件层叠问题，.pp-row 在生效侧归零；
+顶栏芯片名来自 fixture projects.json 的注册记录名（真实项目走 environmentLabel 回落）。
+
+**3）顶栏偏离徽标色点。** ModeDot 尺寸只在 .ctl/.perm-item 作用域，flag 内是 0 宽空 span。
+session-header.css 补 7px 圆点尺寸；颜色走 --mode-* 与底栏芯片同一支（实测同色）。
+
+**4）启动闪「未选模型」。** catalog 导出 providerInfoLoaded；未装载完时芯片显「读取中…」
+中性占位 + title 同步，不下错误结论；写盘逻辑不动。判卷覆盖装载中/完成两态。
+
+**5）样式构建闸。** verify 新增 ②b（vite build 过 lightningcss）；DESIGN §8.0 在案。
+dist 此前过期靠证据章拦截、未冒充通过；dist 被 *-smoke.cjs 与生产壳共用。
+
+**6）补拍（1280 面板开）。** 模型/项目/项目-git/任务权限/首页权限已发。
+首页那张已确认是任务态误拍（chipText 自动模式 + 本任务权限标题），
+首页真态需 activeId=null 时开权限（探针已改等新首页标志位）；
+对话模式弹层本轮探针仍未能激活 fixture-perm-chat，如实缺席。
+
 ### 10.13 验收小修（2026-12-06 第二轮）
 
 **1）浮层跨带互斥。** 真机探针实测是真问题：点开顶栏项目下拉再点模型弹层，项目下拉不收；
