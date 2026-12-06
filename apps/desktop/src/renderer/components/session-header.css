@@ -70,6 +70,10 @@
   background: transparent; cursor: pointer;
 }
 .tb-perm-flag:hover { color: hsl(var(--text-000)); }
+/* 色点尺寸（2026-12-06 验收小修 3）：.mode-dot 的尺寸只在 .ctl / .perm-item 作用域里给，
+   顶栏 flag 不在那两个作用域 ⇒ 色点是 0 宽空 span，只剩空位。
+   与底栏芯片同色靠 MODE_DOT 的 --mode-* 令牌（同一支），这里只补尺寸。 */
+.tb-perm-flag .mode-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
 .tb-brand { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; }
 .tb-brand .cairn-mark { color: hsl(var(--accent-brand)); }
 .sh-details { position: relative; display: inline-flex; flex: none; }

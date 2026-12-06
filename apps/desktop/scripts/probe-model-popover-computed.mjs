@@ -69,6 +69,19 @@ const _projRows = await page.evaluate(() => {
 console.log("PROJROWS=" + JSON.stringify(_projRows));
 await click(page.locator(".mp-trigger").first());
 await page.waitForTimeout(600);
+// 回任务态再量 flag（首页没有偏离徽标：effectiveMode 只在会话里有偏离时出现）
+await click(page.locator('.session[data-session-id="fixture-perm-auto"]').first());
+await page.waitForTimeout(1200);
+const _flag = await page.evaluate(() => {
+  const el = document.querySelector('[data-perm-flag="true"] .mode-dot');
+  const flag = document.querySelector('[data-perm-flag="true"]');
+  if (el === null) return { present: false };
+  const s = getComputedStyle(el); const r = el.getBoundingClientRect();
+  const chip = document.querySelector('[data-perm-chip="true"] .mode-dot');
+  const cs = chip === null ? null : getComputedStyle(chip).backgroundColor;
+  return { present: true, w: Math.round(r.width), h: Math.round(r.height), bg: s.backgroundColor, chipBg: cs, same: cs === s.backgroundColor };
+});
+console.log("FLAGDOT=" + JSON.stringify(_flag));
 const out = await page.evaluate(() => {
   const cs = (el, props) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), ...Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])) }; };
   const which = (el) => {
