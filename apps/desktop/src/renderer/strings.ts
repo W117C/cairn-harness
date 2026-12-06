@@ -621,7 +621,7 @@ export const STR = {
   toolGroup: {
     /** 折叠态的一句话人话摘要：{tool}=中文动作词（运行/读取/写入），{reason}=为什么没执行。 */
     failureBlocked: "{tool}未执行 · {reason}",
-    reasonTimeout: "审批等待超时（无人应答即按拒绝收束）",
+    reasonTimeout: "审批超时，命令未执行（长时间没有回应，已自动拒绝）",
     reasonDenied: "被权限门拒绝",
     reasonUnattended: "无人值守模式下被拒绝",
     reasonRejected: "执行被拒绝",
@@ -661,7 +661,7 @@ export const STR = {
     auto: "自动模式",
     autoDesc: "按风险自动放行：低风险直接做，高风险再出卡",
     fullAccess: "完全允许",
-    fullAccessDesc: "不再询问任何操作（评测判卷文件仍受保护）",
+    fullAccessDesc: "不再询问任何操作",
   },
   // 过程带折叠行（2026-11-02 真机订正）：一轮的最终答复落地后，答复之前的一切收成一行。
   processFold: {

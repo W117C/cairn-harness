@@ -162,7 +162,7 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
 
   it("gate 判定说了算：超时 / 无人值守 / 门拦 / 人拒，各一句人话", () => {
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "timeout" }, copy))
-      .toBe("web_fetch未执行 · 审批等待超时（无人应答即按拒绝收束）");
+      .toBe("web_fetch未执行 · 审批超时，命令未执行（长时间没有回应，已自动拒绝）");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "unattended" }, copy))
       .toBe("web_fetch未执行 · 无人值守模式下被拒绝");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "denied" }, copy))
@@ -189,7 +189,7 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
     // 收起卡上摆的就是这一行（原文不上屏）。
     const detail = html.match(/class="tool-group-failure-detail">([^<]*)</)?.[1] ?? "";
     // 组件路径传中文动作词（web_fetch → 抓取），内部工具名不上屏（3A-1）。
-    expect(detail).toBe("抓取未执行 · 审批等待超时（无人应答即按拒绝收束）");
+    expect(detail).toBe("抓取未执行 · 审批超时，命令未执行（长时间没有回应，已自动拒绝）");
     // 原文仍可达：悬停提示（title；展开体里另有全文 <pre>）。
     const title = html.match(/class="tool-group-failure" title="([^"]*)"/)?.[1] ?? "";
     expect(title).toContain("原始报错：[permission denied] web_fetch 在 full-access 档下被门拒绝");

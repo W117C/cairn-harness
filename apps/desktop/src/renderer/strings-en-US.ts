@@ -904,7 +904,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     auto: "Smart approval",
     autoDesc: "Skip routine write prompts; high-risk actions still require approval",
     fullAccess: "Full access",
-    fullAccessDesc: "No action asks for approval (frozen evaluation files stay protected)",
+    fullAccessDesc: "No action asks for approval",
   },
   gate: {
     approvalAria: "Tool decision card: {tool}",

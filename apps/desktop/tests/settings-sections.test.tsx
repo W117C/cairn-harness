@@ -433,7 +433,7 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect(h).toContain("仅任务级");
     expect(h).toContain("不作为新任务默认");
     expect(h).toContain("不再询问任何操作");
-    expect(h).toContain("评测判卷文件仍受保护");
+    expect(h).toContain("评测判卷文件在所有档位下都受保护");
   });
 
   it("安全段：方案开关已撤（agent 自判，2026-11-03）；网络 = 只读说明行（无控件）", () => {

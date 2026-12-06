@@ -18,7 +18,7 @@ describe("设置页权限档 = 核心档位表", () => {
     const html = renderToStaticMarkup(createElement(PermissionsSection, { settings: { mode: "default" } as never, onSave: () => undefined }));
     expect(html).toContain('data-full-access-note="true"');
     expect(html).toContain("最高风险");
-    expect(html).toContain("评测判卷文件仍受保护");
+    expect(html).toContain("评测判卷文件在所有档位下都受保护");
     expect(html).toContain("仅任务级");
   });
 });

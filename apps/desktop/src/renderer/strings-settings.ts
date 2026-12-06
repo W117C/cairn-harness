@@ -62,7 +62,7 @@ export const settingsStrings = {
     overrideSaveFailed: "任务权限保存失败：{reason}",
     // 档位名 / 说明不在这里：单一事实源是 components/PermissionMenu 的 MODE_LABEL（菜单、确认框、设置面同读一份）。
     // 设置面只补风险警示行——这两句是"选了会怎样"的补充，不是档位语义的副本。
-    modeAutoWarn: "不设逐笔防线——确认后果再开。",
+    modeAutoWarn: "高风险操作仍会问你，确认后果再开启。",
     /** 选项卡上的风险徽标（2026-12-03 业主第 5 条）：风险**只用一个小标签**说，
      *  不再把整张卡染红、也不再在正文里塞 critical / 方案门 这类内部词。 */
     riskWarnTag: "谨慎开启",
