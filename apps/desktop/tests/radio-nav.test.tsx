@@ -99,7 +99,9 @@ describe("接线：应用内单选组共用同一套契约", () => {
     expect(count(general, "? 0 : -1}")).toBe(4);
     const permissions = readRendererFile("components/settings/PermissionsSection.tsx");
     expect(count(permissions, "applyRadioNavigation(e, selectedIndex,")).toBe(1);
-    expect(permissions).toContain("tabIndex={selectablePermissionMode(props.settings.mode) === m.id ? 0 : -1}");
+    expect(permissions).toContain("tabIndex={current === m.id ? 0 : -1}");
+    // current 走与持久化同一道夹取（存量 full-access 已迁回 default），不会四张卡都没选中。
+    expect(permissions).toContain("selectablePermissionMode(clampDefaultPermissionMode(props.settings.mode))");
   });
 
   it("模板网格走同一个 helper，全应用不再有第二份下标算法", () => {

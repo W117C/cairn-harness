@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { ChevronRight, ShieldAlert } from "lucide-react";
 import type { AppSettings, PermissionMode } from "../../../../../../src/main/ipc-protocol";
-import { selectablePermissionMode } from "../../../../../../src/permissions/modes";
+import { DEFAULT_PERMISSION_MODES, clampDefaultPermissionMode, selectablePermissionMode } from "../../../../../../src/permissions/modes";
 import { STR } from "../../strings";
 import { applyRadioNavigation } from "../../radio-nav";
 import { OptionCard } from "../settings-ui";
@@ -13,14 +13,15 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { MODE_LABEL, permissionConfirmCopy } from "../PermissionMenu";
 import "./permissions.css";
 
-const SETTINGS_MODE_IDS = ["read-only", "default", "auto", "full-access"] as const;
-
+// 2026-12-06 业主裁：默认档只三档。完全允许只能是**任务级覆盖**，
+// 不得当新任务起点（它也是 IM 渠道 / 团队成员这些非输入框入口唯一读得到的档）。
+// 集合取核心唯一事实源，不在这里再抄一份。
 export const MODE_OPTIONS: readonly { id: PermissionMode; label: string; desc: string; warn?: string }[] =
-  SETTINGS_MODE_IDS.map((id) => {
+  DEFAULT_PERMISSION_MODES.map((id) => {
     const info = MODE_LABEL[id];
     // 2026-11-03 业主：引导与自动两档文案重叠，合并成一个「智能审批」入口（持久化 id 仍是 auto）。
     // 它免的是"逐笔问写"，不是"什么都不问"：风险 ≥ high 的动作照样出卡。
-    const warn = id === "auto" ? STR.permissions.modeAutoWarn : id === "full-access" ? STR.permissions.modeFullWarn : undefined;
+    const warn = id === "auto" ? STR.permissions.modeAutoWarn : undefined;
     return { id, label: info.label, desc: info.desc, ...(warn === undefined ? {} : { warn }) };
   });
 
@@ -28,7 +29,7 @@ export const MODE_OPTIONS: readonly { id: PermissionMode; label: string; desc: s
  *  其余档位也显示，但只用中性色——这一条的目的是让「我现在被放宽到什么程度」始终可见，
  *  只在最松档才值得占用一行危险色。 */
 function CurrentTier(props: { mode: PermissionMode }): React.JSX.Element {
-  const current = selectablePermissionMode(props.mode);
+  const current = selectablePermissionMode(clampDefaultPermissionMode(props.mode));
   const info = MODE_LABEL[current];
   const danger = current === "full-access";
   return (
@@ -46,14 +47,17 @@ export function PermissionsSection(props: {
 }): React.JSX.Element {
   const [confirmMode, setConfirmMode] = useState<PermissionMode | null>(null);
   const requestMode = (id: PermissionMode): void => {
-    if ((id === "auto" || id === "full-access") && props.settings.mode !== id) {
+    if (id === "auto" && props.settings.mode !== id) {
       setConfirmMode(id);
       return;
     }
     props.onSave({ mode: id });
   };
   const confirmCopy = confirmMode === null ? null : permissionConfirmCopy(confirmMode);
-  const selectedIndex = MODE_OPTIONS.findIndex((m) => m.id === selectablePermissionMode(props.settings.mode));
+  // 显示跟持久化走同一道夹取：存量 full-access 已被迁回 default，
+  // 这里也用夹取后的值 ⇒ 不会出现「四张卡一张都没选中」的坏状态。
+  const current = selectablePermissionMode(clampDefaultPermissionMode(props.settings.mode));
+  const selectedIndex = MODE_OPTIONS.findIndex((m) => m.id === current);
   return (
     <>
       <CurrentTier mode={props.settings.mode} />
@@ -63,25 +67,36 @@ export function PermissionsSection(props: {
             {MODE_OPTIONS.map((m) => (
               <OptionCard
                 key={m.id}
-                checked={selectablePermissionMode(props.settings.mode) === m.id}
+                checked={current === m.id}
                 title={m.label}
                 desc={m.desc}
-                tabIndex={selectablePermissionMode(props.settings.mode) === m.id ? 0 : -1}
+                tabIndex={current === m.id ? 0 : -1}
                 onKeyDown={(e) => {
                   applyRadioNavigation(e, selectedIndex, MODE_OPTIONS.length, (index) => {
                     const target = MODE_OPTIONS[index];
                     if (target !== undefined) requestMode(target.id);
                   });
                 }}
-                // 2026-12-03 业主第 5 条：四个选项**同一种卡片**。
+                // 2026-12-03 业主第 5 条：选项**同一种卡片**。
                 // 风险不再染整张卡（红描边 + 红底会让「选项」看起来像「错误」），
                 // 只用一个很小的徽标说；内部词收进页尾「技术细节」。
                 {...(m.warn !== undefined ? { warn: m.warn } : {})}
-                {...(m.warn !== undefined ? { riskTag: m.id === "full-access" ? STR.permissions.riskDangerTag : STR.permissions.riskWarnTag } : {})}
-                {...(m.warn !== undefined ? { riskTone: m.id === "full-access" ? ("danger" as const) : ("warn" as const) } : {})}
+                {...(m.warn !== undefined ? { riskTag: STR.permissions.riskWarnTag } : {})}
+                {...(m.warn !== undefined ? { riskTone: "warn" as const } : {})}
                 onSelect={() => { requestMode(m.id); }}
               />
             ))}
+          </div>
+          {/* 2026-12-06 业主裁：「完全允许」不可作默认档 ⇒ 它不再是第四张可选卡，
+              而是一行**说明位**：告诉读者它存在、以及在哪里开。
+              摆一张禁用卡会让人反复去点一个永远点不亮的选项。 */}
+          <div className="ss-full-note" data-full-access-note="true">
+            <strong>{MODE_LABEL["full-access"].label}</strong>
+            <span className="ss-full-risk" data-tone="danger">{STR.permissions.riskDangerTag}</span>
+            {/* 两句都是新信息：它**做什么**（含硬边界）与它**在哪开**。
+                只留后者会让读者不知道这一档到底放开了什么。 */}
+            <span>{MODE_LABEL["full-access"].desc}</span>
+            <span>{STR.permissions.fullAccessNote}</span>
           </div>
         </Card>
       </Section>

@@ -22,3 +22,13 @@
 .perm-current-v { font-weight: var(--fw-semibold); color: hsl(var(--text-000)); }
 .perm-current[data-tone="danger"] .perm-current-v { color: hsl(var(--color-danger-ink)); }
 .perm-current-note { flex-basis: 100%; padding-left: 23px; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
+
+/* 完全允许说明位（2026-12-06）：不是第四张禁用卡，而是一行说明。
+   摆禁用卡会让人反复去点一个永远点不亮的选项；说明位只回答「它在哪开」。
+   分隔线与卡内选项同一条，不另起一张卡。 */
+.ss-full-note {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
+  padding: 10px 12px; border-top: 1px solid var(--hairline);
+  font-size: var(--fs-caption-sm); color: hsl(var(--text-200));
+}
+.ss-full-note strong { font-weight: var(--fw-medium); color: hsl(var(--text-300)); }

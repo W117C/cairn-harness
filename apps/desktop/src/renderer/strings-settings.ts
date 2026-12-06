@@ -52,8 +52,10 @@ export const settingsStrings = {
   },
   permissions: {
     currentTier: "当前权限档",
-    modesTitle: "权限档",
-    modesHint: "下一轮派活生效",
+    modesTitle: "默认权限档",
+    modesHint: "新任务的起点",
+    /** 完全允许不再是可选卡，而是说明位：它存在，但只能在单个任务里临时开。 */
+    fullAccessNote: "仅任务级：在输入区为单个任务开启，不作为新任务默认；关掉应用即失效。",
     /** 存量迁移通知（2026-12-06）：降档必须告知，不静默。只在真发生迁移时出一次。 */
     defaultDowngradedNotice: "默认权限档原来是「完全允许」，已迁回「需要审批」——完全允许现在只能在单个任务里临时开启。",
     /** 任务级覆盖落盘失败（2026-12-06）。完全允许不走这条路（它本来就不落盘）。 */
@@ -65,7 +67,6 @@ export const settingsStrings = {
      *  不再把整张卡染红、也不再在正文里塞 critical / 方案门 这类内部词。 */
     riskWarnTag: "谨慎开启",
     riskDangerTag: "最高风险",
-    modeFullWarn: "最松档：不再逐笔确认任何动作。",
     /** 内部词收进「详情」（Seatbelt / 方案门 / critical / 评测判卷文件）。 */
     internalsTitle: "技术细节",
     internalsBody: "沙箱在 macOS 走 Seatbelt；「方案门」指开工前的方案确认；critical 属风险分级；评测判卷文件在所有档位下都受保护。",

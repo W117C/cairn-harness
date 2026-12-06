@@ -405,16 +405,19 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
   const perms = (over: Partial<AppSettings> = {}): string =>
     renderToStaticMarkup(<PermissionsSection settings={S(over)} onSave={noop} />);
 
-  it("四档 OptionCard（role=radio 恰四枚，含 full-access）；当前档恰一枚 on", () => {
+  it("三档 OptionCard（role=radio 恰三枚）+ 完全允许说明位；当前档恰一枚 on", () => {
     const h = perms({ mode: "guided" });
-    expect((h.match(/role="radio"/g) ?? []).length).toBe(4);
-    expect((h.match(/ss-opt on( |")/g) ?? []).length).toBe(1);
+    // 2026-12-06 业主裁：默认档只三档，完全允许不可作默认。
+    expect((h.match(/role="radio"/g) ?? []).length).toBe(3);
+    expect((h.match(/ss-opt on( |\")/g) ?? []).length).toBe(1);
+    // 四个档名仍都读得到（完全允许在说明位里，不是消失了）。
     for (const t of ["只读", "需要审批", "自动模式", "完全允许"]) expect(h).toContain(t);
-    // 旧 guided 配置落到「自动模式」那一格；已存值是最松档时也要有选中项。
-    expect((perms({ mode: "full-access" }).match(/ss-opt on( |")/g) ?? []).length).toBe(1);
+    // 旧 guided 配置落到「自动模式」那一格；存量 full-access 被夹回 default，同样恰一枚选中。
+    expect((perms({ mode: "full-access" }).match(/ss-opt on( |\")/g) ?? []).length).toBe(1);
+    expect(perms({ mode: "full-access" })).toContain('aria-checked="true"');
   });
 
-  it("四个选项同一种卡片；风险只用一个徽标（2026-12-03 业主第 5 条）", () => {
+  it("三个选项同一种卡片；风险只用一个徽标（2026-12-03 业主第 5 条）", () => {
     const h = perms();
     // 卡片不再染红/染黄：风险改由小徽标说，避免「选项」看起来像「错误」。
     expect(h).not.toContain("ss-opt danger");
@@ -424,8 +427,11 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     // （riskAskAt 仍是 high）。旧文案「全部放行」让用户以为切了就万事大吉 ⇒ 实测读成"切换没用"。
     expect(h).toContain("低风险直接做，高风险再出卡");
     expect(h).not.toContain("全部放行");
-    // 最松档同样带警示：风险线 / critical 也不再询问；硬边界（评测判卷文件）必须写在说明里。
-    expect(h).toContain("最松档");
+    // 2026-12-06：完全允许不再是可选卡，而是说明位（它只能是任务级覆盖）。
+    // 说明位必须告诉读者它在哪开、以及为什么不能当默认。
+    expect(h).toContain('data-full-access-note="true"');
+    expect(h).toContain("仅任务级");
+    expect(h).toContain("不作为新任务默认");
     expect(h).toContain("不再询问任何操作");
     expect(h).toContain("评测判卷文件仍受保护");
   });
