@@ -49,24 +49,20 @@ export function ComposerAttachMenu(props: {
           <span>{strings.composer.attachFolder}</span><span className="sub">{strings.composer.attachFolderSub}</span>
         </button>
       )}
-      <button
-        className="menu-item"
-        role="menuitem"
-        onClick={() => { props.onClose(); props.onPaste(); }}
-      >
-        <span>{strings.composer.attachPaste}</span>
-      </button>
-      <button
-        className="menu-item"
-        role="menuitem"
-        disabled={props.recentRefs.length === 0}
-        title={props.recentRefs.length === 0 ? strings.composer.attachRecentEmpty : undefined}
-        onClick={props.onToggleRecent}
-      >
-        <span>{strings.composer.attachRecent}</span>
-        <span className="sub">{String(props.recentRefs.length)}</span>
-        <span className="ac-chev" aria-hidden="true"><ChevronRight size={11} /></span>
-      </button>
+      {/* 2026-12-06（第二批第 2 项）：「粘贴截图」菜单项已删——⌘V 仍可用，
+          它是同一通道的手动入口，摆在这里只是把菜单撑长；说明改放「+」的悬停提示。
+          「引用最近文件」为 0 时**整条隐藏**，不再摆一条点不动的禁用项。 */}
+      {props.recentRefs.length > 0 && (
+        <button
+          className="menu-item"
+          role="menuitem"
+          onClick={props.onToggleRecent}
+        >
+          <span>{strings.composer.attachRecent}</span>
+          <span className="sub">{String(props.recentRefs.length)}</span>
+          <span className="ac-chev" aria-hidden="true"><ChevronRight size={11} /></span>
+        </button>
+      )}
       {props.recentOpen && props.recentRefs.map((p) => (
         <button
           key={p}

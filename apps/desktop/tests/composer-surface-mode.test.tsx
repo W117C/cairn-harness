@@ -101,7 +101,7 @@ describe("surface mode composition wiring", () => {
     const app = readAppSurface();
     expect(app).toContain("showCodeTools={false}");
     expect(app).not.toContain('codeMode={surfaceMode');
-    expect(app).toContain("<ComposerDeveloperToolsMenu");
+    expect(app).not.toContain("<ComposerDeveloperToolsMenu");
     expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode={surfaceMode}");
     expect(app).not.toContain("showCodeTools={surfaceMode === \"code\"}");

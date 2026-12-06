@@ -36,7 +36,6 @@ import { ComposerDock } from "./composer/ComposerDock";
 import { ComposerEditor } from "./composer/ComposerEditor";
 import { ComposerChin } from "./composer/ComposerChin";
 import { ComposerMentionMenu, type ComposerMentionHit, type ComposerMentionState } from "./composer/ComposerMentionMenu";
-import { ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
 import { ProjectPicker } from "./ProjectPicker";
 import { ComposerAttachControl } from "./composer/ComposerAttachControl";
 import { environmentLabel, slashCommandOf, thinkingSupportedFor } from "./composer/composer-labels";
@@ -326,7 +325,7 @@ export function Composer(props: {
   // 两个浮层同屏叠放（真机复现：几何真的重叠，用量浮层盖住模型菜单右半，命中测试落在
   // 用量浮层上）。现在模型菜单也写这个槽（受控件），同带互斥。
   // 逻辑在 composer-overlays.ts（Composer 已近行数帽，浮层槽有自己的家 + 自己的判卷面）。
-  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen, setEnvironmentOpen, setWorktreeOpen } = useComposerOverlaySlot();
+  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen, setEnvironmentOpen } = useComposerOverlaySlot();
   // v7 附件注入（路径右键「附为上下文」）：seq 变化 append 一次（同一路径已在列表则不加）。
   const lastInjectedAttachment = useRef(0);
   // 附件/权限两个菜单的外点与 Esc 关闭（2026-10-17 真机实证：菜单开着按 Esc 不关，点外面也不关——
@@ -335,7 +334,6 @@ export function Composer(props: {
   const permWrapRef = useRef<HTMLDivElement | null>(null);
   // P2 环境行与工作树行的浮层收口（与 attach/perm 同一套外点/Esc 手势）。
   const envWrapRef = useRef<HTMLDivElement | null>(null);
-  const wtWrapRef = useRef<HTMLDivElement | null>(null);
   // 用量环的明细浮层（2026-10-19 独立评审追出）：此前只有 attach/perm 两个菜单接了
   // usePopoverDismiss，用量浮层两个手势都不认 ⇒ 点开后按 Esc 不关、点外面也不关，
   // 它一直钉在输入框上方盖着内容，用户只能再点一次环、或点里面的「压缩历史…」、或切会话。
@@ -346,7 +344,6 @@ export function Composer(props: {
   usePopoverDismiss(menu === "perm", closeMenu, permWrapRef);
   // 环境行/worktree 行的浮层与 attach/perm 同一套外点/Esc 手势（setMenu("none") 即关整槽）。
   usePopoverDismiss(overlayLayer === "environment", closeMenu, envWrapRef);
-  usePopoverDismiss(overlayLayer === "worktree", closeMenu, wtWrapRef);
   // 键盘导航（2026-10-18）：两个自绘菜单支持 ↓/↑ / Home / End，焦点在触发钮上时 ↓ 也能开菜单；
   // 此前只有 Tab 能进菜单，与模型菜单/命令面板的手感不一致。
   const attachKeys = useMenuKeyboard(menu === "attach", setAttachOpen, attachWrapRef);
@@ -1006,17 +1003,6 @@ export function Composer(props: {
               browseAllRef={browseAllRef}
               controlName="environment"
               {...(props.onOpenProjectBrowser !== undefined ? { onOpenBrowser: props.onOpenProjectBrowser } : {})}
-            />
-          ) : null}
-          worktree={props.onWorktreeAction !== undefined ? (
-            <ComposerWorktreeControl
-              wrapRef={wtWrapRef}
-              open={overlayLayer === "worktree"}
-              isolated={props.worktreeIsolated === true}
-              disabled={disabled}
-              onToggle={() => { setWorktreeOpen(overlayLayer !== "worktree"); }}
-              onClose={() => { setWorktreeOpen(false); }}
-              onAction={props.onWorktreeAction}
             />
           ) : null}
           model={

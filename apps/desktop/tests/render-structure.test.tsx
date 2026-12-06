@@ -33,7 +33,7 @@ describe("Agent OS shell wiring", () => {
     expect(surface).toContain('data-session-header="true"');
     expect(surface).toContain('data-new-session-home="true"');
     expect(readRendererFile("panes/WorkbenchSidebar.tsx")).not.toContain("<SurfaceModeControl");
-    expect(readRendererFile("components/composer/ComposerChin.tsx")).toContain("<ComposerDeveloperToolsMenu");
+    expect(readRendererFile("components/composer/ComposerChin.tsx")).not.toContain("<ComposerDeveloperToolsMenu");
     expect(surface).not.toContain('data-row="customize"');
     expect(readRendererFile("components/NewSessionHome.tsx")).not.toContain("<QuickStarts");
     expect(surface).toContain("<PostSendSuggestions");

@@ -1,59 +1,38 @@
-import "./helpers/dom-host-install";
+// 扳手已移除（2026-12-06 · 第二批第 2 项）。
+//
+// 本文件原本测「开发工具弹层」的结构与行为。业主裁定移除扳手后，那两个组件已删——
+// 但**不删用例**：改写成反向判卷，钉住「不许回来」，用例数不减。
+// 搬走的三样各有归宿，这里逐一钉它们确实在新位置：
+//   · 任务模式分段 + 权限芯片 → 权限弹层（ComposerPermissionMenu）
+//   · 工作树 → 顶栏项目下拉的 footer（ProjectPicker）
+//   · 文件夹引用 → 只在「+」菜单
 import { describe, expect, it } from "vitest";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
-import { ComposerDeveloperTools } from "../src/renderer/components/composer/ComposerDeveloperTools";
-import { ComposerDeveloperToolsMenu } from "../src/renderer/components/composer/ComposerDeveloperToolsMenu";
-import { fire, type ElementNode } from "./helpers/dom-host";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
-// 2026-12-06 业主裁定后，扳手弹层**只剩工作树**：
-//   · 任务模式分段 + 权限芯片并入权限弹层（同一个问题的两半）；
-//   · 文件夹引用只留「+」菜单（两处调的是同一个 addAttachment）。
-// 原先在这里的「分段可点、焦点进弹层」覆盖**没有删**，搬到了 composer-permission-chip.test.tsx。
-describe("ComposerDeveloperTools", () => {
-  it("opens a named dialog that carries only the worktree control", async () => {
-    const host = document.createElement("div") as unknown as ElementNode;
-    (document.body as unknown as ElementNode).appendChild(host);
-    let root: Root | null = null;
-    const descendants = (node: ElementNode): ElementNode[] => node.childNodes.flatMap((child) => {
-      if (child.nodeType !== 1) return [];
-      const element = child as ElementNode;
-      return [element, ...descendants(element)];
-    });
-    try {
-      await act(async () => {
-        root = createRoot(host as unknown as HTMLElement);
-        root.render(<ComposerDeveloperToolsMenu worktree={<button type="button">Worktree</button>} />);
-      });
-      const trigger = descendants(host).find((node) => node.getAttribute("aria-haspopup") === "dialog")!;
-      act(() => { fire(trigger, "onClick"); });
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
-      expect(trigger.getAttribute("aria-expanded")).toBe("true");
-      const panel = descendants(host).find((node) => node.getAttribute("data-composer-developer-tools") === "true")!;
-      expect(panel).toBeTruthy();
-      expect(panel.textContent).toContain("Worktree");
-      expect(panel.textContent).not.toContain("Folder");
-      expect(panel.textContent).not.toContain("Permissions");
-      expect(descendants(panel).some((node) => node.getAttribute("data-surface-mode-control") === "true")).toBe(false);
-    } finally {
-      act(() => { root?.unmount(); });
-      host.parentNode?.removeChild(host);
-    }
+describe("扳手移除后不许回来", () => {
+  it("底栏不再有 tools 槽，两个扳手组件也不在产品面里", () => {
+    // 钉底栏控制元组的具体形状，而不是裸 ["tools"（别的文件也有这个词）。
+    expect(readAppSurface()).not.toContain('["tools", (');
+    expect(readAppSurface()).not.toContain("ComposerDeveloperToolsMenu");
+    const surface = readAppSurface();
+    expect(surface).not.toContain("<ComposerDeveloperToolsMenu");
+    expect(surface).not.toContain("<ComposerDeveloperTools ");
+    expect(surface).not.toContain('data-composer-developer-tools="true"');
   });
 
-  it("keeps workspace controls behind a named contextual panel", () => {
-    const html = renderToStaticMarkup(
-      <ComposerDeveloperTools worktree={<button type="button">Worktree</button>} />,
-    );
-    expect(html).toContain('data-composer-developer-tools="true"');
-    expect(html).toContain('aria-label="开发工具"');
-    expect(html).toContain("Worktree");
-    // 搬走的三样一个都不许留在这儿（否则就是同一件事两个入口）。
-    expect(html).not.toContain('data-surface-mode-control="true"');
-    expect(html).not.toContain("Folder");
-    expect(html).not.toContain("Permissions");
-    // 2026-12-01 规范：「选择项目」已提到主行，不再在这个弹层里。
-    expect(html).not.toContain("Environment");
+  it("搬走的三样都在新位置（不是删掉了功能）", () => {
+    // 任务模式分段 + 权限四档 → 权限弹层
+    const perm = readRendererFile("components/ComposerPermissionMenu.tsx");
+    expect(perm).toContain("<SurfaceModeControl");
+    expect(perm).toContain("<PermissionMenu");
+    // 工作树 → 顶栏项目下拉的 footer
+    const view = readRendererFile("panes/WorkbenchView.tsx");
+    expect(view).toContain("worktreeFooter");
+    expect(view).toContain("<ComposerWorktreeControl");
+    const picker = readRendererFile("components/ProjectPicker.tsx");
+    expect(picker).toContain("{props.footer}");
+    // 文件夹引用 → 只在「+」菜单（产品面里 addDirectory 通道只剩这一处入口）
+    const attach = readRendererFile("components/ComposerAttachMenu.tsx");
+    expect(attach).toContain("props.onAddDirectory(dir)");
   });
 });

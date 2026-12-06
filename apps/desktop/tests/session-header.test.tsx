@@ -159,7 +159,7 @@ describe("SessionHeader 几何与拖拽", () => {
     expect(app).toContain("<SessionHeader");
     expect(app).toContain("showCodeTools={false}");
     expect(app).not.toContain('codeMode={surfaceMode');
-    expect(app).toContain("<ComposerDeveloperToolsMenu");
+    expect(app).not.toContain("<ComposerDeveloperToolsMenu");
     expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode,");
     expect(app).toContain('pageMode={destination !== "chat"}');

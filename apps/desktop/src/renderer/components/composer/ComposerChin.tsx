@@ -1,11 +1,9 @@
 import type { ReactNode } from "react";
 import { useStrings } from "../../state/locale";
-import { ComposerDeveloperToolsMenu } from "./ComposerDeveloperToolsMenu";
 
 export interface ComposerChinProps {
   add: ReactNode;
   environment: ReactNode;
-  worktree: ReactNode;
   model: ReactNode;
   permissions: ReactNode;
   usage: ReactNode;
@@ -19,12 +17,6 @@ export function ComposerChin(props: ComposerChinProps): React.JSX.Element {
   const STR = useStrings();
   const controls: readonly ComposerControl[] = [
     ["add", props.add],
-    ["tools", (
-      <ComposerDeveloperToolsMenu
-        worktree={props.worktree}
-        {...(props.onDeveloperToolsOpen !== undefined ? { onOpen: props.onDeveloperToolsOpen } : {})}
-      />
-    )],
     ["model", props.model],
     // 2026-12-01 规范：「选择环境」从开发工具弹层提到主行，**放在模型选择旁边**。
     // 理由：环境是常用选择（与模型同级），藏进「工具」弹层等于把它降级成高级功能。
@@ -42,8 +34,8 @@ export function ComposerChin(props: ComposerChinProps): React.JSX.Element {
   //   左 = add / tools / model / environment / permissions（「+」、工作树、模型、项目、权限）
   //   右 = usage / send（用量环、发送）
   // 「开启自动模式」已删：它就是权限档的 auto 档，芯片常驻且运行中可用后它没有存在理由。
-  const leading = controls.slice(0, 5).filter(isVisible);
-  const trailing = controls.slice(5).filter(isVisible);
+  const leading = controls.slice(0, 4).filter(isVisible);
+  const trailing = controls.slice(4).filter(isVisible);
 
   return (
     <div

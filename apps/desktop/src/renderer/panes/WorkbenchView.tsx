@@ -14,6 +14,8 @@ import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 import type { ComposerLockReason,SendDisposition } from "../send-queue";
 import type { StickyScroll } from "../useStickyScroll";
 import { renderAppToolbar } from "./AppToolbar";
+import { ComposerWorktreeControl } from "../components/composer/ComposerWorkspaceControls";
+import { usePopoverDismiss } from "../components/Popover";
 // WorkbenchView: extracted without changing event or callback behavior.
 import { ArrowDown,Check,Folder } from "lucide-react";
 import { menuNavIndex } from "../components/popover-keys";
@@ -493,10 +495,28 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const workTodos = useMemo(() => todoProjection(events), [events]);
   // 顶栏项目下拉的开合（2026-12-06 第二批第 1 项）。AppToolbar 是纯函数，状态放这里。
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  // 工作树动作并入顶栏项目下拉（2026-12-06 第二批第 2 项：扳手已移除）。
+  const [wtMenuOpen, setWtMenuOpen] = useState(false);
+  const wtHeaderRef = useRef<HTMLDivElement | null>(null);
+  usePopoverDismiss(wtMenuOpen, () => { setWtMenuOpen(false); }, wtHeaderRef);
+  const worktreeFooter = activeId === null ? undefined : (
+    <>
+      <div className="menu-sep" role="presentation" />
+      <ComposerWorktreeControl
+        wrapRef={wtHeaderRef}
+        open={wtMenuOpen}
+        isolated={activeSession?.isolated === true}
+        disabled={false}
+        onToggle={() => { setWtMenuOpen((v) => !v); }}
+        onClose={() => { setWtMenuOpen(false); }}
+        onAction={(action) => { setWtMenuOpen(false); routeComposerWorktreeAction(action, activeSession, { confirm: setWtDiscard, execute: (next, session) => { void sessionWorktreeOp(next, session); } }); }}
+      />
+    </>
+  );
   // ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）：侧栏 brandline 随头部行下架——
   // 品牌标只在标题栏（工作区无会话时中栏补印），不再有「侧栏在场就不印」的第二判据。
   // 第 1041 页的不变量仍成立：同屏恰好一枚品牌标（SessionHeader 单点渲染）。
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, projectMenuOpen, onToggleProjectMenu: () => { setProjectMenuOpen((v) => !v); }, onCloseProjectMenu: () => { setProjectMenuOpen(false); }, onOpenProjectBrowser: (trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { setProjectMenuOpen(false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, projectMenuOpen, onToggleProjectMenu: () => { setProjectMenuOpen((v) => !v); }, onCloseProjectMenu: () => { setProjectMenuOpen(false); }, onOpenProjectBrowser: (trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { setProjectMenuOpen(false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>

@@ -12,7 +12,7 @@ export const composerStrings = {
     workspaceAria: "当前工作区",
     suggestionKbdTip: "想下一条：按 Tab 让 Cairn 提一个下一步建议",
     suggestionFail: "想建议失败（{brief}）——再按一次 Tab 重试。",
-    attachTitle: "添加引用",
+    attachTitle: "添加引用（也可直接 ⌘V 粘贴截图）",
     developerToolsAria: "开发工具",
     toolbarAria: "输入工具",
     attachUpload: "上传文件…",

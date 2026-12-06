@@ -34,7 +34,7 @@ describe("official Composer surface", () => {
     // 2026-12-01 规范：「选择项目」从开发工具弹层提到主行，**放在模型选择旁边**。
     // 2026-12-06 业主：左 = +/扳手/模型/项目/权限；右 = 用量环/发送。
     // 「开启自动模式」已删——它就是权限档的 auto 档，芯片常驻后它没有存在理由。
-    expect(names).toEqual(["add", "tools", "model", "environment", "permissions", "usage", "send"]);
+    expect(names).toEqual(["add", "model", "environment", "permissions", "usage", "send"]);
     const modelAt = names.indexOf("model");
     const envAt = names.indexOf("environment");
     expect(envAt - modelAt, "environment 必须紧挨 model（规范：作为另一个按钮放在它旁边）").toBe(1);
@@ -44,7 +44,8 @@ describe("official Composer surface", () => {
     for (const node of nodes) {
       expect(node.querySelector("button")?.tagName).toBe("BUTTON");
     }
-    expect(nodes.find((node) => node.getAttribute("data-composer-control") === "tools")?.querySelector("button")?.getAttribute("aria-label")).toBe("开发工具");
+    // 2026-12-06：扳手已移除，底栏不再有 tools 槽。
+    expect(nodes.some((node) => node.getAttribute("data-composer-control") === "tools")).toBe(false);
     for (const [index, name] of ["add", "model", "usage", "send"].entries()) {
       expect(nodes.find((node) => node.getAttribute("data-composer-control") === name)?.textContent).toBe(labels[index]);
     }
