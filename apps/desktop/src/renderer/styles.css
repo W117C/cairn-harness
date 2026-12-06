@@ -3962,9 +3962,9 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
      （880 窗实测：空态气沟 41 vs 输入区 16，问候左缘 345 vs 输入卡 320）。 */
   .main { --reading-pad-x: 24px; }
 }
-@media (max-width: 920px) {
-  .main { --reading-pad-x: 16px; }
-}
+/* 2026-12-06（第二批第 6 项）：这条断点已搬到 cairn-theme.css。
+   原因：cairn-theme.css 后载入且同特异性，它里那条 24px 基准
+   恒压过这里，16px 从来没生效。基准与断点必须同层。 */
 @media (max-width: 620px) {
   /* 字号不再在窄窗反向上调（原 clamp(1.75rem, 7vw, 2rem) 比基准 22px 还大一档）：
      窄窗只改对齐与换行，字号跟基准走。 */

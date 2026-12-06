@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readRendererFile } from "./helpers/app-surface";
 
 const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
 
@@ -80,9 +81,12 @@ describe("阅读列宽单源（--col-max）", () => {
 
 describe("阅读气沟单源（--reading-pad-x）", () => {
   it("只在 .main 上收窄，消费者不各写 41/24/16", () => {
-    expect((css.match(/--reading-pad-x:/g) ?? []).length).toBe(3);
+    // 2026-12-06（第二批第 6 项）：920 断点搬到 cairn-theme.css——它后载入且同特异性，
+    // 留在 styles.css 会被恒压成 24px，断点从未生效（实测 880 窗修前 24 / 修后 16）。
+    // 单源判据随之升级：styles.css 剩 2 处，16px 那处必须在 cairn-theme 层。
+    expect((css.match(/--reading-pad-x:/g) ?? []).length).toBe(2);
     expect(css).toContain(".main { --reading-pad-x: 24px; }");
-    expect(css).toContain(".main { --reading-pad-x: 16px; }");
+    expect(readRendererFile("cairn-theme.css")).toContain(".main { --reading-pad-x: 16px; }");
     expect(css).toContain(".main { --reading-pad-x: var(--space-16); }");
     // 令牌不许再落到单个消费者上：只改 .reading 会让首页 hero 与门卡错开 25px。
     expect(css).not.toMatch(/\.reading\s*\{[^}]*--reading-pad-x\s*:/);

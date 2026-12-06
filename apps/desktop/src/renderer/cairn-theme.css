@@ -415,6 +415,10 @@ body[data-dsh-claude-style] {
    这样正文、输入卡、代码块、表格共用同一条左右边缘。 */
 .main {
   --col-max: min(var(--chat-col), 100%);
+  /* 基准气沟。**窄窗断点必须写在本层**（2026-12-06 第二批第 6 项）：
+     本文件在 main.tsx 里比 styles.css **后载入**（行 34 vs 8），同特异性下后来者胜。
+     改前 styles.css 的 @media(max-width:920px){.main{--reading-pad-x:16px}} 被这里恒压成 24，
+     窄窗气沟断点从来没生效过。基准与断点放同一层，层叠才正确。 */
   --reading-pad-x: 24px;
   /* 主列安全区（2026-12-05 阶段 4 第 1 项）：680 是**理想**列宽，不是下限。
      右面板把主列压到 680 以下时，`max-width: 680px` + `width: 100%` 就等于主列全宽
@@ -424,6 +428,10 @@ body[data-dsh-claude-style] {
      气沟取 --reading-pad-x：与 .empty / .empty-below / .empty-context 自带的横向内边距同一个值，
      所以窄主列下它们的**内容**边缘仍与阅读列逐像素对齐（都是 100% - 48px）。 */
   --chat-col-fit: min(var(--chat-col), calc(100% - 2 * var(--reading-pad-x)));
+}
+/* 窄窗气沟断点（从 styles.css 搬来，原因见上）。阈值与原值不变。 */
+@media (max-width: 920px) {
+  .main { --reading-pad-x: 16px; }
 }
 
 /* ── 2) 输入卡：浮起卡片，不贴底全宽 ─────────────────────────────────

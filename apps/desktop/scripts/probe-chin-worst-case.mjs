@@ -98,6 +98,8 @@ const measure = () => page.evaluate(() => {
     // 收起是否真触发：看计算样式，不看阈值猜。
     modelCollapsed: (() => { const n = document.querySelector('.mp-name'); return n === null ? null : getComputedStyle(n).display === 'none'; })(),
     modelIconShown: (() => { const n = document.querySelector('.mp-ico'); return n === null ? null : getComputedStyle(n).display !== 'none'; })(),
+    // 窄窗气沟（第二批第 6 项）：≤920 应为 16px，否则 24px。
+    readingPadX: main === null ? null : getComputedStyle(main).getPropertyValue('--reading-pad-x').trim(),
     overflowX: chin.scrollWidth > chin.clientWidth + 1,
   };
 });
