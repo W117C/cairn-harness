@@ -467,7 +467,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     attachUpload: "Upload files…",
     attachFolder: "Add folder…",
     attachFolderSub: "Read text files in the folder as references",
-    attachPaste: "Paste screenshot (⌘V)",
     attachRecent: "Reference a recent file",
     attachRecentEmpty: "No files have been referenced in this session yet",
     pasteEmpty: "The clipboard has no content to paste",

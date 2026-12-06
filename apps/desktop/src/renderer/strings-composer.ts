@@ -18,7 +18,6 @@ export const composerStrings = {
     attachUpload: "上传文件…",
     attachFolder: "添加文件夹…",
     attachFolderSub: "目录内文本按引用读取",
-    attachPaste: "粘贴截图（⌘V）",
     attachRecent: "引用最近文件",
     attachRecentEmpty: "本任务还没有引用过文件",
     pasteEmpty: "剪贴板里没有可粘贴的内容",

@@ -41,7 +41,7 @@ describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
     expect(html).toContain(`>${STR.composer.attachUpload}<`);
     expect(html).toContain(`>${STR.composer.attachFolder}<`);
     // 2026-12-06（第二批第 2 项）：粘贴截图菜单项已删（⌘V 仍可用，说明在「+」悬停提示里）。
-    expect(html).not.toContain(`>${STR.composer.attachPaste}<`);
+    expect(html).not.toContain(">粘贴截图（⌘V）<");
     expect(html).toContain(STR.composer.attachTitle);
     // 引用最近文件为 0 时整条隐藏 ⇒ 本例 base 无最近引用，断言它不在；有引用时的形态见下一条。
     expect(html).not.toContain(`>${STR.composer.attachRecent}<`);
@@ -68,7 +68,7 @@ describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
       );
       expect(html).toContain(`>${english.composer.attachUpload}<`);
       expect(html).toContain(`>${english.composer.attachFolder}<`);
-      expect(html).not.toContain(`>${english.composer.attachPaste}<`);
+      expect(html).not.toContain(">Paste screenshot (⌘V)<");
       // 无最近引用 ⇒ 整条隐藏（2026-12-06）；英文文案本身随 locale 更新由上传/文件夹两条钉住。
       expect(html).not.toContain(`>${english.composer.attachRecent}<`);
       expect(html).toContain(english.modelPicker.triggerAria);
@@ -82,7 +82,7 @@ describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
     const html = renderToStaticMarkup(<Composer {...base} />);
     expect(html).not.toContain(`>${STR.composer.attachUpload}<`);
     expect(html).not.toContain(`>${STR.composer.attachFolder}<`);
-    expect(html).not.toContain(`>${STR.composer.attachPaste}<`);
+    expect(html).not.toContain(">粘贴截图（⌘V）<");
     expect(html).not.toContain(`>${STR.composer.attachRecent}<`);
   });
 

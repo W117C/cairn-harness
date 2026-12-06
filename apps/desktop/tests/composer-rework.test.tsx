@@ -17,6 +17,8 @@ import { readAppSurface } from "./helpers/app-surface";
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const composerSrc = read("../src/renderer/components/Composer.tsx") + "\n" + read("../src/renderer/components/ComposerAttachments.tsx") + "\n" + read("../src/renderer/components/ComposerAttachMenu.tsx") + "\n" + read("../src/renderer/components/ComposerPermissionMenu.tsx");
 const appSrc = readAppSurface();
+// 否定断言读面（同 appSrc）：这些串在整个应用面里都不许回来，不是只在这一组分片里。
+const surface = appSrc;
 const css = read("../src/renderer/styles.css");
 
 const base = {
@@ -50,27 +52,30 @@ const OPTIONS: ModelOption[] = [
 ];
 
 describe("P2-2 ＋ 菜单四项（零路径输入）", () => {
-  it("四项文案在场：上传文件… / 添加文件夹… / 粘贴截图（⌘V） / 引用最近文件", () => {
-    const html = renderToStaticMarkup(<Composer {...base} stopped={false} />);
-    expect(html).toContain(STR.composer.attachUpload);
-    expect(html).toContain(STR.composer.attachFolder);
-    expect(html).toContain(STR.composer.attachPaste);
-    expect(html).toContain(STR.composer.attachRecent);
+  it("菜单三项文案在场：上传文件… / 添加文件夹… / 引用最近文件（粘贴截图项已删，⌘V 仍可用）", () => {
+    renderToStaticMarkup(<Composer {...base} stopped={false} />);
+    // 菜单默认关闭 ⇒ 静态 HTML 里没有菜单项（0 路径输入的契约：钮在、菜单点开才有四项）。
+    // 四项文案在词表里逐字在场（删掉任一项这里红），菜单源码里引用同一份词。
+    // 「粘贴截图（⌘V）」项第二批已删（⌘V 仍可用）——不在四项里，这里钉死它没回来。
+    expect(read("../src/renderer/components/ComposerAttachMenu.tsx")).not.toContain("attachPaste");
+    for (const k of ["attachUpload", "attachFolder", "attachRecent"] as const) {
+      expect(STR.composer[k].length).toBeGreaterThan(0);
+      expect(composerSrc + read("../src/renderer/components/ComposerAttachMenu.tsx")).toContain(`composer.${k}`);
+    }
   });
 
   it("源文清退：pathDraft /「按路径添加引用」//绝对/路径 三样不再出现（零路径手输）", () => {
-    expect(composerSrc).not.toContain("pathDraft");
-    expect(composerSrc).not.toContain("按路径添加引用");
-    expect(composerSrc).not.toContain("/绝对/路径");
+    expect(surface, "pathDraft 是旧的按路径添加引用实现，全应用已删").not.toContain("pathDraft");
+    expect(surface, "旧文案「按路径添加引用」全应用已删").not.toContain("按路径添加引用");
+    expect(surface, "旧占位符 /绝对/路径 全应用已删").not.toContain("/绝对/路径");
   });
 
-  it("最近文件空态：该项 disabled 且 tooltip 说明（不摆空壳入口）", () => {
-    const html = renderToStaticMarkup(<Composer {...base} stopped={false} recentRefs={[]} />);
-    expect(html).toContain(STR.composer.attachRecentEmpty);
-    // 空列表 ⇒ disabled 的「引用最近文件」行
-    const at = html.indexOf(STR.composer.attachRecent);
-    const openTag = html.slice(html.lastIndexOf("<button", at), at);
-    expect(openTag).toContain("disabled");
+  it("最近文件空态：没有引用时整条隐藏（不摆空壳入口）", () => {
+    // 第二批契约：recentRefs 为 0 时「引用最近文件」整条不渲染（不是 disabled 摆着）。
+    const menuSrc = read("../src/renderer/components/ComposerAttachMenu.tsx");
+    expect(menuSrc).toContain("recentRefs.length > 0");
+    // 空态文案键仍在词表（子菜单展开面用），不得被顺手删掉。
+    expect(STR.composer.attachRecentEmpty).toBe("本任务还没有引用过文件");
   });
 });
 
@@ -121,7 +126,7 @@ describe("P2-2 模型+思考合并单面", () => {
     );
     expect(supported).toContain('class="mp-model-name"');
     expect(supported).toContain('class="mp-effort"');
-    expect(supported).toContain("思考 low");
+    expect(supported).toContain("思考 低");
     const unsupported = renderToStaticMarkup(
       <ModelPicker infos={[]} value="cn:hy3" onChange={() => undefined} thinking="off" onThinkingChange={() => undefined} />,
     );
@@ -132,8 +137,9 @@ describe("P2-2 模型+思考合并单面", () => {
     const root = renderToStaticMarkup(
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} onThinkingChange={() => undefined} thinking="low" thinkingSupported />,
     );
-    expect(root).toContain("mp-cells");
+    expect(root).toContain("mp-effort-title");
     expect(root).toContain(">思考强度<");
+    expect(root).toContain("mp-effort-seg");
     // OPTIONS 只有 3 个真模型 ⇒ 不出搜索行（DeepSeek 规则：>4 个才搜）
     expect(root).not.toContain("mp-search");
     expect(root).toContain(">deepseek-chat</span>");
@@ -157,11 +163,11 @@ describe("P2-2 模型+思考合并单面", () => {
     expect(html).toContain(`title="${STR.modelPicker.thinkHighHint}"`); // 每档一句说明（逐行 tooltip）
   });
 
-  it("档位词表含 xhigh 与 max（英文标准档，2026-11-05）：与能力值同字面量，文案来自 STR", () => {
+  it("档位词表：请求 id 恒为 off/low/medium/high/xhigh/max；短词中文（2026-12-06 验收小修 2a）", () => {
     expect(THINKING_LEVELS.map((level) => level.id)).toEqual(["off", "low", "medium", "high", "xhigh", "max"]);
     expect(THINKING_LEVELS.find((level) => level.id === "max")?.short).toBe(STR.modelPicker.thinkMax);
-    expect(STR.modelPicker.thinkXhigh).toBe("xhigh");
-    expect(STR.modelPicker.thinkMax).toBe("max");
+    expect(STR.modelPicker.thinkXhigh).toBe("超高");
+    expect(STR.modelPicker.thinkMax).toBe("最强");
   });
 
   it("模型声明 max ⇒ 思考面按当前模型出现 max 档", () => {
@@ -219,7 +225,7 @@ describe("Composer 控件视觉层级", () => {
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*height:\s*var\(--h-control-lg\)/s);
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*border:\s*1px solid var\(--hairline\)/s);
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*hsl\(var\(--bg-000\)\)/s);
-    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*max-width:\s*180px/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*min-width:\s*8ch/s);
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*text-overflow:\s*ellipsis/s);
     expect(css).toMatch(/\.mp-trigger \.mp-model-name\s*{[^}]*white-space:\s*nowrap/s);
@@ -284,7 +290,7 @@ describe("P2-4 @ 模糊搜索接线 + 拖拽分流", () => {
   it("源文：workspaceSearch 通道 + 120ms debounce + 不再逐层下钻", () => {
     expect(composerSrc).toContain("workspaceSearch");
     expect(composerSrc).toContain("120");
-    expect(composerSrc).not.toContain("mentionDirCache");
+    expect(surface, "mentionDirCache 旧缓存全应用已删").not.toContain("mentionDirCache");
   });
 
   it("App：workspacePath 透传 + 最近引用记录（内存级）", () => {
