@@ -90,6 +90,33 @@ function memoryIndex(entries, modifiedIso) {
  * 落盘。返回要合并进 Electron env 的变量。
  * @param {{profileDir:string, workspaceDir:string, memoryHome?:string, now?:number, clean?:boolean}} opts
  */
+// ③c 项目注册表（2026-12-06 验收小修 4c）：当前项目 + 两个最近打开的项目。
+//    projects.json 落 profileDir（userData），与产品 ProjectRegistry 同形。
+//    lastOpenedAt 决定「最近环境」组顺序；当前项目不写 lastOpenedAt（它在「本机/其余」组靠勾选表示）。
+export const recentProjectsSeed = (workspaceDir, now) => {
+  const iso = (ms) => new Date(ms).toISOString();
+  return {
+    version: 1,
+    projects: {
+      "fixture-current": {
+        id: "fixture-current", name: "当前项目",
+        path: workspaceDir, defaultLocation: workspaceDir,
+        createdAt: iso(now - 7 * 86_400_000), updatedAt: iso(now - 86_400_000),
+      },
+      "fixture-recent-a": {
+        id: "fixture-recent-a", name: "最近项目甲",
+        path: join(workspaceDir, "..", "recent-a"), defaultLocation: join(workspaceDir, "..", "recent-a"),
+        createdAt: iso(now - 30 * 86_400_000), updatedAt: iso(now - 2 * 3600_000), lastOpenedAt: iso(now - 2 * 3600_000),
+      },
+      "fixture-recent-b": {
+        id: "fixture-recent-b", name: "最近项目乙",
+        path: join(workspaceDir, "..", "recent-b"), defaultLocation: join(workspaceDir, "..", "recent-b"),
+        createdAt: iso(now - 60 * 86_400_000), updatedAt: iso(now - 26 * 3600_000), lastOpenedAt: iso(now - 26 * 3600_000),
+      },
+    },
+  };
+};
+
 export function buildSeedFixture(opts) {
   const { profileDir, workspaceDir } = opts;
   const memoryHome = opts.memoryHome ?? join(profileDir, "fixture-memory");
@@ -190,6 +217,17 @@ export function buildSeedFixture(opts) {
   };
   write(settingsPath, JSON.stringify(perm ? permSettings : SETTINGS_OVERRIDES, null, 2) + "\n");
   written.push(settingsPath);
+
+  // ⑥b 项目注册表：当前项目 + 两个最近项目（下拉「最近环境」组的数据面）。
+  //    最近项目目录要真实存在（listProjects 会盘点在场性），不存在会被标 missing 仍可显示；这里建空目录。
+  const projectsPath = join(profileDir, "projects.json");
+  write(projectsPath, JSON.stringify(recentProjectsSeed(workspaceDir, now), null, 2) + "\n");
+  written.push(projectsPath);
+  for (const rel of ["recent-a", "recent-b"]) {
+    const dir = join(workspaceDir, "..", rel);
+    mkdirSync(dir, { recursive: true });
+    written.push(dir);
+  }
 
   // 剧本文件：给「进行中」那一场真实 run 用（零网络零模型调用）
   const scriptPath = join(profileDir, "fixture-live-script.jsonl");
