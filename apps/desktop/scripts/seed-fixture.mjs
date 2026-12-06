@@ -180,7 +180,15 @@ export function buildSeedFixture(opts) {
   // ⑥ settings：开面板 + 钉亮色主题（避免跟随系统导致基线漂移）
   const settingsPath = join(profileDir, "settings.json");
   // --perm：钉一个**不在目录里**的长 wire 名，芯片会原样吐它（真实配置同形）。
-  write(settingsPath, JSON.stringify(perm ? { ...SETTINGS_OVERRIDES, model: PERM_LONG_MODEL_ID } : SETTINGS_OVERRIDES, null, 2) + "\n");
+  // --perm 还多做一件事：**不默认开面板**。SETTINGS_OVERRIDES.layout.open 开着 4 个面板，
+  // 375 下检查器把侧栏挤成 11px 宽、推到 x=-12 ⇒ 会话行点不到（实测），窄窗取证全废。
+  // 权限面不需要面板开着；面板打开的取证另有 09-right-panel。只改 --perm 分支，默认 seed 字节不变。
+  const permSettings = {
+    ...SETTINGS_OVERRIDES,
+    model: PERM_LONG_MODEL_ID,
+    layout: { ...SETTINGS_OVERRIDES.layout, open: { approvals: false, token: false, git: false, memory: false, plugins: false, sidechat: false, agents: false, schedule: false } },
+  };
+  write(settingsPath, JSON.stringify(perm ? permSettings : SETTINGS_OVERRIDES, null, 2) + "\n");
   written.push(settingsPath);
 
   // 剧本文件：给「进行中」那一场真实 run 用（零网络零模型调用）

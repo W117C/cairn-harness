@@ -180,7 +180,8 @@ const clickIfVisible = async (loc, label = "") => {
     if (label) console.log(`  · ${label}：当前窗宽下不可见——跳过`);
     return false;
   }
-  await loc.click({ timeout: 5000 }).catch(() => {});
+  const err = await loc.click({ timeout: 5000 }).then(() => null, (e) => String(e).split('\n')[0]);
+  if (err !== null && label) console.log(`  · ${label} 点击失败: ${err}`);
   return true;
 };
 const shot = async (name, note = "") => {
@@ -229,6 +230,124 @@ await page.waitForTimeout(300);
    manifest 写着 1280 而截图仍是 1440×900 —— 取证会假。 */
 await page.setViewportSize({ width: VIEW_W, height: VIEW_H });
 await page.waitForTimeout(400);
+
+/* ── 0. 权限取证（只在 --perm）─────────────────────────────────────
+   放在**最前面**跑（2026-12-06）：取证段不该继承上一段的面板状态。
+
+   **未解决（如实记，第二批第 8 项）**：375/560/720 下仍打不开会话行。
+   已测实的事实：行在 DOM 里、getBoundingClientRect 宽度 11px、x=-12（被挤出视口），
+   rowInert=false、无模态；Playwright click 超时（元素不在视口内）。
+   已排除：上一段面板遗留（前移后仍失败）、seed 默认开面板（--perm 已全关，仍失败）、
+   data-sidebar 标志（写着 expanded 但实际离屏）。侧栏开关兜底也未生效。
+   下一步候选：--seed 的 reload 会重置 Electron 窗口尺寸（历史坑），
+   而不 reload 的 probe-perm-popover-bounds.mjs 在 375 **能**打开会话——差异很可能在这里。
+   会话级权限面目前只在 1280 有证据。 */
+
+if (SEED && PERM) {
+  log("权限取证面");
+  // 先关设置页（ModalSurface 开着时侧栏 inert）。
+  for (let i = 0; i < 4; i += 1) {
+    if ((await page.locator(".sp-page").count()) === 0) break;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+  }
+  const backToChat = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await backToChat.count()) > 0) { await backToChat.click().catch(() => {}); await page.waitForTimeout(600); }
+
+  /** 按 id 打开会话并**自验证**（列表现渲染时序会让 click 落到别的行）。 */
+  const openSession = async (id) => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      // 窄窗兜底（2026-12-06 · 第二批第 8 项）：375/560 下 `[data-row="new"]` 不可见，
+      // 上一段停在哪里就还在哪里；侧栏若折叠，会话行根本点不到。
+      // 走**真实用户路径**：先点侧栏开关展开，不伪造 DOM、不直调内部 API。
+      // 判据取**包围盒**，不猜宽度也不信 data-sidebar 标志：窄窗下侧栏可能被挤成
+      // 11px 宽、推到 x=-12，而标志仍写着 expanded（实测）。行不在视口内就点侧栏开关。
+      const probe = page.locator(`.session[data-session-id="${id}"]`).first();
+      const bb = (await probe.count()) > 0 ? await probe.boundingBox().catch(() => null) : null;
+      if (bb === null || bb.x < 0 || bb.width < 40) {
+        await clickIfVisible(page.locator('[data-sidebar-toggle="true"]').first(), "侧栏开关");
+        await page.waitForTimeout(600);
+      }
+      const buckets = page.locator(".s-bucket");
+      for (let i = 0; i < (await buckets.count()); i += 1) {
+        const b = buckets.nth(i);
+        if ((await b.getAttribute("aria-expanded")) === "false") { await clickIfVisible(b); await page.waitForTimeout(180); }
+      }
+      const row = page.locator(`.session[data-session-id="${id}"]`).first();
+      if ((await row.count()) === 0) { await page.waitForTimeout(300); continue; }
+      await clickIfVisible(row, `会话 ${id}`);
+      await page.waitForTimeout(1400);
+      if ((await page.locator(`.session[data-session-id="${id}"][data-active="true"]`).count()) > 0) return true;
+    }
+    // 失败当刻的真实状态（不猜）：侧栏形态 / 会话行 / 是否有模态挡着。
+    const diag = await page.evaluate(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); const s = getComputedStyle(el); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+      const rows = [...document.querySelectorAll('.session')];
+      return {
+        sidebar: document.querySelector('.app')?.getAttribute('data-sidebar'),
+        rows: rows.length, visibleRows: rows.filter(vis).length,
+        ids: rows.slice(0, 8).map((r) => r.getAttribute('data-session-id')),
+        modal: document.querySelector('.sp-page') !== null,
+        rowInert: (() => { const r = document.querySelector('.session'); return r === null ? null : r.closest('[inert]') !== null; })(),
+        inertTags: [...document.querySelectorAll('[inert]')].map((e) => e.className?.toString().split(' ')[0] ?? e.tagName),
+        hitTest: (() => {
+          const row = [...document.querySelectorAll('.session')].find((e) => e.getAttribute('data-session-id') === 'fixture-perm-chat');
+          if (row === undefined) return 'no-row';
+          const b = row.getBoundingClientRect();
+          const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return { rect: { x: +b.left.toFixed(0), y: +b.top.toFixed(0), w: +b.width.toFixed(0), h: +b.height.toFixed(0) },
+                   topEl: top === null ? 'null' : (top.tagName + '.' + (top.className || '').toString().split(' ')[0]),
+                   insideRow: top === null ? false : row.contains(top) };
+        })(),
+        railNew: (() => { const e = document.querySelector('[data-row="new"]'); return e === null ? 'absent' : (vis(e) ? 'visible' : 'hidden'); })(),
+        toggle: (() => { const e = document.querySelector('[data-sidebar-toggle="true"]'); return e === null ? 'absent' : (vis(e) ? 'visible' : 'hidden'); })(),
+      };
+    });
+    console.log('  · 诊断 ' + id + ': ' + JSON.stringify(diag));
+    console.log(`  ! 会话 ${id} 没能打开`);
+    return false;
+  };
+
+  if (await openSession("fixture-perm-chat")) {
+    await shot("11-perm-chat", "对话模式：芯片读「只读 · 对话」带锁，不再消失");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await clickIfVisible(chip, "权限芯片");
+      await page.waitForTimeout(450);
+      await shot("11b-perm-chat-popover", "对话模式弹层：任务模式分段 + 四档全锁");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+  }
+
+  if (await openSession("fixture-perm-auto")) {
+    await shot("12-perm-auto", "自动模式覆盖：顶栏偏离标识 + 底栏芯片");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await clickIfVisible(chip, "权限芯片");
+      await page.waitForTimeout(450);
+      await shot("12b-perm-popover", "权限弹层：分段 + 四档 + 作用域说明 + 修改默认档");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+  }
+
+  // 首页：芯片 = 默认档编辑器，完全允许行禁用；长模型 id 原样吐。
+  const homeBtn = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await homeBtn.count()) > 0) {
+    await clickIfVisible(homeBtn, "新任务");
+    await page.waitForTimeout(900);
+    await shot("13-perm-home", "首页：默认档芯片 + 长模型 id");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await clickIfVisible(chip, "权限芯片");
+      await page.waitForTimeout(450);
+      await shot("13b-perm-home-popover", "首页弹层：完全允许行禁用「只能在任务里开启」");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+  }
+}
 
 /* ── 1. 首页 ──────────────────────────────────────────────────────────── */
 
@@ -578,77 +697,6 @@ if (SEED) {
   }
 }
 
-/* ── 7. 权限取证（只在 --perm）──────────────────────────────── */
-
-if (SEED && PERM) {
-  log("权限取证面");
-  // 先关设置页（ModalSurface 开着时侧栏 inert）。
-  for (let i = 0; i < 4; i += 1) {
-    if ((await page.locator(".sp-page").count()) === 0) break;
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(400);
-  }
-  const backToChat = page.locator('.app-rail-item[data-row="new"]').first();
-  if ((await backToChat.count()) > 0) { await backToChat.click().catch(() => {}); await page.waitForTimeout(600); }
-
-  /** 按 id 打开会话并**自验证**（列表现渲染时序会让 click 落到别的行）。 */
-  const openSession = async (id) => {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const buckets = page.locator(".s-bucket");
-      for (let i = 0; i < (await buckets.count()); i += 1) {
-        const b = buckets.nth(i);
-        if ((await b.getAttribute("aria-expanded")) === "false") { await b.click().catch(() => {}); await page.waitForTimeout(180); }
-      }
-      const row = page.locator(`.session[data-session-id="${id}"]`).first();
-      if ((await row.count()) === 0) { await page.waitForTimeout(300); continue; }
-      await clickIfVisible(row, `会话 ${id}`);
-      await page.waitForTimeout(1400);
-      if ((await page.locator(`.session[data-session-id="${id}"][data-active="true"]`).count()) > 0) return true;
-    }
-    console.log(`  ! 会话 ${id} 没能打开`);
-    return false;
-  };
-
-  if (await openSession("fixture-perm-chat")) {
-    await shot("11-perm-chat", "对话模式：芯片读「只读 · 对话」带锁，不再消失");
-    const chip = page.locator('[data-perm-chip="true"]').first();
-    if ((await chip.count()) > 0) {
-      await clickIfVisible(chip, "权限芯片");
-      await page.waitForTimeout(450);
-      await shot("11b-perm-chat-popover", "对话模式弹层：任务模式分段 + 四档全锁");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-    }
-  }
-
-  if (await openSession("fixture-perm-auto")) {
-    await shot("12-perm-auto", "自动模式覆盖：顶栏偏离标识 + 底栏芯片");
-    const chip = page.locator('[data-perm-chip="true"]').first();
-    if ((await chip.count()) > 0) {
-      await clickIfVisible(chip, "权限芯片");
-      await page.waitForTimeout(450);
-      await shot("12b-perm-popover", "权限弹层：分段 + 四档 + 作用域说明 + 修改默认档");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-    }
-  }
-
-  // 首页：芯片 = 默认档编辑器，完全允许行禁用；长模型 id 原样吐。
-  const homeBtn = page.locator('.app-rail-item[data-row="new"]').first();
-  if ((await homeBtn.count()) > 0) {
-    await clickIfVisible(homeBtn, "新任务");
-    await page.waitForTimeout(900);
-    await shot("13-perm-home", "首页：默认档芯片 + 长模型 id");
-    const chip = page.locator('[data-perm-chip="true"]').first();
-    if ((await chip.count()) > 0) {
-      await clickIfVisible(chip, "权限芯片");
-      await page.waitForTimeout(450);
-      await shot("13b-perm-home-popover", "首页弹层：完全允许行禁用「只能在任务里开启」");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-    }
-  }
-}
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */
 
