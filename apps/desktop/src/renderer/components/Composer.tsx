@@ -158,6 +158,8 @@ export function Composer(props: {
    *  走 agent:suggestNext 单发模型调用；结果只填不发、不覆盖已敲的字；失败上屏分类 hint。
    *  缺省不给 = 不摆键帽、Tab 无色（旧消费者零行为不变）。 */
   onSuggestNext?: () => Promise<SuggestNextResult>;
+  /** 有上下文可依时才亮 Tab 键帽（WorkbenchView 用 buildSuggestContext 判，单一真相）。 */
+  suggestReady?: boolean;
   /** 草稿有无（2026-10-18）：给侧栏画“有草稿”标记；值 = 草稿桶键（工作区引用键），首页 null。 */
   onDraftPresence?: (draftKey: string | null, hasDraft: boolean) => void;
 }) {
@@ -589,7 +591,9 @@ export function Composer(props: {
   const disabled = props.disabled === true;
   const canSend = !disabled && text.trim() !== "";
   // 想下一条（第二十四遍）：建议不再常驻——空框空闲时只摆 Tab 键帽（发现性）；按 Tab 才出手。
-  const suggestArmed = props.onSuggestNext !== undefined && !disabled && !props.running && text === "";
+  // 2026-12-06（验收小修 4）：再加一道「真有上下文」——改前只要有回调就亮键帽，
+  // 新任务空会话按下去只得到「任务还没有内容」，键帽在骗人。
+  const suggestArmed = props.onSuggestNext !== undefined && props.suggestReady === true && !disabled && !props.running && text === "";
   // 斜杠命令异色（2026-11-05 业主裁）：输入以 /cmd 开头时命令 token 上品牌色、正文保持常规色，
   // 镜像层 + textarea 文字透明只留光标（同格同字距，选区/组字照常）。
   const slashCmd = slashCommandOf(text);

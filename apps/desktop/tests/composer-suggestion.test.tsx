@@ -35,6 +35,9 @@ const base = {
   onModelChange: () => undefined,
   onCompact: () => undefined,
   onSuggestNext: async () => ({ ok: true as const, text: "接着抓定价页" }),
+  // 2026-12-06（验收小修 4）：键帽现在还要「真有上下文」才亮。
+  // 本组测的是有上下文时的形态，所以显式给 true；无上下文的反面另有一条。
+  suggestReady: true,
 };
 
 describe("Composer 建议（Tab 想下一条 · 常驻芯片下架）", () => {

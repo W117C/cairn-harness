@@ -828,6 +828,9 @@ export function useWorkbenchModel() {
   );
   // 想下一条（第二十四遍·业主裁 A②）：Tab 触发时拼上下文摘录（suggest.ts 纯函数）+ 当前选中模型
   // 走 main 单发模型调用；「没内容可依」与 IPC 失败都在这里分类成上屏文案，Composer 只管展示。
+  // Tab 键帽只在**真有上下文可依**时出现（2026-12-06 验收小修 4）。
+  // 判据与 onSuggestNext 里那句是同一个函数 ⇒ 键帽在不在，和按下去有没有用，单一真相。
+  const suggestReady = useMemo(() => buildSuggestContext(streamRows) !== null, [streamRows]);
   const onSuggestNext = useCallback(async (): Promise<SuggestNextResult> => {
     const excerpt = buildSuggestContext(streamRows);
     if (excerpt === null) {
@@ -1082,6 +1085,7 @@ export function useWorkbenchModel() {
     runningActive,
     modelWaiting,
     foldedRounds,
+    suggestReady,
     flashRound,
     streamActions,
     deliveryTrailItems,
