@@ -2477,15 +2477,28 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .g-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: hsl(var(--text-400) / 40%); }
 .mp-foot { border-top: 1px solid var(--hairline); margin-top: var(--space-xs); padding-top: var(--space-xs); }
 /* 模型弹层单页形制（2026-12-06 第二批第 4-b 项）：列表 + 思考分段 + 管理模型。 */
+.mp-effort-title {
+  padding: var(--space-xs) var(--space-sm) 0;
+  font-size: var(--fs-caption-xs); font-weight: var(--fw-bold); color: hsl(var(--text-400));
+}
 .mp-effort-seg {
   display: flex; gap: 2px; padding: var(--space-xs);
   border-top: 1px solid var(--hairline); margin-top: var(--space-xs);
 }
+.mp-effort-seg .mp-seg-btn { overflow: visible; text-overflow: clip; }
+/* 模型项整行化（验收小修 2b）：原 .menu-item 已是整行 flex（width:100%)，但选中项
+   被 sonner/别处样式套了胶囊框看起来像一个个 pill——这里显式钉死行形：无框、左对齐、
+   当前项只加行底色 + 右端勾，不给每项套胶囊边框。 */
+.mp-models .menu-item { border: 0; border-radius: 0; background: transparent; }
+.mp-models .menu-item[aria-selected="true"] { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
+/* 键盘聚焦当前模型项时只走全局 1px :focus-visible 环（验收小修 2c）：
+   行本身不加粗边框，选中态靠底色 + 右端勾，不靠外圈。 */
+.mp-models .menu-item:focus-visible { outline: 1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)); outline-offset: -1px; }
 .mp-seg-btn {
   flex: 1 1 0; min-width: 0; padding: 5px 2px;
   font-size: var(--fs-caption-2xs); color: hsl(var(--text-300));
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
-  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; white-space: nowrap; overflow: visible; text-overflow: clip;
 }
 .mp-seg-btn:hover:not(:disabled) { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .mp-seg-btn[aria-pressed="true"] {

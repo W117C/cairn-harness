@@ -380,6 +380,8 @@ export function ModelMenu(props: {
               + 思考强度分段 + 底部「管理模型」。改前思考档要再钻一层才看得到。
               原 effort 面保留（收档/恢复默认仍在那里），但主路径不再需要钻取。 */}
           {supported && (
+            <>
+            <div className="mp-effort-title">{strings.modelPicker.effortLabel}</div>
             <div className="mp-effort-seg" role="group" aria-label={strings.modelPicker.effortAria}>
               {levels.map((lv) => (
                 <button
@@ -394,6 +396,7 @@ export function ModelMenu(props: {
                 >{levelLabelOf(lv)}</button>
               ))}
             </div>
+            </>
           )}
           <div className="mp-manage-foot">
             <button
