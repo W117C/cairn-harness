@@ -70,6 +70,6 @@ describe("设置 schema 版本与未知键", () => {
     const store = new SettingsStore(join(dir, "absent.json"));
     await store.get();
     expect(store.loadIssue()).toBeNull();
-    expect(store.loadWarnings()).toEqual({ unknownKeys: [], futureVersion: null });
+    expect(store.loadWarnings()).toEqual({ unknownKeys: [], futureVersion: null, permissionDefaultDowngraded: false });
   });
 });

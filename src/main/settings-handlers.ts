@@ -9,7 +9,7 @@ import type { BuildInfo } from "./build-info";
 import { checkUpdate, type UpdateCheckResult } from "./updater";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { SettingsStore, isPersistableProvider, type AppSettings, type ProviderKind, type SettingsLoadIssue } from "./settings";
+import { SettingsStore, isPersistableProvider, type AppSettings, type ProviderKind, type SettingsLoadIssue, type SettingsLoadWarnings } from "./settings";
 import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import { ENV_KEYED_PROVIDERS, customEnvKeyedProviders, envKeyOf } from "../providers/env-keys";
 import {
@@ -77,6 +77,11 @@ export async function getSettings(): Promise<AppSettings> {
 /** 首读发现的问题（必须在 `getSettings()` 之后读才可靠）：调用方据此告诉用户设置没生效。 */
 export function settingsLoadIssue(): SettingsLoadIssue | null {
   return store().loadIssue();
+}
+
+/** 首读软警告（同样要在 `getSettings()` 之后读）：存量默认档降档这类「改了但必须告知」的事走这里。 */
+export function settingsLoadWarnings(): SettingsLoadWarnings {
+  return store().loadWarnings();
 }
 
 /** IPC "agent:settings-reload"：外部修好/改坏 settings.json 后重读盘（不重启也能恢复）。 */

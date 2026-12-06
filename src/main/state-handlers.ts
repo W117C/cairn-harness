@@ -26,7 +26,7 @@ import type { SandboxStatus } from "./sandbox";
 import type { ScheduleSnapshot } from "./scheduler";
 import { handleScheduleSnapshot } from "./scheduler-runtime";
 import { handleSidechatState } from "./sidechat-handlers";
-import { getAppVersion, getBuildInfo, getSettings, handleLicenseStatus, handleProviderKeyStatus, settingsLoadIssue, store } from "./settings-handlers";
+import { getAppVersion, getBuildInfo, getSettings, handleLicenseStatus, handleProviderKeyStatus, settingsLoadIssue, settingsLoadWarnings, store } from "./settings-handlers";
 import type { SettingsLoadIssue } from "./settings";
 
 export interface StateHandlerDeps {
@@ -119,7 +119,7 @@ export async function handleSkillBody(name: string, workspaceOverride: string | 
 }
 
 /** IPC "agent:state" 的处理函数。 */
-export async function handleAgentState(workspaceOverride: string | null = null): Promise<{ sandbox: SandboxStatus; memory?: MemorySnapshot; plugins?: PluginPanelSnapshot; sidechat?: SidechatPanelSnapshot; worktree?: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] }; schedule?: ScheduleSnapshot; license?: LicenseState; providerKeys?: { available: boolean; stored: string[]; envActive: boolean }; settingsIssue?: SettingsLoadIssue; about?: { version: string } }> {
+export async function handleAgentState(workspaceOverride: string | null = null): Promise<{ sandbox: SandboxStatus; memory?: MemorySnapshot; plugins?: PluginPanelSnapshot; sidechat?: SidechatPanelSnapshot; worktree?: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] }; schedule?: ScheduleSnapshot; license?: LicenseState; providerKeys?: { available: boolean; stored: string[]; envActive: boolean }; settingsIssue?: SettingsLoadIssue; permissionDefaultDowngraded?: boolean; about?: { version: string } }> {
   const memory = await optionalPanel(() => memorySnapshot(workspaceOverride));
   const plugins = await optionalPanel(async () => {
     // 工作区对不上就现发现：在档快照只服务它自己的项目（见 pluginSnapshotWorkspace）。
@@ -157,7 +157,9 @@ export async function handleAgentState(workspaceOverride: string | null = null):
     await getSettings();
     return settingsLoadIssue() ?? undefined;
   });
-  return { sandbox: D().sandboxState(), memory, plugins, sidechat, worktree, schedule, license, providerKeys, settingsIssue, about: { version: getAppVersion(), ...(getBuildInfo() !== null ? { build: getBuildInfo() as NonNullable<ReturnType<typeof getBuildInfo>> } : {}) } };
+  // 存量默认档降档（2026-12-06）：与 settingsIssue 同一条首读结论，不另读一次盘。
+  const permissionDefaultDowngraded = settingsIssue === undefined && settingsLoadWarnings().permissionDefaultDowngraded;
+  return { sandbox: D().sandboxState(), memory, plugins, sidechat, worktree, schedule, license, providerKeys, settingsIssue, ...(permissionDefaultDowngraded ? { permissionDefaultDowngraded: true } : {}), about: { version: getAppVersion(), ...(getBuildInfo() !== null ? { build: getBuildInfo() as NonNullable<ReturnType<typeof getBuildInfo>> } : {}) } };
 }
 
 /** M3b 孤儿 worktree 扫描（纯投影面）：.agents/wt-* 目录 − 事件流有终态/收尾记录的 agent。 */

@@ -47,3 +47,23 @@ export function nextPermissionMode(current: PermissionMode): PermissionMode {
   const i = SELECTABLE_PERMISSION_MODES.indexOf(current as (typeof SELECTABLE_PERMISSION_MODES)[number]);
   return SELECTABLE_PERMISSION_MODES[(i + 1) % SELECTABLE_PERMISSION_MODES.length]!;
 }
+
+/** 可以作为**默认档**持久化的三档（2026-12-06 业主裁定）。
+ *
+ *  为什么把「完全允许」从默认档里拿掉：默认档是**每一条新任务的起点**，也是
+ *  IM 渠道 / 团队成员这些**非输入框入口**唯一读得到的档。把最松档放在那里，
+ *  等于让一次在某条任务里的临时放宽变成全局常驻。完全允许只能是**任务级覆盖**，
+ *  且只在本次打开应用期间有效（不写 sidecar）。
+ *
+ *  `guided` 不在这张表里（它不是选择档），但也不被 clamp 改写——见下面。 */
+export const DEFAULT_PERMISSION_MODES = ["read-only", "default", "auto"] as const;
+export type DefaultPermissionMode = (typeof DEFAULT_PERMISSION_MODES)[number];
+
+/** 默认档的唯一夹取口（settings 校验与存量迁移共用，别各写一份）。
+ *
+ *  只降「完全允许」一档，**不动 `guided`**：旧配置的 guided 风险线比 auto 严
+ *  （medium vs high，见本文件头部），把它归并进 auto 是**放宽**——迁移不得改变决策语义。
+ *  显示层的 guided→auto 归并仍由 `selectablePermissionMode` 负责，那是另一件事。 */
+export function clampDefaultPermissionMode(mode: PermissionMode): PermissionMode {
+  return mode === "full-access" ? "default" : mode;
+}

@@ -271,7 +271,7 @@ export function useWorkbenchModel() {
   const [skills, setSkills] = useState<readonly SlashSkill[]>([]);
   const findRef = useRef<FindBarHandle | null>(null);
   const stick = useStickyScroll(streamEl);
-  const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
+  const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, setLastNotice, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
   const { activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, surfaceModeBySession } = useSessionSurfaceMode({ activeId, activeWorkspace, setLastError });
   // 快捷键统一收口在下方 hotkeysRef 段（蓝本 §3.6 全表；此处不再各自挂监听）。
 

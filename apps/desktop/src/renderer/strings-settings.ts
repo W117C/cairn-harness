@@ -54,6 +54,8 @@ export const settingsStrings = {
     currentTier: "当前权限档",
     modesTitle: "权限档",
     modesHint: "下一轮派活生效",
+    /** 存量迁移通知（2026-12-06）：降档必须告知，不静默。只在真发生迁移时出一次。 */
+    defaultDowngradedNotice: "默认权限档原来是「完全允许」，已迁回「需要审批」——完全允许现在只能在单个任务里临时开启。",
     // 档位名 / 说明不在这里：单一事实源是 components/PermissionMenu 的 MODE_LABEL（菜单、确认框、设置面同读一份）。
     // 设置面只补风险警示行——这两句是"选了会怎样"的补充，不是档位语义的副本。
     modeAutoWarn: "不设逐笔防线——确认后果再开。",

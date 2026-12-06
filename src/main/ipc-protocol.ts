@@ -182,8 +182,10 @@ export type { SearchProvider } from "../tools/web-search";
  *  v82 = imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）；
  *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）；
  *        会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
- *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。 */
-export const IPC_PROTOCOL_VERSION = 84;
+ *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。
+ *  v85 = 默认权限档不得为「完全允许」（StateResponse 增 permissionDefaultDowngraded：
+ *        存量 full-access 默认档迁回 default 并写回，降档要通知）。 */
+export const IPC_PROTOCOL_VERSION = 85;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -593,6 +595,9 @@ export interface StateResponse {
   providerKeys?: { available: boolean; stored: string[]; envActive: boolean; envProviders: string[] };
   /** v26：设置文件首读失败（坏 JSON / 读不了）。缺省 = 没有文件或读得动；界面据此出横幅。 */
   settingsIssue?: import("./settings").SettingsLoadIssue;
+  /** v85：存量默认档是「完全允许」，已迁回「需要审批」并写回。缺省 = 没发生迁移。
+   *  完全允许只能是任务级覆盖，不得当新任务起点；降档必须通知，不静默。 */
+  permissionDefaultDowngraded?: boolean;
   /** M4b：关于信息（版本展示；关于/更新组与引导第 4 步消费）。 */
   about?: { version: string; build?: BuildInfo };
 }

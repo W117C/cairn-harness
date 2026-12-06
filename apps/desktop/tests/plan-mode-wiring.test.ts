@@ -12,7 +12,7 @@ import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 const repo = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 it("协议（现 v84）：RunRequest.planRequired 字段与 validator 保留，主进程两路连同记忆身份透传", () => {
-  expect(IPC_PROTOCOL_VERSION).toBe(84);
+  expect(IPC_PROTOCOL_VERSION).toBe(85);
   const protocol = repo("../../../src/main/ipc-protocol.ts");
   expect(protocol).toContain("planRequired?: boolean;");
   const validator = repo("../../../src/main/run-request.ts");

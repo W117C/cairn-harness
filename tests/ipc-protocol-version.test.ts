@@ -28,7 +28,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     expectTypeOf<Failure["error"]>().toEqualTypeOf<string>();
   });
 
-  it("bump 版本必须有意为之：现钉 84——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
+  it("bump 版本必须有意为之：现钉 85——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
     // v8 → v9（2026-10-16 建议批）：＋suggestNext（「Tab 想下一条」按上下文单发模型调用）。
     // v9 → v10（2026-10-16 能力在场性批）：＋capabilities（搜索端点配没配——让「模型为什么少一把工具」上屏）。
     // v10 → v11（2026-10-16 主界面重做批）：＋gitStatus / gitClone / workspaceSearch / touchProject /
@@ -87,6 +87,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v81 → v82：会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
     // v82 → v83：＋sidechatCancel（按父会话归属根取消在途旁路回答）。
     // v83 → v84：providerCustomList 成功响应增 broken（broken 配置的只读回执，不折成 absent/空列表）。
-    expect(IPC_PROTOCOL_VERSION).toBe(84);
+    // v84 → v85：StateResponse 增 permissionDefaultDowngraded（存量 full-access 默认档迁回 default 并写回，降档要通知）。
+    expect(IPC_PROTOCOL_VERSION).toBe(85);
   });
 });

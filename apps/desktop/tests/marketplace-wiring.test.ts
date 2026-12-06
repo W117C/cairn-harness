@@ -16,7 +16,7 @@ const repo = (rel: string): string => {
 
 describe("plugin marketplace catalog wiring", () => {
   it("keeps the read-only catalog channel at the current protocol", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(84);
+    expect(IPC_PROTOCOL_VERSION).toBe(85);
     expect(INVOKE_CHANNELS.marketplaceCatalog).toBe("agent:marketplace-catalog");
     expect(repo("../../../src/main/ipc-protocol.ts")).toContain(
       'marketplaceCatalog(refresh?: "never" | "auto" | "force"): Promise<MarketplaceCatalogReadout>',

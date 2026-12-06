@@ -24,6 +24,7 @@ export interface WorkbenchPreferences {
 
 interface WorkbenchPreferencesDeps {
   setLastError: (message: string) => void;
+  setLastNotice: (message: string) => void;
   themePref: ThemePref;
   setThemePref: Dispatch<SetStateAction<ThemePref>>;
   changeTheme: (next: ThemePref) => void;
@@ -35,7 +36,7 @@ interface WorkbenchPreferencesDeps {
 
 export function useWorkbenchPreferences(deps: WorkbenchPreferencesDeps): WorkbenchPreferences {
   const {
-    setLastError,
+    setLastError, setLastNotice,
     themePref, setThemePref, changeTheme,
     textSize, setTextSize,
     uiSize, setUiSize,
@@ -48,7 +49,7 @@ export function useWorkbenchPreferences(deps: WorkbenchPreferencesDeps): Workben
   // §3.6/§7.3.3：Ctrl+Tab 会话循环开关（设置页可关；缺省开）。
   const [ctrlTabCycle, setCtrlTabCycle] = useState(true);
   const { templates } = useWorkbenchBootstrap({
-    setMode, setThemePref, setCtrlTabCycle, setTextSize, setUiSize, setLastError,
+    setMode, setThemePref, setCtrlTabCycle, setTextSize, setUiSize, setLastError, setLastNotice,
   });
   return {
     mode, setMode, modeRef,

@@ -26,7 +26,7 @@ export interface LayoutState {
 
 /** 档位集合与类型都在 `../permissions/modes`（唯一事实源）；这里只 re-export，不再抄一份字面量。 */
 export { PERMISSION_MODES, type PermissionMode } from "../permissions/modes";
-import { PERMISSION_MODES, type PermissionMode } from "../permissions/modes";
+import { clampDefaultPermissionMode, PERMISSION_MODES, type PermissionMode } from "../permissions/modes";
 export type SafeMode = "off" | "report" | "gate";
 export type ThemeSetting = "system" | "light" | "dark";
 /** 2026-10-18：界面字号三档（tokens.css 的 `html[data-text-size=…]` 同名单）。
@@ -421,7 +421,7 @@ export function validateSettings(raw: unknown): AppSettings {
     : d.model;
   return {
     layout: { open, activePanel, width },
-    mode: PERMISSION_MODES.includes(r.mode as PermissionMode) ? (r.mode as PermissionMode) : d.mode,
+    mode: clampDefaultPermissionMode(PERMISSION_MODES.includes(r.mode as PermissionMode) ? (r.mode as PermissionMode) : d.mode),
     safeMode: SAFE_MODES.includes(r.safeMode as SafeMode) ? (r.safeMode as SafeMode) : d.safeMode,
     theme: THEMES.includes(r.theme as ThemeSetting) ? (r.theme as ThemeSetting) : d.theme,
     // v2.14：locale 白名单外回退默认（zh-CN）——与 theme 同式，非法值不落库
@@ -495,9 +495,12 @@ export interface SettingsLoadWarnings {
   unknownKeys: string[];
   /** 文件的 schema 版本比当前应用新 ⇒ 字段含义未知，不猜（fail-visible，不静默当 v1 读）。 */
   futureVersion: number | null;
+  /** 盘上的默认档是「完全允许」，已夹回「需要审批」并写回（2026-12-06）。
+   *  完全允许只能是任务级覆盖，不得当新任务的起点——降档必须通知，不静默。 */
+  permissionDefaultDowngraded: boolean;
 }
 
-const EMPTY_WARNINGS: SettingsLoadWarnings = { unknownKeys: [], futureVersion: null };
+const EMPTY_WARNINGS: SettingsLoadWarnings = { unknownKeys: [], futureVersion: null, permissionDefaultDowngraded: false };
 
 export class SettingsStore {
   private cache: AppSettings | null = null;
@@ -538,6 +541,17 @@ export class SettingsStore {
       this.cache = read.settings;
       if (read.issue !== null) this.issue = read.issue;
       this.warnings = read.warnings;
+      // 存量 full-access 默认档：**立刻写回**。只夹在读端不写盘，会让文件与生效值
+      // 成为两个真相（下一次 applyPatch 拿盘上原文当合并基，又把 full-access 写回去）。
+      // 只在首读做一次；坏文件（issue 非空）不写——不能拿回退值覆盖用户原文。
+      // 排在写队列里，不与在写的 patch 交错。
+      if (read.warnings.permissionDefaultDowngraded && read.issue === null) {
+        this.writes = this.writes.then(async () => {
+          const raw = await this.readRaw();
+          if (raw === null) return;
+          await this.persist({ ...raw, mode: read.settings.mode });
+        }).catch(() => undefined);
+      }
     }
     return this.cache;
   }
@@ -593,7 +607,9 @@ export class SettingsStore {
       const unknownKeys = Object.keys(r)
         .filter((k) => k !== "version" && !KNOWN_SETTING_KEYS.has(k))
         .sort();
-      warnings = { unknownKeys, futureVersion: future };
+      // 存量迁移（2026-12-06 业主裁）：盘上拿「完全允许」当默认档 ⇒ validateSettings 已夹回
+      // 「需要审批」。这里只负责**把这件事说出来**，静默降档比不降档更坏。
+      warnings = { unknownKeys, futureVersion: future, permissionDefaultDowngraded: r.mode === "full-access" };
     }
     return { settings: validateSettings(raw), issue, warnings };
   }
