@@ -175,6 +175,11 @@ export const GATES: readonly string[] = [
   // 目录造坏样本，真树只有这支脚本在量。
   "renderer-layer-check",
   "event-semantics-check",
+  // AGENTS.md「Event log」第一条的机器面（2026-12-05 补）：新事件类型只允许是日志结构控制记录。
+  // 与上面 event-semantics-check 分工：那条判运行时行为（replay 保持哑 / 坏控制记录要炸），
+  // 这条判**名单本身**——KNOWN_TYPES 里每一种都得在 CONTROL_RECORD_KINDS 或 DESCRIBES_AGENT_ACTION 里。
+  // 在此之前那句纪律没有任何一格在判：新增 type 照样编译通过、events.test.ts 照样绿（白名单是有限集，纯函数可判）。
+  "event-kind-check",
   "session-semantics-check",
   "session-search-check",
   "motion-policy-check",

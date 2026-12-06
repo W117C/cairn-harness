@@ -80,6 +80,7 @@
     "bench-judge-spec-check": "node --import tsx scripts/bench-judge-spec.ts --check",
     "renderer-layer-check": "node --import tsx scripts/renderer-layer-check.ts",
     "event-semantics-check": "node --import tsx scripts/event-semantics-check.ts",
+    "event-kind-check": "node --import tsx scripts/event-kind-check.ts",
     "session-semantics-check": "node --import tsx scripts/session-semantics-check.ts",
     "session-search-check": "node --import tsx scripts/session-search-check.ts",
     "context-quality-eval": "node --import tsx scripts/context-quality-eval.ts",

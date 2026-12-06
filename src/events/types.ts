@@ -1018,3 +1018,60 @@ export const KNOWN_TYPES: Record<AgentEvent["type"], true> = {
   todo_updated: true,
   error: true,
 };
+
+/** **日志结构控制记录**：描述的是「日志本身被怎么了」，不是「agent 做了什么」。
+ *
+ *  AGENTS.md「Event log」那一段的唯一允许新增事件型的集合，依据是
+ * `docs/adr/0005-log-structural-records.md` §3。判别口诀：**这件事发生在日志里，还是发生在 agent 身上？**
+ *
+ *  为什么它是运行时数组而不是只写在 ADR 里：`KNOWN_TYPES` 只保证「联合类型与注册表同集」，
+ *  对「凭什么可以新增一种」一个字都不管——新增 `type: "agent_thought"` 照样编译通过。
+ *  这份有限集把那条纪律变成 `scripts/lib/event-kind-face.ts` 可判的东西。
+ *
+ *  · `session_meta` — 会话身份记录（既有先例，ADR 0005 §3 表末两行）
+ *  · `compaction` — 摘了哪些事件、摘要插在哪（既有先例）
+ *  · `session_rewind` — 回退指针：整段历史的位置，origin 通道挂不上
+ *  · `session_meta_update` — 会话属性的增量，与消息历史正交
+ */
+export const CONTROL_RECORD_KINDS: readonly string[] = [
+  "session_meta",
+  "compaction",
+  "session_rewind",
+  "session_meta_update",
+];
+
+/** **存量登记：描述 agent 行为（或运行观察）的既有事件类型**。
+ *
+ *  AGENTS.md 的纪律是「新增能力优先走既有字段的 origin 通道，而不是新增事件类型」。
+ *  这份表把「已经这么做了、并且是有意为之」的存量逐条点名——它**不是白名单**，
+ *  而是「这一种为什么值得拥有自己的事件型」的登记册。新增一种事件却既不在
+ *  `CONTROL_RECORD_KINDS` 也不在这里，`scripts/lib/event-kind-face.ts` 会红。
+ *
+ *  加一条之前先回答：能不能挂到既有事件的**可选字段**上？
+ *  （`user_message.origin` 承载了 sidechat/goal/steering 三种来源，`tool_result.gate`
+ *  承载了全部权限判定留痕——两个正面教材。）挂不上才允许新开一种，并把理由写在这里。
+ *
+ *  分组的依据是**谁产生它**，不是重要性：
+ *  ① 对话与工具——agent 做了什么
+ *  ② 流程与判定——harness 对那一轮的裁决（计划/澄清/验证/权限/审批）
+ *  ③ 编排与子代理——多 agent 的生命周期
+ *  ④ 报告类——安全/影响/路由/自动化，各自是一份结构化产物
+ *  ⑤ 会话与交付状态——目标、截断、账户面、恢复、待办、错误
+ */
+export const DESCRIBES_AGENT_ACTION: readonly string[] = [
+  // ① 对话与工具
+  "user_message", "assistant_message", "assistant_delta", "thinking_delta",
+  "tool_call", "tool_result", "usage",
+  // ② 流程与判定
+  "clarify_requested", "plan_proposed", "plan_approved", "verify_result",
+  "approval_requested", "approval_resolved", "card_action", "diff_comment",
+  // ③ 编排与子代理
+  "agent_spawned", "agent_status", "agent_message", "agent_result",
+  // ④ 报告类
+  "security_report", "impact_report", "routing_decision",
+  "automation_triggered", "automation_skipped", "automation_completed",
+  // ⑤ 会话与交付状态
+  "goal_set", "goal_stopped", "goal_paused", "goal_resumed",
+  "turn_truncated", "turn_stop_missing", "surface_account",
+  "file_restored", "todo_updated", "error",
+];
