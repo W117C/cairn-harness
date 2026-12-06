@@ -76,11 +76,15 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     expect(h).not.toContain("risk-dot");
   });
 
-  it("危险档（自动/完全允许）= warning 图标 +「危险」小标签恰两枚，不整行变色", () => {
+  it("两级风险两个标（2026-12-06 · 1.5-4）：自动=琥珀「谨慎开启」、完全允许=红「最高风险」", () => {
     const h = html();
     expect(h).toContain('class="perm-ico warn"');
-    expect((h.match(/危险<\/span>/g) ?? []).length).toBe(2);
-    expect(h).toContain('class="tag-warn"');
+    // 两个标各恰一枚，词表与设置页同源；旧的共用一句「危险」不得回来。
+    expect((h.match(/class="tag-warn"/g) ?? []).length).toBe(1);
+    expect((h.match(/class="tag-danger"/g) ?? []).length).toBe(1);
+    expect(h).toContain("谨慎开启");
+    expect(h).toContain("最高风险");
+    expect(h).not.toContain("危险</span>");
   });
 
   it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到自动模式行）", () => {

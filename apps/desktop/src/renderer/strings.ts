@@ -643,7 +643,6 @@ export const STR = {
     scopeHome: "只影响以后新建的任务",
     editDefault: "修改默认档…",
     deviationTip: "本任务权限：{mode} · 默认：{default}",
-    warnTag: "危险",
     confirmAria: "切换到自动模式确认",
     confirmTitle: "开启自动模式？",
     confirmDesc: "写文件、跑命令不再逐笔出卡；高风险动作与出网仍要审批。",

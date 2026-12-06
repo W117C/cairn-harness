@@ -886,7 +886,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     scopeHome: "Only affects tasks created from now on",
     editDefault: "Change default…",
     deviationTip: "This task: {mode} · default: {default}",
-    warnTag: "Risky",
     confirmAria: "Confirm switching to automatic approval",
     confirmTitle: "Switch to automatic approval?",
     confirmDesc: "Routine writes and commands stop prompting; high-risk actions and network access still require approval.",

@@ -329,15 +329,20 @@ describe("样式层纪律与四态", () => {
     expect(styles).toMatch(/font:\s*var\(--fs-md\)\s*\/\s*1\.7/);
   });
 
-  it("权限档色点四枚（P2-2 · 双主题各给值 + 语义别名消费面）", () => {
-    // 亮色（:root 段）：灰绿 / 蓝灰 / 黄 / 红
-    expect(tokens).toMatch(/--color-mode-readonly:\s*145 14\.4% 49%;/);
+  it("权限档色点四枚（2026-12-06 与设置页风险标对齐 · 双主题 + 语义别名消费面）", () => {
+    // 亮色：只读=中性（引用已声明的暖中性，不另写一个灰）/ 审批=蓝灰 / 自动=琥珀 / 完全允许=红。
+    expect(tokens).toMatch(/--color-mode-readonly:\s*var\(--text-400\);/);
     expect(tokens).toMatch(/--color-mode-default:\s*218 19% 44%;/);
     expect(tokens).toMatch(/--color-mode-guided:\s*32\.1 94\.6% 43\.7%;/);
-    expect(tokens).toMatch(/--color-mode-auto:\s*0 72\.2% 50\.6%;/);
+    expect(tokens).toMatch(/--color-mode-auto:\s*var\(--role-warning-450\);/);
+    expect(tokens).toMatch(/--color-mode-full:\s*0 72\.2% 50\.6%;/);
     // 暗色提亮同构一套
-    expect(tokens).toMatch(/--color-mode-readonly:\s*145 18% 62%;/);
-    expect(tokens).toMatch(/--color-mode-auto:\s*0 90\.6% 70\.8%;/);
+    expect(tokens).toMatch(/--color-mode-readonly:\s*var\(--text-400\);/);
+    expect(tokens).toMatch(/--color-mode-auto:\s*var\(--role-warning-400\);/);
+    expect(tokens).toMatch(/--color-mode-full:\s*0 90\.6% 70\.8%;/);
+    // 语义倒置不得回来：auto 不许再是红、full 不许再是琥珀
+    expect(tokens).not.toMatch(/--color-mode-auto:\s*0 72\.2%/);
+    expect(tokens).not.toMatch(/--color-mode-full:\s*var\(--role-warning-450\)/);
     // 语义别名经 hsl(var()) 消费（裸三元组直用判卷记忆坑：别名层不许复制色值）
     expect(tokens).toMatch(/--mode-readonly:\s*hsl\(var\(--color-mode-readonly\)\);/);
     expect(tokens).toMatch(/--mode-auto:\s*hsl\(var\(--color-mode-auto\)\);/);

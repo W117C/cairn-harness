@@ -1974,7 +1974,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .pop .mp-warn > span:first-child { flex: 1 1 auto; white-space: normal; }
 .menu-item .mi-name { max-width: 68%; overflow: hidden; text-overflow: ellipsis; }
 .menu-item .sub { margin-left: auto; padding-left: var(--space-sm); font-size: var(--fs-footnote); color: hsl(var(--text-400)); }
-.menu-item .check { margin-left: auto; color: hsl(var(--accent-control-text)); }
+/* 勾选标记走**中性深色**（2026-12-06 业主裁 1.5-4，同 §4.5 选中态规则）：
+   它说的是「当前选的是这一项」，不是风险等级——风险由色点与徽标说。 */
+.menu-item .check { margin-left: auto; color: hsl(var(--text-000)); }
 /* 权限档菜单（批 5 · 细则 §五）：图标 + 标题/副标题两行；「自动」= warning 图标 + 危险小标签（不成大色块）。 */
 .perm-item .perm-ico { flex: none; display: inline-flex; color: hsl(var(--text-400)); }
 .perm-item .perm-ico.warn { color: hsl(var(--color-risk)); }
@@ -1996,6 +1998,14 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .tag-warn {
   flex: none; padding: 0 5px; border-radius: var(--radius-pill);
   border: 1px solid hsl(var(--color-risk) / 45%); color: hsl(var(--color-risk-ink));
+  font-size: var(--fs-caption-2xs); line-height: 1.5;
+}
+/* 最高风险标（2026-12-06 · 1.5-4）：与「谨慎开启」同形不同色。
+   两级风险用两个色档，不再共用一句「危险」——读者区分不了 auto 与完全允许。
+   几何与 .tag-warn 逐字相同，只换色 token。 */
+.tag-danger {
+  flex: none; padding: 0 5px; border-radius: var(--radius-pill);
+  border: 1px solid hsl(var(--color-danger) / 45%); color: hsl(var(--color-danger-ink));
   font-size: var(--fs-caption-2xs); line-height: 1.5;
 }
 .perm-confirm { padding: var(--space-sm); min-width: 240px; }

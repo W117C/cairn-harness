@@ -151,12 +151,20 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     expect(darkBlock).not.toContain("--accent-control-text: 210 70.9% 51.6%;");
   });
 
-  it("强调文字（链接 / 选中项文字 / 菜单勾）用 blue-600 那一枚", () => {
-    for (const sel of [".ap-index-line a {", ".ap-body-line a {", ".menu-item .check {"]) {
+  it("强调文字（链接 / 选中项文字）用 blue-600 那一枚", () => {
+    for (const sel of [".ap-index-line a {", ".ap-body-line a {"]) {
       const rule = block(sel);
       expect(rule, sel).toContain("accent-control-text");
       expect(rule, sel).not.toContain("accent-brand");
     }
+  });
+
+  it("菜单勾走中性深色（2026-12-06 业主裁 1.5-4，同 §4.5 选中态规则）", () => {
+    // 勾说的是「当前选的是这一项」，不是风险等级——风险由色点与徽标说。
+    const rule = block(".menu-item .check {");
+    expect(rule).toContain("hsl(var(--text-000))");
+    expect(rule).not.toContain("accent-control-text");
+    expect(rule).not.toContain("accent-brand");
   });
 
   it("起手行悬停不走色相（第 872 页）：整行已用中性对比表态，图标不再变珊瑚", () => {
