@@ -4,7 +4,7 @@
 // 触发条 = 单芯片形态：`deepseek-chat · 思考 关 ⌄`（档词 = 关/低/中/强/最高；未声明支持不带思考段）。
 // 数据面不变（唯一事实源仍是 `getProviderInfo()`，本层不造第二份）；文案全出处 STR。
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Cpu, ChevronDown } from "lucide-react";
 import type { ProviderInfo } from "../../../../../src/main/ipc-protocol";
 import { getStrings, useStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
@@ -337,6 +337,9 @@ export function ModelPicker(props: {
         {/* 芯片的值变了 ⇒ 名字这一格**重挂** ⇒ 播放「弹一下」的动效（对标 Claude 的
             cds-pill-pop：上冲 40% 时长到 1.32，再落回，overshoot 收尾）。
             key 变了 ⇒ React 重挂 ⇒ CSS 动画重播（不必手动重置动画状态）。 */}
+        {/* 收起态图标（2026-12-06 第二批第 5 项）：底栏放不下时名字隐藏、只留这枚图标。
+            平时 display:none —— 触发钮原本没有前置图标，不留一个的话收起后只剩箭头，认不出是模型。 */}
+        <span className="mp-ico" aria-hidden="true"><Cpu size={13} /></span>
         <span
           className="mp-name"
           key={`mp-name-${String(props.value)}`}

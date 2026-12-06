@@ -1724,7 +1724,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
    修法：允许换行（放不下就排第二行），并给控件一个可收缩的下限。
    —— 换行比「横向滚动」好：滚动条会把「+」藏起来，用户不知道它存在。 */
 .row3 {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  /* 2026-12-06（第二批第 5 项）：底栏**永不换行**。
+     改前 flex-wrap: wrap —— 放不下时发送键会掉到第二行（第一批 1280+右面板实测过）。
+     现在改成 nowrap，不够宽时按「文字先截断 → 模型/项目收成图标」收起；
+     权限芯片、发送、圆环、「+」永不收。 */
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
   justify-content: flex-end;
   min-width: 0; min-height: calc(40px * var(--size-scale));
   padding: 6px 14px 14px;
@@ -1733,6 +1737,28 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
    注意：只给 .labeled 这类有文字的，不要给全部 —— `min-width:0` 会把纯图标按钮
    压成 0 宽（实测 folder/worktree 直接消失，点不到）。 */
 .row3 .composer-control > button.labeled { min-width: 0; max-width: 100%; }
+/* 底栏收起优先级（2026-12-06 第二批第 5 项）。
+   顺序：① 文字先截断（上一条 min-width:0 + 省略号）→ ② 模型/项目收成图标。
+   **权限芯片、发送、圆环、「+」永不收**：它们是安全与发射面，收成纯图标就看不出当前档位。
+   用容器查询而不是 JS 测宽：无 ResizeObserver、无状态、不会与 React 渲染打架。 */
+.composer-card { container-type: inline-size; container-name: cairncomposer; }
+.row3 [data-composer-control="permissions"],
+.row3 [data-composer-control="usage"],
+.row3 [data-composer-control="send"],
+.row3 [data-composer-control="add"] { flex: 0 0 auto; }
+/* 收起态图标平时不占位 */
+.mp-ico { display: none; }
+/* ②-a 模型先收（它最长）：名字藏、图标现，箭头保留作可供提示 */
+@container cairncomposer (max-width: 520px) {
+  .row3 [data-composer-control="model"] .mp-name { display: none; }
+  .row3 [data-composer-control="model"] .mp-ico { display: inline-flex; }
+  .row3 [data-composer-control="model"] .mp-trigger { padding-inline: 7px; }
+}
+/* ②-b 还不够才收项目（仅首页在底栏；任务态它在顶栏），它本来就带 FolderOpen 图标 */
+@container cairncomposer (max-width: 430px) {
+  .row3 [data-composer-control="environment"] button.labeled > span { display: none; }
+  .row3 [data-composer-control="environment"] button.labeled { padding-inline: 7px; }
+}
 .spacer { flex: 1 1 0; min-width: 0; }
 .attach-btn {
   display: inline-flex; align-items: center; justify-content: center;

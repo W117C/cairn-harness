@@ -65,7 +65,10 @@ export function ComposerPermissionMenu(props: {
     ? { "read-only": true as const, default: true as const, auto: true as const, "full-access": true as const }
     : props.isHome ? { "full-access": strings.permissionMenu.homeFullLocked } : undefined;
   return (
-    <div style={{ position: "relative", display: "inline-flex" }} ref={props.wrapRef} onKeyDown={props.onKeyDown} data-composer-control="permissions">
+    /* data-composer-control 只由 ComposerChin 的外层槽位打（2026-12-06）。
+       此前这里也打了一份，同一个控件在底栏里出现两个同名标记——
+       探针按该属性取控件时会数出两个，宽度/位置统计也跟着错。单一真相：只留外层。 */
+    <div style={{ position: "relative", display: "inline-flex" }} ref={props.wrapRef} onKeyDown={props.onKeyDown}>
       <button
         className="ctl"
         ref={chipRef}
