@@ -41,7 +41,6 @@ import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { WorkbenchInspector } from "./WorkbenchInspector";
 import { OutlinePanel } from "../components/Outline";
-import { MODE_LABEL } from "../components/PermissionMenu";
 import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
@@ -659,17 +658,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               <ApprovalCard
                 ask={askForActive}
                 // 连拦降级（§2.2 双向断路器）：一键落到**比当前更保守**的那一档。
-                // 为什么落「默认」而不是再往下：auto/guided 都是「免逐笔问写」的档，
+                // 为什么落「需要审批」而不是再往下：auto 是「免逐笔问写」的档，
                 // 连拦说明被免掉的那层正在出事，退回逐笔审批就是这副断路器要说的话。
-                // 不自动改档：这里只有用户点了才写 settings。
-                onDowngrade={() => {
-                  void window.agent.setSettings({ mode: "default" }).then(() => {
-                    setMode("default");
-                    setLastNotice(`权限档已降到「${MODE_LABEL.default.label}」——${MODE_LABEL.default.desc}`);
-                  }).catch((err: unknown) => {
-                    setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
-                  });
-                }}
+                // 2026-12-06 业主裁：**写本任务覆盖，不再动全局**。
+                // 此前这里直写 setSettings，一条任务里被连拦会把所有新任务的默认档一起改松——
+                // 现在走 permissionGuard.apply 同一条路（有任务写覆盖，无任务写默认），不另开写盘口。
+                onDowngrade={() => { permissionGuard.apply("default"); }}
                 onDecide={(approved, scope) => {
                   void window.agent.decide(askForActive.askId, approved, scope).then((ok) => {
                     if (!ok) setLastError("审批提交失败");
