@@ -18,7 +18,8 @@ import { saveSessionPrefs } from "./session-prefs";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 import { createQueuePersistence } from "./queue-persistence";
 import type { SessionEditContext } from "../sessions-view";
-import { permissionModeForSurface, type SessionSurfaceMode } from "../../../../../src/surface-mode";
+import { effectivePermissionMode } from "../../../../../src/permissions/effective";
+import { type SessionSurfaceMode } from "../../../../../src/surface-mode";
 
 /** 预览/后台会话的发送结果：调用方据此给回执，不靠猜运行态。 */
 export interface SendOutcome {
@@ -43,6 +44,8 @@ interface RunQueueDeps {
   pendingThinking: ThinkingEffort;
   modeRef: MutableRefObject<PermissionMode>;
   surfaceModeBySession: MutableRefObject<Map<string, SessionSurfaceMode>>;
+  /** 任务级权限覆盖表（完全允许只活在这里，不落盘）。 */
+  modeBySession: MutableRefObject<Map<string, PermissionMode>>;
   pendingSurfaceMode: SessionSurfaceMode;
   selections: MutableRefObject<Map<string, string | null>>;
   activeId: string | null;
@@ -67,7 +70,7 @@ interface RunQueueDeps {
 }
 
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -120,7 +123,7 @@ export function useRunQueue(deps: RunQueueDeps) {
         try {
           const thinking = thinkingBySession.current.get(key);
           const surface = surfaceModeBySession.current.get(key) ?? "code";
-          const effectiveMode = permissionModeForSurface(modeRef.current, surface);
+          const effectiveMode = effectivePermissionMode({ surface, override: modeBySession.current.get(key), defaultMode: modeRef.current });
           const res = (await window.agent.run({
             message: msg.text, mode: effectiveMode, sessionId: sid, model: selections.current.get(key) ?? undefined,
             ...(runWs !== null ? { workspace: runWs } : {}),
@@ -169,7 +172,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       }
       force((n) => n + 1);
     }
-  }, [setLastError, setQueueFor, takeQueuedHead, surfaceModeBySession, providerInfo]);
+  }, [setLastError, setQueueFor, takeQueuedHead, modeBySession, surfaceModeBySession, providerInfo]);
 
   /** 任意会话的发送入口（预览窗格/后台会话）：与主发送共用插话、队列与 runOn 管線。
    *  `running` 由调用方按目标会话的真实事件态传入；缺省才读本实例 runningSet。

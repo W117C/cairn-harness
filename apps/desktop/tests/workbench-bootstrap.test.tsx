@@ -13,6 +13,8 @@ function Probe(): React.JSX.Element {
   const [text, setText] = useState("md");
   const [ui, setUi] = useState("2");
   const [error, setError] = useState("");
+  // 通知 sink 用 state setter（身份稳定），与 setError 同式。
+  const [notice, setNotice] = useState("");
   const { templates } = useWorkbenchBootstrap({
     setMode,
     setThemePref: setTheme,
@@ -20,12 +22,13 @@ function Probe(): React.JSX.Element {
     setTextSize: setText,
     setUiSize: setUi,
     setLastError: setError,
+    setLastNotice: setNotice,
   });
   return (
     <div>
       <span data-mode>{mode}</span><span data-theme>{theme}</span><span data-ctrl>{String(ctrl)}</span>
       <span data-text>{text}</span><span data-ui>{ui}</span><span data-templates>{templates.map((t) => t.name).join(",")}</span>
-      <span data-error>{error}</span>
+      <span data-error>{error}</span><span data-notice>{notice}</span>
     </div>
   );
 }
@@ -54,6 +57,7 @@ describe("useWorkbenchBootstrap", () => {
     (globalThis.window as unknown as { agent: Record<string, unknown> }).agent = {
       getSettings: async () => ({ mode: "acceptEdits", theme: "dark", ctrlTabCycle: true, textSize: "lg", uiSize: "3" }),
       projectTemplates: async () => [{ id: "t1", name: "静态页", description: "d", runKind: "static" }],
+      getState: async () => ({}),
     };
     const host = globalThis.document.createElement("div") as unknown as ElementNode;
     (globalThis.document.body as unknown as ElementNode).appendChild(host);
@@ -75,6 +79,41 @@ describe("useWorkbenchBootstrap", () => {
     } finally {
       act(() => { root.unmount(); });
       host.parentNode?.removeChild(host);
+    }
+  });
+
+  it("存量默认档降档 ⇒ 首读出一条通知；没迁移就不出", async () => {
+    const mountWith = async (downgraded: boolean): Promise<{ host: ElementNode; root: Root }> => {
+      (globalThis.window as unknown as { agent: Record<string, unknown> }).agent = {
+        getSettings: async () => ({ mode: "default", theme: "light", ctrlTabCycle: true, textSize: "md", uiSize: "2" }),
+        projectTemplates: async () => [],
+        getState: async () => (downgraded ? { permissionDefaultDowngraded: true } : {}),
+      };
+      const host = globalThis.document.createElement("div") as unknown as ElementNode;
+      (globalThis.document.body as unknown as ElementNode).appendChild(host);
+      let root: Root = null as unknown as Root;
+      await act(async () => {
+        root = createRoot(host as unknown as HTMLElement);
+        root.render(<Probe />);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      return { host, root };
+    };
+    const migrated = await mountWith(true);
+    try {
+      expect(find(migrated.host, "data-notice").textContent).toContain("已迁回「需要审批」");
+    } finally {
+      act(() => { migrated.root.unmount(); });
+      migrated.host.parentNode?.removeChild(migrated.host);
+    }
+    const clean = await mountWith(false);
+    try {
+      expect(find(clean.host, "data-notice").textContent).toBe("");
+    } finally {
+      act(() => { clean.root.unmount(); });
+      clean.host.parentNode?.removeChild(clean.host);
     }
   });
 });

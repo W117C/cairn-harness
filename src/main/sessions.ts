@@ -433,6 +433,7 @@ export async function listSessions(
               ...(organization.model !== undefined ? { model: organization.model } : {}),
               ...(organization.thinking !== undefined ? { thinking: organization.thinking } : {}),
               ...(organization.surfaceMode !== undefined ? { surfaceMode: organization.surfaceMode } : {}),
+              ...(organization.mode !== undefined ? { mode: organization.mode } : {}),
               ...(organization.viewedAt !== undefined ? { viewedAt: organization.viewedAt } : {}),
               ...(organization.archivedAt !== undefined ? { archivedAt: organization.archivedAt } : {}),
               ...(organization.idleSince !== undefined ? { idleSince: organization.idleSince } : {}),

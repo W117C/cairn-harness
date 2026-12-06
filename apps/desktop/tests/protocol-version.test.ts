@@ -96,6 +96,8 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v81 → v82：TeamMemberInput 增 restore（可信恢复；无新 IPC 通道）。
     // v82 → v83：＋sidechatCancel（按父会话归属根取消在途旁路回答）。
     // v83 → v84：providerCustomList 成功响应增 broken（broken 配置的只读回执，不折成 absent/空列表）。
-    expect(IPC_PROTOCOL_VERSION).toBe(84);
+    // v84 → v85：StateResponse 增 permissionDefaultDowngraded（存量 full-access 默认档迁回 default）。
+    // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode）。
+    expect(IPC_PROTOCOL_VERSION).toBe(86);
   });
 });

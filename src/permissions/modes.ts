@@ -59,6 +59,13 @@ export function nextPermissionMode(current: PermissionMode): PermissionMode {
 export const DEFAULT_PERMISSION_MODES = ["read-only", "default", "auto"] as const;
 export type DefaultPermissionMode = (typeof DEFAULT_PERMISSION_MODES)[number];
 
+/** 能落盘的档位（默认档与任务级覆盖共用同一张表）。
+ *  「完全允许」不在里面 ⇒ 它既当不了新任务起点，也写不进 sidecar，
+ *  只活在渲染层内存表里，重开应用即消失。这是结构性保证，不靠读时降级。 */
+export function isDefaultPermissionMode(value: unknown): value is DefaultPermissionMode {
+  return typeof value === "string" && (DEFAULT_PERMISSION_MODES as readonly string[]).includes(value);
+}
+
 /** 默认档的唯一夹取口（settings 校验与存量迁移共用，别各写一份）。
  *
  *  只降「完全允许」一档，**不动 `guided`**：旧配置的 guided 风险线比 auto 严

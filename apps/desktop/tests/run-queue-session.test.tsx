@@ -29,6 +29,7 @@ function harness(sessionId: string | null = "current") {
     force: vi.fn(), thinkingBySession: ref(new Map([[runKey("/workspace", "current"), "high"]])), pendingThinking: "medium",
     modeRef: ref("default"), selections: ref(new Map([[runKey("/workspace", "current"), "chosen-model"]])),
     surfaceModeBySession: ref(new Map<string, "claude" | "code">()), pendingSurfaceMode: "code" as "claude" | "code",
+    modeBySession: { current: new Map() },
     activeId: sessionId, activeIdRef: ref(sessionId), editCtxRef: ref(null), setEditCtx: vi.fn(),
     askById: ref(new Map()), setLastNotice: vi.fn(), queueSeq: ref(0), setPendingSend: vi.fn(),
     activeWorkspace: "/workspace", setActiveWorkspace: vi.fn(), activate: vi.fn(),

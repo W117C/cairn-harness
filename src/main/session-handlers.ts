@@ -36,6 +36,7 @@ import { FeedbackStore, type FeedbackRating, type ResolvedFeedback } from "./fee
 import { PinStore } from "./pins";
 import { store } from "./settings-handlers";
 import { writeSessionPreferences, type SessionPreferencesPatch } from "./session-preferences";
+import { isDefaultPermissionMode, type PermissionMode } from "../permissions/modes";
 import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 
 // ---- M1e：会话列表 IPC（会话目录由 index.ts 初始化；headless 脚本未初始化 → 未配置错误） ----
@@ -355,19 +356,23 @@ export async function handleSessionPrefsSet(
     const raw = req.prefs;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, error: "prefs 必须是对象" };
     const record = raw as Record<string, unknown>;
-    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking" && k !== "surfaceMode");
+    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking" && k !== "surfaceMode" && k !== "mode");
     if (unknown.length > 0) return { ok: false, error: `prefs 未知字段：${unknown.join("、")}` };
     const patch: SessionPreferencesPatch = {};
-    for (const key of ["model", "thinking", "surfaceMode"] as const) {
+    for (const key of ["model", "thinking", "surfaceMode", "mode"] as const) {
       const v = record[key];
       if (v === undefined) continue;
       if (v !== null && typeof v !== "string") return { ok: false, error: `prefs.${key} 必须是字符串或 null` };
       if (key === "surfaceMode") {
         if (v !== null && !isSessionSurfaceMode(v)) return { ok: false, error: "prefs.surfaceMode 必须是 claude 或 code" };
         patch.surfaceMode = v as SessionSurfaceMode | null;
+      } else if (key === "mode") {
+        // 完全允许不可落盘：它只在本次打开应用期间有效（只活在渲染层内存表）。
+        if (v !== null && !isDefaultPermissionMode(v)) return { ok: false, error: "prefs.mode 只能是只读 / 需要审批 / 自动模式（完全允许不可落盘）" };
+        patch.mode = v as PermissionMode | null;
       } else patch[key] = v as string | null;
     }
-    if (patch.model === undefined && patch.thinking === undefined && patch.surfaceMode === undefined) return { ok: false, error: "prefs 至少要给 model、thinking 或 surfaceMode" };
+    if (patch.model === undefined && patch.thinking === undefined && patch.surfaceMode === undefined && patch.mode === undefined) return { ok: false, error: "prefs 至少要给 model、thinking、surfaceMode 或 mode" };
     if (scope === undefined) {
       await (await requireSessionMetadataForMutation(id, dir)).setPrefs(id, patch);
     } else {

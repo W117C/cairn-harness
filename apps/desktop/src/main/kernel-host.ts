@@ -840,6 +840,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           delete mutable.model;
           delete mutable.thinking;
           delete mutable.surfaceMode;
+          delete mutable.mode;
           delete mutable.title;
           delete mutable.pinned;
           delete mutable.archived;
@@ -853,6 +854,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           delete s.model;
           delete s.thinking;
           delete s.surfaceMode;
+          delete s.mode;
           Object.assign(s, scopedPrefs.get(s));
         }
       }

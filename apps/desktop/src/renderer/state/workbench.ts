@@ -6,6 +6,7 @@ import { useRunQueue } from "./run-queue";
 import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace";
 import { useSessionPrefsHydration } from "./session-prefs";
 import { useSessionSurfaceMode } from "./session-surface-mode";
+import { useSessionPermissionMode } from "./session-permission-mode";
 import { useRunReadings } from "./run-readings";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
 import { runKey } from "./session-identity";
@@ -273,6 +274,7 @@ export function useWorkbenchModel() {
   const stick = useStickyScroll(streamEl);
   const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, setLastNotice, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
   const { activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, surfaceModeBySession } = useSessionSurfaceMode({ activeId, activeWorkspace, setLastError });
+  const { modeBySession, activeOverride, selectSessionMode } = useSessionPermissionMode({ activeId, activeWorkspace, force, setLastError });
   // 快捷键统一收口在下方 hotkeysRef 段（蓝本 §3.6 全表；此处不再各自挂监听）。
 
   // SEMA §3.5/§12：协议版本握手（失配/查询失败 fail-closed）。
@@ -784,10 +786,10 @@ export function useWorkbenchModel() {
   // ---- v2.17 运行中可沟通：按会话发送队列 ----
   // 队列语义全在 send-queue.ts（本文件只存表与接线）；表是 Map<sessionId, 队列>，
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
-  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
+  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
   const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
-  useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, force });
+  useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, modes: modeBySession, force });
   // usage 只随事件流变（心跳每秒重渲染也走这里）；usageStats 是头像菜单「用量统计」面板（批 130）。
   const usage = useMemo(() => usageAggregate(events), [events]);
   const usageStats = useMemo(() => usageSummary(events), [events]);
@@ -971,7 +973,7 @@ export function useWorkbenchModel() {
   const chipList = (chipRecent ?? []).filter((p) =>
     chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
   );
-  return { themePref, changeTheme, setMode, mode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
+  return { themePref, changeTheme, setMode, mode, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
     activeWorkspace,
     projects,
     pickerValue,

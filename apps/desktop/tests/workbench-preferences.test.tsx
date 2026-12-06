@@ -19,8 +19,12 @@ function Probe(): React.JSX.Element {
   const [textSize, setTextSize] = useState<TextSizeSetting>("md");
   const [uiSize, setUiSize] = useState<UiSizeSetting>("2");
   const [error, setError] = useState("");
+  // 通知 sink 用 state setter（身份稳定）：内联箭头会让首读 effect 每帧重跑，
+  // 「一次设置首读」那条断言会因此变红——那是探针的问题，不是产品的。
+  const [, setNotice] = useState("");
   const preferences = useWorkbenchPreferences({
     setLastError: setError,
+    setLastNotice: setNotice,
     themePref,
     setThemePref,
     changeTheme: setThemePref,

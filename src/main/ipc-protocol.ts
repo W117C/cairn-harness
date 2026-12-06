@@ -184,8 +184,9 @@ export type { SearchProvider } from "../tools/web-search";
  *        会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
  *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。
  *  v85 = 默认权限档不得为「完全允许」（StateResponse 增 permissionDefaultDowngraded：
- *        存量 full-access 默认档迁回 default 并写回，降档要通知）。 */
-export const IPC_PROTOCOL_VERSION = 85;
+ *        存量 full-access 默认档迁回 default 并写回，降档要通知）。
+ *  v86 = 任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。 */
+export const IPC_PROTOCOL_VERSION = 86;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -646,6 +647,8 @@ export interface SessionInfoPayload {
   model?: string;
   /** 会话级思考档。缺席 = 跟随全局/会话缺省（v35 持久化）。 */
   thinking?: string;
+  /** v86：任务级权限覆盖。缺席 = 跟随默认档；**完全允许不可落盘**（只在本次运行期间有效）。 */
+  mode?: PermissionMode;
   /** 会话表面模式（v82）。缺席/非法存储值 = Code。 */
   surfaceMode?: SessionSurfaceMode;
   /** 审计 sidecar 字段；缺席 = 未记录，不能补成 epoch/0。 */
@@ -841,10 +844,11 @@ export interface AgentApi {
   searchSettingsTest(input?: SearchSettingsInput): Promise<SearchSettingsTestResult>;
   // ---- M1e：会话列表（JSONL 即会话）----
   listSessions(): Promise<SessionInfoPayload[]>;
-  /** v35/v82：会话级模型/思考档/表面模式落 sidecar（null = 清除、回到缺省）。 */
+  /** v35/v82/v86：会话级模型/思考档/表面模式/权限覆盖落 sidecar（null = 清除、回到缺省）。
+   *  权限覆盖里的「完全允许」不可落盘，主进程拒收。 */
   sessionPrefsSet(
     sessionId: string,
-    prefs: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null },
+    prefs: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null; mode?: PermissionMode | null },
     workspace?: string,
   ): Promise<{ ok: boolean; error?: string }>;
   /** v14：跨全部已登记工作区的用量账本（只读；按会话日志投影，不触发 openSession）。 */

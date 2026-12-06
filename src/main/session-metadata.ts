@@ -22,6 +22,7 @@
 import { readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
 import { isRecord } from "../is-record";
+import { isDefaultPermissionMode, type PermissionMode } from "../permissions/modes";
 import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 import { isSessionId } from "./session-id";
 
@@ -70,6 +71,8 @@ export interface SessionMetadataRecord extends SessionAuditFields {
   thinking?: string;
   /** 会话表面模式；缺席或非法存储值按 Code 处理。 */
   surfaceMode?: SessionSurfaceMode;
+  /** 任务级权限覆盖；**缺席 = 跟随默认档**。完全允许不可落盘（只在本次运行期间有效）。 */
+  mode?: PermissionMode;
   /** sidecar 记录首次建立时间；老会话首次被组织时也以真实建档时间为准，不反推虚构创建时刻。 */
   createdAt: string;
   /** 本 sidecar 的最后一次写入时刻 ＝「会话平面的最后活动」的唯一真身（不另立 lastActivityAt）。 */
@@ -167,6 +170,7 @@ function validateMetadata(raw: unknown, key: string): SessionMetadataRecord {
     ...(raw.model !== undefined ? { model: raw.model } : {}),
     ...(raw.thinking !== undefined ? { thinking: raw.thinking } : {}),
     ...(isSessionSurfaceMode(raw.surfaceMode) ? { surfaceMode: raw.surfaceMode } : {}),
+    ...(isDefaultPermissionMode(raw.mode) ? { mode: raw.mode } : {}),
     // 审计字段**原样保留缺席**：不补 0 / false / epoch 0（缺席的含义写在 SessionAuditFields 上）。
     ...(raw.viewedAt !== undefined ? { viewedAt: raw.viewedAt } : {}),
     ...(raw.archivedAt !== undefined ? { archivedAt: raw.archivedAt } : {}),
@@ -314,8 +318,8 @@ export class SessionMetadataRepository {
     });
   }
 
-  /** 会话级偏好（模型 / 思考档 / 表面模式）。undefined = 不改；null = 摘掉。 */
-  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null }): Promise<SessionMetadataRecord> {
+  /** 会话级偏好（模型 / 思考档 / 表面模式 / 权限覆盖）。undefined = 不改；null = 摘掉。 */
+  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null; mode?: PermissionMode | null }): Promise<SessionMetadataRecord> {
     if (patch.model !== undefined && patch.model !== null && !isSessionPreferenceString(patch.model, 200)) {
       throw new Error(`会话 model 非法: ${JSON.stringify(patch.model)}`);
     }
@@ -324,6 +328,9 @@ export class SessionMetadataRepository {
     }
     if (patch.surfaceMode !== undefined && patch.surfaceMode !== null && !isSessionSurfaceMode(patch.surfaceMode)) {
       throw new Error(`会话 surfaceMode 非法: ${JSON.stringify(patch.surfaceMode)}`);
+    }
+    if (patch.mode !== undefined && patch.mode !== null && !isDefaultPermissionMode(patch.mode)) {
+      throw new Error(`会话权限覆盖不可落盘: ${JSON.stringify(patch.mode)}`);
     }
     return await this.mutate(id, (record) => {
       const next = { ...record };
@@ -335,6 +342,9 @@ export class SessionMetadataRepository {
       }
       if (patch.surfaceMode !== undefined) {
         if (patch.surfaceMode === null) delete next.surfaceMode; else next.surfaceMode = patch.surfaceMode;
+      }
+      if (patch.mode !== undefined) {
+        if (patch.mode === null) delete next.mode; else next.mode = patch.mode;
       }
       return next;
     });

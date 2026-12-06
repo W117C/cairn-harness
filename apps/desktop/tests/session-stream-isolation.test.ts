@@ -84,7 +84,7 @@ describe("排队消息按派发时的表面与权限档执行", () => {
   it("runOn 读 modeRef.current 与 workspace 限定的 surfaceMode，不捕获起跑时的值", () => {
     expect(app).toContain("const modeRef = useRef(mode);");
     expect(app).toContain(
-      "const effectiveMode = permissionModeForSurface(modeRef.current, surface);",
+      "const effectiveMode = effectivePermissionMode({ surface, override: modeBySession.current.get(key), defaultMode: modeRef.current });",
     );
     expect(app).toContain("mode: effectiveMode, sessionId: sid");
     expect(app).not.toContain("message: msg.text, mode, sessionId: sid");

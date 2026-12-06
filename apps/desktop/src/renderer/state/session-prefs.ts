@@ -3,6 +3,7 @@
 // 纪律：**只在本地还没有该会话选择时灌入**——用户刚点过、尚未落盘成功的选择不能被一次刷新打回旧值。
 import { useEffect, type MutableRefObject } from "react";
 import type { SessionPreferencesPatch } from "../../../../../src/main/session-preferences";
+import { isDefaultPermissionMode, type PermissionMode } from "../../../../../src/permissions/modes";
 import { isSessionSurfaceMode, type SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { runKey } from "./session-identity";
 
@@ -12,6 +13,7 @@ export interface SessionPrefsSource {
   model?: string;
   thinking?: string;
   surfaceMode?: SessionSurfaceMode;
+  mode?: PermissionMode;
 }
 
 /** 纯回读：只补本地还没有的键（用户当前选择优先）。返回是否有变化。 */
@@ -20,6 +22,7 @@ export function hydrateSessionPrefs(
   selections: Map<string, string | null>,
   thinking: Map<string, string>,
   surfaceModes: Map<string, SessionSurfaceMode>,
+  modes: Map<string, PermissionMode>,
 ): boolean {
   let changed = false;
   for (const s of sessions) {
@@ -36,6 +39,12 @@ export function hydrateSessionPrefs(
       surfaceModes.set(key, s.surfaceMode);
       changed = true;
     }
+    // 任务级权限覆盖：sidecar 里只可能有三档（完全允许不可落盘）。
+    // 非法值不采信 ⇒ 保持缺席 = 跟随默认档，方向只会更严。
+    if (isDefaultPermissionMode(s.mode) && !modes.has(key)) {
+      modes.set(key, s.mode);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -45,12 +54,13 @@ export function useSessionPrefsHydration(input: {
   selections: MutableRefObject<Map<string, string | null>>;
   thinking: MutableRefObject<Map<string, string>>;
   surfaceModes: MutableRefObject<Map<string, SessionSurfaceMode>>;
+  modes: MutableRefObject<Map<string, PermissionMode>>;
   force: (updater: (n: number) => number) => void;
 }): void {
-  const { sessions, selections, thinking, surfaceModes, force } = input;
+  const { sessions, selections, thinking, surfaceModes, modes, force } = input;
   useEffect(() => {
-    if (hydrateSessionPrefs(sessions, selections.current, thinking.current, surfaceModes.current)) force((n) => n + 1);
-  }, [sessions, selections, thinking, surfaceModes, force]);
+    if (hydrateSessionPrefs(sessions, selections.current, thinking.current, surfaceModes.current, modes.current)) force((n) => n + 1);
+  }, [sessions, selections, thinking, surfaceModes, modes, force]);
 }
 
 /** IPC 正常返回也可能拒绝保存；统一转成异常，模型/思考档的现有错误条才能收到拒因。 */

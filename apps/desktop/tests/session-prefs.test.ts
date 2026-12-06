@@ -21,6 +21,7 @@ describe("hydrateSessionPrefs（列表 → 两张内存表）", () => {
       selections,
       thinking,
       surfaceModes,
+      new Map(),
     );
     expect(changed).toBe(true);
     expect(selections.get("s1")).toBe("glm-5.3-flash"); // 本地选择优先
@@ -40,7 +41,7 @@ describe("hydrateSessionPrefs（列表 → 两张内存表）", () => {
       { id: "same", workspace: "/a", surfaceMode: "code" },
       { id: "same", workspace: "/b", surfaceMode: "claude" },
       { id: "legacy", workspace: "/b" },
-    ], models, thinking, surfaceModes)).toBe(true);
+    ], models, thinking, surfaceModes, new Map())).toBe(true);
     expect(surfaceModes.get('["/a","same"]')).toBe("claude");
     expect(surfaceModes.get('["/b","same"]')).toBe("claude");
     expect(surfaceModes.has('["/b","legacy"]')).toBe(false);
@@ -51,7 +52,7 @@ describe("hydrateSessionPrefs（列表 → 两张内存表）", () => {
     hydrateSessionPrefs([
       { id: "bad", surfaceMode: "verbose" as never },
       { id: "legacy" },
-    ], new Map(), new Map(), surfaceModes);
+    ], new Map(), new Map(), surfaceModes, new Map());
     expect(surfaceModes.has("bad")).toBe(false);
     expect(surfaceModes.has("legacy")).toBe(false);
   });
@@ -60,7 +61,7 @@ describe("hydrateSessionPrefs（列表 → 两张内存表）", () => {
     const selections = new Map<string, string | null>([["s1", "deepseek-chat"]]);
     const thinking = new Map<string, string>([["s1", "high"]]);
     const surfaceModes = new Map<string, "claude" | "code">([["s1", "claude"]]);
-    expect(hydrateSessionPrefs([{ id: "s1", model: "deepseek-chat", thinking: "high", surfaceMode: "claude" }], selections, thinking, surfaceModes)).toBe(false);
+    expect(hydrateSessionPrefs([{ id: "s1", model: "deepseek-chat", thinking: "high", surfaceMode: "claude" }], selections, thinking, surfaceModes, new Map())).toBe(false);
   });
 });
 
@@ -127,7 +128,7 @@ import { fileURLToPath } from "node:url";
 it("workbench 调回读钩子；WorkbenchView 的换模型/换思考都落会话 sidecar", () => {
   const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
   expect(read("../src/renderer/state/workbench.ts"))
-    .toContain("useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, force });");
+    .toContain("useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, modes: modeBySession, force });");
   const view = read("../src/renderer/panes/WorkbenchView.tsx");
   expect(view).toContain("onModelChange={(registryId) => applySessionModelPick({");
   expect(view).toContain("saveSessionPrefs(change.sessionId, { thinking: change.level }, activeWorkspace ?? undefined)");

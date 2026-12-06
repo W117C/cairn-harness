@@ -10,7 +10,7 @@ function repo(path: string): string {
 
 describe("plugin marketplace end-to-end wiring", () => {
   it("keeps the current protocol and exposes the full marketplace API", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(85);
+    expect(IPC_PROTOCOL_VERSION).toBe(86);
     for (const key of [
       "marketplaceCatalog",
       "marketplacePluginImport",

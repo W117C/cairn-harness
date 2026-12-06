@@ -49,6 +49,7 @@ function harness(providerInfo: ProviderInfo | null, sessionId: string | null = n
     force: vi.fn(), thinkingBySession: ref(new Map()), pendingThinking: "off",
     modeRef: ref("default"), selections: ref(new Map()),
     surfaceModeBySession: ref(new Map()), pendingSurfaceMode: "code",
+    modeBySession: { current: new Map() },
     activeId: sessionId, activeIdRef: ref(sessionId), editCtxRef: ref(null), setEditCtx: vi.fn(),
     askById: ref(new Map()), setLastNotice: vi.fn(), queueSeq: ref(0), setPendingSend,
     activeWorkspace: null, setActiveWorkspace: vi.fn(), activate,

@@ -11,7 +11,7 @@ it("hydrates two same-id rows into independent workspace/session keys", () => {
   hydrateSessionPrefs([
     { id: "same", workspace: "/a", model: "model-a", thinking: "high", surfaceMode: "claude" },
     { id: "same", workspace: "/b", model: "model-b", thinking: "low", surfaceMode: "code" },
-  ], models, thinking, surfaceModes);
+  ], models, thinking, surfaceModes, new Map());
   expect(models.get('["/a","same"]')).toBe("model-a");
   expect(models.get('["/b","same"]')).toBe("model-b");
   expect(surfaceModes.get('["/a","same"]')).toBe("claude");
