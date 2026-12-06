@@ -17,6 +17,7 @@ import {
   shortModelName,
   type ModelOption,
 } from "./model-picker-shared";
+import { clippingBounds, popoverLeft, popoverWidth, POPOVER_GUTTER } from "./popover-bounds";
 // 外部（判卷与调用方）仍从本模块取这些类型/纯函数：路径不变，实现已搬到共享模块。
 export { tierBadge, formatCtxWindow, groupModels, shortModelName, filterModelOptions } from "./model-picker-shared";
 export type { ModelOption, ModelGroup } from "./model-picker-shared";
@@ -27,7 +28,6 @@ const ModelMenu = lazy(() => import("./ModelMenu").then((m) => ({ default: m.Mod
  *  CSS 是 fit-content（320–400）：这里取**最大**宽度做右沿夹取的保守假设。 */
 export const MODEL_MENU_WIDTH = 400;
 /** 弹层与窗口边缘的最小留白（与 CSS 的 `100vw - 24px` 一致：左右各 12px）。 */
-const MODEL_MENU_GUTTER = 12;
 
 /** 向上打开的真实可用高度：CSS 会话头 + 6px 间隙。空间不足交给布局选择向下开。 */
 export function modelMenuMaxHeight(triggerTop: number, headerHeight: number): number {
@@ -45,28 +45,12 @@ function currentSessionHeaderHeight(): number {
  *  （真机窄窗复现）。夹取后菜单向左让位；窗口更窄时 CSS 会把宽度收到 `100vw - 24px`，
  *  这里同步收宽度，保证算出的左沿与真实渲染宽度是同一把尺。 */
 export function modelMenuLeft(triggerLeft: number, viewportWidth: number): number {
-  const width = modelMenuWidth(viewportWidth);
-  const maxLeft = Math.max(MODEL_MENU_GUTTER, viewportWidth - MODEL_MENU_GUTTER - width);
-  return Math.min(Math.max(triggerLeft, MODEL_MENU_GUTTER), maxLeft);
+  return popoverLeft(triggerLeft, viewportWidth, modelMenuWidth(viewportWidth), POPOVER_GUTTER);
 }
 
 /** 菜单实际可用宽度：同时受视口与最近裁剪祖先约束，窄主区不能再按 100vw 撑开。 */
 export function modelMenuWidth(containerWidth: number): number {
-  return Math.max(0, Math.min(MODEL_MENU_WIDTH, containerWidth - MODEL_MENU_GUTTER * 2));
-}
-
-/** 菜单可用的横向边界：最近的横向裁剪祖先（主区 `.main` 是 `overflow-x: clip`；
- *  右侧窗格打开时它会变窄，只按窗口宽度算仍会被主区裁掉）。没有就退回窗口。 */
-function menuBounds(from: HTMLElement | null): { left: number; right: number } {
-  let el = from?.parentElement ?? null;
-  while (el !== null && el !== document.body) {
-    if (getComputedStyle(el).overflowX !== "visible") {
-      const rect = el.getBoundingClientRect();
-      return { left: rect.left, right: rect.right };
-    }
-    el = el.parentElement;
-  }
-  return { left: 0, right: window.innerWidth };
+  return popoverWidth(MODEL_MENU_WIDTH, containerWidth, POPOVER_GUTTER);
 }
 
 /** 空间不足时向下打开；高度只取真实可用空间，不能靠最小高度越出窗口。 */
@@ -262,7 +246,7 @@ export function ModelPicker(props: {
       setMenuMax(layout.maxHeight);
       setMenuUp(layout.up);
       // 在裁剪祖先的坐标系里夹取，再换算回 `.mp` 的相对偏移。
-      const bounds = menuBounds(box.current);
+      const bounds = clippingBounds(box.current);
       setMenuWidth(modelMenuWidth(bounds.right - bounds.left));
       const left = modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left) + bounds.left - rect.left;
       setMenuPosition(layout.viewportTop === undefined

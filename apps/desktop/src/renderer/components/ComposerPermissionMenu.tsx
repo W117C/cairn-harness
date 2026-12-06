@@ -8,7 +8,7 @@
 //      「为什么现在改不了」在同一个视野里自解释。
 // 任务模式分段并进本弹层顶部：它和权限是同一个问题（这个任务能做什么）的两半。
 import { ChevronDown, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { ModeDot, PermissionMenu, permissionConfirmCopy } from "./PermissionMenu";
@@ -16,6 +16,10 @@ import { SurfaceModeControl } from "./SurfaceModeControl";
 import { permissionModeLabels } from "../permission-labels";
 import { useStrings } from "../state/locale";
 import { Popover } from "./Popover";
+import { fitPopover } from "./popover-bounds";
+
+/** 弹层期望宽度（与原来一致）。容器放不下时由 fitPopover 同步收窄。 */
+const PERM_POPOVER_WIDTH = 280;
 
 export function ComposerPermissionMenu(props: {
   wrapRef: React.Ref<HTMLDivElement>;
@@ -43,6 +47,19 @@ export function ComposerPermissionMenu(props: {
   const [confirming, setConfirming] = useState<PermissionMode | null>(null);
   useEffect(() => { if (!props.open) setConfirming(null); }, [props.open]);
   const confirmCopy = confirming === null ? null : permissionConfirmCopy(confirming, strings);
+  // 横向夹取（2026-12-06 · 1.5-1）：CSS `.pop.up { left: 0 }` 会从芯片左缘向右长，
+  // 右面板打开时 `.main`（overflow-x: clip）变窄 ⇒ 超出部分被裁。
+  // 实测：1100 溢出 84.5px、900 溢出 98px、480 溢出 104.5px。
+  // 夹取实现与模型菜单共用 popover-bounds，不另写一份。
+  const chipRef = useRef<HTMLButtonElement | null>(null);
+  const [fit, setFit] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!props.open) { setFit(null); return; }
+    const update = (): void => { setFit(fitPopover(chipRef.current, PERM_POPOVER_WIDTH)); };
+    update();
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("resize", update); };
+  }, [props.open]);
   // 不可选档位 → 一句为什么。对话模式锁四档；首页只锁完全允许（它只能是任务级覆盖）。
   const locked = chat
     ? { "read-only": strings.permissionMenu.chatLocked, default: strings.permissionMenu.chatLocked, auto: strings.permissionMenu.chatLocked, "full-access": strings.permissionMenu.chatLocked }
@@ -51,6 +68,7 @@ export function ComposerPermissionMenu(props: {
     <div style={{ position: "relative", display: "inline-flex" }} ref={props.wrapRef} onKeyDown={props.onKeyDown} data-composer-control="permissions">
       <button
         className="ctl"
+        ref={chipRef}
         data-perm-chip="true"
         data-surface={props.surfaceMode}
         aria-haspopup={confirming === null ? "menu" : "dialog"}
@@ -68,7 +86,7 @@ export function ComposerPermissionMenu(props: {
         up
         role={confirming === null ? "menu" : "alertdialog"}
         aria-label={confirmCopy?.aria}
-        style={{ minWidth: 280 }}
+        style={fit === null ? { minWidth: PERM_POPOVER_WIDTH } : { left: fit.left, width: fit.width, minWidth: 0 }}
       >
         {props.open && (
           <PermissionMenu

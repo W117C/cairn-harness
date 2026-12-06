@@ -5,7 +5,7 @@
 // 超出部分在菜单内滚动；这里钉住算法与接线。
 import { describe, expect, it } from "vitest";
 import { modelMenuLeft, modelMenuMaxHeight, MODEL_MENU_WIDTH } from "../src/renderer/components/ModelPicker";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const HEADER_HEIGHT = 52;
 
@@ -47,7 +47,12 @@ describe("模型菜单高度", () => {
     expect(picker).toContain('getPropertyValue("--session-header-height")');
     // 右沿按最近的裁剪祖先算（右侧窗格打开时主区比窗口窄），不能只看 window.innerWidth。
     expect(picker).toContain("modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left)");
-    expect(picker).toContain("getComputedStyle(el).overflowX");
+    // 2026-12-06（1.5-1）：夹取实现搬到共享 popover-bounds.ts（权限弹层也要用）。
+    // 取料改读**全应用面**：单文件断言在代码搬家那一刻会空过。
+    expect(readAppSurface()).toContain("getComputedStyle(el).overflowX");
+    // 并钉接线：ModelPicker 真的用了共享夹取，不是自己又写一份。
+    expect(picker).toContain("clippingBounds(box.current)");
+    expect(picker).toContain('from "./popover-bounds"');
     // 2026-11-29 迁移：菜单最大高改为 menuMax 状态（layout.maxHeight 经 setState 下传）。
     expect(picker).toContain("setMenuMax(layout.maxHeight)");
     expect(picker).toContain("maxHeight={menuMax}");
