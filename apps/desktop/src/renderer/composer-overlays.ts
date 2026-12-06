@@ -12,7 +12,21 @@ import { useCallback, useState } from "react";
 import { nextOverlay, type OverlayLayer } from "./overlay-mutex";
 
 /** 旧 `menu` 语义的成员（attach/perm/meter）——既有代码读它，不必全改。 */
+/** 纯函数（判卷面）：浮层槽的下一值。与 `useComposerOverlaySlot` 同源——
+ *  开目标层时任何已开层都让路（跨带也一样），关目标层只关它自己。 */
+export function nextComposerOverlayLayer(current: OverlayLayer, target: Exclude<OverlayLayer, "none">, next: boolean): OverlayLayer {
+  if (!next) return current === target ? "none" : current;
+  return nextOverlay(current, target);
+}
+
 export type ComposerMenu = "none" | "perm" | "meter" | "attach";
+
+/** 跨组件互斥通知（验收小修 1）：Composer 层打开时，订阅方（顶栏项目/工具）收起自己。 */
+const composerCloseListeners = new Set<() => void>();
+export function onComposerLayerOpen(fn: () => void): () => void {
+  composerCloseListeners.add(fn);
+  return () => { composerCloseListeners.delete(fn); };
+}
 
 export interface ComposerOverlaySlot {
   /** 当前层（唯一真相）。 */
@@ -45,10 +59,10 @@ export function useComposerOverlaySlot(): ComposerOverlaySlot {
   }, []);
   // 开某层 ⇒ 目标接管（别的层让路）；关某层 ⇒ 只关它自己（不误伤当前层之外的态）。
   const openExclusive = useCallback((target: Exclude<OverlayLayer, "none">, next: boolean): void => {
-    setLayer((cur) => {
-      if (next) return nextOverlay(cur, target);
-      return cur === target ? "none" : cur;
-    });
+    setLayer((cur) => nextComposerOverlayLayer(cur, target, next));
+    // 2026-12-06 验收小修 1：开 composer 层时通知顶栏收起——跨组件互斥的通知口。
+    // 订阅者由 WorkbenchView 注册（toolbar 层让路），Composer 就近触发即可。
+    if (next) for (const fn of composerCloseListeners) fn();
   }, []);
   const setModelOpen = useCallback((next: boolean) => { openExclusive("model", next); }, [openExclusive]);
   const setAttachOpen = useCallback((next: boolean) => { openExclusive("attach", next); }, [openExclusive]);

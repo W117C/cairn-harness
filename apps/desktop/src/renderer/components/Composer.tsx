@@ -153,7 +153,9 @@ export function Composer(props: {
   onCompact: () => void;
   /** 快捷键开菜单信号（蓝本 §3.6 ⌘⇧I/M/E）：seq 递增开一次；
    *  perm = 权限档菜单；model / effort 都开单芯片菜单（合并形态：思考档就在模型菜单里）。 */
-  menuSignal?: { kind: "perm" | "model" | "effort"; seq: number } | null;
+  menuSignal?: { kind: "perm" | "model" | "effort" | "attach"; seq: number } | null;
+  /** Composer 任一层被点开时通知顶栏收起（验收小修 1 的跨组件互斥）。 */
+  onComposerLayersOpened?: () => void;
   /** v9「Tab 想下一条」（业主 2026-10-16 裁 A②）：空输入框按 Tab 触发——App 侧拼上下文摘录并
    *  走 agent:suggestNext 单发模型调用；结果只填不发、不覆盖已敲的字；失败上屏分类 hint。
    *  缺省不给 = 不摆键帽、Tab 无色（旧消费者零行为不变）。 */
@@ -612,7 +614,8 @@ export function Composer(props: {
     if (sig === undefined || sig === null || sig.seq === lastMenuSignal.current) return;
     lastMenuSignal.current = sig.seq;
     if (disabled) return;
-    if (sig.kind === "perm") { setMenu("perm"); setPickerOpenSeq(0); }
+    if (sig.kind === "attach") { setMenu("attach"); setPickerOpenSeq(0); }
+    else if (sig.kind === "perm") { setMenu("perm"); setPickerOpenSeq(0); }
     else {
       setPickerFocus(sig.kind === "effort" ? "effort" : "model");
       setMenu("none");
@@ -1031,7 +1034,7 @@ export function Composer(props: {
               {...(props.configuredProviders !== undefined ? { configuredProviders: props.configuredProviders } : {})}
               openSeq={pickerOpenSeq}
               initialFocus={pickerFocus}
-              onUserOpen={() => setPickerFocus(undefined)}
+              onUserOpen={() => { setPickerFocus(undefined); props.onComposerLayersOpened?.(); }}
               // 开合由 Composer 的浮层槽持有（第 752 页）：模型菜单与用量环/附件/权限同带互斥，
               // 不许同屏叠放。
               open={overlayLayer === "model"}

@@ -4,6 +4,8 @@ import type { RevertTurnTarget } from "../state/message-actions";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { SendOutcome } from "../state/run-queue";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
+import { nextComposerOverlayLayer, onComposerLayerOpen } from "../composer-overlays";
+import type { OverlayLayer } from "../overlay-mutex";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
 import { useMemo } from "react";
 import type { Dispatch,MutableRefObject,PointerEvent,SetStateAction } from "react";
@@ -19,7 +21,7 @@ import { usePopoverDismiss } from "../components/Popover";
 // WorkbenchView: extracted without changing event or callback behavior.
 import { ArrowDown,Check,Folder } from "lucide-react";
 import { menuNavIndex } from "../components/popover-keys";
-import { lazy,Suspense,useEffect,useRef,useState } from "react";
+import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useUpdateNotice } from "../state/update-notice";
 import { registerBrowserLinkHandler } from "../browser-link";
 import { Group,Panel,Separator,type PanelImperativeHandle } from "react-resizable-panels";
@@ -227,7 +229,7 @@ export interface WorkbenchViewDeps {
   /** 生效档（任务覆盖 ?? 默认档，对话表面强制只读）。芯片读它。 */
   effectiveMode: PermissionMode;
   permissionDeviates: boolean;
-  openComposerMenu: (kind: "model" | "perm" | "effort") => void;
+  openComposerMenu: (kind: "model" | "perm" | "effort" | "attach") => void;
   surfaceMode: SessionSurfaceMode;
   pendingSurfaceMode: SessionSurfaceMode;
   selectSurfaceMode: (next: SessionSurfaceMode) => void;
@@ -264,7 +266,7 @@ export interface WorkbenchViewDeps {
   selections: MutableRefObject<Map<string, string | null>>;
   refreshProviderInfo: () => Promise<void>;
   compactNow: () => void;
-  composerMenuSignal: { kind: "model" | "perm" | "effort"; seq: number; } | null;
+  composerMenuSignal: { kind: "model" | "perm" | "effort" | "attach"; seq: number; } | null;
   onSuggestNext: () => Promise<SuggestNextResult>;
   /** Tab 键帽是否该出现：有上下文可依才 true（与 onSuggestNext 同判据）。 */
   suggestReady: boolean;
@@ -496,7 +498,27 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // 工作状态面板（2026-11-04 截图右上角）：todo_write 清单投影 + 运行读数（阶段/耗时/步数）。
   const workTodos = useMemo(() => todoProjection(events), [events]);
   // 顶栏项目下拉的开合（2026-12-06 第二批第 1 项）。AppToolbar 是纯函数，状态放这里。
-  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  // 2026-12-06 验收小修 1：顶栏项目下拉是**被控层**，开合真相在 Composer 浮层槽（与底栏层互斥）。
+  // WorkbenchView 只做投影：槽位给到 project 时才渲染菜单，关项目时回 none。
+  const [toolbarLayer, setToolbarLayer] = useState<OverlayLayer>("none");
+  const applyToolbarLayer = useCallback((target: Exclude<OverlayLayer, "none">, next: boolean): void => {
+    setToolbarLayer((cur) => nextComposerOverlayLayer(cur, target, next));
+  }, []);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  // 订阅 Composer 层打开：顶栏两层（项目/工具）一同让路（验收小修 1）。
+  useEffect(() => onComposerLayerOpen(() => {
+    applyToolbarLayer("project", false);
+    setToolsOpen(false);
+  }), [applyToolbarLayer]);
+  const applyToolsOpen = useCallback((next: boolean): void => {
+    if (next) {
+      applyToolbarLayer("project", false);
+      // 工具菜单也是浮层：开它时 Composer 侧当前层必须让路（信号的 attach 分支同理：
+      // Composer 已开的模型/权限会被信号接管的 attach 关掉）。
+      openComposerMenu("attach");
+    }
+    setToolsOpen(next);
+  }, [applyToolbarLayer, openComposerMenu]);
   // 工作树动作并入顶栏项目下拉（2026-12-06 第二批第 2 项：扳手已移除）。
   const [wtMenuOpen, setWtMenuOpen] = useState(false);
   const wtHeaderRef = useRef<HTMLDivElement | null>(null);
@@ -519,7 +541,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   // ADR 0019 1:1 单栏化（官方首屏真机对照 2026-11-19）：侧栏 brandline 随头部行下架——
   // 品牌标只在标题栏（工作区无会话时中栏补印），不再有「侧栏在场就不印」的第二判据。
   // 第 1041 页的不变量仍成立：同屏恰好一枚品牌标（SessionHeader 单点渲染）。
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, projectMenuOpen, onToggleProjectMenu: () => { setProjectMenuOpen((v) => !v); }, onCloseProjectMenu: () => { setProjectMenuOpen(false); }, onOpenProjectBrowser: (trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { setProjectMenuOpen(false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  // 2026-12-06 验收小修 1：Composer 侧浮层信号（快捷键）一来，顶栏层先让路。
+  useEffect(() => {
+    if (composerMenuSignal !== null && composerMenuSignal.seq !== 0) applyToolbarLayer("project", false);
+  }, [composerMenuSignal, applyToolbarLayer]);
+
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyToolbarLayer("project", toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -850,7 +877,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               onOpenSettings={() => setSettingsOpen(true)}
               modelSessionOverride={activeId !== null && selections.current.has(runKey(activeWorkspace, activeId))}
               onCompact={() => { compactNow(); }}
-              menuSignal={composerMenuSignal}
+              menuSignal={composerMenuSignal} onComposerLayersOpened={() => { applyToolbarLayer("project", false); setToolsOpen(false); }}
               onSuggestNext={onSuggestNext}
               suggestReady={suggestReady}
               injectedAttachment={injectedAttachment}

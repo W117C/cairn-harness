@@ -56,8 +56,8 @@ export interface ComposerDraftsState {
   injectedElement: PickedElementSignal | undefined;
   handlePickResult: (r: { selector: string; snippet: string; url: string }) => void;
   // 快捷键开 composer 菜单信号（§3.6 ⌘⇧I/M/E）：seq 单调递增即"开一次"。
-  composerMenuSignal: { kind: "perm" | "model" | "effort"; seq: number } | null;
-  openComposerMenu: (kind: "perm" | "model" | "effort") => void;
+  composerMenuSignal: { kind: "perm" | "model" | "effort" | "attach"; seq: number } | null;
+  openComposerMenu: (kind: "perm" | "model" | "effort" | "attach") => void;
 }
 
 export function useComposerDrafts(deps: ComposerDraftsDeps): ComposerDraftsState {
@@ -129,9 +129,9 @@ export function useComposerDrafts(deps: ComposerDraftsDeps): ComposerDraftsState
     setLastNotice(`已选中页面元素 ${label}，已加入输入区（可整枚移除）`);
   }, [setLastNotice]);
   // 快捷键开 composer 菜单信号（§3.6 ⌘⇧I/M/E）：seq 单调递增即"开一次"。
-  const [composerMenuSignal, setComposerMenuSignal] = useState<{ kind: "perm" | "model" | "effort"; seq: number } | null>(null);
+  const [composerMenuSignal, setComposerMenuSignal] = useState<{ kind: "perm" | "model" | "effort" | "attach"; seq: number } | null>(null);
   const menuSeqRef = useRef(0);
-  const openComposerMenu = useCallback((kind: "perm" | "model" | "effort") => {
+  const openComposerMenu = useCallback((kind: "perm" | "model" | "effort" | "attach") => {
     menuSeqRef.current += 1;
     setComposerMenuSignal({ kind, seq: menuSeqRef.current });
   }, []);

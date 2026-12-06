@@ -76,6 +76,9 @@ interface AppToolbarProps {
   onCloseProjectMenu?: () => void;
   /** 工作树动作（第二批第 2 项：扳手移除后并入本下拉）。 */
   worktreeFooter?: ReactNode;
+  /** 工具菜单受控开合（验收小修 1）：与项目下拉/Composer 层互斥的同一槽。 */
+  toolsOpen?: boolean;
+  onToolsOpenChange?: (next: boolean) => void;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -241,6 +244,8 @@ export function renderAppToolbar(deps: AppToolbarProps) {
         </div>
       )}
       <WorkbenchTools
+        open={deps.toolsOpen}
+        onOpenChange={deps.onToolsOpenChange}
         hasSession={activeId !== null}
         paneTabs={paneTabs}
         fileCount={fileCount}

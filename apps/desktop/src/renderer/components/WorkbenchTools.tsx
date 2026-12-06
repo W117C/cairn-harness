@@ -6,6 +6,9 @@ import { paneShortcutKeys } from "../pane-shortcuts";
 import { useStrings } from "../state/locale";
 
 export interface WorkbenchToolsProps {
+  /** 受控开合（2026-12-06 验收小修 1）：给定时由调用方槽位决定开合，内部状态让路。 */
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
   hasSession: boolean;
   paneTabs: readonly PaneKind[];
   fileCount: number;
@@ -35,7 +38,9 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
      composeEventHandlers 默认 checkForDefaultPrevented），于是开合只由这里决定。
      preventDefault 会连带压掉 mousedown 的默认聚焦，所以 pointerup 里显式 focus。
      键盘路径不动：Radix 的 onKeyDown（Enter / Space / ArrowDown）仍负责开菜单。 */
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = props.open ?? uncontrolledOpen;
+  const setOpen = props.onOpenChange ?? setUncontrolledOpen;
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const DRAG_THRESHOLD_PX = 4;
   return (
@@ -57,7 +62,7 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
             if (start === null) return;
             // 位移超过阈值 = 拖动（用户想拖窗口），不是点击 —— 不开菜单。
             if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_THRESHOLD_PX) return;
-            setOpen((v) => !v);
+            setOpen(!open);
           }}
           onPointerCancel={() => { downAt.current = null; }}
         >
