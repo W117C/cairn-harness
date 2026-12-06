@@ -108,7 +108,7 @@ describe("A2 首页：问候语与快捷按钮行", () => {
     expect(readAppSurface()).toContain('data-perm-chip="true"');
     expect(readAppSurface()).not.toContain('data-quick="auto"');
     // 「/ 调用技能」与「@ 引用文件」走 attach-btn（有 labeled 修饰）
-    expect(composer).toMatch(/attach-btn labeled/);
+    expect(readAppSurface()).toMatch(/attach-btn labeled/);
     expect(composer).toMatch(/onQuickToken|injectedToken|injectToken/);
   });
 

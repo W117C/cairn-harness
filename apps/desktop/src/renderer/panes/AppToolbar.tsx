@@ -1,7 +1,7 @@
 import { isCompositionEnter } from "../ime";
-import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
+import type { Dispatch,MutableRefObject,ReactNode,SetStateAction } from 'react';
 // renderAppToolbar: extracted without changing event or callback behavior.
-import { Folder,List } from "lucide-react";
+import { List } from "lucide-react";
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
 import { GoalChip } from "../components/GoalChip";
 import { commitHeaderRename } from "../components/SessionHeader";
@@ -15,6 +15,8 @@ import { getStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
 import { runKey } from "../state/session-identity";
 import { ModeDot } from "../components/PermissionMenu";
+import { ProjectPicker } from "../components/ProjectPicker";
+import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { permissionModeLabels } from "../permission-labels";
 import type { PermissionMode } from "../../../../../src/permissions/modes";
 
@@ -64,6 +66,16 @@ interface AppToolbarProps {
   defaultMode?: PermissionMode;
   permissionDeviates?: boolean;
   onOpenPermissionMenu?: () => void;
+  /** 顶栏项目下拉（2026-12-06 第二批第 1 项）。开合状态归 WorkbenchView（本文件是纯函数，不能用 hook）。 */
+  projects?: readonly ProjectRecord[];
+  recentProjects?: readonly ProjectRecord[];
+  onSelectProject?: (project: ProjectRecord | null) => void;
+  onOpenProjectBrowser?: (anchor: HTMLButtonElement) => void;
+  projectMenuOpen?: boolean;
+  onToggleProjectMenu?: () => void;
+  onCloseProjectMenu?: () => void;
+  /** 工作树动作（第二批第 2 项：扳手移除后并入本下拉）。 */
+  worktreeFooter?: ReactNode;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -77,11 +89,24 @@ export function renderAppToolbar(deps: AppToolbarProps) {
     const s = sessions.find((x) => x.id === activeId && (activeWorkspace === null || x.workspace === activeWorkspace));
     return s !== undefined && isPlaceholderSessionTitle(s.id, s.title) ? "" : sessionTitle;
   };
-  const toolbarContext = !settingsOpen && activeId !== null && activeWorkspace !== null && activeProjectLabel !== null ? (
-    <span className="tb-workspace" title={activeWorkspace} aria-label={STR.sessionHeader.workspaceAria.replace("{workspace}", STR.composer.workspaceAria).replace("{label}", activeProjectLabel)}>
-      <Folder size={12} aria-hidden="true" />
-      <span className="tb-workspace-name">{activeProjectLabel}</span>
-    </span>
+  // 2026-12-06（第二批第 1 项）：顶栏项目芯片从**只读 span** 升级为下拉。
+  // 改前同一个「任务在哪个项目里跑」的事实，底栏能选、顶栏只能看。
+  // 现在两处共用 ProjectPicker；菜单内容与选中判据只有一份。
+  // 进入任务后项目芯片**只放顶栏**（Composer 那边 activeId !== null 就不渲染）。
+  const toolbarContext = !settingsOpen && activeId !== null && activeProjectLabel !== null && deps.onSelectProject !== undefined ? (
+    <ProjectPicker
+      variant="header"
+      label={activeProjectLabel}
+      activePath={activeWorkspace}
+      {...(deps.projects !== undefined ? { projects: deps.projects } : {})}
+      {...(deps.recentProjects !== undefined ? { recent: deps.recentProjects } : {})}
+      onSelect={deps.onSelectProject}
+      open={deps.projectMenuOpen === true}
+      onToggle={() => { deps.onToggleProjectMenu?.(); }}
+      onClose={() => { deps.onCloseProjectMenu?.(); }}
+      {...(deps.onOpenProjectBrowser !== undefined ? { onOpenBrowser: deps.onOpenProjectBrowser } : {})}
+      {...(deps.worktreeFooter !== undefined ? { footer: deps.worktreeFooter } : {})}
+    />
   ) : null;
 
   // 官方左标题区：首页标题由 SessionHeader 单点渲染；已有会话沿用原重命名状态与行为。

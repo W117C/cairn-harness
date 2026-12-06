@@ -16,9 +16,12 @@ describe("工作区显示名单源", () => {
     // 名称回落规则（显示名为空时取路径尾段）在两处都要在：
     //   · composer 的环境下拉（最近环境组 + 全部项目组，各一处）
     //   · 项目弹层（p.* 变量名）
-    const composerSrc = readRendererFile("components/Composer.tsx");
-    const envFallback = 'project.name || project.path.slice(project.path.lastIndexOf("/") + 1)';
-    expect(composerSrc.split(envFallback).length - 1, "环境下拉两处（最近组 + 项目组）都要有名称回落").toBe(2);
+    // 2026-12-06：选择器抽成 ProjectPicker，回落规则收成**一个 nameOf**、两处调用（最近组 + 项目组）。
+    // 判据从「字面量出现两次」升级为「单一实现 + 两个调用点」——更强，且不会因搬家空过。
+    const picker = readRendererFile("components/ProjectPicker.tsx");
+    expect(picker).toContain('p.name || p.path.slice(p.path.lastIndexOf("/") + 1)');
+    expect(picker).toContain("recent.map((p) => row(p, \"recent-\" + p.id))");
+    expect(picker).toContain("others.map((p) => row(p, p.id))");
     expect(src).toContain('p.name || p.path.slice(p.path.lastIndexOf("/") + 1)');
   });
 });

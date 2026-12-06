@@ -76,11 +76,14 @@ describe("SessionHeader 首页标题装配", () => {
 
   it("英文运行时翻译重命名、工作区、目录与演示入口", () => {
     setLocale("en-US");
-    const base = { ...deps, activeId: "s1", activeWorkspace: "/w", activeProjectLabel: "Workspace", sessionTitle: "Fix login" };
+    const base = { ...deps, activeId: "s1", activeWorkspace: "/w", activeProjectLabel: "Workspace", sessionTitle: "Fix login", onSelectProject: () => undefined };
     const renaming = renderToStaticMarkup(<>{renderAppToolbar({ ...base, barRenaming: { id: "s1", text: "Fix login" } }).toolbarCenter}</>);
     expect(renaming).toContain('aria-label="Rename session"');
     const context = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarContext}</>);
-    expect(context).toContain('aria-label="Workspace: Workspace"');
+    // 2026-12-06：顶栏项目芯片从只读 span 升级为下拉，aria 跟选择器同一份词表。
+    expect(context).toContain('aria-label="Choose session environment"');
+    expect(context).toContain('aria-haspopup="menu"');
+    expect(context).toContain("Workspace");
     const title = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarCenter}</>);
     expect(title).toContain('title="Fix login · Click or press F2 to rename"');
     const right = renderToStaticMarkup(<>{renderAppToolbar({ ...base, outlineTurns: [{ round: 1, text: "one" }, { round: 2, text: "two" }], demo: true }).toolbarRight}</>);

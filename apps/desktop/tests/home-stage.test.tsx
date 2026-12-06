@@ -69,14 +69,14 @@ describe("首页主区域：快捷按钮真的驱动输入框", () => {
 
 describe("首页主区域：环境下拉", () => {
   it("最近环境在最上面，全部项目去重后在下", () => {
-    expect(composer).toContain("const recentEnvs = props.recentEnvironmentProjects ?? [];");
-    expect(composer).toContain("const recentEnvPaths = new Set(recentEnvs.map((project) => project.path));");
-    // 下面的项目组要排掉最近组里的（否则同一个环境在下拉里出现两次）。
-    expect(composer).toContain("const otherProjects = (props.environmentProjects ?? []).filter(");
-    expect(composer).toContain("!recentEnvPaths.has(project.path),");
+    // 2026-12-06：选择器抽成 ProjectPicker，去重与排序均在其内；取料读面。
+    const picker = readRendererFile("components/ProjectPicker.tsx");
+    expect(picker).toContain("const recentPaths = new Set(recent.map((p) => p.path));");
+    // 下面的项目组要排掉最近组里的（否则同一个项目在下拉里出现两次）。
+    expect(picker).toContain("!recentPaths.has(p.path)");
     // 渲染顺序：最近组在项目组之前。
-    const recentAt = composer.indexOf("recentEnvs.map((project) => (");
-    const otherAt = composer.indexOf("otherProjects.map((project) => (");
+    const recentAt = picker.indexOf("recent.map((p) => row(p,");
+    const otherAt = picker.indexOf("others.map((p) => row(p, p.id))");
     expect(recentAt).toBeGreaterThan(-1);
     expect(otherAt).toBeGreaterThan(recentAt);
   });
@@ -100,7 +100,7 @@ describe("首页主区域：环境下拉", () => {
     expect(appSurface).toContain("<AddProjectMenu");
     expect(appSurface).toContain('className="chip-search"');
     // 入口：环境下拉底部的「全部项目…」。
-    expect(composer).toContain("props.onOpenProjectBrowser?.(event.currentTarget);");
+    expect(readAppSurface()).toContain("props.onOpenBrowser?.(event.currentTarget);");
     expect(appSurface).toContain("onOpenProjectBrowser={(trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }}");
   });
 });

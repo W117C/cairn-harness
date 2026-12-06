@@ -39,7 +39,19 @@
   border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
 }
 .tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1080px) { .tb-workspace { display: none; } }
+/* 2026-12-06（第二批第 1 项）：项目芯片升级为下拉后，**不再在窄窗隐藏**。
+   它是「任务在哪个项目里跑」的唯一入口（底栏那枚已只在首页渲染），
+   藏了就无处可改。旧的 display:none 规则撤掉。 */
+.tb-workspace-btn {
+  background: transparent; cursor: pointer; font: inherit;
+  font-size: var(--fs-caption-sm); color: hsl(var(--text-300));
+}
+.tb-workspace-btn:hover { color: hsl(var(--text-000)); border-color: var(--hairline-strong); }
+/* 顶栏版本向下开、左对齐、定宽；底栏那份 .slash-menu 是向上开且左右撑满的。 */
+[data-project-picker="header"] .slash-menu {
+  top: calc(100% + 6px); bottom: auto; left: 0; right: auto;
+  min-width: 240px; max-width: min(320px, calc(100vw - 24px));
+}
 /* 权限偏离标识（2026-12-06）：只在生效档 ≠ 默认档时渲染。
    几何跟 .tb-workspace 一致（同一行里的两枚小胶囊），但**不跟着它在窄窗隐藏**：
    它是安全事实，底栏芯片被挤窄时这里是唯一还读得到的地方。 */

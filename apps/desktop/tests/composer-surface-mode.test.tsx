@@ -73,12 +73,14 @@ describe("Composer surface mode", () => {
         onWorktreeAction={() => undefined}
       />,
     );
-    // 2026-12-06：项目与权限在底行常驻；folder 已删（与「+」菜单重复），
-    // worktree 在扳手弹层里（关着时不渲染）。
-    for (const name of ["environment", "permissions"]) {
-      expect(html).toContain(`data-composer-control="${name}"`);
-    }
+    // 2026-12-06（第二批第 1 项）：进入任务后项目芯片**只放顶栏**，底栏不再渲染；
+    // 权限芯片仍底栏常驻。folder 已删（与「+」菜单重复）。base.activeId = "s1" ⇒ 任务态。
+    expect(html).toContain('data-composer-control="permissions"');
+    expect(html).not.toContain('data-composer-control="environment"');
     expect(html).not.toContain('data-composer-control="folder"');
+    // 首页（无任务）项目芯片回到位——否则就没入口了。
+    const home = renderToStaticMarkup(<Composer {...base} activeId={null} onSelectEnvironment={() => undefined} />);
+    expect(home).toContain('data-composer-control="environment"');
   });
 
   it("applies a new injected text signal before the controlled editor commits", () => {

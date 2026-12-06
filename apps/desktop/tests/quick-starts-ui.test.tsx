@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { QuickStarts } from "../src/renderer/p2/QuickStarts";
 import { NewSessionHome } from "../src/renderer/components/NewSessionHome";
 import { SessionHeader } from "../src/renderer/components/SessionHeader";
-import { readAppSurface, readAppShell } from "./helpers/app-surface";
+import { readAppSurface, readAppShell, readRendererFile } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const appSrc = readAppSurface();
@@ -61,7 +61,10 @@ describe("P1 首页接线", () => {
   it("工作区上下文只出现在会话内工具栏；首页项目选择仍走真实弹层", () => {
     expect(appSrc).not.toContain("workspaceLabel={");
     expect(appSrc).not.toContain('className="ctx-chip"');
-    expect(appSrc).toContain('className="tb-workspace"');
+    // 2026-12-06：顶栏项目芯片升级为下拉（ProjectPicker header 变体），仍用 tb-workspace 几何。
+    expect(appSrc).toContain("<ProjectPicker");
+    expect(appSrc).toContain('variant="header"');
+    expect(readRendererFile("components/ProjectPicker.tsx")).toContain("tb-workspace tb-workspace-btn");
     expect(appSrc).toContain("<NewSessionHome");
     // 2026-12-01：首页卡片下架 ⇒ 项目弹层从首页容器里搬到了页面级，
     // chipRef 现在绑在弹层的定位锚容器上（定位翻转/限高 + 焦点归还都靠它）。

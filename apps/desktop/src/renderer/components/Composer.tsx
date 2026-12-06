@@ -22,7 +22,7 @@ import type { PermissionMode, ProjectRecord, ProviderInfo, RunAttachmentReferenc
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, FolderOpen, ListEnd, Square } from "lucide-react";
+import { ArrowUp, ListEnd, Square } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
@@ -37,8 +37,9 @@ import { ComposerEditor } from "./composer/ComposerEditor";
 import { ComposerChin } from "./composer/ComposerChin";
 import { ComposerMentionMenu, type ComposerMentionHit, type ComposerMentionState } from "./composer/ComposerMentionMenu";
 import { ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
+import { ProjectPicker } from "./ProjectPicker";
 import { ComposerAttachControl } from "./composer/ComposerAttachControl";
-import { environmentLabel, slashCommandOf, thinkingSupportedFor, middleEllipsis } from "./composer/composer-labels";
+import { environmentLabel, slashCommandOf, thinkingSupportedFor } from "./composer/composer-labels";
 import { composerDropHandlers } from "./composer/composer-drop";
 import { storedDrafts } from "./composer/composer-draft-store";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
@@ -717,10 +718,6 @@ export function Composer(props: {
   // 要把这一组里的去掉，否则同一个环境会在下拉里出现两次。
   const recentEnvs = props.recentEnvironmentProjects ?? [];
   const browseAllRef = useRef<HTMLButtonElement | null>(null);
-  const recentEnvPaths = new Set(recentEnvs.map((project) => project.path));
-  const otherProjects = (props.environmentProjects ?? []).filter(
-    (project) => !recentEnvPaths.has(project.path),
-  );
   // 第 1126 页：ModelPicker 的 infos 必须稳定，否则其 flatten/标签表 useMemo 永远不命中。
   const modelInfos = useMemo(() => props.providerInfo ? [props.providerInfo] : [], [props.providerInfo]);
   return (
@@ -992,73 +989,24 @@ export function Composer(props: {
               {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
             />
           }
-          environment={props.onSelectEnvironment !== undefined ? (
-            <div style={{ position: "relative" }} ref={envWrapRef} data-composer-control="environment">
-              <button
-                className="attach-btn labeled"
-                title={envLabel}
-                aria-label={STR.composer.environmentAria}
-                aria-haspopup="menu"
-                aria-expanded={overlayLayer === "environment"}
-                disabled={disabled}
-                onClick={() => { setEnvironmentOpen(overlayLayer !== "environment"); }}
-              ><FolderOpen size={13} aria-hidden="true" />{(() => {
-                  // 长名中间省略（3A-4）：头尾都留，尾段是辨识度最高的部分。
-                  const mid = middleEllipsis(envLabel);
-                  return mid === null
-                    ? <span>{envLabel}</span>
-                    : <span className="env-mid"><span className="env-head">{mid.head}</span><span className="env-ell" aria-hidden="true">…</span><span className="env-tail">{mid.tail}</span></span>;
-                })()}</button>
-              {overlayLayer === "environment" && (
-                <div className="slash-menu pop show" role="menu" aria-label={STR.composer.environmentAria}>
-                  {recentEnvs.length > 0 && (
-                    <>
-                      <div className="menu-group-label" role="presentation">{STR.composer.recentEnvironments}</div>
-                      {recentEnvs.map((project) => (
-                        <button
-                          key={"recent-" + project.id}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={project.path === props.activeEnvironmentPath}
-                          className={"menu-item" + (project.path === props.activeEnvironmentPath ? " on" : "")}
-                          onClick={() => { props.onSelectEnvironment?.(project); setEnvironmentOpen(false); }}
-                        ><span>{project.name || project.path.slice(project.path.lastIndexOf("/") + 1)}</span></button>
-                      ))}
-                      <div className="menu-sep" role="presentation" />
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={props.activeEnvironmentPath == null}
-                    className={"menu-item" + (props.activeEnvironmentPath == null ? " on" : "")}
-                    onClick={() => { props.onSelectEnvironment?.(null); setEnvironmentOpen(false); }}
-                  ><span>{STR.composer.thisComputer}</span></button>
-                  {otherProjects.map((project) => (
-                    <button
-                      key={project.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={project.path === props.activeEnvironmentPath}
-                      className={"menu-item" + (project.path === props.activeEnvironmentPath ? " on" : "")}
-                      onClick={() => { props.onSelectEnvironment?.(project); setEnvironmentOpen(false); }}
-                    ><span>{project.name || project.path.slice(project.path.lastIndexOf("/") + 1)}</span></button>
-                  ))}
-                  {props.onOpenProjectBrowser !== undefined && (
-                    <>
-                      <div className="menu-sep" role="presentation" />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="menu-item"
-                        ref={browseAllRef}
-                        onClick={(event) => { setEnvironmentOpen(false); props.onOpenProjectBrowser?.(event.currentTarget); }}
-                      ><span>{STR.composer.browseAllProjects}</span></button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+          environment={props.onSelectEnvironment !== undefined && props.activeId === null ? (
+            /* 2026-12-06 业主裁：**首页没有顶栏**，项目芯片保留底栏；
+               进入任务后只放顶栏（AppToolbar），不在两处同时出现。 */
+            <ProjectPicker
+              label={envLabel}
+              activePath={props.activeEnvironmentPath}
+              recent={recentEnvs}
+              projects={props.environmentProjects}
+              onSelect={(project) => { props.onSelectEnvironment?.(project); }}
+              open={overlayLayer === "environment"}
+              onToggle={() => { setEnvironmentOpen(overlayLayer !== "environment"); }}
+              onClose={() => { setEnvironmentOpen(false); }}
+              disabled={disabled}
+              wrapRef={envWrapRef}
+              browseAllRef={browseAllRef}
+              controlName="environment"
+              {...(props.onOpenProjectBrowser !== undefined ? { onOpenBrowser: props.onOpenProjectBrowser } : {})}
+            />
           ) : null}
           worktree={props.onWorktreeAction !== undefined ? (
             <ComposerWorktreeControl
