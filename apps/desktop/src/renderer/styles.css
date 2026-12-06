@@ -1780,7 +1780,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   height: var(--h-control-lg); padding: 0 10px; border-radius: var(--radius-pill);
   color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium); white-space: nowrap;
-  background: transparent;
+  /* 2026-12-06（验收小修 2）：与模型/项目芯片**同一枚胶囊**。
+     改前 background:transparent 且无描边 ⇒ 权限芯片视觉权重低于旁边两枚，
+     而它恰恰是安全面。描边/底色/高度全跟 .mp-trigger 同口径。 */
+  border: 1px solid var(--hairline);
+  background: hsl(var(--bg-000));
   /* 微反馈档：悬停/按下淡入（60ms），别让指针划过一排控件时闪成一串。 */
   transition: background var(--t-instant), color var(--t-instant);
 }
@@ -1790,6 +1794,19 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .perm-item .mode-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
 .ctl:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 .ctl[disabled] { opacity: 0.55; cursor: default; }
+/* 非默认档的淡色底（2026-12-06 验收小修 2）：自动=琥珀、完全允许=红。
+   色源走档位令牌（与色点/弹层标签同一支），不另调一套颜色。
+   只读/默认/引导不染色：它们是常态，染了反而让风险色失去区分度。 */
+.ctl[data-mode="auto"] {
+  background: hsl(var(--color-mode-auto) / .10);
+  border-color: hsl(var(--color-mode-auto) / .38);
+}
+.ctl[data-mode="full"] {
+  background: hsl(var(--color-mode-full) / .10);
+  border-color: hsl(var(--color-mode-full) / .38);
+}
+.ctl[data-mode="auto"]:hover { background: hsl(var(--color-mode-auto) / .18); }
+.ctl[data-mode="full"]:hover { background: hsl(var(--color-mode-full) / .18); }
 .ctl-caret { color: hsl(var(--text-400)); }
 /* 用量环（v3-lite .ring：环心带上下文百分数、贴发送/中断钮左侧；context 用量按会话，点击出明细）。
    原「↑in ↓out」文本 meter 按蓝本废——用量是环不是一串数字；环心数字=水位百分比（拿不到读数=「—」）。 */

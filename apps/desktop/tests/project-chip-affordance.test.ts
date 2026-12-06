@@ -24,7 +24,8 @@ describe("项目芯片可点性", () => {
 
 describe("截断由容器宽度触发，不是固定字符数", () => {
   it("ProjectPicker 不再调用固定 18 字符的 middleEllipsis", () => {
-    expect(picker).not.toContain("middleEllipsis");
+    // 读全应用面：固定截断不得从别的组件偿回来。
+    expect(readAppSurface()).not.toContain("middleEllipsis(props.label)");
     expect(readAppSurface()).not.toContain("const mid = middleEllipsis(props.label)");
   });
 

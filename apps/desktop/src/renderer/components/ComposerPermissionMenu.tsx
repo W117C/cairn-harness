@@ -74,6 +74,9 @@ export function ComposerPermissionMenu(props: {
         ref={chipRef}
         data-perm-chip="true"
         data-surface={props.surfaceMode}
+        /* 档位上 DOM，供胶囊淡色底取色（2026-12-06 验收小修 2）。
+           对话模式固定只读，不参与风险染色。 */
+        data-mode={chat ? "readonly" : props.mode}
         aria-haspopup={confirming === null ? "menu" : "dialog"}
         aria-expanded={props.open}
         title={chat ? strings.permissionMenu.chatChipTip : `${modeInfo.label} · ${modeInfo.desc}`}
