@@ -4,6 +4,12 @@
   min-width: 0;
 }
 
+/* 可见标题（2026-12-06 · 1.5-7）：只在调用方给了 label 时渲染（首页）。
+   字号/色档跟弹层里 .pop-label 同族，不另立一套。 */
+.surface-mode-label {
+  padding: 2px 2px 5px; font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400)); font-weight: var(--fw-bold);
+}
 .surface-mode-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

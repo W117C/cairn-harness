@@ -94,7 +94,7 @@ export function ComposerPermissionMenu(props: {
             onModeChange={props.onModeChange}
             onClose={props.onClose}
             onConfirmingChange={setConfirming}
-            header={<SurfaceModeControl mode={props.surfaceMode} onModeChange={props.onSurfaceModeChange} />}
+            header={<SurfaceModeControl mode={props.surfaceMode} onModeChange={props.onSurfaceModeChange} {...(props.isHome ? { label: strings.surfaceMode.homeLabel } : {})} />}
             {...(chat ? { notice: strings.permissionMenu.chatNotice } : {})}
             {...(locked !== undefined ? { disabled: locked } : {})}
             {...(props.isHome ? { label: strings.permissionMenu.homeLabel } : {})}

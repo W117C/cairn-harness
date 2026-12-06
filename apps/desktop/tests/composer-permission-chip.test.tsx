@@ -136,6 +136,16 @@ describe("合并后的权限弹层", () => {
     expect(html).toContain("只影响以后新建的任务");
   });
 
+  it("首页分段有可见标题「新任务起始模式」；任务态不加（1.5-7）", () => {
+    const home = renderToStaticMarkup(chip({ open: true, isHome: true }));
+    expect(home).toContain('class="surface-mode-label"');
+    expect(home).toContain("新任务起始模式");
+    // 它设的是下一条新任务的起始模式（run-queue 建会话时真的落上去），不是当前任务。
+    const task = renderToStaticMarkup(chip({ open: true, isHome: false }));
+    expect(task).toContain('data-surface-mode-control="true"');
+    expect(task).not.toContain('class="surface-mode-label"');
+  });
+
   it("任务里：底部报出默认档，并给「修改默认档…」入口", async () => {
     const onOpenSettings = vi.fn();
     const { host, root } = await mount(chip({ open: true, mode: "auto", defaultMode: "default", onOpenSettings }));

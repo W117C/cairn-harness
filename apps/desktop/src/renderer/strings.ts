@@ -23,6 +23,8 @@ export const STR = {
   sessionHeader: sessionHeaderStrings,
   surfaceMode: {
     label: "任务模式",
+    /** 首页：它设的是**下一条新任务**的起始模式，不是当前任务（当前没有任务）。 */
+    homeLabel: "新任务起始模式",
     /** 2026-12-03 业主第 3 条：这个词自身说不清它控制什么，配一句。 */
     desc: "只读对话，还是允许它改这个项目里的文件。",
     claude: "对话",

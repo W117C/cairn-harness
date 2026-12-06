@@ -293,6 +293,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   surfaceMode: {
     label: "Task mode",
+    homeLabel: "Starting mode for new tasks",
     desc: "Read-only chat, or allow it to change files in this project.",
     claude: "Chat",
     code: "Workspace",

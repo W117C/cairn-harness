@@ -6,6 +6,10 @@ import "./surface-mode-control.css";
 export interface SurfaceModeControlProps {
   mode: SessionSurfaceMode;
   onModeChange: (mode: SessionSurfaceMode) => void;
+  /** 标题覆写（2026-12-06 · 1.5-7）。给了就**可见**渲染，不只进 aria-label。
+   *  首页传「新任务起始模式」：此前这里只有两个裸按钮，读者不知道它控制什么。
+   *  缺席（任务态）保持原外观，不动。 */
+  label?: string;
 }
 
 /** Contextual permission surface switch used inside Composer developer tools. */
@@ -17,7 +21,8 @@ export function SurfaceModeControl(props: SurfaceModeControlProps): React.JSX.El
   ];
   return (
     <div className="surface-mode-control" data-surface-mode-control="true">
-      <div className="surface-mode-options" role="radiogroup" aria-label={STR.surfaceMode.label}>
+      {props.label !== undefined && <div className="surface-mode-label">{props.label}</div>}
+      <div className="surface-mode-options" role="radiogroup" aria-label={props.label ?? STR.surfaceMode.label}>
         {modes.map((mode) => (
           <button
             key={mode.id}
