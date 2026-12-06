@@ -553,6 +553,18 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 
 ## 8. 验证约定（2026-12-05 立，长期有效）
 
+### 8.0 样式必须过真实构建（2026-12-06 立）
+
+`pnpm --dir apps/desktop verify` 现含 **②b 样式构建闸**（`npx vite build`）：
+孤儿注释曾让 lightningcss 在 `cairn-theme.css` 的 `**` 处 SyntaxError、整表构建
+失败，而 typecheck 与测试全绿照样放行。样式的合格判据是「构建能跑通」，
+不是「文件能被读」。dist 同时被 `*-smoke.cjs` 证据探针与生产壳加载，
+过期 dist 会让真机证据读数对应旧代码——证据章（rendererDigest + buildFresh）
+正是为此存在：过期即红，而不是静默通过。
+（dist 此前过期时长：自上一轮 build 到孤儿注释修复之间，HEAD 上的 dist 一直旧，
+探针读数靠证据章拦下，没有冒充通过。）
+
+
 ### 8.1 量带 `transition` 的属性，必须等过渡落定再读
 
 **`matches(":focus-within")` 立即为 true，但颜色还在过渡中——两者不同步。**

@@ -36,6 +36,14 @@ steps.push(["typecheck", run("npx", ["tsc", "-p", "tsconfig.json", "--noEmit"])]
 console.log("\n═══ ② 设计令牌闸 ═══");
 steps.push(["design-tokens", run("npx", ["vitest", "run", "tests/design-tokens-defined.test.ts"])]);
 
+// ②b 样式构建闸（2026-12-06 验收小修 5）：cairn-theme.css 一处孤儿注释曾经让
+// lightningcss 在 ** 处 SyntaxError、整表构建失败——typecheck 与测试全绿照样漏。
+// 样式必须过一次真实构建（vite build 跑 lightningcss minify）才算数。
+// 只跑 vite build 本体（不带 build:preload/tsc，那两个已有独立步）：
+// dist 同时被 *-smoke.cjs 探针与生产壳加载，过期 dist 会让证据读数过期。
+console.log("\n═══ ②b 样式构建闸 ═══");
+steps.push(["style-build", run("npx", ["vite", "build"])]);
+
 console.log("\n═══ ③ 桌面全量套件 ═══");
 const tmp = mkdtempSync(join(tmpdir(), "cairn-verify-"));
 const outJson = join(tmp, "result.json");
