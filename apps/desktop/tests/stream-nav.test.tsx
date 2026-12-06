@@ -221,7 +221,7 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(app.indexOf("<SessionHeader")).toBeGreaterThan(-1);
     expect(app.indexOf("<SessionHeader")).toBeLessThan(app.indexOf('<div className="shell">'));
     expect(app).toContain('data-header-tools="true"');
-    expect(app).toContain("codeMode");
+    expect(app).toContain("showCodeTools={false}");
   });
   it("旧浮片类名从样式层撤净（没有第二条落点）", () => {
     expect(css).not.toMatch(/\.outline-btn\s*\{/);

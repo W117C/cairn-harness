@@ -498,7 +498,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
       <SessionHeader
         title={settingsOpen ? headerStrings.navigation.settings : sessionTitle}
         activeId={activeId}
-        codeMode={surfaceMode === "code"}
+        /* 2026-12-06 业主裁定：任务表面模式**只影响权限**，不再推导顶栏工具集。
+           生产壳的右组恒由下面的 tools（WorkbenchTools）决定，这两枚窄 API 图标
+           本来就不渲染；这里显式写 false，保持可见行为逐像素不变。
+           将来若要恢复它们，必须由它自己的显式控件决定，不要接回 surfaceMode。 */
+        showCodeTools={false}
         onRename={startBarRename}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={toggleSidebar}

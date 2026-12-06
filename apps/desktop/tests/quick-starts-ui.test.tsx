@@ -70,7 +70,7 @@ describe("P1 首页接线", () => {
 
   it("会话名只出现在官方左标题区一处", () => {
     expect(appSrc).toContain('className="tb-title"');
-    const rendered = renderToStaticMarkup(<SessionHeader title="修复登录" activeId="s1" codeMode onRename={() => undefined} titleContent={<button className="tb-title">修复登录</button>} />);
+    const rendered = renderToStaticMarkup(<SessionHeader title="修复登录" activeId="s1" showCodeTools onRename={() => undefined} titleContent={<button className="tb-title">修复登录</button>} />);
     expect((rendered.match(/class="tb-title"/g) ?? []).length, rendered).toBe(1);
     expect(appSrc).toContain('data-header-title="true"');
     expect(appSrc).toContain("STR.sessionHeader.newSession");

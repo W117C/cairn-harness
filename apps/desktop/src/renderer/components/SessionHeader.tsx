@@ -7,7 +7,10 @@ import { useStrings } from "../state/locale";
 export interface SessionHeaderProps {
   title: string;
   activeId: string | null;
-  codeMode: boolean;
+  /** 窄 API 渲染时要不要补「终端 / 文件」两枚图标。**由调用方显式决定**，
+   *  不再由任务表面模式推导（2026-12-06 业主裁定：表面模式只影响权限）。
+   *  生产壳恒传 WorkbenchTools，这一格不参与渲染。 */
+  showCodeTools: boolean;
   onRename: () => void;
   onOpenTerminal?: () => void;
   onOpenFiles?: () => void;
@@ -88,7 +91,7 @@ export function SessionHeader(props: SessionHeaderProps): React.JSX.Element {
         onClick={props.onRename}
       >{props.title}</button>)
       : <span className="tb-brand"><CairnMark />{STR.sessionHeader.newSession}</span>;
-  const fallbackTools = props.codeMode && session ? <>
+  const fallbackTools = props.showCodeTools && session ? <>
     <button className="tb-btn" data-code-tool="terminal" aria-label={STR.sessionHeader.terminal} title={STR.sessionHeader.terminal} onClick={props.onOpenTerminal}>
       <Terminal size={14} aria-hidden="true" />
     </button>

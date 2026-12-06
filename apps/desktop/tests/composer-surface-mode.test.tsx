@@ -91,7 +91,8 @@ describe("Composer surface mode", () => {
 describe("surface mode composition wiring", () => {
   it("threads the real mode into Composer while developer tools stay on demand", () => {
     const app = readAppSurface();
-    expect(app).toContain('codeMode={surfaceMode === "code"}');
+    expect(app).toContain("showCodeTools={false}");
+    expect(app).not.toContain('codeMode={surfaceMode');
     expect(app).toContain("<ComposerDeveloperToolsMenu");
     expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode={surfaceMode}");

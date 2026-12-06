@@ -62,7 +62,7 @@ async function mountSidebarShell(initialDestination: import("../src/renderer/app
     const [collapsed, setCollapsed] = useState(false);
     return <>
       <button type="button" data-external-collapse="true" onClick={() => setCollapsed(true)}>Focus mode</button>
-      <SessionHeader title="Session" activeId="s" codeMode={false} onRename={() => undefined}
+      <SessionHeader title="Session" activeId="s" showCodeTools={false} onRename={() => undefined}
         sidebarCollapsed={collapsed} onToggleSidebar={() => setCollapsed((value) => !value)} />
       <WorkbenchSidebar
         destination={destination}

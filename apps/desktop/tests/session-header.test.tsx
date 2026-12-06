@@ -16,7 +16,7 @@ afterEach(() => setLocale("zh-CN"));
 const html = renderToStaticMarkup(<SessionHeader
   title="修复登录"
   activeId="s1"
-  codeMode
+  showCodeTools
   onRename={() => undefined}
   onOpenTerminal={() => undefined}
   onOpenFiles={() => undefined}
@@ -40,7 +40,7 @@ describe("官方 SessionHeader", () => {
     expect(html).toContain('data-code-tool="terminal"');
     expect(html).toContain('data-code-tool="file"');
     expect(html).not.toContain('data-workbench-changes="true"');
-    const chat = renderToStaticMarkup(<SessionHeader title="修复登录" activeId="s1" codeMode={false} onRename={() => undefined} />);
+    const chat = renderToStaticMarkup(<SessionHeader title="修复登录" activeId="s1" showCodeTools={false} onRename={() => undefined} />);
     expect(chat).not.toContain('aria-label="打开终端"');
     expect(chat).not.toContain('aria-label="打开文件"');
     expect(chat).not.toContain('data-code-tool="terminal"');
@@ -50,7 +50,7 @@ describe("官方 SessionHeader", () => {
   });
 
   it("新任务显示本地化主页标题与 Cairn 标，不提供重命名", () => {
-    const home = renderToStaticMarkup(<SessionHeader title="ignored" activeId={null} codeMode={false} onRename={() => undefined} />);
+    const home = renderToStaticMarkup(<SessionHeader title="ignored" activeId={null} showCodeTools={false} onRename={() => undefined} />);
     expect(home).toContain("新任务");
     expect(home).toContain("tb-brand");
     expect(home).toContain("cairn-mark");
@@ -79,14 +79,14 @@ describe("官方 SessionHeader", () => {
 
   it("英文运行时同时翻译侧栏 chrome 与详情中的目标/工作状态", () => {
     setLocale("en-US");
-    const expanded = renderToStaticMarkup(<SessionHeader title="Fix login" activeId="s1" codeMode={false} onRename={() => undefined} />);
+    const expanded = renderToStaticMarkup(<SessionHeader title="Fix login" activeId="s1" showCodeTools={false} onRename={() => undefined} />);
     expect(expanded).toContain('aria-label="Collapse sidebar"');
-    const collapsed = renderToStaticMarkup(<SessionHeader title="Fix login" activeId="s1" codeMode={false} sidebarCollapsed onRename={() => undefined} />);
+    const collapsed = renderToStaticMarkup(<SessionHeader title="Fix login" activeId="s1" showCodeTools={false} sidebarCollapsed onRename={() => undefined} />);
     expect(collapsed).toContain('aria-label="Expand sidebar"');
     const details = renderToStaticMarkup(<SessionHeader
       title="Fix login"
       activeId="s1"
-      codeMode={false}
+      showCodeTools={false}
       onRename={() => undefined}
       details={<>
         <GoalChip trace={{ spec: { objective: "Ship login fix", maxTurns: 8, maxUsd: 0 }, turn: 1, stopped: null, paused: null, at: 3 }} onPause={() => undefined} onResume={() => undefined} onClear={() => undefined} onDismiss={() => undefined} />
@@ -100,7 +100,7 @@ describe("官方 SessionHeader", () => {
   });
 
   it("非聊天页显示品牌 chrome，不泄露活动会话改名入口", () => {
-    const page = renderToStaticMarkup(<SessionHeader title="技能" activeId="s1" codeMode={false} pageMode onRename={() => undefined} />);
+    const page = renderToStaticMarkup(<SessionHeader title="技能" activeId="s1" showCodeTools={false} pageMode onRename={() => undefined} />);
     expect(page).toContain("Cairn");
     expect(page).not.toContain("技能");
     expect(page).not.toContain("aria-keyshortcuts=\"F2\"");
@@ -108,7 +108,7 @@ describe("官方 SessionHeader", () => {
   });
 
   it("设置页只留 chrome，不摆会话操作或侧栏开关", () => {
-    const settings = renderToStaticMarkup(<SessionHeader title="设置" activeId={null} codeMode={false} showToggle={false} settingsOpen onRename={() => undefined} />);
+    const settings = renderToStaticMarkup(<SessionHeader title="设置" activeId={null} showCodeTools={false} showToggle={false} settingsOpen onRename={() => undefined} />);
     expect(settings).toContain("设置");
     expect(settings).not.toContain("折叠侧栏");
     expect(settings).not.toContain("展开侧栏");
@@ -157,7 +157,8 @@ describe("SessionHeader 几何与拖拽", () => {
   it("WorkbenchView 使用真实 surfaceMode 缝，TitleBar 已退役", () => {
     const app = readAppSurface();
     expect(app).toContain("<SessionHeader");
-    expect(app).toContain('codeMode={surfaceMode === "code"}');
+    expect(app).toContain("showCodeTools={false}");
+    expect(app).not.toContain('codeMode={surfaceMode');
     expect(app).toContain("<ComposerDeveloperToolsMenu");
     expect(app).toContain("onSurfaceModeChange={deps.selectSurfaceMode}");
     expect(app).toContain("surfaceMode,");
