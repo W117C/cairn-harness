@@ -19,7 +19,7 @@ describe("项目下拉最近项目", () => {
       <ProjectPicker variant="header" label="当前项目" activePath="/tmp/current" recent={recent} projects={projects}
         open onToggle={() => undefined} onClose={() => undefined} onSelect={() => undefined} onOpenBrowser={() => undefined} />,
     );
-    expect(html).toContain("最近环境");
+    expect(html).toContain("最近项目");
     expect(html).toContain("最近项目甲");
     expect(html).toContain("最近项目乙");
     expect(html).toContain("当前项目");

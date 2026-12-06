@@ -81,7 +81,7 @@ describe("SessionHeader 首页标题装配", () => {
     expect(renaming).toContain('aria-label="Rename session"');
     const context = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarContext}</>);
     // 2026-12-06：顶栏项目芯片从只读 span 升级为下拉，aria 跟选择器同一份词表。
-    expect(context).toContain('aria-label="Choose session environment"');
+    expect(context).toContain('aria-label="Choose session project"');
     expect(context).toContain('aria-haspopup="menu"');
     expect(context).toContain("Workspace");
     const title = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarCenter}</>);
