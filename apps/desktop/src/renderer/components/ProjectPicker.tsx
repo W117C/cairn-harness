@@ -10,7 +10,7 @@
 import { FolderOpen } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
-import { middleEllipsis } from "./composer/composer-labels";
+import { ChevronDown } from "lucide-react";
 import { useStrings } from "../state/locale";
 
 export interface ProjectPickerProps {
@@ -43,7 +43,6 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
   const recentPaths = new Set(recent.map((p) => p.path));
   const others = (props.projects ?? []).filter((p) => !recentPaths.has(p.path));
   const nameOf = (p: ProjectRecord): string => p.name || p.path.slice(p.path.lastIndexOf("/") + 1);
-  const mid = middleEllipsis(props.label);
   const header = props.variant === "header";
   const row = (project: ProjectRecord, key: string): React.JSX.Element => (
     <button
@@ -73,10 +72,13 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
         onClick={props.onToggle}
       >
         <FolderOpen size={header ? 12 : 13} aria-hidden="true" />
-        {/* 长名中间省略（3A-4）：头尾都留，尾段辨识度最高。 */}
-        {mid === null
-          ? <span className={header ? "tb-workspace-name" : undefined}>{props.label}</span>
-          : <span className="env-mid"><span className="env-head">{mid.head}</span><span className="env-ell" aria-hidden="true">…</span><span className="env-tail">{mid.tail}</span></span>}
+        {/* 2026-12-06（验收小修 1b）：不再用固定 18 字符中间截断。
+            改前无论空间多宽都先砍成 18 字——宽屏下也看不到完整项目名。
+            现在交给 CSS：名字占满可用宽，**放不下才截**（text-overflow）；
+            底栏那份另有容器查询在 ≤430px 收成图标。完整名始终在 title 里。 */}
+        <span className={header ? "tb-workspace-name" : "pp-name"}>{props.label}</span>
+        {/* 2026-12-06（验收小修 1a）：下拉箭头——没它顶栏芯片看着仍像只读标签。 */}
+        <span className="pp-caret" aria-hidden="true"><ChevronDown size={10} /></span>
       </button>
       {props.open && (
         <div className="slash-menu pop show" role="menu" aria-label={STR.composer.environmentAria}>

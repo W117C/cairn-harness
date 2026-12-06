@@ -39,6 +39,14 @@
   border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
 }
 .tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 顶栏项目芯片：空间够就显完整名，不够才由 CSS 截（2026-12-06 验收小修 1b）。
+   flex:0 1 auto + min-width:0 ⇒ 它占剩下的宽，而不是被写死的字符数。 */
+.tb-workspace-btn { max-width: min(360px, 42vw); }
+.tb-workspace-btn .tb-workspace-name { flex: 0 1 auto; }
+.pp-caret { display: inline-flex; flex: none; opacity: .6; }
+.tb-workspace-btn:hover .pp-caret { opacity: 1; }
+/* 底栏那份同样：占满可用宽、放不下才截。 */
+.pp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 2026-12-06（第二批第 1 项）：项目芯片升级为下拉后，**不再在窄窗隐藏**。
    它是「任务在哪个项目里跑」的唯一入口（底栏那枚已只在首页渲染），
    藏了就无处可改。旧的 display:none 规则撤掉。 */
