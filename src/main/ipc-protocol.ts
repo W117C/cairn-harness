@@ -52,6 +52,9 @@ export type { AddProjectInput, ProjectRecord } from "./project-registry";
  *  侧栏据此标「目录失联」；记录本身仍可被 relocate 修好。 */
 export interface ProjectListEntry extends ProjectRecord {
   missing?: boolean;
+  /** 这个目录是不是 git 仓库（list 时现算，不写回 registry）。
+   *  隔离工作树入口据此在点之前就置灰并说明，而不是点了吃 git fatal。 */
+  gitRepo?: boolean;
 }
 export type { SessionMetadataRecord } from "./session-metadata";
 export type { RunAttachmentReference } from "./run-attachments";

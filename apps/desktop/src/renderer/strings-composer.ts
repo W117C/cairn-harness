@@ -128,8 +128,15 @@ export const composerStrings = {
     /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
     browseAllProjects: "全部项目…",
     folder: "文件夹",
-    worktree: "工作树",
+    worktree: "在隔离工作树中运行",
     worktreeAria: "任务工作树",
+    /** 普通文件夹（非 git 仓库）时置灰那一行——不让用户点了才报错。 */
+    worktreeNotGit: "此项目不是 git 仓库",
+    worktreeNotGitHint: "隔离工作树需要 git 仓库；普通文件夹只能直接打开项目",
+    /** 隔离创建失败（人话标题；git 英文原文收进详情折叠）。 */
+    worktreeCreateFailedTitle: "无法创建隔离工作树",
+    worktreeCreateFailedBody: "这个项目还不是 git 仓库",
+    worktreeCreateFailedNext: "先把项目初始化为 git 仓库（在终端运行 git init），再试一次；不做隔离也能直接在本机打开项目",
     worktreeIsolated: "隔离工作树",
     worktreeCreate: "在隔离工作树中运行",
     worktreeMerge: "合并回主工作区",

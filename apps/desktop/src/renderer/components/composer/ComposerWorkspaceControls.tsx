@@ -12,6 +12,9 @@ export function ComposerWorktreeControl(props: {
   open: boolean;
   /** 本会话是否已隔离工作树（决定这一行是「开隔离」还是「合并/丢弃」）。 */
   isolated: boolean;
+  /** 当前项目是不是 git 仓库（2026-12-06 验收小修 4a）：不是则置灰并说明，
+   *  不让用户点了才吃 git fatal。已隔离时恒 true（树本身就在仓库里）。 */
+  gitRepo?: boolean;
   disabled: boolean;
   /** 触发钮：切一次开合。 */
   onToggle: () => void;
@@ -49,15 +52,19 @@ export function ComposerWorktreeControl(props: {
           )}
         </div>
       ) : (
-        <button
-          className="attach-btn labeled"
-          title={STR.composer.worktreeCreate}
-          aria-label={STR.composer.worktreeAria}
-          aria-pressed={false}
-          data-active="false"
-          disabled={props.disabled}
-          onClick={() => { props.onAction?.("create"); }}
-        ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktree}</span></button>
+        <span className="wt-create-wrap">
+          <button
+            className="attach-btn labeled"
+            title={props.gitRepo === false ? STR.composer.worktreeNotGit : STR.composer.worktreeCreate}
+            aria-label={STR.composer.worktreeAria}
+            aria-pressed={false}
+            aria-disabled={props.gitRepo === false ? true : undefined}
+            data-active="false"
+            disabled={props.disabled || props.gitRepo === false}
+            onClick={() => { props.onAction?.("create"); }}
+          ><GitBranch size={13} aria-hidden="true" /><span>{STR.composer.worktree}</span></button>
+          {props.gitRepo === false && <span className="wt-hint">{STR.composer.worktreeNotGitHint}</span>}
+        </span>
       )}
     </span>
   );

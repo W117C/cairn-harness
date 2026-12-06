@@ -12,6 +12,7 @@ import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
 import type { SessionView } from "../../../../../src/events";
 import { findSessionByRef, type DeleteConfirmTarget, type SessionConfirmTarget, type WorkspaceSession } from "../sessions-view";
 import { STR } from "../strings";
+import type { SurfaceError } from "../surface-error";
 import { fillKeys } from "../shortcuts";
 import { toast } from "../toast";
 import { runKey } from "./session-identity";
@@ -36,7 +37,7 @@ export interface SessionOpsDeps {
   activate: (id: string | null) => void;
   /** 开会话（切 + 载转录 + 载队列）。 */
   openSession: (id: string, workspace?: string) => void;
-  setLastError: (message: string, sessionId?: string, workspace?: string | null) => void;
+  setLastError: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
   setLastNotice: (message: string, sessionId?: string, workspace?: string | null) => void;
   /** 改名换 id 时搬草稿桶。 */
   setDraftRemap: (v: { from: string; to: string; seq: number } | undefined) => void;
@@ -196,10 +197,16 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
       );
       if (!r.ok) {
         // 冲突单独说：主 checkout 已被 abort 回干净态，用户的活还在隔离树里，不是丢了。
+        // 非 git 仓库（2026-12-06 验收小修 4b）：人话标题 + body，原样 git 文案收进 detail 折叠，
+        // 不再直出 "fatal: not a git repository"。其余失败保持一句话（原样带 error 全文）。
+        const rawError = r.error ?? "未知原因";
+        const looksNotGit = kind === "create" && /not a git repository|fatal:.*not a git/i.test(rawError);
         setLastError(
           r.conflict === true
             ? `合并冲突：${(r.conflictedFiles ?? []).join("、")}——主工作区已恢复干净态，改动仍在隔离工作区里`
-            : `${kind === "create" ? "隔离" : kind === "merge" ? "合并" : "丢弃"}失败：${r.error ?? "未知原因"}`,
+            : looksNotGit
+              ? { title: STR.composer.worktreeCreateFailedTitle, body: STR.composer.worktreeCreateFailedBody, next: STR.composer.worktreeCreateFailedNext, detail: rawError }
+              : `${kind === "create" ? "隔离" : kind === "merge" ? "合并" : "丢弃"}失败：${rawError}`,
           s.id,
           s.workspace,
         );

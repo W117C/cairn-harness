@@ -12,16 +12,20 @@ export interface ProjectPathLike {
   path: string;
 }
 
-/** 给列表行补 `missing`；顺序与输入一致（侧栏顺序不能因盘点而变）。 */
+/** 给列表行补 `missing`；顺序与输入一致（侧栏顺序不能因盘点而变）。
+ *  `gitRepoOf` 可选注入：缺席时不写该字段（旧调用方/判卷不受影响）。 */
 export async function annotateProjectPresence<T extends ProjectPathLike>(
   records: readonly T[],
   exists: (path: string) => Promise<boolean>,
-): Promise<(T & { missing: boolean })[]> {
-  const out: (T & { missing: boolean })[] = [];
+  gitRepoOf?: (path: string) => Promise<boolean>,
+): Promise<(T & { missing: boolean; gitRepo: boolean })[]> {
+  const out: (T & { missing: boolean; gitRepo: boolean })[] = [];
   for (const record of records) {
     // 盘点本身失败（EACCES 等）按「不在场」处理：宁可标出来让人看一眼，也不读成健康。
     const present = await exists(record.path).catch(() => false);
-    out.push({ ...record, missing: !present });
+    // git 仓库判定同样失败按「不是」处理：入口置灰是保守方向，错认成仓库才会放行一个必失败的动作。
+    const gitRepo = gitRepoOf === undefined ? false : await gitRepoOf(record.path).catch(() => false);
+    out.push({ ...record, missing: !present, gitRepo });
   }
   return out;
 }

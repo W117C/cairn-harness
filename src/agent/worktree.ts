@@ -403,6 +403,18 @@ export async function isWorktreeRoot(wtPath: string): Promise<boolean> {
 
 /** worktree 当前分支（会话合并卡用：分支名里带任务 slug，记不住就别猜——从树自己读）。
  *  读不到（detached/目录没了）⇒ null，调用方按失败处理，不拿主 checkout 的分支顶上。 */
+/** 这个目录是不是 git 仓库（含子目录向上找根）。隔离工作树的前置条件——
+ *  不是仓库时 UI 在入口处就置灰并说明，不必等点了才吃 git 的英文 fatal。
+ *  判据走 `--show-toplevel`：非仓库时 git 退出非零 ⇒ false。 */
+export async function isGitRepository(dir: string): Promise<boolean> {
+  try {
+    const top = (await git(dir, "rev-parse", "--show-toplevel")).trim();
+    return top !== "";
+  } catch {
+    return false;
+  }
+}
+
 export async function currentBranch(wtPath: string): Promise<string | null> {
   try {
     const name = (await git(wtPath, "rev-parse", "--abbrev-ref", "HEAD")).trim();

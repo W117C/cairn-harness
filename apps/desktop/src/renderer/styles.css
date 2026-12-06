@@ -2493,6 +2493,10 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 }
 .mp-seg-btn:disabled { opacity: .45; cursor: default; }
 .mp-manage-foot { border-top: 1px solid var(--hairline); }
+/* 工作树入口置灰说明（2026-12-06 验收小修 4a）：非 git 仓库时按钮下方一行小字，
+   说清为什么置灰、普通文件夹该怎么开。用既有 .menu-note 同族字号色档，不另立一套。 */
+.wt-create-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.wt-hint { padding: 0 var(--space-sm); font-size: var(--fs-footnote); line-height: 1.5; color: hsl(var(--text-400)); max-width: 260px; }
 
 /* ══ Switch ═══════════════════════════════════════════════════════ */
 .sw-wrap { display: inline-flex; align-items: center; gap: var(--space-xs); }

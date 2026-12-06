@@ -21,7 +21,7 @@ import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 //   · 审批/澄清/计划三卡（GateSlot ≤1）、反馈/回滚/复制、主题、协议握手。
 // 本文件只换外壳与布局（蓝本 §3.1 应用外壳）；业务语义不动。
 import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import type { AgentEvent,AskPayload,ProjectDiagnosis,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,ProjectDiagnosis,ProjectListEntry,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { StreamActions } from "../stream-actions";
 // 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
@@ -113,7 +113,7 @@ export function useWorkbenchModel() {
   // M2-4 模型选择：per-session 内存态（Map<sessionId, registryId|null>），M4 才落 settings。
   const selections = useRef(new Map<string, string | null>());
   // M3-3 工作区面：注册清单＋新任务归属（null＝host 缺省，未显式切换）。
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [projects, setProjects] = useState<ProjectListEntry[]>([]);
   const [registryNotice, setRegistryNotice] = useState<string | null>(null);
   const [activeWorkspace, setActiveWorkspaceState] = useState<string | null>(null);
   // v12 导入诊断（ADR 0004 §4）：最近一次导入/克隆的目录先给三态诊断卡——只提示不阻断，

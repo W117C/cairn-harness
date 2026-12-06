@@ -160,6 +160,7 @@ import { buildDiagnosticsBundle, readLogTail } from "./diagnostics-bundle";
 import { readBuildInfoSync } from "../../../../src/main/build-info";
 import { buildPreferencesExport, defaultPreferences, readPreferencesFile } from "../../../../src/main/preferences";
 import { annotateProjectPresence, missingProjectPathError, relocateRegisteredProject } from "./project-presence";
+import { isGitRepository } from "../../../../src/agent/worktree";
 import type { DiscoveryProtocol } from "../../../../src/providers/discovery";
 import type { ProviderSaveRequest, SearchSettingsInput } from "../../../../src/main/ipc-protocol";
 
@@ -721,7 +722,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     const records = await projectRegistry.list(options as { includeRemoved?: boolean; recentFirst?: boolean } | undefined);
     return await annotateProjectPresence(records, async (path) => {
       try { return (await stat(path)).isDirectory(); } catch { return false; }
-    });
+    }, isGitRepository);
   },
   relocateProject: (id, path) => relocateRegisteredProject(String(id), String(path), projectRegistry, host, workspace),
   // v11：最近打开标（打开会话/切项目时 renderer 调用；未知 id 拒绝上抛）。

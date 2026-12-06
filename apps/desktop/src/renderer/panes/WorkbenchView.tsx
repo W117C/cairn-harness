@@ -23,7 +23,7 @@ import { lazy,Suspense,useEffect,useRef,useState } from "react";
 import { useUpdateNotice } from "../state/update-notice";
 import { registerBrowserLinkHandler } from "../browser-link";
 import { Group,Panel,Separator,type PanelImperativeHandle } from "react-resizable-panels";
-import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectRecord,ProviderInfo,RunAttachmentReference,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectListEntry,ProjectRecord,ProviderInfo,RunAttachmentReference,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import type { TextSizeSetting,UiSizeSetting } from "../../../../../src/main/settings";
 import type { AppDestination,SectionId } from "../app-controls";
@@ -73,7 +73,7 @@ const AppPageBody = lazy(() => import("../components/AppPage").then((m) => ({ de
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
 export interface WorkbenchViewDeps {
   activeWorkspace: string | null;
-  projects: ProjectRecord[];
+  projects: ProjectListEntry[];
   pickerValue: string | null;
   providerInfo: ProviderInfo | null;
   /** 工作区 `.agent/providers.json` 的 broken 回执与关闭动作（2026-12-04）。 */
@@ -508,6 +508,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         wrapRef={wtHeaderRef}
         open={wtMenuOpen}
         isolated={activeSession?.isolated === true}
+        gitRepo={activeSession?.isolated === true ? true : (projects.find((pr) => pr.path === activeWorkspace)?.gitRepo ?? (activeWorkspace === null ? undefined : false))}
         disabled={false}
         onToggle={() => { setWtMenuOpen((v) => !v); }}
         onClose={() => { setWtMenuOpen(false); }}
