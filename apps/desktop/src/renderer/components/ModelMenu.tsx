@@ -63,17 +63,18 @@ export function ModelMenu(props: {
   onThinkingChange?: (level: string) => void;
   /** 打开落点（2026-10-18）：effort = 直落思考面（⌘⇧E）；model = 直落模型面聚焦搜索（⌘⇧I）；
    *  缺省（点击开）= root 面板；未选模型（演示）时 root 没有可显示的值 ⇒ 直落模型面。 */
-  initialFocus?: "model" | "effort";
+  /** 落地面。缺省 = model（2026-12-06 第二批 4-b：一屏看全）；root 仍可达，供概览路径与判卷。 */
+  initialFocus?: "model" | "effort" | "root";
   /** 请求关闭（⇧Tab 在 root / 退无可退时的 Esc 之外通道；开合真相在上层）。 */
   onClose?: () => void;
 }): React.JSX.Element {
   const strings = useStrings();
   const wantEffort = props.onThinkingChange !== undefined;
+  // 2026-12-06（第二批第 4-b 项）：**落地就是模型面**——列表 + 思考分段 + 管理模型一屏看全。
+  // 改前默认落在 root 概览面，选模型要钻一层、调思考再钻一层（共三面）。
+  // root / effort 面保留作为可选深入（收档/恢复默认），但不再是必经之路。
   const [pane, setPane] = useState<Pane>(() =>
-    props.initialFocus === "effort" ? "effort"
-    : props.initialFocus === "model" || props.value === null ? "model"
-    : "root",
-  );
+    props.initialFocus === "effort" ? "effort" : props.initialFocus === "root" ? "root" : "model");
   const [query, setQuery] = useState("");
   const [hl, setHl] = useState(() => {
     // 高亮落在当前选中的那一行；选中项不在列表里（演示通道）⇒ 回到首行，不越界。
@@ -125,6 +126,8 @@ export function ModelMenu(props: {
   const levelLabelOf = (id: string): string => thinkingLevelLabel(id, strings.modelPicker);
   // 走同一份解析（2026-12-06 第二批第 4 项）：存 wire 名时这里也会落空，思考默认档跟着丢。
   const modelDefaultLevel = resolveModelOption(props.value, props.options)?.thinkingDefault;
+  // 勾选也走同一份解析：存 wire 名时按 registryId 直比会一个勾都打不上（2026-12-06）。
+  const selectedRegistryId = resolveModelOption(props.value, props.options)?.registryId ?? null;
   // 用户收起当前档 ⇒ 当场归位（显示与请求永远同一个；与换模型归位同一条契约）。
   useEffect(() => {
     if (!supported) return;
@@ -345,7 +348,7 @@ export function ModelMenu(props: {
                     type="button"
                     role="option"
                     id={optionId(indexOfModel(m))}
-                    aria-selected={m.registryId === props.value}
+                    aria-selected={m.registryId === selectedRegistryId}
                     className="menu-item"
                     disabled={modelsDisabled}
                     tabIndex={showSearch ? -1 : 0}
@@ -362,7 +365,7 @@ export function ModelMenu(props: {
                         <span>{strings.modelPicker.visionBadge}</span>
                       </span>
                     )}
-                    {m.registryId === props.value && <span className="check">✓</span>}
+                    {m.registryId === selectedRegistryId && <span className="check">✓</span>}
                   </button>
                 ))}
               </div>
@@ -372,6 +375,35 @@ export function ModelMenu(props: {
                 {query.trim() === "" ? strings.modelPicker.noModels : strings.modelPicker.noMatch.replace("{q}", query.trim())}
               </div>
             )}
+          </div>
+          {/* 2026-12-06（第二批第 4-b 项）：弹层改成**单页**——模型列表（当前项打勾）
+              + 思考强度分段 + 底部「管理模型」。改前思考档要再钻一层才看得到。
+              原 effort 面保留（收档/恢复默认仍在那里），但主路径不再需要钻取。 */}
+          {supported && (
+            <div className="mp-effort-seg" role="group" aria-label={strings.modelPicker.effortAria}>
+              {levels.map((lv) => (
+                <button
+                  key={"seg-" + lv}
+                  type="button"
+                  className="mp-seg-btn"
+                  data-e={lv}
+                  aria-pressed={level === lv}
+                  disabled={modelsDisabled}
+                  title={thinkingLevelHint(lv, strings.modelPicker)}
+                  onClick={() => { props.onThinkingChange?.(lv); }}
+                >{levelLabelOf(lv)}</button>
+              ))}
+            </div>
+          )}
+          <div className="mp-manage-foot">
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => { props.onClose?.(); props.onOpenSettings?.(); }}
+            >
+              <Settings size={12} aria-hidden="true" />
+              <span>{strings.modelPicker.manage}</span>
+            </button>
           </div>
         </>
       )}

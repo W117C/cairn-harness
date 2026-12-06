@@ -2459,6 +2459,23 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .mp-group.separated { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--hairline-strong); }
 .g-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: hsl(var(--text-400) / 40%); }
 .mp-foot { border-top: 1px solid var(--hairline); margin-top: var(--space-xs); padding-top: var(--space-xs); }
+/* 模型弹层单页形制（2026-12-06 第二批第 4-b 项）：列表 + 思考分段 + 管理模型。 */
+.mp-effort-seg {
+  display: flex; gap: 2px; padding: var(--space-xs);
+  border-top: 1px solid var(--hairline); margin-top: var(--space-xs);
+}
+.mp-seg-btn {
+  flex: 1 1 0; min-width: 0; padding: 5px 2px;
+  font-size: var(--fs-caption-2xs); color: hsl(var(--text-300));
+  background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mp-seg-btn:hover:not(:disabled) { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.mp-seg-btn[aria-pressed="true"] {
+  color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); border-color: var(--hairline-strong);
+}
+.mp-seg-btn:disabled { opacity: .45; cursor: default; }
+.mp-manage-foot { border-top: 1px solid var(--hairline); }
 
 /* ══ Switch ═══════════════════════════════════════════════════════ */
 .sw-wrap { display: inline-flex; align-items: center; gap: var(--space-xs); }

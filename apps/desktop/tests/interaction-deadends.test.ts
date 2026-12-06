@@ -75,9 +75,10 @@ describe("⌘⇧E 的落点（不再与 ⌘⇧I 完全同路）", () => {
   });
 
   it("菜单层：⌘⇧I 直落模型面聚焦搜索，⌘⇧E 直落思考面聚焦当前档（2026-11-04 DeepSeek 两级面板）", () => {
-    // 打开落点由面板初值决定：effort 优先，未选模型（演示）直落模型面，其余 = root 面。
+    // 打开落点（2026-12-06 第二批 4-b）：effort 优先，root 仍可达，**缺省直落模型面**。
+    // 改前缺省落 root 概览面，选模型要钻一层、调思考再钻一层。
     expect(app).toContain('props.initialFocus === "effort" ? "effort"');
-    expect(app).toContain('props.initialFocus === "model" || props.value === null ? "model"');
+    expect(app).toContain('props.initialFocus === "root" ? "root" : "model"');
     // 模型面聚焦搜索（⌘⇧I）；思考面聚焦当前档那一行（⌘⇧E）。
     expect(app).toContain("searchRef.current?.focus({ preventScroll: true });");
     expect(app).toContain(".focus({ preventScroll: true })");

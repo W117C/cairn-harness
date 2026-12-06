@@ -116,9 +116,11 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     renderToStaticMarkup(
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} initialFocus="model" {...over} />,
     );
+  // 2026-12-06（第二批 4-b）：缺省落地面改成 model（一屏看全），root 面仍保留。
+  // 本组判卷测的就是 root 面内容，所以显式请求它——判据强度不降。
   const renderRoot = (over: Partial<Parameters<typeof ModelMenu>[0]> = {}): string =>
     renderToStaticMarkup(
-      <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} {...over} />,
+      <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} initialFocus="root" {...over} />,
     );
 
   it("root 面：模型/思考强度两枚 cell（label + 当前值），DeepSeek 根面；管理模型在底部", () => {
