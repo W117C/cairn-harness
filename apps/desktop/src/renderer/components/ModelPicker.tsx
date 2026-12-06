@@ -15,6 +15,7 @@ import {
   tierBadge,
   formatCtxWindow,
   shortModelName,
+  resolveModelOption,
   type ModelOption,
 } from "./model-picker-shared";
 import { clippingBounds, popoverLeft, popoverWidth, POPOVER_GUTTER } from "./popover-bounds";
@@ -149,7 +150,7 @@ export function pickerKeyNotice(info: ProviderInfo | null, strings: StringCatalo
 /** 选中项描述（触发条的 title 唯一事实源；三态都说人话）。 */
 export function describeSelection(value: string | null, options: readonly ModelOption[], strings: StringCatalog["modelPicker"] = getStrings().modelPicker): string {
   if (value === null) return strings.demoDesc;
-  const hit = options.find((o) => o.registryId === value);
+  const hit = resolveModelOption(value, options);
   if (!hit) return strings.fallbackDesc.replace("{value}", value);
   const provider = hit.provider ? strings.descProvider.replace("{provider}", hit.provider) : "";
   const tier = hit.tier !== undefined ? strings.descTier.replace("{tier}", tierBadge(hit.tier)) : "";
@@ -284,7 +285,7 @@ export function ModelPicker(props: {
   const info = props.infos[0] ?? null;
   const notice = pickerKeyNotice(info, strings.modelPicker);
   // 当前选中模型**自己声明**的思考档（缺席 = 该模型不支持思考）。
-  const selected = options.find((o) => o.registryId === props.value);
+  const selected = resolveModelOption(props.value, options);
   // 芯片显示的是**当前档**（用户设的那一档 = 真正发出去的那一档；既有契约）。
   const level = props.thinking ?? "off";
   // 归位档：当前档不被该模型支持时的落点（对标 Codex 的 defaultReasoningEffort）。
@@ -330,7 +331,11 @@ export function ModelPicker(props: {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        title={describeSelection(props.value, options, strings.modelPicker)}
+        /* 映射不上注册表 ⇒ 显示原名，并在悬停里说清为什么（2026-12-06 第二批第 4 项）。 */
+        data-model-unmapped={props.value !== null && selected === null ? "true" : "false"}
+        title={props.value !== null && selected === null
+          ? `${shortModelName(props.value, options)} · ${strings.modelPicker.unmappedHint}`
+          : describeSelection(props.value, options, strings.modelPicker)}
         disabled={props.disabled}
         onClick={() => { props.onUserOpen?.(); setOpen(!open); }}
       >

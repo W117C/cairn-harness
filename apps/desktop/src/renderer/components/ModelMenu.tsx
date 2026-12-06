@@ -24,6 +24,7 @@ import {
   formatCtxWindow,
   groupModels,
   shortModelName,
+  resolveModelOption,
   filterModelOptions,
   type ModelOption,
 } from "./model-picker-shared";
@@ -122,7 +123,8 @@ export function ModelMenu(props: {
     : declaredIds
   ).filter((id) => visibleIds.includes(id));
   const levelLabelOf = (id: string): string => thinkingLevelLabel(id, strings.modelPicker);
-  const modelDefaultLevel = props.options.find((o) => o.registryId === props.value)?.thinkingDefault;
+  // 走同一份解析（2026-12-06 第二批第 4 项）：存 wire 名时这里也会落空，思考默认档跟着丢。
+  const modelDefaultLevel = resolveModelOption(props.value, props.options)?.thinkingDefault;
   // 用户收起当前档 ⇒ 当场归位（显示与请求永远同一个；与换模型归位同一条契约）。
   useEffect(() => {
     if (!supported) return;

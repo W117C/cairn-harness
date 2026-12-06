@@ -562,6 +562,7 @@ export const STR = {
   composer: { ...composerStrings, send: "发送" },
   modelPicker: {
     triggerAria: "模型选择",
+    unmappedHint: "这个模型不在当前注册表里，显示的是保存的原始名。可在「管理模型」里重新选择。",
     /** 2026-12-05（阶段 3.6-1，业主选方案 A）：原「演示」普通用户看不懂。
      *  它是模型选择器 value===null 的缺省态，事实是「没选模型」。直说事实。 */
     demo: "未选模型",

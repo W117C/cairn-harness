@@ -64,8 +64,20 @@ export function groupModels(options: readonly ModelOption[]): ModelGroup[] {
   return groups;
 }
 
+/** 把存的模型值解析回注册表条目（2026-12-06 第二批第 4 项，单源）。
+ *
+ *  根因：`settings.model` 存的可能是 **wire 名**（`cn:hy4flash-free`），
+ *  而注册表条目的 registryId 是 `provider-wire`（`custom-cn:hy4flash-free`）。
+ *  只按 registryId 查 ⇒ 落空 ⇒ 不只是名字不对，**选中态、思考档、上下文窗口全丢**。
+ *  注意：`cn:` 不是供应商前缀，是上游模型名自带的，不能剥。
+ *  先 registryId 后 label；都落空返回 null（调用方显示原名 + 悬停提示）。 */
+export function resolveModelOption(value: string | null, options: readonly ModelOption[]): ModelOption | null {
+  if (value === null) return null;
+  return options.find((o) => o.registryId === value) ?? options.find((o) => o.label === value) ?? null;
+}
+
 export function shortModelName(value: string | null, options: readonly ModelOption[]): string {
-  const raw = value === null ? STR.modelPicker.demo : (options.find((o) => o.registryId === value)?.label ?? value);
+  const raw = value === null ? STR.modelPicker.demo : (resolveModelOption(value, options)?.label ?? value);
   return raw.length > 140 ? `${raw.slice(0, 139)}…` : raw;
 }
 
