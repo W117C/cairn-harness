@@ -45874,3 +45874,100 @@ docs-check 绿；typecheck 0。
 2. 反重力 worktree 那 6 文件已全部对齐主线，脏 diff 可作废留档。
 
 凭证 工作树 @7568d71c（未提交）
+
+## 2026-12-06 · 第 1347 页：权限第一批——任务级覆盖 + 生效档单一出口 + 芯片常驻（11 commits）
+
+分支 `snapshot/2026-12-03-ui-fix`，起点 `c974fc93`。业主确认方案 B 后分两批，本页只盖**第一批（权限）**。
+
+### 一、实现面（按 commit 顺序）
+
+| commit | 一条可证伪的断言 |
+|---|---|
+| `71616f11` | 顶栏工具集不再由任务表面模式推导（SessionHeader 收显式 showCodeTools） |
+| `54ad0999` | 默认档不得为完全允许；存量 full-access 迁回 default 并写回 + 通知（协议 85） |
+| `848e6a75` | 任务级覆盖存在且生效档只有一个出口；完全允许从不落盘（协议 86） |
+| `b05eea85` | 权限芯片常驻底栏；分段并入弹层；删「开启自动模式」 |
+| `52b7e01d` | ⌘⇧A 在前三档循环，永不含完全允许 |
+| `006891e7` | 顶栏标识只在生效档 ≠ 默认档时渲染 |
+| `80483bd0` | 审批卡连拦降级只写本任务覆盖 |
+| `3721a19b` | 设置页三张可选卡 + 完全允许说明位 |
+| `57cc7f8b` | DESIGN.md §10 规格；§9.4/9.5 推翻 12-01、12-02 两条旧裁定 |
+| `108e764f` | 权限取证 fixture；默认 seed 字节不变 |
+| `06ec4d0a` | 取证脚本窄窗守卫 + 真重启探针 |
+
+两条结构性保证（不靠调用方自觉、也不靠读时降级）：
+1. 默认档永不含完全允许——`clampDefaultPermissionMode` 在 settings 校验处夹住。
+2. 完全允许永不写 sidecar——渲染层不发保存请求，主进程 prefs 校验也拒收。
+
+迁移不得放宽：`guided` 风险线比 auto 严（medium vs high），**未被顺手归并进 auto**。
+
+### 二、非输入框入口改后读什么（业主点名要的逐条交代）
+
+| 入口 | 改后读什么 | 是否可能拿到完全允许 |
+|---|---|---|
+| 子 agent spawn | `parentMode = opts.mode`（本场生效档） | 跟随父档，父档不可能是默认来的 |
+| 崩溃恢复重派 | `recoveryParentMode(events, settings.mode)` | 否（兜底已是安全默认档） |
+| 自动化/定时 | `tierToMode(def.permissionTier)`，上限 auto | 否（映射表结构性封顶） |
+| IM 渠道 | `settings.mode` | 否 |
+| 团队成员 | `teamTier = settings.mode` | 否 |
+| 排队消息 | 派发那刻读生效档出口（含任务覆盖） | 仅当该任务显式选过 |
+| 审批卡降级 | 改写**任务覆盖** | 否（降到 default） |
+| CLI / ACP `--mode` | 进程级显式 flag，**本轮未改** | 可（开发者入口，不是「读默认档」场景） |
+
+自动化仍读任务自带的 `permissionTier` 而不是默认档：那是它既有的设计（每个自动化任务自己设档），
+且映射上限就是 auto，安全意图已满足。若业主要求严格改成读默认档，那是另一个决定。
+
+### 三、验收判据（逐条实测）
+
+| 判据 | 结果 | 取料 |
+|---|---|---|
+| 任务 A 切档不影响任务 B | ✓ | `tests/permission-task-override.test.ts`（按 runKey 存）+ 桌面 `session-permission-mode` |
+| 新任务永不以完全允许起步 | ✓ | 默认档集合结构性排除 + sidecar 拒收 |
+| **重开应用后完全允许不保留** | ✓ | `probe-perm-restart.mjs` 真重启：sidecar 无 mode 字段，重开芯片回「需要审批」 |
+| 自动模式覆盖重启后保留 | ✓ | 同上：sidecar `mode:auto`，重开芯片仍「自动模式」 |
+| ⌘⇧A 循环不含完全允许 | ✓ | `tests/permission-safe-cycle.test.ts`（从任何档走满一圈） |
+| 顶栏标识仅偏离时出现 | ✓ | `permission-deviation-flag.test.tsx` |
+| 对话模式下芯片仍可读 | ✓ | `composer-permission-chip.test.tsx` + 1280 截图 `11-perm-chat` |
+| 纯重构零可见变化 | ✓ | 顶栏带（y<60）×32 面合计变化像素 **0** |
+
+**每条安全回归都做了「删掉修复确认测试变红」**：读端夹取→4 红；写回→1 红；
+完全允许不落盘闸→1 红；安全循环退回旧版→1 红；偏离闸→1 红；降级退回直写全局→1 红。
+
+### 四、门禁与失败归因
+
+- 两侧 typecheck ✓（**根 `scripts/typecheck.ts` 不覆盖 apps/desktop**，必须另跑 `tsc -p apps/desktop/tsconfig.json`）。
+- 设计令牌闸 ✓；docs-check ✓。
+- 桌面全量：基线 `3ecc9b21` 3315 用例 / 7 失败 → 本轮 **3341 用例 / 9 失败**。
+  用例 +26 逐条来自本轮新增判卷（任务覆盖 7 + 芯片 10 + 偏离 5 + 降级 4）。
+  **新增失败 2 条，均非本轮**：`cds-upstream-drift`——输入是本机 `/Applications/Claude.app`
+  + vendored tokens.css + UPSTREAM.json，三者本轮都没动，且本轮改动里零 CSS 进入该闸取料面。
+  持续失败 7 条（基线既有，证据代次闸）。
+- expect 计数闸：本轮所有文件**无一下降**（合计 +17）。唯一减少的 `popout-event-scope.test.ts`（22→21）
+  属另一会话（他们把两条 expect 合成一条），不在本轮文件集内。
+- 另一会话在本轮期间从 `styles.css` 删了 27 行（`.empty-recent` / `.empty-context*`），
+  导致 `empty-context.test.tsx` 3 条红——**已逐块对账确认归属**，本轮零 CSS 改动涉及那些块。
+
+### 五、取证与已知边界
+
+- 四档宽度 before/after：`apps/desktop/screenshots/perm-batch-before-{375,560,720,1280}`
+  与 `perm-mine-after-{...}`。**after 用只含本轮提交的独立 worktree 拍**——
+  直接用主工作区会把另一会话未提交的 styles.css 改动混进来（实测过：插件市场面 18.9% 差异不是我的）。
+- **窄窗取证边界**：375/560/720 下会话级权限面（11/11b/12/12b）**拍不到**，
+  因为取证脚本在那几档打不开会话行；只有首页默认档面（13/13b）拍得到。
+  会话级四面只在 1280 有证据。这是**取证工具的可达性边界**，不是产品缺陷；未修。
+- 本轮未做（第二批）：项目芯片上移顶栏、底栏永不换行与窄窗气沟、扳手移除、
+  引用最近文件为 0 时隐藏、圆环在新任务隐藏、模型弹层与长 id 显示。
+- 死文案遗留：`home.autoEnabled` / `enableAuto` / `autoModeAria` / `composer.folderAria` / `folderPickFail`
+  五个键随控件删除变成死键；`locale-runtime` 覆盖表仍钉着前三个，留到第二批一并摘。
+
+### 六、方法论（本轮踩到的）
+
+1. **自己写的假测试**：验证「首读写回」时用 `store.set()` 排空写队列——set 自己就会写对，
+   撤掉写回照样绿。改用 `reload()`（只读不写）排空后才真正量到写回。
+2. **读数不合理先查 harness**：改动前 worktree 起初只出 2 张（同代码在主仓曾出 32），
+   根因是直接跑 `npx vite` 跳过了 `build:preload` ⇒ 桥面缺失。不是产品结论。
+3. **查键位占用要查全部键表**：上一版方案只查 `app-commands.ts` 就说 ⌘⇧P 未占用，
+   漏了 `pane-shortcuts.ts`。业主改判 ⌘⇧A。
+4. **共享工作区的取证污染**：after 必须用只含自己提交的 worktree，否则会把别人的在飞改动当成自己的效果。
+
+凭证 @06ec4d0a（已提交）
