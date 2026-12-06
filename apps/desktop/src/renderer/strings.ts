@@ -761,6 +761,7 @@ export const STR = {
     cycleView: "循环视图：Normal / Thinking / Verbose",
     modelMenu: "模型菜单（含思考档）",
     permissionMenu: "权限模式菜单",
+    cyclePermission: "循环权限档：只读 → 需要审批 → 自动模式",
     thinkingMenu: "思考档菜单",
     focusMode: "专注模式（收起侧栏与检查器；再按退出）",
     settings: "设置",

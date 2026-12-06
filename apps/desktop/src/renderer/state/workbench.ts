@@ -31,7 +31,7 @@ import { type FindBarHandle } from "../app-controls";
 import { dismissedGoalKey, readDismissedGoals, writeDismissedGoals } from "../goal-dismiss";
 import { decideLastSessionRestore,parseLastSession,serializeLastSession,type LastSessionRef } from "../last-session";
 import { changedFileCount } from "../changed-files";
-import { nextPermissionMode } from "../permission-labels";
+import { nextSafePermissionMode } from "../permission-labels";
 import { usePermissionConfirm } from "./use-permission-confirm";
 import { deliveryTrail,formatRevertNotice,mergeSessionSnapshot,projectStream,turnDelivery,usageAggregate,usageSummary } from "../projections";
 import { composerLockReason,fromSessionQueueEntries,queueSnapshotAdoptable,type QueuedSend } from "../send-queue";
@@ -755,7 +755,7 @@ export function useWorkbenchModel() {
       }
       case "cycle-perm":
         // 危险档（自动/完全允许）与 composer 菜单同口径：先确认，确认前不落盘。
-        permissionGuard.cycle(nextPermissionMode(mode));
+        permissionGuard.cycle(nextSafePermissionMode(effectiveMode));
         break;
       case "toggle-inspector":
         toggleInspector();

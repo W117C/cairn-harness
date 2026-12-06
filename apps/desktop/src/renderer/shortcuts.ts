@@ -49,6 +49,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: "Ctrl+O", what: STR.shortcutTable.cycleView },
       { keys: "⌘⇧I", what: STR.shortcutTable.modelMenu },
       { keys: "⌘⇧M", what: STR.shortcutTable.permissionMenu },
+      { keys: "⌘⇧A", what: STR.shortcutTable.cyclePermission },
       { keys: "⌘⇧E", what: STR.shortcutTable.thinkingMenu },
       { keys: "⌘⌥F", what: STR.shortcutTable.focusMode },
       { keys: "⌘,", what: STR.shortcutTable.settings },

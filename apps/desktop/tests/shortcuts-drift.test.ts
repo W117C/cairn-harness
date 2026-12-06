@@ -32,6 +32,7 @@ const WITNESSES: Record<string, { file: "app" | "composer"; needles: string[] }>
   "Ctrl+O": { file: "app", needles: ['case "KeyO"', "h.cycleView()"] },
   "⌘⇧I": { file: "app", needles: ['case "KeyI"', 'h.openComposerMenu("model")'] },
   "⌘⇧M": { file: "app", needles: ['case "KeyM"', 'h.openComposerMenu("perm")'] },
+  "⌘⇧A": { file: "app", needles: ['case "KeyA"', "h.cyclePermission()"] },
   "⌘⇧E": { file: "app", needles: ['case "KeyE"', 'h.openComposerMenu("effort")'] },
   "⌘⌥F": { file: "app", needles: ['case "KeyF"', "h.toggleFocusMode()"] },
   "⌘,": { file: "app", needles: ['case "Comma"', "h.openSettings()"] },

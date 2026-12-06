@@ -66,8 +66,8 @@ interface AppCommandsDeps {
 
 export function useAppCommands(deps: AppCommandsDeps) {
   const { togglePane, closeLastPane, newSession, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRunHeal, runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, askForActive, pendingClarify, pendingPlan, requestPickElement, outlineOpen, setOutlineOpen, stick, toggleInspector, toggleFocusMode, handleOpenPalette, pickAndAddProject, setSettingsSection, setSettingsOpen, paletteOpen, findOpen, setFindOpen, closeFind, startBarRename, findStep, closeSessionToHome, cycleSessionOrToast, handlePaletteAction, openFindBar, findRef, setDragOverApp, projectsRef, handleAddProject } = deps;
-  const hotkeysRef = useRef({ togglePane, closeLastPane, newSession, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRun: cancelRunHeal, running: runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, gatePending: askForActive !== null || pendingClarify !== null || pendingPlan !== null, requestPickElement, outlineOpen, setOutlineOpen, jumpTop: () => stick.scrollToTop("smooth"), jumpBottom: () => stick.scrollToBottom("smooth"), toggleInspector, toggleFocusMode, openPalette: handleOpenPalette, openFolder: () => { void pickAndAddProject(); }, openSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); }, paletteOpen, findOpen, openFind: () => { setFindOpen(true); }, closeFind, startRename: startBarRename, findStep, closeSessionToHome, cycleSessionOrToast });
-  hotkeysRef.current = { togglePane, closeLastPane, newSession, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRun: cancelRunHeal, running: runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, gatePending: askForActive !== null || pendingClarify !== null || pendingPlan !== null, requestPickElement, outlineOpen, setOutlineOpen, jumpTop: () => stick.scrollToTop("smooth"), jumpBottom: () => stick.scrollToBottom("smooth"), toggleInspector, toggleFocusMode, openPalette: handleOpenPalette, openFolder: () => { void pickAndAddProject(); }, openSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); }, paletteOpen, findOpen, openFind: () => { setFindOpen(true); }, closeFind, startRename: startBarRename, findStep, closeSessionToHome, cycleSessionOrToast };
+  const hotkeysRef = useRef({ togglePane, closeLastPane, newSession, cycleSession, cycleView, openComposerMenu, cyclePermission: () => { handlePaletteAction("cycle-perm"); }, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRun: cancelRunHeal, running: runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, gatePending: askForActive !== null || pendingClarify !== null || pendingPlan !== null, requestPickElement, outlineOpen, setOutlineOpen, jumpTop: () => stick.scrollToTop("smooth"), jumpBottom: () => stick.scrollToBottom("smooth"), toggleInspector, toggleFocusMode, openPalette: handleOpenPalette, openFolder: () => { void pickAndAddProject(); }, openSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); }, paletteOpen, findOpen, openFind: () => { setFindOpen(true); }, closeFind, startRename: startBarRename, findStep, closeSessionToHome, cycleSessionOrToast });
+  hotkeysRef.current = { togglePane, closeLastPane, newSession, cycleSession, cycleView, openComposerMenu, cyclePermission: () => { handlePaletteAction("cycle-perm"); }, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRun: cancelRunHeal, running: runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, gatePending: askForActive !== null || pendingClarify !== null || pendingPlan !== null, requestPickElement, outlineOpen, setOutlineOpen, jumpTop: () => stick.scrollToTop("smooth"), jumpBottom: () => stick.scrollToBottom("smooth"), toggleInspector, toggleFocusMode, openPalette: handleOpenPalette, openFolder: () => { void pickAndAddProject(); }, openSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); }, paletteOpen, findOpen, openFind: () => { setFindOpen(true); }, closeFind, startRename: startBarRename, findStep, closeSessionToHome, cycleSessionOrToast };
   /** 原生菜单命令 → 既有动作（蓝本 §5.2 菜单树）。**唯一**一张菜单分发表：类型是
    *  `Record<MenuCommandId, () => void>` ⇒ 菜单里加一条而这里不接，typecheck 直接红。
    *  菜单项自己不实现行为，全部转发到既有能力——同一个动作两条入口（键盘/菜单）必须同源，
@@ -252,6 +252,16 @@ export function useAppCommands(deps: AppCommandsDeps) {
             e.preventDefault();
             if (h.composerMenuBlock !== null) toast(h.composerMenuBlock);
             else h.openComposerMenu("perm");
+          }
+          break;
+        case "KeyA": // ⌘⇧A 权限档**安全循环**（2026-12-06 业主裁）：只读→需要审批→自动模式。
+          // 永不含完全允许（那一档只能从下拉显式选）；进 auto 仍走同一道确认闸。
+          // 与命令面板「切换权限档」同一个动作，一个键一个语义。
+          // （⌘⇧P 已被方案窗格占用，pane-shortcuts.ts；故取空闲的 A。）
+          if (shift && !e.altKey) {
+            e.preventDefault();
+            if (h.composerMenuBlock !== null) toast(h.composerMenuBlock);
+            else h.cyclePermission();
           }
           break;
         case "KeyE": // ⌘⇧E effort 菜单（单芯片裁定：思考档就在模型菜单里）

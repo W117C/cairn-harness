@@ -53,8 +53,9 @@ describe("快捷键静默死点（F6/F7 + F5）", () => {
     expect(app).toContain("STR.shortcut.menuLockedQueue");
     expect(app).toContain("STR.shortcut.menuLockedCreating");
     expect(app).toContain("STR.shortcut.menuLockedGate");
-    // 三键都必须先看锁再开菜单（反向：任何一键少了提示就会有一条 openComposerMenu 裸调用）
-    expect(app.match(/if \(h\.composerMenuBlock !== null\) toast\(h\.composerMenuBlock\);/g)?.length).toBe(3);
+    // 四键都必须先看锁再动作（反向：任何一键少了提示就会有一条裸调用）。
+    // 2026-12-06：⌘⇧A 权限安全循环加入，它走同一道锁因提示（不是开菜单，但同样不得静默）。
+    expect(app.match(/if \(h\.composerMenuBlock !== null\) toast\(h\.composerMenuBlock\);/g)?.length).toBe(4);
     expect(app.match(/else h\.openComposerMenu\("(model|perm|effort)"\);/g)?.length).toBe(3);
   });
 

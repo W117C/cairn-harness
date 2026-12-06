@@ -74,3 +74,15 @@ export function isDefaultPermissionMode(value: unknown): value is DefaultPermiss
 export function clampDefaultPermissionMode(mode: PermissionMode): PermissionMode {
   return mode === "full-access" ? "default" : mode;
 }
+
+/** 安全循环（⌘⇧A / 命令面板「切换权限档」）：只读 → 需要审批 → 自动模式 → 只读。
+ *
+ *  **永不含完全允许**（2026-12-06 业主裁定）：那一档只能从下拉里显式选——
+ *  它需要一次有意识的动作，不该被一个快捷键循环碰到。
+ *  进 auto 的二次确认仍由调用方的 permissionNeedsConfirm 把关，这里只管顺序。
+ *  表外值（旧 guided / 完全允许）indexOf 得 -1 ⇒ 从第一档（只读）起跳，方向只会更严。
+ *  顺序取 DEFAULT_PERMISSION_MODES，不另抄一份——加一档时这里不会漏。 */
+export function nextSafePermissionMode(current: PermissionMode): DefaultPermissionMode {
+  const i = DEFAULT_PERMISSION_MODES.indexOf(current as DefaultPermissionMode);
+  return DEFAULT_PERMISSION_MODES[(i + 1) % DEFAULT_PERMISSION_MODES.length]!;
+}

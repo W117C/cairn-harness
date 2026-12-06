@@ -33,7 +33,7 @@ describe("接线：命令面板 + ConfirmScrims", () => {
   it("workbench 只接线；use-permission-confirm 先置待确认态，确认前不落盘", () => {
     const workbench = read("../src/renderer/state/workbench.ts");
     const hook = read("../src/renderer/state/use-permission-confirm.ts");
-    expect(workbench).toContain("permissionGuard.cycle(nextPermissionMode(mode));");
+    expect(workbench).toContain("permissionGuard.cycle(nextSafePermissionMode(effectiveMode));");
     expect(workbench).toContain("permissionGuard,");
     expect(hook).toContain("if (permissionNeedsConfirm(input.mode, next)) {");
     expect(hook).toContain("setPermissionConfirm(next);");

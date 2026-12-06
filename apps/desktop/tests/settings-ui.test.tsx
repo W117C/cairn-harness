@@ -68,21 +68,21 @@ describe("批 6：设置页公共组件（SSR 结构）", () => {
     expect(h).toContain('<h2 class="ui-section-title">外观</h2>');
   });
 
-  it("快捷键速查：完整分组表（37 行），行壳走 ui-row、键帽仍是 .kx-keys", () => {
+  it("快捷键速查：完整分组表（38 行），行壳走 ui-row、键帽仍是 .kx-keys", () => {
     const h = renderToStaticMarkup(<ShortcutsSection />);
     // 2026-12-03 控件统一第 4 批：自写 kx-row / kx-list 换成 ui/Section + ui/Card + ui/Row；
     // 键帽保留 .kx-keys（同一枚键的样子全应用只有一套）。
     expect(h).toContain('<kbd class="kx-keys">⌘N</kbd>');
     // 2026-11-02：13 条精简版升级为与 ⌘/ 弹层同源的完整分组表（任务 13 / 窗格 10 / 视图 13）。
     expect(h).toContain('class="kx-what">新任务（回到主页）');
-    expect((h.match(/class="ui-row"/g) ?? []).length).toBe(37);
+    expect((h.match(/class="ui-row"/g) ?? []).length).toBe(38);
     expect(h).toContain('class="ui-section-title">任务');
     expect(h).toContain('class="ui-section-title">窗格');
     expect(h).toContain('class="ui-section-title">视图与输入');
     // 2026-11-17（批6 移植 R3 A 档）：段 hint「完整速查表按 ⌘/ 随时调出」撤——这一页本身就是完整表。
     expect(h).not.toContain("完整速查表");
-    // 键帽 37 枚：长键位不能被截（.kx-keys 上限 168px，内容自适应），行壳右侧吃键帽。
-    expect((h.match(/class="kx-keys"/g) ?? []).length).toBe(37);
+    // 键帽 38 枚：长键位不能被截（.kx-keys 上限 168px，内容自适应），行壳右侧吃键帽。
+    expect((h.match(/class="kx-keys"/g) ?? []).length).toBe(38);
     expect(block(styles, ".kx-keys")).toContain("font-family: var(--mono)");
     expect(block(styles, ".kx-keys")).toContain("max-width: 168px");
     expect(block(uiCss, ".ui-row")).toContain("grid-template-columns: minmax(0, 1fr) auto");
