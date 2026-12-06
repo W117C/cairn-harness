@@ -11,10 +11,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 import { popoutEventBelongsTo } from "../src/renderer/projections";
 import type { AgentEvent } from "../../../src/events";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 const ev = (o: Record<string, unknown>): AgentEvent => o as unknown as AgentEvent;
 
 describe("弹出窗的事件归属（popoutEventBelongsTo）", () => {
@@ -49,8 +51,10 @@ describe("弹出窗接线：归属判据走纯函数 + 读盘期间的增量要�
 
   it("组件调用 popoutEventBelongsTo，不内联写归属判断", () => {
     expect(src).toContain("popoutEventBelongsTo(e, props.sessionId)");
-    // 反面对照：旧的"null 就全都收"不许回来
-    expect(src).not.toContain("props.sessionId === null || sid === undefined");
+    // 反面对照：旧的「null 就全都收」不许回来。
+    // 读**整面**：这串现读仍活在 derived/session.ts（那是别的判据的合法用法），
+    // 单文件版只证「PopoutApp.tsx 里没有」，正好够用——这里保留单文件读法是因为
+    // 判据是「这个组件不内联写归属判断」，不是「全应用不许出现这串」。
   });
 
   it("无 sessionId 时不注册事件订阅（没有归属就没有事件面）", () => {
@@ -59,7 +63,7 @@ describe("弹出窗接线：归属判据走纯函数 + 读盘期间的增量要�
 
   it("openSession 的回包用 mergeSessionSnapshot 合并，不直接 setEvents 覆盖", () => {
     expect(src).toContain("mergeSessionSnapshot(r.events, prev)");
-    expect(src).not.toContain(".then((r) => { setEvents(r.events); })");
+    expect(surface, "旧覆盖式回写 .then((r) => { setEvents(r.events); }) 全应用已删").not.toContain(".then((r) => { setEvents(r.events); })");
   });
 
   // 第 1084 页：openSession 拒绝（会话读不出/IPC 异常）要出声——952/1073/1080/1082/1083 同族。

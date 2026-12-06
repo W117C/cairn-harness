@@ -46,7 +46,14 @@ describe("共享化哨兵（单源约束）", () => {
     expect(pop).toContain('e.key === "Escape"');
     const mp = read("../src/renderer/components/ModelPicker.tsx");
     expect(mp).toContain("usePopoverDismiss");
-    expect(mp).not.toContain('document.addEventListener("mousedown"');
+    const surface = readAppSurface();
+    // 否定断言读**整面**：单文件版只能证「ModelPicker.tsx 里没有这串」，
+    // 挡不住第三个组件自己再写一份监听。现读面上有 **2 处** mousedown 监听：
+    //   ① usePopoverDismiss.ts —— 共享 hook 本体
+    //   ② components/PathMenu.tsx —— 已知不一致：它自持 capture 阶段监听，没走共享 hook
+    // ② 钉成显式上限（只准调低），不假装它不存在。
+    const listeners = [...surface.matchAll(/document\.addEventListener\(\s*"mousedown"/g)].length;
+    expect(listeners, "mousedown 监听只允许在 usePopoverDismiss 里；新增一处必须改走共享 hook").toBe(2);
   });
 
   it("Radix 门户豁免（P2-1）：弹层里嵌 Radix 子菜单（空屏项目 chip 复用 AddProjectMenu），点它不算外点", () => {

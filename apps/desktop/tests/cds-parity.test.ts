@@ -143,8 +143,12 @@ describe("官方 CDS 令牌薄未被改写", () => {
 
 describe("adapter 的每条映射都解析到官方令牌（不是我们的旧字面量）", () => {
   /** adapter 声明块里的 `--cairn-x: var(--官方名);` 形式映射。 */
-  const mappings = [...adapter.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:\s*([^;]+);/gm)]
-    .map((match) => ({ target: match[1], value: match[2].trim() }))
+  // 2026-12-05：先留**未过滤**的全部声明。原来只留了 mappings（已滤成 var/from var 两种形状），
+  // 下面「没有一条映射把官方值抄成字面量」再拿 mappings 去筛字面量 ⇒ 字面量早在第 150 行就被滤掉了，
+  // 那条断言**恒真**（实测注入 `--bg-999: #fcfcfb;` 仍绿）。空转断言比没有断言更坏：它制造「有人在管」的错觉。
+  const allDeclarations = [...adapter.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:\s*([^;]+);/gm)]
+    .map((match) => ({ target: match[1], value: match[2].trim() }));
+  const mappings = allDeclarations
     // 两种合法形状：`var(--官方名)` 直接转发；`from var(--官方名) h s l` 把整色拆成三元组。
     // 后者是 Cairn 颜色接口（hsl(var(--x))）与 CDS 整色值之间的桥，同样必须指向官方名。
     .filter((mapping) => mapping.value.startsWith("var(--") || mapping.value.startsWith("from var(--"));
@@ -171,8 +175,19 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
   });
 
   it("没有一条映射把官方值抄成字面量（抄成字面量会让官方升级时静默脱钩）", () => {
-    const literal = mappings.filter((mapping) => /#[0-9a-f]{3,8}\b|^\d+(\.\d+)?%?\s/i.test(mapping.value));
-    expect(literal).toEqual([]);
+    // 读**未过滤**的 allDeclarations：字面量声明根本进不了 mappings，拿它筛永远是空数组。
+    // 唯一的例外是适配器自己的作用域标记（它不映射官方值，只是给本层起个名字）。
+    const ALLOWED_LITERALS = new Set(["--cairn-cds-scope"]);
+    const literal = allDeclarations
+      .filter((d) => !ALLOWED_LITERALS.has(d.target))
+      .filter((d) => /#[0-9a-f]{3,8}\b|^\d+(\.\d+)?%?\s/i.test(d.value));
+    expect(literal, "这些声明把官方值抄成了字面量；改成 var(--官方名) 或 from var(--官方名) h s l").toEqual([]);
+    // 自证：白名单本身也得真的用得上（否则它是死名单）。
+    // 注意 `--cairn-cds-scope` 写在单行 `:root { … }` 里，行首锚定的 allDeclarations 抓不到它——
+    // 所以这条自证直接扫原文，不借 allDeclarations 的匹配规则（否则它自己会变成死断言）。
+    for (const name of ALLOWED_LITERALS) {
+      expect(adapter.includes(name), `白名单里的 ${name} 在 adapter 里已不存在；删掉这条豁免`).toBe(true);
+    }
   });
 });
 

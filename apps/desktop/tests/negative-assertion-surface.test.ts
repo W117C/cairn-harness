@@ -18,6 +18,12 @@ const TESTS_DIR = fileURLToPath(new URL("./", import.meta.url));
 
 /** 已登记的单文件否定断言：文件 ⇒ 条数上限。每一条都必须写明「为什么不能读面」。 */
 const SINGLE_FILE_NEGATIVES: Readonly<Record<string, { max: number; why: string }>> = {
+  // —— 2026-12-05 复核：下面每条都实测过「被否定的那串在应用面里还有没有」。
+  // 面上还有 ⇒ 位置敏感，读面必误红，只能单文件读；面上没有 ⇒ 改读面（已改完，不在本表）。
+  "change-diff-state.test.ts": {
+    max: 1,
+    why: "useLazyChangeDiff 在 change-diff-state.ts 是定义处；断言限定「Inspector.tsx 不自己调 hook」，读面会红",
+  },
   "command-palette.test.tsx": {
     max: 1,
     why: "该串在命令面板自身合法，断言的是「这条提示语不在面板字符串里」",
@@ -26,21 +32,65 @@ const SINGLE_FILE_NEGATIVES: Readonly<Record<string, { max: number; why: string 
     max: 1,
     why: "CairnLoader 在 Stream/ThinkingLive 合法，断言的是「输入区不再有它」",
   },
+  "composer-rework.test.tsx": {
+    max: 1,
+    why: "剩下这条读的是 renderer 拼出来的 HTML 串（非源文件），断言的是「该 DOM 属性不出现」",
+  },
+  "demo-banner.test.tsx": {
+    max: 1,
+    why: "providerOk 现读仍在 state/workbench.ts 与 WorkbenchView.tsx（数据键，合法）；断言限定侧栏不画它",
+  },
+  "interaction-deadends.test.ts": {
+    max: 1,
+    why: "剩这条在 revealBlock 片段窗口内读（位置敏感：锚点前 N 字符），跨文件拼面会空过",
+  },
+  "live-time.test.ts": {
+    max: 1,
+    why: "relativeTime 在 derived 里合法；断言限定「这个消费面不传 Date.now()」，读面会把别的合法调用算进来",
+  },
   "overlay-mutex.test.ts": {
     max: 1,
     why: "setOpen((v) => !v) 在 WorkStatusPanel 合法，断言的是「互斥浮层不各自翻状态」",
   },
-  "settings-sections.test.tsx": {
+  "popout-event-scope.test.ts": {
     max: 1,
-    why: "SHORTCUTS.map 在快捷键弹层合法，断言的是「设置页不再复读键位表」",
+    why: "剩这条是多行序列（catch 后紧跟 onEvent 注册），读面拼接会改变换行位置导致永远匹配不上",
+  },
+  "popover.test.tsx": {
+    max: 1,
+    why: "剩这条查 PathMenu.tsx 的 function Pop 形态；Pop 这个名字在别处合法，读面会误红",
+  },
+  "preview-failure-surface.test.tsx": {
+    max: 2,
+    why: "两处都作用在**剥过注释的派生串**上（chrome.ts 去注释后 / previewFailureError 的返回值），不是原始源文件",
+  },
+  "r1-stream-surfaces.test.tsx": {
+    max: 2,
+    why: "props.rows.reduce((sum, r) => 与 filter+toolStatusOf 在别处合法；断言限定「Stream 这个消费面不再自己聚合」",
+  },
+  "r2-composer-geometry.test.tsx": {
+    max: 1,
+    why: "calc(8 * 1.7 * var(--fs-body-md)) 是旧的魔法数高度，读面已无它——但断言上下文是 Composer 的 maxHeight 推导，位置敏感",
   },
   "settings-evolve.test.tsx": {
     max: 1,
     why: "evolve 字样在 SettingsPanel 的注释与历史代码里合法，断言限定「设置页不再连 evolve 分区」；读面会被注释误红",
   },
+  "settings-sections.test.tsx": {
+    max: 1,
+    why: "SHORTCUTS.map 在快捷键弹层合法，断言的是「设置页不再复读键位表」",
+  },
   "terminal-clipboard.test.ts": {
     max: 1,
     why: "() => undefined 全应用常见，断言限定「PaneDock 内仅此两处被修掉」",
+  },
+  "tool-rows.test.tsx": {
+    max: 3,
+    why: "三处都在片段窗口内（hook 源码窗口 / CSS 规则块），位置敏感；读面会失去「哪一段」这个语义",
+  },
+  "verification-labels.test.ts": {
+    max: 2,
+    why: "剩两条读的是 ChangeSummaryCard 是否**承担**验证状态（组件职责），不是「全应用不许出现这个词」",
   },
 };
 
@@ -57,8 +107,26 @@ function testFiles(dir: string): string[] {
 /** 数一个测试源里「对单文件 renderer 源做否定断言」的条数。导出供自检使用。 */
 export function countSingleFileNegatives(source: string): number {
   const singleFileIds = new Set<string>();
+  // 读法 A：`readRendererFile("components/X.tsx")`（helper 自己拼 renderer 根）
   const readRenderer = /const\s+([A-Za-z_$][\w$]*)\s*(?::\s*string)?\s*=\s*readRendererFile\(\s*"([^"]+)"\s*\)/g;
+  // 读法 B：`readFileSync(fileURLToPath(new URL("../src/renderer/…", import.meta.url)), "utf8")`
   const readFs = /const\s+([A-Za-z_$][\w$]*)\s*(?::\s*string)?\s*=\s*readFileSync\(\s*fileURLToPath\(\s*new URL\(\s*"([^"]+)",\s*import\.meta\.url\s*\)\s*\)\s*,\s*"utf8"\s*\)/g;
+  // 读法 C（2026-12-05 补）：本地 helper
+  //   `const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8")`
+  // 再 `const src = read("../src/renderer/components/X.tsx")`。这是仓里**最常用**的写法，
+  // 而旧取料面只认 A/B 两种 ⇒ 这道门对它们**零覆盖**：它一直绿着，但一条也没数到。
+  // 一个「绿着却不量东西」的棘轮比没有这道门更坏——它制造「这条规则有人在管」的错觉。
+  const readHelper = /const\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*\(\s*([A-Za-z_$][\w$]*)\s*:[^)]*\)\s*(?::\s*[A-Za-z_$][\w$<>[\]| ]*)?=>\s*readFileSync\(\s*fileURLToPath\(\s*new URL\(\s*\2\s*,/g;
+  const helpers = new Set<string>();
+  let h: RegExpExecArray | null;
+  while ((h = readHelper.exec(source)) !== null) helpers.add(h[1]!);
+  const helperNames = [...helpers].join("|");
+  const readViaHelper = new RegExp(
+    helperNames === ""
+      ? "(?!)"
+      : "const\\s+([A-Za-z_$][\\w$]*)\\s*(?::\\s*string)?\\s*=\\s*(?:" + helperNames + ")\\(\\s*\"([^\"]+)\"\\s*\\)",
+    "g",
+  );
   let m: RegExpExecArray | null;
   while ((m = readRenderer.exec(source)) !== null) {
     const path = m[2]!;
@@ -66,6 +134,12 @@ export function countSingleFileNegatives(source: string): number {
     if (/\.(ts|tsx)$/.test(path) && !path.includes("vendor/")) singleFileIds.add(m[1]!);
   }
   while ((m = readFs.exec(source)) !== null) {
+    const path = m[2]!;
+    if (path.includes("/src/renderer/") && /\.(ts|tsx)$/.test(path) && !path.includes("vendor/")) {
+      singleFileIds.add(m[1]!);
+    }
+  }
+  while ((m = readViaHelper.exec(source)) !== null) {
     const path = m[2]!;
     if (path.includes("/src/renderer/") && /\.(ts|tsx)$/.test(path) && !path.includes("vendor/")) {
       singleFileIds.add(m[1]!);

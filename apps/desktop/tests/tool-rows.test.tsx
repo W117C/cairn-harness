@@ -11,6 +11,7 @@ import { isNearBottom } from "../src/renderer/useStickyScroll";
 import { readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 
 describe("toolVerb（一句话摘要的动词层）", () => {
   it("已知工具给动词；未知工具 null（不编词）", () => {
@@ -107,7 +108,7 @@ describe("回底钮挂载竞态（阶段 2 真机复检抓到并修复）", () =
     const app = readAppSurface();
     expect(app).toContain("useStickyScroll(streamEl)");
     expect(app).toContain("ref={setStreamEl}");
-    expect(app).not.toContain("streamRef");
+    expect(surface, "streamRef 旧 ref 全应用已删").not.toContain("streamRef");
   });
 });
 
@@ -130,7 +131,7 @@ describe("回到底部 = 右缘气沟浮钮（2026-11-01 真机订正：居中�
   });
   it("App：文字形态清零、aria-label 在位（图标钮的可读名）", () => {
     expect(app).toContain('aria-label="回到底部"');
-    expect(app).not.toContain("<span>回到底部</span>");
+    expect(surface, "旧文案「回到底部」全应用已删").not.toContain("<span>回到底部</span>");
   });
 });
 
@@ -171,8 +172,8 @@ describe("失败摘要可读（2026-10-21 设计重做；2026-11-01 收起卡改
     // 2026-11-01：收起卡那一行换成人话摘要（机器面原文是写给模型读的解释面，用户读不懂）。
     // 2026-12-05：3A-1 起失败摘要传中文动作词（toolLabel），不再印内部工具名。
     expect(stream).toContain("toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool)");
-    expect(stream).not.toContain("truncateSummary(failure.output, 240)");
-    expect(stream).not.toContain("truncateSummary(failure.output, 80)");
+    expect(surface, "旧截断 240 全应用已删").not.toContain("truncateSummary(failure.output, 240)");
+    expect(surface, "旧截断 80 全应用已删").not.toContain("truncateSummary(failure.output, 80)");
     // 原文不丢：悬停提示（title）里给截断版；展开体里另有全文。
     expect(stream).toContain("STR.toolGroup.failureDetailTip");
     expect(stream).toContain("truncateSummary(failure.output, 400)");

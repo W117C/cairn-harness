@@ -11,9 +11,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 import { nextOpenSeqState } from "../src/renderer/components/ModelPicker";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 
 describe("模型菜单的信号开合（nextOpenSeqState）", () => {
   it("★重挂后的首帧：只对齐基线，**不开**（旧实现基线是 0 ⇒ 切会话时菜单自己弹开）", () => {
@@ -61,7 +63,7 @@ describe("接线：ModelPicker 走这一个判据", () => {
     expect(picker).toContain("const step = nextOpenSeqState(lastOpenSeq.current, props.openSeq);");
     expect(picker).toContain("lastOpenSeq.current = step.baseline;");
     // 反面对照：旧的"基线是 0"那种形状不许回来（重挂就回到 0 ⇒ 自己弹开）
-    expect(picker).not.toContain("const lastOpenSeq = useRef(0);");
+    expect(surface, "旧写法 const lastOpenSeq = useRef(0) 全应用已删").not.toContain("const lastOpenSeq = useRef(0);");
   });
 
   it("disabled（门槛/排队）时不开（硬锁语义不变）", () => {

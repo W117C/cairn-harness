@@ -5,12 +5,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 import { ApprovalCard } from "../src/renderer/components/ApprovalCard";
 import { toolStatusOf } from "../src/renderer/components/Stream";
 import { Markdown } from "../src/renderer/markdown";
 import type { AskPayload } from "../../../src/main/ipc-protocol";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 const ask = (over: Partial<AskPayload>): AskPayload => ({ askId: "a1", tool: "run_shell", args: {}, ...over }) as AskPayload;
 
 describe("工具状态机：one source, five states", () => {
@@ -68,8 +70,8 @@ describe("R1 工具行视觉：单一状态字形 + 文本状态", () => {
   it("去掉重复类型字形与 pill，只保留可扫读的状态文字和语义标记", () => {
     const src = read("../src/renderer/components/Stream.tsx");
     const css = read("../src/renderer/styles.css");
-    expect(src).not.toContain("<ToolKindGlyph");
-    expect(src).not.toContain('className="tool-kind"');
+    expect(surface, "ToolKindGlyph 旧字形组件全应用已删").not.toContain("<ToolKindGlyph");
+    expect(surface, 'tool-kind 旧类名全应用已删').not.toContain('className="tool-kind"');
     expect(src).toContain('data-cds="TurnStatusStep"');
     expect(src).toContain('data-process-kind="tool"');
     expect(css).toMatch(/\.tool-status\s*\{[^}]*border:\s*0;/s);
