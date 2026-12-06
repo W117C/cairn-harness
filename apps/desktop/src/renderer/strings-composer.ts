@@ -120,12 +120,12 @@ export const composerStrings = {
     queueSendNowTitle: "立即发送这条",
     queueRemoveAria: "移出队列：{text}",
     /* P2 官方 chin 的环境/文件夹/worktree 行（第 1343 页接线批次）。 */
-    environmentLabel: "环境",
-    environmentAria: "选择任务环境",
+    environmentLabel: "项目",
+    environmentAria: "选择任务项目",
     thisComputer: "本机",
-    /** 环境下拉里最近用过的一组（2026-12-01 规范：显示在最上面）。 */
-    recentEnvironments: "最近环境",
-    /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
+    /** 项目下拉里最近用过的一组（2026-12-01 规范：显示在最上面；2026-12-06 改称「最近项目」）。 */
+    recentEnvironments: "最近项目",
+    /** 项目下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
     browseAllProjects: "全部项目…",
     folder: "文件夹",
     worktree: "在隔离工作树中运行",

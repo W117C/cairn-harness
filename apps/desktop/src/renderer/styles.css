@@ -2107,6 +2107,10 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .slash-menu .menu-item > span:first-child { flex: 0 0 clamp(160px, 40%, 300px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .slash-menu .menu-item .sub { flex: 1 1 auto; min-width: 0; margin-left: 0; padding-left: var(--space-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slash-menu .menu-item.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
+/* 项目下拉行形（2026-12-06 验收小修 2）：整行列表项，不是胶囊。
+   此前底栏那份渲染出来是 pill——源头不在本表，在 uni 的 button 基座（见 DESIGN §10.14）。 */
+.slash-menu .menu-item.pp-row { border: 0; border-radius: 0; justify-content: flex-start; }
+.slash-menu .menu-item.pp-row .check { margin-left: auto; }
 /* 首页空屏的输入卡在屏幕中部，向下开比向上开有更多空间（2026-10-24 第二版）：
    贴哪边由 Composer 实测后挂 .down，动画方向也跟着翻。 */
 .slash-menu.down { top: calc(100% + 6px); bottom: auto; left: var(--space-md); right: var(--space-md); }

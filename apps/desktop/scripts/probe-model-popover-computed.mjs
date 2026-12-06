@@ -40,6 +40,7 @@ await page.waitForFunction(() => document.getElementById("root")?.children.lengt
 await page.waitForTimeout(1500);
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.waitForTimeout(600);
+const shotShot = async (name) => { await page.mouse.move(-10, -10); await page.waitForTimeout(300); await page.screenshot({ path: join(OUT, name + ".png") }); return name; };
 const click = async (loc) => {
   if ((await loc.count()) === 0) return false;
   if (!(await loc.isVisible().catch(() => false))) return false;
@@ -56,10 +57,36 @@ for (let i = 0; i < 3; i += 1) {
   await page.waitForTimeout(1200);
   if ((await page.locator('.session[data-session-id="fixture-perm-auto"][data-active="true"]').count()) > 0) break;
 }
+await click(page.locator('.app-rail-item[data-row="new"]').first());
+await page.waitForTimeout(900);
+await click(page.locator('[data-composer-control="environment"] button').first());
+await page.waitForTimeout(500);
+const _projShot = await shotShot("diag-project-chin");
+const _projRows = await page.evaluate(() => {
+  const cs = (el, props) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return { cls: el.className.slice(0, 60), w: Math.round(r.width), border: s.borderTopWidth + " " + s.borderTopStyle, radius: s.borderRadius, bg: s.backgroundColor }; };
+  return [...document.querySelectorAll(".slash-menu .menu-item")].map((el) => cs(el, []));
+});
+console.log("PROJROWS=" + JSON.stringify(_projRows));
 await click(page.locator(".mp-trigger").first());
 await page.waitForTimeout(600);
 const out = await page.evaluate(() => {
   const cs = (el, props) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), ...Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])) }; };
+  const which = (el) => {
+    const hits = [];
+    for (const sh of document.styleSheets) {
+      let rules; try { rules = sh.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (r.selectorText && el.matches(r.selectorText) && /border|radius/.test(r.style.cssText)) {
+          hits.push(r.selectorText + " => " + r.style.cssText.slice(0, 120));
+        }
+      }
+    }
+    return hits;
+  };
+  const _allRows = [...document.querySelectorAll('.slash-menu .menu-item')].map((el) => cs(el, ["border-top-width","border-radius","background-color","width"]));
+  const _pp = document.querySelector('.slash-menu .menu-item.pp-row');
+  const projHits = _pp ? which(_pp) : [];
   const items = [...document.querySelectorAll(".mp-models .menu-item")].map((el) => cs(el, ["border-top-width", "border-top-style", "border-radius", "background-color"]));
   const segs = [...document.querySelectorAll(".mp-seg-btn")].map((el) => cs(el, ["border-top-width", "border-radius", "overflow"]));
   const manage = document.querySelector(".mp-manage-foot .menu-item");
@@ -67,6 +94,9 @@ const out = await page.evaluate(() => {
   return {
     hrefs: [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute("href")).filter(Boolean),
     styleSheets: [...document.styleSheets].map((s) => s.href),
+    allRows: _allRows,
+    projHits,
+    projItem: _pp ? cs(_pp, ["border-top-width", "border-radius", "background-color"]) : null,
     items: items.slice(0, 3),
     segs: segs.slice(0, 3),
     manage: manage ? cs(manage, ["border-top-width", "border-radius", "background-color"]) : null,

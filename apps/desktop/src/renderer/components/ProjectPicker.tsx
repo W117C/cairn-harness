@@ -50,9 +50,9 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
       type="button"
       role="menuitemradio"
       aria-checked={project.path === props.activePath}
-      className={"menu-item" + (project.path === props.activePath ? " on" : "")}
+      className={"menu-item pp-row" + (project.path === props.activePath ? " on" : "")}
       onClick={() => { props.onSelect(project); props.onClose(); }}
-    ><span>{nameOf(project)}</span></button>
+    ><span>{nameOf(project)}</span>{project.path === props.activePath && <span className="check" aria-hidden="true">✓</span>}</button>
   );
   return (
     <div
@@ -93,7 +93,7 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
             type="button"
             role="menuitemradio"
             aria-checked={props.activePath == null}
-            className={"menu-item" + (props.activePath == null ? " on" : "")}
+            className={"menu-item pp-row" + (props.activePath == null ? " on" : "")}
             onClick={() => { props.onSelect(null); props.onClose(); }}
           ><span>{STR.composer.thisComputer}</span></button>
           {others.map((p) => row(p, p.id))}
@@ -103,7 +103,7 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
               <button
                 type="button"
                 role="menuitem"
-                className="menu-item"
+                className="menu-item pp-row"
                 ref={props.browseAllRef}
                 onClick={(event) => { props.onClose(); props.onOpenBrowser?.(event.currentTarget); }}
               ><span>{STR.composer.browseAllProjects}</span></button>

@@ -304,7 +304,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   home: {
     title: "New task",
-    recentEnvironments: "Recent environments",
+    recentEnvironments: "Recent projects",
     nextSteps: "Next steps",
     chooseEnvironment: "Choose environment",
     localEnvironment: "Local",
@@ -542,11 +542,11 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     queueSendNowRunning: "Interrupt this run and send this message now",
     queueSendNowTitle: "Send this message now",
     queueRemoveAria: "Remove from queue: {text}",
-    environmentLabel: "Environment",
-    environmentAria: "Choose session environment",
+    environmentLabel: "Project",
+    environmentAria: "Choose session project",
     thisComputer: "This computer",
-    /** 环境下拉里最近用过的一组（2026-12-01 规范：显示在最上面）。 */
-    recentEnvironments: "Recent environments",
+    /** 项目下拉里最近用过的一组（2026-12-01 规范：显示在最上面；2026-12-06 改称「最近项目」）。 */
+    recentEnvironments: "Recent projects",
     /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
     browseAllProjects: "All projects…",
     folder: "Folder",
