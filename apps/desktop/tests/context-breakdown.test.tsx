@@ -107,9 +107,17 @@ describe("UsageMeter 面板形状（截图形制）", () => {
     expect(h).toContain(`title="${STR.composer.meterNote}"`);
   });
 
-  it("零数据会话：无分段条无图例（不摆假仪表），容量行给「暂无数据」", () => {
+  it("零数据会话：整个圆环不渲染（2026-12-06 第二批第 3 项）", () => {
     const h = renderToStaticMarkup(
       <UsageMeter usage={{ inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 }} steps={0} ctxWindow={8000} events={[]} open onOpenChange={noop} onCompact={noop} />,
+    );
+    // 改前是「画个空环 + 面板说暂无数据」；现在新任务根本不摆仪表。
+    expect(h).toBe("");
+  });
+
+  it("有轮数但上下文未入账：面板仍无分段条无图例（不摆假仪表），容量行给「暂无数据」", () => {
+    const h = renderToStaticMarkup(
+      <UsageMeter usage={{ inputTokens: 500, outputTokens: 80, usageCount: 1, cacheReadTokens: 0, lastInputTokens: 0 }} steps={1} ctxWindow={8000} events={[]} open onOpenChange={noop} onCompact={noop} />,
     );
     expect(h).not.toContain("ctx-bar");
     expect(h).not.toContain("ctx-legend");

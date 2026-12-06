@@ -51,22 +51,32 @@ describe("用量环（2026-12-02：环心不放数字，百分比由悬停提示
     expect(html).toContain('class="ur-bar"');
   });
 
-  it("窗口已声明但本会话还没跑过：环心无数字 + title 说「暂无数据」（不假报 0）", () => {
+  it("窗口已声明但本会话还没跑过：整个圆环隐藏（2026-12-06 第二批第 3 项）", () => {
     const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000} />);
-    expect(html).not.toContain("ur-num");
-    expect(html).toContain("暂无数据");
-    expect(html).not.toContain("模型窗口未声明");
+    // 改前：无数据也画环，留 8% 短弧 + title「暂无数据」。现在没跑过就不摆仪表。
+    expect(html).not.toContain('class="usage-ring"');
+    expect(html).not.toContain('data-composer-control="usage"');
+    // 一旦有数据就回来，且百分比只在 title/aria。
+    const withData = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000}
+      usage={{ inputTokens: 12_400, outputTokens: 600, usageCount: 2, cacheReadTokens: 0, lastInputTokens: 12_400 }} />);
+    expect(withData).toContain('class="usage-ring"');
+    expect(withData).not.toContain("ur-num");
+    expect(withData).toContain("62");
   });
 
-  it("模型窗口未声明：环心无数字 + title 说「模型窗口未声明」（两种未知分开说清）", () => {
+  it("模型窗口未声明且无数据：同样隐藏；有数据时 title 说「模型窗口未声明」（两种未知分开说清）", () => {
     const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} />);
-    expect(html).not.toContain("ur-num");
-    expect(html).toContain("模型窗口未声明");
-    expect(html).not.toContain("暂无数据");
+    expect(html).not.toContain('class="usage-ring"');
+    const withData = renderToStaticMarkup(<Composer {...base} running={false} stopped={false}
+      usage={{ inputTokens: 900, outputTokens: 100, usageCount: 1, cacheReadTokens: 0, lastInputTokens: 900 }} />);
+    expect(withData).not.toContain("ur-num");
+    expect(withData).toContain("模型窗口未声明");
+    expect(withData).not.toContain("暂无数据");
   });
 
   it("环钉在发送/中断钮左侧：DOM 序 = .spacer → 用量环 → 发送钮（原型 .bar 列序）", () => {
-    const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} />);
+    const withUsage = { inputTokens: 12_400, outputTokens: 600, usageCount: 2, cacheReadTokens: 0, lastInputTokens: 12_400 };
+    const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000} usage={withUsage} />);
     const spacerAt = html.indexOf('class="spacer"');
     const ringAt = html.indexOf('class="usage-ring"');
     const sendAt = html.indexOf('aria-label="发送"');
@@ -74,7 +84,7 @@ describe("用量环（2026-12-02：环心不放数字，百分比由悬停提示
     expect(ringAt).toBeGreaterThan(spacerAt);
     expect(sendAt).toBeGreaterThan(ringAt);
     // 运行中也一样贴住打断钮（环不随运行状态挪位）
-    const running = renderToStaticMarkup(<Composer {...base} running stopped={false} />);
+    const running = renderToStaticMarkup(<Composer {...base} running stopped={false} ctxWindow={20_000} usage={withUsage} />);
     expect(running.indexOf('class="usage-ring"')).toBeGreaterThan(running.indexOf('class="spacer"'));
     expect(running.indexOf(`aria-label="${STR.composer.stopAria}"`)).toBeGreaterThan(running.indexOf('class="usage-ring"'));
   });

@@ -42,6 +42,17 @@ export function contextBudget(ctxWindow: number | undefined, lastInputTokens: nu
   return { window: ctxWindow, used, remaining, pct, low: remaining <= ctxWindow * 0.1 };
 }
 
+/** 有没有可显示的用量数据（纯函数，单源）。Composer 据此决定要不要摆这个槽——
+ *  组件自己 return null 不够：槽位 span 仍会渲染，白占一个间隙。 */
+export function hasUsageData(
+  usage: { inputTokens: number; outputTokens: number; usageCount: number; lastInputTokens: number },
+  steps: number,
+  ctxWindow?: number,
+): boolean {
+  return usage.inputTokens + usage.outputTokens > 0 || usage.usageCount > 0 || steps > 0
+    || contextBudget(ctxWindow, usage.lastInputTokens) !== null;
+}
+
 export function UsageMeter(props: {
   usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number };
   steps: number;
@@ -51,7 +62,7 @@ export function UsageMeter(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCompact: () => void;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const strings = useStrings();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const close = (): void => { props.onOpenChange(false); };
@@ -88,6 +99,13 @@ export function UsageMeter(props: {
     system: strings.composer.ctxBucketSystem,
     other: strings.composer.ctxBucketOther,
   };
+
+  // 2026-12-06（第二批第 3 项）：**新任务 / 没有任何数据时整个隐藏**。
+  // 改前无论有无数据都画一个环，无数据时留 8% 短弧（当时为了「不出现空圆圈」）。
+  // 隐藏同样满足那条决定，而且更诚实：没跑过任务就不应该摆一个仪表。
+  // 有数据后环照常显示，百分比与文字说明走 title（ringTitlePct，含 token/轮数/步数/缓存）。
+  const hasData = hasUsageData(usage, props.steps, props.ctxWindow);
+  if (!hasData) return null;
 
   return (
     <div className="usage-slot" ref={wrapRef}>

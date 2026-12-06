@@ -24,7 +24,7 @@ import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
 import { ArrowUp, ListEnd, Square } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
-import { UsageMeter } from "./UsageMeter";
+import { UsageMeter, hasUsageData } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
 import { parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
@@ -1051,7 +1051,9 @@ export function Composer(props: {
               {...(props.onOpenSettings !== undefined ? { onOpenSettings: props.onOpenSettings } : {})}
             />
           }
-          usage={
+          /* 新任务 / 无数据 ⇒ 整个槽不摆（2026-12-06 第二批第 3 项）。
+             判据走 hasUsageData 单源；组件自己 return null 会留个空槽白占间隙。 */
+          usage={hasUsageData(props.usage, props.steps, props.ctxWindow) ? (
             <UsageMeter
               usage={props.usage}
               steps={props.steps}
@@ -1061,7 +1063,7 @@ export function Composer(props: {
               onOpenChange={setMeterOpen}
               onCompact={props.onCompact}
             />
-          }
+          ) : null}
           send={
             <>
               {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
