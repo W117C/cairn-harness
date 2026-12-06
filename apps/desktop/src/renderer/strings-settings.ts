@@ -51,7 +51,6 @@ export const settingsStrings = {
     title: "按键一览",
   },
   permissions: {
-    currentTier: "当前权限档",
     modesTitle: "默认权限档",
     modesHint: "新任务的起点",
     /** 完全允许不再是可选卡，而是说明位：它存在，但只能在单个任务里临时开。 */

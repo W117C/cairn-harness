@@ -2,7 +2,7 @@
 // 顶部常驻「当前权限档」：最松档（完全允许）用危险色，其余用中性色。
 // 档位名与说明只在 MODE_LABEL 里写一份（芯片菜单 / 确认框 / 设置面同源）。
 import { useState } from "react";
-import { ChevronRight, ShieldAlert } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { AppSettings, PermissionMode } from "../../../../../../src/main/ipc-protocol";
 import { DEFAULT_PERMISSION_MODES, clampDefaultPermissionMode, selectablePermissionMode } from "../../../../../../src/permissions/modes";
 import { STR } from "../../strings";
@@ -25,21 +25,10 @@ export const MODE_OPTIONS: readonly { id: PermissionMode; label: string; desc: s
     return { id, label: info.label, desc: info.desc, ...(warn === undefined ? {} : { warn }) };
   });
 
-/** 当前档位条：业主第 5 条要求「完全允许」时在权限页顶部显示当前档位。
- *  其余档位也显示，但只用中性色——这一条的目的是让「我现在被放宽到什么程度」始终可见，
- *  只在最松档才值得占用一行危险色。 */
-function CurrentTier(props: { mode: PermissionMode }): React.JSX.Element {
-  const current = selectablePermissionMode(clampDefaultPermissionMode(props.mode));
-  const info = MODE_LABEL[current];
-  const danger = current === "full-access";
-  return (
-    <div className="perm-current" data-tone={danger ? "danger" : "neutral"}>
-      <ShieldAlert size={15} aria-hidden="true" />
-      <span className="perm-current-k">{STR.permissions.currentTier}</span>
-      <strong className="perm-current-v">{info.label}</strong>
-    </div>
-  );
-}
+/* 2026-12-06（1.5-6）：顶部「当前权限档」条已删。
+   本页现在只管**默认档**，标题与选中卡已经把同一件事说完了；
+   再摆一条「当前权限档」是同一事实两遍，而且会让读者以为这里能改「本任务的档」。
+   本任务的生效档归底栏芯片与顶栏偏离标识（§10.3 / §10.5）。 */
 
 export function PermissionsSection(props: {
   settings: AppSettings;
@@ -60,7 +49,6 @@ export function PermissionsSection(props: {
   const selectedIndex = MODE_OPTIONS.findIndex((m) => m.id === current);
   return (
     <>
-      <CurrentTier mode={props.settings.mode} />
       <Section title={STR.permissions.modesTitle} hint={STR.permissions.modesHint}>
         <Card>
           <div className="ss-opt-list" role="radiogroup" aria-label={STR.permissions.modesTitle}>

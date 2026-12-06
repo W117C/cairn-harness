@@ -1,27 +1,6 @@
-/* 权限页顶部「当前权限档」条。中性档是一行灰字；完全允许档才升级成危险色块。 */
-.perm-current {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 9px 12px;
-  margin-bottom: 20px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-field);
-  color: hsl(var(--cairn-text-muted));
-  font-size: var(--fs-body-sm);
-  background: hsl(var(--cairn-surface-card));
-}
-.perm-current[data-tone="danger"] {
-  border-color: hsl(var(--color-danger) / 36%);
-  background: hsl(var(--color-danger) / 7%);
-  color: hsl(var(--text-000));
-}
-.perm-current svg { flex: none; }
-.perm-current-k { color: inherit; }
-.perm-current-v { font-weight: var(--fw-semibold); color: hsl(var(--text-000)); }
-.perm-current[data-tone="danger"] .perm-current-v { color: hsl(var(--color-danger-ink)); }
-.perm-current-note { flex-basis: 100%; padding-left: 23px; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
+/* 2026-12-06（1.5-6）：顶部「当前权限档」条已删（与「默认权限档」标题重复），
+   它的 7 条修饰规则随之撤掉——留着就是零消费方的死样式。
+   本任务的生效档归底栏芯片与顶栏偏离标识。 */
 
 /* 完全允许说明位（2026-12-06）：不是第四张禁用卡，而是一行说明。
    摆禁用卡会让人反复去点一个永远点不亮的选项；说明位只回答「它在哪开」。
