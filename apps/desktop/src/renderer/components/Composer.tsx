@@ -68,6 +68,8 @@ export function Composer(props: {
   queued?: React.ReactNode;
   providerInfo: ProviderInfo | null;
   pickerValue: string | null;
+  /** 目录首次装载已结束？（验收小修 4）false 时芯片显中性占位，不显「未选模型」。 */
+  providerInfoLoaded?: boolean;
   usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number };
   /** 事件流（用量浮层的上下文分解读它；WorkbenchView 直传，Composer 只转发）。 */
   events: readonly AgentEvent[];
@@ -1019,6 +1021,7 @@ export function Composer(props: {
               key={draftKey}
               infos={modelInfos}
               value={props.pickerValue}
+              loading={props.providerInfoLoaded === false}
               disabled={disabled}
               running={props.running}
               onChange={props.onModelChange}

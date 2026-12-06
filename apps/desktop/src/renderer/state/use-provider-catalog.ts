@@ -37,12 +37,16 @@ function brokenIdentity(broken: ProviderCustomListBroken): string {
 export function useProviderCatalog(setLastNotice: (message: string) => void, activeWorkspace: string | null = null): {
   providerInfo: ProviderInfo | null;
   providerKeys: ProviderKeyStatus | null;
+  /** 首次 getProviderInfo 是否已有结论（2026-12-06 验收小修 4）：
+   *  false = 还没装载完，首页不许先显「未选模型」；true 后按规则显示。 */
+  providerInfoLoaded: boolean;
   refreshProviderInfo: () => Promise<void>;
   refreshProviderKeys: () => Promise<void>;
   configuredProviders: Set<string> | undefined;
   customProviderBroken: CustomProviderBrokenView;
 } {
   const [providerInfo, setProviderInfo] = useState<ProviderInfo | null>(null);
+  const [providerInfoLoaded, setProviderInfoLoaded] = useState(false);
   // key 状态（stored ∪ env 在场）：ModelPicker 据此过滤内置模型（没配 key 的不显示，而非置灰）。
   const [providerKeys, setProviderKeys] = useState<ProviderKeyStatus | null>(null);
   const [customBroken, setCustomBroken] = useState<CustomProviderBrokenReadout | null>(null);
@@ -90,8 +94,12 @@ export function useProviderCatalog(setLastNotice: (message: string) => void, act
   const refreshProviderInfo = useCallback(() => {
     refreshCustomProviderBroken();
     // 「静默丢弃要出声」：provider-info 解析失败仍诚实降级 null + 一条可见通知。
-    return window.agent.getProviderInfo().then(setProviderInfo).catch((err: unknown) => {
+    return window.agent.getProviderInfo().then((info) => {
+      setProviderInfo(info);
+      setProviderInfoLoaded(true);
+    }).catch((err: unknown) => {
       setProviderInfo(null);
+      setProviderInfoLoaded(true); // 失败也是一个结论：装载已结束，之后按规则显示（未选 + 通知）
       setLastNotice(`主会话模型目录不可用：${err instanceof Error ? err.message : String(err)}`);
     });
   }, [setLastNotice, refreshCustomProviderBroken]);
@@ -123,5 +131,5 @@ export function useProviderCatalog(setLastNotice: (message: string) => void, act
     return { broken: customBroken.broken, dismiss: dismissCustomProviderBroken };
   }, [activeWorkspace, customBroken, dismissedBroken, dismissCustomProviderBroken]);
 
-  return { providerInfo, providerKeys, refreshProviderInfo, refreshProviderKeys, configuredProviders, customProviderBroken };
+  return { providerInfo, providerInfoLoaded, providerKeys, refreshProviderInfo, refreshProviderKeys, configuredProviders, customProviderBroken };
 }

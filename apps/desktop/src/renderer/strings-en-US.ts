@@ -585,6 +585,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     triggerAria: "Choose model",
     unmappedHint: "This model is not in the current registry; showing the saved raw name. Pick again under Manage models.",
     demo: "No model",
+    loading: "Loading…",
     demoDesc: "No model selected: replies are prerecorded samples, not real responses. Click to pick a model.",
     fallbackDesc: "Model: {value} (not in the current catalog; the configured default is used)",
     descName: "Model: {name}",

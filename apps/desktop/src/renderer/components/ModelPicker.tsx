@@ -202,6 +202,9 @@ export function ModelPicker(props: {
   /** 已配置 key 的 provider id 集合（stored ∪ env 在场）。给了之后：列表里**只保留**该集合内
    *  provider 的真模型；未给 = 不过滤（测试/只读场景）。 */
   configuredProviders?: ReadonlySet<string>;
+  /** 目录首次装载中（验收小修 4）：true 时芯片显中性占位「读取中…」，
+   *  不先显「未选模型」——那是装载完成后的结论，不是装载中的状态。 */
+  loading?: boolean;
   /** 快捷键开菜单信号（蓝本 §3.6 ⌘⇧I/⌘⇧E）：seq 递增即开一次；不给 = 不响应。 */
   openSeq?: number;
   /** 打开落点（2026-10-18）：model = 聚焦搜索框（⌘⇧I / 点击）；effort = 滚到并聚焦思考档（⌘⇧E）。
@@ -333,7 +336,7 @@ export function ModelPicker(props: {
         aria-controls={open ? menuId : undefined}
         /* 映射不上注册表 ⇒ 显示原名，并在悬停里说清为什么（2026-12-06 第二批第 4 项）。 */
         data-model-unmapped={props.value !== null && selected === null ? "true" : "false"}
-        title={props.value !== null && selected === null
+        title={props.loading === true ? strings.modelPicker.loading : props.value !== null && selected === null
           ? `${shortModelName(props.value, options)} · ${strings.modelPicker.unmappedHint}`
           : describeSelection(props.value, options, strings.modelPicker)}
         disabled={props.disabled}
@@ -351,7 +354,7 @@ export function ModelPicker(props: {
           data-pop={everPicked.current ? "true" : "false"}
           {...(props.value === null ? { "data-unset": "true" } : {})}
         >
-          <span className="mp-model-name">{shortModelName(props.value, options)}</span>
+          <span className="mp-model-name">{props.loading === true ? strings.modelPicker.loading : shortModelName(props.value, options)}</span>
           {/* 「· 思考 X」段只在模型真声明支持时出现——没能力的模型不带这个按键面（业主 22.01 裁）。 */}
           {props.onThinkingChange !== undefined && props.thinkingSupported === true
             ? <span className="mp-effort" data-cds="ModelSelectorEffort">{strings.modelPicker.thinkingChip.replace("{level}", levelLabel)}</span>
