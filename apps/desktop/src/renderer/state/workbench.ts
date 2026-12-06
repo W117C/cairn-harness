@@ -2,6 +2,7 @@ import { useAppCommands } from "./app-commands";
 import { useConversationNavigation } from "./conversation-navigation";
 import { useEmptySurfaceEffects } from "./empty-surface";
 import { useProjectActions } from "./projects";
+import { useProjectLists } from "./use-project-lists";
 import { useRunQueue } from "./run-queue";
 import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace";
 import { useSessionPrefsHydration } from "./session-prefs";
@@ -46,7 +47,6 @@ import { type ThemePref } from "../theme";
 import { toast } from "../toast";
 import { transcriptFileName,transcriptMarkdown } from "../transcript";
 import { useMessageAnnotations } from "../useMessageAnnotations";
-import { usePopoverDismiss } from "../usePopoverDismiss";
 import { useStickyScroll } from "../useStickyScroll";
 import { useChrome } from "./chrome";
 import { useWorkbenchDestination } from "./app-destination";
@@ -127,13 +127,6 @@ export function useWorkbenchModel() {
   const outcomes = useRef(new Map<string, "ok" | "failed">());
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [dragOverApp, setDragOverApp] = useState(false);
-  // 空屏（对话未开：无会话且零事件）——项目选择弹层与居中枢位布局都以此为准。
-  const [chipOpen, setChipOpen] = useState(false);
-  const [chipQuery, setChipQuery] = useState("");
-  const [chipRecent, setChipRecent] = useState<ProjectRecord[] | null>(null);
-  const chipRef = useRef<HTMLDivElement | null>(null);
-  const closeChip = useCallback(() => { setChipOpen(false); }, []);
-  usePopoverDismiss(chipOpen, closeChip, chipRef);
   // 输入区下沉（FLIP）：空屏期间记录输入区位置；转对话态时从旧位补 200ms 动画（reduced-motion 直落）。
   const composerZoneRef = useRef<HTMLDivElement | null>(null);
   const prevEmptyRect = useRef<DOMRect | null>(null);
@@ -204,6 +197,11 @@ export function useWorkbenchModel() {
   const [logTarget, setLogTarget] = useState<string | null>(null);
   const [pendingSend, setPendingSend] = useState(false);
   const showEmpty = activeId === null && events.length === 0 && !pendingSend;
+  // 项目清单簇（2026-12-06 最后一轮收尾：从本文件纯搬移，逻辑未改）。
+  const {
+    chipOpen, chipQuery, setChipQuery, chipRecent, chipRef, closeChip, openChipPopover,
+    recentEnvironmentProjects, touchWorkspace,
+  } = useProjectLists({ projects, projectsRef, showEmpty, activeWorkspace });
   // M3-5 已停态真值驱动。
   const [stoppedIds, setStoppedIds] = useState<ReadonlySet<string>>(new Set());
   // 设置页（initialSection：直达分区）。
@@ -411,52 +409,6 @@ export function useWorkbenchModel() {
   }, []);
 
 
-  /** 「最近打开」（P1-4）：归属为已注册项目才上报；纯副作用，失败吞掉只留 console.warn，
-   *  绝不因它挡住打开/新建的主路径。 */
-  const touchWorkspace = useCallback((path: string | null): void => {
-    if (path === null) return;
-    const project = projectsRef.current.find((p) => p.path === path);
-    if (project === undefined) return;
-    void window.agent.touchProject(project.id).catch((err: unknown) => {
-      console.warn("最近打开上报失败（不影响主路径）", err);
-    });
-  }, []);
-  // P2-1 空屏项目 chip：开弹层时拉「最近打开」清单（含已移除）；失败 = 空表不摆假数据。
-  const chipRecentSeq = useRef(0);
-  const refreshChipRecent = useCallback((): void => {
-    setChipRecent(null);
-    const seq = ++chipRecentSeq.current;
-    void window.agent.listProjects({ includeRemoved: true, recentFirst: true }).then(
-      (all) => { if (seq === chipRecentSeq.current) setChipRecent(all.slice(0, 8)); },
-      () => { if (seq === chipRecentSeq.current) setChipRecent([]); },
-    );
-  }, []);
-  useEffect(() => { if (showEmpty) refreshChipRecent(); }, [showEmpty, activeWorkspace, projects, refreshChipRecent]);
-  // 「最近环境」清单（2026-12-01 规范：环境下拉最上面一组）。
-  // 与 chipRecent 分开：chipRecent 是**首页弹层**用的（只在 showEmpty 时拉，带已移除项）；
-  // 这一份给 composer 的环境下拉用 —— 会话页也要能选环境，不能只在首页有「最近」。
-  // 只留**仍已登记**的项目（已移除的不给选），上限 8。
-  const [recentEnvironmentProjects, setRecentEnvironmentProjects] = useState<readonly ProjectRecord[]>([]);
-  const recentEnvSeq = useRef(0);
-  const refreshRecentEnvironments = useCallback((): void => {
-    const seq = ++recentEnvSeq.current;
-    void window.agent.listProjects({ recentFirst: true }).then(
-      (all) => {
-        if (seq !== recentEnvSeq.current) return;
-        const known = new Set(projects.map((project) => project.path));
-        setRecentEnvironmentProjects(all.filter((project) => known.has(project.path)).slice(0, 8));
-      },
-      () => { if (seq === recentEnvSeq.current) setRecentEnvironmentProjects([]); },
-    );
-  }, [projects]);
-  useEffect(() => { refreshRecentEnvironments(); }, [refreshRecentEnvironments]);
-  const openChipPopover = useCallback((): void => {
-    if (chipOpen) { setChipOpen(false); return; }
-    setChipOpen(true);
-    setChipQuery("");
-    setChipRecent(null);
-    refreshChipRecent();
-  }, [chipOpen, refreshChipRecent]);
   // P2-2「引用最近文件」：本会话已引用文件历史（内存级——重启即忘；目录不算；最近在前、去重、上限 8）。
   const recentRefsBySession = useRef(new Map<string, string[]>());
   const noteRecentRef = useCallback((path: string): void => {
