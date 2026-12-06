@@ -2018,6 +2018,20 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   text-decoration: underline; text-underline-offset: 2px;
 }
 .perm-scope-link:hover { color: hsl(var(--text-000)); }
+/* 整组锁住时的顶部一句说明（2026-12-06 · 1.5-3）。
+   此前四行各写一遍同一句「对话模式固定只读」，同一事实四遍，
+   还把四个档位各自干什么盖掉了。现在一句上提，四行恢复自己的说明并置灰。 */
+.perm-notice {
+  margin: 2px var(--space-sm) 6px; padding: 6px 8px;
+  border-radius: var(--radius-xs); background: hsl(var(--text-000) / 4%);
+  font-size: var(--fs-caption-xs); line-height: 1.5; color: hsl(var(--text-300));
+}
+/* 置灰：只压文字与图标，不动行的几何——四行仍须可读（要知道那档干什么）。 */
+.perm-item.is-locked { cursor: default; }
+.perm-item.is-locked .perm-label,
+.perm-item.is-locked .perm-desc { color: hsl(var(--text-400)); }
+.perm-item.is-locked .mode-dot,
+.perm-item.is-locked .perm-ico { opacity: .45; }
 /* 斜杠菜单（2026-10-24 版式修）：技能描述动辄 300+ 字，整段铺开会把菜单撑到 1000px 高、
    顶出窗口上沿（实测 1440×900 下 top=-251，前两项鼠标够不着）。这里按命令面板的读法收成
    一行一条：左列调用名定宽对齐、右列描述单行截断（全量进 title），菜单自身在 480px 内滚。

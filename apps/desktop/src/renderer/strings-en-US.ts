@@ -880,7 +880,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     homeLabel: "Default permission (where new tasks start)",
     chatChip: "Read-only · Chat",
     chatChipTip: "Chat mode is always read-only; switch to Workspace to change it",
-    chatLocked: "Chat mode is always read-only",
+    chatNotice: "Chat mode is always read-only. Switch to Workspace to change permissions.",
     homeFullLocked: "Can only be enabled inside a task",
     scopeTask: "This task only · new tasks use the default ({mode})",
     scopeHome: "Only affects tasks created from now on",

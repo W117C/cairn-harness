@@ -117,8 +117,14 @@ describe("合并后的权限弹层", () => {
     for (const m of ["read-only", "default", "auto", "full-access"]) {
       expect(html).toContain(`data-mode="${m}"`);
     }
-    // 只数**行上的那句**（span 内容）；芯片 tooltip 里也含这几个字，不能混进去。
-    expect((html.match(/>对话模式固定只读</g) ?? []).length).toBe(4);
+    // 2026-12-06（1.5-3）：那一句上提到顶部 notice，只出现一次；
+    // 四行恢复各自原本的说明（不再被同一句盖掉），并置灰。
+    expect((html.match(/data-perm-notice="true"/g) ?? []).length).toBe(1);
+    expect(html).toContain("对话模式固定只读，切到「工作区」可调整权限");
+    expect((html.match(/perm-item is-locked/g) ?? []).length).toBe(4);
+    expect(html).toContain("只看不动：不改文件、不跑命令");
+    expect(html).toContain("改文件、跑命令前逐次问你");
+    expect(html).toContain("按风险自动放行：低风险直接做，高风险再出卡");
     expect((html.match(/aria-disabled="true"/g) ?? []).length).toBe(4);
   });
 

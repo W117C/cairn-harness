@@ -62,7 +62,7 @@ export function ComposerPermissionMenu(props: {
   }, [props.open]);
   // 不可选档位 → 一句为什么。对话模式锁四档；首页只锁完全允许（它只能是任务级覆盖）。
   const locked = chat
-    ? { "read-only": strings.permissionMenu.chatLocked, default: strings.permissionMenu.chatLocked, auto: strings.permissionMenu.chatLocked, "full-access": strings.permissionMenu.chatLocked }
+    ? { "read-only": true as const, default: true as const, auto: true as const, "full-access": true as const }
     : props.isHome ? { "full-access": strings.permissionMenu.homeFullLocked } : undefined;
   return (
     <div style={{ position: "relative", display: "inline-flex" }} ref={props.wrapRef} onKeyDown={props.onKeyDown} data-composer-control="permissions">
@@ -95,6 +95,7 @@ export function ComposerPermissionMenu(props: {
             onClose={props.onClose}
             onConfirmingChange={setConfirming}
             header={<SurfaceModeControl mode={props.surfaceMode} onModeChange={props.onSurfaceModeChange} />}
+            {...(chat ? { notice: strings.permissionMenu.chatNotice } : {})}
             {...(locked !== undefined ? { disabled: locked } : {})}
             {...(props.isHome ? { label: strings.permissionMenu.homeLabel } : {})}
             footer={

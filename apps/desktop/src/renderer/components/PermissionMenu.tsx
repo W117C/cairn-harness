@@ -55,8 +55,12 @@ export function PermissionMenu(props: {
   onConfirmingChange?: (mode: PermissionMode | null) => void;
   /** 弹层顶部插槽（任务模式分段）——它与权限是同一个问题的两半，放同一个视野里。 */
   header?: ReactNode;
-  /** 不可选档位 → 一句为什么。对话模式下四档都在表里；首页只锁完全允许。 */
-  disabled?: Partial<Record<PermissionMode, string>>;
+  /** 不可选档位。值 = 一句为什么（替掉该行说明）；值 = true 则**保留该行原本的说明**只置灰。
+   *  2026-12-06：对话模式四行原本都写同一句「对话模式固定只读」——同一事实说四遍，
+   *  而且把四个档位各自干什么盖掉了。现在那一句上提到 notice，四行恢复自己的说明。 */
+  disabled?: Partial<Record<PermissionMode, string | true>>;
+  /** 弹层顶部一句说明（整组锁住时用）。与 header 分开：header 是控件，这是句子。 */
+  notice?: string;
   /** 底部作用域说明（仅影响本任务 / 修改默认档）。 */
   footer?: ReactNode;
   /** 标题覆写（首页编辑的是默认档，不是本任务）。缺席 = 本任务权限。 */
@@ -99,17 +103,20 @@ export function PermissionMenu(props: {
   return (
     <div ref={listRef}>
       {props.header}
+      {props.notice !== undefined && <div className="perm-notice" data-perm-notice="true">{props.notice}</div>}
       <div className="pop-label">{props.label ?? strings.permissionMenu.label}</div>
       {MODE_ORDER.map((m) => {
         const info = labels[m];
         const Ico = MODE_ICON[m];
-        // 不可选档位：用「为什么不能选」替掉通用说明——选不了的时候，那一句才是有用的信息。
+        // 锁住两种方式：给句子 ⇒ 替掉该行说明（如首页的完全允许）；
+        // 给 true ⇒ 保留该行原本的说明，只置灰（整组锁住，理由已写在顶部 notice）。
         const locked = props.disabled?.[m];
+        const lockText = typeof locked === "string" ? locked : undefined;
         return (
           <button
             key={m}
             type="button"
-            className="menu-item perm-item"
+            className={locked === undefined ? "menu-item perm-item" : "menu-item perm-item is-locked"}
             role="menuitem"
             data-mode={m}
             disabled={locked !== undefined}
@@ -135,7 +142,7 @@ export function PermissionMenu(props: {
                 {info.label}
                 {info.warn === true && <span className="tag-warn">{strings.permissionMenu.warnTag}</span>}
               </span>
-              <span className="perm-desc">{locked ?? info.desc}</span>
+              <span className="perm-desc">{lockText ?? info.desc}</span>
             </span>
             {m === selectablePermissionMode(props.mode) && <span className="check">✓</span>}
           </button>

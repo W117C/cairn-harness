@@ -637,7 +637,7 @@ export const STR = {
     /** 对话表面：芯片不再整个消失，而是把「为什么只读」写脸上。 */
     chatChip: "只读 · 对话",
     chatChipTip: "对话模式固定只读，切到工作区可调",
-    chatLocked: "对话模式固定只读",
+    chatNotice: "对话模式固定只读，切到「工作区」可调整权限",
     homeFullLocked: "只能在任务里开启",
     scopeTask: "仅影响本任务 · 新任务用默认档（{mode}）",
     scopeHome: "只影响以后新建的任务",
