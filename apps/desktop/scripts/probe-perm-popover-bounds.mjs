@@ -6,7 +6,7 @@
 //
 // 用法：node scripts/probe-perm-popover-bounds.mjs [宽度...]（缺省 1280 720 560 375）
 import { _electron as electron } from "playwright";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -14,7 +14,11 @@ import { buildSeedFixture } from "./seed-fixture.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = resolve(HERE, "..");
-const WIDTHS = process.argv.slice(2).map(Number).filter((n) => n > 0);
+const argv = process.argv.slice(2);
+const WIDTHS = argv.map(Number).filter((n) => n > 0);
+/** --shots <dir>：量数的同时留图（面板开 + 弹层开），补 1.5-1 的 after 视觉证据。 */
+const shotsAt = argv.indexOf("--shots");
+const SHOTS = shotsAt >= 0 ? argv[shotsAt + 1] : null;
 const widths = WIDTHS.length > 0 ? WIDTHS : [1280, 720, 560, 375];
 const DEV = process.env.DEV_URL ?? "http://localhost:5173";
 
@@ -123,6 +127,12 @@ for (const w of widths) {
     if (!(await clickIfVisible(chip))) { rows.push({ w, panel, error: "芯片不可点" }); continue; }
     await page.waitForTimeout(500);
     rows.push({ w, panel, ...(await measure()) });
+    if (SHOTS !== null && panel) {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.mouse.move(-10, -10);
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: join(SHOTS, `perm-popover-panel-${w}.png`) });
+    }
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
   }
