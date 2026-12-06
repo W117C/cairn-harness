@@ -127,19 +127,20 @@ describe("强调色收敛（2026-12-01 规范：只用一个强调色，而且�
     expect(theme).toContain("--accent-brand-ink: from var(--gray-50) h s l;");
   });
 
-  it("真强调色只走 --cairn-accent，且只有三处消费", () => {
-    // 三处：logo / 发送按钮底色 / 开启自动模式图标。
+  it("真强调色只走 --cairn-accent，且只有两处消费", () => {
+    // 两处：logo / 发送按钮底色。
+    // 2026-12-06：第三处「开启自动模式图标」随按钮删除而撤掉（并入常驻权限芯片）。
     // 判据是**消费点**不是字面量：多一处就说明强调色又扩散了。
     const accentConsumers = [
       ...styles.matchAll(/hsl\(var\(--cairn-accent\)\)/g),
       ...home.matchAll(/hsl\(var\(--cairn-accent\)\)/g),
     ];
-    expect(accentConsumers.length, "styles.css + home-stage.css 里的 --cairn-accent 消费点").toBe(3);
+    expect(accentConsumers.length, "styles.css + home-stage.css 里的 --cairn-accent 消费点").toBe(2);
     // 逐个点名（顺序无关，但要都能找到）。
     expect(home).toContain("color: hsl(var(--cairn-accent));");                       // logo
-    // 自动模式图标：2026-12-01 改成常驻强调色（规范把它列为三处之一，激活与否都该认得出）。
-    // 2026-12-01 业主：自动模式挪进输入框底部行（ComposerChin 的 auto 槽位），选择器跟着换。
-    expect(home).toContain(".composer-chin [data-quick=\"auto\"] > svg");        // 自动模式图标
+    // 2026-12-06：第三处「自动模式图标」随按钮删除而撤掉（并入常驻权限芯片）。
+    // 这里反向钉住：那条修饰规则不许残留成零消费方的死样式。
+    expect(home).not.toContain('[data-quick="auto"]');
     expect(styles).toContain("background: hsl(var(--cairn-accent)); color: hsl(var(--fg-on-accent));"); // 发送按钮
   });
 

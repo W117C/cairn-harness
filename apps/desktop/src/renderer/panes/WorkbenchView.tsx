@@ -223,6 +223,8 @@ export interface WorkbenchViewDeps {
   skills: readonly SlashSkill[];
   composerLock: ComposerLockReason | null;
   mode: PermissionMode;
+  /** 生效档（任务覆盖 ?? 默认档，对话表面强制只读）。芯片读它。 */
+  effectiveMode: PermissionMode;
   surfaceMode: SessionSurfaceMode;
   pendingSurfaceMode: SessionSurfaceMode;
   selectSurfaceMode: (next: SessionSurfaceMode) => void;
@@ -348,7 +350,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const browserLinkSeqRef = useRef(0);
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
-  const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
+  const { activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -745,7 +747,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               skills={skills}
               disabled={composerLock !== null}
               {...(composerLock !== null ? { disabledReason: composerLock } : {})}
-              mode={mode}
+              mode={effectiveMode}
+              defaultMode={mode}
               surfaceMode={surfaceMode}
               onSurfaceModeChange={deps.selectSurfaceMode}
               running={runningActive}
@@ -830,10 +833,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               onSuggestNext={onSuggestNext}
               injectedAttachment={injectedAttachment}
               injectedElement={injectedElement}
-              /* 自动模式挪进输入框底部行（2026-12-01 业主裁）—— 它必须在场：
-                 输入框里的权限档 chip 在运行中是 disabled，不保留就没有切换入口。 */
-              autoMode={mode === "auto"}
-              onToggleAuto={() => { permissionGuard.cycle(mode === "auto" ? "default" : "auto"); }}
             />
             {/* 2026-12-01 业主：快捷按钮不再单独占一行 —— 「开启自动模式」挪进输入框底部那一行
                 （ComposerChin 的 auto 槽位），「/ 调用技能」「@ 引用文件」由输入框内的控件承担。

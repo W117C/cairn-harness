@@ -91,17 +91,9 @@ body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .home-stage-greeti
   border-color: hsl(from hsl(var(--text-000)) h s l / 26%);
   background: transparent;
 }
-.composer-chin [data-composer-control="auto"] button[aria-pressed="true"] {
-  color: hsl(var(--cairn-text-primary));
-}
-
-.composer-chin [data-quick="auto"] > svg {
-  color: hsl(var(--cairn-accent));
-}
-/* 激活时文字抬到主文字色，表态由文字承担（图标已经是强调色了）。 */
-.composer-chin [data-quick="auto"][aria-pressed="true"] {
-  color: hsl(var(--cairn-text-primary));
-}
+/* 2026-12-06：「开启自动模式」按钮已删（并入常驻权限芯片），
+   它的三条修饰规则随之撤掉——留着就是零消费方的死样式。
+   权限芯片的外观跟底行其它 .ctl 控件一致，不另给一套。 */
 
 @media (max-width: 620px) {
   .home-stage { top: 64px; }

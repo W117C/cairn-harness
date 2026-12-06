@@ -22,7 +22,7 @@ import type { PermissionMode, ProjectRecord, ProviderInfo, RunAttachmentReferenc
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, FolderOpen, ListEnd, Square, Zap } from "lucide-react";
+import { ArrowUp, FolderOpen, ListEnd, Square } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
@@ -36,7 +36,7 @@ import { ComposerDock } from "./composer/ComposerDock";
 import { ComposerEditor } from "./composer/ComposerEditor";
 import { ComposerChin } from "./composer/ComposerChin";
 import { ComposerMentionMenu, type ComposerMentionHit, type ComposerMentionState } from "./composer/ComposerMentionMenu";
-import { ComposerFolderControl, ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
+import { ComposerWorktreeControl } from "./composer/ComposerWorkspaceControls";
 import { ComposerAttachControl } from "./composer/ComposerAttachControl";
 import { environmentLabel, slashCommandOf, thinkingSupportedFor, middleEllipsis } from "./composer/composer-labels";
 import { composerDropHandlers } from "./composer/composer-drop";
@@ -58,10 +58,8 @@ export function Composer(props: {
   /** 禁用原因（2026-10-18）：占位文案必须与真实锁因一致——门未决不能写成「正在创建会话」。
    *  缺省（旧调用面）沿用 disabled+running 的旧推断。 */
   disabledReason?: ComposerLockReason;
+  /** 生效档（对话表面已强制只读）。芯片与菜单都读它。 */
   mode: PermissionMode;
-  /** 「开启自动模式」的开关状态（2026-12-01 业主：挪进输入框底部那一行）。 */
-  autoMode?: boolean;
-  onToggleAuto?: () => void;
   surfaceMode: SessionSurfaceMode;
   onSurfaceModeChange: (mode: SessionSurfaceMode) => void;
   running: boolean;
@@ -133,6 +131,9 @@ export function Composer(props: {
   onSend: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean) => void | Promise<SendDisposition>;
   onCancel: () => void;
   onModeChange: (mode: PermissionMode) => void;
+  /** 设置里的默认档：权限弹层底部要报「新任务用哪档」。 */
+  /** 设置里的默认档：权限弹层底部要报「新任务用哪档」。缺席 = 用当前档兜底（只影响那句说明）。 */
+  defaultMode?: PermissionMode;
   onModelChange: (registryId: string | null) => void;
   /** 当前思考档位（缺省 off）；透传给 ModelPicker（原型单芯片形态）。 */
   thinking?: string;
@@ -609,7 +610,7 @@ export function Composer(props: {
     if (sig === undefined || sig === null || sig.seq === lastMenuSignal.current) return;
     lastMenuSignal.current = sig.seq;
     if (disabled) return;
-    if (sig.kind === "perm") { if (props.surfaceMode === "code") setMenu("perm"); setPickerOpenSeq(0); }
+    if (sig.kind === "perm") { setMenu("perm"); setPickerOpenSeq(0); }
     else {
       setPickerFocus(sig.kind === "effort" ? "effort" : "model");
       setMenu("none");
@@ -972,22 +973,7 @@ export function Composer(props: {
           )}
         />
         <ComposerChin
-          surfaceMode={props.surfaceMode}
-          onSurfaceModeChange={props.onSurfaceModeChange}
           onDeveloperToolsOpen={() => setMenu("none")}
-          auto={(props.onToggleAuto === undefined ? null : (
-            <button
-              type="button"
-              className="attach-btn labeled auto-mode-btn"
-              data-quick="auto"
-              aria-pressed={props.autoMode === true}
-              title={STR.home.autoModeAria}
-              onClick={() => { props.onToggleAuto?.(); }}
-            >
-              <Zap size={13} aria-hidden="true" />
-              <span>{props.autoMode === true ? STR.home.autoEnabled : STR.home.enableAuto}</span>
-            </button>
-          ))}
           add={
             <ComposerAttachControl
               ref={attachWrapRef}
@@ -1074,14 +1060,6 @@ export function Composer(props: {
               )}
             </div>
           ) : null}
-          folder={
-            <ComposerFolderControl
-              disabled={disabled}
-              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
-              onAddDirectory={(picked) => { addAttachment({ path: picked, kind: "directory", explicit: true }); }}
-              onPickFail={setSuggestNote}
-            />
-          }
           worktree={props.onWorktreeAction !== undefined ? (
             <ComposerWorktreeControl
               wrapRef={wtWrapRef}
@@ -1122,7 +1100,7 @@ export function Composer(props: {
               onOpenChange={setModelOpen}
             />
           }
-          permissions={props.surfaceMode === "code" ? (
+          permissions={
             <ComposerPermissionMenu
               wrapRef={permWrapRef}
               onKeyDown={permKeys}
@@ -1130,11 +1108,15 @@ export function Composer(props: {
               onToggle={() => setPermOpen(menu !== "perm")}
               onClose={closeMenu}
               mode={props.mode}
+              {...(props.defaultMode !== undefined ? { defaultMode: props.defaultMode } : {})}
               onModeChange={props.onModeChange}
               disabled={disabled}
-              running={props.running}
+              surfaceMode={props.surfaceMode}
+              onSurfaceModeChange={props.onSurfaceModeChange}
+              isHome={props.activeId === null}
+              {...(props.onOpenSettings !== undefined ? { onOpenSettings: props.onOpenSettings } : {})}
             />
-          ) : null}
+          }
           usage={
             <UsageMeter
               usage={props.usage}

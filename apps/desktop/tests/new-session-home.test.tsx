@@ -61,13 +61,16 @@ describe("NewSessionHome：2026-12-01 规范首页（logo + 问候语 + 快捷�
     }
   });
 
-  it("自动模式按钮挂在输入框底部行，aria-pressed 可读（2026-12-01 业主：不再单独占一行）", () => {
+  it("权限芯片挂在输入框底部行，自动模式按钮已删（2026-12-06 业主）", () => {
     // 上一版是 composer 下方的独立一排（HomeQuickActions，组件已删）；
-    // 现在它是 ComposerChin 的 auto 槽位，外观与底行其它控件一致。
+    // 再上一版是底行的 auto 槽位——它也删了，因为它就是权限档的 auto 档。
     const composer = read("../src/renderer/components/Composer.tsx");
-    expect(composer).toContain('data-quick="auto"');
-    expect(composer).toContain("aria-pressed={props.autoMode === true}");
-    expect(composer).toContain('className="attach-btn labeled auto-mode-btn"');
+    expect(composer).toContain("<ComposerPermissionMenu");
+    // 否定断言读**全应用面**：单文件否定会在代码搬家那一刻空过。
+    const surface = readAppSurface();
+    expect(surface).not.toContain('data-quick="auto"');
+    expect(surface).not.toContain("auto-mode-btn");
+    expect(surface).not.toContain("props.autoMode");
   });
 
   it("规范数值钉住：logo 44px、问候语 Noto Serif SC/500/34px/字距 1px、快捷按钮 14px", () => {
@@ -84,9 +87,10 @@ describe("NewSessionHome：2026-12-01 规范首页（logo + 问候语 + 快捷�
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*34px/s);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*1px/s);
     // 按钮 14px（走 --fs-body-md）
-    // 2026-12-01：快捷按钮那一排已下架（自动模式进了输入框底行），
-    // 所以不再有独立的 .home-stage-quick-btn 字号规则；外观跟底行控件（.attach-btn）一致。
-    expect(css).toContain('.composer-chin [data-quick="auto"] > svg');
+    // 2026-12-01：快捷按钮那一排已下架；2026-12-06：「开启自动模式」也删了。
+    // 所以不再有独立的 .home-stage-quick-btn 字号规则，也不再有 auto 按钮的修饰规则。
+    expect(css).not.toContain('.home-stage-quick-btn');
+    expect(css).not.toContain('data-quick="auto"');
   });
 
   it("首页样式零字面色值（颜色一律走 token）", () => {

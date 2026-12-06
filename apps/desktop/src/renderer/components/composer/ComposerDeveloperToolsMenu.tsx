@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Wrench } from "lucide-react";
-import type { SessionSurfaceMode } from "../../../../../../src/surface-mode";
 import { Popover, usePopoverDismiss } from "../Popover";
 import { useStrings } from "../../state/locale";
 import { ComposerDeveloperTools } from "./ComposerDeveloperTools";
 
 export interface ComposerDeveloperToolsMenuProps {
-  mode: SessionSurfaceMode;
-  onModeChange: (mode: SessionSurfaceMode) => void;
-  /** 环境选择已提到主行（2026-12-01 规范：与模型选择并排），不再在本弹层里重复。 */
-  folder: ReactNode;
+  /** 2026-12-06：任务模式分段与权限芯片已并入权限弹层；文件夹引用只留「+」菜单。
+   *  这里只剩工作树，扳手本体第二批处理。 */
   worktree: ReactNode;
-  permissions: ReactNode;
   onOpen?: () => void;
 }
 
@@ -22,13 +18,6 @@ export function ComposerDeveloperToolsMenu(props: ComposerDeveloperToolsMenuProp
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   usePopoverDismiss(open, close, wrapRef, triggerRef);
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      wrapRef.current?.querySelector<HTMLElement>(`[data-surface-mode="${props.mode}"]`)?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [open, props.mode]);
   return (
     <div className="composer-tools-wrap" ref={wrapRef}>
       <button
@@ -48,13 +37,7 @@ export function ComposerDeveloperToolsMenu(props: ComposerDeveloperToolsMenuProp
         <Wrench size={13} aria-hidden="true" />
       </button>
       <Popover open={open} up className="composer-tools-pop">
-        <ComposerDeveloperTools
-          mode={props.mode}
-          onModeChange={props.onModeChange}
-          folder={props.folder}
-          worktree={props.worktree}
-          permissions={props.permissions}
-        />
+        <ComposerDeveloperTools worktree={props.worktree} />
       </Popover>
     </div>
   );

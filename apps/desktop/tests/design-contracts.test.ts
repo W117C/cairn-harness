@@ -12,6 +12,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 
 const RENDERER = fileURLToPath(new URL("../src/renderer", import.meta.url));
 const read = (p: string): string => readFileSync(join(RENDERER, p), "utf8");
@@ -100,9 +101,12 @@ describe("A2 首页：问候语与快捷按钮行", () => {
     expect(home).not.toMatch(/早上好|下午好|晚上好|Good morning|Good afternoon|Good evening/);
   });
 
-  it("快捷按钮行在输入框底行：自动模式 + 技能 + 引用文件", () => {
+  it("快捷按钮行在输入框底行：权限芯片 + 技能 + 引用文件", () => {
     // 2026-12-01 规范：快捷按钮并进 composer 底行，不再是独立一排。
-    expect(composer).toMatch(/data-quick="auto"/);
+    // 2026-12-06 业主：「开启自动模式」删除，改由常驻权限芯片承担。
+    expect(composer).toContain("<ComposerPermissionMenu");
+    expect(readAppSurface()).toContain('data-perm-chip="true"');
+    expect(readAppSurface()).not.toContain('data-quick="auto"');
     // 「/ 调用技能」与「@ 引用文件」走 attach-btn（有 labeled 修饰）
     expect(composer).toMatch(/attach-btn labeled/);
     expect(composer).toMatch(/onQuickToken|injectedToken|injectToken/);

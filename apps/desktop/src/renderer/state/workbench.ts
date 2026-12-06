@@ -7,6 +7,7 @@ import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace
 import { useSessionPrefsHydration } from "./session-prefs";
 import { useSessionSurfaceMode } from "./session-surface-mode";
 import { useSessionPermissionMode } from "./session-permission-mode";
+import { effectivePermissionMode } from "../../../../../src/permissions/effective";
 import { useRunReadings } from "./run-readings";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
 import { runKey } from "./session-identity";
@@ -275,6 +276,8 @@ export function useWorkbenchModel() {
   const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, setLastNotice, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
   const { activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, surfaceModeBySession } = useSessionSurfaceMode({ activeId, activeWorkspace, setLastError });
   const { modeBySession, activeOverride, selectSessionMode } = useSessionPermissionMode({ activeId, activeWorkspace, force, setLastError });
+  // 生效档唯一出口：发送 / 芯片 / 顶栏标识 / 确认闸全读这一个值，别各算一遍。
+  const effectiveMode = effectivePermissionMode({ surface: activeSurfaceMode, override: activeOverride, defaultMode: mode });
   // 快捷键统一收口在下方 hotkeysRef 段（蓝本 §3.6 全表；此处不再各自挂监听）。
 
   // SEMA §3.5/§12：协议版本握手（失配/查询失败 fail-closed）。
@@ -726,7 +729,7 @@ export function useWorkbenchModel() {
     });
   }, [activeId, activeWorkspace, events, sessions]);
   /** 权限档落盘 + 回执（菜单确认、命令面板确认共用；危险档确认前绝不调用）。 */
-  const permissionGuard = usePermissionConfirm({ mode, setMode, activeId, activeWorkspace, runningSet, setLastNotice, setLastError });
+  const permissionGuard = usePermissionConfirm({ mode: effectiveMode, setMode, activeId, activeWorkspace, runningSet, setLastNotice, setLastError, selectSessionMode });
 
   /** 命令面板操作分发（P3-3）：动作全部复用既有能力（不另起炉灶）；新会话经 ref（TDZ 口径同 dialog）。 */
   const handlePaletteAction = useCallback((action: PaletteAction): void => {
@@ -973,7 +976,7 @@ export function useWorkbenchModel() {
   const chipList = (chipRecent ?? []).filter((p) =>
     chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
   );
-  return { themePref, changeTheme, setMode, mode, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
+  return { themePref, changeTheme, setMode, mode, effectiveMode, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
     activeWorkspace,
     projects,
     pickerValue,

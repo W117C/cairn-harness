@@ -1,26 +1,20 @@
 import type { ReactNode } from "react";
-import type { SessionSurfaceMode } from "../../../../../../src/surface-mode";
-import { SurfaceModeControl } from "../SurfaceModeControl";
 import { useStrings } from "../../state/locale";
 
 export interface ComposerDeveloperToolsProps {
-  mode: SessionSurfaceMode;
-  onModeChange: (mode: SessionSurfaceMode) => void;
-  /** 环境选择已提到主行（2026-12-01 规范：与模型选择并排），不再在本弹层里重复。 */
-  folder: ReactNode;
+  /** 2026-12-06 业主裁定后这里只剩工作树：
+   *  · 任务模式分段与权限芯片并进了权限弹层（同一个问题的两半）；
+   *  · 文件夹引用只留在「+」菜单（两处调的是同一个 addAttachment，一字不差）。
+   *  扳手本体第二批处理。 */
   worktree: ReactNode;
-  permissions: ReactNode;
 }
 
 export function ComposerDeveloperTools(props: ComposerDeveloperToolsProps): React.JSX.Element {
   const STR = useStrings();
   return (
     <div className="composer-developer-tools" data-composer-developer-tools="true" role="dialog" tabIndex={-1} aria-label={STR.composer.developerToolsAria}>
-      <SurfaceModeControl mode={props.mode} onModeChange={props.onModeChange} />
       <div className="composer-developer-controls">
-        {props.folder}
         {props.worktree}
-        {props.permissions}
       </div>
     </div>
   );

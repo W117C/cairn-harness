@@ -178,10 +178,9 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     // 它是规范点名的三处强调色位置之一（logo / 发送按钮底色 / 开启自动模式图标）。
     const homeStage = readFileSync(fileURLToPath(new URL("../src/renderer/components/home-stage.css", import.meta.url)), "utf8");
     expect(homeStage).toMatch(/\.home-stage-mark\s*{[^}]*color:\s*hsl\(var\(--cairn-accent\)\)/s);
-    // 开启自动模式的图标是第三处。
-    // 2026-12-01 业主：自动模式图标改成**常驻**强调色（规范把它列为三处之一，
-    // 激活与否都该认得出那一处），选择器从 [aria-pressed=true] 换成 [data-quick=auto]。
-    expect(homeStage).toMatch(/\[data-quick="auto"\]\s*>\s*svg\s*{[^}]*color:\s*hsl\(var\(--cairn-accent\)\)/s);
+    // 2026-12-06：「开启自动模式」按钮已删（并入常驻权限芯片），
+    // 它那处强调色消费随之撤掉——强调色从三处收到两处，不是扩散。
+    expect(homeStage).not.toMatch(/\[data-quick="auto"\]/);
     expect(CSS).not.toMatch(/\.session\.active::before\s*\{/);
   });
 });

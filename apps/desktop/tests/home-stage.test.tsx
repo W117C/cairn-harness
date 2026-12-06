@@ -37,23 +37,24 @@ describe("首页主区域：快捷按钮真的驱动输入框", () => {
     expect(composer).toContain("if (text === textAtSlashForce.current) return;");
   });
 
-  it("自动模式的信号仍走 permissionGuard，不碰功能逻辑", () => {
-    // 上一版三个按钮（自动模式 / 调用技能 / 引用文件）在 composer 下方一排；
-    // 2026-12-01 业主：自动模式进输入框底部行，另两个由输入框内的控件承担。
-    // 唯一保留的信号是自动模式，它必须仍走 permissionGuard.cycle —— 不改权限逻辑。
-    expect(appSurface).toContain('onToggleAuto={() => { permissionGuard.cycle(mode === "auto" ? "default" : "auto"); }}');
-    expect(appSurface).toContain('autoMode={mode === "auto"}');
+  it("权限信号仍走 permissionGuard，不碰功能逻辑", () => {
+    // 2026-12-06 业主：「开启自动模式」已删——它就是权限档的 auto 档，
+    // 芯片常驻且运行中可用后它没有存在理由。切档统一走 permissionGuard.apply。
+    expect(appSurface).toContain("onModeChange={permissionGuard.apply}");
+    expect(appSurface).not.toContain("onToggleAuto");
+    expect(appSurface).not.toContain("autoMode=");
   });
 
-  it("「开启自动模式」在输入框底部行内（2026-12-01 业主：不再单独占一行）", () => {
-    // 上一版是 composer 下方的独立一排（HomeQuickActions）；业主改为「放进输入框内部底部那一行」。
-    // 现在它是 ComposerChin 的 auto 槽位，排在附件之前。
+  it("权限芯片在输入框底行常驻，自动模式按钮不再复活", () => {
     const chin = readRendererFile("components/composer/ComposerChin.tsx");
-    expect(chin).toContain('["auto", props.auto]');
-    // 2026-12-02 业主：底行左 = +/工具/模型/环境；右 = 自动模式/用量环/发送。
-    // 所以 auto 排在 environment 之后、usage 之前（不再排最左）。
-    expect(chin.indexOf('["auto"')).toBeGreaterThan(chin.indexOf('["environment"'));
-    expect(chin.indexOf('["auto"')).toBeLessThan(chin.indexOf('["usage"'));
+    expect(chin).toContain('["permissions", props.permissions]');
+    // 2026-12-06 业主：底行左 = +/扳手/模型/项目/权限；右 = 用量环/发送。
+    expect(chin.indexOf('["permissions"')).toBeGreaterThan(chin.indexOf('["environment"'));
+    expect(chin.indexOf('["permissions"')).toBeLessThan(chin.indexOf('["usage"'));
+    // 自动模式槽位已下架：不许复活（否则同一档位又两个入口）。
+    // 读**全应用面**：单文件否定断言会在代码搬家那一刻空过。
+    expect(appSurface).not.toContain('["auto", props.auto]');
+    expect(appSurface).not.toContain('data-quick="auto"');
     // 独立那一排已下架：组件删了，不许复活。
     expect(appSurface).not.toContain("<HomeQuickActions");
   });
@@ -117,9 +118,9 @@ describe("首页主区域：规范数值", () => {
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*500/s);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*34px/s);
     expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*1px/s);
-    // 2026-12-01：快捷按钮那一排已下架（自动模式进了输入框底行），
-    // 所以不再有独立的 .home-stage-quick-btn 字号规则；外观跟底行控件（.attach-btn）一致。
-    expect(css).toContain('.composer-chin [data-quick="auto"] > svg');
+    // 2026-12-01：快捷按钮那一排已下架；2026-12-06：「开启自动模式」也删了。
+    // 底行控件外观统一走 .attach-btn / .ctl，不再给 auto 按钮单独的修饰规则。
+    expect(css).toContain(".home-stage-greeting");
   });
 
   it("首页样式零字面色值（颜色一律走 token）", () => {

@@ -638,7 +638,17 @@ export const STR = {
     failureDetailTip: "原始报错：{raw}",
   },
   permissionMenu: {
-    label: "权限档（下一轮派活生效）",
+    label: "本任务权限（下一条消息起生效）",
+    /** 首页芯片编辑的是默认档，不是本任务——标题必须说实话。 */
+    homeLabel: "默认权限档（新任务的起点）",
+    /** 对话表面：芯片不再整个消失，而是把「为什么只读」写脸上。 */
+    chatChip: "只读 · 对话",
+    chatChipTip: "对话模式固定只读，切到工作区可调",
+    chatLocked: "对话模式固定只读",
+    homeFullLocked: "只能在任务里开启",
+    scopeTask: "仅影响本任务 · 新任务用默认档（{mode}）",
+    scopeHome: "只影响以后新建的任务",
+    editDefault: "修改默认档…",
     warnTag: "危险",
     confirmAria: "切换到自动模式确认",
     confirmTitle: "开启自动模式？",
@@ -650,15 +660,15 @@ export const STR = {
   },
   permissionModes: {
     readOnly: "只读",
-    readOnlyDesc: "写工具一律拒",
+    readOnlyDesc: "只看不动：不改文件、不跑命令",
     default: "需要审批",
-    defaultDesc: "写/跑逐次审批出卡",
+    defaultDesc: "改文件、跑命令前逐次问你",
     guided: "自动模式",
     guidedDesc: "按风险自动放行：低风险直接做，高风险再出卡",
     auto: "自动模式",
     autoDesc: "按风险自动放行：低风险直接做，高风险再出卡",
     fullAccess: "完全允许",
-    fullAccessDesc: "什么都允许：出网、方案门与禁止规则都放行；只有评测判卷文件仍受保护",
+    fullAccessDesc: "不再询问任何操作（评测判卷文件仍受保护）",
   },
   // 过程带折叠行（2026-11-02 真机订正）：一轮的最终答复落地后，答复之前的一切收成一行。
   processFold: {

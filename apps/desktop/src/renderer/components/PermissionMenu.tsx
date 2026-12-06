@@ -3,7 +3,7 @@
 // 选「自动」先走二次确认（PermissionConfirm）——确认前绝不调 onModeChange（危险动作不静默）。
 // 词表（MODE_LABEL / MODE_DOT）与触发器共用，单一事实源在本文件；值全出处 STR（本文件零裸中文）。
 import { LockOpen,Shield,ShieldAlert,ShieldCheck,ShieldOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import { getStrings, useStrings } from "../state/locale";
 
@@ -53,6 +53,14 @@ export function PermissionMenu(props: {
   /** 确认卡顶替列表时同步上报（点击当拍）：宿主据此把弹层语义从 menu 换成 alertdialog，
    *  不留一帧「没有 menuitem 的菜单」。取消回列表时上报 null。 */
   onConfirmingChange?: (mode: PermissionMode | null) => void;
+  /** 弹层顶部插槽（任务模式分段）——它与权限是同一个问题的两半，放同一个视野里。 */
+  header?: ReactNode;
+  /** 不可选档位 → 一句为什么。对话模式下四档都在表里；首页只锁完全允许。 */
+  disabled?: Partial<Record<PermissionMode, string>>;
+  /** 底部作用域说明（仅影响本任务 / 修改默认档）。 */
+  footer?: ReactNode;
+  /** 标题覆写（首页编辑的是默认档，不是本任务）。缺席 = 本任务权限。 */
+  label?: string;
 }) {
   const strings = useStrings();
   const labels = permissionModeLabels(strings);
@@ -90,10 +98,13 @@ export function PermissionMenu(props: {
   }
   return (
     <div ref={listRef}>
-      <div className="pop-label">{strings.permissionMenu.label}</div>
+      {props.header}
+      <div className="pop-label">{props.label ?? strings.permissionMenu.label}</div>
       {MODE_ORDER.map((m) => {
         const info = labels[m];
         const Ico = MODE_ICON[m];
+        // 不可选档位：用「为什么不能选」替掉通用说明——选不了的时候，那一句才是有用的信息。
+        const locked = props.disabled?.[m];
         return (
           <button
             key={m}
@@ -101,7 +112,10 @@ export function PermissionMenu(props: {
             className="menu-item perm-item"
             role="menuitem"
             data-mode={m}
+            disabled={locked !== undefined}
+            aria-disabled={locked !== undefined}
             onClick={() => {
+              if (locked !== undefined) return;
               // 危险档（自动/完全允许）没确认过就先出确认卡；确认前不动权限（危险不静默）。
               if ((m === "auto" || m === "full-access") && props.mode !== m) {
                 setConfirming(m);
@@ -121,12 +135,13 @@ export function PermissionMenu(props: {
                 {info.label}
                 {info.warn === true && <span className="tag-warn">{strings.permissionMenu.warnTag}</span>}
               </span>
-              <span className="perm-desc">{info.desc}</span>
+              <span className="perm-desc">{locked ?? info.desc}</span>
             </span>
             {m === selectablePermissionMode(props.mode) && <span className="check">✓</span>}
           </button>
         );
       })}
+      {props.footer}
     </div>
   );
 }

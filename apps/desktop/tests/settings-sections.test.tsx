@@ -426,7 +426,7 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect(h).not.toContain("全部放行");
     // 最松档同样带警示：风险线 / critical 也不再询问；硬边界（评测判卷文件）必须写在说明里。
     expect(h).toContain("最松档");
-    expect(h).toContain("禁止规则都放行");
+    expect(h).toContain("不再询问任何操作");
     expect(h).toContain("评测判卷文件仍受保护");
   });
 

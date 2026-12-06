@@ -33,12 +33,13 @@ const base = {
 afterEach(() => setLocale("zh-CN"));
 
 describe("Composer surface mode", () => {
-  it("Claude replaces the permission selector with a localized read-only explanation", () => {
-    const html = renderToStaticMarkup(<Composer {...base} surfaceMode="claude" />);
+  it("Claude keeps a readable read-only chip instead of hiding the selector", () => {
+    const html = renderToStaticMarkup(<Composer {...base} surfaceMode="claude" mode="read-only" />);
     expect(html).toContain('data-surface-mode="claude"');
-    expect(html).toContain(STR.surfaceMode.claudeDescription);
+    // 2026-12-06 业主：对话模式不再整个消失——芯片写「只读 · 对话」并带锁。
+    expect(html).toContain(STR.permissionMenu.chatChip);
+    expect(html).toContain('data-perm-chip="true"');
     expect(html).not.toContain('data-mode="full-access"');
-    expect(html).not.toContain('class="ctl"');
   });
 
   it("Claude keeps model/thinking and attachment affordances", () => {
@@ -54,14 +55,16 @@ describe("Composer surface mode", () => {
     expect(html).toContain(STR.composer.attachTitle);
   });
 
-  it("Code retains the selected permission UI inside contextual developer tools", () => {
+  it("Code keeps the selected permission readable on the chin itself", () => {
     const html = renderToStaticMarkup(<Composer {...base} />);
-    expect(html).toContain('data-mode="full-access"');
+    // 芯片不再藏在扳手弹层里：底行直接读得到当前档。
+    expect(html).toContain('data-composer-control="permissions"');
+    expect(html).toContain('data-perm-chip="true"');
+    expect(html).toContain(STR.permissionModes.fullAccess);
     expect(html).toContain('data-surface-mode="code"');
-    expect(html).toContain('aria-checked="true"');
   });
 
-  it("exposes stable markers for contextual developer controls", () => {
+  it("exposes stable markers for the resident chin controls", () => {
     const html = renderToStaticMarkup(
       <Composer
         {...base}
@@ -70,9 +73,12 @@ describe("Composer surface mode", () => {
         onWorktreeAction={() => undefined}
       />,
     );
-    for (const name of ["environment", "folder", "worktree", "permissions"]) {
+    // 2026-12-06：项目与权限在底行常驻；folder 已删（与「+」菜单重复），
+    // worktree 在扳手弹层里（关着时不渲染）。
+    for (const name of ["environment", "permissions"]) {
       expect(html).toContain(`data-composer-control="${name}"`);
     }
+    expect(html).not.toContain('data-composer-control="folder"');
   });
 
   it("applies a new injected text signal before the controlled editor commits", () => {
@@ -80,11 +86,11 @@ describe("Composer surface mode", () => {
     expect(html).toContain('>Explain this project</textarea>');
   });
 
-  it("uses the active locale for the Claude explanation", () => {
+  it("uses the active locale for the Claude chip", () => {
     setLocale("en-US");
-    const html = renderToStaticMarkup(<Composer {...base} surfaceMode="claude" />);
-    expect(html).toContain("Chat with read-only tools");
-    expect(html).not.toContain(STR.surfaceMode.claudeDescription);
+    const html = renderToStaticMarkup(<Composer {...base} surfaceMode="claude" mode="read-only" />);
+    expect(html).toContain("Read-only · Chat");
+    expect(html).not.toContain(STR.permissionMenu.chatChip);
   });
 });
 

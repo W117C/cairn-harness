@@ -1,34 +1,10 @@
-// 第 1312 页：底行「文件夹 / 工作树」两个控件从 Composer 拆出（外点/Esc 与开合真相仍在 Composer）。
-// 只摆展示：选中的目录交回 Composer 落附件 chip；工作树动作交回 Composer 路由（破坏性动作先确认）。
-import { FolderPlus, GitBranch } from "lucide-react";
+// 第 1312 页：底行工作树控件从 Composer 拆出（外点/Esc 与开合真相仍在 Composer）。
+// 工作树动作交回 Composer 路由（破坏性动作先确认）。
+//
+// 2026-12-06：同文件里的 ComposerFolderControl 已删——它与「+」菜单里的「添加文件夹」
+// 调的是同一个 addAttachment(kind:"directory")，一字不差。目录引用只留「+」菜单一个入口。
+import { GitBranch } from "lucide-react";
 import { useStrings } from "../../state/locale";
-
-export function ComposerFolderControl(props: {
-  disabled: boolean;
-  onPickDirectory?: () => Promise<string | null>;
-  onAddDirectory: (path: string) => void;
-  /** 目录选择失败：交给 Composer 上提示行（fail-visible，不静默）。 */
-  onPickFail: (message: string) => void;
-}): React.JSX.Element {
-  const STR = useStrings();
-  return (
-    <span data-composer-control="folder">
-      <button
-        className="attach-btn labeled"
-        title={STR.composer.folderAria}
-        aria-label={STR.composer.folderAria}
-        disabled={props.disabled || props.onPickDirectory === undefined}
-        onClick={() => {
-          void props.onPickDirectory?.().then((picked: string | null) => {
-            if (picked !== null) props.onAddDirectory(picked);
-          }, (err: unknown) => {
-            props.onPickFail(STR.composer.folderPickFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
-          });
-        }}
-      ><FolderPlus size={13} aria-hidden="true" /><span>{STR.composer.folder}</span></button>
-    </span>
-  );
-}
 
 export function ComposerWorktreeControl(props: {
   wrapRef: React.Ref<HTMLDivElement>;
