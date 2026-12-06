@@ -495,6 +495,29 @@ checkbox（它同样吃 `styles.css` 的全局 `accent-color` 规则）。另 3 
 **待查（业主 2026-12-04 定：暂不处理）**：`src/main/project-templates.ts:321` 的 checkbox 在**主进程生成的 HTML 模板**里，
 不走渲染层 CSS，勾选色是浏览器默认（未跟随 §4.5 选中态规则）。要修需在主进程那段 HTML 里内联 `accent-color`，
 属主进程改动，超出阶段 2「只改 UI 和样式」的边界。位置：`src/main/project-templates.ts:321`。
+
+## 5.6 待查清单：窄视口下侧栏标志与实际几何不一致（2026-12-06，业主定：只观察，不修、不追根因）
+
+**复现条件**：隔离 profile + seed fixture，`page.setViewportSize({width: W})`，W ∈ {375, 560, 720}；
+侧栏状态标志 `data-sidebar="expanded"`；无模态（`.sp-page` 不存在）。
+
+**已测读数**（`probe-window-floor.mjs` / 失败当刻诊断）：
+
+| 请求宽 | innerWidth | outerWidth | 主列宽 | 会话行 x / 宽 |
+|---|---|---|---|---|
+| 375 | 375 | 1200 | 375 | 6 / **11px** |
+| 560 | 560 | 1200 | 560 | 6 / **11px** |
+| 720 | 720 | 1200 | 720 | 6 / **11px** |
+| 880 | 880 | 1200 | 620 | 6 / 248px |
+| 1280 | 1280 | 1200 | 1017 | 6 / 248px |
+
+另一次失败当刻的命中测试：行 rect = `x:-12, y:490, w:11, h:52`，`elementFromPoint` 返回 null；
+`rowInert=false`（inert 只在 `inspector-col` / `context-pane` 上）。Playwright `click` 超时。
+
+**观察而非结论**：标志写着 expanded，几何上却是 11px 宽且可能离屏。
+未查清是侧栏自身的响应式断点、还是 CSS 视口与 OS 窗口不一致导致的布局错位。
+**本轮不修、不追根因**（业主 2026-12-06 明确）；且这些宽度均低于窗口下限（见 §10.8），
+不是真实用户场景。等业主决定要不要立项。
 ---
 
 ## 6. 为什么本阶段没有新增阴影档
@@ -735,3 +758,25 @@ effectivePermissionMode({surface, override, defaultMode})
 Cairn 拼 registryId 用 `-`（`custom-cn:hy4flash-free`）；`cn:` 是上游模型名自带的。
 芯片显示原始 id 的**真正根因**是 `settings.model` 存的是 wire 名 `cn:hy4flash-free`，
 与目录里的 registryId 对不上，`shortModelName` 查不到就原样吐。第二批按这个根因修，不要按「去前缀」修。
+
+### 10.8 取证宽度口径：375/560/720 不是真实用户宽度（2026-12-06 业主裁定）
+
+**窗口下限是 880**，两处同口径、设置里无更小的入口：
+- `apps/desktop/src/main/index.ts:1877` — `new BrowserWindow({ minWidth: 880 })`
+- `apps/desktop/src/main/window-state.ts:14` — `MIN_WIDTH = 880`（读回 bounds 时夹取）
+
+**为何之前会拿到 375 的截图**：Playwright 的 `setViewportSize` 走 CDP device-metrics override，
+只改 **CSS 视口**，**OS 窗口恒为 1200**（实测 outerWidth 不随请求变）。
+所以 375/560/720 的截图是**真实窗口永远不会出现的布局**，拿它们当验收判据是错的。
+
+**新验收口径**：真正要保证的是**主列宽**（窗口宽 − 侧栏 − 右侧面板）：
+- **880**（最小真实窗口）+ 侧栏展开 + 右侧面板打开 ⇒ 主列最窄（实测 880 下主列 620，
+  弹层夹取取到的裁剪右沿 540）——底栏不得换行
+- **1280**（常见宽）同上三种状态
+- 375/560 **从验收里去掉**；720 也低于 880 下限，同样不作为判据（业主原话保留 720，
+  但实测它也在窗口下限之下，如实记在这里）
+
+**连带解决取证卡点**：880 下会话行 248px、可点，`probe-perm-popover-bounds.mjs 880 1280`
+两会话均能打开、弹层右溢出 −12px（正好一个气沟）。
+所以**不需要 ⌘K 命令面板那条路**——窄窗打不开会话是「测了不存在的宽度」的副产品，不是产品缺陷。
+侧栏几何异常本身另记 §5.6 待查清单，本轮不修。
