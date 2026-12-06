@@ -42,8 +42,13 @@ const HEADED = flag("--headed");
 const REAL_PROFILE = flag("--real-profile");
 /** --seed：注入 fixtures/seed-data.mjs 的稳定测试数据（离线、可重复、不碰真实数据）。 */
 const SEED = flag("--seed");
+/** --perm：追加权限取证面（对话模式 / 自动模式覆盖 / 弹层 / 首页长模型 id）。
+ *  默认 seed 字节不变，旧基线仍可比。 */
+const PERM = flag("--perm");
 /** 连正在跑的 vite dev server（默认截 dist）。业主平时跑的是 `pnpm dev`，两者可能不同步。 */
-const DEV_URL = flag("--dev") ? "http://localhost:5173" : null;
+/** --dev-url：指向另一个 dev server（例如改动前 worktree 的 5174）。
+ *  没有它就只能拿 dist 当「改动前」，而基线口径是 --dev——两边必须同模式才可比。 */
+const DEV_URL = argOf("--dev-url") ?? (flag("--dev") ? "http://localhost:5173" : null);
 /** --width / --height：视口。默认 1440×900（历史基线构图）。
  *  阶段 4 第 1 项的缺陷只在主列被右面板压到 680 以下时现形（1280 窗），
  *  所以取证要能在别的宽度重跑同一套页面，而不是另写一份截图脚本。 */
@@ -108,7 +113,7 @@ if (SEED) {
   seedWorkspace = join(tmpdir(), "cairn-seed-workspace");
   rmSync(seedWorkspace, { recursive: true, force: true });
   mkdirSync(seedWorkspace, { recursive: true });
-  const built = buildSeedFixture({ profileDir: profile, workspaceDir: seedWorkspace, clean: true });
+  const built = buildSeedFixture({ profileDir: profile, workspaceDir: seedWorkspace, clean: true, perm: PERM });
   seedEnv = built.env;
   console.log(`[snapshot] seed fixture: ${built.written.length} 个文件`);
   console.log(`[snapshot] seed 工作区: ${seedWorkspace}`);
@@ -557,6 +562,78 @@ if (SEED) {
       } else {
         console.log("  ! 剧本 run 没进入 pending 态——跳过 10-live-running");
       }
+    }
+  }
+}
+
+/* ── 7. 权限取证（只在 --perm）──────────────────────────────── */
+
+if (SEED && PERM) {
+  log("权限取证面");
+  // 先关设置页（ModalSurface 开着时侧栏 inert）。
+  for (let i = 0; i < 4; i += 1) {
+    if ((await page.locator(".sp-page").count()) === 0) break;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+  }
+  const backToChat = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await backToChat.count()) > 0) { await backToChat.click().catch(() => {}); await page.waitForTimeout(600); }
+
+  /** 按 id 打开会话并**自验证**（列表现渲染时序会让 click 落到别的行）。 */
+  const openSession = async (id) => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const buckets = page.locator(".s-bucket");
+      for (let i = 0; i < (await buckets.count()); i += 1) {
+        const b = buckets.nth(i);
+        if ((await b.getAttribute("aria-expanded")) === "false") { await b.click().catch(() => {}); await page.waitForTimeout(180); }
+      }
+      const row = page.locator(`.session[data-session-id="${id}"]`).first();
+      if ((await row.count()) === 0) { await page.waitForTimeout(300); continue; }
+      await row.click().catch(() => {});
+      await page.waitForTimeout(1400);
+      if ((await page.locator(`.session[data-session-id="${id}"][data-active="true"]`).count()) > 0) return true;
+    }
+    console.log(`  ! 会话 ${id} 没能打开`);
+    return false;
+  };
+
+  if (await openSession("fixture-perm-chat")) {
+    await shot("11-perm-chat", "对话模式：芯片读「只读 · 对话」带锁，不再消失");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await chip.click();
+      await page.waitForTimeout(450);
+      await shot("11b-perm-chat-popover", "对话模式弹层：任务模式分段 + 四档全锁");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+  }
+
+  if (await openSession("fixture-perm-auto")) {
+    await shot("12-perm-auto", "自动模式覆盖：顶栏偏离标识 + 底栏芯片");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await chip.click();
+      await page.waitForTimeout(450);
+      await shot("12b-perm-popover", "权限弹层：分段 + 四档 + 作用域说明 + 修改默认档");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+  }
+
+  // 首页：芯片 = 默认档编辑器，完全允许行禁用；长模型 id 原样吐。
+  const homeBtn = page.locator('.app-rail-item[data-row="new"]').first();
+  if ((await homeBtn.count()) > 0) {
+    await homeBtn.click();
+    await page.waitForTimeout(900);
+    await shot("13-perm-home", "首页：默认档芯片 + 长模型 id");
+    const chip = page.locator('[data-perm-chip="true"]').first();
+    if ((await chip.count()) > 0) {
+      await chip.click();
+      await page.waitForTimeout(450);
+      await shot("13b-perm-home-popover", "首页弹层：完全允许行禁用「只能在任务里开启」");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
     }
   }
 }

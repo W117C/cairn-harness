@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import {
   BASE_TS, FIXED_NOW, MAIN_SESSION_ID, MAIN_SESSION_EVENTS, TASK_SESSIONS,
   MEMORY_PROJECT, MEMORY_USER, MARKETPLACE_CATALOG, SETTINGS_OVERRIDES, LIVE_SCRIPT,
+  PERM_SESSIONS, PERM_LONG_MODEL_ID,
 } from "./fixtures/seed-data.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -102,6 +103,9 @@ export function buildSeedFixture(opts) {
     }
   }
 
+  // --perm：追加三条权限取证会话（默认 seed 字节不变，旧基线仍可比）。
+  const perm = opts.perm === true;
+  const tasks = perm ? [...TASK_SESSIONS, ...PERM_SESSIONS] : TASK_SESSIONS;
   const sessionsRoot = join(workspaceDir, ".agent", "sessions");
   const written = [];
 
@@ -112,7 +116,7 @@ export function buildSeedFixture(opts) {
   written.push(mainPath);
 
   // ② 侧栏任务：每个一条最小会话（user_message 首行即可被 listSessions 认出）
-  for (const t of TASK_SESSIONS) {
+  for (const t of tasks) {
     const p = join(sessionsRoot, `${t.id}.jsonl`);
     const mtime = bucketMtime(t.bucket, now);
     write(p, jsonl([
@@ -130,7 +134,7 @@ export function buildSeedFixture(opts) {
     id: MAIN_SESSION_ID, workspaceScoped: true, title: "测试失败排查与说明整理",
     pinned: false, archived: false, createdAt: isoOf(BASE_TS), updatedAt: isoOf(BASE_TS + 60_000),
   };
-  for (const t of TASK_SESSIONS) {
+  for (const t of tasks) {
     const ms = bucketMtime(t.bucket, now);
     meta.sessions[t.id] = {
       id: t.id, workspaceScoped: true, title: t.title,
@@ -140,6 +144,17 @@ export function buildSeedFixture(opts) {
   const metaPath = join(sessionsRoot, "session-metadata.json");
   write(metaPath, JSON.stringify(meta, null, 2) + "\n");
   written.push(metaPath);
+
+  // ③b 权限取证：任务级偏好 sidecar（只在 --perm）。路径与产品一致：<log>.prefs.json。
+  //   只写可落盘的三档；完全允许不落盘，它的取证靠运行时点选后重启。
+  if (perm) {
+    for (const t of PERM_SESSIONS) {
+      if (t.prefs === undefined) continue;
+      const p = join(sessionsRoot, `${t.id}.jsonl.prefs.json`);
+      write(p, JSON.stringify({ version: 1, ...t.prefs }) + "\n");
+      written.push(p);
+    }
+  }
 
   // ④ 记忆：项目层进工作区，用户层进 M2D_MEMORY_HOME
   for (const [dir, entries] of [[join(workspaceDir, ".agent", "memory"), MEMORY_PROJECT], [memoryHome, MEMORY_USER]]) {
@@ -164,7 +179,8 @@ export function buildSeedFixture(opts) {
 
   // ⑥ settings：开面板 + 钉亮色主题（避免跟随系统导致基线漂移）
   const settingsPath = join(profileDir, "settings.json");
-  write(settingsPath, JSON.stringify(SETTINGS_OVERRIDES, null, 2) + "\n");
+  // --perm：钉一个**不在目录里**的长 wire 名，芯片会原样吐它（真实配置同形）。
+  write(settingsPath, JSON.stringify(perm ? { ...SETTINGS_OVERRIDES, model: PERM_LONG_MODEL_ID } : SETTINGS_OVERRIDES, null, 2) + "\n");
   written.push(settingsPath);
 
   // 剧本文件：给「进行中」那一场真实 run 用（零网络零模型调用）

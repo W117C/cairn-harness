@@ -115,6 +115,23 @@ export const TASK_SESSIONS = [
   { id: "fixture-archive", title: "归档旧基线", bucket: "earlier" },
 ];
 
+/** 权限取证专用 fixture（2026-12-06）——**只在 snapshot --perm 时注入**。
+ *
+ *  为什么不直接加进 TASK_SESSIONS：那会改变侧栏任务列表，把现有全部基线截图都推倒。
+ *  旧基线要保持字节可比，新取证另走一条开关。
+ *
+ *  三条会话分别盖：对话模式芯片 / 自动模式覆盖（顶栏偏离标识）/ 无覆盖对照。
+ *  sidecar 里只写可落盘的三档——完全允许本来就不落盘，它的取证靠运行时点选。 */
+export const PERM_SESSIONS = [
+  { id: "fixture-perm-chat", title: "对话模式：只读芯片", bucket: "today", prefs: { surfaceMode: "claude" } },
+  { id: "fixture-perm-auto", title: "自动模式覆盖：顶栏偏离", bucket: "today", prefs: { surfaceMode: "code", mode: "auto" } },
+  { id: "fixture-perm-plain", title: "无覆盖：跟随默认档", bucket: "today", prefs: { surfaceMode: "code" } },
+];
+
+/** 长模型 id（2026-12-06）：不在目录里的 wire 名，芯片会原样吐它。
+ *  取自业主真实配置（provider id = custom，上游模型名自带 cn:）——不是编的长串。 */
+export const PERM_LONG_MODEL_ID = "cn:hy4flash-free";
+
 /** 记忆卡：项目层 3 张 + 用户层 2 张 = 5 张。topic 名只能 ASCII（store.ts:192）。 */
 export const MEMORY_PROJECT = [
   {
