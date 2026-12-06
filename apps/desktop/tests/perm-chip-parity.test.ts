@@ -30,7 +30,8 @@ describe("权限芯片胶囊化", () => {
 
   it("只读/默认/引导不染色（常态染了会让风险色失去区分度）", () => {
     for (const m of ["readonly", "default", "guided"]) {
-      expect(css).not.toContain(`.ctl[data-mode="${m}"]`);
+      // 读全应用面：这条禁令不限于 styles.css，别的样式文件里也偷加不得。
+      expect(readAppSurface()).not.toContain(`.ctl[data-mode="${m}"]`);
     }
   });
 
