@@ -2002,6 +2002,22 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .perm-confirm-title { font-size: var(--fs-body-md); font-weight: var(--fw-bold); color: hsl(var(--text-000)); }
 .perm-confirm-desc { margin-top: 4px; font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); line-height: 1.6; }
 .perm-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: 10px; }
+/* 权限弹层底部作用域说明（2026-12-06 · 1.5-2）。
+   此前只有结构没样式 ⇒ 继承默认正文字号，比同层说明大一号，
+   且「修改默认档…」紧贴说明文字。字号/色档跟 .perm-desc 同一族，不另立一套。
+   链接独立成行（280px 宽下说明句已占满，右对齐会挤）。 */
+.perm-scope {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  margin-top: 6px; padding: 8px var(--space-sm) 2px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--fs-caption-xs); line-height: 1.5; color: hsl(var(--text-400));
+}
+.perm-scope-link {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font-size: var(--fs-caption-xs); line-height: 1.5; color: hsl(var(--text-200));
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.perm-scope-link:hover { color: hsl(var(--text-000)); }
 /* 斜杠菜单（2026-10-24 版式修）：技能描述动辄 300+ 字，整段铺开会把菜单撑到 1000px 高、
    顶出窗口上沿（实测 1440×900 下 top=-251，前两项鼠标够不着）。这里按命令面板的读法收成
    一行一条：左列调用名定宽对齐、右列描述单行截断（全量进 title），菜单自身在 480px 内滚。

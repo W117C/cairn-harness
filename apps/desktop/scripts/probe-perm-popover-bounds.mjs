@@ -81,6 +81,22 @@ const measure = () => page.evaluate(() => {
     overflowLeft: +(clipR.left - popR.left).toFixed(1),
     popComputedLeft: getComputedStyle(pop).left,
     panelOpen: document.querySelector(".inspector-col") !== null,
+    // 底部说明排版（1.5-2）：与同层 .perm-desc 比字号，链接是否独立成行。
+    footer: (() => {
+      const sc = pop.querySelector('[data-perm-scope="true"]');
+      const desc = pop.querySelector('.perm-desc');
+      const link = pop.querySelector('.perm-scope-link');
+      if (sc === null) return null;
+      const fs = (n) => n === null ? null : getComputedStyle(n).fontSize;
+      const scR = sc.getBoundingClientRect();
+      const lkR = link === null ? null : link.getBoundingClientRect();
+      return {
+        scopeFont: fs(sc), descFont: fs(desc), linkFont: fs(link),
+        sameFontAsDesc: fs(sc) === fs(desc),
+        linkOnOwnRow: lkR === null ? null : lkR.top >= scR.top + 8,
+        linkDecoration: link === null ? null : getComputedStyle(link).textDecorationLine,
+      };
+    })(),
   };
 });
 
