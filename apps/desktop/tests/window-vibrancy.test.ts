@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { windowVibrancyOptions } from "../src/main/window-vibrancy";
 import { forbiddenWallpaperModuleReferences, forbiddenWallpaperModuleReferencesInSurface, readAppSurfaceExcept, readRendererFile } from "./helpers/app-surface";
 
 const read = (...parts: string[]): string => readFileSync(join(__dirname, "..", ...parts), "utf8");
@@ -12,13 +11,7 @@ const preload = read("src", "preload", "index.ts");
 const css = read("src", "renderer", "styles.css");
 
 describe("P1 primary shell：壁纸与 vibrancy 惰性", () => {
-  it("纯 helper 仍可为 P3 复用，但主窗创建不再调用", () => {
-    expect(windowVibrancyOptions("darwin", { CAIRN_WINDOW_VIBRANCY: "sidebar" })).toEqual({
-      vibrancy: "sidebar",
-      visualEffectState: "active",
-      backgroundColor: "#00000000",
-      transparent: true,
-    });
+  it("惰性 helper 已删；主窗创建不得再调用材质选项", () => {
     expect(main).not.toContain("windowVibrancyOptions(");
     expect(main).not.toContain("readWindowVibrancyPreference");
     expect(main).not.toContain("setVibrancy");

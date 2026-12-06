@@ -1197,33 +1197,6 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   width: 100%; max-width: none; margin: 0; padding: 0;
   align-items: stretch; gap: 0;
 }
-.empty-recent { flex: none; width: 100%; display: flex; flex-direction: column; align-items: flex-start; }
-/* 空屏下半区承接（2026-11-08 第 1048 页）：最近会话。
-   issues.md #1 说「给下半屏一个轻量承接，保持 focus-first，不再堆卡片」——
-   这里只给一行 caption + 最多 3 条文本按钮，坐在 .empty-tail 弹性空带的顶端；
-   数据全来自真实 sessions（无会话时 EmptyContext 整块不渲染，不放假数据、不摆空壳）。
-   列宽与气沟沿用第 1041 页的 --col-max / --reading-pad-x，不另起一套；
-   入场复用 rise-in 家族，减弱动效由既有全局块压到 0.01ms。 */
-.empty-context {
-  width: 100%; max-width: var(--col-max); margin: 0 auto;
-  padding: var(--space-md) var(--reading-pad-x) 0;
-  display: flex; flex-direction: column; align-items: center; gap: var(--space-xs);
-  animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both;
-}
-.empty-context-label { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); letter-spacing: .04em; }
-.empty-context-list { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-xs); }
-.empty-context-item {
-  display: inline-flex; align-items: center; gap: 6px;
-  min-height: 24px; padding: 2px var(--space-sm);
-  border: 1px solid var(--hairline); border-radius: var(--radius-pill);
-  background: transparent; color: hsl(var(--text-300, var(--text-200)));
-  font-size: var(--fs-caption-sm); font-family: inherit; cursor: pointer;
-  transition: color var(--t-instant), border-color var(--t-instant), background var(--t-instant);
-}
-.empty-context-item:hover {
-  color: hsl(var(--text-000)); border-color: var(--hairline-strong); background: hsl(var(--bg-100));
-}
-.empty-context-item:focus-visible { outline: 2px solid hsl(var(--cairn-focus-ring)); outline-offset: 2px; }
 
 /* ── 回到底部（阶段 2 · brief §二.6）：右下角小圆形图标钮，未滚到底才出现（淡入）。 ── */
 .jump-latest {

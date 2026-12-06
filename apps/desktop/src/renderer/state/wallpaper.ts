@@ -85,7 +85,7 @@ let failed = false;
 let systemPaused = false;
 /**
  * 窗口活跃（v72 推送）：**由主进程按真窗口的 focus/blur 告诉我们**，而不是读 `document.hasFocus()`。
- * 理由见 `main/wallpaper-active.ts`：后台脚本窗口的 hasFocus 会假阴性，代价是视频永远不播。
+ * 理由：后台脚本窗口的 hasFocus 会假阴性，代价是视频永远不播。
  * 缺省 true：没收到推送时按「活跃」算——宁可先播，也不要一上来就黑屏。
  */
 let windowActive = true;

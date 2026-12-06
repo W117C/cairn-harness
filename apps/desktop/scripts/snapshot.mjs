@@ -171,6 +171,18 @@ const settle = async () => {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))));
   await page.waitForTimeout(350);
 };
+/** 窄窗安全点击（2026-12-06）：元素在 DOM 里但不可见时**跳过并出声**，不硬等 30s 超时。
+ *  既有段落假设侧栏在场；375/560 下 rail 组、设置入口、新任务按钮都不可见，
+ *  裸 click() 会抛 TimeoutError 把整轮取证打断（实测）。返回是否真的点了。 */
+const clickIfVisible = async (loc, label = "") => {
+  if ((await loc.count()) === 0) return false;
+  if (!(await loc.isVisible().catch(() => false))) {
+    if (label) console.log(`  · ${label}：当前窗宽下不可见——跳过`);
+    return false;
+  }
+  await loc.click({ timeout: 5000 }).catch(() => {});
+  return true;
+};
 const shot = async (name, note = "") => {
   const file = join(OUT, `${name}.png`);
   await settle();
@@ -237,7 +249,7 @@ if (want("tools-menu")) {
   if ((await trigger.count()) === 0) {
     console.log("  ! 找不到「工具」按钮（当前无会话）——跳过");
   } else {
-    await trigger.first().click();
+    await clickIfVisible(trigger.first(), "工具按钮");
     await page.waitForTimeout(400);
     await shot("02-tools-menu", "工具下拉菜单展开");
     // 关掉菜单，别影响下一张。
@@ -256,14 +268,14 @@ if (want("plugins")) {
   if ((await trigger.count()) === 0) {
     console.log("  ! 找不到「工具」按钮——跳过");
   } else {
-    await trigger.click();
+    await clickIfVisible(trigger, "工具按钮");
     await page.waitForTimeout(350);
     const item = page.locator('[data-workbench-menu] [aria-controls="mod-sidebar"]').first();
     if ((await item.count()) === 0) {
       console.log("  ! 菜单里没有「已加载插件」——跳过");
       await page.keyboard.press("Escape");
     } else {
-      await item.click();
+      await clickIfVisible(item, "已加载插件");
       await page.waitForTimeout(1200);
       await shot("03-plugins-panel", "插件面板（已加载插件侧栏）");
       // 收起侧栏，别影响下一张。
@@ -274,12 +286,12 @@ if (want("plugins")) {
   // 另拍一张侧栏「插件」目的地（插件市场），两个入口都留证据。
   const railGroup = page.locator('[data-rail-group="capabilities"] .rail-group-label').first();
   if ((await railGroup.count()) > 0 && (await railGroup.getAttribute("aria-expanded")) !== "true") {
-    await railGroup.click();
+    await clickIfVisible(railGroup, "能力组头");
     await page.waitForTimeout(350);
   }
   const market = page.locator('.app-rail-item[data-row="plugins"]').first();
   if ((await market.count()) > 0) {
-    await market.click();
+    await clickIfVisible(market, "插件目的地");
     await page.waitForTimeout(1000);
     await shot("03b-plugins-market", "插件目的地（插件市场）");
   }
@@ -298,7 +310,7 @@ if (want("sidebar")) {
   for (let i = 0; i < bucketCount; i += 1) {
     const bucket = buckets.nth(i);
     const expanded = await bucket.getAttribute("aria-expanded");
-    if (expanded === "false") { await bucket.click(); await page.waitForTimeout(200); }
+    if (expanded === "false") { await clickIfVisible(bucket); await page.waitForTimeout(200); }
   }
   // 组级/桶级「显示更多」也点开，任务列表才是完整的。
   const more = page.locator(".s-more-row");
@@ -321,7 +333,7 @@ if (WANT_SETTINGS) {
   if ((await gear.count()) === 0) {
     console.log("  ! 找不到设置入口——跳过设置页");
   } else {
-    await gear.click();
+    await clickIfVisible(gear, "设置入口");
     await page.waitForTimeout(900);
     for (const section of SETTINGS_SECTIONS) {
       const key = `settings-${section.id}`;
@@ -335,7 +347,7 @@ if (WANT_SETTINGS) {
         console.log(`  ! 分区「${section.label}」不在导航里——跳过`);
         continue;
       }
-      await navItem.click();
+      await clickIfVisible(navItem, section.label);
       await page.waitForTimeout(700);
       const base = `05-settings-${section.id}`;
       await shot(`${base}-top`, `${section.label} · 顶部`);
@@ -384,7 +396,7 @@ if (SEED) {
   const seedBuckets = page.locator(".s-bucket");
   for (let i = 0; i < (await seedBuckets.count()); i += 1) {
     const b = seedBuckets.nth(i);
-    if ((await b.getAttribute("aria-expanded")) === "false") { await b.click(); await page.waitForTimeout(180); }
+    if ((await b.getAttribute("aria-expanded")) === "false") { await clickIfVisible(b); await page.waitForTimeout(180); }
   }
 
   /* 3C-1：把「能力」组收回默认折叠态再拍对话页。
@@ -483,7 +495,7 @@ if (SEED) {
       // 展开详情：卡里的「详情」按钮
       const detail = page.locator(".zone-gate [data-card-exp]").first();
       if ((await detail.count()) > 0) {
-        await detail.click();
+        await clickIfVisible(detail, "审批卡展开");
         await page.waitForTimeout(500);
         await shot("07-approval-expanded", "审批卡片 · 展开详情");
       } else {
@@ -500,11 +512,11 @@ if (SEED) {
     /* 右侧面板：工具下拉里的「变更」（有会话才出现）。 */
     const toolsTrigger = page.locator('[data-workbench-tools-trigger="true"]').first();
     if ((await toolsTrigger.count()) > 0) {
-      await toolsTrigger.click();
+      await clickIfVisible(toolsTrigger, "工具按钮");
       await page.waitForTimeout(400);
       const paneItem = page.locator('[data-workbench-menu="true"] [role="menuitem"]').first();
       if ((await paneItem.count()) > 0) {
-        await paneItem.click();
+        await clickIfVisible(paneItem, "面板项");
         await page.waitForTimeout(1200);
         await shot("09-right-panel", "右侧面板打开");
       } else {
@@ -526,7 +538,7 @@ if (SEED) {
   if ((await memoryRow.count()) === 0) {
     console.log("  ! 找不到「记忆」导航项");
   } else {
-    await memoryRow.click();
+    await clickIfVisible(memoryRow, "记忆导航");
     await page.waitForTimeout(1500);
     await shot("08-memory", "记忆页（项目层 3 张 + 用户层 2 张）");
   }
@@ -541,7 +553,7 @@ if (SEED) {
      渲染层时钟已冻结 ⇒ 秒表数字恒定。 */
   const newBtn = page.locator('.app-rail-item[data-row="new"]').first();
   if ((await newBtn.count()) > 0) {
-    await newBtn.click();
+    await clickIfVisible(newBtn, "新任务");
     await page.waitForTimeout(900);
     const composer = page.locator("[data-composer-input]").first();
     if ((await composer.count()) > 0) {
@@ -589,7 +601,7 @@ if (SEED && PERM) {
       }
       const row = page.locator(`.session[data-session-id="${id}"]`).first();
       if ((await row.count()) === 0) { await page.waitForTimeout(300); continue; }
-      await row.click().catch(() => {});
+      await clickIfVisible(row, `会话 ${id}`);
       await page.waitForTimeout(1400);
       if ((await page.locator(`.session[data-session-id="${id}"][data-active="true"]`).count()) > 0) return true;
     }
@@ -601,7 +613,7 @@ if (SEED && PERM) {
     await shot("11-perm-chat", "对话模式：芯片读「只读 · 对话」带锁，不再消失");
     const chip = page.locator('[data-perm-chip="true"]').first();
     if ((await chip.count()) > 0) {
-      await chip.click();
+      await clickIfVisible(chip, "权限芯片");
       await page.waitForTimeout(450);
       await shot("11b-perm-chat-popover", "对话模式弹层：任务模式分段 + 四档全锁");
       await page.keyboard.press("Escape");
@@ -613,7 +625,7 @@ if (SEED && PERM) {
     await shot("12-perm-auto", "自动模式覆盖：顶栏偏离标识 + 底栏芯片");
     const chip = page.locator('[data-perm-chip="true"]').first();
     if ((await chip.count()) > 0) {
-      await chip.click();
+      await clickIfVisible(chip, "权限芯片");
       await page.waitForTimeout(450);
       await shot("12b-perm-popover", "权限弹层：分段 + 四档 + 作用域说明 + 修改默认档");
       await page.keyboard.press("Escape");
@@ -624,12 +636,12 @@ if (SEED && PERM) {
   // 首页：芯片 = 默认档编辑器，完全允许行禁用；长模型 id 原样吐。
   const homeBtn = page.locator('.app-rail-item[data-row="new"]').first();
   if ((await homeBtn.count()) > 0) {
-    await homeBtn.click();
+    await clickIfVisible(homeBtn, "新任务");
     await page.waitForTimeout(900);
     await shot("13-perm-home", "首页：默认档芯片 + 长模型 id");
     const chip = page.locator('[data-perm-chip="true"]').first();
     if ((await chip.count()) > 0) {
-      await chip.click();
+      await clickIfVisible(chip, "权限芯片");
       await page.waitForTimeout(450);
       await shot("13b-perm-home-popover", "首页弹层：完全允许行禁用「只能在任务里开启」");
       await page.keyboard.press("Escape");
