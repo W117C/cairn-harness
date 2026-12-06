@@ -19,6 +19,8 @@ const WIDTHS = argv.map(Number).filter((n) => n > 0);
 const widths = WIDTHS.length > 0 ? WIDTHS : [880, 1280];
 const shotsAt = argv.indexOf("--shots");
 const SHOTS = shotsAt >= 0 ? argv[shotsAt + 1] : null;
+/** --stress：把底栏撑到最坏内容（长项目名/长模型名/3 个附件/最宽权限档）。 */
+const STRESS = argv.includes("--stress");
 
 const profile = mkdtempSync(join(tmpdir(), "cairn-chin-"));
 const workspace = join(profile, "ws");
@@ -93,6 +95,9 @@ const measure = () => page.evaluate(() => {
     rowTops: tops,
     items,
     permChip: chip === null ? null : { text: chip.textContent?.trim(), ...r(chip) },
+    // 收起是否真触发：看计算样式，不看阈值猜。
+    modelCollapsed: (() => { const n = document.querySelector('.mp-name'); return n === null ? null : getComputedStyle(n).display === 'none'; })(),
+    modelIconShown: (() => { const n = document.querySelector('.mp-ico'); return n === null ? null : getComputedStyle(n).display !== 'none'; })(),
     overflowX: chin.scrollWidth > chin.clientWidth + 1,
   };
 });
@@ -113,9 +118,41 @@ for (const w of widths) {
   }
   if (!(await isOpen())) { rows.push({ w, error: '右面板未能打开（⌘⌥I 后仍 inert 或宽 0）' }); continue; }
   // 最坏组合要求**侧栏也展开**：开面板会把侧栏挤成 collapsed，那不是业主要的用例。
-  if ((await page.locator('.app[data-sidebar="collapsed"]').count()) > 0) {
+  if (!argv.includes("--no-sidebar") && (await page.locator('.app[data-sidebar="collapsed"]').count()) > 0) {
     await clickIfVisible(page.locator('[data-sidebar-toggle="true"]').first());
     await page.waitForTimeout(700);
+  }
+  if (STRESS) {
+    // 压力用例是**布局测试**：内容用 DOM 注入（真实 CSS/真实控件，合成文案），
+    // 不是数据链路测试。注入后等一帧再量，确保容器查询已重算。
+    await page.evaluate(() => {
+      const long = "超长项目名称压力测试用例abcdefghijklmnopqrst";
+      const env = document.querySelector('.row3 [data-composer-control="environment"] button.labeled');
+      if (env !== null) { const s = env.querySelector('span'); if (s !== null) s.textContent = long; }
+      const mn = document.querySelector('.mp-model-name');
+      if (mn !== null) mn.textContent = long;
+      const chip = document.querySelector('[data-perm-chip="true"]');
+      if (chip !== null) { const t = [...chip.querySelectorAll('span')].pop(); if (t !== undefined) t.textContent = '完全允许'; }
+      // 3 个附件 chip：克隆真实附件行的结构（若已有），否则造同构行。
+      const card = document.querySelector('.composer-card');
+      if (card !== null && document.querySelector('[data-stress-attachments]') === null) {
+        const row = document.createElement('div');
+        row.setAttribute('data-stress-attachments', 'true');
+        row.className = 'attach-row';
+        row.style.cssText = 'display:flex;gap:6px;padding:0 14px 6px;flex-wrap:nowrap;overflow:hidden';
+        for (let i = 0; i < 3; i += 1) {
+          const c = document.createElement('span');
+          c.className = 'attach-chip';
+          c.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid var(--hairline);border-radius:8px;font-size:11px;white-space:nowrap';
+          c.textContent = '附件压力测试文件' + (i + 1) + '.png';
+          row.appendChild(c);
+        }
+        // .row3 不一定是 .composer-card 的直接子节点，按它真实的父节点插。
+        const chin = card.querySelector('.row3');
+        if (chin !== null && chin.parentElement !== null) chin.parentElement.insertBefore(row, chin);
+      }
+    });
+    await page.waitForTimeout(500);
   }
   const m = await measure();
   rows.push({ w, ...m });
