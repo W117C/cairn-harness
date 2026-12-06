@@ -1748,8 +1748,16 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .row3 [data-composer-control="add"] { flex: 0 0 auto; }
 /* 收起态图标平时不占位 */
 .mp-ico { display: none; }
-/* ②-a 模型先收（它最长）：名字藏、图标现，箭头保留作可供提示 */
+/* ②-a 先藏 effort 尾段（· 思考 X）：模型名还在，只是不报档位（验收小修 3：
+   固定 520px 一刀切藏名是错的——880+面板开时底栏约 508px、内容只占约 300px，
+   右侧空着两百多像素却把模型名收成图标。收起改为「先省略号缩、最后才藏名」。 */
 @container cairncomposer (max-width: 520px) {
+  .row3 [data-composer-control="model"] .mp-effort { display: none; }
+}
+/* ②-c 真放不下（长名 + 附件把行撑满）才藏模型名、只剩图标 + 箭头。
+   阈值取 380px：实测 880+面板开（底栏 ~508px）普通名仍显文字，本级不触发；
+   40 字长名 + 3 附件时底栏被撑到此宽以下，才退图标态。 */
+@container cairncomposer (max-width: 380px) {
   .row3 [data-composer-control="model"] .mp-name { display: none; }
   .row3 [data-composer-control="model"] .mp-ico { display: inline-flex; }
   .row3 [data-composer-control="model"] .mp-trigger { padding-inline: 7px; }
@@ -2389,7 +2397,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .mp-trigger:hover { background: hsl(var(--bg-100)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
 .mp-trigger[disabled] { opacity: 0.55; cursor: default; }
 .mp-trigger .mp-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-.mp-trigger .mp-model-name { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-trigger .mp-model-name {
+  /* 验收小修 3：先省略号收缩（至少约 8 字可读），真放不下才退图标——见下方容器查询的第二级。 */
+  min-width: 8ch; flex: 0 1 auto; max-width: 220px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .mp-trigger .mp-effort { color: hsl(var(--text-400)); font-weight: var(--fw-regular); white-space: nowrap; }
 /* 模型芯片的动效（2026-10-28 第 757 页 · 对标 Claude 的 cds-pill 族）：
    进场 = 缩放弹入（cds-pill-in: scale .8 → 1 + 淡入，overshoot 收尾）；
