@@ -6,6 +6,7 @@ import type { SessionPreferencesPatch } from "../../../../../src/main/session-pr
 import { isDefaultPermissionMode, type PermissionMode } from "../../../../../src/permissions/modes";
 import { isSessionSurfaceMode, type SessionSurfaceMode } from "../../../../../src/surface-mode";
 import { runKey } from "./session-identity";
+import { noteLastModel } from "./last-model";
 
 export interface SessionPrefsSource {
   id: string;
@@ -87,6 +88,8 @@ export function applySessionModelPick(input: {
   refreshProviderInfo: () => Promise<void>;
   setLastError: (message: string) => void;
 }): void {
+  // 两条路径都记「上次使用」（2026-12-06 第二批 4-c）：会话内换模型也算。
+  noteLastModel(input.registryId);
   if (input.activeId !== null) {
     input.selections.current.set(runKey(input.activeWorkspace, input.activeId), input.registryId);
     input.force((n) => n + 1);

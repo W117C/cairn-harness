@@ -6,6 +6,7 @@ import type { AgentEvent,AskPayload,ProviderInfo } from "../../../../../src/main
 import { countRunSteps,countToolSteps,deriveRunPhase,elapsedSecondsFor,hasAssistantTextThisRun,pendingClarifyOf,pendingPlanOf,runPhaseLabel } from "../projections";
 import { waitingForModel } from "../derived/model-waiting";
 import type { SurfaceError } from "../surface-error";
+import { newTaskModel, readLastModel } from "./last-model";
 
 interface RunReadingsDeps {
   /** 错误条载荷：一句话，或结构化的 SurfaceError（原因/依据/下一步，2026-11-02 真机订正）。 */
@@ -59,7 +60,8 @@ export function useRunReadings(deps: RunReadingsDeps) {
   // （正文停了 >1.5s）**恰好是"工具在跑"的形状** ⇒ 任何超过 1.5s 的构建都被报成"收尾中"。
   const phaseLabel = runPhaseLabel({ phase, stopped, running: runningActive, hasAnswerText, answerQuiet });
   const chosen = activeId !== null ? selections.current.get(runKey(activeWorkspace, activeId)) : undefined;
-  const pickerValue = chosen !== undefined ? chosen : (providerInfo?.modelId ?? null);
+  // 新任务回落链（2026-12-06 第二批 4-c）：本会话选择 > 显式默认 > 上次使用 > 未选。
+  const pickerValue = chosen !== undefined ? chosen : newTaskModel(providerInfo?.modelId, readLastModel());
   const chosenCtx = providerInfo?.models.find((model) => model.id === pickerValue)?.ctxWindow;
   const steps = countToolSteps(events);
   const runSteps = countRunSteps(events);
