@@ -131,7 +131,8 @@ for (const w of [880, 1280]) {
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 
   // ② 对话模式弹层
-  if (await openSession("fixture-perm-chat")) {
+  if (!(await openSession("fixture-perm-chat"))) await openSession("fixture-perm-chat");
+  if (await page.locator('.session[data-session-id="fixture-perm-chat"][data-active="true"]').count() > 0) {
     await ensurePanel();
     await click(page.locator('[data-perm-chip="true"]').first());
     await page.waitForTimeout(450);
@@ -183,6 +184,45 @@ for (const w of [880, 1280]) {
   await page.keyboard.press("Escape"); await page.waitForTimeout(300);
 }
 console.log(JSON.stringify(rows, null, 1));
+// ── 验收小修补拍（2026-12-06 第二轮）：1280 面板开，权限/对话/首页 + 模型（含思考强度）+ 项目下拉。
+// 数据面已就绪：fixture 种了当前项目 + 两个最近项目（projects.json）。
+{
+  const w = 1280;
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.waitForTimeout(700);
+  if (await openSession("fixture-perm-auto")) {
+    await ensurePanel();
+    await click(page.locator('[data-perm-chip="true"]').first());
+    await page.waitForTimeout(450);
+    rows.push({ w, shot: await shot("1280-fix-perm-task"), ...(await geom()) });
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    // 模型弹层（含思考强度段，验中文档位 + 标题行 + 整行勾）
+    await click(page.locator(".mp-trigger").first());
+    await page.waitForTimeout(500);
+    rows.push({ w, shot: await shot("1280-fix-model"), ...(await geom()) });
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    // 项目下拉（含最近项目 + 当前勾选 + 工作树置灰说明）
+    await click(page.locator('[data-project-picker="header"] button').first());
+    await page.waitForTimeout(450);
+    rows.push({ w, shot: await shot("1280-fix-project"), ...(await geom()) });
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  }
+  if (await openSession("fixture-perm-chat")) {
+    await ensurePanel();
+    await click(page.locator('[data-perm-chip="true"]').first());
+    await page.waitForTimeout(450);
+    rows.push({ w, shot: await shot("1280-fix-perm-chat"), ...(await geom()) });
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  }
+  await click(page.locator('.app-rail-item[data-row="new"]').first());
+  await page.waitForTimeout(900);
+  await click(page.locator('[data-perm-chip="true"]').first());
+  await page.waitForTimeout(450);
+  rows.push({ w, shot: await shot("1280-fix-perm-home"), ...(await geom()) });
+  await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  console.log("FIXSHOTS=" + JSON.stringify(rows.filter((r) => String(r.shot).includes("fix-"))));
+}
+
 await app.close();
 rmSync(profile, { recursive: true, force: true });
 process.exit(0);
