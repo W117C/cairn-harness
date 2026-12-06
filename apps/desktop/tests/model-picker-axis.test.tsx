@@ -136,7 +136,7 @@ describe("芯片显示的是**当前档**（既有契约：显示的 = 发出去
     // 模型名与思考强度分层呈现，但思考强度仍必须是用户当前档（显示层不许偷换）。
     expect(html).toContain('class="mp-model-name"');
     expect(html).toContain('class="mp-effort"');
-    expect(html).toContain("思考 high");
+    expect(html).toContain("思考 高");
   });
 });
 

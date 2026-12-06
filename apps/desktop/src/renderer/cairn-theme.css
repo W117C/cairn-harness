@@ -374,7 +374,7 @@ html[data-theme="light"] .ud-range button[aria-pressed="true"] {
   box-shadow: 0 1px 2px hsl(60 2.6% 7.6% / 8%);
 }
 
-   **例外：焦点环**。styles.css 的 :focus-visible 现在读 --cairn-focus-ring，
+/* 例外：焦点环。styles.css 的 :focus-visible 现在读 --cairn-focus-ring，
    若亮色不声明这个名，焦点环在亮色下会拿到空值 ⇒ 整条 box-shadow 失效 ⇒
    亮色下键盘焦点**完全不可见**（这比「焦点环是蓝的还是中性」严重得多）。
    所以亮色块把焦点环三个 token 落回官方控件蓝（= 改动前的行为），

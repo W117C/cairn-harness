@@ -70,7 +70,7 @@ describe("快捷键静默死点（F6/F7 + F5）", () => {
 describe("⌘⇧E 的落点（不再与 ⌘⇧I 完全同路）", () => {
   it("信号层：effort → pickerFocus=effort；model → model；用户点开复位 model", () => {
     expect(composer).toContain('setPickerFocus(sig.kind === "effort" ? "effort" : "model");');
-    expect(composer).toContain('onUserOpen={() => setPickerFocus(undefined)}');
+    expect(composer).toContain('onUserOpen={() => { setPickerFocus(undefined); props.onComposerLayersOpened?.(); }}');
     expect(composer).toContain("initialFocus={pickerFocus}");
   });
 

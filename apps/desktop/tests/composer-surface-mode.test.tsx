@@ -50,7 +50,7 @@ describe("Composer surface mode", () => {
           thinking: { supported: true, values: ["off", "high"], default: "off" }, attachments: { text: true, image: false } } }],
     }} />);
     expect(html).toContain("model-a");
-    expect(html).toContain("· 思考 high");
+    expect(html).toContain("· 思考 高");
     expect(html).toContain('data-composer-input="true"');
     expect(html).toContain(STR.composer.attachTitle);
   });

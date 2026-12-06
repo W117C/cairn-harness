@@ -130,7 +130,7 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     expect(html).toContain('>模型</span>');
     expect(html).toContain('>deepseek-chat</span>');
     expect(html).toContain(">思考强度<");
-    expect(html).toContain('>off</span>'); // 当前档值（2026-11-05 起短词=英文标准名）
+    expect(html).toContain('>关</span>'); // 当前档值（2026-12-06 验收小修 2a：短词改中文）
     expect(html).toContain("管理模型");
   });
 
@@ -752,7 +752,7 @@ describe("思考正文：投影与渲染", () => {
 });
 
 // 思考档位（P2-2 合并单面：brief 三节「模型列表…思考强度 Segmented 同屏」；旧两视图下架）。
-// 触发条 = 「模型 · 思考 off」单芯片（2026-11-05 起短词=英文标准名 off/low/medium/high/xhigh/max）。
+// 触发条 = 「模型 · 思考 关」单芯片（2026-12-06 验收小修 2a：短词改中文；请求侧 id 字面量不变）。
 // 22.01 裁的语义随 brief 更新：未声明支持 ⇒ 触发条不带「· 思考」段、弹窗思考段**整组禁用** +
 // 注「当前模型不支持思考强度」+ 配置折叠（不摆空壳也不噤声）。
 import { filterModelOptions } from "../src/renderer/components/ModelPicker";
@@ -763,12 +763,12 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} onThinkingChange={() => undefined} {...over} />,
     );
 
-  it("触发条 = 「deepseek-chat · 思考 off」单芯片（英文标准档名；请求侧 off 字面量不变）", () => {
+  it("触发条 = 「deepseek-chat · 思考 关」单芯片（中文短词；请求侧 id 字面量不变）", () => {
     const html = renderToStaticMarkup(
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} thinking="off" thinkingSupported onThinkingChange={() => undefined} />,
     );
     expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
-    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 off</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 关</span>');
     // 不给 onThinkingChange（如旧消费者）就不显示思考段——触发条保持纯模型名
     const plain = renderToStaticMarkup(<ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} />);
     expect(plain).not.toContain("· 思考");
@@ -782,7 +782,7 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
   it("思考面：档位 radio 行（当前档恰一枚 aria-selected、逐行 title 说明）", () => {
     const html = menu({ thinkingSupported: true, thinking: "low", initialFocus: "effort" });
     expect(html).toContain("mp-effort");
-    for (const s of ["off", "low", "medium", "high", "xhigh", "max"]) expect(html).toContain(`>${s}<`);
+    for (const s of ["关", "低", "中", "高", "超高", "最强"]) expect(html).toContain(`>${s}<`);
     expect((html.match(/aria-selected="true"/g) ?? []).length).toBe(1);
     expect(html).toContain("轻量思考"); // low 的说明在行 title
     expect(html).toContain('title="high = 深度思考（16k 预算）——难题、方案设计、跨文件推理。"'); // 逐行一句说明
@@ -841,7 +841,7 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     expect(trigger).toContain('aria-label="模型选择"');
     expect(trigger).not.toContain("disabled");
     expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
-    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 low</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 低</span>');
   });
 });
 

@@ -8,7 +8,7 @@ const opts = [
   { registryId: "cn-hy4-flash-free", label: "hy4-flash-free", provider: "cn", tier: "standard", ctxWindow: 128_000,
     thinkingLevels: ["off", "low", "medium", "high", "xhigh", "max"], thinkingDefault: "off" },
 ] as never;
-const base = { options: opts, value: "cn-hy4-flash-free", onPick: () => undefined, onClose: () => undefined } as never;
+const base = { options: opts, value: "cn-hy4-flash-free", onPick: () => undefined, onClose: () => undefined } as unknown as Parameters<typeof ModelMenu>[0];
 
 describe("思考强度分段", () => {
   it("有标题行「思考强度」", () => {
