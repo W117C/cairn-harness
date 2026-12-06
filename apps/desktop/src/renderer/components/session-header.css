@@ -40,6 +40,16 @@
 }
 .tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1080px) { .tb-workspace { display: none; } }
+/* 权限偏离标识（2026-12-06）：只在生效档 ≠ 默认档时渲染。
+   几何跟 .tb-workspace 一致（同一行里的两枚小胶囊），但**不跟着它在窄窗隐藏**：
+   它是安全事实，底栏芯片被挤窄时这里是唯一还读得到的地方。 */
+.tb-perm-flag {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 24px;
+  padding: 0 8px; margin-left: 6px; border: 1px solid var(--hairline);
+  border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
+  background: transparent; cursor: pointer;
+}
+.tb-perm-flag:hover { color: hsl(var(--text-000)); }
 .tb-brand { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; }
 .tb-brand .cairn-mark { color: hsl(var(--accent-brand)); }
 .sh-details { position: relative; display: inline-flex; flex: none; }

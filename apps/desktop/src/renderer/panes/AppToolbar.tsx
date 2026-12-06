@@ -14,6 +14,9 @@ import { isPlaceholderSessionTitle, type WorkspaceSession } from "../sessions-vi
 import { getStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
 import { runKey } from "../state/session-identity";
+import { ModeDot } from "../components/PermissionMenu";
+import { permissionModeLabels } from "../permission-labels";
+import type { PermissionMode } from "../../../../../src/permissions/modes";
 
 interface AppToolbarProps {
   settingsOpen: boolean;
@@ -56,6 +59,11 @@ interface AppToolbarProps {
   todos?: TodoProjection | null;
   /** 活动文案目录；WorkbenchView 订阅 locale 后传入，测试缺省取当前 runtime。 */
   strings?: StringCatalog;
+  /** 生效档与默认档（顶栏偏离标识用）。偏离布尔由 workbench 算好传入，不在这里再算一遍。 */
+  effectiveMode?: PermissionMode;
+  defaultMode?: PermissionMode;
+  permissionDeviates?: boolean;
+  onOpenPermissionMenu?: () => void;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -124,6 +132,23 @@ export function renderAppToolbar(deps: AppToolbarProps) {
       ) : (
         <button className="tb-title" title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)} aria-keyshortcuts="F2" onClick={() => { if (activeId !== null) setBarRenaming({ id: activeId, text: renameStartText() }); }}>
           {sessionTitle}
+        </button>
+      )}
+      {/* 偏离标识（2026-12-06 业主）：生效档 ≠ 默认档时才出现。
+          相等时不渲染——常驻一枚「当前档」会把底栏芯片已经说过的事再说一遍。
+          点它直接开底栏权限菜单（与 ⌘⇧M 同一个入口）。 */}
+      {deps.permissionDeviates === true && deps.effectiveMode !== undefined && (
+        <button
+          type="button"
+          className="tb-perm-flag"
+          data-perm-flag="true"
+          title={STR.permissionMenu.deviationTip
+            .replace("{mode}", permissionModeLabels(STR)[deps.effectiveMode].label)
+            .replace("{default}", permissionModeLabels(STR)[deps.defaultMode ?? deps.effectiveMode].label)}
+          onClick={deps.onOpenPermissionMenu}
+        >
+          <ModeDot mode={deps.effectiveMode} />
+          <span>{permissionModeLabels(STR)[deps.effectiveMode].label}</span>
         </button>
       )}
     </>

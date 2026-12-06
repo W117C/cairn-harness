@@ -7,7 +7,7 @@ import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace
 import { useSessionPrefsHydration } from "./session-prefs";
 import { useSessionSurfaceMode } from "./session-surface-mode";
 import { useSessionPermissionMode } from "./session-permission-mode";
-import { effectivePermissionMode } from "../../../../../src/permissions/effective";
+import { effectivePermissionMode, permissionDeviatesFromDefault } from "../../../../../src/permissions/effective";
 import { useRunReadings } from "./run-readings";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
 import { runKey } from "./session-identity";
@@ -278,6 +278,7 @@ export function useWorkbenchModel() {
   const { modeBySession, activeOverride, selectSessionMode } = useSessionPermissionMode({ activeId, activeWorkspace, force, setLastError });
   // 生效档唯一出口：发送 / 芯片 / 顶栏标识 / 确认闸全读这一个值，别各算一遍。
   const effectiveMode = effectivePermissionMode({ surface: activeSurfaceMode, override: activeOverride, defaultMode: mode });
+  const permissionDeviates = permissionDeviatesFromDefault({ surface: activeSurfaceMode, override: activeOverride, defaultMode: mode });
   // 快捷键统一收口在下方 hotkeysRef 段（蓝本 §3.6 全表；此处不再各自挂监听）。
 
   // SEMA §3.5/§12：协议版本握手（失配/查询失败 fail-closed）。
@@ -976,7 +977,7 @@ export function useWorkbenchModel() {
   const chipList = (chipRecent ?? []).filter((p) =>
     chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
   );
-  return { themePref, changeTheme, setMode, mode, effectiveMode, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
+  return { themePref, changeTheme, setMode, mode, effectiveMode, permissionDeviates, openComposerMenu, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
     activeWorkspace,
     projects,
     pickerValue,

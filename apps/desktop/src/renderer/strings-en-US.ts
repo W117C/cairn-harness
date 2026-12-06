@@ -885,6 +885,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     scopeTask: "This task only · new tasks use the default ({mode})",
     scopeHome: "Only affects tasks created from now on",
     editDefault: "Change default…",
+    deviationTip: "This task: {mode} · default: {default}",
     warnTag: "Risky",
     confirmAria: "Confirm switching to automatic approval",
     confirmTitle: "Switch to automatic approval?",

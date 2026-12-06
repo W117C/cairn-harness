@@ -649,6 +649,7 @@ export const STR = {
     scopeTask: "仅影响本任务 · 新任务用默认档（{mode}）",
     scopeHome: "只影响以后新建的任务",
     editDefault: "修改默认档…",
+    deviationTip: "本任务权限：{mode} · 默认：{default}",
     warnTag: "危险",
     confirmAria: "切换到自动模式确认",
     confirmTitle: "开启自动模式？",
