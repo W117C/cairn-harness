@@ -40,12 +40,9 @@ export const STR = {
     nextSteps: "下一步",
     chooseEnvironment: "选择项目",
     localEnvironment: "本地",
-    autoEnabled: "自动模式已开启",
-    enableAuto: "开启自动模式",
     projectsAria: "项目",
     environmentAria: "选择项目",
     addProjectAria: "添加项目",
-    autoModeAria: "自动模式",
     /** 首页问候语（2026-12-01 规范：固定一句，不是时段轮换）。 */
     greeting: "今天想让 Agent 做什么？",
     /** 快捷按钮（输入框下方一排）。 */

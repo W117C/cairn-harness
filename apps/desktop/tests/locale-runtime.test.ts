@@ -40,12 +40,11 @@ const P1_CORE_KEYS = [
   ["home", "nextSteps"],
   ["home", "chooseEnvironment"],
   ["home", "localEnvironment"],
-  ["home", "autoEnabled"],
-  ["home", "enableAuto"],
+  // 2026-12-06（第二批第 7 项）：autoEnabled / enableAuto / autoModeAria 三个死键已摘
+  // （「开启自动模式」按钮在第一批删除），覆盖表同步摘掉。
   ["home", "projectsAria"],
   ["home", "environmentAria"],
   ["home", "addProjectAria"],
-  ["home", "autoModeAria"],
   ["sidebar", "newTask"],
   ["sidebar", "search"],
   ["sidebar", "searchPlaceholder"],

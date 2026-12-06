@@ -128,8 +128,6 @@ export const composerStrings = {
     /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
     browseAllProjects: "全部项目…",
     folder: "文件夹",
-    folderAria: "引用文件夹",
-    folderPickFail: "无法添加文件夹：{reason}",
     worktree: "工作树",
     worktreeAria: "任务工作树",
     worktreeIsolated: "隔离工作树",

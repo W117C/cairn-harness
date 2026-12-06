@@ -308,12 +308,9 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     nextSteps: "Next steps",
     chooseEnvironment: "Choose environment",
     localEnvironment: "Local",
-    autoEnabled: "Auto mode on",
-    enableAuto: "Enable auto mode",
     projectsAria: "Projects",
     environmentAria: "Choose project environment",
     addProjectAria: "Add project",
-    autoModeAria: "Auto mode",
     /** 首页问候语（2026-12-01 规范：固定一句，不是时段轮换）。 */
     greeting: "What should the Agent do today?",
     /** 快捷按钮（输入框下方一排）。 */
@@ -553,8 +550,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     /** 环境下拉底部的二级入口：打开「全部项目」弹层（带搜索 + 添加项目）。 */
     browseAllProjects: "All projects…",
     folder: "Folder",
-    folderAria: "Add folder reference",
-    folderPickFail: "Could not add folder: {reason}",
     worktree: "Worktree",
     worktreeAria: "Session worktree",
     worktreeIsolated: "Isolated worktree",
