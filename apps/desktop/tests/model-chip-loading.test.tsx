@@ -14,8 +14,9 @@ const infos = [{ kind: "cn", provider: "本地测试供应商", model: "hy4-flas
     capability: { thinking: { supported: true, values: ["off"], default: "off" }, attachments: {}, vision: false } }],
   keyConfigured: true, providers: [] }] as never;
 
-const chip = (over: Record<string, unknown>) =>
-  renderToStaticMarkup(<ModelPicker infos={infos} value={null} onChange={() => undefined} {...(over as never)} />);
+type ChipOver = Partial<Parameters<typeof ModelPicker>[0]>;
+const chip = (over: ChipOver) =>
+  renderToStaticMarkup(<ModelPicker infos={infos} value={null} onChange={() => undefined} {...over} />);
 
 describe("装载中 / 装载完成两态", () => {
   it("装载中（loading）：显「读取中…」，不显「未选模型」", () => {
