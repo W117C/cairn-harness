@@ -244,6 +244,8 @@ export const SETTINGS_OVERRIDES = {
  *  末尾放一条长 sleep：工具真的在执行 ⇒ 卡片 pending ⇒「执行中」。
  *  秒表读 Date.now()，而截图时渲染层时钟已冻结 ⇒ 数字恒定。 */
 export const LIVE_SCRIPT = [
+  // 2026-12-07：带 thinking_delta —— 输出中思考行要有 ticker 可看（试用反馈 1 第三张图）。
+  { type: "thinking_delta", callId: "live-think", text: "先想想怎么验证。\n需要跑一遍格式测试看看。\n再确认输出口径。" },
   { type: "assistant_message", content: "我跑一下格式测试，这一轮会比较久。" },
   { type: "tool_call", id: "live-1", name: "run_shell", args: { command: "sleep 300" } },
 ];

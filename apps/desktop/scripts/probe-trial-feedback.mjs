@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { buildSeedFixture } from "./seed-fixture.mjs";
 
 const DESKTOP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = resolve(process.argv[2] ?? join(DESKTOP, "screenshots/trial-feedback-before"));
+const OUT = resolve(DESKTOP, process.argv[2] ?? "screenshots/trial-feedback-before");
 mkdirSync(OUT, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "cairn-trial-"));
 const workspace = join(profile, "ws");
@@ -31,7 +31,7 @@ writeFileSync(sp, JSON.stringify({ ...JSON.parse(readFileSync(sp, "utf8")), prov
 const app = await electron.launch({
   args: [DESKTOP, "--no-sandbox", `--user-data-dir=${profile}`], cwd: DESKTOP,
   env: { ...process.env, CAIRN_SNAPSHOT: "1", VITE_DEV_SERVER_URL: "http://localhost:5173",
-    ...Object.fromEntries(Object.entries(built.env).filter(([k]) => k !== "M3A_MAIN_SCRIPT")), CAIRN_FIXTURE_KEY: "fixture" },
+    ...built.env, CAIRN_FIXTURE_KEY: "fixture", M0A_MOCK_DELTA: "1" },
   headless: true, timeout: 120000,
 });
 const page = await app.firstWindow({ timeout: 120000 });
@@ -71,8 +71,12 @@ const openSession = async (id) => {
     ev("session_meta", 0, {}),
     ev("user_message", 1, { content: "你好" }),
     ev("thinking_delta", 2, { callId: "c1", text: "先判断用户在打招呼，这是一句问候。\n回复应该简短自然，不需要调用工具。\n再想一下语气：友好即可。" }),
-    ev("assistant_delta", 5, { callId: "c1", text: "你好！有什么可以帮你的？" }),
+    { type: "assistant_delta", ts: new Date(t0 + 5000).toISOString(), callId: "c1", text: "你好！有什么可以帮你的？" },
     ev("usage", 6, { callId: "c1", inputTokens: 12, outputTokens: 8 }),
+    // 输出中场景（第 1 项第三张图）：第二轮 live —— thinking_delta 后不落定，
+    // 思考行 live=true、ticker 显示最后一行
+    ev("user_message", 10, { content: "第二问" }),
+    ev("thinking_delta", 11, { callId: "c2", text: "正在想第二问的答案。\n需要查一下数据。\n先确认口径再回答。" }),
   ].map((x) => JSON.stringify(x)).join("\n") + "\n";
   wfs(join(dir, "fixture-thinking.jsonl"), lines);
   const metaP = join(dir, "session-metadata.json");
@@ -104,7 +108,11 @@ R.suggestions = await page.evaluate(() => {
   const el = document.querySelector('[data-cds="PostSendSuggestions"]');
   return { present: el !== null, text: el?.textContent?.slice(0, 80) ?? null };
 });
-await shot("before-thinking");
+R.thinkingLive = await page.evaluate(() => {
+  const live = document.querySelector('[data-running="true"]');
+  return { livePresent: live !== null, ticker: live?.querySelector(".think-ticker")?.textContent?.trim() ?? null };
+});
+await shot("after-thinking-folded");
 // 展开外层折叠看内层（合并后：思考正文直接可见，无第二层钮）
 await click(page.locator(".process-fold-toggle").first());
 await page.waitForTimeout(600);
@@ -113,7 +121,26 @@ R.thinkingExpanded = await page.evaluate(() => {
   const flat = document.querySelector(".think-flat-body") !== null;
   return { innerToggles: toggles, flatVisible: flat };
 });
-await shot("before-thinking-open");
+await shot("after-thinking-open");
+
+// 输出中第三张：新任务 → 发一条 → 剧本 run 里 thinking_delta 正在流（live ticker）
+{
+  await click(page.locator('.app-rail-item[data-row="new"]').first());
+  await page.waitForTimeout(900);
+  const composer = page.locator("[data-composer-input]").first();
+  if ((await composer.count()) > 0) {
+    await composer.fill("想一想再回答");
+    await page.waitForTimeout(300);
+    await composer.press("Enter");
+    for (let i = 0; i < 25; i += 1) {
+      await page.waitForTimeout(400);
+      const n = await page.locator('.row.think[data-running="true"] .think-ticker').count();
+      if (n > 0) break;
+    }
+    R.thinkingLiveTicker = await page.evaluate(() => document.querySelector('.row.think[data-running="true"] .think-ticker')?.textContent?.trim() ?? null);
+    await shot("after-thinking-live");
+  }
+}
 
 // 6) 提示条：切权限看长文案
 await click(page.locator('[data-perm-chip="true"]').first());
@@ -123,7 +150,7 @@ await page.waitForTimeout(600);
 R.notice = await page.evaluate(() => document.querySelector(".notice-strip .msg")?.textContent ?? null);
 await page.waitForTimeout(2300);
 R.noticeAfter2s = await page.evaluate(() => document.querySelector(".notice-strip .msg")?.textContent ?? null);
-await shot("before-notice");
+await shot("after-notice");
 await page.keyboard.press("Escape");
 
 // 2/3) 设置页模型区：开设置 → 供应商
@@ -131,7 +158,7 @@ await page.keyboard.press("Meta+,");
 await page.waitForTimeout(1200);
 R.settings = {};
 R.settings.modalText = await page.evaluate(() => document.querySelector("[class*='cp-modal']")?.textContent?.slice(0, 120) ?? null);
-await shot("before-settings");
+await shot("after-settings");
 console.log("RESULT=" + JSON.stringify(R, null, 1));
 await app.close();
 rmSync(profile, { recursive: true, force: true });
