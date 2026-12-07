@@ -45,6 +45,9 @@ const SEED = flag("--seed");
 /** --perm：追加权限取证面（对话模式 / 自动模式覆盖 / 弹层 / 首页长模型 id）。
  *  默认 seed 字节不变，旧基线仍可比。 */
 const PERM = flag("--perm");
+/** --stress：三种真实压力场景（2026-12-07 业主第 4 项）——240 模型供应商 /
+ *  六段思考长对话 / 隐藏目录多且深的项目。默认 seed 字节不变。 */
+const STRESS = flag("--stress");
 /** 连正在跑的 vite dev server（默认截 dist）。业主平时跑的是 `pnpm dev`，两者可能不同步。 */
 /** --dev-url：指向另一个 dev server（例如改动前 worktree 的 5174）。
  *  没有它就只能拿 dist 当「改动前」，而基线口径是 --dev——两边必须同模式才可比。 */
@@ -113,7 +116,7 @@ if (SEED) {
   seedWorkspace = join(tmpdir(), "cairn-seed-workspace");
   rmSync(seedWorkspace, { recursive: true, force: true });
   mkdirSync(seedWorkspace, { recursive: true });
-  const built = buildSeedFixture({ profileDir: profile, workspaceDir: seedWorkspace, clean: true, perm: PERM });
+  const built = buildSeedFixture({ profileDir: profile, workspaceDir: seedWorkspace, clean: true, perm: PERM, stress: STRESS });
   seedEnv = built.env;
   console.log(`[snapshot] seed fixture: ${built.written.length} 个文件`);
   console.log(`[snapshot] seed 工作区: ${seedWorkspace}`);
@@ -695,7 +698,81 @@ if (SEED) {
       }
     }
   }
+/* ── --stress：三种真实压力场景（2026-12-07 业主第 4 项）─────────────────
+   ① 240 模型供应商 → 模型启用弹窗（搜索 + 滚动 + 行形态在真实规模下）
+   ② 六段思考长对话 → 过程带折叠（摘要数 / 展开后每段都在 / 失败簇）
+   ③ 隐藏目录多且深 → 文件面板（默认隐藏 . 开头 / 深层展开 / 开关） */
+if (STRESS) {
+  // 本段自带会话打开器（与 --perm 段同一自验证口径：列表现渲染时序会让 click 落到别的行）。
+  const openStressSession = async (id) => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const buckets = page.locator(".s-bucket");
+      for (let k = 0; k < (await buckets.count()); k += 1) {
+        const b = buckets.nth(k);
+        if ((await b.getAttribute("aria-expanded")) === "false") { await clickIfVisible(b); await page.waitForTimeout(180); }
+      }
+      const row = page.locator(`.session[data-session-id="${id}"]`).first();
+      await clickIfVisible(row, `会话 ${id}`);
+      await page.waitForTimeout(1200);
+      if ((await page.locator(`.session[data-session-id="${id}"][data-active="true"]`).count()) > 0) return true;
+    }
+    return false;
+  };
+  // ② 长对话：折叠态 + 展开态
+  if (await openStressSession("fixture-stress-long")) {
+    await page.waitForTimeout(900);
+    await shot("11-stress-long-folded", "压力·长对话：六段思考 + 五簇工具（折叠态）");
+    const fold = page.locator(".process-fold-toggle").first();
+    if ((await fold.count()) > 0) {
+      await clickIfVisible(fold, "过程带展开");
+      await page.waitForTimeout(700);
+      await shot("12-stress-long-open", "压力·长对话：展开后每段思考与工具簇都在");
+    }
+  } else {
+    console.log("  ! 打不开 fixture-stress-long —— 跳过 11/12");
+  }
+
+  // ③ 文件面板：默认隐藏 → 打开开关 → 深层展开
+  // 先收掉上一段可能留着的弹层（实测：不收会盖住半个面板，取证失真）
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  // 文件窗格默认不开：走它自己的快捷键 ⌘⇧F（pane-shortcuts.ts 登记的那条）
+  await page.keyboard.press("Meta+Shift+KeyF");
+  await page.waitForTimeout(1200);
+  // 判据用面板本体：单窗格模式下导航条不渲染（inPopout/单 tab），
+  // 拿 .pane-nav-item 当判据会误判成「没打开」。
+  const filePane = page.locator(".file-pane").first();
+  if ((await filePane.count()) > 0) {
+    await page.waitForTimeout(600);
+    await shot("13-stress-files-hidden", "压力·文件面板：隐藏目录默认不可见");
+    const toggle = page.locator('.fp-hidden-toggle input').first();
+    if ((await toggle.count()) > 0) {
+      await toggle.check().catch(() => {});
+      await page.waitForTimeout(600);
+      await shot("14-stress-files-shown", "压力·文件面板：打开开关后 .git 等显形");
+      await toggle.uncheck().catch(() => {});
+      await page.waitForTimeout(400);
+    }
+  } else {
+    console.log("  ! 找不到文件窗格入口 —— 跳过 13/14");
+  }
+
+  // ① 240 模型：设置 → 模型与 Provider → 添加供应商（弹窗需先探测，这里拍列表规模）
+  await page.keyboard.press("Meta+,");
+  await page.waitForTimeout(1200);
+  const providerNav = page.locator('button:has-text("模型与 Provider")').first();
+  if ((await providerNav.count()) > 0) {
+    await clickIfVisible(providerNav, "模型与 Provider");
+    await page.waitForTimeout(900);
+    await shot("15-stress-provider-240", "压力·供应商：240 个模型的目录规模");
+  } else {
+    console.log("  ! 找不到供应商分区 —— 跳过 15");
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
 }
+}
+
 
 
 /* ── 收尾 ─────────────────────────────────────────────────────────────── */

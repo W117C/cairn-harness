@@ -22,6 +22,7 @@ import {
   BASE_TS, FIXED_NOW, MAIN_SESSION_ID, MAIN_SESSION_EVENTS, TASK_SESSIONS,
   MEMORY_PROJECT, MEMORY_USER, MARKETPLACE_CATALOG, SETTINGS_OVERRIDES, LIVE_SCRIPT,
   PERM_SESSIONS, PERM_LONG_MODEL_ID,
+  STRESS_MODELS, STRESS_LONG_SESSION_ID, STRESS_LONG_EVENTS, STRESS_HIDDEN_DIRS, STRESS_DEEP_PATH,
 } from "./fixtures/seed-data.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -132,7 +133,13 @@ export function buildSeedFixture(opts) {
 
   // --perm：追加三条权限取证会话（默认 seed 字节不变，旧基线仍可比）。
   const perm = opts.perm === true;
-  const tasks = perm ? [...TASK_SESSIONS, ...PERM_SESSIONS] : TASK_SESSIONS;
+  // --stress：三种真实压力场景（2026-12-07 业主第 4 项）。与 --perm 同纪律：默认 seed 字节不变。
+  const stress = opts.stress === true;
+  const tasks = [
+    ...TASK_SESSIONS,
+    ...(perm ? PERM_SESSIONS : []),
+    ...(stress ? [{ id: STRESS_LONG_SESSION_ID, title: "长对话：六段思考 + 五簇工具", bucket: "today" }] : []),
+  ];
   const sessionsRoot = join(workspaceDir, ".agent", "sessions");
   const written = [];
 
@@ -233,6 +240,45 @@ export function buildSeedFixture(opts) {
   const scriptPath = join(profileDir, "fixture-live-script.jsonl");
   write(scriptPath, jsonl(LIVE_SCRIPT));
   written.push(scriptPath);
+
+  // ⑦ --stress：三种压力场景的数据面（默认 seed 不含 ⇒ 旧基线字节不变）。
+  if (stress) {
+    // ① 240 个模型的供应商：写工作区 .agent/providers.json（真实自定义供应商形制）
+    const providersPath = join(workspaceDir, ".agent", "providers.json");
+    write(providersPath, JSON.stringify({
+      version: 1,
+      providers: [{
+        id: "stress", label: "压力测试供应商（240 模型）", protocol: "openai",
+        baseURL: "http://127.0.0.1:9/v1", apiKeyEnv: "CAIRN_FIXTURE_KEY", allowLocalEndpoint: true,
+        models: STRESS_MODELS.map((m) => ({ id: m.id, model: m.id, tier: "standard", ...m })),
+      }],
+    }, null, 2) + "\n");
+    written.push(providersPath);
+
+    // ② 长对话：六段思考 + 五簇工具（覆盖主 fixture 的最小会话占位）
+    const longPath = join(sessionsRoot, `${STRESS_LONG_SESSION_ID}.jsonl`);
+    write(longPath, jsonl(STRESS_LONG_EVENTS));
+    utimesSync(longPath, new Date(now), new Date(bucketMtime("today", now)));
+    written.push(longPath);
+
+    // ③ 隐藏目录多 + 目录深：真建出来（listDir 会 stat，不存在就列不出）
+    for (const d of STRESS_HIDDEN_DIRS) {
+      const dir = join(workspaceDir, d);
+      mkdirSync(dir, { recursive: true });
+      write(join(dir, "placeholder.txt"), "fixture\n");
+      written.push(dir);
+    }
+    let deep = workspaceDir;
+    for (const seg of STRESS_DEEP_PATH) {
+      deep = join(deep, seg);
+      mkdirSync(deep, { recursive: true });
+      written.push(deep);
+    }
+    write(join(deep, "leaf.ts"), "export const leaf = true;\n");
+    // 深层里也放隐藏项（展开后仍应默认隐藏）
+    mkdirSync(join(deep, ".hidden-deep"), { recursive: true });
+    written.push(join(deep, ".hidden-deep"));
+  }
 
   const { pem } = fixtureKeyPair();
   return {

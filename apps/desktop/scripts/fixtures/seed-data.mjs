@@ -128,6 +128,58 @@ export const PERM_SESSIONS = [
   { id: "fixture-perm-plain", title: "无覆盖：跟随默认档", bucket: "today", prefs: { surfaceMode: "code" } },
 ];
 
+/** 压力场景 fixture（2026-12-07 业主第 4 项）——**只在 snapshot --stress 时注入**。
+ *
+ *  与 --perm 同一纪律：不进默认 seed，旧基线保持字节可比。
+ *  三种真实场景，各盖一个此前没有取证的面：
+ *   ① 240 个模型的供应商 → 模型启用弹窗（搜索/滚动/行形态在真实规模下的表现）
+ *   ② 5 段以上思考记录的长对话 → 过程带折叠（多段思考 + 多簇工具）
+ *   ③ 隐藏目录多且目录很深的项目 → 文件面板（默认隐藏 . 开头 + 深层展开）
+ */
+
+/** ① 240 个模型：真实供应商目录规模（OpenRouter 量级）。名字按真实命名习惯分布，
+ *  含长名（截断压力）、思考声明有无（高级钮显隐）、价格有无（单位显示）。 */
+export const STRESS_MODEL_COUNT = 240;
+export const STRESS_MODELS = Array.from({ length: STRESS_MODEL_COUNT }, (_, i) => {
+  const families = ["deepseek", "qwen", "glm", "llama", "mistral", "gemma", "phi", "yi"];
+  const fam = families[i % families.length];
+  const size = ["7b", "13b", "32b", "70b", "236b"][i % 5];
+  // 每 17 个一个超长名（截断压力）；每 3 个支持思考；每 4 个有价格
+  const long = i % 17 === 0 ? "-instruct-preview-experimental-2026-12-long-context" : "";
+  return {
+    id: `${fam}-${size}${long}-${String(i).padStart(3, "0")}`,
+    contextWindow: [8192, 32768, 131072, 1000000][i % 4],
+    ...(i % 3 === 0 ? { reasoningEfforts: ["low", "medium", "high"] } : {}),
+    ...(i % 4 === 0 ? { price: { inputPerMTok: 0.14 + (i % 7) * 0.1, outputPerMTok: 0.28 + (i % 5) * 0.2 } } : {}),
+  };
+});
+
+/** ② 长对话：6 段思考 + 5 簇工具（含 1 次失败），最后才是答复。
+ *  过程带折叠的真实压力：摘要数要对、展开后每段思考都在、失败簇默认展开失败项。 */
+export const STRESS_LONG_SESSION_ID = "fixture-stress-long";
+export const STRESS_LONG_EVENTS = (() => {
+  const out = [{ type: "session_meta" }, { type: "user_message", ts: BASE_TS, content: "把这个模块从头核一遍，逐段说明你查了什么。" }];
+  let t = BASE_TS;
+  const step = (ms) => { t += ms; return t; };
+  for (let i = 0; i < 6; i += 1) {
+    out.push({ type: "thinking_delta", ts: step(1000), callId: `s${i}`,
+      text: `第 ${i + 1} 段：先确认这一处的口径。\n查一下调用方有没有别的假设。\n再决定要不要改。` });
+    out.push({ type: "tool_call", ts: step(500), id: `s-call-${i}`, name: "read_file", args: { path: `src/mod/part-${i}.ts` } });
+    out.push({ type: "tool_result", ts: step(800), callId: `s-call-${i}`, ok: i !== 3,
+      ...(i === 3 ? { output: "Permission denied: src/mod/part-3.ts" } : { output: `// part-${i}\nexport const v = ${i};\n` }) });
+    out.push({ type: "usage", ts: step(200), callId: `s${i}`, inputTokens: 100 + i, outputTokens: 20 });
+  }
+  out.push({ type: "assistant_message", ts: step(1000),
+    content: "六段都核过了：第 4 处读不到（权限），其余五处口径一致。建议只改第 4 处的访问方式。" });
+  return out;
+})();
+
+/** ③ 深目录 + 多隐藏目录：文件面板的真实项目形态。
+ *  隐藏目录 8 个（.git/.agent/.claude/.venv/.cache/.idea/.vscode/.github），
+ *  可见深层 6 级（src/renderer/components/composer/deep/nested/leaf）。 */
+export const STRESS_HIDDEN_DIRS = [".git", ".agent", ".claude", ".venv", ".cache", ".idea", ".vscode", ".github"];
+export const STRESS_DEEP_PATH = ["src", "renderer", "components", "composer", "deep", "nested", "leaf"];
+
 /** 长模型 id（2026-12-06）：不在目录里的 wire 名，芯片会原样吐它。
  *  取自业主真实配置（provider id = custom，上游模型名自带 cn:）——不是编的长串。 */
 export const PERM_LONG_MODEL_ID = "cn:hy4flash-free";
