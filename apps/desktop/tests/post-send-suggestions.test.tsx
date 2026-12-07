@@ -6,6 +6,7 @@ import { readAppSurface } from "./helpers/app-surface";
 import { getStrings } from "../src/renderer/state/locale";
 import { Stream } from "../src/renderer/components/Stream";
 import { projectPostSendSuggestions } from "../src/renderer/derived/post-send-suggestions";
+import { POST_SEND_SUGGESTION_CANDIDATES, RETIRED_POST_SEND_CANDIDATES } from "../src/renderer/derived/post-send-candidates";
 import type { StreamRow } from "../src/renderer/derived/stream";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -62,13 +63,21 @@ describe("post-send suggestions", () => {
     expect(getStrings("zh-CN").quickStarts.suggestExplain).toBe("解释这个项目的结构");
   });
 
-  it("workbench 不再喂候选（2026-12-07 试用反馈 5：暂不显示建议行）", () => {
+  it("行为级防回归：把 workbench 的真候选喂进真渲染链，建议行不出现（2026-12-07 试用反馈 5）", () => {
+    // 单一事实源：候选常量。谁把三行加回来，这条在**渲染面**红，不是只在字符串比对里红。
+    expect(POST_SEND_SUGGESTION_CANDIDATES).toEqual([]);
+    const projected = projectPostSendSuggestions([user, assistant], POST_SEND_SUGGESTION_CANDIDATES);
+    expect(projected.visible).toBe(false);
+    const html = renderToStaticMarkup(
+      <Stream rows={[user, assistant]} streaming={false}
+        suggestions={POST_SEND_SUGGESTION_CANDIDATES} onSuggestionPick={() => undefined} />,
+    );
+    expect(html).not.toContain('data-cds="PostSendSuggestions"');
+    // 留档的旧候选仍拿得到（恢复时一眼看到原样），但不许被消费。
+    expect(RETIRED_POST_SEND_CANDIDATES()).toHaveLength(3);
     const surface = readAppSurface();
-    // 数据源摘掉：候选数组为空——接回三行即红，防「决定了不显示又悄悄回来」。
-    expect(surface).toContain("const postSendSuggestions = useMemo<readonly string[]>(() => [], [headerStrings])");
-    expect(surface).not.toContain("quickStarts.suggestExplain");
-    // 投影在无候选时不渲染（既有口径保留）。
-    expect(projectPostSendSuggestions([user, assistant], []).visible).toBe(false);
+    expect(surface).toContain("const postSendSuggestions = POST_SEND_SUGGESTION_CANDIDATES");
+    expect(surface).not.toContain("suggestions={RETIRED_POST_SEND_CANDIDATES");
   });
 
   it("does not mount on an empty stream or during a live response", () => {
