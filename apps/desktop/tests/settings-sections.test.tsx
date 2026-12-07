@@ -300,13 +300,13 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(h).toContain("pv-item");        // 供应商行（状态点 + 名称）
     expect(h).toContain("智谱 GLM");        // kind id 上屏前翻人话
     expect(h).toContain("pv-detail-name"); // 详情头 = 选中供应商名
-    expect(h).toContain("保存到钥匙串");
+    expect(h).toContain("保存密钥到钥匙串");
     expect(h).toContain("添加供应商");       // 列表底部添加入口（详情里出空白新增表单）
     // API Key 字段：标签在上、输入 + 保存按钮同一行
     expect(h).toContain("ss-flabel");
     expect(h).toContain('class="ui-input-row"');
     expect(h.indexOf("ui-input-row") < h.indexOf('type="password"')).toBe(true);
-    expect(h.indexOf('type="password"') < h.indexOf("保存到钥匙串")).toBe(true);
+    expect(h.indexOf('type="password"') < h.indexOf("保存密钥到钥匙串")).toBe(true);
     // 已存 key 的徽章（按选中通道过滤）+ env 提示色小字
     expect(h).toContain("ss-badge");
     expect(h).toContain('aria-label="删除 glm 的 key"');
@@ -425,7 +425,7 @@ describe("批 6：权限与安全段（OptionCard 四档 + danger 自动模式/�
     expect(h).toContain("ss-opt-warn");
     // 口径与 PermissionMenu 的 MODE_LABEL 同源（设置面直接读那份词表，不再抄第二份）
     // （riskAskAt 仍是 high）。旧文案「全部放行」让用户以为切了就万事大吉 ⇒ 实测读成"切换没用"。
-    expect(h).toContain("低风险直接做，高风险再出卡");
+    expect(h).toContain("低风险直接做，高风险操作仍会先问你");
     expect(h).not.toContain("全部放行");
     // 2026-12-06：完全允许不再是可选卡，而是说明位（它只能是任务级覆盖）。
     // 说明位必须告诉读者它在哪开、以及为什么不能当默认。

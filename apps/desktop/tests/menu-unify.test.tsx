@@ -64,7 +64,7 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     // 2026-12-01 业主：这档与首页「开启自动模式」是同一功能 ⇒ 统一叫「自动模式」。
     for (const s of ["只读", "需要审批", "自动模式", "完全允许"]) expect(h).toContain(s);
     // 2026-12-06 文案改人话（内部词「出卡」「一律拒」下架）。
-    for (const d of ["只看不动：不改文件、不跑命令", "改文件、跑命令前逐次问你", "按风险自动放行：低风险直接做，高风险再出卡", "不再询问任何操作"]) {
+    for (const d of ["只看不动：不改文件、不跑命令", "改文件、跑命令前逐次问你", "按风险自动放行：低风险直接做，高风险操作仍会先问你", "不再询问任何操作"]) {
       expect(h).toContain(d);
     }
     // 反向钉：那句谎话不许回来
@@ -112,8 +112,8 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
   it("确认卡文案：标题 + 危险说明 +〔取消 / 确认切换（danger）〕", () => {
     const h = renderToStaticMarkup(<PermissionConfirm mode="auto" onCancel={() => undefined} onConfirm={() => undefined} />);
     expect(h).toContain("开启自动模式？");
-    expect(h).toContain("不再逐笔出卡");
-    expect(h).toContain("出网仍要审批");
+    expect(h).toContain("不再逐次询问");
+    expect(h).toContain("高风险操作仍会先问你");
     expect(h).toContain("取消");
     expect(h).toContain("确认切换");
     expect(h).toContain("mini-btn danger");

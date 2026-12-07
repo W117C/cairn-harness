@@ -66,7 +66,7 @@ describe("连拦降级只动本任务", () => {
       expect(selectSessionMode).toHaveBeenCalledExactlyOnceWith("default");
       expect(setSettings).not.toHaveBeenCalled();
       expect(setMode).not.toHaveBeenCalled();
-      expect(notices.join("\n")).toContain("本任务权限");
+      expect(notices.join("\n")).toContain("已切换到");
     } finally {
       act(() => root.unmount());
       host.parentNode?.removeChild(host);

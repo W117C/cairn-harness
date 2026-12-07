@@ -108,6 +108,10 @@ describe("等待 Logo 的展示生命周期", () => {
   it("结束或切换到空闲会话后，陈旧 waiting 也不能留下动效", () => {
     const html = renderToStaticMarkup(<Stream rows={[]} streaming={false} waiting />);
     expect(html).not.toContain('class="cairn-loader"');
-    expect(html).toContain('data-running="false"');
+    // gen-bar 已上移容器层（2026-12-07 试用反馈 7）：Stream 本体不再产出它，
+    // 未运行态的条由 WorkbenchView 的容器层渲染（data-running=false）——源码钉。
+    const { readFileSync } = require("node:fs") as typeof import("node:fs");
+    const wv = readFileSync(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url), "utf8");
+    expect(wv).toContain('data-running={(runningActive || pendingSession) ? "true" : "false"}');
   });
 });

@@ -124,7 +124,7 @@ describe("合并后的权限弹层", () => {
     expect((html.match(/perm-item is-locked/g) ?? []).length).toBe(4);
     expect(html).toContain("只看不动：不改文件、不跑命令");
     expect(html).toContain("改文件、跑命令前逐次问你");
-    expect(html).toContain("按风险自动放行：低风险直接做，高风险再出卡");
+    expect(html).toContain("按风险自动放行：低风险直接做，高风险操作仍会先问你");
     expect((html.match(/aria-disabled="true"/g) ?? []).length).toBe(4);
   });
 
