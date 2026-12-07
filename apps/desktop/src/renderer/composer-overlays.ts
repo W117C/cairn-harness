@@ -8,7 +8,7 @@
 // 缺陷本体（真机复现）：模型菜单此前自己一份 open 态，与 Composer 的 `menu` 槽互不知情
 // ⇒ 模型菜单开着时点用量环，两个浮层同屏叠放（几何真的重叠，命中测试落在用量浮层上）。
 // 现在开合真相在此一处，模型菜单是受控件。
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { nextOverlay, type OverlayLayer } from "./overlay-mutex";
 
 /** 旧 `menu` 语义的成员（attach/perm/meter）——既有代码读它，不必全改。 */
@@ -26,6 +26,28 @@ const composerCloseListeners = new Set<() => void>();
 export function onComposerLayerOpen(fn: () => void): () => void {
   composerCloseListeners.add(fn);
   return () => { composerCloseListeners.delete(fn); };
+}
+
+/**
+ * 反向通道（2026-12-07 业主抓到「点工具跳两个窗口」）：**外部**要求 Composer 侧整槽收起。
+ *
+ * 为什么要单独一条，而不是复用 onComposerLayerOpen：
+ * `onComposerLayerOpen` 是「Composer 开了 ⇒ 通知别人让路」，方向是 Composer → 外部。
+ * 而顶栏开「工具」时需要的是反方向——「外部开了 ⇒ Composer 让路」。
+ *
+ * 此前 WorkbenchView 用 `openComposerMenu("attach")` 想当然地当关闭用，但那个信号的语义是
+ * **开** attach 层（Composer.tsx 的信号消费里 `sig.kind === "attach"` 走 `setMenu("attach")`），
+ * 于是点一次「工具」= 工具菜单 + 「+」菜单同屏。**信号只能开层，没有「关」的参数可选**，
+ * 所以缺的是一条真正的关闭通道，不是换个参数。
+ */
+const composerDismissListeners = new Set<() => void>();
+export function onComposerLayersDismiss(fn: () => void): () => void {
+  composerDismissListeners.add(fn);
+  return () => { composerDismissListeners.delete(fn); };
+}
+/** 让 Composer 侧当前层全部收起（不改它自己的槽值——由订阅方就地 setLayer("none")）。 */
+export function dismissComposerLayers(): void {
+  for (const fn of composerDismissListeners) fn();
 }
 
 export interface ComposerOverlaySlot {
@@ -52,6 +74,8 @@ export interface ComposerOverlaySlot {
 /** Composer 的浮层槽：一次只开一个层。 */
 export function useComposerOverlaySlot(): ComposerOverlaySlot {
   const [layer, setLayer] = useState<OverlayLayer>("none");
+  // 外部（顶栏工具/项目）开层时整槽收起。空依赖：setLayer 是稳定的。
+  useEffect(() => onComposerLayersDismiss(() => { setLayer("none"); }), []);
   const menu: ComposerMenu =
     layer === "attach" || layer === "perm" || layer === "meter" ? layer : "none";
   const setMenu = useCallback((next: ComposerMenu): void => {

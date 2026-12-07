@@ -44,7 +44,11 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
   const downAt = useRef<{ x: number; y: number } | null>(null);
   const DRAG_THRESHOLD_PX = 4;
   return (
-    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+    // modal={false}（2026-12-07）：Radix 默认 modal 会给页面盖一层不可见屏障，
+    // **外部点击全被吞掉**——实测「工具」菜单开着时点「＋」/模型芯片，点击不生效、
+    // 菜单也不关，用户以为按钮坏了。浮层互斥由我们自己的槽管（开别的 ⇒ 工具收起），
+    // 不需要 Radix 再叠一层模态隔离。
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           className="tb-btn tb-action"

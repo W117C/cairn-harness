@@ -4,7 +4,7 @@ import type { RevertTurnTarget } from "../state/message-actions";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { SendOutcome } from "../state/run-queue";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
-import { nextComposerOverlayLayer, onComposerLayerOpen } from "../composer-overlays";
+import { dismissComposerLayers, nextComposerOverlayLayer, onComposerLayerOpen } from "../composer-overlays";
 import { POST_SEND_SUGGESTION_CANDIDATES } from "../derived/post-send-candidates";
 import type { OverlayLayer } from "../overlay-mutex";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
@@ -512,15 +512,27 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     applyToolbarLayer("project", false);
     setToolsOpen(false);
   }), [applyToolbarLayer]);
+  // 顶栏项目下拉与工具菜单同属 toolbar 带：开一个 ⇒ 另一个让路（同一张互斥表）。
+  // 2026-12-07 业主抓到「点工具跳两个窗口」时一并查出：项目下拉的 toggle 此前只管自己，
+  // 既不关工具菜单也不关 Composer 层 ⇒ 「项目 + 工具」「项目 + 模型」同样会同屏。
+  const applyProjectOpen = useCallback((next: boolean): void => {
+    if (next) {
+      setToolsOpen(false);
+      dismissComposerLayers();
+    }
+    applyToolbarLayer("project", next);
+  }, [applyToolbarLayer]);
   const applyToolsOpen = useCallback((next: boolean): void => {
     if (next) {
       applyToolbarLayer("project", false);
-      // 工具菜单也是浮层：开它时 Composer 侧当前层必须让路（信号的 attach 分支同理：
-      // Composer 已开的模型/权限会被信号接管的 attach 关掉）。
-      openComposerMenu("attach");
+      // 工具菜单也是浮层：开它时 Composer 侧当前层必须让路。
+      // 2026-12-07 业主抓到「点工具跳两个窗口」：此前这里调 `openComposerMenu("attach")`，
+      // 但那个信号的语义是**开** attach 层，不是关——于是工具菜单与「+」菜单同屏。
+      // 现在走真正的关闭通道（composer-overlays 的 dismissComposerLayers）。
+      dismissComposerLayers();
     }
     setToolsOpen(next);
-  }, [applyToolbarLayer, openComposerMenu]);
+  }, [applyToolbarLayer]);
   // 工作树动作并入顶栏项目下拉（2026-12-06 第二批第 2 项：扳手已移除）。
   const [wtMenuOpen, setWtMenuOpen] = useState(false);
   const wtHeaderRef = useRef<HTMLDivElement | null>(null);
@@ -548,7 +560,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (composerMenuSignal !== null && composerMenuSignal.seq !== 0) applyToolbarLayer("project", false);
   }, [composerMenuSignal, applyToolbarLayer]);
 
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyToolbarLayer("project", toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
