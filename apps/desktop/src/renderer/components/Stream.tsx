@@ -24,6 +24,7 @@ import { isPlainShortOutput } from "../derived/tool-output";
 import { formatDuration } from "../derived/format-duration";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
 import { projectPostSendSuggestions } from "../derived/post-send-suggestions";
+import { describeRunError } from "../derived/run-error";
 import { ProcessFold } from "./ProcessFold";
 import { STR } from "../strings";
 import { useStrings } from "../state/locale";
@@ -408,6 +409,25 @@ const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
 }, toolClusterPropsEqual);
 
 import type { StreamActions } from "../stream-actions";
+
+/** 运行失败的显示面：一句人话 + 可展开的技术原文（2026-12-07）。
+ *  独立成组件是因为错误行所在的 Stream 主体没有 useStrings()。
+ *  认不出的串（detail === null）原样显示——界面不说它并不知道的事。 */
+function RunErrorText({ raw }: { raw: string }) {
+  const strings = useStrings();
+  const v = describeRunError(raw);
+  return (
+    <>
+      <span className="err-title">{v.title}</span>
+      {v.detail !== null && (
+        <details className="err-detail">
+          <summary>{strings.runError.detailLabel}</summary>
+          <code className="err-raw">{v.detail}</code>
+        </details>
+      )}
+    </>
+  );
+}
 
 function AssistantActions(props: { text: string; eventId: number; eventRef?: EventRef; round: number; actions: StreamActions }) {
   const strings = useStrings();
@@ -865,7 +885,10 @@ export const Stream = memo(function Stream(props: {
                 {/* 2026-12-04（阶段 3A-5）：图标与正文同高。原 14px 图标配 1.7 行高
                     （约 24px 行盒）显得偏小；改成 16px 并由 CSS 对齐首行中线。 */}
                 <span className="err-glyph" aria-hidden="true"><AlertTriangle size={16} /></span>
-                <span className="t">{r.text}</span>
+                {/* 2026-12-07 业主抓到「fetch failed」裸奔上屏：RunErrorEvent 的契约写着
+                    「渲染侧负责转义」，但这里一直是 `text={r.text}` 原样透传。
+                    现在人话上屏、原文收进「详情」折叠（业主 12-02 定的规则）。 */}
+                <span className="t"><RunErrorText raw={r.text} /></span>
                 <span className="meta">
                   {canRetry && (
                     <button

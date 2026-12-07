@@ -866,6 +866,24 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .row.error-row .err-glyph svg { display: block; }
 .row.error-row .meta { margin-left: auto; gap: var(--space-sm); color: hsl(var(--text-400)); }
+/* 运行失败的人话面（2026-12-07）：人话常显，技术原文收进「详情」折叠。
+   业主 12-02 定的规则：人话 + 可展开的技术详情，不得裸露 remote method 报错原文。 */
+.row.error-row .err-title { display: block; }
+.row.error-row .err-detail { margin-top: 4px; }
+.row.error-row .err-detail > summary {
+  cursor: pointer; color: hsl(var(--text-400)); font-size: var(--fs-caption-md);
+  list-style: none; display: inline-flex; align-items: center; gap: 4px;
+}
+.row.error-row .err-detail > summary::-webkit-details-marker { display: none; }
+.row.error-row .err-detail > summary::before { content: "▸"; font-size: 10px; transition: transform var(--t-fast); }
+.row.error-row .err-detail[open] > summary::before { transform: rotate(90deg); }
+.row.error-row .err-detail > summary:hover { color: hsl(var(--text-300)); }
+.row.error-row .err-raw {
+  display: block; margin-top: 4px; padding: 6px 8px;
+  background: hsl(var(--bg-200) / 60%); border-radius: var(--radius-sm);
+  color: hsl(var(--text-400)); font-family: var(--font-mono); font-size: var(--fs-caption-sm);
+  white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow-y: auto;
+}
 /* 错误行重试（brief 六）：常驻可见、danger 描边但不满涂——错误态里它是恢复动作，不是删除动作。 */
 .err-retry {
   display: inline-flex; align-items: center; gap: 4px;

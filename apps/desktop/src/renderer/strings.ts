@@ -666,6 +666,12 @@ export const STR = {
     fullAccessDesc: "不再询问任何操作",
   },
   // 过程带折叠行（2026-11-02 真机订正）：一轮的最终答复落地后，答复之前的一切收成一行。
+  /** 运行失败的人话面（2026-12-07 业主抓到「fetch failed」裸奔上屏）。
+   *  转义规则在 derived/run-error.ts；这里只放「详情」折叠的标签。 */
+  runError: {
+    detailLabel: "详情",
+    rawLabel: "原始报错",
+  },
   processFold: {
     label: "思考与工具",
     toolCount: "{n} 次工具调用",
