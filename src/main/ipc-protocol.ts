@@ -190,8 +190,10 @@ export type { SearchProvider } from "../tools/web-search";
  *        存量 full-access 默认档迁回 default 并写回，降档要通知）。
  *  v86 = 任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。
  *  v87 = 一轮 run 的身份：RunResponse.runId 与 openSession 回包的 runId；主进程额外推送
- *        run_started / run_finished 合成事件（不带 agent_id，与 agent_status 的 worker 子流区分）。 */
-export const IPC_PROTOCOL_VERSION = 87;
+ *        run_started / run_finished 合成事件（不带 agent_id，与 agent_status 的 worker 子流区分）。
+ *  v88 = AskPayload.alwaysEffect（卡上「总是允许」实际落在哪一档：tool / host / downgraded）；
+ *        web_fetch 的 always 改按 URL host 落库（permissions.always.json 的 pattern 列）。 */
+export const IPC_PROTOCOL_VERSION = 88;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -566,6 +568,10 @@ export interface AskPayload {
   reason?: string;
   risk?: "none" | "low" | "medium" | "high" | "critical";
   riskReasons?: string[];
+  /** 2026-12-07：卡上「总是允许」实际会落在哪一档（门侧现算，渲染层不重复判）：
+   *  host = web_fetch 按域名生效；downgraded = 点了也会被 L4-risk 降回逐次确认；
+   *  tool = 裸工具名。缺席 = 旧宿主，按 tool 处理。 */
+  alwaysEffect?: "tool" | "host" | "downgraded";
   /** M1e：审批送达时间戳（徽标 ≤1s 验收用，Date.now 毫秒）；缺省 = 未标注。 */
   sentAt?: number;
   /** 这张卡属于哪个会话。此前缺省 ⇒ 渲染层的单一 `ask` 态渲染"最后到达的那张卡"，

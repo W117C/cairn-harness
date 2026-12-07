@@ -4,6 +4,9 @@ export const gateStrings = {
   approve: "允许 · 本次",
   reject: "拒绝",
   alwaysAllow: "总是允许",
+  /** 2026-12-07：web_fetch 的「总是允许」按域名（不是整个工具）。 */
+  alwaysAllowHost: "总是允许此域名",
+  confirmAlwaysHost: "确认 · 总是此域名",
   confirmSessionKind: "确认 · 本任务此类",
   confirmSessionCommand: "确认 · 本任务此命令",
   confirmAlways: "确认 · 总是",
@@ -11,6 +14,8 @@ export const gateStrings = {
   downgrade: "降档回默认档",
   escHint: "按 Esc 稍后决定",
   networkNote: "批准 = 本次命令放行网络出网（一次性，不记忆）",
+  /** 「总是允许」会被 L4-risk 降回逐次确认时，卡上的替代说明。 */
+  alwaysDowngradedNote: "此工具每次都需确认（「总是允许」会被高风险保护降回逐次确认）· 可在 设置 → 网络 开启「联网免批」",
   expand: "展开详情",
   collapse: "收起详情",
   riskMedium: "中风险",

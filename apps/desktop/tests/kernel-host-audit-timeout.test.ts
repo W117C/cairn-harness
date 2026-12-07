@@ -58,7 +58,9 @@ beforeEach(async () => {
   }
   vi.stubEnv("M3A_AGENTS_DEMO", "0");
   await script([{ type: "assistant_message", content: "finished" }]);
-  host = makeHost(50);
+  // 300ms 预算（不是 50）：预算测试要量「3 段顺序 vs 一段」的差别，50ms 在满载 CI 上会被
+  // 调度抖动吞掉（实测全量跑出现过 130ms 门槛的假红）。300ms × 2 轮仍在可接受时长内。
+  host = makeHost(300);
 });
 
 afterEach(async () => {
@@ -142,13 +144,14 @@ describe("三段审计共用一个总预算（2026-12-07 业主追补）", () =>
     const startedAt = Date.now();
     await expect(run(id)).resolves.toMatchObject({ ok: true });
     const elapsed = Date.now() - startedAt;
-    // 旧实现 ≈ 3×50ms + run（≈180ms）；新实现 ≈ 1×50ms + run（≈80ms）。门槛 130ms 两边分得开。
-    expect(elapsed).toBeLessThan(130);
+    // 旧实现 ≈ 3×300ms + run（≈900ms+）；新实现 ≈ 1×300ms + run。门槛 600ms 两边分得开，
+    // 且能容忍满负载下的调度抖动（这正是一次假红教我的：区分度要大于抖动幅度）。
+    expect(elapsed).toBeLessThan(600);
     expect(host.runningCount()).toBe(0);
 
     const againAt = Date.now();
     await expect(run(id)).resolves.toMatchObject({ ok: true });
-    expect(Date.now() - againAt).toBeLessThan(130);
+    expect(Date.now() - againAt).toBeLessThan(600);
     expect(host.runningCount()).toBe(0);
   });
 });

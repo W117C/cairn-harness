@@ -90,6 +90,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v84 → v85：StateResponse 增 permissionDefaultDowngraded（存量 full-access 默认档迁回 default 并写回，降档要通知）。
     // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。
     // v86 → v87：一轮 run 的身份（RunResponse.runId / openSession 回包 runId / run_started·run_finished）。
-    expect(IPC_PROTOCOL_VERSION).toBe(87);
+    // v87 → v88：AskPayload.alwaysEffect（卡面按实际授权粒度渲染：tool / host / downgraded）。
+    expect(IPC_PROTOCOL_VERSION).toBe(88);
   });
 });

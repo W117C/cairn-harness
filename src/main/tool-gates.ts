@@ -22,6 +22,7 @@ import {
   evaluate,
   gateBase,
   isNetworkCommandCall,
+  webFetchHostOfUrl,
   isWriteCall,
   loadWorkspacePermissionRules,
   newAutonomySession,
@@ -37,6 +38,8 @@ import {
   type ToolResultWithAudit,
 } from "../permissions";
 import { alwaysRulesPath, readPermissionFile, savePermissionRules, splitCommandChain } from "../permissions/rules";
+import { alwaysRuleEntries, type AlwaysScopeEffect } from "../permissions/always-rules";
+import { isShellFamily, staticRisk } from "../permissions/risk";
 import type { GlmToolSpec } from "../providers/glm";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
 import type { ToolContext, ToolName } from "../tools/base";
@@ -200,6 +203,16 @@ export function gatedTool(
       // 判据挂在 verdict === "ask" → approved 这一条真实发生过的人工决议上，不挂在分类器上。
       // 完全允许档（2026-11-03 业主裁决）没有卡可问，按档放行——见 networkProfileFor 的注释。
       const wantsNetwork = isNetworkCommandCall(name as ToolName, args);
+      // web_fetch 的「总是允许」按**域名**（2026-12-07 业主裁）：有 URL host 就允许持久授权，
+      // 出网家族其余成员（web_search/web_doc/browser_navigate）仍钉 once——不给整个出网面免批。
+      const hostGrant = (name as string) === "web_fetch" ? webFetchHostOfUrl(args.url) : undefined;
+      // 卡面要知道「总是允许」实际会怎样：host = 按域名生效；downgraded = 点了也会被 L4-risk
+      // 降回逐次确认（非 shell + 静态 high）；tool = 裸工具名生效。
+      const alwaysEffect: AlwaysScopeEffect = hostGrant !== undefined
+        ? "host"
+        : (!isShellFamily(name) && d.risk === "high" && staticRisk(name as ToolName, args).level === "high")
+          ? "downgraded"
+          : "tool";
       let humanApproved = false;
       if (d.verdict === "ask") {
         if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
@@ -214,6 +227,7 @@ export function gatedTool(
           // 网络命令的批准现在真的放行出网（此前批了也没用——OS 层从没写过 network 规则），
           // 所以把这层后果写进卡片理由：批准必须是知情的。
           reason: withSkillAllowNote(name, d.reason) + (wantsNetwork ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
+          alwaysEffect,
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -236,7 +250,8 @@ export function gatedTool(
             { ...gateBase(d, aMode), verdict: r.reason === "unattended" ? "unattended" : r.reason === "timeout" ? "timeout" : "rejected" });
         }
         // scope 回写（§10.4）：网络类命令强制 once（出网审计，scope 不放行）
-        const effScope: AskScope = wantsNetwork ? "once" : r.scope;
+        // scope 回写：出网家族钉 once；web_fetch 有域名时允许 host 级持久授权（范围 = 该域名）。
+        const effScope: AskScope = wantsNetwork && hostGrant === undefined ? "once" : r.scope;
         manualScope = effScope;
         // 人工批准已成立 ⇒ 这一条命令这一次执行可以走网络放行支（一次性，不写规则库、不入 scope）。
         // 「asked」由 d.verdict 现算，不另存状态——网络 profile 的三条条件里只有这一条是事件性的。
@@ -842,14 +857,9 @@ async function persistAlwaysRule(workspace: string, name: string, args: Record<s
     // 把 `pnpm test && echo done` 整条当 pattern 存，匹配时它已不是任何一段 ⇒ 这条授权
     // **永远匹配不上**——用户点过一次、回执照报成功、下一条同样的命令照旧弹卡。
     // 只存第一段也不够（余下的段 miss 照样整链 miss）。单段命令（绝大多数）形状不变。
-    const rules = [...existing];
-    if (name === "run_shell" && typeof args.command === "string") {
-      for (const seg of splitCommandChain(args.command)) {
-        rules.push({ behavior: "allow", tool: name, pattern: seg, scope: "always" });
-      }
-    } else {
-      rules.push({ behavior: "allow", tool: name, scope: "always" });
-    }
+    // 三种粒度都在纯函数 `alwaysRuleEntries`（可零依赖判卷）：shell 逐段、web_fetch 按域名、
+    // 其余裸工具名。web_fetch 的 url 解析不出 host ⇒ 回落裸工具名（会被 L4-risk 降级，不编授权）。
+    const rules = [...existing, ...alwaysRuleEntries(name, args, splitCommandChain, webFetchHostOfUrl)];
     await savePermissionRules(path, rules);
   });
   alwaysRuleWrites = write.catch(() => undefined);

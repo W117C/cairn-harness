@@ -389,12 +389,16 @@ function ruleApplies(ruleTool: string, tool: string): boolean {
   return isShellFamily(ruleTool) && isShellFamily(tool);
 }
 
-/** deny 压过 ask；只有整条链都匹配时，allow 才能放行。 */
-export function judgeChain(rules: PermissionRule[], tool: string, command?: string): ChainVerdict {
+/** deny 压过 ask；只有整条链都匹配时，allow 才能放行。
+ *
+ *  **非 shell 工具的匹配值**（2026-12-07）：`command` 缺席时不再一律用空串——
+ *  web_fetch 传 URL host（用户点「总是允许」落的是域名 pattern，见 persistAlwaysRule）。
+ *  空串语义原样保留（裸工具名条目命中整段），老调用点不变。 */
+export function judgeChain(rules: PermissionRule[], tool: string, command?: string, matchValue?: string): ChainVerdict {
   // 项目策略可以收紧权限，不能代替本机用户授权。
   const applicable = rules.filter((r) => ruleApplies(r.tool, tool) && (r.layer !== "project" || r.behavior !== "allow"));
   if (applicable.length === 0) return { verdict: "miss" };
-  const segments = command === undefined ? [""] : splitCommandChain(command);
+  const segments = command === undefined ? [matchValue ?? ""] : splitCommandChain(command);
   if (segments.length === 0) return { verdict: "miss" };
   let worst: RuleHit | null = null;
   let allHit = true;

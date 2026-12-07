@@ -33,7 +33,7 @@ const INSTALL_CHANNELS = {
 
 describe("plugin install IPC wiring", () => {
   it("exposes the install surface at the current protocol", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(87);
+    expect(IPC_PROTOCOL_VERSION).toBe(88);
     const channels = INVOKE_CHANNELS as Record<string, string>;
     for (const [key, channel] of Object.entries(INSTALL_CHANNELS)) {
       expect(channels[key]).toBe(channel);

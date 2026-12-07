@@ -255,6 +255,26 @@ export function scopeKey(tool: string, args: Record<string, unknown>): string {
   return tool + "\u241F*";
 }
 
+/** web_fetch 的 URL host（小写、去尾点、去端口；解析不出 ⇒ undefined）。
+ *  **按域名授权**（2026-12-07 业主裁）：这是 web_fetch 的「总是允许」粒度——
+ *  点一次只免这个域名的出网，不是整个工具、更不是整个出网面。
+ *  非 URL 字面量（模型给了怪物参数）返回 undefined ⇒ 调用方回落裸工具名/逐次确认。 */
+export function webFetchHostOfUrl(url: unknown): string | undefined {
+  if (typeof url !== "string" || url.trim() === "") return undefined;
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase().replace(/\.$/, "");
+    return host === "" ? undefined : host;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 非 shell 工具的规则匹配值（judgeChain 的第四参）：web_fetch 用 host，其余空串。
+ *  空串保留旧语义（裸工具名条目命中整段）；只有 web_fetch 能按域名命中 pattern 条目。 */
+export function ruleMatchValueOf(tool: string, args: Record<string, unknown>): string | undefined {
+  return (tool as string) === "web_fetch" ? webFetchHostOfUrl(args.url) : undefined;
+}
+
 export function isNetworkCommandCall(tool: ToolName, args: Record<string, unknown>): boolean {
   // web_fetch：出网**就是**这个工具本身（不是"某个命令碰巧要联网"）。
   // 这一支的用处不在 L4-network 那条出口（它长在 `if (!policy.writeAsk)` 里，只读/默认两档
@@ -532,7 +552,7 @@ export function evaluate(
   }
 
   // ---- L1 deny 规则：命中即拦 ----
-  const chain = judgeChain(s.rules, tool, cmd);
+  const chain = judgeChain(s.rules, tool, cmd, ruleMatchValueOf(tool, args));
   if (chain.verdict === "deny") {
     return { verdict: "deny", layer: "L1-deny", reason: ruleHitReason("deny 规则命中", chain) };
   }

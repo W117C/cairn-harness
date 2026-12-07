@@ -47,6 +47,10 @@ export function ApprovalCard(props: {
   // 项目外附件是**本轮一次性**读取授权：不提供「本会话此类 / 总是允许」——
   // 那两个按钮的语义是持久 scope，而附件 grant 按设计不落盘、不跨 run。
   const oneShot = a.tool === "attachment";
+  // 「总是允许」实际会落在哪一档（门侧现算，2026-12-07）：host = web_fetch 按域名；
+  // downgraded = 点了也会被 L4-risk 降回逐次确认——这种卡不再摆一枚会骗人的钮。
+  const alwaysEffect = a.alwaysEffect ?? "tool";
+  const downgraded = alwaysEffect === "downgraded";
   const chip = a.risk === "medium"
     ? { label: strings.gate.riskMedium, cls: "chip risk" }
     : a.risk === "high"
@@ -62,7 +66,7 @@ export function ApprovalCard(props: {
         { id: "reject", label: strings.gate.reject, tone: "outline" },
         { id: "approve", label: strings.gate.approve, tone: "primary" },
         { id: "session_kind", label: a.tool === "run_shell" ? strings.gate.confirmSessionCommand : strings.gate.confirmSessionKind, tone: "outline" },
-        { id: "always", label: strings.gate.confirmAlways, tone: "outline" },
+        { id: "always", label: alwaysEffect === "host" ? strings.gate.confirmAlwaysHost : strings.gate.confirmAlways, tone: "outline" },
         { id: "cancel", label: strings.gate.cancel, tone: "ghost" },
       ]
     : [
@@ -71,7 +75,7 @@ export function ApprovalCard(props: {
            注意：这里只改视觉权重，**不动权限逻辑**——「总是允许」在高风险时
            仍照常渲染（现有逻辑唯一排除条件是 tool==="attachment"，见 :49/:70）。 */
         { id: "reject", label: strings.gate.reject, tone: "outline" },
-        ...(oneShot ? [] : [{ id: "arm_always", label: strings.gate.alwaysAllow, tone: "ghost" as const }]),
+        ...(oneShot || downgraded ? [] : [{ id: "arm_always", label: alwaysEffect === "host" ? strings.gate.alwaysAllowHost : strings.gate.alwaysAllow, tone: "ghost" as const }]),
         { id: "approve", label: strings.gate.approve, tone: "primary" },
       ];
   const decideChoice = (choiceId: string): void => {
@@ -136,6 +140,11 @@ export function ApprovalCard(props: {
           {props.onDowngrade !== undefined && (
             <button className="btn ghost" onClick={() => { props.onDowngrade?.(); }}>{strings.gate.downgrade}</button>
           )}
+        </div>
+      )}
+      {downgraded && (
+        <div className="note-tier" role="status">
+          <span>{strings.gate.alwaysDowngradedNote}</span>
         </div>
       )}
       <div className="card-actions">

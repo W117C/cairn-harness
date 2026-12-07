@@ -70,7 +70,7 @@ export class AskGate {
   request(
     tool: ToolName | string,
     args: Record<string, unknown>,
-    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string } = {},
+    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string; alwaysEffect?: "tool" | "host" | "downgraded" } = {},
   ): Promise<AskOutcomeResult> {
     const askId = "ask-" + String(++this.seq);
     if (this.opts.unattended || (this.opts.hasAnswerer && !this.opts.hasAnswerer())) {
