@@ -223,6 +223,7 @@ export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Elem
       {settingsOpen && (
         <Suspense fallback={null}>
           <SettingsPanel
+            hasWorkspace={activeWorkspace !== null}
             onClose={() => setSettingsOpen(false)}
             {...(settingsSection !== undefined ? { initialSection: settingsSection } : {})}
             onSettingsSaved={() => {

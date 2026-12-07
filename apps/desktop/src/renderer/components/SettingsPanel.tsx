@@ -195,6 +195,8 @@ export function SettingsPanel(props: {
   onClose: () => void;
   initialSection?: SectionId;
   onSettingsSaved?: () => void;
+  /** 当前窗口是否已打开项目（试用反馈 3）：透传给供应商表单保存钮置灰。缺席 = 原行为。 */
+  hasWorkspace?: boolean;
 }): React.JSX.Element {
   // 语言选择跟随共享 runtime：跨窗广播直接更新已打开面板，不另起状态、不触发设置读写。
   const activeLocale = useLocale();
@@ -855,6 +857,7 @@ export function SettingsPanel(props: {
                 onDeleteKey={(p) => void deleteKey(p)}
                 checkMsg={checkMsg}
                 onCheck={runCheck}
+                hasWorkspace={props.hasWorkspace}
                 onCustomSaved={() => { refresh(); props.onSettingsSaved?.(); }}
                 onOpenSearch={() => setSection("network")}
               />

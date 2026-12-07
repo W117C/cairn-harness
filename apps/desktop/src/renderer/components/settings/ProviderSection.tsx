@@ -47,6 +47,8 @@ export function ProviderSection(props: {
   checkMsg: { tone: "wait" | "ok" | "err"; text: string; hint?: string } | null;
   onCheck: () => void;
   onCustomSaved: () => void;
+  /** 当前窗口是否已打开项目（试用反馈 3）：透传给自定义供应商表单的保存钮置灰。 */
+  hasWorkspace?: boolean;
   /** 直接进入可填写和测试的联网设置。 */
   onOpenSearch: () => void;
 }): React.JSX.Element {
@@ -238,7 +240,7 @@ export function ProviderSection(props: {
                     <div className="ap-empty">{STR.provider.loadingConfig}</div>
                   )
                 ) : (
-                  <CustomProviderForm key={`edit-${activeCustom}`} editing={editingEntry} onSaved={() => { props.onCustomSaved(); }} />
+                  <CustomProviderForm key={`edit-${activeCustom}`} editing={editingEntry} hasWorkspace={props.hasWorkspace} onSaved={() => { props.onCustomSaved(); }} />
                 )}
               </>
             ) : addMode ? (
@@ -246,7 +248,7 @@ export function ProviderSection(props: {
                 <div className="pv-detail-head">
                   <span className="pv-detail-name">{STR.provider.addProvider}</span>
                 </div>
-                <CustomProviderForm key="add" onSaved={() => { setAddMode(false); props.onCustomSaved(); }} />
+                <CustomProviderForm key="add" hasWorkspace={props.hasWorkspace} onSaved={() => { setAddMode(false); props.onCustomSaved(); }} />
               </>
             ) : (
               <>

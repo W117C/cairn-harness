@@ -20,7 +20,16 @@ export const settingsStrings = {
     checkTitle: "向 {provider} 拉一次模型清单（不消耗模型额度）",
     apiKeyPlaceholder: "粘贴 API Key",
     saveBusy: "保存中…",
-    saveKey: "保存到钥匙串",
+    saveKey: "保存密钥到钥匙串",
+    /** 保存区（2026-12-07 试用反馈 3）：行标签别写「保存」（和钥匙串那个同名），
+     *  两处文案说清存去哪：
+     *  · 钥匙串 = 本机钥匙串（密钥）
+     *  · 工作区 = 当前项目目录里的 .agent/providers.json（供应商与模型清单） */
+    saveKeyTitle: "保存密钥",
+    saveWorkspace: "保存供应商到工作区",
+    saveWorkspaceDesc: "写入当前项目的供应商配置，不影响其它项目。需要先打开一个项目。",
+    needsProjectSave: "先在左侧打开一个项目，再回来保存。",
+    saveFailedTitle: "保存失败",
     safeStorageBlocked: "安全存储不可用，无法保存密钥。密钥不会写入明文文件。",
     removeKey: "删除 {provider} 的 key",
     capabilitiesTitle: "模型能力",

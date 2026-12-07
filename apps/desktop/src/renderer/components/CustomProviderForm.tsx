@@ -15,6 +15,8 @@ import { formatTokens } from "../derived/format-tokens";
 import { isLocalEndpointURL, selectAllRows } from "./provider-form";
 import { ModalSurface } from "./ModalSurface";
 import { Field, SettingsRow } from "./settings-ui";
+import { humanizeIpcError } from "../ipc-error";
+import type { SurfaceError } from "../surface-error";
 
 type Protocol = "openai" | "anthropic" | "gemini";
 
@@ -280,6 +282,9 @@ export function ModelPickModal(props: {
 export function CustomProviderForm(props: {
   /** 保存成功后通知外层：设置页据此重拉 provider 清单，App 据此重拉模型面。 */
   onSaved?: () => void;
+  /** 当前窗口是否已打开项目（2026-12-07 试用反馈 3）：没有 ⇒ 保存置灰并说明原因，
+   *  不让用户点了才吃 IPC 报错。缺席 = 不置灰（旧调用面/判卷保持原行为）。 */
+  hasWorkspace?: boolean;
   /** 编辑模式（2026-10-24 业主：自定义供应商在右详情就地编辑）：预填已存配置，保存按同名覆盖。
    *  null/缺席 = 新增模式（原行为）。
    *  `models` 是每个模型已存的**思考声明**（2026-11-03）：有了它，改 key 再保存不会把用户手写的
@@ -304,7 +309,7 @@ export function CustomProviderForm(props: {
   /** 选中模型的数值覆盖（上下文窗口 / 最大输出）：表单里的可编辑清单唯一出口；探测时清空。 */
   const [overrides, setOverrides] = useState<Record<string, ModelNumericOverride>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | SurfaceError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const keyInput = useRef<HTMLInputElement>(null);
   const pickerButton = useRef<HTMLButtonElement | null>(null);
@@ -348,7 +353,7 @@ export function CustomProviderForm(props: {
       setOverrides({}); // 新探测 = 新目录，旧覆盖值作废（编辑模式的手改也会被探测刷新——保存过的值仍在已存配置里）
       setPickerOpen(true); // 拉到清单直接弹选择窗，别让用户在表单里翻一整面墙
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(humanizeIpcError(err, "获取模型失败"));
     } finally {
       setBusy(false);
     }
@@ -390,7 +395,8 @@ export function CustomProviderForm(props: {
       try {
         await window.agent.setSettings({ provider: providerId, ...(firstModel !== "" ? { model: firstModel } : {}) });
       } catch (err) {
-        switchNote = `。但**没能自动切过去**（${err instanceof Error ? err.message : String(err)}）——可以在模型菜单里手动选它`;
+        switchNote = `。已保存的配置在模型菜单里手动选它即可切换。`;
+        void err;
       }
       setNotice(
         `已保存 ${String(models.length)} 个模型${switchNote}。可在对话输入框选择使用，密钥已安全保存在本机。`,
@@ -406,7 +412,7 @@ export function CustomProviderForm(props: {
       setSelected({});
       setThinking({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(humanizeIpcError(err, STR.provider.saveFailedTitle));
     } finally {
       setBusy(false);
     }
@@ -524,8 +530,8 @@ export function CustomProviderForm(props: {
           {discovered.warnings.map((w) => (
             <div key={w} className="sp-note">注意：{w}</div>
           ))}
-          <SettingsRow label="保存">
-            <button className="mini-btn primary" disabled={busy} onClick={() => void save()}>保存到工作区</button>
+          <SettingsRow label={STR.provider.saveKeyTitle} desc={props.hasWorkspace === false ? STR.provider.needsProjectSave : STR.provider.saveWorkspaceDesc}>
+            <button className="mini-btn primary" disabled={busy || props.hasWorkspace === false} onClick={() => void save()}>{STR.provider.saveWorkspace}</button>
           </SettingsRow>
           {pickerOpen && (
             <ModelPickModal
@@ -541,7 +547,23 @@ export function CustomProviderForm(props: {
           )}
         </>
       )}
-      {error !== null && <div className="sp-note err" role="alert">{error}</div>}
+      {error !== null && (
+        <div className="sp-note err" role="alert">
+          {typeof error === "string" ? error : (
+            <span className="sp-error-human">
+              <span className="sp-error-title">{error.title}</span>
+              {error.body !== undefined && <span className="sp-error-body">{error.body}</span>}
+              {error.next !== undefined && <span className="sp-error-next">{error.next}</span>}
+              {error.detail !== undefined && error.detail !== "" && (
+                <details className="sp-error-detail">
+                  <summary>{STR.errorStrip.viewDetail}</summary>
+                  <code>{error.detail}</code>
+                </details>
+              )}
+            </span>
+          )}
+        </div>
+      )}
       {notice !== null && <div className="sp-note" role="status">{notice}</div>}
     </section>
   );
