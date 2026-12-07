@@ -62,11 +62,13 @@ describe("post-send suggestions", () => {
     expect(getStrings("zh-CN").quickStarts.suggestExplain).toBe("解释这个项目的结构");
   });
 
-  it("workbench supplies localized candidates and the existing inject-text path", () => {
+  it("workbench 不再喂候选（2026-12-07 试用反馈 5：暂不显示建议行）", () => {
     const surface = readAppSurface();
-    expect(surface).toContain("suggestions={postSendSuggestions}");
-    expect(surface).toContain("const postSendSuggestions = useMemo");
-    expect(surface).toContain("onSuggestionPick={injectText}");
+    // 数据源摘掉：候选数组为空——接回三行即红，防「决定了不显示又悄悄回来」。
+    expect(surface).toContain("const postSendSuggestions = useMemo<readonly string[]>(() => [], [headerStrings])");
+    expect(surface).not.toContain("quickStarts.suggestExplain");
+    // 投影在无候选时不渲染（既有口径保留）。
+    expect(projectPostSendSuggestions([user, assistant], []).visible).toBe(false);
   });
 
   it("does not mount on an empty stream or during a live response", () => {

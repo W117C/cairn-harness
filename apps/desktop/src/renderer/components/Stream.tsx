@@ -985,6 +985,8 @@ export const Stream = memo(function Stream(props: {
     <>
       <div className="gen-bar" data-running={streaming ? "true" : "false"} aria-hidden="true" />
       {out.map((o) => <Fragment key={o.key}>{o.node}</Fragment>)}
+      {/* 2026-12-07 试用反馈 5：候选在 WorkbenchView 已摘掉（暂不显示建议行）；
+          这里保留渲染点，候选非空时才出现。要恢复显示只改数据源一处。 */}
       {suggestions.visible && props.onSuggestionPick !== undefined && (
         <PostSendSuggestions items={suggestions.items} onPick={props.onSuggestionPick} />
       )}

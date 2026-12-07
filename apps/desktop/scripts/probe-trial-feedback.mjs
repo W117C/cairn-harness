@@ -101,7 +101,7 @@ R.thinking = await page.evaluate(() => {
 });
 // 5) 建议行
 R.suggestions = await page.evaluate(() => {
-  const el = document.querySelector(".post-send-suggestions, [class*='suggest']");
+  const el = document.querySelector('[data-cds="PostSendSuggestions"]');
   return { present: el !== null, text: el?.textContent?.slice(0, 80) ?? null };
 });
 await shot("before-thinking");

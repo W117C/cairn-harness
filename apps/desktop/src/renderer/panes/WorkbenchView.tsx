@@ -381,11 +381,10 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const pendingSession = pendingSend && activeId === null;
   const page = pageForDestination(destination);
   const headerStrings = useStrings();
-  const postSendSuggestions = useMemo(() => [
-    headerStrings.quickStarts.suggestExplain,
-    headerStrings.quickStarts.suggestRun,
-    headerStrings.quickStarts.suggestPlan,
-  ], [headerStrings]);
+  // 2026-12-07 试用反馈 5：此前决定「回复后暂不显示建议行」，但候选被接回了流尾。
+  // 固定三行候选从数据源摘掉——projection 收到空候选即不渲染（projectPostSendSuggestions）。
+  // 词表与组件保留，要恢复时把这三行加回数组即可（一处）。
+  const postSendSuggestions = useMemo<readonly string[]>(() => [], [headerStrings]);
   // 2026-12-03 业主第 6 条：自动化页的「全部 / 已启用 / 已暂停」**只留在页内顶部那一组**。
   // 侧栏再放一份是同一件事两个入口（而且侧栏那三行比页面内容还抢眼）⇒ 这一页不往侧栏投筛选项。
   // 2026-12-04 业主第 3 条：记忆页同理 —— 「全部 / 项目层 / 全局层」只留在页内顶部那一组，
