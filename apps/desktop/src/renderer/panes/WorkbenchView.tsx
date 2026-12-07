@@ -259,7 +259,7 @@ export interface WorkbenchViewDeps {
   draftRestore: { forSession: string | null; forWorkspace: string | null; text: string; attachments: RunAttachmentReference[]; seq: number; } | undefined;
   /** 第三参 `forceQueue`（第 9 点）：只入队、不插话（「加入队列」钮专用）。
    *  返回值只给 ⌘↩ 判打断时点：`/goal` 要先落目标再入队（Promise），普通消息同步入队（undefined）。 */
-  sendWithGoal: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean) => void | Promise<SendDisposition>;
+  sendWithGoal: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean, forceSteer?: boolean) => void | Promise<SendDisposition>;
   configuredProviders: Set<string> | undefined;
   thinkingBySession: MutableRefObject<Map<string, string>>;
   /** 空屏上选的思考档（下一条新会话起点）；activeId 为 null 时 Composer 显示它。 */
@@ -870,7 +870,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               injectedToken={injectedToken}
               draftRemap={draftRemap}
               {...(draftRestore !== undefined ? { restoreDraft: draftRestore } : {})}
-              onSend={(t, attachments, forceQueue, front) => sendWithGoal(t, attachments, forceQueue ?? false, front ?? false)}
+              onSend={(t, attachments, forceQueue, front, forceSteer) => sendWithGoal(t, attachments, forceQueue ?? false, front ?? false, forceSteer ?? false)}
               onCancel={() => { if (activeId !== null) cancelRunHeal(activeId); }}
               onPickDirectory={() => window.agent.pickDirectory()}
               onPickFiles={() => window.agent.pickFiles()}

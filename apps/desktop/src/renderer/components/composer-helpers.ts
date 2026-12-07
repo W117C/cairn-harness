@@ -22,6 +22,13 @@ export function showQueueButton(running: boolean, canSend: boolean): boolean {
   return running && canSend;
 }
 
+/** 「插话」钮的显隐判据（纯函数，判卷锚，2026-12-07 业主裁）：运行中、有话说、且**没有附件**。
+ *  插话是显式动作（回车在运行中默认排队，见 send-queue.steerRouteOf）；带附件的消息只能走下一轮
+ *  （要过引用校验与装载），摆一颗点下去会变成排队的插话钮就是按钮在说谎。 */
+export function showSteerButton(running: boolean, canSend: boolean, attachmentCount: number): boolean {
+  return running && canSend && attachmentCount === 0;
+}
+
 /** 附件 chip 图标分类（纯函数，判卷锚）：图片族按扩展名认，其余文件兜底（目录由 kind 决定）。 */
 export function fileIconKind(name: string): "image" | "file" {
   const dot = name.lastIndexOf(".");

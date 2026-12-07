@@ -414,14 +414,16 @@ import type { StreamActions } from "../stream-actions";
  *  独立成组件是因为错误行所在的 Stream 主体没有 useStrings()。
  *  认不出的串（detail === null）原样显示——界面不说它并不知道的事。 */
 function RunErrorText({ raw }: { raw: string }) {
-  const strings = useStrings();
+  // 变量名用 STR：strings.test 的死键棘轮只认 `STR.<完整点路径>` 这种真实消费形状；
+  // 写成局部名 `strings.` 会让**活着的键**被误报成死键（2026-12-07 实测）。
+  const STR = useStrings();
   const v = describeRunError(raw);
   return (
     <>
       <span className="err-title">{v.title}</span>
       {v.detail !== null && (
-        <details className="err-detail">
-          <summary>{strings.runError.detailLabel}</summary>
+        <details className="err-detail" aria-label={STR.runError.rawLabel}>
+          <summary>{STR.runError.detailLabel}</summary>
           <code className="err-raw">{v.detail}</code>
         </details>
       )}

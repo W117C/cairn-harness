@@ -213,12 +213,12 @@ describe("打断接线哨兵（源码级，第十三遍）", () => {
     expect(appSrc).not.toContain("void window.agent.runCancel(id)");
   });
 
-  it("⌘↩ 的 front 一路传到底：Composer → sendWithGoal → send → enqueueQueued(front)", () => {
+  it("✘↩ 的 front（以及插话的 steer）一路传到底：Composer → sendWithGoal → send → enqueueQueued(front)", () => {
     // 只把字面量写进 submit、不往下传＝消息仍排到队尾（打断后先发的还是老消息）。
-    expect(appSrc).toContain("sendWithGoal(t, attachments, forceQueue ?? false, front ?? false)");
+    expect(appSrc).toContain("sendWithGoal(t, attachments, forceQueue ?? false, front ?? false, forceSteer ?? false)");
     expect(appSrc).toContain("enqueueQueued(sendQueue.current.get(sendKey!) ?? []");
-    expect(appSrc).toContain("void send(text, attachments, forceQueue, front);");
-    expect(appSrc).toContain("return send(cmd.objective, attachments, forceQueue, front);");
+    expect(appSrc).toContain("void send(text, attachments, forceQueue, front, forceSteer);");
+    expect(appSrc).toContain("return send(cmd.objective, attachments, forceQueue, front, forceSteer);");
   });
 
   it("⌘↩ 的打断时点接线：onSend 的返回值交给 interruptAfterSend，不再拿到就打断", () => {
@@ -286,11 +286,15 @@ describe("⌘↩ 的打断时点（第 1206 页：先入队，后打断）", () 
   });
 });
 
-describe("第 9 点·插话的三条路（纯函数判据，不依赖 DOM/运行态）", () => {
+describe("发送去向的三条路（纯函数判据，不依赖 DOM/运行态；2026-12-07 业主裁：回车=排队）", () => {
   const baseInput = { sessionId: "s1", running: true, forceQueue: false, attachmentCount: 0 };
 
-  it("★ 运行中 + 纯文本 + 没要求排队 ⇒ steer（送进这一轮，不新开 run）", () => {
-    expect(steerRouteOf(baseInput)).toBe("steer");
+  it("★ 运行中 + 纯文本 + 没显式插话 ⇒ queue（本批核心：不再默认插话）", () => {
+    expect(steerRouteOf(baseInput)).toBe("queue");
+  });
+
+  it("★ 显式插话（「插话」钮）+ 无附件 ⇒ steer（送进这一轮，不新开 run）", () => {
+    expect(steerRouteOf({ ...baseInput, forceSteer: true })).toBe("steer");
   });
 
   it("★ 空闲 ⇒ run（不能把「起新一轮」错当插话）", () => {

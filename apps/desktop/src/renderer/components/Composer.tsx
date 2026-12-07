@@ -2,7 +2,8 @@
 // 沿革（行为语义按代际保留）：
 //  · 2026-10-15（第二十遍业主裁「上下文环 → 带上百分数」）：用量环照 v3-lite .ring——环心带上下文百分数、
 //    环钉在发送/中断钮左侧；未知窗口/本会话未跑=「—」（不假报 0，title 分口径说清）。
-//  · v2.17 运行中可沟通：运行中不禁输入——回车=入队（队尾）、⌘/Ctrl+↩=插到队首并打断；权限档运行中禁用；
+//  · v2.17 运行中可沟通：运行中不禁输入——回车=**排队**、⌘/Ctrl+↩=插到队首并打断、插话=显式「插话」钮
+//    （2026-12-07 业主裁定：此前运行中回车实际是插话，而占位文案一直写着「排队」——文案与代码对不上），权限档运行中禁用；
 //    模型档位菜单内锁定而思考档可调（C-21）。
 //  · 第二十四遍业主裁 A②「Tab 想下一条」：建议只在按 Tab 时出手；空框空闲右侧一枚 Tab 键帽。
 // P2 契约（plan 2026-10-16）：
@@ -22,14 +23,14 @@ import type { PermissionMode, ProjectRecord, ProviderInfo, RunAttachmentReferenc
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, ListEnd, Square } from "lucide-react";
+import { ArrowUp, CornerDownRight, ListEnd, Square } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter, hasUsageData } from "./UsageMeter";
 import { usePopoverDismiss, useMenuKeyboard } from "./Popover";
 import { parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
 import { useComposerOverlaySlot } from "../composer-overlays";
-import { filePathOf, showQueueButton } from "./composer-helpers";
+import { filePathOf, showQueueButton, showSteerButton } from "./composer-helpers";
 import { ComposerAttachmentChip, stripRenderFields, type AttachmentItem } from "./ComposerAttachments";
 import { ComposerPermissionMenu } from "./ComposerPermissionMenu";
 import { ComposerDock } from "./composer/ComposerDock";
@@ -41,7 +42,7 @@ import { ComposerAttachControl } from "./composer/ComposerAttachControl";
 import { environmentLabel, slashCommandOf, thinkingSupportedFor } from "./composer/composer-labels";
 import { composerDropHandlers } from "./composer/composer-drop";
 import { storedDrafts } from "./composer/composer-draft-store";
-export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
+export { fileIconKind, formatSize, showQueueButton, showSteerButton } from "./composer-helpers";
 import { useStrings } from "../state/locale";
 import { withKeys } from "../shortcuts";
 import { slashItems, slashMatches, type SlashSkill } from "../slash";
@@ -125,12 +126,12 @@ export function Composer(props: {
   injectedAttachment?: { path: string; kind: "file" | "directory"; seq: number };
   /** v7 元素选择结果：seq 递增触发一次；只入一枚可整枚移除的 chip，不把整段选择器/HTML 塞进草稿。 */
   injectedElement?: PickedElementSignal;
-  /** 第三个参数 `forceQueue`：**只入队、不插话**。
-   *  为什么需要它：运行中的回车现在默认插话到本轮（第 9 点），但「加入队列」那颗钮点下去
-   *  必须**真的排队**——按钮写着「加入队列」却把话插进当前轮，按钮就在说谎。
-   *  缺省 undefined = 走默认语义（先试插话、不在跑则回落排队）。
-   *  第四个参数 `front`：入队时插到队首（⌘↩「打断并发送」——现在要发的就是这一条）。 */
-  onSend: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean) => void | Promise<SendDisposition>;
+  /** 第三个参数 `forceQueue`：**只入队、不插话**（「加入队列」钮 / ⌘↩ 打断并发送）。
+   *  第四个参数 `front`：入队时插到队首（⌘↩「打断并发送」——现在要发的就是这一条）。
+   *  第五个参数 `forceSteer`：**显式插话进本轮**（「插话」钮）；2026-12-07 业主裁定之前，
+   *  运行中的回车默认就是这个行为，而输入框文案却一直写着「排队」——两者对不上，现已改为
+   *  回车=排队、插话=显式动作（见 send-queue.steerRouteOf）。 */
+  onSend: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean, forceSteer?: boolean) => void | Promise<SendDisposition>;
   onCancel: () => void;
   onModeChange: (mode: PermissionMode) => void;
   /** 设置里的默认档：权限弹层底部要报「新任务用哪档」。 */
@@ -632,21 +633,22 @@ export function Composer(props: {
     const cap = Number.parseFloat(getComputedStyle(ta).maxHeight);
     ta.style.height = `${String(Number.isFinite(cap) ? Math.min(ta.scrollHeight, cap) : ta.scrollHeight)}px`;
   };
-  // v2.17 运行中可沟通：运行中 onSend 走 App 的按会话队列（回车=入队）；
+  // 运行中 onSend 走 App 的按会话队列（回车=排队，2026-12-07 业主裁）；
   // interrupt=true（⌘/Ctrl+Enter）时先插到队首再打断本轮——收束在轮界，队列随即派发（App 侧语义）。
-  const submit = (opts?: { interrupt?: boolean; forceQueue?: boolean; front?: boolean }) => {
+  // steer=true（「插话」钮）是本轮唯一的插入口，其它路径都不再自动插话。
+  const submit = (opts?: { interrupt?: boolean; forceQueue?: boolean; front?: boolean; steer?: boolean }) => {
     if (!canSend) return;
     // 元素选择：完整选择器/HTML 只在这里拼到消息前，输入框里从头到尾只有一枚短 chip。
     // 用户删掉 chip = 这次不带元素上下文；不存在「删了半行选择器，发出去的是半截」的中间态。
     const context = pickedElementContext(pickedElements);
     const typed = text.trim();
     const outgoing = context === "" ? typed : typed === "" ? context : `${context}\n\n${typed}`;
-    // 打断并发送必须先入队：onSend 在运行中默认会尝试「插话」进当前轮，随后 onCancel 把
-    // 这一轮打断——插进去的那句话跟着这轮一起消失。forceQueue 让这句话排到轮后，由收束链派发；
+    // 打断并发送必须先入队：随后 onCancel 会把这一轮打断——如果这句话被插进本轮，
+    // 它会跟着这轮一起消失。forceQueue 让这句话排到轮后，由收束链派发；
     // front 再把它插到队首（「打断并发送」＝现在发这一条，不是排在之前排的老消息后面）。
     // `/goal` 还要等 setGoal 落定才入队（onSend 返回 Promise）：打断时点交给 interruptAfterSend，
     // 早打断会让收束链先派走老队首，这条反而排在后面。
-    const dispatched = props.onSend(outgoing, stripRenderFields(attachments), opts?.forceQueue === true || opts?.interrupt === true, opts?.front === true);
+    const dispatched = props.onSend(outgoing, stripRenderFields(attachments), opts?.forceQueue === true || opts?.interrupt === true, opts?.front === true, opts?.steer === true);
     const sent = typed;
     if (sent !== "") {
       const hist = historyRef.current.get(draftKeyRef.current) ?? [];
@@ -919,6 +921,7 @@ export function Composer(props: {
             if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
             if (composing.current) return;
             e.preventDefault();
+            // 回车：空闲=起新一轮，运行中=排队（2026-12-07 业主裁；插话走「插话」钮）。
             // ⌘/Ctrl+Enter：运行中=打断并发送（插到队首后打断）；空闲时与回车同义。
             submit(e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true, front: true } : undefined);
           }}
@@ -931,7 +934,7 @@ export function Composer(props: {
             : disabled && props.running ? STR.composer.placeholderGate
             : disabled ? STR.composer.placeholderCreating
             : props.stopped ? STR.composer.placeholderStopped
-            : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图，撤销旧「不摆常驻提示」裁）
+            : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图）：2026-12-07 起代码真的排队了，文案不再是谎
             : STR.composer.placeholder
           }
           disabled={disabled}
@@ -1076,6 +1079,19 @@ export function Composer(props: {
           ) : null}
           send={
             <>
+              {/* 插话钮（2026-12-07 业主裁）：运行中回车默认排队，插话降级为这枚显式动作——
+                  有话说、且没有附件/元素（那些要走下一轮的装载路径）才出现（判据在 showSteerButton）。 */}
+              {showSteerButton(props.running, canSend, attachments.length + pickedElements.length) && (
+                <button
+                  className="send-btn steer"
+                  aria-label={STR.composer.steerAria}
+                  title={STR.composer.steerTitle}
+                  onClick={() => { submit({ steer: true }); }}
+                >
+                  <CornerDownRight size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{STR.composer.steerLabel}</span>
+                </button>
+              )}
               {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
               {showQueueButton(props.running, canSend) && (
                 <button

@@ -114,35 +114,37 @@ export async function drainQueue(
   }
 }
 
-/** 运行中按回车/发送时，这条消息该走哪条路（第 9 点·轮中插话，2026-10-23）。
+/** 运行中按回车/发送时，这条消息该走哪条路（2026-12-07 业主裁定改写）。
  *
  *  三条路，语义相反，**必须先判再发**：
- *   · `steer`    —— 送进正在跑的那一轮（不新开 run、不改轮次）；
- *   · `queue`    —— 排到本轮结束后自动发（用户明确要排队，或主进程说「不在运行」，或带附件）；
+ *   · `steer`    —— 送进正在跑的那一轮（不新开 run、不改轮次）；**只有 `forceSteer` 显式要求才走**；
+ *   · `queue`    —— 排到本轮结束后自动发（运行中的默认去向）；
  *   · `run`      —— 空闲，起新一轮。
  *
- *  为什么抽成纯函数：这段判据原本内联在 `send()` 里，被「会话是否运行中」与「主进程怎么答」
- *  两层状态各切一刀，而**离屏界面根本立不住那个状态**（第 681 页记的冒烟失败）。
- *  把它做成纯函数，三条路的分岔就能不依赖 DOM/运行态被钉死，`send()` 只负责执行。
+ *  为什么改（本函数是「文案与代码打脸」的现场）：旧实现让运行中回车默认插话，
+ *  而输入框占位一直写着「继续输入以排队后续修改」——业主 2026-12-07 复现时以为在排队，
+ *  其实话已当场送进本轮。回车回到它被承诺的语义（排队），插话降级为显式动作（「插话」钮）。
  *
- *  `forceQueue` 是用户显式意图（点「加入队列」钮）：按钮写着「加入队列」却把话插进当前轮，
- *  就是按钮在说谎——所以它的优先级高于一切插话条件。
- *  附件同理：附件要过引用校验与装载，属下一轮的入口，半路塞进当前轮会把校验绕开。 */
+ *  `forceQueue` 是用户显式要求排队（「加入队列」钮 / ⌘↩ 先入队再打断）：优先级高于一切插话条件。
+ *  附件同理只能走下一轮：附件要过引用校验与装载，半路塞进当前轮会把校验绕开。
+ *  `forceSteer` 是用户显式点「插话」；带附件时仍回落 `queue`（按钮显隐另由 showSteerButton 保证）。 */
 export function steerRouteOf(input: {
   /** 当前是否有活动会话；空屏（null）只可能是起新一轮。 */
   sessionId: string | null;
   /** 渲染层的运行集判据（真值来源见 run-queue 的 keyOf）。 */
   running: boolean;
-  /** 用户显式要求排队（「加入队列」钮）。 */
+  /** 用户显式要求排队（「加入队列」钮 / ⌘↩）。 */
   forceQueue: boolean;
   /** 本条消息带来的附件数。 */
   attachmentCount: number;
+  /** 用户显式要求插话进本轮（「插话」钮）。 */
+  forceSteer?: boolean;
 }): "run" | "queue" | "steer" {
   if (input.sessionId === null) return "run";
   if (!input.running) return "run";
   if (input.forceQueue) return "queue";
   if (input.attachmentCount > 0) return "queue";
-  return "steer";
+  return input.forceSteer === true ? "steer" : "queue";
 }
 
 /** 主进程对 `runSteer` 的应答是否等于「真送进去了」（决定要不要落回入队）。 */

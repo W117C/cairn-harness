@@ -1,6 +1,7 @@
 // 思考行默认折叠 + 标题 + 次要色（2026-12-07 试用反馈 1）。
 // 判卷读源码声明（与既有 thinking-live-flow 同口径）+ 计算值经探针实测：
-// textColor rgb(61,61,58)（text-300 次要色，非正文 86%）、bodyBorderLeft 3px solid。
+// textColor rgb(61,61,58)（text-300 次要色，非正文 86%）、bodyBorderLeft 1px solid
+// （2026-12-07 二改：3px/hairline-strong 在浅底上太突兵，收到 1px/hairline）。
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThinkingLive } from "../src/renderer/components/Stream";
@@ -29,10 +30,12 @@ describe("思考过程默认折叠", () => {
 });
 
 describe("展开体分层（次要色 + 小一号 + 左细线）", () => {
-  it("think-body-inner 用 text-300 次要色 + 3px 左细线", () => {
+  it("think-body-inner 用 text-300 次要色 + 1px 左细线", () => {
     expect(css).toContain(".think-body-inner");
     const block = css.slice(css.indexOf(".think-body-inner {"));
-    expect(block.slice(0, 900)).toContain("border-left: 3px solid var(--hairline-strong)");
+    expect(block.slice(0, 900)).toContain("border-left: 1px solid var(--hairline)");
+    // 不许回退成 3px 粗线（业主 2026-12-07 原话「很突兀」）。
+    expect(block.slice(0, 900)).not.toContain("border-left: 3px solid");
     expect(block.slice(0, 900)).toContain("color: hsl(var(--text-300))");
   });
   it("stream-process.css 的 md-body 同口径（次要色 + caption-md）", () => {

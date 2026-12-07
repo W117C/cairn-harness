@@ -1,9 +1,11 @@
-/** 运行中那颗「加入队列」钮必须**真的排队**（第 9 点，2026-10-23）。
+/** 运行中的三个入口不许混（第 9 点，2026-10-23；2026-12-07 业主裁改写）。
  *
- *  动因：运行中回车改成「插话到本轮」之后，同一个 onSend 路径被两种意图共用。
- *  若队列钮也走默认语义，点「加入队列」的人会看到话被插进当前轮——**按钮在说谎**，
- *  而这类谎在界面上完全看不出来（两种结局都显示「发出去了」）。
- *  本判据钉的就是这一个分岔：队列钮传 `forceQueue`，回车不传。
+ *  动因：运行中的 onSend 被三种意图共用——回车（默认）、「加入队列」钮、⌘↩ 打断并发送。
+ *  任何一处传错意图，用户在界面上都看不出来（三种结局都显示「发出去了」），
+ *  而后果差一整轮的工作：话可能插进正在跑的那轮，也可能排在老消息后面。
+ *
+ *  2026-12-07 之后的分岔：**回车=排队**（不再默认插话），插话=「插话」钮显式传 steer，
+ *  队列钮传 forceQueue，⌘↩ 传 forceQueue+front。本判据钉的就是这四个岔口。
  *
  *  本仓无 jsdom（见 render-structure.test.tsx 头注），所以走 SSR 结构 + 源码断言两面。
  */
@@ -17,28 +19,37 @@ import { showQueueButton } from "../src/renderer/components/Composer";
 
 const composerSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Composer.tsx", import.meta.url)), "utf8");
 
-describe("运行中：插话与排队的两个入口不混", () => {
+describe("运行中：排队 / 插话 / 打断并发送 三个入口不混", () => {
   it("队列钮的点击传 forceQueue（否则「加入队列」实际会插话）", () => {
     // 源码面：队列钮那一行的 onClick 必须带 forceQueue: true
     expect(composerSrc).toMatch(/showQueueButton[\s\S]{0,400}submit\(\{\s*forceQueue:\s*true\s*\}\)/);
   });
 
-  it("普通 Enter 不传 forceQueue（默认=先试插话）；⌘↩ 必须传（先排队再打断）", () => {
-    // submit 的缺省调用点（Enter / 发送钮）不带这个参数 <<<
-    expect(composerSrc).toMatch(/const submit = \(opts\?: \{ interrupt\?: boolean; forceQueue\?: boolean; front\?: boolean \}\)/);
-    // 两处显式 forceQueue：队列钮 + ⌘↩（打断并发送必须先排队，否则 onSend 会插话、onCancel 再把这轮杀掉）
+  it("普通 Enter 走默认（排队）；⌘↩ 必须传 forceQueue（先排队再打断）", () => {
+    // submit 的缺省调用点（Enter / 发送钮）不带强制参数 <<<
+    expect(composerSrc).toMatch(/const submit = \(opts\?: \{ interrupt\?: boolean; forceQueue\?: boolean; front\?: boolean; steer\?: boolean \}\)/);
+    // 两处显式 forceQueue：队列钮 + ⌘↩（打断并发送必须先排队，否则 onCancel 会把插进去的话一起杀掉）
     const occurrences = composerSrc.match(/forceQueue:\s*true/g) ?? [];
     expect(occurrences).toHaveLength(2);
     expect(composerSrc).toContain("e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true, front: true }");
   });
 
-  it("⌘↩ 的 front 必须真的交给 onSend（否则「打断并发送」会排在老消息后面）", () => {
-    // 第三个参数是 forceQueue、第四个是 front：只改字面量不传下去，队列仍按队尾追加。
-    expect(composerSrc).toContain("opts?.front === true");
-    expect(composerSrc).toMatch(/props\.onSend\(outgoing, stripRenderFields\(attachments\), opts\?\.forceQueue === true \|\| opts\?\.interrupt === true, opts\?\.front === true\)/);
+  it("回车默认分支不携带插话意图；插话只走「插话」钮", () => {
+    const enterLine = composerSrc.split("\n").find((line) => line.includes("submit(e.metaKey || e.ctrlKey"));
+    expect(enterLine).toBeDefined();
+    expect(enterLine).not.toContain("steer");
+    // 显式插话：按钮存在，且点击真的把 steer 交给 submit。
+    expect(composerSrc).toMatch(/showSteerButton[\s\S]{0,600}submit\(\{\s*steer:\s*true\s*\}\)/);
   });
 
-  it("运行中且有草稿 ⇒ 队列钮出现（与插入话路径同一判据）", () => {
+  it("⌘↩ 的 front 与插话的 steer 必须真的交给 onSend", () => {
+    // 第三参 forceQueue、第四参 front、第五参 forceSteer：只改字面量不传下去，意图就丢在半路。
+    expect(composerSrc).toContain("opts?.front === true");
+    expect(composerSrc).toContain("opts?.steer === true");
+    expect(composerSrc).toMatch(/props\.onSend\(outgoing, stripRenderFields\(attachments\), opts\?\.forceQueue === true \|\| opts\?\.interrupt === true, opts\?\.front === true, opts\?\.steer === true\)/);
+  });
+
+  it("运行中且有草稿 ⇒ 队列钮出现（与插话钮同一判据，附件除外）", () => {
     expect(showQueueButton(true, true)).toBe(true);
     expect(showQueueButton(true, false)).toBe(false); // 空输入只留打断钮
     expect(showQueueButton(false, true)).toBe(false); // 空闲时不需要队列钮

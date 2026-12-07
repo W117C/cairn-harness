@@ -207,8 +207,8 @@ export function SessionPreviewPane(props: {
               <button
                 type="button"
                 className="mini-btn svp-send"
-                aria-label={running ? "发送到预览任务（本轮运行中则插入本轮）" : "发送到预览任务"}
-                title={running ? "本轮运行中：发送即插话；主进程拒绝时自动入队" : "发送到预览任务"}
+                aria-label={running ? "发送到预览任务（本轮运行中则排队）" : "发送到预览任务"}
+                title={running ? "本轮运行中：发送即排队，本轮结束后自动发送" : "发送到预览任务"}
                 disabled={draft.trim() === "" || sending || loading || error !== null}
                 onClick={() => void submit()}
               >

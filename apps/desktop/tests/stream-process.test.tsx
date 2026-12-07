@@ -226,7 +226,10 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
     // 次要色：正文里不许再是 primary 86%（那与正文同色，业主点名）
     expect(inner).toContain("hsl(var(--text-300))");
     expect(inner).not.toContain("hsl(var(--text-000) / 86%)");
-    expect(inner).toMatch(/border-left:\s*3px solid var\(--hairline-strong\)/);
+    // 2026-12-07 业主二改：3px 强色在浅底上「很突兀」，线收到 1px/hairline。
+    // 判据跟着新规格，但仍钉住「有这条线，且不是回退成粗线或无边的旧形态」。
+    expect(inner).toMatch(/border-left:\s*1px solid var\(--hairline\)/);
+    expect(inner).not.toMatch(/border-left:\s*3px/);
     const md = rule(processCss, /\.row\.think \.think-text \.md-body\s*\{[^}]*\}/s);
     expect(md).toContain("hsl(var(--text-300))");
     // 小一号字：思考体不许再用正文字号档

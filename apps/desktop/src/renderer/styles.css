@@ -1954,6 +1954,17 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   font-size: var(--fs-caption-sm);
 }
 .send-btn.queue:hover { color: hsl(var(--text-000)); border-color: hsl(var(--text-400)); opacity: 1; }
+/* 插话钮（2026-12-07）：与排队钮同形，但用**实心深色**区分「送进本轮」与「排到队后」。
+   不用强调色：真强调色仍只保留在 logo / 发送钮两处（cairn-theme.test 的收敛判据）。 */
+.send-btn.steer {
+  width: auto; min-width: var(--h-send); height: var(--h-send);
+  padding: 0 10px; gap: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: calc(var(--h-send) / 2);
+  background: hsl(var(--text-000)); color: hsl(var(--bg-100)); border: 0;
+  font-size: var(--fs-caption-sm);
+}
+.send-btn.steer:hover { opacity: 0.88; }
 
 .attach-strip { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-sm) var(--space-md) 0; }
 /* 附件磁贴（2026-10-31，移植自 open-claude-ui `AttachmentCard`）：

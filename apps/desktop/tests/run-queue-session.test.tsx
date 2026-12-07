@@ -412,35 +412,39 @@ describe("sendTo for preview sessions", () => {
     await expect(pending).resolves.toEqual({ outcome: "started" });
   });
 
-  it("running target steers; a rejected steer falls back to the shared queue", async () => {
+  it("running target queues by default; only an explicit steer goes into the run", async () => {
     const { actions, agent, deps } = harness();
-    agent.runSteer.mockResolvedValueOnce({ ok: false });
 
+    // 2026-12-07 业主裁：预览窗格的发送也是「运行中默认排队」，不再偷偷插话。
     const queued = await actions.sendTo("other", "/other-ws", "queued while running", [], { running: true });
     expect(queued.outcome).toBe("queued");
-    expect(agent.runSteer).toHaveBeenCalledWith("other", "queued while running", "/other-ws");
+    expect(agent.runSteer).not.toHaveBeenCalled();
     expect(deps.sendQueue.current.get(runKey("/other-ws", "other"))).toHaveLength(1);
     expect(deps.sendQueue.current.get(runKey("/workspace", "current"))).toBeUndefined();
 
-    const steered = await actions.sendTo("other", "/other-ws", "goes into the run", [], { running: true });
+    // 显式插话（「插话」钮）才走 runSteer；主进程拒绝时仍回落共享队列，不丢字。
+    const steered = await actions.sendTo("other", "/other-ws", "goes into the run", [], { running: true, forceSteer: true });
     expect(steered.outcome).toBe("steered");
+    expect(agent.runSteer).toHaveBeenCalledWith("other", "goes into the run", "/other-ws");
   });
 
-  it("“already running” from a stale idle hint falls back to steer instead of losing the text", async () => {
-    const { actions, agent } = harness();
+  it("“already running” from a stale idle hint falls back to queue instead of losing the text", async () => {
+    const { actions, agent, deps } = harness();
     agent.run.mockResolvedValueOnce({ ok: false, error: "session already running or being deleted" });
 
     const result = await actions.sendTo("other", "/other-ws", "do not lose me", [], { running: false });
-    expect(result.outcome).toBe("steered");
-    expect(agent.runSteer).toHaveBeenCalledWith("other", "do not lose me", "/other-ws");
+    // 回车不是插话意图（2026-12-07 裁）：排进队列，一个字不丢，也不偷送进别人的轮。
+    expect(result.outcome).toBe("queued");
+    expect(agent.runSteer).not.toHaveBeenCalled();
+    expect(deps.sendQueue.current.get(runKey("/other-ws", "other"))).toHaveLength(1);
   });
 });
 
 describe("workspace scoped run controls", () => {
-  it("the main composer includes its workspace when steering", async () => {
+  it("the main composer includes its workspace when steering explicitly", async () => {
     const { actions, agent, deps } = harness();
     deps.runningSet.current.add(runKey("/workspace", "current"));
-    await actions.send("for this project");
+    await actions.send("for this project", [], false, false, true);
     expect(agent.runSteer).toHaveBeenCalledWith("current", "for this project", "/workspace");
   });
   it("a refused cancel does not dequeue or dispatch the target project's messages", async () => {

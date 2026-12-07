@@ -182,13 +182,13 @@ export function useRunQueue(deps: RunQueueDeps) {
     workspace: string | null,
     text: string,
     attachments: RunAttachmentReference[] = [],
-    options: { forceQueue?: boolean; running?: boolean } = {},
+    options: { forceQueue?: boolean; running?: boolean; forceSteer?: boolean } = {},
   ): Promise<SendOutcome> => {
     const runWs = workspace ?? workspaceRef.current;
     const key = runKey(runWs, sid);
     const running = (options.running ?? runningSet.current.has(key)) || draining.current.has(key);
     if (running) {
-      if (steerRouteOf({ sessionId: sid, running: true, forceQueue: options.forceQueue === true, attachmentCount: attachments.length }) === "steer") {
+      if (steerRouteOf({ sessionId: sid, running: true, forceQueue: options.forceQueue === true, attachmentCount: attachments.length, forceSteer: options.forceSteer === true }) === "steer") {
         const steered = await window.agent.runSteer(sid, text, runWs ?? undefined).catch(() => ({ ok: false as const }));
         if (steerAccepted(steered)) return { outcome: "steered" };
       }
@@ -197,11 +197,10 @@ export function useRunQueue(deps: RunQueueDeps) {
     }
     try {
       const res = await runOn(sid, { text, attachments }, runWs);
-      // 预览的事件态可能比主进程晚一拍：主进程说「已在运行」时这句话还没送达，
-      // 与主发送同一条不丢字语义——先试插话，再入队。
+      // 预览的事件态可能比主进程晚一拍：主进程说「已在运行」时这句话还没送达。
+      // 2026-12-07 起这里**不再偷偷插话**：用户按的是回车，默认语义是排队；
+      // 把话塞进另一轮是另一种意图，只有显式插话（「插话」钮，forceSteer）才算。
       if (res !== null && res.ok === false && /already running|已在运行|正在运行/u.test(res.error ?? "")) {
-        const steered = await window.agent.runSteer(sid, text, runWs ?? undefined).catch(() => ({ ok: false as const }));
-        if (steerAccepted(steered)) return { outcome: "steered" };
         setQueueFor(sid, [...(sendQueue.current.get(key) ?? []), { id: ++queueSeq.current, text, attachments }], runWs);
         return { outcome: "queued" };
       }
@@ -216,7 +215,7 @@ export function useRunQueue(deps: RunQueueDeps) {
    *  按钮写着「加入队列」却把话插进当前轮，就是按钮在说谎。
    *  `front`：入队时插到队首（⌘↩「打断并发送」：现在要发的就是这一条，不是排在老消息后面）。
    *  返回值只描述**这一句话**的去向：⌘↩ 的打断靠它判「已经排进去了才打断」（见 interruptAfterSend）。 */
-  const send = useCallback(async (text: string, attachments: RunAttachmentReference[] = [], forceQueue = false, front = false): Promise<SendDisposition> => {
+  const send = useCallback(async (text: string, attachments: RunAttachmentReference[] = [], forceQueue = false, front = false, forceSteer = false): Promise<SendDisposition> => {
     const sid = activeId;
     // 会话与工作区是一对目标；插话 await 期间切窗口上下文也不能改写消息归属。
     const sendWorkspace = activeWorkspace;
@@ -236,17 +235,15 @@ export function useRunQueue(deps: RunQueueDeps) {
         void window.agent.decide(pendingAsk.askId, false).catch(() => undefined);
         setLastNotice("已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）", sid, sendWorkspace);
       }
-      // ---- 第 9 点·轮中插话：先试着**送进正在跑的那一轮** ----
-      // 顺序很重要：先入队再快速失败没有意义（用户会看到「等待发送」却其实已经送达）。
-      // 判据以主进程的应答为准（`ok:true` = 这一轮真收到了），而不是渲染层自己的 runningSet：
-      // runningSet 可能比主进程早一瞬收束（或晚一拍），那一瞬的差正好决定这句话是插话还是下一条任务。
-      // 主进程说「不在运行」⇒ 落回下面那条入队，**一个字都不丢**。
-      //
-      // 纯文本才走插话：附件（图片/文件引用）那条路要过引用校验与附件装载，属下一次 run 的入口，
+      // ---- 2026-12-07 业主裁：回车=排队，插话=显式动作 ----
+      // 默认去向是入队（下面那条）；只有「插话」钮会带 forceSteer 进来。
+      // 判据仍以主进程的应答为准（`ok:true` = 这一轮真收到了），而不是渲染层自己的 runningSet；
+      // 主进程说「不在运行」⇒ 落回入队，**一个字都不丢**。
+      // 纯文本才走插话：附件那条路要过引用校验与附件装载，属下一次 run 的入口，
       // 半路塞进当前轮会把校验绕开。带附件的消息照旧入队。
       // 三条路的分岔在纯函数里（`steerRouteOf`），这里只执行：判据不依赖 DOM/运行态那一层，
       // 才能被判卷钉死（第 681 页记的冒烟失败的根因就是那一层在离屏界面里立不住）。
-      if (steerRouteOf({ sessionId: sid, running: true, forceQueue, attachmentCount: attachments.length }) === "steer") {
+      if (steerRouteOf({ sessionId: sid, running: true, forceQueue, attachmentCount: attachments.length, forceSteer }) === "steer") {
         const steered = await window.agent.runSteer(sid, text, sendWorkspace ?? undefined).catch(() => ({ ok: false as const }));
         if (steerAccepted(steered)) {
           // 回执必须说清是「已插话」还是「已排队」：两种后果差一整轮的工作。
@@ -355,7 +352,7 @@ export function useRunQueue(deps: RunQueueDeps) {
   // 首页发 /goal 时还没有会话可挂目标：先记下来，等 send 建好会话、拿到 id 再 setGoal。
   // raw 是用户打进来的整条命令（含 `/goal`），setGoal 失败时原样还回输入框。
   const pendingGoal = useRef<{ cmd: GoalCommand; raw: string } | null>(null);
-  const sendWithGoal = useCallback((text: string, attachments: RunAttachmentReference[], forceQueue = false, front = false): void | Promise<SendDisposition> => {
+  const sendWithGoal = useCallback((text: string, attachments: RunAttachmentReference[], forceQueue = false, front = false, forceSteer = false): void | Promise<SendDisposition> => {
     // /compact 是**命令**，不是消息（2026-10-18 同 /goal 病）：此前斜杠项把字塞进输入框，
     // 发出去只是一条普通消息，从没调用过 compact 通道；菜单里的「压缩历史…」才是真入口。
     if (text.trim() === "/compact") {
@@ -363,13 +360,13 @@ export function useRunQueue(deps: RunQueueDeps) {
       return;
     }
     const cmd = parseGoalCommand(text);
-    if (cmd === null) { void send(text, attachments, forceQueue, front); return; }
+    if (cmd === null) { void send(text, attachments, forceQueue, front, forceSteer); return; }
     const sid = activeIdRef.current;
     if (cmd.objective === "") { toast.error(STR.goal.emptyObjective); return; }
     if (sid === null) {
       // 首页：先让 send 建会话，建好后再落目标（见 send 里的 pendingGoal 分支）。
       pendingGoal.current = { cmd, raw: text };
-      void send(cmd.objective, attachments, forceQueue, front);
+      void send(cmd.objective, attachments, forceQueue, front, forceSteer);
       return;
     }
     // 第 1206 页：⌘↩ 且正在跑 ⇒ 先把队首**占住**再等 setGoal。
@@ -426,7 +423,7 @@ export function useRunQueue(deps: RunQueueDeps) {
         }
         return "queued";
       }
-      return send(cmd.objective, attachments, forceQueue, front);
+      return send(cmd.objective, attachments, forceQueue, front, forceSteer);
     };
     // 目标写进**这条会话自己的工作区**：主进程的单例会话根是启动工作区，只带 sessionId 会把项目
     // 会话的目标写进默认工作区（幽灵会话 + 真会话没目标）。工作区在调用时定格，之后切窗口不反写。
