@@ -73,3 +73,15 @@ describe("设置 schema 版本与未知键", () => {
     expect(store.loadWarnings()).toEqual({ unknownKeys: [], futureVersion: null, permissionDefaultDowngraded: false });
   });
 });
+
+describe("代理 fake-IP 开关（2026-12-07）", () => {
+  it("老 settings.json 没有该键 ⇒ 默认关；显式 true 保留；非布尔回退默认", async () => {
+    expect(DEFAULT_SETTINGS.allowProxyFakeIp).toBe(false);
+    const absent = await makeStore({});
+    expect((await absent.store.get()).allowProxyFakeIp).toBe(false);
+    const on = await makeStore({ allowProxyFakeIp: true });
+    expect((await on.store.get()).allowProxyFakeIp).toBe(true);
+    const junk = await makeStore({ allowProxyFakeIp: "yes" });
+    expect((await junk.store.get()).allowProxyFakeIp).toBe(false);
+  });
+});

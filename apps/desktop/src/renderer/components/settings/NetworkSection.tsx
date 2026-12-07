@@ -54,6 +54,8 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
   const [showKey, setShowKey] = useState(false);
   // 联网免批（AppSettings.webAutoApprove，2026-11-05 业主裁）：开 = web_search/web_fetch 免逐次审批。
   const [webAuto, setWebAuto] = useState(false);
+  // 代理 fake-IP 兼容（AppSettings.allowProxyFakeIp，2026-12-07）：开 = 只放行 198.18.0.0/15 一段。
+  const [proxyFakeIp, setProxyFakeIp] = useState(false);
   const [clearKey, setClearKey] = useState(false);
   const keyInput = useRef<HTMLInputElement | null>(null);
   const alive = useRef(true);
@@ -69,7 +71,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
       if (!alive.current) return;
       void readOrError(() => window.agent.getSettings()).then((r) => {
         if (!alive.current) return;
-        if (r.ok) setWebAuto(r.value.webAutoApprove === true);
+        if (r.ok) { setWebAuto(r.value.webAutoApprove === true); setProxyFakeIp(r.value.allowProxyFakeIp === true); }
         else setError({ summary: STR.network.webAutoLoadFailedPrefix.replace(/[：:]$/, ""), detail: r.error });
       });
       setSaved(snapshot); setDraft(draftOf(snapshot));
@@ -174,6 +176,18 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
                 onChange={(next) => {
                   setWebAuto(next);
                   void window.agent.setSettings({ webAutoApprove: next }).then(() => props.onSaved?.()).catch((err: unknown) => {
+                    if (alive.current) setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
+                  });
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label={STR.network.proxyFakeIp} desc={STR.network.proxyFakeIpHint}>
+              <Switch
+                checked={proxyFakeIp}
+                label={STR.network.proxyFakeIp}
+                onChange={(next) => {
+                  setProxyFakeIp(next);
+                  void window.agent.setSettings({ allowProxyFakeIp: next }).then(() => props.onSaved?.()).catch((err: unknown) => {
                     if (alive.current) setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
                   });
                 }}

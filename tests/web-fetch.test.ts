@@ -14,7 +14,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { assertPublicUrl, blockedHostReason, blockedReason } from "../src/tools/web-fetch-policy.js";
+import { assertPublicUrl, assertPublicUrlAndResolve, blockedHostReason, blockedReason } from "../src/tools/web-fetch-policy.js";
+import { proxyFakeIpHint, toolFailureOutput } from "../src/tools/base.js";
 import { WEB_CONTENT_TRUNCATION_HINT } from "../src/tools/output-ring.js";
 import { createPinnedLookup, decodeResponseBody, htmlToText, makeWebFetch } from "../src/tools/web_fetch.js";
 import { evaluate, newAutonomySession } from "../src/permissions/autonomy.js";
@@ -497,5 +498,47 @@ describe("截断提示里的「锚点」是假出路（第 309 页：句子有�
       hits += (readFileSync(new URL("../" + rel, import.meta.url), "utf8").match(/不会替你翻页/gu) ?? []).length;
     }
     expect(hits, "句子住在 output-ring.ts 一处；第二个文件再出现字面量＝抄了第二份").toBe(1);
+  });
+});
+
+// 2026-12-07 业主抓「代理 fake-IP 被保留段拦」：开关只放行 198.18.0.0/15 这一段，
+// 其余保留段（回环/私网/云元数据/CGNAT/组播/保留）一条都不许松。
+describe("代理 fake-IP 兼容（设置项，默认关）", () => {
+  it("默认拦 198.18.0.0/15（基准测试段）", () => {
+    expect(blockedReason("198.18.0.90")).toBe("基准测试段");
+  });
+
+  it("开关开 ⇒ 只放行这一段；其余保留段原样拦", () => {
+    const opts = { allowProxyFakeIp: true };
+    expect(blockedReason("198.18.0.90", opts)).toBe("");
+    expect(blockedReason("198.19.255.254", opts)).toBe("");
+    // 边界外（198.20/15 不属于 198.18/15）
+    expect(blockedReason("198.20.0.1", opts)).toBe("");
+    // 其余段：全都不许被这个开关放宽
+    expect(blockedReason("127.0.0.1", opts)).toBe("loopback");
+    expect(blockedReason("10.1.2.3", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("172.16.0.9", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("192.168.1.1", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("169.254.169.254", opts)).toBe("link-local（含云元数据 169.254.169.254）");
+    expect(blockedReason("100.64.0.1", opts)).toBe("CGNAT（运营商级 NAT，能摸到同段其他租户）");
+    expect(blockedReason("224.0.0.1", opts)).toBe("组播");
+  });
+
+  it("解析到 fake-IP：默认拒；opts 透传后放行（判据仍逐 IP 跑）", async () => {
+    const resolve: HostResolver = async () => ["198.18.0.90"];
+    await expect(assertPublicUrl("http://api-docs.deepseek.com/", resolve, "web_fetch")).rejects.toThrow("落在保留段：基准测试段");
+    const target = await assertPublicUrlAndResolve("http://api-docs.deepseek.com/", resolve, "web_fetch", { allowProxyFakeIp: true });
+    expect(target.addresses).toEqual(["198.18.0.90"]);
+  });
+
+  it("失败文案：前缀只拼一次；fake-IP 提示只在未开且命中时出现", () => {
+    const raw = "web_fetch: api-docs.deepseek.com → 198.18.0.90 落在保留段：基准测试段";
+    expect(toolFailureOutput("web_fetch", raw, false)).toBe("web_fetch 失败: api-docs.deepseek.com → 198.18.0.90 落在保留段：基准测试段");
+    expect(toolFailureOutput("web_fetch", "boom", true)).toBe("[cancelled] web_fetch 已取消: boom");
+    // 其它工具名不该被误剥
+    expect(toolFailureOutput("web_search", raw, false)).toContain("web_search 失败: web_fetch: ");
+    expect(proxyFakeIpHint(raw, false)).toContain("兼容代理 fake-IP");
+    expect(proxyFakeIpHint(raw, true)).toBe("");
+    expect(proxyFakeIpHint("普通网络错误", false)).toBe("");
   });
 });

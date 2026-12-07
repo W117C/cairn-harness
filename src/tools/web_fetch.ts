@@ -19,7 +19,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { PassThrough, Readable, pipeline } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
+import { ToolError, proxyFakeIpHint, toolFailureOutput, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { createOutputRing, WEB_CONTENT_TRUNCATION_HINT } from "./output-ring.js";
 import { readBodyCapped, stallGuard, withAbort } from "../net.js";
 import { assertPublicUrlAndResolve, type HostResolver } from "./web-fetch-policy.js";
@@ -231,6 +231,9 @@ export interface WebFetchDeps {
   /** Test seam. Production uses pinnedHttpFetch so it cannot perform a second DNS lookup. */
   fetchImpl?: WebFetchImpl;
   resolveHost?: HostResolver;
+  /** 代理 fake-IP 兼容（设置项，默认关）：只放行 198.18.0.0/15。getter 形式——
+   *  装配方传 run 级的设置快照闭包；每次调用/每跳重新求值。 */
+  allowProxyFakeIp?: () => boolean;
 }
 
 /** 生产默认解析器：`dns.lookup(host, { all: true })` 拿全部 A/AAAA。
@@ -408,7 +411,7 @@ export function makeWebFetch(deps: WebFetchDeps = {}): Tool {
         let hops = 0;
         for (;;) {
           // 每一跳都重跑判据：这是"只校验输入 URL 等于没校验"的正解。
-          const target = await withAbort(signal, () => assertPublicUrlAndResolve(current, resolve, "web_fetch"));
+          const target = await withAbort(signal, () => assertPublicUrlAndResolve(current, resolve, "web_fetch", { allowProxyFakeIp: deps.allowProxyFakeIp?.() === true }));
           const u = target.url;
           signal.throwIfAborted();
           const res = response = await doFetch(u.href, {
@@ -457,7 +460,7 @@ export function makeWebFetch(deps: WebFetchDeps = {}): Tool {
         const cause = signal.aborted ? signal.reason : err;
         const msg = cause instanceof Error ? cause.message : String(cause);
         const cancelled = ctx.signal?.aborted === true && signal.reason === ctx.signal.reason;
-        return { ok: false, output: cancelled ? `[cancelled] web_fetch 已取消: ${msg}` : `web_fetch 失败: ${msg}` };
+        return { ok: false, output: toolFailureOutput("web_fetch", msg, cancelled) + proxyFakeIpHint(msg, deps.allowProxyFakeIp?.() === true) };
       } finally {
         if (response?.body && !response.bodyUsed) void response.body.cancel().catch(() => {});
         clearTimeout(totalTimer);

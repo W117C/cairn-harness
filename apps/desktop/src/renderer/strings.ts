@@ -629,6 +629,8 @@ export const STR = {
     reasonDenied: "被权限门拒绝",
     reasonUnattended: "无人值守模式下被拒绝",
     reasonRejected: "执行被拒绝",
+    /** 2026-12-07：代理 fake-IP 被保留段防护拦下（不是门拒，也不是网络断）。 */
+    reasonFakeIp: "检测到代理的 fake-IP（198.18.0.0/15），被保留段防护拦下 · 可在 设置 → 网络 开启「兼容代理 fake-IP」",
     /** 拿不到原因时的兜底（仍不冒充成功）。2026-12-04：不再印内部工具名。 */
     failureGeneric: "{tool}未能完成",
     /** 折叠卡片上悬停可见原文。 */
@@ -999,6 +1001,9 @@ export const STR = {
     // on / off 已删除（2026-12-02）：本页两处布尔值都改走 Switch 控件，
     // 「开 / 关」由控件自己渲染（业主第 2 条：状态文字统一）。留在这里就是死键。
     webAutoApprove: "联网免批",
+    /** 2026-12-07：只放行 198.18.0.0/15（代理 fake-IP），其余保留段原样拦。 */
+    proxyFakeIp: "兼容代理 fake-IP",
+    proxyFakeIpHint: "开启后只放行 198.18.0.0/15（Clash/Surge 等代理的 fake-IP 段）；回环、私网、云元数据等保留段仍拒。",
     webAutoLoadFailedPrefix: "联网免批状态读取失败：",
     providerLabel: "服务商",
     serviceAddress: "服务地址",

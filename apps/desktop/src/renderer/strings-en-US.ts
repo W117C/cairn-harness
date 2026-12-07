@@ -31,8 +31,13 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   network: {
     workspaceMissingMark: "工作区未知",
+    proxyFakeIp: "Allow proxy fake-IP",
+    proxyFakeIpHint: "Allows only 198.18.0.0/15 (the fake-IP range used by Clash/Surge-style proxies). Loopback, private networks and cloud metadata ranges stay blocked.",
     needsProjectTitle: "Web search is configured per project",
     needsProjectBody: "Open a project in this window first. The endpoint and API key are stored inside that project, so projects do not share them.",
+  },
+  toolGroup: {
+    reasonFakeIp: "Proxy fake-IP detected (198.18.0.0/15); blocked by the reserved-range guard · Enable “Allow proxy fake-IP” under Settings → Network",
   },
   quickStarts: {
     suggestedNext: "Suggested next steps",

@@ -26,8 +26,9 @@ export interface ToolFailureInput {
   toolLabel?: string;
 }
 
-/** 失败原因的五种人话分类（generic = 认不出的兜底，仍然是失败）。 */
-export type ToolFailureReason = "timeout" | "unattended" | "denied" | "rejected" | "generic";
+/** 失败原因的人话分类（generic = 认不出的兜底，仍然是失败）。
+ *  fake-ip：代理把域名解析到 198.18.0.0/15，被 SSRF 保留段防护拦下（不是门拒，也不是网络断）。 */
+export type ToolFailureReason = "timeout" | "unattended" | "denied" | "rejected" | "fake-ip" | "generic";
 
 /** 文案表（由调用方注入：派生层不 import 文案目录）。字段名与 strings.ts 的 STR.toolGroup 一致。 */
 export interface ToolFailureCopy {
@@ -37,6 +38,8 @@ export interface ToolFailureCopy {
   reasonDenied: string;
   reasonUnattended: string;
   reasonRejected: string;
+  /** 代理 fake-IP 被保留段拦下（2026-12-07）。 */
+  reasonFakeIp: string;
   /** "{tool}未能完成"（{tool} 现在收中文动作词）。 */
   failureGeneric: string;
 }
@@ -57,6 +60,8 @@ const BY_VERDICT: Record<GateVerdict, ToolFailureReason> = {
  *  （"[permission denied] <工具> 在 <档位> 档下被门拒绝（<原因>）"），
  *  所以先认壳**里面**那一句，再看壳本身。 */
 const RAW_FRAGMENTS: ReadonlyArray<readonly [string, ToolFailureReason]> = [
+  // 最具体的先认：保留段判据的报错片段（代理 fake-IP），它不是门拒也不是普通网络错。
+  ["落在保留段：基准测试段", "fake-ip"],
   ["审批等待超时", "timeout"],
   ["无人值守", "unattended"],
   ["用户明确拒绝", "rejected"],
@@ -83,6 +88,7 @@ export function toolFailureSummary(row: ToolFailureInput, copy: ToolFailureCopy)
   const text = reason === "timeout" ? copy.reasonTimeout
     : reason === "unattended" ? copy.reasonUnattended
       : reason === "denied" ? copy.reasonDenied
-        : copy.reasonRejected;
+        : reason === "fake-ip" ? copy.reasonFakeIp
+          : copy.reasonRejected;
   return copy.failureBlocked.replace("{tool}", label).replace("{reason}", text);
 }

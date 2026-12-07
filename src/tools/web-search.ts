@@ -18,7 +18,7 @@ import { resolve as resolvePath } from "node:path";
 import { projectAgentPath } from "../app-data";
 import { getPluginSecret } from "../agent/plugins/secrets";
 import { readBodyCapped, stallGuard, withAbort } from "../net.js";
-import { ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
+import { ToolError, proxyFakeIpHint, toolFailureOutput, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { createOutputRing, WEB_CONTENT_TRUNCATION_HINT } from "./output-ring.js";
 import { assertPublicUrlAndResolve, type HostResolver } from "./web-fetch-policy.js";
 import { htmlToText, pinnedHttpFetch, type WebFetchImpl } from "./web_fetch.js";
@@ -267,6 +267,8 @@ export interface WebSearchDeps {
   onResults?: (count: number) => void;
   /** 测试连接只接受结果 JSON，不把登录 HTML/错误 JSON 的有界原文回退当成功。 */
   requireResults?: boolean;
+  /** 代理 fake-IP 兼容（设置项，默认关）：只放行 198.18.0.0/15。 */
+  allowProxyFakeIp?: () => boolean;
 }
 
 /** 生产默认解析器：与 web_fetch 同一条（`dns.lookup(host, { all: true })`，不读 DNS 服务器、
@@ -319,7 +321,7 @@ export function makeWebSearch(deps: WebSearchDeps = {}): Tool {
         const target = request.target;
         // 默认走 SSRF 闸；显式 `allowLocalEndpoint: true` 才跳过私网/回环判定，
         // 本地端点仍要求 http(s)，不许静默降级成 file/data。
-        const checked = cfg.allowLocalEndpoint === true ? undefined : await withAbort(signal, () => assertPublicUrlAndResolve(target, resolve, "web_search"));
+        const checked = cfg.allowLocalEndpoint === true ? undefined : await withAbort(signal, () => assertPublicUrlAndResolve(target, resolve, "web_search", { allowProxyFakeIp: deps.allowProxyFakeIp?.() === true }));
         const u = checked?.url ?? new URL(target);
         signal.throwIfAborted();
         if (u.protocol !== "http:" && u.protocol !== "https:") {
@@ -416,7 +418,7 @@ export function makeWebSearch(deps: WebSearchDeps = {}): Tool {
         const message = cause instanceof Error ? cause.message : String(cause);
         const msg = redact(message);
         const cancelled = ctx.signal?.aborted === true && signal.reason === ctx.signal.reason;
-        return { ok: false, output: cancelled ? `[cancelled] web_search 已取消: ${msg}` : `web_search 失败: ${msg}` };
+        return { ok: false, output: toolFailureOutput("web_search", msg, cancelled) + proxyFakeIpHint(msg, deps.allowProxyFakeIp?.() === true) };
       } finally {
         if (response?.body && !response.bodyUsed) void response.body.cancel().catch(() => {});
         clearTimeout(totalTimer);

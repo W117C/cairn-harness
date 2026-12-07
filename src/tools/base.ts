@@ -10,6 +10,25 @@ import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal
 /** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。 */
 export class ToolError extends Error {}
 
+/** 联网工具失败结果的统一拼装（2026-12-07 业主报「web_fetch 失败: web_fetch: …」前缀重复）。
+ *  调用点统一写「{label} 失败: …」；而策略层抛错时本身已带 `{label}: ` 前缀，
+ *  先剥掉再拼——三把工具（web_fetch / web_search / web_doc）共用这一处，不允许各写一遍。
+ *  判据是**同一个 label 前缀**，不是“任意冒号”：别的工具名不该被误剥。 */
+export function toolFailureOutput(label: string, message: string, cancelled: boolean): string {
+  const prefix = `${label}: `;
+  const body = message.startsWith(prefix) ? message.slice(prefix.length) : message;
+  return cancelled ? `[cancelled] ${label} 已取消: ${body}` : `${label} 失败: ${body}`;
+}
+
+/** 代理 fake-IP 被保留段防护拦下时给用户的一句话（只拼在未开兼容开关的失败结果里）。
+ *  纯函数：由工具层传入“消息是否命中”与“开关值”，不读设置也不看环境变量。 */
+export function proxyFakeIpHint(message: string, allowed: boolean): string {
+  if (allowed) return "";
+  return message.includes("落在保留段：基准测试段")
+    ? "（检测到代理的 fake-IP 198.18.0.0/15；可在 设置 → 网络 开启「兼容代理 fake-IP」）"
+    : "";
+}
+
 /** 等人门等待选项（审查 A-2）：挂起等待必须可被取消/超时收束，否则 pending 解析器永久泄漏。 */
 export interface GateWaitOptions {
   /** 会话取消信号：abort 时等待立即拒绝（fail-closed），不悬到进程结束。 */

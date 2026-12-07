@@ -131,15 +131,27 @@ function unwrapBrackets(host: string): string {
   return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
 }
 
+/** 代理 fake-IP 兼容的策略注入（2026-12-07 业主裁定）：**只放行 198.18.0.0/15 这一段**——
+ *  开了 fake-IP 的代理（Clash/Surge 等）会把域名解析到这段假地址，而其余保留段
+ *  （loopback / RFC1918 / link-local 含云元数据 / CGNAT / 组播 / 保留）**照旧拦**。
+ *  开关默认关，来源是设置页；本文件仍不读配置——调用方把值传进来。 */
+export interface PublicUrlPolicyOptions {
+  allowProxyFakeIp?: boolean;
+}
+
 /** 一条地址是否该拒；不拒时 why 为空串。**逐段判定而不是整段黑名单**：
  *  返回值带上段名，是为了在审批卡与报错里说清"因为哪条"——只说"不安全"没人能自查。 */
-export function blockedReason(ip: string): string {
+export function blockedReason(ip: string, opts: PublicUrlPolicyOptions = {}): string {
   const addr = unwrapBrackets(ip);
   const v4 = parseV4(addr);
   if (v4 !== null) {
     const n = ((v4[0] << 24) | (v4[1] << 16) | (v4[2] << 8) | v4[3]) >>> 0;
     for (const [lo, hi, why] of BLOCKED_V4) {
-      if (n >= lo && n <= hi) return why;
+      if (n >= lo && n <= hi) {
+        // 唯一豁免：代理 fake-IP 段（只在显式开关打开时；其余段一律不豁免）。
+        if (why === "基准测试段" && opts.allowProxyFakeIp === true) continue;
+        return why;
+      }
     }
     return "";
   }
@@ -154,7 +166,7 @@ export function blockedReason(ip: string): string {
   if (g.slice(0, 5).every((x) => x === 0) && (g[5] === 0xffff || g[5] === 0)) {
     const hi = g[6] as number;
     const lo = g[7] as number;
-    return blockedReason(`${hi >>> 8}.${hi & 0xff}.${lo >>> 8}.${lo & 0xff}`);
+    return blockedReason(`${hi >>> 8}.${hi & 0xff}.${lo >>> 8}.${lo & 0xff}`, opts);
   }
   if ((a & 0xffc0) === 0xfe80) return "fe80::/10 link-local";
   if ((a & 0xfe00) === 0xfc00) return "fc00::/7 唯一本地地址（ULA）";
@@ -177,11 +189,11 @@ export function blockedHostReason(host: string): string {
 
 /** 解析结果为空 ⇒ 判拒。**不把"没解析到"当成"安全"**：那正是 DNS 失败被当放行的经典形态。
  *  全部记录逐个判（不是判第一条就收）——双栈站点换个族就绕过去了。 */
-function checkResolved(host: string, ips: readonly string[]): string {
+function checkResolved(host: string, ips: readonly string[], opts: PublicUrlPolicyOptions): string {
   if (ips.length === 0) return `${host} 解析不出任何地址（不把解析失败当放行）`;
   for (const ip of ips) {
     if (isIP(ip) === 0) return `${host} 解析返回无效 IP 地址：${ip}`;
-    const why = blockedReason(ip);
+    const why = blockedReason(ip, opts);
     if (why !== "") return `${host} → ${ip} 落在保留段：${why}`;
   }
   return "";
@@ -199,6 +211,7 @@ export async function assertPublicUrlAndResolve(
   raw: string,
   resolve: HostResolver,
   label = "web_fetch",
+  opts: PublicUrlPolicyOptions = {},
 ): Promise<PublicUrlTarget> {
   if (typeof raw !== "string" || raw.trim() === "") throw new Error(`${label}: url 参数必须是非空字符串`);
   let u: URL;
@@ -215,18 +228,18 @@ export async function assertPublicUrlAndResolve(
   if (hostWhy !== "") throw new Error(`${label}: ${hostWhy}`);
   // 已经是 IP 字面量 ⇒ 不必（也不该）再过一遍 DNS：解析器对字面量可能给，也可能抛。
   if (isIP(host) !== 0) {
-    const why = blockedReason(host);
+    const why = blockedReason(host, opts);
     if (why !== "") throw new Error(`${label}: ${host} 落在保留段：${why}`);
     return { url: u, addresses: [host] };
   }
   // 复制注入的数组：后续连接使用的快照与本次判据一一对应，不受调用方随后改写数组影响。
   const addresses = [...await resolve(host)];
-  const why = checkResolved(host, addresses);
+  const why = checkResolved(host, addresses, opts);
   if (why !== "") throw new Error(`${label}: ${why}`);
   return { url: u, addresses };
 }
 
 /** 兼容只需要判据结果的调用方；联网传输请用 assertPublicUrlAndResolve 并固定其地址。 */
-export async function assertPublicUrl(raw: string, resolve: HostResolver, label = "web_fetch"): Promise<URL> {
-  return (await assertPublicUrlAndResolve(raw, resolve, label)).url;
+export async function assertPublicUrl(raw: string, resolve: HostResolver, label = "web_fetch", opts: PublicUrlPolicyOptions = {}): Promise<URL> {
+  return (await assertPublicUrlAndResolve(raw, resolve, label, opts)).url;
 }

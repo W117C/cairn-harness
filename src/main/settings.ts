@@ -145,6 +145,10 @@ export interface AppSettings {
    *  出网仍是「外部不可信输入」——开关只是把「问不问」的决定权交给用户，风险通道（SSRF 面的
    *  命令侧判据）原样不动。 */
   webAutoApprove: boolean;
+  /** 代理 fake-IP 兼容（2026-12-07 业主裁定）：开 = 网络判据放行 198.18.0.0/15 一段
+   *  （Clash/Surge 等代理把域名解析到这里）；其余保留段（回环/私网/云元数据/CGNAT/组播/保留）
+   *  原样拦。缺省关——这是用户显式选择的例外，不开时失败提示会告诉他在哪开。 */
+  allowProxyFakeIp: boolean;
   /** M4b §2.6：遥测开关（§13 默认关；V1 无上报实现 = 最强「零数据出门」保证，关于页注明）。 */
   telemetry: boolean;
   /** 完成通知开关（缺省开 = 与既有行为一致）：窗口不在前台时，run 收束发系统通知。 */
@@ -228,6 +232,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   updateManifestUrl: "",
   telemetry: false,
   webAutoApprove: false,
+  allowProxyFakeIp: false,
   notifyOnComplete: true,
   routingBandit: false,
   routingCascade: false,
@@ -439,6 +444,7 @@ export function validateSettings(raw: unknown): AppSettings {
     updateManifestUrl: typeof r.updateManifestUrl === "string" ? r.updateManifestUrl : d.updateManifestUrl,
     telemetry: typeof r.telemetry === "boolean" ? r.telemetry : d.telemetry,
     webAutoApprove: typeof r.webAutoApprove === "boolean" ? r.webAutoApprove : d.webAutoApprove,
+    allowProxyFakeIp: typeof r.allowProxyFakeIp === "boolean" ? r.allowProxyFakeIp : d.allowProxyFakeIp,
     // 缺省开的键走 `d.` 回退（promptCache 同族）：老 settings.json 没有这个键时保持「发通知」。
     notifyOnComplete: typeof r.notifyOnComplete === "boolean" ? r.notifyOnComplete : d.notifyOnComplete,
     routingBandit: typeof r.routingBandit === "boolean" ? r.routingBandit : d.routingBandit,

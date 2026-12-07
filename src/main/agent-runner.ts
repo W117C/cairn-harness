@@ -48,8 +48,8 @@ import { createCancelAgentsTool } from "../tools/cancel_agents";
 import { createAgentLifecycleTools } from "../tools/agent-lifecycle";
 import { createRefineGoalTool } from "../tools/refine_goal";
 import { createCurrentSessionSearchHistoryTool, searchHistorySpec } from "../tools/search-history";
-import { makeWebFetch, webFetch, type WebFetchDeps } from "../tools/web_fetch";
-import { web_doc } from "../tools/web_doc";
+import { makeWebFetch, type WebFetchDeps } from "../tools/web_fetch";
+import { makeWebDoc } from "../tools/web_doc";
 import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
 import type { AgentEvent, EventLog, GoalTurnOrigin } from "../events";
@@ -65,6 +65,11 @@ import { emitPostRunReadings, withPostRunReadingsOnThrow } from "./post-run-read
 // 回流到下一轮的决策，而不是只记笔记）。落盘那一半随收尾读数搬去 post-run-readings。
 import { evolutionPromptNote, evolutionRoutingBias, COMPRESS_EARLY_RATIO } from "../agent/evolution";
 import { assembleRunEvolution } from "./evolve/session-assembly";
+
+// 代理 fake-IP 兼容的**进程级**读值（2026-12-07）：installAppTools 进程内只装一次（installed 守卫），
+// 而设置页随时可改——所以开关不进安装参数，每场 run 开头刷新这里；工具的 getter 每次调用现读。
+// 设置是全局的（不是 per-run），并发 run 写同值，不会互相污染。
+let allowProxyFakeIpCurrent = false;
 import { extractTaskPaths } from "../agent/evolve/task-context";
 import { registeredBrowserAgentTools, BROWSER_AGENT_SPECS } from "../agent/browser-agent";
 // 运行面装载：当前 active 的 content-pack（prompt.md / system.md）拼进同一段 system prompt。
@@ -747,12 +752,14 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
   // 在权限层，两处都要有：`gatedTool` 负责四档出审批卡 + 非交互 fail-closed，并把 scope
   // 钉成 `once`（`wantsNetwork` 那一条，见 `isNetworkCommandCall` 的注释：没有它，
   // 一次"总是允许"就会把出网永久写成免批）。worker 面不给（worker 出网是无条件 deny）。
-  (TOOLS as unknown as Record<string, Tool>).web_fetch = gatedTool("web_fetch", webFetch);
+  // 代理 fake-IP 兼容（设置项）走**同步 getter**，而不是安装时的值：installAppTools 是进程级
+  // 一次安装（installed 守卫），而开关在设置页随时可改——每场 run 开头刷新那个模块变量。
+  (TOOLS as unknown as Record<string, Tool>).web_fetch = gatedTool("web_fetch", makeWebFetch({ allowProxyFakeIp: () => allowProxyFakeIpCurrent }));
   // web_doc（2026-11-10）：出网取文档，与 web_fetch 同族同门——SSRF 判据在工具内，
   // 「要不要问人」在这里；scope 钉 once（isNetworkCommandCall 的 web_doc 支）。
   // worker 面不给（worker 出网无条件 deny）。它已进 TOOL_NAMES ⇒ 直接属性挂载
   // （不走 `as unknown as` 注入形——那一形会被 G-B 当运行时注入对账，多一条要养的假红）。
-  TOOLS.web_doc = gatedTool("web_doc", web_doc);
+  TOOLS.web_doc = gatedTool("web_doc", makeWebDoc({ allowProxyFakeIp: () => allowProxyFakeIpCurrent }));
   // fs_ops（2026-11-10）：文件生命周期写向工具——不包装 = 直连 TOOLS 的写工具 ⇒ 权限门整条
   // 缺席（apply_patch 那条注释的同族缺口）。delete 的 medium 风险与路径通道都在门里。
   TOOLS.fs_ops = gatedTool("fs_ops", TOOLS.fs_ops);
@@ -1220,6 +1227,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     lsp: lspOn,
     subagents: toolSwitches.subagentTools,
   });
+  // 每场 run 开头刷新代理 fake-IP 开关（上面的进程级读值）；失败按「关」处理（不默开放行）。
+  allowProxyFakeIpCurrent = await store().get().then((s) => s.allowProxyFakeIp === true, () => false);
   installAppTools({ automation: opts.automationTools, ...(omitTools.length > 0 ? { omitTools } : {}) });
   // H2（A-2）：无人值守 run 的等人门上限——定时触发的 clarify/plan 挂起 60s 后 fail-closed。
   // 交互 run 不限时（等人语义不变，仅随取消信号收束）。
@@ -1560,12 +1569,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       : undefined;
     // M3 检索工具：配了搜索端点才注入（口径同 lsp）。网络类 ⇒ gatedTool 包装 + staticRisk=high
     // （四档一律审批）+ isNetworkCommandCall 钉 once（一次"总是允许"不会把出网永久免批）。
-    const searchTool = searchConfigured(opts.workspace) ? makeWebSearch() : undefined;
+    const searchTool = searchConfigured(opts.workspace) ? makeWebSearch({ allowProxyFakeIp: () => allowProxyFakeIpCurrent }) : undefined;
     // 出网工具的传输层注入（测试缝，见 RunOptions.webFetchDeps）。按 run 现造一只带门
     // web_fetch，盖掉 installAppTools 挂的那个模块级单件——换掉的只有"字节从哪来"，
     // 包装层与审批语义一字不变。
     const webFetchOverride = opts.webFetchDeps !== undefined
-      ? makeWebFetch(opts.webFetchDeps)
+      ? makeWebFetch({ ...opts.webFetchDeps, allowProxyFakeIp: () => allowProxyFakeIpCurrent })
       : undefined;
     // 自进化：上一轮的策略补丁注进 system prompt（让经验回流到决策，而非只记笔记）。
     // 零补丁时 renderPatches 返回空串 ⇒ 系统提示词逐字节不变（零行为回归面）。

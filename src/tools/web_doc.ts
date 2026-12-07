@@ -15,7 +15,7 @@
 // 就解不开，给一份不完整的二进制比拒绝更坏；web_fetch 的截断续读只对 HTML/text 成立）。
 // 抽取零新增依赖：read_doc 的 zip/zlib 原生解析 + pdf 文本层。
 import { createOutputRing, WEB_CONTENT_TRUNCATION_HINT } from "./output-ring.js";
-import { ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
+import { ToolError, proxyFakeIpHint, toolFailureOutput, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { stallGuard, withAbort } from "../net.js";
 import { assertPublicUrlAndResolve, type HostResolver } from "./web-fetch-policy.js";
 import { defaultResolve, envelope, MAX_REDIRECTS, pinnedHttpFetch, type WebFetchImpl } from "./web_fetch.js";
@@ -68,6 +68,8 @@ export interface WebDocDeps {
   /** Test seam：生产用 pinnedHttpFetch（连接钉在判据刚批准的地址上）。 */
   fetchImpl?: WebFetchImpl;
   resolveHost?: HostResolver;
+  /** 代理 fake-IP 兼容（设置项，默认关）：只放行 198.18.0.0/15。 */
+  allowProxyFakeIp?: () => boolean;
 }
 
 /** 组装工具。测试可注入 fetchImpl / resolveHost；生产连接固定到本轮刚校验过的 DNS 地址。 */
@@ -95,7 +97,7 @@ export function makeWebDoc(deps: WebDocDeps = {}): Tool {
         let hops = 0;
         for (;;) {
           // 每一跳都重跑判据：「只校验输入 URL 等于没校验」的正解（web_fetch 同一条）。
-          const target = await withAbort(signal, () => assertPublicUrlAndResolve(current, resolve, "web_doc"));
+          const target = await withAbort(signal, () => assertPublicUrlAndResolve(current, resolve, "web_doc", { allowProxyFakeIp: deps.allowProxyFakeIp?.() === true }));
           const u = target.url;
           signal.throwIfAborted();
           const res = response = await doFetch(u.href, {
@@ -160,7 +162,7 @@ export function makeWebDoc(deps: WebDocDeps = {}): Tool {
         const cause = signal.aborted ? signal.reason : err;
         const msg = cause instanceof Error ? cause.message : String(cause);
         const cancelled = ctx.signal?.aborted === true && signal.reason === ctx.signal.reason;
-        return { ok: false, output: cancelled ? `[cancelled] web_doc 已取消: ${msg}` : `web_doc 失败: ${msg}` };
+        return { ok: false, output: toolFailureOutput("web_doc", msg, cancelled) + proxyFakeIpHint(msg, deps.allowProxyFakeIp?.() === true) };
       } finally {
         if (response?.body && !response.bodyUsed) void response.body.cancel().catch(() => {});
         clearTimeout(totalTimer);

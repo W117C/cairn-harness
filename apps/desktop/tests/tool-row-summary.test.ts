@@ -191,3 +191,13 @@ describe("行面：折叠行把主语念出来（不是 JSON）", () => {
     expect(html).not.toContain("&quot;task&quot;");
   });
 });
+
+// 2026-12-07 业主：「找工具 web search engine query internet search results」把英文搜索词原样露在折叠行。
+// tool_search 的 query 是给工具检索用的能力描述，不是给用户看的目标；折叠行只给稳定中文，
+// 原查询词仍在展开区的「原始参数」里（信息不丢）。
+describe("tool_search 摘要不露英文查询词", () => {
+  it("固定中文说明，query 不上折叠行", () => {
+    expect(summarize("tool_search", { query: "web search engine query internet search results" })).toBe("按描述搜工具");
+    expect(summarize("tool_search", { query: "anything" })).toBe("按描述搜工具");
+  });
+});

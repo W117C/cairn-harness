@@ -64,6 +64,9 @@ function ownSubject(tool: string, args: Record<string, unknown>): string | undef
     return face === "lint" ? "只跑 lint" : "只跑 test";
   }
   if (tool === "skill") return str(args.name);
+  // tool_search 的 query 是给工具检索用的英文能力描述（2026-12-07 业主：不要把英文原句露在折叠行）。
+  // 折叠行只给一句稳定中文；真正的查询词仍在展开区的原始参数里（信息不丢）。
+  if (tool === "tool_search") return "按描述搜工具";
   if (tool === "refine_goal") return str(args.objective)?.slice(0, 80);
   if (tool === "mcp_list") return str(args.server) ?? "全部 MCP 服务器";
   if (tool === "mcp_activate") {
