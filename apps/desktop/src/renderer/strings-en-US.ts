@@ -14,6 +14,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   errors: {
     runFailed: "This run did not finish",
+    runStalled: "This run has shown no activity for {n} minutes; the local running flag has been closed. If the task is still running, new messages will keep appearing here.",
   },
   providerFailure: {
     unknownProvider: "a custom provider",

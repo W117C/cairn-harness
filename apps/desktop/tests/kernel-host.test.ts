@@ -91,8 +91,8 @@ describe("kernel-host 纵向装配", () => {
   it(
     "收束补发合成终态 + openSession.running：在跑为 true、收束转 false、恰一条 push-only 终态",
     async () => {
-      // 记忆沉淀不挡对话（v7.3，owner 实证 2026-10-15）：主会话 run 从不发 agent_status ⇒
-      // 渲染层的终态摘位判据断粮，切换会话后陈旧「运行中」清不掉，消息只入队没人派。
+      // 记忆沉淀不挡对话（v7.3，owner 实证 2026-10-15）：主会话 run 曾经不发终态 ⇒ 渲染层的
+      // 终态摘位判据断粮，切换会话后陈旧「运行中」清不掉，消息只入队没人派。
       // 两层各自可判：① run finally 补发合成终态（push-only，不落 JSONL）；② openSession
       // 返回 running 实况（开会对账的真值面）。此处判语义；接线哨兵在 memory-distill.test.ts。
       const created = await host.createSession();
@@ -108,14 +108,24 @@ describe("kernel-host 纵向装配", () => {
       expect(res.ok, JSON.stringify(res)).toBe(true);
       const after = await host.openSession(created.id);
       expect(after.running).toBe(false);
-      // 合成终态辨识度：主会话终态**不带 agent_id**（带 agent_id 会被渲染层当 worker 子流，
-      // isMainSessionTerminalEvent 返回 false，运行旗永远摘不掉）。
+      // 合成终态辨识度（v87）：主会话终态走 run_finished（带 run_id，**不带 agent_id**）。
+      // 带 agent_id 的 agent_status 属于 worker 子流；渲染层按 run_id 对账，旧终态不会摘新旗。
+      const started = outbox.filter(([ch, p]) => {
+        const ev = p as { type?: string; session_id?: string };
+        return ch === "onEvent" && ev.type === "run_started" && ev.session_id === created.id;
+      });
+      expect(started.length).toBe(1);
       const synth = outbox.filter(([ch, p]) => {
         const ev = p as { type?: string; agent_id?: string; session_id?: string };
-        return ch === "onEvent" && ev.type === "agent_status" && ev.session_id === created.id && ev.agent_id === undefined;
+        return ch === "onEvent" && ev.type === "run_finished" && ev.session_id === created.id && ev.agent_id === undefined;
       });
       expect(synth.length).toBe(1);
       expect((synth[0]![1] as { status?: string }).status).toBe("done");
+      // 身份一致：run 响应里的 runId = run_started/run_finished 里的 run_id。
+      const startedId = (started[0]![1] as { run_id?: string }).run_id;
+      expect(typeof startedId).toBe("string");
+      expect((synth[0]![1] as { run_id?: string }).run_id).toBe(startedId);
+      expect(res.runId).toBe(startedId);
       // push-only：合成终态是渲染层摘位信号，不是会话记录——JSONL 盘面查无此件（该会话的
       // 事件里没有任何一条带 agent_id = 自己的行；worker 事件带 worker 名，不产生误伤）。
       const logRaw = readFileSync(join(workspace, ".agent", "sessions", `${created.id}.jsonl`), "utf8");

@@ -15,6 +15,7 @@
 // cancel(sessionId) 只 abort 该会话的 controller；run 响应带 aborted 真值（desktop 扩展字段）。
 import { createSteeringChannel, type SteeringChannel } from "../../../../src/agent/steering-channel";
 import { realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { readFile, rm, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { readSessionView } from "../../../../src/events";
@@ -109,7 +110,34 @@ export interface KernelHostDeps {
   activeWorkspace: string;
   userDataDir: string; // app userData（settings/日志）
   outbox: (channel: "onEvent" | "onAsk" | "onAskDone", payload: unknown) => void;
+  /** 收束时等审计/落名的最长时间（毫秒，2026-12-07 业主裁）。
+   *  缺省 8s：sidecar 写盘卡死时不能让 controller 永远不释放——否则整个会话再也发不出消息。
+   *  测试传一个小值来验「超时也能起下一轮」。 */
+  auditSettleMs?: number;
 }
+
+/** 有界等待：任务完成（成功或失败都算有结果）或到点，先到者。
+ *  true = 有结果；false = 超时（含「预算已耗尽」）。调用方据此决定是否放弃这条 sidecar 写的**等待**。
+ *  纯函数（无 IO），可直接判卷；生产值见 KernelHostDeps.auditSettleMs。
+ *
+ *  `ms <= 0` ⇒ 立即 false，**不再等任务**（2026-12-07 抓到：第一版在这里退化成无界等待——
+ *  前一段吃完全部预算后，后一段反而永远等下去，总预算形同虚设）。 */
+export function settleWithin(task: Promise<unknown> | undefined, ms: number): Promise<boolean> {
+  if (task === undefined) return Promise.resolve(true);
+  if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const finish = (value: boolean): void => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    void task.then(() => { clearTimeout(timer); finish(true); }, () => { clearTimeout(timer); finish(true); });
+  });
+}
+
+export const DEFAULT_AUDIT_SETTLE_MS = 8_000;
 
 export interface KernelHost {
   /** 会话模式（sessionId 在场）时工作区/日志路径由归属表给出并以 over 第一优先注入；
@@ -177,7 +205,7 @@ export interface KernelHost {
   /** 读回会话事件并登记归属/漂移基线；workspace 缺省时按归属表 → 全工作区扫描解析。
    *  返回值带 running（desktop 扩展字段，同 aborted 先例不动 ipc-protocol 必填面）：
    *  main 侧 runControllers 实况——渲染层开会对账用（换实例后旧标记没有主人，真值只在 main）。 */
-  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: import("../../../../src/events").SessionRef; view: import("../../../../src/events").SessionView; running: boolean; startedAt?: number }>;
+  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: import("../../../../src/events").SessionRef; view: import("../../../../src/events").SessionView; running: boolean; startedAt?: number; runId?: string }>;
   /** 在跑会话数（per-session runController 键数）——§3.3 退出告知闸的判据（main 内直调，不经 IPC）。 */
   runningCount(): number;
   hasWorkspace(workspace: string): boolean;
@@ -456,7 +484,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   // 但它**不能跨 run 泄漏**成「下一轮的首条任务」——盒子里没被取走的插话随 run 收束一起丢弃，
   // 不会静默变成另一个任务的指令（`steering-channel` 头注释同一条纪律）。
   const runSteering = new Map<string, SteeringChannel>();
-  const runControllers = new Map<string, { controller: AbortController; workspace: string }>();
+  // runId（2026-12-07 第一批 b）：每一轮 run 的身份。run_started/run_finished 事件、run 响应与
+  // openSession 回包都带它——渲染层据此判「这个终态是不是我当前这一轮」（迟到的旧终态不摘新旗）。
+  const runControllers = new Map<string, { controller: AbortController; workspace: string; runId: string }>();
   let transientRuns = 0;
   /** v14 用量账本的单文件缓存：跨面板开合复用，文件变了（size/mtime）才重读。 */
   const usageCache: UsageFileCache = new Map();
@@ -691,8 +721,20 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       const controller = new AbortController();
       const existing = runControllers.get(sessionId);
       if (existing !== undefined) return { ok: false, accepted: false, error: existing.workspace === ws ? "session already running or being deleted" : OTHER_WORKSPACE_RUN };
-      runControllers.set(sessionId, { controller, workspace: ws });
-      runStartedAt.set(sessionId, Date.now());
+      const runId = randomUUID();
+      const startedAt = Date.now();
+      runControllers.set(sessionId, { controller, workspace: ws, runId });
+      runStartedAt.set(sessionId, startedAt);
+      // 运行开始**当场**推送（在下面第一个 await 之前）：渲染层从这一拍起就知道「哪一轮在跑」，
+      // 不再靠「谁最后发了消息」猜。run_started/run_finished 是 push-only 合成事件（同 session_titled），
+      // 不落 JSONL、不进漂移计数——它们是界面状态，不是对话事实。
+      deps.outbox("onEvent", {
+        workspace: ws,
+        type: "run_started",
+        session_id: sessionId,
+        run_id: runId,
+        ts: startedAt,
+      });
       // 插话盒随 run 建：收件箱是 per-run 的（见上方 runSteering 处注释）。
       const steering = createSteeringChannel();
       runSteering.set(sessionId, steering);
@@ -736,32 +778,47 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           },
         });
         settledOk = res.ok === true;
-        // aborted 真值（desktop 扩展字段，不动 ipc-protocol 类型）：当且仅当本会话 controller 被 abort
-        return { ...res, accepted, ...(controller.signal.aborted ? { aborted: true } : {}) };
+        // aborted / runId：desktop 扩展字段（aborted 不动 ipc-protocol 必填面；runId 自 v87 进协议）。
+        // runId 让渲染层的 begin/finish 用同一个身份：响应里的 runId = run_started 事件里的 runId。
+        return { ...res, accepted, runId, ...(controller.signal.aborted ? { aborted: true } : {}) };
       } finally {
-        if (runControllers.get(sessionId)?.controller === controller) {
-          await activeAudit;
-          if (titlePromise !== undefined) await titlePromise;
-          if (accepted) await writeSessionAudit(sessionId, root, "markIdle");
+        const owns = runControllers.get(sessionId)?.controller === controller;
+        // 终态推送必须发生在**任何 await 之前**（业主 2026-12-07 抓「失败后转圈不停」）：
+        // 审计写盘 / 首条消息落名 / markIdle 都是 sidecar 收尾，慢一拍不该拖住界面收旗。
+        // push-only 合成事件（同 session_titled）：不落 JSONL、不进漂移计数。
+        deps.outbox("onEvent", {
+          workspace: ws,
+          type: "run_finished",
+          session_id: sessionId,
+          run_id: runId,
+          // 不带 agent_id：主会话终态；带 agent_id 的形状属于 worker 子流。
+          status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
+          ts: Date.now(),
+        });
+        if (owns) {
+          // 摘旗放在审计**之后**（session-audit-lifecycle 的不变量）：旧 run 的 markIdle
+          // 必须在它仍持有 controller 时写，否则同一拍起跑的新 run 会被标成 idle。
+          // 但三段桥接共用一个**总预算**（2026-12-07 业主裁）：sidecar 写盘卡死时不能让
+          // controller 永远不释放（那会让整个会话再也发不出消息），也不能按段叠加——
+          // 三段各给一份预算的最坏耗时是 3×settleMs。这里按一个 deadline 往下扣：
+          // activeAudit → titlePromise → markIdle 保持**顺序**（markActive 不能晚于 markIdle），
+          // 但每段只领剩余预算；前一卡死则后续不再等（剩余 0 ⇒ 立即放行）。
+          const settleMs = deps.auditSettleMs ?? DEFAULT_AUDIT_SETTLE_MS;
+          const auditDeadline = Date.now() + settleMs;
+          const remaining = (): number => Math.max(0, auditDeadline - Date.now());
+          await settleWithin(activeAudit, remaining());
+          await settleWithin(titlePromise, remaining());
+          if (accepted) {
+            // markIdle 仍在持有 controller 时开始写（不变量）；超时后仅放弃等待。
+            // 超时后已经开始的这次写入可能迟到落盘，影响限于 sidecar 的 idleSince 一字段，
+            // 不参与任何运行态/权限/路由判定（runId + run_finished 才是运行态真相）。
+            await settleWithin(writeSessionAudit(sessionId, root, "markIdle"), remaining());
+          }
+          // 无论如何摘旗（业主 2026-12-07）：超时不能把下一轮永久挡在门外。
           runControllers.delete(sessionId);
           runStartedAt.delete(sessionId);
           runSteering.delete(sessionId); // 未取走的插话随 run 一起丢弃（不跨 run 变成「首条任务」）
         }
-        // 收束补发合成终态（push-only，不落 JSONL、不进漂移计数）：main-session 的 run 只发业务
-        // 事件、从不发 agent_status——渲染层摘「运行中」只认终态 agent_status 或自家 run promise
-        // 的 finally。用户切走会话后（非活动事件路径点灯）run 收束时两条路都不经过 ⇒ 运行标记
-        // 永久卡住，send() 判「运行中」只入队不派发（owner 实证 2026-10-15：main 侧 cancel 已
-        // 「会话不在运行」，渲染层仍在转、消息卡队列）。此推送经 deps.outbox → 全窗口到达每个
-        // 活实例，任何来源的陈旧 running 标记都被摘掉；形状与 worker 的 agent_status 一致。
-        deps.outbox("onEvent", {
-          workspace: ws,
-          type: "agent_status",
-          // 不带 agent_id：它是主会话终态，而渲染层把任何带 agent_id 的 agent_status 当 worker 子流
-          // （isMainSessionTerminalEvent 会返回 false），运行旗永远摘不掉。
-          session_id: sessionId,
-          status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
-          ts: Date.now(),
-        });
         await refreshSnapshot(logPath, true); // 收束读数不稳时保留旧基线，由下一轮按路径归因。
       }
     },
@@ -1079,11 +1136,13 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // running 实况（desktop 扩展字段）：渲染层开会对账——换实例后的新渲染层靠这条把陈旧的
       // 「运行中」标记收敛到 main 真值（真在跑 ⇒ 补上；已收束 ⇒ 摘掉）。收束补发终态是正路，
       // 这条是开一条会话就自愈一次的兜底（两者互不依赖）。
-      // startedAt：这一轮 run 的起点（渲染层换实例后秒表接着真值算；不在场 = 起点未知）
+      // runId（v87）：真在跑时把**这一轮的身份**一并给回去——渲染层据此把本地记录认成同一轮
+      // （秒表接真起点、迟到的旧终态不摘新旗）。startedAt 缺席 = 起点未知。
       const session = { workspace: ws, sessionId: id };
       const view = await readSessionView(session, root);
-      const running = runControllers.get(id)?.workspace === ws;
-      return { events, session, view, running, ...(running ? { startedAt: runStartedAt.get(id) } : {}) };
+      const live = runControllers.get(id);
+      const running = live?.workspace === ws;
+      return { events, session, view, running, ...(running && live !== undefined ? { startedAt: runStartedAt.get(id), runId: live.runId } : {}) };
     },
     queueGet: async (sessionId, workspace) => {
       const ws = await resolveSessionWs(sessionId, workspace);

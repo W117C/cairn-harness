@@ -63,18 +63,24 @@ describe("接线哨兵（源码级）", () => {
   it("openSession 开会对账：running 实况收敛陈旧标记（在跑补上、已收束摘掉）", () => {
     expect(appSrc).toContain("running?: boolean");
     expect(appSrc).toContain('typeof r.running === "boolean"');
-    expect(appSrc).toContain("runningSet.current.delete(runId)");
+    // 2026-12-07 第一批 b：对账从「删 runningSet」升到「状态机 reconcile」——真在跑时
+    // 连 runId/startedAt 一并认领（同一轮才接得上）。
+    expect(appSrc).toContain("runStore.reconcile(openKey, {");
+    expect(appSrc).toContain("running: r.running");
   });
 
-  it("kernel-host 收束补发合成终态：三态映射 + openSession.running 实况", () => {
+  it("kernel-host 收束补发合成终态：三态映射 + openSession.running/runId 实况", () => {
     expect(hostSrc).toContain("let settledOk = false");
     expect(hostSrc).toContain("settledOk = res.ok === true");
     expect(hostSrc).toContain('controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed"');
     // push-only 的机械面：直调 deps.outbox（不经 setAppHooks.onEvent 的 ownAppends 计数链）——
     // 「不落 JSONL」由 kernel-host.test.ts 的盘面语义断言钉住。
     expect(hostSrc).toContain('deps.outbox("onEvent", {');
-    expect(hostSrc).toContain("const running = runControllers.get(id)?.workspace === ws;");
-    expect(hostSrc).toContain("return { events, session, view, running,");
+    // 2026-12-07 第一批 b：主会话终态换成 run_finished（带身份），不再发无身份的 agent_status。
+    expect(hostSrc).toContain('type: "run_finished"');
+    expect(hostSrc).toContain("run_id: runId");
+    expect(hostSrc).toContain("const live = runControllers.get(id);");
+    expect(hostSrc).toContain("runId: live.runId");
   });
 });
 

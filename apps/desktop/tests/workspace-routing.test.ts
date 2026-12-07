@@ -186,7 +186,7 @@ describe("窗口工作区的上报 → 读因果", () => {
     expect(app).toContain("setActiveWorkspace(r.session.workspace);");
     // 队列键与运行旗按回包后的归属算；落键等 opened 落定——两个 IPC 的到达顺序没有保证，
     // 读取保持并行，否则 queueGet 先回时键仍停在旧 activeWorkspace，待发消息会挂错键。
-    expect(app).toContain("const runId = runKey(resolvedQueueWs ?? activeWorkspace, id);");
+    expect(app).toContain("const openKey = runKey(resolvedQueueWs ?? activeWorkspace, id);");
     expect(app).toContain("const queueKey = runKey(resolvedQueueWs ?? activeWorkspace, id);");
     expect(app).toContain("const queued = Promise.all([queueRead, opened])");
     expect(app).toContain("const queueRead = window.agent.queueGet(id, sessionWs ?? undefined);");

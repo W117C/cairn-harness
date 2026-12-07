@@ -3,6 +3,7 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import { runKey } from "./session-identity";
+import type { RunStore } from "./run-store";
 import { MODE_LABEL, permissionNeedsConfirm } from "../permission-labels";
 
 export interface PermissionConfirmApi {
@@ -18,7 +19,7 @@ export function usePermissionConfirm(input: {
   setMode: Dispatch<SetStateAction<PermissionMode>>;
   activeId: string | null;
   activeWorkspace: string | null;
-  runningSet: { readonly current: ReadonlySet<string> };
+  runStore: Pick<RunStore, "isRunning">;
   setLastNotice: (message: string, sessionId?: string, workspace?: string | null) => void;
   setLastError: (message: string, sessionId?: string, workspace?: string | null) => void;
   /** 任务级覆盖写入口（有任务时走它，不写全局）。 */
@@ -27,7 +28,7 @@ export function usePermissionConfirm(input: {
   const [permissionConfirm, setPermissionConfirm] = useState<PermissionMode | null>(null);
 
   const apply = useCallback((next: PermissionMode): void => {
-    const runningHere = input.activeId !== null && input.runningSet.current.has(runKey(input.activeWorkspace, input.activeId));
+    const runningHere = input.activeId !== null && input.runStore.isRunning(runKey(input.activeWorkspace, input.activeId));
     const info = MODE_LABEL[next];
     // 有任务 ⇒ 写**本任务覆盖**，不动全局默认档（2026-12-06 业主裁定）。
     // 完全允许由 selectSessionMode 保证不落盘；确认闸仍是这一道，不另开一条。
@@ -44,7 +45,7 @@ export function usePermissionConfirm(input: {
     }).catch((err: unknown) => {
       input.setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
     });
-  }, [input.activeId, input.activeWorkspace, input.runningSet, input.selectSessionMode, input.setLastError, input.setLastNotice, input.setMode]);
+  }, [input.activeId, input.activeWorkspace, input.runStore, input.selectSessionMode, input.setLastError, input.setLastNotice, input.setMode]);
 
   const cycle = useCallback((next: PermissionMode): void => {
     if (permissionNeedsConfirm(input.mode, next)) {

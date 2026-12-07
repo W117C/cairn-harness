@@ -46,12 +46,18 @@ export function SessionPreviewPane(props: {
       const target = targetRef.current;
       if (target === null) return;
       if ((e as { session_id?: string }).session_id !== target.id) return;
-      if ((e as { type?: string }).type === "session_titled") return;
+      const eventType = (e as { type?: string }).type;
+      if (eventType === "session_titled") return;
       const eventWorkspace = (e as { workspace?: string }).workspace;
       if (eventWorkspace !== undefined && target.workspace !== undefined && eventWorkspace !== target.workspace) return;
       if (loadingRef.current) { pendingRef.current.push(e); return; }
+      // 运行态只认 run_started/run_finished（2026-12-07：主会话不再发终态 agent_status）。
+      // 打开那一刻的真值由 openSession 回包的 running 给出；合成事件不进转录。
+      if (eventType === "run_started") { setRunning(true); return; }
+      if (eventType === "run_finished") { setRunning(false); return; }
       setEvents((prev) => [...prev, e]);
-      setRunning(!isMainSessionTerminalEvent(e));
+      // 旧宿主/历史形状（主会话 agent_status）充当兜底：只摘旗，不置旗。
+      if (isMainSessionTerminalEvent(e)) setRunning(false);
     });
   }, []);
 

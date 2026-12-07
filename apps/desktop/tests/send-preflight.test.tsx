@@ -15,6 +15,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRunQueue } from "../src/renderer/state/run-queue";
+import { createRunStore } from "../src/renderer/state/run-store";
 import type { QueuedSend } from "../src/renderer/send-queue";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
 import { providerInfoFixture } from "./helpers/provider-info-fixture";
@@ -44,8 +45,7 @@ function harness(providerInfo: ProviderInfo | null, sessionId: string | null = n
   const deps: Deps = {
     setQueueLocal,
     queueWrites: ref(new Map()), queueDirty: ref(new Set()), setLastError,
-    sendQueue, setStoppedIds: vi.fn(), runningSet: ref(new Set()),
-    lastDeltaAt: ref(new Map()), runGen: ref(new Map()), runStartBySession: ref(new Map()),
+    sendQueue, runStore: createRunStore(),
     force: vi.fn(), thinkingBySession: ref(new Map()), pendingThinking: "off",
     modeRef: ref("default"), selections: ref(new Map()),
     surfaceModeBySession: ref(new Map()), pendingSurfaceMode: "code",

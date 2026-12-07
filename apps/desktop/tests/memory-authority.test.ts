@@ -366,7 +366,9 @@ describe("kernel-host trusted memory handoff", () => {
     expect(vi.mocked(handleAgentRun).mock.calls[0]![1]!.memoryPrincipal).toEqual({
       kind: "anonymous", source: "session", scopes: ["project", "team"],
     });
-    expect(outbox).toEqual([expect.objectContaining({ type: "agent_status", status: "failed" })]);
+    // v87：run() 现在先推 run_started、收束推 run_finished（主会话终态不再是无身份的 agent_status）。
+    const terminal = outbox.filter((p) => (p as { type?: unknown }).type === "run_finished");
+    expect(terminal).toEqual([expect.objectContaining({ status: "failed" })]);
   });
 
   test("a missing session file is the only empty-history case and resolves anonymous", async () => {
@@ -487,7 +489,7 @@ describe("kernel-host trusted memory handoff", () => {
       releases.forEach((release) => { release(); });
       await expect(winner).resolves.toMatchObject({ ok: true, aborted: true });
       expect(host.runningCount()).toBe(0);
-      const terminal = outbox.filter((event) => (event as { type?: unknown }).type === "agent_status");
+      const terminal = outbox.filter((event) => (event as { type?: unknown }).type === "run_finished");
       expect(terminal).toHaveLength(1);
     } finally {
       releaseIdentity();

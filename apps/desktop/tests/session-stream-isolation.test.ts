@@ -24,7 +24,9 @@ const between = (src: string, start: string, end: string): string => {
 
 describe("主会话运行旗：worker 终态不得摘旗", () => {
   it("onEvent 用 isMainSessionTerminalEvent，而不是内联 status 判定", () => {
-    expect(app).toContain("const terminal = isMainSessionTerminalEvent(e);");
+    // 2026-12-07：主会话终态换成 run_finished；判据仍是**同一个** isMainSessionTerminalEvent
+    // （历史/旧宿主的 agent_status 也走它），不许内联一套 status 三元链。
+    expect(app).toContain("isMainSessionTerminalEvent(e)");
     // 反面对照：旧形状（只按 type/status 判）不许回来。
     expect(app).not.toMatch(/e\.type === "agent_status" &&\s*\(\(e as \{ status\?: string \}\)\.status === "done"/);
   });

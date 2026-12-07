@@ -52,7 +52,10 @@ describe("换渲染层实例后接管在跑的会话：秒表接着真值算", (
   it("main 报这一轮的起点；渲染层拿它补上本机没有的起点", () => {
     expect(kernel).toContain("runStartedAt");
     expect(kernel).toContain("startedAt: runStartedAt.get(id)");
-    expect(app).toContain("runStartBySession.current.set(runId, r.startedAt ?? Date.now());");
+    // 2026-12-07 第一批 b：起点不再存 side ref，而是由 open 回包对账进 runStore.reconcile
+    // （v87 回包带 runId + startedAt；同一轮才认领，秒表接着 main 真值算）。
+    expect(app).toContain("runStore.reconcile(openKey, {");
+    expect(app).toContain("startedAt: r.startedAt");
   });
 });
 

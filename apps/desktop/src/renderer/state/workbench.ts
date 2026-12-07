@@ -10,8 +10,9 @@ import { useSessionSurfaceMode } from "./session-surface-mode";
 import { useSessionPermissionMode } from "./session-permission-mode";
 import { effectivePermissionMode, permissionDeviatesFromDefault } from "../../../../../src/permissions/effective";
 import { useRunReadings } from "./run-readings";
+import { createRunStore, RUN_STALE_MS } from "./run-store";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
-import { runKey } from "./session-identity";
+import { parseRunKey, runKey } from "./session-identity";
 import type { SessionRef, SessionView } from "../../../../../src/events";
 import { useSessionSubscription } from "./session-subscription";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
@@ -83,10 +84,10 @@ export function useWorkbenchModel() {
   // 单一 ask 态会让后到的卡永久覆盖先到的卡。
   const [askBySid, setAskBySid] = useState<ReadonlyMap<string, AskPayload>>(new Map());
   const askById = useRef(new Map<string, AskPayload>());
-  const runningSet = useRef(new Set<string>());
-  /** 真派活代号（第十三遍）：runOn 的 drain 回调每真发一轮 +1。给「打断/停止」的陈旧旗自愈
-   *  做同拍竞态守卫——点击瞬间若收束链已先派出下一轮（代号已动），那是真在跑，不许摘旗。 */
-  const runGen = useRef(new Map<string, number>());
+  // 一轮 run 的唯一状态机（2026-12-07 第一批 b）：原来是 runningSet/runGen/stoppedIds/
+  // runStartBySession/lastDeltaAt 五份内存态，各自记录同一件事的一部分、且没有身份。
+  // 现在每轮有 runId（主进程发），起跑/收束/停止/最后活动都是这一条记录的属性。
+  const runStore = useRef(createRunStore()).current;
   // v2.17 运行中可沟通：发送队列（按会话，渲染层内存态——沿用 V1 不落 settings 纪律）。
   const sendQueue = useRef(new Map<string, QueuedSend[]>());
   // sidecar 写入按会话串行：快速连点时后一笔必须等前一笔落盘，不能靠 IPC 到达顺序赌最后写入。
@@ -202,8 +203,7 @@ export function useWorkbenchModel() {
     chipOpen, chipQuery, setChipQuery, chipRecent, chipRef, closeChip, openChipPopover,
     recentEnvironmentProjects, touchWorkspace,
   } = useProjectLists({ projects, projectsRef, showEmpty, activeWorkspace });
-  // M3-5 已停态真值驱动。
-  const [stoppedIds, setStoppedIds] = useState<ReadonlySet<string>>(new Set());
+  // M3-5 已停态真值驱动：已并入 runStore（stopped 是 run 记录的属性，不是另一份集合）。
   // 设置页（initialSection：直达分区）。
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { destination, pageFilter, openDestination, setPageFilter } = useWorkbenchDestination(setSettingsOpen);
@@ -259,12 +259,7 @@ export function useWorkbenchModel() {
   const [barRenaming, setBarRenaming] = useState<{ id: string; text: string } | null>(null);
   // 运行读数（跑了多少秒）——runningActive 翻真时起点落 ref，秒表 interval 驱动。
   const [elapsedSec, setElapsedSec] = useState(0);
-  // 起点按**会话**存（与 runGen 同一形状）：旧实现是**一个** ref，谁起跑就盖谁——
-  // A 起跑 → 切 B → B 起跑 → 切回 A（A 还在跑）⇒ 秒表读的是 B 的起点，A 的真实耗时被读成别的值。
-  // 秒表是"这一轮跑了多久"的用户可见读数，读错比不读更坏（用户以为任务刚开始）。
-  const runStartBySession = useRef(new Map<string, number>());
-  // 本轮最后一次正文增量的到桌时间（按会话）：用来区分「还在生成」与「正文已停、run 在收尾」。
-  const lastDeltaAt = useRef(new Map<string, number>());
+  // 秒表起点与最后活动都存进 runStore（按 runKey，同一轮身份）；这里不再各自一片。
   // 粘底滚动 + 「回到底部」浮钮。
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null);
   const [findOpen, setFindOpen] = useState(false);
@@ -315,6 +310,48 @@ export function useWorkbenchModel() {
 
   // 查找面板只对「当前这棵流」有意义：切会话/回主页即收起（不跨会话残留匹配）。
   useEffect(() => { setFindOpen(false); }, [activeId, showEmpty]);
+
+  // 运行看门狗（2026-12-07 第一批 b）：主进程的 run_finished 是正路，这条只兜「有 started 没 finished」
+  // （进程崩、事件丢、窗口切走错过推送）。
+  //
+  // 判死之前先向主进程对账（2026-12-07 业主追补）：
+  //   · main 说 running === true ⇒ 长工具/长测试「无输出」是正常形状（装依赖、跑全量套件时
+  //     live 事件可以为零）——刷新活动时间，不判死（这条就是防误杀的闸）；
+  //   · main 说 running === false ⇒ 终态事件丢了，本地收旗即可（主进程已释放，不需要 cancel）；
+  //   · 对账请求失败（会话删了/主进程不可达）⇒ 调 runCancel 让主进程释放，再本地收旗。
+  // 阈值 RUN_STALE_MS 只在「本地零活动」时触发，对账才是判死的第二道闸。
+  useEffect(() => {
+    let cancelled = false;
+    const verify = async (key: string): Promise<void> => {
+      const ref = parseRunKey(key);
+      if (ref !== null) {
+        try {
+          const r = await window.agent.openSession(ref.sessionId, ref.workspace);
+          if (cancelled) return;
+          if (r.running === true) {
+            // 主进程还在跑：这不是死，是「工具在跑、还没有新事件」。刷新活动时间，下个周期重新算。
+            runStore.noteActivity(key);
+            return;
+          }
+        } catch {
+          if (cancelled) return;
+          // 无法向主进程求证：让主进程释放（不在跑时它只回 {ok:false}），再本地收旗。
+          await window.agent.runCancel(ref.sessionId, ref.workspace).catch(() => undefined);
+          if (cancelled) return;
+        }
+      }
+      runStore.finish(key, null, "stalled");
+      force((n) => n + 1);
+      const activeKey = activeIdRef.current === null ? null : runKey(activeWorkspaceRef.current, activeIdRef.current);
+      if (key === activeKey) {
+        setLastNotice(STR.errors.runStalled.replace("{n}", String(Math.round(RUN_STALE_MS / 60_000))), activeIdRef.current ?? undefined, activeWorkspaceRef.current);
+      }
+    };
+    const timer = setInterval(() => {
+      for (const key of runStore.staleKeys(Date.now(), RUN_STALE_MS)) void verify(key);
+    }, 15_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [runStore, setLastNotice]);
 
   // 工作区上下文上报（2026-10-17）：主进程侧的 diff / 文件窗格 / 回滚 / 快照还原 / 路径动作
   // 优先用「当前活动项目」，不再只认「最近一次 run 的工作区」——冷启动没跑过 run 时，
@@ -402,7 +439,7 @@ export function useWorkbenchModel() {
 
   useEmptySurfaceEffects({ showEmpty, composerZoneRef, prevEmptyRect });
 
-  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
+  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
     const activate = useCallback((id: string | null) => {
     activeIdRef.current = id;
     setActiveId(id);
@@ -454,7 +491,7 @@ export function useWorkbenchModel() {
     // 归属未知（sessionWs = null）时 main 从盘上解析出的根才是这条会话的工作区，
     // 队列键与运行旗都要按它算（下面 opened 里回填）。
     let resolvedQueueWs: string | null = sessionWs;
-    const opened = (window.agent.openSession(id, sessionWs ?? undefined) as Promise<{ events: AgentEvent[]; view?: SessionView; session?: SessionRef; running?: boolean; startedAt?: number }>).then((r) => {
+    const opened = (window.agent.openSession(id, sessionWs ?? undefined) as Promise<{ events: AgentEvent[]; view?: SessionView; session?: SessionRef; running?: boolean; startedAt?: number; runId?: string }>).then((r) => {
       if (seq !== openSeq.current) return;
       resolvedQueueWs = r.session?.workspace ?? resolvedQueueWs;
       if (openPending.current === pending) openPending.current = null;
@@ -468,18 +505,16 @@ export function useWorkbenchModel() {
         // 归属刚解析出来：最近打开序也要补记（入口按 sessionWs 记，未知归属时被跳过）。
         touchWorkspace(r.session.workspace);
       }
-      const runId = runKey(resolvedQueueWs ?? activeWorkspace, id);
+      const openKey = runKey(resolvedQueueWs ?? activeWorkspace, id);
       if (typeof r.running === "boolean") {
-        const was = runningSet.current.has(runId);
-        if (r.running) runningSet.current.add(runId); else runningSet.current.delete(runId);
-        if (was !== r.running) force((n) => n + 1);
-      }
-      // 换渲染层实例后接管一场**在跑**的 run：秒表起点本机没有（起点在 send() 里盖，
-      // 那个 send 属于旧实例）⇒ 用 main 报的真起点补上（2026-10-20 独立评审追出，LOW-MEDIUM：
-      // 旧形状此处什么都没有 ⇒ 秒表恒读 "0s"，而 `setElapsedSec(0)` 是同值更新 ⇒ React 不重渲染
-      // ⇒ 那个 0 永远冻在那儿，用户以为任务刚开始）。
-      if (r.running === true && !runStartBySession.current.has(runId)) {
-        runStartBySession.current.set(runId, r.startedAt ?? Date.now());
+        // 开一条会话就按 main 真值对账一次（换实例/漏事件的自愈口）：真在跑 ⇒ 认领这一轮
+        // （v87 带 runId 与 startedAt），已收束 ⇒ 收旗、不冒充成败。
+        const changed = runStore.reconcile(openKey, {
+          running: r.running,
+          ...(typeof r.runId === "string" && r.runId !== "" ? { runId: r.runId } : {}),
+          ...(typeof r.startedAt === "number" ? { startedAt: r.startedAt } : {}),
+        });
+        if (changed) force((n) => n + 1);
       }
     }).catch((err: unknown) => {
       if (openPending.current === pending) openPending.current = null;
@@ -548,7 +583,7 @@ export function useWorkbenchModel() {
   } = useSessionOps({
     activeId, activeIdRef, sessions, refreshSessions, activate, openSession,
     setLastError, setLastNotice, setDraftRemap, draftRemapSeq, setEvents, setSessionView, setQueueLoading,
-    openSeq, activeWorkspaceRef, touchWorkspace, runningSet, setArchiveConfirm, setDeleteConfirm,
+    openSeq, activeWorkspaceRef, touchWorkspace, runStore, setArchiveConfirm, setDeleteConfirm,
   });
   // 新任务同样要从目的地页回到 chat：⌘N / 命令面板 / 侧栏「新任务」共用一个出口，
   // 否则在插件/记忆/自动化页按 ⌘N 只会清空一个当前不可见的聊天面。
@@ -682,7 +717,7 @@ export function useWorkbenchModel() {
     });
   }, [activeId, activeWorkspace, events, sessions]);
   /** 权限档落盘 + 回执（菜单确认、命令面板确认共用；危险档确认前绝不调用）。 */
-  const permissionGuard = usePermissionConfirm({ mode: effectiveMode, setMode, activeId, activeWorkspace, runningSet, setLastNotice, setLastError, selectSessionMode });
+  const permissionGuard = usePermissionConfirm({ mode: effectiveMode, setMode, activeId, activeWorkspace, runStore, setLastNotice, setLastError, selectSessionMode });
 
   /** 命令面板操作分发（P3-3）：动作全部复用既有能力（不另起炉灶）；新会话经 ref（TDZ 口径同 dialog）。 */
   const handlePaletteAction = useCallback((action: PaletteAction): void => {
@@ -742,9 +777,9 @@ export function useWorkbenchModel() {
   // ---- v2.17 运行中可沟通：按会话发送队列 ----
   // 队列语义全在 send-queue.ts（本文件只存表与接线）；表是 Map<sessionId, 队列>，
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
-  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
+  const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, runStore, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
-  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
+  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, modes: modeBySession, force });
   // usage 只随事件流变（心跳每秒重渲染也走这里）；usageStats 是头像菜单「用量统计」面板（批 130）。
   const usage = useMemo(() => usageAggregate(events), [events]);
@@ -974,7 +1009,7 @@ export function useWorkbenchModel() {
     setSettingsSection,
     setSettingsOpen,
     sidebarWidth,
-    runningSet,
+    runningSet: runStore.runningSet,
     waitingIdSet,
     draftIds,
     outcomes,

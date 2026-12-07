@@ -5,7 +5,8 @@ import { STR } from "../src/renderer/strings";
 
 it("归档确认带运行态，卡片前置后台继续跑说明", () => {
   const sessions = readRendererFile("state/sessions.ts");
-  expect(sessions).toContain("setArchiveConfirm(runningSet.current.has(runKey(s.workspace, s.id)) ? { ...s, running: true } : s)");
+  // 2026-12-07：运行态读面从 runningSet 改成 run-store（同一状态机的 isRunning）。
+  expect(sessions).toContain("setArchiveConfirm(runStore.isRunning(runKey(s.workspace, s.id)) ? { ...s, running: true } : s)");
   const scrims = readRendererFile("panes/ConfirmScrims.tsx");
   expect(scrims).toContain("archiveConfirm.running === true");
   expect(scrims).toContain("STR.sessionConfirm.archiveRunningNote");

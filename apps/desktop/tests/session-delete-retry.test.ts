@@ -70,11 +70,12 @@ describe("deleteSessionWaitingForRun：锁释放前有界重试", () => {
 describe("接线：确认时带运行态、执行时先停再删", () => {
   it("sessions.ts 先取消再重试删除，成功后清运行旗", () => {
     const sessions = readRendererFile("state/sessions.ts");
-    expect(sessions).toContain("runningSet.current.has(runKey(s.workspace, s.id))");
-    expect(sessions).toContain("{ ...s, running: true }");
-    expect(sessions).toContain("window.agent.runCancel(id, workspace ?? undefined)");
-    expect(sessions).toContain("deleteSessionWaitingForRun(endSessionDelete, id)");
-    expect(sessions).toContain("runningSet.current.delete(key)");
+  expect(sessions).toContain("runStore.isRunning(runKey(s.workspace, s.id))");
+  expect(sessions).toContain("{ ...s, running: true }");
+  expect(sessions).toContain("window.agent.runCancel(id, workspace ?? undefined)");
+  expect(sessions).toContain("deleteSessionWaitingForRun(endSessionDelete, id)");
+  // 2026-12-07：收旗走状态机的 finish（陈旧旗自愈用 stalled，不冒充成功）。
+  expect(sessions).toContain("runStore.finish(key, null, \"stalled\")");
   });
 
   it("确认卡按运行态换文案与按钮；确认会带上目标会话", () => {

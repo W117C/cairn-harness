@@ -17,6 +17,7 @@ import { seedNewSessionThinking } from "./thinking-selection";
 import { saveSessionPrefs } from "./session-prefs";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 import { createQueuePersistence } from "./queue-persistence";
+import type { RunStore } from "./run-store";
 import type { SessionEditContext } from "../sessions-view";
 import { effectivePermissionMode } from "../../../../../src/permissions/effective";
 import { type SessionSurfaceMode } from "../../../../../src/surface-mode";
@@ -33,11 +34,9 @@ interface RunQueueDeps {
   queueDirty: MutableRefObject<Set<string>>;
   setLastError: (message: string | SurfaceError, sessionId?: string | undefined, workspace?: string | null) => void;
   sendQueue: MutableRefObject<Map<string, QueuedSend[]>>;
-  setStoppedIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
-  runningSet: MutableRefObject<Set<string>>;
-  lastDeltaAt: MutableRefObject<Map<string, number>>;
-  runGen: MutableRefObject<Map<string, number>>;
-  runStartBySession: MutableRefObject<Map<string, number>>;
+  /** 一轮 run 的唯一状态机（2026-12-07 第一批 b）：runningSet/draining/runGen/
+   *  lastDeltaAt/stoppedIds 五份内存态已收进 store。旧只读视图仍从 store 读。 */
+  runStore: RunStore;
   force: Dispatch<SetStateAction<number>>;
   thinkingBySession: MutableRefObject<Map<string, string>>;
   /** 空屏上选的思考档：新会话落成时用它填 thinkingBySession（旧实现直接丢）。 */
@@ -70,7 +69,7 @@ interface RunQueueDeps {
 }
 
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, runStore, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -81,21 +80,22 @@ export function useRunQueue(deps: RunQueueDeps) {
   const setQueueFor = useCallback((sid: string, list: QueuedSend[], workspace?: string | null) =>
     persistence.setQueueFor(sid, list, workspace === undefined ? workspaceRef.current : workspace), [persistence]);
   const takeQueuedHead = persistence.takeQueuedHead;
-  const draining = useRef(new Set<string>());
-  /** 收束链退出时唤醒等它让路的续派。键与 runningSet/sendQueue 同为 runKey，
+  /** 收束链退出时唤醒等它让路的续派。键与 sendQueue 同为 runKey，
    *  同 id 跨工作区的两场 run 各等各的，不会互相叫醒。 */
   const drainWaiters = useRef(new Map<string, Set<() => void>>());
 
   /** 一条消息 → 一轮 run；收束后自动派队列下一条（顺序派发唯一实现在 send-queue.drainQueue）。
    *  不重入 send：send 要判 activeId，后台会话的续发必须显式钉住 sid。
-   *  本轮失败（ok=false 或抛出）→ 停表：剩余队列留在表里，等用户处理；用户主动打断不算失败。 */
+   *  本轮失败（ok=false 或抛出）→ 停表：剩余队列留在表里，等用户处理；用户主动打断不算失败。
+   *  运行态写入全部走 runStore（2026-12-07 第一批 b）：每轮 begin 领身份，收束时带
+   *  主进程的 runId 调 finish——迟到的旧轮终态会被状态机按身份拒掉，不再需要 runGen 代际号。 */
   const runOn = useCallback(async (sid: string, first: { text: string; attachments: RunAttachmentReference[] } | null, workspace?: string | null): Promise<(RunResponse & { aborted?: boolean }) | null> => {
     // 预览/后台会话可属于另一工作区：这一轮的键按目标工作区算，**不改**主会话的 workspaceRef。
     // 新建会话用 createSession 返回的工作区；主路径也显式携带自己的目标。
     const runWs = workspace === undefined ? workspaceRef.current : workspace;
     const key = runKey(runWs, sid);
-    if (draining.current.has(key)) return { ok: false, accepted: false, error: "session already running or being deleted" };
-    draining.current.add(key);
+    if (runStore.isDraining(key)) return { ok: false, accepted: false, error: "session already running or being deleted" };
+    runStore.setDraining(key, true);
     force((n) => n + 1);
     try {
       // null 是显式恢复入口；预留整条 drain 后再等待持久化，连续点击不能重复取队首。
@@ -103,22 +103,8 @@ export function useRunQueue(deps: RunQueueDeps) {
       if (initial === null) return null;
       let firstResponse: (RunResponse & { aborted?: boolean }) | null = null;
       await drainQueue(initial, async (msg) => {
-        setStoppedIds((prev) => {
-          if (!prev.has(key)) return prev;
-          const fresh = new Set(prev);
-          fresh.delete(key);
-          return fresh;
-        });
-        runningSet.current.add(key);
-        lastDeltaAt.current.delete(key);
-        // 代际号（2026-10-18 真机：打断并发送后新 run 在跑、running 却为 false）：旧 run 的
-        // finally 会把**新 run**刚置上的旗摘掉——经典“旧清理清掉新状态”。每次起跑领一个号，
-        // 清理/停止态写入只在“号还是自己的”时生效。
-        // 号必须按 runKey 存：同 id 跨工作区是两场独立 run；按裸 id 存时后起的那场会把
-        // 前一场的代际顶掉，前一场收束时便永远清不掉自己的 running 旗。
-        const myGen = (runGen.current.get(key) ?? 0) + 1;
-        runGen.current.set(key, myGen);
-        runStartBySession.current.set(key, Date.now());
+        runStore.clearStopped(key);
+        runStore.begin(key);
         force((n) => n + 1);
         try {
           const thinking = thinkingBySession.current.get(key);
@@ -130,41 +116,34 @@ export function useRunQueue(deps: RunQueueDeps) {
             ...(thinking !== undefined ? { thinking: thinking as "off" | "low" | "medium" | "high" } : {}),
             ...(msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
           })) as RunResponse & { aborted?: boolean };
+          // 身份对齐（v87）：主进程的 runId 是这一轮的真身份；迟到时只用它判 finish。
+          const runId = typeof res.runId === "string" && res.runId !== "" ? res.runId : null;
+          if (runId !== null) runStore.adoptRunId(key, runId);
           if (res.ok === false && res.accepted === false && "id" in msg && typeof msg.id === "number") {
             // 主进程明确没有接收用户轮才恢复；执行失败已经落了用户消息，重入队会重复派活。
             setQueueFor(sid, [{ id: msg.id, text: msg.text, attachments: msg.attachments }, ...(sendQueue.current.get(key) ?? [])], runWs);
           }
           if (firstResponse === null) firstResponse = res;
-          if ((runGen.current.get(key) ?? 0) === myGen) {
-            setStoppedIds((prev) => {
-              const want = res.aborted === true;
-              if (prev.has(key) === want) return prev;
-              const fresh = new Set(prev);
-              if (want) fresh.add(key); else fresh.delete(key);
-              return fresh;
-            });
-          }
           const keepGoing = res.ok === false && res.accepted === false ? false : continueAfterRun(res);
           // 失败载荷（2026-12-03）：主进程给了结构化事实（`failure`）就出人话 + 就地操作，
           // 原始 error 只进「查看详情」；没给就照旧拿原串当正文（运行时失败，红色）。
           // 判据是**字段**不是字符串前缀——不猜错误文案。
           if (!keepGoing) setLastError(runFailureError(res, providerInfo) ?? (res.error ?? STR.errors.runFailed), sid, runWs);
+          runStore.finish(key, runId, res.aborted === true ? "cancelled" : res.ok === true ? "done" : "failed");
           return keepGoing;
         }
         catch (err) {
           setLastError(`${STR.errors.runFailed}：${err instanceof Error ? err.message : String(err)}`, sid, runWs);
+          runStore.finish(key, null, "failed");
           return false;
         }
         finally {
-          if ((runGen.current.get(key) ?? 0) === myGen) runningSet.current.delete(key);
-          // 起点随这一轮一起收掉（收之前先判代际：新 run 已经起跑时不能把它的起点删了）。
-          if ((runGen.current.get(key) ?? 0) === myGen) runStartBySession.current.delete(key);
           force((n) => n + 1);
         }
       }, () => takeQueuedHead(sid, runWs));
       return firstResponse;
     } finally {
-      draining.current.delete(key);
+      runStore.setDraining(key, false);
       const waiters = drainWaiters.current.get(key);
       if (waiters !== undefined) {
         drainWaiters.current.delete(key);
@@ -172,7 +151,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       }
       force((n) => n + 1);
     }
-  }, [setLastError, setQueueFor, takeQueuedHead, modeBySession, surfaceModeBySession, providerInfo]);
+  }, [runStore, setLastError, setQueueFor, takeQueuedHead, modeBySession, surfaceModeBySession, providerInfo]);
 
   /** 任意会话的发送入口（预览窗格/后台会话）：与主发送共用插话、队列与 runOn 管線。
    *  `running` 由调用方按目标会话的真实事件态传入；缺省才读本实例 runningSet。
@@ -186,7 +165,7 @@ export function useRunQueue(deps: RunQueueDeps) {
   ): Promise<SendOutcome> => {
     const runWs = workspace ?? workspaceRef.current;
     const key = runKey(runWs, sid);
-    const running = (options.running ?? runningSet.current.has(key)) || draining.current.has(key);
+    const running = (options.running ?? runStore.isRunning(key)) || runStore.isDraining(key);
     if (running) {
       if (steerRouteOf({ sessionId: sid, running: true, forceQueue: options.forceQueue === true, attachmentCount: attachments.length, forceSteer: options.forceSteer === true }) === "steer") {
         const steered = await window.agent.runSteer(sid, text, runWs ?? undefined).catch(() => ({ ok: false as const }));
@@ -222,9 +201,9 @@ export function useRunQueue(deps: RunQueueDeps) {
     const sendKey = sid === null ? null : runKey(sendWorkspace, sid);
     const editCtx = editCtxRef.current;
     if (editCtx?.forkId === sid && editCtx.workspace === sendWorkspace) setEditCtx(null);
-    // 运行中发送 = 入队（收束后 runOn 的循环自动派下一条）。判据用 ref 不用渲染态：
-    // 收束与点击在同一拍竞争时，runningSet 是唯一真值。
-    if (sid !== null && (runningSet.current.has(sendKey!) || draining.current.has(sendKey!))) {
+    // 运行中发送 = 入队（收束后 runOn 的循环自动派下一条）。判据用状态机而非渲染态：
+    // 收束与点击在同一拍竞争时，runId + draining 是唯一真值。
+    if (sid !== null && (runStore.isRunning(sendKey!) || runStore.isDraining(sendKey!))) {
       // 对话优先跳沉（owner 实证 2026-10-15「记忆沉淀挡住正常对话了」）：本轮收尾的自动沉淀
       // 正卡在合并审批时，用户按下发送 = 「接着聊」的最高信号——立即拒掉该审批让 run 收束、
       // 队列开派；否则这条消息会排在记忆审批后面（distill 在 runAgent 尾部，run 不 settle
@@ -374,17 +353,17 @@ export function useRunQueue(deps: RunQueueDeps) {
     // 收束链先派走老队首，用户按 ⌘↩ 要发的这条反而排到后面。
     const runWs = workspaceRef.current;
     const key = runKey(runWs, sid);
-    const interrupt = front && (runningSet.current.has(key) || draining.current.has(key));
+    const interrupt = front && (runStore.isRunning(key) || runStore.isDraining(key));
     const reserveId = interrupt ? ++queueSeq.current : null;
     // 占位期间用户可能手动「立即」发了别的消息（或收束链接上了这条）：那一轮不是 ⌘↩ 该杀的。
-    const genAtReserve = runGen.current.get(key) ?? 0;
+    const genAtReserve = runStore.genOf(key);
     if (reserveId !== null) {
       const reserved: QueuedSend = { id: reserveId, text: cmd.objective, attachments, blocked: true };
       setQueueFor(sid, enqueueQueued(sendQueue.current.get(key) ?? [], reserved, true), runWs);
     }
     const startReserved = (): void => {
-      if (runningSet.current.has(key)) return; // 已经起跑（收束链先接上了）
-      if (draining.current.has(key)) {
+      if (runStore.isRunning(key)) return; // 已经起跑（收束链先接上了）
+      if (runStore.isDraining(key)) {
         // 收束链可能正卡在「队首是占位」那一拍：登记到它退出时再起跑。
         // 旧实现重试 8 个 microtask 就放弃；持久化写盘跨越事件循环时会把这条永久留在队首。
         const waiters = drainWaiters.current.get(key) ?? new Set<() => void>();
@@ -404,7 +383,7 @@ export function useRunQueue(deps: RunQueueDeps) {
         setLastError(STR.goal.setFail.replace("{reason}", r.error ?? "未知原因"), sid, runWs);
         setDraftRestore({ forSession: sid, forWorkspace: runWs, text, attachments, seq: ++draftRestoreSeq.current });
         // 只有占位过才需要续派（占位把收束链挡在了队首）；没占位就别替用户点「继续发送」。
-        if (reserveId !== null && !runningSet.current.has(key)) startReserved();
+        if (reserveId !== null && !runStore.isRunning(key)) startReserved();
         return "failed";
       }
       if (reserveId !== null) {
@@ -412,11 +391,11 @@ export function useRunQueue(deps: RunQueueDeps) {
         setQueueFor(sid, (sendQueue.current.get(key) ?? []).map((item) => item.id === reserveId && item.blocked === true
           ? { id: item.id, text: item.text, attachments: item.attachments }
           : item), runWs);
-        if ((runGen.current.get(key) ?? 0) !== genAtReserve) {
+        if (runStore.genOf(key) !== genAtReserve) {
           // 等待期间已经有别的轮接上了（用户手动「立即」/收束链）：它不是这条 ⌘↩ 该杀的。
           return "started";
         }
-        if (!runningSet.current.has(key)) {
+        if (!runStore.isRunning(key)) {
           // 旧轮已在等待期间收束（占位把收束链挡在队首）⇒ 自己续派，返回 started，不打断自己。
           startReserved();
           return "started";
@@ -435,7 +414,7 @@ export function useRunQueue(deps: RunQueueDeps) {
    *  running 隐按钮，这里再兜一次，防键盘/程序化触发双发。 */
   const handleRetryLast = useCallback(() => {
     const sid = activeIdRef.current;
-    if (sid === null || runningSet.current.has(keyOf(sid))) return;
+    if (sid === null || runStore.isRunning(keyOf(sid))) return;
     let rounds = 0;
     for (const e of eventsRef.current) if (e.type === "user_message") rounds += 1;
     const text = rounds === 0 ? null : userTextOfRound(eventsRef.current, rounds);
@@ -447,7 +426,7 @@ export function useRunQueue(deps: RunQueueDeps) {
    *  （第十三遍拆出按 sid 版：陈旧旗自愈要按点击时的会话派发，不随 activeId 漂。） */
   const resumeQueueFor = useCallback((sid: string, workspace?: string | null) => {
     const runWs = workspace === undefined ? workspaceRef.current : workspace;
-    if (runningSet.current.has(runKey(runWs, sid))) return;
+    if (runStore.isRunning(runKey(runWs, sid))) return;
     void runOn(sid, null, runWs).catch((err: unknown) => {
       setLastError(`恢复发送失败：${err instanceof Error ? err.message : String(err)}`, sid, runWs);
     });
@@ -464,7 +443,7 @@ export function useRunQueue(deps: RunQueueDeps) {
   const cancelRunHeal = useCallback((sid: string, workspace?: string | null) => {
     const runWs = workspace === undefined ? workspaceRef.current : workspace;
     const key = runKey(runWs, sid);
-    const genAtClick = runGen.current.get(key) ?? 0;
+    const genAtClick = runStore.genOf(key);
     void window.agent.runCancel(sid, runWs ?? undefined).then((res) => {
       if (!res.ok && res.code !== undefined) {
         setLastError(res.error ?? "停止失败：任务目标校验未通过", sid, runWs);
@@ -473,11 +452,12 @@ export function useRunQueue(deps: RunQueueDeps) {
       const heal = shouldHealStaleRun({
         cancelOk: res.ok,
         genAtClick,
-        genNow: runGen.current.get(key) ?? 0,
-        flagPresent: runningSet.current.has(key),
+        genNow: runStore.genOf(key),
+        flagPresent: runStore.isRunning(key),
       });
       if (!heal) return;
-      runningSet.current.delete(key);
+      // 陈旧旗自愈：收旗，不冒充完成/停止。
+      runStore.finish(key, null, "stalled");
       force((n) => n + 1);
       resumeQueueFor(sid, runWs); // 无队列 ⇒ 自然 no-op
     }).catch((err: unknown) => {

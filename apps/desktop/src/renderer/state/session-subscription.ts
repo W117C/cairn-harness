@@ -4,7 +4,8 @@ import { useCallback,useEffect } from "react";
 import type { AgentEvent,AskPayload,ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { isMainSessionTerminalEvent } from "../projections";
 import { isSessionEndDistillAsk,type QueuedSend } from "../send-queue";
-import { isStaleForActive, markBackgroundRunning, runKey } from "./session-identity";
+import { isStaleForActive, runKey } from "./session-identity";
+import type { RunStore } from "./run-store";
 
 interface SessionSubscriptionDeps {
   refreshSessions: () => Promise<void>;
@@ -17,8 +18,8 @@ interface SessionSubscriptionDeps {
   openPending: MutableRefObject<{ id: string; workspace: string | null; events: AgentEvent[]; } | null>;
   activeIdRef: MutableRefObject<string | null>;
   activeWorkspaceRef: MutableRefObject<string | null>;
-  lastDeltaAt: MutableRefObject<Map<string, number>>;
-  runningSet: MutableRefObject<Set<string>>;
+  /** 一轮 run 的唯一状态机（2026-12-07 第一批 b）：run_started/run_finished 与活动时间同源。 */
+  runStore: RunStore;
   outcomes: MutableRefObject<Map<string, "ok" | "failed">>;
   force: Dispatch<SetStateAction<number>>;
   setEvents: Dispatch<SetStateAction<AgentEvent[]>>;
@@ -43,7 +44,7 @@ export function shouldBufferOpenEvent(input: {
 }
 
 export function useSessionSubscription(deps: SessionSubscriptionDeps) {
-  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
+  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
   // 项目注册表读取（2026-10-30）：失败时侧栏出 notice；外部修好 projects.json 后要能**就地重试**，
   // 不必重启应用。抽成回调供首屏与「重试」共用同一条读法。
   const retryProjects = useCallback(() => {
@@ -89,30 +90,58 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
         open.events.push(e);
         return;
       }
-      // 运行集口径（2026-10-06 收口）：活动会话不由事件置位（置位只走发送那条路）；
-      // 任何会话收到**主会话**终态 agent_status 摘位；worker 子流的终态不摘主会话旗
-      // （二者同型且同带 session_id，唯一判据在 projections.isMainSessionTerminalEvent）。
+      // 运行态只认两个合成事件（2026-12-07 第一批 b，push-only，不落盘不进转录）：
+      //   run_started  —— 主进程宣告「哪一轮」开始（带 run_id 与 ts）
+      //   run_finished —— 同一身份的终态（run_id 不匹配 = 迟到的旧轮，状态机自己拒）
+      // 删掉了旧助手 “任何事件给后台会话点灯” 的旁路：那正是无名分状态的来源
+      // （没人能回答「这个 running 旗对应哪一轮」）。
       const evWorkspace = (e as { workspace?: string }).workspace ?? activeWorkspaceRef.current;
       const statusKey = sid === undefined ? undefined : runKey(evWorkspace, sid);
+      const eventType = (e as { type?: string }).type;
       const deltaSid = sid ?? (e.type === "assistant_delta" ? activeIdRef.current : null);
       const deltaKey = deltaSid === null ? null : runKey(evWorkspace, deltaSid);
-      if (e.type === "assistant_delta" && deltaKey !== null) lastDeltaAt.current.set(deltaKey, Date.now());
-      const terminal = isMainSessionTerminalEvent(e);
-      if (sid && terminal) {
-        runningSet.current.delete(statusKey!);
-        lastDeltaAt.current.delete(statusKey!);
+      const endStatusOf = (raw: unknown): "done" | "failed" | "cancelled" => raw === "failed" ? "failed" : raw === "cancelled" ? "cancelled" : "done";
+      const recordOutcome = (key: string, end: "done" | "failed" | "cancelled"): void => {
         // P1 侧栏状态记账（诚实边界）：done ⇒ 对勾、failed ⇒ 红点、cancelled ⇒ 清位
         // （用户主动停的不冒充完成也不报失败）。会话终态不落盘 ⇒ 本进程记账，重启归零如实。
-        const status = (e as { status?: string }).status;
-        if (status === "done") outcomes.current.set(statusKey!, "ok");
-        else if (status === "failed") outcomes.current.set(statusKey!, "failed");
-        else outcomes.current.delete(statusKey!);
-        force((n) => n + 1);
+        if (end === "done") outcomes.current.set(key, "ok");
+        else if (end === "failed") outcomes.current.set(key, "failed");
+        else outcomes.current.delete(key);
+      };
+      if (sid !== undefined && statusKey !== undefined) {
+        if (eventType === "run_started") {
+          const runId = (e as { run_id?: unknown }).run_id;
+          const startedAt = (e as { ts?: unknown }).ts;
+          const changed = runStore.reconcile(statusKey, {
+            running: true,
+            ...(typeof runId === "string" ? { runId } : {}),
+            ...(typeof startedAt === "number" ? { startedAt } : {}),
+          });
+          if (changed) force((n) => n + 1);
+          return; // 合成事件不进转录
+        }
+        if (eventType === "run_finished") {
+          const runId = (e as { run_id?: unknown }).run_id;
+          const end = endStatusOf((e as { status?: unknown }).status);
+          runStore.finish(statusKey, typeof runId === "string" ? runId : null, end);
+          recordOutcome(statusKey, end);
+          force((n) => n + 1);
+          return; // 合成事件不进转录
+        }
+        // 主会话旧形状的 agent_status（历史/旧宿主）沿用原判据，继续写同一状态机。
+        if (eventType === "agent_status" && isMainSessionTerminalEvent(e)) {
+          const end = endStatusOf((e as { status?: unknown }).status);
+          runStore.finish(statusKey, null, end);
+          recordOutcome(statusKey, end);
+          force((n) => n + 1);
+        } else {
+          // 任何其它 live 事件 = 这一轮还有动静（watchdog 的唯一判据；不 force，不重画）。
+          runStore.noteActivity(statusKey);
+        }
+      } else if (deltaKey !== null) {
+        runStore.noteActivity(deltaKey);
       }
       if (sid && sid !== activeIdRef.current) {
-        // 后台会话仍在跑：只在 0→1 时点亮并重渲染（终态刚在上面摘过，别又补上）。
-        // 其余 delta/tool/usage 事件不 force：否则后台每来一个 token 都重画整棵工作台。
-        if (!terminal && markBackgroundRunning(runningSet.current, statusKey!)) force((n) => n + 1);
         return;
       }
       setEvents((prev) => [...prev, e]);

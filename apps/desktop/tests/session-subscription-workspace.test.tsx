@@ -6,6 +6,7 @@ import type { AgentApi, AgentEvent, AskPayload, ProjectRecord } from "../../../s
 import type { ElementNode } from "./helpers/dom-host";
 import { shouldBufferOpenEvent, useSessionSubscription } from "../src/renderer/state/session-subscription";
 import { runKey } from "../src/renderer/state/session-identity";
+import { createRunStore } from "../src/renderer/state/run-store";
 import type { QueuedSend } from "../src/renderer/send-queue";
 
 const refreshSessions = async (): Promise<void> => undefined;
@@ -39,8 +40,7 @@ function Harness(props: { runtime: Runtime }): React.JSX.Element {
     openPending: { current: null },
     activeIdRef: { current: "same" },
     activeWorkspaceRef: { current: "/active" },
-    lastDeltaAt: { current: new Map() },
-    runningSet: { current: new Set() },
+    runStore: createRunStore(),
     outcomes: { current: new Map() },
     force,
     setEvents: () => undefined,

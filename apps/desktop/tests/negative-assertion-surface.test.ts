@@ -20,6 +20,10 @@ const TESTS_DIR = fileURLToPath(new URL("./", import.meta.url));
 const SINGLE_FILE_NEGATIVES: Readonly<Record<string, { max: number; why: string }>> = {
   // —— 2026-12-05 复核：下面每条都实测过「被否定的那串在应用面里还有没有」。
   // 面上还有 ⇒ 位置敏感，读面必误红，只能单文件读；面上没有 ⇒ 改读面（已改完，不在本表）。
+  "background-running.test.ts": {
+    max: 1,
+    why: "markBackgroundRunning 的纯函数仍住在 session-identity 且被同文件单测直接调用（合法）；这条断言的是「session-subscription 不再有这条后台点灯旁路」，读面会把定义处算进来",
+  },
   "change-diff-state.test.ts": {
     max: 1,
     why: "useLazyChangeDiff 在 change-diff-state.ts 是定义处；断言限定「Inspector.tsx 不自己调 hook」，读面会红",

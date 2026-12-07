@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRunQueue } from "../src/renderer/state/run-queue";
+import { createRunStore } from "../src/renderer/state/run-store";
 import { runKey } from "../src/renderer/state/session-identity";
 import type { QueuedSend } from "../src/renderer/send-queue";
 
@@ -22,10 +23,11 @@ function harness(sessionId: string | null = "current") {
   };
   vi.stubGlobal("window", { agent });
   const sendQueue = ref(new Map<string, QueuedSend[]>());
+  // 一轮 run 的唯一状态机（2026-12-07 第一批 b）：测试直接用真 store 断言。
+  const runStore = createRunStore();
   const deps: Deps = {
     setQueueLocal: (key: string, list: QueuedSend[]) => { sendQueue.current.set(key, list); }, queueWrites: ref(new Map()), queueDirty: ref(new Set()), setLastError: vi.fn(),
-    sendQueue, setStoppedIds: vi.fn(), runningSet: ref(new Set()),
-    lastDeltaAt: ref(new Map()), runGen: ref(new Map()), runStartBySession: ref(new Map()),
+    sendQueue, runStore,
     force: vi.fn(), thinkingBySession: ref(new Map([[runKey("/workspace", "current"), "high"]])), pendingThinking: "medium",
     modeRef: ref("default"), selections: ref(new Map([[runKey("/workspace", "current"), "chosen-model"]])),
     surfaceModeBySession: ref(new Map<string, "claude" | "code">()), pendingSurfaceMode: "code" as "claude" | "code",
@@ -40,7 +42,7 @@ function harness(sessionId: string | null = "current") {
   let actions: ReturnType<typeof useRunQueue>;
   function Probe() { actions = useRunQueue(deps); return null; }
   const render = () => { renderToStaticMarkup(createElement(Probe)); return actions!; };
-  return { agent, deps, render, actions: render() };
+  return { agent, deps, runStore, render, actions: render() };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -166,17 +168,17 @@ describe("send keeps the active conversation", () => {
     await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(1));
     const pendingB = actions.sendTo("same", "/b", "run B");
     await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(2));
-    expect(deps.runGen.current.get(keyA)).toBe(1);
-    expect(deps.runGen.current.get(keyB)).toBe(1);
+    expect(deps.runStore.genOf(keyA)).toBe(1);
+    expect(deps.runStore.genOf(keyB)).toBe(1);
 
     finishA({ ok: true });
     await pendingA;
-    await vi.waitFor(() => expect(deps.runningSet.current.has(keyA)).toBe(false));
-    expect(deps.runningSet.current.has(keyB)).toBe(true);
+    await vi.waitFor(() => expect(deps.runStore.isRunning(keyA)).toBe(false));
+    expect(deps.runStore.isRunning(keyB)).toBe(true);
 
     finishB({ ok: true });
     await pendingB;
-    expect(deps.runningSet.current.size).toBe(0);
+    expect(deps.runStore.runningSet.current.size).toBe(0);
   });
 
   it("appends consecutive idle messages using the current model and thinking selection", async () => {
@@ -218,12 +220,12 @@ describe("send keeps the active conversation", () => {
     const pending = render().send("first");
     await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(1));
     expect(deps.setActiveWorkspace).toHaveBeenCalledWith("/workspace");
-    expect(deps.runningSet.current.has(runKey("/workspace", "created"))).toBe(true);
-    expect(deps.runningSet.current.has("created")).toBe(false);
+    expect(deps.runStore.isRunning(runKey("/workspace", "created"))).toBe(true);
+    expect(deps.runStore.isRunning("created")).toBe(false);
 
     release({ ok: true });
     await pending;
-    expect(deps.runningSet.current.size).toBe(0);
+    expect(deps.runStore.runningSet.current.size).toBe(0);
   });
 
   it("handleRetryLast reruns inside the current conversation", async () => {
@@ -253,7 +255,7 @@ describe("send keeps the active conversation", () => {
   it("⌘↩ 打在 /goal 上：先占住队首再等 setGoal，旧轮收束也派不走老队首", async () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/workspace", "current");
-    deps.runningSet.current.add(key);
+    deps.runStore.begin(key);
     deps.sendQueue.current.set(key, [{ id: 1, text: "old queued", attachments: [] }]);
     let release: (value: { ok: boolean; error?: string }) => void = () => undefined;
     agent.setGoal.mockImplementationOnce(() => new Promise<{ ok: boolean; error?: string }>((resolve) => { release = resolve; }));
@@ -266,7 +268,7 @@ describe("send keeps the active conversation", () => {
       ["old queued", false],
     ]);
     // 旧轮在此刻自然收束：收束链看到占位队首 ⇒ 停一拍，老消息不许先走。
-    deps.runningSet.current.delete(key);
+    deps.runStore.finish(key, null, "cancelled");
     actions.resumeQueue();
     await writesDone(deps);
     expect(agent.run).not.toHaveBeenCalled();
@@ -281,7 +283,7 @@ describe("send keeps the active conversation", () => {
   it("⌘↩ 的 /goal 与旧轮并行：落定后仍在跑 ⇒ 返回 queued（调用方才打断），这条排在老队首前", async () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/workspace", "current");
-    deps.runningSet.current.add(key);
+    deps.runStore.begin(key);
     deps.sendQueue.current.set(key, [{ id: 1, text: "old queued", attachments: [] }]);
     let release: (value: { ok: boolean; error?: string }) => void = () => undefined;
     agent.setGoal.mockImplementationOnce(() => new Promise<{ ok: boolean; error?: string }>((resolve) => { release = resolve; }));
@@ -299,15 +301,14 @@ describe("send keeps the active conversation", () => {
   it("setGoal 等待期间已经有别的轮接上 ⇒ 返回 started，不打断那条新轮", async () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/workspace", "current");
-    deps.runningSet.current.add(key);
-    deps.runGen.current.set(key, 1);
+    deps.runStore.begin(key);
     deps.sendQueue.current.set(key, [{ id: 1, text: "old queued", attachments: [] }]);
     let release: (value: { ok: boolean; error?: string }) => void = () => undefined;
     agent.setGoal.mockImplementationOnce(() => new Promise<{ ok: boolean; error?: string }>((resolve) => { release = resolve; }));
 
     const prepared = actions.sendWithGoal("/goal finish this task", [], true, true);
-    // 用户手动「立即」发另一条（或收束链接上了这条）：新一轮开始，runGen 前进。
-    deps.runGen.current.set(key, 2);
+    // 用户手动「立即」发另一条（或收束链接上了这条）：新一轮开始，代号前进。
+    deps.runStore.begin(key);
     release({ ok: true });
     // 不是 queued ⇒ 调用方不会对这条新轮发 cancel。
     await expect(prepared).resolves.toBe("started");
@@ -317,13 +318,13 @@ describe("send keeps the active conversation", () => {
   it("setGoal 失败：撤掉占位、把老队首续上，整条命令还回输入框", async () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/workspace", "current");
-    deps.runningSet.current.add(key);
+    deps.runStore.begin(key);
     deps.sendQueue.current.set(key, [{ id: 1, text: "old queued", attachments: [] }]);
     let release: (value: { ok: boolean; error?: string }) => void = () => undefined;
     agent.setGoal.mockImplementationOnce(() => new Promise<{ ok: boolean; error?: string }>((resolve) => { release = resolve; }));
 
     const prepared = actions.sendWithGoal("/goal finish this task", [], true, true);
-    deps.runningSet.current.delete(key); // 旧轮在等待期间收束
+    deps.runStore.finish(key, null, "cancelled"); // 旧轮在等待期间收束
     release({ ok: false, error: "目标写不进去" });
     await expect(prepared).resolves.toBe("failed");
     expect(deps.setDraftRestore).toHaveBeenCalledWith({ forSession: "current", forWorkspace: "/workspace", text: "/goal finish this task", attachments: [], seq: 1 });
@@ -405,8 +406,8 @@ describe("sendTo for preview sessions", () => {
     const pending = actions.sendTo("other", "/other-ws", "continue there", [], { running: false });
     await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(1));
     expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "other", message: "continue there" }));
-    expect(deps.runningSet.current.has(runKey("/other-ws", "other"))).toBe(true);
-    expect(deps.runningSet.current.has(runKey("/workspace", "other"))).toBe(false);
+    expect(deps.runStore.isRunning(runKey("/other-ws", "other"))).toBe(true);
+    expect(deps.runStore.isRunning(runKey("/workspace", "other"))).toBe(false);
 
     release({ ok: true });
     await expect(pending).resolves.toEqual({ outcome: "started" });
@@ -443,7 +444,7 @@ describe("sendTo for preview sessions", () => {
 describe("workspace scoped run controls", () => {
   it("the main composer includes its workspace when steering explicitly", async () => {
     const { actions, agent, deps } = harness();
-    deps.runningSet.current.add(runKey("/workspace", "current"));
+    deps.runStore.begin(runKey("/workspace", "current"));
     await actions.send("for this project", [], false, false, true);
     expect(agent.runSteer).toHaveBeenCalledWith("current", "for this project", "/workspace");
   });
@@ -451,7 +452,7 @@ describe("workspace scoped run controls", () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/other-ws", "same");
     const items = [{ id: 1, text: "keep this queued", attachments: [] }];
-    deps.sendQueue.current.set(key, items); deps.runningSet.current.add(key);
+    deps.sendQueue.current.set(key, items); deps.runStore.begin(key);
     agent.runCancel.mockResolvedValueOnce({ ok: false, error: "目标工作区不匹配", code: "workspace_mismatch" });
     actions.cancelRunHeal("same", "/other-ws");
     await vi.waitFor(() => expect(deps.setLastError).toHaveBeenCalledWith("目标工作区不匹配", "same", "/other-ws"));
@@ -467,7 +468,7 @@ describe("workspace scoped run controls", () => {
     const { actions, agent, deps } = harness();
     const key = runKey("/other-ws", "same");
     const items = [{ id: 1, text: "keep this queued", attachments: [] }];
-    deps.sendQueue.current.set(key, items); deps.runningSet.current.add(key);
+    deps.sendQueue.current.set(key, items); deps.runStore.begin(key);
     agent.runCancel.mockRejectedValueOnce(new Error("IPC channel closed"));
     actions.cancelRunHeal("same", "/other-ws");
     await vi.waitFor(() => expect(deps.setLastError).toHaveBeenCalledWith("停止失败：IPC channel closed", "same", "/other-ws"));
@@ -494,7 +495,7 @@ describe("interrupt send goes to the head of the queue", () => {
     const key = runKey("/workspace", "current");
     const old = { id: 7, text: "更早排的那条", attachments: [] };
     deps.sendQueue.current.set(key, [old]);
-    deps.runningSet.current.add(key);
+    deps.runStore.begin(key);
     await actions.send("现在就要发", [], true, true);
     // 内存表：新消息在队首（收束链 takeQueuedHead 先派它）
     expect(deps.sendQueue.current.get(key)?.map((i) => i.text)).toEqual(["现在就要发", "更早排的那条"]);
@@ -511,7 +512,7 @@ describe("interrupt send goes to the head of the queue", () => {
     const { actions, deps } = harness();
     const key = runKey("/workspace", "current");
     deps.sendQueue.current.set(key, [{ id: 7, text: "更早排的那条", attachments: [] }]);
-    deps.runningSet.current.add(key);
+    deps.runStore.begin(key);
     await actions.send("按顺序排", [], true);
     expect(deps.sendQueue.current.get(key)?.map((i) => i.text)).toEqual(["更早排的那条", "按顺序排"]);
   });
@@ -620,3 +621,37 @@ describe("queue persistence before dispatch", () => {
     expect(deps.sendQueue.current.get(key)).toEqual([head]); expect(agent.run).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("watchdog 收旗后可继续派活（2026-12-07 业主追补②）", () => {
+  // 事故形状：watchdog 只在本地置 stalled 而不让主进程释放——界面不转了，但发新消息仍被判「运行中」
+  // 只入队；主进程也还挂着 controller。收旗之后这条链必须真的恢复：send 直接起新一轮。
+  it("stalled 收旗后再发消息：起新 run，而不是继续入队", async () => {
+    const { actions, agent, deps } = harness();
+    const key = runKey("/workspace", "current");
+
+    deps.runStore.begin(key);
+    await actions.send("while running");
+    expect(agent.run).not.toHaveBeenCalled();
+    expect(deps.sendQueue.current.get(key)).toHaveLength(1);
+
+    deps.runStore.finish(key, null, "stalled");
+    expect(deps.runStore.isRunning(key)).toBe(false);
+
+    await actions.send("after stall");
+    // 新一轮先派刚发的这条；之前排队的「while running」由收束链续派（所以只断言第一条）。
+    await vi.waitFor(() => expect(agent.run.mock.calls.length).toBeGreaterThanOrEqual(1));
+    expect((agent.run.mock.calls[0]![0] as { message: string }).message).toBe("after stall");
+  });
+});
+
+  it("watchdog 对账（running===true）只刷新活动时间：用户点停止仍走 runCancel", async () => {
+    const { actions, agent, deps } = harness();
+    const key = runKey("/workspace", "current");
+    deps.runStore.begin(key);
+    deps.runStore.noteActivity(key); // watchdog 对账 alive 时唯一的本地写
+    expect(deps.runStore.isRunning(key)).toBe(true); // 没有被「收旗」——依然可停止
+    actions.cancelRunHeal("current");
+    await vi.waitFor(() => expect(agent.runCancel).toHaveBeenCalledWith("current", "/workspace"));
+    // cancel 应答 ok（main 已 abort）：这是正常收束，不是陈旧旗自愈——本地旗等 run_finished 再收。
+    expect(deps.runStore.isRunning(key)).toBe(true);
+  });

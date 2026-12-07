@@ -11,6 +11,7 @@ import "./helpers/dom-host-install";
 import { createRoot, type Root } from "react-dom/client";
 import type { ElementNode } from "./helpers/dom-host";
 import { usePermissionConfirm } from "../src/renderer/state/use-permission-confirm";
+import { createRunStore } from "../src/renderer/state/run-store";
 import { readAppSurface } from "./helpers/app-surface";
 import type { PermissionMode } from "../../../src/permissions/modes";
 
@@ -26,7 +27,7 @@ function Probe(): React.JSX.Element {
     setMode,
     activeId,
     activeWorkspace: "/w",
-    runningSet: { current: new Set<string>() },
+    runStore: createRunStore(),
     setLastNotice: (m: string) => { notices.push(m); },
     setLastError: () => undefined,
     selectSessionMode,

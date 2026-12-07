@@ -40,19 +40,22 @@ describe("运行秒表读数（elapsedSecondsFor）", () => {
 describe("运行秒表接线：起点按会话存，不用单个 ref", () => {
   const app = readAppSurface();
 
-  it("起点存在**按会话**的表里（与 runGen 同一形状）", () => {
-    expect(app).toContain("const runStartBySession = useRef(new Map<string, number>());");
-    expect(app).toContain("runStartBySession.current.set(key, Date.now());");
+  it("起点存在**按会话**的记录里（run-store 的 runStartBySession 视图）", () => {
+    expect(app).toContain("runStore.begin(key)");
+    expect(app).toContain("runStore.runStartBySession.current");
     // 反面对照：单个 ref 那种形状不许回来
     expect(app).not.toContain("runStartRef");
   });
 
   it("秒表读数走 elapsedSecondsFor（当前限定会话键那一格），依赖带 activeKey（切会话/工作区要重算）", () => {
-    expect(app).toContain("elapsedSecondsFor(runStartBySession.current, activeKey, Date.now())");
+    expect(app).toContain("elapsedSecondsFor(runStore.runStartBySession.current, activeKey, Date.now())");
     expect(app).toContain("}, [runningActive, activeKey]);");
   });
 
-  it("这一轮收掉时起点跟着收（收之前判代际：新 run 已起跑时不许删它的起点）", () => {
-    expect(app).toContain("if ((runGen.current.get(key) ?? 0) === myGen) runStartBySession.current.delete(key);");
+  it("起点收在同一轮记录上（finish 按 runId 收旗，旧轮不会碰到新轮）", () => {
+    // 旧实现是「删 map 里那一格，删之前判代际」；现在起点是 run 记录的属性，
+    // 随记录一起被新一轮 begin 覆盖，没有单独的删除入口可删错。
+    expect(app).not.toContain("runStartBySession.current.delete");
+    expect(app).toContain("runStore.startedAt(activeKey)");
   });
 });

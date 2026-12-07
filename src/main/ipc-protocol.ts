@@ -188,8 +188,10 @@ export type { SearchProvider } from "../tools/web-search";
  *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。
  *  v85 = 默认权限档不得为「完全允许」（StateResponse 增 permissionDefaultDowngraded：
  *        存量 full-access 默认档迁回 default 并写回，降档要通知）。
- *  v86 = 任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。 */
-export const IPC_PROTOCOL_VERSION = 86;
+ *  v86 = 任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。
+ *  v87 = 一轮 run 的身份：RunResponse.runId 与 openSession 回包的 runId；主进程额外推送
+ *        run_started / run_finished 合成事件（不带 agent_id，与 agent_status 的 worker 子流区分）。 */
+export const IPC_PROTOCOL_VERSION = 87;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -523,6 +525,8 @@ export interface RunResponse {
   attachmentCount?: number;
   /** 结构化失败（配置类）；缺席 = 没有结构化信息，按运行时失败渲染。 */
   failure?: RunFailure;
+  /** v87：这一轮 run 的身份（与 run_started / run_finished 事件同值）。缺席 = 旧宿主。 */
+  runId?: string;
 }
 
 /** v21：完成通知点击后回传的目标会话。workspace 缺省 = 由 renderer 按唯一命中解析；
@@ -884,7 +888,10 @@ export interface AgentApi {
   createSession(name?: string): Promise<{ id: string; workspace: string }>;
   /** v19：`events` = 本地 raw；`session`/`view` = 来源视图（父前缀 + 物理行号）。
    *  workspace 显式给出会话归属（同名 id 跨项目时按它定位）；缺省 = host 自行解析，歧义拒绝。 */
-  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView }>;
+  /** v87：回包带运行实况（以前一直是 desktop 扩展、靠渲染层断言）：
+   *  running = main 侧 runControllers 真值；runId/startedAt 只在该会话真在跑时给。
+   *  渲染层用它对账（换实例后的陈旧运行旗、看门狗的「是否真死」第二道闸）。 */
+  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView; running: boolean; startedAt?: number; runId?: string }>;
   /** 恢复闭环：读回 / 覆盖写该会话的发送队列 sidecar。队列不是 AgentEvent，不混入 JSONL；
    *  重启后由 renderer 读回并显式继续发送，仍走原有权限与沙箱链路。 */
   queueGet(sessionId: string, workspace?: string): Promise<{ items: SessionQueueEntry[] }>;

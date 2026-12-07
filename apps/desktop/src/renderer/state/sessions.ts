@@ -16,6 +16,7 @@ import type { SurfaceError } from "../surface-error";
 import { fillKeys } from "../shortcuts";
 import { toast } from "../toast";
 import { runKey } from "./session-identity";
+import type { RunStore } from "./run-store";
 import { deleteSessionWaitingForRun, type SessionDeleteResult } from "./session-delete";
 
 /** 删除前的停止：不续队列（会话都要没了）；读应答返回是否真停住——false = 本窗口运行旗陈旧。 */
@@ -53,7 +54,7 @@ export interface SessionOpsDeps {
   /** 「最近打开」上报。 */
   touchWorkspace: (path: string | null) => void;
   /** 在跑会话集合（关会话回主页要说清「后台还在跑」）。 */
-  runningSet: React.MutableRefObject<Set<string>>;
+  runStore: RunStore;
   /** 归档必问闸 / 删除闸（那两张卡住在浮层簇，本簇只负责发起与执行）。 */
   setArchiveConfirm: (v: SessionConfirmTarget | null) => void;
   setDeleteConfirm: (v: DeleteConfirmTarget | null) => void;
@@ -85,7 +86,7 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   const {
     activeId, activeIdRef, sessions, refreshSessions, activate, openSession,
     setLastError, setLastNotice, setDraftRemap, draftRemapSeq, setEvents, setSessionView, setQueueLoading,
-    openSeq, activeWorkspaceRef, touchWorkspace, runningSet, setArchiveConfirm, setDeleteConfirm,
+    openSeq, activeWorkspaceRef, touchWorkspace, runStore, setArchiveConfirm, setDeleteConfirm,
   } = deps;
 
   const newSession = useCallback(() => {
@@ -126,7 +127,7 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   const closeSessionToHome = useCallback((): void => {
     const sid = activeIdRef.current;
     if (sid !== null) {
-      const wasRunning = runningSet.current.has(runKey(activeWorkspaceRef.current, sid));
+      const wasRunning = runStore.isRunning(runKey(activeWorkspaceRef.current, sid));
       newSession();
       if (wasRunning) toast(STR.shortcut.leftRunning);
     } else {
@@ -242,28 +243,28 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
    *  在跑的会话照样能归档（可逆），但确认卡要前置「本轮继续在后台跑」——不把运行藏起来。 */
   const requestArchiveSession = useCallback((s: WorkspaceSession, archived: boolean) => {
     if (!archived) { void doArchiveSession(s.id, false, s.workspace); return; }
-    setArchiveConfirm(runningSet.current.has(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
-  }, [doArchiveSession, runningSet, setArchiveConfirm]);
+    setArchiveConfirm(runStore.isRunning(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
+  }, [doArchiveSession, runStore, setArchiveConfirm]);
   // §6.3 删除会话：必问（不可撤销）→ 真删；删的是当前会话 ⇒ 回 settings.currentSession 指定的最近一个（core 已回退），无则回主页。
   // 运行中的会话：确认卡先说「停止并删除」，执行时先取消本轮——核心对在跑会话有硬闸（会话正在运行，
   // 先停止再删除），取消到锁释放是异步的，锁错误只在预算内重试，不把一次「还在退场」报成删除失败。
   const requestDeleteSession = useCallback((s: WorkspaceSession) => {
-    setDeleteConfirm(runningSet.current.has(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
-  }, [setDeleteConfirm, runningSet]);
+    setDeleteConfirm(runStore.isRunning(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
+  }, [setDeleteConfirm, runStore]);
   const doDeleteSession = useCallback(async (id: string, target?: WorkspaceSession) => {
     const workspace = target?.workspace ?? (activeIdRef.current === id ? activeWorkspaceRef.current : null);
     const key = runKey(workspace, id);
     const endSessionDelete = (sessionId: string): Promise<SessionDeleteResult> =>
       window.agent.deleteSession(sessionId, workspace ?? undefined);
-    let wasRunning = runningSet.current.has(key);
+    let wasRunning = runStore.isRunning(key);
     if (wasRunning && !(await stopRunForDelete(id, workspace))) {
-      runningSet.current.delete(key); // 主进程没有活动 run：陈旧旗先摘，不把「已停」当事实
+      runStore.finish(key, null, "stalled"); // 主进程没有活动 run：陈旧旗先摘，不把「已停」当事实
       wasRunning = false;
     }
     try {
       // 只有本窗口确实发起过停止才等锁释放；没停就忙 = 别的进程在跑，立即如实报错。
       const res = wasRunning ? await deleteSessionWaitingForRun(endSessionDelete, id) : await endSessionDelete(id);
-      runningSet.current.delete(key);
+      runStore.finish(key, null, "stalled");
       if (activeIdRef.current === id && activeWorkspaceRef.current === workspace) {
         const next = res.currentSession === null ? undefined : findSessionByRef(sessions, res.currentSession, workspace ?? undefined);
         if (next === undefined || next.id === id) newSession();
@@ -273,7 +274,7 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
     } catch (err) {
       setLastError(`删除失败：${err instanceof Error ? err.message : String(err)}`, id, workspace);
     }
-  }, [activeIdRef, activeWorkspaceRef, openSession, newSession, refreshSessions, runningSet, sessions, setLastError]);
+  }, [activeIdRef, activeWorkspaceRef, openSession, newSession, refreshSessions, runStore, sessions, setLastError]);
 
   return {
     newSession,

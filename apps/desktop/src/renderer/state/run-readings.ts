@@ -7,37 +7,36 @@ import { countRunSteps,countToolSteps,deriveRunPhase,elapsedSecondsFor,hasAssist
 import { waitingForModel } from "../derived/model-waiting";
 import type { SurfaceError } from "../surface-error";
 import { newTaskModel, readLastModel } from "./last-model";
+import type { RunStore } from "./run-store";
 
 interface RunReadingsDeps {
   /** 错误条载荷：一句话，或结构化的 SurfaceError（原因/依据/下一步，2026-11-02 真机订正）。 */
   sessionErrors: ReadonlyMap<string, string | SurfaceError>;
   activeId: string | null;
   sessionNotices: ReadonlyMap<string, string>;
-  runningSet: MutableRefObject<Set<string>>;
+  /** 一轮 run 的唯一状态机（2026-12-07 第一批 b）：运行/停止/起点/最后活动同源。 */
+  runStore: RunStore;
   setElapsedSec: Dispatch<SetStateAction<number>>;
-  runStartBySession: MutableRefObject<Map<string, number>>;
   events: AgentEvent[];
   askBySid: ReadonlyMap<string, AskPayload>;
-  stoppedIds: ReadonlySet<string>;
-  lastDeltaAt: MutableRefObject<Map<string, number>>;
   selections: MutableRefObject<Map<string, string | null>>;
   providerInfo: ProviderInfo | null;
   activeWorkspace: string | null;
 }
 
 export function useRunReadings(deps: RunReadingsDeps) {
-  const { sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace } = deps;
+  const { sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace } = deps;
   const activeKey = activeId === null ? null : runKey(activeWorkspace, activeId);
   const lastError = sessionErrors.get(activeKey ?? "") ?? null;
   const lastNotice = sessionNotices.get(activeKey ?? "") ?? null;
-  const runningActive = activeKey !== null && runningSet.current.has(activeKey);
+  const runningActive = activeKey !== null && runStore.isRunning(activeKey);
   // 运行秒表：起点在 send() 里按 runKey 盖；这里只负责 interval 的开与关（终态由 runningActive 翻假收掉）。
   // 依赖带 activeKey：切会话或切工作区时重算起点（同 id 跨工作区不能用另一场的起点）。
   useEffect(() => {
     if (!runningActive || activeKey === null) return;
-    setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeKey, Date.now()));
+    setElapsedSec(elapsedSecondsFor(runStore.runStartBySession.current, activeKey, Date.now()));
     const id = setInterval(
-      () => setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeKey, Date.now())),
+      () => setElapsedSec(elapsedSecondsFor(runStore.runStartBySession.current, activeKey, Date.now())),
       1000,
     );
     return () => clearInterval(id);
@@ -49,9 +48,9 @@ export function useRunReadings(deps: RunReadingsDeps) {
     ? askBySid.get(activeKey) ?? askBySid.get("") ?? null
     : askBySid.get("") ?? null;
   const phase = deriveRunPhase(events, askForActive !== null, pendingClarify !== null, pendingPlan !== null);
-  const stopped = activeKey !== null && stoppedIds.has(activeKey) && !runningActive;
+  const stopped = activeKey !== null && runStore.isStopped(activeKey) && !runningActive;
   const hasAnswerText = hasAssistantTextThisRun(events);
-  const lastDelta = activeKey !== null ? (lastDeltaAt.current.get(activeKey) ?? 0) : 0;
+  const lastDelta = activeKey !== null ? (runStore.lastActivity(activeKey) ?? 0) : 0;
   // 正文已停 >1.5s，run 还没回 ⇒ 主进程在跑收尾（Stop hook / 安全报告 / 记忆沉淀等），
   // 不是模型还在想。没有时间戳（如重载后接管在跑会话）就不猜，按生成中显示。
   const answerQuiet = hasAnswerText && lastDelta > 0 && Date.now() - lastDelta > 1500;
@@ -66,7 +65,7 @@ export function useRunReadings(deps: RunReadingsDeps) {
   const steps = countToolSteps(events);
   const runSteps = countRunSteps(events);
 
-  const startedAt = runStartBySession.current.get(activeKey ?? "");
+  const startedAt = activeKey !== null ? runStore.startedAt(activeKey) : undefined;
   const blocked = askForActive !== null || pendingClarify !== null || pendingPlan !== null;
   const modelWaiting = useMemo(() => waitingForModel({ events, running: runningActive, startedAt, blocked }), [events, runningActive, startedAt, blocked]);
   return { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps };

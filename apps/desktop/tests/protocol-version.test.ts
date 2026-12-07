@@ -98,6 +98,7 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v83 → v84：providerCustomList 成功响应增 broken（broken 配置的只读回执，不折成 absent/空列表）。
     // v84 → v85：StateResponse 增 permissionDefaultDowngraded（存量 full-access 默认档迁回 default）。
     // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode）。
-    expect(IPC_PROTOCOL_VERSION).toBe(86);
+    // v86 → v87：一轮 run 的身份（runId 响应/回包 + run_started·run_finished 事件）。
+    expect(IPC_PROTOCOL_VERSION).toBe(87);
   });
 });

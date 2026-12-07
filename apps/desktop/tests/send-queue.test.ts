@@ -200,9 +200,13 @@ describe("打断接线哨兵（源码级，第十三遍）", () => {
   const appSrc = readAppSurface();
   const queueSrc = readFileSync(new URL("../src/renderer/send-queue.ts", import.meta.url), "utf8");
 
-  it("runCancel 直呼两处：cancelRunHeal（打断/停止，含陈旧自愈）与删除前停止（不续队列、读应答摘陈旧旗）", () => {
+  it("runCancel 直呼三处且各有归属：cancelRunHeal、删除前停止、watchdog 对账失败后释放", () => {
     expect(queueSrc).toContain("shouldHealStaleRun");
-    expect(appSrc.match(/agent\.runCancel/g)?.length).toBe(2);
+    // 2026-12-07 第一批 b：watchdog 判死前先向 main 对账（openSession.running）；
+    // 只有对账失败（会话删了/主进程不可达）才 runCancel 释放——第三处即此，
+    // 不在主进程明确说「还在跑」时乱杀（长工具/长测试的防误杀闸在 watchdog 分支里）。
+    expect(appSrc.match(/agent\.runCancel/g)?.length).toBe(3);
+    expect(appSrc).toContain("await window.agent.runCancel(ref.sessionId, ref.workspace).catch(() => undefined);");
     expect(appSrc).toContain("window.agent.runCancel(sid, runWs ?? undefined).then");
     // 删除前停止不沿用 cancelRunHeal（不能把队列续进要删的会话）；但也不许 void 掉应答：
     // 读 ok 判「主进程到底有没有活动 run」，陈旧旗当场摘。
@@ -238,10 +242,11 @@ describe("打断接线哨兵（源码级，第十三遍）", () => {
     expect(appSrc).toContain("cancelRun: cancelRunHeal");
   });
 
-  it("真派活代号：runOn 的 drain 回调每发一轮 +1（自愈竞态守卫的唯一供数口）", () => {
-    // 2026-10-18：代际号先落到局部 myGen（finally / stopped 写入按它守卫），再写回表。
-    expect(appSrc).toContain("const myGen = (runGen.current.get(key) ?? 0) + 1;");
-    expect(appSrc).toContain("runGen.current.set(key, myGen);");
+  it("真派活代号：起跑在状态机里领身份（自愈竞态守卫的唯一供数口）", () => {
+    // 2026-12-07 第一批 b：代际号收进 run-store（begin 时 +1，读取走 genOf）。
+    expect(appSrc).toContain("runStore.begin(key);");
+    expect(appSrc).toContain("runStore.genOf(key)");
+    expect(appSrc).not.toContain("runGen.current");
   });
 });
 

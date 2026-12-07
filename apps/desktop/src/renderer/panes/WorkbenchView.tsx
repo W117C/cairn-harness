@@ -117,7 +117,8 @@ export interface WorkbenchViewDeps {
   setSettingsSection: Dispatch<SetStateAction<SectionId | undefined>>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   sidebarWidth: number;
-  runningSet: MutableRefObject<Set<string>>;
+  /** 在跑会话集合（run-store 的只读投影）。 */
+  runningSet: { readonly current: ReadonlySet<string> };
   waitingIdSet: Set<string>;
   draftIds: Set<string>;
   pinnedRounds: ReadonlySet<number>;

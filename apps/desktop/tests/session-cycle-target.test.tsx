@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSessionOps } from "../src/renderer/state/sessions";
+import { createRunStore } from "../src/renderer/state/run-store";
 import { runKey } from "../src/renderer/state/session-identity";
 
 function harness(workspace: string | null = "/b") {
@@ -12,7 +13,7 @@ function harness(workspace: string | null = "/b") {
     sessions: [{ id: "same", workspace: "/a", lines: 1, mtimeMs: 3 }, { id: "same", workspace: "/b", lines: 1, mtimeMs: 2 }, { id: "third", workspace: "/c", lines: 1, mtimeMs: 1 }],
     refreshSessions: async () => undefined, activate: noop, openSession, setLastError: noop, setLastNotice: noop,
     setDraftRemap: noop, draftRemapSeq: { current: 0 }, setEvents: noop, setSessionView: noop, setQueueLoading: noop, openSeq: { current: 0 },
-    touchWorkspace: noop, runningSet: { current: new Set() }, setArchiveConfirm: noop, setDeleteConfirm: noop,
+    touchWorkspace: noop, runStore: createRunStore(), setArchiveConfirm: noop, setDeleteConfirm: noop,
   };
   let ops: ReturnType<typeof useSessionOps>;
   function Probe() { ops = useSessionOps(deps); return null; }
@@ -39,7 +40,7 @@ describe("同名会话的删除目标", () => {
   it("停止和重试都使用确认的工作区，保留窗口里另一个同名会话", async () => {
     const { ops, openSession, deps } = harness();
     const target = deps.sessions[0]!;
-    deps.runningSet.current.add(runKey(target.workspace, target.id));
+    deps.runStore.begin(runKey(target.workspace, target.id));
     const runCancel = vi.fn(async () => ({ ok: true }));
     const deleteSession = vi.fn(async () => ({ currentSession: null }))
       .mockRejectedValueOnce(new Error("会话正在运行，先停止再删除"));
@@ -49,7 +50,7 @@ describe("同名会话的删除目标", () => {
 
     expect(runCancel).toHaveBeenCalledExactlyOnceWith("same", "/a");
     expect(deleteSession.mock.calls).toEqual([["same", "/a"], ["same", "/a"]]);
-    expect(deps.runningSet.current.has(runKey("/a", "same"))).toBe(false);
+    expect(deps.runStore.isRunning(runKey("/a", "same"))).toBe(false);
     expect(deps.activate).not.toHaveBeenCalled();
     expect(openSession).not.toHaveBeenCalled();
   });

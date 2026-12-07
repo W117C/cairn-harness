@@ -12,7 +12,8 @@ describe("运行状态条", () => {
   it("正文开始后不再叫「思考中」：生成中 → 收尾中（run 未完但正文已停）", () => {
     const app = readAppSurface();
     expect(app).toContain("hasAssistantTextThisRun(events)");
-    expect(app).toContain("lastDeltaAt.current.set");
+    // 2026-12-07：最后活动时间已收进 run-store（noteActivity 是唯一写入口，watchdog 同源）。
+    expect(app).toContain("runStore.noteActivity");
     expect(app).toContain("answerQuiet");
     // 2026-10-20：文案口径搬进 projections.runPhaseLabel（纯函数）——
     // 这里钉的是**接线**（App 用的是那一个函数），文案本身的行为判据在 tests/phase-label.test.ts。
