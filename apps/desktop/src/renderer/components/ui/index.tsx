@@ -207,7 +207,18 @@ export function ToggleRow(props: {
   );
 }
 
-/** 选择行：右列一个原生 select（统一外观由 .ui-select 承担）。 */
+/**
+ * 选择行：右列一个**原生 select**（统一外观由 .ui-select 承担）。
+ *
+ * 为什么原生而不是 Radix DropdownMenu：原生下拉在 macOS 上是系统弹出菜单
+ * （蓝色勾选、系统字体），它在**小尺寸/内嵌弹窗**里反而是最稳的——
+ * Radix 菜单要在 portal 里算定位，嵌在滚动容器里会被裁切且要处理多层浮层互斥。
+ * 业主截图点名的四个毛病（蓝勾盖标签、原生感）全部来自原生弹层**本身**，
+ * 不是我们样式的问题——但修复路径不是换条目样式，而是：原生弹层出现时只留
+ * 我们自己控制的触发钮外观（.ui-select 已做 appearance:none + 自绘箭头），
+ * 或者在不需要时根本不渲染下拉（只有一个选项时连钮都不摆，见
+ * CustomProviderForm 的「首选」）。
+ */
 export function SelectRow<T extends string>(props: {
   label: string;
   desc?: string;

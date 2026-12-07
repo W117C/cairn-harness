@@ -139,6 +139,13 @@ export function ModelPickModal(props: {
   onThinkingChange?: (id: string, next: ThinkingDraft) => void;
 }): React.JSX.Element {
   const picked = props.rows.filter((row) => props.selected[row.id] === true).length;
+  // 2026-12-07 试用反馈 2：搜索框（按 id 子串，大小写不敏感）。
+  const [query, setQuery] = useState("");
+  const visibleRows = query.trim() === ""
+    ? props.rows
+    : props.rows.filter((row) => row.id.toLowerCase().includes(query.trim().toLowerCase()));
+  // 高级区开合（每行一个，默认全关）：思考档位 + 首选收进去，默认一行。
+  const [advancedOpen, setAdvancedOpen] = useState<ReadonlySet<string>>(new Set());
   const toggleLevel = (rowId: string, level: string): void => {
     const cur = props.thinking?.[rowId] ?? { levels: [], default: "off" };
     const levels = cur.levels.includes(level) ? cur.levels.filter((l) => l !== level) : [...cur.levels, level];
@@ -164,11 +171,25 @@ export function ModelPickModal(props: {
             <button className="mini-btn primary" onClick={props.onDone}>完成</button>
           </div>
         </div>
+        <div className="cp-modal-hint">未勾选档位 = 该模型不支持思考（选择器里整段禁用）</div>
+        <div className="cp-modal-search">
+          <input
+            type="search"
+            className="cp-modal-search-input"
+            aria-label={STR.modelPicker.searchAria}
+            placeholder={STR.modelPicker.searchPlaceholder}
+            value={query}
+            disabled={props.busy === true}
+            onChange={(e) => { setQuery(e.target.value); }}
+          />
+        </div>
         <div className="cp-modal-list">
           <div className="cp-card">
-            {props.rows.map((row) => {
+            {visibleRows.map((row) => {
               const on = props.selected[row.id] === true;
               const draft = props.thinking?.[row.id] ?? { levels: [], default: "off" };
+              const supportsThinking = draft.levels.length > 0
+                || (row.reasoningEfforts !== undefined && row.reasoningEfforts.length > 0);
               return (
                 <div className="cp-model" key={row.id}>
                   <div className="cp-row" title={rowMeta(row)}>
@@ -186,17 +207,29 @@ export function ModelPickModal(props: {
                       <span className="cp-pill" title={`窗口 ${String(row.contextWindow)}`}>{formatTokens(row.contextWindow)}</span>
                     )}
                     {row.price !== undefined && (
-                      <span className="cp-pill" title={`价 ${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}（USD / 百万 token）`}>
-                        {`${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}`}
+                      <span className="cp-pill" title={`价 ${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")} USD / 百万 token`}>
+                        {`${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")} USD/M`}
                       </span>
                     )}
                     <span className="cp-grow" aria-hidden="true" />
-                    <span className="cp-pill cp-think" title="点击行下方的档位勾选可声明思考能力">
-                      思考 {draft.levels.length > 0 ? draft.levels.map((lv) => LEVEL_WORDS[lv]?.short ?? lv).join("/") : "不支持"}
-                    </span>
+                    {draft.levels.length > 0 && (
+                      <span className="cp-pill cp-think" title="点击行下方的档位勾选可声明思考能力">
+                        思考 {draft.levels.map((lv) => LEVEL_WORDS[lv]?.short ?? lv).join("/")}
+                      </span>
+                    )}
+                    {on && supportsThinking && (
+                      <button
+                        type="button"
+                        className="cp-adv-btn"
+                        aria-expanded={advancedOpen.has(row.id)}
+                        aria-label={`${row.id} 的高级设置`}
+                        disabled={props.busy === true}
+                        onClick={() => { setAdvancedOpen((prev) => { const next = new Set(prev); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; }); }}
+                      >高级</button>
+                    )}
                   </div>
-                  {/* 声明只在勾选的行上摆出来（没启用的模型不需要声明），且只在可编辑时摆。 */}
-                  {on && props.onThinkingChange !== undefined && (
+                  {/* 声明收进「高级」：默认一行；不支持思考的模型不显示高级入口（业主 2026-12-07）。 */}
+                  {on && supportsThinking && props.onThinkingChange !== undefined && advancedOpen.has(row.id) && (
                     <div className="cp-th" role="group" aria-label={`${row.id} 的思考档位`}>
                       {ACTIVE_REASONING_EFFORTS.map((lv) => {
                         const word = LEVEL_WORDS[lv];
@@ -215,20 +248,23 @@ export function ModelPickModal(props: {
                       })}
                       <label className="cp-th-def">
                         <span>首选</span>
-                        <select
-                          aria-label={`${row.id} 的首选思考档`}
-                          value={draft.default}
-                          disabled={props.busy === true}
-                          onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
-                        >
-                          <option value="off">{STR.modelPicker.thinkOff}</option>
-                          {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
-                            <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
-                          ))}
-                        </select>
+                        {draft.levels.length === 0
+                          ? <span className="cp-th-def-fixed">{STR.modelPicker.thinkOff}</span>
+                          : (
+                            <select
+                              aria-label={`${row.id} 的首选思考档`}
+                              value={draft.default}
+                              disabled={props.busy === true}
+                              onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
+                            >
+                              <option value="off">{STR.modelPicker.thinkOff}</option>
+                              {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
+                                <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
+                              ))}
+                            </select>
+                          )}
                       </label>
-                      {/* 空档位 = 不支持思考：明说，别让用户以为「勾了才有档」是显示问题。 */}
-                      {draft.levels.length === 0 && <span className="cp-th-note">未勾选档位 = 该模型不支持思考（选择器里整段禁用）</span>}
+
                     </div>
                   )}
                 </div>

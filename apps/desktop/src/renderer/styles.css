@@ -3070,7 +3070,25 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .cp-switch[aria-checked="true"] { background: hsl(var(--switch-on)); border-color: hsl(var(--switch-on)); }
 .cp-switch[aria-checked="true"]::after { transform: translateX(12px); }
 .cp-switch[disabled] { opacity: 0.6; cursor: default; }
-.cp-row .nm { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-000)); }
+/* 2026-12-07 试用反馈 2：名称有空间就不截断（此前 max-width:40% 把右侧空位浪费在省略号上）。
+   名称是弹性项先吃满，价格/上下文是固定徽标——放不下时先缩名称，这是对的顺序。 */
+.cp-row .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-000)); }
+.cp-modal-hint { padding: var(--space-xs) var(--space-md) 0; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+.cp-modal-search { padding: var(--space-xs) var(--space-md); }
+.cp-modal-search-input {
+  width: 100%; height: 28px; padding: 0 var(--space-sm);
+  border: 1px solid var(--hairline); border-radius: var(--radius-field);
+  background: hsl(var(--bg-100)); color: hsl(var(--text-000));
+  font-size: var(--fs-body-sm);
+}
+.cp-modal-search-input::placeholder { color: hsl(var(--text-400)); }
+.cp-adv-btn {
+  flex: none; height: 20px; padding: 0 7px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-sm);
+  background: transparent; color: hsl(var(--text-300)); font-size: var(--fs-caption-2xs); cursor: pointer;
+}
+.cp-adv-btn:hover:not(:disabled) { border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
+.cp-th-def-fixed { color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
 /* 描边徽标（ZCode 的窗口徽标同款：h-5 / 描边 / 面底 / 小号字）。 */
 .cp-pill {
   flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
