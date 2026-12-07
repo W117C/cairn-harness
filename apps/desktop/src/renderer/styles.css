@@ -980,9 +980,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   transition: grid-template-rows var(--t-think-expand) var(--ease-out), opacity var(--t-fast), visibility 0s var(--ease-linear) var(--t-think-expand);
 }
 .think-flat-body {
+  /* 壳只管定位与留白，**不画线**——内层 .think-body-inner 自己有那条左细线。
+     2026-12-07 业主抓到「两个竖线」：本壳初版照抄了内层的 border-left:3px，
+     嵌套后两条线相距 12px 并存。线的唯一真相在 .think-body-inner。 */
   margin-left: 26px;
-  border-left: 3px solid var(--hairline-strong);
-  padding-left: 12px;
 }
 .think-body-inner {
   min-height: 0;
@@ -991,8 +992,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
      呼吸距离改由正文自身的 padding 承担。 */
   padding: 0 0 0 12px;
   /* 2026-12-07 试用反馈 1：展开后用次要色、小一号字、左侧细线，与正文分层。
-     此前是 primary 86% + body-md + 无边——和正文一个样，被业主点名。 */
-  border-left: 3px solid var(--hairline-strong);
+     此前是 primary 86% + body-md + 无边——和正文一个样，被业主点名。
+     线从 3px/hairline-strong 收到 1px/hairline：3px 配强色在浅底上像一道伤口，
+     业主原话「很突兀」。「细线」的本意是分层，不是强调。 */
+  border-left: 1px solid var(--hairline);
   font-size: var(--fs-caption-md);
   line-height: 1.7;
   color: hsl(var(--text-300));
