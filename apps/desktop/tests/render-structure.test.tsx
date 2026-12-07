@@ -741,10 +741,10 @@ describe("思考正文：投影与渲染", () => {
     if (finals[1]?.kind === "assistant") expect(finals[1].thinking).toBe("第二轮想的");
   });
 
-  it("渲染：有思考正文 ⇒ 默认展开且正文在里面；没有 ⇒ 折叠占位", () => {
+  it("渲染：有思考正文 ⇒ 默认折叠（2026-12-07 试用反馈 1）；没有 ⇒ 折叠占位", () => {
     const withThink = renderToStaticMarkup(<ThinkingLive seq={1} thinking="我在想…" />);
     expect(withThink).toContain("我在想…");
-    expect(withThink).toContain("row think open"); // 有内容默认展开
+    expect(withThink).not.toContain("row think open"); // 历史行默认折叠，点开才看
     const empty = renderToStaticMarkup(<ThinkingLive seq={2} />);
     expect(empty).not.toContain("row think open");
     expect(empty).toContain("这家没吐思考正文时这里就是空的");

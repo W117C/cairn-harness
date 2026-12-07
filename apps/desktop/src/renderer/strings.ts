@@ -671,6 +671,9 @@ export const STR = {
     toolCount: "{n} 次工具调用",
     thinkCount: "{n} 段思考",
     failureCount: "{n} 次失败",
+    /** 内层思考行的标题（2026-12-07 试用反馈 1：合并成一层后，标题别再叫「思考记录」）。 */
+    thinkLabel: "思考过程",
+    thinkRunning: "思考中",
   },
   // v12 导入诊断卡（ADR 0004 §4：导入已有项目先给三态诊断，再开始工作）。
   importDiagnosis: {

@@ -8,6 +8,7 @@ import { isNearBottom } from "../useStickyScroll";
 import type { ViewMode } from "../view-mode";
 import { CairnLoader } from "./CairnLoader";
 import { truncateSummary } from "./stream-model";
+import { STR } from "../strings";
 
 /** 流式思考的折叠态 ticker（2026-11-08 第 1042 页，zcode ReasoningTrigger 同形）：
  *  单行显示「正在想的最后一行」，溢出时跟到行尾 + 两端渐隐；新行到来按 key 重挂滚入。 */
@@ -54,7 +55,10 @@ function scrollEdges(el: HTMLDivElement): { top: boolean; bottom: boolean } {
  *  滚动过程不重渲染长正文（Stream 那棵大树的纪律）。 */
 export function ThinkingLive(props: { seq: number; thinking?: string; running?: boolean; view?: ViewMode; onCopyText?: StreamActions["onCopyText"] }): React.JSX.Element {
   const hasBody = props.thinking !== undefined && props.thinking !== "";
-  const defaultOpen = props.view === undefined ? hasBody : props.view !== "normal" && hasBody;
+  // 2026-12-07 试用反馈 1：默认折叠（历史行不展开）。running 时可展开（ticker 已在，
+  // 展开看全文）；完成后自动收起——expanded 状态在 running 变 false 时不强制（用户已展开的
+  // 保持），但**新挂载的历史行**从折叠开始。view=thinking/verbose 仍默认展开（摊开看的档）。
+  const defaultOpen = props.view === undefined ? false : props.view !== "normal" && hasBody;
   const running = props.running !== false;
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [edges, setEdges] = useState<{ top: boolean; bottom: boolean }>({ top: false, bottom: false });
@@ -102,7 +106,7 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
         <span className="think-main">
           <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
           <BrainCircuit className="think-icon" size={14} aria-hidden="true" />
-          <span className="think-label">{running ? "思考中" : "思考记录"}</span>
+          <span className="think-label">{running ? STR.processFold.thinkRunning : STR.processFold.thinkLabel}</span>
           {running && <span className="think-live" aria-hidden="true"><CairnLoader /></span>}
           {elapsed !== null && <span className="think-elapsed" role="timer" aria-label={`已思考 ${String(elapsed)} 秒`} title="本次在界面中观察到的时长，不代表完整思考耗时">{formatClock(elapsed)}</span>}
         </span>
@@ -114,7 +118,7 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
           展开后先看到一屏空白。现在悬停/聚焦才现身，正文从第一行开始读。 */}
       {props.onCopyText !== undefined && hasBody && (
         <div className="thinking-actions">
-          <button className="process-copy" aria-label="复制思考记录" title="复制思考记录" onClick={() => props.onCopyText?.(props.thinking!)}><Copy size={12} /> 复制</button>
+          <button className="process-copy" aria-label="复制思考过程" title="复制思考过程" onClick={() => props.onCopyText?.(props.thinking!)}><Copy size={12} /> 复制</button>
         </div>
       )}
       <div id={bodyId} className="think-body" data-open={open ? "true" : "false"} aria-hidden={!open}>

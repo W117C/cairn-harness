@@ -985,12 +985,12 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   /* 内层不留上下 padding：padding 会参与 0fr 轨道的 min-content，收起时仍占 8px（真机读数）。
      呼吸距离改由正文自身的 padding 承担。 */
   padding: 0 0 0 12px;
-  border-left: 0;
+  /* 2026-12-07 试用反馈 1：展开后用次要色、小一号字、左侧细线，与正文分层。
+     此前是 primary 86% + body-md + 无边——和正文一个样，被业主点名。 */
+  border-left: 3px solid var(--hairline-strong);
   font-size: var(--fs-caption-md);
-  line-height: 1.75;
-  /* 2026-11-03 业主：思考正文原来是 secondary（浅色主题下比正文浅一大截，读起来像禁用态）。
-     改成 primary 的 86%：分层还在，但不再"发灰"。 */
-  color: hsl(var(--text-000) / 86%);
+  line-height: 1.7;
+  color: hsl(var(--text-300));
 }
 .row.think.open .think-body {
   grid-template-rows: 1fr;

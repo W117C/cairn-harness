@@ -39,7 +39,7 @@ describe("消息过程摘要的真实状态", () => {
 
   it("历史思考只显示记录，不凭挂载时间生成 0s 耗时或完成状态", () => {
     const html = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先检查接口。" running={false} view="normal" />);
-    expect(html).toContain("思考记录");
+    expect(html).toContain("思考过程");
     expect(html).not.toContain("0s");
     expect(html).not.toContain('aria-label="思考完成"');
     expect(html).toContain('aria-expanded="false"');
@@ -67,7 +67,7 @@ describe("消息过程摘要的真实状态", () => {
     ]} view="verbose" streaming={false} actions={{ onCopyText: () => undefined }} />);
     expect(html).toContain('aria-label="复制原始参数"');
     expect(html).toContain('aria-label="复制工具返回内容"');
-    expect(html).toContain('aria-label="复制思考记录"');
+    expect(html).toContain('aria-label="复制思考过程"');
     expect(html).toContain("&lt;script&gt;literal&lt;/script&gt;");
     expect(html).not.toContain("<script>literal</script>");
   });
@@ -221,14 +221,16 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
     expect(processCss).toMatch(/\.row\.think\[data-running="true"\] \.think-label\s*\{[^}]*live-shimmer-flow/s);
   });
 
-  it("正文比 secondary 深一档：primary 的 86%，两处 color 声明同口径（改一处漏一处会漂）", () => {
+  it("思考体用次要色 + 小一号字 + 左细线（2026-12-07 试用反馈 1：与正文分层）；两处 color 同口径", () => {
     const inner = rule(css, /\.think-body-inner\s*\{[^}]*\}/s);
-    expect(inner).toContain("hsl(var(--text-000) / 86%)");
-    expect(inner).not.toContain("hsl(var(--text-300))");
-    const body = rule(processCss, /\.row\.think \.think-body\s*\{[^}]*\}/s);
-    expect(body).toContain("hsl(var(--text-000) / 86%)");
+    // 次要色：正文里不许再是 primary 86%（那与正文同色，业主点名）
+    expect(inner).toContain("hsl(var(--text-300))");
+    expect(inner).not.toContain("hsl(var(--text-000) / 86%)");
+    expect(inner).toMatch(/border-left:\s*3px solid var\(--hairline-strong\)/);
     const md = rule(processCss, /\.row\.think \.think-text \.md-body\s*\{[^}]*\}/s);
-    expect(md).toContain("hsl(var(--text-000) / 86%)");
+    expect(md).toContain("hsl(var(--text-300))");
+    // 小一号字：思考体不许再用正文字号档
+    expect(md).toContain("var(--fs-caption-md)");
   });
 
   it("标题也从 secondary 提亮/加深：静态 72%、运行 88%", () => {

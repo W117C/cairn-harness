@@ -332,7 +332,7 @@
 .row.think .think-ticker-line { display: inline-block; min-width: max-content; animation: think-ticker-in var(--t-med); }
 @keyframes think-ticker-in { from { opacity: 0; transform: translateY(0.55em); } to { opacity: 1; transform: none; } }
 @keyframes live-shimmer-flow { 0% { background-position: 100% 0; } 50% { background-position: 0 0; } 100% { background-position: 0 0; } }
-.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-body-md); line-height: 1.7; }
+.row.think .think-text .md-body { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.7; }
 .row.think .think-text .md-body > :first-child { margin-top: 0; }
 .row.think .think-text .md-body > :last-child { margin-bottom: 0; }
 
