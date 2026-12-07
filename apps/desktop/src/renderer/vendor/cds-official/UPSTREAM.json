@@ -53,9 +53,10 @@
   "tokenDeclarationCount": 962,
   "uniqueTokenNames": 679,
   "upstreamDrift": {
-    "why": "上游会继续动这层；vendored 副本一旦落后就没有任何判卷会响（cds-parity.test.ts 只钉 vendored 自身与本记录一致）。",
-    "check": "python3 apps/desktop/scripts/extract-cds-tokens.py --check",
-    "judge": "apps/desktop/tests/cds-upstream-drift.test.ts（本机装了 Claude.app 时才判；缺席时明确记为未检，不等于通过）",
+    "why": "C 案（2026-12-07 业主裁定）：参照快照就是仓内 vendored 那份。判卷只判仓内一致性\n（vendored 文件与本记录的 sha256/bytes 一致），结果只取决于仓库内容，不取决于\n谁的机器上装了什么版本的 Claude.app。要跟上游走是主动行为（见下）。",
+    "check": "仓内一致性由 cds-upstream-drift.test.ts 判；主动同步上游跑 pnpm cds:sync（仅在操作者主动执行时从本机应用重新抽取）（抽取器 apps/desktop/scripts/extract-cds-tokens.py 保留，供 cds:sync 调用）",
+    "judge": "apps/desktop/tests/cds-upstream-drift.test.ts（C 案：只判 vendored 与本记录一致）",
+    "sync": "pnpm --dir apps/desktop cds:sync —— 只在主动执行时从本机 /Applications/Claude.app 重新抽取 tokens.css + 渲染层 CSS 并重新生成 components.css/components.json，打印摘要；人审 git diff 后更新本记录再提交。不进 pnpm verify。",
     "previousShortVersion": "5.11492.5"
   },
   "evidence": [

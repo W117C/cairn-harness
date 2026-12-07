@@ -31,7 +31,8 @@
     "parity:p2": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p2-smoke.cjs",
     "parity:p2:verify": "node scripts/parity/verify-p2-evidence.cjs",
     "hardening-smoke": "electron scripts/hardening-smoke.cjs",
-    "snapshot": "node scripts/snapshot.mjs"
+    "snapshot": "node scripts/snapshot.mjs",
+    "cds:sync": "node scripts/cds-sync.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dropdown-menu": "^2.2.1",
