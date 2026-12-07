@@ -110,6 +110,8 @@ describe("等待 Logo 的展示生命周期", () => {
     expect(html).not.toContain('class="cairn-loader"');
     // gen-bar 已上移容器层（2026-12-07 试用反馈 7）：Stream 本体不再产出它，
     // 未运行态的条由 WorkbenchView 的容器层渲染（data-running=false）——源码钉。
+    // 渲染面（强度不降）：Stream 本体确实不再产出 gen-bar——它上移了，不是被删了。
+    expect(html).not.toContain('class="gen-bar"');
     const { readFileSync } = require("node:fs") as typeof import("node:fs");
     const wv = readFileSync(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url), "utf8");
     expect(wv).toContain('data-running={(runningActive || pendingSession) ? "true" : "false"}');
