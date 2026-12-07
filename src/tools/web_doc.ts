@@ -17,7 +17,7 @@
 import { createOutputRing, WEB_CONTENT_TRUNCATION_HINT } from "./output-ring.js";
 import { ToolError, proxyFakeIpHint, toolFailureOutput, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { stallGuard, withAbort } from "../net.js";
-import { assertPublicUrlAndResolve, type HostResolver } from "./web-fetch-policy.js";
+import { assertPublicUrlAndResolve, isCrossHostRedirect, type HostResolver } from "./web-fetch-policy.js";
 import { defaultResolve, envelope, MAX_REDIRECTS, pinnedHttpFetch, type WebFetchImpl } from "./web_fetch.js";
 import { DOC_MAX_FILE_BYTES, parseDocumentBuffer } from "./read_doc.js";
 
@@ -111,10 +111,19 @@ export function makeWebDoc(deps: WebDocDeps = {}): Tool {
           if (res.status >= 300 && res.status < 400 && loc !== undefined && loc !== null && loc !== "") {
             await res.body?.cancel().catch(() => {});
             signal.throwIfAborted();
+            // 跨域名不自动跟随（2026-12-07 业主裁，与 web_fetch 同一份判据）：
+            // 新域名要重新走权限门；同域（含 www. 忽略）照常跟。
+            const next = new URL(loc, u);
+            if (isCrossHostRedirect(u, next)) {
+              return {
+                ok: false,
+                output: `web_doc: ${u.href} 重定向到另一个域名 ${next.href}（未自动跟随）。请把 ${next.href} 作为新的 url 再调用 web_doc（会重新经过权限门）。`,
+              };
+            }
             if (++hops > MAX_REDIRECTS) {
               return { ok: false, output: `web_doc: 重定向超过 ${String(MAX_REDIRECTS)} 跳，已停止（最终目标 ${u.href}）` };
             }
-            current = new URL(loc, u).href;
+            current = next.href;
             continue;
           }
           if (!res.ok) {

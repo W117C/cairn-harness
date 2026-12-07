@@ -243,3 +243,16 @@ export async function assertPublicUrlAndResolve(
 export async function assertPublicUrl(raw: string, resolve: HostResolver, label = "web_fetch", opts: PublicUrlPolicyOptions = {}): Promise<URL> {
   return (await assertPublicUrlAndResolve(raw, resolve, label, opts)).url;
 }
+
+/** 重定向是否跨域名（2026-12-07 业主裁，web_fetch / web_doc 共用这一处）。
+ *  规则：比较 `hostname`（小写、去尾点），**忽略开头的 `www.`**——
+ *  `example.com` 与 `www.example.com` 算同域（照常跟随）；
+ *  `a.example` → `sub.a.example` 仍算跨域（其他子域名不放行）。
+ *  为什么忽略 www：站点把裸域 301 到 www 是最常见的同站跳转，逐次要求模型重抓
+ *  会把「抓一个页面」变成两次工具调用；而 www 只是同一个站点的别名，不是新目的地。
+ *  两个工具共用一份判据：否则一边改了规则、另一边的跨域边界就静默分家。 */
+export function isCrossHostRedirect(from: URL, to: URL): boolean {
+  const norm = (hostname: string): string =>
+    hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  return norm(from.hostname) !== norm(to.hostname);
+}

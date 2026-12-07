@@ -22,7 +22,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { ToolError, proxyFakeIpHint, toolFailureOutput, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { createOutputRing, WEB_CONTENT_TRUNCATION_HINT } from "./output-ring.js";
 import { readBodyCapped, stallGuard, withAbort } from "../net.js";
-import { assertPublicUrlAndResolve, type HostResolver } from "./web-fetch-policy.js";
+import { assertPublicUrlAndResolve, isCrossHostRedirect, type HostResolver } from "./web-fetch-policy.js";
 
 /** 重定向上限。3 跳够覆盖 http→https 与 www 化；`fetch` 的缺省 20 跳是给浏览器用的，
  *  对"取一个文档页"来说那是一扇没理由开着的门。**导出**是给 `web-fetch-check` 读的：
@@ -428,10 +428,19 @@ export function makeWebFetch(deps: WebFetchDeps = {}): Tool {
           if (res.status >= 300 && res.status < 400 && loc !== undefined && loc !== null && loc !== "") {
             await res.body?.cancel().catch(() => {});
             signal.throwIfAborted();
+            // 跨域名不自动跟随（2026-12-07 业主裁）：新域名要重新走权限门/按域名授权；
+            // 只有同域（含 www. 忽略）才继续跟。SSRF 判据仍在循环开头逐跳跑。
+            const next = new URL(loc, u); // 相对 Location 按当前 URL 解析
+            if (isCrossHostRedirect(u, next)) {
+              return {
+                ok: false,
+                output: `web_fetch: ${u.href} 重定向到另一个域名 ${next.href}（未自动跟随）。请把 ${next.href} 作为新的 url 再调用 web_fetch（会重新经过权限门）。`,
+              };
+            }
             if (++hops > MAX_REDIRECTS) {
               return { ok: false, output: `web_fetch: 重定向超过 ${String(MAX_REDIRECTS)} 跳，已停止（最终目标 ${u.href}）` };
             }
-            current = new URL(loc, u).href; // 相对 Location 按当前 URL 解析
+            current = next.href; // 相对 Location 已按当前 URL 解析
             continue;
           }
           if (!res.ok) {

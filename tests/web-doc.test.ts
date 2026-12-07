@@ -68,7 +68,9 @@ describe("web_doc 出网判据", () => {
     expect(r.output).toContain("loopback");
   });
 
-  it("重定向逐跳重校验：302 跳 loopback 第二跳就拒，且不把第二跳真发出去", async () => {
+  // 2026-12-07：跨域名重定向不自动跟随（与 web_fetch 共用 isCrossHostRedirect）——
+  // 第二跳根本不会发出去，返回新地址让模型重新走权限门。
+  it("跨域到 loopback：不自动跟随，返回新地址（第二跳未发）", async () => {
     const seen: string[] = [];
     const r = await run("https://example.com/doc", (async (u: string) => {
       seen.push(u);
@@ -76,6 +78,7 @@ describe("web_doc 出网判据", () => {
     }) as never);
     expect(r.ok).toBe(false);
     expect(r.output).toContain("127.0.0.1");
+    expect(r.output).toContain("未自动跟随");
     expect(seen.length).toBe(1);
   });
 
