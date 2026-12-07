@@ -663,6 +663,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 />
               )}
               <div className="stream" id="stream" ref={setStreamEl} data-cv={cvOn ? "on" : undefined}>
+                {/* 生成中细条（2026-12-07 试用反馈 7）：放滚动容器**第一层**、列外渲染，
+                    宽度 = 可见宽度（不再被 .reading 列宽截成半条）。sticky 贴顶不随滚动走。 */}
+                <div className="gen-bar" data-running={(runningActive || pendingSession) ? "true" : "false"} aria-hidden="true" />
                 <div className="reading" id="reading">
                   <div className="stream-fade-top" data-on={!stick.atTop} aria-hidden="true" />
                   <Suspense fallback={null}>

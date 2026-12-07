@@ -983,7 +983,13 @@ export const Stream = memo(function Stream(props: {
   // 亮度由 data-running 驱动——idle 时透明（常驻不推布局，防状态切换抖动）。
   return (
     <>
-      <div className="gen-bar" data-running={streaming ? "true" : "false"} aria-hidden="true" />
+      {/* gen-bar 已上移：由 WorkbenchView 在 .stream 容器层渲染（铺满可见宽度），
+          本组件不再产出它——它在 .reading 列内时最多覆盖列宽、两侧留白像装饰线。 */}
+      {/* 2026-12-07 试用反馈 7：渐隐细线查明 = 本 bar（生成中跑马灯）+ .stream-fade-top
+          （滚离顶部时的边缘渐隐，sticky 在列内、比列窄）。两条都在列宽内、比底栏短，
+          读起来像没铺满的装饰。处理：gen-bar 上移到容器层铺满可见宽度；
+          fade-top 同步用容器宽（见 styles.css）。 */}
+
       {out.map((o) => <Fragment key={o.key}>{o.node}</Fragment>)}
       {/* 2026-12-07 试用反馈 5：候选在 WorkbenchView 已摘掉（暂不显示建议行）；
           这里保留渲染点，候选非空时才出现。要恢复显示只改数据源一处。 */}

@@ -78,13 +78,13 @@ describe("③ 工具卡折叠行：图标 + 摘要 + 耗时（有 then 显示）
 });
 
 describe("④ 生成中顶栏细进度条（.gen-bar[data-running]）", () => {
-  it("SSR 两态：streaming（缺省 true）→ data-running=true；streaming=false → false", () => {
+  it("gen-bar 已上移容器层：Stream 本体不再产出它，WorkbenchView 在滚动容器第一层渲染", () => {
     const rows = projectStream(events, false);
     const run = renderToStaticMarkup(<Stream rows={rows} />);
-    const idle = renderToStaticMarkup(<Stream rows={rows} streaming={false} />);
-    expect(run).toContain('class="gen-bar"');
-    expect(run).toContain('data-running="true"');
-    expect(idle).toContain('data-running="false"');
+    expect(run).not.toContain('class="gen-bar"');
+    const surface = readAppSurface();
+    // 容器层渲染：data-running 跟 runningActive/pendingSession 同源
+    expect(surface).toContain('className="gen-bar" data-running={(runningActive || pendingSession) ? "true" : "false"}');
   });
 
   it("styles.css：.gen-bar 块在场且 running 态可辨（含 reduced-motion 让路）", () => {

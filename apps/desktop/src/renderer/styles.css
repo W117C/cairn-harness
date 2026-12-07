@@ -1243,6 +1243,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    滚离顶部才显形，避免首条消息一进来就被削边。 */
 .stream-fade-top {
   position: sticky; top: 0; z-index: 2;
+  /* 2026-12-07 试用反馈 7：渐隐带在 .reading 列内时比列窄、两端露白像没铺满的装饰。
+     用负边距拉满到列外缘（= .reading 的左右 padding），读起来是边缘而不是一条线。 */
+  margin-left: calc(-1 * var(--reading-pad-x));
+  margin-right: calc(-1 * var(--reading-pad-x));
   height: var(--scroll-fade); margin-bottom: calc(-1 * var(--scroll-fade));
   pointer-events: none; opacity: 0; transition: opacity var(--t-fast);
   background: linear-gradient(to bottom,
