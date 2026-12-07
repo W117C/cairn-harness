@@ -14,6 +14,16 @@ export function ancestorDirsOf(path: string): string[] {
   return dirs;
 }
 
+/** 树条目过滤（2026-12-07 试用反馈 4）：默认隐藏以 . 开头的条目（尤其 .git），
+ *  开关打开才显示。后端 listDir 已按「文件夹在前、名称排序」返回，这里只做过滤，
+ *  不改排序口径（排序的唯一出处在主进程 listDir）。纯函数，判卷可直接钉。 */
+export function visibleEntries(
+  entries: readonly DirEntryView[],
+  showHidden: boolean,
+): DirEntryView[] {
+  return showHidden ? [...entries] : entries.filter((e) => !e.name.startsWith("."));
+}
+
 /** 文件窗格（v5 只读浏览）：左树懒加载 + 下方文本预览（帽/二进制由通道侧拒，界面如实呈现）。
  *  `openTarget`：命令面板快速打开的信号——展开父目录、加载尚未取过的目录、打开预览并聚焦行。 */
 export function FilePane(props: {
@@ -29,6 +39,7 @@ export function FilePane(props: {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set([""]));
   const [preview, setPreview] = useState<{ path: string; loading: boolean; text?: string; truncated?: boolean; error?: string } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
   // 请求归属（2026-10-21）：同一目录/预览的旧响应晚到，不能覆盖新请求的结果。
   const dirSeq = useRef(new Map<string, number>());
   const previewSeq = useRef(0);
@@ -180,6 +191,7 @@ export function FilePane(props: {
         </div>
       );
     }
+    const visible = visibleEntries(node.entries, showHidden);
     return (
       <>
         {node.truncated && (
@@ -187,9 +199,9 @@ export function FilePane(props: {
             {strings.filePane.truncated.replace("{count}", String(node.entries.length))}
           </div>
         )}
-        {node.entries.length === 0
+        {visible.length === 0
           ? <div className="fp-note">{rel === "" ? strings.filePane.workspaceEmpty : strings.filePane.directoryEmpty}</div>
-          : node.entries.map((e) => {
+          : visible.map((e) => {
             const p = child(rel, e.name);
             if (e.kind === "dir") {
               const open = expanded.has(p);
@@ -244,13 +256,25 @@ export function FilePane(props: {
   };
 
   return (
-    <div className="file-pane">
-      <div className="file-tree" role="tree" aria-label={strings.filePane.treeAria} onKeyDown={onTreeKeyDown} ref={treeRef}>{renderDir("", 0)}</div>
+    <div className="file-pane" data-has-preview={preview !== null ? "true" : "false"}>
+      <div className="fp-tree-head">
+        <label className="fp-hidden-toggle">
+          <input
+            type="checkbox"
+            checked={showHidden}
+            aria-label={strings.filePane.showHidden}
+            onChange={(e) => { setShowHidden(e.target.checked); }}
+          />
+          <span>{strings.filePane.showHidden}</span>
+        </label>
+      </div>
+      <div className="file-tree" role="tree" aria-label={strings.filePane.treeAria} data-show-hidden={showHidden ? "true" : "false"} onKeyDown={onTreeKeyDown} ref={treeRef}>{renderDir("", 0)}</div>
+      {preview === null && (
+        // 没选文件时预览区不渲染（树占满高度，见 CSS [data-has-preview="false"]）。
+        // 提示文案按实际布局：树在上方。
+        <div className="pane-empty fp-empty-hint">{strings.filePane.chooseFile}<br />{strings.filePane.readOnlyHint}</div>
+      )}
       <div className="file-preview">
-        {preview === null && (
-          // Frozen source-judge anchor: <div className="pane-empty">左边选一个文件，这里看内容。
-          <div className="pane-empty">{strings.filePane.chooseFile}<br />{strings.filePane.readOnlyHint}{/* 只读 */}</div>
-        )}
         {preview !== null && (
           <div className="fp-preview-head">
             <div className="fp-preview-path" title={preview.path}>{preview.path}</div>

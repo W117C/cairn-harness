@@ -3583,7 +3583,15 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 
 /* ── 文件窗格（只读浏览）───────────────────────────────────────── */
 .file-pane { display: flex; flex-direction: column; gap: var(--space-xs); height: 100%; min-height: 0; }
-.file-tree { max-height: 45%; overflow-y: auto; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: hsl(var(--bg-000)); padding: var(--space-xs) 2px; }
+.fp-tree-head { display: flex; align-items: center; padding: 0 var(--space-xs); }
+.fp-hidden-toggle { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); cursor: pointer; }
+.fp-hidden-toggle input { accent-color: hsl(var(--accent-control)); }
+.file-tree { overflow-y: auto; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: hsl(var(--bg-000)); padding: var(--space-xs) 2px; }
+/* 2026-12-07 试用反馈 4：没选文件时树占满，选中后才分出预览区（此前上下各一半）。
+   预览区不渲染时（.pane-empty.fp-empty-hint 在流里）树 flex:1 1 auto 吃满。 */
+.file-pane[data-has-preview="false"] .file-tree { flex: 1 1 auto; min-height: 0; }
+.file-pane[data-has-preview="true"] .file-tree { flex: none; max-height: 45%; }
+.fp-empty-hint { padding: var(--space-xs) var(--space-sm); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
 .fp-row {
   display: flex; align-items: center; gap: 5px; width: 100%; padding: 2px 6px;
   border-radius: var(--radius-xs); font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); text-align: left;

@@ -59,7 +59,8 @@ describe("文件窗格可恢复性", () => {
 // 只有这里用贴在左上角的 .fp-note 灰字 + 一句命令式 + 括号里的政策复述。
 describe("预览列空态走窗格共用语法", () => {
   it("空态用 .pane-empty，旧的左上角灰字句不回潮", () => {
-    expect(src).toContain('<div className="pane-empty">左边选一个文件，这里看内容。');
+    // 2026-12-07 试用反馈 4：提示按实际布局「在上方树里选一个文件」。
+    expect(src).toContain('<div className="pane-empty fp-empty-hint">{strings.filePane.chooseFile}<br />');
     for (const gone of ["点文件预览（只读；写入由 agent 走审批）", 'className="fp-note">点文件预览']) {
       expect(src, `这句该留在历史里，不该回到屏上：${gone}`).not.toContain(gone);
     }
@@ -70,10 +71,11 @@ describe("预览列空态走窗格共用语法", () => {
     // 2026-11-03：锚定到 FilePane 本体——app-surface 里第一个 .pane-empty 已变成 ChangesPane 的
     //（变更窗格抽出批），整面正则会抓错对象。
     const filePane = readFileSync(join(__dirname, "..", "src", "renderer", "components", "FilePane.tsx"), "utf8");
-    const emptyNote = filePane.match(/className="pane-empty">([\s\S]*?)<\/div>/)?.[1] ?? "";
-    expect(emptyNote.includes("只读")).toBe(true);
+    const emptyNote = filePane.match(/className="pane-empty fp-empty-hint">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    expect(emptyNote).toContain("readOnlyHint");
     expect(src).toContain('<span className="fp-readonly">只读</span>');
-    expect((filePane.match(/预览只读/g) ?? []).length).toBe(1);
+    // 空态用 readOnlyHint 变量（「预览只读；改文件走 agent 的审批卡。」在词表里），不抄第二份字面量
+    expect((filePane.match(/readOnlyHint/g) ?? []).length).toBe(1);
   });
 
   it("居中规则只在空态命中，且不许把首行顶出可滚范围", () => {
@@ -82,5 +84,32 @@ describe("预览列空态走窗格共用语法", () => {
     expect(rule![1]).toContain("align-content: safe center");
     // 反向自证：钉的是 :has(> .pane-empty) 而不是整列——常态块流不许被动。
     expect(rule![0]).toContain(":has(> .pane-empty)");
+  });
+});
+
+describe("隐藏条目默认不可见（2026-12-07 试用反馈 4）", () => {
+  it("visibleEntries 纯函数：默认过滤以 . 开头，打开开关全显", async () => {
+    const { visibleEntries } = await import("../src/renderer/components/FilePane");
+    const entries = [
+      { name: ".git", kind: "dir" as const, size: null },
+      { name: ".agent", kind: "dir" as const, size: null },
+      { name: "src", kind: "dir" as const, size: null },
+      { name: ".env.local", kind: "file" as const, size: 120 },
+      { name: "index.ts", kind: "file" as const, size: 900 },
+    ];
+    expect(visibleEntries(entries, false).map((e) => e.name)).toEqual(["src", "index.ts"]);
+    expect(visibleEntries(entries, true).length).toBe(5);
+  });
+
+  it("接线：开关在树头、data-show-hidden 暴露当前态", () => {
+    const fp = readFileSync(join(__dirname, "..", "src/renderer/components/FilePane.tsx"), "utf8");
+    expect(fp).toContain("showHidden");
+    expect(fp).toContain('data-show-hidden={showHidden ? "true" : "false"}');
+    expect(fp).toContain('data-has-preview={preview !== null ? "true" : "false"}');
+  });
+
+  it("没选文件时树占满（CSS [data-has-preview=false] 的 flex 规则）", () => {
+    expect(css).toContain('.file-pane[data-has-preview="false"] .file-tree { flex: 1 1 auto; min-height: 0; }');
+    expect(css).toContain('.file-pane[data-has-preview="true"] .file-tree { flex: none; max-height: 45%; }');
   });
 });
