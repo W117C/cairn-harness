@@ -979,6 +979,11 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   margin-left: 26px;
   transition: grid-template-rows var(--t-think-expand) var(--ease-out), opacity var(--t-fast), visibility 0s var(--ease-linear) var(--t-think-expand);
 }
+.think-flat-body {
+  margin-left: 26px;
+  border-left: 3px solid var(--hairline-strong);
+  padding-left: 12px;
+}
 .think-body-inner {
   min-height: 0;
   overflow: hidden;

@@ -781,19 +781,20 @@ export const Stream = memo(function Stream(props: {
   })();
 
   // 思考行节点（过程带的一部分；最终答复自己的思考行也会被折进过程带，故抽成一处）。
-  const thinkingNode = (r: Extract<StreamRow, { kind: "assistant" }>): React.ReactNode => (
+  const thinkingNode = (r: Extract<StreamRow, { kind: "assistant" }>, flat = false): React.ReactNode => (
     <ThinkingLive
       seq={r.seq}
       thinking={r.thinking}
       running={streaming && r.live === true && r.text === ""}
       {...(view !== undefined ? { view } : {})}
       {...(actions?.onCopyText !== undefined ? { onCopyText: actions.onCopyText } : {})}
+      {...(flat ? { flat: true } : {})}
     />
   );
 
   // 一组行 → 节点（与旧逐行循环同构：连续 tool 行收进同一簇；其余行打断簇）。
   // skipThinkingSeq：那一行的思考行**不**在这里画（由过程带折叠接手，见 renderGroup）。
-  const renderRows = (rows: readonly StreamRow[], canFold: boolean, skipThinkingSeq?: number): Array<{ key: string; node: React.ReactNode }> => {
+  const renderRows = (rows: readonly StreamRow[], canFold: boolean, skipThinkingSeq?: number, flatThinking = false): Array<{ key: string; node: React.ReactNode }> => {
     const out: Array<{ key: string; node: React.ReactNode }> = [];
     let cluster: Extract<StreamRow, { kind: "tool" }>[] = [];
     const flush = () => {
@@ -837,7 +838,7 @@ export const Stream = memo(function Stream(props: {
           if (skipThinkingSeq !== r.seq && (r.live || (r.thinking !== undefined && r.thinking !== ""))) {
             out.push({
               key: `t${r.seq}`,
-              node: thinkingNode(r),
+              node: thinkingNode(r, flatThinking),
             });
           }
           // thinking-only 行（只想过没说，2026-10-24）：只画思考折叠行，不画空气泡。
@@ -925,9 +926,9 @@ export const Stream = memo(function Stream(props: {
          有思考行/旁白行时仍要 ProcessFold —— 那些内容没有别的容器。 */
       const toolsOnly = summary.thinks === 0 && head.length > 0 && head.every((r) => r.kind === "tool");
       if (foldable && !toolsOnly && (summary.tools > 0 || summary.thinks > 0)) {
-        const headNodes = renderRows(head, canFold);
+        const headNodes = renderRows(head, canFold, undefined, true);
         const finalThinking = finalRow.kind === "assistant" && finalRow.thinking !== undefined && finalRow.thinking !== ""
-          ? { key: `t${finalRow.seq}`, node: thinkingNode(finalRow) }
+          ? { key: `t${finalRow.seq}`, node: thinkingNode(finalRow, true) }
           : null;
         const bodyNodes = finalThinking === null ? headNodes : [...headNodes, finalThinking];
         return [

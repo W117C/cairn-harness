@@ -53,7 +53,7 @@ function scrollEdges(el: HTMLDivElement): { top: boolean; bottom: boolean } {
  *  2026-11-08（第 1044 页，zcode ReasoningContent 同形）：限高后该补上下滚动边缘渐隐——
  *  贴顶/贴底各自独立，首行与末行都不会被无端吃掉；只在布尔值跨边界时 setState，
  *  滚动过程不重渲染长正文（Stream 那棵大树的纪律）。 */
-export function ThinkingLive(props: { seq: number; thinking?: string; running?: boolean; view?: ViewMode; onCopyText?: StreamActions["onCopyText"] }): React.JSX.Element {
+export function ThinkingLive(props: { seq: number; thinking?: string; running?: boolean; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; flat?: boolean }): React.JSX.Element {
   const hasBody = props.thinking !== undefined && props.thinking !== "";
   // 2026-12-07 试用反馈 1：默认折叠（历史行不展开）。running 时可展开（ticker 已在，
   // 展开看全文）；完成后自动收起——expanded 状态在 running 变 false 时不强制（用户已展开的
@@ -92,6 +92,49 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
     setEdges((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next));
   }, [props.thinking, running, open]);
   const tickerLine = running && !open && hasBody ? lastThinkingLine(props.thinking!) : null;
+  // flat（已被外层 ProcessFold 接管的思考行，2026-12-07 试用反馈 1 续）：不再有自己的
+  // 折叠——标题行只是段落头，正文常显。展开收起由外层统一管（只有一层可点）。
+  if (props.flat === true) {
+    return (
+      <div
+        className={"row think think-flat"}
+        data-cds="TurnStatusStep"
+        data-process-kind="thinking"
+        data-running={running}
+      >
+        <div className="think-line">
+          <span className="think-main">
+            <BrainCircuit className="think-icon" size={14} aria-hidden="true" />
+            <span className="think-label">{running ? STR.processFold.thinkRunning : STR.processFold.thinkLabel}</span>
+            {running && <span className="think-live" aria-hidden="true"><CairnLoader /></span>}
+            {elapsed !== null && <span className="think-elapsed" role="timer" aria-label={`已思考 ${String(elapsed)} 秒`} title="本次在界面中观察到的时长，不代表完整思考耗时">{formatClock(elapsed)}</span>}
+          </span>
+        </div>
+        {props.onCopyText !== undefined && hasBody && (
+          <div className="thinking-actions">
+            <button className="process-copy" aria-label="复制思考过程" title="复制思考过程" onClick={() => props.onCopyText?.(props.thinking!)}><Copy size={12} /> 复制</button>
+          </div>
+        )}
+        <div className="think-flat-body">
+          <div className="think-body-inner"
+            data-fade-top={edges.top ? "true" : "false"}
+            data-fade-bottom={edges.bottom ? "true" : "false"}>
+            {props.thinking !== undefined && props.thinking !== "" ? (
+              <div className="think-text" ref={textRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  followRef.current = isNearBottom(el);
+                  const next = scrollEdges(el);
+                  setEdges((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next));
+                }}><Markdown text={props.thinking} {...(props.onCopyText !== undefined ? { onCopy: props.onCopyText } : {})} /></div>
+            ) : (
+              <>正在思考（可以调档位；这家没吐思考正文时这里就是空的）。</>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       className={"row think" + (open ? " open" : "")}

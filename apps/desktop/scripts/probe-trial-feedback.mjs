@@ -105,6 +105,15 @@ R.suggestions = await page.evaluate(() => {
   return { present: el !== null, text: el?.textContent?.slice(0, 80) ?? null };
 });
 await shot("before-thinking");
+// 展开外层折叠看内层（合并后：思考正文直接可见，无第二层钮）
+await click(page.locator(".process-fold-toggle").first());
+await page.waitForTimeout(600);
+R.thinkingExpanded = await page.evaluate(() => {
+  const toggles = [...document.querySelectorAll(".process-fold-body [aria-expanded]")].length;
+  const flat = document.querySelector(".think-flat-body") !== null;
+  return { innerToggles: toggles, flatVisible: flat };
+});
+await shot("before-thinking-open");
 
 // 6) 提示条：切权限看长文案
 await click(page.locator('[data-perm-chip="true"]').first());
