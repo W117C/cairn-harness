@@ -112,6 +112,8 @@ await page.waitForTimeout(500);
 await click(page.locator(".perm-item[data-mode='auto']").first());
 await page.waitForTimeout(600);
 R.notice = await page.evaluate(() => document.querySelector(".notice-strip .msg")?.textContent ?? null);
+await page.waitForTimeout(2300);
+R.noticeAfter2s = await page.evaluate(() => document.querySelector(".notice-strip .msg")?.textContent ?? null);
 await shot("before-notice");
 await page.keyboard.press("Escape");
 

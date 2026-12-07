@@ -128,7 +128,7 @@ describe("接线哨兵", () => {
     expect(src).toContain("正在新分支里编辑第 {editCtx.round} 轮消息");
   });
 
-  it("时长刻度：4s 档（toast 默认档），不跟错误条的 6.5s 混用", () => {
-    expect(NOTICE_DISMISS_MS).toBe(4000);
+  it("时长刻度：2s 档（业主 2026-12-07 定档），不跟错误条的 6.5s 混用", () => {
+    expect(NOTICE_DISMISS_MS).toBe(2000);
   });
 });

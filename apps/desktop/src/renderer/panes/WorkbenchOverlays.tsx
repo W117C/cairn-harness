@@ -238,7 +238,7 @@ export function WorkbenchOverlays(props: WorkbenchOverlaysProps): React.JSX.Elem
                 const s = r.value;
                 if (s.mode !== mode) {
                   const info = MODE_LABEL[s.mode];
-                  setLastNotice(`权限档已切到「${info.label}」——${info.desc}`);
+                  setLastNotice(`已切换到${info.label}`);
                 }
                 setMode(s.mode);
                 setThemePref(s.theme);

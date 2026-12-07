@@ -33,14 +33,14 @@ export function usePermissionConfirm(input: {
     // 完全允许由 selectSessionMode 保证不落盘；确认闸仍是这一道，不另开一条。
     if (input.activeId !== null) {
       input.selectSessionMode(next);
-      input.setLastNotice(`本任务权限已切到「${info.label}」（${info.desc}）${runningHere ? "——本轮仍在原档下跑，下一条消息起生效" : ""}`, input.activeId, input.activeWorkspace);
+      input.setLastNotice(`已切换到${info.label}${runningHere ? "（下一条消息起生效）" : ""}`, input.activeId, input.activeWorkspace);
       return;
     }
     // 首页（还没有任务）⇒ 芯片编辑的是默认档。
     void window.agent.setSettings({ mode: next }).then(() => {
       input.setMode(next);
       const info = MODE_LABEL[next];
-      input.setLastNotice(`权限档已切到「${info.label}」（${info.desc}）${runningHere ? "——本轮仍在原档下跑，下一条消息起生效" : ""}`);
+      input.setLastNotice(`已切换到${info.label}${runningHere ? "（下一条消息起生效）" : ""}`);
     }).catch((err: unknown) => {
       input.setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
     });
