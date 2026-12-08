@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { RIGHT_FIXED_TABS, type RightTempTab } from "../../derived/skeleton";
 import {
   rightTabForContextTab,
   type ContextSection,
@@ -9,6 +10,13 @@ import {
 import { tabNavigationTarget } from "../../radio-nav";
 import { useStrings } from "../../state/locale";
 import "./context.css";
+
+/** 右栏的一条可关临时页（会话预览 / 团队 / 旁聊 / 插件）：出现即代表那个窗格开着。 */
+export interface ContextTempTab {
+  kind: RightTempTab;
+  label: string;
+  onClose(): void;
+}
 
 export interface ContextPaneProps {
   open: boolean;
@@ -23,12 +31,12 @@ export interface ContextPaneProps {
   onTabChange(tab: ContextTab): void;
   rightTab?: RightPaneTab;
   onRightTabChange?(tab: RightPaneTab): void;
+  /** 当前开着的临时页；缺省 = 只有固定三页。 */
+  tempTabs?: readonly ContextTempTab[];
   children?: React.ReactNode;
 }
 
-const RIGHT_TABS: readonly RightPaneTab[] = ["overview", "changes", "files", "browser"];
-
-/** 右侧单层工作台面板：概览 / 改动 / 文件 / 浏览器。 */
+/** 右栏单层工作台面板（ADR 0021）：固定 改动/文件/浏览器 + 可关临时页，只有一个内容区。 */
 export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   const strings = useStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -53,6 +61,8 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   };
 
   const activeRightTab = props.rightTab ?? rightTabForContextTab(props.section, props.tab);
+  const tempTabs = props.tempTabs ?? [];
+  const kinds: readonly RightPaneTab[] = [...RIGHT_FIXED_TABS, ...tempTabs.map((t) => t.kind)];
 
   const selectRightTab = (next: RightPaneTab): void => {
     if (props.onRightTabChange !== undefined) {
@@ -60,16 +70,26 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       return;
     }
     props.onSectionChange("context");
-    if (next !== "overview") props.onTabChange(next);
+    if (next !== "changes") props.onTabChange(next as ContextTab);
   };
 
   const rightTabLabel = (tab: RightPaneTab): string => {
     switch (tab) {
-      case "overview": return strings.contextPane.overview;
       case "changes": return strings.contextPane.changes;
       case "files": return strings.contextPane.files;
       case "browser": return strings.contextPane.browser;
+      default: return tempTabs.find((t) => t.kind === tab)?.label ?? tab;
     }
+  };
+
+  const rove = (event: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const next = tabNavigationTarget(event.key, index, kinds.length);
+    if (next === null) return;
+    event.preventDefault();
+    const target = kinds[next];
+    if (target === undefined) return;
+    selectRightTab(target);
+    event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>("[data-right-tab]")[next]?.focus();
   };
 
   return (
@@ -86,7 +106,7 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       <header className="context-head context-head-single">
         <div className="context-title" id={`${panelId}-title`} hidden>{props.title}</div>
         <div className="context-tabs-single" role="tablist" aria-label={strings.contextPane.title}>
-          {RIGHT_TABS.map((tab, index) => (
+          {RIGHT_FIXED_TABS.map((tab, index) => (
             <button
               key={tab}
               type="button"
@@ -98,17 +118,36 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
               data-context-tab={tab}
               data-right-tab={tab}
               onClick={() => { selectRightTab(tab); }}
-              onKeyDown={(event) => {
-                const next = tabNavigationTarget(event.key, index, RIGHT_TABS.length);
-                if (next === null) return;
-                event.preventDefault();
-                const target = RIGHT_TABS[next];
-                if (target === undefined) return;
-                selectRightTab(target);
-                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("[data-right-tab]")[next]?.focus();
-              }}
+              onKeyDown={(event) => { rove(event, index); }}
             >{rightTabLabel(tab)}</button>
           ))}
+          {tempTabs.map((temp, offset) => {
+            const index = RIGHT_FIXED_TABS.length + offset;
+            return (
+              <span key={temp.kind} className="context-tab-temp">
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${panelId}-right-tab-${temp.kind}`}
+                  aria-controls={`${panelId}-right-panel`}
+                  aria-selected={activeRightTab === temp.kind}
+                  tabIndex={activeRightTab === temp.kind ? 0 : -1}
+                  data-context-tab={temp.kind}
+                  data-right-tab={temp.kind}
+                  onClick={() => { selectRightTab(temp.kind); }}
+                  onKeyDown={(event) => { rove(event, index); }}
+                >{temp.label}</button>
+                <button
+                  type="button"
+                  className="context-tab-close"
+                  data-right-tab-close={temp.kind}
+                  aria-label={strings.contextPane.closeTab.replace("{label}", temp.label)}
+                  title={strings.contextPane.closeTab.replace("{label}", temp.label)}
+                  onClick={temp.onClose}
+                ><X size={11} aria-hidden="true" /></button>
+              </span>
+            );
+          })}
         </div>
         <button
           type="button"

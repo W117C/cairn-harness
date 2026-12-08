@@ -232,7 +232,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   },
   contextPane: {
     title: "Context",
-    overview: "Overview",
     review: "Review",
     plugins: "Plugins",
     subagents: "Subagents",
@@ -258,6 +257,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     browser: "Browser",
     details: "Details",
     close: "Close Context",
+    closeTab: "Close {label}",
     loading: "Loading Context…",
     retry: "Retry",
     empty: "Nothing to show yet",

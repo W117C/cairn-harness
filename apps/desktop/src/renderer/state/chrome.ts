@@ -22,6 +22,7 @@ import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
 import type { RightPaneTab } from "../derived/context-pane";
+import { RIGHT_DEFAULT_TAB } from "../derived/skeleton";
 import {
   clampInspectorRatio,
   INSPECTOR_LEGACY_WIDTH_KEY,
@@ -289,7 +290,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     const px = inspectorPxForWidth(inspectorRatio, w);
     return px > 0 ? px : INSPECTOR_MIN_PX;
   });
-  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>("overview");
+  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>(RIGHT_DEFAULT_TAB);
   const inspectorSaveTimer = useRef<number | null>(null);
   // ── 底部终端抽屉 ──
   const [terminalOpen, setTerminalOpen] = useState<boolean>(() => {

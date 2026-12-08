@@ -56,6 +56,7 @@ import { Popover } from "../components/Popover";
 // 同一件事两份说法会让用户先分辨「它们是不是同一个问题」——已合并进 ErrorStrip 的 warning 语气。
 import { providerNotConfiguredNotice } from "../provider-failure";
 import { NewSessionHome } from "../components/NewSessionHome";
+import { AmbientField } from "../components/AmbientField";
 import { QueueDock } from "./QueueDock";
 import { WorkProgressStrip } from "../components/WorkProgressStrip";
 import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
@@ -207,7 +208,7 @@ export interface WorkbenchViewDeps {
   jumpToRound: (round: number) => void;
   unfoldAllTurns: () => void;
   foldAllTurns: () => void;
-  askForActive: AskPayload | null;
+  asksForActive: readonly AskPayload[];
   setMode: Dispatch<SetStateAction<PermissionMode>>;
   setLastNotice: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
   pendingClarify: { callId: string; questions: ClarifyQuestion[]; } | null;
@@ -381,7 +382,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
   const [detailsDialog, setDetailsDialog] = useState<DetailSubTab | null>(null);
-  const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, persistInspectorRatio, activeRightTab, openRightTab, setInspectorCollapsed, inspectorSaveTimer, terminalDrawer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
+  const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, asksForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, persistInspectorRatio, activeRightTab, openRightTab, setInspectorCollapsed, inspectorSaveTimer, terminalDrawer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -489,6 +490,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (!settingsOpen) void refreshProviderInfo();
   }, [settingsOpen, refreshProviderInfo]);
   const onErrorAction = (action: SurfaceErrorAction): void => {
+    if (action === "retry-last") {
+      // 「换个办法继续」（2026-12-07 运行状态第二批）：重发上一条输入，模型重新选路。
+      streamActions.onRetryAfterDenial?.();
+      return;
+    }
     if (action === "open-provider-settings" || action === "open-custom-provider-settings") {
       setSettingsSection("provider");
       setSettingsOpen(true);
@@ -628,7 +634,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         >
         <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
           <Panel minSize={420}>
-        <main className="main" data-center-column="true" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(askForActive ?? pendingClarify ?? pendingPlan) ? "" : undefined}>
+        <main className="main" data-center-column="true" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null) ? "" : undefined}>
+          {/* 氛围层（空态首页的角落辉光 + 粒子）：进会话后淡出并停循环，阅读列保持干净。 */}
+          <AmbientField active={showEmpty} />
           {/* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽（680）。
               此前它长在 zone-stream 里，也就是**居中的 logo 组**内部 ⇒ 把品牌字标顶下去、
               还跟着空屏一起居中，看起来像页面内容的一部分。它说的是「你现在发不出去」，
@@ -745,26 +753,35 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             </div>
           )}
           <div className="zone-gate">
-            {askForActive !== null && (
+            {/* 多张待批（2026-12-07 运行状态第二批）：列表现在会同时停多张；
+                先给一句计数，读者才知道列表还没完。 */}
+            {asksForActive.length > 1 && (
+              <div
+                role="status"
+                style={{ color: "var(--muted-foreground)", fontSize: "var(--text-note, 12px)", padding: "0 2px 6px" }}
+              >
+                还有 {asksForActive.length - 1} 张待批
+              </div>
+            )}
+            {asksForActive.map((ask) => (
               <ApprovalCard
-                ask={askForActive}
+                key={ask.askId}
+                ask={ask}
                 // 连拦降级（§2.2 双向断路器）：一键落到**比当前更保守**的那一档。
                 // 为什么落「需要审批」而不是再往下：auto 是「免逐笔问写」的档，
                 // 连拦说明被免掉的那层正在出事，退回逐笔审批就是这副断路器要说的话。
                 // 2026-12-06 业主裁：**写本任务覆盖，不再动全局**。
-                // 此前这里直写 setSettings，一条任务里被连拦会把所有新任务的默认档一起改松——
-                // 现在走 permissionGuard.apply 同一条路（有任务写覆盖，无任务写默认），不另开写盘口。
                 onDowngrade={() => { permissionGuard.apply("default"); }}
                 onDecide={(approved, scope) => {
-                  void window.agent.decide(askForActive.askId, approved, scope).then((ok) => {
+                  void window.agent.decide(ask.askId, approved, scope).then((ok) => {
                     if (!ok) setLastError("审批提交失败");
                   }).catch((err: unknown) => {
                     setLastError(`审批提交失败：${err instanceof Error ? err.message : String(err)}`);
                   });
                 }}
               />
-            )}
-            {askForActive === null && pendingClarify !== null && (
+            ))}
+            {asksForActive.length === 0 && pendingClarify !== null && (
               <ClarifyCard
                 key={pendingClarify.callId}
                 callId={pendingClarify.callId}
@@ -778,7 +795,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 }}
               />
             )}
-            {askForActive === null && pendingClarify === null && pendingPlan !== null && (
+            {asksForActive.length === 0 && pendingClarify === null && pendingPlan !== null && (
               <PlanCard
                 key={pendingPlan.callId}
                 callId={pendingPlan.callId}
@@ -830,7 +847,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               <BackgroundCommands key={runKey(activeWorkspace, activeId)} sessionId={activeId} workspace={activeWorkspace ?? undefined} />
             )}
             {activeId !== null && <SessionLoadNotice loading={queueLoading} error={deps.sessionLoadError} onRetry={deps.retrySessionOpen} />}
-            {activeId !== null && !showEmpty && (inspectorCollapsed || activeRightTab !== "overview") && (
+            {/* 运行状态只有一个主场（ADR 0021）：输入区上方的进度条。以前右栏「概览」也画一份，
+                两边各有自己的数字口径；概览页下架后就剩下这一处。 */}
+            {activeId !== null && !showEmpty && (
               <WorkProgressStrip
                 running={runningActive}
                 elapsedSec={elapsedSec}
@@ -1026,17 +1045,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           />
         </main>
           </Panel>
-          {/* P3-2 右侧检查器（brief 七）：常驻 Panel、默认收起（collapsible + collapsedSize 0；
-              ⌘⌥I 开合 / 打开窗格自动露出 / 边沿拖出）。官方默认 240px，可拖到 420px。
-              Inspector 三 Tab（改动/计划/时间线）在上；开了窗格时 PaneDock 在下方（组件与数据面不动）。 */}
           <Separator className="pane-handle" aria-label="调整检查器宽度" />
           <Panel
             panelRef={inspectorRef}
             collapsible
             collapsedSize={0}
             defaultSize={inspectorDefault}
-            /* 2026-12-02 业主：检查器加宽到 340（第二排标签要完整显示、不用滚动）。
-               拖拽域同步到 340–460 —— 只改默认值不改域，用户一拖就被夹回 240。 */
             minSize={340}
             maxSize="55%"
             className="pane-panel"

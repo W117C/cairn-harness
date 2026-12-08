@@ -1,23 +1,23 @@
-// 右侧单层工作台：概览 / 改动 / 文件 / 浏览器（低频详情收拢进按需居中弹窗）。
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+// 右侧单层工作台（ADR 0021）：固定 改动 / 文件 / 浏览器 + 可关临时页；只有一个内容区。
+// 「概览」页已下架——它曾把四类事实（文件/子 Agent/技能/todo）各存一份，
+// 现在分别归 改动页 / 详情弹窗 / 进度条。
+import { lazy, Suspense, useEffect, useRef } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
 import { movePane, type PaneKind } from "../components/panes";
 import { ChangesPane, type ChangesFocus } from "../components/ChangesPane";
 import { ContextPane } from "../components/context/ContextPane";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
-import { OverviewPane } from "../components/context/OverviewPane";
 import type { DeliveryTrailItem } from "../derived/trail";
 import {
   contextTabAfterPaneRemoval,
   contextTabForPane,
+  contextTabForRightTab,
   paneKindForContextTab,
   rightTabForPane,
   type ContextTab,
   type DetailSubTab,
   type RightPaneTab,
 } from "../derived/context-pane";
-import { projectSessionOverview } from "../derived/session-overview";
-import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
 import { runKey } from "../state/session-identity";
 import { useContextPane } from "../state/context-pane";
 import { useStrings } from "../state/locale";
@@ -41,9 +41,8 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   onOpenDetails?(subTab?: DetailSubTab): void;
 }): React.JSX.Element {
   const {
-    activeId, events, toggleInspector, togglePluginSidebar,
-    paneTabs, activeWorkspace, runningActive, elapsedSec, goalTrace, dismissedGoals, goalAct,
-    activeIdRef, activeWorkspaceRef, setDismissedGoals, terminalDrawer,
+    activeId, events, toggleInspector,
+    paneTabs, activeWorkspace,
     openSession, openPane, closePane, sendTo, cancelRunHeal, resumeQueueFor,
     attachFromPane, pickSignal, handlePickResult, preview,
     destination, settingsOpen, inspectorCollapsed, setPaneTabs, send, inspectorColRef,
@@ -51,12 +50,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   } = deps;
   const strings = useStrings();
   const context = useContextPane({ open: !inspectorCollapsed, onOpenChange: (open) => { if (!open) toggleInspector(); } });
-  const overview = useMemo(
-    () => projectSessionOverview(events, elapsedSec, runningActive),
-    [events, elapsedSec, runningActive],
-  );
-  const goalVisible = activeId !== null && goalTrace !== null
-    && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at);
   const previousTabs = useRef(paneTabs);
   useEffect(() => {
     const previous = previousTabs.current;
@@ -104,11 +97,12 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   const handleRightTabChange = (next: RightPaneTab): void => {
     setActiveRightTab(next);
     context.setSection("context");
-    if (next === "overview") return;
-    context.setTab(next);
+    const tab = contextTabForRightTab(next);
+    if (tab !== null) context.setTab(tab);
     if (next === "files") openPane("file");
     else if (next === "browser") openPane("browser");
-    else openPane("changes");
+    else if (next === "changes") openPane("changes");
+    else openPane(next);
   };
 
   const selectContextTab = (tab: ContextTab): void => {
@@ -137,38 +131,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         onRightTabChange={handleRightTabChange}
       >
         <div className="context-sections-content">
-          <div hidden={activeRightTab !== "overview"} className="context-details-content">
-            {activeRightTab === "overview" && (
-              <OverviewPane
-                overview={overview}
-                sessionId={activeId}
-                workspace={activeWorkspace}
-                running={runningActive}
-                terminalOpen={terminalDrawer.open}
-                pluginSidebarOpen={deps.pluginSidebarOpen}
-                goalVisible={goalVisible}
-                goalTrace={goalTrace}
-                onSelectTab={handleRightTabChange}
-                onToggleTerminal={terminalDrawer.toggle}
-                onTogglePluginSidebar={togglePluginSidebar}
-                onOpenTeam={() => { openPane("team"); }}
-                onOpenDetails={() => { onOpenDetails?.("timeline"); }}
-                onPauseGoal={() => { goalAct({ pause: true }); }}
-                onResumeGoal={() => { goalAct({ resume: true }); }}
-                onClearGoal={() => { goalAct({ clear: true }); }}
-                onDismissGoal={() => {
-                  const sid = activeIdRef.current;
-                  if (sid === null || goalTrace === null) return;
-                  const ws = activeWorkspaceRef.current;
-                  setDismissedGoals((prev) => {
-                    const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);
-                    writeDismissedGoals(next);
-                    return next;
-                  });
-                }}
-              />
-            )}
-          </div>
           <div hidden={activeRightTab !== "changes"} className="context-details-content">
             {activeRightTab === "changes" && (
               <div className="context-changes" data-pane="changes" data-active="true">

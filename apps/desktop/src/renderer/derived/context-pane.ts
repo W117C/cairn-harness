@@ -2,12 +2,15 @@
 import type { AgentEvent, ImConnectionViewPayload, InstalledPluginRecord } from "../../../../../src/main/ipc-protocol";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import type { PaneKind } from "../pane-registry";
+import { RIGHT_DEFAULT_TAB, RIGHT_TEMP_TABS, type RightFixedTab, type RightTempTab } from "./skeleton";
 import { changedFilesOf, projectPlans } from "./context-data";
 import { timelineItems } from "./timeline";
 
 export type ContextSection = "environment" | "context" | "connectors";
 export type ContextTab = "changes" | "files" | "timeline" | "plan" | "usage" | "terminal" | "browser";
-export type RightPaneTab = "overview" | "changes" | "files" | "browser";
+/** 右栏页签 = 固定三页 + 可关临时页（ADR 0021）。没有「概览」：概览页已下架，
+ *  它的四类事实分别归 改动页 / 进度条 / 详情弹窗。 */
+export type RightPaneTab = RightFixedTab | RightTempTab;
 export type DetailSubTab = "timeline" | "plan" | "usage" | "environment" | "connectors";
 
 const EMBEDDED_PANE_TABS = ["file", "browser"] as const;
@@ -19,7 +22,12 @@ function isEmbeddedPane(kind: PaneKind | ContextTab): kind is EmbeddedPaneKind {
 
 export function rightTabForContextTab(section: ContextSection, tab: ContextTab): RightPaneTab {
   if (section === "context" && (tab === "changes" || tab === "files" || tab === "browser")) return tab;
-  return "overview";
+  return RIGHT_DEFAULT_TAB;
+}
+
+/** 右栏页签 → 旧的 ContextTab 轴（只有固定三页有对应；临时页没有）。 */
+export function contextTabForRightTab(tab: RightPaneTab): ContextTab | null {
+  return tab === "changes" || tab === "files" || tab === "browser" ? tab : null;
 }
 
 export function detailSubTabFor(section: ContextSection, tab: ContextTab): DetailSubTab {
@@ -32,6 +40,8 @@ export function rightTabForPane(kind: PaneKind): RightPaneTab | null {
   if (kind === "changes") return "changes";
   if (kind === "file") return "files";
   if (kind === "browser") return "browser";
+  /* 临时页：开着的窗格就是右栏的一条可关页签（ADR 0021）。*/
+  if (RIGHT_TEMP_TABS.includes(kind as RightTempTab)) return kind as RightTempTab;
   return null;
 }
 

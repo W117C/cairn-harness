@@ -1,99 +1,130 @@
+// 原「右侧概览页」判卷。概览页已按 ADR 0021 下架（每类信息只留一个主场），
+// 本文件改写为**它的旧职责现在归谁**的断言——不是把用例删掉换成空断言。
+//
+// 逐条对应（旧 → 新）：
+//   · projectSessionOverview 的统计（文件/子 Agent/技能/工具调用/用时/进度）
+//     → 投影已随页面一起删除；这些数字现在只有两个来源：事件流（详情弹窗）
+//       与 WorkProgressStrip（todo/运行读数）。判卷改钉「投影模块不存在」+
+//       「每个数字的主场在用」。
+//   · OverviewPane 的中英文渲染（审查/子智能体/已修改文件/已用技能/任务进度）
+//     → 中英文键仍在词典里（详情弹窗读同一批键），判卷改钉词典可得 + 右栏没有概览页。
+//   · 「无数据时不画伪计数」→ 改钉 WorkProgressStrip：没有 todo 时整条不渲染。
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentEvent } from "../../../src/main/ipc-protocol";
-import { projectSessionOverview } from "../src/renderer/derived/session-overview";
-import { OverviewPane } from "../src/renderer/components/context/OverviewPane";
-import { setLocale } from "../src/renderer/state/locale";
+import { WorkProgressStrip } from "../src/renderer/components/WorkProgressStrip";
+import { RIGHT_FIXED_TABS, RIGHT_TEMP_TABS } from "../src/renderer/derived/skeleton";
+import { rightTabForContextTab, rightTabForPane } from "../src/renderer/derived/context-pane";
+import { getStrings, setLocale } from "../src/renderer/state/locale";
+import { readAppSurface } from "./helpers/app-surface";
 
 afterEach(() => setLocale("zh-CN"));
 
-const sampleEvents = [
-  { type: "user_message", content: "优化桌面", ts: 1_000, skill: { invoke: "/modern-web-guidance", args: "" } },
-  { type: "agent_spawned", agent_id: "sub-1", parent_event_id: 2, mode: "worker", task: "审查样式", ts: 2_000 },
-  { type: "tool_call", id: "c1", name: "read_file", args: { path: "README.md" }, ts: 3_000 },
-  { type: "tool_result", callId: "c1", ok: true, output: "ok", ts: 4_000 },
-  { type: "tool_call", id: "c2", name: "edit_file", args: { path: "apps/desktop/src/main/index.ts" }, ts: 5_000 },
-  { type: "tool_result", callId: "c2", ok: true, output: "ok", ts: 6_000 },
-  {
-    type: "todo_updated",
-    callId: "t1",
-    ts: 65_000,
-    items: [
-      { text: "更新右侧概览", state: "done" },
-      { text: "跑通全部门禁", state: "pending" },
-    ],
-  },
-] as unknown as AgentEvent[];
+const RENDERER = join(__dirname, "..", "src", "renderer");
 
-describe("projectSessionOverview（纯投影）", () => {
-  it("从事件流精准统计文件、子智能体、技能、工具调用数、用时与任务进度", () => {
-    const ov = projectSessionOverview(sampleEvents, 0, false);
-    expect(ov.subagentCount).toBe(1);
-    expect(ov.skillsUsed).toEqual(["/modern-web-guidance"]);
-    expect(ov.toolCallCount).toBe(2);
-    expect(ov.durationSec).toBe(64);
-    expect(ov.files.map((f) => [f.name, f.dir])).toEqual([
-      ["index.ts", "apps/desktop/src/main"],
-    ]);
-    expect(ov.todos).toMatchObject({ done: 1, total: 2 });
-    expect(ov.progressPct).toBe(50);
+describe("概览页下架（ADR 0021）", () => {
+  it("页面、投影与样式都已移除，不留空壳", () => {
+    expect(existsSync(join(RENDERER, "components", "context", "OverviewPane.tsx"))).toBe(false);
+    expect(existsSync(join(RENDERER, "derived", "session-overview.ts"))).toBe(false);
+    expect(existsSync(join(RENDERER, "components", "context", "overview-pane.css"))).toBe(false);
   });
 
-  it("运行中优先采用实时 elapsedSec", () => {
-    const ov = projectSessionOverview(sampleEvents, 128, true);
-    expect(ov.durationSec).toBe(128);
+  it("应用面里不再有概览页的入口或锚点", () => {
+    const surface = readAppSurface();
+    expect(surface).not.toContain("OverviewPane");
+    expect(surface).not.toContain("projectSessionOverview");
+    expect(surface).not.toContain("data-overview-pane");
+    expect(surface).not.toContain("contextPane.overview");
+  });
+
+  it("右栏页签集合里没有概览，默认页落在改动", () => {
+    expect(RIGHT_FIXED_TABS as readonly string[]).not.toContain("overview");
+    expect(RIGHT_TEMP_TABS as readonly string[]).not.toContain("overview");
+    expect(rightTabForContextTab("environment", "timeline")).toBe("changes");
+    expect(rightTabForContextTab("connectors", "usage")).toBe("changes");
+  });
+
+  it("右栏不再为任何窗格回落到概览页", () => {
+    expect(rightTabForPane("changes")).toBe("changes");
+    expect(rightTabForPane("file")).toBe("files");
+    expect(rightTabForPane("browser")).toBe("browser");
+    // 方案/任务继续走详情弹窗，不占右栏页签。
+    expect(rightTabForPane("plan")).toBeNull();
+    expect(rightTabForPane("tasks")).toBeNull();
   });
 });
 
-describe("OverviewPane（右侧概览面板）", () => {
-  it("按真实指标渲染中英文工作台行、文件与进度卡，无数据时不画伪计数", () => {
-    const ov = projectSessionOverview(sampleEvents, 0, false);
-    const zh = renderToStaticMarkup(
-      <OverviewPane
-        overview={ov}
-        sessionId={null}
-        workspace="/w"
-        running={false}
-        terminalOpen
-        onSelectTab={() => undefined}
-        onToggleTerminal={() => undefined}
-        onTogglePluginSidebar={() => undefined}
-        onOpenTeam={() => undefined}
-        onOpenDetails={() => undefined}
-      />,
-    );
-    expect(zh).toContain('data-overview-pane="true"');
-    expect(zh).toContain("审查");
-    expect(zh).toContain("子智能体");
-    expect(zh).toContain("已修改文件");
-    expect(zh).toContain("index.ts");
-    expect(zh).toContain("apps/desktop/src/main");
-    expect(zh).toContain("已用技能");
-    expect(zh).toContain("/modern-web-guidance");
-    expect(zh).toContain("任务进度");
-    expect(zh).toContain("50%");
-    expect(zh).toContain("工具调用 2");
-    expect(zh).toContain("用时 1m4s");
+describe("概览页的旧职责各自有主场", () => {
+  it("文件清单归右栏「文件」页：改动页的文件列表不再由概览承担", () => {
+    // 概览页曾自己列「已修改文件」并给每条路径；现在路径只从改动页/文件页出。
+    const surface = readAppSurface();
+    expect(surface).toContain("ChangesPane");
+    expect(surface).toContain("FilePane");
+  });
 
-    setLocale("en-US");
-    const empty = projectSessionOverview([], 0, false);
-    const en = renderToStaticMarkup(
-      <OverviewPane
-        overview={empty}
-        sessionId={null}
-        workspace="/w"
+  it("todo / 运行读数归进度条；没有 todo 时整条不渲染（不画伪计数）", () => {
+    const idle = renderToStaticMarkup(
+      <WorkProgressStrip
         running={false}
-        terminalOpen={false}
-        onSelectTab={() => undefined}
-        onToggleTerminal={() => undefined}
-        onTogglePluginSidebar={() => undefined}
-        onOpenTeam={() => undefined}
-        onOpenDetails={() => undefined}
+        elapsedSec={0}
+        steps={0}
+        todos={null}
+        goalVisible={false}
+        goalTrace={null}
+        onPauseGoal={() => undefined}
+        onResumeGoal={() => undefined}
+        onClearGoal={() => undefined}
+        onDismissGoal={() => undefined}
       />,
     );
-    expect(en).toContain("Review");
-    expect(en).toContain("Ready");
-    expect(en).not.toContain("Modified files");
-    expect(en).not.toContain("Subagents");
+    expect(idle).toBe("");
+  });
+
+  it("进度条读的是同一份 todo 投影，不再是概览页自己算一遍", () => {
+    const html = renderToStaticMarkup(
+      <WorkProgressStrip
+        running
+        elapsedSec={64}
+        steps={2}
+        todos={{ done: 1, total: 2, items: [{ text: "更新右侧概览", state: "done" }, { text: "跑通全部门禁", state: "pending" }] }}
+        goalVisible={false}
+        goalTrace={null}
+        onPauseGoal={() => undefined}
+        onResumeGoal={() => undefined}
+        onClearGoal={() => undefined}
+        onDismissGoal={() => undefined}
+      />,
+    );
+    expect(html).toContain("1/2");
+    expect(html).toContain("跑通全部门禁");
+    expect(html).toContain("64s");
+  });
+
+  it("技能与子 Agent 数归详情弹窗：词典键仍在，概览页不再持有副本", () => {
+    expect(getStrings().contextPane.skillsUsed).toBe("已用技能");
+    expect(getStrings().contextPane.subagents).toBe("子智能体");
+    expect(getStrings().contextPane.modifiedFiles).toBe("已修改文件");
+    setLocale("en-US");
+    expect(getStrings().contextPane.skillsUsed).toBe("Skills used");
+    expect(getStrings().contextPane.subagents).toBe("Subagents");
+    expect(getStrings().contextPane.modifiedFiles).toBe("Modified files");
+  });
+
+  it("中英文都不再出现「概览」这一页名", () => {
+    expect("overview" in getStrings().contextPane).toBe(false);
+    setLocale("en-US");
+    expect("overview" in getStrings().contextPane).toBe(false);
+  });
+});
+
+describe("右栏仍然读同一份词典", () => {
+  it("固定三页的中文标签不受概览下架影响", () => {
+    const zh = getStrings().contextPane;
+    expect(zh.changes).toBe("改动");
+    expect(zh.files).toBe("文件");
+    expect(zh.browser).toBe("浏览器");
+    const source = readFileSync(join(RENDERER, "components", "context", "ContextPane.tsx"), "utf8");
+    expect(source).toContain("RIGHT_FIXED_TABS");
   });
 });

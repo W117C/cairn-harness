@@ -147,7 +147,6 @@ export const paneStrings = {
   },
   contextPane: {
     title: "上下文",
-    overview: "概览",
     review: "审查",
     plugins: "插件",
     subagents: "子智能体",
@@ -173,6 +172,7 @@ export const paneStrings = {
     browser: "浏览器",
     details: "详情",
     close: "关闭上下文",
+    closeTab: "关闭{label}",
     loading: "正在读取上下文…",
     retry: "重试",
     empty: "暂无可显示内容",

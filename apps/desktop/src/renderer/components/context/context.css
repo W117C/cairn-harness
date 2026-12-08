@@ -62,6 +62,35 @@
   border-block-end: 1.5px solid hsl(var(--text-000));
 }
 
+/* 可关临时页（会话预览 / 团队 / 旁聊 / 插件）：页签自己带关闭钮，
+   不另开一行「关闭」——同一件事一个出口。 */
+.context-tab-temp {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.context-tab-temp [role="tab"] { padding-right: 2px; }
+.context-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: hsl(var(--text-400));
+  opacity: 0;
+  cursor: pointer;
+  flex: none;
+  transition: opacity var(--t-instant), color var(--t-instant);
+}
+.context-tab-temp:hover .context-tab-close,
+.context-tab-temp [aria-selected="true"] + .context-tab-close,
+.context-tab-close:focus-visible { opacity: 1; }
+.context-tab-close:hover { color: hsl(var(--text-000)); }
+
 /* 「详情」子分段条（收纳时间线 / 计划 / 用量 / 环境 / 连接器） */
 .context-detail-subnav {
   display: flex;

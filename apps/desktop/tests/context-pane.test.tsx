@@ -47,11 +47,14 @@ function query(host: HTMLElement, selector: string): ElementNode {
   return (host as unknown as { querySelector(selector: string): ElementNode }).querySelector(selector);
 }
 
-test("Context pane exposes single-row workbench tabs (Overview / Changes / Files / Browser)", () => {
+// ADR 0021：概览页已下架，右栏只剩固定三页（改动 / 文件 / 浏览器）；
+// 概览页承载的四类事实改由 改动页 / 进度条 / 详情弹窗 各自承担（见 overview-pane.test.tsx）。
+test("Context pane exposes the fixed three workbench tabs (Changes / Files / Browser)", () => {
   const host = document.createElement("div");
   render(<ContextPane {...paneProps}><div>workbench</div></ContextPane>, host);
   expect(elements(host, "[data-right-tab]").map((node) => node.getAttribute("data-right-tab")))
-    .toEqual(["overview", "changes", "files", "browser"]);
+    .toEqual(["changes", "files", "browser"]);
+  expect(host.querySelector('[data-right-tab="overview"]')).toBeNull();
   expect(host.querySelector('[data-context-tab="changes"]')).not.toBeNull();
   expect(host.querySelector('[data-right-tab="changes"]')?.getAttribute("aria-selected")).toBe("true");
   expect(host.querySelector('[data-cds="Panel"]')).not.toBeNull();
@@ -101,16 +104,16 @@ test("Context details emits sub-tab changes", () => {
 
 test("Context right-pane tabs support keyboard navigation", () => {
   const host = document.createElement("div");
-  let selected = "overview";
+  let selected: string = "changes";
   render(
-    <ContextPane {...paneProps} rightTab="overview" onRightTabChange={(next) => { selected = next; }} />,
+    <ContextPane {...paneProps} rightTab="changes" onRightTabChange={(next) => { selected = next; }} />,
     host,
   );
   const tabs = elements(host, "[data-right-tab]") as unknown as ElementNode[];
   const handler = reactPropsOf(tabs[0])?.onKeyDown as ((event: unknown) => void) | undefined;
   expect(handler).toBeTypeOf("function");
   handler?.({ key: "ArrowRight", currentTarget: tabs[0], preventDefault(): void {} });
-  expect(selected).toBe("changes");
+  expect(selected).toBe("files");
   handler?.({ key: "End", currentTarget: tabs[0], preventDefault(): void {} });
   expect(selected).toBe("browser");
 });
@@ -206,15 +209,15 @@ test("Connectors lists real connection state without inventing success", () => {
 test("Context right workbench tabs follow the active locale", () => {
   changeLocale("en-US");
   const english = document.createElement("div");
-  render(<ContextPane {...paneProps} rightTab="overview" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, english);
-  expect(english.textContent).toContain("Overview");
+  render(<ContextPane {...paneProps} rightTab="changes" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, english);
+  expect(english.textContent).not.toContain("Overview");
   expect(english.textContent).toContain("Changes");
   expect(english.textContent).toContain("Files");
   expect(english.textContent).toContain("Browser");
   changeLocale("zh-CN");
   const chinese = document.createElement("div");
-  render(<ContextPane {...paneProps} rightTab="overview" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
-  expect(chinese.textContent).toContain("概览");
+  render(<ContextPane {...paneProps} rightTab="changes" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
+  expect(chinese.textContent).not.toContain("概览");
   expect(chinese.textContent).toContain("改动");
   expect(chinese.textContent).toContain("文件");
   expect(chinese.textContent).toContain("浏览器");
