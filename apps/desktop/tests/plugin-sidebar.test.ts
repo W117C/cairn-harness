@@ -95,7 +95,7 @@ describe("插件面板 = 右栏「插件」临时页", () => {
     const inspector = read("panes", "WorkbenchInspector.tsx");
     expect(inspector).toContain("const closeRightTempTab");
     expect(inspector).toContain('if (kind === "plugins") deps.closePluginSidebar();');
-    expect(inspector).toContain("if (activeRightTab === kind) setActiveRightTab(RIGHT_DEFAULT_TAB);");
+    expect(inspector).toContain("if (rightTabForPane(kind) === activeRightTab) setActiveRightTab(RIGHT_DEFAULT_TAB);");
   });
 
   it("没有第二套宽度真相：插件页不再有自己的宽度状态", () => {

@@ -114,7 +114,8 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   const closeRightTempTab = (kind: PaneKind): void => {
     if (kind === "plugins") deps.closePluginSidebar();
     else closePane(kind);
-    if (activeRightTab === kind) setActiveRightTab(RIGHT_DEFAULT_TAB);
+    // 关掉的就是当前页 ⇒ 退回默认页（file→files 这类映射也要认，否则关文件页后会停在空页签）。
+    if (rightTabForPane(kind) === activeRightTab) setActiveRightTab(RIGHT_DEFAULT_TAB);
   };
 
   const selectContextTab = (tab: ContextTab): void => {
