@@ -26,9 +26,9 @@ export interface ContextPaneProps {
   children?: React.ReactNode;
 }
 
-const RIGHT_TABS: readonly RightPaneTab[] = ["changes", "files", "browser"];
+const RIGHT_TABS: readonly RightPaneTab[] = ["overview", "changes", "files", "browser"];
 
-/** 右侧单层工作台面板：改动 / 文件 / 浏览器。 */
+/** 右侧单层工作台面板：概览 / 改动 / 文件 / 浏览器。 */
 export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   const strings = useStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -60,11 +60,12 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       return;
     }
     props.onSectionChange("context");
-    props.onTabChange(next);
+    if (next !== "overview") props.onTabChange(next);
   };
 
   const rightTabLabel = (tab: RightPaneTab): string => {
     switch (tab) {
+      case "overview": return strings.contextPane.overview;
       case "changes": return strings.contextPane.changes;
       case "files": return strings.contextPane.files;
       case "browser": return strings.contextPane.browser;

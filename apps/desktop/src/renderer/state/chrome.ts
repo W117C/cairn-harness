@@ -289,7 +289,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     const px = inspectorPxForWidth(inspectorRatio, w);
     return px > 0 ? px : INSPECTOR_MIN_PX;
   });
-  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>("changes");
+  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>("overview");
   const inspectorSaveTimer = useRef<number | null>(null);
   // ── 底部终端抽屉 ──
   const [terminalOpen, setTerminalOpen] = useState<boolean>(() => {

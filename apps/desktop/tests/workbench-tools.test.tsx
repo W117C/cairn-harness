@@ -31,16 +31,19 @@ describe("工作台工具入口", () => {
     expect(html).not.toContain("tb-action-count");
   });
 
-  it("更多工具菜单已去重窗格入口，包含详情弹窗入口与三项视图开关且内容包 Portal", () => {
+  it("更多工具菜单已分组图标化，含会话操作、详情入口与三项视图开关且内容包 Portal", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/WorkbenchTools.tsx", import.meta.url)), "utf8");
     const surface = readAppSurface();
     expect(src).toContain("<DropdownMenu.Portal>");
-    expect(src).toContain("MoreHorizontal");
+    expect(src).toContain("MoreVertical");
+    expect(src).toContain("wt-menu");
     expect(src).toContain("STR.sessionHeader.details");
+    expect(src).toContain("STR.sessionMenu.rename");
+    expect(src).toContain("STR.logViewer.open");
     expect(src).toContain("onOpenDetails");
     expect((src.match(/<DropdownMenu\.CheckboxItem/g) ?? []).length).toBe(3);
-    expect((src.match(/<DropdownMenu\.Item/g) ?? []).length).toBe(1);
-    expect((src.match(/DropdownMenu\.Separator/g) ?? []).length).toBe(1);
+    expect((src.match(/<DropdownMenu\.Item/g) ?? []).length).toBe(7);
+    expect((src.match(/DropdownMenu\.Separator/g) ?? []).length).toBe(3);
     expect(surface).not.toContain('onOpenPane("changes")');
     expect(surface).not.toContain("menuPanes");
   });

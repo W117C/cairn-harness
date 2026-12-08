@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileDiff, List, TerminalSquare } from "lucide-react";
+import { FileDiff, List, PanelRight, TerminalSquare } from "lucide-react";
 import type { RightPaneTab } from "../derived/context-pane";
 import { paneShortcutKeys } from "../pane-shortcuts";
 import { useStrings } from "../state/locale";
@@ -16,6 +16,7 @@ export interface HeaderQuickActionsProps {
   onToggleOutline: () => void;
   onOpenRightTab: (tab: "changes" | "files" | "browser") => void;
   onToggleTerminal: () => void;
+  onToggleInspector?: () => void;
   moreMenu: ReactNode;
 }
 
@@ -88,6 +89,20 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
         </button>
       )}
       {props.moreMenu}
+      {props.hasSession && props.onToggleInspector !== undefined && (
+        <button
+          type="button"
+          className="sh-quick-btn"
+          data-header-quick="inspector"
+          aria-label={props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow}
+          title={`${props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow} (⌘⌥I)`}
+          aria-pressed={props.inspectorOpen}
+          data-on={props.inspectorOpen}
+          onClick={props.onToggleInspector}
+        >
+          <PanelRight size={15} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

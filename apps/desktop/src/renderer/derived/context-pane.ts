@@ -7,7 +7,7 @@ import { timelineItems } from "./timeline";
 
 export type ContextSection = "environment" | "context" | "connectors";
 export type ContextTab = "changes" | "files" | "timeline" | "plan" | "usage" | "terminal" | "browser";
-export type RightPaneTab = "changes" | "files" | "browser";
+export type RightPaneTab = "overview" | "changes" | "files" | "browser";
 export type DetailSubTab = "timeline" | "plan" | "usage" | "environment" | "connectors";
 
 const EMBEDDED_PANE_TABS = ["file", "browser"] as const;
@@ -19,7 +19,7 @@ function isEmbeddedPane(kind: PaneKind | ContextTab): kind is EmbeddedPaneKind {
 
 export function rightTabForContextTab(section: ContextSection, tab: ContextTab): RightPaneTab {
   if (section === "context" && (tab === "changes" || tab === "files" || tab === "browser")) return tab;
-  return "changes";
+  return "overview";
 }
 
 export function detailSubTabFor(section: ContextSection, tab: ContextTab): DetailSubTab {

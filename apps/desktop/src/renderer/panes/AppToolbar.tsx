@@ -86,18 +86,24 @@ interface AppToolbarProps {
   activeRightTab?: RightPaneTab;
   onOpenRightTab?: (tab: "changes" | "files" | "browser") => void;
   onOpenDetails?: () => void;
+  onStartRename?: () => void;
+  onPinSession?: (pinned: boolean) => void;
+  onForkSession?: (session: WorkspaceSession) => void;
+  onArchiveSession?: (session: WorkspaceSession, archived: boolean) => void;
+  onOpenLog?: (id: string) => void;
+  onDeleteSession?: (session: WorkspaceSession) => void;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
   const STR = deps.strings ?? getStrings();
   const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode } = deps;
   // 第 1156 页：重命名提交/失焦共用同一原始标题，别在两次事件里各 find 一遍会话表。
+  const currentSession = activeId === null ? undefined : sessions.find((x) => x.id === activeId && (activeWorkspace === null || x.workspace === activeWorkspace));
   const renameOriginalTitle = barRenaming === null ? "" : sessions.find((s) => s.id === barRenaming.id)?.title ?? "";
   // 重命名输入框的初值（2026-12-03 任务 B）：占位名不进输入框——否则用户一按 F2 就先得删掉
   // 「会话 2026-12-02 22:06:27 #1」。空串提交会被 commitHeaderRename 当作「没改」。
   const renameStartText = (): string => {
-    const s = sessions.find((x) => x.id === activeId && (activeWorkspace === null || x.workspace === activeWorkspace));
-    return s !== undefined && isPlaceholderSessionTitle(s.id, s.title) ? "" : sessionTitle;
+    return currentSession !== undefined && isPlaceholderSessionTitle(currentSession.id, currentSession.title) ? "" : sessionTitle;
   };
   // 2026-12-06（第二批第 1 项）：顶栏项目芯片从**只读 span** 升级为下拉。
   // 改前同一个「任务在哪个项目里跑」的事实，底栏能选、顶栏只能看。
@@ -244,6 +250,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
         if (deps.onToggleTerminal !== undefined) deps.onToggleTerminal();
         else onOpenPane("terminal");
       }}
+      onToggleInspector={onToggleInspector}
       moreMenu={(
         <WorkbenchTools
           open={deps.toolsOpen}
@@ -254,11 +261,19 @@ export function renderAppToolbar(deps: AppToolbarProps) {
           inspectorOpen={inspectorOpen}
           pluginSidebarOpen={pluginSidebarOpen}
           focusMode={focusMode}
+          isPinned={currentSession?.pinned === true}
+          isArchived={currentSession?.archived === true}
           onOpenPane={onOpenPane}
           onToggleInspector={onToggleInspector}
           onTogglePluginSidebar={togglePluginSidebar}
           onToggleFocusMode={toggleFocusMode}
           {...(deps.onOpenDetails !== undefined ? { onOpenDetails: deps.onOpenDetails } : {})}
+          {...(deps.onStartRename !== undefined ? { onRenameSession: deps.onStartRename } : {})}
+          {...(deps.onPinSession !== undefined ? { onPinSession: () => { deps.onPinSession?.(currentSession?.pinned !== true); } } : {})}
+          {...(currentSession !== undefined && deps.onArchiveSession !== undefined ? { onArchiveSession: () => { deps.onArchiveSession?.(currentSession, currentSession.archived !== true); } } : {})}
+          {...(currentSession !== undefined && deps.onForkSession !== undefined ? { onForkSession: () => { deps.onForkSession?.(currentSession); } } : {})}
+          {...(activeId !== null && deps.onOpenLog !== undefined ? { onOpenLog: () => { deps.onOpenLog?.(activeId); } } : {})}
+          {...(currentSession !== undefined && deps.onDeleteSession !== undefined ? { onDeleteSession: () => { deps.onDeleteSession?.(currentSession); } } : {})}
         />
       )}
     />
