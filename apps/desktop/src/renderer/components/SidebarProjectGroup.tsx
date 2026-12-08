@@ -118,27 +118,27 @@ export function SidebarProjectGroup(props: SidebarProjectGroupProps): React.JSX.
             <ChevronRight size={11} />
           </span>
           {project !== null && (
-            <button
-              className="g-more"
-              aria-label={STR.sidebar.projectMoreTip}
-              title={STR.sidebar.projectMoreTip}
-              onClick={(e) => { e.stopPropagation(); props.onOpenCtxMenu({ x: e.clientX, y: e.clientY + 8, project }); }}
-            >
-              <MoreHorizontal size={13} />
-            </button>
-          )}
-          {project !== null && (
-            <button
-              className="g-new"
-              title={withKeys(STR.sidebar.newTaskTip, "new-session")}
-              aria-label={STR.sidebar.newTask}
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onNewThreadInProject(project.path);
-              }}
-            >
-              <Plus size={12} />
-            </button>
+            <div className="g-actions">
+              <button
+                className="g-more"
+                aria-label={STR.sidebar.projectMoreTip}
+                title={STR.sidebar.projectMoreTip}
+                onClick={(e) => { e.stopPropagation(); props.onOpenCtxMenu({ x: e.clientX, y: e.clientY + 8, project }); }}
+              >
+                <MoreHorizontal size={13} />
+              </button>
+              <button
+                className="g-new"
+                title={withKeys(STR.sidebar.newTaskTip, "new-session")}
+                aria-label={STR.sidebar.newTask}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.onNewThreadInProject(project.path);
+                }}
+              >
+                <Plus size={12} />
+              </button>
+            </div>
           )}
         </div>
       )}

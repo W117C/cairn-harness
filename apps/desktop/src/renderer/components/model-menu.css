@@ -62,7 +62,13 @@
   padding-top: 6px;
   border-top: 1px solid var(--hairline);
 }
+.mp-pop .mp-manage-foot {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--hairline);
+}
 .mp-pop .mp-manage-foot .menu-item { border: 0; border-radius: 0; background: transparent; }
+.mp-pop .mp-manage-foot > .menu-item { border-radius: 6px; min-height: 30px; font-size: var(--fs-caption-sm); color: hsl(var(--text-300)); }
 .mp-pop .mp-foot .menu-item {
   min-height: 30px;
   color: hsl(var(--text-300));

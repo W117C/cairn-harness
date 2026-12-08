@@ -71,4 +71,19 @@ describe("ThinkingEffortSlider（原生 range 思考强度滑块）", () => {
     expect(css).toContain("@supports not (opacity: progress(1, 0, 100))");
     expect(css).toContain(":focus-visible");
   });
+
+  it("轨道刻度点数量与档位数一致，模型名通过 data-model 传递而不冗余文本回显", () => {
+    const html = renderToStaticMarkup(
+      <ThinkingEffortSlider
+        levels={["low", "medium", "high"]}
+        value="medium"
+        defaultLevel="low"
+        modelName="gpt-5-codex"
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-model="gpt-5-codex"');
+    expect(html).not.toContain("effort-model-tag");
+    expect(html.match(/class="effort-detent"/g)).toHaveLength(3);
+  });
 });

@@ -56,7 +56,17 @@ export function ChangesPane(props: {
     setComments(new Map());
   };
   if (turns.length === 0) {
-    return <div className="pane-empty">{strings.changesPane.empty}<br />{strings.changesPane.emptyHint}</div>;
+    return (
+      <div className="pane-empty">
+        {strings.changesPane.empty}
+        {strings.changesPane.emptyHint !== "" && (
+          <>
+            <br />
+            {strings.changesPane.emptyHint}
+          </>
+        )}
+      </div>
+    );
   }
   const verifyWord = (status: string): string =>
     status === "verified" ? strings.changesPane.verified

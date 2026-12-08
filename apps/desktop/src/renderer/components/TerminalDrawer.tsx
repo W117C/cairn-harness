@@ -41,6 +41,7 @@ export function TerminalDrawer(props: TerminalDrawerProps): React.JSX.Element | 
   const startResize = (e: PointerEvent<HTMLDivElement>): void => {
     e.preventDefault();
     draggingRef.current = true;
+    document.body.dataset.resizing = "terminal";
     const startY = e.clientY;
     const startH = props.height;
     const onMove = (ev: globalThis.PointerEvent): void => {
@@ -49,6 +50,7 @@ export function TerminalDrawer(props: TerminalDrawerProps): React.JSX.Element | 
     };
     const onUp = (): void => {
       draggingRef.current = false;
+      delete document.body.dataset.resizing;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };

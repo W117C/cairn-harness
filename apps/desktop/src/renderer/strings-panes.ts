@@ -96,7 +96,7 @@ export const paneStrings = {
   },
   changesPane: {
     empty: "本任务还没有文件改动。",
-    emptyHint: "agent 写盘后会在这里按轮列出。",
+    emptyHint: "修改文件后会显示在这里。",
     verified: "验证通过",
     failed: "验证失败",
     stale: "验证已过期",

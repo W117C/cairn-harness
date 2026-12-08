@@ -117,13 +117,67 @@
 }
 .toolcluster .tool-group-ico,
 .toolcluster .tool-kind-ico {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  border-radius: 6px;
   color: hsl(var(--text-400));
+  transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast);
+}
+.toolcluster .tool-group-ico { width: 20px; height: 20px; }
+.toolcluster .tool-kind-ico { width: 18px; height: 18px; }
+.toolcluster .tool-group-ico[data-pending="true"],
+.toolcluster .tool-kind-ico[data-pending="true"] {
+  color: hsl(var(--text-000));
+  background: hsl(from hsl(var(--text-000)) h s l / 8%);
+}
+.toolcluster .tool-group-ico[data-pending="true"]::after,
+.toolcluster .tool-kind-ico[data-pending="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1.5px solid transparent;
+  border-top-color: hsl(var(--text-000) / 55%);
+  border-right-color: hsl(var(--text-000) / 20%);
+  animation: tool-ring-spin 1.15s var(--ease-linear) infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="search"][data-pending="true"] > svg {
+  animation: tool-ico-scan 1.6s var(--ease-in-out) infinite;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="command"][data-pending="true"] > svg {
+  animation: tool-ico-pulse 1.2s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="edit"][data-pending="true"] > svg {
+  animation: tool-ico-write 1.35s var(--ease-in-out) infinite;
+  transform-origin: 70% 75%;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="read"][data-pending="true"] > svg {
+  animation: tool-ico-read 1.5s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="browser"][data-pending="true"] > svg {
+  animation: tool-ico-orbit 3.6s var(--ease-linear) infinite;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="agent"][data-pending="true"] > svg {
+  animation: tool-ico-pulse 1.4s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="plan"][data-pending="true"] > svg,
+.toolcluster [data-tool-category="other"][data-pending="true"] > svg {
+  animation: tool-ico-work 1.5s var(--ease-in-out) infinite;
+  will-change: transform;
 }
 .toolcluster .process-status-dot {
+  position: relative;
   flex: none;
   width: 6px;
   height: 6px;
@@ -133,6 +187,16 @@
 .toolcluster .process-status-dot[data-status="pending"] {
   background: hsl(var(--color-run));
   animation: process-dot-pulse 1.5s ease-in-out infinite;
+}
+.toolcluster .process-status-dot[data-status="pending"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: hsl(var(--color-run) / 50%);
+  animation: process-dot-ripple 1.6s var(--ease-out) infinite;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 .toolcluster .process-status-dot[data-status="failed"] {
   background: hsl(var(--color-danger-ink));
@@ -144,7 +208,44 @@
 }
 @keyframes process-dot-pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  50% { opacity: 0.45; }
+}
+@keyframes process-dot-ripple {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes tool-ring-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes tool-ico-scan {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(1px, -1px) rotate(-6deg); }
+  75% { transform: translate(-1px, 0.5px) rotate(6deg); }
+}
+@keyframes tool-ico-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(0.88); }
+}
+@keyframes tool-ico-write {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-1px) rotate(-7deg); }
+  70% { transform: translateY(0.5px) rotate(5deg); }
+}
+@keyframes tool-ico-read {
+  0%, 100% { opacity: 1; transform: translateY(0); }
+  50% { opacity: 0.72; transform: translateY(-1px); }
+}
+@keyframes tool-ico-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes tool-ico-work {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-10deg); }
+  65% { transform: rotate(8deg); }
+}
+@keyframes think-icon-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.68; transform: scale(0.92); }
 }
 .toolcluster .tool-group-head-wrap { position: relative; min-width: 0; }
 .toolcluster .process-hover-preview {
@@ -372,6 +473,12 @@
   display: inline-flex; flex: none;
   width: 18px; height: 18px; padding: 2px;
   background: transparent; color: hsl(var(--text-400));
+  transition: color var(--t-fast), transform var(--t-fast);
+}
+.row.think[data-running="true"] .think-icon {
+  color: hsl(var(--text-000));
+  animation: think-icon-pulse 1.8s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
 }
 .row.think .think-main { flex: none; }
 .row.think .think-label { flex: none; color: hsl(var(--text-000) / 72%); white-space: nowrap; }
@@ -466,16 +573,26 @@
   .toolcluster .chev { transition: none; }
   /* 第 1042 页：流光停动并还原 flat 墨色（背景清掉后不许留透明字）；ticker 滚入停格。 */
   .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
+  .row.think[data-running="true"] .think-icon { animation: none; transform: none; }
   .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
   .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
-  .toolcluster .process-status-dot[data-status="pending"] { animation: none; }
+  .toolcluster .tool-group-ico[data-pending="true"]::after,
+  .toolcluster .tool-kind-ico[data-pending="true"]::after,
+  .toolcluster [data-pending="true"] > svg,
+  .toolcluster .process-status-dot[data-status="pending"],
+  .toolcluster .process-status-dot[data-status="pending"]::after { animation: none; }
   .row.think .think-ticker-line { animation: none; }
 }
 /* app 内减弱动效（data-reduce-motion）同口径停动（第 1042 页）。 */
 [data-reduce-motion="true"] .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
+[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon { animation: none; transform: none; }
 [data-reduce-motion="true"] .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
 [data-reduce-motion="true"] .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
-[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"] { animation: none; }
+[data-reduce-motion="true"] .toolcluster .tool-group-ico[data-pending="true"]::after,
+[data-reduce-motion="true"] .toolcluster .tool-kind-ico[data-pending="true"]::after,
+[data-reduce-motion="true"] [data-pending="true"] > svg,
+[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"],
+[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"]::after { animation: none; }
 [data-reduce-motion="true"] .row.think .think-ticker-line { animation: none; }
 
 
@@ -518,6 +635,8 @@
 .process-fold-icon { flex: none; color: hsl(var(--text-400)); }
 .process-fold-label { flex: none; color: hsl(var(--text-300)); font-weight: var(--fw-medium); }
 .process-fold-detail { min-width: 0; overflow: hidden; color: hsl(var(--text-400)); text-overflow: ellipsis; white-space: nowrap; }
+.process-fold-detail + .process-fold-detail::before,
+.process-fold-failure::before { content: "·"; margin-right: 6px; opacity: 0.45; }
 .process-fold-failure { flex: none; color: hsl(var(--color-risk)); }
 /* 2026-11-17（移植设计收敛 R5 B 档）：过程带折叠体做高度过渡——grid-rows 0fr↔1fr + visibility 延迟
    （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */

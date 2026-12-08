@@ -1,71 +1,60 @@
-/* 思考强度滑块（基于原生 <input type="range">，严格遵循 modern-web-guidance slider 规范）：
+/* 思考强度滑块（基于原生 <input type="range"> + 轨道精密刻度点）：
  * - WebKit 与 Firefox 伪元素完全分离声明；
  * - 显式 --control-value / --attr-min / --attr-max 与 @supports not (opacity: progress(1, 0, 100)) 回退；
- * - 清晰 :focus-visible 焦点环。
+ * - 清晰 :focus-visible 焦点环；无盒中盒冗余描边与重复标签。
  */
 
 .effort-slider-card {
-  margin-top: 6px;
-  padding: 8px 8px 6px;
+  margin-top: 4px;
+  padding: 10px 8px 6px;
   border-top: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .effort-slider-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
-}
-
-.effort-slider-ico {
-  flex: none;
-  color: hsl(var(--text-300));
+  padding: 0 2px;
 }
 
 .effort-slider-card .mp-effort-title {
   padding: 0;
   font-size: var(--fs-caption-xs);
-  font-weight: var(--fw-semibold);
-  color: hsl(var(--text-200));
+  font-weight: var(--fw-medium);
+  color: hsl(var(--text-300));
 }
 
-.effort-current-badge {
+.effort-head-right {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: hsl(var(--bg-200));
-  color: hsl(var(--text-000));
-  font-size: var(--fs-caption-2xs);
-  font-weight: var(--fw-medium);
+  gap: 4px;
+  flex: none;
 }
 
-.effort-model-tag {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-caption-2xs);
-  color: hsl(var(--text-400));
+.effort-current-value {
+  font-size: var(--fs-caption-xs);
+  font-weight: var(--fw-semibold);
+  color: hsl(var(--text-000));
 }
 
 .effort-reset-btn {
-  margin-left: auto;
-  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: hsl(var(--text-400));
-  font-size: var(--fs-caption-2xs);
   cursor: pointer;
+  transition: background var(--t-instant), color var(--t-instant);
 }
 
 .effort-reset-btn:hover:not(:disabled) {
@@ -73,12 +62,48 @@
   color: hsl(var(--text-000));
 }
 
+.effort-track-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 0 2px;
+}
+
+.effort-detents {
+  position: absolute;
+  inset: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.effort-detent {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: hsl(var(--text-400) / 42%);
+  transition: background var(--t-fast), opacity var(--t-fast);
+}
+
+.effort-detent[data-active="true"] {
+  background: hsl(var(--text-000) / 72%);
+}
+
+.effort-detent[data-current="true"] {
+  opacity: 0;
+}
+
 .effort-range {
-  --slider-track-size: 4px;
-  --slider-thumb-size: 14px;
+  position: relative;
+  z-index: 2;
+  --slider-track-size: 3px;
+  --slider-thumb-size: 13px;
   --slider-track-radius: 999px;
   --slider-thumb-radius: 50%;
-  --slider-track-color: hsl(var(--text-400) / 34%);
+  --slider-track-color: hsl(var(--text-400) / 22%);
   --slider-fill-color: var(--btn-primary-bg);
   --slider-thumb-color: var(--btn-primary-bg);
   --slider-direction: to right;
@@ -119,7 +144,7 @@
 }
 
 .effort-range:focus-visible {
-  outline: 2px solid hsl(var(--accent-control-text));
+  outline: 2px solid hsl(var(--cairn-focus-ring));
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -145,7 +170,16 @@
   border: 2px solid hsl(var(--bg-000));
   border-radius: var(--slider-thumb-radius);
   background: var(--slider-thumb-color);
-  box-shadow: 0 1px 3px hsl(var(--text-000) / 22%);
+  box-shadow: 0 1px 3px hsl(var(--text-000) / 24%);
+  transition: transform var(--t-spring), box-shadow var(--t-fast);
+}
+
+.effort-range:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.14);
+}
+
+.effort-range:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(0.96);
 }
 
 /* Firefox 伪元素 */
@@ -168,28 +202,39 @@
   border: 2px solid hsl(var(--bg-000));
   border-radius: var(--slider-thumb-radius);
   background: var(--slider-thumb-color);
-  box-shadow: 0 1px 3px hsl(var(--text-000) / 22%);
+  box-shadow: 0 1px 3px hsl(var(--text-000) / 24%);
+  transition: transform var(--t-spring), box-shadow var(--t-fast);
 }
 
-/* 离散档位刻度行（与原生 range 双向联动，支持直点） */
+/* 离散档位刻度行（与原生 range 双向联动，无盒中盒描边） */
 .mp-pop .mp-effort-seg.effort-ticks {
   border-top: 0;
-  margin-top: 0;
+  margin-top: -2px;
   padding: 0;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 2px;
 }
 
 .mp-pop .mp-effort-seg.effort-ticks .mp-seg-btn {
-  border: 1px solid transparent;
-  border-radius: var(--radius-xs);
-  padding: 3px 2px;
+  border: 0;
+  border-radius: 5px;
+  height: 22px;
+  padding: 0 2px;
+  background: transparent;
   font-size: var(--fs-caption-2xs);
-  color: hsl(var(--text-200));
+  color: hsl(var(--text-400));
+  transition: color var(--t-instant), background var(--t-instant);
+}
+
+.mp-pop .mp-effort-seg.effort-ticks .mp-seg-btn:hover:not(:disabled) {
+  color: hsl(var(--text-000));
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
 }
 
 .mp-pop .mp-effort-seg.effort-ticks .mp-seg-btn[aria-pressed="true"] {
-  border-color: var(--hairline-strong);
+  border-color: transparent;
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
   color: hsl(var(--text-000));
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }

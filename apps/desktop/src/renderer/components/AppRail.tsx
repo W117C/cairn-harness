@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Brain, CalendarClock, ChevronRight, GitBranch, Plus, Puzzle, Search, Sparkles } from "lucide-react";
+import { BarChart3, BookOpen, Brain, CalendarClock, ChevronRight, GitBranch, Layers, Plus, Puzzle, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { keysOf, withKeys } from "../shortcuts";
 import { useStrings } from "../state/locale";
@@ -114,6 +114,7 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
             aria-expanded={capabilitiesOpen}
             onClick={() => { setStoredOpen((v) => !v); }}
           >
+            <Layers size={15} className="rail-group-ico" aria-hidden="true" />
             <span>{STR.sidebar.railGroupCapabilities}</span>
             <ChevronRight size={11} className="rail-group-chev" aria-hidden="true" />
           </button>

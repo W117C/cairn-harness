@@ -29,15 +29,31 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
     let dataSub: { dispose: () => void } | null = null;
     let resizeSub: { dispose: () => void } | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let themeObserverRef: MutationObserver | null = null;
     void Promise.all([window.agent.protocolVersion(), import("@xterm/xterm"), import("@xterm/addon-fit")]).then(([version, { Terminal }, { FitAddon }]) => {
       if (!alive) return;
       if (version !== __IPC_PROTOCOL_VERSION__) { showError(copy.protocolMismatch, false); return; }
+      const readXtermTheme = () => {
+        const cs = getComputedStyle(host);
+        return {
+          background: cs.backgroundColor,
+          foreground: cs.color,
+          cursor: cs.color,
+          cursorAccent: cs.backgroundColor,
+        };
+      };
       const t = new Terminal({
         fontSize: 12,
         cursorBlink: true,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
         scrollback: 4000,
+        theme: readXtermTheme(),
       });
+      const themeObserver = new MutationObserver(() => {
+        t.options.theme = readXtermTheme();
+      });
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      themeObserverRef = themeObserver;
       const fit = new FitAddon();
       t.loadAddon(fit);
       // 复制/粘贴/全选（2026-10-18）：xterm 默认不把选区写进系统剪贴板，Ctrl/Cmd+V 也不归它管——
@@ -117,6 +133,7 @@ export const TerminalPane = memo(function TerminalPane(): React.JSX.Element {
       alive = false;
       offData?.(); offExit?.(); dataSub?.dispose(); resizeSub?.dispose();
       resizeObserver?.disconnect();
+      themeObserverRef?.disconnect();
       if (termId !== null) void window.agent.terminalKill(termId);
       term?.dispose();
     };

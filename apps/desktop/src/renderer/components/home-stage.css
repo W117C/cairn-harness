@@ -43,7 +43,7 @@
   padding: 0 10px;
   gap: 5px;
   border-radius: 8px;
-  border: 1px solid var(--hairline);
+  border: 1px solid transparent;
   background: transparent;
   color: hsl(var(--cairn-text-secondary));
   font-size: 12.5px;
@@ -53,7 +53,7 @@
 .composer-chin [data-composer-control="environment"] button:hover,
 .composer-chin [data-composer-control="auto"] button:hover {
   color: hsl(var(--cairn-text-primary));
-  border-color: var(--hairline-strong);
+  border-color: transparent;
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
 }
 

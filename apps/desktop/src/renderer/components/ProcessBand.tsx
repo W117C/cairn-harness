@@ -3,6 +3,7 @@ import { memo, useEffect, useId, useRef, useState } from "react";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
 import { formatDuration } from "../derived/format-duration";
 import {
+  classifyToolCategory,
   countDiffHunkStats,
   DEFAULT_VISIBLE_CHILDREN,
   deriveVisibleChildren,
@@ -137,6 +138,7 @@ export const ToolRow = memo(function ToolRow(
   }, [open, r.ok, diffPath, r.snapshotId]);
 
   const Icon = toolIconFor(r.tool);
+  const category = classifyToolCategory(r.tool);
   const compact = formatCompactToolLabel(r);
   const diffStats = diff.payload?.ok === true ? countDiffHunkStats(diff.payload.hunks) : null;
   const outputView = r.output !== undefined && r.output !== "" ? truncateOutputLines(r.output, 12) : null;
@@ -153,7 +155,12 @@ export const ToolRow = memo(function ToolRow(
     >
       <button type="button" className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => setOpen(!open)}>
         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-        <span className="tool-kind-ico" aria-hidden="true"><Icon size={13} /></span>
+        <span
+          className="tool-kind-ico"
+          data-tool-category={category}
+          data-pending={state === "pending" ? "true" : "false"}
+          aria-hidden="true"
+        ><Icon size={13} /></span>
         {verb === null && <span className="tname">{r.tool}</span>}
         <span className={`tsum${compact.isCommand ? " tsum-mono" : ""}`}>
           {compact.prefix !== "" ? (compact.target !== "" ? `${compact.prefix} ${compact.target}` : compact.prefix) : compact.target}
@@ -386,6 +393,7 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
       className="toolcluster"
       data-tool-group={String(props.rows[0]?.seq)}
       data-open={open ? "true" : "false"}
+      data-pending={groupStatus === "pending" ? "true" : "false"}
       data-cds="AssistantMessage"
       data-cds-reply-type="true"
     >
@@ -422,7 +430,13 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
             <>
               <span className="tool-group-main">
                 <ChevronRight className="chev" size={12} aria-hidden="true" />
-                <span className="tool-group-ico" aria-hidden="true"><CategoryIcon size={14} /></span>
+                <span
+                  className="tool-group-ico"
+                  data-tool-category={actionSummary.primaryCategory}
+                  data-status={groupStatus}
+                  data-pending={groupStatus === "pending" ? "true" : "false"}
+                  aria-hidden="true"
+                ><CategoryIcon size={14} /></span>
                 <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
                   {headingText}
                 </span>
@@ -437,7 +451,7 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
                 )}
                 {interrupted.length > 0 && <span className="tool-group-detail">{interrupted.length} 次未收到结果</span>}
                 {unknown.length > 0 && <span className="tool-group-detail">{unknown.length} 次状态未知</span>}
-                {totalMs > 0 && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}
+                {totalMs > 0 && (props.rows.length > 1 || !open) && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}
               </span>
               {failures.length > 0 && !open && failure !== undefined && !failureAsLabel ? (
                 <span className="tool-group-failure" {...(failureTitle !== undefined ? { title: failureTitle } : {})}>

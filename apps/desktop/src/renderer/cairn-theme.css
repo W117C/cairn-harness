@@ -293,6 +293,20 @@ html[data-theme="dark"] .app .main .composer-card {
   justify-content: center;
   color: hsl(var(--cairn-text-primary));
 }
+.app .main .row.assistant .spark:has(.cairn-loader) {
+  animation: spark-breathe 2.2s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.app .main .spark-motes .mote {
+  background: hsl(var(--cairn-text-primary) / 72%);
+  box-shadow: 0 0 6px 1px hsl(var(--cairn-text-primary) / 30%);
+}
+.app .main .cursor {
+  width: 6px;
+  height: 14px;
+  border-radius: 2px;
+  background: hsl(var(--cairn-text-primary) / 82%);
+}
 
 .app .main .row.user {
   margin-left: 0;
@@ -478,5 +492,134 @@ html[data-theme="dark"] .app .main .composer-card {
   background: var(--btn-primary-bg-hover);
 }
 .app[data-sidebar="collapsed"] .side-wrap { border: 0; }
-.main[data-empty="true"] > .zone-stream { margin-top: auto; }
-.main[data-empty="true"] > .zone-composer { margin-bottom: auto; }
+.app .main[data-empty="true"] > .zone-stream,
+.app[data-sidebar] .main[data-empty="true"] > .zone-stream {
+  margin-top: auto;
+  padding-top: 0;
+}
+.app .main[data-empty="true"] > .zone-composer,
+.app[data-sidebar] .main[data-empty="true"] > .zone-composer {
+  margin-bottom: auto;
+  padding-bottom: clamp(44px, 9vh, 108px);
+}
+
+/* ── 无边框 Codex 幽灵底栏控件、轻量化标识与深度阴影 ────────────────── */
+.composer-chin .ctl {
+  border-color: transparent;
+  background: transparent;
+}
+.composer-chin .ctl:hover {
+  border-color: transparent;
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.composer-chin .attach-btn:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.composer-chin .mp-dot {
+  width: 0;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.composer-card .suggest-kbd {
+  border-color: var(--hairline);
+  color: hsl(var(--text-400) / 72%);
+  font-size: 10px;
+}
+.composer-card:focus-within .suggest-kbd {
+  opacity: 0.62;
+}
+.composer-chin .usage-ring .ur-track {
+  stroke-width: 2.2;
+}
+.composer-chin .usage-ring .ur-bar {
+  stroke-width: 2.2;
+}
+
+/* ── 侧栏间距、折叠箭头对齐与底栏平滑呼吸 ────────────────────────── */
+.side .sidenav {
+  padding-bottom: 18px;
+}
+.side .group-head {
+  position: relative;
+}
+.side .g-actions {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast);
+}
+.side .group-head:hover .g-actions,
+.side .group-head:focus-within .g-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.side .group-head:hover .g-chev,
+.side .group-head:focus-within .g-chev {
+  opacity: 0;
+}
+.side .group-head .g-more,
+.side .group-head .g-new {
+  width: 22px;
+  height: 22px;
+  opacity: 1;
+}
+/* 侧栏顶部导航行左缘与「任务」标题（14px）对齐，同时保留右内距 9px 以保持折叠箭头列对齐（247px） */
+.side-wrap .app-rail-item,
+.side-wrap .rail-group-label {
+  padding-left: 6px;
+}
+.side-wrap .app-rail-item[data-row="new"] {
+  border-color: transparent;
+  background: transparent;
+}
+.side-wrap .app-rail-item[data-row="new"]:hover {
+  border-color: transparent;
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+/* 查看能力页/看板页时，当前激活项只归左侧对应目的地行，会话列表不再同时保留竞争高亮 */
+.side-wrap:not([data-destination="chat"]) .session.active {
+  background: transparent;
+  color: hsl(var(--text-200));
+}
+.side-wrap:not([data-destination="chat"]) .session.active .s-title {
+  font-weight: var(--fw-regular);
+}
+.side-wrap:not([data-destination="chat"]) .session.active:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
+
+/* ── 模型菜单选中行亮暗同向中性高亮（高特异性压过按需加载的 model-menu.css）─── */
+.pop.mp-pop [role="option"][aria-selected="true"] {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  font-weight: var(--fw-medium);
+}
+.pop.mp-pop [role="option"][data-highlighted="true"],
+.pop.mp-pop [role="option"][aria-selected="true"][data-highlighted="true"],
+.pop.mp-pop .menu-item:focus-visible {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
+}
+
+/* ── 终端无缝融入抽屉画布（覆盖 xterm.css 默认黑底）─────────────────── */
+.app .terminal-drawer .term-host {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: hsl(var(--bg-100));
+  color: hsl(var(--text-000));
+}
+.app .terminal-drawer .term-host .xterm {
+  padding: 0;
+}
+.app .terminal-drawer .term-host .xterm-viewport,
+.app .terminal-drawer .term-host .xterm-screen {
+  background-color: transparent !important;
+}

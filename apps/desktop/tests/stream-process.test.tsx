@@ -242,4 +242,16 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
     expect(rule(processCss, /\.row\.think \.think-label\s*\{[^}]*\}/s)).toContain("hsl(var(--text-000) / 72%)");
     expect(rule(processCss, /\.row\.think\[data-running="true"\] \.think-label\s*\{[^}]*\}/s)).toContain("hsl(var(--text-000) / 88%)");
   });
+
+  it("运行中工具按动作分类标记动态图标，并在减弱动效时全量停动", () => {
+    const html = renderToStaticMarkup(
+      <Stream rows={[tool({ tool: "edit_file", summary: "app.ts", pending: true })]} view="normal" streaming />,
+    );
+    expect(html).toContain('data-tool-category="edit"');
+    expect(html).toContain('data-pending="true"');
+    expect(processCss).toContain("@keyframes tool-ring-spin");
+    expect(processCss).toContain("@keyframes tool-ico-write");
+    expect(processCss).toContain("@keyframes think-icon-pulse");
+    expect(processCss).toContain('[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon');
+  });
 });

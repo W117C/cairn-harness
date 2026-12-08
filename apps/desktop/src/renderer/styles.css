@@ -988,8 +988,13 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .cairn-loader path:nth-child(3) { animation-delay: var(--t-stagger-cairn-6); }
 .cairn-loader path:nth-child(2) { animation-delay: var(--t-stagger-cairn-7); }
 @keyframes cairn-cell {
-  0%, 14% { opacity: 1; }
-  22%, 100% { opacity: .18; }
+  0%, 12% { opacity: 1; transform: scale(1.03); }
+  26% { opacity: .42; transform: scale(1); }
+  45%, 100% { opacity: .16; transform: scale(1); }
+}
+@keyframes spark-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.07); opacity: 0.88; }
 }
 .think-done { color: hsl(var(--text-400)); display: inline-flex; }
 .think-elapsed { margin-left: auto; color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; font-size: var(--fs-caption-xs); }
@@ -3669,8 +3674,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 
 /* ── 终端窗格（xterm）──────────────────────────────────────────── */
 .term-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.term-host { flex: 1; min-height: 0; border: 1px solid var(--hairline); border-radius: var(--radius-sm); overflow: hidden; background: hsl(var(--bg-000)); }
-.term-host .xterm { height: 100%; padding: 4px 6px; }
+.term-host { flex: 1; min-height: 0; border: 0; border-radius: 0; overflow: hidden; background: hsl(var(--bg-100)); color: hsl(var(--text-000)); }
+.term-host .xterm { height: 100%; padding: 6px 12px; }
 
 /* ── 浏览器窗格（WebContentsView 工具条 + 原生视图占位区）──────── */
 .browser-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -3828,13 +3833,14 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   padding: var(--space-md); text-align: left; cursor: pointer;
   border: 1px solid var(--hairline); border-radius: var(--radius-md);
-  background: hsl(var(--bg-100)); color: inherit; font: inherit;
+  background: hsl(var(--bg-000)); color: inherit; font: inherit;
+  transition: border-color var(--t-instant), background var(--t-instant);
 }
-.at-template-card:hover { border-color: var(--hairline-strong); }
+.at-template-card:hover { border-color: var(--hairline-strong); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .at-template-head { display: inline-flex; align-items: center; gap: 7px; color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
 .at-template-desc {
-  color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.65;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .at-template-schedule { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
 .ap-note { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); padding-top: var(--space-xs); }
@@ -3891,8 +3897,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
    为什么不用 fade-in：fade-in 只动透明度，浮层像「贴上去的纸」而不是「浮起来的层」；
    只动 transform/opacity（合成器属性，不触发重排），长列表浮层也不掉帧。
    位移起点按浮层朝向取（向下开的浮层应自上方落下，故 transform-origin 交给消费方）。 */
-@keyframes pop-in { from { opacity: 0; transform: translateY(-2px) scale(0.985); } to { opacity: 1; transform: none; } }
-@keyframes pop-in-up { from { opacity: 0; transform: translateY(2px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pop-in-up { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 /* 消息/步骤进场（2026-10-17）：首绘轻抬 3px + 淡入。行是 keyed 的，流式增量不会重播动画；
    会话切换时整屏一起淡入，比硬切更像 Claude。--t-fast 在 reduced-motion 下被压成 0.01ms。 */
 @keyframes row-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
@@ -3941,7 +3947,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   }
   /* 2026-11-17（移植 R5）：粒子直接下架（0.01ms 瞬闪不叫减弱）。 */
   .spark-motes { display: none; }
-  .dot.running, .dot.waiting::after, .cursor { animation: none; }
+  .dot.running, .dot.waiting::after, .cursor, .row.assistant .spark:has(.cairn-loader) { animation: none; }
   .cairn-loader path { animation: none; opacity: 1; }  /* 逐格加载标停格为全色（启动屏同款纪律） */
   .side-skeleton-row::after { animation: none; transform: translateX(100%); }
   /* P3-1 生成中细条：静态实色（不做跑马灯） */
@@ -3972,7 +3978,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 [data-reduce-motion="true"] .mp-name,
 [data-reduce-motion="true"] .dot.running,
 [data-reduce-motion="true"] .dot.waiting::after,
-[data-reduce-motion="true"] .cursor {
+[data-reduce-motion="true"] .cursor,
+[data-reduce-motion="true"] .row.assistant .spark:has(.cairn-loader) {
   animation: none;
 }
 [data-reduce-motion="true"] .cairn-loader path { animation: none; opacity: 1; }
@@ -4435,6 +4442,15 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   height: 28px;
   font-size: 12.5px;
   gap: 8px;
+  opacity: 1;
+  translate: 0;
+  transition: background var(--t-instant), color var(--t-instant), opacity var(--t-fast), translate var(--t-fast);
+}
+@starting-style {
+  .rail-group .app-rail-item {
+    opacity: 0;
+    translate: 0 -2px;
+  }
 }
 .app-rail-item:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 /* 焦点环不改变控件轮廓（全局 :focus-visible 会把圆角收成 4px）。 */
@@ -4461,16 +4477,17 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
    分组标题 = 13px 弱化色（与「任务」小标题、工作区/日期标题同一种形制）。 */
 .rail-group { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .rail-group-label {
-  display: flex; align-items: center; gap: 6px;
-  width: 100%; height: 26px; padding: 0 10px;
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; height: 28px; padding: 0 9px;
   border-radius: var(--radius-sm);
   color: hsl(var(--cairn-text-muted));
-  font-size: 13px; font-weight: var(--fw-regular);
+  font-size: var(--fs-body-sm); font-weight: var(--fw-regular);
   text-align: left;
-  transition: color var(--t-instant);
+  transition: color var(--t-instant), background var(--t-instant);
 }
+.rail-group-ico { flex: none; color: hsl(var(--text-400)); }
 .rail-group-label > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-group-label:hover { color: hsl(var(--text-200)); }
+.rail-group-label:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-200)); }
 .rail-group-chev { flex: none; transition: transform var(--t-fast); }
 .rail-group[data-open="true"] .rail-group-chev { transform: rotate(90deg); }
 /* 看板（进化 / 用量）与能力之间：一条线 + 一点间距（2026-12-03 业主第 4 条）。

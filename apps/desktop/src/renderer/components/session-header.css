@@ -30,9 +30,9 @@
 .sh-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; -webkit-app-region: no-drag; }
 .traffic { width: 76px; flex: none; }
 .tb-workspace {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 24px;
-  padding: 0 8px; margin-left: 2px; border: 1px solid var(--hairline);
-  border-radius: var(--radius-xs); color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 26px;
+  padding: 0 8px; margin-left: 2px; border: 1px solid transparent;
+  border-radius: 6px; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm);
 }
 .tb-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 顶栏项目芯片：空间够就显完整名，不够才由 CSS 截（2026-12-06 验收小修 1b）。
@@ -49,8 +49,9 @@
 .tb-workspace-btn {
   background: transparent; cursor: pointer; font: inherit;
   font-size: var(--fs-caption-sm); color: hsl(var(--text-300));
+  transition: background var(--t-instant), color var(--t-instant);
 }
-.tb-workspace-btn:hover { color: hsl(var(--text-000)); border-color: var(--hairline-strong); }
+.tb-workspace-btn:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 /* 顶栏版本向下开、左对齐、定宽；底栏那份 .slash-menu 是向上开且左右撑满的。 */
 [data-project-picker="header"] .slash-menu {
   top: calc(100% + 6px); bottom: auto; left: 0; right: auto;

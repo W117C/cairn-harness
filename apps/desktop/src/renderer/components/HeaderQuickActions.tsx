@@ -30,39 +30,46 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
   return (
     <div className="sh-quick-group" role="toolbar" aria-label={STR.sessionHeader.workbenchTools}>
       {props.hasSession && (
-        <button
-          type="button"
-          className="sh-quick-btn sh-quick-changes"
-          data-header-quick="changes"
-          data-workbench-changes="true"
-          aria-label={changesLabel}
-          title={changesLabel}
-          aria-pressed={isRightActive("changes")}
-          onClick={() => { props.onOpenRightTab("changes"); }}
-        >
-          <FileDiff size={14} aria-hidden="true" />
-          <span className="sh-quick-label">{STR.contextPane.changes}</span>
-          {hasStats ? (
+      <button
+        type="button"
+        className="sh-quick-btn sh-quick-changes"
+        data-header-quick="changes"
+        data-workbench-changes="true"
+        aria-label={changesLabel}
+        title={changesLabel}
+        aria-pressed={isRightActive("changes")}
+        onClick={() => { props.onOpenRightTab("changes"); }}
+      >
+        <FileDiff size={14} aria-hidden="true" />
+        {hasStats ? (
+          <>
+            <span className="sh-quick-label">{STR.contextPane.changes}</span>
             <span className="sh-quick-diff">
               {props.diffStats!.added > 0 && <span className="sh-diff-add">+{props.diffStats!.added}</span>}
               {props.diffStats!.removed > 0 && <span className="sh-diff-del">-{props.diffStats!.removed}</span>}
             </span>
-          ) : props.fileCount > 0 ? (
+          </>
+        ) : props.fileCount > 0 ? (
+          <>
+            <span className="sh-quick-label">{STR.contextPane.changes}</span>
             <span className="sh-quick-badge">{props.fileCount}</span>
-          ) : null}
+          </>
+        ) : null}
+      </button>
+      )}
+      {(props.hasSession || props.terminalOpen) && (
+        <button
+          type="button"
+          className="sh-quick-btn"
+          data-header-quick="terminal"
+          aria-label={STR.contextPane.terminal}
+          title={`${STR.contextPane.terminal} (⌃\`)`}
+          aria-pressed={props.terminalOpen}
+          onClick={props.onToggleTerminal}
+        >
+          <TerminalSquare size={14} aria-hidden="true" />
         </button>
       )}
-      <button
-        type="button"
-        className="sh-quick-btn"
-        data-header-quick="terminal"
-        aria-label={STR.contextPane.terminal}
-        title={`${STR.contextPane.terminal} (⌃\`)`}
-        aria-pressed={props.terminalOpen}
-        onClick={props.onToggleTerminal}
-      >
-        <TerminalSquare size={14} aria-hidden="true" />
-      </button>
       {props.hasSession && (
         <button
           type="button"
@@ -76,17 +83,19 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
           <FolderTree size={14} aria-hidden="true" />
         </button>
       )}
-      <button
-        type="button"
-        className="sh-quick-btn"
-        data-header-quick="browser"
-        aria-label={STR.contextPane.browser}
-        title={STR.contextPane.browser}
-        aria-pressed={isRightActive("browser")}
-        onClick={() => { props.onOpenRightTab("browser"); }}
-      >
-        <Globe size={14} aria-hidden="true" />
-      </button>
+      {(props.hasSession || isRightActive("browser")) && (
+        <button
+          type="button"
+          className="sh-quick-btn"
+          data-header-quick="browser"
+          aria-label={STR.contextPane.browser}
+          title={STR.contextPane.browser}
+          aria-pressed={isRightActive("browser")}
+          onClick={() => { props.onOpenRightTab("browser"); }}
+        >
+          <Globe size={14} aria-hidden="true" />
+        </button>
+      )}
       {props.hasSession && props.outlineTurnsCount >= 2 && (
         <button
           type="button"
