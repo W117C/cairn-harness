@@ -134,16 +134,12 @@ export function PermissionMenu(props: {
             }}
           >
             <ModeDot mode={m} />
-            <span className={info.warn === true ? "perm-ico warn" : "perm-ico"}>
+            <span className={info.warn === true ? "perm-ico warn" : "perm-ico"} data-mode={m}>
               <Ico size={13} aria-hidden="true" />
             </span>
             <span className="perm-text">
               <span className="perm-label">
                 {info.label}
-                {/* 两级风险两个标（2026-12-06 · 1.5-4），与设置页同一份词表：
-                    自动模式 = 琥珀「谨慎开启」；完全允许 = 红「最高风险」。
-                    此前两者共用一句「危险」，读者区分不了。 */}
-                {m === "auto" && <span className="tag-warn">{strings.permissions.riskWarnTag}</span>}
                 {m === "full-access" && <span className="tag-danger">{strings.permissions.riskDangerTag}</span>}
               </span>
               <span className="perm-desc">{lockText ?? info.desc}</span>

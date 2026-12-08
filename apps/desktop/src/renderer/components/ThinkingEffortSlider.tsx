@@ -35,13 +35,16 @@ export function ThinkingEffortSlider(props: ThinkingEffortSliderProps): React.JS
     "--attr-max": maxIndex,
   } as CSSProperties;
 
+  const isBinary = props.levels.length <= 2;
+
   return (
     <div
       className="effort-slider-card"
+      data-binary={isBinary ? "true" : undefined}
       data-model={props.modelName !== undefined && props.modelName !== "" ? props.modelName : undefined}
     >
       <div className="effort-slider-head">
-        <label htmlFor={props.levels.length > 1 ? inputId : undefined} className="mp-effort-title">
+        <label htmlFor={!isBinary ? inputId : undefined} className="mp-effort-title">
           {STR.modelPicker.effortLabel}
         </label>
         <span className="effort-head-right">
@@ -63,7 +66,7 @@ export function ThinkingEffortSlider(props: ThinkingEffortSliderProps): React.JS
         </span>
       </div>
 
-      {props.levels.length > 1 && (
+      {!isBinary && (
         <div className="effort-track-wrap" style={{ "--effort-count": props.levels.length } as CSSProperties}>
           <div className="effort-detents" aria-hidden="true">
             {props.levels.map((lv, idx) => (
@@ -96,7 +99,11 @@ export function ThinkingEffortSlider(props: ThinkingEffortSliderProps): React.JS
         </div>
       )}
 
-      <div className="mp-effort-seg effort-ticks" role="group" aria-label={STR.modelPicker.effortAria}>
+      <div
+        className={isBinary ? "mp-effort-seg effort-binary-seg" : "mp-effort-seg effort-ticks"}
+        role="group"
+        aria-label={STR.modelPicker.effortAria}
+      >
         {props.levels.map((lv) => (
           <button
             key={"seg-" + lv}

@@ -140,10 +140,9 @@ export interface AppSettings {
   onboarded: boolean;
   /** M4b §2.3：更新 manifest URL（缺省空 = 「未配置更新源」显式态；V1 轻量检查不做自动下载）。 */
   updateManifestUrl: string;
-  /** 联网免批（2026-11-05 业主裁「为什么每次都要问」）：开 = web_search / web_fetch 在所有档
-   *  免审批（以内存 allow 规则种进每场 run，不落 permissions.json）；关（缺省）= 照旧逐次出卡。
-   *  出网仍是「外部不可信输入」——开关只是把「问不问」的决定权交给用户，风险通道（SSRF 面的
-   *  命令侧判据）原样不动。 */
+  /** 联网免批（2026-12-08 业主裁定默认开）：宿主侧默认为 true，只读联网工具（web_search / web_fetch /
+   *  web_doc）自主运行不再逐次弹窗；用户仍可在「设置 › 联网搜索」关闭。SSRF 防护与未受信仓库 fail-closed
+   *  （仅宿主来源生效）均保持不变。 */
   webAutoApprove: boolean;
   /** 代理 fake-IP 兼容（2026-12-07 业主裁定）：开 = 网络判据放行 198.18.0.0/15 一段
    *  （Clash/Surge 等代理把域名解析到这里）；其余保留段（回环/私网/云元数据/CGNAT/组播/保留）
@@ -231,7 +230,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboarded: false,
   updateManifestUrl: "",
   telemetry: false,
-  webAutoApprove: false,
+  webAutoApprove: true,
   allowProxyFakeIp: false,
   notifyOnComplete: true,
   routingBandit: false,

@@ -30,7 +30,7 @@ describe("ThinkingEffortSlider（原生 range 思考强度滑块）", () => {
     expect(html).not.toContain(STR.modelPicker.effortReset);
   });
 
-  it("仅渲染模型声明的档位，不伪造未声明档位", () => {
+  it("仅 2 档时渲染紧凑二段切换而非整行滑轨，不伪造未声明档位", () => {
     const html = renderToStaticMarkup(
       <ThinkingEffortSlider
         levels={["low", "high"]}
@@ -38,12 +38,14 @@ describe("ThinkingEffortSlider（原生 range 思考强度滑块）", () => {
         onChange={() => undefined}
       />,
     );
+    expect(html).toContain('data-binary="true"');
+    expect(html).toContain("effort-binary-seg");
+    expect(html).not.toContain('type="range"');
     expect(html).toContain(`>${STR.modelPicker.thinkLow}<`);
     expect(html).toContain(`>${STR.modelPicker.thinkHigh}<`);
     expect(html).not.toContain(`>${STR.modelPicker.thinkOff}<`);
     expect(html).not.toContain(`>${STR.modelPicker.thinkMedium}<`);
     expect(html).not.toContain(`>${STR.modelPicker.thinkMax}<`);
-    expect(html).toContain('max="1"');
   });
 
   it("当前档位偏离模型默认档时显示恢复默认按钮", () => {

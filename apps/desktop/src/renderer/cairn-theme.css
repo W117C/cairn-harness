@@ -691,3 +691,14 @@ html[data-theme="dark"] .app .main .composer-card {
 .context-section-body > .pane-empty {
   min-height: 100%;
 }
+
+/* ── 权限菜单单图标色彩与紧凑行距 ─────────────────────────────────── */
+.perm-item {
+  padding: 7px 10px;
+  gap: 9px;
+}
+.perm-item .mode-dot { display: none; }
+.perm-item .perm-ico[data-mode="read-only"] { color: var(--mode-readonly); }
+.perm-item .perm-ico[data-mode="default"] { color: var(--mode-default); }
+.perm-item .perm-ico[data-mode="auto"] { color: var(--mode-auto); }
+.perm-item .perm-ico[data-mode="full-access"] { color: var(--mode-full); }

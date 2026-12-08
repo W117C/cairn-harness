@@ -312,7 +312,7 @@ function SessionRow(props: {
             </div>
           </div>
           {a !== null && (
-            <DropdownMenu.Root open={ctxOpen} onOpenChange={setCtxOpen}>
+            <DropdownMenu.Root open={ctxOpen} onOpenChange={setCtxOpen} modal={false}>
               <DropdownMenu.Trigger asChild>
                 <button
                   className="s-more"
@@ -324,72 +324,83 @@ function SessionRow(props: {
                 </button>
               </DropdownMenu.Trigger>
               {/* 行菜单点击不得冒泡到行的 onClick：Radix Content 走 Portal，但 React 合成事件沿
-                  React 树冒泡回本行 ⇒ 点菜单项会被当成点行（换会话闪烁/误开会话）。键盘同理，一并按住。 */}
-              <DropdownMenu.Content
-                className="pop-rd"
-                side="bottom"
-                align="start"
-                sideOffset={4}
-                onCloseAutoFocus={(e) => {
-                  if (!ctxByKeyboard.current) return;
-                  ctxByKeyboard.current = false;
-                  e.preventDefault();
-                  rowRef.current?.focus();
-                }}
-                onClick={(e) => { e.stopPropagation(); }}
-                onKeyDown={(e) => { e.stopPropagation(); }}
-              >
-                <DropdownMenu.Item className="menu-item" onSelect={() => {
-                  a.onPin(s.pinned !== true);
-                  // 置顶会重排列表；Radix 的 close auto-focus 在这里落空（实测 activeElement=null），
-                  // 键盘开菜单的用户选完就掉出列表。下一帧把焦点还给同一行。
-                  if (ctxByKeyboard.current) requestAnimationFrame(() => { rowRef.current?.focus(); });
-                }}>
-                  {s.pinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={props.onRenameStart}>{STR.sessionMenu.rename}</DropdownMenu.Item>
-                {/* 预览入口（2026-10-25）：⌘+点击是快捷径，但只靠隐藏手势等于没接线——
-                    行菜单里给同一条动作，右键/⋯ 都能发现。当前会话不摆（预览自己没意义）。 */}
-                {props.onPreview !== undefined && s.id !== props.activeId && (
-                  <DropdownMenu.Item className="menu-item" onSelect={() => { props.onPreview?.(s); }}>
-                    {STR.sessionMenu.preview}
+                  React 树冒泡回本行 ⇒ 点菜单项会被当成点行（换会话闪烁/误开会话）。键盘同理，一并按住。
+                  2026-12-08：必须包 <DropdownMenu.Portal>，否则会被 .side-wrap 的 overflow:hidden 从右半截腰斩。 */}
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="pop-rd"
+                  side="bottom"
+                  align="start"
+                  sideOffset={4}
+                  onCloseAutoFocus={(e) => {
+                    if (!ctxByKeyboard.current) return;
+                    ctxByKeyboard.current = false;
+                    e.preventDefault();
+                    rowRef.current?.focus();
+                  }}
+                  onClick={(e) => { e.stopPropagation(); }}
+                  onKeyDown={(e) => { e.stopPropagation(); }}
+                >
+                  <DropdownMenu.Item className="menu-item" onSelect={() => {
+                    a.onPin(s.pinned !== true);
+                    // 置顶会重排列表；Radix 的 close auto-focus 在这里落空（实测 activeElement=null），键盘开菜单的用户选完就掉出列表。下一帧把焦点还给同一行。
+                    if (ctxByKeyboard.current) requestAnimationFrame(() => { rowRef.current?.focus(); });
+                  }}>
+                    {s.pinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}
                   </DropdownMenu.Item>
-                )}
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onFork(); }}>{STR.sessionMenu.fork}</DropdownMenu.Item>
-                {s.isolated === true ? (
-                  <>
-                    <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>{STR.sessionMenu.wtMerge}</DropdownMenu.Item>
-                    <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onWorktree("discard"); }}>{STR.sessionMenu.wtDiscard}</DropdownMenu.Item>
-                  </>
-                ) : (
-                  <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>{STR.sessionMenu.wtIsolate}</DropdownMenu.Item>
-                )}
-                {/* 归到项目：子菜单列可归属的项目 ＋ 「取消归属」（已归属时才有）。
-                    归到一个**不存在的**项目 id 会被主进程拒（getActive），所以选项只从项目清单里取。 */}
-                {menuItems.length > 0 && (
+                  <DropdownMenu.Item className="menu-item" onSelect={props.onRenameStart}>{STR.sessionMenu.rename}</DropdownMenu.Item>
+                  <DropdownMenu.Item className="menu-item" onSelect={() => { a.onFork(); }}>{STR.sessionMenu.fork}</DropdownMenu.Item>
+                  <DropdownMenu.Item className="menu-item" onSelect={() => { a.onArchive(s.archived !== true); }}>
+                    {s.archived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className="menu-sep" />
                   <DropdownMenu.Sub>
                     <DropdownMenu.SubTrigger className="menu-item">
-                      <span>{STR.sessionProject.assign}</span>
+                      <span>{STR.sidebar.sessionMore}</span>
                     </DropdownMenu.SubTrigger>
-                    <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
-                      {menuItems.map((m) => (
-                        <DropdownMenu.Item
-                          key={m.projectId ?? "unassign"}
-                          className="menu-item"
-                          onSelect={() => { a.onAssignProject(m.projectId); }}
-                        >
-                          <span>{m.label}</span>
-                        </DropdownMenu.Item>
-                      ))}
-                    </DropdownMenu.SubContent>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.SubContent className="pop-rd" sideOffset={4}>
+                        {props.onPreview !== undefined && s.id !== props.activeId && (
+                          <DropdownMenu.Item className="menu-item" onSelect={() => { props.onPreview?.(s); }}>
+                            {STR.sessionMenu.preview}
+                          </DropdownMenu.Item>
+                        )}
+                        {s.isolated === true ? (
+                          <>
+                            <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>{STR.sessionMenu.wtMerge}</DropdownMenu.Item>
+                            <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onWorktree("discard"); }}>{STR.sessionMenu.wtDiscard}</DropdownMenu.Item>
+                          </>
+                        ) : (
+                          <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>{STR.sessionMenu.wtIsolate}</DropdownMenu.Item>
+                        )}
+                        {menuItems.length > 0 && (
+                          <DropdownMenu.Sub>
+                            <DropdownMenu.SubTrigger className="menu-item">
+                              <span>{STR.sessionProject.assign}</span>
+                            </DropdownMenu.SubTrigger>
+                            <DropdownMenu.Portal>
+                              <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
+                                {menuItems.map((m) => (
+                                  <DropdownMenu.Item
+                                    key={m.projectId ?? "unassign"}
+                                    className="menu-item"
+                                    onSelect={() => { a.onAssignProject(m.projectId); }}
+                                  >
+                                    <span>{m.label}</span>
+                                  </DropdownMenu.Item>
+                                ))}
+                              </DropdownMenu.SubContent>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Sub>
+                        )}
+                        <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>{STR.sessionMenu.openInCli}</DropdownMenu.Item>
+                      </DropdownMenu.SubContent>
+                    </DropdownMenu.Portal>
                   </DropdownMenu.Sub>
-                )}
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onArchive(s.archived !== true); }}>
-                  {s.archived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>{STR.sessionMenu.openInCli}</DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onDelete(); }}>{STR.sessionMenu.delete}</DropdownMenu.Item>
-              </DropdownMenu.Content>
+                  <DropdownMenu.Separator className="menu-sep" />
+                  <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onDelete(); }}>{STR.sessionMenu.delete}</DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
             </DropdownMenu.Root>
           )}
         </>

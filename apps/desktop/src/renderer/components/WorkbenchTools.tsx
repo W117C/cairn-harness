@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
-import { ChevronDown } from "lucide-react";
-import { paneAriaLabel, type PaneKind } from "../pane-registry";
-import { paneShortcutKeys } from "../pane-shortcuts";
+import { MoreHorizontal } from "lucide-react";
+import type { PaneKind } from "../pane-registry";
 import { useStrings } from "../state/locale";
 
 export interface WorkbenchToolsProps {
@@ -23,21 +22,6 @@ export interface WorkbenchToolsProps {
 
 export function WorkbenchTools(props: WorkbenchToolsProps) {
   const STR = useStrings();
-  const menuPanes = props.hasSession ? ["terminal", "file", "browser"] as const : [];
-  // 分割线上方有没有菜单项：无会话时 hasSession=false，「变更」不渲染且 menuPanes 为空，
-  // 无条件画分割线会在菜单顶部留一条无内容空线（bug 7）。
-  const hasItemsAboveSeparator = props.hasSession;
-
-  /* 2026-12-04（bug 6）：标题栏上的「工具」触发器**拖动不应打开菜单**。
-     根因：Radix DropdownMenu.Trigger 在 **pointerdown** 就 toggle（不是 click），
-     所以「按下 → 移动 → 抬起」这串拖动会被当成一次点击。
-     `.session-header button { -webkit-app-region: no-drag }` 只挡住了窗口移动，
-     挡不住 Radix 的 pointerdown —— 实测拖动触发器 120px 后菜单被打开。
-     修法：受控 open + 自己在 pointerup 上按位移判定。
-     `e.preventDefault()` 让 Radix 自己的 pointerdown handler 跳过（Slot 的
-     composeEventHandlers 默认 checkForDefaultPrevented），于是开合只由这里决定。
-     preventDefault 会连带压掉 mousedown 的默认聚焦，所以 pointerup 里显式 focus。
-     键盘路径不动：Radix 的 onKeyDown（Enter / Space / ArrowDown）仍负责开菜单。 */
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = props.open ?? uncontrolledOpen;
   const setOpen = props.onOpenChange ?? setUncontrolledOpen;
@@ -51,8 +35,9 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
-          className="tb-btn tb-action"
+          className="sh-quick-btn tb-action"
           data-workbench-tools-trigger="true"
+          data-short-label={STR.sessionHeader.toolsShort}
           aria-label={STR.sessionHeader.workbenchTools}
           title={STR.sessionHeader.workbenchTools}
           onPointerDown={(e) => {
@@ -70,24 +55,11 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
           }}
           onPointerCancel={() => { downAt.current = null; }}
         >
-          <span>{STR.sessionHeader.toolsShort}</span><ChevronDown size={12} aria-hidden="true" />
+          <MoreHorizontal size={15} aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="pop-rd" data-workbench-menu="true" side="bottom" align="end" sideOffset={4}>
-          {props.hasSession && (
-            <DropdownMenu.Item className="menu-item" onSelect={() => props.onOpenPane("changes")}>
-              <span>{STR.sessionHeader.changesMenu.replace("{count}", String(props.fileCount))}</span>
-              <span className="sub">{paneShortcutKeys("changes")}</span>
-            </DropdownMenu.Item>
-          )}
-          {menuPanes.map(kind => (
-            <DropdownMenu.Item key={kind} className="menu-item" onSelect={() => props.onOpenPane(kind)}>
-              <span>{paneAriaLabel(kind, props.paneTabs.includes(kind) ? "view" : "open", STR)}</span>
-              <span className="sub">{paneShortcutKeys(kind)}</span>
-            </DropdownMenu.Item>
-          ))}
-          {hasItemsAboveSeparator && <DropdownMenu.Separator className="menu-sep" />}
           {props.hasSession && (
             <DropdownMenu.CheckboxItem className="menu-item" checked={props.inspectorOpen} onCheckedChange={props.onToggleInspector}>
               <span>{props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow}</span><span className="sub">⌘⌥I</span>

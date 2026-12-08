@@ -17,6 +17,7 @@ const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.ur
 const menuCss = readFileSync(new URL("../src/renderer/components/model-menu.css", import.meta.url), "utf8");
 const tokens = readFileSync(new URL("../src/renderer/tokens.css", import.meta.url), "utf8");
 const permSrc = readFileSync(new URL("../src/renderer/components/PermissionMenu.tsx", import.meta.url), "utf8");
+const cairnThemeCss = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
 
 /** 提取行首选择器块（`\n.sel {` → 首个 `}`）。 */
 function block(css: string, sel: string): string {
@@ -70,19 +71,19 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     // 反向钉：那句谎话不许回来
     expect(h).not.toContain("全部放行");
     expect((h.match(/class="perm-ico/g) ?? []).length).toBe(4);
+    expect(cairnThemeCss).toMatch(/\.perm-item\s+\.mode-dot\s*\{[^}]*display:\s*none/s);
     expect((h.match(/class="perm-text"/g) ?? []).length).toBe(4);
     for (const m of ["read-only", "default", "auto", "full-access"]) expect(h).toContain(`data-mode="${m}"`);
     expect(h).not.toContain('data-mode="guided"');
     expect(h).not.toContain("risk-dot");
   });
 
-  it("两级风险两个标（2026-12-06 · 1.5-4）：自动=琥珀「谨慎开启」、完全允许=红「最高风险」", () => {
+  it("高危标记收敛到完全允许一处（2026-12-08 业主裁定）：仅完全允许带红「最高风险」，自动模式不再叠风险胶囊", () => {
     const h = html();
     expect(h).toContain('class="perm-ico warn"');
-    // 两个标各恰一枚，词表与设置页同源；旧的共用一句「危险」不得回来。
-    expect((h.match(/class="tag-warn"/g) ?? []).length).toBe(1);
+    expect((h.match(/class="tag-warn"/g) ?? []).length).toBe(0);
     expect((h.match(/class="tag-danger"/g) ?? []).length).toBe(1);
-    expect(h).toContain("谨慎开启");
+    expect(h).not.toContain("谨慎开启");
     expect(h).toContain("最高风险");
     expect(h).not.toContain("危险</span>");
   });

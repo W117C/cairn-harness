@@ -8,10 +8,14 @@ export function LocaleRuntime(props: { children: ReactNode }): React.JSX.Element
   useEffect(() => {
     let active = true;
     const disconnect = connectLocaleBroadcast();
-    void hydrateLocale().finally(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, 1200); });
+    void Promise.race([hydrateLocale(), timeout]).finally(() => {
+      if (timer !== null) clearTimeout(timer);
       if (active) setReady(true);
     });
     return () => {
+      if (timer !== null) clearTimeout(timer);
       active = false;
       disconnect();
     };

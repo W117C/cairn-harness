@@ -138,15 +138,14 @@ describe("A3 侧栏行顺序：新任务 → 搜索 → 能力 → 任务列表 
     expect(newAt, "新任务必须在搜索之前").toBeLessThan(searchAt);
   });
 
-  it("「能力」分组排在两行之后，能力四行 + 看板两行的顺序固定", () => {
-    const groupAt = rail.indexOf("rail-group");
-    expect(groupAt).toBeGreaterThan(rail.indexOf('data-row="search"'));
-    // 能力页清单是唯一事实源（CAPABILITY_PAGES），渲染顺序 = 数组顺序
-    // 2026-12-03 业主第 4 条：能力 = 技能 / 插件 / 记忆 / 工作树；进化与用量是**读数**，
-    // 单独一组（BOARD_PAGES）排在下面，用分隔线隔开。
-    expect(rail).toContain('const CAPABILITY_PAGES = ["skills", "plugins", "memory", "worktrees"]');
-    expect(rail).toContain('const BOARD_PAGES = ["automation", "evolve", "usage"]');
-    expect(rail).toContain("CAPABILITY_PAGES.map");
+  it("突出 Cairn 核心能力（记忆/技能/自动化）直显于侧栏，其余收进更多浮层（Portal）", () => {
+    const searchAt = rail.indexOf('data-row="search"');
+    const memoryAt = rail.indexOf("CORE_PAGES.map");
+    expect(memoryAt).toBeGreaterThan(searchAt);
+    expect(rail).toContain('const CORE_PAGES = ["memory", "skills", "automation"]');
+    expect(rail).toContain('const SECONDARY_PAGES = ["plugins", "worktrees", "evolve", "usage"]');
+    expect(rail).toContain("CORE_PAGES.map");
+    expect(rail).toContain("<DropdownMenu.Portal>");
   });
 
   it("「任务」小标题带筛选槽，且排在任务列表之前", () => {

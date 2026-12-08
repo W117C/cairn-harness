@@ -98,4 +98,13 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(page).toContain("inset: var(--session-header-height) 0 0");
     expect(page).not.toContain("padding-top");
   });
+
+  it("侧栏会话 ⋯ 菜单与子菜单均包 DropdownMenu.Portal（防止被 .side-wrap overflow:hidden 截断）", () => {
+    const sidebar = readFileSync(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url), "utf8");
+    const rootAt = sidebar.indexOf("onOpenChange={setCtxOpen}");
+    expect(rootAt).toBeGreaterThan(-1);
+    const slice = sidebar.slice(rootAt, sidebar.indexOf("</DropdownMenu.Root>", rootAt));
+    expect(slice).toContain("<DropdownMenu.Portal>");
+    expect((slice.match(/<DropdownMenu\.Portal>/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
 });

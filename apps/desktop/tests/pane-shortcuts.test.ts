@@ -17,11 +17,8 @@ it("窗格 tooltip 的键位只从 PANE_SHORTCUTS 取（不再手抄）", () => 
   expect(app).not.toContain('title="变更窗格（⌘⇧D）"');
   expect(app).not.toContain('title="浏览器窗格（⌘⇧B）"');
   expect(app).toContain('paneShortcutKeys("changes")');
-  // 2026-11-02 形状适配：菜单行改从窗格表起手（plugins 排外，插件由同菜单 CheckboxItem 管）。
-  // 2026-11-04 精简（业主「容纳的东西太多了」）：方案/任务/旁路走右栏「＋」与快捷键。
-  // 2026-11-30：终端/文件/浏览器统一收进工作台工具菜单，不再按表面模式常驻主图标。
-  expect(app).toContain('const menuPanes = props.hasSession ? ["terminal", "file", "browser"] as const : [];');
-  expect(app).toContain('<span className="sub">{paneShortcutKeys(kind)}</span>');
+  expect(app).toContain('paneShortcutKeys("terminal")');
+  expect(app).not.toContain("(⌃`)");
 });
 
 describe("PANE_SHORTCUTS：八窗格一表全覆盖", () => {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { FileDiff, FolderTree, Globe, List, TerminalSquare } from "lucide-react";
+import { FileDiff, List, TerminalSquare } from "lucide-react";
 import type { RightPaneTab } from "../derived/context-pane";
+import { paneShortcutKeys } from "../pane-shortcuts";
 import { useStrings } from "../state/locale";
 
 export interface HeaderQuickActionsProps {
@@ -26,6 +27,7 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
   const hasStats = props.diffStats !== undefined && props.diffStats !== null
     && (props.diffStats.added > 0 || props.diffStats.removed > 0);
   const changesLabel = STR.sessionHeader.changesMenu.replace("{count}", String(props.fileCount));
+  const changesTitle = `${changesLabel} (${paneShortcutKeys("changes")})`;
 
   return (
     <div className="sh-quick-group" role="toolbar" aria-label={STR.sessionHeader.workbenchTools}>
@@ -36,7 +38,7 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
         data-header-quick="changes"
         data-workbench-changes="true"
         aria-label={changesLabel}
-        title={changesLabel}
+        title={changesTitle}
         aria-pressed={isRightActive("changes")}
         onClick={() => { props.onOpenRightTab("changes"); }}
       >
@@ -63,37 +65,11 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
           className="sh-quick-btn"
           data-header-quick="terminal"
           aria-label={STR.contextPane.terminal}
-          title={`${STR.contextPane.terminal} (⌃\`)`}
+          title={`${STR.contextPane.terminal} (${paneShortcutKeys("terminal")})`}
           aria-pressed={props.terminalOpen}
           onClick={props.onToggleTerminal}
         >
           <TerminalSquare size={14} aria-hidden="true" />
-        </button>
-      )}
-      {props.hasSession && (
-        <button
-          type="button"
-          className="sh-quick-btn"
-          data-header-quick="files"
-          aria-label={STR.sessionHeader.files}
-          title={STR.sessionHeader.files}
-          aria-pressed={isRightActive("files")}
-          onClick={() => { props.onOpenRightTab("files"); }}
-        >
-          <FolderTree size={14} aria-hidden="true" />
-        </button>
-      )}
-      {(props.hasSession || isRightActive("browser")) && (
-        <button
-          type="button"
-          className="sh-quick-btn"
-          data-header-quick="browser"
-          aria-label={STR.contextPane.browser}
-          title={STR.contextPane.browser}
-          aria-pressed={isRightActive("browser")}
-          onClick={() => { props.onOpenRightTab("browser"); }}
-        >
-          <Globe size={14} aria-hidden="true" />
         </button>
       )}
       {props.hasSession && props.outlineTurnsCount >= 2 && (
