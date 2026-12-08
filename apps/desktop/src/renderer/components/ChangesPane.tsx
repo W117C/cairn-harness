@@ -1,7 +1,7 @@
 // 变更窗格（diff 审阅面）：从 PaneDock 抽出（PaneDock 已顶到 1200 行帽）。
 // 按轮列改动清单与验证凭据；点文件行懒加载逐 hunk diff；交付卡可通过 focus 直接选中某轮某文件。
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileDiff } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
 import { turnDelivery } from "../projections";
 import { changeLabel } from "../derived/change-labels";
@@ -58,12 +58,10 @@ export function ChangesPane(props: {
   if (turns.length === 0) {
     return (
       <div className="pane-empty">
-        {strings.changesPane.empty}
+        <span className="pane-empty-mark" aria-hidden="true"><FileDiff size={20} strokeWidth={1.6} /></span>
+        <p className="pane-empty-title">{strings.changesPane.empty}</p>
         {strings.changesPane.emptyHint !== "" && (
-          <>
-            <br />
-            {strings.changesPane.emptyHint}
-          </>
+          <p className="pane-empty-note">{strings.changesPane.emptyHint}</p>
         )}
       </div>
     );

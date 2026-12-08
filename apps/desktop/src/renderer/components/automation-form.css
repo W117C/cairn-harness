@@ -43,7 +43,6 @@
   .automation-list .ap-item .r { width: 100%; }
 }
 
-.automation-views { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .idle-task-section { display: grid; gap: var(--space-md); }
 .idle-task-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-sm); }
 .idle-task-heading h2 { margin: 0; font-size: var(--fs-body-lg); }
@@ -71,7 +70,7 @@
   gap: 12px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-pop);
-  background: var(--fill-field);
+  background: hsl(var(--bg-200));
   color: hsl(var(--text-300));
 }
 .at-empty-line { color: hsl(var(--text-200)); font-size: var(--fs-body-sm); }
@@ -81,5 +80,29 @@
    高度走 --h-btn（全局 26px），**不硬写 32px** —— 硬写会让同一页的「创建任务」
    （走基类 26px）和这两个标签（32px）差 6px，同类按钮两种高度。
    同高靠「都吃同一个令牌」保证，不靠各自写死。 */
-.automation-views { display: inline-flex; align-items: center; gap: 6px; }
-.automation-views > .mini-btn { min-height: var(--h-btn); padding: 0 var(--space-md); }
+.automation-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-field);
+  background: hsl(var(--bg-200));
+}
+.automation-views > .mini-btn {
+  min-height: var(--h-btn);
+  padding: 0 var(--space-md);
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--text-300));
+}
+.automation-views > .mini-btn:hover {
+  color: hsl(var(--text-000));
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.automation-views > .mini-btn[aria-pressed="true"] {
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-000));
+  font-weight: var(--fw-medium);
+  box-shadow: 0 1px 2px hsl(var(--shadow-color) / 10%);
+}

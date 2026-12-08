@@ -23,8 +23,8 @@
   --surface-panel: hsl(0 0% 100%);
   --surface-popover: hsl(0 0% 100%);
 
-  --border: hsl(240 6% 10% / 9%);
-  --border-strong: hsl(240 6% 10% / 15%);
+  --border: hsl(240 6% 10% / 7.5%);
+  --border-strong: hsl(240 6% 10% / 13%);
   --shadow-color: 240 6% 10%;
   --shadow-lg: 0 12px 32px hsl(240 6% 7% / 10%), 0 2px 6px hsl(240 6% 7% / 6%);
 
@@ -69,8 +69,8 @@
   --cds-assistant-message-text-stop: 0px;
 
   /* 滚动条基色（不加 transition，规避 WebKit 闪烁） */
-  --scrollbar-thumb: hsl(240 6% 10% / 16%);
-  --scrollbar-thumb-hover: hsl(240 6% 10% / 32%);
+  --scrollbar-thumb: hsl(240 6% 10% / 12%);
+  --scrollbar-thumb-hover: hsl(240 6% 10% / 26%);
   --scrollbar-track: transparent;
 }
 
@@ -88,8 +88,8 @@ html[data-theme="dark"] {
   --surface-panel: hsl(240 6% 9%);
   --surface-popover: hsl(240 6% 11%);
 
-  --border: hsl(240 10% 96% / 9%);
-  --border-strong: hsl(240 10% 96% / 16%);
+  --border: hsl(240 10% 96% / 7%);
+  --border-strong: hsl(240 10% 96% / 13%);
   --shadow-color: 0 0% 0%;
   --shadow-lg: 0 12px 32px hsl(0 0% 0% / 42%), 0 2px 8px hsl(0 0% 0% / 28%);
 
@@ -110,6 +110,6 @@ html[data-theme="dark"] {
   --chart-muted-hsl: 240 5% 26%;
   --chart-axis-hsl: 240 5% 65%;
 
-  --scrollbar-thumb: hsl(240 10% 96% / 16%);
-  --scrollbar-thumb-hover: hsl(240 10% 96% / 32%);
+  --scrollbar-thumb: hsl(240 10% 96% / 12%);
+  --scrollbar-thumb-hover: hsl(240 10% 96% / 26%);
 }

@@ -254,4 +254,13 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
     expect(processCss).toContain("@keyframes think-icon-pulse");
     expect(processCss).toContain('[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon');
   });
+
+  it("工具行对目标路径采用等宽标记，隐藏完成态多余状态点并右对齐耗时", () => {
+    const html = renderToStaticMarkup(
+      <Stream rows={[tool({ tool: "read_file", summary: "src/app.ts", ts: 1000, then: 1800, ok: true })]} view="normal" />,
+    );
+    expect(html).toContain('class="tsum-target"');
+    expect(processCss).toContain('.toolcluster .process-status-dot[data-status="done"]');
+    expect(processCss).toMatch(/\.toolcluster \.tool-head \.tdur\s*\{[^}]*margin-left:\s*auto/s);
+  });
 });

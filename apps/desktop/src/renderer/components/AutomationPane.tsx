@@ -80,7 +80,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "风险扫描",
     icon: <Activity size={15} aria-hidden="true" />,
-    desc: "检查最近 24 小时的代码变更，识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析。",
+    desc: "扫描近 24 小时变更，定位运行错误、数据丢失与权限风险，附代码位置与修法。",
     scheduleLine: "每天 10:00",
     tier: "read-only",
     prompt: "检查最近 24 小时的代码变更（git diff/log），识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析，不改任何文件。",
@@ -89,7 +89,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "发布简报",
     icon: <FileText size={15} aria-hidden="true" />,
-    desc: "整理本周合并的 PR 和 commit，按功能、修复、体验及工程改进分类，生成团队版和面向用户的精简发布说明各一份，落到 outputs/。",
+    desc: "按功能、修复与体验改进归类本周提交，生成团队与面向用户的精简发布说明。",
     scheduleLine: "每周五 16:00",
     tier: "workspace-write",
     prompt: "整理本周合并的 PR 和 commit（git log），按功能、修复、体验及工程改进分类，生成团队版与面向用户的精简发布说明各一份，写到 outputs/ 目录。",
@@ -98,7 +98,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "文档同步检查",
     icon: <ListChecks size={15} aria-hidden="true" />,
-    desc: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析。",
+    desc: "比对近 7 天代码与文档变更，找出行为已变但文档未同步的接口与小节。",
     scheduleLine: "每周三 15:00",
     tier: "read-only",
     prompt: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析，不改任何文件。",
@@ -364,7 +364,7 @@ export function AutomationPane(props: {
               <div className="at-empty-line">还没有自动化任务</div>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <button className="mini-btn" aria-haspopup="menu">
+                  <button className="mini-btn primary" aria-haspopup="menu">
                     创建任务
                     <ChevronDown size={14} aria-hidden="true" />
                   </button>

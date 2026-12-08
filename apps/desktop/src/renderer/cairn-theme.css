@@ -214,15 +214,30 @@ body {
 }
 
 .app .main .composer-card {
-  border: 1px solid var(--hairline-strong);
-  border-bottom: 1px solid var(--hairline-strong);
+  border: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
   border-radius: var(--chat-radius-card);
   background: hsl(var(--bg-000));
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 2px 12px hsl(240 6% 10% / 6%), 0 1px 2px hsl(240 6% 10% / 4%);
+  padding: 10px 14px 0;
 }
 
 html[data-theme="dark"] .app .main .composer-card {
   background: hsl(var(--bg-000));
+  box-shadow: 0 6px 24px hsl(0 0% 0% / 34%), inset 0 1px 0 hsl(240 10% 96% / 4%);
+}
+
+.app .main .composer-card .row2 {
+  padding: 2px 4px 0;
+}
+
+.app .main .composer-card .row2 textarea,
+.app .main .composer-card .composer-mirror {
+  font-size: 14.5px;
+}
+
+.app .main .composer-card .row2 textarea {
+  min-height: calc(44px * var(--size-scale));
 }
 
 .app .main[data-empty="true"] .zone-composer > * {
@@ -233,7 +248,7 @@ html[data-theme="dark"] .app .main .composer-card {
 
 .app .main[data-empty="true"] .composer-card {
   border-radius: var(--chat-radius-card);
-  border-bottom: 1px solid var(--hairline-strong);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .main > .zone-composer::before {
@@ -242,9 +257,14 @@ html[data-theme="dark"] .app .main .composer-card {
   left: 0;
   right: 0;
   bottom: calc(100% - 2px);
-  height: 10px;
+  height: 28px;
   pointer-events: none;
-  background: linear-gradient(to bottom, transparent, hsl(var(--cairn-surface-base)));
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    hsl(var(--cairn-surface-base) / 65%) 62%,
+    hsl(var(--cairn-surface-base))
+  );
 }
 
 /* ── 正文与代码块排版 ──────────────────────────────────────────────── */
@@ -496,6 +516,7 @@ html[data-theme="dark"] .app .main .composer-card {
 .app[data-sidebar] .main[data-empty="true"] > .zone-stream {
   margin-top: auto;
   padding-top: 0;
+  overflow-y: hidden;
 }
 .app .main[data-empty="true"] > .zone-composer,
 .app[data-sidebar] .main[data-empty="true"] > .zone-composer {
@@ -530,6 +551,16 @@ html[data-theme="dark"] .app .main .composer-card {
 .composer-card:focus-within .suggest-kbd {
   opacity: 0.62;
 }
+.composer-chin .usage-ring {
+  width: 18px;
+  height: 18px;
+  opacity: 0.62;
+  transition: opacity var(--t-instant);
+}
+.composer-chin .usage-ring:hover,
+.composer-chin .usage-ring:focus-visible {
+  opacity: 1;
+}
 .composer-chin .usage-ring .ur-track {
   stroke-width: 2.2;
 }
@@ -537,9 +568,26 @@ html[data-theme="dark"] .app .main .composer-card {
   stroke-width: 2.2;
 }
 
-/* ── 侧栏间距、折叠箭头对齐与底栏平滑呼吸 ────────────────────────── */
+/* ── 侧栏间距、折叠箭头对齐与底栏滚动渐隐 ────────────────────────── */
+@property --side-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes hide-side-fade-end {
+  from { --side-fade-end: 24px; }
+  to { --side-fade-end: 0px; }
+}
 .side .sidenav {
-  padding-bottom: 18px;
+  --side-fade-end: 0px;
+  padding-bottom: 22px;
+  scroll-padding-bottom: 24px;
+  mask:
+    linear-gradient(hsl(0 0% 0%), hsl(0 0% 0%)) no-clip subtract,
+    linear-gradient(to bottom, transparent, hsl(0 0% 0%)) 0 100% / 100% var(--side-fade-end, 0px) no-repeat no-clip;
+  animation: hide-side-fade-end linear both;
+  animation-timeline: scroll(self block);
+  animation-range: calc(100% - 24px) 100%;
 }
 .side .group-head {
   position: relative;
@@ -576,6 +624,9 @@ html[data-theme="dark"] .app .main .composer-card {
 .side-wrap .rail-group-label {
   padding-left: 6px;
 }
+.side-wrap .rail-group .app-rail-item {
+  padding-left: 22px;
+}
 .side-wrap .app-rail-item[data-row="new"] {
   border-color: transparent;
   background: transparent;
@@ -584,13 +635,16 @@ html[data-theme="dark"] .app .main .composer-card {
   border-color: transparent;
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
 }
-/* 查看能力页/看板页时，当前激活项只归左侧对应目的地行，会话列表不再同时保留竞争高亮 */
+/* 查看能力页/看板页时，当前激活项只归左侧对应目的地行，会话列表不再同时保留竞争高亮或常驻 … */
 .side-wrap:not([data-destination="chat"]) .session.active {
   background: transparent;
   color: hsl(var(--text-200));
 }
 .side-wrap:not([data-destination="chat"]) .session.active .s-title {
   font-weight: var(--fw-regular);
+}
+.side-wrap:not([data-destination="chat"]) .session.active:not(:hover):not(:focus-within) .s-more:not([data-state="open"]) {
+  display: none;
 }
 .side-wrap:not([data-destination="chat"]) .session.active:hover {
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
@@ -622,4 +676,18 @@ html[data-theme="dark"] .app .main .composer-card {
 .app .terminal-drawer .term-host .xterm-viewport,
 .app .terminal-drawer .term-host .xterm-screen {
   background-color: transparent !important;
+}
+
+/* ── 自动化保唤条收薄 & 检查器空状态居中铺满 ─────────────────────── */
+.at-wake {
+  padding: 8px 12px;
+  background: transparent;
+  border-color: var(--hairline);
+  color: hsl(var(--text-300));
+}
+.at-wake-text {
+  font-size: var(--fs-caption-md);
+}
+.context-section-body > .pane-empty {
+  min-height: 100%;
 }

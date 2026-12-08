@@ -6,7 +6,7 @@
   height: 100%;
   min-height: 0;
   color: hsl(var(--text-000));
-  background: hsl(var(--bg-100));
+  background: hsl(var(--bg-200));
   font-size: var(--fs-caption-md);
 }
 .context-pane[data-open="false"] { pointer-events: none; }
@@ -59,9 +59,7 @@
   left: 8px;
   right: 8px;
   bottom: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: hsl(var(--text-000));
+  border-block-end: 1.5px solid hsl(var(--text-000));
 }
 
 /* 「详情」子分段条（收纳时间线 / 计划 / 用量 / 环境 / 连接器） */

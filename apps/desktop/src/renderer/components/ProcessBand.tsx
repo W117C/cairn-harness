@@ -163,7 +163,15 @@ export const ToolRow = memo(function ToolRow(
         ><Icon size={13} /></span>
         {verb === null && <span className="tname">{r.tool}</span>}
         <span className={`tsum${compact.isCommand ? " tsum-mono" : ""}`}>
-          {compact.prefix !== "" ? (compact.target !== "" ? `${compact.prefix} ${compact.target}` : compact.prefix) : compact.target}
+          {(category === "edit" || category === "read") ? (
+            <>
+              {compact.prefix !== "" && <span className="tsum-prefix">{compact.prefix}</span>}
+              {compact.prefix !== "" && compact.target !== "" ? " " : null}
+              {compact.target !== "" && <span className="tsum-target">{compact.target}</span>}
+            </>
+          ) : (
+            compact.prefix !== "" ? (compact.target !== "" ? `${compact.prefix} ${compact.target}` : compact.prefix) : compact.target
+          )}
         </span>
         {diffStats !== null && (diffStats.added > 0 || diffStats.removed > 0) && (
           <span className="tool-diff-stat" aria-label={`新增 ${String(diffStats.added)} 行，删除 ${String(diffStats.removed)} 行`}>

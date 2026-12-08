@@ -94,7 +94,19 @@
 .toolcluster .glyph.pending .cairn-loader { width: 12px; height: 12px; }
 .toolcluster .tool:not(.open) .tname { display: none; }
 .toolcluster .tool-head .tsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toolcluster .tool-head .tdur { margin-left: 2px; font-variant-numeric: tabular-nums; color: hsl(var(--text-400)); }
+.toolcluster .tool-head .tsum-target {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: hsl(var(--text-200));
+}
+.toolcluster .tool-head .tdur {
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--text-400));
+}
 .toolcluster .tool-group-failure {
   /* 失败摘要（2026-11-02 再收一档）：此前一块 6% 危险色底 + 8px 内距的小卡，
      单行摘要读起来像一张孤立卡片。改为无底、无框的纯文字副行：
@@ -197,6 +209,9 @@
   animation: process-dot-ripple 1.6s var(--ease-out) infinite;
   pointer-events: none;
   will-change: transform, opacity;
+}
+.toolcluster .process-status-dot[data-status="done"] {
+  display: none;
 }
 .toolcluster .process-status-dot[data-status="failed"] {
   background: hsl(var(--color-danger-ink));
