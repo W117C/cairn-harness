@@ -44,7 +44,7 @@ import { CustomProviderBrokenBanner } from "../components/CustomProviderBrokenBa
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
-import { WorkbenchInspector } from "./WorkbenchInspector";
+import { InspectorSurface } from "./InspectorSurface";
 import { OutlinePanel } from "../components/Outline";
 import type { DetailSubTab, RightPaneTab } from "../derived/context-pane";
 import { TerminalDrawer } from "../components/TerminalDrawer";
@@ -600,7 +600,27 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
 
   const { toolbarContext, toolbarCenter, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, onOpenDetails: () => { setDetailsDialog("timeline"); }, onStartRename: () => { startBarRename(); }, onPinSession: (pinned) => { if (activeId !== null) void deps.pinSessionById(activeId, pinned); }, onForkSession: (s) => { void deps.forkSessionFromMenu(s); }, onArchiveSession: requestArchiveSession, onOpenLog: (id) => { setLogTarget(id); }, onDeleteSession: requestDeleteSession, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
-    return (
+    /** 塞进右栏的那批目标与回调（两处落位共用一份，见 InspectorSurface）。 */
+  const inspectorWiring = {
+    paneTarget,
+    changesFocus,
+    fileTarget,
+    sessionPreview,
+    setSessionPreview,
+    browserLinkTarget,
+    deliveryTrailItems,
+    deliveryExpandedFor,
+    setDeliveryExpandedFor,
+    onOpenChanges: (round: number, path: string): void => {
+      changesFocusSeq.current += 1;
+      const file = deliveryTrailItems.find((item) => item.delivery.round === round)?.delivery.files.find((item) => item.path === path);
+      setChangesFocus({ round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
+      openToolbarPane("changes");
+    },
+    onOpenDetails: (sub?: DetailSubTab): void => { setDetailsDialog(sub ?? "timeline"); },
+  };
+
+  return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
       <SessionHeader
         title={settingsOpen ? headerStrings.navigation.settings : sessionTitle}
@@ -1074,61 +1094,16 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               }, 300);
             }}
           >
-            {/* 收起态用 inert 而不是 hidden（2026-10-18）：
-                · hidden={inspectorCollapsed} → display:none，会把 react-resizable-panels
-                  正在做的宽度收起动画一刀砍掉，⌘⌥I 开合退化成硬切；
-                · inert 同样把内部控件移出 Tab 序与无障碍树（屏外不劫持键盘、不被读屏念到），
-                  但保留布局，宽度过渡照常播完。
-                实现走 setAttribute（同 ModalSurface 的 imperative 口径）：@types/react 18.3
-                的 HTMLAttributes 还没有 inert 这个 prop，写成 JSX 属性会直接编译红。
-                收起瞬间若仍能 Tab 进检查器，是因为过渡还在跑（width > 0）——此刻控件在屏上，
-                可聚焦是正确的；inert 在宽度归 0 的那一刻由 onResize 置上。 */}
-            {/* 单窗格占满侧栏（2026-10-24 业主）：开着窗格 → 栏内检查器内容让位（CSS 隐藏 .isp），
-                  窗格独占整条侧栏；全关 → 检查器内容回位。⌘⌥I 的整栏开合不受影响。 */}
-            {!deps.inspectorOverlay && <WorkbenchInspector
-              deps={deps}
-              paneTarget={paneTarget}
-              changesFocus={changesFocus}
-              fileTarget={fileTarget}
-              sessionPreview={sessionPreview}
-              setSessionPreview={setSessionPreview}
-              browserLinkTarget={browserLinkTarget}
-              deliveryTrailItems={deliveryTrailItems}
-              deliveryExpandedFor={deliveryExpandedFor}
-              setDeliveryExpandedFor={setDeliveryExpandedFor}
-              onOpenChanges={(round, path) => {
-                changesFocusSeq.current += 1;
-                const file = deliveryTrailItems.find((item) => item.delivery.round === round)?.delivery.files.find((item) => item.path === path);
-                setChangesFocus({ round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
-                openToolbarPane("changes");
-              }}
-              onOpenDetails={(sub) => { setDetailsDialog(sub ?? "timeline"); }}
-            />}
+            {/* 收起态挂 inert 而不是 hidden：hidden 会把宽度收起动画一刀砍掉（⌘⌥I 变硬切），
+                inert 同样移出 Tab 序与无障碍树但保留布局。inert 由 chrome 的 effect 置上。 */}
+            {!deps.inspectorOverlay && <InspectorSurface deps={deps} wiring={inspectorWiring} />}
           </Panel>
         </Group>
         </DestinationWorkspace>
         {/* 宽度让路最后一步（ADR 0021）：连左侧栏都让开也放不下 ⇒ 右栏改覆盖层，不再挤中栏。 */}
         {deps.inspectorOverlay && !inspectorCollapsed && (
           <div className="inspector-overlay" data-inspector-overlay="true">
-            <WorkbenchInspector
-              deps={deps}
-              paneTarget={paneTarget}
-              changesFocus={changesFocus}
-              fileTarget={fileTarget}
-              sessionPreview={sessionPreview}
-              setSessionPreview={setSessionPreview}
-              browserLinkTarget={browserLinkTarget}
-              deliveryTrailItems={deliveryTrailItems}
-              deliveryExpandedFor={deliveryExpandedFor}
-              setDeliveryExpandedFor={setDeliveryExpandedFor}
-              onOpenChanges={(round, path) => {
-                changesFocusSeq.current += 1;
-                const file = deliveryTrailItems.find((item) => item.delivery.round === round)?.delivery.files.find((item) => item.path === path);
-                setChangesFocus({ round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
-                openToolbarPane("changes");
-              }}
-              onOpenDetails={(sub) => { setDetailsDialog(sub ?? "timeline"); }}
-            />
+            <InspectorSurface deps={deps} wiring={inspectorWiring} />
           </div>
         )}
       </div>
