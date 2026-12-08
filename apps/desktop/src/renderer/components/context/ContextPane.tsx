@@ -33,6 +33,8 @@ export interface ContextPaneProps {
   onRightTabChange?(tab: RightPaneTab): void;
   /** 当前开着的临时页；缺省 = 只有固定三页。 */
   tempTabs?: readonly ContextTempTab[];
+  /** 右侧附加动作（弹出当前页等）：与页签同一条行，不另起一条工具带。 */
+  headerActions?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -150,6 +152,9 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
             );
           })}
         </div>
+        {props.headerActions !== undefined && props.headerActions !== null && (
+          <div className="context-head-actions">{props.headerActions}</div>
+        )}
         <button
           type="button"
           className="iconbtn sm"

@@ -3,7 +3,8 @@
 // 现在分别归 改动页 / 详情弹窗 / 进度条。
 import { lazy, Suspense, useEffect, useRef } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
-import { movePane, paneLabel, type PaneKind } from "../components/panes";
+import { ExternalLink } from "lucide-react";
+import { movePane, paneAriaLabel, paneLabel, type PaneKind } from "../components/panes";
 import { ChangesPane, type ChangesFocus } from "../components/ChangesPane";
 import { ContextPane, type ContextTempTab } from "../components/context/ContextPane";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
@@ -153,6 +154,16 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         rightTab={activeRightTab}
         onRightTabChange={handleRightTabChange}
         tempTabs={tempTabs}
+        headerActions={activeKind !== null ? (
+          <button
+            type="button"
+            className="iconbtn sm"
+            data-context-popout
+            aria-label={paneAriaLabel(activeKind, "popout", strings)}
+            title={paneAriaLabel(activeKind, "popout", strings)}
+            onClick={() => { void window.agent.panePopout(activeKind, activeId ?? undefined); }}
+          ><ExternalLink size={13} aria-hidden="true" /></button>
+        ) : null}
       >
         <div className="context-sections-content">
           <div hidden={activeRightTab !== "changes"} className="context-details-content">
@@ -180,7 +191,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
               <PaneDock
                 tabs={dockTabs}
                 inPopout
-                showActiveActions
                 {...(activeKind !== null ? { activeKind } : {})}
                 {...(paneTarget !== null ? { paneTarget } : {})}
                 {...(changesFocus !== null ? { changesFocus } : {})}
@@ -215,7 +225,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                 onOpen={openPane}
                 onReview={(text) => { void send(text); }}
                 onReorder={(from, to) => setPaneTabs((tabs) => movePane(tabs, from, to))}
-                onPopout={(kind) => { void window.agent.panePopout(kind, activeId ?? undefined); }}
               />
             </Suspense>
           </div>

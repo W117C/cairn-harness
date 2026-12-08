@@ -358,7 +358,9 @@ if (want("home")) {
   log("首页");
   await settle();
   await page.screenshot({ path: join(OUT, "01-home.png") });
-  shots.push({ name: "01-home", file: "screenshots/01-home.png", note: "首页" });
+  // file 记录的是**本次输出目录**里的那张（旧写法写死 screenshots/01-home.png，
+  // 换 --out 后 manifest 会指到别的目录去）。
+  shots.push({ name: "01-home", file: `${OUT.replace(`${DESKTOP}/`, "")}/01-home.png`, note: "首页" });
   console.log("  ✓ 01-home");
 }
 
@@ -380,28 +382,29 @@ if (want("tools-menu")) {
   }
 }
 
-/* ── 3. 插件面板（「工具」下拉 → 已加载插件 侧栏） ───────────────────── */
+/* ── 3. 插件面板（「工具」下拉 → 右栏「插件」页） ───────────────────── */
 
 if (want("plugins")) {
   log("插件面板");
-  // 「插件面板」是**右侧侧栏**（#mod-sidebar，PluginSurface → PluginsPane），入口在「工具」
-  // 下拉菜单里的「已加载插件」一项（⌘⌥B）。侧栏的「插件」目的地是**插件市场**，是另一页。
+  // 2026-12-08（ADR 0021）：插件面板不再是独立第四列，而是**右栏的一条临时页**。
+  // 入口仍是「工具」下拉里的那一项（⌘⌥B），落点是 #context-right-pane 的 plugins 页签。
+  // 侧栏的「插件」目的地是**插件市场**，是另一页。
   const trigger = page.locator('[data-workbench-tools-trigger="true"]').first();
   if ((await trigger.count()) === 0) {
     console.log("  ! 找不到「工具」按钮——跳过");
   } else {
     await clickIfVisible(trigger, "工具按钮");
     await page.waitForTimeout(350);
-    const item = page.locator('[data-workbench-menu] [aria-controls="mod-sidebar"]').first();
+    const item = page.locator('[data-workbench-menu] [aria-controls="context-right-pane"]').first();
     if ((await item.count()) === 0) {
       console.log("  ! 菜单里没有「已加载插件」——跳过");
       await page.keyboard.press("Escape");
     } else {
       await clickIfVisible(item, "已加载插件");
       await page.waitForTimeout(1200);
-      await shot("03-plugins-panel", "插件面板（已加载插件侧栏）");
-      // 收起侧栏，别影响下一张。
-      const close = page.locator("#mod-sidebar button[aria-label]").first();
+      await shot("03-plugins-panel", "插件面板（右栏插件页）");
+      // 收起这一页，别影响下一张：关的是临时页签自己的关闭钮，不是整条右栏。
+      const close = page.locator('[data-right-tab-close="plugins"]').first();
       if ((await close.count()) > 0) { await close.click().catch(() => {}); await page.waitForTimeout(300); }
     }
   }
