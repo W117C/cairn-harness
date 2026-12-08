@@ -3355,7 +3355,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   top: var(--session-header-height);
   right: 0;
   bottom: 0;
-  width: min(380px, 92vw);
+  width: min(340px, 92vw);
   z-index: 70;
   display: flex;
   min-height: 0;

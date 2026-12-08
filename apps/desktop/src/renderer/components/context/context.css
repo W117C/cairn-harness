@@ -24,8 +24,9 @@
 }
 .context-title { font-weight: 600; }
 .context-head > [data-context-close] { margin-left: auto; flex: none; }
-/* 页签行右侧的附加动作（弹出当前页）：与页签同一条行，不另起一条工具带。 */
-.context-head-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+/* 页签行右侧的附加动作（弹出当前页）：与页签同一条行，不另起一条工具带。
+   margin-left:auto 把它推到右端——否则它紧贴临时页的关闭钮，看起来像那一页的第二个动作。 */
+.context-head-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
 
 .context-tabs-single {
   display: flex;

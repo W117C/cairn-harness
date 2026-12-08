@@ -288,8 +288,13 @@ describe("检查器响应式 effect（评审修）", () => {
     expect(appSrc).not.toContain("const inspectorPrefSet = useRef<boolean>((() =>");
     expect(appSrc).toContain("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
     const i = appSrc.indexOf("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
-    const fn = appSrc.slice(i, i + 1200);
-    expect(fn).toContain("if (sidebarCollapsedRef.current) return;");
+    const fn = appSrc.slice(i, i + 2400);
+    // 2026-12-08（ADR 0021）：resize 让路不再「侧栏一收就跳过」，而是读**同一张让路表**
+    // （先收左栏 → 覆盖层 → 才收起右栏）。旧断言钉的是被取代的那条早退，
+    // 换成三条更硬的新契约：判据是用户意图（落盘位）、决策走纯函数、状态用 ref 读不重跑 effect。
+    expect(fn).toContain('window.localStorage.getItem("cairn.inspector.open.v1") === "1"');
+    expect(fn).toContain("widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current)");
+    expect(fn).toContain("const inspectorOverlayRef = useRef(inspectorOverlay);");
     expect(fn).toContain("}, []);");
   });
 });

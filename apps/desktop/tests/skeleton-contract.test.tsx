@@ -188,6 +188,15 @@ describe("ADR 0021 · 指挥台两层", () => {
     expect(host.querySelector(".wps-toggle")?.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("覆盖层是面不是列：Esc / 顶栏开关都是「关掉它」", () => {
+    const surface = readAppSurface();
+    // Esc 分支在停止本轮之前（覆盖层盖住内容，先撤面）。
+    expect(surface).toContain("if (h.inspectorOverlay) { e.preventDefault(); h.toggleInspector(); return; }");
+    // 覆盖层里面板本来就是 0 宽：toggle 认这个态，否则会被当成「要打开」重新露出来。
+    expect(surface).toContain("if (inspectorOverlay) {\n      setInspectorOverlay(false);");
+    expect(surface).toContain('data-inspector-overlay="true"');
+  });
+
   it("中栏 Panel 的保底读契约常量，不是自己写 420", () => {
     const surface = readAppSurface();
     expect(surface).toContain("minSize={CENTER_MIN_PX}");

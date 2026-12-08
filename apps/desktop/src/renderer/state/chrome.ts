@@ -356,7 +356,10 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     // 专注模式里打开窗格/预览/检查器 = 明确要看右栏：先退出专注（不还原旧布局），再展开。
     exitFocusRef.current();
     const ref = inspectorRef.current;
-    if (ref === null || !ref.isCollapsed()) return;
+    if (ref === null) return;
+    // 意图先落盘：resize 让路读的是「用户想开」而不是此刻几何（挤压会先把列压成 0）。
+    try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* 存不下则本会话内生效 */ }
+    if (!ref.isCollapsed()) return;
     const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
     const plan = widthPlanForInspector(groupWidth, sidebarWidthRef.current);
     setInspectorOverlay(plan.overlay);
@@ -431,6 +434,15 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     exitFocusRef.current();
     const ref = inspectorRef.current;
     if (ref === null) return;
+    // 覆盖层态：顶栏开关 / Esc 都是「关掉它」。此刻面板本来就是 0 宽，
+    // 走下面的 isCollapsed() 分支会把它当成「要打开」而重新露出来。
+    if (inspectorOverlay) {
+      setInspectorOverlay(false);
+      setInspectorCollapsed(true);
+      ref.collapse();
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
+      return;
+    }
     if (ref.isCollapsed()) {
       revealInspector();
       try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* 存不下则忽略 */ }
@@ -440,41 +452,47 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       setInspectorOverlay(false);
       try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
     }
-  }, [revealInspector]);
+  }, [revealInspector, inspectorOverlay]);
 
-  // 窗口变宽到放得下时退出覆盖层（契约是「放得下就不覆盖」）。
-  useEffect(() => {
-    if (!inspectorOverlay) return;
-    const onResize = (): void => {
-      const group = mainGroupRef.current;
-      if (group === null) return;
-      const plan = widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current);
-      if (!plan.overlay) setInspectorOverlay(false);
-    };
-    window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("resize", onResize); };
-  }, [inspectorOverlay]);
-  // 窄窗自动收检查器（2026-10-21 设计重做）：744px 门原先只在「打开检查器」时判，
-  // 窗口从 1440 缩到 880 时检查器仍占 320px，正文会被压到 ~350px（真机实证）。
-  // 只在窗口 resize 时收；侧栏已收起（rail 模式）时跳过——那时检查器仍有空间。
+  // 窗口 resize 时的让路（ADR 0021）：与「打开右栏」读**同一张表**——
+  // 先收左栏 → 再不行改覆盖层 → 都不行才整条收起。旧实现在这一步直接把右栏扔了
+  // （1440 缩到 880 时用户正看着插件页，一缩就没了，回来还得重开）。
   const sidebarCollapsedRef = useRef(sidebarCollapsed);
   sidebarCollapsedRef.current = sidebarCollapsed;
+  const inspectorOverlayRef = useRef(inspectorOverlay);
+  inspectorOverlayRef.current = inspectorOverlay;
   useEffect(() => {
     let timer = 0;
+    const applyPlan = (): void => {
+      const group = mainGroupRef.current;
+      if (group === null) return;
+      // 判据是「用户想开右栏」（落盘的那位），不是此刻的列宽：
+      // 窗口一缩，react-resizable-panels 会先把右列压成 0 —— 那时 isCollapsed() 已经为真，
+      // 拿它判就等于「一缩就放弃」，而契约要求先收左栏。
+      let wantsOpen = false;
+      try { wantsOpen = window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { wantsOpen = false; }
+      if (!wantsOpen) return;
+      const ref = inspectorRef.current;
+      const plan = widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current);
+      if (plan.collapseSidebar && !sidebarCollapsedRef.current) {
+        sidebarAutoCollapsedRef.current = true;
+        setSidebarCollapsed(true);
+        // 左栏收起是 240ms 过渡：等它落定再判第二次，否则拿的还是旧宽度。
+        window.setTimeout(applyPlan, 280);
+        return;
+      }
+      setInspectorOverlay(plan.overlay);
+      if (plan.overlay) {
+        ref?.collapse();
+        setInspectorCollapsed(false);
+      } else if (ref !== null && ref.isCollapsed()) {
+        ref.expand();
+        setInspectorCollapsed(false);
+      }
+    };
     const onResize = (): void => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const ref = inspectorRef.current;
-        const group = mainGroupRef.current;
-        if (ref === null || group === null || ref.isCollapsed()) return;
-        // rail 模式检查器仍有空间；用 ref 读当前值，effect 只随窗口 resize 重跑，
-        // 不被侧栏/专注模式的状态变化连带触发（评审：否则会把刚恢复的检查器再收掉）。
-        if (sidebarCollapsedRef.current) return;
-        if (group.getBoundingClientRect().width < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
-          ref.collapse();
-          setInspectorCollapsed(true);
-        }
-      }, 180);
+      timer = window.setTimeout(applyPlan, 180);
     };
     onResize(); // 冷启动时也要判一次（上次退出时检查器开着、这次从小窗启动）
     window.addEventListener("resize", onResize);

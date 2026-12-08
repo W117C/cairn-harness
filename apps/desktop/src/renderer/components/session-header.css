@@ -98,14 +98,24 @@
   gap: 2px;
   -webkit-app-region: no-drag;
 }
-/* 「在跑」小点（ADR 0021）：顶栏只告诉你在不在跑，读数在输入区上方那条。 */
+/* 「在跑」小点（ADR 0021）：顶栏只告诉你在不在跑，读数在输入区上方那条。
+   颜色与脉冲跟侧栏会话行的 .s-dot.waiting 同一套语言——「在跑」全站只有一个长相。 */
 .sh-run-dot {
+  position: relative;
   width: 6px;
   height: 6px;
   margin: 0 3px 0 1px;
   border-radius: 999px;
-  background: hsl(var(--accent-control, var(--text-200)));
+  background: hsl(var(--accent-100));
   flex: none;
+}
+.sh-run-dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 hsl(var(--accent-100) / 45%);
+  animation: pulse-ring var(--t-pulse-ring);
 }
 .sh-quick-btn {
   display: inline-flex;
