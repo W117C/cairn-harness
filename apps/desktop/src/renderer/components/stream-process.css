@@ -134,12 +134,12 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  border-radius: 6px;
+  border-radius: 50%;
   color: hsl(var(--text-400));
   transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast);
 }
-.toolcluster .tool-group-ico { width: 20px; height: 20px; }
-.toolcluster .tool-kind-ico { width: 18px; height: 18px; }
+.toolcluster .tool-group-ico { width: 22px; height: 22px; }
+.toolcluster .tool-kind-ico { width: 20px; height: 20px; }
 .toolcluster .tool-group-ico[data-pending="true"],
 .toolcluster .tool-kind-ico[data-pending="true"] {
   color: hsl(var(--text-000));
@@ -149,12 +149,11 @@
 .toolcluster .tool-kind-ico[data-pending="true"]::after {
   content: "";
   position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  border: 1.5px solid transparent;
-  border-top-color: hsl(var(--text-000) / 55%);
-  border-right-color: hsl(var(--text-000) / 20%);
-  animation: tool-ring-spin 1.15s var(--ease-linear) infinite;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid hsl(var(--text-000) / 10%);
+  border-top-color: hsl(var(--text-000) / 72%);
+  animation: tool-ring-spin 0.95s var(--ease-linear) infinite;
   pointer-events: none;
   will-change: transform;
 }

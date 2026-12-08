@@ -253,6 +253,8 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
     expect(processCss).toContain("@keyframes tool-ico-write");
     expect(processCss).toContain("@keyframes think-icon-pulse");
     expect(processCss).toContain('[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon');
+    expect(rule(processCss, /\.toolcluster \.tool-group-ico,\s*\.toolcluster \.tool-kind-ico\s*\{[^}]*\}/s)).toContain("border-radius: 50%");
+    expect(rule(processCss, /\.toolcluster \.tool-group-ico\[data-pending="true"\]::after,\s*\.toolcluster \.tool-kind-ico\[data-pending="true"\]::after\s*\{[^}]*\}/s)).toContain("border-radius: 50%");
   });
 
   it("工具行对目标路径采用等宽标记，隐藏完成态多余状态点并右对齐耗时", () => {
