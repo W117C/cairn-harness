@@ -13,6 +13,8 @@ export interface WorkProgressStripProps {
   todos: TodoProjection | null;
   goalVisible: boolean;
   goalTrace: GoalTrace | null;
+  /** 门卡在场：整条收成一行（目标行让位、清单强制收起，ADR 0021 指挥台 ≤2 层）。 */
+  compact?: boolean;
   onPauseGoal: () => void;
   onResumeGoal: () => void;
   onClearGoal: () => void;
@@ -24,7 +26,8 @@ export function WorkProgressStrip(props: WorkProgressStripProps): React.JSX.Elem
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const hasTodos = props.todos !== null;
-  const hasGoal = props.goalVisible && props.goalTrace !== null;
+  const compact = props.compact === true;
+  const hasGoal = props.goalVisible && props.goalTrace !== null && !compact;
   if (!hasTodos && !hasGoal) return null;
 
   const todos = props.todos;
@@ -57,10 +60,10 @@ export function WorkProgressStrip(props: WorkProgressStripProps): React.JSX.Elem
           <button
             type="button"
             className="wps-toggle"
-            aria-expanded={expanded}
+            aria-expanded={!compact && expanded}
             aria-controls={listId}
             aria-label={STR.work.pillAria}
-            onClick={() => { setExpanded((v) => !v); }}
+            onClick={() => { if (compact) return; setExpanded((v) => !v); }}
           >
             <span className={allDone ? "wps-ico done" : "wps-ico"} aria-hidden="true">
               {allDone ? <CircleCheck size={13} /> : <ListTodo size={13} />}
@@ -74,7 +77,7 @@ export function WorkProgressStrip(props: WorkProgressStripProps): React.JSX.Elem
           </button>
         </div>
       )}
-      {todos !== null && expanded && todos.items.length > 0 && (
+      {todos !== null && !compact && expanded && todos.items.length > 0 && (
         <ul id={listId} className="wps-list" aria-label={STR.work.todoListAria}>
           {todos.items.map((item, i) => (
             <li key={`${String(i)}:${item.text}`} className={"wps-item" + (item.state === "done" ? " done" : "")}>

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionHeader, commitHeaderRename } from "../src/renderer/components/SessionHeader";
 import { GoalChip } from "../src/renderer/components/GoalChip";
-import { WorkStatusPill } from "../src/renderer/components/WorkStatusPanel";
+import { WorkProgressStrip } from "../src/renderer/components/WorkProgressStrip";
 import { setLocale } from "../src/renderer/state/locale";
 import { forbiddenWallpaperModuleReferences, readAppSurface, readAppSurfaceExcept, readRendererFile } from "./helpers/app-surface";
 
@@ -90,13 +90,14 @@ describe("官方 SessionHeader", () => {
       onRename={() => undefined}
       details={<>
         <GoalChip trace={{ spec: { objective: "Ship login fix", maxTurns: 8, maxUsd: 0 }, turn: 1, stopped: null, paused: null, at: 3 }} onPause={() => undefined} onResume={() => undefined} onClear={() => undefined} onDismiss={() => undefined} />
-        <WorkStatusPill embedded running phaseLabel="Running tools" elapsedSec={12} steps={3} todos={{ total: 1, done: 0, items: [{ text: "Verify login", state: "pending" }] }} />
+        {/* ADR 0021：运行状态胶囊已下架，读数只在进度条里；详情弹层仍要能装下它。 */}
+        <WorkProgressStrip running elapsedSec={12} steps={3} todos={{ total: 1, done: 0, items: [{ text: "Verify login", state: "pending" }] }} goalVisible={false} goalTrace={null} onPauseGoal={() => undefined} onResumeGoal={() => undefined} onClearGoal={() => undefined} onDismissGoal={() => undefined} />
       </>}
     />);
     expect(details).toContain('aria-label="Goal actions"');
     expect(details).toContain("1/8 turns");
-    expect(details).toContain('aria-label="Task list"');
-    expect(details).toContain("Running 12s · 3 steps");
+    expect(details).toContain('aria-label="Process"');
+    expect(details).toContain("Verify login");
   });
 
   it("非聊天页显示品牌 chrome，不泄露活动会话改名入口", () => {
@@ -187,7 +188,7 @@ describe("SessionHeader 几何与拖拽", () => {
         activeId="s1"
         showCodeTools={false}
         onRename={() => undefined}
-        details={<WorkStatusPill embedded running phaseLabel="思考中" elapsedSec={5} steps={0} todos={null} />}
+        details={<WorkProgressStrip running elapsedSec={5} steps={0} todos={null} goalVisible={false} goalTrace={null} onPauseGoal={() => undefined} onResumeGoal={() => undefined} onClearGoal={() => undefined} onDismissGoal={() => undefined} />}
       />,
     );
     expect(rendered).toContain("lucide-activity");

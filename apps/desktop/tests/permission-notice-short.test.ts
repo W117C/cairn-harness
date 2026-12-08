@@ -1,11 +1,12 @@
 // 切权限提示短句（2026-12-07 试用反馈 6）：「已切换到X」约 2 秒消失，不带说明长句。
 import { describe, expect, it } from "vitest";
 import { readAppSurface } from "./helpers/app-surface";
-import { NOTICE_DISMISS_MS } from "../src/renderer/components/NoticeStrip";
+import { NOTICE_TOAST_MS } from "../src/renderer/toast";
 
 describe("权限切换提示", () => {
   it("时长是 2s 档（业主定档）", () => {
-    expect(NOTICE_DISMISS_MS).toBe(2000);
+    // ADR 0021：回执从提示条改走 toast，时长仍是同一条事实（单源在 toast.ts）。
+    expect(NOTICE_TOAST_MS).toBe(2000);
   });
   it("两条落盘路径都是短句「已切换到标签」，不带 desc 长句", () => {
     const src = readAppSurface();

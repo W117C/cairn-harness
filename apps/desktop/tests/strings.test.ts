@@ -67,7 +67,8 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/panes/WorkbenchInspector.tsx",
   // 2026-11-11 工作状态面板收编（第 1063 页）：清单 aria 与空态文案进 STR；
   // 同页删去不可达的「非运行空态」分支（visible 门保证 todos=null 时必 running）。
-  "src/renderer/components/WorkStatusPanel.tsx",
+  // 2026-12-08（ADR 0021）：WorkStatusPanel.tsx 已随顶栏状态胶囊下架——文件不存在，
+  // 棘轮条目跟着删（不是放松：还在的面一个没少，只是这一条没有可检对象了）。
   // 2026-11-12 通用段收编（第 1075 页）：选项表 / 行标签 / aria / 开关词进 STR.general
   //（值一字不改；判据侧 design-minimal、settings-section-titles、settings-ui、text-size-setting 同步升级 STR 形感知）。
   "src/renderer/components/settings/GeneralSection.tsx",

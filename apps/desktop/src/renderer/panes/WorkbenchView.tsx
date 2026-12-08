@@ -41,7 +41,6 @@ import { Composer } from "../components/Composer";
 import { routeComposerEnvironment, routeComposerWorktreeAction } from "../components/composer/composer-actions";
 import { ErrorStrip } from "../components/ErrorStrip";
 import { CustomProviderBrokenBanner } from "../components/CustomProviderBrokenBanner";
-import { NoticeStrip } from "../components/NoticeStrip";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
@@ -69,6 +68,7 @@ import type { SurfaceError, SurfaceErrorAction } from "../surface-error";
 import type { DeleteConfirmTarget, SessionConfirmTarget, SessionEditContext, WorkspaceSession } from "../sessions-view";
 import type { SlashSkill } from "../slash";
 import { STR } from "../strings";
+import { toast } from "../toast";
 import { type ThemePref } from "../theme";
 import { type ViewMode } from "../view-mode";
 import type { PermissionConfirmApi } from "../state/use-permission-confirm";
@@ -382,6 +382,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, asksForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, persistInspectorRatio, activeRightTab, openRightTab, setInspectorCollapsed, inspectorSaveTimer, terminalDrawer, toggleInspector, closePane, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
+  // 回执改走 toast（ADR 0021）：提示条会在指挥台再占一层，而它只是「看过就够」的回执。
+  // 一条只弹一次：弹完立刻清空状态，同一条不会因为重渲染再弹。
+  useEffect(() => {
+    if (lastNotice === null) return;
+    toast.notice(lastNotice);
+    clearLastNotice();
+  }, [lastNotice, clearLastNotice]);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
   useEffect(() => {
     registerBrowserLinkHandler((url) => {
@@ -398,6 +405,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (!paneTabs.includes("browser") && browserLinkTarget !== null) setBrowserLinkTarget(null);
   }, [paneTabs, browserLinkTarget]);
   const { inspectorCollapsed } = deps;
+  // 指挥台第 ① 层：门卡在场 ⇒ 第 ② 层（进度条）收成一行（ADR 0021）。
+  const gateOpen = asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null;
   const pendingSession = pendingSend && activeId === null;
   const page = pageForDestination(destination);
   const headerStrings = useStrings();
@@ -677,7 +686,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   {...(activeId !== null ? { onViewLog: () => { setLogTarget(activeId); } } : {})}
                 />
               )}
-                {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
                 {importDiagnosis !== null && (
                   <ImportDiagnosisCard
                     name={importDiagnosis.name}
@@ -694,7 +702,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           ) : (
             <div className="zone-stream">
               {lastError !== null && <ErrorStrip message={lastError} onDismiss={clearLastError} onAction={onErrorAction} />}
-              {lastNotice !== null && <NoticeStrip message={lastNotice} onDismiss={clearLastNotice} />}
               {importDiagnosis !== null && (
                 <ImportDiagnosisCard
                   name={importDiagnosis.name}
@@ -848,6 +855,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 两边各有自己的数字口径；概览页下架后就剩下这一处。 */}
             {activeId !== null && !showEmpty && (
               <WorkProgressStrip
+                compact={gateOpen}
                 running={runningActive}
                 elapsedSec={elapsedSec}
                 steps={runSteps}
