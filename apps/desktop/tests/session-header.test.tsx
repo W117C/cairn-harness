@@ -172,4 +172,25 @@ describe("SessionHeader 几何与拖拽", () => {
     expect(header).toContain("const close = useCallback(() => setOpen(false), []);");
     expect(header).toContain("usePopoverDismiss(open, close, rootRef, triggerRef);");
   });
+
+  it("详情弹层右对齐优先并带横向视口夹取，图标区分于工具菜单", () => {
+    expect(headerCss).toContain(".pop.down.sh-details-pop");
+    expect(headerCss).toContain("left: auto;");
+    expect(headerCss).toContain("right: 0;");
+    expect(headerCss).toContain("transform-origin: top right;");
+    expect(headerCss).toMatch(/\.sh-details-pop\s+\.ws-panel\s*\{[^}]*width:\s*auto;/s);
+    const header = readRendererFile("components/SessionHeader.tsx");
+    expect(header).toContain("fitPopover(triggerRef.current, DETAILS_POPOVER_WIDTH)");
+    const rendered = renderToStaticMarkup(
+      <SessionHeader
+        title="任务"
+        activeId="s1"
+        showCodeTools={false}
+        onRename={() => undefined}
+        details={<WorkStatusPill embedded running phaseLabel="思考中" elapsedSec={5} steps={0} todos={null} />}
+      />,
+    );
+    expect(rendered).toContain("lucide-activity");
+    expect(rendered).not.toContain("lucide-ellipsis");
+  });
 });

@@ -1,7 +1,8 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
-import { File, MoreHorizontal, PanelLeft, Terminal } from "lucide-react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, File, PanelLeft, Terminal } from "lucide-react";
 import { CairnMark } from "./CairnMark";
 import { Popover, usePopoverDismiss } from "./Popover";
+import { fitPopover } from "./popover-bounds";
 import { useStrings } from "../state/locale";
 
 export interface SessionHeaderProps {
@@ -43,6 +44,8 @@ export function commitHeaderRename(input: {
   return changed;
 }
 
+const DETAILS_POPOVER_WIDTH = 360;
+
 function HeaderDetails(props: { children: ReactNode }): React.JSX.Element {
   const STR = useStrings();
   const [open, setOpen] = useState(false);
@@ -51,6 +54,14 @@ function HeaderDetails(props: { children: ReactNode }): React.JSX.Element {
   const id = useId();
   const close = useCallback(() => setOpen(false), []);
   usePopoverDismiss(open, close, rootRef, triggerRef);
+  const [fit, setFit] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) { setFit(null); return; }
+    const update = (): void => { setFit(fitPopover(triggerRef.current, DETAILS_POPOVER_WIDTH)); };
+    update();
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("resize", update); };
+  }, [open]);
   return (
     <div className="sh-details" ref={rootRef} data-session-header-details="true">
       <button
@@ -63,9 +74,16 @@ function HeaderDetails(props: { children: ReactNode }): React.JSX.Element {
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <MoreHorizontal size={14} aria-hidden="true" />
+        <Activity size={14} aria-hidden="true" />
       </button>
-      <Popover open={open} id={id} role="dialog" aria-label={STR.sessionHeader.details} className="sh-details-pop">
+      <Popover
+        open={open}
+        id={id}
+        role="dialog"
+        aria-label={STR.sessionHeader.details}
+        className="sh-details-pop"
+        style={fit === null ? undefined : { left: fit.left, right: "auto", width: fit.width }}
+      >
         {props.children}
       </Popover>
     </div>

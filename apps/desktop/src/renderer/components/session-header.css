@@ -74,10 +74,23 @@
 .tb-brand { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; }
 .tb-brand .cairn-mark { color: hsl(var(--cairn-text-primary)); }
 .sh-details { position: relative; display: inline-flex; flex: none; }
-.sh-details-pop { position: absolute; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 16px)); max-height: min(560px, calc(100vh - var(--session-header-height) - 20px)); overflow: auto; z-index: 80; background: hsl(var(--bg-elevated)); border: 1px solid var(--hairline); border-radius: var(--radius-md); }
+.pop.down.sh-details-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - var(--session-header-height) - 20px));
+  overflow: auto;
+  z-index: 80;
+  background: hsl(var(--bg-elevated));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
 .sh-details-pop .goal-chip { margin: 4px; }
 .sh-details-pop .ws-session-details { padding: 8px; }
-.sh-details-pop .ws-panel { border: 0; }
+.sh-details-pop .ws-panel { border: 0; width: auto; }
 
 .sh-quick-group {
   display: inline-flex;
