@@ -22,7 +22,11 @@ import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
 import type { RightPaneTab } from "../derived/context-pane";
-import { RIGHT_DEFAULT_TAB } from "../derived/skeleton";
+import {
+  INSPECTOR_SIDEBAR_COLLAPSE_BELOW,
+  RIGHT_DEFAULT_TAB,
+  widthPlanForInspector,
+} from "../derived/skeleton";
 import {
   clampInspectorRatio,
   INSPECTOR_LEGACY_WIDTH_KEY,
@@ -55,9 +59,10 @@ export function sidebarWidthFromStorage(raw: string | null): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width));
 }
 
-/** 主区最小 420 + 检查器最小 340 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。
- *  2026-12-02：检查器默认/最小从 240 提到 340（业主：第二排标签要完整显示、不滚动）。 */
-export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 764;
+/** 主组窄于「中栏保底 520 + 右栏最小 340 + 分隔条」时，开右栏要先收左侧栏。
+ *  数值只住在 derived/skeleton.ts（ADR 0021 的机器面）——这里转出是给老调用点留的接口，
+ *  不是第二份真相。 */
+export { INSPECTOR_SIDEBAR_COLLAPSE_BELOW };
 /** 超宽屏首次进入会话时自动展开检查器（2026-10-27 专注优先）。
  *  1440 逻辑像素仍常见于笔记本内屏：此时默认保持侧栏 + 对话两栏，右栏只在用户
  *  打开窗格或显式触发检查器时出现；外部宽屏才让概览自动进入视野。 */
@@ -128,6 +133,8 @@ export interface ChromeState {
   revealInspector: () => void;
   revealInspectorRef: React.MutableRefObject<(() => void) | null>;
   toggleInspector: () => void;
+  /** 右栏此刻是覆盖层（宽度让路的最后一步）。 */
+  inspectorOverlay: boolean;
   // ── 底部终端抽屉 ──
   terminalDrawer: {
     open: boolean;
@@ -252,6 +259,8 @@ export function useChrome(deps: ChromeDeps): ChromeState {
 
   // ── P3-2 右侧检查器（Inspector）：右 Panel 常驻但默认收起；⌘⌥I 开合；打开窗格时自动露出。──
   const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
+  /** 右栏改覆盖层（ADR 0021 宽度让路最后一步）：连左侧栏都让开也放不下时不再挤中栏。 */
+  const [inspectorOverlay, setInspectorOverlay] = useState(false);
   const sidebarAutoCollapsedRef = useRef(false);
   const mainGroupRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<PanelImperativeHandle | null>(null);
@@ -349,7 +358,15 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     const ref = inspectorRef.current;
     if (ref === null || !ref.isCollapsed()) return;
     const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
-    if (groupWidth < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
+    const plan = widthPlanForInspector(groupWidth, sidebarWidthRef.current);
+    setInspectorOverlay(plan.overlay);
+    if (plan.overlay) {
+      // 覆盖层：面板本身不再占布局宽度，内容改由 shell 里的固定浮层渲染。
+      ref.collapse();
+      setInspectorCollapsed(false);
+      return;
+    }
+    if (plan.collapseSidebar) {
       if (!sidebarCollapsed) sidebarAutoCollapsedRef.current = true;
       setSidebarCollapsed(true);
       // 2026-10-20 真机：窄窗（主组 < 744）且侧栏开着时，⌘⌥I 第一次只把 storage 写成 "1"、
@@ -420,9 +437,23 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     } else {
       ref.collapse();
       setInspectorCollapsed(true);
+      setInspectorOverlay(false);
       try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
     }
   }, [revealInspector]);
+
+  // 窗口变宽到放得下时退出覆盖层（契约是「放得下就不覆盖」）。
+  useEffect(() => {
+    if (!inspectorOverlay) return;
+    const onResize = (): void => {
+      const group = mainGroupRef.current;
+      if (group === null) return;
+      const plan = widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current);
+      if (!plan.overlay) setInspectorOverlay(false);
+    };
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); };
+  }, [inspectorOverlay]);
   // 窄窗自动收检查器（2026-10-21 设计重做）：744px 门原先只在「打开检查器」时判，
   // 窗口从 1440 缩到 880 时检查器仍占 320px，正文会被压到 ~350px（真机实证）。
   // 只在窗口 resize 时收；侧栏已收起（rail 模式）时跳过——那时检查器仍有空间。
@@ -776,6 +807,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     revealInspector,
     revealInspectorRef,
     toggleInspector,
+    inspectorOverlay,
     terminalDrawer: {
       open: terminalOpen,
       mounted: terminalMounted,

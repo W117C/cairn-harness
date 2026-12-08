@@ -212,8 +212,10 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
 
   it("窄窗开检查器先让侧栏避让；侧栏收起后主区铺满整行", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    // 420(主区最小) + 340(检查器最小) + 3(分隔条) + 1(余量) = 764
-    expect(appSrc).toContain("const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 764");
+    // 520(中栏保底) + 340(右栏最小) + 4(分隔条+余量) = 864；数值只住在 derived/skeleton.ts，
+    // chrome 只转出（ADR 0021：骨架常量单源，不在两个文件各写一份）。
+    expect(appSrc).toContain("INSPECTOR_SIDEBAR_COLLAPSE_BELOW");
+    expect(appSrc).toContain("widthPlanForInspector(groupWidth, sidebarWidthRef.current)");
     expect(appSrc).toContain("mainGroupRef.current.getBoundingClientRect().width");
     expect(appSrc).toContain("setSidebarCollapsed(true)");
     // 2026-10-20：expand 改到侧栏 240ms 收起过渡之后（旧两个 rAF 会抢跑被夹回 0，真机

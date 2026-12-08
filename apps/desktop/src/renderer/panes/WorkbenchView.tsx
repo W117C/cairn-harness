@@ -63,6 +63,7 @@ import type { StreamActions } from "../components/Stream";
 import { SessionHeader } from "../components/SessionHeader";
 import { type PaneKind } from "../components/panes";
 import { PAGE_CONTEXT_ITEMS, localizedPageItems, pageForDestination } from "../navigation";
+import { CENTER_MIN_PX } from "../derived/skeleton";
 import type { QueuedSend } from "../send-queue";
 import type { SurfaceError, SurfaceErrorAction } from "../surface-error";
 import type { DeleteConfirmTarget, SessionConfirmTarget, SessionEditContext, WorkspaceSession } from "../sessions-view";
@@ -290,6 +291,8 @@ export interface WorkbenchViewDeps {
   setActiveRightTab: Dispatch<SetStateAction<RightPaneTab>>;
   openRightTab: (tab: RightPaneTab) => void;
   inspectorCollapsed: boolean;
+  /** 右栏此刻是覆盖层（宽度让路的最后一步，ADR 0021）。 */
+  inspectorOverlay: boolean;
   setInspectorCollapsed: Dispatch<SetStateAction<boolean>>;
   inspectorSaveTimer: MutableRefObject<number | null>;
   inspectorColRef: MutableRefObject<HTMLDivElement | null>;
@@ -639,8 +642,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           )}
         >
         <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
-          <Panel minSize={420}>
-        <main className="main" data-center-column="true" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null) ? "" : undefined}>
+          <Panel minSize={CENTER_MIN_PX}>
+        <main className="main" data-center-column="true" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={gateOpen ? "" : undefined}>
           {/* 氛围层（空态首页的角落辉光 + 粒子）：进会话后淡出并停循环，阅读列保持干净。 */}
           <AmbientField active={showEmpty} />
           {/* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽（680）。
@@ -1060,7 +1063,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             maxSize="55%"
             className="pane-panel"
             onResize={(panelSize) => {
-              setInspectorCollapsed(panelSize.inPixels <= 0);
+              // 覆盖层模式下这一列本来就是 0 宽（内容在固定浮层里），别把状态判成「收起」。
+              if (!deps.inspectorOverlay) setInspectorCollapsed(panelSize.inPixels <= 0);
               const px = Math.round(panelSize.inPixels);
               if (px < 340) return;
               const winW = typeof window !== "undefined" && window.innerWidth > 0 ? window.innerWidth : 1280;
@@ -1081,6 +1085,31 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 可聚焦是正确的；inert 在宽度归 0 的那一刻由 onResize 置上。 */}
             {/* 单窗格占满侧栏（2026-10-24 业主）：开着窗格 → 栏内检查器内容让位（CSS 隐藏 .isp），
                   窗格独占整条侧栏；全关 → 检查器内容回位。⌘⌥I 的整栏开合不受影响。 */}
+            {!deps.inspectorOverlay && <WorkbenchInspector
+              deps={deps}
+              paneTarget={paneTarget}
+              changesFocus={changesFocus}
+              fileTarget={fileTarget}
+              sessionPreview={sessionPreview}
+              setSessionPreview={setSessionPreview}
+              browserLinkTarget={browserLinkTarget}
+              deliveryTrailItems={deliveryTrailItems}
+              deliveryExpandedFor={deliveryExpandedFor}
+              setDeliveryExpandedFor={setDeliveryExpandedFor}
+              onOpenChanges={(round, path) => {
+                changesFocusSeq.current += 1;
+                const file = deliveryTrailItems.find((item) => item.delivery.round === round)?.delivery.files.find((item) => item.path === path);
+                setChangesFocus({ round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
+                openToolbarPane("changes");
+              }}
+              onOpenDetails={(sub) => { setDetailsDialog(sub ?? "timeline"); }}
+            />}
+          </Panel>
+        </Group>
+        </DestinationWorkspace>
+        {/* 宽度让路最后一步（ADR 0021）：连左侧栏都让开也放不下 ⇒ 右栏改覆盖层，不再挤中栏。 */}
+        {deps.inspectorOverlay && !inspectorCollapsed && (
+          <div className="inspector-overlay" data-inspector-overlay="true">
             <WorkbenchInspector
               deps={deps}
               paneTarget={paneTarget}
@@ -1100,9 +1129,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               }}
               onOpenDetails={(sub) => { setDetailsDialog(sub ?? "timeline"); }}
             />
-          </Panel>
-        </Group>
-        </DestinationWorkspace>
+          </div>
+        )}
       </div>
       {/* 视图三档 toast（§3.4）：Ctrl+O 切换时一闪即走 */}
       {viewToast !== null && (
