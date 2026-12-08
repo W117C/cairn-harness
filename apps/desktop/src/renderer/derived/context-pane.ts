@@ -58,6 +58,12 @@ export function paneKindForContextTab(tab: ContextTab): PaneKind | null {
   return null;
 }
 
+/** 右栏页签 → 它渲染的窗格（改动页自己渲染，不给窗格）。 */
+export function paneKindForRightTab(tab: RightPaneTab): PaneKind | null {
+  if (tab === "changes") return null;
+  return tab === "files" ? "file" : tab;
+}
+
 export function contextTabAfterPaneRemoval(
   previous: readonly PaneKind[],
   next: readonly PaneKind[],

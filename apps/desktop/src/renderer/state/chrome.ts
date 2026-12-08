@@ -89,8 +89,6 @@ export interface ChromeState {
   toggleSidebar: () => void;
   // ── 插件侧栏 ──
   pluginSidebarOpen: boolean;
-  pluginSidebarWidth: number;
-  setPluginSidebarWidthPersist: (width: number) => void;
   togglePluginSidebar: () => void;
   closePluginSidebar: () => void;
   // ── 外观档 ──
@@ -170,12 +168,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   useEffect(() => {
     try { window.localStorage.setItem("cairn.pluginSidebar", pluginSidebarOpen ? "1" : "0"); } catch { /* current session still works */ }
   }, [pluginSidebarOpen]);
-  const [pluginSidebarWidth, setPluginSidebarWidth] = useState<number>(() => {
-    try {
-      const n = Number(window.localStorage.getItem("cairn.pluginSidebarWidth"));
-      return Number.isFinite(n) && n > 0 ? Math.max(280, Math.min(420, n)) : 340;
-    } catch { return 340; }
-  });
   // 侧栏宽度：可拖拽，持久在 localStorage。
   // 2026-10-20 真机还原更正：Claude 真机实测侧栏 **198.5pt**（1100×700 原生窗 2× 截图，
   // y=200/400/900/1300 四个高度接缝一致）。旧域 240–280（brief 第九节）据此改为
@@ -384,21 +376,26 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     if (window.innerWidth < INSPECTOR_AUTO_OPEN_MIN) return;
     if (inspectorRef.current?.isCollapsed() ?? true) revealInspector();
   }, [activeId, revealInspector]);
-  const setPluginSidebarWidthPersist = useCallback((width: number): void => {
-    const next = Math.max(280, Math.min(420, width));
-    setPluginSidebarWidth(next);
-    try { window.localStorage.setItem("cairn.pluginSidebarWidth", String(next)); } catch { /* 存储不可用不阻拖动 */ }
-  }, []);
+  // 插件面板的唯一主场是右栏的「插件」临时页（ADR 0021）：不再是独立的第四列，
+  // 所以这里没有自己的宽度——宽度就是右栏的比例宽。
   const togglePluginSidebar = useCallback((): void => {
-    setPluginSidebarOpen((open) => !open);
-  }, []);
+    if (pluginSidebarOpen && activeRightTab === "plugins") {
+      setPluginSidebarOpen(false);
+      setActiveRightTab(RIGHT_DEFAULT_TAB);
+      return;
+    }
+    setPluginSidebarOpen(true);
+    setActiveRightTab("plugins");
+    revealInspector();
+  }, [pluginSidebarOpen, activeRightTab, revealInspector]);
   const closePluginSidebar = useCallback((): void => {
-    const active = document.activeElement;
-    const fromSidebar = active instanceof HTMLElement && active.closest(".mod-sidebar") !== null;
     setPluginSidebarOpen(false);
-    // 从侧栏内部关闭时把焦点还给标题栏入口；点外部关闭不抢焦点。
-    if (fromSidebar) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[data-workbench-tools-trigger]')?.focus() });
-  }, []);
+    if (activeRightTab === "plugins") setActiveRightTab(RIGHT_DEFAULT_TAB);
+    // 从面板内部关闭时把焦点还给「工具」入口；别处关闭不抢焦点。
+    const active = document.activeElement;
+    const fromPanel = active instanceof HTMLElement && active.closest(".context-pane") !== null;
+    if (fromPanel) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[data-workbench-tools-trigger]')?.focus() });
+  }, [activeRightTab]);
   const toggleSidebar = useCallback((): void => {
     exitFocusRef.current();
     const opening = sidebarCollapsed;
@@ -616,7 +613,10 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   /** 「＋」菜单/命令面板用：打开（幂等，不做 toggle）。 */
   const openPane = useCallback((kind: PaneKind): void => {
     if (kind === "plugins") {
+      // 插件页现在是右栏的一条临时页：开它 = 露出右栏并选中那一页（ADR 0021）。
       setPluginSidebarOpen(true);
+      setActiveRightTab("plugins");
+      revealInspector();
       return;
     }
     if (kind === "terminal") {
@@ -648,6 +648,12 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     } else if (tab === "browser") {
       setPaneTabs((tabs) => (tabs.includes("browser") ? tabs : [...tabs, "browser"]));
       notePaneOpened("browser");
+    } else if (tab === "plugins") {
+      setPluginSidebarOpen(true);
+    } else {
+      // 其余临时页（会话预览 / 团队 / 旁聊）：页签存在即窗格开着。
+      setPaneTabs((tabs) => (tabs.includes(tab) ? tabs : [...tabs, tab]));
+      notePaneOpened(tab);
     }
     inspectorPrefSetRef.current = true;
     revealInspector();
@@ -735,8 +741,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     startSidebarDrag,
     toggleSidebar,
     pluginSidebarOpen,
-    pluginSidebarWidth,
-    setPluginSidebarWidthPersist,
     togglePluginSidebar,
     closePluginSidebar,
     themePref,

@@ -3,9 +3,9 @@
 // 现在分别归 改动页 / 详情弹窗 / 进度条。
 import { lazy, Suspense, useEffect, useRef } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
-import { movePane, type PaneKind } from "../components/panes";
+import { movePane, paneLabel, type PaneKind } from "../components/panes";
 import { ChangesPane, type ChangesFocus } from "../components/ChangesPane";
-import { ContextPane } from "../components/context/ContextPane";
+import { ContextPane, type ContextTempTab } from "../components/context/ContextPane";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
 import type { DeliveryTrailItem } from "../derived/trail";
 import {
@@ -14,17 +14,19 @@ import {
   contextTabForRightTab,
   paneKindForContextTab,
   rightTabForPane,
+  paneKindForRightTab,
   type ContextTab,
   type DetailSubTab,
   type RightPaneTab,
 } from "../derived/context-pane";
+import { RIGHT_DEFAULT_TAB, RIGHT_TEMP_TABS, type RightTempTab } from "../derived/skeleton";
 import { runKey } from "../state/session-identity";
 import { useContextPane } from "../state/context-pane";
 import { useStrings } from "../state/locale";
 
 const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ default: m.PaneDock })));
-const EMBEDDED_TABS = ["file", "browser"] as const;
-const CONTEXT_TABS = ["changes", "plan"] as const;
+/** 右栏内容区能承载的窗格（改动页自己渲染，终端是底部抽屉，方案/任务走详情弹窗）。 */
+const RIGHT_PANE_KINDS: readonly PaneKind[] = ["file", "browser", "session", "team", "sidechat", "plugins"];
 
 export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget, sessionPreview, setSessionPreview, browserLinkTarget, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, onOpenChanges, onOpenDetails }: {
   deps: WorkbenchViewDeps;
@@ -66,6 +68,8 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
       }
       return;
     }
+    const removed = previous.find((kind) => !paneTabs.includes(kind));
+    if (removed !== undefined && rightTabForPane(removed) === activeRightTab) setActiveRightTab(RIGHT_DEFAULT_TAB);
     const nextTab = contextTabAfterPaneRemoval(previous, paneTabs, context.tab);
     if (nextTab !== context.tab) {
       context.setTab(nextTab);
@@ -74,7 +78,7 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         document.querySelector<HTMLButtonElement>(`[data-context-tab="${nextTab}"]`)?.focus();
       });
     }
-  }, [paneTabs, context.tab, context.setSection, context.setTab, onOpenDetails, setActiveRightTab]);
+  }, [paneTabs, context.tab, context.setSection, context.setTab, onOpenDetails, setActiveRightTab, activeRightTab]);
   useEffect(() => {
     if (paneTarget === null) return;
     const rt = rightTabForPane(paneTarget.kind);
@@ -105,17 +109,35 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     else openPane(next);
   };
 
+  // 关掉一条临时页：插件页关的是插件侧栏状态，其余关的是窗格本身；
+  // 关的就是当前页时退回默认页，不留一个「选中着不存在的内容」的页签条。
+  const closeRightTempTab = (kind: PaneKind): void => {
+    if (kind === "plugins") deps.closePluginSidebar();
+    else closePane(kind);
+    if (activeRightTab === kind) setActiveRightTab(RIGHT_DEFAULT_TAB);
+  };
+
   const selectContextTab = (tab: ContextTab): void => {
     context.setTab(tab);
     const kind = paneKindForContextTab(tab);
     if (kind !== null) openPane(kind);
   };
-  const embeddedKind = activeRightTab === "files" ? "file" : activeRightTab === "browser" ? "browser" : null;
-  const embeddedActive = embeddedKind !== null;
-  const externalTabs = paneTabs.filter((kind) => kind !== "terminal" && !EMBEDDED_TABS.includes(kind as typeof EMBEDDED_TABS[number]) && !CONTEXT_TABS.includes(kind as typeof CONTEXT_TABS[number]));
+  const tempTabs: ContextTempTab[] = [
+    ...paneTabs.filter((kind): kind is RightTempTab => RIGHT_TEMP_TABS.includes(kind as RightTempTab) && kind !== "plugins"),
+    ...(deps.pluginSidebarOpen ? (["plugins"] as const) : []),
+  ].map((kind) => ({
+    kind,
+    label: paneLabel(kind, strings),
+    onClose: () => { closeRightTempTab(kind); },
+  }));
+  // 单一内容区（ADR 0021）：右栏只有一个 PaneDock，页集合 = 开着的窗格。
+  const dockTabs = RIGHT_PANE_KINDS.filter((kind) => (kind === "plugins" ? deps.pluginSidebarOpen : paneTabs.includes(kind)));
+  const desired = paneKindForRightTab(activeRightTab);
+  const activeKind = desired !== null && dockTabs.includes(desired) ? desired : dockTabs[0] ?? null;
+  const dockActive = activeRightTab !== "changes" && activeKind !== null;
   const sessionKey = activeId === null ? "home" : runKey(activeWorkspace, activeId);
   return (
-    <div className="inspector-col" ref={inspectorColRef} {...(paneTabs.length > 0 ? { "data-panes-open": "true" } : {})}>
+    <div className="inspector-col" ref={inspectorColRef} {...(paneTabs.length > 0 || deps.pluginSidebarOpen ? { "data-panes-open": "true" } : {})}>
       <ContextPane
         open={!inspectorCollapsed}
         title={strings.contextPane.title}
@@ -129,6 +151,7 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         onTabChange={selectContextTab}
         rightTab={activeRightTab}
         onRightTabChange={handleRightTabChange}
+        tempTabs={tempTabs}
       >
         <div className="context-sections-content">
           <div hidden={activeRightTab !== "changes"} className="context-details-content">
@@ -151,13 +174,13 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
               </div>
             )}
           </div>
-          <div hidden={!embeddedActive} className="context-embedded-dock">
+          <div hidden={!dockActive} className="context-embedded-dock">
             <Suspense fallback={null}>
               <PaneDock
-                tabs={["file", "browser"]}
+                tabs={dockTabs}
                 inPopout
                 showActiveActions
-                activeKind={embeddedKind ?? "file"}
+                {...(activeKind !== null ? { activeKind } : {})}
                 {...(paneTarget !== null ? { paneTarget } : {})}
                 {...(changesFocus !== null ? { changesFocus } : {})}
                 events={events}
@@ -180,13 +203,14 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                         resumeQueueFor(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
                     }
                   : {})}
+                onPluginInvoke={deps.fillPluginCommand}
                 onAttach={attachFromPane}
                 pickSignal={pickSignal}
                 onPickResult={handlePickResult}
                 {...(preview !== null && preview.status === "ready" && preview.url !== undefined ? { browserUrl: preview.url } : {})}
                 {...(browserLinkTarget !== null ? { browserLinkTarget } : {})}
                 browserVisible={activeRightTab === "browser" && destination === "chat" && !settingsOpen && !inspectorCollapsed}
-                onClose={closePane}
+                onClose={closeRightTempTab}
                 onOpen={openPane}
                 onReview={(text) => { void send(text); }}
                 onReorder={(from, to) => setPaneTabs((tabs) => movePane(tabs, from, to))}
@@ -196,48 +220,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
           </div>
         </div>
       </ContextPane>
-      {externalTabs.length > 0 && (
-        <div className="pane-dock-zone">
-          <Suspense fallback={null}>
-            <PaneDock
-              tabs={externalTabs}
-              {...(paneTarget !== null ? { paneTarget } : {})}
-              {...(changesFocus !== null ? { changesFocus } : {})}
-              events={events}
-              sessionId={activeId}
-              workspace={activeWorkspace}
-              {...(fileTarget !== null ? { fileTarget } : {})}
-              {...(sessionPreview !== null ? { sessionPreview } : {})}
-              onSwitchSession={(id, workspace) => {
-                openSession(id, workspace);
-                setSessionPreview(null);
-                closePane("session");
-              }}
-              {...(sessionPreview !== null
-                ? {
-                    onSessionPreviewSend: (text: string, running: boolean) =>
-                      sendTo(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace, text, [], { running }),
-                    onSessionPreviewStop: () =>
-                      cancelRunHeal(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
-                    onSessionPreviewResume: () =>
-                      resumeQueueFor(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
-                  }
-                : {})}
-              onAttach={attachFromPane}
-              pickSignal={pickSignal}
-              onPickResult={handlePickResult}
-              {...(preview !== null && preview.status === "ready" && preview.url !== undefined ? { browserUrl: preview.url } : {})}
-              {...(browserLinkTarget !== null ? { browserLinkTarget } : {})}
-              browserVisible={destination === "chat" && !settingsOpen && !inspectorCollapsed}
-              onClose={closePane}
-              onOpen={openPane}
-              onReview={(text) => { void send(text); }}
-              onReorder={(from, to) => setPaneTabs((tabs) => movePane(tabs, from, to))}
-              onPopout={(kind) => { void window.agent.panePopout(kind, activeId ?? undefined); }}
-            />
-          </Suspense>
-        </div>
-      )}
     </div>
   );
 }

@@ -547,12 +547,6 @@ export const STR = {
     assign: "归到项目",
     unassign: "取消归属",
   },
-  pluginSidebar: {
-    aria: "插件侧栏",
-    title: "已加载插件",
-    close: "关闭插件侧栏",
-    resize: "调整插件侧栏宽度",
-  },
   pluginSurface: {
     missing: "主进程没有返回插件快照",
     retry: "重试",
@@ -759,7 +753,7 @@ export const STR = {
     cycleTab: "下一个 / 上一个任务（可在设置里关）",
     cycleSession: "下一个 / 上一个任务",
     sidebar: "开关侧栏",
-    pluginSidebar: "开合插件侧栏（右侧：插件/技能/命令）",
+    pluginSidebar: "开合右栏的插件页（插件/技能/命令）",
     inspector: "开合检查器（右侧：改动 / 计划 / 时间线）",
     pluginOverlay: "开合插件侧栏（覆盖式首版）",
     // 窗格组（两条显式行；其余由 PANE_SHORTCUTS 生成）

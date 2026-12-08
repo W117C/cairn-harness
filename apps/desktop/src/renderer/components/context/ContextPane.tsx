@@ -96,6 +96,7 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
     <div
       ref={rootRef}
       className="context-pane"
+      id="context-right-pane"
       data-context-root
       data-open={props.open ? "true" : "false"}
       data-context-section-active={props.section}

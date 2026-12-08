@@ -114,7 +114,7 @@ svg { display: block; }
 
 /* ══ 外壳 ═══════════════════════════════════════════════════════════ */
 /* 52px 官方 SessionHeader 的几何与表面在 components/session-header.css。 */
-.shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; }
+.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
 .fatal { display: flex; flex-direction: column; gap: var(--space-md); align-items: center; justify-content: center; height: 100%; }
 .fatal h1 { font-size: var(--fs-title-lg); margin: 0; }
 .fatal-note { color: hsl(var(--text-400)); max-width: 520px; text-align: center; }
@@ -3326,7 +3326,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 /* ══ 窗格区（蓝本 §3.4 网格化：多窗格同屏、纵向堆叠、可拖行高）═══ */
 .main-group { min-width: 0; height: 100%; }
 .main-group [data-panel], .main-group > div { height: 100%; min-width: 0; }
-/* 检查器分隔手柄：与 .side-handle / .mod-sidebar-resize 同一配方（统一 resize 语言）——
+/* 检查器分隔手柄：与 .side-handle 同一配方（统一 resize 语言）——
    9px 热区（::after 向两侧扩 3px，指针落在伪元素上仍触发宿主 hover）+ hover/拖拽出
    1px 提示线 + col-resize 光标。此前 3px 宽 hairline 常显底 + alpha-3 hover，热区几乎摸不到。 */
 .pane-handle {
@@ -3424,36 +3424,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .pane-empty-note { margin: 0; font-size: var(--fs-caption-sm); line-height: 1.8; color: hsl(var(--text-400)); }
 .pane-empty-mark { display: inline-flex; color: hsl(var(--text-300) / 70%); margin-bottom: 2px; }
 .pane-list { display: flex; flex-direction: column; gap: var(--space-sm); }
-.mod-sidebar {
-  position: relative; width: clamp(280px, 24vw, 340px); min-width: 280px; height: 100%;
-  display: flex; flex-direction: column;
-  background: hsl(var(--bg-000)); border-left: 1px solid var(--hairline-strong);
-  animation: mod-slide-in var(--t-fast);
-}
-@keyframes mod-slide-in { from { transform: translateX(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-.mod-sidebar-resize {
-  position: absolute; left: -3px; top: 0; bottom: 0; width: 8px; z-index: 2;
-  cursor: col-resize; touch-action: none;
-}
-.mod-sidebar-resize::after {
-  content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px;
-  background: transparent; transition: background var(--t-instant);
-}
-.mod-sidebar-resize:hover::after, .mod-sidebar-resize:focus-visible::after { background: hsl(var(--accent-control) / 55%); }
-.mod-sidebar-resize:focus-visible { outline: none; }
-.mod-sidebar-head {
-  display: flex; align-items: center; justify-content: space-between;
-  height: 42px; padding: 0 var(--space-sm); border-bottom: 1px solid var(--hairline); flex: none;
-}
-.mod-sidebar-title { font-size: var(--fs-body-md); font-weight: var(--fw-bold); color: hsl(var(--text-000)); }
-.mod-sidebar-body { flex: 1; min-height: 0; overflow: auto; }
-.mod-sidebar-body .plugin-pane { padding: var(--space-sm); }
-/* 2026-12-04（bug 8）：这组规则原先写的是 `.page-frame*` —— PageFrame 早已改用 PageShell
-   （渲染 .ui-page / .ui-page-head / .ui-page-title / .ui-page-tools），旧类名在 tsx 里零使用，
-   于是整组规则静默失效：侧栏内重复的大标题「插件」没被隐藏，筛选 chips 也没隐藏。
-   「代码在、没接线」——同壁纸页 wallpaper.css 未 import 那次。类名已迁到 .ui-page*。 */
 .mod-plugin-surface .ui-page { padding: 8px 4px 24px; gap: 12px; }
-/* 侧栏已有 .mod-sidebar-title「已加载插件」，内层不再重复大标题。 */
+/* 右栏页签已经写了「插件」，内层不再重复大标题。 */
 .mod-plugin-surface .ui-page-head { display: none; }
 .mod-plugin-surface .ui-page-tools { width: 100%; flex-wrap: wrap; }
 .mod-plugin-surface .ui-page-tools .ui-search { flex: 1; min-width: 120px; width: auto; }
@@ -3466,14 +3438,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .mod-plugin-surface .ap-card { padding: 7px 10px; gap: var(--space-xs); }
 .mod-plugin-surface .ap-card-ico { width: 26px; height: 26px; font-size: 13px; }
 
-/* 窄窗自适应（2026-10-21）：宽窗是挤窄主栏的第三列；窄窗改成覆盖层，
-   避免 280px 最小宽把主栏压到不可读。 */
-@media (max-width: 1120px) {
-  .mod-sidebar {
-    position: fixed; top: var(--session-header-height); right: 0; bottom: 0; z-index: 70;
-    width: min(340px, 85vw); box-shadow: var(--shadow-pop);
-  }
-}
 .plugin-pane { height: 100%; min-height: 0; overflow-y: auto; padding: var(--space-sm); }
 .plugin-pane .ap-split.has-drawer { grid-template-columns: minmax(0, 1fr); }
 /* 2026-12-02 业主：「第 1 轮」卡要与上方的「已编辑」卡同宽对齐。

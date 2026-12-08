@@ -52,7 +52,10 @@ const MICRO = [
   // 2026-11-03：.provider-dot 已不再是可点元素（业主：一枚长得像状态栏的暗门）。
   // 它退回只读事实位后没有 hover/按下反馈可谈，故移出微反馈族——不是放松判据：
   // 「页脚不再多一道通往设置的门」这条由 pane-disclosure 的单入口判据接着钉。
-  ".pane-handle", ".mod-sidebar-resize::after",
+  // 2026-12-08（ADR 0021）：.mod-sidebar-resize 随插件第四列一起下架——那条缝不再存在，
+  // 没有 hover 反馈可谈。不是放松判据：右栏的分隔手柄 .pane-handle 仍在这张表里，
+  // 「拖右栏有 60ms 反馈」这条还是同一处钉着。
+  ".pane-handle",
 ];
 
 /** 颜色系白名单：这些属性过渡不触发布局（transform/stroke 走合成器）。 */

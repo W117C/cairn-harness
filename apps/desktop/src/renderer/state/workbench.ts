@@ -4,6 +4,7 @@ import { useEmptySurfaceEffects } from "./empty-surface";
 import { useProjectActions } from "./projects";
 import { useProjectLists } from "./use-project-lists";
 import { useRunQueue } from "./run-queue";
+import { publishQueueCount } from "./queue-persistence";
 import { noteWorkspaceContext, windowWorkspaceApplied } from "./window-workspace";
 import { useSessionPrefsHydration } from "./session-prefs";
 import { useSessionSurfaceMode } from "./session-surface-mode";
@@ -82,8 +83,8 @@ export function useWorkbenchModel() {
   // 只显示**当前会话**那张；归属未知（老载荷/headless）落 "" 键，照旧显示但不参与按会话回答。
   // 必须是 state（不只是 ref）：并发会话各停一张卡时，切到 A 要能把 A 那张重新画出来；
   // 单一 ask 态会让后到的卡永久覆盖先到的卡。
-  const [askBySid, setAskBySid] = useState<ReadonlyMap<string, AskPayload>>(new Map());
-  const askById = useRef(new Map<string, AskPayload>());
+  const [askBySid, setAskBySid] = useState<ReadonlyMap<string, readonly AskPayload[]>>(new Map());
+  const askById = useRef(new Map<string, AskPayload[]>());
   // 一轮 run 的唯一状态机（2026-12-07 第一批 b）：原来是 runningSet/runGen/stoppedIds/
   // runStartBySession/lastDeltaAt 五份内存态，各自记录同一件事的一部分、且没有身份。
   // 现在每轮有 runId（主进程发），起跑/收束/停止/最后活动都是这一条记录的属性。
@@ -171,7 +172,7 @@ export function useWorkbenchModel() {
   // 检查器 / 窗格集 / v6 预览。
   const {
     sidebarCollapsed, sidebarWidth, sidebarWidthRef, persistSidebarWidth, startSidebarDrag, toggleSidebar,
-    pluginSidebarOpen, pluginSidebarWidth, setPluginSidebarWidthPersist, togglePluginSidebar, closePluginSidebar,
+    pluginSidebarOpen, togglePluginSidebar, closePluginSidebar,
     themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize,
     viewMode, setViewMode, viewToast, setViewToast, viewRef, viewToastTimer,
     focusMode, toggleFocusMode,
@@ -181,24 +182,14 @@ export function useWorkbenchModel() {
     preview, openPreview, exportActiveProject,
   } = useChrome({ setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef });
 
-  // 导出回执与预览同住 chrome 簇（preview-order 判卷按两个源码锚点切片，那一对锚点必须同住一个文件，
-  // 故一并搬过去——**注释里不写源码字面量**：判卷用 indexOf 找锚点，注释里写了会被先命中）。
-
-  // 插件命令行「填入」到 Composer（不直接发送）：只动输入框那一格。
   const fillPluginCommand = useCallback((invoke: string): void => {
     setInjectedText(`/${invoke.replace(/^\/+/, "")} `);
     setInjectedTextSeq((seq) => seq + 1);
   }, []);
-  // Plan 模式（2026-11-03 业主口径）：是否先出方案由 **agent 自己判断**（系统提示词纪律 2 的
-  // 自判面 + propose_plan 工具 + 方案门写禁）。用户不再手动武装——渲染层不再发 planRequired，
-  // RunRequest 的字段与主进程的方案门机制保留（协议兼容；CLI/判卷仍可用）。
-  // P3-3 命令面板（⌘K / 侧栏搜索钮）。
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // 会话日志查看器（批 132）：错误条 / 命令面板共用；只存 id，标题在渲染时从 sessions 派生。
   const [logTarget, setLogTarget] = useState<string | null>(null);
   const [pendingSend, setPendingSend] = useState(false);
   const showEmpty = activeId === null && events.length === 0 && !pendingSend;
-  // 项目清单簇（2026-12-06 最后一轮收尾：从本文件纯搬移，逻辑未改）。
   const {
     chipOpen, chipQuery, setChipQuery, chipRecent, chipRef, closeChip, openChipPopover,
     recentEnvironmentProjects, touchWorkspace,
@@ -439,7 +430,7 @@ export function useWorkbenchModel() {
 
   useEmptySurfaceEffects({ showEmpty, composerZoneRef, prevEmptyRect });
 
-  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
+  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts });
     const activate = useCallback((id: string | null) => {
     activeIdRef.current = id;
     setActiveId(id);
@@ -520,13 +511,11 @@ export function useWorkbenchModel() {
       if (openPending.current === pending) openPending.current = null;
       failures.push(`会话打开失败：${err instanceof Error ? err.message : String(err)}`);
     });
-    // 快照判据取在**发起读取之前**：读取在飞期间本窗口可能已改过队列（写已落盘、dirty 已清）；
-    // 回包时拿「此刻」的 revision 与它自己比是恒等式，会把新消息覆盖成旧快照。
+    // 发请求前记下队列版本，防止迟到的读盘结果覆盖用户已经保存的新消息。
     const queueRevisionsAtRead = new Map(queueRevision.current);
     const queueDirtyAtRead = new Set(queueDirty.current);
     const queueRead = window.agent.queueGet(id, sessionWs ?? undefined);
-    // 读取仍并行，但落键必须等打开回包：归属未知时键要用 `r.session.workspace`，两个回包的
-    // 到达顺序没有保证；`queueGet` 先回就落旧键（搬运分支已在归属采纳后删除）。
+    // 两次读取并行；队列状态等打开回包提供工作区后再写。
     const queued = Promise.all([queueRead, opened]).then(([{ items }]) => {
       if (seq !== openSeq.current) return;
       // 键按回包后的归属算（opened 已落定）；快照判据仍是读取发起时的那一份。
@@ -540,6 +529,7 @@ export function useWorkbenchModel() {
         revisionsNow: queueRevision.current,
       })) {
         setQueueLocal(queueKey, fromSessionQueueEntries(items, () => ++queueSeq.current));
+        publishQueueCount(id, items.length, resolvedQueueWs ?? activeWorkspace);
       }
     }).catch((err: unknown) => {
       failures.push(`发送队列读取失败：${err instanceof Error ? err.message : String(err)}`);
@@ -779,7 +769,7 @@ export function useWorkbenchModel() {
   // 这样后台会话的排队不因切换会话而丢失，自动派发也只认原会话。
   const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, runStore, force, thinkingBySession, pendingThinking, modeRef, modeBySession, surfaceModeBySession, pendingSurfaceMode, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef, providerInfo });
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
-  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace });
+  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, asksForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, modes: modeBySession, force });
   // usage 只随事件流变（心跳每秒重渲染也走这里）；usageStats 是头像菜单「用量统计」面板（批 130）。
   const usage = useMemo(() => usageAggregate(events), [events]);
@@ -910,7 +900,7 @@ export function useWorkbenchModel() {
     setFindOpen(true);
     findRef.current?.focus();
   }, []);
-  useAppCommands({ togglePane, closeLastPane, newSession: newSessionInChat, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRunHeal, runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, askForActive, pendingClarify, pendingPlan, requestPickElement, outlineOpen, setOutlineOpen, stick, toggleInspector, toggleFocusMode, handleOpenPalette, pickAndAddProject, setSettingsSection, setSettingsOpen, paletteOpen, findOpen, setFindOpen, closeFind, startBarRename, findStep, closeSessionToHome, cycleSessionOrToast, handlePaletteAction, openFindBar, findRef, setDragOverApp, projectsRef, handleAddProject });
+  useAppCommands({ togglePane, closeLastPane, newSession: newSessionInChat, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRunHeal, runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, asksForActive, pendingClarify, pendingPlan, requestPickElement, outlineOpen, setOutlineOpen, stick, toggleInspector, toggleFocusMode, handleOpenPalette, pickAndAddProject, setSettingsSection, setSettingsOpen, paletteOpen, findOpen, setFindOpen, closeFind, startBarRename, findStep, closeSessionToHome, cycleSessionOrToast, handlePaletteAction, openFindBar, findRef, setDragOverApp, projectsRef, handleAddProject });
 
     // v6 交付卡：同一份投影同时供卡片与"最后一轮"判定（恢复上一版只对最后一轮有意义）。
   const deliveries = useMemo(() => turnDelivery(events), [events]);
@@ -950,6 +940,8 @@ export function useWorkbenchModel() {
   onToggleFold: toggleFoldRound,
   // 错误行「重试」：最后一轮输入再跑一轮（追加；运行中 Stream 侧不摆按钮）
   onRetryLast: handleRetryLast,
+  /** denied 收束后的「换个办法继续」：重发同一句 + 一句「请换个办法」的前情。 */
+  onRetryAfterDenial: () => handleRetryLast(true),
   running: runningActive,
   // 产物直达（2026-10-16）：工具交付的东西给一个入口，指向**落盘那一份**
   // （不是模型在回复里重新抄的那份）。可预览的走 openPreview，其余回落 Finder。
@@ -1087,7 +1079,7 @@ export function useWorkbenchModel() {
     jumpToRound,
     unfoldAllTurns,
     foldAllTurns,
-    askForActive,
+    asksForActive,
     setLastNotice,
     pendingClarify,
     pendingPlan,
@@ -1154,8 +1146,6 @@ export function useWorkbenchModel() {
     closePane,
     send,
     setPaneTabs,
-    pluginSidebarWidth,
-    setPluginSidebarWidthPersist,
     closePluginSidebar,
     fillPluginCommand,
     viewToast,

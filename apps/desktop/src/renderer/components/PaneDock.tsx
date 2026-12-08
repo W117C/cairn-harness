@@ -834,6 +834,8 @@ export function PaneDock(props: {
   activeKind?: PaneKind;
   /** 交付卡点行：打开变更窗格并选中该轮该文件（seq 递增触发一次）。 */
   changesFocus?: ChangesFocus;
+  /** 插件页「填入命令」：把 `/invoke` 推进 composer（不直接发送）。 */
+  onPluginInvoke?: (invoke: string) => void;
   /** 命令面板快速打开：文件路径 + 递增序号 + 所属项目；PaneDock 激活文件标签，FilePane 展开并预览。 */
   fileTarget?: { path: string; seq: number; workspace: string | null };
   /** 顶栏工具的显式导航；已挂载的目标也要切到前台，不靠 toggle 卸载重建。 */
@@ -1140,7 +1142,7 @@ export function PaneDock(props: {
               )}
               {kind === "sidechat" && <SidechatPane sessionId={props.sessionId ?? null} workspace={props.workspace ?? null} />}
               {kind === "team" && <TeamPane />}
-              {kind === "plugins" && <PluginSurface workspace={props.workspace ?? null} />}
+              {kind === "plugins" && <PluginSurface className="mod-plugin-surface" workspace={props.workspace ?? null} {...(props.onPluginInvoke !== undefined ? { onInvoke: props.onPluginInvoke } : {})} />}
               {kind === "session" && (
                 <SessionPreviewPane
                   target={props.sessionPreview ?? null}

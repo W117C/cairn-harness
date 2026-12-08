@@ -25,8 +25,7 @@
 /* 窗格里的工作台页按**容器宽**收口，不按窗口宽：右栏 320–360 在 1440 窗口里也会出现。
    插件页的标题区原本是「标题 + 240px 搜索框」横排，在 360 栏里标题被挤成竖排。
    窄容器下改为上下两行，搜索框吃满。 */
-.pane-chunk-body,
-.mod-sidebar-body { container-type: inline-size; }
+.pane-chunk-body { container-type: inline-size; }
 @container (max-width: 520px) {
   .ap-head {
     flex-direction: column;

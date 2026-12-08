@@ -145,7 +145,7 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
               <span>{STR.logViewer.open}</span>
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.CheckboxItem className="menu-item" aria-label={STR.sessionHeader.pluginsAria} aria-controls="mod-sidebar" checked={props.pluginSidebarOpen} onCheckedChange={props.onTogglePluginSidebar}>
+          <DropdownMenu.CheckboxItem className="menu-item" aria-label={STR.sessionHeader.pluginsAria} aria-controls="context-right-pane" checked={props.pluginSidebarOpen} onCheckedChange={props.onTogglePluginSidebar}>
             <span className="wt-ico" aria-hidden="true"><Puzzle size={14} /></span>
             <span>{props.pluginSidebarOpen ? STR.sessionHeader.pluginsHide : STR.sessionHeader.pluginsShow}</span>
             <span className="sub">⌘⌥B</span>

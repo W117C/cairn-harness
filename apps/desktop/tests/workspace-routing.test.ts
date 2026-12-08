@@ -46,7 +46,7 @@ describe("会话作用域调用的工作区路由", () => {
   it("技能正文按窗口工作区读（快照与正文不能来自两个项目）", () => {
     expect(app).toContain("skillBody(selectedName, props.workspace ?? undefined)");
     expect(app).toContain("skillBody(invoke, props.workspace ?? undefined)");
-    expect(app).toContain("<PluginSurface workspace={props.workspace ?? null} />");
+    expect(app).toContain("<PluginSurface className=\"mod-plugin-surface\" workspace={props.workspace ?? null}");
   });
 
   it("会话日志按窗口工作区读（同 id 时不让「查看日志」变成无解释的错误）", () => {
