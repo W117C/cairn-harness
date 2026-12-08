@@ -21,19 +21,20 @@ describe("运行状态条", () => {
     expect(app, "App 里不该再留一份自己的文案三元链").not.toContain('finishing ? "收尾中"');
   });
 
-  it("仅运行/已停时出现，读 phaseLabel + elapsedSec + 累计步数", () => {
+  it("仅保留读屏相位播报，移除输入框顶部可见状态条与已停止占位", () => {
+    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const app = readAppSurface();
     expect(src).toContain("{(props.running || props.stopped) && (");
-    expect(src).toContain('className="cc-phase"');
-    expect(src).toContain('<span role="status" aria-live="polite">{props.phaseLabel}</span>');
-    // 每秒变化的 elapsed/步数不许进 live region（读屏会被每秒播报淹没）。
-    expect(src).toContain('<span className="cc-phase-dim" aria-hidden="true">{String(props.elapsedSec)}s</span>');
-    // 2026-10-24 业主：输入框不放加载动效（只有呼吸点）；动效在对话流的助手行标记上（Stream .spark）。
-    expect(src).toContain('<span className="cc-phase-dot" data-running={props.running ? "true" : "false"} aria-hidden="true" />');
+    expect(src).toContain('className="cc-phase-sr"');
+    expect(src).toContain('<span className="cc-phase-sr" role="status" aria-live="polite">{props.phaseLabel}</span>');
     // 位置敏感：CairnLoader 仍在 Stream/ThinkingLive 合法（对话流标记），这里钉的是输入框不带它。
     expect(src).not.toContain("CairnLoader");
-    expect(src).toContain("{props.phaseLabel}");
-    expect(src).toContain("{(props.runSteps ?? 0) > 0 &&");
-    expect(src).toContain("{String(props.runSteps)} 步");
-    expect(src).toContain("{String(props.elapsedSec)}s");
+    expect(css).toContain(".cc-phase-sr");
+    expect(css).toContain("clip-path: inset(50%);");
+    expect(css).not.toContain(".cc-phase-dot");
+    expect(app).not.toContain('className="cc-phase"');
+    expect(app).not.toContain("cc-phase-dot");
+    expect(app).not.toContain("placeholderStopped");
+    expect(app).not.toContain("已停止 · 可继续派活");
   });
 });

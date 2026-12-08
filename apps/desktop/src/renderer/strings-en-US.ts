@@ -465,7 +465,6 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     placeholderQueue: "Loading queued messages…",
     placeholderSession: "The session is still loading; try again",
     placeholderCreating: "Creating a session…",
-    placeholderStopped: "Stopped · ready for another task",
     workspaceAria: "Workspace",
     suggestionKbdTip: "Suggest a next step: press Tab to have Cairn propose what to do next",
     suggestionFail: "Could not suggest a next step ({brief}); press Tab again to retry.",

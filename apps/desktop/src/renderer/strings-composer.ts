@@ -8,7 +8,6 @@ export const composerStrings = {
     placeholderQueue: "正在载入排队消息…",
     placeholderSession: "任务未读取完成，请先重试",
     placeholderCreating: "正在创建任务…",
-    placeholderStopped: "已停止 · 可继续派活",
     workspaceAria: "当前工作区",
     suggestionKbdTip: "想下一条：按 Tab 让 Cairn 提一个下一步建议",
     suggestionFail: "想建议失败（{brief}）——再按一次 Tab 重试。",

@@ -751,17 +751,8 @@ export function Composer(props: {
           onDirectoryOutside: () => { toast(STR.composer.dropDirHint); },
         })}
       >
-        {/* 运行状态条（2026-10-18）：phaseLabel/elapsed/steps 三件此前只传不用——用户看得到停止键，
-            却看不到“在等审批 / 思考中 / 已停止”，也看不到跑了多久。仅在跑或已停时占位。
-            2026-11-05：live region 只包相位文案；elapsed 每秒变化，若容器整体 aria-live，读屏会
-            每秒播报一次「思考中 3s/4s/5s」，把真正要说的状态淹没。 */}
         {(props.running || props.stopped) && (
-          <div className="cc-phase">
-            <span className="cc-phase-dot" data-running={props.running ? "true" : "false"} aria-hidden="true" />
-            <span role="status" aria-live="polite">{props.phaseLabel}</span>
-            {props.running && <span className="cc-phase-dim" aria-hidden="true">{String(props.elapsedSec)}s</span>}
-            {(props.runSteps ?? 0) > 0 && <span className="cc-phase-dim" aria-hidden="true">{String(props.runSteps)} 步</span>}
-          </div>
+          <span className="cc-phase-sr" role="status" aria-live="polite">{props.phaseLabel}</span>
         )}
         {/* C-37 斜杠菜单（内置两条 + 工作区 loose skills；2026-10-18 接通 §8 #14） */}
         {slashHits.length > 0 && (
@@ -933,7 +924,6 @@ export function Composer(props: {
             : disabled && props.disabledReason === "creating" ? STR.composer.placeholderCreating
             : disabled && props.running ? STR.composer.placeholderGate
             : disabled ? STR.composer.placeholderCreating
-            : props.stopped ? STR.composer.placeholderStopped
             : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图）：2026-12-07 起代码真的排队了，文案不再是谎
             : STR.composer.placeholder
           }
