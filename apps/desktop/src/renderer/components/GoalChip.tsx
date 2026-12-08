@@ -8,6 +8,7 @@ import { useStrings } from "../state/locale";
 
 export function GoalChip(props: {
   trace: GoalTrace;
+  menuSide?: "top" | "bottom";
   onPause: () => void;
   onResume: () => void;
   onClear: () => void;
@@ -34,22 +35,24 @@ export function GoalChip(props: {
             <ChevronDown size={11} />
           </button>
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content className="pop-rd" side="bottom" align="end" sideOffset={4}>
-          {stopped === null && paused === null && (
-            <DropdownMenu.Item className="menu-item" onSelect={props.onPause}>{STR.goal.pause}</DropdownMenu.Item>
-          )}
-          {stopped === null && paused !== null && (
-            <DropdownMenu.Item className="menu-item" onSelect={props.onResume}>{STR.goal.resume}</DropdownMenu.Item>
-          )}
-          {stopped === null ? (
-            <DropdownMenu.Item className="menu-item danger-text" onSelect={props.onClear}>{STR.goal.clear}</DropdownMenu.Item>
-          ) : (
-            <DropdownMenu.Item className="menu-item" onSelect={props.onDismiss}>{STR.goal.dismiss}</DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item className="menu-item" disabled>
-            {STR.goal.budget.replace("{turns}", String(spec.maxTurns)).replace("{usd}", usd)}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="pop-rd" side={props.menuSide ?? "bottom"} align="end" sideOffset={4}>
+            {stopped === null && paused === null && (
+              <DropdownMenu.Item className="menu-item" onSelect={props.onPause}>{STR.goal.pause}</DropdownMenu.Item>
+            )}
+            {stopped === null && paused !== null && (
+              <DropdownMenu.Item className="menu-item" onSelect={props.onResume}>{STR.goal.resume}</DropdownMenu.Item>
+            )}
+            {stopped === null ? (
+              <DropdownMenu.Item className="menu-item danger-text" onSelect={props.onClear}>{STR.goal.clear}</DropdownMenu.Item>
+            ) : (
+              <DropdownMenu.Item className="menu-item" onSelect={props.onDismiss}>{STR.goal.dismiss}</DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item className="menu-item" disabled>
+              {STR.goal.budget.replace("{turns}", String(spec.maxTurns)).replace("{usd}", usd)}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
       </DropdownMenu.Root>
     </span>
   );

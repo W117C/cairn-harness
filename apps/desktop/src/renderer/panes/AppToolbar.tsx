@@ -85,6 +85,7 @@ interface AppToolbarProps {
   onToggleTerminal?: () => void;
   activeRightTab?: RightPaneTab;
   onOpenRightTab?: (tab: "changes" | "files" | "browser") => void;
+  onOpenDetails?: () => void;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -257,6 +258,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
           onToggleInspector={onToggleInspector}
           onTogglePluginSidebar={togglePluginSidebar}
           onToggleFocusMode={toggleFocusMode}
+          {...(deps.onOpenDetails !== undefined ? { onOpenDetails: deps.onOpenDetails } : {})}
         />
       )}
     />

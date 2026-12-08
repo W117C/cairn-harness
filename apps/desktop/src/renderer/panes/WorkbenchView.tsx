@@ -33,6 +33,7 @@ import type { AppDestination,SectionId } from "../app-controls";
 const AddProjectMenu = lazy(() => import("../components/AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
 const ApprovalCard = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalCard })));
 const BackgroundCommands = lazy(() => import("../components/BackgroundCommands").then((m) => ({ default: m.BackgroundCommands })));
+const SessionDetailsDialog = lazy(() => import("../components/SessionDetailsDialog").then((m) => ({ default: m.SessionDetailsDialog })));
 import type { ChangesFocus } from "../components/ChangesPane";
 import { ClarifyCard } from "../components/ClarifyCard";
 import type { PaletteAction } from "../components/CommandPalette";
@@ -46,7 +47,7 @@ import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { WorkbenchInspector } from "./WorkbenchInspector";
 import { OutlinePanel } from "../components/Outline";
-import type { RightPaneTab } from "../derived/context-pane";
+import type { DetailSubTab, RightPaneTab } from "../derived/context-pane";
 import { TerminalDrawer } from "../components/TerminalDrawer";
 import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
@@ -56,6 +57,8 @@ import { Popover } from "../components/Popover";
 import { providerNotConfiguredNotice } from "../provider-failure";
 import { NewSessionHome } from "../components/NewSessionHome";
 import { QueueDock } from "./QueueDock";
+import { WorkProgressStrip } from "../components/WorkProgressStrip";
+import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
 import { todoProjection } from "../derived/todo";
 import type { StreamActions } from "../components/Stream";
 import { SessionHeader } from "../components/SessionHeader";
@@ -377,6 +380,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const browserLinkSeqRef = useRef(0);
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
+  const [detailsDialog, setDetailsDialog] = useState<DetailSubTab | null>(null);
   const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, persistInspectorRatio, activeRightTab, openRightTab, setInspectorCollapsed, inspectorSaveTimer, terminalDrawer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
@@ -516,6 +520,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   };
   // 工作状态面板（2026-11-04 截图右上角）：todo_write 清单投影 + 运行读数（阶段/耗时/步数）。
   const workTodos = useMemo(() => todoProjection(events), [events]);
+  const goalVisible = activeId !== null && goalTrace !== null && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at);
+  useEffect(() => { setDetailsDialog(null); }, [activeId, activeWorkspace]);
   // 顶栏项目下拉的开合（2026-12-06 第二批第 1 项）。AppToolbar 是纯函数，状态放这里。
   // 2026-12-06 验收小修 1：顶栏项目下拉是**被控层**，开合真相在 Composer 浮层槽（与底栏层互斥）。
   // WorkbenchView 只做投影：槽位给到 project 时才渲染菜单，关项目时回 none。
@@ -577,7 +583,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (composerMenuSignal !== null && composerMenuSignal.seq !== 0) applyToolbarLayer("project", false);
   }, [composerMenuSignal, applyToolbarLayer]);
 
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  const { toolbarContext, toolbarCenter, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, onOpenDetails: () => { setDetailsDialog("timeline"); }, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -597,7 +603,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         pageMode={destination !== "chat"}
         context={settingsOpen || destination !== "chat" ? undefined : toolbarContext ?? undefined}
         titleContent={settingsOpen || destination !== "chat" ? undefined : toolbarCenter ?? undefined}
-        details={settingsOpen || destination !== "chat" ? undefined : toolbarAside ?? undefined}
         tools={settingsOpen ? undefined : toolbarRight}
       />
       <div className="shell">
@@ -825,6 +830,29 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               <BackgroundCommands key={runKey(activeWorkspace, activeId)} sessionId={activeId} workspace={activeWorkspace ?? undefined} />
             )}
             {activeId !== null && <SessionLoadNotice loading={queueLoading} error={deps.sessionLoadError} onRetry={deps.retrySessionOpen} />}
+            {activeId !== null && !showEmpty && (
+              <WorkProgressStrip
+                running={runningActive}
+                elapsedSec={elapsedSec}
+                steps={runSteps}
+                todos={workTodos}
+                goalVisible={goalVisible}
+                goalTrace={goalTrace}
+                onPauseGoal={() => { goalAct({ pause: true }); }}
+                onResumeGoal={() => { goalAct({ resume: true }); }}
+                onClearGoal={() => { goalAct({ clear: true }); }}
+                onDismissGoal={() => {
+                  const sid = activeIdRef.current;
+                  if (sid === null || goalTrace === null) return;
+                  const ws = activeWorkspaceRef.current;
+                  setDismissedGoals((prev) => {
+                    const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);
+                    writeDismissedGoals(next);
+                    return next;
+                  });
+                }}
+              />
+            )}
             <Composer
               skills={skills}
               disabled={composerLock !== null}
@@ -1051,6 +1079,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 setChangesFocus({ round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
                 openToolbarPane("changes");
               }}
+              onOpenDetails={(sub) => { setDetailsDialog(sub ?? "timeline"); }}
             />
           </Panel>
         </Group>
@@ -1122,6 +1151,25 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         templates={templates}
         handleCreateFromDialog={handleCreateFromDialog}
       />
+      {detailsDialog !== null && activeId !== null && (
+        <Suspense fallback={null}>
+          <SessionDetailsDialog
+            sessionKey={runKey(activeWorkspace, activeId)}
+            initialSubTab={detailsDialog}
+            events={events}
+            usage={usage}
+            steps={steps}
+            {...(chosenCtx !== undefined ? { chosenCtx } : {})}
+            workspace={activeWorkspace}
+            isolated={activeSession?.isolated === true}
+            onJump={deps.jumpToEvent}
+            onOpenPane={openPane}
+            onRestore={deps.handleRestoreSnapshot}
+            onCompact={compactNow}
+            onClose={() => { setDetailsDialog(null); }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

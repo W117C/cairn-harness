@@ -1,13 +1,9 @@
-// 右侧单层工作台：改动 / 文件 / 浏览器 / 详情（时间线、计划、用量、环境、连接器）。
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+// 右侧单层工作台：改动 / 文件 / 浏览器（低频详情收拢进按需居中弹窗）。
+import { lazy, Suspense, useEffect, useRef } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
-import { Inspector } from "../components/Inspector";
 import { movePane, type PaneKind } from "../components/panes";
 import { ChangesPane, type ChangesFocus } from "../components/ChangesPane";
-import { UsageMeter } from "../components/UsageMeter";
 import { ContextPane } from "../components/context/ContextPane";
-import { ContextEnvironment } from "../components/context/ContextEnvironment";
-import { ContextConnectors } from "../components/context/ContextConnectors";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
 import type { DeliveryTrailItem } from "../derived/trail";
 import {
@@ -20,14 +16,14 @@ import {
   type RightPaneTab,
 } from "../derived/context-pane";
 import { runKey } from "../state/session-identity";
-import { useContextConnections, useContextPane } from "../state/context-pane";
+import { useContextPane } from "../state/context-pane";
 import { useStrings } from "../state/locale";
 
 const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ default: m.PaneDock })));
 const EMBEDDED_TABS = ["file", "browser"] as const;
 const CONTEXT_TABS = ["changes", "plan"] as const;
 
-export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget, sessionPreview, setSessionPreview, browserLinkTarget, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, onOpenChanges }: {
+export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget, sessionPreview, setSessionPreview, browserLinkTarget, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, onOpenChanges, onOpenDetails }: {
   deps: WorkbenchViewDeps;
   paneTarget: { kind: PaneKind; seq: number } | null;
   changesFocus: ChangesFocus | null;
@@ -39,24 +35,18 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   deliveryExpandedFor: string | null;
   setDeliveryExpandedFor: React.Dispatch<React.SetStateAction<string | null>>;
   onOpenChanges(round: number, path: string): void;
+  onOpenDetails?(subTab?: DetailSubTab): void;
 }): React.JSX.Element {
   const {
-    activeId, events, jumpToEvent, openPane, handleRestoreSnapshot, toggleInspector,
+    activeId, events, toggleInspector,
     paneTabs, activeWorkspace,
-    openSession, closePane, sendTo, cancelRunHeal, resumeQueueFor,
+    openSession, openPane, closePane, sendTo, cancelRunHeal, resumeQueueFor,
     attachFromPane, pickSignal, handlePickResult, preview,
     destination, settingsOpen, inspectorCollapsed, setPaneTabs, send, inspectorColRef,
-    sessions, compactNow, activeRightTab, setActiveRightTab,
+    activeRightTab, setActiveRightTab,
   } = deps;
   const strings = useStrings();
   const context = useContextPane({ open: !inspectorCollapsed, onOpenChange: (open) => { if (!open) toggleInspector(); } });
-  const connections = useContextConnections(activeWorkspace);
-  const [usageOpen, setUsageOpen] = useState(true);
-  const [detailSubTab, setDetailSubTab] = useState<DetailSubTab>("timeline");
-  const activeSession = useMemo(
-    () => activeId === null ? null : sessions.find((session) => session.id === activeId && session.workspace === activeWorkspace) ?? null,
-    [sessions, activeId, activeWorkspace],
-  );
   const previousTabs = useRef(paneTabs);
   useEffect(() => {
     const previous = previousTabs.current;
@@ -65,7 +55,7 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     if (added !== undefined) {
       const rt = rightTabForPane(added);
       if (rt !== null) setActiveRightTab(rt);
-      if (added === "plan") setDetailSubTab("plan");
+      if (added === "plan") onOpenDetails?.("plan");
       const tab = contextTabForPane(added);
       if (tab !== null) {
         context.setSection("context");
@@ -81,18 +71,18 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         document.querySelector<HTMLButtonElement>(`[data-context-tab="${nextTab}"]`)?.focus();
       });
     }
-  }, [paneTabs, context.tab, context.setSection, context.setTab, setActiveRightTab]);
+  }, [paneTabs, context.tab, context.setSection, context.setTab, onOpenDetails, setActiveRightTab]);
   useEffect(() => {
     if (paneTarget === null) return;
     const rt = rightTabForPane(paneTarget.kind);
     if (rt !== null) setActiveRightTab(rt);
-    if (paneTarget.kind === "plan") setDetailSubTab("plan");
+    if (paneTarget.kind === "plan") onOpenDetails?.("plan");
     const tab = contextTabForPane(paneTarget.kind);
     if (tab !== null) {
       context.setSection("context");
       context.setTab(tab);
     }
-  }, [paneTarget, context.setSection, context.setTab, setActiveRightTab]);
+  }, [paneTarget, context.setSection, context.setTab, onOpenDetails, setActiveRightTab]);
   useEffect(() => {
     if (browserLinkTarget !== null) {
       setActiveRightTab("browser");
@@ -103,36 +93,11 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
 
   const handleRightTabChange = (next: RightPaneTab): void => {
     setActiveRightTab(next);
-    if (next === "files") {
-      context.setSection("context");
-      context.setTab("files");
-      openPane("file");
-    } else if (next === "browser") {
-      context.setSection("context");
-      context.setTab("browser");
-      openPane("browser");
-    } else if (next === "changes") {
-      context.setSection("context");
-      context.setTab("changes");
-      openPane("changes");
-    } else {
-      if (detailSubTab === "environment" || detailSubTab === "connectors") {
-        context.setSection(detailSubTab);
-      } else {
-        context.setSection("context");
-        context.setTab(detailSubTab);
-      }
-    }
-  };
-
-  const handleDetailSubChange = (sub: DetailSubTab): void => {
-    setDetailSubTab(sub);
-    if (sub === "environment" || sub === "connectors") {
-      context.setSection(sub);
-    } else {
-      context.setSection("context");
-      context.setTab(sub);
-    }
+    context.setSection("context");
+    context.setTab(next);
+    if (next === "files") openPane("file");
+    else if (next === "browser") openPane("browser");
+    else openPane("changes");
   };
 
   const selectContextTab = (tab: ContextTab): void => {
@@ -152,15 +117,13 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         loading={false}
         error={deps.sessionLoadError}
         {...(deps.retrySessionOpen !== undefined ? { onRetry: deps.retrySessionOpen } : {})}
-        onClose={() => { if (!inspectorCollapsed) toggleInspector(); }}
+        onClose={toggleInspector}
         section={context.section}
         tab={context.tab}
         onSectionChange={context.setSection}
         onTabChange={selectContextTab}
         rightTab={activeRightTab}
         onRightTabChange={handleRightTabChange}
-        detailSubTab={detailSubTab}
-        onDetailSubTabChange={handleDetailSubChange}
       >
         <div className="context-sections-content">
           <div hidden={activeRightTab !== "changes"} className="context-details-content">
@@ -225,43 +188,6 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                 onPopout={(kind) => { void window.agent.panePopout(kind, activeId ?? undefined); }}
               />
             </Suspense>
-          </div>
-          <div hidden={activeRightTab !== "details"} className="context-details-content">
-            {activeRightTab === "details" && (detailSubTab === "timeline" || detailSubTab === "plan") && (
-              <Inspector
-                key={sessionKey}
-                events={events}
-                onJump={jumpToEvent}
-                onOpenPane={openPane}
-                onRestore={handleRestoreSnapshot}
-                onClose={toggleInspector}
-                embedded
-                activeTab={detailSubTab}
-                onTabChange={(t) => { if (t === "timeline" || t === "plan") setDetailSubTab(t); }}
-              />
-            )}
-            {activeRightTab === "details" && detailSubTab === "usage" && (
-              <UsageMeter
-                usage={deps.usage}
-                steps={deps.steps}
-                {...(deps.chosenCtx !== undefined ? { ctxWindow: deps.chosenCtx } : {})}
-                events={events}
-                open={usageOpen}
-                onOpenChange={setUsageOpen}
-                onCompact={compactNow}
-              />
-            )}
-            {activeRightTab === "details" && detailSubTab === "environment" && (
-              <ContextEnvironment workspace={activeWorkspace} isolated={activeSession?.isolated === true} />
-            )}
-            {activeRightTab === "details" && detailSubTab === "connectors" && (
-              <ContextConnectors
-                connections={connections.connections}
-                loading={connections.loading}
-                error={connections.error}
-                onRetry={connections.retry}
-              />
-            )}
           </div>
         </div>
       </ContextPane>

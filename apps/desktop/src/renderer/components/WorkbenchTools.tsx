@@ -18,6 +18,7 @@ export interface WorkbenchToolsProps {
   onToggleInspector: () => void;
   onTogglePluginSidebar: () => void;
   onToggleFocusMode: () => void;
+  onOpenDetails?: () => void;
 }
 
 export function WorkbenchTools(props: WorkbenchToolsProps) {
@@ -60,6 +61,14 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="pop-rd" data-workbench-menu="true" side="bottom" align="end" sideOffset={4}>
+          {props.hasSession && props.onOpenDetails !== undefined && (
+            <>
+              <DropdownMenu.Item className="menu-item" onSelect={props.onOpenDetails}>
+                <span>{STR.sessionHeader.details}</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator className="menu-sep" />
+            </>
+          )}
           {props.hasSession && (
             <DropdownMenu.CheckboxItem className="menu-item" checked={props.inspectorOpen} onCheckedChange={props.onToggleInspector}>
               <span>{props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow}</span><span className="sub">⌘⌥I</span>

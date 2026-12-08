@@ -1,16 +1,13 @@
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import {
-  detailSubTabFor,
   rightTabForContextTab,
   type ContextSection,
   type ContextTab,
-  type DetailSubTab,
   type RightPaneTab,
 } from "../../derived/context-pane";
 import { tabNavigationTarget } from "../../radio-nav";
 import { useStrings } from "../../state/locale";
-import { ContextDetails } from "./ContextDetails";
 import "./context.css";
 
 export interface ContextPaneProps {
@@ -26,14 +23,12 @@ export interface ContextPaneProps {
   onTabChange(tab: ContextTab): void;
   rightTab?: RightPaneTab;
   onRightTabChange?(tab: RightPaneTab): void;
-  detailSubTab?: DetailSubTab;
-  onDetailSubTabChange?(sub: DetailSubTab): void;
   children?: React.ReactNode;
 }
 
-const RIGHT_TABS: readonly RightPaneTab[] = ["changes", "files", "browser", "details"];
+const RIGHT_TABS: readonly RightPaneTab[] = ["changes", "files", "browser"];
 
-/** 右侧单层工作台面板：改动 / 文件 / 浏览器 / 详情（含时间线、计划、用量、环境、连接器）。 */
+/** 右侧单层工作台面板：改动 / 文件 / 浏览器。 */
 export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   const strings = useStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -58,33 +53,14 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   };
 
   const activeRightTab = props.rightTab ?? rightTabForContextTab(props.section, props.tab);
-  const activeDetailSub = props.detailSubTab ?? detailSubTabFor(props.section, props.tab);
 
   const selectRightTab = (next: RightPaneTab): void => {
     if (props.onRightTabChange !== undefined) {
       props.onRightTabChange(next);
       return;
     }
-    if (next === "changes" || next === "files" || next === "browser") {
-      props.onSectionChange("context");
-      props.onTabChange(next);
-    } else {
-      props.onSectionChange("context");
-      props.onTabChange("timeline");
-    }
-  };
-
-  const selectDetailSub = (sub: DetailSubTab): void => {
-    if (props.onDetailSubTabChange !== undefined) {
-      props.onDetailSubTabChange(sub);
-      return;
-    }
-    if (sub === "environment" || sub === "connectors") {
-      props.onSectionChange(sub);
-    } else {
-      props.onSectionChange("context");
-      props.onTabChange(sub);
-    }
+    props.onSectionChange("context");
+    props.onTabChange(next);
   };
 
   const rightTabLabel = (tab: RightPaneTab): string => {
@@ -92,7 +68,6 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       case "changes": return strings.contextPane.changes;
       case "files": return strings.contextPane.files;
       case "browser": return strings.contextPane.browser;
-      case "details": return strings.contextPane.details;
     }
   };
 
@@ -153,9 +128,6 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
       )}
       {props.loading && <div className="context-loading" data-context-loading role="status">{strings.contextPane.loading}</div>}
       <div className="context-content" data-cds="Surface">
-        {activeRightTab === "details" && (
-          <ContextDetails subTab={activeDetailSub} onSubTabChange={selectDetailSub} />
-        )}
         <div
           className="context-section-body"
           id={`${panelId}-right-panel`}

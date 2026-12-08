@@ -6,6 +6,7 @@ import { render } from "./helpers/render";
 import { fire, reactPropsOf, type ElementNode } from "./helpers/dom-host";
 import { ContextPane } from "../src/renderer/components/context/ContextPane";
 import { ContextDetails } from "../src/renderer/components/context/ContextDetails";
+import { SessionDetailsDialog } from "../src/renderer/components/SessionDetailsDialog";
 import { ContextConnectors } from "../src/renderer/components/context/ContextConnectors";
 import { ContextDeliveries } from "../src/renderer/components/context/ContextDeliveries";
 import { ContextEnvironment } from "../src/renderer/components/context/ContextEnvironment";
@@ -46,11 +47,11 @@ function query(host: HTMLElement, selector: string): ElementNode {
   return (host as unknown as { querySelector(selector: string): ElementNode }).querySelector(selector);
 }
 
-test("Context pane exposes single-row workbench tabs (Changes / Files / Browser / Details)", () => {
+test("Context pane exposes single-row workbench tabs (Changes / Files / Browser)", () => {
   const host = document.createElement("div");
-  render(<ContextPane {...paneProps}><div>details</div></ContextPane>, host);
+  render(<ContextPane {...paneProps}><div>workbench</div></ContextPane>, host);
   expect(elements(host, "[data-right-tab]").map((node) => node.getAttribute("data-right-tab")))
-    .toEqual(["changes", "files", "browser", "details"]);
+    .toEqual(["changes", "files", "browser"]);
   expect(host.querySelector('[data-context-tab="changes"]')).not.toBeNull();
   expect(host.querySelector('[data-right-tab="changes"]')?.getAttribute("aria-selected")).toBe("true");
   expect(host.querySelector('[data-cds="Panel"]')).not.toBeNull();
@@ -111,7 +112,7 @@ test("Context right-pane tabs support keyboard navigation", () => {
   handler?.({ key: "ArrowRight", currentTarget: tabs[0], preventDefault(): void {} });
   expect(selected).toBe("files");
   handler?.({ key: "End", currentTarget: tabs[0], preventDefault(): void {} });
-  expect(selected).toBe("details");
+  expect(selected).toBe("browser");
 });
 
 test("closed Context pane is inert and hidden from accessibility", () => {
@@ -205,18 +206,54 @@ test("Connectors lists real connection state without inventing success", () => {
 test("Context right workbench tabs follow the active locale", () => {
   changeLocale("en-US");
   const english = document.createElement("div");
-  render(<ContextPane {...paneProps} rightTab="details" section="context" tab="timeline" onSectionChange={() => {}} onTabChange={() => {}} />, english);
+  render(<ContextPane {...paneProps} rightTab="changes" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, english);
   expect(english.textContent).toContain("Changes");
   expect(english.textContent).toContain("Files");
   expect(english.textContent).toContain("Browser");
-  expect(english.textContent).toContain("Details");
   changeLocale("zh-CN");
   const chinese = document.createElement("div");
-  render(<ContextPane {...paneProps} rightTab="details" section="context" tab="timeline" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
+  render(<ContextPane {...paneProps} rightTab="changes" section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
   expect(chinese.textContent).toContain("改动");
   expect(chinese.textContent).toContain("文件");
   expect(chinese.textContent).toContain("浏览器");
-  expect(chinese.textContent).toContain("详情");
+});
+
+test("SessionDetailsDialog hosts the five detail sub-tabs inside ModalSurface", () => {
+  const previousAgent = (window as unknown as { agent: unknown }).agent;
+  Object.defineProperty(window, "agent", {
+    configurable: true,
+    value: {
+      getState: () => Promise.resolve({}),
+      pluginsInstalled: () => Promise.resolve([]),
+      imList: () => Promise.resolve([]),
+    },
+  });
+  try {
+    const host = document.createElement("div");
+    render(
+      <SessionDetailsDialog
+        sessionKey="ws::s1"
+        initialSubTab="environment"
+        events={[]}
+        usage={{ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, usageCount: 0, lastInputTokens: 0 }}
+        steps={0}
+        workspace="/workspace/a"
+        isolated={false}
+        onJump={() => undefined}
+        onOpenPane={() => undefined}
+        onRestore={() => undefined}
+        onCompact={() => undefined}
+        onClose={() => undefined}
+      />,
+      host,
+    );
+    expect(host.querySelector(".session-details-modal")).not.toBeNull();
+    expect(elements(host, "[data-detail-sub]").map((node) => node.getAttribute("data-detail-sub")))
+      .toEqual(["timeline", "plan", "usage", "environment", "connectors"]);
+    expect(host.textContent).toContain("/workspace/a");
+  } finally {
+    Object.defineProperty(window, "agent", { configurable: true, value: previousAgent });
+  }
 });
 
 test("connector mapping preserves real MCP, channel, and plugin sub-states", () => {
