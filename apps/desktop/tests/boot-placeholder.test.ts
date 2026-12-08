@@ -22,8 +22,8 @@ describe("启动占位", () => {
   it("root 非空即淡出；亮暗两套底色与 reduced-motion 都在", () => {
     expect(html).toContain("#root:not(:empty) + #boot");
     expect(html).toContain("visibility: hidden");
-    expect(html).toContain("#fcfcfb");
-    expect(html).toContain("#151515");
+    expect(html).toContain("#ffffff");
+    expect(html).toContain("#0d0d0f");
     expect(html).toContain("@media (prefers-color-scheme: dark)");
     expect(html).toContain("@media (prefers-reduced-motion: reduce)");
   });

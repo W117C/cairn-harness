@@ -39,11 +39,11 @@ const block = (selector: string): string => {
 };
 
 describe("控件强调色与品牌色分工（Claude v3）", () => {
-  it("两枚控件 token 各自钉住 v3 实值（blue-450 / blue-600）", () => {
+  it("两枚控件 token 各自钉住控件蓝，主强调回归 Codex 高对比单色", () => {
     expect(TOKENS).toContain("--accent-control: 212.8 67.7% 50.2%;");
     expect(TOKENS).toContain("--accent-control-text: 213.6 72.3% 33.9%;");
-    // 品牌陶土橙仍在（主按钮/品牌图标）
-    expect(TOKENS).toContain("--accent-brand: 15 63.1% 59.6%;");
+    // Codex 高对比单色（亮色墨黑 / 暗色纯白）
+    expect(TOKENS).toContain("--accent-brand: 240 6% 7%;");
   });
 
   it("焦点环三层：亮色用控件蓝，暗色用中性色（2026-12-01 业主裁「焦点环用中性色，不用强调色」）", () => {
@@ -176,18 +176,10 @@ describe("控件强调色与品牌色分工（Claude v3）", () => {
     expect(rule.replace("hsl(var(--text-000))", "hsl(var(--accent-brand))")).toContain("accent-brand");
   });
 
-  it("品牌橙仍留在品牌位（主按钮发送键、品牌图标）", () => {
-    // 2026-10-28 第 735 页：当前会话的 2px 橙条已撤（暗色下像警示轨）；品牌橙不再用于侧栏选中态。
-    // 2026-12-01 规范：发送键的橙改走 --cairn-accent（= --clay，真橙）。
-    // --accent-brand 已被重定向到中性 gray-700，它服务的是选中/开关这类状态标记，
-    // 不再是「品牌橙」——发送键若写它，收敛后按钮会变灰，规范点名的第二处就丢了。
+  it("主按钮发送键与首页标采用 Codex 单色高对比（不再使用 44px 橙标）", () => {
     expect(block(".send-btn {")).toContain("hsl(var(--cairn-accent))");
-    // 2026-12-01 规范：首页 logo 搬到了 HomeStage（.home-stage-mark），
-    // 它是规范点名的三处强调色位置之一（logo / 发送按钮底色 / 开启自动模式图标）。
     const homeStage = readFileSync(fileURLToPath(new URL("../src/renderer/components/home-stage.css", import.meta.url)), "utf8");
-    expect(homeStage).toMatch(/\.home-stage-mark\s*{[^}]*color:\s*hsl\(var\(--cairn-accent\)\)/s);
-    // 2026-12-06：「开启自动模式」按钮已删（并入常驻权限芯片），
-    // 它那处强调色消费随之撤掉——强调色从三处收到两处，不是扩散。
+    expect(homeStage).toMatch(/\.home-stage-mark\s*{[^}]*color:\s*hsl\(var\(--cairn-text-primary\)\)/s);
     expect(homeStage).not.toMatch(/\[data-quick="auto"\]/);
     expect(CSS).not.toMatch(/\.session\.active::before\s*\{/);
   });

@@ -19,7 +19,9 @@ import { STR } from "../src/renderer/strings";
 import type { WorkspaceSession } from "../src/renderer/sessions-view";
 
 const appSrc = readAppSurface();
-const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
+const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url)), "utf8");
 const accountSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/AccountMenu.tsx", import.meta.url)), "utf8");
 const stringsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/strings.ts", import.meta.url)), "utf8");
 const paletteSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");

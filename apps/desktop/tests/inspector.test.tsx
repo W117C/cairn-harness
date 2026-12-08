@@ -170,14 +170,14 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
 });
 
 describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销）", () => {
-  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 340/460 + 初始收起", () => {
+  it("右 Panel 换检查器：collapsible + collapsedSize 0 + min 340 / max 55% + 初始收起", () => {
     expect(appSrc).toContain("panelRef={inspectorRef}");
     expect(appSrc).toContain("collapsible");
     expect(appSrc).toContain("collapsedSize={0}");
-    // 2026-12-02 业主：检查器默认/最小 340（第二排标签要完整显示、不用滚动），上限 460。
+    // 2026-12-08 Codex 右侧工作台比例化：minSize=340px、maxSize=55%、默认 36%。
     expect(appSrc).toContain("defaultSize={inspectorDefault}");
     expect(appSrc).toContain("minSize={340}");
-    expect(appSrc).toContain("maxSize={460}");
+    expect(appSrc).toContain('maxSize="55%"');
     expect(appSrc).toContain("inspectorRef.current?.collapse()");
     expect(appSrc).toContain("<Inspector");
   });

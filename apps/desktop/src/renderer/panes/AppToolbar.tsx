@@ -1,10 +1,11 @@
 import { isCompositionEnter } from "../ime";
 import type { Dispatch,MutableRefObject,ReactNode,SetStateAction } from 'react';
 // renderAppToolbar: extracted without changing event or callback behavior.
-import { List } from "lucide-react";
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
 import { GoalChip } from "../components/GoalChip";
 import { commitHeaderRename } from "../components/SessionHeader";
+import { HeaderQuickActions } from "../components/HeaderQuickActions";
+import type { RightPaneTab } from "../derived/context-pane";
 import { WorkbenchTools } from "../components/WorkbenchTools";
 import { type PaneKind } from "../components/panes";
 import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
@@ -79,6 +80,11 @@ interface AppToolbarProps {
   /** 工具菜单受控开合（验收小修 1）：与项目下拉/Composer 层互斥的同一槽。 */
   toolsOpen?: boolean;
   onToolsOpenChange?: (next: boolean) => void;
+  /** 顶栏高频直达开关（Codex 风格：改动 / 终端抽屉 / 文件 / 浏览器）。 */
+  terminalOpen?: boolean;
+  onToggleTerminal?: () => void;
+  activeRightTab?: RightPaneTab;
+  onOpenRightTab?: (tab: "changes" | "files" | "browser") => void;
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -219,45 +225,41 @@ export function renderAppToolbar(deps: AppToolbarProps) {
     </>
   ) : null;
 
-  // 右组：对话目录按内容出现，改动直达，其余工具按需打开；窄窗保留文字入口。
   const toolbarRight = !settingsOpen && (
-    <>
-      {/* 演示状态**只在输入框的胶囊里出现一次**（规范早就这么写；2026-12-03 业主 E 条：
-          右上角「● 演示模式」与输入框里的「演示」同时出现，是同一件事说了两遍）。
-          顶栏右侧只留「工具」一类动作入口。 */}
-      {activeId !== null && (
-        <div className="tb-cluster">
-          {/* 对话目录（v7.2 长对话导航）：2026-10-17 从流内浮片迁入会话条
-              （真机目验：absolute 浮片压住第一条工具行）。批 129 起随会话条并入工具栏。 */}
-          {outlineTurns.length >= 2 && (
-            <button
-              className="tb-btn"
-              aria-label={STR.sessionHeader.outlineAria}
-              aria-expanded={outlineOpen}
-              title={STR.sessionHeader.outlineTitle}
-              data-on={outlineOpen}
-              onClick={() => setOutlineOpen((v) => !v)}
-            >
-              <List size={13} />
-            </button>
-          )}
-        </div>
+    <HeaderQuickActions
+      hasSession={activeId !== null}
+      fileCount={fileCount}
+      activeRightTab={deps.activeRightTab ?? null}
+      inspectorOpen={inspectorOpen}
+      terminalOpen={deps.terminalOpen === true}
+      outlineTurnsCount={outlineTurns.length}
+      outlineOpen={outlineOpen}
+      onToggleOutline={() => setOutlineOpen((v) => !v)}
+      onOpenRightTab={(tab) => {
+        if (deps.onOpenRightTab !== undefined) deps.onOpenRightTab(tab);
+        else onOpenPane(tab === "files" ? "file" : tab);
+      }}
+      onToggleTerminal={() => {
+        if (deps.onToggleTerminal !== undefined) deps.onToggleTerminal();
+        else onOpenPane("terminal");
+      }}
+      moreMenu={(
+        <WorkbenchTools
+          open={deps.toolsOpen}
+          onOpenChange={deps.onToolsOpenChange}
+          hasSession={activeId !== null}
+          paneTabs={paneTabs}
+          fileCount={fileCount}
+          inspectorOpen={inspectorOpen}
+          pluginSidebarOpen={pluginSidebarOpen}
+          focusMode={focusMode}
+          onOpenPane={onOpenPane}
+          onToggleInspector={onToggleInspector}
+          onTogglePluginSidebar={togglePluginSidebar}
+          onToggleFocusMode={toggleFocusMode}
+        />
       )}
-      <WorkbenchTools
-        open={deps.toolsOpen}
-        onOpenChange={deps.onToolsOpenChange}
-        hasSession={activeId !== null}
-        paneTabs={paneTabs}
-        fileCount={fileCount}
-        inspectorOpen={inspectorOpen}
-        pluginSidebarOpen={pluginSidebarOpen}
-        focusMode={focusMode}
-        onOpenPane={onOpenPane}
-        onToggleInspector={onToggleInspector}
-        onTogglePluginSidebar={togglePluginSidebar}
-        onToggleFocusMode={toggleFocusMode}
-      />
-    </>
+    />
   );
 
 

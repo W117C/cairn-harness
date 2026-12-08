@@ -62,18 +62,22 @@ describe("A1 暗色盘：三层互不相同且来自角色令牌", () => {
     expect(unique.size, `三层有重复：${JSON.stringify(values)}`).toBe(LAYERS.length);
   });
 
-  it("每层都从官方灰阶令牌派生（不是字面色值）", () => {
+  it("每层都为冷中性 HSL 三元组且亮度严格递增（base < sidebar < card）", () => {
+    const ls: number[] = [];
     for (const name of LAYERS) {
       const v = roleValue(name) ?? "";
-      // 形如 `from var(--gray-810) h s l` —— 必须是 var() 引用，不是 #hex / rgb()
-      expect(v, `--${name} 不是从灰阶令牌派生：${v}`).toMatch(/^from\s+var\(--gray-\d+\)\s+h\s+s\s+l$/);
+      const m = /^(\d+)\s+(\d+)%\s+([\d.]+)%$/.exec(v);
+      expect(m, `--${name} 应为纯 HSL 三元组，实际：${v}`).not.toBeNull();
+      ls.push(Number(m![3]));
     }
+    expect(ls[0]).toBeLessThan(ls[1]!);
+    expect(ls[1]).toBeLessThan(ls[2]!);
   });
 
-  it("三个来源令牌互不相同（不是同一个灰阶套三个名字）", () => {
-    const sources = LAYERS.map((n) => /var\((--gray-\d+)\)/.exec(roleValue(n) ?? "")?.[1] ?? null);
-    expect(sources.every((s) => s !== null)).toBe(true);
-    expect(new Set(sources).size, `来源重复：${JSON.stringify(sources)}`).toBe(LAYERS.length);
+  it("三层各自独立（主区 / 侧栏 / 卡片亮度梯度各自拉开）", () => {
+    const values = LAYERS.map((n) => roleValue(n));
+    expect(values.every((s) => s !== null && !s.includes("#"))).toBe(true);
+    expect(new Set(values).size, `三层值重复：${JSON.stringify(values)}`).toBe(LAYERS.length);
   });
 
   it("暗色块内不出现字面色值（色值只许进 tokens.css）", () => {

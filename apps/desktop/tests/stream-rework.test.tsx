@@ -18,7 +18,9 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
 const appSrc = readAppSurface();
-const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8");
+const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/ProcessBand.tsx", import.meta.url)), "utf8");
 
 // 六事件夹具：user/assistant/user/tool_call/tool_result/assistant（工具 ts 2100→3300 = 1.2s）。
 const events = [

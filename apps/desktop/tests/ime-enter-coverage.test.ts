@@ -17,7 +17,7 @@ const GUARDED: readonly (readonly [string, string])[] = [
   ["../src/renderer/components/SidebarProjects.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); }'],
   // 会话改名（行内 F2）/ 项目显示名行内改名 / 会话搜索
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); props.onRenameCommit(); }'],
-  ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                          e.preventDefault();\n                          const v = renamingProject.value.trim();'],
+  ["../src/renderer/components/SidebarProjectGroup.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                    e.preventDefault();\n                    const v = props.renamingProject!.value.trim();'],
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                const first = visibleActive[0]'],
   // 设置数字框 / 更新源：回车 = blur（走既有校验）
   // 2026-12-02：数字框迁到 ui/TextInput 的 onEnter（统一守卫），AdvancedSection 不再自己消费键盘。
@@ -54,6 +54,7 @@ describe("IME：文本输入消费 Enter 前必须过 isCompositionEnter", () =>
     const offenders = [
       "../src/renderer/components/NewProjectDialog.tsx",
       "../src/renderer/components/Sidebar.tsx",
+      "../src/renderer/components/SidebarProjectGroup.tsx",
       "../src/renderer/components/SidebarProjects.tsx",
       "../src/renderer/components/settings-sections.tsx",
       "../src/renderer/components/settings/AdvancedSection.tsx",

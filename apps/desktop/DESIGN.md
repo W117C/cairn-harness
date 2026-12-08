@@ -1,5 +1,7 @@
 # Cairn 桌面端 · 设计变量现状
 
+> **2026-12-08 Codex 视觉体系现态说明**：自 Batch 1–3 起，桌面视觉与布局正式切换为自有 Codex 工程工作台规范（参见 `docs/adr/0020-codex-workbench-design.md`）：冷中性亮/暗双主题由 `src/renderer/codex-palette.css`、`src/renderer/tokens.css` 与 `src/renderer/cairn-theme.css` 主导；以下历史文档保留旧 Claude Desktop 阶段的设计基准与术语对照记录。
+
 > 阶段 1 产出（2026-12-04）。本文件只做**盘点**：现有 token 有哪些、分布在哪、优先级怎么叠加。
 > 没有新建 token 体系，也没有大面积替换硬编码值。
 > 配套的历史设计稿在 `design/`（`desktop-design-spec.md` / `desktop-ui-spec.md`），本文件只讲**代码里的现状**。

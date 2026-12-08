@@ -191,23 +191,19 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
   });
 });
 
-describe("adapter 真的接线到应用（不是躺在仓库里的孤儿文件）", () => {
-  it("adapter 必须是令牌层最后一个 import；组件层紧随其后（它也读官方变量并压过缺省）", () => {
+describe("主题样式接线（codex-palette 首个载入，cairn-theme 最后压底）", () => {
+  it("main.tsx 以 codex-palette.css 起手、tokens/styles 在中间、cairn-theme.css 压底", () => {
     const at = (needle: string): number => entry.indexOf(needle);
-    const adapter = at('"./cds-adapter.css"');
-    expect(adapter).toBeGreaterThan(-1);
-    for (const earlier of ['"./tokens.css"', '"./styles.css"', '"./dsh-claude-style.css"']) {
-      expect(at(earlier)).toBeGreaterThan(-1);
-      expect(at(earlier)).toBeLessThan(adapter);
+    const palette = at('"./codex-palette.css"');
+    const theme = at('"./cairn-theme.css"');
+    expect(palette).toBeGreaterThan(-1);
+    for (const mid of ['"./tokens.css"', '"./styles.css"', '"./components/session-header.css"']) {
+      expect(at(mid)).toBeGreaterThan(palette);
+      expect(at(mid)).toBeLessThan(theme);
     }
-    // 2026-10-28 第 734 页：adapter 之后只允许组件层（cds-components.css）——
-    // 它消费官方契约变量，必须晚于 adapter 才能压过缺省；任何第三个样式 import 都算接线漂移。
-    // 2026-12-01：规范主题层（cairn-theme.css）加在**最末**——它把「规范角色」映射到官方令牌，
-    // 必须晚于 adapter（否则 adapter 的官方 surface 映射会盖掉它）。
-    // 顺序因此是 adapter → 组件层 → 规范主题层，且**逐个钉住**（不是「允许任意」）。
-    const after = entry.slice(adapter + '"./cds-adapter.css"'.length);
-    const laterImports = [...after.matchAll(/^import "\.\/([^"]+\.css)";/gm)].map((match) => match[1]);
-    expect(laterImports).toEqual(["cds-components.css", "cairn-theme.css"]);
+    const afterTheme = entry.slice(theme + '"./cairn-theme.css"'.length);
+    const laterImports = [...afterTheme.matchAll(/^import "\.\/([^"]+\.css)";/gm)].map((match) => match[1]);
+    expect(laterImports).toEqual([]);
   });
 
   it("adapter 把官方薄 import 进来（官方令牌因此真的进入产物）", () => {

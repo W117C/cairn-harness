@@ -15,7 +15,9 @@ import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 import { readAppSurface } from "./helpers/app-surface";
 
 const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
+const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url)), "utf8");
 const appSrc = readAppSurface();
 
 /** 取 CSS 规则块正文（简单匹配：`.sel {` 到首个 `}`）。 */

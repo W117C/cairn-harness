@@ -971,7 +971,7 @@ export interface AgentApi {
   /** v5 browser 窗格推送：导航状态（URL/标题/可否后退前进/加载中）。
    *  v7：`pick` 为元素选择的回程（页内 ⌘⇧S 由主进程 before-input-event 捕获——页面持有焦点时
    *  渲染层收不到按键；结果经本字段推回，与 browserPickElement 的返回同形）。 */
-  onBrowserState(cb: (s: { id: string; url: string; title: string; canGoBack: boolean; canGoForward: boolean; loading: boolean; pick?: { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string }; pending?: { url: string } }) => void): () => void;
+  onBrowserState(cb: (s: { id: string; url: string; title: string; canGoBack: boolean; canGoForward: boolean; loading: boolean; pick?: { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string }; pending?: { url: string }; escape?: boolean }) => void): () => void;
   // ---- CX-01：真实项目注册表 + Session-plane 组织记录（必选桥；不是 renderer-local state）----
   /** v11：options.recentFirst = 最近打开序（lastOpenedAt 优先、旧记录退回 updatedAt）；
    *  includeRemoved = 含软删除（「最近打开」菜单列历史上用过的项目，一键重加）。缺省 = 旧行为。 */

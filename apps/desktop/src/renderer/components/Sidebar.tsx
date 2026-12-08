@@ -14,14 +14,14 @@
 // 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "./ui/dropdown-menu";
-import { Archive, Check, ChevronRight, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
+import { Archive, Check, ChevronRight, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import type { EmptySessionCandidate } from "../../../../../src/main/empty-sessions";
 import { relativeTime } from "../projections";
-import { fillKeys, withKeys } from "../shortcuts";
-import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, restoredSessionFilter, sessionStatus, sessionTime, sessionTitleOf, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
+import { fillKeys } from "../shortcuts";
+import { countSessionsByFilter, filterSessions, groupByWorkspace, isPlaceholderSessionTitle, projectMenuItems, projectSections, restoredSessionFilter, sessionStatus, sessionTime, sessionTitleOf, splitArchived, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type SessionSection, type TimeBucket, type WorkspaceSession } from "../sessions-view";
 import { draftKeyFor } from "../drafts";
-import { runKey, sessionKeyOf } from "../state/session-identity";
+import { sessionKeyOf } from "../state/session-identity";
 import { parseSidebarDensity, SIDEBAR_DENSITY_KEY, type SidebarDensity } from "../state/sidebar-density";
 import { usePinnedOrder } from "../state/use-pinned-order";
 import type { PinnedDragProps, PinnedRowAttrs } from "../state/use-pinned-order";
@@ -29,6 +29,7 @@ import { useStrings } from "../state/locale";
 import { isCompositionEnter } from "../ime";
 import { useNow } from "../useNow";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarProjects";
+import { SidebarProjectGroup } from "./SidebarProjectGroup";
 export { ProjectSettingsDialog } from "./SidebarProjects";
 const SessionFilterMenu = lazy(() => import("./SessionFilterMenu").then((m) => ({ default: m.SessionFilterMenu })));
 const EmptyTasksDialog = lazy(() => import("./EmptyTasksDialog").then((m) => ({ default: m.EmptyTasksDialog })));
@@ -130,9 +131,10 @@ function SessionRow(props: {
   /** 会话已归到的项目名（null = 未归属）。行上的标签据此画——**归属必须看得见**，
    *  看不见的归属等于没接：用户改完什么都不知道。 */
   projectName: string | null;
-  /** 同名任务（2026-12-02 业主第 6 条）：标题在列表里重复时，标题旁补一个相对时间，
-   *  否则两条同名行只剩右侧同一个时间轴可看。 */
+  /** 同名任务：标题在列表里重复时补相对时间。 */
   duplicateTitle?: boolean;
+  /** 当前活跃会话的真实改动文件数（>0 时展示紧凑徽标，不编数）。 */
+  activeFileCount?: number;
   /** 可归属的项目（子菜单用；空 = 没有可选项 ⇒ 子菜单不摆）。 */
   projectOptions: readonly { id: string; name: string }[];
   /** 由 Sidebar 单点订阅的活时钟；每行不再各开一个 useNow（第 1116 页）。 */
@@ -292,6 +294,11 @@ function SessionRow(props: {
             <div className="s-meta">
               {s.pinned === true && <Pin size={10} className="s-pin" aria-label={STR.sidebar.pinned} />}
               {Number.isFinite(t) && <span className="s-time">{relativeTime(now, t, 7, STR)}</span>}
+              {props.activeFileCount !== undefined && props.activeFileCount > 0 && (
+                <span className="s-diff-badge" aria-label={STR.sessionHeader.changesMenu.replace("{count}", String(props.activeFileCount))}>
+                  {props.activeFileCount}
+                </span>
+              )}
               {props.hasDraft === true && (
                 <span className="s-draft" aria-label={STR.sidebar.draftLabel} title={STR.sidebar.draftLabel}><Pencil size={9} /></span>
               )}
@@ -455,6 +462,8 @@ export interface SidebarProps {
   onSearchExpandedChange?: (next: boolean) => void;
   searchQuery?: string;
   onSearchQueryChange?: (value: string) => void;
+  /** 当前活跃会话的真实改动文件数（>0 时在对应行显示紧凑徽标）。 */
+  activeFileCount?: number;
 }
 
 export function Sidebar(props: SidebarProps): React.JSX.Element {
@@ -593,7 +602,8 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 例外：项目目录失联（missing）时标题仍要出现 —— 那不是「区分两个工作区」的冗余标题，
   // 是「这个工作区的目录不在了」这条事实的唯一落点。藏掉它等于把异常静音。
   const anyProjectMissing = props.projects.some((p) => p.missing === true);
-  const showWorkspaceHeading = groups.length > 1 || anyProjectMissing;
+  // Codex 项目树：只要存在已注册项目（即便单项目）或目录失联，默认显示项目标题行（带 hover `+` 新建线程）。
+  const showWorkspaceHeading = groups.length > 1 || anyProjectMissing || groups.some((g) => g.workspace !== OTHER_WORKSPACE);
   const byPath = useMemo(() => new Map(props.projects.map((p) => [p.path, p])), [props.projects]);
   const now = nowMs;
   const sectionsFor = (list: readonly WorkspaceSession[]): ReturnType<typeof projectSections> => projectSections(pinnedOrder.ordered(list), now);
@@ -700,6 +710,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                       hasDraft={props.draftIds?.has(draftKeyFor(s.workspace, s.id)) === true || props.draftIds?.has(s.id) === true}
                       projectName={projectNameOf(s)}
                       duplicateTitle={duplicateTitles.has((s.title ?? s.id).trim())}
+                      {...(s.id === props.activeId && s.workspace === props.activeWorkspace && props.activeFileCount !== undefined ? { activeFileCount: props.activeFileCount } : {})}
                       dragAttrs={!searchOpen && filter === "all" ? pinnedOrder.rowAttrs(s) : {}}
                       dragProps={!searchOpen && filter === "all" ? pinnedOrder.dragProps(s) : undefined}
                       onReorder={!searchOpen && filter === "all" ? (delta) => { pinnedOrder.moveByKeyboard(s, delta); } : undefined}
@@ -889,149 +900,44 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           <div className="side-empty">{STR.sidebar.noMatch.replace("{q}", sessionQuery.trim())}</div>
         )}
         {groups.map((g) => {
-          // 「临时对话」组（防吞数据的哨兵）：无项目归属的会话；项目菜单/＋对它关闭。
           const key = g.workspace === OTHER_WORKSPACE ? "\u0000temp" : g.workspace;
           const project = byPath.get(g.workspace) ?? null;
-          const isTemp = project === null;
           const isCollapsed = !searchOpen && collapsed.has(key);
-          const activeGroup = !isTemp && g.workspace === props.activeWorkspace;
-          const busyDot = g.sessions.some((s) => {
-            const key = runKey(s.workspace ?? g.workspace, s.id);
-            return props.running.has(key) || props.waitingIds.has(key);
-          });
           const sections = sectionsByGroup.get(g.workspace) ?? [];
-          // 2026-12-03 业主第 3 条：这一组默认只渲染最近 10 条（capMode 的两种形态见 capSections）；
-          // 组内分段的折叠键 / 截断键同源（组键 + 桶 id / pinned）。
           const sectionKeyOf = (sec: SessionSection): string => (sec.kind === "time" ? `${key}#${sec.bucket}` : `${key}#pinned`);
           const capped = capMode === null
             ? { sections: sections.map((sec) => ({ sec, rows: sec.sessions, hidden: 0 })), hidden: 0 }
             : capSections(sections, capMode, showAllRows, sectionKeyOf, key);
-          // 组级「显示更多」只在 group 形态摆（bucket 形态每个桶各有一行）；总行数够不够 10 决定要不要摆。
-          const groupRowCount = sections.reduce((n, sec) => n + sec.sessions.length, 0);
-          const groupMore = capMode === "group" && (capped.hidden > 0 || (showAllRows.has(key) && groupRowCount > GROUP_ROW_LIMIT));
-          const isRenaming = renamingProject !== null && project !== null && renamingProject.id === project.id;
           return (
-            <div key={key} className="group" data-active={activeGroup} data-collapsed={isCollapsed} data-sentinel={isTemp}>
-              {showWorkspaceHeading && <div
-                className="group-head"
-                title={isTemp ? undefined : g.workspace}
-                onContextMenu={project === null ? undefined : (e) => {
-                  e.preventDefault();
-                  setCtxMenu({ x: e.clientX, y: e.clientY, project });
-                }}
-              >
-                <button
-                  className="group-toggle"
-                  aria-expanded={!isCollapsed}
-                  title={STR.sidebar.collapseTip}
-                  onClick={() => toggleGroup(key)}
-                >
-                  {/* 2026-12-02 业主第 3 条：工作区标题不带文件夹图标（标题本身就是身份，
-                      图标只是噪声）。 */}
-                  {isRenaming && project !== null ? (
-                    <input
-                      className="s-rename"
-                      autoFocus
-                      value={renamingProject.value}
-                      aria-label={STR.projectRename.label}
-                      onClick={(e) => { e.stopPropagation(); }}
-                      onChange={(e) => { setRenamingProject({ id: project.id, value: e.target.value }); }}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === "Enter" && !isCompositionEnter(e, null)) {
-                          e.preventDefault();
-                          const v = renamingProject.value.trim();
-                          if (v !== "" && v !== project.name) renameProject(project, v);
-                          setRenamingProject(null);
-                        } else if (e.key === "Escape") {
-                          e.preventDefault();
-                          setRenamingProject(null);
-                        }
-                      }}
-                      onBlur={() => {
-                        const v = renamingProject.value.trim();
-                        if (v !== "" && project !== null && v !== project.name) renameProject(project, v);
-                        setRenamingProject(null);
-                      }}
-                    />
-                  ) : (
-                    <span className="g-name">{isTemp ? STR.sidebar.tempChats : (project?.name ?? workspaceLabel(g.workspace))}</span>
-                  )}
-                  {project?.missing === true && (
-                    <span className="g-missing" title={STR.sidebar.missingBadgeTip}>
-                      {STR.sidebar.missingBadge}
-                    </span>
-                  )}
-                  {busyDot && <span className="g-dot" aria-hidden="true" title={STR.sidebar.projectDotTip} />}
-                </button>
-                {/* 2026-12-02：筛选已搬到「任务」小标题右端（它作用于整个列表）。
-                    这里只剩展开箭头 —— 仍是移出按钮、排在 head 末尾，与「今天」行同一列。 */}
-                <span className="g-chev" aria-hidden="true">
-                  <ChevronRight size={11} />
-                </span>
-                {project !== null && (
-                  <button
-                    className="g-more"
-                    aria-label={STR.sidebar.projectMoreTip}
-                    title={STR.sidebar.projectMoreTip}
-                    onClick={(e) => { e.stopPropagation(); setCtxMenu({ x: e.clientX, y: e.clientY + 8, project }); }}
-                  >
-                    <MoreHorizontal size={13} />
-                  </button>
-                )}
-                {project !== null && (
-                  <button
-                    className="g-new"
-                    title={withKeys(STR.sidebar.newTaskTip, "new-session")}
-                    aria-label={STR.sidebar.newTask}
-                    onClick={() => {
-                      props.onSwitchWorkspace(project.path);
-                      props.onNewTask();
-                    }}
-                  >
-                    <Plus size={12} />
-                  </button>
-                )}
-              </div>}
-              <div className="group-body">
-                {/* 收/开做高度过渡（2026-10-18）：此前 display:none 瞬切。包一层 inner 是
-                    grid-template-rows 0fr→1fr 动画的前提（直接多行子项不会整体收）。 */}
-                <div className="group-body-inner">
-                  {capped.sections.map(({ sec, rows, hidden }) => {
-                    // 时间桶可折叠（2026-10-24 业主：一个项目对话太多，别的项目不好找）。
-                    // 折叠键复用同一张持久化集合（组键 + 桶 id）；搜索时恒展开（与项目组同口径）。
-                    const bucketKey = sec.kind === "time" ? `${key}#${sec.bucket}` : null;
-                    const bucketCollapsed = bucketKey !== null && !searchOpen && collapsed.has(bucketKey);
-                    const sectionKey = sectionKeyOf(sec);
-                    // 桶级「显示更多」只在 bucket 形态摆（单工作区：桶就是那一层分组头）。
-                    const sectionMore = capMode === "bucket"
-                      && (hidden > 0 || (showAllRows.has(sectionKey) && sec.sessions.length > GROUP_ROW_LIMIT));
-                    return (
-                      <div key={sec.kind === "pinned" ? "pinned" : sec.bucket} className="sess-section">
-                        {/* 置顶段不摆标签（钉形图标已自证）；时间桶标签 = 折叠开关（朝向；枚数只在收起时出现——展开时行本身就是枚数） */}
-                        {sec.kind === "time" && (
-                          <button
-                            className="s-bucket"
-                            aria-expanded={!bucketCollapsed}
-                            title={STR.sidebar.collapseTip}
-                            onClick={() => { if (bucketKey !== null) toggleGroup(bucketKey); }}
-                          >
-                            <span>{BUCKET_LABEL[sec.bucket]}</span>
-                            {/* 收起的枚数说全数（不是被截断的那 10 条）——收起时用户要知道里面到底有多少。 */}
-                            {bucketCollapsed && <span className="s-bucket-count">{sec.sessions.length}</span>}
-                            <ChevronRight size={10} className="s-bucket-chev" aria-hidden="true" />
-                          </button>
-                        )}
-                        {!bucketCollapsed && rows.map((s) => rowFor(s))}
-                        {!bucketCollapsed && sectionMore && moreRowsFor(sectionKey, hidden)}
-                      </div>
-                    );
-                  })}
-                  {/* 分组体的尾巴：整组共用预算时，剩下的行全在这一行后面。 */}
-                  {groupMore && moreRowsFor(key, capped.hidden)}
-                </div>
-              </div>
-            </div>
+            <SidebarProjectGroup
+              key={key}
+              group={g}
+              project={project}
+              activeWorkspace={props.activeWorkspace}
+              showWorkspaceHeading={showWorkspaceHeading}
+              isCollapsed={isCollapsed}
+              searchOpen={searchOpen}
+              collapsed={collapsed}
+              showAllRows={showAllRows}
+              capMode={capMode}
+              groupRowLimit={GROUP_ROW_LIMIT}
+              sections={sections}
+              capped={capped}
+              running={props.running}
+              waitingIds={props.waitingIds}
+              renamingProject={renamingProject}
+              onRenamingProjectChange={setRenamingProject}
+              onRenameProject={renameProject}
+              onToggleGroup={toggleGroup}
+              onOpenCtxMenu={setCtxMenu}
+              onNewThreadInProject={(path) => {
+                props.onSwitchWorkspace(path);
+                props.onNewTask();
+              }}
+              rowFor={rowFor}
+              moreRowsFor={moreRowsFor}
+              bucketLabel={BUCKET_LABEL}
+            />
           );
         })}
         {visibleArchived.length > 0 && (

@@ -68,13 +68,13 @@ describe("工具行样式钉（2026-10-20 批 130：一行一步，不再是通�
     expect(css).not.toMatch(/\.glyph\.ok\s*{[^}]*diff-add-ink/s);
     expect(css).not.toMatch(/\.glyph\.failed\s*{[^}]*danger/s);
   });
-  it("失败图标是感叹号三角（不是叉）", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
-    expect(src).toMatch(/glyph failed[^>]*><AlertTriangle/s);
+  it("失败图标/状态点清晰标出失败，不渲染大叉", () => {
+    const src = read("../src/renderer/components/ProcessBand.tsx");
+    expect(src).toContain('<StatusDot status={state} />');
     expect(src).not.toMatch(/glyph failed[^>]*><X /s);
   });
   it("展开区 = 原始参数 JSON（默认折叠的按钮 aria-expanded 仍在）", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
+    const src = read("../src/renderer/components/ProcessBand.tsx");
     expect(src).toContain("原始参数（JSON）");
     expect(src).toMatch(/r\.args !== undefined/);
   });
@@ -151,13 +151,13 @@ describe("回底钮显隐 = 视口下面还有内容（2026-11-01 真机缺陷 2
 });
 
 describe("工具行折叠态信息量（2026-10-17：去掉重复的绝对时间戳）", () => {
-  const stream = read("../src/renderer/components/Stream.tsx");
+  const processBand = read("../src/renderer/components/ProcessBand.tsx");
   it("折叠行 = 图标 + 摘要 + 耗时；不再并列「5.9s / 15 分钟前」两份时间", () => {
-    const start = stream.indexOf('<button className="tool-head"');
+    const start = processBand.indexOf('<button type="button" className="tool-head"');
     expect(start).toBeGreaterThan(-1);
-    const end = stream.indexOf("{open && (", start);
+    const end = processBand.indexOf("{open && (", start);
     expect(end).toBeGreaterThan(start);
-    const head = stream.slice(start, end);
+    const head = processBand.slice(start, end);
     expect(head).toContain("formatDuration");
     expect(head).not.toContain("<RowTime");
   });
@@ -165,17 +165,17 @@ describe("工具行折叠态信息量（2026-10-17：去掉重复的绝对时间
 
 describe("失败摘要可读（2026-10-21 设计重做；2026-11-01 收起卡改说人话）", () => {
   const css = read("../src/renderer/styles.css");
-  const stream = read("../src/renderer/components/Stream.tsx");
+  const processBand = read("../src/renderer/components/ProcessBand.tsx");
   it("失败摘要独占一行并换行，不截成 80 字单行省略", () => {
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*flex:\s*1 1 100%/s);
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*white-space:\s*normal/s);
     // 2026-11-01：收起卡那一行换成人话摘要（机器面原文是写给模型读的解释面，用户读不懂）。
     // 2026-12-05：3A-1 起失败摘要传中文动作词（toolLabel），不再印内部工具名。
-    expect(stream).toContain("toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool)");
+    expect(processBand).toContain("toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool)");
     expect(surface, "旧截断 240 全应用已删").not.toContain("truncateSummary(failure.output, 240)");
     expect(surface, "旧截断 80 全应用已删").not.toContain("truncateSummary(failure.output, 80)");
     // 原文不丢：悬停提示（title）里给截断版；展开体里另有全文。
-    expect(stream).toContain("STR.toolGroup.failureDetailTip");
-    expect(stream).toContain("truncateSummary(failure.output, 400)");
+    expect(processBand).toContain("STR.toolGroup.failureDetailTip");
+    expect(processBand).toContain("truncateSummary(failure.output, 400)");
   });
 });

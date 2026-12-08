@@ -12,60 +12,35 @@
 // data-round-anchor、think-live/think-body/think-elapsed/aria 全套、复制/还原 aria-label ——
 // 全部逐字保留（本文件换形态与图标，不动锚）。
 // 图标 = lucide-react（ADR 0003）。
-import { AlertTriangle, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, History, Image as ImageIcon, Info, Loader2, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment,memo,useCallback,useEffect,useId,useRef,useState } from "react";
-import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
+import { AlertTriangle, ChevronRight, ChevronUp, Copy, FileText, Folder, GitBranch, History, Info, Loader2, Pin, RotateCw, ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
 import { anchorKeyOf, type AnchoredEvent } from "../state/session-identity";
 import { TOOL_VERBS, toolVerb } from "../derived/tool-verbs";
-import { toolFailureReasonOf, toolFailureSummary } from "../derived/tool-failure";
-import { collectToolClusterStats } from "../derived/tool-cluster-stats";
-import { isPlainShortOutput } from "../derived/tool-output";
-import { formatDuration } from "../derived/format-duration";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
 import { projectPostSendSuggestions } from "../derived/post-send-suggestions";
 import { describeRunError } from "../derived/run-error";
 import { ProcessFold } from "./ProcessFold";
-import { STR } from "../strings";
+import { ToolCluster, toolStatusOf, writeDiffPathOf, type ToolStatus } from "./ProcessBand";
 import { useStrings } from "../state/locale";
 import { Markdown } from "../markdown";
-import { relativeTime,type StreamRow } from "../projections";
+import { relativeTime, type StreamRow } from "../projections";
 import { userMessageCopy } from "../transcript";
 import { useNow } from "../useNow";
 import type { ViewMode } from "../view-mode";
 // 助手行标不用 lucide（ADR 0003 的例外）：品牌标 = CairnMark，与启动屏/Dock 同一图形。
 import { CairnLoader } from "./CairnLoader";
 import { CairnMark } from "./CairnMark";
-import { DiffView } from "./DiffView";
-import { OfficialTurnStatus } from "./conversation/OfficialTurnStatus";
 import { OfficialMessageActions } from "./conversation/OfficialMessageActions";
 import { PostSendSuggestions } from "./conversation/PostSendSuggestions";
 import { ThinkingLive } from "./ThinkingLive";
-import { canFoldRound,truncateSummary } from "./stream-model";
+import { canFoldRound, truncateSummary } from "./stream-model";
 import "./stream-process.css";
 
 export type { StreamActions } from "../stream-actions";
-export { canFoldRound,foldAllButLast,truncateSummary,turnSummaries } from "./stream-model";
+export { canFoldRound, foldAllButLast, truncateSummary, turnSummaries } from "./stream-model";
 export { ThinkingLive } from "./ThinkingLive";
-
-/** 写文件类工具（展开区行内 diff 的判定面；与 ApprovalCard toolIcon 的写族一致）。 */
-const WRITE_TOOLS = new Set(["write_file", "edit_file", "apply_patch"]);
-
-/** 写文件类工具 + args JSON 里的 path → diff 目标路径；其余工具 / 非法 args → null（不摆差异区）。
- *  P3-1 Step 2（计划稿）：工具卡展开区的行内 diff 走 changeDiff 懒加载（既有 DiffView 复用）。 */
-export function writeDiffPathOf(tool: string, args: string | undefined, path?: string): string | null {
-  if (!WRITE_TOOLS.has(tool)) return null;
-  if (path !== undefined && path !== "") return path;
-  if (args === undefined) return null;
-  try {
-    const parsed: unknown = JSON.parse(args);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const p = (parsed as { path?: unknown }).path;
-    return typeof p === "string" && p !== "" ? p : null;
-  } catch {
-    return null;
-  }
-}
+export { toolStatusOf, writeDiffPathOf, type ToolStatus };
 
 function RowTime(props: { ts?: number }) {
   // 第 1130 页：无时间戳的行不挂 LiveRowTime，避免为空行白订阅共享时钟。
@@ -87,326 +62,6 @@ export { TOOL_VERBS, toolVerb };
 // 时长格式化下沉派生层（第 918 页同例）：ThinkingLive 与这里读同一份；组件层保留同名出口
 // 供既有判卷 import。思考计时用 formatClock（秒档起步），工具耗时用 formatDuration（毫秒档起步）。
 export { formatDuration } from "../derived/format-duration";
-
-/** 执行中工具的实时耗时（对标 Claude/Codex 的运行中步骤计时）：pending 期间本地 1s 心跳，
- *  按 call 侧 ts 算 live 值；tool_result 收口后由真值（then − ts）接管，同位无缝切换。
- *  自带 interval 不走 useNow 共享钟——共享钟是 60s 一档，1s 档会卡在别人的档位上；
- *  pending 行同时在跑的通常只有一把，本地心跳成本可忽略。 */
-function LiveToolDuration(props: { ts: number }): React.JSX.Element {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  return <span className="tdur" title={`进行中，已运行 ${formatDuration(Math.max(0, now - props.ts))}`}>{formatDuration(Math.max(0, now - props.ts))}</span>;
-}
-
-/** 工具状态机（2026-10-31 归一）：中断 > 执行中 > 失败 > 完成 > 未知。
- *  未返回结果与失败分开，停转后不继续转圈或暗示成功；渲染与簇计数共用这一处。 */
-export type ToolStatus = "interrupted" | "pending" | "failed" | "done" | "unknown";
-export function toolStatusOf(row: { pending?: boolean; interrupted?: boolean; ok?: boolean }): ToolStatus {
-  if (row.interrupted) return "interrupted";
-  if (row.pending) return "pending";
-  if (row.ok === false) return "failed";
-  if (row.ok === true) return "done";
-  return "unknown";
-}
-
-/** 工具状态：未返回结果与失败分开，停转后不继续转圈或暗示成功。 */
-function ToolGlyph(props: { pending?: boolean; interrupted?: boolean; ok?: boolean }) {
-  if (props.interrupted) return <span className="glyph interrupted" aria-label="未收到结果"><CircleDashed size={12} /></span>;
-  if (props.pending) return <span className="glyph pending" aria-label="执行中"><CairnLoader /></span>;
-  if (props.ok === false) return <span className="glyph failed" aria-label="失败"><AlertTriangle size={12} /></span>;
-  if (props.ok !== true) return <span className="glyph unknown" aria-label="状态未知"><CircleDashed size={12} /></span>;
-  return <span className="glyph ok" aria-label="完成"><Check size={12} /></span>;
-}
-
-function sameOwnFields(prev: object, next: object): boolean {
-  const a = prev as Record<string, unknown>;
-  const b = next as Record<string, unknown>;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
-}
-
-const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void; expanded?: boolean; onExpandedChange?: (seq: number, expanded: boolean) => void }) {
-  // Verbose 档默认全展开（蓝本 §3.4）；不给 view（旧消费者/判卷）保持折叠默认。
-  const [localOpen, setLocalOpen] = useState(props.view === "verbose");
-  const open = props.view === "verbose" || (props.expanded ?? localOpen);
-  const setOpen = (next: boolean): void => {
-    if (props.onExpandedChange !== undefined) props.onExpandedChange(props.seq, next);
-    else setLocalOpen(next);
-  };
-  useEffect(() => {
-    if (props.view !== undefined && props.expanded === undefined) setLocalOpen(props.view === "verbose");
-  }, [props.view]);
-  const r = props;
-  const verb = toolVerb(r.tool);
-  const bodyId = useId();
-  const state = toolStatusOf(r);
-  const status = { interrupted: "未收到结果", pending: "执行中", failed: "失败", done: "完成", unknown: "状态未知" }[state];
-  const resultNote = {
-    pending: "正在执行，等待工具返回。",
-    interrupted: "本次调用未收到返回结果。",
-    failed: "工具返回失败，未提供错误详情。",
-    done: "工具未提供返回内容。",
-    unknown: "未记录工具结果，状态未知。",
-  }[state];
-  // 写文件类行的行内 diff（P3-1 Step 2）：展开 + 成功收口后才懒加载（changeDiff 既有通道）；
-  // 失败原文上屏（fail-visible），通道无应答如实说。
-  const diffPath = writeDiffPathOf(r.tool, r.args, r.path);
-  const [diff, setDiff] = useState<{ loading: boolean; payload: ChangeDiffPayload | null }>({ loading: false, payload: null });
-  useEffect(() => {
-    if (!open || r.ok !== true || diffPath === null) return;
-    let alive = true;
-    setDiff({ loading: true, payload: null });
-    void window.agent
-      .changeDiff({ path: diffPath, ...(r.snapshotId !== undefined ? { snapshotId: r.snapshotId } : {}) })
-      .then((payload) => { if (alive) setDiff({ loading: false, payload: payload ?? { ok: false, error: "通道无应答（主进程未返回差异数据）" } }); })
-      .catch((err: unknown) => { if (alive) setDiff({ loading: false, payload: { ok: false, error: err instanceof Error ? err.message : String(err) } }); });
-    return () => { alive = false; };
-    // snapshotId 也进依赖：同一路径的两次写入分属不同快照时，diff 必须重取，
-    // 否则展开后看到的是上一轮的内容（本轮刚写完也显示旧 diff）。
-  }, [open, r.ok, diffPath, r.snapshotId]);
-  return (
-    <div
-      className={`row tool${open ? " open" : ""}`}
-      data-cds="TurnStatusStep"
-      data-process-kind="tool"
-      data-event-id={String(r.seq + 1)}
-      data-state={state}
-      data-tool-status={state}
-    >
-      <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => setOpen(!open)}>
-        <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-        <ToolGlyph pending={r.pending} interrupted={r.interrupted} ok={r.ok} />
-        {/* 有中文动词的行不再显示原始工具名：同一行先写 run_shell 再写「运行 …」是把一件事
-            说两遍，而实现名本就不该出现在流里（「不暴露实现名」口径）。未知工具没有动词可给，
-            原始名是它唯一的身份 ⇒ 保留（宁缺不编）。 */}
-        {verb === null && <span className="tname">{r.tool}</span>}
-        <span className="tsum">{verb !== null ? `${verb} ${r.summary}` : `· ${r.summary}`}</span>
-        {state !== "done" && <span className="tool-status">{status}</span>}
-        {/* 耗时位（P3-1）：收口后 = 真值（then−ts）；执行中 = 实时耗时（LiveToolDuration 心跳），
-            等待 30s 与等待 3s 观感分开，收口后被真值同位接管。 */}
-        {state === "pending" && r.ts !== undefined && Number.isFinite(r.ts)
-          ? <LiveToolDuration ts={r.ts} />
-          : (r.ts !== undefined && r.then !== undefined && Number.isFinite(r.ts) && Number.isFinite(r.then) && r.then >= r.ts && (
-            <span className="tdur">{formatDuration(r.then - r.ts)}</span>
-          ))}
-        {/* 2026-10-17：工具行不再挂绝对时间戳。brief §二.4 的折叠行要素 = 图标 + 摘要 + 耗时 + 状态；
-            同一行同时出现「5.9s」和「15 分钟前」两份时间，读起来是噪音（真机目验）。
-            绝对时间仍可从时间线窗格/事件日志取得，不丢信息。 */}
-      </button>
-      {!open && r.ok === false && <div className="tool-row-notice">{toolFailureSummary({ ...r, toolLabel: toolVerb(r.tool) ?? "命令" }, STR.toolGroup)}</div>}
-      {open && (
-        <div id={bodyId} className="tool-body">
-          {/* 命令行单独一排（对标参照）：跑的是什么命令，是这一行最该被看见的事实，
-              不该埋在「原始参数（JSON）」里让人去捞。复制仍在下面的 JSON 块上，不重复挂第二个。 */}
-          {r.command !== undefined && (
-            <div className="tool-cmd">
-              <span className="tool-cmd-prompt" aria-hidden="true">$</span>
-              <code className="tool-cmd-line">{r.command}</code>
-            </div>
-          )}
-          {/* 2026-12-05（阶段 3.5-5）：原始参数收进折叠的「查看原始数据」。
-              上面已经把命令单独排了一行，这里再摊开 {"command":"…"} 就是同一件事第二遍。
-              原注释写着「默认折叠，点击才见」，但实现是**无条件渲染** —— 注释声称的行为没兑现。
-              改用原生 details（不引入 React 状态）；复制按钮保留在折叠体内。
-              老事件（无 args）仍回落摘要，不折叠。 */}
-          {r.args !== undefined ? (
-            <details className="kv tool-raw">
-              <summary className="tool-raw-summary">查看原始数据</summary>
-              <div className="tool-payload-head">
-                <span className="k">原始参数（JSON）</span>
-                {props.onCopyText !== undefined && <button className="process-copy" aria-label={r.args.endsWith("…") ? "复制已显示参数" : "复制原始参数"} title="复制当前显示的参数" onClick={() => props.onCopyText?.(r.args!)}><Copy size={12} /> 复制</button>}
-              </div>
-              <pre>{r.args}</pre>
-              {r.args.endsWith("…") && <span className="tool-output-note">参数过长，当前为截断视图；完整参数可在事件日志中查看。</span>}
-            </details>
-          ) : (
-            <div className="kv">
-              {/* 2026-11-17（移植设计收敛 R2 A 档）：删「摘要」小标题——值本身即摘要。 */}
-              <pre>{r.summary}</pre>
-            </div>
-          )}
-          {r.output !== undefined && (
-            <div className="kv tool-output" data-failed={r.ok === false}>
-              <div className="tool-payload-head">
-                <span className="k">返回内容</span>
-                {props.onCopyText !== undefined && <button className="process-copy" aria-label={r.outputTruncated ? "复制已显示返回内容" : "复制工具返回内容"} title="复制当前显示的返回内容" onClick={() => props.onCopyText?.(r.output!)}><Copy size={12} /> 复制</button>}
-              </div>
-              {isPlainShortOutput(r.output)
-                ? <p className="tool-output-plain">{r.output.trim()}</p>
-                : <pre>{r.output === "" ? "（空输出）" : r.output}</pre>}
-              {r.outputTruncated && <span className="tool-output-note">仅显示前 10,000 字符；完整内容可在事件日志中查看。</span>}
-            </div>
-          )}
-          {r.output === undefined && <p className="tool-result-note">{resultNote}</p>}
-        {/* 行内 diff（P3-1 Step 2 · 计划稿）：写文件类且已成功收口——changeDiff 懒加载 + DiffView 复用。 */}
-        {diffPath !== null && r.ok === true && (
-          // 官方契约：FileDiff 是 AssistantMessage 下的**容器型**组件，
-          // DiffIndicator[data-variant=text] 落在 [data-cds-reply-type] 内。
-          // 两者都是**标记**层——里面的真实差异内容还是那份 DiffView（字节、行号、颜色都不变）。
-          <div className="kv" data-cds="FileDiff">
-            <span className="k" data-cds="DiffIndicator" data-variant="text">文件差异</span>
-            {diff.loading && <div className="isp-empty">正在读快照与当前文件…</div>}
-            {!diff.loading && diff.payload !== null && (
-              diff.payload.ok ? (
-                <DiffView hunks={diff.payload.hunks} truncated={diff.payload.truncated} />
-              ) : (
-                <div className="ap-notice err" role="alert">{diff.payload.error}</div>
-              )
-            )}
-          </div>
-        )}
-        {/* 产物入口（2026-10-16）：工具交付了东西就给一个直达按钮，用户不必自己去仓库里翻。
-            图标按 kind 选——可预览的页面给「眼睛」，图片给「图」，其余给「源码」。 */}
-        {r.artifact !== undefined && props.onOpenArtifact !== undefined && (
-          <div className="kv">
-            {/* 2026-11-17（移植设计收敛 R2 A 档）：删「产物」小标题——按钮文字已说明。 */}
-            <div className="artifact-actions">
-              <button className="mini-btn" onClick={() => props.onOpenArtifact!(r.artifact!)}>
-                {r.artifact.kind === "html" || r.artifact.kind === "svg"
-                  ? <><Eye size={11} /> 打开预览</>
-                  : r.artifact.kind === "image"
-                    ? <><ImageIcon size={11} /> 看图</>
-                    : <><FileCode2 size={11} /> 看源码</>}
-              </button>
-              <code className="artifact-path" title={r.artifact.path}>{r.artifact.path}</code>
-            </div>
-          </div>
-        )}
-        </div>
-      )}
-    </div>
-  );
-}, sameOwnFields);
-
-interface ToolClusterProps {
-  rows: Extract<StreamRow, { kind: "tool" }>[];
-  view?: ViewMode;
-  onCopyText?: StreamActions["onCopyText"];
-  onOpenArtifact?: StreamActions["onOpenArtifact"];
-  groupKey?: string;
-  expanded?: boolean;
-  onGroupExpandedChange?: (key: string, expanded: boolean) => void;
-  expandedRows?: ReadonlySet<number>;
-  onRowExpandedChange?: (seq: number, expanded: boolean) => void;
-}
-
-function toolClusterPropsEqual(prev: ToolClusterProps, next: ToolClusterProps): boolean {
-  if (prev.view !== next.view
-    || prev.onCopyText !== next.onCopyText
-    || prev.onOpenArtifact !== next.onOpenArtifact
-    || prev.groupKey !== next.groupKey
-    || prev.expanded !== next.expanded
-    || prev.onGroupExpandedChange !== next.onGroupExpandedChange
-    || prev.onRowExpandedChange !== next.onRowExpandedChange
-    || prev.rows.length !== next.rows.length) return false;
-  for (let i = 0; i < prev.rows.length; i++) {
-    const row = prev.rows[i]!;
-    if (!sameOwnFields(row, next.rows[i]!)) return false;
-    if ((prev.expandedRows?.has(row.seq) ?? false) !== (next.expandedRows?.has(row.seq) ?? false)) return false;
-  }
-  return true;
-}
-
-/** 摘要 → 调用列表 → 单次输入/输出；展开选择不随流式追加或收口重置。
- *  memo 按工具行字段逐项值比：投影会重建历史行对象，流式追加不应让历史工具簇重渲染。 */
-const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
-  const [localExpanded, setLocalExpanded] = useState(props.view === undefined || props.view === "verbose");
-  const expanded = props.expanded ?? localExpanded;
-  const setExpanded = (next: boolean): void => {
-    if (props.onGroupExpandedChange !== undefined && props.groupKey !== undefined) props.onGroupExpandedChange(props.groupKey, next);
-    else setLocalExpanded(next);
-  };
-  useEffect(() => {
-    if (props.expanded === undefined) setLocalExpanded(props.view === undefined || props.view === "verbose");
-  }, [props.expanded, props.view]);
-  const id = useId();
-  const open = expanded;
-  // 第 1170 页：四个状态桶 + 总耗时原为 4 次 filter + 1 次 reduce（每次流式 delta 重扫 5 遍）。
-  // 收成派生层一次遍历；状态判定仍走同一个 toolStatusOf（与单行 data-tool-status 同源）。
-  const stats = collectToolClusterStats(props.rows, toolStatusOf);
-  const { failed: failures, interrupted, unknown, latestPending: latest, lastFailure: failure, totalMs } = stats;
-  // 单次调用不再说「1 次工具调用」——那句话把真正有用的工具名/对象挤到省略号后面
-  // （2026-11-03 业主截图：一行只剩「1 次工具调用 执行中」）。一次调用直接用人话动词+对象当标题。
-  const single = props.rows.length === 1 && failures.length === 0 ? props.rows[0] : null;
-  const singleLabel = single === null
-    ? null
-    : `${toolVerb(single.tool) ?? single.tool}${single.summary.trim() === "" ? "" : " " + single.summary}`;
-  // 收起态的失败摘要 = **一行人话**（"web_fetch 未执行 · 审批等待超时"），不是机器面原文
-  // （2026-11-01 真机缺陷 1：原文是写给模型读的解释面，用户读不懂）。原文不丢：
-  // 展开体里仍是 <pre> 全文，收起态悬停（title）也能看到截断版。
-  const failureSummary = failure !== undefined ? toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool) ?? "命令" }, STR.toolGroup) : "";
-  const failureTitle = failure !== undefined && failure.output !== undefined && failure.output !== ""
-    ? STR.toolGroup.failureDetailTip.replace("{raw}", truncateSummary(failure.output, 400))
-    : undefined;
-  // 组总耗时由 collectToolClusterStats 在同一次遍历里累加（口径不变，不补零）。
-  // 单次失败且认不出原因 ⇒ 摘要只是「{tool} 调用失败」：直接当标题，不再在下面复述第二遍。
-  const failureAsLabel = props.rows.length === 1 && failure !== undefined && toolFailureReasonOf(failure) === "generic";
-  let groupOk: boolean | undefined;
-  if (failures.length > 0) groupOk = false;
-  else if (unknown.length === 0) groupOk = true;
-  return (
-    // 官方契约：TurnStatus / TurnStatusStep / DiffIndicator 都要落在带
-    // `data-cds-reply-type` 的回复容器里（vendor components.json 的 sampleSelectors）。
-    // 工具步骤簇本来就是这一轮回复的容器，它自己就是那个回复容器。
-    <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"} data-cds="AssistantMessage" data-cds-reply-type="true">
-      <OfficialTurnStatus
-        steps={props.rows.map((r) => ({
-          id: String(r.seq),
-          label: `${toolVerb(r.tool) ?? r.tool}${r.summary.trim() === "" ? "" : ` ${r.summary}`}`,
-          state: r.pending === true ? "running" : r.ok === false ? "error" : r.ok === true ? "ok" : "pending",
-          ...(r.path !== undefined ? { detail: r.path } : {}),
-        }))}
-        expanded={open}
-        onExpandedChange={setExpanded}
-        controlsId={id}
-        toggleClassName="tool-group-toggle"
-        summary={(
-          <>
-            <span className="tool-group-main">
-              <ChevronRight className="chev" size={12} aria-hidden="true" />
-              <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
-              {/* 失败数与总数合成一句：此前「1 次工具调用 | 1 次失败」并排，读成两件事。 */}
-              <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
-                {/* 2026-12-04（阶段 3A-1）：标题统一「N 次工具调用 · M 次失败」。
-                    原写法「1 次工具失败（共 4 次）」把总数塞进括号，读起来要先解析；
-                    业主要求一行说清「几次调用、几次失败」，耗时由右侧 tool-group-duration 承担。 */}
-                {failureAsLabel ? failureSummary : singleLabel ?? (failures.length > 0
-                  ? `${String(props.rows.length)} 次工具调用 · ${String(failures.length)} 次失败`
-                  : `${String(props.rows.length)} 次工具调用`)}
-              </span>
-              {latest !== undefined && <span className="tool-group-detail">{singleLabel === null ? `执行中 · ${toolVerb(latest.tool) ?? latest.tool} ${latest.summary}` : "执行中"}</span>}
-              {interrupted.length > 0 && <span className="tool-group-detail">{interrupted.length} 次未收到结果</span>}
-              {unknown.length > 0 && <span className="tool-group-detail">{unknown.length} 次状态未知</span>}
-              {totalMs > 0 && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}
-            </span>
-            {failures.length > 0 && !open && failure !== undefined && !failureAsLabel ? (
-              <span className="tool-group-failure" {...(failureTitle !== undefined ? { title: failureTitle } : {})}>
-                <span className="tool-group-failure-detail">{failureSummary}</span>
-              </span>
-            ) : null}
-          </>
-        )}
-      />
-      {/* 折叠体走 Grid 0fr→1fr 过渡（与 .think-body 同一套手感）：此前 hidden 属性硬切，
-          点「N 次工具调用」整簇瞬间弹出/消失，与思考行的平滑展开不同档。
-          aria-hidden + visibility 延迟收起后不可聚焦（正文按钮不再被 Tab 到）。 */}
-      <div id={id} className="tool-group-body" aria-hidden={!open}>
-        <div className="tool-group-body-inner">
-          {/* 真实工具行仍是展开体本体；OfficialTurnStatus 只负责唯一的摘要控制与步骤语义。 */}
-          {props.rows.map((r) => <ToolRow key={r.seq} {...r}
-            {...(props.view !== undefined ? { view: props.view } : {})}
-            {...(props.onCopyText !== undefined ? { onCopyText: props.onCopyText } : {})}
-            {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})}
-            expanded={props.expandedRows?.has(r.seq)}
-            onExpandedChange={props.onRowExpandedChange} />)}
-        </div>
-      </div>
-    </div>
-  );
-}, toolClusterPropsEqual);
 
 import type { StreamActions } from "../stream-actions";
 

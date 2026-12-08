@@ -374,11 +374,10 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
     expect(html).not.toContain(">/tmp/ws<");
   });
 
-  it("只有一个工作区时不渲染工作区标题（标题不区分任何东西，只是把日期压低一层）", () => {
-    // 注意：归档组也用 .g-name（它的标题是「已归档 · N」），所以夹具要去掉归档会话，
-    // 否则数到的是归档组标题，不是工作区标题。
+  it("单个项目工作区同样渲染项目头与悬浮新建线程入口（Codex 项目线程侧栏）", () => {
     const single = sidebarHtml({ sessions: SESSIONS.filter((s) => s.archived !== true) });
-    expect(single).not.toContain('class="g-name"');
+    expect(single).toContain('class="g-name"');
+    expect(single).toContain('class="g-new"');
     const two = sidebarHtml({
       projects: [PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }],
       sessions: [...SESSIONS, { id: "s9", title: "另一个工作区的任务", mtimeMs: 5, lines: 1, workspace: "/tmp/ws-b" }],

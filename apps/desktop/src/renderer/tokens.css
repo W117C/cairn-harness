@@ -108,50 +108,33 @@
   --role-warning-fill-hover: var(--role-warning-400);
   --role-warning-on: 0 0% 100%;
 
-  /* ── ② 语义令牌（亮色 · 暗色的同构一套）───────────────────────── */
-  /* 2026-10-17 业主裁「桌面端设计要像 Claude」：色板回到设计规范 §4.1 的 Claude
-     暖色盘（暖米白画布 / 暖中性描边 / 陶土橙）。2026-10-16 brief 的冷灰一套
-     （#F5F5F7 / #EBEBED / #1D1D1F）作废——冷灰是「像 IDE」，不是「像 Claude」。
-     与 §4.1 定值的唯一偏差：--text-400/500 由 #73726C 压到 #66655C——#73726C 在
-     bg-400 #E8E6DC 上只有 4.34:1，过不了本仓 tokens.test 的 4.5:1 闸；色相同在
-     暖中性（48°），肉眼同族。偏差逐条在 §9 在册。 */
+  /* ── ② 语义令牌（Codex 冷中性 · 亮暗同构）───────────────────────── */
   --bg-000: 0 0% 100%;           /* surface #FFFFFF */
-  --bg-100: 48 33.3% 97.1%;      /* base #FAF9F5（暖米白画布） */
-  --bg-200: 52.5 28.6% 94.5%;    /* sidebar #F5F4ED */
-  --bg-300: 48 25% 92.2%;        /* well / 用户气泡 #F0EEE6 */
-  --bg-400: 50 20.7% 88.6%;      /* #E8E6DC */
-  --bg-500: 50 20.7% 88.6%;
-  --bg-elevated: 0 0% 100%;      /* elevated（亮色靠阴影抬升）#FFFFFF */
-  /* 用户气泡底：亮色取 well（比画布深一档），暗色取 surface（比背景亮一档）——
-     「气泡要浮起来」在两个主题里方向相反，不能共用 bg-300。 */
+  --bg-100: 0 0% 100%;           /* base #FFFFFF */
+  --bg-200: 240 6% 97%;          /* sidebar #F7F7F8 */
+  --bg-300: 240 5% 95%;          /* well / 浮起 #F3F3F5 */
+  --bg-400: 240 5% 91%;          /* 选中 #E7E7EA */
+  --bg-500: 240 5% 91%;
+  --bg-elevated: 0 0% 100%;      /* elevated #FFFFFF */
   --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 60 2.6% 7.6%;      /* #141413（暖近黑） */
-  /* --text-100：2026-10-20 补定义。此前未定义但被 styles.css:1315 / :1804 两处引用
-     （`hsl(var(--text-100))`），悬空 var 让那两条声明静默失效、退回继承色。
-     语义定位：介于主文字 text-000 与次级 text-200 之间的「强调正文」（如 <strong>）。*/
-  --text-100: 60 2.6% 15.4%;     /* #282826（比 text-000 浅一档，仍是暖近黑同族） */
-  --text-200: 60 2.5% 23.3%;     /* #3D3D3A */
-  --text-300: 60 2.5% 23.3%;
-  --text-400: 48 5.2% 37.8%;     /* #66655C（暖中性，正常字号 ≥4.5:1） */
-  --text-500: 48 5.2% 37.8%;
+  --text-000: 240 6% 7%;         /* #111113 主文字 */
+  --text-100: 240 5% 15%;        /* #252529 强调正文 */
+  --text-200: 240 5% 34%;        /* #52525B 次级 */
+  --text-300: 240 5% 34%;
+  --text-400: 240 4% 40%;        /* #62626A 弱化（全表面 ≥4.5:1） */
+  --text-500: 240 4% 40%;
 
-  /* 品牌陶土橙（brief：保留现有陶土橙 ≈#d97757，只用于品牌/主按钮） */
-  --accent-brand: 15 63.1% 59.6%;
-  /* 上下文容量分段条六桶色（2026-11-04 截图形制；组件层只 var() 引用——M4 色值进令牌表）。
-     本仓颜色令牌一律存 HSL 三元组，组件写 hsl(var(--…))；暗色档在 [data-theme="dark"]。 */
+  /* Codex 单色主品牌（高对比黑底白字） */
+  --accent-brand: 240 6% 7%;
+  /* 上下文容量分段条六桶色 */
   --ctx-seg-messages: 214 90% 62%;
   --ctx-seg-tools: 262 70% 68%;
   --ctx-seg-skills: 187 65% 55%;
   --ctx-seg-memory: 28 85% 60%;
   --ctx-seg-system: 48 90% 58%;
   --ctx-seg-other: 220 8% 52%;
-  /* 品牌橙的**前景档**（2026-11-01 第 878 页）：令牌自己的注释就写着「只用于品牌/主按钮」，
-     但它被 27 处当成图标/状态文字色用。真算：#d97757 在本应用自己的表面上是
-     bg-100 2.96:1 / bg-200 2.82:1 / bg-300 2.68:1 ⇒ 连 WCAG 非文本 3:1 都不到，
-     当文字更远离 4.5:1。所以前景走这一档（L 59.6%→46%，同色相同饱和）：
-     bg-100 5.24:1、四表面最差 4.75:1。暗色方向相反（要提亮，见暗块）。 */
-  --accent-brand-ink: 15 63.1% 42%;
+  --accent-brand-ink: 240 6% 7%;
   /* 控件焦点（Claude v3 `--cds-focus-shadow` 用 `--cds-fill-accent` = blue-450，
      与品牌陶土橙分开；否则键盘焦点环会被当成品牌色，蓝环的“控件态”语义丢失）。
      2026-11-05 业主裁：选中态（权限档卡、原生勾选框）不再用这枚蓝色——点击后留蓝框
@@ -184,9 +167,9 @@
      修的是暗色里「主按钮变纯白块」——原写法直接把 text-000 当底色，暗色 text-000
      本身是暖白，于是新任务/确定类按钮在暗界面翻成白底黑字，抢走整个视觉重心。
      组件只消费这三个语义位，不再各自写反色。 */
-  --btn-primary-bg: hsl(var(--text-000));
-  --btn-primary-bg-hover: hsl(var(--text-000) / 88%);
-  --btn-primary-fg: hsl(var(--bg-100));
+  --btn-primary-bg: hsl(240 6% 7%);
+  --btn-primary-bg-hover: hsl(240 6% 18%);
+  --btn-primary-fg: hsl(0 0% 100%);
   --btn-primary-border: transparent;
 
   /* 语义三色（2026-10-20 改挂角色层：亮暗分档由角色承担，这里只写语义位）
@@ -450,14 +433,10 @@
      为什么不沿用 vendor 的 --dsw-font-family：它以 'Anthropic Sans Web Text' /
      'Claude Style Inter'（仓库自带 webfont）优先，中文落 PingFang SC、拉丁落 Inter，
      两套字形混排；业主要正文统一走系统面。 */
-  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  /* 大标题 = 衬线。**中英文必须同一个字体家族**，否则笔画粗细不一致
-     （改前实测：问候语拉丁走仓库自带 Noto Serif 7 字形、中文走系统 Songti SC 8 字形，
-      两个家族混排 —— CDP CSS.getPlatformFontsForNode 读数）。
-     本机没有 Noto Serif SC（中文衬线子集），仓库自带的 NotoSerifVariable.woff2 只含拉丁，
-     所以中文衬线只能由系统 Songti SC 承担；拉丁也一并交给它，保证同族。 */
-  --font-serif: "Songti SC", "Songti SC Pro", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  /* Codex 风格统一使用无衬线，保留 --font-serif 别名避免历史引用悬空。 */
+  --font-serif: var(--font-sans);
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   /* 卡片投影（v3 `--cds-shadow-sm` 亮色实测）：0 1px 2px 0 #0000000d。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);
   /* 弹层投影（v3 `--cds-shadow-popover` 亮色实测）：8px 24px #0000001f + 2px 6px #00000014。 */
@@ -656,36 +635,37 @@
   --role-warning-700: 38.3 89.9% 61.4%;
   --role-warning-800: 22.7 82.5% 31.4%;
 
-  --bg-000: 60 3.4% 11.8%;       /* 最底 surface #1F1E1D（原 #30302E） */
-  --bg-100: 0 0% 8.2%;           /* base 主区 #151515 ← 真机实测（原 #262624）*/
-  --bg-200: 60 2.4% 16.5%;       /* sidebar/卡片 #2A2A28（原 #1F1E1D） */
-  --bg-300: 60 2% 21.6%;         /* well / 用户气泡 #383836（原 #141413） */
-  --bg-400: 60 1.9% 25.5%;       /* 最强底 #424240（原 #000000） */
-  --bg-500: 60 1.9% 25.5%;
-  --bg-elevated: 60 2% 21.6%;    /* elevated #383836（原 #383835） */
-  --user-bubble-bg: hsl(var(--bg-300)); /* 暗色气泡比 base 亮一档，与亮色同向 */
+  --bg-000: 240 6% 9%;           /* surface #161619 */
+  --bg-100: 240 7% 5.5%;         /* base 主区 #0D0D0F */
+  --bg-200: 240 6% 7%;           /* sidebar #111113 */
+  --bg-300: 240 6% 12%;          /* well / 浮起 #1D1D21 */
+  --bg-400: 240 6% 16%;          /* 选中 #26262B */
+  --bg-500: 240 6% 16%;
+  --bg-elevated: 240 6% 11%;     /* elevated #1A1A1E */
+  --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 48 33.3% 97.1%;    /* #FAF9F5（暖白） */
-  --text-100: 48 33.3% 93.3%;    /* #F2F0EA（暗色强调正文，比 text-000 深一档） */
-  --text-200: 50 9% 73.7%;       /* #C2C0B6 */
-  --text-300: 50 9% 73.7%;
-  --text-400: 48 5.4% 63.9%;     /* #A8A69E（正常字号 ≥4.5:1） */
-  --text-500: 48 5.4% 63.9%;
+  --text-000: 240 10% 96%;       /* #F4F4F6 主文字 */
+  --text-100: 240 8% 92%;        /* #E9E9ED 强调正文 */
+  --text-200: 240 6% 74%;        /* #B8B8C0 次级 */
+  --text-300: 240 6% 74%;
+  --text-400: 240 5% 60%;        /* #93939C 弱化（全表面 ≥4.5:1） */
+  --text-500: 240 5% 60%;
 
-  /* 暗色前景档要**提亮**（原橙在 #383836 卡面上只有 3.77:1）：L 59.6%→66% ⇒ 四表面最差 4.57:1。 */
-  --accent-brand-ink: 15 63.1% 66%;
+  --accent-brand: 240 10% 96%;
+  --accent-brand-ink: 240 10% 96%;
+  --fg-on-accent: 240 7% 6%;
 
   --accent-000: 210 65.5% 67.1%;
   --accent-900: 210 55.6% 24.7%;
 
-  /* 实色底上的前景：暗色浅红底配深字（6.2:1） */
-  --fg-on-danger: 60 2.7% 14.5%; /* #262624 */
+  /* 实色底上的前景：暗色浅红底配深字 */
+  --fg-on-danger: 240 7% 6%;
 
-  /* 主按钮（暗色）：抬升暖面 + 亮字 + 细描边——不是白底黑字（见 :root 同名注释） */
-  --btn-primary-bg: hsl(var(--bg-elevated));
-  --btn-primary-bg-hover: hsl(var(--bg-elevated) / 78%);
-  --btn-primary-fg: hsl(var(--text-000));
-  --btn-primary-border: var(--hairline-strong);
+  /* 主按钮（暗色 Codex）：高对比白底深字 */
+  --btn-primary-bg: hsl(240 10% 96%);
+  --btn-primary-bg-hover: hsl(240 6% 86%);
+  --btn-primary-fg: hsl(240 7% 6%);
+  --btn-primary-border: transparent;
 
   /* 语义三色（2026-10-20）：**暗色块不再写死** —— 已在 :root 挂到 role-* 上，
      暗色分档由上面「角色层 · 暗色分档」块承担（--role-success-450 等）。

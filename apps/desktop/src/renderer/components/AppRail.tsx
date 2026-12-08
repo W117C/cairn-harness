@@ -58,13 +58,13 @@ export function AppRail(props: AppRailProps): React.JSX.Element {
   type RailPage = (typeof CAPABILITY_PAGES)[number] | (typeof BOARD_PAGES)[number];
   const icon = (destination: RailPage): React.JSX.Element => {
     switch (destination) {
-      case "automation": return <CalendarClock size={17} aria-hidden="true" />;
-      case "plugins": return <Puzzle size={17} aria-hidden="true" />;
-      case "skills": return <BookOpen size={17} aria-hidden="true" />;
-      case "worktrees": return <GitBranch size={17} aria-hidden="true" />;
-      case "memory": return <Brain size={17} aria-hidden="true" />;
-      case "evolve": return <Sparkles size={17} aria-hidden="true" />;
-      case "usage": return <BarChart3 size={17} aria-hidden="true" />;
+      case "automation": return <CalendarClock size={15} aria-hidden="true" />;
+      case "plugins": return <Puzzle size={15} aria-hidden="true" />;
+      case "skills": return <BookOpen size={15} aria-hidden="true" />;
+      case "worktrees": return <GitBranch size={15} aria-hidden="true" />;
+      case "memory": return <Brain size={15} aria-hidden="true" />;
+      case "evolve": return <Sparkles size={15} aria-hidden="true" />;
+      case "usage": return <BarChart3 size={15} aria-hidden="true" />;
     }
   };
   const label = (destination: RailPage): string => {

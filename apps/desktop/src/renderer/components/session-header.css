@@ -1,11 +1,6 @@
 /* P1 官方会话头。必须在 cds-adapter.css 之前载入：语义色由适配层接到官方 surface。 */
 :root {
-  --session-header-height: 52px;
-  /* 2026-12-04 业主第 1 条：「顶栏与主区用同一令牌」。
-     这里原来是**第二份**写死的底色（:root 白 / html[data-theme=dark] 深），
-     与 cairn-theme.css 的 --cairn-surface-* 各自维护 —— 两份值一旦不同步，
-     顶栏和主区就会差半个色阶，而且改一处不会改另一处。
-     现在只做别名：真值只在 cairn-theme.css 定义一次（深/浅各一块）。 */
+  --session-header-height: 42px;
   --shell-canvas: var(--cairn-surface-base);
   --shell-sidebar: var(--cairn-surface-sidebar);
   --shell-card: var(--cairn-surface-card);
@@ -21,11 +16,12 @@
   min-width: 0;
   padding-right: var(--space-sm);
   background: hsl(var(--shell-canvas));
-  /* 2026-12-01 业主《对话页》第 7 条：顶栏下面的横线去掉。
-     分隔靠背景色差（顶栏 shell-canvas vs 内容列）就够，不需要再画一条线。 */
   border-bottom: 0;
   -webkit-app-region: drag;
   backdrop-filter: none;
+}
+.session-header[data-session-active="true"] {
+  border-bottom: 1px solid var(--hairline);
 }
 .session-header button, .session-header input { -webkit-app-region: no-drag; }
 .sh-left { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; flex: none; }
@@ -75,17 +71,68 @@
    与底栏芯片同色靠 MODE_DOT 的 --mode-* 令牌（同一支），这里只补尺寸。 */
 .tb-perm-flag .mode-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
 .tb-brand { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; }
-.tb-brand .cairn-mark { color: hsl(var(--accent-brand)); }
+.tb-brand .cairn-mark { color: hsl(var(--cairn-text-primary)); }
 .sh-details { position: relative; display: inline-flex; flex: none; }
 .sh-details-pop { position: absolute; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 16px)); max-height: min(560px, calc(100vh - var(--session-header-height) - 20px)); overflow: auto; z-index: 80; background: hsl(var(--bg-elevated)); border: 1px solid var(--hairline); border-radius: var(--radius-md); }
 .sh-details-pop .goal-chip { margin: 4px; }
 .sh-details-pop .ws-session-details { padding: 8px; }
 .sh-details-pop .ws-panel { border: 0; }
 
-/* P1 会话壳别名随 7.37095.0 真机页面作用域：画布与侧栏分别读 shell 令牌，
-   不回到全局 surface-1/surface-0 映射。 */
-html[data-theme] body[data-dsh-claude-style] {
-  --dsh-claude-canvas: hsl(var(--shell-canvas));
-  --dsh-claude-sidebar-canvas: hsl(var(--shell-sidebar));
-  --dsw-alias-bg-base: hsl(var(--shell-canvas));
+.sh-quick-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+.sh-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm);
+  font-weight: var(--fw-medium);
+  transition: background var(--t-instant), color var(--t-instant);
+}
+.sh-quick-btn:hover {
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-000));
+}
+.sh-quick-btn[aria-pressed="true"],
+.sh-quick-btn[data-on="true"] {
+  background: hsl(var(--bg-400));
+  color: hsl(var(--text-000));
+}
+.sh-quick-label {
+  white-space: nowrap;
+}
+.sh-quick-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-200));
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sh-quick-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sh-diff-add { color: hsl(var(--color-diff-add-ink)); }
+.sh-diff-del { color: hsl(var(--color-diff-del-ink)); }
+@media (max-width: 820px) {
+  .sh-quick-label { display: none; }
 }

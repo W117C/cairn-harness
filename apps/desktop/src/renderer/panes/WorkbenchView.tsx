@@ -46,6 +46,8 @@ import { FindBar,type FindBarHandle } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { WorkbenchInspector } from "./WorkbenchInspector";
 import { OutlinePanel } from "../components/Outline";
+import type { RightPaneTab } from "../derived/context-pane";
+import { TerminalDrawer } from "../components/TerminalDrawer";
 import { PlanCard } from "../components/PlanCard";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { Popover } from "../components/Popover";
@@ -279,10 +281,24 @@ export interface WorkbenchViewDeps {
   injectText: (text: string) => void;
   inspectorRef: MutableRefObject<PanelImperativeHandle | null>;
   inspectorDefault: number;
+  inspectorRatio: number;
+  persistInspectorRatio: (ratio: number) => void;
+  activeRightTab: RightPaneTab;
+  setActiveRightTab: Dispatch<SetStateAction<RightPaneTab>>;
+  openRightTab: (tab: RightPaneTab) => void;
   inspectorCollapsed: boolean;
   setInspectorCollapsed: Dispatch<SetStateAction<boolean>>;
   inspectorSaveTimer: MutableRefObject<number | null>;
   inspectorColRef: MutableRefObject<HTMLDivElement | null>;
+  terminalDrawer: {
+    open: boolean;
+    mounted: boolean;
+    height: number;
+    toggle: () => void;
+    openDrawer: () => void;
+    close: () => void;
+    persistHeight: (px: number) => void;
+  };
   jumpToEvent: (eventId: number) => void;
   handleRestoreSnapshot: (path: string, snapshotId: string) => void;
   toggleInspector: () => void;
@@ -361,7 +377,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const browserLinkSeqRef = useRef(0);
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
-  const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
+  const { activeWorkspace, projects, pickerValue, providerInfo, providerInfoLoaded, settingsOpen, destination, pageFilter, openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, pinnedRounds, newSession, openPane, setSettingsSection, setSettingsOpen, providerOk, openSession, setActiveWorkspace, activeWorkspaceRef, touchWorkspace, handleAddProject, handleCloneProject, setNewProjectOpen, requestArchiveSession, setWtDiscard, sessionWorktreeOp, requestDeleteSession, mainGroupRef, showEmpty, findRef, findOpen, streamEl, closeFind, lastError, clearLastError, setLogTarget, lastNotice, clearLastNotice, importDiagnosis, setImportDiagnosis, chipRef, chipOpen, openChipPopover, chipQuery, setChipQuery, chipRecent, chipList, closeChip, setLastError, setStreamEl, stick, streamRows, rowRefs, inheritedSeqs, viewMode, runningActive, foldedRounds, flashRound, streamActions, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice, pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap, draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, queueLoading, pendingSend, skills, composerLock, mode, effectiveMode, permissionDeviates, openComposerMenu, surfaceMode, pendingSurfaceMode, stopped, usage, phaseLabel, phase, elapsedSec, steps, runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText, injectedTextSeq, injectedToken, injectToken, recentEnvironmentProjects, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession, pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow, composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef, inspectorDefault, persistInspectorRatio, activeRightTab, openRightTab, setInspectorCollapsed, inspectorSaveTimer, terminalDrawer, toggleInspector, closePane, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar, fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn, permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm, setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard, paletteOpen, setPaletteOpen, focusComposer, handlePaletteAction, startBarRename, logTarget, settingsSection, refreshProviderKeys, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, dragOverApp, newProjectOpen, templates, handleCreateFromDialog, suggestReady } = deps;
   // 启动时轻量检查更新：有更新源才查，24h 一次，有可用版本才出 notice。
   useUpdateNotice(setLastNotice);
   // 记忆正文也复用 Markdown 链接：先露出会话工作台，浏览器不在隐藏页面后面打开。
@@ -561,7 +577,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (composerMenuSignal !== null && composerMenuSignal.seq !== 0) applyToolbarLayer("project", false);
   }, [composerMenuSignal, applyToolbarLayer]);
 
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -607,7 +623,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         >
         <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
           <Panel minSize={420}>
-        <main className="main" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(askForActive ?? pendingClarify ?? pendingPlan) ? "" : undefined}>
+        <main className="main" data-center-column="true" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"} data-gate-open={(askForActive ?? pendingClarify ?? pendingPlan) ? "" : undefined}>
           {/* 配置类横幅（2026-12-03 业主第 1 条）：固定在顶栏下方、与输入框同宽（680）。
               此前它长在 zone-stream 里，也就是**居中的 logo 组**内部 ⇒ 把品牌字标顶下去、
               还跟着空屏一起居中，看起来像页面内容的一部分。它说的是「你现在发不出去」，
@@ -972,6 +988,14 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               </div>
             </Popover>
             </div>
+          <TerminalDrawer
+            open={terminalDrawer.open}
+            mounted={terminalDrawer.mounted}
+            height={terminalDrawer.height}
+            onHeightChange={terminalDrawer.persistHeight}
+            onClose={terminalDrawer.close}
+            onPopout={() => { void window.agent.panePopout("terminal", activeId ?? undefined); }}
+          />
         </main>
           </Panel>
           {/* P3-2 右侧检查器（brief 七）：常驻 Panel、默认收起（collapsible + collapsedSize 0；
@@ -986,15 +1010,16 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             /* 2026-12-02 业主：检查器加宽到 340（第二排标签要完整显示、不用滚动）。
                拖拽域同步到 340–460 —— 只改默认值不改域，用户一拖就被夹回 240。 */
             minSize={340}
-            maxSize={460}
+            maxSize="55%"
             className="pane-panel"
             onResize={(panelSize) => {
               setInspectorCollapsed(panelSize.inPixels <= 0);
               const px = Math.round(panelSize.inPixels);
-              if (px < 340 || px > 460) return;
+              if (px < 340) return;
+              const winW = typeof window !== "undefined" && window.innerWidth > 0 ? window.innerWidth : 1280;
               if (inspectorSaveTimer.current !== null) window.clearTimeout(inspectorSaveTimer.current);
               inspectorSaveTimer.current = window.setTimeout(() => {
-                try { window.localStorage.setItem("cairn.inspector.width", String(px)); } catch { /* 存不下则忽略 */ }
+                persistInspectorRatio(px / winW);
               }, 300);
             }}
           >

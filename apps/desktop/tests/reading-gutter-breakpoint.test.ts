@@ -16,12 +16,12 @@ describe("窄窗气沟断点", () => {
     expect(entry.indexOf('import "./styles.css"')).toBeLessThan(entry.indexOf('import "./cairn-theme.css"'));
   });
 
-  it("920 断点写在 cairn-theme 层，与基准同层", () => {
+  it("920 断点写在 cairn-theme 层，与基准同保持 32px 安全气沟（防悬挂 .spark 左裁切）", () => {
     const at = theme.indexOf("@media (max-width: 920px)");
     expect(at).toBeGreaterThan(-1);
-    expect(theme.slice(at, at + 120)).toContain("--reading-pad-x: 16px");
+    expect(theme.slice(at, at + 120)).toContain("--reading-pad-x: 32px");
     // 基准也在同一文件里。
-    expect(theme).toContain("--reading-pad-x: 24px");
+    expect(theme).toContain("--reading-pad-x: 32px");
   });
 
   it("styles.css 不再留同名的 920 断点声明（否则又是两处真相）", () => {

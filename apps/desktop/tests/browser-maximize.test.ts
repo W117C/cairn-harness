@@ -51,4 +51,17 @@ describe("浏览器窗格放大（2026-11-03 业主）", () => {
     expect(src).toContain("if (menuOpen) hideAllViews();");
     expect(src).toContain("else boundsSync();");
   });
+
+  it("放大态不被 context-embedded-dock width:100% 挤出视口，且支持网页内 Esc 还原", () => {
+    const contextCss = read("../src/renderer/components/context/context.css");
+    const hostSrc = read("../src/main/browser-host.ts");
+    const rule = styles.match(/\.pane-workbench\[data-maximized="true"\]\s*\{[^}]*\}/s)?.[0] ?? "";
+    expect(rule).toContain("width: auto");
+    expect(rule).toContain("max-width: none");
+    expect(contextCss).toMatch(/\.context-embedded-dock\s*>\s*\.pane-workbench\[data-maximized="true"\]\s*\{[^}]*width:\s*auto/s);
+    expect(contextCss).toMatch(/\.context-embedded-dock\s*>\s*\.pane-workbench\[data-maximized="true"\]\s*\{[^}]*max-width:\s*none/s);
+    expect(hostSrc).toContain('input.key === "Escape"');
+    expect(hostSrc).toContain("escape: true");
+    expect(src).toContain("if (s.escape === true) onEscapeRef.current?.();");
+  });
 });

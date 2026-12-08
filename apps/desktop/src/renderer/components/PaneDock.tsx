@@ -96,6 +96,7 @@ const BrowserPane = memo(function BrowserPane(props: {
   /** 放大态：窗格从右栏铺到整个工作区（盖住对话），由 PaneDock 持有状态。 */
   maximized?: boolean;
   onToggleMaximize?: () => void;
+  onEscapeMaximize?: () => void;
 }): React.JSX.Element {
   const strings = useStrings();
   // Frozen source-judge anchors; localized labels remain the runtime source.
@@ -334,6 +335,7 @@ const BrowserPane = memo(function BrowserPane(props: {
     }
   };
   const handlePickRef = useRef(handlePickResult); handlePickRef.current = handlePickResult;
+  const onEscapeRef = useRef(props.onEscapeMaximize); onEscapeRef.current = props.onEscapeMaximize;
 
   useEffect(() => {
     const off = window.agent.onBrowserState((s) => {
@@ -342,8 +344,8 @@ const BrowserPane = memo(function BrowserPane(props: {
       setTabStates((prev) => ({ ...prev, [key]: { url: s.url, title: s.title, canGoBack: s.canGoBack, canGoForward: s.canGoForward, loading: s.loading } }));
       if (key === activeKeyRef.current && s.url !== "") setUrlDraft(s.url);
       if (s.pick !== undefined) handlePickRef.current(s.pick);
-      // 页内跳转/302 被主进程拦下 ⇒ 走与地址栏相同的授权卡（允许一次/记住该域/拒绝）。
       if (s.pending !== undefined) setPending({ url: s.pending.url, tabKey: key });
+      if (s.escape === true) onEscapeRef.current?.();
     });
     return () => {
       off();
@@ -1123,6 +1125,12 @@ export function PaneDock(props: {
                   active={kind === active && props.browserVisible !== false}
                   maximized={maximized && kind === active}
                   onToggleMaximize={toggleMaximize}
+                  onEscapeMaximize={() => {
+                    if (!maximized) return;
+                    const gate = readGateInput(false);
+                    if (gate.modalSurfaceOpen || gate.escOwnsTarget || floatingSurfaceOpen()) return;
+                    setMaximized(false);
+                  }}
                   {...(props.onOpen !== undefined ? { onOpenPane: (target: PaneKind) => { props.onOpen?.(target); setFocusedPane(target); } } : {})}
                   {...(props.browserUrl !== undefined ? { initialUrl: props.browserUrl } : {})}
                   {...(props.browserLinkTarget !== undefined ? { openTarget: props.browserLinkTarget } : {})}

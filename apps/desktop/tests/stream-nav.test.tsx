@@ -210,12 +210,16 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(barStart).toBeGreaterThan(-1);
     expect(barEnd).toBeGreaterThan(barStart);
     const bar = app.slice(barStart, barEnd);
-    expect(bar).toContain("aria-label={STR.sessionHeader.outlineAria}");
-    expect(bar).toContain("outlineTurns.length >= 2");
-    expect(bar).toContain("data-on={outlineOpen}");
+    expect(bar).toContain("<HeaderQuickActions");
+    expect(bar).toContain("outlineTurnsCount={outlineTurns.length}");
+    expect(bar).toContain("outlineOpen={outlineOpen}");
     expect(bar).toContain("<WorkbenchTools");
     expect(bar).toContain("hasSession={activeId !== null}");
     expect(bar).toContain("onOpenPane={onOpenPane}");
+    const headerQuick = readFileSync(new URL("../src/renderer/components/HeaderQuickActions.tsx", import.meta.url), "utf8");
+    expect(headerQuick).toContain("aria-label={STR.sessionHeader.outlineAria}");
+    expect(headerQuick).toContain("props.outlineTurnsCount >= 2");
+    expect(headerQuick).toContain("data-on={props.outlineOpen}");
   });
   it("动作组挂在窗口顶栏（工具栏是第一行，不在主栏里）", () => {
     expect(app.indexOf("<SessionHeader")).toBeGreaterThan(-1);

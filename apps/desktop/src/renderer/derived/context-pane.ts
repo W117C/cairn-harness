@@ -7,23 +7,46 @@ import { timelineItems } from "./timeline";
 
 export type ContextSection = "environment" | "context" | "connectors";
 export type ContextTab = "changes" | "files" | "timeline" | "plan" | "usage" | "terminal" | "browser";
-const EMBEDDED_PANE_TABS = ["file", "terminal", "browser"] as const;
+export type RightPaneTab = "changes" | "files" | "browser" | "details";
+export type DetailSubTab = "timeline" | "plan" | "usage" | "environment" | "connectors";
+
+const EMBEDDED_PANE_TABS = ["file", "browser"] as const;
 type EmbeddedPaneKind = typeof EMBEDDED_PANE_TABS[number];
 
 function isEmbeddedPane(kind: PaneKind | ContextTab): kind is EmbeddedPaneKind {
   return EMBEDDED_PANE_TABS.includes(kind as EmbeddedPaneKind);
 }
 
+export function rightTabForContextTab(section: ContextSection, tab: ContextTab): RightPaneTab {
+  if (section === "environment" || section === "connectors") return "details";
+  if (tab === "changes" || tab === "files" || tab === "browser") return tab;
+  return "details";
+}
+
+export function detailSubTabFor(section: ContextSection, tab: ContextTab): DetailSubTab {
+  if (section === "environment" || section === "connectors") return section;
+  if (tab === "timeline" || tab === "plan" || tab === "usage") return tab;
+  return "timeline";
+}
+
+export function rightTabForPane(kind: PaneKind): RightPaneTab | null {
+  if (kind === "changes") return "changes";
+  if (kind === "file") return "files";
+  if (kind === "browser") return "browser";
+  if (kind === "plan") return "details";
+  return null;
+}
+
 export function contextTabForPane(kind: PaneKind): ContextTab | null {
   if (kind === "changes" || kind === "plan") return kind;
   if (kind === "file") return "files";
-  if (kind === "terminal" || kind === "browser") return kind;
+  if (kind === "browser") return kind;
   return null;
 }
 
 export function paneKindForContextTab(tab: ContextTab): PaneKind | null {
   if (tab === "files") return "file";
-  if (tab === "terminal" || tab === "browser") return tab;
+  if (tab === "browser") return tab;
   return null;
 }
 

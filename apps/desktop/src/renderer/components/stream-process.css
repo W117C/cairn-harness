@@ -109,6 +109,77 @@
      省略号照打，但 Chromium 的孤行调整会把第三行漏出来渲染，卡底拦腰切字（2026-11-01 真机目验）。 */
 }
 .toolcluster .tool-group-failure-count { margin-left: 6px; font-weight: var(--fw-medium); }
+.toolcluster .tool-group-count {
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+  font-variant-numeric: tabular-nums;
+}
+.toolcluster .tool-group-ico,
+.toolcluster .tool-kind-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: hsl(var(--text-400));
+}
+.toolcluster .process-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--text-400) / 55%);
+}
+.toolcluster .process-status-dot[data-status="pending"] {
+  background: hsl(var(--color-run));
+  animation: process-dot-pulse 1.5s ease-in-out infinite;
+}
+.toolcluster .process-status-dot[data-status="failed"] {
+  background: hsl(var(--color-danger-ink));
+}
+.toolcluster .process-status-dot[data-status="interrupted"],
+.toolcluster .process-status-dot[data-status="unknown"] {
+  background: transparent;
+  border: 1.5px solid hsl(var(--text-400));
+}
+@keyframes process-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.toolcluster .tool-group-head-wrap { position: relative; min-width: 0; }
+.toolcluster .process-hover-preview {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-width: min(420px, 100%);
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: hsl(var(--bg-000));
+  box-shadow: var(--shadow-pop);
+  color: hsl(var(--text-200));
+  font-size: var(--fs-caption-xs);
+  line-height: 1.5;
+  z-index: 30;
+  pointer-events: none;
+}
+.toolcluster .process-hover-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.toolcluster .process-hover-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toolcluster .process-hover-more {
+  margin-top: 3px;
+  color: hsl(var(--text-400));
+}
 .toolcluster .tool-group-duration { margin-left: auto; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
 .toolcluster .tool-group-body {
   gap: 2px;
@@ -117,14 +188,15 @@
 .toolcluster .tool-group-toggle + .tool-group-body {
   margin: 2px 0 4px 13px;
 }
-.toolcluster .tool-group-toggle + .tool-group-body > .tool-group-body-inner {
+.toolcluster .tool-group-toggle + .tool-group-body > .tool-group-body-inner,
+.toolcluster[data-open="true"] .tool-group-body > .tool-group-body-inner {
   padding-left: 12px;
   border-left: 1px solid var(--hairline);
 }
 .toolcluster .tool-head {
-  min-height: 32px;
-  padding: 4px 8px;
-  gap: 8px;
+  min-height: 28px;
+  padding: 3px 6px;
+  gap: 7px;
   color: hsl(var(--text-300));
   font-size: var(--fs-caption-md);
   vertical-align: top;
@@ -133,6 +205,30 @@
 .toolcluster .tool-head > .glyph { width: 14px; justify-content: center; }
 .toolcluster .tname { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
 .toolcluster .tsum { line-height: 1.5; }
+.toolcluster .tsum-mono { font-family: var(--mono); font-size: var(--fs-caption-sm); }
+.toolcluster .tool[data-state="failed"] .tsum-mono { color: hsl(var(--color-danger-ink)); }
+.toolcluster .tool-diff-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+}
+.toolcluster .tool-diff-stat .add { color: hsl(var(--color-diff-add-ink)); }
+.toolcluster .tool-diff-stat .del { color: hsl(var(--color-diff-del-ink)); }
+.toolcluster .tool-group-more {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  background: transparent;
+}
+.toolcluster .tool-group-more:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
 .toolcluster .tdur { padding-left: 3px; }
 .toolcluster .tool-status {
   flex: none;
@@ -151,11 +247,11 @@
   white-space: pre-wrap;
 }
 .toolcluster .tool-body {
-  margin: 4px 8px 10px 34px;
-  padding: 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: hsl(var(--bg-100));
+  margin: 2px 0 8px 20px;
+  padding: 4px 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   animation: none;
 }
 .toolcluster .tool-payload-head {
@@ -173,13 +269,27 @@
   text-transform: none;
 }
 .toolcluster .kv pre {
-  padding: 10px 12px;
+  padding: 8px 10px;
   color: hsl(var(--text-200));
-  background: hsl(var(--bg-200));
+  background: hsl(var(--evidence-surface));
   border-radius: var(--radius-sm);
-  line-height: 1.65;
-  max-height: 320px;
+  line-height: 1.6;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
   tab-size: 2;
+}
+.toolcluster .tool-output-toggle {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+}
+.toolcluster .tool-output-toggle:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
 }
 .toolcluster .tool-result-note {
   margin: 10px 0 0;
@@ -290,8 +400,7 @@
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
 .row.think .think-body {
   margin: 2px 8px 2px 13px;
-  padding: 0 0 0 12px;
-  /* 思考正文与助手正文同墨色，只靠留白和字号分层，不再用竖线或色块强调。 */
+  padding: 0;
   color: hsl(var(--text-000) / 86%);
   cursor: text;
 }
@@ -317,6 +426,8 @@
 .row.think .think-body-inner {
   --think-fade-top: 0px;
   --think-fade-bottom: 0px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
   mask-image: linear-gradient(to bottom,
     transparent 0, #000 var(--think-fade-top),
     #000 calc(100% - var(--think-fade-bottom)), transparent 100%);
@@ -357,12 +468,14 @@
   .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
   .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
   .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
+  .toolcluster .process-status-dot[data-status="pending"] { animation: none; }
   .row.think .think-ticker-line { animation: none; }
 }
 /* app 内减弱动效（data-reduce-motion）同口径停动（第 1042 页）。 */
 [data-reduce-motion="true"] .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
 [data-reduce-motion="true"] .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
 [data-reduce-motion="true"] .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
+[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"] { animation: none; }
 [data-reduce-motion="true"] .row.think .think-ticker-line { animation: none; }
 
 

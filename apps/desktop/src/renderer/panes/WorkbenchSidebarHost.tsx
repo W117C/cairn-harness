@@ -45,6 +45,7 @@ export function WorkbenchSidebarHost({ deps, pageItems, setNewProjectOpen, setSe
         waitingIds: waitingIdSet,
         draftIds,
         outcomes: outcomes.current,
+        activeFileCount: deps.fileCount,
         notice: registryNotice,
         onRetryNotice: retryProjects,
         loading: !sessionsLoaded && !sessionsLoadError,

@@ -1,5 +1,4 @@
-// 右侧官方 Context 面：Environment / Context / Connectors。
-// 外层可调宽 Panel 与唯一开合状态仍由 WorkbenchView / chrome.ts 持有。
+// 右侧单层工作台：改动 / 文件 / 浏览器 / 详情（时间线、计划、用量、环境、连接器）。
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
 import { Inspector } from "../components/Inspector";
@@ -11,13 +10,21 @@ import { ContextEnvironment } from "../components/context/ContextEnvironment";
 import { ContextConnectors } from "../components/context/ContextConnectors";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
 import type { DeliveryTrailItem } from "../derived/trail";
-import { contextTabAfterPaneRemoval, contextTabForPane, paneKindForContextTab, type ContextTab } from "../derived/context-pane";
+import {
+  contextTabAfterPaneRemoval,
+  contextTabForPane,
+  paneKindForContextTab,
+  rightTabForPane,
+  type ContextTab,
+  type DetailSubTab,
+  type RightPaneTab,
+} from "../derived/context-pane";
 import { runKey } from "../state/session-identity";
 import { useContextConnections, useContextPane } from "../state/context-pane";
 import { useStrings } from "../state/locale";
 
 const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ default: m.PaneDock })));
-const EMBEDDED_TABS = ["file", "terminal", "browser"] as const;
+const EMBEDDED_TABS = ["file", "browser"] as const;
 const CONTEXT_TABS = ["changes", "plan"] as const;
 
 export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget, sessionPreview, setSessionPreview, browserLinkTarget, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor, onOpenChanges }: {
@@ -39,12 +46,13 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     openSession, closePane, sendTo, cancelRunHeal, resumeQueueFor,
     attachFromPane, pickSignal, handlePickResult, preview,
     destination, settingsOpen, inspectorCollapsed, setPaneTabs, send, inspectorColRef,
-    sessions, compactNow,
+    sessions, compactNow, activeRightTab, setActiveRightTab,
   } = deps;
   const strings = useStrings();
   const context = useContextPane({ open: !inspectorCollapsed, onOpenChange: (open) => { if (!open) toggleInspector(); } });
   const connections = useContextConnections(activeWorkspace);
   const [usageOpen, setUsageOpen] = useState(true);
+  const [detailSubTab, setDetailSubTab] = useState<DetailSubTab>("timeline");
   const activeSession = useMemo(
     () => activeId === null ? null : sessions.find((session) => session.id === activeId && session.workspace === activeWorkspace) ?? null,
     [sessions, activeId, activeWorkspace],
@@ -55,6 +63,9 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     previousTabs.current = paneTabs;
     const added = paneTabs.find((kind) => !previous.includes(kind));
     if (added !== undefined) {
+      const rt = rightTabForPane(added);
+      if (rt !== null) setActiveRightTab(rt);
+      if (added === "plan") setDetailSubTab("plan");
       const tab = contextTabForPane(added);
       if (tab !== null) {
         context.setSection("context");
@@ -65,32 +76,73 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     const nextTab = contextTabAfterPaneRemoval(previous, paneTabs, context.tab);
     if (nextTab !== context.tab) {
       context.setTab(nextTab);
+      if (nextTab === "changes" || nextTab === "files" || nextTab === "browser") setActiveRightTab(nextTab);
       window.requestAnimationFrame(() => {
         document.querySelector<HTMLButtonElement>(`[data-context-tab="${nextTab}"]`)?.focus();
       });
     }
-  }, [paneTabs, context.tab, context.setSection, context.setTab]);
+  }, [paneTabs, context.tab, context.setSection, context.setTab, setActiveRightTab]);
   useEffect(() => {
-    const tab = paneTarget === null ? null : contextTabForPane(paneTarget.kind);
+    if (paneTarget === null) return;
+    const rt = rightTabForPane(paneTarget.kind);
+    if (rt !== null) setActiveRightTab(rt);
+    if (paneTarget.kind === "plan") setDetailSubTab("plan");
+    const tab = contextTabForPane(paneTarget.kind);
     if (tab !== null) {
       context.setSection("context");
       context.setTab(tab);
     }
-  }, [paneTarget, context.setSection, context.setTab]);
+  }, [paneTarget, context.setSection, context.setTab, setActiveRightTab]);
   useEffect(() => {
     if (browserLinkTarget !== null) {
+      setActiveRightTab("browser");
       context.setSection("context");
       context.setTab("browser");
     }
-  }, [browserLinkTarget, context.setSection, context.setTab]);
+  }, [browserLinkTarget, context.setSection, context.setTab, setActiveRightTab]);
+
+  const handleRightTabChange = (next: RightPaneTab): void => {
+    setActiveRightTab(next);
+    if (next === "files") {
+      context.setSection("context");
+      context.setTab("files");
+      openPane("file");
+    } else if (next === "browser") {
+      context.setSection("context");
+      context.setTab("browser");
+      openPane("browser");
+    } else if (next === "changes") {
+      context.setSection("context");
+      context.setTab("changes");
+      openPane("changes");
+    } else {
+      if (detailSubTab === "environment" || detailSubTab === "connectors") {
+        context.setSection(detailSubTab);
+      } else {
+        context.setSection("context");
+        context.setTab(detailSubTab);
+      }
+    }
+  };
+
+  const handleDetailSubChange = (sub: DetailSubTab): void => {
+    setDetailSubTab(sub);
+    if (sub === "environment" || sub === "connectors") {
+      context.setSection(sub);
+    } else {
+      context.setSection("context");
+      context.setTab(sub);
+    }
+  };
+
   const selectContextTab = (tab: ContextTab): void => {
     context.setTab(tab);
     const kind = paneKindForContextTab(tab);
     if (kind !== null) openPane(kind);
   };
-  const embeddedKind = context.tab === "files" ? "file" : context.tab === "terminal" || context.tab === "browser" ? context.tab : null;
+  const embeddedKind = activeRightTab === "files" ? "file" : activeRightTab === "browser" ? "browser" : null;
   const embeddedActive = embeddedKind !== null;
-  const externalTabs = paneTabs.filter((kind) => !EMBEDDED_TABS.includes(kind as typeof EMBEDDED_TABS[number]) && !CONTEXT_TABS.includes(kind as typeof CONTEXT_TABS[number]));
+  const externalTabs = paneTabs.filter((kind) => kind !== "terminal" && !EMBEDDED_TABS.includes(kind as typeof EMBEDDED_TABS[number]) && !CONTEXT_TABS.includes(kind as typeof CONTEXT_TABS[number]));
   const sessionKey = activeId === null ? "home" : runKey(activeWorkspace, activeId);
   return (
     <div className="inspector-col" ref={inspectorColRef} {...(paneTabs.length > 0 ? { "data-panes-open": "true" } : {})}>
@@ -105,14 +157,15 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         tab={context.tab}
         onSectionChange={context.setSection}
         onTabChange={selectContextTab}
+        rightTab={activeRightTab}
+        onRightTabChange={handleRightTabChange}
+        detailSubTab={detailSubTab}
+        onDetailSubTabChange={handleDetailSubChange}
       >
         <div className="context-sections-content">
-          <div hidden={context.section !== "environment"}>
-            <ContextEnvironment workspace={activeWorkspace} isolated={activeSession?.isolated === true} />
-          </div>
-          <div hidden={context.section !== "context"} className="context-details-content">
-            {context.tab === "changes" && (
-              <div className="context-changes" data-pane="changes" data-active={context.tab === "changes"}>
+          <div hidden={activeRightTab !== "changes"} className="context-details-content">
+            {activeRightTab === "changes" && (
+              <div className="context-changes" data-pane="changes" data-active="true">
                 <ContextDeliveries
                   items={deliveryTrailItems}
                   activeId={activeId}
@@ -129,50 +182,52 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                 />
               </div>
             )}
-            <div hidden={!embeddedActive} className="context-embedded-dock">
-              <Suspense fallback={null}>
-                <PaneDock
-                  tabs={["file", "terminal", "browser"]}
-                  inPopout
-                  showActiveActions
-                  activeKind={embeddedKind ?? "file"}
-                  {...(paneTarget !== null ? { paneTarget } : {})}
-                  {...(changesFocus !== null ? { changesFocus } : {})}
-                  events={events}
-                  sessionId={activeId}
-                  workspace={activeWorkspace}
-                  {...(fileTarget !== null ? { fileTarget } : {})}
-                  {...(sessionPreview !== null ? { sessionPreview } : {})}
-                  onSwitchSession={(id, workspace) => {
-                    openSession(id, workspace);
-                    setSessionPreview(null);
-                    closePane("session");
-                  }}
-                  {...(sessionPreview !== null
-                    ? {
-                        onSessionPreviewSend: (text: string, running: boolean) =>
-                          sendTo(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace, text, [], { running }),
-                        onSessionPreviewStop: () =>
-                          cancelRunHeal(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
-                        onSessionPreviewResume: () =>
-                          resumeQueueFor(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
-                      }
-                    : {})}
-                  onAttach={attachFromPane}
-                  pickSignal={pickSignal}
-                  onPickResult={handlePickResult}
-                  {...(preview !== null && preview.status === "ready" && preview.url !== undefined ? { browserUrl: preview.url } : {})}
-                  {...(browserLinkTarget !== null ? { browserLinkTarget } : {})}
-                  browserVisible={context.tab === "browser" && destination === "chat" && !settingsOpen && !inspectorCollapsed}
-                  onClose={closePane}
-                  onOpen={openPane}
-                  onReview={(text) => { void send(text); }}
-                  onReorder={(from, to) => setPaneTabs((tabs) => movePane(tabs, from, to))}
-                  onPopout={(kind) => { void window.agent.panePopout(kind, activeId ?? undefined); }}
-                />
-              </Suspense>
-            </div>
-            {(context.tab === "timeline" || context.tab === "plan") && (
+          </div>
+          <div hidden={!embeddedActive} className="context-embedded-dock">
+            <Suspense fallback={null}>
+              <PaneDock
+                tabs={["file", "browser"]}
+                inPopout
+                showActiveActions
+                activeKind={embeddedKind ?? "file"}
+                {...(paneTarget !== null ? { paneTarget } : {})}
+                {...(changesFocus !== null ? { changesFocus } : {})}
+                events={events}
+                sessionId={activeId}
+                workspace={activeWorkspace}
+                {...(fileTarget !== null ? { fileTarget } : {})}
+                {...(sessionPreview !== null ? { sessionPreview } : {})}
+                onSwitchSession={(id, workspace) => {
+                  openSession(id, workspace);
+                  setSessionPreview(null);
+                  closePane("session");
+                }}
+                {...(sessionPreview !== null
+                  ? {
+                      onSessionPreviewSend: (text: string, running: boolean) =>
+                        sendTo(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace, text, [], { running }),
+                      onSessionPreviewStop: () =>
+                        cancelRunHeal(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
+                      onSessionPreviewResume: () =>
+                        resumeQueueFor(sessionPreview.id, sessionPreview.workspace ?? activeWorkspace),
+                    }
+                  : {})}
+                onAttach={attachFromPane}
+                pickSignal={pickSignal}
+                onPickResult={handlePickResult}
+                {...(preview !== null && preview.status === "ready" && preview.url !== undefined ? { browserUrl: preview.url } : {})}
+                {...(browserLinkTarget !== null ? { browserLinkTarget } : {})}
+                browserVisible={activeRightTab === "browser" && destination === "chat" && !settingsOpen && !inspectorCollapsed}
+                onClose={closePane}
+                onOpen={openPane}
+                onReview={(text) => { void send(text); }}
+                onReorder={(from, to) => setPaneTabs((tabs) => movePane(tabs, from, to))}
+                onPopout={(kind) => { void window.agent.panePopout(kind, activeId ?? undefined); }}
+              />
+            </Suspense>
+          </div>
+          <div hidden={activeRightTab !== "details"} className="context-details-content">
+            {activeRightTab === "details" && (detailSubTab === "timeline" || detailSubTab === "plan") && (
               <Inspector
                 key={sessionKey}
                 events={events}
@@ -181,11 +236,11 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                 onRestore={handleRestoreSnapshot}
                 onClose={toggleInspector}
                 embedded
-                activeTab={context.tab}
-                onTabChange={context.setTab}
+                activeTab={detailSubTab}
+                onTabChange={(t) => { if (t === "timeline" || t === "plan") setDetailSubTab(t); }}
               />
             )}
-            {context.tab === "usage" && (
+            {activeRightTab === "details" && detailSubTab === "usage" && (
               <UsageMeter
                 usage={deps.usage}
                 steps={deps.steps}
@@ -196,14 +251,17 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
                 onCompact={compactNow}
               />
             )}
-          </div>
-          <div hidden={context.section !== "connectors"}>
-            <ContextConnectors
-              connections={connections.connections}
-              loading={connections.loading}
-              error={connections.error}
-              onRetry={connections.retry}
-            />
+            {activeRightTab === "details" && detailSubTab === "environment" && (
+              <ContextEnvironment workspace={activeWorkspace} isolated={activeSession?.isolated === true} />
+            )}
+            {activeRightTab === "details" && detailSubTab === "connectors" && (
+              <ContextConnectors
+                connections={connections.connections}
+                loading={connections.loading}
+                error={connections.error}
+                onRetry={connections.retry}
+              />
+            )}
           </div>
         </div>
       </ContextPane>

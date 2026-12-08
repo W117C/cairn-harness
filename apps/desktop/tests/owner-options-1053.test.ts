@@ -34,8 +34,8 @@ describe("A 轻度：暗色表面提亮，仍是语义单源", () => {
     expect(css).not.toMatch(/--bg-000:\s*60 2\.4% 18\.4%/);
   });
 
-  it("html 暗色块既有定值不动（tokens.test.ts 与 cds-parity 仍绿）", () => {
-    expect(tokens).toContain("--bg-100: 0 0% 8.2%");
+  it("html 暗色块锁定 Codex 冷中性石墨定值与描边对比", () => {
+    expect(tokens).toContain("--bg-100: 240 7% 5.5%");
     expect(tokens).toContain("--hairline-strong: hsl(var(--text-000) / 13%)");
   });
 

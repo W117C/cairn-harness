@@ -23,8 +23,9 @@ describe("消息过程摘要的真实状态", () => {
       tool({ seq: 1, tool: "run_shell", summary: "pnpm test", pending: true }),
     ]} view="normal" />);
     expect(html).toContain("执行中 · 运行 pnpm test");
-    // 2026-11-02：失败数与总数合成一句（见 tool-group-label）。
-    expect(html).toContain("2 次工具调用 · 1 次失败");
+    // 2026-12-08 Codex 过程带：多类动作以「 · 」分隔聚合动词短语并附失败数与计数。
+    expect(html).toContain("读取了文件 · 运行了命令 · 1 次失败");
+    expect(html).toContain('class="tool-group-count">(2)</span>');
     // 2026-11-01 真机缺陷 1：收起卡不再摆机器面原文（原样是写给模型读的解释面），
     // 只给一行人话；原文仍可达——悬停提示（title）里给截断版。
     expect(html).toContain("读取未能完成");
@@ -204,9 +205,10 @@ describe("工具组标题（2026-11-03 业主「1 次工具调用 执行中」�
     expect(html).toContain("执行中");
   });
 
-  it("多次调用仍报总数（单次才收成人话标题）", () => {
+  it("多次调用按动作类聚合动词短语并带总数计数（单次才收成人话动词+对象）", () => {
     const html = renderToStaticMarkup(<Stream rows={[tool({ seq: 0 }), tool({ seq: 1 })]} view="normal" streaming />);
-    expect(html).toContain("2 次工具调用");
+    expect(html).toContain("读取了文件");
+    expect(html).toContain('class="tool-group-count">(2)</span>');
   });
 });
 

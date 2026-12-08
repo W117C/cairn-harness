@@ -117,8 +117,8 @@ describe("官方 SessionHeader", () => {
 });
 
 describe("SessionHeader 几何与拖拽", () => {
-  it("52px 实色不透明主壳，所有交互子件 no-drag", () => {
-    expect(headerCss).toContain("--session-header-height: 52px;");
+  it("42px 实色不透明紧凑主壳，所有交互子件 no-drag", () => {
+    expect(headerCss).toContain("--session-header-height: 42px;");
     expect(headerCss).toMatch(/\.session-header\s*\{[^}]*height:\s*var\(--session-header-height\)/s);
     expect(headerCss).toMatch(/\.session-header\s*\{[^}]*background:\s*hsl\(var\(--shell-canvas\)\)/s);
     expect(headerCss).toMatch(/\.session-header\s*\{[^}]*backdrop-filter:\s*none/s);
@@ -148,10 +148,9 @@ describe("SessionHeader 几何与拖拽", () => {
     expect(app).not.toContain("<WallpaperLayer");
     const entry = readRendererFile("main.tsx");
     const imports = [...entry.matchAll(/import "([^"]+\.css)";/g)].map((m) => m[1]);
-    expect(imports.indexOf("./components/session-header.css")).toBeLessThan(imports.indexOf("./cds-adapter.css"));
-    // 2026-12-01：规范主题层（cairn-theme.css）加在最后——它把规范角色映射到官方令牌，
-    // 必须晚于 cds-adapter.css（否则适配层的官方 surface 映射会盖掉它）。顺序逐个钉住。
-    expect(imports.slice(imports.indexOf("./cds-adapter.css") + 1)).toEqual(["./cds-components.css", "./cairn-theme.css"]);
+    expect(imports.indexOf("./codex-palette.css")).toBe(0);
+    expect(imports.indexOf("./components/session-header.css")).toBeLessThan(imports.indexOf("./cairn-theme.css"));
+    expect(imports.at(-1)).toBe("./cairn-theme.css");
   });
 
   it("WorkbenchView 使用真实 surfaceMode 缝，TitleBar 已退役", () => {

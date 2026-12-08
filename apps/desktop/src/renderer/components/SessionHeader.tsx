@@ -100,7 +100,7 @@ export function SessionHeader(props: SessionHeaderProps): React.JSX.Element {
     </button>
   </> : null;
   return (
-    <header className="session-header" data-session-header="true" data-cds="Toolbar">
+    <header className="session-header" data-session-header="true" data-session-active={session ? "true" : "false"} data-cds="Toolbar">
       <div className="sh-left">
         <div className="traffic" aria-hidden="true" />
         {props.showToggle !== false && props.settingsOpen !== true && (

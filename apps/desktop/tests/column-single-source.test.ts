@@ -86,7 +86,7 @@ describe("阅读气沟单源（--reading-pad-x）", () => {
     // 单源判据随之升级：styles.css 剩 2 处，16px 那处必须在 cairn-theme 层。
     expect((css.match(/--reading-pad-x:/g) ?? []).length).toBe(2);
     expect(css).toContain(".main { --reading-pad-x: 24px; }");
-    expect(readRendererFile("cairn-theme.css")).toContain(".main { --reading-pad-x: 16px; }");
+    expect(readRendererFile("cairn-theme.css")).toContain(".main { --reading-pad-x: 32px; }");
     expect(css).toContain(".main { --reading-pad-x: var(--space-16); }");
     // 令牌不许再落到单个消费者上：只改 .reading 会让首页 hero 与门卡错开 25px。
     expect(css).not.toMatch(/\.reading\s*\{[^}]*--reading-pad-x\s*:/);

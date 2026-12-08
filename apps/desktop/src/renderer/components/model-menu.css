@@ -12,7 +12,7 @@
   padding: 6px;
   overflow: hidden;
   border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-pop);
+  border-radius: 12px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -145,7 +145,7 @@
    上面那条 .mp-pop .menu-item 给了 radius-sm + （经 .pop 的）看起来的 pill 感；
    模型行显式归零边框与圆角，选中只铺浅底，勾靠行右端（margin-left:auto），
    不再紧贴文字。规则住在本文件、选择器比 .mp-pop .menu-item 更具体，层叠必胜。 */
-.mp-pop .mp-models .menu-item { border: 0; border-radius: 0; justify-content: flex-start; }
+.mp-pop .mp-models .menu-item { border: 0; border-radius: 0; justify-content: flex-start; min-height: 32px; padding: 4px 10px; width: 100%; }
 .mp-pop .mp-models .menu-item .check { margin-left: auto; }
 /* 名称列占满、勾贴行右缘：mi-name 的 flex:1 1 auto 已在下方 [role=option] 规则里，
    但 .mp-models .menu-item 的 justify-content:flex-start 会让勾在开关后仍紧贴名字右缘——

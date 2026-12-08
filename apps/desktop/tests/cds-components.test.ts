@@ -146,10 +146,10 @@ describe("接线：官方层真的进产物，DOM 标记真的在源码里", () 
     expect(adapter.indexOf('tokens.css')).toBeLessThan(adapter.indexOf('components.css'));
   });
 
-  it("cds-components.css 必须晚于 cds-adapter.css 载入（消费规则要压过官方缺省）", () => {
+  it("cairn-theme.css 必须晚于 codex-palette.css 与基础样式载入（自有主题压过缺省）", () => {
     const at = (needle: string): number => entry.indexOf(needle);
-    expect(at('"./cds-adapter.css"')).toBeGreaterThan(-1);
-    expect(at('"./cds-components.css"')).toBeGreaterThan(at('"./cds-adapter.css"'));
+    expect(at('"./codex-palette.css"')).toBeGreaterThan(-1);
+    expect(at('"./cairn-theme.css"')).toBeGreaterThan(at('"./codex-palette.css"'));
   });
 
   it("应用外壳源码里存在 6 个关键标记（读面，不读单文件）", () => {
@@ -193,11 +193,11 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(componentsCss).toContain("[data-cds=SkeletonGroup][data-motion=wave] [data-cds=Skeleton]");
   });
 
-  it("工具栏地面 = P1 实色会话头（玻璃地面退役，primary shell 无 backdrop-filter）", () => {
-    // P1 Task 4 Step 4：主壳退休壁纸/玻璃——旧玻璃地面（85% 底色 + blur(12px)）从组件层移除。
+  it("工具栏地面 = 42px 实色会话头（玻璃地面退役，primary shell 无 backdrop-filter）", () => {
+    // 主壳退休壁纸/玻璃，会话头收紧至 Codex 42px 紧凑高度。
     expect(layer).not.toContain("backdrop-filter: blur(12px)");
     expect(layer).not.toContain(".titlebar[data-cds=\"Toolbar\"]");
-    expect(readRenderer("components/session-header.css")).toContain("--session-header-height: 52px");
+    expect(readRenderer("components/session-header.css")).toContain("--session-header-height: 42px");
   });
 
   it("对话正文用官方 prose 档（用户气泡与助手正文同档）", () => {

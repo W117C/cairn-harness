@@ -46,65 +46,72 @@ function query(host: HTMLElement, selector: string): ElementNode {
   return (host as unknown as { querySelector(selector: string): ElementNode }).querySelector(selector);
 }
 
-test("Context pane exposes exactly three official primary sections", () => {
+test("Context pane exposes single-row workbench tabs (Changes / Files / Browser / Details)", () => {
   const host = document.createElement("div");
   render(<ContextPane {...paneProps}><div>details</div></ContextPane>, host);
-  expect(elements(host, "[data-context-section]").map((node) => node.getAttribute("data-context-section")))
-    .toEqual(["environment", "context", "connectors"]);
+  expect(elements(host, "[data-right-tab]").map((node) => node.getAttribute("data-right-tab")))
+    .toEqual(["changes", "files", "browser", "details"]);
   expect(host.querySelector('[data-context-tab="changes"]')).not.toBeNull();
+  expect(host.querySelector('[data-right-tab="changes"]')?.getAttribute("aria-selected")).toBe("true");
   expect(host.querySelector('[data-cds="Panel"]')).not.toBeNull();
   expect(host.querySelector('[data-cds="Surface"]')).not.toBeNull();
 });
 
-test("Context section selection and close emit real callbacks", () => {
+test("Context tab selection and close emit real callbacks", () => {
   const host = document.createElement("div");
-  let selected = "environment";
+  let selected = "changes";
   let closed = false;
   render(
     <ContextPane
       {...paneProps}
-      section="environment"
-      onSectionChange={(next) => { selected = next; }}
+      rightTab="changes"
+      onRightTabChange={(next) => { selected = next; }}
       onClose={() => { closed = true; }}
     />,
     host,
   );
-  fire(query(host, '[data-context-section="connectors"]'), "onClick");
+  fire(query(host, '[data-right-tab="browser"]'), "onClick");
   fire(query(host, "[data-context-close]"), "onClick");
-  expect(selected).toBe("connectors");
+  expect(selected).toBe("browser");
   expect(closed).toBe(true);
 });
 
-test("Context details exposes all seven official secondary tabs", () => {
+test("Context details exposes all five detail sub-tabs", () => {
   const host = document.createElement("div");
-  render(<ContextDetails tab="changes" onTabChange={() => {}} />, host);
-  const tabs = elements(host, "[data-context-tab]");
-  expect(tabs.map((node) => node.getAttribute("data-context-tab")))
-    .toEqual(["changes", "files", "timeline", "plan", "usage", "terminal", "browser"]);
-  expect(tabs.every((node) => node.getAttribute("role") === "tab")).toBe(true);
-  expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-  expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
+  render(<ContextDetails subTab="timeline" onSubTabChange={() => {}} />, host);
+  const tabs = elements(host, "[data-detail-sub]");
+  expect(tabs.map((node) => node.getAttribute("data-detail-sub")))
+    .toEqual(["timeline", "plan", "usage", "environment", "connectors"]);
+  expect(tabs.every((node) => node.tagName === "BUTTON")).toBe(true);
+  expect(tabs[0]?.getAttribute("aria-pressed")).toBe("true");
+  expect(tabs[1]?.getAttribute("aria-pressed")).toBe("false");
+  expect(tabs[2]?.getAttribute("data-context-tab")).toBe("usage");
+  expect(tabs[3]?.getAttribute("data-context-section")).toBe("environment");
+  expect(tabs[4]?.getAttribute("data-context-section")).toBe("connectors");
 });
 
-test("Context details emits tab changes", () => {
+test("Context details emits sub-tab changes", () => {
   const host = document.createElement("div");
-  let selected = "changes";
-  render(<ContextDetails tab="changes" onTabChange={(next) => { selected = next; }} />, host);
-  fire(query(host, '[data-context-tab="files"]'), "onClick");
-  expect(selected).toBe("files");
+  let selected = "timeline";
+  render(<ContextDetails subTab="timeline" onSubTabChange={(next) => { selected = next; }} />, host);
+  fire(query(host, '[data-detail-sub="usage"]'), "onClick");
+  expect(selected).toBe("usage");
 });
 
-test("Context details tabs support keyboard navigation", () => {
+test("Context right-pane tabs support keyboard navigation", () => {
   const host = document.createElement("div");
   let selected = "changes";
-  render(<ContextDetails tab="changes" onTabChange={(next) => { selected = next; }} />, host);
-  const tabs = elements(host, "[data-context-tab]") as unknown as ElementNode[];
+  render(
+    <ContextPane {...paneProps} rightTab="changes" onRightTabChange={(next) => { selected = next; }} />,
+    host,
+  );
+  const tabs = elements(host, "[data-right-tab]") as unknown as ElementNode[];
   const handler = reactPropsOf(tabs[0])?.onKeyDown as ((event: unknown) => void) | undefined;
   expect(handler).toBeTypeOf("function");
   handler?.({ key: "ArrowRight", currentTarget: tabs[0], preventDefault(): void {} });
   expect(selected).toBe("files");
   handler?.({ key: "End", currentTarget: tabs[0], preventDefault(): void {} });
-  expect(selected).toBe("browser");
+  expect(selected).toBe("details");
 });
 
 test("closed Context pane is inert and hidden from accessibility", () => {
@@ -195,19 +202,21 @@ test("Connectors lists real connection state without inventing success", () => {
   expect(host.textContent).not.toContain("Connected");
 });
 
-test("Context primary sections follow the active locale", () => {
+test("Context right workbench tabs follow the active locale", () => {
   changeLocale("en-US");
   const english = document.createElement("div");
-  render(<ContextPane {...paneProps} section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, english);
-  expect(english.textContent).toContain("Environment");
-  expect(english.textContent).toContain("Context");
-  expect(english.textContent).toContain("Connectors");
+  render(<ContextPane {...paneProps} rightTab="details" section="context" tab="timeline" onSectionChange={() => {}} onTabChange={() => {}} />, english);
+  expect(english.textContent).toContain("Changes");
+  expect(english.textContent).toContain("Files");
+  expect(english.textContent).toContain("Browser");
+  expect(english.textContent).toContain("Details");
   changeLocale("zh-CN");
   const chinese = document.createElement("div");
-  render(<ContextPane {...paneProps} section="context" tab="changes" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
-  expect(chinese.textContent).toContain("环境");
-  expect(chinese.textContent).toContain("上下文");
-  expect(chinese.textContent).toContain("连接器");
+  render(<ContextPane {...paneProps} rightTab="details" section="context" tab="timeline" onSectionChange={() => {}} onTabChange={() => {}} />, chinese);
+  expect(chinese.textContent).toContain("改动");
+  expect(chinese.textContent).toContain("文件");
+  expect(chinese.textContent).toContain("浏览器");
+  expect(chinese.textContent).toContain("详情");
 });
 
 test("connector mapping preserves real MCP, channel, and plugin sub-states", () => {
@@ -321,7 +330,7 @@ test("embedded PaneDock exposes active-pane popout and close actions", () => {
 
 test("Context embedded tabs map to the tracked pane kinds used by close and toggle commands", () => {
   expect(paneKindForContextTab("files")).toBe("file");
-  expect(paneKindForContextTab("terminal")).toBe("terminal");
+  expect(paneKindForContextTab("terminal")).toBeNull();
   expect(paneKindForContextTab("browser")).toBe("browser");
   expect(paneKindForContextTab("changes")).toBeNull();
   expect(paneKindForContextTab("timeline")).toBeNull();
@@ -331,17 +340,12 @@ test("Context embedded tabs map to the tracked pane kinds used by close and togg
 
 test("closing the active embedded pane falls back to a remaining pane, then Changes", () => {
   expect(contextTabForPane("file")).toBe("files");
-  expect(contextTabForPane("terminal")).toBe("terminal");
+  expect(contextTabForPane("terminal")).toBeNull();
   expect(contextTabForPane("browser")).toBe("browser");
   expect(contextTabAfterPaneRemoval(
-    ["file", "terminal", "browser", "changes"],
-    ["file", "terminal", "changes"],
-    "browser",
-  )).toBe("terminal");
-  expect(contextTabAfterPaneRemoval(
-    ["file", "terminal", "changes"],
+    ["file", "browser", "changes"],
     ["file", "changes"],
-    "terminal",
+    "browser",
   )).toBe("files");
   expect(contextTabAfterPaneRemoval(
     ["file", "changes"],
@@ -349,17 +353,12 @@ test("closing the active embedded pane falls back to a remaining pane, then Chan
     "files",
   )).toBe("changes");
   expect(contextTabAfterPaneRemoval(
-    ["file", "terminal", "browser"],
     ["file", "browser"],
-    "terminal",
-  )).toBe("browser");
-  expect(contextTabAfterPaneRemoval(
-    ["file", "terminal", "browser"],
-    ["terminal", "browser"],
+    ["file", "browser"],
     "browser",
   )).toBe("browser");
   expect(contextTabAfterPaneRemoval(
-    ["file", "terminal", "browser"],
+    ["file", "browser"],
     ["changes"],
     "browser",
   )).toBe("changes");

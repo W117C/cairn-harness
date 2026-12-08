@@ -11,6 +11,7 @@ import { ChevronRight, Eye, Info, Search, Settings, SlidersHorizontal, X } from 
 import { useStrings } from "../state/locale";
 import { isCompositionEnter } from "../ime";
 import { Popover } from "./Popover";
+import { ThinkingEffortSlider } from "./ThinkingEffortSlider";
 import { THINKING_LEVELS, thinkingLevelHint, thinkingLevelLabel } from "./thinking-levels";
 import {
   readThinkingHidden,
@@ -179,6 +180,13 @@ export function ModelMenu(props: {
   // 1–9 快选第 N 项（蓝本 §3.6；数字在搜索框里是输入，让路）。
   const onMenuKeyDown = (e: React.KeyboardEvent): void => {
     if (isCompositionEnter(e, null)) return;
+    if (
+      e.target instanceof HTMLInputElement &&
+      e.target.type === "range" &&
+      (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")
+    ) {
+      return;
+    }
     const key = e.key;
     const inSearch = e.target === searchRef.current;
     // 1–9 快选（模型面；搜索框里的数字是**输入**不是选择——先让路）。
@@ -268,8 +276,8 @@ export function ModelMenu(props: {
       aria-label={strings.modelPicker.menuAria}
       onKeyDown={onMenuKeyDown}
       style={{
-        // DeepSeek 卡片视觉上限 360px：更高的列表在内部滚动（空间不足时仍取实际可用高度）。
-        maxHeight: props.maxHeight === undefined ? undefined : Math.min(props.maxHeight, 360),
+        // 卡片视觉上限 420px（适应模型列表 + 原生思考强度滑块卡；空间不足时仍取实际可用高度）。
+        maxHeight: props.maxHeight === undefined ? undefined : Math.min(props.maxHeight, 420),
         ...(props.availableWidth === undefined ? {} : {
           minWidth: Math.min(320, props.availableWidth),
           maxWidth: Math.min(400, props.availableWidth),
@@ -376,27 +384,15 @@ export function ModelMenu(props: {
               </div>
             )}
           </div>
-          {/* 2026-12-06（第二批第 4-b 项）：弹层改成**单页**——模型列表（当前项打勾）
-              + 思考强度分段 + 底部「管理模型」。改前思考档要再钻一层才看得到。
-              原 effort 面保留（收档/恢复默认仍在那里），但主路径不再需要钻取。 */}
-          {supported && (
-            <>
-            <div className="mp-effort-title">{strings.modelPicker.effortLabel}</div>
-            <div className="mp-effort-seg" role="group" aria-label={strings.modelPicker.effortAria}>
-              {levels.map((lv) => (
-                <button
-                  key={"seg-" + lv}
-                  type="button"
-                  className="mp-seg-btn"
-                  data-e={lv}
-                  aria-pressed={level === lv}
-                  disabled={modelsDisabled}
-                  title={thinkingLevelHint(lv, strings.modelPicker)}
-                  onClick={() => { props.onThinkingChange?.(lv); }}
-                >{levelLabelOf(lv)}</button>
-              ))}
-            </div>
-            </>
+          {/* 原生思考强度滑块（按当前模型声明档位离散分度 + 一键直点与恢复默认） */}
+          {supported && levels.length > 0 && (
+            <ThinkingEffortSlider
+              levels={levels}
+              value={level}
+              defaultLevel={modelDefaultLevel}
+              modelName={shortModelName(props.value, props.options)}
+              onChange={(lv) => { props.onThinkingChange?.(lv); }}
+            />
           )}
           <div className="mp-manage-foot">
             <button

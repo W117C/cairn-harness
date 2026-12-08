@@ -73,22 +73,16 @@ describe("NewSessionHome：2026-12-01 规范首页（logo + 问候语 + 快捷�
     expect(surface).not.toContain("props.autoMode");
   });
 
-  it("规范数值钉住：logo 44px、问候语 Noto Serif SC/500/34px/字距 1px、快捷按钮 14px", () => {
+  it("规范数值钉住：logo 26px、标题 无衬线/600/22px/紧字距 -0.02em、底行紧凑芯片 30px", () => {
     const css = read("../src/renderer/components/home-stage.css");
-    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*width:\s*44px/s);
-    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*height:\s*44px/s);
-    // 字体栈：仓库自带的 Noto Serif → 系统中文衬线 → 通用 serif
-    // 2026-12-05 契约变更（阶段 2 第 9 项字体统一）：字体栈收敛到 tokens.css 的 --font-serif，
-    // 消费点只写 var()。家族断言随事实搬到唯一定义处，强度不变（仍是精确前缀匹配）：
-    // 中文衬线首选 Songti SC —— 仓库自带 Noto Serif 只含拉丁子集，混排会导致中英文笔画不一致。
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:\s*var\(--font-serif\)/s);
-    expect(read("../src/renderer/tokens.css")).toMatch(/--font-serif:\s*"Songti SC"/);
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*500/s);
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*34px/s);
-    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*1px/s);
-    // 按钮 14px（走 --fs-body-md）
-    // 2026-12-01：快捷按钮那一排已下架；2026-12-06：「开启自动模式」也删了。
-    // 所以不再有独立的 .home-stage-quick-btn 字号规则，也不再有 auto 按钮的修饰规则。
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*width:\s*26px/s);
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*height:\s*26px/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:\s*var\(--font-sans\)/s);
+    expect(read("../src/renderer/tokens.css")).toMatch(/--font-serif:\s*var\(--font-sans\)/);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*600/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*22px/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*-0\.02em/s);
+    expect(css).toMatch(/height:\s*30px/);
     expect(css).not.toContain('.home-stage-quick-btn');
     expect(css).not.toContain('data-quick="auto"');
   });

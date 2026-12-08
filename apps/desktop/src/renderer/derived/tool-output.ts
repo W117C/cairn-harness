@@ -17,3 +17,25 @@ export function isPlainShortOutput(output: string): boolean {
   }
   return true;
 }
+
+export const TOOL_OUTPUT_MAX_LINES = 12;
+
+export function truncateOutputLines(
+  output: string,
+  maxLines = TOOL_OUTPUT_MAX_LINES,
+): { text: string; truncated: boolean; totalLines: number; hiddenLines: number } {
+  if (output === "") {
+    return { text: "", truncated: false, totalLines: 0, hiddenLines: 0 };
+  }
+  const lines = output.split("\n");
+  const totalLines = lines.length;
+  if (totalLines <= maxLines) {
+    return { text: output, truncated: false, totalLines, hiddenLines: 0 };
+  }
+  return {
+    text: lines.slice(0, maxLines).join("\n"),
+    truncated: true,
+    totalLines,
+    hiddenLines: totalLines - maxLines,
+  };
+}

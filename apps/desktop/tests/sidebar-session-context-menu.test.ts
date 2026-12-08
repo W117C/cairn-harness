@@ -12,6 +12,8 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const sidebar = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8")
   + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url)), "utf8")
+  + "\n"
   + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjects.tsx", import.meta.url)), "utf8");
 
 describe("会话行右键菜单", () => {
@@ -44,6 +46,6 @@ describe("会话行右键菜单", () => {
 
   it("项目行的右键菜单仍在（不因本次改动倒退）", () => {
     expect(sidebar).toContain("function ProjectContextMenu(props: {");
-    expect(sidebar).toContain("setCtxMenu({ x: e.clientX, y: e.clientY, project })");
+    expect(sidebar).toContain("props.onOpenCtxMenu({ x: e.clientX, y: e.clientY, project })");
   });
 });

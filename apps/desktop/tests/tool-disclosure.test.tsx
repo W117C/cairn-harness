@@ -25,8 +25,9 @@ describe("工具过程的分层披露", () => {
     const html = renderToStaticMarkup(<Stream rows={projectStream(events)} view="normal" streaming={false} />);
     expect(html).toContain('class="tool-group-toggle"');
     expect(html).toContain('aria-expanded="false"');
-    // 2026-11-02：失败数与总数合成一句（此前「2 次工具调用 | 1 次失败」并排，读成两件事）。
-    expect(html).toContain("2 次工具调用 · 1 次失败");
+    // 2026-12-08 Codex 过程带：多工具聚合动词短语 + 失败数 + 总数计数。
+    expect(html).toContain("读取了文件 · 运行了命令 · 1 次失败");
+    expect(html).toContain('class="tool-group-count">(2)</span>');
     // 2026-11-01 真机缺陷 1：收起卡那一行改说人话（机器面原文是写给模型读的解释面）；
     // 原文不丢——退到悬停提示（title）里，展开体另有全文。
     expect(html).toContain("运行未能完成");

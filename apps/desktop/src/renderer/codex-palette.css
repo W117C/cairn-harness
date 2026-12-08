@@ -1,0 +1,115 @@
+/* ═══════════════════════════════════════════════════════════════════
+ * Cairn Codex 基础色板与尺度层（自有视觉系统 · 亮暗双主题）
+ * ───────────────────────────────────────────────────────────────────
+ * 替换原 Claude CDS 外部令牌层：冷中性纯白与石墨灰阶 + 等宽字体声明 +
+ * 现代浏览器 color-scheme 原生控件同步。无循环引用、零字面 hex/rgb。
+ * ═══════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./vendor/dsh-claude-style/fonts/JetBrainsMonoVariable.ttf") format("truetype");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* ── 亮色表面 / 边框 / 文字（冷中性 Codex 盘）─────────────────────── */
+  --surface-0: hsl(240 6% 97%);
+  --surface-1: hsl(0 0% 100%);
+  --surface-2: hsl(0 0% 100%);
+  --surface-3: hsl(240 9% 96%);
+  --surface-panel: hsl(0 0% 100%);
+  --surface-popover: hsl(0 0% 100%);
+
+  --border: hsl(240 6% 10% / 9%);
+  --border-strong: hsl(240 6% 10% / 15%);
+  --shadow-color: 240 6% 10%;
+  --shadow-lg: 0 12px 32px hsl(240 6% 7% / 10%), 0 2px 6px hsl(240 6% 7% / 6%);
+
+  --fill-field: hsl(240 6% 97%);
+  --fill-secondary: hsl(240 9% 96%);
+  --fill-success: hsl(142 76% 36%);
+  --fill-danger: hsl(0 72% 51%);
+  --fill-accent: hsl(240 6% 7%);
+
+  --text-primary: hsl(240 6% 7%);
+  --text-secondary: hsl(240 5% 34%);
+  --text-muted: hsl(240 4% 45%);
+  --text-danger: hsl(0 72% 51%);
+  --text-accent: hsl(240 6% 7%);
+
+  --chart-muted: hsl(240 5% 84%);
+  --chart-axis: hsl(240 4% 46%);
+  --chart-muted-hsl: 240 5% 84%;
+  --chart-axis-hsl: 240 4% 46%;
+
+  /* 中性灰色阶兼容位（供 styles.css 等既有消费点使用） */
+  --gray-50: hsl(240 10% 96%);
+  --gray-300: hsl(240 5% 65%);
+  --gray-700: hsl(240 4% 16%);
+  --gray-750: hsl(240 6% 13%);
+  --gray-800: hsl(240 6% 10%);
+  --gray-810: hsl(240 5% 8%);
+  --gray-840: hsl(240 6% 7%);
+  --gray-900: hsl(240 7% 5.5%);
+
+  /* 通用尺度与动效 */
+  --radius: 8px;
+  --radius-composer: 14px;
+  --gap-xs: 8px;
+  --dur-fast: 60ms;
+  --dur-snap: 120ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
+  --font-size-prose: 15px;
+  --leading-prose: 1.62;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --cds-assistant-message-text-stop: 0px;
+
+  /* 滚动条基色（不加 transition，规避 WebKit 闪烁） */
+  --scrollbar-thumb: hsl(240 6% 10% / 16%);
+  --scrollbar-thumb-hover: hsl(240 6% 10% / 32%);
+  --scrollbar-track: transparent;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-0: hsl(240 6% 7%);
+  --surface-1: hsl(240 7% 5.5%);
+  --surface-2: hsl(240 6% 9%);
+  --surface-3: hsl(240 6% 12%);
+  --surface-panel: hsl(240 6% 9%);
+  --surface-popover: hsl(240 6% 11%);
+
+  --border: hsl(240 10% 96% / 9%);
+  --border-strong: hsl(240 10% 96% / 16%);
+  --shadow-color: 0 0% 0%;
+  --shadow-lg: 0 12px 32px hsl(0 0% 0% / 42%), 0 2px 8px hsl(0 0% 0% / 28%);
+
+  --fill-field: hsl(240 6% 9%);
+  --fill-secondary: hsl(240 6% 12%);
+  --fill-success: hsl(142 71% 45%);
+  --fill-danger: hsl(0 84% 60%);
+  --fill-accent: hsl(240 10% 96%);
+
+  --text-primary: hsl(240 10% 96%);
+  --text-secondary: hsl(240 6% 72%);
+  --text-muted: hsl(240 5% 58%);
+  --text-danger: hsl(0 91% 71%);
+  --text-accent: hsl(240 10% 96%);
+
+  --chart-muted: hsl(240 5% 26%);
+  --chart-axis: hsl(240 5% 65%);
+  --chart-muted-hsl: 240 5% 26%;
+  --chart-axis-hsl: 240 5% 65%;
+
+  --scrollbar-thumb: hsl(240 10% 96% / 16%);
+  --scrollbar-thumb-hover: hsl(240 10% 96% / 32%);
+}

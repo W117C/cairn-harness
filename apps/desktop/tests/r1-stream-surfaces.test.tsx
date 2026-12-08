@@ -25,7 +25,7 @@ describe("工具状态机：one source, five states", () => {
   });
 
   it("行与簇计数共用 toolStatusOf；行上带 data-tool-status 与 aria-busy", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
+    const src = read("../src/renderer/components/ProcessBand.tsx");
     expect(src).toContain("const state = toolStatusOf(r);");
     expect(src).toContain("data-tool-status={state}");
     expect(src).toContain("aria-busy={r.pending === true}");
@@ -68,7 +68,7 @@ describe("审批卡：pending 态可识别、可聚焦", () => {
 
 describe("R1 工具行视觉：单一状态字形 + 文本状态", () => {
   it("去掉重复类型字形与 pill，只保留可扫读的状态文字和语义标记", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
+    const src = read("../src/renderer/components/ProcessBand.tsx");
     const css = read("../src/renderer/styles.css");
     expect(surface, "ToolKindGlyph 旧字形组件全应用已删").not.toContain("<ToolKindGlyph");
     expect(surface, 'tool-kind 旧类名全应用已删').not.toContain('className="tool-kind"');

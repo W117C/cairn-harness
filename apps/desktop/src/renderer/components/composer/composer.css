@@ -12,15 +12,22 @@
   align-items: center;
   flex: none;
   min-width: 0;
-  gap: calc(12px * var(--size-scale));
+  gap: calc(8px * var(--size-scale));
+}
+
+.composer-chin .attach-btn {
+  height: 30px;
+  min-width: 30px;
+  border-radius: 8px;
+  font-size: 12.5px;
 }
 
 .attach-btn.labeled {
   width: auto;
   max-width: 180px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-pill);
-  gap: 6px;
+  padding: 0 10px;
+  border-radius: 8px;
+  gap: 5px;
   white-space: nowrap;
 }
 

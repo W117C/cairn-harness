@@ -157,6 +157,7 @@ export const paneStrings = {
     usage: "用量",
     terminal: "终端",
     browser: "浏览器",
+    details: "详情",
     close: "关闭上下文",
     loading: "正在读取上下文…",
     retry: "重试",

@@ -19,6 +19,8 @@ export interface BrowserState {
   pick?: { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string };
   /** 页内跳转/重定向被拦下、需要用户授权：渲染层用现有站点授权卡问一次。 */
   pending?: { url: string };
+  /** 放大态退路（2026-12-08 批次 A）：原生视图持有焦点时 Escape 到不了渲染层，透传给 PaneDock 判断是否还原。 */
+  escape?: boolean;
 }
 
 interface Entry { tabId: string; view: WebContentsView; owner: BrowserWindow }
@@ -251,10 +253,15 @@ export class BrowserHost {
         if (!isMainFrame) return;
         this.push({ id, url: validatedURL, title: `加载失败：${errorDescription}（${String(errorCode)}）`, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward(), loading: false }, win);
       });
-      // v7 元素选择：页面持有焦点时渲染层收不到 ⌘⇧S（原生视图独立 webContents）——
-      // 在本层捕获再走同一 pickElement，结果经 browserState.pick 推回渲染层。
+      // v7 元素选择 + 放大态 Esc 退路（原生视图独立 webContents，渲染层收不到按键）。
       wc.on("before-input-event", (ev, input) => {
-        if (input.type !== "keyDown" || !input.meta || !input.shift || input.alt) return;
+        if (input.type !== "keyDown") return;
+        if (input.key === "Escape" && !input.meta && !input.shift && !input.alt && !input.control) {
+          const cur = this.stateByKey(key);
+          if (cur !== null) this.push({ ...cur.state, escape: true }, cur.owner);
+          return;
+        }
+        if (!input.meta || !input.shift || input.alt) return;
         if (input.key.toLowerCase() !== "s") return;
         ev.preventDefault();
         void this.pickElement(id, win).then((r) => { this.pushPickKey(key, r); });

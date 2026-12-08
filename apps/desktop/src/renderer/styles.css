@@ -409,17 +409,12 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .g-new:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 
 .session {
-  position: relative; display: flex; align-items: center; gap: 8px;
-  min-height: 48px; padding: 6px var(--space-xs) 6px 7px; margin: 2px;
-  border-radius: var(--radius-sm); font-size: var(--fs-body-md); color: hsl(var(--text-200));
+  position: relative; display: flex; align-items: center; gap: 6px;
+  min-height: 32px; padding: 4px var(--space-xs) 4px 8px; margin: 1px 2px;
+  border-radius: 6px; font-size: var(--fs-body-sm); color: hsl(var(--text-200));
   cursor: pointer;
 }
-/* #71（总纲阶段 3.5）：过渡只写在 :hover 里——进入有 140ms 淡入，离开走基态（无过渡）= 立即清除。
-   此前基态带过渡，离开 hover 还会拖一截尾，配上选中态的淡底曾造成「多项同时高亮」的错觉。 */
-.session:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); transition: background var(--t-instant); }
-/* 选中态（当前会话，唯一）：只用淡底 + 字重分层（2026-10-28 第 735 页）。
-   旧的左侧 2px 品牌橙条在暗色下像一条红色警示轨，且把「选中」说成了「异常」；
-   侧栏的选中态不需要第三种信号（底色 + 字重已足够），强调色只留给品牌与发送键。 */
+.session:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); transition: background var(--t-instant); }
 .session.active { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); }
 /* 置顶段拖排（2026-10-31，R3）：grab 光标 + 拖起半透明 + 落点线（前/后 2px 品牌色）。
    只对置顶行生效（hook 的 rowAttrs 只在 pinned && !archived 时下发属性）。 */
@@ -466,7 +461,20 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
   max-width: 12ch; padding: 0 4px; border-radius: var(--radius-xs);
   background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected));
 }
-.s-time { flex: none; font-size: var(--fs-caption-xs); color: hsl(var(--text-200)); font-variant-numeric: tabular-nums; }
+.s-time { flex: none; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+.s-diff-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-200));
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
 /* hover 才出现的「…」（蓝本 §2.1 行内元素）：行尾绝对位；时间戳已为它留出右边距（不叠字） */
 .s-more {
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
@@ -4417,11 +4425,16 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   padding: 8px 8px 0;
 }
 .app-rail-item {
-  position: relative; width: 100%; height: 32px; flex: none;
-  display: flex; align-items: center; gap: 10px;
-  padding: 0 10px; border-radius: var(--radius-sm);
+  position: relative; width: 100%; height: 30px; flex: none;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 9px; border-radius: 6px;
   color: hsl(var(--text-300)); font-size: var(--fs-body-sm);
   transition: background var(--t-instant), color var(--t-instant);
+}
+.rail-group .app-rail-item {
+  height: 28px;
+  font-size: 12.5px;
+  gap: 8px;
 }
 .app-rail-item:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
 /* 焦点环不改变控件轮廓（全局 :focus-visible 会把圆角收成 4px）。 */
@@ -4619,9 +4632,8 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
    （BrowserPane 的 ResizeObserver 会触发 boundsSync）。 */
 .pane-workbench[data-maximized="true"] {
   position: fixed;
-  /* 2026-11-03 业主：只盖中间对话、保留左栏 ⇒ 左边界由 PaneDock 量中心列实时写进 --pane-max-left；
-     量不到时退回 0（铺满），不出现负宽。 */
   top: var(--session-header-height); left: var(--pane-max-left, 0px); right: 0; bottom: 0;
+  width: auto; max-width: none;
   z-index: 2000;
   height: auto;
   padding: 10px 12px 12px;

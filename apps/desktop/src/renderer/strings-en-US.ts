@@ -242,6 +242,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
     usage: "Usage",
     terminal: "Terminal",
     browser: "Browser",
+    details: "Details",
     close: "Close Context",
     loading: "Loading Context…",
     retry: "Retry",

@@ -21,6 +21,15 @@ import { getStrings } from "./locale";
 import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
+import type { RightPaneTab } from "../derived/context-pane";
+import {
+  clampInspectorRatio,
+  INSPECTOR_LEGACY_WIDTH_KEY,
+  INSPECTOR_MIN_PX,
+  INSPECTOR_RATIO_KEY,
+  inspectorPxForWidth,
+  migrateInspectorWidthToRatio,
+} from "../derived/inspector-ratio";
 import { applyTheme, browserThemeEnv, type ThemePref } from "../theme";
 import { toast } from "../toast";
 import type { ViewMode } from "../view-mode";
@@ -108,6 +117,11 @@ export interface ChromeState {
   inspectorCollapsed: boolean;
   setInspectorCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   inspectorDefault: number;
+  inspectorRatio: number;
+  persistInspectorRatio: (ratio: number) => void;
+  activeRightTab: RightPaneTab;
+  setActiveRightTab: React.Dispatch<React.SetStateAction<RightPaneTab>>;
+  openRightTab: (tab: RightPaneTab) => void;
   inspectorRef: React.MutableRefObject<PanelImperativeHandle | null>;
   inspectorColRef: React.MutableRefObject<HTMLDivElement | null>;
   mainGroupRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -115,6 +129,16 @@ export interface ChromeState {
   revealInspector: () => void;
   revealInspectorRef: React.MutableRefObject<(() => void) | null>;
   toggleInspector: () => void;
+  // ── 底部终端抽屉 ──
+  terminalDrawer: {
+    open: boolean;
+    mounted: boolean;
+    height: number;
+    toggle: () => void;
+    openDrawer: () => void;
+    close: () => void;
+    persistHeight: (px: number) => void;
+  };
   // ── 窗格集 ──
   paneTabs: PaneKind[];
   setPaneTabs: React.Dispatch<React.SetStateAction<PaneKind[]>>;
@@ -239,15 +263,75 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   const mainGroupRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<PanelImperativeHandle | null>(null);
   const inspectorColRef = useRef<HTMLDivElement | null>(null);
-  // 检查器宽度跨重启（2026-12-02 业主：加宽到 340 —— 第二排标签要能完整显示、不用滚动）。
-  // 340–460 内才记（0 = 收起不记）；拖动防抖 300ms 再落盘。
-  const [inspectorDefault] = useState<number>(() => {
+  // ── 右侧检查器：比例制（默认 36%，最小 340px，兼容旧像素键一次性迁移）──
+  const [inspectorRatio, setInspectorRatio] = useState<number>(() => {
     try {
-      const n = Number(window.localStorage.getItem("cairn.inspector.width"));
-      return Number.isFinite(n) && n >= 340 && n <= 460 ? Math.round(n) : 340;
-    } catch { return 340; }
+      const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const { ratio, migratedFromLegacy } = migrateInspectorWidthToRatio(
+        window.localStorage.getItem(INSPECTOR_RATIO_KEY),
+        window.localStorage.getItem(INSPECTOR_LEGACY_WIDTH_KEY),
+        w,
+      );
+      if (migratedFromLegacy) {
+        window.localStorage.setItem(INSPECTOR_RATIO_KEY, String(ratio));
+        window.localStorage.removeItem(INSPECTOR_LEGACY_WIDTH_KEY);
+      }
+      return ratio;
+    } catch { return 0.36; }
   });
+  const persistInspectorRatio = useCallback((ratio: number): void => {
+    const clamped = clampInspectorRatio(ratio);
+    setInspectorRatio(clamped);
+    try { window.localStorage.setItem(INSPECTOR_RATIO_KEY, String(clamped)); } catch { /* ignore */ }
+  }, []);
+  const [inspectorDefault] = useState<number>(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const px = inspectorPxForWidth(inspectorRatio, w);
+    return px > 0 ? px : INSPECTOR_MIN_PX;
+  });
+  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>("changes");
   const inspectorSaveTimer = useRef<number | null>(null);
+  // ── 底部终端抽屉 ──
+  const [terminalOpen, setTerminalOpen] = useState<boolean>(() => {
+    try {
+      if (window.localStorage.getItem("cairn.terminal.open.v1") === "1") return true;
+      const raw = window.localStorage.getItem("cairn.panes.v1");
+      if (raw !== null) {
+        const list: unknown = JSON.parse(raw);
+        if (Array.isArray(list) && list.includes("terminal")) return true;
+      }
+      return false;
+    } catch { return false; }
+  });
+  const [terminalMounted, setTerminalMounted] = useState<boolean>(terminalOpen);
+  const [terminalHeight, setTerminalHeight] = useState<number>(() => {
+    try {
+      const n = Number(window.localStorage.getItem("cairn.terminal.height.v1"));
+      return Number.isFinite(n) && n >= 140 && n <= 520 ? Math.round(n) : 240;
+    } catch { return 240; }
+  });
+  const openTerminalDrawer = useCallback((): void => {
+    setTerminalMounted(true);
+    setTerminalOpen(true);
+    try { window.localStorage.setItem("cairn.terminal.open.v1", "1"); } catch { /* ignore */ }
+  }, []);
+  const closeTerminalDrawer = useCallback((): void => {
+    setTerminalOpen(false);
+    try { window.localStorage.setItem("cairn.terminal.open.v1", "0"); } catch { /* ignore */ }
+  }, []);
+  const toggleTerminalDrawer = useCallback((): void => {
+    setTerminalOpen((cur) => {
+      const next = !cur;
+      if (next) setTerminalMounted(true);
+      try { window.localStorage.setItem("cairn.terminal.open.v1", next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const persistTerminalHeight = useCallback((px: number): void => {
+    const clamped = Math.min(520, Math.max(140, Math.round(px)));
+    setTerminalHeight(clamped);
+    try { window.localStorage.setItem("cairn.terminal.height.v1", String(clamped)); } catch { /* ignore */ }
+  }, []);
   // 检查器开合状态（2026-10-18）：只记用户显式 ⌘⌥I 的结果；有恢复窗格时窗格优先可见。
   // 用 lazy state，而不是 useRef(IIFE)：useRef 的实参每次渲染都会求值，等于每帧读一次 localStorage。
   const [inspectorPrefSet] = useState<boolean>(() => {
@@ -459,8 +543,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       const valid = new Set<string>(Object.keys(PANE_META));
       const seen = new Set<string>();
       return list.filter((k): k is PaneKind => {
-        // session 是「⌘+点击某个会话」的临时预览目标，目标本身不落盘；恢复一个空预览没有意义。
-        if (typeof k !== "string" || k === "session" || k === "plugins" || !valid.has(k) || seen.has(k)) return false;
+        if (typeof k !== "string" || k === "session" || k === "plugins" || k === "terminal" || !valid.has(k) || seen.has(k)) return false;
         seen.add(k);
         return true;
       });
@@ -496,17 +579,21 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, []);
   const togglePane = useCallback((kind: PaneKind) => {
     if (kind === "plugins") { togglePluginSidebar(); return; }
+    if (kind === "terminal") { toggleTerminalDrawer(); return; }
     const opening = !paneTabs.includes(kind);
     if (opening) {
       // 记下右栏是「本来开着」还是「为窗格才露出」：关窗格时据此决定收回整栏还是回检查器。
       inspectorRevealedForPanes.current = (inspectorRef.current?.isCollapsed() ?? false) || inspectorRevealedForPanes.current;
       notePaneOpened(kind);
+      if (kind === "file") setActiveRightTab("files");
+      else if (kind === "browser") setActiveRightTab("browser");
+      else if (kind === "changes") setActiveRightTab("changes");
       revealInspector(); // 打开窗格 ⇒ 右栏可见；检查器内容由 data-panes-open 让位（2026-10-24）
     } else if (paneTabs.length === 1 && paneTabs[0] === kind) {
       collapseInspectorIfForPanes(); // 最后一个窗格关掉：右栏是借来的 ⇒ 归还 = 收回
     }
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs.filter((k) => k !== kind) : [...tabs, kind]));
-  }, [paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, collapseInspectorIfForPanes]);
+  }, [paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, toggleTerminalDrawer, collapseInspectorIfForPanes]);
   const closePane = useCallback((kind: PaneKind) => {
     const remaining = paneTabsRef.current.filter((k) => k !== kind);
     setPaneTabs((tabs) => tabs.filter((k) => k !== kind));
@@ -531,13 +618,40 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       setPluginSidebarOpen(true);
       return;
     }
-    // 与 togglePane 开启分支同一笔账：开窗格前右栏若收着，这整条右栏就是为窗格借出的。
+    if (kind === "terminal") {
+      openTerminalDrawer();
+      return;
+    }
     inspectorRevealedForPanes.current = (inspectorRef.current?.isCollapsed() ?? false) || inspectorRevealedForPanes.current;
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs : [...tabs, kind]));
     notePaneOpened(kind);
+    if (kind === "file") setActiveRightTab("files");
+    else if (kind === "browser") setActiveRightTab("browser");
+    else if (kind === "changes") setActiveRightTab("changes");
     revealInspector();
-    // 2026-10-24：reveal 保证右栏可见；栏内检查器内容让位（data-panes-open），窗格占满整条侧栏。
-  }, [notePaneOpened, revealInspector]);
+  }, [notePaneOpened, openTerminalDrawer, revealInspector]);
+
+  const openRightTab = useCallback((tab: RightPaneTab): void => {
+    const ref = inspectorRef.current;
+    const open = ref !== null && !ref.isCollapsed();
+    if (open && activeRightTab === tab) {
+      ref.collapse();
+      setInspectorCollapsed(true);
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* ignore */ }
+      return;
+    }
+    setActiveRightTab(tab);
+    if (tab === "files") {
+      setPaneTabs((tabs) => (tabs.includes("file") ? tabs : [...tabs, "file"]));
+      notePaneOpened("file");
+    } else if (tab === "browser") {
+      setPaneTabs((tabs) => (tabs.includes("browser") ? tabs : [...tabs, "browser"]));
+      notePaneOpened("browser");
+    }
+    inspectorPrefSetRef.current = true;
+    revealInspector();
+    try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* ignore */ }
+  }, [activeRightTab, notePaneOpened, revealInspector]);
 
   // v6 预览：先开浏览器窗格再起服务（就绪后由快照推着导航）；失败按分类文案落到错误条，
   // 不把「点过一次预览」说成「已经能看了」。
@@ -645,6 +759,11 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     inspectorCollapsed,
     setInspectorCollapsed,
     inspectorDefault,
+    inspectorRatio,
+    persistInspectorRatio,
+    activeRightTab,
+    setActiveRightTab,
+    openRightTab,
     inspectorRef,
     inspectorColRef,
     mainGroupRef,
@@ -652,6 +771,15 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     revealInspector,
     revealInspectorRef,
     toggleInspector,
+    terminalDrawer: {
+      open: terminalOpen,
+      mounted: terminalMounted,
+      height: terminalHeight,
+      toggle: toggleTerminalDrawer,
+      openDrawer: openTerminalDrawer,
+      close: closeTerminalDrawer,
+      persistHeight: persistTerminalHeight,
+    },
     paneTabs,
     setPaneTabs,
     notePaneOpened,

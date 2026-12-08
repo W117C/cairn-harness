@@ -32,7 +32,7 @@ it("tool_result.snapshotId 进入行，changeDiff 才能取到覆盖前原件（
   const row = rows[0];
   expect(row?.kind).toBe("tool");
   if (row?.kind === "tool") expect(row.snapshotId).toBe(".agent/snapshots/1--a/src/a.ts");
-  const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8");
+  const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/ProcessBand.tsx", import.meta.url)), "utf8");
   expect(src).toContain("snapshotId: r.snapshotId");
 });
 

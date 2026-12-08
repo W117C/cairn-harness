@@ -1,42 +1,35 @@
 # Cairn / DSH —— 现态
 
-rev: 7568d71c
+rev: 9078e860
 
-核对日期 2026-12-02（Asia/Shanghai）。主线 `tool` 已收齐全部在飞工作：批次 A（7.37095.0 重基线过渡态＋sandbox/lazy＋git-ops 加固）→ b1+auth 两线（协议 v83）→ **P1 九 task 全量＋P2 官方 Composer/Context/conversation 组件族收编**。CDS 基线钉现源 7.37095.0；6.28899.6 密封 PNG 语料已失，manifest、mask、几何与哈希留作历史封存。当前证据均覆盖工作树，不冒充提交或 HEAD 认证。
+核对日期 2026-12-08（Asia/Shanghai）。实时门禁与全仓统计以 `pnpm facts`、`pnpm gates` 与 `pnpm --dir apps/desktop verify` 为准；当前分支已提交 Codex 前端重构（Batch 1–3），尚未完成 HEAD 认证；其余在飞脏文件保留于工作树。
 
 ## 当前工作
 
-### 工作树未提交：桌面改版 + 内核收尾（第 1345–1346 页）
+### 已提交（待 HEAD 认证）：桌面前端 Codex 化重构（Batch 1–3）
 
-- 桌面改版一批（设置页四组导航、壁纸折叠二级页、强调色收敛到三处、侧栏账户行整行、首页空状态四块居中、术语「会话→任务 / 通道→渠道」、对话页 680 列与悬浮输入卡）仍是**未提交工作树证据**，未做 HEAD 认证。
-- 内核收尾（第 1346 页）：`src/events/log.ts` 增量重放改按 **0x0a 字节边界**切行（`scanCompletedLines` / `readRangeSync` / `adjudicateTail` / `mergeMidBad`），修掉 decode 有损导致的 `cached.offset` 漂移——非法 UTF-8 会让一条合法事件被静默吞掉；反重力 worktree 另五个文件已确认在主线。`Composer.tsx` / `strings.ts` 拆回 1200 行帽下。
-- 门禁：`renderer-layer-check` 绿、`typecheck` 0 报错、事件重放五文件 79 条全绿、核心 736 文件 / 8689 条全绿、桌面 3191/3197（4 红为 P1/P2 证据代际陈旧）、`desktop-boundary-check`／`evidence-typecheck`／`docs-check` 绿。
+- **视觉体系转向（ADR 0020）**：从 Claude Desktop 1:1 复刻（ADR 0019）切换为自有 Codex 工程工作台语言（冷中性明暗双盘、纯无衬线与等宽字体栈、高对比单色主按钮、1px 细描边、`color-scheme` 与标准滚动条）；`main.tsx` 已摘除外部皮肤与适配器样式导入，实测指标由 `codex-palette.css` / `tokens.css` / `cairn-theme.css` 单源承担。
+- **多栏外壳与交互升级**：会话头收紧并增加高频工作台快切（改动 / 终端 / 文件 / 浏览器 / 目录）；右侧工作台简化为单行四页签与比例宽度持久化；终端迁入中栏底部可拖拽抽屉并保活 PTY；修复内置浏览器最大化越界与原生视图 Esc 透传；侧栏突出项目与线程层级并展示实时改动数。
+- **对话流、首页与思考滑块**：首页收敛为紧凑工作台锚与无衬线标题；过程带拆出 `ProcessBand.tsx` 与纯投影 `process-summary.ts`，支持动词短语分隔聚合、收起态悬停预览、子项折叠与输出截断；模型菜单集成原生 `<input type="range">` 思考强度滑块。
+- **测试契约迁移**：同步迁移桌面受影响的单文件源码测试与设计契约判卷至 Codex 新规格，经 `expect-count-guard` 核查无断言缩水，并保持 `renderer-layer-check` 零新增违例。
 
+### 历史主线（已并入 HEAD）
 
-### Claude Desktop 1:1 复刻（ADR 0019）
-
-- P1 完成：双语 locale 运行时、SessionHeader（52px 实色，TitleBar/壁纸/玻璃退役）、会话级 Claude/Code surface mode（sidecar 持久化）、NewSessionHome 两卡首屏。侧栏已收敛为新会话、搜索、会话列表与账户；Claude/Code 不再是常驻外观开关，而是 Composer「开发工具」里的上下文权限模式。证据见 `apps/desktop/outputs/claude-parity-p1-2026-11-25/summary.json`。
-- P2 实现完成：官方 ComposerDock/Editor/Chin、Context 三分区窗格、conversation 官方面、环境行/worktree 行、post-send suggestions、ComposerNotices、Queue 官方 dock 嵌套均已接线；审批标题与工具描述随 runtime locale 切换。Composer 底栏统一为附件、开发工具、模型、用量、发送；环境、文件夹、worktree、权限收进开发工具弹层，顶栏 Terminal/File/Browser/Changes 收进单一工作台工具菜单。
-- P2 Task 7 证据已改为官方几何清单驱动：Composer 接缝、240px Context 与 header/sidebar 几何由 `apps/desktop/outputs/claude-parity-reference-2026-11-29/official-geometry.json` 钉住；几何匹配与像素签收是两道独立门，几何通过不再自动把任意像素差记为 `fixed`。部分调试运行写独立目录，不再覆盖正式证据。
-- **P2 Task 7 视觉签收仍未闭合**：当前官方 add/model/permissions 截图是新会话首页态，不是会话态；queue/notice/approval/post-send/Effort/Usage/narrow-window/Context 等运行时态仍缺官方像素参考。缺失清单与未验证项见 `apps/desktop/outputs/claude-parity-p2-2026-11-27/summary.json`，不得用候选自测几何替代官方证据。
-
-### bot ＋ 通道（v81 已提交；团队/IM 接线已收编）
-
-- b1 线：成员 run 配置透传、群波次真实写回、IM 同连接串行/pending/失败可见、回复边界、fail-closed 会话根。
-- auth 线：工具授权/侧聊取消 fail-closed、事件短写补全、预算保留、**记忆身份隔离线完整实现**、threshold predictions。
+- 内核事件重放按字节边界切行、bot + 通道（含记忆身份隔离与群波次写回）、桌面权限闸门与 `ipc-protocol` 冻结均已落入主线提交。
 
 ## 未决（业主）
 
-- P1/P2 证据重签（`parity:p1` / `parity:p2` + 四探针重跑）：桌面 4 条红全是证据代际陈旧，重跑即清——按业主 2026-12-01 的「暂不重封基线」暂不动。
-- P2 Task 7：补齐或明确接受缺失的官方会话菜单与运行时态参考；在此之前只认实现与语义/几何证据，不认全量像素一比一。
-- 微信扫码全流程真机目验；内测许可与第三方素材外部分发权限发版前确认；ADR 0016 重复 id metadata 归属裁决（第 1241 页）。
+- 是否删除或归档盘上残留的 `vendor/cds-official/` 与历史 `cds:*` / `parity:*` 脚本及测试中的历史基线项。
+- 本轮 Codex 桌面前端重构三批改动与预存脏文件的分拆提交与 HEAD 认证。
+- ADR 0016 重复 id metadata 归属裁决与内测许可对外分发确认。
 
 ## 代码入口
 
-- 核心在 `src/`（IM 通道核心在 `src/im/`），应用服务在 `src/main/`，桌面在 `apps/desktop/`。依赖方向与 IPC 规则见 `AGENTS.md`；IM 密钥纪律：连接记录只有 safeStorage 键名。
-- 桌面视觉契约见 `apps/desktop/design/desktop-design-spec.md`，稳定符号见 [CODE-WIKI](docs/CODE-WIKI.md)；P1/P2 计划与 spec 在 docs/superpowers/。
+- 核心与 IM 通道：`src/`（`src/main/` 为应用服务），依赖边界见 `AGENTS.md`。
+- 桌面端：`apps/desktop/`，视觉与主题入口为 `codex-palette.css`、`tokens.css` 与 `cairn-theme.css`，设计决策见 [ADR 0020](docs/adr/0020-codex-workbench-design.md)。
+- 历史设计盘点见 [DESIGN](apps/desktop/DESIGN.md)，稳定符号见 [CODE-WIKI](docs/CODE-WIKI.md)。
 
 ## 下一步
 
-1. 关闭 P2 Task 7 官方参考缺口：会话态 Add/Model/Permissions 与全局状态矩阵；缺口未闭合前不宣称全量像素签收。
-2. P3 设置窗口；长任务控制面实现；P4 CLI Import；P5 HEAD 认证补做。
+1. 已通过 `pnpm --dir apps/desktop verify`、`pnpm desktop-boundary-check`、`pnpm docs-check` 与 Electron 实机截图验收（见当前对话交付记录）。
+2. 待后续完成 HEAD 认证（`pnpm head-cert-check` / `pnpm mutate-verify`）及按业主裁决处理 `vendor/cds-official/` 去留。

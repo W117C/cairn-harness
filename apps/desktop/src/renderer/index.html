@@ -2,28 +2,22 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <title>Cairn</title>
     <link rel="icon" type="image/png" href="./brand/favicon.png" />
-    <!-- 启动占位（2026-10-21）：在 CSS bundle 与 React 之前就画出底色与品牌标记，
-         避免 Electron 首帧白闪。颜色取 Claude Desktop v3.1623.0 的 surface-1：
-         亮 #fcfcfb / 暗 #151515；品牌 clay #d97757。root 一旦有子节点即淡出。
-         2026-10-24 业主：标记改成逐格加载——图形不转，颜色沿格子顺时针逐格点亮
-         （6 段环 + 右上火花共 7 格，内联 SVG 才能按格上色，外链 img 做不到）。 -->
+    <!-- 启动占位：在 CSS bundle 与 React 之前画出冷中性底色与品牌标记，避免 Electron 首帧白闪。 -->
     <style>
-      html, body { margin: 0; background: #fcfcfb; }
+      html, body { margin: 0; background: #ffffff; color-scheme: light dark; }
       #boot {
         position: fixed; inset: 0; z-index: 2147483647;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 10px; background: #fcfcfb; color: #6b6a64;
-        font-family: ui-sans-serif, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+        gap: 10px; background: #ffffff; color: #52525b;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
         pointer-events: none;
         transition: opacity .18s ease, visibility 0s linear .18s;
       }
-      #boot .boot-mark { display: block; width: 48px; height: 48px; }
-      /* 逐格点亮：每格在自己的 0.24s 时隙亮起再回落，延时按顺时针位次排
-         （SVG 子元素顺序是 12 点→10 点，顺时针应是 12 点→火花→2 点→…→10 点），
-         转满一圈 1.68s；关键帧里没有 transform，图形本身恒定不动。 */
-      #boot .boot-mark path { fill: #c16c50; opacity: .18; animation: boot-cell 1.68s linear infinite; }
+      #boot .boot-mark { display: block; width: 40px; height: 40px; }
+      #boot .boot-mark path { fill: #18181b; opacity: .18; animation: boot-cell 1.68s linear infinite; }
       #boot .boot-mark path:nth-child(1) { animation-delay: 0s; }
       #boot .boot-mark path:nth-child(7) { animation-delay: .24s; }
       #boot .boot-mark path:nth-child(6) { animation-delay: .48s; }
@@ -31,17 +25,19 @@
       #boot .boot-mark path:nth-child(4) { animation-delay: .96s; }
       #boot .boot-mark path:nth-child(3) { animation-delay: 1.2s; }
       #boot .boot-mark path:nth-child(2) { animation-delay: 1.44s; }
-      #boot .boot-name { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
-      #boot .boot-hint { font-size: 12px; color: #8a887f; }
+      #boot .boot-name { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: #111113; }
+      #boot .boot-hint { font-size: 12px; color: #71717a; }
       #root:not(:empty) + #boot { opacity: 0; visibility: hidden; }
       @keyframes boot-cell {
         0%, 14% { opacity: 1; }
         22%, 100% { opacity: .18; }
       }
       @media (prefers-color-scheme: dark) {
-        html, body { background: #151515; }
-        #boot { background: #151515; color: #b8b6ad; }
-        #boot .boot-hint { color: #8a887f; }
+        html, body { background: #0d0d0f; }
+        #boot { background: #0d0d0f; color: #a1a1aa; }
+        #boot .boot-mark path { fill: #f4f4f6; }
+        #boot .boot-name { color: #f4f4f6; }
+        #boot .boot-hint { color: #71717a; }
       }
       @media (prefers-reduced-motion: reduce) {
         #boot .boot-mark path { animation: none; opacity: 1; }

@@ -74,12 +74,13 @@ describe("品牌橙的前景档（--accent-brand-ink）", () => {
     }
   });
 
-  it("反证：原橙当前景在亮色表面上确实不过线（本批改档的理由，不是恒真）", () => {
+  it("反证：原 Claude 陶土橙当前景在亮色表面上确实不过线（切单色主色前的反证，不是恒真）", () => {
+    const legacyClay: Hsl = [15, 63.1, 59.6];
     for (const bg of surfaces) {
-      expect(ratio(LIGHT["accent-brand"], LIGHT[bg]), `原橙 on ${bg}`).toBeLessThan(4.5);
+      expect(ratio(legacyClay, LIGHT[bg]), `原橙 on ${bg}`).toBeLessThan(4.5);
     }
     // 非文本组件线（3:1）也差一点：说明这不是吹毛求疵。
-    expect(ratio(LIGHT["accent-brand"], LIGHT["bg-300"])).toBeLessThan(3);
+    expect(ratio(legacyClay, LIGHT["bg-300"])).toBeLessThan(3);
   });
 });
 
@@ -157,10 +158,10 @@ describe("具名墨色对（ink on its real background）", () => {
     });
   }
 
-  it("反证：改动前的两个值确实不过线（本批不是凭空调深）", () => {
-    // 暗色控件文字蓝原值 L=51.6%；亮色增行墨原值 L=29.2%
-    expect(ratio([210, 70.9, 51.6], DARK["bg-000"])).toBeLessThan(4.5);
-    expect(ratio([210, 70.9, 51.6], DARK["bg-200"])).toBeLessThan(4.5);
+  it("反证：低对比灰蓝候选值在暗面与绿底上确实不过线（本批不是凭空调档）", () => {
+    // 若把暗色控件文字降至 L=46.5%、或亮色增行墨降至 L=29.2% 则过不了 4.5:1
+    expect(ratio([210, 70.9, 46.5], DARK["bg-000"])).toBeLessThan(4.5);
+    expect(ratio([210, 70.9, 46.5], DARK["bg-200"])).toBeLessThan(4.5);
     expect(ratio([142.4, 71.8, 29.2], LIGHT["color-diff-add-bg"])).toBeLessThan(4.5);
   });
 
