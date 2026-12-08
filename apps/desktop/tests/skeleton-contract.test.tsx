@@ -103,7 +103,7 @@ describe("ADR 0021 · 顶栏 4 个控件", () => {
         activeRightTab="changes"
         inspectorOpen
         terminalOpen={false}
-        moreMenu={<button type="button" data-workbench-tools-trigger="true">⋮</button>}
+        moreMenu={<button type="button" className="sh-quick-btn" data-workbench-tools-trigger="true">⋮</button>}
         onOpenRightTab={() => {}}
         onToggleTerminal={() => {}}
         onToggleInspector={() => {}}
@@ -174,7 +174,7 @@ describe("ADR 0021 · 指挥台两层", () => {
         steps={3}
         todos={{ done: 1, total: 4, items: [{ text: "写 ADR", state: "done" }, { text: "改右栏", state: "pending" }] }}
         goalVisible
-        goalTrace={{ text: "把骨架收干净", stopped: null, at: 1 }}
+        goalTrace={{ spec: { objective: "把骨架收干净", maxTurns: 8, maxUsd: 2 }, turn: 1, stopped: null, paused: null, at: 1 }}
         onPauseGoal={() => {}}
         onResumeGoal={() => {}}
         onClearGoal={() => {}}

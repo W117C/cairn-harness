@@ -11,7 +11,7 @@ export const sessionHeaderStrings = {
   changes: "打开改动",
   tools: "任务工具",
   details: "任务详情",
-  outline: "大纲",
+  outline: "目录",
   collapseSidebar: "折叠侧栏",
   expandSidebar: "展开侧栏",
   workspaceAria: "{workspace}：{label}",

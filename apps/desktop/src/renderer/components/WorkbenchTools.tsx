@@ -3,17 +3,16 @@ import * as DropdownMenu from "./ui/dropdown-menu";
 import {
   Archive,
   FileSearch,
+  List,
   GitFork,
   Maximize2,
   MoreVertical,
-  PanelRight,
   Pencil,
   Pin,
   Puzzle,
   ScrollText,
   Trash2,
 } from "lucide-react";
-import type { PaneKind } from "../pane-registry";
 import { useStrings } from "../state/locale";
 import "./workbench-tools.css";
 
@@ -22,17 +21,16 @@ export interface WorkbenchToolsProps {
   open?: boolean;
   onOpenChange?: (next: boolean) => void;
   hasSession: boolean;
-  paneTabs: readonly PaneKind[];
-  fileCount: number;
-  inspectorOpen: boolean;
   pluginSidebarOpen: boolean;
   focusMode: boolean;
   isPinned?: boolean;
   isArchived?: boolean;
-  onOpenPane: (kind: PaneKind) => void;
-  onToggleInspector: () => void;
   onTogglePluginSidebar: () => void;
   onToggleFocusMode: () => void;
+  /** 轮次大纲（ADR 0021：从顶栏常驻按钮收进本菜单）。 */
+  outlineTurnsCount?: number;
+  outlineOpen?: boolean;
+  onToggleOutline?: () => void;
   onOpenDetails?: () => void;
   onRenameSession?: () => void;
   onPinSession?: () => void;
@@ -120,11 +118,15 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
               <span>{STR.sessionHeader.details}</span>
             </DropdownMenu.Item>
           )}
-          {props.hasSession && (
-            <DropdownMenu.CheckboxItem className="menu-item" checked={props.inspectorOpen} onCheckedChange={props.onToggleInspector}>
-              <span className="wt-ico" aria-hidden="true"><PanelRight size={14} /></span>
-              <span>{props.inspectorOpen ? STR.sessionHeader.inspectorHide : STR.sessionHeader.inspectorShow}</span>
-              <span className="sub">⌘⌥I</span>
+          {props.hasSession && (props.outlineTurnsCount ?? 0) >= 2 && props.onToggleOutline !== undefined && (
+            <DropdownMenu.CheckboxItem
+              className="menu-item"
+              aria-label={STR.sessionHeader.outlineAria}
+              checked={props.outlineOpen === true}
+              onCheckedChange={props.onToggleOutline}
+            >
+              <span className="wt-ico" aria-hidden="true"><List size={14} /></span>
+              <span>{STR.sessionHeader.outline}</span>
             </DropdownMenu.CheckboxItem>
           )}
           <DropdownMenu.CheckboxItem className="menu-item" aria-label={props.focusMode ? STR.sessionHeader.focusExit : STR.sessionHeader.focusEnter} checked={props.focusMode} onCheckedChange={props.onToggleFocusMode}>

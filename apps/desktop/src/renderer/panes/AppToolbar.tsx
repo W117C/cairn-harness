@@ -2,19 +2,15 @@ import { isCompositionEnter } from "../ime";
 import type { Dispatch,MutableRefObject,ReactNode,SetStateAction } from 'react';
 // renderAppToolbar: extracted without changing event or callback behavior.
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
-import { GoalChip } from "../components/GoalChip";
 import { commitHeaderRename } from "../components/SessionHeader";
 import { HeaderQuickActions } from "../components/HeaderQuickActions";
 import type { RightPaneTab } from "../derived/context-pane";
 import { WorkbenchTools } from "../components/WorkbenchTools";
 import { type PaneKind } from "../components/panes";
-import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
-import { WorkStatusPill } from "../components/WorkStatusPanel";
 import type { TodoProjection } from "../derived/todo";
 import { isPlaceholderSessionTitle, type WorkspaceSession } from "../sessions-view";
 import { getStrings } from "../state/locale";
 import type { StringCatalog } from "../strings";
-import { runKey } from "../state/session-identity";
 import { ModeDot } from "../components/PermissionMenu";
 import { ProjectPicker } from "../components/ProjectPicker";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
@@ -96,7 +92,7 @@ interface AppToolbarProps {
 
 export function renderAppToolbar(deps: AppToolbarProps) {
   const STR = deps.strings ?? getStrings();
-  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode } = deps;
+  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, outlineTurns, outlineOpen, setOutlineOpen, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode } = deps;
   // 第 1156 页：重命名提交/失焦共用同一原始标题，别在两次事件里各 find 一遍会话表。
   const currentSession = activeId === null ? undefined : sessions.find((x) => x.id === activeId && (activeWorkspace === null || x.workspace === activeWorkspace));
   const renameOriginalTitle = barRenaming === null ? "" : sessions.find((s) => s.id === barRenaming.id)?.title ?? "";
@@ -195,43 +191,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
     </>
   );
 
-  // Cairn 私有状态收进 SessionHeader 的详情弹层，不占永久 pill。
-  const goalVisible = goalTrace !== null && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at);
-  const workVisible = deps.running === true || deps.todos !== null && deps.todos !== undefined;
-  const toolbarAside = activeId !== null && (goalVisible || workVisible) ? (
-    <>
-      {goalVisible && (
-        <GoalChip
-          trace={goalTrace}
-          onPause={() => { goalAct({ pause: true }); }}
-          onResume={() => { goalAct({ resume: true }); }}
-          onClear={() => { goalAct({ clear: true }); }}
-          onDismiss={() => {
-            const sid = activeIdRef.current;
-            if (sid === null) return;
-            const ws = activeWorkspaceRef.current;
-            setDismissedGoals((prev) => {
-              const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);
-              writeDismissedGoals(next);
-              return next;
-            });
-          }}
-        />
-      )}
-      {workVisible && (
-        <WorkStatusPill
-          key={runKey(activeWorkspace, activeId)}
-          embedded
-          running={deps.running === true}
-          phaseLabel={deps.phaseLabel ?? ""}
-          elapsedSec={deps.elapsedSec ?? 0}
-          steps={deps.runSteps ?? 0}
-          todos={deps.todos ?? null}
-        />
-      )}
-    </>
-  ) : null;
-
+  // 运行状态不再画在顶栏（ADR 0021）：只留一枚小点，读数在输入区上方那条进度条。
   const toolbarRight = !settingsOpen && (
     <HeaderQuickActions
       hasSession={activeId !== null}
@@ -239,12 +199,10 @@ export function renderAppToolbar(deps: AppToolbarProps) {
       activeRightTab={deps.activeRightTab ?? null}
       inspectorOpen={inspectorOpen}
       terminalOpen={deps.terminalOpen === true}
-      outlineTurnsCount={outlineTurns.length}
-      outlineOpen={outlineOpen}
-      onToggleOutline={() => setOutlineOpen((v) => !v)}
-      onOpenRightTab={(tab) => {
-        if (deps.onOpenRightTab !== undefined) deps.onOpenRightTab(tab);
-        else onOpenPane(tab === "files" ? "file" : tab);
+      running={deps.running === true}
+      onOpenChanges={() => {
+        if (deps.onOpenRightTab !== undefined) deps.onOpenRightTab("changes");
+        else onOpenPane("changes");
       }}
       onToggleTerminal={() => {
         if (deps.onToggleTerminal !== undefined) deps.onToggleTerminal();
@@ -256,16 +214,14 @@ export function renderAppToolbar(deps: AppToolbarProps) {
           open={deps.toolsOpen}
           onOpenChange={deps.onToolsOpenChange}
           hasSession={activeId !== null}
-          paneTabs={paneTabs}
-          fileCount={fileCount}
-          inspectorOpen={inspectorOpen}
           pluginSidebarOpen={pluginSidebarOpen}
           focusMode={focusMode}
           isPinned={currentSession?.pinned === true}
           isArchived={currentSession?.archived === true}
-          onOpenPane={onOpenPane}
-          onToggleInspector={onToggleInspector}
           onTogglePluginSidebar={togglePluginSidebar}
+          outlineTurnsCount={outlineTurns.length}
+          outlineOpen={outlineOpen}
+          onToggleOutline={() => setOutlineOpen((v) => !v)}
           onToggleFocusMode={toggleFocusMode}
           {...(deps.onOpenDetails !== undefined ? { onOpenDetails: deps.onOpenDetails } : {})}
           {...(deps.onStartRename !== undefined ? { onRenameSession: deps.onStartRename } : {})}
@@ -280,5 +236,5 @@ export function renderAppToolbar(deps: AppToolbarProps) {
   );
 
 
-  return { toolbarContext, toolbarCenter, toolbarAside, toolbarRight };
+  return { toolbarContext, toolbarCenter, toolbarRight };
 }

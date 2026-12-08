@@ -62,16 +62,15 @@ describe("SessionHeader 首页标题装配", () => {
       todos: { total: 2, done: 1, items: [{ text: "复现登录失败", state: "done" }, { text: "修复并验证", state: "pending" }] },
       outlineTurns: [{ round: 1, text: "定位" }, { round: 2, text: "修复" }],
     });
-    const aside = renderToStaticMarkup(<>{toolbar.toolbarAside}</>);
-    expect(aside).toContain("完成登录修复");
-    expect(aside).toContain('data-work-status-details="true"');
-    expect(aside).toContain("复现登录失败");
-    expect(aside).toContain("修复并验证");
-    expect(aside).toContain("1/2");
+    // ADR 0021：顶栏不再有目标胶囊 / 运行状态胶囊（它们只在输入区上方那条里），
+    // 只剩一枚「在跑」小点。旧断言读的 toolbarAside 已随那两条胶囊一起下架。
+    expect("toolbarAside" in toolbar).toBe(false);
     const right = renderToStaticMarkup(<>{toolbar.toolbarRight}</>);
-    expect(right).toContain('aria-label="对话目录"');
+    expect(right).toContain('data-header-running="true"');
     expect(right).not.toContain("tb-workpill");
     expect(right).not.toContain("goal-chip");
+    expect(right).not.toContain("完成登录修复");
+    expect(right).not.toContain("1/2");
   });
 
   it("英文运行时翻译重命名、工作区、目录与演示入口", () => {
@@ -87,10 +86,15 @@ describe("SessionHeader 首页标题装配", () => {
     const title = renderToStaticMarkup(<>{renderAppToolbar(base).toolbarCenter}</>);
     expect(title).toContain('title="Fix login · Click or press F2 to rename"');
     const right = renderToStaticMarkup(<>{renderAppToolbar({ ...base, outlineTurns: [{ round: 1, text: "one" }, { round: 2, text: "two" }], demo: true }).toolbarRight}</>);
-    expect(right).toContain('aria-label="Conversation outline"');
+    // ADR 0021：轮次大纲从顶栏常驻按钮收进 ⋮ 菜单；顶栏只留 改动 / 终端 / 右栏 / ⋮。
+    expect(right).not.toContain('aria-label="Conversation outline"');
+    expect(right).toContain('data-header-quick="changes"');
+    expect(right).toContain('data-header-quick="terminal"');
+    expect(right).toContain('data-header-quick="inspector"');
+    expect(right).not.toContain('data-header-quick="outline"');
     // 2026-12-03 业主 E 条：顶栏不再画演示胶囊（演示状态只由输入框的模型胶囊体现）。
     expect(right).not.toContain("演示模式");
-    expect(right).toContain('title="Conversation outline (jump to any turn)"');
+    expect(right).not.toContain('title="Conversation outline (jump to any turn)"');
     // 演示的说明文案不再由顶栏承担（它随胶囊一起下架），但仍必须在中英两版里可用。
     expect(right).not.toContain("Demo responses are prerecorded");
   });

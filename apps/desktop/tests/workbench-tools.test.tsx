@@ -7,9 +7,8 @@ import { WorkbenchTools, type WorkbenchToolsProps } from "../src/renderer/compon
 import { getStrings, setLocale } from "../src/renderer/state/locale";
 
 const props: WorkbenchToolsProps = {
-  hasSession: true, paneTabs: [], fileCount: 3, inspectorOpen: false,
+  hasSession: true,
   pluginSidebarOpen: false, focusMode: false,
-  onOpenPane: () => undefined, onToggleInspector: () => undefined,
   onTogglePluginSidebar: () => undefined, onToggleFocusMode: () => undefined,
 };
 
@@ -44,7 +43,8 @@ describe("工作台工具入口", () => {
     expect((src.match(/<DropdownMenu\.CheckboxItem/g) ?? []).length).toBe(3);
     expect((src.match(/<DropdownMenu\.Item/g) ?? []).length).toBe(7);
     expect((src.match(/DropdownMenu\.Separator/g) ?? []).length).toBe(3);
-    expect(surface).not.toContain('onOpenPane("changes")');
+    // 菜单不再列窗格清单（ADR 0021：视图开关只剩「目录」一项，右栏开关在顶栏）。
+    expect(src).not.toContain("PANE_OPENABLE");
     expect(surface).not.toContain("menuPanes");
   });
 
@@ -62,8 +62,10 @@ describe("工作台工具入口", () => {
     expect(zh.inspectorShow).toBe("显示右侧面板");
     expect(zh.pluginsShow).toBe("已加载插件");
     expect(zh.focusEnter).toBe("进入专注模式");
-    expect(src).toContain("STR.sessionHeader.inspectorShow");
+    // ADR 0021：右栏开关只在顶栏（HeaderQuickActions），菜单不再重复一枚。
+    expect(src).not.toContain("inspectorShow");
     expect(src).toContain("STR.sessionHeader.pluginsShow");
     expect(src).toContain("STR.sessionHeader.focusEnter");
+    expect(src).toContain("STR.sessionHeader.outline");
   });
 });

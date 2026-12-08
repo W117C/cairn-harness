@@ -98,6 +98,15 @@
   gap: 2px;
   -webkit-app-region: no-drag;
 }
+/* 「在跑」小点（ADR 0021）：顶栏只告诉你在不在跑，读数在输入区上方那条。 */
+.sh-run-dot {
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 1px;
+  border-radius: 999px;
+  background: hsl(var(--accent-control, var(--text-200)));
+  flex: none;
+}
 .sh-quick-btn {
   display: inline-flex;
   align-items: center;
