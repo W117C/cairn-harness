@@ -88,6 +88,7 @@ export interface OrchPlan {
   domain: "coding" | "research" | "ops" | "data" | "generic";
   tasks: FlowTask[];
   flow?: FlowNode;
+  bindings?: Record<string, unknown>;
   agents: AgentSpec[];
   budget: Budget;
   max_concurrency: number;

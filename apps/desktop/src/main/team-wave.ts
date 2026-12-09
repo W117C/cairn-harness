@@ -23,6 +23,7 @@ export interface WaveInput {
   start: (memberId: string, task: string) => Promise<WaveStartResult>;
   writeBack: (memberId: string, reply: string) => Promise<void>;
   onSkip?: (memberId: string, reason: string) => void;
+  signal?: AbortSignal;
 }
 
 export interface WaveResult {
@@ -33,7 +34,17 @@ export interface WaveResult {
 
 export async function runWave(input: WaveInput): Promise<WaveResult> {
   const ran: WaveResult["ran"] = [];
+  const seen = new Set<string>();
+  const uniqueSpeakers: string[] = [];
   for (const memberId of input.speakers) {
+    if (seen.has(memberId)) continue;
+    seen.add(memberId);
+    uniqueSpeakers.push(memberId);
+  }
+  for (const memberId of uniqueSpeakers) {
+    if (input.signal?.aborted) {
+      return { ok: false, ran, failed: { memberId, error: "波次已取消" } };
+    }
     // 每次**重读**：前一个人刚说的话要进后一个人的任务书。
     const events = await input.read();
     const items = projectGroupStream(events).items;

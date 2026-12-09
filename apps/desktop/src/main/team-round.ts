@@ -8,6 +8,8 @@
 import { createEventLog, type AgentEvent } from "../../../../src/events";
 import { pathOf, readSessionEvents } from "../../../../src/main/sessions";
 import { parseMemberMentions, type MentionMember } from "../../../../src/agent/team/mentions";
+import { planRound, type RoundMode } from "../../../../src/orchestration/speech";
+import { IDLE_PAUSE_REASON } from "../../../../src/orchestration/round-arbiter";
 
 export const ROUND_KEY = "round";
 
@@ -21,6 +23,9 @@ export interface GroupRoundResult {
   speakers?: string[];
   /** 认不出的 @ 片段（不猜、不吞，交回给 UI 说清）。 */
   unknownMentions?: string[];
+  /** 空转守卫触发暂停时的标记与被静默成员。 */
+  paused?: boolean;
+  silent?: string[];
   error?: string;
 }
 
@@ -56,7 +61,12 @@ export async function advanceGroupRound(
     sessionId: string;
     memberIds: readonly string[];
     /** 成员名字表（给了才做 @ 路由；不给 ⇒ 纯轮转，老行为）。 */
-    members?: readonly MentionMember[];
+    members?: readonly (MentionMember & { chair?: boolean })[];
+    mode?: RoundMode;
+    chairIds?: readonly string[];
+    silentIds?: readonly string[];
+    idleRounds?: number;
+    idleLimit?: number;
   },
   deps: {
     read: (root: string, id: string) => Promise<AgentEvent[]>;
@@ -69,11 +79,41 @@ export async function advanceGroupRound(
   const events = await deps.read(input.sessionsRoot, input.sessionId).catch(() => [] as AgentEvent[]);
   const current = roundOf(events);
   const next = current + 1;
-  // @ 路由优先：群里最后一句点了谁，这一轮就由谁（同时）说；没点 ⇒ 按名单轮转。
+  // @ 路由优先：群里最后一句点了谁，这一轮就由谁（同时）说；没点 ⇒ 经 planRound 仲裁轮次与空转停机。
   const task = groupTaskOf(events);
   const mentions = task === null || input.members === undefined ? { ids: [] as string[], unknown: [] as string[] } : parseMemberMentions(task, input.members);
   const mentioned = mentions.ids.filter((id) => members.includes(id));
-  const speakers = mentioned.length > 0 ? mentioned : [members[(next - 1) % members.length]!];
+  const chairSet = new Set<string>([
+    ...(input.chairIds ?? []),
+    ...(input.members?.filter((m) => m.chair === true).map((m) => m.id) ?? []),
+  ]);
+  const plan = planRound({
+    members: members.map((id) => ({ id, ...(chairSet.has(id) ? { chair: true } : {}) })),
+    mode: input.mode ?? "turnOrder",
+    ...(mentioned.length > 0 ? { mentioned } : {}),
+    ...(input.silentIds === undefined ? {} : { silent: input.silentIds }),
+    ...(input.idleRounds === undefined ? {} : { idleRounds: input.idleRounds }),
+    ...(input.idleLimit === undefined ? {} : { idleLimit: input.idleLimit }),
+  });
+  if (plan.paused) {
+    return {
+      ok: false,
+      paused: true,
+      error: IDLE_PAUSE_REASON,
+      ...(plan.silent.length === 0 ? {} : { silent: plan.silent }),
+    };
+  }
+  const ordered = plan.batches.flatMap((batch) => batch.speakers);
+  const speakers = mentioned.length > 0
+    ? (plan.batches[0]?.speakers ?? [])
+    : ordered.length > 0 ? [ordered[(next - 1) % ordered.length]!] : [];
+  if (speakers.length === 0) {
+    return {
+      ok: false,
+      error: mentioned.length > 0 ? "被点名成员在本轮静默，无人可发言" : "所有成员均处于静默状态",
+      ...(plan.silent.length === 0 ? {} : { silent: plan.silent }),
+    };
+  }
   const speaker = speakers[0]!;
   try {
     await deps.append(deps.pathOf(input.sessionsRoot, input.sessionId), {
@@ -85,6 +125,7 @@ export async function advanceGroupRound(
   }
   return {
     ok: true, round: next, speaker, speakers,
+    ...(plan.silent.length === 0 ? {} : { silent: plan.silent }),
     ...(mentions.unknown.length === 0 ? {} : { unknownMentions: mentions.unknown }),
   };
 }

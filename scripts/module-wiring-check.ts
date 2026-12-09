@@ -14,6 +14,7 @@ const TARGET_GROUPS = [
   "src/agent/impact",
   "src/main/evolution",
   "src/main/evolve",
+  "src/orchestration",
   "src/verification",
 ];
 const CONSUMER_ROOTS = ["src", "apps/desktop/src/main", "apps/desktop/src/renderer", "scripts"];

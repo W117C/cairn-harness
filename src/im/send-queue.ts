@@ -45,6 +45,7 @@ export interface SendQueueDeps {
 interface ChatQueue {
   jobs: SendJob[];
   retryTimer: ReturnType<typeof setTimeout> | null;
+  draining: boolean;
 }
 
 /** 按连接、按聊天的发送队列。不持有适配器、不持有存储——状态机边界集中在这一个文件，
@@ -65,30 +66,36 @@ export function createSendQueues(deps: SendQueueDeps) {
   const drain = async (connId: string, chatKey: string): Promise<void> => {
     const queues = active.get(connId);
     const queue = queues?.get(chatKey);
-    if (queues === undefined || queue === undefined) return;
-    while (queue.jobs.length > 0) {
-      if (!deps.ready(connId)) return; // 窗口期：槽位已占、连接未就绪，job 留队头等 kick
-      const job = queue.jobs[0]!;
-      try {
-        const sent = await deps.deliver(connId, job);
-        queue.jobs.shift();
-        job.after?.(sent);
-      } catch (error) {
-        job.attempts += 1;
-        const max = deps.maxAttempts ?? SEND_MAX_ATTEMPTS;
-        if (failClass(error) === "permanent" || job.attempts >= max) {
-          queue.jobs.shift();
-          deps.onExhausted(connId, `回信失败：${error instanceof Error ? error.message : String(error)}`);
-          continue;
+    if (queues === undefined || queue === undefined || queue.draining) return;
+    queue.draining = true;
+    try {
+      while (queue.jobs.length > 0) {
+        if (active.get(connId)?.get(chatKey) !== queue) return; // 重连停靠或禁用已移交队列，立即收手
+        if (!deps.ready(connId)) return; // 窗口期：槽位已占、连接未就绪，job 留队头等 kick
+        const job = queue.jobs[0]!;
+        try {
+          const sent = await deps.deliver(connId, job);
+          if (queue.jobs[0] === job) queue.jobs.shift();
+          job.after?.(sent);
+        } catch (error) {
+          job.attempts += 1;
+          const max = deps.maxAttempts ?? SEND_MAX_ATTEMPTS;
+          if (failClass(error) === "permanent" || job.attempts >= max) {
+            if (queue.jobs[0] === job) queue.jobs.shift();
+            deps.onExhausted(connId, `回信失败：${error instanceof Error ? error.message : String(error)}`);
+            continue;
+          }
+          // retryable：整队停住等重试
+          if (queue.retryTimer !== null) clearTimeout(queue.retryTimer);
+          queue.retryTimer = setTimeout((): void => {
+            queue.retryTimer = null;
+            void drain(connId, chatKey);
+          }, deps.retryMs ?? SEND_RETRY_MS);
+          return;
         }
-        // retryable：整队停住等重试
-        if (queue.retryTimer !== null) clearTimeout(queue.retryTimer);
-        queue.retryTimer = setTimeout((): void => {
-          queue.retryTimer = null;
-          void drain(connId, chatKey);
-        }, deps.retryMs ?? SEND_RETRY_MS);
-        return;
       }
+    } finally {
+      queue.draining = false;
     }
   };
 
@@ -110,11 +117,14 @@ export function createSendQueues(deps: SendQueueDeps) {
       }
       let queue = queues.get(chatKey);
       if (queue === undefined) {
-        queue = { jobs: [], retryTimer: null };
+        queue = { jobs: [], retryTimer: null, draining: false };
         queues.set(chatKey, queue);
       }
+      if (typeof job.key === "string" && job.key !== "" && queue.jobs.some((existing) => existing.key === job.key)) {
+        return;
+      }
       queue.jobs.push(job);
-      if (queue.jobs.length === 1) void drain(connId, chatKey);
+      if (queue.jobs.length === 1 && !queue.draining) void drain(connId, chatKey);
     },
 
     /** 建连就绪那一拍，把这条连接所有非空队列都 kick 一拍（连接窗口期补发，第 1327 页修法）。 */

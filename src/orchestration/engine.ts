@@ -71,7 +71,7 @@ export class OrchestrationEngine {
   private groupsFor(view: OrchestrationView, planId: string): RuntimeControlGroup[] {
     const plan = own(view.plans, planId);
     if (!plan?.plan.flow) return [];
-    return runtimeGroups(expandRuntimeFlow(plan.plan.flow));
+    return runtimeGroups(expandRuntimeFlow(plan.plan.flow, plan.plan.bindings ?? {}));
   }
   private async settleRuntimeControls(view: OrchestrationView): Promise<boolean> {
     let changed = false;
@@ -371,7 +371,7 @@ export class OrchestrationEngine {
       if (!backendReturned || reason === null || lateRecorded) return;
       lateRecorded = true;
       const group = request.plan.flow
-        ? runtimeGroups(expandRuntimeFlow(request.plan.flow)).find((candidate) => candidate.id === reason.group_id)
+        ? runtimeGroups(expandRuntimeFlow(request.plan.flow, request.plan.bindings ?? {})).find((candidate) => candidate.id === reason.group_id)
         : undefined;
       await this.controlEvent(request.plan.plan_id, request.plan.version, {
         event: "late_result_rejected",

@@ -4,6 +4,7 @@ import type {
   ExecutionBackend,
   ExecutionRequest,
   ExecutionResult,
+  FlowTask,
   VerificationResult,
 } from "./types";
 import {
@@ -296,5 +297,60 @@ export function createRemoteExecutionBackend(options: RemoteExecutionBackendOpti
         request.signal.removeEventListener("abort", onAbort);
       }
     },
+  };
+}
+
+export interface RoutedExecutionBackendOptions {
+  local: ExecutionBackend;
+  remote?: ExecutionBackend | null;
+  /** 仅当显式授权为 true 时允许远程委派，否则匹配远程路由的任务 fail-closed 拒绝，绝不悄悄回退本地。 */
+  authorized?: boolean;
+  shouldRouteRemote?: (task: FlowTask, spec: AgentSpec) => boolean;
+}
+
+/** 组合本地与受权远程执行后端，按任务谓词隔离执行域，远程断连/不确定错误仅作用于远程任务本身。 */
+export function createRoutedExecutionBackend(options: RoutedExecutionBackendOptions): ExecutionBackend {
+  const authorized = options.authorized === true && options.remote !== null && options.remote !== undefined;
+  const specOf = (request: ExecutionRequest): AgentSpec => {
+    const spec = request.plan.agents.find((agent) => agent.agent_spec_id === request.task.agent_spec);
+    if (!spec) throw new Error("missing task agent spec");
+    return spec;
+  };
+  const isRemoteTarget = (task: FlowTask, spec: AgentSpec): boolean =>
+    options.shouldRouteRemote ? options.shouldRouteRemote(task, spec) : false;
+
+  const targetBackendFor = (task: FlowTask, spec: AgentSpec): ExecutionBackend => {
+    if (!isRemoteTarget(task, spec)) return options.local;
+    if (!authorized || !options.remote) {
+      throw new RemoteProtocolError("capability_denied", "remote execution backend is not authorized", 403);
+    }
+    return options.remote;
+  };
+
+  return {
+    id: authorized && options.remote ? `${options.local.id}+${options.remote.id}` : options.local.id,
+    max_concurrency: Math.max(options.local.max_concurrency, authorized && options.remote ? options.remote.max_concurrency : 1),
+    supports(task, spec) {
+      if (!isRemoteTarget(task, spec)) return options.local.supports(task, spec);
+      if (!authorized || !options.remote) return "remote execution backend is not authorized";
+      return options.remote.supports(task, spec);
+    },
+    async execute(request) {
+      const target = targetBackendFor(request.task, specOf(request));
+      return await target.execute(request);
+    },
+    async verify(request, result) {
+      const target = targetBackendFor(request.task, specOf(request));
+      return await target.verify(request, result);
+    },
+    ...(options.local.rollback || options.remote?.rollback
+      ? {
+          async rollback(request: ExecutionRequest) {
+            const target = targetBackendFor(request.task, specOf(request));
+            if (!target.rollback) throw new Error("rollback unsupported for routed backend");
+            await target.rollback(request);
+          },
+        }
+      : {}),
   };
 }

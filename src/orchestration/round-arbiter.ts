@@ -9,7 +9,7 @@
 //  ② 仲裁器自己抛错 ⇒ **fail-open**（这一轮照常派，reason 留痕）——不能因为一个策略坏了就把活卡死；
 //  ③ `paused` ⇒ 引擎不派，并落一条 `needs_you` 状态：停要有原因，人和 UI 都看得见。
 import type { AgentPermissionMode } from "../events/types";
-import { planRound, type RoundMember } from "./speech";
+import { planRound, type RoundMember, type RoundMode } from "./speech";
 
 /** 空转停机的那句话（判卷与实现共用同一份拼法，测试不许抄第二遍——本仓散文针判据盯的就是这个）。 */
 export const IDLE_PAUSE_REASON = "空转已达阈值：这一轮停机等人（发言权的空转守卫）";
@@ -36,6 +36,9 @@ export interface TeamRoundPolicyInput {
   /** 连续零工具调用轮数（空转守卫的读数；调用方给）。 */
   idleRounds?: number;
   idleLimit?: number;
+  mode?: RoundMode;
+  mentioned?: readonly string[];
+  silent?: readonly string[];
 }
 
 /**
@@ -47,18 +50,19 @@ export function teamRoundArbiter(policy: TeamRoundPolicyInput): RoundArbiter {
     const members: RoundMember[] = policy.members.map((m) => ({ id: m.id, chair: /主持/.test(m.role) }));
     const plan = planRound({
       members,
-      mode: "chairFirst",
+      mode: policy.mode ?? "chairFirst",
+      ...(policy.mentioned === undefined ? {} : { mentioned: policy.mentioned }),
+      ...(policy.silent === undefined ? {} : { silent: policy.silent }),
       ...(policy.idleRounds === undefined ? {} : { idleRounds: policy.idleRounds }),
       ...(policy.idleLimit === undefined ? {} : { idleLimit: policy.idleLimit }),
     });
     if (plan.paused) {
       return { paused: true, reason: IDLE_PAUSE_REASON };
     }
-    // 任务不是成员：只取「谁先说」这件事——把第一批发言者对应的任务提前，其余保持原序。
-    const first = plan.batches[0]?.speakers ?? [];
+    const ordered = plan.batches.flatMap((b) => b.speakers);
     const order = [...input.task_ids].sort((a, b) => {
-      const ia = first.indexOf(a);
-      const ib = first.indexOf(b);
+      const ia = ordered.indexOf(a);
+      const ib = ordered.indexOf(b);
       const ra = ia === -1 ? Number.MAX_SAFE_INTEGER : ia;
       const rb = ib === -1 ? Number.MAX_SAFE_INTEGER : ib;
       return ra - rb;

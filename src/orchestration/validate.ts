@@ -140,7 +140,7 @@ function canonical(value: unknown): string {
 /** Parse a strict JSON plan. A static flow, when present, is the authoritative task source. */
 export function parsePlan(value: unknown): OrchPlan {
   assertJson(value, "plan");
-  const item = object(value, "plan", ["plan_id", "version", "goal", "non_goals", "domain", "tasks", "agents", "budget", "max_concurrency", "policy_ref", "created_by"], ["flow"]);
+  const item = object(value, "plan", ["plan_id", "version", "goal", "non_goals", "domain", "tasks", "agents", "budget", "max_concurrency", "policy_ref", "created_by"], ["flow", "bindings"]);
   for (const field of ["plan_id", "goal", "policy_ref"]) text(item[field], `plan.${field}`);
   number(item.version, "plan.version", 1, 32, true);
   strings(item.non_goals, "plan.non_goals");
@@ -157,17 +157,25 @@ export function parsePlan(value: unknown): OrchPlan {
     if (specs.has(entry.agent_spec_id)) fail("plan.agents", `duplicate agent ID ${entry.agent_spec_id}`);
     specs.set(entry.agent_spec_id, entry);
   }
+  let bindings: Record<string, unknown> = {};
+  if (Object.hasOwn(item, "bindings")) {
+    assertJson(item.bindings, "plan.bindings");
+    if (!item.bindings || typeof item.bindings !== "object" || Array.isArray(item.bindings)) {
+      fail("plan.bindings", "expected plain object");
+    }
+    bindings = item.bindings as Record<string, unknown>;
+  }
   let expanded = tasks as FlowTask[];
   let runtimeGroupIds = new Set<string>();
   if (Object.hasOwn(item, "flow")) {
     assertFlowShape(item.flow);
     flowTasks(item.flow).forEach((entry, index) => { task(entry, `plan.flow.tasks[${index}]`); executable(entry, specs); });
     if (hasRuntimeControl(item.flow)) {
-      const runtime = expandRuntimeFlow(item.flow);
+      const runtime = expandRuntimeFlow(item.flow, bindings);
       expanded = runtimeTasks(runtime);
       runtimeGroupIds = new Set(runtimeGroups(runtime).map((group) => group.id));
     } else {
-      expanded = expandFlow(item.flow);
+      expanded = expandFlow(item.flow, bindings);
     }
     if (tasks.length && canonical([...tasks].sort((a, b) => (a as FlowTask).task_id.localeCompare((b as FlowTask).task_id))) !== canonical([...expanded].sort((a, b) => a.task_id.localeCompare(b.task_id)))) fail("plan", "flow and tasks conflict; use empty tasks or identical expanded definitions");
   }

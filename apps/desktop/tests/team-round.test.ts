@@ -109,3 +109,39 @@ describe("群轮次带上下文（v74）", () => {
     expect(out).toContain("- m2：我觉得先做 A");
   });
 });
+
+describe("群轮次接入 planRound 裁决（主持优先 / 静默过滤 / 空转停机）", () => {
+  it("空转达阈值停机：不推进 round 并返回 paused=true 与统一停机原因", async () => {
+    const { root: r, id } = await group();
+    const res = await advanceGroupRound(
+      { sessionsRoot: r, sessionId: id, memberIds: ["m1", "m2"], idleRounds: 6, idleLimit: 6 },
+      deps,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.paused).toBe(true);
+    expect(res.error).toContain("空转");
+    expect(roundOf(await readSessionEvents(r, id))).toBe(0);
+  });
+
+  it("chairFirst 与 silentIds 过滤：主持先说，静默成员被跳过", async () => {
+    const { root: r, id } = await group();
+    const res = await advanceGroupRound(
+      {
+        sessionsRoot: r,
+        sessionId: id,
+        memberIds: ["m1", "m2", "m3"],
+        members: [
+          { id: "m1", name: "甲" },
+          { id: "m2", name: "乙", chair: true },
+          { id: "m3", name: "丙" },
+        ],
+        mode: "chairFirst",
+        silentIds: ["m1"],
+      },
+      deps,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.speaker).toBe("m2");
+    expect(res.silent).toEqual(["m1"]);
+  });
+});

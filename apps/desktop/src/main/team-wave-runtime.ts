@@ -14,6 +14,7 @@ export interface GroupWaveRuntimeInput {
   maxMode: PermissionMode;
   speakers: readonly string[];
   task: string;
+  signal?: AbortSignal;
 }
 
 export type GroupWaveRuntimeDeps = StartDepsWithSecrets & {
@@ -38,6 +39,7 @@ export async function runTeamGroupWave(
   return await runWave({
     speakers: input.speakers,
     task: input.task,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
     read: async () => await readSessionEvents(input.sessionsRoot, input.sessionId),
     start: async (memberId, composed) => {
       const member = input.members.find((m) => m.id === memberId);

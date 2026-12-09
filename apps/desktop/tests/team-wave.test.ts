@@ -100,4 +100,24 @@ describe("一轮的波次", () => {
     expect(out.failed?.error).toContain("群流写不回");
     expect(started).toEqual(["m1"]);
   });
+
+  it("重复发言人去重且尊重取消信号在成员边界收束", async () => {
+    const started: string[] = [];
+    const ctrl = new AbortController();
+    const out = await runWave({
+      speakers: ["m1", "m1", "m2"],
+      task: "一起看下",
+      signal: ctrl.signal,
+      read: async () => [userMsg("一起看下")],
+      start: async (memberId: string) => {
+        started.push(memberId);
+        ctrl.abort();
+        return { ok: true, sessionId: `s-${memberId}`, reply: `${memberId} 完成` };
+      },
+      writeBack: async () => undefined,
+    });
+    expect(started).toEqual(["m1"]);
+    expect(out.ok).toBe(false);
+    expect(out.failed).toEqual({ memberId: "m2", error: "波次已取消" });
+  });
 });

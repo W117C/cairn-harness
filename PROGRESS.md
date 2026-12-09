@@ -46104,3 +46104,29 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 实测：`node --import tsx scripts/typecheck.ts`、`pnpm mutate-needles-check`、`pnpm repo-hygiene-check`、`pnpm module-wiring-check`、`pnpm desktop-boundary-check`、`tests` 21 文件 429 用例（`--maxWorkers=2`）以及 `prefix-churn-check` / `prompt-surface-check` / `compaction-check`（离线全过，无 `CAIRN_API_KEY` 跳过暗卷 `UNVERIFIED=1`）/ `prune-check` / `memory-check` / `replay-determinism-check` / `no-progress-check` / `cost-per-progress-check` 全数通过。
 
 凭证：随本笔提交收口（基线 `@e2b54603`）
+
+## 2026-12-09 · 第 1351 页：Phase 2A 编排主链合拢、发言权接入与 IM/团队并发加固
+
+### 一、编排内核三条生产接线
+
+1. **动态 Flow 绑定透传**：
+   - `src/orchestration/types.ts`（`OrchPlan.bindings`）与 `src/orchestration/validate.ts`（`parsePlan` 允许明示纯 JSON `bindings` 字段，严格校验非数组对象与 `assertJson` 后传给 `expandRuntimeFlow` / `expandFlow`）。
+   - `src/orchestration/engine.ts` 与 `src/orchestration/project.ts` 同步将 `plan.bindings ?? {}` 传入 `expandRuntimeFlow`，消除提交带 `expr.ref` 的运行时控制流时的 `unbound ref` 断链。
+2. **发言权仲裁接入群轮次与策略面**：
+   - `src/orchestration/round-arbiter.ts` 的 `TeamRoundPolicyInput` 扩展 `mode` / `mentioned` / `silent` 透传至 `src/orchestration/speech.ts`（`planRound`）。
+   - `apps/desktop/src/main/team-round.ts`（`advanceGroupRound`）与 `apps/desktop/src/main/index.ts`（传出 `chair` 标识）接入 `planRound`，在保持默认单人轮转零回归的前提下支持空转守卫暂停（`IDLE_PAUSE_REASON`）、`chairFirst` 与静默成员过滤。
+3. **受权远程后端路由**：
+   - `src/orchestration/remote-backend.ts` 新增 `createRoutedExecutionBackend`；`src/main/orchestration-backend.ts`（`createWorkspaceOrchestrationBackend`）接入受权远程委派分支，未授权或 `authorized !== true` 时远程目标 fail-closed 拒绝（不静默回落本地），远程断连仅作用于远端任务不阻塞本地任务。
+   - `scripts/module-wiring-check.ts` 将 `src/orchestration` 纳入扫描目录，`src/orchestration/*` 14 个模块全部为 `prod`（`modules=67 prod=54 script-only=13 test-only=0`）。
+
+### 二、IM 与团队波次并发加固
+
+- `src/im/send-queue.ts`：`ChatQueue` 增加 `draining` 状态锁及队列身份校验，修复 `deliver` 挂起窗口内 `kick` / `enqueue` 重入造成的队首消息重投风险，并在入队端按非空幂等 `job.key` 去重。
+- `apps/desktop/src/main/team-wave.ts` 与 `apps/desktop/src/main/team-wave-runtime.ts`：对 `speakers` 按首次出现去重，并支持 `AbortSignal` 在成员边界及时收敛。
+
+### 三、实测验证
+
+- `node --import tsx scripts/typecheck.ts`、`pnpm mutate-needles-check`、`pnpm module-wiring-check`、`pnpm supervisor-check`（81 ✅ / 0 ❌）、`pnpm desktop-boundary-check`、`pnpm --dir apps/desktop test:expect-guard`（34 → 44）全部通过。
+- 新增 `tests/orchestration-production-wiring.test.ts` 与 `tests/im-team-concurrency.test.ts`；核心编排与 IM 9 文件 118 用例（`--maxWorkers=2`）与桌面团队 3 文件 18 用例全部通过。
+
+凭证：随本笔提交收口（基线 `@ee230aa3`）

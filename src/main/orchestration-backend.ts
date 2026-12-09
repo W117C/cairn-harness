@@ -1,5 +1,10 @@
-import type { ExecutionBackend } from "../orchestration/types";
+import type { AgentSpec, ExecutionBackend, FlowTask } from "../orchestration/types";
 import { createLocalBackend, type LocalProviderConfig, type TrustedCommandSandbox } from "../orchestration/local-backend";
+import {
+  createRemoteExecutionBackend,
+  createRoutedExecutionBackend,
+  type RemoteExecutionBackendOptions,
+} from "../orchestration/remote-backend";
 import type { Provider } from "../providers";
 import { DEFAULT_MODEL_TABLE } from "../providers/registry";
 import { toWorkerModel } from "../providers/worker-adapters";
@@ -21,6 +26,11 @@ export interface WorkspaceOrchestrationBackendOptions {
   /** null explicitly means unknown. Only complete, calibrated tariffs are accepted. */
   price?: ModelPrice | null;
   commandSandbox?: TrustedCommandSandbox;
+  remote?: {
+    authorized: boolean;
+    backend?: RemoteExecutionBackendOptions;
+    shouldRouteRemote?: (task: FlowTask, spec: AgentSpec) => boolean;
+  };
 }
 
 function completeTariff(price: ModelPrice | null | undefined): price is ModelPrice {
@@ -94,5 +104,15 @@ export async function createWorkspaceOrchestrationBackend(
       } };
     },
   };
-  return createLocalBackend({ workspace, dataDir, producer: config, verifier: config, ...(options.commandSandbox ? { commandSandbox: options.commandSandbox } : {}) });
+  const local = createLocalBackend({ workspace, dataDir, producer: config, verifier: config, ...(options.commandSandbox ? { commandSandbox: options.commandSandbox } : {}) });
+  if (options.remote === undefined) return local;
+  const remote = options.remote.authorized && options.remote.backend
+    ? createRemoteExecutionBackend(options.remote.backend)
+    : null;
+  return createRoutedExecutionBackend({
+    local,
+    remote,
+    authorized: options.remote.authorized,
+    ...(options.remote.shouldRouteRemote ? { shouldRouteRemote: options.remote.shouldRouteRemote } : {}),
+  });
 }
