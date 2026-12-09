@@ -99,8 +99,17 @@ describe("UsageMeter 面板形状（截图形制）", () => {
     expect(h).toContain(STR.composer.ctxCacheHitRate);
     expect(h).toContain(STR.composer.meterTitle);
     expect(h).toContain(STR.composer.meterCompact);
-    // 缓存命中率：cacheRead 400 / (400+500) ≈ 44%
-    expect(h).toContain("44%");
+    // 缓存命中率：三家 provider 统一为 inputTokens 含缓存总量 ⇒ cacheRead 400 / inputTokens 500 = 80%
+    expect(h).toContain("80%");
+    // 分段条按占总窗口比例绘制（lastInputTokens=1000 / ctxWindow=8000 = 12.5%，messages=651 ⇒ 8.1375%，不是 65.1%）
+    expect(h).toContain('class="ctx-seg ctx-seg-messages" style="width:8.1375%"');
+    // 图例同时显示估算 token 与占已用比例，避免与顶部总窗口占比混读
+    expect(h).toContain("651 · 65.1%");
+    // 极小非零占用显示 <1%，不假报 0%
+    const tiny = renderToStaticMarkup(
+      <UsageMeter usage={{ ...usage, lastInputTokens: 100 }} steps={1} ctxWindow={512_000} events={EVENTS} open onOpenChange={noop} onCompact={noop} />,
+    );
+    expect(tiny).toContain("&lt;1%（100 / 512.0k）");
     // 让布局说话（2026-11-04）：估算口径与「—」口径进 tooltip，不再常驻成两行小字。
     expect(h).not.toContain('class="menu-note"');
     expect(h).toContain(`title="${STR.composer.ctxEstimateNote}"`);

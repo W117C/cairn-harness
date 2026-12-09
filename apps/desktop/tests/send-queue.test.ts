@@ -205,7 +205,9 @@ describe("打断接线哨兵（源码级，第十三遍）", () => {
     // 2026-12-07 第一批 b：watchdog 判死前先向 main 对账（openSession.running）；
     // 只有对账失败（会话删了/主进程不可达）才 runCancel 释放——第三处即此，
     // 不在主进程明确说「还在跑」时乱杀（长工具/长测试的防误杀闸在 watchdog 分支里）。
-    expect(appSrc.match(/agent\.runCancel/g)?.length).toBe(3);
+    // 2026-12-07（运行状态第二批）：第四处 = 「发送时有待批卡」主动打断旧 run
+    // （旧卡作废 + 消息排到队首），与上面三处各有归属，不是同一条路径的重复。
+    expect(appSrc.match(/agent\.runCancel/g)?.length).toBe(4);
     expect(appSrc).toContain("await window.agent.runCancel(ref.sessionId, ref.workspace).catch(() => undefined);");
     expect(appSrc).toContain("window.agent.runCancel(sid, runWs ?? undefined).then");
     // 删除前停止不沿用 cancelRunHeal（不能把队列续进要删的会话）；但也不许 void 掉应答：

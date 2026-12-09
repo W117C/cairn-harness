@@ -61,6 +61,14 @@ html[data-theme="dark"] {
   --shell-canvas: var(--cairn-surface-base);
   --shell-sidebar: var(--cairn-surface-sidebar);
   --shell-card: var(--cairn-surface-card);
+
+  /* 氛围层（暗色）：角落辉光压到 10% / 8%，粒子墨色取主文字色 */
+  --ambient-a: 214 90% 62%;
+  --ambient-b: 262 70% 68%;
+  --ambient-a-alpha: 10%;
+  --ambient-b-alpha: 8%;
+  --ambient-ink-a: 214 90% 72%;
+  --ambient-ink-b: 262 80% 76%;
 }
 
 /* ── 亮色 · 规范角色 + 语义位 + 外壳（与深色块严格同构）──────────── */
@@ -116,6 +124,14 @@ html[data-theme="light"] {
   --shell-canvas: var(--cairn-surface-base);
   --shell-sidebar: var(--cairn-surface-sidebar);
   --shell-card: var(--cairn-surface-card);
+
+  /* 氛围层（亮色）：alpha 比暗色略高（白底上同样的 8% 读不出来），墨色取主文字色 */
+  --ambient-a: 214 90% 62%;
+  --ambient-b: 262 70% 68%;
+  --ambient-a-alpha: 12%;
+  --ambient-b-alpha: 10%;
+  --ambient-ink-a: 214 60% 56%;
+  --ambient-ink-b: 262 55% 62%;
 }
 
 /* ── 亮色容器描边与字段底色 ───────────────────────────────────────── */
@@ -233,7 +249,11 @@ html[data-theme="dark"] .app .main .composer-card {
 
 .app .main .composer-card .row2 textarea,
 .app .main .composer-card .composer-mirror {
-  font-size: 14.5px;
+  /* 2026-12-08：14.5px 不在字号阶上（tokens 注释里 bodymd 早已回到 14），
+     这里回到 --fs-body-md；行高跟阅读列同一档（--lh-prose），
+     与 Codex 的 14/20 输入面同一量级。镜像层必须同值，否则高度同步会错行。 */
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-prose);
 }
 
 .app .main .composer-card .row2 textarea {

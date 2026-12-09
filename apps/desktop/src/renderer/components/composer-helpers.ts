@@ -7,9 +7,9 @@ import { STR } from "../strings";
 /** 拖放路径（蓝本 §3.1）：走 preload 的 webUtils 桥（pathForFile）；桥缺席（旧 preload）返回
  *  null——不造假路径（宁可不加引用，也不添一条主进程必拒的伪路径）。 */
 export function filePathOf(file: File): string | null {
-  const api = window.agent as unknown as { pathForFile?: (f: File) => string };
+  const api = (globalThis as { window?: { agent?: { pathForFile?: (f: File) => string } } }).window?.agent;
   try {
-    const p = api.pathForFile?.(file);
+    const p = api?.pathForFile?.(file);
     return p !== undefined && p !== "" ? p : null;
   } catch {
     return null;

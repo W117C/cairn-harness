@@ -165,6 +165,6 @@ describe("窄窗检查器一键开（⌘⌥B）", () => {
     const revealBlock = app.slice(app.indexOf("const revealInspector = useCallback"), app.indexOf("revealInspectorRef.current = revealInspector"));
     expect(revealBlock).not.toContain("window.requestAnimationFrame");
     // 让路判据改读骨架契约（ADR 0021）：放得下 → 收左栏 → 覆盖层。
-    expect(revealBlock).toContain("widthPlanForInspector(groupWidth, sidebarWidthRef.current)");
+    expect(revealBlock).toContain("widthPlanForInspector(groupWidth, reclaimableSidebar)");
   });
 });

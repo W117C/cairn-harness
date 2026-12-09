@@ -4,6 +4,8 @@ import { useStrings } from "../../state/locale";
 export interface ContextEnvironmentProps {
   workspace: string | null;
   isolated: boolean;
+  skillsUsed?: readonly string[];
+  subagentCount?: number;
 }
 
 export function ContextEnvironment(props: ContextEnvironmentProps): React.JSX.Element {
@@ -22,6 +24,20 @@ export function ContextEnvironment(props: ContextEnvironmentProps): React.JSX.El
         <span>{strings.contextPane.worktree}</span>
         <span>{props.isolated ? strings.contextPane.worktreeIsolated : strings.contextPane.worktreeMain}</span>
       </div>
+      {props.skillsUsed !== undefined && (
+        <div className="context-row" data-context-skills>
+          <span>{strings.contextPane.skillsUsed}</span>
+          <span className="context-path" title={props.skillsUsed.length > 0 ? props.skillsUsed.join(", ") : undefined}>
+            {props.skillsUsed.length > 0 ? props.skillsUsed.join(", ") : "0"}
+          </span>
+        </div>
+      )}
+      {props.subagentCount !== undefined && (
+        <div className="context-row" data-context-subagents>
+          <span>{strings.contextPane.subagents}</span>
+          <span>{String(props.subagentCount)}</span>
+        </div>
+      )}
     </section>
   );
 }

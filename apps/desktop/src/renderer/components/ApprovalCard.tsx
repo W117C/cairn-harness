@@ -144,7 +144,7 @@ export function ApprovalCard(props: {
       )}
       {downgraded && (
         <div className="note-tier" role="status">
-          <span>{strings.gate.alwaysDowngradedNote}</span>
+          <span>{strings.gate.alwaysDowngradedNote}{a.tool === "web_search" ? ` · ${strings.gate.searchAutoApproveNote}` : ""}</span>
         </div>
       )}
       <div className="card-actions">

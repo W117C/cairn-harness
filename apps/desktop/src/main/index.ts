@@ -629,10 +629,11 @@ const imPutSecret = async (storeKey: string, value: string): Promise<{ ok: boole
 };
 
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
-  // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
-  searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
-  searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
+  // 全局联网搜索（2026-12-09）：配置只存全局 settings.json，不再绑工作区——
+  // 没打开项目也能配。workspace 只作历史按项目密钥的只读回退键（可空）。
+  searchSettingsGet: () => getSearchSettings(workspaceContext()),
+  searchSettingsSave: (input) => saveSearchSettings(workspaceContext(), input as SearchSettingsInput),
+  searchSettingsTest: (input) => testSearchSettings(workspaceContext(), input as SearchSettingsInput | undefined),
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
     const request = req as { sessionId?: string; workspace?: unknown; message?: unknown } | null;
@@ -662,7 +663,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     }
     return res;
   },
-  decide: (askId, approved, scope) => host.decide(askId as string, approved as boolean, scope as never),
+  decide: (askId, approved, scope, reason) => host.decide(askId as string, approved as boolean, scope as never, reason as never),
+  queueHint: (sessionId, count, workspace) => host.queueHint(sessionId as string, count as number, workspace as string | undefined),
   // M3 终审 Critical（wired 表漏行三连之三、四）：channels 表/preload/AgentApi 自 M2 起有
   // submitClarify 与 decidePlan，App.tsx（澄清卡/方案卡 onSubmit/onDecide）也早已在调，
   // wired 表却从没这两行 ⇒ renderer 调用即 reject「No handler registered」，澄清与方案

@@ -45990,3 +45990,91 @@ docs-check 绿；typecheck 0。
 4. **共享工作区的取证污染**：after 必须用只含自己提交的 worktree，否则会把别人的在飞改动当成自己的效果。
 
 凭证 @06ec4d0a（已提交）
+
+## 2026-12-08 · 第 1348 页：Codex 感打磨——开屏粒子 + 入场编排 + 氛围层 + 浮层焦点环（未提交）
+
+### 一、调研结论（外部，全文落在 `outputs/` 下本轮日期目录的 README）
+
+- `openai/codex` 仓里**没有 Web UI**：前端只有 `codex-rs/tui`（ratatui）、`app-server` 线协议与 SDK
+  ⇒「复刻 Codex 前端源码」这条路不存在，只能取它的设计语言。
+- Codex Desktop 的语义 token（`--thread-content` / `--app-shell-panel-background` 等）只来自第三方
+  CDP 适配器清单，**非官方文档**，版本会漂；官方文档站 CSS 里有可抄的**角落双辉光配方**与
+  「动效只集中在三处」的克制规律。
+- 粒子工程规律：DPR 封顶 + `setTransform`、暂停三件套（visibilitychange / IntersectionObserver /
+  非激活态）、恢复时 `elapsed` 累加、循环内零分配、**尺寸变化盯元素自身**。
+
+### 二、落地
+
+1. **开屏**：`index.html` 加向心粒子画布 + 字标/提示错峰入场 + `.42s` 淡出交接；
+   粒子逻辑独立成 `boot-field.ts`（CSP `script-src 'self'` 会拦掉内联脚本——实测控制台报错）。
+2. **壳入场**：`state/app-entrance.ts` + `entrance.css`，一次性的「顶栏落下 → 侧栏滑入 → 主区淡入」，
+   900ms 后摘根属性；主区**只淡入不位移**（位移会改 `getBoundingClientRect`）。
+3. **氛围层**：`state/ambient.ts`（关/微/活，缺省微）+ `AmbientField.tsx` + `ambient-field.css`；
+   角落双辉光（带 14s 呼吸）+ 蓝紫柔光微粒，**只在空态首页**，进会话淡出并停循环；
+   头像菜单「外观」加三档，不新增 IPC。
+4. **浮层焦点环**：Radix 打开菜单时焦点落在内容容器上，全局 1px+2px 环绕整块菜单画了一圈黑边；
+   按 role 摘掉容器这一层，条目仍各自有环。
+5. **首页错峰**：标 → 问候 → 输入卡三级 rise-in。
+
+### 三、取证
+
+- `pnpm --dir apps/desktop verify`：新增失败 0；7 条持续失败全部来自真基线 `3ecc9b21`。
+- 行为探针（真机 Electron）：空态 `active=true, moves=true` → 开会话后 `active=false, moves=false`
+  → 减弱动效 `active=true, moves=false`（静帧）。
+- 画布比例探针：初始 / 侧栏收起 / 窗口 1100×760 三档，CSS 盒与缓冲区尺寸与长宽比**逐档相等**
+  （只听 `window.resize` 时侧栏收放会把微粒压成椭圆，已由 ResizeObserver 修掉）。
+- 暗色：首页 / 会话 / 右栏三面截图签收。
+- 新增判卷：`app-entrance` / `ambient-field` / `boot-field`，`focus-ring` 增 1 例；
+  `negative-assertion-surface` 棘轮按规则登记 `ambient-field.test.ts` 3 条位置敏感否定断言。
+
+### 四、已知边界
+
+- `renderer-layer-check` 有一条红线（`derived/post-send-candidates.ts` 吃 `strings.ts`），
+  **HEAD 上就存在**，非本轮引入，未修。
+- 7 条基线失败里的 `cds-parity` / `cds-components` 钉的是已被 ADR 0020 取代的 Claude 1:1 颜色档位，
+  重跑探针也未必能绿；是否重定位需业主裁决。
+- `lively` 档只做了截图签收，未做性能基线。
+
+凭证 @29f75339（随本批收口提交）
+
+## 2026-12-08 · 第 1349 页：动效缺口普查 + 目的地交叉淡入淡出（含一条 CSS 展开陷阱）（未提交）
+
+### 一、普查结论：哪里还在硬切
+
+逐面查了「状态翻转但没有过渡」的位置，已覆盖的先记下来（避免下轮重复劳动）：
+
+| 面 | 现状 |
+|---|---|
+| 侧栏「能力」组展开 | 已有 `@starting-style`（opacity + translate −2px） |
+| 终端抽屉开合 | 已有 height + opacity 过渡 |
+| 弹层 / 菜单 / 模态 / 设置页 | 已有 pop-in / scrim-in / panel-in / fade-in |
+| 对话流、工具行、审批卡 | 已有 rise-in / mote-rise / gate-in / genbar-sweep |
+| **目的地切换（对话 ⇄ 记忆/技能/插件…）** | **硬切** ⇒ 本轮修 |
+
+tooltip 是原生 `title`，不归 CSS 管，不算缺口。
+
+### 二、目的地交叉淡入淡出
+
+`.chat-workspace` 与 `.destination-page` 是同位叠放的绝对层，靠 `data-hidden` 互斥，此前切换是瞬切。
+现在：隐藏态 `opacity: 0` + `visibility` 延到淡出结束再翻（`pointer-events: none` 立刻生效，
+淡出期间看得见但点不到）；可见态用 **animation**（新挂载的页面没有「变化前样式」，transition 不触发），
+selector 只匹配 `:not([data-hidden="true"])`、fill 只用 `backwards`——否则隐藏页挂载时会闪一下、
+或把隐藏态的 `opacity: 0` 顶成 1。
+
+### 三、踩到的 CSS 展开陷阱（值得记住）
+
+delay 位写成 `visibility 0s linear var(--t-fast)` 时，`--t-fast` 是 `140ms var(--ease-out)`
+（时长 + 缓动简写）⇒ 展开后一个 transition 项里出现**两个缓动函数** ⇒ 整条声明作废，
+computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐藏态 computed
+`transition-property: all / duration: 0s`，可见态正常；改用纯时长令牌 `--t-fast-dur: 140ms` 后
+两向都有中间值（1 → 0.56 → 0.24 → 0.10 → 0.03 → 0）。
+
+教训：**带缓动简写的时长令牌不能进 delay 位**；判卷侧同步钉了「`--t-fast-dur` 必须是纯时长」。
+
+### 四、取证
+
+- 真机点击「记忆」后页面内 25ms 采样：目的地层 0.22 → 0.76 → 0.90 → 0.97 → 1，
+  对话层淡出后 `visibility: hidden` + `pointer-events: none`。
+- `pnpm --dir apps/desktop verify`：新增失败 0（7 条持续失败仍全部来自真基线）。
+
+凭证 @29f75339（随本批收口提交）

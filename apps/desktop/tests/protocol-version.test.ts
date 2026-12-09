@@ -100,6 +100,6 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode）。
     // v86 → v87：一轮 run 的身份（runId 响应/回包 + run_started·run_finished 事件）。
     // v87 → v88：AskPayload.alwaysEffect（「总是允许」实际落在 tool / host / downgraded）。
-    expect(IPC_PROTOCOL_VERSION).toBe(88);
+    expect(IPC_PROTOCOL_VERSION).toBe(89);
   });
 });

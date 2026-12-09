@@ -113,7 +113,13 @@ describe("工具与思考的收起态排版", () => {
     expect(css).toMatch(/\.tool-group-failure-detail\s*{[^}]*-webkit-line-clamp:\s*2/s);
     // 2026-10-28 第 738 页：过程轨 13px。2026-11-02 再收一档：失败摘要去底，
     // 是组摘要红三角的一句话副行，不是一张孤立小卡。
-    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-caption-md\)/s);
+    // 2026-12-08（视觉打磨第 1 面）：过程轨的**摘要**从标签档 13 抬回正文档 14，
+    // 依据是 Codex 桌面端现读值（.activityRow 高 21、文字 14/21、tertiary）——
+    // 层级没有被抹平：工具名仍是 --fs-caption-xs（11），只是摘要不再比正文小一号。
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*line-height:\s*var\(--lh-row\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tname\s*{[^}]*font-size:\s*var\(--fs-caption-xs\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-head\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
     expect(processCss).not.toMatch(/\.toolcluster \.tool-group-failure\s*{[^}]*background:/s);
   });
 

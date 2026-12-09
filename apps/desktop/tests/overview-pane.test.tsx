@@ -13,11 +13,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AgentEvent } from "../../../src/main/ipc-protocol";
 import { WorkProgressStrip } from "../src/renderer/components/WorkProgressStrip";
+import { ContextEnvironment } from "../src/renderer/components/context/ContextEnvironment";
+import { SessionDetailsDialog } from "../src/renderer/components/SessionDetailsDialog";
+import { sessionActivitySummary } from "../src/renderer/derived/context-data";
 import { RIGHT_FIXED_TABS, RIGHT_TEMP_TABS } from "../src/renderer/derived/skeleton";
 import { rightTabForContextTab, rightTabForPane } from "../src/renderer/derived/context-pane";
 import { getStrings, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
+import { render } from "./helpers/render";
 
 afterEach(() => setLocale("zh-CN"));
 
@@ -101,10 +106,57 @@ describe("概览页的旧职责各自有主场", () => {
     expect(html).toContain("64s");
   });
 
-  it("技能与子 Agent 数归详情弹窗：词典键仍在，概览页不再持有副本", () => {
+  it("技能与子 Agent 数归详情弹窗：词典键仍在，环境页真实展示技能名与子 Agent 计数", () => {
     expect(getStrings().contextPane.skillsUsed).toBe("已用技能");
     expect(getStrings().contextPane.subagents).toBe("子智能体");
     expect(getStrings().contextPane.modifiedFiles).toBe("已修改文件");
+    const sampleEvents = [
+      { type: "user_message", content: "先审查", skill: { invoke: "/review" } },
+      { type: "agent_spawned", agent_id: "a1" },
+      { type: "agent_spawned", agent_id: "a1" },
+      { type: "agent_spawned", agent_id: "a2" },
+      { type: "agent_spawned" },
+      { type: "user_message", content: "再测", skill: { invoke: "/test" } },
+      { type: "user_message", content: "重复", skill: { invoke: "/review" } },
+    ] as unknown as AgentEvent[];
+    const summary = sessionActivitySummary(sampleEvents);
+    expect(summary).toEqual({ subagentCount: 3, skillsUsed: ["/review", "/test"] });
+    const envHtml = renderToStaticMarkup(
+      <ContextEnvironment workspace="/workspace/a" isolated={false} skillsUsed={summary.skillsUsed} subagentCount={summary.subagentCount} />,
+    );
+    expect(envHtml).toContain("已用技能");
+    expect(envHtml).toContain("/review, /test");
+    expect(envHtml).toContain("子智能体");
+    expect(envHtml).toContain(">3<");
+    const previousAgent = (window as unknown as { agent: unknown }).agent;
+    Object.defineProperty(window, "agent", {
+      configurable: true,
+      value: { getState: () => Promise.resolve({}), pluginsInstalled: () => Promise.resolve([]), imList: () => Promise.resolve([]) },
+    });
+    try {
+      const host = document.createElement("div");
+      render(
+        <SessionDetailsDialog
+          sessionKey="ws::s1"
+          initialSubTab="environment"
+          events={sampleEvents}
+          usage={{ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, usageCount: 0, lastInputTokens: 0 }}
+          steps={0}
+          workspace="/workspace/a"
+          isolated={false}
+          onJump={() => undefined}
+          onOpenPane={() => undefined}
+          onRestore={() => undefined}
+          onCompact={() => undefined}
+          onClose={() => undefined}
+        />,
+        host,
+      );
+      expect(host.querySelector("[data-context-skills]")?.textContent).toContain("/review, /test");
+      expect(host.querySelector("[data-context-subagents]")?.textContent).toContain("3");
+    } finally {
+      Object.defineProperty(window, "agent", { configurable: true, value: previousAgent });
+    }
     setLocale("en-US");
     expect(getStrings().contextPane.skillsUsed).toBe("Skills used");
     expect(getStrings().contextPane.subagents).toBe("Subagents");

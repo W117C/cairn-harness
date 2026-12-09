@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
+import { sessionActivitySummary } from "../derived/context-data";
 import type { DetailSubTab } from "../derived/context-pane";
 import { useContextConnections } from "../state/context-pane";
 import { useStrings } from "../state/locale";
@@ -34,6 +35,7 @@ export function SessionDetailsDialog(props: SessionDetailsDialogProps): React.JS
   const strings = useStrings();
   const [subTab, setSubTab] = useState<DetailSubTab>(props.initialSubTab ?? "timeline");
   const connections = useContextConnections(props.workspace);
+  const activity = useMemo(() => sessionActivitySummary(props.events), [props.events]);
   useNativeViewOcclusion(true);
 
   useEffect(() => {
@@ -87,7 +89,12 @@ export function SessionDetailsDialog(props: SessionDetailsDialogProps): React.JS
             />
           )}
           {subTab === "environment" && (
-            <ContextEnvironment workspace={props.workspace} isolated={props.isolated} />
+            <ContextEnvironment
+              workspace={props.workspace}
+              isolated={props.isolated}
+              skillsUsed={activity.skillsUsed}
+              subagentCount={activity.subagentCount}
+            />
           )}
           {subTab === "connectors" && (
             <ContextConnectors

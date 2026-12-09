@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { handleGoalSet } from "../../../src/main/agent-runner";
 import { createKernelHost, type KernelHost } from "../src/main/kernel-host";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -187,3 +188,68 @@ describe("审批→执行→打断 全链路（M3A_MAIN_SCRIPT 剧本 + default 
     60_000,
   );
 });
+
+it("待批时发新消息：旧轮以 cancelled 结束，作废的卡不能再授权", async () => {
+  outbox.length = 0;
+  const created = await host.createSession(wsCancel);
+  const request = { mode: "default" as const, sessionId: created.id, workspace: wsCancel };
+  const oldRun = host.run({ ...request, message: "先建标记" });
+  const ask = await awaitRunShellAsk();
+  // 模拟 renderer 在用户发新消息时的三次请求。
+  await host.queueHint(created.id, 1, wsCancel);
+  expect(host.decide(ask.askId, false, "once", "superseded")).toBe(true);
+  expect((await host.cancel(created.id, wsCancel)).ok).toBe(true);
+  const old = await settleWithin(oldRun, 20_000, "被新消息取代的旧轮");
+  expect(old.aborted).toBe(true);
+  expect(outbox).toContainEqual(["onAskDone", { askId: ask.askId, outcome: "rejected", reason: "superseded" }]);
+  expect(outbox.filter(([channel, event]) => channel === "onEvent" &&
+    (event as { type?: string }).type === "run_finished")).toEqual([
+    ["onEvent", expect.objectContaining({ run_id: old.runId, status: "cancelled" })],
+  ]);
+  expect(host.decide(ask.askId, true)).toBe(false);
+  expect(existsSync(join(wsCancel, "approval-marker.tmp"))).toBe(false);
+
+  outbox.length = 0;
+  await host.queueHint(created.id, 0, wsCancel);
+  const nextRun = host.run({ ...request, message: "这是新消息" });
+  const newAsk = await awaitRunShellAsk();
+  expect(newAsk.askId).not.toBe(ask.askId);
+  expect(host.decide(newAsk.askId, false)).toBe(true);
+  const next = await settleWithin(nextRun, 20_000, "用户直接拒绝的新轮");
+  expect(outbox).toContainEqual(["onEvent", expect.objectContaining({ run_id: next.runId, status: "denied" })]);
+  expect(outbox).toContainEqual(["onEvent", expect.objectContaining({ type: "turn_boundary", session_id: created.id })]);
+  expect((await host.openSession(created.id)).events).not.toContainEqual(expect.objectContaining({ type: "turn_boundary" }));
+}, 60_000);
+
+it("当前会话有待发消息时 goal 让路，同名会话在另一项目排队时照常续跑", async () => {
+  const created = await host.createSession(wsCancel);
+  const localSessions = join(wsCancel, ".agent", "sessions");
+  const otherSessions = join(wsApprove, ".agent", "sessions");
+  mkdirSync(otherSessions, { recursive: true });
+  writeFileSync(join(otherSessions, created.id + ".jsonl"), "");
+  const goalScript = join(root, "goal-with-queue.jsonl");
+  writeFileSync(goalScript, [
+    { type: "tool_call", id: "write-1", name: "write_file", args: { path: "goal-marker.txt", content: "progress" } },
+    { type: "assistant_message", content: "已写入" },
+  ].map((event) => JSON.stringify(event)).join("\n") + "\n");
+  process.env.M3A_MAIN_SCRIPT = goalScript;
+  const request = { mode: "full-access" as const, sessionId: created.id, workspace: wsCancel };
+  const goalTurns = async () => (await host.openSession(created.id, wsCancel)).events.filter(
+    (event) => event.type === "user_message" && event.origin?.kind === "goal",
+  );
+  try {
+    expect((await handleGoalSet({
+      sessionId: created.id, sessionsRoot: localSessions, objective: "写一个小文件并验证", maxTurns: 3,
+    })).ok).toBe(true);
+    expect(await host.queueHint(created.id, 1, wsCancel)).toBe(true);
+    expect((await host.run({ ...request, message: "开始" })).ok).toBe(true);
+    expect(existsSync(join(wsCancel, "goal-marker.txt"))).toBe(true);
+    expect(await goalTurns()).toHaveLength(0);
+    expect(await host.queueHint(created.id, 0, wsCancel)).toBe(true);
+    expect(await host.queueHint(created.id, 1, wsApprove)).toBe(true);
+    expect((await host.run({ ...request, message: "继续原来的目标" })).ok).toBe(true);
+    expect((await goalTurns()).length).toBeGreaterThan(0);
+  } finally {
+    process.env.M3A_MAIN_SCRIPT = script;
+  }
+}, 60_000);

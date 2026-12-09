@@ -23,6 +23,8 @@ export const PUSH_CHANNELS: { [K in PushChannel]: string } = {
 export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   run: "agent:run",
   decide: "agent:decide",
+  // 2026-12-07（运行状态第二批）：排队消息播报（只影响自动返修/goal 续跑的让路，不触发生成）。
+  queueHint: "agent:queue-hint",
   submitClarify: "agent:clarify-submit",
   decidePlan: "agent:plan-decide",
   setGoal: "agent:goal-set",
@@ -313,6 +315,7 @@ export const CHANNEL_DOMAIN_DESC: { [K in ChannelDomain]: string } = {
 export const CHANNEL_DOMAINS: { [K in InvokeChannel]: ChannelDomain } = {
   run: "run",
   decide: "run",
+  queueHint: "run",
   submitClarify: "run",
   decidePlan: "run",
   setGoal: "run",

@@ -7,18 +7,25 @@ import { ToastHost } from "./components/ToastHost";
 import "./codex-palette.css";
 import "./tokens.css";
 import "./styles.css";
+import "./entrance.css";
 import "./wallpaper.css";
 import "./components/ui/ui.css";
 import "./components/conversation-rail.css";
 import "./components/session-header.css";
+import "./components/ambient-field.css";
 import { bootMotionPref } from "./state/motion-pref";
+import { beginEntrance } from "./state/app-entrance";
 import "./cairn-theme.css";
 
 // 减弱动效落位（应用内开关 + 系统媒体查询两路事实 ⇒ 一个根属性）。
 bootMotionPref();
+// 壳入场：与启动屏淡出同时起步（900ms 后自动摘掉根属性）。
+beginEntrance();
 
+const isPopout = typeof window !== "undefined" && parsePaneHash(window.location.hash) !== null;
+const preloadApp = isPopout ? null : import("./App").then((m) => ({ default: m.App }));
 const PopoutApp = lazy(() => import("./components/PopoutApp").then((m) => ({ default: m.PopoutApp })));
-const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
+const App = lazy(() => preloadApp ?? import("./App").then((m) => ({ default: m.App })));
 
 /** P1 主窗与弹窗都只消费主题表面；壁纸视图 hook 不再进入主运行路径。 */
 function Root(): React.JSX.Element {

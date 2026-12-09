@@ -42,6 +42,7 @@ export interface ContextPaneProps {
 export function ContextPane(props: ContextPaneProps): React.JSX.Element {
   const strings = useStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const panelId = useId();
   useEffect(() => {
@@ -91,7 +92,7 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
     const target = kinds[next];
     if (target === undefined) return;
     selectRightTab(target);
-    event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>("[data-right-tab]")[next]?.focus();
+    tablistRef.current?.querySelectorAll<HTMLButtonElement>("[data-right-tab]")[next]?.focus();
   };
 
   return (
@@ -108,7 +109,7 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
     >
       <header className="context-head context-head-single">
         <div className="context-title" id={`${panelId}-title`} hidden>{props.title}</div>
-        <div className="context-tabs-single" role="tablist" aria-label={strings.contextPane.title}>
+        <div className="context-tabs-single" ref={tablistRef} role="tablist" aria-label={strings.contextPane.title}>
           {RIGHT_FIXED_TABS.map((tab, index) => (
             <button
               key={tab}
@@ -146,7 +147,19 @@ export function ContextPane(props: ContextPaneProps): React.JSX.Element {
                   data-right-tab-close={temp.kind}
                   aria-label={strings.contextPane.closeTab.replace("{label}", temp.label)}
                   title={strings.contextPane.closeTab.replace("{label}", temp.label)}
-                  onClick={temp.onClose}
+                  onClick={(event) => {
+                    const active = document.activeElement;
+                    const wrap = event.currentTarget.parentElement;
+                    const fromTab = active !== null && (active === event.currentTarget || (wrap !== null && typeof wrap.contains === "function" && wrap.contains(active)));
+                    temp.onClose();
+                    if (fromTab) {
+                      window.requestAnimationFrame(() => {
+                        const tabs = Array.from(tablistRef.current?.querySelectorAll<HTMLButtonElement>("[data-right-tab]") ?? []);
+                        const nextTab = tabs.find((el) => el.getAttribute("aria-selected") === "true") ?? tabs[0];
+                        nextTab?.focus();
+                      });
+                    }
+                  }}
                 ><X size={11} aria-hidden="true" /></button>
               </span>
             );

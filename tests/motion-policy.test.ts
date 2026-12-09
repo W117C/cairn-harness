@@ -147,7 +147,8 @@ describe("好标本仍绿（本仓现读面）", () => {
     // 2026-11-17：批1+2（3cc4dddf）工具折叠新增两处（登记 7→9）；移植设计收敛 R5 过程带折叠过渡
     // 的 visibility 0s 在 stream-process.css——M2 读面是 styles.css 单文件（既有边界，见 checkMotionPolicy），
     // 不在本计数内；该文件规则已用 --t-* / --ease-* 令牌自洽（台账 1315 记录此边界）。
-    expect(ids(m2).filter((i) => i === "E1")).toHaveLength(9);
+    // 2026-12-08：第 1349 页目的地交叉淡入淡出新增两处 visibility 0s（9→11）。
+    expect(ids(m2).filter((i) => i === "E1")).toHaveLength(11);
     // breathe 已改走 --t-breathe：按值的 E2 豁免撤名，四条现场回归令牌路径（牌子不许再出现）。
     expect(ids(m2).filter((i) => i === "E2")).toHaveLength(0);
     // 降级面内按位置豁免的时长声明：系统块 2 条 + 应用内根属性块 2 条（第 1309 页两路同语义）。
@@ -155,15 +156,17 @@ describe("好标本仍绿（本仓现读面）", () => {
     const m7 = ruleOf(outcome, "M7");
     expect(ids(m7).filter((i) => i === "E4")).toHaveLength(2);
     expect(ids(m7).filter((i) => i === "E5")).toHaveLength(1);
-    // 2026-12-03（评审 m1）：焦点环豁免也必须显式登记，且 value 与 CSS 精确一致。
+    // 2026-12-03（评审 m1）+ 2026-12-04/08 焦点环收口：1px 实环 + 文本输入摘除（E8 ×2）+ 浮层容器摘除（E9 ×1）。
     expect(ids(m7).filter((i) => i === "E6")).toHaveLength(1);
     expect(ids(m7).filter((i) => i === "E7")).toHaveLength(1);
+    expect(ids(m7).filter((i) => i === "E8")).toHaveLength(2);
+    expect(ids(m7).filter((i) => i === "E9")).toHaveLength(1);
     const exemptValue = (id: string): string => {
       const e = IMPORTANT_EXEMPTIONS.find((x) => x.id === id);
       if (e === undefined) throw new Error(`豁免表里没有 ${id}`);
       return e.value;
     };
-    expect(exemptValue("E6")).toBe("2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))");
+    expect(exemptValue("E6")).toBe("1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))");
     expect(exemptValue("E7")).toBe("2px");
     // 每条豁免都必须带理由（空理由＝无声放行）
     for (const r of outcome.results) {
@@ -475,7 +478,7 @@ describe("M7 — 降级面之外不许 !important", () => {
   it("值不参与匹配就是免死金牌：把焦点环改成别的值，E6 不再豁免", () => {
     // 2026-12-03（评审 m1）：selector+prop 相同、只有值被改——必须红，不能靠「同一条属性」白拿豁免。
     const mutated = stylesText.replace(
-      "outline: 2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;",
+      "outline: 1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;",
       "outline: 3px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha)) !important;",
     );
     expect(mutated, "真读面里找不到焦点环声明（标本没造出来）").not.toBe(stylesText);

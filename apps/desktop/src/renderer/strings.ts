@@ -385,6 +385,12 @@ export const STR = {
     themeSystem: "跟随系统",
     themeLight: "亮",
     themeDark: "暗",
+    // 氛围层（空态首页的角落辉光 + 粒子）三档；缺省「微」。
+    ambient: "氛围动效",
+    ambientOff: "关",
+    ambientSubtle: "微",
+    ambientLively: "活",
+    ambientTip: "空态首页的角落辉光与粒子密度；进入会话后自动淡出，不影响阅读列。",
     usage: "用量统计",
     themeChangeFailed: "主题切换失败：{reason}",
   },
@@ -979,26 +985,23 @@ export const STR = {
     loading: "正在读取搜索设置…",
     // 「重新加载」已并入通用错误条的「重试」（settingsPanel.errRetry）——
     // 同一页两个按钮做同一件事会让人猜哪个才是对的。2026-12-02 删除本键。
-    currentProject: "当前项目",
-    // 联网搜索的配置是**按项目**存的（.agent/ 下，密钥也按项目分）。没打开项目时读不到
-    // 不是故障，是「还没轮到这一步」。2026-12-02：以前它和「配置读坏了」长得一样，
-    // 用户看不出该做什么。这两件事要分开说。
+    // 2026-12-09 业主裁全局化：联网搜索配置只存全局一份，对所有项目生效，不再需要先打开项目。
+    globalSearch: "全局联网搜索",
     // 判据串（**不是给用户看的文案**）：主进程 WindowWorkspaceContext.require() 在未选工作区时
     // 抛这条 message，IPC 只透传 message（自定义属性会被丢掉，实测 keys:[]），
     // 所以渲染层只能按文本认。它必须和 src/main/window-workspace-context.ts:35 逐字一致。
+    // 仍保留给进化页（按项目统计）用；联网搜索页已不再依赖它。
     workspaceMissingMark: "工作区未知",
-    needsProjectTitle: "联网搜索是按项目设置的",
     needsProjectTitleEvolve: "进化是按项目统计的",
     needsProjectBodyEvolve: "先在当前窗口打开一个项目，这一页才有可看的数据。经验、实验与候选都记在那个项目里，不同项目互不影响。",
-    needsProjectBody: "先在当前窗口打开一个项目，这一页才有可配置的对象。搜索服务地址和 API Key 会保存在那个项目里，不同项目互不影响。",
     enableLabel: "启用联网搜索",
     // on / off 已删除（2026-12-02）：本页两处布尔值都改走 Switch 控件，
     // 「开 / 关」由控件自己渲染（业主第 2 条：状态文字统一）。留在这里就是死键。
-    webAutoApprove: "联网免批",
+    webAutoApprove: "搜索免批",
     /** 2026-12-07：只放行 198.18.0.0/15（代理 fake-IP），其余保留段原样拦。 */
     proxyFakeIp: "兼容代理 fake-IP",
     proxyFakeIpHint: "开启后只放行 198.18.0.0/15（Clash/Surge 等代理的 fake-IP 段）；回环、私网、云元数据等保留段仍拒。",
-    webAutoLoadFailedPrefix: "联网免批状态读取失败：",
+    webAutoLoadFailedPrefix: "搜索免批状态读取失败：",
     providerLabel: "服务商",
     serviceAddress: "服务地址",
     serviceAddressAria: "搜索服务地址",

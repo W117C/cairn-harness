@@ -58,6 +58,7 @@ export function PopoutApp(props: { kind: PaneKind; sessionId: string | null; wor
       setEvents((prev) => mergeSessionSnapshot(r.events, prev));
     }).catch((err: unknown) => { setLoadError(err instanceof Error ? err.message : String(err)); });
     const off = window.agent.onEvent((e) => {
+      if (e.type === "turn_boundary") return;
       if (popoutEventBelongsTo(e, props.sessionId) && popoutEventBelongsTo(e, props.sessionId, ws)) {
         setEvents((prev) => [...prev, e]);
       }

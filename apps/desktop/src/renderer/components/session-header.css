@@ -139,6 +139,17 @@
   background: hsl(var(--bg-400));
   color: hsl(var(--text-000));
 }
+.sh-quick-changes[data-highlight="true"] {
+  color: hsl(var(--accent-100));
+  background: hsl(var(--accent-100) / 12%);
+}
+.sh-quick-changes[data-highlight="true"]:hover {
+  background: hsl(var(--accent-100) / 18%);
+}
+.sh-quick-changes[data-highlight="true"] .sh-quick-badge {
+  background: hsl(var(--accent-100) / 18%);
+  color: hsl(var(--accent-100));
+}
 .sh-quick-label {
   white-space: nowrap;
 }

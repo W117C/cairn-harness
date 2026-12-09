@@ -298,6 +298,13 @@
   --fs-code: calc(0.8125rem * var(--rem-scale));         /* 13 */
   --fs-entry-floor: 16px;  /* 输入框字号下限（防移动端自动放大） */
 
+  /* 行高（2026-12-08 视觉打磨第 1 面：对着 Codex 桌面端 26.1201.41126 现读值）。
+     Codex 的正文档位是 14/20（1.43）、动作行 14/21（1.5）；中文正文按 1.43 会挤，
+     取 1.6（比原来的 1.7 紧 6%，仍舒展）；单行动作/标签用 1.45（它们是短句，不吃中文行高的账）。
+     两处都是**一个值管一类面**：正文与气泡共用 --lh-prose，动作行用 --lh-row。 */
+  --lh-prose: 1.6;
+  --lh-row: 1.45;
+
   /* 控件高 */
   --h-control-xs: calc(1.25rem * var(--size-scale));      /* 20 */
   --h-control-sm: calc(1.5rem * var(--size-scale));       /* 24 */
@@ -479,6 +486,10 @@
      slow=面板/模态（占地的位移要敢给）、sheet=抽屉/大面。 */
   --t-instant: 60ms var(--ease-out);   /* 微反馈：hover / 按下 / 勾选（Claude dur-fast 60ms） */
   --t-fast: 140ms var(--ease-out);     /* 浮层与微件（既有区间 120–160ms） */
+  /* 同档的**纯时长**（--t-fast 带缓动简写，进不了 delay 位：
+     `visibility 0s linear var(--t-fast)` 会被展开成两个缓动函数 ⇒ 整条 transition 作废，
+     computed 落回 `all 0s`——2026-12-08 真机实测踩过）。 */
+  --t-fast-dur: 140ms;
   --t-med: 200ms var(--ease-out);      /* 常态过渡（Claude dur-base .2s） */
   --t-slow: 300ms var(--ease-out);     /* 面板/模态进场（Claude dur-sheet .3s） */
   --t-slowest: 450ms var(--ease-out);  /* 大面位移（Claude dur-slow .45s） */
@@ -551,6 +562,16 @@
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);  /* CSS ease-in-out 关键字的等价曲线 */
   --ease-linear: linear;                          /* CSS linear 关键字 */
   --ease-rise: cubic-bezier(0.2, 0.7, 0.2, 1);     /* 入场抬升（rise-in 家族） */
+  /* 氛围层缺省（亮色值）。为什么在 :root 而不是只写在主题块里：
+     画布在**挂载那一刻**就要读 --ambient-ink，而 data-theme 可能还没落到根上
+     （实测读到空串 ⇒ `hsl( / 0.1)` 直接抛错，整屏被错误边界接走）。
+     主题块里仍然按亮/暗各写一份覆盖它。 */
+  --ambient-a: 214 90% 62%;
+  --ambient-b: 262 70% 68%;
+  --ambient-a-alpha: 12%;
+  --ambient-b-alpha: 10%;
+  --ambient-ink-a: 214 60% 56%;
+  --ambient-ink-b: 262 55% 62%;
   --z: 1.25; /* 演示缩放（原型外壳；非产品） */
 }
 

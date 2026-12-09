@@ -70,7 +70,7 @@ export function UsageMeter(props: {
   const usage = props.usage;
   const totalTok = usage.inputTokens + usage.outputTokens;
   const cachePct = usage.cacheReadTokens > 0 && usage.inputTokens > 0
-    ? Math.min(99, Math.round((usage.cacheReadTokens / (usage.cacheReadTokens + usage.inputTokens)) * 100))
+    ? Math.min(100, Math.round((usage.cacheReadTokens / usage.inputTokens) * 100))
     : null;
   // 上下文预算与六桶分解（同一总桶口径：lastInputTokens）。
   const budget = contextBudget(props.ctxWindow, usage.lastInputTokens);
@@ -149,31 +149,32 @@ export function UsageMeter(props: {
             <span className="ctx-cap-value">
               {ctxPct !== null && props.ctxWindow !== undefined
                 ? strings.composer.meterCtxDetail
-                    .replace("{pct}", String(ctxPct))
+                    .replace("{pct}", ctxPct === 0 && usage.lastInputTokens > 0 ? "<1" : String(ctxPct))
                     .replace("{used}", formatTokens(usage.lastInputTokens))
                     .replace("{max}", formatTokens(props.ctxWindow))
                 : ctxWindowDeclared ? strings.composer.meterCtxNoData : strings.composer.meterCtxUnknown}
             </span>
           </div>
-          {/* ② 分段条：六桶按 pct 铺满（估算分解见 context-breakdown.ts）。 */}
+          {/* ② 分段条：窗口已知时按占总窗口比例绘制，避免 2% 用量也把进度条涂满；窗口未知时按已用构成展示。 */}
           {breakdown !== null && (
             <div className="ctx-bar" role="img"
               aria-label={strings.composer.ctxCapacityTitle}
               // 估算口径进 tooltip：分段条与图例已经自明，常驻小字只是第二遍解释。
               title={strings.composer.ctxEstimateNote}>
-              {breakdown.shares.filter((s) => s.pct > 0).map((s) => (
-                <span key={s.key} className={`ctx-seg ctx-seg-${s.key}`} style={{ width: `${String(s.pct)}%` }} />
-              ))}
+              {breakdown.shares.filter((s) => s.pct > 0).map((s) => {
+                const segWidthPct = budget !== null ? Number(((s.tokens / budget.window) * 100).toFixed(4)) : s.pct;
+                return <span key={s.key} className={`ctx-seg ctx-seg-${s.key}`} style={{ width: `${String(segWidthPct)}%` }} />;
+              })}
             </div>
           )}
-          {/* ③ 图例：彩点 + 桶名 + 百分比（1 位小数，截图同形）。 */}
+          {/* ③ 图例：彩点 + 桶名 + 估算 token 与占已用比例，避免与顶部窗口总占比混读。 */}
           {breakdown !== null && (
             <ul className="ctx-legend">
               {breakdown.shares.filter((s) => s.pct > 0).map((s) => (
                 <li key={s.key} className="ctx-legend-row">
                   <span className={`ctx-dot ctx-seg-${s.key}`} aria-hidden="true" />
                   <span className="ctx-legend-label">{bucketLabel[s.key]}</span>
-                  <span className="ctx-legend-pct num">{s.pct.toFixed(1)}{strings.composer.pctUnit}</span>
+                  <span className="ctx-legend-pct num">{`${formatTokens(s.tokens)} · ${s.pct.toFixed(1)}${strings.composer.pctUnit}`}</span>
                 </li>
               ))}
             </ul>

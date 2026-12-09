@@ -180,3 +180,6 @@ apps/desktop/outputs/archive-parity-2026-12-02/
 
 # 阶段 0 截图工具产物（apps/desktop/scripts/snapshot.mjs）——本地证据，不入库
 apps/desktop/screenshots/
+
+# 本地调度器运行态（automation-sessions / journal）——不进历史
+.agent/schedules/

@@ -16,7 +16,7 @@ describe("Esc 与门卡（不让「关掉卡」变成「杀掉任务」）", () 
 
   it("gatePending 同时覆盖审批 ask、澄清、计划三张卡", () => {
     expect(APP).toContain(
-      "gatePending: askForActive !== null || pendingClarify !== null || pendingPlan !== null",
+      "gatePending: asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null",
     );
   });
 });

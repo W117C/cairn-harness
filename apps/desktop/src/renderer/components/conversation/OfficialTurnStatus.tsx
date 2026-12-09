@@ -28,6 +28,7 @@ export interface OfficialTurnStatusProps {
   summary?: ReactNode;
   controlsId?: string;
   toggleClassName?: string;
+  pending?: boolean;
 }
 
 export function OfficialTurnStatus({
@@ -37,9 +38,10 @@ export function OfficialTurnStatus({
   summary,
   controlsId,
   toggleClassName,
+  pending,
 }: OfficialTurnStatusProps): React.JSX.Element | null {
   if (steps.length === 0) return null;
-  const pending = steps.some((step) => step.state === "running");
+  const isPending = pending ?? steps.some((step) => step.state === "running");
   return (
     <div className="turn-status" data-cds="TurnStatus" data-unframed>
       {/* 官方选择器要求首个元素子节点是 div：展开/收起控制放在这个容器里。 */}
@@ -47,7 +49,7 @@ export function OfficialTurnStatus({
         <button
           type="button"
           className={toggleClassName ?? "turn-status-toggle"}
-          data-pending={pending ? "true" : "false"}
+          data-pending={isPending ? "true" : "false"}
           aria-expanded={expanded}
           {...(controlsId === undefined ? {} : { "aria-controls": controlsId })}
           onClick={() => { onExpandedChange(!expanded); }}

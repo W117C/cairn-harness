@@ -211,15 +211,17 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(barEnd).toBeGreaterThan(barStart);
     const bar = app.slice(barStart, barEnd);
     expect(bar).toContain("<HeaderQuickActions");
+    // ADR 0021：目录从顶栏常驻按钮收进 ⋮ 菜单，props 仍由同一处工具栏转交。
     expect(bar).toContain("outlineTurnsCount={outlineTurns.length}");
     expect(bar).toContain("outlineOpen={outlineOpen}");
     expect(bar).toContain("<WorkbenchTools");
     expect(bar).toContain("hasSession={activeId !== null}");
-    expect(bar).toContain("onOpenPane={onOpenPane}");
+    const tools = readFileSync(new URL("../src/renderer/components/WorkbenchTools.tsx", import.meta.url), "utf8");
+    expect(tools).toContain("aria-label={STR.sessionHeader.outlineAria}");
+    expect(tools).toContain("props.outlineTurnsCount ?? 0) >= 2");
+    expect(tools).toContain("checked={props.outlineOpen === true}");
     const headerQuick = readFileSync(new URL("../src/renderer/components/HeaderQuickActions.tsx", import.meta.url), "utf8");
-    expect(headerQuick).toContain("aria-label={STR.sessionHeader.outlineAria}");
-    expect(headerQuick).toContain("props.outlineTurnsCount >= 2");
-    expect(headerQuick).toContain("data-on={props.outlineOpen}");
+    expect(headerQuick).not.toContain("outlineAria");
   });
   it("动作组挂在窗口顶栏（工具栏是第一行，不在主栏里）", () => {
     expect(app.indexOf("<SessionHeader")).toBeGreaterThan(-1);

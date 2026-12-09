@@ -47,9 +47,13 @@ describe("插件面板 = 右栏「插件」临时页", () => {
     expect(app).toContain("setPluginSidebarOpen(false)");
   });
 
-  it("Esc 仍优先关掉插件页", () => {
+  it("Esc 在覆盖层让路之后、仅当插件页此刻在前台可见时关掉它", () => {
     const app = readAppSurface();
-    expect(app).toContain("if (h.pluginSidebarOpen) { e.preventDefault(); h.closePluginSidebar(); return; }");
+    const overlayIdx = app.indexOf("if (h.inspectorOverlay) { e.preventDefault(); h.toggleInspector(); return; }");
+    const pluginBranch = 'if (h.pluginSidebarOpen && !h.inspectorCollapsed && h.activeRightTab === "plugins") { e.preventDefault(); h.closePluginSidebar(); return; }';
+    const pluginIdx = app.indexOf(pluginBranch);
+    expect(overlayIdx).toBeGreaterThan(-1);
+    expect(pluginIdx).toBeGreaterThan(overlayIdx);
   });
 
   it("入口仍在 ⋮ 菜单，且指向右栏面板而不是已删除的第四列", () => {

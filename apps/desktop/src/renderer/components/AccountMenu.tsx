@@ -8,6 +8,7 @@ import * as DropdownMenu from "./ui/dropdown-menu";
 import { CircleUser, Settings } from "lucide-react";
 import { useState } from "react";
 import { readMotionPref, setMotionPref, type MotionPref } from "../state/motion-pref";
+import { readAmbientTier, setAmbientTier, type AmbientTier } from "../state/ambient";
 import { useAvailableUpdate } from "../state/update-notice";
 import { keysOf, withKeys } from "../shortcuts";
 import { useStrings } from "../state/locale";
@@ -38,9 +39,15 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
     { id: "dark", label: STR.footer.themeDark },
   ];
   const THEME_BY_ID = new Map(themeChoices.map((t) => [t.id, t] as const));
+  const ambientChoices: readonly { id: AmbientTier; label: string }[] = [
+    { id: "off", label: STR.footer.ambientOff },
+    { id: "subtle", label: STR.footer.ambientSubtle },
+    { id: "lively", label: STR.footer.ambientLively },
+  ];
   // 全局可用更新：notice 随会话走，头像上的点不随会话走（第 811 页）。
   const update = useAvailableUpdate();
   const [motionPref, setMotionPrefState] = useState<MotionPref>(readMotionPref);
+  const [ambientTier, setAmbientTierState] = useState<AmbientTier>(readAmbientTier);
   const theme = props.theme ?? "system";
   return (
     <div className="app-rail-user">
@@ -104,6 +111,21 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
                   <span>{STR.footer.reduceMotion}</span>
                   {motionPref === "reduced" && <span className="check" aria-hidden="true">✓</span>}
                 </DropdownMenu.Item>
+                {/* 氛围动效三档（2026-12-08）：空态首页的角落辉光 + 粒子密度；
+                    落位见 state/ambient.ts，画布订阅 cairn:ambient 事件即时换档。 */}
+                <DropdownMenu.Separator className="menu-sep" />
+                <div className="menu-note">{STR.footer.ambient}</div>
+                {ambientChoices.map((a) => (
+                  <DropdownMenu.Item
+                    key={a.id}
+                    className="menu-item"
+                    title={STR.footer.ambientTip}
+                    onSelect={() => { setAmbientTierState(setAmbientTier(a.id)); }}
+                  >
+                    <span>{a.label}</span>
+                    {ambientTier === a.id && <span className="check" aria-hidden="true">✓</span>}
+                  </DropdownMenu.Item>
+                ))}
               </DropdownMenu.SubContent>
             </DropdownMenu.Sub>
           )}

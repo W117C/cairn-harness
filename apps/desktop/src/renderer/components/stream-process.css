@@ -49,6 +49,11 @@
 /* 过程带（2026-10-31 第二批）：思考与工具共用一套「图标芯片 + 一行摘要」的语法。
    上一版两行都只有灰字，和正文抢同一条视觉线；现在给图标一枚 22px 的柔色芯片，
    标题/摘要/耗时按三层排开——一眼能分出「这是一段过程」而不是散落的元数据。 */
+.toolcluster,
+.toolcluster .row.tool {
+  min-width: 0;
+  max-width: 100%;
+}
 .toolcluster[data-tool-group] {
   gap: 2px;
   /* 2026-12-02 业主：工具行（思考与工具 / 调用失败）的箭头对齐正文左边缘。
@@ -56,22 +61,46 @@
      正文左缘 = 列左缘，工具行也必须是同一条 x。 */
   margin: var(--turn-gap) 0 0 0;
   min-width: 0;
+  max-width: 100%;
 }
 .toolcluster .tool-group-toggle {
   column-gap: 8px;
   row-gap: 5px;
-  min-height: 32px;
+  min-height: 26px;
   /* 左内距归零：过程带与正文挂在同一条左轨上，带里的图标要落在**轨**上，
      不许因为按钮自己的 8px 内距而缩进去一格（此前差 8px ⇒ 带与正文看着不是一条线）。
      文字跟在图标后面（像列表的 marker 那样挂在左缘），与正文里的项目符号同一读法。 */
-  padding: 4px 8px 4px 0;
+  padding: 2px 8px 2px 0;
   border-radius: var(--radius-sm);
-  /* 过程轨是 16px 正文旁边的次级阅读面：12 → 13px，避免和 caption 标签混成一团。 */
-  font-size: var(--fs-caption-md);
+  /* 2026-12-08：动作行归**正文层**不归 chrome 层 —— Codex 的动作行就是 14px/21px
+     （实测 .activityRow 高 21，文字 14/21，tertiary）。此前 13px + 1.7 行高 + 32px 最小高
+     让它比正文小一号却比正文高一行，读起来是「标尺不一致」。 */
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-row);
 }
-.toolcluster .tool-group-label { font-weight: var(--fw-medium); }
-.toolcluster .tool-group-detail { color: hsl(var(--text-300)); }
-.toolcluster .tool-group-main { gap: 8px; }
+.toolcluster .tool-group-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+.toolcluster .tool-group-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--text-300));
+}
+.toolcluster .tool-group-main {
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
 /* 状态字形（2026-11-01 真机订正）：完成态**不套底**——此前 22px 的 `bg-200` 芯片在暗色主题里
    几乎是纯黑方块，看起来像一行里嵌了个黑键。仅在失败/执行中时给一层极淡的状态底，
    完成态只留一枚灰勾（2026-10-31「完成态只留灰勾」的原意）。 */
@@ -295,7 +324,15 @@
   margin-top: 3px;
   color: hsl(var(--text-400));
 }
-.toolcluster .tool-group-duration { margin-left: auto; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+.toolcluster .tool-group-duration {
+  flex: none;
+  white-space: nowrap;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+  font-variant-numeric: tabular-nums;
+}
 .toolcluster .tool-group-body {
   gap: 2px;
   min-width: 0;
@@ -309,17 +346,24 @@
   border-left: 1px solid var(--hairline);
 }
 .toolcluster .tool-head {
-  min-height: 28px;
-  padding: 3px 6px;
+  /* 2026-12-08：与 Codex 的动作行对齐（实测 h21 / 14px / 21px 行高 / tertiary）。
+     摘要现在是正文档（14），行高走 --lh-row，整行 28 → 22。
+     工具名（.tname）仍留在标签档：层级没变，只是把「摘要」从 13 抬回正文档。 */
+  min-height: 22px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1px 6px;
   gap: 7px;
   color: hsl(var(--text-300));
-  font-size: var(--fs-caption-md);
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-row);
   vertical-align: top;
 }
 .toolcluster .tool-head > .chev { width: 10px; }
 .toolcluster .tool-head > .glyph { width: 14px; justify-content: center; }
 .toolcluster .tname { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
-.toolcluster .tsum { line-height: 1.5; }
+.toolcluster .tsum { line-height: var(--lh-row); }
 .toolcluster .tsum-mono { font-family: var(--mono); font-size: var(--fs-caption-sm); }
 .toolcluster .tool[data-state="failed"] .tsum-mono { color: hsl(var(--color-danger-ink)); }
 .toolcluster .tool-diff-stat {

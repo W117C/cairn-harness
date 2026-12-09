@@ -49,3 +49,36 @@ export function fitPopover(from: HTMLElement | null, desired: number, gutter: nu
   const left = popoverLeft(rect.left - bounds.left, containerWidth, width, gutter) + bounds.left - rect.left;
   return { left, width };
 }
+
+export interface AnchoredFixedPopoverBox {
+  down: boolean;
+  left: number;
+  top: number | null;
+  bottom: number | null;
+  maxHeight: number;
+  width: number;
+}
+
+/** 贴近触发按钮的 fixed 浮层定位：优先与按钮左对齐并横向夹取，按上下余量自动决定向下或向上展开。 */
+export function fitAnchoredFixedPopover(
+  anchorRect: { left: number; top: number; bottom: number },
+  viewport: { width: number; height: number },
+  desiredWidth = 300,
+  topClearance = 58,
+): AnchoredFixedPopoverBox {
+  const width = popoverWidth(desiredWidth, viewport.width);
+  const left = popoverLeft(anchorRect.left, viewport.width, width);
+  const above = anchorRect.top - topClearance;
+  const below = viewport.height - anchorRect.bottom - POPOVER_GUTTER;
+  const down = below > above;
+  const maxHeight = Math.max(160, Math.min(480, down ? below : above));
+  const gap = 6;
+  return {
+    down,
+    left: Math.round(left),
+    top: down ? Math.round(anchorRect.bottom + gap) : null,
+    bottom: down ? null : Math.round(viewport.height - anchorRect.top + gap),
+    maxHeight: Math.round(maxHeight),
+    width: Math.round(width),
+  };
+}

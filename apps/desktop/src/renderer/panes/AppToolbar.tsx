@@ -27,20 +27,21 @@ interface AppToolbarProps {
   sessions: WorkspaceSession[];
   renameSessionById: (id: string, name: string, workspace?: string) => Promise<void>;
   sessionTitle: string;
-  goalTrace: GoalTrace | null;
-  dismissedGoals: Map<string, number>;
-  goalAct: (req: { pause?: boolean | undefined; resume?: boolean | undefined; clear?: boolean | undefined; }) => void;
-  activeIdRef: MutableRefObject<string | null>;
-  activeWorkspaceRef: MutableRefObject<string | null>;
-  setDismissedGoals: Dispatch<SetStateAction<Map<string, number>>>;
+  goalTrace?: GoalTrace | null;
+  dismissedGoals?: Map<string, number>;
+  goalAct?: (req: { pause?: boolean | undefined; resume?: boolean | undefined; clear?: boolean | undefined; }) => void;
+  activeIdRef?: MutableRefObject<string | null>;
+  activeWorkspaceRef?: MutableRefObject<string | null>;
+  setDismissedGoals?: Dispatch<SetStateAction<Map<string, number>>>;
   outlineTurns: { round: number; text: string; }[];
   outlineOpen: boolean;
   setOutlineOpen: Dispatch<SetStateAction<boolean>>;
-  paneTabs: PaneKind[];
+  paneTabs?: PaneKind[];
   onOpenPane: (kind: PaneKind) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   fileCount: number;
+  changesHighlight?: boolean;
   pluginSidebarOpen: boolean;
   togglePluginSidebar: () => void;
   focusMode: boolean;
@@ -196,6 +197,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
     <HeaderQuickActions
       hasSession={activeId !== null}
       fileCount={fileCount}
+      changesHighlight={deps.changesHighlight === true}
       activeRightTab={deps.activeRightTab ?? null}
       inspectorOpen={inspectorOpen}
       terminalOpen={deps.terminalOpen === true}

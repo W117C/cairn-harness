@@ -17,7 +17,9 @@ function harness(sessionId: string | null = "current") {
     run: vi.fn(async (_request: unknown): Promise<{ ok: boolean; error?: string; aborted?: boolean; accepted?: boolean }> => ({ ok: true })),
     runSteer: vi.fn(async (_sessionId: string, _text: string) => ({ ok: true })),
     runCancel: vi.fn(async (_sessionId: string): Promise<{ ok: boolean; error?: string; code?: "workspace_mismatch" }> => ({ ok: true })),
+    decide: vi.fn(async (_askId: string, _approved: boolean): Promise<boolean> => true),
     setGoal: vi.fn(async (_request: unknown): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
+    queueHint: vi.fn(async (_sessionId: string, _count: number, _workspace?: string) => true),
     queueSet: vi.fn(async (_sessionId: string, _items: unknown, _workspace?: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
     sessionPrefsSet: vi.fn(async (_sessionId: string, _prefs: unknown, _workspace?: string) => ({ ok: true })),
   };
@@ -655,3 +657,97 @@ describe("watchdog 收旗后可继续派活（2026-12-07 业主追补②）", ()
     // cancel 应答 ok（main 已 abort）：这是正常收束，不是陈旧旗自愈——本地旗等 run_finished 再收。
     expect(deps.runStore.isRunning(key)).toBe(true);
   });
+
+// 2026-12-07（运行状态第二批）：发送时有待批卡 ⇒ 中断旧 run + 作废旧卡。
+// 旧卡问的是旧轮的事；用户用「再发一条」表达了新意愿，继续等一个过时的答案，
+// 等于把控制权挂在已经不存在的上下文上。
+describe("发送时有待批卡（2026-12-07 运行状态第二批）", () => {
+  it("作废该会话全部待批卡、打断旧 run、消息排到队首", async () => {
+    const { actions, agent, deps } = harness();
+    const key = runKey("/workspace", "current");
+    deps.runStore.begin(key, { runId: "run-1" });
+    deps.askById.current.set(key, [
+      { askId: "ask-1", tool: "run_shell", args: {}, sessionId: "current" } as never,
+      { askId: "ask-2", tool: "write_file", args: {}, sessionId: "current" } as never,
+    ]);
+    const sent = await actions.send("再聊一句");
+    expect(sent).toBe("queued");
+    // 两张卡都作废（一张一张点拒绝，而不是只处理 distill）
+    expect(agent.decide).toHaveBeenCalledTimes(2);
+    expect(agent.decide).toHaveBeenCalledWith("ask-1", false, "once", "superseded");
+    expect(agent.decide).toHaveBeenCalledWith("ask-2", false, "once", "superseded");
+    // 旧 run 被打断（工作区显式带上，不能靠猜）
+    expect(agent.runCancel).toHaveBeenCalledWith("current", "/workspace");
+    // 消息排到队首：收束后第一件事就是它
+    expect(deps.sendQueue.current.get(key)?.map((q) => q.text)).toEqual(["再聊一句"]);
+  });
+
+  it("没有待批卡时保持原行为：只入队，不取消", async () => {
+    const { actions, agent, deps } = harness();
+    const key = runKey("/workspace", "current");
+    deps.runStore.begin(key, { runId: "run-1" });
+    await actions.send("排队的一句");
+    expect(agent.decide).not.toHaveBeenCalled();
+    expect(agent.runCancel).not.toHaveBeenCalled();
+    expect(deps.sendQueue.current.get(key)?.map((q) => q.text)).toEqual(["排队的一句"]);
+  });
+});
+
+describe("第二批待发与重试的交接", () => {
+  it("主进程在派出最后一条排队消息前读到空队列", async () => {
+    const { actions, agent, deps } = harness();
+    const workspace = deps.activeWorkspace;
+    const hintsAtDispatch: number[] = [];
+    agent.run.mockImplementation(async () => {
+      hintsAtDispatch.push(agent.queueHint.mock.calls.at(-1)?.[1] ?? -1);
+      return { ok: true };
+    });
+    await actions.setQueueFor("current", [queued(1), queued(2)], workspace);
+    actions.resumeQueue();
+    await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(2));
+    await writesDone(deps);
+    expect(agent.queueHint.mock.calls).toEqual([
+      ["current", 2, workspace], ["current", 1, workspace], ["current", 0, workspace],
+    ]);
+    expect(hintsAtDispatch).toEqual([1, 0]);
+  });
+
+  it("拒绝后重试发送原话和换路提示，普通重试只发送原话", async () => {
+    const { actions, agent, deps } = harness();
+    actions.handleRetryLast(true);
+    await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(1));
+    const first = agent.run.mock.calls[0]?.[0] as { message: string };
+    expect(first.message).toContain("上次操作被用户拒绝，请换个办法");
+    expect(first.message).toMatch(/original request$/u);
+    await vi.waitFor(() => expect(deps.runStore.isDraining(runKey(deps.activeWorkspace, "current"))).toBe(false));
+    actions.handleRetryLast();
+    await vi.waitFor(() => expect(agent.run).toHaveBeenCalledTimes(2));
+    expect(agent.run.mock.calls[1]?.[0]).toMatchObject({ message: "original request" });
+  });
+});
+
+it("新消息只作废收尾记忆卡一次，并保留下一条消息", async () => {
+  const { actions, agent, deps } = harness();
+  const key = runKey(deps.activeWorkspace, "current");
+  deps.runStore.begin(key, { runId: "run-1" });
+  deps.askById.current.set(key, [{
+    askId: "distill", tool: "remember", args: { trigger: "session_end_distill" }, sessionId: "current",
+  }]);
+  await actions.send("接着聊");
+  expect(agent.decide).toHaveBeenCalledExactlyOnceWith("distill", false, "once", "superseded");
+  expect(deps.sendQueue.current.get(key)?.map((item) => item.text)).toEqual(["接着聊"]);
+});
+
+it("从预览发送时只作废目标会话的卡，并派下一条", async () => {
+  const { actions, agent, deps } = harness();
+  const workspace = "preview-workspace";
+  const target = runKey(workspace, "target");
+  const visible = runKey(deps.activeWorkspace, "current");
+  deps.runStore.begin(target, { runId: "preview-run" });
+  deps.askById.current.set(target, [{ askId: "preview-ask", tool: "run_shell", args: {} }]);
+  deps.askById.current.set(visible, [{ askId: "visible-ask", tool: "run_shell", args: {} }]);
+  expect(await actions.sendTo("target", workspace, "预览里新发的话")).toEqual({ outcome: "queued" });
+  expect(agent.decide).toHaveBeenCalledExactlyOnceWith("preview-ask", false, "once", "superseded");
+  expect(agent.runCancel).toHaveBeenCalledExactlyOnceWith("target", workspace);
+  expect(deps.sendQueue.current.get(target)?.map((item) => item.text)).toEqual(["预览里新发的话"]);
+});

@@ -160,12 +160,13 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
     expect(appSrc).toContain("onClose={toggleInspector}");
   });
 
-  it("超宽屏首次进会话才自动展开检查器；1440 级窗口保持专注两栏", () => {
-    expect(appSrc).toContain("const INSPECTOR_AUTO_OPEN_MIN = 1600;");
+  it("右栏默认关闭、仅手动开（ADR 0021：取消超宽屏自动展开，有改动只高亮顶栏按钮）", () => {
+    expect(appSrc).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
+    expect(appSrc).not.toContain("inspectorAutoOpened");
+    expect(appSrc).toContain("useChangesHighlight");
+    expect(appSrc).toContain("changesHighlight");
     expect(appSrc).toContain("inspectorPrefSet");
-    expect(appSrc).toContain("if (inspectorPrefSetRef.current) return;");
-    expect(appSrc).toContain("window.innerWidth < INSPECTOR_AUTO_OPEN_MIN");
-    expect(appSrc).toContain("inspectorRef.current?.isCollapsed() ?? true) revealInspector()");
+    expect(appSrc).toContain("onToggleInspector: toggleInspector");
   });
 });
 
@@ -215,7 +216,8 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     // 520(中栏保底) + 340(右栏最小) + 4(分隔条+余量) = 864；数值只住在 derived/skeleton.ts，
     // chrome 只转出（ADR 0021：骨架常量单源，不在两个文件各写一份）。
     expect(appSrc).toContain("INSPECTOR_SIDEBAR_COLLAPSE_BELOW");
-    expect(appSrc).toContain("widthPlanForInspector(groupWidth, sidebarWidthRef.current)");
+    expect(appSrc).toContain("const reclaimableSidebar = sidebarCollapsed ? 0 : sidebarWidthRef.current;");
+    expect(appSrc).toContain("widthPlanForInspector(groupWidth, reclaimableSidebar)");
     expect(appSrc).toContain("mainGroupRef.current.getBoundingClientRect().width");
     expect(appSrc).toContain("setSidebarCollapsed(true)");
     // 2026-10-20：expand 改到侧栏 240ms 收起过渡之后（旧两个 rAF 会抢跑被夹回 0，真机
@@ -288,12 +290,13 @@ describe("检查器响应式 effect（评审修）", () => {
     expect(appSrc).not.toContain("const inspectorPrefSet = useRef<boolean>((() =>");
     expect(appSrc).toContain("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
     const i = appSrc.indexOf("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
-    const fn = appSrc.slice(i, i + 2400);
+    const fn = appSrc.slice(i, i + 2800);
     // 2026-12-08（ADR 0021）：resize 让路不再「侧栏一收就跳过」，而是读**同一张让路表**
     // （先收左栏 → 覆盖层 → 才收起右栏）。旧断言钉的是被取代的那条早退，
     // 换成三条更硬的新契约：判据是用户意图（落盘位）、决策走纯函数、状态用 ref 读不重跑 effect。
     expect(fn).toContain('window.localStorage.getItem("cairn.inspector.open.v1") === "1"');
-    expect(fn).toContain("widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current)");
+    expect(fn).toContain("const reclaimableSidebar = sidebarCollapsedRef.current ? 0 : sidebarWidthRef.current;");
+    expect(fn).toContain("widthPlanForInspector(groupWidth, reclaimableSidebar)");
     expect(fn).toContain("const inspectorOverlayRef = useRef(inspectorOverlay);");
     expect(fn).toContain("}, []);");
   });

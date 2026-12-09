@@ -63,10 +63,6 @@ export function sidebarWidthFromStorage(raw: string | null): number {
  *  数值只住在 derived/skeleton.ts（ADR 0021 的机器面）——这里转出是给老调用点留的接口，
  *  不是第二份真相。 */
 export { INSPECTOR_SIDEBAR_COLLAPSE_BELOW };
-/** 超宽屏首次进入会话时自动展开检查器（2026-10-27 专注优先）。
- *  1440 逻辑像素仍常见于笔记本内屏：此时默认保持侧栏 + 对话两栏，右栏只在用户
- *  打开窗格或显式触发检查器时出现；外部宽屏才让概览自动进入视野。 */
-export const INSPECTOR_AUTO_OPEN_MIN = 1600;
 
 export interface ChromeDeps {
   /** 错误条（预览启动失败等）。载荷：一句话，或结构化的 SurfaceError（2026-11-02 真机订正）。 */
@@ -161,7 +157,7 @@ export interface ChromeState {
 }
 
 export function useChrome(deps: ChromeDeps): ChromeState {
-  const { setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef } = deps;
+  const { setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef } = deps;
 
   // 侧栏折叠（渲染态，V1 不落 settings）。
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -345,7 +341,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   const [inspectorDefaultOpen] = useState<boolean>(() => {
     try { return window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { return false; }
   });
-  const inspectorAutoOpened = useRef(false);
   // 专注模式（批 101）：只留中栏与输入区。进入时记下侧栏/检查器的开合，退出原样放回；
   // 专注中用户改开侧栏/检查器/窗格 ⇒ 视为放弃专注（不还原旧布局），状态与画面不打架。
   const [focusMode, setFocusMode] = useState(false);
@@ -361,9 +356,14 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* 存不下则本会话内生效 */ }
     if (!ref.isCollapsed()) return;
     const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
-    const plan = widthPlanForInspector(groupWidth, sidebarWidthRef.current);
+    const reclaimableSidebar = sidebarCollapsed ? 0 : sidebarWidthRef.current;
+    const plan = widthPlanForInspector(groupWidth, reclaimableSidebar);
     setInspectorOverlay(plan.overlay);
     if (plan.overlay) {
+      if (plan.collapseSidebar && !sidebarCollapsed) {
+        sidebarAutoCollapsedRef.current = true;
+        setSidebarCollapsed(true);
+      }
       // 覆盖层：面板本身不再占布局宽度，内容改由 shell 里的固定浮层渲染。
       ref.collapse();
       setInspectorCollapsed(false);
@@ -383,19 +383,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, [sidebarCollapsed]);
   const revealInspectorRef = useRef<(() => void) | null>(null);
   revealInspectorRef.current = revealInspector; // 供上方 openPreview 绕开 TDZ 调用
-  // 超宽屏首次进入会话：用户从未显式开合过检查器 ⇒ 自动展开右栏；
-  // 1440 级内屏保持专注两栏，避免检查器在默认视野里抢走 240px。
-  // 用户关过一次（storage="0"）就不再抢——默认值只在「没有偏好」时生效。
-  useEffect(() => {
-    if (activeId === null || inspectorAutoOpened.current) return;
-    inspectorAutoOpened.current = true;
-    if (inspectorPrefSetRef.current) return;
-    // 专注模式的承诺是「只留对话与输入」：自动展开会经 revealInspector 顺手退出专注，
-    // 用户没按任何键却丢了专注。专注期间不抢，退出后用户自己开。
-    if (focusModeRef.current) return;
-    if (window.innerWidth < INSPECTOR_AUTO_OPEN_MIN) return;
-    if (inspectorRef.current?.isCollapsed() ?? true) revealInspector();
-  }, [activeId, revealInspector]);
   // 插件面板的唯一主场是右栏的「插件」临时页（ADR 0021）：不再是独立的第四列，
   // 所以这里没有自己的宽度——宽度就是右栏的比例宽。
   const togglePluginSidebar = useCallback((): void => {
@@ -426,6 +413,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       // 2026-10-20：imperative collapse() 不保证触发 Panel onResize ⇒ React 仍以为展开、inert 不上、
       // 窄窗自动收起的侧栏也不回开。显式落状态，别只信 resize 回调。
       setInspectorCollapsed(true);
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* ignore */ }
     }
     setSidebarCollapsed(!sidebarCollapsed);
   }, [sidebarCollapsed]);
@@ -463,6 +451,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   inspectorOverlayRef.current = inspectorOverlay;
   useEffect(() => {
     let timer = 0;
+    let followTimer = 0;
     const applyPlan = (): void => {
       const group = mainGroupRef.current;
       if (group === null) return;
@@ -473,30 +462,40 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       try { wantsOpen = window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { wantsOpen = false; }
       if (!wantsOpen) return;
       const ref = inspectorRef.current;
-      const plan = widthPlanForInspector(group.getBoundingClientRect().width, sidebarWidthRef.current);
+      const groupWidth = group.getBoundingClientRect().width;
+      const reclaimableSidebar = sidebarCollapsedRef.current ? 0 : sidebarWidthRef.current;
+      const plan = widthPlanForInspector(groupWidth, reclaimableSidebar);
       if (plan.collapseSidebar && !sidebarCollapsedRef.current) {
         sidebarAutoCollapsedRef.current = true;
         setSidebarCollapsed(true);
         // 左栏收起是 240ms 过渡：等它落定再判第二次，否则拿的还是旧宽度。
-        window.setTimeout(applyPlan, 280);
+        window.clearTimeout(followTimer);
+        followTimer = window.setTimeout(applyPlan, 280);
         return;
       }
       setInspectorOverlay(plan.overlay);
       if (plan.overlay) {
         ref?.collapse();
         setInspectorCollapsed(false);
-      } else if (ref !== null && ref.isCollapsed()) {
-        ref.expand();
-        setInspectorCollapsed(false);
+      } else {
+        if (sidebarAutoCollapsedRef.current && sidebarCollapsedRef.current && groupWidth - sidebarWidthRef.current >= INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
+          sidebarAutoCollapsedRef.current = false;
+          setSidebarCollapsed(false);
+        }
+        if (ref !== null && ref.isCollapsed()) {
+          ref.expand();
+          setInspectorCollapsed(false);
+        }
       }
     };
     const onResize = (): void => {
       window.clearTimeout(timer);
+      window.clearTimeout(followTimer);
       timer = window.setTimeout(applyPlan, 180);
     };
     onResize(); // 冷启动时也要判一次（上次退出时检查器开着、这次从小窗启动）
     window.addEventListener("resize", onResize);
-    return () => { window.clearTimeout(timer); window.removeEventListener("resize", onResize); };
+    return () => { window.clearTimeout(timer); window.clearTimeout(followTimer); window.removeEventListener("resize", onResize); };
   }, []);
   // 专注模式开合（⌘⌥F / 顶栏按钮）：进入 = 收起侧栏与检查器；退出 = 回到进入前的开合。
   // 退出路径只认这一处（⌘⌥F / 按钮）；专注中改开其它 chrome 走 exitFocusRef（不还原）。
@@ -683,15 +682,18 @@ export function useChrome(deps: ChromeDeps): ChromeState {
 
   const openRightTab = useCallback((tab: RightPaneTab): void => {
     const ref = inspectorRef.current;
-    const open = ref !== null && !ref.isCollapsed();
+    const open = inspectorOverlay || (ref !== null && !ref.isCollapsed());
     if (open && activeRightTab === tab) {
-      ref.collapse();
+      setInspectorOverlay(false);
+      ref?.collapse();
       setInspectorCollapsed(true);
       try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* ignore */ }
       return;
     }
     setActiveRightTab(tab);
-    if (tab === "files") {
+    if (tab === "changes") {
+      // 改动页由 ChangesPane 直接渲染，不入 paneTabs（避免污染 cairn.panes.v1 与 ⌘\ 关闭顺序）。
+    } else if (tab === "files") {
       setPaneTabs((tabs) => (tabs.includes("file") ? tabs : [...tabs, "file"]));
       notePaneOpened("file");
     } else if (tab === "browser") {
@@ -707,7 +709,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     inspectorPrefSetRef.current = true;
     revealInspector();
     try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* ignore */ }
-  }, [activeRightTab, notePaneOpened, revealInspector]);
+  }, [activeRightTab, inspectorOverlay, notePaneOpened, revealInspector]);
 
   // v6 预览：先开浏览器窗格再起服务（就绪后由快照推着导航）；失败按分类文案落到错误条，
   // 不把「点过一次预览」说成「已经能看了」。

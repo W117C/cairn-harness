@@ -124,3 +124,42 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.wps-bg-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--text-300));
+}
+
+.wps-bg-section {
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--fs-body-sm);
+  color: hsl(var(--text-100));
+}
+
+.wps-bg-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(34vh, 240px);
+  overflow: auto;
+}
+
+.wps-bg-section li + li {
+  border-top: 1px solid var(--hairline);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+}
+
+.wps-bg-section pre {
+  margin: var(--space-xs) 0;
+  padding: var(--space-sm);
+  background: hsl(var(--bg-100));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

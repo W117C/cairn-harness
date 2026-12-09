@@ -8,6 +8,7 @@ import { shouldBufferOpenEvent, useSessionSubscription } from "../src/renderer/s
 import { runKey } from "../src/renderer/state/session-identity";
 import { createRunStore } from "../src/renderer/state/run-store";
 import type { QueuedSend } from "../src/renderer/send-queue";
+import type { SurfaceError } from "../src/renderer/surface-error";
 
 const refreshSessions = async (): Promise<void> => undefined;
 const refreshProviderInfo = async (): Promise<void> => undefined;
@@ -16,8 +17,12 @@ type NoticeFn = (message: string, sessionId?: string, workspace?: string | null)
 
 type Runtime = {
   onAsk?: (p: AskPayload) => void;
+  /** 2026-12-07：终端事件要能推（denied 收束走 run_finished）。 */
+  onEvent?: (e: AgentEvent) => void;
+  /** 与 useSessionNotices 的 setLastError 同形（字符串或结构化载荷）。 */
+  setLastError?: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
   onAskDone?: (p: { askId: string; outcome: "approved" | "rejected"; reason: string }) => void;
-  askById: { current: Map<string, AskPayload> };
+  askById: { current: Map<string, AskPayload[]> };
   waitingByAsk: { current: Map<string, string> };
   waitingCounts: { current: Map<string, number> };
   sendQueue: { current: Map<string, QueuedSend[]> };
@@ -25,7 +30,7 @@ type Runtime = {
 };
 
 function Harness(props: { runtime: Runtime }): React.JSX.Element {
-  const [asks, setAsks] = useState<ReadonlyMap<string, AskPayload>>(new Map());
+  const [asks, setAsks] = useState<ReadonlyMap<string, readonly AskPayload[]>>(new Map());
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [notice, setRegistryNotice] = useState<string | null>(null);
   const [, force] = useState(0);
@@ -46,6 +51,7 @@ function Harness(props: { runtime: Runtime }): React.JSX.Element {
     setEvents: () => undefined,
     sendQueue: props.runtime.sendQueue,
     setLastNotice: props.runtime.setLastNotice,
+    setLastError: props.runtime.setLastError ?? (() => undefined),
     askById: props.runtime.askById,
     setAskBySid: setAsks,
     waitingByAsk: props.runtime.waitingByAsk,
@@ -134,7 +140,7 @@ describe("useSessionSubscription workspace keys", () => {
           workspace: "/a",
         });
       });
-      expect(decide).toHaveBeenCalledWith("distill-a", false);
+      expect(decide).toHaveBeenCalledExactlyOnceWith("distill-a", false, "once", "superseded");
       expect(notice).toHaveBeenCalledWith(expect.any(String), "same", "/a");
       expect(runtime.askById.current.has(keyA)).toBe(false);
 
@@ -155,6 +161,55 @@ describe("useSessionSubscription workspace keys", () => {
       });
       expect(runtime.waitingCounts.current.has(keyA)).toBe(false);
       expect(runtime.askById.current.has(runKey("/b", "same"))).toBe(true);
+    } finally {
+      act(() => { root.unmount(); });
+      host.parentNode?.removeChild(host);
+    }
+  });
+});
+
+// 2026-12-07（运行状态第二批）：用户亲手拒绝 ⇒ 本轮收束为 denied（不是 failed）。
+// 渲染层据此摆一条结构化提示 + 「换个办法继续」（重发上一条，模型重新选路），
+// 而不是一个红点说「失败了」——用户自己拒的不叫失败。
+describe("denied 收束（2026-12-07 运行状态第二批）", () => {
+  it("run_finished status=denied ⇒ 结构化提示 + retry-last 动作", async () => {
+    const setLastError = vi.fn();
+    const workspace = "review-workspace";
+    const runtime: Runtime = {
+      askById: { current: new Map() },
+      waitingByAsk: { current: new Map() },
+      waitingCounts: { current: new Map() },
+      sendQueue: { current: new Map() },
+      setLastNotice: vi.fn() as unknown as NoticeFn,
+      setLastError: setLastError as unknown as NonNullable<Runtime["setLastError"]>,
+    };
+    (globalThis.window as unknown as { agent: unknown }).agent = {
+      listProjects: async () => [],
+      onEvent: (cb: (e: AgentEvent) => void) => { runtime.onEvent = cb; return () => undefined; },
+      onAsk: () => () => undefined,
+      onAskDone: () => () => undefined,
+    } as unknown as AgentApi;
+    const host = globalThis.document.createElement("div") as unknown as ElementNode;
+    (globalThis.document.body as unknown as ElementNode).appendChild(host);
+    let root: Root = null as unknown as Root;
+    await act(async () => {
+      root = createRoot(host as unknown as HTMLElement);
+      root.render(<Harness runtime={runtime} />);
+    });
+    try {
+      await act(async () => {
+        runtime.onEvent?.({ type: "run_started", session_id: "s1", run_id: "r1", ts: Date.now(), workspace } as unknown as AgentEvent);
+        runtime.onEvent?.({ type: "run_finished", session_id: "s1", run_id: "old-run", status: "denied", ts: Date.now(), workspace } as unknown as AgentEvent);
+        expect(setLastError).not.toHaveBeenCalled();
+        runtime.onEvent?.({ type: "run_finished", session_id: "s1", run_id: "r1", status: "denied", ts: Date.now(), workspace } as unknown as AgentEvent);
+      });
+      expect(setLastError).toHaveBeenCalledWith(
+        expect.objectContaining({ tone: "warning", actions: ["retry-last"] }),
+        "s1",
+        workspace,
+      );
+      const payload = setLastError.mock.calls[0]?.[0] as { title?: string } | undefined;
+      expect(payload?.title, "说人话，不写 denied 这个代号").toContain("拒绝");
     } finally {
       act(() => { root.unmount(); });
       host.parentNode?.removeChild(host);

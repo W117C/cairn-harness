@@ -148,6 +148,12 @@ describe("投影 v2", () => {
       ev({ type: "usage", inputTokens: 200, outputTokens: 5 }),
     ])).toEqual({ inputTokens: 300, outputTokens: 10, usageCount: 2, cacheReadTokens: 90, lastInputTokens: 200 });
     expect(usageAggregate([ev({ type: "usage" })]).lastInputTokens).toBe(0);
+    // 子 Agent 子流（非空 agent_id）计入总消耗，但不覆盖主会话上下文水位 lastInputTokens；空串 agent_id 仍归主会话。
+    expect(usageAggregate([
+      ev({ type: "usage", inputTokens: 10_000, outputTokens: 100 }),
+      ev({ type: "usage", agent_id: "worker-1", inputTokens: 1_200, outputTokens: 50, cacheReadInputTokens: 200 }),
+      ev({ type: "usage", agent_id: "", inputTokens: 11_200, outputTokens: 80 }),
+    ])).toEqual({ inputTokens: 22_400, outputTokens: 230, usageCount: 3, cacheReadTokens: 200, lastInputTokens: 11_200 });
     expect(relativeTime(1_000_000, 1_000_000 - 30_000)).toBe("刚刚");
     expect(relativeTime(1_000_000, 1_000_000 - 5 * 60_000)).toBe("5 分钟前");
   });

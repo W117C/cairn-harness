@@ -5,7 +5,8 @@
     <meta name="color-scheme" content="light dark" />
     <title>Cairn</title>
     <link rel="icon" type="image/png" href="./brand/favicon.png" />
-    <!-- 启动占位：在 CSS bundle 与 React 之前画出冷中性底色与品牌标记，避免 Electron 首帧白闪。 -->
+    <!-- 启动占位：在 CSS bundle 与 React 之前画出冷中性底色与品牌标记，避免 Electron 首帧白闪。
+         2026-12-08：加入向心粒子场与字标/提示的错峰入场，开屏不再是「一枚图标等加载」。 -->
     <style>
       html, body { margin: 0; background: #ffffff; color-scheme: light dark; }
       #boot {
@@ -14,9 +15,11 @@
         gap: 10px; background: #ffffff; color: #52525b;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
         pointer-events: none;
-        transition: opacity .18s ease, visibility 0s linear .18s;
+        transition: opacity .24s ease, visibility 0s linear .24s;
       }
-      #boot .boot-mark { display: block; width: 40px; height: 40px; }
+      /* 粒子场：铺满启动屏，自身不吃交互；画在标记之下。 */
+      #boot .boot-field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      #boot .boot-mark { position: relative; display: block; width: 40px; height: 40px; transition: transform .24s ease; }
       #boot .boot-mark path { fill: #18181b; opacity: .18; animation: boot-cell 1.68s linear infinite; }
       #boot .boot-mark path:nth-child(1) { animation-delay: 0s; }
       #boot .boot-mark path:nth-child(7) { animation-delay: .24s; }
@@ -25,12 +28,25 @@
       #boot .boot-mark path:nth-child(4) { animation-delay: .96s; }
       #boot .boot-mark path:nth-child(3) { animation-delay: 1.2s; }
       #boot .boot-mark path:nth-child(2) { animation-delay: 1.44s; }
-      #boot .boot-name { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: #111113; }
-      #boot .boot-hint { font-size: 12px; color: #71717a; }
+      #boot .boot-name {
+        position: relative; font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: #111113;
+        animation: boot-rise .5s cubic-bezier(.2,.7,.2,1) .08s both;
+      }
+      #boot .boot-hint {
+        position: relative; font-size: 12px; color: #71717a;
+        animation: boot-rise .5s cubic-bezier(.2,.7,.2,1) .18s both;
+      }
+      /* 交接：root 一有子节点，整屏淡出、标记微微放大后让位给应用壳。 */
       #root:not(:empty) + #boot { opacity: 0; visibility: hidden; }
+      #root:not(:empty) + #boot .boot-mark { transform: scale(1.14); }
+      #root:not(:empty) + #boot .boot-mark path { animation: none; }
       @keyframes boot-cell {
         0%, 14% { opacity: 1; }
         22%, 100% { opacity: .18; }
+      }
+      @keyframes boot-rise {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: none; }
       }
       @media (prefers-color-scheme: dark) {
         html, body { background: #0d0d0f; }
@@ -41,6 +57,8 @@
       }
       @media (prefers-reduced-motion: reduce) {
         #boot .boot-mark path { animation: none; opacity: 1; }
+        #boot .boot-name, #boot .boot-hint { animation: none; }
+        #boot .boot-mark { transition: none; }
         #boot { transition: none; }
       }
     </style>
@@ -48,6 +66,7 @@
   <body>
     <div id="root"></div>
     <div id="boot" role="status" aria-live="polite">
+      <canvas class="boot-field" aria-hidden="true"></canvas>
       <svg class="boot-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
         <path d="M 35.31 11.72 A 41 41 0 0 1 64.69 11.72 L 57.17 31.33 A 20 20 0 0 0 42.83 31.33 Z"/>
         <path d="M 10.79 38.01 A 41 41 0 0 1 28.88 14.86 L 39.70 32.86 A 20 20 0 0 0 30.87 44.15 Z"/>
@@ -60,6 +79,7 @@
       <span class="boot-name">Cairn</span>
       <span class="boot-hint">正在启动…</span>
     </div>
+    <script type="module" src="./boot-field.ts"></script>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

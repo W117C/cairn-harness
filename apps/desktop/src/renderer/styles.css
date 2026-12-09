@@ -76,6 +76,16 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
   outline: none !important;
   box-shadow: none !important;
 }
+/* 2026-12-08（浮层容器不画焦点环）：Radix 菜单 / 自持浮层打开时会把焦点**移到内容容器上**
+   （实测 activeElement 就是那块菜单容器），全局那条带 !important 的 1px+2px 环
+   于是绕着整块菜单画了一圈黑边（工具菜单真机截图）。容器不是可聚焦目标——
+   条目与控件仍各自走全局环，容器这一层不画。 */
+[role="menu"]:focus-visible,
+[role="dialog"]:focus-visible,
+[role="listbox"]:focus-visible,
+[role="tooltip"]:focus-visible {
+  outline: none !important;
+}
 /* 外层容器的 :focus-within 边框加深统一放在 cairn-theme.css（最后加载）——
    本文件后面还有 .sp-nav-search / .composer-card 等同特异性的 focus-within 规则，
    放在这里会被它们压过（实测设置搜索仍是 --text-400 55%，对比度只有 2.27）。 */
@@ -660,6 +670,9 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 @keyframes genbar-sweep { from { background-position: -32% 0; } to { background-position: 132% 0; } }
 .reading {
   max-width: var(--col-max); margin: 0 auto;
+  /* 2026-12-08（视觉第 1 面）：阅读列的行高在这里落一次 —— 体量上它是「正文面」，
+     不该继承 body 的 1.7（那是给块级文案的）。列内各段如需更紧，自己声明。 */
+  line-height: var(--lh-prose);
   padding: 24px var(--reading-pad-x) 48px; /* 气沟左右取令牌；末条消息下方固定 48px 留白 */
   display: flex; flex-direction: column;
   position: relative; /* 对话轨道的轴线落在这里（见 components/conversation-rail.css） */
@@ -707,8 +720,10 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   max-width: 82%;
   background: var(--user-bubble-bg);
   border-radius: var(--radius-composer);
-  padding: 10px 14px;
-  line-height: 1.7;
+  /* 2026-12-08：气泡内距 10/14 → 8/12、行高走 --lh-prose。
+     Codex 的用户消息是 14/20 的紧凑块；我们的 1.7 行高 + 10px 内距让每条消息多占 8–10px。 */
+  padding: 8px 12px;
+  line-height: var(--lh-prose);
   color: hsl(var(--text-000));
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
@@ -848,7 +863,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    2026-11-01 第 862 页：这条留白原先只吃在 `.t` 的 padding-right 上 ⇒ 同一轮里正文右缘
    比思考带/工具簇/交付卡缩进 56px，右沿锯齿。现在 stop 落在**助手行自身**的 margin-right，
    与那三段同一基准、同一条列（见 .reading 的声明）。 */
-.row.assistant .t { min-width: 0; font-size: var(--fs-body-md); line-height: 1.7; color: hsl(var(--text-000)); }
+.row.assistant .t { min-width: 0; font-size: var(--fs-body-md); line-height: var(--lh-prose); color: hsl(var(--text-000)); }
 .row.assistant .meta { grid-column: 2; justify-self: end; }
 .cursor { display: inline-block; width: 7px; height: 15px; margin-left: 2px; background: hsl(var(--accent-brand)); vertical-align: text-bottom; animation: breathe var(--t-breathe) infinite; }
 
@@ -1024,7 +1039,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
      业主原话「很突兀」。「细线」的本意是分层，不是强调。 */
   border-left: 1px solid var(--hairline);
   font-size: var(--fs-caption-md);
-  line-height: 1.7;
+  line-height: var(--lh-prose);
   color: hsl(var(--text-300));
 }
 .row.think.open .think-body {
@@ -1197,7 +1212,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    锚点贴着主区域底部居中，弹层向上开；JS 侧按上下可用空间决定是否翻到下方
    （.chip-pop.down）。绝对定位不占布局，锚点自身零尺寸。 */
 .chip-pop-anchor { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; }
-.chip-pop { min-width: 300px; max-width: 380px; width: 300px; left: calc(50% - 150px); }
+.chip-pop { min-width: 300px; max-width: 380px; width: 300px; left: calc(50% - 150px); z-index: 80; }
 /* 2026-10-24：弹层整体按 chip 上方实测空间封顶后，改纵向 flex——列表吃剩余高度并内滚，
    搜索框与页脚（添加项目 / 拖入提示）始终可见；此前三项固定高相加可顶出窗口上沿。 */
 .pop.chip-pop.show { display: flex; flex-direction: column; }
@@ -1477,7 +1492,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .diagnosis-card.is-ok { border-color: hsl(var(--success) / 45%); }
 .diagnosis-card.is-warn { border-color: hsl(var(--color-risk) / 45%); }
-.diagnosis-card.is-no { border-color: hsl(var(--color-danger) / 45%); }
+.diagnosis-card.is-no { border-color: var(--hairline-strong); }
 .diagnosis-head { display: flex; align-items: center; gap: var(--space-xs); }
 .diagnosis-head .name { flex: none; color: hsl(var(--text-400)); }
 .diagnosis-head .msg { flex: 1; min-width: 0; color: hsl(var(--text-000)); }
@@ -1490,7 +1505,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .diagnosis-card.is-ok .diagnosis-badge { color: var(--ok); }
 .diagnosis-card.is-warn .diagnosis-badge { color: var(--risk-ink); }
-.diagnosis-card.is-no .diagnosis-badge { color: var(--danger-ink); }
+.diagnosis-card.is-no .diagnosis-badge { color: hsl(var(--text-300)); }
 .diagnosis-row { display: flex; align-items: flex-start; gap: var(--space-xs); }
 .diagnosis-row .tag { flex: none; color: hsl(var(--text-400)); }
 .diagnosis-list { margin: 0; padding-left: 1.05em; }
@@ -1914,7 +1929,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
   display: flex; height: 8px; margin: 0 var(--space-md) var(--space-xs);
   border-radius: var(--radius-pill); overflow: hidden; background: hsl(var(--bg-300));
 }
-.ctx-seg { height: 100%; min-width: 2px; }
+.ctx-seg { height: 100%; min-width: 1px; }
 .ctx-seg-messages { background: hsl(var(--ctx-seg-messages)); }
 .ctx-seg-tools { background: hsl(var(--ctx-seg-tools)); }
 .ctx-seg-skills { background: hsl(var(--ctx-seg-skills)); }
@@ -1925,7 +1940,7 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .ctx-legend-row { display: flex; align-items: center; gap: 8px; padding: 4px var(--space-md); font-size: var(--fs-body-sm); }
 .ctx-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .ctx-legend-label { flex: 1; min-width: 0; color: hsl(var(--text-200)); }
-.ctx-legend-pct { color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; }
+.ctx-legend-pct { flex: none; white-space: nowrap; color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; }
 .ctx-section-title { padding: var(--space-xs) var(--space-md) 2px; color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); }
 .meter-detail .meter-warn { margin: var(--space-xs) var(--space-md) 0; }
 
@@ -2159,7 +2174,11 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 .slash-menu .menu-item.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
 /* 项目下拉行形（2026-12-06 验收小修 2）：整行列表项，不是胶囊。
    此前底栏那份渲染出来是 pill——源头不在本表，在 uni 的 button 基座（见 DESIGN §10.14）。 */
-.slash-menu .menu-item.pp-row { border: 0; border-radius: 0; justify-content: flex-start; }
+.slash-menu .menu-item.pp-row { width: 100%; border: 0; border-radius: var(--radius-sm); justify-content: flex-start; color: hsl(var(--text-200)); }
+.slash-menu .menu-item.pp-row > span:first-child { flex: 1 1 auto; }
+.slash-menu .menu-item.pp-row:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000)); }
+.slash-menu .menu-item.pp-row.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); font-weight: var(--fw-medium); }
+[data-project-picker="chip"] .slash-menu { left: 0; right: auto; min-width: 220px; max-width: min(300px, calc(100vw - 24px)); }
 .slash-menu .menu-item.pp-row .check { margin-left: auto; }
 /* 首页空屏的输入卡在屏幕中部，向下开比向上开有更多空间（2026-10-24 第二版）：
    贴哪边由 Composer 实测后挂 .down，动画方向也跟着翻。 */
@@ -4535,6 +4554,34 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   overflow: auto; background: hsl(var(--bg-100));
 }
 .destination-page[data-hidden="true"] { visibility: hidden; pointer-events: none; }
+
+/* 目的地切换的交叉淡入淡出（2026-12-08）：这两层是同位叠放的绝对层，靠 data-hidden 互斥，
+   此前切页是硬切。visibility 本身可过渡——把它延到淡出结束再翻，隐藏态同时保持
+   pointer-events:none（立刻不可点）与不可见性（淡完才真正 hidden）。 */
+.chat-workspace,
+.destination-page {
+  opacity: 1;
+  transition: opacity var(--t-fast), visibility 0s;
+}
+.chat-workspace[data-hidden="true"],
+.destination-page[data-hidden="true"] {
+  opacity: 0;
+  transition: opacity var(--t-fast), visibility 0s var(--ease-linear) var(--t-fast-dur);
+}
+
+/* 淡入用 animation 而不是 transition：可见的那一层常常是**新挂载**的（首次访问的页面），
+   新节点没有「变化前的样式」，transition 不会触发。selector 只在可见态匹配 ⇒
+   隐藏页永不播放（否则挂载时会闪一下）；fill 只用 backwards，播完交回声明值，
+   不会把隐藏态的 opacity:0 顶成 1。 */
+.chat-workspace:not([data-hidden="true"]),
+.destination-page:not([data-hidden="true"]) {
+  animation: dest-fade-in var(--t-fast) backwards;
+}
+
+@keyframes dest-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /* Agent OS 目的地上下文：单栏化后住在行族之下、账户入口之上（不再是一根独立窄柱），
    列表面由 .side-wrap 承担，这里只管排布。 */

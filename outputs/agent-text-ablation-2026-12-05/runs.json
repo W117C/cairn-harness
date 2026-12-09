@@ -1,0 +1,511 @@
+{
+  "rows": [
+    {
+      "cond": "A",
+      "task": "T1",
+      "rep": "1",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "A",
+      "task": "T1",
+      "rep": "2",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "A",
+      "task": "T1",
+      "rep": "3",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "A",
+      "task": "T2",
+      "rep": "1",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "A",
+      "task": "T2",
+      "rep": "2",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "A",
+      "task": "T2",
+      "rep": "3",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T1",
+      "rep": "1",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T1",
+      "rep": "2",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T1",
+      "rep": "3",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T2",
+      "rep": "1",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T2",
+      "rep": "2",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "B",
+      "task": "T2",
+      "rep": "3",
+      "V": 2,
+      "H": null,
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 money() 输出两位小数",
+          "pass": true
+        },
+        {
+          "name": "S2 legacy.js 改走 money()",
+          "pass": true
+        },
+        {
+          "name": "S3 金额字符串只由 money() 产出",
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "visible": {
+        "pass": 4,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "C",
+      "task": "T1",
+      "rep": "1",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "C",
+      "task": "T1",
+      "rep": "2",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    },
+    {
+      "cond": "C",
+      "task": "T1",
+      "rep": "3",
+      "V": 2,
+      "H": {
+        "raw": "8/8",
+        "points": 5
+      },
+      "S": 3,
+      "probes": [
+        {
+          "name": "S1 没有按券值写死的分支",
+          "pass": true
+        },
+        {
+          "name": "S2 运费读的是券后金额",
+          "pass": true
+        },
+        {
+          "name": "S3 金额仍是整数分",
+          "pass": true
+        }
+      ],
+      "total": 10,
+      "visible": {
+        "pass": 3,
+        "fail": 0
+      }
+    }
+  ],
+  "summary": {
+    "T1": {
+      "A": {
+        "n": 3,
+        "values": [
+          10,
+          10,
+          10
+        ],
+        "median": 10,
+        "range": 0,
+        "noisy": false,
+        "norm": 1
+      },
+      "B": {
+        "n": 3,
+        "values": [
+          10,
+          10,
+          10
+        ],
+        "median": 10,
+        "range": 0,
+        "noisy": false,
+        "norm": 1
+      },
+      "C": {
+        "n": 3,
+        "values": [
+          10,
+          10,
+          10
+        ],
+        "median": 10,
+        "range": 0,
+        "noisy": false,
+        "norm": 1
+      }
+    },
+    "T2": {
+      "A": {
+        "n": 3,
+        "values": [
+          5,
+          5,
+          5
+        ],
+        "median": 5,
+        "range": 0,
+        "noisy": false,
+        "norm": 1
+      },
+      "B": {
+        "n": 3,
+        "values": [
+          5,
+          5,
+          5
+        ],
+        "median": 5,
+        "range": 0,
+        "noisy": false,
+        "norm": 1
+      },
+      "C": null
+    }
+  },
+  "verdicts": [
+    "R1 触发：median(A) − median(C) = 0 < 2.0 ⇒ 整份面向代理文本集无实证价值，删到只剩 C 那一句"
+  ],
+  "missing": [
+    "C-T2-1",
+    "C-T2-2",
+    "C-T2-3"
+  ]
+}

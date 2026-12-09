@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { POPOVER_GUTTER, popoverLeft, popoverWidth } from "../src/renderer/components/popover-bounds";
+import { POPOVER_GUTTER, fitAnchoredFixedPopover, popoverLeft, popoverWidth } from "../src/renderer/components/popover-bounds";
 import { readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -71,5 +71,23 @@ describe("单源与接线", () => {
     const chip = read("../src/renderer/components/ComposerPermissionMenu.tsx");
     expect(chip).toContain('window.addEventListener("resize", update)');
     expect(chip).toContain('window.removeEventListener("resize", update)');
+  });
+
+  it("fitAnchoredFixedPopover：贴近触发按钮（首页向上、顶栏向下、横向夹取且不落底）", () => {
+    const up = fitAnchoredFixedPopover({ left: 380, top: 560, bottom: 590 }, { width: 1280, height: 800 });
+    expect(up.down).toBe(false);
+    expect(up.top).toBeNull();
+    expect(up.bottom).toBe(800 - 560 + 6);
+    expect(up.left).toBe(380);
+
+    const down = fitAnchoredFixedPopover({ left: 110, top: 8, bottom: 34 }, { width: 1280, height: 800 });
+    expect(down.down).toBe(true);
+    expect(down.top).toBe(40);
+    expect(down.bottom).toBeNull();
+    expect(down.left).toBe(110);
+
+    const clamped = fitAnchoredFixedPopover({ left: 320, top: 500, bottom: 530 }, { width: 360, height: 700 });
+    expect(clamped.left + clamped.width).toBeLessThanOrEqual(360 - POPOVER_GUTTER);
+    expect(readAppSurface()).toContain("fitAnchoredFixedPopover(");
   });
 });

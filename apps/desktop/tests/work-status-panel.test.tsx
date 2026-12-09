@@ -139,4 +139,29 @@ describe("运行状态读数只剩一个主场：WorkProgressStrip", () => {
     expect(h).toContain("Running 12s");
     setLocale("zh-CN");
   });
+
+  it("后台命令并入进度条：正常可展开看命令，门卡在场（compact）时一起收成单行", async () => {
+    const bgTasks = [
+      { id: "bg-1", command: "pnpm dev", done: false, stopped: false, timedOut: false, exitCode: null, output: "listening on 3000" },
+      { id: "bg-2", command: "pnpm lint", done: true, stopped: false, timedOut: false, exitCode: 0, output: "ok" },
+    ];
+    const host = document.createElement("div");
+    render(<WorkProgressStrip {...stripProps} running={false} elapsedSec={0} steps={0} todos={null} backgroundTasks={bgTasks} />, host);
+    const toggle = host.querySelector(".wps-toggle") as unknown as ElementNode;
+    expect(host.textContent).toContain("后台命令");
+    expect(host.textContent).toContain("1 个运行中");
+    expect(host.querySelector('[data-wps-bg-commands="true"]')).toBeNull();
+    await act(async () => { fire(toggle, "onClick"); });
+    const bgSection = host.querySelector('[data-wps-bg-commands="true"]');
+    expect(bgSection).not.toBeNull();
+    expect(bgSection?.textContent).toContain("pnpm dev");
+    expect(bgSection?.textContent).toContain("pnpm lint");
+
+    const compactHtml = renderToStaticMarkup(
+      <WorkProgressStrip {...stripProps} compact running elapsedSec={12} steps={3} todos={todos} backgroundTasks={bgTasks} goalVisible goalTrace={null} />,
+    );
+    expect(compactHtml).toContain("后台 1 运行");
+    expect(compactHtml).toContain('aria-expanded="false"');
+    expect(compactHtml).not.toContain('data-wps-bg-commands="true"');
+  });
 });

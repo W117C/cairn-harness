@@ -144,7 +144,9 @@ export interface KernelHost {
    *  非会话模式原样透传（M2 语义逐字不变）。aborted 增强字段（desktop 扩展，不进 ipc-protocol 类型）：
    *  当且仅当该会话的 per-session controller 被 abort 时为 true——判定在包装返回处做。 */
   run(req: RunRequest & { workspace?: string }): Promise<RunResponse & { aborted?: boolean }>;
-  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always"): boolean;
+  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always", reason?: "user" | "superseded"): boolean;
+  /** 排队消息播报（2026-12-07 运行状态第二批）：只记长度，不触发生成。 */
+  queueHint(sessionId: string, count: number, workspace?: string): Promise<boolean>;
   /** 会话级取消（M3 T2 接管 T1 的缝）：只 abort 匹配工作区的会话在跑 run 的 AbortController；
    *  该会话不在运行 ⇒ { ok:false, error:"会话不在运行" }。不再走 M2 全局缝 handleRunCancel
    *  （那只认最后注册的 interactiveRunAbort——并发会话下取消的是最后启动的那场，杀错对象）。 */
@@ -484,6 +486,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   // 但它**不能跨 run 泄漏**成「下一轮的首条任务」——盒子里没被取走的插话随 run 收束一起丢弃，
   // 不会静默变成另一个任务的指令（`steering-channel` 头注释同一条纪律）。
   const runSteering = new Map<string, SteeringChannel>();
+  /** 2026-12-07（运行状态第二批）：该会话待发（已排队）条数。渲染层播报（queueHint）。
+   *  与 steering 同权：loop 在自动返修/goal 续跑前把两者都当成「用户在等」。 */
+  const queuedByLogPath = new Map<string, number>();
   // runId（2026-12-07 第一批 b）：每一轮 run 的身份。run_started/run_finished 事件、run 响应与
   // openSession 回包都带它——渲染层据此判「这个终态是不是我当前这一轮」（迟到的旧终态不摘新旗）。
   const runControllers = new Map<string, { controller: AbortController; workspace: string; runId: string }>();
@@ -531,6 +536,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       if (logPath !== undefined) ownAppends.set(logPath, (ownAppends.get(logPath) ?? 0) + 1);
       const sid = (e as { session_id?: unknown }).session_id;
       deps.outbox("onEvent", withWorkspace(e, typeof sid === "string" ? sid : undefined));
+    },
+    onTurnBoundary: (event, sessionId) => {
+      deps.outbox("onEvent", withWorkspace({ ...event, session_id: sessionId, ts: Date.now() }, sessionId));
     },
     onAsk: (p) => deps.outbox("onAsk", withWorkspace(p, p.sessionId)),
     onAskOutcome: (p) => deps.outbox("onAskDone", p),
@@ -736,11 +744,20 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         ts: startedAt,
       });
       // 插话盒随 run 建：收件箱是 per-run 的（见上方 runSteering 处注释）。
-      const steering = createSteeringChannel();
+      // 2026-12-07（运行状态第二批）：size() 把「排队消息」也算进去——默认回车已经是排队，
+      // 主进程看不到那条消息本身；只有长度，所以让闸读同一格（插话 + 队列）。
+      const baseSteering = createSteeringChannel();
+      const steering: SteeringChannel = {
+        push: baseSteering.push,
+        take: baseSteering.take,
+        size: () => baseSteering.size() + (queuedByLogPath.get(logPath) ?? 0),
+      };
       runSteering.set(sessionId, steering);
       // 空会话前提在 run 前拍下（落名参数与原时序同参）。
       const wasEmptySession = (await statSession(logPath))?.size === 0;
       let settledOk = false;
+      // 2026-12-07（运行状态第二批）：用户亲手拒绝过 ⇒ 终态 denied（不是 failed）。
+      let deniedByUser = false;
       let accepted = false;
       let activeAudit: Promise<void> | undefined;
       // 落名 promise 挂变量：finally（controller 守卫块）里等待它——run 应答返回前标题已可查询
@@ -749,7 +766,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       let titlePromise: Promise<void> | undefined;
       try {
         const res = await handleAgentRun(req, {
-          sessionId, logPath, workspace: runWs, signal: controller.signal, steering,
+          sessionId, logPath, workspace: runWs, signal: controller.signal, steering, runId,
           memoryPrincipal, memoryAuthority,
           ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
           onEvent: (event) => {
@@ -778,6 +795,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           },
         });
         settledOk = res.ok === true;
+        deniedByUser = res.denied === true;
         // aborted / runId：desktop 扩展字段（aborted 不动 ipc-protocol 必填面；runId 自 v87 进协议）。
         // runId 让渲染层的 begin/finish 用同一个身份：响应里的 runId = run_started 事件里的 runId。
         return { ...res, accepted, runId, ...(controller.signal.aborted ? { aborted: true } : {}) };
@@ -792,7 +810,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           session_id: sessionId,
           run_id: runId,
           // 不带 agent_id：主会话终态；带 agent_id 的形状属于 worker 子流。
-          status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
+          status: controller.signal.aborted ? "cancelled" : deniedByUser ? "denied" : settledOk ? "done" : "failed",
+          // denied 只表示「这一轮按用户的拒绝收束」，不表示出错；渲染层据此给「换个办法继续」。
           ts: Date.now(),
         });
         if (owns) {
@@ -822,7 +841,22 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         await refreshSnapshot(logPath, true); // 收束读数不稳时保留旧基线，由下一轮按路径归因。
       }
     },
-    decide: (askId, approved, scope) => handleAgentDecide(askId, approved, scope),
+    decide: (askId, approved, scope, reason) => handleAgentDecide(askId, approved, scope, reason),
+    // 2026-12-07（运行状态第二批）：排队消息播报。渲染层每次入队/出队都报长度；
+    // loop 的自动返修/goal 续跑把「还有排队消息」当成用户在等（与 steering 盒同权）。
+    // 返回 true 只表示记下了；没有在跑的 run 也回 true（下一轮起跑时读最新值）。
+    queueHint: async (sessionId, count, workspace) => {
+      if (typeof sessionId !== "string" || sessionId.trim() === "" || !Number.isSafeInteger(count) || count < 0) return false;
+      try {
+        const ws = await resolveSessionWs(sessionId, workspace, false);
+        const key = pathOf(wsRoot(ws), sessionId);
+        if (count === 0) queuedByLogPath.delete(key);
+        else queuedByLogPath.set(key, count);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     // 会话级取消（M3 T2）：abort 该会话在跑 run 的 controller（经 RunOverrides.signal 全语义收束）；
     // 不在跑 ⇒ fail-visible。M2 全局缝 handleRunCancel 不再经此出口（并发会话下它杀的是最后启动的 run）。
     cancel: (sessionId, workspace) => controlRun(sessionId, workspace, (controller) => {
@@ -1171,6 +1205,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         drift.delete(logPath);
         usageCache.delete(logPath);
         ownAppends.delete(logPath);
+        queuedByLogPath.delete(logPath);
         return;
       }
       owner.delete(sessionId);
@@ -1180,6 +1215,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         drift.delete(logPath);
         usageCache.delete(logPath);
         ownAppends.delete(logPath);
+        queuedByLogPath.delete(logPath);
       }
     },
   };

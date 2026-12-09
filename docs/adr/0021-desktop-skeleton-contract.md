@@ -51,7 +51,7 @@
 ## 机器面
 
 契约的可执行部分收在 [`derived/skeleton.ts`](../../apps/desktop/src/renderer/derived/skeleton.ts)，
-由 [`tests/skeleton-contract.test.ts`](../../apps/desktop/tests/skeleton-contract.test.ts) 钉住：
+由 [`tests/skeleton-contract.test.tsx`](../../apps/desktop/tests/skeleton-contract.test.tsx) 钉住：
 顶栏按钮集合、右栏固定页签集合、指挥台层数上限、中栏保底宽度。
 **改骨架先改本 ADR，再改 `skeleton.ts`，再改组件**——判卷红是设计变更的入口，不是障碍。
 

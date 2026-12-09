@@ -37,6 +37,9 @@ import { ThinkingLive } from "./ThinkingLive";
 import { canFoldRound, truncateSummary } from "./stream-model";
 import "./stream-process.css";
 
+/** 连续工具调用间隙的等待占位延迟：避免 tool_result ↔ 下一个 tool_call 毫秒切换时整行跳闪。 */
+const TOOL_WAIT_DEBOUNCE_MS = 280;
+
 export type { StreamActions } from "../stream-actions";
 export { canFoldRound, foldAllButLast, truncateSummary, turnSummaries } from "./stream-model";
 export { ThinkingLive } from "./ThinkingLive";
@@ -437,6 +440,18 @@ export const Stream = memo(function Stream(props: {
     }
     return -1;
   })();
+  const wantWaiting = streaming && props.waiting === true && lastLiveSeq === -1;
+  const afterTool = props.rows.at(-1)?.kind === "tool";
+  const [showWaitingAfterTool, setShowWaitingAfterTool] = useState(false);
+  useEffect(() => {
+    if (!wantWaiting || !afterTool) {
+      setShowWaitingAfterTool(false);
+      return;
+    }
+    const t = window.setTimeout(() => { setShowWaitingAfterTool(true); }, TOOL_WAIT_DEBOUNCE_MS);
+    return () => { window.clearTimeout(t); };
+  }, [wantWaiting, afterTool]);
+  const waitingVisible = wantWaiting && (!afterTool || showWaitingAfterTool);
   // 按轮分组（v7.2）：user 行开新组；其后各行归当前组——tool/error 行**不带 round 字段**，
   // 按序归组是唯一不编数据的口径。首个 user 之前的行 round=null，恒不折。
   const groups: Array<{ key: string; round: number | null; rows: StreamRow[] }> = [];
@@ -483,6 +498,7 @@ export const Stream = memo(function Stream(props: {
         key,
         node: (
           <ToolCluster rows={toolRows}
+            streaming={streaming}
             {...(view !== undefined ? { view } : {})}
             {...(actions?.onCopyText !== undefined ? { onCopyText: actions.onCopyText } : {})}
             {...(actions?.onOpenArtifact !== undefined ? { onOpenArtifact: actions.onOpenArtifact } : {})}
@@ -518,8 +534,10 @@ export const Stream = memo(function Stream(props: {
               node: thinkingNode(r, flatThinking),
             });
           }
-          // thinking-only 行（只想过没说，2026-10-24）：只画思考折叠行，不画空气泡。
-          const thinkingOnly = r.text === "" && r.live !== true;
+          // thinking-only 行（只想过没说，2026-10-24）：只画思考折叠行，不画空气泡；
+          // 流式思考阶段尚未吐出正文时也由 ThinkingLive 承担运行态，避免先挂空气泡、usage 到达立刻卸载引发跳闪。
+          const hasThinkingText = r.thinking !== undefined && r.thinking !== "";
+          const thinkingOnly = r.text === "" && (r.live !== true || hasThinkingText);
           if (!thinkingOnly) {
             out.push({
               key: keyOf("a", r.seq),
@@ -569,7 +587,7 @@ export const Stream = memo(function Stream(props: {
           out.push({
             key: `n${r.seq}`,
             node: (
-              <div className="row notice-row" data-event-id={String(r.seq + 1)}>
+              <div className="row notice-row" data-event-id={r.tone === "repair" ? undefined : String(r.seq + 1)}>
                 <span className="notice-glyph" aria-hidden="true"><Info size={14} /></span>
                 <span className="t">{r.text}</span>
                 <span className="meta"><RowTime ts={r.ts} /></span>
@@ -677,7 +695,7 @@ export const Stream = memo(function Stream(props: {
       {suggestions.visible && props.onSuggestionPick !== undefined && (
         <PostSendSuggestions items={suggestions.items} onPick={props.onSuggestionPick} />
       )}
-      {streaming && props.waiting === true && lastLiveSeq === -1 && (
+      {waitingVisible && (
         <div className="row assistant assistant-waiting" role="status" aria-label="等待模型输出">
           <span className="spark" aria-hidden="true"><CairnLoader /></span>
         </div>

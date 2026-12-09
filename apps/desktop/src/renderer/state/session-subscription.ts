@@ -6,6 +6,8 @@ import { isMainSessionTerminalEvent } from "../projections";
 import { isSessionEndDistillAsk,type QueuedSend } from "../send-queue";
 import { isStaleForActive, runKey } from "./session-identity";
 import type { RunStore } from "./run-store";
+import type { SurfaceError } from "../surface-error";
+import { attachLiveTurnBoundary } from "../derived/stream";
 
 interface SessionSubscriptionDeps {
   refreshSessions: () => Promise<void>;
@@ -25,8 +27,12 @@ interface SessionSubscriptionDeps {
   setEvents: Dispatch<SetStateAction<AgentEvent[]>>;
   sendQueue: MutableRefObject<Map<string, QueuedSend[]>>;
   setLastNotice: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
-  askById: MutableRefObject<Map<string, AskPayload>>;
-  setAskBySid: Dispatch<SetStateAction<ReadonlyMap<string, AskPayload>>>;
+  /** 用户拒绝收束（denied）时给错误条；与 setLastNotice 同一个会话键控面。 */
+  setLastError: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
+  /** 2026-12-07（运行状态第二批）：按会话的**待批卡列表**（不是单张）。
+   *  同会话可同时停多张（不同 run / 不同工具）；单卡会把后到的覆盖先到的。 */
+  askById: MutableRefObject<Map<string, AskPayload[]>>;
+  setAskBySid: Dispatch<SetStateAction<ReadonlyMap<string, readonly AskPayload[]>>>;
   waitingByAsk: MutableRefObject<Map<string, string>>;
   waitingCounts: MutableRefObject<Map<string, number>>;
 }
@@ -44,7 +50,7 @@ export function shouldBufferOpenEvent(input: {
 }
 
 export function useSessionSubscription(deps: SessionSubscriptionDeps) {
-  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
+  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
   // 项目注册表读取（2026-10-30）：失败时侧栏出 notice；外部修好 projects.json 后要能**就地重试**，
   // 不必重启应用。抽成回调供首屏与「重试」共用同一条读法。
   const retryProjects = useCallback(() => {
@@ -83,6 +89,12 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
         refetching.current = true;
         refreshSessions().finally(() => { refetching.current = false; });
       }
+      if (e.type === "turn_boundary") {
+        if (sid === activeIdRef.current && openPending.current === null) {
+          setEvents((prev) => attachLiveTurnBoundary(prev, e));
+        }
+        return;
+      }
       // 打开会话的读盘快照还没回来：这段窗口内的 live 事件先入缓冲，快照到达后按序合并。
       // 否则 setEvents(快照) 会把这几百毫秒的增量整段覆盖掉（长会话尤其明显）。
       const open = openPending.current;
@@ -100,10 +112,11 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
       const eventType = (e as { type?: string }).type;
       const deltaSid = sid ?? (e.type === "assistant_delta" ? activeIdRef.current : null);
       const deltaKey = deltaSid === null ? null : runKey(evWorkspace, deltaSid);
-      const endStatusOf = (raw: unknown): "done" | "failed" | "cancelled" => raw === "failed" ? "failed" : raw === "cancelled" ? "cancelled" : "done";
-      const recordOutcome = (key: string, end: "done" | "failed" | "cancelled"): void => {
-        // P1 侧栏状态记账（诚实边界）：done ⇒ 对勾、failed ⇒ 红点、cancelled ⇒ 清位
-        // （用户主动停的不冒充完成也不报失败）。会话终态不落盘 ⇒ 本进程记账，重启归零如实。
+      type EndStatus = "done" | "failed" | "cancelled" | "denied";
+      const endStatusOf = (raw: unknown): EndStatus => raw === "failed" ? "failed" : raw === "cancelled" ? "cancelled" : raw === "denied" ? "denied" : "done";
+      const recordOutcome = (key: string, end: EndStatus): void => {
+        // P1 侧栏状态记账（诚实边界）：done ⇒ 对勾、failed ⇒ 红点、cancelled/denied ⇒ 清位
+        // （用户主动停的、用户亲手拒的都不冒充完成也不报失败）。
         if (end === "done") outcomes.current.set(key, "ok");
         else if (end === "failed") outcomes.current.set(key, "failed");
         else outcomes.current.delete(key);
@@ -122,9 +135,22 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
         }
         if (eventType === "run_finished") {
           const runId = (e as { run_id?: unknown }).run_id;
+          const currentRunId = runStore.runIdOf(statusKey);
+          if (typeof runId === "string" && currentRunId !== null && currentRunId !== runId) return;
           const end = endStatusOf((e as { status?: unknown }).status);
           runStore.finish(statusKey, typeof runId === "string" ? runId : null, end);
           recordOutcome(statusKey, end);
+          if (end === "denied") {
+            // 用户亲手拒绝（不是规则拦截）：本轮已按拒绝收束。给一条结构化提示 + 一个
+            // 「换个办法继续」的就地动作（复用「重试上一轮」：重发同一句，模型重新选路）。
+            setLastError({
+              title: "这一轮按你的拒绝收束",
+              body: "你拒绝的操作没有执行。",
+              next: "想让它换个做法，直接说你想怎么做；也可以从这里重试上一条。",
+              tone: "warning",
+              actions: ["retry-last"],
+            }, sid, evWorkspace);
+          }
           force((n) => n + 1);
           return; // 合成事件不进转录
         }
@@ -159,11 +185,15 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
       // ⇒ 这条「对话优先、跳沉」守卫**从不触发** ⇒ 本该被快销的沉淀审批卡照样弹出来，
       // 挡住用户已经排队的下一条消息。
       if (isSessionEndDistillAsk(p) && (sendQueue.current.get(askKey)?.length ?? 0) > 0) {
-        void window.agent.decide(p.askId, false).catch(() => undefined);
+        void window.agent.decide(p.askId, false, "once", "superseded").catch(() => undefined);
         setLastNotice("已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）", sid, askWorkspace);
         return;
       }
-      askById.current.set(askKey, p);
+      // 同一会话可停多张卡：按 askId 去重后追加（重发同一张时替换而不是重复）。
+      askById.current.set(askKey, [
+        ...(askById.current.get(askKey) ?? []).filter((a) => a.askId !== p.askId),
+        p,
+      ]);
       setAskBySid(new Map(askById.current));
       // P1：等门集会记账（侧栏黄点数据面；归属未知的空串不计）。
       if (sid !== "") {
@@ -174,8 +204,9 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
     });
     const offDone = window.agent.onAskDone((p) => {
       // 只摘这一张（按 askId 反查会话）：另一会话仍停在门上的卡不能被顺手抹掉。
-      for (const [sid, payload] of askById.current) {
-        if (payload.askId === p.askId) askById.current.delete(sid);
+      for (const [key, list] of askById.current) {
+        const filtered = list.filter((a) => a.askId !== p.askId);
+        if (filtered.length === 0) askById.current.delete(key); else askById.current.set(key, filtered);
       }
       setAskBySid(new Map(askById.current));
       // P1：凭 askId 反查会话减计数（outcome 载荷无 sessionId——反查表是唯一桥梁）。

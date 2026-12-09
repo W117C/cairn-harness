@@ -9,10 +9,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { render } from "./helpers/render";
 import { readAppSurface } from "./helpers/app-surface";
-import { fire, type ElementNode } from "./helpers/dom-host";
+import { fire, reactPropsOf, type ElementNode } from "./helpers/dom-host";
 import { HeaderQuickActions } from "../src/renderer/components/HeaderQuickActions";
+import { ProjectPicker } from "../src/renderer/components/ProjectPicker";
+import { PANE_OPENABLE } from "../src/renderer/components/panes";
 import { ContextPane } from "../src/renderer/components/context/ContextPane";
 import { WorkProgressStrip } from "../src/renderer/components/WorkProgressStrip";
+import { nextChangesHighlight } from "../src/renderer/state/changes-highlight";
 import {
   CENTER_MIN_PX,
   COMMAND_DECK_MAX_LAYERS,
@@ -47,8 +50,8 @@ const paneBase = {
   loading: false,
   error: null,
   onClose: () => {},
-  section: "context",
-  tab: "changes",
+  section: "context" as const,
+  tab: "changes" as const,
   onSectionChange: () => {},
   onTabChange: () => {},
   onRightTabChange: () => {},
@@ -201,5 +204,119 @@ describe("ADR 0021 · 指挥台两层", () => {
     const surface = readAppSurface();
     expect(surface).toContain("minSize={CENTER_MIN_PX}");
     expect(surface).not.toContain("minSize={420}");
+  });
+});
+
+describe("ADR 0021 · 骨架审查加固项", () => {
+  it("一轮结束且有改动时只高亮顶栏「改动」按钮，已在改动页或无改动不高亮", () => {
+    expect(nextChangesHighlight({ key: "s1", running: true }, { key: "s1", running: false, fileCount: 2, changesVisible: false }, false)).toBe(true);
+    expect(nextChangesHighlight({ key: "s1", running: true }, { key: "s1", running: false, fileCount: 2, changesVisible: true }, false)).toBe(false);
+    expect(nextChangesHighlight({ key: "s1", running: true }, { key: "s1", running: false, fileCount: 0, changesVisible: false }, false)).toBe(false);
+    expect(nextChangesHighlight({ key: "s1", running: false }, { key: "s2", running: false, fileCount: 2, changesVisible: false }, true)).toBe(false);
+
+    const host = document.createElement("div");
+    render(
+      <Header
+        hasSession
+        fileCount={2}
+        changesHighlight
+        activeRightTab="files"
+        inspectorOpen={false}
+        terminalOpen={false}
+        moreMenu={<button type="button" className="sh-quick-btn">⋮</button>}
+        onOpenChanges={() => {}}
+        onToggleTerminal={() => {}}
+        onToggleInspector={() => {}}
+      />,
+      host,
+    );
+    expect(query(host, '[data-header-quick="changes"]').getAttribute("data-highlight")).toBe("true");
+    render(
+      <Header
+        hasSession
+        fileCount={2}
+        changesHighlight
+        activeRightTab="changes"
+        inspectorOpen
+        terminalOpen={false}
+        moreMenu={<button type="button" className="sh-quick-btn">⋮</button>}
+        onOpenChanges={() => {}}
+        onToggleTerminal={() => {}}
+        onToggleInspector={() => {}}
+      />,
+      host,
+    );
+    expect(query(host, '[data-header-quick="changes"]').getAttribute("data-highlight")).toBeNull();
+  });
+
+  it("指挥台不单挂 BackgroundCommands：统一并入 WorkProgressStrip", () => {
+    const surface = readAppSurface();
+    expect(surface).not.toMatch(/<BackgroundCommands(?![A-Za-z])/);
+    expect(surface).toContain("<BackgroundCommandsList");
+  });
+
+  it("右栏弹出动作按当前激活页决定且受 PANE_OPENABLE 约束（session 预览不弹出）", () => {
+    expect(PANE_OPENABLE).toContain("changes");
+    expect(PANE_OPENABLE).not.toContain("session");
+    const surface = readAppSurface();
+    expect(surface).toContain('const popoutKind: PaneKind | null = activeRightTab === "changes" ? "changes" : activeKind;');
+    expect(surface).toContain("popoutKind !== null && PANE_OPENABLE.includes(popoutKind)");
+  });
+
+  it("ContextPane 含临时页时键盘 ←/→ 可跨固定页与临时页巡航", () => {
+    const host = document.createElement("div");
+    let selected = "changes";
+    render(
+      <ContextPane
+        {...paneBase}
+        rightTab="changes"
+        onRightTabChange={(next) => { selected = next; }}
+        tempTabs={[{ kind: "plugins", label: "插件", onClose: () => {} }]}
+      >
+        <div>workbench</div>
+      </ContextPane>,
+      host,
+    );
+    const tabs = elements(host, "[data-right-tab]") as unknown as ElementNode[];
+    expect(tabs).toHaveLength(4);
+    const firstKeyDown = reactPropsOf(tabs[0])?.onKeyDown as ((event: unknown) => void) | undefined;
+    firstKeyDown?.({ key: "ArrowLeft", currentTarget: tabs[0], preventDefault(): void {} });
+    expect(selected).toBe("plugins");
+    const lastKeyDown = reactPropsOf(tabs[3])?.onKeyDown as ((event: unknown) => void) | undefined;
+    lastKeyDown?.({ key: "ArrowRight", currentTarget: tabs[3], preventDefault(): void {} });
+    expect(selected).toBe("changes");
+  });
+
+  it("覆盖层态重调与关闭：左栏已收时 700px 走覆盖层，openRightTab 认覆盖层关掉它", () => {
+    expect(widthPlanForInspector(700, 0)).toEqual({ collapseSidebar: true, overlay: true });
+    const surface = readAppSurface();
+    expect(surface).toContain("const open = inspectorOverlay || (ref !== null && !ref.isCollapsed());");
+    expect(surface).toContain("const reclaimableSidebar = sidebarCollapsed ? 0 : sidebarWidthRef.current;");
+  });
+
+  it("长工具摘要单行省略不把耗时挤出列外；首页芯片样式不泄漏到下拉菜单项", () => {
+    const processCss = read("components", "stream-process.css");
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-label\s*\{[^}]*text-overflow:\s*ellipsis/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-label\s*\{[^}]*min-width:\s*0/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-duration\s*\{[^}]*flex:\s*none/s);
+
+    const homeCss = read("components", "home-stage.css");
+    expect(homeCss).toContain('[data-composer-control="environment"] button:not(.menu-item)');
+
+    const host = document.createElement("div");
+    render(
+      <ProjectPicker
+        label="本机"
+        activePath={null}
+        open
+        onSelect={() => {}}
+        onToggle={() => {}}
+        onClose={() => {}}
+      />,
+      host,
+    );
+    const localRow = host.querySelector(".pp-row.on");
+    expect(localRow).not.toBeNull();
+    expect(localRow?.querySelector(".check")?.textContent).toBe("✓");
   });
 });

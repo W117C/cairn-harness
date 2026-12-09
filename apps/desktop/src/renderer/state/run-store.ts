@@ -15,7 +15,7 @@
 //
 // 纯逻辑、无 React、无 IPC：判卷直接喂 key 与时间。
 
-export type RunEndStatus = "done" | "failed" | "cancelled" | "stalled";
+export type RunEndStatus = "done" | "failed" | "cancelled" | "denied" | "stalled";
 
 export interface RunRecord {
   /** 本轮身份。null = 渲染层先起跑、主进程的 runId 还没回来（响应到达后 adopt）。 */
@@ -28,7 +28,7 @@ export interface RunRecord {
   startedAt: number | null;
   /** 最后一次看到该会话 live 事件的时间（delta/工具/任何事件）；watchdog 的唯一判据。 */
   lastActivityAt: number | null;
-  status: "idle" | "running" | "done" | "failed" | "cancelled" | "stalled";
+  status: "idle" | "running" | "done" | "failed" | "cancelled" | "denied" | "stalled";
   /** 真派活代号：每次 begin +1（陈旧旗自愈的同拍竞态守卫要用它）。 */
   gen: number;
 }

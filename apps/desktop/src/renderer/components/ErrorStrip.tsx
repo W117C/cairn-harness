@@ -48,6 +48,10 @@ function actionLabel(action: SurfaceErrorAction): { label: string; title: string
       return { label: STR.providerFailure.actionOpenCustomSettings, title: STR.providerFailure.actionOpenCustomSettingsTip };
     case "switch-to-demo":
       return { label: STR.providerFailure.actionSwitchDemo, title: STR.providerFailure.actionSwitchDemoTip };
+    case "retry-last":
+      // 2026-12-07（运行状态第二批）：用户拒绝收束后的「换个办法继续」。
+      // 点击 = 重发上一条输入（模型重新选路）；不是续跑旧 run。
+      return { label: "换个办法继续", title: "重发上一条，让模型换个做法再试" };
     default:
       return { label: String(action), title: "" };
   }

@@ -26,6 +26,8 @@ import { toolCategoryIcon, toolIconFor } from "./tool-icons";
 
 /** 写文件类工具（展开区行内 diff 的判定面）。 */
 const WRITE_TOOLS = new Set(["write_file", "edit_file", "apply_patch"]);
+/** 工具调用快速连续重试时的运行态尾随窗口，防止标题流光与失败副行毫秒级来回闪烁。 */
+const TOOL_PENDING_HOLD_MS = 350;
 
 /** 写文件类工具 + args JSON 里的 path → diff 目标路径；其余工具 / 非法 args → null（不摆差异区）。 */
 export function writeDiffPathOf(tool: string, args: string | undefined, path?: string): string | null {
@@ -298,6 +300,7 @@ export const ToolRow = memo(function ToolRow(
 export interface ToolClusterProps {
   rows: Extract<StreamRow, { kind: "tool" }>[];
   view?: ViewMode;
+  streaming?: boolean;
   onCopyText?: StreamActions["onCopyText"];
   onOpenArtifact?: StreamActions["onOpenArtifact"];
   groupKey?: string;
@@ -309,6 +312,7 @@ export interface ToolClusterProps {
 
 function toolClusterPropsEqual(prev: ToolClusterProps, next: ToolClusterProps): boolean {
   if (prev.view !== next.view
+    || prev.streaming !== next.streaming
     || prev.onCopyText !== next.onCopyText
     || prev.onOpenArtifact !== next.onOpenArtifact
     || prev.groupKey !== next.groupKey
@@ -351,15 +355,30 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
 
   const id = useId();
   const open = expanded;
+  const stats = collectToolClusterStats(props.rows, toolStatusOf);
+  const { failed: failures, interrupted, unknown, latestPending: latest, lastFailure: failure, totalMs } = stats;
+  const rawPending = latest !== undefined;
+  const [heldPending, setHeldPending] = useState(rawPending);
   useEffect(() => {
-    if (open) {
+    if (rawPending) {
+      setHeldPending(true);
+      return;
+    }
+    if (props.streaming !== true) {
+      setHeldPending(false);
+      return;
+    }
+    if (!heldPending) return;
+    const t = window.setTimeout(() => { setHeldPending(false); }, TOOL_PENDING_HOLD_MS);
+    return () => { window.clearTimeout(t); };
+  }, [rawPending, props.streaming, heldPending]);
+  const effectivePending = rawPending || (props.streaming === true && heldPending);
+  useEffect(() => {
+    if (open || effectivePending) {
       clearHoverTimer();
       setHoverPreviewOpen(false);
     }
-  }, [open]);
-
-  const stats = collectToolClusterStats(props.rows, toolStatusOf);
-  const { failed: failures, interrupted, unknown, latestPending: latest, lastFailure: failure, totalMs } = stats;
+  }, [open, effectivePending]);
   const actionSummary = summarizeToolGroupActions(props.rows);
   const CategoryIcon = toolCategoryIcon(actionSummary.primaryCategory);
 
@@ -377,7 +396,7 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
   const failureAsLabel = props.rows.length === 1 && failure !== undefined && toolFailureReasonOf(failure) === "generic";
 
   let groupStatus: ToolStatus;
-  if (latest !== undefined) groupStatus = "pending";
+  if (effectivePending) groupStatus = "pending";
   else if (interrupted.length > 0) groupStatus = "interrupted";
   else if (failures.length > 0) groupStatus = "failed";
   else if (unknown.length > 0) groupStatus = "unknown";
@@ -393,7 +412,7 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
     showAllChildren,
     DEFAULT_VISIBLE_CHILDREN,
   );
-  const canHoverPreview = !open && props.rows.length > 1;
+  const canHoverPreview = !open && !effectivePending && props.rows.length > 1;
   const previewLines = canHoverPreview && hoverPreviewOpen ? previewLinesOf(props.rows, 3) : [];
 
   return (
@@ -432,6 +451,7 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
           }))}
           expanded={open}
           onExpandedChange={setExpanded}
+          pending={effectivePending}
           controlsId={id}
           toggleClassName="tool-group-toggle"
           summary={(
@@ -445,18 +465,20 @@ export const ToolCluster = memo(function ToolCluster(props: ToolClusterProps) {
                   data-pending={groupStatus === "pending" ? "true" : "false"}
                   aria-hidden="true"
                 ><CategoryIcon size={14} /></span>
-                <span className="tool-group-label" {...(failureAsLabel && failureTitle !== undefined ? { title: failureTitle } : {})}>
+                <span className="tool-group-label" title={failureAsLabel && failureTitle !== undefined ? failureTitle : headingText}>
                   {headingText}
                 </span>
                 {props.rows.length > 1 && (
                   <span className="tool-group-count">({props.rows.length})</span>
                 )}
                 <StatusDot status={groupStatus} />
-                {latest !== undefined && (
+                {latest !== undefined ? (
                   <span className="tool-group-detail">
                     {singleLabel === null ? `执行中 · ${toolVerb(latest.tool) ?? latest.tool} ${latest.summary}` : "执行中"}
                   </span>
-                )}
+                ) : effectivePending ? (
+                  <span className="tool-group-detail">执行中</span>
+                ) : null}
                 {interrupted.length > 0 && <span className="tool-group-detail">{interrupted.length} 次未收到结果</span>}
                 {unknown.length > 0 && <span className="tool-group-detail">{unknown.length} 次状态未知</span>}
                 {totalMs > 0 && (props.rows.length > 1 || !open) && <span className="tool-group-duration">{formatDuration(totalMs)}</span>}

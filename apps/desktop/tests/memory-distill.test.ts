@@ -50,14 +50,15 @@ describe("接线哨兵（源码级）", () => {
     expect(appSrc).toContain("const askKey = sid === \"\" ? \"\" : runKey(askWorkspace, sid);");
     expect(appSrc).toContain("sendQueue.current.get(askKey)");
     expect(appSrc).not.toContain("sendQueue.current.get(sid)");
-    expect(appSrc).toContain("window.agent.decide(p.askId, false)");
+    expect(appSrc).toContain('window.agent.decide(p.askId, false, "once", "superseded")');
     expect(appSrc).toContain("已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）");
   });
 
-  it("send：运行中发送时挂起的沉淀审批先拒（fire-and-forget，随后同拍入队不 await）", () => {
-    expect(appSrc).toContain("askById.current.get(sendKey!)");
-    expect(appSrc).toContain("isSessionEndDistillAsk(pendingAsk)");
-    expect(appSrc).toContain("window.agent.decide(pendingAsk.askId, false)");
+  it("send：运行中发送时，仍在等待的沉淀审批按新消息作废", () => {
+    // 同拍入队后，收尾记忆卡跟其他待批卡一起作废。
+    expect(appSrc).toContain("const pendingAsks = askById.current.get(sendKey) ?? [];");
+    expect(appSrc).toContain("pendingAsks.find((ask) => isSessionEndDistillAsk(ask))");
+    expect(appSrc).toContain('window.agent.decide(ask.askId, false, "once", "superseded")');
   });
 
   it("openSession 开会对账：running 实况收敛陈旧标记（在跑补上、已收束摘掉）", () => {
@@ -72,7 +73,7 @@ describe("接线哨兵（源码级）", () => {
   it("kernel-host 收束补发合成终态：三态映射 + openSession.running/runId 实况", () => {
     expect(hostSrc).toContain("let settledOk = false");
     expect(hostSrc).toContain("settledOk = res.ok === true");
-    expect(hostSrc).toContain('controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed"');
+    expect(hostSrc).toContain('controller.signal.aborted ? "cancelled" : deniedByUser ? "denied" : settledOk ? "done" : "failed"');
     // push-only 的机械面：直调 deps.outbox（不经 setAppHooks.onEvent 的 ownAppends 计数链）——
     // 「不落 JSONL」由 kernel-host.test.ts 的盘面语义断言钉住。
     expect(hostSrc).toContain('deps.outbox("onEvent", {');

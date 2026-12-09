@@ -7,7 +7,7 @@ import { Switch } from "../Switch";
 import { STR } from "../../strings";
 import { readOrError } from "../../read-result";
 import "./network-settings.css";
-import { ErrorBanner, NeedsSetup } from "./ErrorBanner";
+import { ErrorBanner } from "./ErrorBanner";
 
 type Draft = Omit<SearchSettingsInput, "apiKey" | "clearApiKey">;
 const PROVIDERS: Record<SearchProvider, { label: string; endpoint: string; key: boolean }> = {
@@ -43,11 +43,9 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
   // 错误分两层（2026-12-02 业主第 1 条）：summary 给人看，detail 是技术原文（收起）。
   // 以前是一整串 `前缀 + err.message`，实测在页面上就是裸露的
   // `Error invoking remote method 'agent:search-settings-get': ...`。
+  // 全局联网搜索（2026-12-09 业主裁）：配置只存全局，不再需要先打开项目。
+  // 没打开项目时这一页照样可配置——主进程不再 require 工作区。
   const [error, setError] = useState<{ summary: string; detail?: string } | null>(null);
-  // 「没打开项目」不是错误，是前置条件没满足（2026-12-02）。
-  // 主进程 `windowWorkspaces.require()` 在未选工作区时抛 "工作区未知——先在当前窗口打开一个项目"，
-  // 以前它和「配置读坏了」走同一条错误路径，用户看不出该做什么——两件事要分开说。
-  const [needsProject, setNeedsProject] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [test, setTest] = useState<SearchSettingsTestResult | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "test" | null>("load");
@@ -60,12 +58,8 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
   const keyInput = useRef<HTMLInputElement | null>(null);
   const alive = useRef(true);
 
-  /** 工作区未知的判据：主进程 require() 的固定前缀。**只认这一句**，别把别的读失败也归进来——
-   *  把它们混在一起会让真正的配置损坏被当成「打开项目就好了」，用户白等。 */
-  const isWorkspaceMissing = (message: string): boolean => message.includes(STR.network.workspaceMissingMark);
-
   const load = async () => {
-    setBusy("load"); setError(null); setNeedsProject(false);
+    setBusy("load"); setError(null);
     try {
       const snapshot = await window.agent.searchSettingsGet();
       if (!alive.current) return;
@@ -79,8 +73,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     } catch (err) {
       if (!alive.current) return;
       const raw = err instanceof Error ? err.message : String(err);
-      if (isWorkspaceMissing(raw)) setNeedsProject(true);
-      else setError({ summary: STR.network.loadFailedPrefix.replace(/[：:]$/, ""), detail: raw });
+      setError({ summary: STR.network.loadFailedPrefix.replace(/[：:]$/, ""), detail: raw });
     } finally { if (alive.current) setBusy(null); }
   };
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, []);
@@ -124,16 +117,13 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
 
   if (draft === null || saved === null) return (
     <SettingsPage title={STR.network.title}>
-      {busy === "load" ? <p className="sp-note" role="status">{STR.network.loading}</p>
-        : needsProject ? (
-          <NeedsSetup title={STR.network.needsProjectTitle} body={STR.network.needsProjectBody} />
-        ) : (
-          <ErrorBanner
-            summary={error?.summary ?? STR.network.loadFailedPrefix.replace(/[：:]$/, "")}
-            {...(error?.detail !== undefined ? { detail: error.detail } : {})}
-            onRetry={() => void load()}
-          />
-        )}
+      {busy === "load" ? <p className="sp-note" role="status">{STR.network.loading}</p> : (
+        <ErrorBanner
+          summary={error?.summary ?? STR.network.loadFailedPrefix.replace(/[：:]$/, "")}
+          {...(error?.detail !== undefined ? { detail: error.detail } : {})}
+          onRetry={() => void load()}
+        />
+      )}
     </SettingsPage>
   );
 
@@ -153,12 +143,9 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     <SettingsPage title={STR.network.title}>
       <form className="network-settings" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <fieldset disabled={busy !== null}>
-          {/* 范围标题（2026-12-02 业主第 6 条）。
-              原来取 `saved.workspace` 的目录名 —— 业主看到的是「cairn」，因为仓库目录就叫这个。
-              那不是「说明范围」，是**内部路径泄漏到界面**：换台机器、换个目录名，这行字就变了，
-              而它要回答的问题（「这些设置对谁生效」）从来不变。
-              所以改成固定文案：这些是**本工作区**的联网搜索设置，与全局设置分开存。 */}
-          <SettingsSection title={STR.network.currentProject}>
+          {/* 范围标题：这些是全局联网搜索设置，对所有项目生效（2026-12-09 业主裁全局化）。
+              不取工作区目录名——那是内部路径，不回答「对谁生效」。 */}
+          <SettingsSection title={STR.network.globalSearch}>
             <SettingsRow label={STR.network.enableLabel}>
               {/* 2026-12-02：这里原来是裸 <input type="checkbox">，实测渲染成一个白方块
                   （.ns-switch 的样式没跟上来），而隔壁「联网免批」用的是 Switch —— 同一页两种开关。

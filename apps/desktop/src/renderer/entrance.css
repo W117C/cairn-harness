@@ -1,0 +1,39 @@
+/* 应用壳入场编排（一次）：顶栏落下 → 侧栏滑入 → 主区淡入。
+ *
+ * 只在 `html[data-enter="run"]` 这个窗口内生效（main.tsx 在 render 前写、900ms 后摘），
+ * 之后挂载的元素不再重复入场。空态首页自己的错峰抬升（home-stage / composer 的 rise-in）
+ * 是第二层，两者叠起来读作「壳先到位，内容再落位」。
+ *
+ * 减弱动效**不在这里另开媒体查询**：全局只有一块（判卷要求），
+ * `prefers-reduced-motion` 与应用内 `data-reduce-motion` 会把 animation-duration 压成 0.01ms。 */
+
+@keyframes enter-drop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-slide {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html[data-enter="run"] .session-header {
+  animation: enter-drop 380ms var(--ease-rise) both;
+}
+
+/* 收起态的侧栏本来就 `opacity: 0`——入场动画的 `both` 会把它顶成可见，
+   所以只在展开态跑（判据：`data-sidebar`）。 */
+html[data-enter="run"] .app[data-sidebar="expanded"] .side-wrap {
+  animation: enter-slide 440ms var(--ease-rise) 40ms both;
+}
+
+/* 主区只做淡入、不做位移：位移会改 getBoundingClientRect，
+   窗口刚开的头几百毫秒里任何几何读数都会漂。 */
+html[data-enter="run"] .main {
+  animation: enter-fade 460ms var(--ease-rise) 90ms both;
+}

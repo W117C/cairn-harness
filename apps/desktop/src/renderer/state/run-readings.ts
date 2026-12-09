@@ -18,7 +18,7 @@ interface RunReadingsDeps {
   runStore: RunStore;
   setElapsedSec: Dispatch<SetStateAction<number>>;
   events: AgentEvent[];
-  askBySid: ReadonlyMap<string, AskPayload>;
+  askBySid: ReadonlyMap<string, readonly AskPayload[]>;
   selections: MutableRefObject<Map<string, string | null>>;
   providerInfo: ProviderInfo | null;
   activeWorkspace: string | null;
@@ -43,11 +43,12 @@ export function useRunReadings(deps: RunReadingsDeps) {
   }, [runningActive, activeKey]);
   const pendingClarify = pendingClarifyOf(events);
   const pendingPlan = pendingPlanOf(events);
-  // 只认当前会话那张卡（判定唯一处在 send-queue.askBelongsToSession）；归属未知落 "" 键，照旧显示。
-  const askForActive = activeKey !== null
-    ? askBySid.get(activeKey) ?? askBySid.get("") ?? null
-    : askBySid.get("") ?? null;
-  const phase = deriveRunPhase(events, askForActive !== null, pendingClarify !== null, pendingPlan !== null);
+  // 只认当前会话的**待批卡列表**（2026-12-07 运行状态第二批）：同会话多张卡全部画出来；
+  // 归属未知落 "" 键，照旧显示。
+  const asksForActive = activeKey !== null
+    ? askBySid.get(activeKey) ?? askBySid.get("") ?? []
+    : askBySid.get("") ?? [];
+  const phase = deriveRunPhase(events, asksForActive.length > 0, pendingClarify !== null, pendingPlan !== null);
   const stopped = activeKey !== null && runStore.isStopped(activeKey) && !runningActive;
   const hasAnswerText = hasAssistantTextThisRun(events);
   const lastDelta = activeKey !== null ? (runStore.lastActivity(activeKey) ?? 0) : 0;
@@ -66,7 +67,7 @@ export function useRunReadings(deps: RunReadingsDeps) {
   const runSteps = countRunSteps(events);
 
   const startedAt = activeKey !== null ? runStore.startedAt(activeKey) : undefined;
-  const blocked = askForActive !== null || pendingClarify !== null || pendingPlan !== null;
+  const blocked = asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null;
   const modelWaiting = useMemo(() => waitingForModel({ events, running: runningActive, startedAt, blocked }), [events, runningActive, startedAt, blocked]);
-  return { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps };
+  return { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, asksForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps };
 }

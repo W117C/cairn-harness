@@ -38,13 +38,19 @@ export function useWorkbenchBootstrap(sinks: {
       // 存量默认档降档通知（2026-12-06）：迁移与写回已在主进程首读时完成，
       // 这里只把「改了」说出来。读不到就不出这条——迁移本身已经生效，
       // 不该为一条通知再开一条错误条（设置页的当前档条仍在）。
-      void window.agent.getState().then((state) => {
-        if (state.permissionDefaultDowngraded === true) setLastNotice(STR.permissions.defaultDowngradedNotice);
-      }, () => undefined);
+      if (typeof window.agent?.getState === "function") {
+        void window.agent.getState().then((state) => {
+          if (state.permissionDefaultDowngraded === true) setLastNotice(STR.permissions.defaultDowngradedNotice);
+        }, () => undefined);
+      }
     });
   }, [setLastError, setLastNotice, setMode, setThemePref, setCtrlTabCycle, setTextSize, setUiSize]);
   // v6 模板目录：入口下拉的数据面（拉不到 = 空表，入口禁用而不是摆一个点不动的按钮）。
   useEffect(() => {
+    if (typeof window.agent?.projectTemplates !== "function") {
+      setTemplates([]);
+      return;
+    }
     void window.agent.projectTemplates().then(
       (list) => { setTemplates(list.map((t) => ({ ...t, runKind: t.runKind as "static" | "vite" }))); },
       () => { setTemplates([]); },

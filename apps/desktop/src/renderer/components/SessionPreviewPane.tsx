@@ -6,7 +6,7 @@ import { Send, Square } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
 import { isMainSessionTerminalEvent, mergeSessionSnapshot } from "../derived/session";
 import { isCompositionEnter } from "../ime";
-import { projectStream } from "../projections";
+import { attachLiveTurnBoundary, projectStream } from "../derived/stream";
 import { Stream } from "./Stream";
 import "./session-preview.css";
 
@@ -50,6 +50,10 @@ export function SessionPreviewPane(props: {
       if (eventType === "session_titled") return;
       const eventWorkspace = (e as { workspace?: string }).workspace;
       if (eventWorkspace !== undefined && target.workspace !== undefined && eventWorkspace !== target.workspace) return;
+      if (e.type === "turn_boundary") {
+        if (!loadingRef.current) setEvents((prev) => attachLiveTurnBoundary(prev, e));
+        return;
+      }
       if (loadingRef.current) { pendingRef.current.push(e); return; }
       // 运行态只认 run_started/run_finished（2026-12-07：主会话不再发终态 agent_status）。
       // 打开那一刻的真值由 openSession 回包的 running 给出；合成事件不进转录。
@@ -105,7 +109,7 @@ export function SessionPreviewPane(props: {
   useEffect(() => {
     const el = previewScrollRef.current;
     if (el !== null && stickRef.current) el.scrollTop = el.scrollHeight;
-  }, [events.length]);
+  }, [events.length, rows.length]);
   useEffect(() => {
     if (running) setQueued(false);
   }, [running]);

@@ -14,8 +14,10 @@ export const gateStrings = {
   downgrade: "降档回默认档",
   escHint: "按 Esc 稍后决定",
   networkNote: "批准 = 本次命令放行网络出网（一次性，不记忆）",
-  /** 「总是允许」会被 L4-risk 降回逐次确认时，卡上的替代说明。 */
-  alwaysDowngradedNote: "此工具每次都需确认（「总是允许」会被高风险保护降回逐次确认）· 可在 设置 → 网络 开启「联网免批」",
+  /** 「总是允许」会被 L4-risk 降回逐次确认时，卡上的替代说明。只说事实，不指路到错误的开关。 */
+  alwaysDowngradedNote: "此工具每次都需确认（「总是允许」会被高风险保护降回逐次确认）",
+  /** 只有 `web_search` 能靠全局「搜索免批」开关免逐次确认；抓取类工具不吃这颗开关。 */
+  searchAutoApproveNote: "联网搜索可免逐次确认 · 可在 设置 → 联网搜索 开启「搜索免批」",
   expand: "展开详情",
   collapse: "收起详情",
   riskMedium: "中风险",

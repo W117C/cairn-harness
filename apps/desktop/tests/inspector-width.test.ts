@@ -22,15 +22,13 @@ describe("检查器宽度持久化", () => {
     expect(app).toContain('window.localStorage.setItem("cairn.inspector.open.v1", "0");');
   });
 
-  it("首屏自动展开读**实时**偏好，不是启动快照（先关检查器再开第一个会话不会被掰开）", () => {
+  it("右栏默认关闭、仅手动开：显式偏好由开关写入，不再有超宽屏自动展开（有改动只高亮顶栏）", () => {
     expect(app).toContain("const inspectorPrefSetRef = useRef(inspectorPrefSet);");
     expect(app).toContain("inspectorPrefSetRef.current = true;");
-    const anchor = app.indexOf("// 超宽屏首次进入会话");
-    expect(anchor).toBeGreaterThan(-1);
-    const auto = app.slice(anchor, anchor + 900);
-    expect(auto).toContain("if (inspectorPrefSetRef.current) return;");
-    expect(auto).toContain("if (focusModeRef.current) return;");
-    expect(auto).not.toContain("if (inspectorPrefSet) return;");
+    expect(app).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
+    expect(app).not.toContain("// 超宽屏首次进入会话");
+    expect(app).toContain("useChangesHighlight");
+    expect(app).toContain("changesHighlight");
   });
 
   it("resize 后防抖写回比例值；收起（<340）不写", () => {

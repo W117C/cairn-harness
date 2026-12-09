@@ -81,9 +81,9 @@ describe("通道名表完整性", () => {
     // v80：＋imList / imAdd / imUpdate / imRemove / imPair / imUnpair / imRetry（IM 通道七件）。
     // v81：＋imLoginStart / imLoginWait（微信扫码登录两段）⇒ 186。
     // v83：＋sidechatCancel（按归属根取消在途旁路回答）⇒ 187。
-    // 2026-12-03：＋emptySessionCandidates（空任务候选，只读）⇒ 188。
+    // 2026-12-03：＋emptySessionCandidates（空任务候选，只读）⇒ 189。
     // v84：providerCustomList 响应增 broken（只读回执；无新通道）⇒ 188 不变。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(188);
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(189);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -326,6 +326,8 @@ describe("通道名表完整性", () => {
       // RunOverrides.steering → loop 轮界取料。**必须接真**：它不是可选面板而是「运行中再交代一句话」，
       // 落进 fail-loud 白名单就等于让用户以为说出去了。
       "runSteer",
+      // 2026-12-07（运行状态第二批）：排队消息播报（只记长度；漏接会静默死路）。
+      "queueHint",
       // 2026-10-23（第 689 页）：孤儿工作树页的显式清理——三面同步直接接真（主进程再判归属）。
       "worktreeClean",
       // 2026-10-23（第 698 页）：worker 改动预览——diff_ref 只认 .agents/wt-*@hex。

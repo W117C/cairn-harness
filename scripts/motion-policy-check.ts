@@ -149,9 +149,9 @@ export const IMPORTANT_EXEMPTIONS: readonly {
     id: "E6",
     selector: ":focus-visible",
     prop: "outline",
-    value: "2px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))",
+    value: "1px solid hsl(var(--cairn-focus-ring) / var(--cairn-focus-ring-alpha))",
     why:
-      "2026-12-03 业主第 1 条：焦点环画在 outline 上（实测根因：.tb-btn / .app-rail-item " +
+      "2026-12-03 业主第 1 条（2026-12-04 改 1px 细环）：焦点环画在 outline 上（实测根因：.tb-btn / .app-rail-item " +
       "自带 box-shadow:none 把全局三层阴影整条覆盖，键盘焦点在这些控件上肉眼不可见）。" +
       "outline 不会被 box-shadow 重置，但会被组件的 `outline: 0` / `outline: none` 重置盖掉" +
       "（.tb-btn 就是这样）⇒ 必须 !important，否则键盘焦点会被静默抹掉。" +
@@ -165,6 +165,32 @@ export const IMPORTANT_EXEMPTIONS: readonly {
     why:
       "与 E6 同一处声明（焦点环与环的间距）。组件同样会用 outline-offset: 0 重置，" +
       "不加 !important 时焦点环会贴死在元素边缘上。",
+  },
+  {
+    id: "E8",
+    selector: 'textarea:focus-visible, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):focus-visible',
+    prop: "outline",
+    value: "none",
+    why:
+      "2026-12-04 阶段 3A-3：文本输入控件焦点改由外层圆角容器的 :focus-within 边框加深承担，" +
+      "必须用同等 !important 摘除全局 :focus-visible（E6）的 1px 焦点框，避免圆角输入框内再套方框。",
+  },
+  {
+    id: "E8",
+    selector: 'textarea:focus-visible, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):focus-visible',
+    prop: "box-shadow",
+    value: "none",
+    why:
+      "与 E8 outline 同属文本输入焦点摘除规则，屏蔽浏览器/组件自带内部阴影干扰。",
+  },
+  {
+    id: "E9",
+    selector: '[role="menu"]:focus-visible, [role="dialog"]:focus-visible, [role="listbox"]:focus-visible, [role="tooltip"]:focus-visible',
+    prop: "outline",
+    value: "none",
+    why:
+      "2026-12-08：Radix 菜单/浮层打开时焦点落在内容容器自身，必须用同等 !important 摘除整块容器的外部焦点环，" +
+      "内部条目与控件仍各自走全局焦点环。",
   },
 ];
 

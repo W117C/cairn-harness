@@ -4,7 +4,7 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import type { WorkbenchViewDeps } from "./WorkbenchView";
 import { ExternalLink } from "lucide-react";
-import { movePane, paneAriaLabel, paneLabel, type PaneKind } from "../components/panes";
+import { movePane, paneAriaLabel, paneLabel, PANE_OPENABLE, type PaneKind } from "../components/panes";
 import { ChangesPane, type ChangesFocus } from "../components/ChangesPane";
 import { ContextPane, type ContextTempTab } from "../components/context/ContextPane";
 import { ContextDeliveries } from "../components/context/ContextDeliveries";
@@ -106,8 +106,7 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
     if (tab !== null) context.setTab(tab);
     if (next === "files") openPane("file");
     else if (next === "browser") openPane("browser");
-    else if (next === "changes") openPane("changes");
-    else openPane(next);
+    else if (next !== "changes") openPane(next);
   };
 
   // 关掉一条临时页：插件页关的是插件侧栏状态，其余关的是窗格本身；
@@ -137,6 +136,7 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
   const desired = paneKindForRightTab(activeRightTab);
   const activeKind = desired !== null && dockTabs.includes(desired) ? desired : dockTabs[0] ?? null;
   const dockActive = activeRightTab !== "changes" && activeKind !== null;
+  const popoutKind: PaneKind | null = activeRightTab === "changes" ? "changes" : activeKind;
   const sessionKey = activeId === null ? "home" : runKey(activeWorkspace, activeId);
   return (
     <div className="inspector-col" ref={inspectorColRef} {...(paneTabs.length > 0 || deps.pluginSidebarOpen ? { "data-panes-open": "true" } : {})}>
@@ -154,14 +154,14 @@ export function WorkbenchInspector({ deps, paneTarget, changesFocus, fileTarget,
         rightTab={activeRightTab}
         onRightTabChange={handleRightTabChange}
         tempTabs={tempTabs}
-        headerActions={activeKind !== null ? (
+        headerActions={popoutKind !== null && PANE_OPENABLE.includes(popoutKind) ? (
           <button
             type="button"
             className="iconbtn sm"
             data-context-popout
-            aria-label={paneAriaLabel(activeKind, "popout", strings)}
-            title={paneAriaLabel(activeKind, "popout", strings)}
-            onClick={() => { void window.agent.panePopout(activeKind, activeId ?? undefined); }}
+            aria-label={paneAriaLabel(popoutKind, "popout", strings)}
+            title={paneAriaLabel(popoutKind, "popout", strings)}
+            onClick={() => { void window.agent.panePopout(popoutKind, activeId ?? undefined); }}
           ><ExternalLink size={13} aria-hidden="true" /></button>
         ) : null}
       >

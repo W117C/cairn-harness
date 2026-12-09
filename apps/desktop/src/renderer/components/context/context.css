@@ -1,5 +1,4 @@
 .inspector-col > .context-pane { flex: 1 1 auto; height: auto; }
-.inspector-col > .pane-dock-zone { flex: 1 1 auto; min-height: 0; }
 .context-pane {
   display: flex;
   flex-direction: column;

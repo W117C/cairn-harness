@@ -50,7 +50,7 @@ interface RunQueueDeps {
   activeId: string | null;
   editCtxRef: MutableRefObject<SessionEditContext | null>;
   setEditCtx: (v: SessionEditContext | null) => void;
-  askById: MutableRefObject<Map<string, AskPayload>>;
+  askById: MutableRefObject<Map<string, AskPayload[]>>;
   setLastNotice: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
   queueSeq: MutableRefObject<number>;
   setPendingSend: Dispatch<SetStateAction<boolean>>;
@@ -77,8 +77,10 @@ export function useRunQueue(deps: RunQueueDeps) {
   const persistence = useMemo(() => createQueuePersistence({
     sendQueue, queueWrites, queueDirty, setQueueLocal, setLastError, changed: () => force((n) => n + 1),
   }), [sendQueue, queueWrites, queueDirty, setQueueLocal, setLastError, force]);
-  const setQueueFor = useCallback((sid: string, list: QueuedSend[], workspace?: string | null) =>
-    persistence.setQueueFor(sid, list, workspace === undefined ? workspaceRef.current : workspace), [persistence]);
+  const setQueueFor = useCallback((sid: string, list: QueuedSend[], workspace?: string | null) => {
+    const ws = workspace === undefined ? workspaceRef.current : workspace;
+    return persistence.setQueueFor(sid, list, ws);
+  }, [persistence]);
   const takeQueuedHead = persistence.takeQueuedHead;
   /** 收束链退出时唤醒等它让路的续派。键与 sendQueue 同为 runKey，
    *  同 id 跨工作区的两场 run 各等各的，不会互相叫醒。 */
@@ -153,6 +155,22 @@ export function useRunQueue(deps: RunQueueDeps) {
     }
   }, [runStore, setLastError, setQueueFor, takeQueuedHead, modeBySession, surfaceModeBySession, providerInfo]);
 
+  const supersedePendingAsks = useCallback((sid: string, workspace: string | null, text: string, attachments: RunAttachmentReference[]): boolean => {
+    const sendKey = runKey(workspace, sid);
+    const pendingAsks = askById.current.get(sendKey) ?? [];
+    if (pendingAsks.length === 0) return false;
+    // 先把新消息放进队首，再替旧轮收卡。审批一解开，旧轮就可能立即收束。
+    setQueueFor(sid, enqueueQueued(sendQueue.current.get(sendKey) ?? [], { id: ++queueSeq.current, text, attachments }, true), workspace);
+    for (const ask of pendingAsks) void window.agent.decide(ask.askId, false, "once", "superseded").catch(() => undefined);
+    const distillAsk = pendingAsks.find((ask) => isSessionEndDistillAsk(ask));
+    const notice = distillAsk === undefined
+      ? "上一轮等待的批准已被新消息取代"
+      : "已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）";
+    setLastNotice(notice, sid, workspace);
+    void window.agent.runCancel(sid, workspace ?? undefined).catch(() => undefined);
+    return true;
+  }, [askById, queueSeq, sendQueue, setLastNotice, setQueueFor]);
+
   /** 任意会话的发送入口（预览窗格/后台会话）：与主发送共用插话、队列与 runOn 管線。
    *  `running` 由调用方按目标会话的真实事件态传入；缺省才读本实例 runningSet。
    *  返回值只描述**这一句话**的去向，不代替流里的成败（run 返回 ok:false 已经送达，不回滚）。 */
@@ -167,6 +185,7 @@ export function useRunQueue(deps: RunQueueDeps) {
     const key = runKey(runWs, sid);
     const running = (options.running ?? runStore.isRunning(key)) || runStore.isDraining(key);
     if (running) {
+      if (supersedePendingAsks(sid, runWs, text, attachments)) return { outcome: "queued" };
       if (steerRouteOf({ sessionId: sid, running: true, forceQueue: options.forceQueue === true, attachmentCount: attachments.length, forceSteer: options.forceSteer === true }) === "steer") {
         const steered = await window.agent.runSteer(sid, text, runWs ?? undefined).catch(() => ({ ok: false as const }));
         if (steerAccepted(steered)) return { outcome: "steered" };
@@ -188,7 +207,7 @@ export function useRunQueue(deps: RunQueueDeps) {
     } catch (err) {
       return { outcome: "failed", error: err instanceof Error ? err.message : String(err) };
     }
-  }, [queueSeq, runOn, setQueueFor]);
+  }, [queueSeq, runOn, setQueueFor, supersedePendingAsks]);
 
   /** `forceQueue`（第 9 点）：只入队、不插话。运行中那颗「加入队列」钮点下去必须真的排队——
    *  按钮写着「加入队列」却把话插进当前轮，就是按钮在说谎。
@@ -204,16 +223,7 @@ export function useRunQueue(deps: RunQueueDeps) {
     // 运行中发送 = 入队（收束后 runOn 的循环自动派下一条）。判据用状态机而非渲染态：
     // 收束与点击在同一拍竞争时，runId + draining 是唯一真值。
     if (sid !== null && (runStore.isRunning(sendKey!) || runStore.isDraining(sendKey!))) {
-      // 对话优先跳沉（owner 实证 2026-10-15「记忆沉淀挡住正常对话了」）：本轮收尾的自动沉淀
-      // 正卡在合并审批时，用户按下发送 = 「接着聊」的最高信号——立即拒掉该审批让 run 收束、
-      // 队列开派；否则这条消息会排在记忆审批后面（distill 在 runAgent 尾部，run 不 settle
-      // 队列不动）。拒是 fire-and-forget + 随后同拍同步入队：若 await 审批收束后再入队，
-      // run 可能先 settle、drain 读到空队列收摊，这条消息就孤在表里再没人派。
-      const pendingAsk = askById.current.get(sendKey!);
-      if (pendingAsk !== undefined && isSessionEndDistillAsk(pendingAsk)) {
-        void window.agent.decide(pendingAsk.askId, false).catch(() => undefined);
-        setLastNotice("已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）", sid, sendWorkspace);
-      }
+      if (supersedePendingAsks(sid, sendWorkspace, text, attachments)) return "queued";
       // ---- 2026-12-07 业主裁：回车=排队，插话=显式动作 ----
       // 默认去向是入队（下面那条）；只有「插话」钮会带 forceSteer 进来。
       // 判据仍以主进程的应答为准（`ok:true` = 这一轮真收到了），而不是渲染层自己的 runningSet；
@@ -323,7 +333,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       setPendingSend(false);
       force((n) => n + 1);
     }
-  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking, surfaceModeBySession, pendingSurfaceMode, providerInfo, setDraftRestore, draftRestoreSeq]);
+  }, [supersedePendingAsks, activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking, surfaceModeBySession, pendingSurfaceMode, providerInfo, setDraftRestore, draftRestoreSeq]);
   /** /goal <目标>（2026-10-18）：先把目标写进会话（setGoal），再用目标原文起第一轮。
    *  此前斜杠项只往输入框塞字，发出去就是一条普通消息，目标从未被设过。
    *  返回值只给「打断并发送」判时点（见 send-queue 的 interruptAfterSend）：普通消息返回 undefined
@@ -412,14 +422,17 @@ export function useRunQueue(deps: RunQueueDeps) {
   /** 错误行「重试」（brief 六）：拿最后一轮的用户输入再跑一轮——**追加为新轮，不改写历史**
    *  （本仓事件日志只追加；改写要另开覆盖通道，不在本轮范围）。运行中不动作：Stream 已按
    *  running 隐按钮，这里再兜一次，防键盘/程序化触发双发。 */
-  const handleRetryLast = useCallback(() => {
+  const handleRetryLast = useCallback((afterDenial = false) => {
     const sid = activeIdRef.current;
     if (sid === null || runStore.isRunning(keyOf(sid))) return;
     let rounds = 0;
     for (const e of eventsRef.current) if (e.type === "user_message") rounds += 1;
     const text = rounds === 0 ? null : userTextOfRound(eventsRef.current, rounds);
     if (text === null) { setLastError("重试失败：找不到上一轮的输入原文", sid); return; }
-    void send(text);
+    // 2026-12-07（运行状态第二批）：denied 收束后的「换个办法继续」要带一句前情——
+    // 否则重发的原文看起来和上一次一字不差，模型没有任何理由换做法。
+    const prefix = afterDenial ? "（上次操作被用户拒绝，请换个办法，不要重复同样的做法。）\n\n" : "";
+    void send(prefix + text);
   }, [send, setLastError]);
 
   /** 重启恢复：不自动执行，用户显式点「继续发送」才把队首交给同一条 runOn/权限/沙箱链路。

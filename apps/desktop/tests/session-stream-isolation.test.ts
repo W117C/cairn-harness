@@ -71,13 +71,16 @@ describe("打开会话：先清旧流，读盘期间的增量要合并", () => {
 
 describe("审批卡按会话键控：并发门互不覆盖", () => {
   it("卡按 workspace + session 的限定键存，渲染只取当前会话那张", () => {
-    expect(app).toContain("const [askBySid, setAskBySid] = useState<ReadonlyMap<string, AskPayload>>(new Map());");
+    // 2026-12-07（运行状态第二批）：单卡 → 列表（同会话可停多张，key = askId）。
+    expect(app).toContain("const [askBySid, setAskBySid] = useState<ReadonlyMap<string, readonly AskPayload[]>>(new Map());");
     expect(read("../src/renderer/state/run-readings.ts")).toContain("askBySid.get(activeKey) ?? askBySid.get(\"\")");
   });
 
   it("onAskDone 只删这一张 askId，不再清空整张表", () => {
     const done = between(app, "const offDone = window.agent.onAskDone", "return () =>");
-    expect(done).toContain("payload.askId === p.askId");
+    // 列表实现（2026-12-07）：按 askId 过滤后回写；空列表才删键，绝不整表清空。
+    expect(done).toContain("list.filter((a) => a.askId !== p.askId)");
+    expect(done).toContain("askById.current.delete(key)");
     expect(done).not.toContain("askById.current.clear();");
   });
 });

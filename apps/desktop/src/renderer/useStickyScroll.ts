@@ -123,7 +123,7 @@ export function useStickyScroll(el: HTMLDivElement | null): StickyScroll {
   // 内容长高（流式新行、代码块展开）且仍粘底 ⇒ 跟到底。观察内容包裹层（.reading）。
   useEffect(() => {
     if (el === null) return;
-    const content = el.firstElementChild;
+    const content = el.querySelector<HTMLElement>(".reading") ?? el.firstElementChild;
     if (!content) return;
     const follow = () => {
       // 内容长高 ⇒ 下面可能多出一截 ⇒ 先按**真实位置**重判浮钮（2026-11-01）：

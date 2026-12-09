@@ -24,6 +24,7 @@ import { ArrowDown,Check,Folder } from "lucide-react";
 import { menuNavIndex } from "../components/popover-keys";
 import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useUpdateNotice } from "../state/update-notice";
+import { useChangesHighlight } from "../state/changes-highlight";
 import { registerBrowserLinkHandler } from "../browser-link";
 import { Group,Panel,Separator,type PanelImperativeHandle } from "react-resizable-panels";
 import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectListEntry,ProjectRecord,ProviderInfo,RunAttachmentReference,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
@@ -32,7 +33,6 @@ import type { TextSizeSetting,UiSizeSetting } from "../../../../../src/main/sett
 import type { AppDestination,SectionId } from "../app-controls";
 const AddProjectMenu = lazy(() => import("../components/AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
 const ApprovalCard = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalCard })));
-const BackgroundCommands = lazy(() => import("../components/BackgroundCommands").then((m) => ({ default: m.BackgroundCommands })));
 const SessionDetailsDialog = lazy(() => import("../components/SessionDetailsDialog").then((m) => ({ default: m.SessionDetailsDialog })));
 import type { ChangesFocus } from "../components/ChangesPane";
 import { ClarifyCard } from "../components/ClarifyCard";
@@ -50,6 +50,7 @@ import type { DetailSubTab, RightPaneTab } from "../derived/context-pane";
 import { TerminalDrawer } from "../components/TerminalDrawer";
 import { PlanCard } from "../components/PlanCard";
 import { Popover } from "../components/Popover";
+import { fitAnchoredFixedPopover } from "../components/popover-bounds";
 // 「没配模型」只剩一条提示（2026-12-03 任务 D）：原 ProviderBanner 是第二条长得不一样的告警条，
 // 同一件事两份说法会让用户先分辨「它们是不是同一个问题」——已合并进 ErrorStrip 的 warning 语气。
 import { providerNotConfiguredNotice } from "../provider-failure";
@@ -440,32 +441,29 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     setSessionPreview(null);
     closePane("session");
   }, [activeId, activeWorkspace, sessionPreview, closePane]);
-  // 项目弹层（2026-10-24 第二版）：向上开时按 chip 行上方的**实测空间**封顶。
-  // 只给列表 240px 上限不够——搜索框 + 列表 + 页脚一起仍可能高于可用空间，弹层顶到
-  // 窗口上沿（截图复现：top=0，圆角/阴影被裁）。封顶后列表自己缩，搜索与页脚始终可见。
+  // 项目弹层：以真实触发按钮为锚点做 fixed 定位，按上下余量翻向并限高。
   useEffect(() => {
     if (!chipOpen) return;
     const row = chipRef.current;
     if (row === null) return;
+    const anchorEl = (): HTMLElement => (chipTriggerRef.current?.isConnected === true ? chipTriggerRef.current : null)
+      ?? document.querySelector<HTMLElement>('[data-project-picker="header"] > button, [data-project-picker="chip"] > button') ?? row;
     const place = (): void => {
       const pop = row.querySelector<HTMLElement>(".chip-pop");
       if (pop === null) return;
-      const r = row.getBoundingClientRect();
-      const above = r.top - 58; // 顶栏 48 + 10 留白：弹层压到标题栏同样算被裁
-      const below = window.innerHeight - r.bottom - 10;
-      const down = below > above;
-      pop.classList.toggle("down", down);
-      pop.style.maxHeight = `${String(Math.max(160, Math.min(480, down ? below : above)))}px`;
+      const box = fitAnchoredFixedPopover(anchorEl().getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
+      pop.classList.toggle("down", box.down);
+      Object.assign(pop.style, { position: "fixed", left: `${String(box.left)}px`, right: "auto", width: `${String(box.width)}px`, top: box.top === null ? "auto" : `${String(box.top)}px`, bottom: box.bottom === null ? "auto" : `${String(box.bottom)}px`, maxHeight: `${String(box.maxHeight)}px` });
     };
     place();
-    window.addEventListener("resize", place);
     const ro = new ResizeObserver(place);
     ro.observe(row);
-    return () => { window.removeEventListener("resize", place); ro.disconnect(); };
+    const a = anchorEl();
+    if (a !== row) ro.observe(a);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); ro.disconnect(); };
   }, [chipOpen, chipRef]);
-  // 项目弹层是「搜索 + 最近项目清单」的对话框，不是纯菜单：打开时焦点进入搜索框
-  // （键盘用户不必从触发按钮逐格 Tab）；关闭后焦点若仍在弹层里或掉回 body，
-  // 还给触发按钮。外点关闭不抢焦点（用户点哪儿焦点就在哪儿）。
   const chipTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!chipOpen) return;
@@ -474,6 +472,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     return () => {
       const active = document.activeElement;
       const lost = active === null || active === document.body || (row !== null && row.contains(active));
+      if (lost && chipTriggerRef.current?.isConnected === false) chipTriggerRef.current = document.querySelector<HTMLButtonElement>('[data-project-picker="header"] > button, [data-project-picker="chip"] > button');
       if (lost) chipTriggerRef.current?.focus();
     };
   }, [chipOpen, chipRef]);
@@ -537,6 +536,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const workTodos = useMemo(() => todoProjection(events), [events]);
   const goalVisible = activeId !== null && goalTrace !== null && (goalTrace.stopped === null || dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at);
   useEffect(() => { setDetailsDialog(null); }, [activeId, activeWorkspace]);
+  // 一轮结束且有改动时只高亮顶栏「改动」按钮，不自动弹右栏（ADR 0021）。
+  const changesHighlight = useChangesHighlight({ sessionKey: activeId === null ? "" : runKey(activeWorkspace, activeId), running: runningActive, fileCount, changesVisible: !deps.inspectorCollapsed && activeRightTab === "changes" });
   // 顶栏项目下拉的开合（2026-12-06 第二批第 1 项）。AppToolbar 是纯函数，状态放这里。
   // 2026-12-06 验收小修 1：顶栏项目下拉是**被控层**，开合真相在 Composer 浮层槽（与底栏层互斥）。
   // WorkbenchView 只做投影：槽位给到 project 时才渲染菜单，关项目时回 none。
@@ -598,19 +599,11 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (composerMenuSignal !== null && composerMenuSignal.seq !== 0) applyToolbarLayer("project", false);
   }, [composerMenuSignal, applyToolbarLayer]);
 
-  const { toolbarContext, toolbarCenter, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, activeWorkspaceRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, onOpenDetails: () => { setDetailsDialog("timeline"); }, onStartRename: () => { startBarRename(); }, onPinSession: (pinned) => { if (activeId !== null) void deps.pinSessionById(activeId, pinned); }, onForkSession: (s) => { void deps.forkSessionFromMenu(s); }, onArchiveSession: requestArchiveSession, onOpenLog: (id) => { setLogTarget(id); }, onDeleteSession: requestDeleteSession, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
+  const { toolbarContext, toolbarCenter, toolbarRight } = renderAppToolbar({ strings: headerStrings, settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, outlineTurns, outlineOpen, setOutlineOpen, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, changesHighlight, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, demo: providerInfo?.kind === "demo", onOpenProviderSettings: () => { setSettingsSection("provider"); setSettingsOpen(true); }, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos, projects, recentProjects: recentEnvironmentProjects, worktreeFooter, toolsOpen, onToolsOpenChange: applyToolsOpen, terminalOpen: terminalDrawer.open, onToggleTerminal: terminalDrawer.toggle, activeRightTab, onOpenRightTab: (tab) => { openRightTab(tab); }, onOpenDetails: () => { setDetailsDialog("timeline"); }, onStartRename: () => { startBarRename(); }, onPinSession: (pinned) => { if (activeId !== null) void deps.pinSessionById(activeId, pinned); }, onForkSession: (s) => { void deps.forkSessionFromMenu(s); }, onArchiveSession: requestArchiveSession, onOpenLog: (id) => { setLogTarget(id); }, onDeleteSession: requestDeleteSession, projectMenuOpen: toolbarLayer === "project", onToggleProjectMenu: () => { applyProjectOpen(toolbarLayer !== "project"); }, onCloseProjectMenu: () => { applyToolbarLayer("project", false); }, onOpenProjectBrowser: (trigger) => { applyToolbarLayer("project", false); chipTriggerRef.current = trigger; openChipPopover(); }, onSelectProject: (project) => { applyToolbarLayer("project", false); routeComposerEnvironment(project, { pickProject: selectProject, useThisComputer: () => { closeChip(); setActiveWorkspace(null); activeWorkspaceRef.current = null; if (activeId !== null) newSession(); } }); }, effectiveMode, defaultMode: mode, permissionDeviates, onOpenPermissionMenu: () => { openComposerMenu("perm"); } });
 
     /** 塞进右栏的那批目标与回调（两处落位共用一份，见 InspectorSurface）。 */
   const inspectorWiring = {
-    paneTarget,
-    changesFocus,
-    fileTarget,
-    sessionPreview,
-    setSessionPreview,
-    browserLinkTarget,
-    deliveryTrailItems,
-    deliveryExpandedFor,
-    setDeliveryExpandedFor,
+    paneTarget, changesFocus, fileTarget, sessionPreview, setSessionPreview, browserLinkTarget, deliveryTrailItems, deliveryExpandedFor, setDeliveryExpandedFor,
     onOpenChanges: (round: number, path: string): void => {
       changesFocusSeq.current += 1;
       const file = deliveryTrailItems.find((item) => item.delivery.round === round)?.delivery.files.find((item) => item.path === path);
@@ -870,14 +863,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 >回到原会话</button>
               </div>
             )}
-            {activeId !== null && (
-              <BackgroundCommands key={runKey(activeWorkspace, activeId)} sessionId={activeId} workspace={activeWorkspace ?? undefined} />
-            )}
             {activeId !== null && <SessionLoadNotice loading={queueLoading} error={deps.sessionLoadError} onRetry={deps.retrySessionOpen} />}
-            {/* 运行状态只有一个主场（ADR 0021）：输入区上方的进度条。以前右栏「概览」也画一份，
+            {/* 运行状态只有一个主场（ADR 0021）：输入区上方的进度条（并入后台命令）。以前右栏「概览」也画一份，
                 两边各有自己的数字口径；概览页下架后就剩下这一处。 */}
             {activeId !== null && !showEmpty && (
               <WorkProgressStrip
+                key={runKey(activeWorkspace, activeId)}
                 compact={gateOpen}
                 running={runningActive}
                 elapsedSec={elapsedSec}
@@ -885,6 +876,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 todos={workTodos}
                 goalVisible={goalVisible}
                 goalTrace={goalTrace}
+                sessionId={activeId}
+                workspace={activeWorkspace ?? undefined}
                 onPauseGoal={() => { goalAct({ pause: true }); }}
                 onResumeGoal={() => { goalAct({ resume: true }); }}
                 onClearGoal={() => { goalAct({ clear: true }); }}

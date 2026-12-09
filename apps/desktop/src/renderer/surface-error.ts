@@ -31,7 +31,7 @@ export interface SurfaceError {
 export type SurfaceErrorTone = "danger" | "warning";
 
 /** 错误条上认得的操作。加一个新的 = 这里加一格 + 渲染层接一个副作用，缺一边编译期就红。 */
-export type SurfaceErrorAction = "open-provider-settings" | "open-custom-provider-settings" | "switch-to-demo";
+export type SurfaceErrorAction = "open-provider-settings" | "open-custom-provider-settings" | "switch-to-demo" | "retry-last";
 
 /** 判断一个错误载荷是不是结构化的（渲染层据此选两套排版）。 */
 export function isSurfaceError(value: unknown): value is SurfaceError {

@@ -95,7 +95,7 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
             aria-checked={props.activePath == null}
             className={"menu-item pp-row" + (props.activePath == null ? " on" : "")}
             onClick={() => { props.onSelect(null); props.onClose(); }}
-          ><span>{STR.composer.thisComputer}</span></button>
+          ><span>{STR.composer.thisComputer}</span>{props.activePath == null && <span className="check" aria-hidden="true">✓</span>}</button>
           {others.map((p) => row(p, p.id))}
           {props.onOpenBrowser !== undefined && (
             <>

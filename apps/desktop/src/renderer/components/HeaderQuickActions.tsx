@@ -8,6 +8,7 @@ export interface HeaderQuickActionsProps {
   hasSession: boolean;
   fileCount: number;
   diffStats?: { added: number; removed: number } | null;
+  changesHighlight?: boolean;
   activeRightTab: RightPaneTab | null;
   inspectorOpen: boolean;
   terminalOpen: boolean;
@@ -43,6 +44,7 @@ export function HeaderQuickActions(props: HeaderQuickActionsProps): React.JSX.El
         aria-label={changesLabel}
         title={changesTitle}
         aria-pressed={isChangesActive}
+        data-highlight={props.changesHighlight === true && !isChangesActive ? "true" : undefined}
         onClick={props.onOpenChanges}
       >
         <FileDiff size={14} aria-hidden="true" />
