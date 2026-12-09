@@ -28,7 +28,7 @@ interface RequestPermissionOutcome {
 export function createAcpAskGate(opts: AcpAskGateOptions): AskGate {
   const timeoutMs = Math.max(1, opts.timeoutMs ?? 60_000);
   // notify 在 gate 构造之后才会被调用；用占位引用闭环。
-  let decideRef: ((askId: string, approved: boolean, reason?: "user" | "timeout" | "unattended") => boolean) | null = null;
+  let decideRef: ((askId: string, approved: boolean, reason?: "user" | "superseded" | "timeout" | "unattended") => boolean) | null = null;
   const gate = new AskGate({
     timeoutMs,
     notify: (req: AskRequest) => {

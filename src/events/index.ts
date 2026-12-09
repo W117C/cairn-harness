@@ -22,7 +22,7 @@ export type {
   AutomationTriggeredEvent, AutomationSkippedEvent, AutomationCompletedEvent,
   RunErrorEvent,
   GoalSetEvent, GoalStoppedEvent, GoalPausedEvent, GoalResumedEvent,
-  TurnTruncatedEvent, TurnStopMissingEvent, SurfaceAccountEvent,
+  TurnTruncatedEvent, TurnStopMissingEvent, TurnBoundaryEvent, SurfaceAccountEvent,
   TodoItem, TodoUpdatedEvent,
   AgentEvent,
 } from "./types";

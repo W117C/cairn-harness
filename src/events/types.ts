@@ -833,6 +833,22 @@ export interface TurnStopMissingEvent {
   agent_id?: string;
 }
 
+/** 实时界面的轮界：当前模型输出结束，下一轮还没开始。
+ *  只走实时事件推送，跳过日志与模型上下文。 */
+export interface TurnBoundaryEvent {
+  type: "turn_boundary";
+  ts?: number;
+  /** 第几步（与 user_message / tool_result 的 step 同口径）；同一 step 可能有多条。 */
+  turn: number;
+  /** 这一轮怎么结束的。 */
+  reason: "model_done" | "steering";
+  /** 自动返修的第几拍（2026-12-07）：只在「返修 continue」那一拍带上。
+   *  渲染层据此落一行系统提示（自动返修 1/1）；不带 = 普通轮界。 */
+  repair?: { index: number; max: number };
+  /** worker 子流归因（主 loop 无此字段）。 */
+  agent_id?: string;
+}
+
 /** P0（2026-10-03）：每轮模型面装配账，**观测 only**——只记 `planSurfaceBudget` 已经算出来的
  *  那份账，不参与任何判定、不进模型上下文（见 `context.ts` 的忽略名单与 `sidechat.ts` 的
  *  `return null` 分组）。

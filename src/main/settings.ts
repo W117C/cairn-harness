@@ -7,6 +7,7 @@ import { writeFileAtomic } from "../atomic-write";
 import { ENV_KEYED_PROVIDERS } from "../providers/env-keys";
 import { PROVIDER_ID_RE } from "../providers/provider-identifiers";
 import { effectiveModelTable, findSpecByNameOrId, isKnownProviderId } from "../providers/registry";
+import { parseSearchConfig, SEARCH_DEFAULT_ENDPOINTS, type SearchConfig, type SearchProvider } from "../tools/web-search";
 
 // M2d：第四面板 memory（两层记忆快照 + 会话内 remember 审计投影）；M2e：第五面板 plugins（插件容器）；
 // M2f：第六面板 sidechat（辅助对话：只读旁路会话 + 提升记录投影）；
@@ -108,6 +109,14 @@ export const ROTATION_MAX_PATHS = 32;
 
 export const WALLPAPER_KINDS: readonly WallpaperKind[] = ["none", "image", "video", "web"];
 
+/** 全局联网搜索（2026-12-09）：只存非敏感三件；密钥在钥匙串，全局作用域 id 见 web-search.ts。 */
+export interface GlobalSearchSettings {
+  enabled: boolean;
+  provider: SearchProvider;
+  endpoint: string;
+  allowLocalEndpoint: boolean;
+}
+
 export interface AppSettings {
   layout: LayoutState;
   mode: PermissionMode;
@@ -140,10 +149,16 @@ export interface AppSettings {
   onboarded: boolean;
   /** M4b §2.3：更新 manifest URL（缺省空 = 「未配置更新源」显式态；V1 轻量检查不做自动下载）。 */
   updateManifestUrl: string;
-  /** 联网免批（2026-12-08 业主裁定默认开）：宿主侧默认为 true，只读联网工具（web_search / web_fetch /
-   *  web_doc）自主运行不再逐次弹窗；用户仍可在「设置 › 联网搜索」关闭。SSRF 防护与未受信仓库 fail-closed
-   *  （仅宿主来源生效）均保持不变。 */
+  /** 联网搜索免批（2026-12-09 业主裁：开关，默认开）：开 ⇒ 只读联网工具 `web_search` 不再逐次弹窗；
+   *  关掉则恢复逐次确认。`web_fetch` / `web_doc` 不随这颗开关放行。开关在「设置 › 联网搜索」里，
+   *  关掉即生效。免批只放宽「问不问」，SSRF 闸与 isNetworkCommand / sandbox 出口红线原样不动；
+   *  仍只对宿主来源生效（内存规则，不落盘）。 */
   webAutoApprove: boolean;
+  /** 全局联网搜索配置（2026-12-09 业主裁）：端点/服务商/允许本机端点只存这一份全局，
+   *  不再按项目存（原在 `.agent/config.json` 的 `search` 字段）。API Key 只进系统钥匙串
+   *  （`web-search` owner + 全局作用域 id），绝不写进本文件。`enabled:false` = 显式关；
+   *  运行时全局优先，项目里旧的 `search` 只在全局未配时作回退（CLI / 旧仓兼容）。 */
+  search: GlobalSearchSettings;
   /** 代理 fake-IP 兼容（2026-12-07 业主裁定）：开 = 网络判据放行 198.18.0.0/15 一段
    *  （Clash/Surge 等代理把域名解析到这里）；其余保留段（回环/私网/云元数据/CGNAT/组播/保留）
    *  原样拦。缺省关——这是用户显式选择的例外，不开时失败提示会告诉他在哪开。 */
@@ -231,6 +246,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   updateManifestUrl: "",
   telemetry: false,
   webAutoApprove: true,
+  search: { enabled: false, provider: "searxng", endpoint: "", allowLocalEndpoint: false },
   allowProxyFakeIp: false,
   notifyOnComplete: true,
   routingBandit: false,
@@ -309,6 +325,32 @@ function unitInterval(v: unknown, fallback: number): number {
 /** 玻璃透明度：0..1 再收到 0.6（玻璃再厚就吃掉可读性地板的余量）。 */
 function glassAlphaOf(v: unknown, fallback: number): number {
   return Math.min(0.6, unitInterval(v, fallback));
+}
+
+/** 全局搜索字段：provider 白名单、endpoint 长度上限，坏值回退默认（与壁纸同形）。
+ *  只做结构校验——URL 合法性与 SSRF 在实际检索时由 web-search 闸负责，不在这里重复判。 */
+const SEARCH_PROVIDERS: readonly SearchProvider[] = ["searxng", "brave", "tavily", "custom", "html"] as const;
+
+function validateGlobalSearch(raw: unknown): GlobalSearchSettings {
+  const d = DEFAULT_SETTINGS.search;
+  if (typeof raw !== "object" || raw === null) return { ...d };
+  const r = raw as Record<string, unknown>;
+  return {
+    enabled: r.enabled === true,
+    provider: SEARCH_PROVIDERS.includes(r.provider as SearchProvider) ? (r.provider as SearchProvider) : d.provider,
+    endpoint: typeof r.endpoint === "string" && r.endpoint.trim().length <= 4096 ? r.endpoint.trim() : d.endpoint,
+    allowLocalEndpoint: r.allowLocalEndpoint === true,
+  };
+}
+
+/** 全局搜索 → 工具侧 SearchConfig；enabled=false 或端点解不出合法配置 ⇒ null（= 没配）。 */
+export function globalSearchConfig(settings: Pick<AppSettings, "search">): SearchConfig | null {
+  if (!settings.search.enabled) return null;
+  return parseSearchConfig({
+    provider: settings.search.provider,
+    endpoint: settings.search.endpoint || (settings.search.provider === "brave" || settings.search.provider === "tavily" ? SEARCH_DEFAULT_ENDPOINTS[settings.search.provider] : ""),
+    ...(settings.search.allowLocalEndpoint ? { allowLocalEndpoint: true } : {}),
+  });
 }
 
 /** 壁纸字段：kind 白名单、path 与 kind 从属（kind=none ⇒ path 归零）、revision 非负整数。 */
@@ -443,6 +485,7 @@ export function validateSettings(raw: unknown): AppSettings {
     updateManifestUrl: typeof r.updateManifestUrl === "string" ? r.updateManifestUrl : d.updateManifestUrl,
     telemetry: typeof r.telemetry === "boolean" ? r.telemetry : d.telemetry,
     webAutoApprove: typeof r.webAutoApprove === "boolean" ? r.webAutoApprove : d.webAutoApprove,
+    search: validateGlobalSearch(r.search),
     allowProxyFakeIp: typeof r.allowProxyFakeIp === "boolean" ? r.allowProxyFakeIp : d.allowProxyFakeIp,
     // 缺省开的键走 `d.` 回退（promptCache 同族）：老 settings.json 没有这个键时保持「发通知」。
     notifyOnComplete: typeof r.notifyOnComplete === "boolean" ? r.notifyOnComplete : d.notifyOnComplete,
@@ -535,6 +578,13 @@ export class SettingsStore {
   /** 仓库可设置运行偏好，不能自行授权联网免审批。 */
   async webAutoApproveForRun(): Promise<boolean> {
     return this.source === "host" && (await this.get()).webAutoApprove === true;
+  }
+
+  /** 运行时读全局搜索配置：只有宿主来源能给（workspace 来源的 settings 不许冒充全局）。
+   *  enabled=false / 没配端点 ⇒ null，由调用方回退项目配置或 fail-closed。 */
+  async globalSearchConfigForRun(): Promise<SearchConfig | null> {
+    if (this.source !== "host") return null;
+    return globalSearchConfig(await this.get());
   }
 
   /** 读取：首读落盘校验（坏文件回退默认），后续走缓存。 */

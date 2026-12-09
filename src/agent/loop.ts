@@ -1,5 +1,5 @@
 import { isEnvVerifyCause } from "../events";
-import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
+import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, TurnBoundaryEvent, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
 import type { HookEngine } from "./plugins/hooks";
@@ -37,6 +37,8 @@ export interface LoopOptions {
    *  兼容旧形态：{ next() }（冻结脚本注入的 scripted provider），两种都走同一条事件管线。 */
   provider: Provider | LegacyNextProvider;
   events: EventLog;
+  /** 界面实时轮界。事件日志只收可回放记录，旧版本不需要识别这个类型。 */
+  onTurnBoundary?: (event: TurnBoundaryEvent) => void;
   /** 工作区：工具的路径根、run_shell 的 cwd。 */
   workspace: string;
   sessionLogPath?: string;
@@ -176,6 +178,8 @@ export interface LoopOptions {
   steering?: {
     /** 有插话就取走（take 即清空：同一条不会被两拍各付一遍 token）。空/undefined = 没有。 */
     take: () => readonly string[] | undefined;
+    /** 2026-12-07（运行状态第二批）：还有几条在等（不取走）。自动返修/续跑让路用。 */
+    size?: () => number;
   };
   /** 第 1 点·截断续跑：输出被预算/内容策略砍断时（`turn_truncated`），再要**一轮**把话说完。
    *
@@ -296,6 +300,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   /** 环境拍的独立上限：不占修复额度≠无限重试。耗尽即停，但停因说清楚是 harness 侧。 */
   let envVerifyBeats = 0;
   const MAX_ENV_VERIFY_BEATS = 2;
+  const AUTO_VERIFY_BEATS_MAX = 2;
+  const AUTO_VERIFY_REPAIRS_MAX = 1;
+  const DELIVERY_REPAIRS_MAX = 1;
+  const TRUNCATION_REPAIRS_MAX = 1;
+  const hasWaitingUserInput = () => (opts.steering?.size?.() ?? 0) > 0;
+  const reportTurnBoundary = (turn: number, repair?: TurnBoundaryEvent["repair"]): void => {
+    opts.onTurnBoundary?.({ type: "turn_boundary", turn, reason: "model_done", ...(repair === undefined ? {} : { repair }) });
+  };
   // 上一拍注入给模型的失败摘要：逐字相同即「这一拍没带来新信息」，改注一行提示而非重发整段。
   let lastVerifyDigest: string | null = null;
   // 能力 5：本 run 是否真的落过盘（决定要不要补自动验证），以及自动拍是否已用过。
@@ -303,16 +315,17 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 返修那一支的三个计数：自动拍已跑几拍、上一拍之后是否真的又改过盘、是否已批准再要一轮。
   // 上限写死在这里（1 次返修 / 2 拍），不开 autoVerifyRepair 时这三个变量一个都不参与判断。
   let autoBeats = 0;
+  let autoVerifyRepairs = 0;
   let wroteSinceAutoBeat = false;
   let repairPending = false;
   // 能力 12 交付断言的返修环：本 run 是否已为了补做而多要过一轮（至多一轮）。
-  let deliveryRepairUsed = false;
+  let deliveryRepairBeats = 0;
   /** 第 1 点·终止判定的另一半：本轮是否以「被输出预算/内容策略截断」结束。
    *  与「模型自己说完」在事件流上**长得一模一样**（都是零 tool_call），但语义相反：
    *  前者是**没说完**。见下面收束段那处 `truncationRepair`。 */
   let truncatedThisRun = false;
   /** 截断续跑是否已用过（至多一次，与另两条返修环同一上限形状）。 */
-  let truncationRepairUsed = false;
+  let truncationRepairBeats = 0;
   let deliveryGuardRecorded = false;
   // 换路压力（能力 4/9）：同一调用连败/连抄同一结果时，在那条 tool_result 尾部追加一行提示。
   // 复用 worker 看门那颗纯函数（stuck.ts）与它的阈值，不另造检测器。差别在动作：编排器命中
@@ -1043,10 +1056,12 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // ⑤ 开了 autoVerifyRepair 才允许第二拍：条件是「第一拍是代码红」且「这一轮模型真的又改过盘」，
       //    且 autoBeats 上限 2 ——一次返修、一次重验，红就收束。不开时下面整个判断与今日逐字同形。
       const firstBeat = verifyAttempts === 0;
-      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < 2;
+      // 用户输入优先闸（2026-12-07 运行状态第二批）：steering 里还有用户的话在等
+      // ⇒ 不再自动返修。插话是人的最新意愿；自动返修是 harness 的自选动作，让路。
+      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();
       // 截断续跑和交付返修也能改盘。质量档可在自动验证额度内补验，额度耗尽时拒绝旧证据。
       const qualityRefresh = opts.requireGreenVerify === true && wroteSinceVerifyBeat
-        && autoBeats < 2 && chargedAttempts < maxVerify && envVerifyBeats < MAX_ENV_VERIFY_BEATS;
+        && autoBeats < AUTO_VERIFY_BEATS_MAX && chargedAttempts < maxVerify && envVerifyBeats < MAX_ENV_VERIFY_BEATS;
       if (opts.verify && opts.autoVerify === true && wroteThisRun && (firstBeat || repairBeat || qualityRefresh)) {
         let hasSurface = true;
         try {
@@ -1073,8 +1088,13 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           autoBeats++;
           repairPending = false;
           wroteSinceAutoBeat = false;
-          if (beat === "auto-red" && opts.autoVerifyRepair === true && autoBeats < 2) {
+          if (opts.signal?.aborted) return;
+          // 验证执行期间也能收到一条新消息，决定返修时再读一次。
+          if (beat === "auto-red" && opts.autoVerifyRepair === true && autoBeats < AUTO_VERIFY_BEATS_MAX
+              && autoVerifyRepairs < AUTO_VERIFY_REPAIRS_MAX && !hasWaitingUserInput()) {
             repairPending = true;
+            autoVerifyRepairs += 1;
+            reportTurnBoundary(step, { index: autoVerifyRepairs, max: AUTO_VERIFY_REPAIRS_MAX });
             continue; // 再要一轮：红字由 context.ts 的 autoVerifyNote 投成 user 消息，模型看得见
           }
         }
@@ -1099,8 +1119,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
         // 返修环（与 autoVerifyRepair 同形）：红已落流 ⇒ 再要一轮去补做。
         // 上限**一轮**：补不出来就收束，无限要下去只会把钱烧在不会写的那一趟上。
-        if (opts.deliveryRepair === true && !deliveryRepairUsed) {
-          deliveryRepairUsed = true;
+        // 用户输入优先闸（三处之一，2026-12-07）：交付返修也要让路给排队/插话。
+        if (opts.signal?.aborted) return;
+        if (opts.deliveryRepair === true && deliveryRepairBeats < DELIVERY_REPAIRS_MAX && !hasWaitingUserInput()) {
+          deliveryRepairBeats += 1;
+          reportTurnBoundary(step, { index: deliveryRepairBeats, max: DELIVERY_REPAIRS_MAX });
           continue;
         }
       }
@@ -1114,11 +1137,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // **每 run 至多一轮续跑**，续不出来就收束，不无限要。
       // 缺省开（与 `autoVerify` 同族：这是「把话说完」，不是可选增强）；
       // 关掉它 `truncationRepair: false` 就逐字回到旧行为。
-      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {
-        truncationRepairUsed = true;
+      // 用户输入优先闸（三处之三）：截断续跑同样让路——用户已经在说下一件事了。
+      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {
+        truncationRepairBeats += 1;
         truncatedThisRun = false;
+        reportTurnBoundary(step, { index: truncationRepairBeats, max: TRUNCATION_REPAIRS_MAX });
         continue;
       }
+      reportTurnBoundary(step);
       if (!capReached) {
         if (opts.requireGreenVerify === true) await enforceQualityGate(step);
         return; // 模型认为任务结束（纯文本轮 / 事件源耗尽）；撞帽则落回循环外那条 throw

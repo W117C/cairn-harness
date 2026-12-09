@@ -33,6 +33,11 @@ const PLACEHOLDER = /(?:__[A-Z][A-Z0-9_]*__|\{\{[^}\s]+\}\})/g;
 /** 本地资源引用（相对路径；锚点与协议形态由下面逐条排除）。 */
 const LOCAL_REF = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
 
+/** 静态资源是否作为文件存在。 */
+function isFile(target: string): boolean {
+  try { return statSync(target).isFile(); } catch { return false; }
+}
+
 function lineOf(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index && i < text.length; i++) if (text[i] === "\n") line++;
@@ -72,12 +77,23 @@ function checkFile(abs: string, rel: string): void {
   for (const m of text.matchAll(LOCAL_REF)) {
     const raw = (m[1] ?? "").trim();
     if (raw === "" || raw.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) continue;
-    const target = resolve(dirname(abs), raw.split(/[?#]/u)[0] ?? "");
-    try {
-      if (!statSync(target).isFile()) {
-        findings.push({ file: rel, line: lineOf(text, m.index ?? 0), what: "引用的本地文件不存在：" + raw });
+    const local = raw.split(/[?#]/u)[0] ?? "";
+    const asSibling = resolve(dirname(abs), local);
+    // Vite 把 `public/` 原样挂到产物根：源码 HTML 里的 `./brand/x.png` 在构建产物里
+    // 由 `src/renderer/public/brand/x.png` 提供，并不在 HTML 同目录。检查器按源文件
+    // 查本地引用时必须认这个语义，否则每次 verify 都报一条假红（资源真在、构建也真能跑）。
+    // 先按同目录查（普通 HTML 的正确口径），找不到才沿祖先目录找 `public/`，最多回溯两级
+    // （Vite root=src/renderer，publicDir 就在其下），不向工作区外穿透。
+    const asPublic = (() => {
+      let here = dirname(abs);
+      for (let up = 0; up <= 2; up++) {
+        const candidate = resolve(here, "public", local);
+        if (isFile(candidate)) return candidate;
+        here = dirname(here);
       }
-    } catch {
+      return null;
+    })();
+    if (!isFile(asSibling) && asPublic === null) {
       findings.push({ file: rel, line: lineOf(text, m.index ?? 0), what: "引用的本地文件不存在：" + raw });
     }
   }

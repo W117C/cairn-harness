@@ -32,8 +32,9 @@ import {
   noteScopeApproval,
   scopeKey,
   type AskScope,
+  type EvaluateDecision,
   type GateMeta,
-  type GateVerdict,
+  type McpGrade,
   type PermissionMode,
   type ToolResultWithAudit,
 } from "../permissions";
@@ -59,6 +60,9 @@ export interface GateSession {
 export interface ToolGateDeps {
   /** 会话审批/自治状态（活读；无会话 = null ⇒ 工具门 fail-closed）。 */
   currentSession: () => GateSession | null;
+  /** 2026-12-07（运行状态第二批）：当前 run 的身份（AsyncLocalStorage 里活读）。
+   *  审批卡的三元绑定用它；缺省（旧装配/判卷）⇒ 卡不带 runId，行为不变。 */
+  currentRunId?: () => string | undefined;
 }
 
 let deps: ToolGateDeps | null = null;
@@ -90,8 +94,13 @@ export function denied(name: ToolName | string, mode: PermissionMode, why: strin
  *  ② **这个工具没有执行**（否则模型会以为写了没报成功，再去覆盖一次）；
  *  ③ 下一步允许做什么（等审批变化 / 换合规路径 / 先提方案），不然它只能靠猜。
  *  统一出口：`verdict` 已经落在 gate 结构里，这句话是它的**同源文字面**，不是第二份判据。 */
-export function askDenialText(reason: "user" | "timeout" | "unattended" | undefined): string {
+export function askDenialText(reason: "user" | "superseded" | "timeout" | "unattended" | undefined): string {
   switch (reason) {
+    case "superseded":
+      // 2026-12-07（运行状态第二批）：卡被新消息取代，不是用户针对这次操作的拒绝。
+      // 模型该读到「别再等这张卡、按新消息走」，而不是「换一条路径重做这件事」。
+      return "这张审批卡已被新消息取代（作废）——该工具没有执行。"
+        + "用户已经用新消息接着聊了，回答那张卡已经过时；不要重发同一个调用，按最新消息的要求继续。";
     case "timeout":
       return "审批等待超时（无人应答即按拒绝收束）——该工具没有执行。"
         + "这是授权状态尚未变化，不是本档位禁止这个工具：等用户回应审批卡、或提高权限档位/显式放行后再试，"
@@ -113,7 +122,7 @@ export function askDenialText(reason: "user" | "timeout" | "unattended" | undefi
 export function deniedByAsk(
   name: ToolName | string,
   mode: PermissionMode,
-  reason: "user" | "timeout" | "unattended" | undefined,
+  reason: "user" | "superseded" | "timeout" | "unattended" | undefined,
   gate?: GateMeta,
 ): ToolResult {
   return denied(name, mode, askDenialText(reason), gate);
@@ -151,6 +160,12 @@ type GatedName = "write_file" | "edit_file" | "apply_patch" | "run_shell" | "web
  *  ⇒ 端点必须上卡，批准才是知情的。 */
 export type CardExtra = (args: Record<string, unknown>, ctx: ToolContext) => Record<string, unknown>;
 
+/** 安全模式只补问原本会自动放行的写入。原有的拒绝与审批直接沿用。 */
+function applyWriteApprovalMode(decision: EvaluateDecision, name: string, grade?: McpGrade): EvaluateDecision {
+  if (decision.verdict !== "approve" || process.env.M1E_SAFE_MODE !== "gate" || !isWriteCall(name, grade)) return decision;
+  return { verdict: "ask", layer: "L3-mode", reason: "安全模式 gate：写工具强制审批", risk: decision.risk, riskReasons: [] };
+}
+
 export function gatedTool(
   name: GatedName,
   original: Tool,
@@ -166,34 +181,9 @@ export function gatedTool(
     async run(args, ctx) {
       const s = fixedSession ?? D().currentSession();
       if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
-      // 方案门不再每次刷进 session 入参：权限会话里那份是**活委托**（permissions/plan-state），
-      // worker 与主会话读同一份——上一版只在这三处主会话路径刷新镜像，worker 那条路从不刷 ⇒ 先批后写可绕。
-      // M1e 设置页「产出代码安全模式」最小语义（§11.6）：gate = 写向工具在管线之前强制审批
-      //（setSettings 转发 M1E_SAFE_MODE；src/permissions 冻结，最小接线在本模块）
-      //
-      // ⚠️ 范围必须是**写向**（2026-10-20 独立评审追出）：旧实现对**每个**进门工具都强制审批，
-      // 而这条分支的语义与卡面文案都写着「写工具」。读侧三把（read_file/grep/glob）接进门之后，
-      // 旧形状会让安全模式**每读一个文件都弹一张卡**——这不是更安全，是把设置变成噪声，
-      // 人会开始闭眼点「允许」⇒ 反而更危险。判据用 `isWriteCall`（与 `gatedMcpTool` 同一口径：
-      // 那条早就写了 `isWriteCall(name, info.grade)`，只有这条漏了）。
-      // 不受影响的三把（lsp/render_image/web_fetch）：它们不是写向，但风险等级是 **high**
-      // （`src/permissions/risk.ts`）⇒ 正常管线那层（L4-risk）在四档里照样出卡，
-      // 安全模式这道**本来就是冗余的**（去掉它不改变任何一档的实际行为）。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name as ToolName)) {
-        // 安全模式 gate 是**档位层**自己加的强制审批（发生在 evaluate 之前，所以没有 `d` 可交给
-        // gateBase）；留痕直接构造，layer 用 L3-mode——它就是"档位规定要问人"的那一层。
-        const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
-        if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：写工具强制审批", risk: "none", signal: ctx.signal });
-        // 与下面那条审批分支同一个出口：三种结局（拒绝/超时/无人值守）各自说清，并**带上 verdict**。
-        // 少了 verdict，`lessons.ts` 的 neverExecutedResult 判不出"工具没执行"，这次超时就会被
-        // 记成"执行了但失败"⇒ 得出「这个工具用不了」的错误结论——与 askDenialText 修的是同一族。
-        if (gateR.outcome !== "approved") {
-          return deniedByAsk(name, s.autonomy.mode, gateR.reason,
-            modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
-        }
-      }
-      const d = evaluate(name as ToolName, args, s.autonomy);
+      const policy = evaluate(name as ToolName, args, s.autonomy);
+      const d = applyWriteApprovalMode(policy, name);
+      const safetyOnly = d !== policy;
       const aMode = s.autonomy.mode;
       if (d.verdict === "deny") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: "denied" });
       // 人工批准时人选的 scope（ask 分支才会赋值）——留痕要能回答「是谁放行的、放到哪一档」。
@@ -208,11 +198,11 @@ export function gatedTool(
       const hostGrant = (name as string) === "web_fetch" ? webFetchHostOfUrl(args.url) : undefined;
       // 卡面要知道「总是允许」实际会怎样：host = 按域名生效；downgraded = 点了也会被 L4-risk
       // 降回逐次确认（非 shell + 静态 high）；tool = 裸工具名生效。
-      const alwaysEffect: AlwaysScopeEffect = hostGrant !== undefined
-        ? "host"
-        : (!isShellFamily(name) && d.risk === "high" && staticRisk(name as ToolName, args).level === "high")
-          ? "downgraded"
-          : "tool";
+      let alwaysEffect: AlwaysScopeEffect = "tool";
+      if (hostGrant !== undefined) alwaysEffect = "host";
+      else if (safetyOnly || wantsNetwork || (!isShellFamily(name) && d.risk === "high" && staticRisk(name as ToolName, args).level === "high")) {
+        alwaysEffect = "downgraded";
+      }
       let humanApproved = false;
       if (d.verdict === "ask") {
         if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
@@ -223,11 +213,16 @@ export function gatedTool(
         // 连拦降级（§2.2 双向断路器）：**先算后问**——提示要说的是"此前已连续被拒 N 次"，
         // 挂在下一张卡上才赶得上做决定。不静默、不自动改档：只提示 + 给一键降档按钮。
         const breakerTip = downgradeSuggestion(s.autonomy);
+        // 固定会话由调用方装配，可能没有注册全局工具门。
+        const runId = fixedSession === undefined ? D().currentRunId?.() : undefined;
         const r = await s.askGate.request(name, cardArgs, {
           // 网络命令的批准现在真的放行出网（此前批了也没用——OS 层从没写过 network 规则），
           // 所以把这层后果写进卡片理由：批准必须是知情的。
-          reason: withSkillAllowNote(name, d.reason) + (wantsNetwork ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
+          reason: withSkillAllowNote(name, d.reason) + (wantsNetwork && !safetyOnly ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
           alwaysEffect,
+          // 拒绝标记写入当前轮，工具调用编号随卡一起发给界面。
+          ...(runId === undefined ? {} : { runId }),
+          ...(ctx.callId !== undefined ? { toolCallId: ctx.callId } : {}),
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -251,7 +246,7 @@ export function gatedTool(
         }
         // scope 回写（§10.4）：网络类命令强制 once（出网审计，scope 不放行）
         // scope 回写：出网家族钉 once；web_fetch 有域名时允许 host 级持久授权（范围 = 该域名）。
-        const effScope: AskScope = wantsNetwork && hostGrant === undefined ? "once" : r.scope;
+        const effScope: AskScope = safetyOnly || (wantsNetwork && hostGrant === undefined) ? "once" : r.scope;
         manualScope = effScope;
         // 人工批准已成立 ⇒ 这一条命令这一次执行可以走网络放行支（一次性，不写规则库、不入 scope）。
         // 「asked」由 d.verdict 现算，不另存状态——网络 profile 的三条条件里只有这一条是事件性的。
@@ -293,7 +288,7 @@ export function gatedTool(
         const mapped = mapSandboxTestCommandForWorkspace(command, ctx.workspace, MODEL_SHELL_TEST_ALIASES);
         // 缺省 deny：profile 里不写任何 network 规则 ⇒ 闭箱即全断网（sandbox:check ④ 钉着）。
         // allow 支的取用条件全部住在 networkProfileFor（完全允许档按档放行；其余档要问过且批了）。
-        const network = networkProfileFor({ wantsNetwork, asked: d.verdict === "ask", approved: humanApproved, mode: aMode });
+        const network = networkProfileFor({ wantsNetwork, asked: policy.verdict === "ask", approved: humanApproved, mode: aMode });
         if (args.background === true) {
           const tmp = join(await realpath(ctx.workspace), ".tmp");
           await mkdir(tmp, { recursive: true });
@@ -370,26 +365,20 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
       if (!scopedToolActive(rt, name, info)) {
         return denied(name, s.autonomy.mode, "MCP 工具未激活（先用 mcp_activate）");
       }
-      // 安全模式 gate 必须覆盖 MCP 写工具：旧实现只在 gatedTool 里加这道闸，
-      // 把写操作搬到 MCP（annotations:{} = 非只读）就能在 guided/auto 下整体绕开「写前强制审批」。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name, info.grade)) {
-        const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
-        if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：MCP 写工具强制审批", risk: "none", signal: ctx.signal });
-        if (gateR.outcome !== "approved") {
-          return deniedByAsk(name, s.autonomy.mode, gateR.reason,
-            modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
-        }
-      }
-      const d = evaluate(name as ToolName, args, s.autonomy, info.grade); // MCP scoped 名进同一管线（规则/风险/档位全生效）
+      const policy = evaluate(name as ToolName, args, s.autonomy, info.grade);
+      const d = applyWriteApprovalMode(policy, name, info.grade);
       const aMode = s.autonomy.mode;
       if (d.verdict === "deny") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: "denied" });
       let manualScope: AskScope | undefined;
       if (d.verdict === "ask") {
         if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
         const breakerTip = downgradeSuggestion(s.autonomy);
+        const runId = D().currentRunId?.();
         const r = await s.askGate.request(name, args, {
           reason: withSkillAllowNote(name, d.reason),
+          ...(d !== policy ? { alwaysEffect: "downgraded" } : {}),
+          ...(runId === undefined ? {} : { runId }),
+          ...(ctx.callId === undefined ? {} : { toolCallId: ctx.callId }),
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -407,7 +396,7 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
           return deniedByAsk(name, aMode, r.reason,
             { ...gateBase(d, aMode), verdict: r.reason === "unattended" ? "unattended" : r.reason === "timeout" ? "timeout" : "rejected" });
         }
-        manualScope = r.scope;
+        manualScope = d !== policy ? "once" : r.scope;
         noteManualDecision(s.autonomy);
       } else if (d.auto?.source === "session_scope") {
         noteScopeApproval(s.autonomy);

@@ -660,9 +660,9 @@ function diagnoseViteForm(
   const lifecycle = LIFECYCLE_SCRIPTS.filter((s) => typeof scripts[s] === "string" && (scripts[s] as string).trim() !== "");
   if (lifecycle.length > 0) {
     return unsupported(
-      "package.json 里有安装依赖时自动执行的脚本（" + lifecycle.join("、") + "）",
-      ["命中生命周期脚本：" + lifecycle.join("、")],
-      "先确认这些脚本做了什么；受控纳管意味着以后装删依赖由 Cairn 发起，请把这段自动执行挪出安装链再导入。",
+      "项目可正常使用，暂不支持一键网页预览（package.json 含安装脚本 " + lifecycle.join("、") + "）",
+      ["命中安装期自动执行脚本：" + lifecycle.join("、")],
+      "不影响让 AI 对话和改代码。为安全起见，一键预览暂不自动安装含脚本的依赖；如需看页面，请先在终端手动启动后把地址粘进右侧「浏览器」页。",
     );
   }
   for (const cfg of VITE_CONFIG_FILES) {
@@ -676,25 +676,25 @@ function diagnoseViteForm(
     const hits = VITE_CONFIG_RISKS.filter((r) => r.re.test(text)).map((r) => r.label);
     if (hits.length > 0) {
       return unsupported(
-        "vite 配置里有系统命令或动态执行调用（" + hits.join("、") + "）",
+        "项目可正常使用，暂不支持一键网页预览（vite 配置含系统命令或动态调用：" + hits.join("、") + "）",
         [cfg + " 命中：" + hits.join("、")],
-        "运行面只受控地启动 vite；把这部分自定义挪到构建脚本之外，或先在自己的终端里跑起来。",
+        "不影响让 AI 对话和改代码。为安全起见，请先在自己的终端启动项目，再把本地地址粘贴到右侧「浏览器」页。",
       );
     }
   }
   const lock = NON_PNPM_LOCKFILES.find((f) => isFileAt(root, f));
   if (lock !== undefined) {
     return needsInfo(
-      "这个项目的锁文件是 " + lock + "，与受控安装（pnpm）不配套",
+      "这个项目的锁文件是 " + lock + "，与一键网页预览使用的 pnpm 不配套",
       ["根目录存在 " + lock],
-      "用 pnpm 装一次依赖（会生成 pnpm-lock.yaml，之后预览走缓存），或先在自己的终端里跑起来。",
+      "不影响让 AI 对话和改代码。如需一键预览，用 pnpm 装一次依赖生成 pnpm-lock.yaml；也可自己在终端启动后把地址粘进右侧「浏览器」页。",
     );
   }
   if (entry === null) {
     return needsInfo(
       "是 Vite 项目，但根目录没有入口页 index.html",
       ["package.json 依赖里有 vite", "根目录的网页：" + (htmls.length > 0 ? htmls.join("、") + "（没有 index.html）" : "一个都没有")],
-      "把 Vite 的入口页放到根目录并命名 index.html，再导入一次。",
+      "把 Vite 的入口页放到根目录并命名 index.html，即可开启一键网页预览（不影响 AI 改代码）。",
     );
   }
   const react = deps.includes("react");
@@ -702,7 +702,7 @@ function diagnoseViteForm(
     verdict: "supported",
     runKind: "vite",
     form: react ? "react-vite" : "vite",
-    summary: react ? "React + Vite 项目（受控预览：pnpm 装依赖 + vite 启动）" : "Vite 项目（受控预览：pnpm 装依赖 + vite 启动）",
+    summary: react ? "React + Vite 项目（支持一键网页预览：pnpm 装依赖 + vite 启动）" : "Vite 项目（支持一键网页预览：pnpm 装依赖 + vite 启动）",
     reasons: ["package.json 依赖里有 vite" + (react ? " 与 react" : ""), "根目录入口页 " + entry],
   };
 }
@@ -753,31 +753,31 @@ export function diagnoseProjectDirectory(rootInput: string): ProjectDiagnosis {
     );
   }
 
-  // ⑤ 服务端 / 非受控构建链：点到具体文件。
+  // ⑤ 服务端 / 非内置静态或 Vite 前端形态：点到具体文件。
   for (const m of BACKEND_MARKERS) {
     if (isFileAt(root, m.file)) {
       return unsupported(
-        "这个项目带" + m.label + "（" + m.file + "），不在受控运行的范围内",
+        "项目可正常使用，暂不支持一键网页预览（含" + m.label + "：" + m.file + "）",
         ["根目录存在 " + m.file],
-        "受控纳管只覆盖零依赖静态页与 Vite 前端；带服务端的项目请在自己的终端里跑起来，再把地址粘进浏览器窗格。",
+        "不影响让 AI 对话和改代码。一键预览目前只支持纯静态网页与 Vite 前端；这类项目请在自己的终端跑起来，再把本地地址粘贴到右侧「浏览器」页打开。",
       );
     }
   }
   const phpFile = rootPhpFile(root);
   if (phpFile !== null) {
     return unsupported(
-      "这个项目里有 PHP 文件（" + phpFile + "），不在受控运行的范围内",
+      "项目可正常使用，暂不支持一键网页预览（含 PHP 文件：" + phpFile + "）",
       ["根目录存在 " + phpFile],
-      "受控纳管只覆盖零依赖静态页与 Vite 前端；PHP 项目请在自己的终端里跑起来，再把地址粘进浏览器窗格。",
+      "不影响让 AI 对话和改代码。一键预览目前只支持纯静态网页与 Vite 前端；PHP 项目请在自己的终端跑起来，再把本地地址粘贴到右侧「浏览器」页打开。",
     );
   }
   const deps = declaredDeps(pkg);
   const blocking = BLOCKING_DEPS.find((d) => deps.includes(d));
   if (blocking !== undefined) {
     return unsupported(
-      "这个项目用的是 " + blocking + "，不在受控运行的范围内",
+      "项目可正常使用，暂不支持一键网页预览（使用了 " + blocking + "）",
       ["package.json 的依赖里有 " + blocking],
-      "受控预览写死只跑静态服务与 vite 两条命令；请用自己的工具链跑起来，再把地址粘进浏览器窗格。",
+      "不影响让 AI 对话和改代码。一键预览目前只支持纯静态网页与 Vite 前端；请在自己的终端跑起来，再把本地地址粘贴到右侧「浏览器」页打开。",
     );
   }
 
@@ -791,9 +791,9 @@ export function diagnoseProjectDirectory(rootInput: string): ProjectDiagnosis {
   const nonVite = NON_VITE_DEPS.find((d) => deps.includes(d));
   if (nonVite !== undefined) {
     return unsupported(
-      "这个项目用 " + nonVite + " 构建，不在受控运行的范围内",
+      "项目可正常使用，暂不支持一键网页预览（使用了 " + nonVite + "）",
       ["package.json 的依赖里有 " + nonVite + "，且没有 vite"],
-      "受控预览只认 vite 这一条构建链；请用自己的工具链跑起来，再把地址粘进浏览器窗格。",
+      "不影响让 AI 对话和改代码。一键预览目前只支持纯静态网页与 Vite 前端；请在自己的终端跑起来，再把本地地址粘贴到右侧「浏览器」页打开。",
     );
   }
 
@@ -802,7 +802,7 @@ export function diagnoseProjectDirectory(rootInput: string): ProjectDiagnosis {
       verdict: "supported",
       runKind: "static",
       form: "static-html",
-      summary: "零依赖静态网页（入口 " + entry + "）",
+      summary: "纯静态网页（支持一键网页预览，入口 " + entry + "）",
       reasons: [
         "根目录有网页入口 " + entry,
         ...(htmls.length > 1 ? ["另有 " + String(htmls.length - 1) + " 个同级网页，按相对路径互相引用"] : []),
@@ -811,21 +811,21 @@ export function diagnoseProjectDirectory(rootInput: string): ProjectDiagnosis {
   }
   if (htmls.length > 0) {
     return needsInfo(
-      "这个文件夹里有网页，但没有入口页 index.html",
+      "这个文件夹里有网页，但缺少入口页 index.html",
       ["根目录的网页：" + htmls.join("、")],
-      "把主页改名成 index.html（或新增一个）再导入一次，静态预览按这个名字找首页。",
+      "不影响让 AI 改代码；如需开启一键网页预览，把主页改名成 index.html 即可。",
     );
   }
   if (pkg !== null) {
     return unsupported(
-      "package.json 里没有 vite，也没找到网页入口",
-      ["package.json 存在，但依赖里缺少 vite；根目录也没有 index.html"],
-      "受控预览只认零依赖静态页与 vite 前端；请用自己的工具链跑起来，再把地址粘进浏览器窗格。",
+      "项目可正常使用，暂不支持一键网页预览（package.json 里没有 vite，也没找到 index.html）",
+      ["项目里有 package.json，但未配置 vite；根目录也没有 index.html"],
+      "不影响让 AI 对话和改代码。如需预览页面，请先在终端手动启动项目，再把本地地址粘贴到右侧「浏览器」页打开。",
     );
   }
   return unsupported(
-    "这个文件夹里没有可预览的网页入口",
+    "项目可正常使用，暂不支持一键网页预览（未找到网页入口）",
     ["根目录既没有 index.html / index.htm，也没有 package.json"],
-    "把做好的网页放进这个文件夹（入口叫 index.html），或从模板新建一个项目。",
+    "不影响让 AI 对话和改代码。如果以后想预览网页，放一个 index.html 进根目录或在终端启动项目即可。",
   );
 }

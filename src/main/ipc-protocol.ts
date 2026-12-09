@@ -1,7 +1,7 @@
 // IPC 协议：main / preload / renderer 共享的类型（除协议版本常量外全部 type-only，跨层引用
 // 不产生运行时依赖；版本常量是唯一运行时出口，SEMA §3.5/§12——src-execution-path 棘轮的
 // 纯类型面豁免随 Phase 3 版本化撤名，执行路径由 tests/ipc-protocol-version.test.ts 供给）。
-import type { AgentEvent, EventRef, SessionRef, SessionView } from "../events";
+import type { AgentEvent, EventRef, SessionRef, SessionView, TurnBoundaryEvent } from "../events";
 import type { PermissionMode } from "../permissions";
 import type { SessionSurfaceMode } from "../surface-mode";
 import type { ToolName } from "../tools/base";
@@ -45,6 +45,8 @@ export type { PluginImportRequest, PluginSource } from "./plugin-source";
 export type { PluginUpdateCheck, PluginUpdateStatus } from "./plugin-update-check";
 
 export type { AgentEvent } from "../events";
+/** 现有实时推送通道也能通知界面收起上一段回复。会话历史仍用 AgentEvent。 */
+export type LiveAgentEvent = AgentEvent | TurnBoundaryEvent;
 export type { PermissionMode } from "../permissions";
 export type { AppSettings } from "./settings";
 export type { AddProjectInput, ProjectRecord } from "./project-registry";
@@ -193,7 +195,7 @@ export type { SearchProvider } from "../tools/web-search";
  *        run_started / run_finished 合成事件（不带 agent_id，与 agent_status 的 worker 子流区分）。
  *  v88 = AskPayload.alwaysEffect（卡上「总是允许」实际落在哪一档：tool / host / downgraded）；
  *        web_fetch 的 always 改按 URL host 落库（permissions.always.json 的 pattern 列）。 */
-export const IPC_PROTOCOL_VERSION = 88;
+export const IPC_PROTOCOL_VERSION = 89;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -586,7 +588,8 @@ export interface AskOutcomePayload {
   askId: string;
   outcome: "approved" | "rejected";
   /** M4a 增 "unattended"：无人值守 fail-closed 自动拒绝（§12.2.4）。 */
-  reason: "user" | "timeout" | "unattended";
+  /** superseded（v89）：卡被新消息取代（作废），不是用户动手拒的。 */
+  reason: "user" | "superseded" | "timeout" | "unattended";
 }
 /** 导入许可证的结果：取消是合法结果；ok=false 时 state 供界面解释（文件未被覆盖）。 */
 export type LicenseImportResult = { canceled: true } | ({ canceled?: false } & LicenseImportOutcome);
@@ -711,7 +714,12 @@ export interface RunControlResponse {
 /** preload 暴露给 renderer 的 API（window.agent）。 */
 export interface AgentApi {
   run(req: RunRequest & { sessionId?: string }): Promise<RunResponse>;
-  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always"): Promise<boolean>;
+  /** 决议一张审批卡。reason（2026-12-07 运行状态第二批）：`user` = 用户亲手点；
+   *  `superseded` = 这张卡被新消息取代（作废），**不**算用户拒绝（不置 denied 收束）。 */
+  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always", reason?: "user" | "superseded"): Promise<boolean>;
+  /** 排队消息播报（2026-12-07 运行状态第二批）：渲染层把该会话队列长度告诉主进程。
+   *  loop 的自动返修/goal 续跑据此让路——「用户有话在等」不只 steering 盒里那一种。 */
+  queueHint(sessionId: string, count: number, workspace?: string): Promise<boolean>;
   /** 澄清门：表单提交（card_action form_submit），值挂回原 tool_use id。 */
   submitClarify(callId: string, answers: ClarifyAnswers): Promise<boolean>;
   /** 方案门：批准 / 拒绝当前 plan（card_action plan_decide）。 */
@@ -738,7 +746,7 @@ export interface AgentApi {
   runSteer(sessionId: string, text: string, workspace?: string): Promise<RunControlResponse>;
   /** M1d 手动压缩入口（M1e 起 preload 暴露：token 面板按钮）。 */
   compact?(sessionId?: string, workspace?: string): Promise<CompactResponse>;
-  onEvent(cb: (e: AgentEvent) => void): () => void;
+  onEvent(cb: (e: LiveAgentEvent) => void): () => void;
   onAsk(cb: (p: AskPayload) => void): () => void;
   /** 原生菜单命令（main → 渲染层）：id 见 apps/desktop/src/shared/menu-commands.ts。
    *  为什么走 push 而不是让主进程直接干活：菜单里绝大多数动作的真身在渲染层（要点亮浮层、

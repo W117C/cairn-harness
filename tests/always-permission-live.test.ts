@@ -2,8 +2,17 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PermissionRule, ToolResultWithAudit } from "../src/permissions";
+import type { AgentEvent } from "../src/events";
+import type { AskScope, PermissionRule, ToolResultWithAudit } from "../src/permissions";
 import { alwaysRulesPath } from "../src/permissions/rules";
+
+function lastToolResult(events: readonly AgentEvent[]): Extract<AgentEvent, { type: "tool_result" }> | undefined {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (event?.type === "tool_result") return event;
+  }
+  return undefined;
+}
 
 const temporaryDirs: string[] = [];
 afterEach(async () => {
@@ -12,7 +21,7 @@ afterEach(async () => {
   await Promise.all(temporaryDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-async function setup(project: PermissionRule[] = [], global: PermissionRule[] = []) {
+async function setup(project: PermissionRule[] = [], global: PermissionRule[] = [], initialScope: AskScope = "always") {
   vi.resetModules();
   const dir = await mkdtemp(join(tmpdir(), "always-permission-live-"));
   temporaryDirs.push(dir);
@@ -33,7 +42,7 @@ async function setup(project: PermissionRule[] = [], global: PermissionRule[] = 
   const { AskGate } = await import("../src/main/ask-gate");
   const { gatedTool, setToolGateDeps } = await import("../src/main/tool-gates");
   const requests: string[] = [];
-  let scope: "always" | "once" = "always";
+  let scope = initialScope;
   const gate = new AskGate({
     timeoutMs: 3000,
     notify: (request) => {
@@ -98,6 +107,61 @@ describe("总是允许在本轮立即生效", () => {
     await s.shell.run({ command: "pnpm test-other" }, ctx);
     expect(s.requests).toEqual(["run_shell", "run_shell", "run_shell"]);
     expect(s.autonomy.rules).toEqual(s.permissions.loadWorkspacePermissionRules(s.workspace));
+  });
+
+  it("本任务授权跨消息生效，与其他任务、无人值守和同名新日志隔离", async () => {
+    const s = await setup([], [], "session_kind");
+    const scriptPath = join(s.dir, "script.jsonl");
+    await writeFile(scriptPath, [
+      { type: "tool_call", id: "write", name: "write_file", args: { path: "note.txt", content: "saved" } },
+      { type: "assistant_message", content: "done" },
+    ].map((event) => JSON.stringify(event)).join("\n"));
+    vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
+    vi.stubEnv("M0A_PROVIDER", "demo");
+    const { runAgent } = await import("../src/main/agent-runner");
+    const { initSettingsStore, setSettings } = await import("../src/main/settings-handlers");
+    initSettingsStore(join(s.dir, "settings.json"));
+    await setSettings({ autoMemory: false, autoVerify: false, subagentTools: false, safeMode: "off" });
+    const run = { workspace: s.workspace, logPath: join(s.dir, "task.jsonl"), sessionId: "task", mode: "default" as const, askGate: s.gate };
+    await runAgent({ ...run, message: "first" });
+    expect(s.requests).toEqual(["write_file"]);
+
+    s.once();
+    const followup = await runAgent({ ...run, message: "continue" });
+    expect(s.requests).toEqual(["write_file"]);
+    expect(lastToolResult(followup)?.gate).toMatchObject({ layer: "L3-scope", verdict: "auto-approved" });
+
+    const background = await runAgent({ ...run, message: "background", unattended: true, askGate: undefined });
+    expect(lastToolResult(background)?.gate?.verdict).toBe("unattended");
+
+    await runAgent({ ...run, logPath: join(s.dir, "other-workspace-task.jsonl"), message: "distinct log" });
+    expect(s.requests).toEqual(["write_file", "write_file"]);
+
+    // Reusing the name after an external replacement must not revive the old task's consent.
+    await writeFile(join(s.dir, "replacement.jsonl"), "");
+    const { rename } = await import("node:fs/promises");
+    await rename(join(s.dir, "replacement.jsonl"), run.logPath);
+    await runAgent({ ...run, message: "new task" });
+    expect(s.requests).toEqual(["write_file", "write_file", "write_file"]);
+    await expect(readFile(alwaysRulesPath(s.workspace))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("安全模式与默认档对同一次写入只发一张审批卡", async () => {
+    const s = await setup([], [], "once");
+    vi.stubEnv("M1E_SAFE_MODE", "gate");
+    const result = await s.writer.run({ path: "note.txt", content: "saved" }, { workspace: s.workspace }) as ToolResultWithAudit;
+    expect(s.requests).toEqual(["write_file"]);
+    expect(s.execute).toHaveBeenCalledTimes(1);
+    expect(result.gate).toMatchObject({ layer: "L3-mode", verdict: "approved", scope: "once" });
+  });
+
+  it("安全模式对规则已禁止的写入不发审批卡", async () => {
+    const s = await setup([{ behavior: "deny", tool: "write_file", scope: "always" }]);
+    vi.stubEnv("M1E_SAFE_MODE", "gate");
+    const result = await s.writer.run({ path: "note.txt", content: "saved" }, { workspace: s.workspace }) as ToolResultWithAudit;
+    expect(s.requests).toEqual([]);
+    expect(s.execute).not.toHaveBeenCalled();
+    expect(result.gate).toMatchObject({ layer: "L1-deny", verdict: "denied" });
   });
 
   // 命令链的「总是允许」必须**每段各落一条** allow：`judgeChain` 先 `splitCommandChain` 拆段，

@@ -295,7 +295,7 @@ describe("runDoctor（IO 壳，tmpdir 真工作区）", () => {
     try {
       const r = await runDoctor(ws, { sandbox: { available: true } });
       expect(r.checks.find((c) => c.id === "workspace")!.ok).toBe(true);
-      expect(r.checks.find((c) => c.id === "search")!.detail).toContain("search.endpoint 未配");
+      expect(r.checks.find((c) => c.id === "search")!.detail).toContain("联网搜索未配");
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }
@@ -356,7 +356,7 @@ describe("runDoctor（IO 壳，tmpdir 真工作区）", () => {
       const search = r.checks.find((c) => c.id === "search")!;
       expect(search.ok).toBe(false);
       expect(search.fatal).toBe(false);
-      expect(search.detail).toContain("config.json 存在但解析失败");
+      expect(search.detail).toContain("搜索配置存在但读不到");
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

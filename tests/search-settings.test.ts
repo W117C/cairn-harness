@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSafeStorageBackend, setPluginSecretBackend } from "../src/agent/plugins/secrets";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../src/main/search-settings";
+import { initSettingsStore } from "../src/main/settings-handlers";
 import { loadSearchConfig, makeWebSearch } from "../src/tools/web-search";
 import type { SearchSettingsInput } from "../src/main/ipc-protocol";
 
 let dir: string;
 let config: string;
+let settingsPath: string;
 const input = (patch: Partial<SearchSettingsInput> = {}): SearchSettingsInput => ({
   enabled: true, provider: "searxng", endpoint: "https://search.example", allowLocalEndpoint: false, ...patch,
 });
@@ -20,6 +22,9 @@ const safe = {
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "cairn-search-settings-"));
   config = join(dir, ".agent", "config.json");
+  settingsPath = join(dir, "user-data", "settings.json");
+  await mkdir(join(dir, "user-data"), { recursive: true });
+  initSettingsStore(settingsPath);
   setPluginSecretBackend(null);
 });
 afterEach(async () => {
@@ -29,29 +34,44 @@ afterEach(async () => {
 });
 
 describe("search settings form service", () => {
-  it("reads without networking; saves service URL while preserving unrelated config", async () => {
+  it("reads without networking; saves the global service URL without rewriting project config", async () => {
     await mkdir(join(dir, ".agent"));
-    await writeFile(config, JSON.stringify({ verify: { test: ["pnpm test"] }, search: { future: "keep" } }));
+    const projectConfig = { verify: { test: ["pnpm test"] }, search: { future: "keep" } };
+    await writeFile(config, JSON.stringify(projectConfig));
     expect((await getSearchSettings(dir)).enabled).toBe(false);
     expect((await saveSearchSettings(dir, input())).ok).toBe(true);
-    expect(JSON.parse(await readFile(config, "utf8"))).toMatchObject({ verify: { test: ["pnpm test"] }, search: { future: "keep", provider: "searxng" } });
-    expect(loadSearchConfig(dir)).toMatchObject({ provider: "searxng", endpoint: "https://search.example/" });
+    expect(JSON.parse(await readFile(settingsPath, "utf8"))).toMatchObject({ search: { enabled: true, provider: "searxng", endpoint: "https://search.example/" } });
+    expect(JSON.parse(await readFile(config, "utf8"))).toEqual(projectConfig);
+    expect(await getSearchSettings(dir)).toMatchObject({ enabled: true, provider: "searxng", endpoint: "https://search.example/" });
   });
 
-  it("html provider：保存端点即可，无需 API Key", async () => {
+  it("html provider：保存全局端点即可，无需 API Key", async () => {
     const saved = await saveSearchSettings(dir, input({ provider: "html", endpoint: "https://search.example/html" }));
     expect(saved.ok).toBe(true);
-    expect(loadSearchConfig(dir)).toMatchObject({ provider: "html", endpoint: "https://search.example/html" });
-    expect((await getSearchSettings(dir)).provider).toBe("html");
+    expect(await getSearchSettings(dir)).toMatchObject({ enabled: true, provider: "html", endpoint: "https://search.example/html" });
+    expect(loadSearchConfig(dir)).toBeNull();
   });
 
-  it("refuses corrupt JSON without overwriting it or storing the submitted key", async () => {
+  it("a corrupt project config does not block global saving or get rewritten", async () => {
     await mkdir(join(dir, ".agent"));
-    await writeFile(config, "{broken secret-dont-echo");
+    const brokenProjectConfig = '{broken {"note":"project-only"}';
+    await writeFile(config, brokenProjectConfig);
+    const r = await saveSearchSettings(dir, input());
+    expect(r.ok).toBe(true);
+    expect(JSON.parse(await readFile(settingsPath, "utf8"))).toMatchObject({ search: { enabled: true, provider: "searxng" } });
+    expect(await readFile(config, "utf8")).toBe(brokenProjectConfig);
+  });
+
+  it("refuses to save when the global settings file is corrupt, without storing the key or overwriting it", async () => {
+    installSafeStorageBackend(safe, join(dir, "secrets.json"));
+    await writeFile(settingsPath, "{broken global-secret-marker");
+    initSettingsStore(settingsPath);
     const r = await saveSearchSettings(dir, input({ provider: "brave", endpoint: "", apiKey: "submitted-secret" }));
     expect(r.ok).toBe(false);
-    expect(JSON.stringify(r)).not.toMatch(/submitted-secret|secret-dont-echo/);
-    expect(await readFile(config, "utf8")).toBe("{broken secret-dont-echo");
+    expect(JSON.stringify(r)).not.toContain("submitted-secret");
+    expect(JSON.stringify(r)).not.toContain("global-secret-marker");
+    expect(await readFile(settingsPath, "utf8")).toBe("{broken global-secret-marker");
+    expect((await getSearchSettings(dir)).hasKey).toBe(false);
   });
 
   it("fails closed without encryption and persists encrypted endpoint-scoped keys across backend reinstall", async () => {
@@ -64,7 +84,7 @@ describe("search settings form service", () => {
     installSafeStorageBackend(safe, secrets);
     expect((await saveSearchSettings(dir, draft)).ok).toBe(true);
     expect(await readFile(secrets, "utf8")).not.toContain(draft.apiKey);
-    expect(await readFile(config, "utf8")).not.toContain(draft.apiKey);
+    await expect(readFile(settingsPath, "utf8")).resolves.not.toContain(draft.apiKey);
     setPluginSecretBackend(null);
     installSafeStorageBackend(safe, secrets);
     expect(await getSearchSettings(dir)).toMatchObject({ hasKey: true, keySource: "stored" });
@@ -83,13 +103,15 @@ describe("search settings form service", () => {
     expect(await getSearchSettings(dir)).toMatchObject({ hasKey: false, keySource: "none" });
   });
 
-  it("returns no endpoint credentials when reading pre-existing unsafe URLs", async () => {
+  it("旧项目配置里的不安全 URL 不冒充全局设置错误，也不回显凭据", async () => {
     await mkdir(join(dir, ".agent"));
     for (const endpoint of ["https://user:existing-secret@search.example/?q={query}", "https://search.example/?q={query}&api_key=existing-secret"]) {
       await writeFile(config, JSON.stringify({ search: { endpoint } }));
       const snapshot = await getSearchSettings(dir);
-      expect(snapshot.error).toBeTruthy();
+      expect(snapshot.enabled).toBe(false);
+      expect(snapshot.error).toBeUndefined();
       expect(JSON.stringify(snapshot)).not.toContain("existing-secret");
+      expect(JSON.stringify(snapshot)).not.toContain("search.example");
     }
   });
 

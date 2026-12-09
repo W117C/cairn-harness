@@ -165,3 +165,44 @@ describe("AskGate", () => {
     await gate.request("run_shell", { command: "ls" });
     expect(notifyCalls).toEqual([]);
   });
+
+// 2026-12-07（运行状态第二批）：审批卡三元绑定（runId/toolCallId/askId）+ 按 run 作废。
+// 为什么这三件要一起：没有 runId，「作废旧卡」只能按会话捎——会误杀别的轮；
+// 没有 toolCallId，卡与工具回执只能靠 args 猜；没有 rejectRun，旧卡会驻留到 60s 超时。
+describe("三元绑定与按 run 作废（2026-12-07 运行状态第二批）", () => {
+  it("request 把 runId/toolCallId 带进载荷；rejectRun 只作废该 run 的卡", async () => {
+    const asks: Array<{ askId: string; runId?: string; toolCallId?: string }> = [];
+    const outcomes: Array<{ askId: string; outcome: string; reason: string }> = [];
+    const gate = new AskGate({
+      notify: (r) => asks.push({ askId: r.askId, ...(r.runId !== undefined ? { runId: r.runId } : {}), ...(r.toolCallId !== undefined ? { toolCallId: r.toolCallId } : {}) }),
+      notifyOutcome: (askId, outcome, reason) => outcomes.push({ askId, outcome, reason }),
+    });
+    const p1 = gate.request("run_shell", {}, { runId: "run-a", toolCallId: "call-1" });
+    const p2 = gate.request("write_file", {}, { runId: "run-b" });
+    expect(asks.map((a) => a.runId)).toEqual(["run-a", "run-b"]);
+    expect(asks[0].toolCallId).toBe("call-1");
+    expect(gate.rejectRun("run-a")).toBe(1);
+    expect(gate.pendingCount, "另一轮的卡不能被杀").toBe(1);
+    await expect(p1).resolves.toEqual({ outcome: "rejected", scope: "once", reason: "user" });
+    expect(gate.rejectRun("run-a"), "幂等").toBe(0);
+    expect(gate.decide(asks[1].askId, true)).toBe(true);
+    await p2;
+    // 作废那一条按 user 落流；批准那一条也带 reason=user（决定人就是用户），但 outcome 不同。
+    expect(outcomes.map((o) => o.outcome)).toEqual(["rejected", "approved"]);
+    expect(outcomes.every((o) => o.reason === "user")).toBe(true);
+  });
+
+  it("用户亲手拒绝记到 run 上；rejectRun 作废不等于用户拒绝", async () => {
+    const gate = new AskGate({});
+    void gate.request("run_shell", {}, { runId: "run-x" });
+    expect(gate.consumeUserDeniedRun("run-x"), "还没人拒").toBe(false);
+    expect(gate.decide("ask-1", false, "user")).toBe(true);
+    expect(gate.consumeUserDeniedRun("run-x"), "消费一次").toBe(true);
+    expect(gate.consumeUserDeniedRun("run-x"), "已消费").toBe(false);
+
+    const p = gate.request("run_shell", {}, { runId: "run-y" });
+    expect(gate.rejectRun("run-y")).toBe(1);
+    await p;
+    expect(gate.consumeUserDeniedRun("run-y"), "作废是流程动作，不是用户拒绝").toBe(false);
+  });
+});

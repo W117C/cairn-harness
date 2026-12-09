@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runLoop } from "../agent/loop";
+import { runLoop, type LoopOptions } from "../agent/loop";
 import { openSegmentAfterCompaction } from "./segments-auto";
 // 断面补落（finally 那一格）要用同一枚哨兵 id 与同一份判据——不重抄字符串、不重写谓词。
 import { DELIVERY_GUARD_CALL_ID, describePhantomDelivery, eventsForCurrentRun, findPhantomDelivery } from "../agent/delivery-guard";
@@ -37,7 +37,7 @@ import { notesDigest } from "../agent/quality/notes";
 import { createActionFusion } from "../agent/action-fusion";
 import { SolpiRuntime, privateSessionDirectory, observationRecallSpec, solpiEnabled, type SolpiFlags } from "../agent/solpi-runtime";
 import { createUsageAttributor } from "../agent/usage-attribution";
-import { isSessionLogBusy, markSessionRunLive, unmarkSessionRunLive } from "./session-liveness";
+import { bindSessionApprovals, isSessionLogBusy, markSessionRunLive, unmarkSessionRunLive } from "./session-liveness";
 // 既有消费者（compact 等）从这里取；唯一实现在 session-liveness（删除/重命名也共用）。
 export { isSessionLogBusy } from "./session-liveness";
 import { defaultImpactHook } from "../agent/impact/index.js";
@@ -52,7 +52,7 @@ import { makeWebFetch, type WebFetchDeps } from "../tools/web_fetch";
 import { makeWebDoc } from "../tools/web_doc";
 import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
-import type { AgentEvent, EventLog, GoalTurnOrigin } from "../events";
+import type { AgentEvent, EventLog, GoalTurnOrigin, TurnBoundaryEvent } from "../events";
 import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, readEventsStrict, redactEventForLog, replay, sessionMetaPatch } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
@@ -237,7 +237,11 @@ setStateHandlerDeps({
 });
 
 // 工具门同理（实现住 ./tool-gates）：只需要「当前会话」这一处活状态。
-setToolGateDeps({ currentSession: () => currentSession() });
+setToolGateDeps({
+  currentSession: () => currentSession(),
+  // 三元绑定与「发送时作废旧卡」需要 runId；活读 ALS（并发 run 各自一份 scope）。
+  currentRunId: () => runScopeALS.getStore()?.runId,
+});
 
 // 交互决议面同理（实现住 ./card-action-handlers）：三门 / 会话 emit / 编排器两路 / 取消信号注入。
 setCardActionDeps({
@@ -327,6 +331,9 @@ interface RunScope {
   unattended: boolean;
   orchestrator: Orchestrator | null;
   agentRuntime: LocalAgentRuntime | null;
+  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host 生成，写进审批卡三元绑定）。
+   *  CLI/判卷不传时缺席——卡不带 runId，行为与旧版一致。 */
+  runId?: string;
 }
 const runScopeALS = new AsyncLocalStorage<RunScope>();
 /** 工具闭包取「当前 run」的会话态：run 内 = scope（并发隔离）；run 外遗留路径 = 交互面全局（行为不变）。 */
@@ -525,6 +532,7 @@ interface Hooks {
   onAppend?: (e: AgentEvent, logPath?: string) => void | (() => void);
   onAppendFailed?: (e: AgentEvent, logPath?: string) => void;
   onEvent?: (e: AgentEvent, logPath?: string) => void;
+  onTurnBoundary?: (e: TurnBoundaryEvent, sessionId: string) => void;
   onAsk?: (p: AskPayload) => void;
   onAskOutcome?: (p: AskOutcomePayload) => void;
 }
@@ -929,6 +937,9 @@ export interface ImpactOptions {
 }
 
 export interface RunOptions extends SolpiFlags, ImpactOptions {
+  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host → RunOverrides → 这里）。
+   *  只进审批卡三元绑定，不进模型上下文。 */
+  runId?: string;
   /** 能力 5 收束闸：写过盘但模型没自调 verify 时，收束前补一拍验证并把红字落进事件流。
    *  缺省**开**（同族是 `impactAnalysis` / `promptCache`）；一拍 = 真跑一遍 lint/test。 */
   autoVerify?: boolean;
@@ -987,6 +998,7 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   onAppend?: (e: AgentEvent) => void | (() => void);
   onAppendFailed?: (e: AgentEvent) => void;
   onEvent?: (e: AgentEvent) => void;
+  onTurnBoundary?: LoopOptions["onTurnBoundary"];
   /** 缺省 = 非交互（ask 按 deny，fail-closed，与 M0 一致）。 */
   askGate?: AskGate;
   /** 缺省 = 不做沙箱包裹。 */
@@ -1056,33 +1068,34 @@ function lspConfigured(workspace: string): boolean {
   }
 }
 
-/** 该工作区有没有配搜索端点（`.agent/config.json` 的 `search.endpoint` 且含 {query}）。
- *  判据与工具本体同源（`loadSearchConfig`）；坏 JSON 按「没配」处理——口径同 lspConfigured。 */
-function searchConfigured(workspace: string): boolean {
+/** 全局搜索配置优先（2026-12-09 业主裁「做出全局的」）：每场 run 先读宿主 settings.json 的
+ *  `search`（`store().globalSearchConfigForRun()`，只有宿主来源能给）；读不到才回退工作区
+ *  `.agent/config.json` 的旧 `search`（CLI / 旧仓兼容）。坏 JSON 按「没配」处理——口径同
+ *  lspConfigured。一次 run 只读一次，工具与审批卡共用同一份快照，不中途漂移。 */
+async function effectiveSearchConfig(workspace: string): Promise<SearchConfig | null> {
   try {
-    return loadSearchConfig(workspace) !== null;
-  } catch {
-    return false;
-  }
+    const globalCfg = await store().globalSearchConfigForRun();
+    if (globalCfg !== null) return globalCfg;
+  } catch { /* 全局读失败 ⇒ 回退项目配置，不让整轮 run 起不来 */ }
+  try { return loadSearchConfig(workspace); } catch { return null; }
 }
 
+/** 该工作区有没有可用搜索端点（全局或项目回退）。判据与工具本体同源（`effectiveSearchConfig`）。 */
+function searchConfigured(cfg: SearchConfig | null): boolean {
+  return cfg !== null;
+}
 
 /** 审批卡上要**多显示**的字段：`web_search` 的目的地（2026-10-19 独立评审追出）。
  *
- *  端点不在模型给的 args 里（它来自工作区的 `.agent/config.json`）⇒ 卡上只有 `{"query":"…"}`，
- *  人不知道这次要把查询发到哪去 ⇒ 那次批准是**不知情**的。而这一格正好是出网面：
- *  一个克隆来的仓只要带一份 `.agent/config.json`（`search.endpoint` +
- *  `allowLocalEndpoint:true`），端点就能指向回环/内网/云元数据地址，而卡上**看不出这件事**。
- *  ⇒ 端点（与"该端点允许访问本机/内网"这件事）必须上卡，批准才是知情的。
- *
- *  读侧失败（配置坏了/读不到）**不遮蔽**这件事：卡上照样说"端点读不到"，
- *  而不是安静地显示成"没有端点"——那会把"看不出来"变成"看不出来且以为没问题"。 */
-function searchCardExtra(workspace: string): CardExtra {
+ *  端点不在模型给的 args 里（来自本场 run 已定形的搜索配置快照）⇒ 卡上只有 `{"query":"…"}`，
+ *  人不知道这次要把查询发到哪去 ⇒ 那次批准是**不知情**的。全局配置下端点由用户自己在设置里填，
+ *  但回退路径读的是项目文件——克隆来的仓带一份 `.agent/config.json`（`search.endpoint` +
+ *  `allowLocalEndpoint:true`）就能把端点指向回环/内网/云元数据地址，卡上必须看得见这件事。
+ *  ⇒ 端点（与"该端点允许访问本机/内网"这件事）必须上卡，批准才是知情的。 */
+function searchCardExtra(cfg: SearchConfig | null): CardExtra {
   return (args) => {
     const query = typeof args.query === "string" ? args.query : "";
-    let cfg: SearchConfig | null = null;
-    try { cfg = loadSearchConfig(workspace); } catch { cfg = null; }
-    if (cfg === null) return { endpoint: "（端点读不到：工作区的 .agent/config.json 没有可用的 search.endpoint）" };
+    if (cfg === null) return { endpoint: "（端点读不到：没有可用的全局搜索配置，项目里也没有 search.endpoint）" };
     const shown = cfg.endpoint.replaceAll("{query}", query === "" ? "{query}" : encodeURIComponent(query));
     return {
       endpoint: shown,
@@ -1234,16 +1247,15 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 交互 run 不限时（等人语义不变，仅随取消信号收束）。
   const UNATTENDED_GATE_WAIT_MS = 60_000;
   // M1c：两层规则库加载（项目 <workspace>/.agent/permissions.json + 全局占位）；解析失败 fail loud 拒载
-  // 联网免批（2026-11-05 业主裁「为什么每次都要问联网」）：设置开关开 ⇒ 给 web_search / web_fetch
-  // 种**内存** allow 规则（只活在本场 run，不落 permissions.json——总闸在设置里，规则文件保持
-  // 用户手写纯净）。放行走既有 L3-rule 层（只豁免 critical，web 是 high）；命令侧的网络红线
+  // 联网搜索免批（2026-12-09 业主裁「不需要我批准」且选了「做成开关，默认开」）：设置开关开 ⇒
+  // 只给 `web_search` 种**内存** allow 规则（只活在本场 run，不落 permissions.json——总闸在设置里，
+  // 规则文件保持用户手写纯净）。`web_fetch` / `web_doc` 不随这颗开关放行，仍按各自既有门走。
+  // 放行走既有 L3-rule 层（只豁免 critical，web_search 是 high）；命令侧的网络红线
   // （isNetworkCommand / sandbox 出口）原样不动——放行的是「问不问」，不是风险判据本身。
   const webAuto = await store().webAutoApproveForRun();
   const webAutoRules: PermissionRule[] = webAuto
     ? [
         { behavior: "allow", tool: "web_search", scope: "always", id: "web-auto-approve:web_search" },
-        { behavior: "allow", tool: "web_fetch", scope: "always", id: "web-auto-approve:web_fetch" },
-        { behavior: "allow", tool: "web_doc", scope: "always", id: "web-auto-approve:web_doc" },
       ]
     : [];
   const rules = [
@@ -1276,7 +1288,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   const signal = opts.signal ? AbortSignal.any([opts.signal, runAbort.signal]) : runAbort.signal;
   if (interactive) interactiveRunAbort = runAbort;
   setRunWorkspace(opts.workspace);
-  const runScope: RunScope = { session: sessionObj, unattended: !interactive, orchestrator: null, agentRuntime: null };
+  const runScope: RunScope = { session: sessionObj, unattended: !interactive, orchestrator: null, agentRuntime: null, ...(opts.runId !== undefined ? { runId: opts.runId } : {}) };
   runScopeALS.enterWith(runScope); // 本 run 整条异步链（loop await / 门等待 / 工具执行）都在 scope 内
   // P1（审查）：plan 门状态随 run 隔离——并发 run 互不污染（permissions ALS）。
   // planRequired = run 级武装的 plan 模式（2026-11-03 起 UI 不再武装，agent 自判是否先出方案；
@@ -1296,6 +1308,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 所以这里给闭包不给快照；空串 = 「这一笔定不了价」（剧本 / demo 通道恒空，绝不拿档位名冒充真钱）。
   let mainUsageModel = "";
   const usageAttribution = createUsageAttributor(() => mainUsageModel);
+  let saveSessionApprovals: (() => void) | undefined;
+  const approvalGate = interactive && opts.noAnswerer !== true && opts.sessionId !== undefined ? opts.askGate : undefined;
   // 反思位（闭环 v2 · 批次 A2）的构造口：modelSelection / pipeline 等只在 try 内可见，
   // 而收束读数在 finally 之后调——所以闭包在 try 内赋值、在 try 外消费（同 mainUsageModel 的形状）。
   let reflectProviderFor: ((instruction: string) => Provider) | undefined;
@@ -1303,6 +1317,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 上一场（同日志）的尾工（收尾沉淀）若还在写，先在已占位状态下等它让位收束再动笔——同一份 JSONL 不并发写。
     // 绝不 reject（见 awaitSessionTailWork），且放在 try 内保证任何后续分支必经 finally 解锁。
     await awaitSessionTailWork(opts.logPath);
+    if (approvalGate) {
+      saveSessionApprovals = await bindSessionApprovals(opts.logPath, opts.workspace, approvalGate, sessionObj.autonomy);
+    }
     // M1e 会话模式：sessionId 在场 = 会话列表里的既有会话，append（JSONL 即会话，重放无损）；
     // 无 sessionId = 旧行为（每轮新日志，e2e/ipc-check 等脚本路径字节不变）。
     if (!opts.sessionId) await rm(opts.logPath, { force: true });
@@ -1344,6 +1361,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         } catch (error) {
           opts.onAppendFailed?.(hookEvent);
           throw error;
+        }
+        if (e.type === "user_message" && approvalGate && saveSessionApprovals === undefined) {
+          // A new task's log may first exist after its opening message is appended.
+          saveSessionApprovals = await bindSessionApprovals(opts.logPath, opts.workspace, approvalGate, sessionObj.autonomy);
         }
         commit?.();
         if (!parentFinished && !(e as { agent_id?: string }).agent_id && e.type === "verify_result") solpi?.meter?.recordVerification({ id: `${e.callId}:${e.attempt}`, ok: e.ok, elapsedMs: null }); // worker 子流不进父验证计量（同投影同口径）
@@ -1567,9 +1588,11 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     const diagnoseTool = (await diagnoseSurface(opts.workspace))
       ? createDiagnoseTool({ exec: verifyExec(opts.sandbox ?? null), authorize: authorizeDiagnose })
       : undefined;
-    // M3 检索工具：配了搜索端点才注入（口径同 lsp）。网络类 ⇒ gatedTool 包装 + staticRisk=high
+    // M3 检索工具：配了搜索端点才注入（口径同 lsp；全局优先，项目旧配置回退，见 effectiveSearchConfig）。
+    // 网络类 ⇒ gatedTool 包装 + staticRisk=high（四档一律审批，除非设置里的「联网免批」开着）。
     // （四档一律审批）+ isNetworkCommandCall 钉 once（一次"总是允许"不会把出网永久免批）。
-    const searchTool = searchConfigured(opts.workspace) ? makeWebSearch({ allowProxyFakeIp: () => allowProxyFakeIpCurrent }) : undefined;
+    const effectiveSearchCfg = await effectiveSearchConfig(opts.workspace);
+    const searchTool = searchConfigured(effectiveSearchCfg) ? makeWebSearch({ config: effectiveSearchCfg!, allowProxyFakeIp: () => allowProxyFakeIpCurrent }) : undefined;
     // 出网工具的传输层注入（测试缝，见 RunOptions.webFetchDeps）。按 run 现造一只带门
     // web_fetch，盖掉 installAppTools 挂的那个模块级单件——换掉的只有"字节从哪来"，
     // 包装层与审批语义一字不变。
@@ -1656,7 +1679,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 全量工具表这一行是 G-B 注入工具三面对账的取料面：键必须都留在同一行，
     // 别为了排版拆成 helper；质量档走独立的最小工具表。
     const toolSets = {
-      tools: { ...TOOLS, search_history: historySearchTool, ...(webFetchOverride !== undefined ? { web_fetch: gatedTool("web_fetch", webFetchOverride) } : {}), ...(recall ? { obs_recall: recall } : {}), ...(impactTool ? { impact_query: impactTool } : {}), ...(diagnoseTool ? { diagnose: gatedTool("diagnose", diagnoseTool) } : {}), ...(searchTool ? { web_search: gatedTool("web_search", searchTool, undefined, searchCardExtra(opts.workspace)) } : {}) },
+      tools: { ...TOOLS, search_history: historySearchTool, ...(webFetchOverride !== undefined ? { web_fetch: gatedTool("web_fetch", webFetchOverride) } : {}), ...(recall ? { obs_recall: recall } : {}), ...(impactTool ? { impact_query: impactTool } : {}), ...(diagnoseTool ? { diagnose: gatedTool("diagnose", diagnoseTool) } : {}), ...(searchTool ? { web_search: gatedTool("web_search", searchTool, undefined, searchCardExtra(effectiveSearchCfg)) } : {}) },
     };
     const tools = opts.quality === true
       ? qualityToolTable(QUALITY_MINIMAL_TOOLS)
@@ -1724,6 +1747,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
       }),
       events: { append: pipeline },
+      ...(opts.onTurnBoundary === undefined ? {} : { onTurnBoundary: opts.onTurnBoundary }),
       memoryPrincipal,
       ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
       // 识图的 loop 侧：只负责把 read_image 读到的图存进盒子（取走发生在 provider 组装请求时）。
@@ -2006,6 +2030,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       try { await solpi.finish(await replay(opts.logPath)); }
       catch (err) { console.warn("[solpi] report persistence failed:", err instanceof Error ? err.message : String(err)); }
     }
+    saveSessionApprovals?.();
     unmarkSessionRunLive(opts.logPath);
     if (interactive) session = null; // H3 D-2：unattended run 不清交互面全局（旧实现把在途交互 run 假死）
     if (interactive && interactiveRunAbort === runAbort) interactiveRunAbort = null; // P3（审查）：run 收束即摘取消句柄
@@ -2074,6 +2099,9 @@ export interface RunOverrides
     Omit<ImpactOptions, "impactAnalysis"> {
   workspace?: string;
   logPath?: string;
+  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host 生成）。
+   *  desktop 扩展字段：只进审批卡三元绑定与收束判定，不进模型上下文。 */
+  runId?: string;
   /** 可信宿主解析的记忆身份；绝不从 RunRequest 读取，也不进入模型上下文。 */
   memoryPrincipal?: MemoryPrincipal;
   /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
@@ -2195,7 +2223,7 @@ function runFailureOf(err: unknown): RunFailure | undefined {
 export async function handleAgentRun(
   req: RunRequest,
   over: RunOverrides = {},
-): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean }> {
+): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean; denied?: true }> {
   try {
     const validated = validateRunRequestEnvelope(req, { deferModelLookup: true });
     if (!validated.ok) return { ok: false, error: validated.error };
@@ -2234,7 +2262,7 @@ async function runValidatedRequest(
   over: RunOverrides,
   workspace: string,
   modelSelection: MainModelSelection,
-): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean }> {
+): Promise<{ ok: boolean; error?: string; failure?: RunFailure; attachmentCount?: number; notStarted?: boolean; denied?: true }> {
   let runLock: SessionRunLock | null = null;
   try {
     const sessionId = over.sessionId ?? req.sessionId;
@@ -2345,6 +2373,7 @@ async function runValidatedRequest(
         ...(over.unattended ? { unattended: true as const } : {}),
         ...(over.noAnswerer ? { noAnswerer: true as const } : {}),
         ...(over.signal ? { signal: over.signal } : {}),
+        ...(over.runId !== undefined ? { runId: over.runId } : {}),
         actionFusion: over.actionFusion ?? (await store().get()).actionFusion,
         autoVerify: over.autoVerify ?? (await store().get()).autoVerify,
         ...(over.verifyDeclaration === undefined ? {} : { verifyDeclaration: over.verifyDeclaration }),
@@ -2394,14 +2423,22 @@ async function runValidatedRequest(
           // JSONL 落盘内容不变（pipeline 已 append 原事件）；无 sessionId 的旧脚本路径不带标记。
           hooks.onEvent?.(sessionId !== undefined ? ({ ...e, session_id: sessionId } as AgentEvent) : e, logPath);
         },
+        onTurnBoundary: (e) => {
+          if (sessionId !== undefined) hooks.onTurnBoundary?.(e, sessionId);
+        },
         // #96：`noAnswerer`（cli.ts 在非 TTY 那一路翻的槽）以前只喂 goal 续跑闸，这一行不认它
         // ⇒ 管道形状照样拿交互面那只门去"等人答"，而没有任何人会答：每条写向停 60s。
         // 两个槽现在同向（与下一行 goalNextTurn 的 `unattended || noAnswerer` 同一把判据）。
         askGate: over.unattended || over.noAnswerer === true ? unattendedAskGate : appAskGate,
         sandbox: sandboxState,
       });
+      const hasWaitingUserInput = () => (over.steering?.size() ?? 0) > 0;
+      const deniedByUser = over.runId !== undefined && appAskGate.consumeUserDeniedRun(over.runId);
+      const settled = { ok: true, ...(attachmentCount > 0 ? { attachmentCount } : {}), ...(deniedByUser ? { denied: true as const } : {}) };
+      if (deniedByUser || hasWaitingUserInput()) return settled;
       const next = await goalNextTurn({ logPath, sessionId, unattended: over.unattended === true || over.noAnswerer === true, aborted: () => over.signal?.aborted === true, runModel: modelSelection });
-      if (next === null) return { ok: true, ...(attachmentCount > 0 ? { attachmentCount } : {}) };
+      // 读盘判断目标时，主进程仍可能收到排队通知。
+      if (next === null || over.signal?.aborted || hasWaitingUserInput()) return settled;
       message = next.message;
       goalTurn = next.origin;
     }
@@ -2418,6 +2455,7 @@ async function runValidatedRequest(
     const failure = runFailureOf(err);
     return { ok: false, error: err instanceof Error ? err.message : String(err), ...(failure !== undefined ? { failure } : {}) };
   } finally {
+    if (over.runId !== undefined) appAskGate.consumeUserDeniedRun(over.runId);
     if (runLock !== null) await runLock.release();
   }
 }

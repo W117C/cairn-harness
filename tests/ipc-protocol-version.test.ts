@@ -28,7 +28,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     expectTypeOf<Failure["error"]>().toEqualTypeOf<string>();
   });
 
-  it("bump 版本必须有意为之：现钉 86——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
+  it("bump 版本必须有意为之：现钉 89——改协议形状（AgentApi 增删/字段语义变）= bump 常量 + 同步本格，desktop-panel 提案走同一流水线", () => {
     // v8 → v9（2026-10-16 建议批）：＋suggestNext（「Tab 想下一条」按上下文单发模型调用）。
     // v9 → v10（2026-10-16 能力在场性批）：＋capabilities（搜索端点配没配——让「模型为什么少一把工具」上屏）。
     // v10 → v11（2026-10-16 主界面重做批）：＋gitStatus / gitClone / workspaceSearch / touchProject /
@@ -91,6 +91,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。
     // v86 → v87：一轮 run 的身份（RunResponse.runId / openSession 回包 runId / run_started·run_finished）。
     // v87 → v88：AskPayload.alwaysEffect（卡面按实际授权粒度渲染：tool / host / downgraded）。
-    expect(IPC_PROTOCOL_VERSION).toBe(88);
+    // v88 → v89：排队长度通知；审批作废与用户拒绝分别收束；轮界只随界面实时推送。
+    expect(IPC_PROTOCOL_VERSION).toBe(89);
   });
 });

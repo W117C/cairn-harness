@@ -9,7 +9,7 @@ import { Orchestrator, orchestratorForAgent, orchestratorForApproval, orchestrat
 import type { RespawnArgs } from "../agent/recovery";
 import { cleanOrphanWorktree, type WorktreeCleanupResult } from "../agent/worktree";
 import type { AskScope } from "../permissions";
-import type { AskGate } from "./ask-gate";
+import type { AskGate, AskOutcomeReason } from "./ask-gate";
 import { currentWorkspace } from "./state-handlers";
 
 export interface CardActionDeps {
@@ -39,8 +39,10 @@ function D(): CardActionDeps {
 }
 
 /** IPC "agent:decide" 的处理函数（scope: once / session_kind / always，§10.4 审批卡回写）。 */
-export function handleAgentDecide(askId: string, approved: boolean, scope?: AskScope): boolean {
-  return D().appAskGate().decide(askId, approved, "user", scope ?? "once");
+export function handleAgentDecide(askId: string, approved: boolean, scope?: AskScope, reason: AskOutcomeReason = "user"): boolean {
+  // 2026-12-07（运行状态第二批）：reason 从 IPC 透传。`superseded` = 被新消息取代，
+  // 不是用户拒绝——AskGate 不因此记 userDeniedRuns，本轮终态也就不会是 denied。
+  return D().appAskGate().decide(askId, approved, reason, scope ?? "once");
 }
 
 // ---- M3a：card_action 回写协议（§10.3）——审批应答与取消的唯一事件流入口 ----

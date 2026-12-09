@@ -70,6 +70,9 @@ export function store(): SettingsStore {
   return settingsStore;
 }
 
+/** 转发：全局搜索配置的形状已定义在 settings.ts（校验与它同源），这里只递出去。 */
+export { globalSearchConfig } from "./settings";
+
 export async function getSettings(): Promise<AppSettings> {
   return await store().get();
 }
@@ -77,6 +80,15 @@ export async function getSettings(): Promise<AppSettings> {
 /** 首读发现的问题（必须在 `getSettings()` 之后读才可靠）：调用方据此告诉用户设置没生效。 */
 export function settingsLoadIssue(): SettingsLoadIssue | null {
   return store().loadIssue();
+}
+
+/** 搜索配置落盘前的硬闸：只读检查全局设置文件有没有致命 load issue。
+ *  有 issue 时调用方必须拒绝写入——SettingsStore.applyPatch 会拿默认值覆盖坏文件，
+ *  搜索保存不能借这条路把用户原文洗掉。 */
+export async function assertSettingsWritableForSearch(): Promise<void> {
+  await store().get();
+  const issue = store().loadIssue();
+  if (issue !== null) throw new Error(issue.message);
 }
 
 /** 首读软警告（同样要在 `getSettings()` 之后读）：存量默认档降档这类「改了但必须告知」的事走这里。 */
