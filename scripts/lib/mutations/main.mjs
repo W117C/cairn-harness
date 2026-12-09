@@ -509,7 +509,7 @@ export const MUTATIONS = [
     src: "src/main/tool-gates.ts",
     test: "tests/mcp-grade-gate.test.ts",
     desc: "执行侧不递 info.grade ⇒ 采集面、注册表都齐了，最后一步没接（本仓点名的「接缝都在、末步未接」形状）",
-    apply: (s) => s.replace("      const d = evaluate(name as ToolName, args, s.autonomy, info.grade);", "      const d = evaluate(name as ToolName, args, s.autonomy);"),
+    apply: (s) => s.replace("      const policy = evaluate(name as ToolName, args, s.autonomy, info.grade);", "      const policy = evaluate(name as ToolName, args, s.autonomy);"),
     expectFail: "带 readOnlyHint 的工具体在自主档自动执行（注解真抵达了门）",
   },
   {
@@ -517,7 +517,7 @@ export const MUTATIONS = [
     src: "src/main/tool-gates.ts",
     test: "tests/mcp-grade-gate.test.ts",
     desc: "非交互拒绝时把门给的理由丢掉 ⇒ 模型只看到「非交互模式」，不知道是注解缺失，换路也无从下手（能力 8 可解释）",
-    apply: (s) => s.replace("      const d = evaluate(name as ToolName, args, s.autonomy, info.grade); // MCP scoped 名进同一管线（规则/风险/档位全生效）\n      const aMode = s.autonomy.mode;\n      if (d.verdict === \"deny\") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: \"denied\" });\n      let manualScope: AskScope | undefined;\n      if (d.verdict === \"ask\") {\n        if (!s.askGate) return denied(name, aMode, \"非交互模式（fail-closed）：\" + d.reason, { ...gateBase(d, aMode), verdict: \"unattended\" });", "      const d = evaluate(name as ToolName, args, s.autonomy, info.grade); // MCP scoped 名进同一管线（规则/风险/档位全生效）\n      const aMode = s.autonomy.mode;\n      if (d.verdict === \"deny\") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: \"denied\" });\n      let manualScope: AskScope | undefined;\n      if (d.verdict === \"ask\") {\n        if (!s.askGate) return denied(name, aMode, \"非交互模式（fail-closed）：\", { ...gateBase(d, aMode), verdict: \"unattended\" });"),
+    apply: (s) => s.replace("      const policy = evaluate(name as ToolName, args, s.autonomy, info.grade);\n      const d = applyWriteApprovalMode(policy, name, info.grade);\n      const aMode = s.autonomy.mode;\n      if (d.verdict === \"deny\") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: \"denied\" });\n      let manualScope: AskScope | undefined;\n      if (d.verdict === \"ask\") {\n        if (!s.askGate) return denied(name, aMode, \"非交互模式（fail-closed）：\" + d.reason, { ...gateBase(d, aMode), verdict: \"unattended\" });", "      const policy = evaluate(name as ToolName, args, s.autonomy, info.grade);\n      const d = applyWriteApprovalMode(policy, name, info.grade);\n      const aMode = s.autonomy.mode;\n      if (d.verdict === \"deny\") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: \"denied\" });\n      let manualScope: AskScope | undefined;\n      if (d.verdict === \"ask\") {\n        if (!s.askGate) return denied(name, aMode, \"非交互模式（fail-closed）：\", { ...gateBase(d, aMode), verdict: \"unattended\" });"),
     expectFail: "无注解的工具体在自主档不自动执行，且拒绝原因指明依据（stub 未被调用）",
   },
   {

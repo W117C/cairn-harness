@@ -9,7 +9,11 @@ import { mkdir, realpath } from "node:fs/promises";
 import { createActionFusion } from "../agent/action-fusion";
 import { AUTOMATION_TOOL_NAMES } from "../agent/automation-surface";
 import { DEFERRED_TOOL_NAMES, gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
+import { projectGoal } from "../agent/goal";
+import type { LocalAgentRuntime } from "../agent/local-agent-runtime";
+import type { Orchestrator, SpawnArgs } from "../agent/orchestrator";
 import { currentPluginRuntime, type PluginRuntime } from "../agent/plugins";
+import { replay, type AgentEvent } from "../events";
 import { capMcpDescription, MCP_ACTIVE_TOOL_LIMIT, MCP_CATALOG_DESC_CHAR_LIMIT, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
 import {
   searchToolCatalog,
@@ -21,6 +25,7 @@ import {
   downgradeSuggestion,
   evaluate,
   gateBase,
+  getPlanState,
   isNetworkCommandCall,
   webFetchHostOfUrl,
   isWriteCall,
@@ -30,6 +35,7 @@ import {
   noteCriticalResolved,
   noteManualDecision,
   noteScopeApproval,
+  planGateBlocks,
   scopeKey,
   type AskScope,
   type EvaluateDecision,
@@ -44,9 +50,15 @@ import { isShellFamily, staticRisk } from "../permissions/risk";
 import type { GlmToolSpec } from "../providers/glm";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
 import type { ToolContext, ToolName } from "../tools/base";
+import { createAgentLifecycleTools } from "../tools/agent-lifecycle";
+import { createCancelAgentsTool } from "../tools/cancel_agents";
+import { createRefineGoalTool } from "../tools/refine_goal";
+import { createWaitForAgentsTool } from "../tools/wait_for_agents";
 import type { AskGate } from "./ask-gate";
+import { createGatedRemember } from "./remember-gate";
 import { annotateNetworkDenial, buildSandboxProfile, networkProfileFor, runInSandbox, sandboxEnv, type SandboxStatus } from "./sandbox";
 import { MODEL_SHELL_TEST_ALIASES, mapSandboxTestCommandForWorkspace } from "./sandbox-test-command";
+import { pathOf } from "./sessions";
 
 /** 门评估所需的会话态。主会话从 run scope/全局活读；没有 run scope 的独立面（sidechat）
  *  可以**显式**带一份进来——见 `gatedTool` 的 `fixedSession` 与 `readOnlyGateSession`。 */
@@ -860,4 +872,93 @@ async function persistAlwaysRule(workspace: string, name: string, args: Record<s
     console.error("[permissions] always 规则落库失败:", err instanceof Error ? err.message : String(err));
     return false;
   }
+}
+
+export interface OmitFaceToolDeps {
+  currentSession: () => (GateSession & { sessionId?: string; logPath?: string }) | null;
+  currentOrchestrator: () => Orchestrator | null;
+  currentAgentRuntime: () => LocalAgentRuntime | null;
+  requireSessionsDir: () => string;
+}
+
+/** omit 四旗的执行面注入（幂等，可随并集增长重入）：按标记补装缺的那几件。 */
+export function injectOmitFaceTools(
+  flags: { memory: boolean; subagents: boolean; goal: boolean },
+  omitDeps: OmitFaceToolDeps,
+): void {
+  if (flags.memory) {
+    (TOOLS as unknown as Record<string, Tool>).remember = createGatedRemember({
+      getMode: () => omitDeps.currentSession()?.autonomy.mode ?? "default",
+      isPlanBlocked: () => planGateBlocks(getPlanState()),
+      getAsk: () => {
+        const s = omitDeps.currentSession();
+        if (!s?.askGate) return undefined;
+        return async (args: Record<string, unknown>, signal?: AbortSignal) => {
+          const r = await s.askGate!.request("remember", args, {
+            reason: "记忆写入（默认档逐次审批）", risk: "low", ...(signal !== undefined ? { signal } : {}),
+          });
+          return r.outcome === "approved";
+        };
+      },
+    });
+  }
+  if (flags.subagents) {
+    (TOOLS as unknown as Record<string, Tool>).spawn_agent = {
+      name: "spawn_agent",
+      async run(args, ctx) {
+        const orch = omitDeps.currentOrchestrator();
+        if (!orch) return { ok: false, output: "spawn_agent: 编排器未接线（fail-closed）" };
+        const runtime = omitDeps.currentAgentRuntime();
+        const mode = args.mode;
+        const task = args.task;
+        if (runtime !== null && (mode === "read" || mode === "write") && typeof task === "string") {
+          const spawned = await runtime.spawnWithReceipt({
+            task,
+            mode,
+            ...(typeof args.role === "string" ? { role: args.role } : {}),
+            ...(typeof args.model === "string" ? { model: args.model } : {}),
+            ...(typeof args.max_turns === "number" ? { maxTurns: args.max_turns } : {}),
+            ...(Array.isArray(args.resources) && args.resources.every((item) => typeof item === "string")
+              ? { resources: args.resources as string[] }
+              : {}),
+          }, args as SpawnArgs, { ...(ctx.callId !== undefined ? { callId: ctx.callId } : {}) });
+          return spawned.result;
+        }
+        return orch.spawn(args as SpawnArgs, { callId: ctx.callId });
+      },
+    };
+    (TOOLS as unknown as Record<string, Tool>).wait_for_agents = createWaitForAgentsTool(() => omitDeps.currentOrchestrator());
+    (TOOLS as unknown as Record<string, Tool>).cancel_agents = createCancelAgentsTool(() => omitDeps.currentOrchestrator());
+    const lifecycle = createAgentLifecycleTools(() => omitDeps.currentAgentRuntime());
+    (TOOLS as unknown as Record<string, Tool>).send_agent = lifecycle.send_agent;
+    (TOOLS as unknown as Record<string, Tool>).list_agents = lifecycle.list_agents;
+    (TOOLS as unknown as Record<string, Tool>).resume_agent = lifecycle.resume_agent;
+    (TOOLS as unknown as Record<string, Tool>).close_agent = lifecycle.close_agent;
+  }
+  if (flags.goal) {
+    (TOOLS as unknown as Record<string, Tool>).refine_goal = createRefineGoalTool(async () => {
+      const s = omitDeps.currentSession();
+      if (!s?.sessionId) return null;
+      const targetLog = s.logPath ?? pathOf(omitDeps.requireSessionsDir(), s.sessionId);
+      const events = await replay(targetLog).catch(() => [] as AgentEvent[]);
+      const view = projectGoal(events);
+      if (!view) return null;
+      return {
+        objective: view.spec.objective, maxTurns: view.spec.maxTurns, maxUsd: view.spec.maxUsd,
+        turn: view.turn, stopped: view.stopped,
+      };
+    });
+  }
+}
+
+/** 会话结束停用插件子进程并从全局 TOOLS 摘除本 run 动态注入的插件工具。 */
+export async function finalizeRunPluginRuntime(
+  rtNow: PluginRuntime | null,
+  injectedToolNames: readonly string[],
+  saveSnapshot: (snap: ReturnType<PluginRuntime["snapshot"]>) => void,
+): Promise<void> {
+  if (rtNow) saveSnapshot(rtNow.snapshot());
+  await rtNow?.shutdown().catch(() => {});
+  const table = TOOLS as unknown as Record<string, unknown>;
+  for (const n of injectedToolNames) delete table[n];
 }

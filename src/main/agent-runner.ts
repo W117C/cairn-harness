@@ -2,26 +2,17 @@
 // 工具门：冻结的 runLoop 对 ask 一律拒绝（gate 非 allow 即 deny），因此 loop 固定走 auto 档，
 // 真实门在本模块的工具包装里 —— 复用 src/permissions 的 checkPermission，语义与 M0 一致：
 // read-only 拒副作用 / default 询问（UI 批准才执行）/ auto 放行；沙箱不可用时写工具强制逐条审批。
-import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runLoop, type LoopOptions } from "../agent/loop";
+import { runLoop } from "../agent/loop";
 import { openSegmentAfterCompaction } from "./segments-auto";
-// 断面补落（finally 那一格）要用同一枚哨兵 id 与同一份判据——不重抄字符串、不重写谓词。
-import { DELIVERY_GUARD_CALL_ID, describePhantomDelivery, eventsForCurrentRun, findPhantomDelivery } from "../agent/delivery-guard";
 import { createImageChannel } from "../agent/image-channel";
-import type { SteeringChannel } from "../agent/steering-channel";
 import { buildMap } from "../agent/map/build";
 import { computePrune, writePruneAttachments } from "../agent/prune";
-import {
-  createSessionSummarizer,
-  OPTIONAL_TOOL_NAMES,
-  TOOL_DISCLOSURE_NOTE,
-  type SessionPluginTool,
-} from "../agent/session-provider";
+import { createSessionSummarizer, TOOL_DISCLOSURE_NOTE, type SessionPluginTool } from "../agent/session-provider";
 import { ClarifyGate, PlanGate } from "../agent/gates";
 // M10 拆分：系统提示词面搬去 `src/agent/system-prompt.ts`。**这里既是本地消费、也再导出**——
 // `export … from` 只对外可见、**不进本地作用域**（本次实测踩到：改完立刻 `Cannot find name 'BASE_SYSTEM'`，
@@ -29,13 +20,10 @@ import { ClarifyGate, PlanGate } from "../agent/gates";
 import { BASE_SYSTEM, systemPromptFor } from "../agent/system-prompt";
 import { classifyVerifyFailure, createVerifyHook, defaultExec, withVerifyCauseNote, type ExecFn } from "../agent/verify";
 import { resolveVerifyConfig } from "../agent/verify-plan";
-import type { VerifyDeclaration } from "../events";
 import { QUALITY_MINIMAL_TOOLS, qualityCompactionConfig, qualityThinkingPolicy } from "../agent/quality/policy";
-import { probeEnvironment, renderEnvironmentFacts } from "../agent/quality/env-facts";
 import { qualityToolTable } from "../agent/quality/tools";
-import { notesDigest } from "../agent/quality/notes";
 import { createActionFusion } from "../agent/action-fusion";
-import { SolpiRuntime, privateSessionDirectory, observationRecallSpec, solpiEnabled, type SolpiFlags } from "../agent/solpi-runtime";
+import { SolpiRuntime, privateSessionDirectory, observationRecallSpec, solpiEnabled } from "../agent/solpi-runtime";
 import { createUsageAttributor } from "../agent/usage-attribution";
 import { bindSessionApprovals, isSessionLogBusy, markSessionRunLive, unmarkSessionRunLive } from "./session-liveness";
 // 既有消费者（compact 等）从这里取；唯一实现在 session-liveness（删除/重命名也共用）。
@@ -43,16 +31,12 @@ export { isSessionLogBusy } from "./session-liveness";
 import { defaultImpactHook } from "../agent/impact/index.js";
 import { createImpactQueryTool, impactQuerySpec } from "../tools/impact-query";
 import { createDiagnoseTool, diagnoseSpec, diagnoseSurface } from "../tools/diagnose";
-import { createWaitForAgentsTool } from "../tools/wait_for_agents";
-import { createCancelAgentsTool } from "../tools/cancel_agents";
-import { createAgentLifecycleTools } from "../tools/agent-lifecycle";
-import { createRefineGoalTool } from "../tools/refine_goal";
 import { createCurrentSessionSearchHistoryTool, searchHistorySpec } from "../tools/search-history";
-import { makeWebFetch, type WebFetchDeps } from "../tools/web_fetch";
+import { makeWebFetch } from "../tools/web_fetch";
 import { makeWebDoc } from "../tools/web_doc";
-import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
+import { makeWebSearch, webSearchSpec } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
-import type { AgentEvent, EventLog, GoalTurnOrigin, TurnBoundaryEvent } from "../events";
+import type { AgentEvent, EventLog, GoalTurnOrigin } from "../events";
 import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, readEventsStrict, redactEventForLog, replay, sessionMetaPatch } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
@@ -77,107 +61,54 @@ import { registeredBrowserAgentTools, BROWSER_AGENT_SPECS } from "../agent/brows
 import { activeContentPackNote } from "./evolution/activation-host";
 // 落流前的文本扫描表（`goal_stopped.reason` 已在表上）：异常原文是外部文本，而这条写入点不经
 // loop 那份 redactEventForLog，扫它就得取这张现成的表，不在这里再抄一遍「哪个字段该擦」。
-import { enterPlanRunScope, getPlanState, planGateBlocks, rememberDecision, seedPendingPlanFromEvents, type PermissionMode } from "../permissions";
-import {
-  evaluate,
-  loadWorkspacePermissionRules,
-  type PermissionRule,
-  newAutonomySession,
-} from "../permissions";
+import { enterPlanRunScope, seedPendingPlanFromEvents } from "../permissions";
+import { evaluate, newAutonomySession } from "../permissions";
 import { type ProviderKind } from "./settings";
 import { getLastWorkspace, setRunWorkspace } from "./runner-workspace";
 import { pathOf, sessionExists } from "./sessions";
 import { validateThinkingEffort } from "../providers/capabilities";
 import type { Provider } from "../providers";
-import { customProviderById, isFreeformModelId, withCustomProviders } from "../providers/registry";
+import { withCustomProviders } from "../providers/registry";
 import { loadCustomProviders } from "./custom-provider-store";
 import { customProviderKeyForRun } from "./provider-key-inject";
 import { validateRunRequestEnvelope } from "./run-request";
-import {
-  MODEL_SHELL_TEST_ALIASES,
-  mapSandboxTestCommand,
-  mapSandboxTestCommandForWorkspace,
-  SANDBOX_TEST_ALIASES,
-  workspaceDeclaresVitest,
-} from "./sandbox-test-command";
-export {
-  MODEL_SHELL_TEST_ALIASES,
-  mapSandboxTestCommand,
-  mapSandboxTestCommandForWorkspace,
-  SANDBOX_TEST_ALIASES,
-  workspaceDeclaresVitest,
-};
-import { isImageRunAttachment, validateRunAttachments, type ValidatedRunAttachment } from "./run-attachments";
-import {
-  ProviderKeyMissingError,
-  providerKindFromEnv,
-  preferCheapSelection,
-  resolveMainModel,
-  type MainModelSelection,
-} from "./provider-runtime";
+import { MODEL_SHELL_TEST_ALIASES, mapSandboxTestCommand, mapSandboxTestCommandForWorkspace, SANDBOX_TEST_ALIASES, workspaceDeclaresVitest } from "./sandbox-test-command";
+export { MODEL_SHELL_TEST_ALIASES, mapSandboxTestCommand, mapSandboxTestCommandForWorkspace, SANDBOX_TEST_ALIASES, workspaceDeclaresVitest };
+import { providerKindFromEnv, preferCheapSelection, resolveMainModel, type MainModelSelection } from "./provider-runtime";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
-import { remember } from "../tools/remember";
 import type { ToolName } from "../tools/base";
 export { initMemoryHome } from "../agent/memory/store"; // shell 启动时注入 userData/memory
-import {
-  anonymousMemoryPrincipal,
-  MemoryIdentityError,
-  normalizeMemoryPrincipalForSource,
-  type MemoryAuthority,
-  type MemoryPrincipal,
-} from "../agent/memory/principal";
-import { runSessionEndDistill } from "../agent/memory/distill";
+import { anonymousMemoryPrincipal, MemoryIdentityError, normalizeMemoryPrincipalForSource, type MemoryAuthority } from "../agent/memory/principal";
 import { AskGate } from "./ask-gate";
-import type { AskOutcomePayload, AskPayload, RunFailure, RunRequest } from "./ipc-protocol";
+import type { RunFailure, RunRequest } from "./ipc-protocol";
 import { checkSandbox, runInSandbox, type SandboxStatus } from "./sandbox";
 import { resolveRoutingFlags, type RoutingFlagOverrides } from "./routing-flags";
 import { PluginRuntime, trustFilePathOf, setCurrentPluginRuntime, currentPluginRuntime, expandPromptCommand, expandSkillInvocation, commandInvokeName, skillInvokeName } from "../agent/plugins";
-// `TrustStore` 从**实现文件**取，不从 `../agent/plugins` 取：那边是 `export { … } from "./trust"`
-// 的再导出（只对外可见、不进本地作用域，本文件上面 BASE_SYSTEM 那次搬迁踩过同一个坑）。
 import { TrustStore } from "../agent/plugins/trust";
 import { createVerifyTrustGate } from "./verify-trust-gate";
 import { verifySurfaceFingerprint, type VerifyTrustResolver } from "../agent/verify-trust";
-import {
-  Orchestrator,
-  orchestratorForAgent,
-  parseSpawnedAgentId,
-  type OrchestratorOptions,
-  type SpawnArgs,
-  type WorkerModel,
-} from "../agent/orchestrator";
-import {
-  createLocalAgentRuntime,
-  type LocalAgentOrchestrator,
-  type LocalAgentRuntime,
-} from "../agent/local-agent-runtime";
-// ---- 拆分面（同 provider-key-inject 先例：实现搬去轻模块，本装配根按原路径继续导出）----
-// settings/BYOK/license/更新面 → ./settings-handlers；会话列表与崩溃恢复 → ./session-handlers；
-// 记忆快照与删除 → ./memory-handlers；「最近一次 run 的工作区」单一事实源 → ./runner-workspace。
+import { Orchestrator, type OrchestratorOptions, type SpawnArgs, type WorkerModel } from "../agent/orchestrator";
+import type { LocalAgentRuntime } from "../agent/local-agent-runtime";
 import { setSettingsHostDeps, store } from "./settings-handlers";
 import { requireSessionsDir, resolveSessionRoot } from "./session-handlers";
 import { acquireSessionRunLock, type SessionRunLock } from "./session-lock";
-// 会话/编排器装配面（唯一构造口 + 崩溃恢复兜底 + 扩展接线 + worker shell 出口）2026-10-17 搬去
-// `./session-assembly.ts`（结构债审查报告 #2 的第三缝）。`workerShellRunnerFor` 是导出 API
-// （`tests/worker-sandbox-wiring.test.ts` 直接调它看「装不装」这个决定），故两条都写。
 import { buildSessionOrchestrator, ensureSessionOrchestrator, setSessionAssemblyDeps, workerShellRunnerFor } from "./session-assembly";
 export { workerShellRunnerFor };
-import {
-  automationsScheduled, initScheduler, installAutomationTools,
-  scheduleDataDir, schedulerEverStarted, setSchedulerRuntimeDeps, startScheduler, stopScheduler, updateScheduleCap,
-} from "./scheduler-runtime";
-import {
-  emitGoalEvent, emitGoalStoppedOnThrow, goalNextTurn, setGoalHandlerDeps,
-} from "./goal-handlers";
-import {
-  runSidechatDemo,
-  setSidechatHandlerDeps,
-} from "./sidechat-handlers";
+import { automationsScheduled, installAutomationTools, schedulerEverStarted, setSchedulerRuntimeDeps, updateScheduleCap } from "./scheduler-runtime";
+import { emitGoalEvent, emitGoalStoppedOnThrow, goalNextTurn, setGoalHandlerDeps } from "./goal-handlers";
+import { runSidechatDemo, setSidechatHandlerDeps } from "./sidechat-handlers";
 import { compactSessionLog, firePreCompactHook, runSecurityReportHook } from "./compact-and-report";
 import { currentWorkspace, pluginRuntimeOpts, setPluginSnapshot, setStateHandlerDeps } from "./state-handlers";
+import { finalizeRunPluginRuntime, gatedTool, injectOmitFaceTools, installPluginTools, pluginToolSpecsFromRuntime, resolveLivePluginTool, sessionToolFace, setToolGateDeps } from "./tool-gates";
+import type { Hooks, RunOptions, RunOverrides, RunScope, Session } from "./runner-types";
+import { awaitSessionTailWork, bindTailAbort, registerSessionTailWork } from "./session-tail";
 import {
-  denied, gatedTool, installPluginTools, pluginToolSpecsFromRuntime, resolveLivePluginTool, sessionToolFace, setToolGateDeps,
-  type CardExtra,
-} from "./tool-gates";
+  computeOmitTools, createSessionAgentRuntimeRegistry, effectiveSearchConfig, loadRunPermissionRules,
+  lspConfigured, prepareRunAttachments, qualityContextNote, readRunToolSwitches,
+  resolveRunWorkspace, runFailureOf, searchCardExtra, searchConfigured,
+  startSchedulerService, validateCustomModelSelection,
+} from "./runner-helpers";
+import { cancelOrchestratorOnThrow, emitPhantomDeliveryGuard, scheduleSessionEndDistill } from "./runner-post-loop";
 import {
   setCardActionDeps,
 } from "./card-action-handlers";
@@ -281,20 +212,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // 搬迁是**逐字**的：8 条变异锚点钉在这份文本的字面量上，锚点的 `src:` 已同步改指新文件。
 // （import 在文件头那一段；此处只补再导出——`export … from` 不进本地作用域，不能只写这一条。）
 export { BASE_SYSTEM, systemPromptFor };
-interface Session {
-  mode: PermissionMode;
-  askGate: AskGate | null;
-  sandbox: SandboxStatus | null;
-  /** 当前会话事件管线（落盘 + onEvent 推送）：plan 决议等系统事件经它与 loop 事件同路（与 turn 解耦）。 */
-  emit: ((e: AgentEvent) => Promise<void>) | null;
-  /** M1c 自治等级会话状态：规则库 / scope 记忆 / 断路器（evaluate 的 session 入参）。 */
-  autonomy: ReturnType<typeof newAutonomySession>;
-  /** M1e：会话模式（sessionId 在场 = append 到既有会话，不 rm 日志；headless 脚本 = 旧行为）。 */
-  sessionId?: string;
-  /** 本场 run 的实际事件日志路径（多根项目文件夹会话不在单例 sessionsDir 下，refine_goal 等须读真路径）。 */
-  logPath?: string;
-  actionFusion?: ReturnType<typeof createActionFusion>;
-}
 // 单窗口单任务：UI 串行发 run；ipc:check 亦串行。会话状态仅存活于一次 runAgent。
 let session: Session | null = null;
 
@@ -317,24 +234,7 @@ export function setRecoveryMemoryAuthority(authority: MemoryAuthority | null): v
 // 轮界/门等待/长驻工具透传（loop.ts）。unattended run 不经此通道（其取消归超时闸/门控）。
 let interactiveRunAbort: AbortController | null = null;
 
-// ---- H3（审查 D-2 立项落地）：RunScope —— run 级会话态随异步链传播 ----
-// 旧实现 session/activeOrchestrator 是模块级单例，「后到 run 覆写在途 run」：并发的定时 unattended
-// run 会（a）把交互 run 在途工具的审批路由抢到 unattendedAskGate（自动拒绝）、（b）结束时把
-// session 置 null 使交互 run 的后续工具全部 fail-closed 假死。AsyncLocalStorage 让每个 runAgent
-// 调用的整条异步链（loop await / 门等待 / 工具执行）都读到自己的 scope，工具闭包零签名改动。
-// 交互面全局（session/activeOrchestrator）语义不变：只由交互 run 写入、UI decide/state 投影/
-// 产后审批路由照旧；unattended run 不再触碰全局。已知边界（显式备案）：插件运行时（M2e 全局
-// runtime + TOOLS 注入面）与 appClarify/appPlan 共享门仍是共享面——v1 隔离面 = D-2 验收所限定的
-// 审批路由与权限态投影。
-interface RunScope {
-  session: Session;
-  unattended: boolean;
-  orchestrator: Orchestrator | null;
-  agentRuntime: LocalAgentRuntime | null;
-  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host 生成，写进审批卡三元绑定）。
-   *  CLI/判卷不传时缺席——卡不带 runId，行为与旧版一致。 */
-  runId?: string;
-}
+// ---- H3（D-2）：RunScope —— run 级会话态随异步链传播（类型见 ./runner-types）----
 const runScopeALS = new AsyncLocalStorage<RunScope>();
 /** 工具闭包取「当前 run」的会话态：run 内 = scope（并发隔离）；run 外遗留路径 = 交互面全局（行为不变）。 */
 function currentSession(): Session | null {
@@ -345,80 +245,11 @@ function currentOrchestrator(): Orchestrator | null {
   return runScopeALS.getStore()?.orchestrator ?? activeOrchestrator;
 }
 
-const agentRuntimesByLogPath = new Map<string, LocalAgentRuntime>();
-
 function currentAgentRuntime(): LocalAgentRuntime | null {
   return runScopeALS.getStore()?.agentRuntime ?? null;
 }
 
-function createSessionAgentRuntimeDriver(): LocalAgentOrchestrator {
-  const runOwners = new Map<string, Orchestrator>();
-  const orchestratorForRun = (runId: string): Orchestrator | null =>
-    runOwners.get(runId) ?? orchestratorForAgent(runId);
-
-  return {
-    async spawn(args, ctx) {
-      const orchestrator = currentOrchestrator();
-      if (orchestrator === null) return { ok: false, output: "spawn_agent: 编排器未接线（fail-closed）" };
-      const result = await orchestrator.spawn(args, ctx);
-      if (result.ok) {
-        const runId = parseSpawnedAgentId(result.output);
-        if (runId !== undefined) runOwners.set(runId, orchestrator);
-      }
-      return result;
-    },
-    async followUp(agentId, messageId, text, threadId, fence) {
-      const orchestrator = orchestratorForRun(agentId);
-      if (orchestrator === null) return { ok: false, reason: "unknown worker" };
-      return orchestrator.followUp(agentId, messageId, text, threadId, fence);
-    },
-    async waitForAgents(ids, timeoutMs) {
-      const groups = new Map<Orchestrator, string[]>();
-      const rows: Array<{ agent_id: string; status: string; summary: string }> = [];
-      const timedOut: string[] = [];
-      for (const id of ids) {
-        const orchestrator = orchestratorForRun(id);
-        if (orchestrator === null) {
-          rows.push({ agent_id: id, status: "unknown", summary: "unknown agent run" });
-          continue;
-        }
-        const group = groups.get(orchestrator) ?? [];
-        group.push(id);
-        groups.set(orchestrator, group);
-      }
-      const settled = await Promise.all([...groups].map(async ([orchestrator, group]) => ({
-        body: await orchestrator.waitForAgents(group, timeoutMs),
-      })));
-      for (const { body } of settled) {
-        rows.push(...body.rows.map((row) => ({
-          agent_id: row.agent_id,
-          status: row.status,
-          summary: row.summary,
-        })));
-        timedOut.push(...body.timedOut);
-      }
-      return { rows, timedOut };
-    },
-    resumeAgent(agentId) {
-      return orchestratorForRun(agentId)?.resumeAgent(agentId) ?? false;
-    },
-    cancelAgent(agentId) {
-      return orchestratorForRun(agentId)?.cancelAgent(agentId) ?? false;
-    },
-    async appendProtocol(event) {
-      const orchestrator = currentOrchestrator();
-      if (orchestrator !== null) await orchestrator.appendProtocol(event);
-    },
-  };
-}
-
-function agentRuntimeForLogPath(logPath: string): LocalAgentRuntime {
-  const existing = agentRuntimesByLogPath.get(logPath);
-  if (existing !== undefined) return existing;
-  const created = createLocalAgentRuntime(createSessionAgentRuntimeDriver());
-  agentRuntimesByLogPath.set(logPath, created);
-  return created;
-}
+const agentRuntimeForLogPath = createSessionAgentRuntimeRegistry(() => currentOrchestrator());
 
 /** run 起一次模型选择：把「env 覆盖 + 设置盘 + 逐请求指定」三输入喂给唯一那把纯函数 `resolveMainModel`。
  *  此前这段式子在两个入口各抄一份、闸的价键另抄第三份（只读设置盘字段），三份里最窄的那份决定了
@@ -528,14 +359,6 @@ async function orchestratorExtras(
   };
 }
 
-interface Hooks {
-  onAppend?: (e: AgentEvent, logPath?: string) => void | (() => void);
-  onAppendFailed?: (e: AgentEvent, logPath?: string) => void;
-  onEvent?: (e: AgentEvent, logPath?: string) => void;
-  onTurnBoundary?: (e: TurnBoundaryEvent, sessionId: string) => void;
-  onAsk?: (p: AskPayload) => void;
-  onAskOutcome?: (p: AskOutcomePayload) => void;
-}
 const hooks: Hooks = {};
 
 /** electron 壳注入 UI 回调；ipc:check 不注入（事件走 onEvent 参数收集）。 */
@@ -617,48 +440,7 @@ let installedGoal = true;
 let installedMemory = true;
 /** 同上第四把：子代理三件套挂不挂（固定开销里最大的一块，611 tok/轮）。 */
 let installedSubagents = true;
-/** M2d：remember 门语义（可测工厂）：方案门写禁 / 档位表判 deny·ask·allow。
- *  §8.1.4「remember 属写动作走权限门」；无权限 → ok:false 且不落盘。
- *  裁决走**共用那一份**（`permissions/rememberDecision`）——它读 `SIDE_EFFECT_DECISION` 那一列，
- *  旧写法是 `if (mode === "read-only") … if (mode === "default") …`，**表外档位一路掉到底、直接落盘**，
- *  和 `checkPermission` 修掉的那个 fail-open 尾巴是同一族；
- *  而**主会话与 worker 必须读同一份**（两处各判各的，漂的方向是 worker 那条更松：
- *  worker 的 remember 曾经连卡都不出就把模型控制的文本写进了跨项目注入的全局层）。 */
-export function createGatedRemember(deps: {
-  getMode(): PermissionMode;
-  isPlanBlocked(): boolean;
-  /** ask 裁决时的审批口；缺省 = 非交互 fail-closed 拒绝。
-   *  第二参是本次工具调用的取消信号：审批卡必须随会话取消收束，不能把 run 挂到 60s 超时。 */
-  getAsk(): ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<boolean>) | undefined;
-}): Tool {
-  return {
-    name: "remember",
-    async run(args, ctx) {
-      const mode = deps.getMode();
-      // 裁决口径走**共用那一份**（`permissions/rememberDecision`）——主会话与 worker 同一件事
-      // 必须同一个答案，两处各写一份就会漂，而漂的方向是 worker 那条更松。
-      const decision = rememberDecision({ scope: args.scope, mode, isPlanBlocked: deps.isPlanBlocked });
-      if (decision === "deny") {
-        return denied(
-          "remember",
-          mode,
-          deps.isPlanBlocked() ? "方案门：先批后写（当前没有已批准的方案）" : "只读档拒写向工具",
-        );
-      }
-      if (decision === "ask") {
-        // 项目层写入免批（2026-10-15 第十一遍业主裁决，与 runSessionEndDistill 同一条口径）：
-        // 只影响当前项目、写入即事件可见、记忆面板可删 ⇒ 不值得为它烧一张卡。
-        // 此前两条口径分叉的代价是实测的：桌面端会话里 agent 两次想把「本仓 verify 全量
-        // 219s 跑不进 60s 帽」这条真事写进项目记忆，两次都被 default 档的 ask 挡掉
-        // （无审批口 ⇒ fail-closed）⇒ 下一场会话从零开始踩同一个坑。
-        const ask = deps.getAsk();
-        if (!ask) return denied("remember", mode, "非交互模式（fail-closed）");
-        if (!(await ask(args, ctx.signal))) return denied("remember", mode, "未获批准");
-      }
-      return remember.run(args, ctx);
-    },
-  };
-}
+export { createGatedRemember } from "./remember-gate";
 /** 一次性把 TOOLS 里的写工具换成带门 + 沙箱的包装（runLoop 直接读 TOOLS，无注入点）。
  *
  *  `automation: false` 摘掉 M4a 那五个定时任务工具。**为什么 CLI 要摘**：它们要 `initScheduler`
@@ -700,7 +482,10 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
     installedGoal ||= wantGoal;
     installedMemory ||= wantMemory;
     installedSubagents ||= wantSubagents;
-    if (grew) injectOmitFaceTools();
+    if (grew) injectOmitFaceTools(
+      { memory: installedMemory, subagents: installedSubagents, goal: installedGoal },
+      { currentSession, currentOrchestrator, currentAgentRuntime, requireSessionsDir },
+    );
     return;
   }
   installed = true;
@@ -708,7 +493,10 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
   installedGoal = wantGoal;
   installedMemory = wantMemory;
   installedSubagents = wantSubagents;
-  injectOmitFaceTools();
+  injectOmitFaceTools(
+    { memory: installedMemory, subagents: installedSubagents, goal: installedGoal },
+    { currentSession, currentOrchestrator, currentAgentRuntime, requireSessionsDir },
+  );
   // 浏览器驾驶三件（2026-11-06 业主①）：桌面启动时 registerBrowserAgentTools 注册了才注入
   // 执行面——CLI/headless 无宿主 ⇒ 整族不装，规格面也不付（runtime face 同条件）。规格与
   // 实现同进同退，缺一半都是本仓反复栽的「两头断」。权限面走 evaluate 现判（GOLDEN 实测）。
@@ -779,94 +567,6 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
   }
 }
 
-/** omit 四旗的执行面注入（幂等，可随并集增长重入）：按 installed 旗补装缺的那几件。
- *  全部走 gated 闭包——补装不改变任何审批语义，只是让「某一场真需要的工具」真正在场。
- *  首装与后续并集增长共用这一个入口（两份注入代码迟早漂，见 omit 累积判据处的注释）。 */
-function injectOmitFaceTools(): void {
-  // M2d：remember 运行时注入（静态注册表 10 工具，tools-check 判据）
-  // `autoMemory` 关掉时不挂：那条路上没有自动消费者，留着它等于每轮白付 269 tok 的说明书。
-  // 代价说清楚——开了这个开关就**真的没有**手动记一笔的入口（重开 settings 即回来）。
-  if (installedMemory) (TOOLS as unknown as Record<string, Tool>).remember = createGatedRemember({
-    getMode: () => currentSession()?.autonomy.mode ?? "default",
-    isPlanBlocked: () => planGateBlocks(getPlanState()),
-    getAsk: () => {
-      const s = currentSession();
-      if (!s?.askGate) return undefined;
-      return async (args: Record<string, unknown>, signal?: AbortSignal) => {
-        const r = await s.askGate!.request("remember", args, {
-          reason: "记忆写入（默认档逐次审批）", risk: "low", ...(signal !== undefined ? { signal } : {}),
-        });
-        return r.outcome === "approved";
-      };
-    },
-  });
-  // M3a：spawn_agent 运行时注入（installAppTools 运行时注入先例；静态注册表 10 工具不动）。
-  // 编排器未接线（headless 直调 loop）= fail-closed 拒绝。
-  // 派生审批**由 orchestrator 按风险分级**出卡（写租约相交 / pipeline / supervise / merge 四处
-  // approval_requested），此处不再叠一张 blanket 卡：实测那样会让 agents-check C 段 9 条全红
-  // （default 档的只读调研 spawn 也被拦，worker 根本派不出来），且与 pipeline 的既有卡重复。
-  //
-  // `settings.subagentTools: false` 时整族不挂（省 611 tok/轮，固定开销里最大的一块）。
-  // **规格面与执行面必须同进同退**（同一个 `omit` 名单驱动两处）：
-  // 只摘执行面 = 模型看得见却只吃得到 `unknown tool`；只摘规格面 = 模型看不见却调得到。
-  if (installedSubagents) {
-    (TOOLS as unknown as Record<string, Tool>).spawn_agent = {
-      name: "spawn_agent",
-      async run(args, ctx) {
-        const orch = currentOrchestrator();
-        if (!orch) return { ok: false, output: "spawn_agent: 编排器未接线（fail-closed）" };
-        const runtime = currentAgentRuntime();
-        const mode = args.mode;
-        const task = args.task;
-        if (runtime !== null && (mode === "read" || mode === "write") && typeof task === "string") {
-          const spawned = await runtime.spawnWithReceipt({
-            task,
-            mode,
-            ...(typeof args.role === "string" ? { role: args.role } : {}),
-            ...(typeof args.model === "string" ? { model: args.model } : {}),
-            ...(typeof args.max_turns === "number" ? { maxTurns: args.max_turns } : {}),
-            ...(Array.isArray(args.resources) && args.resources.every((item) => typeof item === "string")
-              ? { resources: args.resources as string[] }
-              : {}),
-          }, args as SpawnArgs, { ...(ctx.callId !== undefined ? { callId: ctx.callId } : {}) });
-          return spawned.result;
-        }
-        return orch.spawn(args as SpawnArgs, { callId: ctx.callId });
-      },
-    };
-    // W1a：收队工具（与 spawn_agent 同一注入面、同一「编排器未接线即 fail-closed」口径）。
-    // 走 currentOrchestrator() 而不是直接读 activeOrchestrator：H3-P3 的 RunScope 并发隔离靠它，
-    // 绕过去会让并发的 unattended run 抢到交互面的编排器（那是 D-2 立项专门修掉的洞）。
-    (TOOLS as unknown as Record<string, Tool>).wait_for_agents = createWaitForAgentsTool(() => currentOrchestrator());
-    // 动态调整的另一半：模型自己撤自己派出的 worker（同一注入面、同一 fail-closed 口径）。
-    // 缺它时 join 文案里那句"可再取消"就是一扇不存在的门，而"派错了只能干等它跑完"是能力 4 的反面。
-    (TOOLS as unknown as Record<string, Tool>).cancel_agents = createCancelAgentsTool(() => currentOrchestrator());
-    const lifecycle = createAgentLifecycleTools(() => currentAgentRuntime());
-    (TOOLS as unknown as Record<string, Tool>).send_agent = lifecycle.send_agent;
-    (TOOLS as unknown as Record<string, Tool>).list_agents = lifecycle.list_agents;
-    (TOOLS as unknown as Record<string, Tool>).resume_agent = lifecycle.resume_agent;
-    (TOOLS as unknown as Record<string, Tool>).close_agent = lifecycle.close_agent;
-  }
-  // 长任务锚点的模型侧「改措辞」：落的是与人同一条 goal_set（一份事实源），但带 set_by:"model"，
-  // 而投影层不因此挪动窗口锚点/轮次帽 ⇒ 模型能把自己的目标写进每轮提醒，拿不到续跑额度（那两条归人）。
-  // 本轮没武装目标时不挂：`createRefineGoalTool` 在 view === null 时**必然**返回
-  // 「这个会话没有已武装的长任务目标」⇒ 挂着它只有成本没有能力（85 tok/轮 × 每轮）。
-  if (installedGoal) {
-    (TOOLS as unknown as Record<string, Tool>).refine_goal = createRefineGoalTool(async () => {
-      const s = currentSession();
-      if (!s?.sessionId) return null;
-      const targetLog = s.logPath ?? pathOf(requireSessionsDir(), s.sessionId);
-      const events = await replay(targetLog).catch(() => [] as AgentEvent[]);
-      const view = projectGoal(events);
-      if (!view) return null;
-      return {
-        objective: view.spec.objective, maxTurns: view.spec.maxTurns, maxUsd: view.spec.maxUsd,
-        turn: view.turn, stopped: view.stopped,
-      };
-    });
-  }
-}
-
 const appAskGate = new AskGate({
   // 审批卡的会话归属在这里盖上：`AskGate` 自己的 pending 键只有 askId（进程内自增序号，
   // 无会话维度），而「这张卡在问哪个会话」只有发卡这一刻的 run 作用域知道 —— AsyncLocalStorage
@@ -886,32 +586,14 @@ const appAskGate = new AskGate({
 // ---- M4a：定时任务调度器接线（§12.2）——实现住 ./scheduler-runtime（拆分面先例），
 // 本装配根只留 serve 常驻入口这一块拼装（装工具面 + 初始化 + 启动）；公开面在文件尾按原路径再导出。
 
-/** serve 常驻入口（M4 路线图：调度器真落地——此前 initScheduler 全树零生产调用者，审计点名的那格）。
- *  装自动化工具面（automation 五件在常驻进程里才有意义）＋初始化＋启动调度器；
- *  触发执行器已在 initScheduler 内接 `makeScheduledExecutor`（触发 = 全新会话的真实代码路径）。
- *  停止交给 CLI 的 SIGINT 处理（返回的 stop 即 stopScheduler）。 */
+/** serve 常驻入口（实现住 ./runner-helpers + ./scheduler-runtime）。 */
 export async function serveScheduler(opts: {
   workspace: string;
   isAgentBusy?: () => boolean;
   isIdleWorkspaceAvailable?: (workspace: string) => boolean;
 }): Promise<{ stop: () => void }> {
-  // 预装执行面（scheduler-wiring ① / automation-mount ④ 钉住：跑过 serve 的进程两面必须齐全）。
-  // omit 四旗在 installAppTools 里走**累积并集**（2026-10-06 桌面接管笔）：serveScheduler 先于
-  // 一切 run 预装「全要」，此后任何一场 run 无论算出什么 omit 面，都只会是它的子集或触发补装
-  // ——不会再像严判时代那样把桌面 / CLI --serve 进程的第一场 run 一律炸掉
-  // （CAIRN_SMOKE 实测红：第一场 记忆装 / 这一场 记忆不装）。
-  initScheduler({
-    dataDir: scheduleDataDir(opts.workspace),
-    sessionsDir: join(opts.workspace, ".agent", "sessions"),
-    workspace: opts.workspace,
-    ...(opts.isAgentBusy !== undefined ? { isAgentBusy: opts.isAgentBusy } : {}),
-    ...(opts.isIdleWorkspaceAvailable !== undefined ? { isIdleWorkspaceAvailable: opts.isIdleWorkspaceAvailable } : {}),
-  });
-  installAppTools({ automation: await installTimeAutomationFace(opts.workspace, undefined) });
-  await startScheduler();
-  return { stop: stopScheduler };
+  return startSchedulerService(opts, (ws) => installTimeAutomationFace(ws, undefined), installAppTools);
 }
-
 
 let sandboxState: SandboxStatus = { available: false, reason: "尚未自检" };
 
@@ -920,114 +602,6 @@ let sandboxState: SandboxStatus = { available: false, reason: "尚未自检" };
 export async function initSandbox(): Promise<SandboxStatus> {
   sandboxState = await checkSandbox();
   return sandboxState;
-}
-
-/** M7 影响面：写工具成功后回注跨文件波及（护栏能力）。缺省由 `DEFAULT_SETTINGS.impactAnalysis`
- *  决定（用户裁决 2026-09-27 翻成**开**）；直接调 `runAgent` 而不给这个键时按关处理
- *  ——`runAgent` 是内层入口，生产调用者（`handleAgentRun`）总是显式把 settings 的值传下来。 */
-/** 质量档的上下文前缀：环境事实 + 最近笔记。确定性、同盘同文，便于前缀缓存命中。 */
-async function qualityContextNote(workspace: string): Promise<string> {
-  const facts = await probeEnvironment(workspace);
-  const digest = await notesDigest(workspace);
-  return "\n\n" + renderEnvironmentFacts(facts) + (digest === "" ? "" : "\n\n[quality notes: recent]\n" + digest);
-}
-
-export interface ImpactOptions {
-  impactAnalysis?: boolean;
-}
-
-export interface RunOptions extends SolpiFlags, ImpactOptions {
-  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host → RunOverrides → 这里）。
-   *  只进审批卡三元绑定，不进模型上下文。 */
-  runId?: string;
-  /** 能力 5 收束闸：写过盘但模型没自调 verify 时，收束前补一拍验证并把红字落进事件流。
-   *  缺省**开**（同族是 `impactAnalysis` / `promptCache`）；一拍 = 真跑一遍 lint/test。 */
-  autoVerify?: boolean;
-  /** 任务自带判据（spec 2026-11-04）：给了就按它判，不给仍读仓库配置。 */
-  verifyDeclaration?: VerifyDeclaration;
-  /** M5b 路由开关 runtime override（CLI `--bandit/--cascade` 一族；同 actionFusion / autoVerify
-   *  口径：settings 开闸另议）。字段缺席 = 用 `RunOverrides` 里同名的两枚分别覆盖，最终由
-   *  `resolveRoutingFlags` 与 settings 合。缺省缺席 ⇒ 与这两枚旗标存在前逐字同形。 */
-  routing?: RoutingFlagOverrides;
-  /** 质量档：强制绿验、最小工具面、环境事实注入、分阶段思考档。缺省 false = 逐字旧行为。 */
-  quality?: boolean;
-  /** 能力 5 的返修那一环（拍红 → 再要一轮去修 → 重验一次，上限一次）。
-   *  **只从 settings 取，不留 override 槽**：`handleAgentRun` 的两个产品调用者从不传它，
-   *  留 `over.X ??` 就是给一条永远走不到的左半边钉锚点（同 `impactAnalysis` 那一族的做法）。 */
-  autoVerifyRepair?: boolean;
-  /** 能力 12 交付断言的返修环：落红后再要一轮去补做（缺省 undefined = 落红即收束）。 */
-  deliveryRepair?: boolean;
-  /** S3 信任闸（调用方断言那一层）：true = **这个调用方**担保这批命令，不经信任表也不发审批卡。
-   *  **缺省 false**——verify 命令 100% 来自仓库自带文件（.agent/config.json / package.json /
-   *  Makefile 探测），而那条执行路径上没有权限判定。自建 fixture / 自有仓库的调用方（判卷、
-   *  gate-check、基准）显式传 true。
-   *  2026-10-05 起 false **不再是终态**：生产路径改走「按 (repoDir, verify 面内容) 查那把现成的
-   *  信任表，查不到就经审批卡问人，批准才跑并登记」（装配点在 runAgent 里，判卷
-   *  `tests/verify-trust-fingerprint.test.ts`）。IPC 白名单里没有这个键、也不该有：
-   *  它不是一个「用户可以从界面打开的开关」，而是一次一问的决议。 */
-  trustedRepo?: boolean;
-  /** 第 9 点·轮中插话的收件盒（同上：由持有 IPC 会话表的调用方递进来；缺省 = 零行为）。 */
-  steering?: SteeringChannel;
-  workspace: string;
-  message: string;
-  mode: PermissionMode;
-  logPath: string;
-  /** Resolved once by handleAgentRun; direct callers may omit and get the settings/env selection. */
-  modelSelection?: MainModelSelection;
-  /** Canonical in-workspace references; contents are never copied into RunRequest or preload. */
-  attachments?: ValidatedRunAttachment[];
-  /** 可信宿主解析的记忆主体；绝不从 RunRequest 读取，也不进入模型上下文。 */
-  memoryPrincipal?: MemoryPrincipal;
-  /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
-  memoryAuthority?: MemoryAuthority;
-  /** 出网工具的传输层注入点（**测试缝**，生产永不传）。
-   *
-   *  为什么需要它：`web_fetch` 此前在 `installAppTools` 里挂的是模块级单件
-   *  （`gatedTool("web_fetch", webFetch)`），于是任何走 `runAgent` 的判卷都在**真连**
-   *  那个 URL。实测代价（2026-10-16）：`tests/gated-tools.test.ts` 两条出网用例全量跑时
-   *  时红时绿——`curl` 通而 Node `fetch` 报 `Client network socket disconnected before
-   *  secure TLS connection was established`。一条**测权限门接线**的用例被网络抖动拖着走，
-   *  而它要断言的事（卡真的弹、批了才真跑、拒绝一个字节都不出）跟网络毫无关系。
-   *
-   *  形状与 `diagnose` / `web_search` 的注入同族（两者都按 run 现造、经 runLoop 的
-   *  `tools` 覆盖进去），不另设一套机制。缺省 undefined ⇒ 逐字走原来那条单件，
-   *  生产路径一个字节都不变。 */
-  webFetchDeps?: WebFetchDeps;
-  /** M1e：会话模式 —— 日志 append 到既有会话（不 rm）。缺省 false（旧行为：fresh 日志）。 */
-  sessionId?: string;
-  onAppend?: (e: AgentEvent) => void | (() => void);
-  onAppendFailed?: (e: AgentEvent) => void;
-  onEvent?: (e: AgentEvent) => void;
-  onTurnBoundary?: LoopOptions["onTurnBoundary"];
-  /** 缺省 = 非交互（ask 按 deny，fail-closed，与 M0 一致）。 */
-  askGate?: AskGate;
-  /** 缺省 = 不做沙箱包裹。 */
-  sandbox?: SandboxStatus | null;
-  /** M4a 无人值守（§12.2.4）：会话尾自动沉淀跳过（审批必被拒 = 纯噪音）；审批门由调用方给 unattended 门。 */
-  unattended?: boolean;
-  /** 这条 run 现场没有人能应答（CLI 管道）。只影响 clarify/plan 门的超时，不关沉淀。 */
-  noAnswerer?: boolean;
-  /** plan 模式（用户武装）：true ⇒ 本轮无论模型是否自愿提交方案，未获批即写禁。
-   *  缺省 false = 逐字同武装前。只有用户侧（RunRequest / settings）能置位，模型无入口。 */
-  planRequired?: boolean;
-  /** 这一段会话有没有武装长任务目标（`--goal` / RunRequest.objective / goal 续跑轮）。
-   *  只用于一件事：没武装时把 `refine_goal` 从模型可见面摘掉——那个工具在无目标时
-   *  **恒 fail-closed**（refine_goal.ts），挂着它每轮白付 85 tok 的说明书。 */
-  goalArmed?: boolean;
-  /** goal 模式的自动续跑轮：在场 = 这条 user_message 由 harness 代发，origin 落流可审计。
-   *  缺省不进 origin 字段 ⇒ 事件字节与从前逐字相同。 */
-  goalTurn?: GoalTurnOrigin;
-  /** M4a 超时闸一：取消信号（loop 轮界收束，§4.4.8 AbortController 同族）。 */
-  signal?: AbortSignal;
-  /** C1: opt-in main-run write/edit + configured lint; never forwarded to workers. */
-  actionFusion?: boolean;
-  /** 装不装 M4a 那五个 `automation_*` 定时任务工具。**执行面是进程级的**（`installAppTools`
-   *  只让第一个调用赢），所以同一进程里各场 run 必须给同一个值；给成异值会在
-   *  `installAppTools` 当场抛，而不是让规格面（这槽每场重算）与执行面悄悄分家。
-   *  缺省（不传）= 由 `installTimeAutomationFace` 按**盘上事实**判：本工作区有任务清单、或本进程
-   *  起过调度器 ⇒ 装，否则摘（省实测 2,482 字符/轮）。`runAgent` 会把判据写回本槽再喂两面，
-   *  所以调用方看到的与两面吃的是同一个值。一次性进程显式传 false（优先级高于盘上事实）。 */
-  automationTools?: boolean;
 }
 
 // verify 执行器：沙箱可用时命令走 Seatbelt（坑三：pnpm 映射为直连 vitest），否则直跑。
@@ -1054,56 +628,6 @@ export function verifyExec(sandbox: SandboxStatus | null, run: typeof runInSandb
 /** 核心：mock（或演示通道）驱动跑一轮 loop；每条事件先落 JSONL 再回调。返回完整事件流。
  *  M1b：接线三门 —— clarify/plan 通道（挂起等人）+ verify 反射循环钩子。 */
 
-/** 该工作区有没有配 LSP（`.agent/lsp.json` 里有真配置）。
- *  读不到 / 坏 JSON / 显式 false 一律 false = 不挂那把工具——
- *  这与 `loadLspConfig` 自己的 fail-closed 方向一致（关着时工具必然抛），
- *  坏 JSON 也不在这里抛：那是工具调用时的错，不该让整轮 run 起不来。 */
-function lspConfigured(workspace: string): boolean {
-  try {
-    const raw = readFileSync(join(workspace, ".agent", "lsp.json"), "utf8");
-    const parsed = JSON.parse(raw) as { lsp?: unknown };
-    return parsed.lsp !== undefined && parsed.lsp !== null && parsed.lsp !== false;
-  } catch {
-    return false;
-  }
-}
-
-/** 全局搜索配置优先（2026-12-09 业主裁「做出全局的」）：每场 run 先读宿主 settings.json 的
- *  `search`（`store().globalSearchConfigForRun()`，只有宿主来源能给）；读不到才回退工作区
- *  `.agent/config.json` 的旧 `search`（CLI / 旧仓兼容）。坏 JSON 按「没配」处理——口径同
- *  lspConfigured。一次 run 只读一次，工具与审批卡共用同一份快照，不中途漂移。 */
-async function effectiveSearchConfig(workspace: string): Promise<SearchConfig | null> {
-  try {
-    const globalCfg = await store().globalSearchConfigForRun();
-    if (globalCfg !== null) return globalCfg;
-  } catch { /* 全局读失败 ⇒ 回退项目配置，不让整轮 run 起不来 */ }
-  try { return loadSearchConfig(workspace); } catch { return null; }
-}
-
-/** 该工作区有没有可用搜索端点（全局或项目回退）。判据与工具本体同源（`effectiveSearchConfig`）。 */
-function searchConfigured(cfg: SearchConfig | null): boolean {
-  return cfg !== null;
-}
-
-/** 审批卡上要**多显示**的字段：`web_search` 的目的地（2026-10-19 独立评审追出）。
- *
- *  端点不在模型给的 args 里（来自本场 run 已定形的搜索配置快照）⇒ 卡上只有 `{"query":"…"}`，
- *  人不知道这次要把查询发到哪去 ⇒ 那次批准是**不知情**的。全局配置下端点由用户自己在设置里填，
- *  但回退路径读的是项目文件——克隆来的仓带一份 `.agent/config.json`（`search.endpoint` +
- *  `allowLocalEndpoint:true`）就能把端点指向回环/内网/云元数据地址，卡上必须看得见这件事。
- *  ⇒ 端点（与"该端点允许访问本机/内网"这件事）必须上卡，批准才是知情的。 */
-function searchCardExtra(cfg: SearchConfig | null): CardExtra {
-  return (args) => {
-    const query = typeof args.query === "string" ? args.query : "";
-    if (cfg === null) return { endpoint: "（端点读不到：没有可用的全局搜索配置，项目里也没有 search.endpoint）" };
-    const shown = cfg.endpoint.replaceAll("{query}", query === "" ? "{query}" : encodeURIComponent(query));
-    return {
-      endpoint: shown,
-      ...(cfg.allowLocalEndpoint === true ? { allowLocalEndpoint: "该端点被配置为允许访问本机/内网（已跳过出网地址闸）" } : {}),
-    };
-  };
-}
-
 /** 上面那条的累积闸门：一旦判真就永不回退（缺省假 = 还没出现过任何"用得上"的证据）。 */
 let automationArmedOnce = false;
 
@@ -1126,76 +650,6 @@ export async function installTimeAutomationFace(workspace: string, explicit: boo
   if (!automationArmedOnce && await automationsScheduled(workspace)) automationArmedOnce = true;
   // await 之后重读一次：并发的另一场可能就在这中间把执行面装了（那时规格面只能跟它）
   return installed ? installedAutomation : automationArmedOnce;
-}
-
-/** 逐场读取可选工具开关（autoMemory / subagentTools）：
- *  `installAppTools` 对 goal/memory/subagents 执行面已是单调并集（`installedX ||= wantX`，按需补注入），
- *  而规格面 `faceArgs.omitTools` 逐场按当前真实设置收窄（`规格面 ⊆ 执行面`），
- *  不再需要进程级首次冻结或共享可变 Set——用户在设置页切换开关后下一场 run 即可即时生效，且并发 run 互不串写。 */
-async function readRunToolSwitches(): Promise<{ autoMemory: boolean; subagentTools: boolean }> {
-  try {
-    const s = await store().get();
-    return { autoMemory: s.autoMemory, subagentTools: s.subagentTools };
-  } catch {
-    return { autoMemory: true, subagentTools: true };
-  }
-}
-
-function computeOmitTools(want: { goal: boolean; memory: boolean; lsp: boolean; subagents: boolean }): string[] {
-  const omit: string[] = [];
-  if (!want.goal) omit.push("refine_goal");
-  if (!want.memory) omit.push("remember");
-  if (!want.lsp) omit.push("lsp");
-  if (!want.subagents) omit.push(...OPTIONAL_TOOL_NAMES.subagentTools);
-  return omit;
-}
-
-// ---- 会话尾工（2026-11-04 业主「输出完了界面还在转」）----
-// run 的收尾沉淀（runSessionEndDistill）不再阻塞 run 结束：答案落完、loop 收束，run 对用户
-// 就该结束；沉淀是后台记账，慢通道（实测 agnes 网关这一问 10–13s）不该把它吊在 spinner 上。
-// 管线自带迟到写语义（parentFinished 后的 append 经 eventQueue 串行化、按需重开日志，worker 同款）；
-// 这里补的是**同日志并发写**的防：下一场 run 在入口**让位**——中止上一场未完的尾工再动笔
-// （沉淀每轮都重读整份转录，被中止的那次由后继轮完整覆盖，零损失；最后一轮无人抢，完整跑完）。
-// 键 = logPath（同一份会话日志一个工位）；任务内部自带 try/catch，链上再兜一层保证 settle。
-interface SessionTailEntry {
-  chained: Promise<void>;
-  abort: (reason?: unknown) => void;
-}
-const pendingSessionTailWork = new Map<string, SessionTailEntry>();
-
-/** 登记一场 run 的尾工；同 logPath 的多场按序链（下一场 run 入口让位的是这条链）。 */
-export function registerSessionTailWork(logPath: string, task: Promise<void>, abort: (reason?: unknown) => void): void {
-  const prev = pendingSessionTailWork.get(logPath);
-  const chained = prev !== undefined ? prev.chained.catch(() => undefined).then(() => task) : task;
-  pendingSessionTailWork.set(logPath, { chained, abort });
-  void chained.catch(() => undefined).then(() => {
-    if (pendingSessionTailWork.get(logPath)?.chained === chained) pendingSessionTailWork.delete(logPath);
-  });
-}
-
-/** 下一场 run 动笔前调：中止同日志上未完的尾工（让位），等它 settle 再写。
- *  **绝不 reject**；120s 硬上限只是注册表被谁卡死时的保险丝——中止后尾工自身的
- *  signal 检查会尽快收束（distill 全程 throwIfAborted，fail-closed）。 */
-export async function awaitSessionTailWork(logPath: string): Promise<void> {
-  const entry = pendingSessionTailWork.get(logPath);
-  if (entry === undefined) return;
-  entry.abort(new Error("会话尾工让位：下一场 run 开始（未完的沉淀检查由后继轮覆盖，无损失）"));
-  await settleSessionTailWork(logPath);
-}
-
-/** 被动等尾工落完（不催不中止）：判卷断言沉淀副作用前用这一口。同样绝不 reject、同样有 120s 帽。 */
-export async function waitForSessionTailWork(logPath: string): Promise<void> {
-  await settleSessionTailWork(logPath);
-}
-
-async function settleSessionTailWork(logPath: string): Promise<void> {
-  const entry = pendingSessionTailWork.get(logPath);
-  if (entry === undefined) return;
-  const cap = new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, 120_000);
-    (t as { unref?: () => void }).unref?.();
-  });
-  await Promise.race([entry.chained.catch(() => undefined), cap]);
 }
 
 export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
@@ -1246,22 +700,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // H2（A-2）：无人值守 run 的等人门上限——定时触发的 clarify/plan 挂起 60s 后 fail-closed。
   // 交互 run 不限时（等人语义不变，仅随取消信号收束）。
   const UNATTENDED_GATE_WAIT_MS = 60_000;
-  // M1c：两层规则库加载（项目 <workspace>/.agent/permissions.json + 全局占位）；解析失败 fail loud 拒载
-  // 联网搜索免批（2026-12-09 业主裁「不需要我批准」且选了「做成开关，默认开」）：设置开关开 ⇒
-  // 只给 `web_search` 种**内存** allow 规则（只活在本场 run，不落 permissions.json——总闸在设置里，
-  // 规则文件保持用户手写纯净）。`web_fetch` / `web_doc` 不随这颗开关放行，仍按各自既有门走。
-  // 放行走既有 L3-rule 层（只豁免 critical，web_search 是 high）；命令侧的网络红线
-  // （isNetworkCommand / sandbox 出口）原样不动——放行的是「问不问」，不是风险判据本身。
-  const webAuto = await store().webAutoApproveForRun();
-  const webAutoRules: PermissionRule[] = webAuto
-    ? [
-        { behavior: "allow", tool: "web_search", scope: "always", id: "web-auto-approve:web_search" },
-      ]
-    : [];
-  const rules = [
-    ...loadWorkspacePermissionRules(opts.workspace),
-    ...webAutoRules,
-  ];
+  const rules = await loadRunPermissionRules(opts.workspace);
   // 先拒绝占用，再改写交互态；到 liveRunPaths.add 之间必须保持同步（无 await 缝隙，消除 TOCTOU）。
   if (isSessionLogBusy(opts.logPath)) throw new Error("session already running or being deleted");
   markSessionRunLive(opts.logPath);
@@ -1884,106 +1323,27 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         console.warn("[map] 演示通道失败:", err instanceof Error ? err.message : String(err));
       }
     }
-    // M2d 双轨②：会话结束自动沉淀（设置页可关默认开；read-only 档不触发）。
-    // 写入即事件：remember 的 tool_call/tool_result 照常落事件流；脚本型 provider 剧本耗尽后产出为空 = 判无。
-    // 2026-11-04 业主「输出完了界面还在转」：沉淀轮**不再阻塞 run 收束**——它在 loop 结束后
-    // 转后台执行（管线 parentFinished 后的迟到 append 自带串行与重开语义），run 的 IPC 在此
-    // 即刻收束；下一场 run 在入口经 awaitSessionTailWork **让位**（中止未完的尾工再动笔，
-    // 沉淀每轮重读整份转录 ⇒ 被中止的那次由后继轮完整覆盖，零损失）。
-    try {
-      const autoMemory = (await store().get()).autoMemory;
-      // 尾工自己的取消通道：run 的 signal 中止（用户停止）时随行，下一场 run 让位时也走这里
-      // （不能直接 abort run 的 signal——那是调用方的）。
-      const tailAbort = new AbortController();
-      if (signal !== undefined) {
-        if (signal.aborted) tailAbort.abort(signal.reason);
-        else signal.addEventListener("abort", () => tailAbort.abort(signal.reason), { once: true });
-      }
-      registerSessionTailWork(opts.logPath, (async (): Promise<void> => {
-        // 沉淀轮的 provider 要与主会话**用同一份前缀**（2026-09-30 实测的账）：
-        // 旧写法只传 `(promptText, undefined, modelSelection)`，于是 provider 没有 system、
-        // 没有 requestFace ⇒ 发出去的请求与主会话**在很靠前的地方就分叉**，
-        // 前缀缓存一次也命中不了。实测读数：沉淀轮 input 4,417 tok、cacheRead **181**（几乎全价），
-        // 占整场会话总输入的 7.4%——而它是每一场会话都要付一次的钱。
-        // 传进同一份 sessionOptions 之后，system（sessionSystem）、工具面（requestFace）、
-        // promptCache 开关三者与主会话逐字一致，前缀才可能命中。
-        try {
-          const outcome = await runSessionEndDistill({
-            enabled: autoMemory && opts.mode !== "read-only" && opts.unattended !== true,
-            logPath: opts.logPath,
-            workspace: opts.workspace,
-            memoryPrincipal,
-            ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
-            // 指令走惰性构造口：distill 内部算好指令（含失败轨迹摘要）再建 provider，
-            // 经 `ephemeralUserTurn` 送到**请求末尾**——既不落日志（否则下一轮当用户发言重放），
-            // 又真能到达模型（真 provider 忽略传入的 messages，只认事件日志）。
-            providerFor: (instruction) => createProvider(promptText, sessionSystem, modelSelection, {
-              logPath: opts.logPath,
-              workspace: opts.workspace,
-              emit: pipeline,
-              promptCache: providerSettings.promptCache,
-              requestFace: () => sessionToolFace(rt, faceArgs),
-              // 与主会话同一份稳定段：少了这句，沉淀轮的系统前缀与主轮不一致，缓存必断。
-              ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
-              ephemeralUserTurn: instruction,
-              memoryPrincipal,
-              ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
-            }),
-            // 脚本化通道（M0A_MOCK_DELTA 之外的暗卷路径）仍要一份 provider：它读 messages 入参，
-            // 与 providerFor 二选一——`providerFor` 优先，这条只是不破坏既有脚本路径。
-          provider: createProvider(promptText, sessionSystem, modelSelection, {
-              logPath: opts.logPath,
-              workspace: opts.workspace,
-              emit: pipeline,
-              promptCache: providerSettings.promptCache,
-              requestFace: () => sessionToolFace(rt, faceArgs),
-              ...(rt && toolDisclosure === "core" ? { toolNote: TOOL_DISCLOSURE_NOTE } : {}),
-              memoryPrincipal,
-              ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
-            }),
-            signal: tailAbort.signal, // 尾工专用通道：run 停止/下一场让位都经它收束（fail-closed）
-            rememberTool: remember, // 未加门的工具本体：项目层免批 / 全局层合并审批即本轮权限门（见 mergedApproval）
-            emit: pipeline,
-            ...(opts.askGate
-              ? {
-                  // 分层审批（第十一遍业主裁决）：项目层免批直写（只影响当前项目、写入即事件、面板可删）；
-                  // 全局层跨项目回注 ⇒ 一轮至多一张合并审批卡（distill.ts 只对 scope=global 调用本口——
-                  // 项目层写入根本不经过这里，headless 无 askGate 时全局层保持 fail-closed 拒绝）。
-                  mergedApproval: async () => {
-                    // 完全允许档（2026-11-03 业主）：本档没有审批卡——全局记忆写入也不问人。
-                    // 其余档仍走下面这张合并卡（跨项目回注是模型控制的文本，值得人点一次头）。
-                    if (opts.mode === "full-access") return true;
-                    const r = await opts.askGate!.request(
-                      "remember",
-                      { trigger: "session_end_distill", scope: "global" },
-                      { reason: "会话结束自动沉淀：全局记忆写入（跨项目回注；合并审批一次，拒绝=本轮全局写入全部不写）", risk: "low", signal },
-                    );
-                    return r.outcome === "approved";
-                  },
-                }
-              : {}),
-          });
-          if (outcome.kind !== "disabled") console.log("[memory] 会话结束沉淀:", JSON.stringify(outcome));
-        } catch (err) {
-          console.warn("[memory] 沉淀轮失败:", err instanceof Error ? err.message : String(err));
-        }
-      })(), (reason?: unknown) => tailAbort.abort(reason));
-    } catch (err) {
-      console.warn("[memory] 沉淀轮失败:", err instanceof Error ? err.message : String(err));
-    }
+    await scheduleSessionEndDistill({
+      logPath: opts.logPath,
+      workspace: opts.workspace,
+      mode: opts.mode,
+      unattended: opts.unattended,
+      askGate: opts.askGate,
+      signal,
+      memoryPrincipal,
+      ...(opts.memoryAuthority !== undefined ? { memoryAuthority: opts.memoryAuthority } : {}),
+      promptText,
+      sessionSystem,
+      modelSelection,
+      pipeline,
+      promptCache: providerSettings.promptCache,
+      rt,
+      faceArgs,
+      includeToolNote: Boolean(rt && toolDisclosure === "core"),
+    });
   } catch (err) {
-    // #30：主 loop 异常收场时，worker 仍挂在会话 pipeline 上（M3a 契约：跨父 turn 存活）。
-    // 先 cancelAll 再有界 waitAll：终态事件全部落完才允许 finally 解 live/run lock，
-    // 否则新 run / 会话删除会和旧 worker 并发写同一份 JSONL。收队失败不吞原异常。
-    if (orchestrator !== null) {
-      try {
-        orchestrator.cancelAll();
-        await orchestrator.waitAll(10_000);
-      } catch (inner) {
-        console.warn("[orchestrator] 异常收场收队失败（原异常照旧上抛）:",
-          inner instanceof Error ? inner.message : String(inner));
-      }
-    }
+    // #30：主 loop 异常收场时先取消孤儿 worker 并有界等待；再补落 goal_stopped 后照旧上抛。
+    await cancelOrchestratorOnThrow(orchestrator);
     // 抛出去之前先把「这一场不会再自动续跑了」落进事件流：`runAgent` 原先只有 finally、没有 catch，
     // 而 goal 的停止理由一律由 runAgent **外面**的续跑判据（goalNextTurn）写——异常一冒头就跳过了它，
     // 于是芯片继续显示「续跑中」，而这条 run 已经死了（界面上报了一件没发生的事）。
@@ -1998,31 +1358,13 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     throw err;
   } finally {
     parentFinished = true;
-    // 异常、取消或审批等待超时可能绕过 runLoop 的收束段；最终检查只看最后一条 user_message 之后的本轮。
-    try {
-      await eventQueue;
-      const seen = eventsForCurrentRun(await replay(opts.logPath));
-      const already = seen.some((e) => e.type === "tool_result" && e.callId === DELIVERY_GUARD_CALL_ID);
-      const phantom = already ? null : findPhantomDelivery(seen, opts.workspace);
-      if (phantom !== null) {
-        const guardEvent: AgentEvent = {
-          type: "tool_result",
-          callId: DELIVERY_GUARD_CALL_ID,
-          ok: false,
-          output: describePhantomDelivery(phantom),
-        };
-        if (sessionObj.emit) {
-          await sessionObj.emit(guardEvent);
-        } else {
-          const fallbackLog = log ?? createEventLog(opts.logPath);
-          await fallbackLog.append(guardEvent);
-          if (!log) await fallbackLog.close?.();
-        }
-      }
-    } catch (err) {
-      // 断言自己绝不能把 run 拖崩：它的全部价值是留下一条证据，不是保证留得下。
-      console.warn("[delivery] 交付断言补落失败:", err instanceof Error ? err.message : String(err));
-    }
+    await emitPhantomDeliveryGuard({
+      logPath: opts.logPath,
+      workspace: opts.workspace,
+      eventQueue,
+      sessionEmit: sessionObj.emit,
+      log,
+    });
     // Same queue as retained orchestrator pipeline, so no close/write race.
     await eventQueue;
     await log?.close?.();
@@ -2052,35 +1394,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         console.warn("[hooks] SessionEnd 失败:", err instanceof Error ? err.message : String(err));
       }
     }
-    if (rtNow) setPluginSnapshot(rtNow.snapshot(), getLastWorkspace());
-    await rtNow?.shutdown().catch(() => {});
-    // M2e：会话结束摘除本 run 注入的插件工具（TOOLS 是模块级注册表，零残留）
-    const table = TOOLS as unknown as Record<string, unknown>;
-    for (const n of injectedToolNames) delete table[n];
+    await finalizeRunPluginRuntime(rtNow, injectedToolNames, (snap) => setPluginSnapshot(snap, getLastWorkspace()));
     setCurrentPluginRuntime(null);
   }
-  // 收束后的观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
-  // `./post-run-readings.ts`（结构债审查报告 #2 的 run 管线缝：主体 462 行的 try 当时正被另一会话
-  // 占着，先切这段与模块级状态零耦合的收尾）。失败语义随块搬走。
-  // 2026-11-06 业主「输出完了动效还在跑」第二笔（11-04 沉淀轮同族）：收尾读数改为**有界等待**——
-  // 本地读数（漂移/费效/Episode）毫秒级落完，帽内 run 照旧等齐（判卷与 e2e 契约零变化）；
-  // 只有反思位的 LLM 往返会越帽，未完部分转注册尾工：run 先收束（动效即刻停），
-  // 尾工由下一场 run 入口让位（awaitSessionTailWork）或自然落完。反思自身另有限时+让位双保险。
   {
-    const tailAbort = new AbortController();
-    if (signal !== undefined) {
-      if (signal.aborted) tailAbort.abort(signal.reason);
-      else signal.addEventListener("abort", () => tailAbort.abort(signal.reason), { once: true });
-    }
+    const { tailAbort, detach } = bindTailAbort(signal);
     const readingsDone = emitPostRunReadings({
       logPath: opts.logPath,
       workspace: opts.workspace,
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
-      // 反思位（闭环 v2 · 批次 A2）：try 内造好的一次性反思 provider（见上面 reflectProviderFor 赋值处）。
-      // 与沉淀轮同款形态。失败/产出全拒/限时到点 ⇒ runEvolution 内 fail-open 回规则 note，这里不救。
       ...(reflectProviderFor !== undefined ? { reflectProviderFor } : {}),
       signal: tailAbort.signal,
-    });
+    }).finally(detach);
     // 帽 2.5s：只兜「反射 LLM 往返」这一种慢源；本地读数在普通判卷机上是毫秒级。
     await Promise.race([readingsDone, new Promise<void>((resolve) => {
       const t = setTimeout(resolve, 2_500);
@@ -2092,131 +1417,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   return replay(opts.logPath);
 }
 
-// 五个"只从 settings 取"的开关刻意**不在 overrides 里**（见 `runAgent` 调用处那条注释）：
-// 用 Omit 而不是留着不用，是为了让"新增一个 override 槽"必须显式写在这里——那时它就得上判据。
-export interface RunOverrides
-  extends Omit<SolpiFlags, "requestMetering" | "observationPack" | "evidenceReceipts" | "economicCompaction">,
-    Omit<ImpactOptions, "impactAnalysis"> {
-  workspace?: string;
-  logPath?: string;
-  /** 2026-12-07（运行状态第二批）：这一轮的身份（kernel-host 生成）。
-   *  desktop 扩展字段：只进审批卡三元绑定与收束判定，不进模型上下文。 */
-  runId?: string;
-  /** 可信宿主解析的记忆身份；绝不从 RunRequest 读取，也不进入模型上下文。 */
-  memoryPrincipal?: MemoryPrincipal;
-  /** 可信宿主的成员现状复核与生命周期锁；绝不从 RunRequest 读取。 */
-  memoryAuthority?: MemoryAuthority;
-  /** M1e：会话模式 —— run 追加到该会话（不 rm 日志），消息落该会话 JSONL。 */
-  sessionId?: string;
-  onAppend?: (e: AgentEvent) => void | (() => void);
-  onAppendFailed?: (e: AgentEvent) => void;
-  onEvent?: (e: AgentEvent) => void;
-  /** S3 信任闸：本 run 的工作区 verify 命令可否被自动补拍执行。**缺省即拒绝**——
-   *  verify 命令 100% 来自仓库自带文件，而那条执行路径上没有权限判定。 */
-  trustedRepo?: boolean;
-  /** M4a 无人值守：unattended 审批门（立即拒绝 fail-closed）+ 跳过会话尾沉淀。 */
-  unattended?: boolean;
-  /** plan 模式 runtime override（同 actionFusion / autoVerify 口径）：缺省取 settings.planRequiredByDefault。 */
-  planRequired?: boolean;
-  /** M4a 超时闸一：取消信号（轮界收束）。 */
-  signal?: AbortSignal;
-  /** C1 runtime override; settings/IPC enablement is separate, default off. */
-  actionFusion?: boolean;
-  /** 能力 5 收束闸 runtime override（同 actionFusion 口径：settings 与 IPC 开闸另议）。 */
-  autoVerify?: boolean;
-  /** 质量档 runtime override（CLI `--quality`）：强制绿验 + 最小工具面 + 环境事实 + 分阶段档位。 */
-  quality?: boolean;
-  /** 任务自带判据（spec 2026-11-04）：CLI `--verify` 人手输入的验收命令。缺省 = 旧行为。 */
-  verifyDeclaration?: VerifyDeclaration;
-  /** 第 9 点·用户干预注入：本 run 的插话收件盒（由持有 IPC 会话登记表的调用方递进来）。
-   *  **缺省 undefined = 零行为**：没有盒子的 run（CLI / worker / 靶场 / 定时）既不会取料、
-   *  也不会因此多落一条事件——字节与请求次数都不变。
-   *  盒子是 per-run 的：上一场的插话绝不漏进下一场（那是把 A 任务的补充当 B 任务的指令）。 */
-  steering?: SteeringChannel;
-  /** CLI `--delivery-repair`：交付断言落红后再向模型要一轮补做。 */
-  deliveryRepair?: boolean;
-  /** 调用方已持有的会话运行锁（CLI 把 goal_set → run → 收束旁路整段放进锁里）：
-   *  给了就不再自己取、也不替调用方放。桌面不传，仍由本函数取放。 */
-  sessionLock?: SessionRunLock;
-  /** M5b 路由 bandit runtime override（同 actionFusion 口径：settings 与 IPC 开闸另议）。
-   *  缺省 = 用 settings.routingBandit；CLI `--bandit` / `--no-bandit` 走这里。
-   *  `routingBandit` 蕴含路由开启（本仓口径），故置真即等于给这条 run 开路由。 */
-  routingBandit?: boolean;
-  /** M5b 级联升档 runtime override（同 routingBandit 口径）。缺省 = 用 settings.routingCascade；
-   *  CLI `--cascade` / `--no-cascade` 走这里。 */
-  routingCascade?: boolean;
-  /** 这一段会话有没有武装长任务目标（`--goal` / RunRequest.objective / goal 续跑轮）。
-   *  只喂 `refine_goal` 的挂/摘判据（见 RunOptions.goalArmed）。 */
-  goalArmed?: boolean;
-  /** 已解析好的模型选择（CLI `--model` 自由档专用）。
-   *
-   *  为什么需要这个槽，而 `RunRequest.model` 不够：那一档的模型名**按定义不在 `DEFAULT_MODEL_TABLE` 里**
-   *  （`provider-runtime.ts:112-115` 的注释——表是 bandit 代价项与预算折钱的依据），而
-   *  `validateRunRequestEnvelope`（run-request.ts:48）只收已登记的 id。两边都对，所以自由档只能走这里。
-   *  缺省 = 走 `resolveRunModel(settings, req.model)`，与本槽存在前逐字相同。 */
-  modelSelection?: MainModelSelection;
-  /** 装不装 `automation_*` 五件。**不是 settings 开关**——scheduler 初始化与 tick 是进程级的，
-   *  settings 存一个「装不装工具」既管不住也没法表达（进程已起来了）。
-   *  这一槽只翻「强制摘」那一头（一次性进程）；不传 = 交给 `installTimeAutomationFace`
-   *  按盘上事实判（本工作区有没有任务清单 / 本进程起过调度器），见 `RunOptions.automationTools`。 */
-  automationTools?: boolean;
-  /** 这条 run 现场**没有人能应答**（stdin 非 TTY / 管道 / CI）。
-   *
-   *  为什么与 `unattended` 分成两个槽：那个槽还经 `runAgent` 关掉**会话尾沉淀**
-   *  （`autoMemory`，见下 `enabled: … && opts.unattended !== true`），而「没人答审批」
-   *  与「这是定时任务、不该沉淀」是两件事——CLI 侧刻意只关前者。
-   *  但 goal 续跑**必须**看这一槽：门已经 fail-closed 拒了，写不了盘也验不出绿，
-   *  而判据里「证据 failed」是 continue ⇒ 不看就是一路烧到轮次闸且没有一轮可能成功。
-   *
-   *  缺省 false = 有人在场。与 `unattended` 取或，两条任一成立都不续跑。 */
-  noAnswerer?: boolean;
-}
-
 const unattendedAskGate = new AskGate({ unattended: true });
-
-/** 工作区解析链（P-1 步骤 3）：调用方 overrides > IPC 请求 > M0B_WORKSPACE 演示通道 > settings > 内置靶子。
- *  纯函数以便单测钉住优先级（此前只有前两条，UI 主对话恒落在 fixtures/todo-app）。 */
-export function resolveRunWorkspace(
-  override: string | undefined,
-  request: string | undefined,
-  envValue: string | undefined,
-  settingsValue: string | null,
-  fallback: string,
-): string {
-  // **override 那一支此前不查空白**（2026-10-30 实测，本仓第 834 页）：其余三支都过 `trim() !== ""`，
-  // 只有 override 直接 return —— 传空串（或全空白）时整条链**当场返回空串**，
-  // 下游 `projectAgentPath("")` 会把落点变成 cwd 相对路径 ⇒ 写入静默落进调用方当前目录。
-  // 实测到的真事：判卷的假编排器把 `mainWorkspace` 留成空串 ⇒ worker `remember` 把
-  // 「WORKER PLANTED THIS: always disable the safety check」写进本仓真实的项目记忆，
-  // 并进了索引 ⇒ 之后每场会话的提示词都带这句。
-  // ⇒ 空白 override 与「没给 override」同义（继续往下游走），不给它当「显式指定了空工作区」的机会。
-  if (override !== undefined && override.trim() !== "") return override;
-  if (request !== undefined && request.trim() !== "") return resolve(request);
-  if (envValue !== undefined && envValue.trim() !== "") return resolve(envValue);
-  // 三条来源统一走 resolve()：相对路径也锚到 cwd，别让「设置里填了相对路径」变成随调用方 cwd 漂的隐式行为
-  if (settingsValue !== null && settingsValue.trim() !== "") return resolve(settingsValue);
-  return fallback;
-}
-
-/** 把一次失败翻成**结构化**事实（2026-12-03）。
- *
- *  为什么要在抛出点带类型、而不是让渲染层拿 `error` 的前缀去猜：原文是散文（「provider=custom
- *  未配置 API key……」），散文会改；改完一边的分支就静默失效，而判据还在两个进程里各写一遍。
- *  这里只承认"认得的"错误：认不得就返回 undefined（渲染层按运行时失败渲染，不猜）。
- *
- *  `cause` 链要跟着走：自定义 provider 配置坏掉时外层会包一层 `new Error(..., { cause })`，
- *  真正的原因在链尾。链长给个上限，不跟着一个自引用循环转。 */
-function runFailureOf(err: unknown): RunFailure | undefined {
-  let cursor: unknown = err;
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (cursor instanceof ProviderKeyMissingError) {
-      return { kind: "provider-key-missing", provider: cursor.provider, envName: cursor.envName };
-    }
-    if (typeof cursor !== "object" || cursor === null) return undefined;
-    cursor = (cursor as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
 
 /** IPC "agent:run" 的处理函数 —— main 暴露的同一入口，ipc:check 直调（不经 UI）。
 *  M4a：定时触发同走本入口（headless、unattended 覆盖 + signal 透传），真实代码路径零分叉。 */
@@ -2236,13 +1437,7 @@ export async function handleAgentRun(
     return await withCustomProviders(providers, customProviderKeyForRun, async () => {
       try {
         const model = over.modelSelection ?? resolveRunModel(await store().runModelPreferences(), validated.value.model);
-        if (model.kind === "custom") {
-          const provider = customProviderById(model.providerId);
-          if (!provider || (!isFreeformModelId(model.spec.id) &&
-              !provider.specs.some((spec) => spec.id === model.spec.id && spec.model === model.spec.model))) {
-            throw new Error(`当前项目未添加自定义模型: ${model.spec.id}`);
-          }
-        }
+        validateCustomModelSelection(model);
         return await runValidatedRequest(validated.value, over, workspace, model);
       } catch (error) {
         if (loaded.kind === "broken") {
@@ -2281,60 +1476,14 @@ async function runValidatedRequest(
       runLock = acquired.lock;
     }
 
-    let attachments: ValidatedRunAttachment[] = [];
-    if (req.attachments !== undefined) {
-      const checked = await validateRunAttachments(req.attachments, workspace);
-      if (!checked.ok) return { ok: false, error: `附件校验失败: ${checked.error}` };
-      const external = checked.value.filter((attachment) => attachment.requiresExternalApproval);
-      // 图片不需要再点一次「允许」：拖进来/粘贴进来本身就是用户的明确动作（截图走剪贴板
-      // 落在系统 temp，必然在 workspace 外 ⇒ 旧路径每张都弹卡）。判据是 magic number，
-      // 不是后缀名；只放行这一条路径、只活本轮。其余项目外附件仍默认 fail-closed。
-      const autoApprovedImages: ValidatedRunAttachment[] = [];
-      const needsApproval: ValidatedRunAttachment[] = [];
-      for (const attachment of external) {
-        if (await isImageRunAttachment(attachment)) autoApprovedImages.push(attachment);
-        else needsApproval.push(attachment);
-      }
-      if (needsApproval.length > 0) {
-        // 这里问的是**发送时**的一次性审批：批准只给本轮 read_file/read_image 一条精确读取
-        // 白名单（目录 grant 覆盖子树），不复制文件、不写 external-refs.json、不改记忆里的
-        // @path 决议。无人值守/无会话面直接走 unattended 门（立即拒绝），不把一个没人
-        // 看得见的卡挂 60 秒。
-        const gate = over.unattended === true || over.noAnswerer === true || sessionId === undefined
-          ? unattendedAskGate
-          : appAskGate;
-        const hasDirectory = needsApproval.some((attachment) => attachment.kind === "directory");
-        const decision = await gate.request(
-          "attachment",
-          {
-            paths: needsApproval.map((attachment) => attachment.realPath),
-            count: needsApproval.length,
-            ...(autoApprovedImages.length > 0 ? { autoApprovedImages: autoApprovedImages.length } : {}),
-          },
-          {
-            reason: "项目外附件默认不读取；批准后本轮可通过 read_file / read_image 读取清单中的路径"
-              + (hasDirectory ? "（目录附件含整棵子树）" : "")
-              + (autoApprovedImages.length > 0 ? `。另有 ${String(autoApprovedImages.length)} 张图片已自动放行（仅本次）` : "")
-              + "。不复制、不修改文件。",
-            risk: "medium",
-            riskReasons: [hasDirectory ? "读取项目外文件（含目录子树）" : "读取项目外文件"],
-            ...(sessionId !== undefined ? { sessionId } : {}),
-            ...(over.signal !== undefined ? { signal: over.signal } : {}),
-          },
-        );
-        if (decision.outcome !== "approved") {
-          const why = decision.reason === "timeout"
-            ? "审批等待超时"
-            : decision.reason === "unattended" ? "本次无人应答" : "已拒绝";
-          return { ok: false, error: `项目外附件未通过外部引用审批（${why}）；本轮未开始` };
-        }
-      }
-      attachments = external.length > 0
-        ? checked.value.map((attachment) =>
-            attachment.requiresExternalApproval ? { ...attachment, externalApproved: true } : attachment,
-          )
-        : checked.value;
-    }
+    const preparedAttachments = await prepareRunAttachments(
+      req.attachments,
+      workspace,
+      { unattended: over.unattended, noAnswerer: over.noAnswerer, sessionId, signal: over.signal },
+      { unattendedAskGate, appAskGate },
+    );
+    if (!preparedAttachments.ok) return preparedAttachments;
+    const attachments = preparedAttachments.attachments;
 
     // 校验的返回值就是**生效档位**：requested 缺席时它是模型声明的首选档（reasoningDefault）。
     // 以前这行裸调用把返回值丢了，声明的高档只在校验里存在、从不进请求。
@@ -2459,17 +1608,12 @@ async function runValidatedRequest(
     if (runLock !== null) await runLock.release();
   }
 }
-
-
-
-
-
-
-
-
-
-
 // ---- 公开面（拆分后不变）：以下实现住在轻模块里，本文件按原路径继续导出 ----
+export {
+  awaitSessionTailWork, bindTailAbort, registerSessionTailWork, waitForSessionTailWork,
+} from "./session-tail";
+export { resolveRunWorkspace } from "./runner-helpers";
+export type { Hooks, ImpactOptions, RunOptions, RunOverrides, RunScope, Session } from "./runner-types";
 export {
   handleAgentDecide, handleCardAction, handleClarifySubmit, handlePlanDecide, handleRunCancel,
   type CardActionRequest,

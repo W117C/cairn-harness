@@ -46078,3 +46078,29 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - `pnpm --dir apps/desktop verify`：新增失败 0（7 条持续失败仍全部来自真基线）。
 
 凭证 @29f75339（随本批收口提交）
+
+## 2026-12-09 · 第 1350 页：Phase 1 内核拆分、变异针脚对齐与压缩缓存/尾工信号优化
+
+### 一、变异针脚对齐（Phase 1 Step 1）
+
+收口前已在 `src/agent/loop.ts` 与 `src/main/tool-gates.ts` 演进后漂移的 6 条针脚全部同步并经 `pnpm mutate-needles-check` 复核通过（`全部锚点针脚可判定 ✅`）：
+- `scripts/lib/mutations/agent-runtime.mjs`：`truncation-treated-as-normal-finish`、`truncation-repair-unbounded`、`repair-branch-never-fires`、`repair-reverifies-unchanged-code`。
+- `scripts/lib/mutations/main.mjs`：`mcp-grade-arg-dropped-at-gate`、`mcp-noninteractive-denial-unexplained`。
+
+### 二、装配根拆分与 AbortSignal 监听清理
+
+在完整保留全部源码锚点、AST 判据与公开重导出签名的前提下，将 `src/main/agent-runner.ts` 从 `2504` 行拆至 `1648` 行（`< 1700`）：
+- `src/main/runner-types.ts`（123 行）：`Session`、`RunScope`、`Hooks`、`ImpactOptions`、`RunOptions`、`RunOverrides`。
+- `src/main/session-tail.ts`（65 行）：会话尾工链式登记表 + 新增 `bindTailAbort`，在尾工 `.finally(detach)` 时解除外部 `AbortSignal` 监听，防止长驻信号累积监听器。
+- `src/main/remember-gate.ts`（38 行）：`createGatedRemember`。
+- `src/main/tool-gates.ts`：接管 `injectOmitFaceTools`（保留于 `tests/tool-surface-parity.test.ts` 的 `RUNNER` 检查面内）及 `finalizeRunPluginRuntime`。
+- `src/main/runner-helpers.ts`（286 行）：`createSessionAgentRuntimeRegistry`、`startSchedulerService`、`qualityContextNote`、`lspConfigured`、`effectiveSearchConfig`、`searchConfigured`、`searchCardExtra`、`readRunToolSwitches`、`computeOmitTools`、`loadRunPermissionRules`、`resolveRunWorkspace`、`runFailureOf`、`validateCustomModelSelection`、`prepareRunAttachments`。
+- `src/main/runner-post-loop.ts`（148 行）：`scheduleSessionEndDistill`、`cancelOrchestratorOnThrow`、`emitPhantomDeliveryGuard`。
+
+### 三、压缩热路径缓存与本批验证
+
+- `src/agent/compaction.ts`：对不可变 `AgentEvent` / `tool_call.args` / `ContextMessage` 对象引用引入模块级 `WeakMap<object, number>` 缓存（`eventChars`、`assemblyChars`、`calibrateFactor`），不修改事件对象、不改变输出字节。
+- 新增 `tests/phase1-kernel-perf.test.ts` 验证 `bindTailAbort` 重复挂载/解绑零泄漏、`registerSessionTailWork` 异常收敛与 `WeakMap` 缓存等价性及克隆隔离。
+- 实测：`node --import tsx scripts/typecheck.ts`、`pnpm mutate-needles-check`、`pnpm repo-hygiene-check`、`pnpm module-wiring-check`、`pnpm desktop-boundary-check`、`tests` 21 文件 429 用例（`--maxWorkers=2`）以及 `prefix-churn-check` / `prompt-surface-check` / `compaction-check`（离线全过，无 `CAIRN_API_KEY` 跳过暗卷 `UNVERIFIED=1`）/ `prune-check` / `memory-check` / `replay-determinism-check` / `no-progress-check` / `cost-per-progress-check` 全数通过。
+
+凭证：随本笔提交收口（基线 `@e2b54603`）

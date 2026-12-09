@@ -81,6 +81,11 @@ export function scaledOutputReserve(ctxWindow: number, defaultReserve = DEFAULT_
 }
 
 // ---- token 估算：chars/4 + usage 事件校准（零 tokenizer 依赖，§7.7）----
+// 轻量弱引用缓存：同对象在同一会话多次压缩推演中避免重复 JSON.stringify。
+const argsCharsCache = new WeakMap<object, number>();
+const messageCharsCache = new WeakMap<object, number>();
+const eventCharsCache = new WeakMap<object, number>();
+
 /** chars → token 估算；factor = 每 token 字符数（缺省 4）。 */
 export function estimateTokens(chars: number, factor = 4): number {
   return Math.ceil(chars / factor);
@@ -105,7 +110,18 @@ export function calibrateFactor(events: AgentEvent[]): number {
     } else if (e.type === "assistant_message") {
       pending += e.content.length;
     } else if (e.type === "tool_call") {
-      pending += e.name.length + JSON.stringify(e.args).length;
+      let argsLen = 0;
+      if (e.args !== null && typeof e.args === "object") {
+        const cached = argsCharsCache.get(e.args);
+        if (cached !== undefined) argsLen = cached;
+        else {
+          argsLen = JSON.stringify(e.args).length;
+          argsCharsCache.set(e.args, argsLen);
+        }
+      } else {
+        argsLen = JSON.stringify(e.args).length;
+      }
+      pending += e.name.length + argsLen;
     }
   }
   if (tokens <= 0 || chars <= 0) return 4;
@@ -124,7 +140,20 @@ export interface AssemblyOverhead {
 }
 
 export function assemblyChars(messages: ContextMessage[]): number {
-  return messages.reduce((n, m) => n + JSON.stringify(m).length, 0);
+  let total = 0;
+  for (const m of messages) {
+    if (m !== null && typeof m === "object") {
+      let len = messageCharsCache.get(m);
+      if (len === undefined) {
+        len = JSON.stringify(m).length;
+        messageCharsCache.set(m, len);
+      }
+      total += len;
+    } else {
+      total += JSON.stringify(m).length;
+    }
+  }
+  return total;
 }
 
 /** 组装结果 token 估算：消息投影 + 全量开销。 */
@@ -297,6 +326,13 @@ function lastUserMessageId(events: AgentEvent[]): number {
 }
 
 function eventChars(e: AgentEvent): number {
+  if (e !== null && typeof e === "object") {
+    const cached = eventCharsCache.get(e);
+    if (cached !== undefined) return cached;
+    const len = JSON.stringify(e).length;
+    eventCharsCache.set(e, len);
+    return len;
+  }
   return JSON.stringify(e).length;
 }
 

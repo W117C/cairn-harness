@@ -29,7 +29,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-truncation-repair.test.ts",
     desc: "截断当成说完（去掉截断续跑）⇒ `truncationNote` 那条『别当成已答完』生成了却没有任何下一轮去读；用户拿到半句，harness 以为收完了",
-    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {", "      if (false) {"),
+    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {", "      if (false) {"),
     expectFail: "★ 截断后真的再要一轮，且那一轮**读到了**「别当成已答完」那条提示",
   },
   {
@@ -37,7 +37,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-truncation-repair.test.ts",
     desc: "截断续跑不记『已用过』⇒ 次次截断就无限续跑（与 deliveryRepair/autoVerifyRepair 的至多一轮口径分家，且是无上限花钱）",
-    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {", "      if (truncatedThisRun && opts.truncationRepair !== false) {"),
+    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {", "      if (truncatedThisRun && opts.truncationRepair !== false && !hasWaitingUserInput()) {"),
     expectFail: "★ 上限：次次截断也**至多续一轮**（不无限要，与 deliveryRepair/autoVerifyRepair 同形）",
   },
   {
@@ -1460,7 +1460,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/auto-verify-repair.test.ts",
     desc: "红拍后那一支永不触发 ⇒ 开关形同虚设，「执行-验证-修正」仍停在验证",
-    apply: (s) => s.replace("          if (beat === \"auto-red\" && opts.autoVerifyRepair === true && autoBeats < 2) {", "          if (false) {"),
+    apply: (s) => s.replace("          if (beat === \"auto-red\" && opts.autoVerifyRepair === true && autoBeats < AUTO_VERIFY_BEATS_MAX\n              && autoVerifyRepairs < AUTO_VERIFY_REPAIRS_MAX && !hasWaitingUserInput()) {", "          if (false) {"),
     expectFail: "开：红拍之后恰好多要一轮模型，且那一轮的上下文里真有那条红字（返修不是靠提示词自觉）",
   },
   {
@@ -1476,7 +1476,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/auto-verify-repair.test.ts",
     desc: "第二拍不再要求「这一轮真的又改过盘」⇒ 模型只回一句「知道了」也把同一份代码再验一遍（纯烧一遍全量测试）",
-    apply: (s) => s.replace("      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < 2;", "      const repairBeat = repairPending && autoBeats < 2;"),
+    apply: (s) => s.replace("      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();", "      const repairBeat = repairPending && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();"),
     expectFail: "开了返修但模型第二轮不再改（只回一句「知道了」）⇒ 不再补第三拍，请求数停在 3",
   },
   {
