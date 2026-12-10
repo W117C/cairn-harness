@@ -10,9 +10,11 @@ import {
   imageTokensOfMessages,
   sumImageTokens,
   withoutImagePayloads,
+  withoutReasoningBodies,
 } from "../src/agent/image-budget";
 import { createImageChannel } from "../src/agent/image-channel";
-import { createMockSummarizer } from "../src/agent/compaction";
+import { calibrateFactor, createMockSummarizer } from "../src/agent/compaction";
+import { projectContext } from "../src/agent/context";
 import { createSessionProvider } from "../src/agent/session-provider";
 import { createEventLog, type EventLog } from "../src/events";
 
@@ -188,6 +190,47 @@ describe("识图不再把请求挤爆硬闸", () => {
     await expect(async () => { for await (const _ of provider.stream([])) { /* drain */ } })
       .rejects.toThrow("context_budget_exceeded");
     expect(channel.size()).toBe(1);
+  });
+
+  it("触发估算剔除历史 reasoning 正文：把触发线钉在两个口径之间，含 reasoning 就会白压一次", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reasoning-budget-"));
+    const path = join(dir, "events.jsonl");
+    log = createEventLog(path);
+    const events: Parameters<typeof log.append>[0][] = [];
+    const push = async (e: Parameters<typeof log.append>[0]): Promise<void> => { events.push(e); await log.append(e); };
+    await push({ type: "user_message", content: "GOAL" });
+    // 真实形状：reasoning 只有在**工具调用**那一刻才被折进消息（context.ts 的 flushDeltasInto）。
+    // 我第一版夹具漏了 tool_call+reasoningId，且只有 4 条消息（压缩会因「无可安全切单元」被拒），
+    // 于是它在撤掉修复后照样绿——空判。现在两个前提都补齐。
+    for (let i = 0; i < 6; i++) {
+      await push({ type: "thinking_delta", text: "思考".repeat(1_500), reasoning: { id: "r" + String(i), source: "test" } });
+      await push({ type: "tool_call", id: "c" + String(i), name: "read_file", args: { path: "f" + String(i) + ".ts" }, reasoningId: "r" + String(i) });
+      await push({ type: "tool_result", callId: "c" + String(i), ok: true, output: "r".repeat(400) });
+    }
+    await push({ type: "assistant_message", content: "完成" });
+    // 触发线钉在「含 reasoning 的估算」与「剔除 reasoning 的估算」之间。
+    const factor = calibrateFactor(events as never);
+    const projected = projectContext(events as never);
+    const withR = Math.ceil(JSON.stringify({ messages: projected, tools: [] }).length / factor);
+    const withoutR = Math.ceil(JSON.stringify({ messages: withoutReasoningBodies(projected as never), tools: [] }).length / factor);
+    const reserve = 1;
+    const inputLimit = Math.ceil((((withR + withoutR) / 2) / 0.8));
+    const trigger = Math.floor((inputLimit - reserve) * 0.8);
+    expect(withoutR, "夹具失效：剔除口径本身就越线，测不出差别").toBeLessThan(trigger);
+    expect(withR, "夹具失效：含 reasoning 口径没越线，测不出差别").toBeGreaterThan(trigger);
+
+    const emitted: string[] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir,
+      compaction: {
+        config: { inputLimit, maxOutputReserve: reserve, ratio: 0.8, tailMinTokens: 10, tailMaxTokens: 30, retryBackoffMs: 1 },
+        summarizer: createMockSummarizer("压缩摘要"),
+      },
+      emit: async (event) => { emitted.push(event.type); },
+      transport: async function* () { yield { type: "assistant_message" as const, content: "ok" }; },
+    });
+    for await (const _ of provider.stream([], [])) { /* drain */ }
+    expect(emitted, "把 reasoning 计入触发估算 ⇒ 白压缩一次（实测多付一次全价重发）").not.toContain("compaction");
   });
 
   it("触发侧也看得见图：只靠图片的重量就能把压缩叫起来", async () => {

@@ -54,7 +54,7 @@ import {
   type SummarizerInput,
   type SummarizerOutput,
 } from "./compaction";
-import { imageCountOfMessages, imageTokensOfMessages, withoutImagePayloads } from "./image-budget";
+import { imageCountOfMessages, imageTokensOfMessages, withoutImagePayloads, withoutReasoningBodies } from "./image-budget";
 import type { ImageChannel } from "./image-channel";
 import type { SolpiRuntime } from "./solpi-runtime";
 import type { RequestMeter } from "./metering";
@@ -983,8 +983,18 @@ export function createSessionProvider(
         ephemeralImages,
       });
       const factor = calibrateFactor(events);
+      // 估算**剔除历史 reasoning 正文**（2026-12-10 实测校准，59 个真实截面 / 13 个会话）：
+      // 同一位置 usage.inputTokens 与剔除后的估算比值中位 0.81-0.97，而计入 reasoning 时
+      // 1.88-2.46（放大 2.4 倍）。实测代价：会话 #4 在 tokens_before=142,336 触发压缩，
+      // 真实用量 44,029 ⇒ 多付一次 15,603 全价重发 + 丢掉 6 万 token 的历史。
+      //
+      // **触发与硬闸必须同一把尺**（我第一版把它们拆成两把，当场炸了）：触发线用剔除口径、
+      // 硬闸用含 reasoning 口径时，reasoning 占比高的会话会在压缩之后**直接撞硬闸报错**
+      // （实测 fixture：final estimated input 6,979 > available 4,974），因为压缩救不了这块——
+      // 而 reasoning 是回放，不是本轮新增。同一把尺 = 触发先响、硬闸后兜。
       const measure = (messages: GlmMessage[]) => {
-        const chars = JSON.stringify({ messages: withoutImagePayloads(messages), tools: tools ?? [] }).length;
+        const text = withoutReasoningBodies(withoutImagePayloads(messages));
+        const chars = JSON.stringify({ messages: text, tools: tools ?? [] }).length;
         const images = imageTokensOfMessages(messages);
         return { chars, images, tokens: Math.ceil(chars / factor) + images };
       };

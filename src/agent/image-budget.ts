@@ -97,6 +97,27 @@ export function withoutImagePayloads(messages: readonly ProviderMessage[]): Prov
   });
 }
 
+/** 把历史里的 reasoning 正文换成空串的副本：**只用于压缩触发估算**，请求体照原样发。
+ *
+ *  为什么必须分开量（2026-12-10 实测，.agent/sessions/会话 2026-11-03 12:32:49 #4.jsonl，
+ *  61,649 事件）：压缩点上装配字符 308,332，其中 reasoning 正文 186,329（60%）。
+ *  按 calibrateFactor=2.89 折算「计入 reasoning」得 106,751，而同一位置的 usage.inputTokens
+ *  是 44,029；剔除 reasoning 后是 42,240（比值 0.96）。
+ *  ⇒ 计入 reasoning 的估算把上下文放大了 2.4 倍，触发了一次 tokens_before=142,336 的假压缩，
+ *  压缩后下一请求只剩 15,603 输入（真实需要约 44k）——多付一次全价重发 + 丢历史。
+ *
+ *  为什么不能只是「不算它」：reasoning 确实进请求体（DeepSeek 原生协议要求同源 reasoning 回放，
+ *  见 providers/openai.ts 的 replayReasoning）。但上游按「新增 token」计费，回放的历史 reasoning
+ *  不重复计入 input_tokens（上面 44,029 就是含回放的实测读数）。两件事分开：replayReasoning 决定
+ *  **发不发**，本函数决定**算不算进预算**。 */
+export function withoutReasoningBodies(messages: readonly ProviderMessage[]): ProviderMessage[] {
+  return messages.map((message) => {
+    const r = (message as { reasoning?: { content?: string } }).reasoning;
+    if (r === undefined || typeof r.content !== "string" || r.content.length === 0) return message;
+    return { ...message, reasoning: { ...r, content: "" } } as ProviderMessage;
+  });
+}
+
 // ---- 头部解析（只读 magic + 尺寸字段，不做任何解码）----
 
 function pngSize(buf: Buffer): PixelSize | null {
