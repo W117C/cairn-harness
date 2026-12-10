@@ -748,6 +748,11 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   let injectedToolNames: string[] = [];
   let log: EventLog | undefined;
   let solpi: SolpiRuntime | undefined;
+  /** 收尾阶段读到的**同一份**事件流（2026-12-10）。收尾路径上同一份日志此前被读 4 次：
+   *  solpi.finish / 收尾读数 / 返回值（后两者已在上轮合并）。solpi 那一支在 `log.close()` 之后、
+   *  读数块之前，两者同一个函数作用域 ⇒ 谁先读到就填进这个变量，后一个直接用。
+   *  null = 还没读；`[]` 是合法的空日志，不能拿它当「没读到」。 */
+  let tailEvents: AgentEvent[] | null = null;
   let parentFinished = false;
   let eventQueue: Promise<void> = Promise.resolve();
   // #30（2026-11-06）：编排器声明提升到 try 外。主 loop 异常时 catch 必须收掉仍挂在
@@ -1380,8 +1385,15 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     await eventQueue;
     await log?.close?.();
     if (solpi) {
-      try { await solpi.finish(await replay(opts.logPath)); }
-      catch (err) { console.warn("[solpi] report persistence failed:", err instanceof Error ? err.message : String(err)); }
+      try {
+        // 读一次就存进 tailEvents：下面收尾读数与返回值都吃这一份（见它的声明处）。
+        tailEvents = await replay(opts.logPath);
+        await solpi.finish(tailEvents);
+      } catch (err) {
+        // 读盘失败与 solpi 落盘失败要分开说：前者让后面那段自己重读（tailEvents 仍是 null），
+        // 后者只是这一格没写成功，事件流本身是好的。
+        console.warn("[solpi] report persistence failed:", err instanceof Error ? err.message : String(err));
+      }
     }
     saveSessionApprovals?.();
     unmarkSessionRunLive(opts.logPath);
@@ -1412,7 +1424,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 收尾这段要两次同一份日志（读数 + 返回值），此前各读一遍盘：61,649 事件实测 57-65ms/次。
     // 先读一次，读数吃这份，返回值也吃这份 —— 读盘次数 2 → 1，且两边看的是**同一份快照**
     //（原来两次读之间若有并发写入，返回值与读数会来自不同时刻）。
-    const finalEvents = await replay(opts.logPath).catch(() => null);
+    const finalEvents = tailEvents ?? await replay(opts.logPath).catch(() => null);
     const { tailAbort, detach } = bindTailAbort(signal);
     const readingsDone = emitPostRunReadings({
       logPath: opts.logPath,
