@@ -46355,3 +46355,20 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 同批审计未做（留案）：append 只在正文 400 字内/最近 12 条时可靠召回（更深需写侧刷新 digest）；RECALL 6 条 7,624 token 超 6K 预算、project 段被整块吞且无 omitted 提示；跨进程 append 40→20（进程内锁不跨进程）；崩溃孤儿正文/幽灵索引无对账；project/global 同名双注入无层标；索引摘要 `slice(0,80)` 按 UTF-16 截 emoji。另：本批候选窗把 N1 无关注入从 3/20 抬到 6/20（+461 token/轮），下一批需配功能词停用表/两词门槛。
 
 凭证：`0d4ef5fe`
+
+## 2026-12-10 · 第 1372 页：地图渲染缓存改为进程级共享
+
+- 速度审计：87 次新会话首请求带 map，gap p50 **1.04s** / p90 **2.16s** / max 5.0s（合计 113s）；冷建 5.81s、暖建 0.83–1.04s。根因：`createMapBuilder` 的渲染缓存挂在实例上，而新会话 = 新 provider = 新 builder ⇒ 每个会话首请求都重付一次。
+- 修法：模块级 16 项 LRU 共享渲染缓存。指纹已含文件 mtime/size、预算、上下文文件与问句——同一进程里文件没变就复用；`cache.delete+set` 维持 LRU 序。
+- 测试配合：`__resetMapRenderCache()` 供「外部改 tags 缓存后必须重算」的判卷显式失效；新增跨 builder 命中判卷。map 9 个测试文件全绿，root typecheck 0。
+
+凭证：`9abba716`
+
+## 2026-12-10 · 第 1373 页：append 刷新索引摘要 + 摘要按码点截断
+
+- 记忆审计登记①：索引摘要只取正文首行，`appendTopic` 只改正文与 modified ⇒ 追加在尾部的事实永远不在索引里（第 1366 页的最近改动窗只救 12 条内的部分场景）。
+- 修法：`appendTopic` 的摘要 = 首行 40 码点 + 新行 40 码点（同句不重复），总长仍受 `indexLine` 80 码点帽；`indexLine` 从 UTF-16 `slice(0,80)` 改按码点截断（79 个汉字 + emoji 会切出半个代理项，读回 U+FFFD，审计 N8）。
+- 判卷：新增「append 后 MEMORY.md 索引含新事实」；memory-consolidation 22 + memory-recall 15 条全绿，root typecheck 0。
+- 边界：索引摘要变长会占索引字节帽（`INDEX_MAX_BYTES` 未改）；极端多 append 主题靠 80 码点帽截断，仍以最近一条 append 的事实优先。
+
+凭证：`1de228d8`
