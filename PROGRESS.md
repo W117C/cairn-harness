@@ -46329,3 +46329,12 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做（速度审计，留案）：① 新会话首请求 map 同步建图 p50 **1.04s** / p90 2.16s / max 5.0s（113s 合计；冷建 5.81s、暖 0.83–1.04s，2529 文件缓存串行 421ms vs 并行 32 为 74ms）——进程级 builder 缓存是下一笔；② write worker worktree 2.35–2.56s/个 + diff 0.56–0.66s；③ 同一响应多工具调用串行，48/288 轮有 2+ 调用，理想并发可省 **38.4s（20.3%）**；④ compaction prediction 每次全量 digest 42.7–44.6ms；⑤ 收尾 replay 4 次 230–260ms/大 run、2.5s readings 等待。
 
 凭证：`f165443b`
+
+## 2026-12-10 · 第 1369 页：撤回第 1367 页的 lesson-* 索引去重（更正）
+
+- 第 1367 页第三项（LESSONS 段在场时索引跳过 `lesson-*` 行）在整表跑红：`memory-degradation` 正控要求注入块含 `lesson-good`。
+- 根因：LESSONS 行只有「抬头 + 证据指针」，**不含 topic 文件名**；索引行是模型唯一能 `read_file` 到教训正文的入口，去重等于把自救入口删掉。这也是本仓「不可用与不存在不许同形」的同一族错误。
+- 处置：撤回该去重（保留第 1367 页的串行读提醒与 Codex 补丁骨架）；`memory-degradation` 9 条 + `memory-inject-token-budget` 7 条全绿。
+- 重复 290 token/轮仍在：正确修法是先给 LESSONS 行补 topic（`- <topic> ｜ <抬头> 〔证据…〕`）再删索引行——会改注入格式与多条判卷，留设计批次，不在这笔顺手做。
+
+凭证：`3d41a62e`
