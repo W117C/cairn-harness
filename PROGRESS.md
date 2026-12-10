@@ -46167,3 +46167,41 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - `archive/legacy-cds-claude-parity/` 保存原 CDS 样式、授权文件和历史读数。现役构建由 Codex 主题供色，JetBrains Mono 正体和 OFL 许可证随产物发布。P1 的 base 必须与捕获记录相同，base 与 head 必须可解析且有祖先关系。归档判卷绑定历史构建，现役判卷复算当前渲染层摘要。
 - 工作台 Electron 12 组 111 项与壁纸 19 项通过，输入法、浮层互斥和队列 17 项通过。现役证据路径由 `apps/desktop/tests/helpers/renderer-evidence.ts` 登记。桌面全量并发 2，3,610 项通过，失败 0。两项历史隐私遮罩复核因上游原图缺席而跳过。
 - 干净检出时从桌面测试文件位置定位项目记忆。全量前后检查原目录内容与存在性，可识别对原本缺席目录的意外写入。
+
+## 2026-12-10 · 第 1355 页：shell 写目标免批洞、Authorization 脱敏与记忆巩固重复衰减
+
+2026-12-10 的独立只读审计（基线 `ba21b6f1`）实测：权限层只看 `>` 形状判「敏感落点」，`cp`/`tee`/`sed -i`/`dd of=`/`git config` 写持久化执行面仍走 L4-pass；`Authorization: Bearer|Basic` 头不在密钥扫描表；记忆巩固把衰减值写回却保留旧锚点，同一段天数被重复计。三处各自补判卷后收口。
+
+### 一、shell 写目标通道（权限）
+
+- 审计实测：auto 档 `cp /tmp/payload .git/hooks/pre-commit` 得 `approve (L4-pass) risk=none`，而同目标的 `printf … > .git/hooks/…` 得 `ask (L4-risk)`；`tee`、`sed -i`、`dd of=`、`git rm` 同理。一次调用即可植入持久化执行面（下一次用户 `git commit` 就会执行它）。
+- `sensitiveTargetRisk` 复用 `shellWriteTargetsOf` 的取料（与冻结闸同一份），再用 `normalizePathToken` 归一后匹配 `SENSITIVE_PATH_SEGMENTS`：`.git//hooks/x`、`.git/x/../hooks/x` 与字面同判。
+- 威胁表补一条 `git config` 改写执行面（`core.hooksPath`/`core.sshCommand`/`core.fsmonitor`/`core.pager`/`alias.*`）→ high；`--get`/`--list` 用负向前瞻排除，读配置不抬。
+- 判卷：新增 `tests/shell-sensitive-targets.test.ts`（8 条）覆盖 cp/tee/sed -i/dd of=/git rm、路径别名、git config 读写分档与普通写落点负控。
+
+### 二、HTTP Authorization 脱敏
+
+- 审计实测：`Authorization: Bearer <token>` 与 `Authorization: Basic <base64>` 两类都不在密钥表——赋值式规则的键名接不上，Basic 的 base64 又常低于高熵阈值 ⇒ 明文落 JSONL。
+- 补 `secret.http_auth`：只掩值，scheme 与头名逐字保留；顺带对同一字面量只做一次 `split/join`（旧实现对每个命中扫一遍全文，输出字节不变）。
+- 判卷：`tests/redact.test.ts` 新增两条（Bearer/Basic 掩值、64 次重复同密钥全部掩掉）。
+
+### 三、记忆巩固不再重复衰减
+
+- 审计实测：同一锚点连做 5 次巩固，强度 0.437 → 0.085（差 5.1×）；真实账本里 hits=18 的条目落到 `0.000000`。
+- `strength` 的契约是「lastRetrieved 时刻的强度」，retrieval/semantic/shouldDormant 都按锚点惰性衰减；巩固把衰减值写回却保留旧锚点 ⇒ 同一段天数每巩固一次再乘一次半衰期。改为只算不写，休眠判定仍用同一份衰减值。
+- 判卷：`tests/memory-consolidation.test.ts` 新增一条（同锚点两次巩固账上值不变，当前强度只由读者按 now 算）。
+
+### 四、验证
+
+- 定向 15 文件 352 条（`--maxWorkers=2`）通过；`typecheck` 0 报错。
+- `security-check` 54/54、`memory-check` 全绿、`event-semantics-check`、`replay-determinism-check` 4/4、`repo-hygiene-check`、`mutate-needles-check`（阻断 0）通过。
+- 未跑全量核心套件（8,000+ 条）与桌面套件；本批只改权限风险通道、脱敏与记忆账本，未动 UI/事件形状。
+
+### 五、已知缺口（审计已报，未在本批动手）
+
+- 沙箱读取名单仍不含 `~/.git-credentials`/`~/.netrc`/`~/.docker/config.json`：加进去会连带拒掉「网络已批准时的 HTTPS git push」（credential helper 要读这些文件），是行为取舍而非单向收紧，留给下一批配判卷。
+- `goalWindowSpend` 在主会话价不可知、worker 有实付时仍返回已知的那一半（`tests/goal-price.test.ts` 显式钉住「知道的那一半照算」）。改成 `null` 会关掉美元闸，属产品口径变更，先不动。
+- `rewardBandit` 对 `evidence=absent` 按 done 记 1：原注释写明「absent 不改判据」，与审计读法冲突，待确认意图。
+- 团队仲裁 `requestTeamVote` 的 id 与 `createTeamArbiter` 的 `broadcastId` 是否同一空间，尚未实测。
+
+凭证：`a544c40d`（权限）、`bc62f3aa`（脱敏）、`e9660953`（记忆）
