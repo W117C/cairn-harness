@@ -1005,7 +1005,7 @@
       "name": "single inspector and fixed tabs",
       "ok": true,
       "detail": {
-        "mainWidth": 520,
+        "mainWidth": 525.9140625,
         "tabs": [
           "changes",
           "files",
@@ -1023,7 +1023,7 @@
       "name": "center width and no horizontal overflow",
       "ok": true,
       "detail": {
-        "mainWidth": 520,
+        "mainWidth": 525.9140625,
         "tabs": [
           "changes",
           "files",
@@ -1408,13 +1408,13 @@
       "caseId": "build",
       "name": "source matches build generation",
       "ok": true,
-      "detail": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f"
+      "detail": "713f57850f9bb197fc030d2a908b156d9080b1f15bb368cc1080f5044242ff18"
     },
     {
       "caseId": "build",
       "name": "source unchanged during capture",
       "ok": true,
-      "detail": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f"
+      "detail": "713f57850f9bb197fc030d2a908b156d9080b1f15bb368cc1080f5044242ff18"
     },
     {
       "caseId": "matrix",
@@ -1436,11 +1436,11 @@
       ]
     }
   ],
-  "rendererDigest": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f",
-  "generatedAt": "2026-12-10T10:20:30.671Z",
+  "rendererDigest": "713f57850f9bb197fc030d2a908b156d9080b1f15bb368cc1080f5044242ff18",
+  "generatedAt": "2026-12-10T12:59:31.292Z",
   "buildFresh": true,
-  "srcMtime": "2026-12-10T10:10:17.230Z",
-  "distMtime": "2026-12-10T10:20:09.956Z",
+  "srcMtime": "2026-12-10T12:54:05.506Z",
+  "distMtime": "2026-12-10T12:58:07.289Z",
   "samples": [
     {
       "caseId": "zh-CN/light/1440x900",
@@ -1873,7 +1873,7 @@
         "open": "false"
       },
       "inspector": {
-        "mainWidth": 520,
+        "mainWidth": 525.9140625,
         "tabs": [
           "changes",
           "files",

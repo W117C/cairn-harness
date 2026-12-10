@@ -659,8 +659,13 @@ export function createSessionProvider(
   /** 最近一条 user_message 原文。问句的两个消费者共用这一个取料点：切片进 `mentionedIdents`、
    *  整句进 `queryText`（各找各的就是「同一件事两份副本」那一族，副本会漂）。 */
   const lastUserContent = (events: AgentEvent[]): string => {
-    const lastUser = [...events].reverse().find((e) => e.type === "user_message");
-    return lastUser && lastUser.type === "user_message" ? lastUser.content : "";
+    // 反向 for 而不是 [...events].reverse()：后者每次调用复制整份事件数组（61k 事件实测 1.5ms/次，
+    // 每请求 2–3 次）。末条 user_message 靠近尾部时反向扫是 O(1)，拷贝却是 O(n)。
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const e = events[i];
+      if (e.type === "user_message") return e.content;
+    }
+    return "";
   };
   const mentionedFromEvents = (events: AgentEvent[]): string[] => {
     const idents = new Set<string>();

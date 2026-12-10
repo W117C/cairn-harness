@@ -79,7 +79,9 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
     });
     const offEvent = window.agent.onEvent((e) => {
       // Durable messages and run boundaries must arrive after any queued preview text.
-      if (e.type !== "assistant_delta") deltas.flush();
+      // thinking_delta 与正文 delta 同一处理：长会话实测思考流 15 条/秒、峰值 162 条/100ms，
+      // 每条都 setEvents 会让整份事件数组的五个派生 memo 全量重算（61k 事件时 9.1ms/次）。
+      if (e.type !== "assistant_delta" && e.type !== "thinking_delta") deltas.flush();
       // 第十八遍：首条消息自动命名（push-only 合成事件，同收束终态先例）——只刷侧栏让新标题
       // 落位；不进事件流（会渲染成怪行）、不点运行灯。
       if ((e as { type?: string }).type === "session_titled") {
@@ -183,7 +185,7 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
       if (sid && sid !== activeIdRef.current) {
         return;
       }
-      if (e.type === "assistant_delta") {
+      if (e.type === "assistant_delta" || e.type === "thinking_delta") {
         deltas.push(e);
         return;
       }

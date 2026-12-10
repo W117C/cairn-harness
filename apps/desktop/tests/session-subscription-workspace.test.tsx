@@ -19,6 +19,8 @@ type Runtime = {
   onAsk?: (p: AskPayload) => void;
   /** 2026-12-07：终端事件要能推（denied 收束走 run_finished）。 */
   onEvent?: (e: AgentEvent) => void;
+  /** 事件提交口（默认丢弃）：要观察合并粒度时替换成 spy。 */
+  onEvents?: (update: React.SetStateAction<AgentEvent[]>) => void;
   /** 与 useSessionNotices 的 setLastError 同形（字符串或结构化载荷）。 */
   setLastError?: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
   onAskDone?: (p: { askId: string; outcome: "approved" | "rejected"; reason: string }) => void;
@@ -49,7 +51,7 @@ function Harness(props: { runtime: Runtime }): React.JSX.Element {
     runStore: createRunStore(),
     outcomes: { current: new Map() },
     force,
-    setEvents: () => undefined,
+    setEvents: props.runtime.onEvents ?? (() => undefined),
     sendQueue: props.runtime.sendQueue,
     setLastNotice: props.runtime.setLastNotice,
     setLastError: props.runtime.setLastError ?? (() => undefined),
@@ -165,6 +167,59 @@ describe("useSessionSubscription workspace keys", () => {
     } finally {
       act(() => { root.unmount(); });
       host.parentNode?.removeChild(host);
+    }
+  });
+});
+
+describe("thinking_delta 按帧合并（61k 事件会话 14% 主线程税）", () => {
+  it("一帧内 N 条思考 delta 只提交一次，文本顺序不变", async () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => { frames.push(cb); return frames.length; });
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const commits: AgentEvent[][] = [];
+    const runtime: Runtime = {
+      askById: { current: new Map() },
+      waitingByAsk: { current: new Map() },
+      waitingCounts: { current: new Map() },
+      sendQueue: { current: new Map() },
+      setLastNotice: vi.fn() as unknown as NoticeFn,
+      onEvents: (update) => {
+        const next = typeof update === "function" ? update([]) : update;
+        commits.push(next as AgentEvent[]);
+      },
+    };
+    (globalThis.window as unknown as { agent: unknown }).agent = {
+      listProjects: async () => [],
+      onEvent: (cb: (e: AgentEvent) => void) => { runtime.onEvent = cb; return () => undefined; },
+      onAsk: () => () => undefined,
+      onAskDone: () => () => undefined,
+    } as unknown as AgentApi;
+    const host = globalThis.document.createElement("div") as unknown as ElementNode;
+    (globalThis.document.body as unknown as ElementNode).appendChild(host);
+    let root: Root = null as unknown as Root;
+    await act(async () => {
+      root = createRoot(host as unknown as HTMLElement);
+      root.render(<Harness runtime={runtime} />);
+    });
+    try {
+      const thinking = (text: string): AgentEvent => ({
+        type: "thinking_delta", callId: "call-1", text,
+        session_id: "same", workspace: "/active",
+      } as unknown as AgentEvent);
+      await act(async () => { runtime.onEvent?.(thinking("甲")); });
+      expect(commits.length, "首条 delta 立即上屏").toBe(1);
+      await act(async () => {
+        for (const text of ["乙", "丙", "丁", "戊"]) runtime.onEvent?.(thinking(text));
+      });
+      expect(commits.length, "同一帧内的后四条不得逐条提交").toBe(1);
+      act(() => { frames[0]?.(); });
+      expect(commits.length).toBe(2);
+      expect(commits[1].map((e) => (e as { text?: string }).text)).toEqual(["乙", "丙", "丁", "戊"]);
+      expect(commits.flat().length).toBe(5);
+    } finally {
+      act(() => { root.unmount(); });
+      host.parentNode?.removeChild(host);
+      vi.unstubAllGlobals();
     }
   });
 });
