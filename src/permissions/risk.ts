@@ -69,6 +69,15 @@ export const THREAT_TABLE: ThreatEntry[] = [
   // C11（审查 P2）：dd 任意写（不限于 /dev/）——of= 指向任何路径都是底层覆写。
   { re: /\bdd\b[^;|&]*\bof=/, level: "high", category: "文件破坏", note: "dd 任意路径覆写" },
   { re: /\b(?:crontab|launchctl|systemctl|defaults\s+write)\b/, level: "high", category: "系统修改", note: "系统配置写入" },
+  // git config 改写持久化执行面（2026-12-10 审计追出）：core.hooksPath 指向任意目录即可
+  // 让下一次 git commit 执行工作区里的脚本；sshCommand/pager/alias 同样是"配置一次、以后天天跑"。
+  // 读操作（--get / --list）不抬：否则查一下配置也要审批，会把这条规则稀释成噪声。
+  {
+    re: /\bgit\s+config\b(?![^;&|]*\s--(?:get|list)(?:[\s-]|$))[^;&|]*\b(?:core\.hooksPath|core\.sshCommand|core\.fsmonitor|core\.pager|alias\.[A-Za-z0-9_-]+)/i,
+    level: "high",
+    category: "系统修改",
+    note: "git config 改写执行面（钩子路径/ssh 命令/分页器/别名）",
+  },
   { re: /\b(?:chown|chgrp)\b/, level: "medium", category: "系统修改", note: "改变属主" },
   // 重定向写面（见上方 redirectOnto 段注释）：敏感目标 high（自主档出卡），任意目标 medium
   // ——刻意不是"一律 high"：`build > out.log` 这类工作区落盘天天发生，全抬成 ask 只会让人
@@ -220,6 +229,25 @@ function pathRisk(candidates: readonly string[], opts: { recursive: boolean }): 
       const root = normalized.split("/").find((segment) => SENSITIVE_SCAN_ROOTS.includes(segment));
       if (root) return { level: "high", reason: `敏感目录（${root}）：递归扫描会覆盖整棵子树（含持久化执行面/凭证面）` };
     }
+  }
+  return NONE;
+}
+
+/** shell 写目标通道：命令里认得出的落点命中敏感片段 ⇒ high。
+ *
+ *  为什么单列一条（2026-12-10 审计追出）：静态威胁表只在**重定向形状**上认敏感落点
+ *  （`> .git/hooks/…`），而 `cp payload .git/hooks/pre-commit`、`tee`、`sed -i`、
+ *  `git rm`、`dd of=` 这些写原语根本不带 `>` ⇒ 旧实现落进 L4-pass，auto 档免批写
+ *  持久化执行面（下一次用户 `git commit` 就会执行它）。取料由调用方用
+ *  `shellWriteTargetsOf`（本模块不 import 它：risk → shell-write-targets → rules → risk 会成环）。
+ *
+ *  归一在这里做：`.git//hooks/x`、`.git/./hooks/x`、`.git/y/../hooks/x` 指向同一个文件，
+ *  权限层若拿原始串做子串匹配就会被别名绕开（与 pathRisk 同一条纪律）。 */
+export function sensitiveTargetRisk(targets: readonly string[]): RiskFinding {
+  for (const target of targets) {
+    const normalized = normalizePathToken(target).toLowerCase();
+    const hit = SENSITIVE_PATH_SEGMENTS.find((segment) => normalized.includes(segment));
+    if (hit) return { level: "high", reason: `敏感路径（${hit}）：持久化执行面/凭证面，shell 写目标通道` };
   }
   return NONE;
 }

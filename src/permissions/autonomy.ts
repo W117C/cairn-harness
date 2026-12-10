@@ -18,12 +18,14 @@ import { isKnownToolName, isMcpScopedName } from "./tool-registry";
 import { planGateLive } from "./plan-state";
 import { judgeChain, type ChainVerdict, type PermissionRule } from "./rules";
 import {
+  hasThreatTableSurface,
   isNetworkCommand,
   isShellFamily,
   maxRisk,
   modelRisk,
   RISK_ORDER,
   sandboxRisk,
+  sensitiveTargetRisk,
   staticRisk,
   type RiskFinding,
   type RiskLevel,
@@ -452,6 +454,12 @@ function collectRisk(
   const ann = annotationRisk(mcp);
   const findings: (RiskFinding | null)[] = [
     staticRisk(tool, args),
+    // shell 写原语的敏感落点：静态威胁表只认「>」形状，`cp` / `tee` / `sed -i` /
+    // `git rm` / `dd of=` 不带重定向 ⇒ 旧实现 L4-pass（auto 档免批写 .git/hooks）。
+    // 取料与冻结闸共用 shellWriteTargetsOf（run_shell 执行层也吃同一份）。
+    hasThreatTableSurface(tool) && typeof args.command === "string"
+      ? sensitiveTargetRisk(shellWriteTargetsOf(args.command))
+      : null,
     modelRisk(args),
     // 沙箱通道仍按静态表判：它说的是「本仓 Seatbelt 罩不住的本地写面」，MCP 调用根本不经过那层，
     // 无注解的 MCP 写在下面 L0/档位层按写处理（不是靠这条通道抬风险）。
