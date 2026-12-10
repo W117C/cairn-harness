@@ -1,6 +1,8 @@
 // M2d 注入器（§8.1.5 定稿）+ M7 检索化注入：固定回注名单 + 总预算 + 双端超限治理 + 安全四件。
 // 名单（记忆部分）：项目层 ARCHITECTURE.md（>4KB 只注大纲）+ DECISIONS.md 最近 N 条（默认 20）
-// + memory/MEMORY.md 索引；全局层 memory/MEMORY.md 索引。总预算默认 6K token（可配）。
+// + PREFERENCES.md（整份；超预算交给整行丢弃）+ memory/MEMORY.md 索引；全局层 memory/MEMORY.md
+// 索引。总预算默认 6K token（可配）。
+// PREFERENCES.md 是 remember(kind=preference) 的落点；不注它等于「写成功即丢」（见台账第 1365 页）。
 // 超限：整行丢弃保尾部 + 截断提示（OpenHands memory.py:39-53 同款）。**判定以 token 计**，
 // 不再拿「字符数 ≤ 6000×4」冒充预算：中文一字≈一 token，那条线会让 6K 预算实到 14K+。
 // 预算元数据 chars_current/chars_limit 渲染进块（Letta memory.py:164-165 同款），
@@ -155,6 +157,14 @@ async function archSection(workspace: string): Promise<Section | null> {
   // 「只注大纲」静默不生效，而块首还写着「按需 read_file」（实测 5030 字节 / 1910 字符 → 整份注入）。
   const outlineCap = Math.min(ARCH_OUTLINE_MAX_CHARS, Math.floor(raw.length / 2));
   return { header: "[ARCHITECTURE 大纲（原文 " + bytes + " 字节 > 4KB，按需 read_file）]", lines: shapeDoc(raw, outlineCap).trimEnd().split("\n") };
+}
+
+/** remember(kind=preference) 的落点。整份注入（不做大纲裁剪）：偏好通常就是几条短句，
+ *  裁成大纲反而丢掉的正是要遵守的那句话；超预算由下面的整行丢弃保尾部统一治理。 */
+async function preferencesSection(workspace: string): Promise<Section | null> {
+  const raw = await readTextOrNull(rootFilePath(workspace, "preference"));
+  if (raw === null || raw.trim().length === 0) return null;
+  return { header: "[PREFERENCES]", lines: raw.trimEnd().split("\n") };
 }
 
 async function decisionsSection(workspace: string, limit: number): Promise<Section | null> {
@@ -665,9 +675,10 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     readTeam ? readTextOrNull(globDir + "/" + MEMORY_INDEX) : null,
   ]);
 
-  const [arch, decisions] = await Promise.all([
+  const [arch, decisions, preferences] = await Promise.all([
     readProject ? archSection(opts.workspace) : null,
     readProject ? decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT) : null,
+    readProject ? preferencesSection(opts.workspace) : null,
   ]);
   const projIndex = readProject ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats) : null;
   const globIndex = readTeam ? indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats) : null;
@@ -752,7 +763,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   // 教训段放**最后**：预算治理是从各段**首部**整行丢弃、保尾部（下面那个循环），放最后 ⇒
   // 它是项目段里最后被丢的那一段。RECALL 放索引之后、教训之前：它是本轮任务最相关的正文，
   // 但教训带证据指针、丢了更难自救，所以教训仍在它后面受保护。
-  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), memberIndexWrapped, recallProjWrapped, recallMemberWrapped, await wrap(lessons)]) {
+  for (const s of [await wrap(arch), await wrap(decisions), await wrap(preferences), await wrap(projIndex), memberIndexWrapped, recallProjWrapped, recallMemberWrapped, await wrap(lessons)]) {
     if (s === null) continue;
     projectSections.push(s);
   }
