@@ -581,6 +581,8 @@ export function createSessionProvider(
     const events = await replayIncremental(logPath);
     // M2b prune：本地计算裁剪投影（异常静默 → 无裁剪）
     let replacements: Map<number, string> | undefined;
+    /** defer 判定时算过的投影：defer 命中时最终 history 与它同源，直接复用（见 return 处）。 */
+    let deferredProjection: { messages: ContextMessage[]; replacements: Map<number, string> | undefined } | undefined;
     try {
       // §7.4「存盘回取」的生产入口：附件目录放在事件日志旁边（同生命周期、同一清理面），
       // sessionId 用日志文件名（同一目录里每个会话一份命名空间）。缺了这一步，打桩里那行
@@ -598,16 +600,22 @@ export function createSessionProvider(
         if (stored !== undefined && stored.size < outcome.replacements.size &&
             (!batchOptions?.requireCacheHit || hasWarmMainPrefix(events, opts.model, savedTokens))) {
           const config = budgetConfig();
+          // 这份投影本来只服务估计；defer 命中时最终 history（下面 projectSessionContext）与它
+          // 入参逐字相同，留住复用可省一次全量投影（61k 事件实测 21.2ms/请求，defer 命中约 47ms）。
+          const estimatedProjection = projectContext(events, retained);
           const batch = shouldApplyPrune({
             enabled: true,
             minSavedTokens: batchOptions?.minSavedTokens,
             savedTokens,
-            estimatedTokens: estimateContextTokens(projectContext(events, retained), {}, calibrateFactor(events)),
+            estimatedTokens: estimateContextTokens(estimatedProjection, {}, calibrateFactor(events)),
             availableTokens: config.inputLimit - config.maxOutputReserve,
             freeRide: freeRideNow,
           });
           defer = !batch.apply;
-          if (defer) console.debug("[prune] 分批推迟:", batch.why);
+          if (defer) {
+            deferredProjection = { messages: estimatedProjection, replacements: retained };
+            console.debug("[prune] 分批推迟:", batch.why);
+          }
         }
         if (defer || stored?.size === outcome.replacements.size) {
           replacements = retained;
@@ -630,7 +638,12 @@ export function createSessionProvider(
       const workspace = await realpath(bare);
       view = await readSessionView({ workspace, sessionId: pruneSessionId }, root);
     }
-    return { events, history: projectSessionContext(events, { view, replacements }), view, replacements };
+    // 复用条件必须三条同时成立：① defer 那段真的投影过；② 没有来源视图（有视图要走 projectViewContext）；
+    // ③ replacements 仍是 defer 时那个 Map（solpi 会换新 Map，不能被复用骗过去）。
+    const history = deferredProjection !== undefined && view === undefined && replacements === deferredProjection.replacements
+      ? deferredProjection.messages
+      : projectSessionContext(events, { view, replacements });
+    return { events, history, view, replacements };
   };
   // M2b 地图：上下文文件 = 最近 2 个 user_message 里提到的 workspace 相对路径 + 最近 read/edit 的文件
   const contextFilesFromEvents = (events: AgentEvent[]): string[] => {
