@@ -112,8 +112,17 @@ async function appendSidechatEvent(
   signal?: AbortSignal,
   preserveOnAbort = false,
 ): Promise<void> {
-  if (!preserveOnAbort) signal?.throwIfAborted();
-  const operation = append(event, !preserveOnAbort && signal !== undefined ? { signal } : undefined);
+  if (preserveOnAbort) {
+    // 结构性事实（已收到的 usage / 已启动工具的配对回执）：必须等它**真的落盘**再抛取消。
+    // 旧实现把写启动后交给 awaitSidechatOperation，后者见 signal 已中止就立刻 throw——
+    // 写还在磁盘上飞，调用方/判卷的 replay 可能读到半截（全量并发下偶发红的那一族）。
+    const operation = trackSidechatWrite(eventsPath, append(event));
+    await operation;
+    signal?.throwIfAborted();
+    return;
+  }
+  signal?.throwIfAborted();
+  const operation = append(event, signal !== undefined ? { signal } : undefined);
   await awaitSidechatOperation(trackSidechatWrite(eventsPath, operation), signal);
 }
 
