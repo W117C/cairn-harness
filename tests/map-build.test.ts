@@ -46,6 +46,14 @@ describe("map build（任务 4+5）", () => {
     expect(cacheEntries.length).toBeGreaterThan(0); // 缓存在应用数据目录一侧
   });
 
+  it("跨 builder 命中渲染缓存：新会话首请求不再重建（进程级共享）", async () => {
+    const first = await createMapBuilder({ tagsCacheDir: cacheDir }).build({ workspace: ws });
+    expect(first.fromRenderCache).toBe(false);
+    const second = await createMapBuilder({ tagsCacheDir: cacheDir }).build({ workspace: ws });
+    expect(second.fromRenderCache, "新 builder 又重建一次 ⇒ 新会话首请求白付建图").toBe(true);
+    expect(second.text).toBe(first.text);
+  });
+
   it("改一个文件 → 指纹变化重算且结果变化；tags 磁盘缓存 {mtime,size} 键控生效", async () => {
     const b = createMapBuilder({ tagsCacheDir: cacheDir });
     const first = await b.build({ workspace: ws });

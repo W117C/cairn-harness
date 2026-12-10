@@ -162,6 +162,13 @@ async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], im
 }
 
 // ---- 渲染内存缓存（指纹不变复用；每 N 轮重算）----
+/** 跨 builder 共享：新会话 = 新 provider = 新 builder，若缓存只挂在实例上，每个新会话首请求
+ *  都重付一次建图（审计实测 p50 1.04s / p90 2.16s / max 5.0s，87 次合计 113s）。
+ *  指纹包含文件 mtime/size、预算、上下文文件与问句——同一进程里换会话但文件没变就该复用。
+ *  上限 16 个 workspace 的 LRU；超出丢最旧（Map 插入序）。 */
+const SHARED_RENDER_CACHE_LIMIT = 16;
+const sharedRenderCache = new Map<string, RenderCacheEntry>();
+
 interface RenderCacheEntry {
   fingerprint: string;
   text: string;
@@ -279,6 +286,11 @@ export async function buildMap(opts: BuildMapOptions): Promise<MapBuildResult> {
   return createMapBuilder(opts).build(opts);
 }
 
+/** 测试专用：清进程级渲染缓存（跨 builder 共享后，测试改完 tags 缓存文件必须显式失效）。 */
+export function __resetMapRenderCache(): void {
+  sharedRenderCache.clear();
+}
+
 /** 有界并发 map（结果按输入顺序回位）：缓存读这类纯 I/O 用，解析仍由调用方保持串行。 */
 async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -301,7 +313,7 @@ export interface MapBuilder {
 
 /** 带（指纹 → 渲染）内存缓存的构建器：同一实例跨轮复用。 */
 export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBuilder {
-  const cache = new Map<string, RenderCacheEntry>(); // workspace → entry
+  const cache = sharedRenderCache; // workspace → entry（进程级共享，见上）
   return {
     async build(opts: BuildMapOptions): Promise<MapBuildResult> {
       const merged: BuildMapOptions = { ...defaults, ...opts };
@@ -395,6 +407,7 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         const prefix = retrievalLine === "" ? "" : retrievalLine + "\n";
         const rendered = renderMapBudget(graph, ranks, budgetAfterRetrievalLine(budget, prefix));
         const text = prefix + rendered.text;
+        cache.delete(merged.workspace);
         cache.set(merged.workspace, {
           fingerprint,
           text,
@@ -403,6 +416,11 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
           retrievedFiles: retrieved.length,
           round,
         });
+        while (cache.size > SHARED_RENDER_CACHE_LIMIT) {
+          const oldest = cache.keys().next().value;
+          if (oldest === undefined) break;
+          cache.delete(oldest);
+        }
         return {
           text,
           tokens: mapTokensOf(text),
