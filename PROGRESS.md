@@ -46236,3 +46236,12 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 仍未做：verify 对「跳过集超出基线」只告警（基线已对齐后可以收紧）；`desktop-test` 预算仍写 10s 而实测 28.6s（超预算只出声，改预算要动认证面 ≤20s 的既有判据，留给下一笔裁定）。
 
 凭证：`13731992`
+
+## 2026-12-10 · 第 1359 页：跳过不算通过，verify 判红
+
+- `apps/desktop/scripts/verify.mjs` 只在「新增失败」时 exit 1：整文件 `describe.skip`、`include` 收窄都不改变 `numTotalTests`（skip 仍计数），旧脚本只印一行跳过，结论照写「无新增失败」。
+- 收紧：`curSkipped` 超出基线 `skipped` 已登记集合 ⇒ 红并逐条点名；`curTotal` 低于基线 ⇒ 红（测试被摘）；高于基线仍只告警（新用例要同步基线）。
+- 反向证伪：临时把基线 `skipped` 清空后跑 `pnpm --dir apps/desktop verify`，脚本点名 2 条隐私遮罩跳过并 exit 1；`git checkout` 恢复基线后 3612 用例 / 3610 通过 / 2 跳过、exit 0。
+- 前置条件：verify 现在与 gates 同一开关开真机 Electron 用例（第 1358 页），否则基线那 2 条跳过之外还会多出焦点用例的 1 条。
+
+凭证：`6d68329c`
