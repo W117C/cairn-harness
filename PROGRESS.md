@@ -46372,3 +46372,11 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 边界：索引摘要变长会占索引字节帽（`INDEX_MAX_BYTES` 未改）；极端多 append 主题靠 80 码点帽截断，仍以最近一条 append 的事实优先。
 
 凭证：`1de228d8`
+
+## 2026-12-10 · 第 1374 页：worker 提示补全真实工具面
+
+- 写码审计：真实 worker 工具表 14 键（read_file/grep/glob/lsp/git_read/list_dir/read_doc/calc/read_image/shell_ro + 写模式 write_file/edit_file/fs_ops/shell_rw/remember），而写模式 system 提示只列 9 个、读模式只列 6/10——模型不知道 list_dir/read_doc/calc/read_image/fs_ops 存在，就不会用（真实 12 个 worker 的 tool_stats 只有 read_file/shell_ro）。
+- 修法：两份提示的 Available tools 行改成与表一致的完整清单；新增 `tests/worker-prompt-surface.test.ts` 逐名断言读/写提示（读模式不得提写工具）。
+- 未做（同批审计，留案）：worker 的验证证据链在结构上不亮——12 个 worker 的 agent_result 里带 agent_id 的 verify_result 为 0、3 个写 worker 全 `verified:absent`（worker 表无 verify；verify 信任键含 worktree 目录，每个 worktree 首次必再问一次，无人应答即 skipped）；supervise 因 implement 角色无 verdict 契约而 3/3 escalate，父会话重做 7–9 次调用。两条都涉及权限/契约决策，未擅改。
+
+凭证：`11a36eae`
