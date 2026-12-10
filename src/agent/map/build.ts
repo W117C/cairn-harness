@@ -279,6 +279,22 @@ export async function buildMap(opts: BuildMapOptions): Promise<MapBuildResult> {
   return createMapBuilder(opts).build(opts);
 }
 
+/** 有界并发 map（结果按输入顺序回位）：缓存读这类纯 I/O 用，解析仍由调用方保持串行。 */
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const i = next;
+      next += 1;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return out;
+}
+
 export interface MapBuilder {
   build(opts: BuildMapOptions): Promise<MapBuildResult>;
 }
@@ -322,18 +338,22 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         // E7（审查 P2）：单文件读/解析失败只降级该文件；grammar 环境级失败（TreeSitterUnavailable）
         // 上抛 → 整图降级（锚定契约：ok:false 静默降级不抛出）。
         const dir = merged.tagsCacheDir ?? defaultTagsCacheDir();
+        // E8 续（2026-12-10 审计实测）：2529 个文件的 tags 缓存读串行 421ms、并行 32 只要 74ms。
+        // 缓存读是纯 I/O，顺序不影响结果；inputs/misses 仍按 files 原序组装，解析保持串行
+        // （tree-sitter WASM 共享环境，并发 parse 会丢 tags）。
+        const tagHits = await mapLimit(files, 32, async (f) => await readTagsCache(dir, f));
         const inputs: FileTagsInput[] = [];
         let hits = 0;
         const misses: ScannedFile[] = [];
-        for (const f of files) {
-          const hit = await readTagsCache(dir, f);
+        files.forEach((f, i) => {
+          const hit = tagHits[i];
           if (hit) {
             hits++;
             inputs.push({ file: f.rel, tags: hit.tags, imports: hit.imports, summary: hit.summary });
           } else {
             misses.push(f);
           }
-        }
+        });
         const sources = await Promise.all(
           misses.map(async (f): Promise<{ f: ScannedFile; src: string } | null> => {
             try {
