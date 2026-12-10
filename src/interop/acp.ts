@@ -118,6 +118,15 @@ export function toAcpUpdates(event: ClientEventV1, ctx: { sawDelta: boolean }): 
           content: [{ type: "content", content: { type: "text", text: event.output } }],
         },
       }];
+    case "session.segment":
+      return [{
+        sessionId: event.sessionId,
+        update: {
+          sessionUpdate: "session_segment",
+          segment: event.segment,
+          ...(event.reason !== undefined ? { reason: event.reason } : {}),
+        },
+      }];
     default:
       return [];
   }

@@ -115,6 +115,7 @@ export type ClientEventV1 =
   | (ClientEventCommon & { type: "tool.result"; runId: string; callId: string; ok: boolean; output: string })
   | (ClientEventCommon & { type: "usage"; runId: string; inputTokens: number; outputTokens: number })
   | (ClientEventCommon & { type: "context.compacted"; runId: string; tokensBefore: number; tokensAfter: number })
+  | (ClientEventCommon & { type: "session.segment"; runId: string; segment: number; reason?: string })
   | (ClientEventCommon & { type: "run.error"; runId: string; message: string })
   | (ClientEventCommon & { type: "run.completed"; runId: string; status: "completed" | "cancelled" | "failed"; error?: string })
   | { schemaVersion: typeof CLIENT_EVENT_SCHEMA_VERSION; type: "session.closed"; sessionId: string; ts: number };
@@ -177,7 +178,7 @@ function text(value: string): string {
   return redactSecrets(value).text;
 }
 
-/** 把内部事件投影成公开事件。**只认白名单**：thinking / session_meta / agent_* 等一律不出。 */
+/** 把内部事件投影成公开事件。**只认白名单**：thinking / agent_* 及非段 metadata 一律不出。 */
 export function toClientEvents(event: AgentEvent, ctx: { sessionId: string; runId: string; ts: number }): ClientEventV1[] {
   const common = { schemaVersion: CLIENT_EVENT_SCHEMA_VERSION, sessionId: ctx.sessionId, ts: ctx.ts } as const;
   switch (event.type) {
@@ -206,6 +207,18 @@ export function toClientEvents(event: AgentEvent, ctx: { sessionId: string; runI
         tokensBefore: event.tokens_before,
         tokensAfter: event.tokens_after,
       }];
+    case "session_meta_update": {
+      const rawSeg = event.patch.segment;
+      if (typeof rawSeg !== "string" || !/^\d+$/u.test(rawSeg)) return [];
+      const rawReason = event.patch.segment_reason;
+      return [{
+        ...common,
+        type: "session.segment",
+        runId: ctx.runId,
+        segment: Number(rawSeg),
+        ...(typeof rawReason === "string" && rawReason !== "" ? { reason: text(rawReason) } : {}),
+      }];
+    }
     case "error":
       return [{ ...common, type: "run.error", runId: ctx.runId, message: text(event.message) }];
     default:

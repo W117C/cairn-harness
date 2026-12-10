@@ -85,18 +85,26 @@ async function* readFrames(input: AsyncIterable<Uint8Array | string>, maxBytes: 
 
 function writeAll(output: Writable, chunk: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (output.write(chunk)) {
-      resolve();
+    if (output.destroyed || output.writableEnded) {
+      reject(new Error("transport output closed"));
       return;
     }
     const onDrain = (): void => { cleanup(); resolve(); };
     const onError = (error: Error): void => { cleanup(); reject(error); };
+    const onClose = (): void => { cleanup(); reject(new Error("transport output closed")); };
     const cleanup = (): void => {
       output.off("drain", onDrain);
       output.off("error", onError);
+      output.off("close", onClose);
     };
-    output.on("drain", onDrain);
     output.on("error", onError);
+    output.on("close", onClose);
+    if (output.write(chunk)) {
+      cleanup();
+      resolve();
+      return;
+    }
+    output.on("drain", onDrain);
   });
 }
 
@@ -202,15 +210,25 @@ export async function serveAcpStdio(opts: AcpStdioOptions): Promise<void> {
     if (response !== null) await send(response);
   };
 
-  for await (const frame of readFrames(opts.input, maxBytes)) {
-    const task = handle(frame).catch(async (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      await send({ jsonrpc: "2.0", id: null, error: { code: -32603, message } }).catch(() => undefined);
-    });
-    inFlight.add(task);
-    void task.finally(() => inFlight.delete(task));
+  const onOutputClose = (): void => failOutboundPending("transport output closed before the client responded");
+  const onOutputError = (error: Error): void => failOutboundPending("transport output errored: " + error.message);
+  opts.output.on("close", onOutputClose);
+  opts.output.on("error", onOutputError);
+  try {
+    for await (const frame of readFrames(opts.input, maxBytes)) {
+      const task = handle(frame).catch(async (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        await send({ jsonrpc: "2.0", id: null, error: { code: -32603, message } }).catch(() => undefined);
+      });
+      inFlight.add(task);
+      void task.finally(() => inFlight.delete(task));
+    }
+    failOutboundPending("transport input ended before the client responded");
+    await Promise.all(inFlight);
+    await writeChain;
+  } finally {
+    opts.output.off("close", onOutputClose);
+    opts.output.off("error", onOutputError);
+    failOutboundPending("transport closed before the client responded");
   }
-  failOutboundPending("transport input ended before the client responded");
-  await Promise.all(inFlight);
-  await writeChain;
 }

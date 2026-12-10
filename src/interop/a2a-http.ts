@@ -108,12 +108,17 @@ async function serveStream(
   res.statusCode = 200;
   res.setHeader("content-type", "text/event-stream; charset=utf-8");
   res.setHeader("cache-control", "no-store");
+  const ac = new AbortController();
   let closed = false;
-  req.on("close", () => { closed = true; });
+  const onClose = (): void => {
+    closed = true;
+    if (!res.writableFinished) ac.abort();
+  };
+  res.on("close", onClose);
   const writeEvent = (payload: unknown): boolean => !closed && res.write("data: " + JSON.stringify(payload) + "\n\n");
   try {
-    for await (const event of handler.messageStream(request.params)) {
-      if (!writeEvent({ jsonrpc: "2.0", id: rpcId, result: event })) return;
+    for await (const event of handler.messageStream(request.params, { signal: ac.signal })) {
+      if (closed || !writeEvent({ jsonrpc: "2.0", id: rpcId, result: event })) return;
       if (event.final) break;
     }
   } catch (error) {
@@ -126,6 +131,7 @@ async function serveStream(
       writeEvent({ jsonrpc: "2.0", id: rpcId, error: { code: -32603, message: "internal error" } });
     }
   } finally {
+    res.off("close", onClose);
     res.end();
   }
 }

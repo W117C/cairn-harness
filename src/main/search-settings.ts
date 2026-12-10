@@ -118,6 +118,29 @@ export async function saveSearchSettings(workspace: string | null | undefined, i
   } catch (error) { return { ok: false, error: message(error) }; }
 }
 
+function isLocalOrPrivateEndpoint(endpoint: string): boolean {
+  try {
+    const h = new URL(endpoint).hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h.endsWith(".local")
+      || h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.")
+      || /^172\.(?:1[6-9]|2\d|3[01])\./u.test(h);
+  } catch {
+    return false;
+  }
+}
+
+/** 保留基础错误文本（含「有效的检索结果 JSON」等判据锚点），追加本机/SearXNG 分类排查提示。 */
+export function formatSearchTestError(cfg: SearchConfig, rawError: string): string {
+  const hints: string[] = [];
+  if (cfg.allowLocalEndpoint !== true && (isLocalOrPrivateEndpoint(cfg.endpoint) || /回环|私网|保留|loopback|private/iu.test(rawError))) {
+    hints.push("（自托管本机/局域网服务请开启「允许本机或局域网服务」allowLocalEndpoint）");
+  }
+  if (cfg.provider === "searxng" && (rawError.includes("403") || rawError.includes("有效的检索结果 JSON"))) {
+    hints.push("（SearXNG 请确认 settings.yml 的 search.formats 同时包含 html 与 json，且本机调试未触发 limiter 拦截）");
+  }
+  return hints.length > 0 ? rawError + hints.join("") : rawError;
+}
+
 /** 显式调用才有一次真实 query；不会为了验证先请求 /health 或 /models。 */
 export async function testSearchSettings(workspace: string | null | undefined, input?: SearchSettingsInput, deps: WebSearchDeps = {}): Promise<SearchSettingsTestResult> {
   const started = performance.now();
@@ -133,9 +156,19 @@ export async function testSearchSettings(workspace: string | null | undefined, i
     if (cfg === null) throw new SettingsError("请先选择搜索服务并填写服务地址");
     const ws = workspace ?? "";
     const key = input?.clearApiKey === true ? null : input?.apiKey?.trim() || await searchApiKey(ws, cfg);
+    const storedFakeIp = await store().get().then((s) => s.allowProxyFakeIp === true).catch(() => false);
     let count = 0;
-    const tool = makeWebSearch({ ...deps, config: cfg, apiKey: key, requireResults: true, onResults: (n) => { count = n; } });
+    const tool = makeWebSearch({
+      ...deps,
+      config: cfg,
+      apiKey: key,
+      requireResults: true,
+      allowProxyFakeIp: deps.allowProxyFakeIp ?? (() => storedFakeIp),
+      onResults: (n) => { count = n; },
+    });
     const response = await tool.run({ query: "Cairn search connection test" }, { workspace: ws });
-    return response.ok ? result(true, count) : result(false, 0, key ? response.output.replaceAll(key, "[redacted]") : response.output);
+    if (response.ok) return result(true, count);
+    const redacted = key ? response.output.replaceAll(key, "[redacted]") : response.output;
+    return result(false, 0, formatSearchTestError(cfg, redacted));
   } catch (error) { return result(false, 0, message(error)); }
 }

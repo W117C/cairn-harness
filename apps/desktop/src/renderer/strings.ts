@@ -1018,6 +1018,7 @@ export const STR = {
     secureStorageUnavailable: "当前系统安全存储不可用，暂时无法保存新的密钥。",
     advancedOptions: "高级连接选项",
     allowLocalLabel: "允许本机或局域网服务",
+    localSearxngPreset: "填入本机 SearXNG (127.0.0.1:8080)",
     // allowLocalAria 已删除（2026-12-02）：Switch 的 label 同时喂 aria-label 和 title，
     // 再单独留一个无障碍串就是同一事实的第二份真相。
     allow: "允许",

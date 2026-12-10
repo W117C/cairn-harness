@@ -56,7 +56,13 @@ curl -s 'http://127.0.0.1:8080/search?q=cairn&format=json' | head -c 400
 - **B（本文件）**：SearXNG 自托管，稳定 JSON、数据面自持；需要用户维护实例。
 - **C3**：自有 crawler + 本地索引，仍是独立项目；本文件不涉及。
 
-## 五、参考
+## 五、仓库内置模板与一键预设（2026-12-10 补闭环）
+
+- [docs/searxng/docker-compose.yml](searxng/docker-compose.yml) 与 [docs/searxng/settings.yml](searxng/settings.yml) 已提供只绑 `127.0.0.1:8080`、启用 `formats: [html, json]`、关闭本机 limiter 的最小模板；启动前请把 `settings.yml` 中的 `secret_key` 替换为随机十六进制串。
+- 桌面「设置 → 联网搜索」选择 SearXNG 时，提供「填入本机 SearXNG (127.0.0.1:8080)」一键预设；默认仍保持 fail-closed，不自动写盘或绕过 `allowLocalEndpoint`。
+- `testSearchSettings` 与 `cairn --doctor` 会针对未开 `allowLocalEndpoint` 的回环端点与 SearXNG 403 / 非 JSON 响应输出分类排查提示。
+
+## 六、参考
 
 - `docs/web-search-self-host-2026-11-15.md`（F6 裁决输入）
 - `src/tools/web-search.ts`、`src/main/search-settings.ts`

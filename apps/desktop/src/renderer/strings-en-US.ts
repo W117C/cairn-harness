@@ -32,6 +32,7 @@ export const STR_EN: DeepPartial<StringCatalog> = {
   network: {
     workspaceMissingMark: "工作区未知",
     globalSearch: "Global web search",
+    localSearxngPreset: "Fill local SearXNG (127.0.0.1:8080)",
     proxyFakeIp: "Allow proxy fake-IP",
     proxyFakeIpHint: "Allows only 198.18.0.0/15 (the fake-IP range used by Clash/Surge-style proxies). Loopback, private networks and cloud metadata ranges stay blocked.",
   },

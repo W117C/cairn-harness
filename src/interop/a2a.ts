@@ -69,7 +69,7 @@ export interface A2AHandler {
   tasksCancel(params: unknown): Promise<A2ATask>;
   tasksResume(params: unknown): Promise<A2ATask>;
   /** message/stream 的 SSE 事件源；可选能力，缺省时 HTTP 层对该方法显式拒绝。 */
-  messageStream?(params: unknown): AsyncIterable<A2AStreamEvent>;
+  messageStream?(params: unknown, opts?: { signal?: AbortSignal }): AsyncIterable<A2AStreamEvent>;
   handle(method: string, params: unknown): Promise<unknown>;
 }
 
@@ -108,6 +108,8 @@ export interface A2AHandlerOptions {
   streamPollMs?: number;
   /** message/stream 非终态下的最长等待毫秒，超时按当时快照收流；缺省 60_000。 */
   streamDeadlineMs?: number;
+  /** 可选严格模式：同一 messageId 重发但正文不同时报错 -32602（缺省保持 messageId 幂等键）。 */
+  strictMessageIdContent?: boolean;
 }
 
 function stateOf(status: AgentRecord["status"]): A2ATaskState {
@@ -224,7 +226,7 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
     return entry;
   };
 
-  const sendMessage = async (message: A2AMessage): Promise<A2ATask> => {
+  const sendMessage = async (message: A2AMessage, expectedFence?: string): Promise<A2ATask> => {
     if (!isRecord(message) || typeof message.messageId !== "string" || message.messageId.trim() === "") {
       throw new A2AError(-32602, "message.messageId is required");
     }
@@ -233,14 +235,23 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
         throw new A2AError(-32602, "message.taskId must match " + A2A_TASK_ID_PATTERN.source);
       }
     }
+    const text = messageText(message);
     const taskId = typeof message.taskId === "string" && message.taskId.trim() !== "" ? message.taskId : randomUUID();
     const existing = tasks.get(taskId);
     if (existing !== undefined) {
+      if (expectedFence !== undefined && expectedFence !== existing.fence) {
+        throw new A2AError(-32001, "stale fence");
+      }
       if (existing.messages.has(message.messageId)) {
+        if (opts.strictMessageIdContent === true) {
+          const prev = existing.messages.get(message.messageId)!;
+          if (messageText(prev) !== text) {
+            throw new A2AError(-32602, "messageId reused with different content");
+          }
+        }
         await refresh(existing);
         return snapshot(existing);
       }
-      const text = messageText(message);
       const receipt = await opts.runtime.send(taskId, { id: message.messageId, text }, existing.fence);
       if (!receipt.ok) throw new A2AError(-32001, receipt.reason ?? "send failed");
       existing.messages.set(message.messageId, { ...message, taskId });
@@ -248,7 +259,6 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
       return snapshot(existing);
     }
 
-    const text = messageText(message);
     const contextId = typeof message.contextId === "string" ? message.contextId : randomUUID();
     const fence = randomUUID();
     const record = await opts.runtime.spawn({ threadId: taskId, task: text, mode: "read", fence });
@@ -265,17 +275,37 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
     return snapshot(entry);
   };
 
-  const delay = (ms: number): Promise<void> => new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
+  const delay = (ms: number, signal?: AbortSignal): Promise<void> => {
+    if (signal?.aborted) return Promise.resolve();
+    return new Promise((resolveDelay) => {
+      const onAbort = (): void => {
+        clearTimeout(timer);
+        resolveDelay();
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolveDelay();
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  };
 
   /** 快照式流：先落消息（幂等），再轮询任务直到终态或 deadline；状态/工件/摘要变化才发事件。 */
-  async function* messageStreamGen(params: unknown): AsyncIterable<A2AStreamEvent> {
+  async function* messageStreamGen(params: unknown, streamOpts?: { signal?: AbortSignal }): AsyncIterable<A2AStreamEvent> {
     if (!isRecord(params) || !isRecord(params.message)) throw new A2AError(-32602, "message/stream requires { message }");
-    if (params.metadata !== undefined) requiredProtocol(params.metadata);
-    const task = await sendMessage(params.message as unknown as A2AMessage);
+    let expectedFence: string | undefined;
+    if (params.metadata !== undefined) {
+      requiredProtocol(params.metadata);
+      if (isRecord(params.metadata) && params.metadata.fence !== undefined) {
+        expectedFence = requiredFence(params.metadata);
+      }
+    }
+    const task = await sendMessage(params.message as unknown as A2AMessage, expectedFence);
     const entry = requireTask(task.id);
     const deadline = now() + streamDeadlineMs;
     let last = "";
     for (;;) {
+      if (streamOpts?.signal?.aborted) return;
       const snap = snapshot(entry);
       const sig = JSON.stringify([
         snap.status.state,
@@ -292,7 +322,8 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
         yield { kind: "status-update", taskId: snap.id, contextId: snap.contextId, status: snap.status, final: true };
         return;
       }
-      await delay(streamPollMs);
+      await delay(streamPollMs, streamOpts?.signal);
+      if (streamOpts?.signal?.aborted) return;
       await refresh(entry);
     }
   }
@@ -313,8 +344,14 @@ export function createA2AHandler(opts: A2AHandlerOptions): A2AHandler {
 
     async messageSend(params) {
       if (!isRecord(params) || !isRecord(params.message)) throw new A2AError(-32602, "message/send requires { message }");
-      if (params.metadata !== undefined) requiredProtocol(params.metadata);
-      return sendMessage(params.message as unknown as A2AMessage);
+      let expectedFence: string | undefined;
+      if (params.metadata !== undefined) {
+        requiredProtocol(params.metadata);
+        if (isRecord(params.metadata) && params.metadata.fence !== undefined) {
+          expectedFence = requiredFence(params.metadata);
+        }
+      }
+      return sendMessage(params.message as unknown as A2AMessage, expectedFence);
     },
 
     async tasksGet(params) {

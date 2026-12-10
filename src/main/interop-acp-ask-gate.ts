@@ -16,7 +16,7 @@ import type { AskRequest } from "./ask-gate";
 
 export interface AcpAskGateOptions {
   /** 送 ACP 客户端的方法；由 stdio 传输的 `transport.request` 提供。 */
-  send: (method: string, params: unknown) => Promise<unknown>;
+  send: (method: string, params: unknown, opts?: { timeoutMs?: number }) => Promise<unknown>;
   /** 客户端响应等待上限；与 AskGate 自身的 60s 默认对齐。 */
   timeoutMs?: number;
 }
@@ -49,7 +49,7 @@ export function createAcpAskGate(opts: AcpAskGateOptions): AskGate {
               { optionId: "reject_once", kind: "reject_once", name: "拒绝一次" },
             ],
             ...(req.reason !== undefined ? { reason: req.reason } : {}),
-          });
+          }, { timeoutMs });
           if (typeof raw !== "object" || raw === null) {
             throw new Error("client response is not an object");
           }

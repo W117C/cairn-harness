@@ -136,6 +136,18 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
   const endpointField = (
     <SettingsInputRow label={STR.network.serviceAddress}>
       <Field width="full"><input type="url" aria-label={STR.network.serviceAddressAria} value={draft.endpoint} placeholder={draft.provider === "searxng" ? "https://search.example.com" : "https://search.example.com/search"} onChange={(e) => { change({ endpoint: e.target.value }); setClearKey(false); }} /></Field>
+      {draft.provider === "searxng" && (
+        <button
+          type="button"
+          className="mini-btn ghost"
+          onClick={() => {
+            change({ enabled: true, provider: "searxng", endpoint: "http://127.0.0.1:8080", allowLocalEndpoint: true });
+            setClearKey(false);
+          }}
+        >
+          {STR.network.localSearxngPreset}
+        </button>
+      )}
     </SettingsInputRow>
   );
 

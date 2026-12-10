@@ -46130,3 +46130,25 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 新增 `tests/orchestration-production-wiring.test.ts` 与 `tests/im-team-concurrency.test.ts`；核心编排与 IM 9 文件 118 用例（`--maxWorkers=2`）与桌面团队 3 文件 18 用例全部通过。
 
 凭证：随本笔提交收口（基线 `@ee230aa3`）
+
+## 2026-12-10 · 第 1352 页：Phase 2B F6 自托管联网搜索闭环与 ACP/A2A 跨协议加固
+
+### 一、F6 自托管联网搜索闭环
+
+- `src/main/search-settings.ts`：新增 `formatSearchTestError`（保留基础错误文本与「有效的检索结果 JSON」锚点，对未开启 `allowLocalEndpoint` 的回环/私网地址与 SearXNG HTTP 403 / 非 JSON 响应追加分类排查提示）；`testSearchSettings` 读取全局 `allowProxyFakeIp` 设置并延续 API Key 脱敏。
+- `src/main/doctor.ts`：`SearchReadout` 的 `ok` 态新增可选 `localBlocked` 标记；`readCapabilities`、`runDoctor` 与 `collectDoctorChecks` 在回环搜索端点未开 `allowLocalEndpoint` 时附带可行动 `hint`（不改变 `ok: true` 诊断基线）。
+- `docs/searxng/docker-compose.yml` 与 `docs/searxng/settings.yml`：提供仅绑定 `127.0.0.1:8080`、只读挂载配置、同时开启 `html`/`json` 格式及占位 `secret_key` 的本机 SearXNG 启动模板，并同步更新 `docs/searxng-self-host-2026-11-15.md` 与 `docs/web-search-self-host-2026-11-15.md`。
+- `apps/desktop/src/renderer/strings.ts`、`apps/desktop/src/renderer/strings-en-US.ts` 与 `apps/desktop/src/renderer/components/settings/NetworkSection.tsx`：选择 SearXNG 时在服务地址输入行提供「填入本机 SearXNG (127.0.0.1:8080)」一键预设（保持未配置默认 fail-closed）。
+
+### 二、ACP / A2A / SDK 跨协议加固（按 Option A 收口）
+
+- `src/interop/sdk.ts` 与 `src/interop/acp.ts`：将 `session_meta_update` 中的数字 `patch.segment` 及脱敏后的 `segment_reason` 投影为公开 `session.segment` / ACP `session_segment` 更新，继续过滤内部成员与轮次元数据；不新增 `AgentEvent` 事件类型。
+- `src/interop/a2a.ts` 与 `src/interop/a2a-http.ts`：保留 `messageId` 默认幂等键契约并新增可选 `strictMessageIdContent` 开关；在幂等命中前先校验载荷合法性；支持 `messageSend` / `messageStream` 可选 `metadata.fence` 校验；`serveStream` 通过 `res.on("close")`（`!res.writableFinished`）向 `messageStream` 与 `delay` 传递 `AbortSignal`，客户端断开立即停表退流。
+- `src/interop/acp-stdio.ts` 与 `src/main/interop-acp-ask-gate.ts`：输出流 `close`/`error` 及 `writeAll` 对已关闭/销毁流的写操作立即 fail-closed 拒收待决出站请求（修复 `output.destroy()` 后 `writeChain` 永久悬停）；`createAcpAskGate` 将 `{ timeoutMs }` 透传到传输层。
+
+### 三、实测验证
+
+- 新增 `tests/f6-searxng-closure.test.ts`（4 条）与 `tests/interop-hardening.test.ts`（4 条），联合 `tests/search-settings.test.ts`、`tests/doctor.test.ts`、`tests/interop-*.test.ts`（15 文件 131 条）及 `apps/desktop/tests/strings.test.ts`、`apps/desktop/tests/settings-ui.test.tsx`、`apps/desktop/tests/locale-runtime.test.ts`（3 文件 42 条）全部通过。
+- `node --import tsx scripts/typecheck.ts`、`pnpm mutate-needles-check`、`pnpm web-fetch-check`、`pnpm security-check`、`pnpm event-semantics-check`、`pnpm session-semantics-check`、`pnpm event-kind-check`、`pnpm renderer-layer-check`、`pnpm desktop-boundary-check`、`pnpm repo-hygiene-check`、`pnpm --dir apps/desktop test:expect-guard` 全部通过。
+
+凭证：随本笔提交收口（基线 `@9065543b`）
