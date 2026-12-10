@@ -46253,3 +46253,12 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做：`expect-count-guard.mjs` 棘轮仍未接线，且 pathspec 以 `apps/desktop` 为 cwd 只覆盖桌面 428 文件，根 `tests/` 761 文件零覆盖（速度审计第 ④ 条）；断言体检扫描面也仍只到根 `scripts/`。两条都留作下一批裁定。
 
 凭证：`54676b94`
+
+## 2026-12-10 · 第 1361 页：`pnpm gates --help` 不再全跑，test 门限流
+
+- 实测 bug：`pnpm gates --help` 不被识别 ⇒ `only=null` 走成全量 42 道门，连 18–25 分钟的 `mutate-verify` 也跑（本次 4 分钟才被 `head` 截断）。一条查用法的命令不该有 40 分钟副作用。
+- 修法：参数解析抽到 `scripts/lib/gate-args.ts`（`--only` / `--no-scan` / `--direct` / `--strict-unverified` / `--help` 与环境变量各归各位），`main` 先认 `--help` 再谈门；判卷三层——纯解析、CLI 子进程 404ms 退出 0、输出含用法且不含 `▶`。
+- 同一批：`test` 门此前按核数起满 worker（实测 753 个、启动约 11.3s；历史 facts 206s）。`GATE_ENV` 加 `VITEST_MAX_WORKERS=4`，与 AGENTS.md 的「整跑用 capped」同向：实测 **127586ms / 8868 条全绿**。
+- 诚实标注：改前第一次 capped 门跑红过一次（`test=1`），随后直接命令与门跑各一次全绿，失败测试名未留住，**未能复现**；限流只是降低负载假红的机理，不宣称这次红已被归因。
+
+凭证：`fa2cf3ff`
