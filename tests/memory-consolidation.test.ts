@@ -25,6 +25,7 @@ import {
   consolidationDigest,
 } from "../src/agent/memory/consolidate";
 import { anonymousMemoryPrincipal, memberMemoryPrincipal } from "../src/agent/memory/principal";
+import { decayStrength } from "../src/agent/memory/strength";
 
 const NOW = "2026-10-25T00:00:00.000Z";
 
@@ -103,6 +104,29 @@ describe("consolidateMemoryDir（睡眠 pass）", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+  it("强度按锚点惰性衰减：巩固不写回衰减值（同一段天数不许在账上重复计）", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "stale", "project", "旧条目正文", "2026-09-25T00:00:00.000Z");
+      await writeStats(dir, {
+        stale: { topic: "stale", hits: 1, lastRetrieved: "2026-09-25T00:00:00.000Z", strength: 0.8 },
+      });
+      const first = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(first.decayed).toBe(1);
+      const once = await readStats(dir);
+      // 账上仍是锚点时刻的值；当前强度由读者按 now 惰性算。
+      expect(once["stale"]!.strength).toBe(0.8);
+      expect(decayStrength(once["stale"]!.strength, once["stale"]!.lastRetrieved, NOW)).toBeLessThan(0.8);
+      await consolidateMemoryDir({ dir, nowISO: NOW });
+      const twice = await readStats(dir);
+      // 同一锚点、同一 now：再巩固一次不改变账上值，也不叠加半衰期。
+      expect(twice["stale"]!.strength).toBe(0.8);
+      expect(twice["stale"]!.lastRetrieved).toBe("2026-09-25T00:00:00.000Z");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("又弱又久没用过的条目被标休眠；近期命中的不标", async () => {
     const dir = await freshDir();
     try {
