@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { EXEMPT_SCRIPTS, GATES, checkGateManifest } from "../scripts/gate-manifest";
+import { EXEMPT_SCRIPTS, GATE_ENV, GATES, checkGateManifest } from "../scripts/gate-manifest";
 
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as {
   scripts: Record<string, string>;
@@ -82,5 +82,10 @@ describe("checkGateManifest：三张表的一致性护栏", () => {
     expect(pkg.scripts["head-import-check"]).toContain("scripts/head-import-face.ts");
     // 位置也有讲究：它排在 test 之后不在末尾 ⇒ 半落库要在昂贵的 mutate-verify 之前就被发现
     expect(i).toBeLessThan(GATES.indexOf("mutate-verify"));
+  });
+
+  it("GATE_ENV：desktop-test 必须开真机焦点用例，且键都在门表里", () => {
+    expect(GATE_ENV["desktop-test"]?.CAIRN_UI_ELECTRON, "不开这一格，26 条焦点断言在所有自动化路径上静默跳过").toBe("1");
+    for (const name of Object.keys(GATE_ENV)) expect(GATES).toContain(name);
   });
 });

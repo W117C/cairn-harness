@@ -223,6 +223,14 @@ export const GATES: readonly string[] = [
  *  因为它和 `mutate-needles-check`（9.7s）一样是「每笔交笔都要成立的判据」，而给它的那条补偿（「交笔时手动跑」）被四笔漏跑证伪了。
  *  ⇒ 这条线的准确说法不是「单价 ≤1.5s」，而是「**≤1.5s 全进；超线的只有『每笔都要成立』这一类能买**」，判卷钉的就是这一类（`tests/cert-gate-face.test.ts`）。
  *  `budgetMs` 是**读数不是判决**：超预算只出声，不把认证判红（规则 256，秒数会被本机负载与隔壁会话挪动）。 */
+/** 门专属环境变量（清单之外的执行参数也归这张表，gates.ts 只负责合并）。
+ *  今天只有一格：真机 Electron 焦点用例用 `it.runIf(CAIRN_UI_ELECTRON === "1")` 自我跳过——
+ *  全仓唯一会跑它的自动化路径就是这里。编辑器/终端从 Electron 主机进程继承的
+ *  `ELECTRON_RUN_AS_NODE=1` 由测试自己剥掉，所以本地与 CI 读数一致（基线 3610/2）。 */
+export const GATE_ENV: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "desktop-test": { CAIRN_UI_ELECTRON: "1" },
+};
+
 export const CERT_GATES: readonly { name: string; budgetMs: number }[] = [
   { name: "no-progress-check", budgetMs: 1100 },     // 实测 514ms
   { name: "prune-check", budgetMs: 1100 },           // 实测 524ms

@@ -8,6 +8,12 @@ import { stripAnsi } from "./vitest-summary.js";
 /** 结论行最长多少字符——它是给人扫一眼的，不许长成第二份日志。 */
 export const VERDICT_MAX_CHARS = 160;
 
+/** 断言体检的结论措辞：`--no-scan` 时体检**没跑**，汇总里不许写成「体检零命中」——
+ *  那会把「没查」说成「查过且干净」。两种输入各自一句，判卷钉住。 */
+export function scanVerdict(noScan: boolean): string {
+  return noScan ? "体检未跑（--no-scan）" : "体检零命中";
+}
+
 /** 本仓各门收尾用的结论记号（check 系写 `X ✅ / Y ❌ / Z 未证`，vitest 写 `Tests … passed`）。 */
 const VERDICT_MARK = /✅|❌|passed|failed|全部通过|零命中|未证/;
 

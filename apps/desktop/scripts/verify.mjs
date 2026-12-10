@@ -48,7 +48,11 @@ console.log("\n═══ ③ 桌面全量套件 ═══");
 const tmp = mkdtempSync(join(tmpdir(), "cairn-verify-"));
 const outJson = join(tmp, "result.json");
 // 全量失败时 vitest 退出码非 0，但 JSON 仍会写出 —— 不能据此短路。
-run("npx", ["vitest", "run", "--reporter=json", `--outputFile=${outJson}`]);
+// 与 gates 的 desktop-test 同一开关：不开这一格，真机焦点用例在这里静默跳过，而基线（3610/2）
+// 是按「它真跑」录的 ⇒ 三栏里会把 26 条断言读成不存在。测试自己会剥掉继承来的 ELECTRON_RUN_AS_NODE。
+run("npx", ["vitest", "run", "--reporter=json", `--outputFile=${outJson}`], {
+  env: { ...process.env, CAIRN_UI_ELECTRON: "1" },
+});
 
 if (!existsSync(outJson)) {
   console.error("\n✗ 全量套件没有产出 JSON（启动错误？）。先修启动问题再看三栏。");

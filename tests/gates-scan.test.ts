@@ -2,7 +2,7 @@
 // 这些用例守的是「体检本身」：体检若漏判，其余 22 道门的可信度都无从谈起。
 import { describe, expect, it } from "vitest";
 import { countUnverified, gateUnverified, scanDisjunctions, silentGreenGate, unverifiedBreakdown } from "../scripts/assertion-health";
-import { VERDICT_MAX_CHARS, verdictLine } from "../scripts/lib/gate-verdict";
+import { scanVerdict, VERDICT_MAX_CHARS, verdictLine } from "../scripts/lib/gate-verdict";
 import { certifiedFace } from "../scripts/lib/certified-face";
 
 describe("析取式弱断言扫描 scanDisjunctions（H-1）", () => {
@@ -254,5 +254,16 @@ describe("unverifiedBreakdown：未证的总数必须交得出名字，两个口
 
   it("非零总数配零点名 ⇒ 分叉（这个数不是从门来的，取料面有洞）", () => {
     expect(unverifiedBreakdown([{ gate: "a", unverified: 0 }], 4).consistent).toBe(false);
+  });
+});
+
+describe("体检结论措辞 scanVerdict", () => {
+  it("--no-scan 时写「未跑」，不许写成「零命中」", () => {
+    expect(scanVerdict(true)).toContain("未跑");
+    expect(scanVerdict(true)).not.toContain("零命中");
+  });
+
+  it("正常跑完才写「零命中」", () => {
+    expect(scanVerdict(false)).toBe("体检零命中");
   });
 });

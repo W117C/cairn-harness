@@ -110,7 +110,12 @@ it.runIf(process.env.CAIRN_UI_ELECTRON === "1")("Electron 实测焦点回环、�
         await win.loadFile(join(__dirname, "index.html"));
       }).catch(error => { console.error(error); app.exit(1); });
     `);
-    const app = await _electron.launch({ args: [launch], timeout: 10000 });
+    // 本仓常从 Electron 主机进程里起 shell（DSH 桌面端），会继承 ELECTRON_RUN_AS_NODE=1——
+    // 那会把 Electron 当 Node 跑，playwright 传的 --remote-debugging-port 直接报 bad option。
+    // 这里显式剥掉，保证「CAIRN_UI_ELECTRON=1 就能跑」在任何父进程下都成立。
+    const launchEnv = { ...process.env } as Record<string, string>;
+    delete launchEnv.ELECTRON_RUN_AS_NODE;
+    const app = await _electron.launch({ args: [launch], env: launchEnv, timeout: 10000 });
     try {
       const page = await app.firstWindow();
       const launchButton = page.getByRole("button", { name: "Open dialog" });

@@ -13,14 +13,14 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { countUnverified, gateUnverified, scanAssertionHealth, scanDisjunctions, silentGreenGate, unverifiedBreakdown, type ScanHit } from "./assertion-health";
 import { SCAN_EXT, trackedExistingFiles } from "./lib/scan-scope";
-import { verdictLine } from "./lib/gate-verdict";
+import { scanVerdict, verdictLine } from "./lib/gate-verdict";
 // 认证面自述（同族：判据在 ./lib/certified-face.ts，那边可单测；本文件只取料 + 打印）。
 import { certifiedFace, porcelainStatus } from "./lib/certified-face";
 import { FAILURE_TAIL_LINES, failureFooter, writeFailureLog } from "./lib/gate-failure-log";
 // 跑一条命令 + 超时终止阶梯（同族：判据在 ./lib/gate-runner.ts 与 ./lib/gate-kill.ts，那边可单测；
 // 本文件只组命令）。旧实现把 spawn 与「超时直接整组 SIGKILL」写在这里，测不到也换不掉。
 import { gateTimeoutOf, runCommand, type GateResult } from "./lib/gate-runner";
-import { checkGateManifest, EXEMPT_SCRIPTS, GATES, gateCommand } from "./gate-manifest";
+import { checkGateManifest, EXEMPT_SCRIPTS, GATE_ENV, GATES, gateCommand } from "./gate-manifest";
 // 耗时账本（同族：判据在 ./facts.ts，那边可单测；本文件只负责「跑完顺手记一笔」）。
 import { appendRun, currentHost, type GateRun } from "./facts";
 
@@ -87,6 +87,9 @@ function runGate(name: string, opts: { direct: boolean; scripts: Record<string, 
     return Promise.resolve({ name, code: 1, ms: 0, output: "[gates] 直跑模式：package.json scripts 里没有 " + JSON.stringify(name) + "（不静默跳门）" });
   }
   let env: NodeJS.ProcessEnv = { ...process.env, TERM: "dumb", NO_COLOR: "1" };
+  // 门专属环境变量：桌面真机焦点用例靠它从「永久跳过」变成真跑（读数与基线对齐）。
+  const gateEnv = GATE_ENV[name];
+  if (gateEnv !== undefined) env = { ...env, ...gateEnv };
   if (plan.pathPrepend !== undefined) {
     env = { ...env, PATH: plan.pathPrepend + ":" + (process.env.PATH ?? "") };
   }
@@ -223,10 +226,10 @@ async function main(): Promise<void> {
     // 未证不算绿：明确改写口径，禁止宣称「全部通过」。
     console.log("  ⚠️  " + String(results.length) + " 道门退出码全 0，但有 " + String(unverified) + " 项未证——不得宣称「全部通过」");
   } else {
-    // H6（审查）：子集运行与全量运行在汇总上必须可区分。
+    // H6（审查）：子集运行与全量运行在汇总上必须可区分；体检跳过同样要写在结论里。
     const scope = only !== null && results.length < GATES.length
       ? "（子集 " + String(results.length) + "/" + String(GATES.length) + " 道门——非全量运行，不等于全量全绿）"
-      : "（" + String(results.length) + " 道门 + 体检零命中 + 零未证）";
+      : "（" + String(results.length) + " 道门 + " + scanVerdict(noScan) + " + 零未证）";
     console.log("  ✅ pnpm gates 全部通过 " + scope);
   }
 }
