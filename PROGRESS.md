@@ -46421,3 +46421,21 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做（同批，留案）：`solpi.finish(await replay(...))` 仍单独读一次（它在 `log.close()` 之后、与读数不在同一生命周期，合并需要先证明「收尾后不再有写入」）。
 
 凭证：`fdf74ef6`
+
+## 2026-12-10 · 第 1379 页：记忆索引与正文的一致性体检
+
+- 记忆审计 N3：`writeTopic` / `appendTopic` 都是**先写 topic 文件、再写 MEMORY.md**（`src/agent/memory/store.ts#writeTopic`、`src/agent/memory/store.ts#appendTopic`），中间崩溃留下两种残迹——① **幽灵索引**（索引行在、正文不在 ⇒ 注入器与面板点进去读不到）；② **孤儿正文**（正文在、索引行不在 ⇒ 索引是唯一的地图，RECALL 也选不到它，文件白占磁盘）。`deleteTopic` 已按「先删文件后改索引」排序，删除方向只可能留幽灵索引（同一支）。
+- 修法：纯函数 `memoryConsistency(indexRaw, bodies)` 返回 `{ghostIndex, orphanBody}`（各自按 topic 字典序，不把次序交给 readdir）+ IO 面 `checkMemoryConsistency(dir)`。**读不到返回 null，与「一致」分开**——把「没量到」当「没问题」是本仓反复的错。注入路径只**告警不改盘**（擅自修用户记忆是另一类坏）。
+- 判卷 4 条：纯函数点名 / 一致时两支都空 / **真实写盘造出两种残迹都能检出**（造不出残迹就断言，测的是我想的形状不是盘上的形状）/ 目录不存在。
+- 验证：memory-consistency 4 + eviction 4 + inject-budget 7 + recall 17 = 32 条全绿；`memory-check` 全绿；root typecheck 0。
+
+凭证：`0a538a1a`
+
+## 2026-12-10 · 第 1380 页：本轮证伪的两条假设（不修的记录）
+
+两件事查了、量了，结论是**不改**——写下来免得下一轮再走一遍：
+
+1. **多工具调用串行化**（上轮遗留项）：按 callId 配对 tool_call→tool_result 的 ts，78 个会话 291 轮里 46 轮是多调用；但「串行耗时 − 墙钟」算出 **−53ms**（负值）。逐条看时间戳，同轮调用的区间本来就重叠 ⇒ 执行层已是并发，没有可省的时间。上一轮我写的「189.7s vs 151.3s、20.3% 超出」是**取料口径错**（把不同轮的调用当成同一轮），已作废。
+2. **前缀抖动的归因**：先用 `surface_account` 相邻行算 skills 块在 187 次转换里变了 72 次，看着像首因；再查 `attemptSeq` 发现 **190 对相邻行共享同一个 attemptSeq** ⇒ 那些行是**采样**（`attempt!==1 && !faceChanged && overChars===0` 时提前 return），不是逐请求记录。**相邻行 ≠ 相邻请求**，整个 churn 归因作废，未据此改任何代码。
+
+同批确认「已做对、不需动」的三处：`measure()` 每请求实测 0.3ms（不是热点）；`lsp`/`refine_goal`/`remember` 已有 `omitTools` 门控；`task_output`/`task_stop` 虽然 78 个会话零调用，但它们是 `run_shell background:true` 的配套（模型不用后台任务时才为 0），删掉是砍能力不是省钱。
