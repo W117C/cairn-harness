@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
 import { estimateTextTokens } from "../src/agent/text-budget";
 import { remember } from "../src/tools/remember";
-import { writeTopic } from "../src/agent/memory/store";
 import type { ToolContext } from "../src/tools";
 
 // 每条 ≈60 字符 / 中文部分 ≈56 token（字重 1 字一 token）
@@ -87,20 +86,6 @@ describe("PREFERENCES.md 回注（remember 的落点不是只写不读）", () =
     await remember.run({ scope: "project", kind: "preference", op: "append", content: "偏好：提交前必须跑 gates" }, ctx);
     const r = await buildMemoryInjection({ workspace, globalRoot });
     expect(r.project ?? "").toContain("偏好：提交前必须跑 gates");
-  });
-
-  it("LESSONS 段在场时索引不再重复 lesson-* 行（真实库 55% 重复）", async () => {
-    const { workspace, globalRoot } = await fixture([]);
-    await writeTopic(
-      join(workspace, ".agent", "memory"),
-      "lesson-good-1",
-      "feedback",
-      "教训标题\nsession-line: s1\nevidence-line: [tool] call-1",
-      "2026-10-25T00:00:00.000Z",
-    );
-    const r = await buildMemoryInjection({ workspace, globalRoot });
-    expect(r.project ?? "").toContain("[LESSONS 最近 1 条");
-    expect(r.project ?? "").not.toContain("- lesson-good-1 ·");
   });
 
   it("超预算时同样受整行丢弃治理，块不越帽", async () => {

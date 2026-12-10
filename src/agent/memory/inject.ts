@@ -185,17 +185,12 @@ export function indexSectionFiltered(
   header: string,
   raw: string | null,
   stats: Record<string, import("./strength.js").MemoryStat>,
-  opts: { skipLessonTopics?: boolean } = {},
 ): Section | null {
   if (raw === null || raw.trim().length === 0) return null;
   const lines = raw.trimEnd().split("\n");
   const kept: string[] = [];
   let dropped = 0;
   for (const line of lines) {
-    // lesson-* 已在 LESSONS 段逐条带证据指针列出；索引行再抄一遍是纯重复（本仓真实库实测
-    // 索引段 1,221 字符里 646 字符是 lesson-*，与 LESSONS 段 55% 逐行重复 ≈290 token/轮）。
-    // 只在 LESSONS 段确实产出时才跳过——那段整段不在时，索引是模型唯一能看见教训的地方。
-    if (opts.skipLessonTopics === true && /^- lesson-[^ ·]+ ·/u.test(line)) continue;
     if (isDormantIndexLine(line, stats)) {
       dropped += 1;
       continue;
@@ -710,9 +705,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     readProject ? preferencesSection(opts.workspace) : null,
     readProject ? lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT) : null,
   ]);
-  const projIndex = readProject
-    ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats, { skipLessonTopics: lessons !== null })
-    : null;
+  const projIndex = readProject ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats) : null;
   const globIndex = readTeam ? indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats) : null;
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;
   const emptyRecall: RecallSectionResult = { section: null, picked: [], mode: "lexical" };
