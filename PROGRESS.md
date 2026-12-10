@@ -46439,3 +46439,21 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 2. **前缀抖动的归因**：先用 `surface_account` 相邻行算 skills 块在 187 次转换里变了 72 次，看着像首因；再查 `attemptSeq` 发现 **190 对相邻行共享同一个 attemptSeq** ⇒ 那些行是**采样**（`attempt!==1 && !faceChanged && overChars===0` 时提前 return），不是逐请求记录。**相邻行 ≠ 相邻请求**，整个 churn 归因作废，未据此改任何代码。
 
 同批确认「已做对、不需动」的三处：`measure()` 每请求实测 0.3ms（不是热点）；`lsp`/`refine_goal`/`remember` 已有 `omitTools` 门控；`task_output`/`task_stop` 虽然 78 个会话零调用，但它们是 `run_shell background:true` 的配套（模型不用后台任务时才为 0），删掉是砍能力不是省钱。
+
+## 2026-12-10 · 第 1381 页：代理 fake-IP 的进程级出口（GUI 开关之外）
+
+- 实测动因（本机、当场）：`api.github.com` → **198.18.0.59**、`example.com` → **198.18.0.167**，两者在 `allowProxyFakeIp=false` 下都被判「基准测试段」⇒ **每一次** `web_fetch` 必败。开关本身有效（`allowProxyFakeIp=true` 时同一 URL 通过，`addresses=[198.18.0.59]`），但唯一出口是「设置 → 网络」的 GUI 开关，**agent 自己点不到**。
+- 真实语料佐证：12 月会话 141 次工具调用里 32 次失败（22.7%），其中 `web_fetch` **17 次**居首，失败原因**全部**是 fake-IP 保留段。2026-12-08/09 两个会话里模型拿到提示后仍连试 3 次、2 次全败——除了重试它没有别的动作可做。
+- 修法：`CAIRN_ALLOW_PROXY_FAKE_IP=1/true`（与 `CAIRN_TOOL_DISCLOSURE` 同形的进程级出口）。**只**放行 198.18.0.0/15，其余保留段（环回/私有/链路本地/未指定）一律照旧拒——放行面没有被这个变量扩大，判卷逐段钉住。
+- 判卷 3 条：默认关（198.18/198.19 都判基准测试段）/ 开只放行该段且 5 个危险段仍拒 / 端到端解析到 fake-IP 的域名两态结果相反。`security-check` 54 条全绿，typecheck 0。
+
+凭证：`74dfda38`
+
+## 2026-12-10 · 第 1382 页：缓存命中率三处口径更正（前两轮读数作废）
+
+前两轮我报过 32.3%、21.5%、47.8%、74.6% 四个命中率——**前两个与「全有或全无」那条判读都是错的**，根因是口径：
+
+- `inputTokens` 就是 `prompt_tokens`，**已含缓存命中量**（`src/providers/openai.ts#toUsage` 明写「prompt_tokens 本身含缓存命中量 → 事件口径已一致」）。我按 `cacheRead/(input+cacheRead)` 算 ⇒ 分母多算一份，命中率被系统性压低。
+- 更正后的读数：**全库 47.8%**（502 请求 / 8.92M 输入），**12 月 74.6%**（132 请求 / 3.57M）。按模型：`hy4flash-free` 76%、`deepseek-v4.1-flash` 64%、`agnes-3.0-flash` 54.5%、`hy3` 27.4%。
+- 那两个「0% 命中」的会话全部是 `cn:hy3`，而该模型**已不在当前 `.agent/providers.json` 的 provider 列表里**（现存 openrouter/agnes-ai/custom）⇒ 那是历史配置的残留，不是现行缺陷。按月份切：12 月 74.6%，说明当前面是健康的。
+- 由此**撤回**第 8 轮那句「缓存命中率只有 21.5–43.2%，是最大的 token 杠杆，但没能给出可信归因」：真实命中率不是那个数，12 月已经是 74.6%，没有那根杠杆。
