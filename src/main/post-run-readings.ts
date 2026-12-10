@@ -39,6 +39,10 @@ export interface PostRunReadingInput {
   /** 尾工让位信号（2026-11-06）：读数转注册尾工后，下一场 run 入口让位（awaitSessionTailWork）
    *  触发 abort ⇒ 反思竞速即刻返回 null（fail-open），不再占着让位等待。 */
   signal?: AbortSignal;
+  /** 调用方已经读过的事件流（收束路径本来就要 replay(logPath) 给返回值）。
+   *  给了就不必再读一遍盘：61,649 事件的 replay 实测 57-65ms，而这条收束路径上
+   *  同一份日志会被读 3-4 次。缺席 = 自己读（老调用方逐字不变）。 */
+  preloadedEvents?: readonly AgentEvent[];
 }
 
 /** 反思轮缺省限时：60s。反思是收尾读数的一支（fail-open），不该拖住任何等待它的东西。 */
@@ -71,7 +75,7 @@ export async function emitPostRunReadings(input: PostRunReadingInput): Promise<v
   let allEvents: AgentEvent[] = [];
   let events: AgentEvent[] = [];
   try {
-    allEvents = await replay(input.logPath);
+    allEvents = input.preloadedEvents !== undefined ? [...input.preloadedEvents] : await replay(input.logPath);
     events = eventsForCurrentRun(allEvents, { includeWorkers: true });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);

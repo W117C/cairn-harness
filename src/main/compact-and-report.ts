@@ -178,6 +178,10 @@ export async function runSecurityReportHook(
   rawWriteEvents?: readonly AgentEvent[],
 ): Promise<boolean> {
   try {
+    // 先判 safeMode 再读盘（速度审计：61,649 事件的 replay 实测 57-65ms，而这条钩子在**每次收束**
+    // 都调一次）。shouldRunSecurityReport 的第一句就是 safeMode !== "report" ⇒ false，
+    // 与事件内容无关 ⇒ 这条前置返回与原来**逐字等价**，只是不再为「根本不会扫」的那一档付读盘钱。
+    if (safeMode !== "report") return false;
     const events = await replay(logPath);
     if (!shouldRunSecurityReport(safeMode, events)) return false;
     // 扫描面用原件（若有）；结构判定（有没有可验的改动）仍看整条流。

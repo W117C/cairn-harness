@@ -50,6 +50,24 @@ describe("收尾观测的真实落盘结果", () => {
     expect(await loadEvolution(input.workspace)).toBeNull();
   });
 
+  it("preloadedEvents：读数按传入的事件算，不再读盘（收束路径同一份日志被读 3-4 次）", async () => {
+    const input = await setup(false);
+    // 盘上写一条**会触发 goal-drift** 的正文；内存里传一条干净的。
+    const drifting = JSON.stringify({ type: "assistant_delta", callId: "a1", text: "只修这一个就行" }) + "\n";
+    await writeFile(input.logPath, drifting, "utf8");
+    const clean: AgentEvent[] = [{ type: "user_message", content: "修复问题并验证" }];
+    await expect(emitPostRunReadings({ ...input, preloadedEvents: clean })).resolves.toBeUndefined();
+    const drift = input.warnings.filter((m) => m.startsWith("[goal-drift]") && m.includes("B:quantifier-narrowing"));
+    expect(drift, "读数偷偷读了盘上那份（含漂移正文）⇒ preloadedEvents 没生效").toHaveLength(0);
+
+    // 反面：不给 preloadedEvents 时，同一份盘上内容必须真的报出漂移（证明上一条不是空判）。
+    const second = await setup(false);
+    await writeFile(second.logPath, drifting, "utf8");
+    await expect(emitPostRunReadings(second)).resolves.toBeUndefined();
+    const drift2 = second.warnings.filter((m) => m.startsWith("[goal-drift]") && m.includes("B:quantifier-narrowing"));
+    expect(drift2, "对照组没报漂移 ⇒ 上一条的「没报」是空判").toHaveLength(1);
+  });
+
   it("M5 效果面：自愈率 / 路由覆盖率在收尾读数里可见（不可测也明说）", async () => {
     const input = await setup(false);
     await expect(emitPostRunReadings(input)).resolves.toBeUndefined();
