@@ -41,6 +41,31 @@ describe("scoreRecallCandidates", () => {
     expect(scoreRecallCandidates("部署", [])).toEqual([]);
   });
 
+  it("中文功能词不给分：「什么」「这个」不再凭一个二元组命中一条无关教训", () => {
+    const lib = [cand("lesson-a", "什么是最强的 agent"), cand("lesson-b", "项目里的一条记录")];
+    // 纯功能词问句：切出的二元组全在停用表里 ⇒ 一分都不给
+    expect(scoreRecallCandidates("什么是", lib)).toEqual([]);
+    // 功能词也不许出现在命中词表里（读数要说真话）：真内容词「最强」仍可命中
+    const hit = scoreRecallCandidates("什么是最强的agent", lib);
+    expect(hit[0]!.matched).toContain("最强");
+    for (const row of hit) expect(row.matched).not.toContain("什么");
+  });
+
+  it("单命中收紧：只命中一个到处都有的词不放行，只属于这一条的词才放行", () => {
+    // 「配置」在 4/10 条里出现 ⇒ df=4 > stopAt=3 ⇒ 停用词，本来就不给分；换一个 df=2 的词：
+    const lib = [
+      cand("a", "部署窗口与回滚策略"),
+      cand("b", "部署窗口的历史"),
+      cand("c", "别的主题一"), cand("d", "别的主题二"), cand("e", "别的主题三"),
+      cand("f", "别的主题四"), cand("g", "别的主题五"), cand("h", "别的主题六"),
+      cand("i", "别的主题七"), cand("j", "别的主题八"),
+    ];
+    // 只命中「回滚」（df=1，只属于 a）⇒ 放行
+    expect(selectRecall("回滚", lib, {}).map((p) => p.topic)).toEqual(["a"]);
+    // 只命中「部署」（df=2，两条都有）⇒ 单命中且 df>1 ⇒ 不放行
+    expect(selectRecall("部署", lib, {})).toEqual([]);
+  });
+
   it("第三个参数：df 取自全库语料，不在窗口上重算", () => {
     const corpus = [cand("a", "alpha"), cand("b", "beta"), cand("c", "gamma")];
     const window = [cand("a", "alpha")];

@@ -42,6 +42,10 @@ export interface RecallWordScore {
   topic: string;
   score: number;
   matched: string[];
+  /** 命中词里**最小**的 df（无命中 = Infinity）。单命中要放行，必须它只在这一条里出现
+   *  （df===1）——小库的 idf 对到处都有的词也给高分，靠分数拦不住「项目」这种词。
+   *  缺席 = 调用方自带的预筛分没算 df（老调用方逐字不变：缺席时不做单命中收紧）。 */
+  minDf?: number;
 }
 
 export interface RecallPick {
@@ -71,6 +75,17 @@ export const WAKE_MIN_SCORE = 4.0;
 /** df 超过 N×这个比例的词当停用词（沿 map/retrieve 同值：库里到处都有的词不给分）。 */
 const STOPWORD_DF_RATIO = 0.15;
 
+/** 中文功能词的二元组停用表（记忆审计 N1）：小库（n=15）里「什么」「这个」这类词的 df 很低，
+ *  idf=log(1+15/1)=2.77 反而**高于**入选门槛 1.5 ⇒ 「什么是最强的agent」会命中一条
+ *  只含「什么」的教训条目（实测 8 个真实问句里 3 个注入了无关条目）。
+ *  只收功能词/疑问词/指示词，绝不收内容词：漏收的代价是偶发无关，误收的代价是真问题检不到。 */
+const CJK_FUNCTION_BIGRAMS: ReadonlySet<string> = new Set([
+  "什么", "么是", "是最", "怎么", "怎样", "如何", "为什", "为何", "哪些", "哪个",
+  "这个", "那个", "这些", "那些", "这样", "那样", "一下", "我们", "你们", "他们",
+  "可以", "需要", "是否", "已经", "现在", "因为", "所以", "但是", "如果", "以及",
+  "还有", "没有", "就是", "一些", "有什", "么问", "么样", "是不", "不是", "么办",
+]);
+
 /** 词面打分：idf 加和（与 map/retrieve.retrieveByQuery 同式，但语料/候选形状不同，
  *  不硬凑共用一个函数——那会把「文件检索」与「记忆检索」的演化绑死在一起）。 */
 export function scoreRecallCandidates(
@@ -89,19 +104,32 @@ export function scoreRecallCandidates(
   const stopAt = Math.max(3, Math.floor(n * STOPWORD_DF_RATIO));
   const idf = new Map<string, number>();
   for (const [tok, d] of df) if (d <= stopAt) idf.set(tok, Math.log(1 + n / d));
-  const out: { topic: string; score: number; matched: string[] }[] = [];
+  const out: RecallWordScore[] = [];
   for (const t of perTopic) {
     let score = 0;
     const matched: string[] = [];
+    let minDf = Number.POSITIVE_INFINITY;
     for (const tok of queryTokens) {
+      if (CJK_FUNCTION_BIGRAMS.has(tok)) continue; // 功能词不给分（也不计入命中词表：读数要说真话）
       const w = idf.get(tok);
       if (w === undefined || !t.tokens.has(tok)) continue;
       score += w;
       matched.push(tok);
+      minDf = Math.min(minDf, df.get(tok) ?? 0);
     }
-    if (score > 0) out.push({ topic: t.topic, score, matched: matched.sort() });
+    if (score > 0) out.push({ topic: t.topic, score, matched: matched.sort(), minDf });
   }
   return out;
+}
+
+/** 单命中放行判据（记忆审计 N1）：只命中一个词、且那个词在**别处也出现**（df>1）⇒ 不放行。
+ *  小库的 idf 对小 df 词给高分，「项目」「超时」这类常见词凭一个二元组就能过 1.5 门槛；
+ *  真问句通常有 2+ 内容词，或至少有一个只属于这一条的词。 */
+export function passesRecallFloor(s: RecallWordScore, floor: number): boolean {
+  if (s.score < floor) return false;
+  if (s.matched.length >= 2) return true;
+  if (s.minDf === undefined) return true; // 预筛分没带 df：按老口径放行（不凭空收紧别人的判据）
+  return s.minDf === 1;
 }
 
 /** 选材主口（纯函数）：词面分过线 → 按（词面分 × 强度微调）降序取 top-k，休眠条目要过更高的
@@ -134,7 +162,7 @@ export function selectRecall(
     const s = scored.get(c.topic);
     if (s === undefined) continue;
     const dormant = c.stat?.dormant === true;
-    if (dormant ? s.score < WAKE_MIN_SCORE : s.score < RECALL_MIN_SCORE) continue;
+    if (dormant ? s.score < WAKE_MIN_SCORE : !passesRecallFloor(s, RECALL_MIN_SCORE)) continue;
     if (c.body === null || c.body.trim().length === 0) continue; // 无正文不注（与 lessons「无出处不注入」同一道门）
     rows.push({
       pick: {
