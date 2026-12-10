@@ -46215,3 +46215,14 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做：embedding 路径的候选仍是索引序前 12 条（未按分数排序），与本次词面尺不同源，留给接 embedding 的批次。
 
 凭证：`34ee4757`
+
+## 2026-12-10 · 第 1357 页：编辑回执、行尾诊断与根目录读取
+
+- `edit_file` 的处数与替换不同口径：匹配用 `indexOf(idx+1)` 可重叠计数，替换用 `split/join` 不重叠。实测 `aaaa` 上 `aa→b` 回执「3 处」而文件只剩 `bb`（真实 2 次）；`aaa` 上 `aa` 更被「匹配 2 处」拒掉单改。处数改 `content.split(oldString).length - 1`，与替换同一把尺；判卷新增「回执处数 == 实际替换数」与自重叠串放行两条。
+- CRLF/BOM 误诊：`edit_file` 的 0 匹配提示把「只差行尾 `\r`」说成「缩进没照原文抄」，`apply_patch` 的 hunk 提示同理。两处都先判行尾差异并明说 CRLF；`apply_patch` 另判 BOM。`edit_file` 侧 BOM 分支删掉——子串匹配下 BOM 不可能单独造成 0 匹配，留着是死代码。
+- `read_file(".")` 按「归一后为空」报越界，而目录分支本就能列任意子目录、`grep` 缺省 path 也是 `"."`。只放行读侧根目录，写侧仍拒空路径。
+- 手写 unified diff 不带 `diff --git` 头时，报错只描述现象；文案补上「最前面加 `diff --git a/<路径> b/<路径>`」，判卷钉住这句话。
+- 未做：单行 2000 字符帽（`clipLine`）仍无 `max_line_chars` 口子——超长行文件在工具面上读不全，改动更大，留给后续批次。
+- 验证：判卷 84 条（edit/patch/read-shape）与相关 166 条全绿；`typecheck` 0；`security-check`（54 条）、`mutate-needles-check`（阻断 0）、`repo-hygiene-check` 全绿；全量 752/753 文件、8853/8854 条通过，唯一红是 `sidechat-core` 的并发时序假红（单跑 24 条全绿）。
+
+凭证：`9cfc241a`
