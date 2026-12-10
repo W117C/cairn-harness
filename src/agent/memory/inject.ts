@@ -38,6 +38,7 @@ import {
   isCompliantTopic,
   parseIndex,
   memberMemoryGuard,
+  checkMemoryConsistency,
   MemoryContainmentError,
   type ExternalRefState,
   type MemoryIOOptions,
@@ -710,6 +711,16 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     readProject ? preferencesSection(opts.workspace) : null,
     readProject ? lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT) : null,
   ]);
+  // 索引与正文的一致性体检（记忆审计 N3）：崩溃停在 writeTopic 的两次写之间会留下幽灵索引
+  //（索引行在、正文不在 ⇒ 点进去读不到）或孤儿正文（正文在、索引行不在 ⇒ 索引是唯一的地图，
+  // RECALL 也选不到它）。这里**只告警不改盘**：注入路径擅自修用户记忆是另一类坏。
+  // 读不到（null）与一致（两支都空）分开处理——把「没量到」当「没问题」是本仓反复的错。
+  const projConsistency = readProject ? await checkMemoryConsistency(projDir) : null;
+  const globConsistency = readTeam ? await checkMemoryConsistency(globDir) : null;
+  for (const [label, c] of [["项目层", projConsistency], ["全局层", globConsistency]] as const) {
+    if (c === null || (c.ghostIndex.length === 0 && c.orphanBody.length === 0)) continue;
+    console.warn("[memory] 索引与正文不一致（" + label + "）：幽灵索引 [" + c.ghostIndex.join("、") + "]，孤儿正文 [" + c.orphanBody.join("、") + "]");
+  }
   const projIndex = readProject ? indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats) : null;
   const globIndex = readTeam ? indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats) : null;
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;

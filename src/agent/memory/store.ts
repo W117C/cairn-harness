@@ -468,6 +468,45 @@ export function recentDecisionEntries(raw: string, n: number): string[] {
   return blocks.slice(-n);
 }
 
+/** 索引与正文的一致性判据（纯函数，判卷直钉）：崩溃可能停在两次写之间——
+ *  `writeTopic`/`appendTopic` 先写 topic 文件、再写 MEMORY.md ⇒ 中间挂掉会留下两种残迹：
+ *  ① **孤儿正文**：topic 文件在、索引行不在 ⇒ 注入器的索引段看不见它，RECALL 也选不到（
+ *     索引是唯一的地图），而文件白占磁盘；
+ *  ② **幽灵索引**：索引行在、topic 文件不在 ⇒ 注入器与面板点进去读不到正文。
+ *  `deleteTopic` 已按「先删文件后改索引」排序，所以删除方向只可能留下幽灵索引（同一支）。
+ *  这里只**报告**，不写盘：调用方决定要不要修（注入路径只告警，不擅自改用户记忆）。
+ *  顺序稳定（按 topic 字典序）：判卷与日志可比对，不把次序交给 readdir 的遍历顺序。 */
+export interface MemoryConsistency {
+  /** 索引里有、盘上没有正文的 topic。 */
+  ghostIndex: string[];
+  /** 盘上有正文、索引里没有行的 topic。 */
+  orphanBody: string[];
+}
+
+export function memoryConsistency(indexRaw: string, bodies: readonly string[]): MemoryConsistency {
+  const indexed = new Set(parseIndex(indexRaw).map((e) => e.topic));
+  const onDisk = new Set(bodies);
+  const ghostIndex: string[] = [];
+  const orphanBody: string[] = [];
+  for (const topic of indexed) if (!onDisk.has(topic)) ghostIndex.push(topic);
+  for (const topic of onDisk) if (!indexed.has(topic)) orphanBody.push(topic);
+  ghostIndex.sort();
+  orphanBody.sort();
+  return { ghostIndex, orphanBody };
+}
+
+/** 一致性体检的 IO 面：读一次索引 + 一次目录列表。任一侧读不到 ⇒ 返回 null（不判）。
+ *  返回 null 与「一致」必须分开：读不到时报告空数组，等于把「没量到」读成「没问题」。 */
+export async function checkMemoryConsistency(dir: string, opts: MemoryIOOptions = {}): Promise<MemoryConsistency | null> {
+  try {
+    const indexRaw = await readIndex(dir, opts);
+    const topics = (await listTopics(dir, opts)).map((t) => t.topic);
+    return memoryConsistency(indexRaw, topics);
+  } catch {
+    return null;
+  }
+}
+
 /** 写 topic 文件（frontmatter 系统落账 modified）+ 索引 upsert。
  *  索引硬上限在写盘前检查：投影超限 → index_overflow，topic 与索引都不写（不静默截断）。
  *  E9（审查 P2）：读索引→upsert→写索引全程按目录键串行，索引写走原子替换（tmp+rename）——
