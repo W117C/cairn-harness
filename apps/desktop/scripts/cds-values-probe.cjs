@@ -45,8 +45,11 @@ async function main() {
   const js = (src) => win.webContents.executeJavaScript(src);
 
   const read = async (theme) => js(`(() => {
-    document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
     document.documentElement.setAttribute("data-mode", ${JSON.stringify(theme)});
+    // 只设 data-mode（2026-12-10）：本探针量的是官方薄在 [data-mode] 作用域下的解析值；
+    // 同时设 data-theme 会让 codex-palette 的 html[data-theme=dark] 块与官方块级联混合，
+    // 量到的 surface 四档既不纯官方也不纯 Codex。paint（元素实际底色）走 cairn-theme 的
+    // data-theme 语义位，见下方 paint 断言的现行真值。
     document.body.toggleAttribute("data-ds-dark-theme", ${JSON.stringify(theme)} === "dark");
     const cs = getComputedStyle(document.documentElement);
     const probe = getComputedStyle(document.body);
@@ -62,9 +65,12 @@ async function main() {
     // 关键：量**真实画出来的颜色**，不只是令牌。2026-10-28 踩过一次：
     // 令牌是对的，但后载入的皮肤 CSS 把元素底色覆盖成 #141413，判卷照样绿。
     const paint = (sel) => { const el = document.querySelector(sel); return el === null ? null : getComputedStyle(el).backgroundColor; };
+    // paint 走 cairn-theme 的 data-theme 语义位：切到真实主题键再量元素底色，
+    // 量完切回 data-mode-only 作用域（不留在混合态给下一轮读数）。
+    document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
     out.paint = {
       body: getComputedStyle(document.body).backgroundColor,
-      sidebar: paint(".side"),
+      sidebar: paint(".side-wrap"),
       composerCard: paint("[data-composer-card]"),
       codeBlock: paint(".md-code"),
     };
@@ -104,6 +110,7 @@ async function main() {
       sessionHeaderGround: (() => { const el = document.querySelector('[data-session-header="true"]'); if (el === null) return null; const cs = getComputedStyle(el, "::before"); return { content: cs.content, backgroundColor: cs.backgroundColor, backdropFilter: cs.backdropFilter }; })(),
       realUserBubble: geom('.row.user .t'),
     };
+    document.documentElement.removeAttribute("data-theme");
     for (const el of [bubbleRow, asstRow, skelGroup, queue]) el.remove();
     return out;
   })()`);

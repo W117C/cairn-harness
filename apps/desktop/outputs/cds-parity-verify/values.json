@@ -5,11 +5,11 @@
     "gray20": "rgb(249, 249, 247)",
     "gray900": "rgb(11, 11, 11)"
   },
-  "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
-  "generatedAt": "2026-12-03T16:46:32.009Z",
+  "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
+  "generatedAt": "2026-12-10T05:12:12.034Z",
   "buildFresh": true,
-  "srcMtime": "2026-12-03T16:30:54.275Z",
-  "distMtime": "2026-12-03T16:44:54.547Z",
+  "srcMtime": "2026-12-10T05:09:46.331Z",
+  "distMtime": "2026-12-10T05:09:59.799Z",
   "light": {
     "theme": "light",
     "tokens": {
@@ -40,12 +40,12 @@
     },
     "paint": {
       "body": "rgb(255, 255, 255)",
-      "sidebar": "rgb(250, 250, 250)",
-      "composerCard": "rgb(255, 255, 255)",
+      "sidebar": "rgb(247, 247, 248)",
+      "composerCard": "color(srgb 1 1 1)",
       "codeBlock": null
     },
     "probe": {
-      "bodyColor": "rgb(11, 11, 11)",
+      "bodyColor": "color(srgb 0.0431373 0.0431373 0.0431373)",
       "bodyBg": "rgb(255, 255, 255)"
     },
     "geometry": {
@@ -129,7 +129,7 @@
         "backgroundColor": "color(srgb 1 1 1)",
         "borderInlineStartWidth": "1px",
         "animationName": "fade-in",
-        "animationDuration": "0.12s",
+        "animationDuration": "0.14s",
         "marginBottom": "8px",
         "height": "1px",
         "backdropFilter": "none"
@@ -145,10 +145,10 @@
         "maxWidth": "none",
         "backgroundColor": "rgb(255, 255, 255)",
         "borderInlineStartWidth": "0px",
-        "animationName": "none",
-        "animationDuration": "0s",
+        "animationName": "enter-drop",
+        "animationDuration": "0.38s",
         "marginBottom": "0px",
-        "height": "52px",
+        "height": "42px",
         "backdropFilter": "none"
       },
       "sessionHeaderGround": {
@@ -191,27 +191,27 @@
       "--h-control": "32px"
     },
     "triplets": {
-      "--bg-000": "color(srgb 0.12549 0.12549 0.121569)",
-      "--bg-100": "color(srgb 0.117647 0.117647 0.113725)",
-      "--bg-200": "color(srgb 0.0941176 0.0941176 0.0901961)",
-      "--bg-300": "color(srgb 0.172549 0.172549 0.164706)",
-      "--bg-elevated": "color(srgb 0.172549 0.172549 0.164706)",
+      "--bg-000": "color(srgb 0.101961 0.101961 0.0980392)",
+      "--bg-100": "color(srgb 0.0823529 0.0823529 0.0823529)",
+      "--bg-200": "color(srgb 0.0431373 0.0431373 0.0431373)",
+      "--bg-300": "color(srgb 0.0823529 0.0823529 0.0823529)",
+      "--bg-elevated": "color(srgb 0.12549 0.12549 0.121569)",
       "--text-000": "color(srgb 0.941176 0.937255 0.92549)",
       "--text-200": "color(srgb 0.764706 0.760784 0.717647)",
-      "--text-400": "color(srgb 0.647059 0.643137 0.603922)",
-      "--accent-brand": "color(srgb 0.219608 0.219608 0.207843)",
+      "--text-400": "color(srgb 0.537255 0.529412 0.505882)",
+      "--accent-brand": "color(srgb 0.85098 0.466667 0.341177)",
       "--accent-control": "color(srgb 0.164706 0.470588 0.839216)",
       "--chart-muted-hsl": "color(srgb 0.372549 0.368627 0.352941)"
     },
     "paint": {
-      "body": "color(srgb 0.117647 0.117647 0.113725)",
-      "sidebar": "color(srgb 0.0941176 0.0941176 0.0901961)",
-      "composerCard": "rgb(48, 48, 46)",
+      "body": "rgb(13, 13, 15)",
+      "sidebar": "rgb(17, 17, 19)",
+      "composerCard": "color(srgb 0.0862745 0.0862745 0.0941177)",
       "codeBlock": null
     },
     "probe": {
-      "bodyColor": "rgb(240, 239, 236)",
-      "bodyBg": "color(srgb 0.117647 0.117647 0.113725)"
+      "bodyColor": "color(srgb 0.956863 0.956863 0.964706)",
+      "bodyBg": "rgb(13, 13, 15)"
     },
     "geometry": {
       "userBubble": {
@@ -274,7 +274,7 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.172549 0.172549 0.164706)",
+        "backgroundColor": "color(srgb 0.0509804 0.0509804 0.0588235)",
         "borderInlineStartWidth": "0px",
         "animationName": "cds-skeleton-breathe",
         "animationDuration": "2s",
@@ -291,10 +291,10 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.12549 0.12549 0.121569)",
+        "backgroundColor": "color(srgb 0.0862745 0.0862745 0.0941177)",
         "borderInlineStartWidth": "1px",
         "animationName": "fade-in",
-        "animationDuration": "0.12s",
+        "animationDuration": "0.14s",
         "marginBottom": "8px",
         "height": "1px",
         "backdropFilter": "none"
@@ -308,12 +308,12 @@
         "fontSize": "14px",
         "lineHeight": "23.8px",
         "maxWidth": "none",
-        "backgroundColor": "color(srgb 0.117647 0.117647 0.113725)",
+        "backgroundColor": "rgb(13, 13, 15)",
         "borderInlineStartWidth": "0px",
-        "animationName": "none",
-        "animationDuration": "0s",
+        "animationName": "enter-drop",
+        "animationDuration": "0.38s",
         "marginBottom": "0px",
-        "height": "52px",
+        "height": "42px",
         "backdropFilter": "none"
       },
       "sessionHeaderGround": {

@@ -209,6 +209,16 @@ describe("主题样式接线（codex-palette 首个载入，cairn-theme 最后�
   it("adapter 把官方薄 import 进来（官方令牌因此真的进入产物）", () => {
     expect(adapter).toContain('@import "./vendor/cds-official/tokens.css"');
   });
+
+  it("main.tsx 真的 load adapter+components 且在 cairn-theme 之前（断链一周没人响的补钉）", () => {
+    const at = (needle: string): number => entry.indexOf(needle);
+    const theme = at('"./cairn-theme.css"');
+    for (const mid of ['"./cds-adapter.css"', '"./cds-components.css"']) {
+      expect(at(mid), `main.tsx 缺 ${mid}（链路断了判卷照样绿）`).toBeGreaterThan(-1);
+      expect(at(mid)).toBeLessThan(theme);
+    }
+    expect(at('"./cds-adapter.css"')).toBeLessThan(at('"./cds-components.css"'));
+  });
 });
 
 describe("官方 CDS 的暗色靠 data-mode 划作用域，Cairn 的主题键必须两处都写", () => {
@@ -299,7 +309,9 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
 
   it.skipIf(!hasMeasured)("亮色：页面壳 #ffffff / 侧栏 #fafafa / 输入卡 #ffffff（7.37095.0 真机）", () => {
     expect(hex(m.light.paint?.body as string)).toBe("#ffffff");
-    expect(hex(m.light.paint?.sidebar as string)).toBe("#fafafa");
+    // 侧栏底色在 .side-wrap（.side 本身透明）：Codex 亮色侧栏 #F7F7F8（cairn-theme --cairn-surface-sidebar），
+    // 旧值 #fafafa 是官方 surface-1 档位，07ff47ef 脱链后已不是实际画出色。
+    expect(hex(m.light.paint?.sidebar as string)).toBe("#f7f7f8");
     expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
   });
 
@@ -309,10 +321,12 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     // 沿用 CDS 官方灰阶，规范底色按角色映射到最接近的官方令牌」）：
     //   主背景 → gray-810 #1e1e1d / 侧栏 → gray-840 #181817。
     // 官方 --surface-* 令牌本身**未变**（官方薄不许改），变的是元素实际画出来的颜色。
-    expect(hex(m.dark.paint?.body as string)).toBe("#1e1e1d");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#181817");
-    // 输入卡：第 1053 页业主裁「A 轻度」从 gray-830(#1a1a19) 提到 hsl(60 2.4% 18.4%)。
-    expect(hex(m.dark.paint?.composerCard as string)).toBe("#30302e");
+    // 2026-12-10 重采（Codex 视觉为准）：暗色画布 = cairn base #0D0D0F、侧栏 = sidebar #111113、
+    // 输入卡 = card rgb(22,22,24)。旧值（#1e1e1d/#181817/#30302e）是 2026-12-01 规范角色映射的读数，
+    // 07ff47ef 改 Codex 盘后已作废；此处钉现行 cairn-theme 真值，改盘须同步改这里。
+    expect(hex(m.dark.paint?.body as string)).toBe("#0d0d0f");
+    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111113");
+    expect(hex(m.dark.paint?.composerCard as string)).toBe("#161618");
   });
 
   it.skipIf(!hasMeasured)("证据与当前 renderer 源、当前构建同一代（旧读数必须重跑探针）", () => {

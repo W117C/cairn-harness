@@ -14,13 +14,19 @@ import "./wallpaper.css";
 import "./components/ui/ui.css";
 import "./components/conversation-rail.css";
 import "./components/session-header.css";
-import "./components/ambient-field.css";
+// CDS 适配层必须在 cairn-theme 之前载入（官方薄 token 经此进产物；业主 2026-12-10 裁恢复链路，
+// ADR 0020 脱链部分作废）：规则在 body[data-dsh-claude-style] 作用域下，属性由下方 boot 段写。
+import "./cds-adapter.css";
+import "./cds-components.css";
 import { bootMotionPref } from "./state/motion-pref";
 import { beginEntrance } from "./state/app-entrance";
 import "./cairn-theme.css";
 
 // 减弱动效落位（应用内开关 + 系统媒体查询两路事实 ⇒ 一个根属性）。
 bootMotionPref();
+document.body.setAttribute("data-dsh-claude-style", "");
+document.body.setAttribute("data-dsh-claude-palette", "claude");
+document.body.setAttribute("data-dsh-claude-brand", "claude");
 // 壳入场：与启动屏淡出同时起步（900ms 后自动摘掉根属性）。
 beginEntrance();
 

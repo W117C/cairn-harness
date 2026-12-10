@@ -9,7 +9,7 @@
 
 桌面端视觉体系与外壳布局由 Claude Desktop 1:1 复刻正式转向自有 Codex 工程工作台设计语言：
 
-1. **视觉系统**：采用冷中性纯白（亮色）与石墨灰阶（暗色）双主题（[codex-palette.css](../../apps/desktop/src/renderer/codex-palette.css) + [tokens.css](../../apps/desktop/src/renderer/tokens.css) + [cairn-theme.css](../../apps/desktop/src/renderer/cairn-theme.css)），全站 100% 无衬线 + 等宽字体栈，高对比单色主按钮，1px 细描边，标准滚动条，脱离外部 `dsh-claude-style` / `cds-adapter` 样式加载链路。
+1. **视觉系统**：采用冷中性纯白（亮色）与石墨灰阶（暗色）双主题（[codex-palette.css](../../apps/desktop/src/renderer/codex-palette.css) + [tokens.css](../../apps/desktop/src/renderer/tokens.css) + [cairn-theme.css](../../apps/desktop/src/renderer/cairn-theme.css)），全站 100% 无衬线 + 等宽字体栈，高对比单色主按钮，1px 细描边，标准滚动条，脱离外部 `dsh-claude-style` / `cds-adapter` 样式加载链路。**注（2026-12-10 业主裁恢复）**：`cds-adapter` / `cds-components` 两行 import 已加回 `main.tsx`（cairn-theme 之前）并补 body 三属性，官方薄重新进入产物；`dsh-claude-style` 仍脱链。脱链裁决的其余部分不变。
 2. **紧凑顶栏**：会话头收紧至 42px 实色，右侧收敛为高频直达快切（改动 / 终端 / 文件 / 浏览器 / 目录 + 更多菜单，见 [HeaderQuickActions.tsx](../../apps/desktop/src/renderer/components/HeaderQuickActions.tsx)）。
 3. **多栏工作台与终端抽屉**：
    - 右侧工作台扁平化为单行四页签（改动 / 文件 / 浏览器 / 详情，[ContextPane.tsx](../../apps/desktop/src/renderer/components/context/ContextPane.tsx)），比例制宽（默认 36%，范围 28%–55%，最小 340px，[inspector-ratio.ts](../../apps/desktop/src/renderer/derived/inspector-ratio.ts)）；
