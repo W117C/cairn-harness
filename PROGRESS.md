@@ -46262,3 +46262,14 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 诚实标注：改前第一次 capped 门跑红过一次（`test=1`），随后直接命令与门跑各一次全绿，失败测试名未留住，**未能复现**；限流只是降低负载假红的机理，不宣称这次红已被归因。
 
 凭证：`fa2cf3ff`
+
+## 2026-12-10 · 第 1362 页：思考流按帧合并 + 最近消息扫描去拷贝（真机证据重采）
+
+- 审计（本仓最大真实会话 14MB / 61,649 事件）：`thinking_delta` 实测 15.0 条/秒、峰值 162 条/100ms；`session-subscription.ts` 只把 `assistant_delta` 入 rAF 批，思考流每条都 `setEvents` ⇒ 五个派生 memo 全量重算（一次 update 中位 9.1ms，约 137ms/s ≈ 14% 主线程）。
+- 修法：把 `thinking_delta` 并入同一批（flush 条件与入批条件各加一个类型）；单测：一帧内后 4 条不得逐条提交、帧回调后一次提交且文本顺序逐字相等（旧代码下这条必红）。
+- 同批：`lastUserContent` 由 `[...events].reverse().find` 改为反向 `for`（61,649 事件实测 1,543µs/次 vs 945µs，每请求 2–3 次）。
+- **证据成本**：renderer 源摘要一变，5 份真机读数按台账全部过期；重跑 ime/queue/overlay/workbench/wallpaper 五支探针后才算数。踩坑两条：① `workbench-contract-smoke.cjs` 的参数是**文件**（`outputs/workbench-contract/checks.json`）不是目录；② 本机环境带 `ELECTRON_RUN_AS_NODE=1`，直接 `electron scripts/*.cjs` 会被当成 Node 跑（`app.setPath` 报 undefined），必须 `env -u ELECTRON_RUN_AS_NODE`。
+- 复核：桌面 `verify` **3613 用例 / 3611 通过 / 0 失败 / 2 跳过**，exit 0；总数 3612→3613（+1 = 新增合并判卷），报告已按「必须逐条说明来源」标注。root typecheck 0、桌面 typecheck 0。
+- 未做（有实测数，留作下一批）：`thinking_delta` 按 token 成事件占单会话 96.8% 事件/95.4% 字节（append 92.3µs/条 ≈ 5.5s/会话）；provider defer 分支对同一输入投影两次（61k 事件 21.2ms/次，defer 命中约 47ms/请求）；`measure()` 每请求整份 `JSON.stringify` 读长度（0.64–6.5ms）；`read_file` 整份读入再 split（14MB 文件 31.5ms/次）。
+
+凭证：`ab453312`
