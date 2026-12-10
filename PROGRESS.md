@@ -46380,3 +46380,11 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做（同批审计，留案）：worker 的验证证据链在结构上不亮——12 个 worker 的 agent_result 里带 agent_id 的 verify_result 为 0、3 个写 worker 全 `verified:absent`（worker 表无 verify；verify 信任键含 worktree 目录，每个 worktree 首次必再问一次，无人应答即 skipped）；supervise 因 implement 角色无 verdict 契约而 3/3 escalate，父会话重做 7–9 次调用。两条都涉及权限/契约决策，未擅改。
 
 凭证：`11a36eae`
+
+## 2026-12-10 · 第 1375 页：RECALL 块受总预算份额帽约束
+
+- 记忆审计 N2 复现：RECALL 最多 3 条/层 × 1200 码点摘录，实测 6 条 = **7,624 token** > 缺省 6,000 预算；淘汰循环从项目段**首部**开始丢 ⇒ ARCHITECTURE / DECISIONS / 索引被整段抽干，只剩 RECALL，观测面 `project=null` 且没有任何提示说被抽走了什么。
+- 修法：RECALL 先受**份额帽**（缺省 0.5×预算，`recallBudgetShare` 可配）；超帽时从尾部整条摘 pick（抬头行 + 其缩进摘录行）。方向与稳定段的「保尾部」相反是有意的——RECALL 行的顺序是**相关度**（头部最相关），稳定段是时间序。被摘的条目不再记账（没进模型不算检索练习）。
+- 判卷：2000 预算 + 6 条长正文 ⇒ RECALL ≤ 半帽 + 200、`ARCHITECTURE` 仍在、`recall.length ≤ 6`；eviction-notice 4 条 + recall 15 条 + inject-budget 7 条全绿，`memory-check` 全绿，root typecheck 0。
+
+凭证：`5abac740`
