@@ -43,6 +43,7 @@ function Harness(props: { runtime: Runtime }): React.JSX.Element {
     knownSessionIds: { current: new Set() },
     refetching: { current: false },
     openPending: { current: null },
+    openSeq: { current: 0 },
     activeIdRef: { current: "same" },
     activeWorkspaceRef: { current: "/active" },
     runStore: createRunStore(),

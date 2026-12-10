@@ -340,7 +340,7 @@ export function useWorkbenchModel() {
 
   useEmptySurfaceEffects({ showEmpty, composerZoneRef, prevEmptyRect });
 
-  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts });
+  const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, openSeq, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts });
   const activate = useCallback((id: string | null) => {
     activeIdRef.current = id;
     setActiveId(id);

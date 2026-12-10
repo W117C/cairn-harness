@@ -8,6 +8,7 @@ import { isStaleForActive, runKey } from "./session-identity";
 import type { RunStore } from "./run-store";
 import type { SurfaceError } from "../surface-error";
 import { attachLiveTurnBoundary } from "../derived/stream";
+import { createAssistantDeltaBatch } from "./assistant-delta-batch";
 
 interface SessionSubscriptionDeps {
   refreshSessions: () => Promise<void>;
@@ -18,6 +19,7 @@ interface SessionSubscriptionDeps {
   knownSessionIds: MutableRefObject<ReadonlySet<string>>;
   refetching: MutableRefObject<boolean>;
   openPending: MutableRefObject<{ id: string; workspace: string | null; events: AgentEvent[]; } | null>;
+  openSeq: MutableRefObject<number>;
   activeIdRef: MutableRefObject<string | null>;
   activeWorkspaceRef: MutableRefObject<string | null>;
   /** 一轮 run 的唯一状态机（2026-12-07 第一批 b）：run_started/run_finished 与活动时间同源。 */
@@ -50,7 +52,7 @@ export function shouldBufferOpenEvent(input: {
 }
 
 export function useSessionSubscription(deps: SessionSubscriptionDeps) {
-  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
+  const { refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, openSeq, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts } = deps;
   // 项目注册表读取（2026-10-30）：失败时侧栏出 notice；外部修好 projects.json 后要能**就地重试**，
   // 不必重启应用。抽成回调供首屏与「重试」共用同一条读法。
   const retryProjects = useCallback(() => {
@@ -66,7 +68,18 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
     void refreshProviderInfo();
     void refreshProviderKeys();
     retryProjects();
+    const activeView = () => JSON.stringify([openSeq.current, activeWorkspaceRef.current, activeIdRef.current]);
+    const deltas = createAssistantDeltaBatch<AgentEvent>({
+      activeView,
+      schedule: (callback) => requestAnimationFrame(callback),
+      cancel: (frame) => cancelAnimationFrame(frame),
+      commit: (view, batch) => {
+        setEvents((prev) => view === activeView() ? [...prev, ...batch] : prev);
+      },
+    });
     const offEvent = window.agent.onEvent((e) => {
+      // Durable messages and run boundaries must arrive after any queued preview text.
+      if (e.type !== "assistant_delta") deltas.flush();
       // 第十八遍：首条消息自动命名（push-only 合成事件，同收束终态先例）——只刷侧栏让新标题
       // 落位；不进事件流（会渲染成怪行）、不点运行灯。
       if ((e as { type?: string }).type === "session_titled") {
@@ -170,6 +183,10 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
       if (sid && sid !== activeIdRef.current) {
         return;
       }
+      if (e.type === "assistant_delta") {
+        deltas.push(e);
+        return;
+      }
       setEvents((prev) => [...prev, e]);
     });
     const offAsk = window.agent.onAsk((p) => {
@@ -218,7 +235,12 @@ export function useSessionSubscription(deps: SessionSubscriptionDeps) {
         force((n) => n + 1);
       }
     });
-    return () => { offEvent(); offAsk(); offDone(); };
+    return () => {
+      deltas.flush();
+      offEvent();
+      offAsk();
+      offDone();
+    };
   }, [refreshSessions, refreshProviderInfo, refreshProviderKeys, retryProjects]);
 
 

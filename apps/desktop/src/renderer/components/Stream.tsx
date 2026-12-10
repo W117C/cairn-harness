@@ -14,14 +14,14 @@
 // 图标 = lucide-react（ADR 0003）。
 import { AlertTriangle, ChevronRight, ChevronUp, Copy, FileText, Folder, GitBranch, History, Info, Loader2, Pin, RotateCw, ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
-import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
+import { eventRefKey, sameEventRef, type EventRef } from "../../../../../src/events/session-ref";
 import { anchorKeyOf, type AnchoredEvent } from "../state/session-identity";
 import { TOOL_VERBS, toolVerb } from "../derived/tool-verbs";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
 import { projectPostSendSuggestions } from "../derived/post-send-suggestions";
 import { describeRunError } from "../derived/run-error";
 import { ProcessFold } from "./ProcessFold";
-import { ToolCluster, toolStatusOf, writeDiffPathOf, type ToolStatus } from "./ProcessBand";
+import { ToolCluster, sameOwnFields, toolStatusOf, writeDiffPathOf, type ToolStatus } from "./ProcessBand";
 import { useStrings } from "../state/locale";
 import { Markdown } from "../markdown";
 import { relativeTime, type StreamRow } from "../projections";
@@ -214,7 +214,24 @@ export function UserText(props: { text: string; round: number }): React.JSX.Elem
   );
 }
 
-const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRef, sourceRow, ...r }: Extract<StreamRow, { kind: "user" }> & { actions?: StreamActions; canFold: boolean; flash: boolean; eventRef?: EventRef; sourceRow?: boolean }) {
+type UserRow = Extract<StreamRow, { kind: "user" }>;
+type AssistantRow = Extract<StreamRow, { kind: "assistant" }>;
+type MessageOrigin = { eventRef?: EventRef; sourceRow?: boolean };
+type UserRowProps = UserRow & MessageOrigin & { actions?: StreamActions; canFold: boolean; flash: boolean };
+type AssistantRowProps = AssistantRow & MessageOrigin & { actions?: StreamActions; caret: boolean };
+
+/** A live frame rebuilds projected references. Repaint completed rows only if a displayed field changes. */
+export function sameMessageRow(
+  { eventRef: prevRef, ...prev }: UserRowProps | AssistantRowProps,
+  { eventRef: nextRef, ...next }: UserRowProps | AssistantRowProps,
+): boolean {
+  if (prevRef !== nextRef && (prevRef === undefined || nextRef === undefined || !sameEventRef(prevRef, nextRef))) {
+    return false;
+  }
+  return sameOwnFields(prev, next);
+}
+
+const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRef, sourceRow, ...r }: UserRowProps) {
   const strings = useStrings();
   return (
   <div className={"row user" + (flash ? " flash" : "")} data-cds="UserMessage" data-state="done" data-author="self" data-event-id={String(r.seq + 1)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})} style={{ scrollMarginTop: 14 }}>
@@ -322,9 +339,9 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
     </span>
   </div>
   );
-});
+}, sameMessageRow);
 
-const AssistantRowView = memo(function AssistantRowView({ actions, caret, eventRef, sourceRow, ...r }: Extract<StreamRow, { kind: "assistant" }> & { actions?: StreamActions; caret: boolean; eventRef?: EventRef; sourceRow?: boolean }) {
+const AssistantRowView = memo(function AssistantRowView({ actions, caret, eventRef, sourceRow, ...r }: AssistantRowProps) {
   return (
   <div className="row assistant" data-cds="AssistantMessage" data-cds-reply-type="true" data-event-id={String(r.eventId)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})}>
     {/* 流式中的行：标记 = 启动屏同款逐格加载动效（业主 2026-10-24：动效放在对话里模型说话的地方）；停转即回静态品牌标。
@@ -357,7 +374,7 @@ const AssistantRowView = memo(function AssistantRowView({ actions, caret, eventR
     <SourceTag at={eventRef} inherited={sourceRow} />
   </div>
   );
-});
+}, sameMessageRow);
 
 /** 流本体（会话消息流）。
  *
