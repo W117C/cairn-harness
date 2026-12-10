@@ -65,7 +65,12 @@ export function rootScriptInvocations(md: string): string[] {
  *  要求 `~/.dsh` 在仓库里存在是把尺量错了对象——它会逼着人把家目录路径从文档里删掉，
  *  而那正是读者需要的信息。
  *  排除家目录记法**不会**掏空这条判据：真正的仓内漂移（`bin/m0.mjs` 改名后文档没跟上）
- *  仍然照收，判卷里有一条反向守卫钉着这件事。 */
+ *  仍然照收，判卷里有一条反向守卫钉着这件事。
+ *
+ *  **2026-12-10 补裸词排除**：句子里顺带提到的 `state/`、`components/` 这类单段名
+ *  不是仓内路径记法（仓内路径必带前缀，如 `apps/desktop/...`、`src/...`、`scripts/...`），
+ *  把它们收进来会把散文误读成路径缺失。裸词只有一段（无第二个 `/`）⇒ 不收；
+ *  反向证人仍收 `bin/m0.mjs`（含 `/` 且带扩展名/多段）。 */
 export function mentionedPaths(md: string): string[] {
   const out = new Set<string>();
   for (const m of md.matchAll(/`([^`\s]+)`/gu)) {
@@ -74,6 +79,11 @@ export function mentionedPaths(md: string): string[] {
     if (tok.startsWith("node_modules/")) continue;
     if (tok.startsWith("~/") || tok === "~") continue; // 家目录不是仓内路径（见上方注释）
     if (tok.includes("=") || tok.includes("--")) continue; // 参数形状不是路径
+    // 裸段名单段名（`state/`、`components/`）不是仓路径记法：仓路径必含至少两段或带扩展名。
+    // 例外：`src`、`archive` 这类顶级单段目录本身就是仓路径——它们由调用方 exists 判真假，
+    // 收进来无害；真正误报的是以 `/` 结尾的相对简写，靠「尾斜杠 + 单段」排除。
+    const trimmed = tok.replace(/\/+$/u, "");
+    if (tok.endsWith("/") && !trimmed.includes("/")) continue;
     out.add(tok.replace(/\/+$/u, "") === "" ? tok : tok.replace(/\/+$/u, ""));
   }
   return [...out].sort();

@@ -49,7 +49,7 @@ Run commands from the repository root. Start with checks covering the changed be
 
 ## Renderer layering
 
-- Renderer layers: `state/` (hooks) → `derived/` (pure projections) → `components/` + `panes/`
+- Renderer layers: `apps/desktop/src/renderer/state/` (hooks) → `apps/desktop/src/renderer/derived/` (pure projections) → `apps/desktop/src/renderer/components/` + `apps/desktop/src/renderer/panes/`
   (props in, events out) → `App.tsx` (composition root), all under `apps/desktop/src/renderer/`.
   Machine face `pnpm renderer-layer-check` pins:
   - `apps/desktop/src/renderer/components/` and `apps/desktop/src/renderer/panes/` must not import `App.tsx`; `apps/desktop/src/renderer/state/` must not import `apps/desktop/src/renderer/components/`.
@@ -76,7 +76,7 @@ Run commands from the repository root. Start with checks covering the changed be
 
 ## Design-system parity
 
-- `vendor/cds-official/tokens.css` is Claude's @ant/cds sheet vendored **byte-for-byte**
+- `apps/desktop/src/renderer/vendor/cds-official/tokens.css` is Claude's @ant/cds sheet vendored **byte-for-byte**
   (source + sha256 in `UPSTREAM.json`). Never hand-edit — re-extract;
   `apps/desktop/tests/cds-parity.test.ts` fails on digest or name-count drift.
 - `cds-adapter.css` **maps, never copies**: every right side is `var(--official)` or

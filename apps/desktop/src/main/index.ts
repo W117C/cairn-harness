@@ -1,7 +1,7 @@
 // Electron main 装配根（M1-6）：kernel-host 单点装配 + IPC 薄映射。
 // 装载通道：entry.cjs 注册 repo 根 tsx 后 require 本 TS 源——core 链零打包零漂移
 // （esbuild 打包会把 agent-runner 的 ROOT 漂进 <repo>/apps，fixtures 运行时静默落空）。
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, protocol, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { clampToWorkArea, readWindowState, writeWindowState } from "./window-state";
 import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type ThemePreference } from "./boot-theme";
 import { readTeamRecords, readTeamRoster, teamLogPath } from "./team-store";
@@ -1159,6 +1159,22 @@ const createWindow = () => {
   win.on("close", persistBounds);
   mainWindow = win;
   win.on("closed", () => { if (mainWindow === win) mainWindow = null; });
+  // 壁纸生命周期推送（v59/v72 契约的发送端，此前只有接收端）：系统休眠/锁屏与窗口失焦是渲染层
+  // `shouldPauseMedia` 的三个判据源。只挂主窗——弹窗是子窗口，活跃态以主窗为准。
+  win.on("focus", () => { sendToWindow(win, PUSH_CHANNELS.onWallpaperActive, { active: true }); });
+  win.on("blur", () => { sendToWindow(win, PUSH_CHANNELS.onWallpaperActive, { active: false }); });
+  const onSuspend = (): void => { broadcastToWindows(PUSH_CHANNELS.onWallpaperSuspend, { paused: true }); };
+  const onResume = (): void => { broadcastToWindows(PUSH_CHANNELS.onWallpaperSuspend, { paused: false }); };
+  powerMonitor.on("suspend", onSuspend);
+  powerMonitor.on("resume", onResume);
+  powerMonitor.on("lock-screen", onSuspend);
+  powerMonitor.on("unlock-screen", onResume);
+  win.on("closed", () => {
+    powerMonitor.removeListener("suspend", onSuspend);
+    powerMonitor.removeListener("resume", onResume);
+    powerMonitor.removeListener("lock-screen", onSuspend);
+    powerMonitor.removeListener("unlock-screen", onResume);
+  });
   // ⌘R / 崩溃后「重新载入」会让渲染层状态归零（activeWorkspace 从 null 起），主进程的窗口指针
   // 必须同步归零：否则界面显示「没开项目」，插件/快照读却仍按重载前的项目取。
   // 只挂主窗——弹窗的上下文是打开时继承的，重载后仍应停在同一个项目。

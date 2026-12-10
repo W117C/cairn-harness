@@ -187,19 +187,20 @@
       "status": "covered",
       "evidence": [
         "apps/desktop/tests/wallpaper-tint.test.ts",
-        "apps/desktop/tests/boot-background.test.ts"
+        "apps/desktop/tests/boot-theme.test.ts",
+        "apps/desktop/tests/boot-placeholder.test.ts"
       ]
     },
     {
       "id": "wallpaper.lifecycle",
       "capability": "失焦/隐藏/锁屏即停",
       "reference": "失焦/隐藏",
-      "ours": "含系统级推送（真机 powerMonitor 监听 + v72 主进程活跃推送；冒烟 58/58 全绿）",
+      "ours": "含系统级推送（powerMonitor suspend/resume/lock-screen + 窗口 focus/blur；渲染层 shouldPauseMedia 三格判据）",
       "status": "covered",
       "evidence": [
         "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
-        "apps/desktop/tests/wallpaper-active.test.ts",
-        "apps/desktop/tests/wallpaper-suspend.test.ts"
+        "apps/desktop/tests/wallpaper-view.test.ts",
+        "apps/desktop/tests/channels.test.ts"
       ]
     },
     {

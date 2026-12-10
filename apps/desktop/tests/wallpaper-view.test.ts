@@ -3,11 +3,16 @@
 import { describe, expect, it } from "vitest";
 import {
   markWallpaperUnavailable,
+  setSystemPaused,
   setWallpaperView,
+  setWindowActive,
   shouldPauseMedia,
+  subscribeWallpaper,
   wallpaperFailed,
+  wallpaperSystemPaused,
   wallpaperUrl,
   wallpaperViewOf,
+  wallpaperWindowActive,
 } from "../src/renderer/state/wallpaper";
 import { DEFAULT_SETTINGS, type AppSettings } from "../../../src/main/settings";
 
@@ -53,5 +58,34 @@ describe("壁纸视图投影", () => {
     // 锁屏：窗口既没失焦也没隐藏，只有系统级推送能抓到这一格
     expect(shouldPauseMedia(true, true, true)).toBe(true);
     expect(shouldPauseMedia(true, true, false)).toBe(false);
+  });
+});
+
+describe("壁纸生命周期状态机（失焦/隐藏/锁屏即停的渲染侧）", () => {
+  it("系统暂停与窗口活跃：状态可读、重复推送不重复通知、变化必通知、退订即停", () => {
+    // 复位到已知态（模块级状态跨用例存活，每条先归位再断言）
+    setSystemPaused(false);
+    setWindowActive(true);
+    expect(wallpaperSystemPaused()).toBe(false);
+    expect(wallpaperWindowActive()).toBe(true);
+
+    let notices = 0;
+    const off = subscribeWallpaper(() => { notices += 1; });
+    setSystemPaused(true);
+    expect(wallpaperSystemPaused()).toBe(true);
+    expect(notices).toBe(1);
+    setSystemPaused(true); // 重复值不通知（去重闸）
+    expect(notices).toBe(1);
+    setWindowActive(false);
+    expect(wallpaperWindowActive()).toBe(false);
+    expect(notices).toBe(2);
+    setWindowActive(false);
+    expect(notices).toBe(2);
+    // 三判据合流：系统暂停时即使窗口活跃+可见也停
+    expect(shouldPauseMedia(wallpaperWindowActive(), true, wallpaperSystemPaused())).toBe(true);
+    off();
+    setSystemPaused(false);
+    setWindowActive(true);
+    expect(notices).toBe(2); // 退订后不再通知
   });
 });
