@@ -695,7 +695,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     subagents: toolSwitches.subagentTools,
   });
   // 每场 run 开头刷新代理 fake-IP 开关（上面的进程级读值）；失败按「关」处理（不默开放行）。
-  allowProxyFakeIpCurrent = await store().get().then((s) => s.allowProxyFakeIp === true, () => false);
+  //
+  // 环境变量覆盖（2026-12-10 实测动因）：Clash/Surge 这类 fake-IP 代理下**每一次** web_fetch 都会
+  // 被 SSRF 防护拦下（本机实测 api.github.com → 198.18.0.59、example.com → 198.18.0.167），
+  // 而唯一出口是「设置 → 网络」那个 GUI 开关——agent 自己点不到。实测 2026-12-08/09 两个会话
+  // 里模型拿到提示后仍连试 3 次、2 次全败，因为除了重试它没有别的动作可做。
+  // 于是给自动化面一条与 `CAIRN_TOOL_DISCLOSURE` 同形的进程级出口：
+  // `CAIRN_ALLOW_PROXY_FAKE_IP=1` 等价于把那个开关打开（仍**只**放行 198.18.0.0/15 这一段，
+  // 其余保留段一律照旧拒——放行面没有被这个变量扩大）。
+  const fakeIpEnv = process.env.CAIRN_ALLOW_PROXY_FAKE_IP;
+  allowProxyFakeIpCurrent = fakeIpEnv === "1" || fakeIpEnv === "true"
+    ? true
+    : await store().get().then((s) => s.allowProxyFakeIp === true, () => false);
   installAppTools({ automation: opts.automationTools, ...(omitTools.length > 0 ? { omitTools } : {}) });
   // H2（A-2）：无人值守 run 的等人门上限——定时触发的 clarify/plan 挂起 60s 后 fail-closed。
   // 交互 run 不限时（等人语义不变，仅随取消信号收束）。
