@@ -46411,3 +46411,13 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 验证：`compaction` / `compaction-prediction` / `compaction-cost` / `image-budget` / `final-budget` / `surface-account` 6 文件 **85 条**全绿；root typecheck 0。
 
 凭证：`85624f56`
+
+## 2026-12-10 · 第 1378 页：收尾路径同一份事件流只读一次盘
+
+- 速度审计实测：61,649 事件的 `replay` 连跑 4 次为 **61.2 / 58.3 / 62.4 / 55.2ms**；而 `runAgent` 收束路径上同一份日志此前被读 **3–4 次**（收尾读数、安全快筛、返回值、solpi）。
+- 修法两件：① 收尾先读一次 `finalEvents`，读数走新增的 `preloadedEvents` 入参、返回值也吃这一份 —— 顺带修掉「两次读之间若有并发写入，返回值与读数来自不同时刻」；② `runSecurityReportHook` 先判 `safeMode !== "report"` 再读盘，与 `shouldRunSecurityReport` 的第一句**逐字等价**（默认档是 report，但 off/gate 两档不再白付读盘）。
+- 判卷：`preloadedEvents` 用双向验证——盘上放一条会触发 `B:quantifier-narrowing` 的正文、内存传干净事件，断言读数**不报**漂移；对照组（不给 `preloadedEvents`、同一份盘上内容）必须报出 1 条，证明前一条不是空判。撤掉修复实测 `AssertionError` 红。
+- 验证：`image-budget` 9 + `post-run-readings` 12 + `goal-drift` 7 = 28 条全绿；root typecheck 0。
+- 未做（同批，留案）：`solpi.finish(await replay(...))` 仍单独读一次（它在 `log.close()` 之后、与读数不在同一生命周期，合并需要先证明「收尾后不再有写入」）。
+
+凭证：`fdf74ef6`
