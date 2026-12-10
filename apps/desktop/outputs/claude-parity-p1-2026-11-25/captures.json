@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T06:06:15.103Z",
+  "generatedAt": "2026-12-10T06:20:05.992Z",
   "coverage": "working-tree",
   "captures": [
     {
@@ -15,8 +15,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 81904,
-      "sha256": "42e3a62837e4883d7a6375d8eed93c9415b07a8d464bb5b913ac4d639579b066"
+      "bytes": 248498,
+      "sha256": "aa14517b591b72c3abe155445f0b9c6c0a3a42938db4e52ed06adbd3fdcca9b3"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light.png",
@@ -30,8 +30,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 81055,
-      "sha256": "d98ce7d79bdeca7a3256eba95f3356bc00a1a404e03ce799f3a534f1c5044d12"
+      "bytes": 251615,
+      "sha256": "f30f13c1ae361740996fc46bfd4943630fc052c36d55c0988c0a9c63373aa1b4"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light-260.png",
@@ -42,8 +42,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 33310,
-      "sha256": "6c35621090e1e90412cb8d0f4ec9dd558389eb72f8846ee4206c51ca3d3de3a7"
+      "bytes": 33401,
+      "sha256": "71a95e2f2e7ffafd8df21c5f5c287a4dd91986fb18ae8eee5e8324444846c4b4"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-zh-CN-light.png",
@@ -57,8 +57,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 90865,
-      "sha256": "81d59a6bb010c2fbef94e2c4630ae8d4199c7d78409eeb11923aee2523421fa2"
+      "bytes": 406876,
+      "sha256": "915b1776fa0f3d2440b1e01351ac21f3bce374a06fd629521b8033abe5beec5d"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-zh-CN-light.png",
@@ -72,8 +72,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 80751,
-      "sha256": "50fed2c7f8c5956d18cc9e1fbc177b5f9d42d69a2bdb160a63e270821728c515"
+      "bytes": 240312,
+      "sha256": "11cb07b184effa7e25282a5260ad338f694ce822d1733d83438b8a2501a8f4fa"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-zh-CN-light.png",
@@ -87,8 +87,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 76597,
-      "sha256": "e3bf66c23262790078c7db6aa817293abe0f8e652bdec8df76f2879d0163326b"
+      "bytes": 215416,
+      "sha256": "7870fa298b5aef74f8cb7b7bd701eaa3a1a3660d40e4e8cc4d7ab1eb8c4b64e8"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-zh-CN-dark.png",
@@ -102,8 +102,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 86753,
-      "sha256": "2ea33c12c2d159b7c5c2bd17249a71f0fa457b512cfd802d1ea462752ca038ea"
+      "bytes": 212905,
+      "sha256": "1a2d675d6107bedb21f64eb2ed2f8c2485f89b12babec5a5b3caac54928fe798"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark.png",
@@ -117,8 +117,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 85721,
-      "sha256": "78a1f6b649d5570dfbf18c4180c43017c1e535037a73ae074f82cdf2f52d91d6"
+      "bytes": 212976,
+      "sha256": "aeb030e6f6bcd4b601c211c249ab3a89fb8c73295095327ccd38c242dddca210"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark-260.png",
@@ -129,8 +129,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 32396,
-      "sha256": "a34f49900a5b4a6f03b5f27f511ea13095d4863c6f210969df37fd515eae4764"
+      "bytes": 32447,
+      "sha256": "f293d1bf5c836d420918aadc8038f3ab0c520830895982cfd57751498bcd7f3f"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-zh-CN-dark.png",
@@ -144,8 +144,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 91388,
-      "sha256": "b83753ec14a5cd25eecee6c7f9ddbad219ed16ddbd3714b7148aa28d126fe6d4"
+      "bytes": 327467,
+      "sha256": "ed63b24f9e8799e1ba235a88ea96153e59c768569db830046897a10314ef9a4c"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-zh-CN-dark.png",
@@ -159,8 +159,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 84015,
-      "sha256": "655307250a1b3123bce439ab4749d4e8e4507a4875801cdb9e59ecfe9eb2a7a0"
+      "bytes": 196510,
+      "sha256": "439b18219d7449af253383e1ca8667af156ccac1b5fc5ed8a25337dc09a59d9f"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-zh-CN-dark.png",
@@ -174,8 +174,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 79574,
-      "sha256": "dc7abc3d7abde811ddf53b1014a5a219cf61ffd2235abaa01d29744492aa593f"
+      "bytes": 189725,
+      "sha256": "f27f866e78b7684df0e461926d31aee349e8fd16a78a7f9b6b3be1bec18ba05b"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-light.png",
@@ -189,8 +189,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 87452,
-      "sha256": "f5b54d73eee188b6afa678150776eb02244250bc4c097e09811cbb357c91cd83"
+      "bytes": 255805,
+      "sha256": "4dd47b8e962d1b70bb2fdde3e853a5241251bc6e7640cc0e30fb8789cc6e4322"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light.png",
@@ -204,8 +204,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 86993,
-      "sha256": "a48f56e553e7411b42a227e54b22c965f492f0402b80acabecf27cd8395c433d"
+      "bytes": 257333,
+      "sha256": "c9c026d34e448e443995f07033e87bb76a1a4d09db03aa1fe56b5f399d35445a"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light-260.png",
@@ -216,8 +216,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 34645,
-      "sha256": "1752f10ec600a2aa3f625a4685ec2e658345bf435d312323dc7c5a78f17ea020"
+      "bytes": 34745,
+      "sha256": "1d6ba55c1205b6bc98586889d7f12b26d72712aaaee88885c1ff7ce3f3e526cf"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-en-US-light.png",
@@ -231,8 +231,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 92550,
-      "sha256": "c73b07f6ad138012aa332b6737d82997bef35340995ebd18b83bd2baa069bed3"
+      "bytes": 408148,
+      "sha256": "9835dae06048edfe94cb4f3b94ee9d91f1723e1ac20b3baf5fd211ba8b1ee44b"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-en-US-light.png",
@@ -246,8 +246,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 84268,
-      "sha256": "93db8a0d479b30d99c54aa231e24708564882836fb482ad2c7635e74877fd33a"
+      "bytes": 240739,
+      "sha256": "bcfa8f2a0fdfb080efeeb90fe267ee5450696530b4e8176df6e1fb234afc762c"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-en-US-light.png",
@@ -261,8 +261,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 79413,
-      "sha256": "badcacd32666c1ebdad8ac518c02f56fa68d95f9f4c690b72e9dcbc5be1af38c"
+      "bytes": 219266,
+      "sha256": "1d255db3f5b65fdc49b7bdf74a42e08bb935c1b5f045a128dccf3eda6f82af20"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-dark.png",
@@ -276,8 +276,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 91156,
-      "sha256": "3865df59127bf0852f177ad594c5f070075679b500a850f126b32fdd654ae1dc"
+      "bytes": 218568,
+      "sha256": "1de4220e690a7ef0605f727400f0eb20d10a73321dc4c8a09f755445bfc6dfb0"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark.png",
@@ -291,8 +291,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 90597,
-      "sha256": "acb34eba2359f62682ba6d53948bde564267617cb1293999d71e10ce0b28c01d"
+      "bytes": 217848,
+      "sha256": "be6a470aa5aa8d6c12339d1c9d82241db53bd49dc3c4ee36344ba6ada811115e"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark-260.png",
@@ -303,8 +303,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 33642,
-      "sha256": "5c69ed97553a7b145ddfb8c3adba983c79652c8acc200907bd1cc90be07a4aa5"
+      "bytes": 33672,
+      "sha256": "f4c92352bf4d7c0e27a148c18153c49987d4c7ef7346740f44e8c0fdb1526583"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-en-US-dark.png",
@@ -318,8 +318,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 95707,
-      "sha256": "c313602a65348bf1d0b24b040c72de20eea0e0bcb155c015d9c45469b9cdad96"
+      "bytes": 331044,
+      "sha256": "ec99e88549acdadc113457a34dd832a83716d3e58a4d5167546690ad7d5f7d15"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-en-US-dark.png",
@@ -333,8 +333,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 87176,
-      "sha256": "382a1626f35a5fc363f6a96d0ca68cb74d165aa8f6ebbeafbf9057f5c336d157"
+      "bytes": 200054,
+      "sha256": "6b11b1e88ee3ede282b8ff76db6385b23c2cb88f6c659c596f3b83b68573c664"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-en-US-dark.png",
@@ -348,8 +348,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 84295,
-      "sha256": "e569a1980b68cea49295dd1450dab0b585c35d990d67324b5157b0097dbcf883"
+      "bytes": 192669,
+      "sha256": "1f127ef673cb189f078f3435cbc538be779c3450ec4a0bcc4292fd749da3f165"
     }
   ]
 }

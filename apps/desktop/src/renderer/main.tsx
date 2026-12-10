@@ -14,6 +14,7 @@ import "./wallpaper.css";
 import "./components/ui/ui.css";
 import "./components/conversation-rail.css";
 import "./components/session-header.css";
+import "./components/ambient-field.css";
 // CDS 适配层必须在 cairn-theme 之前载入（官方薄 token 经此进产物；业主 2026-12-10 裁恢复链路，
 // ADR 0020 脱链部分作废）：规则在 body[data-dsh-claude-style] 作用域下，属性由下方 boot 段写。
 import "./cds-adapter.css";

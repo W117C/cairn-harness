@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T06:06:15.103Z",
+  "generatedAt": "2026-12-10T06:20:05.992Z",
   "coverage": "working-tree",
-  "rendererDigest": "177c42c5c3c580469d51e113ba78288813293f03013b4f0a46388556b17abfbc",
+  "rendererDigest": "40eab23bd653dcd04b2d92cd9c7f8d56ccafceefca0b0665ec2f5b3aea0c6439",
   "buildFresh": true,
-  "srcMtime": "2026-12-10T05:30:05.916Z",
-  "distMtime": "2026-12-10T06:05:46.743Z",
+  "srcMtime": "2026-12-10T06:15:39.611Z",
+  "distMtime": "2026-12-10T06:15:40.923Z",
   "samples": [
     {
       "locale": "zh-CN",
@@ -45,13 +45,13 @@
             "y": 42,
             "left": 260,
             "top": 42,
-            "right": 1005,
+            "right": 999,
             "bottom": 732,
-            "width": 745,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 739,
           "clientHeight": 690,
           "scrollHeight": 690,
           "overflowX": "clip",
@@ -64,13 +64,13 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
@@ -79,24 +79,24 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 243.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 243.765625,
+                "right": 999,
+                "bottom": 354.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -121,12 +121,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 354.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 354.359375,
+                "right": 967,
+                "bottom": 530.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -135,11 +135,11 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
+                "x": 629.5,
                 "y": 732,
-                "left": 632.5,
+                "left": 629.5,
                 "top": 732,
-                "right": 632.5,
+                "right": 629.5,
                 "bottom": 732,
                 "width": 0,
                 "height": 0
@@ -364,12 +364,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 354.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 354.359375,
+            "right": 967,
+            "bottom": 464.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -386,11 +386,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 30,
                 "height": 30
               }
@@ -401,11 +401,11 @@
               "pressed": null,
               "box": {
                 "x": 560.9765625,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 560.9765625,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 640.9765625,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 80,
                 "height": 30
               }
@@ -462,18 +462,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 39.5,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 39.5,
+            "right": 999,
+            "bottom": 729.5,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 743,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 694,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -481,42 +481,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 39.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 39.5,
+                "right": 999,
+                "bottom": 729.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 694,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 39.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 39.5,
+                "right": 999,
+                "bottom": 729.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 241.265625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 241.265625,
+                "right": 999,
+                "bottom": 351.859375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -541,12 +541,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 351.859375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 351.859375,
+                "right": 967,
+                "bottom": 527.734375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -555,12 +555,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 729.5,
+                "left": 629.5,
+                "top": 729.5,
+                "right": 629.5,
+                "bottom": 729.5,
                 "width": 0,
                 "height": 0
               },
@@ -784,12 +784,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 351.859375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 351.859375,
+            "right": 967,
+            "bottom": 461.859375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -806,11 +806,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 415.859375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 415.859375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 445.859375,
                 "width": 30,
                 "height": 30
               }
@@ -821,11 +821,11 @@
               "pressed": null,
               "box": {
                 "x": 560.9765625,
-                "y": 604.859375,
+                "y": 415.859375,
                 "left": 560.9765625,
-                "top": 604.859375,
+                "top": 415.859375,
                 "right": 640.9765625,
-                "bottom": 634.859375,
+                "bottom": 445.859375,
                 "width": 80,
                 "height": 30
               }
@@ -882,18 +882,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 38,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 38,
+            "right": 999,
+            "bottom": 728,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 744,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 695,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -901,42 +901,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 38,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 38,
+                "right": 999,
+                "bottom": 728,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 695,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 38,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 38,
+                "right": 999,
+                "bottom": 728,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 239.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 239.765625,
+                "right": 999,
+                "bottom": 350.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -961,12 +961,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 350.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 350.359375,
+                "right": 967,
+                "bottom": 526.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -975,12 +975,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 728,
+                "left": 629.5,
+                "top": 728,
+                "right": 629.5,
+                "bottom": 728,
                 "width": 0,
                 "height": 0
               },
@@ -1204,12 +1204,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 350.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 350.359375,
+            "right": 967,
+            "bottom": 460.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -1226,11 +1226,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 414.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 414.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 444.359375,
                 "width": 30,
                 "height": 30
               }
@@ -1241,11 +1241,11 @@
               "pressed": null,
               "box": {
                 "x": 560.9765625,
-                "y": 604.859375,
+                "y": 414.359375,
                 "left": 560.9765625,
-                "top": 604.859375,
+                "top": 414.359375,
                 "right": 640.9765625,
-                "bottom": 634.859375,
+                "bottom": 444.359375,
                 "width": 80,
                 "height": 30
               }
@@ -1302,18 +1302,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27.5,
+            "y": 41.5,
             "left": 260,
-            "top": 27.5,
+            "top": 41.5,
             "right": 1431,
-            "bottom": 885.5,
+            "bottom": 899.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1174,
           "clientHeight": 858,
-          "scrollHeight": 872,
+          "scrollHeight": 860,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -1321,41 +1321,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 13.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 860,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 585
+                "height": 858
               },
-              "scrollHeight": 585,
-              "clientHeight": 585
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 319.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 319.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 430.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -1381,11 +1381,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 430.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 430.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 621.296875,
                 "width": 760,
                 "height": 191
               },
@@ -1396,11 +1396,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885.5,
+                "y": 899.5,
                 "left": 845.5,
-                "top": 885.5,
+                "top": 899.5,
                 "right": 845.5,
-                "bottom": 885.5,
+                "bottom": 899.5,
                 "width": 0,
                 "height": 0
               },
@@ -1408,22 +1408,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -1639,11 +1624,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 430.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 430.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 540.296875,
             "width": 760,
             "height": 110
           },
@@ -1661,11 +1646,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 30,
                 "height": 30
               }
@@ -1676,11 +1661,11 @@
               "pressed": null,
               "box": {
                 "x": 734.4765625,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 734.4765625,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 844.1171875,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -1737,18 +1722,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27.5,
+            "y": 37.5,
             "left": 260,
-            "top": 27.5,
+            "top": 37.5,
             "right": 1431,
-            "bottom": 885.5,
+            "bottom": 895.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1184,
           "clientHeight": 858,
-          "scrollHeight": 872,
+          "scrollHeight": 867,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -1756,41 +1741,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 13.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 867,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 585
+                "height": 858
               },
-              "scrollHeight": 585,
-              "clientHeight": 585
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 315.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 315.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 426.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -1816,11 +1801,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 426.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 426.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 617.296875,
                 "width": 760,
                 "height": 191
               },
@@ -1831,11 +1816,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885.5,
+                "y": 895.5,
                 "left": 845.5,
-                "top": 885.5,
+                "top": 895.5,
                 "right": 845.5,
-                "bottom": 885.5,
+                "bottom": 895.5,
                 "width": 0,
                 "height": 0
               },
@@ -1843,22 +1828,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -2074,11 +2044,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 426.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 426.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 536.296875,
             "width": 760,
             "height": 110
           },
@@ -2096,11 +2066,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 30,
                 "height": 30
               }
@@ -2111,11 +2081,11 @@
               "pressed": null,
               "box": {
                 "x": 734.4765625,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 734.4765625,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 844.1171875,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -2172,18 +2142,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 26.5,
             "left": 260,
-            "top": 20.5,
+            "top": 26.5,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 684.5,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 857,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 676,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -2191,41 +2161,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 676,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 213.703125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 213.703125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 324.296875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -2251,11 +2221,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 324.296875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 324.296875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 497.296875,
                 "width": 760,
                 "height": 173
               },
@@ -2266,11 +2236,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 684.5,
                 "left": 677,
-                "top": 678.5,
+                "top": 684.5,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 684.5,
                 "width": 0,
                 "height": 0
               },
@@ -2278,22 +2248,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -2509,11 +2464,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 324.296875,
             "left": 297,
-            "top": 526.796875,
+            "top": 324.296875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 434.296875,
             "width": 760,
             "height": 110
           },
@@ -2531,11 +2486,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 30,
                 "height": 30
               }
@@ -2546,11 +2501,11 @@
               "pressed": null,
               "box": {
                 "x": 565.9765625,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 565.9765625,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 675.6171875,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -2607,18 +2562,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 23,
             "left": 260,
-            "top": 20.5,
+            "top": 23,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 681,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 859,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 678,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -2626,41 +2581,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 681,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 678,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 681,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 210.203125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 210.203125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 320.796875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -2686,11 +2641,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 320.796875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 320.796875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 493.796875,
                 "width": 760,
                 "height": 173
               },
@@ -2701,11 +2656,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 681,
                 "left": 677,
-                "top": 678.5,
+                "top": 681,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 681,
                 "width": 0,
                 "height": 0
               },
@@ -2713,22 +2668,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -2944,11 +2884,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 320.796875,
             "left": 297,
-            "top": 526.796875,
+            "top": 320.796875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 430.796875,
             "width": 760,
             "height": 110
           },
@@ -2966,11 +2906,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 30,
                 "height": 30
               }
@@ -2981,11 +2921,11 @@
               "pressed": null,
               "box": {
                 "x": 565.9765625,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 565.9765625,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 675.6171875,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -3042,18 +2982,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 29,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 29,
+            "right": 874,
+            "bottom": 687,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
-          "scrollWidth": 620,
+          "clientWidth": 614,
+          "scrollWidth": 626,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 671,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -3061,42 +3001,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 671,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 216.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 216.203125,
+                "right": 874,
+                "bottom": 326.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -3121,12 +3061,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 326.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 326.796875,
+                "right": 842,
+                "bottom": 499.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -3135,12 +3075,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 687,
+                "left": 567,
+                "top": 687,
+                "right": 567,
+                "bottom": 687,
                 "width": 0,
                 "height": 0
               },
@@ -3364,12 +3304,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 326.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 326.796875,
+            "right": 842,
+            "bottom": 436.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -3385,12 +3325,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 318.3828125,
-                "y": 558.796875,
-                "left": 318.3828125,
-                "top": 558.796875,
-                "right": 348.3828125,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 390.796875,
+                "left": 321,
+                "top": 390.796875,
+                "right": 351,
+                "bottom": 420.796875,
                 "width": 30,
                 "height": 30
               }
@@ -3400,12 +3340,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 558.359375,
-                "y": 558.796875,
-                "left": 558.359375,
-                "top": 558.796875,
-                "right": 668,
-                "bottom": 588.796875,
+                "x": 501.390625,
+                "y": 390.796875,
+                "left": 501.390625,
+                "top": 390.796875,
+                "right": 611.03125,
+                "bottom": 420.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -3462,18 +3402,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 36,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 36,
+            "right": 874,
+            "bottom": 694,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
+          "clientWidth": 614,
           "scrollWidth": 620,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 664,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -3481,42 +3421,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 664,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 223.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 223.203125,
+                "right": 874,
+                "bottom": 333.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -3541,12 +3481,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 333.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 333.796875,
+                "right": 842,
+                "bottom": 506.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -3555,12 +3495,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 694,
+                "left": 567,
+                "top": 694,
+                "right": 567,
+                "bottom": 694,
                 "width": 0,
                 "height": 0
               },
@@ -3784,12 +3724,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 333.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 333.796875,
+            "right": 842,
+            "bottom": 443.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -3805,12 +3745,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 303.4140625,
-                "y": 558.796875,
-                "left": 303.4140625,
-                "top": 558.796875,
-                "right": 333.4140625,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 397.796875,
+                "left": 321,
+                "top": 397.796875,
+                "right": 351,
+                "bottom": 427.796875,
                 "width": 30,
                 "height": 30
               }
@@ -3820,12 +3760,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 543.390625,
-                "y": 558.796875,
-                "left": 543.390625,
-                "top": 558.796875,
-                "right": 653.03125,
-                "bottom": 588.796875,
+                "x": 501.390625,
+                "y": 397.796875,
+                "left": 501.390625,
+                "top": 397.796875,
+                "right": 611.03125,
+                "bottom": 427.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -3885,13 +3825,13 @@
             "y": 42,
             "left": 260,
             "top": 42,
-            "right": 1005,
+            "right": 999,
             "bottom": 732,
-            "width": 745,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 739,
           "clientHeight": 690,
           "scrollHeight": 690,
           "overflowX": "clip",
@@ -3904,13 +3844,13 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
@@ -3919,24 +3859,24 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 243.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 243.765625,
+                "right": 999,
+                "bottom": 354.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -3961,12 +3901,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 354.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 354.359375,
+                "right": 967,
+                "bottom": 530.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -3975,11 +3915,11 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
+                "x": 629.5,
                 "y": 732,
-                "left": 632.5,
+                "left": 629.5,
                 "top": 732,
-                "right": 632.5,
+                "right": 629.5,
                 "bottom": 732,
                 "width": 0,
                 "height": 0
@@ -4204,12 +4144,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 354.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 354.359375,
+            "right": 967,
+            "bottom": 464.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -4226,11 +4166,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 30,
                 "height": 30
               }
@@ -4241,11 +4181,11 @@
               "pressed": null,
               "box": {
                 "x": 559.9453125,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 559.9453125,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 639.9453125,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 80,
                 "height": 30
               }
@@ -4302,18 +4242,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 39.5,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 39.5,
+            "right": 999,
+            "bottom": 729.5,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 743,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 694,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -4321,42 +4261,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 39.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 39.5,
+                "right": 999,
+                "bottom": 729.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 694,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 39.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 39.5,
+                "right": 999,
+                "bottom": 729.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 241.265625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 241.265625,
+                "right": 999,
+                "bottom": 351.859375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -4381,12 +4321,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 351.859375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 351.859375,
+                "right": 967,
+                "bottom": 527.734375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -4395,12 +4335,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 729.5,
+                "left": 629.5,
+                "top": 729.5,
+                "right": 629.5,
+                "bottom": 729.5,
                 "width": 0,
                 "height": 0
               },
@@ -4624,12 +4564,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 351.859375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 351.859375,
+            "right": 967,
+            "bottom": 461.859375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -4646,11 +4586,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 415.859375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 415.859375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 445.859375,
                 "width": 30,
                 "height": 30
               }
@@ -4661,11 +4601,11 @@
               "pressed": null,
               "box": {
                 "x": 559.9453125,
-                "y": 604.859375,
+                "y": 415.859375,
                 "left": 559.9453125,
-                "top": 604.859375,
+                "top": 415.859375,
                 "right": 639.9453125,
-                "bottom": 634.859375,
+                "bottom": 445.859375,
                 "width": 80,
                 "height": 30
               }
@@ -4722,18 +4662,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 38,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 38,
+            "right": 999,
+            "bottom": 728,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 744,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 695,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -4741,42 +4681,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 38,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 38,
+                "right": 999,
+                "bottom": 728,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 695,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 38,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 38,
+                "right": 999,
+                "bottom": 728,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 239.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 239.765625,
+                "right": 999,
+                "bottom": 350.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -4801,12 +4741,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 350.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 350.359375,
+                "right": 967,
+                "bottom": 526.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -4815,12 +4755,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 728,
+                "left": 629.5,
+                "top": 728,
+                "right": 629.5,
+                "bottom": 728,
                 "width": 0,
                 "height": 0
               },
@@ -5044,12 +4984,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 350.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 350.359375,
+            "right": 967,
+            "bottom": 460.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -5066,11 +5006,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 414.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 414.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 444.359375,
                 "width": 30,
                 "height": 30
               }
@@ -5081,11 +5021,11 @@
               "pressed": null,
               "box": {
                 "x": 559.9453125,
-                "y": 604.859375,
+                "y": 414.359375,
                 "left": 559.9453125,
-                "top": 604.859375,
+                "top": 414.359375,
                 "right": 639.9453125,
-                "bottom": 634.859375,
+                "bottom": 444.359375,
                 "width": 80,
                 "height": 30
               }
@@ -5142,18 +5082,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27.5,
+            "y": 41.5,
             "left": 260,
-            "top": 27.5,
+            "top": 41.5,
             "right": 1431,
-            "bottom": 885.5,
+            "bottom": 899.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1174,
           "clientHeight": 858,
-          "scrollHeight": 872,
+          "scrollHeight": 860,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -5161,41 +5101,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 13.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 860,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 585
+                "height": 858
               },
-              "scrollHeight": 585,
-              "clientHeight": 585
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 319.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 319.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 430.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -5221,11 +5161,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 430.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 430.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 621.296875,
                 "width": 760,
                 "height": 191
               },
@@ -5236,11 +5176,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885.5,
+                "y": 899.5,
                 "left": 845.5,
-                "top": 885.5,
+                "top": 899.5,
                 "right": 845.5,
-                "bottom": 885.5,
+                "bottom": 899.5,
                 "width": 0,
                 "height": 0
               },
@@ -5248,22 +5188,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -5479,11 +5404,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 430.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 430.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 540.296875,
             "width": 760,
             "height": 110
           },
@@ -5501,11 +5426,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 30,
                 "height": 30
               }
@@ -5516,11 +5441,11 @@
               "pressed": null,
               "box": {
                 "x": 733.4453125,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 733.4453125,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 843.0859375,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -5577,18 +5502,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27.5,
+            "y": 37.5,
             "left": 260,
-            "top": 27.5,
+            "top": 37.5,
             "right": 1431,
-            "bottom": 885.5,
+            "bottom": 895.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1184,
           "clientHeight": 858,
-          "scrollHeight": 872,
+          "scrollHeight": 867,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -5596,41 +5521,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 13.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 867,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 13.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 13.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 585
+                "height": 858
               },
-              "scrollHeight": 585,
-              "clientHeight": 585
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 315.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 315.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 426.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -5656,11 +5581,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 426.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 426.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 617.296875,
                 "width": 760,
                 "height": 191
               },
@@ -5671,11 +5596,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885.5,
+                "y": 895.5,
                 "left": 845.5,
-                "top": 885.5,
+                "top": 895.5,
                 "right": 845.5,
-                "bottom": 885.5,
+                "bottom": 895.5,
                 "width": 0,
                 "height": 0
               },
@@ -5683,22 +5608,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -5914,11 +5824,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 426.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 426.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 536.296875,
             "width": 760,
             "height": 110
           },
@@ -5936,11 +5846,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 30,
                 "height": 30
               }
@@ -5951,11 +5861,11 @@
               "pressed": null,
               "box": {
                 "x": 733.4453125,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 733.4453125,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 843.0859375,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -6012,18 +5922,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 26.5,
             "left": 260,
-            "top": 20.5,
+            "top": 26.5,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 684.5,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 857,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 676,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -6031,41 +5941,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 676,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 213.703125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 213.703125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 324.296875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -6091,11 +6001,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 324.296875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 324.296875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 497.296875,
                 "width": 760,
                 "height": 173
               },
@@ -6106,11 +6016,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 684.5,
                 "left": 677,
-                "top": 678.5,
+                "top": 684.5,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 684.5,
                 "width": 0,
                 "height": 0
               },
@@ -6118,22 +6028,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -6349,11 +6244,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 324.296875,
             "left": 297,
-            "top": 526.796875,
+            "top": 324.296875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 434.296875,
             "width": 760,
             "height": 110
           },
@@ -6371,11 +6266,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 30,
                 "height": 30
               }
@@ -6386,11 +6281,11 @@
               "pressed": null,
               "box": {
                 "x": 564.9453125,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 564.9453125,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 674.5859375,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -6447,18 +6342,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 23,
             "left": 260,
-            "top": 20.5,
+            "top": 23,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 681,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 859,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 678,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -6466,41 +6361,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 681,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 678,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 681,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 210.203125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 210.203125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 320.796875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -6526,11 +6421,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 320.796875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 320.796875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 493.796875,
                 "width": 760,
                 "height": 173
               },
@@ -6541,11 +6436,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 681,
                 "left": 677,
-                "top": 678.5,
+                "top": 681,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 681,
                 "width": 0,
                 "height": 0
               },
@@ -6553,22 +6448,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -6784,11 +6664,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 320.796875,
             "left": 297,
-            "top": 526.796875,
+            "top": 320.796875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 430.796875,
             "width": 760,
             "height": 110
           },
@@ -6806,11 +6686,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 30,
                 "height": 30
               }
@@ -6821,11 +6701,11 @@
               "pressed": null,
               "box": {
                 "x": 564.9453125,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 564.9453125,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 674.5859375,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -6882,18 +6762,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 29,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 29,
+            "right": 874,
+            "bottom": 687,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
-          "scrollWidth": 620,
+          "clientWidth": 614,
+          "scrollWidth": 626,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 671,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -6901,42 +6781,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 671,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 216.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 216.203125,
+                "right": 874,
+                "bottom": 326.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -6961,12 +6841,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 326.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 326.796875,
+                "right": 842,
+                "bottom": 499.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -6975,12 +6855,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 687,
+                "left": 567,
+                "top": 687,
+                "right": 567,
+                "bottom": 687,
                 "width": 0,
                 "height": 0
               },
@@ -7204,12 +7084,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 326.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 326.796875,
+            "right": 842,
+            "bottom": 436.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -7225,12 +7105,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 319.4140625,
-                "y": 558.796875,
-                "left": 319.4140625,
-                "top": 558.796875,
-                "right": 349.4140625,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 390.796875,
+                "left": 321,
+                "top": 390.796875,
+                "right": 351,
+                "bottom": 420.796875,
                 "width": 30,
                 "height": 30
               }
@@ -7240,12 +7120,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 558.359375,
-                "y": 558.796875,
-                "left": 558.359375,
-                "top": 558.796875,
-                "right": 668,
-                "bottom": 588.796875,
+                "x": 500.5078125,
+                "y": 390.796875,
+                "left": 500.5078125,
+                "top": 390.796875,
+                "right": 610.1484375,
+                "bottom": 420.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -7302,18 +7182,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 35.5,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 35.5,
+            "right": 874,
+            "bottom": 693.5,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
+          "clientWidth": 614,
           "scrollWidth": 620,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 664,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -7321,42 +7201,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 35.5,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 35.5,
+                "right": 874,
+                "bottom": 693.5,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 664,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 35.5,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 35.5,
+                "right": 874,
+                "bottom": 693.5,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 222.703125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 222.703125,
+                "right": 874,
+                "bottom": 333.296875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -7381,12 +7261,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 333.296875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 333.296875,
+                "right": 842,
+                "bottom": 506.296875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -7395,12 +7275,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 693.5,
+                "left": 567,
+                "top": 693.5,
+                "right": 567,
+                "bottom": 693.5,
                 "width": 0,
                 "height": 0
               },
@@ -7624,12 +7504,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 333.296875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 333.296875,
+            "right": 842,
+            "bottom": 443.296875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -7645,12 +7525,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 304.4609375,
-                "y": 558.796875,
-                "left": 304.4609375,
-                "top": 558.796875,
-                "right": 334.4609375,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 397.296875,
+                "left": 321,
+                "top": 397.296875,
+                "right": 351,
+                "bottom": 427.296875,
                 "width": 30,
                 "height": 30
               }
@@ -7660,12 +7540,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 543.40625,
-                "y": 558.796875,
-                "left": 543.40625,
-                "top": 558.796875,
-                "right": 653.046875,
-                "bottom": 588.796875,
+                "x": 500.5078125,
+                "y": 397.296875,
+                "left": 500.5078125,
+                "top": 397.296875,
+                "right": 610.1484375,
+                "bottom": 427.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -7725,15 +7605,15 @@
             "y": 42,
             "left": 260,
             "top": 42,
-            "right": 1005,
+            "right": 999,
             "bottom": 732,
-            "width": 745,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 740,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 691,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -7744,13 +7624,13 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 691,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
@@ -7759,24 +7639,24 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 243.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 243.765625,
+                "right": 999,
+                "bottom": 354.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -7801,12 +7681,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 354.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 354.359375,
+                "right": 967,
+                "bottom": 530.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -7815,11 +7695,11 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
+                "x": 629.5,
                 "y": 732,
-                "left": 632.5,
+                "left": 629.5,
                 "top": 732,
-                "right": 632.5,
+                "right": 629.5,
                 "bottom": 732,
                 "width": 0,
                 "height": 0
@@ -8044,12 +7924,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 354.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 354.359375,
+            "right": 967,
+            "bottom": 464.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -8066,11 +7946,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 30,
                 "height": 30
               }
@@ -8081,11 +7961,11 @@
               "pressed": null,
               "box": {
                 "x": 588.4375,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 588.4375,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 727.921875,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -8142,18 +8022,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 37.5,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 37.5,
+            "right": 999,
+            "bottom": 727.5,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
+          "clientWidth": 739,
           "scrollWidth": 745,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 696,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -8161,42 +8041,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 37.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 37.5,
+                "right": 999,
+                "bottom": 727.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 696,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 37.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 37.5,
+                "right": 999,
+                "bottom": 727.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 239.265625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 239.265625,
+                "right": 999,
+                "bottom": 349.859375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -8221,12 +8101,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 349.859375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 349.859375,
+                "right": 967,
+                "bottom": 525.734375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -8235,12 +8115,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 727.5,
+                "left": 629.5,
+                "top": 727.5,
+                "right": 629.5,
+                "bottom": 727.5,
                 "width": 0,
                 "height": 0
               },
@@ -8464,12 +8344,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 349.859375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 349.859375,
+            "right": 967,
+            "bottom": 459.859375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -8486,11 +8366,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 413.859375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 413.859375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 443.859375,
                 "width": 30,
                 "height": 30
               }
@@ -8501,11 +8381,11 @@
               "pressed": null,
               "box": {
                 "x": 588.4375,
-                "y": 604.859375,
+                "y": 413.859375,
                 "left": 588.4375,
-                "top": 604.859375,
+                "top": 413.859375,
                 "right": 727.921875,
-                "bottom": 634.859375,
+                "bottom": 443.859375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -8562,18 +8442,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 36,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 36,
+            "right": 999,
+            "bottom": 726,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 747,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 697,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -8581,42 +8461,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 36,
+                "right": 999,
+                "bottom": 726,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 697,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 36,
+                "right": 999,
+                "bottom": 726,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 237.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 237.765625,
+                "right": 999,
+                "bottom": 348.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -8641,12 +8521,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 348.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 348.359375,
+                "right": 967,
+                "bottom": 524.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -8655,12 +8535,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 726,
+                "left": 629.5,
+                "top": 726,
+                "right": 629.5,
+                "bottom": 726,
                 "width": 0,
                 "height": 0
               },
@@ -8884,12 +8764,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 348.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 348.359375,
+            "right": 967,
+            "bottom": 458.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -8906,11 +8786,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 412.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 412.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 442.359375,
                 "width": 30,
                 "height": 30
               }
@@ -8921,11 +8801,11 @@
               "pressed": null,
               "box": {
                 "x": 588.4375,
-                "y": 604.859375,
+                "y": 412.359375,
                 "left": 588.4375,
-                "top": 604.859375,
+                "top": 412.359375,
                 "right": 727.921875,
-                "bottom": 634.859375,
+                "bottom": 442.359375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -8982,18 +8862,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27,
+            "y": 41.5,
             "left": 260,
-            "top": 27,
+            "top": 41.5,
             "right": 1431,
-            "bottom": 885,
+            "bottom": 899.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1174,
           "clientHeight": 858,
-          "scrollHeight": 873,
+          "scrollHeight": 860,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -9001,41 +8881,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 12.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 860,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 586
+                "height": 858
               },
-              "scrollHeight": 586,
-              "clientHeight": 586
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 319.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 319.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 430.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -9061,11 +8941,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 430.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 430.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 621.296875,
                 "width": 760,
                 "height": 191
               },
@@ -9076,11 +8956,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885,
+                "y": 899.5,
                 "left": 845.5,
-                "top": 885,
+                "top": 899.5,
                 "right": 845.5,
-                "bottom": 885,
+                "bottom": 899.5,
                 "width": 0,
                 "height": 0
               },
@@ -9088,22 +8968,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -9319,11 +9184,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 430.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 430.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 540.296875,
             "width": 760,
             "height": 110
           },
@@ -9341,11 +9206,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 30,
                 "height": 30
               }
@@ -9356,11 +9221,11 @@
               "pressed": null,
               "box": {
                 "x": 761.9375,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 761.9375,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 871.578125,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -9417,18 +9282,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27,
+            "y": 37.5,
             "left": 260,
-            "top": 27,
+            "top": 37.5,
             "right": 1431,
-            "bottom": 885,
+            "bottom": 895.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1184,
           "clientHeight": 858,
-          "scrollHeight": 873,
+          "scrollHeight": 867,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -9436,41 +9301,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 12.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 867,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 586
+                "height": 858
               },
-              "scrollHeight": 586,
-              "clientHeight": 586
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 315.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 315.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 426.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -9496,11 +9361,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 426.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 426.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 617.296875,
                 "width": 760,
                 "height": 191
               },
@@ -9511,11 +9376,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885,
+                "y": 895.5,
                 "left": 845.5,
-                "top": 885,
+                "top": 895.5,
                 "right": 845.5,
-                "bottom": 885,
+                "bottom": 895.5,
                 "width": 0,
                 "height": 0
               },
@@ -9523,22 +9388,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -9754,11 +9604,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 426.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 426.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 536.296875,
             "width": 760,
             "height": 110
           },
@@ -9776,11 +9626,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 30,
                 "height": 30
               }
@@ -9791,11 +9641,11 @@
               "pressed": null,
               "box": {
                 "x": 761.9375,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 761.9375,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 871.578125,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -9852,18 +9702,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 26.5,
             "left": 260,
-            "top": 20.5,
+            "top": 26.5,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 684.5,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 857,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 676,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -9871,41 +9721,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 676,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 213.703125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 213.703125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 324.296875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -9931,11 +9781,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 324.296875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 324.296875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 497.296875,
                 "width": 760,
                 "height": 173
               },
@@ -9946,11 +9796,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 684.5,
                 "left": 677,
-                "top": 678.5,
+                "top": 684.5,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 684.5,
                 "width": 0,
                 "height": 0
               },
@@ -9958,22 +9808,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -10189,11 +10024,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 324.296875,
             "left": 297,
-            "top": 526.796875,
+            "top": 324.296875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 434.296875,
             "width": 760,
             "height": 110
           },
@@ -10211,11 +10046,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 30,
                 "height": 30
               }
@@ -10226,11 +10061,11 @@
               "pressed": null,
               "box": {
                 "x": 593.4375,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 593.4375,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 703.078125,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -10287,18 +10122,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 23,
             "left": 260,
-            "top": 20.5,
+            "top": 23,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 681,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 859,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 678,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -10306,41 +10141,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 681,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 678,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 681,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 210.203125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 210.203125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 320.796875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -10366,11 +10201,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 320.796875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 320.796875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 493.796875,
                 "width": 760,
                 "height": 173
               },
@@ -10381,11 +10216,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 681,
                 "left": 677,
-                "top": 678.5,
+                "top": 681,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 681,
                 "width": 0,
                 "height": 0
               },
@@ -10393,22 +10228,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -10624,11 +10444,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 320.796875,
             "left": 297,
-            "top": 526.796875,
+            "top": 320.796875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 430.796875,
             "width": 760,
             "height": 110
           },
@@ -10646,11 +10466,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 30,
                 "height": 30
               }
@@ -10661,11 +10481,11 @@
               "pressed": null,
               "box": {
                 "x": 593.4375,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 593.4375,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 703.078125,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -10722,18 +10542,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 29,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 29,
+            "right": 874,
+            "bottom": 687,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
-          "scrollWidth": 620,
+          "clientWidth": 614,
+          "scrollWidth": 626,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 671,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -10741,42 +10561,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 671,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 216.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 216.203125,
+                "right": 874,
+                "bottom": 326.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -10801,12 +10621,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 326.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 326.796875,
+                "right": 842,
+                "bottom": 499.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -10815,12 +10635,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 687,
+                "left": 567,
+                "top": 687,
+                "right": 567,
+                "bottom": 687,
                 "width": 0,
                 "height": 0
               },
@@ -11044,12 +10864,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 326.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 326.796875,
+            "right": 842,
+            "bottom": 436.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -11065,12 +10885,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 291.671875,
-                "y": 558.796875,
-                "left": 291.671875,
-                "top": 558.796875,
-                "right": 321.671875,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 390.796875,
+                "left": 321,
+                "top": 390.796875,
+                "right": 351,
+                "bottom": 420.796875,
                 "width": 30,
                 "height": 30
               }
@@ -11080,12 +10900,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 559.109375,
-                "y": 558.796875,
-                "left": 559.109375,
-                "top": 558.796875,
-                "right": 668.75,
-                "bottom": 588.796875,
+                "x": 501.390625,
+                "y": 390.796875,
+                "left": 501.390625,
+                "top": 390.796875,
+                "right": 611.03125,
+                "bottom": 420.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -11142,18 +10962,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 36,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 36,
+            "right": 874,
+            "bottom": 694,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
+          "clientWidth": 614,
           "scrollWidth": 620,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 664,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -11161,42 +10981,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 664,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 223.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 223.203125,
+                "right": 874,
+                "bottom": 333.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -11221,12 +11041,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 333.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 333.796875,
+                "right": 842,
+                "bottom": 506.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -11235,12 +11055,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 694,
+                "left": 567,
+                "top": 694,
+                "right": 567,
+                "bottom": 694,
                 "width": 0,
                 "height": 0
               },
@@ -11464,12 +11284,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 333.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 333.796875,
+            "right": 842,
+            "bottom": 443.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -11485,12 +11305,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 235.375,
-                "y": 558.796875,
-                "left": 235.375,
-                "top": 558.796875,
-                "right": 265.375,
-                "bottom": 588.796875,
+                "x": 316.421875,
+                "y": 397.796875,
+                "left": 316.421875,
+                "top": 397.796875,
+                "right": 346.421875,
+                "bottom": 427.796875,
                 "width": 30,
                 "height": 30
               }
@@ -11500,12 +11320,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 502.8125,
-                "y": 558.796875,
-                "left": 502.8125,
-                "top": 558.796875,
-                "right": 612.453125,
-                "bottom": 588.796875,
+                "x": 496.8125,
+                "y": 397.796875,
+                "left": 496.8125,
+                "top": 397.796875,
+                "right": 606.453125,
+                "bottom": 427.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -11565,15 +11385,15 @@
             "y": 42,
             "left": 260,
             "top": 42,
-            "right": 1005,
+            "right": 999,
             "bottom": 732,
-            "width": 745,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 740,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 691,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -11584,13 +11404,13 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 691,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
@@ -11599,24 +11419,24 @@
                 "y": 42,
                 "left": 260,
                 "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "right": 999,
+                "bottom": 732,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 243.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 243.765625,
+                "right": 999,
+                "bottom": 354.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -11641,12 +11461,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 354.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 354.359375,
+                "right": 967,
+                "bottom": 530.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -11655,11 +11475,11 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
+                "x": 629.5,
                 "y": 732,
-                "left": 632.5,
+                "left": 629.5,
                 "top": 732,
-                "right": 632.5,
+                "right": 629.5,
                 "bottom": 732,
                 "width": 0,
                 "height": 0
@@ -11884,12 +11704,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 354.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 354.359375,
+            "right": 967,
+            "bottom": 464.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -11906,11 +11726,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 30,
                 "height": 30
               }
@@ -11921,11 +11741,11 @@
               "pressed": null,
               "box": {
                 "x": 587.0625,
-                "y": 604.859375,
+                "y": 418.359375,
                 "left": 587.0625,
-                "top": 604.859375,
+                "top": 418.359375,
                 "right": 726.546875,
-                "bottom": 634.859375,
+                "bottom": 448.359375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -11982,18 +11802,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 37.5,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 37.5,
+            "right": 999,
+            "bottom": 727.5,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
+          "clientWidth": 739,
           "scrollWidth": 745,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 696,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -12001,42 +11821,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 37.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 37.5,
+                "right": 999,
+                "bottom": 727.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 696,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 37.5,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 37.5,
+                "right": 999,
+                "bottom": 727.5,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 239.265625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 239.265625,
+                "right": 999,
+                "bottom": 349.859375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -12061,12 +11881,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 349.859375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 349.859375,
+                "right": 967,
+                "bottom": 525.734375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -12075,12 +11895,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 727.5,
+                "left": 629.5,
+                "top": 727.5,
+                "right": 629.5,
+                "bottom": 727.5,
                 "width": 0,
                 "height": 0
               },
@@ -12304,12 +12124,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 349.859375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 349.859375,
+            "right": 967,
+            "bottom": 459.859375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -12326,11 +12146,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 413.859375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 413.859375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 443.859375,
                 "width": 30,
                 "height": 30
               }
@@ -12341,11 +12161,11 @@
               "pressed": null,
               "box": {
                 "x": 587.0625,
-                "y": 604.859375,
+                "y": 413.859375,
                 "left": 587.0625,
-                "top": 604.859375,
+                "top": 413.859375,
                 "right": 726.546875,
-                "bottom": 634.859375,
+                "bottom": 443.859375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -12402,18 +12222,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 36,
             "left": 260,
-            "top": 42,
-            "right": 1005,
-            "bottom": 732,
-            "width": 745,
+            "top": 36,
+            "right": 999,
+            "bottom": 726,
+            "width": 739,
             "height": 690
           },
-          "clientWidth": 745,
-          "scrollWidth": 745,
+          "clientWidth": 739,
+          "scrollWidth": 747,
           "clientHeight": 690,
-          "scrollHeight": 690,
+          "scrollHeight": 697,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -12421,42 +12241,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 42,
-                "width": 745,
-                "height": 0
+                "top": 36,
+                "right": 999,
+                "bottom": 726,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 697,
+              "clientHeight": 690
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 1005,
-                "bottom": 415,
-                "width": 745,
-                "height": 373
+                "top": 36,
+                "right": 999,
+                "bottom": 726,
+                "width": 739,
+                "height": 690
               },
-              "scrollHeight": 373,
-              "clientHeight": 373
+              "scrollHeight": 690,
+              "clientHeight": 690
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 430.265625,
+                "y": 237.765625,
                 "left": 260,
-                "top": 430.265625,
-                "right": 1005,
-                "bottom": 540.859375,
-                "width": 745,
+                "top": 237.765625,
+                "right": 999,
+                "bottom": 348.359375,
+                "width": 739,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -12481,12 +12301,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 540.859375,
+                "y": 348.359375,
                 "left": 292,
-                "top": 540.859375,
-                "right": 973,
-                "bottom": 716.734375,
-                "width": 681,
+                "top": 348.359375,
+                "right": 967,
+                "bottom": 524.234375,
+                "width": 675,
                 "height": 175.875
               },
               "scrollHeight": 176,
@@ -12495,12 +12315,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 632.5,
-                "y": 732,
-                "left": 632.5,
-                "top": 732,
-                "right": 632.5,
-                "bottom": 732,
+                "x": 629.5,
+                "y": 726,
+                "left": 629.5,
+                "top": 726,
+                "right": 629.5,
+                "bottom": 726,
                 "width": 0,
                 "height": 0
               },
@@ -12724,12 +12544,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 540.859375,
+            "y": 348.359375,
             "left": 292,
-            "top": 540.859375,
-            "right": 973,
-            "bottom": 650.859375,
-            "width": 681,
+            "top": 348.359375,
+            "right": 967,
+            "bottom": 458.359375,
+            "width": 675,
             "height": 110
           },
           "style": {
@@ -12746,11 +12566,11 @@
               "pressed": null,
               "box": {
                 "x": 321,
-                "y": 604.859375,
+                "y": 412.359375,
                 "left": 321,
-                "top": 604.859375,
+                "top": 412.359375,
                 "right": 351,
-                "bottom": 634.859375,
+                "bottom": 442.359375,
                 "width": 30,
                 "height": 30
               }
@@ -12761,11 +12581,11 @@
               "pressed": null,
               "box": {
                 "x": 587.0625,
-                "y": 604.859375,
+                "y": 412.359375,
                 "left": 587.0625,
-                "top": 604.859375,
+                "top": 412.359375,
                 "right": 726.546875,
-                "bottom": 634.859375,
+                "bottom": 442.359375,
                 "width": 139.484375,
                 "height": 30
               }
@@ -12822,18 +12642,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27,
+            "y": 41.5,
             "left": 260,
-            "top": 27,
+            "top": 41.5,
             "right": 1431,
-            "bottom": 885,
+            "bottom": 899.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1174,
           "clientHeight": 858,
-          "scrollHeight": 873,
+          "scrollHeight": 860,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -12841,41 +12661,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 12.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 860,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 41.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 41.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 899.5,
                 "width": 1171,
-                "height": 586
+                "height": 858
               },
-              "scrollHeight": 586,
-              "clientHeight": 586
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 319.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 319.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 430.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -12901,11 +12721,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 430.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 430.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 621.296875,
                 "width": 760,
                 "height": 191
               },
@@ -12916,11 +12736,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885,
+                "y": 899.5,
                 "left": 845.5,
-                "top": 885,
+                "top": 899.5,
                 "right": 845.5,
-                "bottom": 885,
+                "bottom": 899.5,
                 "width": 0,
                 "height": 0
               },
@@ -12928,22 +12748,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -13159,11 +12964,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 430.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 430.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 540.296875,
             "width": 760,
             "height": 110
           },
@@ -13181,11 +12986,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 30,
                 "height": 30
               }
@@ -13196,11 +13001,11 @@
               "pressed": null,
               "box": {
                 "x": 760.5625,
-                "y": 772.796875,
+                "y": 494.296875,
                 "left": 760.5625,
-                "top": 772.796875,
+                "top": 494.296875,
                 "right": 870.203125,
-                "bottom": 802.796875,
+                "bottom": 524.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -13257,18 +13062,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 27,
+            "y": 37.5,
             "left": 260,
-            "top": 27,
+            "top": 37.5,
             "right": 1431,
-            "bottom": 885,
+            "bottom": 895.5,
             "width": 1171,
             "height": 858
           },
           "clientWidth": 1171,
-          "scrollWidth": 1171,
+          "scrollWidth": 1184,
           "clientHeight": 858,
-          "scrollHeight": 873,
+          "scrollHeight": 867,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -13276,41 +13081,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 12.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 0
+                "height": 858
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 867,
+              "clientHeight": 858
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 12.203125,
+                "y": 37.5,
                 "left": 260,
-                "top": 12.203125,
+                "top": 37.5,
                 "right": 1431,
-                "bottom": 598.203125,
+                "bottom": 895.5,
                 "width": 1171,
-                "height": 586
+                "height": 858
               },
-              "scrollHeight": 586,
-              "clientHeight": 586
+              "scrollHeight": 858,
+              "clientHeight": 858
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 598.203125,
+                "y": 315.703125,
                 "left": 260,
-                "top": 598.203125,
+                "top": 315.703125,
                 "right": 1431,
-                "bottom": 708.796875,
+                "bottom": 426.296875,
                 "width": 1171,
                 "height": 110.59375
               },
@@ -13336,11 +13141,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 465.5,
-                "y": 708.796875,
+                "y": 426.296875,
                 "left": 465.5,
-                "top": 708.796875,
+                "top": 426.296875,
                 "right": 1225.5,
-                "bottom": 899.796875,
+                "bottom": 617.296875,
                 "width": 760,
                 "height": 191
               },
@@ -13351,11 +13156,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 845.5,
-                "y": 885,
+                "y": 895.5,
                 "left": 845.5,
-                "top": 885,
+                "top": 895.5,
                 "right": 845.5,
-                "bottom": 885,
+                "bottom": 895.5,
                 "width": 0,
                 "height": 0
               },
@@ -13363,22 +13168,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 465.5,
-                "y": 708.796875,
-                "left": 465.5,
-                "top": 708.796875,
-                "right": 1225.5,
-                "bottom": 899.796875,
-                "width": 760,
-                "height": 191
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -13594,11 +13384,11 @@
         "composer": {
           "box": {
             "x": 465.5,
-            "y": 708.796875,
+            "y": 426.296875,
             "left": 465.5,
-            "top": 708.796875,
+            "top": 426.296875,
             "right": 1225.5,
-            "bottom": 818.796875,
+            "bottom": 536.296875,
             "width": 760,
             "height": 110
           },
@@ -13616,11 +13406,11 @@
               "pressed": null,
               "box": {
                 "x": 494.5,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 494.5,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 524.5,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 30,
                 "height": 30
               }
@@ -13631,11 +13421,11 @@
               "pressed": null,
               "box": {
                 "x": 760.5625,
-                "y": 772.796875,
+                "y": 490.296875,
                 "left": 760.5625,
-                "top": 772.796875,
+                "top": 490.296875,
                 "right": 870.203125,
-                "bottom": 802.796875,
+                "bottom": 520.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -13692,18 +13482,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 26.5,
             "left": 260,
-            "top": 20.5,
+            "top": 26.5,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 684.5,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 857,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 676,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -13711,41 +13501,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 676,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 26.5,
                 "left": 260,
-                "top": -0.796875,
+                "top": 26.5,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 684.5,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 213.703125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 213.703125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 324.296875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -13771,11 +13561,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 324.296875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 324.296875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 497.296875,
                 "width": 760,
                 "height": 173
               },
@@ -13786,11 +13576,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 684.5,
                 "left": 677,
-                "top": 678.5,
+                "top": 684.5,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 684.5,
                 "width": 0,
                 "height": 0
               },
@@ -13798,22 +13588,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -14029,11 +13804,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 324.296875,
             "left": 297,
-            "top": 526.796875,
+            "top": 324.296875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 434.296875,
             "width": 760,
             "height": 110
           },
@@ -14051,11 +13826,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 30,
                 "height": 30
               }
@@ -14066,11 +13841,11 @@
               "pressed": null,
               "box": {
                 "x": 592.0625,
-                "y": 590.796875,
+                "y": 388.296875,
                 "left": 592.0625,
-                "top": 590.796875,
+                "top": 388.296875,
                 "right": 701.703125,
-                "bottom": 620.796875,
+                "bottom": 418.296875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -14127,18 +13902,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 20.5,
+            "y": 23,
             "left": 260,
-            "top": 20.5,
+            "top": 23,
             "right": 1094,
-            "bottom": 678.5,
+            "bottom": 681,
             "width": 834,
             "height": 658
           },
           "clientWidth": 834,
-          "scrollWidth": 834,
+          "scrollWidth": 859,
           "clientHeight": 658,
-          "scrollHeight": 679,
+          "scrollHeight": 678,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -14146,41 +13921,41 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": -0.796875,
+                "bottom": 681,
                 "width": 834,
-                "height": 0
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 678,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": -0.796875,
+                "y": 23,
                 "left": 260,
-                "top": -0.796875,
+                "top": 23,
                 "right": 1094,
-                "bottom": 416.203125,
+                "bottom": 681,
                 "width": 834,
-                "height": 417
+                "height": 658
               },
-              "scrollHeight": 417,
-              "clientHeight": 417
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 416.203125,
+                "y": 210.203125,
                 "left": 260,
-                "top": 416.203125,
+                "top": 210.203125,
                 "right": 1094,
-                "bottom": 526.796875,
+                "bottom": 320.796875,
                 "width": 834,
                 "height": 110.59375
               },
@@ -14206,11 +13981,11 @@
               "className": "zone-composer",
               "box": {
                 "x": 297,
-                "y": 526.796875,
+                "y": 320.796875,
                 "left": 297,
-                "top": 526.796875,
+                "top": 320.796875,
                 "right": 1057,
-                "bottom": 699.796875,
+                "bottom": 493.796875,
                 "width": 760,
                 "height": 173
               },
@@ -14221,11 +13996,11 @@
               "className": "chip-pop-anchor",
               "box": {
                 "x": 677,
-                "y": 678.5,
+                "y": 681,
                 "left": 677,
-                "top": 678.5,
+                "top": 681,
                 "right": 677,
-                "bottom": 678.5,
+                "bottom": 681,
                 "width": 0,
                 "height": 0
               },
@@ -14233,22 +14008,7 @@
               "clientHeight": 0
             }
           ],
-          "overflowing": [
-            {
-              "tag": "DIV",
-              "className": "zone-composer",
-              "box": {
-                "x": 297,
-                "y": 526.796875,
-                "left": 297,
-                "top": 526.796875,
-                "right": 1057,
-                "bottom": 699.796875,
-                "width": 760,
-                "height": 173
-              }
-            }
-          ]
+          "overflowing": []
         },
         "header": {
           "box": {
@@ -14464,11 +14224,11 @@
         "composer": {
           "box": {
             "x": 297,
-            "y": 526.796875,
+            "y": 320.796875,
             "left": 297,
-            "top": 526.796875,
+            "top": 320.796875,
             "right": 1057,
-            "bottom": 636.796875,
+            "bottom": 430.796875,
             "width": 760,
             "height": 110
           },
@@ -14486,11 +14246,11 @@
               "pressed": null,
               "box": {
                 "x": 326,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 326,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 356,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 30,
                 "height": 30
               }
@@ -14501,11 +14261,11 @@
               "pressed": null,
               "box": {
                 "x": 592.0625,
-                "y": 590.796875,
+                "y": 384.796875,
                 "left": 592.0625,
-                "top": 590.796875,
+                "top": 384.796875,
                 "right": 701.703125,
-                "bottom": 620.796875,
+                "bottom": 414.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -14562,18 +14322,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 29,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 29,
+            "right": 874,
+            "bottom": 687,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
-          "scrollWidth": 620,
+          "clientWidth": 614,
+          "scrollWidth": 626,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 671,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -14581,42 +14341,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 671,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 29,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 29,
+                "right": 874,
+                "bottom": 687,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 216.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 216.203125,
+                "right": 874,
+                "bottom": 326.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -14641,12 +14401,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 326.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 326.796875,
+                "right": 842,
+                "bottom": 499.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -14655,12 +14415,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 687,
+                "left": 567,
+                "top": 687,
+                "right": 567,
+                "bottom": 687,
                 "width": 0,
                 "height": 0
               },
@@ -14884,12 +14644,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 326.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 326.796875,
+            "right": 842,
+            "bottom": 436.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -14905,12 +14665,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 293.6796875,
-                "y": 558.796875,
-                "left": 293.6796875,
-                "top": 558.796875,
-                "right": 323.6796875,
-                "bottom": 588.796875,
+                "x": 321,
+                "y": 390.796875,
+                "left": 321,
+                "top": 390.796875,
+                "right": 351,
+                "bottom": 420.796875,
                 "width": 30,
                 "height": 30
               }
@@ -14920,12 +14680,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 559.7421875,
-                "y": 558.796875,
-                "left": 559.7421875,
-                "top": 558.796875,
-                "right": 669.3828125,
-                "bottom": 588.796875,
+                "x": 500.5078125,
+                "y": 390.796875,
+                "left": 500.5078125,
+                "top": 390.796875,
+                "right": 610.1484375,
+                "bottom": 420.796875,
                 "width": 109.640625,
                 "height": 30
               }
@@ -14982,18 +14742,18 @@
         "main": {
           "box": {
             "x": 260,
-            "y": 42,
+            "y": 36,
             "left": 260,
-            "top": 42,
-            "right": 880,
-            "bottom": 700,
-            "width": 620,
+            "top": 36,
+            "right": 874,
+            "bottom": 694,
+            "width": 614,
             "height": 658
           },
-          "clientWidth": 620,
+          "clientWidth": 614,
           "scrollWidth": 620,
           "clientHeight": 658,
-          "scrollHeight": 658,
+          "scrollHeight": 664,
           "overflowX": "clip",
           "overflowY": "visible",
           "children": [
@@ -15001,42 +14761,42 @@
               "className": "ambient-aura",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 42,
-                "width": 620,
-                "height": 0
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 0,
-              "clientHeight": 0
+              "scrollHeight": 664,
+              "clientHeight": 658
             },
             {
               "className": "ambient-field",
               "box": {
                 "x": 260,
-                "y": 42,
+                "y": 36,
                 "left": 260,
-                "top": 42,
-                "right": 880,
-                "bottom": 352,
-                "width": 620,
-                "height": 310
+                "top": 36,
+                "right": 874,
+                "bottom": 694,
+                "width": 614,
+                "height": 658
               },
-              "scrollHeight": 310,
-              "clientHeight": 310
+              "scrollHeight": 658,
+              "clientHeight": 658
             },
             {
               "className": "zone-stream",
               "box": {
                 "x": 260,
-                "y": 384.203125,
+                "y": 223.203125,
                 "left": 260,
-                "top": 384.203125,
-                "right": 880,
-                "bottom": 494.796875,
-                "width": 620,
+                "top": 223.203125,
+                "right": 874,
+                "bottom": 333.796875,
+                "width": 614,
                 "height": 110.59375
               },
               "scrollHeight": 111,
@@ -15061,12 +14821,12 @@
               "className": "zone-composer",
               "box": {
                 "x": 292,
-                "y": 494.796875,
+                "y": 333.796875,
                 "left": 292,
-                "top": 494.796875,
-                "right": 848,
-                "bottom": 667.796875,
-                "width": 556,
+                "top": 333.796875,
+                "right": 842,
+                "bottom": 506.796875,
+                "width": 550,
                 "height": 173
               },
               "scrollHeight": 173,
@@ -15075,12 +14835,12 @@
             {
               "className": "chip-pop-anchor",
               "box": {
-                "x": 570,
-                "y": 700,
-                "left": 570,
-                "top": 700,
-                "right": 570,
-                "bottom": 700,
+                "x": 567,
+                "y": 694,
+                "left": 567,
+                "top": 694,
+                "right": 567,
+                "bottom": 694,
                 "width": 0,
                 "height": 0
               },
@@ -15304,12 +15064,12 @@
         "composer": {
           "box": {
             "x": 292,
-            "y": 494.796875,
+            "y": 333.796875,
             "left": 292,
-            "top": 494.796875,
-            "right": 848,
-            "bottom": 604.796875,
-            "width": 556,
+            "top": 333.796875,
+            "right": 842,
+            "bottom": 443.796875,
+            "width": 550,
             "height": 110
           },
           "style": {
@@ -15325,12 +15085,12 @@
               "label": "",
               "pressed": null,
               "box": {
-                "x": 237.6015625,
-                "y": 558.796875,
-                "left": 237.6015625,
-                "top": 558.796875,
-                "right": 267.6015625,
-                "bottom": 588.796875,
+                "x": 318.15625,
+                "y": 397.796875,
+                "left": 318.15625,
+                "top": 397.796875,
+                "right": 348.15625,
+                "bottom": 427.796875,
                 "width": 30,
                 "height": 30
               }
@@ -15340,12 +15100,12 @@
               "label": "demo-ws",
               "pressed": null,
               "box": {
-                "x": 503.6640625,
-                "y": 558.796875,
-                "left": 503.6640625,
-                "top": 558.796875,
-                "right": 613.3046875,
-                "bottom": 588.796875,
+                "x": 497.6640625,
+                "y": 397.796875,
+                "left": 497.6640625,
+                "top": 397.796875,
+                "right": 607.3046875,
+                "bottom": 427.796875,
                 "width": 109.640625,
                 "height": 30
               }
