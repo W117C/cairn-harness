@@ -347,6 +347,7 @@ export const CERT_GATE_OUTSIDE: Readonly<Record<string, string>> = {
   // —— 已有更便宜的同源观测者：认证面里再买一次 = 同一笔账付两次。
   "bench-judge-spec-check": "同源观测者是 test 门里的 tests/bench-judge-spec.test.ts：逐条 spawn 靶子并比对两列与盘上逐字一致；本门只剩『漂了但形状仍成立』，双买无新覆盖面。原文『落在 1.5s 线内』是笔误——单价 1.76s 本就超线（第 1304 页更正）",
   "event-semantics-check": "断言与 tests/event-semantics.test.ts 同源（文件头写明『互为两把尺』），随 test 门在全量判卷里跑；脚本是给人读的第二把尺，认证面不重复计数",
+  "event-kind-check": "tests/event-kind-face.test.ts 随 test 门对真实 src/events/types.ts 运行同一个 checkEventKindFace，并验证破坏名单时会失败；独立脚本用于输出诊断",
   "session-semantics-check": "断言与 tests/session-semantics.test.ts 同源，随 test 门跑；脚本是给人读的第二把尺",
   "session-search-check": "同源判据在 tests/session-search.test.ts（三态：空查询／无匹配／可匹配），随 test 门跑；脚本是第二把尺",
   "motion-policy-check": "tests/motion-policy.test.ts 在**同一批真实样式表**上跑同一个 checkMotionPolicy 并钉七条规则全过；脚本是第二把尺",

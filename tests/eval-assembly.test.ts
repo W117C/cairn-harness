@@ -47,10 +47,12 @@ describe("装配表：产品缺省开的键必须逐枚表态", () => {
     // keepAwake = 2026-11-04 自动化保唤开关（Electron 主进程面；同记 not-applicable）。
     expect(PLAIN.map((r) => r.key)).toEqual([
       "autoMemory", "autoVerify", "ctrlTabCycle", "impactAnalysis", "keepAwake", "notifyOnComplete", "promptCache", "subagentTools",
+      "webAutoApprove",
     ]);
+    expect(faceOf(PLAIN, "webAutoApprove")).toBe("not-applicable");
   });
 
-  // 主尺：每一枚都得有表态（今天五枚全在 BENCH_KNOBS 里）。
+  // 主尺：产品缺省开的键都得在 BENCH_KNOBS 里表态。
   it("每一枚缺省开的键都有表态，没有一枚靠沉默过关", () => {
     expect(undeclaredKnobs(PLAIN)).toEqual([]);
   });

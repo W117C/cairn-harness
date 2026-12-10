@@ -56,7 +56,7 @@ describe("每条判据都能转红", () => {
   it("没有白名单 ⇒ missing-control-whitelist（这是今天的旧状态，必须被指出来）", () => {
     const findings = checkEventKindFace({ typesSource: src("user_message,tool_result", undefined, "user_message,tool_result") });
     expect(findings.map((f) => f.kind)).toEqual(["missing-control-whitelist"]);
-    expect(findings[0]!.detail).toContain("AGENTS.md");
+    expect(findings[0]!.detail).toContain("AGENTS.md 的「新事件类型只允许是日志结构控制记录」");
   });
 
   it("白名单点了不存在的事件类型 ⇒ control-not-in-known", () => {

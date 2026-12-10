@@ -21,12 +21,9 @@ const reach = analyze(ROOT);
  *  下面第三条用例要求运行时导出为 0——哪天有人往里加一个 `export const`，豁免立刻失效并点名。
  *  SEMA Phase 3（§12）：ipc-protocol.ts 长出了运行时出口 `IPC_PROTOCOL_VERSION`（协议版本化）
  *  ⇒ 按这条棘轮自己的规矩从豁免表撤名，执行路径由 tests/ipc-protocol-version.test.ts 的值边供给。
- *  现豁免表为空——再躺人进来要连同第三条用例一起过得了「运行时导出为 0」的证明。
- *
- *  2026-11-18（v80 IM 通道线）：`src/im/types.ts` 入表——纯契约面（全 interface/type，零运行时
- *  导出），「没有执行路径」是事实不是缺口；豁免靠第三条用例的真 import 证明兜着——往里加一个
- *  `export const` 豁免就失效并点名。 */
-const TYPE_ONLY_SURFACE: readonly string[] = ["src/im/types.ts"];
+ *  `src/im/types.ts` 与 `src/main/runner-types.ts` 都只声明类型。下面的真实 import 逐一确认
+ *  运行时导出为空，加入运行时值后须移出名单并提供测试执行路径。 */
+const TYPE_ONLY_SURFACE: readonly string[] = ["src/im/types.ts", "src/main/runner-types.ts"];
 
 /** 桌面层入口：headless vitest **结构上**不可能有它的判卷面（`import` 它就是启动 Electron），
  *  所以零执行路径是这一族的固有属性，不是"谁忘了写测试"。
@@ -83,7 +80,7 @@ describe("src/ 的每个模块都要有从测试出发的执行路径", () => {
 
   it("假覆盖要出声：只有类型边连着测试的文件，不得偷偷算作已覆盖", () => {
     const fakeCover = reach.src.filter((f) => reach.all.has(f) && !reach.naiveLive.has(f)).sort();
-    // 今天的真值：唯一一条是纯契约面，它同时也在例外表里 ⇒ 两个集合必须一致
+    // 只允许已登记的纯类型契约通过类型边可达，两个集合须一致。
     expect(fakeCover).toEqual([...TYPE_ONLY_SURFACE].sort());
   });
 

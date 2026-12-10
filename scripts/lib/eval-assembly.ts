@@ -77,6 +77,10 @@ export const BENCH_KNOBS: Readonly<Record<string, BenchDeclaration>> = {
     face: "not-applicable",
     why: "桌面壳的保唤开关（powerSaveBlocker 只在 Electron 主进程，kernel-host 注入缝）；基准是 CLI 跑器，没有电源管理面——开关只影响桌面壳",
   },
+  webAutoApprove: {
+    face: "not-applicable",
+    why: "宿主设置由 runner-helpers.ts 装入出网审批策略；loop-eval 直连 runLoop，既不走宿主开关，也不注入受该开关管辖的网页工具",
+  },
 };
 
 /** 产品缺省态之外、但每一趟读数必须自带身份的装配面。
