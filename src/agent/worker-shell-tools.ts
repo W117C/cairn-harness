@@ -26,6 +26,29 @@ const GIT_DANGEROUS_FLAGS: ReadonlySet<string> = new Set(["--output", "--ext-dif
 const RG_DANGEROUS_FLAGS: ReadonlySet<string> = new Set(["--pre", "--pre-glob", "--hostname-bin"]);
 const DANGEROUS_FLAGS_BY_HEAD: Readonly<Record<string, ReadonlySet<string>>> = { git: GIT_DANGEROUS_FLAGS, rg: RG_DANGEROUS_FLAGS };
 
+/** **取值型** flag 的显式放行名单（`--flag=value` 形式）：只收「值只影响筛选/排版」的那些。
+ *
+ *  为什么要有这一张（2026-12-10 实测动因）：`git log --since="2026-12-05" --pretty='%h %ad %s'`
+ *  被 `--xxx=yyy 一律拒绝` 判成写面 ⇒ `mayHaveWrittenDisk` 回 true ⇒ `wroteThisRun` 被误置 ⇒
+ *  跑完一次只读查询就白跑一拍 auto-verify（typecheck + lint + test，实测数十秒）。
+ *  真实会话 `会话 2026-12-08 20:43:09` / `晨会动态 · 2026-12-09` 各命中一次。
+ *
+ *  为什么是**白名单**而不是「放行看起来安全的长 flag」：默认拒是这条规则的全部价值。
+ *  名单外的一切 `--x=y`（包括将来 git 新增的）继续一票否决——上面 GIT_DANGEROUS_FLAGS 里那三条
+ *  （--output 写任意路径 / --ext-diff 外部 diff 驱动 / --exec-path 换可执行目录）也照旧被拒，
+ *  它们不在本名单里，且 deny 检查在放行之后仍然跑。
+ *
+ *  判据只看 **flag 名**（`=` 之前那一段），值里带什么都不影响判定——值本身不参与执行面选择。 */
+const SAFE_VALUE_FLAGS_BY_HEAD: Readonly<Record<string, ReadonlySet<string>>> = {
+  git: new Set([
+    "--since", "--until", "--after", "--before",   // 时间筛选
+    "--pretty", "--format", "--date",              // 排版（值形如 %h / format:%s / iso）
+    "--author", "--committer", "--grep",            // 文本筛选
+    "--max-count", "--skip",                        // 计数
+    "--diff-filter", "--stat-width",                // diff 筛选/宽度
+  ]),
+};
+
 function flagViolation(head: string, words: string[]): string | null {
   const rest = head === "git" ? words.slice(2) : words.slice(1);
   const deny = DANGEROUS_FLAGS_BY_HEAD[head];
@@ -38,9 +61,15 @@ function flagViolation(head: string, words: string[]): string | null {
   if (gitCfg !== undefined) {
     return "git 配置面 flag（" + gitCfg + "）一律拒绝（core.fsmonitor/askPass/pager 皆为执行面，P0-6）";
   }
+  const safeValues = SAFE_VALUE_FLAGS_BY_HEAD[head];
   for (const w of rest) {
     if (w.startsWith("-") && w.includes("=")) {
-      return `长 flag 赋值形式（${w}）一律拒绝（只读面不需要，P0-6）`;
+      // 取值型白名单：只放行「值不参与执行面选择」的那几条（判据是 flag 名，不是值）。
+      // 危险 flag 的判定不因此让步——下面 deny 那一句照旧逐条跑。
+      const flagName = w.slice(0, w.indexOf("="));
+      if (safeValues?.has(flagName) !== true) {
+        return `长 flag 赋值形式（${w}）一律拒绝（只读面不需要，P0-6）`;
+      }
     }
     if (deny?.has(w)) {
       return `危险 flag ${w} 被拒绝（只读白名单不允许：执行面/写面参数）`;
