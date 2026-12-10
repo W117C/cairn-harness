@@ -229,6 +229,10 @@ export const GATES: readonly string[] = [
  *  `ELECTRON_RUN_AS_NODE=1` 由测试自己剥掉，所以本地与 CI 读数一致（基线 3610/2）。 */
 export const GATE_ENV: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "desktop-test": { CAIRN_UI_ELECTRON: "1" },
+  // 不限流的 vitest 会按核数一次起满 worker：本轮实测 753 个 worker、11.3s 花在启动上，
+  // 负载下还会出「单跑能过、整跑超时」的假红（AGENTS.md 已写明整跑用 pnpm test:capped）。
+  // 门里统一钉 4：本机 capped 整跑 112s（比历史 206s 更快），读数与 CI 的 maxWorkers=2 同向。
+  test: { VITEST_MAX_WORKERS: "4" },
 };
 
 export const CERT_GATES: readonly { name: string; budgetMs: number }[] = [

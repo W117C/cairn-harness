@@ -88,4 +88,8 @@ describe("checkGateManifest：三张表的一致性护栏", () => {
     expect(GATE_ENV["desktop-test"]?.CAIRN_UI_ELECTRON, "不开这一格，26 条焦点断言在所有自动化路径上静默跳过").toBe("1");
     for (const name of Object.keys(GATE_ENV)) expect(GATES).toContain(name);
   });
+
+  it("GATE_ENV：test 门必须限流，否则满载机器上整跑出假红", () => {
+    expect(GATE_ENV["test"]?.VITEST_MAX_WORKERS, "不限流的整跑会按核数起满 worker，负载下假红").toBe("4");
+  });
 });

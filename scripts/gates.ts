@@ -21,6 +21,7 @@ import { FAILURE_TAIL_LINES, failureFooter, writeFailureLog } from "./lib/gate-f
 // 本文件只组命令）。旧实现把 spawn 与「超时直接整组 SIGKILL」写在这里，测不到也换不掉。
 import { gateTimeoutOf, runCommand, type GateResult } from "./lib/gate-runner";
 import { checkGateManifest, EXEMPT_SCRIPTS, GATE_ENV, GATES, gateCommand } from "./gate-manifest";
+import { parseGateArgs } from "./lib/gate-args";
 // 耗时账本（同族：判据在 ./facts.ts，那边可单测；本文件只负责「跑完顺手记一笔」）。
 import { appendRun, currentHost, type GateRun } from "./facts";
 
@@ -98,15 +99,29 @@ function runGate(name: string, opts: { direct: boolean; scripts: Record<string, 
   return runCommand(name, { cmd: plan.cmd, args: plan.args, cwd: ROOT, env, timeoutMs: gateTimeoutOf(name) });
 }
 
+const USAGE = [
+  "== pnpm gates ==",
+  "门清单（" + String(GATES.length) + " 道，清单即事实源）：" + GATES.join(" "),
+  "执行器：pnpm run",
+  "",
+  "用法：",
+  "  pnpm gates                          全跑（42 道门，含 mutate-verify 的重门）",
+  "  pnpm gates --only=test,tools-check  只跑指定门（调试用）",
+  "  pnpm gates --no-scan                跳过断言体检（汇总会写「体检未跑」）",
+  "  pnpm gates --direct                 绕开 pnpm 的 deps 检查（隔离 worktree）",
+  "  pnpm gates --strict-unverified      未证 = 红（CI / 有凭据环境）",
+  "  pnpm gates --help                   只打印本用法，**不跑任何门**",
+].join("\n");
+
 async function main(): Promise<void> {
-  const onlyArg = process.argv.find((a) => a.startsWith("--only="));
-  const only = onlyArg ? new Set(onlyArg.slice("--only=".length).split(",").map((s) => s.trim())) : null;
-  const noScan = process.argv.includes("--no-scan");
-  /** H-2：严格模式——未证项直接判红（CI / 有凭据环境用）。 */
-  const strictUnverified = process.argv.includes("--strict-unverified") || process.env.DSH_STRICT_UNVERIFIED === "1";
-  /** 直跑模式：`--direct` 或 `DSH_GATE_DIRECT=1`。给「主树被别的会话占着、只能去隔离 worktree 跑整表」
-   *  这条路用（pnpm 在 symlink node_modules 的 worktree 里必红，见 runGate 注释）。 */
-  const direct = process.argv.includes("--direct") || process.env.DSH_GATE_DIRECT === "1";
+  const args = parseGateArgs(process.argv.slice(2));
+  // --help 必须零副作用：此前它不被识别，走成「没给参数 ⇒ 全跑 42 道门」，
+  // 一条查用法的命令会把 mutate-verify 也跑上（实测约 4 分钟才被 head 截断）。
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  const { only, onlyRaw: onlyArg, noScan, strictUnverified, direct } = args;
   const gates = only ? GATES.filter((g) => only.has(g)) : GATES;
   // H6（审查 P2）：--only 拼错/为空时旧实现循环零次 → failed=[] → 打印"全部通过"并 exit 0。
   // 空集一律判红并打印可用门名（fail-visible）。
