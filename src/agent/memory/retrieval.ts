@@ -34,6 +34,16 @@ export interface RecallInput extends RecallCandidate {
   body: string | null;
 }
 
+/** 词面打分的单条结果。预筛与终选必须共用同一把尺：预筛在全库语料上算过线，终选若在
+ *  「≤12 条候选」的子集上重算 df，idf 会整体漂移——过线的条目被再筛一次（2026-12-10
+ *  审计实测 4 个真实问句 3 个丢条、1 个整整空召回）。`prescored` 就是把预筛结果原样
+ *  带进终选的口子。 */
+export interface RecallWordScore {
+  topic: string;
+  score: number;
+  matched: string[];
+}
+
 export interface RecallPick {
   topic: string;
   type: string;
@@ -66,7 +76,7 @@ const STOPWORD_DF_RATIO = 0.15;
 export function scoreRecallCandidates(
   query: string,
   candidates: readonly RecallCandidate[],
-): { topic: string; score: number; matched: string[] }[] {
+): RecallWordScore[] {
   const queryTokens = tokensOf(boundQuery(query));
   if (queryTokens.length === 0 || candidates.length === 0) return [];
   const perTopic = candidates.map((c) => ({ topic: c.topic, tokens: new Set(tokensOf(c.topic + " " + c.digest)) }));
@@ -96,14 +106,21 @@ export function scoreRecallCandidates(
 export function selectRecall(
   query: string,
   candidates: readonly RecallInput[],
-  opts: { k?: number; nowISO?: string; scopes?: readonly string[] } = {},
+  opts: {
+    k?: number;
+    nowISO?: string;
+    scopes?: readonly string[];
+    /** 已在全库语料上算好的词面分。缺席 = 按传入 candidates 现算（老调用方逐字不变）。 */
+    prescored?: readonly RecallWordScore[];
+  } = {},
 ): RecallPick[] {
   const k = opts.k ?? RECALL_MAX_TOPICS;
   if (k <= 0) return [];
   // 作用域过滤（ADR 0015 S1 第二步）：默认不过滤（老调用方逐字不变）；
   // 给了空集合就是「这个人没有可读档」，不是「全读」。
   const visible = filterByScope(candidates, opts.scopes);
-  const scored = new Map(scoreRecallCandidates(query, visible).map((s) => [s.topic, s]));
+  // 有预筛分就用预筛分（同一把尺）；没有就现算（老调用方与纯函数判卷逐字不变）。
+  const scored = new Map((opts.prescored ?? scoreRecallCandidates(query, visible)).map((s) => [s.topic, s]));
   // 强度微调只折半影响：词面命中是主干（编码特异性），强度只表达「多久没用」——
   // 决不许让一条 0 强度的强命中出局（那是 decay 抢了 cueing 的方向盘）。nowISO 缺省取
   // 衰减锚点本身（Δ=0 不衰减）：纯函数调用方不该被迫先看一眼钟。

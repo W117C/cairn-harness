@@ -10,6 +10,7 @@ import {
   selectRecall,
   type RecallInput,
   type RecallPick,
+  type RecallWordScore,
 } from "./retrieval";
 
 export interface EmbeddingProvider {
@@ -37,6 +38,8 @@ export interface HybridRecallOptions {
     provider: EmbeddingProvider;
     signal?: AbortSignal;
   };
+  /** 全库语料上算好的词面分（预筛结果）：终选与词面回退都吃同一把尺。 */
+  prescored?: readonly RecallWordScore[];
 }
 
 const HYBRID_SEMANTIC_MIN = 0.62;
@@ -101,12 +104,12 @@ export async function selectRecallHybrid(
   const k = opts.k ?? RECALL_MAX_TOPICS;
   const visible = filterByScope(candidates, opts.scopes);
   if (!opts.embedding) {
-    return { mode: "lexical", picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }) };
+    return { mode: "lexical", picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }), ...(opts.prescored === undefined ? {} : { prescored: opts.prescored }) }) };
   }
   if (k <= 0 || visible.length === 0) return { mode: "hybrid", picks: [] };
 
   const lexical = new Map(
-    scoreRecallCandidates(query, visible).map((row) => [row.topic, row]),
+    (opts.prescored ?? scoreRecallCandidates(query, visible)).map((row) => [row.topic, row]),
   );
   const texts = [query, ...visible.map(semanticText)];
   let vectors: readonly (readonly number[])[];
@@ -119,7 +122,7 @@ export async function selectRecallHybrid(
     return {
       mode: "hybrid-fallback",
       reason: (error instanceof Error ? error.message : String(error)).slice(0, 300),
-      picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }) }),
+      picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }), ...(opts.prescored === undefined ? {} : { prescored: opts.prescored }) }),
     };
   }
 

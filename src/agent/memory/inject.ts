@@ -45,6 +45,7 @@ import {
   WAKE_MIN_SCORE,
   scoreRecallCandidates,
   type RecallInput,
+  type RecallWordScore,
 } from "./retrieval.js";
 import { selectRecallHybrid, type EmbeddingProvider } from "./semantic.js";
 import { memberMemoryDir, scopeAllowed } from "./scope.js";
@@ -223,6 +224,8 @@ interface RecallSectionArgs {
 interface PreparedRecall {
   query: string;
   inputs: RecallInput[];
+  /** 全库语料上的词面预筛分：终选必须用同一把尺（子集重算会让过线条目再被筛掉）。 */
+  prescored?: RecallWordScore[];
 }
 
 type RecallSectionResult = {
@@ -244,7 +247,8 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
   if (raw === null) return null;
   const entries = parseIndex(raw);
   if (entries.length === 0) return null;
-  const scored = new Map(scoreRecallCandidates(query, entries).map((s) => [s.topic, s]));
+  const wordScores = scoreRecallCandidates(query, entries);
+  const scored = new Map(wordScores.map((s) => [s.topic, s]));
   if (scored.size === 0 && !args.embedding) return null;
   // 预筛 + 有界读盘：只给「词面分已过线」的候选读正文（休眠条目按更高的唤醒门槛筛），
   // 且最多读 RECALL_CANDIDATE_BODIES_MAX 份——selectRecall 的强度微调只能在这个有界集内重排，
@@ -273,7 +277,8 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
     }
     inputs.push({ ...e, ...(args.entryScope === undefined ? {} : { scope: args.entryScope }), stat: args.stats[e.topic], body });
   }
-  return { query, inputs };
+  // 词面路径把预筛分带进终选；embedding 路径保持 hybrid 现算（它的候选集本就是索引序有界集）。
+  return { query, inputs, ...(args.embedding ? {} : { prescored: wordScores }) };
 }
 
 /** 选择与渲染；embedding 返回后、构造任何 RECALL 行之前复核主体。 */
@@ -282,6 +287,7 @@ async function finishRecall(args: RecallSectionArgs, prepared: PreparedRecall): 
     k: args.limit,
     nowISO: args.nowISO,
     ...(args.embedding ? { embedding: args.embedding } : {}),
+    ...(prepared.prescored === undefined ? {} : { prescored: prepared.prescored }),
     scopes: args.scopes,
   });
   if (args.authority !== undefined && args.principal !== undefined) await args.authority.assertCurrent(args.principal);
