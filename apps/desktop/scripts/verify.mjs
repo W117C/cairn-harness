@@ -89,6 +89,12 @@ const added = [...curFailed].filter((k) => !baseFailed.has(k)).sort();
 const fixed = [...baseFailed].filter((k) => curPassed.has(k)).sort();
 const persist = [...curFailed].filter((k) => baseFailed.has(k)).sort();
 const notExercised = [...baseFailed].filter((k) => !curFailed.has(k) && !curPassed.has(k)).sort();
+// 跳过 ≠ 通过：整文件 describe.skip、include 收窄都不会让 total 变（skip 仍计数），
+// 只让跳过集变大。基线登记的跳过项是**已知且接受**的，多出来的必须判红；
+// 用例总数下降同样判红（有人把一整段测试摘了也会减少计数）。
+const baseSkipped = new Set(base.skipped ?? []);
+const unexpectedSkipped = [...curSkipped].filter((k) => !baseSkipped.has(k)).sort();
+const totalDropped = curTotal < base.numTotalTests;
 
 const show = (title, rows) => {
   console.log(`\n── ${title}：${rows.length}`);
@@ -106,6 +112,8 @@ show("已修复", fixed);
 show("持续失败（基线既有）", persist);
 show("基线项当前缺席或跳过", notExercised);
 show("跳过", [...curSkipped].sort());
+if (unexpectedSkipped.length > 0) show("未登记的跳过（新出现的静默降级）", unexpectedSkipped);
+if (totalDropped) console.log(`\n✗ 用例总数下降 ${base.numTotalTests} → ${curTotal}：有测试被摘掉/收窄，必须说明并更新基线。`);
 
 rmSync(tmp, { recursive: true, force: true });
 
@@ -113,6 +121,14 @@ const gatesOk = steps.every(([, ok]) => ok);
 console.log(`\n门禁：${steps.map(([n, ok]) => `${n} ${ok ? "✓" : "✗"}`).join(" / ")}`);
 if (added.length > 0) {
   console.log("\n✗ 有新增失败 —— 完成报告里必须逐条归因，不许当既有失败报。");
+  process.exit(1);
+}
+if (unexpectedSkipped.length > 0) {
+  console.log("\n✗ 有未登记的跳过 —— 跳过不算通过；要么恢复执行，要么把接受理由写进基线 skipped。");
+  process.exit(1);
+}
+if (totalDropped) {
+  console.log("\n✗ 用例总数下降 —— 有测试被摘掉或 include 收窄；恢复后重跑，确属删除的先改基线并说明。");
   process.exit(1);
 }
 if (!gatesOk) {
