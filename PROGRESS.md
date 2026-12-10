@@ -46290,3 +46290,13 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 验证：单用例连跑 **40/40 绿**；随后 test 门全量**连跑 2 次** `exit=0`（8868 用例、753 文件），root typecheck 0。
 
 凭证：`124b039b`
+
+## 2026-12-10 · 第 1365 页：PREFERENCES.md 进入固定回注名单（remember 的偏好不再写成功即丢）
+
+- 审计复现（真跑 `remember` + `buildMemoryInjection`）：`remember(kind=preference)` 回执「已写入 .agent/preferences.md」，但注入块里 `PREF in injected block: false`，连 `preferences` 这个文件名都不出现；architecture/decision 两条同族路径都正常。注入名单只有 ARCHITECTURE / DECISIONS / 索引 / lessons / RECALL。
+- 影响：偏好（约定、风格、门禁要求）写入那一刻起与上下文断开，且模型连「可以 read_file 去查」都不知道——这是三条记忆审计里唯一「写成功即丢」的。
+- 修法：新增 `preferencesSection()`（整份注入，不做大纲裁剪），插在 DECISIONS 之后、索引之前；超预算仍走既有「各段首部整行丢弃、保尾部」的治理，不另立第二套预算。
+- 判卷：① `remember(kind=preference)` → 注入块必须含该串；② 300 行偏好 + 300 token 帽 → `truncated=true`、块 ≤ 帽、段头仍在、首行被丢。memory 相关 30 个测试文件全绿；root typecheck 0。
+- 未做（同批审计，留案）：append 进主题尾部的事实检索不到（digest 只取正文首行 80 字，而 append 是既定写入策略）；启用 embedding 后 RECALL 候选只取索引前 12 行（最久未写的 12 条）——今天 embedding 无生产调用方，属潜伏项。
+
+凭证：`88417c54`
