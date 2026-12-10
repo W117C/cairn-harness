@@ -5,7 +5,7 @@
 - `AGENTS.md` (this file) — rules only: what you would get wrong this turn without them.
   Add rules; never append paragraphs that argue with the old ones.
 - `STATE.md` — current state: what is in flight, what is undecided. **Rewritten wholesale,
-  never appended.** No hand-copied measurements — point at `pnpm facts`.
+  never appended.** No hand-copied measurements — see `pnpm facts`.
 - `PROGRESS.md` — ledger: one page per batch, append-only. Page numbers are the citation unit.
 - `archive/` — conclusions no longer current. `docs/README.md` / `docs/CODE-WIKI.md` — entry
   points and symbol index (current-layer rules apply).
@@ -37,13 +37,12 @@ Run commands from the repository root. Start with checks covering the changed be
 
 - Core suite: `pnpm test` (`tests/vitest.config.ts`) does not collect desktop tests. On an
   8 GB box the default worker count oversubscribes: the resulting timeouts are **load
-  artifacts, not regressions** (each passes alone). Use `pnpm test:capped` (maxWorkers=2)
-  and always state the concurrency next to a core count — a count without it is not reproducible.
+  artifacts, not regressions** (each passes alone). Use `pnpm test:capped` (maxWorkers=2);
+  always state concurrency next to a core count.
 - Desktop suite: `pnpm --filter cairn-desktop test` uses its own config and checks the boundary.
 - Before handing off changes: `node --import tsx scripts/typecheck.ts`.
 - Dependency changes: `pnpm desktop-boundary-check`. Rule/doc changes: `pnpm docs-check`.
-- Full gates: `pnpm gates` (manifest `scripts/gate-manifest.ts`, includes desktop + HEAD checks).
-  A core-only run does not prove the desktop passes.
+- Full gates: `pnpm gates` (manifest `scripts/gate-manifest.ts`). A core-only run does not prove desktop.
 - One-page verdict: `npx tsx scripts/verify-all.ts` → `outputs/verify-all/summary.json`
   (all gates above). Never-run = `missing`, not `pass`.
 
@@ -101,7 +100,6 @@ Run commands from the repository root. Start with checks covering the changed be
 - Report the checks actually run, real assertion/test counts, failures, skipped or
   unverified items, and whether the evidence covers the working tree or a commit. Split
   verified / unverified / at-risk; correct misjudgements in docs and comments too, not just in chat.
-- Report to the owner in Chinese.
 
 ## Conversation rail
 
