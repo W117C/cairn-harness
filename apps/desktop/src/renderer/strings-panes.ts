@@ -114,6 +114,12 @@ export const paneStrings = {
     comments: "{count} 条评注待提交",
     submit: "提交评论（⌘Enter）",
     clear: "清除",
+    showMoreDiffRows: "显示更多行",
+    showAllDiffRows: "显示全部行",
+    collapseDiffRows: "收起更多行",
+    showMoreFiles: "显示更多文件",
+    showAllFiles: "显示全部文件",
+    collapseFiles: "收起更多文件",
   },
   changeLabels: {
     created: "新建",

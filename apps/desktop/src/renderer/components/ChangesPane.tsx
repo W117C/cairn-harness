@@ -1,12 +1,12 @@
 // 变更窗格（diff 审阅面）：从 PaneDock 抽出（PaneDock 已顶到 1200 行帽）。
 // 按轮列改动清单与验证凭据；点文件行懒加载逐 hunk diff；交付卡可通过 focus 直接选中某轮某文件。
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, FileDiff } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
-import { turnDelivery } from "../projections";
+import { turnDelivery, type TurnDelivery } from "../projections";
 import { changeLabel } from "../derived/change-labels";
 import { diffCount, useLazyChangeDiff } from "../change-diff-state";
-import { DiffView } from "./DiffView";
+import { DiffView, DiffChunkControls, useDiffChunks, type DiffLineFocus } from "./DiffView";
 import { composeReviewMessage } from "./panes";
 import { useStrings } from "../state/locale";
 
@@ -16,7 +16,67 @@ export interface ChangesFocus {
   round: number;
   path: string;
   snapshotId?: string;
+  /** 行级定位（交付卡点到具体行时）：文件打开后把焦点交给该行。 */
+  line?: DiffLineFocus;
   seq: number;
+}
+
+const FILE_LIST_CHUNK = 30;
+
+/** 一轮的文件行（超过 30 个时分批挂载；跳转目标所在批可直接显形，不必先摊开中间批——
+ *  与 DiffView 行分批同一套 useDiffChunks 语义：前缀批 + 目标批，其余不挂载）。 */
+function TurnFiles(props: {
+  turn: TurnDelivery;
+  /** 跳转目标在本轮文件列表中的下标（-1 = 本轮没有跳转目标）。 */
+  focusIndex: number;
+  openKey: string | null;
+  toggle: (key: string, path: string, snapshotId?: string) => void;
+  onPathMenu?: (rel: string, kind: "file" | "directory", x: number, y: number) => void;
+  registerFocusedFile: (el: HTMLButtonElement | null) => void;
+  strings: ReturnType<typeof useStrings>;
+}): React.JSX.Element {
+  const { turn, strings } = props;
+  const chunks = useDiffChunks(turn.files.length, FILE_LIST_CHUNK, props.focusIndex, turn.files.length > FILE_LIST_CHUNK);
+  return (
+    <>
+      <ul className="changes-list">
+        {chunks.items(turn.files).map(({ item: f, index }) => {
+          const key = `${String(turn.round)}:${f.path}`;
+          const open = props.openKey === key;
+          const targeted = index === props.focusIndex;
+          return (
+            <li className="change-item-wrap" key={`${f.path}:${f.change}`}>
+              <button
+                ref={targeted ? props.registerFocusedFile : undefined}
+                type="button"
+                className={"change-item" + (open ? " open" : "")}
+                aria-expanded={open}
+                onClick={() => { props.toggle(key, f.path, f.snapshotId); }}
+                onContextMenu={(e) => { e.preventDefault(); props.onPathMenu?.(f.path, "file", e.clientX, e.clientY); }}
+              >
+                <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
+                <span className={"act " + f.change}>
+                  {changeLabel(f.change, strings.changeLabels)}
+                </span>
+                <span className="path">{f.path}</span>
+                {f.snapshotId !== undefined && (
+                  <span className="snap" title={strings.changesPane.snapshotTitle}>{strings.changesPane.snapshot}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {turn.files.length > FILE_LIST_CHUNK && (
+        <DiffChunkControls
+          chunks={chunks}
+          more={strings.changesPane.showMoreFiles}
+          all={strings.changesPane.showAllFiles}
+          collapse={strings.changesPane.collapseFiles}
+        />
+      )}
+    </>
+  );
 }
 
 export function ChangesPane(props: {
@@ -38,6 +98,9 @@ export function ChangesPane(props: {
   const { openKey, diff, toggle } = useLazyChangeDiff();
   // 交付卡的行/块头跳转：打开对应轮次并选中文件；seq 递增触发一次，重复点同一行不收起。
   const lastFocus = useRef(0);
+  const focusedFileButton = useRef<HTMLButtonElement | null>(null);
+  const lastFileFocus = useRef(0);
+  const registerFocusedFile = useCallback((el: HTMLButtonElement | null) => { focusedFileButton.current = el; }, []);
   useEffect(() => {
     const f = props.focus;
     if (f === undefined || f.seq === lastFocus.current) return;
@@ -46,6 +109,15 @@ export function ChangesPane(props: {
     const key = `${String(f.round)}:${f.path}`;
     if (openKey !== key) toggle(key, f.path, f.snapshotId);
   }, [props.focus, openKey, toggle]);
+  // 跳转定位：目标文件行渲染出来后把焦点交给它（行级定位时例外——焦点归差异行，
+  // 由 DiffView 的 focus effect 负责；这里再抢一次会把行焦点夺回文件行）。
+  useEffect(() => {
+    const f = props.focus;
+    if (f === undefined || f.seq === lastFileFocus.current) return;
+    lastFileFocus.current = f.seq;
+    if (f.line !== undefined) return;
+    focusedFileButton.current?.focus();
+  }, [props.focus, openKey]);
   // 每轮一张卡，但默认只展开最新一轮（2026-10-18 与交付卡同一批：23 轮全展开会把检查器塞满）。
   const [openRound, setOpenRound] = useState<number | null>(() => (turns.length > 0 ? turns[turns.length - 1]!.round : null));
   // 行级评注（行键 `<path>|<line>` → 文本）；提交后清空。
@@ -84,6 +156,10 @@ export function ChangesPane(props: {
     }
     return null;
   })();
+  const focus = props.focus;
+  const lineFocus = focus !== undefined && focus.line !== undefined && selected !== null && focus.round === selected.turn.round && focus.path === selected.file.path
+    ? { ...focus.line, seq: focus.seq }
+    : undefined;
   return (
     <div
       className="changes-pane review-split"
@@ -115,31 +191,15 @@ export function ChangesPane(props: {
               </div>
               {openRound === t.round && (
               <>
-              <ul className="changes-list">
-                {t.files.map((f) => {
-                  const key = `${String(t.round)}:${f.path}`;
-                  const open = openKey === key;
-                  return (
-                    <li className="change-item-wrap" key={`${f.path}:${f.change}`}>
-                      <button
-                        className={"change-item" + (open ? " open" : "")}
-                        aria-expanded={open}
-                        onClick={() => toggle(key, f.path, f.snapshotId)}
-                        onContextMenu={(e) => { e.preventDefault(); props.onPathMenu?.(f.path, "file", e.clientX, e.clientY); }}
-                      >
-                        <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-                        <span className={"act " + f.change}>
-                          {changeLabel(f.change, strings.changeLabels)}
-                        </span>
-                        <span className="path">{f.path}</span>
-                        {f.snapshotId !== undefined && (
-                          <span className="snap" title={strings.changesPane.snapshotTitle}>{strings.changesPane.snapshot}</span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <TurnFiles
+                turn={t}
+                focusIndex={focus !== undefined && focus.round === t.round ? t.files.findIndex((f) => f.path === focus.path) : -1}
+                openKey={openKey}
+                toggle={toggle}
+                onPathMenu={props.onPathMenu}
+                registerFocusedFile={registerFocusedFile}
+                strings={strings}
+              />
               {t.unverifiedFiles.length > 0 && (
                 <div className="consequence">{strings.changesPane.unverified.replace("{files}", t.unverifiedFiles.join("、"))}</div>
               )}
@@ -172,6 +232,7 @@ export function ChangesPane(props: {
                     <DiffView
                       hunks={diff.payload.hunks}
                       truncated={diff.payload.truncated}
+                      focus={lineFocus}
                       {...(props.onReview !== undefined
                         ? {
                             comment: {

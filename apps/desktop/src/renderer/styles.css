@@ -3569,6 +3569,8 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .diff-view { border: 1px solid var(--hairline); border-radius: var(--radius-sm); overflow: hidden; background: hsl(var(--bg-100)); container-type: inline-size; }
 /* 并排/统一切换（2026-10-31，R4）：分段轨道与思考档同一语言；默认仍是统一。 */
 .diff-view-head { display: flex; justify-content: flex-end; padding: 4px 6px; border-bottom: 1px solid var(--hairline); background: hsl(var(--bg-300)); }
+.diff-chunk-controls { display: flex; gap: var(--space-xs); flex-wrap: wrap; padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--hairline); background: hsl(var(--bg-300)); }
+.diff-line:focus-visible, .diff-split-row:focus-visible { outline: 1px solid var(--hairline-strong); outline-offset: -1px; }
 .diff-view-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: hsl(from hsl(var(--text-000)) h s l / 6%); }
 .diff-view-tabs button { min-height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: calc(var(--radius-xs) - 1px); font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); }
 /* 同配方（2026-12-03 统一）。注意这个控件在**凹陷轨道**里，实心底仍要能浮起：

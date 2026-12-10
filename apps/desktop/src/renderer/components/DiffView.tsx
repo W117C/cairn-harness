@@ -11,10 +11,77 @@
 //   统一仍为缺省；并排把 del/add 配对成左右两栏，context 两侧同置，空白侧留空。
 import { MessageSquare } from "lucide-react";
 import { isCompositionEnter } from "../ime";
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { DiffHunkView, DiffLineView } from "../../../../../src/main/change-diff";
+import { useStrings } from "../state/locale";
 
 export type DiffViewMode = "unified" | "split";
+
+const LARGE_DIFF_LINES = 400;
+const DIFF_ROWS_PER_CHUNK = 200;
+
+export interface DiffLineFocus {
+  side: "old" | "new";
+  line: number;
+}
+
+/** A jump can reveal its own chunk without mounting the chunks between it and the prefix. */
+export function useDiffChunks(total: number, chunkSize: number, focusIndex: number, chunked = total > chunkSize) {
+  const [visibleChunks, setVisibleChunks] = useState(1);
+  const totalChunks = Math.ceil(total / chunkSize);
+  const prefix = chunked ? Math.min(visibleChunks, totalChunks) : totalChunks;
+  const focusedChunk = focusIndex === -1 ? -1 : Math.floor(focusIndex / chunkSize);
+  const showFocusedChunk = focusedChunk >= prefix;
+  const hasMore = prefix + Number(showFocusedChunk) < totalChunks;
+  const nextPrefix = prefix + (focusedChunk === prefix ? 2 : 1);
+
+  function items<T>(rows: readonly T[], offset = 0): { item: T; index: number }[] {
+    const ranges = [{ from: 0, to: prefix * chunkSize }];
+    if (showFocusedChunk) ranges.push({ from: focusedChunk * chunkSize, to: (focusedChunk + 1) * chunkSize });
+    return ranges.flatMap(({ from, to }) => {
+      const start = Math.max(0, from - offset);
+      const end = Math.min(rows.length, to - offset);
+      return start < end ? rows.slice(start, end).map((item, i) => ({ item, index: start + i })) : [];
+    });
+  }
+
+  return {
+    items, hasMore,
+    canCollapse: prefix > 1,
+    hasMoreAfterNext: nextPrefix + Number(focusedChunk >= nextPrefix) < totalChunks,
+    showMore: () => { setVisibleChunks(nextPrefix); },
+    showAll: () => { setVisibleChunks(Infinity); },
+    collapse: () => { setVisibleChunks(1); },
+  };
+}
+
+export function DiffChunkControls({ chunks, more, all, collapse }: {
+  chunks: ReturnType<typeof useDiffChunks>;
+  more: string;
+  all: string;
+  collapse: string;
+}): React.JSX.Element {
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="diff-chunk-controls">
+      {chunks.hasMore && (
+        <button type="button" className="mini-btn" onClick={() => {
+          if (!chunks.hasMoreAfterNext) toggle.current?.focus();
+          chunks.showMore();
+        }}>{more}</button>
+      )}
+      <button type="button" className="mini-btn" ref={toggle} aria-expanded={!chunks.hasMore} onClick={chunks.hasMore ? chunks.showAll : chunks.collapse}>
+        {chunks.hasMore ? all : collapse}
+      </button>
+      {chunks.hasMore && chunks.canCollapse && (
+        <button type="button" className="mini-btn" onClick={() => {
+          toggle.current?.focus();
+          chunks.collapse();
+        }}>{collapse}</button>
+      )}
+    </div>
+  );
+}
 
 export interface SplitDiffRow {
   left?: DiffLineView;
@@ -117,11 +184,44 @@ export function DiffView(props: {
   comment?: DiffViewCommentApi;
   /** 并排/统一的初始档（缺省 unified；只在挂载时读一次）。 */
   initialView?: DiffViewMode;
+  focus?: DiffLineFocus & { seq: number };
 }): React.JSX.Element {
+  const strings = useStrings().changesPane;
   const [mode, setMode] = useState<DiffViewMode>(props.initialView ?? "unified");
   const [editing, setEditing] = useState<string | null>(null);
   const [editingNo, setEditingNo] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
+  const splitHunks = useMemo(() => mode === "split" ? props.hunks.map((h) => splitDiffRows(h.lines)) : null, [mode, props.hunks]);
+  const { focus } = props;
+  const { offsets, rowCount, lineCount, focusIndex } = useMemo(() => {
+    let rowCount = 0;
+    let lineCount = 0;
+    let focusIndex = -1;
+    const offsets = props.hunks.map((h, i) => {
+      const start = rowCount;
+      const splitRows = splitHunks?.[i];
+      rowCount += splitRows?.length ?? h.lines.length;
+      lineCount += h.lines.length;
+      if (focus !== undefined && focusIndex === -1) {
+        const index = splitRows === undefined
+          ? h.lines.findIndex((line) => (focus.side === "old" ? line.oldNo : line.newNo) === focus.line)
+          : splitRows.findIndex((row) => (focus.side === "old" ? row.left?.oldNo : row.right?.newNo) === focus.line);
+        if (index !== -1) focusIndex = start + index;
+      }
+      return start;
+    });
+    return { offsets, rowCount, lineCount, focusIndex };
+  }, [props.hunks, splitHunks, focus]);
+  const isLarge = lineCount > LARGE_DIFF_LINES;
+  const chunks = useDiffChunks(rowCount, DIFF_ROWS_PER_CHUNK, focusIndex, isLarge);
+  const focusedRow = useRef<HTMLDivElement>(null);
+  const lastFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (focus === undefined || focus.seq === lastFocus.current || focusedRow.current === null) return;
+    lastFocus.current = focus.seq;
+    focusedRow.current.focus();
+  }, [focus, focusIndex]);
+
   if (props.hunks.length === 0) {
     // 截断态不能说「没有差异」：那会把「没比完」说成「比完了且一样」（真机：大文件超帽）。
     return props.truncated === true
@@ -178,18 +278,26 @@ export function DiffView(props: {
           <button type="button" aria-pressed={mode === "split"} onClick={() => { switchMode("split"); }}>并排</button>
         </div>
       </div>
+      {isLarge && (
+        <DiffChunkControls chunks={chunks} more={strings.showMoreDiffRows} all={strings.showAllDiffRows} collapse={strings.collapseDiffRows} />
+      )}
       {mode === "unified" ? (
         <>
-          {props.hunks.map((h, i) => (
+          {props.hunks.map((h, i) => {
+            const offset = offsets[i]!;
+            const rows = chunks.items(h.lines, offset);
+            if (isLarge && rows.length === 0) return null;
+            return (
             <div className="diff-hunk" key={`${h.header}:${String(i)}`}>
               <div className="diff-hunk-head num">{h.header}</div>
-              {h.lines.map((l, j) => {
+              {rows.map(({ item: l, index: j }) => {
                 const lineNo = l.newNo ?? l.oldNo ?? 0;
                 const key = api === undefined ? "" : lineKeyOf(api, l);
                 const has = api !== undefined && api.comments.has(key);
+                const targeted = offset + j === focusIndex;
                 return (
                   <div key={j}>
-                    <div className={`diff-line ${l.kind}`}>
+                    <div className={`diff-line ${l.kind}`} ref={targeted ? focusedRow : undefined} tabIndex={targeted ? -1 : undefined}>
                       <span className="ln num" aria-hidden="true">{l.oldNo === null ? "" : String(l.oldNo)}</span>
                       <span className="ln num" aria-hidden="true">{l.newNo === null ? "" : String(l.newNo)}</span>
                       <span className="sign" aria-hidden="true">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>
@@ -216,19 +324,25 @@ export function DiffView(props: {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </>
       ) : (
         <div className="diff-split" aria-label="并排差异">
-          {props.hunks.map((h, i) => (
+          {props.hunks.map((h, i) => {
+            const offset = offsets[i]!;
+            const rows = chunks.items(splitHunks?.[i] ?? [], offset);
+            if (isLarge && rows.length === 0) return null;
+            return (
             <div className="diff-hunk" key={`${h.header}:${String(i)}`}>
               <div className="diff-hunk-head num diff-split-head">{h.header}</div>
-              {splitDiffRows(h.lines).map((row, j) => {
+              {rows.map(({ item: row, index: j }) => {
                 const leftKey = api !== undefined && row.left !== undefined ? lineKeyOf(api, row.left) : null;
                 const rightKey = api !== undefined && row.right !== undefined ? lineKeyOf(api, row.right) : null;
                 const editorHere = editing !== null && (editing === leftKey || editing === rightKey);
+                const targeted = offset + j === focusIndex;
                 return (
-                  <div className="diff-split-row" key={j}>
+                  <div className="diff-split-row" key={j} ref={targeted ? focusedRow : undefined} tabIndex={targeted ? -1 : undefined}>
                     <div className={`diff-cell ${row.left?.kind ?? "empty"}`}>
                       <span className="ln num" aria-hidden="true">{row.left?.oldNo === null || row.left === undefined ? "" : String(row.left.oldNo)}</span>
                       <span className="sign" aria-hidden="true">{row.left === undefined ? "" : row.left.kind === "del" ? "−" : " "}</span>
@@ -247,7 +361,8 @@ export function DiffView(props: {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {props.truncated === true && (

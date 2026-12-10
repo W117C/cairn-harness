@@ -110,7 +110,7 @@
   background: transparent; color: hsl(var(--text-300));
 }
 .toolcluster .tool-group-main > .glyph.failed,
-.toolcluster .tool-head > .glyph.failed { background: hsl(var(--color-risk) / 10%); color: hsl(var(--color-risk)); }
+.toolcluster .tool-head > .glyph.failed { background: hsl(var(--color-danger) / 10%); color: hsl(var(--color-danger-ink)); }
 .toolcluster .tool-group-main > .glyph.pending,
 .toolcluster .tool-head > .glyph.pending {
   /* 2026-11-03：pending 底从品牌陶土橙改成中性墨色 5%——原先 20px 的橙底圆角方块
@@ -407,11 +407,15 @@
 }
 .toolcluster .tool-body {
   margin: 2px 0 8px 20px;
-  padding: 4px 0 2px;
+  padding: 4px 0 2px var(--space-sm);
   border: 0;
+  border-inline-start: 1px solid var(--hairline);
   border-radius: 0;
   background: transparent;
   animation: none;
+}
+.toolcluster .tool[data-state="failed"] .tool-body {
+  border-inline-start-color: hsl(var(--color-danger) / 45%);
 }
 .toolcluster .tool-payload-head {
   display: flex;
@@ -428,10 +432,10 @@
   text-transform: none;
 }
 .toolcluster .kv pre {
-  padding: 8px 10px;
+  padding: 2px 0;
   color: hsl(var(--text-200));
-  background: hsl(var(--evidence-surface));
-  border-radius: var(--radius-sm);
+  background: transparent;
+  border-radius: 0;
   line-height: 1.6;
   max-height: none;
   overflow-x: auto;
@@ -455,13 +459,11 @@
   color: hsl(var(--text-300));
   font-size: var(--fs-caption-sm);
 }
-/* 短纯文本结果（第 1042 页，zcode uQe 同规）：人话结果穿文本外衣，不穿代码块外衣；
-   底/圆角与 pre 同档，字体回到正文字体（终端转储观感来自整段 mono）。 */
+/* 短文本与终端输出共用左轨。终端输出保留等宽字形。 */
 .toolcluster .tool-output-plain {
   margin: 0;
-  padding: 8px 12px;
-  background: hsl(var(--bg-200));
-  border-radius: var(--radius-sm);
+  padding: 2px 0;
+  background: transparent;
   color: hsl(var(--text-200));
   font-size: var(--fs-caption-sm);
   line-height: 1.65;
@@ -695,7 +697,7 @@
 .process-fold-detail { min-width: 0; overflow: hidden; color: hsl(var(--text-400)); text-overflow: ellipsis; white-space: nowrap; }
 .process-fold-detail + .process-fold-detail::before,
 .process-fold-failure::before { content: "·"; margin-right: 6px; opacity: 0.45; }
-.process-fold-failure { flex: none; color: hsl(var(--color-risk)); }
+.process-fold-failure { flex: none; color: hsl(var(--color-danger-ink)); }
 /* 2026-11-17（移植设计收敛 R5 B 档）：过程带折叠体做高度过渡——grid-rows 0fr↔1fr + visibility 延迟
    （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */
 .process-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s var(--t-med); }

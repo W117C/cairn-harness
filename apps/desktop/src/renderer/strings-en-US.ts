@@ -197,6 +197,12 @@ export const STR_EN: EnglishStringCatalog = {
     comments: "{count} comments pending",
     submit: "Submit comments (⌘Enter)",
     clear: "Clear",
+    showMoreDiffRows: "Show more lines",
+    showAllDiffRows: "Show all lines",
+    collapseDiffRows: "Collapse extra lines",
+    showMoreFiles: "Show more files",
+    showAllFiles: "Show all files",
+    collapseFiles: "Collapse extra files",
   },
   changeLabels: {
     created: "Created",
