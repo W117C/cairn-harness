@@ -60,6 +60,18 @@ export const SECRET_PATTERNS: readonly {
     confidence: "medium",
     title: "连接串内嵌凭据",
   },
+  // HTTP 认证头（2026-12-10 审计追出）：`Authorization: Bearer <token>` /
+  // `Authorization: Basic <base64>` 两条常见形状旧表都没有——赋值式规则的键名是
+  // api_key/token/…，"authorization" 接不上；Basic 的 base64 常带 `=` padding 且熵 < 4.0，
+  // 高熵分支也不收。结果是 `curl -v` / 代理配置里的凭据原样落 JSONL。
+  // 只掩值（捕获组 1）：scheme 是公开常量，留着才能看出这是认证头而不是随口一句话。
+  {
+    ruleId: "secret.http_auth",
+    re: /\b(?:proxy-)?authorization\s*[:=]\s*["']?(?:bearer|basic|token|digest)\s+([A-Za-z0-9+/=._~-]{8,})/gi,
+    severity: "high",
+    confidence: "high",
+    title: "HTTP Authorization 凭据",
+  },
   { ruleId: "secret.openai", re: /\bsk-[A-Za-z0-9_-]{16,}/, severity: "high", confidence: "high", title: "OpenAI 风格密钥" },
   { ruleId: "secret.google", re: /\bAIza[0-9A-Za-z_-]{20,}/, severity: "high", confidence: "high", title: "Google API 密钥" },
   { ruleId: "secret.aws", re: /\bAKIA[0-9A-Z]{16}\b/, severity: "high", confidence: "high", title: "AWS Access Key ID" },
@@ -257,6 +269,10 @@ export function redactSecrets(text: string, opts: ScanOptions = {}): RedactResul
   const entropy: EntropyOptions = { ...DEFAULT_ENTROPY, ...(opts.entropy ?? {}) };
   const findings: SecurityFinding[] = [];
   let out = text;
+  // 同一字面量只掩一次：旧实现对**每一个命中**都做一遍 `out.split(secret).join(mask)`，
+  // 同一密钥在长工具输出里出现 N 次就扫全文 N 次（实测 789KB/20000 命中 ≈ 5.4s）。
+  // 掩第一次之后原文里已不存在该串，后续重复替换是纯空转 ⇒ 去重不改变输出字节。
+  const replaced = new Set<string>();
   const lines = text.split("\n");
   lines.forEach((line, i) => {
     const hits = secretFindings("<output>", line, i + 1, entropy);
@@ -274,11 +290,15 @@ export function redactSecrets(text: string, opts: ScanOptions = {}): RedactResul
           if (p.publicMarker === true) continue;
           const secret = m[1] ?? m[0]; // 有捕获组的规则只掩值，键名与引号逐字留下
           if (secret === "") continue; // 空匹配会让 split("") 把整串拆散
+          if (replaced.has(secret)) continue; // 同一字面量已掩过：再 split/join 是空转
+          replaced.add(secret);
           out = out.split(secret).join(mask(secret));
         }
       }
       for (const t of findHighEntropyTokens(line, entropy)) {
         // 掩 secret（含 `/` 的候选里那一段真高熵的），不掩整个 token ⇒ 目录与文件名逐字留着
+        if (replaced.has(t.secret)) continue;
+        replaced.add(t.secret);
         out = out.split(t.secret).join(mask(t.secret));
       }
     }
