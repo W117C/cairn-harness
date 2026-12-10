@@ -6,11 +6,12 @@
 //
 // 旧判据（2026-10-21）钉的是「淡出 + 下沉 2px / 140ms 双向」，那是把官方读错了：
 // 主窗 CSS 里 MessageActions 规则只过渡 opacity 与 scale，没有 translate。已作废。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(join(__dirname, "..", "src", "renderer", "styles.css"), "utf8");
+const css = readWorkbenchStyles();
 const tokens = readFileSync(join(__dirname, "..", "src", "renderer", "tokens.css"), "utf8");
 
 /** 取一条规则体（选择器 → 到第一个 } 为止）。 */

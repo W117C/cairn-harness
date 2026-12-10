@@ -3,11 +3,12 @@
 // 来源：新装的 `frontend-responsive-ui` 的 Touch target checklist（按钮 ≥44×44，桌面密集面
 // 至少 24×24；icon button 用 padding 扩命中区）。用 `responsive-audit.cjs` 在 14 档视口 +
 // 检查器打开态走查，只有 `.md-copy` 恒定 38×12 不达标 ⇒ 修它，并把「无小靶面」固化成硬判据。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const audit = readFileSync(fileURLToPath(new URL("../scripts/responsive-audit.cjs", import.meta.url)), "utf8");
 
 describe("代码块「复制代码」按钮的交互靶面", () => {

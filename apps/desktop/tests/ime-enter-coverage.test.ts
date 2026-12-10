@@ -36,7 +36,7 @@ const GUARDED: readonly (readonly [string, string])[] = [
   // 差异评注（⌘Enter 提交）
   ["../src/renderer/components/DiffView.tsx", '!isCompositionEnter(e, null) && (e.metaKey || e.ctrlKey)'],
   // 浏览器地址栏
-  ["../src/renderer/components/PaneDock.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) go('],
+  ["../src/renderer/components/BrowserPane.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) go('],
   // Composer 的发送守卫继续在场，防回退
   ["../src/renderer/components/Composer.tsx", 'if (e.key === "Enter" && isCompositionEnter(e, composing)) return;'],
 ];
@@ -64,6 +64,7 @@ describe("IME：文本输入消费 Enter 前必须过 isCompositionEnter", () =>
       "../src/renderer/panes/AppToolbar.tsx",
       "../src/renderer/components/DiffView.tsx",
       "../src/renderer/components/PaneDock.tsx",
+      "../src/renderer/components/BrowserPane.tsx",
     ].filter((file) => read(file).includes("nativeEvent.isComposing"));
     expect(offenders).toEqual([]);
   });

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/PaneDock.tsx", import.meta.url)), "utf8");
+const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/BrowserPane.tsx", import.meta.url)), "utf8");
 
 describe("清除浏览数据确认", () => {
   it("菜单项只打开确认；不再直接 doClear", () => {

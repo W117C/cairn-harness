@@ -12,13 +12,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 const RENDERER = fileURLToPath(new URL("../src/renderer", import.meta.url));
 const read = (p: string): string => readFileSync(join(RENDERER, p), "utf8");
 
 const theme = read("cairn-theme.css");
-const styles = read("styles.css");
+const styles = readWorkbenchStyles();
 
 // ── A1 · 暗色盘三层互不相同且来自令牌 ────────────────────────────────
 

@@ -12,12 +12,12 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 import { resolveValue, SRC_VALUE } from "./helpers/str-source";
 import { Badge, Banner, EmptyState, Field, OptionCard, SettingsPage, SettingsRow, SettingsSection, StatusDot } from "../src/renderer/components/settings-ui";
 import { ShortcutsSection } from "../src/renderer/components/settings-sections";
 
-const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+const styles = readWorkbenchStyles();
 const refinementPath = new URL("../src/renderer/components/settings-refinement.css", import.meta.url);
 const refinement = existsSync(refinementPath) ? readFileSync(refinementPath, "utf8") : "";
 const uiCss = readFileSync(new URL("../src/renderer/components/ui/ui.css", import.meta.url), "utf8");

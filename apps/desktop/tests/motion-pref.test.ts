@@ -12,9 +12,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MOTION_ATTR, appMotionReduced, motionPrefOf } from "../src/renderer/state/motion-pref";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8")
+const css = readWorkbenchStyles()
   + "\n" + readFileSync(fileURLToPath(new URL("../src/renderer/components/stream-process.css", import.meta.url)), "utf8");
 
 describe("减弱动效偏好（对标 Claude 的 data-reduce-motion 根属性）", () => {

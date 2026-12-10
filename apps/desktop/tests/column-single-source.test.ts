@@ -3,12 +3,10 @@
 // .empty-below 仍留 52rem ⇒ 1440 窗下问候/起手行与输入卡左缘差 48px，一屏两条列宽。
 // 修法是把列宽收成 .main 上的 --col-max，断点只改这一个变量；本判卷钉住「七处同读一个变量
 // + 回到底部锚点同源 + 气沟同源」，谁再给某一处单独写死列宽（或把断点拆回逐消费者覆盖）立刻红。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, readRendererFile } from "./helpers/app-surface";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 
 const ruleOf = (selector: string): string => {
   const at = css.indexOf(selector + " {");

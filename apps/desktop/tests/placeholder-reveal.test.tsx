@@ -3,13 +3,14 @@
 // 一手依据：本机 Claude.app 主窗口 CSS 的 `animate-[cds-placeholder-reveal_150ms_ease-out]`。
 // Cairn 的「等待模型输出」行原先只继承 `.row.assistant` 的 row-in（140ms + 3px 抬升），
 // 与「模型还没开始说」的静默感不符；补一档 150ms / 2px 微抬，只动 opacity/transform。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Stream } from "../src/renderer/components/Stream";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 
 describe("等待占位入场：对标 Claude cds-placeholder-reveal", () => {

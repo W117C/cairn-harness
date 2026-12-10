@@ -8,11 +8,12 @@
 //   0 0 0 1px <实环>           ← 真正的"环"
 //   0 0 6px 1px <外发光>       ← 暗底上也看得见
 // 单层 outline 的缺陷：元素与环之间没有隔离层，深色元素上环会糊进本体。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const CSS = readWorkbenchStyles();
 const THEME = readFileSync(fileURLToPath(new URL("../src/renderer/cairn-theme.css", import.meta.url)), "utf8");
 const PLUGIN_CSS = readFileSync(fileURLToPath(new URL("../src/renderer/components/plugins/plugins.css", import.meta.url)), "utf8");
 /** 取出全局 :focus-visible 规则体（到第一个 } 为止）。 */

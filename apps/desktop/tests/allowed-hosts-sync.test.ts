@@ -28,7 +28,7 @@ describe("pushAllowedHosts：把「发出去」变成带结果的对象", () => 
   });
 });
 
-describe("PaneDock 的四处授权写都走同一提交口", () => {
+describe("BrowserPane 的四处授权写都走同一提交口", () => {
   const src = readAppSurface();
   it("至少三处用户动作走 commitHosts，启动同步走 pushAllowedHosts", () => {
     expect((src.match(/commitHosts\(/g) ?? []).length).toBeGreaterThanOrEqual(3);

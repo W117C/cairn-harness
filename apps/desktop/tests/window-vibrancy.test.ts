@@ -3,12 +3,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { forbiddenWallpaperModuleReferences, forbiddenWallpaperModuleReferencesInSurface, readAppSurfaceExcept, readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, forbiddenWallpaperModuleReferences, forbiddenWallpaperModuleReferencesInSurface, readAppSurfaceExcept, readRendererFile } from "./helpers/app-surface";
 
 const read = (...parts: string[]): string => readFileSync(join(__dirname, "..", ...parts), "utf8");
 const main = read("src", "main", "index.ts");
 const preload = read("src", "preload", "index.ts");
-const css = read("src", "renderer", "styles.css");
+const css = readWorkbenchStyles();
 
 describe("P1 primary shell：壁纸与 vibrancy 惰性", () => {
   it("惰性 helper 已删；主窗创建不得再调用材质选项", () => {

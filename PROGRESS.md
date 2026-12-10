@@ -46152,3 +46152,10 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - `node --import tsx scripts/typecheck.ts`、`pnpm mutate-needles-check`、`pnpm web-fetch-check`、`pnpm security-check`、`pnpm event-semantics-check`、`pnpm session-semantics-check`、`pnpm event-kind-check`、`pnpm renderer-layer-check`、`pnpm desktop-boundary-check`、`pnpm repo-hygiene-check`、`pnpm --dir apps/desktop test:expect-guard` 全部通过。
 
 凭证：随本笔提交收口（基线 `@9065543b`）
+
+## 2026-12-10 · 第 1353 页：桌面主进程与渲染层拆分
+
+- 在 @128ebbac 的基础上按职责移动 IPC 实现。主进程继续逐项注册原通道，原生窗口、项目授权和会话读写保留原入口与运行行为。
+- 浏览器窗格、工作台弹层与门卡、会话生命周期与投影、双语目录都拆出了独立文件。双语目录逐键比对值和顺序。全局样式按原加载顺序拆分，拼接后与原表逐字节相同，动效与对比度检查沿实际入口读取同一组规则。
+- 主进程入口 2209 → 1446 行，PaneDock 1175 → 568，WorkbenchView 1189 → 762，工作台状态 1179 → 868，双语入口分别缩到 717 和 841，全局主样式缩到 3709。浏览器与样式判卷跟随移动后的实现。两处 Phase 1 的源码判卷接到实际保存快照及全局记忆送审的位置。
+- 仓根类型、渲染层分层、桌面边界、动效和变异定位检查通过。桌面测试断言计数 2190 → 2192。核心定向 4 文件 55 项全过（2 工作者）。桌面验证（2 工作者）收集 3591 项，新增失败 0，仍有 7 项证据需要随桌面改造重采。真机输入法、浮层互斥和队列共 17 项通过，临时读数仅覆盖本批工作树。

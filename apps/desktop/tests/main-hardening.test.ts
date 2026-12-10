@@ -90,7 +90,7 @@ describe("主进程接线见证", () => {
     expect(browser).toContain("只允许 http/https");
     // 被拦下的目标要推给渲染层走既有授权卡，而不是只改标题。
     expect(browser).toContain("pending: { url: target }");
-    expect(read("../src/renderer/components/PaneDock.tsx")).toContain("setPending({ url: s.pending.url, tabKey: key })");
+    expect(read("../src/renderer/components/BrowserPane.tsx")).toContain("setPending({ url: s.pending.url, tabKey: key })");
     // popout 的浏览器视图挂到聚焦窗口，而不是恒挂 getAllWindows()[0]。
     expect(app).toContain("BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]");
   });

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppPageSurface, readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppPageSurface, readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -31,7 +31,10 @@ describe("技能信任接线", () => {
   });
 
   it("run 收束时快照带上 run 的工作区", () => {
-    expect(read("../../../src/main/agent-runner.ts")).toContain("setPluginSnapshot(rtNow.snapshot(), getLastWorkspace())");
+    expect(read("../../../src/main/agent-runner.ts")).toContain(
+      "finalizeRunPluginRuntime(rtNow, injectedToolNames, (snap) => setPluginSnapshot(snap, getLastWorkspace()))",
+    );
+    expect(read("../../../src/main/tool-gates.ts")).toContain("if (rtNow) saveSnapshot(rtNow.snapshot());");
   });
 
   it("技能抽屉按名字读正文，不再摆「待接」", () => {
@@ -40,7 +43,7 @@ describe("技能信任接线", () => {
     expect(pane).toContain('className="skill-body"');
     // 旧「快照不含正文」提示若搬进别的组件，读单文件会空过——读整个应用面。
     expect(readAppSurface()).not.toContain("快照不含正文");
-    expect(read("../src/renderer/styles.css")).toMatch(/\.skill-body\s*{/);
+    expect(readWorkbenchStyles()).toMatch(/\.skill-body\s*{/);
     expect(read("../../../src/main/ipc-protocol.ts")).toContain("skillBody(name: string, workspace?: string)");
     expect(read("../src/main/channels.ts")).toContain('skillBody: "agent:skill-body"');
   });
@@ -50,7 +53,7 @@ describe("技能信任接线", () => {
     expect(pane).toContain("window.agent.skillBody(invoke, props.workspace ?? undefined)");
     expect(pane).toContain('className="plugin-skill"');
     expect(pane).toContain("读正文");
-    expect(read("../src/renderer/styles.css")).toMatch(/\.plugin-skill \.skill-body/);
+    expect(readWorkbenchStyles()).toMatch(/\.plugin-skill \.skill-body/);
   });
 
   it("插件命令与技能同进斜杠补全", () => {

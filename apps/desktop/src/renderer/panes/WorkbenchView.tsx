@@ -1,56 +1,35 @@
 import { runKey } from "../state/session-identity";
 import { useStrings } from "../state/locale";
-import type { RevertTurnTarget } from "../state/message-actions";
 import type { SessionSurfaceMode } from "../../../../../src/surface-mode";
-import type { SendOutcome } from "../state/run-queue";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
 import { dismissComposerLayers, nextComposerOverlayLayer, onComposerLayerOpen } from "../composer-overlays";
 import { POST_SEND_SUGGESTION_CANDIDATES } from "../derived/post-send-candidates";
 import type { OverlayLayer } from "../overlay-mutex";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
-import { useMemo } from "react";
-import type { Dispatch,MutableRefObject,PointerEvent,SetStateAction } from "react";
-import type { GoalTrace } from "../../../../../src/agent/goal-trace";
-import type { ClarifyQuestion,PlanProposal } from "../../../../../src/events";
-import type { DeliveryTrailItem,RunPhase,StreamRow,UsageSummary } from "../projections";
-import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
-import type { ComposerLockReason,SendDisposition } from "../send-queue";
-import type { StickyScroll } from "../useStickyScroll";
 import { renderAppToolbar } from "./AppToolbar";
 import { ComposerWorktreeControl } from "../components/composer/ComposerWorkspaceControls";
 import { usePopoverDismiss } from "../components/Popover";
 // WorkbenchView: extracted without changing event or callback behavior.
-import { ArrowDown,Check,Folder } from "lucide-react";
-import { menuNavIndex } from "../components/popover-keys";
-import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
+import { ArrowDown } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUpdateNotice } from "../state/update-notice";
 import { useChangesHighlight } from "../state/changes-highlight";
 import { registerBrowserLinkHandler } from "../browser-link";
-import { Group,Panel,Separator,type PanelImperativeHandle } from "react-resizable-panels";
-import type { AgentEvent,AskPayload,PermissionMode,ProjectDiagnosis,ProjectListEntry,ProjectRecord,ProviderInfo,RunAttachmentReference,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
-import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
-import type { TextSizeSetting,UiSizeSetting } from "../../../../../src/main/settings";
-import type { AppDestination,SectionId } from "../app-controls";
-const AddProjectMenu = lazy(() => import("../components/AddProjectMenu").then((m) => ({ default: m.AddProjectMenu })));
-const ApprovalCard = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalCard })));
+import { Group, Panel, Separator } from "react-resizable-panels";
+import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 const SessionDetailsDialog = lazy(() => import("../components/SessionDetailsDialog").then((m) => ({ default: m.SessionDetailsDialog })));
 import type { ChangesFocus } from "../components/ChangesPane";
-import { ClarifyCard } from "../components/ClarifyCard";
-import type { PaletteAction } from "../components/CommandPalette";
 import { Composer } from "../components/Composer";
 import { routeComposerEnvironment, routeComposerWorktreeAction } from "../components/composer/composer-actions";
 import { ErrorStrip } from "../components/ErrorStrip";
 import { CustomProviderBrokenBanner } from "../components/CustomProviderBrokenBanner";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
-import { FindBar,type FindBarHandle } from "../components/FindBar";
+import { FindBar } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { InspectorSurface } from "./InspectorSurface";
 import { OutlinePanel } from "../components/Outline";
-import type { DetailSubTab, RightPaneTab } from "../derived/context-pane";
+import type { DetailSubTab } from "../derived/context-pane";
 import { TerminalDrawer } from "../components/TerminalDrawer";
-import { PlanCard } from "../components/PlanCard";
-import { Popover } from "../components/Popover";
-import { fitAnchoredFixedPopover } from "../components/popover-bounds";
 // 「没配模型」只剩一条提示（2026-12-03 任务 D）：原 ProviderBanner 是第二条长得不一样的告警条，
 // 同一件事两份说法会让用户先分辨「它们是不是同一个问题」——已合并进 ErrorStrip 的 warning 语气。
 import { providerNotConfiguredNotice } from "../provider-failure";
@@ -60,297 +39,26 @@ import { QueueDock } from "./QueueDock";
 import { WorkProgressStrip } from "../components/WorkProgressStrip";
 import { dismissedGoalAt, dismissedGoalKey, writeDismissedGoals } from "../goal-dismiss";
 import { todoProjection } from "../derived/todo";
-import type { StreamActions } from "../components/Stream";
 import { SessionHeader } from "../components/SessionHeader";
 import { type PaneKind } from "../components/panes";
 import { PAGE_CONTEXT_ITEMS, localizedPageItems, pageForDestination } from "../navigation";
 import { CENTER_MIN_PX } from "../derived/skeleton";
-import type { QueuedSend } from "../send-queue";
-import type { SurfaceError, SurfaceErrorAction } from "../surface-error";
-import type { DeleteConfirmTarget, SessionConfirmTarget, SessionEditContext, WorkspaceSession } from "../sessions-view";
-import type { SlashSkill } from "../slash";
+import type { SurfaceErrorAction } from "../surface-error";
 import { STR } from "../strings";
 import { toast } from "../toast";
-import { type ThemePref } from "../theme";
-import { type ViewMode } from "../view-mode";
-import type { PermissionConfirmApi } from "../state/use-permission-confirm";
-import type { CustomProviderBrokenView } from "../state/use-provider-catalog";
 import { DestinationWorkspace } from "./DestinationWorkspace";
 import { WorkbenchOverlays } from "./WorkbenchOverlays";
 import { WorkbenchSidebarHost } from "./WorkbenchSidebarHost";
-import type { PickedElementSignal } from "../picked-element";
+import { WorkbenchChipPopover, useWorkbenchChipPopover } from "./WorkbenchChipPopover";
+import { WorkbenchGateZone } from "./WorkbenchGateZone";
+import type { WorkbenchShellDeps } from "./workbench-view-deps";
+
 const AppPageBody = lazy(() => import("../components/AppPage").then((m) => ({ default: m.AppPageBody })));
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
-export interface WorkbenchViewDeps {
-  activeWorkspace: string | null;
-  projects: ProjectListEntry[];
-  pickerValue: string | null;
-  providerInfo: ProviderInfo | null;
-  /** 首次目录装载是否已有结论（验收小修 4）：false 时首页不显「未选模型」。 */
-  providerInfoLoaded?: boolean;
-  /** 工作区 `.agent/providers.json` 的 broken 回执与关闭动作（2026-12-04）。 */
-  customProviderBroken: CustomProviderBrokenView;
-  settingsOpen: boolean;
-  destination: AppDestination;
-  pageFilter: string;
-  openDestination: (destination: AppDestination) => void;
-  setPageFilter: (filter: string) => void;
-  activeId: string | null;
-  barRenaming: { id: string; text: string; } | null;
-  setBarRenaming: Dispatch<SetStateAction<{ id: string; text: string; } | null>>;
-  sessions: WorkspaceSession[];
-  renameSessionById: (id: string, name: string, workspace?: string) => Promise<void>;
-  sessionTitle: string;
-  goalTrace: GoalTrace | null;
-  dismissedGoals: Map<string, number>;
-  goalAct: (req: { pause?: boolean | undefined; resume?: boolean | undefined; clear?: boolean | undefined; }) => void;
-  activeIdRef: MutableRefObject<string | null>;
-  setDismissedGoals: Dispatch<SetStateAction<Map<string, number>>>;
-  outlineTurns: { round: number; text: string; }[];
-  outlineOpen: boolean;
-  setOutlineOpen: Dispatch<SetStateAction<boolean>>;
-  paneTabs: PaneKind[];
-  togglePane: (kind: PaneKind) => void;
-  fileCount: number;
-  pluginSidebarOpen: boolean;
-  togglePluginSidebar: () => void;
-  focusMode: boolean;
-  toggleFocusMode: () => void;
-  sidebarCollapsed: boolean;
-  toggleSidebar: () => void;
-  newSession: () => void;
-  handleOpenPalette: () => void;
-  openPane: (kind: PaneKind) => void;
-  setSettingsSection: Dispatch<SetStateAction<SectionId | undefined>>;
-  setSettingsOpen: Dispatch<SetStateAction<boolean>>;
-  sidebarWidth: number;
-  /** 在跑会话集合（run-store 的只读投影）。 */
-  runningSet: { readonly current: ReadonlySet<string> };
-  waitingIdSet: Set<string>;
-  draftIds: Set<string>;
-  pinnedRounds: ReadonlySet<number>;
-  outcomes: MutableRefObject<Map<string, "ok" | "failed">>;
-  registryNotice: string | null;
-  /** 项目注册表读取失败后的就地重试（侧栏 notice 的出口）。 */
-  retryProjects: () => void;
-  sessionsLoaded: boolean;
-  sessionsRefreshing: boolean;
-  sessionsLoadError: boolean;
-  sessionsLoadErrorDetail: string | null;
-  retrySessions: () => void;
-  providerOk: boolean | null;
-  openSession: (id: string, workspace?: string | undefined) => void;
-  /** 收口在 workbench 的切换入口：它同时把状态与窗口工作区上报发出去（只收值，不收 updater）。 */
-  setActiveWorkspace: (workspace: string | null) => void;
-  activeWorkspaceRef: MutableRefObject<string | null>;
-  touchWorkspace: (path: string | null) => void;
-  handleAddProject: (path: string) => Promise<void>;
-  handleCloneProject: (url: string, parentDir: string) => Promise<void>;
-  setNewProjectOpen: Dispatch<SetStateAction<boolean>>;
-  handleUpdateProject: (p: ProjectRecord, patch: { name?: string | undefined; defaultLocation?: string | undefined; }) => Promise<void>;
-  handleRelocateProject: (p: ProjectRecord, nextPath: string) => Promise<void>;
-  handleRemoveProject: (p: ProjectRecord) => Promise<void>;
-  handleRevealProject: (p: ProjectRecord) => void;
-  pinSessionById: (id: string, pinned: boolean) => Promise<void>;
-  forkSessionFromMenu: (s: WorkspaceSession) => Promise<void>;
-  requestArchiveSession: (s: WorkspaceSession, archived: boolean) => void;
-  openSessionInCli: (s: WorkspaceSession) => void;
-  setWtDiscard: Dispatch<SetStateAction<WorkspaceSession | null>>;
-  sessionWorktreeOp: (kind: "create" | "merge" | "discard", s: WorkspaceSession) => Promise<void>;
-  requestDeleteSession: (s: WorkspaceSession) => void;
-  themePref: ThemePref;
-  changeTheme: (next: ThemePref) => void;
-  usageStats: UsageSummary;
-  startSidebarDrag: (e: PointerEvent<HTMLDivElement>) => void;
-  persistSidebarWidth: (w: number) => void;
-  sidebarWidthRef: MutableRefObject<number>;
-  mainGroupRef: MutableRefObject<HTMLDivElement | null>;
-  showEmpty: boolean;
-  findRef: MutableRefObject<FindBarHandle | null>;
-  findOpen: boolean;
-  streamEl: HTMLDivElement | null;
-  closeFind: () => void;
-  /** 错误条载荷：一句话，或结构化的 SurfaceError（原因/依据/下一步，2026-11-02 真机订正）。 */
-  lastError: string | SurfaceError | null;
-  clearLastError: () => void;
-  setLogTarget: Dispatch<SetStateAction<string | null>>;
-  lastNotice: string | null;
-  clearLastNotice: () => void;
-  importDiagnosis: { name: string; diagnosis: ProjectDiagnosis; } | null;
-  setImportDiagnosis: Dispatch<SetStateAction<{ name: string; diagnosis: ProjectDiagnosis; } | null>>;
-  chipRef: MutableRefObject<HTMLDivElement | null>;
-  chipOpen: boolean;
-  openChipPopover: () => void;
-  chipQuery: string;
-  setChipQuery: Dispatch<SetStateAction<string>>;
-  chipRecent: ProjectRecord[] | null;
-  chipList: ProjectRecord[];
-  closeChip: () => void;
-  setLastError: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
-  setStreamEl: Dispatch<SetStateAction<HTMLDivElement | null>>;
-  stick: StickyScroll;
-  streamRows: StreamRow[];
-  rowRefs: ReadonlyMap<number, import("../../../../../src/events").EventRef> | null;
-  inheritedSeqs: ReadonlySet<number> | null;
-  viewMode: ViewMode;
-  runningActive: boolean;
-  modelWaiting?: boolean;
-  foldedRounds: ReadonlySet<number>;
-  flashRound: number | null;
-  streamActions: StreamActions;
-  deliveryTrailItems: DeliveryTrailItem[];
-  deliveryExpandedFor: string | null;
-  openPreview: (target: string) => Promise<void>;
-  exportActiveProject: (projectPath: string) => Promise<void>;
-  lastDeliveryRound: number | undefined;
-  handleRevertTurn: (round: number) => void;
-  setDeliveryExpandedFor: Dispatch<SetStateAction<string | null>>;
-  outlineCurrent: number | null;
-  jumpToRound: (round: number) => void;
-  unfoldAllTurns: () => void;
-  foldAllTurns: () => void;
-  asksForActive: readonly AskPayload[];
-  setMode: Dispatch<SetStateAction<PermissionMode>>;
-  setLastNotice: (message: string, sessionId?: string | undefined, workspace?: string | null) => void;
-  pendingClarify: { callId: string; questions: ClarifyQuestion[]; } | null;
-  pendingPlan: { callId: string; plan: PlanProposal; } | null;
-  composerZoneRef: MutableRefObject<HTMLDivElement | null>;
-  editCtx: SessionEditContext | null;
-  events: AgentEvent[];
-  sendQueue: MutableRefObject<Map<string, QueuedSend[]>>;
-  setEditCtx: (v: SessionEditContext | null) => void;
-  setDraftRemap: (v: { from: string; to: string; seq: number; } | undefined) => void;
-  draftRemapSeq: MutableRefObject<number>;
-  refreshSessions: () => Promise<void>;
-  setQueueFor: (sid: string, list: QueuedSend[], workspace?: string | null) => void;
-  cancelRunHeal: (sid: string, workspace?: string | null) => void;
-  resumeQueueFor: (sid: string, workspace?: string | null) => void;
-  /** 预览/后台会话发送：与主发送共用插话与队列；`running` 由预览按目标会话事件态传入。 */
-  sendTo: (sid: string, workspace: string | null, text: string, attachments?: RunAttachmentReference[], options?: { forceQueue?: boolean; running?: boolean }) => Promise<SendOutcome>;
-  queueLoading: boolean;
-  queueSaving: boolean;
-  queueSaveFailed: boolean;
-  sessionLoadError: string | null;
-  retrySessionOpen: () => void;
-  pendingSend: boolean;
-  resumeQueue: () => void;
-  skills: readonly SlashSkill[];
-  composerLock: ComposerLockReason | null;
-  mode: PermissionMode;
-  /** 生效档（任务覆盖 ?? 默认档，对话表面强制只读）。芯片读它。 */
-  effectiveMode: PermissionMode;
-  permissionDeviates: boolean;
-  openComposerMenu: (kind: "model" | "perm" | "effort" | "attach") => void;
+export interface WorkbenchViewDeps extends WorkbenchShellDeps {
   surfaceMode: SessionSurfaceMode;
   pendingSurfaceMode: SessionSurfaceMode;
   selectSurfaceMode: (next: SessionSurfaceMode) => void;
-  stopped: boolean;
-  usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number; };
-  phaseLabel: string;
-  phase: RunPhase;
-  elapsedSec: number;
-  steps: number;
-  runSteps: number;
-  chosenCtx: number | undefined;
-  recentRefsBySession: MutableRefObject<Map<string, string[]>>;
-  noteRecentRef: (path: string) => void;
-  promptHistory: string[];
-  noteDraft: (draftKey: string | null, has: boolean) => void;
-  injectedText: string | undefined;
-  injectedTextSeq: number;
-  /** 首页快捷按钮往输入框追加 token（/ 调用技能、@ 引用文件）。 */
-  injectedToken: { token: string; seq: number } | undefined;
-  injectToken: (token: string) => void;
-  /** 「最近环境」清单（环境下拉最上面一组）。 */
-  recentEnvironmentProjects: readonly ProjectRecord[];
-  draftRemap: { from: string; to: string; seq: number; } | undefined;
-  draftRestore: { forSession: string | null; forWorkspace: string | null; text: string; attachments: RunAttachmentReference[]; seq: number; } | undefined;
-  /** 第三参 `forceQueue`（第 9 点）：只入队、不插话（「加入队列」钮专用）。
-   *  返回值只给 ⌘↩ 判打断时点：`/goal` 要先落目标再入队（Promise），普通消息同步入队（undefined）。 */
-  sendWithGoal: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean, front?: boolean, forceSteer?: boolean) => void | Promise<SendDisposition>;
-  configuredProviders: Set<string> | undefined;
-  thinkingBySession: MutableRefObject<Map<string, string>>;
-  /** 空屏上选的思考档（下一条新会话起点）；activeId 为 null 时 Composer 显示它。 */
-  pendingThinking: ThinkingEffort;
-  setPendingThinking: (level: ThinkingEffort) => void;
-  force: Dispatch<SetStateAction<number>>;
-  selections: MutableRefObject<Map<string, string | null>>;
-  refreshProviderInfo: () => Promise<void>;
-  compactNow: () => void;
-  composerMenuSignal: { kind: "model" | "perm" | "effort" | "attach"; seq: number; } | null;
-  onSuggestNext: () => Promise<SuggestNextResult>;
-  /** Tab 键帽是否该出现：有上下文可依才 true（与 onSuggestNext 同判据）。 */
-  suggestReady: boolean;
-  injectedAttachment: { path: string; kind: "file" | "directory"; seq: number; } | undefined;
-  injectedElement: PickedElementSignal | undefined;
-  injectText: (text: string) => void;
-  inspectorRef: MutableRefObject<PanelImperativeHandle | null>;
-  inspectorDefault: number;
-  inspectorRatio: number;
-  persistInspectorRatio: (ratio: number) => void;
-  activeRightTab: RightPaneTab;
-  setActiveRightTab: Dispatch<SetStateAction<RightPaneTab>>;
-  openRightTab: (tab: RightPaneTab) => void;
-  inspectorCollapsed: boolean;
-  /** 右栏此刻是覆盖层（宽度让路的最后一步，ADR 0021）。 */
-  inspectorOverlay: boolean;
-  setInspectorCollapsed: Dispatch<SetStateAction<boolean>>;
-  inspectorSaveTimer: MutableRefObject<number | null>;
-  inspectorColRef: MutableRefObject<HTMLDivElement | null>;
-  terminalDrawer: {
-    open: boolean;
-    mounted: boolean;
-    height: number;
-    toggle: () => void;
-    openDrawer: () => void;
-    close: () => void;
-    persistHeight: (px: number) => void;
-  };
-  jumpToEvent: (eventId: number) => void;
-  handleRestoreSnapshot: (path: string, snapshotId: string) => void;
-  toggleInspector: () => void;
-  attachFromPane: (rel: string, kind: "file" | "directory") => void;
-  pickSignal: number;
-  handlePickResult: (r: { selector: string; snippet: string; url: string; }) => void;
-  preview: PreviewSnapshot | null;
-  closePane: (kind: PaneKind) => void;
-  send: (text: string, attachments?: RunAttachmentReference[]) => Promise<SendDisposition>;
-  setPaneTabs: Dispatch<SetStateAction<PaneKind[]>>;
-  closePluginSidebar: () => void;
-  fillPluginCommand: (invoke: string) => void;
-  viewToast: string | null;
-  cheatOpen: boolean;
-  closeCheat: () => void;
-  revertConfirm: RevertTurnTarget | null;
-  setRevertConfirm: Dispatch<SetStateAction<RevertTurnTarget | null>>;
-  doRevertTurn: (target: RevertTurnTarget) => void;
-  projectRemoveConfirm: ProjectRecord | null;
-  setProjectRemoveConfirm: Dispatch<SetStateAction<ProjectRecord | null>>;
-  doRemoveProject: (p: ProjectRecord) => Promise<void>;
-  archiveConfirm: SessionConfirmTarget | null;
-  setArchiveConfirm: Dispatch<SetStateAction<SessionConfirmTarget | null>>;
-  doArchiveSession: (id: string, archived: boolean, workspace?: string) => Promise<void>;
-  deleteConfirm: DeleteConfirmTarget | null;
-  setDeleteConfirm: Dispatch<SetStateAction<DeleteConfirmTarget | null>>;
-  doDeleteSession: (id: string, target?: WorkspaceSession) => Promise<void>;
-  wtDiscard: WorkspaceSession | null;
-  permissionGuard: PermissionConfirmApi;
-  paletteOpen: boolean;
-  setPaletteOpen: Dispatch<SetStateAction<boolean>>;
-  focusComposer: () => void;
-  handlePaletteAction: (action: PaletteAction) => void;
-  startBarRename: () => boolean;
-  logTarget: string | null;
-  settingsSection: SectionId | undefined;
-  refreshProviderKeys: () => Promise<void>;
-  setThemePref: Dispatch<SetStateAction<ThemePref>>;
-  setTextSize: Dispatch<SetStateAction<TextSizeSetting>>;
-  setUiSize: Dispatch<SetStateAction<UiSizeSetting>>;
-  setCtrlTabCycle: Dispatch<SetStateAction<boolean>>;
-  dragOverApp: boolean;
-  newProjectOpen: boolean;
-  templates: { id: string; name: string; description: string; runKind: "static" | "vite"; }[];
-  handleCreateFromDialog: (input: { name: string; templateId: string; parentDir?: string | undefined; }) => Promise<void>;
 }
 
 export function WorkbenchView(deps: WorkbenchViewDeps) {
@@ -441,41 +149,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     setSessionPreview(null);
     closePane("session");
   }, [activeId, activeWorkspace, sessionPreview, closePane]);
-  // 项目弹层：以真实触发按钮为锚点做 fixed 定位，按上下余量翻向并限高。
-  useEffect(() => {
-    if (!chipOpen) return;
-    const row = chipRef.current;
-    if (row === null) return;
-    const anchorEl = (): HTMLElement => (chipTriggerRef.current?.isConnected === true ? chipTriggerRef.current : null)
-      ?? document.querySelector<HTMLElement>('[data-project-picker="header"] > button, [data-project-picker="chip"] > button') ?? row;
-    const place = (): void => {
-      const pop = row.querySelector<HTMLElement>(".chip-pop");
-      if (pop === null) return;
-      const box = fitAnchoredFixedPopover(anchorEl().getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
-      pop.classList.toggle("down", box.down);
-      Object.assign(pop.style, { position: "fixed", left: `${String(box.left)}px`, right: "auto", width: `${String(box.width)}px`, top: box.top === null ? "auto" : `${String(box.top)}px`, bottom: box.bottom === null ? "auto" : `${String(box.bottom)}px`, maxHeight: `${String(box.maxHeight)}px` });
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    ro.observe(row);
-    const a = anchorEl();
-    if (a !== row) ro.observe(a);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); ro.disconnect(); };
-  }, [chipOpen, chipRef]);
-  const chipTriggerRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (!chipOpen) return;
-    const row = chipRef.current;
-    row?.querySelector<HTMLInputElement>(".chip-search")?.focus();
-    return () => {
-      const active = document.activeElement;
-      const lost = active === null || active === document.body || (row !== null && row.contains(active));
-      if (lost && chipTriggerRef.current?.isConnected === false) chipTriggerRef.current = document.querySelector<HTMLButtonElement>('[data-project-picker="header"] > button, [data-project-picker="chip"] > button');
-      if (lost) chipTriggerRef.current?.focus();
-    };
-  }, [chipOpen, chipRef]);
+  const chipTriggerRef = useWorkbenchChipPopover(chipOpen, chipRef);
   // 统一工具栏 · 左翼工作区上下文（2026-10-21 设计重做）：会话内把工作区名从输入区
   // 搬到这里——同一语义只留一处，输入区回到纯粹的写作面。
   // 第 1163 页：工作区显示名按 projects/activeWorkspace 记忆；事件渲染不重复 find。
@@ -772,64 +446,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               )}
             </div>
           )}
-          <div className="zone-gate">
-            {/* 多张待批（2026-12-07 运行状态第二批）：列表现在会同时停多张；
-                先给一句计数，读者才知道列表还没完。 */}
-            {asksForActive.length > 1 && (
-              <div
-                role="status"
-                style={{ color: "var(--muted-foreground)", fontSize: "var(--text-note, 12px)", padding: "0 2px 6px" }}
-              >
-                还有 {asksForActive.length - 1} 张待批
-              </div>
-            )}
-            {asksForActive.map((ask) => (
-              <ApprovalCard
-                key={ask.askId}
-                ask={ask}
-                // 连拦降级（§2.2 双向断路器）：一键落到**比当前更保守**的那一档。
-                // 为什么落「需要审批」而不是再往下：auto 是「免逐笔问写」的档，
-                // 连拦说明被免掉的那层正在出事，退回逐笔审批就是这副断路器要说的话。
-                // 2026-12-06 业主裁：**写本任务覆盖，不再动全局**。
-                onDowngrade={() => { permissionGuard.apply("default"); }}
-                onDecide={(approved, scope) => {
-                  void window.agent.decide(ask.askId, approved, scope).then((ok) => {
-                    if (!ok) setLastError("审批提交失败");
-                  }).catch((err: unknown) => {
-                    setLastError(`审批提交失败：${err instanceof Error ? err.message : String(err)}`);
-                  });
-                }}
-              />
-            ))}
-            {asksForActive.length === 0 && pendingClarify !== null && (
-              <ClarifyCard
-                key={pendingClarify.callId}
-                callId={pendingClarify.callId}
-                questions={pendingClarify.questions}
-                onSubmit={(callId, answers) => {
-                  void window.agent.submitClarify(callId, answers).then((ok) => {
-                    if (!ok) setLastError("澄清提交失败");
-                  }).catch((err: unknown) => {
-                    setLastError(`澄清提交失败：${err instanceof Error ? err.message : String(err)}`);
-                  });
-                }}
-              />
-            )}
-            {asksForActive.length === 0 && pendingClarify === null && pendingPlan !== null && (
-              <PlanCard
-                key={pendingPlan.callId}
-                callId={pendingPlan.callId}
-                plan={pendingPlan.plan}
-                onDecide={(approved, callId) => {
-                  void window.agent.decidePlan(approved, callId).then((ok) => {
-                    if (!ok) setLastError("方案决议失败");
-                  }).catch((err: unknown) => {
-                    setLastError(`方案决议失败：${err instanceof Error ? err.message : String(err)}`);
-                  });
-                }}
-              />
-            )}
-          </div>
+          <WorkbenchGateZone
+            asksForActive={asksForActive}
+            pendingClarify={pendingClarify}
+            pendingPlan={pendingPlan}
+            permissionGuard={permissionGuard}
+            setLastError={setLastError}
+          />
           <div className="zone-composer" ref={composerZoneRef}>
             {editCtx !== null && activeId === editCtx.forkId && activeWorkspace === editCtx.workspace && (
               <div className="notice-strip" role="status">
@@ -991,71 +614,21 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 只是这里不再有按钮直接调它。 */}
             {void injectToken}
           </div>
-            {/* 「全部项目」弹层（2026-12-01 规范）：环境下拉底部的二级入口。
-                  容器带 chipRef —— 弹层的定位（翻转/限高）与焦点归还都靠它。
-                  带搜索 + 添加项目（打开文件夹 / 新建项目 / 克隆 / 最近打开）。
-                  挂在页面级而非首页内 —— 会话页也要能选环境。
-                  向上开：选项目时仍能看到 composer。 */}
-            <div ref={chipRef} className="chip-pop-anchor">
-            <Popover
-              open={chipOpen}
-              up
-              className="chip-pop"
-              id="project-picker"
-              role="dialog"
-              aria-label={STR.empty.projectsLabel}
-              onKeyDown={(e) => {
-                const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(".chip-list .menu-item:not(:disabled)"));
-                if (items.length === 0) return;
-                const current = items.indexOf(document.activeElement as HTMLButtonElement);
-                if (current < 0 && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                const next = menuNavIndex(e.key, current, items.length);
-                if (next === null) return;
-                e.preventDefault();
-                items[next]?.focus();
-              }}
-            >
-              <input
-                className="chip-search"
-                aria-label={STR.empty.searchProjects}
-                placeholder={STR.empty.searchProjects}
-                value={chipQuery}
-                onChange={(e) => { setChipQuery(e.target.value); }}
-              />
-              <div className="chip-list">
-                {chipRecent === null && <div className="menu-note">{STR.common.loading}</div>}
-                {chipRecent !== null && chipList.length === 0 && (
-                  <div className="menu-note">{projects.length === 0 ? STR.empty.pickProject : STR.empty.noProjectMatch}</div>
-                )}
-                {chipList.map((p) => {
-                  return (
-                    <button
-                      key={p.id}
-                      className={"menu-item" + (p.path === activeWorkspace ? " on" : "")}
-                      title={p.path}
-                      aria-current={p.path === activeWorkspace ? true : undefined}
-                      onClick={() => { selectProject(p); }}
-                    >
-                      <span className="mi-ico" aria-hidden="true"><Folder size={12} /></span>
-                      <span>{p.name || p.path.slice(p.path.lastIndexOf("/") + 1)}</span>
-                      <span className="sub">{p.path}</span>
-                      {p.path === activeWorkspace && <Check size={12} className="mi-check" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="chip-foot">
-                <AddProjectMenu
-                  onPickDirectory={() => window.agent.pickDirectory()}
-                  onAddProject={handleAddProject}
-                  onOpenNewProjectDialog={() => { closeChip(); setNewProjectOpen(true); }}
-                  onCloneProject={handleCloneProject}
-                  activePaths={projects.map((p) => p.path)}
-                />
-                <div className="menu-note">{STR.empty.dropHint}</div>
-              </div>
-            </Popover>
-            </div>
+          <WorkbenchChipPopover
+            chipRef={chipRef}
+            chipOpen={chipOpen}
+            chipQuery={chipQuery}
+            setChipQuery={setChipQuery}
+            chipRecent={chipRecent}
+            chipList={chipList}
+            projects={projects}
+            activeWorkspace={activeWorkspace}
+            selectProject={selectProject}
+            handleAddProject={handleAddProject}
+            handleCloneProject={handleCloneProject}
+            closeChip={closeChip}
+            setNewProjectOpen={setNewProjectOpen}
+          />
           <TerminalDrawer
             open={terminalDrawer.open}
             mounted={terminalDrawer.mounted}

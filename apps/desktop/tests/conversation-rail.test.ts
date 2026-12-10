@@ -16,6 +16,7 @@
 // 代码搬走时 `not.toContain` 会空过。本文件因此分两类断言：
 //   · 位置敏感的（这条规则必须在某个文件里）→ 单独读那个文件；
 //   · 否定断言（渲染层里不许再有裸像素缩进）→ 读整个 CSS 面（renderer 下全部 .css，排除 vendor）。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ const RENDERER_DIR = fileURLToPath(new URL("../src/renderer", import.meta.url));
 
 const read = (rel: string): string => readFileSync(join(RENDERER_DIR, rel), "utf8");
 
-const styles = read("styles.css");
+const styles = readWorkbenchStyles();
 const tokens = read("tokens.css");
 const processCss = read("components/stream-process.css");
 const theme = read("cairn-theme.css");

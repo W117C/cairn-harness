@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AppPageBody, AutomationPane, PAGE_META, PAGE_ORDER, buildSchedule, scheduleLabel } from "../src/renderer/components/AppPage";
-import { readAppPageSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppPageSurface } from "./helpers/app-surface";
 import { WorktreesPane } from "../src/renderer/components/WorktreesPane";
 import { readAppSurface } from "./helpers/app-surface";
 
@@ -65,7 +65,7 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
 
   it("记忆列表按语义分组：只在「全部」下出组头（单层筛选不重复那行）", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/MemoryPane.tsx", import.meta.url)), "utf8");
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     // 组头由语义类别变化驱动，筛选到单层时 grouped=false ⇒ 一节组头都不出。
     expect(src).toContain('const grouped = filter === "all";');
     expect(src).toContain('{grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (');
@@ -155,7 +155,7 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
   });
 
   it("G/H/E 样式哨兵：统计等分整行、名称可省略、标签不缩、索引行渲染样式在", () => {
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     // 2026-11-02：自动化页四张统计卡也换成摘要行后，.ap-stats 一族已无调用者 ⇒ 死规则删掉。
     // 反向钉：统计卡类名不许再出现在样式表与页体里（两个页面必须同一形态）。
     expect(css).not.toContain(".ap-stats {");

@@ -22,6 +22,8 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkMotionPolicy, IMPORTANT_EXEMPTIONS, type CheckOutcome, type RuleResult } from "../scripts/motion-policy-check";
 
+import { readWorkbenchStyleFiles } from "../scripts/lib/workbench-styles";
+
 const ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, "scripts", "motion-policy-check.ts");
 
@@ -31,7 +33,7 @@ const TOKENS = join(ROOT, "apps/desktop/src/renderer/tokens.css");
 const STICKY = join(ROOT, "apps/desktop/src/renderer/useStickyScroll.ts");
 const RENDERER = join(ROOT, "apps/desktop/src/renderer");
 
-const stylesText = readFileSync(STYLES, "utf8");
+const stylesText = readWorkbenchStyleFiles(RENDERER).map(({ text }) => text).join("\n");
 const tokensText = readFileSync(TOKENS, "utf8");
 const stickyText = readFileSync(STICKY, "utf8");
 
@@ -145,7 +147,7 @@ describe("好标本仍绿（本仓现读面）", () => {
     const ids = (r: RuleResult): string[] => r.exempted.map((e) => e.id);
     // visibility 0s 九处（含窄窗第 1051 页与第 863 页补的展开——都是瞬时翻转，沿用 E1 的规范理由）。
     // 2026-11-17：批1+2（3cc4dddf）工具折叠新增两处（登记 7→9）；移植设计收敛 R5 过程带折叠过渡
-    // 的 visibility 0s 在 stream-process.css——M2 读面是 styles.css 单文件（既有边界，见 checkMotionPolicy），
+    // 的 visibility 0s 在 stream-process.css——M2 读面是入口的全局样式（既有边界，见 checkMotionPolicy），
     // 不在本计数内；该文件规则已用 --t-* / --ease-* 令牌自洽（台账 1315 记录此边界）。
     // 2026-12-08：第 1349 页目的地交叉淡入淡出新增两处 visibility 0s（9→11）。
     expect(ids(m2).filter((i) => i === "E1")).toHaveLength(11);

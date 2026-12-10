@@ -77,10 +77,10 @@ describe("供应商列表 = tablist", () => {
 
 describe("接线：两处 tablist 共用 tabNavigationTarget", () => {
   it("浏览器标签条：roving 停点 + 方向键换页并搬焦点", () => {
-    const dock = readRendererFile("components/PaneDock.tsx");
-    expect(dock).toContain("tabIndex={t.key === activeKey ? 0 : -1}");
-    expect(dock).toContain("tabNavigationTarget(e.key, tabs.findIndex((x) => x.key === t.key), tabs.length)");
-    expect(dock).toContain("querySelectorAll<HTMLElement>('[role=\"tab\"]')[next]?.focus()");
+    const browser = readRendererFile("components/BrowserPane.tsx");
+    expect(browser).toContain("tabIndex={t.key === activeKey ? 0 : -1}");
+    expect(browser).toContain("tabNavigationTarget(e.key, tabs.findIndex((x) => x.key === t.key), tabs.length)");
+    expect(browser).toContain("querySelectorAll<HTMLElement>('[role=\"tab\"]')[next]?.focus()");
   });
 
   it("供应商列表：垂直轴换页，内置/自定义两组共用一条方向键序", () => {

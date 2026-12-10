@@ -1,3 +1,4 @@
+// 编排工作台的会话、运行与桌面交互。
 import { useAppCommands } from "./app-commands";
 import { useConversationNavigation } from "./conversation-navigation";
 import { useEmptySurfaceEffects } from "./empty-surface";
@@ -11,43 +12,26 @@ import { useSessionSurfaceMode } from "./session-surface-mode";
 import { useSessionPermissionMode } from "./session-permission-mode";
 import { effectivePermissionMode, permissionDeviatesFromDefault } from "../../../../../src/permissions/effective";
 import { useRunReadings } from "./run-readings";
-import { createRunStore, RUN_STALE_MS } from "./run-store";
-import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
-import { parseRunKey, runKey } from "./session-identity";
+import { createRunStore } from "./run-store";
+import { runKey } from "./session-identity";
 import type { SessionRef, SessionView } from "../../../../../src/events";
 import { useSessionSubscription } from "./session-subscription";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
-// App 根（Claude 蓝本 v1 重建）：外壳（SessionHeader + Sidebar + Main）+ 覆盖层（设置页）。
-// 状态编排/事件驱动/运行链全部沿用既有实现（逻辑资产原样搬运）：
-//   · 会话清单同步、竞态守卫（openSeq）、运行集（runningSet）、按会话错误/提示条
-//   · 运行链：send → runOn（drainQueue FIFO）→ 收束续派；v2.17 运行中可沟通（回车入队）
-//   · 审批/澄清/计划三卡（GateSlot ≤1）、反馈/回滚/复制、主题、协议握手。
-// 本文件只换外壳与布局（蓝本 §3.1 应用外壳）；业务语义不动。
-import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import type { AgentEvent,AskPayload,ProjectDiagnosis,ProjectListEntry,ProjectRecord,SuggestNextResult } from "../../../../../src/main/ipc-protocol";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AgentEvent, AskPayload, ProjectDiagnosis, ProjectListEntry, ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import type { StreamActions } from "../stream-actions";
-// 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
-// 渲染层只消费推送快照；文案在渲染层按 status 组合）。
-import { traceGoal } from "../../../../../src/agent/goal-trace";
 import type { PaletteAction, SectionId } from "../app-controls";
 import { type FindBarHandle } from "../app-controls";
-import { dismissedGoalKey, readDismissedGoals, writeDismissedGoals } from "../goal-dismiss";
-import { decideLastSessionRestore,parseLastSession,serializeLastSession,type LastSessionRef } from "../last-session";
-import { changedFileCount } from "../changed-files";
+import { readDismissedGoals } from "../goal-dismiss";
 import { nextSafePermissionMode } from "../permission-labels";
 import { usePermissionConfirm } from "./use-permission-confirm";
-import { deliveryTrail,formatRevertNotice,mergeSessionSnapshot,projectStream,turnDelivery,usageAggregate,usageSummary } from "../projections";
+import { formatRevertNotice, mergeSessionSnapshot } from "../projections";
 import { composerLockReason,fromSessionQueueEntries,queueSnapshotAdoptable,type QueuedSend } from "../send-queue";
 import type { DeleteConfirmTarget, SessionConfirmTarget, WorkspaceSession } from "../sessions-view";
 import { findSessionByRef } from "../sessions-view";
-import type { SlashSkill } from "../slash";
-import { turnSummaries } from "../stream-model";
 import { STR } from "../strings";
-import { sessionTitleOf } from "../sessions-view";
-import { buildSuggestContext } from "../suggest";
 import { type ThemePref } from "../theme";
 import { toast } from "../toast";
-import { transcriptFileName,transcriptMarkdown } from "../transcript";
 import { useMessageAnnotations } from "../useMessageAnnotations";
 import { useStickyScroll } from "../useStickyScroll";
 import { useChrome } from "./chrome";
@@ -60,16 +44,15 @@ import { useProviderCatalog } from "./use-provider-catalog";
 import { useSessionNotices } from "./session-notices";
 import { useMessageClipboard } from "./message-clipboard";
 import { useWorkbenchPreferences } from "./workbench-preferences";
+import { useWorkbenchDerived, useWorkbenchStreamActions } from "./use-workbench-derived";
+import { useDismissedGoalMigration, useLastSessionRestore, useStalledRunWatchdog, useWorkbenchSkills } from "./use-workbench-lifecycle";
+import { useWorkbenchUtilityActions } from "./use-workbench-utility-actions";
 
 declare global { interface Window { agent: import("../../../../../src/main/ipc-protocol").AgentApi } }
 
 // SEMA §3.5/§12：构建期注入的期望协议版本（vite define 换字面量——产物零运行时 import src）。
 declare const __IPC_PROTOCOL_VERSION__: number;
 
-
-/** 文本编辑面（输入框/文本域/可编辑元素）：⌘↑/⌘↓ 在这些地方是文本编辑语义，全局快捷键让路（不劫持）。
- *  2026-10-20 搬进 `command-gate.ts`：它同时管着**菜单路径**要不要让给文本编辑——
- *  两处各写一份判法就会漂（keydown 让了、菜单没让 = 同一个键两种行为）。 */
 
 export function useWorkbenchModel() {
   const { sessions, sessionsLoaded, sessionsLoadError, sessionsLoadErrorDetail, sessionsRefreshing, refreshSessions, retrySessions } = useSessionList();
@@ -254,7 +237,6 @@ export function useWorkbenchModel() {
   // 粘底滚动 + 「回到底部」浮钮。
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null);
   const [findOpen, setFindOpen] = useState(false);
-  const [skills, setSkills] = useState<readonly SlashSkill[]>([]);
   const findRef = useRef<FindBarHandle | null>(null);
   const stick = useStickyScroll(streamEl);
   const { mode, setMode, modeRef, ctrlTabCycle, setCtrlTabCycle, templates } = useWorkbenchPreferences({ setLastError, setLastNotice, themePref, setThemePref, changeTheme, textSize, setTextSize, uiSize, setUiSize });
@@ -286,63 +268,12 @@ export function useWorkbenchModel() {
   const knownSessionIds = useRef<ReadonlySet<string>>(new Set());
   const refetching = useRef(false);
 
-  // 斜杠菜单技能清单（2026-10-18）：工作区一变、或设置页关闭时刷新（信任决议就发生在设置里，
-  // 不刷新的话菜单会一直标「待批准」）。设置打开期间不重复扫（省一次目录发现）。
-  useEffect(() => {
-    if (settingsOpen) return;
-    let alive = true;
-    void window.agent.listSkills(activeWorkspace ?? "").then((r) => {
-      if (alive) setSkills([...r.skills, ...r.commands]);
-    }).catch(() => {
-      if (alive) setSkills([]);
-    });
-    return () => { alive = false; };
-  }, [activeWorkspace, settingsOpen]);
+  const skills = useWorkbenchSkills(activeWorkspace, settingsOpen);
 
   // 查找面板只对「当前这棵流」有意义：切会话/回主页即收起（不跨会话残留匹配）。
   useEffect(() => { setFindOpen(false); }, [activeId, showEmpty]);
 
-  // 运行看门狗（2026-12-07 第一批 b）：主进程的 run_finished 是正路，这条只兜「有 started 没 finished」
-  // （进程崩、事件丢、窗口切走错过推送）。
-  //
-  // 判死之前先向主进程对账（2026-12-07 业主追补）：
-  //   · main 说 running === true ⇒ 长工具/长测试「无输出」是正常形状（装依赖、跑全量套件时
-  //     live 事件可以为零）——刷新活动时间，不判死（这条就是防误杀的闸）；
-  //   · main 说 running === false ⇒ 终态事件丢了，本地收旗即可（主进程已释放，不需要 cancel）；
-  //   · 对账请求失败（会话删了/主进程不可达）⇒ 调 runCancel 让主进程释放，再本地收旗。
-  // 阈值 RUN_STALE_MS 只在「本地零活动」时触发，对账才是判死的第二道闸。
-  useEffect(() => {
-    let cancelled = false;
-    const verify = async (key: string): Promise<void> => {
-      const ref = parseRunKey(key);
-      if (ref !== null) {
-        try {
-          const r = await window.agent.openSession(ref.sessionId, ref.workspace);
-          if (cancelled) return;
-          if (r.running === true) {
-            // 主进程还在跑：这不是死，是「工具在跑、还没有新事件」。刷新活动时间，下个周期重新算。
-            runStore.noteActivity(key);
-            return;
-          }
-        } catch {
-          if (cancelled) return;
-          // 无法向主进程求证：让主进程释放（不在跑时它只回 {ok:false}），再本地收旗。
-          await window.agent.runCancel(ref.sessionId, ref.workspace).catch(() => undefined);
-          if (cancelled) return;
-        }
-      }
-      runStore.finish(key, null, "stalled");
-      force((n) => n + 1);
-      const activeKey = activeIdRef.current === null ? null : runKey(activeWorkspaceRef.current, activeIdRef.current);
-      if (key === activeKey) {
-        setLastNotice(STR.errors.runStalled.replace("{n}", String(Math.round(RUN_STALE_MS / 60_000))), activeIdRef.current ?? undefined, activeWorkspaceRef.current);
-      }
-    };
-    const timer = setInterval(() => {
-      for (const key of runStore.staleKeys(Date.now(), RUN_STALE_MS)) void verify(key);
-    }, 15_000);
-    return () => { cancelled = true; clearInterval(timer); };
-  }, [runStore, setLastNotice]);
+  useStalledRunWatchdog({ runStore, force, activeIdRef, activeWorkspaceRef, setLastNotice });
 
   // 工作区上下文上报（2026-10-17）：主进程侧的 diff / 文件窗格 / 回滚 / 快照还原 / 路径动作
   // 优先用「当前活动项目」，不再只认「最近一次 run 的工作区」——冷启动没跑过 run 时，
@@ -405,37 +336,15 @@ export function useWorkbenchModel() {
     }
     knownSessionIds.current = keys;
   }, [sessions]);
-  // 旧版按裸会话 id 落盘的已停目标隐藏记录：只在归属唯一时迁移到「工作区 + id」键。
-  // 同名 id 还横跨多个根时宁可留着旧键（工作区已知的读取不会回退裸键），也不猜归属。
-  useEffect(() => {
-    setDismissedGoals((prev) => {
-      let changed = false;
-      const next = new Map(prev);
-      for (const [key, at] of prev) {
-        if (key.startsWith("[")) continue;
-        const owners = sessions.filter((s) => s.id === key);
-        if (owners.length !== 1) continue;
-        const workspace = owners[0]!.workspace;
-        if (workspace === "") continue;
-        const qualified = dismissedGoalKey(workspace, key);
-        if (!next.has(qualified)) next.set(qualified, at);
-        next.delete(key);
-        changed = true;
-      }
-      if (!changed) return prev;
-      writeDismissedGoals(next);
-      return next;
-    });
-  }, [sessions]);
+  useDismissedGoalMigration(sessions, setDismissedGoals);
 
   useEmptySurfaceEffects({ showEmpty, composerZoneRef, prevEmptyRect });
 
   const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, runStore, outcomes, force, setEvents, sendQueue, setLastNotice, setLastError, askById, setAskBySid, waitingByAsk, waitingCounts });
-    const activate = useCallback((id: string | null) => {
+  const activate = useCallback((id: string | null) => {
     activeIdRef.current = id;
     setActiveId(id);
   }, []);
-
 
   // P2-2「引用最近文件」：本会话已引用文件历史（内存级——重启即忘；目录不算；最近在前、去重、上限 8）。
   const recentRefsBySession = useRef(new Map<string, string[]>());
@@ -593,119 +502,19 @@ export function useWorkbenchModel() {
     injectText, setEditCtx, setLastError, setEvents,
   });
 
-  // 重启回到上次的会话（2026-10-18）：桌面应用每次启动都落回空屏，等于把上下文丢了。
-  // 规则：只记“最后一次真正打开过的会话”；用户主动按 ⌘N 回主页 = 清掉记录 ⇒ 重启也回主页。
-  // 跨工作区**可以**恢复：桌面 listSessions 逐根扫描全部已注册工作区并带 workspace 字段，
-  // 判据在 ./last-session（跨区不是拒绝条件；找不到才清键落主页）。
-  const bootLastRef = useRef<LastSessionRef | null>((() => {
-    try { return parseLastSession(window.localStorage.getItem("cairn.lastSession.v1")); } catch { return null; }
-  })());
-  const bootRestored = useRef(false);
-  useEffect(() => {
-    if (bootRestored.current || !sessionsLoaded) return;
-    bootRestored.current = true;
-    const decision = decideLastSessionRestore({
-      last: bootLastRef.current,
-      sessions,
-      activeId,
-    });
-    if (decision.kind === "skip") return; // 用户抢在恢复前自己开了会话
-    if (decision.kind === "restore") { openSession(decision.id, decision.workspace ?? undefined); return; }
-    if (decision.kind === "keep") return; // 暂不可见/歧义：保留 key，下次启动再试
-    try { window.localStorage.removeItem("cairn.lastSession.v1"); } catch { /* 存不下则忽略 */ }
-  }, [sessionsLoaded, sessions, activeId, openSession]);
-  useEffect(() => {
-    if (!bootRestored.current) return;
-    try {
-      // 启动/恢复中 activeId 为空：不许在这里删 key（那会把「暂不可见」变成永久丢失）。
-      // 用户主动回主页（⌘N / newSession）在 newSession 里显式清。
-      if (activeId === null) return;
-      // 会话 id 是分钟级时间戳，会跨项目撞名 ⇒ key 必须带 workspace，恢复时才不会开错转录。
-      // 新会话可能还没进 sessions 清单：退回当前活动工作区（它就是这条会话的归属根）。
-      const sessionWs = findSessionByRef(sessionsRef.current, activeId, activeWorkspace ?? undefined)?.workspace
-        ?? activeWorkspace;
-      window.localStorage.setItem(
-        "cairn.lastSession.v1",
-        serializeLastSession({ id: activeId, workspace: sessionWs ?? null }),
-      );
-    } catch { /* 存不下则本会话内生效 */ }
-  }, [activeId, activeWorkspace, sessionsLoaded, sessions]);
-
+  useLastSessionRestore({ sessionsLoaded, sessions, sessionsRef, activeId, activeWorkspace, openSession });
 
   // ---- P1 项目管理接线（brief 第二节；失败面 throw 给调用组件 fail-visible，成功面带 Toast）----
   const { handleAddProject, handleCloneProject, handleUpdateProject, doRemoveProject, handleRemoveProject, handleRevealProject, handleRelocateProject, handleCreateFromDialog } = useProjectActions({ setProjects, projectsRef, setRegistryNotice, setImportDiagnosis, setLastError, refreshSessions, setActiveWorkspace, activeWorkspaceRef, setProjectRemoveConfirm, newSessionRef });
 
-    /** ⌘K 命令面板（P3-3）：真开（旧位只给 comingSoon 提示——面板已落地，替换掉）。 */
-  const handleOpenPalette = useCallback((): void => {
-    setPaletteOpen(true);
-  }, []);
+  const {
+    handleOpenPalette, focusComposer, closeFind, closeCheat, toggleCheat,
+    pickAndAddProject, copyTranscript, exportTranscriptFile, findStep, openFindBar,
+  } = useWorkbenchUtilityActions({
+    activeId, activeIdRef, activeWorkspace, events, sessions, handleAddProject,
+    cheatOpen, findOpen, findRef, setPaletteOpen, setCheatOpen, setFindOpen,
+  });
 
-  /** 键盘浮层关闭后把光标交回输入框（2026-10-20 真机实测）：⌘K / ⌘F 打开再 Esc，焦点落到 BODY，
-   *  用户要继续打字得先点一下输入框。浮层关闭的语义是「回到刚才的写作」，不是「离开输入」。
-   *  rAF 等浮层卸载完再 focus：卸载中的焦点陷阱会把同一帧里的 focus 抢走。 */
-  const focusComposer = useCallback((): void => {
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLTextAreaElement>(".composer-card textarea")?.focus();
-    });
-  }, []);
-
-  /** 关闭查找条（Esc / 面板 × / 菜单）统一出口：关掉并把焦点交回输入框。 */
-  const closeFind = useCallback((): void => {
-    setFindOpen(false);
-    focusComposer();
-  }, [focusComposer]);
-
-  /** 关闭速查表统一出口（同 closeFind：键盘浮层关闭不丢焦点）。 */
-  const closeCheat = useCallback((): void => {
-    setCheatOpen(false);
-    focusComposer();
-  }, [focusComposer]);
-
-  /** ⌘/ 开合速查表：关闭那一支回焦输入框。 */
-  const toggleCheat = useCallback((): void => {
-    if (cheatOpen) closeCheat();
-    else setCheatOpen(true);
-  }, [cheatOpen, closeCheat]);
-
-  /** 「打开文件夹」（P3-3 ⌘O / 命令面板）：系统选择器 → 登记（与拖放同一个 handleAddProject）。 */
-  const pickAndAddProject = useCallback(async (): Promise<void> => {
-    try {
-      const path = await window.agent.pickDirectory();
-      if (path === null) return;
-      await handleAddProject(path);
-    } catch (err: unknown) {
-      toast.error(`添加项目失败：${err instanceof Error ? err.message : String(err)}`);
-    }
-  }, [handleAddProject]);
-
-
-
-
-
-  /** 复制整段对话（2026-10-18，命令面板）：用户/助手正文成 Markdown 进剪贴板，toast 回执。
-   *  标题不从 sessionTitle 取（它在本回调之后才声明，TDZ）——直接由 sessions + activeId 派生。 */
-  const copyTranscript = useCallback((): void => {
-    if (activeId === null) { toast.error("先打开一个任务再复制"); return; }
-    const title = findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId;
-    const text = transcriptMarkdown(events, title);
-    void navigator.clipboard.writeText(text).then(
-      () => { toast.success("已复制整段对话"); },
-      (err: unknown) => { toast.error(`复制失败：${err instanceof Error ? err.message : String(err)}`); },
-    );
-  }, [activeId, activeWorkspace, events, sessions]);
-
-  /** 导出整段对话为 .md（2026-10-18）：原生保存面板在 main；取消 = 合法结果，不报错误。 */
-  const exportTranscriptFile = useCallback((): void => {
-    if (activeId === null) { toast.error("先打开一个任务再导出"); return; }
-    const title = findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId;
-    void window.agent.exportTranscript(transcriptMarkdown(events, title), transcriptFileName(title)).then((r) => {
-      if (r.ok) { toast.success(`已导出：${r.path ?? ""}`); return; }
-      if (r.canceled === true) { toast("已取消导出"); return; }
-      toast.error(`导出失败：${r.error ?? "未知原因"}`);
-    }).catch((err: unknown) => {
-      toast.error(`导出失败：${err instanceof Error ? err.message : String(err)}`);
-    });
-  }, [activeId, activeWorkspace, events, sessions]);
   /** 权限档落盘 + 回执（菜单确认、命令面板确认共用；危险档确认前绝不调用）。 */
   const permissionGuard = usePermissionConfirm({ mode: effectiveMode, setMode, activeId, activeWorkspace, runStore, setLastNotice, setLastError, selectSessionMode });
 
@@ -771,79 +580,15 @@ export function useWorkbenchModel() {
   cancelRunHealRef.current = cancelRunHeal; // 撤回（编辑）晚绑
   const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, asksForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, surfaceModes: surfaceModeBySession, modes: modeBySession, force });
-  // usage 只随事件流变（心跳每秒重渲染也走这里）；usageStats 是头像菜单「用量统计」面板（批 130）。
-  const usage = useMemo(() => usageAggregate(events), [events]);
-  const usageStats = useMemo(() => usageSummary(events), [events]);
-  // 变更审阅指示器（蓝本 §3.6）：改动出现即顶栏徽标亮数（去重文件数）。
-  const fileCount = useMemo(() => changedFileCount(events), [events]);  // 来源视图：分叉会话的转录 = 祖先前缀 + 本地有效历史 + 快照之后的实时增量。
-  // 非分叉会话保持旧路径（events 原样进投影，字节不变）。
-  const referencedEvents = useMemo(
-    () => (sessionView === null ? null : mergeViewEvents(sessionView, events)),
-    [sessionView, events],
-  );
-  const streamEvents = useMemo(
-    () => (referencedEvents === null ? events : referencedEvents.map((entry) => entry.event)),
-    [referencedEvents, events],
-  );
-  const rowRefs = useMemo(
-    () => (referencedEvents === null ? null : refsByDisplayIndex(referencedEvents)),
-    [referencedEvents],
-  );
-  const inheritedSeqs = useMemo(
-    () => (referencedEvents === null ? null : inheritedDisplayIndexes(referencedEvents)),
-    [referencedEvents],
-  );
-  // 事件流投影一次性算好：Stream 渲染与「思考档是否进环」共用同一份。
-  const streamRows = useMemo(() => projectStream(streamEvents, runningActive), [streamEvents, runningActive]);
-  // ↑ 历史回填（2026-10-18）：打开旧会话就能翻到之前发过的话（本实例没发过也没有本地历史）。
-  // 取投影后的用户行（userVisibleText 已还原技能轮原文），最新在前。
-  // 目标芯片读数（2026-10-18）：与主进程续跑判据同一份 reduce（core goal-trace，纯函数、无 Node 依赖）。
-  const goalTrace = useMemo(() => traceGoal(events), [events]);
-  const promptHistory = useMemo(
-    () => streamRows.filter((r) => r.kind === "user").map((r) => r.text).reverse().slice(0, 50),
-    [streamRows],
-  );
-  // 想下一条（第二十四遍·业主裁 A②）：Tab 触发时拼上下文摘录（suggest.ts 纯函数）+ 当前选中模型
-  // 走 main 单发模型调用；「没内容可依」与 IPC 失败都在这里分类成上屏文案，Composer 只管展示。
-  // Tab 键帽只在**真有上下文可依**时出现（2026-12-06 验收小修 4）。
-  // 判据与 onSuggestNext 里那句是同一个函数 ⇒ 键帽在不在，和按下去有没有用，单一真相。
-  const suggestReady = useMemo(() => buildSuggestContext(streamRows) !== null, [streamRows]);
-  const onSuggestNext = useCallback(async (): Promise<SuggestNextResult> => {
-    const excerpt = buildSuggestContext(streamRows);
-    if (excerpt === null) {
-      return { ok: false, reason: "error", message: "任务还没有内容", hint: "先说两句或派一条任务，Tab 才有上下文可依。" };
-    }
-    try {
-      return await window.agent.suggestNext({ model: chosen ?? null, excerpt });
-    } catch (err: unknown) {
-      const brief = err instanceof Error ? err.message : String(err);
-      return { ok: false, reason: "error", message: brief, hint: `想建议失败（${brief.slice(0, 60)}）——再按一次 Tab 重试。` };
-    }
-  }, [streamRows, chosen]);
-  // 目录数据（v7.2）：用户轮列表（round + 首句）；≥2 轮才出目录入口（1 轮没有可跳的目标）。
-  const outlineTurns = useMemo(() => turnSummaries(streamRows), [streamRows]);
-  // 置顶消息进目录（2026-11-14）：pin 此前只落 sidecar、大纲零呈现。按 assistant 行的 eventId
-  // 反查它落在哪一轮，只标轮次、不造新行——目录仍是「跳到某一轮」的单一语义。
-  const pinnedRounds = useMemo(() => {
-    const rounds = new Set<number>();
-    if (pinnedEventIds.size === 0) return rounds;
-    for (const row of streamRows) {
-      if (row.kind === "assistant" && pinnedEventIds.has(`#${String(row.eventId)}`)) rounds.add(row.round);
-    }
-    return rounds;
-  }, [streamRows, pinnedEventIds]);
-  const hasThinking = useMemo(
-    () => streamRows.some((r) => r.kind === "assistant" && r.thinking !== undefined && r.thinking !== ""),
-    [streamRows],
-  );
-  // 会话条标题（§2.2 会话名 13px）：取会话真实标题；索引未到时退 id（不编名字）。
-  // 顶栏标题（2026-12-03 任务 B）：占位名（`会话 <时间戳> #N`）显示成「新任务」——
-  // 与侧栏、命令面板同一处判据（sessions-view.sessionTitleOf），不在这里另写一份正则。
-  const activeSessionRecord = activeId === null ? null : findSessionByRef(sessions, activeId, activeWorkspace ?? undefined);
-  const sessionTitle = activeId === null ? "" : sessionTitleOf(activeSessionRecord ?? { id: activeId }, STR.sidebar.untitled);
+  const {
+    usage, usageStats, fileCount, rowRefs, inheritedSeqs, streamRows, goalTrace, promptHistory, suggestReady,
+    onSuggestNext, outlineTurns, pinnedRounds, hasThinking, lastDeliveryRound, deliveryTrailItems, sessionTitle, chipList,
+  } = useWorkbenchDerived({
+    events, sessionView, runningActive, chosen, pinnedEventIds, activeId, activeWorkspace, sessions, chipQuery, chipRecent,
+  });
   const { cycleView, toggleFoldRound, foldAllTurns, unfoldAllTurns, jumpToRound, jumpToEvent } = useConversationNavigation({ viewRef, hasThinking, setViewMode, setViewToast, viewToastTimer, foldedBySession, activeId, activeWorkspace, setFoldedRounds, outlineTurns, setFlashRound, streamEl, flashRound, events, activeIdRef, activeWorkspaceRef, stick, setOutlineOpen, setOutlineCurrent, outlineOpen, streamRows, foldedRounds });
 
-    // 切会话 ⇒ **取消改名**（2026-10-20 独立评审追出，MEDIUM 的第二道保险）：
+  // 切会话 ⇒ **取消改名**（2026-10-20 独立评审追出，MEDIUM 的第二道保险）：
   // 改名输入框不该跨会话活着——切过去之后它还聚焦着、显示的还是**上一条**会话的标题，
   // 用户在 B 的界面里改着 A 的名。绑 id 那道保险保证「不改错对象」，
   // 这一道保证「界面不撒谎」（输入框直接收起来，不留一个改不动的框）。
@@ -880,36 +625,7 @@ export function useWorkbenchModel() {
         ? STR.shortcut.menuLockedGate
         : null;
 
-  /** 查找下一个/上一个（⌘G / ⇧⌘G / 菜单「查找下一个」）：查找条没开时先开（与 ⌘F 同一落点——
-   *  原生查找的肌肉记忆是先按下一个，旧实现此时静默无响应，会被读成键坏了）。
-   *  返回是否接管了这次按键（没接管就不 preventDefault）。 */
-  const findStep = useCallback((dir: 1 | -1): boolean => {
-    if (findOpen) { findRef.current?.step(dir); return true; }
-    // 2026-10-20 独立评审追出（LOW-MEDIUM）：旧形状对 `dir === -1` 直接 return false ⇒
-    // 「查找上一个」（⌘⇧G / 菜单「查找上一个」）在查找条**没开**时**静默无响应**
-    // ——与这条函数自己的理由（「旧实现此时静默无响应，会被读成键坏了」）自相矛盾。
-    // 改法：两个方向都先**开条**（从关着状态没有"上一个"可跳，开条即回执）。
-    if (activeIdRef.current === null) return false;
-    setFindOpen(true);
-    findRef.current?.focus();
-    return true;
-  }, [findOpen]);
-  /** ⌘F / 菜单「查找…」：没开会话时给回执，不静默。 */
-  const openFindBar = useCallback((): void => {
-    if (activeIdRef.current === null) { toast.error("先打开一个任务再查找"); return; }
-    setFindOpen(true);
-    findRef.current?.focus();
-  }, []);
   useAppCommands({ togglePane, closeLastPane, newSession: newSessionInChat, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, inspectorOverlay, inspectorCollapsed, activeRightTab, cancelRunHeal, runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, asksForActive, pendingClarify, pendingPlan, requestPickElement, outlineOpen, setOutlineOpen, stick, toggleInspector, toggleFocusMode, handleOpenPalette, pickAndAddProject, setSettingsSection, setSettingsOpen, paletteOpen, findOpen, setFindOpen, closeFind, startBarRename, findStep, closeSessionToHome, cycleSessionOrToast, handlePaletteAction, openFindBar, findRef, setDragOverApp, projectsRef, handleAddProject });
-
-    // v6 交付卡：同一份投影同时供卡片与"最后一轮"判定（恢复上一版只对最后一轮有意义）。
-  const deliveries = useMemo(() => turnDelivery(events), [events]);
-  const lastDeliveryRound = deliveries.length > 0 ? deliveries[deliveries.length - 1]?.round : undefined;
-  // 批 3：流尾序列 = 有交付的轮出卡；空轮不出内容（2026-10-24 弱行撤下）。
-  const deliveryTrailItems = useMemo(
-    () => deliveryTrail(deliveries),
-    [deliveries],
-  );
 
   const handleOpenArtifact = useCallback<NonNullable<StreamActions["onOpenArtifact"]>>((a) => {
   if (activeWorkspace === null) return;
@@ -922,43 +638,16 @@ export function useWorkbenchModel() {
     (err: unknown) => { toast.error(err instanceof Error ? err.message : String(err)); },
   );
   }, [activeWorkspace, openPreview]);
-  const streamActions = useMemo<StreamActions>(() => ({
-  feedback,
-  feedbackBusy,
-  pinBusy,
-  annotationPending,
-  onPin: handlePin,
-  ...(pinnedEventIds.size > 0 ? { pinnedEventIds } : {}),
-  onFeedback: handleFeedback,
-  onRevertTurn: handleRevertTurn,
-  onCopyText: handleCopyText,
-  onOpenAttachment: openAttachment,
-  onBranch: handleBranch,
-  onEditRound: handleEditUser,
-  onSpeak: handleSpeak,
-  speakingEventId,
-  onToggleFold: toggleFoldRound,
-  // 错误行「重试」：最后一轮输入再跑一轮（追加；运行中 Stream 侧不摆按钮）
-  onRetryLast: handleRetryLast,
-  /** denied 收束后的「换个办法继续」：重发同一句 + 一句「请换个办法」的前情。 */
-  onRetryAfterDenial: () => handleRetryLast(true),
-  running: runningActive,
-  // 产物直达（2026-10-16）：工具交付的东西给一个入口，指向**落盘那一份**
-  // （不是模型在回复里重新抄的那份）。可预览的走 openPreview，其余回落 Finder。
-  onOpenArtifact: handleOpenArtifact,
-  }), [feedback, feedbackBusy, pinBusy, annotationPending, handlePin, pinnedEventIds, handleFeedback,
-    handleRevertTurn, handleCopyText, openAttachment, handleBranch, handleEditUser,
-    handleSpeak, speakingEventId, toggleFoldRound, handleRetryLast, runningActive, handleOpenArtifact]);
+  const streamActions = useWorkbenchStreamActions({
+    feedback, feedbackBusy, pinBusy, annotationPending, handlePin, pinnedEventIds, handleFeedback, handleRevertTurn,
+    handleCopyText, openAttachment, handleBranch, handleEditUser, handleSpeak, speakingEventId,
+    toggleFoldRound, handleRetryLast, runningActive, handleOpenArtifact,
+  });
 
   // P1 侧栏数据面（诚实边界：只同步本进程可见态）：等门集合 + 服务状态点
   //（demo 演示恒可用；真家看 keyConfigured。null = 还没探测到，点标「未检测」不摆假绿）。
   const waitingIdSet = new Set(waitingCounts.current.keys());
   const providerOk = providerInfo === null ? null : (providerInfo.kind === "demo" || providerInfo.keyConfigured);
-  // P2-1 空屏：项目 chip 弹层清单（搜索过滤名字与路径；未加载 = 空数组，列表占位文案在场）。
-  const chipQueryNorm = chipQuery.trim().toLowerCase();
-  const chipList = (chipRecent ?? []).filter((p) =>
-    chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
-  );
   return { themePref, changeTheme, setMode, mode, effectiveMode, permissionDeviates, openComposerMenu, modeBySession, activeOverride, selectSessionMode, activeSurfaceMode, surfaceMode: activeSurfaceMode, pendingSurfaceMode, selectSurfaceMode, setThemePref, setTextSize, setUiSize, setCtrlTabCycle, templates, protocolMismatch,
     activeWorkspace,
     projects,

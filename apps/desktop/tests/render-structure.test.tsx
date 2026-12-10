@@ -16,7 +16,7 @@ import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import { STR } from "../src/renderer/strings";
 import { keysOf } from "../src/renderer/shortcuts";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
-import { readAppSurface, readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 describe("Agent OS shell wiring", () => {
   it("mounts durable pages beside an inert, still-mounted chat workspace", () => {
@@ -680,7 +680,7 @@ describe("C-31 思考行（live）：有计时、可点开", () => {
   });
 
   it("等待动效与启动屏同款：7 格顺时针逐格点亮、图形不转、reduced-motion 停格全色", () => {
-    const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const css = readWorkbenchStyles();
     // 2026-10-26：动效时长/错峰改走 --t-* 令牌（motion-policy M2/M3 的纪律），
     // 断言从「字面量 1.68s」改成「同一条动作令牌 + 七个错峰令牌」，语义不变。
     expect(css).toContain("animation: cairn-cell var(--t-cairn-cell) infinite");

@@ -11,7 +11,7 @@ import { pickedElementContext, pickedElementLabel } from "../src/renderer/picked
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const surface = readAppSurface();
 const composer = read("../src/renderer/components/Composer.tsx");
-const paneDock = read("../src/renderer/components/PaneDock.tsx");
+const browserPane = read("../src/renderer/components/BrowserPane.tsx");
 const drafts = read("../src/renderer/state/drafts.ts");
 
 describe("pickedElementLabel：只上短标签", () => {
@@ -60,7 +60,7 @@ describe("接线：输入区只留 chip", () => {
   it("状态层只发信号，不拼文本；浏览器状态行也只报短标签", () => {
     expect(surface, "旧拼法「HTML 片段：${r.snippet}」全应用已删").not.toContain("HTML 片段：${r.snippet}");
     expect(drafts).toContain("setInjectedElement({ ...r, label, seq: elementSeqRef.current })");
-    expect(paneDock).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
+    expect(browserPane).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
     expect(surface, "旧回执「已选中：<selector>」全应用已删").not.toContain("setNotice(`已选中：${r.selector}`)");
   });
 });

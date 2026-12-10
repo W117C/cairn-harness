@@ -2,11 +2,12 @@
 //
 // 样板（第 1052 页）用的是带 !important 的元素覆盖，只负责「看起来会怎样」；
 // 落地必须回到语义 token 单源，且不碰亮色、不碰反白文字、不扩大浮层降层范围。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 const boot = readFileSync(fileURLToPath(new URL("../src/main/boot-theme.ts", import.meta.url)), "utf8");
 const bootTest = readFileSync(fileURLToPath(new URL("./boot-theme.test.ts", import.meta.url)), "utf8");

@@ -5,11 +5,12 @@
 // 只有 761→760 的 composer 左缘 −256px、正文宽 +255px ⇒ 旧记录的 1440→1200(−144)、
 // 1200→1120(−40) 是「跨几百 px 窗口、列固定居中」的自然响应，假阳性，不该改列宽。
 // 真跳来自 @media (max-width:760px) 的 `.side-wrap { display: none }`。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const audit = readFileSync(fileURLToPath(new URL("../scripts/responsive-audit.cjs", import.meta.url)), "utf8");
 
 const media760 = (() => {

@@ -3,10 +3,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 const src = readAppSurface();
-const css = readFileSync(join(__dirname, "..", "src", "renderer", "styles.css"), "utf8");
+const css = readWorkbenchStyles();
 
 describe("文件窗格可恢复性", () => {
   it("目录与预览都有请求归属，旧响应不能覆盖新请求", () => {

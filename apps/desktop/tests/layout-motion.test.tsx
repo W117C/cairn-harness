@@ -2,6 +2,7 @@
 //   ② 过程带折叠体走 grid-rows 高度过渡（hidden 瞬切退场），减弱动效两路都关；
 //   ③ 流式粒子只挂在正在写的那一行（历史/等待态没有），减弱动效两路都下架。
 //   （R5 的 ① 侧栏收合不摘：本线判卷钉「收起不渲染」是刻意裁决——workbench-sidebar.test.tsx。）
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -9,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Stream } from "../src/renderer/components/Stream";
 import { projectStream } from "../src/renderer/derived/stream";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const procCss = readFileSync(fileURLToPath(new URL("../src/renderer/components/stream-process.css", import.meta.url)), "utf8");
 
 const liveRows = projectStream([

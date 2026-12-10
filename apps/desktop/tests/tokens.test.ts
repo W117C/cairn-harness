@@ -2,12 +2,13 @@
 // brief 原文定值（hex）⇒ tokens.css 以 HSL 三元组直落 + hex 注释保可追溯；亮色给同构一套。
 // 纪律：组件零字面色值——styles.css 文面禁 hex/rgb 字面量（色值只许进 tokens.css）。
 // 钉的是**定值**（不是结构）：改任何一枚都得先改这里是共识。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
-const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const styles = readWorkbenchStyles();
 
 type Rgb = readonly [number, number, number];
 

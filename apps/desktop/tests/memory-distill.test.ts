@@ -90,6 +90,7 @@ describe("接线哨兵（源码级）", () => {
 describe("沉淀分层审批（接线哨兵）", () => {
   const distillSrc = readFileSync(new URL("../../../src/agent/memory/distill.ts", import.meta.url), "utf8");
   const runnerSrc = readFileSync(new URL("../../../src/main/agent-runner.ts", import.meta.url), "utf8");
+  const tailSrc = readFileSync(new URL("../../../src/main/runner-post-loop.ts", import.meta.url), "utf8");
 
   it("distill.ts：按 args.scope 分流（项目层免批直写 / 全局层合并审批问一次）", () => {
     expect(distillSrc).toContain('out.args.scope === "global"');
@@ -98,6 +99,7 @@ describe("沉淀分层审批（接线哨兵）", () => {
   });
 
   it("agent-runner：全局层送审带 scope=global 标记（对话优先跳沉的 trigger 判据仍命中）", () => {
-    expect(runnerSrc).toContain('{ trigger: "session_end_distill", scope: "global" }');
+    expect(runnerSrc).toContain("await scheduleSessionEndDistill({");
+    expect(tailSrc).toContain('{ trigger: "session_end_distill", scope: "global" }');
   });
 });

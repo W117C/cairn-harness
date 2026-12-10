@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 import { ApprovalCard } from "../src/renderer/components/ApprovalCard";
 import { toolStatusOf } from "../src/renderer/components/Stream";
 import { Markdown } from "../src/renderer/markdown";
@@ -50,7 +50,7 @@ describe("审批卡：pending 态可识别、可聚焦", () => {
   });
 
   it("样式：pending 与澄清/方案卡共用同一骨架；risk 只换语义描边与徽标", () => {
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     const pending = /\.card\[data-status="pending_approval"\]\s*\{([^}]*)\}/s.exec(css)?.[1] ?? "";
     expect(pending).toContain("--gate-border: hsl(var(--color-danger) / 45%)");
     expect(pending).toContain("--gate-accent: hsl(var(--color-danger))");
@@ -69,7 +69,7 @@ describe("审批卡：pending 态可识别、可聚焦", () => {
 describe("R1 工具行视觉：单一状态字形 + 文本状态", () => {
   it("去掉重复类型字形与 pill，只保留可扫读的状态文字和语义标记", () => {
     const src = read("../src/renderer/components/ProcessBand.tsx");
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     expect(surface, "ToolKindGlyph 旧字形组件全应用已删").not.toContain("<ToolKindGlyph");
     expect(surface, 'tool-kind 旧类名全应用已删').not.toContain('className="tool-kind"');
     expect(src).toContain('data-cds="TurnStatusStep"');
@@ -106,14 +106,14 @@ describe("代码块：复制状态 2.5s + data-copied", () => {
 
   it("状态机时长 2500ms；成功态有独立颜色，不靠远处 toast", () => {
     const src = read("../src/renderer/markdown.tsx");
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     expect(src).toContain("2500");
     expect(src).toContain("data-copied={copied ? \"true\" : \"false\"}");
     expect(css).toContain('.md-copy[data-copied="true"]');
   });
 
   it("暗色码面：官方灰阶 + 12px 壳 + 36px 头 + 13/1.6 码面", () => {
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.md-code\s*\{[^}]*background:\s*var\(--gray-900\)/s);
     expect(css).toMatch(/\.md-code\s*\{[^}]*border-radius:\s*var\(--radius-composer-card\)/s);
     expect(css).toMatch(/\.md-code-head\s*\{[^}]*height:\s*36px/s);

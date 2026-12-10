@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { userMessageCopy } from "../src/renderer/transcript";
-import { readAppSurface, readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const app = readAppSurface();
@@ -15,7 +15,7 @@ const workbenchSidebar = readRendererFile("panes/WorkbenchSidebar.tsx");
 const composer = read("../src/renderer/components/Composer.tsx");
 const sidebar = read("../src/renderer/components/Sidebar.tsx");
 const stream = read("../src/renderer/components/Stream.tsx");
-const css = read("../src/renderer/styles.css");
+const css = readWorkbenchStyles();
 
 describe("快捷键静默死点（F6/F7 + F5）", () => {
   it("⌘W：主页给回执；在跑的一轮回主页后说明它仍在后台", () => {

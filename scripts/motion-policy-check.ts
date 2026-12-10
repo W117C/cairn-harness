@@ -27,6 +27,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readWorkbenchStyleFiles } from "./lib/workbench-styles";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -936,7 +937,10 @@ export function checkMotionPolicy(target: Target): CheckOutcome {
   const tokensPath = resolve(target.tokens);
   const stickyPath = resolve(target.sticky);
   const rendererDir = resolve(target.renderer);
-  const stylesRaw = readFileSync(stylesPath, "utf8");
+  const styleFiles = stylesPath === join(rendererDir, "styles.css")
+    ? readWorkbenchStyleFiles(rendererDir)
+    : [{ file: stylesPath, text: readFileSync(stylesPath, "utf8") }];
+  const stylesRaw = styleFiles.map(({ text }) => text).join("\n");
   const tokensRaw = readFileSync(tokensPath, "utf8");
   const stickyRaw = readFileSync(stickyPath, "utf8");
   const stylesSrc = stripCssComments(stylesRaw);
@@ -954,6 +958,22 @@ export function checkMotionPolicy(target: Target): CheckOutcome {
     ruleM6(relSticky, stickyRaw, rendererDir),
     ruleM7(decls, relStyles),
   ];
+  // The rules read the combined surface. Return locations in the source file a maintainer can edit.
+  let firstLine = 1;
+  const locations = styleFiles.map(({ file, text }) => {
+    const location = { file: relative(ROOT, file), firstLine };
+    firstLine += text.split("\n").length;
+    return location;
+  }).reverse();
+  for (const result of results) {
+    for (const hit of [...result.findings, ...result.exempted]) {
+      if (hit.file !== relStyles) continue;
+      const location = locations.find((entry) => entry.firstLine <= hit.line);
+      if (location === undefined) continue;
+      hit.file = location.file;
+      hit.line -= location.firstLine - 1;
+    }
+  }
   const failures = results.filter((r) => r.findings.length > 0).length;
   const findingCount = results.reduce((n, r) => n + r.findings.length, 0);
   return { results, failures, findingCount };
@@ -986,7 +1006,7 @@ function parseArgs(argv: string[]): Target {
 export function formatOutcome(outcome: CheckOutcome): string {
   const lines: string[] = [];
   lines.push("[motion-policy-check] 桌面端动效面 · 纪律判卷（设计面 Phase 4）");
-  lines.push("  读面：apps/desktop/src/renderer/styles.css · tokens.css · useStickyScroll.ts · renderer 目录");
+  lines.push("  读面：apps/desktop/src/renderer/styles.css 与 styles/ · tokens.css · useStickyScroll.ts · renderer 目录");
   lines.push("");
   for (const r of outcome.results) {
     const ok = r.findings.length === 0;

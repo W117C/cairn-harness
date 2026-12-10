@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
 
 const vendorDir = fileURLToPath(new URL("../src/renderer/vendor/cds-official/", import.meta.url));
@@ -286,7 +286,7 @@ describe("应用内「减弱动效」要盖住官方组件层（2026-11-12 对�
   });
 
   it("系统偏好那条（全局媒体查询）仍然在——两条入口都要在", () => {
-    expect(readRenderer("styles.css")).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(readWorkbenchStyles()).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });
 

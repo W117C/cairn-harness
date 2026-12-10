@@ -17,6 +17,7 @@
 // 那些断言请**单独读它要的那个文件**（仍是读面迁移，不是改断言）。
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { readWorkbenchStyleFiles } from "../../../../scripts/lib/workbench-styles";
 import { fileURLToPath } from "node:url";
 import * as ts from "typescript";
 
@@ -122,6 +123,11 @@ export function forbiddenWallpaperModuleReferencesInSurface(excluded: readonly s
 /** 读渲染层里的**单个**文件（相对 renderer 根）——位置敏感断言用这个，不用面。 */
 export function readRendererFile(rel: string): string {
   return readFileSync(join(RENDERER_DIR, rel), "utf8");
+}
+
+/** Read the global workbench rules in the order used by the renderer. */
+export function readWorkbenchStyles(): string {
+  return readWorkbenchStyleFiles(RENDERER_DIR).map(({ text }) => text).join("\n");
 }
 
 function listStyleFiles(dir: string, base: string, out: string[]): void {

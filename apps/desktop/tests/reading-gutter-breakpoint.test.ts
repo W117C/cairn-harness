@@ -5,10 +5,10 @@
 // styles.css 的 @media(max-width:920px){ …16px } 被 cairn-theme 的 24px 恒压过，
 // 窄窗气沟断点从来没生效。实测修前 880 窗气沟 24px，修后 16px。
 import { describe, expect, it } from "vitest";
-import { readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, readRendererFile } from "./helpers/app-surface";
 
 const theme = readRendererFile("cairn-theme.css");
-const base = readRendererFile("styles.css");
+const base = readWorkbenchStyles();
 const entry = readRendererFile("main.tsx");
 
 describe("窄窗气沟断点", () => {

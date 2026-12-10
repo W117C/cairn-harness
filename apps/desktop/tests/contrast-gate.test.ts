@@ -7,6 +7,7 @@
 // 于是新增前景档 --accent-brand-ink（同色相同饱和，L 59.6%→46%）：
 //   bg-100 4.52:1 ｜ bg-200 4.30:1 ｜ bg-300 4.10:1
 // 本判卷钉两件事：① 前景档必须真的过线（改令牌就红）；② 原橙当前景只许留在品牌/装饰标名单里。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -95,17 +96,22 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
     ".ap-card-ico",
     ".plugin-mark",
   ];
-  const CSS_FILES = ["../src/renderer/styles.css", "../src/renderer/components/new-session-home.css",
+  const CSS_FILES = ["../src/renderer/components/new-session-home.css",
     "../src/renderer/components/stream-process.css",
     "../src/renderer/components/composer-plan.css", "../src/renderer/components/session-preview.css",
     "../src/renderer/components/sidebar-filter.css", "../src/renderer/components/plugins/plugins.css"];
+
+  const sheets = () => [
+    ["styles.css + styles/", readWorkbenchStyles()],
+    ...CSS_FILES.map((rel) => [rel, read(rel)]),
+  ];
 
   it("逐个点名：名单外的规则不许再用 hsl(var(--accent-brand)) 当 color", () => {
     const offenders: string[] = [];
     const keyframeHues: string[] = [];
     let scannedRules = 0;
-    for (const rel of CSS_FILES) {
-      const raw = read(rel).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [rel, css] of sheets()) {
+      const raw = css.replace(/\/\*[\s\S]*?\*\//g, "");
       // @keyframes 的步进（`20% { … }`）不是状态色，单独走下面的名单核对；
       // 先整块摘掉，否则会把 `from/to/NN%` 当成选择器误判。
       for (const kf of raw.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)) {
@@ -127,7 +133,7 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
   });
 
   it("前景档被真实使用（不是加了个死令牌）", () => {
-    const used = CSS_FILES.map((rel) => read(rel)).join("\n").match(/color:\s*hsl\(var\(--accent-brand-ink\)\)/g) ?? [];
+    const used = sheets().map(([, css]) => css).join("\n").match(/color:\s*hsl\(var\(--accent-brand-ink\)\)/g) ?? [];
     expect(used.length, `--accent-brand-ink 前景用法 ${used.length} 处`).toBeGreaterThanOrEqual(10);
   });
 });
@@ -205,7 +211,7 @@ describe("运行黄的前景档（--color-run-ink）", () => {
   });
 
   it("机械：CSS 里 `color:` 用运行黄的地方必须为 0（前景一律走 ink）", () => {
-    const raw = read("../src/renderer/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const raw = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
     const offenders = [...raw.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter((m) => /(^|[^-\w])color:\s*hsl\(var\(--color-run\)/.test(m[2]))
       .map((m) => m[1].trim().replace(/\s+/g, " "));
@@ -216,7 +222,7 @@ describe("运行黄的前景档（--color-run-ink）", () => {
   });
 
   it("圆点族仍用原档（小色块要鲜度），且只许这几处", () => {
-    const raw = read("../src/renderer/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const raw = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
     const fills = [...raw.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter((m) => /background[^:]*:\s*hsl\(var\(--color-run\)/.test(m[2]))
       .map((m) => m[1].trim().replace(/\s+/g, " "));
@@ -226,7 +232,7 @@ describe("运行黄的前景档（--color-run-ink）", () => {
   });
 
   it("从未发出的类名不许留在样式里（.home-banner-demo 属横幅旧形制残留）", () => {
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     expect(css).not.toContain("home-banner-demo");
     // 2026-12-03：`ProviderBanner` 合并进错误条后 `.home-banner` 整族成了死样式，一并删除；
     // 反向钉住错误条真在用的类名（不是把整族误删）。

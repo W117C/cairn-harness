@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { diffCount, isCurrentDiffRequest } from "../src/renderer/change-diff-state";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 import type { DiffHunkView, DiffLineView } from "../../../src/main/change-diff";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -18,7 +18,7 @@ const state = read("../src/renderer/change-diff-state.ts");
 const inspector = read("../src/renderer/components/Inspector.tsx");
 // 2026-11-03：变更窗格本体已从 PaneDock 抽至 ChangesPane.tsx，判卷锚跟着走。
 const changesPane = read("../src/renderer/components/ChangesPane.tsx");
-const css = read("../src/renderer/styles.css");
+const css = readWorkbenchStyles();
 
 const line = (kind: DiffLineView["kind"]): DiffLineView => ({
   kind, text: "", oldNo: kind === "add" ? null : 1, newNo: kind === "del" ? null : 1,

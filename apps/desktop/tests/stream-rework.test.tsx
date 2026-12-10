@@ -14,9 +14,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
 import { formatDuration, Stream, writeDiffPathOf } from "../src/renderer/components/Stream";
 import { projectStream, roundOfEvent, userTextOfRound } from "../src/renderer/projections";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const styles = readWorkbenchStyles();
 const appSrc = readAppSurface();
 const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8")
   + "\n"

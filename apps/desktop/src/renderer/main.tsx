@@ -7,6 +7,8 @@ import { ToastHost } from "./components/ToastHost";
 import "./codex-palette.css";
 import "./tokens.css";
 import "./styles.css";
+import "./styles/pages.css";
+import "./styles/workbench.css";
 import "./entrance.css";
 import "./wallpaper.css";
 import "./components/ui/ui.css";

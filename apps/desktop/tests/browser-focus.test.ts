@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/PaneDock.tsx", import.meta.url)), "utf8");
+const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/BrowserPane.tsx", import.meta.url)), "utf8");
 
 describe("浏览器地址栏聚焦", () => {
   it("挂载时聚焦；initialUrl 非空则让位", () => {

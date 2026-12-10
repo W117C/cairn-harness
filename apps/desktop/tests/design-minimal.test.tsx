@@ -11,9 +11,9 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsRow } from "../src/renderer/components/settings-ui";
 import { resolveValue, SRC_VALUE } from "./helpers/str-source";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const uiCss = readFileSync(fileURLToPath(new URL("../src/renderer/components/ui/ui.css", import.meta.url)), "utf8");
 function uiBlock(sel: string): string {
   const i = uiCss.indexOf(`\n${sel} {`);

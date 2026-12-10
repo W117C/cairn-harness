@@ -66,7 +66,8 @@ describe("接线面（防拆掉）", () => {
     expect(paneDock).toContain('data-active={kind === active}');
     expect(paneDock).toContain('className="pane-stack"');
     // 原生浏览器视图在前台切换时必须被显式收起/放回（CSS 隐藏管不到 WebContentsView）。
-    expect(paneDock).toContain("hideAllViews()");
-    expect(paneDock).toContain("paneActiveRef");
+    const browser = readRendererFile("components/BrowserPane.tsx");
+    expect(browser).toContain("hideAllViews()");
+    expect(browser).toContain("paneActiveRef");
   });
 });

@@ -7,6 +7,7 @@
 //       实测 848 的窗口里被撑到 1891，.sidenav 于是永远 scrollHeight == clientHeight）。
 //   ② 内容：每个分组默认只渲染最近 10 条，超出时组末尾一行「显示更多（N）」，点开该组全部、再点变「收起」；
 //      搜索/筛选生效时**不截断**（命中项被藏起来就是搜索在说谎）。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import "./helpers/dom-host-install";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,7 @@ import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 import { Sidebar } from "../src/renderer/components/Sidebar";
 import { fire, type ElementNode } from "./helpers/dom-host";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
 const noop = (): void => undefined;
 const NOW = Date.now();

@@ -187,7 +187,7 @@ describe("④ App 哨兵（键位 → 面板）", () => {
 });
 
 describe("⑤ 面板压层（真机遮挡缺陷的意图钉）", () => {
-  const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const styles = readWorkbenchStyles();
   const paletteSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");
   it("命令面板：遮罩 cp-scrim 115、面板 cp-panel 116——面板压在自己的遮罩上（不然鼠标吃不到）", () => {
     expect(paletteSrc).toContain('overlayClassName="cp-scrim"');
@@ -203,7 +203,7 @@ describe("⑤ 面板压层（真机遮挡缺陷的意图钉）", () => {
 import { readFileSync as readFileSync2 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 describe("⑥ 命令面板布局契约（真机量得的缺陷）", () => {
-  const css = readFileSync2(fileURLToPath2(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const css = readWorkbenchStyles();
   const html = renderToStaticMarkup(
     <Command>
       <PaletteContent {...base} />
@@ -241,7 +241,7 @@ describe("设置条目可被活动语言的「设置」搜到", () => {
 
 // 2026-10-21 命令面板 2.0：最近使用 / 上下文动作 / 图标与搜索同义词。
 import { pushRecentAction, visibleRecentActions, PALETTE_RECENT_LIMIT, uniqueSkills } from "../src/renderer/components/CommandPalette";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 describe("命令面板 2.0", () => {
   it("最近使用：去重置顶、上限 4 条", () => {
@@ -276,7 +276,7 @@ describe("命令面板 2.0", () => {
   });
 
   it("面板加宽以容纳图标：620px / 560px 高（仍在 80px 视口边距内）", () => {
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.cp-panel\s*{[^}]*width:\s*min\(620px, calc\(100vw - 80px\)\)/s);
     expect(css).toMatch(/\.cp-panel\s*{[^}]*max-height:\s*min\(640px, 76vh\)/s);
     expect(css).toMatch(/\.cp-ico\s*{[^}]*width:\s*16px/s);
@@ -315,7 +315,7 @@ describe("命令面板 · 技能组", () => {
     expect(appSrc).toContain("onUseSkill={(invoke) =>");
     expect(appSrc).toContain("injectText(");
     expect(paletteSrc).toContain("value={`技能 ${sk.invoke} ${sk.description}`}");
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.cp-stack\s*{[^}]*flex-direction:\s*column/s);
     expect(css).toMatch(/\.cp-trust\s*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
   });
@@ -354,7 +354,7 @@ describe("⑥ 面板键位提示全部走表（第 910 页：文件头自己写�
 });
 
 describe("⑦ 搜索行的焦点不再是「面板里嵌一个小框」（2026-11-03 业主截图）", () => {
-  const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const styles = readWorkbenchStyles();
   const ruleOf = (sel: string): string => {
     const at = styles.indexOf(sel);
     if (at === -1) return "";

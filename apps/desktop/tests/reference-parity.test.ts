@@ -6,12 +6,13 @@
 //
 // 结论：机制层（响应档 / 缓动 / reveal / 阴影 / 滚动渐隐 / 占位入场）已与参考端对齐甚至超前，
 // 这批不新增视觉改动，只把「不会漂」写进机器判卷——防止后续批次无意回退。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 
 describe("响应档：Claude --cds-dur-* 五档", () => {
   it("60ms / 140ms / 200ms / 300ms / 450ms 各归位且都带 --ease-out", () => {

@@ -4,45 +4,27 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, protocol, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { clampToWorkArea, readWindowState, writeWindowState } from "./window-state";
 import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type ThemePreference } from "./boot-theme";
-import { resolveWeatherKind } from "./wallpaper-rotation";
-import { fetchWeather } from "./weather-http";
-import { readWeatherKey, saveWeatherKey } from "./weather-key";
-import { pickWallpaper } from "./wallpaper-pick";
-import { browseDirectory } from "./wallpaper-browse";
-import { resolveDisplays } from "./displays-view";
-import { appendTeamPatch, readTeamRecords, readTeamRoster, saveTeamMemberLifecycle, teamLogPath } from "./team-store";
-import { listSessions, readSessionEvents, workspaceOfSessionsRoot } from "../../../../src/main/sessions";
-import { collectEmptySessionCandidates } from "./empty-session-collect";
-import { openSegmentForSession } from "./session-segments";
-import { defaultStartDeps, dispatchToMember } from "./team-dispatch";
+import { readTeamRecords, readTeamRoster, teamLogPath } from "./team-store";
+import { listSessions, readSessionEvents } from "../../../../src/main/sessions";
+import { defaultStartDeps } from "./team-dispatch";
 import { startRosterMember } from "./team-member-run";
-import { createTeamGroup } from "./team-group";
-import { advanceGroupRound, groupTaskOf } from "./team-round";
-import { grantPatch, projectSecretGrants, requestPatch } from "../../../../src/agent/team/secrets";
-import { projectGroupStream } from "../../../../src/agent/team/stream";
-import { runTeamGroupWave } from "./team-wave-runtime";
-import { memoryPanelFor } from "./memory-panel";
-import { globalMemoryDir, projectMemoryDir } from "../../../../src/agent/memory/store";
-import { planRound } from "../../../../src/orchestration/speech";
+import { projectSecretGrants } from "../../../../src/agent/team/secrets";
 import { TEAM_USAGE_SESSION_CAP, memoryScopes, permissionRows, usageAcrossSessions } from "../../../../src/agent/team/insights";
 import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, runNotificationTarget, shouldNotifyRunSettled } from "./run-notification";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { INVOKE_CHANNELS, PUSH_CHANNELS } from "./channels";
 import { installAppMenu } from "./menu";
 import { handleAttachmentThumb } from "./thumb";
-import { handleWallpaperMedia, openWallpaperStream, registerWallpaperScheme, validateWallpaperFile, WALLPAPER_SCHEME } from "./wallpaper";
+import { handleWallpaperMedia, openWallpaperStream, registerWallpaperScheme, WALLPAPER_SCHEME } from "./wallpaper";
 import type { InvokeChannel, PushChannel } from "./channels";
 // SEMA §3.5/§12：IPC_PROTOCOL_VERSION 是本文件从协议面取的唯一**值**（其余全 type import）——
 // wired 表的 protocolVersion 行把它递给 renderer 比对构建期注入的期望版本。
-import { IPC_PROTOCOL_VERSION, type AddProjectInput, type SessionQueueEntry, type SettingsMigrationSource } from "../../../../src/main/ipc-protocol";
-// M3 终审 Critical 修复：澄清/方案两卡自 M2 起端到端死路（wired 表漏行 ⇒ renderer 调用即
-// reject「No handler registered」）。与 decide 同式——main 进程 import core 出口后直调，
-// 不经 kernel-host 转手（两出口本就是为 IPC 处理函数而生的单例缝，见 agent-runner 各自头注）。
+import { IPC_PROTOCOL_VERSION, type SessionQueueEntry } from "../../../../src/main/ipc-protocol";
 import {
   handleAgentState,
   handleListSkills,
@@ -56,53 +38,33 @@ import {
   handleScheduleRunNow,
   handleScheduleSnapshot,
   handleScheduleUpsert,
-  handleSidechatAsk,
-  handleSidechatCancel,
-  handleSidechatCreate,
-  handleSidechatPromote,
-  handleSidechatState,
-  resolveRunModel,
   serveScheduler,
 } from "../../../../src/main/agent-runner";
-import { suggestNextMessage } from "../../../../src/main/suggest-next";
 import { handleMemoryDelete } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
 import { closeAllLspClients, killAllLspClientsSync, lspServerStatus } from "../../../../src/tools/lsp";
 import { killAllTrackedChildren } from "../../../../src/tools/process";
 import { settleAllBackgroundTasks } from "../../../../src/tools/background-tasks";
 import {
-  getAppVersion,
   getSettings,
   handleProviderKeyDelete,
   handleProviderKeySet,
   handleProviderKeyStatus,
-  handleLicenseImport,
   handleUpdateCheck,
   initBuildInfo,
   initUpdateContext,
   onboardingGroups,
   providerInfo,
-  reloadSettings,
-  setSettings,
-  store,
 } from "../../../../src/main/settings-handlers";
 import {
-  handleFeedbackList, handlePinSet, handlePinList,
-  handleFeedbackSubmit,
+  handlePinSet,
+  handlePinList,
   handleSessionAssignProject,
-  handleSessionDelete,
-  handleSessionFork,
-  handleSessionRename,
-  handleSessionRevert,
   handleChangeDiff,
-  handleSnapshotRestore,
   handleWorkspaceListDir,
   handleWorkspaceReadText,
   handleSessionSetArchived,
-  requireSessionsDir,
-  requireSessionMetadata,
   handleSessionSetPinned,
-  resolveSessionRoot,
 } from "../../../../src/main/session-handlers";
 import { sessionExists } from "../../../../src/main/sessions";
 import { getLastWorkspace } from "../../../../src/main/runner-workspace";
@@ -116,12 +78,7 @@ import { createDesktopImHost, defaultSessionsRoot, type DesktopImHostInput } fro
 import type { ImHost } from "../../../../src/im/host";
 import { installSafeStorageBackend } from "../../../../src/agent/plugins/secrets";
 import { pluginDataRootOf } from "../../../../src/agent/plugins";
-import { validateUserMcpServer } from "../../../../src/agent/plugins/user-mcp";
-import { McpManager } from "../../../../src/agent/plugins/mcp";
-import { UserIntegrationSettings } from "../../../../src/main/user-integration-settings";
-import { SubagentSettings } from "../../../../src/main/subagent-settings";
 import { handleIdleTaskEnqueue, handleIdleTaskList, handleIdleTaskUpdate } from "../../../../src/main/scheduler-runtime";
-import { SettingsMigration } from "./settings-migration";
 import { injectStoredProviderKey } from "../../../../src/main/provider-key-inject";
 import { createKernelHost, canonicalWorkspacePath, setKeepAwakeApplier } from "./kernel-host";
 import {
@@ -137,31 +94,31 @@ import { ProjectRegistry } from "../../../../src/main/project-registry";
 import { customProvidersPath, loadCustomProviders } from "../../../../src/main/custom-provider-store";
 import { customProviderListPayload } from "./provider-custom-list";
 import { installCustomProviders } from "../../../../src/providers/registry";
-import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } from "../../../../src/main/provider-setup";
+import { prepareCustomProvider } from "../../../../src/main/provider-setup";
 import { createProjectFolder } from "../../../../src/main/project-create";
-import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } from "../../../../src/main/project-templates";
+import { createProjectFromTemplate } from "../../../../src/main/project-templates";
 import { PreviewRuntime } from "../../../../src/main/project-preview";
 import { exportProject } from "../../../../src/main/project-export";
-import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
-import { resolveEntry } from "../../../../src/main/workspace-fs";
 import { createEvolveIpcHandlers } from "./evolve-ipc";
 import { createPluginIpcHandlers } from "./plugin-ipc";
+import { createNativeIpcHandlers } from "./ipc/native-ipc";
+import { createProviderProjectIpcHandlers, savePreparedProvider } from "./ipc/provider-project-ipc";
+import { createSessionIpcHandlers } from "./ipc/session-ipc";
+import { createTeamImIpcHandlers } from "./ipc/team-im-ipc";
+import { createWallpaperPrefsIpcHandlers } from "./ipc/wallpaper-prefs-ipc";
 import { attachSmokeProbe } from "./smoke-probe";
 import { readCapabilities } from "../../../../src/main/doctor";
 import { gitClone, gitStatus } from "../../../../src/main/git-ops";
 import { searchWorkspace } from "../../../../src/main/workspace-search";
-import { saveTempFile, cleanupPasteTempFiles } from "./temp-file";
+import { cleanupPasteTempFiles } from "./temp-file";
 import { quitWarningMessage, restartWarningMessage, shouldWarnBeforeQuit } from "./quit-guard";
 import { acquireSingleInstance } from "./single-instance";
 import { rendererCrashNotice } from "./crash-recovery";
 import { createAppLog, teeConsole } from "./app-log";
-import { buildDiagnosticsBundle, readLogTail } from "./diagnostics-bundle";
 import { readBuildInfoSync } from "../../../../src/main/build-info";
-import { buildPreferencesExport, defaultPreferences, readPreferencesFile } from "../../../../src/main/preferences";
-import { annotateProjectPresence, missingProjectPathError, relocateRegisteredProject } from "./project-presence";
+import { annotateProjectPresence, missingProjectPathError } from "./project-presence";
 import { isGitRepository } from "../../../../src/agent/worktree";
-import type { DiscoveryProtocol } from "../../../../src/providers/discovery";
 import type { ProviderSaveRequest, SearchSettingsInput } from "../../../../src/main/ipc-protocol";
 
 // M4-5 即时重注别名（providerKeySet 保存成功 → 免重启生效）：wired 表在装配段（whenReady）之前，
@@ -194,16 +151,6 @@ const readThemePreference = (): ThemePreference => {
 };
 /** P1 主窗与弹窗的首帧底色只由主题决定；壁纸偏好留给 P3，不参与原生材料。 */
 const bootBackground = (): string => bootBackgroundFor(resolveBootTheme(readThemePreference(), nativeTheme.shouldUseDarkColors));
-
-// ---- v7 朗读宿主（§2.2 消息操作条 read aloud）----
-// macOS 系统 say：无 npm 依赖、无网络、进程随应用退出清理；重复调用先停上一条（一次只念一条）。
-let speakProc: { kill: () => void } | null = null;
-function stopSpeakingNow(): void {
-  if (speakProc !== null) {
-    try { speakProc.kill(); } catch { /* 已退出 */ }
-    speakProc = null;
-  }
-}
 
 // ---- §2.1 完成通知：会话 run 收束且窗口整体失焦时发 OS 通知 ----
 // 近似口径（如实记）：渲染层没有「你正在看哪个会话」的主进程镜像，这里用「窗口整体失焦 = 你不在看」
@@ -319,25 +266,7 @@ const resolveWorkspace = (): string => windowWorkspaces.require();
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
-const userIntegrations = new UserIntegrationSettings(pluginDataRoot);
-const subagentSettings = new SubagentSettings();
-const settingsMigration = new SettingsMigration({
-  async pickFiles(source) {
-    const claude = source === "claude-code";
-    const result = await dialog.showOpenDialog({
-      title: claude ? "选择 Claude Code 配置" : "选择 Codex 配置",
-      defaultPath: join(homedir(), claude ? ".claude" : ".codex"),
-      properties: ["openFile", "multiSelections", "showHiddenFiles"],
-      filters: [{ name: "配置文件", extensions: claude ? ["md", "json"] : ["md", "toml", "json"] }],
-    });
-    return result.canceled ? null : result.filePaths;
-  },
-  getInstructions: async () => (await getSettings()).customInstructions,
-  importInstructions: (content) => store().importCustomInstructions(content),
-  listMcpNames: () => userIntegrations.listMcpNames(),
-  importMcp: (servers) => userIntegrations.importMcp(servers),
-});
-
+const wallpaperPrefsHandlers = createWallpaperPrefsIpcHandlers({ userData, pluginDataRoot, applyNativeTheme });
 // 自定义 provider（工作区的 `.agent/providers.json`）：与 CLI **同一条装载路径**，而且必须在
 // 任何一次 run 之前装上（provider 解析、档位表、适配器 baseURL 三处都读它）。
 // 配坏了不拦启动：桌面端把一个配置文件当成启动前置条件，会把用户挡在门外连界面都进不去；
@@ -525,16 +454,6 @@ async function assertSessionLivesHere(root: string, sessionId: string): Promise<
   }
 }
 
-async function mutateSession<T>(
-  id: string, workspace: unknown, mutate: (root: string) => Promise<T>, renamedTo?: (result: T) => string,
-): Promise<T> {
-  const root = await explicitSessionsRoot(workspace) ?? await resolveSessionRoot(id);
-  if (root === null) throw new Error(`会话不存在: ${id}`);
-  const result = await mutate(root);
-  host.forgetSession(id, workspaceOfSessionsRoot(root) ?? undefined, renamedTo?.(result));
-  return result;
-}
-
 /** 包含版：等于某个根**或**落在某个根之内就放行。
  *  落在根之内这一支是给"工作区里 agent 交付的单文件交付物也要能预览"留的
  *  （产品明确支持的一路，不能顺手砍掉）。软链逐段解析后再判
@@ -546,16 +465,8 @@ async function resolveKnownProjectTarget(p: string): Promise<string | null> {
 // v2.14：桌面端调度器 stop 句柄（whenReady 里 serveScheduler 返回；will-quit 停表）。
 let stopDesktopScheduler: (() => void) | null = null;
 
-// M3 收口（重审照亮）：projects.json 存量项目启动 rehydrate。addProject 只在本次进程内
-// host.addWorkspace——重启后 host.workspaces 退回装配单元素，已注册工作区的会话不经
-// listSessions 出现，点该分组发消息即 createSession 白名单 throw（T3「添加工作区」跨重启断点）。
-// 启动即按注册表回灌：addWorkspace 去重幂等（与装配 workspace 重叠安全）；软删除记录
-// list() 默认不返回，不复活。fail-soft：ProjectRegistry 构造不抛（纯字段存储），损坏在
-// 异步 load() 显式抛 ProjectRegistryCorruptError——在此捕获 console.error 不阻启动
-// （projects.json 损坏时 listProjects/addProject 通道仍 fail-visible，rehydrate 缺席只影响旧分组）。
-// 保留 Promise 给 IPC 面：渲染层首屏的 listSessions 必须等回灌完成再扫。
-// 旧实现是裸 `void` IIFE ⇒ 首屏若抢在 list 完成前到达，另一个项目的会话不在清单里，
-// 启动恢复会把它判成「不存在」并永久清 key（跨区恢复在冷启动时随机失效）。
+// 启动恢复所有仍登记的工作区。首屏 listSessions 必须等待回灌，避免把旧项目会话误判为不存在。
+// addWorkspace 幂等，注册表默认略过软删除。读档失败留日志，项目通道仍返回原错误。
 const projectRehydrate = (async () => {
   try {
     for (const p of await projectRegistry.list()) host.addWorkspace(p.path);
@@ -564,15 +475,6 @@ const projectRehydrate = (async () => {
   }
 })();
 
-// 全通道接真（B3 修复）：`wired` 收成**全键** Record<InvokeChannel, …>，不再是 Partial——
-// 少一行 ⇒ tsc 当场红（比旧的 `if (handler)` 静默跳过早一个数量级）。M1 起这表漏行三连
-// （getProviderInfo → submitClarify → decidePlan）：AgentApi/channels/preload 三面都齐、wired
-// 独缺一行，renderer 调用即 reject「No handler registered」而被 void 吞掉 ⇒ 静默死路。
-// 注册循环同步去掉 `if (handler)` 分支：表是全键，缺键是编译期错误，不存在"未接线"这个态。
-// 将来真要留一条 v1 不做的通道，唯一合法出口是显式 fail-loud handler（返回
-// { ok:false, error:"…（暂未实现）" }），而不是从表里删行——删行 = 编译红。
-// addProject 一行仍记 M3-3 修复轮的语义：透传之外在成功后同步 host.addWorkspace(record.path)，
-// 新工作区并入 host 扫描面（main 进程内直调，不经 IPC、renderer 无感知自动生效）。
 const evolveHandlers = createEvolveIpcHandlers(resolveWorkspace);
 const { pluginInstallJobs, ...pluginHandlers } = createPluginIpcHandlers({
   userData,
@@ -616,18 +518,25 @@ const teamInsightsOf = async (
   return { permissions, memory: memoryScopes(members as never), usage };
 };
 
-/** IM 密钥落盘（safeStorage）：返回值只报成败，值不进日志、不进连接记录。 */
-const imPutSecret = async (storeKey: string, value: string): Promise<{ ok: boolean; error?: string }> => {
-  const backend = providerKeyBackend();
-  if (backend === null) return { ok: false, error: "安全存储不可用（headless 或 safeStorage 不可用），密钥拒存" };
-  try {
-    await backend.set(storeKey, value);
-    return { ok: true };
-  } catch {
-    return { ok: false, error: "密钥保存失败：请检查安全存储与权限" };
-  }
-};
+const teamImHandlers = createTeamImIpcHandlers({
+  explicitSessionsRoot,
+  teamInsightsOf,
+  run: async (req) => await (wired.run as (x: unknown) => Promise<{ ok?: boolean; error?: string }>)(req),
+  hasWorkspace: host.hasWorkspace,
+  getImHost: () => imHost,
+});
+const providerProjectHandlers = createProviderProjectIpcHandlers({
+  projectRegistry, host, previewRuntime, workspace, pickedDirs,
+});
+const sessionHandlers = createSessionIpcHandlers({
+  host, knownProjectRoots, explicitSessionsRoot, resolveWorkspace, workspaceContext,
+});
+const nativeHandlers = createNativeIpcHandlers({
+  resolveWorkspace, terminalHost, browserHost,
+  spawnSpeech: (t) => spawn("say", ["--", t.slice(0, 8000)], { stdio: "ignore" }),
+});
 
+// 保留完整的通道清单，便于编译器与测试逐键核对主进程注册。
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 全局联网搜索（2026-12-09）：配置只存全局 settings.json，不再绑工作区——
   // 没打开项目也能配。workspace 只作历史按项目密钥的只读回退键（可空）。
@@ -702,15 +611,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   queueGet: (sessionId, workspace) => host.queueGet(sessionId as string, workspace as string | undefined),
   queueSet: (sessionId, items, workspace) =>
     host.queueSet(sessionId as string, items as SessionQueueEntry[], workspace as string | undefined),
-  // M3 小修（M1 六通道清单遗留缺口）：channels.ts 有 getProviderInfo 通道、preload 程序化桥自动
-  // 透传、App.tsx 挂载即调，wired 表却从没这行 ⇒ renderer 调用即 reject「No handler registered」，
-  // 模型选择器自 M2 起静默失效（providerInfo 恒 null）。实现直走 settings-handlers 的同名 read
-  // model（无参异步，kernel-host 已注入 resolveProviderKind 依赖面），选择器恢复真值目录。
-  // 2026-12-03 业主第 9 条：失败时把**原始路径与错误**写进日志。
-  // providers.json 的路径是 `<workspace>/.agent/providers.json`，而启动期的 workspace
-  // 取决于 `CAIRN_DESKTOP_WORKSPACE` / 打包态的 `userData/workspace` / 开发态仓库根
-  // —— 也就是说它**依赖启动位置**，不是用户当前打开的那个项目。真出问题时，
-  // 日志里必须有这个路径，否则「列表读取失败」只能靠猜。
+  // 模型目录读取失败时，记录当前窗口的工作区、providers.json 路径和原始错误。
+  // 窗口尚未选择工作区时，诊断回落到启动工作区。
   getProviderInfo: () => providerInfo().catch((err: unknown) => {
     const ws = workspaceContext() ?? workspace;
     console.error(
@@ -726,9 +628,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       try { return (await stat(path)).isDirectory(); } catch { return false; }
     }, isGitRepository);
   },
-  relocateProject: (id, path) => relocateRegisteredProject(String(id), String(path), projectRegistry, host, workspace),
-  // v11：最近打开标（打开会话/切项目时 renderer 调用；未知 id 拒绝上抛）。
-  touchProject: (id) => projectRegistry.touch(String(id)),
+  relocateProject: providerProjectHandlers.relocateProject,
+  touchProject: providerProjectHandlers.touchProject,
   // ③「新建项目」：建同名文件夹 → 登记 → 同步进 host 工作区面。
   // 两段失败分开报：建目录失败（名字非法/已存在/没权限）与登记失败是两回事，
   // 而且登记失败时目录**已经建好了** —— 消息里必须给出那个路径，否则用户找不到它。
@@ -742,21 +643,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       ...(parent.parentDir !== undefined ? { parentDir: parent.parentDir } : {}),
     });
     if (!made.ok) return { ok: false, reason: made.reason, message: made.message };
-    try {
-      const record = await projectRegistry.add({ name: made.name, path: made.path });
-      host.addWorkspace(record.path);
-      return { ok: true, name: made.name, path: record.path };
-    } catch (err) {
-      return {
-        ok: false,
-        reason: "register-failed",
-        message: `文件夹已建好：${made.path}，但登记失败（${err instanceof Error ? err.message : String(err)}）——可以用「添加已有文件夹」把它加进来`,
-      };
-    }
+    return await providerProjectHandlers.registerCreatedProject(made, "文件夹");
   },
-  // v6 模板建项：一次拿到**可运行的项目**（模板文件 + .cairn/project.json），登记后并入工作区面。
-  // 两段失败分开报与 createProject 同式；区别是这里回滚由 core 服务负责（不把半个项目留给用户）。
-  projectTemplates: () => Promise.resolve(templateCatalog()),
+  projectTemplates: providerProjectHandlers.projectTemplates,
   projectCreateFromTemplate: async (req) => {
     const r = req as { name?: string; templateId?: string; parentDir?: string };
     // 批 133：与 createProject 同一条父目录闸（同形漏洞，不各写一套）。
@@ -768,17 +657,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       ...(parent.parentDir !== undefined ? { parentDir: parent.parentDir } : {}),
     });
     if (!made.ok) return { ok: false, reason: made.reason, message: made.message };
-    try {
-      const record = await projectRegistry.add({ name: made.name, path: made.path });
-      host.addWorkspace(record.path);
-      return { ok: true, name: made.name, path: record.path, parentDir: made.parentDir, templateId: made.templateId };
-    } catch (err) {
-      return {
-        ok: false,
-        reason: "register-failed",
-        message: `项目已建好：${made.path}，但登记失败（${err instanceof Error ? err.message : String(err)}）——可以用「添加已有文件夹」把它加进来`,
-      };
-    }
+    const registered = await providerProjectHandlers.registerCreatedProject(made, "项目");
+    return registered.ok ? { ...registered, parentDir: made.parentDir, templateId: made.templateId } : registered;
   },
   // v6 预览运行时（宿主见 project-preview.ts；状态经 onPreviewState 推送）。
   // 预览会**在该目录跑 vite**（加载并执行它的 vite.config.js）⇒ 路径必须先过已知工作区门。
@@ -796,10 +676,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     }
     return await previewRuntime.start(canonical);
   },
-  previewStop: (projectPath) => previewRuntime.stop(String(projectPath)),
-  previewStatus: (projectPath) => Promise.resolve(previewRuntime.status(String(projectPath))),
-  // v12 导入诊断（ADR 0004 §4）：只读判定，不写盘、不登记——诊断只提示不阻断。
-  projectDiagnose: (projectPath) => diagnoseProjectDirectory(String(projectPath)),
+  previewStop: providerProjectHandlers.previewStop,
+  previewStatus: providerProjectHandlers.previewStatus,
+  projectDiagnose: providerProjectHandlers.projectDiagnose,
   // v6 导出：位置由用户选（系统目录选择器）；取消不是错误，不弹失败条。
   projectExport: async (projectPath) => {
     // 导出源目录也是**落点**（整份拷走）⇒ 与预览同口径先过已知工作区门。
@@ -813,80 +692,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     if (!r.ok) return { ok: false, error: r.message };
     return { ok: true, dest: r.dest, copiedFiles: r.copiedFiles };
   },
-  // v59 团队名单：读团队事件日志 → 投影成名单。团队档取当前用户档（成员不得宽于团队）。
-  teamRoster: async () => {
-    const s = await getSettings();
-    // 团队档＝用户当前档（`settings.mode`）；成员档不得超过它。
-    const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), s.mode);
-    return {
-      members: roster.members.map((m) => ({
-        id: m.id, name: m.name, role: m.role, tier: m.tier, capabilities: m.capabilities,
-        memoryScope: m.memoryScope,
-        ...(m.model === undefined ? {} : { model: m.model }),
-        ...(m.thinking === undefined ? {} : { thinking: m.thinking }),
-      })),
-      insights: await teamInsightsOf(roster, s),
-      clamped: roster.clamped,
-      rejected: roster.rejected,
-      records: roster.records,
-    };
-  },
-  // v59 写一条成员档案：新增 / 改档 / 移除 / 恢复都是同一条通道。移除＝写墓碑，不删历史；
-  // restore 优先于 remove，世代只由主进程生成。读名单与追加必须共用成员记忆生命周期锁。
-  teamMemberSave: async (raw) => {
-    const input = (raw ?? {}) as { id?: unknown; name?: unknown; role?: unknown; tier?: unknown; memoryScope?: unknown; remove?: unknown; restore?: unknown };
-    const id = String(input.id ?? "");
-    const path = teamLogPath(app.getPath("userData"));
-    let roster: Awaited<ReturnType<typeof readTeamRoster>>;
-    try {
-      roster = await saveTeamMemberLifecycle({
-        path,
-        memoryHome: globalMemoryDir(),
-        teamTier: (await getSettings()).mode,
-        member: {
-          id,
-          ...(input.restore === true ? { restore: true } : {}),
-          ...(input.remove === true ? { remove: true } : {}),
-          fields: {
-            ...(input.name === undefined ? {} : { name: String(input.name) }),
-            ...(input.role === undefined ? {} : { role: String(input.role) }),
-            ...(input.tier === undefined ? {} : { tier: String(input.tier) }),
-            ...(input.memoryScope === undefined ? {} : { memoryScope: String(input.memoryScope) }),
-          },
-        },
-      });
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-    const s = await getSettings();
-    return {
-      ok: true,
-      roster: {
-        members: roster.members.map((m) => ({
-          id: m.id, name: m.name, role: m.role, tier: m.tier, capabilities: m.capabilities,
-          memoryScope: m.memoryScope,
-          ...(m.model === undefined ? {} : { model: m.model }),
-          ...(m.thinking === undefined ? {} : { thinking: m.thinking }),
-        })),
-        insights: await teamInsightsOf(roster, s),
-        clamped: roster.clamped,
-        rejected: roster.rejected,
-        records: roster.records,
-      },
-    };
-  },
-  // v62 给成员派活：开一条归属该成员的会话（`session_meta.member`），任务书成为第一句。
-  // 成员必须真在团队日志里（不认的字 id 一律拒）；**不自动开跑**——按不按发送由人决定。
-  teamMemberDispatch: async (memberId, task, workspace) => {
-    const root = await explicitSessionsRoot(typeof workspace === "string" ? workspace : undefined);
-    if (root === undefined) return { ok: false, error: "没有可用的会话根" };
-    const id = typeof memberId === "string" ? memberId : "";
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { ok: false, error: "成员 id 不合法" };
-    const settings = await getSettings();
-    const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), settings.mode);
-    if (!roster.members.some((m) => m.id === id)) return { ok: false, error: "成员不在名单里（先建档案再派活）" };
-    return await dispatchToMember({ sessionsRoot: root, memberId: id, task: typeof task === "string" ? task : "" });
-  },
+  teamRoster: teamImHandlers.teamRoster,
+  teamMemberSave: teamImHandlers.teamMemberSave,
+  teamMemberDispatch: teamImHandlers.teamMemberDispatch,
   // v63 派活并开跑：建归属会话（只写归属）→ 交给 run 通道写任务书并开跑。
   // 任务书**不由这里写**：同一条任务只能有一条写入路径，否则会话里会出现两条一样的 user_message。
   teamMemberStart: async (memberId, task, workspace) => {
@@ -916,242 +724,29 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       },
     );
   },
-  // v64 建团队会话：一条带 `group=1` 标记的会话（共享流＝它自己的事件流）。
-  teamGroupCreate: async (name, workspace) => {
-    const root = await explicitSessionsRoot(typeof workspace === "string" ? workspace : undefined);
-    if (root === undefined) return { ok: false, error: "没有可用的会话根" };
-    return await createTeamGroup({ sessionsRoot: root, ...(typeof name === "string" && name.trim() !== "" ? { name } : {}) });
-  },
-  // v65 群的一轮：轮次落群会话补丁，下一位按名单轮转（成员从团队日志读，空名单拒）。
-  teamGroupNext: async (sessionId, workspace, start) => {
-    const root = await explicitSessionsRoot(typeof workspace === "string" ? workspace : undefined);
-    if (root === undefined) return { ok: false, error: "没有可用的会话根" };
-    const id = typeof sessionId === "string" ? sessionId : "";
-    if (id === "") return { ok: false, error: "没有指定群会话" };
-    const settings = await getSettings();
-    const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), settings.mode);
-    const advanced = await advanceGroupRound({
-      sessionsRoot: root, sessionId: id, memberIds: roster.members.map((m) => m.id),
-      members: roster.members.map((m) => ({ id: m.id, name: m.name, chair: /主持/.test(m.role) })),
-    });
-    if (advanced.ok !== true || start !== true || advanced.speaker === undefined) return advanced;
-    // 轮到谁，就把群里最后一句交给谁开跑（任务书＝群里最后一条 user_message；没有就不派）。
-    const events = await readSessionEvents(root, id).catch(() => []);
-    const task = groupTaskOf(events);
-    if (task === null) return { ...advanced, error: "群里还没有一句话，没得派" };
-    // v76：一轮里被 @ 到的人按**波次**顺序跑，每人开跑前重读共享流（后面的人看得见前面刚说的）。
-    const groupWorkspace = workspaceOfSessionsRoot(root);
-    if (groupWorkspace === null) return { ...advanced, error: "群会话根缺少工作区" };
-    const wave = await runTeamGroupWave(
-      {
-        sessionsRoot: root,
-        sessionId: id,
-        workspace: groupWorkspace,
-        members: roster.members,
-        maxMode: settings.mode,
-        speakers: advanced.speakers ?? [advanced.speaker],
-        task,
-      },
-      {
-        ...defaultStartDeps(async (req) => await (wired.run as (x: unknown) => Promise<{ ok?: boolean; error?: string }>)(req)),
-        grants: projectSecretGrants(await readTeamRecords(teamLogPath(app.getPath("userData")))),
-        sessionsRootFor: explicitSessionsRoot,
-        hasWorkspace: host.hasWorkspace,
-      },
-    );
-    if (wave.failed !== undefined) return { ...advanced, error: wave.failed.error, wave: wave.ran };
-    return { ...advanced, sessionId: wave.ran[0]?.sessionId, wave: wave.ran };
-  },
-  // v71 记忆面板：三层目录数一遍（只读、不建目录），交给核心纯投影折成行。
-  teamMemoryPanel: async (workspace) => {
-    try {
-      const settings = await getSettings();
-      const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), settings.mode);
-      const ws = typeof workspace === "string" && workspace !== "" ? workspace : (getLastWorkspace() ?? process.cwd());
-      const home = globalMemoryDir();
-      const view = await memoryPanelFor({
-        projectDir: projectMemoryDir(ws),
-        teamDir: home,
-        memoryHome: home,
-        members: roster.members.map(({ id, memoryGeneration }) => ({ id, ...(memoryGeneration ? { memoryGeneration } : {}) })),
-      });
-      return { ok: true, rows: view.rows, total: view.total, missingScopes: view.missingScopes };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
+  teamGroupCreate: teamImHandlers.teamGroupCreate,
+  teamGroupNext: teamImHandlers.teamGroupNext,
+  teamMemoryPanel: teamImHandlers.teamMemoryPanel,
   // ---- v80 IM 通道：宿主端点薄映射（宿主为空 = 未挂载，fail-visible 不装死）──────
   imList: async () => {
     if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
     return { ok: true, ...imHost.view() };
   },
-  imAdd: async (input) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    const raw = (input ?? {}) as { platform?: unknown; fields?: unknown; sessionId?: unknown; workspace?: unknown };
-    if (typeof raw.workspace === "string" && raw.workspace !== "" && !host.hasWorkspace(raw.workspace)) {
-      return { ok: false, error: "工作区未注册" };
-    }
-    const fields = typeof raw.fields === "object" && raw.fields !== null ? (raw.fields as Record<string, string>) : {};
-    const result = await imHost.add({
-      platform: String(raw.platform ?? ""),
-      fields,
-      ...(typeof raw.sessionId === "string" && raw.sessionId !== "" ? { sessionId: raw.sessionId } : {}),
-      ...(typeof raw.workspace === "string" && raw.workspace !== "" ? { workspace: raw.workspace } : {}),
-      putSecret: imPutSecret,
-    });
-    return result;
-  },
-  imUpdate: async (input) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    const raw = (input ?? {}) as { id?: unknown; sessionId?: unknown; enabled?: unknown; fields?: unknown };
-    return await imHost.update({
-      id: String(raw.id ?? ""),
-      ...(typeof raw.sessionId === "string" ? { sessionId: raw.sessionId } : {}),
-      ...(raw.enabled !== undefined ? { enabled: raw.enabled === true } : {}),
-      ...(typeof raw.fields === "object" && raw.fields !== null ? { fields: raw.fields as Record<string, string> } : {}),
-      putSecret: imPutSecret,
-    });
-  },
-  imRemove: async (id) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    const result = await imHost.remove(String(id ?? ""));
-    // 密钥条目随连接删除（键名从移除前的记录里拿）。
-    if (result.ok === true && result.secretKeys !== undefined) {
-      const backend = providerKeyBackend();
-      for (const storeKey of Object.values(result.secretKeys)) await backend?.delete(storeKey).catch(() => undefined);
-    }
-    return { ok: result.ok, ...(result.error === undefined ? {} : { error: result.error }) };
-  },
-  imPair: async (id, senderId, allow) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    return await imHost.pair(String(id ?? ""), String(senderId ?? ""), allow === true);
-  },
-  imUnpair: async (id, senderId) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    return await imHost.unpair(String(id ?? ""), String(senderId ?? ""));
-  },
-  imRetry: async (id) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    await imHost.retry(String(id ?? ""));
-    return { ok: true };
-  },
-  // v81 扫码登录：出码与查状态（确认后宿主建连；密钥走 imPutSecret 落 safeStorage）。
-  imLoginStart: async (platform) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    return await imHost.loginStart(String(platform ?? ""));
-  },
-  imLoginWait: async (input) => {
-    if (imHost === null) return { ok: false, error: "IM 宿主未就绪" };
-    const raw = (input ?? {}) as { platform?: unknown; loginId?: unknown };
-    return await imHost.loginWait({
-      platform: String(raw.platform ?? ""),
-      loginId: String(raw.loginId ?? ""),
-      putSecret: imPutSecret,
-    });
-  },
-  // v70 群聊共享流：读群会话自己的事件流（单一面），带轮与说话人，截断如实。
-  teamGroupStream: async (sessionId, workspace, limit) => {
-    const root = await explicitSessionsRoot(typeof workspace === "string" ? workspace : undefined);
-    if (root === undefined) return { ok: false, error: "没有可用的会话根" };
-    const id = typeof sessionId === "string" ? sessionId : "";
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { ok: false, error: "会话 id 不合法" };
-    try {
-      const events = await readSessionEvents(root, id);
-      const view = projectGroupStream(events, typeof limit === "number" && limit > 0 ? { limit } : {});
-      return { ok: true, items: view.items, dropped: view.dropped, truncated: view.truncated };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v68 密钥申请：成员发起 pending（人审批走 teamSecretGrant，它会把申请置终态）。
-  teamSecretRequest: async (rawMember, rawSecret) => {
-    try {
-      const memberId = String(rawMember ?? "");
-      const secret = String(rawSecret ?? "");
-      const settings = await getSettings();
-      const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), settings.mode);
-      if (!roster.members.some((m) => m.id === memberId)) return { ok: false, error: "成员不在名单里" };
-      await appendTeamPatch(teamLogPath(app.getPath("userData")), requestPatch(memberId, secret, "pending"));
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v67 成员密钥授权：读投影 / 写一条（默认拒、后写覆盖前写、历史只追加）。
-  teamSecretGrants: async () => {
-    try {
-      const path = teamLogPath(app.getPath("userData"));
-      const records = await readTeamRecords(path);
-      const view = projectSecretGrants(records);
-      return { ok: true, grants: view.grants, requests: view.requests, rejected: view.rejected };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  teamSecretGrant: async (rawMember, rawSecret, rawAllow) => {
-    try {
-      const memberId = String(rawMember ?? "");
-      const secret = String(rawSecret ?? "");
-      // 成员必须真在名单里（不给不存在的人授权；这条与派活同一口径）。
-      const settings = await getSettings();
-      const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), settings.mode);
-      if (!roster.members.some((m) => m.id === memberId)) return { ok: false, error: "成员不在名单里" };
-      const path = teamLogPath(app.getPath("userData"));
-      await appendTeamPatch(path, grantPatch(memberId, secret, rawAllow === true));
-      // 审批顺带把申请置终态（有申请才写；没有就只是直接授权）。
-      const records = await readTeamRecords(path);
-      const pending = projectSecretGrants(records).requests.some((r) => r.memberId === memberId && r.secret === secret);
-      if (pending) {
-        await appendTeamPatch(path, requestPatch(memberId, secret, rawAllow === true ? "approved" : "denied"));
-      }
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v60 一轮的发言秩序（发言权的第一个调用方）：名单从团队事件日志读，秩序由核心纯函数算。
-  teamRoundPlan: async (raw) => {
-    const input = (raw ?? {}) as {
-      mode?: unknown; mentioned?: unknown; silent?: unknown; idleRounds?: unknown; idleLimit?: unknown;
-    };
-    const mode = input.mode === "chairFirst" ? "chairFirst" : "turnOrder";
-    const asIds = (value: unknown): string[] =>
-      Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-    try {
-      const s = await getSettings();
-      const roster = await readTeamRoster(teamLogPath(app.getPath("userData")), s.mode);
-      // 「主持」＝角色里写明主持的成员（角色是自由文本，字符串判定放在这里而不是核心）。
-      const members = roster.members.map((m) => ({ id: m.id, chair: /主持/.test(m.role) }));
-      const plan = planRound({
-        members,
-        mode,
-        mentioned: asIds(input.mentioned),
-        silent: asIds(input.silent),
-        ...(typeof input.idleRounds === "number" ? { idleRounds: input.idleRounds } : {}),
-        ...(typeof input.idleLimit === "number" ? { idleLimit: input.idleLimit } : {}),
-      });
-      return {
-        ok: true,
-        plan: {
-          ...plan,
-          roster: roster.members.map((m) => ({ id: m.id, name: m.name, tier: m.tier })),
-        },
-      };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v60 段的写入点：给会话开新段（追加一条 session_meta_update，序数由日志算）。
-  sessionSegmentOpen: async (sessionId, workspace) => {
-    const root = await explicitSessionsRoot(typeof workspace === "string" ? workspace : undefined);
-    if (root === undefined) return { ok: false, error: "没有可用的会话根" };
-    const s = await getSettings();
-    const id = typeof sessionId === "string" && sessionId !== "" ? sessionId : s.currentSession;
-    if (id === null || id === "") return { ok: false, error: "没有当前会话" };
-    return await openSegmentForSession(root, id, "user");
-  },
-  // v6 连接自检：GET 模型清单（不产生 token 费用）。
-  providerCheck: (provider) => checkProviderConnection({ provider: String(provider) }),
+  imAdd: teamImHandlers.imAdd,
+  imUpdate: teamImHandlers.imUpdate,
+  imRemove: teamImHandlers.imRemove,
+  imPair: teamImHandlers.imPair,
+  imUnpair: teamImHandlers.imUnpair,
+  imRetry: teamImHandlers.imRetry,
+  imLoginStart: teamImHandlers.imLoginStart,
+  imLoginWait: teamImHandlers.imLoginWait,
+  teamGroupStream: teamImHandlers.teamGroupStream,
+  teamSecretRequest: teamImHandlers.teamSecretRequest,
+  teamSecretGrants: teamImHandlers.teamSecretGrants,
+  teamSecretGrant: teamImHandlers.teamSecretGrant,
+  teamRoundPlan: teamImHandlers.teamRoundPlan,
+  sessionSegmentOpen: sessionHandlers.sessionSegmentOpen,
+  providerCheck: providerProjectHandlers.providerCheck,
   // 斜杠菜单技能清单（2026-10-18）：显式传工作区，切项目时不吃竞态。
   listSkills: async (workspace) => {
     // 批 133：workspace 是"去哪棵树里读技能"的根；只认已登记根。空参数回落到上下文。
@@ -1165,220 +760,35 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     if (!gate.ok) return { ok: false, error: gate.error };
     return await handleSkillBody(String(name ?? ""), gate.workspace);
   },
-  // 导出对话为 .md（2026-10-18）：原生保存面板；取消是合法结果（canceled），不是错误。
-  exportPreferences: async () => {
-    const settings = await getSettings();
-    const payload = buildPreferencesExport(settings, getAppVersion(), new Date().toISOString());
-    const name = `Cairn-preferences-${new Date().toISOString().slice(0, 10)}.json`;
-    const opts = {
-      title: "导出偏好备份",
-      defaultPath: join(app.getPath("downloads"), name),
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-    if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false as const, canceled: true as const };
-    try {
-      writeFileSync(r.filePath, JSON.stringify(payload, null, 2) + "\n", "utf8");
-      return { ok: true as const, path: r.filePath };
-    } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
-    }
-  },
-  importPreferences: async () => {
-    const opts = {
-      title: "导入偏好备份",
-      properties: ["openFile" as const],
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    const source = picked.filePaths[0];
-    if (picked.canceled || source === undefined || source === "") return { ok: false as const, canceled: true as const };
-    return await readPreferencesFile(source);
-  },
-  exportDiagnostics: async (reportMarkdown, suggestedName) => {
-    const rawName = String(suggestedName ?? "").trim();
-    const name = rawName === "" ? "cairn-diagnostics.md" : rawName;
-    const logTail = await readLogTail(join(userData, "logs", "main.log"));
-    const bundle = buildDiagnosticsBundle({
-      reportText: String(reportMarkdown ?? "").slice(0, 200_000),
-      generatedAt: new Date().toISOString(),
-      logTail,
-    });
-    const opts = {
-      title: "导出诊断包",
-      defaultPath: join(app.getPath("downloads"), name),
-      filters: [{ name: "Markdown", extensions: ["md"] }],
-    };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-    if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false as const, canceled: true as const };
-    try {
-      writeFileSync(r.filePath, bundle, "utf8");
-      return { ok: true as const, path: r.filePath };
-    } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
-    }
-  },
+  exportPreferences: wallpaperPrefsHandlers.exportPreferences,
+  importPreferences: wallpaperPrefsHandlers.importPreferences,
+  exportDiagnostics: wallpaperPrefsHandlers.exportDiagnostics,
   exportTranscript: (markdown, suggestedName) => saveMarkdownDialog("导出对话", "cairn-transcript.md", String(markdown ?? ""), String(suggestedName ?? "")),
   exportMemory: (markdown, suggestedName) => saveMarkdownDialog("导出记忆", "cairn-memory.md", String(markdown ?? ""), String(suggestedName ?? "")),
-  addProject: (input) =>
-    projectRegistry.add(input as AddProjectInput).then((record) => {
-      host.addWorkspace(record.path);
-      return record;
-    }),
-  // M4-5 缩面对称（addWorkspace 的逆操作）：removeProject 成功后同步 host.removeWorkspace(record.path)
-  // ——被移除工作区退出扫描面（listSessions 不再出现该组）、归属表/漂移基线同步清理；该组有在跑
-  // 会话 ⇒ host.removeWorkspace fail-visible throw（IPC reject 上抛 renderer，不静默缩面）。
-  removeProject: async (id) => {
-    // 先摘工作区（有在跑会话会 throw）再软删注册表：旧顺序先删注册表，throw 时项目已消失
-    // 但扫描面还在——用户看到「移除失败」，实际上项目列表里已经没了。
-    const record = await projectRegistry.get(id as string);
-    host.removeWorkspace(record.path);
-    return await projectRegistry.remove(id as string);
-  },
-  // M4-5：dialog 选目录（M3 deferred 收口，侧栏添加表单「浏览…」的后端）：非模态 showOpenDialog
-  // 只选目录（openDirectory）；取消/关窗 ⇒ filePaths 空 ⇒ null——renderer 据此保留手输兜底。
-  pickDirectory: async () => {
-    const picked = await dialog.showOpenDialog({ properties: ["openDirectory"] });
-    const dir = picked.filePaths[0];
-    if (dir === undefined) return null;
-    // 记下"用户真的用系统对话框选过这个目录"——gitClone 的落点门靠它（见下）。
-    try { pickedDirs.add(canonicalWorkspacePath(dir)); } catch { /* 不可解析：不记（那条路本来就拒） */ }
-    return dir;
-  },
+  addProject: providerProjectHandlers.addProject,
+  removeProject: providerProjectHandlers.removeProject,
+  pickDirectory: providerProjectHandlers.pickDirectory,
   // v8：dialog 选文件（附件引用「选择文件…」的后端，业主 21.56 反馈「为什么还要粘贴路径」）：
   // 非模态多选（openFile）；取消/关窗 ⇒ 空 ⇒ null（不假报空数组）——路径手输照旧兜底。
   pickFiles: async () => {
     const picked = await dialog.showOpenDialog({ properties: ["openFile", "multiSelections"] });
     return picked.filePaths.length > 0 ? picked.filePaths : null;
   },
-  // 桌面端壁纸（2026-11-14 · 设计规格 §3.3）：单选 + 扩展名过滤。
-  // 路径只回给 renderer 一次、由它写进 settings.json；媒体本身经 cairn-wallpaper:// 取，
-  // 渲染层拿不到任意读文件的能力。
-  wallpaperPick: async () => {
-    // 决策壳在 ./wallpaper-pick（取消语义、白名单、校验顺序都是纯逻辑，判卷不碰原生面板）。
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    return await pickWallpaper({
-      openDialog: async (options) => {
-        // readonly → 可变：Electron 的 Options 是可变数组类型（我们不能改它的 d.ts）。
-        const electronOptions = {
-          title: options.title,
-          properties: ["openFile" as const],
-          filters: options.filters.map((f) => ({ name: f.name, extensions: [...f.extensions] })),
-        };
-        return win === null ? await dialog.showOpenDialog(electronOptions) : await dialog.showOpenDialog(win, electronOptions);
-      },
-      validate: validateWallpaperFile,
-    });
-  },
-  // v79 联网天气源（默认关）：只在 source=http 时被调用；key 走钥匙串。
-  wallpaperWeatherFetch: async () => {
-    try {
-      const s = await getSettings();
-      const url = s.wallpaper.rotation.weather.httpUrl;
-      if (url === null) return { ok: false, reason: "没填天气源 URL" };
-      const key = readWeatherKey({ file: join(app.getPath("userData"), "weather-key.bin"), safeStorage });
-      const r = await fetchWeather({ url, apiKey: key });
-      return { ok: true, ...r };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  wallpaperWeatherSetKey: async (key) => {
-    return saveWeatherKey(
-      { file: join(app.getPath("userData"), "weather-key.bin"), safeStorage },
-      typeof key === "string" ? key : null,
-    );
-  },
-  // v78 天气来源：manual / file（外部 JSON）；读不到回落手动档并说明。
-  wallpaperWeatherNow: async () => {
-    try {
-      const s = await getSettings();
-      const r = resolveWeatherKind(s.wallpaper);
-      return { ok: true, kind: r.kind, source: r.source, detail: r.detail };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v77 多显示器：每块屏解析（专属 > 回落 > 无）+ 孤儿键；设某屏专属。
-  wallpaperDisplays: async () => {
-    try {
-      const s = await getSettings();
-      const live = screen.getAllDisplays().map((d) => ({
-        id: String(d.id), width: d.bounds.width, height: d.bounds.height, scaleFactor: d.scaleFactor,
-      }));
-      // 视图合成在 `displays-view`（两块屏的输入已有判据；这里只负责把真屏列表喂进去）。
-      return { ok: true, ...resolveDisplays(s.wallpaper, live) };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  wallpaperSetForDisplay: async (displayId) => {
-    try {
-      const id = String(displayId ?? "");
-      if (!/^[0-9]{1,20}$/.test(id)) return { ok: false, error: "显示器 id 只收数字" };
-      const s = await getSettings();
-      if (s.wallpaper.kind === "none" || s.wallpaper.path === null) return { ok: false, error: "还没选壁纸" };
-      await setSettings({
-        wallpaper: {
-          ...s.wallpaper,
-          perDisplay: { ...s.wallpaper.perDisplay, [id]: { kind: s.wallpaper.kind, path: s.wallpaper.path } },
-        },
-      } as never);
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  },
-  // v73 应用内选择器：列目录 / 按路径应用（同一条校验，渲染层拿不到没验过的路径）。
-  wallpaperBrowse: async (dir) => {
-    const target = typeof dir === "string" && dir.trim() !== "" ? dir : app.getPath("pictures");
-    return await browseDirectory(target);
-  },
-  wallpaperApplyPath: async (path) => {
-    if (typeof path !== "string" || path.trim() === "") return { ok: false, error: "没有路径" };
-    return await validateWallpaperFile(path);
-  },
-  // v9：Tab 想下一条（业主裁 A②）：按「当前选中模型（会话覆盖 > 设置缺省）」单发一次上下文建议。
-  // 不走会话归属/漂移——单发不进会话流、不落 JSONL；解析失败（模型未登记等）也分类返回，
-  // renderer 原样上屏，不抛裸异常。
-  suggestNext: async (input) => {
-    const req = input as { model: string | null; excerpt: string };
-    try {
-      const settings = await getSettings();
-      const selection = resolveRunModel({ provider: settings.provider, model: settings.model }, req.model ?? undefined);
-      return await suggestNextMessage({ selection, excerpt: req.excerpt });
-    } catch (error) {
-      const brief = error instanceof Error ? error.message : String(error);
-      return { ok: false as const, reason: "error" as const, message: brief, hint: `想建议失败（${brief.slice(0, 60)}）——去设置检查模型，或再按一次 Tab。` };
-    }
-  },
+  wallpaperPick: wallpaperPrefsHandlers.wallpaperPick,
+  wallpaperWeatherFetch: wallpaperPrefsHandlers.wallpaperWeatherFetch,
+  wallpaperWeatherSetKey: wallpaperPrefsHandlers.wallpaperWeatherSetKey,
+  wallpaperWeatherNow: wallpaperPrefsHandlers.wallpaperWeatherNow,
+  wallpaperDisplays: wallpaperPrefsHandlers.wallpaperDisplays,
+  wallpaperSetForDisplay: wallpaperPrefsHandlers.wallpaperSetForDisplay,
+  wallpaperBrowse: wallpaperPrefsHandlers.wallpaperBrowse,
+  wallpaperApplyPath: wallpaperPrefsHandlers.wallpaperApplyPath,
+  suggestNext: wallpaperPrefsHandlers.suggestNext,
   getState: () => handleAgentState(workspaceContext()),
   getOnboarding: () => onboardingGroups(),
   getSettings: () => getSettings(),
-  setSettings: async (patch) => {
-    const next = await setSettings(patch as never);
-    applyNativeSettings(patch as Record<string, unknown>);
-    return next;
-  },
-  resetPreferences: async () => {
-    const patch = defaultPreferences() as Record<string, unknown>;
-    const next = await setSettings(patch as never);
-    applyNativeSettings(patch);
-    return next;
-  },
-  reloadSettings: async () => {
-    const r = await reloadSettings();
-    if (r.ok) {
-      // 与 setSettings 同式：主题/窗口材质换了，原生窗口 chrome 也得跟（不等下次启动）。
-      const s = await getSettings();
-      nativeTheme.themeSource = s.theme;
-      if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bootBackground());
-    }
-    return r;
-  },
+  setSettings: wallpaperPrefsHandlers.setSettings,
+  resetPreferences: wallpaperPrefsHandlers.resetPreferences,
+  reloadSettings: wallpaperPrefsHandlers.reloadSettings,
   compact: async (sessionId, workspace) => {
     const root = await explicitSessionsRoot(workspace);
     return handleCompact({ sessionId: sessionId as string | undefined, ...(root !== undefined ? { sessionsRoot: root } : {}) });
@@ -1398,16 +808,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     }
   },
   cardAction: (req) => handleCardAction(req as never),
-  renameSession: (oldId, newName, workspace) => mutateSession(oldId as string, workspace,
-    (root) => handleSessionRename(oldId as string, newName as string, root), (result) => result.id),
+  renameSession: sessionHandlers.renameSession,
   // v35：会话级模型/思考档持久化（sidecar；null = 清除回跟随全局）。
   sessionPrefsSet: (id, prefs, workspace) => host.sessionPrefsSet(id, prefs, workspace),
-  deleteSession: (id, workspace) => mutateSession(id as string, workspace, async (root) => {
-    const roots = (await knownProjectRoots(true)).map((project) => join(project, ".agent", "sessions"));
-    return handleSessionDelete(id as string, root, roots);
-  }),
-  // M8 分叉（v2.15）：保留前 N 轮 → 新会话 `<id>-f<N>`；与 CLI --fork/--from 同口径（fork-cli 单源）。
-  forkSession: async (id, round, unique, workspace) => handleSessionFork(id as string, round as number, unique === true, await explicitSessionsRoot(workspace)),
+  deleteSession: sessionHandlers.deleteSession,
+  forkSession: sessionHandlers.forkSession,
   // #7 文件级回滚（v2.16）：把第 N 轮主会话改过的文件还原成该轮之前的原件（源自 D7 覆盖前快照）。
   // 活动工作区上下文（desktop 专用）：空串清除；写入口只收字符串，非法值留给后续操作 fail-visible。
   setWorkspaceContext: async (path) => {
@@ -1443,56 +848,19 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     viewingByWindow.set(win.id, { sessionId: sid, workspace: ws });
     return { ok: true };
   },
-  revertTurn: async (id, round, workspace) =>
-    handleSessionRevert(id as string, round as number, null, await explicitSessionsRoot(workspace)),
+  revertTurn: sessionHandlers.revertTurn,
   // v4 变更审阅（diff 窗格逐 hunk）。
   changeDiff: (req) => handleChangeDiff(req as never, resolveWorkspace()),
   // v5 file 窗格（只读浏览）。
   workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkspace()),
   workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkspace()),
-  // v7 路径动作（§2.3 右键菜单）：解析段（存在性 + 越界拒绝）在 workspace-fs（纯 Node 判卷面），
-  // shell 调用留在壳。openPath 空串 = 成功（Electron 口径）。
-  workspacePathAction: async (relPath, action) => {
-    const ws = resolveWorkspace();
-    const resolved = await resolveEntry(ws, String(relPath ?? ""));
-    if (!resolved.ok) return { ok: false, error: resolved.error };
-    const act = String(action);
-    if (act === "abs") return { ok: true, path: resolved.abs };
-    if (act === "reveal") {
-      shell.showItemInFolder(resolved.abs);
-      return { ok: true, path: resolved.abs };
-    }
-    if (act === "open") {
-      const err = await shell.openPath(resolved.abs);
-      return err === "" ? { ok: true, path: resolved.abs } : { ok: false, error: err };
-    }
-    return { ok: false, error: `未知路径动作：${act}` };
-  },
-  // v7 朗读（macOS say；非 darwin fail-visible 不装样子）。上限 8000 字符防超长正文卡进程。
-  speakText: (text) => {
-    const t = String(text ?? "").trim();
-    if (t === "") return Promise.resolve({ ok: false, error: "没有可朗读的文本" });
-    if (process.platform !== "darwin") return Promise.resolve({ ok: false, error: "朗读目前仅支持 macOS（系统 say）" });
-    stopSpeakingNow();
-    const proc = spawn("say", ["--", t.slice(0, 8000)], { stdio: "ignore" });
-    speakProc = proc;
-    proc.on("exit", () => { if (speakProc === proc) speakProc = null; });
-    proc.on("error", (err) => {
-      if (speakProc === proc) speakProc = null;
-      console.error("[speak] say 启动失败:", err.message);
-    });
-    return Promise.resolve({ ok: true });
-  },
-  stopSpeaking: () => {
-    stopSpeakingNow();
-    return Promise.resolve({ ok: true });
-  },
-  // v5 terminal 窗格（PTY 宿主见 terminal-host.ts）。
-  // 与 diff/文件窗格/回滚同一条工作区解析：只使用当前调用窗口的上下文。
-  terminalStart: (owner) => terminalHost.start(resolveWorkspace(), process.env, owner as BrowserWindow),
-  terminalWrite: (id, data) => Promise.resolve(terminalHost.write(id as string, data as string)),
-  terminalResize: (id, cols, rows) => Promise.resolve(terminalHost.resize(id as string, cols as number, rows as number)),
-  terminalKill: (id) => { terminalHost.kill(id as string); return Promise.resolve(); },
+  workspacePathAction: nativeHandlers.workspacePathAction,
+  speakText: nativeHandlers.speakText,
+  stopSpeaking: nativeHandlers.stopSpeaking,
+  terminalStart: nativeHandlers.terminalStart,
+  terminalWrite: nativeHandlers.terminalWrite,
+  terminalResize: nativeHandlers.terminalResize,
+  terminalKill: nativeHandlers.terminalKill,
   // v5 窗格弹出：独立窗口（同壳参数；#pane=<kind>[&session=<id>] 路由）。
   panePopout: (kind, sessionId) => {
     const win = new BrowserWindow({
@@ -1512,22 +880,15 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     else void win.loadFile(join(distElectron, "..", "dist", "index.html"), { hash });
     return Promise.resolve({ ok: true });
   },
-  // v5 browser 窗格（WebContentsView 宿主见 browser-host.ts）。
-  // owner 只由下方可信 IPC sender 解析，不能接受 renderer 自报的窗口。
-  browserOpen: (id, url, owner) => Promise.resolve(browserHost.open(id as string, url as string, owner as BrowserWindow | null)),
-  browserBounds: (id, rect, owner) => { browserHost.setBounds(id as string, rect as { x: number; y: number; width: number; height: number }, owner as BrowserWindow | null); return Promise.resolve(); },
-  browserNav: (id, action, owner) => { browserHost.navigate(id as string, action as "back" | "forward" | "reload", owner as BrowserWindow | null); return Promise.resolve(); },
-  browserClose: (id, owner) => { browserHost.close(id as string, owner as BrowserWindow | null); return Promise.resolve(); },
-  // v7：清除浏览数据（keepCookies 语义对齐「Keep cookies」）+ 元素选择（§3.6 ⌘⇧S）。
-  browserClearData: (id, opts, owner) => browserHost.clearData(String(id), (opts as { keepCookies?: boolean } | undefined)?.keepCookies === true, owner as BrowserWindow | null),
-  browserSetAllowedHosts: (hosts) => {
-    browserHost.setAllowedHosts(Array.isArray(hosts) ? (hosts as unknown[]).filter((h): h is string => typeof h === "string") : []);
-    return Promise.resolve({ ok: true });
-  },
-  browserPickElement: (id, owner) => browserHost.pickElement(String(id), owner as BrowserWindow | null),
-  // v2.16 用户反馈沉淀（赞/踩）：sidecar feedback.jsonl，append-only、不进事件流。
-  submitFeedback: async (req) => handleFeedbackSubmit(req as never, await explicitSessionsRoot((req as { workspace?: unknown } | null)?.workspace)),
-  listFeedback: async (sessionId, workspace) => handleFeedbackList(sessionId as string, await explicitSessionsRoot(workspace)),
+  browserOpen: nativeHandlers.browserOpen,
+  browserBounds: nativeHandlers.browserBounds,
+  browserNav: nativeHandlers.browserNav,
+  browserClose: nativeHandlers.browserClose,
+  browserClearData: nativeHandlers.browserClearData,
+  browserSetAllowedHosts: nativeHandlers.browserSetAllowedHosts,
+  browserPickElement: nativeHandlers.browserPickElement,
+  submitFeedback: sessionHandlers.submitFeedback,
+  listFeedback: sessionHandlers.listFeedback,
   // 2026-10-20 消息置顶（销 G6）：sidecar pins.jsonl，append-only、不进事件流。
   setMessagePinned: async (req) => handlePinSet(req as never, await explicitSessionsRoot((req as { workspace?: unknown } | null)?.workspace)),
   listMessagePins: async (sessionId, workspace) =>
@@ -1536,16 +897,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     handleSessionSetPinned(sessionId as string, pinned as boolean, await explicitSessionsRoot(workspace)),
   setSessionArchived: async (sessionId, archived, workspace) =>
     handleSessionSetArchived(sessionId as string, archived as boolean, await explicitSessionsRoot(workspace)),
-  // 2026-12-03 业主批准：空任务候选（**只读**，不改任何文件）。
-  // 清理动作仍走 setSessionArchived —— 归档=可恢复，不删盘。
-  emptySessionCandidates: async (workspace) => {
-    // 显式根优先（已过登记闸）；没有显式根时回落当前窗口的会话根 ——
-    // 与 handleSessionList 同一个「当前工作区」语义，否则侧栏有任务、清理列表却是空的。
-    const root = (await explicitSessionsRoot(workspace)) ?? requireSessionsDir();
-    // 元数据表必须一起传：归档位/置顶/项目归属都在 sidecar 里，不传就等于看不见刚归档的。
-    const records = await requireSessionMetadata().list();
-    return await collectEmptySessionCandidates(root, Date.now(), new Map(records.map((r) => [r.id, r])));
-  },
+  emptySessionCandidates: sessionHandlers.emptySessionCandidates,
   // §3.7 · G4 会话级 worktree 隔离：解析归属/在跑拒绝/创建合并清理全在 kernel-host 与 core 侧。
   sessionWorktree: (req) => host.sessionWorktree(req as never),
   worktreeClean: (name, workspace) => host.worktreeClean(name as string, workspace as string | undefined),
@@ -1568,31 +920,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   pluginSetEnabled: pluginHandlers.pluginSetEnabled,
   pluginUninstall: pluginHandlers.pluginUninstall,
   pluginsInstalled: pluginHandlers.pluginsInstalled,
-  // 旁路档案跟父会话的工作区走（与 run/compact/setGoal 同一条消歧）：单例根是启动工作区，
-  // 缺了这一步，在其他项目新建/提问/提升会读写默认工作区里的另一份旁路。
-  sidechatCreate: async (parentSessionId, name, workspace) =>
-    handleSidechatCreate(parentSessionId as string, name as string | undefined, await explicitSessionsRoot(workspace)),
-  sidechatAsk: async (sidechatId, message, parentSessionId, workspace) => {
-    const root = await explicitSessionsRoot(workspace);
-    return handleSidechatAsk(sidechatId as string, message as string, {
-      parentSessionId: parentSessionId as string | undefined,
-      ...(root !== undefined ? { sessionsRoot: root } : {}),
-    });
-  },
-  sidechatCancel: async (sidechatId, parentSessionId, workspace) => {
-    const root = await explicitSessionsRoot(workspace);
-    return handleSidechatCancel(sidechatId as string, {
-      parentSessionId: parentSessionId as string | undefined,
-      ...(root !== undefined ? { sessionsRoot: root } : {}),
-    });
-  },
-  sidechatPromote: async (req) => {
-    const { workspace, ...rest } = (req ?? {}) as { workspace?: string; [key: string]: unknown };
-    const root = await explicitSessionsRoot(workspace);
-    return handleSidechatPromote({ ...rest, ...(root !== undefined ? { sessionsRoot: root } : {}) } as never);
-  },
-  sidechatState: async (parentSessionId, workspace) =>
-    handleSidechatState(parentSessionId as string | undefined, await explicitSessionsRoot(workspace)),
+  sidechatCreate: sessionHandlers.sidechatCreate,
+  sidechatAsk: sessionHandlers.sidechatAsk,
+  sidechatCancel: sessionHandlers.sidechatCancel,
+  sidechatPromote: sessionHandlers.sidechatPromote,
+  sidechatState: sessionHandlers.sidechatState,
   scheduleSnapshot: () => handleScheduleSnapshot(),
   scheduleUpsert: (def, form) => handleScheduleUpsert(def, form as boolean | undefined),
   scheduleDelete: (id) => handleScheduleDelete(id as string),
@@ -1613,38 +945,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     }),
   providerKeyDelete: (provider) => handleProviderKeyDelete(provider as string),
   providerKeyStatus: () => handleProviderKeyStatus(),
-  importLicense: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const opts = {
-      title: "导入许可证",
-      properties: ["openFile" as const],
-      filters: [{ name: "许可证", extensions: ["json"] }],
-    };
-    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    const source = picked.filePaths[0];
-    if (picked.canceled || source === undefined || source === "") return { canceled: true as const };
-    return await handleLicenseImport(source);
-  },
-  // S7 自定义接口（BYO 端点）：拉取与保存都走 src/main 里那份**可离线判卷**的核心，
-  // 这里只负责两件 Electron 侧的事——把钥匙存进 safeStorage（成功才写配置）、把新家装进运行期注册表。
-  providerDiscover: (req) => {
-    // wired 表的形参在运行时是 unknown（IPC 边界），这里按协议面收窄一次；非法值由核心层报错。
-    const r = req as { baseURL: string; protocol?: DiscoveryProtocol; keyEnv: string; keyValue?: string; allowLocal?: boolean };
-    return discoverForProviderSetup({
-      baseURL: String(r.baseURL),
-      protocol: r.protocol ?? "openai",
-      keyEnv: String(r.keyEnv),
-      ...(typeof r.keyValue === "string" && r.keyValue !== "" ? { keyValue: r.keyValue } : {}),
-      ...(r.allowLocal === true ? { allowLocalEndpoint: true } : {}),
-    });
-  },
+  importLicense: wallpaperPrefsHandlers.importLicense,
+  providerDiscover: providerProjectHandlers.providerDiscover,
   providerSave: async (req) => {
     const r = req as ProviderSaveRequest;
     const providerId = String(r.providerId);
-    // 四步顺序（2026-10-06 实测修正）：**先装 → 再存钥匙 → 后落盘 → 失败回滚**。
-    // 为什么不是「先存钥匙」：钥匙面的判据是「已装上的 provider 才许存」（本仓既有判据，未知 id 拒收），
-    // 所以首次添加一家时先存钥匙必然被拒 —— 用户看到的就是「点了保存没有回音」。
-    // 判据是对的，错的是顺序。
     const prepared = prepareCustomProvider(resolveWorkspace(), {
       id: providerId,
       ...(r.label !== undefined ? { label: r.label } : {}),
@@ -1654,55 +959,27 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       ...(r.allowLocalEndpoint === true ? { allowLocalEndpoint: true } : {}),
       models: r.models,
     });
-    if (!prepared.ok) {
-      return { ok: false, error: prepared.error, ...(prepared.problems !== undefined ? { problems: [...prepared.problems] } : {}) };
-    }
-    const saved = await commitProviderSetup(prepared, providerId, typeof r.keyValue === "string" ? r.keyValue : undefined);
-    if (!saved.ok) return { ok: false, error: saved.error };
-    return {
-      ok: true,
-      path: prepared.path,
-      providers: [...prepared.file.providers.map((p) => p.id)],
-      installed: prepared.derived.length,
-      warnings: [...prepared.warnings],
-    };
+    return await savePreparedProvider(prepared, providerId, r);
   },
   // 自定义供应商编辑模式的预填数据面：DerivedCustomProvider 的界面投影（不含 key 明文）。
   // broken 不能折成 absent/空列表：界面要能看见 path + 原始 message（供应商页 / 全局提示共用）。
   providerCustomList: async () => customProviderListPayload(loadCustomProviders(resolveWorkspace())),
-  subagentSettingsList: () => subagentSettings.list(),
-  subagentSettingsRead: (file) => subagentSettings.read(file as string),
-  subagentSettingsSave: (file, markdown, expectedRevision) => subagentSettings.save(file as string, markdown as string, expectedRevision as string | null),
-  subagentSettingsRemove: (file, expectedRevision) => subagentSettings.remove(file as string, expectedRevision as string),
-  settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
-  settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
+  subagentSettingsList: wallpaperPrefsHandlers.subagentSettingsList,
+  subagentSettingsRead: wallpaperPrefsHandlers.subagentSettingsRead,
+  subagentSettingsSave: wallpaperPrefsHandlers.subagentSettingsSave,
+  subagentSettingsRemove: wallpaperPrefsHandlers.subagentSettingsRemove,
+  settingsPreviewMigration: wallpaperPrefsHandlers.settingsPreviewMigration,
+  settingsApplyMigration: wallpaperPrefsHandlers.settingsApplyMigration,
   idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
   idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
   idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
-  mcpUserConfig: () => userIntegrations.mcpConfig(),
-  mcpUserSave: (req) => userIntegrations.mcpSave(req as Parameters<UserIntegrationSettings["mcpSave"]>[0]),
-  hooksUserConfig: () => userIntegrations.hooksConfig(),
-  hooksUserSave: (req) => userIntegrations.hooksSave(req as Parameters<UserIntegrationSettings["hooksSave"]>[0]),
-  mcpUserProbe: async (req) => {
-    const r = req as { name: string; config: unknown };
-    const name = String(r.name ?? "").trim();
-    if (name === "") return { ok: false, error: "缺 server 名" };
-    const v = validateUserMcpServer(r.config);
-    if (!v.ok) return { ok: false, error: v.error };
-    // 独立 McpManager（连接即关）：真握手 + tools/list，不碰会话运行时的连接态。
-    const mcp = new McpManager();
-    try {
-      const res = await mcp.connect("probe", name, v.config);
-      if (!res.ok) return { ok: false, error: res.error ?? "连接失败" };
-      return { ok: true, tools: res.tools.map((t) => t.name), toolCount: res.tools.length };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    } finally {
-      await mcp.disconnectAll().catch(() => {});
-    }
-  },
+  mcpUserConfig: wallpaperPrefsHandlers.mcpUserConfig,
+  mcpUserSave: wallpaperPrefsHandlers.mcpUserSave,
+  hooksUserConfig: wallpaperPrefsHandlers.hooksUserConfig,
+  hooksUserSave: wallpaperPrefsHandlers.hooksUserSave,
+  mcpUserProbe: wallpaperPrefsHandlers.mcpUserProbe,
   checkUpdate: () => handleUpdateCheck(),
   openExternal: async (url) => {
     try {
@@ -1748,47 +1025,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     if (gate.workspace === null) throw new Error("工作区未知——先打开一个项目");
     return await searchWorkspace(gate.workspace, String(query));
   },
-  // v18：会话正文全文检索（只读）。**主进程扫会话 JSONL，渲染层不碰盘**——
-  // 检索是 IO 密集面，放在渲染进程会卡 UI 也会把会话目录摸进前端。
-  // 工作区归属先过已登记根闸（同 workspaceSearch：渲染层给的目录必须 ∈ 已登记工作区）。
-  // 结果三态由 core 给（ok / partial / unavailable），这里**原样传回**——
-  // 「没量到」不许在主进程被折成空数组。
-  sessionSearch: async (ws, query, options) => {
-    const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
-    if (!gate.ok) throw new Error(gate.error);
-    if (gate.workspace === null) throw new Error("工作区未知——先打开一个项目");
-    const o = options as { budgetBytes?: unknown; maxSessions?: unknown } | undefined;
-    return await host.sessionSearch(gate.workspace, String(query), {
-      ...(typeof o?.budgetBytes === "number" ? { budgetBytes: o.budgetBytes } : {}),
-      ...(typeof o?.maxSessions === "number" ? { maxSessions: o.maxSessions } : {}),
-    });
-  },
-  // ⌘V 粘贴落临时文件（字节帽 20MB 在核心模块内判；校验先于 electron 动态导入）。
-  saveTempFile: (req) => {
-    const r = req as { name?: string; bytes?: unknown };
-    return saveTempFile(String(r.name ?? ""), r.bytes);
-  },
-  snapshotRestore: async (req) => {
-    const request = req as Parameters<typeof handleSnapshotRestore>[0] & { workspace?: string };
-    try {
-      const root = await explicitSessionsRoot(request.workspace) ??
-        (request.sessionId ? await resolveSessionRoot(request.sessionId) : undefined);
-      if (root === null) return { ok: false, error: `会话不存在：${request.sessionId}` };
-      return await handleSnapshotRestore(request, root === undefined ? resolveWorkspace() : null, root);
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  },
-  // Finder 显示（项目右键菜单 / 项目外附件 chip 的落点）。只显示不打开；绝对路径 + 存在性前置。
+  sessionSearch: sessionHandlers.sessionSearch,
+  saveTempFile: nativeHandlers.saveTempFile,
+  snapshotRestore: sessionHandlers.snapshotRestore,
   attachmentThumb: (path) => handleAttachmentThumb(path as string),
-  revealInFinder: async (path) => {
-    const p = String(path ?? "");
-    if (!isAbsolute(p)) return { ok: false, error: "不是绝对路径" };
-    const st = await stat(p).catch(() => null);
-    if (st === null) return { ok: false, error: "路径不存在" };
-    shell.showItemInFolder(p);
-    return { ok: true };
-  },
+  revealInFinder: nativeHandlers.revealInFinder,
 };
 // 注册循环（B3 修复）：去掉旧的 `if (handler)` **静默跳过**——那正是漏行三连的温床（renderer
 // 调到「No handler registered」，被 void 吞掉、UI 无任何反馈）。wired 现为全键 Record，缺键
@@ -1955,13 +1196,9 @@ function focusMainWindow(): void {
   mainWindow.focus();
 }
 
-/** setSettings / resetPreferences 共用：只同步主题；壁纸与 vibrancy 偏好不改变 P1 主壳。 */
-function applyNativeSettings(patch: Record<string, unknown>): void {
-  const theme = patch.theme;
-  if (theme === "light" || theme === "dark" || theme === "system") {
-    nativeTheme.themeSource = theme;
-    if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bootBackground());
-  }
+function applyNativeTheme(theme: ThemePreference): void {
+  nativeTheme.themeSource = theme;
+  if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bootBackground());
 }
 
 /** 导出类动作共用：原生保存面板 + Markdown 落盘；取消/失败都是显式态。 */
@@ -2198,7 +1435,7 @@ app.on("will-quit", () => {
   terminalHost.killAll();
   browserHost.closeAll();
   // v7：朗读进程随应用退出回收（不停会念到退出后）。
-  stopSpeakingNow();
+  nativeHandlers.stopSpeakingNow();
   // v6：预览子进程必须随应用退出回收（SIGTERM 给进程组）；静态服务随进程消失，无需等待。
   void previewRuntime.stopAll();
   // LSP 与工具子进程都是 detached 进程组：异步 shutdown 在 will-quit 里等不到，必须同步杀组。

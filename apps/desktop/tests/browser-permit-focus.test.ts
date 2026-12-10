@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/PaneDock.tsx", import.meta.url)), "utf8");
+const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/BrowserPane.tsx", import.meta.url)), "utf8");
 
 describe("站点授权弹层", () => {
   it("pending 出现时聚焦允许本次", () => {

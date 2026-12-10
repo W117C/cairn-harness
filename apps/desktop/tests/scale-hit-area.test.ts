@@ -3,11 +3,12 @@
 // 一手依据：`scale-audit.cjs` 用**真档位属性**驱动 5 组合 × 8 视口，量出最小尺寸档
 // （--size-scale 0.833）有 8 个按钮缩到 20×20 / 22 / 23px，低于第 1045 页「可见按钮 ≥24×24」。
 // 修法沿用 `.md-copy` 的「视觉可小、命中区不能小」：只在 step1 档给 min-* 兜底。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 const audit = readFileSync(fileURLToPath(new URL("../scripts/scale-audit.cjs", import.meta.url)), "utf8");
 

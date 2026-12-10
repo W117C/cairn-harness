@@ -1,3 +1,4 @@
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -33,7 +34,7 @@ describe("消息过程摘要的真实状态", () => {
     // 2026-11-17：折叠体改 Grid 0fr→1fr 折叠过渡（与思考体同一套手感），hidden 属性换成
     // aria-hidden + CSS visibility 延迟（收起动画结束后正文按钮不再被 Tab 到）。
     expect(html).toMatch(/class="tool-group-body" aria-hidden="true"/);
-    const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.tool-group-body\s*\{[^}]*grid-template-rows:\s*0fr/s);
     expect(css).toMatch(/\.tool-group-body\s*\{[^}]*visibility:\s*hidden/s);
   });
@@ -98,7 +99,7 @@ describe("消息过程摘要的真实状态", () => {
 });
 
 describe("工具与思考的收起态排版", () => {
-  const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  const css = readWorkbenchStyles();
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8");
   /** 去掉 CSS 注释：判据只看声明本身（注释里复述旧写法不算犯规）。 */
   const decls = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -219,7 +220,7 @@ describe("工具组标题（2026-11-03 业主「1 次工具调用 执行中」�
 });
 
 describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
-  const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (text: string, selector: RegExp): string => text.match(selector)?.[0] ?? "";
 

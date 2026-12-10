@@ -2,6 +2,7 @@
 //
 // 钉住亮/暗双主题同构角色表、单色高对比强调位、中性焦点环、以及与既有语义位的严格映射关系，
 // 防止外部/旧皮肤残留或回退。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -111,7 +112,7 @@ describe("Codex 自有规范主题层（cairn-theme.css）", () => {
 });
 
 describe("强调色收敛与单色高对比按钮", () => {
-  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  const styles = readWorkbenchStyles();
   const home = readFileSync(new URL("../src/renderer/components/home-stage.css", import.meta.url), "utf8");
 
   it("--accent-brand 在亮暗两套中均定向到中性选中面（不染橙）", () => {

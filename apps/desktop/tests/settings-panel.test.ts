@@ -165,7 +165,7 @@ describe("设置页模态边界（背景不可达 + 焦点环绕 + 关闭恢复�
     expect(panelSrc).toContain("const SETTINGS_DENSITY: Readonly<Record<SectionId, \"single\" | \"table\" | \"compact\">>");
     expect(panelSrc).toContain('data-density={SETTINGS_DENSITY[section]}');
     expect(panelSrc).toContain("STR.design.settingsSearchHint");
-    const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const styles = readWorkbenchStyles();
     expect(styles).toContain('.sp-body[data-density="compact"] > .ss-page');
     expect(styles).toContain('.sp-search-hint');
   });
@@ -201,12 +201,10 @@ describe("设置页模态边界（背景不可达 + 焦点环绕 + 关闭恢复�
 
 
 // 2026-10-17：设置分区切换的进场（Claude 质感：短淡入，不弹跳）。
-import { readFileSync as readFs } from "node:fs";
-import { fileURLToPath as fileUrl } from "node:url";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 describe("设置页切换动效", () => {
   it(".ss-page 首绘淡入（120–160ms 区间）", () => {
-    const css = readFs(fileUrl(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.ss-page\s*{[^}]*animation:\s*fade-in var\(--t-fast\)/s);
   });
 });

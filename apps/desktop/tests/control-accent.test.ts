@@ -12,11 +12,12 @@
 //   --accent-brand        = 陶土橙     → 品牌（发送键、品牌图标；2026-10-28 起不再用于侧栏选中条）
 //
 // 判据钉的是**分工**（哪一枚用在哪），不是"存在即绿"：把控件蓝换回品牌橙必须红。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const CSS = readWorkbenchStyles();
 const TOKENS = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 
 describe("权限菜单条目（2026-11-02 真机）", () => {

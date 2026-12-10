@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { toolVerb } from "../src/renderer/components/Stream";
 import { isNearBottom } from "../src/renderer/useStickyScroll";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const surface = readAppSurface();
@@ -25,7 +25,7 @@ describe("toolVerb（一句话摘要的动词层）", () => {
 });
 
 describe("消息间距 24px（brief §二.1：消息之间间距 24px）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   it("user / assistant / error 行顶距 24px（行间不叠也成节奏）", () => {
     // 顶距 24px 这一档不许动；第 862 页把 assistant / error 两行的**右**档改成 fluid stop
     // （一轮一条列），所以右档允许 0 或那条变量——顶/底/左三档仍逐字钉住（底 0、左 0）。
@@ -39,7 +39,7 @@ describe("消息间距 24px（brief §二.1：消息之间间距 24px）", () =>
 });
 
 describe("工具行样式钉（2026-10-20 批 130：一行一步，不再是通栏胶囊）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   // 业主 2026-10-20 判「太丑」：旧形态 = 通栏有底胶囊 + 耗时刻意推到最右
   // ⇒ 读起来像状态栏/表格行。新形态 = 贴着内容的一行：静息无底、悬停才起淡底、
   // 耗时紧跟摘要、摘要走正文字体。判据随之改钉——**钉新形状，不钉旧形状**。
@@ -81,7 +81,7 @@ describe("工具行样式钉（2026-10-20 批 130：一行一步，不再是通�
 });
 
 describe("思考行弱化（brief §二.5）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   it("思考完成字形 = tertiary（绿勾下架）", () => {
     expect(css).toMatch(/\.think-done\s*{\s*color:\s*hsl\(var\(--text-400\)\)/);
     expect(css).not.toMatch(/\.think-done\s*{[^}]*diff-add-ink/s);
@@ -113,7 +113,7 @@ describe("回底钮挂载竞态（阶段 2 真机复检抓到并修复）", () =
 });
 
 describe("回到底部 = 右缘气沟浮钮（2026-11-01 真机订正：居中锚压在助手正文那一行上）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   const app = readAppSurface();
   it("圆形图标钮：锚在阅读列右缘的气沟 + 淡入动画", () => {
     expect(css).toMatch(/\.jump-latest\s*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
@@ -164,7 +164,7 @@ describe("工具行折叠态信息量（2026-10-17：去掉重复的绝对时间
 });
 
 describe("失败摘要可读（2026-10-21 设计重做；2026-11-01 收起卡改说人话）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   const processBand = read("../src/renderer/components/ProcessBand.tsx");
   it("失败摘要独占一行并换行，不截成 80 字单行省略", () => {
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*flex:\s*1 1 100%/s);
