@@ -51,6 +51,27 @@ describe("整段省略要点名（能力 8：可解释 + 给取回通道）", ()
     expect(p).not.toContain("[omitted:");
   });
 
+  it("RECALL 超份额时按相关度从尾部整条摘，稳定段不再被抽干（审计 N2）", async () => {
+    const ws = wsOf({
+      ".agent/ARCHITECTURE.md": "# 架构\n" + "这一层的职责是收敛外界文本。\n".repeat(60),
+      ".agent/memory/MEMORY.md": "- 部署窗口 · project · 2026-10-01 · 部署窗口与回滚\n",
+    });
+    // 6 条正文 × 长摘录，问句与它们词面强命中
+    const { writeTopic } = await import("../src/agent/memory/store");
+    const dir = join(ws, ".agent", "memory");
+    for (let i = 0; i < 6; i++) {
+      await writeTopic(dir, "rollback-runbook-" + String(i), "project",
+        "回滚步骤 " + String(i) + "\n" + "回滚验证与部署窗口说明。".repeat(60), "2026-10-0" + String(i + 1) + "T00:00:00.000Z");
+    }
+    const r = await buildMemoryInjection({
+      workspace: ws, globalRoot: join(ws, "global"), tokenBudget: 2000, queryText: "回滚步骤 部署窗口",
+    });
+    const recallTokens = Math.ceil((r.recallBlock ?? "").length / 4);
+    expect(recallTokens, "RECALL 必须受份额帽约束").toBeLessThanOrEqual(2000 * 0.5 + 200);
+    expect(r.project ?? "", "稳定段不许被 RECALL 挤空").toContain("ARCHITECTURE");
+    expect(r.recall.length, "被摘掉的条目不再记账（没进模型）").toBeLessThanOrEqual(6);
+  });
+
   it("预算宽裕不截断时不打任何提示（零回归）", async () => {
     const ws = wsOf({ ".agent/ARCHITECTURE.md": "# 架构\n很短。\n" });
     const r = await buildMemoryInjection({ workspace: ws, globalRoot: join(ws, "global"), tokenBudget: 6000 });

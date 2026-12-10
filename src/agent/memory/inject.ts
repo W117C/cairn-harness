@@ -402,6 +402,8 @@ export const RECALL_RECENT_CANDIDATES = 12;
 export const RECALL_SCORE_BODY_PREFIX = 400;
 /** 摘录折行的码点帽：预算治理按**整行**丢弃，一行一整段 1200 字符会让丢弃粒度过粗。 */
 export const RECALL_WRAP_CODEPOINTS = 200;
+/** RECALL 块的总预算份额（缺省一半）：实测 6 条 = 7,624 token 会吃掉整个 6,000 预算。 */
+export const RECALL_BUDGET_SHARE = 0.5;
 const RECALL_WRAP_MAX_LINES = 12;
 
 function wrapExcerptLines(excerpt: string): string[] {
@@ -600,6 +602,9 @@ export interface MemoryInjectionOptions {
   queryText?: string;
   /** RECALL 段每层最多选几条正文，缺省 RECALL_MAX_TOPICS。 */
   recallLimit?: number;
+  /** RECALL 块最多占总预算的几分之几（缺省 0.5）：它是易变段，超了先按相关度从尾部整条摘，
+   *  别让淘汰循环把稳定段（ARCHITECTURE/DECISIONS/索引）整段抽干。 */
+  recallBudgetShare?: number;
   /** 可信记忆主体；缺席 = anonymous session，只读 project/team，绝不不过滤。 */
   principal?: MemoryPrincipal;
   /** 主体复核与成员生命周期宿主；由桌面主进程提供，核心不读取团队日志。 */
@@ -797,6 +802,32 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     globalSections.push(s);
   }
 
+  // RECALL 预算份额（记忆审计 N2）：RECALL 是**本轮问话**选出来的正文，最多 3 条/层 × 1200 码点，
+  //  实测 6 条 = 7,624 token > 缺省 6,000 预算 ⇒ 淘汰循环从项目段首部开始丢，ARCHITECTURE /
+  //  DECISIONS / 索引被整段抽干、只剩 RECALL（观测面 project=null，且没有任何提示说被抽走了什么）。
+  //  修法：先给 RECALL 一个**份额帽**，超了就从**尾部**（分数最低的那几条）整条摘掉——与稳定段的
+  //  「保尾部」方向相反，因为 RECALL 行的顺序是**相关度**（头部最相关），而稳定段的顺序是时间。
+  const recallShareCap = Math.floor(tokenBudget * (opts.recallBudgetShare ?? RECALL_BUDGET_SHARE));
+  let recallCapped = false;
+  const recallSectionsNow = [recallProjWrapped, recallMemberWrapped, recallGlobWrapped].filter((s): s is Section => s !== null);
+  const recallWeightNow = (): number =>
+    recallSectionsNow.reduce((n, s) => n + weightText(s.header) + s.lines.reduce((m, l) => m + weightText(l) + 0.25, 0), 0);
+  if (recallWeightNow() > recallShareCap) {
+    recallCapped = true;
+    // 从**最后一段的最后一条 pick** 开始整条摘（一条 pick = 抬头行 + 其后的缩进摘录行）。
+    for (let si = recallSectionsNow.length - 1; si >= 0 && recallWeightNow() > recallShareCap; si--) {
+      const sec = recallSectionsNow[si]!;
+      while (recallWeightNow() > recallShareCap) {
+        let lastHeader = -1;
+        for (let i = sec.lines.length - 1; i >= 0; i--) {
+          if (sec.lines[i]!.startsWith("- ")) { lastHeader = i; break; }
+        }
+        if (lastHeader < 0) break; // 只剩块首说明行：留着（它解释降级原因，比空段有用）
+        sec.lines.splice(lastHeader);
+      }
+    }
+  }
+
   // 预算治理：超限整行丢弃保尾部（投影顺序 = 项目 ARCH → DECISIONS → 项目索引 → 全局索引）。
   // P1-1（审查）：旧实现每轮只删 1 行却重建 flatten 数组 + 重算 totalChars（都是 O(总行数)）→ O(L²)。
   // 改为一次建有序 section 列表 + 维护累计**权重**游标，按序从各 section **首部**整行丢弃（保尾部）。
@@ -805,7 +836,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   // ⚠️ 游标单位是 token 而非字符（§8.1.5「总预算默认 6K token」）：旧口径 chars ≤ budget×4 在
   // 中文段低估 3–4 倍——实测 38% CJK 语料塞到 chars_current=23990 时真实约 14k token。
   // 纯 ASCII 下 weightText ≡ chars/4 且 tokenBudget ≡ charsLimit/4 ⇒ 两条判据同一条线（零回归）。
-  let truncated = false;
+  let truncated = recallCapped;
   const charsOf = (sections: readonly Section[]): number =>
     sections.reduce((n, s) => n + s.header.length + s.lines.reduce((m, l) => m + l.length + 1, 0), 0);
   const weightOf = (sections: readonly Section[]): number =>
