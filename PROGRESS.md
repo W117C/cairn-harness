@@ -46273,3 +46273,20 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做（有实测数，留作下一批）：`thinking_delta` 按 token 成事件占单会话 96.8% 事件/95.4% 字节（append 92.3µs/条 ≈ 5.5s/会话）；provider defer 分支对同一输入投影两次（61k 事件 21.2ms/次，defer 命中约 47ms/请求）；`measure()` 每请求整份 `JSON.stringify` 读长度（0.64–6.5ms）；`read_file` 整份读入再 split（14MB 文件 31.5ms/次）。
 
 凭证：`ab453312`
+
+## 2026-12-10 · 第 1363 页：defer 分支复用估计投影，省一次全量投影
+
+- 审计实测（61k 事件）：defer 判定里先为 `estimateContextTokens` 全量 `projectContext(events, retained)`（21.2ms），随后 return 处又对**同一入参** `projectSessionContext(events, {view, replacements})` 再投影一次；defer 命中时约 47ms/请求。
+- 修法：留住估计用的投影，仅在三条同时成立时复用——① defer 分支真的投影过；② `view === undefined`（有来源视图要走 `projectViewContext`）；③ `replacements` 仍是 defer 时那个 Map（solpi 会换新 Map，不能被复用骗过去）。
+- 验证：root typecheck 0；`prune|compaction|context|projection` 相关 27 个测试文件全绿（含 defer 分批路径）；随后 test 门全量 8868 用例连跑全绿（见第 1364 页）。
+
+凭证：`98d517c6`
+
+## 2026-12-10 · 第 1364 页：结构性事实等落盘再抛取消（test 门偶发红的真因）
+
+- 现象：test 门全量 **4 跑 2 红**（失败名固定：`sidechat-core`「取消后已收到的 usage 仍如实落账，迟到 assistant 仍被拦下」）；单跑与 8 worker 并发均未复现，完整日志在 `.tmp/gate-failures/test.log`。
+- 根因：`appendSidechatEvent` 对结构性事件（usage/tool_result）先启动写、再交 `awaitSidechatOperation`；后者见 `signal.aborted` 就**立刻 throw**（第 125–130 行），写还在磁盘上飞 ⇒ 调用方/判卷的 `replay()` 可能读到半截。下一个同族测试的注释其实已经记过这类「abort 与写入先后取决于 I/O 调度」。
+- 修法：结构性事件改成 `await` 完整落盘（`trackSidechatWrite`）后再 `throwIfAborted`；非结构性仍走可中断等待。取消不抹成本、不拆工具调用/回执对。
+- 验证：单用例连跑 **40/40 绿**；随后 test 门全量**连跑 2 次** `exit=0`（8868 用例、753 文件），root typecheck 0。
+
+凭证：`124b039b`

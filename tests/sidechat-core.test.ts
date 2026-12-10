@@ -545,7 +545,8 @@ describe("M2g sidechat 自身历史预算 + 压缩（§7.5）", () => {
 
   // 同「取消后已收到的 usage 仍如实落账」一族：abort 与 events.jsonl 的写入先后
   // 取决于磁盘 I/O 调度，8 worker 并发下 replay() 可能读早，读到半截事件对。
-  // 单跑 24/24 绿、全量偶发红；产品行为正确（工具结果与回执成对），登记不改断言。
+  // 根因已在 appendSidechatEvent 修掉（结构性事实等落盘再抛，见 PROGRESS 第 1364 页）；
+  // 本用例保留原断言形状，继续钉「工具结果与回执成对」。
   it("取消时已启动工具的真实结果仍落盘，调用与回执保持成对", { timeout: 20_000 }, async () => {
     const d = await mkTmp();
     const sidechatDir = join(d, "sidechats", "cancel-tool-result");
