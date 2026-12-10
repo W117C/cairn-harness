@@ -46388,3 +46388,14 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 判卷：2000 预算 + 6 条长正文 ⇒ RECALL ≤ 半帽 + 200、`ARCHITECTURE` 仍在、`recall.length ≤ 6`；eviction-notice 4 条 + recall 15 条 + inject-budget 7 条全绿，`memory-check` 全绿，root typecheck 0。
 
 凭证：`5abac740`
+
+## 2026-12-10 · 第 1376 页：中文功能词停用表 + 单命中收紧（压 RECALL 无关注入）
+
+- 记忆审计 N1 复现（真实库 15 条，8 个自然问句）：`「什么是最强的agent」` 命中 `lesson-not-executed-apply_patch`，唯一命中词是「什么」（idf=2.77 > 1.5 门槛）；`「这个项目有什么问题」` 命中两条只含「什么」「项目」的条目；无关注入 3/8，平均 +461 token。
+- 根因：idf=`log(1+n/d)` 在小库上对**到处都有的词**也给高分，而门槛是绝对分；同时没有中文功能词表。
+- 修法两件：① `CJK_FUNCTION_BIGRAMS` 停用表（疑问/指示/连接词，**不收内容词**），命中词表也不列它们（读数要说真话）；② `passesRecallFloor`：只命中一个词且该词 df>1 ⇒ 不放行；df==1（只属于这一条）或 2+ 命中词才放行。预筛分未带 `minDf` 时按老口径放行——不凭空收紧别人的判据。
+- 复测：同一库同一 8 问句，无关注入 3 → 2（剩下那条 `记忆怎么工作 → remember-permission` 是真命中）。判卷新增 2 条（功能词不给分且不入命中表；单命中 df>1 不放行、df==1 放行）；recall 17 + hybrid 10 + prescored 4 + eviction 4 + inject 7 全绿，`memory-check` 全绿，typecheck 0。
+- 边界：停用表是手写枚举，漏收的代价是偶发无关（可继续加），误收的代价是真问题检不到——所以只收功能词，内容词一律不收。
+
+凭证：`cd23533e`
+
