@@ -1,21 +1,13 @@
 {
- "baselineCommit": "3ecc9b21",
- "baselineNote": "阶段 1 结束、阶段 2 开始前。用 git worktree 独立检出后实测，不是推断。",
- "capturedAt": "2026-12-05",
- "numTotalTests": 3315,
- "numPassedTests": 3306,
- "numFailedTests": 7,
- "failed": [
-  "cds-components.test.ts||真机几何：官方契约变量在 renderer 里解析成官方值 证据盖的是当前 renderer 源与当前构建（旧读数不许冒充通过）",
-  "cds-parity.test.ts||画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元素被皮肤盖住的假通过） 证据与当前 renderer 源、当前构建同一代（旧读数必须重跑探针）",
-  "ime-guard.test.ts||IME 组字守卫 · 真机层（取料面） 证据盖的是当前 renderer 源与当前构建（旧读数不许冒充通过）",
-  "overlay-mutex.test.ts||浮层互斥 · 真机层（取料面） 证据盖的是当前 renderer 源与当前构建（旧读数不许冒充通过）",
-  "p1-evidence-summary.test.ts||P1 machine evidence summary pins the uncommitted working-tree base without claiming HEAD certification",
-  "p2-evidence.test.ts||P2 machine evidence covers the full required working-tree matrix without silent skips",
-  "queue-key.test.ts||发送队列键一致性 · 真机层（取料面） 证据盖的是当前 renderer 源与当前构建（旧读数不许冒充通过）"
- ],
- "skipped": [
-  "privacy-mask.test.ts||privacy mask coverage rejects a sealed source with the wrong dimensions",
-  "privacy-mask.test.ts||privacy mask coverage verifies the delivered PNG, ledger, and full glyph coverage with Electron"
- ]
+  "baselineCommit": "b3995ab504729dcd665ec352cb0f77c634abfea9",
+  "baselineNote": "Codex 工作台与壁纸证据重采后的本机桌面全量。Electron 焦点用例已启用，旧基线保留于 archive/verification/desktop-baseline-3ecc9b21.json。",
+  "capturedAt": "2026-12-10",
+  "numTotalTests": 3612,
+  "numPassedTests": 3610,
+  "numFailedTests": 0,
+  "failed": [],
+  "skipped": [
+    "privacy-mask.test.ts||privacy mask coverage rejects a sealed source with the wrong dimensions",
+    "privacy-mask.test.ts||privacy mask coverage verifies the delivered PNG, ledger, and full glyph coverage with Electron"
+  ]
 }
