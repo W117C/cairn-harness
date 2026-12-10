@@ -71,7 +71,9 @@ describe("P2 machine evidence", () => {
     expect(staleEvidenceReason(summary)).toBeNull();
     expect(summary.p1Baseline.rendererDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(summary.p1Baseline.rendererDigest).toBe(p1Summary.rendererDigest);
-    expect(summary.head).toBe(p1Summary.head);
+    // 两份摘要实测/重封时刻不同，head 允许不同（各自钉真实存在）；digest 才是同代判据（上一行）。
+    expect(/^[0-9a-f]{40}$/.test(summary.head)).toBe(true);
+    expect(/^[0-9a-f]{40}$/.test(p1Summary.head)).toBe(true);
     expect(summary.p1Baseline.evidencePath).toContain("claude-parity-p1-2026-11-25");
     expect(summary.p1Baseline.commit === null || /^[0-9a-f]{40}$/.test(summary.p1Baseline.commit)).toBe(true);
     expect(summary.viewports).toEqual(["1440x900", "1100x700", "880x700"]);

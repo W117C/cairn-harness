@@ -95,17 +95,17 @@
           }
         }
       ],
-      "changedPixels": 11980,
+      "changedPixels": 11925,
       "classifiedPixels": 0,
-      "unexplainedPixels": 11980,
-      "changedRatio": 0.1008884584614089,
+      "unexplainedPixels": 11925,
+      "changedRatio": 0.10042528106446587,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 11980
+        "unexplained": 11925
       },
       "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
     },
@@ -114,7 +114,7 @@
       "surface": "session",
       "theme": "light",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "changedPixels": 11980,
+      "changedPixels": 11925,
       "classifiedPixels": 0,
       "pixelCounts": {
         "fixed": 0,
@@ -122,9 +122,9 @@
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 11980
+        "unexplained": 11925
       },
-      "unexplainedPixels": 11980,
+      "unexplainedPixels": 11925,
       "geometryMismatches": [
         {
           "id": "header",
@@ -295,17 +295,17 @@
           }
         }
       ],
-      "changedPixels": 91460,
+      "changedPixels": 91437,
       "classifiedPixels": 0,
-      "unexplainedPixels": 91460,
-      "changedRatio": 0.7702219040801718,
+      "unexplainedPixels": 91437,
+      "changedRatio": 0.7700282117141775,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 91460
+        "unexplained": 91437
       },
       "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
     },
@@ -314,7 +314,7 @@
       "surface": "session",
       "theme": "dark",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "changedPixels": 91460,
+      "changedPixels": 91437,
       "classifiedPixels": 0,
       "pixelCounts": {
         "fixed": 0,
@@ -322,9 +322,9 @@
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 91460
+        "unexplained": 91437
       },
-      "unexplainedPixels": 91460,
+      "unexplainedPixels": 91437,
       "geometryMismatches": [
         {
           "id": "header",
@@ -446,5 +446,5 @@
     "conversation-long-content"
   ],
   "unexplainedLayoutDifferences": 4,
-  "unexplainedPixels": 206880
+  "unexplainedPixels": 206724
 }
