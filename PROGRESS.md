@@ -46457,3 +46457,21 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 更正后的读数：**全库 47.8%**（502 请求 / 8.92M 输入），**12 月 74.6%**（132 请求 / 3.57M）。按模型：`hy4flash-free` 76%、`deepseek-v4.1-flash` 64%、`agnes-3.0-flash` 54.5%、`hy3` 27.4%。
 - 那两个「0% 命中」的会话全部是 `cn:hy3`，而该模型**已不在当前 `.agent/providers.json` 的 provider 列表里**（现存 openrouter/agnes-ai/custom）⇒ 那是历史配置的残留，不是现行缺陷。按月份切：12 月 74.6%，说明当前面是健康的。
 - 由此**撤回**第 8 轮那句「缓存命中率只有 21.5–43.2%，是最大的 token 杠杆，但没能给出可信归因」：真实命中率不是那个数，12 月已经是 74.6%，没有那根杠杆。
+
+## 2026-12-10 · 第 1383 页：只读白名单放行取值型长 flag（`git log --since=` 曾被误判为写盘）
+
+- 实测动因：`git log --since=2026-12-05 --pretty='%h %ad %s' | head -50` 是**纯只读**查询，却被 `--xxx=yyy 一律拒绝` 判成写面 ⇒ `mayHaveWrittenDisk` 回 true ⇒ `wroteThisRun` 被误置 ⇒ 跑完一次只读查询就**白跑一拍 auto-verify**（typecheck + lint + test）。真实会话 `会话 2026-12-08 20:43:09`、`晨会动态 · 2026-12-09` 各命中一次。
+- 修法是**白名单**而不是「放行看起来安全的长 flag」：只收 git 的 `--since/--until/--after/--before`（时间筛选）、`--pretty/--format/--date`（排版）、`--author/--committer/--grep`（文本筛选）、`--max-count/--skip`（计数）、`--diff-filter/--stat-width`。判据只看 `=` 之前的 **flag 名**，值不参与执行面选择。
+- 危险面一个都没放松（判卷逐条钉）：`--output=`（写任意路径）、`--ext-diff`（外部 diff 驱动）、`--exec-path=`（换可执行目录）、`-ccore.fsmonitor=`（配置注入）、`rg --pre=`、`rg --hostname-bin=` 全部仍被拒；名单外的一切 `--x=y` 继续一票否决。
+- 判卷 4 条：放行实测误判那条 + 4 个同类 / 6 个危险面必须仍拒 / 名单外仍拒 / 判据只看 flag 名。撤掉修复实测 **2 条红**。相关 5 文件 67 条全绿，typecheck 0。
+
+凭证：`90e405b1`
+
+## 2026-12-10 · 第 1384 页：12 月验证覆盖率读数（缺口在样本量，不在接线）
+
+查了「12 个会话只有 3 个跑过 verify」这件事，结论是**接线没问题**，是样本本身没有可验对象：
+
+- 12 月 12 个会话里 9 个**零写盘**（只读探查 / 纯对话 / 联网查询）⇒ 按设计不触发 auto-verify，正确。
+- 3 个跑过 verify 的会话**全部是 harness 自动补拍**（`auto:true`），模型自己一次都没主动调 `verify`。这条读数支持「自动补拍是必要的」，不支持「接线坏了」。
+- 两次 verify 失败的成因都**已修好**（当前 HEAD 复核）：`composer-helpers.ts(10,15) TS2304 'window'` 已改成 `globalThis` 形态、typecheck 现在 0 错；`brand/favicon.png` 已在 `public/brand/` 落地，`html-artifact-check` 对同一文件现在报「1 个产物全过」。
+- **不作结论**的部分：12 个会话 / 3 次 verify 是极小样本，不能据此说「验证覆盖率健康」或「不健康」。要判覆盖率得先有「写盘会话」这个分母，而 12 月写盘会话只有 1 个。
