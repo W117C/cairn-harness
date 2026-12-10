@@ -11,6 +11,7 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 
 /** 命令式入口：⌘G / ⇧⌘G 在输入框失去焦点后也要能步进（Claude Edit > Find Next/Previous 的标准键）。 */
 import type { FindBarHandle } from "../app-controls";
+import { UiTooltip } from "./ui";
 export type { FindBarHandle } from "../app-controls";
 
 export interface FindBarProps {
@@ -167,15 +168,27 @@ export const FindBar = forwardRef<FindBarHandle, FindBarProps>(function FindBar(
       <span className="find-count num" aria-live="polite">
         {query.trim() === "" ? "" : `${String(count === 0 ? 0 : index + 1)}/${String(count)}`}
       </span>
-      <button className="find-btn" aria-label="上一个匹配" title="上一个（⇧⏎）" disabled={count === 0} onClick={() => step(-1)}>
-        <ChevronUp size={13} />
-      </button>
-      <button className="find-btn" aria-label="下一个匹配" title="下一个（⏎）" disabled={count === 0} onClick={() => step(1)}>
-        <ChevronDown size={13} />
-      </button>
-      <button className="find-btn" aria-label="关闭查找" title="关闭（Esc）" onClick={props.onClose}>
-        <X size={13} />
-      </button>
+      <UiTooltip text="上一个（⇧⏎）">
+        {(id) => (
+          <button className="find-btn" aria-label="上一个匹配" aria-describedby={id} disabled={count === 0} onClick={() => step(-1)}>
+            <ChevronUp size={13} />
+          </button>
+        )}
+      </UiTooltip>
+      <UiTooltip text="下一个（⏎）">
+        {(id) => (
+          <button className="find-btn" aria-label="下一个匹配" aria-describedby={id} disabled={count === 0} onClick={() => step(1)}>
+            <ChevronDown size={13} />
+          </button>
+        )}
+      </UiTooltip>
+      <UiTooltip text="关闭（Esc）">
+        {(id) => (
+          <button className="find-btn" aria-label="关闭查找" aria-describedby={id} onClick={props.onClose}>
+            <X size={13} />
+          </button>
+        )}
+      </UiTooltip>
     </div>
   );
 });

@@ -13,6 +13,10 @@ import { Switch } from "../Switch";
 import { isCompositionEnter } from "../../ime";
 import { useStrings } from "../../state/locale";
 
+export { UiDialog } from "./dialog";
+export { UiSelect } from "./select";
+export { UiTooltip } from "./tooltip";
+
 /* ── 页面壳 ─────────────────────────────────────────────────────────────── */
 
 export type PageWidth = "settings" | "list";

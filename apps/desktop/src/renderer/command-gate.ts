@@ -79,7 +79,7 @@ export function overlayBlocked(input: GateInput): boolean {
 const ESC_FLOATING_SURFACE =
   ".pop.show, .pop-rd, .slash-menu, .mention-menu, " +
   "[role='menu'][data-state='open'], [role='dialog'][data-state='open'], [role='alertdialog'][data-state='open'], " +
-  "[role='listbox']:not(.sidenav)";
+  "[role='listbox']:not(.sidenav), [role='tooltip']:popover-open";
 
 /** 浮层在不在（`ESC_FLOATING_SURFACE` 的唯一读法）。DOM 缺席（node 环境）⇒ false。 */
 export function floatingSurfaceOpen(dom?: GateDom): boolean {

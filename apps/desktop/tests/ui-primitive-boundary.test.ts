@@ -32,3 +32,20 @@ describe("UI 原语边界：页面组件不得直连 Radix", () => {
     expect(readFileSync(join(DIR, "ui/command.tsx"), "utf8")).toContain("cmdk");
   });
 });
+
+describe("零依赖弹层原语", () => {
+  it("Dialog、Select、Tooltip 从同一个 UI 入口导出，模块仅依赖 React 和仓内工具", () => {
+    const entry = readFileSync(join(DIR, "ui/index.tsx"), "utf8");
+    for (const [file, component] of [
+      ["dialog", "UiDialog"],
+      ["select", "UiSelect"],
+      ["tooltip", "UiTooltip"],
+    ]) {
+      expect(entry).toContain(`export { ${component} } from "./${file}";`);
+      const src = readFileSync(join(DIR, "ui", `${file}.tsx`), "utf8");
+      const external = [...src.matchAll(/(?:from\s+|import\(\s*)["']([^"']+)["']/g)]
+        .map((match) => match[1]).filter((id) => id !== undefined && !id.startsWith("."));
+      expect(external, component).toEqual(["react"]);
+    }
+  });
+});

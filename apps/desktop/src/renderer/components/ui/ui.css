@@ -499,3 +499,95 @@ details[open] > .ui-fold-summary .ui-fold-chev { transform: rotate(90deg); }
 /* 渠道页底部：说明在左、主按钮在右 */
 .channel-connect-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 4px; }
 .channel-connect-hint { color: hsl(var(--cairn-text-muted)); font-size: var(--fs-caption-sm); }
+
+/* 控件使用 Electron 顶层，面板的 overflow 不会裁掉选项或提示。 */
+.ui-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(440px, calc(100vw - 48px));
+  max-height: min(680px, calc(100vh - 48px));
+  padding: var(--space-lg);
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-000));
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-composer);
+  box-shadow: var(--shadow-pop);
+}
+.ui-dialog:not([open]) { display: none; }
+.ui-dialog::backdrop { background: var(--scrim); }
+.ui-dialog-title { margin: 0; font: inherit; }
+.ui-dialog-description { color: hsl(var(--text-200)); }
+
+.ui-list-select { display: inline-flex; max-inline-size: 100%; anchor-scope: --ui-select-anchor; }
+.ui-list-select-trigger {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--h-control-lg);
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-000));
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  anchor-name: --ui-select-anchor;
+}
+.ui-list-select-trigger::after {
+  content: "";
+  width: 0.38em;
+  height: 0.38em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+}
+.ui-list-select-trigger:disabled { opacity: 0.5; cursor: default; }
+
+.ui-list-select-options,
+.ui-tooltip {
+  box-sizing: border-box;
+  margin: 0;
+  inset: auto;
+  position: fixed;
+  color: hsl(var(--text-000));
+  background: var(--surface-popover);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--shadow-pop);
+  position-try-fallbacks: flip-block, flip-inline;
+}
+.ui-list-select-options {
+  position-anchor: --ui-select-anchor;
+  position-area: block-end span-inline-end;
+  min-inline-size: anchor-size(width);
+  max-inline-size: min(320px, calc(100vw - 24px));
+  max-block-size: min(240px, calc(100vh - 24px));
+  padding: var(--space-xs);
+  border-radius: var(--radius-sm);
+  overflow: auto;
+}
+.ui-list-select-options > [role="option"] {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.ui-list-select-options > [role="option"][data-active="true"] {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  outline: 1px solid var(--hairline-strong);
+  outline-offset: -1px;
+}
+.ui-list-select-options > [role="option"][aria-selected="true"] { font-weight: var(--fw-semibold); }
+.ui-list-select-options > [role="option"][aria-disabled="true"] { color: hsl(var(--text-400)); cursor: default; }
+
+.ui-tooltip-anchor { display: inline-flex; anchor-scope: --ui-tooltip-anchor; anchor-name: --ui-tooltip-anchor; }
+/* 瞬时显示和消失，减少动态效果时也没有位移动画。 */
+.ui-tooltip {
+  position-anchor: --ui-tooltip-anchor;
+  position-area: block-start;
+  max-inline-size: min(240px, calc(100vw - 24px));
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption-sm);
+  overflow-wrap: anywhere;
+}

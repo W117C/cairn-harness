@@ -6,7 +6,7 @@ import type { SessionLogPayload } from "../../../../../src/main/ipc-protocol";
 import { formatBytes } from "../derived/format-bytes";
 import { STR } from "../strings";
 import { toast } from "../toast";
-import { ModalSurface } from "./ModalSurface";
+import { UiDialog } from "./ui";
 
 export type SessionLogState =
   | { status: "loading" }
@@ -87,36 +87,32 @@ export function SessionLogDialog(props: { id: string; title: string; onClose: ()
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={props.onClose}>
-      <ModalSurface
-        className="modal-card modal-wide session-log-modal"
-        label={`${STR.logViewer.title} · ${props.title}`}
-        onClose={props.onClose}
-        onClick={(e) => { e.stopPropagation(); }}
-      >
-        <div className="modal-head">
-          <span>{STR.logViewer.title} <span className="session-log-target">{props.title}</span></span>
-          <button className="iconbtn sm" aria-label={STR.logViewer.close} title={STR.logViewer.close} onClick={props.onClose}>
-            <X size={13} />
-          </button>
-        </div>
-        <SessionLogBody
-          state={state}
-          onRetry={load}
-          onCopyPath={(path) => { copyText(path, STR.logViewer.copiedPath); }}
-        />
-        <div className="modal-foot">
-          <button className="mini-btn" title={STR.logViewer.refresh} onClick={load} disabled={state.status === "loading"}>
-            <RefreshCw size={12} aria-hidden="true" /> {STR.logViewer.refresh}
-          </button>
-          <button className="mini-btn" title={STR.logViewer.copyLog} onClick={() => {
-            if (state.status === "ready") copyText(state.data.text, STR.logViewer.copiedLog);
-          }} disabled={state.status !== "ready"}>
-            <Copy size={12} aria-hidden="true" /> {STR.logViewer.copyLog}
-          </button>
-          <button className="mini-btn primary" title={STR.logViewer.close} onClick={props.onClose}>{STR.logViewer.close}</button>
-        </div>
-      </ModalSurface>
-    </div>
+    <UiDialog
+      className="modal-card modal-wide session-log-modal"
+      title={<>{STR.logViewer.title} <span className="session-log-target">{props.title}</span></>}
+      headerAction={
+        <button className="iconbtn sm" aria-label={STR.logViewer.close} title={STR.logViewer.close} onClick={props.onClose}>
+          <X size={13} />
+        </button>
+      }
+      onClose={props.onClose}
+    >
+      <SessionLogBody
+        state={state}
+        onRetry={load}
+        onCopyPath={(path) => { copyText(path, STR.logViewer.copiedPath); }}
+      />
+      <div className="modal-foot">
+        <button className="mini-btn" title={STR.logViewer.refresh} onClick={load} disabled={state.status === "loading"}>
+          <RefreshCw size={12} aria-hidden="true" /> {STR.logViewer.refresh}
+        </button>
+        <button className="mini-btn" title={STR.logViewer.copyLog} onClick={() => {
+          if (state.status === "ready") copyText(state.data.text, STR.logViewer.copiedLog);
+        }} disabled={state.status !== "ready"}>
+          <Copy size={12} aria-hidden="true" /> {STR.logViewer.copyLog}
+        </button>
+        <button className="mini-btn primary" title={STR.logViewer.close} onClick={props.onClose}>{STR.logViewer.close}</button>
+      </div>
+    </UiDialog>
   );
 }

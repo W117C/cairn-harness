@@ -38,6 +38,9 @@ describe("FindBar 面板", () => {
     expect(html).toContain('aria-label="上一个匹配"');
     expect(html).toContain('aria-label="下一个匹配"');
     expect(html).toContain('aria-label="关闭查找"');
+    // 原生 title 提示换成 UiTooltip（死面判卷要求原语真在产品里渲染；Esc 门看 :popover-open）
+    expect(html).toContain('role="tooltip"');
+    expect(html).toContain("上一个（⇧⏎）");
     expect((html.match(/disabled=""/g) ?? []).length).toBe(2); // 上一个/下一个；关闭恒可用
     expect(html).not.toContain("find-count\">1/");
   });
@@ -65,6 +68,7 @@ describe("FindBar 面板", () => {
     expect(app).toContain('case "KeyG"');
     expect(app).toContain("findRef.current?.step(dir)");
     expect(read("../src/renderer/components/FindBar.tsx")).toContain("useImperativeHandle(ref");
+    expect(read("../src/renderer/components/FindBar.tsx")).toContain("<UiTooltip");
     expect(app).toContain("useEffect(() => { setFindOpen(false); }, [activeId, showEmpty]);");
     const css = read("../src/renderer/styles.css");
     expect(css).toMatch(/\.find-bar\s*{/);
