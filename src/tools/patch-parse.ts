@@ -308,7 +308,10 @@ export function parsePatch(text: string): PatchFile[] {
       hunk = null;
       if (cur === null) {
         if (line.startsWith("--- ") || line.startsWith("+++ ")) {
-          throw new PatchParseError("出现文件头行但不在某个 `diff --git` 段内", i + 1);
+          throw new PatchParseError(
+            "出现文件头行但不在某个 `diff --git` 段内——手写补丁请在最前面加 `diff --git a/<路径> b/<路径>`（git 自带的 diff 输出已带），再逐段写 `--- a/…` / `+++ b/…` / `@@ …`",
+            i + 1,
+          );
         }
         continue;
       }

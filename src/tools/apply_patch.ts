@@ -84,6 +84,16 @@ function hunkNearHint(lines: string[], expect: string): string {
   // 只在「该行真实存在空白漂移」时出声：trim 相等但逐字不等 ⇒ 缩进确实变了，提示才有信息量；
   // 逐字相等的行不值得指认（漂移在别的行，指这里就是把模型指去一处没病的地方）。
   if (lines[idx] === expect) return "";
+  // trim 相等但只差行尾 \r / 首行 BOM 时，缩进提示是误诊：文件与补丁的正文逐字相同，
+  // 病在模型看不见的行尾或 BOM。这两种先判出来（与 edit_file 的 nearestHint 同族）。
+  const stripCr = (s: string): string => s.replace(/\r$/u, "");
+  if ((lines[idx]!.includes("\r") || expect.includes("\r")) && stripCr(lines[idx]!) === stripCr(expect)) {
+    return `｜提示：文件第 ${String(idx + 1)} 行与补丁上下文只差行尾（文件是 CRLF \\r\\n，补丁是 LF）——` +
+      `把补丁里这一段的行尾改成 CRLF，或核对 @@ 行号是否按原文件版本声明；别改文件去凑补丁。`;
+  }
+  if ((lines[idx]!.startsWith("\uFEFF") || expect.startsWith("\uFEFF")) && lines[idx]!.replace(/^\uFEFF/u, "") === expect.replace(/^\uFEFF/u, "")) {
+    return `｜提示：文件带 UTF-8 BOM，补丁上下文没带——把补丁首行的 \\uFEFF 补上；别改文件去凑补丁。`;
+  }
   return `｜提示：文件第 ${String(idx + 1)} 行去掉缩进后与补丁上下文首行逐字相同——多半是缩进漂移：` +
     `修补丁里这一段的缩进，或核对 @@ 旧侧行号是否声明在漂移前的版本上；别改文件去凑补丁。`;
 }

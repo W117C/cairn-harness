@@ -220,4 +220,13 @@ describe("read_file 一次多份（第 477 页）", () => {
     expect(out[0]!.text).toBe("T:f0");
   });
 
+  it("点路径 . 列出工作区根目录，不按越界拒绝（进新仓第一步）", async () => {
+    const ctx = await newCtx();
+    await mkdir(join(ws, "sub"), { recursive: true });
+    const res = await read_file.run({ path: "." }, ctx);
+    expect(res.ok).toBe(true);
+    expect(res.output).toContain("（目录，");
+    expect(res.output).toContain("sub/");
+  });
+
 });

@@ -99,7 +99,13 @@ async function nearNameSuggestions(workspace: string, rel: string): Promise<stri
  *  都住在这只函数里。「一次多份」复用它，而不是把同一套帽与提示抄第二遍（规则 122）。
  *  读不到/拒读一律 `ToolError` 抛出——批量那一侧负责决定「一份失败算不算整批失败」。 */
 async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitRaw: unknown): Promise<string> {
-  const target = await resolveReadTarget(ctx.workspace, rel, "read_file", ctx.externalReadGrants);
+  // "." / "./" 是「看根目录」：resolveInWorkspace 按「归一后为空」把工作区自身当越界拒掉，
+  // 而 read_file 的目录分支本来就能列任意子目录（grep 的缺省 path 也是 "."）。这里只放行
+  // 目录读取这一条路——写侧仍由 resolveInWorkspace 拒空路径，不放宽。
+  const root = rel === "." || rel === "./";
+  const target = root
+    ? { abs: ctx.workspace, display: "", external: false }
+    : await resolveReadTarget(ctx.workspace, rel, "read_file", ctx.externalReadGrants);
   const abs = target.abs;
   const display = target.display;
 
@@ -123,7 +129,7 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
       used += Buffer.byteLength(line, "utf8") + 1;
     }
     const truncated = shown.length < sorted.length;
-    return display + "/（目录，" + entries.length + " 项）\n" + shown.join("\n")
+    return (display === "" ? "." : display) + "/（目录，" + entries.length + " 项）\n" + shown.join("\n")
       + (truncated ? "\n[truncated] 仅列前 " + String(shown.length) + " 项（共 " + String(entries.length) + " 项）" : "");
   }
 

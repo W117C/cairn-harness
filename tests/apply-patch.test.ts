@@ -218,6 +218,16 @@ describe("patch-parse：统一 diff → 逐文件逐 hunk 计划", () => {
   it("没有 `diff --git` 打头的 @@ 行 ⇒ 报错（不静默产出一个空计划）", () => {
     expect(() => parsePatch("@@ -1,1 +1,1 @@\n-a\n+b\n")).toThrow(PatchParseError);
   });
+
+  it("文件头行不在 diff 段内：报错给出补头动作（手写 unified diff 的常见形状）", () => {
+    let message = "";
+    try {
+      parsePatch("--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-line1\n+LINE1\n");
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message).toContain("diff --git a/<路径> b/<路径>");
+  });
 });
 
 const A_ORIG = ["line1", "line2", "line3", "line4", "line5", "line6"].join("\n") + "\n";
@@ -286,6 +296,21 @@ describe("apply_patch：把计划落到盘上", () => {
     expect(await readFile(join(dir, "src", "b.ts"), "utf8")).toBe(
       ["alpha", "beta", "extra", "gamma"].join("\n") + "\n",
     );
+  });
+
+  it("CRLF 文件 + LF 补丁：失配提示点明行尾，不误诊缩进", async () => {
+    await writeFile(join(dir, "src", "crlf.ts"), "line1\r\nline2\r\nline3\r\n", "utf8");
+    const msg = await err([
+      "diff --git a/src/crlf.ts b/src/crlf.ts",
+      "--- a/src/crlf.ts",
+      "+++ b/src/crlf.ts",
+      "@@ -1,2 +1,2 @@",
+      " line1",
+      "-line2",
+      "+LINE2",
+    ].join("\n"));
+    expect(msg).toContain("行尾");
+    expect(msg).not.toContain("缩进漂移");
   });
 
   it("行数读数取自 hunk 声明（与 git 同口径），并逐文件点名", async () => {
