@@ -195,15 +195,16 @@ describe("识图不再把请求挤爆硬闸", () => {
   it("触发估算剔除历史 reasoning 正文：把触发线钉在两个口径之间，含 reasoning 就会白压一次", async () => {
     dir = await mkdtemp(join(tmpdir(), "reasoning-budget-"));
     const path = join(dir, "events.jsonl");
-    log = createEventLog(path);
-    const events: Parameters<typeof log.append>[0][] = [];
-    const push = async (e: Parameters<typeof log.append>[0]): Promise<void> => { events.push(e); await log.append(e); };
+    const eventLog = createEventLog(path);
+    log = eventLog;
+    const events: Parameters<typeof eventLog.append>[0][] = [];
+    const push = async (e: Parameters<typeof eventLog.append>[0]): Promise<void> => { events.push(e); await eventLog.append(e); };
     await push({ type: "user_message", content: "GOAL" });
     // 真实形状：reasoning 只有在**工具调用**那一刻才被折进消息（context.ts 的 flushDeltasInto）。
     // 我第一版夹具漏了 tool_call+reasoningId，且只有 4 条消息（压缩会因「无可安全切单元」被拒），
     // 于是它在撤掉修复后照样绿——空判。现在两个前提都补齐。
     for (let i = 0; i < 6; i++) {
-      await push({ type: "thinking_delta", text: "思考".repeat(1_500), reasoning: { id: "r" + String(i), source: "test" } });
+      await push({ type: "thinking_delta", callId: "c" + String(i), text: "思考".repeat(1_500), reasoning: { id: "r" + String(i), source: "test" } });
       await push({ type: "tool_call", id: "c" + String(i), name: "read_file", args: { path: "f" + String(i) + ".ts" }, reasoningId: "r" + String(i) });
       await push({ type: "tool_result", callId: "c" + String(i), ok: true, output: "r".repeat(400) });
     }
