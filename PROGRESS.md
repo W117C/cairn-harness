@@ -46310,3 +46310,13 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 已知边界（如实）：只覆盖「最近 12 条改动」内的尾部事实；更久以前 append、摘要又不含问句词的主题仍检不到——要彻底解决得在写入侧维护第二摘要行或全文索引，属下一批设计。
 
 凭证：`aab3e656`
+
+## 2026-12-10 · 第 1367 页：串行读提醒、Codex 补丁骨架、LESSONS 索引去重
+
+- 写码审计（真实 148 对配对跑）：失败组 17% 出现 ≥10 次**连续 read_file**（成功组 1%，5.7×；B12 长任务 46.4% 通过率）。主会话 loop 在连续读 6 个**不同路径**后，于第 6 条回执尾部给一次 `[reads]` 提示（支持 `paths:[…]` 或 `run_shell` 一次读完），任一非 read_file 动作清零、每 run 一次；worker/靶场不开（它们有看门与按字节计量）。
+- apply_patch 审计：28 次调用 17 败（60.7%），其中 5 条是段头形状——模型发的是 Codex `*** Begin Patch` / `*** Update File:`。不改变解析语义，只在拒收时把路径从 `*** Update File:` 取出并给出可直接粘贴的 `diff --git a/<p> b/<p>` 骨架。
+- token 审计（真实库）：索引段 1,221 字符里 646 是 `lesson-*`，与 LESSONS 段 55% 逐行重复（≈290 token/轮、66 轮 ≈19k）。LESSONS 段产出时索引跳过 `lesson-*` 行；段缺席时不跳（教训仍可见）。
+- 判卷：loop 17 条、apply_patch 56 条、memory-inject 8 条全绿；root typecheck 0。
+- 未做（同批审计，按杠杆留案）：① `measure()` 把 `reasoning` 计入装配字符——真实会话 est 116,177 / 去 reasoning 49,781 / 真实 input 44,029，唯一一次压缩的 tokens_before=142,336 而真实用量 44,029（24%），每会话多付约 20k 输入 + 一次 15.6k 全价重发；需按 `replayReasoning && nativeDeepSeek` 分档，风险在远端 400。② 固定面 24–27k 字符 ≈6.7–7.5k token/轮：BASE_SYSTEM 从 Nov 的 679–994 涨到 6,275；工具面 19,393/37 件（62% 参数 schema），automation 五件 2,601 字符常驻、`overChars=0` 从不出鞘。③ `thinking_delta` 占日志 95.9% 字节、压缩事件 `compressed_event_ids` 239,903 字符。
+
+凭证：`01a0c052`
