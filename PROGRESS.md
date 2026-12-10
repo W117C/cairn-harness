@@ -46205,3 +46205,13 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 团队仲裁 `requestTeamVote` 的 id 与 `createTeamArbiter` 的 `broadcastId` 是否同一空间，尚未实测。
 
 凭证：`a544c40d`（权限）、`bc62f3aa`（脱敏）、`e9660953`（记忆）
+
+## 2026-12-10 · 第 1356 页：RECALL 预筛与终选改用同一把尺
+
+- 审计实测：15 条库、4 个真实问句，3 个丢条、1 个整段空召回；同一条在全库 idf 下 2.77 的命中，进终选子集重算后掉到 1.10，低于 1.5 门槛。根因是预筛在**全库**语料上过线（n=15），终选却在 ≤12 条候选的子集上重算 df/n，idf 整体漂移。
+- `selectRecall` / `selectRecallHybrid` 增可选 `prescored`：词面路径把预筛分原样带进终选，休眠唤醒门槛（4.0）也吃同一份分；缺席时按传入 candidates 现算，老调用方与纯函数判卷逐字不变。
+- 判卷：新增 `tests/memory-recall-prescored.test.ts`（4 条）：子集重算确会丢条（复现缺口）、prescored 保住 score/matched、休眠 4.2 不再被 4.0 二次判定误杀、hybrid 词面分支透传。
+- 验证：memory 27 文件 297 条、`typecheck` 0 报错、`memory-check` 与 `mutate-needles-check`（阻断 0）通过。
+- 未做：embedding 路径的候选仍是索引序前 12 条（未按分数排序），与本次词面尺不同源，留给接 embedding 的批次。
+
+凭证：`34ee4757`
