@@ -46399,3 +46399,15 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 
 凭证：`cd23533e`
 
+
+## 2026-12-10 · 第 1377 页：压缩触发估算剔除历史 reasoning 正文（实测虚高 2.4 倍）
+
+- 取证（真实会话 `会话 2026-11-03 12:32:49 #4.jsonl`，61,649 事件 / 14.6MB）：压缩事件落在 idx 53,454，`tokens_before=**142,336**`；**同位置**上一条 `usage.inputTokens` 只有 **44,029**。投影该截面得装配字符 308,332，其中 reasoning 正文 **186,329（60%）**；按 `calibrateFactor=2.89` 折算：含 reasoning **106,751**（2.4 倍虚高），剔除后 **42,240**（比值 0.96）。
+- 跨会话校准（13 个会话 / 59 个真实截面）：含 reasoning 的估算/实测比值 **1.88–2.46**，剔除后 **0.81–0.97**。
+- 代价：一次假压缩 = 多付一次 15,603 全价输入 + 丢掉约 6 万 token 历史。
+- 修法：`withoutReasoningBodies()`（`image-budget.ts`，与 `withoutImagePayloads` 同族）把 reasoning 正文换成空串**只用于估算**；请求体照原样发（`replayReasoning` 决定发不发，这条只决定算不算进预算）。
+- **第一版做错了并当场暴露**：我把触发估算与最终硬闸拆成两把尺（触发剔除、硬闸含 reasoning），结果 reasoning 占比高的会话在压缩之后**直接撞硬闸**报 `context_budget_exceeded final estimated input 6,979 > available 4,974` —— 压缩救不了这块，而 reasoning 是回放不是本轮新增。改成**同一把尺**：触发先响、硬闸后兜。
+- 判卷教训（两次空判）：① 第一版夹具只写了 `thinking_delta` + 带 reasoning 的 `assistant_message`，而真实投影里 reasoning **只在工具调用那一刻**被折进消息（`context.ts` 的 `flushDeltasInto`），缺 `tool_call+reasoningId` ⇒ 投影里根本没有 reasoning；② 第二版只有 4 条消息，压缩会因「无可安全切单元」被拒（`outcome.kind=rejected`），任何形状都不会红。最终夹具：6 轮工具调用 + 触发线钉在两口径之间（`withoutR 979 < trigger 3,228 < withR 5,479`），**撤掉修复必红、恢复必绿**（两次都实测过）。
+- 验证：`compaction` / `compaction-prediction` / `compaction-cost` / `image-budget` / `final-budget` / `surface-account` 6 文件 **85 条**全绿；root typecheck 0。
+
+凭证：`85624f56`
