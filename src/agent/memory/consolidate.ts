@@ -16,7 +16,7 @@
 // 与 lessons.ts 的分工：lessons 提炼「这次失败该学什么」（写入侧），本 pass 整理「库里面
 // 已经有什么」（维护侧）。两个消费者、两种生命周期，不合并。
 import { tokensOf } from "../map/retrieve.js";
-import { decayStrength, shouldDormant, type MemoryStat } from "./strength.js";
+import { decayStrength, shouldDormant, WAKE_STRENGTH, type MemoryStat } from "./strength.js";
 import { listTopics, readStats, readTopicBody, updateStats, type MemoryIOOptions, type TopicEntry } from "./store.js";
 import { anonymousMemoryPrincipal, memoryScopesOf, type MemoryPrincipal } from "./principal.js";
 import { scopeAllowed } from "./scope.js";
@@ -122,15 +122,22 @@ export async function consolidateMemoryDir(opts: {
         next[t.topic] = { topic: t.topic, hits: 0, lastRetrieved: t.modified || opts.nowISO, strength: 1 };
         continue;
       }
-      const strength = decayStrength(prev.strength, prev.lastRetrieved, opts.nowISO);
-      if (strength < prev.strength) decayed += 1;
-      const dormant = prev.dormant === true || shouldDormant({ ...prev, strength }, opts.nowISO);
+      // **重写/追加过的 topic 必须醒**：writeTopic/appendTopic 会刷新索引行的 modified，
+      // 而统计账的锚点仍是旧 lastRetrieved——只按旧锚衰减，一条被重新写入的休眠条目
+      // 会永远停在 dormant（40% 真实库条目处于这种"新内容仍不可召回"的状态）。
+      // 语义：modified 新于检索锚 = 有新证据写进来 ⇒ 锚推到 modified、强度至少回到唤醒值、清休眠。
+      const modifiedNewer = t.modified !== "" && prev.lastRetrieved !== "" && t.modified > prev.lastRetrieved;
+      const anchor = modifiedNewer ? t.modified : prev.lastRetrieved;
+      const baseStrength = modifiedNewer ? Math.max(prev.strength, WAKE_STRENGTH) : prev.strength;
+      const strength = decayStrength(baseStrength, anchor, opts.nowISO);
+      if (strength < baseStrength) decayed += 1;
+      const dormant = modifiedNewer ? false : (prev.dormant === true || shouldDormant({ ...prev, strength }, opts.nowISO));
       if (dormant && prev.dormant !== true) dormantMarked.push(t.topic);
       // 不把衰减值写回：`strength` 的契约是「lastRetrieved 那一刻的强度」，读者
       // （retrieval / semantic / shouldDormant）每次按锚点惰性衰减。写回等于把同一段
       // 天数在账上算两遍——连续巩固 N 次就是 N 倍半衰期（实测同锚点 5 次 0.437→0.085），
       // 而休眠判定又按同一锚点再算一次，账本与名次一起失真。
-      next[t.topic] = { topic: t.topic, hits: prev.hits, lastRetrieved: prev.lastRetrieved, strength: prev.strength, ...(dormant ? { dormant: true } : {}) };
+      next[t.topic] = { topic: t.topic, hits: prev.hits, lastRetrieved: anchor, strength: baseStrength, ...(dormant ? { dormant: true } : {}) };
     }
     // 本会话刚被 RECALL 唤醒的条目可能还带 dormant 标记（落账在 flush，先于本 pass 跑完）：
     // 它有更新的 lastRetrieved，shouldDormant 不会再度判休，上面的分支已按非休眠落账。

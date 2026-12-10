@@ -669,7 +669,7 @@ export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOpti
   // 审查 S2-11：必须与 writeTopic 同锁（dir 键）串行，索引走 tmp+rename。旧实现不在锁内
   // 且直写：并发 writeTopic 刚 rename 的新索引会被这里的旧全文覆盖（topic 文件在、
   // MEMORY.md 行丢 = 注入器与面板看不见），直写还可能被读到半截索引。
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  const removed = await serializeOn(dir, () => withMemberIo(opts, async () => {
     try {
       await unlink(path);
     } catch {
@@ -680,6 +680,21 @@ export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOpti
     await writeFileAtomic(join(dir, MEMORY_INDEX), kept.length > 0 ? kept.join("\n") + "\n" : "", { guard: opts.guard });
     return true;
   }));
+  // 统计账跟着删：否则同名 topic 重建会继承旧 dormant/strength，新内容直接不可召回
+  //（审计复现：deleteTopic → 同名重建，索引不显示、RECALL=[]）。锁已释放，别在 serializeOn 里嵌套。
+  if (removed) {
+    try {
+      await updateStats(dir, async (stats) => {
+        if (!(topic in stats)) return { value: undefined, next: null };
+        const next = { ...stats };
+        delete next[topic];
+        return { value: undefined, next };
+      }, opts);
+    } catch (err) {
+      console.warn("[memory] 删除 topic 后清统计账失败（不影响删除）:", err instanceof Error ? err.message : String(err));
+    }
+  }
+  return removed;
 }
 
 // ---- M7 强度账本（memory-stats.json；算术在 strength.ts，这里只有布局与 IO）----

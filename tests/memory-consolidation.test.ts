@@ -13,6 +13,7 @@ import {
   listTopics,
   parseIndex,
   parseIndexLine,
+  deleteTopic,
   readStats,
   readTopicBody,
   updateStats,
@@ -127,6 +128,23 @@ describe("consolidateMemoryDir（睡眠 pass）", () => {
     }
   });
 
+  it("重写/追加过的休眠条目在巩固时被唤醒（modified 新于检索锚）", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "revived", "project", "新证据写进来了", NOW);
+      await writeStats(dir, {
+        revived: { topic: "revived", hits: 2, lastRetrieved: "2020-01-01T00:00:00.000Z", strength: 0.01, dormant: true },
+      });
+      await consolidateMemoryDir({ dir, nowISO: NOW });
+      const stats = await readStats(dir);
+      expect(stats["revived"]!.dormant).toBeUndefined();
+      expect(stats["revived"]!.lastRetrieved).toBe(NOW);
+      expect(stats["revived"]!.strength).toBeGreaterThanOrEqual(0.3);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("又弱又久没用过的条目被标休眠；近期命中的不标", async () => {
     const dir = await freshDir();
     try {
@@ -149,6 +167,20 @@ describe("consolidateMemoryDir（睡眠 pass）", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+  it("删除 topic 同时清统计账（否则同名重建继承 dormant，新内容不可召回）", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "gone", "project", "旧内容", NOW);
+      await writeStats(dir, {
+        gone: { topic: "gone", hits: 3, lastRetrieved: "2020-01-01T00:00:00.000Z", strength: 0.01, dormant: true },
+      });
+      expect(await deleteTopic(dir, "gone")).toBe(true);
+      expect((await readStats(dir))["gone"]).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("已删 topic 的陈账不进新账（列表收敛）；纯读会话（无变化）不 touch 盘", async () => {
     const dir = await freshDir();
     try {
