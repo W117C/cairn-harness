@@ -76,13 +76,16 @@ const STOPWORD_DF_RATIO = 0.15;
 export function scoreRecallCandidates(
   query: string,
   candidates: readonly RecallCandidate[],
+  /** df/idf 的取料语料（缺省 = candidates）：终选窗口想用「摘要 + 正文前缀」重打时，
+   *  df 必须仍在**全库**上算——在 ≤24 条窗口上重算就是上一版修掉的「子集 idf 漂移」。 */
+  corpus: readonly RecallCandidate[] = candidates,
 ): RecallWordScore[] {
   const queryTokens = tokensOf(boundQuery(query));
   if (queryTokens.length === 0 || candidates.length === 0) return [];
   const perTopic = candidates.map((c) => ({ topic: c.topic, tokens: new Set(tokensOf(c.topic + " " + c.digest)) }));
   const df = new Map<string, number>();
-  for (const t of perTopic) for (const tok of t.tokens) df.set(tok, (df.get(tok) ?? 0) + 1);
-  const n = candidates.length;
+  for (const c of corpus) for (const tok of new Set(tokensOf(c.topic + " " + c.digest))) df.set(tok, (df.get(tok) ?? 0) + 1);
+  const n = corpus.length;
   const stopAt = Math.max(3, Math.floor(n * STOPWORD_DF_RATIO));
   const idf = new Map<string, number>();
   for (const [tok, d] of df) if (d <= stopAt) idf.set(tok, Math.log(1 + n / d));

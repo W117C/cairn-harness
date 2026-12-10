@@ -16,6 +16,7 @@
 //   休眠条目（见 strength.ts/consolidate.ts）索引行不注、正文不注，词面强命中可唤醒。
 //   ⇒ 本模块不再是「零写入」：ref 决议与强度账两处副作用都**绝不抛进注入路径**（记完就走）。
 import { isAbsolute, relative, resolve } from "node:path";
+import { boundQuery, tokensOf } from "../map/retrieve.js";
 import { weightText } from "../text-budget.js";
 import { escapeControlTags } from "../control-tags.js";
 import { shapeDoc } from "../shape.js";
@@ -257,22 +258,32 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
   if (raw === null) return null;
   const entries = parseIndex(raw);
   if (entries.length === 0) return null;
+  if (tokensOf(boundQuery(query)).length === 0) return null;
   const wordScores = scoreRecallCandidates(query, entries);
   const scored = new Map(wordScores.map((s) => [s.topic, s]));
-  if (scored.size === 0 && !args.embedding) return null;
-  // 预筛 + 有界读盘：只给「词面分已过线」的候选读正文（休眠条目按更高的唤醒门槛筛），
-  // 且最多读 RECALL_CANDIDATE_BODIES_MAX 份——selectRecall 的强度微调只能在这个有界集内重排，
-  // 这个界是**词面分降序**切的，不是遍历顺序（确定性不交给 readdir）。
-  const qualified = (args.embedding
-    ? entries
-    : entries
-      .filter((e) => {
-        const s = scored.get(e.topic);
-        if (s === undefined) return false;
-        return s.score >= (args.stats[e.topic]?.dormant === true ? WAKE_MIN_SCORE : RECALL_MIN_SCORE);
-      })
-      .sort((a, b) => (scored.get(b.topic)!.score - scored.get(a.topic)!.score) || (a.topic < b.topic ? -1 : 1)))
+  // 窗口 1（词面）：摘要词面过线的候选，按分数降序取有界份数——强度微调只能在这个窗口内重排。
+  const lexicalWindow = entries
+    .filter((e) => {
+      const s = scored.get(e.topic);
+      if (s === undefined) return false;
+      return s.score >= (args.stats[e.topic]?.dormant === true ? WAKE_MIN_SCORE : RECALL_MIN_SCORE);
+    })
+    .sort((a, b) => (scored.get(b.topic)!.score - scored.get(a.topic)!.score) || (a.topic < b.topic ? -1 : 1))
     .slice(0, RECALL_CANDIDATE_BODIES_MAX);
+  // 窗口 2（最近改动）：appendTopic 只刷新 modified，摘要仍是**正文首行前 80 字**——
+  // 只在尾部追加的事实永远进不了「摘要 top-12」。按 modified 降序再取一窗，两条窗口并集
+  // 才读到正文；最终打分会把「摘要 + 正文前缀」都算进去（scoreRecallCandidates 第三个参数
+  // 保证 df 仍取自全库，不在窗口上重算）。
+  const recentWindow = [...entries]
+    .sort((a, b) => (a.modified === b.modified ? (a.topic < b.topic ? -1 : 1) : (a.modified < b.modified ? 1 : -1)))
+    .slice(0, RECALL_RECENT_CANDIDATES);
+  const windowTopics = new Set(lexicalWindow.map((e) => e.topic));
+  const qualified = [...lexicalWindow];
+  for (const e of recentWindow) {
+    if (windowTopics.has(e.topic)) continue;
+    windowTopics.add(e.topic);
+    qualified.push(e);
+  }
   const inputs: RecallInput[] = [];
   for (const e of qualified) {
     // 读不动的那一份只丢那一份：MEMORY.md 是外界可编辑文本，一行坏名字（路径穿越/非法字符）
@@ -287,8 +298,17 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
     }
     inputs.push({ ...e, ...(args.entryScope === undefined ? {} : { scope: args.entryScope }), stat: args.stats[e.topic], body });
   }
-  // 词面路径把预筛分带进终选；embedding 路径保持 hybrid 现算（它的候选集本就是索引序有界集）。
-  return { query, inputs, ...(args.embedding ? {} : { prescored: wordScores }) };
+  // 终选统一用「摘要 + 正文前缀」在**全库 df** 上重打的分：只按摘要算，追加在尾部的事实
+  // 永远得 0 分；只按窗口算，df 会漂（上一版修过的子集 idf 病）。embedding 路径也吃这份
+  // 词面分——两条路径共用同一候选窗口后，embedder 终于能看到最新写入的条目。
+  const scoredInputs = inputs.map((i) => ({
+    ...i,
+    digest: i.digest + "\n" + (i.body ?? "").slice(0, RECALL_SCORE_BODY_PREFIX),
+  }));
+  const byTopic = new Map(scoredInputs.map((i) => [i.topic, i]));
+  const corpus = entries.map((e) => byTopic.get(e.topic) ?? e);
+  const prescored = scoreRecallCandidates(query, scoredInputs, corpus);
+  return { query, inputs, prescored };
 }
 
 /** 选择与渲染；embedding 返回后、构造任何 RECALL 行之前复核主体。 */
@@ -376,6 +396,10 @@ function trimOrphanExcerpts(section: Section): void {
 
 /** 有界预筛后最多读多少份正文。12 = 上限 3 条入选 × 4 倍余量（强度微调的重排空间）。 */
 export const RECALL_CANDIDATE_BODIES_MAX = 12;
+/** 最近改动窗口的份数：与词面窗并集后再读正文（append 只刷新 modified，摘要载不动尾部事实）。 */
+export const RECALL_RECENT_CANDIDATES = 12;
+/** 终选打分时正文参与的前缀字符数：覆盖「首行之后追加的第一段事实」，又不把整份正文搬进每轮打分。 */
+export const RECALL_SCORE_BODY_PREFIX = 400;
 /** 摘录折行的码点帽：预算治理按**整行**丢弃，一行一整段 1200 字符会让丢弃粒度过粗。 */
 export const RECALL_WRAP_CODEPOINTS = 200;
 const RECALL_WRAP_MAX_LINES = 12;

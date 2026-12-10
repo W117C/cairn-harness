@@ -40,6 +40,14 @@ describe("scoreRecallCandidates", () => {
     expect(scoreRecallCandidates("", [cand("a", "x")])).toEqual([]);
     expect(scoreRecallCandidates("部署", [])).toEqual([]);
   });
+
+  it("第三个参数：df 取自全库语料，不在窗口上重算", () => {
+    const corpus = [cand("a", "alpha"), cand("b", "beta"), cand("c", "gamma")];
+    const window = [cand("a", "alpha")];
+    const full = scoreRecallCandidates("alpha", window, corpus);
+    const onlyWindow = scoreRecallCandidates("alpha", window);
+    expect(full[0]!.score).toBeGreaterThan(onlyWindow[0]!.score); // n=3 的 idf 大于 n=1
+  });
   it("库内到处都是的词当停用词：只命中它 → 不得分", () => {
     // 10 个候选里 4 个含「配置」⇒ df=4 > stopAt=max(3, ⌊10×0.15⌋)=3 ⇒ 停用；
     // 问句只含「配置」⇒ 无可计分词 ⇒ 空。
@@ -155,6 +163,23 @@ describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => 
       expect(inj.recallBlock).toBeNull();
       await flushRecallHits();
       expect(await readStats(f.memDir)).toEqual({}); // 无账：被淘汰的命中不落盘
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("append 到正文尾部的事实仍可召回（摘要只有正文首行 80 字）", async () => {
+    const f = await freshChain();
+    try {
+      const { writeTopic, appendTopic } = await import("../src/agent/memory/store");
+      const { buildMemoryInjection } = await import("../src/agent/memory/inject");
+      await writeTopic(f.memDir, "deploy-conventions", "project", "部署发布约定", NOW);
+      await appendTopic(f.memDir, "deploy-conventions", "project", "冷启动预热需要 45 秒", "2026-10-26T00:00:00.000Z");
+      const inj = await buildMemoryInjection({
+        workspace: f.ws, globalRoot: f.globalRoot, queryText: "冷启动预热要多久", tokenBudget: 6000,
+      });
+      expect(inj.recall).toContain("deploy-conventions");
+      expect(inj.recallBlock ?? "").toContain("冷启动预热需要 45 秒");
     } finally {
       await f.cleanup();
     }

@@ -177,6 +177,38 @@ describe("hybrid memory injection", () => {
     }
   });
 
+  it("最新的主题也在候选窗口里（词面/embedding 共用最近改动窗）", async () => {
+    const root = await mkdtemp(join(tmpdir(), "memory-hybrid-newest-"));
+    try {
+      const workspace = join(root, "ws");
+      const globalRoot = join(root, "global");
+      const memory = join(workspace, ".agent", "memory");
+      await mkdir(memory, { recursive: true });
+      await mkdir(globalRoot, { recursive: true });
+      for (let i = 0; i < 13; i++) {
+        await writeTopic(memory, "old-" + String(i), "project", "unrelated filler " + String(i), new Date(Date.parse(NOW) + i * 1000).toISOString());
+      }
+      // 最新一条的摘要不含问句词，事实只在正文里（append 形状）；旧实现取索引前 12 条 ⇒ 永远看不到它。
+      await writeTopic(memory, "latest-playbook", "project", "misc note\n\ngateway outage playbook", new Date(Date.parse(NOW) + 60_000).toISOString());
+      const result = await buildMemoryInjection({
+        workspace,
+        globalRoot,
+        queryText: "gateway outage",
+        embedding: {
+          provider: fakeEmbedder([
+            { includes: "gateway outage", vector: [1, 0] },
+            { includes: "unrelated filler", vector: [0, 1] },
+            { includes: "misc note", vector: [0, 0.2] },
+          ]),
+        },
+      });
+      expect(result.retrieval).toEqual({ mode: "hybrid" });
+      expect(result.recall).toContain("latest-playbook");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("keeps lexical injection and exposes a visible fallback reason", async () => {
     const root = await mkdtemp(join(tmpdir(), "memory-hybrid-fallback-"));
     try {
