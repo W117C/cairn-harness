@@ -42,12 +42,15 @@ const A_CASES: Array<[SupervisorContext, SupervisorAction["kind"]]> = [
   // `"error"` 曾在这支枚举里、与 fail 同路走 retry，但 `ringVerdict`/`parseVerdict` 都产不出它
   // （全仓唯一写它的地方就是本行）⇒ 2026-09-24 删。留一行**越界值**钉子：删掉之后这类输入
   // 按畸形走 escalate，不再悄悄换一次重试；它不是产品可达格，别读成覆盖。
+  // A 段用例：注意 `{pass, stageCount:N}` 这一族。2026-12-10 之前这一格期望 abort，
+  // 而它钉的是缺陷（pass 判据排在 maxStages 之后，最后一环的成功被丢弃）；现在是 accept。
+  // 预算闸与 fail+环数耗尽仍保留 abort——那两条是**没有成功**时的有界收口，语义不变。
   [{ verdict: "error" as unknown as SupervisorContext["verdict"], stageCount: 2, lastAgentId: "w1" }, "escalate"],
   [{ verdict: null, stageCount: 1 }, "escalate"], // 畸形 report
   [{} as SupervisorContext, "escalate"], // 完全畸形（verdict undefined）
-  [{ verdict: "pass", stageCount: 6 }, "abort"], // maxStages 耗尽
+  [{ verdict: "pass", stageCount: 6 }, "accept"], // maxStages 耗尽：但这一环**成功** ⇒ 收（pass 判据先于环数）
   [{ verdict: "pass", stageCount: 1, budgetBlocked: true }, "abort"], // 预算闸
-  [{ verdict: "pass", stageCount: 1, repeatCount: 3 }, "escalate"], // 防死循环
+  [{ verdict: "pass", stageCount: 1, repeatCount: 3 }, "accept"], // 防死循环：pass 已收口，成功这一环不存在需打断的环
   [{ verdict: "fail", stageCount: 1, maxStages: 3 }, "spawn"], // 无 lastAgentId → spawn 下一环
 ];
 for (const [ctx, expected] of A_CASES) {
@@ -473,6 +476,33 @@ async function waitFor(pred: () => boolean, timeoutMs = 10_000): Promise<boolean
   check(
     await import("node:fs/promises").then((m) => m.readFile(join(repoE10, "note.txt"), "utf8").then(() => true).catch(() => false)) === false,
     "E10f 主 checkout 零污染",
+  );
+}
+
+{
+  // E11（2026-12-10 回归）：**唯一许可环成功必须合并**。
+  // 旧形状把 verdict===pass 的收口排在 `stageCount >= maxStages` 之后 ⇒ maxStages=1 时唯一那一环
+  // 的成功结果被环数判据丢掉：abort 分支只 reject 前序环，final 环 worktree 保留但永不合并，
+  // 父模型拿到 ok:false「maxStages 耗尽」。即 supervise 在契约允许的最小 maxStages 上 100% 失败，
+  // 与 worker 做得对不对无关。这条判卷钉住「成功就收」，不钉「环数用完就丢」。
+  const repoE11 = await makeTempRepo(work);
+  const p11 = join(work, "e11.jsonl");
+  const { orch, events } = newOrchSupWs(p11, [
+    { type: "tool_call", id: "c1", name: "write_file", args: { path: "note.txt", content: "最后一环\n" } },
+    { type: "assistant_message", content: "已写入。" },
+    { type: "assistant_message", content: "verdict: pass" },
+  ], repoE11);
+  const spawnP = orch.spawn({ mode: "supervise", task: "写 note.txt", supervise: { maxStages: 1 } }, { callId: "sup-e11" });
+  check(await waitFor(() => events.some((e) => e.type === "approval_requested")), "E11a 审批落流");
+  const apr11 = events.find((e) => e.type === "approval_requested") as Extract<AgentEvent, { type: "approval_requested" }> | undefined;
+  check(apr11 !== undefined && orch.decideWorkerApproval(apr11.id, true, "once").ok, "E11b 决议受理");
+  const r11 = await spawnP;
+  await orch.waitAll(15_000);
+  check(r11.ok, "E11 maxStages=1 且这一环成功 ⇒ 必须 accept（不再报「maxStages 耗尽」）", (r11.output ?? "").slice(0, 120));
+  check((r11.output ?? "").includes('"merged":true'), "E11b 成果真的合并（不是只回一句 ok）", (r11.output ?? "").slice(0, 90));
+  check(
+    await import("node:fs/promises").then((m) => m.readFile(join(repoE11, "note.txt"), "utf8")).then((t) => t.includes("最后一环")).catch(() => false),
+    "E11c 主 checkout 出现 note.txt（合并落盘）",
   );
 }
 
