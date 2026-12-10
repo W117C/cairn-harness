@@ -71,6 +71,11 @@ jobs:
         run: >-
           pnpm --filter cairn-desktop exec electron -e
           'const assert = require("node:assert/strict"); const expected = require("electron/package.json").version; assert.equal(process.versions.electron, expected); console.log(JSON.stringify(process.versions));'
+      # 渲染层构建门（第 1360 页）：27 道认证门没有一道解析 CSS，lightningcss 在注释里的
+      # `**` 处 SyntaxError 曾让整表构建失败而测试全绿。本地只有 hooks:install 后的 pre-push
+      # 会跑 `vite build`（还能 --no-verify 绕过），CI 此前完全不跑 ⇒ 坏样式能让认证全绿。
+      - name: 渲染层构建（lightningcss 真构建）
+        run: pnpm --dir apps/desktop exec vite build
       - name: full test suite
         # 同一套核心测试，固定两个 worker；命令与本地可复现入口同源。
         run: pnpm test:capped

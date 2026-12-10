@@ -38,6 +38,14 @@ function ciDeepGateNames(): string[] {
   return m[1].split(",").map((s) => s.trim()).filter(Boolean);
 }
 
+describe("CI 渲染层构建（CSS 语法不在任何认证门的判据里）", () => {
+  it("verify.yml 真跑 vite build：否则 lightningcss 语法错能让 27 道门全绿", () => {
+    const after = WF.split("- name: 渲染层构建")[1];
+    expect(after, "workflow 里找不到渲染层构建步骤 ⇒ CSS 又回到无人量").toBeDefined();
+    expect(after!.split("- name:")[0], "步骤体里必须真的跑 vite build").toContain("vite build");
+  });
+});
+
 describe("CI 快门面 = 认证面（同一件事，不许两份名单各漂各的）", () => {
   const ci = ciGateNames();
   const cert = certGateNames();
