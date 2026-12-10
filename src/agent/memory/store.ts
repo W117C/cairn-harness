@@ -203,8 +203,14 @@ export function validateTopic(topic: string): string {
 }
 
 // ---- 索引（MEMORY.md 一行一条；upsert 按 topic 键；摘要只允许出现在索引行）----
+/** 按码点截断：slice(0,80) 按 UTF-16 码元切，79 个汉字 + 一个 emoji 会切出半个代理项，
+ *  落进 MEMORY.md 后读回是 U+FFFD（记忆审计 N8 实测）。 */
+function clipCodepoints(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join("");
+}
+
 export function indexLine(topic: string, type: string, modified: string, firstLine: string): string {
-  const digest = firstLine.replace(/\s+/g, " ").trim().slice(0, 80);
+  const digest = clipCodepoints(firstLine.replace(/\s+/g, " ").trim(), 80);
   return "- " + topic + " · " + type + " · " + modified + " · " + digest;
 }
 
@@ -510,8 +516,15 @@ export async function appendTopic(
   return await serializeOn(dir, () => withMemberIo(opts, async () => {
     const prev = await readTopicBody(dir, topic, opts);
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
-    const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
+    // 摘要必须跟着 append 刷新：只取首行时，追加在尾部的新事实永远不在索引里
+    //（记忆审计：最近改动窗只能救 12 条内；摘要刷新后所有 append 都可检索）。首行与新行各取
+    // 40 码点，总长仍收进 indexLine 的 80 码点帽；新行与首行相同则不重复。
+    const firstLine = (body.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "");
+    const newLine = (text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "");
+    const digestText = newLine !== "" && newLine !== firstLine
+      ? clipCodepoints(firstLine, 40) + "；" + clipCodepoints(newLine, 40)
+      : firstLine;
+    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, digestText));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);

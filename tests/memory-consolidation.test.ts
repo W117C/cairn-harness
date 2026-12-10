@@ -25,6 +25,7 @@ import {
   consolidateMemoryDir,
   consolidationDigest,
 } from "../src/agent/memory/consolidate";
+import { appendTopic } from "../src/agent/memory/store";
 import { anonymousMemoryPrincipal, memberMemoryPrincipal } from "../src/agent/memory/principal";
 import { decayStrength } from "../src/agent/memory/strength";
 
@@ -167,6 +168,18 @@ describe("consolidateMemoryDir（睡眠 pass）", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+  it("append 后索引摘要带上新事实（尾部追加不再只在正文里看不见）", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "deploy-conventions", "project", "部署发布约定", NOW);
+      await appendTopic(dir, "deploy-conventions", "project", "冷启动预热需要 45 秒", "2026-10-26T00:00:00.000Z");
+      const index = await readFile(join(dir, MEMORY_INDEX), "utf8");
+      expect(index).toContain("冷启动预热需要 45 秒");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("删除 topic 同时清统计账（否则同名重建继承 dormant，新内容不可召回）", async () => {
     const dir = await freshDir();
     try {
