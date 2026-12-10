@@ -46320,3 +46320,12 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 未做（同批审计，按杠杆留案）：① `measure()` 把 `reasoning` 计入装配字符——真实会话 est 116,177 / 去 reasoning 49,781 / 真实 input 44,029，唯一一次压缩的 tokens_before=142,336 而真实用量 44,029（24%），每会话多付约 20k 输入 + 一次 15.6k 全价重发；需按 `replayReasoning && nativeDeepSeek` 分档，风险在远端 400。② 固定面 24–27k 字符 ≈6.7–7.5k token/轮：BASE_SYSTEM 从 Nov 的 679–994 涨到 6,275；工具面 19,393/37 件（62% 参数 schema），automation 五件 2,601 字符常驻、`overChars=0` 从不出鞘。③ `thinking_delta` 占日志 95.9% 字节、压缩事件 `compressed_event_ids` 239,903 字符。
 
 凭证：`01a0c052`
+
+## 2026-12-10 · 第 1368 页：自动验证首败即收、影响面按后缀短路
+
+- 速度审计（78 个真实会话 / 162,504 事件 / 27.2MB）：16 次自动 verify p50 **19.1s**、p90 **62.2s**、合计 **481s**；红拍仍把 typecheck 之后的全部测试跑完才收（例：21.3s）。改为 auto 拍 `failFast`：首条失败立即返回；manual（模型自调）保持逐条全跑，诊断面不缩。
+- 同批：87 次写/编辑里 **76 次没有 impact 结果**（75 html + 1 py），却每次都先 `buildImpact` 全仓建图（p50 608ms，74 次 <30s 合计 **80.7s**；无 impact 的 edit 基线 2.1–2.8ms）。`fileImpact` 入口加纯函数 `isImpactSupported`（SUPPORTED_EXTS 不带点，别拿 `.ts` 去比），不支持的扩展名直接 null。
+- 判卷：`verify` 新增 failFast 用例（首条红只跑 1 条、manual 仍跑 2 条）；impact 新增后缀短路用例；verify 20 条、impact 22 条、loop 17 条全绿，root typecheck 0。
+- 未做（速度审计，留案）：① 新会话首请求 map 同步建图 p50 **1.04s** / p90 2.16s / max 5.0s（113s 合计；冷建 5.81s、暖 0.83–1.04s，2529 文件缓存串行 421ms vs 并行 32 为 74ms）——进程级 builder 缓存是下一笔；② write worker worktree 2.35–2.56s/个 + diff 0.56–0.66s；③ 同一响应多工具调用串行，48/288 轮有 2+ 调用，理想并发可省 **38.4s（20.3%）**；④ compaction prediction 每次全量 digest 42.7–44.6ms；⑤ 收尾 replay 4 次 230–260ms/大 run、2.5s readings 等待。
+
+凭证：`f165443b`
