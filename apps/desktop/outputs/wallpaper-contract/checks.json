@@ -1,0 +1,150 @@
+{
+  "checks": [
+    {
+      "name": "packaged CSP agrees with the production source",
+      "ok": true
+    },
+    {
+      "name": "wallpaper scheme is allowed only on the intended resource paths",
+      "ok": true
+    },
+    {
+      "name": "frame CSP allows only secure website wallpaper",
+      "ok": true,
+      "detail": [
+        "https:"
+      ]
+    },
+    {
+      "name": "current media is served byte-for-byte",
+      "ok": true,
+      "detail": {
+        "accept-ranges": "bytes",
+        "cache-control": "no-store",
+        "content-length": "106",
+        "content-type": "image/png"
+      }
+    },
+    {
+      "name": "Range reads the exact requested bytes",
+      "ok": true,
+      "detail": {
+        "accept-ranges": "bytes",
+        "cache-control": "no-store",
+        "content-length": "32",
+        "content-range": "bytes 0-31/106",
+        "content-type": "image/png"
+      }
+    },
+    {
+      "name": "unknown media and invalid ranges are rejected",
+      "ok": true,
+      "detail": [
+        404,
+        404,
+        416
+      ]
+    },
+    {
+      "name": "main workbench retains its opaque theme surface",
+      "ok": true,
+      "detail": {
+        "layer": false,
+        "wallAttr": false,
+        "canvas": "rgb(13, 13, 15)",
+        "require": "undefined",
+        "process": "undefined",
+        "agent": "object"
+      }
+    },
+    {
+      "name": "renderer keeps the preload API and no Node globals",
+      "ok": true,
+      "detail": {
+        "layer": false,
+        "wallAttr": false,
+        "canvas": "rgb(13, 13, 15)",
+        "require": "undefined",
+        "process": "undefined",
+        "agent": "object"
+      }
+    },
+    {
+      "name": "focus, sleep and lock events traverse Electron IPC",
+      "ok": true,
+      "detail": [
+        "inactive",
+        "active",
+        "paused",
+        "resumed",
+        "paused",
+        "resumed"
+      ]
+    },
+    {
+      "name": "settings preview decodes the actual wallpaper under the product CSP",
+      "ok": true,
+      "detail": {
+        "width": 12,
+        "height": 8,
+        "src": "cairn-wallpaper://media/current?v=0",
+        "settingsBg": "rgb(13, 13, 15)"
+      }
+    },
+    {
+      "name": "settings preview starts without renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "keyboard selection validates a real file and writes settings",
+      "ok": true
+    },
+    {
+      "name": "missing current media yields 404",
+      "ok": true
+    },
+    {
+      "name": "failed image preview is named in settings",
+      "ok": true,
+      "detail": "文件不可用"
+    },
+    {
+      "name": "clear updates settings and removes the preview",
+      "ok": true
+    },
+    {
+      "name": "closing the window unregisters power listeners",
+      "ok": true,
+      "detail": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "removing the image scheme produces a real CSP violation",
+      "ok": true,
+      "detail": "img-src"
+    },
+    {
+      "name": "real native picker remains open and closing its window cancels",
+      "ok": true,
+      "detail": {
+        "ok": false,
+        "canceled": true
+      }
+    },
+    {
+      "name": "current source matches the built renderer throughout capture",
+      "ok": true,
+      "detail": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f"
+    }
+  ],
+  "rendererDigest": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f",
+  "generatedAt": "2026-12-10T10:20:34.226Z",
+  "buildFresh": true,
+  "srcMtime": "2026-12-10T10:10:17.230Z",
+  "distMtime": "2026-12-10T10:20:09.956Z"
+}

@@ -1,0 +1,2046 @@
+{
+  "checks": [
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1440,
+        900
+      ]
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1440,
+        900
+      ]
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1440,
+        900
+      ]
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1440,
+        900
+      ]
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1100,
+        700
+      ]
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1100,
+        700
+      ]
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1100,
+        700
+      ]
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        1100,
+        700
+      ]
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        880,
+        700
+      ]
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        880,
+        700
+      ]
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "label": "新任务",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        880,
+        700
+      ]
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "light",
+        "colorScheme": "light"
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "viewport",
+      "ok": true,
+      "detail": [
+        880,
+        700
+      ]
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "locale and color scheme",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "label": "New",
+        "theme": "dark",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "painted surfaces",
+      "ok": true,
+      "detail": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "archived styles are absent from the live build",
+      "ok": true,
+      "detail": false
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "desktop header",
+      "ok": true,
+      "detail": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "single inspector and fixed tabs",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "center width and no horizontal overflow",
+      "ok": true,
+      "detail": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "command deck while awaiting approval",
+      "ok": true,
+      "detail": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "name": "no renderer errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "caseId": "build",
+      "name": "source matches build generation",
+      "ok": true,
+      "detail": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f"
+    },
+    {
+      "caseId": "build",
+      "name": "source unchanged during capture",
+      "ok": true,
+      "detail": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f"
+    },
+    {
+      "caseId": "matrix",
+      "name": "all viewport, locale and theme combinations completed",
+      "ok": true,
+      "detail": [
+        "zh-CN/light/1440x900",
+        "zh-CN/dark/1440x900",
+        "en-US/light/1440x900",
+        "en-US/dark/1440x900",
+        "zh-CN/light/1100x700",
+        "zh-CN/dark/1100x700",
+        "en-US/light/1100x700",
+        "en-US/dark/1100x700",
+        "zh-CN/light/880x700",
+        "zh-CN/dark/880x700",
+        "en-US/light/880x700",
+        "en-US/dark/880x700"
+      ]
+    }
+  ],
+  "rendererDigest": "ff64e4b08b4cddadab97938aaa67d66a816e530082adb46e99eaac14e705c88f",
+  "generatedAt": "2026-12-10T10:20:30.671Z",
+  "buildFresh": true,
+  "srcMtime": "2026-12-10T10:10:17.230Z",
+  "distMtime": "2026-12-10T10:20:09.956Z",
+  "samples": [
+    {
+      "caseId": "zh-CN/light/1440x900",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1440x900",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "en-US/light/1440x900",
+      "home": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1440x900",
+      "home": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          1440,
+          900
+        ],
+        "scrollWidth": 1440,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 659,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1440
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/1100x700",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/1100x700",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "en-US/light/1100x700",
+      "home": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/1100x700",
+      "home": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          1100,
+          700
+        ],
+        "scrollWidth": 1100,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 652.9765625,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 1100
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "zh-CN/light/880x700",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "新任务",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "zh-CN/dark/880x700",
+      "home": {
+        "locale": "zh-CN",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "新任务",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": true,
+        "scrollWidth": 880
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "运行命令"
+      }
+    },
+    {
+      "caseId": "en-US/light/880x700",
+      "home": {
+        "locale": "en-US",
+        "theme": "light",
+        "colorScheme": "light",
+        "newLabel": "New",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(255, 255, 255)",
+        "canvasToken": "rgb(255, 255, 255)",
+        "sidebar": "rgb(247, 247, 248)",
+        "sidebarToken": "rgb(247, 247, 248)",
+        "composer": "rgb(255, 255, 255)",
+        "composerToken": "rgb(255, 255, 255)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    },
+    {
+      "caseId": "en-US/dark/880x700",
+      "home": {
+        "locale": "en-US",
+        "theme": "dark",
+        "colorScheme": "dark",
+        "newLabel": "New",
+        "viewport": [
+          880,
+          700
+        ],
+        "scrollWidth": 880,
+        "canvas": "rgb(13, 13, 15)",
+        "canvasToken": "rgb(13, 13, 15)",
+        "sidebar": "rgb(17, 17, 19)",
+        "sidebarToken": "rgb(17, 17, 19)",
+        "composer": "rgb(22, 22, 24)",
+        "composerToken": "rgb(22, 22, 24)",
+        "composerRadius": "14px",
+        "archivedStylesActive": false
+      },
+      "header": {
+        "buttons": [
+          "changes",
+          "terminal",
+          "inspector",
+          "more"
+        ],
+        "open": "false"
+      },
+      "inspector": {
+        "mainWidth": 520,
+        "tabs": [
+          "changes",
+          "files",
+          "browser"
+        ],
+        "tablists": 1,
+        "inspectorCount": 1,
+        "active": "changes",
+        "overlay": false,
+        "scrollWidth": 880
+      },
+      "gate": {
+        "gates": 1,
+        "progress": 1,
+        "choices": 3,
+        "title": "Run command"
+      }
+    }
+  ]
+}

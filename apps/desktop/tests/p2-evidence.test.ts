@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const summaryUrl = new URL("../outputs/claude-parity-p2-2026-11-27/summary.json", import.meta.url);
+const summaryUrl = legacyDesktopFile("outputs/claude-parity-p2-2026-11-27/summary.json");
 const output = new URL("./", summaryUrl);
 expect(
   existsSync(fileURLToPath(summaryUrl)),
-  evidenceMissingMessage("outputs/claude-parity-p2-2026-11-27/summary.json", "pnpm --filter cairn-desktop parity:p2"),
+  "缺少已归档的 P2 摘要",
 ).toBe(true);
 
 const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
@@ -56,7 +56,7 @@ const classification = JSON.parse(readFileSync(new URL(summary.classification.fi
   comparisons: Array<{ id: string; changedPixels: number; classifiedPixels: number; unexplainedPixels: number; officialGeometry: string; geometryMismatches: unknown[] }>;
   missingReferenceStates: string[];
 };
-const p1Summary = JSON.parse(readFileSync(new URL("../outputs/claude-parity-p1-2026-11-25/summary.json", import.meta.url), "utf8")) as {
+const p1Summary = JSON.parse(readFileSync(legacyDesktopFile("outputs/claude-parity-p1-2026-11-25/summary.json"), "utf8")) as {
   head: string;
   rendererDigest: string;
 };
@@ -68,7 +68,7 @@ describe("P2 machine evidence", () => {
     expect(summary.head).toMatch(/^[0-9a-f]{40}$/);
     expect(summary.rendererDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(summary.buildFresh).toBe(true);
-    expect(staleEvidenceReason(summary)).toBeNull();
+    expect(archivedEvidenceReason(summary)).toBeNull();
     expect(summary.p1Baseline.rendererDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(summary.p1Baseline.rendererDigest).toBe(p1Summary.rendererDigest);
     // 两份摘要实测/重封时刻不同，head 允许不同（各自钉真实存在）；digest 才是同代判据（上一行）。

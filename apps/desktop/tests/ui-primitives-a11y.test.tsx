@@ -96,6 +96,7 @@ it.runIf(process.env.CAIRN_UI_ELECTRON === "1")("Electron 实测焦点回环、�
       outfile: join(directory, "fixture.js"),
       bundle: true,
       jsx: "automatic",
+      loader: { ".ttf": "file" },
     });
     mkdirSync(join(directory, "profile"));
     writeFileSync(join(directory, "index.html"), '<!doctype html><link rel="stylesheet" href="./fixture.css"><div id="root"></div><script src="./fixture.js"></script>');
@@ -127,6 +128,7 @@ it.runIf(process.env.CAIRN_UI_ELECTRON === "1")("Electron 实测焦点回环、�
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
       expect(await focus()).toBe("Open dialog");
+      expect(await page.getByLabel("Escapes").textContent()).toBe("0");
       await launchButton.click();
       await dialog.waitFor();
       await page.mouse.click(5, 5);

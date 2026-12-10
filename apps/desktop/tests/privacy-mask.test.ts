@@ -3,13 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
 const require = createRequire(import.meta.url);
 const scriptPath = fileURLToPath(new URL("../scripts/parity/privacy-mask.cjs", import.meta.url));
 // raw 与 official PNG 均随 P0 gitignored 抽取缓存丢失（2026-11-29 整合，台账第 1342 页）；
 // 依赖真实捕获的用例以 skipIf 守护缺席，重封语料后恢复常量并回归。
 const rawPath = fileURLToPath(new URL("../.cache/claude-parity-reference-raw/home-en-light.png", import.meta.url));
-const ledgerPath = fileURLToPath(new URL("../outputs/claude-parity-p1-2026-11-25/reference-geometry.json", import.meta.url));
+const ledgerPath = legacyDesktopFile("outputs/claude-parity-p1-2026-11-25/reference-geometry.json");
 // 脚本路径定死在仓内；静态字面量加载（扫描器对计算路径的 require 保守判级）。
 const mask = require("../scripts/parity/privacy-mask.cjs") as {
   EXPECTED_RAW_SHA256: string;

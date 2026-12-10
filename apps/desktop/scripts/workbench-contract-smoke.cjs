@@ -9,6 +9,7 @@ const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
 const profile = mkdtempSync(join(tmpdir(), "cairn-workbench-contract-"));
 app.setPath("userData", profile);
 app.on("quit", () => scheduleProfileCleanup(profile));
+app.on("window-all-closed", () => {});
 
 const renderer = join(__dirname, "../src/renderer");
 const dist = resolve(process.env.CAIRN_CONTRACT_DIST ?? join(__dirname, "../dist"));
@@ -45,7 +46,12 @@ async function runCase(width, height, locale, theme, additionalArguments) {
   nativeTheme.themeSource = theme;
   const win = new BrowserWindow({
     width, height, useContentSize: true, show: false,
-    webPreferences: { backgroundThrottling: false, preload: join(__dirname, "ui-gallery-preload.cjs"), additionalArguments },
+    webPreferences: {
+      backgroundThrottling: false,
+      partition: "workbench-contract-" + caseId,
+      preload: join(__dirname, "ui-gallery-preload.cjs"),
+      additionalArguments: [...additionalArguments, "--cairn-theme=" + theme],
+    },
   });
   const errors = [];
   win.webContents.on("console-message", (d) => { if (d.level === "error") errors.push(d.message); });
@@ -103,9 +109,11 @@ async function runCase(width, height, locale, theme, additionalArguments) {
         newLabel: document.querySelector('[data-row="new"] .app-rail-label')?.textContent.trim(),
         viewport: [innerWidth, innerHeight], scrollWidth: root.scrollWidth,
         canvas: paint('.main'), canvasToken: token('--shell-canvas'),
-        sidebar: paint('.side'), sidebarToken: token('--shell-sidebar'),
+        sidebar: paint('.side-wrap'), sidebarToken: token('--shell-sidebar'),
         composer: paint('.composer-card'), composerToken: token('--bg-000'),
         composerRadius: getComputedStyle(document.querySelector('.composer-card')).borderRadius,
+        archivedStylesActive: document.body.hasAttribute('data-dsh-claude-style') ||
+          getComputedStyle(root).getPropertyValue('--cairn-cds-scope').trim() !== '',
       };
     })()`);
     check(caseId, "viewport", home.viewport[0] === width && home.viewport[1] === height && home.scrollWidth <= width, home.viewport);
@@ -113,6 +121,7 @@ async function runCase(width, height, locale, theme, additionalArguments) {
       home.newLabel === (locale === "en-US" ? "New" : "新任务"), { locale: home.locale, label: home.newLabel, theme: home.theme, colorScheme: home.colorScheme });
     check(caseId, "painted surfaces", home.canvas === home.canvasToken && home.sidebar === home.sidebarToken &&
       home.composer === home.composerToken && home.canvas !== home.sidebar && home.composerRadius === "14px", home);
+    check(caseId, "archived styles are absent from the live build", home.archivedStylesActive === false, home.archivedStylesActive);
 
     await click(".session");
     await waitFor(`document.querySelector('[data-workbench-changes]') && document.querySelector('.row.assistant')`, "session transcript");
@@ -156,7 +165,7 @@ async function runCase(width, height, locale, theme, additionalArguments) {
     check(caseId, "scenario completes", false, String(error.stack ?? error));
   } finally {
     check(caseId, "no renderer errors", errors.length === 0, errors);
-    win.destroy();
+      if (!win.isDestroyed()) win.destroy();
   }
 }
 
@@ -170,10 +179,11 @@ async function main() {
     }
   }
   check("build", "source matches build generation", initial.buildFresh, initial.rendererDigest);
-  const evidence = evidenceEnvelope(checks, renderer, dist);
-  check("build", "source unchanged during capture", evidence.rendererDigest === initial.rendererDigest, evidence.rendererDigest);
+  const final = evidenceEnvelope(checks, renderer, dist);
+  check("build", "source unchanged during capture", final.rendererDigest === initial.rendererDigest, final.rendererDigest);
+  check("matrix", "all viewport, locale and theme combinations completed", samples.length === viewports.length * locales.length * themes.length, samples.map(({ caseId }) => caseId));
   mkdirSync(dirname(output), { recursive: true });
-  writeFileSync(output, JSON.stringify({ ...evidence, samples }, null, 2) + "\n");
+  writeFileSync(output, JSON.stringify({ ...final, checks, samples }, null, 2) + "\n");
   const passed = checks.filter(({ ok }) => ok).length;
   console.log(`Electron: ${samples.length}/12 cases, ${passed}/${checks.length} checks passed`);
   app.exit(passed === checks.length ? 0 : 1);

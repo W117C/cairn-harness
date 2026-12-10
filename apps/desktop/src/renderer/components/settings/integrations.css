@@ -74,7 +74,7 @@
 /* 2026-11-05：Claude 的 Markdown 行内代码是暗红字（--dsh-claude-inline-code-fg #943333）。
    MCP/Hooks 设置里的 <code> 是路径、服务器名、命令值，不是 prose 引用——沿用暗红会让
    「配置文件 /Users/…/mcp.json」看起来像一条报错。这里按值样式收回中性色芯片。 */
-body[data-dsh-claude-style] .integrations code {
+.integrations code {
   color: hsl(var(--text-000));
   background: hsl(var(--bg-200));
   border-radius: var(--radius-xs);

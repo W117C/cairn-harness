@@ -2,7 +2,7 @@
 //
 // 样板（第 1052 页）用的是带 !important 的元素覆盖，只负责「看起来会怎样」；
 // 落地必须回到语义 token 单源，且不碰亮色、不碰反白文字、不扩大浮层降层范围。
-import { readWorkbenchStyles } from "./helpers/app-surface";
+import { readRendererFile, readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -11,23 +11,22 @@ const css = readWorkbenchStyles();
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 const boot = readFileSync(fileURLToPath(new URL("../src/main/boot-theme.ts", import.meta.url)), "utf8");
 const bootTest = readFileSync(fileURLToPath(new URL("./boot-theme.test.ts", import.meta.url)), "utf8");
-const landed = css.slice(css.indexOf("第 1053 页 · 业主裁"));
+const landed = css.slice(css.indexOf("第 1053 页 · 业主裁「B 轻度」"));
+const theme = readRendererFile("cairn-theme.css");
 
-describe("A 轻度：暗色表面提亮，仍是语义单源", () => {
-  it("落点在 body[data-dsh-claude-style]（html 暗块被 adapter 截断继承）", () => {
-    expect(landed).toContain('[data-theme="dark"] body[data-dsh-claude-style] {');
-    expect(landed).toContain("--bg-100: 0 0% 10.5%");
-    expect(landed).toContain("--surface-card: 60 2.4% 18.4%");
-    expect(landed).toContain("--hairline-strong: hsl(var(--text-000) / 20%)");
+describe("暗色表面与描边由 Codex 语义令牌供给", () => {
+  it("画布、卡片与控件边框使用主题自己的三个角色", () => {
+    expect(theme).toContain('html[data-theme="dark"] {');
+    expect(theme).toContain("--bg-100: var(--cairn-surface-base)");
+    expect(theme).toContain("--bg-000: var(--cairn-surface-card)");
+    expect(theme).toContain("--hairline-strong: var(--cairn-border-control)");
   });
 
-  it("输入卡 / 浮层读新语义 token，亮色档回退 --bg-000（不回归）", () => {
+  it("输入卡和浮层使用主题表面，两个主题都提供卡片角色", () => {
     expect((css.match(/hsl\(var\(--surface-card, var\(--bg-000\)\)\)/g) ?? []).length).toBe(2);
-    // vendor 用更高优先级直接给 [data-composer-card] 设底色，暗色档必须用同等作用域接回同一 token
-    expect(landed).toContain('html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card]');
-    expect(landed).toContain("background: hsl(var(--surface-card))");
-    // 新 token 只在暗色块定义一次，亮色没有任何定义 ⇒ 回退 / vendor 规则原样生效
-    expect((css.match(/--surface-card:/g) ?? []).length).toBe(1);
+    expect(theme).toMatch(/\.app \.main \.composer-card\s*\{[^}]*background:\s*hsl\(var\(--bg-000\)\)/s);
+    expect(theme).toContain("--cairn-surface-card: 240 6% 9%");
+    expect(theme).toContain("--cairn-surface-card: 0 0% 100%");
   });
 
   it("不改全局 --bg-000：三处反白文字仍拿它当对比色", () => {

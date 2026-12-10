@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_LEDGER, STATIC_REFERENCE_REGISTRY, evidenceFile } from "./helpers/renderer-evidence";
+import { ARCHIVED_EVIDENCE_LEDGER, EVIDENCE_LEDGER, STATIC_REFERENCE_REGISTRY, evidenceFile, legacyDesktopFile } from "./helpers/renderer-evidence";
 
 const TESTS_DIR = fileURLToPath(new URL("./", import.meta.url));
 
@@ -25,10 +25,6 @@ const EXPECTED_STATIC_REFERENCES: readonly StaticReferenceRecord[] = [
   },
   // official/home-geometry-en-light.png 注销（2026-11-29 整合）：随 P0 gitignored 抽取缓存
   // 丢失，无法复产；privacy-mask.test 对 raw 的依赖本就 skipIf 守护。重封新参考后按新语料登记。
-  {
-    file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
-    consumers: ["privacy-mask.test.ts"],
-  },
   {
     file: "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
     consumers: ["p2-evidence.test.ts"],
@@ -43,6 +39,26 @@ const EXPECTED_STATIC_REFERENCES: readonly StaticReferenceRecord[] = [
   },
 ];
 const staticReferences = STATIC_REFERENCE_REGISTRY;
+
+describe("旧版归档完整性", () => {
+  for (const record of ARCHIVED_EVIDENCE_LEDGER) {
+    it(`${record.file} 保留读数、探针和检验入口`, () => {
+      expect(existsSync(legacyDesktopFile(record.file)), record.file).toBe(true);
+      expect(existsSync(legacyDesktopFile(record.producer)), record.producer).toBe(true);
+      for (const consumer of record.consumers) {
+        const source = readFileSync(join(TESTS_DIR, consumer), "utf8");
+        expect(source).toContain(`legacyDesktopFile("${record.file}")`);
+        expect(source).toContain("archivedEvidenceReason");
+      }
+    });
+  }
+
+  it("P1 隐私参考的几何台账仍能按归档路径读取", () => {
+    const file = "outputs/claude-parity-p1-2026-11-25/reference-geometry.json";
+    expect(existsSync(legacyDesktopFile(file))).toBe(true);
+    expect(readFileSync(join(TESTS_DIR, "privacy-mask.test.ts"), "utf8")).toContain(`legacyDesktopFile("${file}")`);
+  });
+});
 
 describe("静态参考台账：只豁免精确路径，且仍检查产物与真实消费者", () => {
   it("静态参考注册表是封闭精确集，不混入 renderer 测量证据", () => {

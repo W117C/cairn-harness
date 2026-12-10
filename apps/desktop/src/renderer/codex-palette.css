@@ -7,7 +7,7 @@
 
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("./vendor/dsh-claude-style/fonts/JetBrainsMonoVariable.ttf") format("truetype");
+  src: url("./fonts/JetBrainsMonoVariable.ttf") format("truetype");
   font-weight: 100 800;
   font-display: swap;
 }

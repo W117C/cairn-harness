@@ -97,11 +97,13 @@ describe("对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u/.u-wra
     expect(css).not.toMatch(/\.row\.user \.t\s*{[^}]*border:\s*1px solid/s);
   });
 
-  it("CDS 组件层把有效值收到官方档：85% 封顶 / 圆角 12 / 内边距 12×16（2026-10-28）", () => {
-    const layer = readFileSync(new URL("../src/renderer/cds-components.css", import.meta.url), "utf8");
-    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*var\(--cds-message-bubble-measure\)/s);
-    expect(layer).toMatch(/border-radius:\s*var\(--cds-message-bubble-radius\)/);
-    expect(layer).toMatch(/padding:\s*var\(--cds-message-bubble-pad-y\) var\(--cds-message-bubble-pad-x\)/);
+  it("现役主题保留气泡的宽度上限、圆角与内边距", () => {
+    const theme = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
+    const bubble = theme.match(/\.app \.main \.row\.user \.t\s*\{([^}]+)\}/)?.[1];
+    expect(bubble).toMatch(/max-width:\s*85%/);
+    expect(bubble).toMatch(/border-radius:\s*var\(--chat-radius-user\)/);
+    expect(bubble).toMatch(/padding:\s*12px 16px/);
+    expect(theme).toContain("--chat-radius-user: 12px");
   });
 
   it("模型侧仍左对齐独立面（✦ 悬挂在列外，行本身不带 justify-items:end）", () => {

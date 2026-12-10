@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readWorkbenchStyles, forbiddenWallpaperModuleReferences, forbiddenWallpaperModuleReferencesInSurface, readAppSurfaceExcept, readRendererFile } from "./helpers/app-surface";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
 const read = (...parts: string[]): string => readFileSync(join(__dirname, "..", ...parts), "utf8");
 const main = read("src", "main", "index.ts");
@@ -35,11 +36,12 @@ describe("P1 primary shell：壁纸与 vibrancy 惰性", () => {
     expect(preload).not.toContain("cairn-vibrancy");
     expect(preload).not.toContain("dataset.vibrancy");
     expect(css).not.toContain('data-vibrancy="sidebar"');
-    const skin = readRendererFile("dsh-claude-style.css");
+    const skin = readFileSync(legacyDesktopFile("renderer/dsh-claude-style.css"), "utf8");
     expect(skin).not.toContain('data-vibrancy="sidebar"');
     expect(skin).not.toContain('data-cairn-wallpaper');
     expect(readRendererFile("components/session-header.css")).not.toContain("blur(");
-    expect(readRendererFile("cds-components.css")).not.toContain('.session-header[data-cds="Toolbar"]::before');
+    expect(readFileSync(legacyDesktopFile("renderer/cds-components.css"), "utf8")).not.toContain('.session-header[data-cds="Toolbar"]::before');
+    expect(readAppSurfaceExcept(["state/wallpaper.ts"])).not.toContain('import "./dsh-claude-style.css"');
   });
 
   // 2026-12-02：这条读**整个 app 面**（100+ 文件 + TS 解析），单跑 ~870ms。

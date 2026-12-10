@@ -3,10 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
 const renderer = fileURLToPath(new URL("../src/renderer/", import.meta.url));
-const css = readFileSync(resolve(renderer, "dsh-claude-style.css"), "utf8");
-const manifest = JSON.parse(readFileSync(resolve(renderer, "vendor/dsh-claude-style/UPSTREAM.json"), "utf8")) as {
+const archivedRenderer = fileURLToPath(legacyDesktopFile("renderer/"));
+const css = readFileSync(resolve(archivedRenderer, "dsh-claude-style.css"), "utf8");
+const manifest = JSON.parse(readFileSync(resolve(archivedRenderer, "vendor/dsh-claude-style/UPSTREAM.json"), "utf8")) as {
   files: { file: string; sha256: string }[];
 };
 
@@ -18,11 +20,23 @@ describe("bundled font resources", () => {
   });
   for (const relative of fontUrls) {
     it(`${relative} is available offline and matches its pinned upstream bytes`, () => {
-      const path = resolve(renderer, relative);
+      const path = resolve(archivedRenderer, relative);
       expect(existsSync(path), `Missing font: ${path}`).toBe(true);
-      const entry = manifest.files.find((file) => resolve(renderer, file.file) === path);
+      const entry = manifest.files.find((file) => resolve(archivedRenderer, file.file) === path);
       expect(entry, `Missing provenance in ${dirname(path)}`).toBeDefined();
       expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(entry!.sha256);
     });
   }
+
+  it("现役等宽字体路径、原始字节和 OFL 许可证齐全", () => {
+    const palette = readFileSync(resolve(renderer, "codex-palette.css"), "utf8");
+    const localFont = "fonts/JetBrainsMonoVariable.ttf";
+    expect(palette).toContain(`url("./${localFont}")`);
+    const archivedFont = manifest.files.find((file) => file.file.endsWith(`/${localFont}`));
+    expect(archivedFont).toBeDefined();
+    expect(createHash("sha256").update(readFileSync(resolve(renderer, localFont))).digest("hex")).toBe(archivedFont?.sha256);
+    const actualLicense = readFileSync(resolve(renderer, "public/licenses/jetbrains-mono/OFL.txt"));
+    const upstreamLicense = readFileSync(resolve(archivedRenderer, "public/licenses/dsh-claude-style/OFL.txt"));
+    expect(actualLicense.equals(upstreamLicense)).toBe(true);
+  });
 });

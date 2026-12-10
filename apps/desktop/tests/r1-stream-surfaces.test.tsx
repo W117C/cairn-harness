@@ -120,7 +120,7 @@ describe("代码块：复制状态 2.5s + data-copied", () => {
     expect(css).toMatch(/\.md-code pre\s*\{[^}]*font-size:\s*var\(--fs-code\)/s);
     expect(css).toMatch(/\.md-code pre\s*\{[^}]*line-height:\s*1\.6/s);
     // 皮肤层近似值（白底 / 15px）会被更高特异性的官方值覆盖；真机读数钉住这一层。
-    expect(css).toContain("body[data-dsh-claude-style] .md-body .md-code { background: var(--gray-900)");
-    expect(css).toContain("body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code)");
+    expect(css).toContain(".md-body .md-code { background: var(--gray-900)");
+    expect(css).toContain(".md-body .md-code pre { font-size: var(--fs-code)");
   });
 });

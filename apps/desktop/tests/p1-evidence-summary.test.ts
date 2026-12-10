@@ -1,18 +1,20 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const summaryUrl = new URL("../outputs/claude-parity-p1-2026-11-25/summary.json", import.meta.url);
+const summaryUrl = legacyDesktopFile("outputs/claude-parity-p1-2026-11-25/summary.json");
 const output = new URL("./", summaryUrl);
 expect(
   existsSync(fileURLToPath(summaryUrl)),
-  evidenceMissingMessage("outputs/claude-parity-p1-2026-11-25/summary.json", "node scripts/parity/summarize-p1-evidence.cjs"),
+  "缺少已归档的 P1 摘要",
 ).toBe(true);
 const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
   base: string;
   head: string;
+  coverage: string;
   rendererDigest: string;
   buildFresh: boolean;
   captures: Array<{ path: string; width: number; height: number; bytes: number; sha256: string }>;
@@ -35,6 +37,10 @@ const summary = JSON.parse(readFileSync(summaryUrl, "utf8")) as {
   probes: Array<{ rendererDigest: string; buildFresh: boolean }>;
 };
 const checks = JSON.parse(readFileSync(new URL("checks.json", output), "utf8")) as {
+  base: string;
+  coverage: string;
+  rendererDigest: string;
+  buildFresh: boolean;
   counts: { total: number; passed: number; failed: number; skipped: number };
   errors: unknown[];
 };
@@ -42,6 +48,8 @@ const captures = JSON.parse(readFileSync(new URL("captures.json", output), "utf8
   captures: Array<{ width: number; height: number; bytes: number; sha256: string }>;
 };
 const geometry = JSON.parse(readFileSync(new URL("geometry.json", output), "utf8")) as {
+  rendererDigest: string;
+  buildFresh: boolean;
   samples: Array<{
     locale: string;
     theme: string;
@@ -59,14 +67,16 @@ function intersects(a: Rectangle, b: Rectangle): boolean {
 
 describe("P1 machine evidence summary", () => {
   it("pins the uncommitted working-tree base without claiming HEAD certification", () => {
-    // base = 探针实测时的 HEAD（checks.json 落盘的提交）；head = 重封时的 HEAD。
-    // 两者允许不同（重封必然晚于实测），但都必须真实存在——旧断言 head==base 会在每次
-    // 实测后提交一笔新代码时必然红，逼着救火（2026-12-10 实测）。
-    const summaryNow = JSON.parse(readFileSync(summaryUrl, "utf8")) as typeof summary;
-    expect(/^[0-9a-f]{8,40}$/.test(summaryNow.base)).toBe(true);
-    expect(/^[0-9a-f]{8,40}$/.test(summaryNow.head)).toBe(true);
-    expect(summaryNow.buildFresh).toBe(true);
-    expect(staleEvidenceReason(summaryNow)).toBeNull();
+    expect(summary.base).toMatch(/^[0-9a-f]{40}$/);
+    expect(summary.head).toMatch(/^[0-9a-f]{40}$/);
+    expect(summary.base).toBe(checks.base);
+    expect([summary.coverage, checks.coverage]).toEqual(["working-tree", "working-tree"]);
+    const ancestry = spawnSync("git", ["merge-base", "--is-ancestor", summary.base, summary.head], { encoding: "utf8" });
+    expect(ancestry.status, ancestry.stderr).toBe(0);
+    expect(summary.buildFresh).toBe(true);
+    expect(archivedEvidenceReason(summary)).toBeNull();
+    expect(archivedEvidenceReason(checks)).toBeNull();
+    expect(archivedEvidenceReason(geometry)).toBeNull();
   });
 
   it("matches the capture and check counts instead of carrying a hand-copied total", () => {

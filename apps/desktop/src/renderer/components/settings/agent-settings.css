@@ -69,7 +69,7 @@
 .agent-role-add { display: inline-flex; align-items: center; gap: var(--space-2xs, 4px); }
 
 /* 角色名是标识符值，不是 Markdown 行内代码：同样收回中性芯片，避免暗红字读成错误。 */
-body[data-dsh-claude-style] .agent-role-section code {
+.agent-role-section code {
   color: hsl(var(--text-000));
   background: hsl(var(--bg-200));
   border-radius: var(--radius-xs);

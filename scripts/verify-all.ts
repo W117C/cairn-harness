@@ -11,6 +11,8 @@ import { summarise, verdictOfExit, type GateResult } from "../src/verification/s
 const root = process.cwd();
 const fast = process.argv.includes("--fast");
 const outDir = join(root, "outputs", "verify-all");
+const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+if (head.status !== 0) throw new Error("verify-all: 无法确认被测提交");
 
 function run(gate: string, cmd: string, args: string[], cwd = root): GateResult {
   const started = Date.now();
@@ -38,7 +40,7 @@ if (!fast) {
 
 const summary = summarise(gates);
 mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "summary.json"), JSON.stringify({ at: new Date().toISOString(), fast, ...summary }, null, 2));
+writeFileSync(join(outDir, "summary.json"), JSON.stringify({ at: new Date().toISOString(), head: head.stdout.trim(), fast, ...summary }, null, 2));
 
 console.log(`verify-all: ${summary.verdict}`);
 for (const g of summary.gates) console.log(`  ${g.verdict.padEnd(8)} ${g.gate.padEnd(15)} ${g.detail ?? ""}`);

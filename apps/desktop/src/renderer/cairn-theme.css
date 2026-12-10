@@ -424,8 +424,8 @@ html[data-theme="dark"] .app .main .composer-card {
   background: hsl(var(--bg-300));
   border: 0;
   border-radius: var(--chat-radius-user);
-  padding: 10px 14px;
-  max-width: 100%;
+  padding: 12px 16px;
+  max-width: 85%;
 }
 
 .app .main .row.assistant > .t {

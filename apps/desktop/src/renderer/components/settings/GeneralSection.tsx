@@ -107,6 +107,8 @@ export function GeneralSection(props: {
   // 现在：通用页只留一行入口；点进去在**同一页内**展开壁纸区（带返回），
   // 不换导航分区（换分区会丢「通用」的位置感，也让侧栏选中态说谎）。
   const [wallpaperOpen, setWallpaperOpen] = useState(props.initialWallpaperOpen === true);
+  const [failedPreview, setFailedPreview] = useState<string | null>(null);
+  const previewUrl = wallpaperUrl(props.settings.wallpaper.revision);
   /** 「当前壁纸 › 选择…」里的第二个来源（网站地址）展开态。
    *  默认按当前壁纸类型：已经用着网站壁纸的人打开页面就该看见地址，而不是再点一次。 */
   const [webOpen, setWebOpen] = useState(props.settings.wallpaper.kind === "web");
@@ -275,7 +277,8 @@ export function GeneralSection(props: {
             {props.settings.wallpaper.kind !== "none" && (
               <div className="cw-preview" role="img" aria-label={STR.general.wallpaperPreview} data-wallpaper-preview="true">
                 {props.settings.wallpaper.kind === "image"
-                  ? <img className="cw-preview-media" src={wallpaperUrl(props.settings.wallpaper.revision)} alt="" aria-hidden="true" />
+                  ? <img className="cw-preview-media" src={previewUrl} alt="" aria-hidden="true"
+                      onError={() => { setFailedPreview(previewUrl); }} onLoad={() => { setFailedPreview(null); }} />
                   : <span className="cw-preview-media cw-preview-web" aria-hidden="true">{props.settings.wallpaper.kind === "web" ? STR.general.wallpaperPreviewWeb : STR.general.wallpaperUnavailable}</span>}
                 <span className="cw-preview-glass" aria-hidden="true" />
               </div>
@@ -314,7 +317,7 @@ export function GeneralSection(props: {
                 </button>
               )}
               {/* 选中的文件读不出（被删/移动/解码失败）⇒ 在这里点名，不让用户对着「已设壁纸但看不见」猜。 */}
-              {props.wallpaperUnavailable && props.settings.wallpaper.kind !== "none" && (
+              {(props.wallpaperUnavailable || failedPreview === previewUrl) && props.settings.wallpaper.kind !== "none" && (
                 <span className="ss-static">{STR.general.wallpaperUnavailable}</span>
               )}
             </div>

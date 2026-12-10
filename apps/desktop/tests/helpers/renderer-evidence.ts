@@ -40,6 +40,21 @@ export interface SealedEvidence {
   buildFresh?: boolean;
 }
 
+const legacyDesktop = new URL("../../../../archive/legacy-cds-claude-parity/", import.meta.url);
+
+export function legacyDesktopFile(path: string): URL {
+  return new URL(path, legacyDesktop);
+}
+
+export function archivedEvidenceReason(measured: SealedEvidence): string | null {
+  const seal = JSON.parse(readFileSync(legacyDesktopFile("generation.json"), "utf8")) as {
+    rendererDigest: string;
+  };
+  if (measured.rendererDigest !== seal.rendererDigest) return "归档读数与最后一代旧版构建不同源";
+  if (measured.buildFresh !== true) return "归档探针使用了过期构建";
+  return null;
+}
+
 /** 被判卷消费的真机证据台账（单一事实源）。
  *
  *  为什么要有这张表：四支判卷在读数缺席时把整组断言 `it.skipIf(!hasMeasured)` 掉。
@@ -58,9 +73,14 @@ export interface EvidenceRecord {
 
 export const EVIDENCE_LEDGER: readonly EvidenceRecord[] = [
   {
-    file: "outputs/cds-parity-verify/values.json",
-    producer: "scripts/cds-values-probe.cjs",
-    consumers: ["cds-parity.test.ts", "cds-components.test.ts"],
+    file: "outputs/workbench-contract/checks.json",
+    producer: "scripts/workbench-contract-smoke.cjs",
+    consumers: ["workbench-live-evidence.test.ts"],
+  },
+  {
+    file: "outputs/wallpaper-contract/checks.json",
+    producer: "scripts/wallpaper-csp-smoke.cjs",
+    consumers: ["workbench-live-evidence.test.ts"],
   },
   {
     file: "outputs/ime-guard-749/checks.json",
@@ -77,14 +97,22 @@ export const EVIDENCE_LEDGER: readonly EvidenceRecord[] = [
     producer: "scripts/overlay-mutex-smoke.cjs",
     consumers: ["overlay-mutex.test.ts"],
   },
+];
+
+export const ARCHIVED_EVIDENCE_LEDGER: readonly EvidenceRecord[] = [
+  {
+    file: "outputs/cds-parity-verify/values.json",
+    producer: "probes/cds-values-probe.cjs",
+    consumers: ["cds-parity.test.ts", "cds-components.test.ts"],
+  },
   {
     file: "outputs/claude-parity-p1-2026-11-25/summary.json",
-    producer: "scripts/parity/summarize-p1-evidence.cjs",
+    producer: "probes/parity/summarize-p1-evidence.cjs",
     consumers: ["p1-evidence-summary.test.ts"],
   },
   {
     file: "outputs/claude-parity-p2-2026-11-27/summary.json",
-    producer: "scripts/parity/parity-p2-smoke.cjs",
+    producer: "probes/parity/parity-p2-smoke.cjs",
     consumers: ["p2-evidence.test.ts"],
   },
 ];
@@ -108,10 +136,6 @@ export const STATIC_REFERENCE_REGISTRY: readonly StaticReferenceRecord[] = [
   },
   // official/home-geometry-en-light.png 注销（2026-11-29 整合，台账第 1342 页）：随 P0
   // gitignored 抽取缓存丢失，无法复产；重封新参考后按新语料重新登记。
-  {
-    file: "outputs/claude-parity-p1-2026-11-25/reference-geometry.json",
-    consumers: ["privacy-mask.test.ts"],
-  },
   {
     file: "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
     consumers: ["p2-evidence.test.ts"],

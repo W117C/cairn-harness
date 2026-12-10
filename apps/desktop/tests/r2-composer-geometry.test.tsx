@@ -12,7 +12,7 @@ describe("Composer：输入框高度轴", () => {
 
   it("16px / 1.5 行高；最小 64px，最大 min(40svh, 24rem)", () => {
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*font-size:\s*var\(--fs-body-xl\)/s);
-    expect(css).toMatch(/body\[data-dsh-claude-style\] \.row2 textarea\[data-composer-input\]\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row2 textarea\[data-composer-input\]\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*line-height:\s*1\.5/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*max-height:\s*min\(40svh, calc\(24rem \* var\(--size-scale\)\)\)/s);

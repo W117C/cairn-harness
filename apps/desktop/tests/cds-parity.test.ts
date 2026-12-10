@@ -13,11 +13,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
+import { readAppSurface } from "./helpers/app-surface";
 
-const officialPath = fileURLToPath(new URL("../src/renderer/vendor/cds-official/tokens.css", import.meta.url));
-const upstreamPath = fileURLToPath(new URL("../src/renderer/vendor/cds-official/UPSTREAM.json", import.meta.url));
-const adapterPath = fileURLToPath(new URL("../src/renderer/cds-adapter.css", import.meta.url));
+const officialPath = legacyDesktopFile("renderer/vendor/cds-official/tokens.css");
+const upstreamPath = legacyDesktopFile("renderer/vendor/cds-official/UPSTREAM.json");
+const adapterPath = legacyDesktopFile("renderer/cds-adapter.css");
 const mainPath = fileURLToPath(new URL("../src/renderer/main.tsx", import.meta.url));
 const entry = readFileSync(mainPath, "utf8");
 
@@ -43,7 +44,7 @@ function hex(rgb: string): string {
   return [HEX_HASH, channels[0], channels[1], channels[2]].join("");
 }
 
-const measuredPath = fileURLToPath(new URL("../outputs/cds-parity-verify/values.json", import.meta.url));
+const measuredPath = legacyDesktopFile("outputs/cds-parity-verify/values.json");
 const hasMeasured = existsSync(measuredPath);
 const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) : {}) as {
   appRendered?: boolean;
@@ -210,14 +211,11 @@ describe("主题样式接线（codex-palette 首个载入，cairn-theme 最后�
     expect(adapter).toContain('@import "./vendor/cds-official/tokens.css"');
   });
 
-  it("main.tsx 真的 load adapter+components 且在 cairn-theme 之前（断链一周没人响的补钉）", () => {
-    const at = (needle: string): number => entry.indexOf(needle);
-    const theme = at('"./cairn-theme.css"');
-    for (const mid of ['"./cds-adapter.css"', '"./cds-components.css"']) {
-      expect(at(mid), `main.tsx 缺 ${mid}（链路断了判卷照样绿）`).toBeGreaterThan(-1);
-      expect(at(mid)).toBeLessThan(theme);
-    }
-    expect(at('"./cds-adapter.css"')).toBeLessThan(at('"./cds-components.css"'));
+  it("现役应用仅装配 Codex 主题，CDS 薄留在归档", () => {
+    const active = readAppSurface();
+    expect(active).not.toMatch(/import\s+['"].*(?:cds-adapter|cds-components|dsh-claude-style)\.css/);
+    expect(entry).not.toContain('setAttribute("data-dsh-claude-style"');
+    expect(active).not.toMatch(/import\s+['"].*legacy-cds-claude-parity\//);
   });
 });
 
@@ -263,7 +261,7 @@ describe("实测值对得上官方（证据来自真实 renderer 的 getComputed
     // 整组 skip ⇒ 套件仍然全绿」。证据文件是入库件，缺席只可能是被删，所以这里必须红。
     expect(
       hasMeasured,
-      evidenceMissingMessage("outputs/cds-parity-verify/values.json", "electron scripts/cds-values-probe.cjs outputs/cds-parity-verify/values.json"),
+      "缺少旧版 CDS 真机颜色读数",
     ).toBe(true);
   });
 
@@ -329,10 +327,7 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(hex(m.dark.paint?.composerCard as string)).toBe("#161618");
   });
 
-  it.skipIf(!hasMeasured)("证据与当前 renderer 源、当前构建同一代（旧读数必须重跑探针）", () => {
-    // 两件事合成一条（同一实现在 helpers/renderer-evidence.ts，四个消费者共用）：
-    //   · 摘要对不上 ⇒ 量完之后源又变了；
-    //   · buildFresh 非 true ⇒ 先改源、没重建就跑探针（量到旧 dist，摘要却按新源写）。
-    expect(staleEvidenceReason(measured)).toBeNull();
+  it("颜色读数来自留档的最后一代旧版构建", () => {
+    expect(archivedEvidenceReason(measured)).toBeNull();
   });
 });

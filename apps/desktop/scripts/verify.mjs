@@ -61,11 +61,15 @@ if (!existsSync(outJson)) {
 const cur = JSON.parse(readFileSync(outJson, "utf8"));
 const keyOf = (file, a) => `${file.split("/").pop()}||${a.fullName ?? a.title}`;
 const curFailed = new Set();
+const curPassed = new Set();
+const curSkipped = new Set();
 let curTotal = 0;
 for (const tr of cur.testResults ?? []) {
   for (const a of tr.assertionResults ?? []) {
     curTotal += 1;
     if (a.status === "failed") curFailed.add(keyOf(tr.name, a));
+    if (a.status === "passed") curPassed.add(keyOf(tr.name, a));
+    if (["pending", "skipped", "todo"].includes(a.status)) curSkipped.add(keyOf(tr.name, a));
   }
 }
 
@@ -78,8 +82,9 @@ const base = JSON.parse(readFileSync(BASELINE, "utf8"));
 const baseFailed = new Set(base.failed);
 
 const added = [...curFailed].filter((k) => !baseFailed.has(k)).sort();
-const fixed = [...baseFailed].filter((k) => !curFailed.has(k)).sort();
+const fixed = [...baseFailed].filter((k) => curPassed.has(k)).sort();
 const persist = [...curFailed].filter((k) => baseFailed.has(k)).sort();
+const notExercised = [...baseFailed].filter((k) => !curFailed.has(k) && !curPassed.has(k)).sort();
 
 const show = (title, rows) => {
   console.log(`\n── ${title}：${rows.length}`);
@@ -88,13 +93,15 @@ const show = (title, rows) => {
 console.log("\n═══ 与真基线对比 ═══");
 console.log(`基线 ${base.baselineCommit}（${base.baselineNote}）`);
 console.log(`基线 ${base.numTotalTests} 用例 / ${base.numFailedTests} 失败`);
-console.log(`当前 ${curTotal} 用例 / ${curFailed.size} 失败`);
+console.log(`当前 ${curTotal} 用例 / ${cur.numPassedTests} 通过 / ${curFailed.size} 失败 / ${curSkipped.size} 跳过`);
 if (curTotal !== base.numTotalTests) {
   console.log(`⚠ 用例总数变化 ${base.numTotalTests} → ${curTotal}（差 ${curTotal - base.numTotalTests}）——必须逐条说明来源`);
 }
 show("新增失败（我们引起的，必须处理）", added);
 show("已修复", fixed);
 show("持续失败（基线既有）", persist);
+show("基线项当前缺席或跳过", notExercised);
+show("跳过", [...curSkipped].sort());
 
 rmSync(tmp, { recursive: true, force: true });
 

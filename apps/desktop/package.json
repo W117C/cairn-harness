@@ -28,12 +28,8 @@
     "parity:check": "node scripts/parity/check-evidence.mjs",
     "parity:self-check": "pnpm parity:reference && pnpm parity:diff outputs/claude-parity-reference-2026-11-29/screenshots/home-en-dark.png outputs/claude-parity-reference-2026-11-29/screenshots/home-en-dark.png /tmp/cairn-parity-self-diff",
     "parity:diff": "electron scripts/parity/compare-screenshots.cjs",
-    "parity:p1": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p1-smoke.cjs",
-    "parity:p2": "pnpm parity:reference && pnpm run build && electron scripts/parity/parity-p2-smoke.cjs",
-    "parity:p2:verify": "node scripts/parity/verify-p2-evidence.cjs",
     "hardening-smoke": "electron scripts/hardening-smoke.cjs",
-    "snapshot": "node scripts/snapshot.mjs",
-    "cds:sync": "node scripts/cds-sync.mjs"
+    "snapshot": "node scripts/snapshot.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dropdown-menu": "^2.2.1",

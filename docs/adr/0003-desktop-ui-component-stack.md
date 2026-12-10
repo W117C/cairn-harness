@@ -1,6 +1,6 @@
 # ADR 0003：桌面 UI 组件库与组件边界
 
-- 状态：**原则已接受；具体库选型待业主确认**（2026-10-14）
+- 状态：**Accepted**（2026-12-10）
 - 提出人：Codex（按业主「组件不要手写，参考 Claude，找优秀 UI 组件库」的要求）
 - 适用面：`apps/desktop/` 的 Electron + React + Vite 渲染层
 - 调研日期：2026-10-14（GitHub 仓库元数据 + npm registry / 周下载量；数值会漂移）
@@ -20,7 +20,11 @@ Claude 桌面端的界面不是「一套重皮肤」，而是：中性底色、�
 原生级键盘行为、以对话为中心的自定义组合。它适合**可访问原语 + 轻量主题系统**，
 不适合 Ant Design / MUI 这类会强加整套视觉语言的库。
 
-## 决策
+## 现行决策
+
+页面通过 `apps/desktop/src/renderer/components/ui/` 消费共享原语。Radix Dropdown Menu 和 `cmdk` 继续承载菜单与命令面板。`UiDialog`、`UiSelect`、`UiTooltip` 使用浏览器原生能力与现有主题令牌，交互由 Electron 焦点测试验证。本阶段采用仓内现有依赖。
+
+## 早期选型记录
 
 ### D1：标准控件不再手写原语
 

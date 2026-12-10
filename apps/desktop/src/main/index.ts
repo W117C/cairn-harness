@@ -20,7 +20,8 @@ import { fileURLToPath } from "node:url";
 import { INVOKE_CHANNELS, PUSH_CHANNELS } from "./channels";
 import { installAppMenu } from "./menu";
 import { handleAttachmentThumb } from "./thumb";
-import { handleWallpaperMedia, openWallpaperStream, registerWallpaperScheme, WALLPAPER_SCHEME } from "./wallpaper";
+import { handleWallpaperRequest, registerWallpaperScheme, WALLPAPER_SCHEME } from "./wallpaper";
+import { watchWallpaperActivity } from "./wallpaper-activity";
 import type { InvokeChannel, PushChannel } from "./channels";
 // SEMA §3.5/§12：IPC_PROTOCOL_VERSION 是本文件从协议面取的唯一**值**（其余全 type import）——
 // wired 表的 protocolVersion 行把它递给 renderer 比对构建期注入的期望版本。
@@ -1159,22 +1160,10 @@ const createWindow = () => {
   win.on("close", persistBounds);
   mainWindow = win;
   win.on("closed", () => { if (mainWindow === win) mainWindow = null; });
-  // 壁纸生命周期推送（v59/v72 契约的发送端，此前只有接收端）：系统休眠/锁屏与窗口失焦是渲染层
-  // `shouldPauseMedia` 的三个判据源。只挂主窗——弹窗是子窗口，活跃态以主窗为准。
-  win.on("focus", () => { sendToWindow(win, PUSH_CHANNELS.onWallpaperActive, { active: true }); });
-  win.on("blur", () => { sendToWindow(win, PUSH_CHANNELS.onWallpaperActive, { active: false }); });
-  const onSuspend = (): void => { broadcastToWindows(PUSH_CHANNELS.onWallpaperSuspend, { paused: true }); };
-  const onResume = (): void => { broadcastToWindows(PUSH_CHANNELS.onWallpaperSuspend, { paused: false }); };
-  powerMonitor.on("suspend", onSuspend);
-  powerMonitor.on("resume", onResume);
-  powerMonitor.on("lock-screen", onSuspend);
-  powerMonitor.on("unlock-screen", onResume);
-  win.on("closed", () => {
-    powerMonitor.removeListener("suspend", onSuspend);
-    powerMonitor.removeListener("resume", onResume);
-    powerMonitor.removeListener("lock-screen", onSuspend);
-    powerMonitor.removeListener("unlock-screen", onResume);
-  });
+  watchWallpaperActivity(win, powerMonitor,
+    (active) => { sendToWindow(win, PUSH_CHANNELS.onWallpaperActive, { active }); },
+    (paused) => { broadcastToWindows(PUSH_CHANNELS.onWallpaperSuspend, { paused }); },
+  );
   // ⌘R / 崩溃后「重新载入」会让渲染层状态归零（activeWorkspace 从 null 起），主进程的窗口指针
   // 必须同步归零：否则界面显示「没开项目」，插件/快照读却仍按重载前的项目取。
   // 只挂主窗——弹窗的上下文是打开时继承的，重载后仍应停在同一个项目。
@@ -1269,16 +1258,10 @@ app.whenReady().then(() => {
   // 副进程：锁已被别的实例持有，退出即可。return 挡在一切装配之前（菜单/调度器/BYOK/建窗）。
   if (!primaryInstance) return;
   // 壁纸媒体：只服务设置里当前那一个文件（白名单＝当前路径），其余一律 404。
-  protocol.handle(WALLPAPER_SCHEME, async (request) => {
-    const url = new URL(request.url);
-    if (url.hostname !== "media" || url.pathname !== "/current") return new Response("not found", { status: 404 });
+  protocol.handle(WALLPAPER_SCHEME, (request) => handleWallpaperRequest(request, async () => {
     const s = await getSettings();
-    return handleWallpaperMedia({
-      currentPath: s.wallpaper.kind === "none" ? null : s.wallpaper.path,
-      range: request.headers.get("range"),
-      open: openWallpaperStream,
-    });
-  });
+    return s.wallpaper.kind === "none" ? null : s.wallpaper.path;
+  }));
   if (process.env.CAIRN_SMOKE === "1") console.error("[cairn-smoke] app ready");
   if (process.platform === "darwin" && appIcon !== undefined) app.dock?.setIcon(appIcon);
   // 主题真相在 settings.json；ready 后先同步，再建窗（createWindow 里的 bootBackground 也读同一字段）。

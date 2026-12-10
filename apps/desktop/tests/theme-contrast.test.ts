@@ -19,7 +19,7 @@ const DIR = new URL("../src/renderer/", import.meta.url);
 const css = (name: string): string => readFileSync(fileURLToPath(new URL(name, DIR)), "utf8");
 
 const THEME = css("cairn-theme.css");
-const VENDOR = css("vendor/cds-official/tokens.css");
+const PALETTE = css("codex-palette.css");
 
 function block(source: string, selector: string): string {
   const start = source.indexOf(selector);
@@ -51,7 +51,7 @@ function decls(body: string): Map<string, string> {
  * 而 --text-primary 自己又是 `var(--gray-50)` ⇒ 需要**递归**解到 hex。
  */
 const VARS = new Map<string, string>();
-for (const m of VENDOR.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;}]+)[;}]/g)) {
+for (const m of PALETTE.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;}]+)[;}]/g)) {
   VARS.set(m[1]!, m[2]!.trim());
 }
 

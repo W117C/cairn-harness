@@ -19,9 +19,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const vendorDir = fileURLToPath(new URL("../src/renderer/vendor/cds-official/", import.meta.url));
-const extractor = fileURLToPath(new URL("../scripts/extract-cds-tokens.py", import.meta.url));
+const vendorDir = fileURLToPath(legacyDesktopFile("renderer/vendor/cds-official/"));
+const extractor = legacyDesktopFile("probes/extract-cds-tokens.py");
 const upstream = JSON.parse(readFileSync(`${vendorDir}UPSTREAM.json`, "utf8")) as {
   extractedFrom: { shortVersion: string; asarSha256: string; member: string };
   files: { file: string; sha256: string; bytes: number }[];

@@ -42,6 +42,9 @@ export function UiDialog(props: {
       aria-describedby={props.description === undefined ? undefined : descriptionId}
       data-modal-surface="true"
       {...{ closedby: "any" }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.stopPropagation();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();

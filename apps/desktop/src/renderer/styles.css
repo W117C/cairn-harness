@@ -1734,7 +1734,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   max-height: min(40svh, calc(24rem * var(--size-scale)));
   field-sizing: content; min-height: calc(64px * var(--size-scale));
 }
-body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
+.row2 textarea[data-composer-input] {
   min-height: calc(64px * var(--size-scale));
   font-size: var(--fs-body-xl);
 }
@@ -3252,9 +3252,9 @@ body[data-dsh-claude-style] .row2 textarea[data-composer-input] {
 /* 皮肤层（dsh-claude-style.css / typography.css）给 .md-code 定过「白底 + 15/24 码面」，
    那套是 0.17.0 的近似值，会盖掉上面的官方灰阶。这里用更高特异性把码面钉回官方值：
    码面是内容区，亮暗主题都用深色。 */
-body[data-dsh-claude-style] .md-body .md-code { background: var(--gray-900); border-color: var(--gray-750); }
-body[data-dsh-claude-style] .md-body .md-code-head { background: transparent; border-bottom-color: var(--gray-800); }
-body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); line-height: 1.6; color: var(--gray-50); }
+.md-body .md-code { background: var(--gray-900); border-color: var(--gray-750); }
+.md-body .md-code-head { background: transparent; border-bottom-color: var(--gray-800); }
+.md-body .md-code pre { font-size: var(--fs-code); line-height: 1.6; color: var(--gray-50); }
 .md-quote { margin: 8px 0; padding: 2px 0 2px var(--space-sm); border-left: 2px solid var(--hairline-strong); color: hsl(var(--text-400)); }
 .md-hr { border: 0; border-top: 1px solid var(--hairline); margin: var(--space-sm) 0; }
 .md-tasks { list-style: none; padding: 0; margin: 8px 0; }

@@ -97,7 +97,6 @@
       "ours": "成员区/团队/设置/团队窗格 + 群聊共享流（v70）+ 记忆面板（v71，三层主题数/字节，缺层点名）",
       "status": "covered",
       "evidence": [
-        "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
         "apps/desktop/tests/memory-panel.test.ts",
         "apps/desktop/tests/team-pane.test.tsx",
         "apps/desktop/tests/team-section.test.tsx",
@@ -113,8 +112,7 @@
       "status": "covered",
       "evidence": [
         "apps/desktop/tests/team-dispatch.test.ts",
-        "apps/desktop/tests/team-pane.test.tsx",
-        "apps/desktop/scripts/wallpaper-csp-smoke.cjs"
+        "apps/desktop/tests/team-pane.test.tsx"
       ]
     },
     {
@@ -124,7 +122,6 @@
       "ours": "群会话（group=1）+ 共享流 + 轮次（@ 命中即一批，否则轮转）+ **波次**（v76：被 @ 的人顺序跑，每人开跑前重读共享流 ⇒ 后面的人看得见前面刚说的）+ 轮到谁就交给谁开跑 + 带上下文",
       "status": "covered",
       "evidence": [
-        "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
         "apps/desktop/tests/team-group.test.ts",
         "apps/desktop/tests/team-pane.test.tsx",
         "apps/desktop/tests/team-round.test.ts",
@@ -139,7 +136,6 @@
       "ours": "申请卡（pending）→ 人审批（allow/deny 并置终态）→ 起跑前注入（只 allow、只注有值的）→ **串行闸**（v75：一次一个成员，注入窗口不重叠，不串）→ 输出脱敏",
       "status": "covered",
       "evidence": [
-        "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
         "apps/desktop/tests/member-run-lock.test.ts",
         "apps/desktop/tests/team-dispatch.test.ts",
         "apps/desktop/tests/team-section.test.tsx",
@@ -170,32 +166,33 @@
     },
     {
       "id": "wallpaper.contrast-floor",
-      "capability": "可读性地板（现算 + 漂移守卫）",
+      "capability": "动态壁纸主窗的可读性地板",
       "reference": "网格法 + 手抄常量",
-      "ours": "真机真值现算",
-      "status": "covered",
+      "ours": "现役主窗和弹窗使用实体主题底色，壁纸保留在设置预览",
+      "status": "out",
+      "outOfScopeReason": "P1 已退役主窗的壁纸合成层。原有对比模型与验收保留供回溯。",
       "evidence": [
         "apps/desktop/tests/wallpaper-contrast.test.ts",
-        "apps/desktop/scripts/wallpaper-csp-smoke.cjs"
+        "archive/legacy-cds-claude-parity/probes/wallpaper-csp-before-shell.cjs"
       ]
     },
     {
       "id": "wallpaper.first-frame",
-      "capability": "首帧底色不闪画布色",
+      "capability": "主窗与弹窗的主题首帧底色",
       "reference": "未提",
-      "ours": "1×1 PNG 平均色",
+      "ours": "主窗与弹窗都使用当前主题的启动底色",
       "status": "covered",
       "evidence": [
-        "apps/desktop/tests/wallpaper-tint.test.ts",
+        "apps/desktop/tests/window-vibrancy.test.ts",
         "apps/desktop/tests/boot-theme.test.ts",
         "apps/desktop/tests/boot-placeholder.test.ts"
       ]
     },
     {
       "id": "wallpaper.lifecycle",
-      "capability": "失焦/隐藏/锁屏即停",
-      "reference": "失焦/隐藏",
-      "ours": "含系统级推送（powerMonitor suspend/resume/lock-screen + 窗口 focus/blur；渲染层 shouldPauseMedia 三格判据）",
+      "capability": "失焦、休眠和锁屏的生命周期信号",
+      "reference": "失焦和锁屏时的媒体控制",
+      "ours": "真 Electron 捕获窗口活跃变化、休眠及锁屏的跨进程通知，关闭窗口后释放监听。主窗的视频层已退役。",
       "status": "covered",
       "evidence": [
         "apps/desktop/scripts/wallpaper-csp-smoke.cjs",
@@ -207,7 +204,7 @@
       "id": "wallpaper.degrade",
       "capability": "媒体失效即降级并点名",
       "reference": "未提",
-      "ours": "撤层 + 设置行「文件不可用」",
+      "ours": "设置预览加载失败时显示「文件不可用」，清除后撤销预览并保存设置",
       "status": "covered",
       "evidence": [
         "apps/desktop/tests/wallpaper-settings-ui.test.tsx",
@@ -262,7 +259,7 @@
       "id": "wallpaper.website",
       "capability": "网站作为壁纸（受限 CSP 已获批）",
       "reference": "Plash（Make any website your Mac desktop wallpaper）",
-      "ours": "P1 官方主壳已退休网站壁纸层；https 校验、CSP 与设置持久化保留供 P3 二级页面复用，当前主窗不渲染 iframe。真机双臂策略测试仍保留，但主表面网站壁纸不再作为已交付能力",
+      "ours": "保留 HTTPS 校验、CSP 和设置持久化。现役主窗使用实体主题，网站壁纸层保留在旧版归档。",
       "status": "partial",
       "evidence": [
         "tests/wallpaper-web.test.ts",
@@ -273,5 +270,5 @@
       ]
     }
   ],
-  "thresholdNote": "目标 0.95；现读 0.976（20 covered + 1 partial / 21 格；阈值 0.96）。wallpaper.website 因 P1 主壳退休壁纸层降为 partial，安全策略与设置持久化保留供 P3。两格 out：scene-engine 不做、native-click 需人工点一次。标准对照九条 + bot 报告 12/12 全 pass；天气源已真网络验过（Open-Meteo）"
+  "thresholdNote": "覆盖分由 pnpm standard-report 对照当前条目复算。网站壁纸仅覆盖安全策略与设置，主窗动态壁纸对比度归档。系统文件面板的文件点选需人工操作。"
 }

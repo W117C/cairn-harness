@@ -19,9 +19,9 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
-import { evidenceMissingMessage, staleEvidenceReason } from "./helpers/renderer-evidence";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const vendorDir = fileURLToPath(new URL("../src/renderer/vendor/cds-official/", import.meta.url));
+const vendorDir = fileURLToPath(legacyDesktopFile("renderer/vendor/cds-official/"));
 const rendererDir = fileURLToPath(new URL("../src/renderer/", import.meta.url));
 const read = (rel: string): string => readFileSync(vendorDir + rel, "utf8");
 const readRenderer = (rel: string): string => readFileSync(rendererDir + rel, "utf8");
@@ -37,8 +37,8 @@ const map = JSON.parse(read("component-map.json")) as {
   components: { name: string; status: string; rules: number; declarations: number; cairn: string | null; reason: string }[];
   totals: Record<string, number>;
 };
-const adapter = readRenderer("cds-adapter.css");
-const layer = readRenderer("cds-components.css");
+const adapter = readFileSync(legacyDesktopFile("renderer/cds-adapter.css"), "utf8");
+const layer = readFileSync(legacyDesktopFile("renderer/cds-components.css"), "utf8");
 const entry = readRenderer("main.tsx");
 
 const statuses = new Set(["ported", "no-cairn-counterpart", "no-component-css"]);
@@ -140,7 +140,7 @@ describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择
   });
 });
 
-describe("接线：官方层真的进产物，DOM 标记真的在源码里", () => {
+describe("旧组件规则归档与当前应用接线", () => {
   it("cds-adapter.css 在 tokens 之后 import 组件规则", () => {
     expect(adapter).toContain('@import "./vendor/cds-official/components.css";');
     expect(adapter.indexOf('tokens.css')).toBeLessThan(adapter.indexOf('components.css'));
@@ -290,8 +290,8 @@ describe("应用内「减弱动效」要盖住官方组件层（2026-11-12 对�
   });
 });
 
-describe("真机几何：官方契约变量在 renderer 里解析成官方值", () => {
-  const measuredPath = fileURLToPath(new URL("../outputs/cds-parity-verify/values.json", import.meta.url));
+describe("归档真机几何：官方契约变量的解析结果", () => {
+  const measuredPath = legacyDesktopFile("outputs/cds-parity-verify/values.json");
   const hasMeasured = existsSync(measuredPath);
   const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) : {}) as {
     appRendered?: boolean;
@@ -305,14 +305,12 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
   it("证据在场（随仓库入库；缺席即红——跳过不等于通过）", () => {
     expect(
       hasMeasured,
-      evidenceMissingMessage("outputs/cds-parity-verify/values.json", "electron scripts/cds-values-probe.cjs outputs/cds-parity-verify/values.json"),
+      "缺少旧版 CDS 真机几何读数",
     ).toBe(true);
   });
 
-  // 与 cds-parity 同一份读数 ⇒ 同一道保质期章。这里从前不查章：只跑本文件时，
-  // 旧构建的几何可以冒充当前 renderer。
-  it("证据盖的是当前 renderer 源与当前构建（旧读数不许冒充通过）", () => {
-    expect(staleEvidenceReason(measured)).toBeNull();
+  it("几何读数来自留档的最后一代旧版构建", () => {
+    expect(archivedEvidenceReason(measured)).toBeNull();
   });
 
   it.skipIf(!hasMeasured)("探针必须真的渲染出界面（否则下面的 null 会被误读成 0）", () => {

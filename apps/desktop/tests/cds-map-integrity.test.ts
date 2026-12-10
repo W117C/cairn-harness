@@ -3,15 +3,14 @@
 // 反向锚点：ported 条目缺 cairn 选择器 ⇒ 红（移植不完整 = 假进度）；上游组件缺账条目 ⇒ 红。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const VENDOR = join(__dirname, "../src/renderer/vendor/cds-official");
 const mapDoc: { components?: { name: string; status: string; cairn?: string | null; reason?: string }[] } = JSON.parse(
-  readFileSync(join(VENDOR, "component-map.json"), "utf8"),
+  readFileSync(legacyDesktopFile("renderer/vendor/cds-official/component-map.json"), "utf8"),
 ) as never;
 const map = mapDoc.components ?? [];
 const manifestDoc: { components?: { name: string }[] } = JSON.parse(
-  readFileSync(join(VENDOR, "components.json"), "utf8"),
+  readFileSync(legacyDesktopFile("renderer/vendor/cds-official/components.json"), "utf8"),
 ) as never;
 const manifest = manifestDoc;
 

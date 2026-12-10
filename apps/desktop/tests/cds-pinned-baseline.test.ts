@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const vendor = fileURLToPath(new URL("../src/renderer/vendor/cds-official/", import.meta.url));
+const vendor = fileURLToPath(legacyDesktopFile("renderer/vendor/cds-official/"));
 const upstream = JSON.parse(readFileSync(`${vendor}UPSTREAM.json`, "utf8")) as {
   extractedFrom: { shortVersion: string; asarSha256: string };
   files: Array<{ file: string; sha256: string; bytes: number }>;

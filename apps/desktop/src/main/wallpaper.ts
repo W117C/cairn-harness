@@ -156,6 +156,16 @@ export function openWallpaperStream(path: string, start: number, end: number): R
   return Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>;
 }
 
+export async function handleWallpaperRequest(request: Request, currentPath: () => Promise<string | null>): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.hostname !== "media" || url.pathname !== "/current") return new Response("not found", { status: 404 });
+  return handleWallpaperMedia({
+    currentPath: await currentPath(),
+    range: request.headers.get("range"),
+    open: openWallpaperStream,
+  });
+}
+
 /**
  * 必须在 app ready **之前**调用：让这个 scheme 拿到标准/安全 origin 语义
  * （否则渲染层加载它会被当成不透明来源）。

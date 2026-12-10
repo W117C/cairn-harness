@@ -43,8 +43,8 @@ Run commands from the repository root. Start with checks covering the changed be
 - Before handing off changes: `node --import tsx scripts/typecheck.ts`.
 - Dependency changes: `pnpm desktop-boundary-check`. Rule/doc changes: `pnpm docs-check`.
 - Full gates: `pnpm gates` (manifest `scripts/gate-manifest.ts`). A core-only run does not prove desktop.
-- One-page verdict: `npx tsx scripts/verify-all.ts` → `outputs/verify-all/summary.json`
-  (all gates above). Never-run = `missing`, not `pass`.
+- One-page verdict: `npx tsx scripts/verify-all.ts` writes `summary.json` under
+  `outputs/verify-all/`. Check its `head` and report `missing` as unverified.
 
 ## Renderer layering
 
@@ -73,22 +73,14 @@ Run commands from the repository root. Start with checks covering the changed be
 - A provider/tool submission carries a `requestId` idempotency key: resubmitting the same
   `requestId` returns the existing submission and does not execute the work a second time.
 
-## Design-system parity
+## Desktop design evidence
 
-- `apps/desktop/src/renderer/vendor/cds-official/tokens.css` is Claude's @ant/cds sheet vendored **byte-for-byte**
-  (source + sha256 in `UPSTREAM.json`). Never hand-edit — re-extract;
-  `apps/desktop/tests/cds-parity.test.ts` fails on digest or name-count drift.
-- `cds-adapter.css` **maps, never copies**: every right side is `var(--official)` or
-  `from var(--official) h s l`. A literal there silently decouples us from upstream.
-- Never write `--x: var(--x)` — a CSS self-reference is a cycle: the declaration is dropped and the
-  consumer gets an empty value. When both sides define the same name, let the official one win.
-- Cairn colours are HSL triplets; CDS emits whole colours. Bridge with relative colour,
-  do not rewrite the ~900 call sites.
-- CDS dark mode is scoped by `[data-mode="dark"]`, Cairn's theme writes `data-theme`. Write both
-  (`themeKeysOf`) or dark silently falls back to light.
-- Acceptance is a **measured** `getComputedStyle` read from the real renderer
-  (`apps/desktop/scripts/cds-values-probe.cjs`), not CSS text. Without the evidence file the judge
-  skips — skipped is not passed.
+- Active theme is `codex-palette.css` → `tokens.css` → component styles → `cairn-theme.css`.
+  Keep the desktop skeleton contract in ADR 0021.
+- Build the desktop and run `smoke:workbench-contract` after theme or skeleton changes. It reads
+  computed styles and geometry in Electron. Refresh the tracked renderer evidence when its digest changes.
+- Preserve byte-pinned CDS references in `archive/legacy-cds-claude-parity/`. Current renderer imports
+  must stay within the active source tree. Keep the OFL notice with the shipped JetBrains Mono font.
 
 ## HEAD verification
 

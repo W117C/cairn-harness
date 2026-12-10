@@ -781,7 +781,7 @@
   .page-frame-search { width: min(100%, 240px); }
   .ap-error-host { padding: var(--space-md) var(--space-16) 0; }
 }
-body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 0; }
+.app[data-sidebar="collapsed"] .side-wrap { border: 0; }
 .pane-workbench { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 /* 2026-11-03 业主：「没有放大，我需要加一个放大交互，然后把对话框覆盖掉」。
    放大态把整个窗格工作台从右栏提升为工作区覆盖层：从标题栏下沿铺到窗口底，盖住对话；
@@ -1033,8 +1033,8 @@ body[data-dsh-claude-style] .app[data-sidebar="collapsed"] .side-wrap { border: 
 }
 .md-code-head { border-bottom-color: var(--evidence-border); }
 .md-code pre { color: hsl(var(--text-000)); }
-body[data-dsh-claude-style] .md-body .md-code { background: var(--evidence-surface); border-color: var(--evidence-border); }
-body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000)); }
+.md-body .md-code { background: var(--evidence-surface); border-color: var(--evidence-border); }
+.md-body .md-code pre { color: hsl(var(--text-000)); }
 .md-table-wrap { padding: var(--space-xs) var(--space-sm); }
 .md-table thead th { border-bottom-color: var(--evidence-border); }
 /* 这里不许写 `.changes-card { overflow: hidden }`：悬停 diff 预览是**卡外**浮层
@@ -1134,23 +1134,6 @@ html[data-ui-size="1"] .attach-btn,
 html[data-ui-size="1"] .pane-tab-act,
 html[data-ui-size="1"] .bp-tab-x,
 html[data-ui-size="1"] .usage-ring { min-width: 24px; }
-
-/* 第 1053 页 · 业主裁「A 轻度 + B 轻度」，从可看样板落地（第 1052 页）。
-   落点必须是 body[data-dsh-claude-style]：两个 adapter 在那里用
-   `from var(--surface-N) h s l` 重定义 --bg-*，html 上的 [data-theme="dark"] 块
-   够不着（第 1052 页真机自证：html 的 --bg-100 改成 10.5%，.main 背景仍 8.2%）。
-   这里只重定义**语义表面**，组件仍各读自己的 token，不照搬样板的强制元素覆盖。 */
-[data-theme="dark"] body[data-dsh-claude-style] {
-  --bg-100: 0 0% 10.5%;                           /* 画布由 8.2% 提到 10.5% */
-  --surface-card: 60 2.4% 18.4%;                  /* 输入卡 / 浮层表面；亮色档不定义，回退 --bg-000 */
-  --hairline-strong: hsl(var(--text-000) / 20%);  /* 描边 13% → 20%，卡片边界更清楚 */
-}
-/* 输入框带 data-composer-card，vendor 用更高优先级的规则直接设 background；
-   暗色档用同等更高的作用域把它接回同一个语义 token，不另起一套色值。
-   亮色不写这条 ⇒ vendor 规则原样生效，视觉不回归。 */
-html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card] {
-  background: hsl(var(--surface-card));
-}
 
 /* 第 1053 页 · 业主裁「B 轻度」：项目菜单打开时给背景轻轻压暗 9%，不动布局与交互。
    z-index 35 低于 .empty-chip-row:has(.chip-pop.show) 的 60 ⇒ 弹层仍清晰；
