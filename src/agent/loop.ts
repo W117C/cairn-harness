@@ -367,7 +367,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     let outcome: VerifyOutcome;
     let hookError: string | null = null;
     try {
-      outcome = await (opts.verify as VerifyHook).run(opts.signal);
+      // 自动拍（auto=true）首条失败即收；manual 模型自调仍全跑（诊断要完整）。
+      outcome = await (opts.verify as VerifyHook).run(opts.signal, { failFast: auto });
     } catch (err) {
       hookError = err instanceof Error ? err.message : String(err);
       outcome = { ok: false, results: [] };

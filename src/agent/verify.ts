@@ -366,6 +366,10 @@ export async function runVerifyOutcome(
   signal?: AbortSignal,
   resolved?: { config: VerifyConfig; source: VerifySource },
   isCurrent?: () => Promise<boolean>,
+  /** 自动拍（harness 收束前补的那一拍）用：首条失败即收，不再跑后续命令。
+   *  真实会话 17 次 verify（16 自动）p50 19.1s / p90 62.2s / 合计 481s，红拍还在跑 typecheck 之后的
+   *  全部测试；模型拿到首条红字就够开始修。manual 调用保持逐条全跑（诊断面要完整）。 */
+  failFast = false,
 ): Promise<VerifyOutcome> {
   const { config, source } = resolved ?? (await loadVerifyConfig(repoDir));
   const commands = verifyCommands(config);
@@ -394,6 +398,8 @@ export async function runVerifyOutcome(
     }
     try {
       results.push(await exec(command, repoDir, timeoutMs, signal));
+      // 只在红时短路；绿仍要跑完全部命令（测试都过才算过）。
+      if (failFast && results[results.length - 1]!.ok === false) return { ok: false, results, source };
     } catch (err) {
       // 钩子/执行器抛错也要留一条结构化结果：否则前面已跑完的证据被吞，审计面只剩一句文案。
       results.push({
@@ -414,7 +420,7 @@ export interface VerifyHook {
   /** 目标仓库有没有可验面（verify 命令非空）。false ⇒ harness 的自动验证拍整段跳过：
    *  没东西可验还回注「未找到 verify 配置」= 白烧一轮模型调用。缺省视为有面。 */
   surface?(signal?: AbortSignal): Promise<boolean>;
-  run(signal?: AbortSignal): Promise<VerifyOutcome>;
+  run(signal?: AbortSignal, opts?: { failFast?: boolean }): Promise<VerifyOutcome>;
 }
 
 function provenanceOf(source: VerifySource): VerifyProvenance {
@@ -502,7 +508,7 @@ export function createVerifyHook(
       }
       return true;
     },
-    run: async (signal?: AbortSignal) => {
+    run: async (signal?: AbortSignal, runOpts?: { failFast?: boolean }) => {
       const resolved = await loadConfig();
       const d = await trustOf(resolved, signal);
       if (!d.run) return { ok: false, results: [], skipped: d.reason };
@@ -510,7 +516,7 @@ export function createVerifyHook(
       const isCurrent = opts.resolved === undefined
         ? async () => verifyConfigFingerprint(await loadVerifyConfig(repoDir)) === fingerprint
         : undefined;
-      return runVerifyOutcome(repoDir, opts.exec, signal, resolved, isCurrent);
+      return runVerifyOutcome(repoDir, opts.exec, signal, resolved, isCurrent, runOpts?.failFast === true);
     },
   };
 }

@@ -6,7 +6,7 @@
 // 环境级失败必须 fail-loud（ImpactUnavailableError，文案含 unavailable）。
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileSymbols, TAGS_EXTRACT_VERSION, TreeSitterUnavailableError, type ImportRef, type SymbolTag } from "../map/parse.js";
+import { fileSymbols, SUPPORTED_EXTS, TAGS_EXTRACT_VERSION, TreeSitterUnavailableError, type ImportRef, type SymbolTag } from "../map/parse.js";
 import { resolveModuleSpecifier } from "../map/import-edge.js";
 import { applyFileCap, scanSourceFilesAll, type ScannedFile } from "../map/build.js";
 import { MAX_FILES_CEILING, MAX_FILES_DEFAULT } from "../map/cap.js";
@@ -415,6 +415,16 @@ export interface FileImpactReport {
  *  grammar 环境级失败 → 抛 ImpactUnavailableError（调用方按 fail-loud 处理）。
  *  `maxFiles` 是给**读端**留的透传位：`impact_query` 的三个建图出口必须吃同一个帽，
  *  少接一支就等于那支静默按缺省建图，而同一句说明会对不同输入报出不同的数。 */
+/** 这门语言是否在影响面图的支持面内（纯函数，先于任何 IO）。
+ *  审计：87 次写/编辑里 76 次没有 impact 结果（75 html + 1 py），却每次都先全仓建图
+ *  （p50 608ms、74 次 <30s 合计 80.7s）；入口先按后缀短路，别为不支持的扩展名付建图钱。 */
+export function isImpactSupported(fileRel: string): boolean {
+  const dot = fileRel.lastIndexOf(".");
+  if (dot < 0) return false;
+  // SUPPORTED_EXTS 是「不带点的扩展名」表（ts/tsx/js/…）；别拿 ".ts" 去比。
+  return SUPPORTED_EXTS.includes(fileRel.slice(dot + 1).toLowerCase());
+}
+
 export async function fileImpact(
   workspace: string,
   fileRel: string,
@@ -422,6 +432,7 @@ export async function fileImpact(
   maxFiles?: number,
   persistIndex?: boolean,
 ): Promise<FileImpactReport | null> {
+  if (!isImpactSupported(fileRel)) return null;
   const graph = await buildImpact({ workspace, cacheDir, maxFiles, persistIndex });
   const normalized = fileRel.replace(/\\/g, "/");
   if (!graph.files.includes(normalized)) return null;

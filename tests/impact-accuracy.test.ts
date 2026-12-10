@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildImpact, downward, upward, type ImpactEdge, type ImpactGraph } from "../src/agent/impact/index.js";
+import { buildImpact, downward, fileImpact, isImpactSupported, upward, type ImpactEdge, type ImpactGraph } from "../src/agent/impact/index.js";
 import { fileTags } from "../src/agent/map/parse.js";
 
 const ACCURACY_REPO = fileURLToPath(new URL("../fixtures/impact/accuracy-repo/", import.meta.url));
@@ -137,5 +137,12 @@ describe("影响面·准确率基准（accuracy-repo 冻结夹具）", () => {
     expect(graph.files).toContain("index.ts");
     expect(graph.defs.get("summarize")?.some((d) => d.file === "index.ts")).toBe(true);
     expect(graph.edges.some((e) => e.from === "index.ts")).toBe(true);
+  });
+
+  it("不支持的后缀在入口短路：不为 html/py 建图（真实写盘 76/87 次空结果却付了建图钱）", async () => {
+    expect(isImpactSupported("page.html")).toBe(false);
+    expect(isImpactSupported("index.ts")).toBe(true);
+    expect(isImpactSupported("view.tsx")).toBe(true);
+    expect(await fileImpact(ACCURACY_REPO, "page.html")).toBeNull();
   });
 });
