@@ -18,6 +18,25 @@
       "geometryMatched": false,
       "geometryMismatches": [
         {
+          "id": "header",
+          "expected": {
+            "x": 0,
+            "y": 0,
+            "width": 1005,
+            "height": 52
+          },
+          "actual": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 42,
+            "width": 1005,
+            "height": 42
+          }
+        },
+        {
           "id": "sidebar",
           "expected": {
             "x": 0,
@@ -27,13 +46,13 @@
           },
           "actual": {
             "x": 0,
-            "y": 52,
+            "y": 42,
             "left": 0,
-            "top": 52,
+            "top": 42,
             "right": 0,
             "bottom": 732,
             "width": 0,
-            "height": 680
+            "height": 690
           }
         },
         {
@@ -45,14 +64,14 @@
             "height": 732
           },
           "actual": {
-            "x": 665,
-            "y": 52,
-            "left": 665,
-            "top": 52,
+            "x": 547.7109375,
+            "y": 42,
+            "left": 547.7109375,
+            "top": 42,
             "right": 1005,
             "bottom": 732,
-            "width": 340,
-            "height": 680
+            "width": 457.2890625,
+            "height": 690
           }
         },
         {
@@ -65,28 +84,28 @@
             "width": 515
           },
           "actual": {
-            "x": 0,
-            "y": 522,
-            "left": 0,
-            "top": 522,
-            "right": 662,
-            "bottom": 708,
-            "width": 662,
-            "height": 186
+            "x": 32,
+            "y": 606,
+            "left": 32,
+            "top": 606,
+            "right": 512.7109375,
+            "bottom": 716,
+            "width": 480.7109375,
+            "height": 110
           }
         }
       ],
-      "changedPixels": 34085,
+      "changedPixels": 11980,
       "classifiedPixels": 0,
-      "unexplainedPixels": 34085,
-      "changedRatio": 0.2870436649964209,
+      "unexplainedPixels": 11980,
+      "changedRatio": 0.1008884584614089,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 34085
+        "unexplained": 11980
       },
       "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
     },
@@ -95,7 +114,7 @@
       "surface": "session",
       "theme": "light",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "changedPixels": 34085,
+      "changedPixels": 11980,
       "classifiedPixels": 0,
       "pixelCounts": {
         "fixed": 0,
@@ -103,10 +122,29 @@
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 34085
+        "unexplained": 11980
       },
-      "unexplainedPixels": 34085,
+      "unexplainedPixels": 11980,
       "geometryMismatches": [
+        {
+          "id": "header",
+          "expected": {
+            "x": 0,
+            "y": 0,
+            "width": 1005,
+            "height": 52
+          },
+          "actual": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 42,
+            "width": 1005,
+            "height": 42
+          }
+        },
         {
           "id": "sidebar",
           "expected": {
@@ -117,13 +155,13 @@
           },
           "actual": {
             "x": 0,
-            "y": 52,
+            "y": 42,
             "left": 0,
-            "top": 52,
+            "top": 42,
             "right": 0,
             "bottom": 732,
             "width": 0,
-            "height": 680
+            "height": 690
           }
         },
         {
@@ -135,14 +173,14 @@
             "height": 732
           },
           "actual": {
-            "x": 665,
-            "y": 52,
-            "left": 665,
-            "top": 52,
+            "x": 547.7109375,
+            "y": 42,
+            "left": 547.7109375,
+            "top": 42,
             "right": 1005,
             "bottom": 732,
-            "width": 340,
-            "height": 680
+            "width": 457.2890625,
+            "height": 690
           }
         },
         {
@@ -155,14 +193,14 @@
             "width": 515
           },
           "actual": {
-            "x": 0,
-            "y": 522,
-            "left": 0,
-            "top": 522,
-            "right": 662,
-            "bottom": 708,
-            "width": 662,
-            "height": 186
+            "x": 32,
+            "y": 606,
+            "left": 32,
+            "top": 606,
+            "right": 512.7109375,
+            "bottom": 716,
+            "width": 480.7109375,
+            "height": 110
           }
         }
       ],
@@ -180,6 +218,25 @@
       "geometryMatched": false,
       "geometryMismatches": [
         {
+          "id": "header",
+          "expected": {
+            "x": 0,
+            "y": 0,
+            "width": 1005,
+            "height": 52
+          },
+          "actual": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 42,
+            "width": 1005,
+            "height": 42
+          }
+        },
+        {
           "id": "sidebar",
           "expected": {
             "x": 0,
@@ -189,13 +246,13 @@
           },
           "actual": {
             "x": 0,
-            "y": 52,
+            "y": 42,
             "left": 0,
-            "top": 52,
+            "top": 42,
             "right": 0,
             "bottom": 732,
             "width": 0,
-            "height": 680
+            "height": 690
           }
         },
         {
@@ -207,14 +264,14 @@
             "height": 732
           },
           "actual": {
-            "x": 547.7109375,
-            "y": 52,
-            "left": 547.7109375,
-            "top": 52,
+            "x": 523,
+            "y": 42,
+            "left": 523,
+            "top": 42,
             "right": 1005,
             "bottom": 732,
-            "width": 457.2890625,
-            "height": 680
+            "width": 482,
+            "height": 690
           }
         },
         {
@@ -227,28 +284,28 @@
             "width": 515
           },
           "actual": {
-            "x": 0,
-            "y": 516,
-            "left": 0,
-            "top": 516,
-            "right": 544.7109375,
-            "bottom": 708,
-            "width": 544.7109375,
-            "height": 192
+            "x": 32,
+            "y": 606,
+            "left": 32,
+            "top": 606,
+            "right": 488,
+            "bottom": 716,
+            "width": 456,
+            "height": 110
           }
         }
       ],
-      "changedPixels": 65486,
+      "changedPixels": 91460,
       "classifiedPixels": 0,
-      "unexplainedPixels": 65486,
-      "changedRatio": 0.551484273022022,
+      "unexplainedPixels": 91460,
+      "changedRatio": 0.7702219040801718,
       "pixelCounts": {
         "fixed": 0,
         "brand": 0,
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 65486
+        "unexplained": 91460
       },
       "reason": "Candidate geometry does not match the official manifest; visual sign-off is blocked."
     },
@@ -257,7 +314,7 @@
       "surface": "session",
       "theme": "dark",
       "officialGeometry": "outputs/claude-parity-reference-2026-11-29/official-geometry.json",
-      "changedPixels": 65486,
+      "changedPixels": 91460,
       "classifiedPixels": 0,
       "pixelCounts": {
         "fixed": 0,
@@ -265,10 +322,29 @@
         "proprietary-asset": 0,
         "dynamic-content": 0,
         "environment": 0,
-        "unexplained": 65486
+        "unexplained": 91460
       },
-      "unexplainedPixels": 65486,
+      "unexplainedPixels": 91460,
       "geometryMismatches": [
+        {
+          "id": "header",
+          "expected": {
+            "x": 0,
+            "y": 0,
+            "width": 1005,
+            "height": 52
+          },
+          "actual": {
+            "x": 0,
+            "y": 0,
+            "left": 0,
+            "top": 0,
+            "right": 1005,
+            "bottom": 42,
+            "width": 1005,
+            "height": 42
+          }
+        },
         {
           "id": "sidebar",
           "expected": {
@@ -279,13 +355,13 @@
           },
           "actual": {
             "x": 0,
-            "y": 52,
+            "y": 42,
             "left": 0,
-            "top": 52,
+            "top": 42,
             "right": 0,
             "bottom": 732,
             "width": 0,
-            "height": 680
+            "height": 690
           }
         },
         {
@@ -297,14 +373,14 @@
             "height": 732
           },
           "actual": {
-            "x": 547.7109375,
-            "y": 52,
-            "left": 547.7109375,
-            "top": 52,
+            "x": 523,
+            "y": 42,
+            "left": 523,
+            "top": 42,
             "right": 1005,
             "bottom": 732,
-            "width": 457.2890625,
-            "height": 680
+            "width": 482,
+            "height": 690
           }
         },
         {
@@ -317,14 +393,14 @@
             "width": 515
           },
           "actual": {
-            "x": 0,
-            "y": 516,
-            "left": 0,
-            "top": 516,
-            "right": 544.7109375,
-            "bottom": 708,
-            "width": 544.7109375,
-            "height": 192
+            "x": 32,
+            "y": 606,
+            "left": 32,
+            "top": 606,
+            "right": 488,
+            "bottom": 716,
+            "width": 456,
+            "height": 110
           }
         }
       ],
@@ -370,5 +446,5 @@
     "conversation-long-content"
   ],
   "unexplainedLayoutDifferences": 4,
-  "unexplainedPixels": 199142
+  "unexplainedPixels": 206880
 }

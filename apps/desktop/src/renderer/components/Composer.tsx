@@ -984,8 +984,8 @@ export function Composer(props: {
               onToggleRecent={() => setRecentOpen((v) => !v)}
               onAddFile={(p) => addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) })}
               onAddDirectory={(p) => addAttachment({ path: p, kind: "directory", explicit: true })}
-              {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
-              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
+              {...(props.onPickFiles !== undefined ? { onPickFiles: async () => { try { return await props.onPickFiles!(); } catch (err) { setSuggestNote(STR.composer.pickFail.replace("{reason}", err instanceof Error ? err.message : String(err))); return null; } } } : {})}
+              {...(props.onPickDirectory !== undefined ? { onPickDirectory: async () => { try { return await props.onPickDirectory!(); } catch (err) { setSuggestNote(STR.composer.pickFail.replace("{reason}", err instanceof Error ? err.message : String(err))); return null; } } } : {})}
             />
           }
           environment={props.onSelectEnvironment !== undefined && props.activeId === null ? (

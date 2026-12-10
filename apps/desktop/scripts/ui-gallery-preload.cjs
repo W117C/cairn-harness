@@ -512,7 +512,7 @@ const stub = {
     if (process.argv.includes("--cairn-relocate-fixture")) {
       return [{ id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now, missing: true }];
     }
-    return [{ path: "/tmp/demo-ws" }];
+    return [{ path: "/tmp/demo-ws", gitRepo: true }];
   }),
   // 工作区上下文上报：真接口回 {ok}；缺桩时兜底 {} 会让 renderer 读 r.ok === false
   // 而弹「工作区不可用，已清空窗口上下文」——画廊每张开机都带一条假错误（2026-10-25 修）。
@@ -1879,7 +1879,7 @@ contextBridge.exposeInMainWorld("__cairnMenuCommand", (id) => {
 // 首页项目卡组专用夹具：已移除项目重加、长分支与跨工作区会话都走真实 renderer 状态链。
 if (process.argv.includes("--cairn-project-launcher-fixture")) {
   const records = [
-    { id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now },
+    { id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now, gitRepo: true },
     { id: "p2", name: "design-system", path: "/tmp/demo-ws-design", defaultLocation: "/tmp/demo-ws-design", createdAt: now, updatedAt: now },
     { id: "p3", name: "mobile-app", path: "/tmp/demo-ws-mobile", defaultLocation: "/tmp/demo-ws-mobile", createdAt: now, updatedAt: now, removedAt: new Date(now - 60_000).toISOString() },
   ];

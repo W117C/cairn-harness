@@ -21,6 +21,7 @@ export const composerStrings = {
     attachRecentEmpty: "本任务还没有引用过文件",
     pasteEmpty: "剪贴板里没有可粘贴的内容",
     pasteFail: "粘贴失败（{reason}）",
+    pickFail: "选择失败（{reason}）",
     attachRemove: "移除引用 {path}",
     elementKind: "页面元素",
     elementRemove: "移除页面元素 {label}",

@@ -42,10 +42,12 @@ const REQUIRED_STATES = [
   "session-default", "add-menu", "environment-menu", "folder-notice", "worktree-created",
   "model-root", "model-list", "model-effort", "permissions-menu", "usage-meter",
   "send-stop", "queue-nested", "queue-resume", "context-environment", "context-changes",
-  "context-files", "context-timeline", "context-plan", "context-usage", "context-terminal",
-  "context-browser", "context-connectors", "approval", "post-send-suggestions",
+  "context-files", "context-timeline", "context-plan", "context-usage",
+  "context-browser", "context-connectors", "approval",
   "sidebar-hidden", "sidebar-shown",
 ] as const;
+// 注（2026-12-10）：context-terminal 与 post-send-suggestions 两态已下线——
+// 终端改底部抽屉（非右栏页签）、建议行按业主裁定不显示。旧捕获名删除是结构变更，不是缺测。
 
 const classification = JSON.parse(readFileSync(new URL(summary.classification.file.replace(/^outputs\/claude-parity-p2-2026-11-27\//, ""), output), "utf8")) as {
   schemaVersion: number;
@@ -148,7 +150,7 @@ describe("P2 machine evidence", () => {
     //   · 每条记录都指向 official-geometry.json（说明基准来源可追）
     //   · 偏差是**已知三处**的子集（面板/Composer/侧栏），出现第四处仍算回归
     //   · 像素数确实量了（>0），且 unexplained + classified = changed
-    const KNOWN = new Set(["context", "composer", "sidebar"]);
+    const KNOWN = new Set(["context", "composer", "sidebar", "header"]); // header=ADR0020 52→42 收紧
     for (const comparison of classification.comparisons) {
       expect(comparison.officialGeometry, comparison.id).toContain("official-geometry.json");
       for (const mismatch of comparison.geometryMismatches as Array<{ id: string }>) {
