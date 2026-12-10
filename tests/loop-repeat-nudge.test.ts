@@ -62,6 +62,15 @@ describe("重复调用的换路压力（主循环，非 worker 看门）", () =>
     expect(log.filter((e) => e.type === "tool_result").every((e) => (e as { ok: boolean }).ok === false)).toBe(true);
   });
 
+  it("连续读 6 个不同文件 ⇒ 第 6 条回执给一次批量读提示（长任务步数税）", async () => {
+    const { log } = await run(6, { stuckNudge: true, tools: { read_file: tool(true, "content") } }, (step) => ({ path: "f" + String(step) }));
+    const outs = results(log);
+    expect(outs).toHaveLength(6);
+    expect(outs.slice(0, 5).some((o) => o.includes("[reads]"))).toBe(false);
+    expect(outs[5]).toContain("[reads]");
+    expect(outs[5]).toContain("paths");
+  });
+
   it("每个 rule+action 只提示一次（第 4、5 次重复不再叠同一句话）", async () => {
     const { log } = await run(5, { stuckNudge: true, tools: { read_file: tool(false, "ENOENT: nope") } });
     expect(results(log)).toHaveLength(5);

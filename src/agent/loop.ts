@@ -334,6 +334,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 只提示一次：第 5、6 次再叠同一句话本身就是新的 token 开销，而忽略提示的模型不会被复读说服。
   const stuckTurns: StuckTurn[] = [];
   const nudgedActions = new Set<string>();
+  /** 连续 read_file 的路径集（换路提醒用）：串行读 6 个文件后给一次批量读提示。
+   *  实测 148 对配对跑：失败组 17% 出现 ≥10 次连续 read_file，成功组仅 1%（5.7×）。
+   *  与 stuck 提示同一开关（主会话 stuckNudge=true；worker 有自己的看门）。 */
+  const serialReadPaths = new Set<string>();
+  let serialReadNudgeSent = false;
   /** M10②：本 run 的验证拍（无进展判据 R1「同一条验证结论连红且中间无写」的唯一取料口）。
    *  **只留最近 8 拍**：判据要的是"当前还在不在原地打转"，更老的拍与结论无关，也不随轮数增长。
    *  与 `judgeNoProgressEvents` 同源：签名取自**刚落进事件流的那份（已脱敏）结果**，
@@ -900,6 +905,23 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         const artifact = (result as { artifact?: { kind: "image" | "html" | "svg" | "text"; path: string; note?: string } }).artifact;
         // 换路压力记账（只读，不改事件序）：动作换了 ⇒ 上一轮的重复段结束，解除提示帽
         let repeatNote = "";
+        // 串行读提醒：只算「连续 read_file 且路径不同」的段，任何非 read_file 动作即清零；
+        // 每 run 最多一次（提示本身也占 token，复读不会改变行为）。
+        let serialReadNote = "";
+        if (opts.stuckNudge === true) {
+          if (output.name === "read_file") {
+            if (typeof output.args.path === "string" && output.args.path !== "") serialReadPaths.add(output.args.path);
+            if (Array.isArray(output.args.paths)) {
+              for (const p of output.args.paths) if (typeof p === "string" && p !== "") serialReadPaths.add(p);
+            }
+            if (serialReadPaths.size >= 6 && !serialReadNudgeSent) {
+              serialReadNudgeSent = true;
+              serialReadNote = "\n[reads] 已连续读 " + String(serialReadPaths.size) + " 个文件：read_file 支持 paths:[…] 一次多份（共享 50KB 帽），或 run_shell 一次读完——把步数留给修改与验证。";
+            }
+          } else {
+            serialReadPaths.clear();
+          }
+        }
         // **历史恒收，提示才受开关管**（2026-10-19 独立评审追出的 MEDIUM-LOW）：
         // 旧实现把"记这一拍"也关在 `stuckNudge` 里面 ⇒ 编排器的 worker 那条 runLoop 不开这个开关
         // （它自己在编排器里另有一套卡死看门狗）⇒ worker 的 `stuckTurns` **恒为空**
@@ -987,7 +1009,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 于是缺 output 的工具落盘成字面量 `"undefined"`、对象落成 `"[object Object]"`——
           // 模型拿到一条"有回执但读不懂"的 tool_result，比明确说"这条回执没有正文"更坏。
           // （2026-10-23 实测：插件/MCP 工具是运行期才拿到的，类型上的 `output: string` 管不到它们。）
-          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,
+          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,
           ...([...stuckNudgeIds, ...driftNudgeIds].length > 0
             ? { nudgeExperienceIds: [...stuckNudgeIds, ...driftNudgeIds] }
             : {}),

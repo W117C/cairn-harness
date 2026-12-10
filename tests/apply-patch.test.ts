@@ -298,6 +298,13 @@ describe("apply_patch：把计划落到盘上", () => {
     );
   });
 
+  it("Codex 的 *** Begin Patch 格式：拒收但给出带真实路径的可粘贴骨架", async () => {
+    const msg = await err("*** Begin Patch\n*** Update File: src/a.ts\n@@ -1 +1 @@\n-line1\n+LINE1\n*** End Patch\n");
+    expect(msg).toContain("*** Begin Patch");
+    expect(msg).toContain("diff --git a/src/a.ts b/src/a.ts");
+    expect(msg).toContain("--- a/src/a.ts");
+  });
+
   it("CRLF 文件 + LF 补丁：失配提示点明行尾，不误诊缩进", async () => {
     await writeFile(join(dir, "src", "crlf.ts"), "line1\r\nline2\r\nline3\r\n", "utf8");
     const msg = await err([

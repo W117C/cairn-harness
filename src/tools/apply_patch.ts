@@ -244,6 +244,17 @@ export const apply_patch: Tool = {
       throw new ToolError(`apply_patch: 补丁 ${String(bytes)} 字节，超过 ${String(PATCH_LIMIT_BYTES / 1024)}KB 上限，已拒绝（请拆成多笔或整文件 write_file）`);
     }
 
+    // Codex 的 \`*** Begin Patch\` 族不在本工具语义内（只吃 git diff 形状），但这是模型最熟的手写格式
+    //（审计：28 次 apply_patch 17 败，5 条是段头形状）。不静默转换——只把可直接粘贴的骨架回给它，
+    // 路径从 \`*** Update File:\` 里取，下一轮照抄即可，不猜 hunk 内容。
+    if (/^\s*\*\*\* (?:Begin Patch|Update File|Add File|Delete File):/m.test(patch)) {
+      const first = patch.match(/^\s*\*\*\* (?:Update|Add|Delete) File:\s*(.+)$/m)?.[1]?.trim();
+      const p = first !== undefined && first !== "" ? first : "<路径>";
+      throw new ToolError(
+        "apply_patch: 这是 Codex 的 \`*** Begin Patch\` 格式；本工具只吃统一 diff（git diff 形状）。按下面骨架重写：\n" +
+        "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -<旧起始行>,<旧行数> +<新起始行>,<新行数> @@\n <上下文行>\n-<删掉的行>\n+<新增的行>",
+      );
+    }
     let files: PatchFile[];
     try {
       files = parsePatch(patch);
