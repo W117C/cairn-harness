@@ -46226,3 +46226,13 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 验证：判卷 84 条（edit/patch/read-shape）与相关 166 条全绿；`typecheck` 0；`security-check`（54 条）、`mutate-needles-check`（阻断 0）、`repo-hygiene-check` 全绿；全量 752/753 文件、8853/8854 条通过，唯一红是 `sidechat-core` 的并发时序假红（单跑 24 条全绿）。
 
 凭证：`9cfc241a`
+
+## 2026-12-10 · 第 1358 页：体检结论不说谎，真机焦点用例真跑
+
+- `gates --no-scan` 把「体检没跑」写进汇总的「体检零命中」：`scanHits` 空被当成干净。结论行抽成 `scanVerdict(noScan)`，`--no-scan` 时印「体检未跑（--no-scan）」，单测钉两种输入。
+- `desktop-test` 是 `CAIRN_UI_ELECTRON=1` 的唯一自动化宿主，却从不设这个变量：基线录的是 3610/2（Electron 已启用），实际门里是 3609/3，26 条真机焦点断言（Esc 归还、悬停、选择键盘）在所有自动化路径静默跳过。
+- 修法：门清单加 `GATE_ENV` 表（键必须都在 `GATES` 里），`gates.ts` 合并进门的环境；`verify.mjs` 同一开关。测试自己剥掉继承来的 `ELECTRON_RUN_AS_NODE`——本仓常从 Electron 主机进程起 shell（DSH 桌面端），实测它把 Electron 传成 Node 模式、playwright 的 `--remote-debugging-port` 直接 bad option，这不是 CI 问题而是每个本地会话都会踩的形状。
+- 读数：`pnpm gates --only=desktop-test` 28563ms、**3610 passed / 2 skipped (3612)**，与基线逐字对齐；`pnpm --dir apps/desktop verify` 3612 用例 / 3610 通过 / 0 失败 / 2 跳过；根与桌面 typecheck 均 0。
+- 仍未做：verify 对「跳过集超出基线」只告警（基线已对齐后可以收紧）；`desktop-test` 预算仍写 10s 而实测 28.6s（超预算只出声，改预算要动认证面 ≤20s 的既有判据，留给下一笔裁定）。
+
+凭证：`13731992`
