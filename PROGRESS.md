@@ -46338,3 +46338,20 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 重复 290 token/轮仍在：正确修法是先给 LESSONS 行补 topic（`- <topic> ｜ <抬头> 〔证据…〕`）再删索引行——会改注入格式与多条判卷，留设计批次，不在这笔顺手做。
 
 凭证：`3d41a62e`
+
+## 2026-12-10 · 第 1370 页：地图 tags 缓存读并行 32
+
+- 速度审计实测（2529 文件）：`createMapBuilder` 对每个文件 `await readTagsCache` 串行 **421ms**；缓存读是纯 I/O，改成有界并发 `mapLimit(files, 32)` 后为 **74ms** 量级（审计同口径），`inputs`/`misses` 仍按原序组装。
+- 解析保持串行：tree-sitter WASM 共享环境并发 parse 会丢 tags（既有 E8 注释的实测结论），这次只动缓存读。
+- 验证：map 相关 9 个测试文件 **100 条**全绿；root typecheck 0。
+
+凭证：`a414baa4`
+
+## 2026-12-10 · 第 1371 页：重写过的休眠记忆会醒，删除 topic 不再留脏账
+
+- 记忆审计实测：真实库 15 条里 **6 条 dormant（40%）**；`writeTopic`/`appendTopic` 只刷新索引行 modified，统计账锚点仍是旧 `lastRetrieved` ⇒ 被重写/追加的新内容永远不可召回（同题问句 2.77 < 4.0 唤醒门槛；清掉 dormant 立刻可召回）。`deleteTopic` 也不清 `memory-stats.json`，同名重建直接继承 dormant。
+- 修法：① 巩固时若 `modified > lastRetrieved` ⇒ 锚推到 modified、强度至少 `WAKE_STRENGTH`、清 dormant（旧锚语义仍保留给未改动条目）；② `deleteTopic` 成功后（锁外，避免 `serializeOn` 重入死锁）`updateStats` 删除该条目，失败只告警。
+- 判卷：新增「重写后的休眠条目巩固时被唤醒（锚=NOW、强度≥0.3、无 dormant）」与「删除 topic 清统计账」两条；consolidation 21 + read-cache 2 条全绿，root typecheck 0。
+- 同批审计未做（留案）：append 只在正文 400 字内/最近 12 条时可靠召回（更深需写侧刷新 digest）；RECALL 6 条 7,624 token 超 6K 预算、project 段被整块吞且无 omitted 提示；跨进程 append 40→20（进程内锁不跨进程）；崩溃孤儿正文/幽灵索引无对账；project/global 同名双注入无层标；索引摘要 `slice(0,80)` 按 UTF-16 截 emoji。另：本批候选窗把 N1 无关注入从 3/20 抬到 6/20（+461 token/轮），下一批需配功能词停用表/两词门槛。
+
+凭证：`0d4ef5fe`
