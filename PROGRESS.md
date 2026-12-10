@@ -46245,3 +46245,11 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 前置条件：verify 现在与 gates 同一开关开真机 Electron 用例（第 1358 页），否则基线那 2 条跳过之外还会多出焦点用例的 1 条。
 
 凭证：`6d68329c`
+
+## 2026-12-10 · 第 1360 页：CI 补上 CSS 真构建
+
+- 速度审计实测：`rg -n 'vite build' .github/workflows/` 零命中；27 道认证门没有一道解析 CSS，唯一跑 `vite build` 的 `verify.mjs` ②b 只在本地 pre-push（要手动 `pnpm hooks:install`，还能 `--no-verify` 绕过）⇒ 把 `**` 写进 CSS 注释让 lightningcss 报 SyntaxError 时，整表可以全绿。
+- 修法：`verify.yml` 在 full test suite 前加一步 `pnpm --dir apps/desktop exec vite build`（本机 321ms）；判卷 `tests/ci-cert-face-parity.test.ts` 钉住该步骤存在且步骤体真含 `vite build`，改名或删步骤即红。
+- 未做：`expect-count-guard.mjs` 棘轮仍未接线，且 pathspec 以 `apps/desktop` 为 cwd 只覆盖桌面 428 文件，根 `tests/` 761 文件零覆盖（速度审计第 ④ 条）；断言体检扫描面也仍只到根 `scripts/`。两条都留作下一批裁定。
+
+凭证：`54676b94`
