@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T16:45:01.140Z",
+  "generatedAt": "2026-12-10T05:19:23.614Z",
   "coverage": "working-tree",
   "samples": [
     {
@@ -11,7 +11,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "新任务工具新任务⌘N搜索能力任务全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system今天想让 Agent 做什么？Tab上传文件…添加文件夹…目录内文本按",
+        "text": "新任务新任务⌘N搜索记忆技能自动化能力任务全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system今天想让 Agent 做什么？上传文件…添加文件夹…目录内文",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -32,13 +32,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 60,
+            "y": 50,
             "left": 8,
-            "top": 60,
-            "right": 251.5,
-            "bottom": 92,
-            "width": 243.5,
-            "height": 32
+            "top": 50,
+            "right": 251,
+            "bottom": 80,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         },
@@ -51,13 +51,89 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 94,
+            "y": 82,
             "left": 8,
-            "top": 94,
-            "right": 251.5,
-            "bottom": 126,
-            "width": 243.5,
-            "height": 32
+            "top": 82,
+            "right": 251,
+            "bottom": 112,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "memory",
+          "destination": null,
+          "label": "记忆",
+          "ariaLabel": "记忆",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 114,
+            "left": 8,
+            "top": 114,
+            "right": 251,
+            "bottom": 144,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "skills",
+          "destination": null,
+          "label": "技能",
+          "ariaLabel": "技能",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 146,
+            "left": 8,
+            "top": 146,
+            "right": 251,
+            "bottom": 176,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "automation",
+          "destination": null,
+          "label": "自动化",
+          "ariaLabel": "自动化",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 178,
+            "left": 8,
+            "top": 178,
+            "right": 251,
+            "bottom": 208,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": null,
+          "label": "能力",
+          "ariaLabel": "能力",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 210,
+            "left": 8,
+            "top": 210,
+            "right": 251,
+            "bottom": 240,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         }
@@ -73,8 +149,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -87,8 +163,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -101,8 +177,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -115,8 +191,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -129,8 +205,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -143,8 +219,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -155,7 +231,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "新任务工具新任务⌘N搜索能力任务全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system今天想让 Agent 做什么？Tab上传文件…添加文件夹…目录内文本按",
+        "text": "新任务新任务⌘N搜索记忆技能自动化能力任务全部1运行中0已置顶0已归档0定时任务0紧凑视图demo-ws今天接 routing 开关并跑全量验证1 分钟前design-system今天想让 Agent 做什么？上传文件…添加文件夹…目录内文",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -176,13 +252,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 60,
+            "y": 50,
             "left": 8,
-            "top": 60,
+            "top": 50,
             "right": 251,
-            "bottom": 92,
+            "bottom": 80,
             "width": 243,
-            "height": 32
+            "height": 30
           },
           "clipped": false
         },
@@ -195,13 +271,89 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 94,
+            "y": 82,
             "left": 8,
-            "top": 94,
+            "top": 82,
             "right": 251,
-            "bottom": 126,
+            "bottom": 112,
             "width": 243,
-            "height": 32
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "memory",
+          "destination": null,
+          "label": "记忆",
+          "ariaLabel": "记忆",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 114,
+            "left": 8,
+            "top": 114,
+            "right": 251,
+            "bottom": 144,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "skills",
+          "destination": null,
+          "label": "技能",
+          "ariaLabel": "技能",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 146,
+            "left": 8,
+            "top": 146,
+            "right": 251,
+            "bottom": 176,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "automation",
+          "destination": null,
+          "label": "自动化",
+          "ariaLabel": "自动化",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 178,
+            "left": 8,
+            "top": 178,
+            "right": 251,
+            "bottom": 208,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": null,
+          "label": "能力",
+          "ariaLabel": "能力",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 210,
+            "left": 8,
+            "top": 210,
+            "right": 251,
+            "bottom": 240,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         }
@@ -217,8 +369,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -231,8 +383,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -245,8 +397,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -259,8 +411,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -273,8 +425,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -287,8 +439,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -299,7 +451,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "New taskToolsNew⌘NSearchCapabilitiesTasksAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 routing 开关并跑全量验证",
+        "text": "New taskNew⌘NSearchMemorySkillsRoutinesCapabilitiesTasksAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 r",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -320,13 +472,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 60,
+            "y": 50,
             "left": 8,
-            "top": 60,
-            "right": 251.5,
-            "bottom": 92,
-            "width": 243.5,
-            "height": 32
+            "top": 50,
+            "right": 251,
+            "bottom": 80,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         },
@@ -339,13 +491,89 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 94,
+            "y": 82,
             "left": 8,
-            "top": 94,
-            "right": 251.5,
-            "bottom": 126,
-            "width": 243.5,
-            "height": 32
+            "top": 82,
+            "right": 251,
+            "bottom": 112,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "memory",
+          "destination": null,
+          "label": "Memory",
+          "ariaLabel": "Memory",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 114,
+            "left": 8,
+            "top": 114,
+            "right": 251,
+            "bottom": 144,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "skills",
+          "destination": null,
+          "label": "Skills",
+          "ariaLabel": "Skills",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 146,
+            "left": 8,
+            "top": 146,
+            "right": 251,
+            "bottom": 176,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "automation",
+          "destination": null,
+          "label": "Routines",
+          "ariaLabel": "Routines",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 178,
+            "left": 8,
+            "top": 178,
+            "right": 251,
+            "bottom": 208,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": null,
+          "label": "Capabilities",
+          "ariaLabel": "Capabilities",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 210,
+            "left": 8,
+            "top": 210,
+            "right": 251,
+            "bottom": 240,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         }
@@ -361,8 +589,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -375,8 +603,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -389,8 +617,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -403,8 +631,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -417,8 +645,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -431,8 +659,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -443,7 +671,7 @@
         "tag": "BODY",
         "id": "",
         "className": "",
-        "text": "New taskToolsNew⌘NSearchCapabilitiesTasksAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 routing 开关并跑全量验证",
+        "text": "New taskNew⌘NSearchMemorySkillsRoutinesCapabilitiesTasksAll1Running0Pinned0Archived0Routines0Compact viewdemo-wsToday接 r",
         "ariaLabel": null,
         "ariaChecked": null,
         "ariaExpanded": null,
@@ -464,13 +692,13 @@
           "ariaExpanded": null,
           "box": {
             "x": 8,
-            "y": 60,
+            "y": 50,
             "left": 8,
-            "top": 60,
+            "top": 50,
             "right": 251,
-            "bottom": 92,
+            "bottom": 80,
             "width": 243,
-            "height": 32
+            "height": 30
           },
           "clipped": false
         },
@@ -483,13 +711,89 @@
           "ariaExpanded": "false",
           "box": {
             "x": 8,
-            "y": 94,
+            "y": 82,
             "left": 8,
-            "top": 94,
+            "top": 82,
             "right": 251,
-            "bottom": 126,
+            "bottom": 112,
             "width": 243,
-            "height": 32
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "memory",
+          "destination": null,
+          "label": "Memory",
+          "ariaLabel": "Memory",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 114,
+            "left": 8,
+            "top": 114,
+            "right": 251,
+            "bottom": 144,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "skills",
+          "destination": null,
+          "label": "Skills",
+          "ariaLabel": "Skills",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 146,
+            "left": 8,
+            "top": 146,
+            "right": 251,
+            "bottom": 176,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": "automation",
+          "destination": null,
+          "label": "Routines",
+          "ariaLabel": "Routines",
+          "ariaCurrent": null,
+          "ariaExpanded": null,
+          "box": {
+            "x": 8,
+            "y": 178,
+            "left": 8,
+            "top": 178,
+            "right": 251,
+            "bottom": 208,
+            "width": 243,
+            "height": 30
+          },
+          "clipped": false
+        },
+        {
+          "row": null,
+          "destination": null,
+          "label": "Capabilities",
+          "ariaLabel": "Capabilities",
+          "ariaCurrent": null,
+          "ariaExpanded": "false",
+          "box": {
+            "x": 8,
+            "y": 210,
+            "left": 8,
+            "top": 210,
+            "right": 251,
+            "bottom": 240,
+            "width": 243,
+            "height": 30
           },
           "clipped": false
         }
@@ -505,8 +809,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -519,8 +823,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -533,8 +837,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -547,8 +851,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -561,8 +865,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     },
     {
@@ -575,8 +879,8 @@
       "order": [
         "new",
         "search",
-        "rail-group-label",
-        "iconbtn side-filter-btn"
+        "memory",
+        "skills"
       ]
     }
   ]

@@ -172,7 +172,11 @@ async function main() {
     { promoted, chosen, remaining, before: two, after: afterPromote, runs: runsNow },
   );
 
-  check("渲染过程无控制台错误", errors.length === 0, errors);
+  // "ResizeObserver loop completed with undelivered notifications" 是浏览器布局循环警告
+  // （回调里改 scroll），不是渲染错误——useStickyScroll 跟底回调必然触发、且无功能后果。
+  // 过滤它而不是放宽整条：其余真错误仍红。
+  const realErrors = errors.filter((m) => !String(m).includes("ResizeObserver loop"));
+  check("渲染过程无控制台错误", realErrors.length === 0, realErrors);
 
   writeFileSync(join(out, "checks.json"), JSON.stringify(evidenceEnvelope(checks, join(__dirname, "../src/renderer"), join(__dirname, "../dist")), null, 2));
   const failed = checks.filter((c) => !c.ok);

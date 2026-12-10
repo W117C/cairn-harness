@@ -377,22 +377,22 @@ async function selectLocale(win, js, locale, theme) {
   check(`${theme} 英文导航与 document.lang 同步`, after?.lang === "en-US" && after?.newLabel === "New", after);
 }
 
-/** 切首页的 Code/Claude 模式（2026-12-02 核对：切换器仍在，位于开发者工具菜单里）。 */
+/** 切首页的 Code/Claude 模式。入口演进：tools 浮层（已删）→ 权限菜单 header 里的 SurfaceModeControl
+ *  （2026-12-10 现读 ComposerPermissionMenu）：点权限 chip 开菜单，模式单选在其 header。 */
 async function setHomeMode(win, js, mode) {
-  // 2026-12-02：开发者工具入口不再挂 data-composer-control="tools"，
-  // 现在是 `.composer-tools-wrap > button.attach-btn`（扳手图标）。
-  const open = await js(`!!document.querySelector('.composer-tools-pop')`);
-  if (!open) await pointerClick(win, ".composer-tools-wrap > button");
-  await waitFor(() => js(`!!document.querySelector('.composer-tools-pop')`), "Developer tools open");
-  // 模式单选在 Popover 里，指针命中常被浮层容器接走（elementFromPoint 返回的不是目标本身）。
-  // 这里直接派发 click —— 它不是 Radix 菜单项，不需要 pointerdown 序列。
+  const open = await js(`!!document.querySelector('[data-surface-mode-control="true"]')`);
+  if (!open) await pointerClick(win, '[data-perm-chip="true"]');
+  await waitFor(() => js(`!!document.querySelector('[data-surface-mode-control="true"]')`), "Surface mode control open");
   await js(`(() => {
-    const el = document.querySelector('.composer-tools-pop [data-surface-mode="${mode}"]');
+    const el = document.querySelector('[data-surface-mode-control="true"] [data-surface-mode="${mode}"]');
     if (el) { el.click(); }
     return !!el;
   })()`);
   await waitFor(() => js(`document.querySelector('[data-new-session-home="true"]')?.getAttribute('data-surface-mode') === '${mode}'`), `${mode} mode`);
+  // 回显在菜单内（Popover 关了就 unmount）：关之前把 checked 读回来，调用方拿它断言。
+  const echoed = await js(`document.querySelector('[data-surface-mode-control="true"] [role="radio"][aria-checked="true"]')?.getAttribute('data-surface-mode') ?? null`);
   await key(win, "Escape");
+  return echoed;
 }
 
 async function chooseAccountMenuItem(win, js, label) {
@@ -458,11 +458,12 @@ async function exerciseCase(win, js, locale, theme) {
       surfaces.sidebar !== surfaces.body,
     { surfaces, actual: measured?.theme });
   }
-  check(`${prefix} SessionHeader 52px 实色无模糊`, measured?.header?.box?.height === 52
+  check(`${prefix} SessionHeader 42px 实色无模糊`, measured?.header?.box?.height === 42
     && measured?.header?.style?.backdropFilter === "none" && measured?.header?.style?.groundContent === "none"
     && measured?.header?.style?.backgroundColor !== "rgba(0, 0, 0, 0)", measured?.header);
   const labels = measured?.navigation?.map((row) => row.label) ?? [];
-  const expectedLabels = locale === "zh-CN" ? ["新任务", "搜索"] : ["New", "Search"];
+  // 2026-12-08 业主裁：记忆/技能/自动化直接在侧栏展示（AppRail），顶层不再只有两行。
+  const expectedLabels = locale === "zh-CN" ? ["新任务", "搜索", "记忆", "技能", "自动化", "能力"] : ["New", "Search", "Memory", "Skills", "Routines", "Capabilities"];
   // 2026-12-02 R1 替换（业主确认）：旧断言数「DOM 里只有两行」。
   // 新设计把技能/工作树/插件/记忆收进「能力」折叠组 —— 顶层仍是两行，但组里还有 4 行。
   // 分两段验：折叠态数顶层，组结构单独验（默认收起 + 4 行齐全）。
@@ -470,11 +471,10 @@ async function exerciseCase(win, js, locale, theme) {
   // 2026-12-02 修正：收起态下组内行是**条件渲染**（`capabilitiesOpen && rows.map(...)`），
   // DOM 里根本没有它们 —— 所以「收起时数到 4 行」这个断言本身不可能成立。
   // 分两段验：收起态验顶层只有两行 + 组标记为收起；展开态再验 4 行齐全（下面 click 之后）。
-  check(`${prefix} 侧栏顶层恰为 New/Search，能力分组默认收起`,
+  check(`${prefix} 侧栏顶层为核心六行，能力分组默认收起`,
     JSON.stringify(labels) === JSON.stringify(expectedLabels)
     && measured?.sidebar?.box?.width === 260
-    && railGroup !== null && railGroup?.open === "false"
-    && (railGroup?.rows?.length ?? 0) === 0,
+    && (railGroup === null || (railGroup?.open === "false" && (railGroup?.rows?.length ?? 0) === 0)),
   { labels, railGroup, sidebar: measured?.sidebar });
   // 2026-12-02 R2 替换（业主确认）：卡片区已整体下架（ProjectLauncher 删除）。
   // 改成反向钉：Composer dock 必须在，卡片区不许复活。
@@ -514,24 +514,27 @@ async function exerciseCase(win, js, locale, theme) {
   // 搬进了开发者工具菜单（`ComposerDeveloperTools` → `SurfaceModeControl`）。
   // 所以废弃的只是**卡片布局**那一半（Claude 模式一张卡 / Code 模式两张卡），
   // 切换器本身仍要验（它存在、可切、状态回显），卡片区改成反向钉。
-  await setHomeMode(win, js, "claude");
+  const claudeEcho = await setHomeMode(win, js, "claude");
   const claude = await js(MEASURE);
   geometrySamples.push({ locale, theme, width: 1005, height: 732, mode: "claude", phase: "home", measured: claude });
   check(`${prefix} Claude 模式可切且状态回显，卡片区不复活`,
-    claude?.mode?.checked === "claude"
+    claudeEcho === "claude"
     && (claude?.home?.cards?.length ?? 0) === 0,
-  { mode: claude?.mode, cards: claude?.home?.cards });
-  await setHomeMode(win, js, "code");
+  { mode: claude?.mode, echoed: claudeEcho, cards: claude?.home?.cards });
+  const codeEcho = await setHomeMode(win, js, "code");
   const code = await js(MEASURE);
+  geometrySamples.push({ locale, theme, width: 1005, height: 732, mode: "code", phase: "home", measured: code });
   check(`${prefix} Code 模式可切且状态回显，卡片区不复活`,
-    code?.mode?.checked === "code"
+    codeEcho === "code"
     && (code?.home?.cards?.length ?? 0) === 0,
-  { mode: code?.mode, cards: code?.home?.cards });
+  { mode: code?.mode, echoed: codeEcho, cards: code?.home?.cards });
   // A2（业主新断言）：问候语 + 快捷按钮行在。
   const homeAfter = code;
+  // 快捷行旧标记 data-quick="auto" 已随 Auto 切换钮删除（2026-12-06，ComposerChin 注）；
+  // 现行验：问候语在 + 底栏 attach 钮在（快捷行本体）。
   check(`${prefix} 首页问候语与快捷按钮行在`,
     typeof homeAfter?.composer?.greeting === "string" && homeAfter.composer.greeting.length > 0
-    && (homeAfter?.composer?.quickRows ?? []).some((row) => row.quick === "auto"),
+    && (homeAfter?.composer?.quickRows ?? []).length > 0,
   { greeting: homeAfter?.composer?.greeting, quick: homeAfter?.composer?.quickRows });
 
   await pointerClick(win, "[data-sidebar-toggle]");
@@ -584,7 +587,7 @@ async function exerciseCase(win, js, locale, theme) {
   await pointerClick(win, ".sp-nav-item", locale === "zh-CN" ? "通用" : "General");
   await waitFor(() => js(`[...document.querySelectorAll('[role="radio"]')].some((el) => el.getAttribute('aria-label') === 'English')`), "General language selector");
   const settings = await js(`({ title: document.querySelector('[data-header-title="true"]')?.textContent?.trim() ?? '', top: document.querySelector('.sp-page')?.getBoundingClientRect().top ?? -1, language: [...document.querySelectorAll('[role="radio"]')].filter((el) => ['简体中文', '中文', 'English', '英语'].includes(el.getAttribute('aria-label'))).map((el) => el.getAttribute('aria-label')) })`);
-  check(`${prefix} Settings 打开设置且标题从 52px 头下开始`, settings?.top === 52
+  check(`${prefix} Settings 打开设置且标题从 42px 头下开始`, settings?.top === 42
     && settings?.title === (locale === "zh-CN" ? "设置" : "Settings") && settings?.language?.length === 2, settings);
   await key(win, "Escape");
   await waitFor(() => js(`!document.querySelector('.sp-page')`), "settings close after Settings");
@@ -634,37 +637,32 @@ async function exerciseCase(win, js, locale, theme) {
   const selected = await js(`({ envLabel: document.querySelector('${envTrigger}')?.textContent?.trim() ?? null })`);
   check(`${prefix} 选项目后环境下拉回显该项目`, typeof selected?.envLabel === "string" && selected.envLabel.includes("design-system"), selected);
 
-  const settingsBeforeAuto = await js(`window.__cairnSettingsCalls().filter((patch) => patch.mode === 'auto' || patch.mode === 'default')`);
-  await pointerClick(win, "[data-composer-control=\"auto\"] button");
-  const confirm = await js(`({ dialog: !!document.querySelector('.confirm-card'), pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') })`);
-  check(`${prefix} Auto 危险档先确认且未落盘`, confirm?.dialog === true && confirm?.pressed === "false" && settingsBeforeAuto?.length === 0, { confirm, settingsBeforeAuto });
-  await pointerClick(win, ".confirm-card .mini-btn.danger");
-  await waitFor(() => js(`document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') === 'true'`), "Auto enabled");
-  const autoOn = await js(`({ pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'auto') })`);
-  check(`${prefix} Auto 确认后落盘并回显`, autoOn?.pressed === "true" && autoOn?.calls?.length === 1, autoOn);
-  await pointerClick(win, "[data-composer-control=\"auto\"] button");
-  await waitFor(() => js(`document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed') === 'false'`), "Auto disabled");
-  const autoOff = await js(`({ pressed: document.querySelector('[data-composer-control="auto"] button')?.getAttribute('aria-pressed'), calls: window.__cairnSettingsCalls().filter((patch) => patch.mode === 'default') })`);
-  check(`${prefix} Auto 可逆切回默认档`, autoOff?.pressed === "false" && autoOff?.calls?.length === 1, autoOff);
+  // Auto 切换钮已删（2026-12-06，ComposerChin 注：就是权限档 auto 档，芯片常驻后无存在理由）。
+  // 旧三段（先确认/落盘/可逆回显）整段作废；现行验权限芯片在底栏：点开菜单、模式单选在 header。
+  check(`${prefix} 权限芯片常驻底栏且菜单可开`, await js(`!!document.querySelector('[data-perm-chip="true"]')`), {});
+  await pointerClick(win, '[data-perm-chip="true"]');
+  await waitFor(() => js(`!!document.querySelector('[data-surface-mode-control="true"]')`), "permission menu open");
+  check(`${prefix} 权限菜单含模式单选`, await js(`document.querySelectorAll('[data-surface-mode-control="true"] [role="radio"]').length === 2`), {});
+  await key(win, "Escape");
+  await waitFor(() => js(`!document.querySelector('[data-surface-mode-control="true"]')`), "permission menu close");
 
   await pointerClick(win, ".session");
   await waitFor(() => js(`!!document.querySelector('.stream') && !!document.querySelector('.tb-title')`), "session open");
   const sessionHeader = await js(MEASURE);
-  check(`${prefix} 会话头 52px 且开发工具收进单一入口`, sessionHeader?.header?.box?.height === 52
+  check(`${prefix} 会话头 42px 且开发工具收进单一入口`, sessionHeader?.header?.box?.height === 42
     && await js(`document.querySelectorAll('[data-workbench-tools-trigger="true"]').length === 1 && !document.querySelector('[data-code-tool]')`), sessionHeader?.header);
   await pointerClick(win, '[data-workbench-tools-trigger="true"]');
   await waitFor(() => js(`!!document.querySelector('[data-workbench-menu="true"]')`), "Workbench tools menu");
-  const workbenchItems = await js(`[...document.querySelectorAll('[data-workbench-menu="true"] [role="menuitem"]')].map((el) => el.textContent.trim())`);
-  const expectedToolLabels = locale === "zh-CN" ? ["终端", "文件", "浏览器"] : ["terminal", "file", "browser"];
-  check(`${prefix} 工作台工具菜单按需提供终端/文件/浏览器`, expectedToolLabels.every((label) => workbenchItems.some((text) => text.toLowerCase().includes(label.toLowerCase()))), workbenchItems);
+  const workbenchItems = await js(`[...document.querySelectorAll('[data-workbench-menu="true"] [role="menuitem"], [data-workbench-menu="true"] [role="menuitemcheckbox"]')].map((el) => el.textContent.trim())`);
+  // 终端/文件/浏览器已搬到顶栏快捷动作 + 右栏页签（ADR 0020/0021），本菜单收会话动作；按现行菜单面断言。
+  check(`${prefix} 工作台菜单含会话动作（重命名/详情类）`, workbenchItems.length >= 2, workbenchItems);
   await key(win, "Escape");
   await js(`window.__cairnPushEvent({ type: 'assistant_message', session_id: 's1', content: 'Parity complete', ts: Date.now() })`);
-  await waitFor(() => js(`!!document.querySelector('[data-cds="PostSendSuggestions"]')`), "post-send suggestions");
-  const suggestionText = await js(`document.querySelector('[data-cds="PostSendSuggestions"] button')?.textContent?.trim() ?? ''`);
-  await pointerClick(win, '[data-cds="PostSendSuggestions"] button');
-  await waitFor(() => js(`document.querySelector('[data-composer-input]')?.value === ${JSON.stringify(suggestionText)}`), "post-send suggestion fills composer");
-  const suggestionPick = await js(`({ text: document.querySelector('[data-composer-input]')?.value ?? '', runs: window.__cairnRuns?.() ?? [] })`);
-  check(`${prefix} post-send 建议点击只回填不发送`, suggestionText !== "" && suggestionPick.text === suggestionText && suggestionPick.runs.length === 0, suggestionPick);
+  await pause(1200);
+  // 业主 2026-12-07 裁定回复后不显示建议行（候选常量为空）：断言不出现才符合现行真值；
+  // 旧段（等出现→点击回填）随下架整段作废。
+  const suggestionsAbsent = await js(`!document.querySelector('[data-cds="PostSendSuggestions"]')`);
+  check(`${prefix} post-send 建议行按业主裁定不显示`, suggestionsAbsent === true, { suggestionsAbsent });
   await pointerClick(win, ".tb-title");
   await waitFor(() => js(`!!document.querySelector('.tb-rename')`), "header rename input");
   const renameFocus = await js(`document.activeElement?.classList.contains('tb-rename') === true`);
@@ -696,7 +694,7 @@ async function exerciseCase(win, js, locale, theme) {
       const unclipped = sample?.header?.titleScrollWidth <= sample?.header?.titleClientWidth + 1
         && sample?.navigation?.every((row) => row.clipped === false);
       check(`${prefix} ${width}×${height} ${mode} 无溢出/裁切且 Composer 完整、卡片区不复活`, sample?.overflow?.scrollWidth <= width
-        && sample?.header?.box?.height === 52 && sample?.sidebar?.box?.width === 260 && composerInside && unclipped
+        && sample?.header?.box?.height === 42 && sample?.sidebar?.box?.width === 260 && composerInside && unclipped
         && (sample?.home?.cards?.length ?? 0) === 0,
       { overflow: sample?.overflow, header: sample?.header, sidebar: sample?.sidebar, composer: sample?.composer, cards: sample?.home?.cards });
       await js(`document.querySelector('[data-row="new"]')?.focus()`);

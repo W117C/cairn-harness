@@ -1,14 +1,14 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T16:50:57.474Z",
+  "generatedAt": "2026-12-10T05:22:16.844Z",
   "coverage": "working-tree",
-  "base": "befc0c276f71ae4afce1549a6fe76321275439fc",
+  "base": "6c488d7a56b3f440a8d840d4f2405c29c9c33397",
   "branch": "snapshot/2026-12-03-ui-fix",
-  "head": "befc0c276f71ae4afce1549a6fe76321275439fc",
-  "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+  "head": "6c488d7a56b3f440a8d840d4f2405c29c9c33397",
+  "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
   "buildFresh": true,
-  "srcMtime": "2026-12-03T16:30:54.275Z",
-  "distMtime": "2026-12-03T16:44:54.547Z",
+  "srcMtime": "2026-12-10T05:09:46.331Z",
+  "distMtime": "2026-12-10T05:09:59.799Z",
   "captureMatrix": {
     "comparableSize": "1005x732",
     "responsiveSizes": [
@@ -35,29 +35,29 @@
       "mode": "light",
       "bodyDark": false,
       "bodyBackground": "rgb(255, 255, 255)",
-      "sidebarBackground": "rgb(250, 250, 250)",
+      "sidebarBackground": "rgb(247, 247, 248)",
       "headerBackground": "rgb(255, 255, 255)",
-      "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif",
+      "fontFamily": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"PingFang SC\", \"PingFang TC\", \"Hiragino Sans\", \"Apple SD Gothic Neo\", sans-serif, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"PingFang SC\", \"PingFang TC\", \"Hiragino Sans\", \"Apple SD Gothic Neo\", sans-serif",
       "shellCanvas": "0 0% 100%",
       "shellCard": "0 0% 100%",
-      "roleBase": "rgb(11, 11, 11)",
-      "roleSidebar": "rgb(11, 11, 11)",
-      "roleCard": "rgb(11, 11, 11)",
+      "roleBase": "rgb(255, 255, 255)",
+      "roleSidebar": "rgb(247, 247, 248)",
+      "roleCard": "rgb(255, 255, 255)",
       "cardFillMatches": false
     },
     "dark": {
       "root": "dark",
       "mode": "dark",
       "bodyDark": true,
-      "bodyBackground": "color(srgb 0.117647 0.117647 0.113725)",
-      "sidebarBackground": "color(srgb 0.0941176 0.0941176 0.0901961)",
-      "headerBackground": "color(srgb 0.117647 0.117647 0.113725)",
-      "fontFamily": "\"Anthropic Sans Web Text\", \"Claude Style Inter\", \"Noto Sans SC\", \"Source Han Sans SC\", -apple-system, \"system-ui\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Helvetica Neue\", Helvetica, Arial, sans-serif",
-      "shellCanvas": "from #1e1e1d h s l",
-      "shellCard": "from #20201f h s l",
-      "roleBase": "color(srgb 0.117647 0.117647 0.113725)",
-      "roleSidebar": "color(srgb 0.0941176 0.0941176 0.0901961)",
-      "roleCard": "color(srgb 0.12549 0.12549 0.121569)",
+      "bodyBackground": "rgb(13, 13, 15)",
+      "sidebarBackground": "rgb(17, 17, 19)",
+      "headerBackground": "rgb(13, 13, 15)",
+      "fontFamily": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"PingFang SC\", \"PingFang TC\", \"Hiragino Sans\", \"Apple SD Gothic Neo\", sans-serif, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"PingFang SC\", \"PingFang TC\", \"Hiragino Sans\", \"Apple SD Gothic Neo\", sans-serif",
+      "shellCanvas": "240 7% 5.5%",
+      "shellCard": "240 6% 9%",
+      "roleBase": "rgb(13, 13, 15)",
+      "roleSidebar": "rgb(17, 17, 19)",
+      "roleCard": "rgb(22, 22, 24)",
       "cardFillMatches": false
     },
     "header": {
@@ -67,38 +67,38 @@
         "left": 0,
         "top": 0,
         "right": 1005,
-        "bottom": 52,
+        "bottom": 42,
         "width": 1005,
-        "height": 52
+        "height": 42
       },
       "title": {
         "x": 108,
-        "y": 14.1015625,
+        "y": 9.1015625,
         "left": 108,
-        "top": 14.1015625,
-        "right": 927.0234375,
-        "bottom": 37.8984375,
-        "width": 819.0234375,
+        "top": 9.1015625,
+        "right": 964,
+        "bottom": 32.8984375,
+        "width": 856,
         "height": 23.796875
       },
       "tools": {
-        "x": 931.0234375,
-        "y": 14,
-        "left": 931.0234375,
-        "top": 14,
+        "x": 968,
+        "y": 7,
+        "left": 968,
+        "top": 7,
         "right": 997,
-        "bottom": 38,
-        "width": 65.9765625,
-        "height": 24
+        "bottom": 35,
+        "width": 29,
+        "height": 28
       },
       "titleText": "New task",
-      "titleScrollWidth": 819,
-      "titleClientWidth": 819,
+      "titleScrollWidth": 856,
+      "titleClientWidth": 856,
       "style": {
-        "height": "52px",
+        "height": "42px",
         "backgroundColor": "rgb(255, 255, 255)",
         "backdropFilter": "none",
-        "borderBottom": "0px none rgb(11, 11, 11)",
+        "borderBottom": "0px none color(srgb 0.0431373 0.0431373 0.0431373)",
         "groundContent": "none"
       },
       "aria": {
@@ -109,47 +109,47 @@
       "state": "expanded",
       "box": {
         "x": 0,
-        "y": 52,
+        "y": 42,
         "left": 0,
-        "top": 52,
+        "top": 42,
         "right": 260,
         "bottom": 732,
         "width": 260,
-        "height": 680
+        "height": 690
       },
       "style": {
-        "backgroundColor": "rgb(250, 250, 250)",
-        "borderRight": "0.5px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
+        "backgroundColor": "rgb(247, 247, 248)",
+        "borderRight": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.1)",
         "width": "260px"
       },
       "separator": {
-        "x": 254.5,
-        "y": 52,
-        "left": 254.5,
-        "top": 52,
-        "right": 263.5,
+        "x": 254,
+        "y": 42,
+        "left": 254,
+        "top": 42,
+        "right": 263,
         "bottom": 732,
         "width": 9,
-        "height": 680
+        "height": 690
       }
     },
     "cards": [],
     "composer": {
       "box": {
-        "x": 292.5,
-        "y": 362.9453125,
-        "left": 292.5,
-        "top": 362.9453125,
-        "right": 972.5,
-        "bottom": 554.9453125,
-        "width": 680,
-        "height": 192
+        "x": 292,
+        "y": 540.859375,
+        "left": 292,
+        "top": 540.859375,
+        "right": 973,
+        "bottom": 650.859375,
+        "width": 681,
+        "height": 110
       },
       "style": {
-        "backgroundColor": "rgb(255, 255, 255)",
-        "borderRadius": "20px",
-        "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.2)",
-        "boxShadow": "rgba(20, 20, 19, 0.04) 0px 4px 12px 0px, rgba(20, 20, 19, 0.02) 0px 1px 3px 0px"
+        "backgroundColor": "color(srgb 1 1 1)",
+        "borderRadius": "14px",
+        "border": "1px solid color(srgb 0.0431373 0.0431373 0.0431373 / 0.55)",
+        "boxShadow": "rgba(24, 24, 27, 0.06) 0px 2px 12px 0px, rgba(24, 24, 27, 0.04) 0px 1px 2px 0px"
       },
       "greeting": "今天想让 Agent 做什么？",
       "quickRows": [
@@ -158,59 +158,14 @@
           "label": "",
           "pressed": null,
           "box": {
-            "x": 325.5,
-            "y": 457.9453125,
-            "left": 325.5,
-            "top": 457.9453125,
-            "right": 353.5,
-            "bottom": 485.9453125,
-            "width": 28,
-            "height": 28
-          }
-        },
-        {
-          "quick": null,
-          "label": "",
-          "pressed": null,
-          "box": {
-            "x": 359.5,
-            "y": 457.9453125,
-            "left": 359.5,
-            "top": 457.9453125,
-            "right": 387.5,
-            "bottom": 485.9453125,
-            "width": 28,
-            "height": 28
-          }
-        },
-        {
-          "quick": null,
-          "label": "Folder",
-          "pressed": null,
-          "box": {
-            "x": 0,
-            "y": 0,
-            "left": 0,
-            "top": 0,
-            "right": 0,
-            "bottom": 0,
-            "width": 0,
-            "height": 0
-          }
-        },
-        {
-          "quick": null,
-          "label": "Worktree",
-          "pressed": "false",
-          "box": {
-            "x": 0,
-            "y": 0,
-            "left": 0,
-            "top": 0,
-            "right": 0,
-            "bottom": 0,
-            "width": 0,
-            "height": 0
+            "x": 321,
+            "y": 604.859375,
+            "left": 321,
+            "top": 604.859375,
+            "right": 351,
+            "bottom": 634.859375,
+            "width": 30,
+            "height": 30
           }
         },
         {
@@ -218,29 +173,14 @@
           "label": "This computer",
           "pressed": null,
           "box": {
-            "x": 635.828125,
-            "y": 451.9453125,
-            "left": 635.828125,
-            "top": 451.9453125,
-            "right": 773.4296875,
-            "bottom": 491.9453125,
-            "width": 137.6015625,
-            "height": 40
-          }
-        },
-        {
-          "quick": "auto",
-          "label": "Enable auto mode",
-          "pressed": "false",
-          "box": {
-            "x": 702.0703125,
-            "y": 497.9453125,
-            "left": 702.0703125,
-            "top": 497.9453125,
-            "right": 861.5,
-            "bottom": 537.9453125,
-            "width": 159.4296875,
-            "height": 40
+            "x": 588.4375,
+            "y": 604.859375,
+            "left": 588.4375,
+            "top": 604.859375,
+            "right": 727.921875,
+            "bottom": 634.859375,
+            "width": 139.484375,
+            "height": 30
           }
         }
       ]
@@ -259,8 +199,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 73606,
-      "sha256": "a83b2ab3f6ce3f13e7fa38af48667a3dfdc188c87dfbf4a3d1269fb3685cfd44"
+      "bytes": 83857,
+      "sha256": "4b2d8bc95952c98e837caed40814d52f564f10826a02881879af6c001418b3a4"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light.png",
@@ -274,8 +214,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 73606,
-      "sha256": "a83b2ab3f6ce3f13e7fa38af48667a3dfdc188c87dfbf4a3d1269fb3685cfd44"
+      "bytes": 83838,
+      "sha256": "c5adcff3c50cc79925c7d8257cf865f8f25ec39e6b180c1cbbb9dd5c201ddfb6"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-light-260.png",
@@ -286,8 +226,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 27199,
-      "sha256": "16949ffdd388cc59a0774b21bd4dda00d2685b3231f2454ac6e68b5109b204db"
+      "bytes": 33341,
+      "sha256": "8f5b7788bf20cf942fe7c8884e6a5c112aaf9087778738b121cf3c32956e9e8c"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-zh-CN-light.png",
@@ -301,8 +241,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 88092,
-      "sha256": "b5440d691a778bf083a0f695961c95699da8b44e7a5e48945e8ebf1e265b702d"
+      "bytes": 89367,
+      "sha256": "823766e7d404bedfd5b571ff24c8092f43c315e971fd4f6fcf2735d5c1391af6"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-zh-CN-light.png",
@@ -316,8 +256,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 72708,
-      "sha256": "ad6c4387f47e6f26a5a0292399a95e94b8e09136f72aa06e4fc5a1894b515b2b"
+      "bytes": 82643,
+      "sha256": "c3a41ebc717d5b6576dfdfda2bc564f753820cd19938be2ae7dd6590c85b5ef3"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-zh-CN-light.png",
@@ -331,8 +271,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 69910,
-      "sha256": "4a7dae3b46d84673f99b17fb83070c2814eb9d93b94f1c5ca5ae15773677112f"
+      "bytes": 76609,
+      "sha256": "47696c718321696e617e324b6a93e896ff5b75c48a642d6b536303874faba67f"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-zh-CN-dark.png",
@@ -346,8 +286,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 83058,
-      "sha256": "7b6ae08c9e64a5d25acbcf92965932f8ca5b1570633a396770a9d2020af75fb7"
+      "bytes": 86678,
+      "sha256": "585a44c419eb936813d69635daa4a0fce5581395c2aa85ab30ba1fb7b464b113"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark.png",
@@ -361,8 +301,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 83058,
-      "sha256": "7b6ae08c9e64a5d25acbcf92965932f8ca5b1570633a396770a9d2020af75fb7"
+      "bytes": 86393,
+      "sha256": "8fcd65bee910ba0fbdc2af1752ffead1c377f3196cb702d1c8d5629d7407e456"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-zh-CN-dark-260.png",
@@ -373,8 +313,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 28963,
-      "sha256": "eae0e411bb28cbb71f14b955590c7338d7196b478fadc7aed64ce5793dd8e015"
+      "bytes": 32446,
+      "sha256": "c4d62a58032ad3b54362a6fb1726ce256befe20906571dbfee756fb9a5516865"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-zh-CN-dark.png",
@@ -388,8 +328,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 96810,
-      "sha256": "9c7783906d5f21c076b53fec3f0e1db1c86f69961105a1ec5c862852af9c35bc"
+      "bytes": 92514,
+      "sha256": "9f5bd4834c01642b176b7852e42e2287dc021556664182e70aee41be82429330"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-zh-CN-dark.png",
@@ -403,8 +343,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 82414,
-      "sha256": "b2a7d5258f0a557236a6f60c7cf18fd2997a304dae66eef65bee6b1807ae1ed9"
+      "bytes": 84591,
+      "sha256": "b3fcf42b95a01a1726b69da63f1c223cb0688cf2fe6de5c44ee8c6a2eeabd95d"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-zh-CN-dark.png",
@@ -418,8 +358,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 79454,
-      "sha256": "b05cfa03fa837da4056a82e819feab58779ef90b36b74b26902291aae3254425"
+      "bytes": 79861,
+      "sha256": "b775b7bc7a3c25208ed63ec9d2302b6e0478fda55c7bba92a82e86c82792753e"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-light.png",
@@ -433,8 +373,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 80740,
-      "sha256": "6ae469858132f19e10cd46e7fa6bf218f61a551649dda301a4834f396d6edc2c"
+      "bytes": 87575,
+      "sha256": "22df310623e962179248dde722fde39046bca22b9396f3b4663d3fe7ff84877c"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light.png",
@@ -448,8 +388,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 80740,
-      "sha256": "6ae469858132f19e10cd46e7fa6bf218f61a551649dda301a4834f396d6edc2c"
+      "bytes": 86805,
+      "sha256": "5f5d61687e598a837b748d903bede2a1c0ff030fe45c6090a4c7f9db8e00a51b"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-light-260.png",
@@ -460,8 +400,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 28763,
-      "sha256": "32bb7764beaca9b2635b81671b00d8cab6f579dba060880df90ce2696ee8568f"
+      "bytes": 34645,
+      "sha256": "1752f10ec600a2aa3f625a4685ec2e658345bf435d312323dc7c5a78f17ea020"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-en-US-light.png",
@@ -475,8 +415,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 91931,
-      "sha256": "bb5b848f5a01192e4548567f52a1d92b34c18f262f87ca5d91d45a7d26d51155"
+      "bytes": 90273,
+      "sha256": "6e7555e3125963afd1a8ed6c4713cc503344d77875e576009fb5343039ed0bb0"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-en-US-light.png",
@@ -490,8 +430,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 77206,
-      "sha256": "a7d56ffdb4bc6ae634f6a80cfb25f08f0d49a79fc428236dda85d6674b7ce4e4"
+      "bytes": 83670,
+      "sha256": "d4d80e35289cbbbcccc011e3a7c338497c61f8fbbfd3b88ee2612d28532ce44a"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-en-US-light.png",
@@ -505,8 +445,8 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 75023,
-      "sha256": "34ada026edebb3181af401ed0f3cbda5880a2ff67fdd1a6f0acb8c83e1619216"
+      "bytes": 78010,
+      "sha256": "0dec240434df3f3c5a2bd112fbf71a90e20793ad282a071683575a85c19f3121"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/home-en-US-dark.png",
@@ -520,8 +460,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 90930,
-      "sha256": "a280251a260f49cd8e193c7b6df2fc8d81a73afd41e336ff4d3bf998ec8f8792"
+      "bytes": 89555,
+      "sha256": "e96a7807d9dd5de3f783ee4260a9ff145112b6ed2767fa2f61aeb6b8d6dca288"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark.png",
@@ -535,8 +475,8 @@
       "nativeWidth": 2010,
       "nativeHeight": 1464,
       "deviceScaleFactor": 2,
-      "bytes": 90930,
-      "sha256": "a280251a260f49cd8e193c7b6df2fc8d81a73afd41e336ff4d3bf998ec8f8792"
+      "bytes": 89446,
+      "sha256": "da7c442632116733fd42a94e084a7a4616dd11899b0bd1bc1efa520d474c1727"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/sidebar-en-US-dark-260.png",
@@ -547,8 +487,8 @@
       "height": 732,
       "expectedWidth": 260,
       "expectedHeight": 732,
-      "bytes": 30544,
-      "sha256": "93ff237886b56c205cebafba5a0239aecb9431650099eb52eb468f9e19e39062"
+      "bytes": 33642,
+      "sha256": "5c69ed97553a7b145ddfb8c3adba983c79652c8acc200907bd1cc90be07a4aa5"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1440x900-en-US-dark.png",
@@ -562,8 +502,8 @@
       "nativeWidth": 2880,
       "nativeHeight": 1800,
       "deviceScaleFactor": 2,
-      "bytes": 101591,
-      "sha256": "0cd0d2b204f7e46b7fa47ca594223213c583daa222ebb024aebcb307c2bdaf2a"
+      "bytes": 95165,
+      "sha256": "223d2d845006f3c3086ca1ed03105080726a7d05920935820c9f3f86133c4fad"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-1100x700-en-US-dark.png",
@@ -577,8 +517,8 @@
       "nativeWidth": 2200,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 87239,
-      "sha256": "8421c1254823502e2fd02f428b2d73d76f00e0016c0bf63de3c51b13c1deb46f"
+      "bytes": 86610,
+      "sha256": "37368cf7b6a8b29089200fbbbaa0a45f2c1b6cd5241cf396d3644707eb61af63"
     },
     {
       "path": "outputs/claude-parity-p1-2026-11-25/candidate/structure-880x700-en-US-dark.png",
@@ -592,11 +532,11 @@
       "nativeWidth": 1760,
       "nativeHeight": 1400,
       "deviceScaleFactor": 2,
-      "bytes": 84901,
-      "sha256": "a90cd3f2370ed9d0308dd1a66b74ff560761f7d2f826267de477b7dc1b00ccdb"
+      "bytes": 81698,
+      "sha256": "5d0d3261ecd5d30f44b369187aebd74dffd56ea0532b19d9b215f5142bb58b9a"
     }
   ],
-  "geometrySamples": 32,
+  "geometrySamples": 36,
   "ariaFocusSamples": 28,
   "diffs": [
     {
@@ -746,7 +686,7 @@
       "passed": 0,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+      "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
       "buildFresh": true
     },
     {
@@ -758,7 +698,7 @@
       "passed": 6,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+      "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
       "buildFresh": true
     },
     {
@@ -770,7 +710,7 @@
       "passed": 5,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+      "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
       "buildFresh": true
     },
     {
@@ -782,7 +722,7 @@
       "passed": 6,
       "failed": 0,
       "errors": 0,
-      "rendererDigest": "73e19317dc581af37182bcac8253ee9e69b53444bdff0e772af74a65e7d4b9f7",
+      "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
       "buildFresh": true
     }
   ],
@@ -832,8 +772,8 @@
     },
     "parityP1": {
       "status": "pass",
-      "checks": 234,
-      "passed": 234,
+      "checks": 230,
+      "passed": 230,
       "failed": 0,
       "skipped": 0,
       "captures": 24,
@@ -842,22 +782,22 @@
     "focused": {
       "status": "pass",
       "files": 18,
-      "tests": 311,
+      "tests": 307,
       "failed": 0,
       "skipped": 0
     },
     "desktop": {
       "status": "pass",
-      "files": 470,
-      "tests": 3276,
+      "files": 461,
+      "tests": 3162,
       "failed": 0,
       "skipped": 2,
       "scope": "all desktop tests except the self-referential P1 evidence summary and the P2 summary that depends on it; both summaries are verified by their own commands"
     },
     "core": {
       "status": "pass",
-      "files": 737,
-      "tests": 8715,
+      "files": 735,
+      "tests": 8680,
       "failed": 0,
       "skipped": 0
     },
