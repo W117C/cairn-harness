@@ -1,10 +1,10 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T05:22:16.844Z",
+  "generatedAt": "2026-12-10T06:05:08.306Z",
   "coverage": "working-tree",
   "base": "6c488d7a56b3f440a8d840d4f2405c29c9c33397",
   "branch": "snapshot/2026-12-03-ui-fix",
-  "head": "6c488d7a56b3f440a8d840d4f2405c29c9c33397",
+  "head": "8468ef38a9d7e99854a56ac75fa74139cf760400",
   "rendererDigest": "38e3c663525aded6c7a3a4061a059a82e6ec86b9a90404b8585554303e4fbff7",
   "buildFresh": true,
   "srcMtime": "2026-12-10T05:09:46.331Z",
