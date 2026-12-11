@@ -34,7 +34,7 @@ export const MUTATIONS = [
     config: "apps/desktop/vitest.config.ts",
     desc: "分岔忽略 forceQueue ⇒ 「加入队列」钮点下去实际把话插进当前轮：按钮在说谎，而两种结局在界面上长得一样",
     apply: (s) => s.replace('  if (input.forceQueue) return "queue";', "  // mutated"),
-    expectFail: "★ forceQueue（点「加入队列」钮）⇒ queue：按钮写着「加入队列」就必须真排队",
+    expectFail: "★ forceQueue 与 forceSteer 同给 ⇒ queue：显式排队高于一切插话条件",
   },
   {
     id: "desktop-steer-accept-undefined-as-ok",

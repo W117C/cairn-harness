@@ -316,6 +316,10 @@ describe("发送去向的三条路（纯函数判据，不依赖 DOM/运行态�
     expect(steerRouteOf({ ...baseInput, forceQueue: true })).toBe("queue");
   });
 
+  it("★ forceQueue 与 forceSteer 同给 ⇒ queue：显式排队高于一切插话条件", () => {
+    expect(steerRouteOf({ ...baseInput, forceQueue: true, forceSteer: true })).toBe("queue");
+  });
+
   it("★ 带附件 ⇒ queue：附件要过引用校验与装载，半路塞进当前轮会绕开校验", () => {
     expect(steerRouteOf({ ...baseInput, attachmentCount: 1 })).toBe("queue");
   });

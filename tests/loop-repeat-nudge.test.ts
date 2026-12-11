@@ -108,6 +108,18 @@ describe("重复调用的换路压力（主循环，非 worker 看门）", () =>
     expect(results(log).every((o) => o === "ENOENT: nope")).toBe(true);
   });
 
+  it("缺省不开串行读：连续读 6 个不同文件也不追加批量读提示", async () => {
+    const { log } = await run(
+      6,
+      { tools: { read_file: tool(true, "content") } },
+      (step) => ({ path: "f" + String(step) }),
+    );
+    const outs = results(log);
+    expect(outs).toHaveLength(6);
+    expect(outs.filter((o) => o.includes("[reads]"))).toHaveLength(0);
+    expect(outs.every((o) => o === "content")).toBe(true);
+  });
+
   it("换过动作再回到同一调用 ⇒ 重复段重新计，会再提示一次（不是一 run 只提示一次）", async () => {
     // a×3 失败（第 3 条提示）→ b 一次 → a×3 失败 ⇒ 第二段的第 3 条也必须提示：
     // 提示帽按「重复段」解除，否则第一次忽略就永远再也叫不醒。

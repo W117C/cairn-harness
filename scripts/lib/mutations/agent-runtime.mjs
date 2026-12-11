@@ -432,8 +432,18 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-repeat-nudge.test.ts",
     desc: "退回「不开也提示」：worker 的 tool_result 被追加尾注 ⇒ 看门比较的观察串从 ×4 相同被打散成 ×3+1 ⇒ orchestrator 卡死永不触发（m3c 实测形态），靶场按字节推的用量也被扰动",
-    apply: (s) => s.replace("      if (opts.stuckNudge === true) {\n", "      if (true) {\n"),
+    // 2026-12-11 重指：串行读提醒共用同一开关后，同形判断先出现在 serialRead 块；
+    // 本针仍守重复提示开关，必须带 detectStuck 上下文只命中第二处，变异意图不变。
+    apply: (s) => s.replace("        if (opts.stuckNudge === true) {\n          const action = stuckActionOf(output.name, output.args);\n          const verdict = detectStuck(stuckTurns);", "        if (true) {\n          const action = stuckActionOf(output.name, output.args);\n          const verdict = detectStuck(stuckTurns);"),
     expectFail: "缺省不开：worker / 靶场 / sidechat 那三条路径的事件流一字不动",
+  },
+  {
+    id: "loop-serial-read-nudge-defaults-on",
+    src: "src/agent/loop.ts",
+    test: "tests/loop-repeat-nudge.test.ts",
+    desc: "串行读提醒缺省开启 ⇒ worker / 靶场路径的 tool_result 被追加 [reads]，污染观察串与按字节用量（与重复提示同一开关纪律）",
+    apply: (s) => s.replace("        if (opts.stuckNudge === true) {\n          if (output.name === \"read_file\") {", "        if (true) {\n          if (output.name === \"read_file\") {"),
+    expectFail: "缺省不开串行读：连续读 6 个不同文件也不追加批量读提示",
   },
   {
     id: "loop-repeat-nudge-nags-every-repeat",

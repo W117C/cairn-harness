@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
+import { estimateTextTokens } from "../src/agent/text-budget";
 
 function wsOf(files: Record<string, string>): string {
   const ws = mkdtempSync(join(tmpdir(), "mem-evict-"));
@@ -66,7 +67,7 @@ describe("整段省略要点名（能力 8：可解释 + 给取回通道）", ()
     const r = await buildMemoryInjection({
       workspace: ws, globalRoot: join(ws, "global"), tokenBudget: 2000, queryText: "回滚步骤 部署窗口",
     });
-    const recallTokens = Math.ceil((r.recallBlock ?? "").length / 4);
+    const recallTokens = estimateTextTokens(r.recallBlock ?? "");
     expect(recallTokens, "RECALL 必须受份额帽约束").toBeLessThanOrEqual(2000 * 0.5 + 200);
     expect(r.project ?? "", "稳定段不许被 RECALL 挤空").toContain("ARCHITECTURE");
     expect(r.recall.length, "被摘掉的条目不再记账（没进模型）").toBeLessThanOrEqual(6);
