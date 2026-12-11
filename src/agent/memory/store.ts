@@ -260,6 +260,25 @@ export function parseIndex(raw: string): IndexEntry[] {
   return out;
 }
 
+/** 写路径专用的索引读取：**三态**，读失败必须抛，不许折成空串。
+ *
+ *  为什么单开一支（2026-12-11 实测 P0）：`readIndex` 走 `readOrNull`，而后者把 `missing` 与
+ *  `error` 一起压成 null ⇒ readIndex 把 null 折成 ""。写路径随后 `upsertIndexLine("", ...)`，
+ *  再把这一行**整份写回** MEMORY.md ⇒ 一次读失败就把整份索引重写成只剩当前一条。
+ *  实测（确定性，单例）：写 keep1/keep2/keep3 → 索引 3 行；`chmod 000 MEMORY.md` →
+ *  `writeTopic("newtopic")` **无异常返回** → 索引变 1 行，keep1/keep2/keep3 全丢，其余 topic
+ *  全部变成孤儿正文（索引是唯一地图 ⇒ 注入与 RECALL 同时看不见它们）。
+ *  读不到不是「没有」：`missing`（首次运行）才允许当空；`error`（权限/IO）必须 fail-closed。
+ *
+ *  只给**写路径**用。`checkMemoryConsistency` 这类只读体检继续用宽容版（它自己 try/catch 返回 null）。 */
+async function readIndexForWrite(dir: string, opts: MemoryIOOptions = {}): Promise<string> {
+  const outcome = await readOutcome(join(dir, MEMORY_INDEX), opts);
+  if (outcome.kind === "ok") return outcome.text;
+  if (outcome.kind === "missing") return "";
+  const why = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+  throw new MemoryError("call_failed", "MEMORY.md 读取失败，拒绝在未知内容上重写索引：" + why);
+}
+
 async function readIndex(dir: string, opts: MemoryIOOptions = {}): Promise<string> {
   return (await readOrNull(join(dir, MEMORY_INDEX), opts)) ?? "";
 }
@@ -522,7 +541,7 @@ export async function writeTopic(
   validateTopic(topic);
   return await serializeOn(dir, () => withMemberIo(opts, async () => {
     const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
+    const projected = upsertIndexLine(await readIndexForWrite(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
@@ -553,7 +572,7 @@ export async function appendTopic(
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
   return await serializeOn(dir, () => withMemberIo(opts, async () => {
-    const prev = await readTopicBody(dir, topic, opts);
+    const prev = await readTopicBodyForWrite(dir, topic, opts);
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
     // 摘要必须跟着 append 刷新：只取首行时，追加在尾部的新事实永远不在索引里
     //（记忆审计：最近改动窗只能救 12 条内；摘要刷新后所有 append 都可检索）。首行与新行各取
@@ -563,7 +582,7 @@ export async function appendTopic(
     const digestText = newLine !== "" && newLine !== firstLine
       ? clipCodepoints(firstLine, 40) + "；" + clipCodepoints(newLine, 40)
       : firstLine;
-    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, digestText));
+    const projected = upsertIndexLine(await readIndexForWrite(dir, opts), topic, indexLine(topic, type, nowISO, digestText));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
@@ -611,10 +630,10 @@ export async function replaceTopicIfMatches(
 ): Promise<{ matched: boolean; current: string | null; statsWarning?: string }> {
   validateTopic(topic);
   const cas = await serializeOn(dir, () => withMemberIo(opts, async () => {
-    const current = await readTopicBody(dir, topic, opts);
+    const current = await readTopicBodyForWrite(dir, topic, opts);
     if (current === null || current !== expected) return { matched: false, current };
     const firstLine = (body.split("\n")[0] ?? "").trim();
-    const projected = upsertIndexLine(await readIndex(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
+    const projected = upsertIndexLine(await readIndexForWrite(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO }, body);
@@ -666,6 +685,22 @@ export async function replaceTopicIfMatches(
 }
 
 /** 读 topic 正文（不含 frontmatter）。 */
+/** 写路径专用的正文读取：**三态**。`null` 只表示「文件不存在」（首次创建），
+ *  读失败必须抛——否则 `appendTopic` 会把「读不到旧正文」当成「没有旧正文」，
+ *  把整篇正文覆盖成只有新追加那一段。
+ *
+ *  实测（2026-12-11 P0，确定性单例）：先写「旧正文：不可丢的三条约定」→ `chmod 000 topic.md`
+ *  → `appendTopic("新增的一条")` **无异常返回** → 恢复权限后正文 = "新增的一条"，旧正文消失。
+ *  成员层反而是安全的（`noFollow:true` 时 readOutcome 把任何非 ENOENT 抛成 MemoryContainmentError）
+ *  —— 这恰好说明项目层该往同一个方向补。 */
+async function readTopicBodyForWrite(dir: string, topic: string, opts: MemoryIOOptions = {}): Promise<string | null> {
+  const outcome = await readOutcome(join(dir, validateTopic(topic) + ".md"), opts);
+  if (outcome.kind === "ok") return parseTopicDoc(outcome.text).body;
+  if (outcome.kind === "missing") return null;
+  const why = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+  throw new MemoryError("call_failed", topic + ".md 读取失败，拒绝在未知正文上追加/替换：" + why);
+}
+
 export async function readTopicBody(dir: string, topic: string, opts: MemoryIOOptions = {}): Promise<string | null> {
   const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"), opts);
   if (raw === null) return null;
@@ -727,7 +762,7 @@ export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOpti
     } catch {
       return false;
     }
-    const cur = await readIndex(dir, opts);
+    const cur = await readIndexForWrite(dir, opts);
     const kept = cur.split("\n").filter((l) => l.trim().length > 0 && !l.startsWith("- " + topic + " ·"));
     await writeFileAtomic(join(dir, MEMORY_INDEX), kept.length > 0 ? kept.join("\n") + "\n" : "", { guard: opts.guard });
     return true;
