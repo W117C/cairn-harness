@@ -46630,3 +46630,36 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - 我一边跑 `pnpm gates` 一边手动跑 `pnpm supervisor-check`，后者的 E1–E5 把 `fixtures/todo-app` 当 workspace，中间态让 `tests/replay-faces.test.ts` 的「跑前跑后整棵树逐字节不变」判据变红。**这不是回归**：清完残迹后同一用例 3/3 绿。纪律：`supervisor-check` 不许与 `gates` 并发。
 
 凭证：`e45d7c3f`（①）、`902c2e70`（②）
+
+## 2026-12-11 · 第 1396 页：5 条变异针脚因实现搬走而失效（逐条重指，意图不变）
+
+`pnpm mutate-needles-check` 报 5 条「针脚已不在源文件里（变异必然不生效——多半是被锚定的实现搬走了）」。这类红的危险在于：**变异不生效 ⇒ 判卷照样绿 ⇒ 那条判据从此没有任何人在守**。逐条把锚点改到实现的新位置，**变异意图一字不改**。
+
+| 针脚 | 文件 | 被谁搬走 | 新锚点 |
+|---|---|---|---|
+| `tool-result-implicit-string-coercion` | `src/agent/loop.ts` | 01a0c052 在同一行插进 `serialReadNote` | 仍把 `readToolOutput` 换成隐式 `String()` |
+| `loop-repeat-nudge-note-dropped` | `src/agent/loop.ts` | 同上 | 仍只丢 `repeatNote`，其余提醒（含串行读提醒）照旧 |
+| `supervise-retired-error-verdict-revived` | `src/agent/supervisor.ts` | 088a71e5 把 pass 收口提前 ⇒ 这行收窄成只判 `fail` | 仍把已删的「error」那一支加回去 |
+| `sidechat-append-checkpoint-before-repair` | `src/events/log.ts` | fa687076 之后无 signal 的 append 不再 fstat ⇒ 锚点变三元式 | 仍把回滚基线抹成 0 |
+| `remember-topic-replace-mismatch` | `src/agent/memory/store.ts` | ea774ea0 把写路径正文读取换成三态版 `readTopicBodyForWrite` | 仍拆掉精确命中检查 |
+
+改完：`mutate-needles-check` **全部锚点针脚可判定 ✅**（1754 条：阻断 0）。
+
+**顺带修掉一条由我自己引入的新告警**：`effectiveBoundary`（第 1395 页）为省掉全量投影复制了 `projectRaw` 的整套回退校验，两份一模一样 ⇒ 针脚 `if (target > boundary) {` 命中两处，变异只改第一处、第二处静默逃检。修法：抽成 `rewindTargetOf(e, id, boundary)`，两份实现共用同一份判据（三条规则与 `ProjectionError` 的 code / 文案逐字不变），针脚随之重指到共用函数。
+
+凭证：`8877ba4b`（抽函数）、`ab32e066`（重指 5 条）
+
+## 2026-12-11 · 第 1397 页：head-cert 全量判卷读数（干净树 e45d7c3）
+
+`head-cert-check` 在**干净 worktree** 里跑的那一趟，是这一轮唯一排除「我工作树里其他未提交东西」干扰的全量读数：
+
+- `TREE=e45d7c3 DIRTY_JUDGED=0 依赖完整=是`（该提交声明 12 项依赖，缺 0）；import 面 8465 条边、悬空 0；typecheck exit=0（0 报错）。
+- **Test Files 763 passed / Tests 8930 passed**，并发 maxWorkers=2，exit=0。
+- 认证门面 27 道：**26 绿 / 1 红**，红的是 `mutate-needles-check`（见第 1396 页，已修）。
+- 贴帽读数：8930 条里 **0 条**用时 ≥ 有效预算 80%；离帽余量最近的是 `tests/cli-surface.test.ts` 的 `--serve` 两格 8053ms/20000ms=40%。
+- ⚠️ 超预算（只出声不判红）：`docs-check` 1315ms > 名单 1300ms（本轮新增 11 页台账的直接代价）；`desktop-test` 33289ms > 名单 10000ms（**存量**，不是本轮引入）。
+
+**两条门之间的并发教训**（同第 1395 页第 ④ 条，这里补上量化后果）：
+
+- 我一边跑 `pnpm gates` 一边手动跑 `pnpm supervisor-check` ⇒ 后者把 `fixtures/todo-app` 当 workspace 的中间态，让 `tests/replay-faces.test.ts` 的「跑前跑后整棵树逐字节不变」判据变红；清完残迹后同一用例 3/3 绿。
+- 我 kill 掉外层 `gates` 之后，它派生的 `mutate-verify` 子进程成了孤儿继续跑（24 分钟后仍在验一笔已落后 3 笔的提交），并且**持有** `.worktrees/gate-mutate-verify` 的锁 ⇒ 下一趟 `mutate-verify` 直接 exit=2「正被占用」。SIGTERM 它们不接，得 SIGKILL 整个子孙链。**结论**：中断 `pnpm gates` 之后要 `pgrep -fl 'mutate-verify|gates.ts'` 确认没有孤儿再跑下一趟。
