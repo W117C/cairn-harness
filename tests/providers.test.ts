@@ -63,6 +63,15 @@ function usageOf(events: AgentEvent[]): UsageEvent | undefined {
   return events.find((e): e is UsageEvent => e.type === "usage");
 }
 
+/** 捕获拨号 URL 的假 fetch（端点归一判卷用）：转发给 stubFetch 回放。 */
+function urlCapturingFetch(seen: { url: string }, lines: string[]): typeof fetch {
+  const base = stubFetch(lines);
+  return (async (url: unknown, init?: RequestInit) => {
+    seen.url = String(url);
+    return base(url as string, init);
+  }) as unknown as typeof fetch;
+}
+
 describe.each([
   { key: "openai", dir: "openai", stream: streamOpenAI },
   { key: "anthropic", dir: "anthropic", stream: streamAnthropic },
@@ -135,6 +144,48 @@ describe("OpenAI 兼容网关的 baseURL 归一", () => {
     };
     await collect(streamOpenAI(USER, { apiKey: "test", baseURL: "https://example.test/v1", fetchImpl: stubFetch as unknown as typeof fetch }, [SPEC]));
     expect(seen).toBe("https://example.test/v1/chat/completions");
+  });
+});
+
+describe("端点归一：带版本尾缀的 baseURL 不再拼出 /v1/v1（配置示例那样填的必然翻车形状）", () => {
+  it("openai：带 query 的完整端点原样返回，/chat/completions 只拼到 pathname、query 不动", () => {
+    expect(chatCompletionsEndpoint("https://host/openai/deployments/x/chat/completions?api-version=2024-02-01"))
+      .toBe("https://host/openai/deployments/x/chat/completions?api-version=2024-02-01");
+    expect(chatCompletionsEndpoint("https://host/v1?api-version=1"))
+      .toBe("https://host/v1/chat/completions?api-version=1");
+    expect(chatCompletionsEndpoint("https://host/v1/?api-version=1"))
+      .toBe("https://host/v1/chat/completions?api-version=1");
+  });
+
+  it("anthropic：baseURL 已带 /v1 时只补 /messages；尾斜杠不拼出双斜杠；完整端点原样；缺省值不变", async () => {
+    const lines = await loadLines("anthropic/text-stream.sse");
+    const seen = { url: "" };
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1///", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1/messages", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("gemini：baseURL 已带 /v1beta 时只补 /models/…；尾斜杠不拼双斜杠；完整端点原样；缺省值不变", async () => {
+    const lines = await loadLines("gemini/text-stream.sse");
+    const seen = { url: "" };
+    const tail = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/v1beta", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/v1beta///", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: `https://api.example.com${tail}`, model: "custom-model", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://generativelanguage.googleapis.com${tail}`);
   });
 });
 

@@ -172,6 +172,19 @@ function geminiImageParts(m: ProviderMessage): Record<string, unknown>[] {
   return body;
 }
 
+/** 端点归一（与 anthropic.ts 的 v1 口径同源）：用户照配置层示例填的 baseURL 常带版本尾缀
+ *  （`…/v1beta`），裸拼 `/v1beta/models/…` 会拼出 `/v1beta/v1beta/models/…`；正文带尾斜杠
+ *  还会拼出 `//v1beta`。已以完整端点形状结尾（同时含 `/v1beta/models/` 与 `alt=sse`）则原样用；
+ *  已以 `/v1beta` 结尾只补 `/models/{model}:streamGenerateContent?alt=sse`；其余补齐整串。
+ *  与 openai.ts 的 chatCompletionsEndpoint 同构：无版本尾缀时输出与旧拼法逐字一致。 */
+function geminiStreamEndpoint(baseURL: string, model: string): string {
+  const trimmed = baseURL.replace(/\/+$/, "");
+  if (trimmed.includes("/v1beta/models/") && trimmed.includes("alt=sse")) return trimmed;
+  const tail = `/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+  if (trimmed.endsWith("/v1beta")) return `${trimmed}${tail}`;
+  return `${trimmed}/v1beta${tail}`;
+}
+
 /** 流式一轮对话：SSE chunk → 统一事件流。 */
 export async function* streamGemini(
   messages: ProviderMessage[],
@@ -205,7 +218,7 @@ export async function* streamGemini(
       attempt += 1;
       const est = await establishStream({
         label,
-        url: `${baseURL}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
+        url: geminiStreamEndpoint(baseURL, model),
         init: {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },

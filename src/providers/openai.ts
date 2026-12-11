@@ -170,10 +170,21 @@ function toWireTools(tools: OpenAiToolSpec[]): unknown[] {
 
 /** 自建/兼容网关的端点归一：给的可以是 base（`https://host/v1`），也可以是完整 endpoint。
  *  两侧代价不对称——按原样发一个 base 出去必然 404，而重复拼 `/chat/completions` 同样打不通。
- *  后缀已经是它就原样用（GLM_ENDPOINT 那种写法保持逐字可用），否则补齐。 */
+ *  后缀已经是它就原样用（GLM_ENDPOINT 那种写法保持逐字可用），否则补齐。
+ *  带 query 的端点（如 Azure 的 `?api-version=…`）必须先按 URL 解析：只对 pathname 判尾缀、
+ *  只往 pathname 上拼后缀、query 原样保留——纯字符串 endsWith 判不到尾缀时会把后缀拼到
+ *  query 后面（`?api-version=…/chat/completions`，必 404）。不可解析时回落到旧字符串逻辑。
+ *  无 query 时的输出与旧逻辑逐字一致（`https://api.deepseek.com/v1` → `…/v1/chat/completions`）。 */
 export function chatCompletionsEndpoint(base: string): string {
-  const trimmed = base.replace(/\/+$/, "");
-  return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
+  try {
+    const url = new URL(base);
+    url.pathname = url.pathname.replace(/\/+$/, "");
+    if (!url.pathname.endsWith("/chat/completions")) url.pathname += "/chat/completions";
+    return url.toString();
+  } catch {
+    const trimmed = base.replace(/\/+$/, "");
+    return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
+  }
 }
 
 /** 流式一轮对话：把 SSE 增量转成事件 —— delta.content → assistant_delta、
