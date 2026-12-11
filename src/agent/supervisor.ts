@@ -115,11 +115,21 @@ export interface SuperviseApprovalContract {
   maxStages: number;
 }
 
-/** 契约摘要（审批卡必显的最小面；与 pipeline 的「stages 全表」形态可区分）。 */
+/** 契约摘要（审批卡必显的最小面；与 pipeline 的「stages 全表」形态可区分）。
+ *
+ *  **budget=0 不是「上限 0 元」而是「没有上限」**（2026-12-11 修，loop 审计）：
+ *  `src/main/settings.ts` 的缺省是 `maxBudgetUsd: 0`，`src/main/agent-runner.ts` 只在
+ *  `maxBudgetUsd > 0` 时才给 orchestrator 传 budget，而 `src/agent/orchestrator-budget.ts`
+ *  的闸是 `if (!b || !(b.maxUsd > 0)) return false;` ⇒ 0 一路等于「成本闸恒放行」。
+ *  旧渲染把 0 印成 `budget=$0`，人在**唯一的人类决策点**上读到的是「这轮花不了一分钱」，
+ *  与真实约束**相反**。现在 0/非有限值一律渲染成「未配置（无上限）」。 */
 export function superviseApprovalDigest(c: SuperviseApprovalContract): string {
+  const budgetText = Number.isFinite(c.budget) && c.budget > 0
+    ? "$" + String(c.budget)
+    : "未配置（无上限）";
   return (
     "supervise 授权：goal=" + c.goal.slice(0, 60) +
-    " budget=$" + String(c.budget) +
+    " budget=" + budgetText +
     " forbidden=" + (c.forbidden.length > 0 ? c.forbidden.join(",") : "无") +
     " maxStages=" + String(c.maxStages)
   );
