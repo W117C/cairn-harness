@@ -2,10 +2,10 @@
 // 全局层 <appData>/memory/（可配：M2D_MEMORY_HOME / initMemoryHome，测试用临时目录）。
 // 读写是纯 fs 语义：frontmatter 解析往返不丢字段、modified 写入落账、索引 upsert、索引硬上限写入端拒绝。
 // 本模块是唯一知道记忆文件布局的地方；remember 工具与注入器都经它读写（写入口收敛 §8.1.8 第 4 条）。
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { mkdir, open, readFile, readdir, realpath, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
@@ -40,6 +40,46 @@ export function globalMemoryDir(): string {
   if (process.env.M2D_MEMORY_HOME) return process.env.M2D_MEMORY_HOME;
   if (memoryHomeOverride) return memoryHomeOverride;
   return join(homedir(), ".config", "cairn", "memory");
+}
+
+/** 工作区路径的**规范形**（只用于拼记忆目录与进程内锁键）。
+ *
+ *  为什么需要（2026-12-11，mem 审计）：`serializeOn` 的锁键是目录**字符串**，而记忆目录有两个生产入口，
+ *  一个归一一个不归一：
+ *   · `projectMemoryDir(workspace)` → `projectAgentPath(workspace, "memory")`（不 realpath）；
+ *   · `projectMemoryWriteDir(workspace)` → 先 `realpath(workspace)` 再拼。
+ *  工作区是软链时两者给出 `/var/.../ws/.agent/memory` 与 `/private/var/.../ws/.agent/memory` ⇒ **两把锁**
+ *  ⇒ 同进程内的写不再串行。实测（30 轮并发 `writeTopic`，两种拼法各一半）：**30 轮各丢一行索引**；
+ *  对照（同一字符串拼法）：0 丢。macOS 上工作区落在 /tmp、/var 下或用软链路径打开就成立，丢失是静默的。
+ *
+ *  只缓存**成功**的 realpath：工作区还不存在时退回 resolve，且不写缓存（否则先建目录再写会拿到旧形态）。
+ *  缓存有界（256 条，满了整表清空）——键是工作区路径，一个会话里只有个位数个。 */
+const WORKSPACE_CANONICAL_CACHE = new Map<string, string>();
+
+function canonicalLockKey(dir: string): string {
+  const key = resolve(dir);
+  const hit = WORKSPACE_CANONICAL_CACHE.get(key);
+  if (hit !== undefined) return hit;
+  // 从字面路径往上找到**第一段存在的祖先**再 realpath：写入那一刻目标文件/目录可能还不存在，
+  // 但对不出软链的前缀一定存在（工作区本身）。
+  const tail: string[] = [];
+  let probe = key;
+  let resolved: string | null = null;
+  for (let i = 0; i < 8; i++) {
+    try {
+      resolved = join(realpathSync(probe), ...tail.slice().reverse());
+      break;
+    } catch {
+      tail.push(basename(probe));
+      const parent = dirname(probe);
+      if (parent === probe) break;
+      probe = parent;
+    }
+  }
+  const out = resolved ?? key;
+  if (WORKSPACE_CANONICAL_CACHE.size >= 256) WORKSPACE_CANONICAL_CACHE.clear();
+  WORKSPACE_CANONICAL_CACHE.set(key, out);
+  return out;
 }
 
 export function projectMemoryDir(workspace: string): string {
@@ -496,7 +536,7 @@ export async function appendRootFile(workspace: string, kind: keyof typeof ROOT_
   // E9 收口（审查 S2-14）：末字节探测与 appendFile 是两步，两个并发 remember（交互 run +
   // 定时 unattended run 同工作区）会读到同一个旧末字节 => 都判「无需补换行」=> 条目粘成
   // 一行，"## " 分块解析被破坏。整段按文件路径串行（与 writeTopic 按 dir 串行同口径）。
-  await serializeOn(path, async () => {
+  await serializeOn(canonicalLockKey(path), async () => {
     await ensureDir(dirname(path));
     const fh = await open(
       path,
@@ -587,7 +627,7 @@ export async function writeTopic(
   opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const firstLine = (body.split("\n")[0] ?? "").trim();
     const projected = upsertIndexLine(await readIndexForWrite(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
@@ -602,7 +642,7 @@ export async function writeTopic(
 /** 追加一节到 topic（读-改-写**全程在锁里**）。
  *
  *  **为什么需要这一支**（2026-10-19 独立评审追出的 MEDIUM-HIGH）：`writeTopic` 拿的是**目录锁**
- *  （`serializeOn(dir, …)`），而追加形态的"读旧正文 → 拼新正文 → 写"原本**读在锁外**
+ *  （`serializeOn(canonicalLockKey(dir), …)`），而追加形态的"读旧正文 → 拼新正文 → 写"原本**读在锁外**
  *  （`remember.ts` 先 `readTopicBody` 再 `writeTopic`）⇒ 两个并发追加都读到同一份旧正文，
  *  第二个写把第一个**整个盖掉**（两笔都回执"已写入"）。实测：并发追加 FROM-A / FROM-B ⇒
  *  盘上只剩 FROM-B。`writeTopic` 的锁只护住了"写"那一段，护不住"读-改-写"这一整段。
@@ -619,7 +659,7 @@ export async function appendTopic(
   opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const prev = await readTopicBodyForWrite(dir, topic, opts);
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
     // 摘要必须跟着 append 刷新：只取首行时，追加在尾部的新事实永远不在索引里
@@ -656,7 +696,7 @@ export async function replaceRootFileIfMatches(
   content: string,
 ): Promise<{ matched: boolean; current: string | null }> {
   const path = await projectMemoryWritePath(workspace, rootFilePath(workspace, kind));
-  return await serializeOn(path, async () => {
+  return await serializeOn(canonicalLockKey(path), async () => {
     const current = await readOrNull(path);
     if (current === null || current !== expected) return { matched: false, current };
     await ensureDir(dirname(path));
@@ -677,7 +717,7 @@ export async function replaceTopicIfMatches(
   opts: MemoryIOOptions = {},
 ): Promise<{ matched: boolean; current: string | null; statsWarning?: string }> {
   validateTopic(topic);
-  const cas = await serializeOn(dir, () => withMemberIo(opts, async () => {
+  const cas = await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const current = await readTopicBodyForWrite(dir, topic, opts);
     if (current === null || current !== expected) return { matched: false, current };
     const firstLine = (body.split("\n")[0] ?? "").trim();
@@ -804,7 +844,7 @@ export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOpti
   // 审查 S2-11：必须与 writeTopic 同锁（dir 键）串行，索引走 tmp+rename。旧实现不在锁内
   // 且直写：并发 writeTopic 刚 rename 的新索引会被这里的旧全文覆盖（topic 文件在、
   // MEMORY.md 行丢 = 注入器与面板看不见），直写还可能被读到半截索引。
-  const removed = await serializeOn(dir, () => withMemberIo(opts, async () => {
+  const removed = await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     try {
       await unlink(path);
     } catch {
@@ -878,7 +918,7 @@ export async function readStats(
 
 /** 落账（与 writeTopic 同一把 dir 锁 + 原子替换；schema 恒 version 1）。 */
 export async function writeStats(dir: string, entries: Record<string, MemoryStat>, opts: MemoryIOOptions = {}): Promise<void> {
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const file: MemoryStatsFile = { version: 1, entries };
     await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2), { guard: opts.guard });
   }));
@@ -893,7 +933,7 @@ export async function updateStats<T>(
   mutate: (stats: Record<string, MemoryStat>) => Promise<{ value: T; next: Record<string, MemoryStat> | null }>,
   opts: MemoryIOOptions = {},
 ): Promise<T> {
-  return await serializeOn(dir, () => withMemberIo(opts, async () => {
+  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const stats = await readStats(dir, opts.onCorrupt, opts);
     const { value, next } = await mutate(stats);
     if (next !== null) {
