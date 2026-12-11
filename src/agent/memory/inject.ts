@@ -33,12 +33,13 @@ import {
   saveExternalRefDecision,
   updateStats,
   withExternalRefDecision,
-  rootFilePath,
   listTopics,
   isCompliantTopic,
   parseIndex,
   memberMemoryGuard,
   checkMemoryConsistency,
+  readProjectRootFile,
+  readProjectTopicBodyGuarded,
   MemoryContainmentError,
   type ExternalRefState,
   type MemoryIOOptions,
@@ -146,8 +147,22 @@ function sectionLabel(header: string): string {
   return m !== null ? m[1]! : header;
 }
 
+/** 读项目层根文件：软链那一条**跳过并出声**，不把整段记忆注入打成「不可用」。
+ *  （归属判据在 store 的 assertProjectMemoryReadPath；实测过软链会把外部文件逐字读进系统提示。） */
+async function readRootFileGuarded(workspace: string, kind: "architecture" | "preference" | "decision"): Promise<string | null> {
+  try {
+    return await readProjectRootFile(workspace, kind);
+  } catch (err) {
+    if (err instanceof MemoryContainmentError) {
+      console.warn("[memory] 项目层 " + kind + " 通过符号链接访问，已跳过（不注入）");
+      return null;
+    }
+    throw err;
+  }
+}
+
 async function archSection(workspace: string): Promise<Section | null> {
-  const raw = await readTextOrNull(rootFilePath(workspace, "architecture"));
+  const raw = await readRootFileGuarded(workspace, "architecture");
   if (raw === null || raw.trim().length === 0) return null;
   const bytes = Buffer.byteLength(raw, "utf8");
   if (bytes <= ARCH_OUTLINE_THRESHOLD_BYTES) {
@@ -164,13 +179,13 @@ async function archSection(workspace: string): Promise<Section | null> {
 /** remember(kind=preference) 的落点。整份注入（不做大纲裁剪）：偏好通常就是几条短句，
  *  裁成大纲反而丢掉的正是要遵守的那句话；超预算由下面的整行丢弃保尾部统一治理。 */
 async function preferencesSection(workspace: string): Promise<Section | null> {
-  const raw = await readTextOrNull(rootFilePath(workspace, "preference"));
+  const raw = await readRootFileGuarded(workspace, "preference");
   if (raw === null || raw.trim().length === 0) return null;
   return { header: "[PREFERENCES]", lines: raw.trimEnd().split("\n") };
 }
 
 async function decisionsSection(workspace: string, limit: number): Promise<Section | null> {
-  const raw = await readTextOrNull(rootFilePath(workspace, "decision"));
+  const raw = await readRootFileGuarded(workspace, "decision");
   if (raw === null || raw.trim().length === 0) return null;
   const entries = recentDecisionEntries(raw, limit);
   if (entries.length === 0) return null;
@@ -215,6 +230,8 @@ function isDormantIndexLine(line: string, stats: Record<string, import("./streng
  *  记了「检索练习」就是账实不符——落账点在 buildMemoryInjection 的淘汰之后（见
  *  recordRecallHitsForSurvivors）。picked 一并返回，供淘汰后对账。 */
 interface RecallSectionArgs {
+  /** 项目层读路径的归属校验要用它（软链防外泄）；成员层不传。 */
+  workspace?: string;
   dir: string;
   label: string;
   queryText: string | undefined;
@@ -292,7 +309,9 @@ async function prepareRecall(args: RecallSectionArgs): Promise<PreparedRecall | 
     // selectRecall 按「无正文不注」跳过那一条（与 lessons 的 splitLessonCandidates 同一道门）。
     let body: string | null = null;
     try {
-      body = await readTopicBody(args.dir, e.topic, args.io);
+      body = args.workspace !== undefined && args.entryScope === "project"
+        ? await readProjectTopicBodyGuarded(args.workspace, args.dir, e.topic)
+        : await readTopicBody(args.dir, e.topic, args.io);
     } catch (err) {
       if (err instanceof MemoryContainmentError) throw err;
       body = null;
@@ -529,14 +548,14 @@ export async function flushRecallHits(): Promise<void> {
  *  · **读不动的那一份只丢那一份**（`splitLessonCandidates`）——第 315 页把"整段消失但有人吭声"
  *    修成了降级可见，这一格修的是前半：**没有理由让一份名字不合规矩的文件吃掉整段记忆**，
  *    也没有理由让它占掉 `limit` 的一个槽位。 */
-async function lessonsSection(dir: string, limit: number): Promise<Section | null> {
+async function lessonsSection(workspace: string, dir: string, limit: number): Promise<Section | null> {
   const topics = (await listTopics(dir)).filter((t) => t.topic.startsWith(LESSON_TOPIC_PREFIX));
   if (topics.length === 0) return null;
   topics.sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : a.topic.localeCompare(b.topic)));
   const { keep, skipped } = splitLessonCandidates(topics, limit, isCompliantTopic);
   const lines: string[] = [];
   for (const t of keep) {
-    const body = await readTopicBody(dir, t.topic);
+    const body = await readProjectTopicBodyGuarded(workspace, dir, t.topic);
     if (body === null) continue;
     const d = parseLessonDigest(body);
     if (d === null) continue; // 无证据指针 ⇒ 不注入
@@ -709,7 +728,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     readProject ? archSection(opts.workspace) : null,
     readProject ? decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT) : null,
     readProject ? preferencesSection(opts.workspace) : null,
-    readProject ? lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT) : null,
+    readProject ? lessonsSection(opts.workspace, projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT) : null,
   ]);
   // 索引与正文的一致性体检（记忆审计 N3）：崩溃停在 writeTopic 的两次写之间会留下幽灵索引
   //（索引行在、正文不在 ⇒ 点进去读不到）或孤儿正文（正文在、索引行不在 ⇒ 索引是唯一的地图，
@@ -726,7 +745,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;
   const emptyRecall: RecallSectionResult = { section: null, picked: [], mode: "lexical" };
   const recallProj = readProject ? await recallSection({
-    dir: projDir, label: "项目层", queryText: opts.queryText, stats: projStats, limit: recallLimit, nowISO,
+    workspace: opts.workspace, dir: projDir, label: "项目层", queryText: opts.queryText, stats: projStats, limit: recallLimit, nowISO,
     ...(opts.embedding ? { embedding: opts.embedding } : {}), scopes, principal,
     ...(opts.authority ? { authority: opts.authority } : {}), entryScope: "project",
   }) : emptyRecall;

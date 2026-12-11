@@ -115,6 +115,54 @@ export function rootFilePath(workspace: string, kind: keyof typeof ROOT_FILES): 
   return projectAgentPath(workspace, ROOT_FILES[kind]);
 }
 
+/** 项目层**读**路径的归属校验：与写端 `projectMemoryWritePath` 同一条判据
+ *  （`resolveDeepest(expected) !== expected` ⇒ 中间有软链 ⇒ 拒）。
+ *
+ *  为什么读端也要（2026-12-11 实测安全问题，mem 审计）：写端从 2026-10 起就拒绝软链，读端没有对应闸。
+ *  实测：把 `.agent/ARCHITECTURE.md` 做成软链指向 /tmp 下的文件 → `buildMemoryInjectionSafe` 的
+ *  ARCHITECTURE 块**逐字出现该文件内容**。即被克隆/被投放的工作区可以在每一轮把用户可读的任意
+ *  文件（密钥、其它项目）送进模型上下文。成员层早就做对了（`noFollow` + guard），项目层漏了。
+ *
+ *  抛 `MemoryContainmentError`（MemoryError 子类）：调用方可以按「这一块不可用」处理，
+ *  而不要把它静默当成「没有这块」。 */
+export async function assertProjectMemoryReadPath(workspace: string, path: string): Promise<void> {
+  const root = await realpath(workspace);
+  const expected = join(root, relative(resolve(workspace), path));
+  if (await resolveDeepest(expected, "memory") !== expected) {
+    throw new MemoryContainmentError();
+  }
+}
+
+/** 读项目层根文件（ARCHITECTURE / PREFERENCES / DECISIONS），先过归属校验。 */
+export async function readProjectRootFile(workspace: string, kind: keyof typeof ROOT_FILES): Promise<string | null> {
+  const path = rootFilePath(workspace, kind);
+  await assertProjectMemoryReadPath(workspace, path);
+  return readOrNull(path);
+}
+
+/** 读项目层 topic 正文，先过归属校验（软链 topic 文件同样不许读进注入面）。 */
+export async function readProjectTopicBody(workspace: string, dir: string, topic: string): Promise<string | null> {
+  const path = join(dir, validateTopic(topic) + ".md");
+  await assertProjectMemoryReadPath(workspace, path);
+  const raw = await readOrNull(path);
+  return raw === null ? null : parseTopicDoc(raw).body;
+}
+
+/** 读项目层 topic 正文的**宽松**版：软链那一条跳过并出声，其余照读。
+ *  为什么不像 `assertProjectMemoryReadPath` 那样直接抛：一条坏 topic 吃掉整段记忆注入，
+ *  是这棵树反复修过的形状（同 `recallSection` 里「读不动的那一份只丢那一份」）。 */
+export async function readProjectTopicBodyGuarded(workspace: string, dir: string, topic: string): Promise<string | null> {
+  try {
+    return await readProjectTopicBody(workspace, dir, topic);
+  } catch (err) {
+    if (err instanceof MemoryContainmentError) {
+      console.warn("[memory] topic " + topic + " 通过符号链接访问，已跳过（不注入）");
+      return null;
+    }
+    throw err;
+  }
+}
+
 // ---- 错误分型（§8.1.4：「调用失败」与「无内容可沉淀」显式分型，mem0 main.py:963-969 教训）----
 export type MemoryErrorCode =
   | "call_failed" // 参数/IO/用法错误
