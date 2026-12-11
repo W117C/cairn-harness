@@ -168,7 +168,11 @@ export function selectRecall(
       pick: {
         topic: c.topic,
         type: c.type,
-        headline: c.digest.replace(/\s+/gu, " ").trim().slice(0, 80),
+        // 按**码点**截（2026-12-11）：`.slice(0, 80)` 数是 UTF-16 码元，第 80 个码元若落在
+        // emoji 中间就切出半个代理项——注入文本变成非法 UTF-16，JSON 序列化产出非法转义。
+        // 实测：首行 = 79 个 BMP 字符 + 😀（80 码点 / 81 码元）⇒ 抬头行以 \ud83d 结尾、
+        // hasLoneSurrogate=true。同文件早就有 clipByCodepoints，这一处漏了。
+        headline: clipByCodepoints(c.digest.replace(/\s+/gu, " ").trim(), HEADLINE_MAX_CHARS),
         excerpt: clipByCodepoints(c.body.trim(), RECALL_EXCERPT_MAX_CHARS),
         matched: s.matched,
         score: s.score,
@@ -182,6 +186,10 @@ export function selectRecall(
 }
 
 /** 按码点截断（半个字符都不许交出去；超长时用省略号收尾并说明截了多少）。 */
+/** RECALL 抬头行的码点帽。原先两处各自写字面量 80，改成一处常量——两处必须同值，
+ *  否则同一批条目在 lexical 与 hybrid 两条路上给出不同长度的抬头（同一份尺子原则）。 */
+export const HEADLINE_MAX_CHARS = 80;
+
 export function clipByCodepoints(text: string, maxChars: number): string {
   const chars = Array.from(text);
   if (chars.length <= maxChars) return text;

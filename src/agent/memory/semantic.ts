@@ -6,6 +6,7 @@ import {
   RECALL_MIN_SCORE,
   WAKE_MIN_SCORE,
   clipByCodepoints,
+  HEADLINE_MAX_CHARS,
   scoreRecallCandidates,
   selectRecall,
   type RecallInput,
@@ -157,7 +158,8 @@ export async function selectRecallHybrid(
       pick: {
         topic: candidate.topic,
         type: candidate.type,
-        headline: candidate.digest.replace(/\s+/gu, " ").trim().slice(0, 80),
+        // 与 retrieval 同一条尺子（码点，不是码元）：理由见 clipByCodepoints 的说明。
+        headline: clipByCodepoints(candidate.digest.replace(/\s+/gu, " ").trim(), HEADLINE_MAX_CHARS),
         excerpt: clipByCodepoints(candidate.body.trim(), RECALL_EXCERPT_MAX_CHARS),
         matched: exact?.matched ?? [],
         score: combined,
