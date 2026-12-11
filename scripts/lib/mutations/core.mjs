@@ -250,7 +250,10 @@ export const MUTATIONS = [
     src: "src/providers/anthropic.ts",
     test: "tests/provider-cache-usage.test.ts",
     desc: "总输入退回只报 input_tokens（Anthropic 的该字段**不含**缓存读写量 → 长会话输入少算一个量级，底栏 1.5k 而模型实吃 300k）",
-    apply: (s) => s.replace("inputTokens: (inputTokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),", "inputTokens: inputTokens ?? 0,"),
+    // 2026-12-11 重指：d16f69d0 把发事件条件收成 input/output 双必填才发，
+    // 这里的加总随之从 `(inputTokens ?? 0) + …` 改成非空分支下的必填加总 `inputTokens + …`。
+    // 变异意图不变——仍只报 input_tokens 本身（总量排除 cache 分块），分块另列照旧。
+    apply: (s) => s.replace("inputTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),", "inputTokens,"),
     expectFail: "input_tokens 不含缓存 ⇒ 事件 inputTokens 补成含缓存总输入，分块另列",
   },
   {
