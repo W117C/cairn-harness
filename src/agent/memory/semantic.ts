@@ -9,6 +9,7 @@ import {
   HEADLINE_MAX_CHARS,
   scoreRecallCandidates,
   selectRecall,
+  passesRecallFloor,
   type RecallInput,
   type RecallPick,
   type RecallWordScore,
@@ -143,9 +144,22 @@ export async function selectRecallHybrid(
     const lexicalNormalized = lexicalScore / (1 + lexicalScore);
     const combined = HYBRID_LEXICAL_WEIGHT * lexicalNormalized + HYBRID_SEMANTIC_WEIGHT * semanticScore;
     const dormant = candidate.stat?.dormant === true;
+    // 休眠保持与词面路径同尺：selectRecall 里休眠只看分数（s.score <
+    // WAKE_MIN_SCORE 才不出场），不走 passesRecallFloor 的单命中收紧，
+    // 故这里不新收紧。非休眠且词面有证据（exact !== undefined 且
+    // lexicalScore > 0）时，词面分已过 RECALL_MIN_SCORE 却只命中一个
+    // 常见词（minDf > 1）⇒ passesRecallFloor 为假，语义分不得单独放行；
+    // 词面为零的改写命中（exact 缺席）仍靠 semanticScore 入选。
+    const lexicalFloorBlocked =
+      !dormant &&
+      exact !== undefined &&
+      lexicalScore > 0 &&
+      lexicalScore >= RECALL_MIN_SCORE &&
+      !passesRecallFloor(exact, RECALL_MIN_SCORE);
     const passes = dormant
       ? semanticScore >= DORMANT_SEMANTIC_MIN || lexicalScore >= WAKE_MIN_SCORE
-      : semanticScore >= HYBRID_SEMANTIC_MIN || lexicalScore >= RECALL_MIN_SCORE;
+      : !lexicalFloorBlocked &&
+        (semanticScore >= HYBRID_SEMANTIC_MIN || lexicalScore >= RECALL_MIN_SCORE);
     if (!passes) return;
     const strength = candidate.stat === undefined
       ? 1
