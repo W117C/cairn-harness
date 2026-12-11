@@ -216,7 +216,9 @@ export function attachSmokeProbe(win: BrowserWindow, deps: { app: App; workspace
         }
         if (!sidebarClicked) failed.push(`侧栏未定位到会话 ${sessionId} 的条目行（真点击路径没走通）`);
         if (sidebarRows < 1) failed.push(`侧栏条目计数 ${sidebarRows} < 1（新建会话没出现在侧栏）`);
-        if (!pickerTitle || !pickerTitle.startsWith("模型：")) {
+        // 两个合法态：未选模型（demoDesc 直说事实）与已选模型（"模型：…"）。
+        // 阶段 3.6 把未选态文案改成直说事实后，旧断言只认后者会假红。
+        if (!pickerTitle || !(pickerTitle.startsWith("模型：") || pickerTitle.startsWith("未选择模型时"))) {
           failed.push(`ModelPicker 描述缺席或不合规：${JSON.stringify(pickerTitle)}`);
         }
         if (failed.length > 0) {
