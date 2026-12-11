@@ -5,7 +5,7 @@
 import type { AgentEvent } from "../events";
 import { WorkerMergeReview } from "./worker-merge";
 import { worktreeDiff, worktreePathFor } from "./worktree";
-import { clipWorkerSummary, scanModelOutput, workerVerificationEvidence } from "./worker-report";
+import { clipWorkerReportWithVerdict, scanModelOutput, workerVerificationEvidence } from "./worker-report";
 import { lastAssistantText } from "./worker-prompt";
 import { spentUsdFor } from "./orchestrator-join";
 import { workerThreadFields, type WorkerHandle } from "./orchestrator-types";
@@ -147,7 +147,9 @@ export class WorkerFinish {
     settlePendingApprovals(status);
     const report = lastAssistantText(w.events) ?? "";
     const scanned = scanModelOutput(report).text;
-    const clipped = clipWorkerSummary(scanned);
+    // 先对原文解析 verdict 再裁剪：报告把契约行写在末尾，头部裁剪会把 verdict 行切掉，
+    // 下游 gate/supervise 对着残本 parseVerdict 就永远 unspecified（本笔 #9 的根因链）。
+    const clipped = clipWorkerReportWithVerdict(scanned).clipped;
     if (status === "done") {
       // ---- M3b write mode：done → diff 快照 + 安全 gate 流水（先于 agent_result，面板先有 diff）----
       await this.opts.emit({
