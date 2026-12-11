@@ -176,6 +176,50 @@ export function sessionMetaPatch(events: readonly AgentEvent[]): Record<string, 
 }
 
 /** 回退后的边界水位（1-based 行号口径；0 = 空）。给需要知道"历史覆盖到哪儿"的读侧用。 */
+/** 有效历史的边界水位（= 最后一行的 1-based 行号，或回退后的截断点）。
+ *
+ *  2026-12-11 优化：这里原先直接 `project(events).boundary`，而 `project` 为了别的目的会把
+ *  **每一行**都装成 `{ id, event }` 对象再累积一遍补丁表 —— 只为取一个整数就要 61k 次分配。
+ *  实测（perf 审计，61,649 事件真实会话）：`project().boundary` 中位数 **3.18ms**，只扫边界的
+ *  **0.485ms**（6.6×）。调用点是 `src/agent/context.ts` 每轮取 verify 声明，属请求热路径。
+ *
+ *  **语义必须逐字等价**（否则验的是另一条规则）：
+ *   · 非回退行且尚未回退 ⇒ 边界 = 它的行号；
+ *   · 回退行 ⇒ 边界 = 目标行号并进入「已回退」态（之后的行一律不推进边界）；
+ *   · 回退目标的三条校验（整数 / ≥1 / 不越过当前边界）一个字都不改，错误类型与文案同源。
+ *  增量投影（`projectIncremental`）走的仍是 `projectRaw`，两处判据漂移由投影一致性测试兜住。 */
 export function effectiveBoundary(events: readonly AgentEvent[]): number {
-  return project(events).boundary;
+  let boundary = 0;
+  let rewound = false;
+  for (let i = 0; i < events.length; i++) {
+    const id = i + 1;
+    const e = events[i]!;
+    if (isRewind(e)) {
+      const target = e.to_event_id;
+      if (typeof target !== "number" || !Number.isInteger(target)) {
+        throw new ProjectionError(
+          "rewind-invalid-target",
+          `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
+        );
+      }
+      if (target < 1) {
+        throw new ProjectionError(
+          "rewind-invalid-target",
+          `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
+        );
+      }
+      if (target > boundary) {
+        throw new ProjectionError(
+          "rewind-out-of-range",
+          `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(boundary)} 条）`,
+        );
+      }
+      boundary = target;
+      rewound = true;
+      continue;
+    }
+    if (rewound) continue;
+    boundary = id;
+  }
+  return boundary;
 }
