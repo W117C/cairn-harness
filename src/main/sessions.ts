@@ -55,17 +55,19 @@ async function readHeadLine(p: string): Promise<string | null> {
   try {
     const chunks: Buffer[] = [];
     let got = 0;
-    let scanned = 0; // 已找过换行的字节数（避免每段重扫全串）
     while (got < HEAD_MAX_BYTES) {
       const buf = Buffer.alloc(Math.min(HEAD_PROBE_BYTES, HEAD_MAX_BYTES - got));
       const { bytesRead } = await fh.read(buf, 0, buf.length, got);
       if (bytesRead === 0) break;
-      chunks.push(buf.subarray(0, bytesRead));
+      const piece = buf.subarray(0, bytesRead);
+      const nl = piece.indexOf(0x0a);
+      if (nl >= 0) {
+        chunks.push(piece.subarray(0, nl));
+        got += nl;
+        return Buffer.concat(chunks, got).toString("utf8");
+      }
+      chunks.push(piece);
       got += bytesRead;
-      const joined = Buffer.concat(chunks, got);
-      const nl = joined.indexOf(0x0a, scanned);
-      if (nl >= 0) return joined.subarray(0, nl).toString("utf8");
-      scanned = joined.length;
     }
     if (got === 0) return null;
     return Buffer.concat(chunks, got).toString("utf8"); // 无换行的整份就一行

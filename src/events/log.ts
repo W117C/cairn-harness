@@ -292,8 +292,52 @@ export async function replay(path: string, untilEventId?: string): Promise<Agent
 const replayCache = new Map<string, ReplayCacheEntry>();
 /** line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
  *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */
-interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[] }
+interface ReplayCacheEntry { dev: number; ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[] }
 const REPLAY_CACHE_MAX = 32;
+
+function scanCompletedLines(
+  buf: Buffer,
+  startLine: number,
+  priorTailBad: readonly number[],
+): { fresh: AgentEvent[]; bad: number[]; consumed: number; done: number; midBad: number[] } {
+  const fresh: AgentEvent[] = [];
+  const bad: number[] = [];
+  let lastGood = 0;
+  let pos = 0;
+  let done = 0;
+  // 按 0x0a 字节边界扫完整行：换行字节绝不落在多字节 UTF-8 序列内部，
+  // 从而避免先 decode 再用 Buffer.byteLength 重算偏移时因 U+FFFD 替换字符引起的字节漂移。
+  while (pos < buf.length) {
+    const nl = buf.indexOf(0x0a, pos);
+    if (nl < 0) break;
+    done++;
+    const rawLine = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    const t = rawLine.trim();
+    if (!t) continue;
+    const abs = startLine + done;
+    const e = parseReplayLine(t);
+    if (e) {
+      lastGood = abs;
+      fresh.push(e);
+    } else {
+      bad.push(abs);
+    }
+  }
+  const midBad = [...(fresh.length > 0 ? priorTailBad : []), ...bad.filter((l) => l < lastGood)];
+  return { fresh, bad, consumed: pos, done, midBad };
+}
+
+function readRangeSync(fd: number, offset: number, len: number): Buffer {
+  const buf = Buffer.allocUnsafe(len);
+  let totalRead = 0;
+  while (totalRead < len) {
+    const n = readSync(fd, buf, totalRead, len - totalRead, offset + totalRead);
+    if (n === 0) break;
+    totalRead += n;
+  }
+  return totalRead === len ? buf : buf.subarray(0, totalRead);
+}
 
 function parseReplayLine(t: string): AgentEvent | null {
   let parsed: unknown;
@@ -335,8 +379,8 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
   try {
     const st = fstatSync(fd);
     const cached = replayCache.get(path);
-    if (!cached || cached.ino !== st.ino || cached.offset > st.size) {
-      // 首访 / 文件被重建（inode 变化）/ 被截断 → 从同一个句柄全量解析并重建缓存
+    if (!cached || cached.dev !== st.dev || cached.ino !== st.ino || cached.offset > st.size) {
+      // 首访 / 文件被重建（dev 或 inode 变化）/ 被截断 → 从同一个句柄全量解析并重建缓存
       const chunks: Buffer[] = [];
       const buf = Buffer.allocUnsafe(64 * 1024);
       for (;;) {
@@ -344,57 +388,24 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
         if (bytesRead === 0) break;
         chunks.push(Buffer.from(buf.subarray(0, bytesRead)));
       }
-      const raw = Buffer.concat(chunks).toString("utf8");
-      const events: AgentEvent[] = [];
-      const bad: number[] = [];
-      let offset = 0;
-      let lastGood = 0;
-      const allParts = raw.split("\n");
-      const completeInit = raw === "" ? [] : allParts.slice(0, -1);
-      for (let i = 0; i < completeInit.length; i++) {
-        const rawLine = completeInit[i];
-        offset += Buffer.byteLength(rawLine, "utf8") + 1;
-        const t = rawLine.trim();
-        if (!t) continue;
-        const e = parseReplayLine(t);
-        if (e) { lastGood = i + 1; events.push(e); } else bad.push(i + 1);
-      }
-      const midBad = bad.filter((l) => l < lastGood);
+      const rawBuf = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
+      const { fresh, bad, consumed, done, midBad } = scanCompletedLines(rawBuf, 0, []);
       if (midBad.length > 0) throw midBadLineError(path, midBad);
       if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
       if (replayCache.size >= REPLAY_CACHE_MAX) {
         const oldest = replayCache.keys().next().value;
         if (oldest !== undefined) replayCache.delete(oldest);
       }
-      const entry: ReplayCacheEntry = { ino: st.ino, offset, events, line: completeInit.length, tailBad: bad };
+      const entry: ReplayCacheEntry = { dev: st.dev, ino: st.ino, offset: consumed, events: fresh, line: done, tailBad: bad };
       replayCache.set(path, entry);
       return entry.events.slice();
     }
     // 增量：只读上次偏移之后的完整行（半写尾行留待完整落盘——不推进偏移、不重复解析）
     const len = st.size - cached.offset;
     if (len <= 0) return cached.events.slice();
-    const fresh: AgentEvent[] = [];
-    const bad: number[] = [];
-    let lastGood = 0;
-    let consumed = 0;
-    let done = 0; // 本批消费的完整行数（含空行/坏行——它们同样占行号）
-    const buf = Buffer.allocUnsafe(len);
-    readSync(fd, buf, 0, len, cached.offset);
-    const text = buf.toString("utf8");
-    const parts = text.split("\n");
-    const complete = parts.slice(0, -1); // 最后一段是尾行（空串=到 EOF；否则半写）
-    done = complete.length;
-    for (let i = 0; i < complete.length; i++) {
-      const rawLine = complete[i];
-      consumed += Buffer.byteLength(rawLine, "utf8") + 1;
-      const t = rawLine.trim();
-      if (!t) continue;
-      const abs = cached.line + i + 1;
-      const e = parseReplayLine(t);
-      if (e) { lastGood = abs; fresh.push(e); } else bad.push(abs);
-    }
+    const slice = readRangeSync(fd, cached.offset, len);
+    const { fresh, bad, consumed, done, midBad } = scanCompletedLines(slice, cached.line, cached.tailBad);
     // 跨批裁决：上一批留下的尾坏，只要本批出现新事件就已离开尾部 ⇒ 与 replay 同判必炸。
-    const midBad = [...(fresh.length > 0 ? cached.tailBad : []), ...bad.filter((l) => l < lastGood)];
     if (midBad.length > 0) throw midBadLineError(path, midBad);
     if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
     cached.events.push(...fresh);

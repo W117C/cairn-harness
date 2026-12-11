@@ -270,8 +270,25 @@ export class McpManager {
   /** 已试过的重连次数（手工 connect 时清零；上限见 MCP_MAX_RECONNECTS）。 */
   private readonly reconnects = new Map<string, number>();
   private readonly reconnecting = new Set<string>();
+  /** 正在运行中的重连循环（用于 disconnectPlugin / disconnectAll / 手工 connect 等候收束，避免关停后复活）。 */
+  private readonly reconnectTasks = new Map<string, Promise<void>>();
+  /** 按连接键递增的代次：局部 disconnectPlugin / 手工重连可单独使在途重连失效，而不必全局 disconnectAll。 */
+  private readonly keyGenerations = new Map<string, number>();
   private readonly connectTimeoutMs: number;
   private readonly callTimeoutMs: number;
+
+  private keyGeneration(k: string): number {
+    return this.keyGenerations.get(k) ?? 0;
+  }
+
+  private staleAttempt(k: string, generation: number, keyGen: number): boolean {
+    return (
+      this.closing !== null ||
+      this.generation !== generation ||
+      this.closingKeys.has(k) ||
+      this.keyGeneration(k) !== keyGen
+    );
+  }
 
   constructor(factory?: McpClientFactory, connectTimeoutMs: number = DEFAULT_MCP_CONNECT_MS, callTimeoutMs: number = DEFAULT_MCP_CALL_MS) {
     this.factory = factory ?? (async (cfg) => defaultClientFactory(cfg));
@@ -296,11 +313,20 @@ export class McpManager {
       if (!existing.error) return { ok: true, tools: existing.tools };
       this.connections.delete(k);
     }
-    // 手工/初次 connect：记下入参（自动重连要用）并把计数归零。
+    // 手工/初次 connect：记下入参（自动重连要用）并把计数归零；同时使任何在途后台重连失效并等待其退场，避免并发握手。
     this.retryable.set(k, { cfg, ...(roots !== undefined ? { roots } : {}) });
     this.reconnects.delete(k);
     const generation = this.generation;
-    const attempt = this.connectOnce(plugin, server, cfg, roots, k, generation).finally(() => {
+    const keyGen = this.keyGeneration(k) + 1;
+    this.keyGenerations.set(k, keyGen);
+    const activeReconnect = this.reconnectTasks.get(k);
+    const attempt = (async (): Promise<McpConnectResult> => {
+      if (activeReconnect) await activeReconnect.catch(() => undefined);
+      if (this.staleAttempt(k, generation, keyGen)) {
+        return { ok: false, tools: [], error: "MCP 连接正在关闭，暂不接受新连接" };
+      }
+      return this.connectOnce(plugin, server, cfg, roots, k, generation, keyGen);
+    })().finally(() => {
       if (this.inflight.get(k) === attempt) this.inflight.delete(k);
     });
     this.inflight.set(k, attempt);
@@ -315,38 +341,45 @@ export class McpManager {
    *  退出中 / 代次已变 / 这一路正在手工关闭 ⇒ 一律不重连，否则迟到回调会把刚关掉的服务复活。 */
   private scheduleReconnect(plugin: string, server: string, k: string, generation: number): void {
     if (this.closing !== null || this.generation !== generation) return;
-    if (this.closingKeys.has(k)) return;
+    if (this.closingKeys.has(k) || this.reconnecting.has(k)) return;
     const params = this.retryable.get(k);
     if (params === undefined) return; // 没有入参就没法原样重放这一轮握手
     const already = this.reconnects.get(k) ?? 0;
     if (already >= McpManager.MAX_RECONNECTS) return;
+    const keyGen = this.keyGeneration(k);
     this.reconnecting.add(k);
-    void (async () => {
-      let attempts = already;
-      let lastReason = "";
-      while (attempts < McpManager.MAX_RECONNECTS) {
-        attempts += 1;
-        this.reconnects.set(k, attempts);
-        try {
-          const result = await this.connectOnce(plugin, server, params.cfg, params.roots, k, generation);
-          if (result.ok) {
-            this.reconnecting.delete(k);
-            // 工具回到运行时面才算真的修好；只改状态是半截修好。
-            this.onServerUp?.(plugin, server, result.tools);
-            return;
+    const task = (async () => {
+      try {
+        let attempts = already;
+        let lastReason = "";
+        while (attempts < McpManager.MAX_RECONNECTS) {
+          attempts += 1;
+          this.reconnects.set(k, attempts);
+          try {
+            const result = await this.connectOnce(plugin, server, params.cfg, params.roots, k, generation, keyGen);
+            if (this.staleAttempt(k, generation, keyGen)) return;
+            if (result.ok) {
+              // 工具回到运行时面才算真的修好；只改状态是半截修好。
+              this.onServerUp?.(plugin, server, result.tools);
+              return;
+            }
+            lastReason = result.error ?? "未知失败";
+          } catch (err) {
+            lastReason = err instanceof Error ? err.message : String(err);
           }
-          lastReason = result.error ?? "未知失败";
-        } catch (err) {
-          lastReason = err instanceof Error ? err.message : String(err);
+          if (this.staleAttempt(k, generation, keyGen)) return;
         }
-        if (this.closing !== null || this.generation !== generation || this.closingKeys.has(k)) {
+        if (!this.staleAttempt(k, generation, keyGen)) {
+          this.markReconnectFailed(k, plugin, server, lastReason, attempts);
+        }
+      } finally {
+        if (this.reconnectTasks.get(k) === task) {
+          this.reconnectTasks.delete(k);
           this.reconnecting.delete(k);
-          return;
         }
       }
-      this.reconnecting.delete(k);
-      this.markReconnectFailed(k, plugin, server, lastReason, attempts);
     })();
+    this.reconnectTasks.set(k, task);
   }
 
   /** 停手时把原因留在状态上：只说"失败"等于让业主去猜是配置错了还是进程起不来。 */
@@ -368,6 +401,7 @@ export class McpManager {
     roots: McpExpandRoots | undefined,
     k: string,
     generation: number,
+    keyGen: number,
   ): Promise<McpConnectResult> {
     const resolved = roots ? expandMcpConfig(cfg, roots) : cfg;
     let client: Client | undefined;
@@ -400,8 +434,8 @@ export class McpManager {
           grade: mcpGradeOf((t as { annotations?: unknown }).annotations),
         };
       });
-      // 握手期间退出已开始：这条连接属于被放弃的那一轮，关掉且**不入表**（否则退出后服务会复活）。
-      if (generation !== this.generation || this.closingKeys.has(k)) {
+      // 握手期间退出或被局部取消：这条连接属于被放弃的那一轮，关掉且**不入表**（否则关闭后服务会复活）。
+      if (this.staleAttempt(k, generation, keyGen)) {
         try {
           await client.close();
         } catch {
@@ -440,8 +474,8 @@ export class McpManager {
       }
       await this.killStdioLeftover(transport);
       const msg = err instanceof Error ? err.message : String(err);
-      // 退出已经开始时不缓存失败态：statuses() 在 disconnectAll 之后必须是空的。
-      if (generation !== this.generation || this.closingKeys.has(k)) return { ok: false, tools: [], error: msg };
+      // 退出或局部关闭已经开始时不缓存失败态：disconnect 后 statuses() 必须保持干净。
+      if (this.staleAttempt(k, generation, keyGen)) return { ok: false, tools: [], error: msg };
       this.connections.set(k, {
         plugin, server,
         client: undefined as unknown as Client,
@@ -521,7 +555,12 @@ export class McpManager {
     if (this.closing) return this.closing;
     const close = (async (): Promise<void> => {
       this.generation++;
-      const keys = new Set([...this.connections.keys(), ...this.inflight.keys(), ...this.closingKeys.keys()]);
+      const keys = new Set([
+        ...this.connections.keys(),
+        ...this.inflight.keys(),
+        ...this.reconnectTasks.keys(),
+        ...this.closingKeys.keys(),
+      ]);
       await Promise.all([...keys].map((key) => this.disconnectKey(key)));
     })();
     this.closing = close;
@@ -537,17 +576,27 @@ export class McpManager {
   /** 撤回信任只关闭该插件的连接；同一连接的局部关闭与全局退出共用收尾。 */
   async disconnectPlugin(plugin: string): Promise<void> {
     const prefix = plugin + "::";
-    const keys = new Set([...this.connections.keys(), ...this.inflight.keys(), ...this.closingKeys.keys()]);
+    const keys = new Set([
+      ...this.connections.keys(),
+      ...this.inflight.keys(),
+      ...this.reconnectTasks.keys(),
+      ...this.closingKeys.keys(),
+    ]);
     await Promise.all([...keys].filter((key) => key.startsWith(prefix)).map((key) => this.disconnectKey(key)));
   }
 
   private async disconnectKey(key: string): Promise<void> {
     const existing = this.closingKeys.get(key);
     if (existing) return existing;
+    this.keyGenerations.set(key, this.keyGeneration(key) + 1);
+    this.retryable.delete(key);
+    this.reconnects.delete(key);
     const close = Promise.resolve().then(async () => {
       await this.inflight.get(key);
+      await this.reconnectTasks.get(key);
       const conn = this.connections.get(key);
       this.connections.delete(key);
+      this.reconnecting.delete(key);
       try {
         await conn?.client?.close();
       } catch {

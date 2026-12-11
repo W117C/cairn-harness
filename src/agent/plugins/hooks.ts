@@ -13,10 +13,12 @@
 // 四档折进**同一套**决策/回注/错误语义，只有措辞按传输区分（把 HTTP 503 说成「非零退出 503」、把请求中止说成
 // 「SIGKILL 强杀」都是假话）；成功但有条件的事（剥过密钥、只回了一半）走 `notes`，同样进可见回执。
 // agent 档仍未兑现：装载期按「未兑现」拒载并出声，不是运行时一行刷掉的警告。
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isShellFamily, staticRisk } from "../../permissions/risk";
 import { redactSecrets } from "../../events/redact";
+import { readBodyCapped } from "../../net";
 import { createChunkText } from "../../tools/output-ring";
 import type { PermissionMode } from "../../permissions/modes";
 import type { McpGrade } from "../../permissions/autonomy";
@@ -462,6 +464,8 @@ function defaultExec(): HookExecFn {
 
 /** http 档的缺省传输：真 fetch，带超时（到点 AbortSignal 抛，落进非阻塞错误）与体积帽。
  *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。 */
+const HOOK_HTTP_BODY_BYTE_CAP = HOOK_OUTPUT_CAP * 12;
+
 function defaultFetch(): HookFetchFn {
   return async (url, init) => {
     const res = await fetch(url, {
@@ -470,7 +474,8 @@ function defaultFetch(): HookFetchFn {
       body: init.body,
       signal: AbortSignal.timeout(init.timeoutMs),
     });
-    return { status: res.status, body: (await res.text()).slice(0, HOOK_OUTPUT_CAP * 4) };
+    const capped = await readBodyCapped(res, HOOK_HTTP_BODY_BYTE_CAP, undefined, { oversizedHeader: "truncate" });
+    return { status: res.status, body: capped.text.slice(0, HOOK_OUTPUT_CAP * 4) };
   };
 }
 
@@ -857,13 +862,7 @@ export class HookEngine {
     return h.pluginRoot || this.opts.workspace;
   }
 
-  private async persistOverflow(h: LoadedHookDef, event: HookEventName, full: string): Promise<string> {
-    const dir = this.opts.overflowDir ?? join(this.opts.pluginDataRoot, "overflow");
-    await mkdir(dir, { recursive: true });
-    const file = join(dir, event + "-" + h.plugin + "-" + String(Date.now()) + ".txt");
-    await writeFile(file, full, "utf8");
-    return file;
-  }
+let overflowSeq = 0;
 }
 
 /** 决策合并（deny > ask > allow）。 */

@@ -473,7 +473,7 @@ export const apply_patch: Tool = {
     let output = summary;
     for (const p of prepared) {
       const diag = await collectDiagnostics(ctx.workspace, p.abs);
-      if (diag !== "") output = await appendImpact(ctx, p.rel, output + diag);
+      output = await appendImpact(ctx, p.rel, output + diag);
     }
     return {
       ok: true,
