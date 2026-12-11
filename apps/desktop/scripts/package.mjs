@@ -169,7 +169,21 @@ async function packageDesktop(options) {
     cpSync(join(desktopDir, "src/renderer/public/brand/cairn.icns"), join(appDir, "Contents/Resources/cairn.icns"));
     const appRes = join(appDir, "Contents/Resources/app");
     run("pnpm", ["--filter=cairn-harness", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", appRes], { cwd: repoRoot });
-    run("pnpm", ["--filter=cairn-desktop", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", join(appRes, "apps/desktop")], { cwd: repoRoot });
+    // 根包 deploy 已把 apps/desktop/ 骨架带进来（workspace 注入），目标目录非空：
+    // 先收起其源码树，只留空壳再 deploy 桌面依赖树，最后把源码树搬回去。
+    const nestedDesktop = join(appRes, "apps/desktop");
+    const desktopSrcStash = join(dirname(appRes), "desktop-src-stash");
+    if (existsSync(nestedDesktop)) { renameSync(nestedDesktop, desktopSrcStash); mkdirSync(nestedDesktop, { recursive: true }); }
+    try {
+      run("pnpm", ["--filter=cairn-desktop", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", nestedDesktop], { cwd: repoRoot });
+    } finally {
+      if (existsSync(desktopSrcStash)) {
+        for (const entry of readdirSync(desktopSrcStash)) {
+          if (!existsSync(join(nestedDesktop, entry))) renameSync(join(desktopSrcStash, entry), join(nestedDesktop, entry));
+        }
+        rmSync(desktopSrcStash, { recursive: true, force: true });
+      }
+    }
     // Nested workspace ignore rules omit generated files from deploy, even with a files whitelist.
     for (const directory of ["dist", "dist-electron"]) {
       cpSync(join(desktopDir, directory), join(appRes, "apps/desktop", directory), { recursive: true });
