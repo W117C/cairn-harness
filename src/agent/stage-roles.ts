@@ -61,11 +61,13 @@ export interface BuiltinRole {
 }
 
 export const BUILTIN_ROLES: Record<string, BuiltinRole> = Object.freeze({
+  // supervise 凭据缺席时只回落到报告里的 verdict 契约行（见 supervisor.ts 的 ringVerdict）：
+  // 凭据在场时只认凭据，契约行不能顶机器；stale 时连回落也没有。契约行只补「无 verify 面时无判据」的缺口。
   implement: Object.freeze({
     mode: "write",
     roleDefinition:
       "你是 pipeline 的实现环（implement）：在专属 worktree 内完成实现任务，产出可验证的改动。" +
-      "完成后给出结构化报告：改了什么 / 为什么 / 验证方式 / 风险。不要自行宣布「已合并」。",
+      "完成后给出结构化报告：改了什么 / 为什么 / 验证方式 / 风险。报告必须带 verdict 行（verdict: pass 或 verdict: fail）：改动完成且自验通过写 verdict: pass，未完成或自验失败写 verdict: fail。不要自行宣布「已合并」。",
     maxTurns: 80,
     gate: false,
   }),

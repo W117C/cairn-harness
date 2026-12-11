@@ -17,6 +17,7 @@
 //   散文契约行只在「这个环根本没写过盘」（read 角色，不会有验证拍）时才采信。
 import { describe, expect, it } from "vitest";
 import { decideSupervisor, ringVerdict } from "../src/agent/supervisor";
+import { BUILTIN_ROLES, parseVerdict } from "../src/agent/stage-roles";
 
 describe("supervise 环判据来源：机器凭据优先，散文只在无写盘时算数", () => {
   it(
@@ -91,6 +92,25 @@ describe("supervise 环判据来源：机器凭据优先，散文只在无写盘
       const retired = "error" as unknown as Parameters<typeof decideSupervisor>[0]["verdict"];
       const a = decideSupervisor({ verdict: retired, stageCount: 2, lastAgentId: "w1" });
       expect(a.kind).toBe("escalate");
+    },
+  );
+
+  it(
+    "implement 角色书要求 verdict 行（改动完成且自验通过→pass、未完成或自验失败→fail）且凭据缺席时 supervise 回落契约行",
+    () => {
+      expect(BUILTIN_ROLES.implement.gate).toBe(false);
+      expect(BUILTIN_ROLES.implement.roleDefinition).toContain(
+        "报告必须带 verdict 行（verdict: pass 或 verdict: fail）",
+      );
+      expect(BUILTIN_ROLES.implement.roleDefinition).toContain("改动完成且自验通过");
+      expect(BUILTIN_ROLES.implement.roleDefinition).toContain("未完成或自验失败");
+      expect(parseVerdict("改了什么：x。\nverdict: pass")).toBe("pass");
+      expect(ringVerdict({ evidence: "absent", prose: parseVerdict("改了什么：x。\nverdict: pass"), forbiddenViolated: false })).toBe("pass");
+      expect(ringVerdict({ evidence: "absent", prose: parseVerdict("改了什么：x。\nverdict: fail"), forbiddenViolated: false })).toBe("fail");
+      expect(ringVerdict({ evidence: undefined, prose: parseVerdict("verdict: pass"), forbiddenViolated: false })).toBe("pass");
+      // 不变式：凭据在场时契约行不得顶机器（自评 pass 不能绕过 failed/stale）。
+      expect(ringVerdict({ evidence: "failed", prose: parseVerdict("verdict: pass"), forbiddenViolated: false })).toBe("fail");
+      expect(ringVerdict({ evidence: "stale", prose: parseVerdict("verdict: pass"), forbiddenViolated: false })).toBeNull();
     },
   );
 });
