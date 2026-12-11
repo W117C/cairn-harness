@@ -3,11 +3,13 @@
 // 读写是纯 fs 语义：frontmatter 解析往返不丢字段、modified 写入落账、索引 upsert、索引硬上限写入端拒绝。
 // 本模块是唯一知道记忆文件布局的地方；remember 工具与注入器都经它读写（写入口收敛 §8.1.8 第 4 条）。
 import { constants, realpathSync } from "node:fs";
-import { mkdir, open, readFile, readdir, realpath, stat, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
+import { processLiveness } from "../../process-liveness";
 import { resolveDeepest } from "../../tools/base";
 import { isValidMemberId, memberMemoryDir } from "./scope";
 import { WAKE_STRENGTH, type MemoryStat } from "./strength.js";
@@ -426,6 +428,147 @@ function serializeOn<T>(key: string, job: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// ---- 跨进程磁盘锁（第 1393 页台账第 1 条，P0）：serializeOn 只串进程内，
+// desktop + CLI 同开时两进程各写各的索引、读-改-写互踩，静默丢一半（实测 26/50）。
+// 修复前的 acquire 语义对齐本仓会话面既有口径，而不是抄 local-backend 的「活着就抛」：
+//   · src/main/session-mutation-lock.ts:22-24 明写短临界区「活着就等，死了才报人工」，
+//     2s 窗口内 EEXIST 轮询 10ms；记忆写段比建会话锁长，但量级仍是秒级以内的小 IO。
+//   · 总等待帽复用 WAIT_TIMEOUT_DEFAULT_MS（120s，src/agent/orchestrator-join.ts:17，
+//     既有常量，不在本文件新造一个数）——「等到它放锁」是跨进程唯一不丢写的解；
+//     抛错 (fail-closed) 会让 desktop+CLI 同开时一方的正常写被另一方在途的写直接拒掉，
+//     用户可见报错，且重试语义要调用方自己扛。
+// 锁获取顺序永远固定：进程内 serializeOn 链 → 磁盘锁。反序（先盘后链）在同进程
+// 并发时会真死锁（A 拿盘锁等链、B 拿链等盘锁），serializeOnDisk 的获取因此埋在链回调内部。
+function delay(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
+
+/** 等待语义（见上方说明）：活人持有就轮询等到总帽；帽到仍持有 ⇒ 抛错点名锁路径。
+ *  数值刻意与 WAIT_TIMEOUT_DEFAULT_MS（src/agent/orchestrator-join.ts:17，120s）同量级
+ *  但**不 import 它**：且该模块的静态传递闭包达 121 个文件并回指本文件
+ *  （orchestrator-join → … → store），store 又是热路径上的底层模块
+ *  （agent-runner 壳启动即加载）——引它等于让记忆面启动就拉整条编排链，还新造
+ *  一条循环依赖（实测 memory-check 在 tool-specs 初始化期 TDZ 崩）。同量级写死并
+ *  注释出处，是这里唯一的干净解；改帽先改两处并互引。 */
+export const MEMORY_DISK_LOCK_WAIT_MS = 120_000;
+/** owner 缺失（mkdir 成功、writeFile 未落就崩溃）的重试读窗口：短于整帽，
+ *  窗口内反复读 owner，仍读不到任何 pid 才按目录 mtime 超宽限回收（判据见 acquire）。 */
+const DISK_LOCK_OWNER_GRACE_MS = 2_000;
+/** 轮询间隔：与 session-mutation-lock.ts 的 10ms 同量级。 */
+const DISK_LOCK_POLL_MS = 10;
+
+const diskHeld = new AsyncLocalStorage<Map<string, number>>();
+
+function diskLockPathFor(lockKey: string): string {
+  return join(lockKey, ".memory-write.lock");
+}
+
+/** owner.json 读：任何读不到/坏 JSON 都回 {}（pid 缺席 ⇒ unknown）。 */
+async function readDiskLockOwner(lockPath: string): Promise<{ pid?: unknown; at?: unknown }> {
+  try {
+    const raw = JSON.parse(await readFile(join(lockPath, "owner.json"), "utf8")) as { pid?: unknown; at?: unknown };
+    return raw !== null && typeof raw === "object" ? raw : {};
+  } catch { return {}; }
+}
+
+/** 是否可回收残锁：owner pid 已死（processLiveness 三态：只有 ESRCH 判 dead），
+ *  或 owner 持续缺失且锁目录 mtime 已超过宽限（持有者写 owner 前崩溃的窗口）。
+ *  活人 / EPERM / unknown 一律不可回收——回收活人的临界区等于没锁。 */
+async function diskLockReclaimable(lockPath: string, ownerSeenAtMs: number | null): Promise<boolean> {
+  const owner = await readDiskLockOwner(lockPath);
+  if (processLiveness(owner.pid) === "dead") return true;
+  if (typeof owner.pid === "number") return false; // 活着（含 EPERM）：不抢
+  // pid 缺席：先短等重试读 owner（持有者刚 mkdir、还没来得及 writeFile 时这里迎头读到空）
+  if (ownerSeenAtMs === null) return false;
+  if (Date.now() - ownerSeenAtMs < DISK_LOCK_OWNER_GRACE_MS) return false;
+  // 宽限已过仍无 owner：看目录 mtime 兜底（stat 读不到则不回收，继续等到总帽抛错）
+  try {
+    const st = await stat(lockPath);
+    return Date.now() - st.mtimeMs >= DISK_LOCK_OWNER_GRACE_MS;
+  } catch { return false; }
+}
+
+/** 拿盘锁：mkdir 争锁 + owner.json 记 pid（local-backend.ts:84-99 同形状）；
+ *  活人持有 ⇒ 轮询等（总帽 MEMORY_DISK_LOCK_WAIT_MS）；死 owner / 缺 owner 超宽限 ⇒
+ *  回收后重试。拿到锁返回释放函数（只删自己写的那一份，owner.json 内容比对防误删）。 */
+async function acquireDiskLock(lockKey: string): Promise<() => Promise<void>> {
+  const lockPath = diskLockPathFor(lockKey);
+  const deadline = Date.now() + MEMORY_DISK_LOCK_WAIT_MS;
+  let firstSeenMissingOwnerAt: number | null = null;
+  for (;;) {
+    // 锁目录的父级就是被锁对象（记忆目录 / 根文件所在目录），先 ensured 再 mkdir 争锁
+    await mkdir(dirname(lockPath), { recursive: true }).catch(() => undefined);
+    try {
+      await mkdir(lockPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const owner = await readDiskLockOwner(lockPath);
+      const pidKnown = typeof owner.pid === "number";
+      if (!pidKnown && firstSeenMissingOwnerAt === null) firstSeenMissingOwnerAt = Date.now();
+      if (await diskLockReclaimable(lockPath, firstSeenMissingOwnerAt)) {
+        await rm(lockPath, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() >= deadline) {
+        throw new MemoryError("call_failed", "记忆写入锁正被另一个进程占用（pid " +
+          (pidKnown ? String(owner.pid) : "未知") + "）：" + lockPath + "；等它写完再试，或检查该进程是否已卡死");
+      }
+      await delay(DISK_LOCK_POLL_MS);
+      continue;
+    }
+    const body = JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n";
+    await writeFile(join(lockPath, "owner.json"), body, { mode: 0o600 });
+    let released = false;
+    return async () => {
+      if (released) return;
+      released = true;
+      // 只删自己写的那一份：被回收后重建的锁 owner 内容已不同，不能误删别人的临界区
+      const current = await readFile(join(lockPath, "owner.json"), "utf8").catch(() => null);
+      if (current === body) await rm(lockPath, { recursive: true, force: true });
+    };
+  }
+}
+
+
+/** 在进程内串行链里再叠一把跨进程磁盘锁：顺序永远是
+ *  「进程内链排队 → 进链后拿磁盘锁 → job → 放磁盘锁 → 出链回收」。
+ *  磁盘锁的获取必须在链内（writeChains 的回收同属链尾删除，同一临界段），
+ *  否则链外抢盘锁时同进程另一个 job 已进链、等盘锁，双死。
+ *  同进程重入（持锁段里嵌套调同一写入口）：查 AsyncLocalStorage 的持有计数，
+ *  有 ⇒ 直接在重入通道里跑 job（不二次 mkdir、不等自己）；无 ⇒ 正常拿锁并登记。
+ *  owner.json 的 pid 字段也能识别同进程（pid 相同），但它在锁目录里、读它有竞态
+ *  窗口（对方刚 mkdir 还没写 owner 时读到空）；ALS 在本进程内同步可信，与
+ *  src/main/agent-runner.ts / src/permissions/plan-state.ts 的既有 ALS 用法一致。
+ *
+ *  锁落盘位置（粒度逐键对应）：目录锁锁「记忆目录」本身——锁目录建在被锁目录里
+ *  （记忆目录下的 .memory-write.lock/ 目录）；文件锁（根三文件）锁「文件所在目录」——
+ *  同一个锁目录名建在该目录里。过滤依据（已核 listTopics，store.ts 列举段）：
+ *  它只收以 .md 结尾且不是 MEMORY_INDEX 的条目（非 noFollow 分支 readdir 后逐项
+ *  按 .md 后缀过滤；noFollow 分支 withFileTypes 同样只收 .md 条目，且目录项
+ *  在 `readOrNull` 处也读不到正文返回 null）。锁目录不以 `.md` 结尾 ⇒ 永远不会
+ *  被当 topic；锁目录里只放 owner.json，同样不进枚举面。 */
+async function serializeOnDisk<T>(chainKey: string, lockKey: string, job: () => Promise<T>): Promise<T> {
+  // 同进程重入快路（必须在进链之前判）：已在持锁段内（ALS 有计数）⇒ 同一把磁盘锁
+  // 已在自己手里，嵌套的 job 直接跑，不二次 mkdir、也不进 writeChains——进链会把
+  // 嵌套 job 排到外层 job 之后，外层正等着这个嵌套返回值 ⇒ 自死锁（判卷实测挂死）。
+  // 反序仍是铁律：从未持锁的调用永远先进程内链、再磁盘锁；重入只是跳过两层都已
+  // 持有的等待，不是反序获取。
+  const heldOuter = diskHeld.getStore();
+  if ((heldOuter?.get(lockKey) ?? 0) > 0) {
+    heldOuter!.set(lockKey, heldOuter!.get(lockKey)! + 1);
+    try { return await job(); }
+    finally { heldOuter!.set(lockKey, heldOuter!.get(lockKey)! - 1); }
+  }
+  return await serializeOn(chainKey, async () => {
+    const release = await acquireDiskLock(lockKey);
+    const next = new Map(heldOuter ?? []);
+    next.set(lockKey, (next.get(lockKey) ?? 0) + 1);
+    try {
+      return await diskHeld.run(next, job);
+    } finally {
+      await release();
+    }
+  });
+}
+
 /** 一条决议是**互斥**的：后一次决议撤销前一次，同一引用不许同时出现在两集里。
  *  旧实现只往对应集合追加、不撤销另一边 ⇒ 先批后拒时 `approved` 与 `declined` 并存，
  *  而注入器先看 `approved` ⇒ 用户后说的「不」被静默忽略（数据面还留下两条相反记录）。
@@ -439,7 +582,7 @@ export function withExternalRefDecision(state: ExternalRefState, ref: string, ap
 }
 
 export async function saveExternalRefDecision(ref: string, approved: boolean): Promise<void> {
-  return await serializeOn("external-refs", async () => {
+  return await serializeOnDisk("external-refs", dirname(externalRefsPath()), async () => {
     const state = await loadExternalRefState();
     await writeFileAtomic(externalRefsPath(), JSON.stringify(withExternalRefDecision(state, ref, approved), null, 2));
   });
@@ -536,7 +679,7 @@ export async function appendRootFile(workspace: string, kind: keyof typeof ROOT_
   // E9 收口（审查 S2-14）：末字节探测与 appendFile 是两步，两个并发 remember（交互 run +
   // 定时 unattended run 同工作区）会读到同一个旧末字节 => 都判「无需补换行」=> 条目粘成
   // 一行，"## " 分块解析被破坏。整段按文件路径串行（与 writeTopic 按 dir 串行同口径）。
-  await serializeOn(canonicalLockKey(path), async () => {
+  await serializeOnDisk(canonicalLockKey(path), canonicalLockKey(dirname(path)), async () => {
     await ensureDir(dirname(path));
     const fh = await open(
       path,
@@ -627,7 +770,7 @@ export async function writeTopic(
   opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  return await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const firstLine = (body.split("\n")[0] ?? "").trim();
     const projected = upsertIndexLine(await readIndexForWrite(dir, opts), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
@@ -642,7 +785,7 @@ export async function writeTopic(
 /** 追加一节到 topic（读-改-写**全程在锁里**）。
  *
  *  **为什么需要这一支**（2026-10-19 独立评审追出的 MEDIUM-HIGH）：`writeTopic` 拿的是**目录锁**
- *  （`serializeOn(canonicalLockKey(dir), …)`），而追加形态的"读旧正文 → 拼新正文 → 写"原本**读在锁外**
+ *  （`serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), …)`），而追加形态的"读旧正文 → 拼新正文 → 写"原本**读在锁外**
  *  （`remember.ts` 先 `readTopicBody` 再 `writeTopic`）⇒ 两个并发追加都读到同一份旧正文，
  *  第二个写把第一个**整个盖掉**（两笔都回执"已写入"）。实测：并发追加 FROM-A / FROM-B ⇒
  *  盘上只剩 FROM-B。`writeTopic` 的锁只护住了"写"那一段，护不住"读-改-写"这一整段。
@@ -659,7 +802,7 @@ export async function appendTopic(
   opts: MemoryIOOptions = {},
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
-  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  return await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const prev = await readTopicBodyForWrite(dir, topic, opts);
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
     // 摘要必须跟着 append 刷新：只取首行时，追加在尾部的新事实永远不在索引里
@@ -696,7 +839,7 @@ export async function replaceRootFileIfMatches(
   content: string,
 ): Promise<{ matched: boolean; current: string | null }> {
   const path = await projectMemoryWritePath(workspace, rootFilePath(workspace, kind));
-  return await serializeOn(canonicalLockKey(path), async () => {
+  return await serializeOnDisk(canonicalLockKey(path), canonicalLockKey(dirname(path)), async () => {
     const current = await readOrNull(path);
     if (current === null || current !== expected) return { matched: false, current };
     await ensureDir(dirname(path));
@@ -717,7 +860,7 @@ export async function replaceTopicIfMatches(
   opts: MemoryIOOptions = {},
 ): Promise<{ matched: boolean; current: string | null; statsWarning?: string }> {
   validateTopic(topic);
-  const cas = await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  const cas = await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const current = await readTopicBodyForWrite(dir, topic, opts);
     if (current === null || current !== expected) return { matched: false, current };
     const firstLine = (body.split("\n")[0] ?? "").trim();
@@ -844,7 +987,7 @@ export async function deleteTopic(dir: string, topic: string, opts: MemoryIOOpti
   // 审查 S2-11：必须与 writeTopic 同锁（dir 键）串行，索引走 tmp+rename。旧实现不在锁内
   // 且直写：并发 writeTopic 刚 rename 的新索引会被这里的旧全文覆盖（topic 文件在、
   // MEMORY.md 行丢 = 注入器与面板看不见），直写还可能被读到半截索引。
-  const removed = await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  const removed = await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     try {
       await unlink(path);
     } catch {
@@ -918,7 +1061,7 @@ export async function readStats(
 
 /** 落账（与 writeTopic 同一把 dir 锁 + 原子替换；schema 恒 version 1）。 */
 export async function writeStats(dir: string, entries: Record<string, MemoryStat>, opts: MemoryIOOptions = {}): Promise<void> {
-  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  return await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const file: MemoryStatsFile = { version: 1, entries };
     await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2), { guard: opts.guard });
   }));
@@ -933,7 +1076,7 @@ export async function updateStats<T>(
   mutate: (stats: Record<string, MemoryStat>) => Promise<{ value: T; next: Record<string, MemoryStat> | null }>,
   opts: MemoryIOOptions = {},
 ): Promise<T> {
-  return await serializeOn(canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+  return await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
     const stats = await readStats(dir, opts.onCorrupt, opts);
     const { value, next } = await mutate(stats);
     if (next !== null) {
