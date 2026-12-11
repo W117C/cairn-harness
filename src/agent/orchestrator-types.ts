@@ -269,6 +269,10 @@ export interface OrchestratorOptions {
   approvalTimeoutMs?: number;
   /** M5c 竞速收敛超时（缺省 120s；测试注入短值以验「超时必收杀候选」，不放宽生产语义）。 */
   raceDeadlineMs?: number;
+  /** 环同步等待终态的超时（缺省 120s）：pipeline/supervise 环 worker 卡 stuck 时，sequencer 等待
+   *  在此时限收束成 timeout 点名出口，不再把父 turn 无限挂住（PROGRESS 第 1393 页第 15 条）；
+   *  测试注入短值以验「环超时不假装成功」。waitForAgents 不受此值影响（它有自己的 timeoutMs 口径）。 */
+  ringTimeoutMs?: number;
   /** M3b 产出代码安全模式（§11.6 三档，缺省 report）：off 不跑 / report 只标 / gate critical|high 红标 + 二次确认。 */
   safeMode?: "off" | "report" | "gate";
   // ---- M3c ----

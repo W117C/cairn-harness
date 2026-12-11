@@ -129,6 +129,7 @@ export class Orchestrator {
   readonly root = new AbortController();
   private readonly approvalTimeoutMs: number;
   private readonly raceDeadlineMs: number;
+  private readonly ringTimeoutMs: number;
   private readonly safeMode: "off" | "report" | "gate";
   /** write worker diff 快照版本计数（评审闭环 v1→v2：同 agent 每次收敛出新 diff）；
    *  活引用注入 worker-merge.ts（本类 releaseWorkerMemory 仍与 w.events 同门槛回收它）。 */
@@ -165,6 +166,7 @@ export class Orchestrator {
   constructor(opts: OrchestratorOptions) {
     this.approvalTimeoutMs = opts.approvalTimeoutMs ?? 120_000;
     this.raceDeadlineMs = opts.raceDeadlineMs ?? 120_000;
+    this.ringTimeoutMs = opts.ringTimeoutMs ?? 120_000;
     this.safeMode = opts.safeMode ?? "report";
     this.stuckConf = { ...DEFAULT_STUCK_CONFIG, ...(opts.stuckConfig ?? {}) };
     const rawEmit = opts.emit;
@@ -219,6 +221,7 @@ export class Orchestrator {
       },
       pendingApprovals: this.pendingApprovals,
       approvalTimeoutMs: this.approvalTimeoutMs,
+      ringTimeoutMs: this.ringTimeoutMs,
       markOwner: (id) => approvalOwners.set(id, this),
       dropOwner: (id) => approvalOwners.delete(id),
       chains: this.chains,
@@ -474,6 +477,9 @@ export class Orchestrator {
           return;
         }
         for (const id of agentIds) {
+          // 后台等待**不加** ringTimeoutMs（裁决见回报）：本 Promise 外面已有 raceDeadlineMs 总闸与
+          // root.signal 两道收束，内层再加一道短超时只会把「候选还没收敛」误读成「候选已判负」，
+          // 进而错杀仍在跑的候选（后台链路语义改变）。不传 opts 即旧口径：等真终态，挂住也不阻塞父 turn。
           void this.acs.waitForAgentTerminal(id).then(({ result }) => {
             if (finished) return;
             settled += 1;
@@ -1112,6 +1118,16 @@ export class Orchestrator {
   /** 薄委托：放行 sequencer 同步点（等待表整箱在 orchestrator-approvals.ts）。 */
   private resolveTerminalWaiters(agentId: string, status: "done" | "failed" | "cancelled", result: Extract<AgentEvent, { type: "agent_result" }> | null): void {
     this.acs.resolveTerminalWaiters(agentId, status, result);
+  }
+
+  /** 薄委托：等单个 worker 到终态（等待表整箱在 orchestrator-approvals.ts）。
+   *  不传 opts = 旧口径（无限等，仅供已有外层 race 的 waitForAgents 与后台竞速使用）；
+   *  传 `{}` = 取环同步的缺省上界 ringTimeoutMs；超时/abort 只结束本次等待，不动 worker。 */
+  waitForAgentTerminal(
+    agentId: string,
+    opts?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }> {
+    return this.acs.waitForAgentTerminal(agentId, opts);
   }
 
   /** 薄委托：W1a 收队（等待与回执整形整箱在 orchestrator-approvals.ts）。 */

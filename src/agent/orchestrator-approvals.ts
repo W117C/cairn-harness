@@ -50,6 +50,8 @@ export interface ApprovalsChainsSuperviseDeps {
   chains: Map<string, PipelineChain>;
   /** 依赖链登记（活引用：spawn() 写入，本域删除并触发）。 */
   deferredSpawns: Map<string, { callId: string; args: SpawnArgs; dependsOn: string[] }>;
+  /** 环同步等待上界（ms）：waitForAgentTerminal 的缺省超时；传 0 = 不加超时（旧口径，仅显式调用方用）。 */
+  ringTimeoutMs?: number;
   /** 活跃 worker 表（活引用；只读遍历）。 */
   workers: ReadonlyMap<string, WorkerHandle>;
   /** 主会话取消信号（活引用：环与环之间 / 延迟触发前 fail-closed 检查）。 */
@@ -88,8 +90,14 @@ export class ApprovalsChainsSupervise {
   }
   /** worker 终态等待（sequencer 逐环同步点；finishInner 解析）。 */
   private readonly terminalWaiters = new Map<string, Array<(r: { status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }) => void>>();
+  /** 环同步等待缺省上界（PROGRESS 第 1393 页第 15 条）：环 worker 卡 stuck 时父 turn 不再被无限挂住。
+   *  与收队工具的缺省等待（WAIT_TIMEOUT_DEFAULT_MS 同值 120s）及竞速总闸 raceDeadlineMs 缺省同值；
+   *  构造期可由 OrchestratorOptions.ringTimeoutMs 注入短值供验收（见 orchestrator-types.ts）。 */
+  private readonly ringTimeoutMs: number;
 
-  constructor(private readonly deps: ApprovalsChainsSuperviseDeps) {}
+  constructor(private readonly deps: ApprovalsChainsSuperviseDeps) {
+    this.ringTimeoutMs = deps.ringTimeoutMs ?? 120_000;
+  }
 
   /** 审批等待内核（三处审批协议共用：spawn / pipeline 整链 / worker 工具）。
    *  登记等待 → 超时 fail-closed → 所有者路由（approvalOwners 供 approval_resolved 反查编排器）。
@@ -316,7 +324,19 @@ export class ApprovalsChainsSupervise {
         return { ok: false, output: "spawn_agent(supervise): 环 " + String(stageCount) + " spawn 应答异常（无 agent_id）" };
       }
       ringAgentIds.push(agentId);
-      const term = await this.waitForAgentTerminal(agentId);
+      // 显式 {} = 取 ringTimeoutMs 缺省上界（本函数公开面不传 opts 时无限等是给 waitForAgents 外层 race 的）。
+      const term = await this.waitForAgentTerminal(agentId, {});
+      // 有界等待的两个非终态口径：timeout = 环 worker 未在时限内收敛（可能卡 stuck），
+      // cancelled = 主会话已取消。两者都不是「worker 跑完且失败」，不得喂给 decideSupervisor
+      // 冒充一环已判——点名中止并留现场（当前环仍在途，rejectRings 不杀它）。
+      if (term.status === "timeout") {
+        await rejectRings(ringAgentIds.filter((id) => id !== agentId));
+        return { ok: false, output: "spawn_agent(supervise): 环 " + String(stageCount) + " 等待终态 timeout（worker 未终态，仍在途）→ 受限循环中止" + this.ringScene(agentId) };
+      }
+      if (term.status === "cancelled") {
+        await rejectRings(ringAgentIds);
+        return { ok: false, output: "spawn_agent(supervise): 主会话已取消（等待环终态时收到取消），受限循环中止" };
+      }
       if (term.result === null) {
         await rejectRings(ringAgentIds);
         return { ok: false, output: "spawn_agent(supervise): 环 " + String(stageCount) + " 终态 " + term.status + "（无结果）→ 受限循环中止" };
@@ -527,7 +547,15 @@ export class ApprovalsChainsSupervise {
         return;
       }
       st.agentId = agentId;
-      let term = await this.waitForAgentTerminal(agentId);
+      let term = await this.waitForAgentTerminal(agentId, {});
+      // 有界等待：环超时（worker 未在时限内收敛）不是「这一环失败了」，更不是客观判据判了红——
+      // 不升档、不拿别人的终态冒充本环结果：点名 timeout 收束整链（worker 只结束本次等待，仍在途）。
+      // 主会话取消同理：等的是用户信号，不是 worker 的失败。
+      if (term.status === "timeout" || term.status === "cancelled") {
+        st.status = "failed";
+        await this.failChain(chain, "stage " + String(i + 1) + "（" + stage.role + "，" + agentId + "）等待终态 " + term.status + "（worker 未终态）");
+        return;
+      }
       // M5b 级联升级（#45）：判据只用**客观**那一半——worker 事件流里的 verify_result
       // （W4b 四态随 agent_result.artifacts.verified 带回）。只有 failed / stale 才升档：
       // 终态 failed/cancelled 属环境类失败，换一档重跑同一环境只会再花一遍钱；
@@ -587,7 +615,7 @@ export class ApprovalsChainsSupervise {
                 supersededId = newId;
                 agentId = newId;
                 st.agentId = newId;
-                term = await this.waitForAgentTerminal(newId);
+                term = await this.waitForAgentTerminal(newId, {});
                 const ok = converged(term);
                 lastRungNote = "第 " + String(k + 1) + " 档（" + newId + "，" + r.tier + "）"
                   + (ok ? "绿证据到手" : "终态 " + term.status + "（证据 " + (evidenceOf(term) ?? "absent") + "，result " + (term.result === null ? "无" : "有") + "）");
@@ -767,15 +795,60 @@ export class ApprovalsChainsSupervise {
    *  判据是 terminalResolved 而非 finished：finishInner 开头就置 finished=true，但 done 分支还要
    *  await git diff + 安全流水才挂 lastResult——落在窗口里读 finished 会返回「done + result 空」，
    *  sequencer 据此把绿证据环判成失败环（实测：级联因此白烧一档再误报整链 failed）。 */
-  waitForAgentTerminal(agentId: string): Promise<{ status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }> {
+  waitForAgentTerminal(
+    agentId: string,
+    opts?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }> {
     const w = this.deps.workers.get(agentId);
     if (w && w.terminalResolved) {
       return Promise.resolve({ status: w.terminalStatus ?? "done", result: w.lastResult ?? null });
     }
+    // 有界等待（PROGRESS 第 1393 页第 15 条）：超时/abort 只结束**本次**等待——把本函数的 resolve
+    // 从等待表摘掉、给一个可区分的结果，不动 worker、也不摘同 agentId 的其他 waiter（别人可能还在等）。
+    // 缺省带 ringTimeoutMs 上界（环同步点传 opts:{} 显式取缺省）；显式 timeoutMs<=0 = 不加超时（waitForAgents
+    // 已有外层 race 口径，内层不得再加一道抢先触发误判——它调用本函数时不传 opts）。
+    // 返回值口径：超时 → status="timeout"、abort → status="cancelled"，两者 result 恒为 null。
+    // 这两个值都不是 worker 终态（三处环同步调用点已显式分支：timeout 点名中止、cancelled 按主会话取消收束），
+    // 绝不冒充 failed（「卡住了」≠「跑完了且失败」，冒充会污染级联/续环判据），也不冒充 done。
+    const timeoutMs = opts === undefined ? undefined : opts.timeoutMs !== undefined ? opts.timeoutMs : this.ringTimeoutMs;
+    const signal = opts?.signal;
+    if (signal?.aborted) {
+      return Promise.resolve({ status: "cancelled", result: null });
+    }
     return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const detach = (): void => {
+        const cur = this.terminalWaiters.get(agentId);
+        if (!cur) return;
+        const idx = cur.indexOf(settleResolve);
+        if (idx >= 0) cur.splice(idx, 1);
+        if (cur.length === 0) this.terminalWaiters.delete(agentId);
+      };
+      const finish = (r: { status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        if (signal !== undefined) signal.removeEventListener("abort", onAbort);
+        detach();
+        resolve(r);
+      };
+      // 等待表里存的正是这个 resolve 包装：终态到达（resolveTerminalWaiters）从这里放行，
+      // 先摘除（resolveTerminalWaiters 已 delete 整表，detach 找不到即空转）再给真终态值。
+      const settleResolve = (r: { status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }): void => {
+        finish(r);
+      };
+      const onAbort = (): void => {
+        finish({ status: "cancelled", result: null });
+      };
       const list = this.terminalWaiters.get(agentId) ?? [];
-      list.push(resolve);
+      list.push(settleResolve);
       this.terminalWaiters.set(agentId, list);
+      if (timeoutMs !== undefined && timeoutMs > 0) {
+        timer = setTimeout(() => finish({ status: "timeout", result: null }), timeoutMs);
+        timer.unref?.();
+      }
+      if (signal !== undefined) signal.addEventListener("abort", onAbort, { once: true });
     });
   }
 
