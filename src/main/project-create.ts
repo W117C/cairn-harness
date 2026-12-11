@@ -5,9 +5,9 @@
 // 既不能建、也拦在门口；现在向导删了，改由这个服务在用户要的时候建。
 //
 // 放在 src/main（不碰 Electron）：目录创建 + 名字校验都是纯 IO，能在 vitest 里直接判卷。
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { projectNameProblem } from "./project-name";
 
 export interface CreateProjectInput {
@@ -58,22 +58,19 @@ export function createProjectFolder(input: CreateProjectInput, home: string = ho
   const checked = validateProjectName(input.name);
   if (!checked.ok) return checked;
   const parentDir = resolve(input.parentDir ?? defaultProjectsRoot(home));
-  if (!isAbsolute(parentDir)) {
-    return { ok: false, reason: "bad-parent", message: `父目录必须是绝对路径：${parentDir}` };
-  }
-  if (existsSync(parentDir) && !statSync(parentDir).isDirectory()) {
-    return { ok: false, reason: "bad-parent", message: `父目录不是一个目录：${parentDir}` };
-  }
   const path = join(parentDir, checked.name);
-  if (existsSync(path)) {
-    // 故意不静默复用：用户点的是「新建」，拿一个已有目录回车等于没说清。
-    // 但把出路告诉他（要么换名字，要么用「添加已有目录」）。
-    return { ok: false, reason: "exists", message: `文件夹已存在：${path}——换个名字，或用「添加已有文件夹」把它加进来` };
-  }
   try {
-    mkdirSync(parentDir, { recursive: true });
+    const parent = statSync(parentDir, { throwIfNoEntry: false });
+    if (parent === undefined) mkdirSync(parentDir, { recursive: true });
+    else if (!parent.isDirectory()) {
+      return { ok: false, reason: "bad-parent", message: `父目录不是一个目录：${parentDir}` };
+    }
     mkdirSync(path);
   } catch (err) {
+    const failure = err as NodeJS.ErrnoException;
+    if (failure.code === "EEXIST" && failure.path === path) {
+      return { ok: false, reason: "exists", message: `文件夹已存在：${path}——换个名字，或用「添加已有文件夹」把它加进来` };
+    }
     return { ok: false, reason: "mkdir-failed", message: `建文件夹失败：${err instanceof Error ? err.message : String(err)}` };
   }
   return { ok: true, name: checked.name, path, parentDir };

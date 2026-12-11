@@ -2,12 +2,14 @@
 // 全局层 <appData>/memory/（可配：M2D_MEMORY_HOME / initMemoryHome，测试用临时目录）。
 // 读写是纯 fs 语义：frontmatter 解析往返不丢字段、modified 写入落账、索引 upsert、索引硬上限写入端拒绝。
 // 本模块是唯一知道记忆文件布局的地方；remember 工具与注入器都经它读写（写入口收敛 §8.1.8 第 4 条）。
-import { constants } from "node:fs";
+import { constants, type BigIntStats } from "node:fs";
 import { mkdir, open, readFile, readdir, realpath, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
+import { sameFileVersion } from "../../fs-safe-read";
+import { enqueueByKey } from "../../keyed-queue";
 import { resolveDeepest } from "../../tools/base";
 import type { MemoryStat } from "./strength.js";
 
@@ -231,18 +233,9 @@ export async function loadExternalRefState(
 /** 审批决议落账（approved/declined 二选一入集）；拒绝 = 该引用此后停用（不再询问）。
  *  E9（审查 P2）：read-modify-write 全程按全局键串行 + 唯一 tmp 名——旧实现固定 .tmp 并发
  *  clobber、并发决议互相覆盖。 */
-const writeChains = new Map<string, Promise<unknown>>();
+const writeChains = new Map<string, Promise<void>>();
 function serializeOn<T>(key: string, job: () => Promise<T>): Promise<T> {
-  const prev = writeChains.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(job);
-  writeChains.set(key, next);
-  void next.then(
-    () => {
-      if (writeChains.get(key) === next) writeChains.delete(key); // 无并发即回收（有界）
-    },
-    () => {},
-  );
-  return next;
+  return enqueueByKey(writeChains, key, job);
 }
 
 /** 一条决议是**互斥**的：后一次决议撤销前一次，同一引用不许同时出现在两集里。
@@ -272,10 +265,8 @@ async function ensureDir(dir: string): Promise<void> {
 
 // ---- 读缓存（2026-11-19 H3，第 1330 页热路径清单）：记忆注入每请求要读 ~30 个文件
 // （索引/正文/ARCH/DECISIONS/stats），而记忆文件在两次模型请求之间几乎不变。
-// 键 = (mtimeMs, size)；mtime 由 tmp+rename 写路径天然刷新 ⇒ 写后自动失效，无需手动清。
-// 竞态安全：stat 与 read 之间文件被原子换走 ⇒ 缓存里存的是新内容+旧 mtime，
-// 下一次 stat 对不上 ⇒ miss 重读（最坏多读一次，不会陈旧命中）。有界 LRU（Map 插入序）。
-interface ReadCacheEntry { mtimeMs: number; size: number; text: string }
+// Match file identity and nanosecond timestamps, including edits that restore mtime.
+interface ReadCacheEntry { version: BigIntStats; text: string }
 const READ_CACHE = new Map<string, ReadCacheEntry>();
 const READ_CACHE_MAX = 256;
 const readCacheStats = { hits: 0, misses: 0 };
@@ -286,23 +277,35 @@ export function memoryReadCacheStats(): { hits: number; misses: number } {
 
 async function readOrNull(path: string): Promise<string | null> {
   try {
-    const st = await stat(path);
+    const observed = await stat(path, { bigint: true });
     const hit = READ_CACHE.get(path);
-    if (hit !== undefined && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+    if (hit !== undefined && sameFileVersion(hit.version, observed)) {
       readCacheStats.hits += 1;
       // LRU 触碰：删了重插让 Map 插入序保持访问序
       READ_CACHE.delete(path);
       READ_CACHE.set(path, hit);
       return hit.text;
     }
-    const text = await readFile(path, "utf8");
-    readCacheStats.misses += 1;
-    if (READ_CACHE.size >= READ_CACHE_MAX) {
-      const oldest = READ_CACHE.keys().next().value;
-      if (oldest !== undefined) READ_CACHE.delete(oldest);
+    if (!observed.isFile()) return null;
+    const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      const version = await file.stat({ bigint: true });
+      if (!version.isFile()) return null;
+      const text = await file.readFile("utf8");
+      readCacheStats.misses += 1;
+      // Describe the bytes using the handle that supplied them, even if the path was replaced.
+      if (sameFileVersion(version, await file.stat({ bigint: true }))) {
+        READ_CACHE.delete(path);
+        if (READ_CACHE.size >= READ_CACHE_MAX) {
+          const oldest = READ_CACHE.keys().next().value;
+          if (oldest !== undefined) READ_CACHE.delete(oldest);
+        }
+        READ_CACHE.set(path, { version, text });
+      }
+      return text;
+    } finally {
+      await file.close();
     }
-    READ_CACHE.set(path, { mtimeMs: st.mtimeMs, size: st.size, text });
-    return text;
   } catch {
     // 读失败（ENOENT 等）= 无文件：缓存里若还留着旧条目一并逐出（文件被删场景）。
     READ_CACHE.delete(path);
@@ -479,7 +482,7 @@ export interface TopicEntry {
   bytes: number;
 }
 
-export async function listTopics(dir: string): Promise<TopicEntry[]> {
+export async function listTopics(dir: string, prefix = ""): Promise<TopicEntry[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -488,7 +491,7 @@ export async function listTopics(dir: string): Promise<TopicEntry[]> {
   }
   const out: TopicEntry[] = [];
   for (const name of names) {
-    if (!name.endsWith(".md") || name === MEMORY_INDEX) continue;
+    if (!name.startsWith(prefix) || !name.endsWith(".md") || name === MEMORY_INDEX) continue;
     const raw = await readOrNull(join(dir, name));
     if (raw === null) continue;
     const { meta } = parseTopicDoc(raw);

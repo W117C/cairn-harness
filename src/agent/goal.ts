@@ -6,6 +6,7 @@
 // 主会话、worker、级联三处说的必须是同一件事，否则又是一份第二事实源。
 import type { AgentEvent, WorkerEvidence } from "../events";
 import { clampToTokenBudget } from "./text-budget";
+import { isSteeringMessage } from "./delivery-guard";
 import { hasWorkerAttribution } from "./context";
 import { hasSessionWrites, workerVerificationEvidence } from "./worker-report";
 import { GOAL_TURN_CAP_DEFAULT, GOAL_TURN_CAP_MAX, GOAL_TURN_CAP_MIN, traceGoal } from "./goal-trace";
@@ -32,6 +33,8 @@ export interface GoalParseResult {
   clamped: string[];
 }
 
+export type GoalCostStatus = "complete" | "upper-bound" | "unknown";
+
 export interface GoalDecisionInput {
   /** 已完成的 run 轮数（≥1）。 */
   turn: number;
@@ -40,6 +43,8 @@ export interface GoalDecisionInput {
   spentUsd: number | null;
   /** false = 这笔读数含有未标定行的占位价 ⇒ 它是上界，不是实付（缺省 true）。 */
   priceCalibrated?: boolean;
+  costStatus?: GoalCostStatus;
+  unbookedWorkers?: number;
   evidence: WorkerEvidence;
   /** 本会话写过盘吗（write_file/edit_file 成功过）。 */
   wrote: boolean;
@@ -54,7 +59,8 @@ export interface GoalDecisionInput {
 export type GoalStop =
   | { kind: "done" }
   | { kind: "continue"; note: string; hint?: string }
-  | { kind: "stop"; reason: string };
+  | { kind: "stop"; reason: string }
+  | { kind: "pause"; reason: string };
 
 /** 证据态的措辞表。**导出是为了让取料面能枚举这一族**（`prompt-surface-check` 逐态渲染续跑提醒）——
  *  在别处再抄一份四元素名单就是第二份副本，加一态就会漂（第十三族）。 */
@@ -96,7 +102,7 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
   if (typeof raw.maxUsd === "number" && Number.isFinite(raw.maxUsd) && raw.maxUsd > 0) {
     maxUsd = raw.maxUsd;
   } else if (raw.maxUsd !== undefined && raw.maxUsd !== 0) {
-    clamped.push("美元上限无效（负数 / 非数字 / 非有限）⇒ 按 0 处理，即美元闸关（实得 " + String(raw.maxUsd) + "）");
+    errors.push("美元上限必须是有限正数，或用 0 关闭预算检查");
   }
 
   if (errors.length > 0) return { spec: null, errors, clamped };
@@ -107,7 +113,8 @@ export function parseGoalSpec(raw: unknown): GoalParseResult {
  *  done 只由绿证据成立——散文自述不算数（顶尖与普通差在「能证明代码真的能跑」）。 */
 export function goalStopDecision(input: GoalDecisionInput): GoalStop {
   const { turn, spec, spentUsd, evidence, wrote, truncated } = input;
-  const priceCalibrated = input.priceCalibrated !== false;
+  const { costStatus, unbookedWorkers = 0 } = input;
+  const priceCalibrated = costStatus === undefined ? input.priceCalibrated !== false : costStatus === "complete";
 
   if (evidence === "verified") return { kind: "done" };
 
@@ -119,13 +126,18 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
     };
   }
 
-  if (spec.maxUsd > 0 && spentUsd !== null && spentUsd >= spec.maxUsd) {
-    return {
-      kind: "stop",
-      reason:
-        "美元上限 " + usd(spec.maxUsd) + " 已花到（实花 " + usd(spentUsd) +
-        (priceCalibrated ? "" : "（含" + UNCALIBRATED_UPPER_BOUND_NOTE + "，不是实付）") + "，证据 " + evidence + "）⇒ 停，不再自动续跑",
-    };
+  if (spec.maxUsd > 0) {
+    if (costStatus === "unknown" || spentUsd === null || unbookedWorkers > 0) {
+      const detail = unbookedWorkers > 0 ? "（仍有 " + String(unbookedWorkers) + " 个子助手未结算）" : "";
+      return { kind: "pause", reason: "无法确认总花费低于预算 " + usd(spec.maxUsd) + detail };
+    }
+    if (spentUsd >= spec.maxUsd) {
+      return {
+        kind: "pause",
+        reason: "花费" + (priceCalibrated ? "表价" : "（" + UNCALIBRATED_UPPER_BOUND_NOTE + "）") +
+          " " + usd(spentUsd) + " 已达到上限 " + usd(spec.maxUsd),
+      };
+    }
   }
 
   if (evidence === "absent" && !wrote) {
@@ -147,7 +159,7 @@ export function goalStopDecision(input: GoalDecisionInput): GoalStop {
     };
   }
 
-  return { kind: "continue", note: "证据 " + EVIDENCE_TEXT[evidence] + "；" + budgetLine(spec, spentUsd) + "；第 " + String(turn) + "/" + String(spec.maxTurns) + " 轮" };
+  return { kind: "continue", note: "证据 " + EVIDENCE_TEXT[evidence] + "；" + budgetLine(spec, spentUsd, priceCalibrated) + "；第 " + String(turn) + "/" + String(spec.maxTurns) + " 轮" };
 }
 
 /** 收尾那一轮是不是「没说完就被收走」。
@@ -173,7 +185,7 @@ export function lastTurnWasTruncated(events: AgentEvent[]): boolean {
  *  否则"没提美元"会被读成"还没花"。 */
 function budgetLine(spec: GoalSpec, spentUsd: number | null, priceCalibrated = true): string {
   if (spec.maxUsd <= 0) return "美元闸未设（只按轮次闸停）";
-  if (spentUsd === null) return "花费价格未知 ⇒ 美元闸本次不生效（不把不可知记成免费），只按轮次闸停";
+  if (spentUsd === null) return "花费价格未知，开启预算时需确认后才能续跑";
   return "已花 " + usd(spentUsd) + (priceCalibrated ? "" : "（含" + UNCALIBRATED_UPPER_BOUND_NOTE + "，不是实付）") + "，美元上限 " + usd(spec.maxUsd);
 }
 
@@ -255,7 +267,9 @@ export function projectGoal(events: AgentEvent[]): GoalView | null {
   // 同一条归因谓词四处消费者都在用（context 投影／tool-choice 销账／prune／compaction），
   // 这一处是漏的那一支；`wrote` 刻意仍看合并面：worker 真写过盘就不许把目标判成「压根没产出」，
   // 那是反方向的假阴。worker 自己那份证据走 orchestrator 那条（吃未装饰的 w.events），不经这里。
-  const parentWindow = window.filter((e) => !hasWorkerAttribution(e));
+  const parentWindow = window.filter((e) =>
+    !hasWorkerAttribution(e) || (e.type === "tool_result" && e.workspaceEffect === "parent-changed"),
+  );
   return {
     spec: trace.spec,
     turn: trace.turn,
@@ -269,52 +283,65 @@ export function projectGoal(events: AgentEvent[]): GoalView | null {
   };
 }
 
-/** 目标窗口的花费读数（美元闸的输入）。
- *  主会话那一段按**会话那一档**折；worker 那一段**只用它终态回执里已入账的表价**
- *  （`agent_result.artifacts.spent_usd`），绝不再按会话档位估 —— worker 可以跑在别的档上
- *  （本仓价表 flash/standard/strong 对同一份用量差 40 倍），一乘就和同一屏上那条
- *  「这份交付花了多少钱」的回执分叉。2026-09-23 实测：会话成本闸正是这样比实付晚几十倍才触发的。
- *  代价写清楚：worker 的钱在**终态**才落账 ⇒ 在途那一段本拍不计（`unbookedWorkers` 报出来，
- *  由提醒块说"可能晚一步"），这是有界滞后，不是失真；回放/未注册档的 worker 永远不入账——那本来就不是真钱。
- *  `spentUsd === null` 只留给「主会话价不可知 且 一笔 worker 钱都没入账」：不可知不当免费，也不当 0。 */
+/** 主会话按每笔用量的模型归集，缺失价键时仅能从本轮的模型补齐。子助手以终态回执入账。 */
 export function goalWindowSpend(
   window: readonly AgentEvent[],
   sessionPriceModel: string,
-): { spentUsd: number | null; unbookedWorkers: number; priceCalibrated: boolean } {
-  let mainIn = 0;
-  let mainOut = 0;
-  let booked = 0;
-  /** 任一段用了未标定行的占位价 ⇒ 整笔是上界（不是实付）。 */
-  let priceCalibrated = true;
-  const spawnedIds: string[] = [];
-  const settledIds = new Set<string>();
-  for (const e of window) {
-    if (e.type === "usage") {
-      if (e.agent_id === undefined) {
-        mainIn += e.inputTokens;
-        mainOut += e.outputTokens;
-      }
-    } else if (e.type === "agent_spawned") {
-      spawnedIds.push(e.agent_id);
-    } else if (e.type === "agent_result") {
-      settledIds.add(e.agent_id);
-      const s = e.artifacts?.spent_usd;
-      if (typeof s === "number" && Number.isFinite(s) && s > 0) {
-        // worker 回执自报标定态；旧日志/缺字段按「未标定」处理（宁可标上界，不冒充实付）。
-        if (e.artifacts?.price_calibrated !== true) priceCalibrated = false;
-        booked += s;
-      }
+): { spentUsd: number | null; unbookedWorkers: number; costStatus: GoalCostStatus; priceCalibrated: boolean } {
+  const mainUsage = new Map<string, { inputTokens: number; outputTokens: number }>();
+  const activeWorkers = new Set<string>();
+  const workerUsage = new Set<string>();
+  const settled = new Map<string, Extract<AgentEvent, { type: "agent_result" }>>();
+  let currentRunStart = 0;
+  for (let index = window.length - 1; index >= 0; index--) {
+    const event = window[index]!;
+    if (event.type === "user_message" && !hasWorkerAttribution(event) && !isSteeringMessage(event)) {
+      currentRunStart = index;
+      break;
     }
   }
-  let mainUsd: number | null = 0;
-  if (mainIn + mainOut > 0) {
-    const r = bucketsSpendUsd([{ usage: { inputTokens: mainIn, outputTokens: mainOut }, price: priceForModel(sessionPriceModel) }]);
-    mainUsd = r === null ? null : r.usd;
-    if (r !== null && !r.calibrated) priceCalibrated = false;
+  for (const [index, event] of window.entries()) {
+    if (event.type === "usage" && event.inputTokens + event.outputTokens > 0) {
+      if (event.agent_id !== undefined) {
+        workerUsage.add(event.agent_id);
+        activeWorkers.add(event.agent_id);
+        continue;
+      }
+      const model = event.model || (index >= currentRunStart ? sessionPriceModel : "");
+      const bucket = mainUsage.get(model) ?? { inputTokens: 0, outputTokens: 0 };
+      bucket.inputTokens += event.inputTokens;
+      bucket.outputTokens += event.outputTokens;
+      mainUsage.set(model, bucket);
+    } else if (event.type === "agent_spawned") {
+      activeWorkers.add(event.agent_id);
+    } else if (event.type === "agent_result") {
+      activeWorkers.delete(event.agent_id);
+      settled.set(event.agent_id, event);
+    }
   }
-  const unbookedWorkers = spawnedIds.filter((id) => !settledIds.has(id)).length;
-  if (mainUsd === null && booked === 0) return { spentUsd: null, unbookedWorkers, priceCalibrated };
-  return { spentUsd: roundUsd((mainUsd ?? 0) + booked), unbookedWorkers, priceCalibrated };
+
+  const main = bucketsSpendUsd(Array.from(mainUsage, ([model, usage]) => ({ usage, price: priceForModel(model) })));
+  let unknown = main === null || main.unpricedTokens > 0;
+  let upperBound = main?.calibrated === false;
+  let knownUsd = main?.usd ?? 0;
+  for (const [id, result] of settled) {
+    const amount = result.artifacts?.spent_usd;
+    const usage = result.usage;
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
+      if (workerUsage.has(id) || (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) > 0) unknown = true;
+      continue;
+    }
+    knownUsd += amount;
+    if (result.artifacts?.price_calibrated !== true) upperBound = true;
+  }
+  let costStatus: GoalCostStatus = upperBound ? "upper-bound" : "complete";
+  if (unknown) costStatus = "unknown";
+  return {
+    spentUsd: unknown && knownUsd === 0 ? null : roundUsd(knownUsd),
+    unbookedWorkers: activeWorkers.size,
+    costStatus,
+    priceCalibrated: costStatus === "complete",
+  };
 }
 
 /** 窗口累计 token（从 `usage` 事件重算，不留第二份账）。provider 没上报 ⇒ 0/0，

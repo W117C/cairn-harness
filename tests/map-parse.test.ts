@@ -1,5 +1,5 @@
 // M2b 任务 1 验收（解析层）：四语言各抽到至少一个 def 与一个 ref；语法错误文件不抛、返回空 tags。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fileTags, __resetLangCache, __resetQueryCache, __setWts } from "../src/agent/map/parse.js";
 
 const SAMPLES: { ext: string; src: string }[] = [
@@ -23,12 +23,51 @@ const SAMPLES: { ext: string; src: string }[] = [
 
 describe("map parse（任务 1）", () => {
   it("四语言各抽到至少一个 def 与一个 ref", async () => {
-    for (const s of SAMPLES) {
-      const tags = await fileTags(s.src, s.ext);
-      expect(tags.some((t) => t.kind === "def"), `${s.ext} 应有 def`).toBe(true);
-      expect(tags.some((t) => t.kind === "ref"), `${s.ext} 应有 ref`).toBe(true);
+    const results = await Promise.all(SAMPLES.map(({ src, ext }) => fileTags(src, ext)));
+    for (const [index, { ext }] of SAMPLES.entries()) {
+      const tags = results[index]!;
+      expect(tags.some((t) => t.kind === "def"), `${ext} 应有 def`).toBe(true);
+      expect(tags.some((t) => t.kind === "ref"), `${ext} 应有 ref`).toBe(true);
       expect(tags.every((t) => Number.isInteger(t.line) && t.line >= 1), "行号 1-based").toBe(true);
       expect(tags.every((t) => t.name.length > 0), "名字非空").toBe(true);
+    }
+  });
+
+  it("并发首次解析共享语言与查询，临时实例和失败解析器都会释放", async () => {
+    const load = vi.fn(async () => ({}));
+    const deleteParser = vi.fn();
+    const liveQueries = new Set<unknown>();
+    class Parser {
+      setLanguage() {}
+      parse(text: string) {
+        if (text === "invalid") throw new Error("parse failure");
+        if (text === "") return null;
+        return { rootNode: {}, delete() {} };
+      }
+      delete() { deleteParser(); }
+    }
+    class Query {
+      constructor() { liveQueries.add(this); }
+      matches() { return []; }
+      delete() { liveQueries.delete(this); }
+    }
+
+    __resetQueryCache();
+    __resetLangCache();
+    __setWts({ Parser, Language: { load }, Query } as never);
+    try {
+      await Promise.all(Array.from({ length: 8 }, () => fileTags("normal", "ts")));
+      expect.soft(load).toHaveBeenCalledTimes(1);
+      expect.soft(liveQueries.size, "只留下名字和导入两份查询").toBe(2);
+      await expect(fileTags("", "ts")).resolves.toEqual([]);
+      await expect(fileTags("invalid", "ts")).resolves.toEqual([]);
+      expect.soft(deleteParser).toHaveBeenCalledTimes(10);
+      __resetQueryCache();
+      expect(liveQueries.size).toBe(0);
+    } finally {
+      __resetQueryCache();
+      __resetLangCache();
+      __setWts(null);
     }
   });
 

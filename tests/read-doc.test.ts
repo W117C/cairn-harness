@@ -3,7 +3,7 @@
 //     段落换行/制表/共享字符串/单元格值/行帽；
 //  ② pdf：未压缩内容流夹具（Tj/TD/ET 操作符 + 转义 + 八进制），判文本层提取与行界；
 //  ③ 阴性各说清：不是文档/zip 但非 Office/空文本层 pdf（扫描件）/加密 pdf/不存在/是目录。
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, deflateSync } from "node:zlib";
@@ -192,6 +192,22 @@ describe("read_doc pdf", () => {
 });
 
 describe("read_doc 边界", () => {
+  it("读取本轮已批准的项目外文档", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "read-doc-"));
+    const outside = await mkdtemp(join(tmpdir(), "read-doc-attachment-"));
+    dirs.push(workspace, outside);
+    const path = join(outside, "sample.docx");
+    await writeFile(path, makeZip({ "word/document.xml": "<w:p><w:r><w:t>获批附件原文</w:t></w:r></w:p>" }));
+    await expect(read_doc.run({ path }, ctx(workspace))).rejects.toThrow(/相对路径/);
+
+    const result = await read_doc.run({ path }, {
+      ...ctx(workspace),
+      externalReadGrants: [{ kind: "file", path: await realpath(path) }],
+    });
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain("获批附件原文");
+  });
+
   it("缺 path/文件不存在/是目录，各有可行动文案", async () => {
     const dir = await mkdtemp(join(tmpdir(), "read-doc-"));
     dirs.push(dir);

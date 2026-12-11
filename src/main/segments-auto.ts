@@ -8,20 +8,43 @@
 // 幂等：判据是「有效集合的最后一条是不是 compaction」——写完一条补丁之后最后一条就变成补丁，
 // 同一个日志再跑一次不会重复开段（run 失败重试、进程重启都安全）。
 import { createEventLog, replay, type AgentEvent } from "../events";
-import { effectiveControlEntries } from "../events/projection";
+import { replayAtRunStart, type RunStartLog } from "../events/log";
+import { effectiveBoundary } from "../events/projection";
 import { openSegmentPatch } from "../agent/segments";
+
+function nextSegmentPatch(events: readonly AgentEvent[]): Record<string, string> | null {
+  return events[effectiveBoundary(events) - 1]?.type === "compaction" ? openSegmentPatch(events, "compaction") : null;
+}
+
+interface PreparedSegment {
+  patch: Record<string, string> | null;
+  unchanged: RunStartLog["unchanged"];
+}
+
+export function prepareSegmentAfterCompaction(startup: RunStartLog | null): PreparedSegment | null {
+  if (startup === null) return null;
+  try {
+    return { patch: nextSegmentPatch(startup.events), unchanged: startup.unchanged };
+  } catch {
+    // The normal path will re-read and validate control records before writing.
+    return null;
+  }
+}
 
 /**
  * 如果这份日志停在一次压缩上，就开新段（`segment_reason = compaction`）。
  * 返回新段序数；没开就返回 null（调用方据此决定要不要出声）。
  */
-export async function openSegmentAfterCompaction(logPath: string): Promise<number | null> {
-  const events = await replay(logPath).catch(() => [] as AgentEvent[]);
-  if (events.length === 0) return null;
-  const entries = effectiveControlEntries(events);
-  const last = entries[entries.length - 1];
-  if (last === undefined || last.event.type !== "compaction") return null;
-  const patch = openSegmentPatch(events, "compaction");
-  await createEventLog(logPath).append({ type: "session_meta_update", patch } as AgentEvent);
+export async function openSegmentAfterCompaction(logPath: string, prepared?: PreparedSegment | null): Promise<number | null> {
+  let patch: PreparedSegment["patch"];
+  if (prepared && await prepared.unchanged(logPath)) {
+    patch = prepared.patch;
+  } else {
+    // A changed startup log can have a new prefix even when its size stayed the same.
+    const refreshed = prepared ? await replayAtRunStart(logPath).catch(() => null) : null;
+    patch = nextSegmentPatch(refreshed?.events ?? await replay(logPath).catch(() => []));
+  }
+  if (patch === null) return null;
+  await createEventLog(logPath).append({ type: "session_meta_update", patch });
   return Number(patch.segment);
 }

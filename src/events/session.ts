@@ -1,7 +1,7 @@
 // ADR 0005 的产品会话入口。raw replay / gym 的拷贝分叉仍由 log.ts 提供。
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { replay } from "./log";
+import { replay, replayWithinBudget, ReplayBudgetExceeded, type ReplayByteBudget } from "./log";
 import { effectiveEvents } from "./projection";
 import { redactEventForLog } from "./redact";
 import type { AgentEvent, SessionMetaEvent } from "./types";
@@ -42,8 +42,13 @@ export function unfinishedIndexes(events: readonly AgentEvent[]): Set<number> {
       default: continue;
     }
     const key = JSON.stringify([family, (event as { agent_id?: string }).agent_id ?? null, id]);
-    if (opens) pending.set(key, [...(pending.get(key) ?? []), index]);
-    else pending.delete(key);
+    if (!opens) {
+      pending.delete(key);
+      continue;
+    }
+    const indexes = pending.get(key);
+    if (indexes === undefined) pending.set(key, [index]);
+    else indexes.push(index);
   }
   return new Set([...pending.values()].flat());
 }
@@ -80,14 +85,61 @@ export interface SessionChainFile {
   path: string;
   /** 文件名推出的会话 id（`<id>.jsonl`）。 */
   sessionId: string;
-  /** 该文件 raw 事件（逐字，未投影）。 */
+  /** 该文件 raw 事件（逐字，未投影）。inheritedPrefixOnly 模式只给被继承的部分。 */
   raw: AgentEvent[];
   /** 作为某人的父时被继承的 raw 前缀长度；`undefined` = 本地文件（无边界）。 */
   boundary: number | undefined;
 }
 
+type ChainLog = { raw: AgentEvent[]; fork: SessionMetaEvent["fork"] };
+const ANCESTOR_CACHE_ENTRIES = 16;
+const ANCESTOR_CACHE_BYTES = 256 * 1024;
+const ancestorPrefixes = new Map<string, { signature: string; log: ChainLog }>();
+
+interface SessionChainOptions {
+  inheritedPrefixOnly?: boolean;
+  byteBudget?: ReplayByteBudget;
+}
+
+async function logStamp(path: string): Promise<{ signature: string; bytes: number } | null> {
+  const info = await stat(path, { bigint: true }).catch(() => null);
+  if (!info?.isFile()) return null;
+  return { signature: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`, bytes: Number(info.size) };
+}
+
+async function loadChainLog(path: string, boundary: number | undefined, options: SessionChainOptions): Promise<ChainLog> {
+  const key = options.inheritedPrefixOnly && boundary !== undefined ? JSON.stringify([path, boundary]) : undefined;
+  const stamp = key === undefined ? null : await logStamp(path);
+  const previous = key === undefined ? undefined : ancestorPrefixes.get(key);
+  const budget = options.byteBudget;
+  if (stamp !== null && stamp.signature === previous?.signature) {
+    if (budget !== undefined) {
+      if (stamp.bytes > budget.remaining) throw new ReplayBudgetExceeded();
+      budget.remaining -= stamp.bytes;
+    }
+    return structuredClone(previous.log);
+  }
+
+  // Validate even the unread part of the ancestor once per file version. A short or empty prefix
+  // must not hide an invalid boundary, a bad row, or a misplaced fork record in the rest of the log.
+  const raw = budget === undefined ? await replay(path) : await replayWithinBudget(path, budget);
+  if (boundary !== undefined) checkBoundary(boundary, raw.length);
+  const fork = forkOf(raw);
+  const log = { raw: key === undefined ? raw : raw.slice(0, boundary), fork };
+  if (key !== undefined && stamp !== null && log.raw.length <= 2_048 &&
+      Buffer.byteLength(JSON.stringify(log), "utf8") <= ANCESTOR_CACHE_BYTES && stamp.signature === (await logStamp(path))?.signature) {
+    if (ancestorPrefixes.size >= ANCESTOR_CACHE_ENTRIES && !ancestorPrefixes.has(key)) {
+      const oldest = ancestorPrefixes.keys().next().value;
+      if (oldest !== undefined) ancestorPrefixes.delete(oldest);
+    }
+    ancestorPrefixes.set(key, { signature: stamp.signature, log: structuredClone(log) });
+  }
+  return log;
+}
+
 async function resolveChainInner(
-  path: string, boundary: number | undefined, active: Set<string>, allowedRoot: string | undefined, out: SessionChainFile[],
+  path: string, boundary: number | undefined, active: Set<string>, allowedRoot: string | undefined,
+  out: SessionChainFile[], options: SessionChainOptions,
 ): Promise<void> {
   let canonical: string;
   try {
@@ -107,12 +159,10 @@ async function resolveChainInner(
   if (active.has(canonical)) throw new SessionReplayError("fork-cycle", `会话父链成环：${canonical}`);
   active.add(canonical);
   try {
-    const raw = await replay(canonical);
-    if (boundary !== undefined) checkBoundary(boundary, raw.length);
-    const fork = forkOf(raw);
+    const { raw, fork } = await loadChainLog(canonical, boundary, options);
     // 边界以父文件 raw 行号为准；即使边界为 0，也验证整条血缘（不能靠空前缀掩盖缺失父文件或环）。
     if (fork !== undefined) {
-      await resolveChainInner(fork.from_session_path, fork.boundary_event_id, active, allowedRoot, out);
+      await resolveChainInner(fork.from_session_path, fork.boundary_event_id, active, allowedRoot, out, options);
     }
     out.push({ path: canonical, sessionId: basename(canonical, ".jsonl"), raw, boundary });
   } finally {
@@ -123,24 +173,24 @@ async function resolveChainInner(
 /** 血缘链（根祖先 → 本地）：每份文件的 raw、物理路径与继承边界。
  *  与 `replaySession` 共用同一份验证（软链/越界/环/边界/坏血缘），不复制解析算法。 */
 export async function resolveSessionChain(
-  path: string, boundary: number | undefined, allowedRoot?: string,
+  path: string, boundary: number | undefined, allowedRoot?: string, options: SessionChainOptions = {},
 ): Promise<SessionChainFile[]> {
   const root = allowedRoot === undefined ? undefined : await realpath(allowedRoot);
   const out: SessionChainFile[] = [];
-  await resolveChainInner(path, boundary, new Set(), root, out);
+  await resolveChainInner(path, boundary, new Set(), root, out, options);
   return out;
 }
 
 /** 父前缀 + 本地有效历史。输出是投影，数组下标不是任何文件的 raw 事件 id。
  *  raw 游标、回退、压缩等带行号的操作必须继续对各自原文件定位。 */
 async function resolveSession(path: string, boundary: number | undefined, allowedRoot?: string): Promise<AgentEvent[]> {
-  const chain = await resolveSessionChain(path, boundary, allowedRoot);
+  const chain = await resolveSessionChain(path, boundary, allowedRoot, { inheritedPrefixOnly: true });
   const inherited: AgentEvent[] = [];
   for (const file of chain.slice(0, -1)) {
-    inherited.push(...effectiveEvents(file.boundary === undefined ? file.raw : file.raw.slice(0, file.boundary)));
+    for (const event of effectiveEvents(file.raw)) inherited.push(event);
   }
   const local = chain[chain.length - 1]!;
-  const own = effectiveEvents(local.boundary === undefined ? local.raw : local.raw.slice(0, local.boundary));
+  const own = effectiveEvents(local.raw);
   if (own.length === 0) return [];
   return [...settledHistory(inherited), ...own];
 }

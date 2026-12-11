@@ -286,19 +286,17 @@ export async function scanForeignSource(
   // `~/.claude/agents` 已由 user-agents.ts 走 `user:<name>` 通道导入；这里不重复产一份。
   const agentsDir = source.kind === "claude" && source.scope === "user" ? undefined : layout.agents;
 
-  const relDirs: string[] = [];
-  for (const dir of [layout.skills, layout.commands, agentsDir]) {
-    if (dir !== undefined && (await dirExists(join(source.root, dir)))) relDirs.push(dir);
-  }
+  const candidates = [layout.skills, layout.commands, agentsDir].filter((dir): dir is string => dir !== undefined);
+  const exists = await Promise.all(candidates.map((dir) => dirExists(join(source.root, dir))));
+  const relDirs = candidates.filter((_dir, index) => exists[index]);
   if (relDirs.length === 0) return { plugin: null, errors, warnings };
 
-  const skills = await readSkillEntries(source.root, layout.skills, source.name);
-  const commands = layout.commands === undefined
-    ? []
-    : layout.commandsRecursive
-      ? await readCommandEntriesDeep(source.root, layout.commands, source.name)
-      : await readCommandEntries(source.root, layout.commands, source.name);
-  const rawAgents = agentsDir === undefined ? [] : await readAgentEntries(source.root, agentsDir, source.name);
+  const readCommands = layout.commandsRecursive ? readCommandEntriesDeep : readCommandEntries;
+  const [skills, commands, rawAgents] = await Promise.all([
+    readSkillEntries(source.root, layout.skills, source.name),
+    layout.commands === undefined ? [] : readCommands(source.root, layout.commands, source.name),
+    agentsDir === undefined ? [] : readAgentEntries(source.root, agentsDir, source.name),
+  ]);
   const agents: AgentRoleEntry[] = [];
   for (const entry of rawAgents) {
     const mapped = mapAgent(source.kind, entry, warn);

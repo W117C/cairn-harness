@@ -1,14 +1,14 @@
 // 记忆读缓存判卷（H3，第 1330 页热路径清单）：记忆注入每请求 ~30 次文件读、
-// 而记忆文件在两次模型请求之间几乎不变 ⇒ readOrNull 加 (mtimeMs,size) 键缓存。
-// 判语义三格：二读必命中；写后必失效（mtime 刷新）；删除后不假命中。
+// 而记忆文件在两次模型请求之间几乎不变 ⇒ readOrNull 按文件版本复用内容。
+// 判语义三格：二读必命中；写后必失效；删除后不假命中。
 // 反向锚点内嵌：写后若仍命中，第二条当场红（缓存陈旧 = 注入内容会造假）。
 import { describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rename, stat, utimes, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listTopics, readTopicBody, writeTopic, deleteTopic, memoryReadCacheStats } from "../src/agent/memory/store";
 
-describe("记忆读缓存（mtime+size 键，写后失效）", () => {
+describe("记忆读缓存", () => {
   it("二读命中、写后失效、删后不假命中（三态递进）", async () => {
     const dir = await mkdtemp(join(tmpdir(), "cairn-mem-cache-"));
     try {
@@ -46,6 +46,27 @@ describe("记忆读缓存（mtime+size 键，写后失效）", () => {
       await writeFile(join(dir, "lesson-b.md"), "---\ntype: lesson\nmodified: 2026-11-20\n---\n新\n");
       // 直接改盘（绕过 writeTopic）：mtime 变了 ⇒ 缓存必须失效
       expect(await readTopicBody(dir, "lesson-b")).toContain("新");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["覆盖", "替换"])("%s等长记忆且保留修改时间后读回新正文", async (change) => {
+    const dir = await mkdtemp(join(tmpdir(), "cairn-mem-cache-version-"));
+    try {
+      const path = join(dir, "memo.md");
+      const time = new Date("2026-01-01T00:00:00Z");
+      await writeFile(path, "旧版本\n");
+      await utimes(path, time, time);
+      const initial = await stat(path);
+      expect(await readTopicBody(dir, "memo")).toContain("旧版本");
+
+      const edited = change === "替换" ? join(dir, "replacement.md") : path;
+      await writeFile(edited, "新版本\n");
+      await utimes(edited, time, time);
+      if (edited !== path) await rename(edited, path);
+      expect(await stat(path)).toMatchObject({ size: initial.size, mtimeMs: initial.mtimeMs });
+      expect(await readTopicBody(dir, "memo")).toContain("新版本");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

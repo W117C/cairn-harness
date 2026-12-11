@@ -59,6 +59,20 @@ describe("搜索的来源引用", () => {
     expect(child?.snippets[0]?.ref).toEqual({ workspace: ws, sessionId: "parent", eventId: 1 });
   });
 
+  it("finds inherited text when a fork's metadata crosses the former 4 KiB search probe", async () => {
+    const { ws, root } = await setup();
+    const parent = await writeSession(root, "parent", [user("ONLY_IN_PARENT")]);
+    await writeSession(root, "child", [
+      { ...forkMeta(parent, 1, "parent"), verify: { commands: ["pnpm test"], note: "任务说明。".repeat(400) } },
+      user("child local"),
+    ]);
+    const res = await searchSessions({ root, query: "ONLY_IN_PARENT" });
+    if (res.kind === "unavailable") throw new Error("unavailable");
+    const child = res.matches.find((match) => match.sessionId === "child");
+    expect(child?.session).toEqual({ workspace: ws, sessionId: "child" });
+    expect(child?.snippets[0]?.ref).toEqual({ workspace: ws, sessionId: "parent", eventId: 1 });
+  });
+
   it("预算不足以读完父链 ⇒ partial（不是零命中）", async () => {
     const { root } = await setup();
     const parent = await writeSession(root, "parent", [user("NEEDLE " + "x".repeat(4000))]);

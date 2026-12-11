@@ -45,7 +45,7 @@ describe("priceForModel：两态输入都要能落到价表", () => {
     expect(priceForModel("glm-5.2", "glm-strong").priceId).toBe("glm-standard");
   });
 
-  it("闸在真模型名下真的会拦：$0.05 上限 × 200k/20k 用量 ⇒ stop（不是惰过去）", () => {
+  it("闸在真模型名下真的会拦：$0.05 上限 × 200k/20k 用量 ⇒ pause", () => {
     const spend = spentUsdFor(priceForModel("glm-5.2"), USAGE);
     const d = goalStopDecision({
       turn: 1,
@@ -55,7 +55,7 @@ describe("priceForModel：两态输入都要能落到价表", () => {
       wrote: true,
       truncated: false,
     });
-    expect(d.kind).toBe("stop");
+    expect(d.kind).toBe("pause");
   });
 });
 
@@ -128,13 +128,44 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
   it("终态了却没有 spent_usd（回放或未注册档位）⇒ 不再当作在途，也绝不当成会话档的花费", () => {
     const r = goalWindowSpend([spawned("w1"), workerUse("w1", 100_000, 1_000), done("w1")], "glm-5.2");
     expect(r.unbookedWorkers).toBe(0);
-    expect(r.spentUsd).toBe(0);
+    expect(r.spentUsd).toBeNull();
+    expect(r.costStatus).toBe("unknown");
   });
 
-  it("算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null", () => {
+  it("已知子助手金额不代表总账完整，主会话也按用量记录的真实模型分别计价", () => {
     expect(goalWindowSpend([mainUse(100_000, 1_000)], "some-local-llm-not-in-table").spentUsd).toBeNull();
-    const mixed = goalWindowSpend([...FLASH_WORKER, mainUse(100_000, 1_000)], "some-local-llm-not-in-table");
-    expect(mixed.spentUsd).toBeCloseTo(0.0202, 6); // 知道的那一半照算（未知那半不当免费，也不当 0）
+    const mixed = goalWindowSpend([
+      ...FLASH_WORKER,
+      { type: "usage", inputTokens: 100_000, outputTokens: 1_000, model: "unpriced-model" },
+    ], "glm-5.2");
+    expect(mixed).toMatchObject({ spentUsd: 0.0202, costStatus: "unknown", priceCalibrated: false });
+    expect(goalStopDecision({
+      ...mixed,
+      spec: { objective: "修复搜索", maxTurns: 8, maxUsd: 0.05 },
+      turn: 1, evidence: "failed", wrote: true, truncated: false,
+    }).kind).toBe("pause");
+  });
+
+  it("旧轮缺少模型名时，不用本轮的价格冒充历史价格", () => {
+    const cost = goalWindowSpend([
+      { type: "user_message", content: "上一轮" },
+      mainUse(100_000, 1_000),
+      { type: "user_message", content: "本轮" },
+      mainUse(100_000, 1_000),
+    ], "glm-5.2");
+    expect(cost.costStatus).toBe("unknown");
+    expect(cost.spentUsd).toBe(goalWindowSpend([mainUse(100_000, 1_000)], "glm-5.2").spentUsd);
+  });
+
+  it("预算开启时，在途费用或已结算但无价格的用量都会阻止续跑", () => {
+    const ongoing = [spawned("w1"), workerUse("w1", 100_000, 1_000)];
+    for (const window of [ongoing, [...ongoing, done("w1")]]) {
+      const spend = goalWindowSpend(window, "glm-5.2");
+      expect(goalStopDecision({
+        ...spend, spec: { objective: "修复搜索", maxTurns: 8, maxUsd: 0.05 },
+        turn: 1, evidence: "failed", wrote: true, truncated: false,
+      }).kind).toBe("pause");
+    }
   });
 
   // 滞后必须**说出口**：否则下一轮数字突然跳升，模型和人都会把"本拍没算 worker"读成"上一轮没花钱"。
@@ -174,7 +205,7 @@ describe("价表标定态：占位价只当上界", () => {
       turn: 1, spec, spentUsd: 0.12, priceCalibrated: false,
       evidence: "absent", wrote: true, truncated: false,
     });
-    expect(d.kind).toBe("stop");
-    if (d.kind === "stop") expect(d.reason).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
+    expect(d.kind).toBe("pause");
+    if (d.kind === "pause") expect(d.reason).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
   });
 });

@@ -672,7 +672,7 @@ function parseGoal(): GoalSpec | null {
   return {
     objective,
     ...(maxTurns !== null ? { maxTurns: positiveInt("--max-turns", maxTurns) } : {}),
-    ...(maxUsd !== null ? { maxUsd: positiveNumber("--max-usd", maxUsd) } : {}),
+    ...(maxUsd !== null ? { maxUsd: nonNegativeNumber("--max-usd", maxUsd) } : {}),
   };
 }
 
@@ -682,9 +682,9 @@ function positiveInt(flag: string, raw: string): number {
   return n;
 }
 
-function positiveNumber(flag: string, raw: string): number {
+function nonNegativeNumber(flag: string, raw: string): number {
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) throw new UsageError(`${flag} 要正数，收到：${raw}`);
+  if (raw.trim() === "" || !Number.isFinite(n) || n < 0) throw new UsageError(`${flag} 要非负数，收到：${raw}`);
   return n;
 }
 
@@ -1202,7 +1202,7 @@ function printHelp(): void {
   --goal "<目标>"       给这条会话设目标：一轮收束后按判据自动续跑，不达标就再来一轮
   --serve               常驻调度模式：启动定时任务调度器（tick 60s，补跑 7 天），不跑单次会话
   --max-turns <n>      目标轮次上限（配 --goal）
-  --max-usd <n>        目标花费上限 USD（配 --goal；表里查不到价的模型上这道闸会明写自己没生效）
+  --max-usd <n>        目标续跑预算 USD（配 --goal；每轮后检查，达到上限或费用未知时暂停）
   --compact            用摘要模型压缩 --session 那条会话后退出（需 CAIRN_API_KEY：不配就 fail-closed 拒，不静默截断）
   --log <路径>         事件日志落盘位置（与 --goal / --session 互斥，见下）
   --unattended         无人值守：一切审批 fail-closed 拒绝（不给交互门）
@@ -1726,10 +1726,14 @@ async function main(): Promise<number> {
   // 收束旁路同样会插进别人的转录。
   let cliLock: SessionRunLock | null = null;
   try {
-    // 续跑一条已存在的会话前先验日志：非尾部坏行会让事件 id 与 1-based 行号错位。
-    // 此前这种日志要等到 tool 已经写盘、收束读数时才炸——副作用落了盘，转录却接不上。
-    // 坏行只许在尾部（replay 对尾部坏行本就降级容错）；验不过就不开始这一轮。
-    if (opts.wireSession && existsSync(opts.logPath)) {
+    const acquiredLock = await acquireSessionRunLock(opts.logPath);
+    if (!acquiredLock.ok) {
+      process.stderr.write(paint(RED, `[cairn] 运行失败：${acquiredLock.error}\n`));
+      return EXIT_FAILED;
+    }
+    cliLock = acquiredLock.lock;
+    // 续跑入口会校验日志。需要提前写目标或验收声明时，先在会话锁内校验。
+    if (opts.wireSession && (opts.goal !== null || opts.verifyDeclaration !== null) && existsSync(opts.logPath)) {
       try {
         await replay(opts.logPath);
       } catch (error) {
@@ -1737,12 +1741,6 @@ async function main(): Promise<number> {
         return EXIT_FAILED;
       }
     }
-    const acquiredLock = await acquireSessionRunLock(opts.logPath);
-    if (!acquiredLock.ok) {
-      process.stderr.write(paint(RED, `[cairn] 运行失败：${acquiredLock.error}\n`));
-      return EXIT_FAILED;
-    }
-    cliLock = acquiredLock.lock;
     // --goal 必须**先于** handleAgentRun 写进同一份 JSONL：续跑判据是 run 收束时 projectGoal
     // 重放这条日志读出来的，run 里再设就晚一轮。
     if (opts.goal !== null) {
@@ -1790,13 +1788,7 @@ async function main(): Promise<number> {
         // 只把用户显式给的 --unattended 透下去：它还管着会话尾沉淀（runAgent 的 autoMemory，
         // agent-runner.ts:1611），「stdin 非 TTY」不该顺手把那件也关了——那是另一件事。
         ...(opts.unattended ? { unattended: true as const } : {}),
-        // 但「这场 run 没有人能应答」本身必须另透一路（noAnswerer）。goal 续跑闸只认
-        // `over.unattended`（agent-runner.ts:1818），于是管道里 `cairn --goal …` 会一路自动续跑到
-        // 轮次闸（≤25 轮 + 兜底 2）——而这条路上三扇门全 fail-closed 拒 ⇒ 写不了盘、验不出绿
-        // ⇒ 没有任何一轮可能成功。叠上 `--model` 表外模型时 `--max-usd` 还因 `spentUsd === null`
-        // 整道惰掉（goal.ts:116）⇒ 连美元顶都没有。这与 README「stdin 是管道不会自动续跑」
-        // 直接矛盾，也正是 #53 那条裁决要防的形状。
-        // 拆成两个槽就是为了不翻转上面那半：沉淀留开，只有续跑停。
+        // 管道调用没有审批应答人，复用无人值守的续跑规则。显式 --unattended 另管会话尾沉淀。
         ...(!interactive ? { noAnswerer: true as const } : {}),
         ...(opts.autoVerify ? { autoVerify: true } : {}),
         ...(opts.quality ? { quality: true } : {}),

@@ -3,6 +3,8 @@ import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { utf8PrefixEnd } from "../tools/output-ring.js";
+import { enqueueByKey } from "../keyed-queue";
+import { readFilePrefix } from "../fs-safe-read";
 
 export const LEDGER_THRESHOLD_BYTES = 10 * 1024;
 export const RECALL_MAX_BYTES = 16 * 1024;
@@ -10,7 +12,7 @@ export const RECALL_MAX_LINES = 400;
 export const FULL_SENDS = 2;
 const ID = /^obs_[a-f0-9]{24}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
-const queues = new Map<string, Promise<unknown>>();
+const queues = new Map<string, Promise<void>>();
 const sha = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
 const linesOf = (text: string): number => {
   let lines = 0;
@@ -117,8 +119,7 @@ export class ObservationLedger {
   }
   private async locked<T>(create: boolean, fn: () => Promise<T>): Promise<T> {
     this.requireEnabled();
-    const previous = queues.get(this.directory) ?? Promise.resolve();
-    const task = previous.catch(() => {}).then(async () => {
+    return enqueueByKey(queues, this.directory, async () => {
       this.requireEnabled();
       await this.parents();
       if (create) await this.io.mkdir(this.directory, { mode: 0o700 }).catch((e: NodeJS.ErrnoException) => { if (e.code !== "EEXIST") throw e; });
@@ -129,9 +130,6 @@ export class ObservationLedger {
       try { return await fn(); }
       finally { await lock.close(); await this.io.unlink(lockPath); }
     });
-    queues.set(this.directory, task);
-    try { return await task; }
-    finally { if (queues.get(this.directory) === task) queues.delete(this.directory); }
   }
   private async readFile(path: string, cap: number): Promise<Buffer> {
     const handle = await this.io.open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -140,15 +138,9 @@ export class ObservationLedger {
       if (!stat.isFile() || stat.nlink !== 1) throw fault("EINVAL", "not a private regular file");
       if (stat.size > cap) throw fault("EQUOTA", "file exceeds bound");
       // Fixed allocation + one sentinel byte also bounds a file grown after fstat.
-      const buffer = Buffer.alloc(stat.size + 1);
-      let n = 0;
-      while (n < buffer.length) {
-        const { bytesRead } = await handle.read(buffer, n, buffer.length - n, n);
-        if (!bytesRead) break;
-        n += bytesRead;
-      }
-      if (n !== stat.size) throw fault("ECORRUPT", "file changed during read");
-      return buffer.subarray(0, n);
+      const bytes = await readFilePrefix(handle, Buffer.alloc(stat.size + 1));
+      if (bytes.length !== stat.size) throw fault("ECORRUPT", "file changed during read");
+      return bytes;
     } finally { await handle.close(); }
   }
   private async manifest(create: boolean, allowDeleted = false): Promise<Manifest> {

@@ -39,7 +39,7 @@ afterEach(async () => {
 it.each(["write_file", "edit_file", "apply_patch"] as const)(
   "%s refuses a parent replaced by a link into .agent after the initial checks",
   async (tool) => {
-    root = await mkdtemp(join(tmpdir(), "write-boundary-race-"));
+    root = await realpath(await mkdtemp(join(tmpdir(), "write-boundary-race-")));
     const parent = join(root, "notes");
     const system = join(root, ".agent");
     await mkdir(parent);
@@ -59,7 +59,7 @@ it.each(["write_file", "edit_file", "apply_patch"] as const)(
       : tool === "edit_file"
         ? edit_file.run({ path: "notes/config.json", old_string: "original", new_string: "changed" }, ctx)
         : apply_patch.run({ patch: "diff --git a/notes/config.json b/notes/config.json\n--- a/notes/config.json\n+++ b/notes/config.json\n@@ -1 +1 @@\n-original\n+changed\n" }, ctx);
-    await run.catch(() => undefined);
+    await expect(run).rejects.toThrow(/\.agent/);
     expect(replaced).toBe(true);
     expect(await readFile(join(system, "config.json"), "utf8")).toBe("original\n");
   },

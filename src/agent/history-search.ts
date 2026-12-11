@@ -36,7 +36,6 @@ export type HistorySearchResult =
     };
 
 export const HISTORY_SEARCH_MAX_RESULTS = 6;
-export const HISTORY_SEARCH_MAX_EVENTS = 512;
 export const HISTORY_SEARCH_MAX_EXCERPT_CHARS = 320;
 
 const SEARCHABLE_FIELDS = ["content", "text", "output", "summary", "task", "reason", "message"] as const;
@@ -119,8 +118,8 @@ export function historyExcerpt(
 }
 
 /**
- * Search a bounded, newest-first window of the complete current-session source
- * view. The caller supplies refs so every hit remains traceable to its physical
+ * Search the current-session source view, optionally limiting the scan.
+ * The caller supplies refs so every hit remains traceable to its physical
  * log line, including entries inherited from a pointer fork.
  */
 export function searchHistory(input: {
@@ -139,13 +138,13 @@ export function searchHistory(input: {
   }
 
   const maxResults = positiveInt(input.maxResults, HISTORY_SEARCH_MAX_RESULTS, 50);
-  const maxEvents = positiveInt(input.maxEvents, HISTORY_SEARCH_MAX_EVENTS, 10_000);
+  const maxEvents = positiveInt(input.maxEvents, input.entries.length, 10_000);
   const maxExcerptChars = positiveInt(input.maxExcerptChars, HISTORY_SEARCH_MAX_EXCERPT_CHARS, 2_000);
   const unreadableEntries = Math.max(0, Math.floor(input.unreadableEntries ?? 0));
   const totalEvents = input.entries.length;
   const scanStart = Math.max(0, totalEvents - maxEvents);
   const querySet = new Set(queryTokens);
-  const matchedRows: HistorySearchHit[] = [];
+  const matchedRows: Array<Omit<HistorySearchHit, "excerpt"> & { text: string }> = [];
 
   for (let index = totalEvents - 1; index >= scanStart; index -= 1) {
     const item = input.entries[index]!;
@@ -156,7 +155,7 @@ export function searchHistory(input: {
     matchedRows.push({
       ref: item.ref,
       type: item.event.type,
-      excerpt: historyExcerpt(text, matched, maxExcerptChars),
+      text,
       matched,
       score: matched.length,
     });
@@ -168,7 +167,10 @@ export function searchHistory(input: {
     left.ref.workspace.localeCompare(right.ref.workspace) ||
     left.ref.sessionId.localeCompare(right.ref.sessionId));
 
-  const hits = matchedRows.slice(0, maxResults);
+  const hits = matchedRows.slice(0, maxResults).map(({ text, ...row }) => ({
+    ...row,
+    excerpt: historyExcerpt(text, row.matched, maxExcerptChars),
+  }));
   const scannedEvents = totalEvents - scanStart;
   const limitReason = scanStart > 0 ? "event-limit" : null;
   if (limitReason !== null || unreadableEntries > 0) {

@@ -7,7 +7,7 @@
 // 祖先各自按自己的 raw 边界截、各自应用控制记录；父前缀里未收尾的请求不继承。
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { effectiveControlEntries, effectiveEntries } from "./projection";
+import { effectiveBoundary } from "./projection";
 import { SessionReplayError, resolveSessionChain, unfinishedIndexes, type SessionChainFile } from "./session";
 import type { EventRef, SessionRef } from "./session-ref";
 import { findEffectiveVerifyDeclaration } from "./verify-declaration";
@@ -30,10 +30,6 @@ export interface SessionView {
   verify?: VerifyDeclaration;
 }
 
-function sliced(file: SessionChainFile): AgentEvent[] {
-  return file.boundary === undefined ? file.raw : file.raw.slice(0, file.boundary);
-}
-
 /** 读取一个会话的来源视图。`sessionsRoot` 必须是受信会话根（`<workspace>/.agent/sessions`）：
  *  父链的每一份文件都经 realpath 校验落在它之内，软链不能借分叉读根外日志。 */
 export async function readSessionView(session: SessionRef, sessionsRoot: string): Promise<SessionView> {
@@ -46,53 +42,44 @@ export async function readSessionView(session: SessionRef, sessionsRoot: string)
     }
     throw error;
   }
-  const chain = await resolveSessionChain(join(root, session.sessionId + ".jsonl"), undefined, root);
+  const chain = await resolveSessionChain(join(root, session.sessionId + ".jsonl"), undefined, root, { inheritedPrefixOnly: true });
+  return projectSessionView(session, chain);
+}
+
+/** Project an already validated chain. Search can charge the same files against its byte budget first. */
+export function projectSessionView(session: SessionRef, chain: readonly SessionChainFile[]): SessionView {
   const inherited: SessionViewEntry[] = [];
   const local: SessionViewEntry[] = [];
-  for (const [index, file] of chain.entries()) {
-    const isLocal = index === chain.length - 1;
-    for (const projected of effectiveEntries(sliced(file))) {
-      const entry: SessionViewEntry = {
-        event: projected.event,
-        ref: { workspace: session.workspace, sessionId: file.sessionId, eventId: projected.eventId },
-        inherited: !isLocal,
-      };
-      (isLocal ? local : inherited).push(entry);
-    }
-  }
-  // 父链各文件先按自己的回退/压缩解释，再把「有效控制记录 + 合成表行号」交给同一份判据窗口函数。
-  // `effectiveEntries` 会摘掉 session_meta_update，而声明正写在那里；故声明面单独用
-  // `effectiveControlEntries`，视图的历史入口仍用原来的过滤结果。
-  const drop = unfinishedIndexes(inherited.map((e) => e.event));
   const chainEvents: AgentEvent[] = [];
   const chainExcluded = new Set<number>();
+  const head = chain[chain.length - 1]!;
   for (const file of chain) {
-    const raw = sliced(file);
+    const end = effectiveBoundary(file.raw, file.boundary);
     const offset = chainEvents.length;
-    const entries = effectiveControlEntries(raw);
-    // 压缩记录里的 id 是**该文件 raw 行号**；effectiveControlEntries 会去掉回退标记，
-    // 所以要按它保留的 eventId 映射到合成表的 1-based 位置，不能用 raw 行号直接顶替。
-    const byRawId = new Map(entries.map((entry, at) => [entry.eventId, offset + at + 1]));
-    // M3c：worker 子流的压缩事件（agent_id 在场）不参与排除集——它的 id 是 worker 内存态
-    // 事件序，经 byRawId 映射会对主表错摘主事件（含承载声明的 session_meta），与
-    // agent/context.ts#excludedIds 同一条口径，不各写一份「谁是 worker」的判定。
-    for (const e of raw) {
-      if (e.type !== "compaction" || !isNumericCompaction(e)) continue;
-      if (typeof (e as { agent_id?: unknown }).agent_id === "string" &&
-          (e as { agent_id?: unknown }).agent_id !== "") continue;
-      for (const id of e.compressed_event_ids) {
-        const mapped = byRawId.get(id);
-        if (mapped !== undefined) chainExcluded.add(mapped);
+    const isLocal = file === head;
+    for (let i = 0; i < end; i++) {
+      const event = file.raw[i]!;
+      chainEvents.push(event);
+      if (event.type !== "session_meta_update") {
+        (isLocal ? local : inherited).push({
+          event, ref: { workspace: session.workspace, sessionId: file.sessionId, eventId: i + 1 }, inherited: !isLocal,
+        });
+      }
+      // 子流的行号属于 worker。主流压缩的原文件行号可直接平移到合成历史的坐标。
+      if (event.type !== "compaction" || !isNumericCompaction(event)) continue;
+      if (typeof event.agent_id === "string" && event.agent_id !== "") continue;
+      for (const id of event.compressed_event_ids) {
+        if (Number.isInteger(id) && id >= 1 && id <= end) chainExcluded.add(offset + id);
       }
     }
-    for (const entry of entries) chainEvents.push(entry.event);
   }
+  const drop = unfinishedIndexes(inherited.map((e) => e.event));
   const effective = findEffectiveVerifyDeclaration(chainEvents, chainEvents.length, chainExcluded);
   const verify = effective?.declaration;
   return {
     session,
     entries: [...inherited.filter((_, i) => !drop.has(i)), ...local],
-    localEvents: sliced(chain[chain.length - 1]!),
+    localEvents: head.raw,
     ...(verify === undefined ? {} : { verify }),
   };
 }

@@ -7,9 +7,10 @@ import { projectEpisode } from "../src/agent/evolve";
 import { newExperience } from "../src/agent/evolve/playbook";
 import { newCandidate } from "../src/agent/evolve/candidates";
 import type { ExperimentRecord } from "../src/agent/evolve/experiment";
-import { appendEpisode } from "../src/main/evolve/episode-store";
+import { appendEpisode, episodesPathFor } from "../src/main/evolve/episode-store";
+import { readAssignment, writeAssignment } from "../src/main/evolve/assignment-store";
 import { appendPlaybookEvents } from "../src/main/evolve/playbook-store";
-import { createExperiment } from "../src/main/evolve/experiment-store";
+import { analyzeExperimentById, createExperiment } from "../src/main/evolve/experiment-store";
 import { createCandidate } from "../src/main/evolve/candidate-store";
 import {
   DEFAULT_EVOLVE_BUDGET,
@@ -101,6 +102,10 @@ describe("Evolve 治理面", () => {
     const workspace = await tempWorkspace();
     await mkdir(join(workspace, ".agent", "evolve"), { recursive: true });
     await writeFile(evolveStopPathFor(workspace), "", "utf8");
+    await writeAssignment(workspace, "s1", {
+      experimentId: "ex1", arm: "treatment", propensity: 0.5, policyVersion: "evolve-v1",
+      injectedExperienceIds: ["exp_0123456789abcdef"], injectedChars: 100,
+    });
 
     const injection = await prepareEvolutionInjection({
       workspace, sessionId: "s1", taskContent: "修复 parser 的报错", now: 2_000,
@@ -108,6 +113,7 @@ describe("Evolve 治理面", () => {
     expect(injection.reason).toBe("frozen");
     expect(injection.note).toBe("");
     expect(injection.assignment).toBeNull();
+    expect(await readAssignment(workspace, "s1")).toBeNull();
 
     const entry = newExperience({
       id: "exp_0123456789abcdef", kind: "strategy", scope: { workspace },
@@ -169,6 +175,34 @@ describe("Evolve 治理面", () => {
     });
     expect(formatEvolveReport(report)).toContain("FROZEN");
     expect(formatEvolveReport(report)).toContain("归因 judge 0 / verify 0 / user 0 / unmeasured 1");
+  });
+
+  it.each(["不可读", "坏行"])("Episode 账%s时，停止分配和裁决，保留基线经验", async (problem) => {
+    const workspace = await tempWorkspace();
+    const candidate = newExperience({
+      id: "exp_0123456789abcdef", kind: "strategy", scope: { workspace },
+      trigger: { when: "always" }, body: "候选经验", status: "candidate", now: 1_000,
+    });
+    const baseline = newExperience({
+      kind: "warning", scope: { workspace }, trigger: { when: "always" },
+      body: "基线经验仍有效", status: "active", evidenceEpisodes: ["ep_1"], now: 1_000,
+    });
+    await appendPlaybookEvents(workspace, [candidate, baseline].map((entry) => ({
+      v: 1, op: "add", ts: 1_000, entry, evidence: [], reason: "test",
+    })));
+    const exp = experiment(workspace);
+    await createExperiment(workspace, exp);
+    if (problem === "不可读") await mkdir(episodesPathFor(workspace));
+    else await writeFile(episodesPathFor(workspace), "not a complete episode\n", "utf8");
+
+    const injection = await prepareEvolutionInjection({
+      workspace, sessionId: "s-incomplete-evidence", taskContent: "修复 parser 的报错", now: 5_000,
+    });
+    expect.soft(injection.experimentId).toBeNull();
+    expect.soft(injection.arm).toBe("none");
+    expect.soft(injection.reason).toBe("experiment-ledger-unavailable");
+    expect.soft(injection.note).toContain(baseline.body);
+    await expect(analyzeExperimentById(workspace, exp.id)).rejects.toThrow(/Episode 账/u);
   });
 
   it("实验达到 maxRuns 预算上限后 prepareEvolutionInjection 自动停止新分配", async () => {

@@ -61,3 +61,66 @@ describe("拒绝重复 run 不得替换活动会话的取消入口", () => {
     }
   });
 });
+
+it("会话历史中段损坏时拒绝开跑并保留原日志", async () => {
+  vi.resetModules();
+  const workspace = await mkdtemp(join(tmpdir(), "run-with-damaged-history-"));
+  const logPath = join(workspace, "session.jsonl");
+  const scriptPath = join(workspace, "script.jsonl");
+  vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
+  vi.stubEnv("M0A_PROVIDER", "demo");
+  vi.stubEnv("DSH_APPDATA", join(workspace, "appdata"));
+  vi.stubEnv("CAIRN_EVOLVE_HOME", join(workspace, "evolve"));
+  try {
+    await writeFile(scriptPath, JSON.stringify({ type: "assistant_message", content: "已核对配置。" }) + "\n");
+    const { handleAgentRun, initSettingsStore } = await import("../src/main/agent-runner");
+    initSettingsStore(join(workspace, "settings.json"));
+    const first = JSON.stringify({ type: "user_message", content: "旧任务" });
+    const last = JSON.stringify({ type: "assistant_message", content: "旧答复" });
+    const broken = first + "\n{invalid}\n" + last + "\n";
+    await writeFile(logPath, broken);
+    const onEvent = vi.fn();
+    const request = { message: "读取配置", mode: "read-only" as const, sessionId: "session" };
+    const over = { workspace, logPath, unattended: true, onEvent };
+
+    const denied = await handleAgentRun(request, over);
+    expect(await readFile(logPath, "utf8")).toBe(broken);
+    expect(denied).toMatchObject({ ok: false, notStarted: true, error: expect.stringContaining("第 2 行") });
+    expect(onEvent).not.toHaveBeenCalled();
+
+    await writeFile(logPath, first + "\n" + last + "\n");
+    expect(await handleAgentRun(request, over)).toMatchObject({ ok: true });
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "user_message", content: "读取配置" }));
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+it("只读会话跳过诊断命令探测，允许诊断的档位照常探测", async () => {
+  vi.resetModules();
+  const workspace = await mkdtemp(join(tmpdir(), "run-diagnose-surface-"));
+  const scriptPath = join(workspace, "script.jsonl");
+  vi.stubEnv("M0A_PROVIDER", "demo");
+  vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
+  vi.stubEnv("M2E_FOREIGN_SOURCES", "off");
+  vi.stubEnv("DSH_APPDATA", join(workspace, "appdata"));
+  vi.stubEnv("CAIRN_EVOLVE_HOME", join(workspace, "evolve"));
+  try {
+    await writeFile(scriptPath, JSON.stringify({ type: "assistant_message", content: "Checked." }) + "\n");
+    await writeFile(join(workspace, "package.json"), JSON.stringify({ scripts: { test: "node --version" } }));
+    const probe = vi.spyOn(await import("../src/tools/diagnose"), "diagnoseSurface");
+    try {
+      const { handleAgentRun, initSettingsStore } = await import("../src/main/agent-runner");
+      initSettingsStore(join(workspace, "settings.json"));
+      const over = { workspace, logPath: join(workspace, "events.jsonl"), unattended: true };
+      expect(await handleAgentRun({ message: "Check the report", mode: "read-only" }, over)).toMatchObject({ ok: true });
+      expect(probe).not.toHaveBeenCalled();
+      expect(await handleAgentRun({ message: "Check the report", mode: "default" }, over)).toMatchObject({ ok: true });
+      expect(probe).toHaveBeenCalledExactlyOnceWith(workspace);
+    } finally {
+      probe.mockRestore();
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

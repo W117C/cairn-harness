@@ -2,18 +2,39 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { evolutionPathFor, persistEvolution } from "../src/agent/evolution";
 import { replay } from "../src/events";
 import { validateRunRequestEnvelope } from "../src/main/run-request";
 import { initSettingsStore, setSettings } from "../src/main/settings-handlers";
 import { handleSessionCreate, initSessionsDir } from "../src/main/session-handlers";
 import { pathOf } from "../src/main/sessions";
-import { handleAgentDecide, handleAgentRun, setAppHooks, waitForSessionTailWork } from "../src/main/agent-runner";
+import { awaitSessionTailWork, handleAgentDecide, handleAgentRun, registerSessionTailWork, setAppHooks, waitForSessionTailWork } from "../src/main/agent-runner";
 import type { AskPayload } from "../src/main/ipc-protocol";
 import { injectStoredProviderKey, revokeInjectedProviderKey } from "../src/main/provider-key-inject";
 import { setProviderKeyBackend } from "../src/main/provider-keys";
 import { PROVIDER_ENV_KEYS } from "../src/providers/env-keys";
 import { deriveCustomProviders, parseCustomProviders } from "../src/providers/provider-config";
 import { DEFAULT_MODEL_TABLE, installCustomProviders, installedCustomProviders, type ModelSpec } from "../src/providers/registry";
+
+const evolutionReplacement = vi.hoisted(() => ({
+  pending: undefined as { path: string; replace: () => Promise<string> } | undefined,
+}));
+
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    async readFile(...args: Parameters<typeof fs.readFile>) {
+      const data = await fs.readFile(...args);
+      const pending = evolutionReplacement.pending;
+      if (pending !== undefined && args[0] === pending.path) {
+        evolutionReplacement.pending = undefined;
+        await pending.replace();
+      }
+      return data;
+    },
+  };
+});
 
 /** 最小合法 1×1 PNG（magic number 完整）。 */
 const PNG_1X1 = Buffer.from(
@@ -78,6 +99,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  evolutionReplacement.pending = undefined;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -380,6 +402,29 @@ describe.each(ROUTES)("$provider main-session routing", (route) => {
 });
 
 describe("non-session transport reuse", () => {
+  it("路由与模型看到的建议使用同一份演进记录，即使另一轮刚保存更新", async () => {
+    vi.stubEnv(PROVIDER_ENV_KEYS.openai, "fixture-key");
+    await setSettings({ provider: "openai", model: "", autoMemory: false, impactAnalysis: false });
+    await persistEvolution(root, [], undefined, {
+      advice: { preferredTier: "cheap", contextAction: "compress-early", reasons: ["上一轮费用偏高"] },
+    });
+    evolutionReplacement.pending = {
+      path: evolutionPathFor(root),
+      replace: () => persistEvolution(root, [{ kind: "goal-reconfirm", driftCount: 1, note: "后来保存的建议" }]),
+    };
+    const { calls } = await installRoute(ROUTES[1]);
+    const logPath = join(root, "evolution-route.jsonl");
+    const response = await handleAgentRun({ message: "核对配置", mode: "read-only" }, { workspace: root, logPath });
+    await waitForSessionTailWork(logPath);
+
+    expect(response.ok, response.error).toBe(true);
+    expect(evolutionReplacement.pending).toBeUndefined();
+    expect(calls[0]?.body.model).toBe("gpt-4o-mini");
+    const messages = JSON.stringify(calls[0]?.body.messages);
+    expect(messages).toContain("这一轮提前压缩");
+    expect(messages).not.toContain("后来保存的建议");
+  });
+
   it("session-end distillation uses the same selected real adapter rather than falling back to GLM/demo", async () => {
     const route = ROUTES[1];
     vi.stubEnv(PROVIDER_ENV_KEYS.openai, "test-key-never-logged");
@@ -395,6 +440,60 @@ describe("non-session transport reuse", () => {
     await waitForSessionTailWork(join(root, "distill-route.jsonl"));
     expect(calls.length).toBeGreaterThanOrEqual(2);
     expect(calls.every((call) => call.url === route.url && call.body.model === "gpt-4o")).toBe(true);
+  });
+});
+
+describe("同一会话收尾让位", () => {
+  it("下一轮取消同一份日志上登记的每项尾工", async () => {
+    const logPath = join(root, "tail-lifecycle.jsonl");
+    const controllers = [new AbortController(), new AbortController()];
+    for (const ctrl of controllers) {
+      const task = new Promise<void>((resolve) => ctrl.signal.addEventListener("abort", () => resolve(), { once: true }));
+      registerSessionTailWork(logPath, task, (reason) => ctrl.abort(reason));
+    }
+    const handoff = awaitSessionTailWork(logPath);
+    try {
+      expect(controllers.map(({ signal }) => signal.aborted)).toEqual([true, true]);
+    } finally {
+      for (const ctrl of controllers) ctrl.abort();
+      await handoff;
+    }
+  });
+
+  it("等待全局记忆审批时，新一轮能取消尾工并给调用留下回执", async () => {
+    const route = ROUTES[1];
+    vi.stubEnv(PROVIDER_ENV_KEYS.openai, "fixture-key");
+    vi.stubEnv("M2D_MEMORY_HOME", join(root, "memory"));
+    await setSettings({ provider: "openai", model: route.modelId, autoMemory: true, impactAnalysis: false });
+    const { id: sessionId } = await handleSessionCreate("distill-handoff");
+    const logPath = pathOf(sessionsDir, sessionId);
+    let calls = 0;
+    const distillFrame = {
+      id: "distill-approval-request",
+      choices: [{ delta: { tool_calls: [{ index: 0, id: "save-global-pref", function: {
+        name: "remember", arguments: JSON.stringify({ scope: "global", kind: "memory", type: "user", topic: "fixture-pref", content: "界面使用中文" }),
+      } }] }, finish_reason: "tool_calls" }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => streamResponse(++calls === 1 ? route.sse : [`data: ${JSON.stringify(distillFrame)}`, "data: [DONE]"])));
+    const asks: AskPayload[] = [];
+    setAppHooks({ onAsk: (ask) => { asks.push(ask); } });
+    try {
+      const first = await handleAgentRun({ message: "请记住界面使用中文", mode: "default", sessionId }, { workspace: root, logPath });
+      expect(first.ok, first.error).toBe(true);
+      await vi.waitFor(() => expect(asks).toHaveLength(1));
+      expect(asks[0]).toMatchObject({ tool: "remember", args: { trigger: "session_end_distill" } });
+      const finished = vi.fn();
+      void awaitSessionTailWork(logPath).then(finished);
+      await vi.waitFor(() => expect(finished).toHaveBeenCalledOnce(), { timeout: 1_000 });
+      expect(handleAgentDecide(asks[0]!.askId, false)).toBe(false);
+      expect(await replay(logPath)).toContainEqual(expect.objectContaining({
+        type: "tool_result", callId: "save-global-pref", ok: false, output: expect.stringContaining("[cancelled]"),
+      }));
+    } finally {
+      for (const ask of asks) handleAgentDecide(ask.askId, false);
+      await waitForSessionTailWork(logPath);
+      setAppHooks({ onAsk: undefined });
+    }
   });
 });
 

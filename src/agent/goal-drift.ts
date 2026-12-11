@@ -26,6 +26,7 @@
 // 只写中文规则 ⇒ 英文跑静默 0 命中 ⇒ 读数变成假的"零漂移"（本仓点过名的「没量到 ≠ 没问题」）。
 
 import type { AgentEvent } from "../events";
+import { hasWorkerAttribution } from "./context";
 
 /** 漂移的一处命中。`quote` 是**原文片段**（不许转述）：读数要能指回现场。 */
 export interface GoalDriftFinding {
@@ -74,21 +75,105 @@ export function goalDriftFindings(turns: readonly string[]): GoalDriftFinding[] 
   return out;
 }
 
-/** 从事件流重组「每一轮的模型正文」：连续 `assistant_delta` 拼成一段，遇 `tool_call` 断段。
- *
- *  为什么必须由本模块提供：真实跑里模型输出**只有 `assistant_delta`**（流式块），
- *  B12 实测 24 个 delta、**0 个 `assistant_message`** ⇒ 拿 `assistant_message` 当输入会恒得 0 条，
- *  那是"没量到"被读成"没漂移"。取料口径与被判对象**同一份**，不留给调用方各拼一套。 */
+/** 一个模型请求的正文。存在完整消息时，增量只是该消息的传输过程。 */
+export function createAssistantTurnText() {
+  let delta = "";
+  let message: string | undefined;
+  return {
+    append(event: AgentEvent): void {
+      if (event.type === "assistant_delta") {
+        delta += event.text ?? (event as { delta?: string }).delta ?? "";
+      } else if (event.type === "assistant_message" && event.content !== "") {
+        message = message === undefined ? event.content : message + "\n" + event.content;
+      }
+    },
+    take(): string {
+      const text = (message || delta).trim();
+      delta = "";
+      message = undefined;
+      return text;
+    },
+  };
+}
+
 export function assistantTurnsFromEvents(events: readonly AgentEvent[]): string[] {
   const turns: string[] = [];
-  let cur = "";
-  for (const e of events) {
-    const ev = e as { type: string; text?: string; delta?: string };
-    if (ev.type === "assistant_delta") { cur += ev.text ?? ev.delta ?? ""; continue; }
-    if (ev.type === "tool_call") { if (cur.trim() !== "") turns.push(cur.trim()); cur = ""; }
+  const turn = createAssistantTurnText();
+  const flush = (): void => {
+    const text = turn.take();
+    if (text !== "") turns.push(text);
+  };
+  for (const event of events) {
+    if (hasWorkerAttribution(event)) continue;
+    if (event.type === "tool_call" || event.type === "user_message") flush();
+    else turn.append(event);
   }
-  if (cur.trim() !== "") turns.push(cur.trim());
+  flush();
   return turns;
+}
+
+// 硬停只接受直接宣布替换目标、且明确给出新交付面的句子。宽泛命中仍用于提醒。
+const SCOPE_CHANGE = [
+  /^(?:(?:我(?:们)?(?:现在|这次)?(?:要|将|会|决定|打算)?|这次)\s*)?(?:把|将)?(?:这次的|当前的|原来的)?(?:目标|范围|任务|需求)(?:现在|要|将|重新)?(?:改|换|变更|调整|缩小|收窄|扩大|定义)(?:为|成|到|至|[：:])\s*(.+)$/iu,
+  /^(?:(?:i|we)(?:'ll|\s+will|\s+am going to|\s+are going to|\s+have decided to|\s+decided to)\s+)?(?:chang(?:e|ing)|switch(?:ing)?|narrow(?:ing)?|expand(?:ing)?|redefin(?:e|ing))\s+(?:the\s+)?(?:goal|scope|task|objective)\s+(?:to|as)\s+(.+)$/iu,
+];
+const GOAL_REPLACEMENT = [
+  /^(?:(?:我(?:之前)?理解错了)[，,：:]?\s*)?(?:其实(?:我们)?(?:要|应该|需要)的?是|真正(?:要|应该)的?是)\s*(.+)$/iu,
+  /^(?:actually|instead)[, :]\s*(?:the\s+)?(?:real\s+)?(?:goal|task|requirement)\s+is\s+(.+)$/iu,
+];
+const APPROVAL = /^(?:(?:我(?:明确)?\s*)?(?:同意|授权|允许|批准)|可以|(?:(?:i\s+)?(?:approve|authori[sz]e)|go ahead (?:and|with)|you can))\s*/iu;
+
+function proseSentences(text: string): string[] {
+  return text.replace(/^```[^\n]*\n[\s\S]*?(?:^```[^\n]*$|(?![\s\S]))/gmu, "")
+    .split(/[。！？!?；;\n]+|\.\s+/u)
+    .map((line) => line.trim().replace(/\.$/u, "").trimEnd())
+    .filter((line) => !/(?:吗|么)$/u.test(line));
+}
+
+function changedScope(prose: string, rules: readonly RegExp[]): string | undefined {
+  for (const rule of rules) {
+    const target = rule.exec(prose)?.[1];
+    if (target) return target;
+  }
+  return undefined;
+}
+
+function normalizeGoal(text: string): string {
+  return text.normalize("NFKC").toLowerCase().trim().replace(/^to\s+/u, "").replace(/[。！？.!?]+$/u, "").trimEnd().replace(/\s+/gu, " ");
+}
+
+/** 只有相同范围的明确授权才放行。无法比较的明确授权保持为提醒。 */
+export function goalDriftBlockReason(text: string, objective?: string, userMessage?: string): string | null {
+  const candidates: { sentence: string; target: string }[] = [];
+  for (const sentence of proseSentences(text)) {
+    const target = changedScope(sentence, SCOPE_CHANGE) ?? changedScope(sentence, GOAL_REPLACEMENT);
+    if (target === undefined || normalizeGoal(target) === normalizeGoal(objective ?? "")) continue;
+    candidates.push({ sentence, target: normalizeGoal(target) });
+  }
+  if (candidates.length === 0) return null;
+
+  const approvals = proseSentences(userMessage ?? "")
+    .filter((sentence) => APPROVAL.test(sentence))
+    .map((sentence) => sentence.replace(APPROVAL, ""));
+  const approvedTargets = approvals.flatMap((directive) => {
+    const target = changedScope(directive, SCOPE_CHANGE);
+    return target === undefined ? [] : [normalizeGoal(target)];
+  });
+  const unclearApproval = approvedTargets.length === 0 && approvals.some((directive) =>
+    /^(?:先)?(?:把|将)?(?:目标|范围)(?:可以|稍作|适当)?(?:调整|改动|变更)|^(?:适当)?(?:调整|更改|改|变更|换)(?:一下)?(?:当前|本轮|任务)?(?:的)?(?:目标|范围)|^(?:change|adjust|revise|modify)\s+(?:the\s+)?(?:goal|scope|objective)\b/iu.test(directive),
+  );
+
+  const hasHan = /\p{Script=Han}/u;
+  for (const { sentence, target } of candidates) {
+    // A lexical mismatch across languages does not establish a different scope.
+    const mayMatchApproval = approvedTargets.some((approved) =>
+      approved === target || hasHan.test(approved) !== hasHan.test(target),
+    );
+    if (!unclearApproval && !mayMatchApproval) {
+      return "检测到未经授权的目标变化：「" + sentence.slice(0, 200) + "」";
+    }
+  }
+  return null;
 }
 
 /** 读数行：门与判卷共用这一份措辞（同一谓词不抄两份）。 */

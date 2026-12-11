@@ -174,8 +174,9 @@ export type { SearchProvider } from "../tools/web-search";
  *  v78 = 天气来源可插拔：`wallpaperWeatherNow` 返回当前解析出的天气（manual / file），
  *        file 源读外部 JSON（读不到回落手动档并说明）。
  *  v79 = 联网天气源（默认关）：`wallpaperWeatherFetch` 按设置里的 URL 取一次并解析；
- *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。 */
-export const IPC_PROTOCOL_VERSION = 81;
+ *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
+ *  v82 = 定时任务历史带中断依据，`scheduleRunNow` 可指定同一次历史触发进行核对和补跑。 */
+export const IPC_PROTOCOL_VERSION = 82;
 
 /** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
 export interface TeamRosterPayload {
@@ -1027,7 +1028,7 @@ export interface AgentApi {
   scheduleSnapshot(): Promise<ScheduleSnapshot>;
   scheduleUpsert(def: unknown, form?: boolean): Promise<{ ok: boolean; error?: string }>;
   scheduleDelete(id: string): Promise<{ ok: boolean; error?: string }>;
-  scheduleRunNow(id: string): Promise<{ ok: boolean; error?: string }>;
+  scheduleRunNow(request: string | { taskId: string; occurrenceKey: string }): Promise<{ ok: boolean; error?: string }>;
   // ---- M4b：BYOK key（safeStorage）/ license / 更新检查（§2.1/§2.2/§2.3）----
   /** M4b §2.1：保存 provider key 到钥匙串（safeStorage；不可用 = fail-closed 拒绝，不落明文）。 */
   providerKeySet(provider: string, key: string): Promise<{ ok: boolean; error?: string }>;

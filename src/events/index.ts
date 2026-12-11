@@ -29,7 +29,7 @@ export type {
 export { AGENT_PERMISSION_MODES, HARNESS_HOLD_PROSE_TOKEN, HARNESS_HOLD_REASONS, isNumericCompaction, isReferencedCompaction, numericCompactionIds, numericCompactionOffset, TOOL_BLOCK_REASONS, isEnvVerifyCause } from "./types";
 export type { EventLog, ForkResult } from "./log";
 export {
-  closeAllEventLogs, createEventLog, forkSession, hasEventLogHandle, invalidateEventLogHandle,
+  appendLogLine, closeAllEventLogs, createEventLog, forkSession, hasEventLogHandle, invalidateEventLogHandle,
   mergeAssistantDeltas, replay, replayIncremental, resolveHandle,
 } from "./log";
 // 脱敏原语（2026-10-20 抽出）：脱敏是**持久化边界**的职责（`./log` 的 append 自己擦），
@@ -51,5 +51,5 @@ export {
 export type { EventRef, SessionRef } from "./session-ref";
 export type { EffectiveVerifyDeclaration } from "./verify-declaration";
 export { findEffectiveVerifyDeclaration, isVerifyDeclaration, declarationExcludedIds } from "./verify-declaration";
-export { forkPointInView, readSessionView } from "./session-view";
+export { forkPointInView, projectSessionView, readSessionView } from "./session-view";
 export type { ForkPointInView, SessionView, SessionViewEntry } from "./session-view";

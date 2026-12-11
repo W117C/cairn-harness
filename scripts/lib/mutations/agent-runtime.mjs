@@ -46,8 +46,8 @@ export const MUTATIONS = [
     test: "tests/steering-injection.test.ts",
     desc: "把轮中插话当成新 run 起点（`eventsForCurrentRun` 不跳过 steering）⇒ 插话之前那一段的交付承诺与证据整段静默失效：ghost delivery 由『缺 a.ts』变成『没问题』，假绿",
     apply: (s) => s.replace(
-      'if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) start = i;',
-      'if (event.type === "user_message" && !isWorkerEvent(event)) start = i;'),
+      'if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) {',
+      'if (event.type === "user_message" && !isWorkerEvent(event)) {'),
     expectFail: "★ 带 origin:steering 的 user_message 之后，本轮承诺仍然算数",
   },
   {
@@ -204,7 +204,7 @@ export const MUTATIONS = [
     src: "src/agent/goal-trace.ts",
     test: "tests/refine-goal-tool.test.ts",
     desc: "模型自设那条也当人设处理 ⇒ 每轮改一次措辞就把轮次帽归零（续跑到天荒地老，还是自己给自己批的）",
-    apply: (s) => s.replace("    if (e.set_by === \"model\") {", "    if (false) {"),
+    apply: (s) => s.replace('    if (e.set_by === "model") return prev;', '    if (false) return prev;'),
     expectFail: "模型改设不重置轮次计数：帽仍按人设那次算（绕开工具直接造事件也拿不到额度）",
   },
   {
@@ -212,7 +212,7 @@ export const MUTATIONS = [
     src: "src/agent/goal-trace.ts",
     test: "tests/refine-goal-tool.test.ts",
     desc: "没有已武装目标时模型自设也算武装 ⇒ 模型自己给自己开了续跑通道（武装那道闸归人）",
-    apply: (s) => s.replace("      if (prev === null) return null; // 没有已武装的目标 ⇒ 模型自设不构成武装（连 spec 都不给）", "      if (prev === null) return { spec: { objective: e.objective, maxTurns: e.max_turns, maxUsd: e.max_usd }, turn: 1, stopped: null, at: index };"),
+    apply: (s) => s.replace('    if (e.set_by === "model") return prev;', '    if (e.set_by === "model" && prev !== null) return prev;'),
     expectFail: "一条模型自设的 goal_set 不能凭空武装一个没有目标的会话",
   },
   // ---- supervise 契约面：规格由解析器那份生成（同源），不可申报的键必须出声拒 ----
@@ -254,7 +254,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
     desc: "替换映射的 1-based 事件 id 变 0-based（投影行号错位，消费者取错事件）",
-    apply: (s) => s.replace("out.replacements.set(i + 1, stub);", "out.replacements.set(i, stub);"),
+    apply: (s) => s.replace("out.replacements.set(id, stub);", "out.replacements.set(index, stub);"),
     expectFail: "②最近 2 轮不被剪；第 1 轮的旧大结果被剪",
   },
   {
@@ -278,7 +278,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
     desc: "失败/拒绝结果免剪失效（高价值短结果被裁，错误上下文从上下文消失）",
-    apply: (s) => s.replace("if (!(e as { ok?: boolean }).ok) return true;", "if (false) return true;"),
+    apply: (s) => s.replace("return !e.ok;", "return false;"),
     expectFail: "失败结果（ok:false）免剪；同类成功结果不免剪",
   },
   {
@@ -361,7 +361,7 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
     desc: "worker 回执里已入账的表价不再累加 ⇒ 闸只看主会话那一段，派多少活都不涨钱（上限形同虚设）",
-    apply: (s) => s.replace("        booked += s;", "        booked += 0;"),
+    apply: (s) => s.replace("    knownUsd += amount;", "    knownUsd += 0;"),
     expectFail: "正向那一格：worker 跑贵档并已入账 ⇒ 闸按入账的钱停，不按会话的便宜档低估",
   },
   {
@@ -369,7 +369,7 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
     desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍）",
-    apply: (s) => s.replace("      if (e.agent_id === undefined) {", "      if (true) {"),
+    apply: (s) => s.replace("      if (event.agent_id !== undefined) {", "      if (event.agent_id !== undefined && false) {"),
     expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808",
   },
   {
@@ -586,7 +586,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune-token-weight.test.ts",
     desc: "保护区累计回到 chars/4 ⇒ 中文会话里保护区吞掉 4 倍量事件、候选恒空，修剪这条省 token 的机制根本不触发",
-    apply: (s) => s.replace("    acc += estimateTextTokens(text);", "    acc += Math.ceil(text.length / 4);"),
+    apply: (s) => s.replace("    acc += e.type === \"tool_result\" ? resultTokens(e) : estimateTextTokens(text);", "    acc += Math.ceil(text.length / 4);"),
     expectFail: "中文结果剪得动，且 savedTokens 落在字重口径（旧口径下保护区吞掉全部 ⇒ 候选空 ⇒ 永不修剪）",
   },
   {
@@ -594,7 +594,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune-token-weight.test.ts",
     desc: "最小修剪闸把中文候选的预计节省按 chars/4 记 ⇒ 该裁的报「too-small」，中文大块就此常驻上下文每轮重付",
-    apply: (s) => s.replace("  for (const i of candidates) wouldSave += estimateTextTokens((events[i] as { output: string }).output);", "  for (const i of candidates) wouldSave += Math.ceil((events[i] as { output: string }).output.length / 4);"),
+    apply: (s) => s.replace("wouldSave += tokens;", "wouldSave += Math.ceil(event.output.length / 4);"),
     expectFail: "最小修剪闸单独一条：窗口由 ASCII 撑住（两口径同界），候选是中文 ⇒ 旧口径误报 too-small 而长期不剪",
   },
   {
@@ -602,7 +602,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune-token-weight.test.ts",
     desc: "savedTokens 是给人看的成本读数：按 chars/4 报 ⇒ 中文会话里「省了多少」虚报四倍（判定与读数两副口径）",
-    apply: (s) => s.replace("    const savedThisOne = estimateTextTokens(e.output) - estimateTextTokens(stub);", "    const savedThisOne = Math.ceil(e.output.length / 4) - estimateTextTokens(stub);"),
+    apply: (s) => s.replace("const savedThisOne = tokens - stubTokens;", "const savedThisOne = Math.ceil((events[index] as { output: string }).output.length / 4) - stubTokens;"),
     expectFail: "中文结果剪得动，且 savedTokens 落在字重口径（旧口径下保护区吞掉全部 ⇒ 候选空 ⇒ 永不修剪）",
   },
   {
@@ -610,7 +610,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
     desc: "替换文本按裸占位扣（附件路径行不算）⇒「省了多少」被白记一程；改指现实现：savedTokens 只认 PRUNED_PLACEHOLDER，不看 stub",
-    apply: (s) => s.replace("    const savedThisOne = estimateTextTokens(e.output) - estimateTextTokens(stub);", "    const savedThisOne = estimateTextTokens(e.output) - estimateTextTokens(PRUNED_PLACEHOLDER);"),
+    apply: (s) => s.replace("const savedThisOne = tokens - stubTokens;", "const savedThisOne = tokens - placeholderTokens;"),
     expectFail: "③savedTokens 按**实际替换文本**计量：路径行不得虚报节省",
   },
   // ---- W3 第一段调度纪律（BASE_SYSTEM 的「编排」段）：三句各一条 + 编号不侵占一条 ----
@@ -760,23 +760,24 @@ export const MUTATIONS = [
     src: "src/agent/session-provider.ts",
     test: "tests/session-prune-attachments.test.ts",
     desc: "生产组装退回只传 {events} ⇒ 附件恒空、打桩里那行路径指向空气（§7.4「存盘回取」两头断的正是这一格）",
-    apply: (s) => s.replace("const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId });", "const outcome = computePrune({ events });"),
-    expectFail: "①生产形状（组装点未传 workspace）：递诚实话，且不递任何模型用不了的路径",
+    apply: (s) => s.replace("const outcome = computePrune({ events, workspace, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId, attachmentCache });", "const outcome = computePrune({ events });"),
+    expectFail: "工作区内的附件提供真实相对路径，原文可取回",
   },
   {
     id: "prune-stub-hides-attachment-path",
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
     desc: "算了附件路径却不写进打桩文本 ⇒ 回取通道对模型不可见，裁剪变成不可逆的信息销毁",
-    apply: (s) => s.replace("pruneRecallSuffix(file, input.workspace)", "PRUNED_PLACEHOLDER"),
+    apply: (s) => s.replace("const stub = pruneRecallSuffix(file, workspace, relative);", "const stub = PRUNED_PLACEHOLDER;"),
     expectFail: "①传 attachmentsDir ⇒ 打桩自带路径，且该路径逐字等于实际写出的那个文件",
   },
   {
     id: "prune-attachment-rewrite-every-turn",
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
-    desc: "独占创建改可截断 ⇒ 重复装配把已落盘附件整个重写一遍（白 IO，且 mtime 失去「何时被裁」的含义）。幂等性自 2f2fa3e2 起住在 O_EXCL 的 EEXIST 分支（access/continue 早退支已删），killer 用例盯 mtime 不变",
-    apply: (s) => s.replace("          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),", "          constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),"),
+    desc: "把已存在的附件放回待写列表并允许覆盖 ⇒ 重复装配重写原附件，打断 mtime 的「何时被裁」语义",
+    apply: (s) => s.replace("const pending = ids.filter((id) => !present.has(id));", "const pending = ids;")
+      .replace("mode: 0o600, createOnly: true", "mode: 0o600, createOnly: false"),
     expectFail: "④同一附件重复装配不重写（幂等；每轮组装都跑，重写 = 白 IO 且打断 mtime 语义）",
   },
   {
@@ -784,7 +785,7 @@ export const MUTATIONS = [
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
     desc: "节省量按 0 扣 ⇒ 面板上的「省了多少」把新增的打桩文本（含路径行）整个算成白赚",
-    apply: (s) => s.replace("    const savedThisOne = estimateTextTokens(e.output) - estimateTextTokens(stub);", "    const savedThisOne = estimateTextTokens(e.output);"),
+    apply: (s) => s.replace("const savedThisOne = tokens - stubTokens;", "const savedThisOne = tokens;"),
     expectFail: "③savedTokens 按**实际替换文本**计量：路径行不得虚报节省",
   },
   {
@@ -846,8 +847,8 @@ export const MUTATIONS = [
     id: "precompact-coordinator-forward-dropped",
     src: "src/agent/compaction.ts",
     test: "tests/hook-precompact-producer.test.ts",
-    desc: "协调器收了 onPreCompact 却不往 runCompaction 递 ⇒ 会话内自动/溢出压缩永不发钩子（构造面收下即丢，只有手动档看起来是好的）。replaceAll 三处调用位全断（micro/接管/全量三路同一个 forward 形状），killer 驱动 micro 回退路仍必红",
-    apply: (s) => s.replaceAll("...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),", "...(false ? { onPreCompact: this.onPreCompact } : {}),"),
+    desc: "协调器收了 onPreCompact 却不往 runCompaction 递 ⇒ 自动和溢出压缩永不发钩子。共享参数被摘掉时，微压缩回退也受影响。",
+    apply: (s) => s.replace("onPreCompact: this.onPreCompact,", "onPreCompact: undefined,"),
     expectFail: "压缩没开始就不发：decision=null 不发；摘要停用后 auto 由微压缩接管（真开始 ⇒ 发），overflow 截断照发",
   },
   {
@@ -942,15 +943,15 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-stop-decision.test.ts",
     desc: "摘掉美元闸 ⇒ 用户设的钱上限只是装饰",
-    apply: (s) => s.replace("if (spec.maxUsd > 0 && spentUsd !== null && spentUsd >= spec.maxUsd) {", "if (false) {"),
-    expectFail: "美元闸：花到上限即停；**价格不可知时明写闸不生效**，只按轮次闸走",
+    apply: (s) => s.replace("if (spentUsd >= spec.maxUsd) {", "if (false) {"),
+    expectFail: "预算用尽或费用无法确认时暂停，轮次用尽仍停止",
   },
   {
     id: "goal-price-unknown-silent",
     src: "src/agent/goal.ts",
     test: "tests/goal-stop-decision.test.ts",
     desc: "价格不可知时不再说话 ⇒ 「算不出花了多少」被读成「还没花钱」（把不可知记成免费）",
-    apply: (s) => s.replace('if (spentUsd === null) return "花费价格未知 ⇒ 美元闸本次不生效（不把不可知记成免费），只按轮次闸停";', 'if (spentUsd === null) return "";'),
+    apply: (s) => s.replace('if (spentUsd === null) return "花费价格未知，开启预算时需确认后才能续跑";', 'if (spentUsd === null) return "";'),
     expectFail: "价格不可知 ⇒ 块里说的是「未知」，不是一个美元数字",
   },
   {
@@ -982,8 +983,8 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-continue.test.ts",
     desc: "美元闸把 settings 里的**模型名**直接当价表键传（价表键是档位 id）⇒ 对产品里可选的每个模型都恒「价格不可知」，闸一次也没触发过；而判据侧单测全绿（它们直接注入 spentUsd）——#54 定名的那处实踩。09-24 反查随美元闸一起从 agent-runner 搬进 goalWindowSpend，针脚跟过去",
-    apply: (s) => s.replace("price: priceForModel(sessionPriceModel)", "price: { model: sessionPriceModel }"),
-    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_stopped 点名美元上限（不被轮次/无产出理由顶包）",
+    apply: (s) => s.replace("price: priceForModel(model)", "price: { model }"),
+    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）",
   },
   {
     id: "goal-usd-window-axis",
@@ -1186,8 +1187,8 @@ export const MUTATIONS = [
     id: "cc-coordinator-ignores-config-override",
     src: "src/agent/compaction.ts",
     test: "tests/compaction-cost.test.ts",
-    desc: "逐次 config 覆盖被忽略 ⇒ 上游算了摊销也用不上（本仓点名的「两头断」形状）。**双载体不变量**（2026-11-11 实弹钉死）：摊销覆盖经 micro 与全量两条合并位同流，摘任一条另一条仍承载 ON/OFF 差 ⇒ 单点变异各自存活（真变异门 36 分钟全表跑实抓）；replaceAll 两处同断 killer 恰红。predict 位与 overflow 位（8 空格）不承载此判据，不在锚内",
-    apply: (s) => s.replaceAll(
+    desc: "共享参数丢掉逐次 config 覆盖 ⇒ 摘要和确定性修剪都回到默认预算，摊销参数失效",
+    apply: (s) => s.replace(
       "      config: options.config ? { ...this.config, ...options.config } : this.config,",
       "      config: this.config,",
     ),
@@ -1230,7 +1231,7 @@ export const MUTATIONS = [
     src: "src/agent/session-provider.ts",
     test: "tests/prune-batching.test.ts",
     desc: "装配链把累计值递给策略（而不是增量）⇒ 策略算对了、判据照样无效果：本仓点名的「两头断」形状",
-    apply: (s) => s.replace("        const savedTokens = stored === undefined ? 0 : freshSavings(outcome.savedByIdTokens, stored);", "        const savedTokens = stored === undefined ? 0 : outcome.savedTokens;"),
+    apply: (s) => s.replace("const savedTokens = freshSavings(outcome.savedByIdTokens, stored);", "const savedTokens = outcome.savedTokens;"),
     expectFail: "PC8 那条 A/B 判据真能跑通（= pruneBatching 这个选项确实接到了装配链上）",
   },
   {
@@ -1683,7 +1684,7 @@ export const MUTATIONS = [
     desc: "生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，" +
       "而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面",
     apply: (s) => s.replace(
-      "queryText: lastUserContent(events),",
+      "            queryText: lastUserContent(events),\n",
       "",
     ),
     expectFail: "会话把**整句问话**交给构建器，且与 mentioned 切片共用一个取料点",

@@ -4,13 +4,13 @@
 // 缓存只写应用数据目录（~/.cairn-harness/impact-tags），绝不写进用户仓库。
 // 与 map 的差异：map 静默降级（ok:false）；影响面是「改代码护栏」，grammar
 // 环境级失败必须 fail-loud（ImpactUnavailableError，文案含 unavailable）。
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileSymbols, TAGS_EXTRACT_VERSION, TreeSitterUnavailableError, type ImportRef, type SymbolTag } from "../map/parse.js";
+import { fileSymbols, TreeSitterUnavailableError, type ImportRef, type SymbolTag } from "../map/parse.js";
 import { resolveModuleSpecifier } from "../map/import-edge.js";
-import { applyFileCap, scanSourceFilesAll, type ScannedFile } from "../map/build.js";
+import { applyFileCap, readTagsCache, scanSourceFilesAll, writeTagsCache, type ScannedFile, type TagsCacheEntry } from "../map/build.js";
 import { MAX_FILES_CEILING, MAX_FILES_DEFAULT } from "../map/cap.js";
-import { scheduleTagsCachePrune, tagsCacheDir, tagsCacheFile } from "../map/tags-cache.js";
+import { scheduleTagsCachePrune, tagsCacheDir } from "../map/tags-cache.js";
 import { attributionNote, attributeRefToDef, bindingSourceKey, emptyAttributionStats, mixedSitesNote, type Attribution, type AttributionStats } from "./attribution.js";
 import { coverageNote, graphIsPartial } from "./coverage.js";
 import { currentCommitSha, impactIndexDirFor, loadImpactIndex, saveImpactIndex } from "./persist.js";
@@ -95,47 +95,16 @@ export interface BuildImpactOptions {
  *  本仓候选 512 时 帽400 中位 1071ms → 全量 1247ms ⇒ **＋176ms／次建图**（同臂散布 ≤13ms）。 */
 export const IMPACT_MAX_FILES_CEILING = MAX_FILES_CEILING;
 
-// ---- tags 磁盘缓存（同 map/build.ts 模式：{mtimeMs,size} 指纹；缓存只在 cacheDir 内）----
+// ---- tags 磁盘缓存（沿用 map/build.ts 的文件指纹；缓存只在 cacheDir 内）----
 
 export function defaultImpactCacheDir(): string {
   return process.env.M7_IMPACT_TAGS_DIR ?? tagsCacheDir("impact-tags");
 }
 
-interface ImpactTagsCacheEntry {
-  /** 抽取判据版本：与 map 侧同一把（`TAGS_EXTRACT_VERSION`），两份缓存各判各的但版本源只有一个。
-   *  缺它 ⇒ 改 pattern 后这张图仍从盘上读回旧判据的 tags，新判据对未变更文件不生效。 */
-  v: string;
-  mtimeMs: number;
-  size: number;
-  tags: SymbolTag[];
-  /** 跨文件依赖（`fileSymbols` 的第二个出口）。与 tags **同判同写**：只存 tags 的那一支
-   *  会让归属判据永远拿不到证据（现象＝"改了实现，波及面一点没变"），与地图侧同一格病。 */
-  imports: ImportRef[];
-}
+type ImpactTags = Pick<TagsCacheEntry, "tags" | "imports">;
 
-async function readTagsCache(dir: string, f: ScannedFile): Promise<{ tags: SymbolTag[]; imports: ImportRef[] } | null> {
-  try {
-    const raw = await readFile(tagsCacheFile(dir, f.abs), "utf8");
-    const e = JSON.parse(raw) as ImpactTagsCacheEntry;
-    if (e.v !== TAGS_EXTRACT_VERSION) return null; // 判据换过（含旧条目无 v 字段）→ 作废
-    if (e.mtimeMs === f.mtimeMs && e.size === f.size && Array.isArray(e.tags) && Array.isArray(e.imports)) {
-      return { tags: e.tags, imports: e.imports };
-    }
-    return null; // 指纹变化 → miss（文件被改过）
-  } catch {
-    return null; // 无缓存/缓存损坏 → miss（下次覆写，不抛）
-  }
-}
-
-async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], imports: ImportRef[]): Promise<void> {
-  try {
-    await mkdir(dir, { recursive: true });
-    const entry: ImpactTagsCacheEntry = { v: TAGS_EXTRACT_VERSION, mtimeMs: f.mtimeMs, size: f.size, tags, imports };
-    await writeFile(tagsCacheFile(dir, f.abs), JSON.stringify(entry), "utf8");
-  } catch (err) {
-    // 缓存写失败不影响本次建图（下次全量重解析），与 map 同口径
-    console.debug("[impact] tags 缓存写失败（忽略）:", err instanceof Error ? err.message : String(err));
-  }
+function impactCacheEntry(e: Partial<TagsCacheEntry>): e is ImpactTags {
+  return Array.isArray(e.tags) && Array.isArray(e.imports);
 }
 
 // ---- 建图 ----
@@ -146,7 +115,7 @@ function addSites(map: Map<string, ImpactSite[]>, sym: string, site: ImpactSite)
   else arr.push(site);
 }
 
-/** 构建跨文件调用图。增量：{mtime,size} 指纹未变的文件直接读 tags 缓存；
+/** 构建跨文件调用图。增量：版本未变的文件直接读 tags 缓存；
  *  `persistIndex` 开时再叠一层进程级热载：同 git 提交＋全量文件指纹命中 ⇒ 直接载入
  *  artifact（零解析，见 ./persist.ts）。
  *  错误契约：grammar 环境级失败（坏/缺失 wasm）抛 ImpactUnavailableError（fail-loud，
@@ -167,7 +136,7 @@ export async function buildImpact(opts: BuildImpactOptions): Promise<ImpactGraph
     if (sha !== null) {
       const indexDir = opts.indexDir ?? impactIndexDirFor(dir);
       const loaded = await loadImpactIndex(indexDir, wsAbs, sha, files);
-      if (loaded) return loaded;
+      if (loaded) return { ...loaded, candidates: candidates.length, cap };
       const graph = await buildGraphFromScan(candidates, files, cap, dir);
       await saveImpactIndex(indexDir, wsAbs, sha, graph, files);
       return graph;
@@ -198,10 +167,17 @@ async function buildGraphFromScan(
    *  旧实现用扫描清单直接当 graph.files，覆盖率永远看不到「被跳过」的文件。 */
   const represented = new Set<string>();
 
-  for (const f of files) {
+  const batchSize = 16;
+  let cached: (ImpactTags | null)[] = [];
+  for (const [index, f] of files.entries()) {
     let tags: SymbolTag[];
     let imports: ImportRef[];
-    const hit = await readTagsCache(dir, f);
+    const slot = index % batchSize;
+    if (slot === 0) {
+      const batch = files.slice(index, index + batchSize);
+      cached = await Promise.all(batch.map((file) => readTagsCache(dir, file, impactCacheEntry)));
+    }
+    const hit = cached[slot];
     if (hit) {
       tags = hit.tags;
       imports = hit.imports;

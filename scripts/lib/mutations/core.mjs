@@ -37,7 +37,7 @@ export const MUTATIONS = [
     src: "src/atomic-write.ts",
     test: "tests/secrets.test.ts",
     desc: "去掉 rename：tmp 写完不落定（崩溃即丢密文）",
-    apply: (s) => s.replace("    await rename(tmp, path);\n", ""),
+    apply: (s) => s.replace("  await rename(tmp, path);\n", ""),
     expectFail: "原子写：经 tmp→rename 落盘，成功后无 .tmp 残留",
   },
   {
@@ -553,7 +553,7 @@ export const MUTATIONS = [
     src: "src/providers/openai.ts",
     test: "tests/turn-truncated.test.ts",
     desc: "流式分支摘掉发射 ⇒ GLM/OpenRouter 这一路（基准面板与产品 CLI 的主路）失明",
-    apply: (s) => s.replace("        const stopMissing = turnStopMissingEvent(callId2, finishReason2, usage2?.outputTokens ?? null);\n        if (stopMissing) yield stopMissing;\n", ""),
+    apply: (s) => s.replace("      const stopMissing = turnStopMissingEvent(callId2, finishReason2, usage2?.outputTokens ?? null);\n      if (stopMissing) yield stopMissing;\n", ""),
     expectFail: "openai（glm 即其预设）：流结束而全程没有 finish_reason ⇒ 落一条 turn_stop_missing",
   },
   {
@@ -569,7 +569,7 @@ export const MUTATIONS = [
     src: "src/providers/gemini.ts",
     test: "tests/turn-truncated.test.ts",
     desc: "Gemini 这一路摘掉发射 ⇒ 它单独回到「缺失与正常不可分」",
-    apply: (s) => s.replace("        const stopMissing = turnStopMissingEvent(callId, finishReason ?? blockReason, outputTokens);\n        if (stopMissing) yield stopMissing;\n", ""),
+    apply: (s) => s.replace("      const stopMissing = turnStopMissingEvent(callId, finishReason ?? blockReason, outputTokens);\n      if (stopMissing) yield stopMissing;\n", ""),
     expectFail: "gemini：流结束而 finishReason 缺席 ⇒ 落一条 turn_stop_missing",
   },
   {
@@ -588,7 +588,7 @@ export const MUTATIONS = [
     // 针脚改指（2026-10-02 修）：`e76ed13`（P2 流内 5xx 可重试）重写了流式解析 ⇒
     // 记值点从 `if (fr) finishReason = fr;` 搬到 `openai.ts:298` 的 `finishReason2`（同名变量也改了）。
     // 意图一字不变：摘掉记值 ⇒ `turnTruncatedEvent` 拿不到 finish_reason ⇒ turn_truncated 不落。
-    apply: (s) => s.replace('            if (fr) finishReason2 = fr;\n', '            if (fr) { /* 锚点：摘掉记值 */ }\n'),
+    apply: (s) => s.replace('          if (fr) finishReason2 = fr;\n', '          if (fr) { /* 锚点：摘掉记值 */ }\n'),
     expectFail: "openai（glm 即其预设）：finish_reason=length ⇒ turn_truncated",
   },
   {

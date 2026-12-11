@@ -142,9 +142,12 @@ export function eventsForCurrentRun(
   options: { includeWorkers?: boolean } = {},
 ): AgentEvent[] {
   let start = 0;
-  for (let i = 0; i < events.length; i++) {
+  for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) start = i;
+    if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) {
+      start = i;
+      break;
+    }
   }
   const current = events.slice(start);
   return options.includeWorkers === true ? current : current.filter((event) => !isWorkerEvent(event));

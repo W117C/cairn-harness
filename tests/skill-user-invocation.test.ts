@@ -126,6 +126,29 @@ describe("两条 face 的门不同：模型侧拒、用户侧放行", () => {
     const plain: UserMessageEvent = { type: "user_message", content: "说一句：你好" };
     expect(e.remountFromEvents([plain, compact] as AgentEvent[]).text).toBeNull();
   });
+
+  it("子任务自己的压缩不会让主会话重挂技能", () => {
+    const user: UserMessageEvent = {
+      type: "user_message", content: "说一句：你好", skill: { invoke: "/sk-demo:say", args: "你好" },
+    };
+    const workerCut: CompactionEvent = {
+      type: "compaction", trigger: "auto", reason: "threshold", agent_id: "worker-1",
+      compressed_event_ids: [1], summary: "子任务摘要", summary_offset: 1,
+      tokens_before: 100, tokens_after: 10,
+    };
+    expect(rt!.remountFromEvents([user, workerCut]).text).toBeNull();
+  });
+
+  it("主会话的技能结果不会与子任务的同名调用编号串在一起", () => {
+    const events: AgentEvent[] = [
+      { type: "tool_call", id: "call-1", name: "skill", args: { name: "/sk-demo:say", args: "主任务" } },
+      { type: "tool_result", callId: "call-1", ok: true, output: "子任务结果", agent_id: "worker-1" },
+      { type: "tool_result", callId: "call-1", ok: true, output: "主任务结果" },
+      { type: "compaction", trigger: "auto", reason: "threshold", compressed_event_ids: [3], summary: "主任务摘要",
+        summary_offset: 1, tokens_before: 100, tokens_after: 10 },
+    ];
+    expect(rt!.remountFromEvents(events).text).toContain("说一句：主任务");
+  });
 });
 
 describe("runAgent 真入口：用户敲 /skill 之后事件流里到底有什么", () => {

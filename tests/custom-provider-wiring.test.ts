@@ -3,7 +3,7 @@
 //
 // 为什么「真拨号」这条必须用注入 fetch 测：前面几条都只是查表，查表过了也可能卡在适配器最后 100 米
 // （baseURL/key 没递进去）。本仓点名过的「能力发货、入口不通」正是这个形态，所以这里断言到 URL 与请求头。
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   effectiveModelTable,
   installCustomProviders,
@@ -141,6 +141,36 @@ describe("选择与落盘", () => {
 });
 
 describe("真拨号：请求必须发去用户填的那个地址", () => {
+  it.each(["openai", "anthropic", "gemini"] as const)("%s custom endpoints receive the supported effort for each request", async (protocol) => {
+    const parsed = parseCustomProviders({ version: 1, providers: [{
+      id: "test-gateway", protocol, baseURL: "https://gateway.example.test", apiKeyEnv: "TEST_GATEWAY_KEY",
+      models: [{ id: "model", model: "gateway-model", reasoningEfforts: ["low", "high"] }],
+    }] });
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.problems));
+    installCustomProviders(deriveCustomProviders(parsed.file));
+    const spec = effectiveModelTable().find((entry) => entry.id === "test-gateway-model");
+    if (!spec) throw new Error("missing fixture model");
+    const used: unknown[] = [];
+    vi.stubEnv("TEST_GATEWAY_KEY", "offline-only");
+    try {
+      const model = toWorkerModel(spec, {
+        reasoningEffort: "low",
+        fetchImpl: async (_input, init) => {
+          const body = JSON.parse(String(init?.body));
+          used.push(protocol === "openai" ? body.reasoning_effort : protocol === "anthropic"
+            ? body.thinking?.budget_tokens : body.generationConfig?.thinkingConfig?.thinkingBudget);
+          return new Response("data: [DONE]\n\n");
+        },
+      });
+      for (const effort of [undefined, "high", "off", "medium"] as const) {
+        for await (const _ of model([{ role: "user", content: "hi" }], [], { reasoningEffort: effort })) { /* consume */ }
+      }
+      expect(used).toEqual(protocol === "openai" ? ["low", "high", undefined, "low"] : [1024, 16384, undefined, 1024]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("baseURL 与 key 真的递到了适配器（不是查表过了、最后 100 米没接）", async () => {
     install();
     process.env.DEEPSEEK_API_KEY = "sk-test";

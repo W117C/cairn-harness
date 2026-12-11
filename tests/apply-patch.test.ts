@@ -1,7 +1,7 @@
 // M2 · apply_patch 的判卷（PLAN §M2：正常应用 / 上下文漂移 / 部分 hunk 失败 / 空补丁 / 二进制拒）。
 // 分成两层：`patch-parse.ts` 是纯函数（零 IO，可离线判卷）；`apply_patch.ts` 只负责把计划落到盘上，
 // 并把仓里已有的四道路径闸、覆盖前快照、写后诊断、影响面回注全部复用过来——本工具不许另立第二套写盘纪律。
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -738,7 +738,7 @@ describe("apply_patch 多文件原子性", () => {
   ].join("\n") + "\n";
 
   async function setup(): Promise<{ dir: string; ctx: () => ToolContext }> {
-    const dir = await mkdtemp(join(tmpdir(), "apply-patch-atomic-"));
+    const dir = await realpath(await mkdtemp(join(tmpdir(), "apply-patch-atomic-")));
     await mkdir(join(dir, ".agent"), { recursive: true });
     await writeFile(join(dir, "a.txt"), "A1\na2\n", "utf8");
     await writeFile(join(dir, "b.txt"), "B1\nb2\n", "utf8");

@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { projectAgentPath } from "../app-data";
 import { createEventLog, type AgentEvent } from "../events";
+import { isRecord } from "../is-record";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
 import type { AskGate } from "./ask-gate";
 import { isUnattendedTier, validateAutomation } from "./automations";
@@ -188,9 +189,13 @@ export async function handleScheduleDelete(id: string): Promise<{ ok: boolean; e
   return scheduler.remove(id);
 }
 
-export async function handleScheduleRunNow(id: string): Promise<{ ok: boolean; error?: string }> {
+export async function handleScheduleRunNow(request: unknown): Promise<{ ok: boolean; error?: string }> {
   if (!scheduler) return { ok: false, error: "调度器未初始化（fail-closed）" };
-  return scheduler.runNow(id);
+  if (typeof request === "string") return scheduler.runNow(request);
+  if (isRecord(request) && typeof request.taskId === "string" && typeof request.occurrenceKey === "string") {
+    return scheduler.resumeOccurrence(request.taskId, request.occurrenceKey);
+  }
+  return { ok: false, error: "定时任务触发参数无效" };
 }
 
 /** agent 工具五件的实现（§12.2.5）：validate 先行 → 审批卡（全文展示 + 红字判定）→ 落库。 */
@@ -236,14 +241,14 @@ export function installAutomationTools(): void {
       const sch = scheduler!;
       const id = typeof args.id === "string" ? args.id : "";
       if (id === "") return { ok: false, output: "automation_update: id 必填" };
-      const cur = sch.list().find((t) => t.id === id);
+      const cur = (await sch.listLatest()).find((t) => t.id === id);
       if (!cur) return { ok: false, output: "automation_update: 任务不存在 " + id };
       const merged = { ...cur, ...args, id, createdAt: cur.createdAt, updatedAt: cur.updatedAt };
       const v = validateAutomation(merged, { form: true });
       if (!v.ok) return { ok: false, output: "automation_update 合并后无效：" + v.errors.join("；") };
       const denial = await approval("automation_update", { ...v.value }, isUnattendedTier(v.value.permissionTier), ctx.signal);
       if (denial) return denial;
-      const r = await sch.upsert(v.value, { form: true });
+      const r = await sch.upsert(v.value, { form: true, expected: cur });
       return r.ok
         ? { ok: true, output: "已更新定时任务 " + r.value.name + "（id=" + r.value.id + "）" }
         : { ok: false, output: "automation_update 失败：" + r.errors.join("；") };
@@ -257,7 +262,7 @@ export function installAutomationTools(): void {
       const sch = scheduler!;
       const id = typeof args.id === "string" ? args.id : "";
       if (id === "") return { ok: false, output: "automation_delete: id 必填" };
-      const cur = sch.list().find((t) => t.id === id);
+      const cur = (await sch.listLatest()).find((t) => t.id === id);
       const denial = await approval("automation_delete", { id, ...(cur ? { name: cur.name } : {}) }, false, ctx.signal);
       if (denial) return denial;
       const r = await sch.remove(id);
@@ -282,7 +287,7 @@ export function installAutomationTools(): void {
     async run() {
       const ns0 = needScheduler();
       if (ns0) return ns0;
-      const tasks = scheduler!.list().map((t) => ({
+      const tasks = (await scheduler!.listLatest()).map((t) => ({
         id: t.id, name: t.name, kind: t.schedule.kind, timeZone: t.timeZone,
         permissionTier: t.permissionTier, catchUp: t.catchUp, enabled: t.enabled, nextRunAt: t.nextRunAt,
       }));

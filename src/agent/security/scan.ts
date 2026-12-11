@@ -43,22 +43,20 @@ export interface ChangeSetEntry {
 }
 
 /** 从事件流写动作重建本轮变更集（同 (op,path) 重复写入按序拼接，最终态可见）。 */
-export function collectChangeSet(events: AgentEvent[]): ChangeSetEntry[] {
+export function collectChangeSet(events: readonly AgentEvent[]): ChangeSetEntry[] {
   const byKey = new Map<string, ChangeSetEntry>();
+  const append = (op: ChangeSetEntry["op"], path: string, lines: string[]) => {
+    const key = `${op}::${path}`;
+    const prior = byKey.get(key);
+    if (prior === undefined) byKey.set(key, { path, op, lines });
+    else for (const line of lines) prior.lines.push(line);
+  };
   for (const e of events) {
     if (e.type !== "tool_call") continue;
     if (e.name === "write_file" && typeof e.args.path === "string" && typeof e.args.content === "string") {
-      const key = "write::" + e.args.path;
-      const prev = byKey.get(key);
-      const lines = e.args.content.split("\n");
-      if (prev) prev.lines.push(...lines);
-      else byKey.set(key, { path: e.args.path, op: "write", lines });
+      append("write", e.args.path, e.args.content.split("\n"));
     } else if (e.name === "edit_file" && typeof e.args.path === "string" && typeof e.args.new_string === "string") {
-      const key = "edit::" + e.args.path;
-      const prev = byKey.get(key);
-      const lines = e.args.new_string.split("\n");
-      if (prev) prev.lines.push(...lines);
-      else byKey.set(key, { path: e.args.path, op: "edit", lines });
+      append("edit", e.args.path, e.args.new_string.split("\n"));
     } else if (e.name === "apply_patch" && typeof e.args.patch === "string") {
       // apply_patch 是模型最主要的跨文件修改方式：旧实现只收 write_file/edit_file，
       // 补丁写入的密钥/危险 API 在安全快筛里整体失明（连 security_report 都不产生）。
@@ -68,11 +66,7 @@ export function collectChangeSet(events: AgentEvent[]): ChangeSetEntry[] {
         if (f.path === "") continue;
         const lines: string[] = [];
         for (const h of f.hunks) for (const l of h.lines) if (l.mark === "+") lines.push(l.text);
-        if (lines.length === 0) continue;
-        const key = "edit::" + f.path;
-        const prev = byKey.get(key);
-        if (prev) prev.lines.push(...lines);
-        else byKey.set(key, { path: f.path, op: "edit", lines });
+        if (lines.length > 0) append("edit", f.path, lines);
       }
     }
   }
@@ -310,7 +304,7 @@ export function filterFalsePositives(findings: SecurityFinding[]): SecurityFindi
 export const SEVERITY_ORDER: readonly SecuritySeverity[] = ["low", "medium", "high", "critical"];
 
 /** 从本轮事件流构建安全报告事件；无写动作 → null（无变更 = 不产报告）。 */
-export function buildSecurityReport(events: AgentEvent[], opts: ScanOptions & { scannedAt?: string } = {}): SecurityReportEvent | null {
+export function buildSecurityReport(events: readonly AgentEvent[], opts: ScanOptions & { scannedAt?: string } = {}): SecurityReportEvent | null {
   const entries = collectChangeSet(events);
   if (entries.length === 0) return null;
   const findings = scanChangeSet(entries, opts).map((f) => {

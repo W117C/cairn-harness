@@ -19,7 +19,7 @@ import { TOOL_BLOCK_REASONS, type AgentEvent, type ToolResultEvent } from "../sr
 const LOOP_SRC = readFileSync(fileURLToPath(new URL("../src/agent/loop.ts", import.meta.url)), "utf8");
 
 /** 走一遍真 loop：只发一次 tool_call，第二轮不给输出（收束）。返回落盘的 tool_result。 */
-async function settle(name: string, options: Partial<LoopOptions> = {}): Promise<ToolResultEvent[]> {
+async function settle(name: string, options: Partial<LoopOptions> = {}, prose?: string): Promise<ToolResultEvent[]> {
   const log: AgentEvent[] = [];
   let first = true;
   await runLoop({
@@ -31,6 +31,7 @@ async function settle(name: string, options: Partial<LoopOptions> = {}): Promise
       async *stream() {
         if (first) {
           first = false;
+          if (prose !== undefined) yield { type: "assistant_message", content: prose };
           yield { type: "tool_call", id: "c1", name, args: {} } as never;
         }
       },
@@ -52,15 +53,20 @@ const ROWS = [
   { reason: "hook", name: "read_file", options: { hooks: blockedHook }, prose: "[hook blocked]" },
   { reason: "permission", name: "write_file", options: { mode: "read-only" }, prose: "[permission denied]" },
   { reason: "unknown-tool", name: "absent", options: {}, prose: "unknown tool" },
-] satisfies { reason: string; name: string; options: Partial<LoopOptions>; prose: string }[];
+  {
+    reason: "goal-drift", name: "read_file",
+    options: { goalDriftGuard: async () => ({ reason: "检测到目标变化", async record() {} }) },
+    prose: "本次工具调用已拦截", assistant: "我要把目标改成整理界面。",
+  },
+] satisfies { reason: string; name: string; options: Partial<LoopOptions>; prose: string; assistant?: string }[];
 
-describe("硬闸落点带结构证人：六道各印自己那一格", () => {
+describe("硬闸落点带结构证人：各印自己那一格", () => {
   /** 一条出口的正证：走真 loop 一次，落盘面既有散文也有那一列。
    *  ⚠️ 这里**不用 `it.each`**：锚点的 killer 指针吃的是判卷文件里的字面标题，
    *  模板标题（`$reason：…`）在源文件里根本不存在 ⇒ 指针 not-found、选择子零命中，
    *  而两条元判卷（`mutate-anchor-titles`／`auditExpectFails`）当场红（第 225 页实测）。 */
   async function expectGate(row: (typeof ROWS)[number]): Promise<void> {
-    const results = await settle(row.name, row.options);
+    const results = await settle(row.name, row.options, row.assistant);
     expect(results, `${row.prose} 这一路没落 tool_result ⇒ 判卷没走到被度量者`).toHaveLength(1);
     const hit = results[0]!;
     expect(hit.ok, "闸拦下的那一笔必须是红").toBe(false);
@@ -78,10 +84,12 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
   it("权限门拒绝：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("permission")); });
   it("执行面没有这把工具：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("unknown-tool")); });
 
+  it("活动目标的变化：联锁拦截写入配对回执", async () => { await expectGate(row("goal-drift")); });
+
   it("分母证人：出口名单与 `TOOL_BLOCK_REASONS` 逐字相等（多一格少一格都红）", async () => {
     const emitted: string[] = [];
     for (const row of ROWS) {
-      const [hit] = await settle(row.name, row.options);
+      const [hit] = await settle(row.name, row.options, row.assistant);
       if (hit?.blockedBy !== undefined) emitted.push(hit.blockedBy);
     }
     const uniq = [...new Set(emitted)].sort();
@@ -125,15 +133,15 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
   });
 });
 
-describe("六道的取值只有一个事实源", () => {
+describe("拦截取值只有一个事实源", () => {
   /** 一条「在写死取值」的行：`blockedBy: "…"` 出现在右手边（含条件展开里的那种形状）。 */
   const blockLiterals = (src: string): string[] => [...src.matchAll(/blockedBy:\s*"([a-z-]+)"/gu)].map((m) => m[1]!);
 
   it("loop 里印出的每个取值都在枚举里，且枚举里没有白写的成员", () => {
     const lits = blockLiterals(LOOP_SRC);
-    expect(lits.length, `只从 loop.ts 抽到 ${String(lits.length)} 处取值 ⇒ 尺没接上电`).toBeGreaterThanOrEqual(6);
+    expect(lits.length, `只从 loop.ts 抽到 ${String(lits.length)} 处取值 ⇒ 尺没接上电`).toBeGreaterThanOrEqual(TOOL_BLOCK_REASONS.length);
     for (const v of lits) expect(TOOL_BLOCK_REASONS as readonly string[], `取值「${v}」不在枚举里`).toContain(v);
-    expect(new Set(lits).size, `六处出口只用到 ${String(new Set(lits).size)} 种取值（有两处共用一种 ⇒ 分不开）`).toBe(
+    expect(new Set(lits).size, `执行出口只用到 ${String(new Set(lits).size)} 种取值（有两处共用一种 ⇒ 分不开）`).toBe(
       TOOL_BLOCK_REASONS.length,
     );
   });
@@ -144,4 +152,31 @@ describe("六道的取值只有一个事实源", () => {
     // 注释里提一句字段名不算取值位
     expect(blockLiterals("// 见 `blockedBy` 的说明")).toEqual([]);
   });
+});
+
+it("暂停记录写入失败也不能执行工具，且只落下一个配对回执", async () => {
+  const events: AgentEvent[] = [];
+  let requests = 0;
+  let executions = 0;
+  await expect(runLoop({
+    workspace: "/tmp",
+    events: { async append(event) { events.push(event); } },
+    tools: { read_file: { name: "read_file", async run() { executions++; return { ok: true, output: "" }; } } },
+    provider: {
+      async *stream() {
+        requests++;
+        yield { type: "assistant_message", content: "我要把目标改成整理界面。" };
+        yield { type: "tool_call", id: "drift-write-failure", name: "read_file", args: { path: "x" } };
+      },
+    },
+    goalDriftGuard: async () => ({
+      reason: "检测到目标变化",
+      async record() { throw new Error("cannot persist pause"); },
+    }),
+  })).rejects.toThrow("cannot persist pause");
+  expect(requests).toBe(1);
+  expect(executions).toBe(0);
+  expect(events.filter((event) => event.type === "tool_result")).toEqual([
+    expect.objectContaining({ callId: "drift-write-failure", blockedBy: "goal-drift", ok: false }),
+  ]);
 });

@@ -27,7 +27,7 @@
 //  · 读不动观察档不许折成"没有档"（那等于把连败计数静默清零）：一个点名 refused，一个不动账。
 import { constants } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, rm, stat, type FileHandle } from "node:fs/promises";
-import { readFileBounded } from "../../fs-safe-read.js";
+import { readFileBounded, readFilePrefix } from "../../fs-safe-read.js";
 import { dirname, join, relative, sep } from "node:path";
 import { tmpPathFor, writeFileAtomic } from "../../atomic-write";
 import { processLiveness } from "../../process-liveness";
@@ -70,16 +70,10 @@ async function readStableTextFile(abs: string, maxBytes = Number.MAX_SAFE_INTEGE
     const before = await fh.stat();
     if (!before.isFile()) return { kind: "not-file" };
     if (before.size > maxBytes) return { kind: "too-large", size: before.size };
-    const data = Buffer.allocUnsafe(before.size);
-    let offset = 0;
-    while (offset < data.length) {
-      const { bytesRead } = await fh.read(data, offset, data.length - offset, offset);
-      if (bytesRead === 0) break;
-      offset += bytesRead;
-    }
+    const data = await readFilePrefix(fh, Buffer.allocUnsafe(before.size));
     const after = await fh.stat();
     if (
-      offset !== before.size ||
+      data.length !== before.size ||
       after.dev !== before.dev ||
       after.ino !== before.ino ||
       after.size !== before.size ||

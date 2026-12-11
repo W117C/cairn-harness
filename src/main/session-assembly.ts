@@ -40,6 +40,7 @@ export type OrchestratorExtras = (
   runModel: MainModelSelection | undefined,
   trust: { trustedRepo: boolean; verifyTrust: VerifyTrustResolver | null },
   over: RoutingFlagOverrides,
+  workspace: string,
 ) => Promise<
   Pick<OrchestratorOptions, "agentRoleFor" | "defaultModelSpec" | "workerSummarizer" | "budget" | "routing" | "banditStatePath" | "promptCache" | "impactAnalysis" | "workerVerify" | "workerAutoVerifyRepair" | "workerHooks">
 >;
@@ -150,7 +151,7 @@ export async function buildSessionOrchestrator(a: {
           },
         }
       : {}),
-    ...(await D().orchestratorExtras(a.sandbox, a.runModel, { trustedRepo: a.trustedRepo ?? false, verifyTrust: a.verifyTrust ?? null }, a.routing ?? {})), // M3c：插件角色 / worker 压缩摘要器 / 成本闸 / W4a worker 收束闸
+    ...(await D().orchestratorExtras(a.sandbox, a.runModel, { trustedRepo: a.trustedRepo ?? false, verifyTrust: a.verifyTrust ?? null }, a.routing ?? {}, a.workspace)),
     // worker 起点经验：同一工作区的 active 经验按任务面筛一遍，排在记忆之后、任务书之前。
     // 只读、无 assignment；没有 active/读不动 ⇒ 空串（worker 提示词逐字不变）。
     workerExperienceNote: async ({ task, toolNames }) => {

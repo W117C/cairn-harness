@@ -5,6 +5,7 @@
 // 事件纪律（§4.4.9 / 任务书裁决 1）：worker 事件落主会话 JSONL（子流：agent_* + 带 agent_id 的
 // tool_call/tool_result/usage），agent_spawned 携 parent_event_id 建立血缘树；重放主流后投影一致。
 import { spawnIdentity } from "./team/identity";
+import { localExecutorIdentity } from "../process-identity";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -825,10 +826,12 @@ export class Orchestrator {
     // root 已在窗口内中止时 addEventListener 对已 abort 的 signal 不再触发，必须显式补 abort。
     if (this.root.signal.aborted) handle.controller.abort();
 
+    const executor = await localExecutorIdentity();
     const spawned: AgentEvent = {
       type: "agent_spawned",
       agent_id: agentId,
       ...workerThreadFields(handle),
+      ...(executor === null ? {} : { local_executor: executor }),
       parent_event_id: parentEventId,
       mode: mode as "read" | "write",
       task,

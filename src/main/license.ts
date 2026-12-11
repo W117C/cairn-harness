@@ -7,6 +7,7 @@
 // 可测性：publicKey / now 可注入（缺省 = 内置公钥 + 当前时间），headless 单测与 commercial-check 零文件依赖。
 import { open, readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
+import { readFilePrefix } from "../fs-safe-read";
 import { createPublicKey, sign as edSign, verify as edVerify } from "node:crypto";
 
 /**
@@ -140,14 +141,7 @@ export async function importLicenseFile(
       if (info.size > maxBytes) {
         return { ok: false, state: { state: "invalid", reason: "文件过大" }, error: `许可证文件过大（上限 ${String(maxBytes)} 字节）` };
       }
-      const raw = Buffer.allocUnsafe(info.size);
-      let offset = 0;
-      while (offset < raw.length) {
-        const { bytesRead } = await handle.read(raw, offset, raw.length - offset, offset);
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      text = raw.subarray(0, offset).toString("utf8");
+      text = (await readFilePrefix(handle, Buffer.allocUnsafe(info.size))).toString("utf8");
     } finally {
       await handle.close().catch(() => undefined);
     }

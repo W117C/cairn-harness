@@ -395,7 +395,7 @@ describe("projectGoal：会话目标态只从事件流重算", () => {
 // 那一跳坏了没有任何单测会红（它们直接注入 spentUsd）——实测就是恒「价格不可知」、闸一次也没触发过，
 // tsc / vitest / 变异表全绿。所以这条必须走真入口。放在文件最后：它会把 settings 单例改指本用例的临时文件。
 describe("goal 美元闸端到端：模型名也算得出钱，并且真的拦下续跑", () => {
-  it("设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_stopped 点名美元上限（不被轮次/无产出理由顶包）", async () => {
+  it("设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）", async () => {
     process.env.M3A_MAIN_SCRIPT = scriptPath;
     initSettingsStore(join(root, "settings.json")); // 缺省落在 /tmp/m1e-default-settings.json，跨用例共享 ⇒ 自己指一份
     // provider 也要真指一个：价键取自**这一跳真拨的模型**（budgetPriceKeyOf），出厂缺省是 demo
@@ -412,10 +412,10 @@ describe("goal 美元闸端到端：模型名也算得出钱，并且真的拦�
     );
     expect(res.ok, "run 失败诊断：" + JSON.stringify(res)).toBe(true);
     const evts = await events();
-    const stops = evts.filter((e) => e.type === "goal_stopped");
-    expect(stops.length).toBe(1);
-    const reason = stops[0]?.type === "goal_stopped" ? stops[0].reason : "";
-    expect(reason).toContain("已花到（实花");
+    const pauses = evts.filter((e) => e.type === "goal_paused");
+    expect(pauses).toHaveLength(1);
+    const reason = pauses[0]?.type === "goal_paused" ? pauses[0].reason : "";
+    expect(reason).toContain("已达到上限");
     // 闸惰掉时会退到下一条理由——这两条"不许出现"就是本用例的分辨力所在
     // （收各支**独有的整句**，不收 3~4 字片段：片段撞车就会替一条没触发的闸作证，第 95 页）
     expect(reason).not.toContain("已用尽而目标未达成");
@@ -447,5 +447,76 @@ describe("方案门的 settings 半边：盘上打开即武装（不给 override
     expect(wrote, "盘上的 true 没穿过 `over ?? settings` ⇒ 设置里「每轮先出计划」是空的（写照样放行）").toBe(false);
     expect(hit?.type === "tool_result" ? hit.output : "", "拒了但不点名方案门 = 是别的闸在答话").toContain("方案门");
     await expect(access(join(workspace, "j4-probe.ts"))).rejects.toThrow();
+  });
+});
+
+describe("长任务续跑按实际会话记录作决定", () => {
+  beforeEach(() => {
+    initSettingsStore(join(root, "goal-settings.json"));
+    process.env.M3A_MAIN_SCRIPT = scriptPath;
+  });
+
+  it("非法预算直接拒绝，且未创建任何目标日志", async () => {
+    const result = await handleGoalSet({ sessionId: "s-plain", objective: "修复搜索", maxUsd: -1 });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("美元上限") });
+    await expect(access(logPath)).rejects.toThrow();
+  });
+
+  it("真正跑过的未知价格经落盘触发暂停，显式恢复后仍未知则再次暂停", async () => {
+    await setSettings({ provider: "glm", model: "glm-5.2" });
+    await script(JSON.stringify({
+      type: "usage", inputTokens: 100_000, outputTokens: 1_000, model: "unpriced-fixture-model",
+    }) + "\n" + TEXT_ONLY);
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修复搜索", maxUsd: 0.05 })).ok).toBe(true);
+    const run = (message: string) => handleAgentRun({ message, mode: "auto", sessionId: "s-plain" }, { workspace, logPath });
+
+    expect(await run("开始")).toMatchObject({ ok: true });
+    const first = await events();
+    expect(first).toContainEqual(expect.objectContaining({ type: "usage", model: "unpriced-fixture-model" }));
+    expect(userTurns(first)).toHaveLength(1);
+    expect(projectGoal(first)?.paused).toContain("无法确认总花费");
+
+    expect(await handleGoalSet({ sessionId: "s-plain", resume: true })).toMatchObject({ ok: true });
+    expect(await run("按原目标继续")).toMatchObject({ ok: true });
+    const second = await events();
+    expect(userTurns(second)).toHaveLength(2);
+    expect(second.filter((event) => event.type === "goal_paused")).toHaveLength(2);
+    expect(projectGoal(second)?.paused).toContain("无法确认总花费");
+  });
+
+  it.each([false, true])("工具执行前拦住未经授权的漂移（无人值守 %s）", async (unattended) => {
+    await script([
+      { type: "assistant_message", content: "我要把目标改成整理界面。" },
+      { type: "tool_call", id: "drift-read", name: "read_file", args: { path: "drift.txt" } },
+      { type: "round_end" },
+      { type: "assistant_message", content: "第二次模型请求已执行。" },
+    ].map((event) => JSON.stringify(event)).join("\n"));
+    await writeFile(join(workspace, "drift.txt"), "would only appear if read_file actually ran");
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修复搜索" })).ok).toBe(true);
+    expect(await handleAgentRun(
+      { message: "开始修复搜索", mode: "auto", sessionId: "s-plain" },
+      { workspace, logPath, unattended },
+    )).toMatchObject({ ok: true });
+
+    const log = await events();
+    expect(log.filter((event) => event.type === "tool_result")).toEqual([
+      expect.objectContaining({ callId: "drift-read", ok: false, blockedBy: "goal-drift" }),
+    ]);
+    expect(log.filter((event) => event.type === "assistant_message")).toHaveLength(1);
+    expect(log.filter((event) => event.type === (unattended ? "goal_stopped" : "goal_paused"))).toEqual([
+      expect.objectContaining({ reason: expect.stringContaining("整理界面") }),
+    ]);
+  });
+
+  it("没有工具调用的目标变化也暂停，恢复时不重新判旧正文", async () => {
+    await script(JSON.stringify({ type: "assistant_message", content: "我要把目标改成整理界面。" }));
+    expect((await handleGoalSet({ sessionId: "s-plain", objective: "修复搜索" })).ok).toBe(true);
+    const run = () => handleAgentRun({ message: "修复搜索", mode: "auto", sessionId: "s-plain" }, { workspace, logPath });
+    expect(await run()).toMatchObject({ ok: true });
+    expect(projectGoal(await events())?.paused).toContain("整理界面");
+    expect(await handleGoalSet({ sessionId: "s-plain", resume: true })).toMatchObject({ ok: true });
+    await script(TEXT_ONLY);
+    expect(await run()).toMatchObject({ ok: true });
+    expect((await events()).filter((event) => event.type === "goal_paused")).toHaveLength(1);
   });
 });

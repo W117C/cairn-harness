@@ -8,11 +8,9 @@
 // 与 feedback / pin/archive 同一条纪律：UI 平面的组织与标记走 sidecar，不进 AgentEvent
 // （见 `session-metadata.ts` 开头同一句：重放它们会污染 live/replay 等价性）。
 // append-only：置顶/取消各追加一行，读时按 eventId 取最后一条生效。
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { writeFileAtomic } from "../atomic-write";
-import { eventRefKey, isEventRef } from "../events/session-ref";
+import { isEventRef } from "../events/session-ref";
 import type { EventRef } from "../events";
+import { SessionAnnotationLog } from "./session-annotation-log";
 import { isSessionId } from "./session-id";
 
 export interface PinRecord {
@@ -57,32 +55,30 @@ function parseLine(line: string): PinRecord | null {
 
 /** 原子追加、进程内串行的置顶日志。缺文件 = 空；损坏行跳过并计数。 */
 export class PinStore {
-  private writes: Promise<unknown> = Promise.resolve();
+  private readonly log: SessionAnnotationLog<PinRecord>;
   private readonly now: () => Date;
 
-  constructor(private readonly filePath: string, options: { now?: () => Date } = {}) {
+  constructor(filePath: string, options: { now?: () => Date } = {}) {
+    this.log = new SessionAnnotationLog(filePath, parseLine);
     this.now = options.now ?? (() => new Date());
   }
 
   /** 追加一条置顶/取消记录。校验在写之前——非法入参不落盘、不建文件。 */
   async append(input: { sessionId: unknown; eventId: unknown; pinned: unknown; eventRef?: unknown }): Promise<PinRecord> {
-    return await this.enqueue(async () => {
+    return this.log.append(() => {
       if (!isSessionId(input.sessionId)) throw new Error(`置顶 sessionId 非法: ${JSON.stringify(input.sessionId)}`);
       assertEventId(input.eventId);
       if (typeof input.pinned !== "boolean") throw new Error(`置顶 pinned 非法: ${JSON.stringify(input.pinned)}`);
       if (input.eventRef !== undefined && !isEventRef(input.eventRef)) {
         throw new Error(`置顶 eventRef 非法: ${JSON.stringify(input.eventRef)}`);
       }
-      const record: PinRecord = {
+      return {
         sessionId: input.sessionId,
         eventId: input.eventId,
         pinned: input.pinned,
         at: this.now().toISOString(),
         ...(input.eventRef !== undefined ? { eventRef: input.eventRef as EventRef } : {}),
       };
-      await mkdir(dirname(this.filePath), { recursive: true });
-      await appendFile(this.filePath, JSON.stringify(record) + "\n", "utf8");
-      return record;
     });
   }
 
@@ -90,14 +86,7 @@ export class PinStore {
    *  旧记录没有 eventRef ⇒ 以 `#eventId` 作解析键，语义仍是 owner 自己的行号。 */
   async listForSessionWithRefs(sessionId: string): Promise<{ eventId: number; eventRef?: EventRef }[]> {
     if (!isSessionId(sessionId)) throw new Error(`置顶 sessionId 非法: ${JSON.stringify(sessionId)}`);
-    const { records } = await this.listAll();
-    const latest = new Map<string, PinRecord>();
-    for (const r of records) {
-      if (r.sessionId !== sessionId) continue;
-      const key = r.eventRef !== undefined ? eventRefKey(r.eventRef) : `#${String(r.eventId)}`;
-      latest.set(key, r); // 文件按追加顺序读 ⇒ 后写覆盖先写
-    }
-    return [...latest.values()]
+    return (await this.log.latestFor(sessionId))
       .filter((r) => r.pinned)
       .map((r) => ({ eventId: r.eventId, ...(r.eventRef !== undefined ? { eventRef: r.eventRef } : {}) }))
       .sort((a, b) => a.eventId - b.eventId);
@@ -109,53 +98,13 @@ export class PinStore {
   }
 
   /** 全部原始记录（审计面）；`skipped` = 丢弃的坏行数（丢的要能数出来，不静默）。 */
-  async listAll(): Promise<{ records: PinRecord[]; skipped: number }> {
-    await this.writes; // 与反馈日志一致：查询等待此前入队的修改。
-    let text: string;
-    try {
-      text = await readFile(this.filePath, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { records: [], skipped: 0 };
-      throw error;
-    }
-    const records: PinRecord[] = [];
-    let skipped = 0;
-    for (const line of text.split("\n")) {
-      if (line.trim() === "") continue;
-      const r = parseLine(line);
-      if (r === null) skipped += 1;
-      else records.push(r);
-    }
-    return { records, skipped };
+  listAll(): Promise<{ records: PinRecord[]; skipped: number }> {
+    return this.log.listAll();
   }
 
   /** 会话删除时清掉它的置顶记录（同 id 新会话会继承旧 eventId 的高亮，指向不存在的转录）。 */
   async removeSession(sessionId: string): Promise<number> {
     if (!isSessionId(sessionId)) throw new Error(`置顶 sessionId 非法: ${JSON.stringify(sessionId)}`);
-    return await this.enqueue(async () => {
-      let text: string;
-      try {
-        text = await readFile(this.filePath, "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
-        throw error;
-      }
-      const kept: string[] = [];
-      let removed = 0;
-      for (const line of text.split("\n")) {
-        if (line.trim() === "") continue;
-        const r = parseLine(line);
-        if (r !== null && r.sessionId === sessionId) { removed += 1; continue; }
-        kept.push(line); // 坏行原样保留（审计面，不借删除会话顺手清洗）
-      }
-      if (removed > 0) await writeFileAtomic(this.filePath, kept.length === 0 ? "" : kept.join("\n") + "\n");
-      return removed;
-    });
-  }
-
-  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.writes.then(operation);
-    this.writes = next.catch(() => undefined);
-    return next;
+    return this.log.removeSession(sessionId);
   }
 }

@@ -2,13 +2,14 @@ import { isEnvVerifyCause } from "../events";
 import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
+import { isShellFamily } from "../permissions/risk";
 import type { HookEngine } from "./plugins/hooks";
 import { projectContext } from "./context";
 import { SubmissionLedger, submissionRequestId } from "./submission-ledger";
 import type { LegacyNextProvider, ModelOutput, Provider } from "../providers";
 import { streamFromNextSource } from "../providers";
 import { failureDigest, repeatDigestNote, verifyOutcomeCause, type VerifyHook, type VerifyOutcome } from "./verify";
-import { goalDriftFindings } from "./goal-drift";
+import { createAssistantTurnText, goalDriftFindings } from "./goal-drift";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "./stuck";
 // M10②：无进展阶梯接进运行循环（此前 `no-progress.ts` 全树零生产消费者，只在门里跑）。
 // 取的全是纯判据：`no-progress.ts` 只做判断，出声与措辞在本文件（判据别抄第二份）。
@@ -20,7 +21,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 // ⇒ 常量放本文件会造出依赖圈）。**两条都写**：`export … from` 不进本地作用域，而下面要用它。
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
-import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
+import { IncompleteRollbackError, TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -126,6 +127,10 @@ export interface LoopOptions {
   /** M3a 取消信号（编排器 AbortController 树）：等待边界复查，已开始工具的真实结果仍落流。
    *  缺省 undefined = 无取消（既有路径字节不变）。 */
   signal?: AbortSignal;
+  /** 主会话的活动目标可在模型工具真正执行前暂停，并用同一份日志记录原因。 */
+  goalDriftGuard?: (text: string) => Promise<{ reason: string; record: () => Promise<void> } | null>;
+  /** An unconfirmed shell side effect can trigger a recheck if the last goal verification is out of date. */
+  workspaceChangedSinceGoalVerification?: () => Promise<boolean>;
   /** worker 归因（§4.4）：只进 hook 的 stdin JSON（agent_id 字段），主会话缺省 = 该字段缺席。 */
   agentId?: string;
   /** 识图通道：`read_image` 读到的图片在**下一轮**请求里附上（本轮 tool_result 已经发出去了）。
@@ -260,7 +265,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   const { workspace, userMessage, userMessageSkill, userMessageOrigin, userMessageAttachments } = opts;
   const seen: AgentEvent[] = [];
   // ADR 0005：每个 run 独立的账本（含 worker），终态失败粘滞；不承诺跨 run / 重启去重。
-  const submissions = new SubmissionLedger<"continue" | "environment-red" | "stop">();
+  const submissions = new SubmissionLedger<"continue" | "environment-red" | "stop" | "goal-held">();
   // Persist first: failed writes must not become model-visible history.
   // 落盘与投影用同一份脱敏副本（`seen`）；工具执行面照原件执行。
   const events: EventLog = {
@@ -372,6 +377,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // 归因落进事件流（审计面）；下面三处出口据此决定"这一拍算谁的账"。
       ...(cause === undefined ? {} : { cause }),
       ...(outcome.source === undefined ? {} : { source: outcome.source }),
+      ...(outcome.versionEvidence === undefined ? {} : { versionEvidence: outcome.versionEvidence }),
       // 判据来源（spec 2026-11-04）：任务声明 / 仓库配置 / 探测。缺席 = 旧钩子没报来源，读侧不猜。
       ...(auto ? { auto: true } : {}),
     });
@@ -393,7 +399,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         type: "tool_result",
         callId,
         ok: true,
-        output: "[verify] 验证通过",
+        output: outcome.versionEvidence?.kind === "unavailable"
+          ? "[verify] 验证命令通过，验收版本未确认：" + outcome.versionEvidence.reason
+          : "[verify] 验证通过",
       });
       return "stop"; // 验证通过 → 立即停止，不再调用模型
     }
@@ -519,10 +527,12 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   const enforceQualityGate = async (step: number): Promise<void> => {
     if (!wroteThisRun || opts.signal?.aborted) return;
     const lastVerify = [...seen].reverse().find((event) => event.type === "verify_result");
-    if (lastVerify?.ok && !wroteSinceVerifyBeat) return;
-
     let reason = "quality gate: writes happened but no verification ran (no verifier surface or auto-verify disabled)";
-    if (lastVerify !== undefined) {
+    if (lastVerify?.ok && !wroteSinceVerifyBeat) {
+      const versionIssue = await opts.verify?.versionIssue?.(lastVerify.versionEvidence, opts.signal);
+      if (versionIssue === null || versionIssue === undefined || opts.signal?.aborted) return;
+      reason = "quality gate: " + versionIssue;
+    } else if (lastVerify !== undefined) {
       reason = wroteSinceVerifyBeat
         ? "quality gate: writes happened after the last verification"
         : "quality gate: verification is still red (" + (lastVerify.cause ?? "code") + ")";
@@ -592,7 +602,6 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   /** 撞帽位（#69）：步数已尽而模型仍在调工具 ⇒ 让这一段也走一次收束闸，再落回循环外那条 throw。 */
   let capReached = false;
   /** 当前模型回合的正文（goal-drift 检测用）：以 tool_call 断段，遇 drift 时把经验接到该回执。 */
-  let assistantTurnText = "";
   const driftNudged = new Set<string>();
   let pendingDriftNudge = false;
   for (let step = 0; step < maxSteps; step++) {
@@ -631,29 +640,31 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
       }
     }
+    const assistantTurn = createAssistantTurnText();
+    let proposedScopeText = "";
     let sawToolCall = false;
     let onlyVerifyReplays = true;
     for await (const output of streamFn(skipProjection ? [] : projectContext(seen))) {
       if (output.type !== "tool_call") {
-        if (output.type === "assistant_delta") assistantTurnText += output.text;
-        else if (output.type === "assistant_message") assistantTurnText += output.content;
+        assistantTurn.append(output);
         await events.append(output);
         // 截断是一个**收束语义**的事实，不是普通输出：记下来供收束段判「它其实没说完」。
         if (output.type === "turn_truncated") truncatedThisRun = true;
         continue;
       }
       sawToolCall = true;
+      const assistantText = assistantTurn.take();
+      if (assistantText !== "") proposedScopeText = assistantText;
       // goal-drift：本轮正文里明说范围/目标变了 ⇒ 下一个工具回执带一条 goal-drift 经验。
       // 每个命中只取一次（run 内去重）；同轮多次工具调用只在第一条回执带上。
       {
-        const findings = goalDriftFindings([assistantTurnText]).filter((finding) => {
+        const findings = goalDriftFindings([assistantText]).filter((finding) => {
           const key = finding.rule + "\u0000" + finding.quote;
           if (driftNudged.has(key)) return false;
           driftNudged.add(key);
           return true;
         });
         if (findings.length > 0) pendingDriftNudge = true;
-        assistantTurnText = "";
       }
       // 重复 id 回用原提交，参数/工具名变化也不算新调用。历史只保留原调用与回执，
       // 不能只再 append 一条 tool_call 而不配结果，下一轮模型照常读取第一次的完整回执。
@@ -701,8 +712,27 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           return "continue";
         }
 
-        // ---- verify 反射循环（系统门：优先于权限门与 TOOLS，但不越过上面的工具表硬闸）----
-        if (output.name === "verify") {
+        const stopForGoalDrift = async (): Promise<"stop" | "goal-held" | null> => {
+          if (opts.goalDriftGuard === undefined || proposedScopeText === "") return null;
+          const drift = await opts.goalDriftGuard(proposedScopeText);
+          if (opts.signal?.aborted) {
+            await cancelUnstartedTool(output.id);
+            return "stop";
+          }
+          if (drift === null) return null;
+          await events.append({
+            type: "tool_result",
+            callId: output.id,
+            ok: false,
+            output: redactSecrets(drift.reason).text + "。本次工具调用已拦截。",
+            blockedBy: "goal-drift",
+          });
+          await drift.record();
+          return "goal-held";
+        };
+
+        const isVerify = output.name === "verify";
+        if (isVerify) {
           pendingDriftNudge = false; // verify 回执有独立通道；不把漂移提醒夹带到验证系统门
           if (!opts.verify) {
             await events.append({
@@ -714,35 +744,42 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             });
             return "continue";
           }
-          // verify 会执行仓库自带命令：审计/阻断型 PreToolUse 钩子也必须看得到它
-          // （旧实现 verify 分支排在 hook 之前并 continue，`matcher:"*"` 的钩子整支失明）。
-          if (opts.hooks) {
-            try {
-              const pre = await opts.hooks.run("PreToolUse", {
-                event: "PreToolUse",
-                tool_name: "verify",
-                tool_args: output.args,
-                tool_use_id: output.id,
-                agent_id: opts.agentId,
-              });
-              if (pre.blocked) {
-                await events.append({
-                  type: "tool_result",
-                  callId: output.id,
-                  ok: false,
-                  output: "[hook blocked] " + (pre.blockReason ?? "PreToolUse hook 阻断"),
-                  blockedBy: "hook",
-                });
-                return "continue";
-              }
-            } catch (err) {
-              console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
-            }
+        }
+
+        // Commands run by verify go through the same PreToolUse policy as ordinary tools.
+        if (opts.hooks) {
+          let pre: Awaited<ReturnType<HookEngine["run"]>> | undefined;
+          try {
+            pre = await opts.hooks.run("PreToolUse", {
+              event: "PreToolUse",
+              tool_name: output.name,
+              tool_args: output.args,
+              tool_use_id: output.id,
+              agent_id: opts.agentId,
+            });
+          } catch (err) {
+            const label = isVerify ? "PreToolUse(verify)" : "PreToolUse";
+            console.warn(`[hooks] ${label} 引擎失败:`, err instanceof Error ? err.message : String(err));
           }
-          if (opts.signal?.aborted) {
-            await cancelUnstartedTool(output.id);
-            return "stop";
+          if (pre?.blocked) {
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[hook blocked] " + (pre.blockReason ?? "PreToolUse hook 阻断"),
+              blockedBy: "hook",
+            });
+            return "continue";
           }
+        }
+        if (opts.signal?.aborted) {
+          await cancelUnstartedTool(output.id);
+          return "stop";
+        }
+
+        if (isVerify) {
+          const blocked = await stopForGoalDrift();
+          if (blocked !== null) return blocked;
           const beat = await verifyBeat(output.id, false);
           if (opts.hooks && !opts.signal?.aborted) {
             try {
@@ -762,38 +799,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           return beat === "environment-red" ? "environment-red" : "continue"; // 失败已回注，同轮继续修
         }
 
-        // M2e：PreToolUse hook 先于权限门（CC 语义）；deny/exit2 阻断该次工具调用，
-        // allow/ask 继续走原有权限管线（hook 无特权，§9.8 让步序）。
-        if (opts.hooks) {
-          try {
-            const pre = await opts.hooks.run("PreToolUse", {
-              event: "PreToolUse",
-              tool_name: output.name,
-              tool_args: output.args,
-              tool_use_id: output.id,
-              agent_id: opts.agentId,
-            });
-            if (pre.blocked) {
-              await events.append({
-                type: "tool_result",
-                callId: output.id,
-                ok: false,
-                output: "[hook blocked] " + (pre.blockReason ?? "PreToolUse hook 阻断"),
-                blockedBy: "hook",
-              });
-              return "continue";
-            }
-          } catch (err) {
-            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
-            console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
-          }
-        }
-
         // 权限门：先过门再动手（verify 已在上面分支处理，此处 name 不含 verify）
-        if (opts.signal?.aborted) {
-          await cancelUnstartedTool(output.id);
-          return "stop";
-        }
         const name = output.name as Exclude<ToolName, "verify">;
         const decision = gate(mode, name, interactive);
         if (decision !== "allow") {
@@ -823,6 +829,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         if (!tool) {
           result = { ok: false, output: `unknown tool: ${output.name}` };
         } else {
+          const blocked = await stopForGoalDrift();
+          if (blocked !== null) return blocked;
           const ctx = {
             workspace,
             ...(opts.agentId === undefined ? {} : { agentId: opts.agentId }),
@@ -846,7 +854,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               opts.pendingImages?.push(result.images);
             }
           } catch (err) {
-            result = { ok: false, output: err instanceof Error ? err.message : String(err) };
+            result = {
+              ok: false,
+              output: err instanceof Error ? err.message : String(err),
+              ...(err instanceof IncompleteRollbackError ? { workspaceEffect: "possible" as const } : {}),
+            };
           }
         }
         // M1c：gatedTool 附带判定留痕（结构扩展），透传进 tool_result 事件；
@@ -940,6 +952,12 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             console.warn("[hooks] PostToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }
+        const writeFacing = mayHaveWrittenDisk(name, output.args ?? {});
+        const incompleteRollback = result.workspaceEffect === "possible";
+        // A process can modify files before a nonzero exit or a timeout.
+        const processMayHaveWritten = !result.ok && result.fusedWrite !== true && writeFacing &&
+          isShellFamily(name) && result.exitCode !== undefined &&
+          (gateMeta === undefined || gateMeta.verdict === "approved" || gateMeta.verdict === "auto-approved");
         await events.append({
           type: "tool_result",
           callId: output.id,
@@ -963,6 +981,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           ...(result.changedPaths !== undefined ? { changedPaths: result.changedPaths } : {}),
           // 融合写盘的结构事实：ok:false 时下游仍须知道「盘已经改了」。
           ...(result.fusedWrite === true ? { fusedWrite: true } : {}),
+          ...(incompleteRollback || processMayHaveWritten ? { workspaceEffect: "possible" as const } : {}),
           // 跑进程类工具的结局必须**结构地**活到落盘面：从前 `ok:false` ＋一句文案就是全部，
           // 于是"工具链没装（127）／被墙钟杀掉／模型代码真错了"三件事在事件流里长得一模一样，
           // 下游（额度、按档升级、沉淀、失败轨迹评估）只能回去匹配文案。缺席＝这一笔不是跑进程的工具。
@@ -972,25 +991,39 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 于是「因钱不起」与「worker 跑挂了」在事件流上长得一模一样（`spawn_agent` 的拒绝返回体自带 `hold`）。
           ...(result.hold !== undefined ? { hold: result.hold } : {}),
         });
-        // 动作融合把「写已落盘、随后的配置 lint 红了」编码成 ok:false + fusedWrite。
-        // 落盘事实与检查结局是两件事：只看 ok 会把前者读丢 ⇒ 收束闸跳过 auto-verify。
-        // 读**结构字段**而不是 output 字样——失败的 shell/diagnose 也能打印同一行字。
         const persistedWrite = result.ok || result.fusedWrite === true;
-        if (persistedWrite && mayHaveWrittenDisk(name, output.args ?? {})) {
+        const needsRecheck = incompleteRollback || (processMayHaveWritten && (
+          opts.requireGreenVerify === true ||
+          (opts.autoVerify === true && !wroteSinceVerifyBeat && !opts.signal?.aborted &&
+            await opts.workspaceChangedSinceGoalVerification?.() === true)
+        ));
+        if (needsRecheck || (persistedWrite && writeFacing)) {
           wroteThisRun = true;
-          wroteSinceAutoBeat = true; // 返修是否算「真去修了」只看这一位；没改盘就不配再验一遍
-          wroteSinceVerifyBeat = true; // M10②：判据的另一位——两拍同签名红之间**有过成功的写**就算在换路子试
+          wroteSinceAutoBeat = true;
+          wroteSinceVerifyBeat = true;
         }
         return "continue";
       });
       // 新提交（含新的 verify）⇒ 本轮有进展；非 verify 的重放走原有步数预算（撞帽仍要落 error 事件）。
       if (isNewSubmission || output.name !== "verify") onlyVerifyReplays = false;
+      if (control === "goal-held") return;
       if (control === "stop") {
         if (opts.requireGreenVerify === true) await enforceQualityGate(step);
         return;
       }
     }
     if (opts.signal?.aborted) return;
+    if (opts.goalDriftGuard !== undefined) {
+      const tail = assistantTurn.take() || proposedScopeText;
+      if (tail !== "") {
+        const drift = await opts.goalDriftGuard(tail);
+        if (opts.signal?.aborted) return;
+        if (drift !== null) {
+          await drift.record();
+          return;
+        }
+      }
+    }
     // 整轮只是重放已执行过的 verify = 无进展：重放的旧回执已经在本轮输入里，模型再问一次拿到的还是同一份。
     // 真红与环境红同判——只认环境红会让真红的重放绕过 maxVerify（verify 不再执行、拍数不涨），
     // 一路烧到 maxSteps 的付费请求。非 verify 的重放不走这条：它们仍有步数预算兜底，且撞帽要落 error。

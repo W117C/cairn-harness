@@ -1,10 +1,34 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { read_file, readBatchConcurrent, readRegularFilePrefix } from "../src/tools/read_file";
 import type { ToolContext } from "../src/tools";
 import { gateToolSpecs } from "../src/agent/session-provider";
+
+const growth = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      const handle = await fs.open(...args);
+      if (args[0] === growth.path) {
+        growth.path = "";
+        const read = handle.read.bind(handle);
+        let first = true;
+        handle.read = (async (buffer: Buffer, offset: number, length: number, position: number) => {
+          if (first) {
+            first = false;
+            await fs.appendFile(args[0], "added after start\n");
+          }
+          return read(buffer, offset, length, position);
+        }) as typeof handle.read;
+      }
+      return handle;
+    },
+  };
+});
 
 let ws = "";
 afterEach(async () => { if (ws) await rm(ws, { recursive: true, force: true }); });
@@ -122,6 +146,17 @@ describe("read_file 整形（M2a 任务 3）", () => {
     expect(requested, "分配上限必须由 fstat 大小得出，不能读成整文件").toBe(5);
     expect(read.grewDuringRead).toBe(true);
     expect(read.buf.toString("utf8")).toBe("grow");
+  });
+
+  it("真实读取遇到文件增长时说明只交付了原有前缀", async () => {
+    const ctx = await newCtx();
+    const path = join(ws, "growing.txt");
+    await writeFile(path, "original\n");
+    growth.path = await realpath(path);
+    const result = await read_file.run({ path: "growing.txt" }, ctx);
+    expect(result.ok).toBe(true);
+    expect(result.output).toMatch(/^original\n\[truncated: 文件在读取期间增长/u);
+    expect(result.output).not.toContain("added after start");
   });
 });
 

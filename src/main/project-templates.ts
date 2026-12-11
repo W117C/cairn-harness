@@ -9,9 +9,8 @@
 //     「点一次预览」变成「跑一段项目里的任意命令」。命令由 project-preview 按 kind 写死。
 //   · kind 之外的东西（模板版本、来源）只用于诊断与后续迁移。
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, extname, isAbsolute, join, resolve } from "node:path";
-import { defaultProjectsRoot, validateProjectName, type CreateProjectFailure } from "./project-create";
+import { dirname, extname, join, resolve } from "node:path";
+import { createProjectFolder, validateProjectName, type CreateProjectFailure } from "./project-create";
 import { isRecord } from "../is-record";
 
 export type TemplateRunKind = "static" | "vite";
@@ -428,28 +427,18 @@ export function createProjectFromTemplate(input: CreateFromTemplateInput): Creat
       message: `未知模板：${input.templateId}（可用：${PROJECT_TEMPLATES.map((t) => t.id).join(", ")}）`,
     };
   }
-  const parentDir = resolve(input.parentDir ?? defaultProjectsRoot(input.home ?? homedir()));
-  if (!isAbsolute(parentDir)) {
-    return { ok: false, reason: "bad-parent", message: `父目录必须是绝对路径：${parentDir}` };
+  const folder = createProjectFolder({ name: checked.name, parentDir: input.parentDir }, input.home);
+  if (!folder.ok) {
+    return folder.reason === "mkdir-failed" ? { ...folder, reason: "write-failed" } : folder;
   }
-  if (existsSync(parentDir) && !statSync(parentDir).isDirectory()) {
-    return { ok: false, reason: "bad-parent", message: `父目录不是一个目录：${parentDir}` };
-  }
-  const path = join(parentDir, checked.name);
-  if (existsSync(path)) {
-    return { ok: false, reason: "exists", message: `文件夹已存在：${path}——换个名字，或用「添加已有文件夹」把它加进来` };
-  }
+  const { path } = folder;
   try {
-    mkdirSync(parentDir, { recursive: true });
-    mkdirSync(path);
-    for (const [rel, content] of Object.entries(template.files)) {
+    const files = { ...template.files, [PROJECT_MANIFEST_REL]: JSON.stringify(manifestFor(template), null, 2) + "\n" };
+    for (const [rel, content] of Object.entries(files)) {
       const abs = join(path, rel);
       mkdirSync(dirname(abs), { recursive: true });
       writeFileSync(abs, content, "utf8");
     }
-    const manifestPath = join(path, PROJECT_MANIFEST_REL);
-    mkdirSync(dirname(manifestPath), { recursive: true });
-    writeFileSync(manifestPath, JSON.stringify(manifestFor(template), null, 2) + "\n", "utf8");
   } catch (err) {
     try {
       rmSync(path, { recursive: true, force: true });
@@ -463,7 +452,7 @@ export function createProjectFromTemplate(input: CreateFromTemplateInput): Creat
     }
     return { ok: false, reason: "write-failed", message: `写模板失败：${err instanceof Error ? err.message : String(err)}（已回滚，目录未保留）` };
   }
-  return { ok: true, name: checked.name, path, parentDir, templateId: template.id };
+  return { ...folder, templateId: template.id };
 }
 
 /** 读项目清单。缺失/损坏/形状不认识 ⇒ null（调用方据此给「这不是可预览的项目」的明确失败）。 */

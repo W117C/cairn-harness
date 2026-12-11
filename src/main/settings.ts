@@ -4,6 +4,8 @@ export { CUSTOM_INSTRUCTIONS_MAX_BYTES } from "../user-instructions";
 // 非法值回退默认（验收：写入后重新加载得到相同布局 / 非法布局值回退默认）。electron-free，可 headless 单测。
 import { readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
+import { isRecord } from "../is-record";
+import { withProcessLockFile } from "./lock-file";
 import { ENV_KEYED_PROVIDERS } from "../providers/env-keys";
 import { PROVIDER_ID_RE } from "../providers/provider-identifiers";
 import { effectiveModelTable, findSpecByNameOrId, isKnownProviderId } from "../providers/registry";
@@ -218,8 +220,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
   locale: "zh-CN",
   currentSession: null,
-  customInstructions: "",
   autoMemory: true,
+  customInstructions: "",
   subagentTools: true,
   maxBudgetUsd: 0,
   budgetPricePerMTok: 0,
@@ -231,9 +233,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifyOnComplete: true,
   routingBandit: false,
   routingCascade: false,
-  provider: "demo",
-  model: "",
-  workspace: null,
   actionFusion: false,
   promptCache: true,
   requestMetering: false,
@@ -257,6 +256,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ctrlTabCycle: true,
   textSize: "md",
   uiSize: "2",
+  provider: "demo",
+  model: "",
+  workspace: null,
   // 壁纸层默认关：功耗敏感项（视频解码持续耗电），不主动开（设计规格 §6）。
   wallpaper: {
     kind: "none", path: null, url: null, opacity: 1, scrim: 0.35, glassAlpha: 0.25, revision: 0,
@@ -382,101 +384,74 @@ function validateRotation(raw: unknown, fallback: WallpaperRotation): WallpaperR
 /** 逐字段校验：合法取原值，非法/缺失取默认（验收②：非法布局值回退默认）。
  *  已知键集合 = 缺省值的键集（唯一事实源）；未知键不进内存形状，但盘上**原样保留**
  *  （见 applyPatch 的「警告不丢」那一半），并由 loadWarnings() 出声。 */
-export const KNOWN_SETTING_KEYS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_SETTINGS));
+const settingKeys = Object.keys(DEFAULT_SETTINGS) as (keyof AppSettings)[];
+export const KNOWN_SETTING_KEYS: ReadonlySet<string> = new Set(settingKeys);
 
-export function validateSettings(raw: unknown): AppSettings {
-  const d = DEFAULT_SETTINGS;
-  if (typeof raw !== "object" || raw === null) return structuredClone(d);
-  const r = raw as Record<string, unknown>;
-  const layoutRaw = (typeof r.layout === "object" && r.layout !== null ? r.layout : {}) as Record<string, unknown>;
-  const open: Record<PanelId, boolean> = {
-    approvals: d.layout.open.approvals === true,
-    token: d.layout.open.token === true,
-    git: d.layout.open.git === true,
-    memory: d.layout.open.memory === true,
-    plugins: d.layout.open.plugins === true,
-    sidechat: d.layout.open.sidechat === true,
-    agents: d.layout.open.agents === true,
-    schedule: d.layout.open.schedule === true,
-  };
-  if (typeof layoutRaw.open === "object" && layoutRaw.open !== null) {
-    for (const [k, v] of Object.entries(layoutRaw.open as Record<string, unknown>)) {
-      if (isPanelId(k) && typeof v === "boolean") open[k] = v;
+function validateLayout(raw: unknown): LayoutState {
+  const layout = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const open = { ...DEFAULT_SETTINGS.layout.open };
+  if (typeof layout.open === "object" && layout.open !== null) {
+    for (const [key, value] of Object.entries(layout.open)) {
+      if (isPanelId(key) && typeof value === "boolean") open[key] = value;
     }
   }
-  const width =
-    typeof layoutRaw.width === "number" && Number.isFinite(layoutRaw.width) && layoutRaw.width >= 10 && layoutRaw.width <= 70
-      ? layoutRaw.width
-      : d.layout.width;
-  const activePanel = isPanelId(layoutRaw.activePanel) ? layoutRaw.activePanel : null;
-  const nonNegNumber = (v: unknown): number | null =>
-    typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
-  const capRaw = typeof r.scheduleConcurrencyCap === "number" && Number.isInteger(r.scheduleConcurrencyCap)
-    ? r.scheduleConcurrencyCap
-    : null;
-  // Legacy settings may store either the stable registry id or the provider wire model name.
-  // Unregistered strings are discarded here; RunRequest itself remains strict-id-only.
-  const model = typeof r.model === "string" && findSpecByNameOrId(effectiveModelTable(), r.model)
-    ? r.model.slice(0, 200)
-    : d.model;
-  return {
-    layout: { open, activePanel, width },
-    mode: PERMISSION_MODES.includes(r.mode as PermissionMode) ? (r.mode as PermissionMode) : d.mode,
-    safeMode: SAFE_MODES.includes(r.safeMode as SafeMode) ? (r.safeMode as SafeMode) : d.safeMode,
-    theme: THEMES.includes(r.theme as ThemeSetting) ? (r.theme as ThemeSetting) : d.theme,
-    // v2.14：locale 白名单外回退默认（zh-CN）——与 theme 同式，非法值不落库
-    locale: LOCALES.includes(r.locale as LocaleSetting) ? (r.locale as LocaleSetting) : d.locale,
-    currentSession: typeof r.currentSession === "string" && r.currentSession.length > 0 ? r.currentSession : null,
-    autoMemory: typeof r.autoMemory === "boolean" ? r.autoMemory : d.autoMemory,
-    customInstructions: typeof r.customInstructions === "string" && Buffer.byteLength(r.customInstructions) <= CUSTOM_INSTRUCTIONS_MAX_BYTES
-      ? r.customInstructions : d.customInstructions,
-    subagentTools: typeof r.subagentTools === "boolean" ? r.subagentTools : d.subagentTools,
-    maxBudgetUsd: nonNegNumber(r.maxBudgetUsd) ?? d.maxBudgetUsd,
-    budgetPricePerMTok: nonNegNumber(r.budgetPricePerMTok) ?? d.budgetPricePerMTok,
-    scheduleConcurrencyCap: capRaw !== null && capRaw >= 1 && capRaw <= 8 ? capRaw : d.scheduleConcurrencyCap,
-    // M4b：onboarded / telemetry 非布尔回退默认；updateManifestUrl 非字符串回退空（未配置显式态）
-    onboarded: typeof r.onboarded === "boolean" ? r.onboarded : d.onboarded,
-    updateManifestUrl: typeof r.updateManifestUrl === "string" ? r.updateManifestUrl : d.updateManifestUrl,
-    telemetry: typeof r.telemetry === "boolean" ? r.telemetry : d.telemetry,
-    webAutoApprove: typeof r.webAutoApprove === "boolean" ? r.webAutoApprove : d.webAutoApprove,
-    // 缺省开的键走 `d.` 回退（promptCache 同族）：老 settings.json 没有这个键时保持「发通知」。
-    notifyOnComplete: typeof r.notifyOnComplete === "boolean" ? r.notifyOnComplete : d.notifyOnComplete,
-    routingBandit: typeof r.routingBandit === "boolean" ? r.routingBandit : d.routingBandit,
-    routingCascade: typeof r.routingCascade === "boolean" ? r.routingCascade : d.routingCascade,
-    actionFusion: r.actionFusion === true,
-    // promptCache 缺省开 ⇒ 读法回退 `d.`（同 autoMemory/telemetry），不能用 `=== true`：
-    // 旧 settings JSON 里没这个键时 `undefined === true` 会把"缺省开"变成对老用户仍然是关。
-    promptCache: typeof r.promptCache === "boolean" ? r.promptCache : d.promptCache,
-    requestMetering: r.requestMetering === true,
-    observationPack: r.observationPack === true,
-    evidenceReceipts: r.evidenceReceipts === true,
-    economicCompaction: r.economicCompaction === true,
-    // 缺省开的键一律走 `d.` 回退（`promptCache` / `autoVerify` 同族）：写成 `=== true` 会让
-    // 「缺省开」对每一台已写过 settings 文件的机器静默变成「关」——2026-09-27 翻默认时踩过。
-    impactAnalysis: typeof r.impactAnalysis === "boolean" ? r.impactAnalysis : d.impactAnalysis,
-    // 缺省开的键一律走 `d.` 回退（上一条 `promptCache` 同族）：写成 `=== true` 会让「缺省开」
-    // 对每一台已写过 settings 文件的机器静默变成「关」——而 §483 要的正是默认开。
-    autoVerify: typeof r.autoVerify === "boolean" ? r.autoVerify : d.autoVerify,
-    // 缺省关的键才用 `=== true`（上面那条规矩的反面：默认关时严格真值才不会把 false 读成缺省）
-    autoVerifyRepair: r.autoVerifyRepair === true,
-    planRequiredByDefault: r.planRequiredByDefault === true,
-    // 缺省开的键走 `d.` 回退（promptCache 同族）：老 settings.json 无此键时保持「唤醒」不被静默关掉。
-    keepAwake: typeof r.keepAwake === "boolean" ? r.keepAwake : d.keepAwake,
-    windowVibrancy: r.windowVibrancy === true,
-    ctrlTabCycle: typeof r.ctrlTabCycle === "boolean" ? r.ctrlTabCycle : d.ctrlTabCycle,
-    // 2026-10-18 字号档：白名单外（含旧档案没这个键）回退 "md" = --rem-scale 1 = 与今天逐像素一致。
-    textSize: TEXT_SIZES.includes(r.textSize as TextSizeSetting) ? (r.textSize as TextSizeSetting) : d.textSize,
-    // 2026-10-20 尺寸档：白名单外（含旧档案没这个键）回退 "2" = --size-scale 1 = 与今天逐像素一致。
-    uiSize: UI_SIZES.includes(r.uiSize as UiSizeSetting) ? (r.uiSize as UiSizeSetting) : d.uiSize,
-    provider: isPersistableProvider(r.provider) ? (r.provider as ProviderKind) : d.provider,
-    model,
-    // 工作区：非空字符串取原值（越界长度回退默认，避免把畸形路径带进 run 装配）；其余回退 null
-    workspace:
-      typeof r.workspace === "string" && r.workspace.trim() !== "" && r.workspace.length <= 4096
-        ? r.workspace
-        : d.workspace,
-    wallpaper: validateWallpaper(r.wallpaper),
-  };
+  const width = typeof layout.width === "number" && Number.isFinite(layout.width) && layout.width >= 10 && layout.width <= 70
+    ? layout.width : DEFAULT_SETTINGS.layout.width;
+  return { open, activePanel: isPanelId(layout.activePanel) ? layout.activePanel : null, width };
+}
+
+function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? value as T : fallback;
+}
+
+function nonNegative(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+// Booleans follow their declared defaults. Every other setting has a typed validator.
+type SettingValidators = {
+  [Key in keyof AppSettings as AppSettings[Key] extends boolean ? never : Key]: (value: unknown) => AppSettings[Key];
+};
+
+const settingValidators: SettingValidators = {
+  layout: validateLayout,
+  mode: (value) => choice(value, PERMISSION_MODES, DEFAULT_SETTINGS.mode),
+  safeMode: (value) => choice(value, SAFE_MODES, DEFAULT_SETTINGS.safeMode),
+  theme: (value) => choice(value, THEMES, DEFAULT_SETTINGS.theme),
+  locale: (value) => choice(value, LOCALES, DEFAULT_SETTINGS.locale),
+  currentSession: (value) => typeof value === "string" && value.length > 0 ? value : null,
+  customInstructions: (value) => typeof value === "string" && Buffer.byteLength(value) <= CUSTOM_INSTRUCTIONS_MAX_BYTES
+    ? value : DEFAULT_SETTINGS.customInstructions,
+  maxBudgetUsd: (value) => nonNegative(value, DEFAULT_SETTINGS.maxBudgetUsd),
+  budgetPricePerMTok: (value) => nonNegative(value, DEFAULT_SETTINGS.budgetPricePerMTok),
+  scheduleConcurrencyCap: (value) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 8
+    ? value : DEFAULT_SETTINGS.scheduleConcurrencyCap,
+  updateManifestUrl: (value) => typeof value === "string" ? value : DEFAULT_SETTINGS.updateManifestUrl,
+  textSize: (value) => choice(value, TEXT_SIZES, DEFAULT_SETTINGS.textSize),
+  uiSize: (value) => choice(value, UI_SIZES, DEFAULT_SETTINGS.uiSize),
+  provider: (value) => isPersistableProvider(value) ? value as ProviderKind : DEFAULT_SETTINGS.provider,
+  // Legacy settings may store a registered wire model name or a stable registry ID.
+  model: (value) => typeof value === "string" && findSpecByNameOrId(effectiveModelTable(), value)
+    ? value.slice(0, 200) : DEFAULT_SETTINGS.model,
+  workspace: (value) => typeof value === "string" && value.trim() !== "" && value.length <= 4096
+    ? value : DEFAULT_SETTINGS.workspace,
+  wallpaper: validateWallpaper,
+};
+
+export function validateSettings(raw: unknown): AppSettings {
+  if (typeof raw !== "object" || raw === null) return structuredClone(DEFAULT_SETTINGS);
+  const input = raw as Record<string, unknown>;
+  const settings: Record<string, unknown> = {};
+  for (const key of settingKeys) {
+    const fallback = DEFAULT_SETTINGS[key];
+    const value = input[key];
+    if (typeof fallback === "boolean") {
+      settings[key] = typeof value === "boolean" ? value : fallback;
+    } else {
+      settings[key] = settingValidators[key as keyof SettingValidators](value);
+    }
+  }
+  return settings as unknown as AppSettings;
 }
 
 /** settings 存储：内存缓存 + 每次写盘（原子写），多实例（重新加载 = 新实例）读到磁盘真相。 */
@@ -524,6 +499,16 @@ export class SettingsStore {
 
   constructor(private readonly filePath: string, private readonly source: "host" | "workspace" = "host") {}
 
+  private enqueue<T>(operation: () => Promise<T>, persist = false): Promise<T> {
+    const next = this.writes.then(() => persist
+      ? withProcessLockFile(this.filePath + ".lock", operation, {
+          mode: 0o600, unavailableMessage: "其他进程正在保存设置，请稍后重试",
+        })
+      : operation());
+    this.writes = next.catch(() => undefined);
+    return next;
+  }
+
   /** 仓库可设置运行偏好，不能自行授权联网免审批。 */
   async webAutoApproveForRun(): Promise<boolean> {
     return this.source === "host" && (await this.get()).webAutoApprove === true;
@@ -544,7 +529,7 @@ export class SettingsStore {
 
   /** A run resolves these preferences against its own workspace, independent of the UI cache. */
   async runModelPreferences(): Promise<Pick<AppSettings, "provider" | "model">> {
-    const raw = await this.readRaw();
+    const { raw } = await this.readRaw();
     const cached = await this.get();
     return {
       provider: typeof raw?.provider === "string" && PROVIDER_ID_RE.test(raw.provider) ? raw.provider : cached.provider,
@@ -555,81 +540,63 @@ export class SettingsStore {
   /** 重新读盘（外部修好/改坏文件后由设置页「重新读取」触发）：丢掉缓存与旧失败结论，按盘上内容重来。
    *  排在写队列里——不能与在写的 patch 交错，否则会把刚写的字段读回旧值。 */
   async reload(): Promise<AppSettings> {
-    const next = this.writes.then(async () => {
+    return this.enqueue(async () => {
       const read = await this.readDisk();
       this.cache = read.settings;
       this.issue = read.issue; // 修好 ⇒ 清空；仍坏 ⇒ 换成这一次的结论
       this.warnings = read.warnings;
       return this.cache;
     });
-    this.writes = next.catch(() => undefined);
-    return next;
   }
 
-  private async readDisk(): Promise<{ settings: AppSettings; issue: SettingsLoadIssue | null; warnings: SettingsLoadWarnings }> {
-    let raw: unknown = null;
-    let issue: SettingsLoadIssue | null = null;
-    try {
-      const text = await readFile(this.filePath, "utf8");
-      try {
-        raw = JSON.parse(text) as unknown;
-      } catch (error) {
-        issue = { kind: "invalid-json", message: `JSON 解析失败：${error instanceof Error ? error.message : String(error)}`, path: this.filePath };
-      }
-    } catch (error) {
-      // 文件不存在 = 新档案（不是问题）；其余（权限 / 路径是目录）都该被说出来。
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        issue = { kind: "unreadable", message: `读取失败：${error instanceof Error ? error.message : String(error)}`, path: this.filePath };
-      }
-    }
-    // 软警告（不拦加载）：schema 版本超前与未知键都只在**文件真读到**时才有意义。
+  private async readDisk() {
+    const read = await this.readRaw();
+    const { raw } = read;
+    let issue = read.issue;
     let warnings: SettingsLoadWarnings = EMPTY_WARNINGS;
-    if (issue === null && raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
-      const r = raw as Record<string, unknown>;
-      const version = r.version;
+    if (raw !== null) {
+      const version = raw.version;
       const future = typeof version === "number" && Number.isInteger(version) && version > SETTINGS_SCHEMA_VERSION ? version : null;
       // 版本超前 = 文件出自更新的应用：不猜字段含义，走 issue 通道 fail-visible（比静默当 v1 读诚实）。
       if (future !== null) issue = { kind: "future-version", message: `设置文件出自新版本的应用（schema v${String(future)} > v${String(SETTINGS_SCHEMA_VERSION)}）：未知字段按默认回退，保存会把它们覆盖成已知形状`, path: this.filePath };
-      const unknownKeys = Object.keys(r)
+      const unknownKeys = Object.keys(raw)
         .filter((k) => k !== "version" && !KNOWN_SETTING_KEYS.has(k))
         .sort();
       warnings = { unknownKeys, futureVersion: future };
     }
-    return { settings: validateSettings(raw), issue, warnings };
+    return { raw, settings: validateSettings(raw), issue, warnings };
   }
 
   /** 部分更新：深合并 layout，其余浅合并；原子写盘后返回新值。写入按发起顺序串行。 */
   async set(patch: Partial<Omit<AppSettings, "layout">> & { layout?: Partial<LayoutState> }): Promise<AppSettings> {
-    const next = this.writes.then(() => this.applyPatch(patch));
-    // 一次写失败（磁盘满 / 权限）只回给当次调用者，不得把后面排队的写全卡死。
-    this.writes = next.catch(() => undefined);
-    return next;
+    return this.enqueue(() => this.applyPatch(patch), true);
   }
 
   /** 迁移只在现有指令为空时写入，检查和提交共用设置写队列。 */
   async importCustomInstructions(content: string): Promise<boolean> {
-    const next = this.writes.then(async () => {
-      const current = await this.get();
-      if (this.issue !== null) throw new Error("请先修复设置文件");
-      const raw = (await this.readRaw())?.customInstructions;
+    return this.enqueue(async () => {
+      const read = await this.readDisk();
+      const current = this.cache ?? read.settings;
+      if (this.issue !== null || read.issue !== null) throw new Error("请先修复设置文件");
+      const raw = read.raw?.customInstructions;
       if (current.customInstructions.trim() !== "" || (typeof raw === "string" && raw.trim() !== "")) return false;
-      await this.applyPatch({ customInstructions: content });
+      await this.applyPatch({ customInstructions: content }, read);
       return true;
-    });
-    this.writes = next.catch(() => undefined);
-    return next;
+    }, true);
   }
 
-  private async applyPatch(patch: Partial<Omit<AppSettings, "layout">> & { layout?: Partial<LayoutState> }): Promise<AppSettings> {
+  private async applyPatch(
+    patch: Partial<Omit<AppSettings, "layout">> & { layout?: Partial<LayoutState> },
+    snapshot?: Awaited<ReturnType<SettingsStore["readDisk"]>>,
+  ): Promise<AppSettings> {
     if ("customInstructions" in patch &&
       (typeof patch.customInstructions !== "string" || Buffer.byteLength(patch.customInstructions) > CUSTOM_INSTRUCTIONS_MAX_BYTES)) {
       throw new Error(`自定义指令最多 ${CUSTOM_INSTRUCTIONS_MAX_BYTES} 字节`);
     }
-    const cur = await this.get();
-    if ("customInstructions" in patch && this.issue !== null) throw new Error("请先修复设置文件");
-    /* 标量字段整体浅合并——旧写法把 26 个键名手抄成一条布尔表达式，只有列在里面的键才生效：
-       往 AppSettings 加一个字段而忘了抄进名单，set() 会把它**连同整笔 patch** 静默丢成 {}
-       （与 606fe7f 那两份名单同族）。名单由类型本身覆盖，没有可漂移的副本。 */
+    const { raw, settings, issue } = snapshot ?? await this.readDisk();
+    const cur = raw === null ? this.cache ?? settings : settings;
+    if ("customInstructions" in patch && (issue !== null || this.issue !== null)) throw new Error("请先修复设置文件");
+    // 所有标量统一合并，只给 layout 保留按现有面板状态合并的规则。
     const { layout: layoutPatch, ...scalars } = patch;
     const next: AppSettings = {
       ...cur,
@@ -643,10 +610,7 @@ export class SettingsStore {
         : cur.layout,
     };
     const validated = validateSettings(next);
-    // 「不丢」的那一半（roadmap 未知键，2026-11-10）：合并基从「校验后的已知键」扩成
-    // 「盘上原文」——校验器不认识的顶层键原样写回，任何一笔无关 set() 都不再把它们洗掉。
-    // 已知键用校验后的值覆盖（回退默认也要落盘，坏值不该留在盘上）。
-    const raw = await this.readRaw();
+    // 同一份磁盘快照保留未识别字段。
     const persisted: Record<string, unknown> = { ...(raw ?? {}) };
     for (const [k, v] of Object.entries(validated as unknown as Record<string, unknown>)) persisted[k] = v;
     persisted.version = SETTINGS_SCHEMA_VERSION;
@@ -658,25 +622,26 @@ export class SettingsStore {
         persisted[key] = raw[key];
       }
     }
-    await this.persist(persisted);
+    await writeFileAtomic(this.filePath, JSON.stringify(persisted, null, 2), { mode: 0o600 });
     this.cache = validated;
     this.issue = null;
     this.warnings = EMPTY_WARNINGS; // 盘上已是全认识形状（未知键已保留并出过声）
     return validated;
   }
 
-  /** 磁盘原文（合并基的「不认识但别丢」那一半）。坏文件 = null。 */
-  private async readRaw(): Promise<Record<string, unknown> | null> {
+  private async readRaw(): Promise<{ raw: Record<string, unknown> | null; issue: SettingsLoadIssue | null }> {
+    let text: string;
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
-      return raw !== null && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
-    } catch {
-      return null;
+      text = await readFile(this.filePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { raw: null, issue: null };
+      return { raw: null, issue: { kind: "unreadable", message: `读取失败：${error instanceof Error ? error.message : String(error)}`, path: this.filePath } };
     }
-  }
-
-  /** 原子写（临时文件 + rename，中断自愈）。 */
-  private async persist(s: Record<string, unknown>): Promise<void> {
-    await writeFileAtomic(this.filePath, JSON.stringify(s, null, 2), { mode: 0o600 });
+    try {
+      const raw: unknown = JSON.parse(text);
+      return { raw: isRecord(raw) ? raw : null, issue: null };
+    } catch (error) {
+      return { raw: null, issue: { kind: "invalid-json", message: `JSON 解析失败：${error instanceof Error ? error.message : String(error)}`, path: this.filePath } };
+    }
   }
 }

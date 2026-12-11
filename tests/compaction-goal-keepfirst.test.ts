@@ -3,8 +3,9 @@
 // 证据窗口断锚，续跑判据读不出设过目标。这条闸钉住：goal 证据锚点必须与 plan 同一纪律，
 // 永不进压缩集、永不进摘要输入。
 import { describe, expect, it } from "vitest";
-import type { AgentEvent } from "../src/events";
-import { DEFAULT_COMPACTION_CONFIG, atomicUnits, keepFirstSet, selectCut } from "../src/agent/compaction";
+import { isNumericCompaction, type AgentEvent } from "../src/events";
+import { traceGoal } from "../src/agent/goal-trace";
+import { DEFAULT_COMPACTION_CONFIG, atomicUnits, keepFirstSet, runCompaction, selectCut } from "../src/agent/compaction";
 
 const GOAL_TEXT = "把 fixtures/todo-app 的 1 失败修到 0";
 
@@ -74,4 +75,45 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
     expect(cut.compressedIds).not.toContain(2);
     expect(cut.compressedIds).not.toContain(5);
   });
+});
+
+it("同一目标的暂停、恢复和用户锚点在模型建议后仍受保护", () => {
+  const events: AgentEvent[] = [
+    goalSet(),
+    { type: "goal_paused", reason: "成本未知", turn: 2 },
+    { type: "goal_resumed", turn: 2 },
+    { type: "goal_set", objective: "模型的新建议", max_turns: 20, max_usd: 2, set_by: "model" },
+    user("接着做"),
+  ];
+  expect([...keepFirstSet(events)]).toEqual(expect.arrayContaining([1, 2, 3]));
+  expect(keepFirstSet([...events, { ...goalSet(), objective: "用户的新目标" } as AgentEvent]).has(2)).toBe(false);
+});
+
+it("真实压缩的切点排除目标控制记录，且回放后目标仍处于已恢复状态", async () => {
+  const events: AgentEvent[] = [
+    user("修复搜索"),
+    goalSet(),
+    { type: "goal_paused", reason: "COST_UNCERTAINTY_CONTROL", turn: 2 },
+    { type: "goal_resumed", turn: 2 },
+    call("archive", "read_file"),
+    result("archive", "需要压缩的调查记录 ".repeat(1000)),
+    say("现在继续修复"),
+  ];
+  let summaryInput = "";
+  const outcome = await runCompaction({
+    events, trigger: "auto", reason: "threshold",
+    config: { inputLimit: 1000, maxOutputReserve: 100, tailMinTokens: 50, tailMaxTokens: 200 },
+    async summarizer(input) {
+      summaryInput = input.conversation;
+      return { text: "## Work State\n- 已检查搜索入口，等待验证修复。" };
+    },
+  });
+  if (!outcome.ok || !isNumericCompaction(outcome.event)) throw new Error(JSON.stringify(outcome));
+  const compressedIds = outcome.event.compressed_event_ids;
+  expect(compressedIds).toEqual(expect.arrayContaining([5, 6]));
+  for (const controlId of [2, 3, 4]) expect(compressedIds).not.toContain(controlId);
+  expect(summaryInput).toContain("需要压缩的调查记录");
+  expect(summaryInput).not.toContain("COST_UNCERTAINTY_CONTROL");
+  const retained = events.filter((_, index) => !compressedIds.includes(index + 1));
+  expect(traceGoal(retained)).toMatchObject({ spec: { objective: GOAL_TEXT }, paused: null });
 });

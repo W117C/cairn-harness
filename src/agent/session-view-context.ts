@@ -9,7 +9,7 @@
 // 合成表与 wire id **只存在于模型投影**，不写回任何日志。
 import {
   eventRefKey, isEventRef, isNumericCompaction, isReferencedCompaction,
-  type AgentEvent, type CompactionEvent, type EventRef, type SessionView, type SessionViewEntry,
+  type AgentEvent, type CompactionEvent, type SessionView, type SessionViewEntry,
 } from "../events";
 import { projectContext, type ContextMessage } from "./context";
 import { acceptanceContractNote } from "./acceptance-contract";
@@ -56,17 +56,18 @@ interface CompiledView {
 
 /** 把一份来源视图编译成 raw 形状的事件表 + 按合成位置索引的替换表。 */
 function compileView(view: SessionView, replacements?: ReadonlyMap<string, string>): CompiledView {
-  const keys = view.entries.map((entry) => eventRefKey(entry.ref));
-  const indexByKey = new Map<string, number>();
-  keys.forEach((key, index) => { if (!indexByKey.has(key)) indexByKey.set(key, index); });
-
   const compactions: Latest[] = [];
   view.entries.forEach((entry, index) => {
     if (entry.event.type !== "compaction") return;
     if (typeof entry.event.agent_id === "string" && entry.event.agent_id !== "") return; // worker 压缩不影响主投影
-    validateCompaction(entry.event, `compaction@${keys[index]!}`);
+    validateCompaction(entry.event, `compaction@${eventRefKey(entry.ref)}`);
     compactions.push({ entry, event: entry.event, index });
   });
+
+  const keys = compactions.some(({ event }) => isReferencedCompaction(event))
+    ? view.entries.map((entry) => eventRefKey(entry.ref)) : undefined;
+  const indexByKey = new Map<string, number>();
+  keys?.forEach((key, index) => { if (!indexByKey.has(key)) indexByKey.set(key, index); });
 
   // 被更新的摘要取代掉的旧摘要（来源形式显式列出）。
   const superseded = new Set<string>();
@@ -75,29 +76,33 @@ function compileView(view: SessionView, replacements?: ReadonlyMap<string, strin
   }
 
   const excluded = new Set<number>();
+  const numericIdsBySession = new Map<string, Set<number>>();
   for (const { entry, event, index } of compactions) {
     if (isNumericCompaction(event)) {
-      const own = entry.ref.sessionId;
-      const ids = new Set(event.compressed_event_ids);
-      view.entries.forEach((candidate, at) => {
-        if (at === index) return; // 压缩本体永不被压
-        if (candidate.ref.sessionId !== own) return; // 旧数字形式只解释本文件的行号
-        if (candidate.event.type === "compaction") return; // 旧 compaction 事件不被新压缩吞掉
-        if (ids.has(candidate.ref.eventId)) excluded.add(at);
-      });
+      const sessionId = entry.ref.sessionId;
+      const ids = numericIdsBySession.get(sessionId) ?? new Set<number>();
+      for (const id of event.compressed_event_ids) ids.add(id);
+      numericIdsBySession.set(sessionId, ids);
       continue;
     }
     for (const ref of event.compressed_event_refs) {
-      const at = indexByKey.get(eventRefKey(ref));
-      if (at === undefined) fail(`compressed_event_refs 指向视图外的事件：${eventRefKey(ref)}`);
-      if (at === index || view.entries[at!]!.event.type === "compaction") fail(`compressed_event_refs 指向压缩本体：${eventRefKey(ref)}`);
-      excluded.add(at!);
+      const key = eventRefKey(ref);
+      const at = indexByKey.get(key) ?? fail(`compressed_event_refs 指向视图外的事件：${key}`);
+      if (at === index || view.entries[at]!.event.type === "compaction") fail(`compressed_event_refs 指向压缩本体：${key}`);
+      excluded.add(at);
     }
+  }
+  if (numericIdsBySession.size > 0) {
+    view.entries.forEach(({ event, ref }, index) => {
+      if (event.type !== "compaction" && numericIdsBySession.get(ref.sessionId)?.has(ref.eventId)) excluded.add(index);
+    });
   }
 
   // 最新一份未被取代的摘要 + 锚点（锚点 = 合成表里「在它之前注入」的原始 entry 下标，或末尾）。
   let latest: Latest | null = null;
-  for (const item of compactions) if (!superseded.has(keys[item.index]!)) latest = item;
+  for (const item of compactions) {
+    if (superseded.size === 0 || !superseded.has(keys?.[item.index] ?? eventRefKey(item.entry.ref))) latest = item;
+  }
   let anchorAt: number | "end" | null = null;
   if (latest !== null) {
     if (isNumericCompaction(latest.event)) {
@@ -106,10 +111,10 @@ function compileView(view: SessionView, replacements?: ReadonlyMap<string, strin
       const anchor = latest.event.summary_anchor;
       if ("end" in anchor) anchorAt = "end";
       else {
-        const at = indexByKey.get(eventRefKey(anchor.before));
-        if (at === undefined) fail(`summary_anchor 指向视图外的事件：${eventRefKey(anchor.before)}`);
-        if (excluded.has(at!)) fail(`summary_anchor 指向被本记录摘除的事件：${eventRefKey(anchor.before)}`);
-        anchorAt = at!;
+        const key = eventRefKey(anchor.before);
+        const at = indexByKey.get(key) ?? fail(`summary_anchor 指向视图外的事件：${key}`);
+        if (excluded.has(at)) fail(`summary_anchor 指向被本记录摘除的事件：${key}`);
+        anchorAt = at;
       }
     }
   }
@@ -120,26 +125,19 @@ function compileView(view: SessionView, replacements?: ReadonlyMap<string, strin
   const replacementIndex = new Map<number, string>();
   const injectAt = anchorAt === "end" ? view.entries.length : anchorAt;
   let injected = false;
-  let syntheticAt = -1;
   view.entries.forEach((entry, index) => {
     if (entry.event.type === "compaction") return;
     if (excluded.has(index)) return;
     if (!injected && injectAt !== null && index >= injectAt) {
-      syntheticAt = out.length;
-      out.push(placeholderCompaction(latest!));
+      out.push(placeholderCompaction(latest!, out.length + 1));
       injected = true;
     }
     out.push(wire(entry));
-    const replaced = replacements?.get(keys[index]!);
+    const replaced = replacements?.get(keys?.[index] ?? eventRefKey(entry.ref));
     if (replaced !== undefined) replacementIndex.set(out.length, replaced);
   });
   if (!injected && latest !== null) {
-    syntheticAt = out.length;
-    out.push(placeholderCompaction(latest));
-  }
-  if (syntheticAt >= 0) {
-    // projectContext 只读最新一条 compaction 的 summary_offset ⇒ 用它在合成表里的 1-based 位置。
-    out[syntheticAt] = { ...(out[syntheticAt] as import("../events").NumericCompaction), summary_offset: syntheticAt + 1 };
+    out.push(placeholderCompaction(latest, out.length + 1));
   }
   return { events: out, replacements: replacementIndex.size > 0 ? replacementIndex : undefined };
 }
@@ -157,12 +155,12 @@ function resolveNumericAnchor(view: SessionView, excluded: Set<number>, sessionI
 }
 
 /** 合成表里的摘要占位：摘除已在编译时完成，所以 `compressed_event_ids` 为空。 */
-function placeholderCompaction(latest: Latest): CompactionEvent {
+function placeholderCompaction(latest: Latest, summaryOffset: number): CompactionEvent {
   return {
     type: "compaction", trigger: latest.event.trigger, reason: latest.event.reason,
     compressed_event_ids: [],
     summary: latest.event.summary,
-    summary_offset: 0,
+    summary_offset: summaryOffset,
     tokens_before: latest.event.tokens_before, tokens_after: latest.event.tokens_after,
   };
 }
@@ -172,27 +170,11 @@ function placeholderCompaction(latest: Latest): CompactionEvent {
 function wireIds(view: SessionView): (entry: SessionViewEntry) => AgentEvent {
   const sourced = view.entries.some((entry) => entry.inherited);
   if (!sourced) return (entry) => entry.event;
-  const domain = (agentId: string | undefined): string => agentId ?? "";
-  const keyOf = (ref: EventRef, agentId: string | undefined, raw: string): string =>
-    JSON.stringify([ref.workspace, ref.sessionId, domain(agentId), raw]);
-  const byKey = new Map<string, string>();
-  view.entries.forEach((entry) => {
-    const e = entry.event;
-    if (e.type !== "tool_call") return;
-    const raw = e.id;
-    byKey.set(keyOf(entry.ref, e.agent_id, raw), `toolu:${keyOf(entry.ref, e.agent_id, raw)}`);
-  });
-  return (entry) => {
-    const e = entry.event;
-    if (e.type === "tool_call") {
-      const id = byKey.get(keyOf(entry.ref, e.agent_id, e.id)) ?? e.id;
-      return { ...e, id };
-    }
-    if (e.type === "tool_result") {
-      const id = byKey.get(keyOf(entry.ref, e.agent_id, e.callId)) ?? `toolu:${keyOf(entry.ref, e.agent_id, e.callId)}`;
-      return { ...e, callId: id };
-    }
-    return e;
+  return ({ event, ref }) => {
+    if (event.type !== "tool_call" && event.type !== "tool_result") return event;
+    const raw = event.type === "tool_call" ? event.id : event.callId;
+    const id = `toolu:${JSON.stringify([ref.workspace, ref.sessionId, event.agent_id ?? "", raw])}`;
+    return event.type === "tool_call" ? { ...event, id } : { ...event, callId: id };
   };
 }
 

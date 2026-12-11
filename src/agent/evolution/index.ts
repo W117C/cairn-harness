@@ -16,6 +16,7 @@
 // 三段的失败语义一致：任何一段红都不阻塞落盘，退化成对应段的缺省行为。
 
 import type { AgentEvent } from "../../events";
+import { enqueueByKey } from "../../keyed-queue";
 import { evolutionAdvice, hasAdvice, renderAdvice, type EvolutionAdvice } from "./advice";
 import {
   carryOverPatches,
@@ -26,7 +27,7 @@ import {
 } from "./patch-effect";
 import { extractSignals } from "./signal";
 import { strategyPatches, renderPatches, type StrategyPatch } from "./strategy-patch";
-import { loadEvolution, persistEvolution } from "./store";
+import { loadEvolution, persistEvolution, type EvolutionRecord } from "./store";
 import {
   appendLedger,
   escalateNote,
@@ -93,14 +94,7 @@ export interface EvolutionRunResult {
 
 /** 每工作区一条读-评估-写串行链：同一 workspace 两场 run 同时收束时，
  *  旧实现各自读旧记录再整文件覆盖，后写者丢掉前者的补丁/效果/建议。 */
-const evolutionChains = new Map<string, Promise<unknown>>();
-
-function withEvolutionLock<T>(workspace: string, fn: () => Promise<T>): Promise<T> {
-  const prev = evolutionChains.get(workspace) ?? Promise.resolve();
-  const next = prev.then(fn, fn);
-  evolutionChains.set(workspace, next.catch(() => undefined));
-  return next;
-}
+const evolutionChains = new Map<string, Promise<void>>();
 
 export interface RunEvolutionOptions {
   /** 反思位（批次 A2）：读真实轨迹改写补丁措辞。缺省不注入 = 纯规则（既有行为）。 */
@@ -117,7 +111,7 @@ export async function runEvolution(
   fromSession?: string,
   opts?: RunEvolutionOptions,
 ): Promise<EvolutionRunResult> {
-  return await withEvolutionLock(workspace, () => runEvolutionLocked(events, workspace, fromSession, opts));
+  return enqueueByKey(evolutionChains, workspace, () => runEvolutionLocked(events, workspace, fromSession, opts));
 }
 
 async function runEvolutionLocked(
@@ -188,23 +182,28 @@ function escalatePatchNote(p: StrategyPatch, stats: Record<string, LedgerKeyStat
 
 /** 下一轮装配时读回上轮记录，渲染成给模型看的紧凑提示（空串 = 零行为）。
  *  三段各带「（记于 rec.ts）」时刻戳：记录可能是几天前写的，没有锚就会被读成"刚发生的"。 */
-export async function evolutionPromptNote(workspace: string): Promise<string> {
-  const rec = await loadEvolution(workspace);
+function evolutionNoteOf(rec: EvolutionRecord | null): string {
   if (rec === null) return "";
-  const advice = rec.advice ?? { preferredTier: null, contextAction: null, reasons: [] };
-  const adviceText = hasAdvice(advice) ? renderAdvice(advice, rec.ts) : "";
+  const adviceText = rec.advice && hasAdvice(rec.advice) ? renderAdvice(rec.advice, rec.ts) : "";
   return renderPatches(rec.patches, rec.ts) + renderEffects(rec.effects ?? [], rec.ts) + adviceText;
 }
 
-/** 装配缝的结构化偏置（批次 A4 的读料口）：路由降档与提前压缩两个决策从「提示词文本」
- *  升格为「程序可读字段」。读不动 / 无建议 ⇒ 全 null（零偏置，既有行为）。
- *  与 evolutionPromptNote 读**同一份**记录——渲染面与决策面不各读各的。 */
-export async function evolutionRoutingBias(
-  workspace: string,
-): Promise<{ preferredTier: EvolutionAdvice["preferredTier"]; contextAction: EvolutionAdvice["contextAction"] }> {
-  const rec = await loadEvolution(workspace);
-  if (rec === null) return { preferredTier: null, contextAction: null };
-  const advice = rec.advice;
-  if (advice === undefined) return { preferredTier: null, contextAction: null };
-  return { preferredTier: advice.preferredTier, contextAction: advice.contextAction };
+function evolutionBiasOf(rec: EvolutionRecord | null): Pick<EvolutionAdvice, "preferredTier" | "contextAction"> {
+  return { preferredTier: rec?.advice?.preferredTier ?? null, contextAction: rec?.advice?.contextAction ?? null };
+}
+
+export async function evolutionPromptNote(workspace: string): Promise<string> {
+  return evolutionNoteOf(await loadEvolution(workspace));
+}
+
+export async function evolutionRoutingBias(workspace: string): Promise<ReturnType<typeof evolutionBiasOf>> {
+  return evolutionBiasOf(await loadEvolution(workspace));
+}
+
+/** Routing and prompt assembly share one immutable read of the previous run's record. */
+export async function loadEvolutionRunContext(workspace: string): Promise<{ bias: ReturnType<typeof evolutionBiasOf>; note: string }> {
+  const record = await loadEvolution(workspace);
+  let note = "";
+  try { note = evolutionNoteOf(record); } catch { /* The routing advice remains usable if the note cannot be rendered. */ }
+  return { bias: evolutionBiasOf(record), note };
 }

@@ -5,7 +5,7 @@
 // key 只从环境变量 CAIRN_API_KEY 读，模型从 CAIRN_MODEL 读（缺省 glm-5.2）；key 不落文件、不进日志。
 // 历史签名保持不变（scripts/provider-check.ts、scripts/autonomy-check.ts、tests/glm.test.ts 冻结消费方）。
 import { streamOpenAI, type OpenAiOptions } from "./openai";
-import type { ModelOutput, ProviderMessage, ProviderToolSpec } from "./index";
+import { toProviderTools, type ModelOutput, type ProviderMessage } from "./index";
 
 export const GLM_ENDPOINT = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
 
@@ -87,10 +87,5 @@ export async function* streamGlm(
   tools?: GlmToolSpec[],
   call?: { signal?: AbortSignal },
 ): AsyncGenerator<ModelOutput> {
-  const unified: ProviderToolSpec[] | undefined = tools?.map((t) => ({
-    name: t.function.name,
-    ...(t.function.description !== undefined ? { description: t.function.description } : {}),
-    parameters: t.function.parameters,
-  }));
-  yield* streamOpenAI(messages, toOpenAiOptions(opts), unified, call);
+  yield* streamOpenAI(messages, toOpenAiOptions(opts), toProviderTools(tools), call);
 }

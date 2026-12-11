@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, readdir, type FileHandle } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { readFilePrefix, sameFileVersion } from "../../fs-safe-read";
 
 const FP_MAX_FILES = 5_000;
 const FP_MAX_FILE_BYTES = 8 * 1024 * 1024;
 const FP_MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
+const SNAPSHOT_READ_CONCURRENCY = 4;
 
 /** One content snapshot is both the trust witness and the loader input.
  * The loader never reopens a path after the fingerprint has been computed. */
@@ -28,26 +30,12 @@ async function readBoundedSnapshot(abs: string): Promise<Buffer | null> {
     return null;
   }
   try {
-    const before = await fh.stat();
-    if (!before.isFile() || before.size > FP_MAX_FILE_BYTES) return null;
-    const buffer = Buffer.allocUnsafe(before.size + 1);
-    let bytesRead = 0;
-    while (bytesRead < buffer.length) {
-      const read = await fh.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
-      if (read.bytesRead === 0) break;
-      bytesRead += read.bytesRead;
-    }
-    const after = await fh.stat();
-    if (
-      bytesRead !== before.size ||
-      after.dev !== before.dev ||
-      after.ino !== before.ino ||
-      after.size !== before.size ||
-      after.mtimeMs !== before.mtimeMs
-    ) {
-      return null;
-    }
-    return buffer.subarray(0, bytesRead);
+    const before = await fh.stat({ bigint: true });
+    if (!before.isFile() || before.size > BigInt(FP_MAX_FILE_BYTES)) return null;
+    const size = Number(before.size);
+    const bytes = await readFilePrefix(fh, Buffer.allocUnsafe(size + 1));
+    const after = await fh.stat({ bigint: true });
+    return bytes.length === size && sameFileVersion(before, after) ? bytes : null;
   } catch {
     return null;
   } finally {
@@ -73,16 +61,46 @@ export async function pluginSnapshot(root: string): Promise<PluginSnapshot> {
   let count = 0;
   let snapshotBytes = 0;
   let bounded = false;
+  const pending: { key: string; read: Promise<Buffer | null> }[] = [];
 
-  const record = (key: string, content: Buffer): void => {
-    count++;
-    parts.push([key, createHash("sha256").update(content).digest("hex")]);
-    if (snapshotBytes + content.length > FP_MAX_SNAPSHOT_BYTES) {
+  const settleReads = async (): Promise<void> => {
+    if (pending.length === 0) return;
+    const contents = await Promise.all(pending.map(({ read }) => read));
+    for (let i = 0; i < contents.length; i++) {
+      const content = contents[i]!;
+      if (content === null) {
+        bounded = true;
+        continue;
+      }
+      const { key } = pending[i]!;
+      count++;
+      parts.push([key, createHash("sha256").update(content).digest("hex")]);
+      if (snapshotBytes + content.length > FP_MAX_SNAPSHOT_BYTES) {
+        bounded = true;
+        continue;
+      }
+      snapshotBytes += content.length;
+      files.set(key, content);
+    }
+    pending.length = 0;
+  };
+
+  // Commit file bytes in walk order. Reserve the file-count slots before
+  // opening so a full batch cannot read past the original fingerprint cap.
+  const queueRead = async (abs: string, key = keyOf(root, abs)): Promise<void> => {
+    if (key === null) {
       bounded = true;
       return;
     }
-    snapshotBytes += content.length;
-    files.set(key, content);
+    pending.push({ key, read: readBoundedSnapshot(abs) });
+    if (pending.length === SNAPSHOT_READ_CONCURRENCY || count + pending.length >= FP_MAX_FILES) await settleReads();
+  };
+
+  const directoryEntries = async (dir: string) => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
+    if (entries !== null) return entries.sort((a, b) => a.name.localeCompare(b.name));
+    bounded = true;
+    return [];
   };
 
   const walk = async (dir: string): Promise<void> => {
@@ -90,14 +108,7 @@ export async function pluginSnapshot(root: string): Promise<PluginSnapshot> {
       bounded = true;
       return;
     }
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      bounded = true;
-      return;
-    }
-    for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const ent of await directoryEntries(dir)) {
       if (count >= FP_MAX_FILES) {
         bounded = true;
         return;
@@ -111,43 +122,22 @@ export async function pluginSnapshot(root: string): Promise<PluginSnapshot> {
         continue;
       }
       if (ent.isDirectory()) {
-        if (ent.name === ".git") {
-          await walkGitMeta(abs);
-          continue;
-        }
-        await walk(abs);
+        if (ent.name === ".git") await walkGitMeta(abs);
+        else await walk(abs);
         continue;
       }
-      if (!ent.isFile()) continue;
-      if (key === null) {
-        bounded = true;
-        continue;
-      }
-      const content = await readBoundedSnapshot(abs);
-      if (content === null) {
-        bounded = true;
-        continue;
-      }
-      record(key, content);
+      if (ent.isFile()) await queueRead(abs, key);
     }
   };
 
   /** `.git` metadata is not included wholesale, but config and hooks can
    * redirect executable behavior, so those files stay in the binding. */
   const walkGitMeta = async (gitDir: string): Promise<void> => {
-    const metadata = await readdir(gitDir, { withFileTypes: true }).catch(() => null);
-    if (metadata === null) {
-      bounded = true;
-      return;
-    }
+    const metadata = await directoryEntries(gitDir);
     const configEntry = metadata.find((entry) => entry.name === "config");
     if (configEntry !== undefined) {
-      const config = configEntry.isFile() ? await readBoundedSnapshot(join(gitDir, "config")) : null;
-      if (config === null) bounded = true;
-      else {
-        const key = keyOf(root, join(gitDir, "config"));
-        if (key !== null) record(key, config);
-      }
+      if (configEntry.isFile()) await queueRead(join(gitDir, "config"));
+      else bounded = true;
     }
     const hooksEntry = metadata.find((entry) => entry.name === "hooks");
     if (hooksEntry === undefined) return;
@@ -156,14 +146,7 @@ export async function pluginSnapshot(root: string): Promise<PluginSnapshot> {
       return;
     }
     const hooksDir = join(gitDir, "hooks");
-    let hooks;
-    try {
-      hooks = await readdir(hooksDir, { withFileTypes: true });
-    } catch {
-      bounded = true;
-      return;
-    }
-    for (const ent of hooks.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const ent of await directoryEntries(hooksDir)) {
       if (count >= FP_MAX_FILES) {
         bounded = true;
         return;
@@ -172,23 +155,12 @@ export async function pluginSnapshot(root: string): Promise<PluginSnapshot> {
         bounded = true;
         continue;
       }
-      if (!ent.isFile()) continue;
-      const abs = join(hooksDir, ent.name);
-      const content = await readBoundedSnapshot(abs);
-      if (content === null) {
-        bounded = true;
-        continue;
-      }
-      const key = keyOf(root, abs);
-      if (key === null) {
-        bounded = true;
-        continue;
-      }
-      record(key, content);
+      if (ent.isFile()) await queueRead(join(hooksDir, ent.name));
     }
   };
 
   await walk(root);
+  await settleReads();
   parts.sort(([a], [b]) => {
     if (a < b) return -1;
     return a > b ? 1 : 0;
@@ -240,18 +212,41 @@ export function snapshotHasEntry(
   return key !== null && snapshot.paths.has(key);
 }
 
+const snapshotDirectories = new WeakMap<PluginSnapshot, Map<string, Set<string>>>();
+
+function directoryChildren(root: string, abs: string, snapshot: PluginSnapshot): ReadonlySet<string> | undefined {
+  const key = snapshotFileKey(root, abs);
+  if (key === null) return undefined;
+  let directories = snapshotDirectories.get(snapshot);
+  if (directories === undefined) {
+    directories = new Map();
+    for (const file of snapshot.files.keys()) {
+      let child = file;
+      for (;;) {
+        const slash = child.lastIndexOf("/");
+        const parent = slash < 0 ? "" : child.slice(0, slash);
+        const name = child.slice(slash + 1);
+        const siblings = directories.get(parent);
+        if (siblings !== undefined) {
+          siblings.add(name);
+          break;
+        }
+        directories.set(parent, new Set([name]));
+        if (parent === "") break;
+        child = parent;
+      }
+    }
+    snapshotDirectories.set(snapshot, directories);
+  }
+  return directories.get(key);
+}
+
 export function snapshotIsDirectory(
   root: string,
   abs: string,
   snapshot: PluginSnapshot,
 ): boolean {
-  const key = snapshotFileKey(root, abs);
-  if (key === null) return false;
-  const prefix = key === "" ? "" : key + "/";
-  for (const file of snapshot.files.keys()) {
-    if (file.startsWith(prefix)) return true;
-  }
-  return false;
+  return directoryChildren(root, abs, snapshot) !== undefined;
 }
 
 export function snapshotListDirectory(
@@ -259,15 +254,5 @@ export function snapshotListDirectory(
   abs: string,
   snapshot: PluginSnapshot,
 ): string[] {
-  const key = snapshotFileKey(root, abs);
-  if (key === null) return [];
-  const prefix = key === "" ? "" : key + "/";
-  const names = new Set<string>();
-  for (const file of snapshot.files.keys()) {
-    if (!file.startsWith(prefix)) continue;
-    const rest = file.slice(prefix.length);
-    const slash = rest.indexOf("/");
-    names.add(slash < 0 ? rest : rest.slice(0, slash));
-  }
-  return [...names].sort((a, b) => a.localeCompare(b));
+  return [...(directoryChildren(root, abs, snapshot) ?? [])].sort((a, b) => a.localeCompare(b));
 }

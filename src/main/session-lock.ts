@@ -8,14 +8,14 @@
 //   · 持锁进程已死（崩溃留下的）→ 删除旧锁，再重试；
 //   · 释放只删自己写的那一份（nonce 对得上），不误删别人的锁。
 // 进程被 SIGKILL 时锁会留下，由下一次获取按 pid 死活清理。
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { open, readFile, unlink } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
-import { promisify } from "node:util";
 import { withSessionMutation } from "./session-mutation-lock";
 import { isRecord } from "../is-record";
 import { processLiveness } from "../process-liveness";
+import { processStartedAt } from "../process-identity";
+import { tryCreateLockFile } from "./lock-file";
 
 async function readLock(path: string): Promise<string | null> {
   try {
@@ -42,19 +42,6 @@ function ownerPid(holder: Partial<LockFile>): number | null {
 
 /** 进程启动时刻（epoch ms）。读不到返回 null（不据此判死，保持 fail-closed）。 */
 type ProcessStartReader = (pid: number) => Promise<number | null>;
-
-const execFileAsync = promisify(execFile);
-
-/** macOS/Linux 的 `ps -o lstart=`；解析失败/进程不在 ⇒ null。 */
-async function processStartedAt(pid: number): Promise<number | null> {
-  try {
-    const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "lstart="], { timeout: 2_000 });
-    const parsed = Date.parse(stdout.trim());
-    return Number.isFinite(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
 
 /** PID 复用判据：锁写于 startedAt；若**当前**占用该 pid 的进程启动得比锁还晚，
  *  它不可能是写锁的那个进程（旧持有者已死，pid 被系统回收）。
@@ -129,28 +116,22 @@ async function acquireRunLock(
   const body = JSON.stringify({ pid, nonce, startedAt: new Date().toISOString() } satisfies LockFile) + "\n";
 
   const attempt = async (): Promise<Attempt> => {
-    try {
-      const fh = await open(path, "wx", 0o600);
-      try {
-        await fh.writeFile(body, "utf8");
-      } finally {
-        await fh.close();
-      }
+    const fh = await tryCreateLockFile(path, body, { mode: 0o600 });
+    if (fh !== null) {
+      await fh.close();
       return { kind: "ok" };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const raw = await readLock(path);
-      if (raw === null) return { kind: "retry" }; // 对方刚好释放
-      const holder = readOwner(raw);
-      const holderPid = ownerPid(holder);
-      if (holderPid !== null && isAlive(holderPid) && !(await pidWasReused(holder, holderPid, readStart))) {
-        return { kind: "busy", pid: holderPid, startedAt: typeof holder.startedAt === "string" ? holder.startedAt : null };
-      }
-      // 根级临界区覆盖检查、删除和下一次创建；内容比较本身不能代替互斥。
-      const again = await readLock(path);
-      if (again === raw) await unlink(path).catch(() => undefined);
-      return { kind: "retry" };
     }
+    const raw = await readLock(path);
+    if (raw === null) return { kind: "retry" }; // 对方刚好释放
+    const holder = readOwner(raw);
+    const holderPid = ownerPid(holder);
+    if (holderPid !== null && isAlive(holderPid) && !(await pidWasReused(holder, holderPid, readStart))) {
+      return { kind: "busy", pid: holderPid, startedAt: typeof holder.startedAt === "string" ? holder.startedAt : null };
+    }
+    // 根级临界区覆盖检查、删除和下一次创建；内容比较本身不能代替互斥。
+    const again = await readLock(path);
+    if (again === raw) await unlink(path).catch(() => undefined);
+    return { kind: "retry" };
   };
 
   for (let i = 0; i < 3; i++) {

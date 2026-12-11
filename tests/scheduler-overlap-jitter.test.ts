@@ -6,15 +6,14 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Scheduler, type SchedulerDeps, type TriggerExecutor } from "../src/main/scheduler";
 
 const CREATED = "2026-09-11T00:00:00.000Z"; // 早于所有 fake now 的 dueAt
 let dir: string;
-beforeAllFixture();
-async function beforeAllFixture(): Promise<void> {
+beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "sched-overlap-"));
-}
+});
 afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -98,6 +97,7 @@ describe("BufferOne 重叠策略", () => {
     const created = await upsertOk(s, base({ overlap: "bufferOne" }));
     const id = created.id;
     expect((await s.runNow(id)).ok).toBe(true);
+    await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(1));
     setNow(Date.parse("2026-09-12T02:00:01Z"));
     expect(await s.runNow(id)).toEqual({ ok: false, error: "触发被闸拒绝: buffered" });
     expect(s.inflightCount).toBe(1);
@@ -121,6 +121,7 @@ describe("BufferOne 重叠策略", () => {
     const created = await upsertOk(s, base({ overlap: "bufferOne" }));
     const id = created.id;
     expect((await s.runNow(id)).ok).toBe(true);
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
     setNow(Date.parse("2026-09-12T02:00:01Z"));
     expect(await s.runNow(id)).toEqual({ ok: false, error: "触发被闸拒绝: buffered" });
     setNow(Date.parse("2026-09-12T02:00:02Z"));

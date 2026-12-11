@@ -1,7 +1,7 @@
 // 工具门 + 插件工具面（规格面/执行面同源）——拆分面（同 provider-key-inject 先例）：实现从
 // agent-runner.ts 搬来本轻模块，装配根按原路径继续导出，调用方零改动。
 //   · gatedTool / gatedMcpTool：写向与 MCP 工具的统一门（四档 + 方案门 + 安全模式 gate + always 落库）。
-//   · installPluginTools：插件面装进统一注册表（skill + scoped MCP 名）。
+//   · resolveLivePluginTool：按运行时的技能与 MCP 状态解析可执行工具。
 //   · sessionToolFace / pluginToolSpecsFromRuntime：模型可见规格面（与执行面同源，同进同退）。
 // 本模块不反向依赖装配根：它只需要「当前会话」（审批门 + 自治档）这一处活状态，按回调注入。
 import { join } from "node:path";
@@ -213,7 +213,7 @@ export function gatedTool(
         const r = await s.askGate.request(name, cardArgs, {
           // 网络命令的批准现在真的放行出网（此前批了也没用——OS 层从没写过 network 规则），
           // 所以把这层后果写进卡片理由：批准必须是知情的。
-          reason: withSkillAllowNote(name, d.reason) + (wantsNetwork ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
+          reason: (fixedSession ? d.reason : withSkillAllowNote(name, d.reason)) + (wantsNetwork ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -600,61 +600,47 @@ function toolSearchTool(rt: PluginRuntime): Tool {
   };
 }
 
-/** M2e：把插件面装进统一注册表——skill + MCP 目录/激活元工具 + **已激活**的 scoped MCP 工具。
- *  返回注入名清单（会话结束摘除）。未激活 server 的工具不装表：模型看不见，也不该调得动。 */
+/** Compatibility entry for callers that supply a shared tool table. */
 export function installPluginTools(rt: PluginRuntime): string[] {
   const injected: string[] = [];
   const table = TOOLS as unknown as Record<string, Tool>;
-  if (rt.skills().length > 0) {
-    table["skill"] = {
-      name: "skill",
-      async run(args) {
-        const name = typeof args.name === "string" ? args.name : "";
-        if (name.trim() === "") return { ok: false, output: "skill: name 参数必填（/plugin:name 或 /name）" };
-        // §9.3 参数通道：模型传进来的 args 原文交给替换器（$ARGUMENTS / $1 / $name）。
-        // 缺省空串而不是"不传"——正文里的 $ARGUMENTS 在无参数时按 CC 语义替换成空，
-        // 留裸变量给模型只会让它以为要自己填。
-        return rt.triggerSkill(name, typeof args.args === "string" ? args.args : "");
-      },
-    };
-    injected.push("skill");
-  }
-  if (rt.mcpTools.size > 0) {
-    table["tool_search"] = toolSearchTool(rt);
-    table["mcp_list"] = mcpListTool(rt);
-    table["mcp_activate"] = mcpActivateTool(rt);
-    table["mcp_release"] = mcpReleaseTool(rt);
-    injected.push("tool_search", "mcp_list", "mcp_activate", "mcp_release");
-  }
-  for (const [scoped, info] of rt.mcpTools) {
-    // 最小测试桩没有 active 语义 ⇒ 保持旧行为（全部可执行）；生产 PluginRuntime 必有。
-    if (!scopedToolActive(rt, scoped, info)) continue;
-    table[scoped] = gatedMcpTool(scoped, rt);
-    injected.push(scoped);
+  for (const name of [...Object.keys(pluginToolInstances(rt)), ...rt.mcpTools.keys()]) {
+    const tool = resolveLivePluginTool(name, rt);
+    if (tool === undefined) continue;
+    table[name] = tool;
+    injected.push(name);
   }
   return injected;
 }
 
-/** 执行面补表：run 起点之后才出现的插件工具（典型：会话跑到一半，用户在面板上批准了插件）。
- *
- *  为什么需要它：模型面是逐请求重算的（provider 的 requestFace → sessionToolFace →
- *  pluginToolSpecsFromRuntime 读的是 `rt.mcpTools` 的**活引用**），而 `installPluginTools`
- *  写进全局 `TOOLS` 的执行表是**起点快照**。批准一落地，`rt.mcpTools` 立刻多出几个 scoped 名、
- *  模型下一轮就看见它们；可执行面那张表还是旧的 ⇒ 模型调它只会拿到 `unknown tool`。
- *  这正是「模型看到的工具 ≠ 能执行的工具」——本仓把这类分家当根因反复判死，这里补上同源一手。
- *
- *  同源：复用 `gatedMcpTool` 这一个构造（权限管线、安全模式闸、审计留痕全都走它），
- *  不另写一条执行路径。只补 `rt.mcpTools` 里**已经有**的名字：表里没有的仍由 loop 落
- *  `unknown tool`（fail-closed 方向不变，不会因为补表就放行一个没注册的工具）。 */
+const pluginInstances = new WeakMap<PluginRuntime, Record<string, Tool>>();
+
+function pluginToolInstances(rt: PluginRuntime): Record<string, Tool> {
+  const existing = pluginInstances.get(rt);
+  if (existing !== undefined) return existing;
+  const table: Record<string, Tool> = Object.create(null);
+  table["skill"] = {
+    name: "skill",
+    async run(args) {
+      const invoke = typeof args.name === "string" ? args.name : "";
+      if (invoke.trim() === "") return { ok: false, output: "skill: name 参数必填（/plugin:name 或 /name）" };
+      return rt.triggerSkill(invoke, typeof args.args === "string" ? args.args : "");
+    },
+  };
+  table["tool_search"] = toolSearchTool(rt);
+  table["mcp_list"] = mcpListTool(rt);
+  table["mcp_activate"] = mcpActivateTool(rt);
+  table["mcp_release"] = mcpReleaseTool(rt);
+  pluginInstances.set(rt, table);
+  return table;
+}
+
+/** Match the current request's capabilities, including tools approved during the run. */
 export function resolveLivePluginTool(name: string, rt: PluginRuntime): Tool | undefined {
-  // 元工具也可能是 run 中途才「长出来」的（起点无插件 → 中途批准后才 connectMcp）：
-  // 模型面由 requestFace 现算会列出它们，执行表却是起点快照 ⇒ 不补这一手，
-  // 模型会看到 mcp_list/mcp_activate 却吃 unknown tool。与 scoped 工具同一条补表入口。
-  if (rt.mcpTools.size > 0) {
-    if (name === "tool_search") return toolSearchTool(rt);
-    if (name === "mcp_list") return mcpListTool(rt);
-    if (name === "mcp_activate") return mcpActivateTool(rt);
-    if (name === "mcp_release") return mcpReleaseTool(rt);
+  const callable = name === "skill" ? rt.skills().length > 0 : rt.mcpTools.size > 0;
+  if (callable) {
+    const tool = pluginToolInstances(rt)[name];
+    if (tool !== undefined) return tool;
   }
   const info = rt.mcpTools.get(name);
   if (!info) return undefined;
@@ -662,7 +648,7 @@ export function resolveLivePluginTool(name: string, rt: PluginRuntime): Tool | u
   return gatedMcpTool(name, rt);
 }
 
-/** 运行时注入工具的**模型可见规格**（与 installPluginTools 的可执行面一一对应）：
+/** 运行时注入工具的**模型可见规格**（与 resolveLivePluginTool 的可执行面一一对应）：
  *  skill（有受信 skill 时）与 MCP scoped 工具。MCP 参数直接复用 server 的 inputSchema 原文，
  *  不翻译不裁剪——两套 schema 各写一份正是「模型看到的工具 ≠ 能执行的工具」的根因。 */
 export interface PluginToolSource {
@@ -726,7 +712,7 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
         type: "object",
         properties: {
           name: { type: "string", description: "skill 调用名（/plugin:name 或 /name）" },
-          // 规格面与执行面同源：installPluginTools 读的就是 args.args，两处必须一起有
+          // 规格面与执行面同源：resolveLivePluginTool 读的就是 args.args，两处必须一起有
           //（只在一处加 = 模型看不见参数面，或看得见却传不进替换器）。
           args: { type: "string", description: "传给 skill 的参数原文（正文里的 $ARGUMENTS / $1 / $name 按此替换；无参数可省略）" },
         },

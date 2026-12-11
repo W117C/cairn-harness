@@ -287,15 +287,19 @@ export class WorkerMergeReview {
       return { ok: false, error: outcome.error };
     }
     this.deps.dropMergeOwner(agentId); // 已在入口摘除（B10）；幂等保留语义：成功 = 登记注销
-    this.deps.releaseWorkerMemory(w);
-    await removeWorktree(this.deps.opts.workspace, agentId, { branch: w.branch }).catch(() => ({ removed: false, branchDeleted: false }));
-    await this.deps.opts.emit({
-      type: "tool_result",
-      callId: this.receiptCallId(w, "merge"),
-      agent_id: agentId,
-      ok: true,
-      output: "[merged] 已合并（merge --no-ff）：" + w.branch + " → 主分支（commit " + (outcome.mergeCommit ?? "").slice(0, 12) + "）；worktree 已清理",
-    } as AgentEvent);
+    try {
+      await this.deps.opts.emit({
+        type: "tool_result",
+        callId: this.receiptCallId(w, "merge"),
+        agent_id: agentId,
+        ok: true,
+        workspaceEffect: "parent-changed",
+        output: "[merged] 已合并（merge --no-ff）：" + w.branch + " → 主分支（commit " + (outcome.mergeCommit ?? "").slice(0, 12) + "）",
+      } as AgentEvent);
+    } finally {
+      this.deps.releaseWorkerMemory(w);
+      await removeWorktree(this.deps.opts.workspace, agentId, { branch: w.branch }).catch(() => ({ removed: false, branchDeleted: false }));
+    }
     return { ok: true };
   }
 

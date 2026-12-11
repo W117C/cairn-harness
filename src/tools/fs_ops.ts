@@ -18,10 +18,7 @@ import { dirname, relative, resolve } from "node:path";
 import {
   appendImpact,
   assertNotAgentArea,
-  assertNotAgentAreaReal,
-  assertNotFrozenReal,
-  assertNotSensitivePathReal,
-  assertRealContainment,
+  assertWritablePath,
   resolveInWorkspace,
   resolveWriteTarget,
   ToolError,
@@ -37,10 +34,7 @@ const ACTIONS = ["mkdir", "move", "rename", "delete"] as const;
  *  词法 rel 与真实落点都要查——软链把落点搬进禁区那族缺口（C3/P0-6 的教训）词法看不见。 */
 async function checkTarget(workspace: string, abs: string, rel: string, label: string): Promise<void> {
   assertNotAgentArea(rel, label);
-  await assertRealContainment(workspace, abs, label);
-  await assertNotAgentAreaReal(workspace, abs, label);
-  await assertNotFrozenReal(workspace, abs, label);
-  await assertNotSensitivePathReal(workspace, abs, label);
+  await assertWritablePath(workspace, abs, label);
 }
 
 export const fs_ops: Tool = {

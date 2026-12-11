@@ -1,6 +1,6 @@
-import { assertFlowShape, assertJson, assertTaskGraph, expandFlow } from "./flow.js";
+import { assertFlowShape, assertJson, assertTaskGraph, expandFlow, flowTasks } from "./flow.js";
 import { expandRuntimeFlow, hasRuntimeControl, runtimeGroups, runtimeTasks } from "./control-node.js";
-import type { AgentSpec, FlowNode, FlowTask, OrchPlan } from "./types.js";
+import type { AgentSpec, FlowTask, OrchPlan, RuntimeControlGroup } from "./types.js";
 
 function fail(path: string, message: string): never { throw new Error(`${path}: ${message}`); }
 function object(value: unknown, path: string, required: string[], optional: string[] = []): Record<string, unknown> {
@@ -104,15 +104,6 @@ function agent(value: unknown, path: string): asserts value is AgentSpec {
   enumeration(cap.git, `${path}.capability.git`, ["none", "read", "commit", "merge"]);
   enumeration(cap.external_effects, `${path}.capability.external_effects`, ["none", "allowlist"]);
 }
-function flowTasks(flow: FlowNode): FlowTask[] {
-  switch (flow.kind) {
-    case "task": return [flow.task];
-    case "sequence": case "parallel": case "race": case "gather": return flow.steps.flatMap(flowTasks);
-    case "map": case "loop": return flowTasks(flow.body);
-    case "branch": return [...flowTasks(flow.then), ...(flow.else ? flowTasks(flow.else) : [])];
-    default: return [];
-  }
-}
 function contains(capabilityScope: string, taskScope: string): boolean {
   if (capabilityScope === taskScope || capabilityScope === "." || capabilityScope === "**") return true;
   const root = capabilityScope.endsWith("/**") ? capabilityScope.slice(0, -3) : capabilityScope;
@@ -137,8 +128,8 @@ function canonical(value: unknown): string {
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
 }
 
-/** Parse a strict JSON plan. A static flow, when present, is the authoritative task source. */
-export function parsePlan(value: unknown): OrchPlan {
+/** Parse the plan and return the task graph and its runtime controls from one expansion. */
+export function compilePlan(value: unknown): { plan: OrchPlan; groups: RuntimeControlGroup[] } {
   assertJson(value, "plan");
   const item = object(value, "plan", ["plan_id", "version", "goal", "non_goals", "domain", "tasks", "agents", "budget", "max_concurrency", "policy_ref", "created_by"], ["flow"]);
   for (const field of ["plan_id", "goal", "policy_ref"]) text(item[field], `plan.${field}`);
@@ -158,20 +149,24 @@ export function parsePlan(value: unknown): OrchPlan {
     specs.set(entry.agent_spec_id, entry);
   }
   let expanded = tasks as FlowTask[];
-  let runtimeGroupIds = new Set<string>();
+  let groups: RuntimeControlGroup[] = [];
   if (Object.hasOwn(item, "flow")) {
     assertFlowShape(item.flow);
     flowTasks(item.flow).forEach((entry, index) => { task(entry, `plan.flow.tasks[${index}]`); executable(entry, specs); });
     if (hasRuntimeControl(item.flow)) {
       const runtime = expandRuntimeFlow(item.flow);
       expanded = runtimeTasks(runtime);
-      runtimeGroupIds = new Set(runtimeGroups(runtime).map((group) => group.id));
+      groups = runtimeGroups(runtime);
     } else {
       expanded = expandFlow(item.flow);
     }
     if (tasks.length && canonical([...tasks].sort((a, b) => (a as FlowTask).task_id.localeCompare((b as FlowTask).task_id))) !== canonical([...expanded].sort((a, b) => a.task_id.localeCompare(b.task_id)))) fail("plan", "flow and tasks conflict; use empty tasks or identical expanded definitions");
   }
   for (const entry of expanded) executable(entry, specs);
-  assertTaskGraph(expanded, runtimeGroupIds);
-  return structuredClone({ ...item, tasks: expanded }) as unknown as OrchPlan;
+  assertTaskGraph(expanded, new Set(groups.map((group) => group.id)));
+  return { plan: structuredClone({ ...item, tasks: expanded }) as unknown as OrchPlan, groups };
+}
+
+export function parsePlan(value: unknown): OrchPlan {
+  return compilePlan(value).plan;
 }

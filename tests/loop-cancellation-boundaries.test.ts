@@ -8,6 +8,34 @@ const done: ModelOutput = { type: "assistant_message", content: "done" };
 const base = { workspace: "/tmp", mode: "auto" as const };
 
 describe("取消在流、日志和钩子等待后仍须生效", () => {
+  it.each(["read_file", "verify"] as const)("前置检查拒绝 %s 时，回执写失败也不能执行", async (name) => {
+    const execute = vi.fn(async () => ({ ok: true as const, output: "ran" }));
+    const verify = vi.fn(async () => ({ ok: true as const, results: [] }));
+    const hook = vi.fn(async () => ({ blocked: true, blockReason: "此步骤已拒绝" }));
+    const error = new Error("simulated receipt failure");
+    let first = true;
+    const result = await runLoop({
+      ...base,
+      hooks: { run: hook } as unknown as NonNullable<LoopOptions["hooks"]>,
+      tools: { read_file: { name: "read_file", run: execute } },
+      verify: { run: verify },
+      events: { async append(event) {
+        if (event.type === "tool_result" && event.blockedBy === "hook") throw error;
+      } },
+      provider: { async *stream() {
+        if (first) {
+          first = false;
+          yield { type: "tool_call", id: "blocked", name, args: {} };
+        } else {
+          yield done;
+        }
+      } },
+    }).then(() => null, (failure: unknown) => failure);
+    expect(execute).not.toHaveBeenCalled();
+    expect(verify).not.toHaveBeenCalled();
+    expect(result).toBe(error);
+  });
+
   it("保留已开始工具的真实结果，关闭当前流，不再拉取文字、验证或新工具，也不启动后置钩子", async () => {
     const controller = new AbortController();
     const log: AgentEvent[] = [];

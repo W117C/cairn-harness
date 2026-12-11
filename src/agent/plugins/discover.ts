@@ -42,9 +42,7 @@ async function scanScopeRoot(
   for (const name of entries) {
     const abs = join(root, name);
     if (!(await dirExists(abs))) continue;
-    const hasManifest = await dirExists(join(abs, ".claude-plugin"));
-    const hasSkillMd = await stat(join(abs, "SKILL.md")).then(() => true, () => false);
-    if (hasManifest) {
+    if (await dirExists(join(abs, ".claude-plugin"))) {
       try {
         // E1/E2（审查 P1-11/P1-12）+ 审查 S1-7 修正：指纹 bounded（超帽/超大/软链）不再无条件
         // 塌成 pending——那会让 decide 写下的无界条目永不命中，「批准了还弹卡」死循环。
@@ -60,7 +58,7 @@ async function scanScopeRoot(
         // 单插件失败隔离：坏 manifest 只影响自身
         errors.push({ plugin: name, message: err instanceof Error ? err.message : String(err) });
       }
-    } else if (hasSkillMd) {
+    } else if (await stat(join(abs, "SKILL.md")).then(() => true, () => false)) {
       // 散装 skill：免包装（无 manifest = 独立 skill）。
       // E3（审查 P1-13）：项目作用域 loose skill 同走信任门——frontmatter description 随路由
       // 清单直进 system prompt = 注入面，克隆仓库放一个 SKILL.md 不许免审批；免信任只保留给
@@ -80,7 +78,7 @@ async function loadContainer(
   root: string,
   scope: PluginScope,
   trust: "trusted" | "pending" | "declined",
-  snapshot?: PluginSnapshot,
+  snapshot: PluginSnapshot,
 ): Promise<DiscoveredPlugin> {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -93,9 +91,11 @@ async function loadContainer(
   warnings.push(...m.warnings);
   const pluginName = m.name;
 
-  const skills = await readSkillEntries(root, m.skillsDir, pluginName, snapshot);
-  const commands = await readCommandEntries(root, m.commandsDir, pluginName, snapshot);
-  const agents = await readAgentEntries(root, m.agentsDir, pluginName, snapshot);
+  const [skills, commands, agents] = await Promise.all([
+    readSkillEntries(root, m.skillsDir, pluginName, snapshot),
+    readCommandEntries(root, m.commandsDir, pluginName, snapshot),
+    readAgentEntries(root, m.agentsDir, pluginName, snapshot),
+  ]);
 
   // hooks
   const hooks: LoadedHookDef[] = [];
@@ -111,7 +111,7 @@ async function loadContainer(
   };
   if (m.hooksRef.kind === "path") {
     try {
-      const raw = snapshot ? snapshotReadText(root, m.hooksRef.path, snapshot) : await readFile(m.hooksRef.path, "utf8");
+      const raw = snapshotReadText(root, m.hooksRef.path, snapshot);
       if (raw === null) throw new Error("hooks 文件不在快照内（装载面拒绝按路径重读）");
       collectHooks(parseHooksFile(raw, m.hooksRef.path));
     } catch (err) {
@@ -126,7 +126,7 @@ async function loadContainer(
   const lsp: Record<string, LspServerConfig> = {};
   const lspPath = join(root, ".lsp.json");
   try {
-    const raw = snapshot ? snapshotReadText(root, lspPath, snapshot) : await readFile(lspPath, "utf8");
+    const raw = snapshotReadText(root, lspPath, snapshot);
     if (raw === null) throw new Error("lsp 文件不在快照内");
     const parsed = JSON.parse(raw) as LspConfigFile;
     for (const [id, cfg] of Object.entries(parsed.servers ?? {})) {
@@ -255,29 +255,24 @@ export async function discoverPlugins(opts: DiscoverOptions): Promise<PluginsMan
     foreignSources: [...(opts.foreignSources ?? [])],
   };
 
-  if (opts.userPluginsDir) {
-    const r = await scanScopeRoot(opts.userPluginsDir, "user", () => "trusted");
+  // 固定的三个本地根独立读取，合并时保留原优先级。
+  const local = await Promise.all([
+    opts.userPluginsDir ? scanScopeRoot(opts.userPluginsDir, "user", () => "trusted") : undefined,
+    opts.projectPluginsDir ? scanScopeRoot(opts.projectPluginsDir, "project", trustOf) : undefined,
+    opts.projectSkillsDir ? scanScopeRoot(opts.projectSkillsDir, "project", trustOf) : undefined,
+  ]);
+  for (const r of local) {
+    if (r === undefined) continue;
     plugins.push(...r.plugins);
     looseSkills.push(...r.loose);
     errors.push(...r.errors);
-  }
-  if (opts.projectPluginsDir) {
-    const r = await scanScopeRoot(opts.projectPluginsDir, "project", trustOf);
-    plugins.push(...r.plugins);
-    looseSkills.push(...r.loose);
-    errors.push(...r.errors);
-  }
-  if (opts.projectSkillsDir) {
-    // 走 trustOf（项目门）而不是恒 trusted：这条根是人**随仓库带进来的**，不是本机显式指定的。
-    const r = await scanScopeRoot(opts.projectSkillsDir, "project", trustOf);
-    plugins.push(...r.plugins);
-    looseSkills.push(...r.loose);
-    errors.push(...r.errors);
+    warnings.push(...r.warnings);
   }
   for (const root of opts.looseRoots ?? []) {
     const r = await scanScopeRoot(root, "loose", () => "trusted");
     looseSkills.push(...r.loose);
     errors.push(...r.errors);
+    warnings.push(...r.warnings);
   }
   for (const source of opts.foreignSources ?? []) {
     try {
@@ -322,12 +317,14 @@ export async function discoverPlugins(opts: DiscoverOptions): Promise<PluginsMan
         });
       }
     } catch (err) {
-      errors.push({
-        plugin: USER_HOOKS_PLUGIN_NAME,
-        message: err instanceof PluginLoadError
-          ? err.message
-          : "hooks.json 读不了：" + (err instanceof Error ? err.message : String(err)),
-      });
+      if ((err as NodeJS.ErrnoException | null)?.code !== "ENOENT") {
+        errors.push({
+          plugin: USER_HOOKS_PLUGIN_NAME,
+          message: err instanceof PluginLoadError
+            ? err.message
+            : "hooks.json 读不了：" + (err instanceof Error ? err.message : String(err)),
+        });
+      }
     }
   }
 
@@ -337,7 +334,7 @@ export async function discoverPlugins(opts: DiscoverOptions): Promise<PluginsMan
     for (const e of p.errors) errors.push({ plugin: p.name, message: e });
     for (const h of p.hooks) {
       if (!h.loaded) {
-        warnings.push({ plugin: p.name, message: "hook 被拒载：${user_config.*} 禁入 shell-form hook（" + h.event + "）" });
+        warnings.push({ plugin: p.name, message: "hook 被拒载：" + h.rejectReason + "（" + h.event + "）" });
       }
       // `if` 读不懂时钩子照样跑（宁多拦不漏拦），但必须出声——静默按"没写 if"处理等于偷改语义。
       if (h.if !== undefined && parseHookIf(h.if) === null) {

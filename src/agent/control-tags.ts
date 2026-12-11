@@ -10,10 +10,21 @@
  *  注意：本函数只作用于各 section 的正文，包裹标签由 renderBlock 之后拼接，不会被误转义。
  */
 const CONTROL_TAG = /<\/?\s*(?:system(?:-reminder)?|instructions?|context|goal|task|harness|memory|tool_result|thinking)\b[^>]*>/gi;
-const ROLE_LINE = /^(\s*)(Human|Assistant|System)\s*:/gm;
+const ROLE_LINE = /(Human|Assistant|System)\s*:/g;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
 
 export function escapeControlTags(text: string): string {
-  return text
-    .replace(CONTROL_TAG, (m) => m.replace(/</g, "&lt;").replace(/>/g, "&gt;"))
-    .replace(ROLE_LINE, (_m, indent: string, role: string) => indent + "[harness] " + role + ":");
+  const end = text.lastIndexOf(">") + 1;
+  const escapedPrefix = end === 0 ? "" :
+    text.slice(0, end).replace(CONTROL_TAG, (m) => m.replace(/[<>]/g, (ch) => ch === "<" ? "&lt;" : "&gt;"));
+  const escaped = escapedPrefix + text.slice(end);
+  return escaped.replace(ROLE_LINE, (match: string, role: string, offset: number) => {
+    // Check only candidate role markers. Matching from each blank line rescans its entire suffix.
+    for (let i = offset - 1; i >= 0; i--) {
+      const ch = escaped[i]!;
+      if (LINE_BREAK.test(ch)) break;
+      if (!/\s/.test(ch)) return match;
+    }
+    return "[harness] " + role + ":";
+  });
 }

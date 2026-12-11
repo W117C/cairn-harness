@@ -170,7 +170,7 @@ export const MUTATIONS = [
     src: "src/agent/model-surface.ts",
     test: "tests/model-surface.test.ts",
     desc: "丢工具时从前往后找 ⇒ 变成「中间摘」：可缓存前缀被切断，且丢的次序不再等于数组尾序",
-    apply: (s) => s.replace("for (let i = working.length - 1; i >= 0; i--) {", "for (let i = 0; i < working.length; i++) {"),
+    apply: (s) => s.replace("for (let i = working.length - 1; i >= 0 && !fits(); i--) {", "for (let i = 0; i < working.length && !fits(); i++) {"),
     expectFail: "尾丢 ⇒ 保留表是原表的位置前缀（中间摘会把可缓存前缀切断）",
   },
   {

@@ -1,9 +1,12 @@
 // 事件流：append-only JSONL，一事件一行。
 // 本文件 = 存储引擎（常驻句柄缓存 / 半写尾行修复 / replay / forkSession）；协议面（类型 + KNOWN_TYPES）
 // 住 ./types.ts。2026-10-17 从 index.ts 拆出（前 770 行是纯协议面，两张脸不再互相扰动行号）。公开面 = ./index.ts。
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { mkdir, open, readFile, type FileHandle } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, type BigIntStats } from "node:fs";
+import { lstat, mkdir, open, readFile, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { enqueueByKey } from "../keyed-queue";
+import { sameFileVersion } from "../fs-safe-read";
 import { KNOWN_TYPES, type AgentEvent, type AssistantDeltaEvent } from "./types";
 import { redactEventForLog } from "./redact";
 
@@ -19,8 +22,7 @@ interface CachedHandle {
   ino: number;
 }
 const logHandles = new Map<string, CachedHandle>();
-/** 按 path 串行化句柄解析（照抄 replayChain 写法）：并发 append 在 await 间隙不得各开一次句柄。 */
-const logHandleChain = new Map<string, Promise<FileHandle>>();
+const logWrites = new Map<string, Promise<void>>();
 
 /** Uncertain tails beyond this limit must remain untouched. */
 const TAIL_SCAN_CAP = 64 << 20;
@@ -29,17 +31,54 @@ function isEventRecord(value: unknown): value is AgentEvent {
   return value !== null && typeof value === "object" && typeof (value as { type?: unknown }).type === "string";
 }
 
+/** Find the last nonblank row's newline without consuming any of its original bytes. */
+async function endOfNonblankRows(fh: FileHandle, end: number, changed: () => Error): Promise<number> {
+  const limit = Math.max(0, end - TAIL_SCAN_CAP);
+  let nextNewline = end;
+  let cursor = end;
+  while (cursor > limit) {
+    const start = Math.max(limit, cursor - 64 * 1024);
+    const bytes = Buffer.allocUnsafe(cursor - start);
+    if ((await fh.read(bytes, 0, bytes.length, start)).bytesRead !== bytes.length) throw changed();
+    let first = 0;
+    // A chunk may start midway through UTF-8 whitespace. Leave the partial character for the preceding chunk.
+    if (start > 0) {
+      while (first < 3 && first < bytes.length && (bytes[first]! & 0xc0) === 0x80) first++;
+    }
+    const text = bytes.toString("utf8", first);
+    const nonblank = text.trimEnd();
+    const afterText = bytes.length - Buffer.byteLength(text.slice(nonblank.length));
+    const newline = bytes.indexOf(0x0a, afterText);
+    if (newline >= 0) nextNewline = start + newline + 1;
+    if (nonblank !== "") return nextNewline;
+    if (start + first === cursor) break;
+    cursor = start + first;
+  }
+  if (cursor === 0) return 0;
+  throw new Error("日志尾部空行超过可安全处理范围，原文件未修改");
+}
+
 /** Retain a complete record even when the writer died before its newline. Truncate only a
  *  malformed tail whose full byte range is known. Mid-log corruption is handled by replay. */
 async function repairPartialTail(
   path: string, fh: FileHandle, isRecord: (value: unknown) => boolean,
 ): Promise<void> {
-  const { size, mtimeMs } = await fh.stat();
+  const before = await fh.stat({ bigint: true });
+  const size = Number(before.size);
   if (size === 0) return;
-  const last = Buffer.allocUnsafe(1);
+  const last = Buffer.allocUnsafe(Math.min(2, size));
   const changed = () => new Error(`日志尾部读取时发生变化，原文件未修改：${path}`);
-  if ((await fh.read(last, 0, 1, size - 1)).bytesRead !== 1) throw changed();
-  if (last[0] === 0x0a) return; // 以换行收尾：没有半写尾行
+  if ((await fh.read(last, 0, last.length, size - last.length)).bytesRead !== last.length) throw changed();
+  if (last.at(-1) === 0x0a) {
+    if (last[0] === 0x7d) return; // 正常写入以 } 和换行结尾
+    const end = await endOfNonblankRows(fh, size, changed);
+    if (end < size) {
+      if (!sameFileVersion(before, await fh.stat({ bigint: true }))) throw changed();
+      await fh.truncate(end);
+      invalidateInodeReplay(before);
+    }
+    return;
+  }
   let pos = size;
   const scanStart = Math.max(0, size - TAIL_SCAN_CAP - 1);
   const chunk = 64 * 1024;
@@ -62,8 +101,8 @@ async function repairPartialTail(
   }
   const tail = Buffer.allocUnsafe(size - cut);
   if ((await fh.read(tail, 0, tail.length, cut)).bytesRead !== tail.length) throw changed();
-  const current = await fh.stat();
-  if (current.size !== size || current.mtimeMs !== mtimeMs) throw changed();
+  const nonblankCut = await endOfNonblankRows(fh, cut, changed);
+  if (!sameFileVersion(before, await fh.stat({ bigint: true }))) throw changed();
   let parsed: unknown;
   try {
     parsed = JSON.parse(tail.toString("utf8").trim());
@@ -71,20 +110,21 @@ async function repairPartialTail(
     // The entire tail was read, so invalid JSON is an incomplete record.
   }
   if (isRecord(parsed)) {
-    await fh.write("\n");
+    if (nonblankCut !== cut) throw new Error(`完整尾事件之前有空行，无法安全续写，原文件未修改：${path}`);
+    if ((await fh.write("\n")).bytesWritten !== 1) throw new Error(`日志尾行的换行未完整写入：${path}`);
     console.warn(`[events] 检测到完整尾事件缺少换行：已补换行保留（${String(tail.length)} 字节，不裁剪）：${path}`);
     return;
   }
-  await fh.truncate(cut);
+  await fh.truncate(nonblankCut);
+  invalidateInodeReplay(before);
   console.warn(
-    `[events] 检测到半写尾行（上次写入未完成，多半是被硬杀在写中途）：已丢弃未成行的 ${String(tail.length)} 字节并续写：${path}`,
+    `[events] 检测到半写尾行（上次写入未完成，多半是被硬杀在写中途）：已丢弃未成行的 ${String(size - nonblankCut)} 字节并续写：${path}`,
   );
 }
 
 /** 解析（必要时新建）path 的常驻句柄。inode 校验是必须的：agent-runner 会先 rm(logPath) 再
  *  createEventLog——不校验会把事件写进已 unlink 的旧 inode（静默丢数据）。 */
 async function resolveHandleInner(path: string, isRecord: (value: unknown) => boolean): Promise<FileHandle> {
-  const cached = logHandles.get(path);
   // Open first, then compare the handle's identity with the cache. This removes
   // the path-stat/use window and refuses a final-component symlink.
   const fh = await open(
@@ -92,51 +132,54 @@ async function resolveHandleInner(path: string, isRecord: (value: unknown) => bo
     constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0),
     0o600,
   );
-  const st = await fh.stat();
-  if (cached && st.dev === cached.dev && st.ino === cached.ino) {
-    await fh.close();
-    return cached.fh;
-  }
-  if (cached) {
-    // 旧 inode 已被 unlink/替换：关掉旧句柄（忽略错误）并从缓存删除
-    logHandles.delete(path);
-    await cached.fh.close().catch(() => undefined);
-  }
-  let current;
   try {
+    const { dev, ino } = await fh.stat();
+    const cached = logHandles.get(path);
+    if (cached?.dev === dev && cached.ino === ino) {
+      await fh.close();
+      return logHandles.get(path) === cached ? cached.fh : resolveHandleInner(path, isRecord);
+    }
+    if (cached !== undefined) {
+      logHandles.delete(path);
+      await cached.fh.close().catch(() => undefined);
+    }
     await repairPartialTail(path, fh, isRecord);
-    current = await fh.stat();
+    if (logHandles.size >= LOG_HANDLE_MAX) {
+      const oldest = logHandles.entries().next().value;
+      if (oldest !== undefined) {
+        logHandles.delete(oldest[0]);
+        void oldest[1].fh.close().catch(() => undefined);
+      }
+    }
+    logHandles.set(path, { fh, dev, ino });
+    return fh;
   } catch (error) {
     await fh.close().catch(() => undefined);
     throw error;
   }
-  if (logHandles.size >= LOG_HANDLE_MAX) {
-    // 有界：淘汰最早插入的一条并关闭其句柄（照抄 replayCache 的淘汰写法；Map 插入序即 LRU-ish，
-    // 不做访问序更新，保持简单）。
-    const oldest = logHandles.keys().next().value;
-    if (oldest !== undefined) {
-      const old = logHandles.get(oldest);
-      logHandles.delete(oldest);
-      if (old) await old.fh.close().catch(() => undefined);
-    }
-  }
-  logHandles.set(path, { fh, dev: current.dev, ino: current.ino });
-  return fh;
 }
 
-/** 串行化入口（照抄 replayIncremental）：同一 path 的解析按到达顺序执行，跑完即回收链（有界）。
- *  scheduler journal 共用缓存与修复流程，但用自己的行校验避免把已决记录误判为半写。 */
-export async function resolveHandle(path: string, isRecord: (value: unknown) => boolean = isEventRecord): Promise<FileHandle> {
-  const prev = logHandleChain.get(path);
-  const job = (prev === undefined ? Promise.resolve() : prev.catch(() => undefined)).then(() =>
-    resolveHandleInner(path, isRecord),
-  );
-  logHandleChain.set(path, job);
-  try {
-    return await job;
-  } finally {
-    if (logHandleChain.get(path) === job) logHandleChain.delete(path); // 无并发即回收（有界）
-  }
+export function resolveHandle(path: string, isRecord: (value: unknown) => boolean = isEventRecord): Promise<FileHandle> {
+  return enqueueByKey(logWrites, path, () => resolveHandleInner(path, isRecord));
+}
+
+/** Queue writes through confirmation so the next append can repair an incomplete row first. */
+export function appendLogLine(
+  path: string,
+  line: () => string,
+  isRecord: (value: unknown) => boolean,
+  handle: FileHandle | null = null,
+): Promise<FileHandle> {
+  return enqueueByKey(logWrites, path, async () => {
+    while (handle === null || logHandles.get(path)?.fh !== handle) handle = await resolveHandleInner(path, isRecord);
+    const bytes = Buffer.from(line(), "utf8");
+    const { bytesWritten } = await handle.write(bytes);
+    if (bytesWritten !== bytes.length) {
+      if (logHandles.get(path)?.fh === handle) await invalidateEventLogHandle(path);
+      throw new Error(`日志未完整写入（${bytesWritten}/${bytes.length} 字节）：${path}`);
+    }
+    return handle;
+  });
 }
 
 export interface EventLog {
@@ -148,11 +191,7 @@ export interface EventLog {
 
 /** 创建绑定到日志路径的事件流。 */
 export function createEventLog(path: string): EventLog {
-  // A1 + X1：按实例缓存句柄引用 `cur`，但**每次 append 都核对它是否仍是缓存里的当前句柄**
-  // （1 次 Map.get + 1 次指针比较，纳秒级，不引入 await）。有界缓存（LOG_HANDLE_MAX=32）淘汰、
-  // 或 rm 重建 / invalidateEventLogHandle 显式失效后，cur 与缓存失配 → 自动重新 resolve，
-  // 避免 write 到已关闭句柄（ERR_FILE_HANDLE_CLOSED）。真实触发路径：长会话里 32+ 个 sidechat/
-  // 会话 path 会把主 run 的句柄挤出缓存并 close。
+  // 同一个实例可绕过重复打开，失效时由 appendLogLine 获取当前句柄。
   let cur: FileHandle | null = null;
   return {
     async append(event) {
@@ -170,25 +209,12 @@ export function createEventLog(path: string): EventLog {
       ) {
         throw new Error(event.type + " 事件缺 content 字符串（写入被拒）");
       }
-      // 校验全部通过后才解析句柄并 write（校验必须在 write 之前）。
-      const cached = logHandles.get(path);
-      if (cur === null || cached === undefined || cached.fh !== cur) cur = await resolveHandle(path);
-      // 时钟戳盖在**落盘这一处**，不让每个生产者自己记得：`ts?: number` 曾声明在十个事件类型上，
-      // 而真语料里 282 条 tool_call 一条都没带 ⇒ 工具耗时、轮耗时、「模型时间 vs 工具时间」占比
-      // 在盘上全都不可测（可选字段当默认行为，等于没有行为）。producer 自带的值原样保留
-      // （automation 那批本来就自己盖，覆盖会把它们的语义洗掉）。
-      // **盖在事件本身上，不另造一份只存在于盘上的副本**：`ipc:check` 的「丢弃内存态 → 重放等价」
-      // 与 `schedule-check` 的「append→replay 逐字无损」两条老不变量都要求 live 与盘同一个式子；
-      // 副本让那两条恒红（2026-09-24 实测：ipc:check / schedule-check J1 J2 三门同时红，
-      // 而单测面用 stripTs 各自绕过了它——同一件事在五个测试文件里各抄一份归一化，就是这种漏口的形状）。
-      const holder = event as { ts?: number };
-      if (holder.ts === undefined) holder.ts = Date.now();
-      // **落盘面自己擦**（2026-10-19 重构）：脱敏是持久化边界的职责，不是 loop 的。
-      // 旧形状把脱敏藏在 loop 的 `events.append` 里 ⇒ ① 任何不经过 loop 的新出口都可能把明文
-      // 写进盘；② 安全扫描面失明（扫描读的是已脱敏的事件，密钥模式一条都不命中）。
-      // 现在：内存流是**原件**（扫描面要真内容），**写进盘的那一份**是脱敏副本。
-      // 盖戳仍在**原件**上（上面那行）⇒ live 与盘同式那条老不变量不破。
-      await cur.write(JSON.stringify(redactEventForLog(event)) + "\n");
+      cur = await appendLogLine(path, () => {
+        // 时间戳同时用于实时推送与日志，脱敏只应用于落盘记录。
+        const holder = event as { ts?: number };
+        if (holder.ts === undefined) holder.ts = Date.now();
+        return JSON.stringify(redactEventForLog(event)) + "\n";
+      }, isEventRecord, cur);
     },
     async close() {
       // 关闭本实例对应 path 的缓存句柄（仅当缓存中仍是本实例解析的那个）。不在 append 后自动关闭。
@@ -233,11 +259,37 @@ export async function closeAllEventLogs(): Promise<void> {
 
 /** 两条入口共用的「非尾部坏行」判据与文案：replay 与 replayIncremental 必须给同一个裁决——
  *  否则同一份损坏文件在全量入口炸、在增量入口静默产出错位投影（id=行号契约只在一条入口成立）。 */
+class DamagedLogPrefix extends Error {}
+
 function midBadLineError(path: string, midBad: number[]): Error {
-  return new Error(
+  return new DamagedLogPrefix(
     `会话日志有 ${String(midBad.length)} 条非尾部坏行（首在第 ${String(midBad[0])} 行）：跳过会使事件 id 与 1-based 行号错位，` +
       `血缘/分支/压缩 id 全部失准，请修复该文件或从备份恢复: ${path}`,
   );
+}
+
+function parseLogRows(path: string, raw: string, previous?: ReplayCacheEntry) {
+  const events: AgentEvent[] = [];
+  const bad: number[] = [];
+  let lastGood = 0;
+  const lines = raw.split("\n");
+  const count = raw === "" || raw.endsWith("\n") ? lines.length - 1 : lines.length;
+  const start = previous?.line ?? 0;
+  for (let i = 0; i < count; i++) {
+    const text = lines[i].trim();
+    const line = start + i + 1;
+    const event = text === "" ? null : parseReplayLine(text);
+    if (event === null) {
+      bad.push(line);
+    } else {
+      events.push(event);
+      lastGood = line;
+    }
+  }
+  const oldTail = previous?.tailBad ?? [];
+  const midBad = [...(events.length ? oldTail : []), ...bad.filter((line) => line < lastGood)];
+  if (midBad.length > 0) throw midBadLineError(path, midBad);
+  return { events, line: start + count, badCount: bad.length, tailBad: events.length ? bad : [...oldTail, ...bad] };
 }
 
 /** 重放：按写入顺序读回全部事件。untilEventId 给定时只重放到该事件点（含）。
@@ -250,37 +302,56 @@ function midBadLineError(path: string, midBad: number[]): Error {
  * 跳一行会让其后所有 id 静默错位一格：promote 取到错误的源消息、fork/回滚落错事件点。
  * 那种文件真已损坏，显式失败比静默错数据安全（与 agent-loop「不猜」的口径一致）。 */
 export async function replay(path: string, untilEventId?: string): Promise<AgentEvent[]> {
-  const raw = await readFile(path, "utf8");
-  const events: AgentEvent[] = [];
-  const badLines: number[] = []; // 坏行的 1-based 行号
-  let lastGoodLine = 0;
-  const lines = raw.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].trim();
-    if (!t) continue; // 容忍文件末尾空行
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(t);
-    } catch {
-      badLines.push(i + 1); // 半写行/坏行：先记下，按位置决定容忍还是判坏
-      continue;
-    }
-    if (!isEventRecord(parsed)) {
-      badLines.push(i + 1); // 合法 JSON 但非事件对象（null / 123 / 数组）：同样按位置判定
-      continue;
-    }
-    lastGoodLine = i + 1;
-    events.push(parsed);
-  }
-  const midBad = badLines.filter((l) => l < lastGoodLine);
-  if (midBad.length > 0) throw midBadLineError(path, midBad);
-  if (badLines.length > 0) console.warn(`[events] replay 跳过尾部 ${String(badLines.length)} 条坏行（降级容错）: ${path}`);
+  return replayText(path, await readFile(path, "utf8"), untilEventId);
+}
+
+/** Read the events and their evidence digest from the same bytes. */
+export async function replayWithHash(path: string): Promise<ReplaySnapshot & { sha256: string }> {
+  const { bytes, rows, unchanged } = await readLogSnapshot(path);
+  return { events: rows.events, sha256: createHash("sha256").update(bytes).digest("hex"), unchanged };
+}
+
+function readLogRows(path: string, raw: string): ReturnType<typeof parseLogRows> {
+  const rows = parseLogRows(path, raw);
+  if (rows.badCount > 0) console.warn(`[events] replay 跳过尾部 ${String(rows.badCount)} 条坏行（降级容错）: ${path}`);
+  return rows;
+}
+
+function replayText(path: string, raw: string, untilEventId?: string): AgentEvent[] {
+  const { events } = readLogRows(path, raw);
   if (untilEventId === undefined) return events;
   const n = Number(untilEventId);
   if (!Number.isInteger(n) || n < 1 || n > events.length) {
     throw new Error(`无效 untilEventId: ${JSON.stringify(untilEventId)}（会话共 ${events.length} 条事件）`);
   }
   return events.slice(0, n);
+}
+
+export interface ReplayByteBudget { remaining: number }
+
+export class ReplayBudgetExceeded extends Error {
+  constructor() { super("会话历史超过剩余搜索字节预算"); }
+}
+
+/** Finish a complete file within a shared budget. Appends after stat belong to the next read. */
+export async function replayWithinBudget(path: string, budget: ReplayByteBudget): Promise<AgentEvent[]> {
+  const file = await open(path, "r");
+  try {
+    const info = await file.stat();
+    if (!info.isFile()) throw new Error(`会话日志不是普通文件：${path}`);
+    if (info.size > budget.remaining) throw new ReplayBudgetExceeded();
+    const buffer = Buffer.allocUnsafe(info.size);
+    let read = 0;
+    while (read < buffer.length) {
+      const { bytesRead } = await file.read(buffer, read, buffer.length - read, read);
+      if (bytesRead === 0) break;
+      read += bytesRead;
+      budget.remaining -= bytesRead;
+    }
+    return replayText(path, buffer.toString("utf8", 0, read));
+  } finally {
+    await file.close();
+  }
 }
 
 // ---- A5（审查根因 5）：增量重放——session-provider/sidechat 每轮全量读盘 → 只解析追加段 ----
@@ -296,9 +367,22 @@ export async function replay(path: string, untilEventId?: string): Promise<Agent
 //  ③ prune replacements 每请求重算，投影器的 replacements 是构造期冻结量。
 // 三坑合计 = 每请求省几十 ms 换并发隔离与叉路正确性两处风险，负期望。等真有长会话实测数据再立案。）
 const replayCache = new Map<string, ReplayCacheEntry>();
+function invalidateInodeReplay(version: BigIntStats): void {
+  for (const [path, entry] of replayCache) {
+    if (entry.version.dev === version.dev && entry.version.ino === version.ino) replayCache.delete(path);
+  }
+}
+
 /** line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
  *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */
-interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[] }
+interface ReplayCacheEntry {
+  version: BigIntStats;
+  offset: number;
+  events: AgentEvent[];
+  line: number;
+  tailBad: number[];
+  toolCalls: Map<string, number>;
+}
 const REPLAY_CACHE_MAX = 32;
 
 function parseReplayLine(t: string): AgentEvent | null {
@@ -314,103 +398,140 @@ function parseReplayLine(t: string): AgentEvent | null {
 /** B8 同型（审查 S1-2）：共享缓存的「读尾部 + push + offset 推进」在 await 间隙会被并发
  *  消费方各推一次（主会话 assemble 与 sidechat 读主会话投影可同时在飞）=> 该轮投影重复事件、
  *  offset 越界。按 path 维护在途 Promise 链串行化，且每次交出副本，缓存本体不外泄。 */
-const replayChain = new Map<string, Promise<AgentEvent[]>>();
+const replayChain = new Map<string, Promise<void>>();
 
-export async function replayIncremental(path: string): Promise<AgentEvent[]> {
-  const prev = replayChain.get(path);
-  const job = (prev === undefined ? Promise.resolve() : prev.catch(() => undefined)).then(() => replayIncrementalInner(path));
-  replayChain.set(path, job);
+function rememberReplay(path: string, entry: ReplayCacheEntry): void {
+  if (!replayCache.has(path) && replayCache.size >= REPLAY_CACHE_MAX) {
+    const oldest = replayCache.keys().next().value;
+    if (oldest !== undefined) replayCache.delete(oldest);
+  }
+  replayCache.set(path, entry);
+}
+
+function cacheLogRows(
+  path: string, version: BigIntStats, offset: number,
+  rows: ReturnType<typeof parseLogRows>, previous?: ReplayCacheEntry,
+): ReplayCacheEntry {
+  const events = previous?.events ?? rows.events;
+  const toolCalls = previous?.toolCalls ?? new Map<string, number>();
+  const lineBefore = previous?.line ?? 0;
+  rows.events.forEach((event, i) => {
+    if (event.type === "tool_call" && typeof event.id === "string") toolCalls.set(event.id, lineBefore + i + 1);
+    if (previous !== undefined) events.push(event);
+  });
+  const entry = { version, offset, events, line: rows.line, tailBad: rows.tailBad, toolCalls };
+  rememberReplay(path, entry);
+  return entry;
+}
+
+export interface ReplaySnapshot {
+  events: AgentEvent[];
+  unchanged(path: string): Promise<boolean>;
+}
+
+export type RunStartLog = ReplaySnapshot;
+
+async function readLogSnapshot(path: string, rejectSymlink = false) {
+  const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (rejectSymlink ? (constants.O_NOFOLLOW ?? 0) : 0);
+  const file = await open(path, flags);
   try {
-    return await job;
+    const before = await file.stat({ bigint: true });
+    if (!before.isFile()) throw new Error(`会话日志不是普通文件：${path}`);
+    const bytes = await file.readFile();
+    const after = await file.stat({ bigint: true });
+    const rows = readLogRows(path, bytes.toString("utf8"));
+    const stable = before.size === BigInt(bytes.length) && sameFileVersion(before, after);
+    return {
+      bytes, rows, version: stable ? after : null,
+      async unchanged(candidate: string): Promise<boolean> {
+        if (candidate !== path || !stable || rows.badCount > 0) return false;
+        const current = await lstat(path, { bigint: true }).catch(() => null);
+        return current !== null && sameFileVersion(after, current);
+      },
+    };
   } finally {
-    if (replayChain.get(path) === job) replayChain.delete(path); // 无并发即回收（有界）
+    await file.close();
   }
 }
 
-async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
+/** Read fresh disk state and seed incremental replay with the same complete prefix. */
+export function replayAtRunStart(path: string): Promise<RunStartLog> {
+  return enqueueByKey(replayChain, path, async () => {
+    replayCache.delete(path);
+    const { bytes, rows, version, unchanged } = await readLogSnapshot(path, true);
+    if (version !== null && (bytes.length === 0 || bytes.at(-1) === 0x0a)) {
+      cacheLogRows(path, version, bytes.length, rows);
+    }
+    return { events: rows.events.slice(), unchanged };
+  });
+}
+
+export function replayIncremental(path: string): Promise<AgentEvent[]> {
+  return enqueueByKey(replayChain, path, async () => readReplayCache(path)?.events.slice() ?? []);
+}
+
+function readReplayCache(path: string, followSymbolic = false): ReplayCacheEntry | null {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    fd = openSync(path, constants.O_RDONLY | (followSymbolic ? 0 : (constants.O_NOFOLLOW ?? 0)));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ELOOP") throw new Error(`会话日志是软链，拒绝跟随: ${path}`);
+    if (code === "ELOOP" && !followSymbolic) throw new Error(`会话日志是软链，拒绝跟随: ${path}`);
     if (code !== "ENOENT") throw err;
     replayCache.delete(path); // 会话文件被清理：缓存同步失效
-    return [];
+    return null;
   }
   try {
-    const st = fstatSync(fd);
-    const cached = replayCache.get(path);
-    if (!cached || cached.ino !== st.ino || cached.offset > st.size) {
-      // 首访 / 文件被重建（inode 变化）/ 被截断 → 从同一个句柄全量解析并重建缓存
-      const chunks: Buffer[] = [];
-      const buf = Buffer.allocUnsafe(64 * 1024);
-      for (;;) {
-        const bytesRead = readSync(fd, buf, 0, buf.length, null);
-        if (bytesRead === 0) break;
-        chunks.push(Buffer.from(buf.subarray(0, bytesRead)));
-      }
-      const raw = Buffer.concat(chunks).toString("utf8");
-      const events: AgentEvent[] = [];
-      const bad: number[] = [];
-      let offset = 0;
-      let lastGood = 0;
-      const allParts = raw.split("\n");
-      const completeInit = raw === "" ? [] : allParts.slice(0, -1);
-      for (let i = 0; i < completeInit.length; i++) {
-        const rawLine = completeInit[i];
-        offset += Buffer.byteLength(rawLine, "utf8") + 1;
-        const t = rawLine.trim();
-        if (!t) continue;
-        const e = parseReplayLine(t);
-        if (e) { lastGood = i + 1; events.push(e); } else bad.push(i + 1);
-      }
-      const midBad = bad.filter((l) => l < lastGood);
-      if (midBad.length > 0) throw midBadLineError(path, midBad);
-      if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
-      if (replayCache.size >= REPLAY_CACHE_MAX) {
-        const oldest = replayCache.keys().next().value;
-        if (oldest !== undefined) replayCache.delete(oldest);
-      }
-      const entry: ReplayCacheEntry = { ino: st.ino, offset, events, line: completeInit.length, tailBad: bad };
-      replayCache.set(path, entry);
-      return entry.events.slice();
+    const st = fstatSync(fd, { bigint: true });
+    const known = replayCache.get(path);
+    const size = Number(st.size);
+    // A growing log is normally an append. An equal-sized or shorter file
+    // whose version changed must be parsed again, even on the same inode.
+    const cached = known?.version.dev === st.dev && known.version.ino === st.ino && known.offset <= size &&
+      (st.size > known.version.size || sameFileVersion(known.version, st)) ? known : undefined;
+    const start = cached?.offset ?? 0;
+    let bytes: Buffer;
+    if (cached === undefined) {
+      bytes = readFileSync(fd);
+    } else {
+      const length = size - start;
+      if (length === 0) return cached;
+      const buffer = Buffer.allocUnsafe(length);
+      bytes = buffer.subarray(0, readSync(fd, buffer, 0, length, start));
     }
-    // 增量：只读上次偏移之后的完整行（半写尾行留待完整落盘——不推进偏移、不重复解析）
-    const len = st.size - cached.offset;
-    if (len <= 0) return cached.events.slice();
-    const fresh: AgentEvent[] = [];
-    const bad: number[] = [];
-    let lastGood = 0;
-    let consumed = 0;
-    let done = 0; // 本批消费的完整行数（含空行/坏行——它们同样占行号）
-    const buf = Buffer.allocUnsafe(len);
-    readSync(fd, buf, 0, len, cached.offset);
-    const text = buf.toString("utf8");
-    const parts = text.split("\n");
-    const complete = parts.slice(0, -1); // 最后一段是尾行（空串=到 EOF；否则半写）
-    done = complete.length;
-    for (let i = 0; i < complete.length; i++) {
-      const rawLine = complete[i];
-      consumed += Buffer.byteLength(rawLine, "utf8") + 1;
-      const t = rawLine.trim();
-      if (!t) continue;
-      const abs = cached.line + i + 1;
-      const e = parseReplayLine(t);
-      if (e) { lastGood = abs; fresh.push(e); } else bad.push(abs);
+    // Advance only past complete lines, using disk bytes even when UTF-8 decoding replaces a character.
+    const consumed = bytes.lastIndexOf(0x0a) + 1;
+    if (consumed === 0 && cached !== undefined) {
+      cached.version = st;
+      return cached;
     }
-    // 跨批裁决：上一批留下的尾坏，只要本批出现新事件就已离开尾部 ⇒ 与 replay 同判必炸。
-    const midBad = [...(fresh.length > 0 ? cached.tailBad : []), ...bad.filter((l) => l < lastGood)];
-    if (midBad.length > 0) throw midBadLineError(path, midBad);
-    if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
-    cached.events.push(...fresh);
-    cached.offset += consumed;
-    cached.line += done;
-    cached.tailBad = fresh.length > 0 ? [...bad] : [...cached.tailBad, ...bad];
-    return cached.events.slice();
+    const rows = parseLogRows(path, bytes.toString("utf8", 0, consumed), cached);
+    if (rows.badCount > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(rows.badCount)} 条坏行（降级容错）: ${path}`);
+    return cacheLogRows(path, st, start + consumed, rows, cached);
   } finally {
     closeSync(fd);
   }
+}
+
+/** Locate the most recent complete tool call using the physical line number. */
+export function findToolCallEventId(path: string, callId: string): Promise<number> {
+  return enqueueByKey(replayChain, path, async () => {
+    try {
+      return readReplayCache(path, true)?.toolCalls.get(callId) ?? 0;
+    } catch (error) {
+      if (!(error instanceof DamagedLogPrefix)) throw error;
+      // Legacy tool lookup can count damaged rows without constructing a conversation.
+      const bytes = await readFile(path);
+      const end = bytes.lastIndexOf(0x0a);
+      if (end < 0) return 0;
+      const lines = bytes.toString("utf8", 0, end).split("\n");
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const row = parseReplayLine(lines[i]!.trim());
+        if (row?.type === "tool_call" && row.id === callId) return i + 1;
+      }
+      return 0;
+    }
+  });
 }
 
 /** 流式渲染的合成基底：同一轮回复的增量片段按序拼回完整文本。 */

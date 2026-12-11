@@ -99,6 +99,9 @@ describe("search_history production wiring", () => {
       tokens_before: 100,
       tokens_after: 20,
     });
+    for (let index = 0; index < 513; index++) {
+      await log.append({ type: "assistant_message", content: "later record " + String(index) });
+    }
     await log.close?.();
 
     initSettingsStore(join(dir, "settings.json"));
@@ -140,6 +143,7 @@ describe("search_history production wiring", () => {
     expect(toolResult.ok).toBe(true);
     expect(toolResult.output).toContain("ARCHIVED_FACT_77");
     expect(toolResult.output).toContain('"eventId":3');
+    expect(JSON.parse(toolResult.output).kind).toBe("ok");
   });
 });
 

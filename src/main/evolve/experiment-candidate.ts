@@ -8,6 +8,7 @@ import { applyPlaybookEvents, type PlaybookOp } from "../../agent/evolve/playboo
 import { analyzeExperimentById } from "./experiment-store";
 import { appendPlaybookEvents, loadPlaybook } from "./playbook-store";
 import { candidatePathFor, createCandidate, loadCandidate } from "./candidate-store";
+import { EvolveRecordExistsError } from "./record-store";
 
 export interface ExperimentCandidateResult {
   candidate: CandidateRecord;
@@ -80,10 +81,13 @@ export async function createCandidateFromExperiment(
     metaproductivity: { trials: 1, accepted: 1, yieldPerKToken: null },
     now,
   });
-  const existing = await loadCandidate(workspace, candidate.id);
-  if (existing !== null) {
+  try {
+    const path = await createCandidate(workspace, candidate);
+    return { candidate, path, created: true, analysis: result.analysis };
+  } catch (error) {
+    if (!(error instanceof EvolveRecordExistsError)) throw error;
+    const existing = await loadCandidate(workspace, candidate.id);
+    if (existing === null) throw error;
     return { candidate: existing, path: candidatePathFor(workspace, existing.id), created: false, analysis: result.analysis };
   }
-  const path = await createCandidate(workspace, candidate);
-  return { candidate, path, created: true, analysis: result.analysis };
 }

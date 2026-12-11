@@ -3,6 +3,7 @@ import { chmod, copyFile, cp, lstat, mkdir, open, readFile, readdir, realpath, r
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { tmpPathFor, writeFileAtomic } from "../atomic-write";
+import { readFilePrefix } from "../fs-safe-read";
 import { runLoop } from "../agent/loop";
 import { globMatchesPath } from "../agent/impact";
 import { createEventLog, mergeAssistantDeltas, redactSecrets, type AgentEvent, type VerifyCommandResult } from "../events";
@@ -42,14 +43,7 @@ async function readIfUnchanged(abs: string, state: Stats | null): Promise<Buffer
   try {
     const st = await handle.stat();
     if (state !== null && st.ino !== state.ino) throw new Error("delivery path changed while reading: " + abs);
-    const buf = Buffer.allocUnsafe(st.size);
-    let offset = 0;
-    while (offset < buf.length) {
-      const { bytesRead } = await handle.read(buf, offset, buf.length - offset, offset);
-      if (bytesRead === 0) break;
-      offset += bytesRead;
-    }
-    return buf.subarray(0, offset);
+    return await readFilePrefix(handle, Buffer.allocUnsafe(st.size));
   } finally {
     await handle.close().catch(() => undefined);
   }

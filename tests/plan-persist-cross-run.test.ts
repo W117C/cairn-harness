@@ -173,6 +173,7 @@ describe("② 生产入口连跑两轮：未批准的方案跨得过硬切换", 
 
   it("接线：runAgent 入口真的去读了盘上那份事实（不是只写了个纯函数）", () => {
     const src = readFileSync(join(process.cwd(), "src", "main", "agent-runner.ts"), "utf8");
-    expect(/seedPendingPlanFromEvents\(await replay\(opts\.logPath\)/u.test(src), "run 入口没把播种接到 replay 上").toBe(true);
+    expect(src).toMatch(/const startupLog = opts\.sessionId \? await replayAtRunStart\(opts\.logPath\)/u);
+    expect(src, "run 入口没把播种接到启动时的日志读取上").toMatch(/seedPendingPlanFromEvents\(startupLog\.events\)/u);
   });
 });

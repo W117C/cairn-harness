@@ -5,23 +5,31 @@
 // - 单一 1min tick（不设每任务 timer）+ 启动随机抖动 1-3min 后才补跑判定（可注入 0 供验收）；clock() 可注入。
 // - 准入管线顺序短路：①补跑闸（仅启动 tick：回看 7 天，catchUp=latest 取最近一次错过进管线、更旧记
 //   skipped(too-old)；skip 档直接对齐）②并发闸（同时运行的定时会话 ≤2 可配；与 worker 并发上限独立计数）
-//   ③重叠闸（同任务已有 queued/running → skipped(overlap)）④通过 → journal triggered/catchup + spawn。
+//   ③重叠闸（同任务已有 queued/running → skipped(overlap)）④初始化会话 → journal triggered/catchup → 入队。
 // - occurrenceKey = taskId:dueAtISO，spawn 前查 journal 去重（崩溃/重启双触发免疫）。
 // - 触发 = 全新会话（runSession 注入 = 真实代码路径 handleAgentRun 系）；unattended fail-closed 由会话侧
 //   AskGate 承担；超时双闸 = runTimeoutMs（到点 abort，轮界收束）+ settlesWithin（宿主不响应时的二道退出）。
 // - 完成回写：summarizeRun 纯投影摘要（零新 LLM 调用）→ automation_completed 事件（复用 report 卡类型）。
 // electron-free；tick/jitter/clock/executor 全部可注入，验收禁止真实 sleep 等触发。
-import { mkdir, open, readFile, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic-write";
+import { enqueueByKey } from "../keyed-queue";
+import { executorLiveness, localExecutorIdentity, processIdentityKey, type ProcessIdentity } from "../process-identity";
 import { processLiveness } from "../process-liveness";
 import type { PermissionMode } from "../permissions/modes";
 import { Cron } from "croner";
 import type { AgentEvent } from "../events";
-import { createEventLog, invalidateEventLogHandle, replay, resolveHandle } from "../events";
+import { appendLogLine, createEventLog, invalidateEventLogHandle, redactSecrets, replay } from "../events";
 import { createSession, isValidSessionName, pathOf } from "./sessions";
-import { parseMutationLockPid } from "./session-mutation-lock";
+import { sessionRunLockHeld } from "./session-lock";
+import { releaseLockFile, tryCreateProcessLockFile, withProcessLockFile } from "./lock-file";
 import { createIdleTask, readIdleTasks, saveIdleTasks, type IdleTaskResult, type IdleTaskSnapshot, type StoredIdleTask } from "./idle-tasks";
+import {
+  forgetScheduledExecution, observeScheduledExecution, preparedSessionFingerprint, readScheduledExecution, readScheduledOccupancy,
+  scheduledDefinitionFingerprint, scheduledOccurrenceFingerprint, writeScheduledExecution,
+  type ExecutionObservation, type ScheduledExecution, type ScheduledOccupancy,
+} from "./scheduled-execution";
 import {
   normalizeTimeZone,
   systemTimeZone,
@@ -62,16 +70,33 @@ interface AutomationsFile {
   tasks: AutomationDefinition[];
 }
 
+interface AutomationsRead {
+  tasks: AutomationDefinition[];
+  warnings: string[];
+  corrupt: boolean;
+}
+
+interface AutomationsReadCache {
+  source?: string;
+  parsed?: AutomationsRead;
+}
+
 /** 加载任务定义（迁移容忍：坏条目跳过 + 警告，不静默丢整个清单）。
  *  **缺文件 ≠ 坏文件**：坏 JSON 单独标 `corrupt`，写路径据此拒绝覆盖（同会话元数据/队列口径）；
  *  把两者混成「空清单」会让下一次 upsert 把用户的任务表整份盖掉（实测路径：桌面加一条任务即可）。 */
 export async function loadAutomationsFile(
   file: string,
-): Promise<{ tasks: AutomationDefinition[]; warnings: string[]; corrupt: boolean }> {
+  cache?: AutomationsReadCache,
+): Promise<AutomationsRead> {
   const warnings: string[] = [];
+  let source: string;
   let raw: unknown = null;
   try {
-    raw = JSON.parse(await readFile(file, "utf8")) as unknown;
+    source = await readFile(file, "utf8");
+    // Older definitions can lack fields that the parser supplies on load. Keep
+    // those defaults stable between refreshes of the same disk contents.
+    if (cache?.source === source && cache.parsed !== undefined) return cache.parsed;
+    raw = JSON.parse(source) as unknown;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { tasks: [], warnings: [], corrupt: false };
     const reason = error instanceof Error ? error.message : String(error);
@@ -89,20 +114,25 @@ export async function loadAutomationsFile(
     if (v.ok) tasks.push(v.value);
     else warnings.push(`automations.json 第 ${String(i + 1)} 条无效已跳过：${v.errors.join("；")}`);
   });
-  return { tasks, warnings, corrupt: false };
+  const parsed = { tasks, warnings, corrupt: false };
+  if (cache !== undefined) Object.assign(cache, { source, parsed });
+  return parsed;
 }
 
 /** 保存任务定义（原子写：tmp + rename，中断自愈；与 settings/permissions 同款）。 */
 export async function saveAutomationsFile(file: string, tasks: AutomationDefinition[]): Promise<void> {
   const payload: AutomationsFile = { version: 1, tasks };
-  const text = JSON.stringify(payload, null, 2);
-  try {
-    await writeFileAtomic(file, text);
-  } catch (err) {
-    await writeFile(file, text, "utf8").catch(() => {}); // rename 失败退直写（不吞数据）
-    throw err;
-  }
+  await writeFileAtomic(file, JSON.stringify(payload, null, 2));
 }
+
+function sameDefinition(left: AutomationDefinition, right: AutomationDefinition): boolean {
+  // Both records use the same parsed, canonical shape. Comparing their actual
+  // fields also catches multiple edits made in the same clock tick.
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+const ADMISSION_BUSY = "调度器正在处理其他任务，请重试";
+const STOPPED_BEFORE_ADMISSION = new Error("调度已停止，本次触发尚未入队");
 
 // ---- 双轨存储之二：调度日志（journal.jsonl，append-only）----
 
@@ -120,6 +150,8 @@ export interface JournalEntry {
   decision: Decision;
   reason?: string;
   session_id?: string;
+  /** 旧记录可能没有执行凭据。缺少这一字段时不能证明任务还没开始。 */
+  execution_evidence_version?: 1;
   at: string;
 }
 
@@ -132,107 +164,31 @@ export function occurrenceKeyOf(taskId: string, dueAt: Date): string {
  *  直接抹掉——丢的正是「该 occurrence 已决」的唯一凭据，重启后同一 occurrence 会重复补跑或
  *  重复记 skipped 账（判据面 schedule-check B 段只测坏行容忍，测不到这条交错）。
  *  链式串行与 events replay / B8 同一口径；链按文件键，跑完即回收（不单调增长）。 */
-const journalChain = new Map<string, Promise<unknown>>();
+const journalChain = new Map<string, Promise<void>>();
 
 /** journal 的**跨进程**写锁：append 与 compact 必须共用同一把，否则 compact 的
  *  readFile→rename 会覆盖另一实例在窗口内追加的 triggered 账（重启后同一 occurrence 重复跑）。
  *  与准入锁 `automations.lock` 分开：准入锁内会调用 append，共用一把会自锁。 */
 const JOURNAL_FILE_LOCK = "automations-journal.lock";
 
-async function schedulerLockOwner(path: string): Promise<ReturnType<typeof processLiveness>> {
-  try {
-    return processLiveness(parseMutationLockPid(await readFile(path, "utf8")));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "unknown";
-    throw error;
-  }
-}
-
-async function releaseSchedulerLock(path: string, handle: FileHandle): Promise<void> {
-  try {
-    const owned = await handle.stat();
-    const current = await stat(path);
-    if (current.dev === owned.dev && current.ino === owned.ino) {
-      await rm(path, { force: true });
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      console.warn(`[scheduler] 无法释放调度锁 ${path}:`, error);
-    }
-  } finally {
-    await handle.close().catch(() => undefined);
-  }
-}
-
-async function acquireSchedulerLock(path: string): Promise<FileHandle | null> {
-  let handle: FileHandle;
-  try {
-    handle = await open(path, "wx");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return null;
-    throw error;
-  }
-  try {
-    await handle.writeFile(String(process.pid));
-    return handle;
-  } catch (error) {
-    await releaseSchedulerLock(path, handle);
-    throw error;
-  }
-}
-
-async function recoverSchedulerLock(path: string): Promise<boolean> {
-  const recoveryPath = path + ".recovery";
-  const recovery = await acquireSchedulerLock(recoveryPath);
-  if (recovery === null) return false;
-  try {
-    // 首次读到的陈旧锁可能已经换代。串行化回收后重查，只删确认已退出的持有者。
-    if (await schedulerLockOwner(path) !== "dead") return false;
-    await rm(path, { force: true });
-    return true;
-  } finally {
-    await releaseSchedulerLock(recoveryPath, recovery);
-  }
+function warnLockRelease(path: string, error: unknown): void {
+  console.warn(`[scheduler] 无法释放调度锁 ${path}:`, error);
 }
 
 async function withJournalFileLock<T>(file: string, job: () => Promise<T>): Promise<T> {
   const lockPath = join(dirname(file), JOURNAL_FILE_LOCK);
-  const deadline = Date.now() + 5_000;
-  await mkdir(dirname(file), { recursive: true });
-  for (;;) {
-    const handle = await acquireSchedulerLock(lockPath);
-    if (handle !== null) {
-      try {
-        return await job();
-      } finally {
-        await releaseSchedulerLock(lockPath, handle);
-      }
-    }
-    if (await schedulerLockOwner(lockPath) === "dead" && await recoverSchedulerLock(lockPath)) continue;
-    if (Date.now() >= deadline) {
-      throw new Error(`调度日志锁无法取得，请检查锁及其回收标记是否为崩溃残留：${lockPath}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  return withProcessLockFile(lockPath, job, {
+    warn: warnLockRelease,
+    unavailableMessage: `调度日志锁无法取得，请检查锁及其回收标记是否为崩溃残留：${lockPath}`,
+  });
 }
 
-function onJournalPath<T>(file: string, job: () => Promise<T>): Promise<T> {
-  const prev = journalChain.get(file);
-  const next = (prev === undefined ? Promise.resolve() : prev.catch(() => undefined)).then(job);
-  journalChain.set(file, next);
-  void next.then(
-    () => {
-      if (journalChain.get(file) === next) journalChain.delete(file);
-    },
-    () => {},
-  );
-  return next;
-}
-
-export async function appendJournalEntry(file: string, entry: JournalEntry): Promise<void> {
-  await onJournalPath(file, () => withJournalFileLock(file, async () => {
-    const fh = await resolveHandle(file, isJournalEntry);
-    await fh.write(JSON.stringify(entry) + "\n");
+export async function appendJournalEntry(file: string, entry: JournalEntry, beforeWrite?: () => void): Promise<void> {
+  await enqueueByKey(journalChain, file, () => withJournalFileLock(file, async () => {
+    await appendLogLine(file, () => {
+      beforeWrite?.();
+      return JSON.stringify(entry) + "\n";
+    }, isJournalEntry);
   }));
 }
 
@@ -245,7 +201,7 @@ export async function compactJournalIfLarge(
   file: string,
   onCompacted?: (kept: JournalEntry[]) => void,
 ): Promise<number> {
-  return await onJournalPath(file, () => withJournalFileLock(file, async () => {
+  return enqueueByKey(journalChain, file, () => withJournalFileLock(file, async () => {
     // 读必须在锁内：锁外读到的快照会漏掉另一实例在窗口内追加的账，rename 覆盖后那条账就没了。
     const { entries } = await readJournalFile(file);
     if (entries.length <= JOURNAL_MAX_ENTRIES) return entries.length;
@@ -532,7 +488,14 @@ export interface HistoryEntry {
   session_id?: string;
   state: HistoryState;
   at: string;
+  recovery?: { kind: "not-started" | "possibly-executed" | "unknown"; canResume: boolean };
 }
+
+const RECOVERY_REASON = {
+  "not-started": "进程退出前任务还没开始",
+  "possibly-executed": "任务曾开始，完成情况不明。重新运行前请核对会话和实际结果。",
+  unknown: "缺少执行凭据，无法确认任务是否开始。重新运行前请核对会话和实际结果。",
+};
 
 export interface ScheduleSnapshot {
   tasks: AutomationDefinition[];
@@ -606,7 +569,7 @@ export class Scheduler {
   private inflight = new Map<string, Inflight>();
   private completions = new Map<string, { status: "succeeded" | "failed"; reason?: string }>();
   // H3-P2（审查 D-4）：会话终态缓存（(size:mtime) 签名失效；有界 512 条，LRU 简化为淘汰首个）
-  private termCache = new Map<string, { sig: string; state: HistoryState; reason?: string }>();
+  private termCache = new Map<string, { sig: string; result: { state: HistoryState; reason?: string } | null }>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private jitterTimer: ReturnType<typeof setTimeout> | null = null;
   private firstTickDone = false;
@@ -625,19 +588,19 @@ export class Scheduler {
   private readonly jitterMs: () => number;
   private readonly jitterRand: () => number;
   /** 抖动等待中的 occurrence 键（防同一拍被后续 tick 双进管线；补发路径不受它管）。 */
-  private jitterPending = new Set<string>();
-  /** BufferOne 缓存（任务 id → 最新一拍）：帽满时记账 skipped(buffered)，本任务收束后补发。
+  private jitterPending = new Map<string, ReturnType<typeof setTimeout>>();
+  private epoch = 0;
+  /** BufferOne 缓存（任务 id → 最新一拍）：帽满时记 skipped(buffered)，名额释放后补发。
    *  内存态——重启丢缓存（拍已被 skip 账推进水位，重启后不会双跑，与 skip 同价）。 */
-  private buffered = new Map<string, { key: string; dueAt: Date; kind: "triggered" | "catchup" }>();
+  private buffered = new Map<string, { key: string; dueAt: Date; kind: "triggered" | "catchup"; definition: AutomationDefinition }>();
   readonly definitionsPath: string;
   readonly journalPath: string;
   private readonly idleTasksPath: string;
   private idleRun: { id: string; controller: AbortController | null } | null = null;
-  /** occurrence_key → session_id 的旁路索引：journal 条目在 spawn **前**写（崩溃窗口不双跑），
-   *  此时 session 还不存在 ⇒ 条目天然没有 session_id。旧实现只把 session_id 写进内存表，
-   *  重启后所有成功触发都被投影成 failed/interrupted。 */
+  /** occurrence_key → session_id 的兼容索引。较早的 journal 没有直接记录 session_id。 */
   readonly sessionIndexPath: string;
   private sessionIndexChain: Promise<void> = Promise.resolve();
+  private readonly definitionsCache: AutomationsReadCache = {};
 
   constructor(private readonly deps: SchedulerDeps) {
     this.clock = deps.clock ?? Date.now;
@@ -660,18 +623,29 @@ export class Scheduler {
     return Number.isInteger(c) && c >= 1 && c <= 8 ? c : DEFAULT_CONCURRENCY_CAP;
   }
 
+  private async occupiedScheduled(): Promise<Map<string, ScheduledOccupancy>> {
+    const occupied = await readScheduledOccupancy(this.deps.dataDir);
+    for (const [key, run] of this.inflight) occupied.set(key, { state: run.state, owner: "alive" });
+    return occupied;
+  }
+
+  private taskAtCapacity(def: AutomationDefinition, occupied: ReadonlyMap<string, ScheduledOccupancy>): boolean {
+    let inflight = 0;
+    const prefix = def.id + ":"; // occurrenceKeyOf also prefixes buffered retries with the task id.
+    for (const key of occupied.keys()) if (key.startsWith(prefix)) inflight++;
+    return inflight >= Math.max(1, Math.floor(def.maxConcurrent ?? 1));
+  }
+
   /** 启动：装载双轨 → 启动抖动后首个 tick（startup 补跑判定）→ 1min tick 常驻。 */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
+    const epoch = this.epoch;
     // stop→start 同进程重启必须重新走启动判定语义：firstTickDone 残留会让抖动期内的
     // interval/手动 tick 以常规路真跑错过的 occurrence——catchUp=skip 的任务被违背
     // 「对齐不补跑」的属主意图（start 前半段全是 await，复位必须在本行、装载之前）。
     this.firstTickDone = false;
-    const loaded = await loadAutomationsFile(this.definitionsPath);
-    this.tasks = loaded.tasks;
-    this.definitionsWarnings = loaded.warnings;
-    this.definitionsCorrupt = loaded.corrupt;
+    const loaded = await this.refreshDefinitions();
     for (const w of loaded.warnings) this.warn("[scheduler] " + w);
     const j = await readJournalFile(this.journalPath);
     this.ingestJournal(j.entries);
@@ -681,6 +655,7 @@ export class Scheduler {
     // D7（审查 P2）：启动时对 journal 做保留上限收敛（超帽截到 KEEP 条，原子替换）。
     const kept = await compactJournalIfLarge(this.journalPath, (keep) => this.rebuildJournalMemory(keep)).catch(() => -1);
     if (kept >= 0) this.warn("[scheduler] journal 保留收敛完成（当前 " + String(kept) + " 条）");
+    if (epoch !== this.epoch) return;
     this.journalAppendsSinceCompact = 0;
     const jitter = this.jitterMs();
     this.jitterTimer = setTimeout(() => {
@@ -700,10 +675,14 @@ export class Scheduler {
     );
   }
 
-  /** 停止（app 关闭即停；不中断已 inflight 的执行——进程随之退出）。 */
+  /** 停止定时触发，已入队的任务继续收束。 */
   stop(): void {
+    this.epoch++;
     if (this.timer) clearInterval(this.timer);
     if (this.jitterTimer) clearTimeout(this.jitterTimer);
+    for (const timer of this.jitterPending.values()) clearTimeout(timer);
+    this.jitterPending.clear();
+    this.buffered.clear();
     this.timer = null;
     this.jitterTimer = null;
     this.started = false;
@@ -757,6 +736,7 @@ export class Scheduler {
    *  P2-6（审查）：sessionIdByKey 同 key 以**最新**一条为准（原 findSessionIdByKey 取 journalByTask
    *  迭代序首个带 session_id 的条目；occurrence_key 全局唯一，二者等价）。 */
   private addJournalEntry(entry: JournalEntry): void {
+    if (this.journalKeys.has(entry.occurrence_key)) return;
     this.journalKeys.add(entry.occurrence_key);
     const list = this.journalByTask.get(entry.task_id) ?? [];
     list.push(entry);
@@ -766,7 +746,7 @@ export class Scheduler {
 
   /** P1-9（审查）：用保留条目回灌内存三表（先 clear 再填）——与磁盘收敛同链执行。 */
   private rebuildJournalMemory(entries: JournalEntry[]): void {
-    // 旁路索引不随 journal 收敛丢失：journal 没有 session_id（spawn 前写账），索引才有。
+    // 旧 journal 可能只有旁路索引能找回 session_id。
     const sidecar = new Map(this.sessionIdByKey);
     this.journalKeys.clear();
     this.journalByTask.clear();
@@ -779,6 +759,7 @@ export class Scheduler {
 
   /** 手动 tick（验收注入；生产由 interval 驱动）。startup=true = 启动 tick（补跑闸生效）。 */
   async tick(opts: { startup?: boolean; now?: number } = {}): Promise<TickReport> {
+    const epoch = this.epoch;
     const run = async (): Promise<TickReport> => {
       const nowMs = opts.now ?? this.clock();
       const now = new Date(nowMs);
@@ -787,18 +768,20 @@ export class Scheduler {
         at: now.toISOString(), startup, considered: 0, triggered: 0, catchup: 0,
         skipped: {}, duplicates: 0, decisions: [],
       };
-      if (!this.firstTickDone && !startup) {
+      if (epoch !== this.epoch || (!this.firstTickDone && !startup)) {
         // 抖动期内 interval tick 先到：跳过（首个判定必须走启动补跑语义）
         return report;
       }
       this.firstTickDone = true;
       // 每拍先对齐磁盘 journal：同根多实例（桌面 app + cairn --serve）各自的内存表会滞后。
       await this.refreshJournalFromDisk();
-      for (const def of this.tasks) {
+      const { tasks } = await this.refreshDefinitions();
+      for (const def of tasks) {
+        if (epoch !== this.epoch) return report;
         if (!def.enabled) continue;
         report.considered++;
         if (startup) {
-          await this.catchupGate(def, now, report);
+          await this.catchupGate(def, now, report, epoch);
         } else {
           const lastDecided = this.lastDecidedAt(def);
           const dueStats = { dropped: 0, droppedBefore: null as Date | null, truncated: false };
@@ -822,10 +805,13 @@ export class Scheduler {
             await this.decideSkip(def, occ, "too-old", report);
           }
           const due = dueList[dueList.length - 1];
-          if (due) await this.pipeline(def, due, "triggered", report, { jitter: true });
+          if (due) await this.pipeline(def, due, "triggered", report, { jitter: true, epoch });
         }
       }
-      await this.dispatchIdleTask().catch((err: unknown) => this.warn("[scheduler] " + String(err)));
+      if (this.buffered.size > 0 && epoch === this.epoch) {
+        await this.withAdmission(() => this.drainBuffered(report, epoch));
+      }
+      await this.dispatchIdleTask(epoch).catch((err: unknown) => this.warn("[scheduler] " + String(err)));
       return report;
     };
     const next = this.tickMutex.then(run, run);
@@ -845,7 +831,7 @@ export class Scheduler {
   }
 
   /** 补跑闸（仅启动 tick）：回看 7 天——latest 取最近一次错过进管线、更旧记 skipped(too-old)；skip 档直接对齐。 */
-  private async catchupGate(def: AutomationDefinition, now: Date, report: TickReport): Promise<void> {
+  private async catchupGate(def: AutomationDefinition, now: Date, report: TickReport, epoch: number): Promise<void> {
     const lastDecided = this.lastDecidedAt(def);
     const windowStart = new Date(now.getTime() - CATCHUP_WINDOW_MS);
     const from = lastDecided.getTime() > windowStart.getTime() ? lastDecided : windowStart;
@@ -862,47 +848,48 @@ export class Scheduler {
       await this.decideSkip(def, occ, "too-old", report);
     }
     if (def.catchUp === "latest") {
-      await this.pipeline(def, latest, "catchup", report);
+      await this.pipeline(def, latest, "catchup", report, { epoch });
     } else {
       await this.decideSkip(def, latest, "catch-up-skip", report); // skip 档：对齐 nextRunAt（不补跑）
     }
   }
 
   /** 准入管线（顺序短路；dedup → 并发闸 → 重叠闸 → journal + spawn）。
-   *  opts.jitter：调度触发路径传 true——任务声明了 jitterSec 时，拍在 dueAt 后随机延迟
-   *  0..jitter 再进准入（防整点共振）；run_now 手动触发不传 = 永不抖（用户点了就该跑）。 */
+   *  opts.jitter：任务声明了 jitterSec 时，在 dueAt 后随机延迟再进准入。 */
   private async pipeline(
     def: AutomationDefinition,
     dueAt: Date,
     kind: "triggered" | "catchup",
     report: TickReport,
-    opts: { jitter?: boolean } = {},
+    opts: { jitter?: boolean; epoch: number },
   ): Promise<void> {
+    if (opts.epoch !== this.epoch) return;
     if (opts.jitter === true) {
       const jitterMs = (def.jitterSec ?? 0) * 1000;
       if (jitterMs > 0) {
         const key = occurrenceKeyOf(def.id, dueAt);
         if (this.jitterPending.has(key)) return; // 抖动等待中：后续 tick 不再重复排队
-        this.jitterPending.add(key);
         const delay = Math.floor(this.jitterRand() * jitterMs);
         const timer = setTimeout(() => {
+          if (this.jitterPending.get(key) !== timer) return;
           this.jitterPending.delete(key);
-          void this.admitAfterJitter(def, dueAt, kind).catch((err: unknown) =>
+          void this.admitAfterJitter(def, dueAt, kind, opts.epoch).catch((err: unknown) =>
             this.warn("[scheduler] 抖动后补准失败: " + (err instanceof Error ? err.message : String(err))));
         }, delay);
+        this.jitterPending.set(key, timer);
         (timer as { unref?: () => void }).unref?.();
         return;
       }
     }
     // 刷新不足以关掉两个进程同时决定同一拍的窗口，准入共用同一个磁盘锁。
-    const locked = await this.withAdmission(() => this.admitOccurrence(def, dueAt, kind, report));
+    const locked = await this.withAdmission(() => this.admitScheduledOccurrence(def, dueAt, kind, report, { epoch: opts.epoch }));
     if (locked === false) report.duplicates += 1;
   }
 
   /** 抖动到点后的补准入：抖动期已过 tick 的报告窗口，判定只走持久面（journal + 时间线）。 */
-  private async admitAfterJitter(def: AutomationDefinition, dueAt: Date, kind: "triggered" | "catchup"): Promise<void> {
+  private async admitAfterJitter(def: AutomationDefinition, dueAt: Date, kind: "triggered" | "catchup", epoch: number): Promise<void> {
     const report: TickReport = { at: "", startup: false, considered: 0, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
-    const locked = await this.withAdmission(() => this.admitOccurrence(def, dueAt, kind, report));
+    const locked = await this.withAdmission(() => this.admitScheduledOccurrence(def, dueAt, kind, report, { epoch }));
     if (locked === false) this.warn(`[scheduler] 抖动后准入口发现重复拍（已被别处触发）: ${def.name}`);
   }
 
@@ -913,19 +900,24 @@ export class Scheduler {
     return next;
   }
 
+  private async refreshDefinitions(): Promise<AutomationsRead> {
+    const loaded = await loadAutomationsFile(this.definitionsPath, this.definitionsCache);
+    this.tasks = loaded.tasks;
+    this.definitionsWarnings = loaded.warnings;
+    this.definitionsCorrupt = loaded.corrupt;
+    return loaded;
+  }
+
   /** 跨进程准入锁。活着或无法确认的持有者都让路。 */
   private async withCrossProcessLock<T>(fn: () => Promise<T>): Promise<T | false> {
     const lockPath = join(this.deps.dataDir, "automations.lock");
     await mkdir(this.deps.dataDir, { recursive: true });
-    let handle = await acquireSchedulerLock(lockPath);
-    if (handle === null && await schedulerLockOwner(lockPath) === "dead" && await recoverSchedulerLock(lockPath)) {
-      handle = await acquireSchedulerLock(lockPath);
-    }
+    const handle = await tryCreateProcessLockFile(lockPath, { warn: warnLockRelease });
     if (handle === null) return false;
     try {
       return await fn();
     } finally {
-      await releaseSchedulerLock(lockPath, handle);
+      await releaseLockFile(lockPath, handle, warnLockRelease);
     }
   }
 
@@ -933,8 +925,41 @@ export class Scheduler {
   private async refreshJournalFromDisk(): Promise<void> {
     const j = await readJournalFile(this.journalPath).catch(() => null);
     if (j === null) return;
-    for (const e of j.entries) {
-      if (!this.journalKeys.has(e.occurrence_key)) this.addJournalEntry(e);
+    this.ingestJournal(j.entries);
+  }
+
+  /** An automatic decision and a definition edit use the same admission lock. */
+  private async admitScheduledOccurrence(
+    planned: AutomationDefinition, dueAt: Date, kind: "triggered" | "catchup", report: TickReport,
+    opts: { epoch: number },
+  ): Promise<void> {
+    const { tasks } = await this.refreshDefinitions();
+    const current = tasks.find((task) => task.id === planned.id);
+    if (opts.epoch === this.epoch && current?.enabled === true && sameDefinition(planned, current)) {
+      await this.admitOccurrence(current, dueAt, kind, report, opts);
+    }
+  }
+
+  /** Caller holds admission. A busy retry stays buffered until a later completion or tick. */
+  private async drainBuffered(report: TickReport, epoch: number, taskId?: string): Promise<void> {
+    const pending = [...this.buffered].filter(([id]) => taskId === undefined || id === taskId);
+    if (pending.length === 0 || epoch !== this.epoch) return;
+    const { tasks } = await this.refreshDefinitions();
+    await this.refreshJournalFromDisk();
+    for (const [id, buffered] of pending) {
+      if (epoch !== this.epoch) return;
+      const current = tasks.find((task) => task.id === id);
+      // Another instance may have retained or started a newer occurrence.
+      const superseded = this.journalByTask.get(id)?.some((entry) =>
+        (entry.decision !== "skipped" || entry.reason === "buffered") && Date.parse(entry.due_at) > buffered.dueAt.getTime(),
+      );
+      if (superseded || current?.enabled !== true || !sameDefinition(current, buffered.definition)) {
+        this.buffered.delete(id);
+        continue;
+      }
+      const key = buffered.key + "#b";
+      await this.admitOccurrence(current, buffered.dueAt, buffered.kind, report, { key, epoch });
+      if (this.journalKeys.has(key)) this.buffered.delete(id);
     }
   }
 
@@ -946,56 +971,85 @@ export class Scheduler {
     dueAt: Date,
     kind: "triggered" | "catchup",
     report: TickReport,
-    keyOverride?: string,
+    opts: { key?: string; epoch?: number } = {},
   ): Promise<void> {
     // 跨进程去重：内存 journalKeys 只含本实例启动时装载的条目；桌面 app 与 `cairn --serve`
     // 同根时，对方刚写的 occurrence 本实例看不见 ⇒ 同一 occurrence 双触发。
     await this.refreshJournalFromDisk();
-    const key = keyOverride ?? occurrenceKeyOf(def.id, dueAt);
+    const isCurrent = () => opts.epoch === undefined || opts.epoch === this.epoch;
+    if (!isCurrent()) return;
+    const key = opts.key ?? occurrenceKeyOf(def.id, dueAt);
     if (this.journalKeys.has(key)) {
       report.duplicates++;
       return;
     }
-    // ②并发闸：同时运行的定时会话 ≤ cap（可配；与 worker 并发上限独立计数）
-    if (this.inflight.size >= this.cap) {
-      await this.decideSkip(def, dueAt, "concurrency-cap", report);
+    const occupied = await this.occupiedScheduled();
+    if (!isCurrent()) return;
+    const retrying = opts.key !== undefined;
+    // ②并发闸：所有实例从同一份记录取排队与执行中的名额。
+    if (occupied.size >= this.cap) {
+      if (!retrying) await this.decideSkip(def, dueAt, "concurrency-cap", report);
       return;
     }
     // ③重叠/并发闸（per-automation 帽，2026-11-10）：同任务在飞数 < maxConcurrent（缺省 1
     // = 旧重叠闸逐字同形）。帽满按 overlap 策略：skip 丢拍（现状）；bufferOne 缓存最新一拍，
     // 本任务收束后补发（补发键 <key>#b，不与原键的去重账相撞）。
-    {
-      const perTaskCap = Math.max(1, Math.floor(def.maxConcurrent ?? 1));
-      let perTask = 0;
-      for (const f of this.inflight.values()) if (f.taskId === def.id) perTask++;
-      if (perTask >= perTaskCap) {
-        if (def.overlap === "bufferOne") {
-          this.buffered.set(def.id, { key, dueAt, kind });
-          await this.decideSkip(def, dueAt, "buffered", report);
-        } else {
-          await this.decideSkip(def, dueAt, "overlap", report);
+    if (this.taskAtCapacity(def, occupied)) {
+      if (retrying) return;
+      if (def.overlap === "bufferOne") {
+        const stored = await this.decideSkip(def, dueAt, "buffered", report);
+        const previous = this.buffered.get(def.id);
+        if (stored && isCurrent() && (previous === undefined || previous.dueAt <= dueAt)) {
+          this.buffered.set(def.id, { key, dueAt, kind, definition: def });
         }
-        return;
+      } else {
+        await this.decideSkip(def, dueAt, "overlap", report);
       }
+      return;
     }
-    // ④通过 → journal 落账（spawn 前写账 = 崩溃窗口不双跑）→ 建会话 → 入执行队列
+    // 先初始化会话，再在准入锁保护下把触发写入 journal。执行器在落账后才会启动。
     const decision: Decision = kind === "catchup" ? "catchup" : "triggered";
     const entry: JournalEntry = {
       task_id: def.id,
       occurrence_key: key,
       due_at: dueAt.toISOString(),
       decision,
+      execution_evidence_version: 1,
       at: new Date(this.clock()).toISOString(),
     };
-    this.journalKeys.add(key);
-    this.pushJournalEntry(entry);
-    await appendJournalEntry(this.journalPath, entry);
+    const assertCurrent = () => {
+      if (!isCurrent()) throw STOPPED_BEFORE_ADMISSION;
+    };
+    let sessionId: string;
+    try {
+      sessionId = await this.createOccurrenceSession(def, dueAt, this.deps.sessionsDir, async (id) => {
+        assertCurrent();
+        await this.writeOccurrenceMeta(def, id);
+        const sessionFingerprint = await preparedSessionFingerprint(pathOf(this.deps.sessionsDir, id));
+        if (sessionFingerprint === null) throw new Error("无法核对新建的定时会话");
+        const owner = await localExecutorIdentity();
+        try {
+          await writeScheduledExecution(this.deps.dataDir, {
+            version: 1, occurrenceKey: key, sessionId: id, phase: "queued", owner,
+            definitionFingerprint: scheduledDefinitionFingerprint(def), sessionFingerprint,
+          });
+          await appendJournalEntry(this.journalPath, { ...entry, session_id: id }, assertCurrent);
+        } catch (error) {
+          await forgetScheduledExecution(this.deps.dataDir, key).catch(() => undefined);
+          throw error;
+        }
+      });
+    } catch (error) {
+      if (error === STOPPED_BEFORE_ADMISSION) return;
+      throw error;
+    }
+    this.pushJournalEntry({ ...entry, session_id: sessionId });
+    const buffered = this.buffered.get(def.id);
+    if (!retrying && buffered !== undefined && buffered.dueAt <= dueAt) this.buffered.delete(def.id);
     if (kind === "catchup") report.catchup++;
     else report.triggered++;
     report.decisions.push({ task_id: def.id, occurrence_key: key, decision });
-    const sessionId = await this.createOccurrenceSession(def, dueAt);
     await this.rememberSessionId(key, sessionId);
-    await this.writeOccurrenceMeta(def, sessionId);
     this.inflight.set(key, { taskId: def.id, taskName: def.name, sessionId, state: "queued", dueAt });
     await this.emitTimelineSafe({
       type: "automation_triggered",
@@ -1012,18 +1066,19 @@ export class Scheduler {
 
   private createOccurrenceSession(
     def: Pick<AutomationDefinition, "name" | "timeZone">, dueAt: Date, sessionsDir = this.deps.sessionsDir,
+    initialize?: (id: string) => Promise<void>,
   ): Promise<string> {
     const title = def.name + " · " + formatLocal(dueAt, def.timeZone);
-    return createSession(sessionsDir, isValidSessionName(title) ? title : def.name);
+    return createSession(sessionsDir, isValidSessionName(title) ? title : def.name, initialize && { create: initialize });
   }
 
   private async writeOccurrenceMeta(def: Pick<AutomationDefinition, "id" | "name">, sessionId: string, sessionsDir = this.deps.sessionsDir): Promise<void> {
-    await createEventLog(pathOf(sessionsDir, sessionId)).append({
-      type: "session_meta",
-      origin: "scheduled",
-      automation_id: def.id,
-      automation_name: def.name,
-    });
+    const log = createEventLog(pathOf(sessionsDir, sessionId));
+    try {
+      await log.append({ type: "session_meta", origin: "scheduled", automation_id: def.id, automation_name: def.name });
+    } finally {
+      await log.close?.();
+    }
   }
 
   private isIdleWorkspaceAvailable(workspace: string): boolean {
@@ -1087,7 +1142,7 @@ export class Scheduler {
     if (this.deps.isAgentBusy === undefined) return { ok: false, error: "本地闲时队列未启用" };
     try {
       const result = await this.withAdmission(async () => change(await this.readIdleTaskState()));
-      return result === false ? { ok: false, error: "调度器正在处理其他任务，请重试" } : result;
+      return result === false ? { ok: false, error: ADMISSION_BUSY } : result;
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -1099,7 +1154,7 @@ export class Scheduler {
       if (task.status !== "running" || this.idleRun?.id === task.id) return task;
       const workspace = this.idleWorkspace(task);
       if (!this.isIdleWorkspaceAvailable(workspace)) return task;
-      const terminal = task.sessionId === undefined ? null : await this.terminalOf(task.sessionId, this.idleSessionsDir(workspace));
+      const terminal = task.sessionId === undefined ? null : await this.terminalOf(task.sessionId, { sessionsDir: this.idleSessionsDir(workspace) });
       if (terminal?.state === "succeeded" || terminal?.state === "failed") {
         const { runPid: _runPid, ...stored } = task;
         return {
@@ -1114,14 +1169,15 @@ export class Scheduler {
     }));
   }
 
-  private async dispatchIdleTask(): Promise<void> {
-    const isAvailable = () => this.started && this.deps.isAgentBusy?.() === false && this.inflight.size === 0;
+  private async dispatchIdleTask(epoch: number): Promise<void> {
+    const isAvailable = () => epoch === this.epoch && this.started && this.deps.isAgentBusy?.() === false && this.inflight.size === 0;
     if (this.idleRun !== null || !isAvailable()) return;
     await this.withAdmission(async () => {
       const tasks = await this.readIdleTaskState();
       const task = tasks.find((item) => item.status === "queued" && this.isIdleWorkspaceAvailable(this.idleWorkspace(item)));
       if (task === undefined || this.idleRun !== null || !isAvailable()
         || tasks.some((item) => item.status === "running" && this.isIdleWorkspaceAvailable(this.idleWorkspace(item)))) return;
+      if ((await this.occupiedScheduled()).size > 0 || epoch !== this.epoch) return;
       const workspace = this.idleWorkspace(task);
       const sessionsDir = this.idleSessionsDir(workspace);
       const now = new Date(this.clock());
@@ -1166,11 +1222,11 @@ export class Scheduler {
     });
   }
 
-  private async decideSkip(def: AutomationDefinition, dueAt: Date, reason: SkipReason, report: TickReport, keySuffix = ""): Promise<void> {
+  private async decideSkip(def: AutomationDefinition, dueAt: Date, reason: SkipReason, report: TickReport, keySuffix = ""): Promise<boolean> {
     const key = occurrenceKeyOf(def.id, dueAt) + keySuffix;
     if (this.journalKeys.has(key)) {
       report.duplicates++;
-      return;
+      return false;
     }
     const entry: JournalEntry = {
       task_id: def.id,
@@ -1180,9 +1236,8 @@ export class Scheduler {
       reason,
       at: new Date(this.clock()).toISOString(),
     };
-    this.journalKeys.add(key);
-    this.pushJournalEntry(entry);
     await appendJournalEntry(this.journalPath, entry);
+    this.pushJournalEntry(entry);
     report.skipped[reason] = (report.skipped[reason] ?? 0) + 1;
     report.decisions.push({ task_id: def.id, occurrence_key: key, decision: "skipped", reason });
     await this.emitTimelineSafe({
@@ -1194,6 +1249,7 @@ export class Scheduler {
       reason,
       ts: this.clock(),
     } as AgentEvent);
+    return true;
   }
 
   private pushJournalEntry(entry: JournalEntry): void {
@@ -1202,8 +1258,7 @@ export class Scheduler {
     this.journalAppendsSinceCompact++;
     if (this.journalAppendsSinceCompact >= 1_000) {
       this.journalAppendsSinceCompact = 0;
-      // P1-9（审查）：收敛后同链重建内存表。**延到微任务**：让本条的 appendJournalEntry 先入
-      // journalChain，保证重建读到的磁盘态已含本条（否则内存会丢这一条，journalKeys 去重漏判）。
+      // 本条已落盘；压缩和内存重建共用 journalChain。
       queueMicrotask(() => {
         void compactJournalIfLarge(this.journalPath, (kept) => this.rebuildJournalMemory(kept)).catch(() => -1);
       });
@@ -1227,13 +1282,48 @@ export class Scheduler {
     );
   }
 
+  /** Caller keeps the occurrence queued until a start record is committed. */
+  private async recordScheduledStart(key: string, sessionId: string, logPath: string): Promise<void> {
+    const execution = await readScheduledExecution(this.deps.dataDir, key);
+    const owner = await localExecutorIdentity();
+    if (execution?.phase !== "queued" || execution.sessionId !== sessionId ||
+        processIdentityKey(execution.owner) !== processIdentityKey(owner) || await sessionRunLockHeld(logPath) ||
+        execution.sessionFingerprint !== await preparedSessionFingerprint(logPath)) {
+      throw new Error("会话或排队记录已经变化");
+    }
+    await writeScheduledExecution(this.deps.dataDir, { ...execution, phase: "started" });
+  }
+
+  private async releaseScheduledSlot(key: string, taskId: string, resultSaved: boolean): Promise<void> {
+    const release = async (): Promise<void> => {
+      this.inflight.delete(key);
+      try {
+        if (resultSaved) {
+          await forgetScheduledExecution(this.deps.dataDir, key);
+        } else {
+          // The executor ended, but keep start evidence when the terminal log could not be written.
+          const execution = await readScheduledExecution(this.deps.dataDir, key);
+          if (execution !== null) await writeScheduledExecution(this.deps.dataDir, { ...execution, phase: "settled" });
+        }
+      } catch (error) {
+        this.warn("[scheduler] 释放定时任务名额失败：" + String(error));
+      }
+    };
+    const epoch = this.epoch;
+    const locked = await this.withAdmission(async () => {
+      await release();
+      const report: TickReport = { at: "", startup: false, considered: 0, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
+      await this.drainBuffered(report, epoch, taskId);
+    });
+    if (locked === false) await release(); // A later tick still owns the buffered occurrence.
+  }
+
   /** 触发执行（§12.2.4）：全新会话 + unattended fail-closed（会话侧 AskGate）+ 超时双闸 + 完成回写。 */
   private async runOccurrence(
     def: Pick<AutomationDefinition, "id" | "name" | "prompt" | "timeZone" | "permissionTier">,
     key: string, dueAt: Date, sessionId: string, idle?: { controller: AbortController; workspace: string },
   ): Promise<{ status: "succeeded" | "failed"; reason?: string }> {
     const f = this.inflight.get(key);
-    if (f) f.state = "running";
     const workspace = idle?.workspace ?? this.deps.workspace;
     const logPath = pathOf(idle === undefined ? this.deps.sessionsDir : this.idleSessionsDir(workspace), sessionId);
     const message =
@@ -1243,33 +1333,42 @@ export class Scheduler {
       `写向操作需任务档位允许的自主路径才可执行。`;
     const controller = idle?.controller ?? new AbortController();
     let aborted = false;
-    const abortTimer = setTimeout(() => {
-      aborted = true;
-      controller.abort(); // 闸一：到 runTimeoutMs 先礼送（loop 轮界收束）
-    }, this.runTimeoutMs);
-    let hardResolve: ((k: "hard") => void) | null = null;
-    const hardTimer = setTimeout(() => hardResolve?.("hard"), this.runTimeoutMs + this.settlesWithinMs); // 闸二：二道退出
+    let abortTimer: ReturnType<typeof setTimeout> | undefined;
+    let hardTimer: ReturnType<typeof setTimeout> | undefined;
+    let unsettled: Promise<unknown> | undefined;
     let outcome: { ok: boolean; error?: string } | null = null;
     try {
       if (!this.deps.runSession) {
         outcome = { ok: false, error: "调度器未接线执行器（fail-closed）" };
       } else {
-        const hard = new Promise<"hard">((resolve) => {
-          hardResolve = resolve;
+        if (idle === undefined) {
+          try {
+            await this.recordScheduledStart(key, sessionId, logPath);
+          } catch (error) {
+            throw new Error("任务未开始，无法记录启动：" + (error instanceof Error ? error.message : String(error)));
+          }
+        }
+        if (controller.signal.aborted) throw new Error("任务启动前已取消或超时");
+        if (f) f.state = "running";
+        abortTimer = setTimeout(() => {
+          aborted = true;
+          controller.abort();
+        }, this.runTimeoutMs);
+        const hard = new Promise<{ kind: "hard"; v: null }>((resolve) => {
+          hardTimer = setTimeout(() => resolve({ kind: "hard", v: null }), this.runTimeoutMs + this.settlesWithinMs);
         });
         const exec = this.deps.runSession({
-          sessionId, message, mode: tierToMode(def.permissionTier), signal: controller.signal,
-          ...(idle === undefined ? {} : { workspace, logPath }),
-        });
-        const raced = await Promise.race([
-          exec.then(
-            (v) => ({ kind: "exec" as const, v }),
-            (err: unknown) => ({ kind: "exec" as const, v: { ok: false, error: err instanceof Error ? err.message : String(err) } }),
-          ),
-          hard.then((k) => ({ kind: k, v: null })),
-        ]);
-        outcome = raced.kind === "exec" ? raced.v : null; // hard = 宿主不响应 abort，二道退出
+          sessionId, message, mode: tierToMode(def.permissionTier), signal: controller.signal, workspace, logPath,
+        }).then(
+          (v) => ({ kind: "exec" as const, v }),
+          (err: unknown) => ({ kind: "exec" as const, v: { ok: false, error: err instanceof Error ? err.message : String(err) } }),
+        );
+        const raced = await Promise.race([exec, hard]);
+        outcome = raced.v;
+        if (raced.kind === "hard") unsettled = exec;
       }
+    } catch (error) {
+      outcome = { ok: false, error: error instanceof Error ? error.message : String(error) };
     } finally {
       clearTimeout(abortTimer);
       clearTimeout(hardTimer);
@@ -1295,6 +1394,7 @@ export class Scheduler {
       task_name: def.name,
       occurrence_key: key,
       session_id: sessionId,
+      ...(idle === undefined ? { occurrence_fingerprint: scheduledOccurrenceFingerprint(key) } : {}),
       status,
       ...(reason !== undefined ? { reason } : {}),
       summary: status === "succeeded" ? sum.summary : "[" + (reason ?? "failed") + "] " + sum.summary,
@@ -1302,8 +1402,10 @@ export class Scheduler {
       tool_stats: sum.toolStats,
       ts: this.clock(),
     } as Extract<AgentEvent, { type: "automation_completed" }>;
+    let saved = false;
     try {
       await createEventLog(logPath).append(completed);
+      saved = true;
     } catch (err) {
       this.warn("[scheduler] 终态事件落会话失败: " + (err instanceof Error ? err.message : String(err)));
     }
@@ -1314,24 +1416,16 @@ export class Scheduler {
       if (oldest !== undefined) this.completions.delete(oldest);
     }
     this.completions.set(key, { status, ...(reason !== undefined ? { reason } : {}) });
-    // P1 空窗竞态修复（2026-11-11 复核判定书）：inflight.delete 原在准入互斥外——并发的
-    // runNow/tick 准入在 admitOccurrence 的 await refreshJournalFromDisk 窗口里看到空 inflight，
-    // 绕过 per-task 帽被准入（同任务双在飞破 maxConcurrent=1），补发也被再缓存。delete+补发
-    // 并入同一互斥段后，外部准入要么看到删除前（正常被闸）、要么看到补发后（正常被闸），
-    // 不存在可滑入的空窗。锁未获取（fn 未执行）时删除在锁外补做，不丢。
-    const pendingBuffered = this.buffered.get(def.id);
-    if (pendingBuffered !== undefined) this.buffered.delete(def.id);
-    const fullDef = pendingBuffered !== undefined ? this.tasks.find((t) => t.id === def.id) : undefined;
-    const retryKey = pendingBuffered !== undefined ? pendingBuffered.key + "#b" : "";
-    const locked = await this.withAdmission(async () => {
-      this.inflight.delete(key);
-      if (fullDef === undefined || pendingBuffered === undefined) return;
-      const retryReport: TickReport = { at: "", startup: false, considered: 0, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
-      await this.admitOccurrence(fullDef, pendingBuffered.dueAt, pendingBuffered.kind, retryReport, retryKey);
-    });
-    if (locked === false) {
-      this.inflight.delete(key); // 互斥未获取（跨进程锁在别处手中，fn 未执行）：删除不丢
-      if (pendingBuffered !== undefined) this.warn(`[scheduler] BufferOne 补发被跨进程去重拦下（别处已触发同一补发键）: ${retryKey}`);
+    if (idle === undefined) {
+      if (unsettled === undefined) {
+        await this.releaseScheduledSlot(key, def.id, saved);
+      } else {
+        // The timeout closes the history row. The live executor still holds its disk reservation.
+        this.inflight.delete(key);
+        void unsettled.then(() => this.releaseScheduledSlot(key, def.id, saved)).catch((error: unknown) =>
+          this.warn("[scheduler] 超时任务释放名额失败：" + String(error)),
+        );
+      }
     }
     if (timedOut) {
       this.warn(`[scheduler] 运行超时（runTimeoutMs=${String(this.runTimeoutMs)}ms${aborted ? "，已 abort" : "，settlesWithin 二道退出"}）: ${def.name} ${sessionId}`);
@@ -1345,82 +1439,152 @@ export class Scheduler {
     return [...this.tasks];
   }
 
+  async listLatest(): Promise<AutomationDefinition[]> {
+    const { tasks } = await this.refreshDefinitions();
+    return [...tasks];
+  }
+
   /** 创建或更新（按 id）；name 唯一（除自身）。返回校验后的完整定义。 */
-  async upsert(raw: unknown, opts: { form?: boolean } = {}): Promise<ValidationResult & { duplicate?: boolean }> {
+  async upsert(raw: unknown, opts: { form?: boolean; expected?: AutomationDefinition } = {}): Promise<ValidationResult & { duplicate?: boolean }> {
     const v = validateAutomation(raw, { form: opts.form === true });
     if (!v.ok) return v;
-    // 写前重读磁盘任务表：两个实例（桌面 app + `cairn --serve`）各持启动时的旧表，
-    // 直接整表回写会静默抹掉对方刚建/改的任务。
-    const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
-    if (disk !== null) {
-      this.definitionsWarnings = disk.warnings;
-      this.definitionsCorrupt = disk.corrupt;
-    }
-    if (disk?.corrupt === true) return { ok: false, errors: disk.warnings.length > 0 ? disk.warnings : ["调度任务文件损坏，已拒绝覆盖"] };
-    if (disk !== null) this.tasks = disk.tasks;
-    const dup = this.tasks.find((t) => t.name === v.value.name && t.id !== v.value.id);
-    if (dup) return { ok: false, errors: [`任务名已存在: ${v.value.name}（name 唯一）`] };
-    const nowIso = new Date(this.clock()).toISOString();
-    const existing = this.tasks.find((t) => t.id === v.value.id);
-    const value: AutomationDefinition = existing
-      ? { ...v.value, createdAt: existing.createdAt, updatedAt: nowIso }
-      : { ...v.value, createdAt: v.value.createdAt || nowIso, updatedAt: nowIso };
-    const nextRun = nextOccurrence(value, new Date(this.clock()));
-    value.nextRunAt = nextRun ? nextRun.toISOString() : undefined;
-    this.tasks = existing ? this.tasks.map((t) => (t.id === value.id ? value : t)) : [...this.tasks, value];
-    // 策略翻回 skip / 任务停用 ⇒ 缓存的待补发拍作废（策略不再承诺补发，留着就是幽灵补跑）
-    const updatedDef = this.tasks.find((t) => t.id === value.id);
-    if (updatedDef !== undefined && (updatedDef.enabled !== true || updatedDef.overlap !== "bufferOne")) {
-      this.buffered.delete(value.id);
-    }
-    await saveAutomationsFile(this.definitionsPath, this.tasks);
-    // 写成功 = 盘上已是一份完整合法的任务表；装载期的坏档 / 坏条目警告随之失效。
-    this.definitionsWarnings = [];
-    this.definitionsCorrupt = false;
-    return { ok: true, value };
+    const result = await this.withAdmission(async (): Promise<ValidationResult> => {
+      const disk = await this.refreshDefinitions();
+      if (disk.corrupt) return { ok: false, errors: disk.warnings };
+      const existing = disk.tasks.find((t) => t.id === v.value.id);
+      if (opts.expected !== undefined && (existing === undefined || !sameDefinition(existing, opts.expected))) {
+        return { ok: false, errors: ["任务已被修改或删除，请重新读取后再更新"] };
+      }
+      const dup = disk.tasks.find((t) => t.name === v.value.name && t.id !== v.value.id);
+      if (dup) return { ok: false, errors: [`任务名已存在: ${v.value.name}（name 唯一）`] };
+      const now = new Date(this.clock());
+      const value: AutomationDefinition = {
+        ...v.value,
+        createdAt: existing?.createdAt ?? v.value.createdAt,
+        updatedAt: now.toISOString(),
+      };
+      value.nextRunAt = nextOccurrence(value, now)?.toISOString();
+      const next = existing ? disk.tasks.map((t) => (t.id === value.id ? value : t)) : [...disk.tasks, value];
+      await this.writeDefinitions(next);
+      if (!value.enabled || value.overlap !== "bufferOne") this.buffered.delete(value.id);
+      return { ok: true, value };
+    });
+    return result === false ? { ok: false, errors: [ADMISSION_BUSY] } : result;
   }
 
   async remove(id: string): Promise<{ ok: boolean; error?: string }> {
-    // 同 upsert：先与磁盘合并，别用旧表整表回写抹掉对方的改动。
-    const disk = await loadAutomationsFile(this.definitionsPath).catch(() => null);
-    if (disk !== null) {
-      this.definitionsWarnings = disk.warnings;
-      this.definitionsCorrupt = disk.corrupt;
-    }
-    if (disk?.corrupt === true) return { ok: false, error: disk.warnings[0] ?? "调度任务文件损坏，已拒绝覆盖" };
-    if (disk !== null) this.tasks = disk.tasks;
-    const before = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.id !== id);
-    if (this.tasks.length === before) return { ok: false, error: "任务不存在: " + id };
-    this.buffered.delete(id); // 任务删了，缓存的待补发拍随之作废（没有定义就没有补发的执行体）
-    await saveAutomationsFile(this.definitionsPath, this.tasks);
+    const result = await this.withAdmission(async () => {
+      const disk = await this.refreshDefinitions();
+      if (disk.corrupt) return { ok: false, error: disk.warnings[0] ?? "调度任务文件损坏，已拒绝覆盖" };
+      const next = disk.tasks.filter((t) => t.id !== id);
+      if (next.length === disk.tasks.length) return { ok: false, error: "任务不存在: " + id };
+      await this.writeDefinitions(next);
+      this.buffered.delete(id);
+      return { ok: true };
+    });
+    return result === false ? { ok: false, error: ADMISSION_BUSY } : result;
+  }
+
+  private async writeDefinitions(tasks: AutomationDefinition[]): Promise<void> {
+    await saveAutomationsFile(this.definitionsPath, tasks);
+    this.tasks = tasks;
     this.definitionsWarnings = [];
     this.definitionsCorrupt = false;
-    return { ok: true };
   }
 
   /** 手动立即触发（run_now）：走同一准入管线（去重/并发/重叠生效），decision=triggered。 */
   async runNow(id: string): Promise<{ ok: boolean; error?: string }> {
-    const def = this.tasks.find((t) => t.id === id);
-    if (!def) return { ok: false, error: "任务不存在: " + id };
-    const report: TickReport = { at: "", startup: false, considered: 1, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
-    await this.pipeline(def, new Date(this.clock()), "triggered", report);
-    const d = report.decisions[0];
-    if (!d) return { ok: false, error: "触发被去重（该 occurrence 已在 journal）" };
-    if (d.decision === "triggered") return { ok: true };
-    return { ok: false, error: "触发被闸拒绝: " + (d.reason ?? "unknown") };
+    const result = await this.withAdmission(async () => {
+      const disk = await this.refreshDefinitions();
+      if (disk.corrupt) return { ok: false, error: disk.warnings[0] ?? "调度任务文件损坏" };
+      const def = disk.tasks.find((task) => task.id === id);
+      if (!def) return { ok: false, error: "任务不存在: " + id };
+      const report: TickReport = { at: "", startup: false, considered: 1, triggered: 0, catchup: 0, skipped: {}, duplicates: 0, decisions: [] };
+      await this.admitOccurrence(def, new Date(this.clock()), "triggered", report);
+      const d = report.decisions[0];
+      if (!d) return { ok: false, error: "触发被去重（该 occurrence 已在 journal）" };
+      if (d.decision === "triggered") return { ok: true };
+      return { ok: false, error: "触发被闸拒绝: " + (d.reason ?? "unknown") };
+    });
+    return result === false ? { ok: false, error: ADMISSION_BUSY } : result;
+  }
+
+  private async observeOccurrence(
+    key: string, sessionId: string, checkOwner?: typeof executorLiveness,
+  ): Promise<ExecutionObservation> {
+    const observed = await observeScheduledExecution(this.deps.dataDir, key, sessionId, checkOwner);
+    if (observed.kind !== "not-started") return observed;
+    try {
+      const path = pathOf(this.deps.sessionsDir, sessionId);
+      if (!await sessionRunLockHeld(path) && observed.execution.sessionFingerprint === await preparedSessionFingerprint(path)) {
+        return observed;
+      }
+    } catch { /* A missing or changed session cannot be resumed. */ }
+    return { kind: "unknown" };
+  }
+
+  private matchesResumeDefinition(execution: ScheduledExecution, def?: AutomationDefinition): boolean {
+    return def?.enabled === true && execution.definitionFingerprint === scheduledDefinitionFingerprint(def);
+  }
+
+  /** User-requested continuation of the same occurrence and untouched scheduled session. */
+  async resumeOccurrence(id: string, key: string): Promise<{ ok: boolean; error?: string }> {
+    const result = await this.withAdmission(async () => {
+      const { entries } = await readJournalFile(this.journalPath);
+      const entry = entries.find((row) => row.task_id === id && row.occurrence_key === key &&
+        (row.decision === "triggered" || row.decision === "catchup"));
+      const sid = entry?.session_id;
+      if (entry?.execution_evidence_version !== 1 || typeof sid !== "string" || this.inflight.has(key)) {
+        return { ok: false, error: "找不到可补跑的定时任务记录，或任务已在运行" };
+      }
+      const { tasks } = await this.refreshDefinitions();
+      const def = tasks.find((task) => task.id === id);
+      const observed = await this.observeOccurrence(key, sid);
+      if (observed.kind !== "not-started" || await this.terminalOf(sid, { occurrence: entry }) !== null) {
+        return { ok: false, error: "无法确认这一次尚未执行，请先核对会话和实际结果" };
+      }
+      if (def === undefined || !this.matchesResumeDefinition(observed.execution, def)) {
+        return { ok: false, error: "原任务已经变更、停用或删除，不能按原设置补跑" };
+      }
+      const occupied = await this.occupiedScheduled();
+      if (occupied.size >= this.cap || this.taskAtCapacity(def, occupied)) {
+        return { ok: false, error: "正在执行的定时任务已达上限，请稍后补跑" };
+      }
+      const dueAt = new Date(entry.due_at);
+      const owner = await localExecutorIdentity();
+      if (owner === null || !Number.isFinite(dueAt.getTime())) {
+        return { ok: false, error: "无法核实补跑所需的进程身份或原触发时间" };
+      }
+      await writeScheduledExecution(this.deps.dataDir, { ...observed.execution, owner });
+      this.ingestJournal([entry]);
+      this.inflight.set(key, { taskId: id, taskName: def.name, sessionId: sid, state: "queued", dueAt });
+      this.enqueue(def, key, dueAt, sid);
+      return { ok: true };
+    });
+    return result === false ? { ok: false, error: ADMISSION_BUSY } : result;
   }
 
   /** 面板/状态快照（异步：历史终态跨重启时需读会话文件）。 */
   async snapshot(historyFilter: HistoryFilter = "all"): Promise<ScheduleSnapshot> {
     const now = new Date(this.clock());
-    const tasks = this.tasks.map((t) => {
+    const [latest] = await Promise.all([this.listLatest(), this.refreshJournalFromDisk()]);
+    const tasks = latest.map((t) => {
       const next = nextOccurrence(t, now);
       return next ? { ...t, nextRunAt: next.toISOString() } : { ...t, nextRunAt: undefined };
     });
     const history: HistoryEntry[] = [];
+    const active = new Map<string, RunState>();
+    const liveness = new Map<string, ReturnType<typeof executorLiveness>>();
+    const checkOwner = (identity: ProcessIdentity) => {
+      const key = processIdentityKey(identity);
+      if (key === null) return Promise.resolve("unknown" as const);
+      const checked = liveness.get(key) ?? executorLiveness(identity);
+      liveness.set(key, checked);
+      return checked;
+    };
     for (const [taskId, entries] of this.journalByTask) {
-      const name = this.tasks.find((t) => t.id === taskId)?.name ?? taskId;
+      const definition = latest.find((t) => t.id === taskId);
+      const name = definition?.name ?? taskId;
       for (const e of entries) {
         if (e.decision === "skipped") {
           history.push({ task_id: taskId, task_name: name, occurrence_key: e.occurrence_key, due_at: e.due_at, decision: e.decision, reason: e.reason, state: "skipped", at: e.at });
@@ -1437,27 +1601,43 @@ export class Scheduler {
           history.push({ task_id: taskId, task_name: name, occurrence_key: e.occurrence_key, due_at: e.due_at, decision: e.decision, ...(sid ? { session_id: sid } : {}), state: mem.status, ...(mem.reason !== undefined ? { reason: mem.reason } : {}), at: e.at });
           continue;
         }
-        // 跨重启：读会话终态（automation_completed）；无终态记录 = interrupted（V1 不自动重试，§12.3.4）
-        // H3-P2（审查 D-4）：终态按 (size+mtime) 签名缓存——旧实现每次 getState 都对每条历史全量
-        // replay 会话 JSONL，面板轮询下是反复全量读盘；会话文件 append-only，签名不变即终态不变。
-        const sid = e.session_id ?? this.findSessionIdByKey(e.occurrence_key);
-        let state: HistoryState = "failed";
-        let reason: string | undefined = "interrupted（重启后无终态记录；V1 不自动重试，可 run_now 兜底）";
-        if (sid) {
-          const term = await this.terminalOf(sid);
-          if (term) {
-            state = term.state;
-            reason = term.reason;
-          }
+        const sid = typeof e.session_id === "string" ? e.session_id : this.findSessionIdByKey(e.occurrence_key);
+        const base = { task_id: taskId, task_name: name, occurrence_key: e.occurrence_key, due_at: e.due_at,
+          decision: e.decision, ...(sid ? { session_id: sid } : {}), at: e.at };
+        const terminal = () => sid === undefined ? null : this.terminalOf(sid, { occurrence: e });
+        const term = await terminal();
+        if (term !== null) {
+          history.push({ ...base, ...term });
+          continue;
         }
-        history.push({ task_id: taskId, task_name: name, occurrence_key: e.occurrence_key, due_at: e.due_at, decision: e.decision, ...(sid ? { session_id: sid } : {}), state, ...(reason !== undefined ? { reason } : {}), at: e.at });
+        const observed = sid === undefined || e.execution_evidence_version !== 1 ? { kind: "unknown" as const } :
+          await this.observeOccurrence(e.occurrence_key, sid, checkOwner);
+        // Another process can record the result and clear its execution record during this read.
+        const complete = await terminal();
+        if (complete !== null) {
+          history.push({ ...base, ...complete });
+          continue;
+        }
+        if (observed.kind === "running" || observed.kind === "queued") {
+          active.set(e.occurrence_key, observed.kind);
+          history.push({ ...base, state: observed.kind });
+          continue;
+        }
+        const canResume = observed.kind === "not-started" && this.matchesResumeDefinition(observed.execution, definition);
+        let reason = RECOVERY_REASON[observed.kind];
+        if (observed.kind === "not-started" && !canResume) reason += "。原任务已变更、停用或删除。";
+        history.push({ ...base, state: "failed", reason, recovery: { kind: observed.kind, canResume } });
       }
     }
     history.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     let running = 0;
     let queued = 0;
-    for (const f of this.inflight.values()) {
-      if (f.state === "running") running++;
+    for (const [key, run] of await readScheduledOccupancy(this.deps.dataDir).catch(() => new Map<string, ScheduledOccupancy>())) {
+      if (run.owner === "alive") active.set(key, run.state);
+    }
+    for (const [key, run] of this.inflight) active.set(key, run.state);
+    for (const state of active.values()) {
+      if (state === "running") running++;
       else queued++;
     }
     return {
@@ -1482,30 +1662,38 @@ export class Scheduler {
 
   /** H3-P2：会话终态（automation_completed）按文件签名缓存读取。签名 = size:mtimeMs——
    *  会话 JSONL 是 append-only，签名不变则终态不可能变化，免全量 replay。 */
-  private async terminalOf(sid: string, sessionsDir = this.deps.sessionsDir): Promise<{ state: HistoryState; reason?: string } | null> {
-    const p = pathOf(sessionsDir, sid);
+  private async terminalOf(
+    sid: string, { sessionsDir = this.deps.sessionsDir, occurrence }: { sessionsDir?: string; occurrence?: JournalEntry } = {},
+  ): Promise<{ state: HistoryState; reason?: string } | null> {
+    let p: string;
+    try { p = pathOf(sessionsDir, sid); } catch { return null; }
+    const cacheKey = occurrence === undefined ? p : `${p}\0${occurrence.occurrence_key}\0${occurrence.execution_evidence_version ?? 0}`;
     const st = await stat(p).catch(() => null);
     if (!st) {
-      this.termCache.delete(p);
+      this.termCache.delete(cacheKey);
       return null;
     }
-    const sig = String(st.size) + ":" + String(st.mtimeMs);
-    const hit = this.termCache.get(p);
-    if (hit && hit.sig === sig) return { state: hit.state, reason: hit.reason };
+    const sig = `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`;
+    const hit = this.termCache.get(cacheKey);
+    if (hit && hit.sig === sig) return hit.result;
     try {
       const events = await replay(p);
-      const term = [...events].reverse().find((x): x is Extract<AgentEvent, { type: "automation_completed" }> => x.type === "automation_completed");
-      if (!term) {
-        this.termCache.delete(p);
-        return null;
-      }
-      const out: { state: HistoryState; reason?: string } = { state: term.status, ...(term.reason !== undefined ? { reason: term.reason } : {}) };
+      const key = occurrence?.occurrence_key;
+      const expected = key === undefined ? undefined : scheduledOccurrenceFingerprint(key);
+      const legacyKey = key !== undefined && occurrence?.execution_evidence_version !== 1 ? redactSecrets(key).text : undefined;
+      const term = events.reverse().find((event): event is Extract<AgentEvent, { type: "automation_completed" }> => {
+        if (event.type !== "automation_completed") return false;
+        if (expected === undefined) return true; // idle task session
+        if (event.occurrence_fingerprint !== undefined) return event.occurrence_fingerprint === expected;
+        return legacyKey !== undefined && (event.occurrence_key === legacyKey || event.occurrence_key === key);
+      });
+      const result = term === undefined ? null : { state: term.status, ...(term.reason !== undefined ? { reason: term.reason } : {}) };
       if (this.termCache.size >= 512) {
         const first = this.termCache.keys().next().value;
         if (first !== undefined) this.termCache.delete(first);
       }
-      this.termCache.set(p, { sig, ...out });
-      return out;
+      this.termCache.set(cacheKey, { sig, result });
+      return result;
     } catch {
       return null; /* 会话文件缺失/坏行：保持 failed/interrupted */
     }

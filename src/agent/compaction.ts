@@ -4,6 +4,7 @@
 // 事件 id = 1-based 行号（M1a 定稿，append-only 永不漂移）。
 import type { AgentEvent, CompactionEvent, CompactionUsage, EventRef, SessionView } from "../events";
 import { isEnvVerifyCause, isNumericCompaction, isReferencedCompaction } from "../events";
+import { effectiveBoundary } from "../events/projection";
 import { eventIdAt, excludedIds, hasWorkerAttribution, isWorkerCompaction, type ContextMessage } from "./context";
 import { projectSessionContext } from "./session-view-context";
 import { classifyResult, shapeLog, shapeResult, summaryTruncate } from "./shape";
@@ -160,11 +161,12 @@ export interface AtomicUnit { lo: number; hi: number; ids: number[] }
 /** 按 callId 链接的事件并成单元：tool_call↔tool_result / clarify_requested / plan_proposed↔plan_approved /
  *  todo_updated / verify_result 同（agent 域 + callId）归一组；区间重叠再合并；不在任何区间的事件是单例。 */
 export function atomicUnits(events: AgentEvent[]): AtomicUnit[] {
-  const groups = new Map<string, number[]>();
+  const groups = new Map<string, { lo: number; hi: number }>();
   const nativeByCall = new Map<string, string>();
   const group = (key: string, id: number): void => {
     const prior = groups.get(key);
-    if (prior) prior.push(id); else groups.set(key, [id]);
+    if (prior) prior.hi = id;
+    else groups.set(key, { lo: id, hi: id });
   };
   events.forEach((e, i) => {
     const id = eventIdAt(i);
@@ -193,7 +195,7 @@ export function atomicUnits(events: AgentEvent[]): AtomicUnit[] {
     if (!key) return;
     group(key, id);
   });
-  const spans = [...groups.values()].map((ids) => ({ lo: Math.min(...ids), hi: Math.max(...ids) }));
+  const spans = [...groups.values()];
   spans.sort((a, b) => a.lo - b.lo);
   const merged: AtomicUnit[] = [];
   for (const s of spans) {
@@ -211,6 +213,20 @@ export function atomicUnits(events: AgentEvent[]): AtomicUnit[] {
     if (u) u.ids.push(id);
   });
   return merged;
+}
+
+/** Units are ordered, disjoint intervals of event ids. */
+function unitAt(units: readonly AtomicUnit[], id: number): AtomicUnit | undefined {
+  let lo = 0;
+  let hi = units.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const unit = units[mid]!;
+    if (id < unit.lo) hi = mid - 1;
+    else if (id > unit.hi) lo = mid + 1;
+    else return unit;
+  }
+  return undefined;
 }
 
 /** 单元迭代（含单例）：按起始 id 升序，覆盖 1..N 全部事件。 */
@@ -239,7 +255,7 @@ function* iterateUnits(events: AgentEvent[], units: AtomicUnit[]): Generator<{ l
  *  压缩后就读不出「设过目标」了（#84：goal 只落事件流、没有压缩回注点）。把它并进受护名单，
  *  与 plan 同一条纪律：**证据锚点永不压缩、永不进摘要输入**。
  *  keep-first 按原子单元闭包扩护：单元内任一成员入选，整单元受护。 */
-export function keepFirstSet(events: AgentEvent[]): Set<number> {
+export function keepFirstSet(events: AgentEvent[], units: readonly AtomicUnit[] = atomicUnits(events)): Set<number> {
   const seeds = new Set<number>();
   // A2（审查）：旧实现 `Math.max(-1, ...events.map(...))` 把全量数组展开为函数实参——长会话
   // 抛 RangeError，且恰在"会话已大、正需压缩"时调用。改单次循环。
@@ -247,6 +263,8 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
   let lastPlanApproved = -1;
   let lastGoalSet = -1;
   let lastGoalStopped = -1;
+  let lastGoalPaused = -1;
+  let lastGoalResumed = -1;
   let lastTodoUpdated = -1;
   events.forEach((e, i) => {
     const id = eventIdAt(i);
@@ -255,32 +273,26 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
     if (e.type === "user_message") seeds.add(id); // 用户轮次全部受护（用户目标 + 中途补充）
     else if (e.type === "plan_proposed") lastPlanProposed = id;
     else if (e.type === "plan_approved") lastPlanApproved = id;
-    else if (e.type === "goal_set") lastGoalSet = id;
-    else if (e.type === "goal_stopped") lastGoalStopped = id;
+    else if (e.type === "goal_set" && e.set_by !== "model") {
+      lastGoalSet = id;
+      lastGoalStopped = -1;
+      lastGoalPaused = -1;
+      lastGoalResumed = -1;
+    } else if (e.type === "goal_stopped") lastGoalStopped = id;
+    else if (e.type === "goal_paused") lastGoalPaused = id;
+    else if (e.type === "goal_resumed") lastGoalResumed = id;
     else if (e.type === "todo_updated") lastTodoUpdated = id;
   });
   if (lastPlanProposed > 0) seeds.add(lastPlanProposed);
   if (lastPlanApproved > 0) seeds.add(lastPlanApproved);
   if (lastGoalSet > 0) seeds.add(lastGoalSet);
   if (lastGoalStopped > 0) seeds.add(lastGoalStopped);
+  if (lastGoalPaused > 0) seeds.add(lastGoalPaused);
+  if (lastGoalResumed > 0) seeds.add(lastGoalResumed);
   if (lastTodoUpdated > 0) seeds.add(lastTodoUpdated);
-  const units = atomicUnits(events);
   const out = new Set<number>();
-  // A4（审查根因 5）：units 按 lo 升序互不重叠——二分定位代替每 seed 全量 find。
-  const unitOf = (id: number): AtomicUnit | undefined => {
-    let lo = 0;
-    let hi = units.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const u = units[mid]!;
-      if (id < u.lo) hi = mid - 1;
-      else if (id > u.hi) lo = mid + 1;
-      else return u;
-    }
-    return undefined;
-  };
   for (const id of seeds) {
-    const u = unitOf(id);
+    const u = unitAt(units, id);
     if (u) for (const x of u.ids) out.add(x);
     else out.add(id);
   }
@@ -319,8 +331,8 @@ export interface CutContext {
   units: AtomicUnit[];
 }
 
-/** 摘要路径切点：tail 预算 clamp(可用×0.25, 2k, 15k)（§7.3(b)），再落三纪律。 */
-export function selectCut(events: AgentEvent[], config: CompactionConfig, ctx: CutContext): CutPlan {
+/** Summary and micro-prune share the same tail budget and keep the starting unit intact. */
+function startOfProtectedTail(events: AgentEvent[], config: CompactionConfig, ctx: CutContext): number {
   const budget = clamp(ctx.availableTokens * config.tailRatio, config.tailMinTokens, config.tailMaxTokens);
   let acc = 0;
   let tailStart = events.length + 1; // 空 tail：全部在预算内
@@ -330,31 +342,12 @@ export function selectCut(events: AgentEvent[], config: CompactionConfig, ctx: C
     acc += t;
     tailStart = id;
   }
-  // 纪律 2：最近一条 typed 用户消息永不吞 —— 由 keep-first **结构性**保障：V1 固定回注名单
-  // 把全部 user_message 计入受护集（keepFirstSet），lastUserMsgId 必在其中，tail 切点永不
-  // 覆盖它。旧实现此处的"tail 起点前移"兜底分支恒不可达（A9，审查 P3）：已删，勿再复写。
-  // overflow 路径（半分截断）不查 keepFirst，仍显式引用 lastUserMsgId。
-  // 纪律 1：tailStart 不得落在原子单元内部 → 回退到单元起点（整单元进 tail）
-  // P2-4（审查）：units 按 lo 升序互不重叠（见 atomicUnits）→ 二分定位包含 tailStart 的单元，
-  // 替代每轮 find 的 O(units) 线性扫描（照抄同文件 keepFirstSet 的二分写法，保持风格一致）。
-  // 语义逐位等价：原 find 取「tailStart > lo && tailStart <= hi」的首个单元；非重叠下至多一个命中。
-  const unitContaining = (id: number): AtomicUnit | undefined => {
-    let lo = 0;
-    let hi = ctx.units.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const u = ctx.units[mid]!;
-      if (id <= u.lo) hi = mid - 1;
-      else if (id > u.hi) lo = mid + 1;
-      else return u; // u.lo < id <= u.hi
-    }
-    return undefined;
-  };
-  for (let guard = 0; guard < 1000; guard++) {
-    const u = unitContaining(tailStart);
-    if (!u) break;
-    tailStart = u.lo;
-  }
+  return unitAt(ctx.units, tailStart)?.lo ?? tailStart;
+}
+
+/** 摘要路径切点：tail 预算 clamp(可用×0.25, 2k, 15k)（§7.3(b)），再落三纪律。 */
+export function selectCut(events: AgentEvent[], config: CompactionConfig, ctx: CutContext): CutPlan {
+  const tailStart = startOfProtectedTail(events, config, ctx);
   const compressedIds: number[] = [];
   const tailIds: number[] = [];
   events.forEach((e, i) => {
@@ -486,35 +479,7 @@ export function selectMicroPrune(
   ctx: CutContext,
   tokensBefore: number,
 ): MicroPrunePlan | null {
-  // tail 保护：与 selectCut 同一预算（clamp(可用×tailRatio, tailMin, tailMax)）。
-  const budget = clamp(ctx.availableTokens * config.tailRatio, config.tailMinTokens, config.tailMaxTokens);
-  let acc = 0;
-  let tailStart = events.length + 1;
-  for (let id = events.length; id >= 1; id--) {
-    const t = estimateTokens(eventChars(events[id - 1]!), ctx.factor);
-    if (acc + t > budget) break;
-    acc += t;
-    tailStart = id;
-  }
-  for (let guard = 0; guard < 1000; guard++) {
-    // P2-4 同款二分（units 按 lo 升序互不重叠，语义与原线性 find 逐位等价）——本文件
-    // keepFirstSet/selectCut 两处已按各自审查根因换成二分/指针，这里收掉最后一个线性 find。
-    const unitContaining = (id: number): AtomicUnit | undefined => {
-      let lo = 0;
-      let hi = ctx.units.length - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const u = ctx.units[mid]!;
-        if (id <= u.lo) hi = mid - 1;
-        else if (id > u.hi) lo = mid + 1;
-        else return u; // u.lo < id <= u.hi
-      }
-      return undefined;
-    };
-    const u = unitContaining(tailStart);
-    if (!u) break;
-    tailStart = u.lo;
-  }
+  const tailStart = startOfProtectedTail(events, config, ctx);
   const goal = Math.max(
     config.microMinFreedTokens,
     tokensBefore - Math.floor(ctx.availableTokens * config.microTargetRatio),
@@ -945,6 +910,9 @@ export async function runPreCompactHook(
 /** 执行一次压缩：产出 compaction 事件（调用方 append）；不落流、不静默。 */
 export async function runCompaction(args: RunCompactionArgs): Promise<CompactionOutcome> {
   args.signal?.throwIfAborted();
+  if (effectiveBoundary(args.events) < args.events.length) {
+    return { ok: false, kind: "rejected", why: "回退后的日志无法使用新摘要，请从保留的历史分叉后再压缩" };
+  }
   // §9.5 PreCompact 的生产端唯一在此——手动、阈值自动、超窗三条路都经过本函数。
   // 此前只有 agent-runner 的手动分支自己发过一次 ⇒ 按 `PreCompact(auto)` 写的钩子永不命中，
   // 而把这条挪到各调用方又会变成「同族出口各抄一份」（SessionEnd 双生产者就是前车之鉴）。
@@ -957,8 +925,8 @@ export async function runCompaction(args: RunCompactionArgs): Promise<Compaction
   const events = args.events;
   const factor = calibrateFactor(events);
   const excluded = excludedIds(events);
-  const keepFirst = keepFirstSet(events);
   const units = atomicUnits(events);
+  const keepFirst = keepFirstSet(events, units);
   const lastUserMsgId = lastUserMessageId(events);
   const overhead = args.overhead ?? {};
   const view = args.view;
@@ -1222,52 +1190,32 @@ export class CompactionCoordinator {
     options: Pick<RunCompactionArgs, "overhead" | "signal" | "economics" | "view" | "replacements"> & { config?: Partial<CompactionConfig> } = {},
   ): Promise<CompactionOutcome | null> {
     if (!decision) return null;
-    const microArgs = {
+    const shared = {
       events,
-      ...(options.view !== undefined ? { view: options.view } : {}),
+      view: options.view,
       replacements: options.replacements,
-      trigger: "auto" as const,
-      reason: "micro_prune" as const,
-      deterministic: true,
       config: options.config ? { ...this.config, ...options.config } : this.config,
       overhead: options.overhead,
       signal: options.signal,
-      ...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),
+      onPreCompact: this.onPreCompact,
     };
     if (decision.trigger === "overflow") {
       // overflow 截断面与摘要器面是两条账：成败都不动失败计数。计数的不变量（1131 行注释档）
       // 是「只归摘要器面」——「无可安全摘除」不是摘要器坏了，两次这样的 overflow 就把摘要器
       // 停用是把截断面的锅扣给摘要器；反过来截断成功也不代偿（同 micro 成功不清零的口径）。
-      return await runCompaction({
-        events,
-        ...(options.view !== undefined ? { view: options.view } : {}),
-        replacements: options.replacements,
-        trigger: decision.trigger,
-        reason: decision.reason,
-        summarizer: undefined,
-        config: options.config ? { ...this.config, ...options.config } : this.config,
-        overhead: options.overhead,
-        signal: options.signal,
-        ...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),
-      });
+      return await runCompaction({ ...shared, ...decision });
     }
+    const microArgs: RunCompactionArgs = { ...shared, trigger: "auto", reason: "micro_prune", deterministic: true };
     // 摘要器停用：确定性修剪直接兜底（不需要摘要器）；修剪被拒才真的放手（与旧「return null」等价处）。
     if (this.summarizerDisabled) {
       const micro = await runCompaction(microArgs);
       return micro.ok ? micro : null;
     }
     const outcome = await runCompaction({
-      events,
-      ...(options.view !== undefined ? { view: options.view } : {}),
-      replacements: options.replacements,
-      trigger: decision.trigger,
-      reason: decision.reason,
+      ...shared,
+      ...decision,
       summarizer: this.summarizer,
-      config: options.config ? { ...this.config, ...options.config } : this.config,
-      overhead: options.overhead,
-      signal: options.signal,
       economics: options.economics,
-      ...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),
     });
     if (outcome.ok) {
       this.consecutiveFailures = 0;
@@ -1304,14 +1252,22 @@ export class CompactionCoordinator {
 // ---- 压缩卡 payload（触发方式 / 被压范围 / 前后 token；卡由 renderer 注册表投影）----
 export function compactionCardPayload(e: CompactionEvent): Record<string, unknown> {
   // 来源形式的范围跨文件：行号区间没有意义（父第 2 行与子第 2 行不是同一格）⇒ 只给条数。
-  const ids = isNumericCompaction(e) ? e.compressed_event_ids : e.compressed_event_refs.map((r) => r.eventId);
-  const compressedCount = isNumericCompaction(e) ? e.compressed_event_ids.length : e.compressed_event_refs.length;
-  const range = isNumericCompaction(e) && ids.length > 0 ? { from: Math.min(...ids), to: Math.max(...ids) } : null;
+  const numeric = isNumericCompaction(e);
+  let range: { from: number; to: number } | null = null;
+  if (numeric && e.compressed_event_ids.length > 0) {
+    let from = Infinity;
+    let to = -Infinity;
+    for (const id of e.compressed_event_ids) {
+      from = Math.min(from, id);
+      to = Math.max(to, id);
+    }
+    range = { from, to };
+  }
   return {
     type: "compaction",
     trigger: e.trigger,
     reason: e.reason,
-    compressedCount,
+    compressedCount: numeric ? e.compressed_event_ids.length : e.compressed_event_refs.length,
     compressedRange: range,
     tokensBefore: e.tokens_before,
     tokensAfter: e.tokens_after,

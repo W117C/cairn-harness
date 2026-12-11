@@ -1,6 +1,5 @@
-// M3c 崩溃恢复（agent-plan §4.4.9）：重启重开会话 → 扫描无终态事件的 worker →
-// failed(reason=interrupted) + 恢复卡（重派 = 按原 spawn 参数再 spawn，全新 agent_id；V1 无热恢复）。
-// 纯投影层：扫描是纯函数（事件 → 无终态 worker 清单）；落流与重派由调用方（会话重开 / card_action）执行。
+// M3c 崩溃恢复（agent-plan §4.4.9）：这里从事件中取待查的 worker 与重派参数。
+// 会话打开入口负责核实执行进程是否退出，再补中断结果。重派会用原任务参数创建新 worker。
 import { AGENT_PERMISSION_MODES, type AgentMode, type AgentPermissionMode } from "../events";
 import type { AgentEvent, AgentSpawnedEvent } from "../events";
 
@@ -30,6 +29,8 @@ export interface InterruptedWorker {
   agentId: string;
   /** agent_spawned 事件本体（重派参数的来源）。 */
   spawned: AgentSpawnedEvent;
+  /** 恢复写了一条中断状态，尚未落下带重派参数的结果。 */
+  interruptedStatus?: true;
 }
 
 const TERMINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
@@ -65,20 +66,29 @@ export function recoveryParentMode(
   return fallback;
 }
 
-/** 无终态 worker 扫描（纯函数）：有 agent_spawned、其后无任何终态 agent_status 的 agent。
- *  幂等：一旦补发 failed(interrupted)，重扫即见终态，不再重复标记。 */
-export function interruptedWorkers(events: readonly AgentEvent[]): InterruptedWorker[] {
+/** 从事件中找尚未收束的 worker。恢复入口也可读取只落了中断状态的 worker，以补齐结果。 */
+export function interruptedWorkers(
+  events: readonly AgentEvent[],
+  opts: { includePartialRecovery?: boolean } = {},
+): InterruptedWorker[] {
   const spawned = new Map<string, AgentSpawnedEvent>();
   const dead = new Set<string>();
+  const partiallyRecovered = new Set<string>();
   for (const e of events) {
     if (e.type === "agent_spawned") spawned.set(e.agent_id, e);
-    else if (e.type === "agent_status" && TERMINAL_STATUSES.has(e.status)) dead.add(e.agent_id);
+    else if (opts.includePartialRecovery && e.type === "agent_status" && e.status === "failed" && e.reason === "interrupted") {
+      partiallyRecovered.add(e.agent_id);
+    } else if (e.type === "agent_status" && TERMINAL_STATUSES.has(e.status)) dead.add(e.agent_id);
     // agent_result 是终态载荷；崩溃窗口可能只落 result、status 未落，漏认会让已交付 worker 被重派。
     else if (e.type === "agent_result" && (e.status === "done" || e.status === "failed")) dead.add(e.agent_id);
   }
   const out: InterruptedWorker[] = [];
   for (const [agentId, spawnedEvent] of spawned) {
-    if (!dead.has(agentId)) out.push({ agentId, spawned: spawnedEvent });
+    if (!dead.has(agentId)) out.push({
+      agentId,
+      spawned: spawnedEvent,
+      ...(partiallyRecovered.has(agentId) ? { interruptedStatus: true } : {}),
+    });
   }
   return out.sort((a, b) => a.spawned.parent_event_id - b.spawned.parent_event_id);
 }

@@ -75,6 +75,10 @@ export function clipWorkerSummary(text: string, capTokens: number = SUMMARY_TOKE
  *  这里曾另立一张两名字清单 ⇒ shell 落盘看不见：绿拍之后用 shell 改盘仍报 `verified`，
  *  那份绿描述的不是即将合并的代码（能力 5 最忌的假绿）。 */
 
+export function isConclusiveVerification(event: AgentEvent): event is Extract<AgentEvent, { type: "verify_result" }> {
+  return event.type === "verify_result" && (event.ok || !isEnvVerifyCause(event.cause));
+}
+
 /** 从 worker 自己的子流里读出证据四态。
  *  为什么必须有这条：在此之前 `agent_result.artifacts` 只有 `report`——模型的一句散文自述就是全部记录，
  *  父会话与合并控制塔都无法区分「验过」与「说验过」（spec §2 缺陷 D6）。而 worker 工具表禁 manual verify
@@ -96,14 +100,14 @@ export function workerVerificationEvidence(events: AgentEvent[]): WorkerEvidence
     }
     if (e.type === "tool_result") {
       const c = callById.get(e.callId);
-      if ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args)) lastWrite = i;
+      if (e.workspaceEffect !== undefined ||
+          ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args))) lastWrite = i;
       return;
     }
-    if (e.type === "verify_result") {
+    if (isConclusiveVerification(e)) {
       // 环境拍的证明力是零：它没跑到代码。既不许记成 `failed`（那是模型的账——升档与 bandit
       // 都由这一格驱动，等于用更贵的模型去重跑一个装不上工具链的错），也不许占用"最后一次验证"
       // 的位置（否则一条 `exit 127` 会把先前那拍绿证据顶成 absent/stale）。
-      if (!e.ok && isEnvVerifyCause(e.cause)) return;
       lastVerify = i;
       lastVerifyOk = e.ok;
     }
@@ -121,7 +125,8 @@ export function hasSessionWrites(events: AgentEvent[]): boolean {
     if (e.type === "tool_call") callById.set(e.id, { name: e.name, args: e.args });
     else if (e.type === "tool_result") {
       const c = callById.get(e.callId);
-      if ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args)) return true;
+      if (e.workspaceEffect !== undefined ||
+          ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args))) return true;
     }
   }
   return false;

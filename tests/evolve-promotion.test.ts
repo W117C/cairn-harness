@@ -11,6 +11,7 @@ import { appendEpisode } from "../src/main/evolve/episode-store";
 import { appendPlaybookEvents } from "../src/main/evolve/playbook-store";
 import { createExperiment, analyzeExperimentById } from "../src/main/evolve/experiment-store";
 import { candidatePathFor, createCandidate, listCandidates, loadCandidate, saveCandidate } from "../src/main/evolve/candidate-store";
+import { EvolveRecordExistsError } from "../src/main/evolve/record-store";
 import { createCandidateFromExperiment } from "../src/main/evolve/experiment-candidate";
 import { PROMOTION_GATES, promoteCandidateToSema } from "../src/main/evolve/promotion";
 import { openEvolutionRegistry } from "../src/main/evolution/activation-host";
@@ -133,6 +134,19 @@ describe("候选存储", () => {
     expect((await loadCandidate(workspace, candidate.id))?.status).toBe("promoted");
     expect(candidatePathFor(workspace, candidate.id)).toContain(candidate.id);
   });
+
+  it("并发新建同一候选时只写入一份档案", async () => {
+    const workspace = await tempWorkspace();
+    const candidate = syntheticCandidate(workspace);
+    const records = Array.from({ length: 8 }, (_, index) => ({ ...candidate, updatedAt: 2_000 + index }));
+    const results = await Promise.allSettled(records.map((record) => createCandidate(workspace, record)));
+    const winner = results.findIndex((result) => result.status === "fulfilled");
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === "rejected") expect(result.reason).toBeInstanceOf(EvolveRecordExistsError);
+    }
+    expect(await loadCandidate(workspace, candidate.id)).toEqual(records[winner]);
+  });
 });
 
 describe("实验 → 候选", () => {
@@ -147,15 +161,18 @@ describe("实验 → 候选", () => {
     const result = await analyzeExperimentById(workspace, "ex1");
     expect(result.analysis.status).toBe("passed");
 
-    const first = await createCandidateFromExperiment(workspace, "ex1", { now: 3_000 });
-    expect(first.created).toBe(true);
+    const concurrent = await Promise.all([3_000, 4_000].map((now) => createCandidateFromExperiment(workspace, "ex1", { now })));
+    const created = concurrent.filter((record) => record.created);
+    expect(created).toHaveLength(1);
+    const first = created[0]!;
+    expect(concurrent.map((record) => record.candidate)).toEqual([first.candidate, first.candidate]);
     expect(first.candidate.status).toBe("passed");
     expect(first.candidate.target.id).toBe("exp_0123456789abcdef");
     expect(first.candidate.eval.validation?.success).toBeCloseTo(0.9, 5);
     expect(first.candidate.eval.holdout).toBeNull();
     expect(first.candidate.evidence).toHaveLength(10);
 
-    const second = await createCandidateFromExperiment(workspace, "ex1", { now: 4_000 });
+    const second = await createCandidateFromExperiment(workspace, "ex1", { now: 5_000 });
     expect(second.created).toBe(false);
     expect(second.candidate.id).toBe(first.candidate.id);
   });

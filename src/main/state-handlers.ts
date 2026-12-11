@@ -124,9 +124,8 @@ export async function handleAgentState(workspaceOverride: string | null = null):
   const plugins = await optionalPanel(async () => {
     // 工作区对不上就现发现：在档快照只服务它自己的项目（见 pluginSnapshotWorkspace）。
     const ws = workspaceOverride !== null && workspaceOverride !== "" ? workspaceOverride : await currentWorkspace();
-    const rt = currentPluginRuntime();
-    const rtWs = getLastWorkspace();
-    if (rt !== null && (rtWs === null || rtWs === ws)) return rt.snapshot();
+    const rt = currentPluginRuntime(ws);
+    if (rt !== null) return rt.snapshot();
     if (pluginSnapshot !== null && pluginSnapshotWorkspace === ws) return pluginSnapshot;
     return pluginSnapshotLite(ws);
   });
@@ -237,9 +236,8 @@ async function pluginSnapshotLite(workspaceOverride: string | null = null, cache
  *  发现 + 决议落信任文件（下次 load 生效），留档快照同步改写（面板徽标即时反映）。 */
 export async function handlePluginDecide(pluginName: string, trusted: boolean, workspaceOverride: string | null = null): Promise<{ ok: boolean; snapshot?: PluginPanelSnapshot }> {
   const ws = workspaceOverride ?? await currentWorkspace();
-  const rt = currentPluginRuntime();
-  const rtWs = getLastWorkspace();
-  if (rt !== null && (rtWs === null || rtWs === ws)) {
+  const rt = currentPluginRuntime(ws);
+  if (rt !== null) {
     const found = await rt.trustDecide(pluginName, trusted);
     if (!found) return { ok: false };
     await rt.connectMcp(); // 信任后同样本开始生效（MCP 补连；hook 引擎已在重建后的 runtime 内）

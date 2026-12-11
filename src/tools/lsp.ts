@@ -13,6 +13,7 @@ import { extname, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../app-data";
 import { processLiveness, type ProcessLiveness } from "../process-liveness";
 import { writeFileAtomic } from "../atomic-write";
+import { enqueueByKey } from "../keyed-queue";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { killGroup, sanitizedEnv } from "./process.js";
 import { TrustStore, type TrustState } from "../agent/plugins/trust";
@@ -1267,7 +1268,7 @@ function inProcessRuntimeRecords(workspace: string, cfg: LspConfig): LspRuntimeR
  *  **合并而不是整份覆盖**：同一个工作区可能被两个 agent 同时开着（桌面双窗口、CLI + 桌面）。
  *  各写各的会把对方"活着的服务器"从状态面上抹掉——那一抹正是本批要消灭的"看不见"。
  *  留谁：别的进程留下的记录，只有**写方进程还活着**才继续有效；已不在的就清掉（不留垃圾）。 */
-const runtimePersistChains = new Map<string, Promise<unknown>>();
+const runtimePersistChains = new Map<string, Promise<void>>();
 
 export async function persistLspRuntimeState(
   workspace: string,
@@ -1278,8 +1279,7 @@ export async function persistLspRuntimeState(
   // ① 安全边界：状态目录落在工作区里就拒写（`CAIRN_LSP_HOME` 是宿主设的，不设防会被仓库带进来）
   const dirAbs = resolve(dir);
   if (dirAbs === wsAbs || dirAbs.startsWith(wsAbs + sep)) return "refused-inside-workspace";
-  const prev = runtimePersistChains.get(wsAbs) ?? Promise.resolve();
-  const run = prev.catch(() => undefined).then(async (): Promise<LspPersistOutcome> => {
+  return enqueueByKey(runtimePersistChains, wsAbs, async (): Promise<LspPersistOutcome> => {
     let cfg: LspConfig;
     try {
       cfg = loadLspConfig(wsAbs);
@@ -1305,11 +1305,6 @@ export async function persistLspRuntimeState(
       return "failed";
     }
   });
-  runtimePersistChains.set(wsAbs, run);
-  void run.finally(() => {
-    if (runtimePersistChains.get(wsAbs) === run) runtimePersistChains.delete(wsAbs);
-  });
-  return run;
 }
 
 /** 读盘上那份；不存在、坏 JSON、或写着别的工作区 ⇒ 什么都没有（宁缺勿串号）。 */

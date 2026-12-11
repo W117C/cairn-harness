@@ -97,8 +97,9 @@ export async function loadUserAgentRoles(opts: { home?: string } = {}): Promise<
   const roles: UserAgentRole[] = [];
   const warnings: string[] = [];
   const byName = new Map<string, UserAgentRole>();
-  for (const dir of [...USER_AGENT_SOURCES].sort((a, b) => a.priority - b.priority)) {
-    const one = await readOneDir(dir, home);
+  const sources = [...USER_AGENT_SOURCES].sort((a, b) => a.priority - b.priority);
+  const loaded = await Promise.all(sources.map((dir) => readOneDir(dir, home)));
+  for (const one of loaded) {
     warnings.push(...one.warnings);
     for (const r of one.entries) {
       const hit = byName.get(r.name);

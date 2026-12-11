@@ -353,6 +353,39 @@ describe("会话列表只读头 + 行数增量计数", () => {
     expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(3);
   });
 
+  it("旧日志有无法解码的字节时，接着追加仍按磁盘字节数计行", async () => {
+    const id = await createSession(root, "旧字节");
+    const p = pathOf(root, id);
+    await writeFile(p, Buffer.from([0xff, 0x0a]));
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(1);
+    await appendFile(p, "a\n", "utf8");
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(2);
+  });
+
+  it("续写补全一个被拆开的 Unicode 空白字符时，不把它算作事件", async () => {
+    const id = await createSession(root, "空白字符");
+    const p = pathOf(root, id);
+    const blank = Buffer.from("\u3000\n");
+    await writeFile(p, blank.subarray(0, 1));
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(1);
+    await appendFile(p, blank.subarray(1));
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(0);
+  });
+
+  it("同一个文件被等长修整并保留修改时间时，重新数事件行", async () => {
+    const id = await createSession(root, "等长修整");
+    const p = pathOf(root, id);
+    const time = new Date("2026-01-01T00:00:00Z");
+    await writeFile(p, "a\nb\n");
+    await utimes(p, time, time);
+    const old = await stat(p);
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(2);
+    await writeFile(p, "ab\n\n");
+    await utimes(p, time, time);
+    expect(await stat(p)).toMatchObject({ ino: old.ino, size: old.size, mtimeMs: old.mtimeMs });
+    expect((await listSessions(root)).find((s) => s.id === id)?.lines).toBe(1);
+  });
+
   it("超长未收尾尾段（>4KB 崩溃半写）：当场如实计 1，补全后不双计", async () => {
     const id = await createSession(root, "长尾");
     const p = pathOf(root, id);

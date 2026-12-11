@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createEventLog, numericCompactionIds, replay, type AgentEvent } from "../src/events";
+import { createEventLog, numericCompactionIds, replay, type AgentEvent, type CompactionEvent } from "../src/events";
 import { projectContext, summaryEnvelope } from "../src/agent/context";
 import {
   DEFAULT_COMPACTION_CONFIG,
@@ -44,7 +44,7 @@ function call(id: string, name: string, args: Record<string, unknown>): AgentEve
 function result(callId: string, output: string): AgentEvent {
   return { type: "tool_result", callId, ok: true, output };
 }
-function compactionEvent(ids: number[], offset: number, summary: string): AgentEvent {
+function compactionEvent(ids: number[], offset: number, summary: string): CompactionEvent {
   return { type: "compaction", trigger: "auto", reason: "threshold", compressed_event_ids: ids, summary, summary_offset: offset, tokens_before: 999, tokens_after: 100 };
 }
 
@@ -67,6 +67,17 @@ const SHORT_SUMMARY = [
 ].join("\n");
 
 const TINY = { inputLimit: 1000, maxOutputReserve: 100, tailMinTokens: 50, tailMaxTokens: 200, retryBackoffMs: 1 };
+
+it("keeps a long native reasoning stream in one atomic unit", () => {
+  const fragment: AgentEvent = {
+    type: "thinking_delta", callId: "response", text: "progress", reasoning: { id: "native", source: "fixture" },
+  };
+  const fragments = Array<AgentEvent>(150_000).fill(fragment);
+  const units = atomicUnits([user("start"), ...fragments, { type: "usage", inputTokens: 1, outputTokens: 1 }]);
+  expect(units).toHaveLength(1);
+  expect(units[0]).toMatchObject({ lo: 2, hi: 150_001 });
+  expect(units[0]?.ids).toHaveLength(fragments.length);
+});
 
 describe("token 估算与触发判定", () => {
   it("chars/4 估算 + usage 事件校准", () => {
@@ -446,6 +457,15 @@ describe("手动 /compact 与压缩卡", () => {
       expect(payload).toHaveProperty(key);
     }
     expect(payload.trigger).toBe("manual");
+  });
+
+  it("压缩卡可显示超过函数参数上限的事件范围", () => {
+    const count = 180_000;
+    const ids = Array.from({ length: count }, (_, i) => count - i);
+    const event = compactionEvent(ids, count + 1, "long session summary");
+    expect(compactionCardPayload(event)).toMatchObject({
+      compressedCount: count, compressedRange: { from: 1, to: count },
+    });
   });
 
   it("程序化 Files 兜底：摘要缺 Relevant Files 段时强制补", async () => {

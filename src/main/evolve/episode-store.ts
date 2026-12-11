@@ -8,8 +8,9 @@
 //  · 写索引用原子写，但索引不是事实源，丢了可以重建。
 
 import { createHash } from "node:crypto";
-import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { constants, type BigIntStats } from "node:fs";
+import { mkdir, open, readFile, stat, type FileHandle } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { AgentEvent } from "../../events";
 import {
   finalOutcomeOf,
@@ -26,6 +27,8 @@ import {
   type ProjectEpisodeInput,
 } from "../../agent/evolve/episode";
 import { writeFileAtomic } from "../../atomic-write";
+import { readFilePrefix, sameFileVersion } from "../../fs-safe-read";
+import { enqueueByKey } from "../../keyed-queue";
 import { EVOLVE_DIR, evolveDirFor } from "./paths";
 import { readAssignment } from "./assignment-store";
 import { FeedbackStore, type FeedbackRecord } from "../feedback";
@@ -137,6 +140,14 @@ export interface LoadedEpisodes {
   badLines: number;
   duplicateIds: number;
   rawLines: number;
+  readError?: string;
+}
+
+/** Experiment budgets and verdicts require all of the recorded outcomes. */
+export function episodeLedgerIssue(ledger: LoadedEpisodes): string | null {
+  if (ledger.readError !== undefined) return "Episode 账读不了：" + ledger.readError;
+  if (ledger.badLines > 0) return `Episode 账含 ${ledger.badLines} 条损坏记录`;
+  return null;
 }
 
 /** 读整份 Episode 账。文件缺失 = 空账（首启正常）；坏行只丢那一条；重复 id 后写者胜。 */
@@ -144,9 +155,16 @@ export async function loadEpisodes(workspace: string): Promise<LoadedEpisodes> {
   let raw: string;
   try {
     raw = await readFile(episodesPathFor(workspace), "utf8");
-  } catch {
-    return { episodes: [], badLines: 0, duplicateIds: 0, rawLines: 0 };
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+    return { episodes: [], badLines: 0, duplicateIds: 0, rawLines: 0,
+      ...(missing ? {} : { readError: error instanceof Error ? error.message : String(error) }) };
   }
+  const { byId, ...counts } = parseEpisodeLedger(raw);
+  return { episodes: [...byId.values()], ...counts };
+}
+
+function parseEpisodeLedger(raw: string) {
   const byId = new Map<string, EpisodeRecord>();
   let badLines = 0;
   let duplicateIds = 0;
@@ -162,7 +180,7 @@ export async function loadEpisodes(workspace: string): Promise<LoadedEpisodes> {
     if (byId.has(parsed.id)) duplicateIds += 1;
     byId.set(parsed.id, parsed);
   }
-  return { episodes: [...byId.values()], badLines, duplicateIds, rawLines };
+  return { byId, badLines, duplicateIds, rawLines };
 }
 
 export interface AppendEpisodeResult {
@@ -170,14 +188,80 @@ export interface AppendEpisodeResult {
   written: boolean;
 }
 
-/** 追加一条 Episode。同 id 已存在 ⇒ 不重复写（跨进程竞态由读侧去重兜住）。 */
+interface EpisodeWriteIndex {
+  version: BigIntStats;
+  ids: Set<string>;
+  needsNewline: boolean;
+}
+
+const writeQueues = new Map<string, Promise<void>>();
+const writeIndexes = new Map<string, EpisodeWriteIndex>();
+const MAX_WRITE_INDEXES = 8;
+const MAX_INDEXED_LEDGER_BYTES = 64n * 1024n * 1024n;
+
+function rememberWriteIndex(path: string, index: EpisodeWriteIndex): void {
+  writeIndexes.delete(path);
+  if (index.version.size > MAX_INDEXED_LEDGER_BYTES) return;
+  if (writeIndexes.size >= MAX_WRITE_INDEXES) {
+    const oldest = writeIndexes.keys().next().value;
+    if (oldest !== undefined) writeIndexes.delete(oldest);
+  }
+  writeIndexes.set(path, index);
+}
+
+async function readWriteIndex(file: FileHandle, path: string, initial: BigIntStats): Promise<EpisodeWriteIndex> {
+  let version = initial;
+  // Concurrent appends by a different process can move the end during a read.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const raw = await readFilePrefix(file, Buffer.allocUnsafe(Number(version.size)));
+    const after = await file.stat({ bigint: true });
+    if (BigInt(raw.length) === version.size && sameFileVersion(version, after)) {
+      return {
+        version,
+        ids: new Set(parseEpisodeLedger(raw.toString("utf8")).byId.keys()),
+        needsNewline: raw.length > 0 && raw.at(-1) !== 0x0a,
+      };
+    }
+    version = after;
+  }
+  throw new Error(`Episode 账在读取时发生变化：${path}`);
+}
+
+/** 同进程按路径合并重复写入，跨进程追加仍由读侧按 id 去重。 */
 export async function appendEpisode(workspace: string, episode: EpisodeRecord): Promise<AppendEpisodeResult> {
   const path = episodesPathFor(workspace);
-  const existing = await loadEpisodes(workspace);
-  if (existing.episodes.some((item) => item.id === episode.id)) return { path, written: false };
-  await mkdir(evolveDirFor(workspace), { recursive: true });
-  await appendFile(path, JSON.stringify(episode) + "\n", "utf8");
-  return { path, written: true };
+  return enqueueByKey(writeQueues, path, async () => {
+    await mkdir(dirname(path), { recursive: true });
+    const file = await open(path, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NONBLOCK ?? 0));
+    try {
+      const version = await file.stat({ bigint: true });
+      if (!version.isFile()) throw new Error(`Episode 账不是普通文件：${path}`);
+      let index = writeIndexes.get(path);
+      if (index === undefined || !sameFileVersion(index.version, version)) {
+        index = await readWriteIndex(file, path, version);
+        rememberWriteIndex(path, index);
+      }
+      if (index.ids.has(episode.id)) return { path, written: false };
+
+      const line = JSON.stringify(episode);
+      const data = Buffer.from((index.needsNewline ? "\n" : "") + line + "\n");
+      const { bytesWritten } = await file.write(data);
+      if (bytesWritten !== data.length) throw new Error(`Episode 记录写入不完整：${path}`);
+
+      const after = await file.stat({ bigint: true }).catch(() => null);
+      // 同一进程的写入已串行。其它进程追加造成长度偏离时，下次重新读账。
+      if (after !== null && after.size === index.version.size + BigInt(data.length)) {
+        const recorded = parseEpisodeLine(line);
+        if (recorded !== null) index.ids.add(recorded.id);
+        rememberWriteIndex(path, { version: after, ids: index.ids, needsNewline: false });
+      } else {
+        writeIndexes.delete(path);
+      }
+      return { path, written: true };
+    } finally {
+      await file.close();
+    }
+  });
 }
 
 export async function sha256File(path: string): Promise<string | null> {
@@ -268,6 +352,7 @@ export interface RecordEpisodeInput {
   workspace: string;
   sessionId: string;
   logPath: string;
+  logSha256?: string;
   observedAt?: number;
   startedAt?: number | null;
   endedAt?: number | null;
@@ -286,7 +371,7 @@ export interface RecordedEpisode {
 
 /** 收束缝的一行入口：算日志哈希/起止时刻 → 投影 → 追加。失败由调用方处置（不许阻塞主流程）。 */
 export async function recordEpisode(input: RecordEpisodeInput): Promise<RecordedEpisode> {
-  const logSha256 = await sha256File(input.logPath);
+  const logSha256 = input.logSha256 ?? await sha256File(input.logPath);
   const startedAt = input.startedAt === undefined ? sessionStartedAt(input.events) : input.startedAt;
   const endedAt = input.endedAt === undefined ? await fileMtimeMs(input.logPath) : input.endedAt;
   const observedAt = input.observedAt ?? Date.now();

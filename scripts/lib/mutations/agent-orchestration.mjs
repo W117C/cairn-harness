@@ -335,7 +335,10 @@ export const MUTATIONS = [
     src: "src/agent/worker-report.ts",
     test: "tests/worker-evidence.test.ts",
     desc: "被权限门拒掉的写也算「改过盘」⇒ 一次没落盘的 tool_call 就把绿证据打成 stale（读数反过来不诚实）",
-    apply: (s) => s.replace("      if ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args)) lastWrite = i;", "      if (c !== undefined && mayHaveWrittenDisk(c.name, c.args)) lastWrite = i;"),
+    apply: (s) => s.replace(
+      "          ((e.ok || e.fusedWrite === true) && c !== undefined && mayHaveWrittenDisk(c.name, c.args))) lastWrite = i;",
+      "          (c !== undefined && mayHaveWrittenDisk(c.name, c.args))) lastWrite = i;",
+    ),
     expectFail: "被拒的写（ok:false）不构成过期证据",
   },
     // ---- W3② 价格标签（tests/worker-spent-usd.test.ts）：钱的话只准一处说，且不可知 ≠ 免费 ----
@@ -769,7 +772,7 @@ export const MUTATIONS = [
     src: "src/agent/worker-report.ts",
     test: "tests/verify-attribution-exits.test.ts",
     desc: "worker 证据那格恒假 ⇒ 环境红落成 failed；级联升档与 bandit 奖励都只读这一格（一只缝不是两只），于是「换个更贵的模型重跑一个装不上工具链的错」成为默认行为",
-    apply: (s) => s.replace("      if (!e.ok && isEnvVerifyCause(e.cause)) return;", "      if (false) return;"),
+    apply: (s) => s.replace('  return event.type === "verify_result" && (event.ok || !isEnvVerifyCause(event.cause));', '  return event.type === "verify_result";'),
     expectFail: "出口②：环境拍不把 worker 证据判成 failed（级联升档与 bandit 只由这一格驱动）",
   },
   {
@@ -778,7 +781,10 @@ export const MUTATIONS = [
     test: "tests/instruction-provenance.test.ts",
     desc: "共用实现里只留角色行那一臂、摘掉控制标签臂 ⇒ 四处出口同时失去中和而「函数还在」：" +
       "钉在唯一取料点上，不给四臂各造一条会各自漂移的尺",
-    apply: (s) => s.replace("    .replace(CONTROL_TAG, (m) => m.replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\"))\n", ""),
+    apply: (s) => s.replace(
+      'text.slice(0, end).replace(CONTROL_TAG, (m) => m.replace(/[<>]/g, (ch) => ch === "<" ? "&lt;" : "&gt;"))',
+      "text.slice(0, end)",
+    ),
     expectFail: "入口① 工具输出（prune 之前的原文）",
   },
   // ---- 「自定义子智能体」簇：角色落流 / 点名解析 / 重派整包转发 / 面板载荷 ----

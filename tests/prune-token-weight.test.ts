@@ -46,4 +46,18 @@ describe("prune 的 token 计量按字重（能力 9 成本面）", () => {
     expect(r.why).toBe("saved");
     expect(r.savedTokens).toBeGreaterThanOrEqual(1400);
   });
+
+  it("recalculates the token estimate when a reused tool result changes", () => {
+    const old = { type: "tool_result" as const, callId: "old", ok: true, output: cjk(2500) };
+    const events: AgentEvent[] = [
+      { type: "user_message", content: "read config" },
+      { type: "tool_call", id: "old", name: "read_file", args: { path: "config.txt" } },
+      old,
+      ...round("latest", ascii(8_000)),
+    ];
+    const input = { events, config: { protectTokens: 1_000, minimumTokens: 500, recentRounds: 1 } };
+    expect(computePrune(input).why).toBe("saved");
+    old.output = "brief";
+    expect(computePrune(input).why).toBe("too-small");
+  });
 });

@@ -119,6 +119,18 @@ describe("实验存储", () => {
     await expect(createExperiment(workspace, experiment(workspace))).rejects.toThrow(/已存在/u);
   });
 
+  it("并发提交同一实验时只登记一份预注册记录", async () => {
+    const workspace = await tempWorkspace();
+    const records = Array.from({ length: 8 }, (_, index) => experiment(workspace, { hypothesis: `方案 ${index}` }));
+    const results = await Promise.allSettled(records.map((record) => createExperiment(workspace, record)));
+    const winner = results.findIndex((result) => result.status === "fulfilled");
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === "rejected") expect(result.reason.message).toContain("预注册不可覆盖");
+    }
+    expect(await loadExperiment(workspace, records[0]!.id)).toEqual(records[winner]);
+  });
+
   it("按 Episode 的 sidecar 分配聚合分析并落结果；裁决后不再继续分配", async () => {
     const workspace = await tempWorkspace();
     const { active } = await seedPlaybook(workspace);

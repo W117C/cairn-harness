@@ -1,8 +1,7 @@
 import type { AgentEvent, CardActionEvent, VerifyResultEvent } from "../events/types";
 import { ORCHESTRATION_LEASE_MS } from "./types";
-import { expandRuntimeFlow, runtimeGroups } from "./control-node";
 import { writeScopesConflict } from "./schedule";
-import { parsePlan } from "./validate";
+import { compilePlan } from "./validate";
 import type {
   ControlAction,
   OrchestrationStamp,
@@ -71,16 +70,16 @@ export function projectOrchestration(events: readonly AgentEvent[]): Orchestrati
     const id = index + 1;
     if (typeof event.ts === "number" && Number.isFinite(event.ts)) view.now = Math.max(view.now, event.ts);
     if (event.type === "plan_proposed" && event.plan.orchestration) {
-      let proposed;
-      try { proposed = parsePlan(event.plan.orchestration); }
+      let compiled;
+      try { compiled = compilePlan(event.plan.orchestration); }
       catch { anomaly(id, "invalid orchestration plan"); continue; }
-      const previous = own(view.plans, proposed.plan_id);
-      if (previous && (proposed.version <= previous.plan.version || Object.values(previous.tasks).some(live))) {
+      const { plan, groups } = compiled;
+      const previous = own(view.plans, plan.plan_id);
+      if (previous && (plan.version <= previous.plan.version || Object.values(previous.tasks).some(live))) {
         anomaly(id, "duplicate/stale plan version or previous run still live"); continue;
       }
-      const plan = structuredClone(proposed);
       const controls = Object.fromEntries(
-        (plan.flow ? runtimeGroups(expandRuntimeFlow(plan.flow)) : []).map((group) => [group.id, {
+        groups.map((group) => [group.id, {
           group_id: group.id,
           status: "pending",
           strategy: group.strategy,

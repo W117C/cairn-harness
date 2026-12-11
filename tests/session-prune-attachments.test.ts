@@ -3,18 +3,31 @@
 // 需要时 read_file 取回」，而那七个工具第一句就拒绝对路径 ⇒ 空话）。
 // 这里跑的是 createSessionProvider 的真实 assemble() 路径——只测 computePrune 纯函数
 // 不足以证明这条：那正是本仓反复点名的「两头断」。
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { readdirSync, realpathSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, type AgentEvent } from "../src/events";
 import { createSessionProvider } from "../src/agent/session-provider";
-import { PRUNED_PLACEHOLDER } from "../src/agent/prune";
+import { attachmentPathFor, PRUNED_PLACEHOLDER } from "../src/agent/prune";
+import { read_file } from "../src/tools/read_file";
 import { prefixChurn, serializeLayer } from "../src/agent/prefix-churn";
 import type { GlmMessage } from "../src/providers/glm";
 
 vi.mock("../src/agent/memory/inject", async () =>
   (await import("./helpers/memory-inject-mock")).memoryInjectMock({ project: null, global: null }));
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, readdirSync: vi.fn(fs.readdirSync) };
+});
+
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return { ...fs, readdir: vi.fn(fs.readdir) };
+});
 
 const KB = 1024;
 let dir = "";
@@ -44,19 +57,26 @@ async function seed(): Promise<void> {
   await append([...round(1, "F"), ...round(2, "G"), ...round(3, "H"), ...round(4, "I")]);
 }
 
-async function oneRequest(pruneBatching: boolean | { requireCacheHit: boolean } = false): Promise<GlmMessage[]> {
-  const captured: GlmMessage[][] = [];
+function requestReader(pruneBatching: boolean | { requireCacheHit: boolean }, workspace: string): () => Promise<GlmMessage[]> {
+  let captured: GlmMessage[] = [];
   const provider = createSessionProvider(logPath, {
     map: false,
-    workspace: dir,
+    workspace,
     ...(pruneBatching ? { pruneBatching, ctxWindow: 1_000_000, model: "deepseek-v4-pro" } : {}),
     transport: async function* (messages) {
-      captured.push(messages);
+      captured = messages;
       yield { type: "assistant_message", content: "收到" };
     },
   });
-  for await (const _ of provider.stream([])) { /* drain */ }
-  return captured[0] ?? [];
+  return async () => {
+    captured = [];
+    for await (const _ of provider.stream([])) { /* drain */ }
+    return captured;
+  };
+}
+
+async function oneRequest(pruneBatching: boolean | { requireCacheHit: boolean } = false, workspace = dir): Promise<GlmMessage[]> {
+  return requestReader(pruneBatching, workspace)();
 }
 
 afterEach(async () => {
@@ -65,14 +85,22 @@ afterEach(async () => {
 });
 
 describe("prune 存盘回取的生产入口", () => {
-  // 生产这一跳**今天没把 workspace 传进 computePrune**（`session-provider.ts` 的实参只有 events/attachmentsDir/
-  // sessionId），而附件目录与会话日志同级 ⇒ 落位判定走「区外/未知」那一案。#33 的裁决＝分案改文案、
-  // 不给 read_file 开第二根允许例，所以这两格钉的是「没接上时不许说谎 + 能力仍然真落盘」，
-  // 而不是旧写法那句「打桩带绝对路径」——那正是被冻进用例里的假承诺。
-  // 接线（把这层已有的 opts.workspace 传下去）在别人在飞的那支文件里，登记为任务 #3 的余下半格。
-  it("①生产形状（组装点未传 workspace）：递诚实话，且不递任何模型用不了的路径", async () => {
+  it("工作区内的附件提供真实相对路径，原文可取回", async () => {
     await seed();
     const msgs = await oneRequest();
+    const stub = msgs.find((message) => message.tool_call_id === "F");
+    expect(stub?.content).toContain(PRUNED_PLACEHOLDER);
+    const relative = stub?.content?.match(/原文已存附件 (prune-attachments\/\S+\.txt)，/u)?.[1];
+    expect(relative).toBeDefined();
+    expect(await readFile(join(dir, relative!), "utf8")).toBe("F".repeat(120 * KB));
+    const recovered = await read_file.run({ path: relative }, { workspace: dir, callId: "recover-prune" });
+    expect(recovered.ok).toBe(true);
+    expect(recovered.output).toContain("F".repeat(100));
+  });
+
+  it("工作区外的附件给出真实说明，不向模型提供路径", async () => {
+    await seed();
+    const msgs = await oneRequest(false, tmpdir() + "/different-workspace");
     const stubbed = msgs.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith(PRUNED_PLACEHOLDER));
     expect(stubbed.length).toBeGreaterThan(0);
     for (const m of stubbed) {
@@ -105,6 +133,95 @@ describe("prune 存盘回取的生产入口", () => {
     await oneRequest();
     const after = await readdir(join(dir, "prune-attachments"));
     expect(after.sort()).toEqual(first.sort());
+  });
+
+  it("同一次调用的两份旧回执各自可取回，重开会话仍指向原文", async () => {
+    dir = await mkdtemp(join(tmpdir(), "prune-multiple-results-"));
+    logPath = join(dir, "events.jsonl");
+    await append([
+      ...round(1, "F"), { type: "tool_result", callId: "F", ok: true, output: "S".repeat(120 * KB) },
+      ...round(2, "G"), ...round(3, "H"), ...round(4, "I"),
+    ]);
+
+    const messages = await oneRequest();
+    const content = messages.find((m) => m.tool_call_id === "F")?.content ?? "";
+    const paths = [...content.matchAll(/原文已存附件 (prune-attachments\/\S+\.txt)，/gu)].map((match) => match[1]!);
+    expect(new Set(paths).size).toBe(2);
+    expect(await Promise.all(paths.map((path) => readFile(join(dir, path), "utf8")))).toEqual([
+      "F".repeat(120 * KB), "S".repeat(120 * KB),
+    ]);
+    expect(await oneRequest(true)).toEqual(messages);
+  });
+
+  it("resolves a directory of stored prune attachments once while preserving the model request", async () => {
+    dir = await mkdtemp(join(tmpdir(), "prune-resolve-once-"));
+    logPath = join(dir, "events.jsonl");
+    const events: AgentEvent[] = [];
+    for (let i = 0; i < 100; i++) {
+      const callId = `configuration-${i}`;
+      events.push(
+        { type: "user_message", content: `检查配置 ${i}` },
+        { type: "tool_call", id: callId, name: "read_file", args: { path: `${callId}.txt` } },
+        { type: "tool_result", callId, ok: true, output: "example configuration line\n".repeat(150) },
+      );
+    }
+    await append(events);
+    const attachments = join(dir, "prune-attachments");
+    await mkdir(attachments);
+    await writeFile(join(attachments, "unrelated.txt"), "另一个会话的附件");
+    const realAttachments = realpathSync.native(attachments);
+    const resolve = vi.spyOn(realpathSync, "native");
+    const scans = [vi.mocked(readdirSync), vi.mocked(readdir)];
+    try {
+      const attachmentResolutions = () => resolve.mock.calls.filter(([path]) => String(path).startsWith(attachments)).length;
+      const attachmentScans = () => scans.reduce((total, scan) =>
+        total + scan.mock.calls.filter(([path]) => path === attachments || path === realAttachments).length, 0);
+      const first = await oneRequest();
+      expect((await readdir(attachments)).length).toBeGreaterThan(50);
+      expect(attachmentResolutions()).toBeLessThanOrEqual(2);
+      resolve.mockClear();
+      for (const scan of scans) scan.mockClear();
+      const second = await oneRequest();
+      expect(second).toEqual(first);
+      expect(attachmentResolutions()).toBeLessThanOrEqual(2);
+      expect(attachmentScans()).toBe(1);
+
+      const lost = attachmentPathFor(attachments, "events", "configuration-0");
+      await unlink(lost);
+      expect(await oneRequest()).toEqual(first);
+      expect(await readFile(lost, "utf8")).toBe("example configuration line\n".repeat(150));
+
+      const request = requestReader(false, dir);
+      await delay(10);
+      expect(await request()).toEqual(first);
+      const before = await stat(attachments, { bigint: true });
+      for (const scan of scans) scan.mockClear();
+      expect(await request()).toEqual(first);
+      if (before.ctimeNs % 1_000_000n !== 0n && before.ctimeNs + 2_000_000n < BigInt(Date.now()) * 1_000_000n) {
+        expect(attachmentScans()).toBe(0);
+      }
+
+      await rename(attachments, join(dir, "previous-attachments"));
+      await mkdir(attachments);
+      await mkdir(lost);
+      const replaced = await request();
+      expect(replaced.find((message) => message.tool_call_id === "configuration-0")?.content)
+        .toBe("example configuration line\n".repeat(150));
+      expect(replaced.find((message) => message.tool_call_id === "configuration-1")?.content).toContain(PRUNED_PLACEHOLDER);
+    } finally {
+      resolve.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps the original result when its attachment name is occupied by a directory (batching %s)", async (batching) => {
+    await seed();
+    const attachments = join(dir, "prune-attachments");
+    await mkdir(attachmentPathFor(attachments, "events", "F"), { recursive: true });
+
+    const messages = await oneRequest(batching);
+    expect(messages.find((message) => message.tool_call_id === "F")?.content).toBe("F".repeat(120 * KB));
+    expect(messages.find((message) => message.tool_call_id === "G")?.content).toContain(PRUNED_PLACEHOLDER);
+    expect(await readFile(attachmentPathFor(attachments, "events", "G"), "utf8")).toBe("G".repeat(120 * KB));
   });
 
   it("reuses earlier pruning across provider instances while new results wait for a batch", async () => {

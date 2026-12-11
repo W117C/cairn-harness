@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { relative, resolve, sep } from "node:path";
-import { sanitizedEnv } from "./process.js";
+import { killGroup, spawnTracked } from "./process.js";
 
 // 统一用 @vscode/ripgrep 自带的预编译二进制（本机 PATH 没有 rg，禁 spawn("rg")）。
 // 不能静态 import：该包会被打进 Electron main bundle，__dirname 丢失后其平台二进制
@@ -58,68 +57,87 @@ function toRelative(workspace: string, p: string): string {
 
 /** 输出累积上限（C10，审查 P2）：rg 全量 stdout 无上限拼接在大仓库可 OOM——达到上限即杀进程
  *  并报错（fail-visible），不静默截断。32MB ≈ 数万条 --json 事件，正常检索远达不到。 */
-const RG_OUTPUT_CAP_BYTES = 32 * 1024 * 1024;
+export const RG_OUTPUT_CAP_BYTES = 32 * 1024 * 1024;
 /** 子进程超时（C10）：无超时 + 无 kill = 大仓库长挂。60s 与 run_shell 既有超时同量级。 */
-const RG_TIMEOUT_MS = 60_000;
+export const RG_TIMEOUT_MS = 60_000;
 
-/** 跑 rg --json，把 match 事件收成 RawMatch[]；子进程失败抛错（含 stderr 摘要）。 */
-export function runRgJson(workspace: string, args: string[]): Promise<RawMatch[]> {
+/** Collect a bounded ripgrep response under the invoking tool's cancellation signal. */
+export async function runRgText(
+  workspace: string,
+  args: string[],
+  opts: { tool: "grep" | "glob"; timeoutMessage: string; outputLimitMessage: string; signal?: AbortSignal },
+): Promise<string> {
+  opts.signal?.throwIfAborted();
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(rgBinary(), args, { cwd: workspace, env: sanitizedEnv() }); // D1：env 消毒
+    const { child, dispose } = spawnTracked(rgBinary(), args, {
+      cwd: workspace,
+      timeoutMs: RG_TIMEOUT_MS,
+      onTimeout: () => fail(new Error(opts.timeoutMessage)),
+    });
     let stdout = "";
     let stderr = "";
     let settled = false;
     let bytes = 0;
-    const killWith = (msg: string): void => {
-      if (settled) return;
+    const cleanup = (): boolean => {
+      if (settled) return false;
       settled = true;
-      child.kill("SIGKILL");
-      rejectPromise(new Error(msg));
+      dispose();
+      opts.signal?.removeEventListener("abort", onAbort);
+      return true;
     };
-    const timer = setTimeout(() => killWith(`grep: rg 超时（${String(RG_TIMEOUT_MS / 1000)}s，已终止——查询面过大或输出异常）`), RG_TIMEOUT_MS);
-    timer.unref?.();
-    const onFail = (err: unknown): void => {
+    const fail = (error: unknown): void => {
+      if (cleanup()) rejectPromise(error);
+    };
+    const stop = (error: unknown): void => {
+      if (!cleanup()) return;
+      killGroup(child);
+      rejectPromise(error);
+    };
+    const onAbort = (): void => stop(opts.signal?.reason);
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
       if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      rejectPromise(err instanceof Error ? err : new Error(String(err)));
-    };
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (d: string) => {
-      stdout += d;
-      bytes += Buffer.byteLength(d);
-      if (bytes > RG_OUTPUT_CAP_BYTES) killWith(`grep: rg 输出超过 ${String(RG_OUTPUT_CAP_BYTES / 1024 / 1024)}MB 上限，已终止（请收窄查询范围）`);
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > RG_OUTPUT_CAP_BYTES) stop(new Error(opts.outputLimitMessage));
+      else stdout += chunk;
     });
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => { stderr += d; });
-    child.on("error", onFail);
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => {
+      if (stderr.length < 200) stderr += chunk.slice(0, 200 - stderr.length);
+    });
+    child.on("error", fail);
     child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (code !== 0 && code !== 1) {
-        // rg 退出码：0=有命中，1=无命中，2+=出错
-        rejectPromise(new Error(`grep: rg 退出码 ${code}${stderr ? ": " + stderr.slice(0, 200) : ""}`));
-        return;
-      }
-      const matches: RawMatch[] = [];
-      for (const line of stdout.split("\n")) {
-        if (!line) continue;
-        let obj: { type: string; data?: { path?: { text?: string }; line_number?: number; lines?: { text?: string } } };
-        try { obj = JSON.parse(line); } catch { continue; } // 坏行跳过，不让单条坏 JSON 炸整个输出
-        if ((obj.type !== "match" && obj.type !== "context") || !obj.data) continue;
-        const p = obj.data.path?.text ?? "";
-        const lineNo = obj.data.line_number ?? 0;
-        const text = obj.data.lines?.text ?? "";
-        if (!p || lineNo < 1) continue;
-        matches.push({
-          path: toRelative(workspace, p),
-          line: lineNo,
-          text: text.replace(/\n$/, ""),
-          ...(obj.type === "context" ? { ctx: true as const } : {}),
-        });
-      }
-      resolvePromise(matches);
+      if (code !== 0 && code !== 1) fail(new Error(`${opts.tool}: rg 退出码 ${code}${stderr ? ": " + stderr : ""}`));
+      else if (cleanup()) resolvePromise(stdout);
     });
   });
+}
+
+/** Parse the match and context events emitted by rg --json. */
+export async function runRgJson(workspace: string, args: string[], signal?: AbortSignal): Promise<RawMatch[]> {
+  const stdout = await runRgText(workspace, args, {
+    tool: "grep",
+    signal,
+    timeoutMessage: `grep: rg 超时（${String(RG_TIMEOUT_MS / 1000)}s，已终止——查询面过大或输出异常）`,
+    outputLimitMessage: `grep: rg 输出超过 ${String(RG_OUTPUT_CAP_BYTES / 1024 / 1024)}MB 上限，已终止（请收窄查询范围）`,
+  });
+  const matches: RawMatch[] = [];
+  for (const line of stdout.split("\n")) {
+    if (!line) continue;
+    let obj: { type: string; data?: { path?: { text?: string }; line_number?: number; lines?: { text?: string } } } | null;
+    try { obj = JSON.parse(line); } catch { continue; }
+    if (!obj || (obj.type !== "match" && obj.type !== "context") || !obj.data) continue;
+    const p = obj.data.path?.text ?? "";
+    const lineNo = obj.data.line_number ?? 0;
+    const text = obj.data.lines?.text ?? "";
+    if (!p || lineNo < 1) continue;
+    matches.push({
+      path: toRelative(workspace, p),
+      line: lineNo,
+      text: text.replace(/\n$/, ""),
+      ...(obj.type === "context" ? { ctx: true as const } : {}),
+    });
+  }
+  return matches;
 }

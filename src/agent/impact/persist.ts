@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import type { ScannedFile } from "../map/build.js";
+import { matchesScannedVersion, type ScannedFile } from "../map/build.js";
 import type { AttributionStats } from "./attribution.js";
 import type { ImpactEdge, ImpactGraph, ImpactSite } from "./index.js";
 
@@ -26,6 +26,7 @@ export interface ImpactIndexFingerprint {
   rel: string;
   mtimeMs: number;
   size: number;
+  sourceVersion?: string;
 }
 
 /** 落盘形状：Map 展开成按 symbol 排序的条目数组（JSON 没有有序 Map，且确定性可逐字 diff）。 */
@@ -36,7 +37,7 @@ export interface ImpactIndexArtifact {
   files: string[];
   candidates: number;
   cap: number;
-  /** 与 tags 缓存同源的 {mtime,size} 指纹，按 rel 排序——两层判据同尺，
+  /** 与 tags 缓存同源的文件指纹，按 rel 排序——两层判据同尺，
    *  不会出现「索引说新、tags 缓存说旧」的劈叉。 */
   fingerprints: ImpactIndexFingerprint[];
   defs: { symbol: string; sites: ImpactSite[] }[];
@@ -110,7 +111,7 @@ export async function loadImpactIndex(
       return null; // 三态计数缺失 ⇒ 读端会说不出"排除了几处"，宁miss重建
     }
     // 全量文件指纹逐项核对（「同 sha＋全量文件 hash 命中」）：文件集同序比对，任一
-    // rel/mtime/size 不符即 miss——文件被改过、增删过、换了帽都不许吃旧图。
+    // 路径或文件版本不符即 miss——文件被改过、增删过、换了帽都不许吃旧图。
     const current = [...files].sort((x, y) => (x.rel < y.rel ? -1 : x.rel > y.rel ? 1 : 0));
     if (a.files.length !== current.length || a.fingerprints.length !== current.length) return null;
     for (let i = 0; i < current.length; i++) {
@@ -118,7 +119,7 @@ export async function loadImpactIndex(
       if (a.files[i] !== current[i].rel) return null;
       if (fp === null || typeof fp !== "object") return null;
       if (fp.rel !== current[i].rel) return null;
-      if (fp.mtimeMs !== current[i].mtimeMs || fp.size !== current[i].size) return null;
+      if (!matchesScannedVersion(current[i], fp)) return null;
     }
     const defs = new Map<string, ImpactSite[]>();
     for (const e of a.defs) defs.set(e.symbol, e.sites);
@@ -165,7 +166,7 @@ export async function saveImpactIndex(
       candidates: graph.candidates,
       cap: graph.cap,
       fingerprints: files
-        .map((f) => ({ rel: f.rel, mtimeMs: f.mtimeMs, size: f.size }))
+        .map(({ rel, mtimeMs, size, sourceVersion }) => ({ rel, mtimeMs, size, sourceVersion }))
         .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0)),
       defs: [...graph.defs.entries()]
         .map(([symbol, sites]) => ({ symbol, sites }))

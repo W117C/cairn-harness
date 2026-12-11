@@ -6,7 +6,7 @@ import { parsePlan } from "./validate";
 import { nextActions } from "./schedule";
 import type { RoundArbiter, RoundDecision } from "./round-arbiter";
 import { ORCHESTRATION_LEASE_MS } from "./types";
-import type { ControlCommand, ExecutionBackend, ExecutionRequest, ExecutionResult, OrchestrationStamp, OrchestrationView, RuntimeControlEvent, RuntimeControlGroup, RuntimeControlStamp, VerificationResult, ScheduleAction } from "./types";
+import type { ControlCommand, ExecutionBackend, ExecutionRequest, ExecutionResult, OrchestrationStamp, OrchestrationView, RuntimeControlEvent, RuntimeControlStamp, VerificationResult, ScheduleAction } from "./types";
 
 const ACTIONS = new Set(["approve_plan", "reject_plan", "pause_plan", "resume_plan", "cancel_plan", "pause_task", "resume_task", "cancel_task", "takeover_task", "retry_task", "merge_task", "reject_merge", "rollback_task"]);
 function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
@@ -68,16 +68,12 @@ export class OrchestrationEngine {
       },
     });
   }
-  private groupsFor(view: OrchestrationView, planId: string): RuntimeControlGroup[] {
-    const plan = own(view.plans, planId);
-    if (!plan?.plan.flow) return [];
-    return runtimeGroups(expandRuntimeFlow(plan.plan.flow));
-  }
   private async settleRuntimeControls(view: OrchestrationView): Promise<boolean> {
     let changed = false;
     for (const plan of Object.values(view.plans)) {
-      if (plan.phase !== "approved" || !plan.controls) continue;
-      for (const group of this.groupsFor(view, plan.plan.plan_id)) {
+      if (plan.phase !== "approved" || plan.plan.flow === undefined || !plan.controls ||
+          !Object.values(plan.controls).some((group) => group.status === "pending")) continue;
+      for (const group of runtimeGroups(expandRuntimeFlow(plan.plan.flow))) {
         const current = own(plan.controls, group.id);
         if (!current || current.status !== "pending") continue;
         const states = Object.fromEntries(group.candidates.flatMap((candidate) =>

@@ -10,12 +10,12 @@
 // 文件名用 sessionId 的哈希，避免会话名里的空格/斜杠变成路径；文件内保留原 sessionId 校验。
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, unlink } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { EpisodeArm, EpisodeAssignment } from "../../agent/evolve/episode";
-import { writeFileAtomic } from "../../atomic-write";
 import { evolveDirFor } from "./paths";
 import { isRecord } from "../../is-record";
+import { readEvolveRecord, writeEvolveRecord } from "./record-store";
 
 export const ASSIGNMENTS_DIR = "assignments";
 export const POLICY_VERSION = "evolve-v1";
@@ -68,23 +68,14 @@ export async function writeAssignment(
 ): Promise<string> {
   if (typeof sessionId !== "string" || sessionId.length === 0) throw new Error("sessionId 不能为空");
   if (!isStamp(stamp)) throw new Error("assignment stamp 形状不合法");
-  const dir = assignmentsDirFor(workspace);
-  await mkdir(dir, { recursive: true });
-  const path = assignmentPathFor(workspace, sessionId);
   const file: AssignmentFile = { v: 1, sessionId, ts, assignment: stamp };
-  await writeFileAtomic(path, JSON.stringify(file, null, 2) + "\n");
-  return path;
+  return writeEvolveRecord(assignmentPathFor(workspace, sessionId), file);
 }
 
 /** 读分配 sidecar；缺失/坏档 = null（收束缝按“不在实验中”记，不编 arm）。 */
 export async function readAssignment(workspace: string, sessionId: string): Promise<EpisodeAssignment | null> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await readFile(assignmentPathFor(workspace, sessionId), "utf8"));
-  } catch {
-    return null;
-  }
-  if (!isRecord(raw) || raw.v !== 1 || raw.sessionId !== sessionId || !isStamp(raw.assignment)) return null;
+  const raw = await readEvolveRecord(assignmentPathFor(workspace, sessionId));
+  if (raw?.v !== 1 || raw.sessionId !== sessionId || !isStamp(raw.assignment)) return null;
   return { ...raw.assignment, source: "sidecar" };
 }
 

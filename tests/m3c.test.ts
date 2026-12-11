@@ -33,6 +33,7 @@ import {
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "../src/agent/stuck";
 import { interruptedWorkers, respawnArgsFrom } from "../src/agent/recovery";
 import { applyCrashRecovery } from "../src/main/agent-runner";
+import { localExecutorIdentity } from "../src/process-identity";
 
 const exec = promisify(execFile);
 
@@ -307,6 +308,8 @@ describe("M3c 崩溃恢复", () => {
   it("applyCrashRecovery：重开扫描补发 failed(interrupted) + 恢复卡载荷（respawn 参数）+ 幂等；重派跑通", async () => {
     const p = join(work, "crash.jsonl");
     const log = createEventLog(p);
+    const executor = await localExecutorIdentity();
+    if (executor === null) throw new Error("当前系统取不到测试所需的本机执行进程身份");
     await log.append({ type: "user_message", content: "派个活" } as AgentEvent);
     await log.append({
       type: "agent_spawned",
@@ -316,6 +319,7 @@ describe("M3c 崩溃恢复", () => {
       task: "只读调研：README 有几行？",
       max_turns: 40,
       permission_mode: "default",
+      local_executor: { ...executor, pid: 2_147_483_647 },
     } as AgentEvent);
     await log.append({ type: "tool_call", id: "t1", name: "read_file", args: { path: "README.md" }, agent_id: "w9" } as AgentEvent);
     // 无终态 → 命中

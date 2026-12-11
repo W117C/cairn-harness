@@ -3,7 +3,7 @@
 // 两边的 frontmatter 默认值（name 回退文件名、description 缺省空串）迟早漂。
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { snapshotIsDirectory, snapshotListDirectory, snapshotReadText, type PluginSnapshot } from "./snapshot";
+import { snapshotListDirectory, snapshotReadBytes, snapshotReadText, type PluginSnapshot } from "./snapshot";
 import { fmString, parseFrontmatter } from "./frontmatter";
 import type { AgentRoleEntry, PromptCommandEntry, SkillEntry } from "./types";
 
@@ -32,7 +32,7 @@ export async function loadSkillEntry(
     }
   }
   const { frontmatter, body } = parseFrontmatter(text);
-  const resources = await readSkillResources(dir);
+  const resources = await readSkillResources(root, dir, snapshot?.bounded === false ? snapshot : undefined);
   return {
     plugin,
     name: fmString(frontmatter, "name") ?? dirName,
@@ -44,35 +44,39 @@ export async function loadSkillEntry(
   };
 }
 
-/** L2 资源索引的边界：只 stat、不读内容；不跟软链；最多 60 个。
+/** L2 资源索引最多 60 个，优先使用已绑定的完整快照。
  *  顶层只下探约定目录（references/scripts/assets/templates），顶层散文件也登记；
  *  更深层目录允许下探到 RESOURCE_MAX_DEPTH，避免把 node_modules/隐藏目录带进来。 */
 const RESOURCE_MAX_FILES = 60;
 const RESOURCE_MAX_DEPTH = 3;
 const RESOURCE_TOP_DIRS = new Set(["references", "scripts", "assets", "templates"]);
 
-async function readSkillResources(dir: string): Promise<{ path: string; bytes: number }[]> {
+async function readSkillResources(root: string, dir: string, snapshot?: PluginSnapshot): Promise<{ path: string; bytes: number }[]> {
   const out: { path: string; bytes: number }[] = [];
   const walk = async (current: string, prefix: string, depth: number): Promise<void> => {
     if (out.length >= RESOURCE_MAX_FILES) return;
-    const entries = await readdir(current, { withFileTypes: true }).catch(() => []);
-    for (const ent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const entries: { name: string; directory: boolean; size?: number }[] = snapshot
+      ? snapshotListDirectory(root, current, snapshot).map((name) => {
+          const content = snapshotReadBytes(root, join(current, name), snapshot);
+          return { name, directory: content === null, size: content?.length };
+        })
+      : (await readdir(current, { withFileTypes: true }).catch(() => []))
+          .filter((ent) => ent.isDirectory() || ent.isFile())
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((ent) => ({ name: ent.name, directory: ent.isDirectory() }));
+    for (const ent of entries) {
       if (out.length >= RESOURCE_MAX_FILES) break;
       if (ent.name === "SKILL.md" || ent.name.startsWith(".") || ent.name === "node_modules") continue;
-      if (ent.isSymbolicLink()) continue; // 与插件内容软链 fail-closed 口径一致
       const rel = prefix === "" ? ent.name : prefix + "/" + ent.name;
       const abs = join(current, ent.name);
-      if (ent.isDirectory()) {
+      if (ent.directory) {
         if (depth === 0 && !RESOURCE_TOP_DIRS.has(ent.name)) continue;
-        // 声明的边界接回判据（2026-11-14）：常量一直在、判据一直没写——深层目录实际不限深，
-        // 一条空目录链就能把 readdir 递归拖到路径上限。现在按注释兑现：最深 RESOURCE_MAX_DEPTH 层。
         if (depth + 1 > RESOURCE_MAX_DEPTH) continue;
         await walk(abs, rel, depth + 1);
         continue;
       }
-      if (!ent.isFile()) continue;
-      const st = await stat(abs).catch(() => null);
-      if (st) out.push({ path: rel, bytes: st.size });
+      const bytes = ent.size ?? (await stat(abs).catch(() => null))?.size;
+      if (bytes !== undefined) out.push({ path: rel, bytes });
     }
   };
   await walk(dir, "", 0);
@@ -88,12 +92,12 @@ export async function readSkillEntries(
 ): Promise<SkillEntry[]> {
   const skillsRoot = join(root, dirName);
   const names = snapshot
-    ? (snapshotIsDirectory(root, skillsRoot, snapshot) ? snapshotListDirectory(root, skillsRoot, snapshot) : [])
+    ? snapshotListDirectory(root, skillsRoot, snapshot)
     : (await dirExists(skillsRoot) ? await readdir(skillsRoot) : []);
   const out: SkillEntry[] = [];
   for (const dir of names.sort()) {
     const abs = join(skillsRoot, dir);
-    if (snapshot ? !snapshotIsDirectory(root, abs, snapshot) : !(await dirExists(abs))) continue;
+    if (!snapshot && !(await dirExists(abs))) continue;
     const entry = await loadSkillEntry(plugin, root, dir, abs, snapshot);
     if (entry) out.push(entry);
   }
@@ -109,7 +113,7 @@ export async function readCommandEntries(
 ): Promise<PromptCommandEntry[]> {
   const commandsRoot = join(root, dirName);
   const names = snapshot
-    ? (snapshotIsDirectory(root, commandsRoot, snapshot) ? snapshotListDirectory(root, commandsRoot, snapshot) : [])
+    ? snapshotListDirectory(root, commandsRoot, snapshot)
     : (await dirExists(commandsRoot) ? await readdir(commandsRoot) : []);
   const out: PromptCommandEntry[] = [];
   for (const f of names.sort()) {
@@ -173,7 +177,7 @@ export async function readAgentEntries(
 ): Promise<AgentRoleEntry[]> {
   const agentsRoot = join(root, dirName);
   const names = snapshot
-    ? (snapshotIsDirectory(root, agentsRoot, snapshot) ? snapshotListDirectory(root, agentsRoot, snapshot) : [])
+    ? snapshotListDirectory(root, agentsRoot, snapshot)
     : (await dirExists(agentsRoot) ? await readdir(agentsRoot) : []);
   const out: AgentRoleEntry[] = [];
   for (const f of names.sort()) {

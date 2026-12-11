@@ -2,9 +2,18 @@
 // agent-runner.ts 搬来本轻模块，装配根按原路径继续导出，调用方零改动。
 // 本模块不反向依赖装配根：它需要装配根的两处活状态（事件推送、价键派生），由装配根启动时
 // `setGoalHandlerDeps` 注入（同 settings-handlers 的 `setSettingsHostDeps` 形态）。
-import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin } from "../events";
+import { createEventLog, replay, type AgentEvent, type GoalTurnOrigin, type VerifyDeclaration } from "../events";
+import type { ReplaySnapshot } from "../events/log";
 import { goalReminder, goalStopDecision, goalWindowSpend, parseGoalSpec, projectGoal, type GoalView } from "../agent/goal";
+import { goalDriftBlockReason } from "../agent/goal-drift";
+import { hasWorkerAttribution } from "../agent/context";
+import { traceGoal } from "../agent/goal-trace";
+import type { LoopOptions } from "../agent/loop";
 import { scanStreamEvent } from "../agent/worker-projection";
+import { isConclusiveVerification } from "../agent/worker-report";
+import { captureWorkspaceRevision } from "../agent/workspace-revision";
+import { verifyVersionIssue } from "../agent/verify";
+import { resolveVerifyConfig } from "../agent/verify-plan";
 import type { MainModelSelection } from "./provider-runtime";
 import { pathOf } from "./sessions";
 import { resolveSessionRoot } from "./session-handlers";
@@ -57,67 +66,148 @@ export async function emitGoalStoppedOnThrow(logPath: string, sessionId: string 
   ));
 }
 
-/** goal 模式：一次 run 收束后问判据「还要不要再跑一轮」。返回 null = 不再续（没设目标 / 已停 / 被取消）。
- *  停止理由一律落 `goal_stopped` 上屏——「为什么不跑了」必须是用户看得见的事实。 */
-export async function goalNextTurn(args: {
+interface GoalRunAddress {
   logPath: string;
   sessionId?: string;
-  /** 无人值守（定时 / schedule 触发的 run）。goal 模式在这条路上被显式拒续，理由见下面的规则。 */
   unattended?: boolean;
-  aborted: () => boolean;
-  /** 本 run 的模型选择：美元闸的价键由它派生（与拨号同一个数，见 `budgetPriceKeyOf`）。 */
-  runModel: MainModelSelection;
-}): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
-  if (args.aborted()) return null; // 用户已经按停止：不再起新轮（取消是最高优先级，不是预算）
-  const events = await replay(args.logPath);
-  const view = projectGoal(events);
-  // 没设目标 / 已停 / 已挂起 ⇒ 逐字零行为。挂起与停止在这里同罚（都不自动续跑），
-  // 差别只在别处：停止是终态（用户再发一条也不复活），挂起可经 handleGoalSet 恢复。
-  if (view === null || view.stopped !== null || view.paused !== null) return null;
-  // #53 的裁决：**无人值守 run 不自动续跑**。这不是保守，是这条路的产出面决定的——
-  // unattended 的审批一律 fail-closed 拒（unattendedAskGate）⇒ 写向工具全被拒、verify 必然红，
-  // 而判据里「证据 failed」是 **continue** ⇒ 定时任务会一路烧到轮次上限（≤25 轮），
-  // 且没有任何一轮可能成功。goal 是「有人在场」的能力：停在这里，并把理由落到流上（芯片与转录都看得见）。
-  if (args.unattended) {
-    const reason =
-      "无人值守 run 不自动续跑：这条路上审批一律 fail-closed 拒 ⇒ 写不了盘、验不出绿，续跑只会白烧钱；" +
-      "goal 模式请在有人盯着的会话里用（同一个目标，交互 run 会照常续）";
-    await emitGoalEvent(args.logPath, args.sessionId, {
-      type: "goal_stopped",
+}
+
+async function recordGoalHold(args: GoalRunAddress, view: GoalView, reason: string, stop = false): Promise<void> {
+  const event: AgentEvent = stop || args.unattended
+    ? { type: "goal_stopped", reason, turn: view.turn, evidence: view.evidence }
+    : { type: "goal_paused", reason, turn: view.turn };
+  await emitGoalEvent(args.logPath, args.sessionId, scanStreamEvent(event));
+}
+
+/** Only explicit changes to an active user goal need a fresh read of the event log. */
+export function createGoalDriftGuard(
+  args: GoalRunAddress,
+  onBlocked: () => void,
+): NonNullable<LoopOptions["goalDriftGuard"]> {
+  return async (text) => {
+    if (goalDriftBlockReason(text) === null) return null;
+    const events = await replay(args.logPath);
+    const trace = traceGoal(events);
+    if (trace === null || trace.paused !== null || trace.stopped !== null) return null;
+    let userMessage: string | undefined;
+    for (let index = events.length - 1; index > trace.at; index--) {
+      const event = events[index]!;
+      if (event.type !== "user_message" || hasWorkerAttribution(event)) continue;
+      if (event.origin !== undefined && event.origin.kind !== "steering") continue;
+      userMessage = event.content;
+      break;
+    }
+    const reason = goalDriftBlockReason(text, trace.spec.objective, userMessage);
+    if (reason === null) return null;
+    return {
       reason,
-      turn: view.turn,
-      evidence: view.evidence,
-    });
-    return null;
+      async record() {
+        onBlocked();
+        const now = await replay(args.logPath);
+        const view = projectGoal(now);
+        // A user can update the goal while the tool receipt is being recorded.
+        if (view === null || view.paused !== null || view.stopped !== null || now.length - view.window.length - 1 !== trace.at) return;
+        const outcome = args.unattended ? "。无人值守，已停止自动续跑。" : "。已暂停，等待用户确认。";
+        await recordGoalHold(args, view, reason + outcome);
+      },
+    };
+  };
+}
+
+interface GoalVerificationAddress {
+  workspace: string;
+  verifyDeclaration?: VerifyDeclaration;
+  signal?: AbortSignal;
+}
+
+function lastGoalVerification(view: GoalView) {
+  for (let index = view.window.length - 1; index >= 0; index--) {
+    const event = view.window[index]!;
+    if (!hasWorkerAttribution(event) && isConclusiveVerification(event)) return event;
   }
+  return undefined;
+}
+
+/** 异常退出先记为可能写入。开启自动验收时，只因已证实的版本变化补验旧的通过结果。 */
+export async function workspaceChangedSinceGoalVerification(
+  logPath: string, workspace: string, signal?: AbortSignal,
+): Promise<boolean> {
+  const view = await goalViewOf(logPath);
+  if (view === null || view.paused !== null || view.stopped !== null || signal?.aborted) return false;
+  const previous = lastGoalVerification(view);
+  if (previous?.ok !== true || previous.versionEvidence?.kind !== "bound") return false;
+  const current = await captureWorkspaceRevision(workspace, signal);
+  return current.kind === "captured" && current.digest !== previous.versionEvidence.workspaceRevision;
+}
+
+/** 一次 run 收束后决定是否再跑一轮。预算检查只控制下一轮。 */
+export async function goalNextTurn(args: GoalRunAddress & GoalVerificationAddress & {
+  aborted: () => boolean;
+  runModel: MainModelSelection;
+  snapshot?: ReplaySnapshot;
+}): Promise<{ message: string; origin: GoalTurnOrigin } | null> {
+  if (args.aborted()) return null;
+  const events = args.snapshot && await args.snapshot.unchanged(args.logPath)
+    ? args.snapshot.events : await replay(args.logPath);
+  if (args.aborted()) return null;
+  let view = projectGoal(events);
+  if (view === null || view.stopped !== null || view.paused !== null) return null;
+
+  let versionIssue: string | null = null;
+  if (view.evidence === "verified" || view.evidence === "stale") {
+    versionIssue = await verifyVersionIssue(args.workspace, lastGoalVerification(view)?.versionEvidence,
+      () => resolveVerifyConfig(args.workspace, args.verifyDeclaration), args.signal);
+    if (args.aborted()) return null;
+
+    const latestEvents = await replay(args.logPath);
+    if (args.aborted()) return null;
+    const latest = projectGoal(latestEvents);
+    const goalIndex = events.length - view.window.length;
+    if (latest === null || latest.paused !== null || latest.stopped !== null ||
+        latestEvents.length - latest.window.length !== goalIndex) return null;
+    // A concurrent merge after the snapshot can invalidate the result we just read.
+    if (latestEvents.slice(events.length).some((event) =>
+      event.type === "tool_result" && event.workspaceEffect === "parent-changed")) {
+      versionIssue = "核对验收版本时主工作区已有新合并，请重新验收";
+    }
+    view = { ...latest, evidence: versionIssue === null ? "verified" : "stale" };
+  }
+
   const model = D().budgetPriceKeyOf(args.runModel);
-  // 花费读数交给纯函数（`goalWindowSpend`）：闸要的价键是 provider 模型名（glm-5.2）而价表的键是
-  // 档位 id（glm-standard），反查只许有一处（orchestrator-join 的 priceForModel）——那一跳以前躺在这行，
-  // 写错就恒 null、闸恒惰，而单测全绿（它们直接注入 spentUsd）。**名字本身**要取自本 run 真拨的那一档
-  // （`budgetPriceKeyOf`）：读设置盘字段会在「model 留空」与「per-run 指定档位」下和实付分叉。
-  // 表里没有 / 不可知 ⇒ 美元闸惰掉并在提醒块里明写，**绝不**按 $0 继续烧（「把不可知记成免费」）。
-  // 计量窗口 = view.window（本目标之后那段），与证据/写盘同轴：设 $0.5 之前会话已花多少与这个闸无关。
-  // **worker 那一段用回执里已入账的表价**，不再按会话那一档估：会话档与 worker 档在本仓价表里
-  // 差到 40 倍，一乘就把闸与同一屏的回执弄成两个数（能力 39 修的是成本闸，这一支是同一族的第二支）。
-  const { spentUsd, unbookedWorkers, priceCalibrated } = goalWindowSpend(view.window, model);
+  const cost = goalWindowSpend(view.window, model);
   const decision = goalStopDecision({
+    ...cost,
     turn: view.turn,
     spec: view.spec,
-    spentUsd,
-    priceCalibrated,
     evidence: view.evidence,
     wrote: view.wrote,
     truncated: view.truncated,
   });
   if (decision.kind === "done") return null;
+  if (versionIssue !== null && decision.kind === "continue") {
+    const outcome = args.unattended ? "。无人值守，已停止自动续跑。" : "。已暂停自动续跑。";
+    await recordGoalHold(args, view, versionIssue + outcome);
+    return null;
+  }
+  if (decision.kind === "pause") {
+    const outcome = args.unattended ? "。无人值守，已停止自动续跑。" : "。已暂停自动续跑。";
+    const reason = decision.reason + (versionIssue === null ? "" : "。" + versionIssue) + outcome;
+    await recordGoalHold(args, view, reason);
+    return null;
+  }
+  if (args.unattended) {
+    await recordGoalHold(args, view,
+      "无人值守 run 不自动续跑：这条路上审批一律 fail-closed 拒 ⇒ 写不了盘、验不出绿，续跑只会白烧钱；" +
+      "goal 模式请在有人盯着的会话里用（同一个目标，交互 run 会照常续）");
+    return null;
+  }
   if (decision.kind === "stop") {
-    const ev: AgentEvent = { type: "goal_stopped", reason: decision.reason, turn: view.turn, evidence: view.evidence };
-    await emitGoalEvent(args.logPath, args.sessionId, ev);
+    await recordGoalHold(args, view, decision.reason, true);
     return null;
   }
   const turn = view.turn + 1;
+  const { spentUsd, unbookedWorkers, priceCalibrated } = cost;
   return {
-    // hint 只有「上一轮被收走」那一支会给；默认那一子句（针对红字继续）在本轮没有红字时会指错方向。
     message: goalReminder(view.spec, turn, spentUsd, view.evidence, decision.hint, unbookedWorkers, priceCalibrated),
     origin: { kind: "goal", turn, max_turns: view.spec.maxTurns },
   };

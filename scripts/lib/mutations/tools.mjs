@@ -696,8 +696,8 @@ export const MUTATIONS = [
     test: "tests/write-line-delta.test.ts",
     desc: "大到不值得读的既有文件也去读（或统计失败时按 0 行处理）⇒ 把「不知道」报成「新建」，覆盖掉整个旧文件却显示新建",
     apply: (s) => s.replace(
-      '      oldText = st.size <= DELTA_READ_LIMIT_BYTES ? await fh.readFile("utf8") : null;',
-      '      oldText = await fh.readFile("utf8");',
+      'readFileWriteBaseline(ctx, targetAbs, "write_file", DELTA_READ_LIMIT_BYTES)',
+      'readFileWriteBaseline(ctx, targetAbs, "write_file", Infinity)',
     ),
     expectFail: "既有文件大到不统计时，退回旧口径而不是假装是新建（不拿「不知道」当「新建」）",
   },
@@ -1017,10 +1017,10 @@ export const MUTATIONS = [
   },
   {
     id: "d7-worker-optout-ignored",
-    src: "src/tools/write_file.ts",
+    src: "src/tools/file-write-version.ts",
     test: "tests/snapshot-d7.test.ts",
     desc: "无视 ctx.snapshot === false ⇒ worker 写侧照落快照、worktree 脏文件面被撑大（实测连带 m3b 的 mergeWorker 判红）",
-    apply: (s) => s.replace("const snapshotId = ctx.snapshot === false ? null :", "const snapshotId = false ? null :"),
+    apply: (s) => s.replace("const snapshot = baseline === null || ctx.snapshot === false ? null", "const snapshot = baseline === null ? null"),
     expectFail: "worker 写侧显式关掉（snapshot:false）",
   },
   {

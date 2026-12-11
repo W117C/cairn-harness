@@ -42,114 +42,58 @@ export interface Projection {
   boundary: number;
 }
 
-/**
- * 走一遍事件流，算出有效历史与元数据补丁。
- *
- * **回退的语义**（`to_event_id` 是 1-based 行号口径，与 `compressed_event_ids` /
- * `parent_event_id` / `untilEventId` 同一家族）：
- * · `to_event_id = N` ⇒ 有效历史 = 日志里 id ≤ N 且仍在历史中的事件（**含** N）。
- * · 回退标记本身**不在**有效历史里（它是对日志的记录，不是历史的一环）。
- * · 回退标记之后的事件**全部丢弃**——那正是"回退"的意思。
- * · 多次回退：后一条回退作用在**那一刻**的历史上（只会更早，不会更晚）。
- *
- * **越界即抛**（不静默忽略）：
- * · `to_event_id` 不是整数 → `rewind-invalid-target`；
- * · `to_event_id` < 1（含 0 与负数）→ `rewind-invalid-target`；
- * · `to_event_id` 越过当前边界（指到还没发生的行，或指到已被前一次回退丢弃的行）→ `rewind-out-of-range`。
- */
 /** 一条有效历史事件 + 它在**原文件**里的 1-based 行号（来源视图用；不重编号）。 */
 export interface ProjectedEvent {
   event: AgentEvent;
   eventId: number;
 }
 
-interface RawProjection {
-  /** 有效历史候选（含元数据补丁），带原行号。 */
-  kept: { id: number; event: AgentEvent }[];
-  patch: Record<string, string>;
-  boundary: number;
-}
-
-function project(events: readonly AgentEvent[]): Projection {
-  const raw = projectRaw(events);
-  return {
-    events: raw.kept.filter((k) => !isMetaUpdate(k.event)).map((k) => k.event),
-    patch: raw.patch,
-    boundary: raw.boundary,
-  };
-}
-
-function projectRaw(events: readonly AgentEvent[]): RawProjection {
-  // kept = 有效历史**候选**：除回退标记外的所有行（按 id 升序，恒为日志前缀）。
-  // 元数据补丁也留在里面：补丁要从**有效集合**里累积（回退砍掉后缀 ⇒ 补丁随之回滚）。
-  const kept: { id: number; event: AgentEvent }[] = [];
-  let boundary = 0;
-  // 已经回退过 ⇒ 之后的事件一律丢弃（回退 = 往回走，它之后的东西不算数了）。
-  // 但**后续的回退标记仍要处理**：它作用在那一刻（已被截短）的历史上，只会截得更早。
-  let rewound = false;
-
-  for (let i = 0; i < events.length; i++) {
-    const id = i + 1; // 1-based 行号口径：事件 id = 落盘行号
+/** 有效历史是日志前缀。回退之后只需检查后续回退标记，它们可以继续缩短边界。
+ *  `through` 限定要读取的原始前缀，供已经核验过分叉点的来源视图使用。 */
+export function effectiveBoundary(events: readonly AgentEvent[], through = events.length): number {
+  const end = Math.min(events.length, through);
+  let boundary = end;
+  for (let i = 0; i < end; i++) {
     const e = events[i]!;
-    if (isRewind(e)) {
-      const target = e.to_event_id;
-      if (typeof target !== "number" || !Number.isInteger(target)) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
-        );
-      }
-      if (target < 1) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
-        );
-      }
-      if (target > boundary) {
-        throw new ProjectionError(
-          "rewind-out-of-range",
-          `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(boundary)} 条）`,
-        );
-      }
-      // 截断：只留 id ≤ target 的行（历史恒为日志前缀，截断只砍后缀）。
-      while (kept.length > 0 && kept[kept.length - 1]!.id > target) kept.pop();
-      boundary = target; // 边界水位 = 截断点（被丢弃的行不再推进它：指向那些行 ⇒ 越界）
-      rewound = true;
-      continue; // 回退标记本身不进有效历史
+    if (!isRewind(e)) continue;
+    const id = i + 1;
+    const target = e.to_event_id;
+    if (typeof target !== "number" || !Number.isInteger(target)) {
+      throw new ProjectionError(
+        "rewind-invalid-target",
+        `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
+      );
     }
-    if (rewound) continue; // 回退之后的事件一律丢弃
-    kept.push({ id, event: e });
-    boundary = id;
-  }
-
-  // 补丁只从**有效集合**累积：被回退砍掉的那几行里的补丁一并回滚
-  // （回退是往回走：连同它之前那次元数据改动一起不算数）。
-  const patch: Record<string, string> = {};
-  for (const k of kept) {
-    const e = k.event;
-    if (!isMetaUpdate(e)) continue;
-    const p = e.patch;
-    if (p && typeof p === "object") {
-      for (const [key, v] of Object.entries(p)) {
-        if (typeof v === "string") patch[key] = v;
-      }
+    if (target < 1) {
+      throw new ProjectionError(
+        "rewind-invalid-target",
+        `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
+      );
     }
+    const previous = Math.min(i, boundary);
+    if (target > previous) {
+      throw new ProjectionError(
+        "rewind-out-of-range",
+        `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(previous)} 条）`,
+      );
+    }
+    boundary = target;
   }
-
-  return { kept, patch, boundary };
+  return boundary;
 }
 
 /** 有效事件 + 原行号，保留控制记录，给 `session_meta_update` 这类声明读侧用。
  *  与 `effectiveEntries` 同一份回退解释：回退之后的事件一律丢弃；控制记录虽不进消息历史，
  *  却仍是「这一轮按什么判」的合法凭据。拼接后数组的下标不是任何文件的物理行号。 */
 export function effectiveControlEntries(events: readonly AgentEvent[]): ProjectedEvent[] {
-  return projectRaw(events).kept.map((k) => ({ event: k.event, eventId: k.id }));
+  const end = effectiveBoundary(events);
+  const entries: ProjectedEvent[] = [];
+  for (let i = 0; i < end; i++) entries.push({ event: events[i]!, eventId: i + 1 });
+  return entries;
 }
 
 export function effectiveEntries(events: readonly AgentEvent[]): ProjectedEvent[] {
-  return projectRaw(events).kept
-    .filter((k) => !isMetaUpdate(k.event))
-    .map((k) => ({ event: k.event, eventId: k.id }));
+  return effectiveControlEntries(events).filter(({ event }) => !isMetaUpdate(event));
 }
 
 /**
@@ -162,7 +106,13 @@ export function effectiveEntries(events: readonly AgentEvent[]): ProjectedEvent[
  * 纯函数：同一份输入必得同一份输出；不改动传入的数组与其中的事件。
  */
 export function effectiveEvents(events: readonly AgentEvent[]): AgentEvent[] {
-  return project(events).events;
+  const end = effectiveBoundary(events);
+  const kept: AgentEvent[] = [];
+  for (let i = 0; i < end; i++) {
+    const event = events[i]!;
+    if (!isMetaUpdate(event)) kept.push(event);
+  }
+  return kept;
 }
 
 /**
@@ -172,10 +122,14 @@ export function effectiveEvents(events: readonly AgentEvent[]): AgentEvent[] {
  * 回退会连带丢弃它**之后**的补丁（那些行已被回退从有效历史里砍掉）。
  */
 export function sessionMetaPatch(events: readonly AgentEvent[]): Record<string, string> {
-  return project(events).patch;
-}
-
-/** 回退后的边界水位（1-based 行号口径；0 = 空）。给需要知道"历史覆盖到哪儿"的读侧用。 */
-export function effectiveBoundary(events: readonly AgentEvent[]): number {
-  return project(events).boundary;
+  const end = effectiveBoundary(events);
+  const patch: Record<string, string> = {};
+  for (let i = 0; i < end; i++) {
+    const event = events[i]!;
+    if (!isMetaUpdate(event) || !event.patch || typeof event.patch !== "object") continue;
+    for (const [key, value] of Object.entries(event.patch)) {
+      if (typeof value === "string") patch[key] = value;
+    }
+  }
+  return patch;
 }

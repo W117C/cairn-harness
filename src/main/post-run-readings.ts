@@ -20,12 +20,14 @@ import { tickCanaryFromSignals } from "./evolution/activation-host";
 import { distillWorkflows, writeWorkflows } from "../agent/memory/workflow";
 import { maybeGraduateWorkflows } from "./evolution/workflow-graduate";
 import { runAssess } from "./evolution/assess";
-import { replay, type AgentEvent } from "../events";
+import type { AgentEvent } from "../events";
+import { replayWithHash } from "../events/log";
 import type { Provider } from "../providers";
 
 export interface PostRunReadingInput {
   logPath: string;
   workspace: string;
+  logSnapshot?: ReturnType<typeof replayWithHash>;
   /** 会话 id（自进化那一支的归属键）；缺席时退回 logPath。 */
   sessionId?: string;
   /** 反思位（闭环 v2 · 批次 A2）：读真实轨迹改写本轮补丁措辞的 provider 构造口。
@@ -65,10 +67,11 @@ export async function withPostRunReadingsOnThrow<T>(
 
 /** 收束时调一次。**任何一支失败都不抛**——它不参与这一场的结果。 */
 export async function emitPostRunReadings(input: PostRunReadingInput): Promise<void> {
-  let allEvents: AgentEvent[] = [];
-  let events: AgentEvent[] = [];
+  let allEvents: AgentEvent[];
+  let events: AgentEvent[];
+  let logSha256: string;
   try {
-    allEvents = await replay(input.logPath);
+    ({ events: allEvents, sha256: logSha256 } = await (input.logSnapshot ?? replayWithHash(input.logPath)));
     events = eventsForCurrentRun(allEvents, { includeWorkers: true });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -118,6 +121,7 @@ export async function emitPostRunReadings(input: PostRunReadingInput): Promise<v
       workspace: input.workspace,
       sessionId: input.sessionId ?? basename(input.logPath, ".jsonl"),
       logPath: input.logPath,
+      logSha256,
     });
   } catch (err) {
     console.warn("[evolve] Episode 落盘失败（这一场没有证据，不影响主流程）: " + (err instanceof Error ? err.message : String(err)));

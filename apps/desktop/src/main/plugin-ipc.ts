@@ -197,7 +197,7 @@ export function createPluginIpcHandlers(deps: PluginIpcDeps): Pick<
       return await handlePluginDecide(plugin as string, trusted as boolean, gate.workspace);
     },
     pluginUserConfigSet: (plugin, values) => {
-      const rt = currentPluginRuntime();
+      const rt = currentPluginRuntime(workspaceContext() ?? undefined);
       if (rt === null) return Promise.resolve({ ok: false, error: "插件运行时未装载（先跑一场会话）" });
       return rt.setUserConfig(String(plugin), (values ?? {}) as Record<string, unknown>);
     },

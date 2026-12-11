@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { closeAllEventLogs } from "../src/events";
-import { Scheduler, appendJournalEntry, compactJournalIfLarge, readJournalFile, type JournalEntry } from "../src/main/scheduler";
+import { Scheduler, appendJournalEntry, compactJournalIfLarge, loadAutomationsFile, readJournalFile, type JournalEntry } from "../src/main/scheduler";
 
 const timing = vi.hoisted(() => ({
   afterRead: undefined as ((path: unknown, data: unknown) => Promise<void>) | undefined,
@@ -29,6 +29,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 let dir: string;
 
 afterEach(async () => {
+  vi.useRealTimers();
   timing.afterRead = undefined;
   timing.beforeRename = undefined;
   await closeAllEventLogs();
@@ -168,4 +169,235 @@ it("准入锁延迟回收不能让两个实例决定同一次触发", async () =
     first.stop();
     second.stop();
   }
+});
+
+const definition = (name: string) => ({
+  name, prompt: "读临时项目", schedule: { kind: "interval", everyMinutes: 5 }, timeZone: "UTC",
+  createdAt: at,
+});
+
+it("两个实例保存不同任务时，已报告成功的任务都留在盘上", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-definition-write-"));
+  const deps = { dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir };
+  const first = new Scheduler(deps);
+  const second = new Scheduler(deps);
+  const firstStaged = barrier();
+  const publishFirst = barrier();
+  timing.beforeRename = async (path) => {
+    if (path !== first.definitionsPath) return;
+    timing.beforeRename = undefined;
+    firstStaged.release();
+    await publishFirst.reached;
+  };
+  const leftSave = first.upsert(definition("甲"));
+  try {
+    await Promise.race([firstStaged.reached, leftSave]);
+    const right = await second.upsert(definition("乙"));
+    publishFirst.release();
+    const left = await leftSave;
+    expect(left.ok).toBe(true);
+    const expected = right.ok ? ["乙", "甲"].sort() : ["甲"];
+    expect((await loadAutomationsFile(first.definitionsPath)).tasks.map((task) => task.name).sort()).toEqual(expected);
+    if (!right.ok) {
+      expect(right.errors.join()).toContain("重试");
+      expect((await second.upsert(definition("乙"))).ok).toBe(true);
+    }
+    expect((await loadAutomationsFile(first.definitionsPath)).tasks).toHaveLength(2);
+  } finally {
+    publishFirst.release();
+    await Promise.allSettled([leftSave]);
+  }
+});
+
+it("任务保存报错时，磁盘仍是最后一份成功的清单", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-definition-save-failure-"));
+  const scheduler = new Scheduler({ dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir });
+  expect((await scheduler.upsert(definition("已保存任务"))).ok).toBe(true);
+  timing.beforeRename = async (path) => {
+    if (path === scheduler.definitionsPath) throw new Error("injected definition rename failure");
+  };
+  await expect(scheduler.upsert(definition("保存失败任务"))).rejects.toThrow("injected definition rename failure");
+  expect((await loadAutomationsFile(scheduler.definitionsPath)).tasks.map((task) => task.name)).toEqual(["已保存任务"]);
+  expect(scheduler.list().map((task) => task.name)).toEqual(["已保存任务"]);
+});
+
+it("等待确认期间被另外一个实例更新的任务不会被旧表单覆盖", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-stale-approved-definition-"));
+  const deps = { dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir };
+  const first = new Scheduler(deps);
+  const second = new Scheduler(deps);
+  const saved = await first.upsert(definition("待确认任务"));
+  if (!saved.ok) throw new Error(saved.errors.join());
+  const [expected] = await first.listLatest();
+  expect((await second.upsert({ ...saved.value, enabled: false })).ok).toBe(true);
+  expect(await first.upsert({ ...saved.value, prompt: "修改旧版本" }, { expected }))
+    .toMatchObject({ ok: false, errors: [expect.stringContaining("已被修改")] });
+  expect(await first.listLatest()).toMatchObject([{ enabled: false, prompt: saved.value.prompt }]);
+});
+
+it("另一个实例已经删除任务后，旧实例的立即运行也会拒绝", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-removed-definition-"));
+  const runSession = vi.fn(async () => ({ ok: true }));
+  const deps = {
+    dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir,
+    clock: () => Date.parse(at), jitterMs: () => 600_000, runSession,
+  };
+  const first = new Scheduler(deps);
+  const second = new Scheduler(deps);
+  try {
+    const saved = await first.upsert(definition("已删除任务"));
+    if (!saved.ok) throw new Error(saved.errors.join());
+    await second.start();
+    expect((await first.remove(saved.value.id)).ok).toBe(true);
+    expect((await second.runNow(saved.value.id)).ok).toBe(false);
+    await second.whenIdle;
+    expect(runSession).not.toHaveBeenCalled();
+    expect((await second.snapshot()).tasks).toEqual([]);
+  } finally {
+    first.stop();
+    second.stop();
+    await Promise.allSettled([first.whenIdle, second.whenIdle]);
+  }
+});
+
+it("旧实例的下一拍采用磁盘上的停用选择", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-disabled-definition-"));
+  let now = Date.parse(at);
+  const runSession = vi.fn(async () => ({ ok: true }));
+  const deps = {
+    dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir,
+    clock: () => now, jitterMs: () => 600_000, runSession,
+  };
+  const first = new Scheduler(deps);
+  const second = new Scheduler(deps);
+  try {
+    const saved = await first.upsert(definition("停用任务"));
+    if (!saved.ok) throw new Error(saved.errors.join());
+    await second.start();
+    await second.tick({ startup: true, now });
+    expect((await first.upsert({ ...saved.value, enabled: false })).ok).toBe(true);
+    now += 5 * 60_000;
+    expect(await second.tick({ now })).toMatchObject({ triggered: 0, catchup: 0 });
+    await second.whenIdle;
+    expect(runSession).not.toHaveBeenCalled();
+    expect((await second.snapshot()).tasks).toMatchObject([{ id: saved.value.id, enabled: false }]);
+  } finally {
+    first.stop();
+    second.stop();
+    await Promise.allSettled([first.whenIdle, second.whenIdle]);
+  }
+});
+
+it("已经排队的补发在另一实例停用任务后失效", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-cancelled-buffer-"));
+  let now = Date.parse(at);
+  const running = barrier();
+  const runSession = vi.fn(async () => {
+    await running.reached;
+    return { ok: true };
+  });
+  const deps = {
+    dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir,
+    clock: () => now, jitterMs: () => 600_000, runSession,
+  };
+  const first = new Scheduler(deps);
+  const second = new Scheduler(deps);
+  try {
+    const saved = await first.upsert({ ...definition("待补发任务"), overlap: "bufferOne" });
+    if (!saved.ok) throw new Error(saved.errors.join());
+    await second.start();
+    expect((await second.runNow(saved.value.id)).ok).toBe(true);
+    now += 5 * 60_000;
+    expect(await second.runNow(saved.value.id)).toMatchObject({ ok: false, error: expect.stringContaining("buffered") });
+    expect((await first.upsert({ ...saved.value, enabled: false })).ok).toBe(true);
+    running.release();
+    await second.whenIdle;
+    await second.whenIdle;
+    expect(runSession).toHaveBeenCalledTimes(1);
+  } finally {
+    running.release();
+    first.stop();
+    second.stop();
+    await Promise.allSettled([first.whenIdle, second.whenIdle]);
+  }
+});
+
+it("停止调度时取消尚未到点的延迟触发", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  dir = await mkdtemp(join(tmpdir(), "scheduler-stop-delayed-"));
+  let now = Date.parse(at);
+  const runSession = vi.fn(async () => ({ ok: true }));
+  const scheduler = new Scheduler({
+    dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir,
+    clock: () => now, jitterMs: () => 600_000, jitterRand: () => 0.5, runSession,
+  });
+  try {
+    const saved = await scheduler.upsert({ ...definition("延迟任务"), jitterSec: 2, catchUp: "skip" });
+    expect(saved.ok).toBe(true);
+    await scheduler.start();
+    await scheduler.tick({ startup: true });
+    now += 5 * 60_000;
+    expect((await scheduler.tick()).triggered).toBe(0);
+    expect(vi.getTimerCount()).toBe(3);
+    scheduler.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    await scheduler.whenIdle;
+    expect(runSession).not.toHaveBeenCalled();
+    expect((await readJournalFile(scheduler.journalPath)).entries.filter((row) => row.decision === "triggered")).toEqual([]);
+  } finally {
+    scheduler.stop();
+    await scheduler.whenIdle;
+  }
+});
+
+it.each(["session", "journal"] as const)("调度未开始时的 %s 写入故障不会吃掉本次触发", async (failure) => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-unstarted-failure-"));
+  const sessions = join(dir, "sessions");
+  const runSession = vi.fn(async () => ({ ok: true }));
+  const scheduler = new Scheduler({ dataDir: dir, sessionsDir: sessions, workspace: dir, clock: () => Date.parse(at), runSession });
+  const saved = await scheduler.upsert(definition("可重试任务"));
+  if (!saved.ok) throw new Error(saved.errors.join());
+  if (failure === "session") await writeFile(sessions, "session root unavailable");
+  else await mkdir(scheduler.journalPath);
+  await expect(scheduler.runNow(saved.value.id)).rejects.toThrow();
+  expect(runSession).not.toHaveBeenCalled();
+  if (failure === "session") {
+    expect((await readJournalFile(scheduler.journalPath)).entries).toEqual([]);
+    await unlink(sessions);
+  } else {
+    expect(await readdir(sessions).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    })).toEqual([]);
+    await rmdir(scheduler.journalPath);
+  }
+  expect(await scheduler.runNow(saved.value.id)).toEqual({ ok: true });
+  await scheduler.whenIdle;
+  expect(runSession).toHaveBeenCalledTimes(1);
+  expect((await readJournalFile(scheduler.journalPath)).entries).toMatchObject([{
+    task_id: saved.value.id, decision: "triggered", session_id: expect.any(String),
+  }]);
+});
+
+it("任务启动记录无法提交时不调用执行器，即使触发已经入账", async () => {
+  dir = await mkdtemp(join(tmpdir(), "scheduler-start-record-failure-"));
+  const runSession = vi.fn(async () => ({ ok: true }));
+  const scheduler = new Scheduler({
+    dataDir: dir, sessionsDir: join(dir, "sessions"), workspace: dir, clock: () => Date.parse(at), runSession,
+    async emitTimeline(event) {
+      if (event.type !== "automation_triggered") return;
+      timing.beforeRename = async (target) => {
+        if (String(target).startsWith(join(dir, "automation-execution") + sep)) throw new Error("start record IO failed");
+      };
+    },
+  });
+  const saved = await scheduler.upsert(definition("启动记录失败"));
+  if (!saved.ok) throw new Error(saved.errors.join());
+  expect(await scheduler.runNow(saved.value.id)).toEqual({ ok: true });
+  await scheduler.whenIdle;
+  expect(runSession).not.toHaveBeenCalled();
+  expect((await scheduler.snapshot()).history).toEqual([expect.objectContaining({
+    task_id: saved.value.id, decision: "triggered", state: "failed", reason: expect.stringContaining("任务未开始"),
+  })]);
 });

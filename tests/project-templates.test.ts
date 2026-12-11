@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PROJECT_MANIFEST_REL,
   PROJECT_TEMPLATES,
@@ -12,6 +12,11 @@ import {
   readProjectManifest,
   templateCatalog,
 } from "../src/main/project-templates";
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, mkdirSync: vi.fn(fs.mkdirSync), writeFileSync: vi.fn(fs.writeFileSync) };
+});
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -94,6 +99,45 @@ describe("createProjectFromTemplate：产出可运行项目，失败可重试", 
     } finally {
       chmodSync(parent, 0o700);
     }
+  });
+
+  it("保留在同一时刻建好的同名目录和它的内容", async () => {
+    const parent = tmp();
+    const path = join(parent, "shared");
+    const marker = join(path, "keep.txt");
+    const { mkdirSync: mkdir } = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const race = vi.mocked(mkdirSync).mockImplementation((target, options) => {
+      if (String(target) === path) {
+        mkdir(path);
+        writeFileSync(marker, "别处建好的项目");
+      }
+      return mkdir(target, options);
+    });
+    try {
+      const result = createProjectFromTemplate({ name: "shared", parentDir: parent, templateId: "static-site" });
+      expect(readFileSync(marker, "utf8")).toBe("别处建好的项目");
+      expect(result).toMatchObject({ ok: false, reason: "exists" });
+    } finally {
+      race.mockRestore();
+    }
+  });
+
+  it("文件写到一半失败时回滚本次创建的目录，原名可重试", async () => {
+    const parentDir = tmp();
+    const input = { name: "retry", parentDir, templateId: "static-site" };
+    const path = join(parentDir, input.name);
+    const { writeFileSync: write } = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const failure = vi.mocked(writeFileSync).mockImplementation((target, contents, options) => {
+      if (String(target) === join(path, "styles.css")) throw new Error("simulated template write failure");
+      write(target, contents, options);
+    });
+    try {
+      expect(createProjectFromTemplate(input)).toMatchObject({ ok: false, reason: "write-failed" });
+      expect(existsSync(path)).toBe(false);
+    } finally {
+      failure.mockRestore();
+    }
+    expect(createProjectFromTemplate(input)).toMatchObject({ ok: true, path });
   });
 
   it("findTemplate 与 readProjectManifest 对损坏清单 fail-visible（null，不抛）", () => {

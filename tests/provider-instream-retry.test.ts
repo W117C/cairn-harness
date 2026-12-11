@@ -9,7 +9,7 @@
 // 三家共用同一份判据（`retry.ts` 的 `retryableStreamErrorFrame` / `retryableStreamFailure` /
 // `StreamFailure`），所以本组判据也按「三家同一组边界」写：每一条不变量在三个适配器上各钉一次。
 // **只钉一家就是半个判据**（第 675 页那个教训的同一形状）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mergeAssistantDeltas, type AssistantDeltaEvent } from "../src/events";
 import type { ModelOutput, ProviderMessage } from "../src/providers";
 import { streamAnthropic } from "../src/providers/anthropic";
@@ -47,7 +47,7 @@ interface Arm {
   readonly partial: readonly string[];
   /** 一个输出都没吐就报错、且**不应**重试的帧（请求本身的问题）。 */
   readonly fatal: readonly string[];
-  readonly stream: (fetchImpl: typeof fetch, signal?: AbortSignal) => AsyncIterable<ModelOutput>;
+  readonly stream: (fetchImpl: typeof fetch, signal?: AbortSignal, messages?: ProviderMessage[]) => AsyncIterable<ModelOutput>;
 }
 
 const ARMS: readonly Arm[] = [
@@ -57,7 +57,7 @@ const ARMS: readonly Arm[] = [
     retryable: ["data: " + JSON.stringify({ error: { type: "server_error", message: "boom" } })],
     partial: ["data: " + JSON.stringify({ choices: [{ delta: { content: "半" } }] })],
     fatal: ["data: " + JSON.stringify({ error: { type: "invalid_request_error", message: "bad" } })],
-    stream: (f, signal) => streamOpenAI(USER, { apiKey: "t", baseURL: "https://x.test/v1", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
+    stream: (f, signal, messages = USER) => streamOpenAI(messages, { apiKey: "t", baseURL: "https://x.test/v1", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
   },
   {
     name: "Anthropic",
@@ -77,7 +77,7 @@ const ARMS: readonly Arm[] = [
       'event: error',
       'data: {"type":"error","error":{"type":"invalid_request_error","message":"bad"}}',
     ],
-    stream: (f, signal) => streamAnthropic(USER, { apiKey: "t", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
+    stream: (f, signal, messages = USER) => streamAnthropic(messages, { apiKey: "t", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
   },
   {
     name: "Gemini",
@@ -85,11 +85,26 @@ const ARMS: readonly Arm[] = [
     retryable: ['data: {"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}'],
     partial: ['data: {"candidates":[{"content":{"parts":[{"text":"半"}]}}]}'],
     fatal: ['data: {"error":{"code":400,"message":"bad","status":"INVALID_ARGUMENT"}}'],
-    stream: (f, signal) => streamGemini(USER, { apiKey: "t", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
+    stream: (f, signal, messages = USER) => streamGemini(messages, { apiKey: "t", fetchImpl: f }, undefined, signal === undefined ? undefined : { signal }),
   },
 ];
 
 describe.each(ARMS)("$name：流内失败的统一重试边界", (arm) => {
+  it("disposes the stall timer when the response reader is already locked", async () => {
+    const response = sse(arm.ok);
+    const reader = response.body!.getReader();
+    const fetchImpl = vi.fn(async () => response);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await expect(collect(arm.stream(fetchImpl))).rejects.toThrow(/locked/i);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      reader.releaseLock();
+      vi.useRealTimers();
+    }
+  });
+
   it("首帧就是可重试错误（一个输出都没吐）⇒ 重试一次并把这一轮正常跑完", async () => {
     let calls = 0;
     const fetchImpl = (async () => {
@@ -100,6 +115,21 @@ describe.each(ARMS)("$name：流内失败的统一重试边界", (arm) => {
     expect(calls, "这一家没有重试 ⇒ 一次过载就打死了整轮任务").toBe(2);
     // 拿到的是**第二次**的内容，不是两次拼起来的两遍
     expect(textOf(events)).toBe("ok");
+  });
+
+  it("调用方消息变化后，重试仍发送首次提交的请求正文", async () => {
+    const message: ProviderMessage = { role: "user", content: "first body" };
+    const bodies: string[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      bodies.push(String(init?.body));
+      message.content = "changed during retry";
+      return sse(bodies.length === 1 ? arm.retryable : arm.ok);
+    };
+
+    expect(textOf(await collect(arm.stream(fetchImpl, undefined, [message])))).toBe("ok");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toContain("first body");
+    expect(bodies[1]).toBe(bodies[0]);
   });
 
   it("★ 反向哨兵：已经吐过正文之后再失败 ⇒ **不许重放**（重放会把同一轮吐两遍）", async () => {
@@ -145,6 +175,13 @@ describe.each(ARMS)("$name：流内失败的统一重试边界", (arm) => {
     await expect(collect(arm.stream(fetchImpl, controller.signal))).rejects.toThrow();
     expect(calls, "取消之后还去打了第二次 = 把用户的停止当没看见").toBe(1);
   });
+});
+
+it.each([{ args: [] }, { args: 0 }, { args: false }])("Gemini 拒绝非对象工具参数 $args", async ({ args }) => {
+  const frame = { candidates: [{ content: { parts: [{ functionCall: { name: "inspect", args } }] } }] };
+  const fetchImpl = vi.fn(async () => sse(["data: " + JSON.stringify(frame)]));
+  await expect(collect(streamGemini(USER, { apiKey: "test", fetchImpl }))).rejects.toThrow(/functionCall\.args 不是对象/);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
 
 describe("三家共用同一份判据（`retry.ts`），不许各抄一份名字表", () => {

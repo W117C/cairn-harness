@@ -1,6 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { assertContainedPathIdentity, captureContainedPath, openContainedFile, openVerifiedFile, resolveReadTarget, ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
+import { mapConcurrent, readFilePrefix, type FilePrefixReader } from "../fs-safe-read.js";
+import { assertContainedPathIdentity, captureContainedPath, openReadTarget, resolveReadTarget, ToolError, type ContainedPathIdentity, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { byteCapNotice, clipLine } from "./cap-notice.js";
 import { headWithinBytes, utf8PrefixEnd } from "./output-ring.js";
 import { prefetchLsp } from "./lsp.js";
@@ -17,9 +18,7 @@ const BATCH_LIMIT_BYTES = 50 * 1024;
 const LARGE_FILE_PREFIX_BYTES = 16 * 1024 * 1024;
 
 /** 只读句柄的最小面（判卷用假句柄直接量分配上限）。 */
-export interface PrefixReadHandle {
-  read(buffer: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
-}
+export type PrefixReadHandle = FilePrefixReader;
 
 export interface PrefixRead {
   buf: Buffer;
@@ -35,18 +34,11 @@ export async function readRegularFilePrefix(
   initialSize: number,
 ): Promise<PrefixRead> {
   const safeInitial = Math.max(0, Math.min(initialSize, LARGE_FILE_PREFIX_BYTES));
-  const buffer = Buffer.allocUnsafe(safeInitial + 1);
-  let bytesRead = 0;
-  while (bytesRead < buffer.length) {
-    const read = await fh.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
-    if (read.bytesRead === 0) break;
-    bytesRead += read.bytesRead;
-  }
+  const buffer = await readFilePrefix(fh, Buffer.allocUnsafe(safeInitial + 1));
   const oversized = initialSize > LARGE_FILE_PREFIX_BYTES;
-  const grewDuringRead = !oversized && bytesRead > safeInitial;
-  const visibleBytes = oversized ? Math.min(bytesRead, LARGE_FILE_PREFIX_BYTES) : Math.min(bytesRead, safeInitial);
+  const grewDuringRead = !oversized && buffer.length > safeInitial;
   return {
-    buf: buffer.subarray(0, visibleBytes),
+    buf: buffer.subarray(0, safeInitial),
     oversized,
     grewDuringRead,
   };
@@ -95,6 +87,29 @@ async function nearNameSuggestions(workspace: string, rel: string): Promise<stri
   return scored.map((e) => (dirRel === "" ? e : dirRel + "/" + e));
 }
 
+function textExcerpt(content: string, start: number, limit: number) {
+  const parts: string[] = [];
+  let total = 0;
+  let selected = 0;
+  let bytes = 0;
+  for (let from = 0; from < content.length;) {
+    const newline = content.indexOf("\n", from);
+    const end = newline === -1 ? content.length : newline;
+    if (total >= start && selected < limit) {
+      const line = clipLine(content.slice(from, end));
+      const part = selected === 0 ? line : "\n" + line;
+      const remaining = READ_LIMIT_BYTES - bytes;
+      const size = Buffer.byteLength(part, "utf8");
+      bytes += size;
+      if (remaining > 0) parts.push(size <= remaining ? part : headWithinBytes(part, remaining));
+      selected++;
+    }
+    total++;
+    from = end + 1;
+  }
+  return { text: parts.join(""), total, selected, bytes };
+}
+
 /** 读**一份**：单份路径的全部现存语义（目录、二进制、大文件前缀、行/字节帽、offset/limit 提示）
  *  都住在这只函数里。「一次多份」复用它，而不是把同一套帽与提示抄第二遍（规则 122）。
  *  读不到/拒读一律 `ToolError` 抛出——批量那一侧负责决定「一份失败算不算整批失败」。 */
@@ -103,10 +118,15 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
   const abs = target.abs;
   const display = target.display;
 
-  // 目录路径：列条目（目录读不了内容，但列条目是有用的输出）。
-  const inspected = target.external
-    ? await stat(abs).then((s) => ({ path: abs, stat: s })).catch(() => null)
-    : await captureContainedPath(ctx.workspace, abs, "read_file").catch(() => null);
+  // Probe for a directory without walking the whole path again for ordinary files.
+  // A directory still needs a checked identity before listing, and a file is checked at open.
+  const status = await stat(abs).catch(() => null);
+  let inspected: ContainedPathIdentity | null = null;
+  if (status?.isDirectory()) {
+    inspected = target.external
+      ? { path: abs, stat: status }
+      : await captureContainedPath(ctx.workspace, abs, "read_file").catch(() => null);
+  }
   if (inspected?.stat.isDirectory()) {
     const entries = await readdir(inspected.path);
     if (!target.external) {
@@ -127,14 +147,12 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
       + (truncated ? "\n[truncated] 仅列前 " + String(shown.length) + " 项（共 " + String(entries.length) + " 项）" : "");
   }
 
-  // 大文件只读前缀（stat 已在上面取过，零额外系统调用）。
+  // 大文件只读前缀，大小以安全打开后的句柄为准。
   // 前缀边界可能切断一个多字节 UTF-8 序列，末尾会解码成替换字符——输出已显式声明截断，
   // 不影响语义；这里不做额外修补，避免误改文件本身合法的 U+FFFD。
   let opened;
   try {
-    opened = target.external
-      ? await openVerifiedFile(abs, "read_file")
-      : await openContainedFile(ctx.workspace, abs, "read_file");
+    opened = await openReadTarget(ctx.workspace, target, "read_file");
   } catch (error) {
     // 安全闸抛出的 ToolError 没有 errno（越界/句柄不可信）⇒ 原样透传，别折成「文件不存在」。
     if (error instanceof ToolError && (error as NodeJS.ErrnoException).code === undefined) throw error;
@@ -143,49 +161,36 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
     const hint = suggestions.length ? "（近名建议: " + suggestions.join(", ") + "）" : "";
     throw new ToolError("read_file: 文件不存在或不可读: " + display + hint);
   }
-  let buf: Buffer;
-  let oversized: boolean;
+  let read: PrefixRead;
   try {
     const openedStat = opened.stat;
     if (!openedStat.isFile()) throw new ToolError("read_file: 不是常规文件: " + display);
-    const read = await readRegularFilePrefix(opened.fh, openedStat.size);
-    buf = read.buf;
-    oversized = read.oversized;
+    read = await readRegularFilePrefix(opened.fh, openedStat.size);
   } finally {
     await opened.fh.close().catch(() => undefined);
   }
+  const { buf, oversized, grewDuringRead } = read;
   if (looksBinary(buf)) {
     throw new ToolError("read_file: 疑似二进制文件，拒绝按文本读取: " + display);
   }
   // #56：oversized 那一刀按**字节数**切，末尾正落在码位中间时 `toString("utf8")` 会解码出一个 U+FFFD，
   // 而这个字符会跟着 offset 一路交给模型（实测：读到前缀末尾那一行时含半个字符）。非 oversized 读到的是
   // 整份文件，边界由文件自己给，不用退。
-  const content = oversized ? buf.subarray(0, utf8PrefixEnd(buf)).toString("utf8") : buf.toString("utf8");
+  const content = oversized || grewDuringRead ? buf.toString("utf8", 0, utf8PrefixEnd(buf)) : buf.toString("utf8");
   // M2a：read 命中源码 → 后台预热 LSP（尽力而为、零阻塞、零异常冒泡）。
   // 项目外一次性批准不在仓库索引面里，不往 LSP 塞界外路径。
   if (!target.external) prefetchLsp(ctx.workspace, abs);
-  const allLines = content.split("\n");
-  // 若因行尾换行 split 出的最后一个空串不算一行
-  const hasTrailingNewline = allLines.length > 0 && allLines[allLines.length - 1] === "";
-  const lines = hasTrailingNewline ? allLines.slice(0, -1) : allLines;
-
   const offset = typeof offsetRaw === "number" && Number.isInteger(offsetRaw) && offsetRaw >= 1 ? offsetRaw : 1;
   const maxLines = typeof limitRaw === "number" && Number.isInteger(limitRaw) && limitRaw >= 1 ? limitRaw : DEFAULT_MAX_LINES;
-  const selected = lines.slice(offset - 1, offset - 1 + maxLines);
-  const truncatedLines = offset - 1 + selected.length < lines.length;
-
-  let out = selected.map((l) => clipLine(l)).join("\n");
-  const byteLen = Buffer.byteLength(out, "utf8");
-  let byteTruncated = false;
+  const { text, total, selected, bytes } = textExcerpt(content, offset - 1, maxLines);
+  const truncatedLines = offset - 1 + selected < total;
+  const byteTruncated = bytes > READ_LIMIT_BYTES;
+  let out = text;
   // 帽之后真正交付了几行必须重算（#57）：旧写法照旧报 `selected.length`，实测 500 行文件按 limit=400 读时
   // 提示写「仅显示 400 行」而真交付只有 205 行 ⇒ 模型按 401 起写下一跳就静默跳过 195 行。
-  let shownLines = selected.length;
+  let shownLines = selected;
   let halfLineRemains = false;
-  if (byteLen > READ_LIMIT_BYTES) {
-    // #54：原先按字节裸切（`Buffer...subarray(0, 50K).toString("utf8")`）会把跨界的汉字切成半个——
-    // 实测 400 行纯中文文件：输出尾部留了一个 U+FFFD 进模型。改吃同一份按码位回退的原语。
-    out = headWithinBytes(out, READ_LIMIT_BYTES);
-    byteTruncated = true;
+  if (byteTruncated) {
     const segs = out.split("\n");
     shownLines = segs.length - 1; // 完整交付的行数
     halfLineRemains = (segs[segs.length - 1] ?? "").length > 0; // 末尾是一段残行
@@ -194,17 +199,20 @@ async function readOne(ctx: ToolContext, rel: string, offsetRaw: unknown, limitR
   if (oversized) {
     notices.push("[truncated: 文件超过 " + String(LARGE_FILE_PREFIX_BYTES / (1024 * 1024)) + " MB，仅读取前 " + String(LARGE_FILE_PREFIX_BYTES / (1024 * 1024)) + " MB 参与解析；建议用 grep 定位后再按 offset 读]");
   }
+  if (grewDuringRead) {
+    notices.push("[truncated: 文件在读取期间增长，本次仅显示打开时已有的内容。要读取新内容，请重新读取文件]");
+  }
   // 字节帽生效时行数的口径要跟着改：说"仅显示 400 行"而真交付 205 行，等于教模型跳读漏内容（#57）。
   if (byteTruncated) {
-    const omitted = byteLen - Buffer.byteLength(out, "utf8");
+    const omitted = bytes - Buffer.byteLength(out, "utf8");
     notices.push(byteCapNotice(50, omitted, "接着读用 offset=" + String(offset + shownLines) + (halfLineRemains ? "（该行只读到一半，重读它才完整）" : "")));
     if (truncatedLines) {
-      notices.push("[truncated: 从第 " + String(offset) + " 行起共 " + String(lines.length) + " 行，本次完整交付 " + String(shownLines) + " 行，剩下的既没显示也没丢在盘外——按上面的 offset 继续读]");
+      notices.push("[truncated: 从第 " + String(offset) + " 行起共 " + String(total) + " 行，本次完整交付 " + String(shownLines) + " 行，剩下的既没显示也没丢在盘外——按上面的 offset 继续读]");
     }
   } else if (truncatedLines) {
-    notices.push("[truncated: 从第 " + offset + " 行起共 " + lines.length + " 行，仅显示 " + selected.length + " 行；可用 offset/limit 继续读]");
+    notices.push("[truncated: 从第 " + offset + " 行起共 " + total + " 行，仅显示 " + selected + " 行；可用 offset/limit 继续读]");
   }
-  if (offset > 1 && !truncatedLines && !byteTruncated) notices.push("[offset: 从第 " + offset + " 行起读，文件共 " + lines.length + " 行]");
+  if (offset > 1 && !truncatedLines && !byteTruncated) notices.push("[offset: 从第 " + offset + " 行起读，文件共 " + total + " 行]");
   if (notices.length) out += "\n" + notices.join("\n");
   return out;
 }
@@ -229,22 +237,13 @@ export async function readBatchConcurrent(
   read: (rel: string) => Promise<string>,
   limit = 8,
 ): Promise<BatchReadResult[]> {
-  const out = new Array<BatchReadResult>(paths.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const i = next++;
-      if (i >= paths.length) return;
-      const rel = paths[i]!;
-      try {
-        out[i] = { rel, text: await read(rel), ok: true };
-      } catch (e) {
-        out[i] = { rel, text: "[读取失败] " + (e instanceof Error ? e.message : String(e)), ok: false };
-      }
+  return mapConcurrent(paths, limit, async (rel) => {
+    try {
+      return { rel, text: await read(rel), ok: true };
+    } catch (e) {
+      return { rel, text: "[读取失败] " + (e instanceof Error ? e.message : String(e)), ok: false };
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, paths.length) }, worker));
-  return out;
+  });
 }
 
 async function readBatch(ctx: ToolContext, paths: readonly string[], offsetRaw: unknown, limitRaw: unknown): Promise<ToolResult> {

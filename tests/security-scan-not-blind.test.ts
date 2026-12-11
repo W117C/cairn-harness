@@ -31,7 +31,9 @@ afterEach(async () => {
 });
 
 /** 走**生产路径**跑一场：脚本化模型写一个带凭据的文件 + 调 verify（收敛后触发 report hook）。 */
-async function runWithCredential(tag: string, content: string): Promise<{ events: AgentEvent[]; logText: string }> {
+async function runWithCredential(
+  tag: string, content: string, followUp?: AgentEvent[],
+): Promise<{ events: AgentEvent[]; logText: string }> {
   const ws = await mkdtemp(join(tmpdir(), "cairn-secscan-"));
   dirs.push(ws);
   await mkdir(join(ws, "src"), { recursive: true });
@@ -59,7 +61,12 @@ async function runWithCredential(tag: string, content: string): Promise<{ events
   const prev = process.env.M1C_AUTONOMY_SCRIPT;
   process.env.M1C_AUTONOMY_SCRIPT = scriptPath;
   try {
-    await runAgent({ workspace: ws, message: "写入样例并验证", mode: "auto", logPath, sandbox: null, trustedRepo: true });
+    const run = { workspace: ws, mode: "auto" as const, logPath, sandbox: null, trustedRepo: true, sessionId: tag };
+    await runAgent({ ...run, message: "写入样例并验证" });
+    if (followUp !== undefined) {
+      await writeFile(scriptPath, followUp.map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8");
+      await runAgent({ ...run, message: "继续处理" });
+    }
   } finally {
     if (prev === undefined) delete process.env.M1C_AUTONOMY_SCRIPT;
     else process.env.M1C_AUTONOMY_SCRIPT = prev;
@@ -99,6 +106,35 @@ describe("安全扫描面：脱敏归落盘边界，扫描面拿得到真内容"
       expect(report!.findings.filter((f) => f.category === "secret")).toHaveLength(0);
       expect(mergeGateVerdict(report!.findings).allow).toBe(true);
     }
+  });
+
+  it.each([false, true])("续跑不会拿上一轮验收触发报告（续跑写入文件 %s）", async (writes) => {
+    const followUp: AgentEvent[] = [{ type: "assistant_message", content: "已继续处理" }];
+    if (writes) {
+      followUp.unshift({
+        type: "tool_call", id: "follow-up-write", name: "write_file",
+        args: { path: "src/second.ts", content: "export const second = 2;\n" },
+      });
+    }
+    const { events } = await runWithCredential("report-follow-up", "export const first = 1;\n", followUp);
+    expect(events.filter((event) => event.type === "user_message")).toHaveLength(2);
+    expect(events.filter((event) => event.type === "tool_result" && event.callId === "follow-up-write" && event.ok))
+      .toHaveLength(writes ? 1 : 0);
+    const reports = events.filter((event) => event.type === "security_report");
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.changeSet.map((entry) => entry.path)).toEqual(["src/creds.ts"]);
+  });
+
+  it("续跑独立验收后，报告只列出本轮写入的文件", async () => {
+    const { events } = await runWithCredential("fresh-report", "export const first = 1;\n", [
+      { type: "tool_call", id: "second-write", name: "write_file", args: {
+        path: "src/second.ts", content: "export const second = 2;\n",
+      } },
+      { type: "tool_call", id: "second-verify", name: "verify", args: {} },
+      { type: "assistant_message", content: "已验证" },
+    ]);
+    const reports = events.filter((event) => event.type === "security_report");
+    expect(reports.map((report) => report.changeSet.map((entry) => entry.path))).toEqual([["src/creds.ts"], ["src/second.ts"]]);
   });
 
   it("反向对照：脱敏后的同一份内容扫不出密钥（这正是旧实现的病根）", () => {

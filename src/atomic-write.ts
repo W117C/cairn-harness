@@ -7,22 +7,37 @@
 //    并行 worker 那一笔后验就此不见（tests/bandit-runtime.test.ts 24 笔并发实测）。
 // 所以临时名再加一个进程内单调序号：序号只在同进程内有意义，跨进程仍由 pid 分开。
 import { constants } from "node:fs";
-import { mkdir, open, rename, unlink } from "node:fs/promises";
+import { link, mkdir, open, rename, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 
 let seq = 0;
 
 export interface AtomicWriteOptions {
   mode?: number;
+  createOnly?: boolean;
+  /** Skip creating the parent again when the caller has already created it. */
+  parentExists?: boolean;
   /** Revalidate caller-owned containment immediately before creating and
    * replacing through the destination path. */
   guard?: () => Promise<void>;
+  /** Check the caller's expected destination version after staging the bytes. */
+  beforePublish?: () => Promise<void>;
 }
 
 /** 临时名 = 目标路径 + `.tmp-<pid>-<毫秒>-<进程内序号>`。导出只为让判据能钉住这个形状。 */
 export function tmpPathFor(path: string, at = Date.now()): string {
   seq += 1;
   return path + ".tmp-" + String(process.pid) + "-" + String(at) + "-" + String(seq);
+}
+
+/** Publishing a new file with link also detects a concurrent creation at the destination. */
+export async function publishStagedFile(tmp: string, path: string, createOnly = false): Promise<void> {
+  if (createOnly) {
+    await link(tmp, path);
+    await unlink(tmp).catch(() => undefined);
+    return;
+  }
+  await rename(tmp, path);
 }
 
 /** 覆盖式写（父目录自动建）。失败时清掉自己留下的临时文件，不把半成品留在盘上。
@@ -32,7 +47,7 @@ export async function writeFileAtomic(
   data: string | Uint8Array,
   opts: AtomicWriteOptions = {},
 ): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
+  if (opts.parentExists !== true) await mkdir(dirname(path), { recursive: true });
   await opts.guard?.();
   const tmp = tmpPathFor(path);
   let created = false;
@@ -53,7 +68,8 @@ export async function writeFileAtomic(
       await fh.close();
     }
     await opts.guard?.();
-    await rename(tmp, path);
+    await opts.beforePublish?.();
+    await publishStagedFile(tmp, path, opts.createOnly);
   } catch (err) {
     if (created) await unlink(tmp).catch(() => {});
     throw err;

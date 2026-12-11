@@ -56,6 +56,7 @@ export function buildSchedule(kind: string, time: string, everyMinutes: string, 
 
 /** 运行历史在页上只铺最近这么多条（第 934 页）：超出必须在标题里说清，不把尾部冒充整份。 */
 const HISTORY_SHOWN = 20;
+const RECOVERY_LABEL = { "not-started": "未开始", "possibly-executed": "结果待核对", unknown: "状态不明" };
 
 // 定时任务模板（2026-11-04 业主截图形制）：四张常用工程节奏卡，点卡 = 预填新建表单。
 // prompt 都是完整句子（卡片 desc 截断只是版面，不是省略号省掉了半句话）。
@@ -205,6 +206,7 @@ export function AutomationPane(props: {
   const [sortByName, setSortByName] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(false);
   // 新建表单（表单四 kind：once / interval / daily / weekly）。
   const [creating, setCreating] = useState(false);
   const [fName, setFName] = useState("");
@@ -221,6 +223,15 @@ export function AutomationPane(props: {
   const [editing, setEditing] = useState<AutomationDefinition | null>(null);
   // 删除任务确认（2026-10-17：原生 confirm → 产品自绘卡）
   const [deleteAsk, setDeleteAsk] = useState<{ id: string; name: string } | null>(null);
+
+  const resume = (entry: HistoryEntry): void => {
+    setResuming(true);
+    void window.agent.scheduleRunNow({ taskId: entry.task_id, occurrenceKey: entry.occurrence_key }).then((result) => {
+      if (result.ok) setNotice("已安排补跑");
+      else props.onError(result.error ?? "补跑失败");
+    }).catch((error: unknown) => props.onError(`补跑失败：${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => { setResuming(false); props.refresh(); });
+  };
 
   const filter = props.filter ?? localFilter;
   const setFilter = props.onFilter ?? setLocalFilter;
@@ -448,10 +459,16 @@ export function AutomationPane(props: {
             运行历史（{String(schedule.history.length)} 条{schedule.history.length > HISTORY_SHOWN ? ` · 只显示最近 ${String(HISTORY_SHOWN)} 条` : ""}）
           </div>}
           {schedule.history.length > 0 && <div className="ap-list">
-            {schedule.history.slice(0, HISTORY_SHOWN).map((h: HistoryEntry, i: number) => (
-              <div key={i} className="ap-li">
-                <span className="kind">{h.state}</span>
-                <span className="p">{fullTime(h.due_at)} · {h.task_name}{h.session_id !== undefined ? ` · ${h.session_id}` : ""}</span>
+            {schedule.history.slice(0, HISTORY_SHOWN).map((h) => (
+              <div key={h.occurrence_key} className="ap-li">
+                <span className="kind">{h.recovery === undefined ? h.state : RECOVERY_LABEL[h.recovery.kind]}</span>
+                <div className="p">
+                  <span>{fullTime(h.due_at)} · {h.task_name}{h.session_id !== undefined ? ` · ${h.session_id}` : ""}</span>
+                  {h.state === "failed" && h.reason !== undefined && <div className="sub">{h.reason}</div>}
+                </div>
+                {h.recovery?.canResume === true && (
+                  <button type="button" className="mini-btn" disabled={resuming} onClick={() => resume(h)}>补跑这次</button>
+                )}
               </div>
             ))}
           </div>}

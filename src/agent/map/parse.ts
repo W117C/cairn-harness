@@ -11,24 +11,28 @@ const nodeRequire = createRequire(import.meta.url);
 
 type WtsModule = typeof import("web-tree-sitter");
 let wts: WtsModule | null = null;
+const parserInit = new WeakMap<WtsModule, Promise<void>>();
 /** 测试注入口：替换 wasm 模块（喂坏 grammar 用）。 */
 export function __setWts(m: WtsModule | null): void {
   wts = m;
 }
 
 async function getWts(): Promise<WtsModule> {
-  if (!wts) wts = (await import("web-tree-sitter")) as WtsModule;
-  return wts;
-}
-
-/** Emscripten wasm 定位：运行时从真实 node_modules 解析（打包后 out/main 下找不到，坑二十四同族）。 */
-async function initParser(): Promise<void> {
-  const w = await getWts();
-  if (typeof (w.Parser as unknown as { init?: unknown }).init === "function") {
-    await (w.Parser as unknown as {
-      init: (arg?: { locateFile?: (f: string) => string }) => Promise<void>;
-    }).init({ locateFile: (f: string) => nodeRequire.resolve("web-tree-sitter/" + f) });
+  const module = wts ?? await import("web-tree-sitter");
+  if (typeof module.Parser.init !== "function") return module;
+  let ready = parserInit.get(module);
+  if (ready === undefined) {
+    // Cold init mutates a shared WASM binding. Different grammars must await the same binding.
+    ready = module.Parser.init({ locateFile: (file: string) => nodeRequire.resolve("web-tree-sitter/" + file) });
+    parserInit.set(module, ready);
   }
+  try {
+    await ready;
+  } catch (error) {
+    if (parserInit.get(module) === ready) parserInit.delete(module);
+    throw error;
+  }
+  return module;
 }
 
 // ---- 六语言 grammar（懒加载 + 缓存；扩展名 → 语言键）----
@@ -48,7 +52,8 @@ const LANG_BY_EXT: Record<string, string> = {
 export const SUPPORTED_EXTS = Object.keys(LANG_BY_EXT);
 
 type Lang = import("web-tree-sitter").Language;
-const langCache = new Map<string, Lang | null>(); // null = 该语言加载失败（本进程不再重试）
+type ParserLanguage = { module: WtsModule; language: Lang };
+const langCache = new Map<string, Promise<ParserLanguage> | null>();
 
 function wasmPath(lang: string): string {
   return nodeRequire.resolve(`tree-sitter-wasms/out/tree-sitter-${lang}.wasm`);
@@ -58,22 +63,19 @@ function wasmPath(lang: string): string {
  *  重试同一失败加载），并以类型化错误上抛：buildMap 据此整图降级（ok:false，锚定契约）。 */
 export class TreeSitterUnavailableError extends Error {}
 
-async function loadLanguage(lang: string): Promise<Lang | null> {
+async function loadLanguage(lang: string): Promise<ParserLanguage> {
   const hit = langCache.get(lang);
-  if (hit !== undefined) {
-    if (hit === null) throw new TreeSitterUnavailableError(`tree-sitter grammar 不可用: ${lang}（已缓存失败，本进程不再重试）`);
-    return hit;
-  }
-  try {
-    const w = await getWts();
-    await initParser();
-    const l = await w.Language.load(wasmPath(lang));
-    langCache.set(lang, l);
-    return l;
-  } catch (err) {
-    langCache.set(lang, null); // E7：失败入缓存——旧实现不上缓存，逐文件重试同一失败加载
-    throw new TreeSitterUnavailableError(`tree-sitter grammar 不可用: ${lang}：${err instanceof Error ? err.message : String(err)}`);
-  }
+  if (hit === null) throw new TreeSitterUnavailableError(`tree-sitter grammar 不可用: ${lang}（已缓存失败，本进程不再重试）`);
+  if (hit !== undefined) return hit;
+  const pending = (async () => {
+    const module = await getWts();
+    return { module, language: await module.Language.load(wasmPath(lang)) };
+  })().catch((error: unknown) => {
+    if (langCache.get(lang) === pending) langCache.set(lang, null);
+    throw new TreeSitterUnavailableError(`tree-sitter grammar 不可用: ${lang}：${error instanceof Error ? error.message : String(error)}`);
+  });
+  langCache.set(lang, pending);
+  return pending;
 }
 
 /** 测试口：清空 language 缓存。 */
@@ -155,39 +157,36 @@ export const TAGS_PATTERNS: readonly string[] = PATTERNS;
 export const TAGS_EXTRACT_VERSION = tagsExtractVersion(PATTERNS);
 
 /** 每语言缓存一把编译好的 Query（有效模式并集）；编译失败的模式静默跳过。 */
-const queryCache = new Map<string, import("web-tree-sitter").Query | null>();
+type Query = import("web-tree-sitter").Query;
+const queryCache = new Map<Lang, Query | null>();
 
-async function queryFor(lang: string, language: Lang): Promise<import("web-tree-sitter").Query | null> {
-  const hit = queryCache.get(lang);
+function queryFor(cache: Map<Lang, Query | null>, { module, language }: ParserLanguage, patterns: readonly string[]): Query | null {
+  const hit = cache.get(language);
   if (hit !== undefined) return hit;
-  const w = await getWts();
   const valid: string[] = [];
-  for (const p of PATTERNS) {
+  for (const pattern of patterns) {
     try {
-      new w.Query(language as never, p); // 试编译
-      valid.push(p);
+      new module.Query(language, pattern).delete();
+      valid.push(pattern);
     } catch {
       // 该语言无此节点/字段：跳过
     }
   }
-  if (valid.length === 0) {
-    queryCache.set(lang, null);
-    return null;
+  let query: Query | null = null;
+  if (valid.length > 0) {
+    try { query = new module.Query(language, valid.join("\n")); }
+    catch { /* The union may be unavailable even if the individual patterns compiled. */ }
   }
-  try {
-    const q = new w.Query(language as never, valid.join("\n"));
-    queryCache.set(lang, q);
-    return q;
-  } catch {
-    queryCache.set(lang, null);
-    return null;
-  }
+  cache.set(language, query);
+  return query;
 }
 
 /** 测试口：清空 query 缓存（配 __resetLangCache 用）。 */
 export function __resetQueryCache(): void {
-  queryCache.clear();
-  importQueryCache.clear();
+  for (const cache of [queryCache, importQueryCache]) {
+    for (const query of cache.values()) query?.delete();
+    cache.clear();
+  }
 }
 
 // ---- import 面（跨文件依赖）：单独一把 Query，不与 def/ref 并表 ----
@@ -195,34 +194,7 @@ export function __resetQueryCache(): void {
 // 报「Bad pattern structure」（10-02 实测三种写法全被 Query 拒），而把结构判断放到代码里走 AST
 // 只需要 `childForFieldName`，且 js/ts/tsx 与 python/go 的差异能在这里逐条判，不靠 pattern 猜。
 const IMPORT_PATTERNS = ["(import_statement) @imp", "(export_statement) @exp"];
-const importQueryCache = new Map<string, import("web-tree-sitter").Query | null>();
-
-async function importQueryFor(lang: string, language: Lang): Promise<import("web-tree-sitter").Query | null> {
-  const hit = importQueryCache.get(lang);
-  if (hit !== undefined) return hit;
-  const w = await getWts();
-  const valid: string[] = [];
-  for (const p of IMPORT_PATTERNS) {
-    try {
-      new w.Query(language as never, p);
-      valid.push(p);
-    } catch {
-      // 该语言没这个节点：跳过（跳过≠通过：python/go 的 import 形状不同，本轮不接，出声在任务 #14）
-    }
-  }
-  if (valid.length === 0) {
-    importQueryCache.set(lang, null);
-    return null;
-  }
-  try {
-    const q = new w.Query(language as never, valid.join("\n"));
-    importQueryCache.set(lang, q);
-    return q;
-  } catch {
-    importQueryCache.set(lang, null);
-    return null;
-  }
-}
+const importQueryCache = new Map<Lang, Query | null>();
 
 /** 语句级 `import type { … }` / `export type { … }` 的那个 `type` 令牌。
  *  实测（10-02 一次性 AST 探针，读数在 `outputs/map-import-edges-2026-10-02/ast-shapes.log`）：
@@ -388,17 +360,14 @@ export async function fileSymbols(src: string, ext: string): Promise<FileSymbols
   const lang = LANG_BY_EXT[ext];
   if (!lang) return empty(); // 不认识的后缀：两个出口都空（不抛）
   const loaded = await loadLanguage(lang);
-  if (!loaded) return empty();
-  const w = await getWts();
-  const parser = new w.Parser();
-  parser.setLanguage(loaded as never);
-  let tree: import("web-tree-sitter").Tree | null = null;
+  const parser = new loaded.module.Parser();
   try {
-    tree = parser.parse(src);
-    if (!tree) return empty();
-  } catch {
-    return empty(); // parse 抛错 = 语法错误文件：空，不抛
+    parser.setLanguage(loaded.language);
+  } catch (error) {
+    parser.delete();
+    throw error;
   }
+  let tree: import("web-tree-sitter").Tree | null = null;
   // 语法错误文件：以前整文件一票否决（`hasError ⇒ []`）。实测代价：本仓 4 个**合法** TS 文件
   // 因此在图里完全不存在（类型位置里的 `import("pkg").T`、`vi.mock` 的
   // `importOriginal<typeof import("node:fs/promises")>()`，以及一条含双斜杠的正则字面量），
@@ -406,8 +375,10 @@ export async function fileSymbols(src: string, ext: string): Promise<FileSymbols
   // 现在直接跑 query：错误恢复留下的正常子树照常出 tags；整文件都是错的（`function {{{ nope`）
   // 本来就抽不出具名节点 ⇒ 老契约用例仍绿（为何不再加一道 ERROR 子树过滤，见上方那段测量记录）。
   try {
+    tree = parser.parse(src);
+    if (tree === null) return empty();
     const tags: SymbolTag[] = [];
-    const query = await queryFor(lang, loaded);
+    const query = queryFor(queryCache, loaded, PATTERNS);
     if (query) {
       for (const m of query.matches(tree.rootNode)) {
         for (const c of m.captures) {
@@ -424,7 +395,7 @@ export async function fileSymbols(src: string, ext: string): Promise<FileSymbols
     // import 面单独一把 query：主 query 在某语言编译失败时，这一把仍可能有结果——
     // 两支各自出声，不共用一个「编译失败」的结论。
     const imports: ImportRef[] = [];
-    const iq = await importQueryFor(lang, loaded);
+    const iq = queryFor(importQueryCache, loaded, IMPORT_PATTERNS);
     if (iq) {
       for (const m of iq.matches(tree.rootNode)) {
         for (const c of m.captures) imports.push(...collectImportRefs(c.node));

@@ -1,4 +1,5 @@
 import type { AssistantDeltaEvent, AssistantMessageEvent, ThinkingDeltaEvent, ToolCallEvent, TurnStopMissingEvent, TurnTruncatedEvent, UsageEvent } from "../events";
+import { isRecord } from "../is-record";
 
 /** 模型单步输出：说话、逐字流式增量，或发起工具调用（+ usage 计量 + 非正常收尾的证据）。
  *  turn_truncated 只在被输出预算/内容策略收走时出现，正常收尾零新事件。 */
@@ -55,6 +56,22 @@ export interface ProviderToolSpec {
   name: string;
   description?: string;
   parameters: Record<string, unknown>;
+}
+
+export function toProviderTools(tools: readonly { function: ProviderToolSpec }[] | undefined): ProviderToolSpec[] | undefined {
+  return tools?.map(({ function: spec }) => ({
+    name: spec.name,
+    ...(spec.description !== undefined ? { description: spec.description } : {}),
+    parameters: spec.parameters,
+  }));
+}
+
+/** Decode assembled tool arguments after streaming has delivered the final fragment. */
+export function parseJsonToolArgs(raw: string | undefined, field: string): Record<string, unknown> {
+  if (!raw || raw.trim() === "") return {};
+  const args: unknown = JSON.parse(raw);
+  if (!isRecord(args)) throw new Error(`${field} 不是对象: ${raw.slice(0, 100)}`);
+  return args;
 }
 
 /** 单轮调用参数（C12，审查 P2）：取消信号——中止时在途 fetch/流读取随 signal 收束，

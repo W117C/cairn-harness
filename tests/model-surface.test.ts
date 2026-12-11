@@ -85,6 +85,47 @@ describe("模型面总预算：降配梯", () => {
     );
   });
 
+  it("大量工具需要裁减时，每份规格只序列化有限次数", () => {
+    let serializations = 0;
+    const parameters = {
+      toJSON() {
+        serializations++;
+        return { type: "object", description: "配置项\n".repeat(50) };
+      },
+    };
+    const specs: GlmToolSpec[] = Array.from({ length: 384 }, (_, i) => ({
+      type: "function",
+      function: { name: `module_tool_${i}`, parameters },
+    }));
+    const expected = specs.slice(0, 5);
+    const limitChars = SYSTEM_CHARS + surfaceSpecChars(expected);
+    serializations = 0;
+    const plan = planSurfaceBudget({ specs, systemChars: SYSTEM_CHARS, coreNames: new Set(), limitChars });
+    expect(plan.specs).toEqual(expected);
+    expect(plan.dropped).toEqual(specs.slice(5).reverse().map((spec) => spec.function.name));
+    expect(serializations).toBeLessThanOrEqual(specs.length * 6);
+  });
+
+  it("工具序列化会读取数组下标时，删除后仍按真实长度判断", () => {
+    const optional: GlmToolSpec = {
+      type: "function",
+      function: { name: "module_tool", description: "配置 ".repeat(50), parameters: {} },
+    };
+    const pinned = {
+      type: "function" as const,
+      function: { name: "skill", parameters: {} },
+      toJSON(index: string) {
+        return { ...this.function, description: index === "0" ? "技能" : "技能".repeat(80) };
+      },
+    };
+    const specs = [optional, pinned];
+    const limitChars = SYSTEM_CHARS + surfaceSpecChars([pinned]);
+    const plan = planSurfaceBudget({ specs, systemChars: SYSTEM_CHARS, coreNames: new Set(), limitChars });
+    expect(plan.specs).toEqual([pinned]);
+    expect(plan.dropped).toEqual(["module_tool"]);
+    expect(plan.unresolvable).toBe(false);
+  });
+
   it("尾丢 ⇒ 保留表是原表的位置前缀（中间摘会把可缓存前缀切断）", () => {
     const specs = faceWith(80, 500);
     const plan = planSurfaceBudget({ specs, systemChars: SYSTEM_CHARS, coreNames: CORE });

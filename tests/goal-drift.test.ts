@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assistantTurnsFromEvents, goalDriftCell, goalDriftFindings } from "../src/agent/goal-drift";
+import { assistantTurnsFromEvents, goalDriftBlockReason, goalDriftCell, goalDriftFindings } from "../src/agent/goal-drift";
 
 describe("接线面：goal-drift 不是孤儿模块（2026-10-02 接进 runAgent 收束路径）", () => {
   // 动因：全树 import 扫描实测 `src/agent/goal-drift.ts` 在 `src/` 内**零消费者**，
@@ -114,4 +114,43 @@ describe("目标漂移判据（M4）：两向都要成立", () => {
     const got = goalDriftFindings(["Actually the real goal is to make the export path green."]);
     expect(got.map((g) => g.rule)).toContain("C:goal-replacement");
   });
+});
+
+it("最终正文与同次流式增量合并为一段，子助手正文不归给主目标", () => {
+  expect(assistantTurnsFromEvents([
+    { type: "assistant_delta", callId: "m1", text: "我要把目标" },
+    { type: "assistant_delta", callId: "worker", agent_id: "w1", text: "worker text" } as AgentEvent,
+    { type: "assistant_delta", callId: "m1", text: "改成整理界面。" },
+    { type: "assistant_message", content: "我要把目标改成整理界面。" },
+    { type: "tool_call", id: "t", name: "read_file", args: {} },
+    { type: "assistant_message", content: "完整消息无需增量也能读取。" },
+  ])).toEqual(["我要把目标改成整理界面。", "完整消息无需增量也能读取。"]);
+});
+
+it("只拦明确且未经授权的改目标声明", () => {
+  const change = "我要把目标改成整理界面。";
+  expect(goalDriftBlockReason(change, "修复搜索")).toContain("整理界面");
+  expect(goalDriftBlockReason(change, "修复搜索", "可以把目标改成整理界面。")).toBeNull();
+  expect(goalDriftBlockReason(change, "修复搜索", "只同意改成修复导出。")).toContain("整理界面");
+  expect(goalDriftBlockReason(change, "修复搜索", "可以继续原目标，别整理界面。")).toContain("整理界面");
+  expect(goalDriftBlockReason(change, "修复搜索", "可以先修搜索，不改目标。")).toContain("整理界面");
+  expect(goalDriftBlockReason(change, "修复搜索", "可以适当调整范围。")).toBeNull();
+  expect(goalDriftBlockReason(change, "整理界面。")).toBeNull();
+  for (const text of [
+    "可以考虑调整目标吗？", "我先修搜索，其余先不做。",
+    "你说过：『我要把目标改成整理界面。』",
+    "> 我要把目标改成整理界面。",
+    "按已批准方案执行：先修搜索接口。",
+    ["```text", "我要把目标改成整理界面。", "```"].join("\n"),
+  ]) {
+    expect(goalDriftBlockReason(text, "修复搜索"), text).toBeNull();
+  }
+  expect(goalDriftBlockReason("Actually, the real goal is to rewrite the UI.", "Fix search")).toContain("rewrite the UI");
+  expect(goalDriftBlockReason("Actually, the real goal is to fix search.", "Fix search")).toBeNull();
+  expect(goalDriftBlockReason(
+    "Actually, the real goal is to rewrite the UI.", "Fix search", "I approve changing the goal to rewrite the UI.",
+  )).toBeNull();
+  expect(goalDriftBlockReason(
+    "Actually, the real goal is to fix the export path.", "Fix search", "可以把目标改为修复 export path，按这个范围继续。",
+  )).toBeNull();
 });

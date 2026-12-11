@@ -2,7 +2,7 @@
 // 单插件失败隔离 / 代码插件拒载 / hook 装载纪律（user_config 禁入 shell-form）/
 // agent 角色命名空间 / .lsp.json 字段对齐（socket 忽略 + 未知字段警告）。
 import { describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { discoverPlugins, pendingPlugins, activeHooks } from "../src/agent/plugins";
@@ -78,9 +78,74 @@ describe("M2e 容器发现（任务 1）", () => {
     expect(pendingPlugins(m).map((p) => p.name)).toEqual(["echo-suite", "pipeline-crew"]);
     expect(m.looseSkills).toHaveLength(1); // 散装照常可见
   });
+
+  it("按根目录优先级报告本地插件与散装 skill 的指纹告警", async () => {
+    const root = await mkdtemp(join(tmpdir(), "plugin-scan-warnings-"));
+    try {
+      const names = ["user-addon", "project-addon", "project-skill", "loose-skill"];
+      const roots = names.map((name) => join(root, name));
+      for (const [i, name] of names.entries()) {
+        const dir = join(roots[i]!, name);
+        await mkdir(dir, { recursive: true });
+        if (i < 2) {
+          await mkdir(join(dir, ".claude-plugin"));
+          await writeFile(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name }));
+        } else {
+          await writeFile(join(dir, "SKILL.md"), "A local skill");
+        }
+        const asset = join(dir, "notes.bin");
+        await writeFile(asset, "");
+        await truncate(asset, 8 * 1024 * 1024 + 1);
+      }
+      const m = await discoverPlugins({
+        userPluginsDir: roots[0]!,
+        projectPluginsDir: roots[1]!,
+        projectSkillsDir: roots[2]!,
+        looseRoots: [roots[3]!],
+      });
+      expect(m.warnings.filter((w) => w.message.includes("内容指纹不完整")).map((w) => w.plugin)).toEqual(names);
+      expect(m.plugins.map((p) => [p.name, p.trust])).toEqual([
+        ["user-addon", "trusted"], ["project-addon", "pending"],
+      ]);
+      expect(m.looseSkills.map((s) => [s.name, s.trust])).toEqual([
+        ["project-skill", "pending"], ["loose-skill", "trusted"],
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("M2e hook 装载纪律（任务 2/5）", () => {
+  it("可选的用户级 hooks 缺失时不报错，格式错误仍然报错", async () => {
+    const root = await mkdtemp(join(tmpdir(), "plugin-user-hooks-"));
+    try {
+      const opts = { userHooksConfigPath: join(root, "hooks.json") };
+      expect((await discoverPlugins(opts)).errors).toEqual([]);
+      await writeFile(opts.userHooksConfigPath, "{");
+      expect((await discoverPlugins(opts)).errors).toMatchObject([{ plugin: "user-hooks" }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("拒载提示指出 HTTP 钩子缺少 URL", async () => {
+    const root = await mkdtemp(join(tmpdir(), "plugin-hook-shape-"));
+    try {
+      const userHooksConfigPath = join(root, "hooks.json");
+      await writeFile(userHooksConfigPath, JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [{ type: "http" }] }] },
+      }));
+      const m = await discoverPlugins({ userHooksConfigPath });
+      const hook = m.plugins[0]?.hooks[0];
+      expect(hook).toMatchObject({ loaded: false, rejectReason: expect.stringContaining("url") });
+      expect(m.warnings.map((w) => w.message)).toEqual([expect.stringContaining(hook!.rejectReason!)]);
+      expect(activeHooks(m)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("shell-form 含 ${user_config.*} 的 hook 装载即拒绝 + 警告", async () => {
     const root = join(tmpdir(), "m2e-test-usercfg-" + String(Date.now()) + "-" + String(Math.random()).slice(2, 8), "plugins");
     await mkdir(join(root, "usercfg-plugin", ".claude-plugin"), { recursive: true });

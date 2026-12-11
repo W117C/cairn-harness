@@ -12,7 +12,7 @@
 // key 只从环境变量 DEEPSEEK_API_KEY 读，模型从 DEEPSEEK_MODEL 读（缺省 deepseek-flash）；
 // 端点可被 DEEPSEEK_ENDPOINT 覆盖。key 不落文件、不进日志。
 import { streamOpenAI, type OpenAiOptions } from "./openai";
-import type { ModelOutput, ProviderMessage, ProviderToolSpec } from "./index";
+import { toProviderTools, type ModelOutput, type ProviderMessage } from "./index";
 
 export const DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions";
 
@@ -91,10 +91,5 @@ export async function* streamDeepSeek(
   tools?: DeepSeekToolSpec[],
   call?: { signal?: AbortSignal },
 ): AsyncGenerator<ModelOutput> {
-  const unified: ProviderToolSpec[] | undefined = tools?.map((t) => ({
-    name: t.function.name,
-    ...(t.function.description !== undefined ? { description: t.function.description } : {}),
-    parameters: t.function.parameters,
-  }));
-  yield* streamOpenAI(messages, toOpenAiOptions(opts), unified, call);
+  yield* streamOpenAI(messages, toOpenAiOptions(opts), toProviderTools(tools), call);
 }

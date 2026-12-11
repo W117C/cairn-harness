@@ -39,13 +39,26 @@ import { listSessions } from "../src/main/sessions";
 import * as sessionStore from "../src/main/sessions";
 
 let dir: string;
+let schedulers: Scheduler[];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "m4a-schedule-"));
+  schedulers = [];
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  for (const scheduler of schedulers) scheduler.stop();
+  try {
+    await Promise.all(schedulers.map((scheduler) => scheduler.whenIdle));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
+
+function testScheduler(deps: SchedulerDeps): Scheduler {
+  const scheduler = new Scheduler(deps);
+  schedulers.push(scheduler);
+  return scheduler;
+}
 
 const base = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   name: "每日报表",
@@ -394,7 +407,7 @@ function makeScheduler(over: Partial<SchedulerDeps> & { now?: number | (() => nu
     ...over,
   };
   delete (deps as { now?: unknown }).now;
-  return { s: new Scheduler(deps), sessions, data };
+  return { s: testScheduler(deps), sessions, data };
 }
 
 /** 闸测试执行器：挂起但 abort 即收束（真实取消语义），避免悬空长定时器。 */
@@ -448,7 +461,7 @@ describe("M4a 准入管线（三闸顺序短路 + 去重 + 补跑）", () => {
       expect(rejected).toEqual({ ok: false, error: "触发被闸拒绝: " + reason });
       expect(s.inflightCount).toBe(1);
       expect(createSpy).toHaveBeenCalledTimes(1);
-      expect(executor).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(1));
       expect(executor.mock.calls[0]![0].mode).toBe("read-only");
       const { entries } = await readJournalFile(s.journalPath);
       expect(entries).toHaveLength(2);
@@ -471,8 +484,9 @@ describe("M4a 准入管线（三闸顺序短路 + 去重 + 补跑）", () => {
     }
   });
 
-  it("admission IO failure releases the lock without rolling back the decided journal", async () => {
-    const { s } = makeScheduler({ getCap: () => 1, runSession: async () => ({ ok: true }) });
+  it("session creation failure releases the lock and keeps the unstarted occurrence retryable", async () => {
+    const runSession = vi.fn(async () => ({ ok: true }));
+    const { s } = makeScheduler({ getCap: () => 1, runSession });
     const first = await s.upsert(base({ name: "failed admission" }));
     const second = await s.upsert(base({ name: "next admission" }));
     if (!first.ok || !second.ok) throw new Error("upsert fail");
@@ -483,11 +497,15 @@ describe("M4a 准入管线（三闸顺序短路 + 去重 + 补跑）", () => {
       expect(admitted).toEqual({ status: "fulfilled", value: { ok: true } });
       await s.whenIdle;
       expect(s.inflightCount).toBe(0);
+      expect((await readJournalFile(s.journalPath)).entries.map((entry) => [entry.task_id, entry.decision]))
+        .toEqual([[second.value.id, "triggered"]]);
+      expect(runSession).toHaveBeenCalledTimes(1);
+      expect(await s.runNow(first.value.id)).toEqual({ ok: true });
+      await s.whenIdle;
+      expect(runSession).toHaveBeenCalledTimes(2);
       expect((await s.runNow(first.value.id)).error).toContain("去重");
-      const { entries } = await readJournalFile(s.journalPath);
-      expect(entries.map((entry) => [entry.task_id, entry.decision])).toEqual([
-        [first.value.id, "triggered"], [second.value.id, "triggered"],
-      ]);
+      expect((await readJournalFile(s.journalPath)).entries.map((entry) => [entry.task_id, entry.decision]))
+        .toEqual([[second.value.id, "triggered"], [first.value.id, "triggered"]]);
     } finally {
       await s.whenIdle;
       createSpy.mockRestore();
@@ -559,6 +577,7 @@ describe("M4a 准入管线（三闸顺序短路 + 去重 + 补跑）", () => {
     expect(rn2.ok).toBe(false);
     expect(rn2.error).toContain("去重");
     expect((await readJournalFile(s.journalPath)).entries.length).toBe(jAfterRn); // 无新账
+    await s.whenIdle;
   });
 
   it("补跑闸：catchUp=latest 取最近一次错过（decision=catchup），更旧记 too-old", async () => {
@@ -869,7 +888,7 @@ describe("调度会话索引跨重启（journal 无 session_id 的补账）", ()
       runTimeoutMs: 600,
       settlesWithinMs: 600,
     };
-    const s1 = new Scheduler(common);
+    const s1 = testScheduler(common);
     await s1.start();
     s1.stop();
     await s1.upsert(base({
@@ -879,13 +898,14 @@ describe("调度会话索引跨重启（journal 无 session_id 的补账）", ()
     }));
     const rep = await s1.tick({ startup: true });
     expect(rep.catchup + rep.triggered).toBe(1);
+    await s1.whenIdle;
     const key = rep.decisions.find((d) => d.decision === "catchup" || d.decision === "triggered")!.occurrence_key;
 
     const index = JSON.parse(await readFile(join(data, "automation-sessions.json"), "utf8")) as Record<string, string>;
     const sid = index[key];
     expect(sid, "旁路索引里应有 occurrence_key → session_id").toBeTruthy();
 
-    const s2 = new Scheduler(common);
+    const s2 = testScheduler(common);
     await s2.start();
     s2.stop();
     const snap = await s2.snapshot();
@@ -955,14 +975,14 @@ describe("同根多实例：journal 去重与任务表合并", () => {
       clock: () => now, jitterMs: () => 0,
       runSession: async () => ({ ok: true }), runTimeoutMs: 600, settlesWithinMs: 600,
     };
-    const s1 = new Scheduler(common);
+    const s1 = testScheduler(common);
     await s1.start(); s1.stop();
     await s1.upsert(base({
       name: "多实例靶",
       schedule: { kind: "interval", everyMinutes: 5 },
       createdAt: new Date(now - 10 * 60_000).toISOString(),
     }));
-    const s2 = new Scheduler(common); // 在 s1 写任务之后装载
+    const s2 = testScheduler(common); // 在 s1 写任务之后装载
     await s2.start(); s2.stop();
     const r1 = await s1.tick({ startup: true });
     const r2 = await s2.tick({ startup: true });
@@ -978,8 +998,8 @@ describe("同根多实例：journal 去重与任务表合并", () => {
     const common: SchedulerDeps = {
       dataDir: data, sessionsDir: sessions, workspace: dir, clock: () => Date.now(), jitterMs: () => 0,
     };
-    const a = new Scheduler(common);
-    const b = new Scheduler(common);
+    const a = testScheduler(common);
+    const b = testScheduler(common);
     await a.start(); a.stop(); await b.start(); b.stop();
     const r1 = await a.upsert(base({ name: "任务 A", schedule: { kind: "daily", time: "09:00" } }));
     expect(r1.ok).toBe(true);

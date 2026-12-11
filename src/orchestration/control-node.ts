@@ -1,6 +1,8 @@
-import { assertFlowShape, assertJson } from "./flow";
+import {
+  addTaskDependencies, assertFlowShape, assertJson, boundTaskConcurrency, flowAliases,
+  flowCondition, FLOW_TASK_LIMIT, instantiateFlowTask, resolveFlowExpression,
+} from "./flow";
 import type {
-  Expr,
   FlowNode,
   FlowTask,
   RuntimeCandidate,
@@ -8,52 +10,8 @@ import type {
   RuntimeNode,
 } from "./types";
 
-const TASK_LIMIT = 256;
-
 function fail(path: string, message: string): never {
   throw new Error(path + ": " + message);
-}
-
-function resolve(expr: Expr, bindings: Record<string, unknown>): unknown {
-  if ("literal" in expr) return expr.literal;
-  const parts = expr.ref.split(".");
-  let value: unknown = bindings;
-  for (const part of parts) {
-    if (!part || ["__proto__", "prototype", "constructor"].includes(part) ||
-        value === null || typeof value !== "object" || !Object.hasOwn(value, part)) {
-      throw new Error("flow: unbound ref " + expr.ref + "; provide an explicit logged binding");
-    }
-    value = (value as Record<string, unknown>)[part];
-  }
-  return value;
-}
-
-function booleanValue(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new Error("flow: branch/loop condition must resolve to a boolean");
-  return value;
-}
-
-function taskIds(node: FlowNode): string[] {
-  switch (node.kind) {
-    case "task": return [node.task.task_id];
-    case "sequence":
-    case "parallel":
-    case "race":
-    case "gather": return node.steps.flatMap(taskIds);
-    case "map":
-    case "loop": return taskIds(node.body);
-    case "branch": return [...taskIds(node.then), ...(node.else ? taskIds(node.else) : [])];
-    default: return [];
-  }
-}
-
-function rejectTemplates(value: unknown): void {
-  if (typeof value === "string" && value.includes("${")) {
-    fail("flow", "task string templates/interpolation are unsupported; use explicit static task data");
-  }
-  if (value && typeof value === "object") {
-    for (const entry of Object.values(value)) rejectTemplates(entry);
-  }
 }
 
 interface Part {
@@ -68,16 +26,6 @@ interface Built {
   part: Part;
 }
 
-function addDependencies(tasks: FlowTask[], roots: readonly string[], dependencies: readonly string[]): void {
-  if (dependencies.length === 0) return;
-  const rootSet = new Set(roots);
-  for (const task of tasks) {
-    if (rootSet.has(task.task_id)) {
-      task.depends_on = [...new Set([...task.depends_on, ...dependencies])];
-    }
-  }
-}
-
 function sequenceParts(parts: readonly Part[]): Part {
   const tasks: FlowTask[] = [];
   const roots: string[] = [];
@@ -86,7 +34,7 @@ function sequenceParts(parts: readonly Part[]): Part {
   for (const part of parts) {
     if (part.tasks.length === 0) continue;
     if (tasks.length === 0) roots.push(...part.roots);
-    addDependencies(part.tasks, part.roots, anchors);
+    if (anchors.length > 0) addTaskDependencies(part.tasks, part.roots, anchors);
     tasks.push(...part.tasks);
     groups.push(...part.groups);
     anchors = [...part.anchors];
@@ -101,17 +49,6 @@ function parallelParts(parts: readonly Part[]): Part {
     anchors: parts.flatMap((part) => part.anchors),
     groups: parts.flatMap((part) => part.groups),
   };
-}
-
-function boundConcurrency(part: Part, limit?: number): Part {
-  if (limit === undefined || part.tasks.length <= limit) return part;
-  for (let index = limit; index < part.tasks.length; index += limit) {
-    const previous = part.tasks.slice(index - limit, index).map((task) => task.task_id);
-    for (const task of part.tasks.slice(index, index + limit)) {
-      task.depends_on = [...new Set([...task.depends_on, ...previous])];
-    }
-  }
-  return part;
 }
 
 export function hasRuntimeControl(node: FlowNode): boolean {
@@ -144,19 +81,13 @@ export function expandRuntimeFlow(flow: FlowNode, bindings: Record<string, unkno
     aliases: Map<string, string>,
   ): Built => {
     if (++visited > 16_384) fail("flow", "runtime expansion node limit is 16384, including empty branches");
-    const repeat = (body: FlowNode, nextSuffix: string, nextScope: Record<string, unknown>): Built => {
-      const local = new Map(aliases);
-      for (const id of taskIds(body)) local.set(id, id + nextSuffix);
-      return build(body, nextSuffix, nextScope, local);
-    };
+    const repeat = (body: FlowNode, nextSuffix: string, nextScope: Record<string, unknown>): Built =>
+      build(body, nextSuffix, nextScope, flowAliases(body, nextSuffix, aliases));
 
     switch (node.kind) {
       case "task": {
-        if (++emitted > TASK_LIMIT) fail("flow", "expanded task limit is 256");
-        rejectTemplates(node.task);
-        const task = structuredClone(node.task);
-        task.task_id += suffix;
-        task.depends_on = task.depends_on.map((id) => aliases.get(id) ?? id);
+        if (++emitted > FLOW_TASK_LIMIT) fail("flow", "expanded task limit is 256");
+        const task = instantiateFlowTask(node.task, suffix, aliases);
         const part: Part = { tasks: [task], roots: [task.task_id], anchors: [task.task_id], groups: [] };
         return { node: { kind: "task", task }, part };
       }
@@ -169,7 +100,8 @@ export function expandRuntimeFlow(flow: FlowNode, bindings: Record<string, unkno
       }
       case "parallel": {
         const built = node.steps.map((step) => build(step, suffix, scope, aliases));
-        const part = boundConcurrency(parallelParts(built.map((item) => item.part)), node.max_concurrency);
+        const part = parallelParts(built.map((item) => item.part));
+        boundTaskConcurrency(part.tasks, node.max_concurrency);
         return {
           node: {
             kind: "parallel",
@@ -180,15 +112,16 @@ export function expandRuntimeFlow(flow: FlowNode, bindings: Record<string, unkno
         };
       }
       case "map": {
-        const items = resolve(node.items, scope);
+        const items = resolveFlowExpression(node.items, scope);
         if (!Array.isArray(items)) fail("flow.items", "map requires an array");
         if (items.length > node.max_items) fail("flow.max_items", "map input exceeds max_items");
         const built = items.map((item, index) => repeat(node.body, suffix + "__m" + String(index), { ...scope, item, index }));
-        const part = boundConcurrency(parallelParts(built.map((item) => item.part)), node.max_concurrency);
+        const part = parallelParts(built.map((item) => item.part));
+        boundTaskConcurrency(part.tasks, node.max_concurrency);
         return { node: { kind: "sequence", steps: built.map((item) => item.node) }, part };
       }
       case "branch": {
-        const selected = booleanValue(resolve(node.when, scope)) ? node.then : node.else;
+        const selected = flowCondition(node.when, scope) ? node.then : node.else;
         return selected
           ? build(selected, suffix, scope, aliases)
           : {
@@ -200,7 +133,7 @@ export function expandRuntimeFlow(flow: FlowNode, bindings: Record<string, unkno
         const built: Built[] = [];
         for (let iteration = 0; iteration < node.max_iterations; iteration++) {
           const iterationScope = { ...scope, iteration };
-          if (!booleanValue(resolve(node.while, iterationScope))) break;
+          if (!flowCondition(node.while, iterationScope)) break;
           built.push(repeat(node.body, suffix + "__l" + String(iteration), iterationScope));
         }
         return {

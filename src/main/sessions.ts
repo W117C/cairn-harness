@@ -3,10 +3,12 @@
 // 新建/切换/重命名/删除；删除当前会话回退到最近一个（mtime 降序）。
 // electron-free（root 由调用方传入：app 用 userData，验收脚本用临时目录），可 headless 单测。
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import { basename, join, dirname } from "node:path";
 import type { AgentEvent } from "../events";
 import { createEventLog, invalidateEventLogHandle, replay } from "../events";
 import { tmpPathFor, writeFileAtomic } from "../atomic-write";
+import { readFilePrefix } from "../fs-safe-read";
 import { parseRunAttachment, type RunAttachmentReference } from "./run-attachments";
 import type { SessionMetadataRecord, SessionMetadataRepository } from "./session-metadata";
 import { isSessionLogBusy, markSessionMutating, unmarkSessionMutating } from "./session-liveness";
@@ -55,17 +57,18 @@ async function readHeadLine(p: string): Promise<string | null> {
   try {
     const chunks: Buffer[] = [];
     let got = 0;
-    let scanned = 0; // 已找过换行的字节数（避免每段重扫全串）
     while (got < HEAD_MAX_BYTES) {
       const buf = Buffer.alloc(Math.min(HEAD_PROBE_BYTES, HEAD_MAX_BYTES - got));
       const { bytesRead } = await fh.read(buf, 0, buf.length, got);
       if (bytesRead === 0) break;
-      chunks.push(buf.subarray(0, bytesRead));
+      const chunk = buf.subarray(0, bytesRead);
+      const nl = chunk.indexOf(0x0a);
+      if (nl >= 0) {
+        chunks.push(chunk.subarray(0, nl));
+        return Buffer.concat(chunks, got + nl).toString("utf8");
+      }
+      chunks.push(chunk);
       got += bytesRead;
-      const joined = Buffer.concat(chunks, got);
-      const nl = joined.indexOf(0x0a, scanned);
-      if (nl >= 0) return joined.subarray(0, nl).toString("utf8");
-      scanned = joined.length;
     }
     if (got === 0) return null;
     return Buffer.concat(chunks, got).toString("utf8"); // 无换行的整份就一行
@@ -79,15 +82,7 @@ async function readHeadLine(p: string): Promise<string | null> {
 /** 会话根目录里的 UI sidecar（feedback / pins）与事件同用 `.jsonl` 扩展名：若按文件名扫描，
  *  一次「置顶/点赞」就会在侧栏长出一个叫 `pins` / `feedback` 的假会话（2026-10-20 真机复现）。
  *  判定看**首行形状**而不是文件名：用户完全可以把会话命名成 `pins`，那一行的 type 是事件名。 */
-function isUiSidecarLine(firstLine: string): boolean {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(firstLine);
-  } catch {
-    return false;
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
-  const r = raw as Record<string, unknown>;
+export function isSessionSidecarRecord(r: Record<string, unknown>): boolean {
   return typeof r["type"] !== "string" && typeof r["sessionId"] === "string" && typeof r["eventId"] === "number";
 }
 
@@ -121,38 +116,46 @@ function projectHeadLine(firstLine: string): HeadMeta | null {
   };
 }
 
-// ---- 行数增量计数 ----
-// 旧实现为拿一个行数把每个会话整份 readFile + split + filter（还要再开一次读首行）
-// ⇒ 列表 = O(盘上总字节)，且每次刷新反复付。JSONL 是 append-only 的（events/log.ts 的 A5 段
-// 用同一条前提做增量重放缓存），所以按 (ino, size) 记住上次数到哪、只读追加段即可。
-// 口径与旧写法逐字一致：非空（trim 后）的换行分隔段计数，**含未换行的尾段**（崩溃半写行）。
+// Keep the read offset in disk bytes, including damaged UTF-8 and incomplete final lines.
+type LineCountStat = Pick<Stats, "ino" | "size"> & Partial<Pick<Stats, "dev" | "mtimeMs" | "ctimeMs">>;
 interface LineCountEntry {
-  ino: number;
-  size: number; // 已计入 closed/tail 的字节水位（尾段过长时会退回上一个换行处）
-  closed: number; // 已收尾的非空段数
-  tail: string; // 未收尾的尾段（"" = 文件正好以换行结尾）
+  version: LineCountStat;
+  offset: number;
+  closed: number;
+  lines: number;
+  tail: Buffer;
 }
 const lineCounts = new Map<string, LineCountEntry>();
 const LINE_COUNT_MAX = 64; // 与 replayCache 同族：有界，满了按插入序淘汰
 const TAIL_KEEP_MAX = 4096; // 尾段超过这个长度就不缓存它（下次从上个换行重读，宁多扫一次）
 
-function countNonEmpty(segments: string[]): number {
-  let n = 0;
-  for (const s of segments) if (s.trim().length > 0) n++;
-  return n;
+function nonEmptyLine(bytes: Buffer, start: number, end: number): boolean {
+  for (let at = start; at < end; at++) {
+    const byte = bytes[at]!;
+    if (byte === 0x20 || (byte >= 0x09 && byte <= 0x0d)) continue;
+    return byte < 0x80 || bytes.toString("utf8", at, end).trim().length > 0;
+  }
+  return false;
 }
 
-/** 拆「已收尾段 + 尾段」，并按尾段是否可缓存决定新的字节水位。 */
-function foldSegments(prevClosed: number, text: string, endSize: number, ino: number): { entry: LineCountEntry; lines: number } {
-  const parts = text.split("\n");
-  const tail = parts.pop() ?? "";
-  const closed = prevClosed + countNonEmpty(parts);
-  const lines = closed + (tail.trim().length > 0 ? 1 : 0); // 未收尾尾段照样如实计 1（与旧口径同）
-  if (tail.length > TAIL_KEEP_MAX) {
-    // 尾段留不住：水位退回上一个换行，下次从那里重读再判一次（宁多扫一次，不守一个可能巨大的旧尾段）
-    return { entry: { ino, size: endSize - Buffer.byteLength(tail, "utf8"), closed, tail: "" }, lines };
+function foldLines(chunk: Buffer, stat: LineCountStat, previous?: LineCountEntry): LineCountEntry {
+  const bytes = previous?.tail.length ? Buffer.concat([previous.tail, chunk]) : chunk;
+  let closed = previous?.closed ?? 0;
+  let start = 0;
+  for (let end = bytes.indexOf(0x0a); end !== -1; end = bytes.indexOf(0x0a, start)) {
+    if (nonEmptyLine(bytes, start, end)) closed++;
+    start = end + 1;
   }
-  return { entry: { ino, size: endSize, closed, tail }, lines };
+  const size = (previous?.offset ?? 0) + chunk.length;
+  const tail = bytes.subarray(start);
+  const keepTail = tail.length <= TAIL_KEEP_MAX;
+  return {
+    version: { ino: stat.ino, dev: stat.dev, size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs },
+    offset: keepTail ? size : size - tail.length,
+    closed,
+    lines: closed + Number(nonEmptyLine(bytes, start, bytes.length)),
+    tail: keepTail ? Buffer.from(tail) : Buffer.alloc(0),
+  };
 }
 
 function rememberLineCount(p: string, entry: LineCountEntry): void {
@@ -166,28 +169,29 @@ function rememberLineCount(p: string, entry: LineCountEntry): void {
 /** 一个会话文件的行数：未变则复用，长大只读追加段，首次/换 inode/被截断才整份扫。
  *  `st` 是调用方**先前**取的 stat；冷读可能读到其后追加的字节 ⇒ 水位按实际读到的字节数记，
  *  不能按 stat.size 夹回去（否则下一次增量会把同一段再加一遍）。 */
-export async function countSessionLines(p: string, st: { ino: number; size: number }): Promise<number> {
+export async function countSessionLines(p: string, st: LineCountStat): Promise<number> {
   const cached = lineCounts.get(p);
-  if (cached && cached.ino === st.ino && cached.size === st.size) {
-    return cached.closed + (cached.tail.trim().length > 0 ? 1 : 0);
-  }
-  if (cached && cached.ino === st.ino && cached.size < st.size) {
-    const fh = await open(p, "r");
-    try {
-      const len = st.size - cached.size;
-      const buf = Buffer.allocUnsafe(len);
-      const { bytesRead } = await fh.read(buf, 0, len, cached.size);
-      const { entry, lines } = foldSegments(cached.closed, cached.tail + buf.subarray(0, bytesRead).toString("utf8"), cached.size + bytesRead, st.ino);
-      rememberLineCount(p, entry);
-      return lines;
-    } finally {
-      await fh.close().catch(() => undefined);
+  if (cached && cached.version.ino === st.ino && cached.version.dev === st.dev) {
+    const version = cached.version;
+    if (version.size === st.size && version.mtimeMs === st.mtimeMs && version.ctimeMs === st.ctimeMs) return cached.lines;
+    if (version.size < st.size) {
+      const fh = await open(p, "r");
+      try {
+        const actual = await fh.stat();
+        if (actual.ino === st.ino && (st.dev === undefined || actual.dev === st.dev) && actual.size >= st.size) {
+          const bytes = await readFilePrefix(fh, Buffer.allocUnsafe(st.size - cached.offset), cached.offset);
+          const entry = foldLines(bytes, st, cached);
+          rememberLineCount(p, entry);
+          return entry.lines;
+        }
+      } finally {
+        await fh.close().catch(() => undefined);
+      }
     }
   }
-  const raw = await readFile(p, "utf8"); // 首访/重建/截断：整份扫一次（此后只走上面两支）
-  const { entry, lines } = foldSegments(0, raw, Buffer.byteLength(raw, "utf8"), st.ino);
+  const entry = foldLines(await readFile(p), st);
   rememberLineCount(p, entry);
-  return lines;
+  return entry.lines;
 }
 
 /** 会话根目录里与事件同用 `.jsonl` 的 UI sidecar 名（不含扩展名）：它们**永远不是会话**。
@@ -195,24 +199,30 @@ export async function countSessionLines(p: string, st: { ino: number; size: numb
 export const RESERVED_SESSION_IDS: readonly string[] = ["pins", "feedback"];
 export const isReservedSessionId = (id: string): boolean => RESERVED_SESSION_IDS.includes(id);
 
-/** 首行能否**证明**这是会话（顶层 type 是字符串）。坏行 / 空行 / 非对象都不能。 */
-function isEventHeadLine(head: string): boolean {
+function sessionHeadRecord(head: string): Record<string, unknown> | null {
   try {
     const raw = JSON.parse(head) as unknown;
-    return typeof raw === "object" && raw !== null && typeof (raw as Record<string, unknown>)["type"] === "string";
+    return isRecord(raw) ? raw : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function classifySessionHead(name: string, head: string | null): { isSession: boolean; hasFork: boolean } {
+  if (head === null) return { isSession: true, hasFork: false };
+  const event = sessionHeadRecord(head);
+  const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : name;
+  return {
+    isSession: typeof event?.type === "string" || (!isReservedSessionId(id) && (event === null || !isSessionSidecarRecord(event))),
+    hasFork: event?.type === "session_meta" && event.fork !== undefined,
+  };
 }
 
 /** 目录扫描共用的会话判定（唯一一份）：sidecar 形状 ⇒ 不是会话；
  *  **保留名且首行证明不了是事件** ⇒ 也不是（pins/feedback 首行坏掉时实测会被列成会话）。
  *  用户真把会话命名成 pins（首行是事件）仍算会话——文件名不作主判据。 */
 export function sessionFileIsSession(name: string, head: string | null): boolean {
-  if (head === null) return true;
-  if (isUiSidecarLine(head)) return false;
-  const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : name;
-  return !(isReservedSessionId(id) && !isEventHeadLine(head));
+  return classifySessionHead(name, head).isSession;
 }
 
 /** 会话 id 的**路径安全**问题（null = 合法）：读写既有会话只要求这一层。
@@ -241,7 +251,11 @@ export function sessionNameProblem(name: string): string | null {
 
 /** 目录里一条路径是不是会话日志（读首行按上面那份唯一判定）。 */
 export async function isSessionLogAt(path: string): Promise<boolean> {
-  return sessionFileIsSession(basename(path), await readHeadLine(path));
+  return (await readSessionLogHead(path)).isSession;
+}
+
+export async function readSessionLogHead(path: string): Promise<{ isSession: boolean; hasFork: boolean }> {
+  return classifySessionHead(basename(path), await readHeadLine(path));
 }
 
 function sessionPath(root: string, id: string): string {
@@ -492,11 +506,11 @@ export function workspaceOfSessionsRoot(root: string): string | null {
   return workspace === agent ? null : workspace;
 }
 
-/** 新建会话：名字缺省 = 时间戳；撞名自动加序号。可选 sidecar 写入失败时回滚空 JSONL。 */
+/** 新建会话；撞名时加序号。初始化失败时撤销本次创建的日志。 */
 export async function createSession(
   root: string,
   name?: string,
-  metadata?: Pick<SessionMetadataRepository, "create">,
+  metadata?: { create(id: string, title: string): Promise<unknown> },
 ): Promise<string> {
   const base = name?.trim() || `会话 ${new Date().toLocaleString("sv-SE").replace(/[T]/g, " ").slice(0, 16)}`;
   if (sessionNameProblem(base) !== null) throw new Error(`非法会话名: ${JSON.stringify(name)}（${sessionNameProblem(base) ?? "未知原因"}）`);

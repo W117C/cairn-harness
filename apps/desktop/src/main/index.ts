@@ -1578,7 +1578,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   scheduleSnapshot: () => handleScheduleSnapshot(),
   scheduleUpsert: (def, form) => handleScheduleUpsert(def, form as boolean | undefined),
   scheduleDelete: (id) => handleScheduleDelete(id as string),
-  scheduleRunNow: (id) => handleScheduleRunNow(id as string),
+  scheduleRunNow: (request) => handleScheduleRunNow(request),
   // M4-5 即时重注（M4-2 遗留收口）：key 保存成功后立即解密注入 provider env——免重启生效。
   // env 优先语义由注入面自带（该家 env 已在 = 那一家零行为）；fire-and-forget，失败 console.error
   // 留痕不被 void 吞（文案不含任何 key 值——明文零落盘的日志面纪律）。调用走 reinjectSavedProviderKey

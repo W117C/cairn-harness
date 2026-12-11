@@ -772,6 +772,14 @@ describe("cairn CLI：--goal / --session / --compact 三条真入口在 argv 上
     expect(r.out).toContain("--max-turns 要正整数");
   });
 
+  it("--max-usd 0 显式关闭预算，负数仍报预算输入错误", () => {
+    const zero = runCli(["--goal", "修复搜索", "--max-usd", "0", "--serve", "开始"]);
+    expect(zero.out).toContain("--serve 是常驻调度模式");
+    const negative = runCli(["--goal", "修复搜索", "--max-usd", "-1", "--serve", "开始"]);
+    expect(negative.status).toBe(2);
+    expect(negative.out).toContain("--max-usd 要非负数");
+  });
+
   it("--goal 与 --log 互斥（两份日志分叉 = 设了但不生效的目标）", () => {
     const r = runCli(["--provider", "demo", "--goal", "把测试修绿", "--log", "x.jsonl", "做点事"]);
     expect(r.status).toBe(2);

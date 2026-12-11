@@ -282,16 +282,15 @@ export const MUTATIONS = [
     test: "tests/tags-extract-version.test.ts",
     desc: "map 侧不再比对抽取版本 ⇒ 改了 .scm pattern 后，未变更的文件仍从盘上读回旧判据抽出的 tags，" +
       "新判据看起来「改了没反应」——这个假象会把一次正确的修法骗人回滚掉",
-    apply: (s) => s.replace("if (e.v !== TAGS_EXTRACT_VERSION) return null; // 抽取判据换过", "if (false) return null; // 抽取判据换过"),
+    apply: (s) => s.replace("entry.v !== TAGS_EXTRACT_VERSION || ", ""),
     expectFail: "map 侧：版本不符 ⇒ 该文件重解析（同一条缓存改回正确版本又能命中）",
   },
   {
     id: "tags-version-impact-face-dead",
-    src: "src/agent/impact/index.ts",
+    src: "src/agent/map/build.ts",
     test: "tests/tags-extract-version.test.ts",
-    desc: "impact 这张图独立于 map 抄了一份缓存读取面 ⇒ 只修 map 那一支时，影响面照旧吃旧 tags。" +
-      "两支同值才成立的不变量，变异必须各自废一次（上一支锚点测不到这一支）",
-    apply: (s) => s.replace("if (e.v !== TAGS_EXTRACT_VERSION) return null; // 判据换过", "if (false) return null; // 判据换过"),
+    desc: "地图和影响面共用 tags 缓存的版本检查。移除该检查后，影响面也会继续读出旧抽取规则的内容。",
+    apply: (s) => s.replace("entry.v !== TAGS_EXTRACT_VERSION || ", ""),
     expectFail: "impact 侧：版本不符 ⇒ 重解析并计数（两份缓存不共用读取代码，各判一次）",
   },
   {
@@ -467,7 +466,7 @@ export const MUTATIONS = [
       "`import(\"pkg\").T`、`vi.mock` 里 `importOriginal<typeof import(...)>()`、含双斜杠的正则字面量）" +
       "就在符号图里**完全不存在**：实测本仓 4 个合法文件如此（含 parse.ts 自己），召回从 0.9991 掉回 0.9863，" +
       "而读端只会说「这张图里没有这个符号」",
-    apply: (s) => s.replace("    const query = await queryFor(lang, loaded);", "    if (tree.rootNode.hasError) return [];\n    const query = await queryFor(lang, loaded);"),
+    apply: (s) => s.replace("    const tags: SymbolTag[] = [];", "    if (tree.rootNode.hasError) return empty();\n    const tags: SymbolTag[] = [];"),
     expectFail: "真仓库里那四个曾被一票否决的文件，如今每个都有定义入图（回归现场比合成夹具更硬）",
   },
   // ---- 半截轨迹（2026-09-23，在唯一一条真·持久化会话上量到：`run_shell` 那一笔没有结果，

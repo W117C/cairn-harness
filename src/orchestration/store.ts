@@ -1,39 +1,42 @@
 import { randomUUID, createHash } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createEventLog, replay, type AgentEvent, type EventLog } from "../events";
+import { replayWithHash } from "../events/log";
+import { writeFileAtomic } from "../atomic-write";
+import { enqueueByKey } from "../keyed-queue";
+import { tryCreateLockFile } from "../main/lock-file";
 import { processLiveness } from "../process-liveness";
 import { projectOrchestration } from "./project";
 import type { OrchestrationView } from "./types";
 
 /** One process owns a journal. A live or unidentifiable lock fails closed; a dead pid is reclaimable. */
 export class OrchestrationStore {
-  private chain: Promise<unknown> = Promise.resolve();
+  private readonly pending = new Map<string, Promise<void>>();
   private closed = false;
   private readonly log: EventLog;
   private constructor(readonly path: string, private readonly token: string) { this.log = createEventLog(path); }
   static async open(path: string): Promise<OrchestrationStore> {
     await mkdir(dirname(path), { recursive: true });
     const token = randomUUID();
-    let lock = null;
-    for (let attempt = 0; attempt < 2 && lock === null; attempt += 1) {
-      try { lock = await open(path + ".writer.lock", "wx", 0o600); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        const owner = JSON.parse(await readFile(path + ".writer.lock", "utf8").catch(() => "{}")) as { pid?: unknown };
-        if (processLiveness(owner.pid) === "dead") { await rm(path + ".writer.lock", { force: true }); continue; }
-        throw new Error("orchestration writer lock exists; close the owner or confirm it stopped before removing " + path + ".writer.lock");
+    const lockPath = path + ".writer.lock";
+    const record = JSON.stringify({ pid: process.pid, token });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const lock = await tryCreateLockFile(lockPath, record, { mode: 0o600, sync: true });
+      if (lock !== null) {
+        await lock.close();
+        return new OrchestrationStore(path, token);
       }
+      const owner = JSON.parse(await readFile(lockPath, "utf8").catch(() => "{}")) as { pid?: unknown };
+      if (processLiveness(owner.pid) !== "dead") {
+        throw new Error("orchestration writer lock exists; close the owner or confirm it stopped before removing " + lockPath);
+      }
+      await rm(lockPath, { force: true });
     }
-    if (lock === null) throw new Error("orchestration writer lock could not be acquired: " + path);
-    try { await lock.writeFile(JSON.stringify({ pid: process.pid, token })); await lock.sync(); }
-    finally { await lock.close(); }
-    return new OrchestrationStore(path, token);
+    throw new Error("orchestration writer lock could not be acquired: " + path);
   }
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.chain.catch(() => undefined).then(fn);
-    this.chain = next;
-    return next;
+    return enqueueByKey(this.pending, this.path, fn);
   }
   append(event: AgentEvent): Promise<void> {
     return this.serial(async () => {
@@ -42,7 +45,7 @@ export class OrchestrationStore {
     });
   }
   async events(): Promise<AgentEvent[]> {
-    await this.chain;
+    await this.pending.get(this.path);
     try { return await replay(this.path); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
   }
@@ -53,13 +56,12 @@ export class OrchestrationStore {
   async snapshot(): Promise<void> {
     await this.serial(async () => {
       if (this.closed) throw new Error("orchestration store closed");
-      let bytes = "";
-      try { bytes = await readFile(this.path, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
-      const events = bytes === "" ? [] : await replay(this.path);
-      const snapshot = { schema_version: 1, hash: createHash("sha256").update(bytes).digest("hex"), view: projectOrchestration(events) };
-      const temp = this.path + ".snapshot-" + this.token;
-      await (await import("node:fs/promises")).writeFile(temp, JSON.stringify(snapshot), { mode: 0o600 });
-      await rename(temp, this.path + ".snapshot.json");
+      const source = await replayWithHash(this.path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return { events: [], sha256: createHash("sha256").digest("hex") };
+      });
+      const snapshot = { schema_version: 1, hash: source.sha256, view: projectOrchestration(source.events) };
+      await writeFileAtomic(this.path + ".snapshot.json", JSON.stringify(snapshot), { mode: 0o600, parentExists: true });
     });
   }
   async close(): Promise<void> {

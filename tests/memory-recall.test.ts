@@ -1,8 +1,8 @@
 // M7 retrieval.ts 的判卷面：词面选材的次序主干（词面分）、双门槛（入选/唤醒）、
 // 休眠不挡强命中、无正文不注、确定性同分次序、码点安全截断。
 // 末段是**全链集成**（buildMemoryInjection）：选材 → 注入 → 预算淘汰 → 记账的账实相符。
-import { describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +15,29 @@ import {
   type RecallInput,
 } from "../src/agent/memory/retrieval";
 import type { MemoryStat } from "../src/agent/memory/strength";
+
+const indexSwap = vi.hoisted(() => ({ next: undefined as { path: string; replacement: string } | undefined }));
+
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      const handle = await fs.open(...args);
+      const swap = indexSwap.next;
+      if (swap !== undefined && args[0] === swap.path) {
+        indexSwap.next = undefined;
+        const read = handle.readFile.bind(handle);
+        handle.readFile = (async (...options: Parameters<typeof read>) => {
+          const content = await read(...options);
+          await fs.rename(swap.replacement, swap.path);
+          return content;
+        }) as typeof handle.readFile;
+      }
+      return handle;
+    },
+  };
+});
 
 const NOW = "2026-10-25T00:00:00.000Z";
 
@@ -143,6 +166,31 @@ async function freshChain(): Promise<{ ws: string; memDir: string; globalRoot: s
 }
 
 describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => {
+  it("索引在装配过程中更新时，本轮索引与正文取同一份目录记录", async () => {
+    const f = await freshChain();
+    const { MEMORY_INDEX, writeTopic } = await import("../src/agent/memory/store");
+    const { buildMemoryInjection, flushRecallHits } = await import("../src/agent/memory/inject");
+    try {
+      await writeTopic(f.memDir, "deploy-timeout", "project", "部署超时阈值：网关统一 30 秒，重试两次", NOW);
+      const indexPath = join(f.memDir, MEMORY_INDEX);
+      const replacement = join(f.memDir, "next-index.tmp");
+      await writeFile(replacement, "# 索引正在整理\n", "utf8");
+      indexSwap.next = { path: indexPath, replacement };
+
+      const injection = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定" });
+      expect(indexSwap.next).toBeUndefined();
+      expect(injection.project).toContain("deploy-timeout");
+      expect(injection.recall).toEqual(["deploy-timeout"]);
+      const next = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定" });
+      expect(next.recall).toEqual([]);
+      expect(next.project).toContain("索引正在整理");
+    } finally {
+      indexSwap.next = undefined;
+      await flushRecallHits();
+      await f.cleanup();
+    }
+  });
+
   it("预算把 RECALL 淘汰 ⇒ 不记账：没进模型的不算检索练习（观测面同为空）", async () => {
     const f = await freshChain();
     try {

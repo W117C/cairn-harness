@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -182,6 +182,46 @@ describe("Episode 存储", () => {
     expect(loaded.episodes).toHaveLength(1);
     expect(loaded.duplicateIds).toBe(1);
     expect(loaded.badLines).toBe(1);
+  });
+
+  it("并发写入同一个完成记录时只追加一次", async () => {
+    const workspace = await tempWorkspace();
+    const episode = projectEpisode(input(baseEvents(), { workspace }));
+    const results = await Promise.all(Array.from({ length: 8 }, () => appendEpisode(workspace, episode)));
+
+    expect(results.filter((result) => result.written)).toHaveLength(1);
+    expect(await loadEpisodes(workspace)).toEqual({ episodes: [episode], badLines: 0, duplicateIds: 0, rawLines: 1 });
+  });
+
+  it("补齐上一条的行尾并保留已有损坏行", async () => {
+    const workspace = await tempWorkspace();
+    const a = projectEpisode(input(baseEvents(), { workspace, sessionId: "a" }));
+    const b = projectEpisode(input(baseEvents(), { workspace, sessionId: "b" }));
+    const c = projectEpisode(input(baseEvents(), { workspace, sessionId: "c" }));
+    const path = episodesPathFor(workspace);
+    await appendEpisode(workspace, a);
+    await writeFile(path, JSON.stringify(a));
+    await appendEpisode(workspace, b);
+    expect(await loadEpisodes(workspace)).toEqual({ episodes: [a, b], badLines: 0, duplicateIds: 0, rawLines: 2 });
+
+    await appendFile(path, "{unfinished");
+    await appendEpisode(workspace, c);
+    expect(await loadEpisodes(workspace)).toEqual({ episodes: [a, b, c], badLines: 1, duplicateIds: 0, rawLines: 4 });
+  });
+
+  it("旧记录原位改写后重新核对重复编号", async () => {
+    const workspace = await tempWorkspace();
+    const a = projectEpisode(input(baseEvents(), { workspace, sessionId: "a" }));
+    const b = { ...a, id: `ep_${"0".repeat(16)}` };
+    const path = episodesPathFor(workspace);
+    await appendEpisode(workspace, a);
+    const info = await stat(path);
+    await writeFile(path, JSON.stringify(b) + "\n");
+    await utimes(path, info.atime, info.mtime);
+
+    expect((await appendEpisode(workspace, b)).written).toBe(false);
+    expect((await appendEpisode(workspace, a)).written).toBe(true);
+    expect((await loadEpisodes(workspace)).episodes).toEqual([b, a]);
   });
 
   it("summary 把 unknown 与不可定价分开报", async () => {

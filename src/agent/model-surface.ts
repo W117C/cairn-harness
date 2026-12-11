@@ -181,10 +181,6 @@ export function planSurfaceBudget<T extends GlmToolSpec = GlmToolSpec>(
   const tightCap = input.tightDescCapChars ?? MODEL_SURFACE_TIGHT_DESC_CHAR_CAP;
   const volatileChars = input.volatileChars ?? 0;
   const account = accountModelSurface({ ...input, limitChars, volatileChars });
-  const fits = (specs: readonly T[]) =>
-    input.systemChars + surfaceSpecChars(specs) + volatileChars <= limitChars;
-
-  const originalSerialized = JSON.stringify(input.specs);
   // 这一支是**快路径**而非语义分支：梯级对未超帽输入本来就是 no-op（丢不动、压不着、note 为空）。
   // 留着它只为每轮少两次全量序列化——别为它造变异针脚（实测那条会存活，见 mutate-verify 的 ms-* 注记）。
   if (account.totalChars <= limitChars) {
@@ -195,7 +191,7 @@ export function planSurfaceBudget<T extends GlmToolSpec = GlmToolSpec>(
       dropped: [],
       unresolvable: false,
       note: "",
-      prefixStableChars: originalSerialized.length,
+      prefixStableChars: account.toolSpecChars,
     };
   }
 
@@ -214,31 +210,36 @@ export function planSurfaceBudget<T extends GlmToolSpec = GlmToolSpec>(
   // 梯级 B：从尾向前整条丢。optional 丢光再丢 pinned；core 不动。
   const working: T[] = [...tightened];
   const dropped: string[] = [];
-  const dropTailOfTier = (tier: SurfaceTier) => {
-    while (!fits(working)) {
-      let cut = -1;
-      for (let i = working.length - 1; i >= 0; i--) {
-        if (surfaceTierOf(working[i]!.function.name, input.coreNames) === tier) {
-          cut = i;
-          break;
-        }
+  const removed = new Set<number>();
+  const retained = () => working.filter((_spec, i) => !removed.has(i));
+  let workingChars = surfaceSpecChars(working);
+  const fits = () => input.systemChars + workingChars + volatileChars <= limitChars;
+  // A custom serializer can see the array index. Ordinary JSON specs can be counted independently.
+  const indexSensitive = working.some((spec) => typeof (spec as { toJSON?: unknown }).toJSON === "function");
+  for (const tier of ["optional", "pinned"] as const) {
+    for (let i = working.length - 1; i >= 0 && !fits(); i--) {
+      const spec = working[i]!;
+      if (surfaceTierOf(spec.function.name, input.coreNames) !== tier) continue;
+      removed.add(i);
+      dropped.push(spec.function.name);
+      if (indexSensitive) {
+        workingChars = surfaceSpecChars(retained());
+      } else {
+        workingChars -= JSON.stringify(spec).length + (removed.size < working.length ? 1 : 0);
       }
-      if (cut < 0) return;
-      dropped.push(working[cut]!.function.name);
-      working.splice(cut, 1);
     }
-  };
-  dropTailOfTier("optional");
-  if (!fits(working)) dropTailOfTier("pinned");
-  const unresolvable = !fits(working);
+  }
+  const unresolvable = !fits();
+  const specs = retained();
 
   let prefix = 0;
-  const after = JSON.stringify(working);
+  const originalSerialized = JSON.stringify(input.specs);
+  const after = JSON.stringify(specs);
   const shared = Math.min(originalSerialized.length, after.length);
   while (prefix < shared && originalSerialized[prefix] === after[prefix]) prefix++;
 
   return {
-    specs: working,
+    specs,
     account,
     shortened,
     dropped,

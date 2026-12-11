@@ -8,29 +8,26 @@
 //
 // 写盘纪律全部复用 `base.ts` 的四道闸 + `snapshot.ts` + `lsp.ts` + 影响面回注：本工具不另立第二套。
 import { constants } from "node:fs";
-import { mkdir, open, rename, unlink } from "node:fs/promises";
+import { mkdir, open, unlink } from "node:fs/promises";
 import { dirname, posix } from "node:path";
 import {
   appendImpact,
   assertContainedPathIdentity,
-  assertNotAgentArea,
-  assertNotAgentAreaReal,
-  assertNotFrozenReal,
-  assertNotSensitivePathReal,
-  assertRealContainment,
   assertWritablePath,
   captureContainedPath,
-  openContainedFile,
-  resolveInWorkspace,
-  resolveWriteTarget,
+  IncompleteRollbackError,
+  resolveFileWritePath,
   ToolError,
   type Tool,
+  type ToolContext,
   type ToolResult,
 } from "./base.js";
 import { collectDiagnostics } from "./lsp.js";
 import { snapshotBeforeOverwrite, snapshotNote } from "./snapshot.js";
 import { contentLines } from "./line-delta.js";
-import { tmpPathFor, writeFileAtomic } from "../atomic-write.js";
+import { publishStagedFile, tmpPathFor, writeFileAtomic } from "../atomic-write.js";
+import { fileWriteKey, withFileWriteLocks } from "./file-write-lock.js";
+import { assertFileWriteVersion, FileWriteConflict, fileWriteVersion, readFileWriteBaseline, type FileWriteVersion } from "./file-write-version.js";
 import { parsePatch, PatchParseError, type PatchFile, type PatchHunk } from "./patch-parse.js";
 
 /** 补丁正文上限：比 write_file 的单文件 50KB 宽（补丁天然跨文件），但必须有界——
@@ -212,6 +209,7 @@ interface Prepared {
   file: PatchFile;
   rel: string;
   abs: string;
+  requested: string;
   result: { text: FileText; offsets: number[]; add: number; rem: number };
   /** 落盘后的文件模式：new mode 优先，否则沿用原文件（新建未指定 = undefined）。 */
   mode?: number;
@@ -220,7 +218,120 @@ interface Prepared {
   snap: string | null;
   /** 原文件内容（新建 = null）。多文件写入中途失败时靠它把已落盘的恢复回去。 */
   original: string | null;
-  existed: boolean;
+  baseline: FileWriteVersion | null;
+}
+
+interface Staged {
+  prepared: Prepared;
+  tmp: string;
+  parent: string;
+  parentIdentity: Awaited<ReturnType<typeof captureContainedPath>>;
+  version: FileWriteVersion;
+}
+
+async function assertPatchPath(ctx: ToolContext, stage: Staged): Promise<void> {
+  await assertContainedPathIdentity(ctx.workspace, stage.parent, "apply_patch", stage.parentIdentity);
+  await assertWritablePath(ctx.workspace, stage.prepared.abs, "apply_patch");
+}
+
+async function stagePatchFile(ctx: ToolContext, prepared: Prepared): Promise<Staged> {
+  const parent = dirname(prepared.abs);
+  await mkdir(parent, { recursive: true });
+  const parentIdentity = await captureContainedPath(ctx.workspace, parent, "apply_patch");
+  await assertContainedPathIdentity(ctx.workspace, parent, "apply_patch", parentIdentity);
+  await assertWritablePath(ctx.workspace, prepared.abs, "apply_patch");
+  const tmp = tmpPathFor(prepared.abs);
+  const fh = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o666);
+  try {
+    const data = fromText(prepared.result.text);
+    await fh.writeFile(data, "utf8");
+    if (prepared.mode !== undefined) await fh.chmod(prepared.mode).catch(() => undefined);
+    const version = fileWriteVersion(await fh.stat(), data);
+    return { prepared, tmp, parent, parentIdentity, version };
+  } catch (error) {
+    await unlink(tmp).catch(() => undefined);
+    throw error;
+  } finally {
+    await fh.close().catch(() => undefined);
+  }
+}
+
+async function rollbackPatchFile(ctx: ToolContext, stage: Staged): Promise<void> {
+  const { abs, requested, original, baseline } = stage.prepared;
+  const guard = () => assertPatchPath(ctx, stage);
+  // Cancellation stops publication. Rollback still needs to restore any files
+  // this call already wrote, while preserving any subsequent external edits.
+  const check = () => assertFileWriteVersion({ workspace: ctx.workspace }, requested, abs, "apply_patch", stage.version);
+  if (original === null || baseline === null) {
+    await guard();
+    await check();
+    await unlink(abs);
+  } else {
+    await writeFileAtomic(abs, original, { mode: baseline.mode & 0o777, guard, beforePublish: check });
+  }
+}
+
+async function writePreparedPatch(ctx: ToolContext, prepared: readonly Prepared[]): Promise<string | undefined> {
+  return withFileWriteLocks(prepared.map((file) => file.abs), ctx.signal, async () => {
+    const check = (p: Prepared) => assertFileWriteVersion(ctx, p.requested, p.abs, "apply_patch", p.baseline);
+    const staged: Staged[] = [];
+    let snapshotId: string | undefined;
+    try {
+      for (const p of prepared) await check(p);
+      for (const p of prepared) {
+        p.snap = ctx.snapshot === false || p.baseline === null ? null : await snapshotBeforeOverwrite(ctx.workspace, p.abs, p.rel, ctx.callId);
+        staged.push(await stagePatchFile(ctx, p));
+        if (p.snap !== null && snapshotId === undefined) snapshotId = p.snap;
+      }
+      // Validate the whole batch against changes during staging before changing any target.
+      for (const stage of staged) {
+        await assertPatchPath(ctx, stage);
+        await check(stage.prepared);
+      }
+      const written: Staged[] = [];
+      for (const stage of staged) {
+        const p = stage.prepared;
+        try {
+          await assertPatchPath(ctx, stage);
+          await check(p);
+          await publishStagedFile(stage.tmp, p.abs, p.baseline === null);
+          written.push(stage);
+        } catch (error) {
+          const preserved: string[] = [];
+          const stuck: string[] = [];
+          let restored = 0;
+          for (const previous of written.reverse()) {
+            try {
+              await rollbackPatchFile(ctx, previous);
+              restored++;
+            } catch (failure) {
+              (failure instanceof FileWriteConflict ? preserved : stuck).push(previous.prepared.rel);
+            }
+          }
+          const conflict = p.baseline === null && (error as NodeJS.ErrnoException).code === "EEXIST";
+          const why = conflict ? new FileWriteConflict(p.rel).message : error instanceof Error ? error.message : String(error);
+          let detail = `，已回滚 ${String(restored)} 个`;
+          if (preserved.length > 0) detail += `，${preserved.join("、")} 后来已被修改，已保留其当前内容`;
+          if (stuck.length > 0) {
+            const recovery = snapshotId !== undefined
+              ? `请用覆盖前快照取回（${snapshotId}），或走 git`
+              : "本轮没有覆盖前快照，请走 git 取回";
+            detail += `，${stuck.join("、")} 没能恢复，请先核对文件状态，${recovery}`;
+          }
+          const message = `apply_patch: 写入 ${p.rel} 失败（${why}）${detail}`;
+          if (preserved.length > 0 || stuck.length > 0) throw new IncompleteRollbackError(message);
+          throw new ToolError(`${message}，本次写入已全部撤回，整笔未写盘`);
+        }
+      }
+      return snapshotId;
+    } catch (error) {
+      if (error instanceof ToolError) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      throw new ToolError(`apply_patch: 预写阶段失败（${why}）——目标文件一个都没有改动，整笔未写盘`);
+    } finally {
+      for (const { tmp } of staged) await unlink(tmp).catch(() => undefined);
+    }
+  });
 }
 
 export const apply_patch: Tool = {
@@ -250,8 +361,7 @@ export const apply_patch: Tool = {
     // 同一路径被拆成多段：每段都基于同一份旧内容各自构造结果，逐个 rename 时后者胜、
     // 前一段改动静默消失（git apply 对同形输入直接报 corrupt patch）。
     const seenPaths = new Map<string, number>();
-    /** 真实落点去重：`link.txt`（软链→real.txt）与 `real.txt` 两段在词法上不同，
-     *  解析后是同一个 inode；逐段 rename 会让前一段静默消失。 */
+    /** 去除对象文件和其目录软链等指向同一真实路径的重复段。 */
     const resolvedPaths = new Map<string, string>();
     for (const f of files) {
       if (f.path === "") continue;
@@ -285,53 +395,40 @@ export const apply_patch: Tool = {
         continue;
       }
       let abs: string;
+      let requested: string;
       try {
-        abs = resolveInWorkspace(ctx.workspace, f.path, "apply_patch");
-        assertNotAgentArea(f.path, "apply_patch");
-        await assertRealContainment(ctx.workspace, abs, "apply_patch");
-        await assertNotAgentAreaReal(ctx.workspace, abs, "apply_patch"); // C3：软链落点复查
-        await assertNotFrozenReal(ctx.workspace, abs, "apply_patch"); // L0：软链/大小写落到判卷文件
-        await assertNotSensitivePathReal(ctx.workspace, abs, "apply_patch");
-        // 写穿软链：temp+rename 会替换软链本身（同 write_file 的 path-boundary 回归）。
-        abs = await resolveWriteTarget(ctx.workspace, abs, "apply_patch");
-        const prior = resolvedPaths.get(abs);
+        ({ target: abs, requested } = await resolveFileWritePath(ctx.workspace, f.path, "apply_patch"));
+        const lockKey = fileWriteKey(abs);
+        const prior = resolvedPaths.get(lockKey);
         if (prior !== undefined) {
           failures.push(`${f.path} 与 ${prior} 解析到同一真实文件（软链/大小写别名）：逐段写会静默丢掉前一段`);
           continue;
         }
-        resolvedPaths.set(abs, f.path);
+        resolvedPaths.set(lockKey, f.path);
       } catch (e) {
         failures.push(e instanceof Error ? e.message : String(e));
         continue;
       }
       let raw: string | null = null;
-      let originalMode: number | undefined;
-      let sourceHandle;
+      let baseline: FileWriteVersion | null;
       try {
-        const opened = await openContainedFile(ctx.workspace, abs, "apply_patch");
-        sourceHandle = opened.fh;
-        const buf = await opened.fh.readFile();
+        const { version, bytes: buf } = await readFileWriteBaseline(ctx, abs, "apply_patch", Infinity);
+        baseline = version;
         // 非 UTF-8 / 二进制：按 utf8 解码会把非法字节变成 U+FFFD，整文件写回时未被 hunk
         // 触碰的行也一起被永久替换。这里 fail-visible 拒绝，不静默改坏文件。
-        if (buf.includes(0)) {
+        if (buf?.includes(0)) {
           failures.push(`${f.path} 是二进制文件（含 NUL 字节），内容补丁已拒绝`);
           continue;
         }
-        const decoded = buf.toString("utf8");
-        if (!Buffer.from(decoded, "utf8").equals(buf)) {
+        const decoded = buf?.toString("utf8") ?? null;
+        if (buf !== null && decoded !== null && !Buffer.from(decoded, "utf8").equals(buf)) {
           failures.push(`${f.path} 不是合法 UTF-8（按 utf8 改写会把非法字节替换成 U+FFFD）；请改用二进制安全的工具`);
           continue;
         }
         raw = decoded;
-        originalMode = opened.stat.mode & 0o777;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          failures.push(`${f.path} 读取失败（不可读）：${error instanceof Error ? error.message : String(error)}`);
-          continue;
-        }
-        raw = null;
-      } finally {
-        await sourceHandle?.close().catch(() => undefined);
+        failures.push(`${f.path} 读取失败（不可读）：${error instanceof Error ? error.message : String(error)}`);
+        continue;
       }
       const existed = raw !== null;
       if (f.op === "update" && raw === null) {
@@ -348,8 +445,10 @@ export const apply_patch: Tool = {
         continue;
       }
       const requestedMode = f.newMode !== undefined ? Number.parseInt(f.newMode, 8) : undefined;
-      prepared.push({ file: f, rel: f.path, abs, result: built, existed, snap: null, original: raw,
-        ...(requestedMode !== undefined ? { mode: requestedMode } : originalMode !== undefined ? { mode: originalMode } : {}) });
+      prepared.push({
+        file: f, rel: f.path, requested, abs, result: built, baseline, snap: null, original: raw,
+        mode: requestedMode ?? (baseline === null ? undefined : baseline.mode & 0o777),
+      });
     }
 
     if (failures.length > 0) {
@@ -365,121 +464,15 @@ export const apply_patch: Tool = {
       throw new ToolError(`apply_patch: 补丁里没有可应用的内容改动（${skipped.length > 0 ? skipped.join("；") : "全是空段"}）`);
     }
 
-    // —— 第二趟：校验全过了才动盘。快照排在「不可应用」那道拒绝之后（与 edit_file 的 D7 同纪律）。
-    //
-    // 多文件时**逐文件 writeFile 是不原子的**：第 3 个文件写失败（EACCES / 磁盘满 / 路径被占），
-    // 前两个已经改完，而回执抛的是裸 fs 错误——「整笔未写盘」这句承诺在这一格是假的，
-    // 且模型看不出哪几个已经落了盘。改成两阶段：
-    //   ① 全部内容先写进各自的临时文件（**目标文件一个都没碰**）；
-    //   ② 全部临时文件就绪才逐个 rename（同目录内 rename 是原子的，且不看目标文件权限）。
-    // ① 里任何一笔失败 ⇒ 一个字节都没动盘，直接报失败（这正是"整笔未写盘"该有的形状）。
-    // ② 里 rename 失败（极窄窗口）⇒ 把已 rename 的用临时文件反向恢复，并在回执里点名
-    //      哪些回滚了、哪些没有——**不静默**，也不把半成品说成成功。
-    const notes: string[] = [];
-    let totalAdd = 0;
-    let totalRem = 0;
-    let snapshotId: string | undefined;
-    const staged: {
-      p: Prepared;
-      tmp: string;
-      parentAbs: string;
-      parentIdentity: Awaited<ReturnType<typeof captureContainedPath>>;
-    }[] = [];
-    try {
-      for (const p of prepared) {
-        p.snap = ctx.snapshot === false || !p.existed ? null : await snapshotBeforeOverwrite(ctx.workspace, p.abs, p.rel, ctx.callId);
-        // 新建文件的父目录可能整条都不存在（write_file 同纪律）：真数据探针在 138/163 笔上撞到的就是这条。
-        await mkdir(dirname(p.abs), { recursive: true });
-        const parentAbs = dirname(p.abs);
-        const parentIdentity = await captureContainedPath(ctx.workspace, parentAbs, "apply_patch");
-        await assertContainedPathIdentity(ctx.workspace, parentAbs, "apply_patch", parentIdentity);
-        await assertWritablePath(ctx.workspace, p.abs, "apply_patch");
-        const tmp = tmpPathFor(p.abs);
-        const fh = await open(
-          tmp,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-          0o666,
-        );
-        staged.push({ p, tmp, parentAbs, parentIdentity });
-        try {
-          await fh.writeFile(fromText(p.result.text), "utf8");
-          // 临时文件按 0666&umask 创建：不补模式，rename 后原 0755/ACL 会被换成 0644。
-          if (p.mode !== undefined) await fh.chmod(p.mode).catch(() => undefined);
-        } finally {
-          await fh.close().catch(() => undefined);
-        }
-        if (p.snap !== null && snapshotId === undefined) snapshotId = p.snap;
-      }
-      // 全部就绪：逐个 rename。同目录内 rename 原子，失败只剩"目录被撤权"这一种，概率极窄。
-      const renamed: string[] = [];
-      for (const { p, tmp, parentAbs, parentIdentity } of staged) {
-        try {
-          await assertContainedPathIdentity(ctx.workspace, parentAbs, "apply_patch", parentIdentity);
-          await assertWritablePath(ctx.workspace, p.abs, "apply_patch");
-          await rename(tmp, p.abs);
-          renamed.push(p.rel);
-        } catch (err) {
-          // 回滚：已 rename 落盘的用**原内容**写回去（不依赖快照——快照 best-effort 且可关）。
-          // 新建的文件原本不存在 ⇒ 删掉它。恢复失败的如实点名，不假装干净。
-          const rolled: string[] = [];
-          const stuck: string[] = [];
-          for (const other of staged) {
-            if (other.p.rel === p.rel || !renamed.includes(other.p.rel)) continue;
-            try {
-              await assertContainedPathIdentity(ctx.workspace, other.parentAbs, "apply_patch", other.parentIdentity);
-              await assertWritablePath(ctx.workspace, other.p.abs, "apply_patch");
-              if (other.p.original === null) {
-                await unlink(other.p.abs).catch(() => {});
-              } else {
-                await writeFileAtomic(other.p.abs, other.p.original, {
-                  ...(other.p.mode !== undefined ? { mode: other.p.mode } : {}),
-                  guard: async () => {
-                    await assertContainedPathIdentity(ctx.workspace, other.parentAbs, "apply_patch", other.parentIdentity);
-                    await assertWritablePath(ctx.workspace, other.p.abs, "apply_patch");
-                  },
-                });
-              }
-              rolled.push(other.p.rel);
-            } catch {
-              stuck.push(other.p.rel);
-            }
-          }
-          for (const { tmp: t } of staged) await unlink(t).catch(() => {});
-          const why = err instanceof Error ? err.message : String(err);
-          // 恢复不了时才该指路，而且**只指确实存在的路**：没有快照（关着或没拍）时说
-          // 「用覆盖前快照取回」是空头承诺——模型照做会发现没有那份原件。那种情形只说 git。
-          const recovery = snapshotId !== undefined
-            ? `请用覆盖前快照取回（${snapshotId}），或走 git`
-            : "本轮没有覆盖前快照，请走 git 取回";
-          throw new ToolError(
-            `apply_patch: 写入 ${p.rel} 失败（${why}）` +
-            (stuck.length > 0
-              ? `，已回滚 ${String(rolled.length)} 个，但 ${stuck.join("、")} 没能恢复——这几个文件停在改动后的状态，${recovery}`
-              : `，已回滚 ${String(rolled.length)} 个，全部文件回到改动前状态，整笔未写盘`),
-          );
-        }
-      }
-      for (const { p } of staged) {
-        totalAdd += p.result.add;
-        totalRem += p.result.rem;
-        const offsetNote = p.result.offsets.filter((o) => o !== 0);
-        notes.push(
-          `  ${p.rel} +${String(p.result.add)} −${String(p.result.rem)}` +
-            (offsetNote.length > 0 ? `（${String(offsetNote.length)} 处行号漂移，最大偏差 ${String(Math.max(...offsetNote.map(Math.abs)))} 行）` : "") +
-            (p.snap !== null ? snapshotNote(p.snap) : ""),
-        );
-      }
-    } catch (err) {
-      // 阶段①（预写临时文件）失败：目标文件一个都没碰，清掉临时文件即可。
-      // 阶段② 的失败已经在上面包成 ToolError（带回滚明细），直接透传。
-      for (const { tmp } of staged) await unlink(tmp).catch(() => {});
-      if (err instanceof ToolError) throw err;
-      const why = err instanceof Error ? err.message : String(err);
-      throw new ToolError(
-        `apply_patch: 预写阶段失败（${why}）——目标文件一个都没有改动，整笔未写盘` +
-        (staged.length > 0 ? `（已写好 ${String(staged.length)} 个临时文件，已清理）` : ""),
-      );
-    }
+    const snapshotId = await writePreparedPatch(ctx, prepared);
+    const totalAdd = prepared.reduce((count, file) => count + file.result.add, 0);
+    const totalRem = prepared.reduce((count, file) => count + file.result.rem, 0);
+    const notes = prepared.map((p) => {
+      const offsetNote = p.result.offsets.filter((o) => o !== 0);
+      return `  ${p.rel} +${String(p.result.add)} −${String(p.result.rem)}` +
+        (offsetNote.length > 0 ? `（${String(offsetNote.length)} 处行号漂移，最大偏差 ${String(Math.max(...offsetNote.map(Math.abs)))} 行）` : "") +
+        (p.snap !== null ? snapshotNote(p.snap) : "");
+    });
 
     const summary =
       `已应用补丁（${String(prepared.length)} 文件 / ${String(prepared.reduce((n, p) => n + p.file.hunks.length, 0))} hunk，` +
@@ -497,7 +490,7 @@ export const apply_patch: Tool = {
     return {
       ok: true,
       output,
-      change: prepared.every((p) => !p.existed) ? "created" : "modified",
+      change: prepared.every((p) => p.baseline === null) ? "created" : "modified",
       changedPaths: prepared.map((p) => p.rel),
       ...(snapshotId !== undefined ? { snapshotId } : {}),
     };

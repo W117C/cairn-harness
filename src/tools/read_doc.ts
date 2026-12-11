@@ -5,11 +5,10 @@
 // （resolveReadTarget：workspace 相对 + 本轮已批准的项目外附件 grant）。
 // 诚实边界：复杂 pdf（CJK 编码子表、连字、多栏）提取不保证完整——输出带来源说明，
 // 模型要保真时该知道去核对原文。
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
 import { posix } from "node:path";
 import { inflateRawSync, inflateSync } from "node:zlib";
-import { resolveReadTarget, ToolError, type Tool, type ToolResult } from "./base.js";
+import { readFilePrefix } from "../fs-safe-read.js";
+import { openReadTarget, resolveReadTarget, ToolError, type Tool, type ToolReadTarget, type ToolResult } from "./base.js";
 
 /** 文件读帽。**导出**：web_doc 的响应体帽取同一数值——「文档该有多大」的口径两把工具必须同源，
  *  门里另抄一份数字就会在帽改了的那一刻与代码分家。 */
@@ -32,29 +31,24 @@ function exceedsInflateLimit(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
 }
 
-async function readDocumentFile(path: string, display: string): Promise<Buffer> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") throw new ToolError(`read_doc: 文件不存在: ${display}`);
-    if (err.code === "EISDIR") throw new ToolError(`read_doc: ${display} 是目录不是文件`);
-    throw err;
+async function readDocumentFile(workspace: string, target: ToolReadTarget): Promise<Buffer> {
+  const { display } = target;
+  const { fh: file, stat } = await openReadTarget(workspace, target, "read_doc").catch((error: NodeJS.ErrnoException) => {
+    const code = error.code ?? (error.cause as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") throw new ToolError(`read_doc: 文件不存在: ${display}`);
+    if (code === "EISDIR") throw new ToolError(`read_doc: ${display} 是目录不是文件`);
+    throw error;
   });
   try {
-    const stat = await file.stat();
     if (stat.isDirectory()) throw new ToolError(`read_doc: ${display} 是目录不是文件`);
     if (!stat.isFile()) throw new ToolError(`read_doc: 只支持普通文件（${display}）`);
     const tooLarge = () => new ToolError(`read_doc: 文件超过 ${String(DOC_MAX_FILE_BYTES / (1024 * 1024))}MB 上限（${display}）`);
     if (stat.size > DOC_MAX_FILE_BYTES) throw tooLarge();
     // 额外读一个字节检测文件增长，读到的总量仍有硬上限。
-    const buf = Buffer.allocUnsafe(stat.size + 1);
-    let offset = 0;
-    while (offset < buf.length) {
-      const { bytesRead } = await file.read(buf, offset, buf.length - offset, offset);
-      if (bytesRead === 0) break;
-      offset += bytesRead;
-    }
-    if (offset > DOC_MAX_FILE_BYTES) throw tooLarge();
-    if (offset !== stat.size) throw new ToolError(`read_doc: 文件大小在读取期间变化（${display}），请重试`);
-    return buf.subarray(0, offset);
+    const bytes = await readFilePrefix(file, Buffer.allocUnsafe(stat.size + 1));
+    if (bytes.length > DOC_MAX_FILE_BYTES) throw tooLarge();
+    if (bytes.length !== stat.size) throw new ToolError(`read_doc: 文件大小在读取期间变化（${display}），请重试`);
+    return bytes;
   } finally {
     await file.close();
   }
@@ -321,7 +315,7 @@ export const read_doc: Tool = {
     const rel = typeof args.path === "string" && args.path.trim() !== "" ? args.path : "";
     if (rel === "") throw new ToolError("read_doc: path 参数必须是非空字符串（pdf/docx/xlsx 文件）");
     const target = await resolveReadTarget(ctx.workspace, rel, "read_doc", ctx.externalReadGrants);
-    const buf = await readDocumentFile(target.abs, rel);
+    const buf = await readDocumentFile(ctx.workspace, target);
     const { kind, text } = parseDocumentBuffer(buf);
     if (kind === "pdf" && text === "") {
       return { ok: false, output: `read_doc: pdf 没有可提取的文本层（可能是扫描件或纯图文档）：${rel}——要内容需要 OCR，超出本工具能力` };

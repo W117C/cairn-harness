@@ -28,9 +28,10 @@
 // 没有索引、没有倒排、没有增量缓存：这一版是**线性扫描 + 字节帽**。索引等 profiler 说话（台账 §3b E3）。
 import { open, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { readSessionView, resolveSessionChain, type AgentEvent, type EventRef, type SessionRef } from "../events";
+import { projectSessionView, resolveSessionChain, type AgentEvent, type EventRef, type SessionRef } from "../events";
+import { ReplayBudgetExceeded } from "../events/log";
 import type { SessionMetadataRecord } from "./session-metadata";
-import { isSessionLogAt } from "./sessions";
+import { isSessionSidecarRecord, readSessionLogHead } from "./sessions";
 
 // ---- 语料口径：可见事件种类（唯一事实源）----
 /** 进语料的事件种类。**除这三种以外的一切事件都不进语料**（含 thinking_delta）。 */
@@ -330,25 +331,20 @@ export async function searchSessions(opts: SessionSearchOptions): Promise<Sessio
   }
 
   // ② 候选会话文件（按 mtime 降序：近的先扫，预算有限时先救近的）。
-  const candidates: { id: string; path: string; mtimeMs: number }[] = [];
+  const candidates: { id: string; path: string; mtimeMs: number; hasFork: boolean }[] = [];
   for (const name of names) {
     if (!name.endsWith(".jsonl")) continue;
     const id = name.slice(0, -".jsonl".length);
     const path = join(opts.root, name);
-    try {
-      if (!(await isSessionLogAt(path))) continue;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
-      // EACCES/EPERM 等非 ENOENT 错误：保留进候选，由 scanSessionFile 计入 unreadableSessions，
-      // 绝不把不可读会话静默跳过并谎报 kind:"ok"。
-    }
+    const { isSession, hasFork } = await readSessionLogHead(path);
+    if (!isSession) continue;
     let mtimeMs = 0;
     try {
       mtimeMs = (await stat(path)).mtimeMs;
     } catch {
       mtimeMs = 0; // 读不到元信息：仍然扫（读文件时再判一次）
     }
-    candidates.push({ id, path, mtimeMs });
+    candidates.push({ id, path, mtimeMs, hasFork });
   }
   candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id));
 
@@ -373,11 +369,12 @@ export async function searchSessions(opts: SessionSearchOptions): Promise<Sessio
       break;
     }
     const sessionRef: SessionRef = { workspace, sessionId: candidate.id };
-    const outcome = await hasForkHead(candidate.path)
+    const outcome = candidate.hasFork
       ? await scanSessionView(opts.root, sessionRef, budgetBytes - scannedBytes)
       : await scanSessionFile(candidate.path, budgetBytes - scannedBytes, sessionRef);
     if (outcome.kind === "error") {
       unreadableSessions += 1;
+      scannedBytes += outcome.bytes ?? 0;
       continue;
     }
     scannedBytes += outcome.bytes;
@@ -433,7 +430,7 @@ interface FileScanOk {
   /** 这是 UI sidecar（不是会话）。 */
   sidecar: boolean;
 }
-type FileScan = FileScanOk | { kind: "error"; error: string };
+type FileScan = FileScanOk | { kind: "error"; error: string; bytes?: number };
 
 async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef): Promise<FileScan> {
   let fh;
@@ -442,12 +439,12 @@ async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef):
   } catch (error) {
     return { kind: "error", error: errorText(error) };
   }
+  let bytes = 0;
   try {
     const decoder = new TextDecoder("utf-8");
     const corpus = new VisibleCorpus();
     let pending = "";
     let position = 0;
-    let bytes = 0;
     let badLines = 0;
     let contentLines = 0;
     let lineNo = 0;
@@ -491,7 +488,7 @@ async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef):
     }
     return { kind: "ok", messages: corpus.finish(), bytes, complete: !truncated, badLines, sidecar: false };
   } catch (error) {
-    return { kind: "error", error: errorText(error) };
+    return { kind: "error", error: errorText(error), bytes };
   } finally {
     await fh.close().catch(() => undefined);
   }
@@ -517,20 +514,11 @@ function consumeLine(
   if (typeof record["type"] !== "string") {
     // 没有事件类型 ⇒ 不是事件行。UI sidecar（pins/feedback）就长这样：
     // 首行是这种形状 ⇒ 整个文件不是会话（与会话同扩展名，靠**首行形状**区分，不靠文件名）。
-    if (contentLinesBefore === 0 && isUiSidecarRecord(record)) return "sidecar";
+    if (contentLinesBefore === 0 && isSessionSidecarRecord(record)) return "sidecar";
     return "bad";
   }
   corpus.push(parsed as AgentEvent, ref);
   return "ok";
-}
-
-/** UI sidecar 形状（与 `src/main/sessions.ts` 的同名判定同式：首行无 type、有 sessionId + eventId）。 */
-function isUiSidecarRecord(record: Record<string, unknown>): boolean {
-  return (
-    typeof record["type"] !== "string" &&
-    typeof record["sessionId"] === "string" &&
-    typeof record["eventId"] === "number"
-  );
 }
 
 /** 一个会话的聚合（命中消息计数 + 有界的摘录）。没有命中 ⇒ null。 */
@@ -574,44 +562,20 @@ function workspaceOfSearchRoot(root: string): string {
   return basename(root) === "sessions" && basename(dirname(root)) === ".agent" ? dirname(dirname(root)) : root;
 }
 
-/** 首行是不是指针分叉的 session_meta（只读首块，不整份读）。 */
-async function hasForkHead(path: string): Promise<boolean> {
-  const fh = await open(path, "r").catch(() => null);
-  if (fh === null) return false;
-  try {
-    const buf = Buffer.alloc(4096);
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    const first = buf.subarray(0, bytesRead).toString("utf8").split("\n")[0] ?? "";
-    try {
-      const value = JSON.parse(first) as { type?: unknown; fork?: unknown };
-      return value.type === "session_meta" && value.fork !== undefined;
-    } catch { return false; }
-  } finally {
-    await fh.close().catch(() => undefined);
-  }
-}
-
 /** 分叉会话：按来源视图取料（父前缀 + 本地有效历史），预算按整条链的 raw 字节记。 */
 async function scanSessionView(root: string, session: SessionRef, maxBytes: number): Promise<FileScan | FileScanOk> {
-  let chain;
+  const byteBudget = { remaining: maxBytes };
   try {
-    chain = await resolveSessionChain(join(root, session.sessionId + ".jsonl"), undefined, root);
-  } catch (error) {
-    return { kind: "error", error: errorText(error) };
-  }
-  let bytes = 0;
-  for (const file of chain) bytes += (await stat(file.path).catch(() => ({ size: 0 }))).size;
-  if (bytes > maxBytes) {
-    // 预算不足以读完这条父链：这个会话只是**没量完**，不是零命中。
-    return { kind: "ok", messages: [], bytes: Math.max(0, maxBytes), complete: false, badLines: 0, sidecar: false };
-  }
-  try {
-    const view = await readSessionView(session, root);
+    const chain = await resolveSessionChain(join(root, session.sessionId + ".jsonl"), undefined, root, { inheritedPrefixOnly: true, byteBudget });
+    const view = projectSessionView(session, chain);
     const corpus = new VisibleCorpus();
     for (const entry of view.entries) corpus.push(entry.event, entry.ref);
-    return { kind: "ok", messages: corpus.finish(), bytes, complete: true, badLines: 0, sidecar: false };
+    return { kind: "ok", messages: corpus.finish(), bytes: maxBytes - byteBudget.remaining, complete: true, badLines: 0, sidecar: false };
   } catch (error) {
-    return { kind: "error", error: errorText(error) };
+    if (error instanceof ReplayBudgetExceeded) {
+      return { kind: "ok", messages: [], bytes: maxBytes, complete: false, badLines: 0, sidecar: false };
+    }
+    return { kind: "error", error: errorText(error), bytes: maxBytes - byteBudget.remaining };
   }
 }
 

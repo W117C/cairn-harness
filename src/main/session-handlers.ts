@@ -11,7 +11,9 @@ import { readChangeDiff, restoreSnapshot } from "./change-diff";
 import { listDir, readTextFile } from "./workspace-fs";
 import { interruptedWorkers, respawnArgsFrom } from "../agent/recovery";
 import { orchestratorForAgent } from "../agent/orchestrator";
+import { executorLiveness, processIdentityKey } from "../process-identity";
 import { isSessionLogBusy } from "./session-liveness";
+import { acquireSessionRunLock, sessionRunLockHeld } from "./session-lock";
 import { removePrivateSessionData } from "../agent/solpi-runtime";
 import { attachmentPrefixFor, legacyAttachmentPrefixFor } from "../agent/prune";
 import {
@@ -379,9 +381,7 @@ export async function handleSessionPrefsSet(
   }
 }
 
-/** 切换会话：settings.currentSession 落盘（重启还原）；返回该会话全部事件（重放投影）。
- *  M3c 崩溃恢复（§4.4.9）：重开即扫描无终态 worker → 补发 failed(interrupted) + 恢复卡载荷
- *  （幂等：补发即有终态，重扫不再命中；V1 不做热恢复，重派 = 全新 agent_id）。 */
+/** 打开会话，恢复能证实已退出的 worker，再返回会话事件。 */
 export async function handleSessionOpen(id: string, sessionsRoot?: string): Promise<{ events: AgentEvent[] }> {
   const dir = sessionsRoot ?? await resolveSessionRoot(id);
   if (dir === null || !(await sessionExists(dir, id))) throw new Error(`会话不存在: ${id}`);
@@ -391,41 +391,62 @@ export async function handleSessionOpen(id: string, sessionsRoot?: string): Prom
   return { events: await readSessionEvents(dir, id) };
 }
 
-/** M3c 崩溃恢复扫描 + 补发（§4.4.9）：无终态 worker → failed(interrupted) + 恢复卡（respawn 载荷）。
- *  纯投影层模拟口径（裁决 5）：headless 验收直接对本函数断言；UI 走 session:open 同路。 */
+/** 未收束的 worker 只有在原执行进程已退出时才补中断结果。 */
 export async function applyCrashRecovery(logPath: string, emit?: (e: AgentEvent) => Promise<void>): Promise<string[]> {
-  // 活着的会话不做恢复：worker 的生命周期刻意长于父 turn（父 run 收束后 worker 仍在跑/等审批），
-  // 只按「事件流里没有终态」判崩溃会给活 worker 补 failed(interrupted)，随后真完成又落 done。
   if (isSessionLogBusy(logPath)) return [];
-  const events = await replay(logPath).catch(() => [] as AgentEvent[]);
-  // 本进程仍能路由到的 agent 也是活的（run 已收束但 worker 未收束的场景，日志不再登记为 busy）。
-  const interrupted = interruptedWorkers(events).filter((iw) => orchestratorForAgent(iw.agentId) === null);
-  if (interrupted.length === 0) return [];
-  const out: string[] = [];
-  const sink = emit ?? (async (e: AgentEvent) => { await createEventLog(logPath).append(e); });
-  for (const iw of interrupted) {
-    const respawn = respawnArgsFrom(iw.spawned);
-    const ts = Date.now();
-    await sink({ type: "agent_status", agent_id: iw.agentId, status: "failed", reason: "interrupted", ts } as AgentEvent);
-    await sink({
-      type: "agent_result",
-      agent_id: iw.agentId,
-      status: "failed",
-      reason: "interrupted",
-      summary:
-        "[recovery] 崩溃恢复：该 worker 上次会话被中断（重启扫描无终态事件）。" +
-        "可在恢复卡「重派」（全新 agent_id 按原 spawn 参数再 spawn，V1 无热恢复）或忽略。" +
-        "write worker 的旧 worktree 走孤儿列表（可清理，不自动删）。",
-      artifacts: {
-        report: "[recovery] interrupted（无终态事件；重派参数见 artifacts.respawn）",
-        respawn,
-      },
-      usage: { inputTokens: 0, outputTokens: 0 },
-      tool_stats: {},
-    } as AgentEvent);
-    out.push(iw.agentId);
+  const pendingWorkers = async () => interruptedWorkers(
+    await replay(logPath).catch(() => [] as AgentEvent[]),
+    { includePartialRecovery: true },
+  ).filter(({ agentId }) => orchestratorForAgent(agentId) === null);
+  const pending = await pendingWorkers();
+  if (pending.length === 0 || await sessionRunLockHeld(logPath)) return [];
+
+  const checked = new Set<string>();
+  const exited = new Set<string>();
+  for (const { spawned } of pending) {
+    const identity = spawned.local_executor;
+    const key = processIdentityKey(identity);
+    if (identity === undefined || key === null || checked.has(key)) continue;
+    checked.add(key);
+    if (await executorLiveness(identity) === "dead") exited.add(key);
   }
-  return out;
+  if (exited.size === 0) return [];
+
+  // A worker can publish its result just before exiting. Re-read after proving exit,
+  // with the run lock held so concurrent opens cannot write the same recovery twice.
+  const acquired = await acquireSessionRunLock(logPath);
+  if (!acquired.ok) return [];
+  try {
+    if (isSessionLogBusy(logPath)) return [];
+    const out: string[] = [];
+    const sink = emit ?? createEventLog(logPath).append;
+    for (const iw of await pendingWorkers()) {
+      const key = processIdentityKey(iw.spawned.local_executor);
+      if (key === null || !exited.has(key)) continue;
+      if (iw.interruptedStatus !== true) {
+        await sink({ type: "agent_status", agent_id: iw.agentId, status: "failed", reason: "interrupted" });
+      }
+      await sink({
+        type: "agent_result",
+        agent_id: iw.agentId,
+        status: "failed",
+        reason: "interrupted",
+        summary:
+          "[recovery] 原执行进程已退出，子助手未留下完整结果。" +
+          "可在恢复卡「重派」或忽略。写入型子助手的旧工作区会保留。",
+        artifacts: {
+          report: "[recovery] interrupted（原执行进程已退出）",
+          respawn: respawnArgsFrom(iw.spawned),
+        },
+        usage: { inputTokens: 0, outputTokens: 0 },
+        tool_stats: {},
+      });
+      out.push(iw.agentId);
+    }
+    return out;
+  } finally {
+    await acquired.lock.release();
+  }
 }
 
 export async function handleSessionRename(oldId: string, newName: string, sessionsRoot?: string): Promise<{ id: string }> {

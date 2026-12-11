@@ -77,11 +77,13 @@ describe("parseGoalSpec：入参收窄一律 fail-visible", () => {
     expect(parseGoalSpec({ objective: "x" }).spec?.maxTurns).toBe(GOAL_TURN_CAP_DEFAULT);
   });
 
-  it("负数/垃圾美元上限收成 0（= 闸关），但不许把缺省值反过来", () => {
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: -2 }).spec?.maxUsd).toBe(0);
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: "0.5" }).spec?.maxUsd).toBe(0);
-    expect(parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd: Number.NaN }).spec?.maxUsd).toBe(0);
-    expect(SPEC.maxUsd).toBeGreaterThan(0);
+  it("拒绝非法预算，显式 0 仍可关闭预算", () => {
+    for (const maxUsd of [-2, "0.5", Number.NaN, Number.POSITIVE_INFINITY, null, true]) {
+      const result = parseGoalSpec({ objective: "x", maxTurns: 3, maxUsd });
+      expect(result.spec).toBeNull();
+      expect(result.errors.join()).toContain("美元上限");
+    }
+    expect(parseGoalSpec({ objective: "x", maxUsd: 0 }).spec?.maxUsd).toBe(0);
   });
 });
 
@@ -107,11 +109,14 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
     expect(reasonOf(d)).toContain(ev);
   });
 
-  it("美元闸：花到上限即停；**价格不可知时明写闸不生效**，只按轮次闸走", () => {
-    expect(reasonOf(decide({ spentUsd: 0.5 }))).toContain("已花到（实花");
-    expect(noteOf(decide({ spentUsd: null, turn: 2 }))).toContain("美元闸本次不生效");
-    // 反向对照：价格未知不等于没花钱，也不等于轮次闸跟着失效——到点照样停
+  it("预算用尽或费用无法确认时暂停，轮次用尽仍停止", () => {
+    expect(decide({ spentUsd: 0.5 })).toMatchObject({ kind: "pause", reason: expect.stringContaining("已达到上限") });
+    expect(decide({ spentUsd: null })).toMatchObject({ kind: "pause", reason: expect.stringContaining("无法确认总花费") });
     expect(decide({ spentUsd: null, turn: 8 }).kind).toBe("stop");
+  });
+
+  it("费用上界低于预算可以续跑，但续跑理由必须标明按上界计", () => {
+    expect(noteOf(decide({ spentUsd: 0.12, priceCalibrated: false }))).toContain("未标定上界");
   });
 
   it("没 maxUsd（闸关）时不因钱停", () => {
@@ -139,26 +144,27 @@ describe("goalStopDecision：done 只认绿证据，停止理由必须可命名"
   // 这一条把「顶包」从计数题变成**构造题**。以前散在三个 test 文件里的 5 格都只能收 3~4 个字的片段
   // （`toContain("轮次上限")`／`("美元上限")`／`("没有")`——最后那条实测有 124 处副本），
   // 而片段撞车就是假绿：别的分支的文案只要含这几个字，断言就替一条根本没触发的闸作证。
-  // 现在换成逐分支扫输入 ⇒ ①每条 stop 文案**恰好命中一条**独有句（互斥 ⇒ 张冠李戴当场红）；
+  // 现在换成逐分支扫输入 ⇒ ①每条暂停或停止文案**恰好命中一条**独有句（互斥 ⇒ 张冠李戴当场红）；
   // ②每条登记的独有句都必须被某个输入打中（登记了却打不中＝装饰性表，规则 129 的第三态）；
   // ③新加一支 stop 而没登记独有句 ⇒ 那一支的文案命中 0 条 ⇒ 第一条红。
   const STOP_MARKS = {
     turns: "已用尽而目标未达成",
-    usd: "已花到（实花",
+    usd: "已达到上限",
+    unknown: "无法确认总花费低于预算",
     noOutput: "没有可验证的产出，自动续跑只会白花钱",
   } as const;
 
-  it("stop 分支的文案互斥且穷尽：每条只认得自己那一支，也没有第四支逃在表外", () => {
+  it("暂停和停止分支的文案互斥且穷尽", () => {
     const reasonByInput = (over: Partial<GoalDecisionInput>): string | null => {
       const d = decide(over);
-      return d.kind === "stop" ? d.reason : null;
+      return d.kind === "stop" || d.kind === "pause" ? d.reason : null;
     };
     const marks = Object.values(STOP_MARKS);
     const hitMarks = new Set<string>();
     for (const evidence of ["verified", "stale", "failed", "absent"] as const) {
       for (const wrote of [true, false]) {
         for (const truncated of [true, false]) {
-          for (const gate of [{ turn: 8, spentUsd: 0.5 }, { turn: 1, spentUsd: 0.5 }, { turn: 8, spentUsd: 0.02 }, { turn: 1, spentUsd: 0.02 }]) {
+          for (const gate of [{ turn: 8, spentUsd: 0.5 }, { turn: 1, spentUsd: 0.5 }, { turn: 8, spentUsd: 0.02 }, { turn: 1, spentUsd: 0.02 }, { turn: 1, spentUsd: null }]) {
             const reason = reasonByInput({ evidence, wrote, truncated, ...gate });
             if (reason === null) continue;
             const hits = marks.filter((m) => reason.includes(m));

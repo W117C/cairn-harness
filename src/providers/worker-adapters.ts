@@ -9,7 +9,7 @@ import { streamDeepSeek } from "./deepseek";
 import { streamOpenAI, type OpenAiOptions } from "./openai";
 import { streamAnthropic } from "./anthropic";
 import { streamGemini } from "./gemini";
-import type { ModelOutput, ProviderCall, ProviderMessage, ProviderToolSpec } from "./index";
+import { toProviderTools, type ModelOutput, type ProviderCall } from "./index";
 import { reasoningDirective } from "./reasoning";
 import { capabilityForModel, type ThinkingEffort } from "./capabilities";
 import { PROVIDER_IDS, customProviderById, installedCustomProviders, type ModelSpec } from "./registry";
@@ -38,14 +38,7 @@ export type RegistryWorkerModel = ((
   usageName?: string;
 };
 
-/** GlmToolSpec（openai wire）→ ProviderToolSpec（统一中立面）：照抄 glm.ts 的 unified 映射。 */
-export function toProviderTools(tools: GlmToolSpec[] | undefined): ProviderToolSpec[] | undefined {
-  return tools?.map((t) => ({
-    name: t.function.name,
-    ...(t.function.description !== undefined ? { description: t.function.description } : {}),
-    parameters: t.function.parameters,
-  }));
-}
+export { toProviderTools } from "./index";
 
 export interface ToWorkerModelOptions {
   /** 测试注入点（各适配器 fetchImpl；缺省全局 fetch）。 */
@@ -67,146 +60,53 @@ export interface ToWorkerModelOptions {
 
 /** 薄适配器：按 spec.provider 路由到对应适配器（M6 白名单）。未知 provider fail-visible 抛错。 */
 function pickWorkerModel(spec: ModelSpec, opts: ToWorkerModelOptions): RegistryWorkerModel {
-  const fetchImpl = opts.fetchImpl;
-  // 档位 → 中立描述（各家自己决定放到 body 的哪儿）；null = 不发这个字段
-  const directive = opts.reasoningEffort !== undefined ? reasoningDirective(opts.reasoningEffort) : null;
-  const openAiEffort = opts.reasoningEffort === "off" ? "off" : directive?.effort;
-  /** 逐请求覆盖（质量档）：未给 = 沿用装配时的档；`off` = 本拍不展开；其余按同一张表换算。
-   *  单独抽出来是因为四个适配器都要做同一件事——抄四份就会出现「GLM 认、Anthropic 不认」。 */
-  const effortFor = (callOptions?: RegistryWorkerCallOptions): string | undefined => {
-    const e = callOptions?.reasoningEffort;
-    if (e === undefined) return openAiEffort; // 沿用装配时的档
-    const mapped = e === "off" ? "off" : reasoningDirective(e)?.effort;
-    // 逐请求档（质量档的相位策略）不过装配前的 validateThinkingEffort：这里按模型声明的
-    // 能力档收口——声明里没有的档回落到装配时那份（已过验证），不把非法值打上线。
-    // off 是「不展开思考」，对任何模型都合法，不参与此检。
-    if (mapped !== undefined && mapped !== "off" &&
-        !capabilityForModel(spec).thinking.values.includes(mapped as ThinkingEffort)) {
-      return openAiEffort;
+  const base = { model: spec.model, fetchImpl: opts.fetchImpl };
+  const boundEffort = opts.reasoningEffort;
+  const effortFor = (call?: RegistryWorkerCallOptions): ThinkingEffort | undefined => {
+    const requested = call?.reasoningEffort;
+    if (requested === "off" || (requested !== undefined && capabilityForModel(spec).thinking.values.includes(requested))) {
+      return requested;
     }
-    return mapped;
+    return boundEffort;
   };
-  const budgetFor = (callOptions?: RegistryWorkerCallOptions): number | undefined => {
-    const e = callOptions?.reasoningEffort;
-    const d = e === undefined ? directive : e === "off" ? null : reasoningDirective(e);
-    return d?.budgetTokens;
+  const compatibleOptions = (call?: RegistryWorkerCallOptions) => ({
+    stream: call?.stream,
+    metering: call?.metering,
+    reasoningEffort: effortFor(call),
+  });
+  if (spec.provider === "glm" || spec.provider === "deepseek") {
+    // The DeepSeek wrapper still supplies its own explicit off default.
+    const adapter = spec.provider === "glm" ? streamGlm : streamDeepSeek;
+    return (messages, tools, call) => adapter(messages, { ...base, ...compatibleOptions(call) }, tools, call?.call);
+  }
+
+  const builtIn = spec.provider === "openai" || spec.provider === "anthropic" || spec.provider === "gemini";
+  const custom = builtIn ? undefined : customProviderById(spec.provider);
+  const endpoint = custom === undefined ? base : {
+    ...base, baseURL: custom.baseURL, apiKeyEnv: custom.apiKeyEnv,
+    apiKey: providerApiKey(custom.id) ?? "", label: custom.label,
   };
-  switch (spec.provider) {
-    case "glm":
-      return (messages, tools, callOptions) => streamGlm(
-        messages,
-        {
-          model: spec.model,
-          ...(fetchImpl ? { fetchImpl } : {}),
-          ...(callOptions?.stream !== undefined ? { stream: callOptions.stream } : {}),
-          ...(callOptions?.metering ? { metering: callOptions.metering } : {}),
-          ...(effortFor(callOptions) !== undefined ? { reasoningEffort: effortFor(callOptions) } : {}),
-        },
-        tools,
-        callOptions?.call,
-      );
+  const budgetFor = (call?: RegistryWorkerCallOptions): number | undefined => reasoningDirective(
+    custom === undefined ? call?.reasoningEffort ?? boundEffort : effortFor(call),
+  )?.budgetTokens;
+  switch (custom?.protocol ?? spec.provider) {
     case "openai":
-      return (messages, tools, callOptions) => streamOpenAI(
-        messages as ProviderMessage[],
-        {
-          model: spec.model,
-          ...(fetchImpl ? { fetchImpl } : {}),
-          ...(callOptions?.stream !== undefined ? { stream: callOptions.stream } : {}),
-          ...(callOptions?.metering ? { metering: callOptions.metering } : {}),
-          ...(effortFor(callOptions) !== undefined ? { reasoningEffort: effortFor(callOptions) } : {}),
-        },
-        toProviderTools(tools),
-        callOptions?.call,
-      );
-    case "deepseek":
-      // 档位未给时也显式关思考（DeepSeek V4.1 服务端默认开——见 deepseek.ts 文件头），预设层归一。
-      return (messages, tools, callOptions) => streamDeepSeek(
-        messages,
-        {
-          model: spec.model,
-          ...(fetchImpl ? { fetchImpl } : {}),
-          ...(callOptions?.stream !== undefined ? { stream: callOptions.stream } : {}),
-          ...(callOptions?.metering ? { metering: callOptions.metering } : {}),
-          // openAiEffort 为 undefined（调用方没表态）时也传 "off"：这家「不表态」≠「不开」
-          reasoningEffort: effortFor(callOptions) ?? "off",
-        },
-        tools,
-        callOptions?.call,
-      );
+      return (messages, tools, call) => streamOpenAI(messages, {
+        ...endpoint, ...compatibleOptions(call),
+      }, toProviderTools(tools), call?.call);
     case "anthropic":
-      return (messages, tools, callOptions) =>
-        streamAnthropic(
-          messages,
-          {
-            model: spec.model,
-            ...(fetchImpl ? { fetchImpl } : {}),
-            ...(opts.promptCache === true ? { promptCache: true } : {}),
-            ...(budgetFor(callOptions) !== undefined ? { thinkingBudget: budgetFor(callOptions) } : {}),
-          },
-          toProviderTools(tools),
-          callOptions?.call,
-        );
+      return (messages, tools, call) => streamAnthropic(messages, {
+        ...endpoint, promptCache: opts.promptCache === true, thinkingBudget: budgetFor(call),
+      }, toProviderTools(tools), call?.call);
     case "gemini":
-      return (messages, tools, callOptions) =>
-        streamGemini(
-          messages,
-          {
-            model: spec.model,
-            ...(fetchImpl ? { fetchImpl } : {}),
-            ...(budgetFor(callOptions) !== undefined ? { thinkingBudget: budgetFor(callOptions) } : {}),
-          },
-          toProviderTools(tools),
-          callOptions?.call,
-        );
-    default: {
-      // 自定义 provider（`.agent/providers.json`）：协议复用现有三支适配器，只换 baseURL / key 变量名。
-      // 这是「不改源码就能接自己的模型」真正通电的那一跳 —— 主会话与 worker 都从这里走（同一条传输面）。
-      const custom = customProviderById(spec.provider);
-      if (custom === undefined) {
-        throw new Error(
-          `未知 provider: ${JSON.stringify(spec.provider)}（内置：${PROVIDER_IDS.join(", ")}；自定义：${installedCustomProviders()
-            .map((p) => p.id)
-            .join(", ") || "无"}。自定义 provider 要写在 .agent/providers.json）`,
-        );
-      }
-      const bound = {
-        model: spec.model,
-        baseURL: custom.baseURL,
-        apiKeyEnv: custom.apiKeyEnv,
-        apiKey: providerApiKey(custom.id) ?? "",
-        label: custom.label,
-        ...(fetchImpl ? { fetchImpl } : {}),
-        // 自定义家走的就是这三支适配器，思考档位按协议翻译（见 providers/reasoning.ts）
-        ...(openAiEffort !== undefined && custom.protocol === "openai"
-          ? { reasoningEffort: openAiEffort }
-          : {}),
-        ...(directive !== null && custom.protocol !== "openai" ? { thinkingBudget: directive.budgetTokens } : {}),
-      };
-      switch (custom.protocol) {
-        case "openai":
-          return (messages, tools, callOptions) =>
-            streamOpenAI(
-              messages as ProviderMessage[],
-              {
-                ...bound,
-                ...(callOptions?.stream !== undefined ? { stream: callOptions.stream } : {}),
-                ...(callOptions?.metering ? { metering: callOptions.metering } : {}),
-              },
-              toProviderTools(tools),
-              callOptions?.call,
-            );
-        case "anthropic":
-          return (messages, tools, callOptions) =>
-            streamAnthropic(
-              messages,
-              { ...bound, ...(opts.promptCache === true ? { promptCache: true } : {}) },
-              toProviderTools(tools),
-              callOptions?.call,
-            );
-        case "gemini":
-          return (messages, tools, callOptions) => streamGemini(messages, bound, toProviderTools(tools), callOptions?.call);
-      }
-    }
+      return (messages, tools, call) => streamGemini(messages, {
+        ...endpoint, thinkingBudget: budgetFor(call),
+      }, toProviderTools(tools), call?.call);
+    default:
+      throw new Error(
+        `未知 provider: ${JSON.stringify(spec.provider)}（内置：${PROVIDER_IDS.join(", ")}；自定义：${installedCustomProviders()
+          .map((p) => p.id).join(", ") || "无"}。自定义 provider 要写在 .agent/providers.json）`,
+      );
   }
 }
 

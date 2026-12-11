@@ -1,5 +1,6 @@
 import { basename } from "node:path";
-import { openContainedFile, openVerifiedFile, resolveReadTarget, type Tool, type ToolResult } from "./base.js";
+import { readFilePrefix } from "../fs-safe-read.js";
+import { openReadTarget, resolveReadTarget, type Tool, type ToolResult } from "./base.js";
 
 /** 识图工具：把工作区内的一张图片读成 data URL，作为多模态内容块进上下文。
  *
@@ -50,12 +51,9 @@ export const read_image: Tool = {
     // 与 read_file 同一道读取目标解析：工作区内走 containment，项目外只认本轮已批准清单
     // （realpath 比对，批准后把文件换成指向别处的软链也不会被跟随）。
     const target = await resolveReadTarget(ctx.workspace, rel.trim(), "read_image", ctx.externalReadGrants);
-    const abs = target.abs;
     let opened;
     try {
-      opened = target.external
-        ? await openVerifiedFile(abs, "read_image")
-        : await openContainedFile(ctx.workspace, abs, "read_image");
+      opened = await openReadTarget(ctx.workspace, target, "read_image");
     } catch {
       throw new Error("read_image: 文件不存在或不可读: " + rel);
     }
@@ -71,14 +69,8 @@ export const read_image: Tool = {
         );
       }
       if (st.size === 0) throw new Error("read_image: 空文件不是图片: " + rel);
-      buf = Buffer.allocUnsafe(st.size);
-      let offset = 0;
-      while (offset < buf.length) {
-        const { bytesRead } = await opened.fh.read(buf, offset, buf.length - offset, offset);
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      if (offset !== st.size) throw new Error("read_image: 文件在读取期间发生变化: " + rel);
+      buf = await readFilePrefix(opened.fh, Buffer.allocUnsafe(st.size));
+      if (buf.length !== st.size) throw new Error("read_image: 文件在读取期间发生变化: " + rel);
       const after = await opened.fh.stat();
       if (after.dev !== st.dev || after.ino !== st.ino || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
         throw new Error("read_image: 文件在读取期间发生变化: " + rel);

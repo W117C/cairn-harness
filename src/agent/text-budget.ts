@@ -36,9 +36,19 @@ function charWeightCode(code: number): number {
 /** 未取整的权重累加量：给「逐行增量记账」的调用方用（记忆注入按行整块丢弃，
  *  每删一行减一行的权重，取整后就没法加减）。与 estimateTextTokens 同一份字重表。 */
 export function weightText(text: string): number {
-  let w = 0;
-  for (const ch of text) w += charWeight(ch);
-  return w;
+  // Count each UTF-16 unit as a quarter, then adjust wide characters and surrogate pairs.
+  if (!/[\u1100-\uffff]/.test(text)) return text.length / 4;
+  let quarters = text.length;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) < 0x1100) continue;
+    const code = text.codePointAt(i)!;
+    if (code > 0xffff) {
+      quarters--;
+      i++;
+    }
+    if (isWideAt(code)) quarters += 3;
+  }
+  return quarters / 4;
 }
 
 /** token 估算（向上取整）。纯 ASCII 时与 compaction 的 chars/4 完全同值。 */

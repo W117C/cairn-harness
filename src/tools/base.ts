@@ -9,6 +9,9 @@ import type { AgentEvent, ClarifyAnswerMap, HarnessHoldReason, ImpactReportEvent
 /** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。 */
 export class ToolError extends Error {}
 
+/** 已有文件落盘，工具未能确认整笔恢复到写入前的状态。 */
+export class IncompleteRollbackError extends ToolError {}
+
 /** 等人门等待选项（审查 A-2）：挂起等待必须可被取消/超时收束，否则 pending 解析器永久泄漏。 */
 export interface GateWaitOptions {
   /** 会话取消信号：abort 时等待立即拒绝（fail-closed），不悬到进程结束。 */
@@ -101,6 +104,8 @@ export interface ToolResult {
   change?: "created" | "modified";
   /** 一次工具实际落盘的 workspace 相对路径（多文件工具使用）；缺席表示工具未提供清单。 */
   changedPaths?: string[];
+  /** 失败后工作区可能保留了改动，需要重新验收。 */
+  workspaceEffect?: "possible";
   /** 进程退出码；被超时强杀 / 根本没起来 = null。此前只有 `ok` 与拼进 output 的那句
    *  `[exit code: N]` 活到收束处，**结构化信号在 settle 时被丢掉** ⇒ 任何想区分"工具链没装（127）"
    *  与"你的测试挂了"的读者只能去匹配文案。verify 归因需要它，所以在这里补回来。 */
@@ -184,12 +189,14 @@ async function lstatOrNull(p: string): Promise<Stats | null> {
 /**
  * 逐段解析软链，返回落点解析后最深的那段真实位置（其后若还有段则原样接上）。
  *
- * 不用 realpath 的原因：realpath 要求**整条路径存在**。末段是悬空软链（指向不存在的目标）
+ * 原样返回的 realpath 可直接采用；其他情况走逐段解析。realpath 要求**整条路径存在**。末段是悬空软链（指向不存在的目标）
  * 时它抛 ENOENT，于是「末段是软链」这个事实被一并丢掉，祖先回溯退到词法父目录——
  * 父目录在界内，真实落点却在界外，门就这么放行了。lstat 对软链本身成功且不跟随，
  * 正好分得开「不存在」（退回接余段）与「是软链」（readlink 后从落点重走）。
  */
 export async function resolveDeepest(abs: string, label: string): Promise<string> {
+  const existing = await realpath(abs).catch(() => null);
+  if (existing === abs) return abs;
   const root = parse(abs).root;
   const pending = abs.slice(root.length).split(sep).filter((s) => s.length > 0);
   let cur = root;
@@ -275,13 +282,12 @@ export async function openContainedFile(
   try {
     fh = await open(target, flags | (constants.O_NOFOLLOW ?? 0));
     const opened = await fh.stat();
-    const workspaceReal = await realpath(workspace);
-    const requestedReal = await realpath(abs);
-    const targetReal = await realpath(target);
+    const [workspaceReal, requestedReal, targetReal] = await Promise.all([
+      realpath(workspace), realpath(abs), realpath(target),
+    ]);
     assertRealPathWithin(workspaceReal, requestedReal, abs, label);
     assertRealPathWithin(workspaceReal, targetReal, abs, label);
-    const requestedStat = await stat(requestedReal);
-    const targetStat = await stat(targetReal);
+    const [requestedStat, targetStat] = await Promise.all([stat(requestedReal), stat(targetReal)]);
     if (!sameFileIdentity(opened, requestedStat) || !sameFileIdentity(opened, targetStat)) {
       throw new ToolError(`${label}: 路径在打开与复核之间发生变化，拒绝使用不可信句柄: ${abs}`);
     }
@@ -301,25 +307,19 @@ export async function openContainedFile(
  * makes sure the bytes come from the file that was approved. */
 export async function openVerifiedFile(abs: string, label: string): Promise<ContainedOpen> {
   let fh: FileHandle | undefined;
-  let target: string;
   try {
-    target = await realpath(abs);
-  } catch {
-    throw new ToolError(`${label}: 路径不存在或不可解析: ${abs}`);
-  }
-  try {
-    fh = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-    const opened = await fh.stat();
-    const named = await stat(target);
-    if (!sameFileIdentity(opened, named)) {
+    fh = await open(abs, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const [opened, resolvedPath] = await Promise.all([fh.stat(), realpath(abs)]);
+    if (resolvedPath !== abs || !sameFileIdentity(opened, await stat(resolvedPath))) {
       throw new ToolError(`${label}: 路径在打开与复核之间发生变化，拒绝使用不可信句柄: ${abs}`);
     }
-    return { fh, path: target, stat: opened };
+    return { fh, path: abs, stat: opened };
   } catch (error) {
     await fh?.close().catch(() => undefined);
     if (error instanceof ToolError) throw error;
-    const wrapped = new ToolError(`${label}: 路径无法安全打开: ${abs}`);
     const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") throw new ToolError(`${label}: 路径不存在或不可解析: ${abs}`, { cause: error });
+    const wrapped = new ToolError(`${label}: 路径无法安全打开: ${abs}`);
     if (code !== undefined) Object.assign(wrapped, { code });
     throw wrapped;
   }
@@ -359,11 +359,29 @@ export async function assertContainedPathIdentity(
 
 /** Recheck every write policy at the use boundary, after any directory creation
  * or snapshot IO that could have allowed a path to change. */
-export async function assertWritablePath(workspace: string, abs: string, label: string): Promise<void> {
-  await assertRealContainment(workspace, abs, label);
-  await assertNotAgentAreaReal(workspace, abs, label);
-  await assertNotFrozenReal(workspace, abs, label);
-  await assertNotSensitivePathReal(workspace, abs, label);
+export async function assertWritablePath(workspace: string, abs: string, label: string): Promise<string> {
+  const landed = await containedPath(workspace, abs, label);
+  assertAgentAreaLanding(landed.rel, abs, label);
+  assertFrozenLanding(frozenJudgePathSet(workspace), landed.rel, label);
+  assertSensitiveLanding(landed.rel, workspace, abs, label);
+  return landed.abs;
+}
+
+export async function resolveFileWritePath(workspace: string, rel: string, label: string) {
+  const requested = resolveInWorkspace(workspace, rel, label);
+  assertNotAgentArea(rel, label);
+  const target = await assertWritablePath(workspace, requested, label);
+  return { requested, target };
+}
+
+export interface ToolReadTarget {
+  abs: string;
+  display: string;
+  external: boolean;
+}
+
+export function openReadTarget(workspace: string, target: ToolReadTarget, label: string): Promise<ContainedOpen> {
+  return target.external ? openVerifiedFile(target.abs, label) : openContainedFile(workspace, target.abs, label);
 }
 
 /** 读取目标解析：工作区内路径走原有 containment 闸；绝对路径只有在**本轮用户已批准**的
@@ -374,7 +392,7 @@ export async function resolveReadTarget(
   input: string,
   label: string,
   grants: readonly ExternalReadGrant[] | undefined,
-): Promise<{ abs: string; display: string; external: boolean }> {
+): Promise<ToolReadTarget> {
   if (isAbsolute(input)) {
     if (grants === undefined || grants.length === 0) {
       throw new ToolError(`${label}: 只允许 workspace 相对路径，收到绝对路径: ${input}`);
@@ -413,7 +431,10 @@ export function assertNotAgentArea(rel: string, label: string): void {
 export async function assertNotAgentAreaReal(workspace: string, abs: string, label: string): Promise<void> {
   const wsReal = await realpath(workspace).catch(() => null);
   if (wsReal === null) return; // workspace 不可解析时由 assertRealContainment 拒绝（职责不在本闸）
-  const relReal = relative(wsReal, await resolveDeepest(abs, label));
+  assertAgentAreaLanding(relative(wsReal, await resolveDeepest(abs, label)), abs, label);
+}
+
+function assertAgentAreaLanding(relReal: string, abs: string, label: string): void {
   if (relReal.split(/[\\/]/).some((seg) => seg.toLowerCase() === ".agent")) {
     throw new ToolError(`${label}: .agent/ 是系统区——路径经软链解析后写入落点在 .agent/ 内（${relReal}），已拒绝: ${abs}`);
   }
@@ -442,7 +463,11 @@ const SENSITIVE_REAL_SEGMENTS: readonly string[] = SENSITIVE_PATH_SEGMENTS;
 export async function assertNotSensitivePathReal(workspace: string, abs: string, label: string): Promise<void> {
   const wsReal = await realpath(workspace).catch(() => null);
   if (wsReal === null) return; // 由 assertRealContainment 拒绝
-  const relReal = relative(wsReal, await resolveDeepest(abs, label)).split(sep).join("/");
+  assertSensitiveLanding(relative(wsReal, await resolveDeepest(abs, label)), workspace, abs, label);
+}
+
+function assertSensitiveLanding(path: string, workspace: string, abs: string, label: string): void {
+  const relReal = path.split(sep).join("/");
   // 只在「软链把落点搬进了敏感面」时硬拒：词法路径本身命中敏感片段的调用交给权限层
   // （那里是 L4 high → 审批卡，用户可批准合法写 `.env`）。这样既堵别名绕过，又不越权改语义。
   const relLexical = relative(resolve(workspace), abs).split(sep).join("/");
@@ -471,7 +496,12 @@ export async function assertNotFrozenReal(workspace: string, abs: string, label:
   if (frozen.size === 0) return;
   const wsReal = await realpath(workspace).catch(() => null);
   if (wsReal === null) return; // 无法解析由 assertRealContainment 拒绝（职责不在本闸）
-  const relReal = relative(wsReal, await resolveDeepest(abs, label)).split(sep).join("/");
+  assertFrozenLanding(frozen, relative(wsReal, await resolveDeepest(abs, label)), label);
+}
+
+function assertFrozenLanding(frozen: ReadonlySet<string>, path: string, label: string): void {
+  if (frozen.size === 0) return;
+  const relReal = path.split(sep).join("/");
   const caseInsensitive = process.platform === "darwin" || process.platform === "win32";
   const lower = relReal.toLowerCase();
   let hit: string | null = null;

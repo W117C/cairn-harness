@@ -14,6 +14,7 @@
 // 职责：从事件日志重建中立对话历史（含 tool_calls / tool 角色），把工具结果反馈回模型，
 // 使真实 GLM 能多轮调用 clarify / propose_plan / write_file / verify。
 import { createEventLog, readSessionView, replayIncremental, type AgentEvent, type CompactionEvent, type CompactionUsage, type SessionView } from "../events";
+import { effectiveBoundary } from "../events/projection";
 import { realpath } from "node:fs/promises";
 import { projectSessionContext, projectViewContext } from "./session-view-context";
 import { isWriteCall, type McpGrade, type PermissionMode } from "../permissions";
@@ -25,6 +26,7 @@ import { projectContext, type ContextMessage } from "./context";
 import { scopesForAgent } from "./memory/scope";
 import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject";
 import { computePrune, persistedPruneIds, writePruneAttachments } from "./prune";
+import type { DirectoryFileCache } from "./recall-path";
 import { basename, dirname, join } from "node:path";
 import { createMapBuilder, mapInjectText, mapUnavailableText, type MapBuilder } from "./map/build";
 import { MAP_TOKENS_DEFAULT } from "./map/render";
@@ -360,6 +362,46 @@ export function composeTurnMessages(opts: {
   return msgs;
 }
 
+const TOOL_RESULT_JSON_OVERHEAD = JSON.stringify({ role: "tool", tool_call_id: "", content: "" }).length - 4;
+
+/** Count the same JSON as the request budget without rewriting repeated tool text. */
+export function createBudgetCharCounter() {
+  const lengths = new Map<string, number>();
+  const capacity = 2 * 1024 * 1024;
+  let retained = 0;
+  const textLength = (text: string): number => {
+    if (text.length < 128 || text.length > capacity) return JSON.stringify(text).length;
+    const known = lengths.get(text);
+    if (known !== undefined) return known;
+    const length = JSON.stringify(text).length;
+    if (retained + text.length > capacity) {
+      lengths.clear();
+      retained = 0;
+    }
+    lengths.set(text, length);
+    retained += text.length;
+    return length;
+  };
+  return (messages: GlmMessage[], tools: GlmToolSpec[] | undefined): number => {
+    const textOnly = withoutImagePayloads(messages);
+    const whole = () => JSON.stringify({ messages: textOnly, tools: tools ?? [] }).length;
+    if (textOnly.length < 64) return whole();
+    let chars = JSON.stringify({ messages: [], tools: tools ?? [] }).length + textOnly.length - 1;
+    for (const m of textOnly) {
+      if (m === undefined || "toJSON" in m) return whole();
+      if (m.role === "tool" && typeof m.content === "string" && typeof m.tool_call_id === "string") {
+        const keys = Object.keys(m);
+        if (keys.length === 3 && keys[0] === "role" && keys[1] === "tool_call_id" && keys[2] === "content") {
+          chars += TOOL_RESULT_JSON_OVERHEAD + JSON.stringify(m.tool_call_id).length + textLength(m.content);
+          continue;
+        }
+      }
+      chars += JSON.stringify(m).length;
+    }
+    return chars;
+  };
+}
+
 export function createSessionProvider(
   logPath: string,
   opts: {
@@ -485,17 +527,22 @@ export function createSessionProvider(
   // sessionId 取日志文件名，同一目录里并存的多个会话各有各的附件命名空间。
   const pruneAttachmentsDir = join(dirname(logPath), "prune-attachments");
   const pruneSessionId = basename(logPath).replace(/\.jsonl$/u, "");
+  const attachmentCache: DirectoryFileCache = {};
   // 本轮前缀是否已被压缩打断（见 `prune-batching.ts` 的 freeRide 注释）：
   // 在压缩后的那次 fresh-start 重组装**之前**置位，由 assemble() 取用并清零。
   let pruneFreeRide = false;
+  const budgetChars = createBudgetCharCounter();
   const assemble = async (): Promise<{
     events: AgentEvent[];
     history: ContextMessage[];
     view?: SessionView;
     replacements?: Map<number, string>;
+    canCompact: boolean;
   }> => {
-    // A5（审查根因 5）：增量重放——每轮只解析追加段（旧实现全量读盘+全量投影，整会话 O(n²)）
-    const events = await replayIncremental(logPath);
+    const raw = await replayIncremental(logPath);
+    const boundary = effectiveBoundary(raw);
+    const canCompact = boundary === raw.length;
+    const events = canCompact ? raw : raw.slice(0, boundary);
     // M2b prune：本地计算裁剪投影（异常静默 → 无裁剪）
     let replacements: Map<number, string> | undefined;
     try {
@@ -504,31 +551,34 @@ export function createSessionProvider(
       // 「原文已存附件 …」就是指向空气的路径 —— 本仓点名的「两头断」。
       const freeRideNow = pruneFreeRide;
       pruneFreeRide = false;
-      const outcome = computePrune({ events, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId });
+      const outcome = computePrune({ events, workspace, attachmentsDir: pruneAttachmentsDir, sessionId: pruneSessionId, attachmentCache });
       if (outcome.why === "saved" && outcome.replacements.size > 0) {
         const batching = opts.pruneBatching !== undefined && opts.pruneBatching !== false;
         const batchOptions = typeof opts.pruneBatching === "object" ? opts.pruneBatching : undefined;
-        const stored = batching ? await persistedPruneIds(events, outcome, pruneAttachmentsDir, pruneSessionId) : undefined;
-        const retained = stored === undefined ? undefined : new Map([...outcome.replacements].filter(([id]) => stored.has(id)));
-        const savedTokens = stored === undefined ? 0 : freshSavings(outcome.savedByIdTokens, stored);
-        let defer = false;
-        if (stored !== undefined && stored.size < outcome.replacements.size &&
-            (!batchOptions?.requireCacheHit || hasWarmMainPrefix(events, opts.model, savedTokens))) {
-          const config = budgetConfig();
-          const batch = shouldApplyPrune({
-            enabled: true,
-            minSavedTokens: batchOptions?.minSavedTokens,
-            savedTokens,
-            estimatedTokens: estimateContextTokens(projectContext(events, retained), {}, calibrateFactor(events)),
-            availableTokens: config.inputLimit - config.maxOutputReserve,
-            freeRide: freeRideNow,
-          });
-          defer = !batch.apply;
-          if (defer) console.debug("[prune] 分批推迟:", batch.why);
+        const stored = outcome.attachmentPlan?.present ??
+          (batching ? await persistedPruneIds(events, outcome, pruneAttachmentsDir, pruneSessionId) : undefined);
+        if (stored?.size === outcome.replacements.size) {
+          replacements = outcome.replacements;
+        } else if (batching && stored !== undefined) {
+          const savedTokens = freshSavings(outcome.savedByIdTokens, stored);
+          if (!batchOptions?.requireCacheHit || hasWarmMainPrefix(events, opts.model, savedTokens)) {
+            const retained = new Map([...outcome.replacements].filter(([id]) => stored.has(id)));
+            const config = budgetConfig();
+            const batch = shouldApplyPrune({
+              enabled: true,
+              minSavedTokens: batchOptions?.minSavedTokens,
+              savedTokens,
+              estimatedTokens: estimateContextTokens(projectContext(events, retained), {}, calibrateFactor(events)),
+              availableTokens: config.inputLimit - config.maxOutputReserve,
+              freeRide: freeRideNow,
+            });
+            if (!batch.apply) {
+              replacements = retained;
+              console.debug("[prune] 分批推迟:", batch.why);
+            }
+          }
         }
-        if (defer || stored?.size === outcome.replacements.size) {
-          replacements = retained;
-        } else {
+        if (replacements === undefined) {
           const persisted = await writePruneAttachments(events, outcome, pruneAttachmentsDir, pruneSessionId, stored);
           replacements = new Map([...outcome.replacements].filter(([id]) => persisted.has(id)));
         }
@@ -537,8 +587,7 @@ export function createSessionProvider(
       console.debug("[prune] 计算失败，本轮跳过裁剪:", err instanceof Error ? err.message : String(err));
     }
     if (opts.solpi?.ledger) replacements = await opts.solpi.project(events, replacements);
-    // 指针分叉：本地 raw 事件仍是 `events`（游标/回滚/审计只认它）；模型历史从来源视图生成，
-    // 父前缀按各自文件的行号解释。没分叉的会话走原路径，逐字不变。
+    // 指针分叉从来源视图生成，父前缀按各自文件的行号解释。
     const head = events[0];
     let view: SessionView | undefined;
     if (head !== undefined && head.type === "session_meta" && head.fork !== undefined) {
@@ -547,7 +596,7 @@ export function createSessionProvider(
       const workspace = await realpath(bare);
       view = await readSessionView({ workspace, sessionId: pruneSessionId }, root);
     }
-    return { events, history: projectSessionContext(events, { view, replacements }), view, replacements };
+    return { events, history: projectSessionContext(events, { view, replacements }), view, replacements, canCompact };
   };
   // M2b 地图：上下文文件 = 最近 2 个 user_message 里提到的 workspace 相对路径 + 最近 read/edit 的文件
   const contextFilesFromEvents = (events: AgentEvent[]): string[] => {
@@ -576,8 +625,11 @@ export function createSessionProvider(
   /** 最近一条 user_message 原文。问句的两个消费者共用这一个取料点：切片进 `mentionedIdents`、
    *  整句进 `queryText`（各找各的就是「同一件事两份副本」那一族，副本会漂）。 */
   const lastUserContent = (events: AgentEvent[]): string => {
-    const lastUser = [...events].reverse().find((e) => e.type === "user_message");
-    return lastUser && lastUser.type === "user_message" ? lastUser.content : "";
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i]!;
+      if (event.type === "user_message") return event.content;
+    }
+    return "";
   };
   const mentionedFromEvents = (events: AgentEvent[]): string[] => {
     const idents = new Set<string>();
@@ -659,7 +711,7 @@ export function createSessionProvider(
   const startPrediction = (
     snapshot: AgentEvent[],
     estimate: number,
-    context: { overhead: AssemblyOverhead; view?: SessionView; replacements?: Map<number, string>;
+    context: { overhead: () => AssemblyOverhead; view?: SessionView; replacements?: Map<number, string>;
       config: CompactionConfig; signal?: AbortSignal },
   ): void => {
     const prediction = opts.compaction?.prediction;
@@ -679,7 +731,7 @@ export function createSessionProvider(
       // 两道 abort 复查：任务启动前可能已被取消；predict 等上游摘要返回期间也可能被取消。
       // 取消后不把这条预测的 usage 落进事件流，更不把过期候选交给下一轮采纳。
       signal?.throwIfAborted();
-      const outcome = await coordinator.predict([...snapshot], context);
+      const outcome = await coordinator.predict([...snapshot], { ...context, overhead: context.overhead() });
       signal?.throwIfAborted();
       if (!outcome?.ok) return;
       const event = outcome.event;
@@ -722,7 +774,9 @@ export function createSessionProvider(
   async function* turnGenerator(call?: ProviderCall): AsyncGenerator<ModelOutput> {
       call?.signal?.throwIfAborted();
       const attempt = ++attemptSeq;
-      let { events, history, view, replacements } = await assemble();
+      const initial = await assemble();
+      let { events, history } = initial;
+      const { view, replacements, canCompact } = initial;
       // 逐请求工具面：给了 requestFace 就每轮现算（run 中途激活的 skill 下一轮就不再出现在清单里），
       // 否则沿用构造时那份。整轮只用这一个 `tools`——散落着读 opts.tools 会出现同轮两种口径。
       let compactedThisRound = false;
@@ -828,7 +882,7 @@ export function createSessionProvider(
       });
       const factor = calibrateFactor(events);
       const measure = (messages: GlmMessage[]) => {
-        const chars = JSON.stringify({ messages: withoutImagePayloads(messages), tools: tools ?? [] }).length;
+        const chars = budgetChars(messages, tools);
         const images = imageTokensOfMessages(messages);
         return { chars, images, tokens: Math.ceil(chars / factor) + images };
       };
@@ -836,17 +890,18 @@ export function createSessionProvider(
       const config = budgetConfig(effort);
       let msgs = compose();
       let size = measure(msgs);
-      if (coordinator && opts.compaction) {
-        // The cut estimates its own history projection. Supply the remainder of
-        // the measured text, including the tool schema and transient messages.
-        const historyChars = assemblyChars(history);
-        const overhead: AssemblyOverhead = {
-          ...opts.compaction.overhead,
-          systemChars: Math.max(size.chars - historyChars, opts.compaction.overhead?.systemChars ?? 0),
+      if (canCompact && coordinator && opts.compaction) {
+        const configured = opts.compaction.overhead;
+        let measured: AssemblyOverhead | undefined;
+        // A cut measures its own history. Only measure the overhead separately
+        // when evaluating an explicit override or preparing a real cut.
+        const overhead = (): AssemblyOverhead => measured ??= {
+          ...configured,
+          systemChars: Math.max(size.chars - assemblyChars(history), configured?.systemChars ?? 0),
           imageTokens: size.images,
         };
-        const estimate = opts.compaction.overhead
-          ? Math.max(size.tokens, estimateContextTokens(history, overhead, factor))
+        const estimate = configured
+          ? Math.max(size.tokens, estimateContextTokens(history, overhead(), factor))
           : size.tokens;
         const decision = shouldCompact(estimate, config);
         // 摊销只可能收紧 tail 预算；overflow 那支由纯函数自己挡掉（已装不下 ⇒ 少压会立刻再撞硬闸）
@@ -897,7 +952,8 @@ export function createSessionProvider(
           }
         }
         const boundaries = opts.solpi?.flags.economicCompaction ? deriveProgressBoundaries(events) : [];
-        const outcome = adoptedOutcome ?? await coordinator.maybeCompact(events, decision, { overhead, replacements, signal: call?.signal,
+        const outcome = adoptedOutcome ?? (decision && await coordinator.maybeCompact(events, decision, {
+          overhead: overhead(), replacements, signal: call?.signal,
           ...(view !== undefined ? { view } : {}),
           config: predictionConfig,
           ...(opts.solpi?.flags.economicCompaction ? { economics: {
@@ -905,7 +961,7 @@ export function createSessionProvider(
             // Plans specify files, not a trusted count of remaining completion boundaries.
             // Never invent horizon or cache pricing from assistant prose/default ratios.
             remainingBoundaries: null, avgIncrementTokens: null, cacheWriteReadRatio: null,
-          } } : {}) });
+          } } : {}) }));
         if (boundaries.length > lastBoundaryCount) {
           if (lastBoundaryCount > 0) boundarySamples.push(successfulRequests - requestsAtBoundary);
           requestsAtBoundary = successfulRequests;

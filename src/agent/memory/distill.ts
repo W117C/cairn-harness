@@ -54,28 +54,10 @@ export type DistillOutcome =
   | { kind: "saved"; writes: number; asks: number }
   | { kind: "failed"; why: string }; // provider 异常等调用失败：显式分型，不静默
 
-export interface DistillOptions {
+interface DistillRunOptions {
   enabled: boolean;
   logPath: string;
   workspace: string;
-  /** 沉淀轮 provider（与会话同源；脚本耗尽后产出为空 = 判无）。
-   *  脚本化 provider 走这条；真 session provider 走下面的 `providerFor`（二选一，后者优先）。 */
-  provider: Provider;
-  /** 真 provider 的**惰性构造口**：拿到已算好的指令（末尾临时 user 消息）再建 provider。
-   *
-   *  为什么需要它（2026-09-30 实测的缺口）：真 session provider 以事件日志为唯一事实源，
-   *  构造时就把 system / 工具面 / 历史全定了，`stream()` 收到的 messages 参数被整份忽略。
-   *  于是旧写法 `[...projectContext(events), {role:"user", content: instruction}]` 里的指令
-   *  **一个字都到不了模型**——实测那一轮请求是 `[system, user:"<原任务>", assistant:"…"]`。
-   *  后果：模型把沉淀轮读成「用户又发了一遍原任务」，不知道四类型纪律、不知道只许调 remember；
-   *  它照样答「无」，而那恰好是常见合法终态，所以这个洞长期没被发现。
-   *
-   *  指令的两个约束决定了它既不能只放内存、也不能进日志：
-   *  · 只放内存 ⇒ 真 provider 发不出去（上面这条）；
-   *  · 写进日志 ⇒ 下一轮 context 投影会把它当成用户的真实发言重放。
-   *  所以单开一条「只在本次请求里存在」的通道（`ephemeralUserTurn`），并且放在**末尾**：
-   *  前缀缓存按前缀匹配，追加在尾部不动前面任何一段——沉淀轮能拿到 98.8% 命中就是靠这个。 */
-  providerFor?: (instruction: string) => Provider;
   signal?: AbortSignal;
   /** 未加门的 remember 工具（项目层免批 / 全局层合并审批，即本轮的权限门——见 mergedApproval）。 */
   rememberTool: Tool;
@@ -84,6 +66,13 @@ export interface DistillOptions {
    *  缺省 = 全局层 fail-closed 拒绝（项目层照写）。 */
   mergedApproval?: () => Promise<boolean>;
 }
+
+/** 真实会话把沉淀指令放在 `ephemeralUserTurn`，保留可缓存前缀和转录内容。 */
+type DistillProviderFactory = (instruction: string) => Provider;
+export type DistillOptions = DistillRunOptions & (
+  | { providerFor: DistillProviderFactory; provider?: Provider }
+  | { provider: Provider; providerFor?: undefined }
+);
 
 /** 从事件流抽取失败轨迹摘要（纯函数、零副作用、有界输出）。
  *  能力 6/10 的缺口：distill 只是把整段事件回放给模型，模型注意力不会自动落在失败上——
@@ -322,15 +311,9 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
   // 两份「条子」（失败轨迹 + 巩固查重）都空 ⇒ 指令逐字回到 DISTILL_INSTRUCTION（零注入回归）。
   const lead = [digest, dupDigest].filter((s) => s.length > 0).join("\n\n");
   const instruction = lead.length > 0 ? lead + "\n\n" + DISTILL_INSTRUCTION : DISTILL_INSTRUCTION;
-  /* 真 session provider 以事件日志为唯一事实源（`stream(_messages,_tools)` 明确忽略入参），
-   * 所以「只在内存塞一条指令」是发不出去的——那正是本模块长期存在的缺口（见 DistillOptions
-   * 上 `providerFor` 的注释）。`providerFor` 在场时按**已算好的指令**现建 provider：
-   * 指令经 `ephemeralUserTurn` 进请求**末尾**（前缀缓存靠前面逐字不动才命中，
-   * 且它不进日志——落日志会让下一轮 context 投影把它当用户发言重放）。 */
   const provider = opts.providerFor !== undefined ? opts.providerFor(instruction) : opts.provider;
-  /* 保留给脚本化 provider 的旧路径：那份 messages 数组对真 provider 无效，但
-   * 对直接 yield 预设输出的脚本 provider 仍是它读的东西（tests/distill.test.ts 走这条）。 */
-  const messages: ProviderMessage[] = [...projectContext(events), { role: "user", content: instruction }];
+  // Scripted providers still receive the projected history and the instruction in their input.
+  const messages: ProviderMessage[] = provider.sessionOwnedHistory ? [] : [...projectContext(events), { role: "user", content: instruction }];
   let asks = 0;
   let writes = 0;
   let sawRemember = false;

@@ -4,9 +4,9 @@
 //（id 首块、name 非空即记、arguments 拼接）；末 chunk 带 usage（后到覆盖）；data: [DONE] 结束。
 import { createHash, randomUUID } from "node:crypto";
 import { DEFAULT_STALL_MS } from "../net";
-import { backoffMs, establishStream, retryableStreamErrorFrame, retryableStreamFailure, StreamFailure, waitRetryDelay } from "./retry";
+import { establishStream, readSseBatches, retryableStreamErrorFrame, StreamFailure, streamWithRetry, type EstablishOptions } from "./retry";
 import { turnStopMissingEvent, turnTruncatedEvent } from "./stop-reason";
-import type { ModelOutput, ProviderContentImage, ProviderMessage, ProviderMessageWithImage, ProviderToolSpec } from "./index";
+import { parseJsonToolArgs, type ModelOutput, type ProviderContentImage, type ProviderMessage, type ProviderMessageWithImage, type ProviderToolSpec } from "./index";
 import type { RequestMeter, RequestCategory, MeterUsage, RequestOutcome } from "../agent/metering";
 
 /** `StreamFailure` 与流内 error 帧的判据已搬到 `retry.ts`（2026-10-23）：三家适配器共用同一套，
@@ -75,14 +75,12 @@ interface ChatChunk {
   error?: { message?: string; type?: string; code?: string } | null;
 }
 
-function parseArgs(raw: string | undefined, label: string): Record<string, unknown> {
-  if (!raw || raw.trim() === "") return {};
-  // 参数 JSON 损坏属协议级异常，fail loud，不静默吞掉
-  const parsed = JSON.parse(raw) as unknown;
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${label} tool_call arguments 不是对象: ${raw.slice(0, 100)}`);
-  }
-  return parsed as Record<string, unknown>;
+function openAiFailure(error: NonNullable<ChatChunk["error"]>, context: string): StreamFailure {
+  const named = typeof error.type === "string" ? error.type : undefined;
+  return new StreamFailure(
+    `${context} ${named ?? error.code ?? "unknown"}: ${error.message ?? ""}`,
+    retryableStreamErrorFrame({ names: [error.type, error.code] }),
+  );
 }
 
 /** 计量口径统一：非数 / 负数一律算「未上报」(null)，绝不折算成 0——缺报与零命中是两件事。 */
@@ -250,6 +248,19 @@ export async function* streamOpenAI(
     meterUsage = { inputTokens: input !== null ? Math.max(0, input - (read ?? 0) - (write ?? 0)) : null,
       outputTokens: tokenCount(u.completion_tokens), cacheReadInputTokens: read, cacheWriteInputTokens: write };
   };
+  const request: EstablishOptions = {
+    label,
+    url: endpoint,
+    init: {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: serializedBody,
+    },
+    fetchImpl: doFetch,
+    onRetry: () => finishMeter("failed"),
+    stallMs: opts.stallTimeoutMs ?? DEFAULT_STALL_MS,
+    ...(call?.signal !== undefined ? { callerSignal: call.signal } : {}),
+  };
   try {
   /* 流内重试（2026-09-30 实测动因）：`establishStream` 只管到「响应体尚未被消费」那一段，
    * 而对端把 5xx **塞进 SSE 体里**（HTTP 200 + 一帧 `{"error":{"type":"502",…}}`）时它管不着。
@@ -263,32 +274,13 @@ export async function* streamOpenAI(
   // 非流式分支（摘要器 / 反向验证用）：整段回复转成同一条事件管线，delta 只有 1 个。
   // 它**不参与流内重试**：没有 delta 边界可言，失败即整轮失败，重放语义归调用方定。
   if (!stream) {
-    const estNs = await establishStream({
-      label,
-      url: endpoint,
-      init: {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: serializedBody,
-      },
-      fetchImpl: doFetch,
-      onRetry: () => finishMeter("failed"),
-      stallMs: opts.stallTimeoutMs ?? DEFAULT_STALL_MS,
-      ...(call?.signal !== undefined ? { callerSignal: call.signal } : {}),
-    });
+    const estNs = await establishStream(request);
     const resNs = estNs.res;
     try {
       const data = (await resNs.json()) as ChatChunk;
       // HTTP 200 + 错误对象是网关的常见形状（配额/内容审查/上游 5xx 被包成 200）。
       // 非流式分支以前只读 choices ⇒ 空回复被记成 ok，摘要器把配额错误伪装成「摘要为空」。
-      if (data.error) {
-        const e = data.error;
-        const named = typeof e.type === "string" ? e.type : undefined;
-        throw new StreamFailure(
-          `${label} 响应错误 ${named ?? e.code ?? "unknown"}: ${e.message ?? ""}`,
-          retryableStreamErrorFrame({ names: [e.type, e.code] }),
-        );
-      }
+      if (data.error) throw openAiFailure(data.error, label + " 响应错误");
       if (data.usage) observeUsage(data.usage);
       const callId = data.id ?? "a-0";
       const msg = data.choices?.[0]?.message;
@@ -303,7 +295,7 @@ export async function* streamOpenAI(
           type: "tool_call",
           id: c.id ?? `call-${toolRequestScope}-${String(c.index ?? index)}`,
           name: c.function?.name ?? "",
-          args: parseArgs(c.function?.arguments, label),
+          args: parseJsonToolArgs(c.function?.arguments, label + " tool_call arguments"),
           ...(nativeReasoning ? { reasoningId: toolRequestScope } : {}),
         };
       }
@@ -322,166 +314,74 @@ export async function* streamOpenAI(
     return;
   }
 
-  const STREAM_ATTEMPTS = 3;
-  const streamOnce = async function* (): AsyncGenerator<ModelOutput, void, undefined> {
-    let attempt = 0;
-    let emitted = false;
-    for (;;) {
-      attempt += 1;
-      const est = await establishStream({
-        label,
-        url: endpoint,
-        init: {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-          body: serializedBody,
-        },
-        fetchImpl: doFetch,
-        onRetry: () => finishMeter("failed"),
-        stallMs: opts.stallTimeoutMs ?? DEFAULT_STALL_MS,
-        ...(call?.signal !== undefined ? { callerSignal: call.signal } : {}),
-        ...(attempt > 1 ? { attempts: 1 } : {}), // 建连段那一层重试上一轮已付过
-      });
-      const res2 = est.res;
-      if (!res2.body) {
-        est.guard.dispose();
-        throw new Error(`${label} 流式响应缺少 body`);
-      }
-      const reader2 = res2.body.getReader();
-      // 每次尝试单独解码；半个 UTF-8 字符、buf 与 tool_call 分片都不能带入下一轮。
-      const decoder = new TextDecoder();
-      let buf2 = "";
-      let finished2 = false;
+  yield* streamWithRetry<ModelOutput>(
+    request,
+    async function* ({ reader, guard, markOutput }) {
       let callId2 = "a-0";
       let nativeReasoning2 = false;
       const pending2 = new Map<number, { id?: string; name: string; args: string }>();
       let usage2: (ModelOutput & { type: "usage" }) | null = null;
       let finishReason2: string | null | undefined;
-      let retryError: unknown;
-      try {
-        let eof2 = false;
-        while (!finished2 && !eof2) {
-          const { done, value } = await reader2.read();
-          if (done) {
-            eof2 = true;
-            const tail = decoder.decode();
-            if (tail) buf2 += tail;
-            if (buf2.trim() !== "") buf2 += "\n";
-            else break;
-          } else {
-            est.guard.bump();
-            buf2 += decoder.decode(value, { stream: true });
+      for await (const batch of readSseBatches<ChatChunk>(reader, label, guard, { stopAtDone: true })) {
+        for (const chunk of batch) {
+          if (chunk.error) throw openAiFailure(chunk.error, label + " 流错误");
+          if (chunk.id) callId2 = chunk.id;
+          if (chunk.usage) { usage2 = toUsage(chunk.usage); observeUsage(chunk.usage); }
+          const fr = chunk.choices?.[0]?.finish_reason;
+          if (fr) finishReason2 = fr;
+          const delta = chunk.choices?.[0]?.delta;
+          // 推理增量（`reasoning_content` / `reasoning`）→ **thinking_delta**（与正文分开的事件）。
+          // 2026-10-07 之前这里刻意不读（怕污染转录），现在用户要求显示思考过程：
+          // 关键是**走独立事件**而不是并进 content —— 转录里正文仍是正文，思考单独一段，
+          // 回放与转录都干净（思考块在多数家本就不可回传）。
+          const thinking = delta?.reasoning_content ?? delta?.reasoning;
+          if (typeof thinking === "string" && thinking !== "") {
+            markOutput();
+            if (typeof delta?.reasoning_content === "string") nativeReasoning2 = true;
+            yield { type: "thinking_delta", callId: callId2, text: thinking,
+              ...(typeof delta?.reasoning_content === "string" ? { reasoning: { id: toolRequestScope, source: reasoningSource } } : {}) };
           }
-          let nl: number;
-          while ((nl = buf2.indexOf("\n")) >= 0) {
-            const line = buf2.slice(0, nl).trim();
-            buf2 = buf2.slice(nl + 1);
-            if (!line.startsWith("data:")) continue;
-            const payload = line.slice(5).trim();
-            if (!payload) continue;
-            if (payload === "[DONE]") { finished2 = true; break; }
-            let chunk: ChatChunk;
-            try {
-              chunk = JSON.parse(payload) as ChatChunk;
-            } catch {
-              if (!payload.startsWith("{")) continue; // 心跳/注释/网关杂帧：容忍
-              throw new StreamFailure(`${label} SSE 帧损坏（半帧截断？）：JSON 解析失败，拒绝静默丢字`, false);
-            }
-            if (chunk.error) {
-              const e = chunk.error;
-              const named = typeof e.type === "string" ? e.type : undefined;
-              // 数值可能落在 `type` 也可能落在 `code`，且可能是字符串形式（OpenRouter 实测
-              // `"type": "502"`）。判据住 `retry.ts`：三家共用一份名字表与「数值优先」的读法。
-              throw new StreamFailure(
-                `${label} 流错误 ${named ?? e.code ?? "unknown"}: ${e.message ?? ""}`,
-                retryableStreamErrorFrame({ names: [e.type, e.code] }),
-              );
-            }
-            if (chunk.id) callId2 = chunk.id;
-            if (chunk.usage) { usage2 = toUsage(chunk.usage); observeUsage(chunk.usage); }
-            const fr = chunk.choices?.[0]?.finish_reason;
-            if (fr) finishReason2 = fr;
-            const delta = chunk.choices?.[0]?.delta;
-            // 推理增量（`reasoning_content` / `reasoning`）→ **thinking_delta**（与正文分开的事件）。
-            // 2026-10-07 之前这里刻意不读（怕污染转录），现在用户要求显示思考过程：
-            // 关键是**走独立事件**而不是并进 content —— 转录里正文仍是正文，思考单独一段，
-            // 回放与转录都干净（思考块在多数家本就不可回传）。
-            const thinking = delta?.reasoning_content ?? delta?.reasoning;
-            if (typeof thinking === "string" && thinking !== "") {
-              emitted = true;
-              if (typeof delta?.reasoning_content === "string") nativeReasoning2 = true;
-              yield { type: "thinking_delta", callId: callId2, text: thinking,
-                ...(typeof delta?.reasoning_content === "string" ? { reasoning: { id: toolRequestScope, source: reasoningSource } } : {}) };
-            }
-            if (delta?.content) {
-              emitted = true;
-              yield { type: "assistant_delta", callId: callId2, text: delta.content };
-            }
-            if (delta?.tool_calls) {
-              emitted = true;
-              for (const tc of delta.tool_calls) {
-                const acc = pending2.get(tc.index) ?? { id: undefined, name: "", args: "" };
-                if (tc.id) acc.id = tc.id;
-                if (tc.function?.name) acc.name = tc.function.name;
-                if (tc.function?.arguments) acc.args += tc.function.arguments;
-                pending2.set(tc.index, acc);
-              }
+          if (delta?.content) {
+            markOutput();
+            yield { type: "assistant_delta", callId: callId2, text: delta.content };
+          }
+          if (delta?.tool_calls) {
+            markOutput();
+            for (const tc of delta.tool_calls) {
+              const acc = pending2.get(tc.index) ?? { id: undefined, name: "", args: "" };
+              if (tc.id) acc.id = tc.id;
+              if (tc.function?.name) acc.name = tc.function.name;
+              if (tc.function?.arguments) acc.args += tc.function.arguments;
+              pending2.set(tc.index, acc);
             }
           }
         }
-        // 收尾三件，顺序与原实现逐字一致：
-        // ① truncated 必须在 tool_call 冲刷**之前**（被截断的 write_file 参数会让 parseArgs 抛，
-        //    排在其后这条记录就永远发不出去——而那恰是最常见的截断形状）；
-        // ② 累积的 tool_call 按 index 稳定排序后吐出；
-        // ③ usage 最后。
-        const truncated = turnTruncatedEvent(callId2, finishReason2, usage2?.outputTokens ?? null);
-        if (truncated) yield truncated;
-        // 与 truncated 同一位置、同一理由：先于 tool_call 冲刷与 usage（args 解析若抛，
-        // 这条证据不能跟着陪葬）。两者互斥：有原文走 truncated，没原文走这一枚。
-        const stopMissing = turnStopMissingEvent(callId2, finishReason2, usage2?.outputTokens ?? null);
-        if (stopMissing) yield stopMissing;
-        const ordered = [...pending2.entries()].sort((a, b) => a[0] - b[0]);
-        for (const [index, acc] of ordered) {
-          yield {
-            type: "tool_call",
-            id: acc.id ?? `call-${toolRequestScope}-${String(index)}`,
-            name: acc.name,
-            args: parseArgs(acc.args, label),
-            ...(nativeReasoning2 ? { reasoningId: toolRequestScope } : {}),
-          };
-        }
-        if (usage2) yield usage2;
-        return;
-      } catch (err) {
-        finishMeter(call?.signal?.aborted ? "cancelled" : "failed");
-        const cancelled = call?.signal?.aborted === true;
-        // 不可重放的失败（协议级：帧损坏 / 非 5xx 的 error 帧）立刻抛，不拿它去打转。
-        // stall 守卫触发也不重放：重放会把静默窗当网络抖动再烧一遍全长超时。
-        const stalledByGuard = est.guard.stalled();
-        const retryable = stalledByGuard ? false : retryableStreamFailure(err);
-        if (emitted || attempt >= STREAM_ATTEMPTS || cancelled || !retryable) throw err;
-        retryError = err;
-      } finally {
-        // 包括消费者在 yield 处提前 return；重试退避前也先回收本次响应。
-        est.guard.dispose();
-        void reader2.cancel().catch(() => {});
-        reader2.releaseLock();
       }
-      const delay = backoffMs(attempt, 300, 2_000, Math.random);
-      console.warn(
-        `[${label}] 流内失败（第 ${String(attempt)} 次，尚未产出任何输出）⇒ ${String(delay)}ms 后重试：`
-        + (retryError instanceof Error ? retryError.message : String(retryError)),
-      );
-      try {
-        await waitRetryDelay(delay, call?.signal);
-      } catch (error) {
-        call?.signal?.throwIfAborted();
-        throw error;
+      // 收尾三件，顺序与原实现逐字一致：
+      // ① truncated 必须在 tool_call 冲刷**之前**（被截断的 write_file 参数会让 parseArgs 抛，
+      //    排在其后这条记录就永远发不出去——而那恰是最常见的截断形状）；
+      // ② 累积的 tool_call 按 index 稳定排序后吐出；
+      // ③ usage 最后。
+      const truncated = turnTruncatedEvent(callId2, finishReason2, usage2?.outputTokens ?? null);
+      if (truncated) yield truncated;
+      // 与 truncated 同一位置、同一理由：先于 tool_call 冲刷与 usage（args 解析若抛，
+      // 这条证据不能跟着陪葬）。两者互斥：有原文走 truncated，没原文走这一枚。
+      const stopMissing = turnStopMissingEvent(callId2, finishReason2, usage2?.outputTokens ?? null);
+      if (stopMissing) yield stopMissing;
+      const ordered = [...pending2.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [index, acc] of ordered) {
+        yield {
+          type: "tool_call",
+          id: acc.id ?? `call-${toolRequestScope}-${String(index)}`,
+          name: acc.name,
+          args: parseJsonToolArgs(acc.args, label + " tool_call arguments"),
+          ...(nativeReasoning2 ? { reasoningId: toolRequestScope } : {}),
+        };
       }
-    }
-  };
-  // 流式分支的全部产出（含流内重试与收尾三件）都在 streamOnce 里，这里只负责调用。
-  yield* streamOnce();
+      if (usage2) yield usage2;
+    },
+    () => finishMeter(call?.signal?.aborted ? "cancelled" : "failed"),
+  );
   meterOutcome = "ok";
   } finally {
     finishMeter(call?.signal?.aborted ? "cancelled" : meterOutcome);

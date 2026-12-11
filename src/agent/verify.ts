@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { projectAgentPath } from "../app-data";
 import { createOutputRing } from "../tools/output-ring";
 import { killGroup, sanitizedEnv, spawnTracked } from "../tools/process";
-import type { VerifyCause, VerifyCommandResult } from "../events";
+import type { VerifyCause, VerifyCommandResult, VerifyVersionEvidence } from "../events/types";
+import { captureWorkspaceRevision } from "./workspace-revision";
 import {
   verifySurfaceFingerprint,
   verifyTrustDecision,
@@ -111,6 +112,7 @@ export interface VerifyOutcome {
   ok: boolean;
   /** 这一拍用的判据从哪来；缺席 = 旧调用点构造的结果（读侧不猜来源）。 */
   source?: VerifySource;
+  versionEvidence?: VerifyVersionEvidence;
   results: VerifyCommandResult[];
   /** 非空＝这一轮**没有真的跑**任何命令，原因已说清（信任闸拒绝）。
    *  调用方必须把它与「跑了但红」分开处理：前者不是失败证据，不该烧模型的修复额度。
@@ -415,6 +417,8 @@ export interface VerifyHook {
    *  没东西可验还回注「未找到 verify 配置」= 白烧一轮模型调用。缺省视为有面。 */
   surface?(signal?: AbortSignal): Promise<boolean>;
   run(signal?: AbortSignal): Promise<VerifyOutcome>;
+  /** Present when green results are required to describe the current workspace. */
+  versionIssue?(proof: VerifyVersionEvidence | undefined, signal?: AbortSignal): Promise<string | null>;
 }
 
 function provenanceOf(source: VerifySource): VerifyProvenance {
@@ -423,6 +427,27 @@ function provenanceOf(source: VerifySource): VerifyProvenance {
 
 export function verifyConfigFingerprint(resolved: { config: VerifyConfig; source: VerifySource }): string {
   return verifySurfaceFingerprint(resolved.config, provenanceOf(resolved.source));
+}
+
+export async function verifyVersionIssue(
+  repoDir: string,
+  proof: VerifyVersionEvidence | undefined,
+  loadConfig: () => Promise<{ config: VerifyConfig; source: VerifySource }>,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (!proof) return "历史通过记录没有可复用的验收版本，请重新验收";
+  if (proof.kind === "unavailable") return proof.reason + "，请重新验收";
+  if (proof.kind !== "bound") return "验收版本记录无法识别，请重新验收";
+
+  const revision = await captureWorkspaceRevision(repoDir, signal);
+  if (revision.kind === "unavailable") return revision.reason + "，请重新验收";
+  if (revision.digest !== proof.workspaceRevision) return "验收通过后工作区文件已变化，请重新验收";
+  try {
+    if (verifyConfigFingerprint(await loadConfig()) !== proof.configFingerprint) return "验收命令已变化，请重新验收";
+    return null;
+  } catch {
+    return "无法确认当前验收命令，请重新验收";
+  }
 }
 
 /** 面向 gate-check / agent-runner 的标准钩子：目标仓库 + 可注入执行器（沙箱路径传沙箱 exec）。
@@ -452,6 +477,8 @@ export function createVerifyHook(
   opts: {
     maxAttempts?: number;
     exec?: ExecFn;
+    /** 主工作区的验收通过后，记录可供自动完成复核的版本。 */
+    bindWorkspaceRevision?: boolean;
     trustedRepo?: boolean;
     trustResolver?: VerifyTrustResolver;
     /** 已解析的判据（spec 2026-11-04）：给了就不再去仓库里读配置。
@@ -488,6 +515,10 @@ export function createVerifyHook(
   };
   return {
     maxAttempts: opts.maxAttempts,
+    ...(opts.bindWorkspaceRevision ? {
+      versionIssue: (proof: VerifyVersionEvidence | undefined, signal?: AbortSignal) =>
+        verifyVersionIssue(repoDir, proof, loadConfig, signal),
+    } : {}),
     surface: async (signal?: AbortSignal) => {
       // 已经取消的 run 不发信任卡：直接判「无可验面」，不造一张没人收的卡。
       if (signal?.aborted) return false;
@@ -510,7 +541,24 @@ export function createVerifyHook(
       const isCurrent = opts.resolved === undefined
         ? async () => verifyConfigFingerprint(await loadVerifyConfig(repoDir)) === fingerprint
         : undefined;
-      return runVerifyOutcome(repoDir, opts.exec, signal, resolved, isCurrent);
+      if (!opts.bindWorkspaceRevision || verifyCommands(resolved.config).length === 0) {
+        return runVerifyOutcome(repoDir, opts.exec, signal, resolved, isCurrent);
+      }
+
+      const before = await captureWorkspaceRevision(repoDir, signal);
+      signal?.throwIfAborted();
+      const outcome = await runVerifyOutcome(repoDir, opts.exec, signal, resolved, isCurrent);
+      if (!outcome.ok) return outcome;
+      if (before.kind === "unavailable") return { ...outcome, versionEvidence: before };
+      const after = await captureWorkspaceRevision(repoDir, signal);
+      if (after.kind === "unavailable") return { ...outcome, versionEvidence: after };
+      if (before.digest !== after.digest) {
+        return { ...outcome, versionEvidence: { kind: "unavailable", reason: "验收执行期间工作区文件发生变化" } };
+      }
+      if (isCurrent && !(await isCurrent())) {
+        return { ...outcome, versionEvidence: { kind: "unavailable", reason: "验收执行期间验收命令已变化" } };
+      }
+      return { ...outcome, versionEvidence: { kind: "bound", workspaceRevision: after.digest, configFingerprint: fingerprint } };
     },
   };
 }

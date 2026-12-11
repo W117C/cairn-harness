@@ -303,11 +303,23 @@ export function createContextProjector(
   replacements?: Map<number, string>,
   options: ContextProjectorOptions = {},
 ): ContextProjector {
-  const excluded = excludedIds(events);
+  return foldContext(events, replacements, options, true);
+}
+
+function foldContext(
+  events: readonly AgentEvent[],
+  replacements: Map<number, string> | undefined,
+  options: ContextProjectorOptions,
+  retainState: boolean,
+): ContextProjector {
+  const boundary = effectiveBoundary(events);
+  const hasRewind = boundary < events.length;
+  const history = hasRewind ? events.slice(0, boundary) : events;
+  const excluded = excludedIds(history);
   const useCallerNote = options.acceptanceNote !== undefined;
   const effectiveContract = useCallerNote
     ? null
-    : findEffectiveVerifyDeclaration(events, effectiveBoundary(events), excluded);
+    : findEffectiveVerifyDeclaration(history, boundary, excluded);
   const contract = useCallerNote
     ? (options.acceptanceNote ?? undefined)
     : (effectiveContract === null ? undefined : acceptanceContractNote(effectiveContract.declaration));
@@ -318,7 +330,7 @@ export function createContextProjector(
   // 口径「0 = 放上下文开头」在这里兑现：循环里没有可挂的锚点消息，finalize 头部注入。
   // 调用方注释面（view 路径）维持末尾追加：它的位置语义就是「这一轮的补充判据」。
   const contractAtHead = !useCallerNote && effectiveContract !== null && effectiveContract.anchorEventId === 0;
-  const autoIdx = autoVerifyFailureIdx(events, excluded);
+  const autoIdx = autoVerifyFailureIdx(history, excluded);
   const lastAutoIdx = autoIdx.length > 0 ? (autoIdx[autoIdx.length - 1] as number) : -1;
 
   const msgs: ContextMessage[] = [];
@@ -329,7 +341,7 @@ export function createContextProjector(
     contractInjected = true;
   };
   let latest: (typeof events)[number] | null = null;
-  for (const e of events) if (isCompaction(e) && !isWorkerCompaction(e) && isNumericCompaction(e)) latest = e;
+  for (const e of history) if (isCompaction(e) && !isWorkerCompaction(e) && isNumericCompaction(e)) latest = e;
   const offset = latest !== null ? latest.summary_offset : Number.POSITIVE_INFINITY;
   const envelope = latest !== null ? summaryEnvelope(latest.summary) : null;
 
@@ -359,10 +371,10 @@ export function createContextProjector(
     // 构造期冻结的量）。唯一复用方 worker-runtime 是「count 起逐格推」的纪律，这里把纪律
     // 升级为硬约束——调用方违约时当场出声，而不是产一份看似正常的错投影。
     if (i !== count) throw new Error(`context projector: push(${String(i)}) 跳格（当前已折叠到 ${String(count)}）`);
-    const id = eventIdAt(i);
     pushes++;
-    count = Math.max(count, i + 1);
-    if (isCompaction(e)) return;
+    count++;
+    if ((hasRewind && i >= boundary) || isCompaction(e)) return;
+    const id = eventIdAt(i);
     if (excluded.has(id)) return;
     if (hasWorkerAttribution(e)) return;
     if (
@@ -440,14 +452,14 @@ export function createContextProjector(
   const finalize = (): ContextMessage[] => {
     // 只把「已落位的消息」拷进快照，再在快照上 flush 尚未收口的 delta 与尾部补注。
     // 活状态原封不动：后续同 callId 的 delta 仍会并进同一条正文，与全量重投影同形。
-    const snapshot: ProjectorSnapshot = {
+    const snapshot: ProjectorSnapshot = retainState ? {
       msgs: cloneMessages(msgs),
       deltaBuf: new Map(deltaBuf),
       deltaOrder: [...deltaOrder],
       reasoning: new Map(reasoning),
       reasoningByCall: new Map(reasoningByCall),
       reasoningMessages: new Map(reasoningMessages),
-    };
+    } : live;
     flushDeltasInto(snapshot);
     if (!injected && envelope) snapshot.msgs.push({ role: "user", content: envelope });
     if (!contractInjected && contract !== undefined) {
@@ -494,5 +506,5 @@ export function projectContext(
   replacements?: Map<number, string>,
   options: ContextProjectorOptions = {},
 ): ContextMessage[] {
-  return createContextProjector(events, replacements, options).finalize();
+  return foldContext(events, replacements, options, false).finalize();
 }

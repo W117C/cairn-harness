@@ -94,7 +94,7 @@ describe("投影层机械守住「改措辞≠加额度」（工具之外的那�
     const after = projectGoal([userSet("旧"), goalTurn(2), modelSet("新")])!;
     expect(after.turn).toBe(before.turn);
     expect(after.spec.maxTurns).toBe(8);
-    expect(after.spec.objective).toBe("新"); // 措辞确实生效（提醒块下一轮就读到新句）
+    expect(after.spec.objective).toBe("旧"); // 续跑仍以用户设定的目标为准
   });
 
   it("模型改设不重开证据窗口：上一段的绿证据仍然作数（否则改一次措辞就白丢一轮验证）", () => {
@@ -118,10 +118,12 @@ describe("投影层机械守住「改措辞≠加额度」（工具之外的那�
     expect(projectGoal([modelSet("我自己给自己派活")])).toBeNull();
   });
 
-  it("提醒块读的就是改后的那句（与判据同一份 spec，不留两份目标）", () => {
+  it("续跑提醒沿用用户确认的目标，模型建议留在日志", () => {
     const v = projectGoal([userSet("旧"), modelSet("新措辞")])!;
     const text = goalReminder(v.spec, v.turn, 0.01, v.evidence);
-    expect(text).toContain("新措辞");
+    expect(text).toContain("目标：旧");
+    expect(text).not.toContain("新措辞");
+    expect(projectGoal([userSet("旧"), userSet("新措辞")])?.spec.objective).toBe("新措辞");
     expect(text, "帽不许被措辞改动带跑——那仍是「改措辞 = 加额度」的另一条路").toContain("轮次上限 8");
   });
 });

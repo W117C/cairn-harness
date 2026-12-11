@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { readFilePrefix } from "../fs-safe-read";
 import { fmString, parseFrontmatter } from "../agent/plugins/frontmatter";
 import { loadUserAgentRoles, USER_AGENT_SOURCES, userAgentInvoke } from "../agent/roles/user-agents";
 import { MAX_CONCURRENT_WORKERS } from "../agent/orchestrator-config";
@@ -130,15 +131,9 @@ export class SubagentSettings {
     try {
       const info = await file.stat();
       if (!info.isFile() || info.size > MAX_ROLE_BYTES) throw new Error("角色必须是不超过 32 KiB 的普通文件");
-      const buffer = Buffer.alloc(MAX_ROLE_BYTES + 1);
-      let used = 0;
-      while (used < buffer.length) {
-        const { bytesRead } = await file.read(buffer, used, buffer.length - used, null);
-        if (bytesRead === 0) break;
-        used += bytesRead;
-      }
-      if (used > MAX_ROLE_BYTES) throw new Error("角色文件最多 32 KiB");
-      const markdown = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, used));
+      const bytes = await readFilePrefix(file, Buffer.alloc(MAX_ROLE_BYTES + 1));
+      if (bytes.length > MAX_ROLE_BYTES) throw new Error("角色文件最多 32 KiB");
+      const markdown = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       return { markdown, revision: fileRevision(markdown) };
     } finally {
       await file.close();

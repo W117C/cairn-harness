@@ -25,6 +25,34 @@ afterEach(async () => {
 });
 
 describe("session provider transport", () => {
+  it("预算宽裕且无需预测时不为压缩再次序列化历史消息", async () => {
+    const path = await setup();
+    const text = "Retained history ".repeat(1000);
+    await log.append({ type: "assistant_message", content: text });
+    const summarize = vi.fn(async () => ({ text: "summary" }));
+    const requests: GlmMessage[][] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir,
+      compaction: { summarizer: summarize, prediction: { enabled: true } },
+      transport: async function* (messages) {
+        requests.push(messages);
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+    const stringify = vi.spyOn(JSON, "stringify");
+    let individuallySerialized = 0;
+    try {
+      for await (const _ of provider.stream([])) { /* drain */ }
+      individuallySerialized = stringify.mock.calls.filter(([value]) =>
+        (value as GlmMessage | undefined)?.content === text).length;
+    } finally {
+      stringify.mockRestore();
+    }
+    expect(requests).toEqual([[{ role: "user", content: "TASK" }, { role: "assistant", content: text }]]);
+    expect(summarize).not.toHaveBeenCalled();
+    expect(individuallySerialized).toBe(0);
+  });
+
   it("yields the first delta before pulling the rest of the transport", async () => {
     const path = await setup();
     let resumed = false;

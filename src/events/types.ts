@@ -7,6 +7,7 @@ import type { AutoMeta, GateMeta } from "../permissions/autonomy";
 import type { TurnTruncation } from "../providers/stop-reason";
 // 恢复卡载荷的真身 = 那份唯一映射的产出类型（同上：`import type` 编译期擦除，无反向运行时依赖）。
 import type { RespawnArgs } from "../agent/recovery";
+import type { ProcessIdentity } from "../process-identity";
 
 /** M2f：/promote 来源（sidechat 结论提升进主会话）。零新增事件类型——主流仍是 user_message，
  *  只多一个可选 origin 字段，重启后从 JSONL 重放无损（徽标由 origin 反向投影）。 */
@@ -83,7 +84,7 @@ export interface ToolCallEvent { type: "tool_call"; id: string; name: string; ar
  *  为什么现在才落：这六处从前只有 `ok:false` ＋一句方括号开头的散文 ⇒ 「被哪道闸拦」与「旧日志」在事件流里
  *  同形（缺席三因），下游要归因只能回去匹配文案，而文案刚被证明是第二个注入面。
  *  与 `GATE_VERDICTS` 同形状（运行时数组）：复跑面按它铺矩阵，新增一挡而少配一处会被点名。 */
-export const TOOL_BLOCK_REASONS = ["tool-table", "skill-denial", "verify-unwired", "hook", "permission", "unknown-tool"] as const;
+export const TOOL_BLOCK_REASONS = ["tool-table", "skill-denial", "verify-unwired", "hook", "permission", "unknown-tool", "goal-drift"] as const;
 export type ToolBlockReason = (typeof TOOL_BLOCK_REASONS)[number];
 /** 编排侧「这一次扩张从未派发出 worker」的结构原因（唯一事实源，五处落点共用，别各写一份字符串）。
  *  为什么不并进 `blockedBy`：两列的读者问的是不同问题——那一列问「哪道闸拦下了一次工具调用」（主 loop 的
@@ -114,6 +115,8 @@ export interface ToolResultEvent { type: "tool_result"; callId: string; ok: bool
    *  桌面端也就无从显示。缺席 = 这次调用没有交付物（绝大多数调用）。 */
   artifact?: { kind: "image" | "html" | "svg" | "text"; path: string; note?: string };
   change?: "created" | "modified";
+  /** possible = 工具失败时文件仍可能已改。parent-changed = 子助手的改动已合并进主工作区。 */
+  workspaceEffect?: "possible" | "parent-changed";
   /** 动作融合的结构事实：写已落盘，随后的 lint 可能失败（因此 `ok` 可能是 false）。
    *  写盘证据的读者（goal / worker-report / tool-choice）必须把它与 `ok` 一起看；
    *  缺席 = 旧事件或非融合写（仍由 `ok` 判定）。 */
@@ -303,6 +306,10 @@ export interface VerifyCommandResult {
   /** 进程退出码；被超时强杀或根本没起来时为 null。落盘是为了让"127"这类判定不再只活在文案里。 */
   exitCode?: number | null;
 }
+export type VerifyVersionEvidence =
+  | { kind: "bound"; workspaceRevision: string; configFingerprint: string }
+  | { kind: "unavailable"; reason: string };
+
 /** 验证门：一次 lint/test 执行结果。attempt 从 1 起；失败时错误输出经 tool_result 注入同轮继续修。 */
 export interface VerifyResultEvent {
   type: "verify_result";
@@ -315,6 +322,8 @@ export interface VerifyResultEvent {
   attempt: number;
   maxAttempts: number;
   results: VerifyCommandResult[];
+  /** 当前通过结果能否作为这版文件及验收命令的自动完成证据。旧记录可以缺席。 */
+  versionEvidence?: VerifyVersionEvidence;
   /** 这一拍的归因（取首个失败命令的 cause；钩子抛错时 = `hook-error`）。
    *  三处出口（attempt 计数 / 级联升档与 bandit / 沉淀）据此决定"这次红算谁的"。 */
   cause?: VerifyCause;
@@ -485,6 +494,8 @@ export interface AgentSpawnedEvent {
   thread_id?: string;
   /** Lease/fencing generation for this execution run. */
   fence?: string;
+  /** 本地执行进程的身份。历史记录可能缺席，缺席时不能证明执行器已中断。 */
+  local_executor?: ProcessIdentity;
   /** 血缘：主流里 spawn_agent tool_call 的事件 id（1-based 行号）。 */
   parent_event_id: number;
   mode: AgentMode;
@@ -695,6 +706,8 @@ export interface AutomationCompletedEvent {
   automation_id: string;
   task_name: string;
   occurrence_key: string;
+  /** 串起触发与完成的 SHA-256。原编号经会话脱敏后可能只保留了一部分。 */
+  occurrence_fingerprint?: string;
   session_id: string;
   status: "succeeded" | "failed";
   reason?: string;

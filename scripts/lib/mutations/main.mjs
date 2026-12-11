@@ -180,8 +180,8 @@ export const MUTATIONS = [
     id: "sessions-lines-nonempty",
     src: "src/main/sessions.ts",
     test: "tests/sessions.test.ts",
-    desc: "行数口径把空行计入（投影事件数虚高 +1，验收口径破裂）——2026-09-20 改指 d9f4d0b 搬进 countNonEmpty 的那一处",
-    apply: (s) => s.replace("for (const s of segments) if (s.trim().length > 0) n++;", "for (const s of segments) n++;"),
+    desc: "行数口径把空行计入（投影事件数虚高 +1，验收口径破裂）",
+    apply: (s) => s.replace("    if (nonEmptyLine(bytes, start, end)) closed++;", "    closed++;"),
     expectFail: "追加后按增量计数：含纯空白行不计、未换行尾段计 1 且补全后不双计",
   },
   {
@@ -277,7 +277,7 @@ export const MUTATIONS = [
     src: "src/main/agent-runner.ts",
     test: "tests/plan-persist-cross-run.test.ts",
     desc: "run 入口不播种 ⇒ 第一轮被拒/没人批的方案，第二轮写面敞开（那句话只在 run 内为真，换个 turn 就翻脸）",
-    apply: (s) => s.replace("if (opts.sessionId) seedPendingPlanFromEvents(await replay(opts.logPath)", "if (opts.sessionId) void (await replay(opts.logPath)"),
+    apply: (s) => s.replace("if (startupLog !== null) seedPendingPlanFromEvents(startupLog.events);", ""),
     expectFail: "第一轮方案被拒 ⇒ 第二轮（新 run）写盘仍被方案门挡住，盘上不留痕",
   },
   // ---- 能力 8/10 的诚实性：run 抛异常也要落一条 goal_stopped（否则芯片继续显示「续跑中」）----
@@ -295,7 +295,7 @@ export const MUTATIONS = [
     test: "tests/goal-continue.test.ts",
     desc: "调用点递空窗口（函数没错、闸拿不到数）⇒ 美元闸惰掉，理由退到轮次上限，用户设的钱闸变随机数",
     apply: (s) => s.replace("goalWindowSpend(view.window, model)", "goalWindowSpend([], model)"),
-    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_stopped 点名美元上限（不被轮次/无产出理由顶包）",
+    expectFail: "设 $0.05 上限 × 一轮 200k/20k 用量 ⇒ goal_paused 点名美元上限（不被轮次/无产出理由顶包）",
   },
   {
     id: "goal-lag-count-not-passed-at-call-site",
@@ -322,8 +322,9 @@ export const MUTATIONS = [
     test: "tests/settings.test.ts",
     desc: "读法退回 `=== true`（磁盘上已有 settings JSON 的老用户没这个键 → undefined === true 把「缺省开」读成关；DEFAULT_SETTINGS 仍写着 true，只看对象测不出）",
     apply: (s) => s.replace(
-      "    promptCache: typeof r.promptCache === \"boolean\" ? r.promptCache : d.promptCache,\n",
-      "    promptCache: r.promptCache === true,\n",
+      '      settings[key] = typeof value === "boolean" ? value : fallback;',
+      '      if (key === "promptCache") { settings[key] = value === true; continue; }\n' +
+        '      settings[key] = typeof value === "boolean" ? value : fallback;',
     ),
     expectFail: "老 JSON（完全没有该键）读回来必须是 true",
   },
@@ -552,7 +553,7 @@ export const MUTATIONS = [
     src: "src/main/agent-runner.ts",
     test: "tests/goal-continue.test.ts",
     desc: "run 尾不再问判据（整条续跑/停止链被旁路）⇒ goal_set 成了只写不读的陈列，理由也从不上屏",
-    apply: (s) => s.replace("const next = await goalNextTurn({ logPath, sessionId, unattended: over.unattended === true || over.noAnswerer === true, aborted: () => over.signal?.aborted === true, runModel: modelSelection });", "const next: { message: string; origin: GoalTurnOrigin } | null = null;"),
+    apply: (s) => s.replace(/const next = await goalNextTurn\(\{\n[\s\S]*?runModel: modelSelection,\n      \}\);/, "const next: { message: string; origin: GoalTurnOrigin } | null = null;"),
     expectFail: "设了目标但这一轮没写盘也没验证 ⇒ 立刻停，并落一条写明理由的 goal_stopped（读答型目标不烧钱）",
   },
   {
@@ -655,8 +656,8 @@ export const MUTATIONS = [
     id: "settings-writes-not-serialized",
     src: "src/main/settings.ts",
     test: "tests/settings.test.ts",
-    desc: "撤掉写队列：两笔 set 同时跑 ⇒ 撞同一个临时文件名（pid+毫秒同值）抛 ENOENT，或后落地那笔拿旧缓存把对方字段盖回",
-    apply: (s) => s.replace("const next = this.writes.then(() => this.applyPatch(patch));", "const next = this.applyPatch(patch);"),
+    desc: "绕过设置写队列与跨进程锁后，两笔 set 可从同一份磁盘设置各自合并，后保存的一笔会覆盖另一笔的字段。",
+    apply: (s) => s.replace("return this.enqueue(() => this.applyPatch(patch), true);", "return this.applyPatch(patch);"),
     expectFail: "layout 与 theme 两笔并发",
   },
   {
@@ -734,7 +735,11 @@ export const MUTATIONS = [
     desc: "缺省开的键改用 `=== true` 读 ⇒ 盘上 JSON 没有这个键的老机器静默拿到 false：" +
       "DEFAULT_SETTINGS 那行改得再对也到不了用户手上，而单测只测对象的话全绿" +
       "（这正是 promptCache 当年写那条注释的原因，同族第二实例）",
-    apply: (s) => s.replace(`typeof r.autoVerify === "boolean" ? r.autoVerify : d.autoVerify`, "r.autoVerify === true"),
+    apply: (s) => s.replace(
+      '      settings[key] = typeof value === "boolean" ? value : fallback;',
+      '      if (key === "autoVerify") { settings[key] = value === true; continue; }\n' +
+        '      settings[key] = typeof value === "boolean" ? value : fallback;',
+    ),
     expectFail: "autoVerify：旧机器（JSON 里压根没这个键）读回来必须是 true",
   },
   {

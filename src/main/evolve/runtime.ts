@@ -24,7 +24,6 @@ import {
   type RetrievalContext,
 } from "../../agent/evolve/playbook";
 import { previousRunSignals } from "../../agent/evolve/shadow";
-import type { EpisodeRecord } from "../../agent/evolve/episode";
 import {
   aggregateExperimentSamplesBySession,
   assignArm,
@@ -38,7 +37,7 @@ import {
   type AssignmentStamp,
 } from "./assignment-store";
 import { listExperiments, loadExperimentAnalysis } from "./experiment-store";
-import { loadEpisodesWithUserFeedback } from "./episode-store";
+import { episodeLedgerIssue, loadEpisodesWithUserFeedback, type LoadedEpisodes } from "./episode-store";
 import { isGlobalEvolveFrozen, loadGlobalPlaybook } from "./global-playbook-store";
 import { loadPlaybook } from "./playbook-store";
 import { isEvolveFrozen, loadEvolveBudget } from "./governance";
@@ -88,14 +87,14 @@ function selectWithinBudget(
   return selected;
 }
 
-/** Episode 观测账读侧入口：读不动 ⇒ null（注入照旧，只是没有观测叠加与上跑信号），出声。 */
-async function loadInjectionEpisodes(workspace: string): Promise<EpisodeRecord[] | null> {
+/** Keep the baseline available even when the observation ledger cannot inform this run. */
+async function loadInjectionEpisodes(workspace: string): Promise<LoadedEpisodes> {
   try {
-    return (await loadEpisodesWithUserFeedback(workspace)).episodes;
+    return await loadEpisodesWithUserFeedback(workspace);
   } catch (err) {
-    console.warn("[evolve] Episode 账读不了（本轮按原始置信度、无上跑信号）: "
-      + (err instanceof Error ? err.message : String(err)));
-    return null;
+    const readError = err instanceof Error ? err.message : String(err);
+    console.warn("[evolve] Episode 账读不了（本轮按原始置信度、无上跑信号）: " + readError);
+    return { episodes: [], badLines: 0, duplicateIds: 0, rawLines: 0, readError };
   }
 }
 
@@ -138,25 +137,23 @@ async function loadGlobalActiveEntries(): Promise<ExperienceEntry[]> {
   }
 }
 
-/** 起点检索的共同料：预算 + 已叠加观测账的 active 候选 + Episode 账（可为 null）。
+/** 起点检索的共同料：预算 + 已叠加观测账的 active 候选 + Episode 账。
  *  主会话与 worker 起点注记共用这一份，避免两处各读一遍/各算一次。
  *  全局 active 经验按 id 去重后并入（同 id 的 workspace 条目优先）。 */
 async function loadBaselineState(workspace: string): Promise<{
   budget: Awaited<ReturnType<typeof loadEvolveBudget>>["budget"];
   entries: ExperienceEntry[];
-  episodes: EpisodeRecord[] | null;
+  ledger?: LoadedEpisodes;
 }> {
-  const budget = (await loadEvolveBudget(workspace)).budget;
-  const playbook = await loadPlaybook(workspace);
-  const globalEntries = await loadGlobalActiveEntries();
+  const [{ budget }, playbook, globalEntries] = await Promise.all([
+    loadEvolveBudget(workspace), loadPlaybook(workspace), loadGlobalActiveEntries(),
+  ]);
   const localIds = new Set(playbook.entries.map((entry) => entry.id));
   const rawEntries = [...playbook.entries, ...globalEntries.filter((entry) => !localIds.has(entry.id))];
   // 有经验才需要观测账：空账的检索本来是空，不白读 Episode。
-  const episodes = rawEntries.length === 0 ? null : await loadInjectionEpisodes(workspace);
-  const entries = episodes === null
-    ? rawEntries
-    : applyObservationalStats(rawEntries, observationalStatsOf(episodes));
-  return { budget, entries, episodes };
+  if (rawEntries.length === 0) return { budget, entries: rawEntries };
+  const ledger = await loadInjectionEpisodes(workspace);
+  return { budget, entries: applyObservationalStats(rawEntries, observationalStatsOf(ledger.episodes)), ledger };
 }
 
 /** worker 起点注记（只读）：没有会话/实验分配，只把 active 经验按任务面筛一遍。
@@ -192,22 +189,25 @@ export async function baselineEvolutionNote(input: {
 /** 装配缝一行入口。失败语义由调用方兜（agent-runner 只出声，不阻塞主流程）。 */
 export async function prepareEvolutionInjection(input: PrepareEvolutionInput): Promise<EvolutionInjection> {
   const now = input.now ?? Date.now();
-  if (await isEvolveFrozen(input.workspace)) {
+  const hasSession = typeof input.sessionId === "string" && input.sessionId.length > 0;
+  // A frozen run must also clear any experimental assignment from a previous turn.
+  const [frozen] = await Promise.all([
+    isEvolveFrozen(input.workspace), hasSession ? clearAssignment(input.workspace, input.sessionId) : undefined,
+  ]);
+  if (frozen) {
     return { note: "", assignment: null, experimentId: null, arm: "none", injectedExperienceIds: [], reason: "frozen" };
-  }
-  if (typeof input.sessionId === "string" && input.sessionId.length > 0) {
-    await clearAssignment(input.workspace, input.sessionId);
   }
   const taskClass = classifyTask(input.taskContent);
   const tokens = taskTokens(input.taskContent);
-  const state = await loadBaselineState(input.workspace);
-  const { budget, entries, episodes } = state;
+  const [{ budget, entries, ledger }, experiments] = await Promise.all([
+    loadBaselineState(input.workspace), listExperiments(input.workspace),
+  ]);
   const context: RetrievalContext = {
     workspace: input.workspace,
     taskClass,
     tokens,
     signals: [...new Set([
-      ...(episodes === null ? [] : previousRunSignals(episodes, input.sessionId)),
+      ...(ledger === undefined ? [] : previousRunSignals(ledger.episodes, input.sessionId)),
       ...(input.signals ?? []),
     ])].sort(),
     toolNames: [...(input.toolNames ?? [])],
@@ -220,20 +220,25 @@ export async function prepareEvolutionInjection(input: PrepareEvolutionInput): P
     maxChars: budget.maxInjectedChars,
   });
   const baselineNote = renderPlaybookNote(baseline.selected);
-  const running: ExperimentRecord[] = [];
-  let skippedByBudget = false;
-  let budgetEpisodes: EpisodeRecord[] | null = episodes;
-  for (const experiment of await listExperiments(input.workspace)) {
+  let selectedExperiment: ExperimentRecord | undefined;
+  let skipped: "experiment-budget-exhausted" | "experiment-ledger-unavailable" | undefined;
+  let budgetLedger = ledger;
+  // Experiments are ordered oldest first. Select the first eligible one.
+  for (const experiment of experiments) {
     if (experiment.status !== "running" || experiment.workspace !== input.workspace) continue;
     if (experiment.taskFilter.class !== undefined && !experiment.taskFilter.class.includes(taskClass)) continue;
     // 已裁决（passed/failed/unmeasurable）的实验不再继续分配：分析结果文件是终止标记。
     const decision = await loadExperimentAnalysis(input.workspace, experiment.id);
     if (decision !== null && decision.status !== "running") continue;
     // 预算硬闸门：maxRuns / maxUsd（含不可定价 fail-closed）/ maxWallMs 任一耗尽即停止新分配。
-    if (budgetEpisodes === null) {
-      budgetEpisodes = await loadInjectionEpisodes(input.workspace);
+    budgetLedger ??= await loadInjectionEpisodes(input.workspace);
+    const ledgerIssue = episodeLedgerIssue(budgetLedger);
+    if (ledgerIssue !== null) {
+      console.warn("[evolve] " + ledgerIssue + "（本轮停止实验分配）");
+      skipped = "experiment-ledger-unavailable";
+      break;
     }
-    const agg = aggregateExperimentSamplesBySession(experiment, budgetEpisodes ?? []);
+    const agg = aggregateExperimentSamplesBySession(experiment, budgetLedger.episodes);
     const budgetCheck = checkExperimentBudget(experiment, {
       totalRuns: agg.totalRuns,
       totalUsd: agg.totalUsd,
@@ -241,17 +246,15 @@ export async function prepareEvolutionInjection(input: PrepareEvolutionInput): P
       now,
     });
     if (budgetCheck.exhausted) {
-      skippedByBudget = true;
+      skipped = "experiment-budget-exhausted";
       continue;
     }
-    running.push(experiment);
+    selectedExperiment = experiment;
+    break;
   }
-  const experiments = running.sort(
-    (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
 
-  if (experiments.length === 0) {
-    if (typeof input.sessionId === "string" && input.sessionId.length > 0) {
+  if (selectedExperiment === undefined) {
+    if (hasSession) {
       await stampBaselineInjection(input.workspace, input.sessionId, baseline.selected, baselineNote, now);
     }
     return {
@@ -260,19 +263,18 @@ export async function prepareEvolutionInjection(input: PrepareEvolutionInput): P
       experimentId: null,
       arm: "none",
       injectedExperienceIds: baseline.selected.map((entry) => entry.id),
-      reason: skippedByBudget ? "experiment-budget-exhausted" : (baseline.selected.length > 0 ? "active" : "none"),
+      reason: skipped ?? (baseline.selected.length > 0 ? "active" : "none"),
     };
   }
 
-  if (typeof input.sessionId !== "string" || input.sessionId.length === 0) {
+  if (!hasSession) {
     return {
       note: baselineNote, assignment: null, experimentId: null, arm: "none",
       injectedExperienceIds: baseline.selected.map((entry) => entry.id), reason: "no-session-id",
     };
   }
 
-  // 一次只跑一个实验：最早创建的 running 实验优先，避免经验交互污染判定。
-  const experiment = experiments[0]!;
+  const experiment = selectedExperiment;
   const candidate = entries.find((entry) => entry.id === experiment.candidateRef);
   if (candidate === undefined || candidate.status === "active") {
     await stampBaselineInjection(input.workspace, input.sessionId, baseline.selected, baselineNote, now);

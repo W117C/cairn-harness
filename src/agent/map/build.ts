@@ -1,11 +1,12 @@
-// 符号地图·构建与缓存（§6.4）：工作区扫描 → per-file tags（{mtime,size} 缓存于应用数据目录，
+// 符号地图·构建与缓存（§6.4）：工作区扫描 → per-file tags（按文件版本缓存于应用数据目录，
 // 绝不进用户仓库）→ 加权图 → 个性化 PageRank → 预算渲染。渲染结果按（上下文文件签名、
 // mentioned_idents、预算）内存缓存：指纹不变复用上一张图，指纹变化或每 N 轮重算。
 // 任何一步异常 → 静默降级：返回空地图、记 debug 日志，绝不阻断 loop（§6.4 失败降级）。
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, opendir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
+import { mapConcurrent } from "../../fs-safe-read.js";
 import { rgBinary } from "../../tools/ripgrep.js";
 import { sanitizedEnv } from "../../tools/process.js";
 import { fileSymbols, SUPPORTED_EXTS, TAGS_EXTRACT_VERSION, TreeSitterUnavailableError, type ImportRef, type SymbolTag } from "./parse.js";
@@ -17,6 +18,7 @@ import { scheduleTagsCachePrune, tagsCacheDir, tagsCacheFile } from "./tags-cach
 import { coverageNote } from "../impact/coverage.js";
 
 const NOISE_GLOBS = ["**/.git/**", "**/node_modules/**", "**/dist/**", "**/out/**"];
+const MAP_FILE_READ_CONCURRENCY = 16;
 
 /** 载荷目录（**workspace 相对路径的第一段**）：里面的文件是证据或靶子，不是"你正在改的代码"。
  *
@@ -47,6 +49,7 @@ export interface TagsCacheEntry {
   v: string;
   mtimeMs: number;
   size: number;
+  sourceVersion?: string;
   tags: SymbolTag[];
   /** 跨文件依赖（`fileSymbols` 的第二个出口）。它**必须**与 tags 同进同出：
    *  只缓存 tags ⇒ 热缓存那支建出来的图没有 import 边，冷缓存那支有 ⇒ 同一份代码两张图，
@@ -64,20 +67,51 @@ export interface ScannedFile {
   abs: string;
   mtimeMs: number;
   size: number;
+  sourceVersion?: string;
+}
+
+function hasSourceExtension(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 && SUPPORTED_EXTS.includes(path.slice(dot + 1).toLowerCase());
+}
+
+/** Prove an empty candidate set in a small tree before starting a subprocess. */
+async function hasNoSourceFiles(root: string): Promise<boolean> {
+  const directories = [root];
+  const directoryLimit = 4;
+  let remaining = 64;
+  try {
+    for (let i = 0; i < directories.length; i++) {
+      const directory = directories[i]!;
+      for await (const entry of await opendir(directory)) {
+        if (remaining-- === 0 || entry.isSymbolicLink()) return false;
+        if (entry.isDirectory()) {
+          if (directories.length === directoryLimit) return false;
+          directories.push(join(directory, entry.name));
+        } else if (hasSourceExtension(entry.name)) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 工作区扫描（不截断）：按 mtime 降序的**全量候选**。
  *  与 `scanSourceFiles` 分开是有意的——被帽挤掉的那些文件也得数得出来（第几位、一共几个候选），
  *  否则「图里没有它」永远只能猜成因。帽的切片只在 `applyFileCap` 一处发生。 */
 export async function scanSourceFilesAll(workspace: string): Promise<ScannedFile[]> {
+  const root = resolve(workspace);
+  if (await hasNoSourceFiles(root)) return [];
   const args = [
     "--files",
+    "--null",
     "--hidden",
     ...NOISE_GLOBS.flatMap((g) => ["--glob", "!" + g]),
-    workspace,
+    root,
   ];
   const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawn(rgBinary(), args, { cwd: workspace, env: sanitizedEnv() }); // D1：env 消毒
+    const child = spawn(rgBinary(), args, { cwd: root, env: sanitizedEnv() });
     let out = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (d: string) => (out += d));
@@ -90,24 +124,24 @@ export async function scanSourceFilesAll(workspace: string): Promise<ScannedFile
     });
   });
   const rels = stdout
-    .split("\n")
+    .split("\0")
     .filter(Boolean)
-    .map((p) => relative(resolve(workspace), resolve(p)).split(sep).join("/")) // rg 给绝对路径 → workspace 相对（glob 同口径）
-    .filter((rel) => {
-      if (isPayloadPath(rel)) return false; // 载荷目录：地图与影响面都只该看"在改的代码"（出处见上面注释）
-      const ext = rel.includes(".") ? rel.slice(rel.lastIndexOf(".") + 1).toLowerCase() : "";
-      return SUPPORTED_EXTS.includes(ext);
-    });
-  const out: ScannedFile[] = [];
-  for (const rel of rels) {
-    const abs = join(workspace, rel);
+    .map((p) => relative(root, p).split(sep).join("/"))
+    .filter((rel) => !isPayloadPath(rel) && hasSourceExtension(rel));
+  const scanned = await mapConcurrent(rels, MAP_FILE_READ_CONCURRENCY, async (rel) => {
+    const abs = join(root, rel);
     try {
-      const st = await stat(abs);
-      if (st.isFile()) out.push({ rel, abs, mtimeMs: st.mtimeMs, size: st.size });
+      const st = await stat(abs, { bigint: true });
+      if (st.isFile()) {
+        const mtimeMs = Number(st.mtimeNs / 1_000_000n) + Number(st.mtimeNs % 1_000_000n) / 1_000_000;
+        return { rel, abs, mtimeMs, size: Number(st.size), sourceVersion: `${st.dev}:${st.ino}:${st.mtimeNs}:${st.ctimeNs}` };
+      }
     } catch {
-      // stat 失败的文件跳过（ races / 坏链接）
+      // 文件可能在扫描后被移除。
     }
-  }
+    return undefined;
+  });
+  const out = scanned.filter((entry) => entry !== undefined);
   out.sort(compareCandidates);
   return out;
 }
@@ -136,28 +170,39 @@ export function defaultTagsCacheDir(): string {
   return process.env.M2B_TAGS_DIR ?? tagsCacheDir("symbol-map-tags");
 }
 
-async function readTagsCache(dir: string, f: ScannedFile): Promise<{ tags: SymbolTag[]; imports: ImportRef[]; summary: string } | null> {
+/** The precise version also changes when an edit preserves the modification time. */
+export function matchesScannedVersion(file: ScannedFile, entry: Partial<Pick<ScannedFile, "mtimeMs" | "size" | "sourceVersion">>): boolean {
+  return entry.mtimeMs === file.mtimeMs && entry.size === file.size && entry.sourceVersion === file.sourceVersion;
+}
+
+export async function readTagsCache<T extends Partial<TagsCacheEntry>>(
+  dir: string, file: ScannedFile, matches: (entry: Partial<TagsCacheEntry>) => entry is T,
+): Promise<T | null> {
   try {
-    const raw = await readFile(tagsCacheFile(dir, f.abs), "utf8");
-    const e = JSON.parse(raw) as TagsCacheEntry;
-    if (e.v !== TAGS_EXTRACT_VERSION) return null; // 抽取判据换过 → 旧 tags 一律作废（缺 v 字段同此支）
-    // 三个出口缺任何一个都算 miss：只回 tags 的条目会让热缓存那支建出「没有 import 边、也没有摘要」的图。
-    if (e.mtimeMs === f.mtimeMs && e.size === f.size && Array.isArray(e.tags) && Array.isArray(e.imports) && typeof e.summary === "string") {
-      return { tags: e.tags, imports: e.imports, summary: e.summary };
-    }
-    return null; // {mtime,size} 指纹变化 → miss
+    const entry = JSON.parse(await readFile(tagsCacheFile(dir, file.abs), "utf8")) as Partial<TagsCacheEntry>;
+    if (entry.v !== TAGS_EXTRACT_VERSION || !matchesScannedVersion(file, entry)) return null;
+    return matches(entry) ? entry : null;
   } catch {
     return null; // 无缓存/缓存损坏 → miss（损坏条目下次被覆写，不抛）
   }
 }
 
-async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], imports: ImportRef[], summary: string): Promise<void> {
+function mapCacheEntry(e: Partial<TagsCacheEntry>): e is TagsCacheEntry {
+  return Array.isArray(e.tags) && Array.isArray(e.imports) && typeof e.summary === "string";
+}
+
+export async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], imports: ImportRef[], brief?: string): Promise<void> {
   try {
     await mkdir(dir, { recursive: true });
-    const entry: TagsCacheEntry = { v: TAGS_EXTRACT_VERSION, mtimeMs: f.mtimeMs, size: f.size, tags, imports, summary };
-    await writeFile(tagsCacheFile(dir, f.abs), JSON.stringify(entry), "utf8");
+    const summary = brief ?? "";
+    const entry: TagsCacheEntry = {
+      v: TAGS_EXTRACT_VERSION, mtimeMs: f.mtimeMs, size: f.size, sourceVersion: f.sourceVersion,
+      tags, imports, summary };
+    const payload = brief === undefined ? { ...entry, summary: undefined } : entry;
+    await writeFile(tagsCacheFile(dir, f.abs), JSON.stringify(payload), "utf8");
   } catch (err) {
-    console.debug("[map] tags 缓存写失败（忽略）:", err instanceof Error ? err.message : String(err));
+    const area = brief === undefined ? "impact" : "map";
+    console.debug(`[${area}] tags 缓存写失败（忽略）:`, err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -247,7 +292,7 @@ export function budgetAfterRetrievalLine(budget: number, prefix: string): number
   return Math.max(0, budget - mapTokensOf(prefix));
 }
 
-/** 上下文文件签名：文件集 {rel,mtime,size} + mentioned_idents + context_files + 预算 + 问句 → sha1。
+/** 上下文文件签名：路径与文件版本 + mentioned_idents + context_files + 预算 + 问句 → sha1。
  *  E6（审查 P2）：contextFiles 影响边权（×50）与 personalization——不入指纹则指纹不变时
  *  复用陈旧地图（最长滞后 recomputeEvery 轮）。
  *  09-23 同理由补 `queryText`：检索行随问句变，不进货就变成"换一个问题地图照旧"。 */
@@ -261,7 +306,7 @@ export function mapFingerprint(
   return createHash("sha1")
     .update(
       JSON.stringify({
-        f: files.map((x) => [x.rel, Math.round(x.mtimeMs), x.size]),
+        f: files.map((x) => [x.rel, x.mtimeMs, x.size, x.sourceVersion]),
         m: [...(mentionedIdents ?? [])].sort(),
         c: [...(contextFiles ?? [])].sort(),
         b: budget,
@@ -325,8 +370,9 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         const inputs: FileTagsInput[] = [];
         let hits = 0;
         const misses: ScannedFile[] = [];
-        for (const f of files) {
-          const hit = await readTagsCache(dir, f);
+        const tags = await mapConcurrent(files, MAP_FILE_READ_CONCURRENCY, (file) => readTagsCache(dir, file, mapCacheEntry));
+        for (const [i, f] of files.entries()) {
+          const hit = tags[i];
           if (hit) {
             hits++;
             inputs.push({ file: f.rel, tags: hit.tags, imports: hit.imports, summary: hit.summary });
@@ -334,15 +380,15 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
             misses.push(f);
           }
         }
-        const sources = await Promise.all(
-          misses.map(async (f): Promise<{ f: ScannedFile; src: string } | null> => {
+        const sources = await mapConcurrent(misses, MAP_FILE_READ_CONCURRENCY,
+          async (f): Promise<{ f: ScannedFile; src: string } | null> => {
             try {
               return { f, src: await readFile(f.abs, "utf8") };
             } catch (err) {
               console.debug(`[map] 单文件读取失败（跳过）: ${f.rel}`, err instanceof Error ? err.message : String(err));
               return null;
             }
-          }),
+          },
         );
         const cacheWrites: Promise<void>[] = []; // 竞态修复：写缓存曾为即发即忘 → 第二次构建必然 miss
         for (const s of sources) {

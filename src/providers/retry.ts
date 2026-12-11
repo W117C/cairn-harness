@@ -85,6 +85,70 @@ export function retryableStreamFailure(err: unknown): boolean {
   return err instanceof StreamFailure ? err.retryable : true;
 }
 
+/** Retrying an exposed or stalled stream can duplicate output or consume a second idle window. */
+export function canRetryStream(error: unknown, attempt: number, exposed: boolean, guard: StallGuard, signal?: AbortSignal): boolean {
+  return !exposed && attempt < 3 && signal?.aborted !== true && !guard.stalled() && retryableStreamFailure(error);
+}
+
+export async function waitStreamRetry(label: string, attempt: number, error: unknown, signal?: AbortSignal): Promise<void> {
+  const ms = backoffMs(attempt, 300, 2_000, Math.random);
+  console.warn(`[${label}] 流内失败（第 ${String(attempt)} 次，尚未产出任何输出）⇒ ${String(ms)}ms 后重试：` +
+    (error instanceof Error ? error.message : String(error)));
+  try {
+    await delay(ms, signal);
+  } catch (failure) {
+    signal?.throwIfAborted();
+    throw failure;
+  }
+}
+
+/** One batch per network read. Frames inside a batch are parsed lazily so a bad later row
+ *  cannot hide earlier live output, and UTF-8 and partial lines carry across reads. */
+export async function* readSseBatches<T>(
+  reader: ReadableStreamDefaultReader<Uint8Array>, label: string, guard: StallGuard, options: { stopAtDone?: boolean } = {},
+): AsyncGenerator<Iterable<T>> {
+  const decoder = new TextDecoder();
+  let pending = "";
+  let ended = false;
+  function* frames(block: string): Iterable<T> {
+    let start = 0;
+    for (let end = block.indexOf("\n"); end >= 0; end = block.indexOf("\n", start)) {
+      const line = block.slice(start, end).trim();
+      start = end + 1;
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "") continue;
+      if (options.stopAtDone && payload === "[DONE]") {
+        ended = true;
+        return;
+      }
+      let frame: T;
+      try {
+        frame = JSON.parse(payload) as T;
+      } catch {
+        if (!payload.startsWith("{")) continue;
+        throw new StreamFailure(`${label} SSE 帧损坏（半帧截断？）：JSON 解析失败，拒绝静默丢字`, false);
+      }
+      yield frame;
+    }
+  }
+  while (!ended) {
+    const { done, value } = await reader.read();
+    if (done) {
+      pending += decoder.decode() + "\n";
+    } else {
+      guard.bump();
+      pending += decoder.decode(value, { stream: true });
+    }
+    const end = pending.lastIndexOf("\n") + 1;
+    if (end > 0) {
+      yield frames(pending.slice(0, end));
+      pending = pending.slice(end);
+    }
+    if (done) return;
+  }
+}
+
 /** 指数退避 + full jitter（AWS 口径）：同批 worker 齐步重试会把限流窗口二次打满。
  *  attempt 从 1 起 ⇒ 第 1 次重试上限 base、第 2 次 2·base、第 3 次 4·base，封顶 capMs。 */
 export function backoffMs(attempt: number, baseMs: number, capMs: number, rand: () => number): number {
@@ -114,6 +178,45 @@ export interface Established {
   res: Response;
   /** 成功建连后**交还给调用方**的看门狗——流体生命周期仍归调用方管（bump / dispose）。 */
   guard: StallGuard;
+}
+
+interface StreamAttempt {
+  reader: ReadableStreamDefaultReader<Uint8Array>;
+  guard: StallGuard;
+  /** Partial tool-call frames can commit an attempt before a complete event is yielded. */
+  markOutput: () => void;
+}
+
+/** Reuse the original request through retries, and release the response on every exit. */
+export async function* streamWithRetry<T>(
+  options: EstablishOptions,
+  decode: (attempt: StreamAttempt) => AsyncIterable<T>,
+  onReadError?: () => void,
+): AsyncGenerator<T, void, undefined> {
+  for (let attempt = 1; ; attempt++) {
+    const { res, guard } = await establishStream(attempt === 1 ? options : { ...options, attempts: 1 });
+    let reader: StreamAttempt["reader"] | undefined;
+    let emitted = false;
+    let retryError: unknown;
+    try {
+      if (!res.body) throw new Error(`${options.label} 流式响应缺少 body`);
+      reader = res.body.getReader();
+      yield* decode({ reader, guard, markOutput: () => { emitted = true; } });
+      return;
+    } catch (error) {
+      if (reader === undefined) throw error;
+      onReadError?.();
+      if (!canRetryStream(error, attempt, emitted, guard, options.callerSignal)) throw error;
+      retryError = error;
+    } finally {
+      guard.dispose();
+      if (reader !== undefined) {
+        void reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    }
+    await waitStreamRetry(options.label, attempt, retryError, options.callerSignal);
+  }
 }
 
 /** 错误正文只用于 300 字符诊断；读取有限前缀，并在每块进展上续期。

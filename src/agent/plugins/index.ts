@@ -28,7 +28,9 @@ import { loadUserAgentRoles, userAgentInvoke, type UserAgentRole } from "../role
 import {
   registerPluginLspServers, unregisterPluginLspServers, closePluginLspClients, type LspServerConfig as LspRuntimeConfig,
 } from "../../tools/lsp";
-import { isNumericCompaction, type AgentEvent, type ToolCallEvent, type ToolResultEvent, type UserMessageEvent } from "../../events";
+import type { AgentEvent } from "../../events";
+import { excludedIds } from "../context";
+import { hasWorkerId } from "../subflow";
 import { userConfigValuesErrors } from "./manifest";
 import type {
   DiscoveredPlugin, LoadedHookDef, LooseSkill, PluginsManifest, SkillEntry, McpServerStatus,
@@ -194,38 +196,32 @@ export function activationsFromEvents(
   resolve: (invokeName: string, argsString: string) => { body: string; suffix?: string } | null,
 ): ActivatedSkill[] {
   const out: ActivatedSkill[] = [];
-  const pending = new Map<string, { invoke: string; args: string; index: number }>();
+  const pending = new Map<string, { invoke: string; args: string }>();
+  const activate = (invoke: string, args: string, index: number): void => {
+    const resolved = resolve(invoke, args);
+    out.push({
+      invoke,
+      body: resolved?.body ?? "",
+      ...(resolved?.suffix !== undefined ? { suffix: resolved.suffix } : {}),
+      triggerEventId: index + 1,
+      seq: out.length,
+    });
+  };
   events.forEach((e, index) => {
-    if (e.type === "user_message" && (e as UserMessageEvent).skill) {
-      const m = (e as UserMessageEvent).skill!;
-      const resolved = resolve(m.invoke, m.args);
-      out.push({
-        invoke: m.invoke,
-        body: resolved?.body ?? "",
-        ...(resolved?.suffix !== undefined ? { suffix: resolved.suffix } : {}),
-        triggerEventId: index + 1,
-        seq: out.length,
-      });
-    } else if (e.type === "tool_call" && (e as ToolCallEvent).name === "skill") {
-      const raw = (e as ToolCallEvent).args?.name;
-      if (typeof raw === "string") {
-        const callArgs = (e as ToolCallEvent).args?.args;
-        const resolved = resolve(raw, typeof callArgs === "string" ? callArgs : "");
-        if (resolved) pending.set((e as ToolCallEvent).id, { invoke: raw, args: typeof callArgs === "string" ? callArgs : "", index });
+    if (hasWorkerId(e)) return;
+    if (e.type === "user_message" && e.skill) {
+      activate(e.skill.invoke, e.skill.args, index);
+    } else if (e.type === "tool_call" && e.name === "skill") {
+      const invoke = e.args?.name;
+      if (typeof invoke === "string") {
+        const args = typeof e.args?.args === "string" ? e.args.args : "";
+        if (resolve(invoke, args)) pending.set(e.id, { invoke, args });
       }
-    } else if (e.type === "tool_result") {
-      const r = e as ToolResultEvent;
-      const p = pending.get(r.callId);
-      if (p && r.ok) {
-        const resolved = resolve(p.invoke, p.args);
-        out.push({
-          invoke: p.invoke,
-          body: resolved?.body ?? "",
-          ...(resolved?.suffix !== undefined ? { suffix: resolved.suffix } : {}),
-          triggerEventId: index + 1,
-          seq: out.length,
-        });
-        pending.delete(r.callId);
+    } else if (e.type === "tool_result" && e.ok) {
+      const call = pending.get(e.callId);
+      if (call !== undefined) {
+        activate(call.invoke, call.args, index);
+        pending.delete(e.callId);
       }
     }
   });
@@ -307,11 +303,10 @@ export class PluginRuntime {
    *  与插件角色共用查找口与路由清单，于是消费端只有一路（两处口径必漂的老毛病从这里挡掉）。 */
   private userAgents: UserAgentRole[] = [];
 
-  private constructor(manifest: PluginsManifest, opts: PluginRuntimeOptions) {
+  private constructor(manifest: PluginsManifest, opts: PluginRuntimeOptions, trust: TrustStore) {
     this.opts = opts;
     this.manifest = manifest;
-    assertTrustFileOutsideWorkspace(opts);
-    this.trust = new TrustStore(trustFilePathOf(opts));
+    this.trust = trust;
     this.hooks = new HookEngine({
       hooks: activeHooks(manifest),
       workspace: opts.workspace,
@@ -361,22 +356,23 @@ export class PluginRuntime {
   static async load(opts: PluginRuntimeOptions): Promise<PluginRuntime> {
     assertTrustFileOutsideWorkspace(opts);
     const trust = new TrustStore(trustFilePathOf(opts));
-    await trust.warm();
-    const manifest = await discoverPlugins({
-      ...(opts.userPluginsDir ? { userPluginsDir: opts.userPluginsDir } : {}),
-      ...(opts.projectPluginsDir ? { projectPluginsDir: opts.projectPluginsDir } : {}),
-      // 缺省取装配面那个唯一算法（不在调用方拼路径）；显式空串＝关掉这一顶（`??` 不把 "" 当没给）。
-      projectSkillsDir: opts.projectSkillsDir ?? projectSkillsRootOf(opts.workspace),
-      ...(opts.looseRoots ? { looseRoots: opts.looseRoots } : {}),
-      foreignSources: opts.foreignSources ?? defaultForeignSources(opts.workspace, opts.home),
-      ...(opts.userMcpConfigPath ? { userMcpConfigPath: opts.userMcpConfigPath } : {}),
-      ...(opts.userHooksConfigPath ? { userHooksConfigPath: opts.userHooksConfigPath } : {}),
-      trustStatus: (abs, fp, bounded) => trust.statusSync(abs, fp, bounded),
-    });
-    const rt = new PluginRuntime(manifest, opts);
+    const [manifest, ua] = await Promise.all([
+      trust.warm().then(() => discoverPlugins({
+        ...(opts.userPluginsDir ? { userPluginsDir: opts.userPluginsDir } : {}),
+        ...(opts.projectPluginsDir ? { projectPluginsDir: opts.projectPluginsDir } : {}),
+        // 显式空串关闭项目技能目录。
+        projectSkillsDir: opts.projectSkillsDir ?? projectSkillsRootOf(opts.workspace),
+        ...(opts.looseRoots ? { looseRoots: opts.looseRoots } : {}),
+        foreignSources: opts.foreignSources ?? defaultForeignSources(opts.workspace, opts.home),
+        ...(opts.userMcpConfigPath ? { userMcpConfigPath: opts.userMcpConfigPath } : {}),
+        ...(opts.userHooksConfigPath ? { userHooksConfigPath: opts.userHooksConfigPath } : {}),
+        trustStatus: (abs, fp, bounded) => trust.statusSync(abs, fp, bounded),
+      })),
+      loadUserAgentRoles({ home: opts.home }),
+    ]);
+    const rt = new PluginRuntime(manifest, opts, trust);
     await rt.resolveUserConfigs(); // 装载即解析：缺项要在激活前就出现在警告里
     // 用户级自定义角色：装载期读一次，问题进同一份警告面（面板与判据都看得见，不是只进内存）。
-    const ua = await loadUserAgentRoles(opts.home === undefined ? {} : { home: opts.home });
     rt.userAgents = ua.roles;
     for (const message of ua.warnings) manifest.warnings.push({ plugin: "user-agents", message });
     return rt;
@@ -915,8 +911,10 @@ export class PluginRuntime {
 
   /** 压缩后重挂（从事件流投影激活记录）。 */
   remountFromEvents(events: AgentEvent[]): RemountResult {
+    const excluded = excludedIds(events);
+    if (excluded.size === 0) return { text: null, mounted: [], tokens: 0 };
+    const all = this.skills();
     const activated = activationsFromEvents(events, (invoke, callArgs) => {
-      const all = this.skills();
       const hit = resolveSkillName(invoke, all);
       if (!hit) return null;
       const entry = all.find((s) => s.plugin === hit.plugin && s.name === hit.name)!;
@@ -927,10 +925,6 @@ export class PluginRuntime {
         suffix: skillResourceSuffix(entry.resources, dirname(entry.path), this.opts.workspace),
       };
     });
-    const excluded = new Set<number>();
-    for (const e of events) {
-      if (e.type === "compaction" && isNumericCompaction(e)) for (const id of e.compressed_event_ids) excluded.add(id);
-    }
     return skillRemount(activated, (id) => excluded.has(id));
   }
 
@@ -999,11 +993,34 @@ export class PluginRuntime {
   }
 }
 
-/** 当前会话的插件运行时（agent-runner 装配；headless 脚本可自建）。 */
+const activeRuntimes = new Map<PluginRuntime, string>();
+let readRunRuntime: (() => PluginRuntime | null | undefined) | undefined;
 let current: PluginRuntime | null = null;
+
+/** `undefined` means the caller is outside a run. A run may have no plugins. */
+export function setRunPluginRuntimeReader(read: () => PluginRuntime | null | undefined): void {
+  readRunRuntime = read;
+}
+
+export function registerPluginRuntime(workspace: string, runtime: PluginRuntime): () => void {
+  activeRuntimes.set(runtime, resolve(workspace));
+  return () => { activeRuntimes.delete(runtime); };
+}
+
+/** Fallback for callers that assemble a plugin runtime without the session host. */
 export function setCurrentPluginRuntime(rt: PluginRuntime | null): void {
   current = rt;
 }
-export function currentPluginRuntime(): PluginRuntime | null {
-  return current;
+
+export function currentPluginRuntime(workspace?: string): PluginRuntime | null {
+  if (workspace === undefined) {
+    const scoped = readRunRuntime?.();
+    if (scoped !== undefined) return scoped;
+  }
+  const root = workspace === undefined ? null : resolve(workspace);
+  let selected = root === null ? current : null;
+  for (const [runtime, runtimeRoot] of activeRuntimes) {
+    if (root === null || root === runtimeRoot) selected = runtime;
+  }
+  return selected;
 }

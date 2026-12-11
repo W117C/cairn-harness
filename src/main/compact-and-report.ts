@@ -8,6 +8,7 @@
 import { createEventLog, replay, type AgentEvent } from "../events";
 import { runCompaction, createMockSummarizer, compactionCardPayload } from "../agent/compaction";
 import { createSessionSummarizer } from "../agent/session-provider";
+import { eventsForCurrentRun } from "../agent/delivery-guard";
 import type { HookEngine } from "../agent/plugins/hooks";
 import { buildSecurityReport } from "../agent/security/scan";
 import { store } from "./settings-handlers";
@@ -124,34 +125,23 @@ async function compactSessionLogLocked(
 // ---- M2f：产出代码安全 report 的触发点（验证门收敛后 hook；默认 report，off 不跑）----
 // 只做静态快筛（零 token、本地）：从事件流写动作重建变更集 → findings → 一条 security_report 事件。
 // 不阻断主流程（loop 已收束，报告只是事后审计事件）；无写动作 / 未收敛 / off → 零行为。
-export function shouldRunSecurityReport(safeMode: string, events: AgentEvent[]): boolean {
+export function shouldRunSecurityReport(safeMode: string, events: readonly AgentEvent[]): boolean {
   if (safeMode !== "report") return false;
   return events.some((e) => e.type === "verify_result" && e.ok);
 }
 
-/** 验证门收敛后的安全快筛 hook：产出报告事件（经 emit 落盘 + 上屏）。返回是否产出。
- *
- *  `rawWriteEvents` = 本场 run **脱敏前**的写事件原件（2026-10-19 重构）：
- *  变更集是从写动作重建的（write_file 的 content / edit_file 的 new_string / apply_patch 的 patch），
- *  而盘上那份是**脱敏副本**（`AKIAIOSFODNN7EXAMPLE` → `AKIA****`）⇒ 密钥模式一条都不命中
- *  ⇒ 这道安全闸**静默空转**（实测：写进 `src/creds.ts` 的 AKIA… 在 report 里报 total=0）。
- *  所以扫描面要读**原件**：落盘/出站那一侧擦（loop.ts 的 redactEventForLog），扫描面留一份原件。
- *  缺省（不传）时退回读盘——那份是脱敏的，扫不出密钥（**旧行为**），但结构判定仍在。
- */
+/** 运行入口直接传入本轮验收和脱敏前的写入事件，读盘调用仍按本轮取料。 */
 export async function runSecurityReportHook(
-  logPath: string,
+  source: string | readonly AgentEvent[],
   safeMode: string,
   emit: (e: AgentEvent) => Promise<void>,
   rawWriteEvents?: readonly AgentEvent[],
 ): Promise<boolean> {
+  if (safeMode !== "report") return false;
   try {
-    const events = await replay(logPath);
+    const events = typeof source === "string" ? eventsForCurrentRun(await replay(source), { includeWorkers: true }) : source;
     if (!shouldRunSecurityReport(safeMode, events)) return false;
-    // 扫描面用原件（若有）；结构判定（有没有可验的改动）仍看整条流。
-    const scanSource = rawWriteEvents !== undefined && rawWriteEvents.length > 0
-      ? [...events.filter((e) => e.type !== "tool_call"), ...rawWriteEvents]
-      : events;
-    const report = buildSecurityReport(scanSource, { scannedAt: new Date().toISOString() });
+    const report = buildSecurityReport(rawWriteEvents?.length ? rawWriteEvents : events, { scannedAt: new Date().toISOString() });
     if (!report) return false;
     await emit(report);
     return true;

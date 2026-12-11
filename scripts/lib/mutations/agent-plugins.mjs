@@ -539,7 +539,7 @@ export const MUTATIONS = [
     src: "src/agent/plugins/index.ts",
     test: "tests/skill-user-invocation.test.ts",
     desc: "重挂投影只认模型那条 tool_call ⇒ 用户点的 skill 压缩后静默消失、模型点的会重注（两条 face 行为不一致，最难查的那种）",
-    apply: (s) => s.replace('    if (e.type === "user_message" && (e as UserMessageEvent).skill) {', '    if (false && (e as UserMessageEvent).skill) {'),
+    apply: (s) => s.replace("      activate(e.skill.invoke, e.skill.args, index);", "      void 0;"),
     expectFail: "重挂投影看得见用户侧触发：那条 user_message 被压缩摘除时要重注正文",
   },
   {

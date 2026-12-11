@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { replay, type AgentEvent, type SessionMetaEvent } from "../src/events";
 import { buildSessionHistory, createSessionProvider } from "../src/agent/session-provider";
 import { projectContext } from "../src/agent/context";
+import { runCompaction } from "../src/agent/compaction";
 import type { GlmMessage } from "../src/providers/glm";
 
 vi.mock("../src/agent/memory/inject", async () =>
@@ -21,6 +22,10 @@ const user = (content: string): AgentEvent => ({ type: "user_message", content }
 const assistant = (content: string): AgentEvent => ({ type: "assistant_message", content });
 const forkMeta = (from: string, boundary: number, id: string): SessionMetaEvent =>
   ({ type: "session_meta", fork: { from_session_path: from, boundary_event_id: boundary, from_session_id: id } });
+const discardedCompaction = (...ids: number[]): AgentEvent => ({
+  type: "compaction", trigger: "manual", reason: "user_request",
+  compressed_event_ids: ids, summary_offset: 4, summary: "discarded summary", tokens_before: 100, tokens_after: 10,
+});
 
 async function setup(): Promise<{ ws: string; root: string }> {
   const ws = await realpath(await mkdtemp(join(tmpdir(), "cairn-ref-prov-")));
@@ -38,11 +43,16 @@ async function writeSession(root: string, id: string, events: readonly AgentEven
 
 const bodies = (msgs: readonly { content?: unknown }[]): string[] => msgs.map((m) => String(m.content ?? ""));
 
-async function historyThroughProvider(logPath: string, ws: string): Promise<GlmMessage[]> {
+async function historyThroughProvider(
+  logPath: string,
+  ws: string,
+  options?: Pick<NonNullable<Parameters<typeof createSessionProvider>[1]>, "thinkingPolicy">,
+): Promise<GlmMessage[]> {
   const captured: GlmMessage[][] = [];
   const provider = createSessionProvider(logPath, {
     map: false,
     workspace: ws,
+    ...options,
     transport: async function* (messages) {
       captured.push(messages);
       yield { type: "assistant_message", content: "收到" };
@@ -83,5 +93,53 @@ describe("指针分叉的模型历史", () => {
     const plainHistory = await historyThroughProvider(plain, ws);
     const expected = projectContext(await replay(plain)) as unknown as GlmMessage[];
     expect(plainHistory).toEqual(expected); // 零行为变化
+  });
+
+  it("普通会话回退后只发送保留的对话，原始日志仍可完整读取", async () => {
+    const { ws, root } = await setup();
+    const events: AgentEvent[] = [
+      user("keep this prior turn"), assistant("observable answer"), discardedCompaction(1, 2),
+      { type: "session_rewind", to_event_id: 2 }, user("discarded turn"),
+    ];
+    const logPath = await writeSession(root, "rewound", events);
+    const before = await readFile(logPath);
+    const thinkingPolicy = vi.fn(() => undefined);
+
+    const history = await historyThroughProvider(logPath, ws, { thinkingPolicy });
+    expect(bodies(history)).toEqual(["keep this prior turn", "observable answer"]);
+    expect(thinkingPolicy).toHaveBeenCalledWith({ round: expect.any(Number), events: events.slice(0, 2) });
+    expect(await replay(logPath)).toEqual(events);
+    expect(await readFile(logPath)).toEqual(before);
+  });
+
+  it("指针分叉回退压缩后保留这轮原有的验收命令", async () => {
+    const { ws, root } = await setup();
+    const parent = await writeSession(root, "parent", [user("initial task")]);
+    const child = await writeSession(root, "child", [
+      { ...forkMeta(parent, 1, "parent"), verify: { commands: ["pnpm test:kept"] } },
+      user("child task"), discardedCompaction(1), { type: "session_rewind", to_event_id: 2 },
+    ]);
+
+    const history = bodies(await historyThroughProvider(child, ws)).join("\n");
+    expect(history).toContain("child task");
+    expect(history).toContain("pnpm test:kept");
+    expect(history).not.toContain("discarded summary");
+  });
+
+  it("回退后的日志无法接纳新摘要，压缩在调用摘要模型之前就返回", async () => {
+    const summarize = vi.fn(async () => ({ text: "summary" }));
+    const beforeCompact = vi.fn(async () => undefined);
+    const outcome = await runCompaction({
+      events: [
+        user("initial task"), assistant("known historical detail ".repeat(400)), user("retained question"),
+        { type: "session_rewind", to_event_id: 3 }, assistant("discarded detail ".repeat(500)),
+      ],
+      trigger: "manual", reason: "user_request", summarizer: summarize, onPreCompact: beforeCompact,
+      config: { tailMinTokens: 80, tailMaxTokens: 120 },
+    });
+
+    expect(summarize).not.toHaveBeenCalled();
+    expect(beforeCompact).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ ok: false, kind: "rejected", why: expect.stringContaining("回退") });
   });
 });

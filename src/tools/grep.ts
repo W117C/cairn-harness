@@ -93,7 +93,7 @@ export const grep: Tool = {
       ...(fixed ? ["-F"] : []),
       ...(context > 0 ? ["-C", String(context)] : []),
       "-e", pattern, abs,
-    ]);
+    ], ctx.signal);
     const entries = isSensitivePath(relative(workspace, abs), true)
       ? results
       : results.filter((entry) => !isSensitivePath(entry.path, true));

@@ -22,6 +22,7 @@ import {
   type PluginPackageDownloadOptions,
 } from "./plugin-package-download";
 import { preparePluginRoot } from "./plugin-path-safety";
+import { enqueueByKey } from "../keyed-queue";
 import {
   parsePluginImportRequest,
   samePluginSourceIdentity,
@@ -285,19 +286,8 @@ export class PluginInstallJobManager {
     return transaction;
   }
 
-  private async withCommitLock<T>(key: string, run: () => Promise<T>): Promise<T> {
-    const previous = this.commitTails.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const gate = new Promise<void>((resolveGate) => { release = resolveGate; });
-    const tail = previous.then(() => gate);
-    this.commitTails.set(key, tail);
-    await previous;
-    try {
-      return await run();
-    } finally {
-      release();
-      if (this.commitTails.get(key) === tail) this.commitTails.delete(key);
-    }
+  private withCommitLock<T>(key: string, run: () => Promise<T>): Promise<T> {
+    return enqueueByKey(this.commitTails, key, run);
   }
 
   private async cleanupStage(job: InternalJob): Promise<void> {

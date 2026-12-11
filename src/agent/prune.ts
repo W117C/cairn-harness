@@ -6,11 +6,11 @@
 // 打桩那句"可回取"只在附件**真的落在工作区内**时才交路径（#33）：生产的附件目录在会话日志旁边，
 // 而 `read_file` 只收工作区相对路径 ⇒ 那种情形必须改口"模型侧读不到"，不许递一个走不通的地址。
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { mkdir, open, readdir } from "node:fs/promises";
+import { lstat, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { workspaceUsablePath } from "./recall-path";
-import type { AgentEvent } from "../events";
+import { writeFileAtomic } from "../atomic-write";
+import { workspacePathsInDirectory, workspaceUsablePath, type DirectoryFileCache } from "./recall-path";
+import type { AgentEvent, ToolResultEvent } from "../events";
 import { hasWorkerAttribution } from "./context";
 import { estimateTextTokens } from "./text-budget";
 
@@ -37,22 +37,6 @@ export const DEFAULT_PRUNE_CONFIG: PruneConfig = {
   exemptTools: ["skill", "remember", "memory"],
 };
 
-/** 方案/验证卡投影免剪：clarify / plan / verify 家族输出（卡面数据源，裁掉卡片就瞎了）。 */
-function isCardProjection(e: AgentEvent): boolean {
-  return (
-    e.type === "clarify_requested" ||
-    e.type === "plan_proposed" ||
-    e.type === "plan_approved" ||
-    e.type === "verify_result" ||
-    (e.type === "tool_result" && /^\[verify\]/.test(e.output))
-  );
-}
-
-/** 固定回注免剪：全部 user_message（CC/CL 先例，坑二十同口径）。 */
-function isFixedReinjection(e: AgentEvent): boolean {
-  return e.type === "user_message";
-}
-
 /** 最近 N 轮免剪：免剪区 = [第 N 条（从尾数）user_message 位置, end)；不足 N 轮 → 全免剪（返回 0）。 */
 function recentRoundBoundaries(events: AgentEvent[], recentRounds: number): number {
   let seen = 0;
@@ -70,6 +54,7 @@ export interface PruneInput {
   config?: Partial<PruneConfig>;
   /** 附件目录（被裁原文写这里可回取）；缺省不落盘（纯投影测试）。 */
   attachmentsDir?: string;
+  attachmentCache?: PruneAttachmentCache;
   /** 会话 id（附件文件名命名空间）。 */
   sessionId?: string;
   /**
@@ -91,6 +76,8 @@ export interface PruneOutcome {
   why: "none" | "too-small" | "saved";
   /** 被裁原文的附件路径（有 attachmentsDir 时）。 */
   attachments: string[];
+  /** Exact filenames and any files observed during this round's path lookup. */
+  attachmentPlan?: { prefix: string; names: ReadonlyMap<number, string>; present?: ReadonlySet<number> };
 }
 
 /** prune 判定用的预建索引（一次 O(n) 扫描的产物）。 */
@@ -102,13 +89,17 @@ export interface PruneIndex {
   callTool: Map<string, string>;
 }
 
-/** 预建索引：computePrune 单遍扫描，供全部候选复用。 */
-export function buildPruneIndex(events: AgentEvent[], config: PruneConfig): PruneIndex {
+function callToolsById(events: AgentEvent[]): Map<string, string> {
   const callTool = new Map<string, string>();
   for (const e of events) {
     if (e.type === "tool_call") callTool.set(e.id, e.name);
   }
-  return { boundary: recentRoundBoundaries(events, config.recentRounds), callTool };
+  return callTool;
+}
+
+/** 同一轮的候选复用调用索引。 */
+export function buildPruneIndex(events: AgentEvent[], config: PruneConfig): PruneIndex {
+  return { boundary: recentRoundBoundaries(events, config.recentRounds), callTool: callToolsById(events) };
 }
 
 /** 免剪判定（单测/检查脚本复用）。传 precomputed 时复用索引（computePrune 的 O(n) 路径）；
@@ -125,18 +116,17 @@ export function isPruneExempt(
      记的是一次**不存在的节省**，还会把 worker 内部转录抄进附件。修剪量的是「这一轮将要
      发给模型的东西」,子流本来就不在其中。 */
   if (hasWorkerAttribution(e)) return true;
-  if (isCardProjection(e) || isFixedReinjection(e)) return true;
+  if (/^\[verify\]/.test(e.output)) return true; // Keep the tool result that feeds the verification card.
   const idx = precomputed ?? buildPruneIndex(events, config);
   // 免剪名单：同 callId 的 tool_call 名字在名单里 = skill 内容注入
-  const callName = idx.callTool.get((e as { callId: string }).callId);
+  const callName = idx.callTool.get(e.callId);
   if (callName !== undefined && config.exemptTools.includes(callName)) return true;
   // grep/glob 命中已经是整形产物（§6.2 上限内），裁掉信息损失大于收益——只裁大块 read/shell 类
   if (callName === "grep" || callName === "glob" || callName === "lsp") return true;
   // 最近 N 轮免剪
   if (index >= idx.boundary) return true;
   // 权限拒绝/错误结果通常很短且高价值，不裁
-  if (!(e as { ok?: boolean }).ok) return true;
-  return false;
+  return !e.ok;
 }
 
 /** 附件名安全化：sessionId/callId 都可能来自模型侧输入，直接拼路径会被 `../` 越出
@@ -167,19 +157,104 @@ export function legacyAttachmentPrefixFor(sessionId: string): string {
 }
 
 /** 原文回取：附件文件名（SHA-256 前缀防碰撞 + 清洗后的 sessionId/callId）。 */
-function attachmentName(sessionId: string, callId: string): string {
-  return `${attachmentPrefixFor(sessionId)}${attachmentDigest(callId)}-${safeSegment(callId, 64)}.txt`;
+function attachmentName(prefix: string, stem: string, eventId?: number): string {
+  const suffix = eventId === undefined ? "" : `-row-${eventId}`;
+  return `${prefix}${stem}${suffix}.txt`;
+}
+
+function attachmentStem(callId: string): string {
+  return `${attachmentDigest(callId)}-${safeSegment(callId, 64)}`;
+}
+
+const resultStems = new WeakMap<ToolResultEvent, { callId: string; stem: string }>();
+
+function resultStem(event: ToolResultEvent): string {
+  const known = resultStems.get(event);
+  if (known?.callId === event.callId) return known.stem;
+  const stem = attachmentStem(event.callId);
+  resultStems.set(event, { callId: event.callId, stem });
+  return stem;
+}
+
+function repeatedResultIds(events: readonly AgentEvent[]): Set<number> {
+  const seen = new Set<string>();
+  const repeated = new Set<number>();
+  events.forEach((event, i) => {
+    if (event.type !== "tool_result") return;
+    if (seen.has(event.callId)) repeated.add(i + 1);
+    else seen.add(event.callId);
+  });
+  return repeated;
+}
+
+function attachmentNames(events: AgentEvent[], sessionId: string, outcome?: PruneOutcome): ReadonlyMap<number, string> {
+  const prefix = attachmentPrefixFor(sessionId);
+  if (outcome?.attachmentPlan?.prefix === prefix) return outcome.attachmentPlan.names;
+  const repeated = repeatedResultIds(events);
+  const names = new Map<number, string>();
+  for (const position of outcome?.replacements.keys() ?? events.keys()) {
+    const id = outcome === undefined ? position + 1 : position;
+    const event = events[id - 1];
+    if (event?.type === "tool_result") {
+      names.set(id, attachmentName(prefix, resultStem(event), repeated.has(id) ? id : undefined));
+    }
+  }
+  return names;
 }
 
 /**
  * 打桩的第二行（回取通道）。措辞与 skill 那条各自独立（共用的只是可达性判断，见 `recall-path`），
  * 因为两处的"下一步"不一样：skill 是"通读整份文件"，这里是"取回被裁的那条原文"。
  */
-export function pruneRecallSuffix(attachmentFile: string, workspace?: string): string {
-  const rel = workspaceUsablePath(attachmentFile, workspace);
+export function pruneRecallSuffix(attachmentFile: string, workspace?: string, rel = workspaceUsablePath(attachmentFile, workspace)): string {
   return rel === null
     ? PRUNED_PLACEHOLDER + "\n[原文已另存到会话附件（在工作区之外），模型侧读不到；要通读请由用户打开该会话的附件目录]"
     : PRUNED_PLACEHOLDER + "\n[原文已存附件 " + rel + "，需要时 read_file 取回]";
+}
+
+type AttachmentText = {
+  directory: string;
+  name: string;
+  relative: string | null | undefined;
+  file: string;
+  stub: string;
+  tokens: number;
+};
+
+interface PruneAttachmentCache extends DirectoryFileCache {
+  text?: WeakMap<ToolResultEvent, AttachmentText>;
+}
+
+const placeholderTokens = estimateTextTokens(PRUNED_PLACEHOLDER);
+
+/** The current path check supplies the relative path on every round. */
+function attachmentText(
+  cache: WeakMap<ToolResultEvent, AttachmentText> | undefined,
+  event: ToolResultEvent,
+  directory: string,
+  name: string,
+  workspace: string | undefined,
+  relative: string | null | undefined,
+): AttachmentText {
+  const cached = relative === undefined ? undefined : cache?.get(event);
+  if (cached?.directory === directory && cached.name === name && cached.relative === relative) return cached;
+  const file = join(directory, name);
+  const stub = pruneRecallSuffix(file, workspace, relative);
+  const result = { directory, name, relative, file, stub, tokens: estimateTextTokens(stub) };
+  if (relative !== undefined) cache?.set(event, result);
+  return result;
+}
+
+// Incremental replay reuses event objects across requests. Check their current text before reusing its weight.
+const toolResultTokens = new WeakMap<ToolResultEvent, { output: string; tokens: number }>();
+
+function resultTokens(event: ToolResultEvent): number {
+  const output = event.output;
+  const cached = toolResultTokens.get(event);
+  if (cached !== undefined && cached.output === output) return cached.tokens;
+  const tokens = estimateTextTokens(output);
+  toolResultTokens.set(event, { output, tokens });
+  return tokens;
 }
 
 /**
@@ -190,13 +265,8 @@ export function computePrune(input: PruneInput): PruneOutcome {
   const config: PruneConfig = { ...DEFAULT_PRUNE_CONFIG, ...input.config };
   const { events } = input;
   const out: PruneOutcome = { replacements: new Map(), savedTokens: 0, savedByIdTokens: new Map(), why: "none", attachments: [] };
-  if (events.length === 0) return out;
-
-  // 索引只建一次：boundary 与 callId→工具名 都是全量不变量，循环内复用。
-  // （原实现对每个候选都重算 recentRoundBoundaries 并反向扫描定位 tool_call → O(n²)；
-  //  长会话下这是组装路径上最大的一处平方开销。）
-  const idx = buildPruneIndex(events, config);
-  const boundary = idx.boundary;
+  const boundary = recentRoundBoundaries(events, config.recentRounds);
+  if (boundary === 0) return out; // 整段历史都在免剪区内。
   // 从最新回退累计到 protectTokens 为止是保护区；区外候选按从旧到新裁
   let acc = 0;
   let protectStart = events.length; // [protectStart, end) = 保护区
@@ -214,7 +284,7 @@ export function computePrune(input: PruneInput): PruneOutcome {
       e.type === "user_message" ? e.content :
       e.type === "assistant_delta" ? e.text :
       e.type === "tool_call" ? JSON.stringify(e.args) : "";
-    acc += estimateTextTokens(text);
+    acc += e.type === "tool_result" ? resultTokens(e) : estimateTextTokens(text);
     if (acc >= config.protectTokens) {
       protectStart = i;
       break;
@@ -222,39 +292,54 @@ export function computePrune(input: PruneInput): PruneOutcome {
     protectStart = i;
   }
 
-  const candidates: number[] = [];
+  if (protectStart === 0) return out;
+  const idx: PruneIndex = { boundary, callTool: callToolsById(events) };
+  const candidates: { index: number; event: ToolResultEvent; tokens: number }[] = [];
+  let wouldSave = 0;
   for (let i = 0; i < protectStart && i < boundary; i++) {
-    if (!isPruneExempt(events, i, config, idx)) candidates.push(i);
+    const event = events[i];
+    if (event.type !== "tool_result" || isPruneExempt(events, i, config, idx)) continue;
+    const tokens = resultTokens(event);
+    candidates.push({ index: i, event, tokens });
+    wouldSave += tokens;
   }
-  if (candidates.length === 0) {
-    out.why = "none";
-    return out;
-  }
+  if (candidates.length === 0) return out;
   // 最小修剪闸：预计裁剪 < minimumTokens → 不裁（防无效修剪）。同一把字重尺——旧口径把中文
   // 候选的预计节省低估 4 倍 ⇒ 该裁的报「too-small」，那些中文大块就此常驻上下文。
-  let wouldSave = 0;
-  for (const i of candidates) wouldSave += estimateTextTokens((events[i] as { output: string }).output);
   if (wouldSave < config.minimumTokens) {
     out.why = "too-small";
     return out;
   }
 
-  for (const i of candidates) {
-    const e = events[i] as { output: string; callId: string };
-    // §7.4「被裁原文写会话附件目录可回取」：路径**另起一行**追加，不改 PRUNED_PLACEHOLDER 本体
-    // （那条串被三处逐字断言钉着；往被钉住的提示串里并半句是本仓点名的第三种踩法）。
-    // 不传 attachmentsDir 时仍是裸占位——那才是"纯投影、不落盘"的真实语义，此时也不该假装给了通道。
-    const file = input.attachmentsDir !== undefined
-      ? join(input.attachmentsDir, attachmentName(input.sessionId ?? "s", e.callId))
-      : null;
-    const stub = file === null ? PRUNED_PLACEHOLDER : pruneRecallSuffix(file, input.workspace);
-    out.replacements.set(i + 1, stub); // 事件 id = 1-based 行号
-    // savedTokens 是报给人看的成本读数：按**实际替换文本**计（跟着同一把字重尺），
-    // 既不能在中文会话里虚报 4 倍，也不能把新增的那行路径白记成节省。
-    const savedThisOne = estimateTextTokens(e.output) - estimateTextTokens(stub);
+  const attachmentPrefix = input.attachmentsDir === undefined ? "" : attachmentPrefixFor(input.sessionId ?? "s");
+  const plannedNames = new Map<number, string>();
+  const repeated = input.attachmentsDir === undefined ? undefined : repeatedResultIds(events);
+  const attachmentPathLookup = input.attachmentsDir !== undefined && candidates.length > 8
+    ? workspacePathsInDirectory(input.attachmentsDir, input.workspace, input.attachmentCache) : undefined;
+  const present = attachmentPathLookup === undefined ? undefined : new Set<number>();
+  const cache = input.attachmentCache;
+  const textCache = cache && attachmentPathLookup ? (cache.text ??= new WeakMap()) : undefined;
+  if (repeated !== undefined) out.attachmentPlan = { prefix: attachmentPrefix, names: plannedNames, present };
+  for (const { index, event, tokens } of candidates) {
+    const id = index + 1;
+    let stub = PRUNED_PLACEHOLDER;
+    let stubTokens = placeholderTokens;
+    if (input.attachmentsDir !== undefined) {
+      const name = attachmentName(attachmentPrefix, resultStem(event), repeated?.has(id) ? id : undefined);
+      plannedNames.set(id, name);
+      if (attachmentPathLookup?.files.has(name)) present?.add(id);
+      const attachment = attachmentText(
+        textCache, event, input.attachmentsDir, name, input.workspace, attachmentPathLookup?.resolve(name),
+      );
+      stub = attachment.stub;
+      stubTokens = attachment.tokens;
+      out.attachments.push(attachment.file);
+    }
+    out.replacements.set(id, stub); // 事件 id = 1-based 行号
+    // 路径提示也是实际发给模型的文本，须计入替换成本。
+    const savedThisOne = tokens - stubTokens;
     out.savedTokens += savedThisOne;
-    out.savedByIdTokens.set(i + 1, savedThisOne);
-    if (file !== null) out.attachments.push(file);
+    out.savedByIdTokens.set(id, savedThisOne);
   }
   out.why = "saved";
   return out;
@@ -292,26 +377,14 @@ export async function persistedPruneIds(
   const present = new Set<number>();
   let files: Set<string>;
   try {
-    files = new Set(await readdir(attachmentsDir));
+    const entries = await readdir(attachmentsDir, { withFileTypes: true });
+    files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
   } catch {
     return present;
   }
   if (files.size === 0) return present;
-  if (outcome !== undefined) {
-    for (const id of outcome.replacements.keys()) {
-      const e = events[id - 1];
-      if (e?.type === "tool_result" && files.has(attachmentName(sessionId, e.callId))) {
-        present.add(id);
-      }
-    }
-    return present;
-  }
-  for (let i = 0; i < events.length; i++) {
-    const e = events[i];
-    if (e.type !== "tool_result") continue;
-    if (files.has(attachmentName(sessionId, e.callId))) {
-      present.add(i + 1);
-    }
+  for (const [id, name] of attachmentNames(events, sessionId, outcome)) {
+    if ((outcome === undefined || outcome.replacements.has(id)) && files.has(name)) present.add(id);
   }
   return present;
 }
@@ -330,47 +403,41 @@ export async function writePruneAttachments(
   sessionId: string,
   alreadyStored?: ReadonlySet<number>,
 ): Promise<Set<number>> {
-  const stored = new Set<number>();
-  try {
-    await mkdir(attachmentsDir, { recursive: true });
-    for (const id of outcome.replacements.keys()) {
-      if (alreadyStored?.has(id)) {
-        stored.add(id);
-        continue;
-      }
-      const e = events[id - 1];
-      if (e?.type !== "tool_result") continue;
-      const file = join(attachmentsDir, attachmentName(sessionId, e.callId));
-      // 独占创建把「不存在」与「写入」合成一步：并发 assemble 不会互相覆盖，也不会
-      // 跟随预先放在附件位置上的软链。EEXIST 是正常的幂等命中。
-      let fh;
-      try {
-        fh = await open(
-          file,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-          0o600,
-        );
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-          stored.add(id);
-          continue;
-        }
-        throw err;
-      }
-      try {
-        await fh.writeFile(e.output, "utf8");
-        stored.add(id);
-      } finally {
-        await fh.close();
-      }
+  const present = alreadyStored ?? await persistedPruneIds(events, outcome, attachmentsDir, sessionId);
+  const ids = [...outcome.replacements.keys()];
+  const pending = ids.filter((id) => !present.has(id));
+  if (pending.length === 0) return new Set(ids);
+  const stored = new Set(present);
+  const names = attachmentNames(events, sessionId, outcome);
+  let parent: ReturnType<typeof mkdir> | undefined;
+  const write = async (id: number): Promise<void> => {
+    const event = events[id - 1];
+    const name = names.get(id);
+    if (event?.type !== "tool_result" || name === undefined) return;
+    await (parent ??= mkdir(attachmentsDir, { recursive: true }));
+    const file = join(attachmentsDir, name);
+    try {
+      await writeFileAtomic(file, event.output, { mode: 0o600, createOnly: true, parentExists: true });
+      stored.add(id);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      if ((await lstat(file).catch(() => null))?.isFile()) stored.add(id);
     }
-  } catch (err) {
-    console.debug("[prune] 附件写失败（回取不可用，不阻断）:", err instanceof Error ? err.message : String(err));
+  };
+  const writeBatchSize = 8;
+  for (let i = 0; i < pending.length; i += writeBatchSize) {
+    const completed = await Promise.allSettled(pending.slice(i, i + writeBatchSize).map(write));
+    const failed = completed.find((result) => result.status === "rejected");
+    if (failed !== undefined) {
+      const err: unknown = failed.reason;
+      console.debug("[prune] 附件写失败（回取不可用，不阻断）:", err instanceof Error ? err.message : String(err));
+      break;
+    }
   }
-  return stored;
+  return new Set(ids.filter((id) => stored.has(id)));
 }
 
 /** 附件回取路径（prune-check ④「读回且逐字一致」用）。 */
 export function attachmentPathFor(attachmentsDir: string, sessionId: string, callId: string): string {
-  return join(attachmentsDir, attachmentName(sessionId, callId));
+  return join(attachmentsDir, attachmentName(attachmentPrefixFor(sessionId), attachmentStem(callId)));
 }
