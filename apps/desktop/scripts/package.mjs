@@ -200,6 +200,9 @@ async function packageDesktop(options) {
     };
     writeFileSync(join(appRes, "build-info.json"), JSON.stringify(buildInfo, null, 2) + "\n");
     // Re-seal nested code inside out; some installed Electron runtimes lack resource seals.
+    // xattr 必须先清：pnpm 从 store 克隆时给文件带上隔离扩展属性（com.apple.quarantine），
+    // codesign 对带扩展属性的 bundle 报 "resource fork ... detritus not allowed" 直接拒签。
+    run("xattr", ["-cr", appDir]);
     for (const target of codeSigningTargets(appDir)) {
       run("codesign", ["--force", "--sign", "-", "--preserve-metadata=entitlements,flags", target]);
     }
