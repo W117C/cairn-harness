@@ -561,6 +561,26 @@ describe("OpenAI usage 缺报：没上报不折成 0（与 anthropic/gemini 同�
     expect(usageOf(events), "空 usage 对象却发出了 usage 事件").toBeUndefined();
   });
 
+  it("anthropic/Gemini 任一路缺报同样不发事件（同形缺报折 0 一并修）", async () => {
+    // anthropic：message_start 只带 input_tokens、流里从不带 output_tokens —— 旧写法发 {input:11, output:0}。
+    const anthro = await collect(streamAnthropic(USER, { apiKey: "test", fetchImpl: stubFetch([
+      'data: {"type":"message_start","message":{"id":"msg_x","usage":{"input_tokens":11}}}',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+      'data: {"type":"message_stop"}',
+      "",
+    ]) }));
+    expect(usageOf(anthro), "anthropic output 缺报却发出了 usage 事件（旧写法的假零输出）").toBeUndefined();
+    // gemini：usageMetadata 只带 promptTokenCount、从不带 candidates/thoughts —— 旧写法发 {input:9, output:0}。
+    const gem = await collect(streamGemini(USER, { apiKey: "test", fetchImpl: stubFetch([
+      "data: " + JSON.stringify({ candidates: [{ content: { parts: [{ text: "hi" }] } }], usageMetadata: { promptTokenCount: 9 } }),
+      "data: " + JSON.stringify({ candidates: [{ content: { parts: [] }, finishReason: "STOP" }] }),
+      "data: [DONE]",
+      "",
+    ]) }));
+    expect(usageOf(gem), "gemini output 缺报却发出了 usage 事件（旧写法的假零输出）").toBeUndefined();
+  });
+
   it("双报的正常帧逐字不变（input/output 原样，旧行为护栏）", async () => {
     const events = await streamOnce('{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}');
     const usage = usageOf(events);
@@ -568,20 +588,16 @@ describe("OpenAI usage 缺报：没上报不折成 0（与 anthropic/gemini 同�
     expect(usage?.outputTokens).toBe(5);
   });
 
-  it("只报 prompt 不报 completion ⇒ 发事件且 outputTokens 不落 0（缺字段）", async () => {
+  it("只报 prompt 不报 completion ⇒ 不发 usage 事件（缺报不折 0、也不发半截事件）", async () => {
+    // 半截事件会被消费方裸算术（usage += e.inputTokens）读成 undefined 毒成 NaN，
+    // 所以与 anthropic/gemini 同口径：双路齐备才发，缺一不发。
     const events = await streamOnce('{"prompt_tokens":100}');
-    const usage = usageOf(events);
-    expect(usage, "prompt 在场应发 usage 事件").toBeDefined();
-    expect(usage?.inputTokens).toBe(100);
-    expect("outputTokens" in usage!).toBe(false);
+    expect(usageOf(events), "completion 缺报却发出了 usage 事件").toBeUndefined();
   });
 
-  it("只报 completion 不报 prompt ⇒ 发事件且 inputTokens 不落 0（缺字段）", async () => {
+  it("只报 completion 不报 prompt ⇒ 不发 usage 事件（缺报不折 0、也不发半截事件）", async () => {
     const events = await streamOnce('{"completion_tokens":7}');
-    const usage = usageOf(events);
-    expect(usage, "completion 在场应发 usage 事件").toBeDefined();
-    expect(usage?.outputTokens).toBe(7);
-    expect("inputTokens" in usage!).toBe(false);
+    expect(usageOf(events), "prompt 缺报却发出了 usage 事件").toBeUndefined();
   });
 
   it("真零上报不被误杀：prompt_tokens/completion_tokens 显式 0 ⇒ 仍发事件且为 0", async () => {

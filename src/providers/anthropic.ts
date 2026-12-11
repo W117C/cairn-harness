@@ -370,12 +370,17 @@ export async function* streamAnthropic(
           yield* handleEvent(event);
         }
       }
-      if (inputTokens !== null || outputTokens !== null || cacheRead !== null || cacheWrite !== null) {
+      // UsageEvent 的 input/output 双必填，缺一不发：发半截事件会被消费方裸算术
+      // （sessionUsage += event.inputTokens 等）读成 undefined 毒成 NaN；折成假 0
+      // 则把「没上报」当真零。cache 分块单独上报时若主分块缺报同样不发——
+      // 分块信息救不了半截的主分块。注意区别：input_tokens 已上报时，cache 分块
+      // 缺报按 0 加总进总量是既有口径（总量已报，分块只是拆分），与总量缺报不是一回事。
+      if (inputTokens !== null && outputTokens !== null) {
         yield {
           type: "usage",
           // Anthropic 的 input_tokens 是「未命中缓存的那一段」，加上读/写缓存才是本次真实输入
-          inputTokens: (inputTokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),
-          outputTokens: outputTokens ?? 0,
+          inputTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),
+          outputTokens,
           ...(cacheRead !== null ? { cacheReadInputTokens: cacheRead } : {}),
           ...(cacheWrite !== null ? { cacheWriteInputTokens: cacheWrite } : {}),
         };

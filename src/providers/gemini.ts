@@ -341,13 +341,17 @@ export async function* streamGemini(
             }
           }
         }
-        if (inputTokens !== null || outputTokens !== null || cacheRead !== null) {
+        // UsageEvent 的 input/output 双必填，缺一不发：发半截事件会被消费方裸算术
+        // （sessionUsage += event.inputTokens 等）读成 undefined 毒成 NaN；折成假 0
+        // 则把「没上报」当真零。cache 分块单独上报时若主分块缺报同样不发——
+        // 分块信息救不了半截的主分块。
+        if (inputTokens !== null && outputTokens !== null) {
           yield {
             type: "usage",
             // 口径与另两个适配器**同一个**：`inputTokens` 含缓存总量，分块是其中的一部分
             // （所以这里**不加**——`promptTokenCount` 本来就含，与 anthropic 那边「不含、要加」正相反）。
-            inputTokens: inputTokens ?? 0,
-            outputTokens: outputTokens ?? 0,
+            inputTokens,
+            outputTokens,
             ...(cacheRead !== null ? { cacheReadInputTokens: cacheRead } : {}),
           };
         }

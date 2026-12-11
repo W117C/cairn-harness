@@ -101,10 +101,12 @@ function cacheReadTokens(u: NonNullable<ChatChunk["usage"]>): number | null {
 }
 
 /**
- * usage 帧 → UsageEvent；两路主分块都缺报时返回 null（调用方不发事件）。
+ * usage 帧 → UsageEvent；双路主分块任一缺报时返回 null（调用方不发事件）。
  * 与 anthropic/gemini 同口径：`UsageEvent.inputTokens/outputTokens` 是必填 number，
- * 表达不了 null，于是「没上报」只能靠不发事件 / 字段缺席表达，绝不折成 0——
- * 折 0 会让消费方（orchestrator 累加、budget 计价）把没上报当真零。
+ * 表达不了 null，于是「没上报」只能靠不发事件表达，绝不折成 0——折 0 会让消费方
+ * （orchestrator 累加、budget 计价）把没上报当真零；发半截事件更糟，消费方裸算术
+ * （`sessionUsage.inputTokens += event.inputTokens` 等）读到 undefined 会毒成 NaN。
+ * 所以只有 input/output 双路齐备（显式 0 也算齐备）才构造事件。
  * 只报 total_tokens 的兼容网关：两路都不编造拆分比例，保持缺席。
  */
 function toUsage(u: NonNullable<ChatChunk["usage"]>): (ModelOutput & { type: "usage" }) | null {
@@ -114,15 +116,15 @@ function toUsage(u: NonNullable<ChatChunk["usage"]>): (ModelOutput & { type: "us
   const reasoning = tokenCount(u.completion_tokens_details?.reasoning_tokens);
   const input = tokenCount(u.prompt_tokens);
   const output = tokenCount(u.completion_tokens);
-  if (input === null && output === null) return null;
+  if (input === null || output === null) return null;
   return {
     type: "usage",
-    ...(input !== null ? { inputTokens: input } : {}),
-    ...(output !== null ? { outputTokens: output } : {}),
+    inputTokens: input,
+    outputTokens: output,
     ...(read !== null ? { cacheReadInputTokens: read } : {}),
     ...(write !== null ? { cacheWriteInputTokens: write } : {}),
     ...(reasoning !== null ? { reasoningOutputTokens: reasoning } : {}),
-  } as ModelOutput & { type: "usage" };
+  };
 }
 
 /** 带图消息的 wire 形状：content 从字符串换成 OpenAI 的 parts 数组。
