@@ -191,6 +191,16 @@ describe("M3c sequencer 纯函数", () => {
     expect(parseVerdict("没有结论行")).toBe("unspecified");
   });
 
+  it("parseVerdict：值前粗体与引用块写法（verdict: **pass** / > verdict: pass），正文中提到 verdict 不误判", () => {
+    expect(parseVerdict("verdict: **pass**")).toBe("pass");
+    expect(parseVerdict("verdict: **fail**")).toBe("fail");
+    expect(parseVerdict("## 评审\nverdict: **pass**\n其余无关行")).toBe("pass");
+    expect(parseVerdict("> verdict: pass")).toBe("pass");
+    expect(parseVerdict("> verdict: fail")).toBe("fail");
+    expect(parseVerdict("正文里提到 verdict: pass 这个词只是讨论契约")).toBe("unspecified");
+    expect(parseVerdict("本次 verdict: fail 是引用其它报告时的旧说法，不是本行契约")).toBe("unspecified");
+  });
+
   it("concatStageTask：[harness] 标注 + 前环报告拼接 + 超长截断", () => {
     const out = concatStageTask("评审前环产出", "worker-1", "## 结论\n一切正常");
     expect(out.startsWith("评审前环产出")).toBe(true);

@@ -230,10 +230,11 @@ function parseToolList(v: unknown): string[] {
  *  两支同名而字面量集不同时，读一处会以为是读两处。 */
 export type ProseVerdict = "pass" | "fail" | "unspecified";
 
-/** 从结构化报告解析 verdict 行（/^verdict\s*[:：]\s*(pass|fail)$/im；锚定行首防正文误伤）。
+/** 从结构化报告解析 verdict 行（行首锚定防正文误伤；值前允许可选 markdown 强调符
+ *  与行首引用符 `>`，但不放宽成「全文任意位置出现 verdict 就算数」）。
  *  捕获组归一小写（verdict: PASS 与 pass 同义——大小写不敏感匹配的语义闭环）。 */
 export function parseVerdict(report: string): ProseVerdict {
-  const m = report.match(/(^|\n)[ \t]*(?:[*_-]*\s*)?verdict(?:[*_-]*)?[ \t]*[:：][ \t]*(pass|fail)\b/im);
+  const m = report.match(/(^|\n)[ \t]*(?:>\s*)?(?:[*_-]*\s*)?verdict(?:[*_-]*)?[ \t]*[:：][ \t]*(?:\*\*|__|[*_])?\s*(pass|fail)\b/im);
   if (!m) return "unspecified";
   return m[2]!.toLowerCase() === "pass" ? "pass" : "fail";
 }
