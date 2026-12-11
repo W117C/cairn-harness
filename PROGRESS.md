@@ -46685,3 +46685,35 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 2. **崩溃残迹只有告警没有修复路径**（第 1379 页加的 `checkMemoryConsistency` 只报告）。孤儿正文永远召回不到（索引是唯一地图），幽灵索引行永远指向不存在的正文，用户与模型都不会被通知，也没有修复入口。
    - 修法形状：在巩固 pass 里做确定性修复（只补索引行 / 只删幽灵行），或写路径加 intent 记录 + 启动回放。
    - **为什么没做**：这是「擅自改用户记忆」的边界问题，要单独裁。
+
+
+
+## 2026-12-11 · 第 1400 页：台账第 1393 页 16 项清账（11 修 1 量频不改 0 残留）
+
+第 1393 页列 16 项，第 1394–1398 页已修 5 项（#2 锁键归一 / #6 抬头行码点 / #10 审批卡预算 / #12 Gemini 两路用量 / #14 空 tool_calls）。本轮续工把剩下 11 项全部处理完，逐条一笔提交、逐条撤修复转红自证：
+
+**记忆面（4 条）**
+- **#4 巩固休眠双重衰减**：consolidate 先 decayStrength 再把已衰减值喂回 shouldDormant 内部二次衰减，条目早约 12 天休眠。改传锚点原账 prev，只衰减一次；临界点 51 天判卷（单次 0.2955>0.25 不休眠、双重 0.0873 误判）。凭证 `f7d41da7`。
+- **#5 hybrid 丢单命中收紧**：词面路径有 passesRecallFloor，hybrid 路径没有——审计实测同数据 lexical 选 0、hybrid 选 2。词面有证据（matched 1 个常见词 df>1）时语义分不得单独放行；词面为零的改写命中仍靠语义分入选（不堵死 hybrid）；休眠路径与词面唤醒同尺不新收紧，注释写明裁决。凭证 `627a810d`。
+- **#1 跨进程无锁（P0）**：两进程各写 25 topic 丢一半索引（实测 26 行）。serializeOn 保持纯进程语义，新 serializeOnDisk 固定「进程内链 → 磁盘锁」锁序、AsyncLocalStorage 判重入、快路判读在进链前（放链内自死锁，判卷实测踩过）；语义选「等带总帽」跟会话面 session-mutation-lock（2s 轮询形、120s 帽），不照 local-backend 的活锁抛错。总帽写死 120000 未 import WAIT_TIMEOUT_DEFAULT_MS：该常量在 orchestrator-join 的静态闭包里回指 store.ts，直接 import 致 memory-check TDZ 崩（实测）。锁目录建在记忆目录 `.memory-write.lock/`，listTopics 只认 .md 天然过滤；根三文件锁粒度实际是目录级（更粗、安全），偏细留后续。凭证 `d006633c`。
+- **#3 崩溃残迹修复**：巩固 pass 内确定性修复——删幽灵索引行、补孤儿索引行（正文不碰，只改地图不修领土），一次内存重写一次原子写，索引读走 fail-closed，超限整段放弃点名 unrepaired。契约同步：canary（consolidate.ts 头注释 + memory-consolidation 测试头 + memory-check I4）三处目录都不带合规残迹，健康目录零改动、判卷断言本身未动；补行 digest 取首个非空行（取 split("
+")[0] 得空行、复检仍报孤儿——钉死这个坑）。凭证 `1a8a4a3c`。
+
+**loop/supervise 面（4 修 1 量频）**
+- **#16 parseVerdict 粗体/引用块**：值前强调符（`**`/`__`/`*`/`_`）与行首引用符 `>` 放行，行首锚点保留，正文句中含 verdict 不误判。凭证 `88a32f51`。
+- **#9 verdict 被头部裁剪吃掉**：worker-finish 是汇入口（下游 supervise/sequencer 两处解析已裁文本），新增 clipWorkerReportWithVerdict 裁前先解析、契约行丢失时双份预留落回末尾；ClippedSummary 与 artifacts.report 形状零改动，截断提示文案逐字不变。凭证 `e0ccb560`。
+- **#8 supervise 凭据单通道**：两候选选 (a) 角色书（(b) 动信任键语义是安全面）——implement 角色书补 verdict 契约行并写清判据（完成且自验通过→pass、未完成/自验失败→fail）；gate=false 与 ringVerdict 规则（凭据优先、stale 不回落）一字未动，契约行不能顶机器由判卷钉死。凭证 `56839d98`。
+- **#15 waitForAgentTerminal 无超时**：加可选 {timeoutMs, signal}，不传参=旧无限等（waitForAgents 外层 race 与 race 后台逐字不变）；传 {} 取 120s 缺省上界，三处环同步点显式传。超时 status="timeout"、abort="cancelled"（不用 failed，failed 进级联判据会污染升档）；等待表只摘自己；477 行后台裁决不传参（已在 raceDeadline+root.signal 两道收束内，内层超时会误杀候选）。凭证 `66f3acb2`。
+- **#7 截断续跑 stale（量频后不改）**：真实语料 78 文件/177 run，turn_truncated 0 行、精确缺陷形状 0/177（0.000%）；次级语料outputs 精确形状亦 0。按纪律不改 loop 语义，loop.ts 注释钉读数与回头切法 (a)，判卷钉 stale 现状并写明「读数变化须翻本条」。凭证 `7248153e`。
+
+**provider 面（2 条，含一笔中途断裂续完）**
+- **#13 三适配器端点归一**：anthropic/gemini baseURL 按配置示例填 …/v1 曾拼成 /v1/v1；openai chatCompletionsEndpoint 对带 query 端点把后缀拼到 query 后。三家同口径归一（去尾斜杠→已全后缀原样→已版本尾只补尾段→否则补全），openai 改 URL-aware 只对 pathname 拼后缀、query 原样，无 query 输出与既有判卷逐字一致。核 provider-config 无 /v1 强校验，填法都进得来。凭证 `a2ee2b59`。
+- **#11 usage 缺报折 0**：分两笔——`44064a77` 先收 openai 双路缺报不发事件（单路发缺字段半截事件，靠 as 强转）；续完 `d16f69d0` 收严为任一路缺报不发事件（UsageEvent 双必填，半截事件毒消费方裸算术 orchestrator/goal 的 `+= inputTokens`），删 as 强转让类型守，anthropic/gemini 发事件条件同步收成双路齐备。首笔会话连接中途断在回报，代码与残留测试在工作树，续完时先核残留一致再动，44064a77 未 amend 未 revert。
+
+**收尾针脚**
+- **anthropic 总量针脚重指**：d16f69d0 改形使 anthropic-total-excludes-cache-buckets 针脚失效（变异必然不生效），find/replace 改指新文本、变异意图不变（总量排除 cache 分块），故意改错一位自证门转红留痕。凭证 `0ac29de1`。
+
+**验证边界（如实登记）**
+- 每条均跑了目标判卷 + 相关子集 + typecheck 0 报错 + 撤修复转红；收口单跑 mutate-needles-check（改前阻断 1→重指后阻断 0）、docs-check（exit=0）、memory-check（全部通过）三道便宜门，顺序跑未并发。
+- **未跑**：全量 test:capped、pnpm gates 全量、head-cert、mutate-verify（量 HEAD 的那两道按仓规矩要干净树，本轮工作树有 outputs 未跟踪目录）——以上读数不引用、不冒充全量绿。本轮 14 笔代码/测试提交（f7d41da7…0ac29de1）均未 push。
+- 第 1399 页那两条「仍未修」自本页起作废：跨进程锁与残迹修复均已落地（#1/#3 凭证在上）。
