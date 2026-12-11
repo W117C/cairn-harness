@@ -1161,6 +1161,12 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // 缺省开（与 `autoVerify` 同族：这是「把话说完」，不是可选增强）；
       // 关掉它 `truncationRepair: false` 就逐字回到旧行为。
       // 用户输入优先闸（三处之三）：截断续跑同样让路——用户已经在说下一件事了。
+      // 第 1393 页 #7 有界缺口（2026-12-11 量频，不改行为只钉读数）：本段执行时收束闸可能已拍过
+      // 一拍绿；续跑轮若再写盘，非质量档 run 不补拍（firstBeat 已假、repairBeat 依赖 red 才置的
+      // repairPending、qualityRefresh 只认 requireGreenVerify），workerVerificationEvidence 判 stale。
+      // 真实语料 .agent/sessions 78 文件/162504 行/177 run 中 turn_truncated 0 行、该形状 0 次
+      // （0.000%）；脚本语料 outputs 206 run 精确形状亦 0 次。若真实读数变化须回头修本条
+      // （最小切法 a：续跑 continue 前按 wroteSinceAutoBeat 等价置 repairPending，受两拍上限约束）。
       if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {
         truncationRepairBeats += 1;
         truncatedThisRun = false;
