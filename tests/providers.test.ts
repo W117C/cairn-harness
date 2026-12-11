@@ -424,6 +424,41 @@ describe("DeepSeek 预设 wire 形状", () => {
 
 /* 预算侧的模型解析（双态 + 保守）：路由用 resolveModel（未知即抛），预算用 findSpecByNameOrId
    （查不到就走缺省帽），两者用途不同故行为不同。 */
+describe("空 tool_calls 帧不得关掉流内重试", () => {
+  // 实测：首帧带 `tool_calls: []`、随后连接中断 ⇒ 旧写法 `if (delta?.tool_calls) emitted = true`
+  // （空数组是 truthy）把 emitted 置真，流内重试门 `if (emitted || ...) throw err` 于是**永久关掉**
+  // 这一轮的重放机会。空帧什么都没产出，不该算「已经吐过东西」。
+  it("首帧空 tool_calls + 随后断流 ⇒ 仍然重放一次并成功", async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits += 1;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (hits === 1) {
+        res.write("data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [] } }] }) + "\n\n");
+        setTimeout(() => res.destroy(), 20);
+        return;
+      }
+      res.write("data: " + JSON.stringify({ choices: [{ delta: { content: "重放成功" } }] }) + "\n\n");
+      res.write("data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] }) + "\n\n");
+      res.write("data: [DONE]\n\n");
+      res.end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const evs = await collect(streamOpenAI(USER, {
+        apiKey: "k",
+        baseURL: "http://127.0.0.1:" + String(port),
+      }, []));
+      expect(hits, "断流后没有重放（空 tool_calls 帧把重试门关了）").toBe(2);
+      const text = evs.filter((e): e is AssistantDeltaEvent => e.type === "assistant_delta").map((e) => e.text).join("");
+      expect(text, "重放那一轮的内容没出来").toContain("重放成功");
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
 describe("停止原因词表：Gemini 官方枚举必须认得", () => {
   // 2026-12-10 实测：表里把 `SPII` 写成 `spi`，而归一会先小写 ⇒ `"SPII"`→`"spii"` 与 `"spi"`
   // 永远不相等 ⇒ 这条键没有任何上游能命中，被内容策略拦下的一轮退化成 unknown（零证据）。

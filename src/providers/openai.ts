@@ -481,7 +481,10 @@ export async function* streamOpenAI(
               emitted = true;
               yield { type: "assistant_delta", callId: callId2, text: delta.content };
             }
-            if (delta?.tool_calls) {
+            // 空数组是 truthy ⇒ 旧写法对一帧 `tool_calls: []` 也会把 emitted 置真，然后
+            // 第 527 行的流内重试门（`if (emitted || ...) throw err`）永久关掉这一轮的重放机会。
+            // 实测：首帧带 `tool_calls: []`、随后连接中断 ⇒ 旧写法直接抛；新写法重放一次。
+            if (delta?.tool_calls !== undefined && delta.tool_calls.length > 0) {
               emitted = true;
               for (const tc of delta.tool_calls) {
                 const key = toolCallKey(tc);
