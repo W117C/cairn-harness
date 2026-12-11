@@ -38,7 +38,18 @@ const OUTCOMES: Readonly<Record<string, TurnOutcome>> = {
   blocklist: "content_blocked", // gemini
   prohibited_content: "content_blocked", // gemini
   recitation: "content_blocked", // gemini
-  spi: "content_blocked", // gemini
+  // `SPII`（敏感个人信息）—— 2026-12-10 修：这里原先写成 `spi`，而归一化会先小写
+  // （`raw.trim().toLowerCase()`），`"SPII"` → `"spii"` 与 `"spi"` **永远不相等**
+  // ⇒ 这条键没有任何上游能命中，真实被拦的一轮退化成 unknown（零证据）。
+  spii: "content_blocked", // gemini
+  image_safety: "content_blocked", // gemini
+  language: "content_blocked", // gemini：不支持的语言，与 recitation 同族的内容面拦停
+  // **故意不收录**（2026-12-10 说明缺口，不猜）：
+  //  · `MALFORMED_FUNCTION_CALL`——模型想调工具但参数坏了。它不是内容策略拦停，把它归
+  //    `content_blocked` 是把一种坏说成另一种坏（自造证据）。真正的代价是这一轮零 `tool_call`
+  //    也零截断证据，loop 会当成「模型说完了」静默收束；要修得新开一类结局（会动
+  //    TurnTruncation 联合类型与全部消费者），留案不在这一轮硬塞。
+  //  · `OTHER`——名字本身就是「未分类」，归任何一种具体结局都是编。
 };
 
 /** 把 provider 原生停止原因解码成中立结局。缺失 / 非字符串 / 未收录 → "unknown"。 */
