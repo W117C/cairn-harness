@@ -12,7 +12,24 @@
 
 ---
 
-## [未发布]
+## 0.2.1 — 2026-12-11
+
+桌面端内测补丁版：记忆面与 provider 面的一批实测缺陷收口（详见台账第 1376–1400 页）。
+仍为 ad-hoc、未公证。
+
+### 修复
+
+- **记忆不再静默丢数据**：同进程软链工作区下两把锁收成一把、跨进程写加磁盘锁、
+  读不到索引/正文时 fail-closed（不再一次读失败抹掉整份索引）、
+  崩溃残迹（孤儿正文/幽灵索引行）在巩固时确定性修复、休眠判定不再双重衰减、
+  hybrid 召回补词面单命中收紧。
+- **用量口径分开「没上报」与「真零」**：任一路缺报不发半截用量事件；
+  Gemini 的 candidates 与 thoughts 两路各自累计（末帧不再抹掉思考量）。
+- **supervise 判据补齐**：worker 报告裁剪前先解析 verdict（不再被头部裁剪吃掉）、
+  implement 角色书补 verdict 契约行（凭据缺席时不再恒 escalate）、
+  审批卡把「未配置预算」如实印成未配置（不再印 `budget=$0`）。
+- **端点归一**：三适配器对 `/v1` 尾缀与 query 段不再拼出 `/v1/v1` 或后缀错位。
+- **等待有界**：环同步等待补超时/abort 口径（不再无限挂父 turn）。
 
 ### 新增
 
@@ -86,3 +103,4 @@
 -->
 [未发布]: https://github.com/W117C/cairn-harness/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/W117C/cairn-harness/releases/tag/v0.1.0
+[0.2.1]: https://github.com/W117C/cairn-harness/releases/tag/v0.2.1
