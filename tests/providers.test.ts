@@ -537,6 +537,63 @@ describe("Gemini usage：candidates 与 thoughts 两路各自累计", () => {
   });
 });
 
+describe("OpenAI usage 缺报：没上报不折成 0（与 anthropic/gemini 同口径）", () => {
+  // PROGRESS 2026-12-11 第 1393 页第 11 条：usage 把「没上报」折成 0，按 0 计价。
+  // 兼容网关只报 total_tokens、不报 prompt/completion 时，旧写法得到 {input:0, output:0}
+  // 的假零事件——消费方（loop/orchestrator/budget）按真实零累加、按零计价。
+  // anthropic/gemini 早已是「两路主分块都缺报 ⇒ 不发 usage 事件」；这里钉 openai 对齐同一口径：
+  // 双路缺报 ⇒ 无 usage 事件；任一路在场 ⇒ 发事件，缺报路不落 0（字段缺席）。只报 total 时两路都不编造拆分。
+  const streamOnce = (usageJson: string): Promise<AgentEvent[]> =>
+    collect(streamOpenAI(USER, { apiKey: "test", fetchImpl: stubFetch([
+      'data: {"choices":[{"delta":{"content":"hi"}}]}',
+      `data: {"usage":${usageJson}}`,
+      "data: [DONE]",
+      "",
+    ]) }, []));
+
+  it("只报 total_tokens（prompt/completion 全缺）⇒ 不发 usage 事件（不出现 input=0&output=0 假零）", async () => {
+    const events = await streamOnce('{"total_tokens":42}');
+    expect(usageOf(events), "双路缺报却发出了 usage 事件（假零）").toBeUndefined();
+  });
+
+  it("usage 对象在场但两路皆空 ⇒ 不发 usage 事件", async () => {
+    const events = await streamOnce("{}");
+    expect(usageOf(events), "空 usage 对象却发出了 usage 事件").toBeUndefined();
+  });
+
+  it("双报的正常帧逐字不变（input/output 原样，旧行为护栏）", async () => {
+    const events = await streamOnce('{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}');
+    const usage = usageOf(events);
+    expect(usage?.inputTokens).toBe(100);
+    expect(usage?.outputTokens).toBe(5);
+  });
+
+  it("只报 prompt 不报 completion ⇒ 发事件且 outputTokens 不落 0（缺字段）", async () => {
+    const events = await streamOnce('{"prompt_tokens":100}');
+    const usage = usageOf(events);
+    expect(usage, "prompt 在场应发 usage 事件").toBeDefined();
+    expect(usage?.inputTokens).toBe(100);
+    expect("outputTokens" in usage!).toBe(false);
+  });
+
+  it("只报 completion 不报 prompt ⇒ 发事件且 inputTokens 不落 0（缺字段）", async () => {
+    const events = await streamOnce('{"completion_tokens":7}');
+    const usage = usageOf(events);
+    expect(usage, "completion 在场应发 usage 事件").toBeDefined();
+    expect(usage?.outputTokens).toBe(7);
+    expect("inputTokens" in usage!).toBe(false);
+  });
+
+  it("真零上报不被误杀：prompt_tokens/completion_tokens 显式 0 ⇒ 仍发事件且为 0", async () => {
+    const events = await streamOnce('{"prompt_tokens":0,"completion_tokens":0}');
+    const usage = usageOf(events);
+    expect(usage, "显式上报 0 是真零，不是缺报").toBeDefined();
+    expect(usage?.inputTokens).toBe(0);
+    expect(usage?.outputTokens).toBe(0);
+  });
+});
+
+
 describe("停止原因词表：Gemini 官方枚举必须认得", () => {
   // 2026-12-10 实测：表里把 `SPII` 写成 `spi`，而归一会先小写 ⇒ `"SPII"`→`"spii"` 与 `"spi"`
   // 永远不相等 ⇒ 这条键没有任何上游能命中，被内容策略拦下的一轮退化成 unknown（零证据）。
