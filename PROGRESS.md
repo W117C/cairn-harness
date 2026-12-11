@@ -46605,3 +46605,28 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 **④ 测试预算撞帽**：`tests/mutate-shards.test.ts` 的重工作用例满载全量跑实测 34.0s 撞了 30s 帽（单跑同一用例 18.5s、55 条全绿）。这条比任何用例都重（两次真 worktree add + 两次 tsx 冷启），而 30s 恰是全局 `testTimeout` 同一档 ⇒ 满载下必红。预算抬到 60s，**断言一条不改**。
 
 凭证：`11cdf182`（①）、`0540f5a7`（②）、`ca2c4e11`（③）、`5051f994`（④）
+
+## 2026-12-11 · 第 1395 页：effectiveBoundary 只扫边界 / 审批卡预算读数 / 一条已裁定的「不修」
+
+**① `effectiveBoundary` 不再为取一个整数建全量投影（8.8×）**
+
+- 原实现 `return project(events).boundary;` —— 而 `project` 为了别的目的会把**每一行**装成 `{ id, event }` 再累积一遍补丁表，只为取一个整数就要 61k 次分配。
+- 实测（61,649 事件真实会话 `.agent/sessions/会话 2026-11-03 12:32:49 #4.jsonl`，9 轮取中位数）：全量投影 **2.690ms** → 只扫边界 **0.304ms**（**8.8×**）。调用点是 `src/agent/context.ts` 每轮取 verify 声明，属请求热路径。
+- 语义逐字等价（否则验的是另一条规则）：非回退行且未回退 ⇒ 边界 = 行号；回退行 ⇒ 边界 = 目标并进入「已回退」态（之后的行不推进边界）；三类非法目标（非整数 / <1 / 越过当前边界）的校验与 `ProjectionError` 文案一个字都不改。
+- 判卷 7 条（`tests/projection-boundary-scan.test.ts`），其中一条是**跨实现对照**：`effectiveEvents(events).length` 恒等于旧 `project(...).boundary`（kept 里装的恰是 id 1..boundary）——比逐格写死期望值更能抓住「两次改判据漂移」。
+
+**② supervise 审批卡把「未配置预算」印成 `budget=$0`**
+
+- `maxBudgetUsd: 0` 是 `src/main/settings.ts` 的缺省值 = **未配置**；`src/main/agent-runner.ts` 只在 `maxBudgetUsd > 0` 时才给 orchestrator 传 budget，而 `src/agent/orchestrator-budget.ts` 的闸是 `if (!b || !(b.maxUsd > 0)) return false;` ⇒ 0 一路等于「成本闸恒放行」，即**没有上限**。
+- 旧渲染 `" budget=$" + String(c.budget)` 把 0 印成 `budget=$0`，人在 supervise 的**唯一人类决策点**上读到的是「这轮花不了一分钱」——与真实约束**相反**。这是审批依据与真实约束相反，不是文案瑕疵。
+- 修法：0 与非有限值一律渲染成「未配置（无上限）」；正数照旧印金额。判卷 3 条（`tests/supervise-approval-budget.test.ts`）。撤掉修复实测 1 条红。
+
+**③ 一条**已裁定的「不修」**
+
+- perf 审计报「`redactEventForLog` 每事件跑两次（`src/agent/loop.ts` 与 `src/events/log.ts` 各一次，4.45µs/次）」。**这条 2026-11-19 已明确裁定**，注释写在 `loop.ts` 的 `events.append` 里：扫描面要**原件**（脱敏后的串认不出密钥，那道闸就静默空转了），盘要**副本**，并成一次就要跨面共享中间产物，省下的 CPU 远不值「每面边界自洽」这条不变量。审计没读到那段注释——**不改**，也不重开。
+
+**④ 一条 concurrent-run 教训**
+
+- 我一边跑 `pnpm gates` 一边手动跑 `pnpm supervisor-check`，后者的 E1–E5 把 `fixtures/todo-app` 当 workspace，中间态让 `tests/replay-faces.test.ts` 的「跑前跑后整棵树逐字节不变」判据变红。**这不是回归**：清完残迹后同一用例 3/3 绿。纪律：`supervisor-check` 不许与 `gates` 并发。
+
+凭证：`e45d7c3f`（①）、`902c2e70`（②）
