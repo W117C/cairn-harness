@@ -113,7 +113,9 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/tool-result-malformed.test.ts",
     desc: "落盘回执用隐式 String() ⇒ 缺 output 落成字面量 undefined、对象落成 [object Object]：模型拿到一条『有回执但读不懂』的 tool_result",
-    apply: (s) => s.replace("          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,", "          output: redactSecrets(String(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,"),
+    // 2026-12-11 重指：01a0c052 在这一行插进了 serialReadNote（串行读提醒），锚点随之漂移。
+    // 变异意图不变——仍把 readToolOutput 换成隐式 String()，其余提醒照旧。
+    apply: (s) => s.replace("          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,", "          output: redactSecrets(String(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,"),
     expectFail: "★ output = 对象 ⇒ **序列化出来**（不是 [object Object]）",
   },
   {
@@ -420,7 +422,9 @@ export const MUTATIONS = [
     // 针脚随「stuck/drift 经验提醒」与 f6ed0552 重指：落盘那一行仍是
     // readToolOutput(result.output) 取料；变异体只丢掉 repeatNote（其余提醒照旧），
     // 被守护的「重复提示必须挂上」没有变。
-    apply: (s) => s.replace("output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,", "output: redactSecrets(readToolOutput(result.output) + postContext + stuckExperienceNote + driftExperienceNote).text,"),
+    // 2026-12-11 重指：01a0c052 插进 serialReadNote 后锚点漂移。变异意图不变——只丢 repeatNote，
+    // 其余提醒（含串行读提醒）照旧，被守护的仍是「重复提示必须挂上」。
+    apply: (s) => s.replace("output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,", "output: redactSecrets(readToolOutput(result.output) + postContext + serialReadNote + stuckExperienceNote + driftExperienceNote).text,"),
     expectFail: "同一调用连败 3 次：提示挂在那条 tool_result 尾部，前两次一字不加",
   },
   {

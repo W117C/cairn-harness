@@ -458,7 +458,9 @@ export const MUTATIONS = [
     src: "src/agent/supervisor.ts",
     test: "tests/supervise-ring-verdict.test.ts",
     desc: "越界判据不再落畸形桶（恢复旧守卫里无生产者的那一支）⇒ 没人造得出的判据换来一次真钱重试",
-    apply: (s) => s.replace("if (ctx.verdict !== \"pass\" && ctx.verdict !== \"fail\") {", "if (ctx.verdict !== \"pass\" && ctx.verdict !== \"fail\" && ctx.verdict !== \"error\") {"),
+    // 2026-12-11 重指：088a71e5 把 pass 收口提到环数判据之前，这里收窄成只判 fail。
+    // 变异意图不变——把已删的「error」那一支加回来，让没人造得出的判据换来一次真钱重试。
+    apply: (s) => s.replace("if (ctx.verdict !== \"fail\") {", "if (ctx.verdict !== \"fail\" && ctx.verdict !== \"error\") {"),
     expectFail: "越界判据（已删的「error」那一支，全仓无生产者）⇒ escalate，不再与 fail 同路烧一次重试",
   },
   // ---- 09-24 写向判据收成一份（`src/agent/write-face.ts`）：四处清单漂移里最贵的两格 ----
@@ -875,7 +877,12 @@ export const MUTATIONS = [
     src: "src/events/log.ts",
     test: "tests/events-tail-repair.test.ts",
     desc: "回滚基线取在尾修复之前 ⇒ 取消会把刚补回的完整尾事件一起截掉",
-    apply: (s) => s.replace("const checkpoint = (await cur.stat()).size;", "const checkpoint = 0;"),
+    // 2026-12-11 重指：fa687076（原提交 79367746 的合并笔）之后，无 signal 的 append 不再 fstat，
+    // 锚点变成三元式。变异意图不变——把回滚基线抹成 0，等于退回「尾修复之前」那个位置。
+    apply: (s) => s.replace(
+      "const checkpoint = options?.signal !== undefined ? (await cur.stat()).size : 0;",
+      "const checkpoint = 0;",
+    ),
     expectFail: "取消发生在事件写入之后：只回滚本次追加，不退回尾修复前",
   },
   {

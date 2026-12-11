@@ -494,9 +494,11 @@ export const MUTATIONS = [
     src: "src/agent/memory/store.ts",
     test: "tests/remember.test.ts",
     desc: "topic replace 精确命中检查被拆（不匹配也静默改写，报错重试语义失效）",
+    // 2026-12-11 重指：ea774ea0 把写路径的正文读取换成了三态版 readTopicBodyForWrite
+    // （读失败要抛，不许折成 null）。变异意图不变——仍拆掉精确命中检查，让不匹配也静默改写。
     apply: (s) => s.replace(
-      "    const current = await readTopicBody(dir, topic, opts);\n    if (current === null || current !== expected) return { matched: false, current };",
-      "    const current = await readTopicBody(dir, topic, opts);\n    if (false) return { matched: false, current };",
+      "    const current = await readTopicBodyForWrite(dir, topic, opts);\n    if (current === null || current !== expected) return { matched: false, current };",
+      "    const current = await readTopicBodyForWrite(dir, topic, opts);\n    if (false) return { matched: false, current };",
     ),
     expectFail: "replace 不命中 → old_content_mismatch（消息可区分）",
   },
