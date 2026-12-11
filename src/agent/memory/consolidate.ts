@@ -131,7 +131,10 @@ export async function consolidateMemoryDir(opts: {
       const baseStrength = modifiedNewer ? Math.max(prev.strength, WAKE_STRENGTH) : prev.strength;
       const strength = decayStrength(baseStrength, anchor, opts.nowISO);
       if (strength < baseStrength) decayed += 1;
-      const dormant = modifiedNewer ? false : (prev.dormant === true || shouldDormant({ ...prev, strength }, opts.nowISO));
+      // 休眠判定必须喂锚点原账 prev（量纲：lastRetrieved 那刻的强度），让 shouldDormant 内部按同一锚点衰减恰好一次。
+      // 上面已算好的 strength 是衰减到 now 的当前值，只供 decayed 计数；再喂回去会二次衰减、提前误判休眠。
+      // 非 modifiedNewer 时 anchor === prev.lastRetrieved，两个锚点一致——这正是传 prev 原值的成立条件。
+      const dormant = modifiedNewer ? false : (prev.dormant === true || shouldDormant(prev, opts.nowISO));
       if (dormant && prev.dormant !== true) dormantMarked.push(t.topic);
       // 不把衰减值写回：`strength` 的契约是「lastRetrieved 那一刻的强度」，读者
       // （retrieval / semantic / shouldDormant）每次按锚点惰性衰减。写回等于把同一段
