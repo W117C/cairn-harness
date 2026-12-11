@@ -79,6 +79,36 @@ function project(events: readonly AgentEvent[]): Projection {
   };
 }
 
+/** 校验一条回退标记的目标行号（**两份投影实现的唯一判据源**）。
+ *
+ *  为什么要抽出来（2026-12-11）：`effectiveBoundary` 为了省掉全量投影复制了这套校验，两份一模一样的代码
+ *  立刻让变异针脚 `if (target > boundary) {` 命中两处 ⇒ 变异只改第一处，第二处静默逃检（门里冒了
+ *  「针脚命中 2 处，需人工复认」）。校验只有一份，判据就不可能漂。
+ *
+ *  三条规则与 ProjectionError 的 code / 文案逐字不变（它们是对外契约，改一个字都是行为变更）：
+ *   1. 必须是整数；2. 必须 ≥ 1；3. 不得越过**当前**边界（被丢掉的行不推进边界 ⇒ 指向它们就是越界）。 */
+function rewindTargetOf(e: { to_event_id?: unknown }, id: number, boundary: number): number {
+  const target = e.to_event_id;
+  if (typeof target !== "number" || !Number.isInteger(target)) {
+    throw new ProjectionError(
+      "rewind-invalid-target",
+      `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
+    );
+  }
+  if (target < 1) {
+    throw new ProjectionError(
+      "rewind-invalid-target",
+      `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
+    );
+  }
+  if (target > boundary) {
+    throw new ProjectionError(
+      "rewind-out-of-range",
+      `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(boundary)} 条）`,
+    );
+  }
+  return target;
+}
 function projectRaw(events: readonly AgentEvent[]): RawProjection {
   // kept = 有效历史**候选**：除回退标记外的所有行（按 id 升序，恒为日志前缀）。
   // 元数据补丁也留在里面：补丁要从**有效集合**里累积（回退砍掉后缀 ⇒ 补丁随之回滚）。
@@ -92,25 +122,7 @@ function projectRaw(events: readonly AgentEvent[]): RawProjection {
     const id = i + 1; // 1-based 行号口径：事件 id = 落盘行号
     const e = events[i]!;
     if (isRewind(e)) {
-      const target = e.to_event_id;
-      if (typeof target !== "number" || !Number.isInteger(target)) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
-        );
-      }
-      if (target < 1) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
-        );
-      }
-      if (target > boundary) {
-        throw new ProjectionError(
-          "rewind-out-of-range",
-          `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(boundary)} 条）`,
-        );
-      }
+      const target = rewindTargetOf(e, id, boundary);
       // 截断：只留 id ≤ target 的行（历史恒为日志前缀，截断只砍后缀）。
       while (kept.length > 0 && kept[kept.length - 1]!.id > target) kept.pop();
       boundary = target; // 边界水位 = 截断点（被丢弃的行不再推进它：指向那些行 ⇒ 越界）
@@ -195,25 +207,7 @@ export function effectiveBoundary(events: readonly AgentEvent[]): number {
     const id = i + 1;
     const e = events[i]!;
     if (isRewind(e)) {
-      const target = e.to_event_id;
-      if (typeof target !== "number" || !Number.isInteger(target)) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 不是整数：${JSON.stringify(target)}`,
-        );
-      }
-      if (target < 1) {
-        throw new ProjectionError(
-          "rewind-invalid-target",
-          `session_rewind（第 ${String(id)} 行）的 to_event_id 必须 ≥ 1：${JSON.stringify(target)}`,
-        );
-      }
-      if (target > boundary) {
-        throw new ProjectionError(
-          "rewind-out-of-range",
-          `session_rewind（第 ${String(id)} 行）指向第 ${String(target)} 条，越过当前边界（第 ${String(boundary)} 条）`,
-        );
-      }
+      const target = rewindTargetOf(e, id, boundary);
       boundary = target;
       rewound = true;
       continue;

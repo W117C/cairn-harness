@@ -1212,7 +1212,9 @@ export const MUTATIONS = [
     test: "tests/event-semantics.test.ts",
     desc: "回退越界不抛（`to_event_id` 越过当前边界也照收）⇒ 一条坏控制记录让整份历史变得不可判读，"
       + "而读侧照样给出一份看着没事、其实算错的历史（ADR 0005 §5「坏控制记录一律抛」）",
-    apply: (s) => s.replace("      if (target > boundary) {", "      if (false) {"),
+    // 2026-12-11 重指：校验抽成了 rewindTargetOf（`effectiveBoundary` 为省掉全量投影也走它），
+    // 缩进从 6 格变 4 格。变异意图不变——越界检查被拆掉，坏控制记录照收。
+    apply: (s) => s.replace("  if (target > boundary) {", "  if (false) {"),
     expectFail: "回退指向末尾之后 → 抛（rewind-out-of-range）",
   },
   {
