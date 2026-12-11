@@ -1,14 +1,17 @@
 // M7 consolidate.ts + store.ts 强度账/索引读侧的判卷面：
-// · 巩固只写 memory-stats.json，topic 正文与 MEMORY.md 一个字节都不动（canary）；
+// · 巩固 canary（新契约）：正文逐字不变；健康目录索引逐字不变；有残迹时只在 MEMORY.md 里
+//   删幽灵行/补孤儿行（崩溃残迹确定性修复），正文不碰；
 // · 衰减/休眠落账语义、陈账清理、损坏账本按空账继续；
 // · 查重（同 type + 词集 Jaccard）与「合并条子」的措辞口径（只指 remember op=replace）。
 import { describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  INDEX_MAX_LINES,
   MEMORY_INDEX,
   MEMORY_STATS_FILE,
+  checkMemoryConsistency,
   indexLine,
   listTopics,
   parseIndex,
@@ -369,6 +372,76 @@ describe("查重：相反极性的决议不报成可合并重复", () => {
       await writeTopic(dir, "retry-b", "project", "必须重试且禁止删除日志", NOW);
       const report = await consolidateMemoryDir({ dir, nowISO: NOW });
       expect(report.duplicates).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("consolidateMemoryDir：崩溃残迹确定性修复（修索引地图、正文不碰）", () => {
+  it("幽灵行删、孤儿补行、正常正文逐字不变、报告点名；第二遍零改动", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "keep-a", "project", "正常条目甲正文", NOW);
+      await writeTopic(dir, "keep-b", "project", "正常条目乙正文", NOW);
+      await writeTopic(dir, "gone-ghost", "project", "将被手工删掉正文的条目", NOW);
+      const keepA = await readFile(join(dir, "keep-a.md"), "utf8");
+      const keepB = await readFile(join(dir, "keep-b.md"), "utf8");
+      const orphanDoc = "---\ntype: project\nmodified: " + NOW + "\n---\n\n孤儿正文首行要进索引摘要\n正文第二行";
+      await rm(join(dir, "gone-ghost.md"));
+      await writeFile(join(dir, "orphan-one.md"), orphanDoc, "utf8");
+      const beforeConsistency = await checkMemoryConsistency(dir);
+      expect(beforeConsistency).toEqual({ ghostIndex: ["gone-ghost"], orphanBody: ["orphan-one"] });
+
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.ghostIndexRemoved).toEqual(["gone-ghost"]);
+      expect(report.orphanIndexed).toEqual(["orphan-one"]);
+      expect(report.unrepaired).toEqual([]);
+
+      const index = await readFile(join(dir, MEMORY_INDEX), "utf8");
+      expect(parseIndex(index).map((e) => e.topic)).not.toContain("gone-ghost");
+      expect(parseIndex(index).map((e) => e.topic)).toContain("orphan-one");
+      expect(parseIndex(index).find((e) => e.topic === "orphan-one")?.digest).toContain("孤儿正文首行要进索引摘要");
+      expect(await readFile(join(dir, "orphan-one.md"), "utf8")).toBe(orphanDoc);
+      expect(await readFile(join(dir, "keep-a.md"), "utf8")).toBe(keepA);
+      expect(await readFile(join(dir, "keep-b.md"), "utf8")).toBe(keepB);
+      expect((await listTopics(dir)).map((t) => t.topic)).toEqual(["keep-a", "keep-b", "orphan-one"]);
+      expect(await checkMemoryConsistency(dir)).toEqual({ ghostIndex: [], orphanBody: [] });
+
+      const afterFirst = await readFile(join(dir, MEMORY_INDEX), "utf8");
+      const again = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(again.ghostIndexRemoved).toEqual([]);
+      expect(again.orphanIndexed).toEqual([]);
+      expect(again.unrepaired).toEqual([]);
+      expect(await readFile(join(dir, MEMORY_INDEX), "utf8")).toBe(afterFirst);
+      expect(await readFile(join(dir, "orphan-one.md"), "utf8")).toBe(orphanDoc);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("补行会超索引硬上限 ⇒ 整段修复放弃、索引字节不变、报告如实点名", async () => {
+    const dir = await freshDir();
+    try {
+      await writeTopic(dir, "keep-a", "project", "正常条目甲正文", NOW);
+      const filler = Array.from({ length: INDEX_MAX_LINES - 2 }, (_, i) => indexLine("filler-" + i, "project", NOW, "填充行".repeat(25)));
+      for (let i = 0; i < INDEX_MAX_LINES - 2; i++) {
+        await writeFile(join(dir, "filler-" + i + ".md"), "---\ntype: project\nmodified: " + NOW + "\n---\n填充行", "utf8");
+      }
+      await writeFile(join(dir, MEMORY_INDEX), [...filler, indexLine("keep-a", "project", NOW, "正常条目甲正文"), indexLine("gone-ghost", "project", NOW, "幽灵行")].join("\n") + "\n", "utf8");
+      await writeFile(join(dir, "orphan-one.md"), "---\ntype: project\nmodified: " + NOW + "\n---\n\n孤儿正文", "utf8");
+      const before = await readFile(join(dir, MEMORY_INDEX), "utf8");
+
+      const report = await consolidateMemoryDir({ dir, nowISO: NOW });
+      expect(report.ghostIndexRemoved).toEqual([]);
+      expect(report.orphanIndexed).toEqual([]);
+      expect(report.unrepaired).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ topic: "gone-ghost", kind: "ghostIndex" }),
+          expect.objectContaining({ topic: "orphan-one", kind: "orphanBody" }),
+        ]),
+      );
+      expect(await readFile(join(dir, MEMORY_INDEX), "utf8")).toBe(before);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

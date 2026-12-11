@@ -17,7 +17,7 @@
 // 已经有什么」（维护侧）。两个消费者、两种生命周期，不合并。
 import { tokensOf } from "../map/retrieve.js";
 import { decayStrength, shouldDormant, WAKE_STRENGTH, type MemoryStat } from "./strength.js";
-import { listTopics, readStats, readTopicBody, updateStats, type MemoryIOOptions, type TopicEntry } from "./store.js";
+import { listTopics, readStats, readTopicBody, repairMemoryIndex, updateStats, type MemoryIOOptions, type MemoryUnrepaired, type TopicEntry } from "./store.js";
 import { anonymousMemoryPrincipal, memoryScopesOf, type MemoryPrincipal } from "./principal.js";
 import { scopeAllowed } from "./scope.js";
 
@@ -39,6 +39,12 @@ export interface ConsolidationReport {
   dormantMarked: string[];
   /** 检出的疑似重复对（同 type、词集 Jaccard ≥ 阈值；条数有界）。 */
   duplicates: DuplicatePair[];
+  /** 崩溃残迹确定性修复（第 1393 页台账第 3 条）：本次实际删掉的幽灵索引行（字典序）。同次修复内与补行同一次索引重写完成。 */
+  ghostIndexRemoved?: string[];
+  /** 本次实际补上索引行的孤儿正文（字典序）。 */
+  orphanIndexed?: string[];
+  /** 没修的残迹点名（索引超硬上限放弃整段、或不合规名不碰）：topic + 哪支（ghostIndex/orphanBody） + 为什么。 */
+  unrepaired?: MemoryUnrepaired[];
 }
 
 /** 词集 Jaccard 的入选阈值。0.6 = 六成词面重合：同一件事两次独立沉淀的常见形状；
@@ -94,7 +100,10 @@ function contradictoryPolarity(
 }
 
 /** 会话结束的确定性整理（对**一个**记忆目录跑；项目层与全局层各跑一次）。
- *  只写 memory-stats.json，**绝不触碰** topic 正文与 MEMORY.md（判卷 canary 钉这条）。
+ *  写面两格、判卷分开钉（新契约，2026-12-11 起）：memory-stats.json 照写；topic 正文**一字节不碰**
+ *  （判卷 canary 钉这条：健康目录下正文逐字不变）；MEMORY.md 只在崩溃残迹确定性修复时动——
+ *  删幽灵行/补孤儿行是修「索引地图」（正文领土不碰、不删孤儿正文），在 dir 写锁内一次重写完成，
+ *  无残迹时索引一字节不动（健康 canary 的索引行断言由此仍成立）。注入面只告警不改盘的裁决不变。
  *  强度整理整段在 dir 锁里（`updateStats`）：与命中落账（inject 侧 flush）并发时不丢更新。
  *  失败语义：listTopics/锁内 IO 失败 → 抛给调用方（distill 侧 emit 留痕）；账本损坏由
  *  readStats 内部按空账告警继续——强度模型挂了不等于整理挂了。 */
@@ -109,6 +118,10 @@ export async function consolidateMemoryDir(opts: {
   // 旧账最坏后果：把一条即将休眠的条目也算进比较，多报一对——查重是「递条子」不是判决，可容。
   const staleStats = await readStats(opts.dir, opts.onCorrupt ?? opts.io?.onCorrupt, opts.io);
   const duplicates = await detectDuplicates(opts.dir, topics, staleStats, opts.io);
+
+  // 崩溃残迹确定性修复（store 层入口自带两层锁）：在强度整理之外的一段，只改索引地图、
+  // 正文不碰；超限放弃整段时名字经 unrepaired 点名，不静默。
+  const repair = await repairMemoryIndex(opts.dir, opts.io);
 
   return await updateStats(opts.dir, async (stats) => {
     const next: Record<string, MemoryStat> = {};
@@ -151,6 +164,9 @@ export async function consolidateMemoryDir(opts: {
       decayed,
       dormantMarked,
       duplicates,
+      ghostIndexRemoved: repair.ghostIndexRemoved,
+      orphanIndexed: repair.orphanIndexed,
+      unrepaired: repair.unrepaired,
     };
     // 账本只在有变化（或陈账该清）时写——纯读会话不该每次都 touch 盘。
     // 陈账清理是形状保证而不是一条独立逻辑：next 只装现存 topic，已删 topic 的旧账天然不进新账。

@@ -757,6 +757,132 @@ export async function checkMemoryConsistency(dir: string, opts: MemoryIOOptions 
   }
 }
 
+/**
+ * 崩溃残迹的确定性修复入口（巩固 pass 调用；第 1393 页台账第 3 条）。
+ *
+ * 边界（写进代码、钉在判卷里）：本函数只改**索引地图** MEMORY.md，topic 正文
+ * 一字节不碰——不删孤儿正文（那是用户数据，删它才是「擅自改用户记忆」），只给它
+ * 补索引行让它重新可见；幽灵索引行删的是地图上的死引用，同样不动领土。
+ *
+ * 成因与修法对称：writeTopic 先写正文后写索引、之间崩溃 ⇒ 孤儿正文（补行）；
+ * deleteTopic 先删文件后改索引、之间崩溃 ⇒ 幽灵索引（删行）。注入路径
+ * （inject.ts）只告警不改盘的纪律不变——判断与执行分离，执行只在巩固 pass 里发生。
+ *
+ * 纪律：
+ * · 索引读走 fail-closed 的 readIndexForWrite（读不到就抛，绝不用宽容版 readIndex
+ *   的空串去「修」出半个索引）；
+ * · 删幽灵行与补孤儿行在同一次索引重写内完成（读全量 → 内存删+补 → 一次原子写），
+ *   分两次写之间崩溃会扩大残迹面；
+ * · 补行必须过 checkIndexLimit 硬上限——超限整段修复放弃（不写盘），由
+ *   unrepaired 点名哪支没修、为什么，绝不静默截断（与写路径同一纪律）；
+ * · 判定复用 memoryConsistency 的纯函数比对与 listTopics 的枚举，不新写第三份扫描；
+ * · 名单都空（含被放弃的）⇒ 不写 MEMORY.md（「无变化不 touch 盘」，与巩固写账门同口径），
+ *   幂等：修复跑两遍第二遍零改动。
+ *
+ * 只认 topic 名合规的行（isCompliantTopic）：崩溃残迹必出自 writeTopic/deleteTopic，
+ * 写前校验过 topic 名；手改 MEMORY.md 塞进来的不合规行名（注入面本来就丢弃的那支）
+ * 不在「崩溃残迹」范畴——不动、不当孤儿补行，只在报告的 unrepaired 里点名（见 consolidate.ts）。
+ * 孤儿 topic 名不合规（手写文件）同样只点名不补行：补一行注入面也读不回的行是假修复。
+ */
+export interface MemoryIndexRepairReport {
+  /** 本次实际删掉的幽灵索引行 topic（字典序，与 memoryConsistency 同口径）。 */
+  ghostIndexRemoved: string[];
+  /** 本次实际补上索引行的孤儿正文 topic（字典序）。 */
+  orphanIndexed: string[];
+  /** 没修的残迹点名（超上限放弃整段、或不合规名不碰），字典序。 */
+  unrepaired: MemoryUnrepaired[];
+}
+
+export interface MemoryUnrepaired {
+  topic: string;
+  kind: "ghostIndex" | "orphanBody";
+  why: string;
+}
+
+const REPAIR_UNREPAIRED_ILLEGAL_TOPIC = "topic 名不合规，非崩溃残迹（写路径必校验），不动不点删";
+
+function repairLineTopic(line: string): string | null {
+  return parseIndexLine(line)?.topic ?? null;
+}
+
+export async function repairMemoryIndex(dir: string, opts: MemoryIOOptions = {}): Promise<MemoryIndexRepairReport> {
+  return await serializeOnDisk(canonicalLockKey(dir), canonicalLockKey(dir), () => withMemberIo(opts, async () => {
+    const indexRaw = await readIndexForWrite(dir, opts);
+    const entries = await listTopics(dir, opts);
+    const consistency = memoryConsistency(indexRaw, entries.map((t) => t.topic));
+    const byTopic = new Map(entries.map((t) => [t.topic, t]));
+
+    const unrepaired: MemoryUnrepaired[] = [];
+    const ghostToRemove = new Set<string>();
+    for (const topic of consistency.ghostIndex) {
+      if (!isCompliantTopic(topic)) {
+        unrepaired.push({ topic, kind: "ghostIndex", why: REPAIR_UNREPAIRED_ILLEGAL_TOPIC });
+        continue;
+      }
+      ghostToRemove.add(topic);
+    }
+
+    const orphanToAdd: TopicEntry[] = [];
+    for (const topic of consistency.orphanBody) {
+      const entry = byTopic.get(topic)!;
+      if (!isCompliantTopic(topic)) {
+        unrepaired.push({ topic, kind: "orphanBody", why: REPAIR_UNREPAIRED_ILLEGAL_TOPIC });
+        continue;
+      }
+      orphanToAdd.push(entry);
+    }
+
+    if (ghostToRemove.size === 0 && orphanToAdd.length === 0) {
+      unrepaired.sort((a, b) => (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : a.kind < b.kind ? -1 : 1));
+      return { ghostIndexRemoved: [], orphanIndexed: [], unrepaired };
+    }
+
+    // 补行口径与 writeTopic 同一只尺：TopicEntry 已带 type/modified；digest 取正文
+    // 首行（parseTopicDoc 的 body 首行，与 writeTopic 的 body.split("\n")[0] 同口径）。
+    // modified/type 缺失的手写文件：modified 用空串照拼（与既有 indexLine 口径一致），
+    // type 缺失时 TopicEntry 归一为 "unknown"（listTopics 既有口径），不新造。
+    const addLines: string[] = [];
+    for (const entry of orphanToAdd) {
+      const raw = await readOrNull(join(dir, entry.topic + ".md"), opts);
+      if (raw === null) {
+        unrepaired.push({ topic: entry.topic, kind: "orphanBody", why: "正文复读不到（枚举与复读不一致），补行放弃" });
+        continue;
+      }
+      // 与 appendTopic 同口径：「首行」= 正文里第一个非空行（renderTopicDoc 的正文
+      // 常以空行开头，只取 split[0] 会补出一行空摘要 ⇒ 解析器认不出、修复假成功）。
+      const firstLine = parseTopicDoc(raw).body.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+      addLines.push(indexLine(entry.topic, entry.type, entry.modified, firstLine));
+    }
+
+    const kept = indexRaw.split("\n").filter((line) => {
+      if (line.trim().length === 0) return false;
+      const topic = repairLineTopic(line);
+      return topic === null || !ghostToRemove.has(topic);
+    });
+    const projected = [...kept, ...addLines].join("\n") + "\n";
+
+    try {
+      checkIndexLimit(projected);
+    } catch {
+      // 超限整段修复放弃（删+补同一次重写，拆开写会扩大残迹面）：索引一字节不动，
+      // 全部点名未修，只说清哪支因为什么没修，绝不静默截断。
+      for (const topic of ghostToRemove) unrepaired.push({ topic, kind: "ghostIndex", why: "索引超硬上限，整段修复放弃" });
+      for (const entry of orphanToAdd) unrepaired.push({ topic: entry.topic, kind: "orphanBody", why: "索引超硬上限，整段修复放弃" });
+      unrepaired.sort((a, b) => (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : a.kind < b.kind ? -1 : 1));
+      return { ghostIndexRemoved: [], orphanIndexed: [], unrepaired };
+    }
+
+    await ensureDir(dir);
+    await writeFileAtomic(join(dir, MEMORY_INDEX), projected, { guard: opts.guard });
+    unrepaired.sort((a, b) => (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : a.kind < b.kind ? -1 : 1));
+    return {
+      ghostIndexRemoved: [...ghostToRemove].sort(),
+      orphanIndexed: orphanToAdd.map((t) => t.topic).sort(),
+      unrepaired,
+    };
+  }));
+}
+
 /** 写 topic 文件（frontmatter 系统落账 modified）+ 索引 upsert。
  *  索引硬上限在写盘前检查：投影超限 → index_overflow，topic 与索引都不写（不静默截断）。
  *  E9（审查 P2）：读索引→upsert→写索引全程按目录键串行，索引写走原子替换（tmp+rename）——
