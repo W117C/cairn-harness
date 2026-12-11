@@ -321,6 +321,55 @@ describe("repairPartialTail：硬杀后的续写", () => {
     }
   });
 
+  it("无 signal 的 append 不取回滚基线（每次 append 一次 fstat 是纯空转）", async () => {
+    writeFileSync(path, line(1) + "\n", "utf8");
+    const prototype = await fileHandlePrototype();
+    let statCalls = 0;
+    const originalStat = prototype.stat;
+    const statSpy = vi.spyOn(prototype, "stat").mockImplementation((async function (
+      this: FileHandle, ..._args: unknown[]
+    ) {
+      statCalls += 1;
+      return await (originalStat as (...v: unknown[]) => Promise<unknown>).apply(this, _args);
+    }) as typeof prototype.stat);
+    try {
+      const log = createEventLog(path);
+      const base = statCalls;
+      for (let i = 0; i < 8; i++) await log.append(EV(10 + i));
+      await log.close?.();
+      // 8 次 append 若各自取一次基线，statCalls 至少 +8。旧形状正是这样（实测 9.71µs/append 空转）。
+      expect(statCalls - base, "无 signal 的 append 不该逐次 fstat").toBeLessThan(8);
+      expect((await replay(path)).map((e) => (e as { content: string }).content)).toEqual([
+        "第 1 条", "第 10 条", "第 11 条", "第 12 条", "第 13 条", "第 14 条", "第 15 条", "第 16 条", "第 17 条",
+      ]);
+    } finally {
+      statSpy.mockRestore();
+    }
+  });
+
+  it("有 signal 时回滚基线照取（回滚语义不能被省掉）", async () => {
+    writeFileSync(path, line(1) + "\n", "utf8");
+    const prototype = await fileHandlePrototype();
+    let statCalls = 0;
+    const originalStat = prototype.stat;
+    const statSpy = vi.spyOn(prototype, "stat").mockImplementation((async function (
+      this: FileHandle, ..._args: unknown[]
+    ) {
+      statCalls += 1;
+      return await (originalStat as (...v: unknown[]) => Promise<unknown>).apply(this, _args);
+    }) as typeof prototype.stat);
+    try {
+      const log = createEventLog(path);
+      const base = statCalls;
+      const controller = new AbortController();
+      await log.append(EV(20), { signal: controller.signal });
+      await log.close?.();
+      expect(statCalls - base, "带 signal 的 append 必须取回滚基线").toBeGreaterThan(0);
+    } finally {
+      statSpy.mockRestore();
+    }
+  });
+
   it("空文件 / 新建文件：无告警、正常写入", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

@@ -275,7 +275,12 @@ export function createEventLog(path: string): EventLog {
       // 现在：内存流是**原件**（扫描面要真内容），**写进盘的那一份**是脱敏副本。
       // 盖戳仍在**原件**上（上面那行）⇒ live 与盘同式那条老不变量不破。
       // 回滚基线必须取在尾修复之后；取在 append 前会把刚补回来的完整尾事件一起截掉。
-      const checkpoint = (await cur.stat()).size;
+      // 回滚基线**只在确实可能回滚时取**（2026-12-10 实测动因）。abort 回滚只发生在
+      // `options.signal` 那一支，而主路径（loop 的 `opts.events.append(event)`）从不传 signal
+      // ⇒ 无 signal 时每次 append 白付一次 fstat：stat+write 实测中位数 18.18µs、write-only 8.47µs，
+      // stat 占 53%；按 61,649 事件真实会话推算约 0.6s 纯空转（这是推的，按实测的 stat 差值乘出来的）。
+      // 取在尾修复之后这条不变——只在拿基线时才读一次。
+      const checkpoint = options?.signal !== undefined ? (await cur.stat()).size : 0;
       options?.signal?.throwIfAborted();
       try {
         await writeFull(cur, JSON.stringify(redactEventForLog(event)) + "\n", options?.signal);
