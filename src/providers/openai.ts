@@ -52,7 +52,10 @@ export interface OpenAiOptions {
 }
 
 interface DeltaToolCall {
-  index: number;
+  /** 规范要求必填，但**第三方 OpenAI 兼容网关会省掉它**（2026-12-10 实测复现，见下面累积处的注释）。
+   *  类型标成可选是诚实的写法：标成必填不会让运行时多出一个值，只会让「以为它一定在」的那个假设
+   *  在类型层面看不见。 */
+  index?: number;
   id?: string;
   function?: { name?: string; arguments?: string };
 }
@@ -278,7 +281,32 @@ export async function* streamOpenAI(
     });
     const resNs = estNs.res;
     try {
-      const data = (await resNs.json()) as ChatChunk;
+      // **逐块读正文并续期**（2026-12-10 实测修复）：`res.json()` 一次性吃掉整个正文，期间
+      // 从不 `guard.bump()` ⇒ 停滞看门狗在这个分支上退化成了**总时长死线**。实测（本地起真
+      // HTTP 服务，头立刻回、正文每 100ms 滴一滴共约 1s，stallTimeoutMs=300）：流式 836ms
+      // 正常收完，非流式 **311ms 抛「300ms 内无任何数据」**——字节一直在流，文案却是「无数据」。
+      // 默认窗口 60s（net.ts 的 DEFAULT_STALL_MS，它自己的注释写着「静默窗口，不是总时长」），
+      // 于是每个非流式调用都变成 60s 总时长死线；而非流式的真调用者是压缩摘要器与钩子模型，
+      // 摘要恰是长任务上旧事件被排除后唯一的存活通道 ⇒ 长会话摘要超时就整条失败。
+      // 与 `readErrorPrefix` 同一口径：每收到一块就续期，读不到流时才退回 `json()`。
+      const data = (await (async (): Promise<ChatChunk> => {
+        const reader = resNs.body?.getReader();
+        if (!reader) return (await resNs.json()) as ChatChunk;
+        const decoder = new TextDecoder();
+        let raw = "";
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value.byteLength > 0) estNs.guard.bump();
+            raw += decoder.decode(value, { stream: true });
+          }
+          raw += decoder.decode();
+        } finally {
+          reader.releaseLock();
+        }
+        return JSON.parse(raw) as ChatChunk;
+      })());
       // HTTP 200 + 错误对象是网关的常见形状（配额/内容审查/上游 5xx 被包成 200）。
       // 非流式分支以前只读 choices ⇒ 空回复被记成 ok，摘要器把配额错误伪装成「摘要为空」。
       if (data.error) {
@@ -298,6 +326,17 @@ export async function* streamOpenAI(
       const nativeReasoning = typeof msg?.reasoning_content === "string" && msg.reasoning_content !== "";
       if (nativeReasoning) yield { type: "thinking_delta", callId, text: msg!.reasoning_content!, reasoning: { id: toolRequestScope, source: reasoningSource } };
       if (msg?.content) yield { type: "assistant_delta", callId, text: msg.content };
+      // 非流式分支同一家、同一个字段：整段回复一样会被 length 砍断。
+      // 这条尤其不能省——本分支唯一的真调用者是压缩摘要器，而摘要正是长任务上旧事件被排除后
+      // 唯一的存活通道；一份砍了一半的摘要落进记录，比不落更坏（它会以「完整结论」的形态被读到）。
+      //
+      // **先于 tool_call 冲刷**（2026-12-10 对齐）：旧顺序把 turn_truncated 排在参数解析之后，
+      // 而 `parseArgs` 对损坏参数是 fail-loud 抛错 ⇒ 截断证据跟着一起丢——模型只看到「参数坏了」，
+      // 看不到「本来被 length 砍断了」。流式分支从 2026-10 起就按这个顺序，两条分支此前并不一致。
+      const truncated = turnTruncatedEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
+      if (truncated) yield truncated;
+      const stopMissing = turnStopMissingEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
+      if (stopMissing) yield stopMissing;
       for (const [index, c] of (msg?.tool_calls ?? []).entries()) {
         yield {
           type: "tool_call",
@@ -308,13 +347,6 @@ export async function* streamOpenAI(
         };
       }
       if (data.usage) yield toUsage(data.usage);
-      // 非流式分支同一家、同一个字段：整段回复一样会被 length 砍断。
-      // 这条尤其不能省——本分支唯一的真调用者是压缩摘要器，而摘要正是长任务上旧事件被排除后
-      // 唯一的存活通道；一份砍了一半的摘要落进记录，比不落更坏（它会以「完整结论」的形态被读到）。
-      const truncated = turnTruncatedEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
-      if (truncated) yield truncated;
-      const stopMissing = turnStopMissingEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
-      if (stopMissing) yield stopMissing;
       meterOutcome = "ok";
     } finally {
       estNs.guard.dispose();
@@ -355,6 +387,38 @@ export async function* streamOpenAI(
       let callId2 = "a-0";
       let nativeReasoning2 = false;
       const pending2 = new Map<number, { id?: string; name: string; args: string }>();
+      // ---- 缺失 index 时的槽位分配（2026-12-10 实测复现）----
+      // 规范要求 tool_call 增量必须带 index；但第三方 OpenAI 兼容网关会省掉它（实测两个并发调用
+      // 各成一帧、都没有 index），此时旧写法 pending2.get(tc.index) 两边都落进 `undefined` 这个键
+      // ⇒ 参数互相拼接 ⇒ parseArgs 抛「Unexpected non-whitespace character」、整轮工具调用全丢。
+      //
+      // 分配策略：有 index 用 index（**行为逐字不变**）；没有 index 时按 id 记忆——同一 id 的
+      // 后续增量进同一槽位，没见过的新 id 领一个合成下标，既无 id 又无 index 的增量当作「上一槽的续片」。
+      // 合成下标从 1_000_000 起、并在遇到更大的真 index 时继续抬，保证**与任何真 index 不撞车**，
+      // 于是收尾按 index 升序排序时两边互不干扰。
+      const NEXT_SYNTHETIC_INDEX = 1_000_000;
+      let nextSynthetic = NEXT_SYNTHETIC_INDEX;
+      const synthById = new Map<string, number>();
+      let lastSynthetic = 0;
+      function toolCallKey(tc: DeltaToolCall): number {
+        if (typeof tc.index === "number") {
+          if (tc.index + 1 >= nextSynthetic) nextSynthetic = tc.index + 1;
+          return tc.index;
+        }
+        const id = tc.id;
+        if (id !== undefined) {
+          const known = synthById.get(id);
+          if (known !== undefined) return known;
+          nextSynthetic += 1;
+          synthById.set(id, nextSynthetic);
+          lastSynthetic = nextSynthetic;
+          return nextSynthetic;
+        }
+        if (lastSynthetic !== 0) return lastSynthetic;
+        nextSynthetic += 1;
+        lastSynthetic = nextSynthetic;
+        return nextSynthetic;
+      }
       let usage2: (ModelOutput & { type: "usage" }) | null = null;
       let finishReason2: string | null | undefined;
       let retryError: unknown;
@@ -420,11 +484,12 @@ export async function* streamOpenAI(
             if (delta?.tool_calls) {
               emitted = true;
               for (const tc of delta.tool_calls) {
-                const acc = pending2.get(tc.index) ?? { id: undefined, name: "", args: "" };
+                const key = toolCallKey(tc);
+                const acc = pending2.get(key) ?? { id: undefined, name: "", args: "" };
                 if (tc.id) acc.id = tc.id;
                 if (tc.function?.name) acc.name = tc.function.name;
                 if (tc.function?.arguments) acc.args += tc.function.arguments;
-                pending2.set(tc.index, acc);
+                pending2.set(key, acc);
               }
             }
           }

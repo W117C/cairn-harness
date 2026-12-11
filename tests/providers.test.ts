@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mergeAssistantDeltas, type AgentEvent, type AssistantDeltaEvent, type ToolCallEvent, type UsageEvent } from "../src/events";
 import type { ProviderMessage, ProviderToolSpec } from "../src/providers";
 import { chatCompletionsEndpoint, streamOpenAI } from "../src/providers/openai";
+import { normalizeStopReason, truncationOf } from "../src/providers/stop-reason";
 import { streamAnthropic } from "../src/providers/anthropic";
 import { streamGemini } from "../src/providers/gemini";
 import {
@@ -422,6 +424,129 @@ describe("DeepSeek 预设 wire 形状", () => {
 
 /* 预算侧的模型解析（双态 + 保守）：路由用 resolveModel（未知即抛），预算用 findSpecByNameOrId
    （查不到就走缺省帽），两者用途不同故行为不同。 */
+describe("停止原因词表：Gemini 官方枚举必须认得", () => {
+  // 2026-12-10 实测：表里把 `SPII` 写成 `spi`，而归一会先小写 ⇒ `"SPII"`→`"spii"` 与 `"spi"`
+  // 永远不相等 ⇒ 这条键没有任何上游能命中，被内容策略拦下的一轮退化成 unknown（零证据）。
+  it("SPII / IMAGE_SAFETY / LANGUAGE 判为内容拦停（不再退化成 unknown）", () => {
+    for (const raw of ["SPII", "IMAGE_SAFETY", "LANGUAGE"]) {
+      expect(normalizeStopReason(raw), raw + " 必须是 content_blocked").toBe("content_blocked");
+      expect(truncationOf(raw), raw + " 必须产出截断证据").toBe("content_blocked");
+    }
+  });
+
+  it("大小写不敏感：spii / Spii 同样命中", () => {
+    for (const raw of ["spii", "Spii", "  SPII  "]) {
+      expect(normalizeStopReason(raw)).toBe("content_blocked");
+    }
+  });
+
+  it("词表里不该再有命不中的死键：`spi` 不再被认（那是拼写错误的残余）", () => {
+    expect(normalizeStopReason("spi")).toBe("unknown");
+  });
+
+  it("既有映射逐字不变（回归护栏）", () => {
+    expect(normalizeStopReason("MAX_TOKENS")).toBe("output_budget");
+    expect(normalizeStopReason("STOP")).toBe("completed");
+    expect(normalizeStopReason("SAFETY")).toBe("content_blocked");
+    expect(normalizeStopReason("tool_use")).toBe("tool_use");
+    // 未分类的两种：故意仍是 unknown（不把一种坏说成另一种坏）
+    expect(normalizeStopReason("MALFORMED_FUNCTION_CALL")).toBe("unknown");
+    expect(normalizeStopReason("OTHER")).toBe("unknown");
+  });
+});
+
+describe("非流式请求也走静默窗口（不是总时长死线）", () => {
+  // 2026-12-10 实测动因：`res.json()` 一次性吃掉整个正文，期间从不 `guard.bump()` ⇒ 停滞看门狗
+  // 在这个分支上退化成总时长死线。实测（头立刻回、正文每 100ms 滴一滴共约 1s、stallTimeoutMs=300）：
+  // 流式 836ms 正常收完，非流式 311ms 抛「300ms 内无任何数据」——字节一直在流。
+  // 默认窗口 60s，而真调用者是压缩摘要器（长任务唯一的存活通道）。
+  it("慢但持续有数据：非流式不得判停滞", async () => {
+    const body = JSON.stringify({ id: "x", choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      let i = 0;
+      const timer = setInterval(() => {
+        if (i >= body.length) { clearInterval(timer); res.end(); return; }
+        res.write(body.slice(i, i + 20));
+        i += 20;
+      }, 30);
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const events = await collect(streamOpenAI(USER, {
+        apiKey: "k",
+        baseURL: "http://127.0.0.1:" + String(port),
+        stream: false,
+        stallTimeoutMs: 150,
+      }, []));
+      // 正文约 130 字节 / 每滴 20 字节 / 每 30ms 一滴 ⇒ 总时长 > 150ms，但任何单次静默都 < 150ms。
+      expect(deltasOf(events).map((d) => d.text).join("")).toBe("ok");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe("OpenAI 兼容：tool_calls 增量缺 index（第三方网关实测形状）", () => {
+  // 2026-12-10 实测复现：规范要求 tool_call 增量必须带 index，但第三方 OpenAI 兼容网关会省掉它。
+  // 旧写法 `pending2.get(tc.index)` 让两个并发调用同落进 `undefined` 这个键 ⇒ 参数互相拼接
+  // ⇒ parseArgs 抛「Unexpected non-whitespace character after JSON」⇒ 整轮工具调用全丢。
+  // 这里钉的是**协议容错**，不是某个网关的私有形状：缺 index 时仍须按 id 分槽。
+  const payload = (id: string, path: string): string =>
+    "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ id, function: { name: "read_file", arguments: JSON.stringify({ path }) } }] } }] });
+
+  it("两个并发调用各成一帧、都没有 index：必须产出两条、参数不串", async () => {
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        payload("c1", "a.ts"),
+        payload("c2", "b.ts"),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    const calls = callsOf(events);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => c.args)).toEqual([{ path: "a.ts" }, { path: "b.ts" }]);
+    expect(calls.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+
+  it("同一次调用的参数分多帧、只有首帧带 id：仍须拼成一条完整的工具调用", async () => {
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ id: "c1", function: { name: "read_file", arguments: '{"pa' } }] } }] }),
+        "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ function: { arguments: 'th":"a.ts"}' } }] } }] }),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    const calls = callsOf(events);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args).toEqual({ path: "a.ts" });
+  });
+
+  it("带 index 的规范形状逐字不变（顺序与参数都不受影响）", async () => {
+    const framed = (index: number, id: string, path: string): string =>
+      "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, id, function: { name: "read_file", arguments: JSON.stringify({ path }) } }] } }] });
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        framed(1, "c2", "b.ts"),
+        framed(0, "c1", "a.ts"),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    // 按 index 升序吐出：0 在前（既有契约）
+    expect(callsOf(events).map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+});
+
 describe("findSpecByNameOrId（档位 id 与 provider 模型名双态，重复取最小窗口）", () => {
   it("id 与 model 名都认；未知 / 空 → undefined", () => {
     expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-strong")?.ctxWindow).toBe(1_000_000);
