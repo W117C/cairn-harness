@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const desktopDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(desktopDir, "..", "..");
 
-export function makeRuntimePackage(source) {
+export function makeRuntimePackage(source, desktopSource) {
   return {
     // This name also identifies Cairn's safeStorage keychain entry.
     name: "cairn",
@@ -18,7 +18,9 @@ export function makeRuntimePackage(source) {
     type: source.type,
     private: true,
     main: "apps/desktop/src/main/entry.cjs",
-    dependencies: { ...source.dependencies },
+    // 根包 + 桌面包并集：主进程代码（src/main/im-host.ts 的 ws 等）住在 apps/desktop/src，
+    // 只装根包依赖会让发布树在冒烟时 Cannot find module。
+    dependencies: { ...source.dependencies, ...(desktopSource?.dependencies ?? {}) },
   };
 }
 
@@ -147,6 +149,7 @@ async function packageDesktop(options) {
   if (!electronDist) throw new Error("未找到 Electron 运行时，请先安装仓库声明的依赖");
   const source = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   if (!source.dependencies?.tsx) throw new Error("tsx 是运行期 loader，必须声明在 dependencies 中");
+  const desktopSource = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8"));
   run("pnpm", ["--filter", "cairn-desktop", "build"], { cwd: repoRoot });
   const { sourceProvenance, staging } = preparePackageStaging(repoRoot, options.out);
   try {
@@ -166,13 +169,14 @@ async function packageDesktop(options) {
     cpSync(join(desktopDir, "src/renderer/public/brand/cairn.icns"), join(appDir, "Contents/Resources/cairn.icns"));
     const appRes = join(appDir, "Contents/Resources/app");
     run("pnpm", ["--filter=cairn-harness", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", appRes], { cwd: repoRoot });
+    run("pnpm", ["--filter=cairn-desktop", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", join(appRes, "apps/desktop")], { cwd: repoRoot });
     // Nested workspace ignore rules omit generated files from deploy, even with a files whitelist.
     for (const directory of ["dist", "dist-electron"]) {
       cpSync(join(desktopDir, directory), join(appRes, "apps/desktop", directory), { recursive: true });
     }
     const tracked = run("git", ["ls-files", "-z", "--", "fixtures"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8" });
     pruneRuntimeState(appRes, new Set(tracked.stdout.split("\0").filter(Boolean)));
-    writeFileSync(join(appRes, "package.json"), JSON.stringify(makeRuntimePackage(source), null, 2) + "\n");
+    writeFileSync(join(appRes, "package.json"), JSON.stringify(makeRuntimePackage(source, desktopSource), null, 2) + "\n");
     // 关于页读这一份：构建时间、签名方式、lock 哈希与打包冒烟凭据都随包走。
     const buildInfo = {
       version: source.version, platform: process.platform, arch: process.arch,
