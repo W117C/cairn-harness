@@ -228,6 +228,9 @@ export async function* streamGemini(
       let callId = "gemini-a";
       let inputTokens: number | null = null;
       let outputTokens: number | null = null;
+      // output 的两路分量各自累计（Gemini 把 candidates 与 thoughts 分开报，且不保证同帧出现）。
+      let candidatesTokens: number | null = null;
+      let thoughtsTokens: number | null = null;
       /** 缓存命中分块：**缺报时不落 0**（与 anthropic/openai 两侧同一条规矩：缺报 ≠ 命中为零）。 */
       let cacheRead: number | null = null;
       // 调用序号**跨尝试重置**：重放的那一次是同一个逻辑请求，缺省 id 不能因为重试而漂移。
@@ -280,10 +283,21 @@ export async function* streamGemini(
               );
             }
             if (chunk.usageMetadata) {
-              // chunk 间为累计值：直接覆盖，绝不累加
+              // chunk 间为累计值：直接覆盖，绝不累加。
+              //
+              // 但**两个字段各自累计**（2026-12-11 修）：旧写法
+              // `(u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || outputTokens`
+              // 在末帧只带 candidatesTokenCount、不带 thoughtsTokenCount 时，把"没上报"当成"0"，
+              // 于是 output = candidates + 0 覆盖掉前一帧已经累计好的 candidates + thoughts ⇒ 思考量被抹。
+              // 实测形状：帧 A {candidates:10, thoughts:5} → 15；帧 B {candidates:20} → 旧写法 20（真值 25）。
+              // 修法：两路各自记住"最近一次上报的累计值"，只在**两路都没上报过**时保持 null。
               const u = chunk.usageMetadata;
               inputTokens = u.promptTokenCount ?? inputTokens;
-              outputTokens = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || outputTokens;
+              if (u.candidatesTokenCount !== undefined) candidatesTokens = u.candidatesTokenCount;
+              if (u.thoughtsTokenCount !== undefined) thoughtsTokens = u.thoughtsTokenCount;
+              if (candidatesTokens !== null || thoughtsTokens !== null) {
+                outputTokens = (candidatesTokens ?? 0) + (thoughtsTokens ?? 0);
+              }
               cacheRead = u.cachedContentTokenCount ?? cacheRead;
             }
             const cand = chunk.candidates?.[0];

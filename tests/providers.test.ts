@@ -459,6 +459,33 @@ describe("空 tool_calls 帧不得关掉流内重试", () => {
   });
 });
 
+describe("Gemini usage：candidates 与 thoughts 两路各自累计", () => {
+  // 实测形状：帧 A {candidates:10, thoughts:5} → output 应为 15；帧 B（末帧）只带 {candidates:20}，
+  // thoughts 缺席。旧写法 `(candidates ?? 0) + (thoughts ?? 0) || output` 把「没上报」当成 0
+  // ⇒ 20 覆盖掉累计好的 15，思考量被抹。两路必须各自记住最近一次上报的累计值。
+  it("末帧缺 thoughtsTokenCount 时不得抹掉已累计的思考量", async () => {
+    const usageOf = (events: AgentEvent[]): UsageEvent | undefined =>
+      events.find((e): e is UsageEvent => e.type === "usage");
+    const frame = (u: Record<string, number>, text?: string): string =>
+      "data: " + JSON.stringify({
+        candidates: [{ content: { parts: text === undefined ? [] : [{ text }] }, ...(text === undefined ? { finishReason: "STOP" } : {}) }],
+        usageMetadata: u,
+      });
+    const events = await collect(streamGemini(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        frame({ promptTokenCount: 7, candidatesTokenCount: 10, thoughtsTokenCount: 5 }, "ok"),
+        frame({ promptTokenCount: 7, candidatesTokenCount: 20 }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, []));
+    const usage = usageOf(events);
+    expect(usage, "没有 usage 事件").toBeDefined();
+    expect(usage?.outputTokens, "思考量被末帧抹掉了").toBe(25);
+  });
+});
+
 describe("停止原因词表：Gemini 官方枚举必须认得", () => {
   // 2026-12-10 实测：表里把 `SPII` 写成 `spi`，而归一会先小写 ⇒ `"SPII"`→`"spii"` 与 `"spi"`
   // 永远不相等 ⇒ 这条键没有任何上游能命中，被内容策略拦下的一轮退化成 unknown（零证据）。
