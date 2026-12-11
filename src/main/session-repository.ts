@@ -39,7 +39,7 @@ export async function resolveSessionRef(
   if (input.workspace !== undefined) {
     const target = await realpath(input.workspace).catch(() => null);
     const hit = target === null ? undefined : roots.find((r) => r.workspace === target);
-    if (hit === undefined) throw new Error(`工作区未登记：${input.workspace}`);
+    if (hit === undefined) throw new Error(`项目未添加：${input.workspace}`);
     if (!(await isSessionInRoot(hit.root, input.sessionId))) {
       throw new Error(`会话不存在：${input.sessionId} @ ${hit.workspace}`);
     }

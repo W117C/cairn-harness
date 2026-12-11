@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Plus, Webhook } from "lucide-react";
 import type { HookEventName } from "../../../../../../src/agent/plugins/types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, EmptyState } from "../settings-ui";
+import { Button } from "../ui";
 import {
-  IntegrationFeedback, IntegrationInput, IntegrationItem, IntegrationLoading, IntegrationPath,
+  IntegrationFeedback, IntegrationInput, IntegrationItem, IntegrationList, IntegrationLoading, IntegrationPath,
   IntegrationSubview, IntegrationToolbar, parseStringArray, useIntegrationConfig,
 } from "./integration-ui";
 import { STR } from "../../strings";
@@ -157,8 +158,8 @@ function HookForm({ draft, setDraft, busy, blocked, onSave, onCancel }: {
       </div>
       <p className="integrations-note">{STR.hooks.saveNote}</p>
       <div className="integrations-actions">
-        <button type="button" className="mini-btn" onClick={onCancel}>{STR.hooks.cancel}</button>
-        <button type="button" className="mini-btn primary" disabled={blocked} onClick={onSave}>{busy ? STR.hooks.saving : STR.hooks.saveHook}</button>
+        <Button onClick={onCancel}>{STR.hooks.cancel}</Button>
+        <Button tone="primary" disabled={blocked} onClick={onSave}>{busy ? STR.hooks.saving : STR.hooks.saveHook}</Button>
       </div>
     </fieldset>
   );
@@ -184,8 +185,9 @@ export function HooksSection(): React.JSX.Element {
   const [confirm, setConfirm] = useState(false);
   const listTitle = useRef<HTMLHeadingElement>(null);
   const config = store.config;
-  const rows = config ? rowsOf(config.hooks) : [];
-  const selected = rows.find((row) => row.event === target?.event && row.index === target?.index);
+  // 第 1141 页：Hook 行表与选中项按配置/目标记忆；草稿输入不重扫。
+  const rows = useMemo(() => config ? rowsOf(config.hooks) : [], [config]);
+  const selected = useMemo(() => rows.find((row) => row.event === target?.event && row.index === target?.index), [rows, target?.event, target?.index]);
   const returnToList = (): void => {
     setTarget(null);
     setDraft(null);
@@ -244,32 +246,32 @@ export function HooksSection(): React.JSX.Element {
           </div>
           <IntegrationFeedback error={store.error ?? (config?.errors.join("；") || null)} notice={store.notice} />
           <div className="integrations-actions">
-            <button type="button" className="mini-btn danger-text" disabled={store.blocked} onClick={() => setConfirm(true)}>{STR.hooks.delete}</button>
-            <button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit(selected)}>{STR.hooks.edit}</button>
+            <Button tone="danger" disabled={store.blocked} onClick={() => setConfirm(true)}>{STR.hooks.delete}</Button>
+            <Button tone="primary" disabled={store.blocked} onClick={() => edit(selected)}>{STR.hooks.edit}</Button>
           </div>
           {confirm && <ConfirmDialog title={STR.hooks.deleteConfirmTitle.replace("{label}", eventLabel(selected.event))}
             note={STR.hooks.deleteConfirmNote.replace("{n}", String(selected.handlers.length))}
             danger confirmLabel={STR.hooks.deleteHook} onClose={() => setConfirm(false)} onConfirm={() => void remove(selected)} />}
         </IntegrationSubview>
       ) : <>
-        <IntegrationToolbar headingRef={listTitle} title={STR.hooks.hookList} description={STR.hooks.listDesc}>
-          {rows.length > 0 && <button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit(null)}>
+        <IntegrationToolbar headingRef={listTitle} title={STR.hooks.hookList}>
+          {rows.length > 0 && <Button tone="primary" disabled={store.blocked} onClick={() => edit(null)}>
             <Plus size={15} aria-hidden="true" />{STR.hooks.addHook}
-          </button>}
+          </Button>}
         </IntegrationToolbar>
         <IntegrationFeedback error={store.loadError ?? store.error ?? (config?.errors.join("；") || null)} notice={store.notice} />
         {store.loading ? <IntegrationLoading /> : config === null
-          ? <button type="button" className="mini-btn" onClick={() => void store.load()}>{STR.integrations.reload}</button>
+          ? <Button onClick={() => void store.load()}>{STR.integrations.reload}</Button>
           : <>
-            {rows.length > 0 ? <ul className="integrations-list" aria-label={STR.hooks.listAria}>
+            {rows.length > 0 ? <IntegrationList ariaLabel={STR.hooks.listAria}>
               {rows.map((row) => (
                 <IntegrationItem key={`${row.event}:${row.index}`} title={eventLabel(row.event)} secondary={matcherOf(row) || STR.hooks.matchAll}
                   icon={<Webhook size={18} />} status={<span className="integrations-status">{Object.hasOwn(HOOK_EVENTS, row.event) ? STR.hooks.handlerCount.replace("{n}", String(row.handlers.length)) : STR.hooks.unsupported}</span>}
                   onOpen={() => { if (!store.conflict) store.setError(null); setTarget(row); }} />
               ))}
-            </ul> : config.ok && config.errors.length === 0 && <EmptyState icon={<Webhook size={22} />} title={STR.hooks.emptyTitle}
+            </IntegrationList> : config.ok && config.errors.length === 0 && <EmptyState icon={<Webhook size={22} />} title={STR.hooks.emptyTitle}
               desc={STR.hooks.emptyDesc}
-              action={<button type="button" className="mini-btn primary" disabled={store.blocked} onClick={() => edit(null)}><Plus size={15} aria-hidden="true" />{STR.hooks.addHook}</button>} />}
+              action={<Button tone="primary" disabled={store.blocked} onClick={() => edit(null)}><Plus size={15} aria-hidden="true" />{STR.hooks.addHook}</Button>} />}
             <IntegrationPath path={config.path} onReload={() => void store.load()} />
           </>}
       </>}

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { legacyDesktopFile } from "./helpers/renderer-evidence";
 
 const read = (...parts: string[]): string => readFileSync(join(__dirname, "..", "src", "renderer", ...parts), "utf8");
 
@@ -16,13 +17,16 @@ describe("Composer 圆角", () => {
     const css = read("styles.css");
     expect(css).toMatch(/\.composer-card\s*\{[^}]*border-radius:\s*var\(--radius-composer-card\)/s);
     expect(css).toMatch(/\.row\.user \.t\s*\{[^}]*border-radius:\s*var\(--radius-composer\)/s);
-    const layer = read("cds-components.css");
+    const layer = readFileSync(legacyDesktopFile("renderer/cds-components.css"), "utf8");
     expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*\{[^}]*border-radius:\s*var\(--cds-message-bubble-radius\)/s);
   });
 
   it("vendored 皮肤的 18px 被覆盖层压回令牌", () => {
-    const skin = read("dsh-claude-style.css");
+    const skin = readFileSync(legacyDesktopFile("renderer/dsh-claude-style.css"), "utf8");
     expect(skin).toContain("body[data-dsh-claude-style] [data-composer-card]::after");
     expect(skin).toMatch(/border-radius:\s*var\(--radius-composer-card\)/);
+    const current = read("cairn-theme.css");
+    expect(current).toMatch(/\.composer-card\s*\{[^}]*border-radius:\s*var\(--chat-radius-card\)/s);
+    expect(current).toContain("--chat-radius-card: 14px");
   });
 });

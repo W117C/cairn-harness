@@ -20,10 +20,15 @@ export interface ToolFailureInput {
   output?: string;
   /** 权限判定留痕的结果（tool_result.gate.verdict）；缺席 = 这次判定没留痕（老日志/非门路径）。 */
   gateVerdict?: GateVerdict;
+  /** 2026-12-04（阶段 3A-1）：面向读者的动作词（「运行」「读取」「写入」）。
+   *  内部工具名（run_shell）不该出现在用户可见文案里（DESIGN.md 口径）。
+   *  缺席时回落 tool，保持老调用方不变。 */
+  toolLabel?: string;
 }
 
-/** 失败原因的五种人话分类（generic = 认不出的兜底，仍然是失败）。 */
-export type ToolFailureReason = "timeout" | "unattended" | "denied" | "rejected" | "generic";
+/** 失败原因的人话分类（generic = 认不出的兜底，仍然是失败）。
+ *  fake-ip：代理把域名解析到 198.18.0.0/15，被 SSRF 保留段防护拦下（不是门拒，也不是网络断）。 */
+export type ToolFailureReason = "timeout" | "unattended" | "denied" | "rejected" | "fake-ip" | "generic";
 
 /** 文案表（由调用方注入：派生层不 import 文案目录）。字段名与 strings.ts 的 STR.toolGroup 一致。 */
 export interface ToolFailureCopy {
@@ -33,7 +38,9 @@ export interface ToolFailureCopy {
   reasonDenied: string;
   reasonUnattended: string;
   reasonRejected: string;
-  /** "{tool} 调用失败"。 */
+  /** 代理 fake-IP 被保留段拦下（2026-12-07）。 */
+  reasonFakeIp: string;
+  /** "{tool}未能完成"（{tool} 现在收中文动作词）。 */
   failureGeneric: string;
 }
 
@@ -53,6 +60,8 @@ const BY_VERDICT: Record<GateVerdict, ToolFailureReason> = {
  *  （"[permission denied] <工具> 在 <档位> 档下被门拒绝（<原因>）"），
  *  所以先认壳**里面**那一句，再看壳本身。 */
 const RAW_FRAGMENTS: ReadonlyArray<readonly [string, ToolFailureReason]> = [
+  // 最具体的先认：保留段判据的报错片段（代理 fake-IP），它不是门拒也不是普通网络错。
+  ["落在保留段：基准测试段", "fake-ip"],
   ["审批等待超时", "timeout"],
   ["无人值守", "unattended"],
   ["用户明确拒绝", "rejected"],
@@ -74,10 +83,12 @@ export function toolFailureReasonOf(row: ToolFailureInput): ToolFailureReason {
 /** 失败工具的一句话人话摘要（纯函数，判卷锚）：一行说完「哪个工具、为什么没执行」。 */
 export function toolFailureSummary(row: ToolFailureInput, copy: ToolFailureCopy): string {
   const reason = toolFailureReasonOf(row);
-  if (reason === "generic") return copy.failureGeneric.replace("{tool}", row.tool);
+  const label = row.toolLabel ?? row.tool;
+  if (reason === "generic") return copy.failureGeneric.replace("{tool}", label);
   const text = reason === "timeout" ? copy.reasonTimeout
     : reason === "unattended" ? copy.reasonUnattended
       : reason === "denied" ? copy.reasonDenied
-        : copy.reasonRejected;
-  return copy.failureBlocked.replace("{tool}", row.tool).replace("{reason}", text);
+        : reason === "fake-ip" ? copy.reasonFakeIp
+          : copy.reasonRejected;
+  return copy.failureBlocked.replace("{tool}", label).replace("{reason}", text);
 }

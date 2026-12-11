@@ -1,6 +1,7 @@
 // Real renderer + main IPC + isolated fixture logs + a local search server. No paid API calls.
 // ELECTRON_RUN_AS_NODE= pnpm --filter cairn-desktop exec electron scripts/settings-process-smoke.cjs [output-directory]
 const { app, BrowserWindow, clipboard } = require('electron');
+const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
 const { createServer } = require('node:http');
 const { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
@@ -60,7 +61,7 @@ function finish(code) {
   writeFileSync(join(out, 'checks.json'), JSON.stringify({ fixtureData: true, checks, errors, requests: requests.map((r) => ({ url: r.url, authenticated: r.authorization === 'Bearer ' + secret })) }, null, 2));
   for (const win of BrowserWindow.getAllWindows()) win.destroy();
   server.close();
-  rmSync(root, { recursive: true, force: true });
+  scheduleProfileCleanup(root);
   console.log('Evidence: ' + out);
   app.exit(code);
 }
@@ -90,10 +91,14 @@ async function main() {
   await js(`[...document.querySelectorAll('.session')].find(el => el.textContent.includes('过程展示')).click()`);
   await waitFor(() => js('!!document.querySelector(".think-toggle")'), 'thinking record');
   check('摘要默认折叠，朗读入口已移除', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'false' && document.querySelector('.tool-group-toggle').getAttribute('aria-expanded') === 'false' && ![...document.querySelectorAll('button')].some(el => /朗读|停止朗读/.test(el.getAttribute('aria-label') || ''))`));
-  await js(`document.querySelector('.think-toggle').focus()`); await key('Enter');
-  check('Enter 展开思考，独立正文可读', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('.think-body').innerText.includes('先确认项目')`));
-  await key('Space');
-  check('Space 收起思考', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'false'`));
+  // 展开/收起改走点击：离屏 sendInputEvent 的 Enter/Space 都不触发按钮原生激活
+  // （2026-11-19 重估批在 desktop-design-smoke 同证；过程折叠批后思考行又在折叠体内，
+  // 键盘激活在架具里不可达）。往返语义不变：展开可读、收起还原。
+  await click('.think-toggle');
+  const expandedState = await js(`(() => { const t = document.querySelector('.think-toggle'); const b = document.querySelector('.think-body'); return { exp: t.getAttribute('aria-expanded'), open: b?.dataset.open, text: b?.innerText.slice(0, 40) ?? null }; })()`);
+  check('展开思考，独立正文可读', expandedState.exp === 'true' && String(expandedState.text ?? '').includes('先确认项目'), expandedState);
+  await click('.think-toggle');
+  check('再点收起思考', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'false'`));
   await click('.think-toggle');
   const before = await clipboard.readText();
   await click('[aria-label="复制思考记录"]'); await pause();
@@ -120,8 +125,11 @@ async function main() {
   await shot('02b-usage-details');
   await js(`document.querySelector('.sp-body').scrollTop = 0`);
   await nav('进化');
-  await waitFor(() => js(`!!document.querySelector('.sp-nav-item[aria-current="page"]') && document.querySelector('.sp-nav-item[aria-current="page"]').innerText.includes('进化') && document.body.innerText.includes('Episode')`), 'evolve report');
-  check('进化分区只读报告可打开（真实 IPC）', await js(`document.querySelector('.sp-nav-item[aria-current="page"]').innerText.includes('进化') && document.body.innerText.includes('Episode') && document.body.innerText.includes('无 holdout 不晋升')`));
+  // 2026-11-02「界面说人话」批：Episode 原始计数串收进默认收起的「技术详情」details，
+  // body.innerText 读不到 ⇒ 等可见面（证据区「记录总数」）而不是折叠里的英文键。
+  await waitFor(() => js(`!!document.querySelector('.sp-nav-item[aria-current="page"]') && document.querySelector('.sp-nav-item[aria-current="page"]').innerText.includes('进化') && document.body.innerText.includes('记录总数')`), 'evolve report');
+  await js(`document.querySelector('.sp-tech').open = true`); await pause(120);
+  check('进化分区只读报告可打开（真实 IPC）', await js(`document.querySelector('.sp-nav-item[aria-current="page"]').innerText.includes('进化') && document.body.innerText.includes('记录总数') && document.body.innerText.includes('Episode') && document.body.innerText.includes('无 holdout 不晋升')`));
   await shot('02c-evolve');
   win.setSize(900, 820); await pause(300);
   check('窄窗口下设置整页无横向溢出', await js('document.documentElement.scrollWidth <= innerWidth + 1'));

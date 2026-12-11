@@ -47,13 +47,8 @@ export async function readSessionLogTail(file: string, tailLines?: number): Prom
     truncated = start > 0;
     if (size > 0) {
       const buf = Buffer.allocUnsafe(size);
-      let offset = 0;
-      while (offset < size) {
-        const { bytesRead } = await fh.read(buf, offset, size - offset, start + offset);
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      raw = buf.subarray(0, offset);
+      const { bytesRead } = await fh.read(buf, 0, size, start);
+      raw = buf.subarray(0, bytesRead);
       if (start > 0) {
         const nl = raw.indexOf(0x0a);
         raw = nl >= 0 ? raw.subarray(nl + 1) : skipContinuationBytes(raw);

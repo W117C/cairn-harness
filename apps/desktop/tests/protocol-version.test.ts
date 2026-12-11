@@ -23,6 +23,11 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     expect(indexTs).toMatch(/import\s*\{[^}]*IPC_PROTOCOL_VERSION[^}]*\}\s*from\s*"[^"]*src\/main\/ipc-protocol"/);
   });
 
+  it("imList 主进程薄映射把宿主视图（含 pendingInbound）原样放进成功响应", () => {
+    const indexTs = repo("../src/main/index.ts");
+    expect(indexTs).toMatch(/imList:\s*async\s*\(\)\s*=>\s*\{\s*if \(imHost === null\)[\s\S]*?return \{ ok: true, \.\.\.imHost\.view\(\) \};/);
+  });
+
   it("vite define 在：__IPC_PROTOCOL_VERSION__ 构建期注入（renderer 产物零运行时 import src，类型红线不破）", () => {
     const viteCfg = repo("../vite.config.ts");
     expect(viteCfg).toMatch(/import\s*\{\s*IPC_PROTOCOL_VERSION\s*\}\s*from\s*"[^"]*src\/main\/ipc-protocol"/);
@@ -79,6 +84,22 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v49 → v50：runCancel/runSteer 携带 workspace，目标校验拒绝不触发自动续发。
     // v51 → v52：＋lspStatus（桌面读 LSP 状态；只读、不 spawn、不写授权）。
     // v50 → v51：RunResponse.accepted 区分接收前拒绝与执行失败。
-    expect(IPC_PROTOCOL_VERSION).toBe(53);
+    // v54 → v55：setGoal 请求增可选 workspace（目标写进目标会话自己的工作区日志）。
+    // v55 → v56：sessionWorktree 请求增可选 workspace；setSessionPinned/setSessionArchived/
+    //   assignSessionProject 增可选 workspace——同 id 跨工作区时按显式根做存在性检查，
+    //   隔离树建在会话自己的工作区，不再回落构造期的启动工作区。
+    // v56 → v57：listMessagePins 增可选 workspace，置顶读取按显式根做存在性检查。
+    // v58 → v59：壁纸系统暂停推送 + 团队名单/写入两条 invoke 通道。
+    // v79 → v80：IM 通道七件（imList/imAdd/imUpdate/imRemove/imPair/imUnpair/imRetry）。
+    // v80 → v81：＋imLoginStart/imLoginWait（微信 iLink 扫码登录：出码/查状态）。
+    // v81 → v82：imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）。
+    // v81 → v82：TeamMemberInput 增 restore（可信恢复；无新 IPC 通道）。
+    // v82 → v83：＋sidechatCancel（按父会话归属根取消在途旁路回答）。
+    // v83 → v84：providerCustomList 成功响应增 broken（broken 配置的只读回执，不折成 absent/空列表）。
+    // v84 → v85：StateResponse 增 permissionDefaultDowngraded（存量 full-access 默认档迁回 default）。
+    // v85 → v86：任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode）。
+    // v86 → v87：一轮 run 的身份（runId 响应/回包 + run_started·run_finished 事件）。
+    // v87 → v88：AskPayload.alwaysEffect（「总是允许」实际落在 tool / host / downgraded）。
+    expect(IPC_PROTOCOL_VERSION).toBe(89);
   });
 });

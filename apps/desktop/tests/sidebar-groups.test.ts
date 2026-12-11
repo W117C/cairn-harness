@@ -129,8 +129,9 @@ describe("对话菜单对齐原型 v3-lite（第十四遍；词面单源 STR—�
     const { STR } = await import("../src/renderer/strings");
     expect(STR.sidebar.pinned).toBe("已置顶");
     expect(sidebarSrc).toContain("STR.sidebar.pinned"); // 行上 Pin 标记（此前置顶后零标记）
-    expect(sidebarSrc).not.toContain("已固定");
-    expect(sidebarSrc).not.toContain("取消固定");
+    // 旧词面全清（读整个应用面：抄进别的组件也算回潮）
+    expect(readAppSurface()).not.toContain("已固定");
+    expect(readAppSurface()).not.toContain("取消固定");
   });
 
   it("分叉接线：App 走 round=0 全量分叉哨兵 + 菜单回调上抛 + 落点是 openSession（载转录，不是裸切 activeId），失败 fail-visible", () => {
@@ -150,23 +151,27 @@ describe("对话菜单对齐原型 v3-lite（第十四遍；词面单源 STR—�
 // 文件夹行整行切换的源码哨兵。旧形态（组头点击=切归属、箭头独立点折）如果回归，在这里爆红灯。
 describe("文件夹行整行展开/收起（第二十二遍；P1 合同重订——＋＝在此项目新任务）", () => {
   const sidebarSrc = readFileSync(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url), "utf8");
+  const groupSrc = readFileSync(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url), "utf8");
 
   it("整行按钮走 toggleGroup(key)；箭头不再有自己的 onClick（旧小箭头独立点击形态清零）", () => {
-    expect(sidebarSrc).toContain('className="group-toggle"');
-    expect(sidebarSrc).toContain("aria-expanded={!isCollapsed}");
-    expect(sidebarSrc).toContain("toggleGroup(key)");
-    expect(sidebarSrc).not.toContain("e.stopPropagation(); toggleGroup(key)");
+    expect(groupSrc).toContain('className="group-toggle"');
+    expect(groupSrc).toContain("aria-expanded={!isCollapsed}");
+    expect(groupSrc).toContain("props.onToggleGroup(key)");
+    expect(sidebarSrc).toContain("onToggleGroup={toggleGroup}");
+    // 旧点击形态清零；否定断言读整个应用面（组头哪天搬进 SidebarGroups，读单文件会空过）
+    expect(readAppSurface()).not.toContain("e.stopPropagation(); toggleGroup(key)");
   });
 
   it("归属语义在行上「＋」（切归属 + 新任务面）；哨兵组无＋（新任务不能落未注册工作区）", () => {
-    expect(sidebarSrc).toContain('className="g-new"');
-    expect(sidebarSrc).toContain("props.onSwitchWorkspace(project.path);");
+    expect(groupSrc).toContain('className="g-new"');
+    expect(groupSrc).toContain("props.onNewThreadInProject(project.path);");
+    expect(sidebarSrc).toContain("props.onSwitchWorkspace(path);");
     expect(sidebarSrc).toContain("props.onNewTask();");
     // 哨兵守卫：临时对话组不渲染项目菜单与＋（两处都以 project !== null 为闸）
-    expect(sidebarSrc).toContain("{project !== null && (");
+    expect(groupSrc).toContain("{project !== null && (");
     // 旧形态清零：组头不再是「点了只为切归属」的幽灵行为；旧徽标文案不再出现
-    expect(sidebarSrc).not.toContain("if (!switchable) return;");
-    expect(sidebarSrc).not.toContain("在这个文件夹里新对话");
+    expect(readAppSurface()).not.toContain("if (!switchable) return;");
+    expect(readAppSurface()).not.toContain("在这个文件夹里新对话");
   });
 });
 
@@ -198,7 +203,11 @@ describe("splitArchived（归档分区）", () => {
     expect(src).toContain("groupByWorkspace(visibleActive");
     // 归档组渲染/计数都走 visibleArchived（2026-10-18 接通侧栏搜索后）：
     // 搜索时归档会话也要能命中并在归档组里显示，所以不能再直接 map archivedSessions。
-    expect(src).toContain("visibleArchived.map");
+    // 2026-12-03 业主 A 第 3 条换钉：「已归档」也是一层分组头，默认只渲染最近 10 条
+    // ⇒ 渲染走 archivedRows（= visibleArchived 的切片，搜索/筛选生效时等于全量），
+    // 计数仍读全数 visibleArchived.length（组头说的是里面到底有多少条）。
+    expect(src).toContain("visibleArchived.slice(0, GROUP_ROW_LIMIT)");
+    expect(src).toContain("archivedRows.map");
     expect(src).toContain("visibleArchived.length");
     expect(src).toContain("STR.sidebar.archivedGroup");
   });

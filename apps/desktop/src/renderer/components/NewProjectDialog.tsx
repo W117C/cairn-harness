@@ -5,8 +5,11 @@
 import { useRef, useState } from "react";
 import { isCompositionEnter } from "../ime";
 import { Atom, BarChart3, ClipboardList, FolderPlus, LayoutTemplate, X } from "lucide-react";
-import { STR } from "../strings";
+import { STR, type StringCatalog } from "../strings";
+import { useStrings } from "../state/locale";
+import { applyRadioNavigation } from "../radio-nav";
 import { ModalSurface } from "./ModalSurface";
+import { projectNameProblem } from "../../../../../src/main/project-name";
 
 export interface TemplateCard {
   id: string;
@@ -23,23 +26,22 @@ function templateIcon(id: string): React.JSX.Element {
   return <FolderPlus size={16} />;
 }
 
-/** 单选组键盘目标：方向键循环，Home/End 到首尾；其他键留给控件本身。 */
-export function templateNavigationTarget(key: string, current: number, count: number): number | null {
-  if (count <= 0) return null;
-  const at = current >= 0 && current < count ? current : 0;
-  if (key === "ArrowRight" || key === "ArrowDown") return (at + 1) % count;
-  if (key === "ArrowLeft" || key === "ArrowUp") return (at - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
-
-/** 名字实时校验（纯判据内联；返回错误文案或 null）。 */
-export function validateProjectName(name: string, existingNames: readonly string[]): string | null {
-  const trimmed = name.trim();
-  if (trimmed === "") return STR.newProject.nameEmpty;
-  if (/[\\/\u0000-\u001f]/.test(trimmed)) return STR.newProject.nameInvalid;
-  if (existingNames.includes(trimmed)) return STR.newProject.nameTaken;
+/** 名字实时校验（返回错误文案或 null）。
+ *  **规矩不在本文件**：它是文件夹名的规矩，本体在 `src/main/project-name.ts`，与核心建目录那条
+ *  路径共用一份（2026-11-18 审计：此前这里只查 `\ /` 与控制字符，`a:b`、65 字符、`.隐藏`、`结尾点`
+ *  四档都是「对话框绿、点创建才被核心拒」——实时校验在那些字符上是假的）。这里只把档位翻成 STR 文案。 */
+export function validateProjectName(name: string, existingNames: readonly string[], catalog: StringCatalog = STR): string | null {
+  const problem = projectNameProblem(name);
+  if (problem !== null) {
+    switch (problem.reason) {
+      case "empty": return catalog.newProject.nameEmpty;
+      case "too-long": return catalog.newProject.nameTooLong;
+      case "bad-char": return catalog.newProject.nameInvalid;
+      case "leading-dot": return catalog.newProject.nameLeadingDot;
+      case "trailing-dot": return catalog.newProject.nameTrailingDot;
+    }
+  }
+  if (existingNames.includes(name.trim())) return catalog.newProject.nameTaken;
   return null;
 }
 
@@ -52,13 +54,14 @@ export function NewProjectDialog(props: {
   /** 成功后由 App 关窗/刷新/聚焦输入框；reject ⇒ 错误行内 fail-visible。 */
   onCreate: (input: { name: string; templateId: string; parentDir?: string }) => Promise<void>;
 }): React.JSX.Element {
+  const STR = useStrings();
   const [templateId, setTemplateId] = useState(props.templates[0]?.id ?? "");
   const [name, setName] = useState("");
   const [parentDir, setParentDir] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement | null>(null);
-  const nameError = validateProjectName(name, props.existingNames);
+  const nameError = validateProjectName(name, props.existingNames, STR);
   const showNameError = name.trim() !== "" && nameError !== null;
   const previewParent = parentDir ?? STR.newProject.defaultParent;
   const close = () => { if (!busy) props.onClose(); };
@@ -66,7 +69,7 @@ export function NewProjectDialog(props: {
   const submit = () => {
     if (busy) return;
     const trimmed = name.trim();
-    const invalid = validateProjectName(trimmed, props.existingNames);
+    const invalid = validateProjectName(trimmed, props.existingNames, STR);
     if (invalid !== null) { setError(invalid); return; }
     setBusy(true);
     setError(null);
@@ -113,15 +116,10 @@ export function NewProjectDialog(props: {
                 onClick={() => { setTemplateId(t.id); }}
                 onKeyDown={(e) => {
                   const current = props.templates.findIndex((template) => template.id === templateId);
-                  const next = templateNavigationTarget(e.key, current, props.templates.length);
-                  if (next === null) return;
-                  const target = props.templates[next];
-                  if (target === undefined) return;
-                  e.preventDefault();
-                  setTemplateId(target.id);
-                  e.currentTarget.parentElement
-                    ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-                    [next]?.focus();
+                  applyRadioNavigation(e, current, props.templates.length, (index) => {
+                    const target = props.templates[index];
+                    if (target !== undefined) setTemplateId(target.id);
+                  });
                 }}
               >
                 <span className="tpl-ico" aria-hidden="true">{templateIcon(t.id)}</span>
@@ -165,7 +163,8 @@ export function NewProjectDialog(props: {
               {STR.newProject.locationChange}
             </button>
           </div>
-          <span className="sp-dim">{STR.newProject.locationHint}</span>
+          {/* 位置说明只留一处（2026-12-03 业主第 5 条）：它已经在「更改…」的 title 里，
+              这里再印一遍是同一句话说两次；留下的只有**结果**——这条路会建在哪。 */}
           <span className="sp-dim">{STR.newProject.preview.replace("{path}", `${previewParent}/${name.trim() !== "" ? name.trim() : "…"}`)}</span>
         </div>
 

@@ -43,7 +43,6 @@
   .automation-list .ap-item .r { width: 100%; }
 }
 
-.automation-views { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .idle-task-section { display: grid; gap: var(--space-md); }
 .idle-task-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-sm); }
 .idle-task-heading h2 { margin: 0; font-size: var(--fs-body-lg); }
@@ -54,3 +53,56 @@
 .idle-task-row summary { cursor: pointer; overflow-wrap: anywhere; }
 .idle-task-row p { overflow-wrap: anywhere; }
 .idle-task-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+/* 空状态（2026-12-03 业主第 6 条）：一张 160 高的卡 = 图标 + 一句话 + 一个按钮。
+   原来的大 hero 把空态画成一整屏，读者要滚过一屏空白才看见模板卡。
+   2026-12-03 第 4 批实测：外层 8+4px 内距把整块量到 172px，超过 160 帽 ⇒ 内距归零，
+   整块（含卡）量到 160px。 */
+.at-empty { display: flex; justify-content: center; padding: 0; box-sizing: border-box; max-height: 160px; }
+.at-empty-card {
+  box-sizing: border-box;
+  width: 100%;
+  height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pop);
+  background: hsl(var(--bg-200));
+  color: hsl(var(--text-300));
+}
+.at-empty-line { color: hsl(var(--text-200)); font-size: var(--fs-body-sm); }
+/* 2026-12-03 业主第 2 条：按钮内的「创建任务 ∨」不许折行——一折，箭头就掉到按钮下面去了。 */
+.at-empty-card .mini-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* 两个标签同高（2026-12-03 业主第 6 条）：不随 primary/aria-pressed 漂。
+   高度走 --h-btn（全局 26px），**不硬写 32px** —— 硬写会让同一页的「创建任务」
+   （走基类 26px）和这两个标签（32px）差 6px，同类按钮两种高度。
+   同高靠「都吃同一个令牌」保证，不靠各自写死。 */
+.automation-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-field);
+  background: hsl(var(--bg-200));
+}
+.automation-views > .mini-btn {
+  min-height: var(--h-btn);
+  padding: 0 var(--space-md);
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--text-300));
+}
+.automation-views > .mini-btn:hover {
+  color: hsl(var(--text-000));
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.automation-views > .mini-btn[aria-pressed="true"] {
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-000));
+  font-weight: var(--fw-medium);
+  box-shadow: 0 1px 2px hsl(var(--shadow-color) / 10%);
+}

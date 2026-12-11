@@ -12,9 +12,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const appSrc = readAppSurface();
 
 /** 取某个选择器规则体（{…}）。选择器不存在返回 ""。 */
@@ -48,6 +48,33 @@ describe("动效批：过渡名单不许丢属性", () => {
 
   it("usage-ring 的弧线过渡 stroke-dashoffset", () => {
     expect(ruleOf(".usage-ring .ur-bar")).toContain("stroke-dashoffset var(--t-med)");
+  });
+});
+
+describe("动效批：目的地切换交叉淡入淡出（2026-12-08）", () => {
+  it("同位叠放的两层都做 opacity 过渡，且 visibility 延到淡出结束再翻", () => {
+    // 此前切页（对话 ⇄ 记忆/技能/插件…）是硬切：data-hidden 一翻，visibility 立刻 hidden。
+    // 现在两层都有 opacity 过渡；隐藏态把 visibility 的翻转延迟到 --t-fast 之后，
+    // 同时 pointer-events 立刻收掉（淡出期间看得见但点不到）。
+    const base = ruleOf(".chat-workspace,");
+    const hidden = ruleOf('.chat-workspace[data-hidden="true"],');
+    expect(base, "缺可见态过渡规则").toContain("transition: opacity var(--t-fast), visibility 0s;");
+    expect(base).toContain("opacity: 1;");
+    expect(hidden, "缺隐藏态过渡规则").toContain("opacity: 0;");
+    expect(hidden).toContain("visibility 0s var(--ease-linear) var(--t-fast-dur)");
+    // delay 位必须用**纯时长**令牌：--t-fast 自带缓动，展开后一个 transition 项里出现两个
+    // 缓动函数 ⇒ 整条声明作废、computed 落回 `all 0s`（2026-12-08 真机实测踩过）。
+    const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
+    expect(tokens).toMatch(/--t-fast-dur:\s*140ms;/);
+    expect(tokens).not.toMatch(/--t-fast-dur:[^;]*var\(/);
+    // 隐藏态仍必须立刻不可点（这条不参与过渡）。
+    expect(ruleOf('.chat-workspace[data-hidden="true"]')).toContain("pointer-events: none");
+    // 淡入必须走 animation（新挂载的可见层没有「变化前样式」，transition 不触发），
+    // 且 selector 只匹配可见态、fill 只用 backwards（否则隐藏页挂载时会闪一下）。
+    const fadeIn = ruleOf('.chat-workspace:not([data-hidden="true"]),');
+    expect(fadeIn).toContain("animation: dest-fade-in var(--t-fast) backwards;");
+    expect(fadeIn).not.toContain("forwards");
+    expect(fadeIn).not.toContain("both");
   });
 });
 

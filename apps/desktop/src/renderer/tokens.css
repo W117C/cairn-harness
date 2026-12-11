@@ -108,50 +108,33 @@
   --role-warning-fill-hover: var(--role-warning-400);
   --role-warning-on: 0 0% 100%;
 
-  /* ── ② 语义令牌（亮色 · 暗色的同构一套）───────────────────────── */
-  /* 2026-10-17 业主裁「桌面端设计要像 Claude」：色板回到设计规范 §4.1 的 Claude
-     暖色盘（暖米白画布 / 暖中性描边 / 陶土橙）。2026-10-16 brief 的冷灰一套
-     （#F5F5F7 / #EBEBED / #1D1D1F）作废——冷灰是「像 IDE」，不是「像 Claude」。
-     与 §4.1 定值的唯一偏差：--text-400/500 由 #73726C 压到 #66655C——#73726C 在
-     bg-400 #E8E6DC 上只有 4.34:1，过不了本仓 tokens.test 的 4.5:1 闸；色相同在
-     暖中性（48°），肉眼同族。偏差逐条在 §9 在册。 */
+  /* ── ② 语义令牌（Codex 冷中性 · 亮暗同构）───────────────────────── */
   --bg-000: 0 0% 100%;           /* surface #FFFFFF */
-  --bg-100: 48 33.3% 97.1%;      /* base #FAF9F5（暖米白画布） */
-  --bg-200: 52.5 28.6% 94.5%;    /* sidebar #F5F4ED */
-  --bg-300: 48 25% 92.2%;        /* well / 用户气泡 #F0EEE6 */
-  --bg-400: 50 20.7% 88.6%;      /* #E8E6DC */
-  --bg-500: 50 20.7% 88.6%;
-  --bg-elevated: 0 0% 100%;      /* elevated（亮色靠阴影抬升）#FFFFFF */
-  /* 用户气泡底：亮色取 well（比画布深一档），暗色取 surface（比背景亮一档）——
-     「气泡要浮起来」在两个主题里方向相反，不能共用 bg-300。 */
+  --bg-100: 0 0% 100%;           /* base #FFFFFF */
+  --bg-200: 240 6% 97%;          /* sidebar #F7F7F8 */
+  --bg-300: 240 5% 95%;          /* well / 浮起 #F3F3F5 */
+  --bg-400: 240 5% 91%;          /* 选中 #E7E7EA */
+  --bg-500: 240 5% 91%;
+  --bg-elevated: 0 0% 100%;      /* elevated #FFFFFF */
   --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 60 2.6% 7.6%;      /* #141413（暖近黑） */
-  /* --text-100：2026-10-20 补定义。此前未定义但被 styles.css:1315 / :1804 两处引用
-     （`hsl(var(--text-100))`），悬空 var 让那两条声明静默失效、退回继承色。
-     语义定位：介于主文字 text-000 与次级 text-200 之间的「强调正文」（如 <strong>）。*/
-  --text-100: 60 2.6% 15.4%;     /* #282826（比 text-000 浅一档，仍是暖近黑同族） */
-  --text-200: 60 2.5% 23.3%;     /* #3D3D3A */
-  --text-300: 60 2.5% 23.3%;
-  --text-400: 48 5.2% 37.8%;     /* #66655C（暖中性，正常字号 ≥4.5:1） */
-  --text-500: 48 5.2% 37.8%;
+  --text-000: 240 6% 7%;         /* #111113 主文字 */
+  --text-100: 240 5% 15%;        /* #252529 强调正文 */
+  --text-200: 240 5% 34%;        /* #52525B 次级 */
+  --text-300: 240 5% 34%;
+  --text-400: 240 4% 40%;        /* #62626A 弱化（全表面 ≥4.5:1） */
+  --text-500: 240 4% 40%;
 
-  /* 品牌陶土橙（brief：保留现有陶土橙 ≈#d97757，只用于品牌/主按钮） */
-  --accent-brand: 15 63.1% 59.6%;
-  /* 上下文容量分段条六桶色（2026-11-04 截图形制；组件层只 var() 引用——M4 色值进令牌表）。
-     本仓颜色令牌一律存 HSL 三元组，组件写 hsl(var(--…))；暗色档在 [data-theme="dark"]。 */
+  /* Codex 单色主品牌（高对比黑底白字） */
+  --accent-brand: 240 6% 7%;
+  /* 上下文容量分段条六桶色 */
   --ctx-seg-messages: 214 90% 62%;
   --ctx-seg-tools: 262 70% 68%;
   --ctx-seg-skills: 187 65% 55%;
   --ctx-seg-memory: 28 85% 60%;
   --ctx-seg-system: 48 90% 58%;
   --ctx-seg-other: 220 8% 52%;
-  /* 品牌橙的**前景档**（2026-11-01 第 878 页）：令牌自己的注释就写着「只用于品牌/主按钮」，
-     但它被 27 处当成图标/状态文字色用。真算：#d97757 在本应用自己的表面上是
-     bg-100 2.96:1 / bg-200 2.82:1 / bg-300 2.68:1 ⇒ 连 WCAG 非文本 3:1 都不到，
-     当文字更远离 4.5:1。所以前景走这一档（L 59.6%→46%，同色相同饱和）：
-     bg-100 5.24:1、四表面最差 4.75:1。暗色方向相反（要提亮，见暗块）。 */
-  --accent-brand-ink: 15 63.1% 42%;
+  --accent-brand-ink: 240 6% 7%;
   /* 控件焦点（Claude v3 `--cds-focus-shadow` 用 `--cds-fill-accent` = blue-450，
      与品牌陶土橙分开；否则键盘焦点环会被当成品牌色，蓝环的“控件态”语义丢失）。
      2026-11-05 业主裁：选中态（权限档卡、原生勾选框）不再用这枚蓝色——点击后留蓝框
@@ -184,9 +167,9 @@
      修的是暗色里「主按钮变纯白块」——原写法直接把 text-000 当底色，暗色 text-000
      本身是暖白，于是新任务/确定类按钮在暗界面翻成白底黑字，抢走整个视觉重心。
      组件只消费这三个语义位，不再各自写反色。 */
-  --btn-primary-bg: hsl(var(--text-000));
-  --btn-primary-bg-hover: hsl(var(--text-000) / 88%);
-  --btn-primary-fg: hsl(var(--bg-100));
+  --btn-primary-bg: hsl(240 6% 7%);
+  --btn-primary-bg-hover: hsl(240 6% 18%);
+  --btn-primary-fg: hsl(0 0% 100%);
   --btn-primary-border: transparent;
 
   /* 语义三色（2026-10-20 改挂角色层：亮暗分档由角色承担，这里只写语义位）
@@ -203,12 +186,18 @@
      5.29 / 5.03 / 4.80 / 4.56。圆点等**填充**仍用 --color-run（小色块要的是鲜度）。 */
   --color-run-ink: 32.1 94.6% 32.7%;   /* #A25905 */
   --color-wait: 218 40.3% 48.6%;       /* #4A6FAE（等待态留档） */
-  /* 权限档色点（P2-2 · brief 三节：只读=灰绿 / 默认=蓝灰 / 引导=黄 / 自动=红） */
-  --color-mode-readonly: 145 14.4% 49%;  /* #6B8F7A 灰绿 */
-  --color-mode-default: 218 19% 44%;     /* #5C6B85 蓝灰 */
-  --color-mode-guided: 32.1 94.6% 43.7%; /* #D97706 黄 */
-  --color-mode-auto: 0 72.2% 50.6%;      /* #DC2626 红 */
-  --color-mode-full: 292 65% 49%;       /* #9333EA 紫（完全允许 = 档位机之外，色相上也要一眼分出来） */
+  /* 权限档色点（2026-12-06 业主裁 1.5-4，与设置页风险标对齐）：
+     只读=中性 / 需要审批=中性蓝灰 / 自动模式=琥珀（谨慎开启）/ 完全允许=红（最高风险）。
+     **修前语义是倒的**：auto 是红 #DC2626、full 是琥珀 —— 比完全允许还红。
+     现在把红搬到 full、琥珀搬到 auto，色值本身不新造，只换归属。
+     只读从灰绿改成已声明的暖中性 --text-400（不另写一个灰）。
+     12-02 「紫换琥珀」的意图（不用无语义的紫、要用风险色）仍成立：
+     现在有两级风险要区分，红也是风险色。 */
+  --color-mode-readonly: var(--text-400);   /* 暖中性（与说明小字同一支） */
+  --color-mode-default: 218 19% 44%;        /* #5C6B85 中性蓝灰 */
+  --color-mode-guided: 32.1 94.6% 43.7%;    /* #D97706 旧值留档 */
+  --color-mode-auto: var(--role-warning-450); /* 琥珀：谨慎开启 */
+  --color-mode-full: 0 72.2% 50.6%;         /* #DC2626 红：最高风险 */
   --color-diff-add-bg: 137 43.8% 93.7%;/* #E8F6EC */
   --color-diff-del-bg: 0 75% 95.3%;    /* #FCEAEA */
   /* 第 881 页（同页对比度闸门抓出的第二处）：增行墨色落在淡绿码面
@@ -257,8 +246,9 @@
   /* v3 亮色：hover 5%（= alpha-1）、选中 10%（= alpha-2）。 */
   --alpha-hover: 5%;
   --alpha-selected: 10%;
-  /* v3 亮色 `--cds-fill-field` = #ffffff80（白半透，压在页面底上）。 */
-  --fill-field: hsl(0 0% 100% / 50%);
+  /* 亮色输入框底（2026-12-03 业主第 1 条）：原来是「50% 白」，压在浅色卡上就是一块纯白——
+     读成「这个输入框没上样式」。改为主文字色 4% 的中性底：与卡片同族、仍能看出是个输入框。 */
+  --fill-field: hsl(from hsl(var(--text-000)) h s l / 4%);
   --alpha-0: hsl(from hsl(var(--text-000)) h s l / 0%);
   --alpha-1: hsl(from hsl(var(--text-000)) h s l / 5%);
   --alpha-2: hsl(from hsl(var(--text-000)) h s l / 10%);
@@ -307,6 +297,13 @@
   --fs-footnote: calc(0.75rem * var(--rem-scale));       /* 12 */
   --fs-code: calc(0.8125rem * var(--rem-scale));         /* 13 */
   --fs-entry-floor: 16px;  /* 输入框字号下限（防移动端自动放大） */
+
+  /* 行高（2026-12-08 视觉打磨第 1 面：对着 Codex 桌面端 26.1201.41126 现读值）。
+     Codex 的正文档位是 14/20（1.43）、动作行 14/21（1.5）；中文正文按 1.43 会挤，
+     取 1.6（比原来的 1.7 紧 6%，仍舒展）；单行动作/标签用 1.45（它们是短句，不吃中文行高的账）。
+     两处都是**一个值管一类面**：正文与气泡共用 --lh-prose，动作行用 --lh-row。 */
+  --lh-prose: 1.6;
+  --lh-row: 1.45;
 
   /* 控件高 */
   --h-control-xs: calc(1.25rem * var(--size-scale));      /* 20 */
@@ -437,7 +434,16 @@
   --fw-heavy: 700;
 
   /* 非色彩刻度 */
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* ── 字体栈（2026-12-04 阶段 2 第 9 项，业主定）─────────────────────
+     全站只有这三个真相，消费点一律 var()，不再各处硬编码。
+     正文 = 系统无衬线（-apple-system / PingFang SC 优先）。
+     为什么不沿用 vendor 的 --dsw-font-family：它以 'Anthropic Sans Web Text' /
+     'Claude Style Inter'（仓库自带 webfont）优先，中文落 PingFang SC、拉丁落 Inter，
+     两套字形混排；业主要正文统一走系统面。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  /* Codex 风格统一使用无衬线，保留 --font-serif 别名避免历史引用悬空。 */
+  --font-serif: var(--font-sans);
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   /* 卡片投影（v3 `--cds-shadow-sm` 亮色实测）：0 1px 2px 0 #0000000d。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);
   /* 弹层投影（v3 `--cds-shadow-popover` 亮色实测）：8px 24px #0000001f + 2px 6px #00000014。 */
@@ -480,6 +486,10 @@
      slow=面板/模态（占地的位移要敢给）、sheet=抽屉/大面。 */
   --t-instant: 60ms var(--ease-out);   /* 微反馈：hover / 按下 / 勾选（Claude dur-fast 60ms） */
   --t-fast: 140ms var(--ease-out);     /* 浮层与微件（既有区间 120–160ms） */
+  /* 同档的**纯时长**（--t-fast 带缓动简写，进不了 delay 位：
+     `visibility 0s linear var(--t-fast)` 会被展开成两个缓动函数 ⇒ 整条 transition 作废，
+     computed 落回 `all 0s`——2026-12-08 真机实测踩过）。 */
+  --t-fast-dur: 140ms;
   --t-med: 200ms var(--ease-out);      /* 常态过渡（Claude dur-base .2s） */
   --t-slow: 300ms var(--ease-out);     /* 面板/模态进场（Claude dur-sheet .3s） */
   --t-slowest: 450ms var(--ease-out);  /* 大面位移（Claude dur-slow .45s） */
@@ -495,6 +505,8 @@
      错峰延迟是第三类（--t-stagger-*）：延迟位只收时长、收不了缓动。 */
   --t-sheen: 1.8s var(--ease-in-out);         /* 骨架扫光（skeleton-sheen） */
   --t-pulse-ring: 1.8s var(--ease-out);       /* 等待态扩散环（pulse-ring） */
+  --t-breathe: 1.6s var(--ease-in-out);       /* 呼吸（breathe）：running 点 / live 光标 / 首屏骨架 */
+  --t-mote: 2s var(--ease-out);                /* 流式粒子（mote-rise）：caret 行 8 粒错峰升起（2026-11-17 移植 R5） */
   /* 消息动作揭示（Claude `--cds-message-actions-reveal-*`，2026-10-30 实测）：
      出现 120ms + **100ms 延迟**，收起 60ms，两向同缓动 --ease-snap。
      **只动 opacity**：官方 reveal-scale = none —— 不位移、不缩放。延迟位只收时长。 */
@@ -511,7 +523,7 @@
   --t-word-arrive: 420ms;
   --t-genbar-sweep: 1.1s var(--ease-in-out);  /* 生成中细条跑马灯（genbar-sweep） */
   --t-think-expand: 200ms;                    /* 思考体展开（纯时长：还要给 visibility 延迟位） */
-  --t-think-glow: 2.8s var(--ease-in-out);    /* 推理氛围光呼吸（open-claude-ui ReasoningAmbientGlow） */
+  --t-live-shimmer: 4s var(--ease-linear);   /* 活动信号流光（zcode gradient-flow 同档：扫一半、歇一半） */
   --t-spin: 1s var(--ease-linear);             /* 转圈（spin） */
   --t-spin-slow: 1.1s var(--ease-linear);      /* 转圈·慢档（会话行状态图标 s-spin） */
   --t-rise-in: 420ms var(--ease-rise);         /* 入场抬升·短档（新会话行 .start） */
@@ -519,6 +531,9 @@
   --t-find-hit: 900ms var(--ease-out);         /* 查找命中闪烁（find-hit） */
   --t-turn-flash: 1.3s var(--ease-out);        /* 目录跳转落点一闪（turn-flash） */
   --t-sp-flash: 160ms var(--ease-out);         /* 提示浮层闪现（sp-flash-in） */
+  /* 等待占位入场（2026-11-08 第 1046 页，Claude 桌面 CSS `cds-placeholder-reveal_150ms_ease-out`）：
+     模型还没吐第一个字时，加载标要「浮进来」而不是啪地出现；只动 opacity + 2px 微抬。 */
+  --t-placeholder-reveal: 150ms var(--ease-out);
   /* 错峰（纯时长：延迟位只收时长，不接受缓动） */
   --t-stagger-chip: 50ms;                      /* 空态 chip 入场错峰 */
   --t-stagger-composer: 90ms;                  /* 空态 composer 入场错峰 */
@@ -538,6 +553,8 @@
   --ease-snap: cubic-bezier(0.32, 0.72, 0, 1);         /* 快速贴位 */
   --ease-overshoot: cubic-bezier(0.34, 1.3, 0.64, 1);  /* 弹入（带回弹） */
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);    /* 强收尾：浮层「快出慢收」*/
+  --ease-spring: linear(0, 0.012 0.8%, 0.05 1.8%, 0.21 4.2%, 0.91 12.5%, 1.07 17.5%, 1.09 21%, 1.04 29%, 0.992 42%, 1.003 58%, 1);
+  --t-spring: 260ms var(--ease-spring);
   /* 动作族用到的三族缓动（2026-10-22）：§4.10.2 的四族是「界面手势」族；动作族
      的三族曲线在库里本来就以字面量存在（ease-in-out / linear /
      cubic-bezier(.2,.7,.2,1)），令牌化时**逐位照抄原曲线**（一个控制点都不改
@@ -545,6 +562,16 @@
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);  /* CSS ease-in-out 关键字的等价曲线 */
   --ease-linear: linear;                          /* CSS linear 关键字 */
   --ease-rise: cubic-bezier(0.2, 0.7, 0.2, 1);     /* 入场抬升（rise-in 家族） */
+  /* 氛围层缺省（亮色值）。为什么在 :root 而不是只写在主题块里：
+     画布在**挂载那一刻**就要读 --ambient-ink，而 data-theme 可能还没落到根上
+     （实测读到空串 ⇒ `hsl( / 0.1)` 直接抛错，整屏被错误边界接走）。
+     主题块里仍然按亮/暗各写一份覆盖它。 */
+  --ambient-a: 214 90% 62%;
+  --ambient-b: 262 70% 68%;
+  --ambient-a-alpha: 12%;
+  --ambient-b-alpha: 10%;
+  --ambient-ink-a: 214 60% 56%;
+  --ambient-ink-b: 262 55% 62%;
   --z: 1.25; /* 演示缩放（原型外壳；非产品） */
 }
 
@@ -631,36 +658,37 @@
   --role-warning-700: 38.3 89.9% 61.4%;
   --role-warning-800: 22.7 82.5% 31.4%;
 
-  --bg-000: 60 3.4% 11.8%;       /* 最底 surface #1F1E1D（原 #30302E） */
-  --bg-100: 0 0% 8.2%;           /* base 主区 #151515 ← 真机实测（原 #262624）*/
-  --bg-200: 60 2.4% 16.5%;       /* sidebar/卡片 #2A2A28（原 #1F1E1D） */
-  --bg-300: 60 2% 21.6%;         /* well / 用户气泡 #383836（原 #141413） */
-  --bg-400: 60 1.9% 25.5%;       /* 最强底 #424240（原 #000000） */
-  --bg-500: 60 1.9% 25.5%;
-  --bg-elevated: 60 2% 21.6%;    /* elevated #383836（原 #383835） */
-  --user-bubble-bg: hsl(var(--bg-300)); /* 暗色气泡比 base 亮一档，与亮色同向 */
+  --bg-000: 240 6% 9%;           /* surface #161619 */
+  --bg-100: 240 7% 5.5%;         /* base 主区 #0D0D0F */
+  --bg-200: 240 6% 7%;           /* sidebar #111113 */
+  --bg-300: 240 6% 12%;          /* well / 浮起 #1D1D21 */
+  --bg-400: 240 6% 16%;          /* 选中 #26262B */
+  --bg-500: 240 6% 16%;
+  --bg-elevated: 240 6% 11%;     /* elevated #1A1A1E */
+  --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 48 33.3% 97.1%;    /* #FAF9F5（暖白） */
-  --text-100: 48 33.3% 93.3%;    /* #F2F0EA（暗色强调正文，比 text-000 深一档） */
-  --text-200: 50 9% 73.7%;       /* #C2C0B6 */
-  --text-300: 50 9% 73.7%;
-  --text-400: 48 5.4% 63.9%;     /* #A8A69E（正常字号 ≥4.5:1） */
-  --text-500: 48 5.4% 63.9%;
+  --text-000: 240 10% 96%;       /* #F4F4F6 主文字 */
+  --text-100: 240 8% 92%;        /* #E9E9ED 强调正文 */
+  --text-200: 240 6% 74%;        /* #B8B8C0 次级 */
+  --text-300: 240 6% 74%;
+  --text-400: 240 5% 60%;        /* #93939C 弱化（全表面 ≥4.5:1） */
+  --text-500: 240 5% 60%;
 
-  /* 暗色前景档要**提亮**（原橙在 #383836 卡面上只有 3.77:1）：L 59.6%→66% ⇒ 四表面最差 4.57:1。 */
-  --accent-brand-ink: 15 63.1% 66%;
+  --accent-brand: 240 10% 96%;
+  --accent-brand-ink: 240 10% 96%;
+  --fg-on-accent: 240 7% 6%;
 
   --accent-000: 210 65.5% 67.1%;
   --accent-900: 210 55.6% 24.7%;
 
-  /* 实色底上的前景：暗色浅红底配深字（6.2:1） */
-  --fg-on-danger: 60 2.7% 14.5%; /* #262624 */
+  /* 实色底上的前景：暗色浅红底配深字 */
+  --fg-on-danger: 240 7% 6%;
 
-  /* 主按钮（暗色）：抬升暖面 + 亮字 + 细描边——不是白底黑字（见 :root 同名注释） */
-  --btn-primary-bg: hsl(var(--bg-elevated));
-  --btn-primary-bg-hover: hsl(var(--bg-elevated) / 78%);
-  --btn-primary-fg: hsl(var(--text-000));
-  --btn-primary-border: var(--hairline-strong);
+  /* 主按钮（暗色 Codex）：高对比白底深字 */
+  --btn-primary-bg: hsl(240 10% 96%);
+  --btn-primary-bg-hover: hsl(240 6% 86%);
+  --btn-primary-fg: hsl(240 7% 6%);
+  --btn-primary-border: transparent;
 
   /* 语义三色（2026-10-20）：**暗色块不再写死** —— 已在 :root 挂到 role-* 上，
      暗色分档由上面「角色层 · 暗色分档」块承担（--role-success-450 等）。
@@ -673,12 +701,12 @@
      仍要**显式定义**——不写就会继承 :root 那档深棕，深底上直接看不见。 */
   --color-run-ink: 38.3 89.9% 61.4%;   /* #F5B544（与 --color-run 同值，形制统一） */
   --color-wait: 215 58.3% 68%;       /* #7EA6DD（等待态留档） */
-  /* 权限档色点（P2-2 · 暗色提亮同构一套） */
-  --color-mode-readonly: 145 18% 62%;    /* #8FB5A0 灰绿 */
-  --color-mode-default: 218 24% 66%;     /* #93A7C4 蓝灰 */
-  --color-mode-guided: 38.3 89.9% 61.4%; /* #F5B544 黄 */
-  --color-mode-auto: 0 90.6% 70.8%;      /* #F87171 红 */
-  --color-mode-full: 292 60% 72%;       /* #C084FC 紫（暗色提亮同构） */
+  /* 权限档色点（暗色提亮同构一套；2026-12-06 与亮色同步换归属） */
+  --color-mode-readonly: var(--text-400);      /* 暖中性（暗色值由 --text-400 自己给） */
+  --color-mode-default: 218 24% 66%;           /* #93A7C4 中性蓝灰 */
+  --color-mode-guided: 38.3 89.9% 61.4%;       /* #F5B544 旧值留档 */
+  --color-mode-auto: var(--role-warning-400);  /* 琥珀提亮：谨慎开启 */
+  --color-mode-full: 0 90.6% 70.8%;            /* #F87171 红：最高风险 */
   --color-diff-add-bg: 140 29% 12.2%; /* #16281C */
   --color-diff-del-bg: 0 28.8% 14.3%; /* #2F1A1A */
   --color-diff-add-ink: 142 69.2% 58%;
@@ -760,3 +788,9 @@ html[data-ui-size="5"] { --size-scale: 1.667; }
    否则「降低透明度」的用户会拿到一层他不想要的毛玻璃。
    与 prefers-reduced-motion 同类——reduced-motion 那一族在 styles.css 里已有实装，
    本族等有实装对象时再补。 */
+
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+}

@@ -8,9 +8,13 @@ import { join } from "node:path";
 import { mkdir, realpath } from "node:fs/promises";
 import { createActionFusion } from "../agent/action-fusion";
 import { AUTOMATION_TOOL_NAMES } from "../agent/automation-surface";
-import { gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
+import { DEFERRED_TOOL_NAMES, gateToolSpecs, sessionToolSpecs, type SessionPluginTool } from "../agent/session-provider";
+import { projectGoal } from "../agent/goal";
+import type { LocalAgentRuntime } from "../agent/local-agent-runtime";
+import type { Orchestrator, SpawnArgs } from "../agent/orchestrator";
 import { currentPluginRuntime, type PluginRuntime } from "../agent/plugins";
-import { MCP_ACTIVE_TOOL_LIMIT, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
+import { replay, type AgentEvent } from "../events";
+import { capMcpDescription, MCP_ACTIVE_TOOL_LIMIT, MCP_CATALOG_DESC_CHAR_LIMIT, mcpServerKey, type McpToolInfo } from "../agent/plugins/mcp";
 import {
   searchToolCatalog,
   TOOL_SEARCH_DEFAULT_RESULTS,
@@ -21,7 +25,9 @@ import {
   downgradeSuggestion,
   evaluate,
   gateBase,
+  getPlanState,
   isNetworkCommandCall,
+  webFetchHostOfUrl,
   isWriteCall,
   loadWorkspacePermissionRules,
   newAutonomySession,
@@ -29,20 +35,30 @@ import {
   noteCriticalResolved,
   noteManualDecision,
   noteScopeApproval,
+  planGateBlocks,
   scopeKey,
   type AskScope,
+  type EvaluateDecision,
   type GateMeta,
-  type GateVerdict,
+  type McpGrade,
   type PermissionMode,
   type ToolResultWithAudit,
 } from "../permissions";
 import { alwaysRulesPath, readPermissionFile, savePermissionRules, splitCommandChain } from "../permissions/rules";
+import { alwaysRuleEntries, type AlwaysScopeEffect } from "../permissions/always-rules";
+import { isShellFamily, staticRisk } from "../permissions/risk";
 import type { GlmToolSpec } from "../providers/glm";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
 import type { ToolContext, ToolName } from "../tools/base";
+import { createAgentLifecycleTools } from "../tools/agent-lifecycle";
+import { createCancelAgentsTool } from "../tools/cancel_agents";
+import { createRefineGoalTool } from "../tools/refine_goal";
+import { createWaitForAgentsTool } from "../tools/wait_for_agents";
 import type { AskGate } from "./ask-gate";
+import { createGatedRemember } from "./remember-gate";
 import { annotateNetworkDenial, buildSandboxProfile, networkProfileFor, runInSandbox, sandboxEnv, type SandboxStatus } from "./sandbox";
 import { MODEL_SHELL_TEST_ALIASES, mapSandboxTestCommandForWorkspace } from "./sandbox-test-command";
+import { pathOf } from "./sessions";
 
 /** 门评估所需的会话态。主会话从 run scope/全局活读；没有 run scope 的独立面（sidechat）
  *  可以**显式**带一份进来——见 `gatedTool` 的 `fixedSession` 与 `readOnlyGateSession`。 */
@@ -56,6 +72,9 @@ export interface GateSession {
 export interface ToolGateDeps {
   /** 会话审批/自治状态（活读；无会话 = null ⇒ 工具门 fail-closed）。 */
   currentSession: () => GateSession | null;
+  /** 2026-12-07（运行状态第二批）：当前 run 的身份（AsyncLocalStorage 里活读）。
+   *  审批卡的三元绑定用它；缺省（旧装配/判卷）⇒ 卡不带 runId，行为不变。 */
+  currentRunId?: () => string | undefined;
 }
 
 let deps: ToolGateDeps | null = null;
@@ -87,8 +106,13 @@ export function denied(name: ToolName | string, mode: PermissionMode, why: strin
  *  ② **这个工具没有执行**（否则模型会以为写了没报成功，再去覆盖一次）；
  *  ③ 下一步允许做什么（等审批变化 / 换合规路径 / 先提方案），不然它只能靠猜。
  *  统一出口：`verdict` 已经落在 gate 结构里，这句话是它的**同源文字面**，不是第二份判据。 */
-export function askDenialText(reason: "user" | "timeout" | "unattended" | undefined): string {
+export function askDenialText(reason: "user" | "superseded" | "timeout" | "unattended" | undefined): string {
   switch (reason) {
+    case "superseded":
+      // 2026-12-07（运行状态第二批）：卡被新消息取代，不是用户针对这次操作的拒绝。
+      // 模型该读到「别再等这张卡、按新消息走」，而不是「换一条路径重做这件事」。
+      return "这张审批卡已被新消息取代（作废）——该工具没有执行。"
+        + "用户已经用新消息接着聊了，回答那张卡已经过时；不要重发同一个调用，按最新消息的要求继续。";
     case "timeout":
       return "审批等待超时（无人应答即按拒绝收束）——该工具没有执行。"
         + "这是授权状态尚未变化，不是本档位禁止这个工具：等用户回应审批卡、或提高权限档位/显式放行后再试，"
@@ -110,7 +134,7 @@ export function askDenialText(reason: "user" | "timeout" | "unattended" | undefi
 export function deniedByAsk(
   name: ToolName | string,
   mode: PermissionMode,
-  reason: "user" | "timeout" | "unattended" | undefined,
+  reason: "user" | "superseded" | "timeout" | "unattended" | undefined,
   gate?: GateMeta,
 ): ToolResult {
   return denied(name, mode, askDenialText(reason), gate);
@@ -135,7 +159,8 @@ export function withSkillAllowNote(tool: string, reason: string): string {
  *  读侧三把（`read_file`/`grep`/`glob`）在 2026-10-20 接进来（此前主会话没包它们 ⇒
  *  路径通道的判据在主会话这条路上一次也没跑过）。它们在 `TOOL_NAMES` 里 ⇒ 直接列名即可。 */
 type GatedName = "write_file" | "edit_file" | "apply_patch" | "run_shell" | "web_fetch" | "web_search" | "diagnose" | "lsp" | "render_image" | "read_file" | "grep" | "glob"
-  | "browser_navigate" | "browser_snapshot" | "browser_pick";
+  | "browser_navigate" | "browser_snapshot" | "browser_pick"
+  | "web_doc" | "fs_ops";
 
 /** 审批卡上要**多显示**的字段（纯展示面；不改执行语义，也不改模型给的 args）。
  *
@@ -146,6 +171,12 @@ type GatedName = "write_file" | "edit_file" | "apply_patch" | "run_shell" | "web
  *  端点就能指向回环/内网/云元数据地址，而卡上**看不出这件事**。
  *  ⇒ 端点必须上卡，批准才是知情的。 */
 export type CardExtra = (args: Record<string, unknown>, ctx: ToolContext) => Record<string, unknown>;
+
+/** 安全模式只补问原本会自动放行的写入。原有的拒绝与审批直接沿用。 */
+function applyWriteApprovalMode(decision: EvaluateDecision, name: string, grade?: McpGrade): EvaluateDecision {
+  if (decision.verdict !== "approve" || process.env.M1E_SAFE_MODE !== "gate" || !isWriteCall(name, grade)) return decision;
+  return { verdict: "ask", layer: "L3-mode", reason: "安全模式 gate：写工具强制审批", risk: decision.risk, riskReasons: [] };
+}
 
 export function gatedTool(
   name: GatedName,
@@ -162,34 +193,9 @@ export function gatedTool(
     async run(args, ctx) {
       const s = fixedSession ?? D().currentSession();
       if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
-      // 方案门不再每次刷进 session 入参：权限会话里那份是**活委托**（permissions/plan-state），
-      // worker 与主会话读同一份——上一版只在这三处主会话路径刷新镜像，worker 那条路从不刷 ⇒ 先批后写可绕。
-      // M1e 设置页「产出代码安全模式」最小语义（§11.6）：gate = 写向工具在管线之前强制审批
-      //（setSettings 转发 M1E_SAFE_MODE；src/permissions 冻结，最小接线在本模块）
-      //
-      // ⚠️ 范围必须是**写向**（2026-10-20 独立评审追出）：旧实现对**每个**进门工具都强制审批，
-      // 而这条分支的语义与卡面文案都写着「写工具」。读侧三把（read_file/grep/glob）接进门之后，
-      // 旧形状会让安全模式**每读一个文件都弹一张卡**——这不是更安全，是把设置变成噪声，
-      // 人会开始闭眼点「允许」⇒ 反而更危险。判据用 `isWriteCall`（与 `gatedMcpTool` 同一口径：
-      // 那条早就写了 `isWriteCall(name, info.grade)`，只有这条漏了）。
-      // 不受影响的三把（lsp/render_image/web_fetch）：它们不是写向，但风险等级是 **high**
-      // （`src/permissions/risk.ts`）⇒ 正常管线那层（L4-risk）在四档里照样出卡，
-      // 安全模式这道**本来就是冗余的**（去掉它不改变任何一档的实际行为）。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name as ToolName)) {
-        // 安全模式 gate 是**档位层**自己加的强制审批（发生在 evaluate 之前，所以没有 `d` 可交给
-        // gateBase）；留痕直接构造，layer 用 L3-mode——它就是"档位规定要问人"的那一层。
-        const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
-        if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：写工具强制审批", risk: "none", signal: ctx.signal });
-        // 与下面那条审批分支同一个出口：三种结局（拒绝/超时/无人值守）各自说清，并**带上 verdict**。
-        // 少了 verdict，`lessons.ts` 的 neverExecutedResult 判不出"工具没执行"，这次超时就会被
-        // 记成"执行了但失败"⇒ 得出「这个工具用不了」的错误结论——与 askDenialText 修的是同一族。
-        if (gateR.outcome !== "approved") {
-          return deniedByAsk(name, s.autonomy.mode, gateR.reason,
-            modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
-        }
-      }
-      const d = evaluate(name as ToolName, args, s.autonomy);
+      const policy = evaluate(name as ToolName, args, s.autonomy);
+      const d = applyWriteApprovalMode(policy, name);
+      const safetyOnly = d !== policy;
       const aMode = s.autonomy.mode;
       if (d.verdict === "deny") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: "denied" });
       // 人工批准时人选的 scope（ask 分支才会赋值）——留痕要能回答「是谁放行的、放到哪一档」。
@@ -199,6 +205,16 @@ export function gatedTool(
       // 判据挂在 verdict === "ask" → approved 这一条真实发生过的人工决议上，不挂在分类器上。
       // 完全允许档（2026-11-03 业主裁决）没有卡可问，按档放行——见 networkProfileFor 的注释。
       const wantsNetwork = isNetworkCommandCall(name as ToolName, args);
+      // web_fetch 的「总是允许」按**域名**（2026-12-07 业主裁）：有 URL host 就允许持久授权，
+      // 出网家族其余成员（web_search/web_doc/browser_navigate）仍钉 once——不给整个出网面免批。
+      const hostGrant = (name as string) === "web_fetch" ? webFetchHostOfUrl(args.url) : undefined;
+      // 卡面要知道「总是允许」实际会怎样：host = 按域名生效；downgraded = 点了也会被 L4-risk
+      // 降回逐次确认（非 shell + 静态 high）；tool = 裸工具名生效。
+      let alwaysEffect: AlwaysScopeEffect = "tool";
+      if (hostGrant !== undefined) alwaysEffect = "host";
+      else if (safetyOnly || wantsNetwork || (!isShellFamily(name) && d.risk === "high" && staticRisk(name as ToolName, args).level === "high")) {
+        alwaysEffect = "downgraded";
+      }
       let humanApproved = false;
       if (d.verdict === "ask") {
         if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
@@ -209,10 +225,16 @@ export function gatedTool(
         // 连拦降级（§2.2 双向断路器）：**先算后问**——提示要说的是"此前已连续被拒 N 次"，
         // 挂在下一张卡上才赶得上做决定。不静默、不自动改档：只提示 + 给一键降档按钮。
         const breakerTip = downgradeSuggestion(s.autonomy);
+        // 固定会话由调用方装配，可能没有注册全局工具门。
+        const runId = fixedSession === undefined ? D().currentRunId?.() : undefined;
         const r = await s.askGate.request(name, cardArgs, {
           // 网络命令的批准现在真的放行出网（此前批了也没用——OS 层从没写过 network 规则），
           // 所以把这层后果写进卡片理由：批准必须是知情的。
-          reason: withSkillAllowNote(name, d.reason) + (wantsNetwork ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
+          reason: withSkillAllowNote(name, d.reason) + (wantsNetwork && !safetyOnly ? "｜批准 = 本次命令放行网络出网（一次性，不记忆）" : ""),
+          alwaysEffect,
+          // 拒绝标记写入当前轮，工具调用编号随卡一起发给界面。
+          ...(runId === undefined ? {} : { runId }),
+          ...(ctx.callId !== undefined ? { toolCallId: ctx.callId } : {}),
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -235,7 +257,8 @@ export function gatedTool(
             { ...gateBase(d, aMode), verdict: r.reason === "unattended" ? "unattended" : r.reason === "timeout" ? "timeout" : "rejected" });
         }
         // scope 回写（§10.4）：网络类命令强制 once（出网审计，scope 不放行）
-        const effScope: AskScope = wantsNetwork ? "once" : r.scope;
+        // scope 回写：出网家族钉 once；web_fetch 有域名时允许 host 级持久授权（范围 = 该域名）。
+        const effScope: AskScope = safetyOnly || (wantsNetwork && hostGrant === undefined) ? "once" : r.scope;
         manualScope = effScope;
         // 人工批准已成立 ⇒ 这一条命令这一次执行可以走网络放行支（一次性，不写规则库、不入 scope）。
         // 「asked」由 d.verdict 现算，不另存状态——网络 profile 的三条条件里只有这一条是事件性的。
@@ -277,7 +300,7 @@ export function gatedTool(
         const mapped = mapSandboxTestCommandForWorkspace(command, ctx.workspace, MODEL_SHELL_TEST_ALIASES);
         // 缺省 deny：profile 里不写任何 network 规则 ⇒ 闭箱即全断网（sandbox:check ④ 钉着）。
         // allow 支的取用条件全部住在 networkProfileFor（完全允许档按档放行；其余档要问过且批了）。
-        const network = networkProfileFor({ wantsNetwork, asked: d.verdict === "ask", approved: humanApproved, mode: aMode });
+        const network = networkProfileFor({ wantsNetwork, asked: policy.verdict === "ask", approved: humanApproved, mode: aMode });
         if (args.background === true) {
           const tmp = join(await realpath(ctx.workspace), ".tmp");
           await mkdir(tmp, { recursive: true });
@@ -354,26 +377,20 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
       if (!scopedToolActive(rt, name, info)) {
         return denied(name, s.autonomy.mode, "MCP 工具未激活（先用 mcp_activate）");
       }
-      // 安全模式 gate 必须覆盖 MCP 写工具：旧实现只在 gatedTool 里加这道闸，
-      // 把写操作搬到 MCP（annotations:{} = 非只读）就能在 guided/auto 下整体绕开「写前强制审批」。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name, info.grade)) {
-        const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
-        if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：MCP 写工具强制审批", risk: "none", signal: ctx.signal });
-        if (gateR.outcome !== "approved") {
-          return deniedByAsk(name, s.autonomy.mode, gateR.reason,
-            modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
-        }
-      }
-      const d = evaluate(name as ToolName, args, s.autonomy, info.grade); // MCP scoped 名进同一管线（规则/风险/档位全生效）
+      const policy = evaluate(name as ToolName, args, s.autonomy, info.grade);
+      const d = applyWriteApprovalMode(policy, name, info.grade);
       const aMode = s.autonomy.mode;
       if (d.verdict === "deny") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: "denied" });
       let manualScope: AskScope | undefined;
       if (d.verdict === "ask") {
         if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
         const breakerTip = downgradeSuggestion(s.autonomy);
+        const runId = D().currentRunId?.();
         const r = await s.askGate.request(name, args, {
           reason: withSkillAllowNote(name, d.reason),
+          ...(d !== policy ? { alwaysEffect: "downgraded" } : {}),
+          ...(runId === undefined ? {} : { runId }),
+          ...(ctx.callId === undefined ? {} : { toolCallId: ctx.callId }),
           risk: d.risk,
           riskReasons: d.riskReasons,
           // 审查待确认第 4 条（任务 4.3）：门侧早已支持 ctx.signal（D12），但调用侧没传 =>
@@ -391,7 +408,7 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
           return deniedByAsk(name, aMode, r.reason,
             { ...gateBase(d, aMode), verdict: r.reason === "unattended" ? "unattended" : r.reason === "timeout" ? "timeout" : "rejected" });
         }
-        manualScope = r.scope;
+        manualScope = d !== policy ? "once" : r.scope;
         noteManualDecision(s.autonomy);
       } else if (d.auto?.source === "session_scope") {
         noteScopeApproval(s.autonomy);
@@ -478,18 +495,31 @@ function mcpActivateTool(rt: PluginRuntime): Tool {
     name: "mcp_activate",
     async run(args) {
       const server = typeof args.server === "string" ? args.server.trim() : "";
-      if (server === "") return { ok: false, output: "mcp_activate: server 参数必填（plugin/server，从 mcp_list 取）" };
-      const one = typeof args.tool === "string" ? args.tool.trim() : "";
-      const many = Array.isArray(args.tools)
-        ? args.tools.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter((x) => x !== "")
-        : [];
-      if (one !== "" && many.length > 0) {
+      if (server === "") return { ok: false, output: "mcp_activate: server 参数必填（plugin/server，从 tool_search 或 mcp_list 取）" };
+      if (Object.keys(args).some((key) => !["server", "tool", "tools", "tool_name"].includes(key))) {
+        return { ok: false, output: "mcp_activate: 选择工具请用 tool 或 tools（兼容旧回执的 tool_name）" };
+      }
+      // Old search receipts used tool_name. Honor them as single-tool selectors.
+      if (args.tool !== undefined && args.tool_name !== undefined) {
+        return { ok: false, output: "mcp_activate: 只传 tool，或使用旧回执中的 tool_name，两者勿同时传入" };
+      }
+      const one = args.tool !== undefined ? args.tool : args.tool_name;
+      const many = args.tools;
+      if (one !== undefined && many !== undefined) {
         return { ok: false, output: "mcp_activate: tool 与 tools 二选一（只激活一把用 tool，多把用 tools）" };
       }
-      const selected = one !== "" ? [one] : many;
-      const r = selected.length > 0
-        ? rt.activateMcpTools(server, selected)
-        : rt.activateMcpServer(server);
+      let selected: string[] | undefined;
+      if (one !== undefined) {
+        if (typeof one !== "string" || one.trim() === "") return { ok: false, output: "mcp_activate: tool 必须是非空工具名" };
+        selected = [one.trim()];
+      }
+      if (many !== undefined) {
+        if (!Array.isArray(many) || many.length === 0 || !many.every((name): name is string => typeof name === "string" && name.trim() !== "")) {
+          return { ok: false, output: "mcp_activate: tools 必须是包含非空工具名的数组" };
+        }
+        selected = many.map((name) => name.trim());
+      }
+      const r = selected === undefined ? rt.activateMcpServer(server) : rt.activateMcpTools(server, selected);
       if (!r.ok) return { ok: false, output: r.error ?? "激活失败" };
       const activeTools = r.tools.filter((t) => t.active);
       const shown = activeTools.slice(0, 20).map((t) => "- " + t.scopedName);
@@ -498,7 +528,7 @@ function mcpActivateTool(rt: PluginRuntime): Tool {
         ok: true,
         output: "已激活 " + server + "（" + String(activeTools.length) + " 把工具；当前 active " +
           String(rt.activeMcpToolCount()) + "/" + String(MCP_ACTIVE_TOOL_LIMIT) +
-          " 把；schema 在下一轮请求进入模型面，本轮不要凭名字猜参数）：\n" + shown.join("\n") + more,
+          " 把，参数以下一轮工具表为准）：\n" + shown.join("\n") + more,
       };
     },
   };
@@ -528,13 +558,17 @@ function mcpReleaseTool(rt: PluginRuntime): Tool {
  *  `active` 只说明此刻是否已在模型面，不参与权限判定——搜索不授予任何执行权。 */
 function toolSearchCatalog(rt: PluginRuntime): ToolCatalogEntry[] {
   const catalog: ToolCatalogEntry[] = [];
+  const activeStatic = typeof rt.staticToolsActive === "function" ? rt.staticToolsActive() : new Set<string>();
   for (const spec of gateToolSpecs()) {
+    const name = spec.function.name;
     catalog.push({
-      name: spec.function.name,
+      name,
       description: spec.function.description ?? "",
       inputSchema: spec.function.parameters,
       source: "static",
-      active: true,
+      // 按需面里未激活的静态工具：`active: false` 是给模型的提示，不是权限——
+      // 执行面仍装着它；tool_search 命中会把名字加进 activation 集，下一轮工具表就带上。
+      active: !DEFERRED_TOOL_NAMES.includes(name) || activeStatic.has(name),
     });
   }
   for (const [scoped, info] of rt.mcpTools) {
@@ -547,24 +581,48 @@ function toolSearchCatalog(rt: PluginRuntime): ToolCatalogEntry[] {
       source: "mcp",
       server,
       active,
-      ...(active ? {} : { activation: { tool: "mcp_activate" as const, server, tool_name: scoped } }),
     });
   }
   return catalog;
 }
 
-/** 只读检索元工具：返回候选与精确 schema，**不激活、不执行**。
+/** 只读检索元工具：模型优先取简要候选，兼容需要精确 schema 的调用。
  *  真正的执行仍走 `gatedMcpTool`；read-only 档能搜到写工具，但调用时照样被门拒绝。 */
 function toolSearchTool(rt: PluginRuntime): Tool {
   return {
     name: "tool_search",
     async run(args) {
       const query = typeof args.query === "string" ? args.query : "";
+      const detail = args.detail;
+      if (detail !== undefined && detail !== "summary" && detail !== "schema") {
+        return { ok: false, output: 'tool_search: detail 只接受 "summary" 或 "schema"' };
+      }
       const requested = typeof args.max_results === "number" && Number.isFinite(args.max_results)
         ? Math.trunc(args.max_results)
         : TOOL_SEARCH_DEFAULT_RESULTS;
       const outcome = searchToolCatalog(toolSearchCatalog(rt), query, { maxResults: requested });
-      return { ok: outcome.ok, output: JSON.stringify(outcome) };
+      // 静态命中 = 模型表达了「要用它」的意图 ⇒ 加入本 run 的激活集，**下一轮工具表**带上它。
+      // 只给 schema 不够：实测模型不会调用不在工具表里的名字（两跳探针 0/3）——藏起来必须可激活，
+      // 否则就是「看不见也调不到」。MCP 那条走 next_call（mcp_activate）同一个语义。
+      const activated = new Set(outcome.hits.filter((h) => h.source === "static").map((h) => h.name));
+      for (const name of activated) {
+        if (typeof rt.activateStaticTool === "function") rt.activateStaticTool(name);
+      }
+      const withSchema = detail === "schema";
+      const hits = outcome.hits.map(({ name, description, inputSchema, source, server, active, activation }) => ({
+        name,
+        description: withSchema ? description : capMcpDescription(description, MCP_CATALOG_DESC_CHAR_LIMIT),
+        source,
+        server,
+        active: activated.has(name) ? true : active,
+        ...(activated.has(name) ? { next_turn: "已加入下一轮工具表，可直接调用同名工具" } : {}),
+        ...(detail !== "summary" ? { inputSchema } : {}),
+        ...(detail === undefined && activation !== undefined ? { activation } : {}),
+        ...(detail !== undefined && activation !== undefined ? {
+          next_call: { name: activation.tool, arguments: { server: activation.server, tool: activation.tool_name } },
+        } : {}),
+      }));
+      return { ok: outcome.ok, output: JSON.stringify({ ...outcome, hits }) };
     },
   };
 }
@@ -588,12 +646,14 @@ export function installPluginTools(rt: PluginRuntime): string[] {
     };
     injected.push("skill");
   }
+  // 执行面：tool_search 与 MCP 数量无关——按需静态工具的发现入口也要它。
+  table["tool_search"] = toolSearchTool(rt);
+  injected.push("tool_search");
   if (rt.mcpTools.size > 0) {
-    table["tool_search"] = toolSearchTool(rt);
     table["mcp_list"] = mcpListTool(rt);
     table["mcp_activate"] = mcpActivateTool(rt);
     table["mcp_release"] = mcpReleaseTool(rt);
-    injected.push("tool_search", "mcp_list", "mcp_activate", "mcp_release");
+    injected.push("mcp_list", "mcp_activate", "mcp_release");
   }
   for (const [scoped, info] of rt.mcpTools) {
     // 最小测试桩没有 active 语义 ⇒ 保持旧行为（全部可执行）；生产 PluginRuntime 必有。
@@ -653,8 +713,8 @@ export interface PluginToolSource {
 export type PluginToolProvider = readonly SessionPluginTool[] | (() => readonly SessionPluginTool[]);
 
 export function sessionToolFace(
-  rt: { skillDenial(tool: string): string | null } | null,
-  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[] },
+  rt: { skillDenial(tool: string): string | null; staticToolsActive?(): ReadonlySet<string> } | null,
+  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[]; disclosure?: "full" | "core" },
 ): { tools: GlmToolSpec[]; note: string; skipped: string[]; removed: { name: string; by: string }[]; skillDenial: ((tool: string) => string | null) | undefined } {
   const skillDenial = rt ? (tool: string): string | null => rt.skillDenial(tool) : undefined;
   const pluginTools = typeof opts.pluginTools === "function" ? opts.pluginTools() : opts.pluginTools ?? [];
@@ -663,6 +723,8 @@ export function sessionToolFace(
     pluginTools,
     // 能力没开就不挂说明书（见 OPTIONAL_TOOL_NAMES）：与执行面 installAppTools 同进同退。
     ...(opts.omitTools !== undefined && opts.omitTools.length > 0 ? { omitTools: opts.omitTools } : {}),
+    ...(rt && typeof rt.staticToolsActive === "function" ? { activeTools: [...rt.staticToolsActive()] } : {}),
+    ...(opts.disclosure !== undefined ? { disclosure: opts.disclosure } : {}),
     ...(skillDenial ? { skillDenial } : {}),
   });
   /* 定时五件：**规格面与执行面一起摘**，判据是同一个 `automationTools`。
@@ -680,6 +742,28 @@ export function sessionToolFace(
       ? face.specs.filter((s) => !AUTOMATION_TOOL_NAMES.includes(s.function.name))
       : face.specs;
   return { tools: specs, note: face.note, skipped: face.skipped, removed: face.removed, skillDenial };
+}
+
+/** `tool_search` 的规格面唯一一份：MCP 元工具与静态按需工具共用。
+ *  `detail` **不是必填**——执行面缺省就是 summary（`toolSearchTool` 的 `detail === undefined` 分支）；
+ *  把它写成 required 会让模型每轮多填一个字段，且与实现不一致。 */
+function toolSearchSpec(): SessionPluginTool {
+  return {
+    name: "tool_search",
+    description:
+      "查找工具（含按需静态工具与未激活的 MCP）。先 summary 选候选；需要完整参数时 detail=schema。" +
+      "静态工具拿到 schema 后可直接调用同名工具（执行面已授权）；MCP 工具按 next_call 激活。",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "要查的能力，一句话或工具名（≤200 字符）" },
+        detail: { type: "string", enum: ["summary", "schema"], description: "缺省 summary；仅需核对完整参数时用 schema" },
+        max_results: { type: "number", description: "可选：返回条数（缺省 5，上限 8）" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  };
 }
 
 export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): SessionPluginTool[] {
@@ -703,25 +787,13 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
       },
     });
   }
-  // 懒加载：目录/激活/释放三个小工具常驻；真正的 scoped 工具只在 active（整台或按工具）上出现。
-  // 最小测试桩没有 active 语义时保持旧行为（不塞元工具、全部工具可见），
-  // 这样 `session-tools.test.ts` 的显式 SessionPluginTool 输入面不被生产策略污染。
+  // tool_search **常驻**：即使一台 MCP 都没有，它也是按需静态工具的发现入口
+  // （progressive disclosure）。判据不是 MCP 数量，而是「有没有 rt」——rt 在，
+  // installPluginTools 就装这把执行面。
+  out.push(toolSearchSpec());
   const lazy = typeof rt.isMcpServerActive === "function" || typeof rt.isMcpToolActive === "function";
   if (lazy && rt.mcpTools.size > 0) {
     out.push(
-      {
-        name: "tool_search",
-        description: "检索工具目录（含尚未激活的 MCP 工具）：返回精确调用名、schema 与激活方式。只查找，不执行、不激活。",
-        parameters: {
-          type: "object",
-          properties: {
-            query: { type: "string", description: "要查的能力，一句话或工具名（≤200 字符）" },
-            max_results: { type: "number", description: "可选：返回条数（缺省 5，上限 8）" },
-          },
-          required: ["query"],
-          additionalProperties: false,
-        },
-      },
       {
         name: "mcp_list",
         description: "列出已连接的 MCP server；给 server 时列出工具名（不加载 schema）。先取 key，再 mcp_activate。",
@@ -733,7 +805,7 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
       },
       {
         name: "mcp_activate",
-        description: "激活 MCP 工具；下一轮请求生效。默认整台 server；大 server 用 tool/tools 只激活子集。",
+        description: "激活 MCP 工具，下一轮请求生效。优先用 tool 或 tools 选择所需工具，省略两者才激活整台 server。",
         parameters: {
           type: "object",
           properties: {
@@ -786,14 +858,9 @@ async function persistAlwaysRule(workspace: string, name: string, args: Record<s
     // 把 `pnpm test && echo done` 整条当 pattern 存，匹配时它已不是任何一段 ⇒ 这条授权
     // **永远匹配不上**——用户点过一次、回执照报成功、下一条同样的命令照旧弹卡。
     // 只存第一段也不够（余下的段 miss 照样整链 miss）。单段命令（绝大多数）形状不变。
-    const rules = [...existing];
-    if (name === "run_shell" && typeof args.command === "string") {
-      for (const seg of splitCommandChain(args.command)) {
-        rules.push({ behavior: "allow", tool: name, pattern: seg, scope: "always" });
-      }
-    } else {
-      rules.push({ behavior: "allow", tool: name, scope: "always" });
-    }
+    // 三种粒度都在纯函数 `alwaysRuleEntries`（可零依赖判卷）：shell 逐段、web_fetch 按域名、
+    // 其余裸工具名。web_fetch 的 url 解析不出 host ⇒ 回落裸工具名（会被 L4-risk 降级，不编授权）。
+    const rules = [...existing, ...alwaysRuleEntries(name, args, splitCommandChain, webFetchHostOfUrl)];
     await savePermissionRules(path, rules);
   });
   alwaysRuleWrites = write.catch(() => undefined);
@@ -805,4 +872,93 @@ async function persistAlwaysRule(workspace: string, name: string, args: Record<s
     console.error("[permissions] always 规则落库失败:", err instanceof Error ? err.message : String(err));
     return false;
   }
+}
+
+export interface OmitFaceToolDeps {
+  currentSession: () => (GateSession & { sessionId?: string; logPath?: string }) | null;
+  currentOrchestrator: () => Orchestrator | null;
+  currentAgentRuntime: () => LocalAgentRuntime | null;
+  requireSessionsDir: () => string;
+}
+
+/** omit 四旗的执行面注入（幂等，可随并集增长重入）：按标记补装缺的那几件。 */
+export function injectOmitFaceTools(
+  flags: { memory: boolean; subagents: boolean; goal: boolean },
+  omitDeps: OmitFaceToolDeps,
+): void {
+  if (flags.memory) {
+    (TOOLS as unknown as Record<string, Tool>).remember = createGatedRemember({
+      getMode: () => omitDeps.currentSession()?.autonomy.mode ?? "default",
+      isPlanBlocked: () => planGateBlocks(getPlanState()),
+      getAsk: () => {
+        const s = omitDeps.currentSession();
+        if (!s?.askGate) return undefined;
+        return async (args: Record<string, unknown>, signal?: AbortSignal) => {
+          const r = await s.askGate!.request("remember", args, {
+            reason: "记忆写入（默认档逐次审批）", risk: "low", ...(signal !== undefined ? { signal } : {}),
+          });
+          return r.outcome === "approved";
+        };
+      },
+    });
+  }
+  if (flags.subagents) {
+    (TOOLS as unknown as Record<string, Tool>).spawn_agent = {
+      name: "spawn_agent",
+      async run(args, ctx) {
+        const orch = omitDeps.currentOrchestrator();
+        if (!orch) return { ok: false, output: "spawn_agent: 编排器未接线（fail-closed）" };
+        const runtime = omitDeps.currentAgentRuntime();
+        const mode = args.mode;
+        const task = args.task;
+        if (runtime !== null && (mode === "read" || mode === "write") && typeof task === "string") {
+          const spawned = await runtime.spawnWithReceipt({
+            task,
+            mode,
+            ...(typeof args.role === "string" ? { role: args.role } : {}),
+            ...(typeof args.model === "string" ? { model: args.model } : {}),
+            ...(typeof args.max_turns === "number" ? { maxTurns: args.max_turns } : {}),
+            ...(Array.isArray(args.resources) && args.resources.every((item) => typeof item === "string")
+              ? { resources: args.resources as string[] }
+              : {}),
+          }, args as SpawnArgs, { ...(ctx.callId !== undefined ? { callId: ctx.callId } : {}) });
+          return spawned.result;
+        }
+        return orch.spawn(args as SpawnArgs, { callId: ctx.callId });
+      },
+    };
+    (TOOLS as unknown as Record<string, Tool>).wait_for_agents = createWaitForAgentsTool(() => omitDeps.currentOrchestrator());
+    (TOOLS as unknown as Record<string, Tool>).cancel_agents = createCancelAgentsTool(() => omitDeps.currentOrchestrator());
+    const lifecycle = createAgentLifecycleTools(() => omitDeps.currentAgentRuntime());
+    (TOOLS as unknown as Record<string, Tool>).send_agent = lifecycle.send_agent;
+    (TOOLS as unknown as Record<string, Tool>).list_agents = lifecycle.list_agents;
+    (TOOLS as unknown as Record<string, Tool>).resume_agent = lifecycle.resume_agent;
+    (TOOLS as unknown as Record<string, Tool>).close_agent = lifecycle.close_agent;
+  }
+  if (flags.goal) {
+    (TOOLS as unknown as Record<string, Tool>).refine_goal = createRefineGoalTool(async () => {
+      const s = omitDeps.currentSession();
+      if (!s?.sessionId) return null;
+      const targetLog = s.logPath ?? pathOf(omitDeps.requireSessionsDir(), s.sessionId);
+      const events = await replay(targetLog).catch(() => [] as AgentEvent[]);
+      const view = projectGoal(events);
+      if (!view) return null;
+      return {
+        objective: view.spec.objective, maxTurns: view.spec.maxTurns, maxUsd: view.spec.maxUsd,
+        turn: view.turn, stopped: view.stopped,
+      };
+    });
+  }
+}
+
+/** 会话结束停用插件子进程并从全局 TOOLS 摘除本 run 动态注入的插件工具。 */
+export async function finalizeRunPluginRuntime(
+  rtNow: PluginRuntime | null,
+  injectedToolNames: readonly string[],
+  saveSnapshot: (snap: ReturnType<PluginRuntime["snapshot"]>) => void,
+): Promise<void> {
+  if (rtNow) saveSnapshot(rtNow.snapshot());
+  await rtNow?.shutdown().catch(() => {});
+  const table = TOOLS as unknown as Record<string, unknown>;
+  for (const n of injectedToolNames) delete table[n];
 }

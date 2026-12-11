@@ -24,8 +24,9 @@
  * 分辨力自检（本文件落地时实测，不是推算）：把 `runOnce` 里那句 `...(c.over ?? {})` 摘掉
  * （等价于「三跳通道断了：CLI 的值没递进 `handleAgentRun`」）⇒ 6 条红 4 条
  * （开 / A ≠ 旧值 / override 顶掉盘上的 true / 计价形状），而「关」与「只改设置盘那一位」两条
- * 仍绿——正是它们不该被这根断线影响。读数：开 = `picked glm-strong`、真拨 `glm-5.2-pro`、
- * `spent_usd 0.012`；关 = 零 `routing_decision`、真拨 `glm-5.2`、`spent_usd 0.003`。
+ * 仍绿——正是它们不该被这根断线影响。读数：开 = `picked glm-strong`、真拨该档模型（
+ * 2026-11-15 起为 `glm-5.3`；旧记录写的是不存在的 `glm-5.2-pro`）、`spent_usd 0.012`；
+ * 关 = 零 `routing_decision`、真拨 `glm-5.2`、`spent_usd 0.003`。
  */
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -285,9 +286,9 @@ describe("路由开关经生产入口真换档（handleAgentRun → runAgent →
       const offSpent = off.result?.artifacts.spent_usd;
       expect(typeof onSpent, "开路由的那一场没算出价 ⇒ 价格标签没跟着档位走").toBe("number");
       expect(typeof offSpent).toBe("number");
-      expect(onSpent!).toBeGreaterThan(offSpent!);
-      // 诚实边界：GLM 三行是价表占位（官方页数字没抓到），所以这条**只**能说「钱跟着档走」。
-      expect(on.result?.artifacts.price_calibrated, "占位价行被标成已标定 ⇒ 这条会被读成省了钱").toBe(false);
+      // GLM-5.2 与 5.3 官方同价：开/关的 spend 允许相等；档位差异由上面的 picked/dialed 断言证明。
+      expect(onSpent!).toBeCloseTo(offSpent!, 10);
+      expect(on.result?.artifacts.price_calibrated, "GLM 官方价已标定 ⇒ 回执必须如实标 true").toBe(true);
     },
   );
 });

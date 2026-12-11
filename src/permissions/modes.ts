@@ -47,3 +47,42 @@ export function nextPermissionMode(current: PermissionMode): PermissionMode {
   const i = SELECTABLE_PERMISSION_MODES.indexOf(current as (typeof SELECTABLE_PERMISSION_MODES)[number]);
   return SELECTABLE_PERMISSION_MODES[(i + 1) % SELECTABLE_PERMISSION_MODES.length]!;
 }
+
+/** 可以作为**默认档**持久化的三档（2026-12-06 业主裁定）。
+ *
+ *  为什么把「完全允许」从默认档里拿掉：默认档是**每一条新任务的起点**，也是
+ *  IM 渠道 / 团队成员这些**非输入框入口**唯一读得到的档。把最松档放在那里，
+ *  等于让一次在某条任务里的临时放宽变成全局常驻。完全允许只能是**任务级覆盖**，
+ *  且只在本次打开应用期间有效（不写 sidecar）。
+ *
+ *  `guided` 不在这张表里（它不是选择档），但也不被 clamp 改写——见下面。 */
+export const DEFAULT_PERMISSION_MODES = ["read-only", "default", "auto"] as const;
+export type DefaultPermissionMode = (typeof DEFAULT_PERMISSION_MODES)[number];
+
+/** 能落盘的档位（默认档与任务级覆盖共用同一张表）。
+ *  「完全允许」不在里面 ⇒ 它既当不了新任务起点，也写不进 sidecar，
+ *  只活在渲染层内存表里，重开应用即消失。这是结构性保证，不靠读时降级。 */
+export function isDefaultPermissionMode(value: unknown): value is DefaultPermissionMode {
+  return typeof value === "string" && (DEFAULT_PERMISSION_MODES as readonly string[]).includes(value);
+}
+
+/** 默认档的唯一夹取口（settings 校验与存量迁移共用，别各写一份）。
+ *
+ *  只降「完全允许」一档，**不动 `guided`**：旧配置的 guided 风险线比 auto 严
+ *  （medium vs high，见本文件头部），把它归并进 auto 是**放宽**——迁移不得改变决策语义。
+ *  显示层的 guided→auto 归并仍由 `selectablePermissionMode` 负责，那是另一件事。 */
+export function clampDefaultPermissionMode(mode: PermissionMode): PermissionMode {
+  return mode === "full-access" ? "default" : mode;
+}
+
+/** 安全循环（⌘⇧A / 命令面板「切换权限档」）：只读 → 需要审批 → 自动模式 → 只读。
+ *
+ *  **永不含完全允许**（2026-12-06 业主裁定）：那一档只能从下拉里显式选——
+ *  它需要一次有意识的动作，不该被一个快捷键循环碰到。
+ *  进 auto 的二次确认仍由调用方的 permissionNeedsConfirm 把关，这里只管顺序。
+ *  表外值（旧 guided / 完全允许）indexOf 得 -1 ⇒ 从第一档（只读）起跳，方向只会更严。
+ *  顺序取 DEFAULT_PERMISSION_MODES，不另抄一份——加一档时这里不会漏。 */
+export function nextSafePermissionMode(current: PermissionMode): DefaultPermissionMode {
+  const i = DEFAULT_PERMISSION_MODES.indexOf(current as DefaultPermissionMode);
+  return DEFAULT_PERMISSION_MODES[(i + 1) % DEFAULT_PERMISSION_MODES.length]!;
+}

@@ -27,6 +27,13 @@ import { lineDelta } from "./line-delta.js";
  *  两级判据，宁缺毋滥（找不到足够像的就什么都不加）：
  *  ① 首行 trim 后逐字相同 ⇒ 典型是缩进抄丢了；② 词级重合度 ≥ 0.5 ⇒ 典型是变量/函数名换了。 */
 function nearestHint(content: string, oldString: string, rel: string): string {
+  // 行尾/首行 BOM 的 0 匹配最容易被误诊成「缩进没照抄」：read/grep 交付的行尾带 \r、
+  // 首行可能带 U+FEFF，这两样在模型眼里都不可见。先按原文归一试探，命中了就直接点破。
+  if (content.includes("\r\n") && !oldString.includes("\r\n")) {
+    if (content.replace(/\r\n/gu, "\n").includes(oldString)) {
+      return "｜提示：文件是 CRLF 行尾，你的 old_string 是 LF——\\r 在 read/grep 输出里不可见；把行尾补成 \\r\\n 再试。";
+    }
+  }
   const wantLines = oldString.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   if (wantLines.length === 0) return "";
   const want = wantLines[0];
@@ -97,12 +104,10 @@ export const edit_file: Tool = {
       await sourceHandle?.close().catch(() => undefined);
     }
     // 唯一匹配纪律：非唯一且未显式 replace_all 一律拒绝并回报匹配数。
-    let count = 0;
-    let idx = content.indexOf(oldString);
-    while (idx !== -1) {
-      count++;
-      idx = content.indexOf(oldString, idx + 1);
-    }
+    // 处数必须与**替换**同口径（split/join 不重叠）：旧实现用 indexOf(idx+1) 可重叠计数，
+    // `aaaa` 上 `aa→b` 回执 3 处而实际只换 2 处；`aaa` 上 `aa` 更会被误判「匹配 2 处」拒掉。
+    // 回执是模型判断「是否全改完」的唯一凭据，虚高即误判完成。
+    const count = content.split(oldString).length - 1;
     if (count === 0) {
       throw new ToolError("edit_file: old_string 在文件中 0 处匹配，未做任何修改: " + rel + nearestHint(content, oldString, rel));
     }

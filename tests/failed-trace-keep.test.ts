@@ -13,7 +13,7 @@
 // 全程零真模型、零网络、零花费：夹具是合成的目录与手写的 JSONL。
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -371,9 +371,9 @@ describe("接线：既有那个取料口真吃得下这份留档（spawn 真脚�
 
 describe("接线面：跑器真的走这一跳（脚本形状，照 tests/loop-eval-invocation-face.test.ts 的先例）", () => {
   const src = require$(["scripts", "loop-eval.ts"]);
-  const pkg = JSON.parse(require$(["package.json"], "utf8") as unknown as string) as { scripts: Record<string, string> };
+  const pkg = JSON.parse(require$(["package.json"]) as unknown as string) as { scripts: Record<string, string> };
 
-  function require$(rel: string[], enc?: "utf8"): string {
+  function require$(rel: string[]): string {
     // eslint-disable-next-line no-undef
     return readFileSync(join(HERE, ...rel), "utf8") as string;
   }

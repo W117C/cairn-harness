@@ -8,9 +8,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/renderer/components/Composer";
 import { UsageMeter } from "../src/renderer/components/UsageMeter";
 import { STR } from "../src/renderer/strings";
+import { readAppSurface } from "./helpers/app-surface";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,
@@ -27,8 +30,8 @@ const base = {
   onCompact: () => undefined,
 };
 
-describe("用量环（v3-lite .ring：环心数字 + 贴发送侧）", () => {
-  it("上下文有数：环心是百分数（12400/20000 ⇒ 62），title / aria 报同一口径", () => {
+describe("用量环（2026-12-02：环心不放数字，百分比由悬停提示承担）", () => {
+  it("上下文有数：环心无数字，百分比只在 title / aria（12400/20000 ⇒ 62）", () => {
     const html = renderToStaticMarkup(
       <Composer
         {...base}
@@ -38,30 +41,42 @@ describe("用量环（v3-lite .ring：环心数字 + 贴发送侧）", () => {
         usage={{ inputTokens: 100, outputTokens: 20, usageCount: 3, cacheReadTokens: 0, lastInputTokens: 12_400 }}
       />,
     );
-    // 环心带单位（2026-11-02 真机订正）：原来只有「62」，看不出是百分比还是步数。
-    expect(html).toContain('<b class="ur-num" data-len="2">62<span class="ur-unit">%</span></b>');
+    // 2026-12-02 业主：环心不再放数字（9.5px 在 28px 的环里读不出，低于 11px 可读线）。
+    // 百分比改由悬停提示承担 —— title 已含 pct + 余量 + 缓存，信息比环心那两位多。
+    expect(html).not.toContain("ur-num");
+    expect(html).not.toContain("ur-unit");
     expect(html).toContain("上下文占用 62%");
     expect(html).toContain('aria-label="用量明细：上下文 62%"');
     // 环是 SVG 弧 + 环心数字同场（原型形态；不是换个地方摞文本）
     expect(html).toContain('class="ur-bar"');
   });
 
-  it("窗口已声明但本会话还没跑过：环心「—」+ title 说「暂无数据」（不假报 0）", () => {
+  it("窗口已声明但本会话还没跑过：整个圆环隐藏（2026-12-06 第二批第 3 项）", () => {
     const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000} />);
-    expect(html).toContain('<b class="ur-num">—</b>');
-    expect(html).toContain("暂无数据");
-    expect(html).not.toContain("模型窗口未声明");
+    // 改前：无数据也画环，留 8% 短弧 + title「暂无数据」。现在没跑过就不摆仪表。
+    expect(html).not.toContain('class="usage-ring"');
+    expect(html).not.toContain('data-composer-control="usage"');
+    // 一旦有数据就回来，且百分比只在 title/aria。
+    const withData = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000}
+      usage={{ inputTokens: 12_400, outputTokens: 600, usageCount: 2, cacheReadTokens: 0, lastInputTokens: 12_400 }} />);
+    expect(withData).toContain('class="usage-ring"');
+    expect(withData).not.toContain("ur-num");
+    expect(withData).toContain("62");
   });
 
-  it("模型窗口未声明：环心「—」+ title 说「模型窗口未声明」（两种未知分开说清）", () => {
+  it("模型窗口未声明且无数据：同样隐藏；有数据时 title 说「模型窗口未声明」（两种未知分开说清）", () => {
     const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} />);
-    expect(html).toContain('<b class="ur-num">—</b>');
-    expect(html).toContain("模型窗口未声明");
-    expect(html).not.toContain("暂无数据");
+    expect(html).not.toContain('class="usage-ring"');
+    const withData = renderToStaticMarkup(<Composer {...base} running={false} stopped={false}
+      usage={{ inputTokens: 900, outputTokens: 100, usageCount: 1, cacheReadTokens: 0, lastInputTokens: 900 }} />);
+    expect(withData).not.toContain("ur-num");
+    expect(withData).toContain("模型窗口未声明");
+    expect(withData).not.toContain("暂无数据");
   });
 
   it("环钉在发送/中断钮左侧：DOM 序 = .spacer → 用量环 → 发送钮（原型 .bar 列序）", () => {
-    const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} />);
+    const withUsage = { inputTokens: 12_400, outputTokens: 600, usageCount: 2, cacheReadTokens: 0, lastInputTokens: 12_400 };
+    const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} ctxWindow={20_000} usage={withUsage} />);
     const spacerAt = html.indexOf('class="spacer"');
     const ringAt = html.indexOf('class="usage-ring"');
     const sendAt = html.indexOf('aria-label="发送"');
@@ -69,7 +84,7 @@ describe("用量环（v3-lite .ring：环心数字 + 贴发送侧）", () => {
     expect(ringAt).toBeGreaterThan(spacerAt);
     expect(sendAt).toBeGreaterThan(ringAt);
     // 运行中也一样贴住打断钮（环不随运行状态挪位）
-    const running = renderToStaticMarkup(<Composer {...base} running stopped={false} />);
+    const running = renderToStaticMarkup(<Composer {...base} running stopped={false} ctxWindow={20_000} usage={withUsage} />);
     expect(running.indexOf('class="usage-ring"')).toBeGreaterThan(running.indexOf('class="spacer"'));
     expect(running.indexOf(`aria-label="${STR.composer.stopAria}"`)).toBeGreaterThan(running.indexOf('class="usage-ring"'));
   });
@@ -84,7 +99,8 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
   const meterSrc = readFileSync(new URL("../src/renderer/components/UsageMeter.tsx", import.meta.url), "utf8");
 
   it("状态条整行已拆：组件与样式层无 status-strip 残留；环 title 带 轮/步/tok/缓存", () => {
-    expect(src).not.toContain("status-strip");
+    // 残留清到整个应用面（旧状态条若换个组件挂回来，只读 Composer 会空过）
+    expect(readAppSurface()).not.toContain("status-strip");
     expect(css).not.toMatch(/\.status-strip\s*{/);
     const html = renderToStaticMarkup(
       <Composer
@@ -106,20 +122,29 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
 
   it("用量明细弹层（2026-11-04 工作流形制）：容量标题行 + 步数行照在（源码哨兵钉键名引用）", () => {
     // 2026-11-04 重排后「上下文已用」行升格为标题行右值（meterCtxDetail），不再是普通明细行。
-    expect(meterSrc).toMatch(/<span>\{STR\.composer\.meterSteps\}<\/span>/);
-    expect(meterSrc).toContain("STR.composer.ctxCapacityTitle");
-    expect(meterSrc).toContain("STR.composer.meterCtxDetail");
+    // 2026-11-29 迁移：P1 双语运行时后该面走 useStrings()（strings.composer.*），不再直读 STR。
+    expect(meterSrc).toMatch(/<span>\{strings\.composer\.meterSteps\}<\/span>/);
+    expect(meterSrc).toContain("strings.composer.ctxCapacityTitle");
+    expect(meterSrc).toContain("strings.composer.meterCtxDetail");
   });
 
   it("发送 = 强调色圆钮；停止 = 高对比方块，不旋转", () => {
-    expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--accent-brand\)\)/s);
+    // 2026-12-01 规范：发送键的橙走 --cairn-accent（真橙）；--accent-brand 已重定向到中性档，
+    // 服务选中/开关这类状态标记。写它会让按钮变灰，丢掉「发送是唯一主行动」。
+    expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--cairn-accent\)\)/s);
     expect(css).toMatch(/\.send-btn\.stop\s*{[^}]*background:\s*hsl\(var\(--text-000\)\)/s);
     expect(css).not.toMatch(/\.send-btn\.stop\s+svg\s*{[^}]*animation:\s*spin/s);
     expect(src).toMatch(/aria-label=\{STR\.composer\.stopAria\}[\s\S]{0,240}Square/);
   });
 
-  it("聚焦：输入卡描边强调 40%（brief「聚焦描边强调 40%」）", () => {
-    expect(css).toMatch(/\.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--accent-control\)\s*\/\s*40%\)/s);
+  it("聚焦：输入卡描边加深到 55%（3.6-2 改档，与其余输入容器同口径）", () => {
+    // 原契约是 40%（brief），3A-3 去掉 2px 光晕、3.6-2 统一改 55% 中性色。
+    // 55% 叠在页面底上实测对比度 4.02（≥3:1），40% 只有 2.9 不达标。
+    // 规则现落在 cairn-theme.css（最后加载才压得过 vendor 的 0,4,0）。
+    const theme = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
+    expect(theme).toMatch(/\.app \.main \.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--text-000\)\s*\/\s*55%\)/s);
+    // 光晕已去除：composer 的 focus-within 不再画 2px 环
+    expect(css).not.toMatch(/\.composer-card:focus-within\s*{[^}]*0 0 0 2px/s);
   });
 });
 
@@ -149,24 +174,29 @@ describe("用量环：低水位不再退化成一颗圆点 + 环心带单位", (
     expect(css).not.toMatch(/\.usage-ring \.ur-bar\s*{[^}]*stroke-linecap:\s*round/s);
   });
 
-  it("环心带单位：1% 读得懂是百分比，不是步数", () => {
+  it("环心不放任何文本：1% 时环上只有弧，没有数字也没有单位", () => {
     const html = meter(2_000, 200_000);
-    expect(html).toContain('<b class="ur-num" data-len="1">1<span class="ur-unit">%</span></b>');
-    expect(html).not.toContain('<b class="ur-num">1</b>');
-  });
-
-  it("三位数（100%）缩一档字号——否则整串顶到环的内壁（真机截图量到百分号被环压住）", () => {
-    const html = meter(200_000, 200_000);
-    expect(html).toContain('<b class="ur-num" data-len="3">100<span class="ur-unit">%</span></b>');
-    expect(css).toMatch(/\.usage-ring \.ur-num\[data-len="3"\]\s*{[^}]*font-size:\s*7\.5px/s);
-    // 单位跟着数字一起缩（em）⇒ 三位数时不会比数字还宽
-    expect(css).toMatch(/\.usage-ring \.ur-unit\s*{[^}]*font-size:\s*0\.68em/s);
-  });
-
-  it("拿不到读数时环心仍是「—」（不假报 0，也不带单位）", () => {
-    const html = meter(0, 200_000);
-    expect(html).toContain('<b class="ur-num">—</b>');
+    expect(html).not.toContain("ur-num");
     expect(html).not.toContain("ur-unit");
+    // 弧还在（水位表本身不能因为去数字而消失）
+    expect(html).toContain('class="ur-bar"');
+  });
+
+  it("100% 时同样没有环心文本——不存在「整串顶到内壁」的问题了", () => {
+    const html = meter(200_000, 200_000);
+    expect(html).not.toContain("ur-num");
+    // 样式层也清干净了：原来的 .ur-num / .ur-unit **规则**整段删除（注释里提到名字不算）。
+    // 去掉注释再查声明面 —— 否则一行「原来的 .ur-num 样式随之删除」的注释就会假红。
+    const cssFace = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cssFace).not.toContain(".ur-num");
+    expect(cssFace).not.toContain(".ur-unit");
+  });
+
+  it("拿不到读数时环心也不放「—」（不假报 0，环本身仍是空的）", () => {
+    const html = meter(0, 200_000);
+    expect(html).not.toContain("ur-num");
+    // 环心那一格不再有任何字符（原来放的是「—」）；别处的破折号不算。
+    expect(html).not.toContain('class="ur-num"');
   });
 });
 
@@ -195,6 +225,14 @@ describe("用量浮层：高度预算 + 剩余行的说法", () => {
     // 高度预算写在 styles.css（.meter-pop），本仓只断言接线面
     expect(styles).toMatch(/\.meter-pop\s*{[^}]*max-height:[^}]*overflow-y:\s*auto/s);
     expect(styles).toMatch(/\.meter-pop \.menu-item\s*{[^}]*position:\s*sticky/s);
+  });
+
+  it("读数面板不是菜单：role=dialog + 名字，且没有冒充 menuitem", () => {
+    const html = meter();
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain(`aria-label="${STR.composer.meterTitle}"`);
+    expect(html).not.toContain('role="menu"');
+    expect(html).not.toContain('role="menuitem"');
   });
 
   it("标题行右值 = 「{pct}%（{used} / {max}）」（剩余不再单列一行：低水位走警示行）", () => {

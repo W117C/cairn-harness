@@ -494,9 +494,11 @@ export const MUTATIONS = [
     src: "src/agent/memory/store.ts",
     test: "tests/remember.test.ts",
     desc: "topic replace 精确命中检查被拆（不匹配也静默改写，报错重试语义失效）",
+    // 2026-12-11 重指：ea774ea0 把写路径的正文读取换成了三态版 readTopicBodyForWrite
+    // （读失败要抛，不许折成 null）。变异意图不变——仍拆掉精确命中检查，让不匹配也静默改写。
     apply: (s) => s.replace(
-      "    const current = await readTopicBody(dir, topic);\n    if (current === null || current !== expected) return { matched: false, current };",
-      "    const current = await readTopicBody(dir, topic);\n    if (false) return { matched: false, current };",
+      "    const current = await readTopicBodyForWrite(dir, topic, opts);\n    if (current === null || current !== expected) return { matched: false, current };",
+      "    const current = await readTopicBodyForWrite(dir, topic, opts);\n    if (false) return { matched: false, current };",
     ),
     expectFail: "replace 不命中 → old_content_mismatch（消息可区分）",
   },
@@ -820,7 +822,7 @@ export const MUTATIONS = [
     src: "src/tools/grep.ts",
     test: "tests/grep-context.test.ts",
     desc: "命中帽按「行」而非按「命中」计 ⇒ context=5 时可检索命中数被砍到 1/6，模型以为仓库里只有这几处",
-    apply: (s) => s.replace("if (!m.ctx) {\n      hits++;", "if (true) {\n      hits++;"),
+    apply: (s) => s.replace("    if (!m.ctx) hits++;", "    if (true) hits++;"),
     expectFail: "邻行不占命中额：130 条命中 + context=1 仍列满 100 条，截断走旧口径而非预算",
   },
   {
@@ -1288,10 +1290,22 @@ export const MUTATIONS = [
     id: "read-batch-ambiguity-silently-resolved",
     src: "src/tools/read_file.ts",
     test: "tests/read-shape.test.ts",
-    desc: "`path` 与 `paths` 同时给时不再拒绝 ⇒ 两条路读出来的东西混成一份，来源再也分不出来"
-      + "（单份的片段提示与批量的抬头混着走），而调用方以为两种写法都等价",
-    apply: (s) => s.replace('      if (typeof args.path === "string" && args.path.trim() !== "") {', "      if (false) {"),
-    expectFail: "path 与 paths 同时给 ⇒ 拒绝（两条路读出来的东西不一样，不许静默选一条）",
+    desc: "`path` 与 `paths` 同时给时静默丢掉 path（只读 paths）⇒ 模型明确点名的那份不读，"
+      + "而调用方以为两边合并了；新契约要求合并去重、每条都交",
+    apply: (s) => s.replace(
+      'const all = [...new Set([...(single !== "" ? [single] : []), ...paths])];',
+      'const all = [...new Set(paths)];',
+    ),
+    expectFail: "path 与 paths 同时给 ⇒ 合并去重后读（不静默丢任何一条，也不白烧一轮）",
+  },
+  {
+    id: "read-batch-concurrency-serialized",
+    src: "src/tools/read_file.ts",
+    test: "tests/read-shape.test.ts",
+    desc: "并发内核退回 1 路 ⇒ `paths` 只省模型步数、不省墙钟；模型一次给 10 份仍然一份一份排队，"
+      + "而界面与回执都写着「一次多份」，用户以为读完了其实还在磁盘上排队",
+    apply: (s) => s.replace("Math.min(limit, paths.length)", "Math.min(1, paths.length)"),
+    expectFail: "并发内核：保序、并发上限 8、一份失败不拖整批（数同时在飞的路数，不靠墙钟）",
   },
   {
     id: "read-batch-concurrency-serialized",

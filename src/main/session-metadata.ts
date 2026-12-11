@@ -22,6 +22,8 @@
 import { readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
 import { isRecord } from "../is-record";
+import { isDefaultPermissionMode, type PermissionMode } from "../permissions/modes";
+import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 import { isSessionId } from "./session-id";
 
 const SCHEMA_VERSION = 1 as const;
@@ -53,6 +55,12 @@ export interface SessionAuditFields {
 export interface SessionMetadataRecord extends SessionAuditFields {
   /** 与主会话 JSONL 的 id 一致；这里不存事件内容。 */
   id: string;
+  /**
+   * 本记录是否已按会话根写入自己的 sidecar。
+   * 旧版桌面把所有工作区的记录写进装配根的同一卷，迁移前无法从裸 id 判断归属；
+   * 缺少此标记的重复 id 记录保持不确定，不能冒充任一工作区的组织事实。
+   */
+  workspaceScoped?: true;
   title: string;
   pinned: boolean;
   archived: boolean;
@@ -61,6 +69,10 @@ export interface SessionMetadataRecord extends SessionAuditFields {
   model?: string;
   /** 会话级思考档（provider 声明的 level）。**缺席 = 跟随全局/会话缺省**。 */
   thinking?: string;
+  /** 会话表面模式；缺席或非法存储值按 Code 处理。 */
+  surfaceMode?: SessionSurfaceMode;
+  /** 任务级权限覆盖；**缺席 = 跟随默认档**。完全允许不可落盘（只在本次运行期间有效）。 */
+  mode?: PermissionMode;
   /** sidecar 记录首次建立时间；老会话首次被组织时也以真实建档时间为准，不反推虚构创建时刻。 */
   createdAt: string;
   /** 本 sidecar 的最后一次写入时刻 ＝「会话平面的最后活动」的唯一真身（不另立 lastActivityAt）。 */
@@ -126,6 +138,9 @@ function validateMetadata(raw: unknown, key: string): SessionMetadataRecord {
   if (!isRecord(raw)) throw new Error(`sessions.${key} 不是对象`);
   assertSessionId(raw.id);
   if (raw.id !== key) throw new Error(`sessions.${key}.id 与键不一致`);
+  if (raw.workspaceScoped !== undefined && raw.workspaceScoped !== true) {
+    throw new Error(`sessions.${key}.workspaceScoped 非法`);
+  }
   assertTitle(raw.title);
   if (typeof raw.pinned !== "boolean") throw new Error(`sessions.${key}.pinned 非法`);
   if (typeof raw.archived !== "boolean") throw new Error(`sessions.${key}.archived 非法`);
@@ -147,12 +162,15 @@ function validateMetadata(raw: unknown, key: string): SessionMetadataRecord {
 
   return {
     id: raw.id,
+    ...(raw.workspaceScoped === true ? { workspaceScoped: true } : {}),
     title: raw.title,
     pinned: raw.pinned,
     archived: raw.archived,
     ...(raw.projectId !== undefined ? { projectId: raw.projectId } : {}),
     ...(raw.model !== undefined ? { model: raw.model } : {}),
     ...(raw.thinking !== undefined ? { thinking: raw.thinking } : {}),
+    ...(isSessionSurfaceMode(raw.surfaceMode) ? { surfaceMode: raw.surfaceMode } : {}),
+    ...(isDefaultPermissionMode(raw.mode) ? { mode: raw.mode } : {}),
     // 审计字段**原样保留缺席**：不补 0 / false / epoch 0（缺席的含义写在 SessionAuditFields 上）。
     ...(raw.viewedAt !== undefined ? { viewedAt: raw.viewedAt } : {}),
     ...(raw.archivedAt !== undefined ? { archivedAt: raw.archivedAt } : {}),
@@ -223,6 +241,7 @@ export class SessionMetadataRepository {
       const now = this.timestamp();
       const record: SessionMetadataRecord = {
         id,
+        workspaceScoped: true,
         title,
         pinned: false,
         archived: false,
@@ -276,8 +295,10 @@ export class SessionMetadataRepository {
       const now = this.timestamp();
       const current: SessionMetadataRecord = Object.prototype.hasOwnProperty.call(state.sessions, id)
         ? state.sessions[id]
-        : { id, title: id, pinned: false, archived: false, createdAt: now, updatedAt: now };
-      const next: SessionMetadataRecord = current.title === id ? { ...current, title, updatedAt: now } : current;
+        : { id, workspaceScoped: true, title: id, pinned: false, archived: false, createdAt: now, updatedAt: now };
+      const next: SessionMetadataRecord = current.title === id
+        ? { ...current, title, updatedAt: now, workspaceScoped: true }
+        : current;
       if (next !== current) {
         state.sessions[id] = next;
         await this.persist(state);
@@ -297,13 +318,19 @@ export class SessionMetadataRepository {
     });
   }
 
-  /** 会话级偏好（模型 / 思考档）。语义：undefined = 不改；null = 摘掉（回到跟随全局）。 */
-  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null }): Promise<SessionMetadataRecord> {
+  /** 会话级偏好（模型 / 思考档 / 表面模式 / 权限覆盖）。undefined = 不改；null = 摘掉。 */
+  async setPrefs(id: string, patch: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null; mode?: PermissionMode | null }): Promise<SessionMetadataRecord> {
     if (patch.model !== undefined && patch.model !== null && !isSessionPreferenceString(patch.model, 200)) {
       throw new Error(`会话 model 非法: ${JSON.stringify(patch.model)}`);
     }
     if (patch.thinking !== undefined && patch.thinking !== null && !isSessionPreferenceString(patch.thinking, 40)) {
       throw new Error(`会话 thinking 非法: ${JSON.stringify(patch.thinking)}`);
+    }
+    if (patch.surfaceMode !== undefined && patch.surfaceMode !== null && !isSessionSurfaceMode(patch.surfaceMode)) {
+      throw new Error(`会话 surfaceMode 非法: ${JSON.stringify(patch.surfaceMode)}`);
+    }
+    if (patch.mode !== undefined && patch.mode !== null && !isDefaultPermissionMode(patch.mode)) {
+      throw new Error(`会话权限覆盖不可落盘: ${JSON.stringify(patch.mode)}`);
     }
     return await this.mutate(id, (record) => {
       const next = { ...record };
@@ -312,6 +339,12 @@ export class SessionMetadataRepository {
       }
       if (patch.thinking !== undefined) {
         if (patch.thinking === null) delete next.thinking; else next.thinking = patch.thinking;
+      }
+      if (patch.surfaceMode !== undefined) {
+        if (patch.surfaceMode === null) delete next.surfaceMode; else next.surfaceMode = patch.surfaceMode;
+      }
+      if (patch.mode !== undefined) {
+        if (patch.mode === null) delete next.mode; else next.mode = patch.mode;
       }
       return next;
     });
@@ -388,7 +421,9 @@ export class SessionMetadataRepository {
         throw new Error(`会话 metadata 目标已存在: ${newId}`);
       }
       const now = this.timestamp();
-      const renamed: SessionMetadataRecord = { ...existing, id: newId, title, updatedAt: now };
+      const renamed: SessionMetadataRecord = {
+        ...existing, id: newId, workspaceScoped: true, title, updatedAt: now,
+      };
       delete state.sessions[oldId];
       state.sessions[newId] = renamed;
       await this.persist(state);
@@ -425,6 +460,26 @@ export class SessionMetadataRepository {
     });
   }
 
+  /**
+   * 把一条唯一归属的旧全局记录复制进当前工作区的卷。
+   * 已存在当前记录时原样返回当前记录，不覆盖更新的组织事实；标记为 `workspaceScoped`
+   * 后才允许在重复 id 的清单里作为本工作区的权威记录展示。
+   */
+  async adoptIfAbsent(record: SessionMetadataRecord): Promise<SessionMetadataRecord> {
+    return await this.enqueue(async () => {
+      const validated = validateMetadata(record, record?.id);
+      const state = await this.load();
+      const existing = Object.prototype.hasOwnProperty.call(state.sessions, validated.id)
+        ? state.sessions[validated.id]
+        : undefined;
+      if (existing !== undefined) return cloneMetadata(existing);
+      const adopted: SessionMetadataRecord = { ...validated, workspaceScoped: true };
+      state.sessions[validated.id] = adopted;
+      await this.persist(state);
+      return cloneMetadata(adopted);
+    });
+  }
+
   private async mutate(
     id: string,
     update: (record: SessionMetadataRecord, now: string) => SessionMetadataRecord,
@@ -437,6 +492,7 @@ export class SessionMetadataRepository {
         ? state.sessions[id]
         : {
             id,
+            workspaceScoped: true,
             title: id,
             pinned: false,
             archived: false,
@@ -445,7 +501,9 @@ export class SessionMetadataRepository {
           };
       // 同一笔写入里的时刻只有一个（`now` 透传给 update）：两处各取一次时钟会差一毫秒，
       // 于是 archivedAt 与 updatedAt 互相矛盾（读的人得猜哪个是真的）。
-      const next = { ...update(current, now), updatedAt: now };
+      const next: SessionMetadataRecord = {
+        ...update(current, now), workspaceScoped: true, updatedAt: now,
+      };
       state.sessions[id] = next;
       await this.persist(state);
       return cloneMetadata(next);

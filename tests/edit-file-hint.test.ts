@@ -100,3 +100,30 @@ describe("edit_file 0 匹配的最像位置提示", () => {
     expect(r.output).not.toContain("提示");
   });
 });
+
+/* 2026-12-10 审计：处数用可重叠计数、替换用不重叠 split/join ⇒ 回执虚报 + 唯一性闸误拒；
+   而 CRLF/BOM 的 0 匹配会被误诊成「缩进没照抄」。两组都钉在回执/提示面上。 */
+describe("edit_file 的处数回执与行尾/BOM 诊断", () => {
+  it("replace_all 回执与 replace 同口径：aaaa 上 aa→b 是 2 处、落盘 bb", async () => {
+    await writeFile(join(dir, "src", "ov.txt"), "aaaa", "utf8");
+    const r = await edit_file.run({ path: "src/ov.txt", old_string: "aa", new_string: "b", replace_all: true }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("2 处");
+    expect(await readFile(join(dir, "src", "ov.txt"), "utf8")).toBe("bb");
+  });
+
+  it("自重叠串单改不再被误判「匹配 2 处」：aaa 上 aa→b 放行，落盘 ba", async () => {
+    await writeFile(join(dir, "src", "overlap.txt"), "aaa", "utf8");
+    const r = await edit_file.run({ path: "src/overlap.txt", old_string: "aa", new_string: "b" }, ctx());
+    expect(r.ok).toBe(true);
+    expect(await readFile(join(dir, "src", "overlap.txt"), "utf8")).toBe("ba");
+  });
+
+  it("CRLF 文件用 LF old_string：提示行尾，不误诊缩进", async () => {
+    await writeFile(join(dir, "src", "crlf.txt"), "const a = 1;\r\nconst b = 2;\r\n", "utf8");
+    const msg = await miss("const a = 1;\nconst b = 2;", "src/crlf.txt");
+    expect(msg).toContain("0 处匹配");
+    expect(msg).toContain("CRLF");
+    expect(msg).not.toContain("缩进");
+  });
+});

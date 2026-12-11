@@ -3,9 +3,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 import { categoryLabel, scopeLabelOf, sourceKindLabel } from "../src/renderer/components/plugins/labels";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 
 describe("插件标签一把尺", () => {
   it("来源四种：官方目录 / Git / 本地目录 / 手动（runtime）", () => {
@@ -51,12 +53,12 @@ describe("插件类目词表", () => {
   it("发现页与详情抽屉读同一份；抽屉不再直接写英文键名", () => {
     const discover = read("../src/renderer/components/plugins/PluginDiscover.tsx");
     expect(discover).toContain("PLUGIN_CATEGORY_LABEL");
-    expect(discover).not.toContain("const CATEGORY_LABEL");
+    expect(surface, "CATEGORY_LABEL 旧词表全应用已删").not.toContain("const CATEGORY_LABEL");
     const page = read("../src/renderer/components/PluginsPane.tsx");
     expect(page).toContain('import { categoryLabel } from "./plugins/labels"');
     expect(page).toContain('categoryLabel("agents")');
     expect(page).toContain('categoryLabel("hooks")');
-    expect(page).not.toContain("· agents {String(");
-    expect(page).not.toContain("· hooks {String(");
+    expect(surface, "内联拼接「· agents {String(」全应用已删").not.toContain("· agents {String(");
+    expect(surface, "内联拼接「· hooks {String(」全应用已删").not.toContain("· hooks {String(");
   });
 });

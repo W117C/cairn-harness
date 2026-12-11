@@ -8,8 +8,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
-import { changedFilesOf } from "../src/renderer/components/panes";
-import { Inspector, inspectorTabIndexForKey } from "../src/renderer/components/Inspector";
+import { changedFilesOf } from "../src/renderer/derived/context-data";
+import { Inspector } from "../src/renderer/components/Inspector";
+import { tabNavigationTarget } from "../src/renderer/radio-nav";
+import { STR } from "../src/renderer/strings";
+import { fillKeys, keysOf } from "../src/renderer/shortcuts";
 import { readAppSurface } from "./helpers/app-surface";
 
 const appSrc = readAppSurface();
@@ -79,7 +82,7 @@ describe("④ Inspector SSR", () => {
   it("全空会话 ⇒ 无 Tab + 诚实引导 + ＋菜单仍在（不再整栏空白）", () => {
     const html = renderToStaticMarkup(<Inspector events={[]} onRestore={() => undefined} />);
     expect((html.match(/class="isp-tab[ "]/g) ?? []).length).toBe(0);
-    expect(html).toContain("当前会话还没有改动");
+    expect(html).toContain("当前任务还没有改动");
     expect(html).not.toContain("用量次数");
     expect(html).toContain('aria-label="打开窗格"');
   });
@@ -99,12 +102,47 @@ describe("④ Inspector SSR", () => {
     expect(html).toContain('role="tabpanel"');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('tabindex="-1"');
-    expect(inspectorTabIndexForKey("ArrowRight", 0, 3)).toBe(1);
-    expect(inspectorTabIndexForKey("ArrowRight", 2, 3)).toBe(0);
-    expect(inspectorTabIndexForKey("ArrowLeft", 0, 3)).toBe(2);
-    expect(inspectorTabIndexForKey("Home", 2, 3)).toBe(0);
-    expect(inspectorTabIndexForKey("End", 0, 3)).toBe(2);
-    expect(inspectorTabIndexForKey("Tab", 0, 3)).toBeNull();
+    expect(tabNavigationTarget("ArrowRight", 0, 3)).toBe(1);
+    expect(tabNavigationTarget("ArrowRight", 2, 3)).toBe(0);
+    expect(tabNavigationTarget("ArrowLeft", 0, 3)).toBe(2);
+    expect(tabNavigationTarget("Home", 2, 3)).toBe(0);
+    expect(tabNavigationTarget("End", 0, 3)).toBe(2);
+    expect(tabNavigationTarget("Tab", 0, 3)).toBeNull();
+  });
+});
+
+describe("④b 检查器文案走 STR 单源（第 1064 页收编）", () => {
+  it("16 个键值锚定（迁移只搬字面量不改一字）", () => {
+    const expected: Record<string, string> = {
+      aria: "检查器",
+      tabChanges: "改动",
+      tabPlan: "计划",
+      tabTimeline: "时间线",
+      undoAria: "撤销此文件改动",
+      undoTitle: "把「{path}」还原到这次改动前的版本",
+      undo: "撤销",
+      diffLoading: "正在读快照与当前文件…",
+      addPaneAria: "打开窗格",
+      addPaneTitle: "打开窗格（文件 / 终端 / 浏览器 / 旁路…）",
+      closeAria: "关闭检查器",
+      closeTitle: "关闭检查器（{key}）",
+      planApproved: "已批准",
+      planRejected: "已拒绝",
+      planPending: "待决",
+      planFiles: "{count} 个文件",
+    };
+    const ns = STR.inspector as unknown as Record<string, string>;
+    for (const [k, v] of Object.entries(expected)) expect(ns[k], `inspector.${k} 值变了`).toBe(v);
+  });
+
+  it("SSR 消费 STR：两处模板按 .replace 落值，撤销/关闭/计划态文案上屏", () => {
+    const changes = renderToStaticMarkup(<Inspector events={events} onRestore={() => undefined} onClose={() => undefined} />);
+    expect(changes).toContain(STR.inspector.undoTitle.replace("{path}", "b.ts"));
+    expect(changes).toContain(`>${STR.inspector.undo}<`);
+    expect(changes).toContain(fillKeys(STR.inspector.closeTitle, "inspector"));
+    const plan = renderToStaticMarkup(<Inspector events={events} initialTab="plan" />);
+    expect(plan).toContain(STR.inspector.planFiles.replace("{count}", "1"));
+    expect(plan).toContain(STR.inspector.planPending);
   });
 });
 
@@ -112,7 +150,7 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
   it("给了 onClose 才摆 × 钮；没给不摆（判卷/嵌用面没有右 Panel 可关）", () => {
     const withClose = renderToStaticMarkup(<Inspector events={events} onClose={() => undefined} />);
     expect(withClose).toContain('aria-label="关闭检查器"');
-    expect(withClose).toContain("关闭检查器（⌘⌥I）"); // 键位写在 title 里，鼠标用户也能学会
+    expect(withClose).toContain(`关闭检查器（${keysOf("inspector")}）`); // 键位写在 title 里，鼠标用户也能学会（值从表来）
     expect(withClose).toContain("lucide-x");
     const withoutClose = renderToStaticMarkup(<Inspector events={events} />);
     expect(withoutClose).not.toContain('aria-label="关闭检查器"');
@@ -122,24 +160,25 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
     expect(appSrc).toContain("onClose={toggleInspector}");
   });
 
-  it("超宽屏首次进会话才自动展开检查器；1440 级窗口保持专注两栏", () => {
-    expect(appSrc).toContain("const INSPECTOR_AUTO_OPEN_MIN = 1600;");
+  it("右栏默认关闭、仅手动开（ADR 0021：取消超宽屏自动展开，有改动只高亮顶栏按钮）", () => {
+    expect(appSrc).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
+    expect(appSrc).not.toContain("inspectorAutoOpened");
+    expect(appSrc).toContain("useChangesHighlight");
+    expect(appSrc).toContain("changesHighlight");
     expect(appSrc).toContain("inspectorPrefSet");
-    expect(appSrc).toContain("if (inspectorPrefSetRef.current) return;");
-    expect(appSrc).toContain("window.innerWidth < INSPECTOR_AUTO_OPEN_MIN");
-    expect(appSrc).toContain("inspectorRef.current?.isCollapsed() ?? true) revealInspector()");
+    expect(appSrc).toContain("onToggleInspector: toggleInspector");
   });
 });
 
 describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销）", () => {
-  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 360/320/420 + 初始收起", () => {
+  it("右 Panel 换检查器：collapsible + collapsedSize 0 + min 340 / max 55% + 初始收起", () => {
     expect(appSrc).toContain("panelRef={inspectorRef}");
     expect(appSrc).toContain("collapsible");
     expect(appSrc).toContain("collapsedSize={0}");
-    // 2026-10-18：宽度可持久化，默认值来自 inspectorDefault（读到 320–420 则用它，否则 360）。
+    // 2026-12-08 Codex 右侧工作台比例化：minSize=340px、maxSize=55%、默认 36%。
     expect(appSrc).toContain("defaultSize={inspectorDefault}");
-    expect(appSrc).toContain("minSize={320}");
-    expect(appSrc).toContain("maxSize={420}");
+    expect(appSrc).toContain("minSize={340}");
+    expect(appSrc).toContain('maxSize="55%"');
     expect(appSrc).toContain("inspectorRef.current?.collapse()");
     expect(appSrc).toContain("<Inspector");
   });
@@ -148,6 +187,12 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     expect(appSrc).toContain("const toggleInspector = useCallback");
     expect(appSrc).toContain("h.toggleInspector()");
     expect(appSrc).toContain("revealInspector()");
+  });
+
+  it("改动/计划/时间线投影按 events 引用记忆（第 1117 页）", () => {
+    expect(appSrc).toContain("useMemo(() => changedFilesOf(props.events), [props.events])");
+    expect(appSrc).toContain("useMemo(() => projectPlans(props.events), [props.events])");
+    expect(appSrc).toContain("useMemo(() => timelineItems(props.events), [props.events])");
   });
 
   it("检查器收起时整列 inert：屏外控件不进入 Tab 与无障碍树", () => {
@@ -168,12 +213,16 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
 
   it("窄窗开检查器先让侧栏避让；侧栏收起后主区铺满整行", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    expect(appSrc).toContain("const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744");
+    // 520(中栏保底) + 340(右栏最小) + 4(分隔条+余量) = 864；数值只住在 derived/skeleton.ts，
+    // chrome 只转出（ADR 0021：骨架常量单源，不在两个文件各写一份）。
+    expect(appSrc).toContain("INSPECTOR_SIDEBAR_COLLAPSE_BELOW");
+    expect(appSrc).toContain("const reclaimableSidebar = sidebarCollapsed ? 0 : sidebarWidthRef.current;");
+    expect(appSrc).toContain("widthPlanForInspector(groupWidth, reclaimableSidebar)");
     expect(appSrc).toContain("mainGroupRef.current.getBoundingClientRect().width");
     expect(appSrc).toContain("setSidebarCollapsed(true)");
     // 2026-10-20：expand 改到侧栏 240ms 收起过渡之后（旧两个 rAF 会抢跑被夹回 0，真机
     // 窄窗 ⌘⌥I 第一次只写 storage 不展开）。判据跟着实现走，不保留旧针脚。
-    expect(appSrc).toContain('const expandDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;');
+    expect(appSrc).toContain("const expandDelay = appMotionReduced() ? 0 : 260;");
     expect(appSrc).toContain("window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);");
     expect(appSrc).not.toContain("window.requestAnimationFrame(() => { inspectorRef.current?.expand(); })");
     expect(appSrc).toContain("sidebarAutoCollapsedRef.current = true");
@@ -206,13 +255,21 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
   });
 
   it("减少动态偏好下不再白等 240/260ms", () => {
-    expect(appSrc).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260');
-    expect(appSrc).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240');
+    expect(appSrc).toContain("const expandDelay = appMotionReduced() ? 0 : 260;");
+    expect(appSrc).toContain("const restoreDelay = appMotionReduced() ? 0 : 240;");
   });
 
   it("timeline 跳转锚（data-event-id → scrollIntoView）与快照撤销接线", () => {
     expect(appSrc).toContain("const jumpToEvent = useCallback");
     expect(appSrc).toContain('querySelector(`[data-event-id="${String(eventId)}"]`)');
+    // 收起态 process-fold 的子树不布局：先展开再滚事件自身；未提交/无 toggle 回退折叠行。
+    const navSrc = readFileSync(fileURLToPath(new URL("../src/renderer/state/conversation-navigation.ts", import.meta.url)), "utf8");
+    expect(navSrc).toContain("processFoldScrollAnchor(el ?? null)");
+    // 时间线路径必须真的点开 process-fold 并保留 toolcluster 的既有展开点击。
+    expect(navSrc).toContain("openClosedProcessFold(el)");
+    expect(navSrc).toContain("toggle?.click();");
+    expect(appSrc).toContain("processFoldScrollAnchor(el)");
+    expect(appSrc).toContain(`el.closest<HTMLElement>('.process-fold[data-open="false"]') ?? el`);
     // 还原要带上 sessionId（2026-10-19）：主进程据此往**这个会话**的事件流落 file_restored，
     //  否则改动面（改动 Tab / 变更窗格 / Changes 徽标 / 交付卡的「改动已验证」）还当文件没撤。
     // 这一条比旧的"只认 `{ path, snapshotId }`"更严：少了 sessionId 就不许过。
@@ -233,8 +290,14 @@ describe("检查器响应式 effect（评审修）", () => {
     expect(appSrc).not.toContain("const inspectorPrefSet = useRef<boolean>((() =>");
     expect(appSrc).toContain("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
     const i = appSrc.indexOf("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
-    const fn = appSrc.slice(i, i + 1200);
-    expect(fn).toContain("if (sidebarCollapsedRef.current) return;");
+    const fn = appSrc.slice(i, i + 2800);
+    // 2026-12-08（ADR 0021）：resize 让路不再「侧栏一收就跳过」，而是读**同一张让路表**
+    // （先收左栏 → 覆盖层 → 才收起右栏）。旧断言钉的是被取代的那条早退，
+    // 换成三条更硬的新契约：判据是用户意图（落盘位）、决策走纯函数、状态用 ref 读不重跑 effect。
+    expect(fn).toContain('window.localStorage.getItem("cairn.inspector.open.v1") === "1"');
+    expect(fn).toContain("const reclaimableSidebar = sidebarCollapsedRef.current ? 0 : sidebarWidthRef.current;");
+    expect(fn).toContain("widthPlanForInspector(groupWidth, reclaimableSidebar)");
+    expect(fn).toContain("const inspectorOverlayRef = useRef(inspectorOverlay);");
     expect(fn).toContain("}, []);");
   });
 });

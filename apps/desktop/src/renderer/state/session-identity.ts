@@ -48,6 +48,22 @@ export function runKey(workspace: string | null | undefined, sessionId: string):
   return sessionKeyOf(workspace, sessionId) ?? sessionId;
 }
 
+/** runKey 的反解（watchdog 用：stale 集合里只有键，要向主进程发起 runCancel/openSession 得知道是谁）。
+ *  ref 键是 JSON.stringify([workspace, sessionId])；裸 id（无工作区归属）返回 null——那是旧形状，
+ *  不猜归属（猜错就会 cancel 另一个项目的同名会话）。 */
+export function parseRunKey(key: string): { workspace: string; sessionId: string } | null {
+  try {
+    const value: unknown = JSON.parse(key);
+    if (!Array.isArray(value) || value.length !== 2) return null;
+    const [workspace, sessionId] = value as [unknown, unknown];
+    if (typeof workspace !== "string" || workspace === "") return null;
+    if (typeof sessionId !== "string" || sessionId === "") return null;
+    return { workspace, sessionId };
+  } catch {
+    return null;
+  }
+}
+
 /** 后台会话的非终态事件只点亮一次运行灯。
  *  返回 true = 0→1 的转变（调用方需要重渲染）；false = 已经在跑（不要再按 token 频率 force 整棵树）。 */
 export function markBackgroundRunning(running: Set<string>, key: string): boolean {

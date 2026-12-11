@@ -1,11 +1,10 @@
 // 自动化任务页（定时工作流模板、保唤开关、任务启停与运行历史）。
 import { useEffect, useMemo, useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Activity, ChevronDown, FileText, Info, ListChecks, Target, TriangleAlert } from "lucide-react";
+import * as DropdownMenu from "./ui/dropdown-menu";
+import { Activity, CalendarClock, ChevronDown, FileText, Info, ListChecks, Target, TriangleAlert } from "lucide-react";
 import type { AutomationDefinition, AutomationSchedule } from "../../../../../src/main/automations";
 import type { HistoryEntry, ScheduleSnapshot } from "../../../../../src/main/scheduler";
 import { fullTime } from "../memory-view";
-import { PAGE_CONTEXT_ITEMS } from "../navigation";
 import { activates } from "./a11y-activate";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { IdleTaskPane } from "./IdleTaskPane";
@@ -15,6 +14,10 @@ import { Switch } from "./Switch";
 import { Drawer, Notice } from "./app-page-chrome";
 // 自动化任务表单的版式（只含 .ap-form 前缀的规则，够不着插件页那份共用表单）。
 import "./automation-form.css";
+
+// 第 1108 页：标题「自动化 工作流」已说明域，副标题不再复述「按时间自动执行工作流」；
+// 只留布局说不出的两件事：触发方式与运行结果。两处 PageFrame 共用一句，避免副本漂移。
+const AUTOMATION_SUBTITLE = "按时间触发，保留每次运行结果。";
 
 /** AutomationSchedule 判别联合 → 一行人话（七 kind 全覆盖；不编造 cron 字段）。 */
 export function scheduleLabel(s: AutomationSchedule): string {
@@ -77,7 +80,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "风险扫描",
     icon: <Activity size={15} aria-hidden="true" />,
-    desc: "检查最近 24 小时的代码变更，识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析。",
+    desc: "扫描近 24 小时变更，定位运行错误、数据丢失与权限风险，附代码位置与修法。",
     scheduleLine: "每天 10:00",
     tier: "read-only",
     prompt: "检查最近 24 小时的代码变更（git diff/log），识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析，不改任何文件。",
@@ -86,7 +89,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "发布简报",
     icon: <FileText size={15} aria-hidden="true" />,
-    desc: "整理本周合并的 PR 和 commit，按功能、修复、体验及工程改进分类，生成团队版和面向用户的精简发布说明各一份，落到 outputs/。",
+    desc: "按功能、修复与体验改进归类本周提交，生成团队与面向用户的精简发布说明。",
     scheduleLine: "每周五 16:00",
     tier: "workspace-write",
     prompt: "整理本周合并的 PR 和 commit（git log），按功能、修复、体验及工程改进分类，生成团队版与面向用户的精简发布说明各一份，写到 outputs/ 目录。",
@@ -95,7 +98,7 @@ const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
     name: "文档同步检查",
     icon: <ListChecks size={15} aria-hidden="true" />,
-    desc: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析。",
+    desc: "比对近 7 天代码与文档变更，找出行为已变但文档未同步的接口与小节。",
     scheduleLine: "每周三 15:00",
     tier: "read-only",
     prompt: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析，不改任何文件。",
@@ -135,7 +138,7 @@ function AutomationWakeRow(): React.JSX.Element {
       <Info size={14} aria-hidden="true" />
       <span className="at-wake-text">{error !== null
         ? <span className="danger-text" role="alert">{error}</span>
-        : "Cairn 运行会话时保持电脑唤醒。"}</span>
+        : "Cairn 运行任务时保持电脑唤醒。"}</span>
       {on === null && error !== null && <button type="button" className="mini-btn" aria-label="重新读取保持唤醒设置" onClick={() => setAttempt((value) => value + 1)}>重试</button>}
       {on === null && error === null && <span className="sp-dim" role="status">读取中…</span>}
       {on !== null && <Switch
@@ -221,11 +224,12 @@ export function AutomationPane(props: {
   const filter = props.filter ?? localFilter;
   const setFilter = props.onFilter ?? setLocalFilter;
   const q = query.trim().toLowerCase();
-  const rows = schedule.tasks
+  // 第 1138 页：rows 先记忆，list 的排序 memo 才有依赖稳定性；选中项同理。
+  const rows = useMemo(() => schedule.tasks
     .filter((t) => (filter === "all" ? true : filter === "on" ? t.enabled : !t.enabled))
-    .filter((t) => (t.name + t.prompt).toLowerCase().includes(q));
+    .filter((t) => (t.name + t.prompt).toLowerCase().includes(q)), [schedule.tasks, filter, q]);
   const list = useMemo(() => (sortByName ? [...rows].sort((a, b) => a.name.localeCompare(b.name, "zh")) : rows), [rows, sortByName]);
-  const selected = sel === null ? null : schedule.tasks.find((x) => x.id === sel) ?? null;
+  const selected = useMemo(() => sel === null ? null : schedule.tasks.find((x) => x.id === sel) ?? null, [schedule.tasks, sel]);
 
   const submitCreate = () => {
     setNotice(null);
@@ -243,7 +247,7 @@ export function AutomationPane(props: {
       setCreating(false);
       setEditing(null);
       setFName(""); setFPrompt(""); setFAt("");
-      setNotice(wasEditing ? "任务已更新（按新排程重算下次触发）" : "任务已创建（触发 = 全新会话 · unattended）");
+      setNotice(wasEditing ? "任务已更新（按新排程重算下次触发）" : "任务已创建（触发 = 全新任务 · unattended）");
       props.refresh();
     }).catch((err: unknown) => props.onError(`${editing === null ? "创建" : "保存"}失败：${err instanceof Error ? err.message : String(err)}`))
       .finally(() => setBusy(false));
@@ -331,8 +335,10 @@ export function AutomationPane(props: {
 
   const tabs = (
     <div className="automation-views" role="group" aria-label="自动化类型">
-      <button className={`mini-btn${idleView ? "" : " primary"}`} aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
-      <button className={`mini-btn${idleView ? " primary" : ""}`} aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
+      {/* 两个标签形制必须一致（2026-12-03 业主第 6 条）：不靠 primary 档（它会改边距），
+          选中只由 aria-pressed 表态——同一套 .mini-btn[aria-pressed="true"] 配方。 */}
+      <button className="mini-btn" aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
+      <button className="mini-btn" aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
     </div>
   );
   if (idleView) return <IdleTaskPane key={props.workspace ?? ""} tabs={tabs} filter={filter} onFilter={setFilter} />;
@@ -343,26 +349,23 @@ export function AutomationPane(props: {
     return (
       <PageFrame
         title="自动化"
-        titleAccent="工作流"
-        subtitle="按时间自动执行工作流，查看每次运行结果。"
+        subtitle={AUTOMATION_SUBTITLE}
         actions={tabs}
         search={{ label: "搜索任务", value: query, onChange: setQuery }}
         onRefresh={props.refresh}
-        filters={PAGE_CONTEXT_ITEMS.automation}
-        activeFilter={filter}
-        onFilter={setFilter}
       >
         {warningBanner}
         {creating ? createForm : (
           /* 空态大卡（2026-11-04 业主截图形制）：居中一句 + 白色胶囊下拉（模板/空白）。
              下拉内容必须包 Portal——页体容器 overflow:hidden 会把内联弹层裁掉（工具菜单同款坑）。 */
-          <div className="at-hero">
-            <div className="at-hero-card">
-              <div className="at-hero-empty">还没有定时任务</div>
+          <div className="at-empty">
+            <div className="at-empty-card">
+              <CalendarClock size={20} aria-hidden="true" />
+              <div className="at-empty-line">还没有自动化任务</div>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <button className="at-hero-create" aria-haspopup="menu">
-                    创建定时任务
+                  <button className="mini-btn primary" aria-haspopup="menu">
+                    创建任务
                     <ChevronDown size={14} aria-hidden="true" />
                   </button>
                 </DropdownMenu.Trigger>
@@ -394,14 +397,10 @@ export function AutomationPane(props: {
   return (
     <PageFrame
       title="自动化"
-      titleAccent="工作流"
-      subtitle="按时间自动执行工作流，查看每次运行结果。"
+      subtitle={AUTOMATION_SUBTITLE}
       actions={tabs}
       search={{ label: "搜索任务", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
-      filters={PAGE_CONTEXT_ITEMS.automation}
-      activeFilter={filter}
-      onFilter={setFilter}
     >
       {warningBanner}
       <AutomationWakeRow />
@@ -489,7 +488,7 @@ export function AutomationPane(props: {
                   onClick={() => {
                     void window.agent.scheduleRunNow(selected.id).then((r) => {
                       if (!r.ok) props.onError(r.error ?? "触发失败");
-                      else setNotice("已触发 · 新会话运行中");
+                      else setNotice("已触发 · 新任务运行中");
                     }).catch((err: unknown) => props.onError(`触发失败：${err instanceof Error ? err.message : String(err)}`));
                   }}
                 >立即运行</button>

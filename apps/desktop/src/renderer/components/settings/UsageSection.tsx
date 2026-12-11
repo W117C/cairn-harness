@@ -3,6 +3,7 @@ import { AlertCircle, ArrowDown, BarChart3, ChevronDown, ClipboardCopy, RefreshC
 import type { UsageLedgerPayload } from "../../../../../../src/main/ipc-protocol";
 import { sumUsageMetrics, usageCsv, usagePeriod, usageTokenLabel, type UsageDay, type UsageMetrics } from "./usage-dashboard-data";
 import { STR } from "../../strings";
+import { ErrorBanner, PageShell } from "../ui";
 import "./usage-dashboard.css";
 
 export { usagePeriod, usageTokenLabel } from "./usage-dashboard-data";
@@ -20,7 +21,7 @@ function DailyTrend({ days }: { days: UsageDay[] }) {
   const maximum = Math.max(1, ...days.map(tokenTotal));
   const chartWidth = 660;
   const step = 600 / days.length;
-  const ticks = [0, Math.round((days.length - 1) / 2), days.length - 1];
+  const ticks = useMemo(() => [0, Math.round((days.length - 1) / 2), days.length - 1], [days.length]);
   return <>
     <svg className="ud-trend" viewBox={`0 0 ${chartWidth} 194`} role="img" aria-label={STR.usage.trendAria.replace("{n}", String(days.length))}>
       <title>{STR.usage.trendTitle}</title>
@@ -32,13 +33,13 @@ function DailyTrend({ days }: { days: UsageDay[] }) {
         const inputHeight = day.inputTokens / maximum * 128;
         const outputHeight = day.outputTokens / maximum * 128;
         return <g key={day.day}><title>{STR.usage.dayTitle.replace("{day}", day.day).replace("{input}", usageTokenLabel(day.inputTokens, day.inputMeasured)).replace("{output}", usageTokenLabel(day.outputTokens, day.outputMeasured)).replace("{n}", String(day.usageCount))}</title>
-          <rect className="ud-input-fill" x={49 + index * step} y={152 - inputHeight} width={Math.max(1, step - 3)} height={inputHeight} rx="1" />
-          <rect className="ud-output-fill" x={49 + index * step} y={152 - inputHeight - outputHeight} width={Math.max(1, step - 3)} height={outputHeight} rx="1" />
+          <rect className={"ud-input-fill" + (index === days.length - 1 ? " is-latest" : "")} x={49 + index * step} y={152 - inputHeight} width={Math.max(1, step - 3)} height={inputHeight} rx="1" />
+          <rect className={"ud-output-fill" + (index === days.length - 1 ? " is-latest" : "")} x={49 + index * step} y={152 - inputHeight - outputHeight} width={Math.max(1, step - 3)} height={outputHeight} rx="1" />
         </g>;
       })}
       {ticks.map((index) => <text key={index} x={49 + index * step + step / 2} y="180" textAnchor={index === 0 ? "start" : index === days.length - 1 ? "end" : "middle"} className="ud-axis">{dateLabel(days[index]!.day)}</text>)}
     </svg>
-    <details className="ud-data-details"><summary>{STR.usage.showDailyData}</summary>
+    <details className="ud-data-details"><summary>{STR.usage.showDailyData}<ChevronDown className="ud-details-chevron" size={13} aria-hidden="true" /></summary>
       <div className="ud-table-scroll"><table className="ud-table"><caption className="ud-sr-only">{STR.usage.dailyCaption}</caption>
         <thead><tr><th scope="col">{STR.usage.colDate}</th><th scope="col">{STR.usage.colInput}</th><th scope="col">{STR.usage.colOutput}</th><th scope="col">{STR.usage.colUsage}</th></tr></thead>
         <tbody>{[...days].reverse().map((day) => <tr key={day.day}><th scope="row">{day.day}</th><td>{usageTokenLabel(day.inputTokens, day.inputMeasured)}</td><td>{usageTokenLabel(day.outputTokens, day.outputMeasured)}</td><td>{day.usageCount}</td></tr>)}</tbody>
@@ -49,10 +50,11 @@ function DailyTrend({ days }: { days: UsageDay[] }) {
 
 function ActivityHeatmap({ days }: { days: UsageDay[] }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const selectedDay = days.find((day) => day.day === selected) ?? days[days.length - 1]!;
-  const maximum = Math.max(1, ...days.map((day) => day.usageCount + day.rounds));
+  // 第 1142 页：热力图选中日与最大值按 days/selected 记忆；点击/window 变化不重扫全月。
+  const selectedDay = useMemo(() => days.find((day) => day.day === selected) ?? days[days.length - 1]!, [days, selected]);
+  const maximum = useMemo(() => Math.max(1, ...days.map((day) => day.usageCount + day.rounds)), [days]);
   // 周一在首行；起始空格使日期在日历中的星期位置真实。
-  const offset = (new Date(`${days[0]!.day}T12:00:00`).getDay() + 6) % 7;
+  const offset = useMemo(() => (new Date(`${days[0]!.day}T12:00:00`).getDay() + 6) % 7, [days]);
   return <>
     <div className="ud-heatmap-layout">
       <div className="ud-weekdays" aria-hidden="true"><span>{STR.usage.weekdayMon}</span><span>{STR.usage.weekdayWed}</span><span>{STR.usage.weekdayFri}</span><span>{STR.usage.weekdaySun}</span></div>
@@ -88,22 +90,27 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
   const [sort, setSort] = useState<"tokens" | "records">("tokens");
   const analytics = data.analytics;
   const period = useMemo(() => analytics ? usagePeriod(analytics, range) : null, [analytics, range]);
-  const lifetime = analytics ? sumUsageMetrics(analytics.buckets) : null;
-  const undated = analytics ? sumUsageMetrics(analytics.buckets.filter((row) => row.day === null)) : null;
-  const unknownModel = analytics?.buckets.filter((row) => row.model === null).reduce((total, row) => total + row.usageCount, 0) ?? 0;
+  // 第 1125 页：analytics/period 不变时，汇总、无日期桶、未知模型与模型排序不随复制提示等局部状态重跑。
+  const lifetime = useMemo(() => analytics ? sumUsageMetrics(analytics.buckets) : null, [analytics]);
+  const undated = useMemo(() => analytics ? sumUsageMetrics(analytics.buckets.filter((row) => row.day === null)) : null, [analytics]);
+  const unknownModel = useMemo(() => analytics?.buckets.filter((row) => row.model === null).reduce((total, row) => total + row.usageCount, 0) ?? 0, [analytics]);
   const missingTokens = lifetime ? lifetime.usageCount * 2 - lifetime.inputMeasured - lifetime.outputMeasured : 0;
-  const models = period ? [...period.models].sort((left, right) => sort === "tokens" ? tokenTotal(right) - tokenTotal(left) : right.usageCount - left.usageCount) : [];
+  const models = useMemo(() => period ? [...period.models].sort((left, right) => sort === "tokens" ? tokenTotal(right) - tokenTotal(left) : right.usageCount - left.usageCount) : [], [period, sort]);
   const periodTokens = period ? tokenTotal(period.totals) : 0;
   const inputPercent = periodTokens > 0 && period ? period.totals.inputTokens / periodTokens * 100 : 0;
   const hasWarnings = data.skipped > 0 || data.badLines > 0 || (analytics?.sessionsWithoutUsage ?? 0) > 0 || (undated?.usageCount ?? 0) > 0 || unknownModel > 0 || missingTokens > 0;
   const lowSample = period === null || period.totals.usageCount < 2;
-  return <div className="ss-page usage-dashboard">
-    <header className="ud-header"><div><h1 className="ss-title">{STR.usage.title}</h1></div>
-      <div className="ud-header-actions">
-        <button type="button" className="ud-refresh" disabled={period === null} onClick={() => { if (period === null) return; void navigator.clipboard.writeText(usageCsv(period)).then(() => { setCopyMsg(STR.usage.csvCopied); setTimeout(() => { setCopyMsg(null); }, 1800); }).catch(() => { setCopyMsg(STR.usage.csvCopyFailed); }); }} aria-label={STR.usage.copyCsvAria}><ClipboardCopy size={14} aria-hidden="true" />{copyMsg ?? STR.usage.copyCsv}</button>
-        <button type="button" className="ud-refresh" disabled={refreshing} onClick={onRefresh} aria-label={error ? STR.usage.retryAria : STR.usage.refreshAria}><RefreshCw size={14} aria-hidden="true" />{refreshing ? STR.usage.counting : error ? STR.usage.retry : STR.usage.refresh}</button>
-      </div>
-    </header>
+  // 2026-12-04 业主第 3 条：「复制 CSV / 刷新」放到标题右侧。
+  // 原来它们在自己的 .ud-header 里（左边是个空 div 占位）⇒ 落在标题**下方**一行，
+  // 读者要在两行里找同一个页面的动作。PageShell 本来就有 actions 槽，接进去即可。
+  const headerActions = (
+    <>
+      <button type="button" className="ud-refresh" disabled={period === null} onClick={() => { if (period === null) return; void navigator.clipboard.writeText(usageCsv(period)).then(() => { setCopyMsg(STR.usage.csvCopied); setTimeout(() => { setCopyMsg(null); }, 1800); }).catch(() => { setCopyMsg(STR.usage.csvCopyFailed); }); }} aria-label={STR.usage.copyCsvAria}><ClipboardCopy size={14} aria-hidden="true" />{copyMsg ?? STR.usage.copyCsv}</button>
+      <button type="button" className="ud-refresh" disabled={refreshing} onClick={onRefresh} aria-label={error ? STR.usage.retryAria : STR.usage.refreshAria}><RefreshCw size={14} aria-hidden="true" />{refreshing ? STR.usage.counting : error ? STR.usage.retry : STR.usage.refresh}</button>
+    </>
+  );
+  return <PageShell title={STR.usage.title} width="list" actions={headerActions}>
+    <div className="usage-dashboard">
     {error && <p className="ud-notice ud-error" role="alert"><AlertCircle size={15} aria-hidden="true" />{STR.usage.refreshFailedPrefix + error + STR.usage.refreshFailedSuffix}</p>}
     <dl className="ud-overview">
       <div><dt>{STR.usage.lifetimeTokens}</dt><dd><TokenValue value={data.totals.inputTokens + data.totals.outputTokens} measurements={lifetime ? measured(lifetime) : data.totals.usageCount} /></dd>{missingTokens > 0 && <small>{STR.usage.partiallyMissing}</small>}</div>
@@ -137,7 +144,8 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
       </section>
     </>}
     <footer className="ud-footer">{STR.usage.footerNote}{analytics && <span>{STR.usage.updatedAt + new Date(analytics.generatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</span>}</footer>
-  </div>;
+    </div>
+  </PageShell>;
 }
 
 /** 设置页独立加载；刷新保留上次读数，卸载后的迟到响应不会回写。 */
@@ -164,5 +172,15 @@ export function UsageSection(): React.JSX.Element {
   }, []);
   useEffect(() => { void load(); return () => { generation.current += 1; }; }, [load]);
   if (data) return <UsageDashboard data={data} refreshing={refreshing} error={error} onRefresh={() => { void load(); }} />;
-  return <div className="ss-page usage-dashboard"><h1 className="ss-title">{STR.usage.title}</h1>{error ? <div className="ud-initial-error" role="alert"><AlertCircle size={24} aria-hidden="true" /><h2>{STR.usage.loadFailedTitle}</h2><p>{error}</p><button type="button" className="ud-refresh" onClick={() => { void load(); }}>{STR.usage.retry}</button></div> : <div className="ud-loading" role="status" aria-label={STR.usage.countingAria}><p>{STR.usage.loadingSessions}</p><div /><div /><div /></div>}</div>;
+  return (
+    <PageShell title={STR.usage.title} width="list">
+      {error ? (
+        <ErrorBanner summary={STR.usage.loadFailedTitle} detail={error} onRetry={() => { void load(); }} />
+      ) : (
+        <div className="ud-loading" role="status" aria-label={STR.usage.countingAria}>
+          <p>{STR.usage.loadingSessions}</p><div /><div /><div />
+        </div>
+      )}
+    </PageShell>
+  );
 }

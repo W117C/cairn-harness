@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,9 +10,11 @@ import {
   imageTokensOfMessages,
   sumImageTokens,
   withoutImagePayloads,
+  withoutReasoningBodies,
 } from "../src/agent/image-budget";
 import { createImageChannel } from "../src/agent/image-channel";
-import { createMockSummarizer } from "../src/agent/compaction";
+import { calibrateFactor, createMockSummarizer } from "../src/agent/compaction";
+import { projectContext } from "../src/agent/context";
 import { createSessionProvider } from "../src/agent/session-provider";
 import { createEventLog, type EventLog } from "../src/events";
 
@@ -112,6 +114,36 @@ describe("图片块按像素计价（base64 字符数不是 token 数）", () =>
 });
 
 describe("识图不再把请求挤爆硬闸", () => {
+  it("includes a pending frame in the overflow cut and sends it with the current tool result", async () => {
+    dir = await mkdtemp(join(tmpdir(), "image-budget-overflow-"));
+    const path = join(dir, "events.jsonl");
+    log = createEventLog(path);
+    const current = "latest ".repeat(3_400);
+    await log.append({ type: "user_message", content: "retain the active screenshot" });
+    for (let index = 0; index < 8; index++) await log.append({ type: "assistant_message", content: "small note" });
+    await log.append({ type: "tool_call", id: "old", name: "read_file", args: { path: "old.ts" } });
+    await log.append({ type: "tool_result", callId: "old", ok: true, output: "older ".repeat(800) });
+    await log.append({ type: "user_message", content: "continue" });
+    await log.append({ type: "tool_call", id: "current", name: "read_file", args: { path: "current.ts" } });
+    await log.append({ type: "tool_result", callId: "current", ok: true, output: current });
+    const channel = createImageChannel();
+    const dataUrl = pngDataUrl(900, 1200);
+    channel.push([{ type: "image", dataUrl }]);
+    const sent: { current?: string | null; images?: readonly { dataUrl: string }[] }[] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir, imageChannel: channel,
+      compaction: { config: { inputLimit: 10_000, maxOutputReserve: 2_000 } },
+      transport: async function* (messages) {
+        sent.push({ current: messages.find((message) => message.tool_call_id === "current")?.content,
+          images: messages.at(-1)?.contentParts });
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+    for await (const _ of provider.stream([])) { /* drain */ }
+    expect(sent).toEqual([{ current, images: [{ type: "image", dataUrl }] }]);
+    expect(channel.size()).toBe(0);
+  });
+
   it("两张 106KB 的帧照常发得出去（旧口径会把它们折成 7 万 token）", async () => {
     dir = await mkdtemp(join(tmpdir(), "image-budget-"));
     const path = join(dir, "events.jsonl");
@@ -158,6 +190,48 @@ describe("识图不再把请求挤爆硬闸", () => {
     await expect(async () => { for await (const _ of provider.stream([])) { /* drain */ } })
       .rejects.toThrow("context_budget_exceeded");
     expect(channel.size()).toBe(1);
+  });
+
+  it("触发估算剔除历史 reasoning 正文：把触发线钉在两个口径之间，含 reasoning 就会白压一次", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reasoning-budget-"));
+    const path = join(dir, "events.jsonl");
+    const eventLog = createEventLog(path);
+    log = eventLog;
+    const events: Parameters<typeof eventLog.append>[0][] = [];
+    const push = async (e: Parameters<typeof eventLog.append>[0]): Promise<void> => { events.push(e); await eventLog.append(e); };
+    await push({ type: "user_message", content: "GOAL" });
+    // 真实形状：reasoning 只有在**工具调用**那一刻才被折进消息（context.ts 的 flushDeltasInto）。
+    // 我第一版夹具漏了 tool_call+reasoningId，且只有 4 条消息（压缩会因「无可安全切单元」被拒），
+    // 于是它在撤掉修复后照样绿——空判。现在两个前提都补齐。
+    for (let i = 0; i < 6; i++) {
+      await push({ type: "thinking_delta", callId: "c" + String(i), text: "思考".repeat(1_500), reasoning: { id: "r" + String(i), source: "test" } });
+      await push({ type: "tool_call", id: "c" + String(i), name: "read_file", args: { path: "f" + String(i) + ".ts" }, reasoningId: "r" + String(i) });
+      await push({ type: "tool_result", callId: "c" + String(i), ok: true, output: "r".repeat(400) });
+    }
+    await push({ type: "assistant_message", content: "完成" });
+    // 触发线钉在「含 reasoning 的估算」与「剔除 reasoning 的估算」之间。
+    const factor = calibrateFactor(events as never);
+    const projected = projectContext(events as never);
+    const withR = Math.ceil(JSON.stringify({ messages: projected, tools: [] }).length / factor);
+    const withoutR = Math.ceil(JSON.stringify({ messages: withoutReasoningBodies(projected as never), tools: [] }).length / factor);
+    const reserve = 1;
+    const inputLimit = Math.ceil((((withR + withoutR) / 2) / 0.8));
+    const trigger = Math.floor((inputLimit - reserve) * 0.8);
+    expect(withoutR, "夹具失效：剔除口径本身就越线，测不出差别").toBeLessThan(trigger);
+    expect(withR, "夹具失效：含 reasoning 口径没越线，测不出差别").toBeGreaterThan(trigger);
+
+    const emitted: string[] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir,
+      compaction: {
+        config: { inputLimit, maxOutputReserve: reserve, ratio: 0.8, tailMinTokens: 10, tailMaxTokens: 30, retryBackoffMs: 1 },
+        summarizer: createMockSummarizer("压缩摘要"),
+      },
+      emit: async (event) => { emitted.push(event.type); },
+      transport: async function* () { yield { type: "assistant_message" as const, content: "ok" }; },
+    });
+    for await (const _ of provider.stream([], [])) { /* drain */ }
+    expect(emitted, "把 reasoning 计入触发估算 ⇒ 白压缩一次（实测多付一次全价重发）").not.toContain("compaction");
   });
 
   it("触发侧也看得见图：只靠图片的重量就能把压缩叫起来", async () => {

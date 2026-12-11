@@ -1,0 +1,174 @@
+
+/* ══ 应用页内容（插件 / 自动化任务 / 技能中心 / 记忆系统）══════════
+   宿主已并入设置面板「工作台」组（AppPageBody）；本组类名只描述页内内容。 */
+.ap-body { display: flex; flex-direction: column; gap: var(--space-sm); }
+/* G（2026-10-16 记忆页重做）：统计卡按实际枚数等分整行（原 repeat(4,1fr) 在 3 枚时右空一轨）。 */
+.ap-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-md); }
+.ap-summary-item { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
+.ap-summary-item strong { font-size: var(--fs-body-md); font-weight: var(--fw-bold); color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; }
+.ap-summary-item.warn strong { color: hsl(var(--color-risk-ink)); }
+.memory-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding-bottom: 16px; margin-bottom: 8px; border-bottom: 1px solid var(--hairline); }
+.memory-toolbar .ap-summary { gap: 12px; }
+.memory-toolbar .ap-summary-item strong { font-size: inherit; font-weight: var(--fw-semibold); }
+.memory-sort { min-height: 28px; padding: 0 4px; border: 0; background: transparent; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); }
+.memory-list .ap-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; min-height: 68px; padding: 12px; align-items: center; border-bottom-color: var(--hairline); border-radius: var(--radius-sm); }
+.memory-title { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.memory-title svg { flex: none; color: hsl(var(--text-300)); }
+.memory-list .ap-item .nm { font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
+.memory-list .ap-item .sub { text-align: right; max-width: 220px; color: hsl(var(--text-300)); }
+.memory-preview { grid-column: 1 / -1; margin-left: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); }
+.ap-split.has-drawer .memory-list .ap-item { grid-template-columns: minmax(0, 1fr); }
+.ap-split.has-drawer .memory-list .ap-item .sub { text-align: left; max-width: 100%; margin-left: 22px; }
+.memory-list .ap-group-label { margin: var(--space-lg) 12px var(--space-xs); color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
+.ap-toolbar { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
+.ap-search { flex: 1; min-width: 180px; height: 28px; padding: 0 var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-xs); background: hsl(var(--bg-000)); outline: 0; font-size: var(--fs-body-sm); }
+.ap-search:focus { border-color: hsl(var(--text-400)); }
+.ap-fchips { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+.ap-actions-row { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.ap-notice { font-size: var(--fs-caption-sm); color: hsl(var(--color-diff-add-ink)); }
+/* 页头 + 双列卡片网格（2026-10-24 参照 Codex 自定义页：技能中心/插件）。 */
+.ap-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }
+.ap-head-title { margin: 0; font-size: 28px; font-weight: var(--fw-bold); letter-spacing: -0.01em; color: hsl(var(--text-000)); }
+.ap-head-desc { margin: 4px 0 0; font-size: var(--fs-body-sm); color: hsl(var(--text-400)); }
+.ap-head-acts { display: flex; align-items: center; gap: var(--space-sm); flex: none; padding-top: 4px; }
+.ap-head-search { display: flex; align-items: center; gap: 6px; width: 240px; padding: 7px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill); background: hsl(var(--bg-000)); color: hsl(var(--text-400)); }
+.ap-head-search input { border: 0; outline: 0; background: transparent; color: hsl(var(--text-000)); font: inherit; font-size: var(--fs-body-sm); width: 100%; padding: 0; }
+.ap-pills { display: flex; gap: 6px; }
+.ap-pill { padding: 6px 14px; border-radius: var(--radius-pill); font-size: var(--fs-body-sm); color: hsl(var(--text-200)); border: 1px solid transparent; }
+.ap-pill:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.ap-pill.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); color: hsl(var(--text-000)); border-color: var(--hairline); }
+.ap-gridcol { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.ap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ap-card-card { padding: 0; }
+.ap-card-card .ap-card { width: 100%; border-color: transparent; border-radius: inherit; background: transparent; }
+.ap-card-card:hover { border-color: var(--hairline-strong); }
+.ap-card-card.on { border-color: hsl(var(--accent-brand)); }
+.ap-card { display: flex; align-items: center; gap: var(--space-sm); padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: hsl(var(--bg-000)); text-align: left; cursor: pointer; transition: border-color var(--t-instant), background var(--t-instant); }
+.ap-card:hover { border-color: var(--hairline-strong); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.ap-card.on { border-color: hsl(var(--accent-brand)); }
+.ap-card-ico { flex: none; width: 34px; height: 34px; border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; background: hsl(from hsl(var(--accent-brand)) h s l / 0.16); color: hsl(var(--accent-brand)); font-size: 15px; font-weight: var(--fw-bold); }
+.ap-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ap-card-nm { font-size: var(--fs-body-md); font-weight: var(--fw-medium); color: hsl(var(--text-000)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-card-sub { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-card-act { flex: none; color: hsl(var(--text-400)); display: inline-flex; }
+.ap-card-act.ok { color: hsl(var(--accent-brand-ink)); }
+.ap-more { align-self: flex-start; font-size: var(--fs-body-sm); color: hsl(var(--text-400)); padding: 4px 2px; }
+.ap-more:hover { color: hsl(var(--text-000)); }
+.ap-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); align-items: start; }
+.ap-split.has-drawer { grid-template-columns: minmax(0, 1fr) 340px; }
+.ap-list { display: flex; flex-direction: column; gap: 2px; }
+.ap-group-label {
+  margin: 10px 2px 4px;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  font-weight: var(--fw-semibold);
+}
+.ap-list > .ap-group-label:first-child { margin-top: 0; }
+/* 工具栏/新建动作与列表之间留出区块边界：此前同吃 --space-sm，主按钮贴着第一行任务。 */
+.ap-actions-row + .ap-split { margin-top: var(--space-xs); }
+/* 记忆/自动化列表行：34px 左右一行，一屏能扫到十余条；标题与元信息基线对齐。 */
+.ap-item { display: flex; align-items: baseline; gap: var(--space-sm); min-height: 34px; padding: 5px var(--space-sm); border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; }
+.ap-item:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.ap-item.on { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); border-color: var(--hairline-strong); }
+/* H（2026-10-16 记忆页重做）：名称单行省略（原 flex:none 过长时把后面的元信息挤到只剩几像素），
+   sub 吃余量、类型标签固定不缩——「名称单行省略、类型标签固定」的落点。 */
+.ap-item .nm { font-size: var(--fs-body-md); color: hsl(var(--text-000)); font-weight: var(--fw-semibold); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-item .sub { flex: 1 1 auto; min-width: 0; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-item .r { flex: none; }
+.mono-k { font-family: var(--mono); font-size: var(--fs-caption-sm); }
+.ap-empty { padding: var(--space-md); font-size: var(--fs-body-sm); color: hsl(var(--text-400)); text-align: center; }
+.ap-drawer .ap-empty { padding: 4px 0; text-align: left; }
+.ap-li { display: flex; gap: var(--space-sm); padding: 3px 0; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
+.ap-li .kind { flex: none; padding: 0 6px; border-radius: var(--radius-pill); background: hsl(var(--bg-300)); color: hsl(var(--text-400)); font-size: var(--fs-caption-2xs); line-height: 18px; }
+.ap-li .kind.ok { color: hsl(var(--color-diff-add-ink)); }
+.ap-li .kind.err { color: hsl(var(--color-danger-ink)); }
+.ap-li .p { overflow-wrap: anywhere; }
+.ap-gtitle { margin-top: var(--space-sm); font-size: var(--fs-caption-xs); font-weight: var(--fw-bold); color: hsl(var(--text-400)); }
+
+/* ── 自动化页 · 工作流形制（2026-11-04 业主截图）────────────────────────
+   空态大卡（居中一句 + 白胶囊下拉）／保唤行（ⓘ + 一句话 + 开关）／模板两列网格。
+   下拉内容包 Portal（页体 overflow:hidden 会裁内联弹层——工具菜单同款坑）。 */
+.at-hero { display: flex; justify-content: center; padding: var(--space-md) 0 var(--space-lg); }
+.at-hero-card {
+  width: 100%; min-height: 380px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-md);
+  border: 1px solid var(--hairline); border-radius: var(--radius-lg, var(--radius-md));
+  background: hsl(var(--bg-100));
+}
+.at-hero-empty { color: hsl(var(--text-300)); font-size: var(--fs-body-md); }
+.at-hero-create {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--space-md);
+  border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  background: hsl(var(--text-000)); color: hsl(var(--bg-000));
+  font: inherit; font-size: var(--fs-body-sm); font-weight: var(--fw-medium);
+}
+.at-hero-create:hover { opacity: .92; }
+.at-wake {
+  display: flex; align-items: center; gap: var(--space-sm);
+  width: 100%; margin-top: var(--space-md); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  background: hsl(var(--bg-100)); color: hsl(var(--text-200));
+}
+.at-wake-text { flex: 1; min-width: 0; font-size: var(--fs-body-sm); }
+.at-wake .sp-switch, .at-wake label { flex: none; }
+.at-templates { margin-top: var(--space-lg); }
+.at-templates-title { margin: 0 0 var(--space-sm); font-size: var(--fs-body-sm); font-weight: var(--fw-medium); color: hsl(var(--text-300)); }
+.at-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+@media (max-width: 900px) { .at-template-grid { grid-template-columns: 1fr; } }
+.at-template-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: var(--space-md); text-align: left; cursor: pointer;
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  background: hsl(var(--bg-000)); color: inherit; font: inherit;
+  transition: border-color var(--t-instant), background var(--t-instant);
+}
+.at-template-card:hover { border-color: var(--hairline-strong); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.at-template-head { display: inline-flex; align-items: center; gap: 7px; color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
+.at-template-desc {
+  color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.at-template-schedule { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); }
+.ap-note { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); padding-top: var(--space-xs); }
+.ap-drawer { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - var(--session-header-height) - var(--space-lg)); scroll-margin-bottom: var(--space-sm); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); overflow: hidden; }
+.ap-drawer-head { display: flex; flex: none; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--hairline); }
+.ap-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+.ap-drawer-scroll:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 2px hsl(var(--cairn-focus-ring)); }
+.ap-drawer-head .nm { font-weight: var(--fw-bold); font-size: var(--fs-body-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+/* 关闭钮（2026-12-05 阶段 4-6）：× 图标而不是「关闭」两个字。
+   只给尺寸/内距（布局类）：颜色、描边、焦点仍由 ui-btn[data-tone=ghost] 决定。
+   28×28 达到本项目「可见按钮 ≥24×24」的命中区底线。 */
+.ap-drawer-close { flex: none; width: 28px; height: 28px; padding: 0; justify-content: center; }
+.ap-drawer-sub { padding: var(--space-xs) var(--space-md); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
+.ap-drawer-body { padding: var(--space-sm) var(--space-md) var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+/* 抽屉内的小节头比页面小节更紧：否则三个小节各吃 32px，抽屉首屏只剩标题。 */
+.ap-drawer-body .ui-section + .ui-section { margin-top: 8px; }
+.ap-drawer-body .ui-section-head { min-height: 0; padding-bottom: 4px; }
+.ap-kv { font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); line-height: 1.6; }
+.ap-prompt { white-space: pre-wrap; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); background: hsl(var(--bg-300)); border-radius: var(--radius-sm); padding: var(--space-sm); overflow-wrap: anywhere; }
+/* E（2026-10-16 记忆页重做）：索引逐行渲染（行首「- 」剥掉、标记交 renderInline），
+   原 <pre> 直出把 **加粗** 原样上屏。 */
+.ap-index { margin: 0; max-height: 260px; overflow: auto; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); background: hsl(var(--bg-300)); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: 4px; line-height: 1.65; }
+.ap-index-line { overflow-wrap: anywhere; }
+.ap-index-line::before { content: "· "; color: hsl(var(--text-500)); }
+.ap-index-line strong { color: hsl(var(--text-200)); font-weight: var(--fw-bold); }
+.ap-index-line code { font-family: var(--mono); background: hsl(var(--bg-000) / 55%); border-radius: 4px; padding: 0 3px; }
+.ap-index-line a { color: hsl(var(--accent-control-text)); }
+/* 主题正文（v13 补通道）：逐行渲染，行间松一点（正文是读的，索引是扫描的）。 */
+.ap-drawer-body { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-caption-xs); color: hsl(var(--text-300)); line-height: 1.7; }
+.ap-body-line { overflow-wrap: anywhere; }
+.ap-body-line strong { color: hsl(var(--text-100)); font-weight: var(--fw-bold); }
+.ap-body-line code { font-family: var(--mono); background: hsl(var(--bg-000) / 55%); border-radius: 4px; padding: 0 3px; }
+.ap-body-line a { color: hsl(var(--accent-control-text)); }
+/* D（2026-10-16 记忆页重做）：删除主题收进抽屉底部（细线分隔 + 描边红小按钮，危险操作不再排首位）。 */
+.ap-drawer-foot { border-top: 1px solid var(--hairline); padding-top: var(--space-sm); margin-top: var(--space-xs); }
+.ap-form { border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: hsl(var(--bg-000)); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: var(--space-xs); }
+.ap-form-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: var(--space-sm); align-items: start; }
+.ap-k { font-size: var(--fs-body-sm); color: hsl(var(--text-400)); padding-top: 6px; }
+.ap-form input, .ap-form select, .ap-form textarea { width: 100%; border: 1px solid var(--hairline-strong); border-radius: var(--radius-xs); background: hsl(var(--bg-100)); padding: 5px var(--space-xs); font-size: var(--fs-body-sm); outline: 0; resize: vertical; }
+.ap-form input:focus, .ap-form select:focus, .ap-form textarea:focus { border-color: hsl(var(--text-400)); }
+.ap-form-ctl { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; }
+.ap-form-ctl select { width: auto; }
+.ap-form-ctl input { width: 130px; }
+.ap-weekdays { display: inline-flex; gap: 2px; }
+.mini-btn.danger-text { border-color: hsl(var(--color-danger) / 45%); color: hsl(var(--color-danger-ink)); }

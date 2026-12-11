@@ -3,14 +3,15 @@
 //   pnpm --filter cairn-desktop build
 //   ELECTRON_RUN_AS_NODE= pnpm --filter cairn-desktop exec electron scripts/app-shell-smoke.cjs [output]
 const { app, BrowserWindow, nativeTheme } = require("electron");
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 
 const profile = mkdtempSync(join(tmpdir(), "cairn-agent-os-profile-"));
 app.setPath("userData", profile);
 nativeTheme.themeSource = "light";
-app.on("quit", () => { rmSync(profile, { recursive: true, force: true }); });
+app.on("quit", () => scheduleProfileCleanup(profile));
 
 const out = process.argv[2]
   ? resolve(process.argv[2])
@@ -92,6 +93,21 @@ async function main() {
     await pause();
     return clicked;
   };
+  const openGeneralCapabilities = async () => {
+    const opened = await click('[data-row="customize"]');
+    let generalReady = false;
+    for (let i = 0; i < 20 && !generalReady; i++) {
+      generalReady = await js(`!!document.querySelector('.sp-page [data-capability="skills"]')`);
+      if (!generalReady) await pause(50);
+    }
+    return opened && generalReady;
+  };
+  const openCapability = async (capability) => {
+    const generalReady = await openGeneralCapabilities();
+    const clicked = await click(`[data-capability="${capability}"]`);
+    const settingsClosed = await js(`!document.querySelector('.sp-page')`);
+    return generalReady && clicked && settingsClosed;
+  };
   const pressKey = async (keyCode, modifiers = []) => {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
@@ -143,12 +159,13 @@ async function main() {
   };
   const railState = () => js(`(() => ({
     items: [...document.querySelectorAll(".app-rail-item")].map(el => ({
-      label: el.getAttribute("aria-label"),
+      label: el.getAttribute("aria-label") ?? el.querySelector(".app-rail-label")?.textContent?.trim() ?? "",
+      row: el.getAttribute("data-row"),
       destination: el.getAttribute("data-destination"),
       current: el.getAttribute("aria-current"),
     })),
     currents: [...document.querySelectorAll('.app-rail-item[aria-current="page"]')].map(el => ({
-      label: el.getAttribute("aria-label"),
+      label: el.getAttribute("aria-label") ?? el.querySelector(".app-rail-label")?.textContent?.trim() ?? "",
       destination: el.getAttribute("data-destination"),
       className: el.className,
     })),
@@ -158,9 +175,9 @@ async function main() {
   await pause(500);
 
   check("global rail is visible", await isVisible('[aria-label="全局功能"]'));
-  check("exactly one destination is current", await js(`document.querySelectorAll('[aria-current="page"]').length === 1`), await js(`document.querySelectorAll('[aria-current="page"]').length`));
   let rail = await railState();
-  check("chat is the startup destination", rail.items.some((item) => item.destination === "chat" && item.current === "page"), rail);
+  check("primary rail has exactly New, Search, Routines, Customize in order", rail.items.map((item) => item.row ?? item.destination).join("|") === "new|search|automation|customize", rail);
+  check("startup home has no stale current destination row", rail.currents.length === 0 && await isVisible('[data-new-session-home="true"]'), rail);
 
   await js(`document.querySelector('.side-filter-btn').focus()`);
   await pressKey("Down");
@@ -168,7 +185,7 @@ async function main() {
   await pressKey("Escape");
   check("sidebar filter Escape returns focus to its trigger", await js(`!document.querySelector('.side-filter-menu.show') && document.activeElement?.classList.contains('side-filter-btn')`));
 
-  check("plugins destination is reachable", await click('[data-destination="plugins"]'));
+  check("plugins destination is reachable through Customize → General", await openCapability("plugins"));
   check("plugins page is visible", await isVisible('.destination-page[aria-label="插件"]'));
   check("plugin view navigation appears once", await js(`document.querySelectorAll('.plugin-tabs').length === 1 && ![...document.querySelectorAll('.page-context-item')].some((item) => ['发现', '已安装', '可更新'].includes(item.textContent.trim()))`));
   check("chat workspace stays mounted and hidden", await js(`(() => {
@@ -176,7 +193,7 @@ async function main() {
     return !!el && el.getAttribute("data-hidden") === "true" && getComputedStyle(el).visibility === "hidden";
   })()`));
   rail = await railState();
-  check("plugins becomes the only current destination", rail.currents.length === 1 && rail.currents[0]?.destination === "plugins", rail);
+  check("plugins has no retired rail row and closes Settings on open", rail.currents.length === 0 && await js(`!document.querySelector('.sp-page')`), rail);
   await shot("01-desktop-light-plugins");
 
   let layout = await layoutState();
@@ -192,7 +209,7 @@ async function main() {
   await click('.destination-page[aria-label="插件"] .plugin-store-main');
   check("plugin detail opens before destination switching", await isVisible('.destination-page[aria-label="插件"] .plugin-detail'));
 
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   await js(`document.querySelector('input[aria-label="搜索记忆"]').focus()`);
   await typeText("长期记忆条目 24");
   check("memory search finds body content", await js(`document.querySelectorAll('.memory-grid .memory-card').length === 1 && document.querySelector('.memory-grid .nm')?.textContent === 'memory-24'`));
@@ -238,27 +255,27 @@ async function main() {
   })()`);
   check("memory owns its own scroll container", memoryScroll > 0, memoryScroll);
 
-  await click('[data-destination="plugins"]');
+  await openCapability("plugins");
   check("plugin search and detail survive a trip to memory", await js(`(() => {
     const page = document.querySelector('.destination-page[aria-label="插件"]');
     return page?.querySelector('input[aria-label="搜索插件"]')?.value === "Featured"
       && page?.querySelector(".plugin-detail")?.textContent?.includes("Featured Plugin");
   })()`));
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   check("memory scroll survives a trip to plugins", await js(`document.querySelector('.destination-page[aria-label="记忆"]')?.scrollTop >= 239`));
 
-  await click('[data-destination="chat"]');
+  await click('[data-row="new"]');
   check("all visited utility pages remain mounted while chat is active", await js(`(() => {
     const pages = [...document.querySelectorAll(".destination-page")];
     return pages.length >= 2 && pages.every((page) => page.getAttribute("data-hidden") === "true" && page.hasAttribute("inert"));
   })()`));
-  await click('[data-destination="plugins"]');
+  await openCapability("plugins");
   check("plugin search and detail survive a trip through chat", await js(`(() => {
     const page = document.querySelector('.destination-page[aria-label="插件"]');
     return page?.querySelector('input[aria-label="搜索插件"]')?.value === "Featured"
       && page?.querySelector(".plugin-detail")?.textContent?.includes("Featured Plugin");
   })()`));
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   check("memory scroll survives a trip through chat", await js(`document.querySelector('.destination-page[aria-label="记忆"]')?.scrollTop >= 239`));
   await js(`(() => {
     const page = document.querySelector('.destination-page[aria-label="记忆"]');
@@ -266,7 +283,7 @@ async function main() {
   })()`);
 
   await win.setContentSize(880, 640);
-  check("880px memory destination is reachable", await click('[data-destination="memory"]'));
+  check("880px memory destination is reachable through General", await openCapability("memory"));
   check("880px memory page is visible", await isVisible('.destination-page[aria-label="记忆"]'));
   const narrowSwitcher = await js(`(() => {
     const sidebar = document.querySelector(".destination-page .page-context-sidebar") ?? document.querySelector(".workbench-sidebar .page-context-sidebar");
@@ -305,9 +322,9 @@ async function main() {
 
   await win.setContentSize(1440, 900);
   await pause();
-  check("automation destination is reachable", await click('[data-destination="automation"]'));
+  check("automation destination is reachable through Customize → General", await openCapability("automation"));
   check("automation page is visible", await isVisible('.destination-page[aria-label="自动化"] .page-frame-title'));
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   nativeTheme.themeSource = "dark";
   await pause(500);
   check("dark theme reaches the renderer", await js(`document.documentElement.dataset.theme === "dark" || document.body.hasAttribute("data-ds-dark-theme")`), await js(`({ theme: document.documentElement.dataset.theme, bodyDark: document.body.hasAttribute("data-ds-dark-theme") })`));
@@ -315,7 +332,7 @@ async function main() {
   nativeTheme.themeSource = "light";
   await pause(400);
 
-  await click('[data-destination="plugins"]');
+  await openCapability("plugins");
   app.focus({ steal: true });
   win.show();
   win.focus();
@@ -334,7 +351,13 @@ async function main() {
   await pressKey("Enter");
   await pause(250);
   rail = await railState();
-  check("keyboard destination selection opens memory", rail.currents.length === 1 && rail.currents[0]?.destination === "memory", rail);
+  check("keyboard destination selection opens memory without inventing a rail row", rail.currents.length === 0 && await isVisible('.destination-page[aria-label="记忆"]'), rail);
+  await shot("04-keyboard-focus-memory");
+  await pressKey("K", ["meta"]);
+  await typeText("自动化");
+  await pressKey("Enter");
+  await pause(250);
+  rail = await railState();
   const focusedRail = await js(`(() => {
     const style = getComputedStyle(document.activeElement);
     return {
@@ -346,11 +369,12 @@ async function main() {
     };
   })()`);
   check(
-    "palette selection transfers visible keyboard focus to the active rail item",
-    focusedRail.destination === "memory" && focusedRail.outlineStyle !== "none" && focusedRail.boxShadow !== "none",
-    focusedRail,
+    "palette selection transfers visible keyboard focus to the active Routines rail item",
+    rail.currents.length === 1 && rail.currents[0]?.destination === "automation"
+      && focusedRail.destination === "automation" && focusedRail.outlineStyle !== "none" && focusedRail.boxShadow !== "none",
+    { rail, focusedRail },
   );
-  await shot("04-keyboard-focus-memory");
+  await openCapability("memory");
   win.hide();
 
   await setFixtureMode("empty");
@@ -367,7 +391,7 @@ async function main() {
   })()`), await js(`document.querySelector('.destination-page[aria-label="记忆"]')?.innerText`));
   await shot("06-read-error-memory");
 
-  await click('[data-destination="automation"]');
+  await openCapability("automation");
   await setFixtureMode("operation-error");
   await click('.destination-page[aria-label="自动化"] .ap-item');
   check("automation operation target opens", await isVisible('.destination-page[aria-label="自动化"] .ap-drawer'));
@@ -379,7 +403,7 @@ async function main() {
   })()`), await js(`document.querySelector('.destination-page[aria-label="自动化"] .error-strip')?.textContent`));
   await shot("08-operation-error-automation");
 
-  await click('[data-destination="chat"]');
+  await click('[data-row="new"]');
   check("page operation failure does not leak into chat", await js(`(() => {
     const chat = document.querySelector(".chat-workspace");
     return !!chat && !chat.querySelector(".error-strip") && ![...document.querySelectorAll(".error-strip")].some((strip) => {
@@ -387,23 +411,21 @@ async function main() {
       return getComputedStyle(strip).visibility !== "hidden" && box.width > 0 && box.height > 0;
     });
   })()`));
-  await click('[data-destination="automation"]');
+  await openCapability("automation");
   check("destination retains its own operation failure", await isVisible('.destination-page[aria-label="自动化"] .error-strip'));
   await click('.destination-page[aria-label="自动化"] .error-strip button[aria-label="关闭错误提示"]');
   check("destination error can be dismissed", !(await isVisible('.destination-page[aria-label="自动化"] .error-strip')));
 
-  // 2026-11-03 起设置入口并进账户菜单，旧的 .app-rail-settings 节点已不存在；
-  // 用应用自己的键盘入口（⌘,）打开设置，避免依赖菜单层级。
-  win.webContents.sendInputEvent({ type: "keyDown", keyCode: ",", modifiers: ["meta"] });
-  win.webContents.sendInputEvent({ type: "keyUp", keyCode: ",", modifiers: ["meta"] });
-  // 设置面板是惰性块：新增四个分区后首帧组装更慢，原断言在 nav 还没挂上时读到空串会假红。
-  await pause(700);
+  // Customize is the only Settings entry in the primary rail; it opens General directly.
+  check("Customize opens the General capability hub", await openGeneralCapabilities());
   check("settings no longer contains durable destinations", await js(`(() => {
     const nav = document.querySelector('[aria-label="设置分区"]')?.textContent ?? "";
     return !nav.includes("插件") && !nav.includes("记忆系统") && !nav.includes("自动化任务")
       && nav.includes("技能中心") && nav.includes("工作树");
   })()`));
-  check("settings skills section is reachable", await clickByText(".sp-nav-item", "技能中心"));
+  check("skills stays in Settings and selects its real section", await click('[data-capability="skills"]')
+    && await isVisible('.sp-page')
+    && await js(`document.querySelector('.sp-nav-item[aria-current="page"]')?.textContent?.includes('技能中心')`));
   await pause(500);
   const skillsFilter = await js(`(() => {
     const filter = document.querySelector('.sp-body .page-frame-filter');

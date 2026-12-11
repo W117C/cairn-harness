@@ -1,0 +1,337 @@
+/* 壁纸层与玻璃表面（2026-11-14 · 设计规格 §4/§5）。
+ *
+ * 色值纪律：本文件**零字面色值**（连注释里也不写色值）——画布色、文字色、玻璃色、
+ * 地板权重全部由 state/wallpaper.ts 从真实计算样式读出后写成 CSS 变量（--cw-*）。变量契约：
+ *   --cw-canvas           画布色（主题画布色）
+ *   --cw-glass            玻璃叠色，**alpha 写进颜色值本身**（不是另设一个变量）；釉色主题化——
+ *                         暗色主题暗釉、亮色主题白釉（state/wallpaper.ts 单点写）
+ *   --cw-floor            可读性地板权重，**百分比字符串**（数值由模型算，不手抄）
+ *   --cw-glass-blur       玻璃模糊半径（随强度档联动）
+ *   --cw-glass-saturate   模糊耦合的饱和度（「透而不灰」的另一半）
+ *   --cw-glass-sheen / --cw-glass-edge / --cw-glass-shade   顶部高光 / 内描边 / 底部内影
+ *   --cw-glass-shadow     外部景深落影
+ *   --cw-wallpaper-opacity / --cw-scrim  壁纸自身不透明度 / 压暗强度
+ *
+ * 地板公式（与 derived/wallpaper-contrast.ts 的 glassSurface 逐字对应）：
+ *   color-mix(in srgb, 画布 floor%, 玻璃 (1-floor)%)
+ *   ⇒ 合成后 alpha = floor + (1-floor)×玻璃自身 alpha，滑杆压不动地板。
+ */
+
+/* ① 画布让位：vendored 主题只让出了它自己画的三处，**我们自己的画布仍在**——
+   styles.css 的 body 那条、以及 tokens.css 的 `[data-theme=…] .app / .destination-page`
+   那条——不接管就会「选了壁纸但什么也没变」。
+   ⚠️ 这是实测出来的第三处：body 之外，.app 自己还铺着不透明画布底色，
+   把 z-index:-1 的壁纸层整个盖住（body 透明了、壁纸仍看不见）。
+   ⚠️ .sp-page **不在让位名单里**（2026-11-15 真机实测撤掉）：它是 z-index:60 的固定覆盖层，
+   底下还压着工作台。让它透明 ⇒ 设置文字与 composer/空态文字叠成两层（截图取证）。
+   整页态的页面自己就是画布，保持实体底色；壁纸在工作台可见即可。 */
+body[data-we-wallpaper] {
+  background: transparent;
+}
+
+body[data-we-wallpaper] :is(.app, .destination-page) {
+  background: transparent;
+}
+
+/* ② 壁纸层：落在应用壳之下、html 画布之上（vendored 主题的原话：the layer sits
+   above this canvas and below the shell）。z-index 用负值而不是 0：z-index:0 的定位
+   元素与 .app（position: relative）同层，只靠 DOM 顺序压住，脆；负层稳定地落在所有
+   流内内容之下。 */
+body[data-we-wallpaper] .cw-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--cw-wallpaper-opacity, 1);
+}
+
+body[data-we-wallpaper] .cw-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* scrim = 画布色的一层 veil：把壁纸拉回主题方向（亮色主题提亮、暗色主题压暗）。 */
+body[data-we-wallpaper] .cw-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--cw-canvas);
+  opacity: var(--cw-scrim, 0.35);
+}
+
+/* ③ 玻璃面（五类，业主裁决含左栏）：对话列 / composer / 检查器与右窗 / 浮层 / 左栏。
+   互为兄弟层，**不做嵌套玻璃**（Chromium 的 backdrop-filter 嵌套采样会错乱）。
+   地板是固定权重，滑杆只改玻璃那一项 ⇒ 压不动可读性地板。
+
+   选择器为什么这么长（级联实测出来的，不是随手写的）：
+   主题那条 `html[data-theme="dark"] body[data-dsh-claude-style] [data-composer-card]`
+   特异性 (0,3,2) ⇒ 普通写法 (0,2,1) 会被它压过（composer 的不透明底色就压住了玻璃）。
+   仓规不许在 cds-adapter 之后再插第三个样式 import（cds-parity 钉着「adapter 之后只允许
+   组件层」），所以只能抬权重：`html[data-theme][data-cairn-wallpaper] body[data-we-wallpaper]`
+   ⇒ (0,4,2)，稳定压过主题那条。两个属性都由 state/wallpaper.ts 单点写。 */
+html[data-theme][data-cairn-wallpaper] body[data-we-wallpaper] :is(
+  .main,
+  .composer-card,
+  .inspector-col,
+  .modal-card,
+  .side-wrap
+) {
+  background: color-mix(in srgb, var(--cw-canvas) var(--cw-floor), var(--cw-glass) calc(100% - var(--cw-floor)));
+  /* 只写标准写法：Chromium（Electron 44 / Chromium 142）不认 `-webkit-backdrop-filter`，
+     而 CSS 压缩器去重时会**优先留带前缀那条** ⇒ 两条都写反而把标准写法丢掉
+     （实测：构建产物只剩 -webkit- 前缀，计算值 = none）。本应用只发布 Electron 壳，
+     不需要为老 Safari 保留前缀。
+     saturate 是液态玻璃「透而不灰」的一半：模糊把壁纸颜色抹匀，饱和度把抹匀过程中
+     洗掉的色彩浓度拉回来（白釉靠它压住发灰，暗釉靠它压住发闷）。 */
+  backdrop-filter: blur(var(--cw-glass-blur, 14px)) saturate(var(--cw-glass-saturate, 1.4));
+  /* 2026-11-17（玻璃质感升级）：三层内阴影 + 外部景深——
+     顶部 1px 高光（受光缘）、底部 1px 内影（厚度缘）、1px 内描边（轮廓）、外部落影（浮起）。
+     没有这组边，玻璃面贴壁纸时读作「半透明色块」而不是「一块有厚度的玻璃」。
+     色值来自 state/wallpaper.ts 写的 --cw-glass-*，本文件零字面。 */
+  box-shadow:
+    inset 0 1px 0 var(--cw-glass-sheen),
+    inset 0 -1px 0 var(--cw-glass-shade),
+    inset 0 0 0 1px var(--cw-glass-edge),
+    var(--cw-glass-shadow);
+}
+
+/* 预览小样（2026-11-17 玻璃质感打磨）：壁纸缩略 + 迷你玻璃卡。玻璃卡用与真身**同一条**
+   地板公式与同一组 --cw-* 变量 —— 预览不是另画一张示意图。 */
+.cw-preview {
+  position: relative;
+  width: 96px;
+  height: 58px;
+  flex: none;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+}
+.cw-preview-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cw-preview-web {
+  display: grid;
+  place-items: center;
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm);
+}
+.cw-preview-glass {
+  position: absolute;
+  inset: 10px 12px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--cw-canvas) var(--cw-floor), var(--cw-glass) calc(100% - var(--cw-floor)));
+  backdrop-filter: blur(6px) saturate(var(--cw-glass-saturate, 1.4));
+  box-shadow:
+    inset 0 1px 0 var(--cw-glass-sheen),
+    inset 0 -1px 0 var(--cw-glass-shade),
+    inset 0 0 0 1px var(--cw-glass-edge),
+    var(--cw-glass-shadow);
+}
+
+/* 玻璃强度三档：与轮换依据同一族（mini-btn on/aria-pressed）。 */
+.cw-glass-tier-row { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; }
+.cw-glass-tiers { display: inline-flex; align-items: center; gap: 4px; }
+.cw-glass-tiers > .mini-btn { min-height: 26px; padding-inline: 10px; }
+
+/* ④ 左栏画底色的两层都要让位（ADR 0019 1:1 单栏化 2026-11-20）：基座 .side-wrap 与
+   皮肤列画布 .side 都在列上——玻璃面由上方 ③ 的玻璃规则接管（权重更高），
+   两层的实体底色让位，否则玻璃被整个盖住，壁纸透不过来。
+   选择器权重与 vendored 主题的 body[data-dsh-claude-style] .side 相同、位置更靠后
+   ⇒ 覆盖成立（改 vendored 主题是一字节都不许的）。 */
+body[data-we-wallpaper] :is(.side, .side-wrap) {
+  background: transparent;
+}
+/* ⑤ 设置行（外观分段）：.cw-settings 这一族是**这一行自己的**布局，
+   不借 .ss-row-ctl 的 flex——三个滑杆各带一行标签，挤在一行里会互相吃掉宽度
+   （实测：1280 宽时三个 range 各 129px，标签与滑杆在同一 flex 行里互相压缩，
+   看上去像三个没有名字的蓝条）。改成两列网格：左列标签定宽、右列滑杆吃余量；
+   窄窗（@container，settings 的 .sp-body 是容器）回落成单列。
+   为什么写在这里而不是 styles.css：这一族只为壁纸那一行存在，跟壁纸一起删才是对的；
+   styles.css 是产品公共层，塞进去就成了没人敢删的孤儿。 */
+.cw-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  width: 100%;
+}
+
+.cw-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* 堆叠行里控件占满整行 ⇒ 动作从左边起读（右对齐只适合「控件在右列」那种行）。 */
+.ui-row[data-stacked="true"] .cw-settings-actions { justify-content: flex-start; }
+
+/* 一行一个滑杆：标签定宽、滑杆吃余量、右缘数值回显（tabular-nums 不跳宽）。
+   标签列按最长那条（六个汉字）算且不许换行——5.5em 实测会把「壁纸不透明度」折成两行；
+   短标签靠右对齐，三行滑杆左缘才齐。 */
+.cw-slider {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) 3.5em;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  font-size: var(--fs-caption-sm);
+  color: hsl(var(--text-300));
+}
+
+.cw-slider > span {
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cw-slider > .cw-slider-value {
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--text-400));
+  white-space: nowrap;
+}
+
+/* range 本体：只定高与强调色，轨道外观交给引擎（不自绘 thumb——自绘就得手抄色值，
+   而本文件的纪律是零字面色值）。accent-color 走主题的品牌强调色。
+   宽度走控件宽度契约的 md 档（240px，同 .ss-field[data-w=md]）：.ss-row 的控件列是
+   auto 轨，width:100% 在其中会塌回 range 的固有宽（实测 129px）⇒ 必须给定宽。 */
+/* 滑块（2026-12-03 业主 F 条）：此前只有 accent-color，渲染层拿不到时就是浏览器默认蓝 ——
+   而蓝不在我们的配色里。现在自绘轨道与拇指：未填充轨道用弱化底色，已填充与拇指用**主文字色**。
+   不自造色值：全部取主题 token。 */
+.cw-slider > input[type="range"] {
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.cw-slider > input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  /* 2026-12-03 业主第 2 条：轨道用**边框色**、已填充用主文字色（accent-color 那条）。 */
+  /* 轨道 = 边框色（--hairline-strong）。上一版写的是不存在的 `--border` ⇒ 整条轨道透明，
+     业主看到的就是「没有轨道，只有个滑块」。 */
+  background: var(--hairline-strong);
+}
+.cw-slider > input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: hsl(var(--text-000));
+  border: 0;
+}
+.cw-slider > input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid hsl(var(--accent-control));
+  outline-offset: 2px;
+}
+/* 已填充段：Chromium 不暴露「填充比例」，用 accent-color 让引擎按主文字色画填充段；
+   轨道底色仍由上面的规则决定。 */
+.cw-slider > input[type="range"] { accent-color: hsl(var(--text-000)); }
+
+/* 窄容器（设置页 .sp-body 是 @container）：标签与滑杆上下叠，标签左对齐。 */
+@container (max-width: 640px) {
+  .cw-slider {
+    grid-template-columns: minmax(0, 1fr) 3.5em;
+    gap: 2px;
+  }
+  .cw-slider > span {
+    text-align: left;
+  }
+}
+
+/* v73：应用内壁纸选择器（输目录 / 点目录下钻 / 点文件应用） */
+.cw-browser { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 4px 0; }
+.cw-browser-bar { display: flex; gap: 6px; align-items: center; }
+.cw-browser-dir { flex: 1 1 auto; min-width: 0; }
+.cw-browser-list {
+  display: flex; flex-direction: column; gap: 2px;
+  max-height: 180px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 4px; background: hsl(var(--cairn-surface-card));
+}
+.cw-browser-row {
+  text-align: left; background: none; border: 0; cursor: pointer;
+  padding: 3px 6px; border-radius: calc(var(--radius) - 2px);
+  color: hsl(var(--text-000)); font-size: var(--fs-caption-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cw-browser-row:hover { background: var(--accent); }
+.cw-browser-row.dir { color: hsl(var(--text-400)); }
+.cw-browser-issue { color: hsl(var(--color-danger)); }
+
+/* 定时轮换（2026-11-16）：开 / 间隔 / 把当前加入 / 候选数 */
+/* 轮换行（2026-12-03 业主 F 条）：控件之间的间距是**固定档**，不是随手 gap——
+   原来「开关 分钟 加入轮换 候选：0」挤在一行里，读者分不清哪几个字属于哪个控件。 */
+.cw-rotation { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0; font-size: var(--fs-caption-sm); }
+/* 数值回显（候选：N）固定宽度右对齐，不随数字位数抖动。 */
+.cw-rotation > .ss-static[data-wallpaper-rotation-count] { min-width: 5.5em; text-align: right; }
+.cw-rotation-toggle { display: inline-flex; gap: 6px; align-items: center; }
+.cw-rotation-minutes { width: 72px; }
+
+/* 2026-11-16（R3 修）：壁纸设置拆行后的子控件族。此前这些类名组件侧写了、样式表里没有规则——
+   真机上是「应用为壁纸」贴着输入框、轮换三档挤成一条、多屏信息连成一句话、选中态看不出来。
+   现在每一族自带间距与换行；宽度只给输入框，按钮按内容走。 */
+.cw-web-row, .cw-displays { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
+.cw-web-row .cw-web-url { width: 320px; max-width: 100%; }
+.cw-weather-url { width: 260px; max-width: 100%; }
+.cw-weather-key { width: 220px; max-width: 100%; }
+.cw-weather-path { width: 300px; max-width: 100%; }
+.cw-rotation-modes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cw-rotation-modes > .mini-btn { min-height: 28px; }
+/* 选中态与设置页其它分段控件同一条配方（accent-brand 10% 底 + 55% 边）。 */
+.cw-rotation-modes > .mini-btn.on,
+.cw-rotation-modes > .mini-btn[aria-pressed="true"] {
+  /* 与设置页其它分段控件同一条配方（2026-12-03 业主第 3 条：实心底 + 主文字色）。 */
+  border-color: transparent;
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-000));
+}
+
+/* 网站壁纸（2026-11-16 业主批「准放 CSP」）：iframe 铺满、不吃交互 */
+.cw-web { border: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ── 2026-12-03 业主第 4 条：一级/更多选项分层 ─────────────────────────── */
+/* 只有滑杆、没有左侧标签的形态：标签已经在行首（SettingsRow 的 label）。 */
+/* 直接放在 .ui-row-ctl（flex）里时，grid 会收缩到内容宽（实测 129px）⇒ 显式占满。 */
+/* 数值列贴卡片右边缘（2026-12-03 业主第 3 条）：控制列吃满整行，数值列定宽右对齐。 */
+.cw-slider--bare { grid-template-columns: minmax(0, 1fr) 4em; width: 100%; }
+.cw-slider > .cw-slider-value { text-align: right; }
+
+/* 「选择…」菜单：图片与网站地址是同一问题的两个答案 */
+.cw-pick { position: relative; display: inline-flex; }
+.cw-pick > summary { list-style: none; cursor: pointer; }
+.cw-pick > summary::-webkit-details-marker { display: none; }
+.cw-pick[open] > summary { color: hsl(var(--text-000)); }
+.cw-pick-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 6;
+  display: flex; flex-direction: column; min-width: 208px; padding: 4px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
+  /* 阴影走主题 token：本文件零字面色值（判卷 wallpaper-contrast 钉这条）。 */
+  box-shadow: var(--shadow-pop);
+}
+.cw-pick-menu > button {
+  text-align: left; padding: 8px 10px; border: 0; border-radius: var(--radius-xs);
+  background: none; color: hsl(var(--text-100)); font-size: var(--fs-body-sm); cursor: pointer;
+}
+.cw-pick-menu > button:hover { background: hsl(var(--bg-300)); color: hsl(var(--text-000)); }
+
+/* 网站地址行（原「网站壁纸」行）：并进当前壁纸后仍然要能一眼认出来源 */
+.cw-web-label { display: inline-flex; align-items: center; gap: 6px; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); }
+
+/* 「更多选项」折叠：与仓库既有 details 形制一致（无边框 + 左旋转箭头） */
+.cw-more { margin-top: 4px; }
+.cw-more > summary {
+  display: flex; align-items: center; gap: 6px;
+  padding: 14px 2px 10px; cursor: pointer; list-style: none;
+  /* 2026-12-03 业主第 3 条：字号与对比度提高——它是一级入口，不是脚注。 */
+  color: hsl(var(--text-200)); font-size: var(--fs-body-sm);
+}
+.cw-more > summary::-webkit-details-marker { display: none; }
+.cw-more > summary::before { content: "›"; transition: transform var(--t-instant); }
+.cw-more[open] > summary::before { transform: rotate(90deg); }

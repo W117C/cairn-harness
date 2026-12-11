@@ -49,26 +49,58 @@
 /* 过程带（2026-10-31 第二批）：思考与工具共用一套「图标芯片 + 一行摘要」的语法。
    上一版两行都只有灰字，和正文抢同一条视觉线；现在给图标一枚 22px 的柔色芯片，
    标题/摘要/耗时按三层排开——一眼能分出「这是一段过程」而不是散落的元数据。 */
+.toolcluster,
+.toolcluster .row.tool {
+  min-width: 0;
+  max-width: 100%;
+}
 .toolcluster[data-tool-group] {
   gap: 2px;
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02 业主：工具行（思考与工具 / 调用失败）的箭头对齐正文左边缘。
+     旧轨 rail-gutter(28) 与右侧 stop 留白都归零 —— 品牌标已悬挂到列外，
+     正文左缘 = 列左缘，工具行也必须是同一条 x。 */
+  margin: var(--turn-gap) 0 0 0;
   min-width: 0;
+  max-width: 100%;
 }
 .toolcluster .tool-group-toggle {
   column-gap: 8px;
   row-gap: 5px;
-  min-height: 36px;
+  min-height: 26px;
   /* 左内距归零：过程带与正文挂在同一条左轨上，带里的图标要落在**轨**上，
      不许因为按钮自己的 8px 内距而缩进去一格（此前差 8px ⇒ 带与正文看着不是一条线）。
      文字跟在图标后面（像列表的 marker 那样挂在左缘），与正文里的项目符号同一读法。 */
-  padding: 5px 8px 5px 0;
+  padding: 2px 8px 2px 0;
   border-radius: var(--radius-sm);
-  /* 过程轨是 16px 正文旁边的次级阅读面：12 → 13px，避免和 caption 标签混成一团。 */
-  font-size: var(--fs-caption-md);
+  /* 2026-12-08：动作行归**正文层**不归 chrome 层 —— Codex 的动作行就是 14px/21px
+     （实测 .activityRow 高 21，文字 14/21，tertiary）。此前 13px + 1.7 行高 + 32px 最小高
+     让它比正文小一号却比正文高一行，读起来是「标尺不一致」。 */
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-row);
 }
-.toolcluster .tool-group-label { font-weight: var(--fw-medium); }
-.toolcluster .tool-group-detail { color: hsl(var(--text-300)); }
-.toolcluster .tool-group-main { gap: 8px; }
+.toolcluster .tool-group-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+.toolcluster .tool-group-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--text-300));
+}
+.toolcluster .tool-group-main {
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
 /* 状态字形（2026-11-01 真机订正）：完成态**不套底**——此前 22px 的 `bg-200` 芯片在暗色主题里
    几乎是纯黑方块，看起来像一行里嵌了个黑键。仅在失败/执行中时给一层极淡的状态底，
    完成态只留一枚灰勾（2026-10-31「完成态只留灰勾」的原意）。 */
@@ -78,7 +110,7 @@
   background: transparent; color: hsl(var(--text-300));
 }
 .toolcluster .tool-group-main > .glyph.failed,
-.toolcluster .tool-head > .glyph.failed { background: hsl(var(--color-risk) / 10%); color: hsl(var(--color-risk)); }
+.toolcluster .tool-head > .glyph.failed { background: hsl(var(--color-danger) / 10%); color: hsl(var(--color-danger-ink)); }
 .toolcluster .tool-group-main > .glyph.pending,
 .toolcluster .tool-head > .glyph.pending {
   /* 2026-11-03：pending 底从品牌陶土橙改成中性墨色 5%——原先 20px 的橙底圆角方块
@@ -91,7 +123,19 @@
 .toolcluster .glyph.pending .cairn-loader { width: 12px; height: 12px; }
 .toolcluster .tool:not(.open) .tname { display: none; }
 .toolcluster .tool-head .tsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toolcluster .tool-head .tdur { margin-left: 2px; font-variant-numeric: tabular-nums; color: hsl(var(--text-400)); }
+.toolcluster .tool-head .tsum-target {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: hsl(var(--text-200));
+}
+.toolcluster .tool-head .tdur {
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--text-400));
+}
 .toolcluster .tool-group-failure {
   /* 失败摘要（2026-11-02 再收一档）：此前一块 6% 危险色底 + 8px 内距的小卡，
      单行摘要读起来像一张孤立卡片。改为无底、无框的纯文字副行：
@@ -106,28 +150,244 @@
      省略号照打，但 Chromium 的孤行调整会把第三行漏出来渲染，卡底拦腰切字（2026-11-01 真机目验）。 */
 }
 .toolcluster .tool-group-failure-count { margin-left: 6px; font-weight: var(--fw-medium); }
-.toolcluster .tool-group-duration { margin-left: auto; font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+.toolcluster .tool-group-count {
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+  font-variant-numeric: tabular-nums;
+}
+.toolcluster .tool-group-ico,
+.toolcluster .tool-kind-ico {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: hsl(var(--text-400));
+  transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast);
+}
+.toolcluster .tool-group-ico { width: 22px; height: 22px; }
+.toolcluster .tool-kind-ico { width: 20px; height: 20px; }
+.toolcluster .tool-group-ico[data-pending="true"],
+.toolcluster .tool-kind-ico[data-pending="true"] {
+  color: hsl(var(--text-000));
+  background: hsl(from hsl(var(--text-000)) h s l / 8%);
+}
+.toolcluster .tool-group-ico[data-pending="true"]::after,
+.toolcluster .tool-kind-ico[data-pending="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid hsl(var(--text-000) / 10%);
+  border-top-color: hsl(var(--text-000) / 72%);
+  animation: tool-ring-spin 0.95s var(--ease-linear) infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="search"][data-pending="true"] > svg {
+  animation: tool-ico-scan 1.6s var(--ease-in-out) infinite;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="command"][data-pending="true"] > svg {
+  animation: tool-ico-pulse 1.2s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="edit"][data-pending="true"] > svg {
+  animation: tool-ico-write 1.35s var(--ease-in-out) infinite;
+  transform-origin: 70% 75%;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="read"][data-pending="true"] > svg {
+  animation: tool-ico-read 1.5s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="browser"][data-pending="true"] > svg {
+  animation: tool-ico-orbit 3.6s var(--ease-linear) infinite;
+  will-change: transform;
+}
+.toolcluster [data-tool-category="agent"][data-pending="true"] > svg {
+  animation: tool-ico-pulse 1.4s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+.toolcluster [data-tool-category="plan"][data-pending="true"] > svg,
+.toolcluster [data-tool-category="other"][data-pending="true"] > svg {
+  animation: tool-ico-work 1.5s var(--ease-in-out) infinite;
+  will-change: transform;
+}
+.toolcluster .process-status-dot {
+  position: relative;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--text-400) / 55%);
+}
+.toolcluster .process-status-dot[data-status="pending"] {
+  background: hsl(var(--color-run));
+  animation: process-dot-pulse 1.5s ease-in-out infinite;
+}
+.toolcluster .process-status-dot[data-status="pending"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: hsl(var(--color-run) / 50%);
+  animation: process-dot-ripple 1.6s var(--ease-out) infinite;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.toolcluster .process-status-dot[data-status="done"] {
+  display: none;
+}
+.toolcluster .process-status-dot[data-status="failed"] {
+  background: hsl(var(--color-danger-ink));
+}
+.toolcluster .process-status-dot[data-status="interrupted"],
+.toolcluster .process-status-dot[data-status="unknown"] {
+  background: transparent;
+  border: 1.5px solid hsl(var(--text-400));
+}
+@keyframes process-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes process-dot-ripple {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes tool-ring-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes tool-ico-scan {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(1px, -1px) rotate(-6deg); }
+  75% { transform: translate(-1px, 0.5px) rotate(6deg); }
+}
+@keyframes tool-ico-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(0.88); }
+}
+@keyframes tool-ico-write {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-1px) rotate(-7deg); }
+  70% { transform: translateY(0.5px) rotate(5deg); }
+}
+@keyframes tool-ico-read {
+  0%, 100% { opacity: 1; transform: translateY(0); }
+  50% { opacity: 0.72; transform: translateY(-1px); }
+}
+@keyframes tool-ico-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes tool-ico-work {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-10deg); }
+  65% { transform: rotate(8deg); }
+}
+@keyframes think-icon-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.68; transform: scale(0.92); }
+}
+.toolcluster .tool-group-head-wrap { position: relative; min-width: 0; }
+.toolcluster .process-hover-preview {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-width: min(420px, 100%);
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: hsl(var(--bg-000));
+  box-shadow: var(--shadow-pop);
+  color: hsl(var(--text-200));
+  font-size: var(--fs-caption-xs);
+  line-height: 1.5;
+  z-index: 30;
+  pointer-events: none;
+}
+.toolcluster .process-hover-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.toolcluster .process-hover-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toolcluster .process-hover-more {
+  margin-top: 3px;
+  color: hsl(var(--text-400));
+}
+.toolcluster .tool-group-duration {
+  flex: none;
+  white-space: nowrap;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+  font-variant-numeric: tabular-nums;
+}
 .toolcluster .tool-group-body {
   gap: 2px;
   min-width: 0;
 }
 .toolcluster .tool-group-toggle + .tool-group-body {
   margin: 2px 0 4px 13px;
+}
+.toolcluster .tool-group-toggle + .tool-group-body > .tool-group-body-inner,
+.toolcluster[data-open="true"] .tool-group-body > .tool-group-body-inner {
   padding-left: 12px;
   border-left: 1px solid var(--hairline);
-  max-height: none;
-  overflow: visible;
 }
 .toolcluster .tool-head {
-  min-height: 32px;
-  padding: 5px 8px;
-  gap: 8px;
+  /* 2026-12-08：与 Codex 的动作行对齐（实测 h21 / 14px / 21px 行高 / tertiary）。
+     摘要现在是正文档（14），行高走 --lh-row，整行 28 → 22。
+     工具名（.tname）仍留在标签档：层级没变，只是把「摘要」从 13 抬回正文档。 */
+  min-height: 22px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1px 6px;
+  gap: 7px;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-body-md);
+  line-height: var(--lh-row);
   vertical-align: top;
 }
 .toolcluster .tool-head > .chev { width: 10px; }
 .toolcluster .tool-head > .glyph { width: 14px; justify-content: center; }
 .toolcluster .tname { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
-.toolcluster .tsum { line-height: 1.5; }
+.toolcluster .tsum { line-height: var(--lh-row); }
+.toolcluster .tsum-mono { font-family: var(--mono); font-size: var(--fs-caption-sm); }
+.toolcluster .tool[data-state="failed"] .tsum-mono { color: hsl(var(--color-danger-ink)); }
+.toolcluster .tool-diff-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+}
+.toolcluster .tool-diff-stat .add { color: hsl(var(--color-diff-add-ink)); }
+.toolcluster .tool-diff-stat .del { color: hsl(var(--color-diff-del-ink)); }
+.toolcluster .tool-group-more {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  background: transparent;
+}
+.toolcluster .tool-group-more:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
 .toolcluster .tdur { padding-left: 3px; }
 .toolcluster .tool-status {
   flex: none;
@@ -140,14 +400,22 @@
 .toolcluster .tool-row-notice {
   margin: 0 8px 6px 42px;
   color: hsl(var(--text-200));
-  font-size: var(--fs-caption-sm);
+  font-size: var(--fs-caption-md);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .toolcluster .tool-body {
-  margin: 3px 8px 12px 34px;
+  margin: 2px 0 8px 20px;
+  padding: 4px 0 2px var(--space-sm);
+  border: 0;
+  border-inline-start: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
   animation: none;
+}
+.toolcluster .tool[data-state="failed"] .tool-body {
+  border-inline-start-color: hsl(var(--color-danger) / 45%);
 }
 .toolcluster .tool-payload-head {
   display: flex;
@@ -164,18 +432,58 @@
   text-transform: none;
 }
 .toolcluster .kv pre {
-  padding: 10px 12px;
+  padding: 2px 0;
   color: hsl(var(--text-200));
-  background: hsl(var(--bg-200));
-  border-radius: var(--radius-sm);
-  line-height: 1.65;
-  max-height: 320px;
+  background: transparent;
+  border-radius: 0;
+  line-height: 1.6;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
   tab-size: 2;
+}
+.toolcluster .tool-output-toggle {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+}
+.toolcluster .tool-output-toggle:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
 }
 .toolcluster .tool-result-note {
   margin: 10px 0 0;
   color: hsl(var(--text-300));
   font-size: var(--fs-caption-sm);
+}
+/* 短文本与终端输出共用左轨。终端输出保留等宽字形。 */
+.toolcluster .tool-output-plain {
+  margin: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: hsl(var(--text-200));
+  font-size: var(--fs-caption-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+/* 运行中工具的活动信号（第 1042 页）：与思考行同一套中性流光语言。
+   单行摘要吃 text-200 墨、组标题吃 text-300 墨（各自的 flat 色为 strong 档）。 */
+.row.tool[data-state="pending"] .tsum {
+  color: transparent;
+  background: linear-gradient(90deg, hsl(var(--text-200)) 0%, hsl(var(--text-200)) 34%, hsl(var(--text-200) / 45%) 50%, hsl(var(--text-200)) 66%, hsl(var(--text-200)) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: live-shimmer-flow var(--t-live-shimmer) infinite;
+}
+.tool-group-toggle[data-pending="true"] .tool-group-label {
+  color: transparent;
+  background: linear-gradient(90deg, hsl(var(--text-300)) 0%, hsl(var(--text-300)) 34%, hsl(var(--text-300) / 45%) 50%, hsl(var(--text-300)) 66%, hsl(var(--text-300)) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: live-shimmer-flow var(--t-live-shimmer) infinite;
 }
 .toolcluster .process-copy,
 .row.think .process-copy {
@@ -196,7 +504,8 @@
 }
 
 .row.think[data-running] {
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02：与正文同一条左缘（旧轨 + 右侧 stop 留白归零）。 */
+  margin: var(--turn-gap) 0 0 0;
   padding: 0;
   cursor: auto;
 }
@@ -207,10 +516,15 @@
   align-items: center;
   width: 100%;
   max-width: 100%;
-  min-height: 36px;
-  padding: 5px 34px 5px 0; /* 右侧给复制钮留位；同上：思考带也挂在轨上，图标不缩进 */
+  min-height: 32px;
+  /* 右留位必须盖过绝对定位的复制钮（实测宽 53px + right:2px = 55px），否则摘要尾部压在钮下
+     （第 1042 页截图缺陷：旧值 34px ⇒ 重叠 21px）。64px = 55px + 9px 间隙；几何判卷钉死不重叠。
+     左内距归零：思考带挂在轨上，图标不缩进。 */
+  padding: 4px 64px 4px 0;
   gap: 8px;
   border-radius: var(--radius-sm);
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-md);
   text-align: left;
 }
 .row.think .think-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
@@ -218,11 +532,25 @@
 .row.think .think-icon {
   display: inline-flex; flex: none;
   width: 18px; height: 18px; padding: 2px;
-  background: transparent; color: hsl(var(--accent-brand-ink));
+  background: transparent; color: hsl(var(--text-400));
+  transition: color var(--t-fast), transform var(--t-fast);
+}
+.row.think[data-running="true"] .think-icon {
+  color: hsl(var(--text-000));
+  animation: think-icon-pulse 1.8s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
 }
 .row.think .think-main { flex: none; }
 .row.think .think-label { flex: none; color: hsl(var(--text-000) / 72%); white-space: nowrap; }
-.row.think[data-running="true"] .think-label { color: hsl(var(--text-000) / 88%); }
+/* 运行中标题 = 中性墨色流光（2026-11-08 第 1042 页，zcode animated-gradient-text 的 neutral 档）：
+   88% 墨是 strong、38% 是 soft——同族墨扫过，无色相；静态档仍是上面的 72% flat。 */
+.row.think[data-running="true"] .think-label {
+  color: transparent;
+  background: linear-gradient(90deg, hsl(var(--text-000) / 88%) 0%, hsl(var(--text-000) / 88%) 34%, hsl(var(--text-000) / 38%) 50%, hsl(var(--text-000) / 88%) 66%, hsl(var(--text-000) / 88%) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: live-shimmer-flow var(--t-live-shimmer) infinite;
+}
 /* 收起态：标题之后接一段单行摘要（此前整段隐藏，只剩「思考记录」三个字，像没加载完）。 */
 .row.think .think-preview {
   display: block;
@@ -239,11 +567,7 @@
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
 .row.think .think-body {
   margin: 2px 8px 2px 13px;
-  padding: 0 0 0 10px;
-  /* 2026-11-01 真机：外层的这条 border-left 与 .think-body-inner 的竖线并排成两根线。
-     只保留内层那一根（内容与线的关系由 inner 的 padding 决定）。
-     2026-11-03 业主「颜色有问题」：正文由 secondary 提到 primary@86%，与 styles.css 的
-     .think-body-inner 同一口径（两处都有这条 color，改一处不改另一处就会漂）。 */
+  padding: 0;
   color: hsl(var(--text-000) / 86%);
   cursor: text;
 }
@@ -256,8 +580,37 @@
 }
 .row.think:hover .thinking-actions,
 .row.think:focus-within .thinking-actions { opacity: 1; }
-.row.think .think-text { white-space: normal; }
-.row.think .think-text .md-body { color: hsl(var(--text-000) / 86%); font-size: var(--fs-caption-md); line-height: 1.75; }
+/* 展开体限高（第 1042 页，zcode max-h-60 同档）：流式思考不再无限顶高阅读面；
+   内部滚动 + 组件里的自动跟尾（用户上滚即停、回底恢复）。 */
+.row.think .think-text { white-space: normal; max-height: 240px; overflow-y: auto; }
+/* 滚动边缘渐隐（第 1044 页，zcode ReasoningContent 同形）：只在该侧还有内容没读到时
+   淡出 16px，贴顶 / 贴底各自独立 ⇒ 首行与末行都不会被无端吃掉。
+   单张纵向 mask + 两个 0px/16px 变量，四态不必写四条规则；0px 时是硬切（全不透明）。
+   **挂在 `.think-body-inner`（不滚动的父盒）而不是 `.think-text`（滚动容器）**：mask 落在
+   滚动容器上会随内容坐标走，贴底时视口里只看得到遮罩中段——开/关 mask 的像素对照实测
+   顶部亮度差仅 0.3/255，等于没做。父盒固定在视口边缘，才真的把首行/末行融进画布。
+   复用折叠 ticker 同款 #000 alpha 遮罩；无新增动效、不新增减弱动效块。 */
+.row.think .think-body-inner {
+  --think-fade-top: 0px;
+  --think-fade-bottom: 0px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+  mask-image: linear-gradient(to bottom,
+    transparent 0, #000 var(--think-fade-top),
+    #000 calc(100% - var(--think-fade-bottom)), transparent 100%);
+}
+.row.think .think-body-inner[data-fade-top="true"] { --think-fade-top: 16px; }
+.row.think .think-body-inner[data-fade-bottom="true"] { --think-fade-bottom: 16px; }
+/* 折叠态 ticker（第 1042 页）：运行中显示「正在想的最后一行」——单行、溢出跟到行尾、两端渐隐；
+   新行按 key 重挂滚入（只动 transform/opacity，合成器友好）。 */
+.row.think .think-ticker { text-overflow: clip; }
+.row.think .think-ticker[data-overflow="true"] {
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
+.row.think .think-ticker-line { display: inline-block; min-width: max-content; animation: think-ticker-in var(--t-med); }
+@keyframes think-ticker-in { from { opacity: 0; transform: translateY(0.55em); } to { opacity: 1; transform: none; } }
+@keyframes live-shimmer-flow { 0% { background-position: 100% 0; } 50% { background-position: 0 0; } 100% { background-position: 0 0; } }
+.row.think .think-text .md-body { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.7; }
 .row.think .think-text .md-body > :first-child { margin-top: 0; }
 .row.think .think-text .md-body > :last-child { margin-bottom: 0; }
 
@@ -278,7 +631,29 @@
   .row .row-actions,
   .row.think .chev,
   .toolcluster .chev { transition: none; }
+  /* 第 1042 页：流光停动并还原 flat 墨色（背景清掉后不许留透明字）；ticker 滚入停格。 */
+  .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
+  .row.think[data-running="true"] .think-icon { animation: none; transform: none; }
+  .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
+  .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
+  .toolcluster .tool-group-ico[data-pending="true"]::after,
+  .toolcluster .tool-kind-ico[data-pending="true"]::after,
+  .toolcluster [data-pending="true"] > svg,
+  .toolcluster .process-status-dot[data-status="pending"],
+  .toolcluster .process-status-dot[data-status="pending"]::after { animation: none; }
+  .row.think .think-ticker-line { animation: none; }
 }
+/* app 内减弱动效（data-reduce-motion）同口径停动（第 1042 页）。 */
+[data-reduce-motion="true"] .row.think[data-running="true"] .think-label { animation: none; background: none; color: hsl(var(--text-000) / 88%); }
+[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon { animation: none; transform: none; }
+[data-reduce-motion="true"] .row.tool[data-state="pending"] .tsum { animation: none; background: none; color: hsl(var(--text-200)); }
+[data-reduce-motion="true"] .tool-group-toggle[data-pending="true"] .tool-group-label { animation: none; background: none; color: hsl(var(--text-300)); }
+[data-reduce-motion="true"] .toolcluster .tool-group-ico[data-pending="true"]::after,
+[data-reduce-motion="true"] .toolcluster .tool-kind-ico[data-pending="true"]::after,
+[data-reduce-motion="true"] [data-pending="true"] > svg,
+[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"],
+[data-reduce-motion="true"] .toolcluster .process-status-dot[data-status="pending"]::after { animation: none; }
+[data-reduce-motion="true"] .row.think .think-ticker-line { animation: none; }
 
 
 
@@ -301,13 +676,17 @@
    这一行是它们两个的上一层。 */
 .process-fold {
   display: flex; flex-direction: column; gap: 2px;
-  margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter);
+  /* 2026-12-02 业主：工具行（思考与工具 / 调用失败）的箭头对齐正文左边缘。
+     旧轨 rail-gutter(28) 与右侧 stop 留白都归零 —— 品牌标已悬挂到列外，
+     正文左缘 = 列左缘，工具行必须是同一条 x。 */
+  margin: var(--turn-gap) 0 0 0;
   min-width: 0;
 }
 .process-fold-toggle {
   display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: 32px;
   /* 左内距归零：带里的图标落在**轨**上（同工具簇的口径），不许缩进去一格。 */
-  padding: 5px 8px 5px 0; border-radius: var(--radius-sm);
+  padding: 4px 8px 4px 0; border-radius: var(--radius-sm);
   color: hsl(var(--text-300)); font-size: var(--fs-caption-md); text-align: left;
 }
 .process-fold-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
@@ -316,7 +695,27 @@
 .process-fold-icon { flex: none; color: hsl(var(--text-400)); }
 .process-fold-label { flex: none; color: hsl(var(--text-300)); font-weight: var(--fw-medium); }
 .process-fold-detail { min-width: 0; overflow: hidden; color: hsl(var(--text-400)); text-overflow: ellipsis; white-space: nowrap; }
-.process-fold-failure { flex: none; color: hsl(var(--color-risk)); }
-.process-fold-body { display: flex; flex-direction: column; gap: 4px; }
-.process-fold-body[hidden] { display: none; }
-.process-fold-toggle + .process-fold-body { margin: 4px 0 6px 14px; }
+.process-fold-detail + .process-fold-detail::before,
+.process-fold-failure::before { content: "·"; margin-right: 6px; opacity: 0.45; }
+.process-fold-failure { flex: none; color: hsl(var(--color-danger-ink)); }
+/* 2026-11-17（移植设计收敛 R5 B 档）：过程带折叠体做高度过渡——grid-rows 0fr↔1fr + visibility 延迟
+   （hidden 瞬切退场，与工具簇同一套手感）；竖向间距移进 .fold-inner，0fr 时才收得干净。 */
+.process-fold-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s var(--t-med); }
+.process-fold[data-open="true"] .process-fold-body { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--t-med) var(--ease-out), visibility 0s; }
+/* 2026-12-03（长会话首开实测）：收起态折叠体已 aria-hidden，内容无需参与样式/布局——
+   content-visibility 让 800 轮会话里的 800 个折叠子树在首开时跳过计算；DOM 与
+   `.fold-inner` 原样保留（process-fold.test.tsx 的「折起来不等于扔掉」不破），展开时
+   选择器失配、内容照常进入布局。悬停/聚焦期间例外：收起动画要从内容高度收到 0，
+   抽掉内容会变成瞬跳（与 R5 的 grid-rows 过渡冲突）；指针/焦点离开后即恢复跳过。 */
+.process-fold-body[data-open="false"] { content-visibility: hidden; }
+.process-fold:hover .process-fold-body[data-open="false"],
+.process-fold:focus-within .process-fold-body[data-open="false"] { content-visibility: visible; }
+/* padding-left 从 14 归零：折叠体内的行也要与正文同一条左缘（2026-12-02 业主）。 */
+.process-fold-body > .fold-inner { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 6px 0; }
+/* 2026-11-19 修右缘锯齿（75 支探针重估 layout-smoke 取证，fold-diag 实测定根因）：
+   stop margin 被**双重施加**——`.process-fold` 包裹层自己已吃一次 stop（右缘 1150 与助手行对齐），
+   折叠体内的行组件（.row.think / .toolcluster，与外层共用同一套类规则）又各自再吃一次
+   ⇒ 内层右缘比阅读列内缩整整一个 stop（diag 实测 47.25px）。行组件在折叠体内 margin-right
+   归零（wrapper 已代表它们吃）；外层行不受影响。862 页「一轮=一条列」不变量恢复。 */
+.process-fold-body .row.think,
+.process-fold-body .toolcluster { margin-right: 0; }

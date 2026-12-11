@@ -12,7 +12,7 @@ import { pluginDataRootOf, trustFilePathOf } from "../agent/plugins";
 import { parseTrustFile } from "../agent/plugins/trust";
 import { ENV_KEYED_PROVIDERS, PROVIDER_ENV_KEYS } from "../providers/env-keys";
 import { effectiveModelTable, specsByTier } from "../providers/registry";
-import { loadSearchConfig } from "../tools/web-search";
+import { loadSearchConfig, parseSearchConfig } from "../tools/web-search";
 import { checkSandbox, type SandboxStatus } from "./sandbox";
 import { SettingsStore } from "./settings";
 import { SessionMetadataRepository } from "./session-metadata";
@@ -33,7 +33,16 @@ export interface DoctorReport {
 }
 
 /** loadSearchConfig 的三态收拢：null ⇒ 未配（可选项，不算病）；抛 ⇒ 配了但坏（要报，非致命）。 */
-export type SearchReadout = { kind: "unset" } | { kind: "ok" } | { kind: "broken"; message: string };
+export type SearchReadout = { kind: "unset" } | { kind: "ok"; localBlocked?: boolean } | { kind: "broken"; message: string };
+
+function isLoopbackSearchEndpoint(endpoint: string): boolean {
+  try {
+    const host = new URL(endpoint).hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("127.");
+  } catch {
+    return false;
+  }
+}
 
 /** 桌面端用的「能力在场性」读数：把「模型为什么少了一把工具」从日志里搬到界面上。
  *
@@ -64,19 +73,47 @@ export interface CapabilityReadout {
 export async function readCapabilities(workspace: string, settingsPath?: string): Promise<CapabilityReadout> {
   let search: SearchReadout;
   let endpoint: string | undefined;
-  try {
-    const cfg = await loadSearchConfig(workspace);
-    if (cfg === null) {
-      search = { kind: "unset" };
-    } else {
-      search = { kind: "ok" };
-      endpoint = cfg.endpoint;
+  // 全局优先（2026-12-09）：settingsPath 指向宿主 settings.json 时先读它的 `search`；
+  // 全局配了就用全局（与运行时的 effectiveSearchConfig 同口径），没配才回退项目文件。
+  const globalCfg = await readGlobalSearchConfig(settingsPath);
+  if (globalCfg !== null) {
+    const localBlocked = isLoopbackSearchEndpoint(globalCfg.endpoint) && globalCfg.allowLocalEndpoint !== true;
+    search = localBlocked ? { kind: "ok", localBlocked: true } : { kind: "ok" };
+    endpoint = globalCfg.endpoint;
+  } else {
+    try {
+      const cfg = await loadSearchConfig(workspace);
+      if (cfg === null) {
+        search = { kind: "unset" };
+      } else {
+        const localBlocked = isLoopbackSearchEndpoint(cfg.endpoint) && cfg.allowLocalEndpoint !== true;
+        search = localBlocked ? { kind: "ok", localBlocked: true } : { kind: "ok" };
+        endpoint = cfg.endpoint;
+      }
+    } catch (err) {
+      search = { kind: "broken", message: err instanceof Error ? err.message : String(err) };
     }
-  } catch (err) {
-    search = { kind: "broken", message: err instanceof Error ? err.message : String(err) };
   }
   const vision = await readVisionState(workspace, settingsPath);
   return { search, ...(endpoint !== undefined ? { searchEndpoint: endpoint } : {}), vision, workspace };
+}
+
+/** 全局搜索配置读数：直接读宿主 settings.json 的 `search` 字段（2026-12-09 全局化）。
+ *  不实例化 SettingsStore（同 readSelectedModelId 的纪律——headless 下没有 userData）。
+ *  文件缺席/坏 JSON/`search` 不合法 ⇒ null（按「全局没配」回退项目配置，不冒充坏配置）。 */
+async function readGlobalSearchConfig(settingsPath: string | undefined): Promise<{ endpoint: string; allowLocalEndpoint?: boolean } | null> {
+  if (settingsPath === undefined) return null;
+  try {
+    const raw = JSON.parse(await readFile(settingsPath, "utf8")) as { search?: unknown };
+    const search = raw.search as { enabled?: unknown; provider?: unknown; endpoint?: unknown; allowLocalEndpoint?: unknown } | undefined;
+    if (search === undefined || search.enabled !== true) return null;
+    const cfg = parseSearchConfig({
+      provider: search.provider,
+      endpoint: typeof search.endpoint === "string" ? search.endpoint : "",
+      ...(search.allowLocalEndpoint === true ? { allowLocalEndpoint: true } : {}),
+    });
+    return cfg === null ? null : { endpoint: cfg.endpoint, ...(cfg.allowLocalEndpoint ? { allowLocalEndpoint: true } : {}) };
+  } catch { return null; }
 }
 
 /** 读桌面端当前选中的模型 id（settings 文件里的 `model` 字段）。
@@ -321,7 +358,7 @@ export function collectDoctorChecks(f: DoctorFacts): DoctorCheck[] {
         (missing.length > 0 ? "；未设：" + missing.map((p) => PROVIDER_ENV_KEYS[p]).join(" ") : "")
       : String(ENV_KEYED_PROVIDERS.length) + " 个 provider key 全部未设（" +
         ENV_KEYED_PROVIDERS.map((p) => PROVIDER_ENV_KEYS[p]).join(" / ") + "）",
-    hint: present.length > 0 ? undefined : "export DEEPSEEK_API_KEY=<key>（或其它家）",
+    hint: present.length > 0 ? undefined : "export DEEPSEEK_API_KEY=<key>（或其它家）；或 --provider demo 零凭据看流程（预录剧本，不拨号）",
   });
   checks.push({
     id: "tiers",
@@ -351,22 +388,27 @@ export function collectDoctorChecks(f: DoctorFacts): DoctorCheck[] {
     hint: "修好或删除该文件后重跑；桌面设置页也会出同一条横幅",
   }));
   checks.push(fileFaceCheck("sessions", f.sessionsFace, {
-    absent: "还没有会话（会话目录未建）",
-    ok: "会话元数据可读",
+    absent: "还没有任务（任务目录未建）",
+    ok: "任务元数据可读",
     // 仓库的原句已带路径与出路（第 770 页），不再前缀第二遍。
     broken: (face) => face.message.includes(face.path) ? face.message : `会话元数据损坏：${face.path}（${face.message}）`,
     hint: "按原句里的去处处理后重跑本命令（桌面会同步显示同一问题）",
   }));
+  const searchLocalBlocked = f.search.kind === "ok" && f.search.localBlocked === true;
   checks.push({
     id: "search",
     ok: f.search.kind !== "broken",
     fatal: false,
     detail: f.search.kind === "ok"
-      ? "search.endpoint 已配（web_search 可用）"
+      ? "联网搜索已配（web_search 可用；全局或项目配置）"
       : f.search.kind === "unset"
-        ? "search.endpoint 未配（web_search 不可用；这是可选项）"
-        : ".agent/config.json 存在但解析失败：" + f.search.message,
-    hint: f.search.kind === "broken" ? "修好或删掉 .agent/config.json" : undefined,
+        ? "联网搜索未配（web_search 不可用；这是可选项）"
+        : "搜索配置存在但读不到：" + f.search.message,
+    hint: f.search.kind === "broken"
+      ? "修好或删掉项目里的 .agent/config.json，或在设置 → 联网搜索里重新保存"
+      : searchLocalBlocked
+        ? "本机搜索端点未开启 allowLocalEndpoint，联网检索将按安全默认阻断回环地址；请在设置开启「允许本机或局域网服务」。"
+        : undefined,
   });
   checks.push(trustFaceCheck(f.trust));
   return checks;
@@ -446,7 +488,10 @@ export async function runDoctor(workspace: string, inject: Partial<DoctorFacts> 
   ) as { engines: { node: string } };
   let search: SearchReadout;
   try {
-    search = (await loadSearchConfig(workspace)) === null ? { kind: "unset" } : { kind: "ok" };
+    const cfg = await loadSearchConfig(workspace);
+    search = cfg === null
+      ? { kind: "unset" }
+      : (isLoopbackSearchEndpoint(cfg.endpoint) && cfg.allowLocalEndpoint !== true ? { kind: "ok", localBlocked: true } : { kind: "ok" });
   } catch (err) {
     search = { kind: "broken", message: err instanceof Error ? err.message : String(err) };
   }

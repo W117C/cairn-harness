@@ -3,7 +3,7 @@
 //    同形（`pop {up|down} [show] [className]`），role / style / onKeyDown 等经 rest 透传；
 //    视觉统一（surface + 描边 + 14 圆角 + 8px 内距 + 轻阴影）留到阶段 5 在本文件单点改。
 // ② usePopoverDismiss——「外点关闭 + Esc 关闭」的单源实现（原 ModelPicker 内联逻辑上移，
-//    行为不变：mousedown 冒泡相位、Esc 全局 keydown）。
+//    mousedown 冒泡相位、Esc 按打开栈只处理最上层）。
 // ③ useMenuKeyboard——自绘菜单的 WAI-ARIA 方向键导航（↑↓ 环形 / Home / End），
 //    以及关闭后把焦点还给触发按钮（键盘用户 Esc 后不再掉到 body）。
 // 纪律：弹层开合状态仍归各消费组件（受控）；这里只提供基座与关闭监听，不持有状态。

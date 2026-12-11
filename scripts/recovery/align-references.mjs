@@ -97,7 +97,7 @@ if (!REPORT_ONLY) {
   for (const rel of ["PROGRESS.md", "STATE.md"]) {
     const p = join(ROOT, rel);
     // 不先 existsSync 再读（那是 check-then-use 的 race 形状）：读不到就跳过，语义一致。
-    let before;
+    let before: string;
     try {
       before = readFileSync(p, "utf8");
     } catch {

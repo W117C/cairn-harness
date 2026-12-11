@@ -176,9 +176,7 @@ function isCustomProviderId(v: string): boolean {
 
 
 export function customProviderKeyRoute(provider: DerivedCustomProvider): string {
-  // 这是**路由指纹**（同 id/协议/端点/env 名 ⇒ 同一把钥匙），不是密码存储：
-  // keyEnvName 只是环境变量的名字，不是 secret。
-  return createHash("sha256").update(JSON.stringify([provider.id, provider.protocol, provider.baseURL, provider.keyEnvName])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([provider.id, provider.protocol, provider.baseURL, provider.apiKeyEnv])).digest("hex");
 }
 
 function registeredKeyRoute(id: string): string | undefined {

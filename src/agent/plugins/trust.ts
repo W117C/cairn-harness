@@ -118,9 +118,8 @@ async function fingerprintDirs(root: string, startDirs: readonly string[]): Prom
       // 同一句柄上量、读：超大/读不到都按「绑定不完整」处理（信任会被拒绝），语义与原实现一致。
       const read = await readFileBounded(abs, FP_MAX_FILE_BYTES);
       if (!read.ok) { bounded = true; continue; }
-      const content = read.bytes;
       count++;
-      parts.push(relative(root, abs).replaceAll("\\", "/") + ":" + createHash("sha1").update(content).digest("hex"));
+      parts.push(relative(root, abs).replaceAll("\\", "/") + ":" + createHash("sha1").update(read.bytes).digest("hex"));
     }
   };
   /** `.git` 里只绑定会参与执行的两处：config（可重定向 hooksPath）与 hooks/ 下的全部文件。 */

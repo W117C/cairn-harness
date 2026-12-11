@@ -61,7 +61,7 @@ export type UserMessageOrigin = PromoteOrigin | GoalTurnOrigin | SteeringOrigin;
 export interface UserMessageAttachment { path: string; kind: "file" | "directory" }
 
 export interface UserMessageEvent { type: "user_message"; content: string; origin?: UserMessageOrigin; skill?: SkillInvocationMeta; attachments?: readonly UserMessageAttachment[] }
-export interface AssistantMessageEvent { type: "assistant_message"; content: string }
+export interface AssistantMessageEvent { type: "assistant_message"; content: string; agent_id?: string }
 /** 流式增量片段：callId 标识同一轮回复，text 为逐字追加的一小段。 */
 export interface AssistantDeltaEvent { type: "assistant_delta"; callId: string; text: string }
 /** Native continuation state is scoped to one endpoint/model, never general answer text. */
@@ -511,6 +511,10 @@ export interface AgentSpawnedEvent {
    *  ＝回到 2026-09-27 刚修掉的那个形状：按申报档折钱、按真拨档花钱。
    *  取值与 worker 的价格标签同一个式子（`orchestrator` 的 `routedSpec?.model ?? glmDefaultModelName()`）。 */
   usage_model?: string;
+  /** spawn 时原子登记的美元保底预留；终态由实际花费替换。缺席=旧日志或零预留。 */
+  reserved_usd?: number;
+  /** 预留所用水位是否来自已标定价表。 */
+  reserved_price_calibrated?: boolean;
   max_turns: number;
   /** worker 有效权限档（§11.7.6 单调继承：worker ≤ 父，越界裁到父档）。 */
   permission_mode: AgentPermissionMode;
@@ -531,6 +535,12 @@ export interface AgentStatusEvent {
   status: AgentStatus;
   /** failed 的分型原因（max_turns / interrupted / 异常摘要）；cancelled 可带发起方注记。 */
   reason?: string;
+  /** cancelled 没有 agent_result，因此把已发生的实际花费随终态落流。 */
+  spent_usd?: number;
+  price_calibrated?: boolean;
+  /** 评审重启的新一轮美元预留；缺席=旧日志或零预留。 */
+  reserved_usd?: number;
+  reserved_price_calibrated?: boolean;
   /** 终态时间戳（时长投影用；非终态缺省）。 */
   ts?: number;
 }
@@ -546,8 +556,11 @@ export interface AgentMessageEvent {
   text: string;
 }
 
-/** W4b 四态：worker 回程那句「跑过了」到底有没有凭据（判据见 AgentResultEvent.artifacts.verified）。 */
-export type WorkerEvidence = "verified" | "failed" | "stale" | "absent";
+// W4b 四态的定义已上移到零依赖叶子 `./evidence.ts`（ADR 0017：跨栈词汇单源，双栈各自再导出）；
+// 这里再导出保持既有导入面（`import … from "../events"` 与 `from "../events/types"`）逐字不变。
+// 「两条都写」（loop.ts 同款）：export…from 不进本地作用域，本文件 762 行自己要用这个名字。
+export type { WorkerEvidence } from "./evidence";
+import type { WorkerEvidence } from "./evidence";
 
 /** 终态回传（§4.4.4）：父上下文唯一接收物。错误永不冒充结果——failed 走 status/reason 分型。 */
 export interface AgentResultEvent {
@@ -820,6 +833,22 @@ export interface TurnStopMissingEvent {
   agent_id?: string;
 }
 
+/** 实时界面的轮界：当前模型输出结束，下一轮还没开始。
+ *  只走实时事件推送，跳过日志与模型上下文。 */
+export interface TurnBoundaryEvent {
+  type: "turn_boundary";
+  ts?: number;
+  /** 第几步（与 user_message / tool_result 的 step 同口径）；同一 step 可能有多条。 */
+  turn: number;
+  /** 这一轮怎么结束的。 */
+  reason: "model_done" | "steering";
+  /** 自动返修的第几拍（2026-12-07）：只在「返修 continue」那一拍带上。
+   *  渲染层据此落一行系统提示（自动返修 1/1）；不带 = 普通轮界。 */
+  repair?: { index: number; max: number };
+  /** worker 子流归因（主 loop 无此字段）。 */
+  agent_id?: string;
+}
+
 /** P0（2026-10-03）：每轮模型面装配账，**观测 only**——只记 `planSurfaceBudget` 已经算出来的
  *  那份账，不参与任何判定、不进模型上下文（见 `context.ts` 的忽略名单与 `sidechat.ts` 的
  *  `return null` 分组）。
@@ -1005,3 +1034,60 @@ export const KNOWN_TYPES: Record<AgentEvent["type"], true> = {
   todo_updated: true,
   error: true,
 };
+
+/** **日志结构控制记录**：描述的是「日志本身被怎么了」，不是「agent 做了什么」。
+ *
+ *  AGENTS.md「Event log」那一段的唯一允许新增事件型的集合，依据是
+ * `docs/adr/0005-log-structural-records.md` §3。判别口诀：**这件事发生在日志里，还是发生在 agent 身上？**
+ *
+ *  为什么它是运行时数组而不是只写在 ADR 里：`KNOWN_TYPES` 只保证「联合类型与注册表同集」，
+ *  对「凭什么可以新增一种」一个字都不管——新增 `type: "agent_thought"` 照样编译通过。
+ *  这份有限集把那条纪律变成 `scripts/lib/event-kind-face.ts` 可判的东西。
+ *
+ *  · `session_meta` — 会话身份记录（既有先例，ADR 0005 §3 表末两行）
+ *  · `compaction` — 摘了哪些事件、摘要插在哪（既有先例）
+ *  · `session_rewind` — 回退指针：整段历史的位置，origin 通道挂不上
+ *  · `session_meta_update` — 会话属性的增量，与消息历史正交
+ */
+export const CONTROL_RECORD_KINDS: readonly string[] = [
+  "session_meta",
+  "compaction",
+  "session_rewind",
+  "session_meta_update",
+];
+
+/** **存量登记：描述 agent 行为（或运行观察）的既有事件类型**。
+ *
+ *  AGENTS.md 的纪律是「新增能力优先走既有字段的 origin 通道，而不是新增事件类型」。
+ *  这份表把「已经这么做了、并且是有意为之」的存量逐条点名——它**不是白名单**，
+ *  而是「这一种为什么值得拥有自己的事件型」的登记册。新增一种事件却既不在
+ *  `CONTROL_RECORD_KINDS` 也不在这里，`scripts/lib/event-kind-face.ts` 会红。
+ *
+ *  加一条之前先回答：能不能挂到既有事件的**可选字段**上？
+ *  （`user_message.origin` 承载了 sidechat/goal/steering 三种来源，`tool_result.gate`
+ *  承载了全部权限判定留痕——两个正面教材。）挂不上才允许新开一种，并把理由写在这里。
+ *
+ *  分组的依据是**谁产生它**，不是重要性：
+ *  ① 对话与工具——agent 做了什么
+ *  ② 流程与判定——harness 对那一轮的裁决（计划/澄清/验证/权限/审批）
+ *  ③ 编排与子代理——多 agent 的生命周期
+ *  ④ 报告类——安全/影响/路由/自动化，各自是一份结构化产物
+ *  ⑤ 会话与交付状态——目标、截断、账户面、恢复、待办、错误
+ */
+export const DESCRIBES_AGENT_ACTION: readonly string[] = [
+  // ① 对话与工具
+  "user_message", "assistant_message", "assistant_delta", "thinking_delta",
+  "tool_call", "tool_result", "usage",
+  // ② 流程与判定
+  "clarify_requested", "plan_proposed", "plan_approved", "verify_result",
+  "approval_requested", "approval_resolved", "card_action", "diff_comment",
+  // ③ 编排与子代理
+  "agent_spawned", "agent_status", "agent_message", "agent_result",
+  // ④ 报告类
+  "security_report", "impact_report", "routing_decision",
+  "automation_triggered", "automation_skipped", "automation_completed",
+  // ⑤ 会话与交付状态
+  "goal_set", "goal_stopped", "goal_paused", "goal_resumed",
+  "turn_truncated", "turn_stop_missing", "surface_account",
+  "file_restored", "todo_updated", "error",
+];

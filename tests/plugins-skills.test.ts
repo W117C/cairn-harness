@@ -12,7 +12,6 @@ import {
 } from "../src/agent/plugins";
 import type { AgentEvent } from "../src/events";
 
-
 // F2 余项迁移（2026-11-13）：信任表不得落工作区（PluginRuntime 装载 fail loud 拒载）。
 // 共享一个工作区外的信任目录：本测试文件内复用，文件级 afterEach 清尾。
 let trustHome = "";
@@ -24,6 +23,7 @@ const trustRoot = async (): Promise<string> => {
   if (!trustHome) trustHome = await mkdtemp(join(tmpdir(), "dsh-trust-out-"));
   return trustHome;
 };
+
 function fx(...parts: string[]): string {
   return join(process.cwd(), "fixtures", "plugins", ...parts);
 }
@@ -187,6 +187,29 @@ describe("M2e skill：L2 资源索引（只列路径，不读内容）", () => {
     expect(out.output).toContain("assets/pic.bin");
     expect(out.output).not.toContain("RESOURCE_SECRET_BODY_GUIDE"); // L2 不自动读内容
     expect(out.output).not.toContain(ws); // 只递工作区相对路径，不递绝对路径
+    await rt.shutdown();
+    await rm(ws, { recursive: true, force: true });
+  }, 30_000);
+
+  it("资源索引按声明的深度帽停下（第 3 层文件可见，第 4 层不再下探）", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "m2e-skill-depth-"));
+    const skillDir = join(ws, ".agent", "skills", "deep");
+    await mkdir(join(skillDir, "references", "a", "b", "c"), { recursive: true });
+    await writeFile(join(skillDir, "SKILL.md"),
+      "---\nname: deep\ndescription: 深目录\n---\n正文\n", "utf8");
+    await writeFile(join(skillDir, "references", "a", "b", "three.md"), "x", "utf8");
+    await writeFile(join(skillDir, "references", "a", "b", "c", "four.md"), "x", "utf8");
+    const rt = await PluginRuntime.load({
+      projectSkillsDir: join(ws, ".agent", "skills"),
+      workspace: ws,
+      pluginDataRoot: join(ws, "data"),
+      trustFile: join(await trustRoot(), "trust.json"),
+    });
+    await rt.trustDecide("deep", true);
+    const out = rt.triggerSkill("/deep");
+    expect(out.ok).toBe(true);
+    expect(out.output).toContain("references/a/b/three.md");
+    expect(out.output).not.toContain("references/a/b/c/four.md");
     await rt.shutdown();
     await rm(ws, { recursive: true, force: true });
   }, 30_000);

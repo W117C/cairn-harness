@@ -27,6 +27,8 @@ async function tempRoot(): Promise<string> {
 function harness(opts: Partial<HookEngineOptions> & {
   fetchResponses?: Array<{ status: number; body: string } | { error: string; errorName?: string }>;
   mcpResponses?: Array<{ ok: boolean; output: string }>;
+  /** 永不返回，只在信号中止时失败：量「钩子自己的超时帽」是否真落到 mcp 档。 */
+  mcpHangs?: boolean;
 } = {}) {
   const calls: FetchCall[] = [];
   const mcpCalls: { plugin: string; server: string; tool: string; args: Record<string, unknown> }[] = [];
@@ -47,9 +49,14 @@ function harness(opts: Partial<HookEngineOptions> & {
       if ("error" in r) throw Object.assign(new Error(r.error), r.errorName === undefined ? {} : { name: r.errorName });
       return r;
     },
-    mcpCall: mcpResponses === undefined ? undefined : async (plugin, server, tool, args) => {
+    mcpCall: mcpResponses === undefined && opts.mcpHangs !== true ? undefined : async (plugin, server, tool, args, signal) => {
       mcpCalls.push({ plugin, server, tool, args });
-      const r = mcpResponses[Math.min(m, mcpResponses.length - 1)];
+      if (opts.mcpHangs === true) {
+        return await new Promise<never>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason instanceof Error ? signal.reason : new Error("aborted")), { once: true });
+        });
+      }
+      const r = mcpResponses![Math.min(m, mcpResponses!.length - 1)];
       m++;
       return r;
     },
@@ -86,19 +93,20 @@ describe("http handler：网络钩子真跑，并折进同一套决策语义", (
     expect(calls[0].headers["content-type"]).toBe("application/json");
   });
 
-  it("非 2xx 是非阻塞错误，状态码写进回执", async () => {
+  it("PreToolUse 非 2xx fail-closed，状态码写进回执", async () => {
     const { engine } = harness({
       hooks: [mk("PreToolUse", { type: "http", url: "https://policy.invalid/hook" })],
       fetchResponses: [{ status: 503, body: "upstream down" }],
     });
     const r = await engine.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
-    expect(r.blocked).toBe(false);
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("503");
     expect(r.ran).toBe(1);
     expect(r.errors.join(" ")).toContain("503");
     expect(r.errors.join(" ")).toContain("未被受理");
   });
 
-  it("超时报「中止」、对面拒报「未被受理」：两种失败不能说成一种", async () => {
+  it("PreToolUse 超时 fail-closed；「中止」与「未被受理」不能说成一种", async () => {
     const { engine } = harness({
       hooks: [mk("PreToolUse", { type: "http", url: "https://policy.invalid/slow" })],
       fetchResponses: [{ error: "The operation was timed out", errorName: "TimeoutError" }],
@@ -106,7 +114,8 @@ describe("http handler：网络钩子真跑，并折进同一套决策语义", (
     const r = await engine.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r.errors.join(" ")).toContain("超时被中止");
     expect(r.errors.join(" ")).not.toContain("强杀"); // 没有进程可杀：把 SIGKILL 抄进 http 的回执是假话
-    expect(r.blocked).toBe(false);
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("超时被中止");
   });
 
   it("网络异常只废这一条钩子：同事件其它 handler 照跑", async () => {
@@ -132,6 +141,8 @@ describe("http handler：网络钩子真跑，并折进同一套决策语义", (
     const r = await engine.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r.skipped).toBe(1);
     expect(r.errors.join(" ")).toContain("只读档");
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("只读档");
   });
 
   it("响应超 10k 与 command stdout 同一顶帽：全文落盘并报出路径", async () => {
@@ -161,6 +172,9 @@ describe("http handler：网络钩子真跑，并折进同一套决策语义", (
     expect(calls[0].url).toContain(secret); // 值确实上了线（作者写这道钩子就是为了带它）
     expect(r.errors.join(" ")).not.toContain(secret);
     expect(r.errors.join(" ")).toContain("${user_config.token}");
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).not.toContain(secret);
+    expect(r.blockReason).toContain("${user_config.token}");
   });
 
   it("http 钩子按事件用同一套超时帽（UserPromptSubmit 的短帽不是空的）", async () => {
@@ -233,7 +247,7 @@ describe("mcp_tool handler：只走本插件、已连接、裁剪后那张表", 
     expect(r.errors.join(" ")).toContain("tool_input.nope");
   });
 
-  it("MCP 结果体是 JSON 决策时同 command 生效；isError 走非阻塞错误", async () => {
+  it("MCP 结果体是 JSON 决策时同 command 生效；isError 在 PreToolUse fail-closed", async () => {
     const deny = harness({
       hooks: [mk("PreToolUse", { type: "mcp_tool", server: "gate", tool: "ask" })],
       mcpResponses: [{ ok: true, output: '{"decision":"block","reason":"nope"}' }],
@@ -246,16 +260,32 @@ describe("mcp_tool handler：只走本插件、已连接、裁剪后那张表", 
       mcpResponses: [{ ok: false, output: "server rejected" }],
     });
     const r2 = await err.engine.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
-    expect(r2.blocked).toBe(false);
+    expect(r2.blocked).toBe(true);
+    expect(r2.blockReason).toContain("server rejected");
     expect(r2.errors.join(" ")).toContain("server rejected");
   });
 
-  it("运行时没注入 MCP 调用面时如实失败，而不是静默跳过", async () => {
+  it("PreToolUse 运行时没注入 MCP 调用面时 fail-closed，而不是静默跳过", async () => {
     const { engine } = harness({ hooks: [mk("PreToolUse", { type: "mcp_tool", server: "gate", tool: "ask" })] });
     const r = await engine.run("PreToolUse", { event: "PreToolUse", tool_name: "glob", tool_args: {} });
     expect(r.skipped).toBe(1);
     expect(r.errors.join(" ")).toContain("MCP");
+    expect(r.blocked).toBe(true);
+    expect(r.blockReason).toContain("MCP");
   });
+
+  it("handler 的 timeout 也落到 mcp 档：到点是「中止」，不是「对面拒了」", async () => {
+    const { engine, mcpCalls } = harness({
+      hooks: [mk("PostToolUse", { type: "mcp_tool", server: "slow", tool: "wait", timeout: 1 })],
+      mcpHangs: true,
+    });
+    const t0 = Date.now();
+    const r = await engine.run("PostToolUse", { event: "PostToolUse", tool_name: "glob", tool_args: {} });
+    expect(Date.now() - t0).toBeLessThan(4_000);
+    expect(mcpCalls.length).toBe(1); // 调用确实发出去了，不是装载期被拒
+    expect(r.errors.join(" ")).toContain("超时被中止");
+    expect(r.errors.join(" ")).not.toContain("未被受理");
+  }, 10_000);
 
   it("只读档只放过标注了 readOnly 的工具，其余拒跑（钩子不是特权通道）", async () => {
     const handler = { type: "mcp_tool", server: "lint", tool: "check" } as HookHandlerDef;

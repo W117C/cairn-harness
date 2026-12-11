@@ -278,9 +278,7 @@ export class RuntimeLoader {
         }
         const read = await readFileBounded(abs, this.caps.maxFileBytes);
         if (!read.ok) {
-          if (read.reason !== "too-large") {
-            throw new LoadRefusedError(`${dir} 的 ${rel} 读不到——包内文本文件必须可读`);
-          }
+          if (read.reason === "too-large") total += read.size;
           throw new LoadRefusedError(`${dir} 的文本体量越过装载帽（单文件 ${String(this.caps.maxFileBytes)} / 总量 ${String(this.caps.maxTotalBytes)}）`);
         }
         total += read.bytes.byteLength;

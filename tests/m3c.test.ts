@@ -29,7 +29,7 @@ import {
   parseStages,
   parseVerdict,
   resolvePluginRole,
-} from "../src/agent/sequencer";
+} from "../src/agent/stage-roles";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "../src/agent/stuck";
 import { interruptedWorkers, respawnArgsFrom } from "../src/agent/recovery";
 import { applyCrashRecovery } from "../src/main/agent-runner";
@@ -189,6 +189,16 @@ describe("M3c sequencer 纯函数", () => {
     expect(parseVerdict("**Verdict**: PASS")).toBe("pass"); // 捕获组归一小写（verdict: PASS ≠ fail）
     expect(parseVerdict("正文中提到 verdict: pass 之前无换行锚不定")).toBe("unspecified");
     expect(parseVerdict("没有结论行")).toBe("unspecified");
+  });
+
+  it("parseVerdict：值前粗体与引用块写法（verdict: **pass** / > verdict: pass），正文中提到 verdict 不误判", () => {
+    expect(parseVerdict("verdict: **pass**")).toBe("pass");
+    expect(parseVerdict("verdict: **fail**")).toBe("fail");
+    expect(parseVerdict("## 评审\nverdict: **pass**\n其余无关行")).toBe("pass");
+    expect(parseVerdict("> verdict: pass")).toBe("pass");
+    expect(parseVerdict("> verdict: fail")).toBe("fail");
+    expect(parseVerdict("正文里提到 verdict: pass 这个词只是讨论契约")).toBe("unspecified");
+    expect(parseVerdict("本次 verdict: fail 是引用其它报告时的旧说法，不是本行契约")).toBe("unspecified");
   });
 
   it("concatStageTask：[harness] 标注 + 前环报告拼接 + 超长截断", () => {
@@ -367,12 +377,11 @@ describe("M3c 工具面裁剪与成本闸", () => {
     expect(WORKER_COMPACTION_CONFIG.ratio).toBe(0.95);
   });
 
-  it("成本闸：缺省零行为 / 单价 0 无效化 / 超限拒绝新 spawn 并落流警告", async () => {
-    // 缺省（无 budget）与单价 0：闸无效
+  it("成本闸：缺省零行为 / 已知价零用量不拦 / 超限拒绝新 spawn 并落流警告", async () => {
     const { orch: orchFree } = makeOrch({ model: () => scriptedWorkerModel([]) });
     expect(orchFree.budgetBlocked()).toBe(false);
-    const { orch: orchZeroPrice } = makeOrch({ budget: { maxUsd: 1, pricePerMTok: 0 }, model: () => scriptedWorkerModel([]) });
-    expect(orchZeroPrice.budgetBlocked()).toBe(false);
+    const { orch: orchKnown } = makeOrch({ budget: { maxUsd: 1, pricePerMTok: 0, priceModel: "glm-5.2" }, model: () => scriptedWorkerModel([]) });
+    expect(orchKnown.budgetBlocked()).toBe(false);
     // 有量有价：usage 累计 → 估价 ≥ 上限 → 拒绝
     const { orch, events } = makeOrch({
       budget: { maxUsd: 0.5, pricePerMTok: 1 }, // 1.1M token × $1/M = $1.1 ≥ $0.5
@@ -402,7 +411,7 @@ describe("M3c 工具面裁剪与成本闸", () => {
     expect(orch.budgetBlocked()).toBe(true);
   });
 
-  it("单价填了仍以单价为准（旧语义逐字保留）；估不出价 ⇒ 不拦但出声一次，不拿 $0 冒充实付", async () => {
+  it("单价填了仍以单价为准；估不出价 ⇒ fail-closed 拦住新 spawn，只出声一次", async () => {
     const { orch } = makeOrch({ budget: { maxUsd: 1, pricePerMTok: 1, priceModel: "claude-sonnet-5" }, model: () => scriptedWorkerModel([]) });
     await orch.appendProtocol({ type: "usage", inputTokens: 700_000, outputTokens: 400_000 } as AgentEvent);
     expect(orch.budgetEstimateUsd()).toBeCloseTo(1.1, 5); // 1.1M × $1/M，而不是价表的 $5.4
@@ -411,11 +420,11 @@ describe("M3c 工具面裁剪与成本闸", () => {
     try {
       const { orch: inert } = makeOrch({ budget: { maxUsd: 1, pricePerMTok: 0, priceModel: "not-a-model-in-table" }, model: () => scriptedWorkerModel([]) });
       await inert.appendProtocol({ type: "usage", inputTokens: 9_000_000, outputTokens: 9_000_000 } as AgentEvent);
-      expect(inert.budgetBlocked()).toBe(false); // 估不出 ⇒ 不假拦（钱是侧信道，闸缺位不得把成功变失败）
-      expect(inert.budgetBlocked()).toBe(false);
+      expect(inert.budgetBlocked()).toBe(true);
+      expect(inert.budgetBlocked()).toBe(true);
       const msgs = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("[budget]"));
       expect(msgs.length).toBe(1); // 只出声一次，不每次判闸都刷
-      expect(msgs[0]).toContain("不生效");
+      expect(msgs[0]).toContain("不可知");
       expect(msgs[0]).toContain("not-a-model-in-table");
     } finally {
       warn.mockRestore();

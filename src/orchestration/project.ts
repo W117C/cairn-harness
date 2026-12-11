@@ -80,7 +80,7 @@ export function projectOrchestration(events: readonly AgentEvent[]): Orchestrati
       }
       const plan = structuredClone(proposed);
       const controls = Object.fromEntries(
-        (plan.flow ? runtimeGroups(expandRuntimeFlow(plan.flow)) : []).map((group) => [group.id, {
+        (plan.flow ? runtimeGroups(expandRuntimeFlow(plan.flow, plan.bindings ?? {})) : []).map((group) => [group.id, {
           group_id: group.id,
           status: "pending",
           strategy: group.strategy,

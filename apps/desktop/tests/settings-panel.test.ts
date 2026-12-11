@@ -16,6 +16,7 @@ import {
 // （renderer bundle 反而不行——settings.ts 拖 node:fs/registry 进包，面板侧只能同形再推导，测试钉住等值）。
 import { PROVIDER_KINDS } from "../../../src/main/settings";
 import { envKeyOf } from "../../../src/providers/env-keys";
+import { STR } from "../src/renderer/strings";
 
 const panelSrc = readFileSync(new URL("../src/renderer/components/SettingsPanel.tsx", import.meta.url), "utf8");
 const appSrc = readAppSurface();
@@ -137,20 +138,21 @@ describe("searchCapabilityLabel（联网搜索状态行，三态文案判卷）"
     expect(searchCapabilityLabel({ search: { kind: "unset" } })).toContain("web_search 工具不会出现");
   });
 
-  it("已配：带回端点（用户要能看见配的是哪一家）", () => {
+  it("已配：状态行只说结论，地址收进「技术详情」", () => {
     const label = searchCapabilityLabel({ search: { kind: "ok" }, searchEndpoint: "https://searx.example/search?q={query}&format=json" });
-    expect(label).toContain("已配");
-    expect(label).toContain("https://searx.example/search?q={query}&format=json");
+    expect(label).toBe("联网搜索已配");
+    expect(label).not.toContain("https://");
   });
 
   it("已配但没带端点 URL：也说「已配」，不编一个地址", () => {
     expect(searchCapabilityLabel({ search: { kind: "ok" } })).toBe("联网搜索已配");
   });
 
-  it("配坏：把真实原因带出来（折成「未配」会让用户白找一遍配置）", () => {
+  it("配坏：状态行说人话，真实原因进「技术详情」", () => {
     const label = searchCapabilityLabel({ search: { kind: "broken", message: "Unexpected token" } });
-    expect(label).toContain("解析失败");
-    expect(label).toContain("Unexpected token");
+    expect(label).toContain("配置读取失败");
+    expect(label).not.toContain("Unexpected token");
+    expect(STR.provider.searchBrokenDetail).toContain("{reason}");
   });
 
   it("配法提示带 {query} 占位符（那是 loadSearchConfig 的硬判据，漏了照样不注入）", () => {
@@ -163,7 +165,7 @@ describe("设置页模态边界（背景不可达 + 焦点环绕 + 关闭恢复�
     expect(panelSrc).toContain("const SETTINGS_DENSITY: Readonly<Record<SectionId, \"single\" | \"table\" | \"compact\">>");
     expect(panelSrc).toContain('data-density={SETTINGS_DENSITY[section]}');
     expect(panelSrc).toContain("STR.design.settingsSearchHint");
-    const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const styles = readWorkbenchStyles();
     expect(styles).toContain('.sp-body[data-density="compact"] > .ss-page');
     expect(styles).toContain('.sp-search-hint');
   });
@@ -199,12 +201,10 @@ describe("设置页模态边界（背景不可达 + 焦点环绕 + 关闭恢复�
 
 
 // 2026-10-17：设置分区切换的进场（Claude 质感：短淡入，不弹跳）。
-import { readFileSync as readFs } from "node:fs";
-import { fileURLToPath as fileUrl } from "node:url";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 describe("设置页切换动效", () => {
   it(".ss-page 首绘淡入（120–160ms 区间）", () => {
-    const css = readFs(fileUrl(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.ss-page\s*{[^}]*animation:\s*fade-in var\(--t-fast\)/s);
   });
 });

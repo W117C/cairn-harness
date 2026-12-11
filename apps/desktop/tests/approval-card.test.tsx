@@ -2,12 +2,113 @@
 // 病灶实证：v1 重建样式表时 .btn 族整批漏移植 ⇒ 动作按钮裸文本；remember 卡把
 // `JSON.stringify(args)` 直接上屏（`{"trigger":"session_end_distill"}`）；风险 chip 英文且恒出。
 // 本文件判：describeAsk 人话单点（纯函数）+ SSR 真 HTML（标题/主体/chip 分级/按钮类/回归钉）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "./helpers/render";
+import { fire, reactPropsOf, type ElementNode } from "./helpers/dom-host";
 import { ApprovalCard } from "../src/renderer/components/ApprovalCard";
 import { describeAsk, patchHeadline } from "../src/renderer/components/cards";
 import type { AskPayload } from "../../../src/main/ipc-protocol";
+import { getStrings, setLocale } from "../src/renderer/state/locale";
+
+/** 三张决策卡（审批/澄清/方案）的动作次序必须一致：拒绝在前、主按钮钉最右（2026-11-02）。 */
+describe("决策卡动作次序统一", () => {
+  /** 取 `card-actions` 之后到文件末尾的区域（动作行总在卡片最后，且没有同级 div 干扰）。 */
+  const actionsHtml = (file: string): string => {
+    const src = readFileSync(new URL(`../src/renderer/components/${file}`, import.meta.url), "utf8");
+    const at = src.indexOf('className="card-actions"');
+    expect(at, `${file} 的动作行`).toBeGreaterThan(-1);
+    return src.slice(at);
+  };
+  /** 主按钮（btn primary）必须排在 spacer 之后＝钉在最右。 */
+  const primaryAfterSpacer = (block: string): boolean =>
+    block.indexOf("spacer") > -1 && block.lastIndexOf("btn primary") > block.lastIndexOf("spacer");
+
+  it("审批卡：官方 radio 组保持拒绝 / 总是允许 / 允许·本次的次序与语义", () => {
+    const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
+    expect(html).toContain('data-cds="Panel"');
+    expect(html).toContain('data-cds="AskUserQuestion"');
+    expect(html).toContain('role="radiogroup"');
+    const labels = [...html.matchAll(/<span class="ask-user-question-choice-label">([^<]*)<\/span>/g)].map((match) => match[1]);
+    expect(labels).toEqual(["拒绝", "总是允许", "允许 · 本次"]);
+    expect(html.indexOf(">拒绝<")).toBeLessThan(html.indexOf(">总是允许<"));
+    expect(html.indexOf(">总是允许<")).toBeLessThan(html.indexOf(">允许 · 本次<"));
+  });
+
+  it("英文 runtime 切换后审批动作与风险标签随 locale 更新", () => {
+    setLocale("en-US");
+    try {
+      const html = renderToStaticMarkup(<ApprovalCard ask={ask({ args: { command: "pnpm test" }, risk: "high" })} onDecide={() => undefined} />);
+      const labels = [...html.matchAll(/<span class="ask-user-question-choice-label">([^<]*)<\/span>/g)].map((match) => match[1]);
+      expect(labels).toEqual(["Reject", "Always allow", "Allow once"]);
+      expect(html).toContain("High risk");
+      expect(html).toContain("<h3>Run command</h3>");
+      expect(html).toContain("pnpm test");
+    } finally {
+      setLocale("zh-CN");
+    }
+  });
+
+  it("英文 shell 会话级授权明确限定当前命令并转发 session_kind", () => {
+    act(() => setLocale("en-US"));
+    try {
+      const host = document.createElement("div");
+      const decisions: Array<[boolean, string | undefined]> = [];
+      render(
+        <ApprovalCard
+          ask={ask({ tool: "run_shell", args: { command: "pnpm test" }, risk: "high" })}
+          onDecide={(value, scope) => { decisions.push([value, scope]); }}
+        />,
+        host,
+      );
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      act(() => { fire(initial[1]!, "onClick"); });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed[2]?.textContent).toContain("Allow this command for this session");
+      act(() => { fire(armed[2]!, "onClick"); });
+      expect(decisions).toEqual([[true, "session_kind"]]);
+    } finally {
+      act(() => setLocale("zh-CN"));
+    }
+  });
+
+  it("英文非 shell 会话级授权限定当前工具并转发 session_kind", () => {
+    act(() => setLocale("en-US"));
+    try {
+      const host = document.createElement("div");
+      const decisions: Array<[boolean, string | undefined]> = [];
+      render(
+        <ApprovalCard
+          ask={ask({ tool: "write_file", args: { path: "src/a.ts" }, risk: "high" })}
+          onDecide={(value, scope) => { decisions.push([value, scope]); }}
+        />,
+        host,
+      );
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      act(() => { fire(initial[1]!, "onClick"); });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed[2]?.textContent).toContain("Allow this tool for this session");
+      act(() => { fire(armed[2]!, "onClick"); });
+      expect(decisions).toEqual([[true, "session_kind"]]);
+    } finally {
+      act(() => setLocale("zh-CN"));
+    }
+  });
+
+  it("澄清卡：提示 → spacer → 提交回答（主钮最右，与审批卡同序）", () => {
+    const block = actionsHtml("ClarifyCard.tsx");
+    expect(primaryAfterSpacer(block)).toBe(true);
+    expect(block.indexOf("consequence")).toBeLessThan(block.indexOf("spacer"));
+  });
+
+  it("方案卡：拒绝 → spacer → 提示 → 批准方案（主钮最右，与审批卡同序）", () => {
+    const block = actionsHtml("PlanCard.tsx");
+    expect(primaryAfterSpacer(block)).toBe(true);
+    expect(block.indexOf("拒绝")).toBeLessThan(block.indexOf("btn primary"));
+  });
+});
 
 /** 三张决策卡（审批/澄清/方案）的动作次序必须一致：拒绝在前、主按钮钉最右（2026-11-02）。 */
 describe("决策卡动作次序统一", () => {
@@ -69,6 +170,16 @@ describe("describeAsk（批准卡人话单点）", () => {
     expect(d.title).toBe("写入全局记忆");
     expect(d.subject).toContain("跨项目记忆");
     expect(d.body).toBeUndefined();
+  });
+
+  it("英文目录覆盖补丁、记忆、附件与未知工具标题", () => {
+    const copy = getStrings("en-US").gate;
+    expect(describeAsk({ tool: "apply_patch", args: { patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new" } }, copy).subject).toContain("1 file");
+    expect(describeAsk({ tool: "remember", args: { scope: "global", kind: "decision", topic: "d1" } }, copy))
+      .toEqual({ title: "Write global memory", subject: "Decision “d1”" });
+    expect(describeAsk({ tool: "attachment", args: { paths: ["/tmp/a.txt"], autoApprovedImages: 2 } }, copy).subject)
+      .toBe("1 item · 2 images auto-approved");
+    expect(describeAsk({ tool: "mystery_tool", args: {} }, copy).title).toBe("Approval required");
   });
 
   it("web_fetch 出网地址入 subject；名单外工具保留 JSON 兜底（可诊断性）", () => {
@@ -206,12 +317,19 @@ describe("ApprovalCard SSR（重设计后）", () => {
     expect(html).toContain("写入全局记忆");
   });
 
-  it("动作行按钮带 .btn 类，且样式表对四档都有定义（v1 漏移植回归钉）", () => {
+  it("动作行使用官方 radio 语义，选中/焦点样式与既有按钮词汇都仍在", () => {
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
-    expect(html).toContain('class="btn primary"');
-    expect(html).toContain('class="btn secondary"');
-    expect(html).toContain('class="btn ghost"');
+    expect(html).toContain('role="radio"');
+    expect(html).toContain('aria-checked="false"');
+    expect(html).toContain('class="ask-user-question-choice"');
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const officialCss = readFileSync(new URL("../src/renderer/components/conversation/conversation.css", import.meta.url), "utf8");
+    expect(officialCss).toContain(".ask-user-question-choice.on");
+    // 2026-12-05：3A-2 删掉了 .ask-user-question-choice:focus-visible —— 它写 2px --accent-brand，
+    // 被全局 :focus-visible(!important) 1px 中性环压过，是死规则且与 DESIGN.md §4.4 冲突。
+    // 焦点环契约改由 tests/focus-ring.test.ts 与全局规则守。这里只钉三档 tone 仍在。
+    expect(officialCss).toContain('.ask-user-question-choice[data-tone="primary"]');
+    expect(officialCss).toContain('.ask-user-question-choice[data-tone="ghost"]');
     for (const sel of [".btn {", ".btn.primary", ".btn.secondary", ".btn.ghost", ".btn.danger-text", ".chip.risk", ".chip.danger", ".chip.wait", ".note-net", ".opt {", ".card-head h3"]) {
       expect(css).toContain(sel);
     }
@@ -274,9 +392,107 @@ describe("P3-1 审批卡键盘（⏎ 允许一次；Esc 维持既有口径）", 
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     expect(html).toContain('tabindex="0"');
   });
-  it("Esc 不做决议保留：卡面明示文案与安全口径不动（防误触 + 不与全局 Esc 语义打架）", () => {
-    expect(src).toContain("Esc 不做决议");
+  it("Esc 不做决议保留：卡面明示文案与安全口径不动（3A-2 文案改「按 Esc 稍后决定」）", () => {
+    // 源码侧钉「用的是共享词表键」而不是硬编码串（比原来的字面量包含更明确）；
+    // 文案本身由下面渲染态的精确匹配 + 词表断言双重钉住。
+    expect(src).toContain("strings.gate.escHint");
+    const gate = readFileSync(new URL("../src/renderer/strings-gate.ts", import.meta.url), "utf8");
+    expect(gate).toContain('escHint: "按 Esc 稍后决定"');
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
-    expect(html).toContain("Esc 不做决议");
+    expect(html).toContain("按 Esc 稍后决定");
+  });
+});
+
+describe("审批卡 radio 键盘导航不提交决议", () => {
+  const navigationCases = [
+    { key: "ArrowRight", from: 1, to: 2, approved: true },
+    { key: "ArrowLeft", from: 0, to: 2, approved: true },
+    { key: "ArrowUp", from: 0, to: 2, approved: true },
+    { key: "ArrowDown", from: 2, to: 0, approved: false },
+    { key: "Home", from: 2, to: 0, approved: false },
+    { key: "End", from: 0, to: 2, approved: true },
+  ] as const;
+
+  it.each(navigationCases)("$key 只移动选择与焦点；显式点击才决定", ({ key, from, to, approved }) => {
+    const host = document.createElement("div");
+    const decisions: Array<[boolean, string | undefined]> = [];
+    render(
+      <ApprovalCard
+        ask={ask({ tool: "run_shell", args: { command: "pnpm test" }, risk: "medium" })}
+        onDecide={(value, scope) => { decisions.push([value, scope]); }}
+      />,
+      host,
+    );
+    const radios = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+    expect(radios).toHaveLength(3);
+    const handler = reactPropsOf(radios[from])?.onKeyDown;
+    expect(typeof handler).toBe("function");
+    act(() => {
+      (handler as (event: { key: string; preventDefault(): void }) => void)({ key, preventDefault() {} });
+    });
+    expect(decisions, `${key} 不得提交审批决议`).toEqual([]);
+    expect(radios[to]?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(radios[to]);
+
+    act(() => { fire(radios[to], "onClick"); });
+    expect(decisions).toEqual([[approved, undefined]]);
+  });
+
+  it("总是允许确认项展开与超时恢复都把焦点留在 radio 组", () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement("div");
+      render(<ApprovalCard ask={ask({})} onDecide={() => undefined} />, host);
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      const group = host.querySelector('[data-cds="AskUserQuestion"]') as unknown as ElementNode;
+      const onFocusCapture = reactPropsOf(group)?.onFocusCapture as ((event: unknown) => void) | undefined;
+      act(() => {
+        initial[1]?.focus();
+        onFocusCapture?.({ target: initial[1] });
+        fire(initial[1]!, "onClick");
+        initial[1]?.blur();
+      });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(armed).toHaveLength(5);
+      expect(document.activeElement).toBe(armed[0]);
+
+      armed[4]?.focus();
+      onFocusCapture?.({ target: armed[4] });
+      armed[4]?.blur();
+      act(() => { vi.advanceTimersByTime(2500); });
+      const restored = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(restored).toHaveLength(3);
+      expect(document.activeElement).toBe(restored[1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("焦点以 null relatedTarget 离开到 body 后，超时恢复不抢焦点", () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement("div");
+      render(<ApprovalCard ask={ask({})} onDecide={() => undefined} />, host);
+      const initial = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      const group = host.querySelector('[data-cds="AskUserQuestion"]') as unknown as ElementNode;
+      const onFocusCapture = reactPropsOf(group)?.onFocusCapture as ((event: unknown) => void) | undefined;
+      act(() => {
+        initial[1]?.focus();
+        onFocusCapture?.({ target: initial[1] });
+        fire(initial[1]!, "onClick");
+        initial[1]?.blur();
+      });
+      const armed = [...host.querySelectorAll('[role="radio"]')] as unknown as ElementNode[];
+      expect(document.activeElement).toBe(armed[0]);
+      onFocusCapture?.({ target: armed[0] });
+      const onBlurCapture = reactPropsOf(group)?.onBlurCapture as ((event: unknown) => void) | undefined;
+      expect(onBlurCapture).toBeTypeOf("function");
+      onBlurCapture?.({ currentTarget: group, relatedTarget: null });
+      armed[0]?.blur();
+      act(() => { vi.advanceTimersByTime(2500); });
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

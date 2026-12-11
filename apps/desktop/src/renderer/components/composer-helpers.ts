@@ -7,9 +7,9 @@ import { STR } from "../strings";
 /** 拖放路径（蓝本 §3.1）：走 preload 的 webUtils 桥（pathForFile）；桥缺席（旧 preload）返回
  *  null——不造假路径（宁可不加引用，也不添一条主进程必拒的伪路径）。 */
 export function filePathOf(file: File): string | null {
-  const api = window.agent as unknown as { pathForFile?: (f: File) => string };
+  const api = (globalThis as { window?: { agent?: { pathForFile?: (f: File) => string } } }).window?.agent;
   try {
-    const p = api.pathForFile?.(file);
+    const p = api?.pathForFile?.(file);
     return p !== undefined && p !== "" ? p : null;
   } catch {
     return null;
@@ -20,6 +20,13 @@ export function filePathOf(file: File): string | null {
  *  空输入下只留打断钮，不摆一枚禁用的灰钟（v7.1 业主裁；旧形态是常驻 + disabled）。 */
 export function showQueueButton(running: boolean, canSend: boolean): boolean {
   return running && canSend;
+}
+
+/** 「插话」钮的显隐判据（纯函数，判卷锚，2026-12-07 业主裁）：运行中、有话说、且**没有附件**。
+ *  插话是显式动作（回车在运行中默认排队，见 send-queue.steerRouteOf）；带附件的消息只能走下一轮
+ *  （要过引用校验与装载），摆一颗点下去会变成排队的插话钮就是按钮在说谎。 */
+export function showSteerButton(running: boolean, canSend: boolean, attachmentCount: number): boolean {
+  return running && canSend && attachmentCount === 0;
 }
 
 /** 附件 chip 图标分类（纯函数，判卷锚）：图片族按扩展名认，其余文件兜底（目录由 kind 决定）。 */

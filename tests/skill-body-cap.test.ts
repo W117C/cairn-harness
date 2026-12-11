@@ -6,9 +6,9 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+
   PluginRuntime, SKILL_REMOUNT_TOKENS_PER_SKILL, clampSkillBody, estimateTokens,
 } from "../src/agent/plugins";
-
 
 // F2 余项迁移（2026-11-13）：信任表不得落工作区（PluginRuntime 装载 fail loud 拒载）。
 // 共享一个工作区外的信任目录：本测试文件内复用，文件级 afterEach 清尾。
@@ -21,6 +21,7 @@ const trustRoot = async (): Promise<string> => {
   if (!trustHome) trustHome = await mkdtemp(join(tmpdir(), "dsh-trust-out-"));
   return trustHome;
 };
+
 async function runtimeWithBody(body: string): Promise<{ rt: PluginRuntime; root: string }> {
   const root = await mkdtemp(join(tmpdir(), "skill-cap-"));
   const projectDir = join(root, "project");

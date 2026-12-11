@@ -1,6 +1,6 @@
 {
   "name": "cairn-harness",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.21.0",
@@ -25,9 +25,11 @@
     "node": ">=20.11.0 <25"
   },
   "scripts": {
+    "hooks:install": "node -e \"const{copyFileSync,chmodSync}=require('fs');const{execSync}=require('child_process');const h=execSync('git rev-parse --git-path hooks').toString().trim();copyFileSync('scripts/hooks/pre-push',h+'/pre-push');chmodSync(h+'/pre-push',0o755);console.log('installed pre-push →',h)\"",
     "gates": "node --import tsx scripts/gates.ts --public",
     "mutate-needles-check": "node --import tsx scripts/mutate-verify.mjs --check-needles",
     "facts": "node --import tsx scripts/facts.ts",
+    "smoke:list": "node --import tsx scripts/smoke-list.ts",
     "perf-summary": "node --import tsx scripts/perf-summarize.ts",
     "prompt-cost": "node --import tsx scripts/prompt-cost.ts",
     "tool-choice": "node --import tsx scripts/tool-choice.ts",
@@ -65,6 +67,8 @@
     "head-import-check": "node --import tsx scripts/head-import-face.ts",
     "head-cert-check": "node --import tsx scripts/head-cert.ts --tree=.worktrees/gate-head-cert",
     "mutate-verify": "node --import tsx scripts/mutate-verify.mjs --in-worktree=.worktrees/gate-mutate-verify",
+    "evolution-gate": "node --import tsx scripts/evolution-gate.ts",
+    "module-wiring-check": "node --import tsx scripts/module-wiring-check.ts",
     "bench": "node --import tsx scripts/loop-eval.ts --tasks fixtures/bench/tasks.json --reps 1 --max-steps 25 --out outputs/bench",
     "eval-report": "node --import tsx scripts/eval/report.ts",
     "bench:long30": "node --import tsx scripts/loop-eval.ts --tasks fixtures/bench/tasks-long30.json --reps 1 --max-steps 35 --out outputs/bench-long30",
@@ -73,6 +77,7 @@
     "bench-judge-spec-check": "node --import tsx scripts/bench-judge-spec.ts --check",
     "renderer-layer-check": "node --import tsx scripts/renderer-layer-check.ts",
     "event-semantics-check": "node --import tsx scripts/event-semantics-check.ts",
+    "event-kind-check": "node --import tsx scripts/event-kind-check.ts",
     "session-semantics-check": "node --import tsx scripts/session-semantics-check.ts",
     "session-search-check": "node --import tsx scripts/session-search-check.ts",
     "context-quality-eval": "node --import tsx scripts/context-quality-eval.ts",
@@ -81,8 +86,8 @@
     "a2a-server": "node --import tsx scripts/a2a-server.ts",
     "lsp-status": "node --import tsx scripts/lsp-status.ts",
     "motion-policy-check": "node --import tsx scripts/motion-policy-check.ts",
-    "verify": "node --import tsx scripts/gates.ts --public",
-    "gates:all": "node --import tsx scripts/gates.ts"
+    "gates:all": "node --import tsx scripts/gates.ts",
+    "verify": "node --import tsx scripts/gates.ts --public"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

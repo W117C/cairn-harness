@@ -10,14 +10,13 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { skillRecallSuffix, expandSkillInvocation, skillInvokeName } from "../src/agent/plugins/skills";
 import { PluginRuntime } from "../src/agent/plugins";
 import { read_file } from "../src/tools/read_file";
 import type { SkillEntry } from "../src/agent/plugins/types";
 import type { ToolContext } from "../src/tools/base";
-
 
 // F2 余项迁移（2026-11-13）：信任表不得落工作区（PluginRuntime 装载 fail loud 拒载）。
 // 共享一个工作区外的信任目录：本测试文件内复用，文件级 afterEach 清尾。
@@ -30,6 +29,7 @@ const trustRoot = async (): Promise<string> => {
   if (!trustHome) trustHome = await mkdtemp(join(tmpdir(), "dsh-trust-out-"));
   return trustHome;
 };
+
 let ws = "";
 const relInside = ".agent/plugins/p/skills/big/SKILL.md";
 

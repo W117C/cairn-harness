@@ -8,7 +8,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // 注：原文件此处引 `../src/renderer/projections` 的五个符号（token 归因分解与 promote 徽标）。
 // 那个模块随 core-only 迁移删除（`69fbb0d`），所以本文件只恢复**核心 agent 逻辑**那批用例；
 // 徽标/分解那 3+2 处断言不重建（下面两处 promote 用例里各删一小段，理由就写在那里）。
@@ -17,6 +17,7 @@ import {
   SIDECHAT_FORBIDDEN_TOOLS,
   SIDECHAT_PROJECTION_ROUNDS,
   buildMainProjection,
+  compactSidechatHistory,
   derivePromotionContent,
   extractAtRefs,
   promoteToMain,
@@ -25,7 +26,11 @@ import {
   scriptedSidechatModel,
   sidechatHistoryBudget,
   sidechatToolSpecs,
+  type SidechatModel,
 } from "../src/agent/sidechat";
+import type { SummarizerInput } from "../src/agent/compaction";
+import type { ProviderCall } from "../src/providers";
+import type { Tool } from "../src/tools/base";
 import { createEventLog, numericCompactionIds, replay, type AgentEvent, type UserMessageEvent } from "../src/events";
 import { projectContext } from "../src/agent/context";
 import { composeTurnMessages } from "../src/agent/session-provider";
@@ -390,7 +395,198 @@ describe("M2g sidechat 自身历史预算 + 压缩（§7.5）", () => {
     }
   }
   const TIGHT = { inputLimit: 3_000, maxOutputReserve: 500, ratio: 0.5, tailMinTokens: 100, tailMaxTokens: 300, minProgress: 0.05, summaryCapTokens: 2_000 };
+  const CANCEL_TIGHT = { ...TIGHT, inputLimit: 100_000, ratio: 0.05 };
   const mockSummarizer = async (): Promise<{ text: string }> => ({ text: "## Objective\n- 旁路会话自身历史压缩（单测冻结摘要）\n" });
+
+  async function outcomeWithin(pending: Promise<unknown>, ms = 500): Promise<"resolved" | "rejected" | "timeout"> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        pending.then(() => "resolved" as const, () => "rejected" as const),
+        new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), ms); }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  it("压缩摘要收到取消信号，取消后不落 compaction", async () => {
+    const d = await mkTmp();
+    const sidechatDir = join(d, "sidechats", "cancel-compact");
+    await seedOwnHistory(sidechatDir);
+    const controller = new AbortController();
+    let seenSignal: AbortSignal | undefined;
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const summarizer = async (input: SummarizerInput): Promise<{ text: string }> => {
+      seenSignal = input.signal;
+      started();
+      await blocked;
+      return { text: "迟到摘要" };
+    };
+    const pending = compactSidechatHistory({
+      sidechatLogPath: join(sidechatDir, "events.jsonl"),
+      summarizer,
+      config: CANCEL_TIGHT,
+      signal: controller.signal,
+    });
+    await entered;
+    controller.abort();
+    const verdict = await outcomeWithin(pending);
+    release();
+    await pending.catch(() => {});
+    expect(verdict).toBe("rejected");
+    expect(seenSignal).toBe(controller.signal);
+    expect((await replay(join(sidechatDir, "events.jsonl"))).some((e) => e.type === "compaction")).toBe(false);
+  });
+
+  it("本轮压缩期间取消会拒绝，不吞成失败后继续调用模型", async () => {
+    const d = await mkTmp();
+    const sidechatDir = join(d, "sidechats", "cancel-turn-compact");
+    await seedOwnHistory(sidechatDir);
+    const controller = new AbortController();
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const model = vi.fn(scriptedSidechatModel([{ type: "assistant_message", content: "不该调用" }]));
+    const pending = runSidechatTurn({
+      sidechatDir,
+      mainLogPath: join(d, "main.jsonl"),
+      workspace: d,
+      message: "继续追问",
+      model,
+      summarizer: async () => {
+        started();
+        await blocked;
+        return { text: "迟到摘要" };
+      },
+      compactionConfig: CANCEL_TIGHT,
+      signal: controller.signal,
+    });
+    await entered;
+    controller.abort();
+    const verdict = await outcomeWithin(pending);
+    release();
+    await pending.catch(() => {});
+    expect(verdict).toBe("rejected");
+    expect(model).not.toHaveBeenCalled();
+    expect((await replay(join(sidechatDir, "events.jsonl"))).some((e) => e.type === "compaction")).toBe(false);
+  });
+
+  it("模型在途收到取消信号，拒绝后不落 assistant 输出", async () => {
+    const d = await mkTmp();
+    const sidechatDir = join(d, "sidechats", "cancel-model");
+    await mkdir(sidechatDir, { recursive: true });
+    const controller = new AbortController();
+    let seenSignal: AbortSignal | undefined;
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const model: SidechatModel = async function* (_messages, _tools, call?: ProviderCall) {
+      seenSignal = call?.signal;
+      started();
+      await Promise.race([
+        blocked,
+        new Promise<void>((resolve) => call?.signal?.addEventListener("abort", () => resolve(), { once: true })),
+      ]);
+      call?.signal?.throwIfAborted();
+      yield { type: "assistant_message", content: "迟到回答" } as const;
+    };
+    const pending = runSidechatTurn({
+      sidechatDir,
+      mainLogPath: join(d, "main.jsonl"),
+      workspace: d,
+      message: "问一句",
+      model,
+      signal: controller.signal,
+    });
+    await entered;
+    controller.abort();
+    const verdict = await outcomeWithin(pending);
+    release();
+    await pending.catch(() => {});
+    expect(verdict).toBe("rejected");
+    expect(seenSignal).toBe(controller.signal);
+    expect((await replay(join(sidechatDir, "events.jsonl"))).some((e) => e.type === "assistant_message")).toBe(false);
+  });
+
+  // 2026-12-02 登记为**已知并发不稳定**（单跑 3/3 绿，全量 8 worker 下偶发红）：
+  // 这条用例在同一个 tick 里 `controller.abort()` 然后连 yield 两条事件，
+  // 「abort 已生效」与「usage 是否已写入 events.jsonl」之间的先后取决于磁盘 I/O 调度。
+  // 8 个 vitest worker 抢 I/O 时，写入可能晚于 replay() 的读取，于是 usage 那条暂时不可见。
+  // 被测行为本身是对的（usage 落账、迟到 assistant 被拦），没有产品缺陷。
+  // 放宽 timeout 挡不住竞态，所以这里只显式标注，不去改断言语义（改断言会让它失去意义）。
+  it("取消后已收到的 usage 仍如实落账，迟到 assistant 仍被拦下", { timeout: 20_000 }, async () => {
+    const d = await mkTmp();
+    const sidechatDir = join(d, "sidechats", "cancel-usage");
+    await mkdir(sidechatDir, { recursive: true });
+    const controller = new AbortController();
+    const model: SidechatModel = async function* () {
+      controller.abort();
+      yield { type: "usage", inputTokens: 17, outputTokens: 5 } as const;
+      yield { type: "assistant_message", content: "迟到回答" } as const;
+    };
+    await expect(runSidechatTurn({
+      sidechatDir,
+      mainLogPath: join(d, "main.jsonl"),
+      workspace: d,
+      message: "问一句",
+      model,
+      signal: controller.signal,
+    })).rejects.toThrow();
+    const events = await replay(join(sidechatDir, "events.jsonl"));
+    expect(events).toContainEqual(expect.objectContaining({ type: "usage", inputTokens: 17, outputTokens: 5 }));
+    expect(events.some((event) => event.type === "assistant_message")).toBe(false);
+  });
+
+  // 同「取消后已收到的 usage 仍如实落账」一族：abort 与 events.jsonl 的写入先后
+  // 取决于磁盘 I/O 调度，8 worker 并发下 replay() 可能读早，读到半截事件对。
+  // 根因已在 appendSidechatEvent 修掉（结构性事实等落盘再抛，见 PROGRESS 第 1364 页）；
+  // 本用例保留原断言形状，继续钉「工具结果与回执成对」。
+  it("取消时已启动工具的真实结果仍落盘，调用与回执保持成对", { timeout: 20_000 }, async () => {
+    const d = await mkTmp();
+    const sidechatDir = join(d, "sidechats", "cancel-tool-result");
+    await mkdir(sidechatDir, { recursive: true });
+    const controller = new AbortController();
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const tool: Tool = {
+      name: "read_file",
+      async run() {
+        started();
+        await blocked;
+        return { ok: true, output: "真实工具结果" };
+      },
+    };
+    const pending = runSidechatTurn({
+      sidechatDir,
+      mainLogPath: join(d, "main.jsonl"),
+      workspace: d,
+      message: "读一下",
+      model: scriptedSidechatModel([
+        { type: "tool_call", id: "call-1", name: "read_file", args: { path: "src/x.ts" } },
+        { type: "assistant_message", content: "迟到回答" },
+      ]),
+      tools: { read_file: tool },
+      signal: controller.signal,
+    });
+    await entered;
+    controller.abort();
+    release();
+    await expect(pending).rejects.toThrow();
+    const events = await replay(join(sidechatDir, "events.jsonl"));
+    expect(events).toContainEqual(expect.objectContaining({ type: "tool_call", id: "call-1" }));
+    expect(events).toContainEqual(expect.objectContaining({
+      type: "tool_result", callId: "call-1", ok: true, output: "真实工具结果",
+    }));
+    expect(events.some((event) => event.type === "assistant_message")).toBe(false);
+  });
 
   it("超预算触发自身 compaction，compaction 事件记在自己流内，主会话字节不变", async () => {
     const d = await mkTmp();

@@ -32,6 +32,25 @@ describe("redactSecrets 全局掩码（E-2 回归）", () => {
     expect(r.text).toBe("hello world");
     expect(r.findings).toHaveLength(0);
   });
+
+  it("HTTP Authorization 头：Bearer / Basic 的凭据都掩掉（scheme 逐字留着）", () => {
+    const bearer = "abcdefghijklmnopqrstuvwxyz";
+    const basic = "dXNlcjpwYXNzd29yZA==";
+    const r = redactSecrets(`curl -H "Authorization: Bearer ${bearer}" -H "Proxy-Authorization: Basic ${basic}"`);
+    expect(r.text).not.toContain(bearer);
+    expect(r.text).not.toContain(basic);
+    expect(r.text).toContain("Bearer");
+    expect(r.text).toContain("Basic");
+    expect(r.findings.some((f) => f.ruleId === "secret.http_auth")).toBe(true);
+  });
+
+  it("同一密钥重复出现：全部掩掉（去重不改变输出语义）", () => {
+    const token = "sk-" + "E".repeat(24);
+    const text = Array.from({ length: 64 }, () => `key=${token}`).join("\n");
+    const r = redactSecrets(text);
+    expect(r.text).not.toContain(token);
+    expect(r.text.split("****").length).toBeGreaterThanOrEqual(65);
+  });
 });
 
 // 高熵候选的**边界**（2026-09-22 量测）：旧字符集 `[A-Za-z0-9+/=_-]` 把 `=` 和 `/` 也算进候选，

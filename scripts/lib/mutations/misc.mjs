@@ -34,7 +34,7 @@ export const MUTATIONS = [
     config: "apps/desktop/vitest.config.ts",
     desc: "分岔忽略 forceQueue ⇒ 「加入队列」钮点下去实际把话插进当前轮：按钮在说谎，而两种结局在界面上长得一样",
     apply: (s) => s.replace('  if (input.forceQueue) return "queue";', "  // mutated"),
-    expectFail: "★ forceQueue（点「加入队列」钮）⇒ queue：按钮写着「加入队列」就必须真排队",
+    expectFail: "★ forceQueue 与 forceSteer 同给 ⇒ queue：显式排队高于一切插话条件",
   },
   {
     id: "desktop-steer-accept-undefined-as-ok",
@@ -175,19 +175,22 @@ export const MUTATIONS = [
     config: "apps/desktop/vitest.config.ts",
     desc: "孤儿行的未提交改动标记恒假 ⇒ 清理前看不见自己会丢什么：确认框只有一句泛泛的「未提交改动无法恢复」，"
       + "而当前这棵树到底是干净还是攒着活，界面一个字不说（数据丢失面的信息缺口）",
-    apply: (s) => s.replace("const dirty = props.snap.details?.find((d) => d.name === name)?.dirty === true;", "const dirty = false;"),
+    // 2026-11-14 改指：第 1107/1146 页把逐行 find 换成按 details 记忆的 Map；旧针脚不再命中。
+    apply: (s) => s.replace("const dirty = dirtyByName.get(name) === true;", "const dirty = false;"),
     expectFail: "工作树页：孤儿逐条列出 + 清理按钮；空态不摆假列表",
   },
   {
     id: "license-label-always-inactive",
-    src: "apps/desktop/src/renderer/components/settings-sections.tsx",
+    // 2026-11-14 改指：licenseLabel 已随拆分搬到 components/settings/AboutSection.tsx，
+    // 文案也换成 STR.about.* 单一事实源；旧针脚（settings-sections.tsx 里的字符串拼接版）不再命中。
+    src: "apps/desktop/src/renderer/components/settings/AboutSection.tsx",
     test: "apps/desktop/tests/settings-sections.test.tsx",
     config: "apps/desktop/vitest.config.ts",
     desc: "许可证有效也显示「未激活」⇒ 用户以为自己的 license 没生效，而主进程其实验过了；"
       + "四态被压成一态，设置页的「许可证」行就成了装饰",
     apply: (s) => s.replace(
-      'case "valid": return state.expiresAt === null ? "有效 · " + state.licensee : "有效 · " + state.licensee + " · 至 " + licenseDate(state.expiresAt);',
-      'case "valid": return "未激活";',
+      '    case "valid": return state.expiresAt === null ? STR.about.licenseValid.replace("{licensee}", state.licensee) : STR.about.licenseValidUntil.replace("{licensee}", state.licensee).replace("{date}", licenseDate(state.expiresAt));',
+      '    case "valid": return "未激活";',
     ),
     expectFail: "valid / expired / invalid / inactive 各有话说，未读取不冒充未激活",
   },
@@ -217,7 +220,7 @@ export const MUTATIONS = [
     test: "tests/worktree-pure.test.ts",
     desc: "diff_ref 解析放开 .agents/wt-* 前缀 ⇒ `../` 或任意路径能进「查看 worker 改动」；"
       + "主进程虽然随后有 startsWith 兜底，但形状闸是第一道也是唯一贴着解析器的闸（别把安全押在第二道）",
-    apply: (s) => s.split(String.raw`/^(\.agents\/wt-[A-Za-z0-9_-]+)@([0-9a-f]{7,40})$/`).join("/^(.+)@([0-9a-f]{7,40})$/"),
+    apply: (s) => s.replace('/^(\\.agents\\/wt-[A-Za-z0-9_-]+)@([0-9a-f]{7,40})$/', '/^(.+)@([0-9a-f]{7,40})$/'),
     expectFail: "只认 .agents/wt-<id>@<hex>；路径穿越/非 hex/空串一律 null",
   },
   {
@@ -268,5 +271,47 @@ export const MUTATIONS = [
       + "取 `.dirname` 会得 undefined 并当场 TypeError。评审 §2.3 R2 的原形状（当时 `>=20.3.0`）",
     apply: (s) => s.replace('"node": ">=20.11.0 <25"', '"node": ">=20.3.0 <25"'),
     expectFail: "真仓：下限覆盖全部已用特性（缺口为 0）",
+  },
+  {
+    id: "sidechat-cancel-uses-live-root",
+    src: "apps/desktop/src/renderer/components/SidechatPane.tsx",
+    test: "apps/desktop/tests/sidechat-pane-index.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "停止按钮改用当前 props 的父会话/工作区 ⇒ 在途期间切项目后取消指向新根，原请求继续跑",
+    apply: (s) => s.replace(
+      "window.agent.sidechatCancel(target.id, target.parentSessionId, target.workspace)",
+      "window.agent.sidechatCancel(target.id, props.sessionId ?? undefined, workspace)",
+    ),
+    expectFail: "停止始终瞄准发问的那条 sidechat，且在途时不许切换会话",
+  },
+  {
+    id: "sidechat-session-switch-not-disabled",
+    src: "apps/desktop/src/renderer/components/SidechatPane.tsx",
+    test: "apps/desktop/tests/sidechat-pane-index.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "在途时会话芯片仍可切换 ⇒ 停止目标与当前显示分家，用户看到一条、实际停另一条",
+    apply: (s) => s.replace(
+      '            title={`${s.lines} 行 · 独立于主会话存放`}\n            disabled={busy}',
+      '            title={`${s.lines} 行 · 独立于主会话存放`}\n            disabled={false}',
+    ),
+    expectFail: "停止始终瞄准发问的那条 sidechat，且在途时不许切换会话",
+  },
+  {
+    id: "sidechat-refresh-view-guard-dropped",
+    src: "apps/desktop/src/renderer/components/SidechatPane.tsx",
+    test: "apps/desktop/tests/sidechat-pane-index.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "刷新响应去掉视图身份闸 ⇒ 切项目后旧工作区快照覆盖新工作区",
+    apply: (s) => s.split("if (viewKeyRef.current !== key || seq !== refreshSeq.current) return;").join("if (false) return;"),
+    expectFail: "切换工作区后不接受旧请求的快照或旧完成回调",
+  },
+  {
+    id: "sidechat-empty-workspace-stop-dropped",
+    src: "apps/desktop/src/renderer/components/SidechatPane.tsx",
+    test: "apps/desktop/tests/sidechat-pane-index.test.ts",
+    config: "apps/desktop/vitest.config.ts",
+    desc: "空工作区不渲染在途停止条 ⇒ 切项目后原请求无法从当前视图停止",
+    apply: (s) => s.replace("{busy && currentId === null && (", "{false && busy && currentId === null && ("),
+    expectFail: "切到空工作区后在途停止按钮仍可达",
   },
 ];

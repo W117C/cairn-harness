@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { AlertTriangle, Check, ShieldAlert, X } from "lucide-react";
 import { ModalSurface } from "../ModalSurface";
+import { Button, IconButton } from "../ui";
 import type { ScopedPluginReview } from "../../state/plugins-marketplace";
 import { PluginCapabilities } from "./PluginCapabilities";
 import { scopeLabelOf, sourceKindLabel } from "./labels";
@@ -31,9 +32,9 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
           <h2>{review.manifestName}</h2>
           <div className="plugin-review-state">{props.state.kind === "update" ? "更新审查" : "安装审查"}</div>
         </div>
-        <button ref={closeRef} type="button" className="plugin-icon-btn" aria-label="关闭审查" title="关闭" onClick={close}>
+        <IconButton buttonRef={closeRef} ariaLabel="关闭审查" title="关闭" onClick={close}>
           <X size={15} aria-hidden="true" />
-        </button>
+        </IconButton>
       </header>
 
       <div className="plugin-sheet-body">
@@ -114,12 +115,12 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
       <footer className="plugin-sheet-footer">
         <span>确认后先停用，启用后才在下一轮生效</span>
         <div>
-          <button type="button" className="plugin-secondary" onClick={() => { void props.onCancel?.(); }}>
+          <Button onClick={() => { void props.onCancel?.(); }}>
             取消
-          </button>
-          <button type="button" className="plugin-primary" disabled={props.busy === true} onClick={() => { void props.onCommit?.(); }}>
+          </Button>
+          <Button tone="primary" disabled={props.busy === true} onClick={() => { void props.onCommit?.(); }}>
             {props.state.kind === "update" ? "确认更新" : "确认安装"}
-          </button>
+          </Button>
         </div>
       </footer>
     </ModalSurface>

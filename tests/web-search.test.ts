@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { extractResults, loadSearchConfig, makeWebSearch, webSearchSpec } from "../src/tools/web-search";
+import { extractHtmlResults, extractResults, loadSearchConfig, makeWebSearch, webSearchSpec } from "../src/tools/web-search";
 import { sessionToolSpecs } from "../src/agent/session-provider";
 import { isNetworkCommandCall, isSideEffectTool } from "../src/permissions";
 import { staticRisk } from "../src/permissions/risk";
@@ -46,6 +46,11 @@ describe("loadSearchConfig：没配=null（fail-closed），坏了=抛（fail lo
     expect(loadSearchConfig(dir)).toBeNull();
   });
 
+  it("html provider：端点必填、无需 key", async () => {
+    await writeCfg(JSON.stringify({ search: { provider: "html", endpoint: "https://search.example/html" } }));
+    expect(loadSearchConfig(dir)).toMatchObject({ provider: "html", endpoint: "https://search.example/html" });
+  });
+
   it("合法端点取回；坏 JSON 抛（不在配置层静默吞）", async () => {
     await writeCfg(JSON.stringify({ search: { endpoint: "https://s.example/search?q={query}&format=json" } }));
     expect(loadSearchConfig(dir)).toEqual({ endpoint: "https://s.example/search?q={query}&format=json" });
@@ -61,6 +66,87 @@ describe("extractResults：认 SearxNG 形状，别名与缺字段逐条钉", ()
     expect(r[0]).toMatchObject({ title: "Config | Vitest", url: "https://vitest.dev/config/", snippet: "testTimeout option …" });
     expect(r[1]!.snippet).toBe("hooks 默认 10s");
     expect(r[2]).toMatchObject({ title: "(无标题)", url: "https://no-title.example/" });
+  });
+
+  it("非空 url 必须是 http(s)：javascript:/data: 丢掉，空 url 的无链接占位保留", () => {
+    const r = extractResults({
+      results: [
+        { title: "js", url: "javascript:alert(1)" },
+        { title: "data", url: "data:text/html,<b>x</b>" },
+        { title: "ok", url: "https://ok.example/" },
+        { title: "placeholder" },
+      ],
+    });
+    expect(r.map((x) => x.title)).toEqual(["ok", "placeholder"]);
+    expect(r[1]!.url).toBe("");
+  });
+
+  it("同一 URL 只留第一条；带用户名/密码的 URL 丢掉", () => {
+    const r = extractResults({
+      results: [
+        { title: "a", url: "https://x.example/" },
+        { title: "dup", url: "https://x.example/" },
+        { title: "creds", url: "https://u:p@x.example/" },
+        { title: "b", url: "https://y.example/" },
+      ],
+    });
+    expect(r.map((x) => x.title)).toEqual(["a", "b"]);
+  });
+
+  it("HTML 结果页：相对链接按端点解析、脚本里的假链接不进来、同 URL 去重", () => {
+    const html = '<html><head><style>.x{}</style><script>var a = "<a href=\'/evil\'>Evil</a>";</script></head><body>' +
+      '<div><a href="/a">Alpha result</a><p>Alpha snippet</p></div>' +
+      '<div><a href="https://b.example/b">Beta result</a><p>Beta snippet</p></div>' +
+      '<div><a href="/c">Gamma result</a><p>Gamma snippet</p></div>' +
+      '<div><a href="/a">Alpha duplicate</a><p>dup</p></div>' +
+      '</body></html>';
+    const r = extractHtmlResults(html, "https://search.example/api?q=x");
+    expect(r.map((x) => x.title)).toEqual(["Alpha result", "Beta result", "Gamma result"]);
+    expect(r[0]!.url).toBe("https://search.example/a");
+    expect(r.every((x) => !x.url.includes("/evil"))).toBe(true);
+  });
+
+  it("HTML 的 <base href> 优先于端点 URL 解析相对链接", () => {
+    const html = '<html><head><base href="https://cdn.example/base/"></head><body>' +
+      '<div><a href="a">Alpha</a><p>alpha snippet</p></div>' +
+      '<div><a href="https://b.example/b">Beta</a><p>beta snippet</p></div>' +
+      '<div><a href="c">Gamma</a><p>gamma snippet</p></div>' +
+      '</body></html>';
+    const r = extractHtmlResults(html, "https://search.example/search?q=x");
+    expect(r[0]!.url).toBe("https://cdn.example/base/a");
+    expect(r[2]!.url).toBe("https://cdn.example/base/c");
+  });
+
+  it("DuckDuckGo 形状：摘要放在下一个 a.result__snippet，不把摘要当结果", () => {
+    const html = '<html><body>' +
+      '<div><h2><a class="result__a" href="https://a.example/">Alpha</a></h2><a class="result__snippet" href="https://a.example/">Alpha snippet</a></div>' +
+      '<div><h2><a class="result__a" href="https://b.example/">Beta</a></h2><a class="result__snippet" href="https://b.example/">Beta snippet</a></div>' +
+      '<div><h2><a class="result__a" href="https://c.example/">Gamma</a></h2><a class="result__snippet" href="https://c.example/">Gamma snippet</a></div>' +
+      '</body></html>';
+    const r = extractHtmlResults(html, "https://search.example/html");
+    expect(r.map((x) => x.title)).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(r.map((x) => x.snippet)).toEqual(["Alpha snippet", "Beta snippet", "Gamma snippet"]);
+  });
+
+  it("HTML 数值实体（&#x2F; / &#39;）在 URL 与标题里被解码", () => {
+    const html = '<html><body>' +
+      '<div><a href="https://a.example/&#x2F;x">Alpha &#x27;quoted&#x27;</a><p>one</p></div>' +
+      '<div><a href="https://b.example/b">Beta</a><p>two</p></div>' +
+      '<div><a href="https://c.example/c">Gamma</a><p>three</p></div>' +
+      '</body></html>';
+    const r = extractHtmlResults(html, "https://search.example/html");
+    expect(r[0]!.url).toBe("https://a.example//x");
+    expect(r[0]!.title).toBe("Alpha 'quoted'");
+  });
+
+  it("HTML 结果页抽不出（同主机/无摘要）⇒ 空数组，交给原文降级", () => {
+    expect(extractHtmlResults('<a href="/a">A</a><a href="/b">B</a><a href="/c">C</a>', "https://s.example/")).toEqual([]);
+  });
+
+  it("标题/摘要里的 NUL/ESC 控制字符被清掉", () => {
+    const r = extractResults({ results: [{ title: "a\u0000b", url: "https://x.example/", snippet: "s\u001b[31m" }] });
+    expect(r[0]!.title).toBe("ab");
+    expect(r[0]!.snippet).toBe("s[31m");
   });
 
   it("非对象 / 没有 results 数组 ⇒ 空数组（不抛，由调用方按降级处理）", () => {
@@ -103,6 +189,50 @@ describe("web_search 传输层（注入 fetchImpl / resolveHost）", () => {
     expect(r.output).toContain("1. Config | Vitest");
     expect(r.output).toContain("https://vitest.dev/config/");
     expect(r.output).toContain("（共 3 条）");
+  });
+
+  it("无链接结果在清单里显示 (无链接)，不留空行", async () => {
+    const tool = makeWebSearch({
+      resolveHost: publicResolver,
+      fetchImpl: async () => new Response(JSON.stringify({ results: [{ title: "No link" }] }), { headers: { "content-type": "application/json" } }) as unknown as Response,
+    });
+    const r = await tool.run({ query: "x" }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("1. No link\n   (无链接)");
+  });
+
+  it("html provider 走同一条 HTML 抽取：配置无需 API Key", async () => {
+    const html = '<html><body>' +
+      '<div><a href="/a">Alpha result</a><p>Alpha snippet</p></div>' +
+      '<div><a href="https://b.example/b">Beta result</a><p>Beta snippet</p></div>' +
+      '<div><a href="/c">Gamma result</a><p>Gamma snippet</p></div>' +
+      '</body></html>';
+    const tool = makeWebSearch({
+      config: { provider: "html", endpoint: "https://search.example/html" },
+      resolveHost: publicResolver,
+      fetchImpl: async () => new Response(html, { headers: { "content-type": "text/html" } }) as unknown as Response,
+    });
+    const r = await tool.run({ query: "x" }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("Alpha result");
+    expect(r.output).toContain("https://search.example/a");
+  });
+
+  it("requireResults 也接受 HTML 结果页（测试连接不把有效 HTML 判成失败）", async () => {
+    const html = '<html><body>' +
+      '<div><a href="/a">Alpha result</a><p>Alpha snippet</p></div>' +
+      '<div><a href="https://b.example/b">Beta result</a><p>Beta snippet</p></div>' +
+      '<div><a href="/c">Gamma result</a><p>Gamma snippet</p></div>' +
+      '</body></html>';
+    const tool = makeWebSearch({
+      config: { provider: "html", endpoint: "https://search.example/html" },
+      resolveHost: publicResolver,
+      requireResults: true,
+      fetchImpl: async () => new Response(html, { headers: { "content-type": "text/html" } }) as unknown as Response,
+    });
+    const r = await tool.run({ query: "x" }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("Alpha result");
   });
 
   it("结果条数有帽：25 条只列前 10，并如实报出总数", async () => {
@@ -149,6 +279,24 @@ describe("web_search 传输层（注入 fetchImpl / resolveHost）", () => {
     const r = await tool.run({ query: "x" }, ctx());
     expect(r.ok).toBe(false);
     expect(r.output).toContain("HTTP 500");
+  });
+
+  it("HTML 结果页抽成清单：不再降级为原文，相对链接按端点展开", async () => {
+    const html = '<html><body>' +
+      '<div><a href="/a">Alpha result</a><p>Alpha snippet</p></div>' +
+      '<div><a href="https://b.example/b">Beta result</a><p>Beta snippet</p></div>' +
+      '<div><a href="/c">Gamma result</a><p>Gamma snippet</p></div>' +
+      '</body></html>';
+    const tool = makeWebSearch({
+      resolveHost: publicResolver,
+      fetchImpl: async () => new Response(html, { headers: { "content-type": "text/html" } }) as unknown as Response,
+    });
+    const r = await tool.run({ query: "x" }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("Alpha result");
+    expect(r.output).toContain("https://search.example/a");
+    expect(r.output).toContain("Beta snippet");
+    expect(r.output).not.toContain("不是结果 JSON");
   });
 
   it("非结果 JSON（HTML 端点）降级为有界原文：如实标注「不是检索结果」，不假装搜到了", async () => {

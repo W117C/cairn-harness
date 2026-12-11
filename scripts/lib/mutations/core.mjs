@@ -177,9 +177,11 @@ export const MUTATIONS = [
     src: "src/permissions/autonomy.ts",
     test: "tests/gate-audit.test.ts",
     desc: "裸 allow 规则（「总是允许该工具」）带走高风险路径 ⇒ 一次普通 write_file 批准把 .env / .git/hooks 一起免批",
+    // 2026-11-14 改指：a7a1a03c 给这条守卫加了「静态 high 风险 + web-auto-approve 前缀」两格，
+    // 条件从单行变三行；旧针脚是单行前缀，搬走后必然不命中。新针脚只把第一格换成 false。
     apply: (s) => s.replace(
-      'if (risk === "high" && chain.pattern === undefined && !isShellFamily(tool)',
-      'if (false && chain.pattern === undefined && !isShellFamily(tool)',
+      '    if (risk === "high"\n        && chain.pattern === undefined\n        && !isShellFamily(tool)',
+      '    if (false\n        && chain.pattern === undefined\n        && !isShellFamily(tool)',
     ),
     expectFail: "裸 allow 规则不带走高风险路径（非 shell）",
   },
@@ -248,7 +250,10 @@ export const MUTATIONS = [
     src: "src/providers/anthropic.ts",
     test: "tests/provider-cache-usage.test.ts",
     desc: "总输入退回只报 input_tokens（Anthropic 的该字段**不含**缓存读写量 → 长会话输入少算一个量级，底栏 1.5k 而模型实吃 300k）",
-    apply: (s) => s.replace("inputTokens: (inputTokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),", "inputTokens: inputTokens ?? 0,"),
+    // 2026-12-11 重指：d16f69d0 把发事件条件收成 input/output 双必填才发，
+    // 这里的加总随之从 `(inputTokens ?? 0) + …` 改成非空分支下的必填加总 `inputTokens + …`。
+    // 变异意图不变——仍只报 input_tokens 本身（总量排除 cache 分块），分块另列照旧。
+    apply: (s) => s.replace("inputTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),", "inputTokens,"),
     expectFail: "input_tokens 不含缓存 ⇒ 事件 inputTokens 补成含缓存总输入，分块另列",
   },
   {
@@ -336,12 +341,12 @@ export const MUTATIONS = [
     id: "pricing-unpriced-audit-always-empty",
     src: "src/routing/pricing.ts",
     test: "tests/prompt-cache-breakpoints.test.ts",
-    desc: "占位价审计清单恒空（GLM 三行官方页没抓到数这件事被抹掉 ⇒ 未标定的数被当成实测喂进 bandit 代价项）",
+    desc: "占位价审计清单恒空（未标定行被当成实测喂进 bandit 代价项）",
     apply: (s) => s.replace(
       "  return Object.keys(table).filter((id) => table[id].calibrated !== true).sort();\n",
       "  return [];\n",
     ),
-    expectFail: "输入价仍是占位的档位单独可查（GLM 官方页没抓到数 ⇒ 不许当省钱证据）",
+    expectFail: "GLM 已标定 ⇒ 不再列入未标定；合成未标定行仍可查",
   },
   {
     id: "pricing-cache-write-bucket-priced-as-zero",
@@ -649,6 +654,14 @@ export const MUTATIONS = [
     expectFail: "非只读一律拦：包装、链段、值选项、`shell -c` 载荷、`command -p` 都不给缝",
   },
   {
+    id: "shape-git-force-short-alias-lost",
+    src: "src/permissions/command-shape.ts",
+    test: "tests/shell-bypass-composition.test.ts",
+    desc: "不再把 git push 的 -f/--f 归一成 --force ⇒ 显式 deny git push --force 被短选项绕过，而 --force-with-lease 的负控仍须保持放行",
+    apply: (s) => s.replace("const alias = gitPushForceAliasForm(flat);", "const alias = null;"),
+    expectFail: "漏判侧已修：`git push -f` / `--f` 在规则层与组合层都按强推 deny",
+  },
+  {
     id: "shape-downstream-option-forms-lost",
     src: "src/permissions/command-shape.ts",
     test: "tests/command-shape.test.ts",
@@ -764,7 +777,7 @@ export const MUTATIONS = [
       "  return text.length === pat.length || /\\s/.test(text.charAt(pat.length)) ? pat.length : -1;",
       "  return pat.length;",
     ),
-    expectFail: "过覆盖侧已修：`git push --force-with-lease` 不再被这条 deny 命中",
+    expectFail: "过覆盖侧保持：`git push --force-with-lease` 不再被这条 deny 命中",
   },
   {
     id: "rule-matcher-allow-ignores-token-boundary",
@@ -917,7 +930,8 @@ export const MUTATIONS = [
     src: "src/permissions/autonomy.ts",
     test: "tests/judge-frozen-gate.test.ts",
     desc: "摘掉 L0 那段 ⇒ 判卷文件回到「靠提示词自觉」（真模型评测实测 8 格里 3 格改写了 tests/todo.test.ts）",
-    apply: (s) => s.replace("  if (s.frozenJudgePaths.size > 0 && isWriteCall(tool, grade)) {", "  if (false) {"),
+    // 2026-11-14 改指：6c82de60 把 run_shell 也纳进冻结闸，条件多了一层括号；旧针脚不再命中。
+    apply: (s) => s.replace("  if (s.frozenJudgePaths.size > 0 && (isWriteCall(tool, grade) || tool === \"run_shell\")) {", "  if (false) {"),
     expectFail: "① 写向工具命中冻结表 ⇒ deny，理由指明「写 BLOCKED.md 换判据」而不是改文件",
   },
   {
@@ -1188,5 +1202,70 @@ export const MUTATIONS = [
       + "（既有的 `apply_patch` 批量形态就是靠同一个函数扫正文兜住的，这一支是同一个口子的新入口）",
     apply: (s) => s.replace("  if (Array.isArray(args.paths)) {", "  if (false) {"),
     expectFail: "一次多读（paths）逐条进路径面：夹一条敏感路径同样抬到 high，普通批量仍是 none",
+  },
+  // ---- ADR 0005 的 fail-closed 面：控制记录投影 / 指针分叉 / 游标（此前这几支零锚点）----
+  // 背景：ADR 0005 把「回退 / 元数据 / 分叉 / 游标」四条能力都定成**响亮地失败**——
+  // 坏控制记录抛错、坏游标抛错、父链越界抛错。抛出面没有反向验证时，它只是一段注释；
+  // 变异表才是「改坏它必红」的常驻证人。这几支此前**一条锚点都没有**（2026-11-29 实测：
+  // `src/events/projection.ts` / `src/events/session.ts` / `src/events/verify-declaration.ts`
+  // 在变异表里零命中），即「把 fail-closed 改成 fail-open」当时不会让任何常驻门变红。
+  {
+    id: "rewind-out-of-range-not-checked",
+    src: "src/events/projection.ts",
+    test: "tests/event-semantics.test.ts",
+    desc: "回退越界不抛（`to_event_id` 越过当前边界也照收）⇒ 一条坏控制记录让整份历史变得不可判读，"
+      + "而读侧照样给出一份看着没事、其实算错的历史（ADR 0005 §5「坏控制记录一律抛」）",
+    // 2026-12-11 重指：校验抽成了 rewindTargetOf（`effectiveBoundary` 为省掉全量投影也走它），
+    // 缩进从 6 格变 4 格。变异意图不变——越界检查被拆掉，坏控制记录照收。
+    apply: (s) => s.replace("  if (target > boundary) {", "  if (false) {"),
+    expectFail: "回退指向末尾之后 → 抛（rewind-out-of-range）",
+  },
+  {
+    id: "rewind-truncation-dropped",
+    src: "src/events/projection.ts",
+    test: "tests/event-semantics.test.ts",
+    desc: "回退不截断历史（kept 不砍后缀）⇒ 「回退」退化成一条不生效的记录：回退标记之后的事件"
+      + "照旧进模型上下文，用户以为退了，其实什么都没退",
+    apply: (s) => s.replace(
+      "      while (kept.length > 0 && kept[kept.length - 1]!.id > target) kept.pop();",
+      "      void target;",
+    ),
+    expectFail: "session_rewind 把有效历史截断到 to_event_id（含）",
+  },
+  {
+    id: "fork-boundary-range-not-checked",
+    src: "src/events/session.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "分叉边界不校验（越界/负数/非整数一律放行）⇒ 子会话继承一段不存在的前缀，"
+      + "血缘树整个歪掉却无人出声（ADR 0005 §6「解析器 fail-closed」）",
+    apply: (s) => s.replace(
+      "  if (!Number.isSafeInteger(boundary) || boundary < 0 || boundary > count) {",
+      "  if (false) {",
+    ),
+    expectFail: "父缺失 / 边界越界 / 非整数 / 负数全都拒绝且不创建子文件",
+  },
+  {
+    id: "fork-parent-outside-root-not-checked",
+    src: "src/events/session.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "父链不校验 allowedRoot（软链/相对路径能把读取引到会话根之外）⇒ 父链解析器变成"
+      + "一根任意文件读取的通道（ADR 0005 §6「父会话文件缺失、边界越界、父链成环 ⇒ 抛」）",
+    apply: (s) => s.replace(
+      '    if (child === ".." || child.startsWith(".." + sep) || isAbsolute(child)) {',
+      "    if (false) {",
+    ),
+    expectFail: "allowedRoot把父链读限制在真实路径下，软链不能绕过",
+  },
+  {
+    id: "verify-declaration-bad-falls-back-to-earlier",
+    src: "src/events/verify-declaration.ts",
+    test: "tests/task-acceptance-contract.test.ts",
+    desc: "坏声明退回更早一条合法声明（`found` 不清空）⇒ fail-closed 变成 fail-open："
+      + "宿主刚写坏判据，模型却拿着上一条已被作废的验收命令继续干",
+    apply: (s) => s.replace(
+      "    found = declaration === null\n      ? null\n      : { declaration, origin: event.type, eventId, anchorEventId: taskStartIdx + 1 };",
+      "    found = declaration === null\n      ? found\n      : { declaration, origin: event.type, eventId, anchorEventId: taskStartIdx + 1 };",
+    ),
+    expectFail: "坏声明 fail-closed：不退回更早一条合法声明",
   },
 ];

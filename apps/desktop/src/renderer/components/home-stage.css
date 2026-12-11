@@ -1,0 +1,65 @@
+/* 首页主区域（Codex 工程工作台风格：紧凑品牌锚 + 无衬线标题 + 居中单列输入）。
+ * 颜色一律走 token，间距遵循 4px 基准刻度。
+ */
+
+.home-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  pointer-events: none;
+}
+.home-stage > * { pointer-events: auto; }
+
+/* ── 紧凑工作台标（26px 单色工程标）────────────────────────────────── */
+.home-stage-mark {
+  width: 26px;
+  height: 26px;
+  color: hsl(var(--cairn-text-primary));
+  /* 空态首页的错峰入场：标 → 问候 → 输入卡（输入卡那条在 styles.css，延迟 --t-stagger-composer）。 */
+  animation: rise-in var(--t-rise-in-long) both;
+}
+
+/* ── 标题 / 问候语（22px 紧字距无衬线）──────────────────────────────── */
+.home-stage-greeting {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  text-align: center;
+  color: hsl(var(--cairn-text-primary));
+  animation: rise-in var(--t-rise-in-long) 60ms both;
+}
+
+/* ── 底行控件胶囊：30px 紧凑工程芯片，替代 40px 圆形胶囊 ───────────── */
+.composer-chin [data-composer-control="model"] button:not(.menu-item),
+.composer-chin [data-composer-control="environment"] button:not(.menu-item),
+.composer-chin [data-composer-control="auto"] button:not(.menu-item) {
+  height: 30px;
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--cairn-text-secondary));
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.composer-chin [data-composer-control="model"] button:not(.menu-item):hover,
+.composer-chin [data-composer-control="environment"] button:not(.menu-item):hover,
+.composer-chin [data-composer-control="auto"] button:not(.menu-item):hover {
+  color: hsl(var(--cairn-text-primary));
+  border-color: transparent;
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+
+@media (max-width: 620px) {
+  .home-stage-greeting { font-size: 19px; }
+}

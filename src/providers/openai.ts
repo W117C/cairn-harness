@@ -42,12 +42,7 @@ export interface OpenAiOptions {
   fetchImpl?: typeof fetch;
   /** 停滞守卫静默窗口 ms（根因 4）；缺省 60s，<=0 关闭守卫。 */
   stallTimeoutMs?: number;
-  /** 思考档位（"low"|"medium"|"high"|"max"|"off"）：非空则写 body.reasoning_effort（max 只有上游声明时才会到达）。
-   *  传的是**档位名**而不是数值——OpenAI 兼容族收的就是这个名字（DeepSeek 的 /models 自述里
-   *  `effort.supported_levels` 写明的也是这些名字）。undefined = 逐字旧行为（不出现这个字段）。
-   *  **例外（native DeepSeek）**：见 `deepseekNative`——那一家「不发字段」被服务端读成默认开思考，
-   *  所以它的 undefined/"" 与 "off" 同样显式写 `thinking:{type:"disabled"}`，effort 放进
-   *  `thinking.reasoning_effort`（官方形状）而不是顶层。 */
+  /** 思考档位写入顶层 reasoning_effort。原生 DeepSeek 另发显式 thinking.type 开关。 */
   reasoningEffort?: string;
   /** 预设身份自述（deepseek.ts 传 true）：按 DeepSeek 官方 wire 形状发（thinking 对象、
    *  显式开关），不靠 hostname 猜——端点被镜像/中转覆盖时形状也不能变。 */
@@ -57,7 +52,10 @@ export interface OpenAiOptions {
 }
 
 interface DeltaToolCall {
-  index: number;
+  /** 规范要求必填，但**第三方 OpenAI 兼容网关会省掉它**（2026-12-10 实测复现，见下面累积处的注释）。
+   *  类型标成可选是诚实的写法：标成必填不会让运行时多出一个值，只会让「以为它一定在」的那个假设
+   *  在类型层面看不见。 */
+  index?: number;
   id?: string;
   function?: { name?: string; arguments?: string };
 }
@@ -102,15 +100,27 @@ function cacheReadTokens(u: NonNullable<ChatChunk["usage"]>): number | null {
   return tokenCount(u.prompt_tokens_details?.cached_tokens) ?? tokenCount(u.prompt_cache_hit_tokens);
 }
 
-function toUsage(u: NonNullable<ChatChunk["usage"]>): ModelOutput & { type: "usage" } {
+/**
+ * usage 帧 → UsageEvent；双路主分块任一缺报时返回 null（调用方不发事件）。
+ * 与 anthropic/gemini 同口径：`UsageEvent.inputTokens/outputTokens` 是必填 number，
+ * 表达不了 null，于是「没上报」只能靠不发事件表达，绝不折成 0——折 0 会让消费方
+ * （orchestrator 累加、budget 计价）把没上报当真零；发半截事件更糟，消费方裸算术
+ * （`sessionUsage.inputTokens += event.inputTokens` 等）读到 undefined 会毒成 NaN。
+ * 所以只有 input/output 双路齐备（显式 0 也算齐备）才构造事件。
+ * 只报 total_tokens 的兼容网关：两路都不编造拆分比例，保持缺席。
+ */
+function toUsage(u: NonNullable<ChatChunk["usage"]>): (ModelOutput & { type: "usage" }) | null {
   // prompt_tokens 本身含缓存命中量 → 事件口径已一致；这里只是把分块透出，让命中率可见（缺报不落 0）
   const read = cacheReadTokens(u);
   const write = tokenCount(u.cache_creation_input_tokens);
   const reasoning = tokenCount(u.completion_tokens_details?.reasoning_tokens);
+  const input = tokenCount(u.prompt_tokens);
+  const output = tokenCount(u.completion_tokens);
+  if (input === null || output === null) return null;
   return {
     type: "usage",
-    inputTokens: u.prompt_tokens ?? 0,
-    outputTokens: u.completion_tokens ?? 0,
+    inputTokens: input,
+    outputTokens: output,
     ...(read !== null ? { cacheReadInputTokens: read } : {}),
     ...(write !== null ? { cacheWriteInputTokens: write } : {}),
     ...(reasoning !== null ? { reasoningOutputTokens: reasoning } : {}),
@@ -137,10 +147,17 @@ function toWireImageMessage(m: OpenAiMessage, parts: readonly ProviderContentIma
 }
 
 /** 一条消息的 wire 形状（识图那一支在这里分叉）。 */
-function toWireMessage(m: OpenAiMessage, reasoningSource?: string): unknown {
+function toWireMessage(m: OpenAiMessage, reasoningSource?: string, requireToolReasoning = false): unknown {
   const parts = (m as ProviderMessageWithImage).contentParts;
-  const native = m.role === "assistant" && reasoningSource !== undefined && m.reasoning?.source === reasoningSource
-    ? { reasoning_content: m.reasoning.content } : {};
+  const native: { reasoning_content?: string } = {};
+  if (m.role === "assistant") {
+    if (reasoningSource !== undefined && m.reasoning?.source === reasoningSource) {
+      native.reasoning_content = m.reasoning.content;
+    } else if (requireToolReasoning && m.tool_calls?.length) {
+      // Historical non-thinking calls still need a field when resumed in thinking mode.
+      native.reasoning_content = "";
+    }
+  }
   if (parts !== undefined && parts.length > 0) return { ...(toWireImageMessage(m, parts) as object), ...native };
   return {
     role: m.role,
@@ -152,8 +169,8 @@ function toWireMessage(m: OpenAiMessage, reasoningSource?: string): unknown {
 }
 
 /** 识图消息表（纯函数，供判卷直接钉 wire 形状）。 */
-export function toOpenAiWireMessages(messages: OpenAiMessage[], reasoningSource?: string): unknown[] {
-  return messages.map(message => toWireMessage(message, reasoningSource));
+export function toOpenAiWireMessages(messages: OpenAiMessage[], reasoningSource?: string, requireToolReasoning = false): unknown[] {
+  return messages.map(message => toWireMessage(message, reasoningSource, requireToolReasoning));
 }
 
 function toWireTools(tools: OpenAiToolSpec[]): unknown[] {
@@ -165,10 +182,21 @@ function toWireTools(tools: OpenAiToolSpec[]): unknown[] {
 
 /** 自建/兼容网关的端点归一：给的可以是 base（`https://host/v1`），也可以是完整 endpoint。
  *  两侧代价不对称——按原样发一个 base 出去必然 404，而重复拼 `/chat/completions` 同样打不通。
- *  后缀已经是它就原样用（GLM_ENDPOINT 那种写法保持逐字可用），否则补齐。 */
+ *  后缀已经是它就原样用（GLM_ENDPOINT 那种写法保持逐字可用），否则补齐。
+ *  带 query 的端点（如 Azure 的 `?api-version=…`）必须先按 URL 解析：只对 pathname 判尾缀、
+ *  只往 pathname 上拼后缀、query 原样保留——纯字符串 endsWith 判不到尾缀时会把后缀拼到
+ *  query 后面（`?api-version=…/chat/completions`，必 404）。不可解析时回落到旧字符串逻辑。
+ *  无 query 时的输出与旧逻辑逐字一致（`https://api.deepseek.com/v1` → `…/v1/chat/completions`）。 */
 export function chatCompletionsEndpoint(base: string): string {
-  const trimmed = base.replace(/\/+$/, "");
-  return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
+  try {
+    const url = new URL(base);
+    url.pathname = url.pathname.replace(/\/+$/, "");
+    if (!url.pathname.endsWith("/chat/completions")) url.pathname += "/chat/completions";
+    return url.toString();
+  } catch {
+    const trimmed = base.replace(/\/+$/, "");
+    return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
+  }
 }
 
 /** 流式一轮对话：把 SSE 增量转成事件 —— delta.content → assistant_delta、
@@ -196,33 +224,25 @@ export async function* streamOpenAI(
   const reasoningSource = createHash("sha256").update(endpoint + "\0" + String(effectiveModel)).digest("hex");
   const endpointUrl = new URL(endpoint);
   const nativeDeepSeek = opts.deepseekNative === true || endpointUrl.hostname === "api.deepseek.com";
-  // reasoning_content 作为**输入**回放：官方文档（2026-10-25 实读）写明这是 beta 通道的
-  // Chat Prefix Completion 能力（base 必须是 …/beta）；reasoner 时代的标准端点对输入里的
-  // reasoning_content 是 400。所以回放的来源分域判据不变（同端点+同模型才回放），但发给
-  // **标准端点**的 wire 一律不带这个字段——回放只在 beta 路径上发生。事件层的思考记录
-  // （thinking_delta 的 source 域）不受影响：状态留档，只是不回传。
-  const deepSeekBetaInput = nativeDeepSeek && endpointUrl.pathname.startsWith("/beta");
-  const wireReasoningSource = nativeDeepSeek && !deepSeekBetaInput ? undefined : reasoningSource;
-  const body: Record<string, unknown> = { model, messages: toOpenAiWireMessages(messages, wireReasoningSource), stream };
+  const wireTools = tools?.length ? toWireTools(tools) : undefined;
+  const suppliedTools = wireTools ?? opts.extraBody?.tools;
+  const hasTools = Array.isArray(suppliedTools) && suppliedTools.length > 0;
+  const effort = opts.reasoningEffort;
+  const thinking = Boolean(effort && effort !== "off" && (!nativeDeepSeek || effort !== "none"));
+  const modeOverride = opts.extraBody?.thinking as { type?: string } | undefined;
+  const requiresToolReasoning = nativeDeepSeek && hasTools && (modeOverride?.type === undefined ? thinking : modeOverride.type === "enabled");
+  // DeepSeek's tool protocol requires same-source reasoning from all previous turns.
+  // Tool-free requests only carry it on the beta prefix-completion route.
+  const replayReasoning = !nativeDeepSeek || endpointUrl.pathname.startsWith("/beta/") || hasTools;
+  const wireReasoningSource = replayReasoning ? reasoningSource : undefined;
+  const body: Record<string, unknown> = { model, messages: toOpenAiWireMessages(messages, wireReasoningSource, requiresToolReasoning), stream };
   // C8（审查 P2）：流式计量——OpenAI 兼容端点默认不回 usage，须显式开启 stream_options.include_usage，
   // 否则流式会话 token 恒 0（成本闸/用量面板全失真）。extraBody 仍可覆盖（自建网关不兼容时）。
   if (stream) body.stream_options = { include_usage: true };
-  if (nativeDeepSeek) {
-    // DeepSeek V4.1 官方文档（2026-10-25 实读）：`thinking.type` 缺省 **enabled**（effort 缺省 high）
-    // ——「一个字不加」在别家是逐字旧行为，在这家被服务端读成「要思考」：更慢、更贵、输出上限
-    // 也按思考档（64K）给。所以 native DeepSeek **永远写显式开关**；effort 同按官方形状放进
-    // `thinking.reasoning_effort`，顶层 reasoning_effort 是 OpenAI 家的形状，这家不发
-    // （档位按 reasoning.ts 的直发表：xhigh 自 2026-11-05 起自成一档，不再折叠成 high）。
-    if (opts.reasoningEffort === undefined || opts.reasoningEffort === "" || opts.reasoningEffort === "off") {
-      body.thinking = { type: "disabled" };
-    } else {
-      body.thinking = { type: "enabled", reasoning_effort: opts.reasoningEffort };
-    }
-  } else if (opts.reasoningEffort !== undefined && opts.reasoningEffort !== "" && opts.reasoningEffort !== "off") {
-    body.reasoning_effort = opts.reasoningEffort;
-  }
+  if (nativeDeepSeek) body.thinking = { type: thinking ? "enabled" : "disabled" };
+  if (thinking) body.reasoning_effort = effort;
   if (opts.extraBody) Object.assign(body, opts.extraBody);
-  if (tools && tools.length > 0) body.tools = toWireTools(tools);
+  if (wireTools) body.tools = wireTools;
 
   // 根因 4：停滞守卫改由 establishStream 逐次新建（静默窗口，不是总时长）；
   // 成功建连后交回本函数继续管流体（bump / dispose）。
@@ -284,7 +304,32 @@ export async function* streamOpenAI(
     });
     const resNs = estNs.res;
     try {
-      const data = (await resNs.json()) as ChatChunk;
+      // **逐块读正文并续期**（2026-12-10 实测修复）：`res.json()` 一次性吃掉整个正文，期间
+      // 从不 `guard.bump()` ⇒ 停滞看门狗在这个分支上退化成了**总时长死线**。实测（本地起真
+      // HTTP 服务，头立刻回、正文每 100ms 滴一滴共约 1s，stallTimeoutMs=300）：流式 836ms
+      // 正常收完，非流式 **311ms 抛「300ms 内无任何数据」**——字节一直在流，文案却是「无数据」。
+      // 默认窗口 60s（net.ts 的 DEFAULT_STALL_MS，它自己的注释写着「静默窗口，不是总时长」），
+      // 于是每个非流式调用都变成 60s 总时长死线；而非流式的真调用者是压缩摘要器与钩子模型，
+      // 摘要恰是长任务上旧事件被排除后唯一的存活通道 ⇒ 长会话摘要超时就整条失败。
+      // 与 `readErrorPrefix` 同一口径：每收到一块就续期，读不到流时才退回 `json()`。
+      const data = (await (async (): Promise<ChatChunk> => {
+        const reader = resNs.body?.getReader();
+        if (!reader) return (await resNs.json()) as ChatChunk;
+        const decoder = new TextDecoder();
+        let raw = "";
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value.byteLength > 0) estNs.guard.bump();
+            raw += decoder.decode(value, { stream: true });
+          }
+          raw += decoder.decode();
+        } finally {
+          reader.releaseLock();
+        }
+        return JSON.parse(raw) as ChatChunk;
+      })());
       // HTTP 200 + 错误对象是网关的常见形状（配额/内容审查/上游 5xx 被包成 200）。
       // 非流式分支以前只读 choices ⇒ 空回复被记成 ok，摘要器把配额错误伪装成「摘要为空」。
       if (data.error) {
@@ -304,6 +349,17 @@ export async function* streamOpenAI(
       const nativeReasoning = typeof msg?.reasoning_content === "string" && msg.reasoning_content !== "";
       if (nativeReasoning) yield { type: "thinking_delta", callId, text: msg!.reasoning_content!, reasoning: { id: toolRequestScope, source: reasoningSource } };
       if (msg?.content) yield { type: "assistant_delta", callId, text: msg.content };
+      // 非流式分支同一家、同一个字段：整段回复一样会被 length 砍断。
+      // 这条尤其不能省——本分支唯一的真调用者是压缩摘要器，而摘要正是长任务上旧事件被排除后
+      // 唯一的存活通道；一份砍了一半的摘要落进记录，比不落更坏（它会以「完整结论」的形态被读到）。
+      //
+      // **先于 tool_call 冲刷**（2026-12-10 对齐）：旧顺序把 turn_truncated 排在参数解析之后，
+      // 而 `parseArgs` 对损坏参数是 fail-loud 抛错 ⇒ 截断证据跟着一起丢——模型只看到「参数坏了」，
+      // 看不到「本来被 length 砍断了」。流式分支从 2026-10 起就按这个顺序，两条分支此前并不一致。
+      const truncated = turnTruncatedEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
+      if (truncated) yield truncated;
+      const stopMissing = turnStopMissingEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
+      if (stopMissing) yield stopMissing;
       for (const [index, c] of (msg?.tool_calls ?? []).entries()) {
         yield {
           type: "tool_call",
@@ -313,14 +369,7 @@ export async function* streamOpenAI(
           ...(nativeReasoning ? { reasoningId: toolRequestScope } : {}),
         };
       }
-      if (data.usage) yield toUsage(data.usage);
-      // 非流式分支同一家、同一个字段：整段回复一样会被 length 砍断。
-      // 这条尤其不能省——本分支唯一的真调用者是压缩摘要器，而摘要正是长任务上旧事件被排除后
-      // 唯一的存活通道；一份砍了一半的摘要落进记录，比不落更坏（它会以「完整结论」的形态被读到）。
-      const truncated = turnTruncatedEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
-      if (truncated) yield truncated;
-      const stopMissing = turnStopMissingEvent(callId, data.choices?.[0]?.finish_reason, data.usage?.completion_tokens);
-      if (stopMissing) yield stopMissing;
+      if (data.usage) { const usage = toUsage(data.usage); if (usage) yield usage; }
       meterOutcome = "ok";
     } finally {
       estNs.guard.dispose();
@@ -361,6 +410,38 @@ export async function* streamOpenAI(
       let callId2 = "a-0";
       let nativeReasoning2 = false;
       const pending2 = new Map<number, { id?: string; name: string; args: string }>();
+      // ---- 缺失 index 时的槽位分配（2026-12-10 实测复现）----
+      // 规范要求 tool_call 增量必须带 index；但第三方 OpenAI 兼容网关会省掉它（实测两个并发调用
+      // 各成一帧、都没有 index），此时旧写法 pending2.get(tc.index) 两边都落进 `undefined` 这个键
+      // ⇒ 参数互相拼接 ⇒ parseArgs 抛「Unexpected non-whitespace character」、整轮工具调用全丢。
+      //
+      // 分配策略：有 index 用 index（**行为逐字不变**）；没有 index 时按 id 记忆——同一 id 的
+      // 后续增量进同一槽位，没见过的新 id 领一个合成下标，既无 id 又无 index 的增量当作「上一槽的续片」。
+      // 合成下标从 1_000_000 起、并在遇到更大的真 index 时继续抬，保证**与任何真 index 不撞车**，
+      // 于是收尾按 index 升序排序时两边互不干扰。
+      const NEXT_SYNTHETIC_INDEX = 1_000_000;
+      let nextSynthetic = NEXT_SYNTHETIC_INDEX;
+      const synthById = new Map<string, number>();
+      let lastSynthetic = 0;
+      function toolCallKey(tc: DeltaToolCall): number {
+        if (typeof tc.index === "number") {
+          if (tc.index + 1 >= nextSynthetic) nextSynthetic = tc.index + 1;
+          return tc.index;
+        }
+        const id = tc.id;
+        if (id !== undefined) {
+          const known = synthById.get(id);
+          if (known !== undefined) return known;
+          nextSynthetic += 1;
+          synthById.set(id, nextSynthetic);
+          lastSynthetic = nextSynthetic;
+          return nextSynthetic;
+        }
+        if (lastSynthetic !== 0) return lastSynthetic;
+        nextSynthetic += 1;
+        lastSynthetic = nextSynthetic;
+        return nextSynthetic;
+      }
       let usage2: (ModelOutput & { type: "usage" }) | null = null;
       let finishReason2: string | null | undefined;
       let retryError: unknown;
@@ -423,14 +504,18 @@ export async function* streamOpenAI(
               emitted = true;
               yield { type: "assistant_delta", callId: callId2, text: delta.content };
             }
-            if (delta?.tool_calls) {
+            // 空数组是 truthy ⇒ 旧写法对一帧 `tool_calls: []` 也会把 emitted 置真，然后
+            // 第 527 行的流内重试门（`if (emitted || ...) throw err`）永久关掉这一轮的重放机会。
+            // 实测：首帧带 `tool_calls: []`、随后连接中断 ⇒ 旧写法直接抛；新写法重放一次。
+            if (delta?.tool_calls !== undefined && delta.tool_calls.length > 0) {
               emitted = true;
               for (const tc of delta.tool_calls) {
-                const acc = pending2.get(tc.index) ?? { id: undefined, name: "", args: "" };
+                const key = toolCallKey(tc);
+                const acc = pending2.get(key) ?? { id: undefined, name: "", args: "" };
                 if (tc.id) acc.id = tc.id;
                 if (tc.function?.name) acc.name = tc.function.name;
                 if (tc.function?.arguments) acc.args += tc.function.arguments;
-                pending2.set(tc.index, acc);
+                pending2.set(key, acc);
               }
             }
           }

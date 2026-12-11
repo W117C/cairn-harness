@@ -132,7 +132,7 @@ export async function importLicenseFile(
   let text: string;
   try {
     // 同一句柄上量、读、复查：stat 与 read 之间路径被换掉时，帽按量过的字节数执行，
-    // 读到的字节也不会超过它（CodeQL js/file-system-race）。
+    // 读到的字节也不会超过它（CodeQL js/file-system-race；与 mutation-lock / read_doc 同修法）。
     const handle = await open(sourcePath, "r");
     try {
       const info = await handle.stat();
@@ -153,6 +153,9 @@ export async function importLicenseFile(
     }
   } catch (err) {
     return { ok: false, state: { state: "inactive" }, error: `读取许可证失败：${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    return { ok: false, state: { state: "invalid", reason: "文件过大" }, error: `许可证文件过大（上限 ${String(maxBytes)} 字节）` };
   }
   let raw: unknown;
   try {

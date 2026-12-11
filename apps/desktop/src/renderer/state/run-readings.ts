@@ -6,50 +6,52 @@ import type { AgentEvent,AskPayload,ProviderInfo } from "../../../../../src/main
 import { countRunSteps,countToolSteps,deriveRunPhase,elapsedSecondsFor,hasAssistantTextThisRun,pendingClarifyOf,pendingPlanOf,runPhaseLabel } from "../projections";
 import { waitingForModel } from "../derived/model-waiting";
 import type { SurfaceError } from "../surface-error";
+import { newTaskModel, readLastModel } from "./last-model";
+import type { RunStore } from "./run-store";
 
 interface RunReadingsDeps {
   /** 错误条载荷：一句话，或结构化的 SurfaceError（原因/依据/下一步，2026-11-02 真机订正）。 */
   sessionErrors: ReadonlyMap<string, string | SurfaceError>;
   activeId: string | null;
   sessionNotices: ReadonlyMap<string, string>;
-  runningSet: MutableRefObject<Set<string>>;
+  /** 一轮 run 的唯一状态机（2026-12-07 第一批 b）：运行/停止/起点/最后活动同源。 */
+  runStore: RunStore;
   setElapsedSec: Dispatch<SetStateAction<number>>;
-  runStartBySession: MutableRefObject<Map<string, number>>;
   events: AgentEvent[];
-  askBySid: ReadonlyMap<string, AskPayload>;
-  stoppedIds: ReadonlySet<string>;
-  lastDeltaAt: MutableRefObject<Map<string, number>>;
+  askBySid: ReadonlyMap<string, readonly AskPayload[]>;
   selections: MutableRefObject<Map<string, string | null>>;
   providerInfo: ProviderInfo | null;
   activeWorkspace: string | null;
 }
 
 export function useRunReadings(deps: RunReadingsDeps) {
-  const { sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace } = deps;
-  const lastError = sessionErrors.get(activeId ?? "") ?? null;
-  const lastNotice = sessionNotices.get(activeId ?? "") ?? null;
-  const runningActive = activeId !== null && runningSet.current.has(runKey(activeWorkspace, activeId));
-  // 运行秒表：起点在 send() 里按会话盖；这里只负责 interval 的开与关（终态由 runningActive 翻假收掉）。
-  // 依赖里有 activeId：切会话时重算起点（否则切回一个还在跑的会话，秒表会接着别人的起点算）。
+  const { sessionErrors, activeId, sessionNotices, runStore, setElapsedSec, events, askBySid, selections, providerInfo, activeWorkspace } = deps;
+  const activeKey = activeId === null ? null : runKey(activeWorkspace, activeId);
+  const lastError = sessionErrors.get(activeKey ?? "") ?? null;
+  const lastNotice = sessionNotices.get(activeKey ?? "") ?? null;
+  const runningActive = activeKey !== null && runStore.isRunning(activeKey);
+  // 运行秒表：起点在 send() 里按 runKey 盖；这里只负责 interval 的开与关（终态由 runningActive 翻假收掉）。
+  // 依赖带 activeKey：切会话或切工作区时重算起点（同 id 跨工作区不能用另一场的起点）。
   useEffect(() => {
-    if (!runningActive || activeId === null) return;
-    setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeId, Date.now()));
+    if (!runningActive || activeKey === null) return;
+    setElapsedSec(elapsedSecondsFor(runStore.runStartBySession.current, activeKey, Date.now()));
     const id = setInterval(
-      () => setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeId, Date.now())),
+      () => setElapsedSec(elapsedSecondsFor(runStore.runStartBySession.current, activeKey, Date.now())),
       1000,
     );
     return () => clearInterval(id);
-  }, [runningActive, activeId]);
+  }, [runningActive, activeKey]);
   const pendingClarify = pendingClarifyOf(events);
   const pendingPlan = pendingPlanOf(events);
-  // 只认当前会话那张卡（判定唯一处在 send-queue.askBelongsToSession）；归属未知落 "" 键，照旧显示。
-  const askForActive = activeId !== null
-    ? askBySid.get(activeId) ?? askBySid.get("") ?? null
-    : askBySid.get("") ?? null;
-  const phase = deriveRunPhase(events, askForActive !== null, pendingClarify !== null, pendingPlan !== null);
-  const stopped = activeId !== null && stoppedIds.has(activeId) && !runningActive;
+  // 只认当前会话的**待批卡列表**（2026-12-07 运行状态第二批）：同会话多张卡全部画出来；
+  // 归属未知落 "" 键，照旧显示。
+  const asksForActive = activeKey !== null
+    ? askBySid.get(activeKey) ?? askBySid.get("") ?? []
+    : askBySid.get("") ?? [];
+  const phase = deriveRunPhase(events, asksForActive.length > 0, pendingClarify !== null, pendingPlan !== null);
+  const stopped = activeKey !== null && runStore.isStopped(activeKey) && !runningActive;
   const hasAnswerText = hasAssistantTextThisRun(events);
-  const lastDelta = activeId !== null ? (lastDeltaAt.current.get(activeId) ?? 0) : 0;
+  const lastDelta = activeKey !== null ? (runStore.lastActivity(activeKey) ?? 0) : 0;
   // 正文已停 >1.5s，run 还没回 ⇒ 主进程在跑收尾（Stop hook / 安全报告 / 记忆沉淀等），
   // 不是模型还在想。没有时间戳（如重载后接管在跑会话）就不猜，按生成中显示。
   const answerQuiet = hasAnswerText && lastDelta > 0 && Date.now() - lastDelta > 1500;
@@ -58,13 +60,14 @@ export function useRunReadings(deps: RunReadingsDeps) {
   // （正文停了 >1.5s）**恰好是"工具在跑"的形状** ⇒ 任何超过 1.5s 的构建都被报成"收尾中"。
   const phaseLabel = runPhaseLabel({ phase, stopped, running: runningActive, hasAnswerText, answerQuiet });
   const chosen = activeId !== null ? selections.current.get(runKey(activeWorkspace, activeId)) : undefined;
-  const pickerValue = chosen !== undefined ? chosen : (providerInfo?.modelId ?? null);
+  // 新任务回落链（2026-12-06 第二批 4-c）：本会话选择 > 显式默认 > 上次使用 > 未选。
+  const pickerValue = chosen !== undefined ? chosen : newTaskModel(providerInfo?.modelId, readLastModel());
   const chosenCtx = providerInfo?.models.find((model) => model.id === pickerValue)?.ctxWindow;
   const steps = countToolSteps(events);
   const runSteps = countRunSteps(events);
 
-  const startedAt = runStartBySession.current.get(activeId ?? "");
-  const blocked = askForActive !== null || pendingClarify !== null || pendingPlan !== null;
+  const startedAt = activeKey !== null ? runStore.startedAt(activeKey) : undefined;
+  const blocked = asksForActive.length > 0 || pendingClarify !== null || pendingPlan !== null;
   const modelWaiting = useMemo(() => waitingForModel({ events, running: runningActive, startedAt, blocked }), [events, runningActive, startedAt, blocked]);
-  return { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps };
+  return { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, asksForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps };
 }

@@ -14,11 +14,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
 import { formatDuration, Stream, writeDiffPathOf } from "../src/renderer/components/Stream";
 import { projectStream, roundOfEvent, userTextOfRound } from "../src/renderer/projections";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const styles = readWorkbenchStyles();
 const appSrc = readAppSurface();
-const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8");
+const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/ProcessBand.tsx", import.meta.url)), "utf8");
 
 // 六事件夹具：user/assistant/user/tool_call/tool_result/assistant（工具 ts 2100→3300 = 1.2s）。
 const events = [
@@ -50,15 +52,17 @@ describe("③ 工具卡折叠行：图标 + 摘要 + 耗时（有 then 显示）
     expect(formatDuration(120000)).toBe("2m");
   });
 
-  it("tool_result 收口 ⇒ 折叠行渲染耗时；未收口（无 then）不渲染耗时", () => {
+  it("tool_result 收口 ⇒ 折叠行渲染耗时真值；执行中 ⇒ 实时已运行位（不摆假精度、不造假真值）", () => {
     const withPending = [
       ...events,
       { type: "tool_call", id: "t2", name: "read_file", args: { path: "a.ts" }, ts: 4000 },
     ] as unknown as AgentEvent[];
     const html = renderToStaticMarkup(<Stream rows={projectStream(withPending)} />);
-    // 仅 t1 有 then（3300-2100=1.2s）；t2 pending 无耗时
-    expect(html.match(/class="tdur"/g)?.length).toBe(1);
+    // t1 收口给真值（3300-2100=1.2s）；t2 执行中给实时已运行位（此前 pending 无任何耗时位，
+    // 等待 30s 与等待 3s 观感一样；Codex/Claude 同款运行中计时）。
+    expect(html.match(/class="tdur"/g)?.length).toBe(2);
     expect(html).toContain(">1.2s<");
+    expect(html).toContain("进行中，已运行");
     // 状态符与摘要仍在（折叠行三件套不丢）。但**实现名不再上屏**（2026-10-31 R1：
     // 有中文动词的行只说人话——`run_shell` 紧跟「运行 ls」是把一件事说两遍）。
     expect(html).not.toContain("run_shell");
@@ -76,13 +80,13 @@ describe("③ 工具卡折叠行：图标 + 摘要 + 耗时（有 then 显示）
 });
 
 describe("④ 生成中顶栏细进度条（.gen-bar[data-running]）", () => {
-  it("SSR 两态：streaming（缺省 true）→ data-running=true；streaming=false → false", () => {
+  it("gen-bar 已上移容器层：Stream 本体不再产出它，WorkbenchView 在滚动容器第一层渲染", () => {
     const rows = projectStream(events, false);
     const run = renderToStaticMarkup(<Stream rows={rows} />);
-    const idle = renderToStaticMarkup(<Stream rows={rows} streaming={false} />);
-    expect(run).toContain('class="gen-bar"');
-    expect(run).toContain('data-running="true"');
-    expect(idle).toContain('data-running="false"');
+    expect(run).not.toContain('class="gen-bar"');
+    const surface = readAppSurface();
+    // 容器层渲染：data-running 跟 runningActive/pendingSession 同源
+    expect(surface).toContain('className="gen-bar" data-running={(runningActive || pendingSession) ? "true" : "false"}');
   });
 
   it("styles.css：.gen-bar 块在场且 running 态可辨（含 reduced-motion 让路）", () => {
@@ -101,7 +105,7 @@ describe("⑤ hover 操作：user 复制+分叉+撤回 / agent 复制+撤回+分
       />,
     );
     // 分叉在 user 行与 agent 行都有（2026-10-24 起代理行也带）⇒ 2 行 × 2 条 = 4；撤回在 agent 行 2 枚
-    expect(html.match(/data-hint="分叉：从该轮起新建会话，原会话不动"/g)?.length).toBe(4);
+    expect(html.match(/data-hint="分叉：从该轮起新建任务，原任务不动"/g)?.length).toBe(4);
     expect(html.match(/data-hint="撤回：把这一轮改过的文件还原"/g)?.length).toBe(2);
     expect(html).not.toContain("回放");
     expect(html).not.toContain("重跑");
@@ -157,10 +161,10 @@ describe("⑧ App 接线哨兵（滚动记忆）", () => {
   it("滚动记忆：Map(sessionId → scrollTop) 离场存回场取；owner 守卫 + 可达等帧（回底钮逻辑不动）", () => {
     expect(appSrc).toContain("const scrollMemory = useRef(new Map<string, number>())");
     // owner 守卫：没滚动过的会话不落盘（lastScrollTop 揣着上个会话的数，直接存会记错人头）。
-    expect(appSrc).toContain("lastScrollOwner.current = activeIdRef.current");
+    expect(appSrc).toContain("lastScrollOwner.current = runKey(activeWorkspaceRef.current, activeIdRef.current ?? \"\")");
     expect(appSrc).toContain("lastScrollOwner.current === lastScrollSession.current");
     expect(appSrc).toContain("scrollMemory.current.set(lastScrollSession.current, lastScrollTop.current)");
-    expect(appSrc).toContain("scrollMemory.current.get(activeId)");
+    expect(appSrc).toContain("scrollMemory.current.get(activeKey)");
     // 可达等帧：会话内容异步载入——等 scrollHeight 容纳目标位再落（早落被空流 clamp 成 0，
     // P3 真机抓到的竞态）；至多 N 帧仍不可达则贴可达上限。
     expect(appSrc).toContain("streamEl.scrollHeight - streamEl.clientHeight >= restore");

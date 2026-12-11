@@ -7,7 +7,7 @@ import { goalReminder, goalStopDecision, goalWindowSpend, parseGoalSpec, project
 import { scanStreamEvent } from "../agent/worker-projection";
 import type { MainModelSelection } from "./provider-runtime";
 import { pathOf } from "./sessions";
-import { requireSessionsDir } from "./session-handlers";
+import { resolveSessionRoot } from "./session-handlers";
 import { store } from "./settings-handlers";
 
 export interface GoalHandlerDeps {
@@ -99,11 +99,12 @@ export async function goalNextTurn(args: {
   // 计量窗口 = view.window（本目标之后那段），与证据/写盘同轴：设 $0.5 之前会话已花多少与这个闸无关。
   // **worker 那一段用回执里已入账的表价**，不再按会话那一档估：会话档与 worker 档在本仓价表里
   // 差到 40 倍，一乘就把闸与同一屏的回执弄成两个数（能力 39 修的是成本闸，这一支是同一族的第二支）。
-  const { spentUsd, unbookedWorkers } = goalWindowSpend(view.window, model);
+  const { spentUsd, unbookedWorkers, priceCalibrated } = goalWindowSpend(view.window, model);
   const decision = goalStopDecision({
     turn: view.turn,
     spec: view.spec,
     spentUsd,
+    priceCalibrated,
     evidence: view.evidence,
     wrote: view.wrote,
     truncated: view.truncated,
@@ -117,7 +118,7 @@ export async function goalNextTurn(args: {
   const turn = view.turn + 1;
   return {
     // hint 只有「上一轮被收走」那一支会给；默认那一子句（针对红字继续）在本轮没有红字时会指错方向。
-    message: goalReminder(view.spec, turn, spentUsd, view.evidence, decision.hint, unbookedWorkers),
+    message: goalReminder(view.spec, turn, spentUsd, view.evidence, decision.hint, unbookedWorkers, priceCalibrated),
     origin: { kind: "goal", turn, max_turns: view.spec.maxTurns },
   };
 }
@@ -141,6 +142,8 @@ async function goalViewOf(logPath: string): Promise<GoalView | null> {
  *  所以不能复用 `goal_stopped`——那会退化成「清除」，把暂停变成不可逆。 */
 export async function handleGoalSet(req: {
   sessionId?: string;
+  /** 显式会话目录（桌面按目标工作区算，与 `handleCompact` 同口径）；缺省按会话归属解析。 */
+  sessionsRoot?: string;
   objective?: unknown;
   maxTurns?: unknown;
   maxUsd?: unknown;
@@ -149,9 +152,15 @@ export async function handleGoalSet(req: {
   resume?: unknown;
 }): Promise<{ ok: boolean; error?: string; clamped?: string[] }> {
   try {
-    const dir = requireSessionsDir();
     const sessionId = req.sessionId ?? (await store().get()).currentSession;
     if (typeof sessionId !== "string" || sessionId === "") return { ok: false, error: "没有当前会话，目标无处可挂" };
+    // 目标必须落进**这个会话自己的**日志：显式根优先，否则问会话归属解析器，不读单例根。
+    // 单例根 = 启动时的 activeWorkspace；多工作区下它会把项目会话的 `goal_set` 写进默认工作区
+    // ⇒ 侧栏多一个幽灵会话，而真会话从未被武装（续跑判据读的是真会话，live 事件却按 id 归给了
+    // 真会话 ⇒ 界面说「续跑中」、盘上没目标，正是本仓点名的两路不一致）。
+    const explicit = typeof req.sessionsRoot === "string" && req.sessionsRoot !== "" ? req.sessionsRoot : null;
+    const dir = explicit ?? await resolveSessionRoot(sessionId);
+    if (dir === null) return { ok: false, error: `会话不存在或归属未知，目标无处可挂：${sessionId}` };
     const logPath = pathOf(dir, sessionId);
     if (req.clear === true) {
       const view = await goalViewOf(logPath);

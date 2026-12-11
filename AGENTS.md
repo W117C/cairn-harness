@@ -84,6 +84,34 @@ Run commands from the repository root. Start with checks covering the changed be
 - `pnpm mutate-verify` measures **HEAD, not the working tree**, in a disposable worktree.
   The change must be committed before this command can verify it.
 - `pnpm head-cert-check` also checks a commit. Record the measured commit and confirm it
-  contains the change before citing either command as evidence.
+  contains the change before citing either command as evidence. Split
+  verified / unverified / at-risk; correct misjudgements in docs and comments too, not just in chat.
 - Report the checks actually run, real assertion/test counts, failures, skipped or
   unverified items, and whether the evidence covers the working tree or a commit.
+
+## Desktop design evidence
+
+- Active theme is `codex-palette.css` → `tokens.css` → component styles → `cairn-theme.css`.
+- Build the desktop and run `smoke:workbench-contract` after theme or skeleton changes. It reads
+  computed styles and geometry in Electron. Refresh the tracked renderer evidence when its digest changes.
+- Current renderer imports must stay within the active source tree. Keep the OFL notice with the
+  shipped JetBrains Mono font.
+
+## Conversation rail
+
+- One rail, one gap: left rail + 24px gaps pinned by `apps/desktop/tests/conversation-rail.test.ts`;
+  the byline strip is an overlay taking no pointer when hidden (`docs/adr/0008-conversation-rail.md`).
+
+## UI polish loop
+
+- Scope: UI / styles / copy only; no business logic, data shapes or IPC unless the task says so.
+- Root cause first; one problem per commit; re-shoot, diff `baseline-seed`, explain every delta.
+- Pre-commit `pnpm --dir apps/desktop verify` (typecheck + token gate + desktop suite): structure,
+  judge anchors and sidebar contracts are invisible to typecheck. Report added / fixed / persisting
+  failures vs the true baseline — never a tag already containing this round.
+- Judge edits: no deleted cases, per-file `expect` count must not drop, no strict-to-loose rewrites.
+  Flag what you cannot prove is not a weakening.
+- Read settled values only — a `transition` start value lies. Baselines are `--dev`, never `dist`.
+- `apps/desktop/DESIGN.md` is the design authority. If an instruction conflicts with a ruling that still meets the
+  intent, follow the ruling and say so; stop only when options differ materially. Read its corrections and open-items sections first.
+- Never unasked: dark theme, sweeping refactors, deleting unconfirmed directories.

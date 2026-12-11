@@ -30,7 +30,17 @@ export interface ProviderInfo {
   /** Every real model exposed by the one shared worker/main registry. */
   models: ProviderModelInfo[];
   /** Whether the selected real provider's mapped key env is present. Never includes the value. */
+  /** Whether the selected real provider's mapped key env is present. Never includes the value. */
   keyConfigured: boolean;
+  /** 当前选择**解不开**时的说明（2026-12-02）。
+   *
+   *  为什么需要这个字段而不是让 `providerInfo()` 直接抛错：
+   *  抛错会把**整份读模型**一起丢掉 —— `providers`（已知家清单）和 `models`（档位表）
+   *  本来跟 selection 无关，却因为 selection 解不开而拿不到。后果是设置页连
+   *  「换一个可用供应商」的下拉都渲染不出来 —— 用户被锁在一个只能看错误的状态里。
+   *  所以：**选择解不开就只废掉选择相关的字段**，清单照发，并把原因带出来。
+   *  undefined = 选择正常。 */
+  selectionIssue?: { reason: string; provider: string };
 }
 
 /** 主会话可用的 provider id：内置家有字面量提示，自定义家是运行时才知道的字符串
@@ -226,7 +236,7 @@ export function resolveMainModel(input: ResolveMainModelInput): MainModelSelecti
   }
 
   const provider = input.forcedKind ?? input.configuredKind;
-  if (!isKnownProviderId(provider)) throw new Error(`未知主会话 provider: ${provider}（内置 ${String(PROVIDER_LABELS_KEYS.length)} 家，或在 .agent/providers.json 里声明并已装上的自定义家）`);
+  if (!isKnownProviderId(provider)) throw new Error(`未知主会话 provider: ${provider}（可选清单里没有它；自定义供应商可在项目里声明）`);
   const requested = input.settingsModel !== ""
     ? input.settingsModel
     : provider === "glm" ? input.legacyEnvModel : undefined;
@@ -265,13 +275,32 @@ export function providerKeyConfigured(
   return typeof value === "string" && value.trim() !== "";
 }
 
+/** 「这家此刻拨不出去」的**带类型**失败（2026-12-03）。
+ *
+ *  为什么要有类型而不只是一句 message：缺 key 是**配置类**失败，渲染层要给出「去配置 /
+ *  切换到演示」而不是整块红字。让它靠字符串前缀去猜（`startsWith("provider=")`）等于把
+ *  一句人话当成协议——文案一改，分支就静默失效，而且判据会散落在两个进程里各写一遍。
+ *  所以：抛出点把结构化事实（哪一家、缺哪枚环境变量）挂在 error 上，IPC 层原样带给渲染层；
+ *  `message` 仍是完整技术原文，只进日志与「查看详情」。 */
+export class ProviderKeyMissingError extends Error {
+  readonly provider: string;
+  /** 缺的那枚环境变量名（demo 那一支是说明串，不是变量名）。 */
+  readonly envName: string;
+
+  constructor(provider: string, envName: string) {
+    super(
+      `provider=${provider} 未配置 API key（${envName} 缺失）：真实模型通道不可用；` +
+        "请配置该 provider 的 key，或显式切换到 demo。不会静默回落其他 provider/demo。",
+    );
+    this.name = "ProviderKeyMissingError";
+    this.provider = provider;
+    this.envName = envName;
+  }
+}
+
 export function assertProviderKeyConfigured(kind: ProviderKind, env: NodeJS.ProcessEnv = process.env): void {
   if (providerKeyConfigured(kind, env)) return;
-  const envName = kind === "demo" ? "无（demo 不需要 key）" : envKeyOf(kind);
-  throw new Error(
-    `provider=${kind} 未配置 API key（${envName} 缺失）：真实模型通道不可用；` +
-      "请配置该 provider 的 key，或显式切换到 demo。不会静默回落其他 provider/demo。",
-  );
+  throw new ProviderKeyMissingError(kind, kind === "demo" ? "无（demo 不需要 key）" : (envKeyOf(kind) ?? kind));
 }
 
 export function buildProviderInfo(

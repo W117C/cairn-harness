@@ -101,6 +101,9 @@ import {
   readSessionView,
   mergeAssistantDeltas,
   replay,
+  replayForAuthorization,
+  sessionMetaPatch,
+  validateEventsStrict,
   type AgentEvent,
   type AssistantDeltaEvent,
   type ClarifyAnswerMap,
@@ -111,6 +114,7 @@ import {
   type VerifyDeclaration,
 } from "./events";
 import { validateVerifyDeclaration } from "./agent/verify-plan";
+import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "./agent/memory/principal";
 import { GATE_VERDICTS, PERMISSION_MODES, type PermissionMode } from "./permissions";
 
 /** 权限层的负向结果：门直接拦（未执行）、被问过但没批成、无人值守拒。 */
@@ -710,12 +714,14 @@ function resolveProviderSelection(flagProvider: string | undefined, flagModel?: 
     // demo 是预录剧本、不拨号。显式点名了模型却落到 demo = 静默把用户的意图换掉，
     // 与 resolveMainModel 里 requestModel 对 demo 的拒绝同一条纪律。
     if (explicitModel !== undefined) {
-      throw new UsageError(`--model ${explicitModel} 与预录剧本档不匹配（不拨号、不选模型）`);
+      throw new UsageError(`--model ${explicitModel} 与 --provider demo 不匹配（demo 不拨号、不选模型）`);
     }
     return { kind: "demo" };
   }
   if (forced === undefined) {
-    // 没显式给：谁配了 key 就用谁。一个都没配 ⇒ **报错退出**，不静默换一家、也不静默回落预录剧本。
+    // 没显式给：谁配了 key 就用谁。一个都没配 ⇒ **报错退出，不落 demo**。
+    // 落 demo 等于拿一段预录剧本冒充真跑：用户看到「跑完了」，实际什么都没发生。
+    // demo 必须显式 `--provider demo`（它是个演示档，不是缺 key 时的兜底）。
     //
     // 顺序：**内置家在前、自定义家在后**。理由不是偏好，是稳定：内置那四家的先后是一份写死的
     // 产品裁决（见注释上文的「否则加一个 provider 就静默改默认」），把自定义家插进去会让老用户
@@ -727,7 +733,7 @@ function resolveProviderSelection(flagProvider: string | undefined, flagModel?: 
       }
     }
     for (const custom of installedCustomProviders()) {
-      const value = (process.env[custom.keyEnvName] ?? "").trim();
+      const value = (process.env[custom.apiKeyEnv] ?? "").trim();
       if (value !== "") return forward(custom.id);
     }
     const names = PROVIDER_IDS
@@ -738,13 +744,14 @@ function resolveProviderSelection(flagProvider: string | undefined, flagModel?: 
     const customHint =
       "  DeepSeek（V4.1 Flash）：export DEEPSEEK_API_KEY=<你的 key>（缺省模型 deepseek-flash）\n" +
       (custom.length > 0
-        ? `  你已声明自定义 provider：${custom.map((p) => `${p.id}（需要 ${p.keyEnvName}）`).join("、")}\n`
+        ? `  你已声明自定义 provider：${custom.map((p) => `${p.id}（需要 ${p.apiKeyEnv}）`).join("、")}\n`
         : "");
     throw new ConfigError(
-      `没有配置任何 provider 的 API key（查过：${names}${custom.length > 0 ? `，以及自定义家的 ${custom.map((p) => p.keyEnvName).join(" / ")}` : ""}）。\n` +
+      `没有配置任何 provider 的 API key（查过：${names}${custom.length > 0 ? `，以及自定义家的 ${custom.map((p) => p.apiKeyEnv).join(" / ")}` : ""}）。\n` +
         "  设一个再跑，例如：export CAIRN_API_KEY=<你的 key>\n" +
         customHint +
-        "  想接一家自己的（不改源码）：写 .agent/providers.json，或在设置页里填地址与钥匙\n"
+        "  想接一家自己的（不改源码）：写 .agent/providers.json，或在设置页里填地址与钥匙\n" +
+        "  只想看演示（预录剧本，不调真模型）：加 --provider demo",
     );
   }
   return forward(forced);
@@ -1182,7 +1189,10 @@ function printHelp(): void {
 
 选项：
   --mode <档>          read-only | default | guided | auto | full-access（默认 default = 逐次审批）
-  --provider <哪家>    glm | openai | anthropic | gemini | deepseek（默认：按已配置的 key 推断）
+  --provider <哪家>    glm | openai | anthropic | gemini | deepseek | demo（默认：按已配置的 key 推断）
+                       demo = 预录剧本：零凭据、不拨号，但与你给的任务无关
+                       （固定演「读→写 src/todo.ts→跑测试」），台词「任务完成」也是剧本的一部分，
+                       结论请看退出码。想量能力用 pnpm bench，别用 demo。
   --model <模型名>     自由档位：直接点名线上模型（如 stealth/space-bunny-alpha），不进档位表
   --ctx-window <n>     只配 --model：申报该模型的真实上下文窗口（token 数）。
                        缺省取档位表里最小的那个，对更小的模型是高估 ⇒ 撞远端 400。
@@ -1217,7 +1227,7 @@ function printHelp(): void {
                              --model <名字>（只挑一条）｜--provider-name <id>｜--allow-local｜--json
   -h, --help           本帮助
   --                   之后的 token 一律按位置参数（任务以 - 或 -- 开头时用：
-                       cairn --provider deepseek -- "--以破折号开头的任务"）
+                       cairn --provider demo -- "--以破折号开头的任务"）
   取值型旗标也可写 --flag=value（值以 - 开头时只有这一种写法：--message=--差量）
 
 退出码：0 成功 / 1 跑完但失败 / 2 用法错
@@ -1719,13 +1729,23 @@ async function main(): Promise<number> {
   // 否则 goal_set 会在锁外先落（实测：会话被占用时仍写 goal_set，然后才报运行失败），
   // 收束旁路同样会插进别人的转录。
   let cliLock: SessionRunLock | null = null;
+  let cliMemoryPrincipal: MemoryPrincipal | undefined;
   try {
     // 续跑一条已存在的会话前先验日志：非尾部坏行会让事件 id 与 1-based 行号错位。
     // 此前这种日志要等到 tool 已经写盘、收束读数时才炸——副作用落了盘，转录却接不上。
     // 坏行只许在尾部（replay 对尾部坏行本就降级容错）；验不过就不开始这一轮。
     if (opts.wireSession && existsSync(opts.logPath)) {
       try {
-        await replay(opts.logPath);
+        const snapshot = await replayForAuthorization(opts.logPath);
+        // CLI 没有成员身份权威：有效前缀仍按授权边界严校；对象形坏尾可能是被截断的归属控制记录，
+        // 身份未定时不得推断匿名。纯非 JSON 坏尾继续沿用 replay 的既有容错。
+        validateEventsStrict(snapshot.events);
+        if (snapshot.unresolvedTail) throw new Error("日志尾部包含无法解析的事件记录");
+        if (sessionMetaPatch(snapshot.events).member === undefined) {
+          cliMemoryPrincipal = anonymousMemoryPrincipal("session");
+        } else {
+          throw new MemoryIdentityError("invalid_principal");
+        }
       } catch (error) {
         process.stderr.write(paint(RED, `[cairn] 无法续跑这条会话：${error instanceof Error ? error.message : String(error)}\n`));
         return EXIT_FAILED;
@@ -1772,6 +1792,7 @@ async function main(): Promise<number> {
       {
         workspace: opts.workspace,
         logPath: opts.logPath,
+        ...(cliMemoryPrincipal !== undefined ? { memoryPrincipal: cliMemoryPrincipal } : {}),
         ...(opts.wireSession ? { sessionId: opts.sessionId } : {}),
         // **这里刻意不传 onEvent**。`handleAgentRun` 的事件有两个出口（agent-runner.ts:1808-1814）：
         // 每轮的 `over.onEvent`，与全局的 `hooks.onEvent`（`setAppHooks` 那一个）。它们本该是两个

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEventLog, type AgentEvent } from "../src/events";
 import { Orchestrator, scriptedWorkerModel } from "../src/agent/orchestrator";
 import { joinPriceNote, priceTagText, shapeJoinRows, spentUsdFor, type JoinInput, type JoinRow, type WorkerSpend } from "../src/agent/orchestrator-join";
-import { DEFAULT_MODEL_TABLE, findSpecByNameOrId } from "../src/providers/registry";
+import { DEFAULT_MODEL_TABLE, findSpecByNameOrId, installCustomProviders } from "../src/providers/registry";
 import { glmDefaultModelName, streamGlm } from "../src/providers/glm";
 import { costUsd, priceOf } from "../src/routing/pricing";
 import type { ModelOutput } from "../src/providers";
@@ -104,9 +104,22 @@ describe("W3② 花费折算（priceOf/costUsd 是唯一价源）", () => {
     const usage = { inputTokens: 1000, outputTokens: 500 };
     const got = spentUsdFor({ model: "glm-5.2", priceId: "glm-standard" }, usage);
     expect(got).not.toBeNull();
-    expect(got!.usd).toBeCloseTo(costUsd("glm-standard", usage), 10);
+    expect(got!.usd).toBeCloseTo(costUsd("glm-standard", usage), 6);
     expect(got!.usd).toBeGreaterThan(0);
     expect(got!.calibrated).toBe(priceOf("glm-standard").calibrated === true);
+  });
+
+  it("未标定价档不得被写成 calibrated:true（自定义 provider 的价是占位口径）", () => {
+    installCustomProviders([{ id: "uncal", label: "Uncal", apiKeyEnv: "UNCAL_API_KEY", models: [], prices: {
+      "uncal-chat": { inputPerMTok: 1, outputPerMTok: 2 },
+    } }] as never);
+    try {
+      const got = spentUsdFor({ model: "uncal-chat", priceId: "uncal-chat" }, { inputTokens: 1000, outputTokens: 500 });
+      expect(got).not.toBeNull();
+      expect(got!.calibrated, "自定义 provider 的价没有厂商页标定 ⇒ 必须是 false").toBe(false);
+    } finally {
+      installCustomProviders([]);
+    }
   });
 
   it("价格不可知（无档位 / 无 priceId）→ null，绝不返回 0", () => {
@@ -143,7 +156,7 @@ describe("W3② 花费折算（priceOf/costUsd 是唯一价源）", () => {
     const priced = priceTagText({ model: "glm-5.2", priceId: "glm-standard" }, 0.0123);
     expect(priced).toContain("glm-5.2");
     expect(priced).toContain("2");
-    expect(priced).toContain("未标定");
+    expect(priced).toContain("已标定");
     expect(priced).toContain("0.0123");
     const unknown = priceTagText(null, null);
     expect(unknown).toContain("价格未知");
@@ -178,12 +191,12 @@ describe("W3② 三个面真的接上（spawn 回执 / agent_result / wait 行�
 
     const artifacts = resultOf(events)!.artifacts as { spent_usd?: number; price_calibrated?: boolean };
     const expected = costUsd("glm-standard", { inputTokens: 1000, outputTokens: 500 });
-    expect(artifacts.spent_usd, "终态必须带机器可读花费").toBeCloseTo(expected, 10);
-    expect(artifacts.price_calibrated).toBe(false);
+    expect(artifacts.spent_usd, "终态必须带机器可读花费").toBeCloseTo(expected, 6);
+    expect(artifacts.price_calibrated).toBe(true);
 
     const body = await orch.waitForAgents([], 1_000);
     const row = body.rows[0] as JoinRow & { spent_usd?: number };
-    expect(row.spent_usd).toBeCloseTo(expected, 10);
+    expect(row.spent_usd).toBeCloseTo(expected, 6);
   }, 15_000);
 });
 

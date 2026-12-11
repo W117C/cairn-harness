@@ -60,6 +60,16 @@ describe("loadCustomProviders：三态", () => {
     expect(r.warnings.some((w) => w.includes("price"))).toBe(true);
   });
 
+  it("读失败（非 ENOENT）⇒ broken 且保留原始错误", () => {
+    const ws = workspaceWith();
+    mkdirSync(customProvidersPath(ws), { recursive: true }); // 目录冒充文件 ⇒ readFileSync 抛 EISDIR
+    const r = loadCustomProviders(ws);
+    if (r.kind !== "broken") throw new Error("期望 broken，实际 " + r.kind);
+    expect(r.message.startsWith("读取失败：")).toBe(true);
+    expect(r.message.length).toBeGreaterThan("读取失败：".length);
+    expect(r.path).toBe(customProvidersPath(ws));
+  });
+
   it("JSON 坏 ⇒ broken 且带上解析错误（不静默当成没配）", () => {
     const r = loadCustomProviders(workspaceWith("{ 这不是 JSON"));
     if (r.kind !== "broken") throw new Error("期望 broken，实际 " + r.kind);

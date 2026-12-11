@@ -1,0 +1,18 @@
+/* 首页外壳（2026-12-01《Agent 桌面端 UI 规范》§6「首页」）。
+ * 容器不再定位卡片（卡片已下架），只承担两件事：
+ *   ① 让 HomeStage 的内容在主区域居中；
+ *   ② 给项目选择弹层一个定位上下文（弹层向上开，选项目时仍能看到 composer）。
+ * 具体几何在 home-stage.css（规范数值都在那儿）。 */
+/* 2026-12-01：首页四块要**作为一组整体居中**，所以这层不再绝对铺满 ——
+   绝对定位会把它的高度从文档流里抽走（父级 zone-stream 在空状态下是 flex:0 0 auto，
+   高度由内容决定，绝对子元素撑不开它 ⇒ logo 和问候语被压成 0 高）。
+   现在它是普通流内块，高度由 HomeStage 自己决定。 */
+.new-session-home {
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+}
+.new-session-home > * { pointer-events: auto; }
+
+/* 项目选择弹层要盖在主区域之上（它向上开，可能压到 HomeStage）。 */
+.new-session-home:has(.chip-pop.show) { z-index: 60; }

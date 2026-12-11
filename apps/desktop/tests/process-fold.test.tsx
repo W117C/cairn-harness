@@ -16,8 +16,6 @@ import { projectStream } from "../src/renderer/projections";
 import { STR } from "../src/renderer/strings";
 import type { AgentEvent } from "../../../src/main/ipc-protocol";
 
-const ev = (e: unknown): AgentEvent => e as AgentEvent;
-
 /** 一轮的真实形态（照业主截图那一屏排）：问 → 思考+旁白 → 查文件 → 思考+最终答复。 */
 const ROUND = [
   { type: "user_message", content: "你现在是什么模式在运行", ts: 1 },
@@ -41,9 +39,14 @@ describe("过程带折叠：最终答复落地 ⇒ 答复之前的一切收成�
   it("收成一行，且默认是折着的（aria-expanded=false + body hidden）", () => {
     const out = html();
     expect(out).toContain('class="process-fold"');
+    expect(out).toContain('data-cds="TurnStatus"');
+    expect(out).toContain('data-process-kind="tools"');
     expect(out).toContain('class="process-fold-toggle"');
     expect(out).toContain('aria-expanded="false"');
-    expect(out).toMatch(/class="process-fold-body" hidden=""/);
+    // 2026-11-17（移植设计收敛 R5）：折叠体改 grid-rows 高度过渡（hidden 瞬切退场）；
+    // 收起态 = data-open=false + aria-hidden + fold-inner 裁剪层。
+    expect(out).toMatch(/class="process-fold-body" data-open="false" aria-hidden="true"/);
+    expect(out).toContain('class="fold-inner"');
   });
 
   it("折起来不等于扔掉：思考行与工具簇还在 DOM 里（展开即恢复原样）", () => {

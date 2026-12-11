@@ -23,39 +23,39 @@ async function readPrefs(dir: string): Promise<unknown> {
 }
 
 it("saves same-id preferences beside each exact session without overwriting the other root", async () => {
-  const first = await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a", thinking: "high" } }, a, { inheritLegacy: false });
-  const second = await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b", thinking: "low" } }, b, { inheritLegacy: false });
+  const first = await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a", thinking: "high", surfaceMode: "claude" } }, a, { inheritLegacy: false });
+  const second = await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b", thinking: "low", surfaceMode: "code" } }, b, { inheritLegacy: false });
   expect([first, second]).toEqual([{ ok: true }, { ok: true }]);
-  expect(await readPrefs(a)).toEqual({ version: 1, model: "model-a", thinking: "high" });
-  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b", thinking: "low" });
+  expect(await readPrefs(a)).toEqual({ version: 1, model: "model-a", thinking: "high", surfaceMode: "claude" });
+  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b", thinking: "low", surfaceMode: "code" });
 });
 
 it("clears one scoped field while keeping its sibling and the other workspace", async () => {
-  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a", thinking: "high" } }, a, { inheritLegacy: false });
-  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b" } }, b, { inheritLegacy: false });
-  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: null } }, a, { inheritLegacy: false });
-  expect(await readPrefs(a)).toEqual({ version: 1, thinking: "high" });
-  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b" });
+  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a", thinking: "high", surfaceMode: "claude" } }, a, { inheritLegacy: false });
+  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b", surfaceMode: "code" } }, b, { inheritLegacy: false });
+  await handleSessionPrefsSet({ sessionId: "same", prefs: { surfaceMode: null } }, a, { inheritLegacy: false });
+  expect(await readPrefs(a)).toEqual({ version: 1, model: "model-a", thinking: "high" });
+  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b", surfaceMode: "code" });
 });
 
 it("inherits an unambiguous legacy choice on first save without rewriting the old metadata", async () => {
   const metadata = requireSessionMetadata();
-  await metadata.setPrefs("same", { model: "legacy-model", thinking: "high" });
+  await metadata.setPrefs("same", { model: "legacy-model", thinking: "high", surfaceMode: "claude" });
   await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "new-model" } }, a, { inheritLegacy: true });
-  expect(await readPrefs(a)).toEqual({ version: 1, model: "new-model", thinking: "high" });
-  expect(await metadata.find("same")).toMatchObject({ model: "legacy-model", thinking: "high" });
+  expect(await readPrefs(a)).toEqual({ version: 1, model: "new-model", thinking: "high", surfaceMode: "claude" });
+  expect(await metadata.find("same")).toMatchObject({ model: "legacy-model", thinking: "high", surfaceMode: "claude" });
 });
 
 it("renames and deletes only the addressed session's preference file", async () => {
-  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a" } }, a, { inheritLegacy: false });
-  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b" } }, b, { inheritLegacy: false });
+  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a", surfaceMode: "claude" } }, a, { inheritLegacy: false });
+  await handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-b", surfaceMode: "code" } }, b, { inheritLegacy: false });
   await renameSession(a, "same", "renamed");
   const renamed = `${pathOf(a, "renamed")}.prefs.json`;
   expect(await readPrefs(a)).toBeNull();
-  expect(JSON.parse(await readFile(renamed, "utf8"))).toEqual({ version: 1, model: "model-a" });
+  expect(JSON.parse(await readFile(renamed, "utf8"))).toEqual({ version: 1, model: "model-a", surfaceMode: "claude" });
   await deleteSession(a, "renamed");
   await expect(readFile(renamed)).rejects.toMatchObject({ code: "ENOENT" });
-  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b" });
+  expect(await readPrefs(b)).toEqual({ version: 1, model: "model-b", surfaceMode: "code" });
 });
 
 it("refuses a preference target collision and rolls the log name back", async () => {
@@ -100,7 +100,8 @@ it("serializes simultaneous model and thinking patches without losing a field", 
   const results = await Promise.all([
     handleSessionPrefsSet({ sessionId: "same", prefs: { model: "model-a" } }, a, { inheritLegacy: false }),
     handleSessionPrefsSet({ sessionId: "same", prefs: { thinking: "high" } }, a, { inheritLegacy: false }),
+    handleSessionPrefsSet({ sessionId: "same", prefs: { surfaceMode: "claude" } }, a, { inheritLegacy: false }),
   ]);
-  expect(results).toEqual([{ ok: true }, { ok: true }]);
-  expect(await readPrefs(a)).toEqual({ version: 1, model: "model-a", thinking: "high" });
+  expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+  expect(await readPrefs(a)).toEqual({ version: 1, model: "model-a", thinking: "high", surfaceMode: "claude" });
 });

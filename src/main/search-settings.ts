@@ -1,35 +1,23 @@
-// 工作区搜索表单：非敏感配置原子写回既有 config.json；密钥复用已装配的 safeStorage 后端。
-// 不缓存工作区、不开页出网；main 只传可信窗口上下文解析出的根。
-import { readFile } from "node:fs/promises";
-import { projectAgentPath } from "../app-data";
-import { writeFileAtomic } from "../atomic-write";
+// 全局搜索表单（2026-12-09 业主裁「不需要我批准，并且做出全局的」）：
+// 非敏感配置（服务商/服务地址/允许本机端点）只存全局 settings.json 的 `search` 字段；
+// API Key 复用已装配的 safeStorage 后端，按「服务商+端点」的全局作用域存一份。
+// 不再绑工作区：没打开项目也能配、所有项目共用。历史按项目存的密钥只读不写——
+// 读取序是 env → 全局 → 历史按项目，保存一次全局配置后就迁到全局作用域。
+// 项目里 `.agent/config.json` 的旧 `search` 只在全局未配时作回退（见 agent-runner）。
 import { getPluginSecret, pluginSecretBackend, putPluginSecret } from "../agent/plugins/secrets";
-import { assertRealContainment, resolveWriteTarget } from "../tools/base";
 import {
-  makeWebSearch, parseSearchConfig, searchApiKey, searchKeyEnv, searchSecretId,
+  globalSearchSecretId, makeWebSearch, parseSearchConfig, searchApiKey, searchKeyEnv, searchSecretId,
   type SearchConfig, type SearchProvider, type WebSearchDeps,
 } from "../tools/web-search";
+import { isBlankWorkspace } from "../app-data";
 import type { SearchSettingsInput, SearchSettingsSaveResult, SearchSettingsSnapshot, SearchSettingsTestResult } from "./ipc-protocol";
+import { assertSettingsWritableForSearch, globalSearchConfig, store } from "./settings-handlers";
 import { isRecord } from "../is-record";
 
 const SECRET_OWNER = "web-search";
-const isProvider = (v: unknown): v is SearchProvider => ["searxng", "brave", "tavily", "custom"].includes(String(v));
+const isProvider = (v: unknown): v is SearchProvider => ["searxng", "brave", "tavily", "custom", "html"].includes(String(v));
 const message = (error: unknown): string => error instanceof SettingsError ? error.message : "搜索设置操作失败，请检查文件权限或系统安全存储后重试";
 class SettingsError extends Error {}
-
-async function readDocument(workspace: string): Promise<Record<string, unknown>> {
-  const path = projectAgentPath(workspace, "config.json");
-  await assertRealContainment(workspace, path, "search settings");
-  let text: string;
-  try { text = await readFile(path, "utf8"); } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw error;
-  }
-  let value: unknown;
-  try { value = JSON.parse(text); } catch { throw new SettingsError("搜索配置 JSON 损坏，请先修复 .agent/config.json；原文件未覆盖"); }
-  if (!isRecord(value)) throw new SettingsError(".agent/config.json 须是 JSON 对象；原文件未覆盖");
-  return value;
-}
 
 /** 只校验结构和 URL，不解析 DNS、不请求端点。网络边界由实际检索的既有闸执行。 */
 function normalize(input: SearchSettingsInput): SearchConfig {
@@ -58,39 +46,53 @@ function normalize(input: SearchSettingsInput): SearchConfig {
   return { ...cfg, endpoint: url.href.replaceAll("%7Bquery%7D", "{query}") };
 }
 
-export async function getSearchSettings(workspace: string): Promise<SearchSettingsSnapshot> {
+/** 某个端点当前有没有可用密钥：env → 全局 → 历史按项目（只读）。`workspace` 可空（没打开项目）。 */
+async function keyStatus(workspace: string | null, cfg: SearchConfig): Promise<{ hasKey: boolean; keySource: SearchSettingsSnapshot["keySource"] }> {
+  const env = process.env[searchKeyEnv(cfg.provider)]?.trim();
+  if (env) return { hasKey: true, keySource: "environment" };
+  if (cfg.endpoint !== "") {
+    const stored = (await getPluginSecret(SECRET_OWNER, globalSearchSecretId(cfg)))?.trim();
+    if (stored) return { hasKey: true, keySource: "stored" };
+    if (workspace !== null) {
+      const legacy = (await getPluginSecret(SECRET_OWNER, searchSecretId(workspace, cfg)))?.trim();
+      if (legacy) return { hasKey: true, keySource: "stored" };
+    }
+  }
+  return { hasKey: false, keySource: "none" };
+}
+
+export async function getSearchSettings(workspace?: string | null): Promise<SearchSettingsSnapshot> {
   const base: SearchSettingsSnapshot = {
-    workspace, enabled: false, provider: "searxng", endpoint: "", allowLocalEndpoint: false,
+    workspace: workspace ?? "", enabled: false, provider: "searxng", endpoint: "", allowLocalEndpoint: false,
     hasKey: false, keySource: "none", secureStorageAvailable: pluginSecretBackend()?.isAvailable() === true,
   };
   try {
-    const doc = await readDocument(workspace);
-    if (doc.search === undefined) return base;
-    if (!isRecord(doc.search)) throw new SettingsError("现有 search 配置格式无效，请重新填写搜索设置");
-    const raw = doc.search;
-    const provider = raw.provider === undefined ? "custom" : raw.provider;
-    if (!isProvider(provider)) throw new SettingsError("现有搜索服务类型无法识别，请重新选择服务");
-    const enabled = raw.enabled !== false;
-    const cfg = normalize({ enabled, provider, endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "", allowLocalEndpoint: raw.allowLocalEndpoint === true });
-    // 不完整的旧配置不冒充可用配置。
-    const configured = parseSearchConfig(raw) !== null;
-    const env = process.env[searchKeyEnv(provider)]?.trim();
-    const stored = !env && cfg.endpoint !== "" ? await getPluginSecret(SECRET_OWNER, searchSecretId(workspace, cfg)) : null;
-    let keySource: SearchSettingsSnapshot["keySource"] = "none";
-    if (stored) keySource = "stored";
-    if (env) keySource = "environment";
-    return { ...base, enabled: enabled && configured, provider, endpoint: cfg.endpoint,
-      allowLocalEndpoint: cfg.allowLocalEndpoint === true, hasKey: Boolean(env || stored),
-      keySource };
+    const settings = await store().get();
+    const raw = settings.search;
+    const configured = globalSearchConfig(settings) !== null;
+    const cfg: SearchConfig = {
+      provider: raw.provider, endpoint: raw.endpoint,
+      ...(raw.allowLocalEndpoint ? { allowLocalEndpoint: true } : {}),
+    };
+    const { hasKey, keySource } = await keyStatus(isBlankWorkspace(workspace) ? null : workspace!, cfg);
+    return {
+      ...base, enabled: raw.enabled && configured, provider: raw.provider, endpoint: raw.endpoint,
+      allowLocalEndpoint: raw.allowLocalEndpoint, hasKey, keySource,
+    };
   } catch (error) { return { ...base, error: message(error) }; }
 }
 
-export async function saveSearchSettings(workspace: string, input: SearchSettingsInput): Promise<SearchSettingsSaveResult> {
+export async function saveSearchSettings(workspace: string | null | undefined, input: SearchSettingsInput): Promise<SearchSettingsSaveResult> {
+  const ws = workspace ?? "";
   try {
     const cfg = normalize(input);
-    // 坏 JSON 先拒绝，防止先存凭据再发现配置不能写。
-    await readDocument(workspace);
-    const id = searchSecretId(workspace, cfg);
+    // 先确认全局设置文件本身可写（坏 JSON / 未来版本 / 不可读 ⇒ fail-closed）。必须在这一步
+    // 之前拒绝：store().set() 会拿默认值覆盖坏文件、且密钥已先写进钥匙串——顺序反了就会
+    // 既洗掉用户原文、又留下找不到配置的孤儿密钥。
+    try { await assertSettingsWritableForSearch(); } catch (error) {
+      throw new SettingsError(error instanceof Error ? `全局设置文件不可用，未保存搜索配置：${error.message}` : "全局设置文件不可用，未保存搜索配置");
+    }
+    const id = globalSearchSecretId(cfg);
     const changeKey = input.clearApiKey === true || Boolean(input.apiKey?.trim());
     let previous: string | null = null;
     if (changeKey) {
@@ -102,22 +104,45 @@ export async function saveSearchSettings(workspace: string, input: SearchSetting
       } catch { throw new SettingsError("API Key 安全保存失败，请解锁系统钥匙串后重试；配置未更改"); }
     }
     try {
-      // 密钥存取可能异步等待系统：重新读，保留这期间更新的其他配置字段。
-      const doc = await readDocument(workspace);
-      const existing = isRecord(doc.search) ? doc.search : {};
-      doc.search = { ...existing, ...cfg, enabled: input.enabled, allowLocalEndpoint: input.allowLocalEndpoint };
-      const path = await resolveWriteTarget(workspace, projectAgentPath(workspace, "config.json"), "search settings");
-      await writeFileAtomic(path, JSON.stringify(doc, null, 2) + "\n");
+      await store().set({
+        search: {
+          enabled: input.enabled, provider: cfg.provider ?? input.provider, endpoint: cfg.endpoint,
+          allowLocalEndpoint: input.allowLocalEndpoint,
+        },
+      });
     } catch (error) {
       if (changeKey) await putPluginSecret(SECRET_OWNER, id, previous ?? "").catch(() => undefined);
-      throw error;
+      throw new SettingsError(error instanceof Error ? `搜索设置保存失败：${error.message}` : "搜索设置保存失败");
     }
-    return { ok: true, settings: await getSearchSettings(workspace) };
+    return { ok: true, settings: await getSearchSettings(ws) };
   } catch (error) { return { ok: false, error: message(error) }; }
 }
 
+function isLocalOrPrivateEndpoint(endpoint: string): boolean {
+  try {
+    const h = new URL(endpoint).hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h.endsWith(".local")
+      || h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.")
+      || /^172\.(?:1[6-9]|2\d|3[01])\./u.test(h);
+  } catch {
+    return false;
+  }
+}
+
+/** 保留基础错误文本（含「有效的检索结果 JSON」等判据锚点），追加本机/SearXNG 分类排查提示。 */
+export function formatSearchTestError(cfg: SearchConfig, rawError: string): string {
+  const hints: string[] = [];
+  if (cfg.allowLocalEndpoint !== true && (isLocalOrPrivateEndpoint(cfg.endpoint) || /回环|私网|保留|loopback|private/iu.test(rawError))) {
+    hints.push("（自托管本机/局域网服务请开启「允许本机或局域网服务」allowLocalEndpoint）");
+  }
+  if (cfg.provider === "searxng" && (rawError.includes("403") || rawError.includes("有效的检索结果 JSON"))) {
+    hints.push("（SearXNG 请确认 settings.yml 的 search.formats 同时包含 html 与 json，且本机调试未触发 limiter 拦截）");
+  }
+  return hints.length > 0 ? rawError + hints.join("") : rawError;
+}
+
 /** 显式调用才有一次真实 query；不会为了验证先请求 /health 或 /models。 */
-export async function testSearchSettings(workspace: string, input?: SearchSettingsInput, deps: WebSearchDeps = {}): Promise<SearchSettingsTestResult> {
+export async function testSearchSettings(workspace: string | null | undefined, input?: SearchSettingsInput, deps: WebSearchDeps = {}): Promise<SearchSettingsTestResult> {
   const started = performance.now();
   const result = (ok: boolean, resultCount: number, error?: string): SearchSettingsTestResult => ({ ok, elapsedMs: Math.round(performance.now() - started), resultCount, ...(error ? { error } : {}) });
   try {
@@ -126,14 +151,24 @@ export async function testSearchSettings(workspace: string, input?: SearchSettin
       cfg = normalize(input);
       if (!input.enabled) throw new SettingsError("请先启用联网搜索，再测试连接");
     } else {
-      const doc = await readDocument(workspace);
-      cfg = parseSearchConfig(doc.search);
+      cfg = globalSearchConfig(await store().get());
     }
     if (cfg === null) throw new SettingsError("请先选择搜索服务并填写服务地址");
-    const key = input?.clearApiKey === true ? null : input?.apiKey?.trim() || await searchApiKey(workspace, cfg);
+    const ws = workspace ?? "";
+    const key = input?.clearApiKey === true ? null : input?.apiKey?.trim() || await searchApiKey(ws, cfg);
+    const storedFakeIp = await store().get().then((s) => s.allowProxyFakeIp === true).catch(() => false);
     let count = 0;
-    const tool = makeWebSearch({ ...deps, config: cfg, apiKey: key, requireResults: true, onResults: (n) => { count = n; } });
-    const response = await tool.run({ query: "Cairn search connection test" }, { workspace });
-    return response.ok ? result(true, count) : result(false, 0, key ? response.output.replaceAll(key, "[redacted]") : response.output);
+    const tool = makeWebSearch({
+      ...deps,
+      config: cfg,
+      apiKey: key,
+      requireResults: true,
+      allowProxyFakeIp: deps.allowProxyFakeIp ?? (() => storedFakeIp),
+      onResults: (n) => { count = n; },
+    });
+    const response = await tool.run({ query: "Cairn search connection test" }, { workspace: ws });
+    if (response.ok) return result(true, count);
+    const redacted = key ? response.output.replaceAll(key, "[redacted]") : response.output;
+    return result(false, 0, formatSearchTestError(cfg, redacted));
   } catch (error) { return result(false, 0, message(error)); }
 }

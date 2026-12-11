@@ -12,8 +12,8 @@ export const CHANGE_LABEL: Readonly<Record<FileChangeKind, string>> = {
 };
 
 /** 任意字符串 → 那三个词之一；认不出的一律「变更」（不猜）。 */
-export function changeLabel(kind: string): string {
-  return CHANGE_LABEL[kind as FileChangeKind] ?? CHANGE_LABEL.unknown;
+export function changeLabel(kind: string, labels: Readonly<Record<FileChangeKind, string>> = CHANGE_LABEL): string {
+  return labels[kind as FileChangeKind] ?? labels.unknown;
 }
 
 /** 方案里的动作词（create / edit / delete）：`PlanCard` 的徽标与 `PaneDock` 的变更清单共用。

@@ -14,12 +14,27 @@ export interface QueuedSend {
   id: number;
   text: string;
   attachments: RunAttachmentReference[];
+  /** 占位（第 1206 页）：`/goal` 的 setGoal 还没落定，这条已经在队首但**还不能派**。
+   *  不占位的话，setGoal 等待期间旧轮自然收束，收束链会把老队首先派出去——⌘↩ 要发的这条
+   *  反而排在后面。占位只在内存里，不落盘（落盘后标志会丢，重启后会把没设目标的消息派出去）。 */
+  blocked?: boolean;
 }
 
-/** 本轮收束后出队：队首派下一轮，rest 回写。空队列 head=null。 */
+/** 本轮收束后出队：队首派下一轮，rest 回写。空队列 head=null。
+ *  队首是占位（`blocked`）时给 null 且**不出队**：收束链在这里停一拍，等 setGoal 落定后
+ *  由 sendWithGoal 清掉占位并显式续派（第 1206 页）。 */
 export function takeQueued(list: readonly QueuedSend[]): { head: QueuedSend | null; rest: QueuedSend[] } {
   if (list.length === 0) return { head: null, rest: [] };
+  if (list[0]?.blocked === true) return { head: null, rest: [...list] };
   return { head: list[0] ?? null, rest: list.slice(1) };
+}
+
+/** 入队：默认排到队尾（「加入队列」/运行中回车）；`front` 插到队首。
+ *  为什么需要这个分岔：⌘↩ 的标签是「打断并发送」——用户要发的是**手里这一条**，
+ *  旧实现一律追加到队尾，打断后先派出去的是之前排的老消息（用户看到自己刚打的字没动）。
+ *  与队列条的「立即」同一条语义：先把它放队首，再打断。 */
+export function enqueueQueued(list: readonly QueuedSend[], item: QueuedSend, front = false): QueuedSend[] {
+  return front ? [item, ...list] : [...list, item];
 }
 
 /** 「打断并发送」：把第 index 条提到队首。越界原样返回（调用点按 index 渲染，越界=坏拍不放大）。 */
@@ -57,9 +72,24 @@ export function moveQueued(list: readonly QueuedSend[], index: number, delta: -1
   return out;
 }
 
-/** 落盘载荷只保留用户消息本身；id 是渲染态，不进磁盘。 */
+/** 磁盘快照能否覆盖本地队列：读取发起前后都没有未落盘写，且飞行期间本窗口没有改过这张表。
+ *  `*AtRead` 必须是**发起读取之前**取的快照——回包时再取「此刻」再与此刻比是恒等式，
+ *  读取在飞期间刚落盘的新消息会被旧快照覆盖回去。 */
+export function queueSnapshotAdoptable(args: {
+  key: string;
+  dirtyAtRead: ReadonlySet<string>;
+  revisionsAtRead: ReadonlyMap<string, number>;
+  dirtyNow: ReadonlySet<string>;
+  revisionsNow: ReadonlyMap<string, number>;
+}): boolean {
+  return !args.dirtyAtRead.has(args.key)
+    && !args.dirtyNow.has(args.key)
+    && args.revisionsNow.get(args.key) === args.revisionsAtRead.get(args.key);
+}
+
+/** 落盘载荷只保留用户消息本身；id 与占位旗是渲染态，不进磁盘。 */
 export function toSessionQueueEntries(list: readonly QueuedSend[]): SessionQueueEntry[] {
-  return list.map((item) => ({ text: item.text, attachments: [...item.attachments] }));
+  return list.filter((item) => item.blocked !== true).map((item) => ({ text: item.text, attachments: [...item.attachments] }));
 }
 
 /** 读回 sidecar 时重建渲染 id；nextId 由 App 的会话内单调序号提供。 */
@@ -84,35 +114,37 @@ export async function drainQueue(
   }
 }
 
-/** 运行中按回车/发送时，这条消息该走哪条路（第 9 点·轮中插话，2026-10-23）。
+/** 运行中按回车/发送时，这条消息该走哪条路（2026-12-07 业主裁定改写）。
  *
  *  三条路，语义相反，**必须先判再发**：
- *   · `steer`    —— 送进正在跑的那一轮（不新开 run、不改轮次）；
- *   · `queue`    —— 排到本轮结束后自动发（用户明确要排队，或主进程说「不在运行」，或带附件）；
+ *   · `steer`    —— 送进正在跑的那一轮（不新开 run、不改轮次）；**只有 `forceSteer` 显式要求才走**；
+ *   · `queue`    —— 排到本轮结束后自动发（运行中的默认去向）；
  *   · `run`      —— 空闲，起新一轮。
  *
- *  为什么抽成纯函数：这段判据原本内联在 `send()` 里，被「会话是否运行中」与「主进程怎么答」
- *  两层状态各切一刀，而**离屏界面根本立不住那个状态**（第 681 页记的冒烟失败）。
- *  把它做成纯函数，三条路的分岔就能不依赖 DOM/运行态被钉死，`send()` 只负责执行。
+ *  为什么改（本函数是「文案与代码打脸」的现场）：旧实现让运行中回车默认插话，
+ *  而输入框占位一直写着「继续输入以排队后续修改」——业主 2026-12-07 复现时以为在排队，
+ *  其实话已当场送进本轮。回车回到它被承诺的语义（排队），插话降级为显式动作（「插话」钮）。
  *
- *  `forceQueue` 是用户显式意图（点「加入队列」钮）：按钮写着「加入队列」却把话插进当前轮，
- *  就是按钮在说谎——所以它的优先级高于一切插话条件。
- *  附件同理：附件要过引用校验与装载，属下一轮的入口，半路塞进当前轮会把校验绕开。 */
+ *  `forceQueue` 是用户显式要求排队（「加入队列」钮 / ⌘↩ 先入队再打断）：优先级高于一切插话条件。
+ *  附件同理只能走下一轮：附件要过引用校验与装载，半路塞进当前轮会把校验绕开。
+ *  `forceSteer` 是用户显式点「插话」；带附件时仍回落 `queue`（按钮显隐另由 showSteerButton 保证）。 */
 export function steerRouteOf(input: {
   /** 当前是否有活动会话；空屏（null）只可能是起新一轮。 */
   sessionId: string | null;
   /** 渲染层的运行集判据（真值来源见 run-queue 的 keyOf）。 */
   running: boolean;
-  /** 用户显式要求排队（「加入队列」钮）。 */
+  /** 用户显式要求排队（「加入队列」钮 / ⌘↩）。 */
   forceQueue: boolean;
   /** 本条消息带来的附件数。 */
   attachmentCount: number;
+  /** 用户显式要求插话进本轮（「插话」钮）。 */
+  forceSteer?: boolean;
 }): "run" | "queue" | "steer" {
   if (input.sessionId === null) return "run";
   if (!input.running) return "run";
   if (input.forceQueue) return "queue";
   if (input.attachmentCount > 0) return "queue";
-  return "steer";
+  return input.forceSteer === true ? "steer" : "queue";
 }
 
 /** 主进程对 `runSteer` 的应答是否等于「真送进去了」（决定要不要落回入队）。 */
@@ -120,6 +152,21 @@ export function steerAccepted(res: { ok?: boolean }): boolean {
   // 只认 `ok === true`：协议兜底/桩兜底给 `{}` 时是 `undefined`，
   // 那必须当成"没送进去"并回落入队——把 undefined 读成成功就是**吞消息**。
   return res.ok === true;
+}
+
+/** 一条消息的去向：插话 / 入队 / 起跑 / 没能派出去。 */
+export type SendDisposition = "steered" | "queued" | "started" | "failed";
+
+/** ⌘↩「打断并发送」的打断时点（第 1206 页）：**这条消息真的排进队列之后**才打断。
+ *
+ *  普通发送在 onSend 返回前就已同步入队（返回 undefined）⇒ 当场打断，和以前一样。
+ *  `/goal` 要先 `await setGoal` 才能入队（返回 Promise）⇒ 等它落定，且只在 `queued` 时打断：
+ *   · 早打断（旧行为）：收束链先把**老队首**派出去，用户刚打的这条反而排在后面；
+ *   · 空闲时 setGoal 期间旧 run 自然收束、这条已起跑：再打断就是把它自己杀掉。
+ *  失败（`failed`）不打断：消息没出去，草稿已还回输入框，没有理由再毁掉在跑的活。 */
+export function interruptAfterSend(dispatched: void | Promise<SendDisposition>, cancel: () => void): void {
+  if (dispatched === undefined) { cancel(); return; }
+  void dispatched.then((disposition) => { if (disposition === "queued") cancel(); }, () => undefined);
 }
 
 /** 一轮 run 收束后是否继续派队列：用户打断是正常收束，真实失败才停表。 */

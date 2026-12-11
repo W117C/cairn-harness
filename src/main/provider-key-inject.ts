@@ -12,8 +12,8 @@ const injectedValues = new Map<string, { provider: string; value: string; route:
 
 /** An app-injected key belongs to the route that activated it. External env values stay explicit. */
 export function customProviderKeyForRun(provider: DerivedCustomProvider): string | undefined {
-  const value = process.env[provider.keyEnvName];
-  const injected = injectedValues.get(provider.keyEnvName);
+  const value = process.env[provider.apiKeyEnv];
+  const injected = injectedValues.get(provider.apiKeyEnv);
   if (injected === undefined || injected.value !== value) return value;
   return injected.route === customProviderKeyRoute(provider) ? value : undefined;
 }
@@ -66,7 +66,7 @@ export async function injectStoredProviderKey(
       }
       continue;
     }
-    revokeInjectedProviderKey(provider, envName);
+    if (revokeInjectedProviderKey(provider, envName)) injected = true;
     process.env[envName] = stored;
     injectedValues.set(envName, { provider, value: stored, route });
     injected = true;

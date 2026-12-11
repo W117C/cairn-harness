@@ -21,7 +21,7 @@ import {
   QUERY_MAX_CODEPOINTS, RETRIEVAL_LINE_HEAD, RETRIEVAL_MAX_FILES, STOPWORD_DF_RATIO, SUMMARY_MAX_CODEPOINTS,
   boundQuery, commentSummary, isRetrievalLine, renderRetrievalLine, retrieveByQuery, tokensOf, type RetrievalEntry,
 } from "../src/agent/map/retrieve.js";
-import { budgetAfterRetrievalLine, buildMap, createMapBuilder, mapFingerprint } from "../src/agent/map/build.js";
+import { __resetMapRenderCache, budgetAfterRetrievalLine, buildMap, createMapBuilder, mapFingerprint } from "../src/agent/map/build.js";
 import { clampBudget, mapTokensOf, renderMapBudget } from "../src/agent/map/render.js";
 import { buildGraph, personalizedPageRank, type FileTagsInput } from "../src/agent/map/rank.js";
 import { TAGS_EXTRACT_VERSION, __resetLangCache, __resetQueryCache } from "../src/agent/map/parse.js";
@@ -313,6 +313,7 @@ describe("buildMap 的问句这一维（两支都要给同一张图）", () => {
       raw.v = TAGS_EXTRACT_VERSION; // 版本号照抄：不许靠 v 失配蒙过去
       await writeFile(join(dir, name), JSON.stringify(raw), "utf8");
     }
+    __resetMapRenderCache(); // 跨 builder 共享后，外部改 tags 缓存必须显式失效
     const after = await buildMap({ workspace: ws, tagsCacheDir: dir, maxInputTokens: 128_000, queryText: "那笔用量到底属于哪个模型" });
     expect(after.fromRenderCache, "前提：这次要真的重算（否则下面读的是上一张图）").toBe(false);
     expect(after.fromTagsCache, "被降级成「没有 summary」的条目必须全算 miss").toBe(0);

@@ -1,6 +1,7 @@
 // 派生层·用量面（纯投影）：事件流 → 用量读数。
 // I3 契约：只吃 AgentEvent[]，只吐值；不读时钟、不取随机、不做 IO、不留模块级可变态。
 import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
+import { isWorkerSubflowEvent } from "../../../../../src/agent/subflow";
 import { usageTotals } from "../../../../../src/main/usage-ledger";
 
 /** 累加全部 usage 事件；缺字段当 0（UsageEvent 字段必在，防御旧日志），并给消费方事件计数。
@@ -23,7 +24,9 @@ export function usageAggregate(events: readonly AgentEvent[]): {
     if (typeof (e as { cacheReadInputTokens?: unknown }).cacheReadInputTokens === "number") {
       cacheReadTokens += (e as { cacheReadInputTokens: number }).cacheReadInputTokens;
     }
-    if (typeof e.inputTokens === "number") lastInputTokens = e.inputTokens;
+    if (!isWorkerSubflowEvent(e) && typeof e.inputTokens === "number" && e.inputTokens > 0) {
+      lastInputTokens = e.inputTokens;
+    }
   }
   return { inputTokens, outputTokens, usageCount, cacheReadTokens, lastInputTokens };
 }

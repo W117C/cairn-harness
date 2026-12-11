@@ -7,10 +7,15 @@
 // 现在是「人能读的表」：一行一个短标签 + 一句白话 + 若干计数小片；
 // 原始计数串原样收进分区末尾的「技术详情」折叠（默认收起，不占默认版面）。
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
+// 自己的样式自己带（同 UsageSection 带 usage-dashboard.css）：进化页是侧栏目的地，
+// 不能指望惰加载的设置面把 settings-refinement.css 注入文档。详见 evolve.css 文件头。
+import "./evolve.css";
 import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
+import { ErrorBanner, NeedsSetup, PageShell } from "../ui";
 import { STR } from "../../strings";
 
 /** 经验状态/类型的人话标签（2026-11-02）：数据面仍是 active/candidate/lesson/pitfall，
@@ -66,7 +71,7 @@ function CountChips(props: { items: { key: string; value: number; unit?: string 
 function TechDetails(props: { lines: { key: string; raw: string }[] }): React.JSX.Element {
   return (
     <details className="sp-tech">
-      <summary>{STR.evolve.techDetails}</summary>
+      <summary className="ui-fold-summary"><ChevronRight size={11} className="ui-fold-chev" aria-hidden="true" />{STR.evolve.techDetails}</summary>
       <div className="sp-tech-body">
         {props.lines.map((line) => (
           <div className="sp-tech-line" key={line.key}>
@@ -116,18 +121,18 @@ export function EvolvePanel(props: {
 }): React.JSX.Element {
   const { state } = props;
   return (
-    <div className="ss-page">
-      {/* 头与内容列都跟其它设置分区同形（SettingsPage）：此前这里只有裸 h1，
-          少了 .ss-content ⇒ settings-refinement.css 的「分区之间一条细线」从不生效。 */}
-      <header className="ss-head"><h1 className="ss-title">{STR.evolve.title}</h1></header>
-      <div className="ss-content">
+    <PageShell title={STR.evolve.title} width="list">
         {state.status === "loading" && <p className="sp-note" role="status">{STR.evolve.loading}</p>}
-        {state.status === "error" && (
-          <div className="sp-note err" role="alert">
-            <p>{STR.evolve.loadFailedPrefix}{state.error.trim() || STR.common.unknownError}</p>
-            <button type="button" className="mini-btn" onClick={props.onRetry}>{STR.common.retry}</button>
-          </div>
-        )}
+        {state.status === "error" && (state.error.includes(STR.network.workspaceMissingMark) ? (
+          // 「没打开项目」不是故障：正确动作是去开一个项目，不是去排查配置。
+          <NeedsSetup title={STR.network.needsProjectTitleEvolve} body={STR.network.needsProjectBodyEvolve} />
+        ) : (
+          <ErrorBanner
+            summary={STR.evolve.loadFailedPrefix.replace(/[：:]$/, "")}
+            detail={state.error.trim() || STR.common.unknownError}
+            onRetry={props.onRetry}
+          />
+        ))}
         {state.status === "ready" && (
           <EvolveReportBody
             report={state.report}
@@ -146,8 +151,7 @@ export function EvolvePanel(props: {
             {...(props.actionError !== undefined ? { actionError: props.actionError } : {})}
           />
         )}
-      </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -168,6 +172,9 @@ function EvolveReportBody(props: {
   actionError?: string;
 }): React.JSX.Element {
   const report = props.report;
+  // 第 1134 页：全局经验逐行原先 findings.find（O(entries×findings)）；一次 Map 建索引。
+  // 第 1149 页：索引按 findings 记忆，报告不变时局部状态不重建。
+  const findingsById = useMemo(() => new Map(report.global.findings.map((f) => [f.id, f] as const)), [report.global.findings]);
   const [confirmFreeze, setConfirmFreeze] = useState(false);
   const [activateTarget, setActivateTarget] = useState<string | null>(null);
   const [dormantTarget, setDormantTarget] = useState<string | null>(null);
@@ -263,7 +270,7 @@ function EvolveReportBody(props: {
         <SettingsRow label={STR.evolve.kindRow}>
           <CountChips items={countEntries(playbook.byKind).map(([key, value]) => ({ key: KIND_LABEL[key] ?? key, value }))} />
         </SettingsRow>
-        <SettingsRow label={STR.evolve.attentionLabel} desc={STR.evolve.attentionDesc}>
+        <SettingsRow label={STR.evolve.attentionLabel}>
           <CountChips items={[
             { key: STR.evolve.chipConflict, value: playbook.conflicts },
             { key: STR.evolve.chipExpired, value: playbook.expired },
@@ -294,7 +301,7 @@ function EvolveReportBody(props: {
               {props.onActivate !== undefined && !report.frozen && (
                 <button
                   type="button"
-                  className="mini-btn"
+                  className="ui-btn"
                   disabled={props.activateBusyId === candidate.id}
                   aria-label={STR.evolve.activateAria.replace("{id}", candidate.id)}
                   onClick={() => { setActivateTarget(candidate.id); }}
@@ -318,7 +325,7 @@ function EvolveReportBody(props: {
               {props.onDormant !== undefined && !report.frozen && (
                 <button
                   type="button"
-                  className="mini-btn"
+                  className="ui-btn"
                   disabled={props.dormantBusyId === candidate.id}
                   aria-label={STR.evolve.dormantAria.replace("{id}", candidate.id)}
                   onClick={() => { setDormantTarget(candidate.id); }}
@@ -335,7 +342,7 @@ function EvolveReportBody(props: {
         {report.global.total === 0
           ? <p className="sp-note">{STR.evolve.noGlobal}</p>
           : report.global.entries.map((entry) => {
-            const finding = report.global.findings.find((item) => item.id === entry.id);
+            const finding = findingsById.get(entry.id);
             const observation = STR.evolve.observation.replace("{s}", String(entry.successes)).replace("{t}", String(entry.trials))
               .replace("{es}", String(entry.evidenceSuccesses)).replace("{et}", String(entry.evidenceTrials));
             return (
@@ -353,7 +360,7 @@ function EvolveReportBody(props: {
                 {props.onRevokeGlobal !== undefined && entry.status === "active" && !report.global.frozen && (
                   <button
                     type="button"
-                    className="mini-btn"
+                    className="ui-btn"
                     disabled={props.globalBusyId === entry.id}
                     aria-label={STR.evolve.revokeAria.replace("{id}", entry.id)}
                     onClick={() => { setRevokeTarget(entry.id); }}
@@ -362,7 +369,7 @@ function EvolveReportBody(props: {
                 {props.onRestoreGlobal !== undefined && entry.status === "dormant" && !report.global.frozen && (
                   <button
                     type="button"
-                    className="mini-btn"
+                    className="ui-btn"
                     disabled={props.restoreBusyId === entry.id}
                     aria-label={STR.evolve.restoreAria.replace("{id}", entry.id)}
                     onClick={() => { setRestoreTarget(entry.id); }}
@@ -383,7 +390,7 @@ function EvolveReportBody(props: {
           {props.onSetGlobalFrozen !== undefined && (
             <button
               type="button"
-              className="mini-btn"
+              className="ui-btn"
               disabled={props.globalFrozenBusy === true}
               aria-label={report.global.frozen ? STR.evolve.unfreezeGlobalAria : STR.evolve.freezeGlobalAria}
               onClick={() => { setConfirmGlobalFreeze(true); }}
@@ -392,7 +399,8 @@ function EvolveReportBody(props: {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={STR.evolve.nudgesTitle} hint={STR.evolve.hintEpisode}>
+      {/* 2026-11-16（移植 R4 A 档）：「Episode 证据」英文术语 hint 删——行标签已是白话，去英文术语裁决。 */}
+      <SettingsSection title={STR.evolve.nudgesTitle}>
         <SettingsRow label={STR.evolve.nudgesLabel.replace("{e}", String(report.nudges.episodes)).replace("{n}", String(report.nudges.ids))}>
           <Badge tone={report.nudges.episodes === 0 ? "neutral" : "ok"}>
             {report.nudges.episodes === 0 ? STR.evolve.noHit : STR.evolve.hasHit}
@@ -445,7 +453,8 @@ function EvolveReportBody(props: {
         {report.budget.detail !== null && <p className="sp-note">{report.budget.detail}</p>}
       </SettingsSection>
 
-      <SettingsSection title={STR.evolve.governanceTitle} hint={STR.evolve.hintManualSwitch}>
+      {/* 2026-11-16（移植 R4 A 档）：「人工开关」修饰性小字删——冻结/解冻按钮自明。 */}
+      <SettingsSection title={STR.evolve.governanceTitle}>
         <SettingsRow
           label={report.frozen ? STR.evolve.frozenLabel : STR.evolve.unfrozenLabel}
           desc={report.frozen ? STR.evolve.frozenDesc : STR.evolve.unfrozenDesc}
@@ -453,7 +462,7 @@ function EvolveReportBody(props: {
           {props.onSetFrozen !== undefined && (
             <button
               type="button"
-              className="mini-btn"
+              className="ui-btn"
               disabled={props.frozenBusy === true}
               aria-label={nextFrozen ? STR.evolve.freezeAria : STR.evolve.unfreezeEvolveAria}
               onClick={() => { setConfirmFreeze(true); }}

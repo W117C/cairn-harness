@@ -1,0 +1,98 @@
+/* Official Composer markers retain Cairn's measured card/editor/chin geometry.
+   Running and queued geometry is intentionally unchanged until P2 has reference evidence. */
+.composer-dock,
+.composer-editor,
+.composer-chin,
+.composer-editor-slot {
+  min-width: 0;
+}
+
+.composer-control {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  gap: calc(8px * var(--size-scale));
+}
+
+.composer-chin .attach-btn {
+  height: 30px;
+  min-width: 30px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.attach-btn.labeled {
+  width: auto;
+  max-width: 180px;
+  padding: 0 10px;
+  border-radius: 8px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.attach-btn.labeled span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-dock > [data-cds="ChatComposerNotices"] .suggest-note {
+  padding-inline: var(--space-md);
+}
+
+.composer-tools-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.composer-tools-pop {
+  width: min(280px, calc(100vw - 32px));
+  padding: 12px;
+}
+
+.composer-developer-tools {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.composer-developer-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.composer-developer-controls > * {
+  width: 100%;
+}
+
+.composer-developer-controls .attach-btn.labeled {
+  justify-content: flex-start;
+  max-width: none;
+}
+
+/* 2026-12-04（阶段 3A-4）：工作区芯片的中间省略。
+   头段可压缩、尾段不压缩 —— 尾段是辨识度最高的部分（workspace 而不是 worksp…）。
+   全名由按钮的 title 提供（Composer.tsx 传 envLabel，不再是通用的「选择项目」）。 */
+.attach-btn.labeled .env-mid {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+.attach-btn.labeled .env-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.attach-btn.labeled .env-ell,
+.attach-btn.labeled .env-tail {
+  flex: none;
+  white-space: nowrap;
+}

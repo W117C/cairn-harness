@@ -2,7 +2,8 @@
 // failed(reason=interrupted) + 恢复卡（重派 = 按原 spawn 参数再 spawn，全新 agent_id；V1 无热恢复）。
 // 纯投影层：扫描是纯函数（事件 → 无终态 worker 清单）；落流与重派由调用方（会话重开 / card_action）执行。
 import { AGENT_PERMISSION_MODES, type AgentMode, type AgentPermissionMode } from "../events";
-import type { AgentEvent, AgentSpawnedEvent } from "../events";
+import { effectiveEvents, type AgentEvent, type AgentSpawnedEvent } from "../events";
+import { memberOfAgentId } from "./team/identity";
 
 /** 重派参数（原 spawn 参数；depends_on 不随重派——崩溃后依赖链已断，重派环为独立 spawn）。 */
 export interface RespawnArgs {
@@ -15,6 +16,8 @@ export interface RespawnArgs {
   /** 原角色名（缺席 = 当初没带角色面）。重派必须带它：角色决定工具剔除面与提示词面，
    *  丢了就等于**换了一张角色面重跑**，而用户看到的只是「按原参数重派」。 */
   role?: string;
+  /** Trusted member ownership recovered from the original agent id; never model-selected. */
+  member?: string;
   /** M3b write mode：worktree 与基线必须随重派带走，否则 diff 对比到的基线不是 spawn 时那根。 */
   worktree?: string;
   base_commit?: string;
@@ -52,14 +55,15 @@ export function recoveryParentMode(
   fallback: AgentSpawnedEvent["permission_mode"],
 ): AgentSpawnedEvent["permission_mode"] {
   const known = new Set<string>(AGENT_PERMISSION_MODES);
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
+  const effective = effectiveEvents(events);
+  for (let i = effective.length - 1; i >= 0; i--) {
+    const e = effective[i];
     if (e.type !== "tool_result" || e.agent_id !== undefined) continue;
     const mode = e.gate?.mode as AgentSpawnedEvent["permission_mode"] | undefined;
     if (mode !== undefined && known.has(mode)) return mode;
   }
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
+  for (let i = effective.length - 1; i >= 0; i--) {
+    const e = effective[i];
     if (e.type === "agent_spawned" && known.has(e.permission_mode)) return e.permission_mode;
   }
   return fallback;
@@ -70,7 +74,7 @@ export function recoveryParentMode(
 export function interruptedWorkers(events: readonly AgentEvent[]): InterruptedWorker[] {
   const spawned = new Map<string, AgentSpawnedEvent>();
   const dead = new Set<string>();
-  for (const e of events) {
+  for (const e of effectiveEvents(events)) {
     if (e.type === "agent_spawned") spawned.set(e.agent_id, e);
     else if (e.type === "agent_status" && TERMINAL_STATUSES.has(e.status)) dead.add(e.agent_id);
     // agent_result 是终态载荷；崩溃窗口可能只落 result、status 未落，漏认会让已交付 worker 被重派。
@@ -100,6 +104,7 @@ export function respawnSpawnArgs(a: RespawnArgs): Record<string, unknown> {
 
 /** agent_spawned → 重派 SpawnArgs（纯函数；恢复的「重派」= 全新 agent_id 重新 spawn，§4.4.9）。 */
 export function respawnArgsFrom(spawned: AgentSpawnedEvent): RespawnArgs {
+  const member = memberOfAgentId(spawned.agent_id);
   return {
     mode: spawned.mode,
     task: spawned.task,
@@ -108,6 +113,7 @@ export function respawnArgsFrom(spawned: AgentSpawnedEvent): RespawnArgs {
     ...(spawned.permission_mode !== undefined ? { tier: spawned.permission_mode } : {}),
     ...(spawned.model !== undefined ? { model: spawned.model } : {}),
     ...(spawned.role !== undefined ? { role: spawned.role } : {}),
+    ...(member !== null ? { member } : {}),
     ...(spawned.worktree !== undefined ? { worktree: spawned.worktree } : {}),
     ...(spawned.base_commit !== undefined ? { base_commit: spawned.base_commit } : {}),
     ...(spawned.usage_model !== undefined ? { usage_model: spawned.usage_model } : {}),

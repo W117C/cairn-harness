@@ -1,0 +1,50 @@
+[data-workbench-tools-trigger="true"][aria-expanded="true"] {
+  background: hsl(var(--bg-400));
+  color: hsl(var(--text-000));
+  border-radius: 999px;
+}
+
+.pop-rd.wt-menu {
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.wt-menu .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: var(--fs-caption-md);
+}
+
+.wt-ico {
+  flex: none;
+  display: inline-flex;
+  color: hsl(var(--text-300));
+}
+
+.wt-menu .menu-item.danger-text {
+  color: hsl(var(--color-danger-ink));
+}
+
+.wt-menu .menu-item.danger-text:hover {
+  background: hsl(var(--color-danger) / 10%);
+}
+
+.wt-menu .menu-item.danger-text .wt-ico {
+  color: inherit;
+}
+
+.wt-menu .menu-sep {
+  margin: 5px -6px;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.wt-menu .menu-item .sub {
+  margin-left: auto;
+  color: hsl(var(--text-400));
+}

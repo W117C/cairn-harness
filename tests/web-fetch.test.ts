@@ -14,7 +14,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { assertPublicUrl, blockedHostReason, blockedReason } from "../src/tools/web-fetch-policy.js";
+import { assertPublicUrl, assertPublicUrlAndResolve, blockedHostReason, blockedReason } from "../src/tools/web-fetch-policy.js";
+import { proxyFakeIpHint, toolFailureOutput } from "../src/tools/base.js";
 import { WEB_CONTENT_TRUNCATION_HINT } from "../src/tools/output-ring.js";
 import { createPinnedLookup, decodeResponseBody, htmlToText, makeWebFetch } from "../src/tools/web_fetch.js";
 import { evaluate, newAutonomySession } from "../src/permissions/autonomy.js";
@@ -331,7 +332,9 @@ describe("web_fetch 传输层（注入 fetchImpl / resolveHost）", () => {
   });
 
   // 只校验输入 URL 等于没校验：fetch 缺省自动跟 20 跳，每一跳都是一次新的 SSRF 面。
-  it("重定向逐跳重校验：302 跳到 loopback 必须被拒（且第二跳才拒）", async () => {
+  // 2026-12-07 业主裁后：跨域名不再自动跟随（返回新地址让模型重新走权限门）；
+  // SSRF 逐跳判据仍在循环开头跑——同域跳转时生效。
+  it("跨域到 loopback：不自动跟随（第二跳不请求），返回新地址让模型重抓", async () => {
     const seen: string[] = [];
     const tool = makeWebFetch({
       resolveHost: publicResolver,
@@ -345,8 +348,9 @@ describe("web_fetch 传输层（注入 fetchImpl / resolveHost）", () => {
     });
     const r = await tool.run({ url: "https://example.com/start" }, CTX);
     expect(r.ok).toBe(false);
-    expect(r.output).toContain("127.0.0.1");
-    expect(seen.length, "不该把第二跳真的发出去").toBe(1);
+    expect(r.output).toContain("未自动跟随");
+    expect(r.output).toContain("127.0.0.1:22");
+    expect(seen.length, "跨域不再把第二跳真的发出去").toBe(1);
   });
 
   // 4 次发包 = 初始 1 次 + 允许跟的 3 跳：第 4 个重定向响应**看见了但不跟**。
@@ -497,5 +501,104 @@ describe("截断提示里的「锚点」是假出路（第 309 页：句子有�
       hits += (readFileSync(new URL("../" + rel, import.meta.url), "utf8").match(/不会替你翻页/gu) ?? []).length;
     }
     expect(hits, "句子住在 output-ring.ts 一处；第二个文件再出现字面量＝抄了第二份").toBe(1);
+  });
+});
+
+// 2026-12-07 业主抓「代理 fake-IP 被保留段拦」：开关只放行 198.18.0.0/15 这一段，
+// 其余保留段（回环/私网/云元数据/CGNAT/组播/保留）一条都不许松。
+describe("代理 fake-IP 兼容（设置项，默认关）", () => {
+  it("默认拦 198.18.0.0/15（基准测试段）", () => {
+    expect(blockedReason("198.18.0.90")).toBe("基准测试段");
+  });
+
+  it("开关开 ⇒ 只放行这一段；其余保留段原样拦", () => {
+    const opts = { allowProxyFakeIp: true };
+    expect(blockedReason("198.18.0.90", opts)).toBe("");
+    expect(blockedReason("198.19.255.254", opts)).toBe("");
+    // 边界外（198.20/15 不属于 198.18/15）
+    expect(blockedReason("198.20.0.1", opts)).toBe("");
+    // 其余段：全都不许被这个开关放宽
+    expect(blockedReason("127.0.0.1", opts)).toBe("loopback");
+    expect(blockedReason("10.1.2.3", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("172.16.0.9", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("192.168.1.1", opts)).toBe("RFC1918 私网");
+    expect(blockedReason("169.254.169.254", opts)).toBe("link-local（含云元数据 169.254.169.254）");
+    expect(blockedReason("100.64.0.1", opts)).toBe("CGNAT（运营商级 NAT，能摸到同段其他租户）");
+    expect(blockedReason("224.0.0.1", opts)).toBe("组播");
+  });
+
+  it("解析到 fake-IP：默认拒；opts 透传后放行（判据仍逐 IP 跑）", async () => {
+    const resolve: HostResolver = async () => ["198.18.0.90"];
+    await expect(assertPublicUrl("http://api-docs.deepseek.com/", resolve, "web_fetch")).rejects.toThrow("落在保留段：基准测试段");
+    const target = await assertPublicUrlAndResolve("http://api-docs.deepseek.com/", resolve, "web_fetch", { allowProxyFakeIp: true });
+    expect(target.addresses).toEqual(["198.18.0.90"]);
+  });
+
+  it("失败文案：前缀只拼一次；fake-IP 提示只在未开且命中时出现", () => {
+    const raw = "web_fetch: api-docs.deepseek.com → 198.18.0.90 落在保留段：基准测试段";
+    expect(toolFailureOutput("web_fetch", raw, false)).toBe("web_fetch 失败: api-docs.deepseek.com → 198.18.0.90 落在保留段：基准测试段");
+    expect(toolFailureOutput("web_fetch", "boom", true)).toBe("[cancelled] web_fetch 已取消: boom");
+    // 其它工具名不该被误剥
+    expect(toolFailureOutput("web_search", raw, false)).toContain("web_search 失败: web_fetch: ");
+    expect(proxyFakeIpHint(raw, false)).toContain("兼容代理 fake-IP");
+    expect(proxyFakeIpHint(raw, true)).toBe("");
+    expect(proxyFakeIpHint("普通网络错误", false)).toBe("");
+  });
+});
+
+// 2026-12-07 业主裁：跨域名重定向不自动跟随（返回新地址让模型重走权限门）。
+// 同域（含 apex↔www）照常跟随；子域名仍算跨域。
+describe("跨域名重定向不自动跟随（2026-12-07）", () => {
+  const redirecting = (next: string): { seen: string[]; tool: ReturnType<typeof makeWebFetch> } => {
+    const seen: string[] = [];
+    const tool = makeWebFetch({
+      resolveHost: publicResolver,
+      fetchImpl: (async (u: string) => {
+        seen.push(u);
+        if (seen.length === 1) return new Response(null, { status: 302, headers: { location: next } }) as unknown as Response;
+        return new Response("<p>ok</p>", { headers: { "content-type": "text/html" } }) as unknown as Response;
+      }) as unknown as typeof fetch,
+    });
+    return { seen, tool };
+  };
+
+  it("跨域名（a.example → b.example）：不抓第二跳，返回新地址让模型重抓", async () => {
+    const { seen, tool } = redirecting("https://b.example/landing");
+    const r = await tool.run({ url: "https://a.example/start" }, CTX);
+    expect(r.ok).toBe(false);
+    expect(seen).toEqual(["https://a.example/start"]);
+    expect(String(r.output)).toContain("https://b.example/landing");
+    expect(String(r.output)).toContain("重新经过权限门");
+  });
+
+  it("同域名（example.com → example.com/other）：照常跟随", async () => {
+    const { seen, tool } = redirecting("https://example.com/other");
+    const r = await tool.run({ url: "https://example.com/start" }, CTX);
+    expect(r.ok).toBe(true);
+    expect(seen).toEqual(["https://example.com/start", "https://example.com/other"]);
+  });
+
+  it("跳到 127.0.0.1：不自动请求（返回新地址，第二跳未发生）", async () => {
+    const { seen, tool } = redirecting("http://127.0.0.1:22/");
+    const r = await tool.run({ url: "https://example.com/start" }, CTX);
+    expect(r.ok).toBe(false);
+    expect(seen).toHaveLength(1);
+    expect(String(r.output)).toContain("http://127.0.0.1:22/");
+    expect(String(r.output)).not.toContain("落在保留段");
+  });
+
+  it("apex → www 算同域（照常跟随）", async () => {
+    const { seen, tool } = redirecting("https://www.example.com/page");
+    const r = await tool.run({ url: "https://example.com/start" }, CTX);
+    expect(r.ok).toBe(true);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("a.example → sub.a.example 算跨域（其他子域名不自动跟随）", async () => {
+    const { seen, tool } = redirecting("https://sub.a.example/page");
+    const r = await tool.run({ url: "https://a.example/start" }, CTX);
+    expect(r.ok).toBe(false);
+    expect(seen).toHaveLength(1);
+    expect(String(r.output)).toContain("https://sub.a.example/page");
   });
 });

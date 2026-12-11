@@ -95,7 +95,8 @@ it("MCP/插件工具规格复用 server inputSchema，同名冲突 fail-visible 
     mcpTools: new Map([[mcpInfo.scopedName, mcpInfo]]),
   };
   const pluginTools = pluginToolSpecsFromRuntime(rt);
-  expect(pluginTools.map((t) => t.name)).toEqual(["skill", "mcp__plugin_demo_srv__search"]);
+  // 2026-11-30：tool_search 常驻（按需静态工具的发现入口），与本机有没有 MCP 无关。
+  expect(pluginTools.map((t) => t.name)).toEqual(["skill", "tool_search", "mcp__plugin_demo_srv__search"]);
 
   const built = sessionToolSpecs({ mode: "default", pluginTools });
   const mcpSpec = built.specs.find((s) => s.function.name === "mcp__plugin_demo_srv__search");

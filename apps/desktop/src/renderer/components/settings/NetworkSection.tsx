@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, EyeOff, Globe, Loader2, RefreshCw } from "lucide-react";
+import type { ReactNode } from "react";
+import { Check, Eye, EyeOff, Globe, Loader2 } from "lucide-react";
 import type { SearchProvider, SearchSettingsInput, SearchSettingsSnapshot, SearchSettingsTestResult } from "../../../../../../src/main/ipc-protocol";
 import { Field, SettingsPage, SettingsRow, SettingsSection } from "../settings-ui";
 import { Switch } from "../Switch";
 import { STR } from "../../strings";
+import { readOrError } from "../../read-result";
 import "./network-settings.css";
+import { ErrorBanner } from "./ErrorBanner";
 
 type Draft = Omit<SearchSettingsInput, "apiKey" | "clearApiKey">;
 const PROVIDERS: Record<SearchProvider, { label: string; endpoint: string; key: boolean }> = {
@@ -12,20 +15,45 @@ const PROVIDERS: Record<SearchProvider, { label: string; endpoint: string; key: 
   brave: { label: "Brave Search", endpoint: "https://api.search.brave.com/res/v1/web/search", key: true },
   searxng: { label: "SearXNG", endpoint: "", key: false },
   custom: { label: STR.network.customSearch, endpoint: "", key: false },
+  html: { label: STR.network.htmlSearch, endpoint: "", key: false },
 };
+
+/** 输入行（2026-12-02 业主第 2 条第三型）：名称在上、输入框占满卡片、说明在下。
+ *
+ *  为什么定义在这里而不是 `settings-ui`：那一层正在被另一个改动重构成 `components/ui`
+ *  薄适配层（`ss-page` → `ui-page`，未提交）。往里加导出会和它撞车——实测我的
+ *  `SettingsInputRow` 被整份覆盖冲掉，页面直接崩到错误边界。
+ *  这里只需要这一个组件，本地私有是当前风险最低的落点；等那层稳定后再上提。
+ */
+function SettingsInputRow(props: { label: ReactNode; desc?: string; children: ReactNode }): React.JSX.Element {
+  return (
+    <div className="ss-input-row">
+      <span className="ss-input-row-label">{props.label}</span>
+      <div className="ss-input-row-ctl">{props.children}</div>
+      {props.desc !== undefined && <span className="ss-input-row-desc">{props.desc}</span>}
+    </div>
+  );
+}
 
 const draftOf = (s: SearchSettingsSnapshot): Draft => ({ enabled: s.enabled, provider: s.provider, endpoint: s.endpoint, allowLocalEndpoint: s.allowLocalEndpoint });
 
 export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Element {
   const [saved, setSaved] = useState<SearchSettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 错误分两层（2026-12-02 业主第 1 条）：summary 给人看，detail 是技术原文（收起）。
+  // 以前是一整串 `前缀 + err.message`，实测在页面上就是裸露的
+  // `Error invoking remote method 'agent:search-settings-get': ...`。
+  // 全局联网搜索（2026-12-09 业主裁）：配置只存全局，不再需要先打开项目。
+  // 没打开项目时这一页照样可配置——主进程不再 require 工作区。
+  const [error, setError] = useState<{ summary: string; detail?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [test, setTest] = useState<SearchSettingsTestResult | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "test" | null>("load");
   const [showKey, setShowKey] = useState(false);
   // 联网免批（AppSettings.webAutoApprove，2026-11-05 业主裁）：开 = web_search/web_fetch 免逐次审批。
   const [webAuto, setWebAuto] = useState(false);
+  // 代理 fake-IP 兼容（AppSettings.allowProxyFakeIp，2026-12-07）：开 = 只放行 198.18.0.0/15 一段。
+  const [proxyFakeIp, setProxyFakeIp] = useState(false);
   const [clearKey, setClearKey] = useState(false);
   const keyInput = useRef<HTMLInputElement | null>(null);
   const alive = useRef(true);
@@ -35,11 +63,17 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     try {
       const snapshot = await window.agent.searchSettingsGet();
       if (!alive.current) return;
-      void window.agent.getSettings().then((s) => { if (alive.current) setWebAuto(s.webAutoApprove === true); }).catch(() => undefined);
+      void readOrError(() => window.agent.getSettings()).then((r) => {
+        if (!alive.current) return;
+        if (r.ok) { setWebAuto(r.value.webAutoApprove === true); setProxyFakeIp(r.value.allowProxyFakeIp === true); }
+        else setError({ summary: STR.network.webAutoLoadFailedPrefix.replace(/[：:]$/, ""), detail: r.error });
+      });
       setSaved(snapshot); setDraft(draftOf(snapshot));
-      if (snapshot.error) setError(snapshot.error);
+      if (snapshot.error) setError({ summary: STR.network.loadFailedPrefix.replace(/[：:]$/, ""), detail: snapshot.error });
     } catch (err) {
-      if (alive.current) setError(STR.network.loadFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      if (!alive.current) return;
+      const raw = err instanceof Error ? err.message : String(err);
+      setError({ summary: STR.network.loadFailedPrefix.replace(/[：:]$/, ""), detail: raw });
     } finally { if (alive.current) setBusy(null); }
   };
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, []);
@@ -60,13 +94,13 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     try {
       const result = await window.agent.searchSettingsSave(input);
       if (!alive.current) return;
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: result.error }); return; }
       setSaved(result.settings); setDraft(draftOf(result.settings)); setClearKey(false);
       if (keyInput.current) keyInput.current.value = "";
       setNotice(STR.network.savedNotice);
       props.onSaved?.();
     } catch (err) {
-      if (alive.current) setError(STR.network.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      if (alive.current) setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
     } finally { if (alive.current) setBusy(null); }
   };
   const testConnection = async () => {
@@ -77,35 +111,62 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
       const result = await window.agent.searchSettingsTest(input);
       if (alive.current) setTest(result);
     } catch (err) {
-      if (alive.current) setError(STR.network.testFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      if (alive.current) setError({ summary: STR.network.testFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
     } finally { if (alive.current) setBusy(null); }
   };
 
   if (draft === null || saved === null) return (
     <SettingsPage title={STR.network.title}>
       {busy === "load" ? <p className="sp-note" role="status">{STR.network.loading}</p> : (
-        <div className="ns-result error" role="alert"><p>{error}</p><button type="button" className="mini-btn" onClick={() => void load()}><RefreshCw size={13} />{STR.network.reload}</button></div>
+        <ErrorBanner
+          summary={error?.summary ?? STR.network.loadFailedPrefix.replace(/[：:]$/, "")}
+          {...(error?.detail !== undefined ? { detail: error.detail } : {})}
+          onRetry={() => void load()}
+        />
       )}
     </SettingsPage>
   );
 
   const preset = PROVIDERS[draft.provider];
-  const customEndpoint = draft.provider === "searxng" || draft.provider === "custom";
+  const customEndpoint = draft.provider === "searxng" || draft.provider === "custom" || draft.provider === "html";
   const sameService = saved.provider === draft.provider && saved.endpoint === draft.endpoint;
   const hasSavedKey = sameService && saved.hasKey && !clearKey;
+  // 服务地址 / API Key 用**输入行**（业主第 2 条第三型）：名称在上、输入框占满卡片、说明在下。
+  // 原来是选择行（两列网格），输入框放右列会被挤成半行，右侧被卡片裁掉。
   const endpointField = (
-    <SettingsRow label={STR.network.serviceAddress}>
+    <SettingsInputRow label={STR.network.serviceAddress}>
       <Field width="full"><input type="url" aria-label={STR.network.serviceAddressAria} value={draft.endpoint} placeholder={draft.provider === "searxng" ? "https://search.example.com" : "https://search.example.com/search"} onChange={(e) => { change({ endpoint: e.target.value }); setClearKey(false); }} /></Field>
-    </SettingsRow>
+      {draft.provider === "searxng" && (
+        <button
+          type="button"
+          className="mini-btn ghost"
+          onClick={() => {
+            change({ enabled: true, provider: "searxng", endpoint: "http://127.0.0.1:8080", allowLocalEndpoint: true });
+            setClearKey(false);
+          }}
+        >
+          {STR.network.localSearxngPreset}
+        </button>
+      )}
+    </SettingsInputRow>
   );
 
   return (
     <SettingsPage title={STR.network.title}>
       <form className="network-settings" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <fieldset disabled={busy !== null}>
-          <SettingsSection title={saved.workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? STR.network.currentProject}>
+          {/* 范围标题：这些是全局联网搜索设置，对所有项目生效（2026-12-09 业主裁全局化）。
+              不取工作区目录名——那是内部路径，不回答「对谁生效」。 */}
+          <SettingsSection title={STR.network.globalSearch}>
             <SettingsRow label={STR.network.enableLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.enableLabel} checked={draft.enabled} onChange={(e) => change({ enabled: e.target.checked })} /><span>{draft.enabled ? STR.network.on : STR.network.off}</span></label>
+              {/* 2026-12-02：这里原来是裸 <input type="checkbox">，实测渲染成一个白方块
+                  （.ns-switch 的样式没跟上来），而隔壁「联网免批」用的是 Switch —— 同一页两种开关。
+                  业主第 2 条「布尔值一律用开关」，统一到 Switch。 */}
+              <Switch
+                checked={draft.enabled}
+                label={STR.network.enableLabel}
+                onChange={(next) => change({ enabled: next })}
+              />
             </SettingsRow>
             <SettingsRow label={STR.network.webAutoApprove}>
               <Switch
@@ -114,7 +175,19 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
                 onChange={(next) => {
                   setWebAuto(next);
                   void window.agent.setSettings({ webAutoApprove: next }).then(() => props.onSaved?.()).catch((err: unknown) => {
-                    if (alive.current) setError(STR.network.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+                    if (alive.current) setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
+                  });
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label={STR.network.proxyFakeIp} desc={STR.network.proxyFakeIpHint}>
+              <Switch
+                checked={proxyFakeIp}
+                label={STR.network.proxyFakeIp}
+                onChange={(next) => {
+                  setProxyFakeIp(next);
+                  void window.agent.setSettings({ allowProxyFakeIp: next }).then(() => props.onSaved?.()).catch((err: unknown) => {
+                    if (alive.current) setError({ summary: STR.network.saveFailedPrefix.replace(/[：:]$/, ""), detail: err instanceof Error ? err.message : String(err) });
                   });
                 }}
               />
@@ -127,7 +200,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
               }}>{Object.entries(PROVIDERS).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}</select></Field>
             </SettingsRow>
             {customEndpoint && endpointField}
-            <SettingsRow label={preset.key ? STR.network.apiKey : STR.network.apiKeyOptional} >
+            <SettingsInputRow label={preset.key ? STR.network.apiKey : STR.network.apiKeyOptional}>
               <div className="ns-secret">
                 <Field width="full"><input ref={keyInput} type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} aria-label={STR.network.apiKeyAria} placeholder={hasSavedKey ? STR.network.keySavedKeepEmpty : STR.network.keyPastePlaceholder} onChange={() => { setTest(null); setNotice(null); setError(null); setClearKey(false); }} /></Field>
                 <button type="button" className="mini-btn ns-eye" aria-label={showKey ? STR.network.hideKeyAria : STR.network.showKeyAria} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button>
@@ -135,13 +208,20 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
               {hasSavedKey && <button type="button" className="mini-btn ghost" onClick={() => { setClearKey(true); setTest(null); setNotice(STR.network.removeKeyNotice); }}>{STR.network.removeSavedKey}</button>}
               {sameService && saved.keySource === "environment" && <p className="ss-hint">{STR.network.envKeyHint}</p>}
               {!saved.secureStorageAvailable && <p className="sp-note warn">{STR.network.secureStorageUnavailable}</p>}
-            </SettingsRow>
+            </SettingsInputRow>
           </SettingsSection>
           <details className="ns-advanced">
             <summary>{STR.network.advancedOptions}</summary>
             {!customEndpoint && endpointField}
+            {/* 不传 desc：这一行没有独立说明。曾把无障碍串当 desc 显示，
+                结果标题和说明是同一句话（截图实测两行都写「允许本机或局域网…」）。 */}
             <SettingsRow label={STR.network.allowLocalLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.allowLocalAria} checked={draft.allowLocalEndpoint} onChange={(e) => change({ allowLocalEndpoint: e.target.checked })} /><span>{draft.allowLocalEndpoint ? STR.network.allow : STR.network.off}</span></label>
+              {/* 同「启用联网搜索」：裸 checkbox 会渲染成白方块，布尔值一律走 Switch。 */}
+              <Switch
+                checked={draft.allowLocalEndpoint}
+                label={STR.network.allowLocalLabel}
+                onChange={(next) => change({ allowLocalEndpoint: next })}
+              />
             </SettingsRow>
           </details>
           <div className="ns-actions">
@@ -150,7 +230,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
           </div>
         </fieldset>
         <div className="ns-feedback" aria-live="polite">
-          {error !== null && <p className="ns-result error" role="alert">{error}</p>}
+          {error !== null && <ErrorBanner summary={error.summary} {...(error.detail !== undefined ? { detail: error.detail } : {})} />}
           {notice !== null && <p className="ns-result"><Check size={15} aria-hidden="true" />{notice}</p>}
           {test !== null && <p className={"ns-result" + (test.ok ? " success" : " error")} role="status">{test.ok ? <><Check size={15} aria-hidden="true" />{STR.network.testOkPrefix + test.elapsedMs + STR.network.testOkMs + test.resultCount + STR.network.testOkCountSuffix}</> : test.error ?? STR.network.testFail}</p>}
         </div>

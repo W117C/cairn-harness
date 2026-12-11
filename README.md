@@ -63,13 +63,16 @@ node apps/desktop/scripts/package.mjs --out apps/desktop/release-$(date +%Y%m%d)
 
 ```sh
 node --import tsx scripts/update-manifest.ts \
-  --version 0.2.0 \
+  --version 0.2.1 \
   --url https://example.com/Cairn.dmg \
-  --notes "桌面端 0.2.0" \
+  --notes "桌面端 0.2.1" \
   --out update.json
 ```
 
 清单严格为 `{ version, url, notes? }`：version 必须三段 semver、url 必须 https。
+
+外部通道（可选）：桌面端设置 › 通道可连接飞书长连接、邮件 IMAP/SMTP、企业微信智能机器人
+与微信 iLink 机器人；密钥只存系统安全存储，记录里只有键名。详见 `docs/CODE-WIKI.md`。
 
 ## Provider
 
@@ -162,6 +165,32 @@ pnpm --filter cairn-desktop test   # 桌面行为测试
 - 问题反馈：[`SUPPORT.md`](SUPPORT.md)
 - 安全漏洞：[`SECURITY.md`](SECURITY.md)（走私密通道，不要开公开 Issue）
 - 行为准则：[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+
+## 互操作（可选）
+
+这三个入口是边界适配，不替代 CLI/桌面主路径：
+
+- `pnpm acp-server --workspace <dir> [--mode default|read-only|auto] [--trusted-repo]`：
+  ACP stdio 服务；stdout 只走 JSON-RPC，日志全在 stderr。默认 unattended，写工具 fail-closed；
+  `auto/full-access` 是显式受信任选择（当前没有 ACP 权限桥）。
+- `pnpm a2a-server --workspace <dir> [--host 127.0.0.1] [--port 0] [--trusted-repo]`：
+  A2A loopback JSON-RPC + `/.well-known/agent-card.json`；产品运行时只接受只读任务；
+  无鉴权/TLS/SSE。端口 0 的实际 URL 打到 stderr。
+- `pnpm external-bench --adapter harbor|terminal-bench --tasks <json> --dataset-version <v>
+  [--evidence <json>] [--out <jsonl>]`：外部基准任务适配与运行记录；没有证据时只核对分母，
+  缺用量/中断保留 `null`/`unknown`，不重试覆盖第一次结果。
+
+---
+
+## 退出码
+
+| 码 | 含义 |
+|---|---|
+| 0 | 成功 |
+| 1 | 跑完了但有失败（工具失败 / 验证红 / provider 报错） |
+| 2 | 用法错或配置错（argv 打错、缺 key） |
+
+---
 
 ## 许可
 

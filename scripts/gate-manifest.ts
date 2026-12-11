@@ -1,6 +1,10 @@
 // 门禁清单 + 漂移护栏（从 gates.ts 抽出，便于单测——gates.ts 顶层有 `await main()`，
 // 直接 import 会跑起全套门禁，与 assertion-health.ts 同一处置理由）。
 //
+// 合并注记（2026-12-11 私有线合入）：本表以公开面为底。私有线新增的 docs-check /
+// evidence-typecheck-check / repo-hygiene-check 依赖已随内部面迁出的台账与证据树，
+// 本次合入时退役（脚本文件保留在盘上供维护者本地运行，不再进默认门表）；
+// event-kind-check 与 module-wiring-check 只依赖公开源码面，保留进 GATES。
 import { join } from "node:path";
 // 「清单即事实源」的缺口：GATES 是手写的，package.json scripts 也是手写的，
 // 两者之间没有机械校验——新增一条 `pnpm xxx-check` 却忘了登记进 GATES，
@@ -167,7 +171,11 @@ export const GATES: readonly string[] = [
   // 原先只挂在 apps/desktop test 链尾——core-only 会话跑根门永远不触发；注册进默认门表补上这个洞
   // （终审 #4）。快尺：纯文本扫 src/，亚秒档；不进 CERT_GATES——门面预算线快到头（见那张表头），不再顺手多买。
   "renderer-layer-check",
+  // 模块接线尺（私有线新增，只扫公开源码面的模块消费者）：每个 eval/evolution/verification 模块须有非测试消费者。
+  "module-wiring-check",
   "event-semantics-check",
+  // 事件类型面漂移尺（私有线新增，只扫公开源码 src/events/types.ts）：随 test 门同源判卷，脚本留作诊断入口。
+  "event-kind-check",
   "session-semantics-check",
   "session-search-check",
   "motion-policy-check",
@@ -227,6 +235,14 @@ export const PUBLIC_GATES: readonly string[] = [
   "desktop-boundary-check",
   "desktop-test",
 ];
+
+export const GATE_ENV: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "desktop-test": { CAIRN_UI_ELECTRON: "1" },
+  // 不限流的 vitest 会按核数一次起满 worker：本轮实测 753 个 worker、11.3s 花在启动上，
+  // 负载下还会出「单跑能过、整跑超时」的假红（AGENTS.md 已写明整跑用 pnpm test:capped）。
+  // 门里统一钉 4：本机 capped 整跑 112s（比历史 206s 更快），读数与 CI 的 maxWorkers=2 同向。
+  test: { VITEST_MAX_WORKERS: "4" },
+};
 
 /** 认证面**替它跑**的那几道门（第 224 页 #36）。
  *  为什么要有：`head-cert` 从前只把门表数一遍（「门表：29 道，缺同名 script 0 道」）却不跑，
@@ -321,6 +337,54 @@ export const CERT_GATE_EXCLUDED: readonly string[] = [
   // （见 `CERT_GATES` 里那两道的买入注）。撤出后它按「每笔交笔都要成立」那一类进门面。
   "test", "typecheck", "head-cert-check", "mutate-verify",
 ];
+
+/**
+ * 面外重门（超 1.5s 快门线）：不进 `CERT_GATES`（快门面预算不涨），但**进 L1 的 deep gates 步骤**，
+ * 每趟 push 都跑（第 1307 页）。
+ *
+ * 为什么不再「待裁决」：这四道从前只在 `pnpm gates` 全量时跑，而 CI 只跑认证面 ⇒ 它们
+ * **任何自动化路径都不跑**。`plugins-check` 就这样红着没人发现（F2 的信任表 guard 上线后，
+ * 脚本仍把 8 处 `trustFile` 放在临时工作区里，被 fail-loud 直接拒掉）。
+ * 四道之和约 2 分钟，放在同一个 job 的单独步骤里，不动快门面的 75s 预算。
+ *
+ * 名单须与 `.github/workflows/verify.yml` 的 deep gates 步骤逐字一致（公开 CI 面判卷 `tests/ci-public-face.test.ts` 扩展格钉住）。
+ */
+export const CERT_GATE_DEEP: readonly string[] = [
+  "tools-check",
+  "supervisor-check",
+  "plugins-check",
+  "map-check",
+];
+
+/**
+ * 认证面之外、且**不属于**「永远不许」的那些门的理由表（第 1304 页）。
+ *
+ * 为什么需要第三张表：`GATES`、`CERT_GATES`、`CERT_GATE_EXCLUDED` 三分区中，面外诸道既不在认证面、也没有机器可读的理由。
+ * 三态分区：`GATES` = 认证面 ∪ 永不进面 ∪ 本表，不重不漏（由 `scripts/gates.ts` 清单漂移护栏与 `tests/gate-manifest.test.ts` 钉住）。
+ * 新增门忘了登记 ⇒ 当场红，不再靠人记得问「它在不在认证面」。
+ *
+ * 本表不是「永不入门面」：`CERT_GATE_EXCLUDED` 是「认证这趟已自跑／分钟级，永不重复」；
+ * 这里每一条都可以随一次裁决迁进 `CERT_GATES`（迁走时删掉这一行，判卷会提醒补预算与 CI 名单）。
+ * `CERT_GATE_DEEP` 那四道已由 L1 深门步骤每趟 push 跑；余下诸道由更便宜的同源观测者覆盖。
+ */
+export const CERT_GATE_OUTSIDE: Readonly<Record<string, string>> = {
+  // —— 超 1.5s 线：不进快门面，但进 L1 deep gates（名单见 `CERT_GATE_DEEP`，第 1307 页）。
+  // 单价必须连着「跑它的那棵树」记（第 226 页那条：同是 map-check，主树 53.0s、认证树 4.8s）。
+  "tools-check": "主树现读 8.6s（第 226 页逐道实测，取料 outputs/hard-gate-block-witness-2026-09-30/gates-14-unmeasured.log）⇒ 超 1.5s 快门线；进 L1 deep gates，每趟 push 跑",
+  "supervisor-check": "主树现读 8.0s（同上取料）⇒ 超 1.5s 快门线；进 L1 deep gates，每趟 push 跑",
+  "plugins-check": "主树现读 15.4s（同上取料）⇒ 超 1.5s 快门线；进 L1 deep gates，每趟 push 跑",
+  "map-check": "主树现读 53.0s、认证树 4.8s（第 226 页；十倍差来自取料面：主树刚被写过要重建影响面，规则 276）⇒ 超 1.5s 快门线；进 L1 deep gates，每趟 push 跑",
+  // —— 已有更便宜的同源观测者：认证面里再买一次 = 同一笔账付两次。
+  "bench-judge-spec-check": "同源观测者是 test 门里的 tests/bench-judge-spec.test.ts：逐条 spawn 靶子并比对两列与盘上逐字一致；本门只剩『漂了但形状仍成立』，双买无新覆盖面。原文『落在 1.5s 线内』是笔误——单价 1.76s 本就超线（第 1304 页更正）",
+  "event-semantics-check": "断言与 tests/event-semantics.test.ts 同源（文件头写明『互为两把尺』），随 test 门在全量判卷里跑；脚本是给人读的第二把尺，认证面不重复计数",
+  "event-kind-check": "tests/event-kind-face.test.ts 随 test 门对真实 src/events/types.ts 运行同一个 checkEventKindFace，并验证破坏名单时会失败；独立脚本用于输出诊断",
+  "session-semantics-check": "断言与 tests/session-semantics.test.ts 同源，随 test 门跑；脚本是给人读的第二把尺",
+  "session-search-check": "同源判据在 tests/session-search.test.ts（三态：空查询／无匹配／可匹配），随 test 门跑；脚本是第二把尺",
+  "motion-policy-check": "tests/motion-policy.test.ts 在**同一批真实样式表**上跑同一个 checkMotionPolicy 并钉七条规则全过；脚本是第二把尺",
+  "renderer-layer-check": "真实树分层/行数帽扫描（亚秒档）；认证面不重复买——同源判据在 tests/renderer-layer.test.ts 随 test 门跑，脚本是给人读的第二把尺（私有线曾把它买进认证面，公开面预算线下退回面外，判据未删）",
+  "module-wiring-check": "模块接线扫描只读公开源码面（src/ 的 eval/evolution/verification 模块消费者）；随 test 门同源判卷覆盖接线事实，脚本留作独立诊断入口；不进认证快门面（预算线）",
+  "desktop-boundary-check": "它本来就是 desktop-test script 的第二步（`vitest … && node --import tsx scripts/desktop-boundary-check.ts`），而 desktop-test 已在认证面 ⇒ 再列一次只是同一道门的重复计数",
+};
 
 /** 形如验收脚本的 script 名（这些必须有归宿：要么进 GATES，要么进 EXEMPT）。
  *  H5（审查 P2）：词根匹配——旧实现只认 `-check`/`:check` 结尾，`foo-check.mjs`、

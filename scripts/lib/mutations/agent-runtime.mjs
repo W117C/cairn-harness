@@ -29,7 +29,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-truncation-repair.test.ts",
     desc: "截断当成说完（去掉截断续跑）⇒ `truncationNote` 那条『别当成已答完』生成了却没有任何下一轮去读；用户拿到半句，harness 以为收完了",
-    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {", "      if (false) {"),
+    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {", "      if (false) {"),
     expectFail: "★ 截断后真的再要一轮，且那一轮**读到了**「别当成已答完」那条提示",
   },
   {
@@ -37,7 +37,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-truncation-repair.test.ts",
     desc: "截断续跑不记『已用过』⇒ 次次截断就无限续跑（与 deliveryRepair/autoVerifyRepair 的至多一轮口径分家，且是无上限花钱）",
-    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {", "      if (truncatedThisRun && opts.truncationRepair !== false) {"),
+    apply: (s) => s.replace("      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {", "      if (truncatedThisRun && opts.truncationRepair !== false && !hasWaitingUserInput()) {"),
     expectFail: "★ 上限：次次截断也**至多续一轮**（不无限要，与 deliveryRepair/autoVerifyRepair 同形）",
   },
   {
@@ -113,7 +113,9 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/tool-result-malformed.test.ts",
     desc: "落盘回执用隐式 String() ⇒ 缺 output 落成字面量 undefined、对象落成 [object Object]：模型拿到一条『有回执但读不懂』的 tool_result",
-    apply: (s) => s.replace("          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,", "          output: redactSecrets(String(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,"),
+    // 2026-12-11 重指：01a0c052 在这一行插进了 serialReadNote（串行读提醒），锚点随之漂移。
+    // 变异意图不变——仍把 readToolOutput 换成隐式 String()，其余提醒照旧。
+    apply: (s) => s.replace("          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,", "          output: redactSecrets(String(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,"),
     expectFail: "★ output = 对象 ⇒ **序列化出来**（不是 [object Object]）",
   },
   {
@@ -159,7 +161,7 @@ export const MUTATIONS = [
   // 模型**手里**的口径：清单列得出名字，工具参数说明与报错只认 plugin: 形态 ⇒ 同一件事两处口径
   {
     id: "role-spec-desc-hides-user-form",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/user-agent-roles.test.ts",
     desc: "spawn_agent 的 role 说明退回只写 plugin: 形态 ⇒ 模型被自己的工具说明书劝退，用户级角色永不被动用",
     apply: (s) => s.replace("plugin:agent-name / user:agent-name；未注册即拒绝", "plugin:agent-name；未注册即拒绝"),
@@ -192,7 +194,7 @@ export const MUTATIONS = [
   // ---- 模型自己撤 worker（cancel_agents）：规格面 / 回执分母 / 整批拒 / 文案点名真工具 ----
   {
     id: "cancel-agents-spec-visible-in-read-only",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/cancel-agents-tool.test.ts",
     desc: "只读档不再摘掉 cancel_agents ⇒ 模型看得见、白名单挡着，白叫一次再吃一句不可用（两头断的规格半边）",
     apply: (s) => s.replace("      s.function.name !== \"cancel_agents\" &&\n", ""),
@@ -218,7 +220,7 @@ export const MUTATIONS = [
   // ---- supervise 契约面：规格由解析器那份生成（同源），不可申报的键必须出声拒 ----
   {
     id: "supervise-spec-loses-a-declarable-field",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/supervise-contract.test.ts",
     desc: "规格少列一个解析器认得的字段 ⇒ 模型写不进这一支、只能猜（规格里没有 supervise 那一整段就是这么来的）",
     apply: (s) => s.replace("              properties: Object.fromEntries(SUPERVISE_MODEL_FIELDS.map((f) => [", "              properties: Object.fromEntries(SUPERVISE_MODEL_FIELDS.filter((f) => f.name !== \"maxStages\").map((f) => ["),
@@ -327,7 +329,7 @@ export const MUTATIONS = [
     test: "tests/session-provider.test.ts",
     desc: "预算基线退回硬编码 128k（高档位模型提前压缩 = 多烧一次摘要 + 白丢冷细节；误拒合法请求）",
     apply: (s) => s.replace("{ ...withModelBudget(DEFAULT_COMPACTION_CONFIG, window), ...opts.compaction?.config }", "{ ...DEFAULT_COMPACTION_CONFIG, ...opts.compaction?.config }"),
-    expectFail: "同一份历史：缺省 128k 帽下 fail-closed 拒发，换 256k 窗口模型后照常发出",
+    expectFail: "同一份历史：缺省 128k 帽下 fail-closed 拒发，换 1M 窗口模型后照常发出",
   },
   // ---- 能力 5 的假完成：goal 的证据取料只认父流（worker 子流的 verify_result 带 agent_id 落同一份 JSONL）----
   {
@@ -361,16 +363,48 @@ export const MUTATIONS = [
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
     desc: "worker 回执里已入账的表价不再累加 ⇒ 闸只看主会话那一段，派多少活都不涨钱（上限形同虚设）",
-    apply: (s) => s.replace("      if (typeof s === \"number\" && Number.isFinite(s) && s > 0) booked += s;", "      if (typeof s === \"number\" && Number.isFinite(s) && s > 0) booked += 0;"),
+    apply: (s) => s.replace("if (state.actualUsd !== undefined) workerUsd += state.actualUsd;", "if (state.actualUsd !== undefined) workerUsd += 0;"),
     expectFail: "正向那一格：worker 跑贵档并已入账 ⇒ 闸按入账的钱停，不按会话的便宜档低估",
   },
   {
     id: "goal-window-prices-worker-at-session-tier",
     src: "src/agent/goal.ts",
     test: "tests/goal-price.test.ts",
-    desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（40 倍）",
+    desc: "把 worker 的 token 也并进主会话桶 ⇒ 回到「全部 token × 会话档」，与同一屏的回执分叉（10 倍）",
     apply: (s) => s.replace("      if (e.agent_id === undefined) {", "      if (true) {"),
-    expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808",
+    expectFail: "反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不把 worker token 按会话档再折一次",
+  },
+  {
+    id: "goal-active-reservation-dropped",
+    src: "src/agent/goal.ts",
+    test: "tests/goal-price.test.ts",
+    desc: "目标窗口不计在途 worker 的美元预留 ⇒ 已承诺成本被读成零，续跑闸晚触发",
+    apply: (s) => s.replace("      workerUsd += state.reservedUsd;", "      workerUsd += 0;"),
+    expectFail: "在途 worker 的美元预留进入目标窗口，终态实付替换预留而不双计",
+  },
+  {
+    id: "goal-terminal-unknown-as-free",
+    src: "src/agent/goal.ts",
+    test: "tests/goal-price.test.ts",
+    desc: "真实 worker 终态却缺实付时按零花费结算 ⇒ 未知成本被冒充实付为零",
+    apply: (s) => s.replace("      state.unknownCost = state.realMoney || state.reservedUsd !== undefined;", "      state.unknownCost = false;"),
+    expectFail: "取消回执携带实付时结算预留；真实 worker 终态却缺实付 ⇒ null，不冒充免费",
+  },
+  {
+    id: "goal-real-unknown-terminal-as-free",
+    src: "src/agent/goal.ts",
+    test: "tests/goal-price.test.ts",
+    desc: "无预算会话的真实 worker 终态缺实付时按零花费结算 ⇒ 未知成本被冒充实付为零",
+    apply: (s) => s.replace("      state.unknownCost = state.realMoney || state.reservedUsd !== undefined;", "      state.unknownCost = state.reservedUsd !== undefined;"),
+    expectFail: "无预算会话的真实 worker 终态却缺实付 ⇒ null，不因零预留而冒充免费",
+  },
+  {
+    id: "goal-review-restart-keeps-stale-actual",
+    src: "src/agent/goal.ts",
+    test: "tests/goal-price.test.ts",
+    desc: "评审重启 running 不清旧实付 ⇒ 新一轮在途成本被上一轮终态读数顶替",
+    apply: (s) => s.replace("      state.actualUsd = undefined;", "      // stale actual retained"),
+    expectFail: "评审重启的 running 回执重置旧实付并登记新预留",
   },
   {
     id: "goal-lag-note-never-shown",
@@ -388,7 +422,9 @@ export const MUTATIONS = [
     // 针脚随「stuck/drift 经验提醒」与 f6ed0552 重指：落盘那一行仍是
     // readToolOutput(result.output) 取料；变异体只丢掉 repeatNote（其余提醒照旧），
     // 被守护的「重复提示必须挂上」没有变。
-    apply: (s) => s.replace("output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,", "output: redactSecrets(readToolOutput(result.output) + postContext + stuckExperienceNote + driftExperienceNote).text,"),
+    // 2026-12-11 重指：01a0c052 插进 serialReadNote 后锚点漂移。变异意图不变——只丢 repeatNote，
+    // 其余提醒（含串行读提醒）照旧，被守护的仍是「重复提示必须挂上」。
+    apply: (s) => s.replace("output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,", "output: redactSecrets(readToolOutput(result.output) + postContext + serialReadNote + stuckExperienceNote + driftExperienceNote).text,"),
     expectFail: "同一调用连败 3 次：提示挂在那条 tool_result 尾部，前两次一字不加",
   },
   {
@@ -396,8 +432,18 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/loop-repeat-nudge.test.ts",
     desc: "退回「不开也提示」：worker 的 tool_result 被追加尾注 ⇒ 看门比较的观察串从 ×4 相同被打散成 ×3+1 ⇒ orchestrator 卡死永不触发（m3c 实测形态），靶场按字节推的用量也被扰动",
-    apply: (s) => s.replace("      if (opts.stuckNudge === true) {\n", "      if (true) {\n"),
+    // 2026-12-11 重指：串行读提醒共用同一开关后，同形判断先出现在 serialRead 块；
+    // 本针仍守重复提示开关，必须带 detectStuck 上下文只命中第二处，变异意图不变。
+    apply: (s) => s.replace("        if (opts.stuckNudge === true) {\n          const action = stuckActionOf(output.name, output.args);\n          const verdict = detectStuck(stuckTurns);", "        if (true) {\n          const action = stuckActionOf(output.name, output.args);\n          const verdict = detectStuck(stuckTurns);"),
     expectFail: "缺省不开：worker / 靶场 / sidechat 那三条路径的事件流一字不动",
+  },
+  {
+    id: "loop-serial-read-nudge-defaults-on",
+    src: "src/agent/loop.ts",
+    test: "tests/loop-repeat-nudge.test.ts",
+    desc: "串行读提醒缺省开启 ⇒ worker / 靶场路径的 tool_result 被追加 [reads]，污染观察串与按字节用量（与重复提示同一开关纪律）",
+    apply: (s) => s.replace("        if (opts.stuckNudge === true) {\n          if (output.name === \"read_file\") {", "        if (true) {\n          if (output.name === \"read_file\") {"),
+    expectFail: "缺省不开串行读：连续读 6 个不同文件也不追加批量读提示",
   },
   {
     id: "loop-repeat-nudge-nags-every-repeat",
@@ -575,7 +621,7 @@ export const MUTATIONS = [
   },
   {
     id: "readonly-filter-keeps-wait-tool",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/tool-surface-parity.test.ts",
     desc: "只读档不再显式摘除 wait_for_agents ⇒ 模型面看得见、执行面白名单挡着（本仓第 6 次的那类两头断）",
     apply: (s) => s.replace("      s.function.name !== \"wait_for_agents\" &&\n", ""),
@@ -775,11 +821,8 @@ export const MUTATIONS = [
     id: "prune-attachment-rewrite-every-turn",
     src: "src/agent/prune.ts",
     test: "tests/prune.test.ts",
-    desc: "去掉「已存在即跳过」⇒ 每次模型调用都把全部附件重写一遍（白 IO，且 mtime 失去「何时被裁」的含义）",
-    apply: (s) => s.replace(
-      '        if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;',
-      '        if ((err as NodeJS.ErrnoException).code === "EEXIST") { fh = await open(file, constants.O_WRONLY | constants.O_TRUNC); } else throw err;',
-    ),
+    desc: "独占创建改可截断 ⇒ 重复装配把已落盘附件整个重写一遍（白 IO，且 mtime 失去「何时被裁」的含义）。幂等性自 2f2fa3e2 起住在 O_EXCL 的 EEXIST 分支（access/continue 早退支已删），killer 用例盯 mtime 不变",
+    apply: (s) => s.replace("          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),", "          constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),"),
     expectFail: "④同一附件重复装配不重写（幂等；每轮组装都跑，重写 = 白 IO 且打断 mtime 语义）",
   },
   {
@@ -828,6 +871,61 @@ export const MUTATIONS = [
     apply: (s) => s.replace("      const sk = opts.skillDenial?.(output.name);", '      const sk = output.name === "verify" ? null : opts.skillDenial?.(output.name);'),
     expectFail: "活闸排在 verify 系统门之前：被摘掉的 verify 不能靠「系统门优先」绕过",
   },
+  // ---- worker 压缩取消：模型信号与摘要调用必须同源 ----
+  {
+    id: "worker-compaction-signal-dropped",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "worker 压缩不接收取消信号 ⇒ 摘要请求在 cancel 后继续，压缩与 usage 副作用仍落流，模型调用也可能继续",
+    apply: (s) => s.replace("    ...(signal ? { signal } : {}),\n", ""),
+    expectFail: "worker 压缩摘要收到取消信号，取消后不落压缩、usage 或模型调用",
+  },
+  {
+    id: "worker-compaction-authority-wait-not-cancellable",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "身份复核等待不与取消竞速 ⇒ cancel 后仍卡在 authority，摘要或压缩侧副作用在释放等待后继续",
+    apply: (s) => s.replace("        await awaitWorkerOperation(opts.memoryAuthority.assertCurrent(memoryPrincipal), opts.signal);", "        await opts.memoryAuthority.assertCurrent(memoryPrincipal);"),
+    expectFail: "身份复核挂起时取消立即拒绝，且不调用摘要或模型",
+  },
+  {
+    id: "worker-compaction-emit-wait-not-cancellable",
+    src: "src/agent/worker-runtime.ts",
+    test: "tests/worker-model-signal.test.ts",
+    desc: "压缩落流等待不与取消竞速 ⇒ cancel 后仍卡在 emit，释放后 usage 与模型调用继续",
+    apply: (s) => s.replace("  await awaitWorkerOperation(c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent), signal);", "  await c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent);"),
+    expectFail: "压缩落流挂起时取消不落 usage 或模型调用",
+  },
+  {
+    id: "compaction-threshold-awaits-prediction",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "跨阈值时重新 await 未完成预测 ⇒ 同步压缩和主请求被摘要器永久挂起",
+    apply: (s) => s.replace(
+      '        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {\n          supersedePrediction();\n        }',
+      '        if (decision?.trigger === "auto" && predictionTask !== null && predictionCandidate === null) {\n          await predictionTask;\n        }',
+    ),
+    expectFail: "阈值压缩不等待未完成的预测，主请求仍继续",
+  },
+  {
+    id: "compaction-superseded-prediction-not-retired",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "阈值压缩只清任务引用却不作废旧预测 ⇒ 迟到候选占住位置，下一轮预测不再启动",
+    apply: (s) => s.replace("          supersedePrediction();", "          predictionTask = null;"),
+    expectFail: "被阈值压缩作废的预测完成后不阻塞下一轮预测",
+  },
+  {
+    id: "compaction-superseded-usage-dropped",
+    src: "src/agent/session-provider.ts",
+    test: "tests/compaction-prediction.test.ts",
+    desc: "预测已成功返回后，身份复核期间被阈值压缩取代却丢掉 usage ⇒ 已完成模型调用静默免费",
+    apply: (s) => s.replace(
+      "        if (!isCurrent() && controller.signal.aborted && signal?.aborted !== true) await recordUsage(outcome);",
+      "        if (false) await recordUsage(outcome);",
+    ),
+    expectFail: "预测成功后身份复核期间被取代仍落 usage 但不采纳候选",
+  },
   // ---- §9.5 PreCompact 生产端（任务 #40：手动/阈值自动/超窗三条压缩路径的唯一必经点）----
   {
     id: "precompact-producer-abolished",
@@ -842,15 +940,15 @@ export const MUTATIONS = [
     src: "src/agent/compaction.ts",
     test: "tests/hook-precompact-producer.test.ts",
     desc: "trigger 不区分压缩来源、一律报 manual ⇒ 按 auto 写 matcher 的钩子永不命中、按 manual 写的在自动压缩时误命中（§9.5 表把这一列定为 manual/auto 就是为了分流）",
-    apply: (s) => s.replace('      await args.onPreCompact(args.trigger === "manual" ? "manual" : "auto");', '      await args.onPreCompact("manual");'),
+    apply: (s) => s.replace('    await runPreCompactHook(args.onPreCompact, args.trigger === "manual" ? "manual" : "auto");', '    await runPreCompactHook(args.onPreCompact, "manual");'),
     expectFail: "manual / auto / overflow 三条都发，且 trigger 按 §9.5 表映射（overflow 归 auto）",
   },
   {
     id: "precompact-coordinator-forward-dropped",
     src: "src/agent/compaction.ts",
     test: "tests/hook-precompact-producer.test.ts",
-    desc: "协调器收了 onPreCompact 却不往 runCompaction 递 ⇒ 会话内自动/溢出压缩永不发钩子（构造面收下即丢，只有手动档看起来是好的）",
-    apply: (s) => s.replace("      ...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),", "      ...(false ? { onPreCompact: this.onPreCompact } : {}),"),
+    desc: "协调器收了 onPreCompact 却不往 runCompaction 递 ⇒ 会话内自动/溢出压缩永不发钩子（构造面收下即丢，只有手动档看起来是好的）。replaceAll 三处调用位全断（micro/接管/全量三路同一个 forward 形状），killer 驱动 micro 回退路仍必红",
+    apply: (s) => s.replaceAll("...(this.onPreCompact ? { onPreCompact: this.onPreCompact } : {}),", "...(false ? { onPreCompact: this.onPreCompact } : {}),"),
     expectFail: "压缩没开始就不发：decision=null 不发；摘要停用后 auto 由微压缩接管（真开始 ⇒ 发），overflow 截断照发",
   },
   {
@@ -1189,8 +1287,11 @@ export const MUTATIONS = [
     id: "cc-coordinator-ignores-config-override",
     src: "src/agent/compaction.ts",
     test: "tests/compaction-cost.test.ts",
-    desc: "逐次 config 覆盖被忽略 ⇒ 上游算了摊销也用不上（本仓点名的「两头断」形状）",
-    apply: (s) => s.replace("      config: options.config ? { ...this.config, ...options.config } : this.config,", "      config: this.config,"),
+    desc: "逐次 config 覆盖被忽略 ⇒ 上游算了摊销也用不上（本仓点名的「两头断」形状）。**双载体不变量**（2026-11-11 实弹钉死）：摊销覆盖经 micro 与全量两条合并位同流，摘任一条另一条仍承载 ON/OFF 差 ⇒ 单点变异各自存活（真变异门 36 分钟全表跑实抓）；replaceAll 两处同断 killer 恰红。predict 位与 overflow 位（8 空格）不承载此判据，不在锚内",
+    apply: (s) => s.replaceAll(
+      "      config: options.config ? { ...this.config, ...options.config } : this.config,",
+      "      config: this.config,",
+    ),
     expectFail: "开着 ⇒ 同一会话里压缩次数严格更少、累计重写字符严格更少",
   },
   {
@@ -1230,7 +1331,7 @@ export const MUTATIONS = [
     src: "src/agent/session-provider.ts",
     test: "tests/prune-batching.test.ts",
     desc: "装配链把累计值递给策略（而不是增量）⇒ 策略算对了、判据照样无效果：本仓点名的「两头断」形状",
-    apply: (s) => s.replace("              savedTokens: freshSavings(outcome.savedByIdTokens, prunedIdsSent),", "              savedTokens: outcome.savedTokens,"),
+    apply: (s) => s.replace("        const savedTokens = stored === undefined ? 0 : freshSavings(outcome.savedByIdTokens, stored);", "        const savedTokens = stored === undefined ? 0 : outcome.savedTokens;"),
     expectFail: "PC8 那条 A/B 判据真能跑通（= pruneBatching 这个选项确实接到了装配链上）",
   },
   {
@@ -1262,7 +1363,7 @@ export const MUTATIONS = [
     src: "src/agent/session-provider.ts",
     test: "tests/prune-batching.test.ts",
     desc: "只认 `pruneBatching: true`、把对象形式丢掉 ⇒ 门的对照臂（门槛=1）实际跑的是生产 40k 门槛，于是「只有压缩轮落盘」可能只是别的轮没活——主判据的对照变空",
-    apply: (s) => s.replace('          typeof opts.pruneBatching === "object" && opts.pruneBatching !== null ? opts.pruneBatching : {};', "          false ? opts.pruneBatching : {};"),
+    apply: (s) => s.replace('        const batchOptions = typeof opts.pruneBatching === "object" ? opts.pruneBatching : undefined;', '        const batchOptions = false ? opts.pruneBatching : undefined;'),
     expectFail: "PC9 那条集合相等判据真能跑通",
   },
   {
@@ -1373,7 +1474,7 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/auto-verify-repair.test.ts",
     desc: "红拍后那一支永不触发 ⇒ 开关形同虚设，「执行-验证-修正」仍停在验证",
-    apply: (s) => s.replace("          if (beat === \"auto-red\" && opts.autoVerifyRepair === true && autoBeats < 2) {", "          if (false) {"),
+    apply: (s) => s.replace("          if (beat === \"auto-red\" && opts.autoVerifyRepair === true && autoBeats < AUTO_VERIFY_BEATS_MAX\n              && autoVerifyRepairs < AUTO_VERIFY_REPAIRS_MAX && !hasWaitingUserInput()) {", "          if (false) {"),
     expectFail: "开：红拍之后恰好多要一轮模型，且那一轮的上下文里真有那条红字（返修不是靠提示词自觉）",
   },
   {
@@ -1389,12 +1490,12 @@ export const MUTATIONS = [
     src: "src/agent/loop.ts",
     test: "tests/auto-verify-repair.test.ts",
     desc: "第二拍不再要求「这一轮真的又改过盘」⇒ 模型只回一句「知道了」也把同一份代码再验一遍（纯烧一遍全量测试）",
-    apply: (s) => s.replace("      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < 2;", "      const repairBeat = repairPending && autoBeats < 2;"),
+    apply: (s) => s.replace("      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();", "      const repairBeat = repairPending && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();"),
     expectFail: "开了返修但模型第二轮不再改（只回一句「知道了」）⇒ 不再补第三拍，请求数停在 3",
   },
   {
     id: "chain-lease-promise-says-reject",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/chain-lease-held.test.ts",
     desc: "规格退回承诺硬闸「相交即拒」⇒ 模型以为报了 resources 就有闸，从而不看真保护它的那一层（worktree）",
     apply: (s) => s.replace("与活跃写 worker 相交 ⇒ 审批卡点名，可强行批准", "与活跃写 worker 相交即拒"),
@@ -1403,7 +1504,7 @@ export const MUTATIONS = [
   // ---- 第 42 页 · 定时五件的模型面 / 注入面解析器的形状 / core 与低频族的分界 ----
   {
     id: "automation-face-dropped",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/automation-tool-surface.test.ts",
     desc: "不拼那五份规格 ⇒ 模型面上又是零个（实现照装、能力照发不出去，且没人报错）",
     apply: (s) => s.replace("  specs.push(...automationToolSpecs());\n", ""),
@@ -1411,7 +1512,7 @@ export const MUTATIONS = [
   },
   {
     id: "automation-face-in-read-only",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/automation-tool-surface.test.ts",
     desc: "只读档漏摘 ⇒ 只读会话能排下一次无人值守的写盘（与 wait/cancel 同族的漏摘形状）",
     apply: (s) => s.replace("!AUTOMATION_TOOL_NAMES.includes(s.function.name)", "true"),
@@ -1419,7 +1520,7 @@ export const MUTATIONS = [
   },
   {
     id: "automation-specs-become-core",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/automation-tool-surface.test.ts",
     desc: "core 集合不减低频族 ⇒ 五件每次请求都进固定面、降配梯再也砍不掉它们",
     apply: (s) => s.replace(".filter((n) => !OPTIONAL_SURFACE_TOOL_NAMES.includes(n))", ".filter(() => true)"),
@@ -1450,7 +1551,7 @@ export const MUTATIONS = [
   },
   {
     id: "prompt-surface-readonly-description-not-applied",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/prompt-surface-check.test.ts",
     desc: "按档换描述那一格摘掉 ⇒ 只读档的 `propose_plan` 继续写「批准前 write_file/run_shell 会被权限层拒绝」，" +
       "而那两把在这一档连面都不在——文本描述一个它拿不到的能力（第 176 页现读抓到的那一格，同类事故第四次）",
@@ -1474,7 +1575,7 @@ export const MUTATIONS = [
   },
   {
     id: "prompt-surface-edit-path-prose-removed",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/prompt-surface-check.test.ts",
     desc: "把 `edit_file.path` 的说明摘掉 ⇒ 模型只能靠撞闸才知道「绝对路径会被拒」（`resolveInWorkspace` 硬拒两种形状：绝对路径、越界），" +
       "而每撞一次闸要付一整轮往返（现读一次模型往返 8.7–42s）。判卷两头都钉：说明里点名这两种拒绝 ＋ 闸真按这句话拒，" +
@@ -1487,7 +1588,7 @@ export const MUTATIONS = [
   },
   {
     id: "prompt-surface-write-path-prose-removed",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/prompt-surface-check.test.ts",
     desc: "只给两把写向工具中的一把补说明 ⇒ 同一族里规矩看起来不同（模型会按「有说明那把」的规矩推另一把）。" +
       "这条与 `edit-path-prose-removed` 各用自己的 killer 用例：两条分支共用一条断言时，摘掉一支仍然全绿是本仓反复踩过的形状（规则 239）",
@@ -1604,6 +1705,28 @@ export const MUTATIONS = [
   /* ── 第 225 页（#40）：六道「执行前就拦下」的硬闸各留一格结构证人。
    *    四支钉的是四种坏法：删一行（两处的头与尾）、条件反过来、枚举与实跑漂移。 ── */
   {
+    id: "loop-hook-engine-exception-not-witnessed",
+    src: "src/agent/loop.ts",
+    test: "tests/tool-block-witness.test.ts",
+    desc: "普通工具 PreToolUse 引擎抛错时仍落 tool_result，但结构归因被写错 ⇒ 读者无法把这次失败与权限门/工具自身失败区分",
+    apply: (s) => s.replace(
+      'output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n              blockedBy: "hook",',
+      'output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n              blockedBy: "permission",',
+    ),
+    expectFail: "PreToolUse 钩子引擎故障：fail-closed 且带 blockedBy",
+  },
+  {
+    id: "loop-verify-hook-engine-exception-not-witnessed",
+    src: "src/agent/loop.ts",
+    test: "tests/tool-block-witness.test.ts",
+    desc: "verify 的 PreToolUse 引擎抛错时结构归因被写错 ⇒ 验证调用看起来像被权限门拦下，审计面无法识别真正的 hook 故障",
+    apply: (s) => s.replace(
+      'output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n                blockedBy: "hook",',
+      'output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),\n                blockedBy: "permission",',
+    ),
+    expectFail: "PreToolUse(verify) 钩子引擎故障：验证命令不得执行且带 blockedBy",
+  },
+  {
     id: "loop-block-permission-reason-dropped",
     src: "src/agent/loop.ts",
     test: "tests/tool-block-witness.test.ts",
@@ -1683,8 +1806,8 @@ export const MUTATIONS = [
     desc: "生产入口没把整句问话交给构建器（只有纯函数与地图内部接了）⇒ 首轮注入永远不带检索行，" +
       "而全部判卷与探针照样绿——因为它们都是直接调 `buildMap`，不看装配面",
     apply: (s) => s.replace(
-      "queryText: lastUserContent(events),",
-      "",
+      "            mentionedIdents: mentionedFromEvents(events),\n            contextFiles: contextFilesFromEvents(events),\n            // 整句问话进地图：词面检索吃的是自然语言，`mentionedIdents` 那份标识符切片接不上中文。\n            queryText: lastUserContent(events),",
+      "            mentionedIdents: mentionedFromEvents(events),\n            contextFiles: contextFilesFromEvents(events),\n            // 整句问话进地图：词面检索吃的是自然语言，`mentionedIdents` 那份标识符切片接不上中文。",
     ),
     expectFail: "会话把**整句问话**交给构建器，且与 mentioned 切片共用一个取料点",
   },
@@ -1716,8 +1839,8 @@ export const MUTATIONS = [
     id: "memory-degraded-composer-note-not-pushed",
     src: "src/agent/session-provider.ts",
     test: "tests/memory-degradation.test.ts",
-    desc: "装配口收了 memoryNote 却不落位 ⇒ 主会话仍然无痕；这条同时钉住落点（在 skills 之前）："
-      + "挪到尾部会把已经攒下的前缀缓存自己抖掉，那正是这套装配花钱省的地方",
+    desc: "装配口收了 memoryNote 却不落位 ⇒ 主会话仍然无痕；这条同时钉住落点（稳定段，在 skills 之前）："
+      + "把它跟易变段一起后置会让一句跨轮不变的话也被当成每轮重写",
     apply: (s) => s.replace(
       'if (opts.memoryNote) msgs.push({ role: "system", content: opts.memoryNote });',
       'if (false) msgs.push({ role: "system", content: opts.memoryNote });',
@@ -1737,7 +1860,7 @@ export const MUTATIONS = [
   },
   {
     id: "glm-spec-web-fetch-truncation-promise-dropped",
-    src: "src/agent/session-provider.ts",
+    src: "src/agent/tool-specs.ts",
     test: "tests/optional-tool-surface.test.ts",
     desc: "把规格里那句「正文太长会被截断并提示换更精确的地址」摘掉 ⇒ 模型只知道自己拿到的是截断后的正文，"
       + "不知道下一步该换地址（执行端那句提示仍会出来，但每轮重送的说明书不再预告它）；"
@@ -1842,5 +1965,167 @@ export const MUTATIONS = [
       + "（模型刚读了 20 份，地图却当它没读——接线漏掉的那半与风险面同族）",
     apply: (s) => s.replace("        if (Array.isArray(many)) {", "        if (false) {"),
     expectFail: "一次多读（paths）也进「最近碰过的文件」那半：地图上下文面不许对批量读瞎（第 477 页）",
+  },
+  // ---- 记忆身份隔离：作用域、撤销、世代与生命周期锁各留一处可杀针脚 ----
+  {
+    id: "memory-hybrid-skips-prefilter",
+    src: "src/agent/memory/semantic.ts",
+    test: "tests/memory-hybrid.test.ts",
+    desc: "hybrid 绕过作用域前置过滤，未授权正文仍进入 embedding 与排序",
+    apply: (s) => s.replace("const visible = filterByScope(candidates, opts.scopes);", "const visible = candidates;"),
+    expectFail: "private candidates never reach lexical scoring or embedding",
+  },
+  {
+    id: "memory-inject-reads-project-before-filter",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-injection.test.ts",
+    desc: "项目固定段在允许判定前读盘，未授权内容仍可能被读取",
+    apply: (s) => s.replace('const readProject = scopeAllowed("project", scopes);', "const readProject = true;"),
+    expectFail: "anonymous injection never reads project fixed sections",
+  },
+  {
+    id: "memory-member-dir-ignores-generation",
+    src: "src/agent/memory/scope.ts",
+    test: "tests/memory-generation.test.ts",
+    desc: "成员目录忽略世代，同名恢复重新继承旧记忆",
+    apply: (s) => s.replace('return memoryGeneration === "legacy" ? base : join(base, "generations", memoryGeneration);', "return base;"),
+    expectFail: "new generations are isolated",
+  },
+  {
+    id: "memory-safe-wrapper-swallows-identity",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-injection.test.ts",
+    desc: "safe wrapper 把身份撤销折成普通记忆不可用，调用方继续运行",
+    apply: (s) => s.replace("if (err instanceof MemoryIdentityError) throw err;", "if (false) throw err;"),
+    expectFail: "identity revocation escapes the safe wrapper",
+  },
+  {
+    id: "memory-no-post-embed-revalidation",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-injection.test.ts",
+    desc: "embedding 等待期间成员被移除，返回后仍把整批候选注入",
+    apply: (s) => s.replace("if (args.authority !== undefined && args.principal !== undefined) await args.authority.assertCurrent(args.principal);", "if (false) await args.authority?.assertCurrent(args.principal);"),
+    expectFail: "revocation during embedding discards the whole batch",
+  },
+  {
+    id: "memory-write-bypasses-member-lock",
+    src: "src/tools/remember.ts",
+    test: "tests/memory-identity-write.test.ts",
+    desc: "成员写入绕过生命周期锁，移除可以插入检查与写盘之间",
+    apply: (s) => s.replace("return await member.authority.withMemberLock(member.principal.memberId, async () => {", "return Promise.resolve().then(async () => {"),
+    expectFail: "remove and member write have only legal serial orders",
+  },
+  {
+    id: "memory-delayed-stats-skip-revalidation",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-distill.test.ts",
+    desc: "延迟强度落账不复核主体，已撤销命中仍写旧世代账",
+    apply: (s) => s.replace("            await authority.assertCurrent(principal);", "            // mutated: delayed stats skip identity revalidation"),
+    expectFail: "revoked pending RECALL hit is discarded before stats write",
+  },
+  {
+    id: "memory-shared-recall-stats-skip-authority",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-identity-injection.test.ts",
+    desc: "成员会话的 project/global 延迟强度账丢失主体与权威，撤销后仍写共享层",
+    apply: (s) => s.replace(
+      '  const recallPrincipal = principal.kind === "member" ? principal : undefined;',
+      "  const recallPrincipal = undefined;",
+    ),
+    expectFail: "revoked pending shared RECALL hits from a member are discarded under the member lock",
+  },
+  {
+    id: "memory-distill-lessons-bypass-write-authority",
+    src: "src/agent/memory/distill.ts",
+    test: "tests/memory-identity-distill.test.ts",
+    desc: "确定性教训逐条写入绕过主体复核与生命周期锁，撤销后仍继续写后续条目",
+    apply: (s) => s.replace(
+      "      await withMemoryWriteAuthority(opts.memoryPrincipal, opts.memoryAuthority, async () => {\n        const dir = await projectMemoryWriteDir(opts.workspace, l.topic);\n        await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());\n        out.written.push(l.topic);\n      });",
+      "      await (async () => {\n        const dir = await projectMemoryWriteDir(opts.workspace, l.topic);\n        await writeTopic(dir, l.topic, LESSON_MEMORY_TYPE, l.body, opts.nowISO ?? new Date().toISOString());\n        out.written.push(l.topic);\n      })();",
+    ),
+    expectFail: "revocation between deterministic lesson writes blocks the later lesson",
+  },
+  {
+    id: "memory-shared-consolidation-bypasses-member-lock",
+    src: "src/agent/memory/distill.ts",
+    test: "tests/memory-identity-distill.test.ts",
+    desc: "成员主体触发的共享层巩固绕过生命周期锁，移除可插入巩固读取与强度账写入之间",
+    apply: (s) => s.replace(
+      "        report = principal.kind === \"member\" && authority !== undefined\n          ? await authority.withMemberLock(principal.memberId, consolidate)\n          : await consolidate();",
+      "        report = await consolidate();",
+    ),
+    expectFail: "member shared-scope consolidation stays inside the lifecycle lock",
+  },
+  {
+    id: "memory-hook-skips-target-authority",
+    src: "src/agent/plugins/hooks.ts",
+    test: "tests/compact-wiring.test.ts",
+    desc: "prompt hook 去掉目标主体复核，初次检查后的撤销仍能把会话载荷发给模型",
+    apply: (s) => s.replace("        await authority.assertCurrent(normalized);", "        // mutated: hook skips target authority"),
+    expectFail: "revalidates the compaction principal before a PreCompact prompt hook transport",
+  },
+  {
+    id: "memory-principal-source-confinement-removed",
+    src: "src/agent/memory/principal.ts",
+    test: "tests/memory-main-principal.test.ts",
+    desc: "主体来源标记不再约束入口，worker 主体可跨用到主会话",
+    apply: (s) => s.replace('  if (normalized.source !== source) throw new MemoryIdentityError("invalid_principal");', '  if (false) throw new MemoryIdentityError("invalid_principal");'),
+    expectFail: "rejects a worker principal at the main-session boundary before settings or log work",
+  },
+  {
+    id: "memory-spawn-empty-member-anonymous",
+    src: "src/agent/team/identity.ts",
+    test: "tests/team-identity.test.ts",
+    desc: "spawn 参数里的空 member 被当作没点成员，退回匿名 worker",
+    apply: (s) => s.replace("  if (memberId === undefined) return { ok: true, agentId: fallback(), memberId: null };", '  if (memberId === undefined || memberId === "") return { ok: true, agentId: fallback(), memberId: null };'),
+    expectFail: "an empty member id rejects instead of falling back",
+  },
+  {
+    id: "memory-loop-swallows-hook-identity",
+    src: "src/agent/loop.ts",
+    test: "tests/worker-memory-principal.test.ts",
+    desc: "PreToolUse prompt hook 的身份撤销被折成普通引擎故障，工具继续执行",
+    apply: (s) => s.replace(
+      '          } catch (err) {\n            if (err instanceof MemoryIdentityError) throw err;\n            await events.append({\n              type: "tool_result",\n              callId: output.id,\n              ok: false,\n              output: "[hook error blocked] PreToolUse 引擎故障："',
+      '          } catch (err) {\n            await events.append({\n              type: "tool_result",\n              callId: output.id,\n              ok: false,\n              output: "[hook error blocked] PreToolUse 引擎故障："',
+    ),
+    expectFail: "does not run a tool after its PreToolUse prompt hook loses authority",
+  },
+  // ---- 会话游标：不透明 + fail-closed（ADR 0005 §7，此前这支零锚点）----
+  // 游标是「继续一条会话，从哪儿接着」的指针。契约有四条：坏游标抛错、绝不换成另一个位置。
+  // 这四条此前**一条锚点都没有**（2026-11-29 实测：`src/agent/session-cursor.ts` 在变异表里零命中）
+  // ⇒ 把「抛」改成「放行」当时不会让任何常驻门变红，而后果是续跑接到另一个状态上、
+  // 模型看着一段不是它自己写的历史继续干，日志里查不出断点。
+  {
+    id: "cursor-checksum-not-verified",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "游标不验校验和 ⇒ 手改过的那一位（改 eid 不改 c）被当成合法游标，"
+      + "调用方可以指定任意续跑位置（ADR 0005 §7「明文游标会被手改」）",
+    apply: (s) => s.replace("  if (checksum(body) !== p.c) {", "  if (false) {"),
+    expectFail: "坏游标一律抛 `malformed`：不是 base64url / 不是 JSON / 校验和不符 / 版本不对",
+  },
+  {
+    id: "cursor-session-mismatch-not-checked",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "游标不校验会话归属 ⇒ 拿 A 的游标续 B 会被放行，续跑接到另一条会话的历史上",
+    apply: (s) => s.replace(
+      "  if (ctx?.sessionId !== undefined && cursor.sessionId !== ctx.sessionId) {",
+      "  if (false) {",
+    ),
+    expectFail: "会话不匹配 ⇒ `session-mismatch`；位置越界 ⇒ `out-of-range`",
+  },
+  {
+    id: "cursor-fork-point-range-not-checked",
+    src: "src/agent/session-cursor.ts",
+    test: "tests/session-semantics.test.ts",
+    desc: "分叉点不校验位置越界 ⇒ 游标指到第 99 条而会话只有 2 条时，分叉点照样给出去，"
+      + "越界位置不再被拒（ADR 0005 §7「out-of-range 一律抛」）",
+    apply: (s) => s.replace(
+      "  if (!Number.isSafeInteger(cursor.eventId) || cursor.eventId < 1 || cursor.eventId > events.length) {",
+      "  if (false) {",
+    ),
+    expectFail: "游标指向别的会话 / 越界 ⇒ 抛（分叉点也不许兜底）",
   },
 ];

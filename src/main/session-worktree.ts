@@ -125,17 +125,17 @@ export async function mergeSessionWorktree(
   sessionId: string,
 ): Promise<MergeOutcome & { branch?: string }> {
   if (!(await isSessionIsolated(root, sessionId))) {
-    return { ok: false, error: "这条会话没有隔离工作区" };
+    return { ok: false, error: "这条会话没有工作树" };
   }
   const wtPath = sessionWorktreePath(root, sessionId);
   // 分支名带任务 slug，别猜：从这棵树自己读（读不到 = detached/损坏，按失败报，不拿主分支顶上）。
   const branch = await currentBranch(wtPath);
-  if (branch === null) return { ok: false, error: "读不到隔离工作区的分支（这个工作区可能已损坏）" };
+  if (branch === null) return { ok: false, error: "读不到工作树的分支（这棵树可能已损坏）" };
   const out = await commitAndMerge(root, wtPath, branch, sessionAgentId(sessionId), sessionId);
   return { ...out, branch };
 }
 
-/** 丢弃隔离工作区（未提交改动一并消失——调用方必须先确认过）。幂等：本来就没有 = 已经是干净态。 */
+/** 丢弃工作树（未提交改动一并消失——调用方必须先确认过）。幂等：本来就没有 = 已经是干净态。 */
 export async function discardSessionWorktree(
   root: string,
   sessionId: string,

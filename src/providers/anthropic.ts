@@ -166,6 +166,18 @@ function toAnthropicUserContent(m: ProviderMessage): unknown {
   return body;
 }
 
+/** 端点归一（与 gemini.ts 的 v1beta 口径同源）：用户照配置层示例填的 baseURL 常带版本尾缀
+ *  （`…/v1`），裸拼 `/v1/messages` 会拼出 `/v1/v1/messages`；正文带尾斜杠还会拼出 `//v1`。
+ *  三段判据（去尾斜杠 → 已以 `/v1/messages` 结尾则原样 → 已以 `/v1` 结尾只补 `/messages` →
+ *  否则补齐 `/v1/messages`）与 openai.ts 的 chatCompletionsEndpoint 同构：无版本尾缀时输出
+ *  与旧拼法逐字一致（缺省 `https://api.anthropic.com` → `…/v1/messages`）。 */
+function anthropicMessagesEndpoint(baseURL: string): string {
+  const trimmed = baseURL.replace(/\/+$/, "");
+  if (trimmed.endsWith("/v1/messages")) return trimmed;
+  if (trimmed.endsWith("/v1")) return `${trimmed}/messages`;
+  return `${trimmed}/v1/messages`;
+}
+
 /** 流式一轮对话：SSE 事件 → 统一事件流。 */
 export async function* streamAnthropic(
   messages: ProviderMessage[],
@@ -209,7 +221,7 @@ export async function* streamAnthropic(
       attempt += 1;
       const est = await establishStream({
         label,
-        url: `${baseURL}/v1/messages`,
+        url: anthropicMessagesEndpoint(baseURL),
         init: {
           method: "POST",
           headers: {
@@ -358,12 +370,17 @@ export async function* streamAnthropic(
           yield* handleEvent(event);
         }
       }
-      if (inputTokens !== null || outputTokens !== null || cacheRead !== null || cacheWrite !== null) {
+      // UsageEvent 的 input/output 双必填，缺一不发：发半截事件会被消费方裸算术
+      // （sessionUsage += event.inputTokens 等）读成 undefined 毒成 NaN；折成假 0
+      // 则把「没上报」当真零。cache 分块单独上报时若主分块缺报同样不发——
+      // 分块信息救不了半截的主分块。注意区别：input_tokens 已上报时，cache 分块
+      // 缺报按 0 加总进总量是既有口径（总量已报，分块只是拆分），与总量缺报不是一回事。
+      if (inputTokens !== null && outputTokens !== null) {
         yield {
           type: "usage",
           // Anthropic 的 input_tokens 是「未命中缓存的那一段」，加上读/写缓存才是本次真实输入
-          inputTokens: (inputTokens ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),
-          outputTokens: outputTokens ?? 0,
+          inputTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),
+          outputTokens,
           ...(cacheRead !== null ? { cacheReadInputTokens: cacheRead } : {}),
           ...(cacheWrite !== null ? { cacheWriteInputTokens: cacheWrite } : {}),
         };

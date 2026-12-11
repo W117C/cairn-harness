@@ -1,6 +1,6 @@
 // 设置页「自定义接口」表单（Claude 蓝本 v1 重建）：填地址 + 钥匙 → 拉取模型 → 勾选 → 存盘。
 // 2026-10-16（模型/通道页重做）：分步视觉（①地址 ②协议 ③变量名 ④密钥；拉取后面出 ⑤启用模型 + 保存），
-// 行走 SettingsRow（220px 标签列、卡内距一致）、控件走 Field（36px/8px、统一宽 ≤420）；逻辑零改动。
+// 行走 SettingsRow 的**纵向形制**（stacked：标签在上、控件占满宽度，同 MCP 添加页）、控件走 Field；逻辑零改动。
 // 三条纪律照抄命令行那一侧（两边共用 src 里的同一套核心，行为不分叉）：
 //   · 钥匙明文零进 React state（输入框非受控，用 ref 取值）；
 //   · 「拉取」零副作用（只调 providerDiscover，不改任何文件；要存必须再点「保存」）；
@@ -15,6 +15,8 @@ import { formatTokens } from "../derived/format-tokens";
 import { isLocalEndpointURL, selectAllRows } from "./provider-form";
 import { ModalSurface } from "./ModalSurface";
 import { Field, SettingsRow } from "./settings-ui";
+import { humanizeIpcError } from "../ipc-error";
+import type { SurfaceError } from "../surface-error";
 
 type Protocol = "openai" | "anthropic" | "gemini";
 
@@ -139,6 +141,13 @@ export function ModelPickModal(props: {
   onThinkingChange?: (id: string, next: ThinkingDraft) => void;
 }): React.JSX.Element {
   const picked = props.rows.filter((row) => props.selected[row.id] === true).length;
+  // 2026-12-07 试用反馈 2：搜索框（按 id 子串，大小写不敏感）。
+  const [query, setQuery] = useState("");
+  const visibleRows = query.trim() === ""
+    ? props.rows
+    : props.rows.filter((row) => row.id.toLowerCase().includes(query.trim().toLowerCase()));
+  // 高级区开合（每行一个，默认全关）：思考档位 + 首选收进去，默认一行。
+  const [advancedOpen, setAdvancedOpen] = useState<ReadonlySet<string>>(new Set());
   const toggleLevel = (rowId: string, level: string): void => {
     const cur = props.thinking?.[rowId] ?? { levels: [], default: "off" };
     const levels = cur.levels.includes(level) ? cur.levels.filter((l) => l !== level) : [...cur.levels, level];
@@ -164,11 +173,25 @@ export function ModelPickModal(props: {
             <button className="mini-btn primary" onClick={props.onDone}>完成</button>
           </div>
         </div>
+        <div className="cp-modal-hint">未勾选档位 = 该模型不支持思考（选择器里整段禁用）</div>
+        <div className="cp-modal-search">
+          <input
+            type="search"
+            className="cp-modal-search-input"
+            aria-label={STR.modelPicker.searchAria}
+            placeholder={STR.modelPicker.searchPlaceholder}
+            value={query}
+            disabled={props.busy === true}
+            onChange={(e) => { setQuery(e.target.value); }}
+          />
+        </div>
         <div className="cp-modal-list">
           <div className="cp-card">
-            {props.rows.map((row) => {
+            {visibleRows.map((row) => {
               const on = props.selected[row.id] === true;
               const draft = props.thinking?.[row.id] ?? { levels: [], default: "off" };
+              const supportsThinking = draft.levels.length > 0
+                || (row.reasoningEfforts !== undefined && row.reasoningEfforts.length > 0);
               return (
                 <div className="cp-model" key={row.id}>
                   <div className="cp-row" title={rowMeta(row)}>
@@ -186,17 +209,29 @@ export function ModelPickModal(props: {
                       <span className="cp-pill" title={`窗口 ${String(row.contextWindow)}`}>{formatTokens(row.contextWindow)}</span>
                     )}
                     {row.price !== undefined && (
-                      <span className="cp-pill" title={`价 ${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}（USD / 百万 token）`}>
-                        {`${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}`}
+                      <span className="cp-pill" title={`价 ${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")} USD / 百万 token`}>
+                        {`${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")} USD/M`}
                       </span>
                     )}
                     <span className="cp-grow" aria-hidden="true" />
-                    <span className="cp-pill cp-think" title="点击行下方的档位勾选可声明思考能力">
-                      思考 {draft.levels.length > 0 ? draft.levels.map((lv) => LEVEL_WORDS[lv]?.short ?? lv).join("/") : "不支持"}
-                    </span>
+                    {draft.levels.length > 0 && (
+                      <span className="cp-pill cp-think" title="点击行下方的档位勾选可声明思考能力">
+                        思考 {draft.levels.map((lv) => LEVEL_WORDS[lv]?.short ?? lv).join("/")}
+                      </span>
+                    )}
+                    {on && supportsThinking && (
+                      <button
+                        type="button"
+                        className="cp-adv-btn"
+                        aria-expanded={advancedOpen.has(row.id)}
+                        aria-label={`${row.id} 的高级设置`}
+                        disabled={props.busy === true}
+                        onClick={() => { setAdvancedOpen((prev) => { const next = new Set(prev); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; }); }}
+                      >高级</button>
+                    )}
                   </div>
-                  {/* 声明只在勾选的行上摆出来（没启用的模型不需要声明），且只在可编辑时摆。 */}
-                  {on && props.onThinkingChange !== undefined && (
+                  {/* 声明收进「高级」：默认一行；不支持思考的模型不显示高级入口（业主 2026-12-07）。 */}
+                  {on && supportsThinking && props.onThinkingChange !== undefined && advancedOpen.has(row.id) && (
                     <div className="cp-th" role="group" aria-label={`${row.id} 的思考档位`}>
                       {ACTIVE_REASONING_EFFORTS.map((lv) => {
                         const word = LEVEL_WORDS[lv];
@@ -215,20 +250,23 @@ export function ModelPickModal(props: {
                       })}
                       <label className="cp-th-def">
                         <span>首选</span>
-                        <select
-                          aria-label={`${row.id} 的首选思考档`}
-                          value={draft.default}
-                          disabled={props.busy === true}
-                          onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
-                        >
-                          <option value="off">{STR.modelPicker.thinkOff}</option>
-                          {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
-                            <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
-                          ))}
-                        </select>
+                        {draft.levels.length === 0
+                          ? <span className="cp-th-def-fixed">{STR.modelPicker.thinkOff}</span>
+                          : (
+                            <select
+                              aria-label={`${row.id} 的首选思考档`}
+                              value={draft.default}
+                              disabled={props.busy === true}
+                              onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
+                            >
+                              <option value="off">{STR.modelPicker.thinkOff}</option>
+                              {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
+                                <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
+                              ))}
+                            </select>
+                          )}
                       </label>
-                      {/* 空档位 = 不支持思考：明说，别让用户以为「勾了才有档」是显示问题。 */}
-                      {draft.levels.length === 0 && <span className="cp-th-note">未勾选档位 = 该模型不支持思考（选择器里整段禁用）</span>}
+
                     </div>
                   )}
                 </div>
@@ -244,6 +282,9 @@ export function ModelPickModal(props: {
 export function CustomProviderForm(props: {
   /** 保存成功后通知外层：设置页据此重拉 provider 清单，App 据此重拉模型面。 */
   onSaved?: () => void;
+  /** 当前窗口是否已打开项目（2026-12-07 试用反馈 3）：没有 ⇒ 保存置灰并说明原因，
+   *  不让用户点了才吃 IPC 报错。缺席 = 不置灰（旧调用面/判卷保持原行为）。 */
+  hasWorkspace?: boolean;
   /** 编辑模式（2026-10-24 业主：自定义供应商在右详情就地编辑）：预填已存配置，保存按同名覆盖。
    *  null/缺席 = 新增模式（原行为）。
    *  `models` 是每个模型已存的**思考声明**（2026-11-03）：有了它，改 key 再保存不会把用户手写的
@@ -268,7 +309,7 @@ export function CustomProviderForm(props: {
   /** 选中模型的数值覆盖（上下文窗口 / 最大输出）：表单里的可编辑清单唯一出口；探测时清空。 */
   const [overrides, setOverrides] = useState<Record<string, ModelNumericOverride>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | SurfaceError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const keyInput = useRef<HTMLInputElement>(null);
   const pickerButton = useRef<HTMLButtonElement | null>(null);
@@ -312,7 +353,7 @@ export function CustomProviderForm(props: {
       setOverrides({}); // 新探测 = 新目录，旧覆盖值作废（编辑模式的手改也会被探测刷新——保存过的值仍在已存配置里）
       setPickerOpen(true); // 拉到清单直接弹选择窗，别让用户在表单里翻一整面墙
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(humanizeIpcError(err, "获取模型失败"));
     } finally {
       setBusy(false);
     }
@@ -354,7 +395,8 @@ export function CustomProviderForm(props: {
       try {
         await window.agent.setSettings({ provider: providerId, ...(firstModel !== "" ? { model: firstModel } : {}) });
       } catch (err) {
-        switchNote = `。但**没能自动切过去**（${err instanceof Error ? err.message : String(err)}）——可以在模型菜单里手动选它`;
+        switchNote = `。已保存的配置在模型菜单里手动选它即可切换。`;
+        void err;
       }
       setNotice(
         `已保存 ${String(models.length)} 个模型${switchNote}。可在对话输入框选择使用，密钥已安全保存在本机。`,
@@ -370,15 +412,18 @@ export function CustomProviderForm(props: {
       setSelected({});
       setThinking({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(humanizeIpcError(err, STR.provider.saveFailedTitle));
     } finally {
       setBusy(false);
     }
   }, [discovered, selected, thinking, props]);
 
   const localHint = baseURL.trim() !== "" && isLocalEndpointURL(baseURL.trim());
-  // 2026-10-16（模型/通道页重做）：行改 SettingsRow（220px 标签列，卡内距与其余卡一致）、
-  // 控件走 Field（36px/8px/统一宽 ≤420、select 自绘箭头）；顶部说明压一行、全文收进「帮助」。
+  // 2026-12-05（阶段 4-2）：行改**纵向表单**（stacked）——标签在上、控件占满宽度，
+  // 与 MCP 添加页（.integrations-field）同一形制。原先的「左标签 + 右控件」行在 473px 宽的
+  // 详情列里装不下：实测接口地址输入框只剩 180px（内容 416px 被截）、三行控件宽 182/283/179 各不相同、
+  // API Key 标签宽被压到 0 而被输入框盖住、「获取模型」折成两行。
+  // 控件仍走 Field（统一高/圆角/自绘箭头）；宽度由 stacked 行解除 420 上限。
   const step = (n: number, text: string): React.JSX.Element => (
     <><span className="ss-step">{String(n)}</span>{text}</>
   );
@@ -397,7 +442,7 @@ export function CustomProviderForm(props: {
           </div>
         </details>
       </div>
-      <SettingsRow label={step(1, "接口地址")}>
+      <SettingsRow stacked label={step(1, "接口地址")} {...(localHint ? { note: <span className="sp-tag">本地模型服务</span> } : {})}>
         <Field width="full">
           <input
             type="text"
@@ -408,9 +453,8 @@ export function CustomProviderForm(props: {
             onChange={(e) => setBaseURL(e.target.value)}
           />
         </Field>
-        {localHint && <span className="sp-tag">本地模型服务</span>}
       </SettingsRow>
-      <SettingsRow label={step(2, "协议")}>
+      <SettingsRow stacked label={step(2, "协议")}>
         <Field width="full" select>
           <select aria-label="自定义接口协议" value={protocol} disabled={busy} onChange={(e) => setProtocol(e.target.value as Protocol)}>
             <option value="openai">openai（含 DeepSeek / GLM / 中转）</option>
@@ -419,12 +463,11 @@ export function CustomProviderForm(props: {
           </select>
         </Field>
       </SettingsRow>
-      <SettingsRow label={step(3, "API Key")}>
+      <SettingsRow stacked label={step(3, "API Key")} desc="密钥只保存在本机安全存储中。本地免密服务可留空。">
         <Field width="full">
           <input ref={keyInput} type="password" aria-label="自定义接口 API key" placeholder="粘贴 API key（可选）" disabled={busy} />
         </Field>
         <button className="mini-btn" disabled={busy} onClick={() => void refresh()}>获取模型</button>
-        <span className="ss-hint">密钥只保存在本机安全存储中。本地免密服务可留空。</span>
       </SettingsRow>
 
       {discovered !== null && (
@@ -436,7 +479,7 @@ export function CustomProviderForm(props: {
             {discovered.truncated > 0 ? `｜另有 ${String(discovered.truncated)} 条未列出` : ""}
           </div>
           {discovered.catalogNote !== undefined && <div className="sp-note">目录：{discovered.catalogNote}</div>}
-          <SettingsRow label={step(4, "启用模型")}>
+          <SettingsRow stacked label={step(4, "启用模型")}>
             <button ref={pickerButton} className="mini-btn" disabled={busy} onClick={() => setPickerOpen(true)}>选择模型…</button>
             <span className="ss-hint">
               已选 {String(discovered.rows.filter((row) => selected[row.id] === true).length)} / {String(discovered.rows.length)}
@@ -487,8 +530,8 @@ export function CustomProviderForm(props: {
           {discovered.warnings.map((w) => (
             <div key={w} className="sp-note">注意：{w}</div>
           ))}
-          <SettingsRow label="保存">
-            <button className="mini-btn primary" disabled={busy} onClick={() => void save()}>保存到工作区</button>
+          <SettingsRow label={STR.provider.saveKeyTitle} desc={props.hasWorkspace === false ? STR.provider.needsProjectSave : STR.provider.saveWorkspaceDesc}>
+            <button className="mini-btn primary" disabled={busy || props.hasWorkspace === false} onClick={() => void save()}>{STR.provider.saveWorkspace}</button>
           </SettingsRow>
           {pickerOpen && (
             <ModelPickModal
@@ -504,7 +547,23 @@ export function CustomProviderForm(props: {
           )}
         </>
       )}
-      {error !== null && <div className="sp-note err" role="alert">{error}</div>}
+      {error !== null && (
+        <div className="sp-note err" role="alert">
+          {typeof error === "string" ? error : (
+            <span className="sp-error-human">
+              <span className="sp-error-title">{error.title}</span>
+              {error.body !== undefined && <span className="sp-error-body">{error.body}</span>}
+              {error.next !== undefined && <span className="sp-error-next">{error.next}</span>}
+              {error.detail !== undefined && error.detail !== "" && (
+                <details className="sp-error-detail">
+                  <summary>{STR.errorStrip.viewDetail}</summary>
+                  <code>{error.detail}</code>
+                </details>
+              )}
+            </span>
+          )}
+        </div>
+      )}
       {notice !== null && <div className="sp-note" role="status">{notice}</div>}
     </section>
   );

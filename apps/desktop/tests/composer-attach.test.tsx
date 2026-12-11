@@ -8,10 +8,13 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/renderer/components/Composer";
 import { STR } from "../src/renderer/strings";
+import { getStrings, setLocale } from "../src/renderer/state/locale";
 import { readAppSurface } from "./helpers/app-surface";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   running: false,
   stopped: false,
   activeId: "s1",
@@ -31,26 +34,56 @@ const base = {
 };
 
 describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
-  it("两枚选择器都给了 ⇒ 四入口齐、顺序= 上传文件… → 添加文件夹… → 粘贴截图 → 引用最近文件", () => {
+  it("两枚选择器都给了 ⇒ 三入口齐、顺序= 上传文件… → 添加文件夹… → 引用最近文件（粘贴截图项已删）", () => {
     const html = renderToStaticMarkup(
       <Composer {...base} onPickFiles={() => Promise.resolve(null)} onPickDirectory={() => Promise.resolve(null)} />,
     );
     expect(html).toContain(`>${STR.composer.attachUpload}<`);
     expect(html).toContain(`>${STR.composer.attachFolder}<`);
-    expect(html).toContain(`>${STR.composer.attachPaste}<`);
-    expect(html).toContain(`>${STR.composer.attachRecent}<`);
+    // 2026-12-06（第二批第 2 项）：粘贴截图菜单项已删（⌘V 仍可用，说明在「+」悬停提示里）。
+    expect(html).not.toContain(">粘贴截图（⌘V）<");
+    expect(html).toContain(STR.composer.attachTitle);
+    // 引用最近文件为 0 时整条隐藏 ⇒ 本例 base 无最近引用，断言它不在；有引用时的形态见下一条。
+    expect(html).not.toContain(`>${STR.composer.attachRecent}<`);
+    // 第 1094 页：菜单标题不再复述触发钮的 tooltip/aria「添加引用」——标题行只留动作项。
+    expect(html).not.toContain('class="pop-label"');
+    expect((html.match(new RegExp(STR.composer.attachTitle, "g")) ?? []).length).toBe(2);
+    // 第 1095 页：两条复述型副标题（系统选择器可多选 / 从剪贴板取图）不再上屏；目录语义保留。
+    expect(html).not.toContain("系统选择器 · 可多选");
+    expect(html).not.toContain("从系统剪贴板取图片");
+    expect(html).toContain(STR.composer.attachFolderSub);
     const at = (s: string): number => html.indexOf(`>${s}<`);
     expect(at(STR.composer.attachUpload)).toBeLessThan(at(STR.composer.attachFolder));
-    expect(at(STR.composer.attachFolder)).toBeLessThan(at(STR.composer.attachPaste));
-    expect(at(STR.composer.attachPaste)).toBeLessThan(at(STR.composer.attachRecent));
+    // 有最近引用时：文件夹排在最近文件之前。
+    const withRecent = renderToStaticMarkup(<Composer {...base} recentRefs={["/w/a.ts"]} onPickFiles={() => Promise.resolve(null)} onPickDirectory={() => Promise.resolve(null)} />);
+    expect(withRecent.indexOf(`>${STR.composer.attachFolder}<`)).toBeLessThan(withRecent.indexOf(`>${STR.composer.attachRecent}<`));
+  });
+
+  it("英文 runtime 切换后附件菜单随 locale 更新", () => {
+    const english = getStrings("en-US");
+    setLocale("en-US");
+    try {
+      const html = renderToStaticMarkup(
+        <Composer {...base} onPickFiles={() => Promise.resolve(null)} onPickDirectory={() => Promise.resolve(null)} />,
+      );
+      expect(html).toContain(`>${english.composer.attachUpload}<`);
+      expect(html).toContain(`>${english.composer.attachFolder}<`);
+      expect(html).not.toContain(">Paste screenshot (⌘V)<");
+      // 无最近引用 ⇒ 整条隐藏（2026-12-06）；英文文案本身随 locale 更新由上传/文件夹两条钉住。
+      expect(html).not.toContain(`>${english.composer.attachRecent}<`);
+      expect(html).toContain(english.modelPicker.triggerAria);
+      expect(html).toContain(english.permissionModes.default);
+    } finally {
+      setLocale("zh-CN");
+    }
   });
 
   it("不给选择器 ⇒ 两枚选择器入口不在；粘贴截图与引用最近文件恒在（不依赖系统选择器）", () => {
     const html = renderToStaticMarkup(<Composer {...base} />);
     expect(html).not.toContain(`>${STR.composer.attachUpload}<`);
     expect(html).not.toContain(`>${STR.composer.attachFolder}<`);
-    expect(html).toContain(`>${STR.composer.attachPaste}<`);
-    expect(html).toContain(`>${STR.composer.attachRecent}<`);
+    expect(html).not.toContain(">粘贴截图（⌘V）<");
+    expect(html).not.toContain(`>${STR.composer.attachRecent}<`);
   });
 
   it("main 侧 wired 行是真 dialog 多选（openFile + multiSelections；空选 ⇒ null 不假报空数组）", () => {

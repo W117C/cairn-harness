@@ -220,45 +220,58 @@ describe("出网工具门接线（web_fetch + AskGate）", () => {
     expect(result?.output).not.toContain("<fetched-content");
   });
 
-  // 「总是允许」那格：**跨会话**才测得出来。规则库在 runAgent 开头只 load 一次，
-  // 同一轮里后写的规则本轮看不见 ⇒ 单轮两次调用天然都会问，与修复无关（那样写是空绿）。
-  // 真实的洞是"点一次、之后每轮都免批"：这一轮写的规则落进 workspace/.agent/permissions.json，
-  // 下一轮新会话把它 load 进来 ⇒ L3-rule 对任何 risk < critical 直接 approve。
-  // `isNetworkCommandCall` 把网络类的 scope 钉成 `once`，那条规则压根不写。
-  it("点了「总是允许」也不落永久规则：下一轮新会话照样要问", { timeout: 120_000 }, async () => {
-    const firstAsked: string[] = [];
-    await runAgent({
-      workspace: dir,
-      message: "查一下 example.com",
-      mode: "default",
-      logPath: join(dir, "always-1.jsonl"),
-      askGate: autoGate("approved", firstAsked, "always"),
-      sandbox: null,
-      webFetchDeps: OFFLINE_FETCH_DEPS,
-    });
-    expect(firstAsked).toEqual(["web_fetch"]);
-    // **出网类的 scope 被钉成 `once`** ⇒ 这次点「总是允许」**不落任何永久规则**
-    // （2026-10-20 补上这一格：从前只测「下一轮照样要问」，而那条被**另一道带子**
-    // （L4-risk 的高风险不放行）兜住了 ⇒ 真正承重的那道带子（scope 钉 once）**没有观测者**。
-    // 这里直接看那份规则库：出网工具压根不该在里面留一条 allow。
-    const alwaysRaw = await readFile(alwaysRulesPath(dir), "utf8").catch(() => "<<没有这个文件>>");
-    expect(alwaysRaw.includes("web_fetch"), "always 文件内容：" + alwaysRaw).toBe(false);
+  // 每次用全新会话验证磁盘授权的加载，确保结果跨会话成立。
+  it("点了「总是允许」也不落永久规则（无有效主机），有主机时只授权该主机", { timeout: 120_000 }, async () => {
+    async function fetchInNewSession(url: string, session: string, askGate: AskGate) {
+      const script = await writeScript([{ type: "tool_call", id: "f1", name: "web_fetch", args: { url } }]);
+      vi.stubEnv("M3A_MAIN_SCRIPT", script);
+      const events = await runAgent({
+        workspace: dir,
+        message: "查看文档",
+        mode: "default",
+        logPath: join(dir, `always-${session}.jsonl`),
+        askGate,
+        sandbox: null,
+        webFetchDeps: OFFLINE_FETCH_DEPS,
+      });
+      return resultsFor(events, "web_fetch");
+    }
 
-    // 第二轮：全新会话、全新的门，重新 load 上一轮落库的规则库。
-    const secondAsked: string[] = [];
-    const events = await runAgent({
-      workspace: dir,
-      message: "再查一下 example.com",
-      mode: "default",
-      logPath: join(dir, "always-2.jsonl"),
-      askGate: autoGate("approved", secondAsked),
-      sandbox: null,
-      webFetchDeps: OFFLINE_FETCH_DEPS,
+    const invalidAsked: string[] = [];
+    const rejectedUrl = await fetchInNewSession("no-host", "invalid", autoGate("approved", invalidAsked, "always"));
+    expect(invalidAsked).toEqual(["web_fetch"]);
+    expect(rejectedUrl).toHaveLength(1);
+    expect(rejectedUrl[0]?.ok).toBe(false);
+    await expect(readFile(alwaysRulesPath(dir), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+    const stillAsked: string[] = [];
+    const stillRejected = await fetchInNewSession("no-host", "invalid-again", autoGate("rejected", stillAsked));
+    expect(stillAsked).toEqual(["web_fetch"]);
+    expect(stillRejected[0]?.output).toContain("[permission denied]");
+
+    const firstAsked: string[] = [];
+    const first = await fetchInNewSession("https://example.com/doc", "approved", autoGate("approved", firstAsked, "always"));
+    expect(firstAsked).toEqual(["web_fetch"]);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.ok).toBe(true);
+    expect(JSON.parse(await readFile(alwaysRulesPath(dir), "utf8"))).toEqual({
+      rules: [{ behavior: "allow", tool: "web_fetch", pattern: "example.com", scope: "always" }],
     });
-    expect(secondAsked, "上一轮点过「总是允许」，这一轮仍然必须问").toEqual(["web_fetch"]);
-    const ok = resultsFor(events, "web_fetch").filter((r) => r.ok);
-    expect(ok).toHaveLength(1);
-    expect(ok[0]?.output).toContain("<fetched-content");
+
+    const sameAsked: string[] = [];
+    const same = await fetchInNewSession("https://example.com/other", "same", autoGate("rejected", sameAsked));
+    expect(sameAsked).toEqual([]);
+    expect(same).toHaveLength(1);
+    expect(same[0]?.ok).toBe(true);
+    expect(same[0]?.output).toContain("<fetched-content");
+
+    const otherAsked: string[] = [];
+    const other = await fetchInNewSession("https://docs.example.com/doc", "other", autoGate("rejected", otherAsked));
+    expect(otherAsked).toEqual(["web_fetch"]);
+    expect(other).toHaveLength(1);
+    expect(other[0]?.ok).toBe(false);
+    expect(other[0]?.output).toContain("[permission denied]");
+    expect(other[0]?.output).not.toContain("<fetched-content");
   });
 
   // 「总是允许」落库之后要**当场重载**规则库（否则本轮内的后续调用与下一轮读到的不是同一套）。
@@ -267,9 +280,7 @@ describe("出网工具门接线（web_fetch + AskGate）", () => {
   // 授权已经成立，却因为一次重载失败把它吃掉，且要等到下个会话才生效。
   // 判据反过来钉这件事：规则库坏 ⇒ 工具照旧执行（授权优先），而不是把已批准的执行赔进去。
   //
-  // 为什么用 write_file 而不是 web_fetch：`effScope = wantsNetwork ? "once" : r.scope`
-  // （tool-gates:176）把出网类的 scope 钉死成 once，web_fetch/web_search **永远走不到**
-  // always 那一格——拿它们写这条用例是空绿（判据有洞，见仓库自己的判卷纪律）。
+  // 使用 write_file 直接触发工具级 always。web_fetch 走的是按主机授权支路。
   //
   // 形状要点：启动时规则库必须合法（runAgent 入口就 load 一次，坏的在那里就炸，走不到要测的
   // 那一格）；坏掉发生在**批准之后、重载之前**——用审批回调当那个时间窗。

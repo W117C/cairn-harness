@@ -245,6 +245,22 @@ describe("M4a 双轨存储", () => {
     expect(warnings).toHaveLength(0);
     const keys = new Set(entries.map((e) => e.occurrence_key));
     expect(tail.filter((k) => !keys.has(k))).toEqual([]);
+  }, 90_000);
+
+  it("journal 跨进程写锁：另一实例持锁时 append 不落盘，释放后照常写入", async () => {
+    const file = join(dir, "journal-cross-process.jsonl");
+    const lock = join(dir, "automations-journal.lock");
+    const at = new Date("2026-09-12T02:00:00.000Z").toISOString();
+    // 模拟另一个活进程：锁内容就是本测试进程的 pid（processLiveness 会读成 alive）。
+    await writeFile(lock, String(process.pid), "utf8");
+    const pending = appendJournalEntry(file, {
+      task_id: "t", occurrence_key: "cross-1", due_at: at, decision: "triggered", at,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await expect(readFile(file, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await rm(lock, { force: true });
+    await pending;
+    expect((await readJournalFile(file)).entries.map((e) => e.occurrence_key)).toEqual(["cross-1"]);
   });
 
   it("journal 跨进程写锁：另一实例持锁时 append 不落盘，释放后照常写入", async () => {
@@ -283,6 +299,22 @@ describe("M4a 双轨存储", () => {
     expect(entries).toHaveLength(4_005);
     const keys = new Set(entries.map((e) => e.occurrence_key));
     expect(post.filter((k) => !keys.has(k))).toEqual([]); // 后写的 5 条一条不丢
+  }, 90_000);
+
+  it("journal 压缩保留每个任务最后一条已决账：稀疏任务不被全局窗口挤掉", async () => {
+    const file = join(dir, "journal-watermark.jsonl");
+    const at = new Date("2026-09-12T02:00:00.000Z").toISOString();
+    const rows: string[] = [
+      JSON.stringify({ task_id: "sparse", occurrence_key: "sparse:last", due_at: at, decision: "triggered", at }),
+    ];
+    for (let i = 0; i < 10_001; i++) {
+      rows.push(JSON.stringify({ task_id: "noisy", occurrence_key: "noisy-" + String(i), due_at: at, decision: "skipped", reason: "too-old", at }));
+    }
+    await writeFile(file, rows.join("\n") + "\n", "utf8");
+    const kept = await compactJournalIfLarge(file);
+    expect(kept).toBeGreaterThan(4_000); // 4000 条窗口 + sparse 的那一条
+    const { entries } = await readJournalFile(file);
+    expect(entries.some((e) => e.task_id === "sparse" && e.occurrence_key === "sparse:last"), "稀疏任务的已决水位被压缩丢掉了").toBe(true);
   });
 
   it("journal 压缩保留每个任务最后一条已决账：稀疏任务不被全局窗口挤掉", async () => {

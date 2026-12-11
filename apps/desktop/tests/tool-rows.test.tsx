@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { toolVerb } from "../src/renderer/components/Stream";
 import { isNearBottom } from "../src/renderer/useStickyScroll";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 
 describe("toolVerb（一句话摘要的动词层）", () => {
   it("已知工具给动词；未知工具 null（不编词）", () => {
@@ -24,7 +25,7 @@ describe("toolVerb（一句话摘要的动词层）", () => {
 });
 
 describe("消息间距 24px（brief §二.1：消息之间间距 24px）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   it("user / assistant / error 行顶距 24px（行间不叠也成节奏）", () => {
     // 顶距 24px 这一档不许动；第 862 页把 assistant / error 两行的**右**档改成 fluid stop
     // （一轮一条列），所以右档允许 0 或那条变量——顶/底/左三档仍逐字钉住（底 0、左 0）。
@@ -38,7 +39,7 @@ describe("消息间距 24px（brief §二.1：消息之间间距 24px）", () =>
 });
 
 describe("工具行样式钉（2026-10-20 批 130：一行一步，不再是通栏胶囊）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   // 业主 2026-10-20 判「太丑」：旧形态 = 通栏有底胶囊 + 耗时刻意推到最右
   // ⇒ 读起来像状态栏/表格行。新形态 = 贴着内容的一行：静息无底、悬停才起淡底、
   // 耗时紧跟摘要、摘要走正文字体。判据随之改钉——**钉新形状，不钉旧形状**。
@@ -67,20 +68,20 @@ describe("工具行样式钉（2026-10-20 批 130：一行一步，不再是通�
     expect(css).not.toMatch(/\.glyph\.ok\s*{[^}]*diff-add-ink/s);
     expect(css).not.toMatch(/\.glyph\.failed\s*{[^}]*danger/s);
   });
-  it("失败图标是感叹号三角（不是叉）", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
-    expect(src).toMatch(/glyph failed[^>]*><AlertTriangle/s);
+  it("失败图标/状态点清晰标出失败，不渲染大叉", () => {
+    const src = read("../src/renderer/components/ProcessBand.tsx");
+    expect(src).toContain('<StatusDot status={state} />');
     expect(src).not.toMatch(/glyph failed[^>]*><X /s);
   });
   it("展开区 = 原始参数 JSON（默认折叠的按钮 aria-expanded 仍在）", () => {
-    const src = read("../src/renderer/components/Stream.tsx");
+    const src = read("../src/renderer/components/ProcessBand.tsx");
     expect(src).toContain("原始参数（JSON）");
     expect(src).toMatch(/r\.args !== undefined/);
   });
 });
 
 describe("思考行弱化（brief §二.5）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   it("思考完成字形 = tertiary（绿勾下架）", () => {
     expect(css).toMatch(/\.think-done\s*{\s*color:\s*hsl\(var\(--text-400\)\)/);
     expect(css).not.toMatch(/\.think-done\s*{[^}]*diff-add-ink/s);
@@ -107,17 +108,19 @@ describe("回底钮挂载竞态（阶段 2 真机复检抓到并修复）", () =
     const app = readAppSurface();
     expect(app).toContain("useStickyScroll(streamEl)");
     expect(app).toContain("ref={setStreamEl}");
-    expect(app).not.toContain("streamRef");
+    expect(surface, "streamRef 旧 ref 全应用已删").not.toContain("streamRef");
   });
 });
 
 describe("回到底部 = 右缘气沟浮钮（2026-11-01 真机订正：居中锚压在助手正文那一行上）", () => {
-  const css = read("../src/renderer/styles.css");
+  const css = readWorkbenchStyles();
   const app = readAppSurface();
-  it("圆形图标钮：锚在阅读列右缘之外的气沟 + 淡入动画", () => {
+  it("圆形图标钮：锚在阅读列右缘的气沟 + 淡入动画", () => {
     expect(css).toMatch(/\.jump-latest\s*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
     // 锚点 = 50% − 阅读列半宽 + 间隙（阅读列窄于视口时退化为贴右缘）；仍贴着对话区，但不压字。
-    expect(css).toMatch(/\.jump-latest\s*{[^}]*right:\s*calc\(50% - min\(var\(--reading\), 100%\) \/ 2 \+ var\(--space-sm\)\)/s);
+    // 2026-11-07 第 1041 页：锚点同读 --col-max（按 --reading 会算成 52rem，比正文右缘外飘 40px）。
+    expect(css).toMatch(/\.jump-latest\s*{[^}]*right:\s*calc\(50% - var\(--col-max\) \/ 2 \+ var\(--space-sm\)\)/s);
+    expect(css).not.toMatch(/\.jump-latest\s*{[^}]*min\(var\(--reading\)/s);
     expect(css).toMatch(/\.jump-latest\s*{[^}]*bottom:\s*var\(--space-md\)/s);
     expect(css).toMatch(/\.jump-latest\s*{[^}]*z-index:\s*4/s);
     // 旧居中锚（left:50% + translateX(-50%)）已废：它与阅读列同一条中轴，正文必然被盖。
@@ -128,7 +131,7 @@ describe("回到底部 = 右缘气沟浮钮（2026-11-01 真机订正：居中�
   });
   it("App：文字形态清零、aria-label 在位（图标钮的可读名）", () => {
     expect(app).toContain('aria-label="回到底部"');
-    expect(app).not.toContain("<span>回到底部</span>");
+    expect(surface, "旧文案「回到底部」全应用已删").not.toContain("<span>回到底部</span>");
   });
 });
 
@@ -148,30 +151,31 @@ describe("回底钮显隐 = 视口下面还有内容（2026-11-01 真机缺陷 2
 });
 
 describe("工具行折叠态信息量（2026-10-17：去掉重复的绝对时间戳）", () => {
-  const stream = read("../src/renderer/components/Stream.tsx");
+  const processBand = read("../src/renderer/components/ProcessBand.tsx");
   it("折叠行 = 图标 + 摘要 + 耗时；不再并列「5.9s / 15 分钟前」两份时间", () => {
-    const start = stream.indexOf('<button className="tool-head"');
+    const start = processBand.indexOf('<button type="button" className="tool-head"');
     expect(start).toBeGreaterThan(-1);
-    const end = stream.indexOf("{open && (", start);
+    const end = processBand.indexOf("{open && (", start);
     expect(end).toBeGreaterThan(start);
-    const head = stream.slice(start, end);
+    const head = processBand.slice(start, end);
     expect(head).toContain("formatDuration");
     expect(head).not.toContain("<RowTime");
   });
 });
 
 describe("失败摘要可读（2026-10-21 设计重做；2026-11-01 收起卡改说人话）", () => {
-  const css = read("../src/renderer/styles.css");
-  const stream = read("../src/renderer/components/Stream.tsx");
+  const css = readWorkbenchStyles();
+  const processBand = read("../src/renderer/components/ProcessBand.tsx");
   it("失败摘要独占一行并换行，不截成 80 字单行省略", () => {
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*flex:\s*1 1 100%/s);
     expect(css).toMatch(/\.tool-group-failure\s*{[^}]*white-space:\s*normal/s);
     // 2026-11-01：收起卡那一行换成人话摘要（机器面原文是写给模型读的解释面，用户读不懂）。
-    expect(stream).toContain("toolFailureSummary(failure, STR.toolGroup)");
-    expect(stream).not.toContain("truncateSummary(failure.output, 240)");
-    expect(stream).not.toContain("truncateSummary(failure.output, 80)");
+    // 2026-12-05：3A-1 起失败摘要传中文动作词（toolLabel），不再印内部工具名。
+    expect(processBand).toContain("toolFailureSummary({ ...failure, toolLabel: toolVerb(failure.tool)");
+    expect(surface, "旧截断 240 全应用已删").not.toContain("truncateSummary(failure.output, 240)");
+    expect(surface, "旧截断 80 全应用已删").not.toContain("truncateSummary(failure.output, 80)");
     // 原文不丢：悬停提示（title）里给截断版；展开体里另有全文。
-    expect(stream).toContain("STR.toolGroup.failureDetailTip");
-    expect(stream).toContain("truncateSummary(failure.output, 400)");
+    expect(processBand).toContain("STR.toolGroup.failureDetailTip");
+    expect(processBand).toContain("truncateSummary(failure.output, 400)");
   });
 });

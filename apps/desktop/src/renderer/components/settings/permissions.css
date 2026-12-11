@@ -1,0 +1,13 @@
+/* 2026-12-06（1.5-6）：顶部「当前权限档」条已删（与「默认权限档」标题重复），
+   它的 7 条修饰规则随之撤掉——留着就是零消费方的死样式。
+   本任务的生效档归底栏芯片与顶栏偏离标识。 */
+
+/* 完全允许说明位（2026-12-06）：不是第四张禁用卡，而是一行说明。
+   摆禁用卡会让人反复去点一个永远点不亮的选项；说明位只回答「它在哪开」。
+   分隔线与卡内选项同一条，不另起一张卡。 */
+.ss-full-note {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
+  padding: 10px 12px; border-top: 1px solid var(--hairline);
+  font-size: var(--fs-caption-sm); color: hsl(var(--text-200));
+}
+.ss-full-note strong { font-weight: var(--fw-medium); color: hsl(var(--text-300)); }

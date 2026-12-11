@@ -1,9 +1,9 @@
 // 技能中心页（独立 loose 技能卡片、信任决议与 SKILL.md 正文按需读取）。
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
 import { PageFrame } from "./PageFrame";
-import { EmptyState } from "./settings-ui";
+import { Button, EmptyState, Row, Section } from "./ui";
 import { Switch } from "./Switch";
 import { Drawer, PaneCard } from "./app-page-chrome";
 
@@ -17,6 +17,8 @@ export function SkillsPane(props: {
   snap: PluginPanelSnapshot;
   onError: (m: string) => void;
   refresh: () => void;
+  /** 快照按窗口工作区取；正文也读同一个根（缺省会退回最近一轮 run 的工作区）。 */
+  workspace?: string | null;
   filter?: string;
   onFilter?: (filter: string) => void;
 }): React.JSX.Element {
@@ -28,12 +30,13 @@ export function SkillsPane(props: {
   const filter = props.filter === undefined || props.filter === "" ? localFilter : props.filter;
   const setFilter = props.onFilter ?? setLocalFilter;
   const q = query.trim().toLowerCase();
-  const rows = plugins.looseSkills
+  // 第 1133 页：技能行/选中/scope 按快照/查询/筛选/选择记忆；正文加载态变化不重扫。
+  const rows = useMemo(() => plugins.looseSkills
     .filter((s) => (filter === "all" ? true : filter === "trusted" ? s.trust === "trusted" : s.trust !== "trusted"))
-    .filter((s) => (s.invoke + s.description).toLowerCase().includes(q));
-  const selected = sel === null ? null : plugins.looseSkills.find((x) => x.invoke === sel) ?? null;
+    .filter((s) => (s.invoke + s.description).toLowerCase().includes(q)), [plugins.looseSkills, filter, q]);
+  const selected = useMemo(() => sel === null ? null : plugins.looseSkills.find((x) => x.invoke === sel) ?? null, [plugins.looseSkills, sel]);
   const selectedName = selected?.name ?? null;
-  const scope = selected === null ? undefined : plugins.toolScopes.find((x) => x.invoke === selected.invoke);
+  const scope = useMemo(() => selected === null ? undefined : plugins.toolScopes.find((x) => x.invoke === selected.invoke), [plugins.toolScopes, selected]);
   // 指令正文（2026-10-18 §8 #15）：快照只带元信息，正文按需走 agent:skill-body。
   // 信任之前能读到它做什么，是「批准」这个动作的前提。
   const [body, setBody] = useState<null | { loading: boolean; text?: string; truncated?: boolean; path?: string; error?: string }>(null);
@@ -41,7 +44,7 @@ export function SkillsPane(props: {
     if (selectedName === null) { setBody(null); return; }
     let alive = true;
     setBody({ loading: true });
-    void window.agent.skillBody(selectedName).then((r) => {
+    void window.agent.skillBody(selectedName, props.workspace ?? undefined).then((r) => {
       if (!alive) return;
       setBody(r.ok
         ? { loading: false, text: r.body ?? "", truncated: r.truncated === true, path: r.path }
@@ -65,8 +68,7 @@ export function SkillsPane(props: {
       >
         <EmptyState
           icon={<BookOpen size={22} />}
-          title="还没有技能"
-          desc="在输入框输入技能名即可调用。"
+          text="还没有技能，放入一个技能目录即可调用。"
         />
       </PageFrame>
     );
@@ -86,7 +88,7 @@ export function SkillsPane(props: {
     >
       <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
         <div className="ap-gridcol">
-          {rows.length === 0 && <div className="ap-empty">没有匹配的技能</div>}
+          {rows.length === 0 && <EmptyState text="没有匹配的技能" />}
           <div className="ap-grid">
             {shown.map((s) => (
               <PaneCard
@@ -102,41 +104,45 @@ export function SkillsPane(props: {
             ))}
           </div>
           {hidden > 0 && (
-            <button className="ap-more" onClick={() => setShowAll(true)}>
+            <Button tone="ghost" onClick={() => setShowAll(true)}>
               查看{shown.slice(-2).map((s) => s.invoke).join("、")}，另有 {String(hidden)} 项
-            </button>
+            </Button>
           )}
         </div>
         {selected !== null && (
           <Drawer key={selected.invoke} title={selected.invoke} sub={selected.description} onClose={() => setSel(null)}>
-            <section className="ap-sec">
-              <h3>来源</h3>
-              <div className="ap-kv">独立技能（loose）· 信任态 {selected.trust}</div>
-              <Switch
-                label="信任该技能"
-                checked={selected.trust === "trusted"}
-                onText="已信任"
-                offText="未信任"
-                onChange={(next) => {
-                  void window.agent.pluginDecide(selected.name, next).then((r) => {
-                    if (!r.ok) props.onError(r.error ?? "信任决议失败"); else props.refresh();
-                  }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`));
-                }}
+            <Section title="来源">
+              <Row
+                label="信任态"
+                control={(
+                  <Switch
+                    label="信任该技能"
+                    checked={selected.trust === "trusted"}
+                    onText="已信任"
+                    offText="未信任"
+                    onChange={(next) => {
+                      void window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined).then((r) => {
+                        if (!r.ok) props.onError(r.error ?? "信任决议失败"); else props.refresh();
+                      }).catch((err: unknown) => props.onError(`信任决议失败：${err instanceof Error ? err.message : String(err)}`));
+                    }}
+                  />
+                )}
               />
-            </section>
-            <section className="ap-sec">
-              <h3>权限联动（toolScopes）</h3>
-              {scope === undefined && <div className="ap-empty">本 turn 无申报记录</div>}
+            </Section>
+            <Section title="权限联动（toolScopes）">
+              {scope === undefined && <EmptyState text="本 turn 无申报记录" />}
               {scope !== undefined && (
-                <div className="ap-li"><span className="kind">scope</span><span className="p">allow: {scope.allow.length > 0 ? scope.allow.join("、") : "—"} · deny: {scope.deny.length > 0 ? scope.deny.join("、") : "—"}</span></div>
+                <Row
+                  label="scope"
+                  desc={`allow: ${scope.allow.length > 0 ? scope.allow.join("、") : "—"} · deny: ${scope.deny.length > 0 ? scope.deny.join("、") : "—"}`}
+                />
               )}
-            </section>
-            <section className="ap-sec">
-              <h3>指令正文</h3>
+            </Section>
+            <Section title="指令正文">
               {body === null || body.loading ? (
-                <div className="ap-empty">读取中…</div>
+                <EmptyState text="读取中…" />
               ) : body.error !== undefined ? (
-                <div className="ap-empty">读取失败：{body.error}</div>
+                <EmptyState text={`读取失败：${body.error}`} />
               ) : (
                 <>
                   <pre className="skill-body">{body.text}</pre>
@@ -144,11 +150,11 @@ export function SkillsPane(props: {
                   {body.path !== undefined && <div className="sp-dim mono-k">{body.path}</div>}
                 </>
               )}
-            </section>
+            </Section>
           </Drawer>
         )}
       </div>
-      <div className="ap-note">在输入框输入技能名即可调用。</div>
+
     </PageFrame>
   );
 }

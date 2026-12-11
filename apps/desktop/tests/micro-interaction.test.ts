@@ -12,11 +12,12 @@
 //
 // 外加两条护栏：全仓不许 `transition: all`（它把没打算动的属性也带上）；
 // 降级面（prefers-reduced-motion）必须仍然全局中和——动效是加法，**减法必须随时能撤销**。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const css = readWorkbenchStyles();
 const tokens = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -45,13 +46,17 @@ const MICRO = [
   ":focus-visible",
   ".iconbtn", ".mini-btn", ".btn", ".ctl", ".row-action", ".add-project-btn",
   ".menu-item", ".cp-item", ".ss-row", ".session:hover", ".ss-opt", ".theme-opt", ".opt",
-  ".tpl-card", ".start", ".err-retry", ".tool-head", ".avatar", ".side-new", ".sp-back",
+  ".tpl-card", ".start", ".err-retry", ".tool-head", ".avatar", ".app-rail-item", ".sp-back",
+  // （.side-new 已随 ADR 0019 1:1 单栏化下架——微反馈位由 .app-rail-item 接着钉，不是放松。）
   ".side-search", ".side-search-x", ".sp-nav-search", ".sp-nav-search-x",
   ".sw", ".composer-card",
   // 2026-11-03：.provider-dot 已不再是可点元素（业主：一枚长得像状态栏的暗门）。
   // 它退回只读事实位后没有 hover/按下反馈可谈，故移出微反馈族——不是放松判据：
   // 「页脚不再多一道通往设置的门」这条由 pane-disclosure 的单入口判据接着钉。
-  ".pane-handle", ".mod-sidebar-resize::after",
+  // 2026-12-08（ADR 0021）：.mod-sidebar-resize 随插件第四列一起下架——那条缝不再存在，
+  // 没有 hover 反馈可谈。不是放松判据：右栏的分隔手柄 .pane-handle 仍在这张表里，
+  // 「拖右栏有 60ms 反馈」这条还是同一处钉着。
+  ".pane-handle",
 ];
 
 /** 颜色系白名单：这些属性过渡不触发布局（transform/stroke 走合成器）。 */
@@ -96,7 +101,9 @@ describe("微交互层：档位纪律", () => {
   });
 
   it("焦点环是「亮起来」而不是啪地出现", () => {
-    expect(blockOf(":focus-visible")).toMatch(/transition:\s*box-shadow var\(--t-instant\)/);
+    // 2026-12-05 契约变更：焦点环从 box-shadow 迁到 outline（bug 4），
+    // 「亮起来」的语义不变，过渡属性随之改为 outline-color。档位仍是 --t-instant，精确匹配。
+    expect(blockOf(":focus-visible")).toMatch(/transition:\s*outline-color var\(--t-instant\)/);
   });
 
   it("全仓不许 transition: all（会把没打算动的属性也带上）", () => {

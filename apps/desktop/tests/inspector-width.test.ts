@@ -1,15 +1,13 @@
-// 检查器宽度跨重启（2026-10-18）：320–420 内才记（0=收起不记）；拖动防抖 300ms；启动读回并夹紧。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 import { readAppSurface } from "./helpers/app-surface";
 
 const app = readAppSurface();
 
 describe("检查器宽度持久化", () => {
-  it("启动读 key，320–420 外回 360", () => {
-    expect(app).toContain('window.localStorage.getItem("cairn.inspector.width")');
-    expect(app).toContain("return Number.isFinite(n) && n >= 320 && n <= 420 ? Math.round(n) : 360;");
+  it("启动读比例键 cairn.inspector.ratio 并兼容迁移旧像素键，最小 340px / 默认 36%", () => {
+    expect(app).toContain("migrateInspectorWidthToRatio(");
+    expect(app).toContain("window.localStorage.getItem(INSPECTOR_RATIO_KEY)");
     expect(app).toContain("defaultSize={inspectorDefault}");
   });
 
@@ -24,21 +22,19 @@ describe("检查器宽度持久化", () => {
     expect(app).toContain('window.localStorage.setItem("cairn.inspector.open.v1", "0");');
   });
 
-  it("首屏自动展开读**实时**偏好，不是启动快照（先关检查器再开第一个会话不会被掰开）", () => {
+  it("右栏默认关闭、仅手动开：显式偏好由开关写入，不再有超宽屏自动展开（有改动只高亮顶栏）", () => {
     expect(app).toContain("const inspectorPrefSetRef = useRef(inspectorPrefSet);");
     expect(app).toContain("inspectorPrefSetRef.current = true;");
-    const anchor = app.indexOf("// 超宽屏首次进入会话");
-    expect(anchor).toBeGreaterThan(-1);
-    const auto = app.slice(anchor, anchor + 900);
-    expect(auto).toContain("if (inspectorPrefSetRef.current) return;");
-    expect(auto).toContain("if (focusModeRef.current) return;");
-    expect(auto).not.toContain("if (inspectorPrefSet) return;");
+    expect(app).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
+    expect(app).not.toContain("// 超宽屏首次进入会话");
+    expect(app).toContain("useChangesHighlight");
+    expect(app).toContain("changesHighlight");
   });
 
-  it("resize 后防抖写回；收起（<320）不写", () => {
-    expect(app).toContain('if (px < 320 || px > 420) return;');
+  it("resize 后防抖写回比例值；收起（<340）不写", () => {
+    expect(app).toContain("if (px < 340) return;");
     expect(app).toContain("inspectorSaveTimer.current = window.setTimeout(() => {");
-    expect(app).toContain('window.localStorage.setItem("cairn.inspector.width", String(px));');
+    expect(app).toContain("persistInspectorRatio(px / winW);");
     expect(app).toContain("}, 300);");
   });
 });

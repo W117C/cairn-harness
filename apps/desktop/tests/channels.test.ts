@@ -10,10 +10,10 @@ import { INVOKE_CHANNELS, PUSH_CHANNELS, type PushChannel } from "../src/main/ch
 // 静态裁决。运行时用例只验推送三键与 invoke 表非空。
 
 describe("通道名表完整性", () => {
-  it("推送通道恰为九条且通道名非空", () => {
+  it("推送通道恰为十一条且通道名非空", () => {
     // 2026-10-20：＋onMenu（原生菜单栏 → 渲染层命令分发，蓝本 §5.2 菜单树）。
     // 2026-10-25（v21）：＋onNotificationOpen（完成通知点击直达会话）。
-    expect(Object.keys(PUSH_CHANNELS).sort()).toEqual(["onAsk", "onAskDone", "onBrowserState", "onEvent", "onMenu", "onNotificationOpen", "onPreviewState", "onTerminalData", "onTerminalExit"]);
+    expect(Object.keys(PUSH_CHANNELS).sort()).toEqual(["onAsk", "onAskDone", "onBrowserState", "onEvent", "onMenu", "onNotificationOpen", "onPreviewState", "onTerminalData", "onTerminalExit", "onWallpaperActive", "onWallpaperSuspend"]);
     for (const channel of Object.values(PUSH_CHANNELS)) expect(channel).toBeTruthy();
   });
 
@@ -73,7 +73,17 @@ describe("通道名表完整性", () => {
     // （用户级 MCP 服务器管理：配置读写 + 单台真握手探测）⇒ 143。
     // 2026-11-05 「继续」：＋hooksUserConfig/hooksUserSave（用户级 hooks 管理面读写）⇒ 145。
     // v53：角色 4 项、迁移 2 项、闲时任务 3 项、后台命令 2 项。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(156);
+    // v54：＋wallpaperPick（桌面端壁纸选文件；单选 + 扩展名过滤）。
+    // v59：＋teamRoster / teamMemberSave（团队成员档案：名单投影 + 单一写入口）。
+    // v60：＋teamRoundPlan（发言权调用方）/ sessionSegmentOpen（段写入点）。
+    // v62：＋teamMemberDispatch；v63：＋teamMemberStart；v64：＋teamGroupCreate；v65：＋teamGroupNext；
+    // v67：＋teamSecretGrants / teamSecretGrant；v68：＋teamSecretRequest；v70：＋teamGroupStream。
+    // v80：＋imList / imAdd / imUpdate / imRemove / imPair / imUnpair / imRetry（IM 通道七件）。
+    // v81：＋imLoginStart / imLoginWait（微信扫码登录两段）⇒ 186。
+    // v83：＋sidechatCancel（按归属根取消在途旁路回答）⇒ 187。
+    // 2026-12-03：＋emptySessionCandidates（空任务候选，只读）⇒ 189。
+    // v84：providerCustomList 响应增 broken（只读回执；无新通道）⇒ 188 不变。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(189);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -83,8 +93,9 @@ describe("通道名表完整性", () => {
     type Expect<T extends true> = T;
     type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false;
     // 双向钉死：AgentApi 增删方法或 PushChannel 漂移 ⇒ 此 Equal 破 ⇒ typecheck 红。
-    type _invokeKeysAreExact = Expect<Equal<keyof typeof INVOKE_CHANNELS, Exclude<keyof AgentApi, PushChannel>>>;
-    expect(true).toBe(true);
+    // 绑到值上而不是悬空别名：悬空类型别名在 noUnusedLocals 下本身就是一条死声明。
+    const invokeKeysAreExact: Expect<Equal<keyof typeof INVOKE_CHANNELS, Exclude<keyof AgentApi, PushChannel>>> = true;
+    expect(invokeKeysAreExact).toBe(true);
   });
 
   it("wired 覆盖守卫：INVOKE_CHANNELS 每条通道要么接真、要么在带理由的 fail-loud 白名单（防漏行三连复发）", () => {
@@ -172,6 +183,8 @@ describe("通道名表完整性", () => {
       "removeProject",
       "setSessionPinned",
       "setSessionArchived",
+      // 2026-12-03：空任务候选（只读）。
+      "emptySessionCandidates",
       "setWorkspaceContext",
       "exportTranscript",
       // v43：导出全部记忆（原生保存面板）。
@@ -187,6 +200,7 @@ describe("通道名表完整性", () => {
       "pluginUserConfigSet",
       "sidechatCreate",
       "sidechatAsk",
+      "sidechatCancel",
       "sidechatPromote",
       "sidechatState",
       "cardAction",
@@ -312,6 +326,8 @@ describe("通道名表完整性", () => {
       // RunOverrides.steering → loop 轮界取料。**必须接真**：它不是可选面板而是「运行中再交代一句话」，
       // 落进 fail-loud 白名单就等于让用户以为说出去了。
       "runSteer",
+      // 2026-12-07（运行状态第二批）：排队消息播报（只记长度；漏接会静默死路）。
+      "queueHint",
       // 2026-10-23（第 689 页）：孤儿工作树页的显式清理——三面同步直接接真（主进程再判归属）。
       "worktreeClean",
       // 2026-10-23（第 698 页）：worker 改动预览——diff_ref 只认 .agents/wt-*@hex。
@@ -320,6 +336,40 @@ describe("通道名表完整性", () => {
       // 它是一屏只读事实（配了几台 / 实测支持什么 / 授权态），落进 fail-loud 就等于
       // 用户一直在被审批卡问 lsp，却没有任何地方看得见 lsp。
       "lspStatus",
+      // 2026-11-14（设计规格 §3.3）：桌面端壁纸选文件——单选 + 扩展名过滤。
+      // 必须接真：它是设置页「壁纸」行唯一的入口，落进 fail-loud 就等于用户点了没反应。
+      "wallpaperPick",
+      "teamRoster",
+      "teamMemberSave",
+      "teamRoundPlan",
+      "sessionSegmentOpen",
+      "teamMemberDispatch",
+      "teamMemberStart",
+      "teamGroupCreate",
+      "teamGroupNext",
+      "teamSecretGrants",
+      "teamSecretGrant",
+      "teamSecretRequest",
+      "teamGroupStream",
+      "teamMemoryPanel",
+      // v80：IM 通道七件全接真（宿主为空时 fail-visible 返回「IM 宿主未就绪」）。
+      "imList",
+      "imAdd",
+      "imUpdate",
+      "imRemove",
+      "imPair",
+      "imUnpair",
+      "imRetry",
+      // v81：扫码登录两段（出码 / 查状态）。
+      "imLoginStart",
+      "imLoginWait",
+      "wallpaperBrowse",
+      "wallpaperApplyPath",
+      "wallpaperDisplays",
+      "wallpaperSetForDisplay",
+      "wallpaperWeatherNow",
+      "wallpaperWeatherFetch",
+      "wallpaperWeatherSetKey",
     ];
     // ④ fail-loud 白名单（带理由的未接）：B3 修复后为空——39 条全部接真。要留白须在此
     //    逐条列名并注记理由，且 index.ts 的 UNWIRED_FAIL_LOUD 同步加键（下方断言钉死两者一致）。

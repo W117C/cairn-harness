@@ -15,8 +15,8 @@ export async function handleAttachmentThumb(
   if (!IMAGE_EXT.test(path)) return { ok: false, error: "不是图片扩展名" };
   let buf: Buffer;
   try {
-    // 同一句柄上量、读：stat 与 read 之间路径被换掉时，「量过的字节」与「读到的字节」
-    // 不会分家（CodeQL js/file-system-race）。
+    // 同一句柄上量、读、复查：stat 与 read 之间路径被换掉时，「量过的字节」与「读到的字节」
+    // 不会分家（CodeQL js/file-system-race；与 mutation-lock / read_doc 同一条修法）。
     const handle = await open(path, "r");
     try {
       const st = await handle.stat();
@@ -30,6 +30,7 @@ export async function handleAttachmentThumb(
         offset += bytesRead;
       }
       buf = raw.subarray(0, offset);
+      if (buf.byteLength > MAX_THUMB_BYTES) return { ok: false, error: "图片过大（>25MB）" };
     } finally {
       await handle.close().catch(() => undefined);
     }

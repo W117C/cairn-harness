@@ -35,6 +35,7 @@ function fakeRuntime(): {
   calls: Array<{ tool: string; args: Record<string, unknown> }>;
 } {
   const active = new Set<string>();
+  const staticActive = new Set<string>();
   const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
   const schemas: Record<string, Record<string, unknown>> = {
     echo: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
@@ -69,6 +70,9 @@ function fakeRuntime(): {
         return { ok: true, output: "called " + tool };
       },
     },
+    skillDenial: () => null,
+    activateStaticTool: (name: string) => { staticActive.add(name); },
+    staticToolsActive: () => staticActive,
   };
   return { rt: runtime as unknown as PluginRuntime, active, calls };
 }
@@ -130,4 +134,75 @@ describe("tool_search runtime wiring", () => {
     expect(denied.output).toContain("[permission denied]");
     expect(calls).toHaveLength(0);
   });
+
+  it("lets the model discover, activate and call one tool using a compact receipt", async () => {
+    const { rt, active, calls } = fakeRuntime();
+    for (const name of installPluginTools(rt)) injected.add(name);
+    const ctx = { workspace: process.cwd() };
+    const surface = pluginToolSpecsFromRuntime(rt).find((t) => t.name === "tool_search")!;
+    // 2026-11-30：detail 不是必填——执行面缺省 summary；写成 required 会让模型每轮多填一个字段。
+    expect(surface.parameters.required).toContain("query");
+    expect(surface.parameters.required).not.toContain("detail");
+    const summary = await TOOLS["tool_search"]!.run({ query: scoped("echo"), detail: "summary", max_results: 1 }, ctx);
+    const hit = JSON.parse(summary.output).hits[0];
+    expect(hit.name).toBe(scoped("echo"));
+    expect(hit.active).toBe(false);
+    expect(hit.inputSchema).toBeUndefined();
+    expect(hit.next_call).toEqual({ name: "mcp_activate", arguments: { server: SERVER, tool: scoped("echo") } });
+    expect(active.size).toBe(0);
+    const full = await TOOLS["tool_search"]!.run({ query: scoped("echo"), detail: "schema", max_results: 1 }, ctx);
+    const fullHit = JSON.parse(full.output).hits[0];
+    expect(fullHit.inputSchema).toEqual(rt.mcpTools.get(scoped("echo"))!.inputSchema);
+    expect(fullHit.next_call).toEqual(hit.next_call);
+
+    expect((await TOOLS[hit.next_call.name]!.run(hit.next_call.arguments, ctx)).ok).toBe(true);
+    expect([...active]).toEqual([scoped("echo")]);
+    const nextFace = pluginToolSpecsFromRuntime(rt);
+    expect(nextFace.find((t) => t.name === scoped("echo"))?.parameters).toEqual(rt.mcpTools.get(scoped("echo"))!.inputSchema);
+    expect(nextFace.some((t) => t.name === scoped("write_note"))).toBe(false);
+    setToolGateDeps({ currentSession: () => readOnlyGateSession(ctx.workspace) });
+    const result = await resolveLivePluginTool(scoped("echo"), rt)!.run({ text: "receipt" }, ctx);
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([{ tool: "echo", args: { text: "receipt" } }]);
+  });
+
+  it("按需静态工具：search 命中 → 激活 → 下一轮工具面带上它（藏起来不等于做不到）", async () => {
+    const { rt } = fakeRuntime();
+    for (const name of installPluginTools(rt)) injected.add(name);
+    const ctx = { workspace: process.cwd() };
+    const faceOf = () => sessionToolFace(rt, {
+      mode: "default", disclosure: "core", pluginTools: pluginToolSpecsFromRuntime(rt),
+    });
+    expect(faceOf().tools.map((t) => t.function.name), "初始 core 面不应含 fs_ops").not.toContain("fs_ops");
+    const found = await TOOLS["tool_search"]!.run({ query: "fs_ops", detail: "schema" }, ctx);
+    const hit = JSON.parse(found.output).hits[0];
+    expect(hit.name).toBe("fs_ops");
+    expect(hit.active).toBe(true);
+    expect(hit.next_turn).toContain("下一轮工具表");
+    const after = faceOf().tools.map((t) => t.function.name);
+    expect(after, "激活后下一轮必须带上它").toContain("fs_ops");
+  });
+
+  it("honors a legacy tool_name receipt without activating the entire server", async () => {
+    const { rt, active } = fakeRuntime();
+    const activateServer = vi.spyOn(rt, "activateMcpServer");
+    for (const name of installPluginTools(rt)) injected.add(name);
+    const result = await TOOLS["mcp_activate"]!.run({ server: SERVER, tool_name: scoped("echo") }, { workspace: process.cwd() });
+    expect(result.ok).toBe(true);
+    expect([...active]).toEqual([scoped("echo")]);
+    expect(activateServer).not.toHaveBeenCalled();
+  });
+
+  it.each([{ tool: "" }, { tool: null }, { tools: [] }, { tools: ["echo", 1] }, { toolName: "echo" }, { tool: "echo", tool_name: "write_note" }])(
+    "rejects an invalid selector instead of broadening activation %j",
+    async (selector) => {
+      const { rt, active } = fakeRuntime();
+      const activateServer = vi.spyOn(rt, "activateMcpServer");
+      for (const name of installPluginTools(rt)) injected.add(name);
+      const result = await TOOLS["mcp_activate"]!.run({ server: SERVER, ...selector }, { workspace: process.cwd() });
+      expect(result.ok).toBe(false);
+      expect(active.size).toBe(0);
+      expect(activateServer).not.toHaveBeenCalled();
+    },
+  );
 });

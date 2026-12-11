@@ -1,6 +1,6 @@
 // UI 画廊的假 AgentApi（contextBridge 注入；形状与 src/main/ipc-protocol.ts 的 AgentApi 对齐）。
 // 只为离屏截图服务——真桥在 src/preload/index.ts，别把这文件接进产品链路。
-const { contextBridge } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 
 const reply = (v) => () => new Promise((res) => setTimeout(() => res(typeof v === "function" ? v() : v), 30));
 // 第 9 点冒烟的断言面：渲染层调过 runSteer 的**原始参数**。走 contextBridge 暴露
@@ -13,6 +13,7 @@ const cairnDeletes = [];
 let deleteBusyUntil = 0;
 /** 队列编辑冒烟：queueSet 落盘载荷记录（判「改过的正文真的写回队列 sidecar」）。 */
 const cairnQueueSets = [];
+let cairnP2ResumeSeed = false;
 /** 进化冻结冒烟：冻结开关调用记录 / 当前冻结态（evolveReport 回读要看到同一状态）。 */
 const cairnEvolveFreezes = [];
 let cairnEvolveFrozen = false;
@@ -30,6 +31,7 @@ const cairnSessionPrefsCalls = [];
 /** 权限档循环冒烟（2026-10-30）：setSettings 的补丁记录——「哪条入口改了哪一档」只能从应答侧看。 */
 const cairnSettingsCalls = [];
 const cairnDecisions = [];
+const cairnWorktreeCalls = [];
 let cairnHoldRun = null;
 let cairnSteerReject = false;
 const holdFixture = process.argv.includes("--cairn-steer-fixture") || process.argv.includes("--cairn-cancel-fixture");
@@ -73,6 +75,18 @@ const EVENTS = [
   { type: "tool_result", callId: "t3", ok: false, output: "Permission denied: 写操作被拒\n被拒的动作：pnpm test（写 .git 之外的路径）\n这一档权限不许写工作区\n要继续请换只读命令，或调高权限档位", ts: now - 81_000 },
 ];
 
+// 错误行 / 通知行（2026-12-02 业主：这两类行各要一张截图）。
+// 开关控制，别的探针的事件流原样（多两行会改变它们的截图读数）。
+if (process.argv.includes("--cairn-row-kinds-fixture")) {
+  // 字段按 derived/stream.ts 的实际读取口径：
+  //   error  → RunErrorEvent.message（不是 text）
+  //   notice → turn_truncated.outcome（'output_budget' | 内容策略）
+  EVENTS.push(
+    { type: "error", message: "这一轮没跑完：provider 返回 502（上游网关超时）。已保留上文，可以直接重试。", ts: now - 80_000 },
+    { type: "turn_truncated", outcome: "output_budget", ts: now - 79_000 },
+  );
+}
+
 const MODEL = (id, provider, name, tier, ctx, image, thinking) => ({
   id, provider, model: name, tier, ctxWindow: ctx,
   capability: {
@@ -81,6 +95,16 @@ const MODEL = (id, provider, name, tier, ctx, image, thinking) => ({
     attachments: { text: true, image },
   },
 });
+
+// 追加模型目录（2026-11-19 重估批，design 冒烟专用）：ModelPicker 的搜索框只在
+// options.length > 4 时出现（ModelPicker.tsx showSearch），三模型夹具下搜索/IME 键盘面
+// 根本不渲染，对应断言无从验起。design-smoke 经 --cairn-provider-models 传
+// [id, provider, name, tier, ctx, image, thinking] 元组数组追加条目；不传该参的探针
+// 目录原样（三模型），零外溢。
+const extraModels = (() => {
+  const hit = process.argv.find((a) => typeof a === "string" && a.startsWith("--cairn-provider-models="));
+  try { return hit ? JSON.parse(hit.slice("--cairn-provider-models=".length)) : []; } catch { return []; }
+})();
 
 const PROVIDER_INFO = {
   kind: "openai",
@@ -91,6 +115,7 @@ const PROVIDER_INFO = {
     MODEL("deepseek-chat", "deepseek", "deepseek-chat", "standard", 128000, false, true),
     MODEL("deepseek-reasoner", "deepseek", "deepseek-reasoner", "strong", 128000, false, true),
     MODEL("glm-5.3-flash", "glm", "glm-5.3-flash", "cheap", 1000000, true, false),
+    ...extraModels.map((m) => MODEL(...m)),
   ],
   keyConfigured: true,
   providers: [
@@ -110,6 +135,22 @@ const SETTINGS = {
   // 字号档 / 尺寸档同理缺不得：真主进程装载时会把非法值兜回 md/2（settings.ts:282·284），
   // 夹具缺这两个键会让设置·通用页的两排分段控件**一档都不亮**（分段控件自查当场红）。
   textSize: "md", uiSize: "2",
+  // 壁纸与真 DEFAULT_SETTINGS 对齐（完整形状含 rotation 子树）：2026-11-19 重估跑批发现
+  // rotation 整格缺失 ⇒ 读 rotation.weather 的三个冒烟集体红（第 1329/1332 页）。
+  // **不能抽成共享 .cjs 再 require**：探针窗口是沙箱化 preload，相对 require 不可用
+  // （实测：抽出去当场「Script failed to execute」，整批探针更红）。形状对齐由
+  // 判卷 tests/gallery-fixture-parity.test.ts 桩化 electron 真加载本文件、断言暴露面实现——
+  // 新增键不跟 = 红，不靠自觉。
+  wallpaper: {
+    kind: "none", path: null, url: null, opacity: 1, scrim: 0.35, glassAlpha: 0.25, revision: 0,
+    rotation: {
+      enabled: false, mode: "interval", weather: { kind: "clear", paths: {}, source: "manual", filePath: null, httpUrl: null },
+      latitude: 39.9042, longitude: 116.4074,
+      dayPath: null, nightPath: null,
+      everyMinutes: 60, paths: [], lastAt: 0,
+    },
+    perDisplay: {},
+  },
   // 个性化（2026-11-05）：迁移/个性化两页都读这一格；缺键会让「已保存」回读成 undefined。
   customInstructions: "",
 };
@@ -307,7 +348,7 @@ const USAGE_LEDGER = {
 const DOCTOR_REPORT = {
   checks: [
     { id: "node", ok: true, fatal: true, detail: "Node v24.19.0（engines >=20.11.0 <25）" },
-    { id: "keys", ok: false, fatal: false, detail: "四个 provider key 全部未设", hint: "export OPENAI_API_KEY=<key>" },
+    { id: "keys", ok: false, fatal: false, detail: "四个 provider key 全部未设", hint: "export OPENAI_API_KEY=<key>；或 --provider demo 零凭据看流程" },
     { id: "tiers", ok: true, fatal: false, detail: "模型档位表 12 条（cheap 4 / standard 5 / strong 3）" },
     { id: "sandbox", ok: true, fatal: false, detail: "沙箱可用" },
     { id: "workspace", ok: true, fatal: false, detail: "工作区可写" },
@@ -449,7 +490,12 @@ const stub = {
   providerKeySet: reply({ ok: true }),
   providerKeyDelete: reply({ ok: true }),
   listSessions: reply(() => {
+    // 2026-12-02 侧栏两工作区截图：追加一条属于另一个项目的会话（不动主事件流）。
+    const twoWs = process.argv.includes("--cairn-two-workspaces-fixture")
+      ? [{ id: "s-other-ws", title: "另一个项目里的任务", mtimeMs: now - 120_000, lines: 2, workspace: "/tmp/demo-ws-other" }]
+      : [];
     const base = process.argv.includes("--cairn-session-preview-fixture") ? [DEMO_SESSION, DEMO_SESSION_2] : [DEMO_SESSION];
+    if (twoWs.length > 0) return [...base, ...twoWs];
     if (process.argv.includes("--cairn-session-prefs-fixture")) {
       return base.map((s) => (s.id === "s1" ? { ...s, model: "deepseek-chat", thinking: "high" } : s));
     }
@@ -457,10 +503,16 @@ const stub = {
   }),
   listProjects: reply(() => {
     if (relocatedProject !== null) return [relocatedProject];
+    if (process.argv.includes("--cairn-two-workspaces-fixture")) {
+      return [
+        { path: "/tmp/demo-ws", name: "demo-ws" },
+        { path: "/tmp/demo-ws-other", name: "demo-ws-other" },
+      ];
+    }
     if (process.argv.includes("--cairn-relocate-fixture")) {
       return [{ id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now, missing: true }];
     }
-    return [{ path: "/tmp/demo-ws" }];
+    return [{ path: "/tmp/demo-ws", gitRepo: true }];
   }),
   // 工作区上下文上报：真接口回 {ok}；缺桩时兜底 {} 会让 renderer 读 r.ok === false
   // 而弹「工作区不可用，已清空窗口上下文」——画廊每张开机都带一条假错误（2026-10-25 修）。
@@ -505,9 +557,15 @@ const stub = {
         : [];
     res({ ok: true, hits, truncated: false });
   }, 30)),
-  pickDirectory: reply(process.argv.includes("--cairn-relocate-fixture") ? "/tmp/demo-ws-moved" : null),
+  pickDirectory: process.argv.includes("--cairn-p2-notice-fixture")
+    ? () => Promise.reject(new Error("夹具：目录选择失败"))
+    : reply(process.argv.includes("--cairn-relocate-fixture") ? "/tmp/demo-ws-moved" : null),
   openSession: reply({ events: EVENTS }),
   createSession: reply({ id: "s2" }),
+  sessionWorktree: (req) => new Promise((res) => setTimeout(() => {
+    cairnWorktreeCalls.push({ ...req });
+    res(req.kind === "create" ? { ok: true, path: "/tmp/demo-ws-worktree", branch: "demo/s2" } : { ok: true });
+  }, 30)),
   // 第 9 点冒烟：`run` **可以挂住不返回**（`--cairn-steer-fixture` 时）。
   // 为什么必须挂住：活动会话的 running 置位只在 `send()` 那条路里、run 返回后立刻摘掉
   // （session-subscription.ts 的注释：「运行集口径」）。桩若 30ms 就返回，运行态根本立不住，
@@ -565,7 +623,7 @@ const stub = {
   scheduleSnapshot: reply(scheduleSnapshotFixture),
   deleteMemory: reply({ ok: true }),
   // 发送队列 sidecar：返回数组字段，否则渲染层 .map 会炸（此前落在兜底 {} ⇒ 首屏挂错误条）。
-  queueGet: reply({ items: [] }),
+  queueGet: () => Promise.resolve({ items: cairnP2ResumeSeed ? [{ text: "resume me", attachments: [] }] : [] }),
   queueSet: (sessionId, entries, workspace) => new Promise((res) => setTimeout(() => {
     cairnQueueSets.push({ sessionId, entries: entries.map((e) => ({ ...e })), workspace });
     res({ ok: true });
@@ -616,6 +674,7 @@ contextBridge.exposeInMainWorld("__cairnPushAskDone", (payload) => {
   for (const fn of askDoneListeners) { try { fn(payload); } catch { /* 一个订阅者抛了不该挡住别人 */ } }
 });
 contextBridge.exposeInMainWorld("__cairnDecisions", () => cairnDecisions.map((d) => ({ ...d })));
+contextBridge.exposeInMainWorld("__cairnWorktreeCalls", () => cairnWorktreeCalls.map((c) => ({ ...c })));
 // v21 完成通知点击：桩只做事件收集；真实 main 的 Notification click 在离屏环境不可造。
 const notificationListeners = new Set();
 stub.onNotificationOpen = (fn) => { notificationListeners.add(fn); return () => notificationListeners.delete(fn); };
@@ -626,6 +685,7 @@ contextBridge.exposeInMainWorld("__cairnSteers", () => cairnSteers.slice());
 contextBridge.exposeInMainWorld("__cairnCancels", () => cairnCancels.slice());
 contextBridge.exposeInMainWorld("__cairnDeletes", () => cairnDeletes.map((d) => ({ ...d })));
 contextBridge.exposeInMainWorld("__cairnQueueSets", () => cairnQueueSets.map((c) => ({ sessionId: c.sessionId, entries: c.entries.map((e) => ({ ...e })), workspace: c.workspace })));
+contextBridge.exposeInMainWorld("__cairnSeedP2Resume", () => { cairnP2ResumeSeed = true; });
 contextBridge.exposeInMainWorld("__cairnEvolveFreezes", () => cairnEvolveFreezes.slice());
 contextBridge.exposeInMainWorld("__cairnRuns", () => cairnRuns.slice());
 contextBridge.exposeInMainWorld("__cairnSettingsCalls", () => cairnSettingsCalls.map((patch) => ({ ...patch })));
@@ -1012,7 +1072,37 @@ for (const { name, isArray } of members) {
   // 数组型给 []（渲染层会 .map 它，给 {} 会抛 "v.map is not a function"），其余给 {}。
   stub[name] = name.startsWith("on") ? () => () => undefined : reply(isArray ? [] : {});
 }
+// 缺模型密钥夹具（2026-12-03 任务 C/D）：getProviderInfo 回一份「选了自定义家、key 没配」的读模型，
+// 用来截「发送被预检拦下」与琥珀色配置提示。缺省仍是循环给的 {}（其它截图不受影响）。
+if (process.env.CAIRN_GALLERY_PROVIDER_UNCONFIGURED === "1") {
+  stub.getProviderInfo = reply({
+    kind: "custom",
+    provider: "custom",
+    providers: [{ id: "custom", label: "自定义供应商", custom: true }],
+    models: [],
+    model: "",
+    modelId: null,
+    keyConfigured: false,
+  });
+}
 // 协议版本必须与渲染层期望一致，否则渲染层亮「协议版本失配」fatal 面——画廊要的是产品面。
+// 侧栏夹具（2026-12-03 业主第 5 条取图用）：一条占位名（id 就是缺省戳）+ 跨桶的一批会话，
+// 用来拍「新任务」占位标题、每组 10 条 + 显示更多、「更早」展开后底栏仍在。
+if (process.env.CAIRN_GALLERY_SIDEBAR_DEMO === "1") {
+  const base = Date.now();
+  const rows = [];
+  rows.push({ id: "会话 2026-12-02 22:06:27 #1", title: "会话 2026-12-02 22:06:27 #1", mtimeMs: base - 60_000, lines: 1, workspace: "/tmp/demo-ws" });
+  // 同名任务不再靠「· N」区分（2026-12-03 业主第 4 条）：标题就用首条消息那句，
+  // 区分交给行尾的相对时间；「会话」是旧术语，演示数据里也统一叫「任务」。
+  const openers = ["接 routing 开关并跑全量验证", "整理竞品对照册", "修侧栏溢出", "给事件页加关联面板"];
+  for (let i = 0; i < 13; i++) {
+    rows.push({ id: `today-${String(i)}`, title: openers[i % openers.length], mtimeMs: base - (i + 2) * 60_000, lines: 12, workspace: "/tmp/demo-ws" });
+  }
+  for (let i = 0; i < 5; i++) {
+    rows.push({ id: `older-${String(i)}`, title: `更早的任务 ${String(i + 1)}`, mtimeMs: base - (5 + i) * 86_400_000, lines: 30, workspace: "/tmp/demo-ws" });
+  }
+  stub.listSessions = reply(rows);
+}
 stub.protocolVersion = reply(Number(argOf("--cairn-protocol-version=", "0")));
 // 主题：新窗口（弹窗）按 settings.theme 上主题，不吃主窗口的 DOM 注入 ⇒ 桩里也得是同一档。
 const galleryTheme = argOf("--cairn-theme=", "");
@@ -1571,6 +1661,341 @@ if (process.argv.includes("--cairn-project-entry-fixture")) {
       const path = `${request.input.parentDir ?? "/tmp/project-entry-parent"}/${name}`;
       if (request.kind !== "gitClone") records.push({ id: path, name, path, defaultLocation: path, createdAt: now, updatedAt: now });
       request.resolve({ ok: true, name, path });
+    },
+  });
+}
+
+// 壁纸冒烟夹具（wallpaper-csp-smoke.cjs 专用；不进产品链路）：真 scheme 与真 CSP 由主进程给，
+// 这里只喂「设置里已选了一张壁纸」这一格，并记录 wallpaperPick 的调用次数。
+// 缺这一格时渲染层读 settings.wallpaper.kind 会抛（画廊种子设置里没有 wallpaper 键）。
+const wallpaperFixturePath = argOf("--cairn-wallpaper-fixture=", "");
+if (wallpaperFixturePath !== "") {
+  settingsState.wallpaper = {
+    kind: "image", path: wallpaperFixturePath, url: null,
+    opacity: 1, scrim: 0.35, glassAlpha: 0.25, revision: 0,
+    // 定时轮换（2026-11-16）：夹具里也给一份真形状，缺它渲染层会读到 undefined。
+    rotation: {
+      enabled: false, mode: "interval", weather: { kind: "clear", paths: {}, source: "manual", filePath: null, httpUrl: null },
+      latitude: 39.9042, longitude: 116.4074,
+      dayPath: null, nightPath: null, everyMinutes: 60, paths: [], lastAt: 0,
+    },
+  };
+  const wallpaperPicks = [];
+  stub.wallpaperPick = () => {
+    wallpaperPicks.push(Date.now());
+    return Promise.resolve({ ok: true, kind: "image", path: wallpaperFixturePath });
+  };
+  // v73 应用内选择器：走**真 IPC**——主进程那边由冒烟注册真实现（fs 列目录 / 真校验），
+  // preload 只做转发（与产品同一组通道名）。
+  stub.wallpaperBrowse = (dir) => ipcRenderer.invoke("agent:wallpaper-browse", dir);
+  stub.wallpaperApplyPath = (path) => ipcRenderer.invoke("agent:wallpaper-apply-path", path);
+  stub.wallpaperDisplays = () => ipcRenderer.invoke("agent:wallpaper-displays");
+  stub.wallpaperSetForDisplay = (id) => ipcRenderer.invoke("agent:wallpaper-set-for-display", id);
+  // v78：天气来源解析——把当前设置里的 wallpaper 交给主进程真实现。
+  stub.wallpaperWeatherNow = async () => ipcRenderer.invoke("agent:wallpaper-weather-now", settingsState.wallpaper);
+  stub.wallpaperWeatherFetch = () => ipcRenderer.invoke("agent:wallpaper-weather-fetch", settingsState.wallpaper.rotation.weather.httpUrl);
+  stub.wallpaperWeatherSetKey = (key) => ipcRenderer.invoke("agent:wallpaper-weather-set-key", key);
+  contextBridge.exposeInMainWorld("__cairnWallpaper", {
+    picks: () => wallpaperPicks.length,
+    path: wallpaperFixturePath,
+  });
+}
+
+// 视频壁纸夹具（同一支冒烟的「失焦即暂停」臂）：只换 kind/path，其余与图片臂同形。
+// 两条臂互斥——同一次窗口只喂一种壁纸，免得「到底在验哪一条」说不清。
+const wallpaperVideoPath = argOf("--cairn-wallpaper-video=", "");
+if (wallpaperVideoPath !== "") {
+  settingsState.wallpaper = {
+    kind: "video", path: wallpaperVideoPath,
+    opacity: 1, scrim: 0.35, glassAlpha: 0.25, revision: 0,
+  };
+  contextBridge.exposeInMainWorld("__cairnWallpaper", {
+    picks: () => 0,
+    path: wallpaperVideoPath,
+  });
+}
+
+// v59 壁纸系统暂停：桩里**真收集**订阅（与 onAsk 同式），主进程用 executeJavaScript 调
+// `__cairnPushWallpaperSuspend` 推进来。判的是「锁屏时窗口既没失焦也没隐藏」那一格。
+const wallpaperSuspendListeners = new Set();
+// 与产品同一条真通道：`ipcRenderer.on("agent:wallpaper-suspend")`。
+// 这样主进程 `webContents.send` 能直接投进来（真 IPC），而 `__cairnPushWallpaperSuspend`
+// 只是本地直投的旁路，用来单独验渲染层那一跳。
+stub.onWallpaperSuspend = (fn) => {
+  const handler = (_event, payload) => { try { fn(payload); } catch { /* 一个订阅者抛了不该挡住别人 */ } };
+  ipcRenderer.on("agent:wallpaper-suspend", handler);
+  wallpaperSuspendListeners.add(fn);
+  return () => {
+    ipcRenderer.removeListener("agent:wallpaper-suspend", handler);
+    wallpaperSuspendListeners.delete(fn);
+  };
+};
+// v72 窗口活跃：与产品同一条真通道（`ipcRenderer.on("agent:wallpaper-active")`）。
+const wallpaperActiveListeners = new Set();
+stub.onWallpaperActive = (fn) => {
+  const handler = (_event, payload) => { try { fn(payload); } catch { /* 同上 */ } };
+  ipcRenderer.on("agent:wallpaper-active", handler);
+  wallpaperActiveListeners.add(fn);
+  return () => {
+    ipcRenderer.removeListener("agent:wallpaper-active", handler);
+    wallpaperActiveListeners.delete(fn);
+  };
+};
+contextBridge.exposeInMainWorld("__cairnPushWallpaperActive", (payload) => {
+  for (const fn of wallpaperActiveListeners) { try { fn(payload); } catch { /* 同上 */ } }
+});
+
+contextBridge.exposeInMainWorld("__cairnPushWallpaperSuspend", (payload) => {
+  for (const fn of wallpaperSuspendListeners) { try { fn(payload); } catch { /* 一个订阅者抛了不该挡住别人 */ } }
+});
+
+// v59 团队面板夹具：桩里给一份**真形状**的名单（不是 {}），面板才能判渲染面；
+// 写入按同一条通道的口径改内存名单（增/改档/墓碑），回包给新名单。
+// 真落盘那一段属主进程（`team-store`），冒烟另行判它的读写闭环。
+const teamMembers = [{ id: "m-seed", name: "示例成员", role: "调研", tier: "read-only", memoryScope: "team", capabilities: [] }];
+const teamRosterPayload = () => ({
+  members: teamMembers.map((m) => ({ ...m })),
+  clamped: [],
+  rejected: [],
+  records: teamMembers.length,
+  insights: {
+    permissions: { teamTier: "default", clamped: [], rows: teamMembers.map((m) => ({ id: m.id, name: m.name, requested: m.tier, applied: m.tier, clamped: false })) },
+    memory: { scopes: [{ scope: "team", members: teamMembers.map((m) => m.id) }, { scope: "member", members: [] }, { scope: "project", members: [] }] },
+    usage: { byOwner: [{ owner: "main", inputTokens: 1200, outputTokens: 340, events: 3 }], totalEvents: 3 },
+  },
+});
+stub.teamRoster = () => Promise.resolve(teamRosterPayload());
+stub.teamMemberSave = (input) => {
+  const id = String(input && input.id ? input.id : "");
+  if (input && input.remove === true) {
+    const at = teamMembers.findIndex((m) => m.id === id);
+    if (at >= 0) teamMembers.splice(at, 1);
+  } else if (input && typeof input.name === "string" && input.name !== "") {
+    teamMembers.push({
+      id, name: input.name,
+      role: typeof input.role === "string" && input.role !== "" ? input.role : "成员",
+      tier: typeof input.tier === "string" ? input.tier : "read-only",
+      capabilities: [],
+    });
+  }
+  return Promise.resolve({ ok: true, roster: teamRosterPayload() });
+};
+
+// v60 发言权与会话开段：桩按真形状回包（`planRound` 的结果与「下一段」的序数）。
+const teamRoundPlans = [];
+stub.teamRoundPlan = (input) => {
+  const mode = input && input.mode === "chairFirst" ? "chairFirst" : "turnOrder";
+  const ids = teamMembers.map((m) => m.id);
+  const batches = mode === "chairFirst" && ids.length > 0
+    ? [{ order: 1, speakers: [ids[0]] }, ...ids.slice(1).map((id, i) => ({ order: i + 2, speakers: [id] }))]
+    : ids.map((id, i) => ({ order: i + 1, speakers: [id] }));
+  const plan = { batches, paused: false, pausedReason: null, silent: [], unknown: [], roster: teamMembers.map((m) => ({ id: m.id, name: m.name, tier: m.tier })) };
+  teamRoundPlans.push({ mode, plan });
+  return Promise.resolve({ ok: true, plan });
+};
+contextBridge.exposeInMainWorld("__cairnRoundPlans", () => teamRoundPlans.map((p) => ({ mode: p.mode, plan: p.plan })));
+const teamDispatches = [];
+stub.teamMemberDispatch = (memberId, task) => {
+  teamDispatches.push({ memberId, task });
+  return Promise.resolve({ ok: true, sessionId: "s-team-" + String(teamDispatches.length) });
+};
+contextBridge.exposeInMainWorld("__cairnDispatches", () => teamDispatches.map((d) => ({ ...d })));
+const teamStarts = [];
+stub.teamMemberStart = (memberId, task) => {
+  teamStarts.push({ memberId, task });
+  return Promise.resolve({ ok: true, sessionId: "s-run-" + String(teamStarts.length) });
+};
+contextBridge.exposeInMainWorld("__cairnStarts", () => teamStarts.map((d) => ({ ...d })));
+const teamGroups = [];
+stub.teamGroupCreate = (name) => {
+  teamGroups.push({ name: name || "" });
+  return Promise.resolve({ ok: true, sessionId: "s-group-" + String(teamGroups.length) });
+};
+contextBridge.exposeInMainWorld("__cairnGroups", () => teamGroups.map((g) => ({ ...g })));
+let groupRoundNo = 0;
+const groupNexts = [];
+stub.teamGroupNext = (sessionId, _workspace, start) => {
+  groupRoundNo += 1;
+  groupNexts.push({ sessionId, round: groupRoundNo, start: start === true });
+  return Promise.resolve({
+    ok: true, round: groupRoundNo, speaker: "m-seed", speakers: ["m-seed"],
+    ...(start === true ? { sessionId: "s-speak-" + String(groupRoundNo) } : {}),
+  });
+};
+contextBridge.exposeInMainWorld("__cairnGroupNexts", () => groupNexts.map((g) => ({ ...g })));
+const teamGrants = [];
+stub.teamSecretGrants = () => Promise.resolve({ ok: true, grants: teamGrants.map((g) => ({ ...g })), requests: teamRequests.map((r) => ({ ...r })), rejected: [] });
+const teamRequests = [];
+stub.teamSecretRequest = (memberId, secret) => {
+  teamRequests.push({ memberId, secret, state: "pending" });
+  return Promise.resolve({ ok: true });
+};
+contextBridge.exposeInMainWorld("__cairnSecretRequests", () => teamRequests.map((r) => ({ ...r })));
+// v70 共享流：返回两条真形状的条目（user + agent），带轮与说话人。
+stub.teamGroupStream = () => Promise.resolve({
+  ok: true, dropped: 0, truncated: 0,
+  items: [
+    { seq: 1, kind: "user", speaker: "user", round: 1, text: "第一轮：一起看下", at: null },
+    { seq: 2, kind: "agent", speaker: "member:m-seed", round: 1, text: "我先来", at: null },
+  ],
+});
+contextBridge.exposeInMainWorld("__cairnStreamCalls", () => streamCalls);
+// v71 记忆面板：三层读数（真形状）
+stub.teamMemoryPanel = () => Promise.resolve({
+  ok: true,
+  total: { topics: 5, bytes: 900 },
+  missingScopes: [],
+  rows: [
+    { scope: "project", dir: "/p", topics: 2, bytes: 300 },
+    { scope: "team", dir: "/t", topics: 2, bytes: 400 },
+    { scope: "member", dir: "/t/members/m-seed", topics: 1, bytes: 200, memberId: "m-seed" },
+  ],
+});
+const streamCalls = [];
+stub.teamSecretGrant = (memberId, secret, allow) => {
+  teamGrants.push({ memberId, secret, allow: allow === true, at: teamGrants.length + 1 });
+  return Promise.resolve({ ok: true });
+};
+contextBridge.exposeInMainWorld("__cairnGrants", () => teamGrants.map((g) => ({ ...g })));
+let segmentCounter = 1;
+stub.sessionSegmentOpen = () => {
+  segmentCounter += 1;
+  return Promise.resolve({ ok: true, segment: segmentCounter });
+};
+
+// 预览状态推送（AgentApi 必选成员，ipc-protocol.ts:1128）：App 挂载即订阅（chrome.ts:543），
+// 缺这条 ⇒ dist 应用启动即 render-boundary（「window.agent.onPreviewState is not a function」），
+// 2026-11-19 重估跑批的 design/plan-mode/settings-navigation/layout 四支红同根。
+// 夹具只给订阅/退订语义，不推快照（冒烟不点预览，零快照即真机空闲形状）。
+const previewStateListeners = new Set();
+stub.onPreviewState = (cb) => { previewStateListeners.add(cb); return () => previewStateListeners.delete(cb); };
+// 菜单事件推送（ipc-protocol.ts:655）：app-commands.ts:101 挂载即订阅，形状同 onPreviewState。
+const menuListeners = new Set();
+stub.onMenu = (cb) => { menuListeners.add(cb); return () => menuListeners.delete(cb); };
+contextBridge.exposeInMainWorld("__cairnMenuCommand", (id) => {
+  for (const listener of menuListeners) listener(id);
+});
+
+// 首页项目卡组专用夹具：已移除项目重加、长分支与跨工作区会话都走真实 renderer 状态链。
+if (process.argv.includes("--cairn-project-launcher-fixture")) {
+  const records = [
+    { id: "p1", name: "demo-ws", path: "/tmp/demo-ws", defaultLocation: "/tmp/demo-ws", createdAt: now, updatedAt: now, gitRepo: true },
+    { id: "p2", name: "design-system", path: "/tmp/demo-ws-design", defaultLocation: "/tmp/demo-ws-design", createdAt: now, updatedAt: now },
+    { id: "p3", name: "mobile-app", path: "/tmp/demo-ws-mobile", defaultLocation: "/tmp/demo-ws-mobile", createdAt: now, updatedAt: now, removedAt: new Date(now - 60_000).toISOString() },
+  ];
+  const calls = { workspace: [], add: [], touch: [] };
+  const recentPaths = ["/tmp/demo-ws-mobile", "/tmp/demo-ws-design", "/tmp/demo-ws"];
+  const copy = (record) => ({ ...record });
+  stub.listProjects = (options) => new Promise((resolve) => setTimeout(() => {
+    const visible = options?.includeRemoved === true ? records : records.filter((record) => record.removedAt === undefined);
+    const ordered = options?.recentFirst === true
+      ? recentPaths.map((path) => records.find((record) => record.path === path)).filter((record) => record !== undefined)
+      : visible;
+    resolve(ordered.map(copy));
+  }, 30));
+  stub.addProject = (input) => new Promise((resolve) => setTimeout(() => {
+    let record = records.find((item) => item.path === input.path);
+    calls.add.push({ path: input.path, name: input.name ?? null });
+    if (record === undefined) {
+      const name = input.name ?? input.path.slice(input.path.lastIndexOf("/") + 1);
+      record = { id: `p${records.length + 1}`, name, path: input.path, defaultLocation: input.path, createdAt: now, updatedAt: now };
+      records.push(record);
+    }
+    delete record.removedAt;
+    if (typeof input.name === "string" && input.name !== "") record.name = input.name;
+    recentPaths.splice(0, recentPaths.length, record.path, ...recentPaths.filter((path) => path !== record.path));
+    resolve(copy(record));
+  }, 30));
+  stub.projectDiagnose = reply({ verdict: "supported", runKind: "static-html", form: "static-html", summary: "", reasons: [] });
+  stub.pickDirectory = process.argv.includes("--cairn-p2-notice-fixture")
+    ? () => Promise.reject(new Error("夹具：目录选择失败"))
+    : reply("/tmp/demo-ws-new");
+  stub.touchProject = (id) => new Promise((resolve) => setTimeout(() => {
+    calls.touch.push(id);
+    const record = records.find((item) => item.id === id);
+    if (record !== undefined) recentPaths.splice(0, recentPaths.length, record.path, ...recentPaths.filter((path) => path !== record.path));
+    resolve({ ok: true });
+  }, 10));
+  stub.setWorkspaceContext = (workspace) => new Promise((resolve) => setTimeout(() => {
+    calls.workspace.push(workspace);
+    resolve({ ok: true });
+  }, 10));
+  stub.gitStatus = (workspace) => new Promise((resolve) => setTimeout(() => resolve({
+    ok: true,
+    branch: workspace === "/tmp/demo-ws-mobile"
+      ? "feature/empty-state-with-a-very-long-branch-name"
+      : workspace === "/tmp/demo-ws-design" ? "design/project-launcher" : "bot、UI、chat",
+    dirtyFiles: 0,
+  }), 30));
+  contextBridge.exposeInMainWorld("__cairnProjectLauncher", {
+    calls: () => ({
+      workspace: [...calls.workspace],
+      add: calls.add.map((call) => ({ ...call })),
+      touch: [...calls.touch],
+    }),
+    registeredPaths: () => records.filter((record) => record.removedAt === undefined).map((record) => record.path),
+  });
+}
+
+// 控件收敛批次（2026-12-04）：五页截图需要**有内容**的插件/技能/工作树快照。
+// 只覆盖 getState 的三块（插件运行时 / 工作树），市场目录与安装清单仍由
+// --cairn-plugin-marketplace-fixture 提供；没有这个参数时其余页面行为不变。
+if (process.argv.includes("--cairn-controls-unify-fixture")) {
+  const fullLooseSkills = [
+    { name: "review-diff", invoke: "review-diff", description: "按仓库规矩审一遍改动，先列失败用例再下结论。", trust: "trusted" },
+    { name: "release-notes", invoke: "release-notes", description: "把本轮变更整理成对外可读的发布说明。", trust: "trusted" },
+    { name: "draft-migration", invoke: "draft-migration", description: "从旧配置生成迁移草案；信任前只读。", trust: "pending" },
+  ];
+  const fullWorktrees = [
+    { name: "alpha", dirty: true },
+    { name: "beta", dirty: false },
+    { name: "gamma", dirty: false },
+  ];
+  const fullHooks = {
+    ok: true, path: "/Users/demo/.cairn/hooks.json", revision: "hooks-rev-1",
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "command", command: "echo 'cairn session start'" }] }],
+      PreToolUse: [{ matcher: "run_shell", hooks: [{ type: "command", command: ["/usr/bin/true", "--dry-run"] }] }],
+    },
+    errors: [],
+  };
+  const fullMcp = {
+    ok: true, path: "/Users/demo/.cairn/mcp.json", revision: "mcp-rev-1",
+    servers: [
+      { name: "filesystem", config: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"] } },
+      { name: "search", config: { url: "https://example.com/mcp", type: "http", headers: { Authorization: "Bearer demo" } } },
+    ],
+    errors: [],
+  };
+  let looseSkills = fullLooseSkills;
+  let worktrees = fullWorktrees;
+  let hooksConfig = fullHooks;
+  let mcpConfig = fullMcp;
+  stub.getState = reply(() => ({
+    plugins: { ...PLUGIN_SNAPSHOT, looseSkills },
+    worktree: {
+      workspace: "/tmp/demo-ws",
+      orphans: worktrees.map((item) => item.name),
+      details: worktrees,
+    },
+    about: { version: "0.2.0", build: { version: "0.2.0", platform: "darwin", arch: "arm64", sourceLockSha256: "fixture", packagedSmoke: "passed", signature: "ad-hoc", createdAt: "2026-10-30T07:47:07.229Z" } },
+  }));
+  stub.hooksUserConfig = reply(() => hooksConfig);
+  stub.mcpUserConfig = reply(() => mcpConfig);
+  contextBridge.exposeInMainWorld("__cairnControlsUnify", {
+    setEmpty: (kind, empty) => {
+      const on = empty === true;
+      if (kind === "skills") looseSkills = on ? [] : fullLooseSkills;
+      else if (kind === "worktrees") worktrees = on ? [] : fullWorktrees;
+      else if (kind === "hooks") hooksConfig = on ? { ...fullHooks, hooks: {} } : fullHooks;
+      else if (kind === "mcp") mcpConfig = on ? { ...fullMcp, servers: [] } : fullMcp;
+      else throw new Error(`未知控件夹具：${String(kind)}`);
+    },
+    reset: () => {
+      looseSkills = fullLooseSkills;
+      worktrees = fullWorktrees;
+      hooksConfig = fullHooks;
+      mcpConfig = fullMcp;
     },
   });
 }

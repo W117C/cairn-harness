@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
+import { estimateTextTokens } from "../src/agent/text-budget";
 
 function wsOf(files: Record<string, string>): string {
   const ws = mkdtempSync(join(tmpdir(), "mem-evict-"));
@@ -49,6 +50,30 @@ describe("整段省略要点名（能力 8：可解释 + 给取回通道）", ()
     expect(r.truncated).toBe(true);
     expect(p).toContain("[truncated: 记忆注入超预算，已整行丢弃前部内容（保尾部）]");
     expect(p).not.toContain("[omitted:");
+  });
+
+  it("RECALL 超份额时按相关度从尾部整条摘，稳定段不再被抽干（审计 N2）", async () => {
+    const ws = wsOf({
+      ".agent/ARCHITECTURE.md": "# 架构\n" + "这一层的职责是收敛外界文本。\n".repeat(60),
+    });
+    const { writeTopic } = await import("../src/agent/memory/store");
+    const dir = join(ws, ".agent", "memory");
+    // 每条正文首行带一个只属于自己的词（df=1）：短语全同形时词面窗会被停用词比清空、零召回。
+    const marks = ["甲岚", "乙岫", "丙巉", "丁巚", "戊巜", "己巟"];
+    for (let i = 0; i < 6; i++) {
+      await writeTopic(dir, "rollback-runbook-" + String(i), "project",
+        "回滚窗口" + marks[i] + "操作手册\n" + "部署窗口回滚验证说明。".repeat(30), "2026-10-0" + String(i + 1) + "T00:00:00.000Z");
+    }
+    const r = await buildMemoryInjection({
+      workspace: ws, globalRoot: join(ws, "global"), tokenBudget: 2000,
+      queryText: "回滚窗口 " + marks.join(" "),
+    });
+    // 防真空：份额帽生效前必须真有召回（同形夹具曾零召回、三条断言全真空过）。
+    expect(r.recall.length, "夹具必须真召回（防真空）").toBeGreaterThanOrEqual(2);
+    expect(r.recall.length, "被摘掉的条目不再记账（没进模型）").toBeLessThanOrEqual(6);
+    const recallTokens = estimateTextTokens(r.recallBlock ?? "");
+    expect(recallTokens, "RECALL 必须受份额帽约束").toBeLessThanOrEqual(2000 * 0.5 + 200);
+    expect(r.project ?? "", "稳定段不许被 RECALL 挤空").toContain("ARCHITECTURE");
   });
 
   it("预算宽裕不截断时不打任何提示（零回归）", async () => {

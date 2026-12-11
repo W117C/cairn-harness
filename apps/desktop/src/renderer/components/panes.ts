@@ -2,14 +2,13 @@
 // 全部从主会话事件流的原始事件投影（worker 子流事件直接按 agent_id 归组——projectStream 会滤掉，
 // 本层不经过它）。diff 窗格复用既有 turnDelivery 投影，不在此重复。
 import type { AgentEvent } from "../../../../../src/events";
-import { turnChanges } from "../projections";
 
 // ── 窗格集合与路由（唯一事实源；PaneDock 与独立窗口路由共用）────────
 
 import { PANE_META, type PaneKind } from "../pane-registry";
 // 窗格登记表（类型/标签表/重排/⌘\ 选窗格）已搬到顶层 pane-registry.ts（Phase 2 · 批 2.3）：
 // state/ 不许 import components/，而那份是数据与纯函数、不是组件。导出面照旧从本文件转出。
-export { PANE_META, PANE_OPENABLE, lastOpenedPane, movePane, paneTabTargetForKey, type PaneKind } from "../pane-registry";
+export { PANE_META, PANE_OPENABLE, lastOpenedPane, movePane, paneAriaLabel, paneLabel, type PaneKind } from "../pane-registry";
 
 /** 独立窗口路由：`#pane=<kind>[&session=<id>][&workspace=<ws>]` → 目标窗格；非该形状（含未知 kind）返回 null
  *  （主窗口模式——不猜、不部分匹配）。 */
@@ -26,47 +25,6 @@ export function parsePaneHash(hash: string): { kind: PaneKind; sessionId: string
     sessionId: session === null || session === "" ? null : session,
     ...(workspace !== null && workspace !== "" ? { workspace } : {}),
   };
-}
-
-// ── 方案窗格 ──────────────────────────────────────────────────────
-
-export interface PlanPaneItem {
-  callId: string;
-  goal: string;
-  /** 计划中的文件动作（action/path/summary 逐字来自 plan_proposed）。 */
-  files: { action: string; path: string; summary: string }[];
-  approach?: string;
-  verify?: { lint?: string; test?: string };
-  /** 决议状态：待决 / 已批准 / 已拒绝（plan_approved 配对；缺席 = 待决）。 */
-  state: "pending" | "approved" | "rejected";
-  ts?: number;
-}
-
-/** 全部方案（提交顺序）+ 决议配对。plan_approved 按 callId 收口；无对应提案的决议忽略（不编条目）。 */
-export function projectPlans(events: readonly AgentEvent[]): PlanPaneItem[] {
-  const out: PlanPaneItem[] = [];
-  const byCall = new Map<string, PlanPaneItem>();
-  for (const e of events) {
-    if (e.type === "plan_proposed") {
-      const plan = (e as { plan: { goal: string; files: { action: string; path: string; summary: string }[]; approach?: string; verify?: { lint?: string; test?: string } } }).plan;
-      const item: PlanPaneItem = {
-        callId: (e as { callId: string }).callId,
-        goal: plan.goal,
-        files: plan.files.map((f) => ({ action: f.action, path: f.path, summary: f.summary })),
-        state: "pending",
-        ...(plan.approach !== undefined ? { approach: plan.approach } : {}),
-        ...(plan.verify !== undefined ? { verify: plan.verify } : {}),
-        ...((e as { ts?: number }).ts !== undefined ? { ts: (e as { ts?: number }).ts } : {}),
-      };
-      out.push(item);
-      byCall.set(item.callId, item);
-    } else if (e.type === "plan_approved") {
-      const callId = (e as { callId: string }).callId;
-      const item = byCall.get(callId);
-      if (item !== undefined) item.state = (e as { approved: boolean }).approved ? "approved" : "rejected";
-    }
-  }
-  return out;
 }
 
 // ── 任务窗格（多 agent 状态）─────────────────────────────────────
@@ -170,25 +128,6 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
 }
 
 export { changedFileCount } from "../changed-files";
-
-/** 检查器「改动」Tab 的数据面（P3-2）：全轮写工具改动的跨轮去重——同一文件取**最新**轮次与快照
- *  （撤销要撤到最近一次覆盖前的原件）；顺序 = 首现序（与 changedFileCount 的 Set 序同口径）。 */
-export function changedFilesOf(events: readonly AgentEvent[]): Array<{
-  path: string;
-  change: "created" | "modified" | "unknown";
-  snapshotId?: string;
-  round: number;
-}> {
-  const byPath = new Map<string, { path: string; change: "created" | "modified" | "unknown"; snapshotId?: string; round: number }>();
-  const order: string[] = [];
-  for (const t of turnChanges(events)) {
-    for (const f of t.files) {
-      if (!byPath.has(f.path)) order.push(f.path);
-      byPath.set(f.path, { path: f.path, change: f.change, round: t.round, ...(f.snapshotId !== undefined ? { snapshotId: f.snapshotId } : {}) });
-    }
-  }
-  return order.map((p) => byPath.get(p)!);
-}
 
 /** 行级评注集合（行键 `<path>|<side>:<line>`，第 922 页；旧键 `<path>|<line>` 仍认）→ 一次性提交的
  *  消息（蓝本 §3.6：多处评论 ⌘Enter 一次性提交）。格式稳定（判卷钉）：按文件分组、行号升序；

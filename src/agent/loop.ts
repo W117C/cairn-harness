@@ -1,5 +1,5 @@
 import { isEnvVerifyCause } from "../events";
-import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
+import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, TurnBoundaryEvent, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
 import type { HookEngine } from "./plugins/hooks";
@@ -21,6 +21,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
 import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
+import { MemoryIdentityError, type MemoryAuthority, type MemoryPrincipal } from "./memory/principal";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -36,6 +37,8 @@ export interface LoopOptions {
    *  兼容旧形态：{ next() }（冻结脚本注入的 scripted provider），两种都走同一条事件管线。 */
   provider: Provider | LegacyNextProvider;
   events: EventLog;
+  /** 界面实时轮界。事件日志只收可回放记录，旧版本不需要识别这个类型。 */
+  onTurnBoundary?: (event: TurnBoundaryEvent) => void;
   /** 工作区：工具的路径根、run_shell 的 cwd。 */
   workspace: string;
   sessionLogPath?: string;
@@ -126,8 +129,13 @@ export interface LoopOptions {
   /** M3a 取消信号（编排器 AbortController 树）：等待边界复查，已开始工具的真实结果仍落流。
    *  缺省 undefined = 无取消（既有路径字节不变）。 */
   signal?: AbortSignal;
-  /** worker 归因（§4.4）：只进 hook 的 stdin JSON（agent_id 字段），主会话缺省 = 该字段缺席。 */
+  /** worker 归因（§4.4）：只进 hook 的 stdin JSON（agent_id 字段），主会话缺省 = 该字段缺席。
+   *  仅作归因，不参与记忆授权；记忆主体只认下面的可信 memoryPrincipal。 */
   agentId?: string;
+  /** 可信宿主解析的记忆主体；缺席时不从 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期权威。 */
+  memoryAuthority?: MemoryAuthority;
   /** 识图通道：`read_image` 读到的图片在**下一轮**请求里附上（本轮 tool_result 已经发出去了）。
    *
    *  为什么是下一轮而不是本轮：provider 是会话型，本轮的消息在调 tool 之前就已经发出去；
@@ -170,6 +178,8 @@ export interface LoopOptions {
   steering?: {
     /** 有插话就取走（take 即清空：同一条不会被两拍各付一遍 token）。空/undefined = 没有。 */
     take: () => readonly string[] | undefined;
+    /** 2026-12-07（运行状态第二批）：还有几条在等（不取走）。自动返修/续跑让路用。 */
+    size?: () => number;
   };
   /** 第 1 点·截断续跑：输出被预算/内容策略砍断时（`turn_truncated`），再要**一轮**把话说完。
    *
@@ -266,6 +276,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   const events: EventLog = {
     async append(event) {
       // **原件**交给消费者（落盘/出站那一侧自己擦——见 redactEventForLog 的注释）：
+      // 这意味着同一事件在 loop 副本与盘上副本各擦一遍（2026-11-19 量过：微秒级）——
+      // **刻意不并**：两个面各自在自己边界脱敏（扫描面要原件、盘要副本），并成一次就要
+      // 跨面共享中间产物，省下的 CPU 远不值「每面边界自洽」这条不变量。
       // 安全扫描面要看到真内容（脱敏后的串认不出密钥，那道闸就静默空转了）。
       // 上下文面（seen）仍是脱敏副本：模型读到的与盘上的一致，"live 与盘同式"不破。
       await opts.events.append(event);
@@ -287,6 +300,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   /** 环境拍的独立上限：不占修复额度≠无限重试。耗尽即停，但停因说清楚是 harness 侧。 */
   let envVerifyBeats = 0;
   const MAX_ENV_VERIFY_BEATS = 2;
+  const AUTO_VERIFY_BEATS_MAX = 2;
+  const AUTO_VERIFY_REPAIRS_MAX = 1;
+  const DELIVERY_REPAIRS_MAX = 1;
+  const TRUNCATION_REPAIRS_MAX = 1;
+  const hasWaitingUserInput = () => (opts.steering?.size?.() ?? 0) > 0;
+  const reportTurnBoundary = (turn: number, repair?: TurnBoundaryEvent["repair"]): void => {
+    opts.onTurnBoundary?.({ type: "turn_boundary", turn, reason: "model_done", ...(repair === undefined ? {} : { repair }) });
+  };
   // 上一拍注入给模型的失败摘要：逐字相同即「这一拍没带来新信息」，改注一行提示而非重发整段。
   let lastVerifyDigest: string | null = null;
   // 能力 5：本 run 是否真的落过盘（决定要不要补自动验证），以及自动拍是否已用过。
@@ -294,16 +315,17 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 返修那一支的三个计数：自动拍已跑几拍、上一拍之后是否真的又改过盘、是否已批准再要一轮。
   // 上限写死在这里（1 次返修 / 2 拍），不开 autoVerifyRepair 时这三个变量一个都不参与判断。
   let autoBeats = 0;
+  let autoVerifyRepairs = 0;
   let wroteSinceAutoBeat = false;
   let repairPending = false;
   // 能力 12 交付断言的返修环：本 run 是否已为了补做而多要过一轮（至多一轮）。
-  let deliveryRepairUsed = false;
+  let deliveryRepairBeats = 0;
   /** 第 1 点·终止判定的另一半：本轮是否以「被输出预算/内容策略截断」结束。
    *  与「模型自己说完」在事件流上**长得一模一样**（都是零 tool_call），但语义相反：
    *  前者是**没说完**。见下面收束段那处 `truncationRepair`。 */
   let truncatedThisRun = false;
   /** 截断续跑是否已用过（至多一次，与另两条返修环同一上限形状）。 */
-  let truncationRepairUsed = false;
+  let truncationRepairBeats = 0;
   let deliveryGuardRecorded = false;
   // 换路压力（能力 4/9）：同一调用连败/连抄同一结果时，在那条 tool_result 尾部追加一行提示。
   // 复用 worker 看门那颗纯函数（stuck.ts）与它的阈值，不另造检测器。差别在动作：编排器命中
@@ -312,6 +334,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 只提示一次：第 5、6 次再叠同一句话本身就是新的 token 开销，而忽略提示的模型不会被复读说服。
   const stuckTurns: StuckTurn[] = [];
   const nudgedActions = new Set<string>();
+  /** 连续 read_file 的路径集（换路提醒用）：串行读 6 个文件后给一次批量读提示。
+   *  实测 148 对配对跑：失败组 17% 出现 ≥10 次连续 read_file，成功组仅 1%（5.7×）。
+   *  与 stuck 提示同一开关（主会话 stuckNudge=true；worker 有自己的看门）。 */
+  const serialReadPaths = new Set<string>();
+  let serialReadNudgeSent = false;
   /** M10②：本 run 的验证拍（无进展判据 R1「同一条验证结论连红且中间无写」的唯一取料口）。
    *  **只留最近 8 拍**：判据要的是"当前还在不在原地打转"，更老的拍与结论无关，也不随轮数增长。
    *  与 `judgeNoProgressEvents` 同源：签名取自**刚落进事件流的那份（已脱敏）结果**，
@@ -340,7 +367,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     let outcome: VerifyOutcome;
     let hookError: string | null = null;
     try {
-      outcome = await (opts.verify as VerifyHook).run(opts.signal);
+      // 自动拍（auto=true）首条失败即收；manual 模型自调仍全跑（诊断要完整）。
+      outcome = await (opts.verify as VerifyHook).run(opts.signal, { failFast: auto });
     } catch (err) {
       hookError = err instanceof Error ? err.message : String(err);
       outcome = { ok: false, results: [] };
@@ -449,7 +477,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     // 失败 → 错误输出注入同轮继续修（自动拍加 [harness] 前缀：这条不是模型自己调的）
     const digest = hookError !== null
       ? "[verify] 钩子异常（harness 侧原因，不占修复额度）：" + hookError
-      : failureDigest(outcome);
+      : (auto ? "[harness 自动验证] " : "") + failureDigest(outcome);
     // 环境拍先说清"这不占你的额度"：否则模型读到一条红就去改本来正确的代码（语料里 3/3 是这一类）。
     const envPreface = envBeat
       ? "[verify] 这一拍因 harness 侧原因没跑成（cause=" + String(cause) + "）——不是代码失败，"
@@ -487,7 +515,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     // 自动拍未开返修时也不读（模型不会再有下一轮，读了是白花 IO）。失败不外抛。
     let experienceNote = "";
     let nudgeExperienceIds: string[] = [];
-    if (!envBeat && opts.experienceNudge !== undefined) {
+    if (!envBeat && opts.experienceNudge !== undefined && (!auto || opts.autoVerifyRepair === true)) {
       try {
         const nudged = await opts.experienceNudge([
           "verify:red",
@@ -530,6 +558,10 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
 
   // 新旧形态统一收敛成流式事件源（legacy next() 源遇 tool_call 断轮，日志同序）
   const provider = opts.provider;
+  // H1（第 1330 页）：会话型 provider 自持历史（事件日志重组），`stream` 的 messages 对它是
+  // 死投影。声明 sessionOwnedHistory 的 provider，loop 不再每步算 projectContext(seen)——
+  // 长会话每步省一次全量投影（O(n)/步 → O(delta)/步）。缺省缺席 = 逐字旧行为。
+  const skipProjection = "stream" in provider && provider.sessionOwnedHistory === true;
   // C12（审查 P2）：取消信号随轮传入 provider——在途 fetch 随 abort 收束，不再只等静默窗。
   const rawStream: (messages: Parameters<Provider["stream"]>[0]) => AsyncIterable<ModelOutput> =
     "stream" in provider
@@ -626,7 +658,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     }
     let sawToolCall = false;
     let onlyVerifyReplays = true;
-    for await (const output of streamFn(projectContext(seen))) {
+    for await (const output of streamFn(skipProjection ? [] : projectContext(seen))) {
       if (output.type !== "tool_call") {
         if (output.type === "assistant_delta") assistantTurnText += output.text;
         else if (output.type === "assistant_message") assistantTurnText += output.content;
@@ -652,7 +684,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // 不能只再 append 一条 tool_call 而不配结果，下一轮模型照常读取第一次的完整回执。
       const requestId = submissionRequestId(opts.agentId ?? "main", output.id);
       let isNewSubmission = false;
-      const control = await submissions.submit(requestId, async () => {
+      const control = await submissions.claim(requestId, async () => {
         isNewSubmission = true;
         // 落盘的那一份与执行用的那一份必须分开：args 只在落盘面脱敏，执行面照原样拿
         // （模型自己写的凭据原样执行，不要在这里把它改成一个掩码路径）。
@@ -729,7 +761,15 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 return "continue";
               }
             } catch (err) {
-              console.warn("[hooks] PreToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
+              if (err instanceof MemoryIdentityError) throw err;
+              await events.append({
+                type: "tool_result",
+                callId: output.id,
+                ok: false,
+                output: "[hook error blocked] PreToolUse(verify) 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+                blockedBy: "hook",
+              });
+              return "continue";
             }
           }
           if (opts.signal?.aborted) {
@@ -748,6 +788,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 agent_id: opts.agentId,
               });
             } catch (err) {
+              if (err instanceof MemoryIdentityError) throw err;
               console.warn("[hooks] PostToolUse(verify) 引擎失败:", err instanceof Error ? err.message : String(err));
             }
           }
@@ -777,8 +818,15 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               return "continue";
             }
           } catch (err) {
-            // hook 引擎自身故障不得炸 loop（与 prune/地图同族的静默降级面）
-            console.warn("[hooks] PreToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
+            if (err instanceof MemoryIdentityError) throw err;
+            await events.append({
+              type: "tool_result",
+              callId: output.id,
+              ok: false,
+              output: "[hook error blocked] PreToolUse 引擎故障：" + (err instanceof Error ? err.message : String(err)),
+              blockedBy: "hook",
+            });
+            return "continue";
           }
         }
 
@@ -818,6 +866,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         } else {
           const ctx = {
             workspace,
+            ...(opts.agentId === undefined ? {} : { agentId: opts.agentId }),
+            ...(opts.memoryPrincipal === undefined ? {} : { memoryPrincipal: opts.memoryPrincipal }),
+            ...(opts.memoryAuthority === undefined ? {} : { memoryAuthority: opts.memoryAuthority }),
             ...(opts.sessionLogPath === undefined ? {} : { sessionLogPath: opts.sessionLogPath }),
             emit: (e: Parameters<EventLog["append"]>[0]) => events.append(e),
             callId: output.id,
@@ -838,6 +889,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               opts.pendingImages?.push(result.images);
             }
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             result = { ok: false, output: err instanceof Error ? err.message : String(err) };
           }
         }
@@ -854,6 +906,23 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         const artifact = (result as { artifact?: { kind: "image" | "html" | "svg" | "text"; path: string; note?: string } }).artifact;
         // 换路压力记账（只读，不改事件序）：动作换了 ⇒ 上一轮的重复段结束，解除提示帽
         let repeatNote = "";
+        // 串行读提醒：只算「连续 read_file 且路径不同」的段，任何非 read_file 动作即清零；
+        // 每 run 最多一次（提示本身也占 token，复读不会改变行为）。
+        let serialReadNote = "";
+        if (opts.stuckNudge === true) {
+          if (output.name === "read_file") {
+            if (typeof output.args.path === "string" && output.args.path !== "") serialReadPaths.add(output.args.path);
+            if (Array.isArray(output.args.paths)) {
+              for (const p of output.args.paths) if (typeof p === "string" && p !== "") serialReadPaths.add(p);
+            }
+            if (serialReadPaths.size >= 6 && !serialReadNudgeSent) {
+              serialReadNudgeSent = true;
+              serialReadNote = "\n[reads] 已连续读 " + String(serialReadPaths.size) + " 个文件：read_file 支持 paths:[…] 一次多份（共享 50KB 帽），或 run_shell 一次读完——把步数留给修改与验证。";
+            }
+          } else {
+            serialReadPaths.clear();
+          }
+        }
         // **历史恒收，提示才受开关管**（2026-10-19 独立评审追出的 MEDIUM-LOW）：
         // 旧实现把"记这一拍"也关在 `stuckNudge` 里面 ⇒ 编排器的 worker 那条 runLoop 不开这个开关
         // （它自己在编排器里另有一套卡死看门狗）⇒ worker 的 `stuckTurns` **恒为空**
@@ -929,6 +998,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             });
             if (post.additionalContext !== "") postContext = "\n[hook] " + post.additionalContext;
           } catch (err) {
+            if (err instanceof MemoryIdentityError) throw err;
             console.warn("[hooks] PostToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }
@@ -940,7 +1010,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 于是缺 output 的工具落盘成字面量 `"undefined"`、对象落成 `"[object Object]"`——
           // 模型拿到一条"有回执但读不懂"的 tool_result，比明确说"这条回执没有正文"更坏。
           // （2026-10-23 实测：插件/MCP 工具是运行期才拿到的，类型上的 `output: string` 管不到它们。）
-          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,
+          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + serialReadNote + stuckExperienceNote + driftExperienceNote).text,
           ...([...stuckNudgeIds, ...driftNudgeIds].length > 0
             ? { nudgeExperienceIds: [...stuckNudgeIds, ...driftNudgeIds] }
             : {}),
@@ -1009,12 +1079,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // ⑤ 开了 autoVerifyRepair 才允许第二拍：条件是「第一拍是代码红」且「这一轮模型真的又改过盘」，
       //    且 autoBeats 上限 2 ——一次返修、一次重验，红就收束。不开时下面整个判断与今日逐字同形。
       const firstBeat = verifyAttempts === 0;
-      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < 2;
+      // 用户输入优先闸（2026-12-07 运行状态第二批）：steering 里还有用户的话在等
+      // ⇒ 不再自动返修。插话是人的最新意愿；自动返修是 harness 的自选动作，让路。
+      const repairBeat = repairPending && wroteSinceAutoBeat && autoBeats < AUTO_VERIFY_BEATS_MAX && !hasWaitingUserInput();
       // 截断续跑和交付返修也能改盘。质量档可在自动验证额度内补验，额度耗尽时拒绝旧证据。
       const qualityRefresh = opts.requireGreenVerify === true && wroteSinceVerifyBeat
-        && autoBeats < 2 && chargedAttempts < maxVerify && envVerifyBeats < MAX_ENV_VERIFY_BEATS;
+        && autoBeats < AUTO_VERIFY_BEATS_MAX && chargedAttempts < maxVerify && envVerifyBeats < MAX_ENV_VERIFY_BEATS;
       if (opts.verify && opts.autoVerify === true && wroteThisRun && (firstBeat || repairBeat || qualityRefresh)) {
-        let hasSurface: boolean;
+        let hasSurface = true;
         try {
           hasSurface = (await opts.verify.surface?.(opts.signal)) !== false;
         } catch (err) {
@@ -1039,8 +1111,13 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           autoBeats++;
           repairPending = false;
           wroteSinceAutoBeat = false;
-          if (beat === "auto-red" && opts.autoVerifyRepair === true && autoBeats < 2) {
+          if (opts.signal?.aborted) return;
+          // 验证执行期间也能收到一条新消息，决定返修时再读一次。
+          if (beat === "auto-red" && opts.autoVerifyRepair === true && autoBeats < AUTO_VERIFY_BEATS_MAX
+              && autoVerifyRepairs < AUTO_VERIFY_REPAIRS_MAX && !hasWaitingUserInput()) {
             repairPending = true;
+            autoVerifyRepairs += 1;
+            reportTurnBoundary(step, { index: autoVerifyRepairs, max: AUTO_VERIFY_REPAIRS_MAX });
             continue; // 再要一轮：红字由 context.ts 的 autoVerifyNote 投成 user 消息，模型看得见
           }
         }
@@ -1065,8 +1142,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
         // 返修环（与 autoVerifyRepair 同形）：红已落流 ⇒ 再要一轮去补做。
         // 上限**一轮**：补不出来就收束，无限要下去只会把钱烧在不会写的那一趟上。
-        if (opts.deliveryRepair === true && !deliveryRepairUsed) {
-          deliveryRepairUsed = true;
+        // 用户输入优先闸（三处之一，2026-12-07）：交付返修也要让路给排队/插话。
+        if (opts.signal?.aborted) return;
+        if (opts.deliveryRepair === true && deliveryRepairBeats < DELIVERY_REPAIRS_MAX && !hasWaitingUserInput()) {
+          deliveryRepairBeats += 1;
+          reportTurnBoundary(step, { index: deliveryRepairBeats, max: DELIVERY_REPAIRS_MAX });
           continue;
         }
       }
@@ -1080,11 +1160,20 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // **每 run 至多一轮续跑**，续不出来就收束，不无限要。
       // 缺省开（与 `autoVerify` 同族：这是「把话说完」，不是可选增强）；
       // 关掉它 `truncationRepair: false` 就逐字回到旧行为。
-      if (truncatedThisRun && opts.truncationRepair !== false && !truncationRepairUsed) {
-        truncationRepairUsed = true;
+      // 用户输入优先闸（三处之三）：截断续跑同样让路——用户已经在说下一件事了。
+      // 第 1393 页 #7 有界缺口（2026-12-11 量频，不改行为只钉读数）：本段执行时收束闸可能已拍过
+      // 一拍绿；续跑轮若再写盘，非质量档 run 不补拍（firstBeat 已假、repairBeat 依赖 red 才置的
+      // repairPending、qualityRefresh 只认 requireGreenVerify），workerVerificationEvidence 判 stale。
+      // 真实语料 .agent/sessions 78 文件/162504 行/177 run 中 turn_truncated 0 行、该形状 0 次
+      // （0.000%）；脚本语料 outputs 206 run 精确形状亦 0 次。若真实读数变化须回头修本条
+      // （最小切法 a：续跑 continue 前按 wroteSinceAutoBeat 等价置 repairPending，受两拍上限约束）。
+      if (truncatedThisRun && opts.truncationRepair !== false && truncationRepairBeats < TRUNCATION_REPAIRS_MAX && !hasWaitingUserInput()) {
+        truncationRepairBeats += 1;
         truncatedThisRun = false;
+        reportTurnBoundary(step, { index: truncationRepairBeats, max: TRUNCATION_REPAIRS_MAX });
         continue;
       }
+      reportTurnBoundary(step);
       if (!capReached) {
         if (opts.requireGreenVerify === true) await enforceQualityGate(step);
         return; // 模型认为任务结束（纯文本轮 / 事件源耗尽）；撞帽则落回循环外那条 throw

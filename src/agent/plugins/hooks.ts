@@ -4,7 +4,8 @@
 // 剩一处口径没打满，是有意的：Stop 与 Subagent* 的 exit 2 语义是
 // "要求再多跑一轮模型"——那要花真钱，未裁（任务 #32），所以这三条的回执只出声不拦、不改收束行为。
 // 双形态：string = shell form（经 shell 执行），string[] = exec form（直接 spawn，不经 shell）。
-// 退出码 0 成功 / 2 阻断（stderr 反馈）/ 其他非阻塞错误；stdout JSON 决策字段（CC 格式）；
+// 退出码 0 成功 / 2 阻断（stderr 反馈）；PreToolUse 的其他策略故障（超时/非零退出/拒跑）一律 fail-closed，
+// 其余事件非阻塞；stdout JSON 决策字段（CC 格式）；
 // 输出 10k 上限、超限全文落盘；timeout 缺省 600s（UserPromptSubmit 降 30s）、到点 SIGKILL 强杀；
 // 同事件多 handler 并行；跨层按 handler 身份去重；${user_config.*} 禁入 shell-form（装载已拒）。
 // 环境变量：插件相关只给 PLUGIN_ROOT / PLUGIN_DATA / PROJECT_DIR（宿主密钥类变量显式剥离）。
@@ -13,10 +14,12 @@
 // 四档折进**同一套**决策/回注/错误语义，只有措辞按传输区分（把 HTTP 503 说成「非零退出 503」、把请求中止说成
 // 「SIGKILL 强杀」都是假话）；成功但有条件的事（剥过密钥、只回了一半）走 `notes`，同样进可见回执。
 // agent 档仍未兑现：装载期按「未兑现」拒载并出声，不是运行时一行刷掉的警告。
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isShellFamily, staticRisk } from "../../permissions/risk";
 import { redactSecrets } from "../../events/redact";
+import { readBodyCapped } from "../../net";
 import { createChunkText } from "../../tools/output-ring";
 import type { PermissionMode } from "../../permissions/modes";
 import type { McpGrade } from "../../permissions/autonomy";
@@ -24,6 +27,13 @@ import { CC_TOOL_ALIAS } from "../../tools/base";
 import { sanitizedEnv, spawnTracked } from "../../tools/process";
 import type { HookEventName, HookHandlerDef, HookHandlerType, HttpHookHandler, LoadedHookDef, McpToolHookHandler, PromptHookHandler } from "./types";
 import { expandUserConfig } from "./skills";
+import {
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+  type MemoryPrincipalSource,
+} from "../memory/principal";
 
 /** 输出上限（每流，字符）。 */
 export const HOOK_OUTPUT_CAP = 10_000;
@@ -191,7 +201,7 @@ export function matcherFieldOf(event: HookEventName, payload: HookPayload): stri
 
 
 export interface HookRunResult {
-  /** 任何 handler 以 exit 2 或 deny 决策阻断。 */
+  /** 任何 handler 以 exit 2 或 deny 决策阻断；PreToolUse 的策略故障也 fail-closed。 */
   blocked: boolean;
   blockReason?: string;
   /** stdout JSON 决策合并：deny > ask > allow；缺省 undefined（未表态 → 走原有权限管线）。 */
@@ -238,7 +248,7 @@ export type HookFetchFn = (url: string, init: {
 
 /** mcp_tool 档的调用面：与模型可见的 MCP 工具走同一个 `McpManager.callTool`，
  *  因此 include/exclude 裁剪、超时、取消、失败态都是同一份纪律。 */
-export type HookMcpCallFn = (plugin: string, server: string, tool: string, args: Record<string, unknown>) =>
+export type HookMcpCallFn = (plugin: string, server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal) =>
   Promise<{ ok: boolean; output: string }>;
 
 /** prompt 档的模型面：`(system, user, timeoutMs) → 文本`。由装配层注入（`createHookModelCall`），
@@ -461,19 +471,22 @@ function defaultExec(): HookExecFn {
 }
 
 /** http 档的缺省传输：真 fetch，带超时（到点 AbortSignal 抛，落进非阻塞错误）与体积帽。
- *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。 */
+ *  体积帽按 4× 输出上限读——超限全文落盘那条纪律不能被一次 200MB 响应顶穿。
+ *  （来源：antigravity worktree optimize_kernel_core 脏 diff。正文改走 src/net.ts 的
+ *  readBodyCapped 流式限读：旧写法 `await res.text()` 先把整个响应体拉进内存再 slice，
+ *  超帽的大响应照样吃满内存；流式读在帽处收束，超限声明体按 truncate 处理。） */
+const HOOK_HTTP_BODY_BYTE_CAP = HOOK_OUTPUT_CAP * 12;
+
 function defaultFetch(): HookFetchFn {
   return async (url, init) => {
-    // 插件信任门 + hookUrlAllowed 已把协议收紧到 http(s)；hook 的用途就是向作者配置的
-    // 端点发 POST，文件→网络的流向是设计本身，不是注入。CodeQL 的 file-access-to-http 是误报。
     const res = await fetch(url, {
       method: init.method,
       headers: init.headers,
-      // lgtm[js/file-access-to-http]
       body: init.body,
       signal: AbortSignal.timeout(init.timeoutMs),
     });
-    return { status: res.status, body: (await res.text()).slice(0, HOOK_OUTPUT_CAP * 4) };
+    const capped = await readBodyCapped(res, HOOK_HTTP_BODY_BYTE_CAP, undefined, { oversizedHeader: "truncate" });
+    return { status: res.status, body: capped.text.slice(0, HOOK_OUTPUT_CAP * 4) };
   };
 }
 
@@ -548,6 +561,22 @@ export class HookEngine {
     this.opts.modelCall = call;
   }
 
+  withMemoryAuthority(
+    principal: MemoryPrincipal,
+    authority: MemoryAuthority,
+    source: MemoryPrincipalSource,
+  ): HookEngine {
+    const normalized = normalizeMemoryPrincipalForSource(principal, source);
+    const call = this.opts.modelCall;
+    return new HookEngine({
+      ...this.opts,
+      modelCall: call === undefined ? undefined : async (system, user, timeoutMs) => {
+        await authority.assertCurrent(normalized);
+        return call(system, user, timeoutMs);
+      },
+    });
+  }
+
   /** 事件 → 匹配且去重后的 handler 列表（跨层按 (command+args) 去重）。 */
   handlersFor(event: HookEventName, payload: HookPayload): LoadedHookDef[] {
     const seen = new Set<string>();
@@ -620,7 +649,7 @@ export class HookEngine {
   private async dispatch(h: LoadedHookDef, payload: HookPayload, timeoutSec: number): Promise<HookExecOutcome> {
     if (h.handler.type === "http") return await this.dispatchHttp(h, h.handler, payload, timeoutSec);
     if (h.handler.type === "mcp_tool") return await this.dispatchMcp(h, h.handler, payload, timeoutSec);
-    if (h.handler.type === "prompt") return await this.dispatchPrompt(h, h.handler, payload, timeoutSec);
+    if (h.handler.type === "prompt") return await this.dispatchPrompt(h.handler, payload, timeoutSec);
     return await this.dispatchCommand(h, payload, timeoutSec);
   }
 
@@ -630,7 +659,7 @@ export class HookEngine {
    *     只脱敏后照发等于把"这条钩子会外泄"变成常态；剥了几处必须让读者看见，否则他以为模型看到了原文。
    *  ② `turn_truncated` 那种"没写完"不许当完整结论（同 `createSessionSummarizer` 里那句
    *     「收下但不声张就等于没收」）。 */
-  private async dispatchPrompt(h: LoadedHookDef, handler: PromptHookHandler, payload: HookPayload, timeoutSec: number): Promise<HookExecOutcome> {
+  private async dispatchPrompt(handler: PromptHookHandler, payload: HookPayload, timeoutSec: number): Promise<HookExecOutcome> {
     const call = this.opts.modelCall;
     if (!call) return { code: null, stdout: "", stderr: "", killed: false, wording: "model", error: "运行时未注入模型调用面" };
     const source = hookPayloadJson(payload, this.opts.workspace, this.opts.sessionId);
@@ -656,6 +685,7 @@ export class HookEngine {
       if (res.truncated !== undefined) notes.push("模型未写完（stop_reason " + res.truncated + "）⇒ 下面这段是半份结论，别当完整判断用");
       return { code: 0, stdout: res.text, stderr: "", killed: false, wording: "model", ...(notes.length > 0 ? { notes } : {}) };
     } catch (err) {
+      if (err instanceof MemoryIdentityError) throw err;
       return { code: null, stdout: "", stderr: "", killed: false, wording: "model", error: "模型调用异常：" + (err instanceof Error ? err.message : String(err)).slice(0, 200) };
     }
   }
@@ -744,8 +774,19 @@ export class HookEngine {
     if (expanded.missing.length > 0) {
       return { code: null, stdout: "", stderr: "", killed: false, wording: "mcp", error: "args 里的 ${" + expanded.missing[0] + "} 在本次 payload 里取不到（不把它当字面量发出去）" };
     }
+    // 每档传输都吃同一顶超时帽（`timeoutSecFor`）。mcpCall 从前只有四个实参，钩子里写的
+    // `timeout` 在这一档被静默丢掉：manager 自己的 callTimeoutMs 是另一条独立预算，不是钩子的。
+    const budgetMs = Math.max(1, timeoutSec) * 1000;
+    const budget = AbortSignal.timeout(budgetMs);
+    const timedOut = (): HookExecOutcome => ({
+      code: null, stdout: "", stderr: "", killed: true, wording: "mcp",
+      error: "MCP 调用超时（" + String(budgetMs) + "ms 内未完成）",
+    });
     try {
-      const res = await this.opts.mcpCall(h.plugin, handler.server, handler.tool, expanded.value as Record<string, unknown>);
+      const res = await this.opts.mcpCall(h.plugin, handler.server, handler.tool, expanded.value as Record<string, unknown>, budget);
+      // 超时会让 manager 带着取消态收口（ok:false + "[cancelled]"）；那不是 server 拒了，
+      // 按「对面拒了」回执会把排查的人送去查 server 日志。
+      if (budget.aborted) return timedOut();
       return {
         code: res.ok ? 0 : 1,
         stdout: res.ok ? res.output : "",
@@ -755,6 +796,7 @@ export class HookEngine {
         ...(res.ok ? {} : { error: res.output.slice(0, 200) }),
       };
     } catch (err) {
+      if (budget.aborted) return timedOut();
       return { code: null, stdout: "", stderr: "", killed: false, wording: "mcp", error: "MCP 调用异常：" + (err instanceof Error ? err.message : String(err)).slice(0, 200) };
     }
   }
@@ -762,6 +804,13 @@ export class HookEngine {
   /** 触发一轮 hook（同事件多 handler 并行，Promise.all）。 */
   async run(event: HookEventName, payload: HookPayload): Promise<HookRunResult> {
     const result: HookRunResult = { blocked: false, additionalContext: "", errors: [], overflowFiles: [], droppedContextHandlers: [], ran: 0, skipped: 0 };
+    const policyFailure = (reason: string): void => {
+      result.errors.push(reason);
+      if (event === "PreToolUse") {
+        result.blocked = true;
+        if (result.blockReason === undefined) result.blockReason = reason;
+      }
+    };
     const handlers = this.handlersFor(event, payload);
     if (handlers.length === 0) return result; // 空注册表 = 零行为（既有门字节不变的根基）
 
@@ -775,7 +824,7 @@ export class HookEngine {
       const denied = this.gateHook(h);
       if (denied) {
         result.skipped++;
-        result.errors.push("hook 拒跑（插件 " + h.plugin + "）：" + denied);
+        policyFailure("hook 拒跑（插件 " + h.plugin + "）：" + denied);
         continue;
       }
       plan.push({ h, timeoutSec: this.timeoutSecFor(event, h) });
@@ -806,7 +855,7 @@ export class HookEngine {
       if (out.killed) {
         // 命令档是被 SIGKILL 强杀的；http/mcp 没有进程可杀，是请求被中止——两件事不能说成一件。
         const killWord = out.wording === undefined ? "强杀" : "中止";
-        result.errors.push(transportLabel + " 超时被" + killWord + "（插件 " + h.plugin + "，" + event + "）");
+        policyFailure(transportLabel + " 超时被" + killWord + "（插件 " + h.plugin + "，" + event + "）");
         continue;
       }
       if (out.code === 2) {
@@ -816,10 +865,10 @@ export class HookEngine {
         continue;
       }
       if (out.code !== 0) {
-        result.errors.push(out.wording === undefined
-          ? "hook 非零退出 " + String(out.code) + "（插件 " + h.plugin + "，非阻塞）" +
+        policyFailure(out.wording === undefined
+          ? "hook 非零退出 " + String(out.code) + "（插件 " + h.plugin + "）" +
             (out.error !== undefined && out.error !== "" ? "：起进程失败 " + out.error.slice(0, 200) : "")
-          : transportLabel + " 未被受理（插件 " + h.plugin + "，" + event + "，非阻塞）" +
+          : transportLabel + " 未被受理（插件 " + h.plugin + "，" + event + "）" +
             (out.error !== undefined && out.error !== "" ? "：" + out.error.slice(0, 200) : ""));
         continue;
       }
@@ -863,11 +912,20 @@ export class HookEngine {
   private async persistOverflow(h: LoadedHookDef, event: HookEventName, full: string): Promise<string> {
     const dir = this.opts.overflowDir ?? join(this.opts.pluginDataRoot, "overflow");
     await mkdir(dir, { recursive: true });
-    const file = join(dir, event + "-" + h.plugin + "-" + String(Date.now()) + ".txt");
+    // （来源：antigravity worktree optimize_kernel_core 脏 diff 的 overflowSeq/randomUUID 命名，
+    //  在其 worktree 中此重构未收口，此处完成。）
+    overflowSeq += 1;
+    const file = join(dir, event + "-" + h.plugin + "-" + String(overflowSeq) + "-" + randomUUID() + ".txt");
     await writeFile(file, full, "utf8");
     return file;
   }
 }
+
+/** 落盘溢出文件的序号（来源：antigravity worktree optimize_kernel_core 脏 diff 的
+ *  overflowSeq/randomUUID 重构，在其 worktree 里该重构只做了一半——删了旧实现却没接上，
+ *  这里把活收完）：旧文件名用 Date.now()，同一毫秒内连续溢出会撞名互相覆盖（证据被吞），
+ *  改成进程内单调序号 + UUID 前缀，唯一且可排序。 */
+let overflowSeq = 0;
 
 /** 决策合并（deny > ask > allow）。 */
 export function mergeDecision(

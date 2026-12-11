@@ -1,0 +1,165 @@
+.inspector-col > .context-pane { flex: 1 1 auto; height: auto; }
+.context-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-200));
+  font-size: var(--fs-caption-md);
+}
+.context-pane[data-open="false"] { pointer-events: none; }
+
+/* 单层顶栏（Codex 风格：38px 高，左 4 枚单层标签 + 右关闭钮） */
+.context-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  height: 38px;
+  padding: 0 var(--space-sm);
+  border-bottom: 1px solid var(--hairline);
+  flex: none;
+}
+.context-title { font-weight: 600; }
+.context-head > [data-context-close] { margin-left: auto; flex: none; }
+/* 页签行右侧的附加动作（弹出当前页）：与页签同一条行，不另起一条工具带。
+   margin-left:auto 把它推到右端——否则它紧贴临时页的关闭钮，看起来像那一页的第二个动作。 */
+.context-head-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+
+.context-tabs-single {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.context-tabs-single [role="tab"] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--t-instant);
+}
+.context-tabs-single [role="tab"]:hover {
+  color: hsl(var(--text-000));
+}
+.context-tabs-single [role="tab"][aria-selected="true"] {
+  color: hsl(var(--text-000));
+}
+.context-tabs-single [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  border-block-end: 1.5px solid hsl(var(--text-000));
+}
+
+/* 可关临时页（会话预览 / 团队 / 旁聊 / 插件）：页签自己带关闭钮，
+   不另开一行「关闭」——同一件事一个出口。 */
+.context-tab-temp {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.context-tab-temp [role="tab"] { padding-right: 2px; }
+.context-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: hsl(var(--text-400));
+  opacity: 0;
+  cursor: pointer;
+  flex: none;
+  transition: opacity var(--t-instant), color var(--t-instant);
+}
+.context-tab-temp:hover .context-tab-close,
+.context-tab-temp [aria-selected="true"] + .context-tab-close,
+.context-tab-close:focus-visible { opacity: 1; }
+.context-tab-close:hover { color: hsl(var(--text-000)); }
+
+/* 「详情」子分段条（收纳时间线 / 计划 / 用量 / 环境 / 连接器） */
+.context-detail-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px var(--space-sm);
+  border-bottom: 1px solid var(--hairline);
+  background: hsl(var(--bg-200));
+  flex: none;
+}
+.context-detail-pill {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.context-detail-pill:hover {
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-300));
+}
+.context-detail-pill[aria-pressed="true"] {
+  color: hsl(var(--text-000));
+  background: hsl(var(--bg-000));
+  border-color: var(--hairline-strong);
+}
+
+.context-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.context-section-body { display: flex; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.context-section-body[hidden] { display: none; }
+.context-sections-content { display: flex; flex: 1 1 auto; min-height: 0; width: 100%; }
+.context-sections-content > [hidden] { display: none; }
+.context-sections-content > div:not([hidden]) { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.context-details-content { overflow: auto; }
+.context-embedded-dock { display: flex; flex: 1 1 auto; min-height: 0; }
+.context-embedded-dock[hidden] { display: none; }
+.context-details.context-details-nav-only { flex: 0 0 auto; }
+.context-embedded-dock > .pane-workbench { flex: 1 1 auto; min-width: 0; width: 100%; }
+/* 修复浏览器放大后被 context-embedded-dock > .pane-workbench { width: 100% } 挤出视口（2026-12-08 批次 A）。 */
+.context-embedded-dock > .pane-workbench[data-maximized="true"] {
+  width: auto;
+  max-width: none;
+}
+.context-details { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; flex-direction: column; }
+.context-details-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.context-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm); border-bottom: 1px solid var(--hairline); color: hsl(var(--text-000)); flex: none; }
+.context-loading, .context-empty {
+  padding: var(--space-md);
+  color: hsl(var(--text-200));
+  text-align: center;
+  text-wrap: pretty;
+}
+.context-environment, .context-connectors { width: 100%; padding: var(--space-sm); overflow: auto; }
+.context-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
+.context-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--text-200)); }
+.context-connection-list { list-style: none; margin: 0; padding: 0; }
+.context-connection-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--hairline); }
+.context-connection-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-connection-kind, .context-connection-detail { color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); }
+.context-connection-detail { grid-column: 1 / -1; }
+.context-connection-status[data-status="error"] { color: hsl(var(--danger)); }
+.context-deliveries { padding: 16px; }
+.context-deliveries .delivery-earlier { width: 100%; margin-bottom: var(--space-sm); }
+.context-pane .isp { display: flex; }
+.context-pane .pane-workbench, .context-pane .pane-dock { height: 100%; }
+.context-pane .meter-pop { position: static; display: block; box-shadow: none; }

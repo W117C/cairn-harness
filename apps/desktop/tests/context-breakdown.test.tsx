@@ -99,17 +99,34 @@ describe("UsageMeter 面板形状（截图形制）", () => {
     expect(h).toContain(STR.composer.ctxCacheHitRate);
     expect(h).toContain(STR.composer.meterTitle);
     expect(h).toContain(STR.composer.meterCompact);
-    // 缓存命中率：cacheRead 400 / (400+500) ≈ 44%
-    expect(h).toContain("44%");
+    // 缓存命中率：三家 provider 统一为 inputTokens 含缓存总量 ⇒ cacheRead 400 / inputTokens 500 = 80%
+    expect(h).toContain("80%");
+    // 分段条按占总窗口比例绘制（lastInputTokens=1000 / ctxWindow=8000 = 12.5%，messages=651 ⇒ 8.1375%，不是 65.1%）
+    expect(h).toContain('class="ctx-seg ctx-seg-messages" style="width:8.1375%"');
+    // 图例同时显示估算 token 与占已用比例，避免与顶部总窗口占比混读
+    expect(h).toContain("651 · 65.1%");
+    // 极小非零占用显示 <1%，不假报 0%
+    const tiny = renderToStaticMarkup(
+      <UsageMeter usage={{ ...usage, lastInputTokens: 100 }} steps={1} ctxWindow={512_000} events={EVENTS} open onOpenChange={noop} onCompact={noop} />,
+    );
+    expect(tiny).toContain("&lt;1%（100 / 512.0k）");
     // 让布局说话（2026-11-04）：估算口径与「—」口径进 tooltip，不再常驻成两行小字。
     expect(h).not.toContain('class="menu-note"');
     expect(h).toContain(`title="${STR.composer.ctxEstimateNote}"`);
     expect(h).toContain(`title="${STR.composer.meterNote}"`);
   });
 
-  it("零数据会话：无分段条无图例（不摆假仪表），容量行给「暂无数据」", () => {
+  it("零数据会话：整个圆环不渲染（2026-12-06 第二批第 3 项）", () => {
     const h = renderToStaticMarkup(
       <UsageMeter usage={{ inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 }} steps={0} ctxWindow={8000} events={[]} open onOpenChange={noop} onCompact={noop} />,
+    );
+    // 改前是「画个空环 + 面板说暂无数据」；现在新任务根本不摆仪表。
+    expect(h).toBe("");
+  });
+
+  it("有轮数但上下文未入账：面板仍无分段条无图例（不摆假仪表），容量行给「暂无数据」", () => {
+    const h = renderToStaticMarkup(
+      <UsageMeter usage={{ inputTokens: 500, outputTokens: 80, usageCount: 1, cacheReadTokens: 0, lastInputTokens: 0 }} steps={1} ctxWindow={8000} events={[]} open onOpenChange={noop} onCompact={noop} />,
     );
     expect(h).not.toContain("ctx-bar");
     expect(h).not.toContain("ctx-legend");

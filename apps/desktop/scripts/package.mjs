@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const desktopDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(desktopDir, "..", "..");
 
-export function makeRuntimePackage(source) {
+export function makeRuntimePackage(source, desktopSource) {
   return {
     // This name also identifies Cairn's safeStorage keychain entry.
     name: "cairn",
@@ -18,7 +18,9 @@ export function makeRuntimePackage(source) {
     type: source.type,
     private: true,
     main: "apps/desktop/src/main/entry.cjs",
-    dependencies: { ...source.dependencies },
+    // 根包 + 桌面包并集：主进程代码（src/main/im-host.ts 的 ws 等）住在 apps/desktop/src，
+    // 只装根包依赖会让发布树在冒烟时 Cannot find module。
+    dependencies: { ...source.dependencies, ...(desktopSource?.dependencies ?? {}) },
   };
 }
 
@@ -147,6 +149,7 @@ async function packageDesktop(options) {
   if (!electronDist) throw new Error("未找到 Electron 运行时，请先安装仓库声明的依赖");
   const source = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   if (!source.dependencies?.tsx) throw new Error("tsx 是运行期 loader，必须声明在 dependencies 中");
+  const desktopSource = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8"));
   run("pnpm", ["--filter", "cairn-desktop", "build"], { cwd: repoRoot });
   const { sourceProvenance, staging } = preparePackageStaging(repoRoot, options.out);
   try {
@@ -166,13 +169,28 @@ async function packageDesktop(options) {
     cpSync(join(desktopDir, "src/renderer/public/brand/cairn.icns"), join(appDir, "Contents/Resources/cairn.icns"));
     const appRes = join(appDir, "Contents/Resources/app");
     run("pnpm", ["--filter=cairn-harness", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", appRes], { cwd: repoRoot });
+    // 根包 deploy 已把 apps/desktop/ 骨架带进来（workspace 注入），目标目录非空：
+    // 先收起其源码树，只留空壳再 deploy 桌面依赖树，最后把源码树搬回去。
+    const nestedDesktop = join(appRes, "apps/desktop");
+    const desktopSrcStash = join(dirname(appRes), "desktop-src-stash");
+    if (existsSync(nestedDesktop)) { renameSync(nestedDesktop, desktopSrcStash); mkdirSync(nestedDesktop, { recursive: true }); }
+    try {
+      run("pnpm", ["--filter=cairn-desktop", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", nestedDesktop], { cwd: repoRoot });
+    } finally {
+      if (existsSync(desktopSrcStash)) {
+        for (const entry of readdirSync(desktopSrcStash)) {
+          if (!existsSync(join(nestedDesktop, entry))) renameSync(join(desktopSrcStash, entry), join(nestedDesktop, entry));
+        }
+        rmSync(desktopSrcStash, { recursive: true, force: true });
+      }
+    }
     // Nested workspace ignore rules omit generated files from deploy, even with a files whitelist.
     for (const directory of ["dist", "dist-electron"]) {
       cpSync(join(desktopDir, directory), join(appRes, "apps/desktop", directory), { recursive: true });
     }
     const tracked = run("git", ["ls-files", "-z", "--", "fixtures"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8" });
     pruneRuntimeState(appRes, new Set(tracked.stdout.split("\0").filter(Boolean)));
-    writeFileSync(join(appRes, "package.json"), JSON.stringify(makeRuntimePackage(source), null, 2) + "\n");
+    writeFileSync(join(appRes, "package.json"), JSON.stringify(makeRuntimePackage(source, desktopSource), null, 2) + "\n");
     // 关于页读这一份：构建时间、签名方式、lock 哈希与打包冒烟凭据都随包走。
     const buildInfo = {
       version: source.version, platform: process.platform, arch: process.arch,
@@ -182,6 +200,9 @@ async function packageDesktop(options) {
     };
     writeFileSync(join(appRes, "build-info.json"), JSON.stringify(buildInfo, null, 2) + "\n");
     // Re-seal nested code inside out; some installed Electron runtimes lack resource seals.
+    // xattr 必须先清：pnpm 从 store 克隆时给文件带上隔离扩展属性（com.apple.quarantine），
+    // codesign 对带扩展属性的 bundle 报 "resource fork ... detritus not allowed" 直接拒签。
+    run("xattr", ["-cr", appDir]);
     for (const target of codeSigningTargets(appDir)) {
       run("codesign", ["--force", "--sign", "-", "--preserve-metadata=entitlements,flags", target]);
     }

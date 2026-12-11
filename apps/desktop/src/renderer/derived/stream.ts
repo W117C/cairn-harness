@@ -1,6 +1,7 @@
 // 派生层·流面（纯投影）：事件流 → 对话行（user/assistant/tool/error）。
 // I3 契约：只吃 AgentEvent[]，只吐值；不读时钟、不取随机、不做 IO、不留模块级可变态。
 import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
+import type { TurnBoundaryEvent } from "../../../../../src/events";
 import type { GateVerdict } from "../../../../../src/permissions/autonomy";
 import { isMainSessionTerminalEvent, isWorkerSubflowEvent, userVisibleText } from "./session";
 
@@ -31,7 +32,11 @@ export type StreamRow =
        *  「为什么没执行」的人话摘要据此判（见 derived/tool-failure.ts）。
        *  缺席 = 这次调用没有判定留痕（老日志 / 非门路径）——**不编值**。 */
       gateVerdict?: GateVerdict }
-  | { kind: "error"; text: string; ts?: number; seq: number };
+  | { kind: "error"; text: string; ts?: number; seq: number }
+  /** 第 1328 页反方复核赢下的第二件事：`turn_truncated`（输出预算/内容策略收走的半句话）此前
+   *  渲染层 0 处引用 ⇒ 回复被截断时桌面看起来是完整回答。notice 行让它如实可见——
+   *  与 error 行同族（都是"发生了你没看见的事"），但不带重试钮（续不续由用户下一轮决定）。 */
+  | { kind: "notice"; tone: "truncated" | "repair"; text: string; ts?: number; seq: number };
 
 type ToolRow = Extract<StreamRow, { kind: "tool" }>;
 
@@ -49,9 +54,9 @@ function ownSubject(tool: string, args: Record<string, unknown>): string | undef
   if (tool === "resume_agent" || tool === "close_agent") return str(args.thread_id);
   if (tool === "wait_for_agents" || tool === "cancel_agents") {
     const n = idsOf(args.agent_ids).length;
-    return n > 0 ? `${String(n)} 个子任务` : "本会话全部子任务";
+    return n > 0 ? `${String(n)} 个子任务` : "本任务全部子任务";
   }
-  if (tool === "list_agents") return "本会话全部子任务";
+  if (tool === "list_agents") return "本任务全部子任务";
   if (tool === "obs_recall") return str(args.id);
   if (tool === "impact_query") return str(args.symbol);
   if (tool === "diagnose") {
@@ -60,6 +65,9 @@ function ownSubject(tool: string, args: Record<string, unknown>): string | undef
     return face === "lint" ? "只跑 lint" : "只跑 test";
   }
   if (tool === "skill") return str(args.name);
+  // tool_search 的 query 是给工具检索用的英文能力描述（2026-12-07 业主：不要把英文原句露在折叠行）。
+  // 折叠行只给一句稳定中文；真正的查询词仍在展开区的原始参数里（信息不丢）。
+  if (tool === "tool_search") return "按描述搜工具";
   if (tool === "refine_goal") return str(args.objective)?.slice(0, 80);
   if (tool === "mcp_list") return str(args.server) ?? "全部 MCP 服务器";
   if (tool === "mcp_activate") {
@@ -113,7 +121,18 @@ const rawArgs = (args: Record<string, unknown>): string => {
   return s.length > 1500 ? `${s.slice(0, 1500)}…` : s;
 };
 
-export function projectStream(events: readonly AgentEvent[], running: boolean = true): StreamRow[] {
+const liveTurnBoundary = Symbol("liveTurnBoundary");
+type StreamEvent = AgentEvent & { [liveTurnBoundary]?: TurnBoundaryEvent };
+
+/** 轮界附在最近一次实际写入上，只供界面使用；事件数组和 JSON 的行号都不变。 */
+export function attachLiveTurnBoundary(events: AgentEvent[], boundary: TurnBoundaryEvent): AgentEvent[] {
+  const tail = events.at(-1) as StreamEvent | undefined;
+  if (tail === undefined || (tail[liveTurnBoundary] !== undefined && boundary.repair === undefined)) return events;
+  const annotated: StreamEvent = { ...tail, [liveTurnBoundary]: boundary };
+  return [...events.slice(0, -1), annotated];
+}
+
+export function projectStream(events: readonly StreamEvent[], running: boolean = true): StreamRow[] {
   const rows: StreamRow[] = [];
   // delta 分桶（语义钉死）：callId → 累计文本 ＋ 首 delta 的 seq/ts（live 行落在流式开始的位置，
   // 时间取首 delta——行的时间戳口径与其在流里的位置一致）。桶被 assistant_message 终稿取代后即清除。
@@ -159,11 +178,25 @@ export function projectStream(events: readonly AgentEvent[], running: boolean = 
     buckets.clear();
     thinkingBuckets.clear();
   };
+  const showTurnBoundary = (event: TurnBoundaryEvent, seq: number): void => {
+    flushBuckets(true);
+    if (event.repair !== undefined) {
+      rows.push({
+        kind: "notice", tone: "repair",
+        text: "自动返修 " + String(event.repair.index) + "/" + String(event.repair.max),
+        ts: event.ts, seq,
+      });
+    }
+  };
   for (let seq = 0; seq < events.length; seq++) {
     const e = events[seq]!;
     // M3-4 裁定：worker 子流事件不进主流行（过滤判据见 isWorkerSubflowEvent）；seq 仍按事件
     // 全序编号，行序与流序一致，不因过滤错位。
-    if (isWorkerSubflowEvent(e)) continue;
+    const boundary = e[liveTurnBoundary];
+    if (isWorkerSubflowEvent(e)) {
+      if (boundary !== undefined) showTurnBoundary(boundary, seq);
+      continue;
+    }
     switch (e.type) {
       case "user_message": {
         // 第 9 点·轮中插话（`origin.kind === "steering"`）**不是轮界**：它是同一轮里
@@ -186,14 +219,20 @@ export function projectStream(events: readonly AgentEvent[], running: boolean = 
       }
       case "assistant_message":
         // 终稿到达：AssistantMessageEvent 无 callId，无法按桶匹配 ⇒ 全部未结桶被终稿行取代
-        //（live=false），此后不再输出这些桶的 live 行。
+        //（live=false），此后不再输出这些桶的尾随 live 行。
         // 终稿到达：思考桶里的正文**挂到终稿行上再清**——这样输出结束后用户仍能看到那一轮想了什么
         //（清空后消失的话，"思考过程"只在流式那几秒可见，等于没展示）。
+        // 终稿行**继承被取代桶的首 delta seq**：live 行与终稿行同键，DOM 节点不重建 ⇒
+        // row-in 与逐词到达动画不重播（此前每收一段终稿，整段回复闪一次——第 1042 页
+        // 「一闪一闪」家族的残留：桶行 seq 与终稿 seq 不同，key 变 ⇒ 节点重建）。
+        // eventId 不动（锚= assistant_message 事件自身的 1-based 行号，赞/踩与跳转锚不漂移）；
+        // ts 同理取终稿事件的时间戳。
         const carriedThinking = [...thinkingBuckets.values()].join("") || undefined;
+        const bucketSeq = [...buckets.values()][0]?.seq ?? seq;
         buckets.clear();
         thinkingBuckets.clear();
         rows.push({
-          kind: "assistant", text: e.content, live: false, ts: e.ts, seq, eventId: seq + 1, round: rounds,
+          kind: "assistant", text: e.content, live: false, ts: e.ts, seq: bucketSeq, eventId: seq + 1, round: rounds,
           ...(carriedThinking !== undefined ? { thinking: carriedThinking } : {}),
         });
         break;
@@ -264,11 +303,25 @@ export function projectStream(events: readonly AgentEvent[], running: boolean = 
         flushBuckets(true);
         rows.push({ kind: "error", text: e.message, ts: e.ts, seq });
         break;
+      // 第 1328 页：截断是收束语义的事实，不是错误——如实一行（措辞与 context.ts 的
+      // truncationNote 同族：说"没说完"，不编"说完了"）。三档 provider 适配器落的事件
+      // 从此在桌面可见（此前渲染层 0 处引用）。
+      case "turn_truncated":
+        flushBuckets(true);
+        rows.push({
+          kind: "notice", tone: "truncated",
+          text: e.outcome === "output_budget"
+            ? "上一条回复因输出预算被截断——那不是完整结论。"
+            : "上一条回复被内容策略中止——那不是完整结论。",
+          ts: e.ts, seq,
+        });
+        break;
       case "agent_status":
         if (isMainSessionTerminalEvent(e)) { flushBuckets(true); interruptTools(); }
         break;
       default: break; // 其余事件类型不成行：clarify/plan 走卡片选择器（pendingClarifyOf/pendingPlanOf）
     }
+    if (boundary !== undefined) showTurnBoundary(boundary, seq);
   }
   // 尾部未结桶（按首 delta 的 seq 归位后与既有行并序——末尾 sort 统一收口）：
   // 运行中 ⇒ live=true 行（追字光标只该亮在正在流的那一段）；会话已停 ⇒ 同样是终稿（live=false），

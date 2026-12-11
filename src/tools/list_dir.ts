@@ -37,7 +37,7 @@ export const list_dir: Tool = {
     const lines: string[] = [];
     for (const entry of shown) {
       const marker = entry.isDirectory() ? "/" : entry.isSymbolicLink() ? "@" : "";
-      let size: string;
+      let size = "-";
       let mtime = "-";
       try {
         const s = await stat(join(abs, entry.name));

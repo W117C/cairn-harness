@@ -24,7 +24,13 @@ import type { LspServerStatusEntry } from "../../../src/tools/lsp";
 import { DEFAULT_SETTINGS } from "../../../src/main/settings";
 import { SECTIONS } from "../src/renderer/components/settings-nav";
 
-const sectionsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url)), "utf8");
+// 第 1070 页：AdvancedSection 按区拆分至 settings/，钉其正文的源文断言随段走（读新文件，不放宽）。
+const advancedSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AdvancedSection.tsx", import.meta.url)), "utf8");
+// 第 1071 页：AboutSection 按区拆分至 settings/，更新源输入框随段走——钉其正文的源文断言读新文件（不放宽）。
+const aboutSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url)), "utf8");
+const uiTextInputSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/ui/index.tsx", import.meta.url)), "utf8");
+// 第 1072 页：patch 白名单等纯函数资产解耦到叶子 settings/provider-assets.ts——钉白名单五键的源文断言随资产走（不放宽）。
+const providerAssetsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/provider-assets.ts", import.meta.url)), "utf8");
 const lspSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/LspStatusRow.tsx", import.meta.url)), "utf8");
 const panelSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/SettingsPanel.tsx", import.meta.url)), "utf8");
 
@@ -67,21 +73,21 @@ describe("高级段的字段真的接上了", () => {
   });
   it("各字段都有控件（记忆/成本/隐私 + 验证与子代理 + 定时并发）", () => {
     for (const key of ["autoMemory", "impactAnalysis", "promptCache", "subagentTools", "autoVerify", "autoVerifyRepair"]) {
-      expect(sectionsSrc, `${key} 缺控件`).toContain(`props.onSaveKey("${key}", next)`);
+      expect(advancedSrc, `${key} 缺控件`).toContain(`props.onSaveKey("${key}", next)`);
     }
-    expect(sectionsSrc).toContain('props.onSaveKey("maxBudgetUsd", r.value)');
-    expect(sectionsSrc).toContain('props.onSaveKey("budgetPricePerMTok", r.value)');
-    expect(sectionsSrc).toContain('props.onSaveKey("scheduleConcurrencyCap", r.value)');
+    expect(advancedSrc).toContain('props.onSaveKey("maxBudgetUsd", r.value)');
+    expect(advancedSrc).toContain('props.onSaveKey("budgetPricePerMTok", r.value)');
+    expect(advancedSrc).toContain('props.onSaveKey("scheduleConcurrencyCap", r.value)');
   });
 
   it("高级段真的渲染出新增控件：三个开关 + 并发上限（默认值来自 settings，不另抄）", () => {
     const html = renderToStaticMarkup(
       <AdvancedSection settings={DEFAULT_SETTINGS} onSaveKey={() => undefined} />,
     );
-    for (const label of ["子代理工具", "收束前补一拍验证", "验证红了自动返修一轮", "同时运行的定时会话上限"]) {
+    for (const label of ["子代理工具", "收束前补一拍验证", "验证红了自动返修一轮", "同时运行的定时任务上限"]) {
       expect(html, `${label} 未渲染`).toContain(label);
     }
-    expect(html).toContain('aria-label="同时运行的定时会话上限"');
+    expect(html).toContain('aria-label="同时运行的定时任务上限"');
     expect(html).toContain(`value="${String(DEFAULT_SETTINGS.scheduleConcurrencyCap)}"`);
     // 三枚开关的缺省态与 DEFAULT_SETTINGS 同源：subagentTools/autoVerify 开、autoVerifyRepair 关。
     const sw = (label: string): string => html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "";
@@ -111,7 +117,8 @@ describe("高级段的字段真的接上了", () => {
     expect(panelSrc).toContain("const saveSettingKey = async");
     expect(panelSrc).toContain("window.agent.setSettings({ [key]: value })");
     // 反向：白名单没有被顺手扩掉（planRequiredByDefault 2026-11-03 出列：方案模式由 agent 自判）
-    expect(sectionsSrc).toContain('export const PANEL_PATCH_KEYS = ["provider", "model", "mode", "theme", "locale"] as const;');
+    // 第 1072 页：白名单随纯函数资产迁到叶子 provider-assets.ts，断言读新落位（值逐字不变）。
+    expect(providerAssetsSrc).toContain('export const PANEL_PATCH_KEYS = ["provider", "model", "mode", "theme", "locale"] as const;');
   });
 });
 
@@ -123,7 +130,7 @@ describe("语言服务器状态进桌面（协议 v52 的 lspStatus）", () => {
     expect(lspSrc).toContain("window.agent.lspStatus()");
     expect(lspSrc).toContain("<Badge>{lspSummary(lsp)}</Badge>");
     // 高级段真的把它挂上了（否则行做出来没人渲染 = 又一处不可达）。
-    expect(sectionsSrc).toContain("<LspStatusRow />");
+    expect(advancedSrc).toContain("<LspStatusRow />");
   });
 
   it("三种「没有可看的读数」分开说，不许糊成一个「无」", () => {
@@ -149,12 +156,12 @@ describe("语言服务器状态进桌面（协议 v52 的 lspStatus）", () => {
 
 describe("更新源不再死胡同", () => {
   it("关于段给更新源输入框（此前只能改 settings.json）", () => {
-    expect(sectionsSrc).toContain("props.onSaveManifest !== undefined &&");
-    expect(sectionsSrc).toContain("aria-label={STR.update.manifestLabel}");
+    expect(aboutSrc).toContain("props.onSaveManifest !== undefined &&");
+    expect(aboutSrc).toContain("ariaLabel={STR.update.manifestLabel}");
   });
 
   it("未配置时明说（不是留个空框让用户猜）", () => {
-    expect(sectionsSrc).toContain("STR.update.manifestEmpty");
+    expect(aboutSrc).toContain("STR.update.manifestEmpty");
   });
 
   it("面板把 settings.updateManifestUrl 传下去并接单键直写", () => {
@@ -163,7 +170,7 @@ describe("更新源不再死胡同", () => {
   });
 
   it("只在值真变了才写（避免每次失焦都写一笔 + 骗一次「已保存」）", () => {
-    expect(sectionsSrc).toContain("if (next !== (props.updateManifestUrl ?? \"\")) props.onSaveManifest?.(next);");
+    expect(aboutSrc).toContain("if (next !== (props.updateManifestUrl ?? \"\")) props.onSaveManifest?.(next);");
   });
 });
 
@@ -183,8 +190,12 @@ describe("parseCapField（并发上限界面侧先拦）", () => {
 
 describe("设置输入框：回车 = 提交（blur 触发既有校验/保存）", () => {
   it("花费上限 / 单价 / 并发上限三个数字框都接了 Enter → blur", () => {
-    const enterBlur = 'onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); } }}';
-    const count = sectionsSrc.split(enterBlur).length - 1;
-    expect(count, "三个高级数字框 + 更新源输入框各一处").toBeGreaterThanOrEqual(4);
+    // 2026-12-02：高级数字框改走 ui/TextInput 的 onEnter（统一守卫）。
+    expect((advancedSrc.match(/<NumberRow/g) ?? []).length, "三个数字框").toBe(3);
+    expect(advancedSrc).toContain("onEnter={() => { props.onCommit(draft); }}");
+    // 2026-12-03：更新源输入框收进 ui/InputRow；Enter 仍落到 blur（随后 onBlur 保存），
+    // 组字守卫由 ui/TextInput 统一承担。
+    expect(aboutSrc, "更新源输入框仍走 Enter → blur").toContain("onEnter={() => { manifestRef.current?.blur(); }}");
+    expect(uiTextInputSrc).toContain('if (event.key === "Enter" && !isCompositionEnter(event, null)) props.onEnter?.();');
   });
 });

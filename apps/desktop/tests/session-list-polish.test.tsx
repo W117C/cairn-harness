@@ -15,7 +15,9 @@ import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 import { readAppSurface } from "./helpers/app-surface";
 
 const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
+const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url)), "utf8");
 const appSrc = readAppSurface();
 
 /** 取 CSS 规则块正文（简单匹配：`.sel {` 到首个 `}`）。 */
@@ -45,7 +47,6 @@ function sidebarHtml(sessions: Parameters<typeof Sidebar>[0]["sessions"]): strin
       running={new Set<string>()}
       waitingIds={new Set<string>()}
       outcomes={new Map<string, "ok" | "failed">()}
-      providerOk={null}
       onOpen={() => undefined}
       onNewTask={() => undefined}
       onOpenPalette={() => undefined}
@@ -100,7 +101,7 @@ describe("③ 时间桶分组标签（今天/昨天/过去7天/更早）", () =>
 
 describe("④ 会话条重命名开态可读（业主截图：只露串中段）", () => {
   it("hover 提示 = 完整会话名 + 动作（先读全文，再决定改不改）", () => {
-    expect(appSrc).toContain("title={`${sessionTitle} · 点按或按 F2 重命名`}");
+    expect(appSrc).toContain('title={STR.sessionHeader.renameHint.replace("{title}", sessionTitle)}');
   });
   it("开态聚焦：全选 + 视口回串首（chat-bar 与侧栏行内两处输入框同修）", () => {
     expect(appSrc).toContain("el.select()");

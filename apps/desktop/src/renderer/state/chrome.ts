@@ -16,35 +16,59 @@ import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/set
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import { initialInspectorOpen } from "../inspector-pref";
+import { appMotionReduced } from "./motion-pref";
+import { getStrings } from "./locale";
 import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
+import type { RightPaneTab } from "../derived/context-pane";
+import {
+  INSPECTOR_SIDEBAR_COLLAPSE_BELOW,
+  RIGHT_DEFAULT_TAB,
+  widthPlanForInspector,
+} from "../derived/skeleton";
+import {
+  clampInspectorRatio,
+  INSPECTOR_LEGACY_WIDTH_KEY,
+  INSPECTOR_MIN_PX,
+  INSPECTOR_RATIO_KEY,
+  inspectorPxForWidth,
+  migrateInspectorWidthToRatio,
+} from "../derived/inspector-ratio";
 import { applyTheme, browserThemeEnv, type ThemePref } from "../theme";
 import { toast } from "../toast";
 import type { ViewMode } from "../view-mode";
 
-/** 侧栏宽度域（2026-10-20 真机还原更正）。
+/** 侧栏宽度域（2026-10-20 真机还原更正；2026-11-20 ADR 0019 1:1 单栏化再更正）。
  * 依据：Claude 桌面端 2.42304.2 真机实测——1100×700 原生窗、2× 截图（2200×1400，
  * 倍率严格 2.0，已用 CGWindowList 独立验证 bounds），侧栏/主区接缝在 y=200/400/900/1300
  * 四个高度**完全一致**落在 x=399–400 ⇒ 侧栏宽 **(399−2)/2 = 198.5pt**。
  * 规范 §3.11 写的 242px 与实测差 −19%，据此改域：缺省取 200（198.5 的整数近似）。
- * 上限保留 280（规范既有上限，不因本轮实测收窄）。 */
-export const SIDEBAR_MIN = 200;
-export const SIDEBAR_MAX = 320;
-export const SIDEBAR_DEFAULT = 256;
+ * 上限保留 280（规范既有上限，不因本轮实测收窄）。
+ * 2026-11-20：窄图标轨（48px 目的地列）下架、会话列吃满栏宽（官方首屏真机对照）——
+ * 三档各让出 48px（旧 200/256/320 + 轨 48 = 248/304/368），列容量与两栏时期持平。 */
+export const SIDEBAR_MIN = 240;
+export const SIDEBAR_MAX = 368;
+export const SIDEBAR_DEFAULT = 260;
 
-/** 主区最小 420 + 检查器最小 320 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。 */
-export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744;
-/** 超宽屏首次进入会话时自动展开检查器（2026-10-27 专注优先）。
- *  1440 逻辑像素仍常见于笔记本内屏：此时默认保持侧栏 + 对话两栏，右栏只在用户
- *  打开窗格或显式触发检查器时出现；外部宽屏才让概览自动进入视野。 */
-export const INSPECTOR_AUTO_OPEN_MIN = 1600;
+/** Read the persisted width without allowing legacy values outside the measured domain. */
+export function sidebarWidthFromStorage(raw: string | null): number {
+  if (raw === null || raw.trim() === "") return SIDEBAR_DEFAULT;
+  const width = Number(raw);
+  if (!Number.isFinite(width) || width <= 0) return SIDEBAR_DEFAULT;
+  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width));
+}
+
+/** 主组窄于「中栏保底 520 + 右栏最小 340 + 分隔条」时，开右栏要先收左侧栏。
+ *  数值只住在 derived/skeleton.ts（ADR 0021 的机器面）——这里转出是给老调用点留的接口，
+ *  不是第二份真相。 */
+export { INSPECTOR_SIDEBAR_COLLAPSE_BELOW };
 
 export interface ChromeDeps {
   /** 错误条（预览启动失败等）。载荷：一句话，或结构化的 SurfaceError（2026-11-02 真机订正）。 */
-  setLastError: (message: string | SurfaceError, sessionId?: string) => void;
+  setLastError: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
   /** 提示条（导出回执等）。 */
-  setLastNotice: (message: string, sessionId?: string) => void;
+  setLastNotice: (message: string, sessionId?: string, workspace?: string | null) => void;
   /** 元素选择信号（⌘⇧S）——草稿簇持有，这里只推它。 */
   setPickSignal: React.Dispatch<React.SetStateAction<number>>;
   /** 当前会话（宽屏首进自动展开检查器的判据）。 */
@@ -66,8 +90,6 @@ export interface ChromeState {
   toggleSidebar: () => void;
   // ── 插件侧栏 ──
   pluginSidebarOpen: boolean;
-  pluginSidebarWidth: number;
-  setPluginSidebarWidthPersist: (width: number) => void;
   togglePluginSidebar: () => void;
   closePluginSidebar: () => void;
   // ── 外观档 ──
@@ -95,6 +117,11 @@ export interface ChromeState {
   inspectorCollapsed: boolean;
   setInspectorCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   inspectorDefault: number;
+  inspectorRatio: number;
+  persistInspectorRatio: (ratio: number) => void;
+  activeRightTab: RightPaneTab;
+  setActiveRightTab: React.Dispatch<React.SetStateAction<RightPaneTab>>;
+  openRightTab: (tab: RightPaneTab) => void;
   inspectorRef: React.MutableRefObject<PanelImperativeHandle | null>;
   inspectorColRef: React.MutableRefObject<HTMLDivElement | null>;
   mainGroupRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -102,6 +129,18 @@ export interface ChromeState {
   revealInspector: () => void;
   revealInspectorRef: React.MutableRefObject<(() => void) | null>;
   toggleInspector: () => void;
+  /** 右栏此刻是覆盖层（宽度让路的最后一步）。 */
+  inspectorOverlay: boolean;
+  // ── 底部终端抽屉 ──
+  terminalDrawer: {
+    open: boolean;
+    mounted: boolean;
+    height: number;
+    toggle: () => void;
+    openDrawer: () => void;
+    close: () => void;
+    persistHeight: (px: number) => void;
+  };
   // ── 窗格集 ──
   paneTabs: PaneKind[];
   setPaneTabs: React.Dispatch<React.SetStateAction<PaneKind[]>>;
@@ -118,7 +157,7 @@ export interface ChromeState {
 }
 
 export function useChrome(deps: ChromeDeps): ChromeState {
-  const { setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef } = deps;
+  const { setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef } = deps;
 
   // 侧栏折叠（渲染态，V1 不落 settings）。
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -132,20 +171,13 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   useEffect(() => {
     try { window.localStorage.setItem("cairn.pluginSidebar", pluginSidebarOpen ? "1" : "0"); } catch { /* current session still works */ }
   }, [pluginSidebarOpen]);
-  const [pluginSidebarWidth, setPluginSidebarWidth] = useState<number>(() => {
-    try {
-      const n = Number(window.localStorage.getItem("cairn.pluginSidebarWidth"));
-      return Number.isFinite(n) && n > 0 ? Math.max(280, Math.min(420, n)) : 340;
-    } catch { return 340; }
-  });
   // 侧栏宽度：可拖拽，持久在 localStorage。
   // 2026-10-20 真机还原更正：Claude 真机实测侧栏 **198.5pt**（1100×700 原生窗 2× 截图，
   // y=200/400/900/1300 四个高度接缝一致）。旧域 240–280（brief 第九节）据此改为
   // 200–280、缺省 200；旧值读回时就地收进新域。
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
-      const raw = Number(window.localStorage.getItem("cairn.sidebar.width"));
-      if (Number.isFinite(raw) && raw > 0) return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, raw));
+      return sidebarWidthFromStorage(window.localStorage.getItem("cairn.sidebar.width"));
     } catch { /* 读不到用缺省 */ }
     return SIDEBAR_DEFAULT;
   });
@@ -161,7 +193,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     const startX = e.clientX;
     const startW = sidebarWidthRef.current;
     let last = startW;
-    // 拖拽期间关掉宽度过渡（2026-10-18）：.side-wrap 上挂着 `transition: width var(--t-fast)`
+    // 拖拽期间关掉宽度过渡（2026-10-18）：.side-wrap 上挂着一层 `--t-fast` 宽度过渡
     // （⌘B 收/开要它），而拖拽是同一个 width 属性逐 pointermove 重写 ⇒ 每次移动都被插值 140ms，
     // 把手肉眼可见地落后于光标、松手又补一段。收/开要过渡、拖拽要即时，靠 data-resizing 分流。
     document.body.dataset.resizing = "sidebar";
@@ -198,7 +230,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     void window.agent.setSettings({ theme: next }).then(() => {
       setThemePref(next);
     }).catch((err: unknown) => {
-      toast.error(`主题切换失败：${err instanceof Error ? err.message : String(err)}`);
+      toast.error(getStrings().footer.themeChangeFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
     });
   }, []);
   // 2026-10-18 字号档应用：与主题同一形制——单一事实源写一个 data 属性，tokens.css 消费。
@@ -223,18 +255,81 @@ export function useChrome(deps: ChromeDeps): ChromeState {
 
   // ── P3-2 右侧检查器（Inspector）：右 Panel 常驻但默认收起；⌘⌥I 开合；打开窗格时自动露出。──
   const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
+  /** 右栏改覆盖层（ADR 0021 宽度让路最后一步）：连左侧栏都让开也放不下时不再挤中栏。 */
+  const [inspectorOverlay, setInspectorOverlay] = useState(false);
   const sidebarAutoCollapsedRef = useRef(false);
   const mainGroupRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<PanelImperativeHandle | null>(null);
   const inspectorColRef = useRef<HTMLDivElement | null>(null);
-  // 检查器宽度跨重启（2026-10-18）：320–420 内才记（0 = 收起不记）；拖动防抖 300ms 再落盘。
-  const [inspectorDefault] = useState<number>(() => {
+  // ── 右侧检查器：比例制（默认 36%，最小 340px，兼容旧像素键一次性迁移）──
+  const [inspectorRatio, setInspectorRatio] = useState<number>(() => {
     try {
-      const n = Number(window.localStorage.getItem("cairn.inspector.width"));
-      return Number.isFinite(n) && n >= 320 && n <= 420 ? Math.round(n) : 360;
-    } catch { return 360; }
+      const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+      const { ratio, migratedFromLegacy } = migrateInspectorWidthToRatio(
+        window.localStorage.getItem(INSPECTOR_RATIO_KEY),
+        window.localStorage.getItem(INSPECTOR_LEGACY_WIDTH_KEY),
+        w,
+      );
+      if (migratedFromLegacy) {
+        window.localStorage.setItem(INSPECTOR_RATIO_KEY, String(ratio));
+        window.localStorage.removeItem(INSPECTOR_LEGACY_WIDTH_KEY);
+      }
+      return ratio;
+    } catch { return 0.36; }
   });
+  const persistInspectorRatio = useCallback((ratio: number): void => {
+    const clamped = clampInspectorRatio(ratio);
+    setInspectorRatio(clamped);
+    try { window.localStorage.setItem(INSPECTOR_RATIO_KEY, String(clamped)); } catch { /* ignore */ }
+  }, []);
+  const [inspectorDefault] = useState<number>(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const px = inspectorPxForWidth(inspectorRatio, w);
+    return px > 0 ? px : INSPECTOR_MIN_PX;
+  });
+  const [activeRightTab, setActiveRightTab] = useState<RightPaneTab>(RIGHT_DEFAULT_TAB);
   const inspectorSaveTimer = useRef<number | null>(null);
+  // ── 底部终端抽屉 ──
+  const [terminalOpen, setTerminalOpen] = useState<boolean>(() => {
+    try {
+      if (window.localStorage.getItem("cairn.terminal.open.v1") === "1") return true;
+      const raw = window.localStorage.getItem("cairn.panes.v1");
+      if (raw !== null) {
+        const list: unknown = JSON.parse(raw);
+        if (Array.isArray(list) && list.includes("terminal")) return true;
+      }
+      return false;
+    } catch { return false; }
+  });
+  const [terminalMounted, setTerminalMounted] = useState<boolean>(terminalOpen);
+  const [terminalHeight, setTerminalHeight] = useState<number>(() => {
+    try {
+      const n = Number(window.localStorage.getItem("cairn.terminal.height.v1"));
+      return Number.isFinite(n) && n >= 140 && n <= 520 ? Math.round(n) : 240;
+    } catch { return 240; }
+  });
+  const openTerminalDrawer = useCallback((): void => {
+    setTerminalMounted(true);
+    setTerminalOpen(true);
+    try { window.localStorage.setItem("cairn.terminal.open.v1", "1"); } catch { /* ignore */ }
+  }, []);
+  const closeTerminalDrawer = useCallback((): void => {
+    setTerminalOpen(false);
+    try { window.localStorage.setItem("cairn.terminal.open.v1", "0"); } catch { /* ignore */ }
+  }, []);
+  const toggleTerminalDrawer = useCallback((): void => {
+    setTerminalOpen((cur) => {
+      const next = !cur;
+      if (next) setTerminalMounted(true);
+      try { window.localStorage.setItem("cairn.terminal.open.v1", next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const persistTerminalHeight = useCallback((px: number): void => {
+    const clamped = Math.min(520, Math.max(140, Math.round(px)));
+    setTerminalHeight(clamped);
+    try { window.localStorage.setItem("cairn.terminal.height.v1", String(clamped)); } catch { /* ignore */ }
+  }, []);
   // 检查器开合状态（2026-10-18）：只记用户显式 ⌘⌥I 的结果；有恢复窗格时窗格优先可见。
   // 用 lazy state，而不是 useRef(IIFE)：useRef 的实参每次渲染都会求值，等于每帧读一次 localStorage。
   const [inspectorPrefSet] = useState<boolean>(() => {
@@ -246,7 +341,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   const [inspectorDefaultOpen] = useState<boolean>(() => {
     try { return window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { return false; }
   });
-  const inspectorAutoOpened = useRef(false);
   // 专注模式（批 101）：只留中栏与输入区。进入时记下侧栏/检查器的开合，退出原样放回；
   // 专注中用户改开侧栏/检查器/窗格 ⇒ 视为放弃专注（不还原旧布局），状态与画面不打架。
   const [focusMode, setFocusMode] = useState(false);
@@ -257,15 +351,31 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     // 专注模式里打开窗格/预览/检查器 = 明确要看右栏：先退出专注（不还原旧布局），再展开。
     exitFocusRef.current();
     const ref = inspectorRef.current;
-    if (ref === null || !ref.isCollapsed()) return;
+    if (ref === null) return;
+    // 意图先落盘：resize 让路读的是「用户想开」而不是此刻几何（挤压会先把列压成 0）。
+    try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* 存不下则本会话内生效 */ }
+    if (!ref.isCollapsed()) return;
     const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
-    if (groupWidth < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
+    const reclaimableSidebar = sidebarCollapsed ? 0 : sidebarWidthRef.current;
+    const plan = widthPlanForInspector(groupWidth, reclaimableSidebar);
+    setInspectorOverlay(plan.overlay);
+    if (plan.overlay) {
+      if (plan.collapseSidebar && !sidebarCollapsed) {
+        sidebarAutoCollapsedRef.current = true;
+        setSidebarCollapsed(true);
+      }
+      // 覆盖层：面板本身不再占布局宽度，内容改由 shell 里的固定浮层渲染。
+      ref.collapse();
+      setInspectorCollapsed(false);
+      return;
+    }
+    if (plan.collapseSidebar) {
       if (!sidebarCollapsed) sidebarAutoCollapsedRef.current = true;
       setSidebarCollapsed(true);
       // 2026-10-20 真机：窄窗（主组 < 744）且侧栏开着时，⌘⌥I 第一次只把 storage 写成 "1"、
       // 宽度仍是 0；再按一次才开。两个 rAF 时侧栏 240ms 收起动画还没走完，expand() 被布局
       // 夹回 0。等过渡落定再 expand（与专注模式退出恢复宽度的 240ms 同口径）。
-      const expandDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
+      const expandDelay = appMotionReduced() ? 0 : 260;
       window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);
       return;
     }
@@ -273,34 +383,26 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, [sidebarCollapsed]);
   const revealInspectorRef = useRef<(() => void) | null>(null);
   revealInspectorRef.current = revealInspector; // 供上方 openPreview 绕开 TDZ 调用
-  // 超宽屏首次进入会话：用户从未显式开合过检查器 ⇒ 自动展开右栏；
-  // 1440 级内屏保持专注两栏，避免检查器在默认视野里抢走 360px。
-  // 用户关过一次（storage="0"）就不再抢——默认值只在「没有偏好」时生效。
-  useEffect(() => {
-    if (activeId === null || inspectorAutoOpened.current) return;
-    inspectorAutoOpened.current = true;
-    if (inspectorPrefSetRef.current) return;
-    // 专注模式的承诺是「只留对话与输入」：自动展开会经 revealInspector 顺手退出专注，
-    // 用户没按任何键却丢了专注。专注期间不抢，退出后用户自己开。
-    if (focusModeRef.current) return;
-    if (window.innerWidth < INSPECTOR_AUTO_OPEN_MIN) return;
-    if (inspectorRef.current?.isCollapsed() ?? true) revealInspector();
-  }, [activeId, revealInspector]);
-  const setPluginSidebarWidthPersist = useCallback((width: number): void => {
-    const next = Math.max(280, Math.min(420, width));
-    setPluginSidebarWidth(next);
-    try { window.localStorage.setItem("cairn.pluginSidebarWidth", String(next)); } catch { /* 存储不可用不阻拖动 */ }
-  }, []);
+  // 插件面板的唯一主场是右栏的「插件」临时页（ADR 0021）：不再是独立的第四列，
+  // 所以这里没有自己的宽度——宽度就是右栏的比例宽。
   const togglePluginSidebar = useCallback((): void => {
-    setPluginSidebarOpen((open) => !open);
-  }, []);
+    if (pluginSidebarOpen && activeRightTab === "plugins") {
+      setPluginSidebarOpen(false);
+      setActiveRightTab(RIGHT_DEFAULT_TAB);
+      return;
+    }
+    setPluginSidebarOpen(true);
+    setActiveRightTab("plugins");
+    revealInspector();
+  }, [pluginSidebarOpen, activeRightTab, revealInspector]);
   const closePluginSidebar = useCallback((): void => {
-    const active = document.activeElement;
-    const fromSidebar = active instanceof HTMLElement && active.closest(".mod-sidebar") !== null;
     setPluginSidebarOpen(false);
-    // 从侧栏内部关闭时把焦点还给标题栏入口；点外部关闭不抢焦点。
-    if (fromSidebar) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[aria-label="工作台工具"]')?.focus() });
-  }, []);
+    if (activeRightTab === "plugins") setActiveRightTab(RIGHT_DEFAULT_TAB);
+    // 从面板内部关闭时把焦点还给「工具」入口；别处关闭不抢焦点。
+    const active = document.activeElement;
+    const fromPanel = active instanceof HTMLElement && active.closest(".context-pane") !== null;
+    if (fromPanel) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[data-workbench-tools-trigger]')?.focus() });
+  }, [activeRightTab]);
   const toggleSidebar = useCallback((): void => {
     exitFocusRef.current();
     const opening = sidebarCollapsed;
@@ -311,6 +413,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       // 2026-10-20：imperative collapse() 不保证触发 Panel onResize ⇒ React 仍以为展开、inert 不上、
       // 窄窗自动收起的侧栏也不回开。显式落状态，别只信 resize 回调。
       setInspectorCollapsed(true);
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* ignore */ }
     }
     setSidebarCollapsed(!sidebarCollapsed);
   }, [sidebarCollapsed]);
@@ -319,40 +422,80 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     exitFocusRef.current();
     const ref = inspectorRef.current;
     if (ref === null) return;
+    // 覆盖层态：顶栏开关 / Esc 都是「关掉它」。此刻面板本来就是 0 宽，
+    // 走下面的 isCollapsed() 分支会把它当成「要打开」而重新露出来。
+    if (inspectorOverlay) {
+      setInspectorOverlay(false);
+      setInspectorCollapsed(true);
+      ref.collapse();
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
+      return;
+    }
     if (ref.isCollapsed()) {
       revealInspector();
       try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* 存不下则忽略 */ }
     } else {
       ref.collapse();
       setInspectorCollapsed(true);
+      setInspectorOverlay(false);
       try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
     }
-  }, [revealInspector]);
-  // 窄窗自动收检查器（2026-10-21 设计重做）：744px 门原先只在「打开检查器」时判，
-  // 窗口从 1440 缩到 880 时检查器仍占 320px，正文会被压到 ~350px（真机实证）。
-  // 只在窗口 resize 时收；侧栏已收起（rail 模式）时跳过——那时检查器仍有空间。
+  }, [revealInspector, inspectorOverlay]);
+
+  // 窗口 resize 时的让路（ADR 0021）：与「打开右栏」读**同一张表**——
+  // 先收左栏 → 再不行改覆盖层 → 都不行才整条收起。旧实现在这一步直接把右栏扔了
+  // （1440 缩到 880 时用户正看着插件页，一缩就没了，回来还得重开）。
   const sidebarCollapsedRef = useRef(sidebarCollapsed);
   sidebarCollapsedRef.current = sidebarCollapsed;
+  const inspectorOverlayRef = useRef(inspectorOverlay);
+  inspectorOverlayRef.current = inspectorOverlay;
   useEffect(() => {
     let timer = 0;
+    let followTimer = 0;
+    const applyPlan = (): void => {
+      const group = mainGroupRef.current;
+      if (group === null) return;
+      // 判据是「用户想开右栏」（落盘的那位），不是此刻的列宽：
+      // 窗口一缩，react-resizable-panels 会先把右列压成 0 —— 那时 isCollapsed() 已经为真，
+      // 拿它判就等于「一缩就放弃」，而契约要求先收左栏。
+      let wantsOpen = false;
+      try { wantsOpen = window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { wantsOpen = false; }
+      if (!wantsOpen) return;
+      const ref = inspectorRef.current;
+      const groupWidth = group.getBoundingClientRect().width;
+      const reclaimableSidebar = sidebarCollapsedRef.current ? 0 : sidebarWidthRef.current;
+      const plan = widthPlanForInspector(groupWidth, reclaimableSidebar);
+      if (plan.collapseSidebar && !sidebarCollapsedRef.current) {
+        sidebarAutoCollapsedRef.current = true;
+        setSidebarCollapsed(true);
+        // 左栏收起是 240ms 过渡：等它落定再判第二次，否则拿的还是旧宽度。
+        window.clearTimeout(followTimer);
+        followTimer = window.setTimeout(applyPlan, 280);
+        return;
+      }
+      setInspectorOverlay(plan.overlay);
+      if (plan.overlay) {
+        ref?.collapse();
+        setInspectorCollapsed(false);
+      } else {
+        if (sidebarAutoCollapsedRef.current && sidebarCollapsedRef.current && groupWidth - sidebarWidthRef.current >= INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
+          sidebarAutoCollapsedRef.current = false;
+          setSidebarCollapsed(false);
+        }
+        if (ref !== null && ref.isCollapsed()) {
+          ref.expand();
+          setInspectorCollapsed(false);
+        }
+      }
+    };
     const onResize = (): void => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const ref = inspectorRef.current;
-        const group = mainGroupRef.current;
-        if (ref === null || group === null || ref.isCollapsed()) return;
-        // rail 模式检查器仍有空间；用 ref 读当前值，effect 只随窗口 resize 重跑，
-        // 不被侧栏/专注模式的状态变化连带触发（评审：否则会把刚恢复的检查器再收掉）。
-        if (sidebarCollapsedRef.current) return;
-        if (group.getBoundingClientRect().width < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
-          ref.collapse();
-          setInspectorCollapsed(true);
-        }
-      }, 180);
+      window.clearTimeout(followTimer);
+      timer = window.setTimeout(applyPlan, 180);
     };
     onResize(); // 冷启动时也要判一次（上次退出时检查器开着、这次从小窗启动）
     window.addEventListener("resize", onResize);
-    return () => { window.clearTimeout(timer); window.removeEventListener("resize", onResize); };
+    return () => { window.clearTimeout(timer); window.clearTimeout(followTimer); window.removeEventListener("resize", onResize); };
   }, []);
   // 专注模式开合（⌘⌥F / 顶栏按钮）：进入 = 收起侧栏与检查器；退出 = 回到进入前的开合。
   // 退出路径只认这一处（⌘⌥F / 按钮）；专注中改开其它 chrome 走 exitFocusRef（不还原）。
@@ -371,7 +514,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
           setInspectorCollapsed(false);
           // 宽度也回到进入前（展开是百分比口径，侧栏同时回开时会重新分配）；等侧栏过渡落定再钉宽。
           if (width !== null) {
-            const restoreDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+            const restoreDelay = appMotionReduced() ? 0 : 240;
             window.setTimeout(() => { ref?.resize(width); }, restoreDelay);
           }
         });
@@ -426,7 +569,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   // 检查器收起 ⇒ 整列 inert（2026-10-18）：屏外控件不许进 Tab 序与无障碍树。
   // 为什么不用 hidden/display:none：那会把 react-resizable-panels 正在做的宽度收起动画
   // 一刀砍掉（⌘⌥I 退化成硬切）。inert 同样移出 Tab 序/无障碍树，但保留布局、过渡照常播完。
-  // 走 setAttribute（同 ModalSurface 的 imperative 口径）——属性在 DOM 层直接落，不依赖 JSX 类型版本。
+  // 走 setAttribute（同 ModalSurface 的 imperative 口径）——@types/react 18.3 没有 inert prop。
   useEffect(() => {
     const el = inspectorColRef.current;
     if (el === null) return;
@@ -446,8 +589,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       const valid = new Set<string>(Object.keys(PANE_META));
       const seen = new Set<string>();
       return list.filter((k): k is PaneKind => {
-        // session 是「⌘+点击某个会话」的临时预览目标，目标本身不落盘；恢复一个空预览没有意义。
-        if (typeof k !== "string" || k === "session" || k === "plugins" || !valid.has(k) || seen.has(k)) return false;
+        if (typeof k !== "string" || k === "session" || k === "plugins" || k === "terminal" || !valid.has(k) || seen.has(k)) return false;
         seen.add(k);
         return true;
       });
@@ -483,17 +625,21 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, []);
   const togglePane = useCallback((kind: PaneKind) => {
     if (kind === "plugins") { togglePluginSidebar(); return; }
+    if (kind === "terminal") { toggleTerminalDrawer(); return; }
     const opening = !paneTabs.includes(kind);
     if (opening) {
       // 记下右栏是「本来开着」还是「为窗格才露出」：关窗格时据此决定收回整栏还是回检查器。
       inspectorRevealedForPanes.current = (inspectorRef.current?.isCollapsed() ?? false) || inspectorRevealedForPanes.current;
       notePaneOpened(kind);
+      if (kind === "file") setActiveRightTab("files");
+      else if (kind === "browser") setActiveRightTab("browser");
+      else if (kind === "changes") setActiveRightTab("changes");
       revealInspector(); // 打开窗格 ⇒ 右栏可见；检查器内容由 data-panes-open 让位（2026-10-24）
     } else if (paneTabs.length === 1 && paneTabs[0] === kind) {
       collapseInspectorIfForPanes(); // 最后一个窗格关掉：右栏是借来的 ⇒ 归还 = 收回
     }
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs.filter((k) => k !== kind) : [...tabs, kind]));
-  }, [paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, collapseInspectorIfForPanes]);
+  }, [paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, toggleTerminalDrawer, collapseInspectorIfForPanes]);
   const closePane = useCallback((kind: PaneKind) => {
     const remaining = paneTabsRef.current.filter((k) => k !== kind);
     setPaneTabs((tabs) => tabs.filter((k) => k !== kind));
@@ -515,16 +661,55 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   /** 「＋」菜单/命令面板用：打开（幂等，不做 toggle）。 */
   const openPane = useCallback((kind: PaneKind): void => {
     if (kind === "plugins") {
+      // 插件页现在是右栏的一条临时页：开它 = 露出右栏并选中那一页（ADR 0021）。
       setPluginSidebarOpen(true);
+      setActiveRightTab("plugins");
+      revealInspector();
       return;
     }
-    // 与 togglePane 开启分支同一笔账：开窗格前右栏若收着，这整条右栏就是为窗格借出的。
+    if (kind === "terminal") {
+      openTerminalDrawer();
+      return;
+    }
     inspectorRevealedForPanes.current = (inspectorRef.current?.isCollapsed() ?? false) || inspectorRevealedForPanes.current;
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs : [...tabs, kind]));
     notePaneOpened(kind);
+    if (kind === "file") setActiveRightTab("files");
+    else if (kind === "browser") setActiveRightTab("browser");
+    else if (kind === "changes") setActiveRightTab("changes");
     revealInspector();
-    // 2026-10-24：reveal 保证右栏可见；栏内检查器内容让位（data-panes-open），窗格占满整条侧栏。
-  }, [notePaneOpened, revealInspector]);
+  }, [notePaneOpened, openTerminalDrawer, revealInspector]);
+
+  const openRightTab = useCallback((tab: RightPaneTab): void => {
+    const ref = inspectorRef.current;
+    const open = inspectorOverlay || (ref !== null && !ref.isCollapsed());
+    if (open && activeRightTab === tab) {
+      setInspectorOverlay(false);
+      ref?.collapse();
+      setInspectorCollapsed(true);
+      try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* ignore */ }
+      return;
+    }
+    setActiveRightTab(tab);
+    if (tab === "changes") {
+      // 改动页由 ChangesPane 直接渲染，不入 paneTabs（避免污染 cairn.panes.v1 与 ⌘\ 关闭顺序）。
+    } else if (tab === "files") {
+      setPaneTabs((tabs) => (tabs.includes("file") ? tabs : [...tabs, "file"]));
+      notePaneOpened("file");
+    } else if (tab === "browser") {
+      setPaneTabs((tabs) => (tabs.includes("browser") ? tabs : [...tabs, "browser"]));
+      notePaneOpened("browser");
+    } else if (tab === "plugins") {
+      setPluginSidebarOpen(true);
+    } else {
+      // 其余临时页（会话预览 / 团队 / 旁聊）：页签存在即窗格开着。
+      setPaneTabs((tabs) => (tabs.includes(tab) ? tabs : [...tabs, tab]));
+      notePaneOpened(tab);
+    }
+    inspectorPrefSetRef.current = true;
+    revealInspector();
+    try { window.localStorage.setItem("cairn.inspector.open.v1", "1"); } catch { /* ignore */ }
+  }, [activeRightTab, inspectorOverlay, notePaneOpened, revealInspector]);
 
   // v6 预览：先开浏览器窗格再起服务（就绪后由快照推着导航）；失败按分类文案落到错误条，
   // 不把「点过一次预览」说成「已经能看了」。
@@ -607,8 +792,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     startSidebarDrag,
     toggleSidebar,
     pluginSidebarOpen,
-    pluginSidebarWidth,
-    setPluginSidebarWidthPersist,
     togglePluginSidebar,
     closePluginSidebar,
     themePref,
@@ -632,6 +815,11 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     inspectorCollapsed,
     setInspectorCollapsed,
     inspectorDefault,
+    inspectorRatio,
+    persistInspectorRatio,
+    activeRightTab,
+    setActiveRightTab,
+    openRightTab,
     inspectorRef,
     inspectorColRef,
     mainGroupRef,
@@ -639,6 +827,16 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     revealInspector,
     revealInspectorRef,
     toggleInspector,
+    inspectorOverlay,
+    terminalDrawer: {
+      open: terminalOpen,
+      mounted: terminalMounted,
+      height: terminalHeight,
+      toggle: toggleTerminalDrawer,
+      openDrawer: openTerminalDrawer,
+      close: closeTerminalDrawer,
+      persistHeight: persistTerminalHeight,
+    },
     paneTabs,
     setPaneTabs,
     notePaneOpened,

@@ -1,13 +1,14 @@
 // 记忆导出真 renderer 冒烟（2026-10-30 · 第 824 页）：
 // 记忆页 -> 点「导出记忆…」-> 主进程 stub 返回路径 -> 页面出回执；确保按钮不是死 chip。
 const { app, BrowserWindow, nativeTheme } = require("electron");
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 const profile = mkdtempSync(join(tmpdir(), "cairn-memory-export-"));
 app.setPath("userData", profile);
 nativeTheme.themeSource = "light";
-app.on("quit", () => rmSync(profile, { recursive: true, force: true }));
+app.on("quit", () => scheduleProfileCleanup(profile));
 const out = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), "cairn-memory-export-smoke-"));
 mkdirSync(out, { recursive: true });
 
@@ -40,7 +41,10 @@ async function main() {
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(1200);
   await win.webContents.focus();
-  check("真指针点记忆目的地", await pointerOn(`document.querySelector('[data-destination="memory"]')`), null);
+  const customizeOpened = await pointerOn(`document.querySelector('[data-row="customize"]')`);
+  const generalReady = await js(`!!document.querySelector('.sp-page [data-capability="memory"]')`);
+  const memoryOpened = await pointerOn(`document.querySelector('[data-capability="memory"]')`);
+  check("真指针经 Customize → General 打开记忆", customizeOpened && generalReady && memoryOpened, { customizeOpened, generalReady, memoryOpened });
   await pause(600);
   const title = await js(`document.querySelector('.page-title')?.textContent ?? document.body.innerText.slice(0, 120)`);
   check("记忆页已打开", String(title).includes("记忆"), title);

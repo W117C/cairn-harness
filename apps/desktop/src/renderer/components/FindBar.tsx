@@ -3,6 +3,7 @@
 // （折叠分支只渲染标题行），按模型行补齐，命中时先展开再定位（第 926 页）。工具行与元信息不参与；
 // 高亮用瞬态 class（900ms 自清），不往 Stream 塞匹配态（查找是读面，不改数据）。
 import type { StreamRow } from "../derived/stream";
+import { openClosedProcessFold, processFoldScrollAnchor } from "../process-fold-dom";
 import { isCompositionEnter } from "../ime";
 import { scrollBehavior } from "../useStickyScroll";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 
 /** 命令式入口：⌘G / ⇧⌘G 在输入框失去焦点后也要能步进（Claude Edit > Find Next/Previous 的标准键）。 */
 import type { FindBarHandle } from "../app-controls";
+import { UiTooltip } from "./ui";
 export type { FindBarHandle } from "../app-controls";
 
 export interface FindBarProps {
@@ -52,15 +54,29 @@ export function foldedHitSeqs(rows: readonly StreamRow[], folded: ReadonlySet<nu
   return out;
 }
 
-function flash(el: HTMLElement): void {
+function scrollAndFlash(el: HTMLElement, anchor: HTMLElement): void {
   // inline: "nearest" ——只定位纵向，不许把祖先（对话列）横向拖走。
-  el.scrollIntoView({ block: "center", behavior: scrollBehavior("smooth"), inline: "nearest" });
+  anchor.scrollIntoView({ block: "center", behavior: scrollBehavior("smooth"), inline: "nearest" });
   const row = el.closest(".row");
   if (!(row instanceof HTMLElement)) return;
   row.classList.remove("find-hit");
   void row.offsetWidth; // 强制重排，让同一个匹配再次跳转也能重播动画
   row.classList.add("find-hit");
   window.setTimeout(() => row.classList.remove("find-hit"), 900);
+}
+
+export function flashFindHit(el: HTMLElement): void {
+  // 2026-12-03：命中在收起态 process-fold 内时，内容 visibility/content-visibility 双隐藏——
+  // 只滚折叠行用户看不到 find-hit。先点开 toggle，下一拍再滚（展开是 React 状态更新）；
+  // 若尚未提交/没有 toggle，closest 仍返回折叠体，退回滚折叠行。
+  if (openClosedProcessFold(el) !== null) {
+    window.setTimeout(() => {
+      const anchor = processFoldScrollAnchor(el) ?? el;
+      scrollAndFlash(el, anchor);
+    }, 0);
+    return;
+  }
+  scrollAndFlash(el, el);
 }
 
 export const FindBar = forwardRef<FindBarHandle, FindBarProps>(function FindBar(props, ref): React.JSX.Element | null {
@@ -85,7 +101,7 @@ export const FindBar = forwardRef<FindBarHandle, FindBarProps>(function FindBar(
     const seqs = foldedHitSeqs(props.rows ?? [], props.foldedRounds ?? NO_FOLDS, value);
     const folded = seqs.map((seq): FindHit => {
       const row = (props.rows ?? []).find((r) => r.seq === seq);
-      const round = row === undefined || row.kind === "tool" || row.kind === "error" ? 0 : row.round;
+      const round = row === undefined || row.kind === "tool" || row.kind === "error" || row.kind === "notice" ? 0 : row.round;
       return { seq, round };
     });
     return [...visible, ...folded];
@@ -96,12 +112,12 @@ export const FindBar = forwardRef<FindBarHandle, FindBarProps>(function FindBar(
     props.onExpandRound?.(round);
     window.setTimeout(() => {
       const el = props.container?.querySelector<HTMLElement>(`[data-event-id="${String(seq + 1)}"] .t`);
-      if (el !== null && el !== undefined) flash(el);
+      if (el !== null && el !== undefined) flashFindHit(el);
     }, 0);
   };
 
   const reveal = (hit: FindHit): void => {
-    if ("el" in hit) { flash(hit.el); return; }
+    if ("el" in hit) { flashFindHit(hit.el); return; }
     revealFolded(hit.seq, hit.round);
   };
 
@@ -152,15 +168,27 @@ export const FindBar = forwardRef<FindBarHandle, FindBarProps>(function FindBar(
       <span className="find-count num" aria-live="polite">
         {query.trim() === "" ? "" : `${String(count === 0 ? 0 : index + 1)}/${String(count)}`}
       </span>
-      <button className="find-btn" aria-label="上一个匹配" title="上一个（⇧⏎）" disabled={count === 0} onClick={() => step(-1)}>
-        <ChevronUp size={13} />
-      </button>
-      <button className="find-btn" aria-label="下一个匹配" title="下一个（⏎）" disabled={count === 0} onClick={() => step(1)}>
-        <ChevronDown size={13} />
-      </button>
-      <button className="find-btn" aria-label="关闭查找" title="关闭（Esc）" onClick={props.onClose}>
-        <X size={13} />
-      </button>
+      <UiTooltip text="上一个（⇧⏎）">
+        {(id) => (
+          <button className="find-btn" aria-label="上一个匹配" aria-describedby={id} disabled={count === 0} onClick={() => step(-1)}>
+            <ChevronUp size={13} />
+          </button>
+        )}
+      </UiTooltip>
+      <UiTooltip text="下一个（⏎）">
+        {(id) => (
+          <button className="find-btn" aria-label="下一个匹配" aria-describedby={id} disabled={count === 0} onClick={() => step(1)}>
+            <ChevronDown size={13} />
+          </button>
+        )}
+      </UiTooltip>
+      <UiTooltip text="关闭（Esc）">
+        {(id) => (
+          <button className="find-btn" aria-label="关闭查找" aria-describedby={id} onClick={props.onClose}>
+            <X size={13} />
+          </button>
+        )}
+      </UiTooltip>
     </div>
   );
 });

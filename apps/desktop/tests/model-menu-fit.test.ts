@@ -5,17 +5,20 @@
 // 超出部分在菜单内滚动；这里钉住算法与接线。
 import { describe, expect, it } from "vitest";
 import { modelMenuLeft, modelMenuMaxHeight, MODEL_MENU_WIDTH } from "../src/renderer/components/ModelPicker";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
+
+const HEADER_HEIGHT = 52;
 
 describe("模型菜单高度", () => {
-  it("按触发条上沿留出标题栏：420 → 376（空屏实测）", () => {
-    expect(modelMenuMaxHeight(420)).toBe(376);
+  it("按 CSS 会话头事实源留出 52px 与 6px 间隙：420 → 362", () => {
+    expect(modelMenuMaxHeight(420, HEADER_HEIGHT)).toBe(362);
   });
 
   it("上限 560，不能用最小高度突破真实可用空间", () => {
-    expect(modelMenuMaxHeight(900)).toBe(560);
-    expect(modelMenuMaxHeight(100)).toBe(56);
-    expect(modelMenuMaxHeight(0)).toBe(0);
+    expect(modelMenuMaxHeight(900, HEADER_HEIGHT)).toBe(560);
+    expect(modelMenuMaxHeight(100, HEADER_HEIGHT)).toBe(42);
+    expect(modelMenuMaxHeight(0, HEADER_HEIGHT)).toBe(0);
+    expect(modelMenuMaxHeight(420, 68)).toBe(346);
   });
 
   it("窗口右沿的触发条：菜单向左让位，右半不再被窗口切掉", () => {
@@ -40,17 +43,25 @@ describe("模型菜单高度", () => {
 
   it("接线：打开时测量可用空间，列表独立滚动，底部控制区可见", () => {
     const picker = readRendererFile("components/ModelPicker.tsx");
-    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight)");
+    expect(picker).toContain("modelMenuLayout(rect.top, rect.bottom, window.innerHeight, currentSessionHeaderHeight())");
+    expect(picker).toContain('getPropertyValue("--session-header-height")');
     // 右沿按最近的裁剪祖先算（右侧窗格打开时主区比窗口窄），不能只看 window.innerWidth。
     expect(picker).toContain("modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left)");
-    expect(picker).toContain("getComputedStyle(el).overflowX");
-    expect(picker).toContain("maxHeight: props.maxHeight");
+    // 2026-12-06（1.5-1）：夹取实现搬到共享 popover-bounds.ts（权限弹层也要用）。
+    // 取料改读**全应用面**：单文件断言在代码搬家那一刻会空过。
+    expect(readAppSurface()).toContain("getComputedStyle(el).overflowX");
+    // 并钉接线：ModelPicker 真的用了共享夹取，不是自己又写一份。
+    expect(picker).toContain("clippingBounds(box.current)");
+    expect(picker).toContain('from "./popover-bounds"');
+    // 2026-11-29 迁移：菜单最大高改为 menuMax 状态（layout.maxHeight 经 setState 下传）。
+    expect(picker).toContain("setMenuMax(layout.maxHeight)");
+    expect(picker).toContain("maxHeight={menuMax}");
     const css = readRendererFile("components/model-menu.css");
-    // 2026-11-04 起 CSS 走 DeepSeek 的 fit-content 宽（240–420 夹取）；JS 侧 MODEL_MENU_WIDTH
-    // 只做右沿夹取的保守假设——夹取只会把菜单往左推，不会越出窗口。
+    // 2026-11-04 起 CSS 走 fit-content 宽（320–400 夹取，第 1342 页随 f0db1f8a 现真值迁移）；
+    // JS 侧只做右沿夹取的保守假设——夹取只会把菜单往左推，不会越出窗口。
     expect(css).toContain("width: fit-content;");
-    expect(css).toContain("min-width: min(240px, calc(100vw - 24px))");
-    expect(css).toContain("max-width: min(420px, calc(100vw - 24px))");
+    expect(css).toContain("min-width: min(320px, calc(100vw - 24px))");
+    expect(css).toContain("max-width: min(400px, calc(100vw - 24px))");
     expect(css).toMatch(/\.mp-pop \.mp-models\s*\{[^}]*min-height: 0;[^}]*overflow-y: auto/s);
     expect(css).toMatch(/\.pop\.mp-pop\.show\s*\{[^}]*overflow: hidden/s);
     expect(css).toContain(".mp-pop .mp-effort");

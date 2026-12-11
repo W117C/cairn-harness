@@ -8,7 +8,7 @@
  * 导入是严格校验：每个已知键类型/枚举/范围不对就整份拒绝（不做「坏的跳过、好的生效」的半套），
  * 未知键忽略并回报——这样新版本导出的备份在旧版本上不会整份失败。
  */
-import { readFileBounded } from "../fs-safe-read.js";
+import { readFile, stat } from "node:fs/promises";
 import {
   DEFAULT_SETTINGS,
   LOCALES,
@@ -133,15 +133,13 @@ export function parsePreferencesImport(raw: unknown): PreferencesImport {
 export async function readPreferencesFile(file: string): Promise<PreferencesImport> {
   let text: string;
   try {
-    // 同一句柄上量、读：stat 与 read 之间路径被换掉时，帽按量过的字节数执行，
-    // 读到的字节也不会超过它（CodeQL js/file-system-race）。
-    const read = await readFileBounded(file, PREFERENCES_MAX_BYTES);
-    if (!read.ok) {
-      if (read.reason === "not-file") return { ok: false, error: "选择的不是文件" };
-      if (read.reason === "too-large") return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
-      throw new Error(read.reason === "missing" ? "文件不存在" : "读取失败");
-    }
-    text = read.bytes.toString("utf8");
+    const info = await stat(file);
+    if (!info.isFile()) return { ok: false, error: "选择的不是文件" };
+    if (info.size > PREFERENCES_MAX_BYTES) return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
+    text = await readFile(file, "utf8");
+    // 读后复查（CodeQL js/file-system-race，2026-11-13）：stat 限长与读取之间文件可能被换大
+    // ⇒ 边界必须在读到的**实际内容**上再判一次，不靠读之前的那次 stat。
+    if (Buffer.byteLength(text, "utf8") > PREFERENCES_MAX_BYTES) return { ok: false, error: `偏好备份过大（上限 ${String(PREFERENCES_MAX_BYTES)} 字节）` };
   } catch (err) {
     return { ok: false, error: `读取偏好备份失败：${err instanceof Error ? err.message : String(err)}` };
   }

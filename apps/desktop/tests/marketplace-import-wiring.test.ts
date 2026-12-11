@@ -5,6 +5,12 @@ import { IPC_PROTOCOL_VERSION } from "../../../src/main/ipc-protocol";
 import { INVOKE_CHANNELS } from "../src/main/channels";
 
 function repo(rel: string): string {
+  if (rel === "../src/main/index.ts") {
+    return [
+      readFileSync(fileURLToPath(new URL("../src/main/index.ts", import.meta.url)), "utf8"),
+      readFileSync(fileURLToPath(new URL("../src/main/plugin-ipc.ts", import.meta.url)), "utf8"),
+    ].join("\n");
+  }
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 }
 
@@ -24,8 +30,8 @@ const IMPORT_CHANNELS = {
 } as const;
 
 describe("plugin marketplace import and update IPC wiring", () => {
-  it("exposes the unified import, update, check, picker, and config surface at protocol v51", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(53);
+  it("exposes the unified import, update, check, picker, and config surface at the current protocol", () => {
+    expect(IPC_PROTOCOL_VERSION).toBe(89);
     const channels = INVOKE_CHANNELS as Record<string, string>;
     for (const [key, channel] of Object.entries(IMPORT_CHANNELS)) {
       expect(channels[key]).toBe(channel);

@@ -1,20 +1,9 @@
-// 命令动作的**统一前置门**（2026-10-20 独立评审追出的 HIGH 的修法这一半）。
-//
-// 缺陷形状：macOS 上 `registerAccelerator:false` 是**空操作**（Electron 自己的 typings 标着
-// `@platform linux,win32`）⇒ 菜单里那把"渲染层拥有键位"的项照样被系统注册 ⇒
-// macOS 把键交给菜单、渲染层 keydown 根本不响 ⇒ **菜单路径绕过了 keydown 那道浮层门**。
-// 实测形状：确认卡开着时按 ⌘W ⇒ 会话被关掉，而那张卡还开着。
-//
-// 修法：键盘路径与菜单路径走**同一道门**（`src/renderer/command-gate.ts`）。
-// 本份判卷是**行为面**：DOM 以**可注入的假身**喂进去（桌面端那套 vitest 是 node 环境、
-// 不装 jsdom ⇒ 判据要能不依赖真 DOM 才跑得起来），判断本身是纯函数。
-// 另配一条**接线钉**：App 的两条入口都必须走这道门（不许各写一份判断）。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+
 import { afterAll, describe, expect, it } from "vitest";
 import {
   CARET_YIELDING_COMMANDS,
   commandAllowed,
+  floatingSurfaceOpen,
   overlayBlocked,
   readGateInput,
   type GateDom,
@@ -39,10 +28,13 @@ afterAll(() => {
   else delete g.Element;
 });
 
-/** 假 DOM：回答门真正问的几件事（模态面 / 可编辑焦点 / 自持 Esc 的焦点）。 */
-function fakeDom(opts: { modal?: boolean; editable?: boolean; composer?: boolean; escOwns?: boolean } = {}): GateDom {
+/** 假 DOM：回答门真正问的几件事（模态面 / 浮层 / 可编辑焦点 / 自持 Esc 的焦点）。 */
+function fakeDom(opts: { modal?: boolean; editable?: boolean; composer?: boolean; escOwns?: boolean; floating?: boolean } = {}): GateDom {
   return {
-    querySelector: (selectors: string) => (opts.modal === true && selectors.includes("modal-surface") ? {} : null),
+    querySelector: (selectors: string) =>
+      (opts.modal === true && selectors.includes("modal-surface")) || (opts.floating === true && selectors.includes("pop.show"))
+        ? {}
+        : null,
     activeElement: opts.editable === true || opts.composer === true || opts.escOwns === true
       ? new FakeElement(opts.editable === true || opts.composer === true, opts.escOwns === true, opts.composer === true)
       : null,
@@ -81,6 +73,16 @@ describe("命令门：浮层与焦点（键盘路径与菜单路径共用）", (
     expect(overlayBlocked(readGateInput(false, fakeDom()))).toBe(false);
     expect(overlayBlocked(readGateInput(false, fakeDom({ modal: true })))).toBe(true);
     expect(overlayBlocked(readGateInput(true, fakeDom()))).toBe(true);
+  });
+
+  it("会自己关自己的浮层（第 1312 页）：全局智慧停止与放大窗格读同一处", () => {
+    expect(floatingSurfaceOpen(fakeDom())).toBe(false);
+    expect(floatingSurfaceOpen(fakeDom({ floating: true }))).toBe(true);
+    const src = appSrc();
+    // 选择器只在 command-gate.ts 定义一次；两个消费者都走函数，不各抄一份。
+    expect(src).toContain("export function floatingSurfaceOpen");
+    expect(src).toContain("if (floatingSurfaceOpen()) return;");
+    expect(src).toContain("gate.modalSurfaceOpen || gate.escOwnsTarget || floatingSurfaceOpen()");
   });
 
   it("模态面在场 ⇒ 菜单命令不动作（那正是 ⌘W 关掉会话、而确认卡还开着那个形状）", () => {

@@ -4,12 +4,13 @@
 // `runKey(workspace, sid)`（限定键），曾经这里按**裸 sid** 读 ⇒ 读到 undefined ⇒ `?? []`
 // ⇒ `promoteQueued([], i)` 得 `[]` ⇒ 写回空表 ⇒ **整条队列被静默清空**。
 // 从现在起：本文件所有 `queue.current.get` 都只吃 `runKey(...)`；改动请同步跑 queue-key 判卷。
-import type { MutableRefObject } from "react";
+import { lazy, Suspense, type ComponentProps, type MutableRefObject } from "react";
 import { dropQueued, editQueued, moveQueued, promoteQueued, type QueuedSend } from "../send-queue";
 import { runKey } from "../state/session-identity";
-import { SendQueueStrip } from "../components/SendQueueStrip";
+import type { SendQueueStrip as SendQueueStripComponent } from "../components/SendQueueStrip";
+const SendQueueStrip = lazy(() => import("../components/SendQueueStrip").then((m) => ({ default: m.SendQueueStrip })));
 
-export function QueueDock(props: {
+type QueueDockProps = {
   activeId: string;
   activeWorkspace: string | null;
   queue: MutableRefObject<Map<string, QueuedSend[]>>;
@@ -23,7 +24,14 @@ export function QueueDock(props: {
   setQueueFor: (sid: string, list: QueuedSend[], workspace?: string | null) => void;
   cancelRunHeal: (sid: string, workspace?: string | null) => void;
   resumeQueueFor: (sid: string, workspace?: string | null) => void;
-}) {
+  /** 队列整条移除后焦点落回输入框（行内控件已卸载，焦点不该掉回 body）；缺省不搬。 */
+  onFocusFallback?: () => void;
+};
+
+export type QueueStripProps = ComponentProps<typeof SendQueueStripComponent>;
+
+/** 队列条的纯接线：与懒加载外壳分开，判卷可直接验证真实 props 与回调。 */
+export function queueDockStripProps(props: QueueDockProps): QueueStripProps {
   // 打断并发送 / 移出 / 编辑：都按目标会话的限定键读当前表，再交给纯函数改一条。
   const items = props.queue.current.get(runKey(props.activeWorkspace, props.activeId)) ?? [];
   const blocked = props.queueLoading || props.queueSaving === true;
@@ -42,31 +50,38 @@ export function QueueDock(props: {
     props.setQueueFor(sid, change(current, at), props.activeWorkspace);
     return true;
   };
+  return {
+    items,
+    running: props.running,
+    sendNowEnabled,
+    disabled: blocked,
+    saving: props.queueSaving,
+    saveFailed: props.queueSaveFailed,
+    onRetrySave: () => {
+      if (!blocked) props.setQueueFor(props.activeId, props.queue.current.get(runKey(props.activeWorkspace, props.activeId)) ?? [], props.activeWorkspace);
+    },
+    onInterruptSend: (index) => {
+      if (blocked) return;
+      /** 「立即」：先把它提到队首，再派它——运行中打断本轮（cancelRunHeal：陈旧旗时摘旗
+       *  并把这条当场派出去，不再是死点）；不运行走「继续发送」同一条路（队列头即它）。 */
+      if (!editAt(index, (list, at) => promoteQueued(list, at))) return;
+      if (props.running) props.cancelRunHeal(props.activeId, props.activeWorkspace);
+      else if (resumeEligible) props.resumeQueueFor(props.activeId, props.activeWorkspace);
+    },
+    onRemove: (index) => { editAt(index, (list, at) => dropQueued(list, at)); },
+    onEdit: (index, text) => { editAt(index, (list, at) => editQueued(list, at, text)); },
+    onMove: (index, delta) => { editAt(index, (list, at) => moveQueued(list, at, delta)); },
+    onFocusFallback: props.onFocusFallback,
+    ...(!props.running && !blocked && !props.pendingSend && props.pendingClarify === null && props.pendingPlan === null
+      ? { onResume: () => { props.resumeQueueFor(props.activeId, props.activeWorkspace); } }
+      : {}),
+  };
+}
+
+export function QueueDock(props: QueueDockProps) {
   return (
-    <SendQueueStrip
-      items={items}
-      running={props.running}
-      sendNowEnabled={sendNowEnabled}
-      disabled={blocked}
-      saving={props.queueSaving}
-      saveFailed={props.queueSaveFailed}
-      onRetrySave={() => {
-        if (!blocked) props.setQueueFor(props.activeId, props.queue.current.get(runKey(props.activeWorkspace, props.activeId)) ?? [], props.activeWorkspace);
-      }}
-      onInterruptSend={(index) => {
-        if (blocked) return;
-        /** 「立即」：先把它提到队首，再派它——运行中打断本轮（cancelRunHeal：陈旧旗时摘旗
-         *  并把这条当场派出去，不再是死点）；不运行走「继续发送」同一条路（队列头即它）。 */
-        if (!editAt(index, (list, at) => promoteQueued(list, at))) return;
-        if (props.running) props.cancelRunHeal(props.activeId, props.activeWorkspace);
-        else if (resumeEligible) props.resumeQueueFor(props.activeId, props.activeWorkspace);
-      }}
-      onRemove={(index) => { editAt(index, (list, at) => dropQueued(list, at)); }}
-      onEdit={(index, text) => { editAt(index, (list, at) => editQueued(list, at, text)); }}
-      onMove={(index, delta) => { editAt(index, (list, at) => moveQueued(list, at, delta)); }}
-      {...(!props.running && !blocked && !props.pendingSend && props.pendingClarify === null && props.pendingPlan === null
-        ? { onResume: () => { props.resumeQueueFor(props.activeId, props.activeWorkspace); } }
-        : {})}
-    />
+    <Suspense fallback={null}>
+      <SendQueueStrip {...queueDockStripProps(props)} />
+    </Suspense>
   );
 }

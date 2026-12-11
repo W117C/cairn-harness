@@ -3,7 +3,7 @@
 // （判卷资产原样保留）；新增面全部纯函数、无 React 依赖、可判卷。
 import { runKey } from "./state/session-identity";
 import type { SessionInfoPayload } from "../../../../src/main/ipc-protocol";
-import { STR } from "./strings";
+import { STR, type StringCatalog } from "./strings";
 
 /** host.listSessions() 的 desktop 扩展形状：每条带归属工作区（T1 合并清单的归组标记）。 */
 export type WorkspaceSession = SessionInfoPayload & { workspace: string };
@@ -112,11 +112,12 @@ export interface ProjectMenuItem {
 export function projectMenuItems(
   session: { projectId?: string },
   projects: readonly { id: string; name: string }[],
+  strings: StringCatalog = STR,
 ): ProjectMenuItem[] {
   if (projects.length === 0) return [];
   const items: ProjectMenuItem[] = projects.map((p) => ({ projectId: p.id, label: p.name }));
   if (session.projectId !== undefined && session.projectId !== "") {
-    items.push({ projectId: null, label: STR.sessionProject.unassign });
+    items.push({ projectId: null, label: strings.sessionProject.unassign });
   }
   return items;
 }
@@ -232,7 +233,24 @@ export const SESSION_FILTERS = [
   { id: "scheduled", label: STR.filter.scheduled },
 ] as const;
 
+const SESSION_FILTER_BY_ID = new Map(SESSION_FILTERS.map((f) => [f.id, f] as const));
+
+/** 筛选 id → 元数据（菜单/按钮共用；未知 id 回退第一项，保持旧行为）。 */
+export function sessionFilterInfo(id: SessionFilterId): (typeof SESSION_FILTERS)[number] {
+  return SESSION_FILTER_BY_ID.get(id) ?? SESSION_FILTERS[0];
+}
+
 export type SessionFilterId = (typeof SESSION_FILTERS)[number]["id"];
+
+/** 启动时恢复上次筛选（Sidebar 的 `cairn.sidebar.filter.v1`）。
+ *  `running` 是进程内实时态：重启后运行集必然为空，恢复它只会把侧栏开成空列表
+ *  （2026-12-03 业主截图 20.19.25 的根因）⇒ 启动时回落 `all`；其余筛选照旧持久化，
+ *  运行中切换（changeFilter 写入）行为不变。 */
+export function restoredSessionFilter(saved: string | null): SessionFilterId {
+  if (saved === "running") return "all";
+  return SESSION_FILTERS.some((f) => f.id === saved) ? (saved as SessionFilterId) : "all";
+}
+
 
 export const SESSION_FILTER_NOTE = STR.filter.note;
 
@@ -264,4 +282,41 @@ export function filterSessions<T extends { id: string; title?: string; pinned?: 
   input: { search: string; filter: SessionFilterId; running?: ReadonlySet<string> },
 ): T[] {
   return sessions.filter((s) => matchSession(s, input));
+}
+
+/** 侧栏筛选菜单的计数：一次遍历，与 matchSession(search 空) 同口径。 */
+export function countSessionsByFilter(
+  sessions: readonly { id: string; workspace?: string; pinned?: boolean; archived?: boolean; origin?: "scheduled" }[],
+  running: ReadonlySet<string>,
+): Record<SessionFilterId, number> {
+  const counts: Record<SessionFilterId, number> = { all: 0, running: 0, pinned: 0, archived: 0, scheduled: 0 };
+  for (const s of sessions) {
+    counts.all += 1;
+    if (running.has(runKey(s.workspace, s.id))) counts.running += 1;
+    if (s.pinned === true) counts.pinned += 1;
+    if (s.archived === true) counts.archived += 1;
+    if (s.origin === "scheduled") counts.scheduled += 1;
+  }
+  return counts;
+}
+
+/** 会话缺省名的形状（`createSession` 的 id 就是它，见 kernel-host 的 host 级唯一段）：
+ *  `会话 2026-12-02 22:06:27 #1`，撞名时再加 ` (2)`。
+ *
+ *  为什么要在**显示层**认出它：这个串同时是会话 id / JSONL 文件名 / 归属表键，
+ *  改它会动身份（跨工作区唯一、磁盘残留避让、CLI 续跑全都指着它）。而它做标题很难看：
+ *  含旧术语「会话」、一个与下面「刚刚」重复的时间戳、一个用户无从解读的序号。
+ *  所以 id 一个字不动，只在**给人看的地方**换成「新任务」。 */
+const PLACEHOLDER_TITLE = /^会话 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: #\d+(?: \(\d+\))?)?$/;
+
+/** 这条会话还没有人给它起过名（或缺记录）。 */
+export function isPlaceholderSessionTitle(id: string, title: string | undefined): boolean {
+  const t = title?.trim() ?? "";
+  return t === "" || t === id || PLACEHOLDER_TITLE.test(t);
+}
+
+/** 显示用标题：占位名一律换成 `untitled`（弱化色由调用方加类）。
+ *  重名不加序号——两条「新任务」靠第二行的相对时间区分，序号只会变成新的噪音。 */
+export function sessionTitleOf(s: { id: string; title?: string }, untitled: string): string {
+  return isPlaceholderSessionTitle(s.id, s.title) ? untitled : (s.title ?? untitled);
 }

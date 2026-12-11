@@ -2,7 +2,7 @@
 // 断言面（任务书任务 3/5/6/7 明确要求落在本脚本的条目）：
 //   A 容器与发现：三级作用域 / 散装 skill / manifest 超集（未知字段警告不阻断）/ 失败隔离 / JS 入口拒载
 //   B skill：路由清单超 1536 截断 / 触发后全文进上下文（runAgent 事件流实证）/ 压缩重挂不超预算
-//   C hook：exit 2 真的阻断该次工具调用 / JSON decision 放行 / 超时被强杀（引擎级精确计时）
+//   C hook：exit 2 真的阻断该次工具调用 / JSON decision 放行 / PreToolUse 策略故障（含超时）fail-closed
 //   D 信任门：未信任时 hook 不执行、MCP 不连接（只列出）；信任后同样样本开始生效（决议持久化）
 //   E MCP：tools/list 进注册表且名字为 scoped 形态 / tools/call 结果回传 / 权限门对 MCP 工具同样生效（deny 规则）
 //          / §11.7.2 注解分级（无注解按写处理、只读档只放行带 readOnlyHint 的）
@@ -29,16 +29,6 @@ import type { PermissionMode } from "../src/permissions";
 const ROOT = process.cwd();
 const FX = join(ROOT, "fixtures", "plugins");
 
-/** 信任表必须落在工作区之外（与 PluginRuntime 的 F2 守卫同一口径）。
- *  检查脚本自己也得遵守：把 trust.json 塞进临时 workspace 会让 A 段在装载前就拒载。 */
-let trustRoot = "";
-let trustSeq = 0;
-function trustFileFor(tag: string): string {
-  if (trustRoot === "") throw new Error("trustRoot 未初始化");
-  trustSeq++;
-  return join(trustRoot, tag + "-" + String(trustSeq) + ".json");
-}
-
 let pass = 0;
 let fail = 0;
 /** 未证项（联网/凭据限制导致断言没跑到）——显式列出，绝不等于通过。 */
@@ -58,6 +48,15 @@ function assert(cond: boolean, name: string, detail?: string): void {
 
 function fx(...parts: string[]): string {
   return join(FX, ...parts);
+}
+
+// F2 余项（2026-11-12）：信任表位于工作区内 = 项目给自己签发信任，运行时直接 fail-loud。
+// 本脚本所有场景的 workspace 都是临时工作区，所以信任表统一放在**同级的独立 tmp 目录**，
+// 否则场景一开跑就被守卫拒掉（旧写法 8 处全在工作区内）。
+let trustRoot: string | null = null;
+async function trustPath(tag: string): Promise<string> {
+  if (trustRoot === null) trustRoot = await mkdtemp(join(tmpdir(), "m2e-check-trust-"));
+  return join(trustRoot, tag + ".json");
 }
 
 /** 临时工作区 .agent/plugins/echo-suite 用符号链接指回 fixtures（判卷不复制、不污染；
@@ -109,7 +108,6 @@ function resultOf(events: AgentEvent[], callId: string): { ok: boolean; output: 
 async function main(): Promise<void> {
   console.log("== M2e plugins-check ==");
   const scratch = await mkdtemp(join(tmpdir(), "m2e-check-scratch-"));
-  trustRoot = await mkdtemp(join(tmpdir(), "m2e-check-trust-"));
 
   // ---- A 容器与发现 ----
   console.log("-- A 容器与发现（三级作用域 / 超集 / 隔离 / 拒载）--");
@@ -120,7 +118,7 @@ async function main(): Promise<void> {
       looseRoots: [fx("loose")],
       workspace: scratch,
       pluginDataRoot: join(scratch, "data-a"),
-      trustFile: trustFileFor("a"),
+      trustFile: await trustPath("a"),
     });
     assert(rt.manifest.plugins.some((p) => p.name === "hello-plugin" && p.scope === "user"), "A1 用户级作用域发现（user/plugins）");
     assert(rt.manifest.plugins.some((p) => p.name === "echo-suite" && p.scope === "project"), "A2 项目级作用域发现（.agent/plugins）");
@@ -148,7 +146,7 @@ async function main(): Promise<void> {
     assert(r.truncated && r.text.length <= SKILL_ROUTING_CHAR_LIMIT, "B1 清单超 1536 字符被截断（len=" + String(r.text.length) + "）");
     // 触发全文：runAgent 事件流实证（信任预置 → skill 工具在统一注册表）
     const wsB = await makeWorkspace("skill");
-    const trustB = trustFileFor("b");
+    const trustB = await trustPath("b");
     await new TrustStore(trustB).decide(wsB.pluginRoot, true, await pluginFingerprint(wsB.pluginRoot));
     const evB = await run(wsB.ws, "skill-flow.jsonl", trustB, "skill");
     const res = resultOf(evB, "c-skill");
@@ -198,7 +196,7 @@ async function main(): Promise<void> {
   console.log("-- C hook（exit2 阻断 / JSON 放行 / 超时强杀）--");
   {
     const wsC = await makeWorkspace("hook");
-    const trustC = trustFileFor("c");
+    const trustC = await trustPath("c");
     await new TrustStore(trustC).decide(wsC.pluginRoot, true, await pluginFingerprint(wsC.pluginRoot));
     const t0 = Date.now();
     const evC = await run(wsC.ws, "hook-flow.jsonl", trustC, "hook");
@@ -208,7 +206,11 @@ async function main(): Promise<void> {
     const allowed = resultOf(evC, "c-glob");
     assert(allowed !== null && allowed.ok && !allowed.output.startsWith("[hook blocked]") && allowed.output.includes("[hook] hookctx:post-tooluse"), "C2 stdout JSON decision 放行 + PostToolUse 上下文回注 tool_result 尾部");
     const slow = resultOf(evC, "c-slow");
-    assert(slow !== null && slow.output.includes("unknown tool: slow_tool"), "C3 超时 hook 非阻塞（loop 继续，工具照常走注册表查表）");
+    // 2026-11-27 `acf840b4` 的安全契约：PreToolUse 的任何策略故障（超时/非零退出/拒跑）fail-closed。
+    // C4/C5 仍分别钉「确实等满窗口」与「SIGKILL 强杀」；这一条钉的是**阻断且理由可见**，
+    // 而不是旧契约的「超时后继续跑到 unknown tool」。
+    assert(slow !== null && !slow.ok && slow.output.startsWith("[hook blocked]") && slow.output.includes("超时被强杀"),
+      "C3 超时 hook fail-closed（PreToolUse 策略故障阻断，理由可见）", slow?.output);
     assert(elapsed >= 900, "C4 超时 hook 确实等待了 timeout 窗口（1s，总耗时 " + String(elapsed) + "ms）");
     // 引擎级强杀断言（精确计时 + SIGKILL 证据）
     const rtC = await PluginRuntime.load({
@@ -255,7 +257,7 @@ async function main(): Promise<void> {
     // 宿主总开关：开着，但表里没有自带服务器 ⇒ 出现的服务器只可能来自插件那条路。
     await mkdir(join(wsLsp.ws, ".agent"), { recursive: true });
     await writeFile(join(wsLsp.ws, ".agent", "lsp.json"), JSON.stringify({ lsp: {} }), "utf8");
-    const trustLsp = trustFileFor("lsp");
+    const trustLsp = await trustPath("lsp");
     await new TrustStore(trustLsp).decide(wsLsp.pluginRoot, true, await pluginFingerprint(wsLsp.pluginRoot));
     const rtLsp = await PluginRuntime.load({
       projectPluginsDir: join(wsLsp.ws, ".agent", "plugins"),
@@ -279,7 +281,7 @@ async function main(): Promise<void> {
   console.log("-- D 信任门（未信任只列出 / 信任后生效）--");
   {
     const wsD = await makeWorkspace("trust");
-    const trustD = trustFileFor("d");
+    const trustD = await trustPath("d");
     // 未信任：hook 不执行（read_file 真执行了，未被 [hook blocked]）、MCP 不连接
     const evD1 = await run(wsD.ws, "hook-flow.jsonl", trustD, "untrusted");
     const unblocked = resultOf(evD1, "c-read");
@@ -314,7 +316,7 @@ async function main(): Promise<void> {
   console.log("-- E MCP（scoped 名 / call 回传 / 权限门）--");
   {
     const wsE = await makeWorkspace("mcp");
-    const trustE = trustFileFor("e");
+    const trustE = await trustPath("e");
     await new TrustStore(trustE).decide(wsE.pluginRoot, true, await pluginFingerprint(wsE.pluginRoot));
     const rtE = await PluginRuntime.load({
       projectPluginsDir: join(wsE.ws, ".agent", "plugins"),
@@ -377,7 +379,7 @@ async function main(): Promise<void> {
 
   // 收尾
   await rm(scratch, { recursive: true, force: true });
-  await rm(trustRoot, { recursive: true, force: true });
+  if (trustRoot !== null) await rm(trustRoot, { recursive: true, force: true }).catch(() => {});
   console.log("");
   if (unverified.length > 0) {
     console.log("未证项（连网/凭据限制，未跑到的断言——不等于通过）：");
@@ -398,7 +400,19 @@ async function main(): Promise<void> {
 
 function git(args: string[]): Promise<void> {
   return new Promise((resolveP, rejectP) => {
-    execFile("git", args, { timeout: 180_000 }, (err) => (err ? rejectP(err) : resolveP()));
+    // 单源 60s 是**网络可达性探测的预算**，不是克隆性能目标：60s 还拉不下来的源按不可达处理
+    // （走下面的「未证」分支，不假红也不静默绿）。旧值 180s × 2 源 × 重试一次会把一道 15s 的门拖成 5min。
+    execFile("git", args, { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (err) => (err ? rejectP(err) : resolveP()));
+  });
+}
+
+/** 10s 可达性预检：离线/被墙时不要拿 60s×2 的克隆超时去等。
+ *  预检失败 = 该源按不可达处理（下面的克隆根本不跑），与「克隆失败」同一个「未证」出口。 */
+function gitReachable(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile("git", ["ls-remote", "--exit-code", url], { timeout: 10_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (err) => resolve(!err));
   });
 }
 
@@ -463,6 +477,10 @@ async function darkBox(): Promise<void> {
   };
   let cloned = 0;
   for (const [url, name] of repos) {
+    if (!(await gitReachable(url))) {
+      console.log("  ⚠️  暗卷源 " + name + " 不可达（10s preflight）→ 跳过克隆");
+      continue;
+    }
     const minSkills = name === "anthropics-skills" ? MIN_SKILLS : 0;
     const attempt = async (): Promise<boolean> => {
       await git(["clone", "--depth", "1", "--filter=blob:none", url, join(target, name)]);
@@ -555,7 +573,7 @@ async function darkBox(): Promise<void> {
       projectPluginsDir: join(target, "community-plugins"),
       workspace: target,
       pluginDataRoot: join(target, ".plugin-data"),
-      trustFile: trustFileFor("testdino"),
+      trustFile: await trustPath("f3"),
     });
     const td = rt.manifest.plugins.find((p) => p.name === "testdino");
     assert(td !== undefined && td.skills.length === 7, "F3 testdino 7 个 skill 免改加载", "实际 " + String(td?.skills.length ?? 0));
@@ -669,7 +687,7 @@ async function darkBox(): Promise<void> {
       looseRoots: [skillsRoot],
       workspace: target,
       pluginDataRoot: join(target, ".plugin-data-2"),
-      trustFile: trustFileFor("skills"),
+      trustFile: await trustPath("f18"),
     });
   } catch {
     rt2 = null;
@@ -714,8 +732,7 @@ async function darkBox(): Promise<void> {
   }
 }
 
-main().catch(async (err) => {
+main().catch((err) => {
   console.error("plugins-check 异常:", err);
-  if (trustRoot !== "") await rm(trustRoot, { recursive: true, force: true }).catch(() => {});
   process.exit(1);
 });

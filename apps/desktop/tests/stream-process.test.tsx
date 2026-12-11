@@ -1,3 +1,4 @@
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -23,21 +24,42 @@ describe("消息过程摘要的真实状态", () => {
       tool({ seq: 1, tool: "run_shell", summary: "pnpm test", pending: true }),
     ]} view="normal" />);
     expect(html).toContain("执行中 · 运行 pnpm test");
-    // 2026-11-02：失败数与总数合成一句（见 tool-group-label）。
-    expect(html).toContain("1 次工具失败（共 2 次）");
+    // 2026-12-08 Codex 过程带：多类动作以「 · 」分隔聚合动词短语并附失败数与计数。
+    expect(html).toContain("读取了文件 · 运行了命令 · 1 次失败");
+    expect(html).toContain('class="tool-group-count">(2)</span>');
     // 2026-11-01 真机缺陷 1：收起卡不再摆机器面原文（原样是写给模型读的解释面），
     // 只给一行人话；原文仍可达——悬停提示（title）里给截断版。
-    expect(html).toContain("read_file 调用失败");
+    expect(html).toContain("读取未能完成");
     expect(html).toContain("原始报错：Permission denied: src/example.ts");
-    expect(html).toMatch(/class="tool-group-body" hidden=""/);
+    // 2026-11-17：折叠体改 Grid 0fr→1fr 折叠过渡（与思考体同一套手感），hidden 属性换成
+    // aria-hidden + CSS visibility 延迟（收起动画结束后正文按钮不再被 Tab 到）。
+    expect(html).toMatch(/class="tool-group-body" aria-hidden="true"/);
+    const css = readWorkbenchStyles();
+    expect(css).toMatch(/\.tool-group-body\s*\{[^}]*grid-template-rows:\s*0fr/s);
+    expect(css).toMatch(/\.tool-group-body\s*\{[^}]*visibility:\s*hidden/s);
   });
 
   it("历史思考只显示记录，不凭挂载时间生成 0s 耗时或完成状态", () => {
     const html = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先检查接口。" running={false} view="normal" />);
-    expect(html).toContain("思考记录");
+    expect(html).toContain("思考过程");
     expect(html).not.toContain("0s");
     expect(html).not.toContain('aria-label="思考完成"');
     expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("失败工具默认收起，只显示一行人话原因，原始输出留到展开态", () => {
+    const html = renderToStaticMarkup(<Stream rows={[tool({ ok: false, output: "Permission denied: src/example.ts" })]} view="normal" streaming={false} />);
+    expect(html).toContain('class="tool-row-notice">读取未能完成');
+    expect(html).not.toContain('class="tool-row-notice">Permission denied: src/example.ts');
+  });
+
+  it("思考与工具步骤使用统一的 TurnStatusStep 语义", () => {
+    const think = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先检查接口。" running={false} view="normal" />);
+    expect(think).toContain('data-cds="TurnStatusStep"');
+    expect(think).toContain('data-process-kind="thinking"');
+    const toolHtml = renderToStaticMarkup(<Stream rows={[tool({ ok: true })]} view="normal" streaming={false} />);
+    expect(toolHtml).toContain('data-cds="TurnStatusStep"');
+    expect(toolHtml).toContain('data-process-kind="tool"');
   });
 
   it("详情提供原始输入、输出和思考的复制入口，保留输出文本转义", () => {
@@ -47,7 +69,7 @@ describe("消息过程摘要的真实状态", () => {
     ]} view="verbose" streaming={false} actions={{ onCopyText: () => undefined }} />);
     expect(html).toContain('aria-label="复制原始参数"');
     expect(html).toContain('aria-label="复制工具返回内容"');
-    expect(html).toContain('aria-label="复制思考记录"');
+    expect(html).toContain('aria-label="复制思考过程"');
     expect(html).toContain("&lt;script&gt;literal&lt;/script&gt;");
     expect(html).not.toContain("<script>literal</script>");
   });
@@ -77,7 +99,7 @@ describe("消息过程摘要的真实状态", () => {
 });
 
 describe("工具与思考的收起态排版", () => {
-  const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  const css = readWorkbenchStyles();
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8");
   /** 去掉 CSS 注释：判据只看声明本身（注释里复述旧写法不算犯规）。 */
   const decls = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -92,7 +114,13 @@ describe("工具与思考的收起态排版", () => {
     expect(css).toMatch(/\.tool-group-failure-detail\s*{[^}]*-webkit-line-clamp:\s*2/s);
     // 2026-10-28 第 738 页：过程轨 13px。2026-11-02 再收一档：失败摘要去底，
     // 是组摘要红三角的一句话副行，不是一张孤立小卡。
-    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-caption-md\)/s);
+    // 2026-12-08（视觉打磨第 1 面）：过程轨的**摘要**从标签档 13 抬回正文档 14，
+    // 依据是 Codex 桌面端现读值（.activityRow 高 21、文字 14/21、tertiary）——
+    // 层级没有被抹平：工具名仍是 --fs-caption-xs（11），只是摘要不再比正文小一号。
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*line-height:\s*var\(--lh-row\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tname\s*{[^}]*font-size:\s*var\(--fs-caption-xs\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-head\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
     expect(processCss).not.toMatch(/\.toolcluster \.tool-group-failure\s*{[^}]*background:/s);
   });
 
@@ -100,11 +128,14 @@ describe("工具与思考的收起态排版", () => {
     // clamp 只许落在内层 .tool-group-failure-detail（无 padding 的纯文字盒）；
     // 卡片层 .tool-group-failure 只管底/圆角/占位——两层叠加时 Chromium 会把第三行漏出来。
     const failureRule = decls(css).match(/\.tool-group-failure\s*\{[^}]*\}/s)?.[0] ?? "";
+    // 选择器改名时 failureRule 是 ""，下面三条否定断言会一起空过。
+    expect(failureRule).toContain("tool-group-failure");
     expect(failureRule).not.toMatch(/-webkit-line-clamp/);
     expect(failureRule).not.toMatch(/-webkit-box/);
     expect(failureRule).not.toMatch(/overflow:\s*hidden/);
     // 孤行调整（text-wrap: pretty）与 line-clamp 同框会漏行 ⇒ 过程轨里不许再写它。
     const clusterRule = decls(processCss).match(/\.toolcluster \.tool-group-failure\s*\{[^}]*\}/s)?.[0] ?? "";
+    expect(clusterRule).toContain("tool-group-failure");
     expect(clusterRule).not.toMatch(/text-wrap:\s*pretty/);
   });
 
@@ -113,6 +144,8 @@ describe("工具与思考的收起态排版", () => {
     expect(processCss).toMatch(/\.toolcluster \.tool-group-main > \.glyph,[\s\S]*?background:\s*transparent/s);
     // 展开的思考体此前外层 border-left + inner border-left 并排成两根线。
     const bodyRule = processCss.match(/\.row\.think \.think-body \{([^}]*)\}/s)?.[1] ?? "";
+    // 选择器改名时 bodyRule 是 ""，否定断言会空过。
+    expect(processCss).toContain(".row.think .think-body {");
     expect(bodyRule).not.toMatch(/(^|\n)\s*border-left\s*:/);
     expect(processCss).toMatch(/\.row\.think \.think-icon \{[^}]*background:\s*transparent/s);
   });
@@ -137,13 +170,13 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
 
   it("gate 判定说了算：超时 / 无人值守 / 门拦 / 人拒，各一句人话", () => {
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "timeout" }, copy))
-      .toBe("web_fetch 未执行 · 审批等待超时（无人应答即按拒绝收束）");
+      .toBe("web_fetch未执行 · 审批超时，命令未执行（长时间没有回应，已自动拒绝）");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "unattended" }, copy))
-      .toBe("web_fetch 未执行 · 无人值守模式下被拒绝");
+      .toBe("web_fetch未执行 · 无人值守模式下被拒绝");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "denied" }, copy))
-      .toBe("web_fetch 未执行 · 被权限门拒绝");
+      .toBe("web_fetch未执行 · 被权限门拒绝");
     expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "rejected" }, copy))
-      .toBe("web_fetch 未执行 · 执行被拒绝");
+      .toBe("web_fetch未执行 · 执行被拒绝");
   });
 
   it("没有 gate 留痕时认机器面原文的特征片段（壳里的那一句优先于壳本身）", () => {
@@ -153,9 +186,9 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
     expect(toolFailureReasonOf({ tool: "web_fetch", output: "[permission denied] web_fetch 在 default 档下被门拒绝（工具门未接线（fail-closed））" })).toBe("denied");
   });
 
-  it("门放行了但工具自己失败 ⇒ 兜底「调用失败」（不谎称没执行，也不冒充成功）", () => {
-    expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "approved", output: "boom" }, copy)).toBe("web_fetch 调用失败");
-    expect(toolFailureSummary({ tool: "web_fetch", output: "Assertion failed" }, copy)).toBe("web_fetch 调用失败");
+  it("门放行了但工具自己失败 ⇒ 兜底「未能完成」（不谎称没执行，也不冒充成功）", () => {
+    expect(toolFailureSummary({ tool: "web_fetch", gateVerdict: "approved", output: "boom" }, copy)).toBe("web_fetch未能完成");
+    expect(toolFailureSummary({ tool: "web_fetch", output: "Assertion failed" }, copy)).toBe("web_fetch未能完成");
   });
 
   it("收起卡：一行人话上屏，机器面原文只留在悬停提示里", () => {
@@ -163,7 +196,8 @@ describe("工具失败的人话摘要（2026-11-01 真机缺陷 1：收起卡摆
     const html = renderToStaticMarkup(<Stream rows={[tool({ tool: "web_fetch", ok: false, output: raw })]} view="normal" />);
     // 收起卡上摆的就是这一行（原文不上屏）。
     const detail = html.match(/class="tool-group-failure-detail">([^<]*)</)?.[1] ?? "";
-    expect(detail).toBe("web_fetch 未执行 · 审批等待超时（无人应答即按拒绝收束）");
+    // 组件路径传中文动作词（web_fetch → 抓取），内部工具名不上屏（3A-1）。
+    expect(detail).toBe("抓取未执行 · 审批超时，命令未执行（长时间没有回应，已自动拒绝）");
     // 原文仍可达：悬停提示（title；展开体里另有全文 <pre>）。
     const title = html.match(/class="tool-group-failure" title="([^"]*)"/)?.[1] ?? "";
     expect(title).toContain("原始报错：[permission denied] web_fetch 在 full-access 档下被门拒绝");
@@ -178,36 +212,64 @@ describe("工具组标题（2026-11-03 业主「1 次工具调用 执行中」�
     expect(html).toContain("执行中");
   });
 
-  it("多次调用仍报总数（单次才收成人话标题）", () => {
+  it("多次调用按动作类聚合动词短语并带总数计数（单次才收成人话动词+对象）", () => {
     const html = renderToStaticMarkup(<Stream rows={[tool({ seq: 0 }), tool({ seq: 1 })]} view="normal" streaming />);
-    expect(html).toContain("2 次工具调用");
+    expect(html).toContain("读取了文件");
+    expect(html).toContain('class="tool-group-count">(2)</span>');
   });
 });
 
 describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
-  const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (text: string, selector: RegExp): string => text.match(selector)?.[0] ?? "";
 
-  it("运行光场不再用品牌橙：浅色主题下那层陶土橙会染成粉红/肉色，思考块看着像报错", () => {
-    const glow = rule(css, /\.row\.think\[data-running="true"\]::before\s*\{[^}]*\}/s);
-    expect(glow).not.toBe("");
-    expect(glow).not.toContain("--accent-brand");
-    expect(glow).toContain("hsl(var(--text-000) / 6%)");
+  it("思考块不再铺氛围光，运行状态由标题流光与加载标表达", () => {
+    expect(css).not.toContain('.row.think[data-running="true"]::before');
+    expect(css).not.toContain("think-glow-breathe");
+    expect(processCss).toMatch(/\.row\.think\[data-running="true"\] \.think-label\s*\{[^}]*live-shimmer-flow/s);
   });
 
-  it("正文比 secondary 深一档：primary 的 86%，两处 color 声明同口径（改一处漏一处会漂）", () => {
+  it("思考体用次要色 + 小一号字 + 左细线（2026-12-07 试用反馈 1：与正文分层）；两处 color 同口径", () => {
     const inner = rule(css, /\.think-body-inner\s*\{[^}]*\}/s);
-    expect(inner).toContain("hsl(var(--text-000) / 86%)");
-    expect(inner).not.toContain("hsl(var(--text-300))");
-    const body = rule(processCss, /\.row\.think \.think-body\s*\{[^}]*\}/s);
-    expect(body).toContain("hsl(var(--text-000) / 86%)");
+    // 次要色：正文里不许再是 primary 86%（那与正文同色，业主点名）
+    expect(inner).toContain("hsl(var(--text-300))");
+    expect(inner).not.toContain("hsl(var(--text-000) / 86%)");
+    // 2026-12-07 业主二改：3px 强色在浅底上「很突兀」，线收到 1px/hairline。
+    // 判据跟着新规格，但仍钉住「有这条线，且不是回退成粗线或无边的旧形态」。
+    expect(inner).toMatch(/border-left:\s*1px solid var\(--hairline\)/);
+    expect(inner).not.toMatch(/border-left:\s*3px/);
     const md = rule(processCss, /\.row\.think \.think-text \.md-body\s*\{[^}]*\}/s);
-    expect(md).toContain("hsl(var(--text-000) / 86%)");
+    expect(md).toContain("hsl(var(--text-300))");
+    // 小一号字：思考体不许再用正文字号档
+    expect(md).toContain("var(--fs-caption-md)");
   });
 
   it("标题也从 secondary 提亮/加深：静态 72%、运行 88%", () => {
     expect(rule(processCss, /\.row\.think \.think-label\s*\{[^}]*\}/s)).toContain("hsl(var(--text-000) / 72%)");
     expect(rule(processCss, /\.row\.think\[data-running="true"\] \.think-label\s*\{[^}]*\}/s)).toContain("hsl(var(--text-000) / 88%)");
+  });
+
+  it("运行中工具按动作分类标记动态图标，并在减弱动效时全量停动", () => {
+    const html = renderToStaticMarkup(
+      <Stream rows={[tool({ tool: "edit_file", summary: "app.ts", pending: true })]} view="normal" streaming />,
+    );
+    expect(html).toContain('data-tool-category="edit"');
+    expect(html).toContain('data-pending="true"');
+    expect(processCss).toContain("@keyframes tool-ring-spin");
+    expect(processCss).toContain("@keyframes tool-ico-write");
+    expect(processCss).toContain("@keyframes think-icon-pulse");
+    expect(processCss).toContain('[data-reduce-motion="true"] .row.think[data-running="true"] .think-icon');
+    expect(rule(processCss, /\.toolcluster \.tool-group-ico,\s*\.toolcluster \.tool-kind-ico\s*\{[^}]*\}/s)).toContain("border-radius: 50%");
+    expect(rule(processCss, /\.toolcluster \.tool-group-ico\[data-pending="true"\]::after,\s*\.toolcluster \.tool-kind-ico\[data-pending="true"\]::after\s*\{[^}]*\}/s)).toContain("border-radius: 50%");
+  });
+
+  it("工具行对目标路径采用等宽标记，隐藏完成态多余状态点并右对齐耗时", () => {
+    const html = renderToStaticMarkup(
+      <Stream rows={[tool({ tool: "read_file", summary: "src/app.ts", ts: 1000, then: 1800, ok: true })]} view="normal" />,
+    );
+    expect(html).toContain('class="tsum-target"');
+    expect(processCss).toContain('.toolcluster .process-status-dot[data-status="done"]');
+    expect(processCss).toMatch(/\.toolcluster \.tool-head \.tdur\s*\{[^}]*margin-left:\s*auto/s);
   });
 });

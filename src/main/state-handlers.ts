@@ -4,6 +4,7 @@
 // 路径），由装配根启动时 `setStateHandlerDeps` 注入；插件面板留档快照随本面搬进来，装配根写完
 // 一场 run 的快照经 `setPluginSnapshot` 交回（原先那行是直接写装配根的同名变量）。
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { projectAgentPath } from "../app-data";
 import { replay } from "../events";
 import {
@@ -25,7 +26,7 @@ import type { SandboxStatus } from "./sandbox";
 import type { ScheduleSnapshot } from "./scheduler";
 import { handleScheduleSnapshot } from "./scheduler-runtime";
 import { handleSidechatState } from "./sidechat-handlers";
-import { getAppVersion, getBuildInfo, getSettings, handleLicenseStatus, handleProviderKeyStatus, settingsLoadIssue, store } from "./settings-handlers";
+import { getAppVersion, getBuildInfo, getSettings, handleLicenseStatus, handleProviderKeyStatus, settingsLoadIssue, settingsLoadWarnings, store } from "./settings-handlers";
 import type { SettingsLoadIssue } from "./settings";
 
 export interface StateHandlerDeps {
@@ -118,7 +119,7 @@ export async function handleSkillBody(name: string, workspaceOverride: string | 
 }
 
 /** IPC "agent:state" 的处理函数。 */
-export async function handleAgentState(workspaceOverride: string | null = null): Promise<{ sandbox: SandboxStatus; memory?: MemorySnapshot; plugins?: PluginPanelSnapshot; sidechat?: SidechatPanelSnapshot; worktree?: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] }; schedule?: ScheduleSnapshot; license?: LicenseState; providerKeys?: { available: boolean; stored: string[]; envActive: boolean }; settingsIssue?: SettingsLoadIssue; about?: { version: string } }> {
+export async function handleAgentState(workspaceOverride: string | null = null): Promise<{ sandbox: SandboxStatus; memory?: MemorySnapshot; plugins?: PluginPanelSnapshot; sidechat?: SidechatPanelSnapshot; worktree?: { workspace: string; orphans: string[]; details?: { name: string; dirty: boolean }[] }; schedule?: ScheduleSnapshot; license?: LicenseState; providerKeys?: { available: boolean; stored: string[]; envActive: boolean }; settingsIssue?: SettingsLoadIssue; permissionDefaultDowngraded?: boolean; about?: { version: string } }> {
   const memory = await optionalPanel(() => memorySnapshot(workspaceOverride));
   const plugins = await optionalPanel(async () => {
     // 工作区对不上就现发现：在档快照只服务它自己的项目（见 pluginSnapshotWorkspace）。
@@ -129,7 +130,9 @@ export async function handleAgentState(workspaceOverride: string | null = null):
     if (pluginSnapshot !== null && pluginSnapshotWorkspace === ws) return pluginSnapshot;
     return pluginSnapshotLite(ws);
   });
-  const sidechat = await optionalPanel(handleSidechatState);
+  // 旁路面板按**调用窗口的工作区**列：单例根是启动工作区，换项目后会把别的项目的旁路内容列进来。
+  const sidechatRoot = workspaceOverride !== null && workspaceOverride !== "" ? join(workspaceOverride, ".agent", "sessions") : undefined;
+  const sidechat = await optionalPanel(() => handleSidechatState(undefined, sidechatRoot));
   // M3b 孤儿 worktree 扫描（§4.4.9：启动/会话重开语义 = state 拉取时现算；只列不自动删）
   const worktree = await optionalPanel(async () => {
     const ws = workspaceOverride ?? (await currentWorkspace());
@@ -154,7 +157,9 @@ export async function handleAgentState(workspaceOverride: string | null = null):
     await getSettings();
     return settingsLoadIssue() ?? undefined;
   });
-  return { sandbox: D().sandboxState(), memory, plugins, sidechat, worktree, schedule, license, providerKeys, settingsIssue, about: { version: getAppVersion(), ...(getBuildInfo() !== null ? { build: getBuildInfo() as NonNullable<ReturnType<typeof getBuildInfo>> } : {}) } };
+  // 存量默认档降档（2026-12-06）：与 settingsIssue 同一条首读结论，不另读一次盘。
+  const permissionDefaultDowngraded = settingsIssue === undefined && settingsLoadWarnings().permissionDefaultDowngraded;
+  return { sandbox: D().sandboxState(), memory, plugins, sidechat, worktree, schedule, license, providerKeys, settingsIssue, ...(permissionDefaultDowngraded ? { permissionDefaultDowngraded: true } : {}), about: { version: getAppVersion(), ...(getBuildInfo() !== null ? { build: getBuildInfo() as NonNullable<ReturnType<typeof getBuildInfo>> } : {}) } };
 }
 
 /** M3b 孤儿 worktree 扫描（纯投影面）：.agents/wt-* 目录 − 事件流有终态/收尾记录的 agent。 */

@@ -172,6 +172,19 @@ function geminiImageParts(m: ProviderMessage): Record<string, unknown>[] {
   return body;
 }
 
+/** 端点归一（与 anthropic.ts 的 v1 口径同源）：用户照配置层示例填的 baseURL 常带版本尾缀
+ *  （`…/v1beta`），裸拼 `/v1beta/models/…` 会拼出 `/v1beta/v1beta/models/…`；正文带尾斜杠
+ *  还会拼出 `//v1beta`。已以完整端点形状结尾（同时含 `/v1beta/models/` 与 `alt=sse`）则原样用；
+ *  已以 `/v1beta` 结尾只补 `/models/{model}:streamGenerateContent?alt=sse`；其余补齐整串。
+ *  与 openai.ts 的 chatCompletionsEndpoint 同构：无版本尾缀时输出与旧拼法逐字一致。 */
+function geminiStreamEndpoint(baseURL: string, model: string): string {
+  const trimmed = baseURL.replace(/\/+$/, "");
+  if (trimmed.includes("/v1beta/models/") && trimmed.includes("alt=sse")) return trimmed;
+  const tail = `/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+  if (trimmed.endsWith("/v1beta")) return `${trimmed}${tail}`;
+  return `${trimmed}/v1beta${tail}`;
+}
+
 /** 流式一轮对话：SSE chunk → 统一事件流。 */
 export async function* streamGemini(
   messages: ProviderMessage[],
@@ -205,7 +218,7 @@ export async function* streamGemini(
       attempt += 1;
       const est = await establishStream({
         label,
-        url: `${baseURL}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
+        url: geminiStreamEndpoint(baseURL, model),
         init: {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -228,6 +241,9 @@ export async function* streamGemini(
       let callId = "gemini-a";
       let inputTokens: number | null = null;
       let outputTokens: number | null = null;
+      // output 的两路分量各自累计（Gemini 把 candidates 与 thoughts 分开报，且不保证同帧出现）。
+      let candidatesTokens: number | null = null;
+      let thoughtsTokens: number | null = null;
       /** 缓存命中分块：**缺报时不落 0**（与 anthropic/openai 两侧同一条规矩：缺报 ≠ 命中为零）。 */
       let cacheRead: number | null = null;
       // 调用序号**跨尝试重置**：重放的那一次是同一个逻辑请求，缺省 id 不能因为重试而漂移。
@@ -280,10 +296,21 @@ export async function* streamGemini(
               );
             }
             if (chunk.usageMetadata) {
-              // chunk 间为累计值：直接覆盖，绝不累加
+              // chunk 间为累计值：直接覆盖，绝不累加。
+              //
+              // 但**两个字段各自累计**（2026-12-11 修）：旧写法
+              // `(u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || outputTokens`
+              // 在末帧只带 candidatesTokenCount、不带 thoughtsTokenCount 时，把"没上报"当成"0"，
+              // 于是 output = candidates + 0 覆盖掉前一帧已经累计好的 candidates + thoughts ⇒ 思考量被抹。
+              // 实测形状：帧 A {candidates:10, thoughts:5} → 15；帧 B {candidates:20} → 旧写法 20（真值 25）。
+              // 修法：两路各自记住"最近一次上报的累计值"，只在**两路都没上报过**时保持 null。
               const u = chunk.usageMetadata;
               inputTokens = u.promptTokenCount ?? inputTokens;
-              outputTokens = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || outputTokens;
+              if (u.candidatesTokenCount !== undefined) candidatesTokens = u.candidatesTokenCount;
+              if (u.thoughtsTokenCount !== undefined) thoughtsTokens = u.thoughtsTokenCount;
+              if (candidatesTokens !== null || thoughtsTokens !== null) {
+                outputTokens = (candidatesTokens ?? 0) + (thoughtsTokens ?? 0);
+              }
               cacheRead = u.cachedContentTokenCount ?? cacheRead;
             }
             const cand = chunk.candidates?.[0];
@@ -314,13 +341,17 @@ export async function* streamGemini(
             }
           }
         }
-        if (inputTokens !== null || outputTokens !== null || cacheRead !== null) {
+        // UsageEvent 的 input/output 双必填，缺一不发：发半截事件会被消费方裸算术
+        // （sessionUsage += event.inputTokens 等）读成 undefined 毒成 NaN；折成假 0
+        // 则把「没上报」当真零。cache 分块单独上报时若主分块缺报同样不发——
+        // 分块信息救不了半截的主分块。
+        if (inputTokens !== null && outputTokens !== null) {
           yield {
             type: "usage",
             // 口径与另两个适配器**同一个**：`inputTokens` 含缓存总量，分块是其中的一部分
             // （所以这里**不加**——`promptTokenCount` 本来就含，与 anthropic 那边「不含、要加」正相反）。
-            inputTokens: inputTokens ?? 0,
-            outputTokens: outputTokens ?? 0,
+            inputTokens,
+            outputTokens,
             ...(cacheRead !== null ? { cacheReadInputTokens: cacheRead } : {}),
           };
         }

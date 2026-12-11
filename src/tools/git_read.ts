@@ -32,7 +32,8 @@ const GIT_READ_PROFILE = `(version 1)
 (allow file-write* (literal "/dev/null"))`;
 
 /** macOS 的 /usr/bin/git 可能是 xcode-select 的 shim（GitHub ARM runner 就是这样），
- *  它会 sh -c xcodebuild；在 Seatbelt 的 process-fork 下必失败。先解析成真 git。 */
+ *  它会 sh -c xcodebuild；在 Seatbelt 的 process-fork 下必失败。先解析成真 git。
+ *  CI 上这一步失败不是「仓库可疑」而是「环境未就绪」——两个结论不能混成一个。 */
 function resolveGitBinary(): string {
   if (process.platform !== "darwin") return "git";
   try {
@@ -142,12 +143,12 @@ export const git_read: Tool = {
     if (op !== "log") {
       // clean/process 过滤器独立于 diff driver；检查含 include 的有效配置并明确拒绝。
       // macOS 还有进程沙箱兜住配置在两次 Git 调用之间被改写的窗口。
-      const filters = await runGit(["config", "--local", "--get-regexp", "^filter\\..*\\.(clean|process)$"], ctx.workspace);
-      // 只有「确实读到 filter.*.clean/process」才拒绝。git config 在无匹配、
-      // 非 git 仓、CI 的全局配置差异下会给出不同的非零码/提示；这些都交给
-      // 后面的 status/diff 统一走正常错误面，避免把干净工作区误判成不安全。
+      const filters = await runGit(["config", "--null", "--name-only", "--get-regexp", "^filter\\..*\\.(clean|process)$"], ctx.workspace);
       if (filters.code === 0) {
         return { ok: false, output: "git_read: 仓库配置了可执行的 Git clean/process 过滤器，无法安全比较工作区" };
+      }
+      if (filters.code !== 1 || filters.stderr !== "") {
+        return { ok: false, output: "git_read: 无法确认 Git 过滤器配置，已拒绝比较工作区" };
       }
     }
     const proc = await runGit(argvFor(op, pathAbs), ctx.workspace);

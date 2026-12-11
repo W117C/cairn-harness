@@ -12,6 +12,8 @@ import { STR } from "../src/renderer/strings";
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,
@@ -62,11 +64,15 @@ describe("Composer 运行中可沟通（C-18 / C-22）", () => {
     expect(html).toContain('aria-label="发送"');
   });
 
-  it("运行中：权限档维持禁用；模型选择器可开（v7.2 业主裁——思考档要能调，模型行由菜单内锁定）", () => {
+  it("运行中：权限芯片**不再禁用**（2026-12-06 业主推翻旧裁）；模型选择器可开", () => {
     const html = renderToStaticMarkup(<Composer {...base} running disabled={false} stopped={false} />);
-    const modeBtn = /<button[^>]*class="ctl"[^>]*>/.exec(html)?.[0] ?? "";
+    const modeBtn = /<button[^>]*data-perm-chip="true"[^>]*>/.exec(html)?.[0] ?? "";
     const picker = /<button[^>]*aria-label="模型选择"[^>]*>/.exec(html)?.[0] ?? "";
-    expect(modeBtn).toContain("disabled");
+    // 匹配不到时 modeBtn 是 ""，否定断言会空过——先钉它在场。
+    expect(modeBtn).toContain('data-perm-chip="true"');
+    expect(modeBtn).not.toContain("disabled");
+    // 选择器没匹配到时 picker 是 ""，否定断言会空过。
+    expect(picker).toContain('aria-label="模型选择"');
     expect(picker).not.toContain("disabled");
   });
 

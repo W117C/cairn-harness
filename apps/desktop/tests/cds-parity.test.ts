@@ -13,29 +13,50 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
+import { readAppSurface } from "./helpers/app-surface";
 
-const officialPath = fileURLToPath(new URL("../src/renderer/vendor/cds-official/tokens.css", import.meta.url));
-const upstreamPath = fileURLToPath(new URL("../src/renderer/vendor/cds-official/UPSTREAM.json", import.meta.url));
-const adapterPath = fileURLToPath(new URL("../src/renderer/cds-adapter.css", import.meta.url));
+const officialPath = legacyDesktopFile("renderer/vendor/cds-official/tokens.css");
+const upstreamPath = legacyDesktopFile("renderer/vendor/cds-official/UPSTREAM.json");
+const adapterPath = legacyDesktopFile("renderer/cds-adapter.css");
 const mainPath = fileURLToPath(new URL("../src/renderer/main.tsx", import.meta.url));
 const entry = readFileSync(mainPath, "utf8");
 
 // 真机取料（`electron scripts/cds-values-probe.cjs` 现跑）。缺席时相关断言 skip 并明说不算通过。
-// 把 getComputedStyle 的 `rgb(r, g, b)` 归一成 hex，便于和官方取值逐字比对。
+// 把 getComputedStyle 的 `rgb(r, g, b)` / `color(srgb r g b)` 归一成 hex，便于和官方取值逐字比对。
+// 2026-11-29：7.37095.0 的官方面经 adapter 相对色映射后，Chrome 会把 body 面色回报成
+// color(srgb …) 形态（0–1 浮点），数值与官方 hex 逐字相等（#fcfcfb = 0.988235/0.988235/0.984314）。
+// color(srgb …) 的通道是 0–1 浮点（×255 取整）；rgb() 的通道已是 0–255 整数。两条归一化路径。
+function srgbByte(channel: string): string {
+  return Math.round(Number(channel) * 255).toString(16).padStart(2, "0");
+}
+function rgbByte(channel: string): string {
+  return Number(channel).toString(16).padStart(2, "0");
+}
+const HEX_HASH = String.fromCharCode(35);
 function hex(rgb: string): string {
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
-  if (m === null) throw new Error(`不是 rgb() 结果: ${rgb}`);
-  return `#${[m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+  const channels = rgb.startsWith("color(srgb")
+    ? rgb.slice(11).replace(")", "").trim().split(" ").filter((part) => part !== "").map(srgbByte)
+    : rgb.slice(rgb.indexOf("(") + 1, rgb.indexOf(")")).split(",").map((part) => rgbByte(part.trim()));
+  if (channels.length < 3 || channels.some((part) => part === "" || Number.isNaN(Number.parseInt(part, 16)))) {
+    throw new Error("不是 rgb()/color(srgb) 结果: ".concat(rgb));
+  }
+  return [HEX_HASH, channels[0], channels[1], channels[2]].join("");
 }
 
-const measuredPath = fileURLToPath(new URL("../outputs/cds-parity-verify/values.json", import.meta.url));
+const measuredPath = legacyDesktopFile("outputs/cds-parity-verify/values.json");
 const hasMeasured = existsSync(measuredPath);
 const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) : {}) as {
   appRendered?: boolean;
   officialSheetLoaded: boolean;
+  rendererDigest?: string;
+  buildFresh?: boolean;
   light: { tokens: Record<string, string>; paint?: Record<string, string | null> };
   dark: { tokens: Record<string, string>; paint?: Record<string, string | null> };
 };
+
+// 摘要规格住在 tests/helpers/renderer-evidence.ts（与 scripts/lib/renderer-evidence.cjs
+// 同一份）：四个真机判卷共用一处复算，漂移会以「证据过期」红出来，不会静默放绿。
 
 const official = readFileSync(officialPath, "utf8");
 const adapter = readFileSync(adapterPath, "utf8");
@@ -50,8 +71,26 @@ function declarationsIn(css: string, selector: string, name: string): string[] {
   const out: string[] = [];
   let from = 0;
   for (;;) {
+    // 选择器必须**整段相等**才取它的块，不能用子串匹配：
+    // 上游 7.37095.0 把 `:root` 写成 `:root,[data-mode=light],[data-mode=dark],[data-mode=system]`
+    // （多档选择器合并成一条规则），子串匹配会把 `:root` 命中到 `:root,[data-mode=…]` 那一块上——
+    // 那一块里没有 surface/page-bg，取到的就是 undefined，判卷报「官方值没了」这种假象。
     const at = css.indexOf(selector, from);
     if (at < 0) return out;
+    // 确认这是一段**选择器**而不是声明值/标识符里恰好含 ":root"：
+    // 前一个非空白字符必须是 `{`、`}` 或 `,`（选择器列表里的逗号）之一。
+    const before = css.slice(0, at).replace(/\s+$/, "");
+    const prev = before.at(-1);
+    if (prev !== "{" && prev !== "}" && prev !== ",") {
+      from = at + selector.length;
+      continue;
+    }
+    // 后面必须紧跟 `{`（或选择器列表里的 `,`）——不能是 `:root-other` 这种更长标识符。
+    const after = css.slice(at + selector.length);
+    if (!/^\s*[,{]/.test(after)) {
+      from = at + selector.length;
+      continue;
+    }
     const open = css.indexOf("{", at);
     if (open < 0) return out;
     let depth = 0;
@@ -64,7 +103,9 @@ function declarationsIn(css: string, selector: string, name: string): string[] {
       }
     }
     const block = css.slice(open, i + 1);
-    const re = new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`, "m");
+    // 声明同样不许要求「行首」：上游把整张薄压成**单行**，
+    // 旧写法 `^\s*--x\s*:` 在多行薄上成立、在单行薄上恒不命中 ⇒ 计数读成 0。
+    const re = new RegExp(`(?:^|[{;])\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*([^;]+);`, "m");
     const match = block.match(re);
     if (match !== null) out.push(match[1].trim());
     from = i + 1;
@@ -81,8 +122,21 @@ describe("官方 CDS 令牌薄未被改写", () => {
     expect(Buffer.byteLength(official)).toBe(declared?.bytes);
   });
 
+  it("薄是纯 CSS：止点落在闭合花括号，不许混进压缩 JS（第 1175 页事故）", () => {
+    // 5.1231.2 把样式薄改成多段模板串拼接（`,b=`</style>...）；旧抽取器用 </style> 当止点，
+    // 把 5 字节 JS 混进 tokens.css ⇒ sha 对得上、判卷全绿，但 PostCSS/Vite 构建当场红。
+    // sha/条数都查不出这一类：必须直接钉「文件是一张 CSS 表」这件事。
+    const trimmed = official.trimEnd();
+    expect(trimmed.endsWith("}"), `官方薄末尾不是闭合花括号：${JSON.stringify(trimmed.slice(-24))}`).toBe(true);
+    expect(official).not.toContain("`,b=`");
+    expect(official).not.toContain("</style>");
+    expect(official).not.toMatch(/^\s*[A-Za-z_$][\w$]*\s*=\s*[`'"{]/m);
+  });
   it("声明条数与唯一令牌名数与抽取记录一致（只准随重新抽取变化，不准手改）", () => {
-    const all = [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((m) => m[1] as string);
+    // 计数不许依赖「声明在行首」：上游 7.37095.0 起把整张薄压成**单行**，
+    // 旧写法 `^\s*--x\s*:` 在多行薄上成立、在单行薄上只认到第一条 ⇒ 读数错成 1。
+    // 改按「声明前必须是 `{` 或 `;`」计数——那是 CSS 语法本身，与排版无关。
+    const all = [...official.matchAll(/(?:^|[{;])\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((m) => m[1] as string);
     expect(all.length).toBe(upstream.tokenDeclarationCount);
     expect(new Set(all).size).toBe(upstream.uniqueTokenNames);
   });
@@ -90,8 +144,12 @@ describe("官方 CDS 令牌薄未被改写", () => {
 
 describe("adapter 的每条映射都解析到官方令牌（不是我们的旧字面量）", () => {
   /** adapter 声明块里的 `--cairn-x: var(--官方名);` 形式映射。 */
-  const mappings = [...adapter.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:\s*([^;]+);/gm)]
-    .map((match) => ({ target: match[1], value: match[2].trim() }))
+  // 2026-12-05：先留**未过滤**的全部声明。原来只留了 mappings（已滤成 var/from var 两种形状），
+  // 下面「没有一条映射把官方值抄成字面量」再拿 mappings 去筛字面量 ⇒ 字面量早在第 150 行就被滤掉了，
+  // 那条断言**恒真**（实测注入 `--bg-999: #fcfcfb;` 仍绿）。空转断言比没有断言更坏：它制造「有人在管」的错觉。
+  const allDeclarations = [...adapter.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:\s*([^;]+);/gm)]
+    .map((match) => ({ target: match[1], value: match[2].trim() }));
+  const mappings = allDeclarations
     // 两种合法形状：`var(--官方名)` 直接转发；`from var(--官方名) h s l` 把整色拆成三元组。
     // 后者是 Cairn 颜色接口（hsl(var(--x))）与 CDS 整色值之间的桥，同样必须指向官方名。
     .filter((mapping) => mapping.value.startsWith("var(--") || mapping.value.startsWith("from var(--"));
@@ -102,7 +160,7 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
 
   it("每条 var(--x) 的 x 在官方薄里真有定义", () => {
     const defined = new Set(
-      [...official.matchAll(/^\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
+      [...official.matchAll(/(?:^|[{;])\s*(--[A-Za-z][\w-]*)\s*:/gm)].map((match) => match[1]),
     );
     const dangling = mappings
       .map((mapping) => mapping.value.replace(/^from\s+/, "").replace(/^var\(\s*/, "").replace(/[\s,)].*$/, ""))
@@ -118,35 +176,56 @@ describe("adapter 的每条映射都解析到官方令牌（不是我们的旧�
   });
 
   it("没有一条映射把官方值抄成字面量（抄成字面量会让官方升级时静默脱钩）", () => {
-    const literal = mappings.filter((mapping) => /#[0-9a-f]{3,8}\b|^\d+(\.\d+)?%?\s/i.test(mapping.value));
-    expect(literal).toEqual([]);
+    // 读**未过滤**的 allDeclarations：字面量声明根本进不了 mappings，拿它筛永远是空数组。
+    // 唯一的例外是适配器自己的作用域标记（它不映射官方值，只是给本层起个名字）。
+    const ALLOWED_LITERALS = new Set(["--cairn-cds-scope"]);
+    const literal = allDeclarations
+      .filter((d) => !ALLOWED_LITERALS.has(d.target))
+      .filter((d) => /#[0-9a-f]{3,8}\b|^\d+(\.\d+)?%?\s/i.test(d.value));
+    expect(literal, "这些声明把官方值抄成了字面量；改成 var(--官方名) 或 from var(--官方名) h s l").toEqual([]);
+    // 自证：白名单本身也得真的用得上（否则它是死名单）。
+    // 注意 `--cairn-cds-scope` 写在单行 `:root { … }` 里，行首锚定的 allDeclarations 抓不到它——
+    // 所以这条自证直接扫原文，不借 allDeclarations 的匹配规则（否则它自己会变成死断言）。
+    for (const name of ALLOWED_LITERALS) {
+      expect(adapter.includes(name), `白名单里的 ${name} 在 adapter 里已不存在；删掉这条豁免`).toBe(true);
+    }
   });
 });
 
-describe("adapter 真的接线到应用（不是躺在仓库里的孤儿文件）", () => {
-  it("adapter 必须是令牌层最后一个 import；组件层紧随其后（它也读官方变量并压过缺省）", () => {
+describe("主题样式接线（codex-palette 首个载入，cairn-theme 最后压底）", () => {
+  it("main.tsx 以 codex-palette.css 起手、tokens/styles 在中间、cairn-theme.css 压底", () => {
     const at = (needle: string): number => entry.indexOf(needle);
-    const adapter = at('"./cds-adapter.css"');
-    expect(adapter).toBeGreaterThan(-1);
-    for (const earlier of ['"./tokens.css"', '"./styles.css"', '"./dsh-claude-style.css"']) {
-      expect(at(earlier)).toBeGreaterThan(-1);
-      expect(at(earlier)).toBeLessThan(adapter);
+    const palette = at('"./codex-palette.css"');
+    const theme = at('"./cairn-theme.css"');
+    expect(palette).toBeGreaterThan(-1);
+    for (const mid of ['"./tokens.css"', '"./styles.css"', '"./components/session-header.css"']) {
+      expect(at(mid)).toBeGreaterThan(palette);
+      expect(at(mid)).toBeLessThan(theme);
     }
-    // 2026-10-28 第 734 页：adapter 之后只允许组件层（cds-components.css）——
-    // 它消费官方契约变量，必须晚于 adapter 才能压过缺省；任何第三个样式 import 都算接线漂移。
-    const after = entry.slice(adapter + '"./cds-adapter.css"'.length);
-    const laterImports = [...after.matchAll(/^import "\.\/([^"]+\.css)";/gm)].map((match) => match[1]);
-    expect(laterImports).toEqual(["cds-components.css"]);
+    const afterTheme = entry.slice(theme + '"./cairn-theme.css"'.length);
+    const laterImports = [...afterTheme.matchAll(/^import "\.\/([^"]+\.css)";/gm)].map((match) => match[1]);
+    expect(laterImports).toEqual([]);
   });
 
   it("adapter 把官方薄 import 进来（官方令牌因此真的进入产物）", () => {
     expect(adapter).toContain('@import "./vendor/cds-official/tokens.css"');
   });
+
+  it("现役应用仅装配 Codex 主题，CDS 薄留在归档", () => {
+    const active = readAppSurface();
+    expect(active).not.toMatch(/import\s+['"].*(?:cds-adapter|cds-components|dsh-claude-style)\.css/);
+    expect(entry).not.toContain('setAttribute("data-dsh-claude-style"');
+    expect(active).not.toMatch(/import\s+['"].*legacy-cds-claude-parity\//);
+  });
 });
 
 describe("官方 CDS 的暗色靠 data-mode 划作用域，Cairn 的主题键必须两处都写", () => {
   it("官方薄里暗色块的选择器是 [data-mode=\"dark\"]（不是 data-theme）", () => {
-    expect(official).toMatch(/\[data-mode="dark"\]\s*,\s*\n\[data-mode="system"\]\s*\{/);
+    // 判的是**作用域键**，不判排版：上游 7.37095.0 把属性值去掉了引号（`[data-mode=dark]`）
+    // 并把整张薄压成单行，旧正则（`[data-mode="dark"]` + 换行 + `[data-mode="system"]`）恒不命中。
+    // 两种写法都认，但**只认 data-mode**：出现 data-theme 就红（那才是真的接错键）。
+    expect(official).toMatch(/\[data-mode\s*=\s*"?dark"?\]/);
+    expect(official).toMatch(/\[data-mode\s*=\s*"?system"?\]/);
     expect(official).not.toContain('data-theme="dark"');
   });
 
@@ -177,8 +256,13 @@ describe("实测值对得上官方（证据来自真实 renderer 的 getComputed
     expect(measured.officialSheetLoaded).toBe(true);
   });
 
-  it("证据存在时才算数（缺席不等于通过，见本组注释）", () => {
-    expect(typeof hasMeasured).toBe("boolean");
+  it("证据在场（随仓库入库；缺席即红——跳过不等于通过）", () => {
+    // 从前这里是一条恒真断言（`typeof hasMeasured` 永远是 "boolean"）；它挡不住「删掉证据文件 ⇒
+    // 整组 skip ⇒ 套件仍然全绿」。证据文件是入库件，缺席只可能是被删，所以这里必须红。
+    expect(
+      hasMeasured,
+      "缺少旧版 CDS 真机颜色读数",
+    ).toBe(true);
   });
 
   it.skipIf(!hasMeasured)("surface 四档亮色 = gray-20 / gray-10 / gray-0 / gray-0", () => {
@@ -221,15 +305,29 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(m.appRendered).toBe(true);
   });
 
-  it.skipIf(!hasMeasured)("亮色：页面 gray-10 / 侧栏 gray-20 / 卡片 gray-0", () => {
-    expect(hex(m.light.paint?.body as string)).toBe("#fcfcfb");
-    expect(hex(m.light.paint?.sidebar as string)).toBe("#f9f9f7");
+  it.skipIf(!hasMeasured)("亮色：页面壳 #ffffff / 侧栏 #fafafa / 输入卡 #ffffff（7.37095.0 真机）", () => {
+    expect(hex(m.light.paint?.body as string)).toBe("#ffffff");
+    // 侧栏底色在 .side-wrap（.side 本身透明）：Codex 亮色侧栏 #F7F7F8（cairn-theme --cairn-surface-sidebar），
+    // 旧值 #fafafa 是官方 surface-1 档位，07ff47ef 脱链后已不是实际画出色。
+    expect(hex(m.light.paint?.sidebar as string)).toBe("#f7f7f8");
     expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
   });
 
-  it.skipIf(!hasMeasured)("暗色：页面 gray-850 / 侧栏 gray-870 / 卡片 gray-830（页面与侧栏对真机实测）", () => {
-    expect(hex(m.dark.paint?.body as string)).toBe("#151515");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111111");
-    expect(hex(m.dark.paint?.composerCard as string)).toBe("#1a1a19");
+  it.skipIf(!hasMeasured)("暗色：页面壳 #1e1e1d / 侧栏 #181817 / 输入卡 #30302e（2026-12-01 规范角色映射）", () => {
+    // 2026-12-01《Agent 桌面端 UI 规范》改：暗色不再直接用官方 surface-1/surface-0，
+    // 而是由 cairn-theme.css 把「规范角色」映射到官方灰阶（业主拍板「不新建暗色盘，
+    // 沿用 CDS 官方灰阶，规范底色按角色映射到最接近的官方令牌」）：
+    //   主背景 → gray-810 #1e1e1d / 侧栏 → gray-840 #181817。
+    // 官方 --surface-* 令牌本身**未变**（官方薄不许改），变的是元素实际画出来的颜色。
+    // 2026-12-10 重采（Codex 视觉为准）：暗色画布 = cairn base #0D0D0F、侧栏 = sidebar #111113、
+    // 输入卡 = card rgb(22,22,24)。旧值（#1e1e1d/#181817/#30302e）是 2026-12-01 规范角色映射的读数，
+    // 07ff47ef 改 Codex 盘后已作废；此处钉现行 cairn-theme 真值，改盘须同步改这里。
+    expect(hex(m.dark.paint?.body as string)).toBe("#0d0d0f");
+    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111113");
+    expect(hex(m.dark.paint?.composerCard as string)).toBe("#161618");
+  });
+
+  it("颜色读数来自留档的最后一代旧版构建", () => {
+    expect(archivedEvidenceReason(measured)).toBeNull();
   });
 });

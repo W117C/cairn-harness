@@ -3,8 +3,9 @@ import { permissionModeRank } from "../permissions/modes";
 import type { AgentEvent, AgentPermissionMode, SecurityFinding, WorkerEvidence } from "../events";
 import { escapeControlTags } from "./control-tags";
 import { SUMMARY_TOKEN_CAP } from "./orchestrator-config";
+import { parseVerdict, type ProseVerdict } from "./stage-roles";
 import { redactSecrets } from "./security/scan";
-import { truncateToTokenBudget } from "./text-budget";
+import { truncateToTokenBudget, weightText } from "./text-budget";
 import { mayHaveWrittenDisk } from "./write-face";
 
 // ---- 档位单调继承（§11.7.6）：worker ≤ 父，越界裁到父档 + 审批卡警告 ----
@@ -67,6 +68,25 @@ export function clipWorkerSummary(text: string, capTokens: number = SUMMARY_TOKE
   const notice = "\n[truncated: summary 超 " + String(capTokens) + " token 上限，已类型化裁剪]";
   const out = truncateToTokenBudget(text, capTokens, notice);
   return { text: out, truncated: out !== text };
+}
+
+/** 裁剪前先对原文解析 verdict，并把契约行落在已裁文本末尾——报告惯例把 verdict 写在末尾，
+ *  头部裁剪会把契约行切掉 ⇒ gate/supervise 对着残本永远读不到。改法不扩形状：先对原文
+ *  解析 verdict，再把同一条契约行落在已裁文本末尾，下游 parseVerdict(已裁文本) 照样读得到；
+ *  截断提示文案逐字不变（agents-check G5b 按字符串断言）。无 verdict 或已在裁内时文本零改动。 */
+export function clipWorkerReportWithVerdict(
+  text: string,
+  capTokens: number = SUMMARY_TOKEN_CAP,
+): { clipped: ClippedSummary; verdict: ProseVerdict } {
+  const verdict = parseVerdict(text);
+  const clipped = clipWorkerSummary(text, capTokens);
+  if (verdict === "unspecified" || !clipped.truncated) return { clipped, verdict };
+  if (parseVerdict(clipped.text) !== "unspecified") return { clipped, verdict };
+  const line = "\nverdict: " + verdict;
+  const notice = "\n[truncated: summary 超 " + String(capTokens) + " token 上限，已类型化裁剪]";
+  const base = capTokens - weightText(line) - weightText(notice);
+  const body = truncateToTokenBudget(text, Math.max(0, base), notice);
+  return { clipped: { text: body + line, truncated: true }, verdict };
 }
 
 // ---- W4b：worker「代码能跑」这句话的机器凭据（事件流纯投影，不新增事件、不造第二份状态）----

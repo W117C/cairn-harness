@@ -6,8 +6,8 @@
 // 外点/Esc 关闭仍走 usePopoverDismiss，键盘与读屏语义用 menuitemradio/checkbox。
 import { useRef, useState } from "react";
 import { Check, Filter } from "lucide-react";
-import { STR } from "../strings";
-import { SESSION_FILTERS, SESSION_FILTER_NOTE, type SessionFilterId } from "../sessions-view";
+import { useStrings } from "../state/locale";
+import type { SessionFilterId } from "../sessions-view";
 import { Popover, useMenuKeyboard, usePopoverDismiss } from "./Popover";
 import "./sidebar-filter.css";
 
@@ -17,11 +17,21 @@ export function SessionFilterMenu(props: {
   density: "comfortable" | "compact";
   onChangeFilter: (next: SessionFilterId) => void;
   onChangeDensity: (next: "comfortable" | "compact") => void;
+  /** 可清理的空任务数；0 时不渲染入口（业主：N 为 0 时不显示）。 */
+  emptyCount: number;
+  onTidyEmpty: () => void;
 }): React.JSX.Element {
-  const info = SESSION_FILTERS.find((f) => f.id === props.filter) ?? SESSION_FILTERS[0];
+  const STR = useStrings();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  /** 菜单开着时把下方的空态整块收掉（2026-12-03 业主截图第 5/6 张）。
+   *  菜单向下开、压在空态上时，空态文案会被**切成两半**——左边露出两个残字
+   *  （业主截图里就是「「」和「清」挂在菜单左边）。
+   *  浮层盖住东西是正常的，切出残字不是。
+   *  而空态的内容与菜单重复（都在说「这个筛选下没有任务」），收起不丢信息。
+   *  为什么不改菜单方向：向上开会被 .sidenav 的 overflow:auto 裁掉，菜单内容直接消失；
+   *  而向下开才是常规下拉菜单的方向（贴着触发器）。 */
   const close = (): void => { setOpen(false); };
   usePopoverDismiss(open, close, boxRef, buttonRef);
   // 2026-11-02 审查补漏：换成自绘菜单后丢掉了方向键导航（Radix 原本提供）。
@@ -34,8 +44,8 @@ export function SessionFilterMenu(props: {
         type="button"
         className="iconbtn side-filter-btn"
         data-active={props.filter !== "all"}
-        aria-label={`${STR.filter.title}：${info.label}`}
-        title={`${STR.filter.title}：${info.label}`}
+        aria-label={STR.sessionFilter.filterAria.replace("{title}", STR.filter.title).replace("{label}", STR.filter[props.filter])}
+        title={STR.sessionFilter.filterAria.replace("{title}", STR.filter.title).replace("{label}", STR.filter[props.filter])}
         aria-haspopup="menu"
         aria-expanded={open}
         onKeyDown={onMenuKeys}
@@ -64,13 +74,13 @@ export function SessionFilterMenu(props: {
             type="button"
             role="menuitemradio"
             aria-checked={props.filter === f.id}
-            aria-label={`${f.label}（${String(f.count)}）`}
+            aria-label={STR.sessionFilter.filterCountAria.replace("{label}", STR.filter[f.id]).replace("{count}", String(f.count))}
             data-filter={f.id}
             className="menu-item"
-            title={f.id === "running" ? SESSION_FILTER_NOTE : undefined}
+            title={f.id === "running" ? STR.filter.note : undefined}
             onClick={() => { props.onChangeFilter(f.id); close(); }}
           >
-            <span className="side-filter-label">{f.label}</span>
+            <span className="side-filter-label">{STR.filter[f.id]}</span>
             <span className="sub num">{f.count}</span>
             <span className="side-filter-check" aria-hidden="true">{props.filter === f.id ? <Check size={13} /> : null}</span>
           </button>
@@ -90,6 +100,22 @@ export function SessionFilterMenu(props: {
           <span className="side-filter-label">{STR.filter.compact}</span>
           <span className="side-filter-check" aria-hidden="true">{props.density === "compact" ? <Check size={13} /> : null}</span>
         </button>
+        {/* 2026-12-03 业主：入口在侧栏筛选菜单，N 为 0 时不显示。 */}
+        {props.emptyCount > 0 && (
+          <>
+            <div className="menu-sep" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              data-tidy-empty="true"
+              aria-label={STR.filter.tidyEmpty.replace("{n}", String(props.emptyCount))}
+              onClick={() => { close(); props.onTidyEmpty(); }}
+            >
+              <span className="side-filter-label">{STR.filter.tidyEmpty.replace("{n}", String(props.emptyCount))}</span>
+            </button>
+          </>
+        )}
       </Popover>
     </div>
   );

@@ -1,13 +1,14 @@
 // Electron renderer, existing synthetic AgentApi, disposable profile.
 const { app, BrowserWindow, nativeTheme } = require("electron");
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 const profile = mkdtempSync(join(tmpdir(), "cairn-workspace-design-profile-"));
 const out = resolve(process.argv[2] ?? mkdtempSync(join(tmpdir(), "cairn-workspace-design-")));
 mkdirSync(out, { recursive: true });
 app.setPath("userData", profile);
-app.on("quit", () => rmSync(profile, { recursive: true, force: true }));
+app.on("quit", () => scheduleProfileCleanup(profile));
 nativeTheme.themeSource = "light";
 const checks = [], errors = [];
 const pause = (ms = 350) => new Promise(resolvePause => setTimeout(resolvePause, ms));
@@ -42,6 +43,12 @@ async function main() {
     win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...p });
     await pause();
   };
+  const openCapability = async capability => {
+    if (await js(`document.querySelector('.app')?.dataset.sidebar === 'collapsed'`)) await key("b", ["meta"]);
+    await click('[data-row="customize"]');
+    for (let i = 0; i < 20 && !(await js(`!!document.querySelector('.sp-page [data-capability="${capability}"]')`)); i++) await pause(50);
+    await click(`[data-capability="${capability}"]`);
+  };
   const pane = () => js(`(() => { const panel=document.querySelector('.pane-panel');const col=panel.querySelector('.inspector-col');const active=col.querySelector('[data-active="true"][data-pane]');return {display:getComputedStyle(panel).display, width:panel.getBoundingClientRect().width, group:document.querySelector('.main-group').getBoundingClientRect().width, main:document.querySelector('.main').getBoundingClientRect().width, inert:col.hasAttribute('inert'), active:active?.dataset.pane, kept:col.querySelector('[data-pane="file"]')?.dataset.testIdentity, sidebar:document.querySelector('.app').dataset.sidebar}; })()`);
   await win.loadFile(process.env.CAIRN_RENDERER_ENTRY ?? join(__dirname, "../dist/index.html"));
   for (let i = 0; i < 50; i++) { if (await js(`!!document.querySelector('.session')`)) break; await pause(100); }
@@ -67,7 +74,7 @@ async function main() {
   check("放宽窗口后已打开窗格仍可用", wide.width >= 320 && wide.kept === "preserved" && wide.main >= 419, wide);
 
   await win.setContentSize(880, 560); await pause();
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   const secondCard = '.memory-card[aria-label="查看记忆主题 memory-02"]';
   await js(`document.querySelector(${JSON.stringify(secondCard)}).focus()`);
   await key("Tab");
@@ -87,7 +94,7 @@ async function main() {
   check("键盘能直接聚焦详情正文并滚动阅读", await js(`document.activeElement === document.querySelector('.ap-drawer-scroll') && (document.activeElement?.scrollTop ?? 0)>0`));
   await js(`document.querySelector('.ap-drawer .ap-drawer-scroll, .ap-drawer .ap-drawer-body').scrollTop=100000`); await pause();
   const end = await detail();
-  check("滚到正文底仍能看到标题与关闭", end.scrollTop > 0 && end.headTop >= 38 && end.bottom <= end.height + 1, end);
+  check("滚到正文底仍能看到标题与关闭", end.scrollTop > 0 && end.headTop >= 52 && end.bottom <= end.height + 1, end);
   await shot("04-memory-end-880");
   await key("Escape");
   const returned = await js(`({closed:!document.querySelector('.ap-drawer'),focus:document.activeElement?.getAttribute('aria-label')})`);
@@ -101,7 +108,7 @@ async function main() {
   await click(".memory-card"); await click('.ap-drawer a[href="http://localhost:5147/audit"]');
   const browser = await js(`({visible:document.querySelector('.chat-workspace').dataset.hidden==='false',url:document.querySelector('[data-pane="browser"] input')?.value,shown:window.__cairnBrowserBounds().some(r=>r.width>0 && r.height>0)})`);
   check("记忆链接打开可见浏览器，地址正确", browser.visible && browser.url === "http://localhost:5147/audit" && browser.shown, browser);
-  await click('[data-destination="memory"]');
+  await openCapability("memory");
   const retained = await js(`({detail:document.querySelector('.ap-drawer-head .nm')?.textContent,hidden:window.__cairnBrowserBounds().length>0 && window.__cairnBrowserBounds().every(r=>r.width===0 && r.height===0)})`);
   check("返回记忆保留已读详情，原生浏览视图让位", retained.detail === "memory-01" && retained.hidden, retained);
   const setSearch = async value => {
@@ -120,11 +127,16 @@ async function main() {
   const wideFilters = await filters("memory");
   check("宽窗有上下文栏时只显示一套筛选", wideFilters.context && !wideFilters.chips && !wideFilters.select, wideFilters);
   await shot("05-memory-filter-wide");
+  await key("b", ["meta"]); await pause();
+  const wideCollapsedFilters = await filters("memory");
+  check("宽窗收起侧栏后页内筛选仍可用", !wideCollapsedFilters.context && wideCollapsedFilters.chips && !wideCollapsedFilters.select, wideCollapsedFilters);
+  await shot("05b-memory-filter-wide-collapsed");
+  await key("b", ["meta"]); await pause();
   await click(".page-context-item:nth-child(2)");
   await win.setContentSize(880, 560); await pause();
   const narrowFilters = await filters("memory");
   check("窄窗只有页内筛选，并保留项目层选择", !narrowFilters.context && !narrowFilters.chips && narrowFilters.select && narrowFilters.value === "project", narrowFilters);
-  await click('[data-destination="automation"]');
+  await openCapability("automation");
   await click(".automation-views button:nth-child(2)");
   const idle = await filters("automation");
   check("窄窗闲时队列有唯一筛选入口", !idle.context && !idle.chips && idle.select, idle);
@@ -132,11 +144,11 @@ async function main() {
   const paused = await js(`(() => {const el=document.querySelector('[data-destination-page="automation"] .page-frame-filter');if(!el)return false;el.value='off';el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
   await pause();
   check("闲时筛选隐藏排队任务并保留已完成历史", paused && await js(`(() => {const text=document.querySelector('.idle-task-section').innerText;return text.includes('暂无符合筛选的闲时任务') && !text.includes('整理本周笔记') && text.includes('汇总竞品动态');})()`));
-  await click('button[data-destination="memory"]');
+  await openCapability("memory");
   await js(`document.documentElement.dataset.theme='dark';document.documentElement.dataset.mode='dark';document.body.toggleAttribute('data-ds-dark-theme',true)`);
   await click(".memory-card");
   const dark = await detail();
-  check("深色窄窗详情和关闭按钮都在视口内", dark.top >= 38 && dark.bottom <= dark.height + 1 && dark.focused, dark);
+  check("深色窄窗详情和关闭按钮都在视口内", dark.top >= 52 && dark.bottom <= dark.height + 1 && dark.focused, dark);
   await shot("07-memory-dark-880");
   check("renderer 无控制台错误", errors.length === 0, errors);
   writeFileSync(join(out, "checks.json"), JSON.stringify({ fixtureData: true, checks, errors }, null, 2));

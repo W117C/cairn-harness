@@ -55,17 +55,22 @@ async function readHeadLine(p: string): Promise<string | null> {
   try {
     const chunks: Buffer[] = [];
     let got = 0;
-    let scanned = 0; // 已找过换行的字节数（避免每段重扫全串）
     while (got < HEAD_MAX_BYTES) {
       const buf = Buffer.alloc(Math.min(HEAD_PROBE_BYTES, HEAD_MAX_BYTES - got));
       const { bytesRead } = await fh.read(buf, 0, buf.length, got);
       if (bytesRead === 0) break;
-      chunks.push(buf.subarray(0, bytesRead));
+      // 当前 chunk 内命中换行即停（来源：antigravity worktree optimize_kernel_core 脏 diff）：
+      // 换行字节绝不落在 UTF-8 多字节序列内部，按字节找安全；旧写法每段都对全串重扫 +
+      // 重拼接，命中后还要继续读完本段才返回，纯属浪费。返回语义不变：首行 = 首个 0x0a 之前。
+      const piece = buf.subarray(0, bytesRead);
+      const nl = piece.indexOf(0x0a);
+      if (nl >= 0) {
+        chunks.push(piece.subarray(0, nl));
+        got += nl;
+        return Buffer.concat(chunks, got).toString("utf8");
+      }
+      chunks.push(piece);
       got += bytesRead;
-      const joined = Buffer.concat(chunks, got);
-      const nl = joined.indexOf(0x0a, scanned);
-      if (nl >= 0) return joined.subarray(0, nl).toString("utf8");
-      scanned = joined.length;
     }
     if (got === 0) return null;
     return Buffer.concat(chunks, got).toString("utf8"); // 无换行的整份就一行
@@ -427,6 +432,8 @@ export async function listSessions(
               ...(organization.projectId !== undefined ? { projectId: organization.projectId } : {}),
               ...(organization.model !== undefined ? { model: organization.model } : {}),
               ...(organization.thinking !== undefined ? { thinking: organization.thinking } : {}),
+              ...(organization.surfaceMode !== undefined ? { surfaceMode: organization.surfaceMode } : {}),
+              ...(organization.mode !== undefined ? { mode: organization.mode } : {}),
               ...(organization.viewedAt !== undefined ? { viewedAt: organization.viewedAt } : {}),
               ...(organization.archivedAt !== undefined ? { archivedAt: organization.archivedAt } : {}),
               ...(organization.idleSince !== undefined ? { idleSince: organization.idleSince } : {}),

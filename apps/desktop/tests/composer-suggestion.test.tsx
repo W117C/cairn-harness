@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/renderer/components/Composer";
+import { STR } from "../src/renderer/strings";
 
 function repo(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -17,6 +18,8 @@ function repo(rel: string): string {
 
 const base = {
   mode: "default" as const,
+  surfaceMode: "code" as const,
+  onSurfaceModeChange: () => undefined,
   activeId: "s1",
   providerInfo: null,
   pickerValue: null,
@@ -32,6 +35,9 @@ const base = {
   onModelChange: () => undefined,
   onCompact: () => undefined,
   onSuggestNext: async () => ({ ok: true as const, text: "接着抓定价页" }),
+  // 2026-12-06（验收小修 4）：键帽现在还要「真有上下文」才亮。
+  // 本组测的是有上下文时的形态，所以显式给 true；无上下文的反面另有一条。
+  suggestReady: true,
 };
 
 describe("Composer 建议（Tab 想下一条 · 常驻芯片下架）", () => {
@@ -70,7 +76,10 @@ describe("Composer 建议（Tab 想下一条 · 常驻芯片下架）", () => {
     expect(css).toContain(".suggest-kbd {");
     expect(css).not.toContain("\n.suggest-ghost"); // 规则位清零（行首锚——注释里的历史说明不算）
     const shortcuts = repo("../src/renderer/shortcuts.ts");
-    expect(shortcuts).toContain("空输入框想下一条");
-    expect(shortcuts).not.toContain("灰字建议");
+    // 收编后（第 1065 页）：Tab 行文案走 STR.shortcutTable.suggest——源里钉接线，
+    // 值在 STR 锚定（「空输入框想下一条」口径在、旧「灰字建议」口径不在）。
+    expect(shortcuts).toContain('what: STR.shortcutTable.suggest');
+    expect(STR.shortcutTable.suggest).toContain("空输入框想下一条");
+    expect(STR.shortcutTable.suggest).not.toContain("灰字建议");
   });
 });

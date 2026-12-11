@@ -12,6 +12,7 @@ import { ChevronLeft, Search, X } from "lucide-react";
 import type { AgentApi, AppSettings, CapabilityReadout, ProviderInfo } from "../../../../../src/main/ipc-protocol";
 import type { SettingsLoadIssue, TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
 import { SettingsPage, SettingsRow, SettingsSection } from "./settings-ui";
+import { ErrorBanner } from "./ui";
 import {
   AboutSection,
   AdvancedSection,
@@ -25,21 +26,23 @@ import {
   defaultKeyProvider,
   panelPatch,
 } from "./settings-sections";
-import { AppPageBody, type PageId } from "./AppPage";
 import { ModalSurface } from "./ModalSurface";
 import { menuNavIndex } from "./popover-keys";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { isCompositionEnter } from "../ime";
+import { readOrError } from "../read-result";
+import { useWallpaperFailed } from "../state/wallpaper";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
-import { UsageSection } from "./settings/UsageSection";
-import { EvolveSection } from "./settings/EvolveSection";
 import { NetworkSection } from "./settings/NetworkSection";
 import { MigrationSection } from "./settings/MigrationSection";
 import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
-import { SETTINGS_PAGE_ORDER, SECTIONS, filterSections, sectionLabel, type SectionId } from "./settings-nav";
+import { TeamSection } from "./settings/TeamSection";
+import { ChannelsSection } from "./settings/ChannelsSection";
+import { NAV_GROUPS, SECTIONS, filterSectionRows, filterSections, navGroupLabel, sectionById, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
 import { STR } from "../strings";
+import { getLocale, getStrings, saveLocalePreference, useLocale } from "../state/locale";
 import "./settings-refinement.css";
 
 export { SECTIONS, type SectionId };
@@ -56,13 +59,14 @@ export {
   SEARCH_CONFIG_HINT,
 } from "./settings-sections";
 
-const PAGE_SECTION_IDS = new Set<string>(SETTINGS_PAGE_ORDER);
 /** 三档模板：内容少的分区（Hooks/Migration/Skills/Worktrees）给紧凑双列；表格式分区保留宽列；
     其余单组分区回标准内容列。模板只改版式，不新增数据、不改分区归属。 */
 const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact">> = {
   general: "single",
   personalization: "single",
   subagents: "compact",
+  team: "single",
+  channels: "single",
   mcp: "table",
   hooks: "compact",
   network: "single",
@@ -89,6 +93,20 @@ const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact
 
 /** 主进程检查结果（从 AgentApi 派生——渲染层不直接引 updater 模块）。 */
 type UpdateCheckResult = Awaited<ReturnType<AgentApi["checkUpdate"]>>;
+
+/** 顶部横幅的错误。**分成两层**：summary 给人看，detail 给查问题看。
+ *  以前是一个拼好的字符串（`前缀 + r.error`），导致：
+ *    · 只想显示人话时拿不到（原文焊在后面）
+ *    · 想按页面隐藏时也做不到（同一个 state 被所有页面共用）
+ *  所以拆开。`scope` 是“这个错只属于哪页”，未设 = 全局。
+ *  注：这不是新功能，只是把已有的错误信息按展示需要分层。 */
+type PanelError = {
+  summary: string;
+  detail?: string;
+  scope?: "provider" | "general" | "capability";
+  onRetry?: () => void;
+  action?: { label: string; run: () => void };
+};
 
 /** 更新区读数。available 变体必须带 url/notes：丢掉它们＝把"有新版"变成死胡同。 */
 export type UpdateState =
@@ -156,17 +174,54 @@ export function UpdateOffer(props: {
   );
 }
 
+/** 分区 id → 错误 scope。**为什么需要映射而不是把 scope 存成 section id**：
+ *  一个错误可能属于多页（密钥状态在「模型与 Provider」和「用量统计」都要看），
+ *  而 section 是单一值。scope 表达的是「哪一类信息」，比 section 稳定。 */
+function currentScope(section: string): PanelError["scope"] {
+  if (section === "provider") return "provider";
+  if (section === "capabilities" || section === "subagents") return "capability";
+  return "general";
+}
+
+/** 这条错误该不该出现在这一页（2026-12-03 业主第 2 条）。
+ *  抽成纯函数是为了能被判卷直接钉住：`scope` 未设的错误是全局的（读盘失败等），
+ *  设了 scope 的就只属于那一类页面——供应商列表读取失败**只许出现在「模型与 Provider」**。
+ *  同一条判据此前内联在 JSX 里，只有源码哨兵能看，测不到行为。 */
+export function errorVisibleOn(errorScope: PanelError["scope"], section: string): boolean {
+  return errorScope === undefined || errorScope === currentScope(section);
+}
+
 export function SettingsPanel(props: {
   onClose: () => void;
   initialSection?: SectionId;
   onSettingsSaved?: () => void;
+  /** 当前窗口是否已打开项目（试用反馈 3）：透传给供应商表单保存钮置灰。缺席 = 原行为。 */
+  hasWorkspace?: boolean;
 }): React.JSX.Element {
+  // 语言选择跟随共享 runtime：跨窗广播直接更新已打开面板，不另起状态、不触发设置读写。
+  const activeLocale = useLocale();
+  // 壁纸降级态（设计规格 §7）：媒体读不出时壁纸行点名「文件不可用」。订阅与壁纸视图同一份。
+  const wallpaperUnavailable = useWallpaperFailed();
   const [section, setSection] = useState<SectionId>(() =>
     props.initialSection !== undefined && destinationForSection(props.initialSection) === null
       ? props.initialSection
       : "general",
   );
+  const previousSection = useRef(section);
   const [settings, setS] = useState<AppSettings | null>(null);
+  const lastRequestedSection = useRef(props.initialSection);
+  const pendingSectionFocus = useRef<SectionId | null>(null);
+  // An already-open panel must follow capability navigation from General. The
+  // initial section is a request, not a second source of truth for local tabs.
+  useEffect(() => {
+    const requested = props.initialSection;
+    if (lastRequestedSection.current === requested) return;
+    lastRequestedSection.current = requested;
+    if (requested !== undefined && destinationForSection(requested) === null) {
+      pendingSectionFocus.current = requested;
+      setSection(requested);
+    }
+  }, [props.initialSection]);
   const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null);
   const [instructionsSaving, setInstructionsSaving] = useState(false);
   const [confirmDiscardInstructions, setConfirmDiscardInstructions] = useState(false);
@@ -180,6 +235,7 @@ export function SettingsPanel(props: {
   // 能力在场性读数（搜索端点配没配）。null = 还没问到 / 问失败——那一格显示「读不到」，
   // 不显示「已配」：把读不到当成配好，正是这个面板要修的那类假象。
   const [cap, setCap] = useState<CapabilityReadout | null>(null);
+  const [capError, setCapError] = useState<string | null>(null);
   // 供应商清单（内置 + 已装自定义）与全量模型——供应商管理列表的数据面（参照 Codex 供应商页）。
   const [pvInfo, setPvInfo] = useState<ProviderInfo | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
@@ -188,8 +244,32 @@ export function SettingsPanel(props: {
   const [checkMsg, setCheckMsg] = useState<{ tone: "wait" | "ok" | "err"; text: string; hint?: string } | null>(null);
   // 右下保存状态指示（替换原「修改即保存」静态行）：短暂显示后淡出，不占版式。
   const [flash, setFlash] = useState<string | null>(null);
+  const [flashClosing, setFlashClosing] = useState(false);
   const flashTimer = useRef<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const flashCloseTimer = useRef<number | null>(null);
+  // 顶部错误横幅：**结构化**而非拼好的字符串（2026-12-02 业主第 1 条）。
+  // 理由：拼字符串时「人话」和「技术原文」焊死在一起，既不能只显示人话，
+  // 也不能把原文收进详情；还不能按页面决定显不显示。
+  //   summary  —— 一句人话（如「供应商列表读取失败」）
+  //   detail   —— 原始错误（默认收起）
+  //   scope    —— 只在哪个页面显示；undefined = 全局
+  //   onRetry  —— 「重试」按钮要重跑什么
+  //   action   —— 可选的跳转入口（如「去选择供应商」）
+  const [error, setError] = useState<PanelError | null>(null);
+  /** 报错统一入口。**前缀只在这里拼一次**：以前 20 多处各写 `前缀 + r.error`，
+   *  想改展示方式要改 20 处，且人话与原文永远粘在一起。
+   *  @param summary 一句人话（会显示）
+   *  @param detail  技术原文（默认收起）
+   *  @param scope   只在哪个页面显示；不传 = 全局
+   *  @param onRetry 重试按钮要重跑的函数 */
+  const fail = (
+    summary: string,
+    detail?: unknown,
+    opts?: { scope?: PanelError["scope"]; onRetry?: () => void; action?: PanelError["action"] },
+  ): void => {
+    const raw = detail instanceof Error ? detail.message : detail === undefined || detail === null ? "" : String(detail);
+    setError({ summary, detail: raw === "" ? undefined : raw, scope: opts?.scope, onRetry: opts?.onRetry, action: opts?.action });
+  };
   const [busy, setBusy] = useState(false);
   // key 明文零进 React state：输入框非受控，用 ref 取值（与旧实现同一条纪律）。
   const keyInput = useRef<HTMLInputElement | null>(null);
@@ -202,10 +282,44 @@ export function SettingsPanel(props: {
   const navSearchRef = useRef<HTMLInputElement | null>(null);
   const navSectionsRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const visibleSections = useMemo(() => filterSections(navQuery), [navQuery]);
+  const visibleSections = useMemo(() => filterSections(navQuery), [navQuery, activeLocale]);
+  // 行级命中（2026-11-17）：分区搜索打到「行」这一级——命中显示「分区 › 行」，点击跳分区。
+  const rowHits = useMemo(() => filterSectionRows(navQuery), [navQuery, activeLocale]);
+  // 2026-11-17（批6·审计第 12 条）：切分区 / 清空搜索后，把导航选中项拉回可视区（block:nearest 瞬时，
+  // 无动画——reduce-motion 下也不产生 JS 平滑滚动；scroll-behavior 判卷钉的是 App 的两处 smooth 面，与此无关）。
+  useEffect(() => {
+    navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.scrollIntoView?.({ block: "nearest" });
+  }, [section, navQuery]);
+  useEffect(() => {
+    if (previousSection.current === section) return;
+    previousSection.current = section;
+    navSectionsRef.current?.querySelector<HTMLElement>(".sp-nav-item.on")?.focus({ preventScroll: true });
+  }, [section]);
+  // 第 1167 页：导航分区一次分好；设置页局部状态变化不重跑 filter。
+  // 2026-12-01 规范 §6：左侧导航分**四组**（基础 / 模型与工具 / Agent 与协作 / 安全与高级）。
+  // 分组与组内顺序的唯一事实源是 settings-nav 的 NAV_GROUPS；这里只按可见性过滤。
+  const navGroups = useMemo(() => NAV_GROUPS.map((group) => ({
+    group: group.id,
+    ids: group.sections.filter((id) => visibleSections.includes(id)),
+  })), [visibleSections]);
 
   useLayoutEffect(() => {
     if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
+  }, [section]);
+
+  // Capability links unmount when General is replaced. Move focus only for an
+  // already-mounted panel's external section request; initial modal activation
+  // remains owned by ModalSurface.
+  useLayoutEffect(() => {
+    const requested = pendingSectionFocus.current;
+    if (requested === null) return;
+    pendingSectionFocus.current = null;
+    const navItem = navSectionsRef.current?.querySelector<HTMLElement>(`[data-settings-section="${requested}"]`);
+    const heading = bodyRef.current?.querySelector<HTMLElement>("h1");
+    const target = navItem ?? heading;
+    if (target === null || target === undefined) return;
+    if (navItem === null || navItem === undefined) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
   }, [section]);
 
   const handleSettingsEscape = (event: KeyboardEvent) => {
@@ -218,35 +332,69 @@ export function SettingsPanel(props: {
 
   const pulse = (msg: string) => {
     setFlash(msg);
+    setFlashClosing(false);
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setFlash(null), 2200);
+    // 退场拍（2026-11-17）：2.2s 后先落 data-closing 播 150ms 淡出再卸载——此前瞬间消失，
+    // 与弹层退场（ModalSurface data-closing）不对称。
+    flashTimer.current = window.setTimeout(() => {
+      setFlashClosing(true);
+      if (flashCloseTimer.current !== null) window.clearTimeout(flashCloseTimer.current);
+      flashCloseTimer.current = window.setTimeout(() => setFlash(null), 150);
+    }, 2200);
   };
 
   useEffect(() => () => {
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    if (flashCloseTimer.current !== null) window.clearTimeout(flashCloseTimer.current);
   }, []);
 
   const refresh = () => {
-    void window.agent.getSettings().then((s) => { setS(s); setTextSize(s.textSize); setUiSize(s.uiSize); }).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : String(err));
+    void window.agent.getSettings().then((s) => {
+      // locale 的唯一活动源是共享 runtime；迟到的设置读不能覆盖更新的本地/跨窗选择。
+      setS({ ...s, locale: getLocale() });
+      setTextSize(s.textSize);
+      setUiSize(s.uiSize);
+    }).catch((err: unknown) => {
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     });
-    void window.agent.providerKeyStatus().then((s) => setStatus({ available: s.available, stored: s.stored, envActive: s.envActive })).catch(() => undefined);
-    void window.agent.getProviderInfo().then(setPvInfo).catch(() => setPvInfo(null));
+    void readOrError(() => window.agent.providerKeyStatus()).then((r) => {
+      if (r.ok) setStatus({ available: r.value.available, stored: r.value.stored, envActive: r.value.envActive });
+      else fail(STR.settingsPanel.keyStatusReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "provider", onRetry: refresh });
+    });
+    void readOrError(() => window.agent.getProviderInfo()).then((r) => {
+      if (r.ok) setPvInfo(r.value);
+      else fail(STR.settingsPanel.providerInfoReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "provider", onRetry: refresh });
+    });
   };
 
   /** getState 面（关于/许可证/设置首读问题）——横幅上的「重新检查」也走这一条。 */
   const loadState = () => {
-    void window.agent.getState().then((s) => {
+    void readOrError(() => window.agent.getState()).then((r) => {
+      if (!r.ok) {
+        fail(STR.settingsPanel.stateReadFailedPrefix.replace(/[：:]$/, ""), r.error, { onRetry: loadState });
+        return;
+      }
+      const s = r.value;
       setAbout(s.about ?? null);
       setLicense(s.license ?? null);
       setSettingsIssue(s.settingsIssue ?? null);
-    }).catch(() => { setAbout(null); setSettingsIssue(null); });
+    });
+  };
+  const refreshCapabilities = () => {
+    void readOrError(() => window.agent.capabilities()).then((r) => {
+      if (r.ok) { setCap(r.value); setCapError(null); }
+      else {
+        setCap(null);
+        setCapError(r.error);
+        fail(STR.settingsPanel.capabilitiesReadFailedPrefix.replace(/[：:]$/, ""), r.error, { scope: "capability", onRetry: refreshCapabilities });
+      }
+    });
   };
 
   useEffect(() => {
     refresh();
     loadState();
-    void window.agent.capabilities().then(setCap).catch(() => setCap(null));
+    refreshCapabilities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -274,13 +422,13 @@ export function SettingsPanel(props: {
     setReloadingSettings(true);
     try {
       const r = await window.agent.reloadSettings();
-      if (!r.ok) { setError(STR.settingsPanel.reloadFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.reloadFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError, { onRetry: reloadFromDisk }); return; }
       refresh();
       loadState();
       props.onSettingsSaved?.();
       pulse(STR.settingsPanel.reloaded);
     } catch (err) {
-      setError(STR.settingsPanel.reloadFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.reloadFailedPrefix.replace(/[：:]$/, ""), err, { onRetry: reloadFromDisk });
     } finally {
       setReloadingSettings(false);
     }
@@ -294,7 +442,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -307,9 +455,22 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedNextRun);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     } finally {
       setInstructionsSaving(false);
+    }
+  };
+
+  /** 语言是即时偏好：直写主进程、回灌本面板，再切换共享 runtime；panelPatch 白名单不动。 */
+  const saveLocale = async (next: AppSettings["locale"]): Promise<void> => {
+    setError(null);
+    try {
+      const updated = await saveLocalePreference(next);
+      setS(updated);
+      pulse(getStrings().settingsPanel.savedCheck);
+      props.onSettingsSaved?.();
+    } catch (err) {
+      fail(getStrings().settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -321,7 +482,7 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     }, (err: unknown) => {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     });
   };
 
@@ -338,7 +499,74 @@ export function SettingsPanel(props: {
       pulse(STR.settingsPanel.savedCheck);
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
+    }
+  };
+
+  /** 选壁纸（2026-11-14 · 设计规格 §3.3）：主进程弹窗选文件，返回 kind + 绝对路径；
+   *  path 只落 settings.json，媒体经 cairn-wallpaper:// 取（渲染层不碰文件系统）。 */
+  // P1：路径仍持久化给 P3；主壳不刷新壁纸层。
+  const applyWallpaperPath = async (path: string): Promise<void> => {
+    setError(null);
+    try {
+      const r = await window.agent.wallpaperApplyPath(path);
+      if (r.ok !== true) { fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), r.error); return; }
+      if (r.path === undefined || r.kind === undefined || settings === null) return;
+      const next = await window.agent.setSettings({
+        wallpaper: { ...settings.wallpaper, kind: r.kind, path: r.path, revision: settings.wallpaper.revision + 1 },
+      });
+      setS(next);
+    } catch (err) {
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
+    }
+  };
+
+  const pickWallpaper = async (): Promise<void> => {
+    setError(null);
+    try {
+      const r = await window.agent.wallpaperPick();
+      // 用户自己取消 = 不是错误（canceled 是显式形状，不拿错误文案做判断）。
+      if (r.canceled === true) return;
+      if (!r.ok) {
+        fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), r.error);
+        return;
+      }
+      if (r.path === undefined || r.kind === undefined || settings === null) return;
+      const next = await window.agent.setSettings({
+        wallpaper: {
+          ...settings.wallpaper,
+          kind: r.kind,
+          path: r.path,
+          revision: settings.wallpaper.revision + 1,
+        },
+      });
+      setS(next);
+      pulse(STR.settingsPanel.savedCheck);
+    } catch (err) {
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
+    }
+  };
+
+  /** 改壁纸的一个字段（滑杆）：走单键直调，不进 panelPatch 白名单。
+   *  revision **只在 path 变了时自增**——滑杆每动一下都自增会让 URL 变、媒体重载、视频闪断。
+   *  壁纸与系统 vibrancy 同开时 vibrancy 被完全遮住 ⇒ 一起关掉（规格 §5.5）。 */
+  const saveWallpaper = async (patch: Partial<AppSettings["wallpaper"]>): Promise<void> => {
+    setError(null);
+    if (settings === null) return;
+    try {
+      const turningOn = (patch.kind ?? settings.wallpaper.kind) !== "none";
+      const next = await window.agent.setSettings({
+        wallpaper: {
+          ...settings.wallpaper,
+          ...patch,
+          revision: patch.path !== undefined ? settings.wallpaper.revision + 1 : settings.wallpaper.revision,
+        },
+        ...(turningOn && settings.windowVibrancy === true ? { windowVibrancy: false } : {}),
+      });
+      setS(next);
+      pulse(STR.settingsPanel.savedCheck);
+    } catch (err) {
+      fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -347,16 +575,16 @@ export function SettingsPanel(props: {
     setBusy(true);
     try {
       const value = keyInput.current?.value ?? "";
-      if (value.trim() === "") { setError(STR.settingsPanel.keyEmpty); return; }
+      if (value.trim() === "") { fail(STR.settingsPanel.keyEmpty); return; }
       const r = await window.agent.providerKeySet(keyProvider, value);
-      if (!r.ok) { setError(STR.settingsPanel.keySaveFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.keySaveFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError); return; }
       if (keyInput.current) keyInput.current.value = "";
       const st = await window.agent.providerKeyStatus();
       setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
       pulse(STR.settingsPanel.keyStored.replace("{p}", keyProvider));
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.keySaveFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.keySaveFailedPrefix.replace(/[：:]$/, ""), err);
     } finally {
       setBusy(false);
     }
@@ -366,13 +594,13 @@ export function SettingsPanel(props: {
     setError(null);
     try {
       const r = await window.agent.providerKeyDelete(provider);
-      if (!r.ok) { setError(STR.settingsPanel.keyDeleteFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
+      if (!r.ok) { fail(STR.settingsPanel.keyDeleteFailedPrefix.replace(/[：:]$/, ""), r.error ?? STR.settingsPanel.unknownError); return; }
       const st = await window.agent.providerKeyStatus();
       setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
       pulse(STR.settingsPanel.keyDeleted.replace("{p}", provider));
       props.onSettingsSaved?.();
     } catch (err) {
-      setError(STR.settingsPanel.keyDeleteFailedPrefix + (err instanceof Error ? err.message : String(err)));
+      fail(STR.settingsPanel.keyDeleteFailedPrefix.replace(/[：:]$/, ""), err);
     }
   };
 
@@ -422,7 +650,7 @@ export function SettingsPanel(props: {
             </button>
           </div>
           {/* 返回必须在 ModalSurface 内部（2026-10-21 评审抓到的 Critical）：settings 打开时
-              isolateOutside 会把 titlebar/shell 标成 inert，鼠标点不到工具栏上的返回。
+              isolateOutside 会把 session-header/shell 标成 inert，鼠标点不到工具栏上的返回。
               这里用面板内按钮；工具栏只负责 chrome（设置时不摆侧栏开关）。 */}
           {/* 分区搜索（2026-10-18 补）：此前九个分区只能靠肉眼扫——⌘K 是「跳到某分区」的导航，
               不是「在设置里找东西」。现在导航列顶部一行搜索，边打边收窄。
@@ -465,17 +693,15 @@ export function SettingsPanel(props: {
             event.preventDefault();
             items[next]?.focus();
           }}>
-          {(["settings", "workspace", "system"] as const).map((group) => {
-            const groupIds = visibleSections.filter((id) => {
-              const inWorkspace = (SETTINGS_PAGE_ORDER as readonly string[]).includes(id);
-              return group === "workspace" ? inWorkspace : group === "system" ? id === "about" || id === "migration" : !inWorkspace && id !== "about" && id !== "migration";
-            });
+          {navGroups.map(({ group, ids: groupIds }) => {
+            // 三组各一枚分组标签（纯标记，不可点），词表在 settings-nav 的导航元数据单源里
+            // （SettingsPanel 在「重做面不写裸中文」收编名单，文案不能在这里写字面量）。
+            // 判卷钉「工作台」在导航里恰好出现一次、位置在快捷键与技能中心之间——词面保持不变。
             return (
               <div className="sp-nav-group" data-group={group} key={group}>
-                {/* 分组标签：工作台分区与「设置」本分区在导航上分开（纯标记，不可点）。 */}
-                {group === "workspace" && groupIds.length > 0 && <div className="sp-nav-label" aria-hidden="true">工作台</div>}
+                <div className="sp-nav-label" aria-hidden="true">{navGroupLabel(group)}</div>
                 {groupIds.map((id) => {
-                  const s = SECTIONS.find((x) => x.id === id);
+                  const s = sectionById(id);
                   if (s === undefined) return null;
                   return (
                     <button
@@ -485,15 +711,32 @@ export function SettingsPanel(props: {
                       onClick={() => setSection(s.id)}
                     >
                       <span className="sp-ni-ico" aria-hidden="true">{s.icon}</span>
-                      {s.label}
+                      {sectionLabel(s.id)}
                     </button>
                   );
                 })}
               </div>
             );
           })}
-          {/* 搜索无命中：说清「没有匹配的分区」，别留一个空导航列让人以为设置坏了。 */}
-          {visibleSections.length === 0 && (
+          {/* 行级命中（搜索时出现）：「分区 › 行」按钮跳对应分区；上限 6 条防长列表顶翻导航列。 */}
+          {navQuery.trim() !== "" && rowHits.length > 0 && (
+            <div className="sp-nav-rows">
+              <div className="sp-nav-label" aria-hidden="true">行级命中</div>
+              {rowHits.slice(0, 6).map((r) => (
+                <button
+                  key={`${r.section}-${r.label}`}
+                  type="button"
+                  className={"sp-nav-rowhit" + (section === r.section ? " on" : "")}
+                  onClick={() => { setSection(r.section); }}
+                >
+                  {`${sectionLabel(r.section)} › ${r.label}`}
+                </button>
+              ))}
+            </div>
+          )}
+          {/* 搜索无命中：说清「没有匹配的分区」，别留一个空导航列让人以为设置坏了。
+              行级有命中时不再说「没有匹配」——分区名没中但行中了不算搜不到。 */}
+          {visibleSections.length === 0 && rowHits.length === 0 && (
             <div className="sp-nav-empty">没有匹配「{navQuery.trim()}」的分区</div>
           )}
           </div>
@@ -504,37 +747,69 @@ export function SettingsPanel(props: {
               {STR.design.settingsSearchHint.replace("{query}", navQuery.trim())}
             </div>
           )}
-          {error !== null && <div className="sp-note err" role="alert">{error}</div>}
+          {/* 顶部错误横幅（2026-12-02 业主第 1 条）：
+              ① 只在**属于这个页**的错误上显示（scope 未设 = 全局，如读盘失败）；
+              ② 默认只给人话 + 「重试」+「查看详情」，技术原文收在详情里；
+              ③ 宽度/对齐与内容区一致（`.sp-note` 本来就在内容列里）。 */}
+          {error !== null && errorVisibleOn(error.scope, section) && (
+            <ErrorBanner
+              summary={error.summary}
+              {...(error.detail === undefined ? {} : { detail: error.detail })}
+              {...(error.onRetry === undefined ? {} : { onRetry: error.onRetry })}
+              {...(error.action === undefined ? {} : { action: error.action })}
+            />
+          )}
           <SettingsIssueBanner issue={settingsIssue} onReload={() => { void reloadFromDisk(); }} reloading={reloadingSettings} />
-          {settings === null && !["about", "usage", "network", "evolve", "migration"].includes(section) && !PAGE_SECTION_IDS.has(section) && <div className="sp-note">正在载入设置…</div>}
+          {settings === null && !["about", "network", "migration", "team"].includes(section) && <div className="sp-note">正在载入设置…</div>}
 
           {/* 分区各自成界：一个分区渲染炸了不许把整窗打回启动占位。
               key={section}：切分区即重挂，换到好分区自动恢复，不需要先点重试。 */}
           <RenderErrorBoundary key={section} variant="inline">
-          {/* Skills and Worktrees remain settings pages; durable destinations render outside this overlay. */}
-          {PAGE_SECTION_IDS.has(section) && <AppPageBody page={section as PageId} />}
-
           {section === "general" && settings !== null && (
-            <SettingsPage title={sectionLabel("general")}>
+            // 页面壳归 GeneralSection：它在同一页里还要切出「壁纸」二级页（标题 + 面包屑），
+            // 外面再包一层一级页壳就会长出两个标题（2026-12-03 业主 F 条）。
+            <>
               <GeneralSection
-                settings={settings}
+                settings={{ ...settings, locale: activeLocale }}
                 textSize={textSize}
                 uiSize={uiSize}
                 onSave={(patch) => { void save(patch); }}
+                onLocaleChange={(next) => { void saveLocale(next); }}
                 onCtrlTab={saveCtrlTab}
                 onTextSize={(next) => { setTextSize(next); void saveSettingKey("textSize", next); }}
                 onUiSize={(next) => { setUiSize(next); void saveSettingKey("uiSize", next); }}
                 onWindowVibrancy={(next) => { void saveSettingKey("windowVibrancy", next); }}
                 onNotify={(next) => { void saveSettingKey("notifyOnComplete", next); }}
+                onWallpaperPick={() => { void pickWallpaper(); }}
+                onWallpaperPickPath={(path) => { void applyWallpaperPath(path); }}
+                onWallpaperSetWeb={(url) => {
+                  if (settings === null) return;
+                  void window.agent.setSettings({
+                    wallpaper: { ...settings.wallpaper, kind: "web", path: null, url, revision: settings.wallpaper.revision + 1 },
+                  }).then((next) => { setS(next); })
+                    .catch((err: unknown) => { fail(STR.settingsPanel.saveFailedPrefix.replace(/[：:]$/, ""), err); });
+                }}
+                onWallpaperRotation={(rotation) => {
+                  if (settings === null) return;
+                  void window.agent.setSettings({ wallpaper: { ...settings.wallpaper, rotation } }).then((next) => { setS(next); });
+                }}
+                onWallpaperOpacity={(next) => { void saveWallpaper({ opacity: next }); }}
+                onWallpaperScrim={(next) => { void saveWallpaper({ scrim: next }); }}
+                onWallpaperGlass={(next) => { void saveWallpaper({ glassAlpha: next }); }}
+                onWallpaperDisplay={(next) => { void saveWallpaper(next); }}
+                onWallpaperClear={() => { void saveWallpaper({ kind: "none", path: null }); }}
+                wallpaperUnavailable={wallpaperUnavailable}
               />
-            </SettingsPage>
+            </>
           )}
 
           {section === "personalization" && settings !== null && (
             <SettingsPage title={sectionLabel("personalization")} desc={STR.settingsPanel.personalizationDesc}>
+              <SettingsSection title={STR.settingsPanel.personalizationSectionTitle}>
               <PersonalizationSection saved={settings.customInstructions ?? ""} draft={instructionsDraft}
                 onDraft={setInstructionsDraft} unavailable={settingsIssue !== null}
                 saving={instructionsSaving} onSave={saveInstructions} />
+              </SettingsSection>
             </SettingsPage>
           )}
 
@@ -558,12 +833,22 @@ export function SettingsPanel(props: {
 
           {section === "provider" && (
             <SettingsPage title={sectionLabel("provider")}>
+              {/* 选择解不开（2026-12-02 业主第 3 条）：说清是什么 + 给入口。
+                  为什么不做成红色错误：这是**配置状态**，不是故障 —— 下面那些控件
+                  全部可用（换一家就恢复了），红色横幅会把「可修」说成「坏了」。 */}
+              {pvInfo?.selectionIssue !== undefined && (
+                <div className="sp-note sp-issue" role="status">
+                  <span>{STR.settingsPanel.providerUndeclared.replace("{p}", pvInfo.selectionIssue.provider)}</span>
+                  <span className="sp-issue-hint">{STR.settingsPanel.providerUndeclaredScope}</span>
+                </div>
+              )}
               <ProviderSection
                 settings={settings}
                 status={status}
                 providers={pvInfo?.providers ?? []}
                 models={pvInfo?.models ?? []}
                 cap={cap}
+                capError={capError}
                 keyProvider={keyProvider}
                 onKeyProviderChange={setKeyProvider}
                 keyInputRef={keyInput}
@@ -572,6 +857,7 @@ export function SettingsPanel(props: {
                 onDeleteKey={(p) => void deleteKey(p)}
                 checkMsg={checkMsg}
                 onCheck={runCheck}
+                hasWorkspace={props.hasWorkspace}
                 onCustomSaved={() => { refresh(); props.onSettingsSaved?.(); }}
                 onOpenSearch={() => setSection("network")}
               />
@@ -591,13 +877,20 @@ export function SettingsPanel(props: {
           )}
 
           {section === "network" && <NetworkSection onSaved={() => {
-            void window.agent.capabilities().then(setCap).catch(() => setCap(null));
+            refreshCapabilities();
             props.onSettingsSaved?.();
           }} />}
 
-          {section === "usage" && <UsageSection />}
-
-          {section === "evolve" && <EvolveSection />}
+          {section === "team" && (
+            <SettingsPage title={sectionLabel("team")}>
+              <TeamSection />
+            </SettingsPage>
+          )}
+          {section === "channels" && (
+            <SettingsPage title={sectionLabel("channels")}>
+              <ChannelsSection />
+            </SettingsPage>
+          )}
 
           {section === "permissions" && settings !== null && (
             <SettingsPage title={sectionLabel("permissions")}>
@@ -649,7 +942,7 @@ export function SettingsPanel(props: {
           </RenderErrorBoundary>
         </div>
         {flash !== null && (
-          <div className="sp-save-flash" role="status" aria-live="polite">{flash}</div>
+          <div className="sp-save-flash" data-closing={flashClosing ? "true" : undefined} role="status" aria-live="polite">{flash}</div>
         )}
       </div>
       {confirmDiscardInstructions && <ConfirmDialog

@@ -17,7 +17,7 @@
  * 逐笔重写——父的新地址必须先于子算出来，否则子会指向一个不存在于远端的旧地址。
  */
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const LOCAL = process.argv[2] ?? "/Users/ze/Downloads/Cairn/cairn";
 const CLONE = process.argv[3] ?? "/Users/ze/Downloads/Cairn/cairn-harness-staging";

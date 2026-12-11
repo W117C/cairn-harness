@@ -10,7 +10,23 @@
   justify-content: space-between;
   gap: var(--space-sm) var(--space-lg);
 }
-.integrations-toolbar h2,
+.integrations-toolbar h2 {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  color: hsl(var(--cairn-text-muted));
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* 返回链接（2026-12-05 阶段 4-7）：左对齐，不居中。
+   根因：.integrations 是 display:grid，Button 作为网格项默认 stretch ⇒ 盒子被拉到整行宽
+   （实测 720px = 容器宽），而 .ui-btn 自带 justify-content:center ⇒ 「← 服务器清单」落在行中间。
+   修法：justify-self:start + width:fit-content 让盒子只包内容并靠左；
+   不改 .ui-btn 的居中（那是按钮通用形制，其他按钮靠它）。
+   标题 .integrations-title 已经是 width:fit-content，这里与它同一口径。 */
+.integrations-back { justify-self: start; width: fit-content; }
 .integrations-title {
   width: fit-content;
   max-width: 100%;
@@ -20,71 +36,16 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.integrations-toolbar p,
 .integrations-note {
   margin: var(--space-xs) 0 0;
   color: hsl(var(--text-300));
   font-size: var(--fs-caption-sm);
   line-height: 1.6;
 }
-.integrations .mini-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-height: 32px;
-  justify-self: start;
-}
-.integrations-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-block: 1px solid var(--hairline);
-}
-.integrations-list li + li { border-top: 1px solid var(--hairline); }
-.integrations-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--space-sm);
-  min-height: 58px;
-  padding: var(--space-sm);
-  border-radius: var(--radius-sm);
-  text-align: left;
-}
-.integrations-item:hover { background: hsl(var(--bg-200)); }
-.integrations-item:focus-visible,
 .integrations :is(button, summary, input, select, textarea):focus-visible {
   outline: 2px solid hsl(var(--accent-control));
   outline-offset: -2px;
 }
-.integrations-item-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 32px;
-  min-height: 32px;
-  border-radius: var(--radius-sm);
-  background: hsl(var(--bg-200));
-  color: hsl(var(--text-300));
-}
-.integrations-item-main {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 3px;
-}
-.integrations-item-title,
-.integrations-item-secondary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.integrations-item-title {
-  color: hsl(var(--text-000));
-  font-size: var(--fs-body-md);
-  font-weight: var(--fw-medium);
-}
-.integrations-item-secondary,
 .integrations-status,
 .integrations-chevron {
   color: hsl(var(--text-300));
@@ -92,7 +53,6 @@
 }
 .integrations-status { flex: none; }
 .integrations-chevron { flex: none; }
-.integrations .ss-empty { border-block: 1px solid var(--hairline); }
 .integrations-path {
   display: flex;
   flex-wrap: wrap;
@@ -114,7 +74,7 @@
 /* 2026-11-05：Claude 的 Markdown 行内代码是暗红字（--dsh-claude-inline-code-fg #943333）。
    MCP/Hooks 设置里的 <code> 是路径、服务器名、命令值，不是 prose 引用——沿用暗红会让
    「配置文件 /Users/…/mcp.json」看起来像一条报错。这里按值样式收回中性色芯片。 */
-body[data-dsh-claude-style] .integrations code {
+.integrations code {
   color: hsl(var(--text-000));
   background: hsl(var(--bg-200));
   border-radius: var(--radius-xs);
@@ -223,7 +183,20 @@ body[data-dsh-claude-style] .integrations code {
 }
 .integrations-feedback.error { color: hsl(var(--color-danger-ink)); }
 @container (max-width: 380px) {
-  .integrations-item { gap: var(--space-xs); padding-inline: var(--space-xs); }
-  .integrations-item-icon { flex-basis: 28px; min-height: 28px; }
-  .integrations-item .ss-badge { padding-inline: var(--space-xs); }
+  .ui-list-row { gap: var(--space-xs); padding-inline: var(--space-xs); }
+  .ui-list-row .ss-badge { padding-inline: var(--space-xs); }
+}
+
+/* 2026-11-16（移植 R4 B 档）：格式 hint 视觉隐藏——读屏经 aria-describedby 仍读得到，hover 经 title 可见。 */
+.integrations-hint-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

@@ -4,7 +4,6 @@
 // 任何一步异常 → 静默降级：返回空地图、记 debug 日志，绝不阻断 loop（§6.4 失败降级）。
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { rgBinary } from "../../tools/ripgrep.js";
@@ -14,6 +13,7 @@ import { buildGraph, personalizedPageRank, type FileTagsInput } from "./rank.js"
 import { clampBudget, mapTokensOf, renderMapBudget } from "./render.js";
 import { renderRetrievalLine, retrieveByQuery, type RetrievalEntry } from "./retrieve.js";
 import { MAX_FILES_DEFAULT } from "./cap.js";
+import { scheduleTagsCachePrune, tagsCacheDir, tagsCacheFile } from "./tags-cache.js";
 import { coverageNote } from "../impact/coverage.js";
 
 const NOISE_GLOBS = ["**/.git/**", "**/node_modules/**", "**/dist/**", "**/out/**"];
@@ -81,8 +81,8 @@ export async function scanSourceFilesAll(workspace: string): Promise<ScannedFile
     let out = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (d: string) => (out += d));
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => (out += "")); // stderr 只影响退出码路径
+    // stderr 只影响退出码路径；resume 把它排空，避免管道写满后子进程卡住。
+    child.stderr.resume();
     child.on("error", reject);
     child.on("close", (code) => {
       if (code !== 0 && code !== 1) reject(new Error(`map: rg 退出码 ${String(code)}`));
@@ -133,17 +133,12 @@ export async function scanSourceFiles(workspace: string, maxFiles = MAX_FILES_DE
 
 // ---- tags 磁盘缓存（应用数据目录）----
 export function defaultTagsCacheDir(): string {
-  return process.env.M2B_TAGS_DIR ?? join(homedir(), ".cairn-harness", "symbol-map-tags");
-}
-
-function cacheFileFor(dir: string, abs: string): string {
-  const key = createHash("sha1").update(abs).digest("hex");
-  return join(dir, key + ".json");
+  return process.env.M2B_TAGS_DIR ?? tagsCacheDir("symbol-map-tags");
 }
 
 async function readTagsCache(dir: string, f: ScannedFile): Promise<{ tags: SymbolTag[]; imports: ImportRef[]; summary: string } | null> {
   try {
-    const raw = await readFile(cacheFileFor(dir, f.abs), "utf8");
+    const raw = await readFile(tagsCacheFile(dir, f.abs), "utf8");
     const e = JSON.parse(raw) as TagsCacheEntry;
     if (e.v !== TAGS_EXTRACT_VERSION) return null; // 抽取判据换过 → 旧 tags 一律作废（缺 v 字段同此支）
     // 三个出口缺任何一个都算 miss：只回 tags 的条目会让热缓存那支建出「没有 import 边、也没有摘要」的图。
@@ -160,13 +155,20 @@ async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], im
   try {
     await mkdir(dir, { recursive: true });
     const entry: TagsCacheEntry = { v: TAGS_EXTRACT_VERSION, mtimeMs: f.mtimeMs, size: f.size, tags, imports, summary };
-    await writeFile(cacheFileFor(dir, f.abs), JSON.stringify(entry), "utf8");
+    await writeFile(tagsCacheFile(dir, f.abs), JSON.stringify(entry), "utf8");
   } catch (err) {
     console.debug("[map] tags 缓存写失败（忽略）:", err instanceof Error ? err.message : String(err));
   }
 }
 
 // ---- 渲染内存缓存（指纹不变复用；每 N 轮重算）----
+/** 跨 builder 共享：新会话 = 新 provider = 新 builder，若缓存只挂在实例上，每个新会话首请求
+ *  都重付一次建图（审计实测 p50 1.04s / p90 2.16s / max 5.0s，87 次合计 113s）。
+ *  指纹包含文件 mtime/size、预算、上下文文件与问句——同一进程里换会话但文件没变就该复用。
+ *  上限 16 个 workspace 的 LRU；超出丢最旧（Map 插入序）。 */
+const SHARED_RENDER_CACHE_LIMIT = 16;
+const sharedRenderCache = new Map<string, RenderCacheEntry>();
+
 interface RenderCacheEntry {
   fingerprint: string;
   text: string;
@@ -284,13 +286,34 @@ export async function buildMap(opts: BuildMapOptions): Promise<MapBuildResult> {
   return createMapBuilder(opts).build(opts);
 }
 
+/** 测试专用：清进程级渲染缓存（跨 builder 共享后，测试改完 tags 缓存文件必须显式失效）。 */
+export function __resetMapRenderCache(): void {
+  sharedRenderCache.clear();
+}
+
+/** 有界并发 map（结果按输入顺序回位）：缓存读这类纯 I/O 用，解析仍由调用方保持串行。 */
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const i = next;
+      next += 1;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return out;
+}
+
 export interface MapBuilder {
   build(opts: BuildMapOptions): Promise<MapBuildResult>;
 }
 
 /** 带（指纹 → 渲染）内存缓存的构建器：同一实例跨轮复用。 */
 export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBuilder {
-  const cache = new Map<string, RenderCacheEntry>(); // workspace → entry
+  const cache = sharedRenderCache; // workspace → entry（进程级共享，见上）
   return {
     async build(opts: BuildMapOptions): Promise<MapBuildResult> {
       const merged: BuildMapOptions = { ...defaults, ...opts };
@@ -327,18 +350,22 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         // E7（审查 P2）：单文件读/解析失败只降级该文件；grammar 环境级失败（TreeSitterUnavailable）
         // 上抛 → 整图降级（锚定契约：ok:false 静默降级不抛出）。
         const dir = merged.tagsCacheDir ?? defaultTagsCacheDir();
+        // E8 续（2026-12-10 审计实测）：2529 个文件的 tags 缓存读串行 421ms、并行 32 只要 74ms。
+        // 缓存读是纯 I/O，顺序不影响结果；inputs/misses 仍按 files 原序组装，解析保持串行
+        // （tree-sitter WASM 共享环境，并发 parse 会丢 tags）。
+        const tagHits = await mapLimit(files, 32, async (f) => await readTagsCache(dir, f));
         const inputs: FileTagsInput[] = [];
         let hits = 0;
         const misses: ScannedFile[] = [];
-        for (const f of files) {
-          const hit = await readTagsCache(dir, f);
+        files.forEach((f, i) => {
+          const hit = tagHits[i];
           if (hit) {
             hits++;
             inputs.push({ file: f.rel, tags: hit.tags, imports: hit.imports, summary: hit.summary });
           } else {
             misses.push(f);
           }
-        }
+        });
         const sources = await Promise.all(
           misses.map(async (f): Promise<{ f: ScannedFile; src: string } | null> => {
             try {
@@ -364,6 +391,7 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         }
 
         await Promise.allSettled(cacheWrites); // 竞态修复：确保落盘再返回，否则下一轮 readTagsCache 必然 miss
+        if (inputs.length > 0) scheduleTagsCachePrune(dir, "symbol-map-tags");
         const graph = buildGraph(inputs, {
           mentionedIdents: merged.mentionedIdents,
           contextFiles: merged.contextFiles,
@@ -379,6 +407,7 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         const prefix = retrievalLine === "" ? "" : retrievalLine + "\n";
         const rendered = renderMapBudget(graph, ranks, budgetAfterRetrievalLine(budget, prefix));
         const text = prefix + rendered.text;
+        cache.delete(merged.workspace);
         cache.set(merged.workspace, {
           fingerprint,
           text,
@@ -387,6 +416,11 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
           retrievedFiles: retrieved.length,
           round,
         });
+        while (cache.size > SHARED_RENDER_CACHE_LIMIT) {
+          const oldest = cache.keys().next().value;
+          if (oldest === undefined) break;
+          cache.delete(oldest);
+        }
         return {
           text,
           tokens: mapTokensOf(text),

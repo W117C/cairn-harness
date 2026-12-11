@@ -13,7 +13,10 @@ import { Stream } from "../src/renderer/components/Stream";
 import { readAppSurface } from "./helpers/app-surface";
 
 const appSrc = readAppSurface();
-const streamSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8");
+const streamSrc = [
+  readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../src/renderer/components/ThinkingLive.tsx", import.meta.url)), "utf8"),
+].join("\n");
 
 describe("流本体的 memo 边界", () => {
   it("① Stream 的导出是 memo 化的（运行时看导出值，不看源码文本）", () => {
@@ -40,7 +43,7 @@ describe("流本体的 memo 边界", () => {
   });
 
   it("③ 切会话仍重挂（memo 化不许把这条既有修法吃掉）", () => {
-    expect(appSrc).toMatch(/<Stream[\s\S]{0,400}?key=\{activeId \?\? "home"\}/);
+    expect(appSrc).toMatch(/<Stream[\s\S]{0,400}?key=\{activeId === null \? "home" : runKey\(activeWorkspace, activeId\)\}/);
   });
 
   it("④ 流里自己跳的计时器留在子组件里（memo 化不许把它冻住）", () => {

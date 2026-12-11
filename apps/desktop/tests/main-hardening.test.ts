@@ -90,9 +90,25 @@ describe("主进程接线见证", () => {
     expect(browser).toContain("只允许 http/https");
     // 被拦下的目标要推给渲染层走既有授权卡，而不是只改标题。
     expect(browser).toContain("pending: { url: target }");
-    expect(read("../src/renderer/components/PaneDock.tsx")).toContain("setPending({ url: s.pending.url, tabKey: key })");
+    expect(read("../src/renderer/components/BrowserPane.tsx")).toContain("setPending({ url: s.pending.url, tabKey: key })");
     // popout 的浏览器视图挂到聚焦窗口，而不是恒挂 getAllWindows()[0]。
     expect(app).toContain("BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]");
+  });
+
+  it("应用窗（主窗 + 弹窗）与浏览器窗格同一个 sandbox 默认面", () => {
+    // 2026-11-27：主窗与弹窗此前只写了 contextIsolation/nodeIntegration，没写 sandbox，
+    // 而浏览器窗格（browser-host.ts）一直是 sandbox: true——同一份渲染层，两种安全面。
+    // preload 只用 contextBridge + ipcRenderer + webUtils，不需要 Node 主环境；
+    // 真实启动、IPC 往返、渲染层 mount 由 `pnpm --filter cairn-desktop smoke` 覆盖。
+    // 钉数量而不是只钉一处：新增窗口时不写这一行，数量就对不上。
+    const wins = app.match(/webPreferences:\s*\{[^}]*\}/g) ?? [];
+    expect(wins.length, "index.ts 里的窗口 webPreferences 数量变了就重核这一条").toBeGreaterThanOrEqual(2);
+    for (const block of wins) {
+      expect(block, "每个应用窗都要 sandbox: true").toContain("sandbox: true");
+      expect(block).toContain("contextIsolation: true");
+      expect(block).toContain("nodeIntegration: false");
+    }
+    expect(browser).toContain("sandbox: true");
   });
 
   it("终端 spawn 失败（ENOENT）也发 exit 并摘表（不允许永久泄漏）", () => {

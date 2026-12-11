@@ -5,654 +5,59 @@
 //   本轮窗格：变更（diff 审阅，含逐 hunk 展开）/ 方案 / 任务（多 agent）。subagent 详情并入任务窗格。
 //   空态诚实：无数据即说明（不摆空壳）；价格不可知显式写"价格不可知"（不当 0）。
 // 数据面全部来自 panes.ts 纯投影 + turnDelivery（既有）+ changeDiff（v4 通道，懒加载）。
-import { isCompositionEnter } from "../ime";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { floatingSurfaceOpen, readGateInput } from "../command-gate";
+import { Suspense, lazy, memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import "@xterm/xterm/css/xterm.css";
 import "./pane-tabs.css";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Crosshair, ExternalLink, Loader2, Maximize2, Minimize2, MoreHorizontal, Plus, RotateCw, X } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { AlertTriangle, AppWindow, Check, ClipboardList, ExternalLink, GitBranch, Loader2, Plus, X } from "lucide-react";
+import * as DropdownMenu from "./ui/dropdown-menu";
 import type { AgentEvent } from "../../../../../src/events";
-
 import { planActionLabel } from "../derived/change-labels";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { clipDiff, parseUnifiedPatch } from "../diff-patch";
 import { ModalSurface } from "./ModalSurface";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
+import { appMotionReduced } from "../state/motion-pref";
+import { useStrings } from "../state/locale";
 import { toast } from "../toast";
 import { DiffView } from "./DiffView";
-import { FilePane } from "./FilePane";
+const FilePane = lazy(() => import("./FilePane").then((m) => ({ default: m.FilePane })));
 import { PluginSurface } from "./PluginSurface";
-import { BrowserHome } from "./BrowserHome";
+import { BrowserPane } from "./BrowserPane";
 import { useMaximizedLeft } from "./use-maximized-left";
-import { pickedElementLabel } from "../picked-element";
 import { WORKBENCH_PANES } from "../pane-registry";
-import { SessionPreviewPane,type PreviewSendOutcome } from "./SessionPreviewPane";
-import { SidechatPane } from "./SidechatPane";
-import { OrchestrationPane } from "./OrchestrationPane";
+import type { PreviewSendOutcome } from "./SessionPreviewPane";
+const SessionPreviewPane = lazy(() => import("./SessionPreviewPane").then((m) => ({ default: m.SessionPreviewPane })));
+const SidechatPane = lazy(() => import("./SidechatPane").then((m) => ({ default: m.SidechatPane })));
+const TeamPane = lazy(() => import("../panes/TeamPane").then((m) => ({ default: m.TeamPane })));
+const OrchestrationPane = lazy(() => import("./OrchestrationPane").then((m) => ({ default: m.OrchestrationPane })));
 import { PathMenu } from "./PathMenu";
-import { ChangesPane, type ChangesFocus } from "./ChangesPane";
-import { PANE_META, PANE_OPENABLE, paneTabTargetForKey, projectPlans, projectWorkers, reorderTarget, sitePermissionFor, workerCardAction, type PaneKind, type WorkerPaneItem } from "./panes";
+import type { ChangesFocus } from "./ChangesPane";
+const ChangesPane = lazy(() => import("./ChangesPane").then((m) => ({ default: m.ChangesPane })));
+const TerminalPane = lazy(() => import("./TerminalPane").then((m) => ({ default: m.TerminalPane })));
+import { PANE_OPENABLE, paneAriaLabel, paneLabel, projectWorkers, reorderTarget, workerCardAction, type PaneKind, type WorkerPaneItem } from "./panes";
+import { projectPlans } from "../derived/context-data";
+import { tabNavigationTarget } from "../radio-nav";
 // PaneKind / PANE_META 的唯一事实源在 panes.ts（独立窗口路由同用）；此处 re-export 保接口。
 export { PANE_META, PANE_OPENABLE, type PaneKind } from "./panes";
 
-const BROWSER_ALLOW_KEY = "cairn.browser.allowedHosts";
-const BROWSER_KEEP_COOKIES_KEY = "cairn.browser.keepCookies";
-
-function loadAllowedHosts(): ReadonlySet<string> {
-  try {
-    const raw = window.localStorage.getItem(BROWSER_ALLOW_KEY);
-    if (raw === null) return new Set();
-    const arr = JSON.parse(raw) as unknown;
-    return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-interface BpTab { key: number; viewId: string }
-type BpTabState = { url: string; title: string; canGoBack: boolean; canGoForward: boolean; loading: boolean };
-type BpPickResult = { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string };
-
-/** 浏览器窗格（v5，WebContentsView；v7 多标签页 + ⋮ 菜单 + 元素选择）：
- *  每标签一个视图 id（本窗格实例前缀 + 序号），只给活动标签同步矩形（切走 = 零矩形隐藏）；
- *  卸载即关全部视图（不留孤儿 WebContents）。站点授权在渲染层先问：本地（localhost/.local）免问；
- *  外站 first-visit 询问。⌘⇧S / 工具钮 = 元素选择（页内按键由主进程捕获、经 browserState.pick 回程；
- *  结果经 onPickResult 回 App 填入输入框）。清除数据只及本独立 profile（persist:cairn-browser）。 */
-function BrowserPane(props: {
-  /** 窗格标签是否在前台。非前台时原生视图必须收成零矩形（隐藏父容器管不到 WebContentsView）。 */
-  active: boolean;
-  initialUrl?: string;
-  /** 聊天链接直达（2026-11-05 业主）：{url, seq} 目标，seq 前进时导航**活动标签**——
-   *  走 go() 的站点授权闸（本地免问、外站首访询问），与地址栏导航同一条闸道。 */
-  openTarget?: { url: string; seq: number };
-  /** 元素选择信号（App ⌘⇧S 递增；seq 变化触发一次）。 */
-  pickSignal?: number;
-  /** 选中结果回调（文进输入框；App 侧拼装）。 */
-  onPickResult?: (r: { selector: string; snippet: string; url: string }) => void;
-  onOpenPane?: (kind: PaneKind) => void;
-  /** 放大态：窗格从右栏铺到整个工作区（盖住对话），由 PaneDock 持有状态。 */
-  maximized?: boolean;
-  onToggleMaximize?: () => void;
-}): React.JSX.Element {
-  const baseRef = useRef(`bp-${Math.random().toString(36).slice(2, 10)}`);
-  const base = baseRef.current;
-  const nextKeyRef = useRef(1);
-  const [tabs, setTabs] = useState<BpTab[]>(() => [{ key: 0, viewId: `${base}-t0` }]);
-  const [activeKey, setActiveKey] = useState(0);
-  const [tabStates, setTabStates] = useState<Record<number, BpTabState>>({});
-  const [urlDraft, setUrlDraft] = useState("");
-  const [pending, setPending] = useState<{ url: string; tabKey: number } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
-  // 已授权站点（2026-10-18）：⋮ 菜单里要能看见、**逐个**撤销——只给一键全清仍会让用户
-  // 为了撤一个站点把其余的也丢掉。
-  const [allowedHosts, setAllowedHosts] = useState<readonly string[]>([]);
-  // 清除浏览数据前确认（2026-10-18）：菜单项带「…」却当场执行，且不可撤销——先问一句。
-  const [confirmClear, setConfirmClear] = useState(false);
-  // 原生 WebContentsView 永远盖在 DOM 之上（见 boundsSync 注释）⇒ 浏览器菜单展开期间必须
-  // 把视图收成零矩形，否则菜单只剩工具栏下方那一小条（2026-11-03 业主截图）。
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [keepCookies, setKeepCookies] = useState<boolean>(() => {
-    try { return window.localStorage.getItem(BROWSER_KEEP_COOKIES_KEY) !== "0"; } catch { return true; }
-  });
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const addrRef = useRef<HTMLInputElement | null>(null);
-  const permitFirstRef = useRef<HTMLButtonElement | null>(null);
-  const allowedRef = useRef<ReadonlySet<string>>(new Set());
-
-  // latest-ref 组：监听器/定时回调只订阅一次，闭包每次渲染取最新值。
-  const tabsRef = useRef(tabs); tabsRef.current = tabs;
-  const keyByViewRef = useRef(new Map<string, number>()); keyByViewRef.current = new Map(tabs.map((t) => [t.viewId, t.key]));
-  const tabStatesRef = useRef(tabStates); tabStatesRef.current = tabStates;
-  const activeViewId = tabs.find((t) => t.key === activeKey)?.viewId ?? null;
-  const activeViewRef = useRef<string | null>(null); activeViewRef.current = activeViewId;
-  const activeKeyRef = useRef(activeKey); activeKeyRef.current = activeKey;
-  const paneActiveRef = useRef(props.active); paneActiveRef.current = props.active;
-
-  // 站点授权弹出时把焦点送进对话框（2026-10-18）：否则键盘用户还停在地址栏，
-  // Tab 要穿过整条工具栏才能到「允许/拒绝」。默认聚焦允许本次（与浏览器首访语义一致）。
-  useEffect(() => {
-    if (pending !== null) permitFirstRef.current?.focus();
-  }, [pending]);
-
-  useEffect(() => {
-    const hosts = loadAllowedHosts();
-    allowedRef.current = hosts;
-    setAllowedHosts([...hosts]);
-    // 主进程的页内跳转闸读它自己那份集合：启动时先同步一次，避免「界面已忘/从未授权、主进程还在放行」。
-    void window.agent.browserSetAllowedHosts([...hosts]).catch(() => undefined);
-  }, []);
-
-  const hideAllViews = (): void => {
-    for (const tab of tabsRef.current) void window.agent.browserBounds(tab.viewId, { x: 0, y: 0, width: 0, height: 0 });
-  };
-  const boundsSync = (): void => {
-    // 原生 WebContentsView 不参与 CSS 层叠：窗格标签切走后父容器 visibility:hidden
-    // 挡不住它。必须显式把每张视图收成零矩形，回到前台再按容器矩形放回。
-    if (!paneActiveRef.current) { hideAllViews(); return; }
-    const vid = activeViewRef.current;
-    const el = containerRef.current;
-    if (vid === null || el === null) return;
-    const r = el.getBoundingClientRect();
-    void window.agent.browserBounds(vid, { x: r.left, y: r.top, width: r.width, height: r.height });
-  };
-
-  // 视图创建/导航统一入口：创建后立即同步一次矩形（新建的原生视图默认不在容器位）。
-  const openIn = (viewId: string, url: string): void => {
-    setNotice(null);
-    void window.agent.browserOpen(viewId, url).then((result) => {
-      if (!result.ok) {
-        if (activeViewRef.current === viewId) setNotice(`打开失败：${result.error ?? "无法加载网页，请检查地址后重试"}`);
-        return;
-      }
-      requestAnimationFrame(() => { boundsSync(); });
-    }, (err: unknown) => {
-      if (activeViewRef.current === viewId) setNotice(`打开失败：${err instanceof Error ? err.message : String(err)}`);
-    });
-  };
-
-  // 开窗即就绪（2026-10-18）：⌘⇧B 打开浏览器窗格后，光标应已经在地址栏——否则用户还得先点一下。
-  // 有初始 URL（项目预览自动导航）时不抢焦点，避免把用户正在输入的 composer 焦点拽走。
-  useEffect(() => {
-    if (props.initialUrl === undefined || props.initialUrl === "") addrRef.current?.focus();
-    // 只在挂载时做一次；后续 URL 变化不重新聚焦。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // v6 自动预览：项目预览就绪后 URL 由 App 推进来 —— 当前活动标签直接导航（localhost 免站点授权）。
-  // 独立 effect：URL 可能在窗格挂载之后才就绪（vite 首次装依赖要等），必须跟着变化再导航。
-  useEffect(() => {
-    const target = props.initialUrl;
-    if (target === undefined || target === "") return;
-    setUrlDraft(target);
-    const vid = activeViewRef.current;
-    if (vid !== null) openIn(vid, target);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.initialUrl]);
-
-  // 聊天链接直达（2026-11-05 业主）：seq 只前进——同一 seq 重放（StrictMode 重挂、父级重渲）
-  // 不动作；seq 前进 = 新一击。导航走 go()，与地址栏共用站点授权闸；活动标签恒存在（挂载即有 t0）。
-  const openTargetSeqRef = useRef(0);
-  useEffect(() => {
-    const t = props.openTarget;
-    if (t === undefined || t.url === "") return;
-    if (openTargetSeqRef.current >= t.seq) return;
-    openTargetSeqRef.current = t.seq;
-    setUrlDraft(t.url);
-    go(activeKeyRef.current, t.url);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.openTarget]);
-
-  // 切换标签：旧视图零矩形（隐藏），新视图同步容器矩形。
-  const lastActiveRef = useRef<string | null>(null);
-  useEffect(() => {
-    const prev = lastActiveRef.current;
-    if (prev !== null && prev !== activeViewId) void window.agent.browserBounds(prev, { x: 0, y: 0, width: 0, height: 0 });
-    lastActiveRef.current = activeViewId;
-    boundsSync();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeViewId]);
-  // 窗格标签切走/切回：原生视图整组藏/显。隐藏父容器不够（见 boundsSync 注释）。
-  useEffect(() => {
-    if (!props.active) { hideAllViews(); return; }
-    const raf = requestAnimationFrame(() => { boundsSync(); });
-    return () => cancelAnimationFrame(raf);
-    // hideAllViews/boundsSync 都是 latest-ref 读取，不随渲染换身份。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.active]);
-
-  // 菜单展开/收起：展开时收起原生视图给 DOM 菜单让位；收起时按容器矩形放回。
-  // hideAllViews/boundsSync 都是 latest-ref 读取，effect 只跟 menuOpen 走。
-  useEffect(() => {
-    if (menuOpen) hideAllViews();
-    else boundsSync();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuOpen]);
-
-  // 选中结果处理（两条来路共用：browserPickElement 直返、页内 ⌘⇧S 经 browserState.pick 回程）。
-  const handlePickResult = (r: BpPickResult): void => {
-    setPicking(false);
-    if (r.ok && r.selector !== undefined) {
-      // 2026-11-03：状态行也只报短标签（完整选择器/HTML 在输入区的 chip 里，发送时自动带上）。
-      setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? "")}`);
-      props.onPickResult?.({ selector: r.selector, snippet: r.snippet ?? "", url: r.url ?? "" });
-    } else {
-      setNotice(r.error ?? "选择元素失败");
-    }
-  };
-  const handlePickRef = useRef(handlePickResult); handlePickRef.current = handlePickResult;
-
-  useEffect(() => {
-    const off = window.agent.onBrowserState((s) => {
-      const key = keyByViewRef.current.get(s.id);
-      if (key === undefined) return;
-      setTabStates((prev) => ({ ...prev, [key]: { url: s.url, title: s.title, canGoBack: s.canGoBack, canGoForward: s.canGoForward, loading: s.loading } }));
-      if (key === activeKeyRef.current && s.url !== "") setUrlDraft(s.url);
-      if (s.pick !== undefined) handlePickRef.current(s.pick);
-      // 页内跳转/302 被主进程拦下 ⇒ 走与地址栏相同的授权卡（允许一次/记住该域/拒绝）。
-      if (s.pending !== undefined) setPending({ url: s.pending.url, tabKey: key });
-    });
-    return () => {
-      off();
-      for (const t of tabsRef.current) void window.agent.browserClose(t.viewId); // 卸载即关全部视图
-    };
-  }, []);
-
-  // 位置同步：容器尺寸/窗口尺寸/滚动（scroll capture 用 window 级监听）变化都回报（活动视图）。
-  useEffect(() => {
-    boundsSync();
-    const el = containerRef.current;
-    const ro = new ResizeObserver(() => { boundsSync(); });
-    if (el !== null) ro.observe(el);
-    window.addEventListener("resize", boundsSync);
-    window.addEventListener("scroll", boundsSync, true);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", boundsSync);
-      window.removeEventListener("scroll", boundsSync, true);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const doPick = (): void => {
-    const vid = activeViewRef.current;
-    if (vid === null || tabStatesRef.current[activeKeyRef.current] === undefined) { setNotice("先打开一个网页，再选择元素"); return; }
-    if (picking) return;
-    setPicking(true);
-    setNotice("在页面上点选元素（Esc 取消）…");
-    void window.agent.browserPickElement(vid).then((r) => { handlePickRef.current(r); }, (err: unknown) => {
-      handlePickRef.current({ ok: false, error: `选择元素失败：${err instanceof Error ? err.message : String(err)}` });
-    });
-  };
-  // App 级 ⌘⇧S（焦点在渲染层时）→ seq 触发一次；页内 ⌘⇧S 走主进程回程（见 onBrowserState）。
-  const lastPickSignal = useRef(props.pickSignal ?? 0);
-  useEffect(() => {
-    const sig = props.pickSignal;
-    if (sig === undefined || sig === lastPickSignal.current) return;
-    lastPickSignal.current = sig;
-    doPick();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.pickSignal]);
-
-  const doClear = (): void => {
-    const vid = activeViewRef.current;
-    if (vid === null) { setNotice("先打开一个网页，再清除数据"); return; }
-    setNotice("正在清除…");
-    void window.agent.browserClearData(vid, { keepCookies }).then((r) => {
-      setNotice(r.ok ? (keepCookies ? "已清除浏览数据（保留 cookies）" : "已清除浏览数据（含 cookies）") : (r.error ?? "清除失败"));
-    }, (err: unknown) => {
-      setNotice(`清除失败：${err instanceof Error ? err.message : String(err)}`);
-    });
-  };
-  const toggleKeepCookies = (): void => {
-    const v = !keepCookies;
-    setKeepCookies(v);
-    try { window.localStorage.setItem(BROWSER_KEEP_COOKIES_KEY, v ? "1" : "0"); } catch { /* 存不下则本会话内生效 */ }
-  };
-
-  const go = (tabKey: number, target: string): void => {
-    const t = target.trim();
-    if (t === "") return;
-    const withProto = /^https?:\/\//.test(t)
-      ? t
-      : /^(localhost|127\.|\[?::1\]?)/i.test(t) ? `http://${t}` : `https://${t}`;
-    const tab = tabsRef.current.find((x) => x.key === tabKey);
-    if (tab === undefined) return;
-    const perm = sitePermissionFor(withProto, allowedRef.current);
-    if (perm === "ask") { setPending({ url: withProto, tabKey }); return; }
-    openIn(tab.viewId, withProto);
-  };
-  const allowAndGo = (remember: boolean): void => {
-    if (pending === null) return;
-    if (remember) {
-      try {
-        const host = new URL(pending.url).hostname.toLowerCase();
-        const next = new Set([...allowedRef.current, host]);
-        allowedRef.current = next;
-        setAllowedHosts([...next]);
-        void window.agent.browserSetAllowedHosts([...next]).catch(() => undefined);
-        window.localStorage.setItem(BROWSER_ALLOW_KEY, JSON.stringify([...next]));
-      } catch { /* 解析不可能失败（进入 pending 前已过 URL 判定）；失败则不记 */ }
-    }
-    const tab = tabsRef.current.find((x) => x.key === pending.tabKey);
-    if (tab !== undefined) openIn(tab.viewId, pending.url);
-    setPending(null);
-  };
-
-  const switchTab = (key: number): void => {
-    setActiveKey(key);
-    setUrlDraft(tabStatesRef.current[key]?.url ?? "");
-  };
-  const addTab = (): void => {
-    const key = nextKeyRef.current++;
-    setTabs((prev) => [...prev, { key, viewId: `${base}-t${key}` }]);
-    setActiveKey(key);
-    setUrlDraft("");
-    requestAnimationFrame(() => { addrRef.current?.focus(); });
-  };
-  const closeTab = (key: number): void => {
-    const tab = tabsRef.current.find((x) => x.key === key);
-    if (tab === undefined) return;
-    void window.agent.browserClose(tab.viewId);
-    setTabStates((prev) => { const next = { ...prev }; delete next[key]; return next; });
-    const rest = tabsRef.current.filter((x) => x.key !== key);
-    if (rest.length === 0) {
-      // 常留至少一个标签（浏览器式习惯）：关掉最后一个 = 换成一张空白页
-      const nk = nextKeyRef.current++;
-      setTabs([{ key: nk, viewId: `${base}-t${nk}` }]);
-      setActiveKey(nk);
-      setUrlDraft("");
-      return;
-    }
-    setTabs(rest);
-    if (key === activeKeyRef.current) {
-      const idx = tabsRef.current.findIndex((x) => x.key === key);
-      const neighbor = rest[Math.max(0, idx - 1)] ?? rest[0];
-      setActiveKey(neighbor.key);
-      setUrlDraft(tabStatesRef.current[neighbor.key]?.url ?? "");
-    }
-  };
-  const titleOf = (t: BpTab): string => {
-    const s = tabStates[t.key];
-    if (s === undefined) return "新标签页";
-    return s.title !== "" ? s.title : (s.url !== "" ? s.url : "新标签页");
-  };
-  const actState = tabStates[activeKey] ?? null;
-  const nav = (action: "back" | "forward" | "reload"): void => {
-    const vid = activeViewRef.current;
-    if (vid !== null) void window.agent.browserNav(vid, action);
-  };
-
+/** 窗格空态统一形制（2026-11-17）：图标锚 + 标题 + 次级说明，替代此前两行灰字无出路。
+ *  panes-structure 判卷钉的文案锚（没有打开的窗格 / 本会话还没有…）逐字保留。 */
+function PaneEmpty(props: { mark: React.ReactNode; title: string; note?: string }): React.JSX.Element {
   return (
-    <div className="browser-pane">
-      {/* 2026-11-04 业主：单标签时不再叠第二条 tab 条——外层「浏览器」窗格标签已表明身份，
-          再来一条「新标签页 ×」纯属重复。≥2 个标签时 tab 条才出现，「+」也随之回到条上。 */}
-      {tabs.length > 1 ? (
-      <div className="bp-tabs" role="tablist" aria-label="浏览器标签页">
-        {tabs.map((t) => (
-          <div key={t.key} className={`bp-tab${t.key === activeKey ? " on" : ""}`}>
-            <button
-              className="bp-tab-main"
-              role="tab"
-              aria-selected={t.key === activeKey}
-              title={tabStates[t.key]?.url ?? ""}
-              onClick={() => switchTab(t.key)}
-            >
-              <span className="bp-tab-title">{titleOf(t)}</span>
-            </button>
-            <button className="bp-tab-x" aria-label="关闭标签页" title="关闭标签页" onClick={() => closeTab(t.key)}>
-              <X size={10} />
-            </button>
-          </div>
-        ))}
-        <button className="bp-tab-add" aria-label="新标签页" title="新标签页" onClick={addTab}>
-          <Plus size={12} />
-        </button>
-      </div>
-      ) : null}
-      <div className="bp-toolbar">
-        <button className="iconbtn sm" aria-label="后退" disabled={actState?.canGoBack !== true} onClick={() => nav("back")}><ArrowLeft size={14} /></button>
-        <button className="iconbtn sm" aria-label="前进" disabled={actState?.canGoForward !== true} onClick={() => nav("forward")}><ArrowRight size={14} /></button>
-        <button className="iconbtn sm" aria-label="刷新" disabled={actState === null} onClick={() => nav("reload")}><RotateCw size={14} /></button>
-        <input
-          ref={addrRef}
-          className="bp-url"
-          aria-label="地址"
-          placeholder="localhost:5173 或 https://…"
-          value={urlDraft}
-          onChange={(e) => setUrlDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) go(activeKey, urlDraft); }}
-        />
-        <button className="mini-btn" onClick={() => go(activeKey, urlDraft)}>打开</button>
-        <button
-          className="iconbtn sm"
-          data-on={picking}
-          aria-label="选择页面元素"
-          title="选择页面元素（⌘⇧S）"
-          disabled={actState === null}
-          onClick={doPick}
-        >
-          <Crosshair size={13} />
-        </button>
-        {props.onToggleMaximize !== undefined && (
-          <button
-            className="iconbtn sm"
-            data-on={props.maximized === true}
-            aria-label={props.maximized === true ? "还原浏览器窗格" : "放大浏览器窗格"}
-            title={props.maximized === true ? "还原（Esc）" : "放大：铺满工作区并盖住对话"}
-            onClick={props.onToggleMaximize}
-          >
-            {props.maximized === true ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          </button>
-        )}
-        {/* 单标签态（tab 条隐藏时）「+」落在工具行里，新标签入口不因条隐藏而消失。 */}
-        {tabs.length === 1 ? (
-          <button className="iconbtn sm" aria-label="新标签页" title="新标签页" onClick={addTab}><Plus size={14} /></button>
-        ) : null}
-        <DropdownMenu.Root onOpenChange={setMenuOpen}>
-          <DropdownMenu.Trigger asChild>
-            <button className="iconbtn sm" aria-label="浏览器菜单" title="浏览器菜单"><MoreHorizontal size={13} /></button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content className="pop-rd" side="bottom" align="end" sideOffset={4}>
-            <DropdownMenu.Item className="menu-item" onSelect={toggleKeepCookies}>
-              <span className="fl-row">
-                <span className="fl-label">保留 cookies（登录态）</span>
-                {keepCookies && <span className="fl-check" aria-hidden="true">✓</span>}
-              </span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className="menu-item" onSelect={() => { setConfirmClear(true); }}>清除浏览数据…</DropdownMenu.Item>
-            <DropdownMenu.Separator className="menu-sep" />
-            <DropdownMenu.Item className="menu-item" disabled>
-              <span className="menu-note">已授权站点（{String(allowedHosts.length)}）</span>
-            </DropdownMenu.Item>
-            {allowedHosts.map((host) => (
-              <DropdownMenu.Item
-                key={host}
-                className="menu-item"
-                onSelect={() => {
-                  const next = new Set(allowedRef.current);
-                  next.delete(host);
-                  allowedRef.current = next;
-                  setAllowedHosts([...next]);
-                  void window.agent.browserSetAllowedHosts([...next]).catch(() => undefined);
-                  try {
-                    if (next.size === 0) window.localStorage.removeItem(BROWSER_ALLOW_KEY);
-                    else window.localStorage.setItem(BROWSER_ALLOW_KEY, JSON.stringify([...next]));
-                  } catch { /* 存不下则仅本窗格生效 */ }
-                  setNotice(`已移除 ${host} 的授权（下次访问会重新询问）`);
-                }}
-              >移除 {host}</DropdownMenu.Item>
-            ))}
-            <DropdownMenu.Item
-              className="menu-item"
-              disabled={allowedHosts.length === 0}
-              onSelect={() => {
-                try { window.localStorage.removeItem(BROWSER_ALLOW_KEY); } catch { /* 同上 */ }
-                allowedRef.current = new Set();
-                setAllowedHosts([]);
-                void window.agent.browserSetAllowedHosts([]).catch(() => undefined);
-                setNotice("已清除全部已授权站点（下次访问会重新询问）");
-              }}
-            >忘记全部已授权站点</DropdownMenu.Item>
-            <DropdownMenu.Separator className="menu-sep" />
-            <DropdownMenu.Item className="menu-item" disabled>
-              <span className="menu-note">清除只及本窗格的独立 profile（persist:cairn-browser），不动你的个人浏览器</span>
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </div>
-      {pending !== null && (
-        <div
-          className="bp-permit"
-          role="alertdialog"
-          aria-label="站点授权"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setPending(null); }
-          }}
-        >
-          <div className="bp-permit-text">要打开外部站点 <b>{pending.url}</b> 吗？（本地 dev server 与项目文件免授权）</div>
-          <div className="bp-permit-actions">
-            <button ref={permitFirstRef} className="mini-btn primary" onClick={() => allowAndGo(false)}>允许本次</button>
-            <button className="mini-btn" onClick={() => allowAndGo(true)}>记住该域</button>
-            <button className="mini-btn danger-text" onClick={() => setPending(null)}>拒绝</button>
-          </div>
-        </div>
-      )}
-      {confirmClear && (
-        <div className="bp-permit" role="alertdialog" aria-label="清除浏览数据">
-          <div className="bp-permit-text">
-            清除本窗格的浏览数据{keepCookies ? "（保留 cookies）" : "（含 cookies）"}？此操作不可撤销。
-          </div>
-          <div className="bp-permit-actions">
-            <button className="mini-btn danger-text" onClick={() => { setConfirmClear(false); doClear(); }}>清除</button>
-            <button className="mini-btn" onClick={() => { setConfirmClear(false); }}>取消</button>
-          </div>
-        </div>
-      )}
-      {notice !== null && <div className="bp-status" role="status">{notice}</div>}
-      {actState !== null && (actState.title !== "" || actState.loading) && (
-        <div className="bp-status">{actState.loading ? "加载中…" : actState.title}</div>
-      )}
-      <div className="bp-view" ref={containerRef} aria-label="网页视图（原生视图叠放区）">
-        {actState === null && <BrowserHome onFocusAddress={() => addrRef.current?.focus()} {...(props.onOpenPane !== undefined ? { onOpenPane: props.onOpenPane } : {})} />}
-      </div>
-    </div>
-  );
-}
-
-declare const __IPC_PROTOCOL_VERSION__: number;
-
-/** 终端窗格（macOS）：xterm.js 渲染 + Python PTY 宿主，行列随面板尺寸同步。
- *  xterm 动态 import（SSR/判卷环境不加载 DOM 依赖）；卸载即 kill 终端（不留孤儿 shell）。 */
-function TerminalPane(): React.JSX.Element {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const [notice, setNotice] = useState<{ message: string; canRetry: boolean } | null>(null);
-  // 退出后可就地重启（2026-10-18）：此前只把“已退出”写进终端，唯一出路是关窗格再开。
-  // gen 递增触发 effect 重跑：旧 xterm 在 cleanup 里 dispose + kill，新会话接在同一 host 上。
-  const [exited, setExited] = useState<string | null>(null);
-  const [gen, setGen] = useState(0);
-  useEffect(() => {
-    const host = hostRef.current;
-    if (host === null) return;
-    let alive = true;
-    const showError = (message: string, canRetry = true): void => { if (alive) setNotice({ message, canRetry }); };
-    let term: import("@xterm/xterm").Terminal | null = null;
-    let termId: string | null = null;
-    let offData: (() => void) | null = null;
-    let offExit: (() => void) | null = null;
-    let dataSub: { dispose: () => void } | null = null;
-    let resizeSub: { dispose: () => void } | null = null;
-    let resizeObserver: ResizeObserver | null = null;
-    void Promise.all([window.agent.protocolVersion(), import("@xterm/xterm"), import("@xterm/addon-fit")]).then(([version, { Terminal }, { FitAddon }]) => {
-      if (!alive) return;
-      if (version !== __IPC_PROTOCOL_VERSION__) { showError("桌面协议版本不一致，请关闭并重新打开应用", false); return; }
-      const t = new Terminal({
-        fontSize: 12,
-        cursorBlink: true,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-        scrollback: 4000,
-      });
-      const fit = new FitAddon();
-      t.loadAddon(fit);
-      // 复制/粘贴/全选（2026-10-18）：xterm 默认不把选区写进系统剪贴板，Ctrl/Cmd+V 也不归它管——
-      // 终端里选中的文字复制不出来、粘贴不进去，是“按键功能缺失”最典型的一处。只在“主修饰键”上拦：
-      // macOS 用 ⌘；其他平台用 Ctrl+Shift（裸 Ctrl+C 必须留给 SIGINT）。
-      t.attachCustomKeyEventHandler((e) => {
-        if (e.type !== "keydown") return true;
-        const primary = e.metaKey || (e.ctrlKey && e.shiftKey);
-        if (!primary) return true;
-        const k = e.key.toLowerCase();
-        if (k === "a" && !e.shiftKey) { t.selectAll(); return false; }
-        if (k === "c") {
-          const sel = t.getSelection();
-          if (sel !== "") void navigator.clipboard.writeText(sel).catch(() => undefined);
-          return false;
-        }
-        if (k === "v") {
-          void navigator.clipboard.readText().then(
-            (text) => { if (text !== "") t.paste(text); },
-            () => undefined,
-          );
-          return false;
-        }
-        return true;
-      });
-      term = t;
-      t.open(host);
-      const syncSize = (): void => {
-        const id = termId;
-        if (!alive || id === null || host.clientWidth === 0 || host.clientHeight === 0) return;
-        void window.agent.terminalResize(id, t.cols, t.rows).then((ok) => {
-          if (alive && termId === id && !ok) showError("终端尺寸未能同步，请重新启动终端");
-        }, (error: unknown) => {
-          if (alive && termId === id) showError(`终端尺寸同步失败：${error instanceof Error ? error.message : String(error)}`);
-        });
-      };
-      resizeSub = t.onResize(syncSize);
-      // 列数自适应容器宽（此前固定 80 列在窄格被右缘裁切）；容器尺寸变化跟随。
-      try { fit.fit(); } catch { /* 容器尺寸为 0 时忽略 */ }
-      resizeObserver = new ResizeObserver(() => { try { fit.fit(); } catch { /* 同上 */ } });
-      resizeObserver.observe(host);
-      offData = window.agent.onTerminalData((e) => { if (termId !== null && e.id === termId) t.write(e.data); });
-      offExit = window.agent.onTerminalExit((e) => {
-        if (termId !== null && e.id === termId) {
-          const why = e.code === null ? "信号终止" : `code ${String(e.code)}`;
-          t.write(`\r\n[terminal] 已退出（${why}）——点上方「重新启动」或重开窗格\r\n`);
-          termId = null;
-          setExited(why);
-        }
-      });
-      dataSub = t.onData((d) => {
-        const id = termId;
-        if (id === null) return;
-        void window.agent.terminalWrite(id, d).then((ok) => {
-          if (alive && termId === id && !ok) showError("终端已不可写，请重新启动终端");
-        }, (error: unknown) => {
-          if (alive && termId === id) showError(`终端输入失败：${error instanceof Error ? error.message : String(error)}`);
-        });
-      });
-      void window.agent.terminalStart().then((r) => {
-        if (r === undefined) { showError("通道无应答（主进程未返回终端）"); return; }
-        if (!alive) { if (r.ok) void window.agent.terminalKill(r.id); return; }
-        if (!r.ok) { showError(r.error); t.write(`[terminal] ${r.error}\r\n`); return; }
-        termId = r.id;
-        syncSize(); // fit 可能早于 IPC 返回 id；创建完成后必须补初次同步。
-      }).catch((err: unknown) => {
-        showError(err instanceof Error ? err.message : String(err));
-      });
-    }).catch((err: unknown) => {
-      if (alive) showError(`终端无法启动：${err instanceof Error ? err.message : String(err)}`);
-    });
-    return () => {
-      alive = false;
-      offData?.(); offExit?.(); dataSub?.dispose(); resizeSub?.dispose();
-      resizeObserver?.disconnect();
-      if (termId !== null) void window.agent.terminalKill(termId);
-      term?.dispose();
-    };
-  }, [gen]);
-  return (
-    <div className="term-pane">
-      {notice !== null && <div className="fp-note err" role="alert">{notice.message}</div>}
-      {(exited !== null || notice?.canRetry === true) && (
-        <div className="fp-note" role="status">
-          {exited !== null && <span>终端已退出（{exited}）</span>}
-          <button
-            className="mini-btn ghost"
-            onClick={() => { setExited(null); setNotice(null); setGen((g) => g + 1); }}
-          >重新启动</button>
-        </div>
-      )}
-      <div className="term-host" ref={hostRef} aria-label="终端会话" />
+    <div className="pane-empty">
+      <div className="pane-empty-mark" aria-hidden="true">{props.mark}</div>
+      <p className="pane-empty-title">{props.title}</p>
+      {props.note !== undefined && <p className="pane-empty-note">{props.note}</p>}
     </div>
   );
 }
 
 /** 方案窗格：全部方案（提交序）+ 决议状态。 */
-function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
+const PlanPane = memo(function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
   const plans = projectPlans(props.events);
   if (plans.length === 0) {
-    return <div className="pane-empty">本会话还没有提交过方案。<br />模型提请计划后会在审核后留档在这里。</div>;
+    return <PaneEmpty mark={<ClipboardList size={18} />} title="本任务还没有提交过方案。" />;
   }
   const stateWord = (s: string): string => (s === "approved" ? "已批准" : s === "rejected" ? "已拒绝" : "待决");
   const stateCls = (s: string): string => (s === "approved" ? "ok" : s === "rejected" ? "bad" : "warn");
@@ -689,15 +94,18 @@ function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
       ))}
     </div>
   );
-}
+});
 
-/** 任务窗格：多 agent 状态（worker 簇）。 */
-function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
+/** 任务窗格：多 agent 状态（worker 簇）。workspace 必须给：worker 的隔离树在**会话自己的**工作区里，
+ *  缺了它主进程按构造期的 activeWorkspace 找，读到的会是启动工作区（或干脆 ENOENT）。 */
+/** 导出给判卷：窗格体改按需加载后，SSR 渲染 PaneDock 只能拿到 Suspense 占位，
+ *  内容面判卷需要直接渲染这一块（见 tests/panes-structure.test.tsx）。 */
+export const TasksPane = memo(function TasksPane(props: { events: readonly AgentEvent[]; workspace: string | null }): React.JSX.Element {
   const workers = projectWorkers(props.events);
   const [ask, setAsk] = useState<{ w: WorkerPaneItem; action: "merge" | "reject" } | null>(null);
   const [diff, setDiff] = useState<{ agentId: string; text: string; hunks: ReturnType<typeof parseUnifiedPatch>; truncated: boolean } | null>(null);
   if (workers.length === 0) {
-    return <div className="pane-empty">本会话还没有派过子任务。<br />agent 派出 worker 后会在这里列出。</div>;
+    return <PaneEmpty mark={<GitBranch size={18} />} title="本任务还没有派过子任务。" note="agent 派出 worker 后会在这里列出。" />;
   }
   const statusWord = (s: WorkerPaneItem["status"]): string =>
     s === "running" ? "运行中"
@@ -710,7 +118,7 @@ function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.Element 
     v === "verified" ? "验证通过" : v === "failed" ? "验证失败" : v === "stale" ? "证据过期" : "无验证";
   const showDiff = async (w: WorkerPaneItem): Promise<void> => {
     if (w.diffRef === undefined) return;
-    const r = await window.agent.worktreeDiff(w.diffRef);
+    const r = await window.agent.worktreeDiff(w.diffRef, props.workspace ?? undefined);
     if (!r.ok) toast.error(`读取改动失败：${r.error}`);
     else {
       const clipped = clipDiff(r.patch.trim() === "" ? r.stat : r.patch);
@@ -771,11 +179,13 @@ function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.Element 
       ))}
     </div>
     {diff !== null && (
-      <ModalSurface className="diff-modal" label={`${diff.agentId} 的改动`} onClose={() => setDiff(null)}>
-        <div className="diff-modal-head">{diff.agentId} · 改动</div>
-        {diff.hunks.length > 0 ? <DiffView hunks={diff.hunks} truncated={diff.truncated} /> : <pre className="diff-patch">{diff.text}</pre>}
-        {diff.truncated && <div className="diff-note">patch 超过 {String(200000)} 字符，预览已截断；完整内容请走变更窗格/命令行。</div>}
-      </ModalSurface>
+      <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setDiff(null); }}>
+        <ModalSurface className="modal-card diff-modal" label={`${diff.agentId} 的改动`} onClose={() => setDiff(null)}>
+          <div className="modal-head"><span>{diff.agentId} · 改动</span></div>
+          {diff.hunks.length > 0 ? <DiffView hunks={diff.hunks} truncated={diff.truncated} /> : <pre className="diff-patch">{diff.text}</pre>}
+          {diff.truncated && <div className="diff-note">patch 超过 {String(200000)} 字符，预览已截断；完整内容请走变更窗格/命令行。</div>}
+        </ModalSurface>
+      </div>
     )}
     {ask !== null && (
       <ConfirmDialog
@@ -791,7 +201,7 @@ function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.Element 
     )}
     </>
   );
-}
+});
 
 /** 窗格容器（网格化）：tabs 里的每个窗格各占一格、纵向堆叠，格间分割线可拖行高。
  *  tabs 为空时给空态说明（罕见路径——App 侧 tabs 空即整列收起）。 */
@@ -811,10 +221,16 @@ export function PaneDock(props: {
    *  且和窗格自己的标题行叠成两行同样的字（真机截图：弹出窗里两行「终端」）。
    *  ⇒ 独立窗格窗口不渲染那一行。 */
   inPopout?: boolean;
+  /** Context 嵌入模式只显示当前窗格的操作，不恢复多窗格导航。 */
+  showActiveActions?: boolean;
+  /** Context 嵌入时的受控活动窗格；缺省仍走原有 focusedPane 行为。 */
+  activeKind?: PaneKind;
   /** 交付卡点行：打开变更窗格并选中该轮该文件（seq 递增触发一次）。 */
   changesFocus?: ChangesFocus;
-  /** 命令面板快速打开：文件路径 + 递增序号；PaneDock 激活文件标签，FilePane 展开并预览。 */
-  fileTarget?: { path: string; seq: number };
+  /** 插件页「填入命令」：把 `/invoke` 推进 composer（不直接发送）。 */
+  onPluginInvoke?: (invoke: string) => void;
+  /** 命令面板快速打开：文件路径 + 递增序号 + 所属项目；PaneDock 激活文件标签，FilePane 展开并预览。 */
+  fileTarget?: { path: string; seq: number; workspace: string | null };
   /** 顶栏工具的显式导航；已挂载的目标也要切到前台，不靠 toggle 卸载重建。 */
   paneTarget?: { kind: PaneKind; seq: number };
   /** ⌘+点击侧栏会话：预览目标（可继续发送；seq 递增，新目标自动激活「会话」标签）。 */
@@ -841,6 +257,7 @@ export function PaneDock(props: {
   /** v7 元素选择结果（选择器/片段/页面 URL）→ App 拼文进输入框。 */
   onPickResult?: (r: { selector: string; snippet: string; url: string }) => void;
 }): React.JSX.Element {
+  const STR = useStrings();
   const [focusedPane, setFocusedPane] = useState<PaneKind | null>(null);
   // 浏览器放大（2026-11-03 业主）：只对 browser 生效，铺满工作区并盖住对话；切走自动还原。
   const [maximized, setMaximized] = useState(false);
@@ -852,18 +269,28 @@ export function PaneDock(props: {
   };
   // 单窗格模式（2026-10-24 业主）：侧栏一次只显示一个窗格、占满整列；标签页即窗格切换。
   // 激活窗格 = 手动点选的那个（仍开着时），否则最新打开的一个——新开窗格自动露出。
-  const active = focusedPane !== null && props.tabs.includes(focusedPane)
-    ? focusedPane
-    : props.tabs[props.tabs.length - 1] ?? null;
+  // Frozen uncontrolled-mode anchor: const active = focusedPane !== null && props.tabs.includes(focusedPane)
+  const active = props.activeKind !== undefined && props.tabs.includes(props.activeKind)
+    ? props.activeKind
+    : focusedPane !== null && props.tabs.includes(focusedPane)
+      ? focusedPane
+      : props.tabs[props.tabs.length - 1] ?? null;
   useEffect(() => {
     if (active !== "browser" && maximized) setMaximized(false);
   }, [active, maximized]);
   // Esc 还原：放大后焦点在网页原生视图里，渲染层收不到按键 ⇒ 同时在 browser 工具栏留还原钮；
-  // 这里兜住「焦点还在 DOM」的那一半（地址栏/工具栏）。
+  // 这里兜住「焦点还在 DOM」的那一半（地址栏/工具栏）。Esc 的主权按层让：模态面 / 仍开着、
+  // 自己会关的浮层 / 焦点所在的自持控件（授权、清除确认、inline 编辑）都先接管——放大层
+  // 只在没人接时才还原，一次 Esc 只做一件事。全局智慧停止那边由 app-commands 对放大态让路
+  // （焦点掉在 body 时 escOwns 读不到，只靠标记会漏）。
   useEffect(() => {
     if (!maximized) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") { e.preventDefault(); setMaximized(false); }
+      if (e.key !== "Escape") return;
+      const gate = readGateInput(false);
+      if (gate.modalSurfaceOpen || gate.escOwnsTarget || floatingSurfaceOpen()) return;
+      e.preventDefault();
+      setMaximized(false);
     };
     window.addEventListener("keydown", onKey, true);
     return () => { window.removeEventListener("keydown", onKey, true); };
@@ -893,8 +320,7 @@ export function PaneDock(props: {
       else if (right > viewRight - pad) scroller.scrollTo({ left: right - scroller.clientWidth + pad, behavior });
     };
     const raf = window.requestAnimationFrame(() => {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      reveal(reduced || document.documentElement.dataset.reduceMotion === "true" ? "instant" : "smooth");
+      reveal(appMotionReduced() ? "instant" : "smooth");
     });
     // 打开上下文侧栏或拖窄面板时，active/tabsSig 不变，仍需把关闭按钮带回视口。
     const observer = new ResizeObserver(() => reveal("instant"));
@@ -923,13 +349,15 @@ export function PaneDock(props: {
       // 关掉最后一格时整个 PaneDock 会卸载，navRef 里的剩余标签不存在；
       // 焦点要回到打开窗格的工具栏入口，不能掉到 document.body（2026-11-05 审计）。
       const opener = document.querySelector<HTMLElement>('[data-workbench-changes="true"]')
-        ?? document.querySelector<HTMLElement>('[aria-label="工作台工具"]');
+        ?? document.querySelector<HTMLElement>('[data-workbench-tools-trigger]');
       opener?.focus();
       return;
     }
     // 关闭按钮卸载后将焦点交给剩余窗格，避免键盘用户掉回文档起点。
     window.requestAnimationFrame(() => {
-      navRef.current?.querySelector<HTMLButtonElement>('.pane-nav-item[aria-pressed="true"]')?.focus();
+      const target = navRef.current?.querySelector<HTMLButtonElement>('.pane-nav-item[aria-pressed="true"]')
+        ?? navRef.current?.querySelector<HTMLButtonElement>("button");
+      target?.focus();
     });
   };
   useEffect(() => {
@@ -947,9 +375,14 @@ export function PaneDock(props: {
   useEffect(() => {
     if (props.browserLinkTarget !== undefined) setFocusedPane("browser");
   }, [props.browserLinkTarget]);
+  // 目标属于哪个项目就只对哪个项目生效：换项目后旧相对路径不是同一个文件，不能拿它抢焦点/预览。
+  const fileTargetCurrent = props.fileTarget !== undefined
+    && props.fileTarget.workspace === (props.workspace ?? null)
+    ? props.fileTarget
+    : undefined;
   useEffect(() => {
-    if (props.fileTarget !== undefined) setFocusedPane("file");
-  }, [props.fileTarget]);
+    if (fileTargetCurrent !== undefined) setFocusedPane("file");
+  }, [fileTargetCurrent]);
   // ⌘+点击侧栏会话：新目标即激活「会话」标签（即使它早已开着但不在前台）。
   useEffect(() => {
     if (props.sessionPreview !== undefined && props.sessionPreview !== null) setFocusedPane("session");
@@ -962,22 +395,26 @@ export function PaneDock(props: {
   if (props.tabs.length === 0) {
     return (
       <aside className="pane-dock" aria-label="窗格区">
-        <div className="pane-empty">没有打开的窗格。<br />从顶栏「改动」或「工具」打开。</div>
+        <PaneEmpty mark={<AppWindow size={18} />} title="没有打开的窗格。" note="从顶栏「改动」或「工具」打开。" />
       </aside>
     );
   }
   return (
-    <div className="pane-workbench" data-maximized={maximized ? "true" : "false"} style={maximized ? ({ "--pane-max-left": `${maxLeft}px` } as CSSProperties) : undefined}>
+    <div
+      className="pane-workbench"
+      data-maximized={maximized ? "true" : "false"}
+      style={maximized ? ({ "--pane-max-left": `${maxLeft}px` } as CSSProperties) : undefined}
+    >
     {/* 面板导航行只对「多窗格同屏」有意义：独立窗格窗口里它是死按钮（见 inPopout 注释）。 */}
     {props.inPopout !== true && (
-    <nav className="pane-nav" aria-label="面板导航" ref={navRef}>
+    <nav className="pane-nav" aria-label={STR.tools.paneNavigationAria} ref={navRef}>
       <div className="pane-nav-items" ref={navItemsRef}>
         {props.tabs.map((kind) => (
           <span key={kind} ref={kind === active ? activeTabRef : undefined} className={"pane-tab" + (kind === active ? " on" : "")}>
-            <button className="pane-nav-item" aria-label={`切换到${PANE_META[kind].label}窗格`}
+            <button className="pane-nav-item" aria-label={paneAriaLabel(kind, "switch", STR)}
               aria-pressed={kind === active}
               tabIndex={kind === active ? 0 : -1}
-              title={props.onReorder !== undefined ? "←/→ 切换；⌥↑ / ⌥↓ 调整标签顺序" : "←/→ 切换"}
+              title={props.onReorder !== undefined ? STR.tools.paneReorderTitle : STR.tools.paneSwitchTitle}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return;
                 if (e.altKey) {
@@ -990,7 +427,7 @@ export function PaneDock(props: {
                   return;
                 }
                 const i = props.tabs.indexOf(kind);
-                const next = paneTabTargetForKey(e.key, i, props.tabs.length);
+                const next = tabNavigationTarget(e.key, i, props.tabs.length);
                 if (next === null) return;
                 e.preventDefault();
                 const nextKind = props.tabs[next];
@@ -998,30 +435,44 @@ export function PaneDock(props: {
                 setFocusedPane(nextKind);
                 navItemsRef.current?.querySelectorAll<HTMLButtonElement>(".pane-nav-item")[next]?.focus();
               }}
-              onClick={() => setFocusedPane(kind)}>{PANE_META[kind].label}</button>
+              onClick={() => setFocusedPane(kind)}>{paneLabel(kind, STR)}</button>
             {/* 临时预览窗格（session）没有独立窗口路由：弹出后 PopoutApp 拿不到预览目标，
                 只会开一个空壳。可选窗格集合才是「能脱离主窗存在」的那一组。 */}
             {kind === active && props.onPopout !== undefined && PANE_OPENABLE.includes(kind) && (
-              <button className="pane-tab-act" aria-label={`弹出${PANE_META[kind].label}窗格`} title="弹出为独立窗口"
+              <button className="pane-tab-act" aria-label={paneAriaLabel(kind, "popout", STR)} title={STR.tools.panePopoutTitle}
                 onClick={() => { props.onPopout?.(kind); }}><ExternalLink size={11} /></button>
             )}
             {kind === active && (
-              <button className="pane-tab-act" aria-label={`关闭${PANE_META[kind].label}窗格`}
+              <button className="pane-tab-act" aria-label={paneAriaLabel(kind, "close", STR)}
                 onClick={() => { closePane(kind); }}><X size={11} /></button>
             )}
           </span>
         ))}
       </div>
       {props.onOpen !== undefined && <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button className="iconbtn sm" aria-label="添加面板" title="添加面板"><Plus size={15} /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger asChild><button className="iconbtn sm" aria-label={STR.tools.paneAddAria} title={STR.tools.paneAddAria}><Plus size={15} /></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="pop-rd" sideOffset={5} align="end">
           {WORKBENCH_PANES.map((kind) => <DropdownMenu.Item key={kind} className="menu-item"
             onSelect={() => { if (!props.tabs.includes(kind)) props.onOpen?.(kind); setFocusedPane(kind); }}>
-            <span>{PANE_META[kind].label}</span>{props.tabs.includes(kind) && <Check size={12} />}
+            <span>{paneLabel(kind, STR)}</span>{props.tabs.includes(kind) && <Check size={12} />}
           </DropdownMenu.Item>)}
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>}
     </nav>
+    )}
+    {props.inPopout === true && props.showActiveActions === true && active !== null && (
+      <nav className="pane-nav pane-nav-embedded" aria-label={STR.tools.paneNavigationAria} ref={navRef} data-pane-active-actions="true">
+        <div className="pane-nav-items" ref={navItemsRef}>
+          {props.onPopout !== undefined && PANE_OPENABLE.includes(active) && (
+            <button type="button" className="pane-tab-act" aria-label={paneAriaLabel(active, "popout", STR)} title={STR.tools.panePopoutTitle}
+              onClick={() => { props.onPopout?.(active); }}><ExternalLink size={11} /></button>
+          )}
+          {props.onClose !== undefined && (
+            <button type="button" className="pane-tab-act" aria-label={paneAriaLabel(active, "close", STR)}
+              onClick={() => { closePane(active); }}><X size={11} /></button>
+          )}
+        </div>
+      </nav>
     )}
     {active !== null && (
       <div className="pane-stack">
@@ -1029,7 +480,7 @@ export function PaneDock(props: {
           <section
             key={kind}
             className="pane-chunk"
-            aria-label={`${PANE_META[kind].label}窗格`}
+            aria-label={paneAriaLabel(kind, "section", STR)}
             data-pane={kind}
             data-active={kind === active}
           >
@@ -1037,6 +488,9 @@ export function PaneDock(props: {
               {/* 每个窗格各自成界：一个窗格炸掉不牵连标签条与其他窗格；
                   无错时边界返回 Fragment，直接子元素关系不变。 */}
               <RenderErrorBoundary variant="inline">
+              {/* 窗格按需加载（popout 只渲染一个窗格，不该拖进全部八类）：
+                  占位用同一句话，避免切窗格时先闪一片空白。 */}
+              <Suspense fallback={<div className="ap-empty">正在加载窗格…</div>}>
               {kind === "changes" && (
                 <ChangesPane
                   // 评注与展开位按会话隔离：不换 key 时，A 会话的行级评论会跟着切到 B，
@@ -1049,11 +503,15 @@ export function PaneDock(props: {
                 />
               )}
               {kind === "plan" && <PlanPane events={props.events} />}
-              {kind === "tasks" && <><OrchestrationPane workspace={props.workspace ?? null} sessionId={props.sessionId ?? null} active={kind === active} /><TasksPane events={props.events} /></>}
+              {kind === "tasks" && <><OrchestrationPane workspace={props.workspace ?? null} sessionId={props.sessionId ?? null} active={kind === active} /><TasksPane events={props.events} workspace={props.workspace ?? null} /></>}
               {kind === "file" && (
+                // 换项目即换根：文件树/预览按窗口工作区读（`workspaceListDir("")` 走指针），
+                // 不重挂载就会把上一个项目的树留在屏幕上，点旧行读的是新项目里的同名路径。
                 <FilePane
+                  key={props.workspace ?? ""}
                   onPathMenu={openPathMenu}
-                  {...(props.fileTarget !== undefined ? { openTarget: props.fileTarget } : {})}
+                  active={kind === active}
+                  {...(fileTargetCurrent !== undefined ? { openTarget: fileTargetCurrent } : {})}
                 />
               )}
               {kind === "terminal" && <TerminalPane />}
@@ -1062,6 +520,12 @@ export function PaneDock(props: {
                   active={kind === active && props.browserVisible !== false}
                   maximized={maximized && kind === active}
                   onToggleMaximize={toggleMaximize}
+                  onEscapeMaximize={() => {
+                    if (!maximized) return;
+                    const gate = readGateInput(false);
+                    if (gate.modalSurfaceOpen || gate.escOwnsTarget || floatingSurfaceOpen()) return;
+                    setMaximized(false);
+                  }}
                   {...(props.onOpen !== undefined ? { onOpenPane: (target: PaneKind) => { props.onOpen?.(target); setFocusedPane(target); } } : {})}
                   {...(props.browserUrl !== undefined ? { initialUrl: props.browserUrl } : {})}
                   {...(props.browserLinkTarget !== undefined ? { openTarget: props.browserLinkTarget } : {})}
@@ -1069,8 +533,9 @@ export function PaneDock(props: {
                   {...(props.onPickResult !== undefined ? { onPickResult: props.onPickResult } : {})}
                 />
               )}
-              {kind === "sidechat" && <SidechatPane sessionId={props.sessionId ?? null} />}
-              {kind === "plugins" && <PluginSurface />}
+              {kind === "sidechat" && <SidechatPane sessionId={props.sessionId ?? null} workspace={props.workspace ?? null} />}
+              {kind === "team" && <TeamPane />}
+              {kind === "plugins" && <PluginSurface className="mod-plugin-surface" workspace={props.workspace ?? null} {...(props.onPluginInvoke !== undefined ? { onInvoke: props.onPluginInvoke } : {})} />}
               {kind === "session" && (
                 <SessionPreviewPane
                   target={props.sessionPreview ?? null}
@@ -1080,6 +545,7 @@ export function PaneDock(props: {
                   {...(props.onSessionPreviewResume !== undefined ? { onResume: props.onSessionPreviewResume } : {})}
                 />
               )}
+              </Suspense>
               </RenderErrorBoundary>
             </div>
           </section>

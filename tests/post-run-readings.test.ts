@@ -50,6 +50,52 @@ describe("收尾观测的真实落盘结果", () => {
     expect(await loadEvolution(input.workspace)).toBeNull();
   });
 
+  it("preloadedEvents：读数按传入的事件算，不再读盘（收束路径同一份日志被读 3-4 次）", async () => {
+    const input = await setup(false);
+    // 盘上写一条**会触发 goal-drift** 的正文；内存里传一条干净的。
+    const drifting = JSON.stringify({ type: "assistant_delta", callId: "a1", text: "只修这一个就行" }) + "\n";
+    await writeFile(input.logPath, drifting, "utf8");
+    const clean: AgentEvent[] = [{ type: "user_message", content: "修复问题并验证" }];
+    await expect(emitPostRunReadings({ ...input, preloadedEvents: clean })).resolves.toBeUndefined();
+    const drift = input.warnings.filter((m) => m.startsWith("[goal-drift]") && m.includes("B:quantifier-narrowing"));
+    expect(drift, "读数偷偷读了盘上那份（含漂移正文）⇒ preloadedEvents 没生效").toHaveLength(0);
+
+    // 反面：不给 preloadedEvents 时，同一份盘上内容必须真的报出漂移（证明上一条不是空判）。
+    const second = await setup(false);
+    await writeFile(second.logPath, drifting, "utf8");
+    await expect(emitPostRunReadings(second)).resolves.toBeUndefined();
+    const drift2 = second.warnings.filter((m) => m.startsWith("[goal-drift]") && m.includes("B:quantifier-narrowing"));
+    expect(drift2, "对照组没报漂移 ⇒ 上一条的「没报」是空判").toHaveLength(1);
+  });
+
+  it("M5 效果面：自愈率 / 路由覆盖率在收尾读数里可见（不可测也明说）", async () => {
+    const input = await setup(false);
+    await expect(emitPostRunReadings(input)).resolves.toBeUndefined();
+    const lines = input.warnings.filter((message) => message.startsWith("[acceptance]"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("验证红自愈率");
+    expect(lines[0]).toContain("不可测");
+    expect(lines[1]).toContain("spawn 路由决策覆盖率");
+    expect(lines[1]).toContain("不可测");
+  });
+
+  it("游标自检与逻辑线程投影已接线：孤立 agent_result 会出 [agent-threads] 读数", async () => {
+    const input = await setup(false);
+    const spawn = (agentId: string, ts: number) => ({
+      type: "agent_spawned", agent_id: agentId, thread_id: "thread-x", parent_event_id: 1,
+      task: "t", mode: "read", fence: "f", ts,
+    });
+    const late = {
+      type: "agent_result", agent_id: "run-1", thread_id: "thread-x", fence: "f",
+      status: "done", summary: "late", artifacts: {}, usage: { inputTokens: 0, outputTokens: 0 }, tool_stats: {}, ts: 3,
+    };
+    await writeFile(input.logPath, input.originalLog + [spawn("run-1", 1), spawn("run-2", 2), late]
+      .map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8");
+    await expect(emitPostRunReadings(input)).resolves.toBeUndefined();
+    expect(input.warnings.some((message) => message.startsWith("[session-cursor]")), "正常日志的游标 round-trip 不该报错").toBe(false);
+    expect(input.warnings.filter((message) => message.startsWith("[agent-threads]")).join("\n")).toContain("late-result:run-1");
+  });
+
   it.each([false, true])("落盘成功才报告已保存的补丁，正常空结果保持安静（有补丁=%s）", async (hasPatch) => {
     const input = await setup(hasPatch);
 

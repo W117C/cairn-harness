@@ -47,12 +47,25 @@ export function createMockProvider(fixturePath: string): Provider {
           out.push(e);
         }
         turn++;
+      } else if (e.type === "thinking_delta") {
+        // thinking_delta 是真 provider 的模型输出面（anthropic/openai/gemini 都吐它）——
+        // 剧本放行它，输出中思考行（ticker）才有可达的端到端路径（2026-12-07 试用反馈 1）。
+        // DELTA_MODE 下同样切段 + 配速：真 provider 的思考是逐段到的，一次性吐完
+        // 会让思考相位瞬时结束（紧随的 assistant_message 立刻落定），"输出中"取证拍不到。
+        if (DELTA_MODE) {
+          const chars = Array.from(e.text);
+          for (let i = 0; i < chars.length; i += DELTA_CHUNK) {
+            out.push({ type: "thinking_delta", callId: e.callId, text: chars.slice(i, i + DELTA_CHUNK).join("") });
+          }
+        } else {
+          out.push(e);
+        }
       } else if (e.type === "tool_call" || e.type === "usage" || e.type === "turn_truncated") {
         out.push(e);
       } else if ((e as { type: string }).type === ROUND_END) {
         out.push({ type: ROUND_END }); // 只用来收轮，切轮时吃掉（见 ROUND_END 的注释）
       } else {
-        throw new Error(`mock fixture 只允许 assistant_message/tool_call/usage/turn_truncated/round_end，读到: ${JSON.stringify(e)}`);
+        throw new Error(`mock fixture 只允许 assistant_message/tool_call/usage/turn_truncated/thinking_delta/round_end，读到: ${JSON.stringify(e)}`);
       }
     }
     script = out;
@@ -64,7 +77,7 @@ export function createMockProvider(fixturePath: string): Provider {
       const round = takeMarkedRound(script!, cursor);
       cursor = round.next;
       for (const output of round.outputs) {
-        if (DELTA_MODE && output.type === "assistant_delta") await sleep(DELTA_PACE_MS);
+        if (DELTA_MODE && (output.type === "assistant_delta" || output.type === "thinking_delta")) await sleep(DELTA_PACE_MS);
         yield output;
       }
       // 剧本跑完即停：之后 stream() 产出为空（loop 据此收束）

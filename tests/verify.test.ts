@@ -199,6 +199,23 @@ describe("verify 配置装载", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("failFast：自动拍首条失败即收，不再跑后续命令（manual 仍全跑）", async () => {
+    const calls: string[] = [];
+    const exec = async (cmd: string) => {
+      calls.push(cmd);
+      return { command: cmd, ok: cmd === "second", output: cmd };
+    };
+    const resolved = { config: { typecheck: ["first"], test: ["second"] }, source: "config" as const };
+    const full = await runVerifyOutcome("/tmp", exec, undefined, resolved);
+    expect(calls).toEqual(["first", "second"]);
+    expect(full.results).toHaveLength(2);
+    calls.length = 0;
+    const fast = await runVerifyOutcome("/tmp", exec, undefined, resolved, undefined, true);
+    expect(calls).toEqual(["first"]);
+    expect(fast.results).toHaveLength(1);
+    expect(fast.ok).toBe(false);
+  });
+
   it("createVerifyHook：上限可配透传", async () => {
     const hook = createVerifyHook(tmpdir(), { maxAttempts: 5, exec: async (cmd) => ({ command: cmd, ok: true, output: "" }) });
     expect(hook.maxAttempts).toBe(5);

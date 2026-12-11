@@ -5,9 +5,29 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:p
 import { frozenJudgePathSet } from "../frozen";
 import { isSensitivePath, SENSITIVE_PATH_SEGMENTS } from "../sensitive-paths";
 import type { AgentEvent, ClarifyAnswerMap, HarnessHoldReason, ImpactReportEvent } from "../events";
+import type { MemoryAuthority, MemoryPrincipal } from "../agent/memory/principal";
 
 /** 工具可预期失败的统一错误类型：loop 捕获后转成 ok:false 的 tool_result。 */
 export class ToolError extends Error {}
+
+/** 联网工具失败结果的统一拼装（2026-12-07 业主报「web_fetch 失败: web_fetch: …」前缀重复）。
+ *  调用点统一写「{label} 失败: …」；而策略层抛错时本身已带 `{label}: ` 前缀，
+ *  先剥掉再拼——三把工具（web_fetch / web_search / web_doc）共用这一处，不允许各写一遍。
+ *  判据是**同一个 label 前缀**，不是“任意冒号”：别的工具名不该被误剥。 */
+export function toolFailureOutput(label: string, message: string, cancelled: boolean): string {
+  const prefix = `${label}: `;
+  const body = message.startsWith(prefix) ? message.slice(prefix.length) : message;
+  return cancelled ? `[cancelled] ${label} 已取消: ${body}` : `${label} 失败: ${body}`;
+}
+
+/** 代理 fake-IP 被保留段防护拦下时给用户的一句话（只拼在未开兼容开关的失败结果里）。
+ *  纯函数：由工具层传入“消息是否命中”与“开关值”，不读设置也不看环境变量。 */
+export function proxyFakeIpHint(message: string, allowed: boolean): string {
+  if (allowed) return "";
+  return message.includes("落在保留段：基准测试段")
+    ? "（检测到代理的 fake-IP 198.18.0.0/15；可在 设置 → 网络 开启「兼容代理 fake-IP」）"
+    : "";
+}
 
 /** 等人门等待选项（审查 A-2）：挂起等待必须可被取消/超时收束，否则 pending 解析器永久泄漏。 */
 export interface GateWaitOptions {
@@ -37,6 +57,13 @@ export interface ExternalReadGrant {
 export interface ToolContext {
   /** 工具执行的工作区（绝对路径）。 */
   workspace: string;
+  /** 运行归因（`member:<id>` 等）。缺省 = 没有归因（不是「主会话」的别名）。
+   *  仅作 hook/事件归因，不参与记忆授权；模型参数不能指定记忆主体。 */
+  agentId?: string;
+  /** 可信宿主解析的记忆主体；记忆授权只认这一格，不从 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  /** 同一主体的现状复核与成员生命周期权威。 */
+  memoryAuthority?: MemoryAuthority;
   /** 会话日志定位跨 worktree 保持稳定，用于隔离后台命令。 */
   sessionLogPath?: string;
   /** 仅由通过审批的沙箱启动路径设置。 */
@@ -114,11 +141,12 @@ export interface ToolResult {
 /** 本仓静态工具名的唯一事实源：联合类型与名字表同源（加一个工具只改这一行）。
  *  2026-11-05 后台任务三件套：run_shell(background:true) 起后台、task_output 读、task_stop 停
  *  （对标 ZCode 的 bash-background / task-output / task-stop 家族）。
- *  2026-11-06 +git_read：只读三合一（status/diff/log），零写权零 shell。 */
+ *  2026-11-06 +git_read：只读三合一（status/diff/log），零写权零 shell。
+ *  2026-11-10 +web_doc（网络文档→文本，web_fetch 同族）+fs_ops（文件生命周期四动作，写向）。 */
 export const TOOL_NAMES = [
   "read_file", "write_file", "edit_file", "apply_patch", "run_shell", "grep", "glob", "lsp",
   "clarify", "propose_plan", "verify", "read_image", "render_image", "todo_write",
-  "task_output", "task_stop", "git_read", "calc", "list_dir", "read_doc",
+  "task_output", "task_stop", "git_read", "calc", "list_dir", "read_doc", "web_doc", "fs_ops",
 ] as const;
 
 export type ToolName = (typeof TOOL_NAMES)[number];

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "../apps/desktop/tests/helpers/app-surface";
 import { trackedExistingFiles } from "../scripts/lib/scan-scope";
 import { AGENT_PERMISSION_MODES } from "../src/events";
 import { PERMISSION_MODES, isPermissionMode, nextPermissionMode, permissionModeRank, type PermissionMode } from "../src/permissions/modes";
@@ -24,11 +25,11 @@ describe("档位集合只有一个事实源", () => {
     expect(nextPermissionMode("weird" as PermissionMode), "未知值从第一档开始").toBe("read-only");
   });
 
-  it("renderer 不另抄档位顺序：命令面板经 nextPermissionMode，旧四档字面量已撤", () => {
+  it("renderer 不另抄档位顺序：命令面板循环使用当前生效档与安全档位顺序", () => {
     const scope = trackedExistingFiles(ROOT, "apps/desktop/src/renderer");
     const offenders = scope.files.filter((path) => readFileSync(join(ROOT, path), "utf8").includes('["read-only", "default", "guided", "auto"]'));
     expect(offenders, "renderer 里又抄了一份缺 full-access 的四档顺序：" + offenders.join("、")).toEqual([]);
-    expect(readFileSync(join(ROOT, "apps/desktop/src/renderer/state/workbench.ts"), "utf8")).toContain("nextPermissionMode(mode)");
+    expect(readAppSurface()).toMatch(/case "cycle-perm":\s*(?:\/\/[^\n]*\n\s*)*permissionGuard\.cycle\(nextSafePermissionMode\(effectiveMode\)\);/);
   });
 
   it("events 的抄本与 permissions 的事实源逐位相同（顺序=松紧序，clampTier 依赖它）", () => {

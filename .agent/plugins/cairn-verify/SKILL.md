@@ -27,7 +27,7 @@ description: Use when validating a Cairn change before handoff or a PR, especial
 | 项目 skill 可用 | `tests/cairn-sdlc-skills.test.ts`：实际内容经项目加载、pending 拒绝、信任后路由与两面调用、重载、内容失效及 clone 隔离。临时 trust 不是用户已经批准 |
 | UI 布局及该探针明确断言的交互 | desktop 相关测试 + build 后的 `apps/desktop/scripts/layout-smoke.cjs`，读取其 PASS/FAIL 与截图。该探针用真实 renderer、合成 AgentApi，不运行模型 |
 | 其他 UI 结果 | 先找该功能已有的 smoke/探针，阅读其断言与假 API 边界；布局探针不会自动覆盖任意交互或真实 provider |
-| 纯文档 | 人工核对路径、命令、结论与源码/一手来源；没有自动文档门，人工核对路径/命令不能证明设计正确或命令跑过 |
+| 纯文档 | 人工核对路径、命令、结论与源码/一手来源；`pnpm docs-check` 只是规则检查，不能证明设计正确或命令跑过 |
 
 从仓库根运行新 skills 的实际机制验收：
 
@@ -57,5 +57,5 @@ pnpm --filter cairn-desktop exec electron scripts/layout-smoke.cjs
 - 现有 `autoVerify` 是运行时钩子，默认开启不证明这次开发改动已验过；`autoVerifyRepair` 默认关闭。回执必须能对上本次内容。
 - scoped 测试、模拟 provider、合成 AgentApi、真实 Electron、真实 provider 是不同覆盖面，报告时明确区分。
 - 不为拿一份绿日志反复重跑失败，先保留并解释首个失败；怀疑负载时用定向低并发复测。
-- 证据只写本轮必要的 `.md`/`.json`/`.log`，放在本次工作区的 `.tmp/` 或用户指定目录；不要复制 TS 源码进去。
+- `outputs/` 只存本轮必要的 `.md`/`.json`/`.log` 等证据；不要复制 TS 源码进去，证据面也会被 typecheck。
 - 本 skill 被发现、信任和成功展开，不等于真实模型会自主选择它，更不证明能提升多少质量。需要另做有基线的真实任务评估。

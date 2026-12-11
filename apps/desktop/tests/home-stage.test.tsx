@@ -1,0 +1,134 @@
+// 首页主区域（2026-12-01《Agent 桌面端 UI 规范》§6「首页」）。
+//
+// 三件事要钉住：
+//   ① 首页结构 = logo + 问候语 + 输入框 + 一排快捷按钮，**无卡片式入口**；
+//   ② 三个快捷按钮真的能驱动输入框（/ 强制打开技能菜单、@ 打开引用菜单）；
+//   ③ 环境下拉：最近环境在最上面，且「选择环境」与模型选择并排在主行。
+//
+// 断言读**整个 app 面**（readAppSurface / readRendererFile），不只读一个文件——
+// 钉在单个文件上，代码一搬家断言就假通过（AGENTS.md 的 renderer 判定面纪律）。
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
+
+const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const composer = readRendererFile("components/Composer.tsx");
+const appSurface = readAppSurface();
+
+describe("首页主区域：快捷按钮真的驱动输入框", () => {
+  it("token 注入是**追加**而不是替换（用户写了半句不该被冲掉）", () => {
+    expect(composer).toContain('injectedToken?: { token: string; seq: number };');
+    expect(composer).toContain('setText((cur) => (cur === "" ? token : cur + token));');
+    // 追加后光标落在 token 末尾并聚焦：mention 菜单要光标位置才能开。
+    expect(composer).toContain("ta.setSelectionRange(caret, caret);");
+    expect(composer).toContain("refreshMention(ta.value, caret);");
+  });
+
+  it("「/ 调用技能」强制打开技能菜单（不靠「文本以 / 开头」自动弹）", () => {
+    // 为什么需要强制：slash 菜单平时靠前缀解析，用户已经写了半句时按钮就哑了。
+    expect(composer).toContain('const isSlash = token.startsWith("/");');
+    expect(composer).toContain("setSlashForced(true);");
+    // forced 时查询串为空 ⇒ 列出全部技能。
+    expect(composer).toContain("const slashQuery = slashForced");
+    // forced 只活到用户真的动了输入框（ref 记基准文本，不能用 [text, seq] 当依赖——
+    // 注入那一下 setText 也会触发它 ⇒ 刚开的菜单立刻被自己清掉）。
+    expect(composer).toContain("const textAtSlashForce = useRef<string | null>(null);");
+    expect(composer).toContain("if (text === textAtSlashForce.current) return;");
+  });
+
+  it("权限信号仍走 permissionGuard，不碰功能逻辑", () => {
+    // 2026-12-06 业主：「开启自动模式」已删——它就是权限档的 auto 档，
+    // 芯片常驻且运行中可用后它没有存在理由。切档统一走 permissionGuard.apply。
+    expect(appSurface).toContain("onModeChange={permissionGuard.apply}");
+    expect(appSurface).not.toContain("onToggleAuto");
+    expect(appSurface).not.toContain("autoMode=");
+  });
+
+  it("权限芯片在输入框底行常驻，自动模式按钮不再复活", () => {
+    const chin = readRendererFile("components/composer/ComposerChin.tsx");
+    expect(chin).toContain('["permissions", props.permissions]');
+    // 2026-12-06 业主：底行左 = +/扳手/模型/项目/权限；右 = 用量环/发送。
+    expect(chin.indexOf('["permissions"')).toBeGreaterThan(chin.indexOf('["environment"'));
+    expect(chin.indexOf('["permissions"')).toBeLessThan(chin.indexOf('["usage"'));
+    // 自动模式槽位已下架：不许复活（否则同一档位又两个入口）。
+    // 读**全应用面**：单文件否定断言会在代码搬家那一刻空过。
+    expect(appSurface).not.toContain('["auto", props.auto]');
+    expect(appSurface).not.toContain('data-quick="auto"');
+    // 独立那一排已下架：组件删了，不许复活。
+    expect(appSurface).not.toContain("<HomeQuickActions");
+  });
+
+  it("注入通道从 state 层贯通到 Composer（不是只在组件里自说自话）", () => {
+    // drafts.ts（state 层）→ workbench.ts（模型层）→ WorkbenchView → Composer
+    expect(readRendererFile("state/drafts.ts")).toContain("const injectToken = useCallback((token: string) => {");
+    expect(readRendererFile("state/workbench.ts")).toContain("injectedToken, injectToken,");
+    expect(appSurface).toContain("injectedToken={injectedToken}");
+  });
+});
+
+describe("首页主区域：环境下拉", () => {
+  it("最近环境在最上面，全部项目去重后在下", () => {
+    // 2026-12-06：选择器抽成 ProjectPicker，去重与排序均在其内；取料读面。
+    const picker = readRendererFile("components/ProjectPicker.tsx");
+    expect(picker).toContain("const recentPaths = new Set(recent.map((p) => p.path));");
+    // 下面的项目组要排掉最近组里的（否则同一个项目在下拉里出现两次）。
+    expect(picker).toContain("!recentPaths.has(p.path)");
+    // 渲染顺序：最近组在项目组之前。
+    const recentAt = picker.indexOf("recent.map((p) => row(p,");
+    const otherAt = picker.indexOf("others.map((p) => row(p, p.id))");
+    expect(recentAt).toBeGreaterThan(-1);
+    expect(otherAt).toBeGreaterThan(recentAt);
+  });
+
+  it("「选择环境」与模型选择并排在主行（不再是开发工具弹层里的东西）", () => {
+    const chin = readRendererFile("components/composer/ComposerChin.tsx");
+    expect(chin).toContain('["model", props.model],');
+    expect(chin).toContain('["environment", props.environment],');
+    // controls 数组里 environment 紧跟 model ⇒ DOM 上也相邻。
+    expect(chin.indexOf('["environment", props.environment],')).toBeGreaterThan(chin.indexOf('["model", props.model],'));
+    // 弹层里不再有 environment（避免两处入口）。断言读**整个应用面**：
+    // 判据用 chin 的 controls 数组形式 —— `["environment", props.environment]`
+    // 在 app 面里只应出现一次（环境控件进 chin 主行那一次）。
+    // 不用裸 `props.environment`：`props.environmentProjects` 是另一个东西，会被误算。
+    const envControlUses = appSurface.match(/\["environment", props\.environment\]/g) ?? [];
+    expect(envControlUses.length, "环境控件只应作为 chin 主行控件传一次（弹层里不再有第二个入口）").toBe(1);
+  });
+
+  it("「添加项目」能力没丢：环境下拉底部进「全部项目」弹层", () => {
+    // 弹层本身带搜索 + AddProjectMenu（打开文件夹 / 新建项目 / 克隆 / 最近打开）。
+    expect(appSurface).toContain("<AddProjectMenu");
+    expect(appSurface).toContain('className="chip-search"');
+    // 入口：环境下拉底部的「全部项目…」。
+    expect(readAppSurface()).toContain("props.onOpenBrowser?.(event.currentTarget);");
+    expect(appSurface).toContain("onOpenProjectBrowser={(trigger) => { chipTriggerRef.current = trigger; openChipPopover(); }}");
+  });
+});
+
+describe("首页主区域：规范数值", () => {
+  it("logo 26px、标题 无衬线 600/22px/紧字距 -0.02em、底行芯片 30px", () => {
+    const css = read("../src/renderer/components/home-stage.css");
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*width:\s*26px/s);
+    expect(css).toMatch(/\.home-stage-mark\s*{[^}]*height:\s*26px/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-family:\s*var\(--font-sans\)/s);
+    expect(read("../src/renderer/tokens.css")).toMatch(/--font-serif:\s*var\(--font-sans\)/);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-weight:\s*600/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*font-size:\s*22px/s);
+    expect(css).toMatch(/\.home-stage-greeting\s*{[^}]*letter-spacing:\s*-0\.02em/s);
+    expect(css).toMatch(/height:\s*30px/);
+    expect(css).toContain(".home-stage-greeting");
+  });
+
+  it("首页样式零字面色值（颜色一律走 token）", () => {
+    const css = read("../src/renderer/components/home-stage.css");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+  });
+
+  it("外壳保留 data-surface-mode（parity 探针据此判模式切换生效）", () => {
+    // 这条是 2026-12-01 实测踩出来的：重写首页时把该属性删了，
+    // parity 探针的「切到 claude 模式」直接超时。
+    expect(readRendererFile("components/NewSessionHome.tsx")).toContain("data-surface-mode={surfaceMode}");
+    expect(appSurface).toContain("surfaceMode={activeId === null ? pendingSurfaceMode : surfaceMode}");
+  });
+});

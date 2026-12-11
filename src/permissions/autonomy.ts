@@ -7,7 +7,7 @@
 // 零私有状态：规则库与放行集是仅有的两个输入源；断路器计数在 session 入参里，evaluate 只读不写
 // （调用方经 note* helper 更新）——同一输入两次调用结果一致。
 import { posix } from "node:path";
-import { tokenize } from "./command-shape";
+import { shellWriteTargetsOf } from "./shell-write-targets";
 import { FROZEN_TABLE_REL } from "../frozen";
 import { TOOL_NAMES, type ToolName } from "../tools/base";
 // 判卷闸的补丁取料：与 `apply_patch` 工具层共用同一个解析器（同一个决策点，不在闸里再解析一遍 diff）。
@@ -18,12 +18,14 @@ import { isKnownToolName, isMcpScopedName } from "./tool-registry";
 import { planGateLive } from "./plan-state";
 import { judgeChain, type ChainVerdict, type PermissionRule } from "./rules";
 import {
+  hasThreatTableSurface,
   isNetworkCommand,
   isShellFamily,
   maxRisk,
   modelRisk,
   RISK_ORDER,
   sandboxRisk,
+  sensitiveTargetRisk,
   staticRisk,
   type RiskFinding,
   type RiskLevel,
@@ -237,6 +239,9 @@ const SIDE_EFFECT_TOOLS: ReadonlySet<string> = new Set([
   // 派生本身的审批在 orchestrator 按风险分级出卡（租约相交 / pipeline / supervise / merge）。
   // 变异锚点：删掉本行 ⇒ session-tools「只读档随写向工具一并摘除」必红（实测）。
   "spawn_agent",
+  // fs_ops（2026-11-10）：文件生命周期（mkdir/move/rename/delete）= 写向操作。漏登的后果
+  // 与 apply_patch 那条同形：只读档不摘除、方案门不挡、沙箱通道对它失效。
+  "fs_ops",
 ]);
 
 export function isSideEffectTool(tool: string): boolean {
@@ -252,6 +257,26 @@ export function scopeKey(tool: string, args: Record<string, unknown>): string {
   return tool + "\u241F*";
 }
 
+/** web_fetch 的 URL host（小写、去尾点、去端口；解析不出 ⇒ undefined）。
+ *  **按域名授权**（2026-12-07 业主裁）：这是 web_fetch 的「总是允许」粒度——
+ *  点一次只免这个域名的出网，不是整个工具、更不是整个出网面。
+ *  非 URL 字面量（模型给了怪物参数）返回 undefined ⇒ 调用方回落裸工具名/逐次确认。 */
+export function webFetchHostOfUrl(url: unknown): string | undefined {
+  if (typeof url !== "string" || url.trim() === "") return undefined;
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase().replace(/\.$/, "");
+    return host === "" ? undefined : host;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 非 shell 工具的规则匹配值（judgeChain 的第四参）：web_fetch 用 host，其余空串。
+ *  空串保留旧语义（裸工具名条目命中整段）；只有 web_fetch 能按域名命中 pattern 条目。 */
+export function ruleMatchValueOf(tool: string, args: Record<string, unknown>): string | undefined {
+  return (tool as string) === "web_fetch" ? webFetchHostOfUrl(args.url) : undefined;
+}
+
 export function isNetworkCommandCall(tool: ToolName, args: Record<string, unknown>): boolean {
   // web_fetch：出网**就是**这个工具本身（不是"某个命令碰巧要联网"）。
   // 这一支的用处不在 L4-network 那条出口（它长在 `if (!policy.writeAsk)` 里，只读/默认两档
@@ -264,6 +289,9 @@ export function isNetworkCommandCall(tool: ToolName, args: Record<string, unknow
   // web_search / browser_navigate 同族：检索与侧栏页加载都出网、都带回外部不可信内容
   // ⇒ 同一条口径（scope 钉 once + 卡面措辞）。runtime 注入名同样不在 TOOL_NAMES 联合里。
   if ((tool as string) === "web_fetch" || (tool as string) === "web_search") return true;
+  // web_doc（2026-11-10）：出网家族第四个名字——同一条口径（scope 钉 once，
+  // 「总是允许」点一次不得把出网写成永久免批）。
+  if ((tool as string) === "web_doc") return true;
   if ((tool as string) === "browser_navigate") return true;
   if (!isShellFamily(tool)) return false;
   return isNetworkCommand(typeof args.command === "string" ? args.command : undefined);
@@ -415,47 +443,8 @@ function judgeTargetsOf(tool: string, args: Record<string, unknown>): JudgeTarge
   return { targets, unreadable: false };
 }
 
-const REDIRECT_RE = /^[0-9*&]?>{1,2}\|?$/;
-
-/** shell 写/毁原语的目标提取（覆盖集与边界见 judgeTargetsOf 的注释）。
- *  伪目标无害：非冻结键（如 `&&`、`git`）归一后不落冻结集，照旧放行。 */
-function shellWriteTargetsOf(command: string): string[] {
-  const toks = tokenize(command);
-  const out: string[] = [];
-  const push = (t: string | undefined): void => {
-    if (t === undefined) return;
-    out.push(t);
-  };
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i] as string;
-    if (REDIRECT_RE.test(t)) {
-      push(toks[i + 1]);
-      continue;
-    }
-    switch (t) {
-      case "tee":
-      case "rm":
-      case "mv":
-        for (const f of toks.slice(i + 1)) if (!f.startsWith("-")) push(f);
-        break;
-      case "cp": {
-        const rest = toks.slice(i + 1).filter((f) => !f.startsWith("-"));
-        push(rest.at(-1));
-        break;
-      }
-      case "sed": {
-        const rest = toks.slice(i + 1);
-        if (rest.some((f) => f === "-i" || f.startsWith("-i."))) {
-          const positional = rest.filter((f) => !f.startsWith("-"));
-          for (const f of positional.slice(1)) push(f);
-        }
-        break;
-      }
-    }
-  }
-  return out;
-}
-
+// shell 写/毁原语的目标取料已搬到 `./shell-write-targets`（run_shell 执行层闸与这里共用一份）：
+// 原先这套 switch 只住在权限层，工具层不调它 ⇒ 同一张冻结表下两层各说各话（F1，2026-11-15）。
 function collectRisk(
   tool: ToolName,
   args: Record<string, unknown>,
@@ -465,10 +454,16 @@ function collectRisk(
   const ann = annotationRisk(mcp);
   const findings: (RiskFinding | null)[] = [
     staticRisk(tool, args),
+    // shell 写原语的敏感落点：静态威胁表只认「>」形状，`cp` / `tee` / `sed -i` /
+    // `git rm` / `dd of=` 不带重定向 ⇒ 旧实现 L4-pass（auto 档免批写 .git/hooks）。
+    // 取料与冻结闸共用 shellWriteTargetsOf（run_shell 执行层也吃同一份）。
+    hasThreatTableSurface(tool) && typeof args.command === "string"
+      ? sensitiveTargetRisk(shellWriteTargetsOf(args.command))
+      : null,
     modelRisk(args),
     // 沙箱通道仍按静态表判：它说的是「本仓 Seatbelt 罩不住的本地写面」，MCP 调用根本不经过那层，
     // 无注解的 MCP 写在下面 L0/档位层按写处理（不是靠这条通道抬风险）。
-    sandboxRisk(s.sandboxAvailable, tool, isSideEffectTool(tool)),
+    sandboxRisk(s.sandboxAvailable, isSideEffectTool(tool)),
     ann,
   ];
   let risk: RiskLevel = "none";
@@ -565,7 +560,7 @@ export function evaluate(
   }
 
   // ---- L1 deny 规则：命中即拦 ----
-  const chain = judgeChain(s.rules, tool, cmd);
+  const chain = judgeChain(s.rules, tool, cmd, ruleMatchValueOf(tool, args));
   if (chain.verdict === "deny") {
     return { verdict: "deny", layer: "L1-deny", reason: ruleHitReason("deny 规则命中", chain) };
   }
@@ -602,17 +597,20 @@ export function evaluate(
     }
     // 「总是允许」在 UI 上落成**裸工具名** allow（无 pattern）：一次普通 write_file 批准
     // 不能把 `.env` / `.git/hooks` 这类 high 风险路径一起免掉（非 shell 的 scopeKey 也是工具级）。
-    // 例外（2026-11-12）：宿主设置种下的联网免批规则（id 前缀 `web-auto-approve:`，agent-runner 只在
-    // host settings 总闸开时种内存 allow，workspace 层永远拿不到）不是 UI「总是允许」——不豁免它，
-    // 「联网免批」这条 2026-11-05 业主裁决就永远被这条守卫打不通（实测：设置开 ⇒ 仍每次问）。
-    // 豁免面按 id 前缀收口，不按工具名：用户手写的裸 allow（UI 批准落库／permissions.json，加载器
-    // 会重生成 id，伪造不了前缀）照旧被拦。critical 守卫与 shell 侧网络红线（L4-network／sandbox 出口）
-    // 原样不动——豁免的是「问不问」，不是风险判据本身。
+    // 例外（2026-12-09 收窄）：宿主设置种下的联网搜索免批规则（工具为 `web_search` 且 id 精确为
+    // `web-auto-approve:web_search`，agent-runner 只在 host settings 总闸开时种内存 allow，
+    // workspace 层永远拿不到）不是 UI「总是允许」——不豁免它，设置开关就永远打不通。
+    // 豁免必须工具名与 id 同时对上：`web_fetch` / `web_doc` 等抓取类工具即使误带这条 id，
+    // 也照旧被高风险守卫拦回逐次确认。
+    // 用户手写的裸 allow（UI 批准落库／permissions.json，加载器会重生成 id，伪造不了这条 id）
+    // 照旧被拦。critical 守卫与 shell 侧网络红线（L4-network／sandbox 出口）原样不动——
+    // 豁免的是「问不问」，不是风险判据本身。
+    const isHostSearchAutoApprove = (tool as string) === "web_search" && chain.ruleId === "web-auto-approve:web_search";
     if (risk === "high"
         && chain.pattern === undefined
         && !isShellFamily(tool)
         && staticRisk(tool, args).level === "high"
-        && !chain.ruleId?.startsWith("web-auto-approve:")) {
+        && !isHostSearchAutoApprove) {
       return {
         verdict: "ask",
         layer: "L4-risk",

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AppPageBody, AutomationPane, PAGE_META, PAGE_ORDER, buildSchedule, scheduleLabel } from "../src/renderer/components/AppPage";
-import { readAppPageSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppPageSurface } from "./helpers/app-surface";
 import { WorktreesPane } from "../src/renderer/components/WorktreesPane";
 import { readAppSurface } from "./helpers/app-surface";
 
@@ -49,8 +49,8 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
   });
 
   it("PAGE_ORDER 顺序固定、PAGE_META 标签齐备（设置页导航从这里渲染，不许各抄一份）", () => {
-    expect(PAGE_ORDER).toEqual(["plugins", "automation", "skills", "memory", "worktrees"]);
-    expect(PAGE_ORDER.map((p) => PAGE_META[p].label)).toEqual(["插件", "自动化任务", "技能中心", "记忆系统", "工作树"]);
+    expect(PAGE_ORDER).toEqual(["plugins", "skills", "worktrees", "memory", "automation", "evolve", "usage"]);
+    expect(PAGE_ORDER.map((p) => PAGE_META[p].label)).toEqual(["插件", "技能中心", "工作树", "记忆系统", "自动化任务", "进化", "用量统计"]);
   });
 
   it("记忆页给出去处：沉淀开关在设置·高级，记忆页有直达入口（不给就不摆）", () => {
@@ -58,14 +58,14 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
     // 入口由宿主注入：给了 onOpenSection 才渲染按钮（空态与有数据态各一处）。
     expect(src).toContain("onOpenMemorySettings?: () => void");
     expect(src).toContain("onOpenSection?.(\"advanced\")");
-    expect(src).toMatch(/props\.onOpenMemorySettings !== undefined\s*\?\s*\{ action: <button/);
+    expect(src).toMatch(/props\.onOpenMemorySettings !== undefined\s*\?\s*\{ action: <Button/);
     // 反向：宿主不注入 onOpenSection 时，页体不许凭空摆出这个按钮（属性用 spread 条件注入）。
     expect(src).toContain('{...(props.onOpenSection !== undefined ? { onOpenMemorySettings');
   });
 
   it("记忆列表按语义分组：只在「全部」下出组头（单层筛选不重复那行）", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/MemoryPane.tsx", import.meta.url)), "utf8");
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     // 组头由语义类别变化驱动，筛选到单层时 grouped=false ⇒ 一节组头都不出。
     expect(src).toContain('const grouped = filter === "all";');
     expect(src).toContain('{grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (');
@@ -79,6 +79,9 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
     expect(html).toContain("wt-worker-3");
     expect(html).toContain("清理");
     expect(html).toContain("有未提交改动");
+    // 第 1106 页：整页只列孤儿，逐行再挂「孤儿 worktree」是重复副标签；说明只留布局说不出的后果。
+    expect(html).toContain("运行中、待合并的树不在此列");
+    expect(html).not.toContain("孤儿 worktree");
     expect(html).toContain('data-dirty="true"');
     // 清理目标必须带快照的工作区：切项目后 activeWorkspace 是旧值，clean 不能拿它去删。
     expect(html).toContain('data-workspace="/tmp/ws"');
@@ -88,17 +91,17 @@ describe("页体并入设置（v7.1 业主裁）：AppPageBody + 事实源", () 
 
   it("工作树未解析（无可用工作区）时给说明与出路，不是一行状态字（2026-11-02 真机）", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/AppPage.tsx", import.meta.url)), "utf8");
-    expect(src).not.toContain('stateFrame("工作区未解析（无可用工作区）")');
-    expect(src).toContain("还没有可分析的工作区");
-    expect(src).toMatch(/还没有可分析的工作区[\s\S]{0,400}先在侧栏打开一个文件夹/);
+    // 否定断言读应用页整面：旧状态字搬到同组拆出的面板里也算回退（第 1304 页分类迁移）。
+    expect(readAppPageSurface()).not.toContain('stateFrame("工作区未解析（无可用工作区）")');
+    expect(src).toContain("先在侧栏打开一个文件夹，工作树会列出它的隔离分支与残留。");
   });
 
   it("SSR 首帧：页体带 aria-label 与诚实占位（快照未到时说明，不摆空壳内容）", () => {
     const html = renderToStaticMarkup(<AppPageBody page="automation" />);
     expect(html).toContain('aria-label="自动化任务"');
-    expect(html).toContain('class="page-frame"');
-    expect(html).toContain('<h1 class="page-frame-title">自动化任务</h1>');
-    expect(html).toContain("正在读取快照…");
+    expect(html).toContain('class="ui-page"');
+    expect(html).toContain('<h1 class="ui-page-title">自动化任务</h1>');
+    expect(html).toContain("正在读取…");
   });
 });
 
@@ -118,42 +121,47 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
     expect(src).toContain("<ConfirmDialog");
     expect(src).toContain("setTopicAsk({ layer: selLayer as \"project\" | \"global\", topic: selected.topic })");
     expect(src).toContain('confirmLabel="删除"');
-    expect(src).not.toContain("window.confirm(");
+    expect(readAppPageSurface()).not.toContain("window.confirm(");
   });
 
   it("E：索引逐行渲染（indexLines + renderInline）——** 不再原样上屏", () => {
     expect(src).toContain("indexLines(selectedLayer.index)");
     expect(src).toContain("renderInline(line)");
-    expect(src).not.toContain('<pre className="ap-index"');       // 旧直出体下架
+    expect(readAppPageSurface()).not.toContain('<pre className="ap-index"');       // 旧直出体下架
   });
 
   it("F：元信息相对时间（列表与抽屉），悬停给完整时间", () => {
     // 2026-10-18：now 改由 useNow() 提供（页面停留时相对时间会自己走），参数序不变。
     expect(src).toContain("relativeTime(r.topic.modified, now)");
     expect(src).toContain("const now = useNow();");
-    expect(src).toContain("title={fullTime(r.topic.modified)}");
-    expect(src).toContain("subTitle={fullTime(selected.modified)}");
+    // 2026-12-05（阶段 4-6）：按新契约更新两条悬停锚——字节数从可见文本收进悬停提示，
+    // 所以 title / subTitle 现在都是「完整时间 · N B」。断言强度不变（仍是精确字串匹配）。
+    expect(src).toContain("title={`${fullTime(r.topic.modified)} · ${String(r.topic.bytes)} B`}");
+    expect(src).toContain("subTitle={`${fullTime(selected.modified)} · ${String(selected.bytes)} B`}");
+    // 新增：抽屉元信息行只留层别 + 相对时间，不再印字节数。
+    expect(src).toContain('sub={`${selLayer === "project" ? "项目层" : "全局层"} · ${relativeTime(selected.modified, now)}`}');
   });
 
   it("H：卡片行顺序 = 名称 / 正文 hero / 卡脚元信息（2026-11-05 内容前置卡重做；层别随卡徽标）", () => {
-    const rowAt = src.indexOf('<span className="nm" title={r.topic.topic}>');
+    // 2026-12-03 业主第 1 条：标题改用 MemoryTitle（只在真截断时弹、且提示在标题上方），
+    // 原来的 `title=` 系统提示会压住卡片正文。顺序契约不变：名称 → 正文 → 卡脚。
+    const rowAt = src.indexOf("<MemoryTitle text={r.topic.topic} />");
     const bodyAt = src.indexOf('className="memory-card-body"');
     const footAt = src.indexOf('className="memory-card-foot"');
     expect(rowAt).toBeGreaterThan(-1);
     expect(bodyAt).toBeGreaterThan(rowAt);
     expect(footAt).toBeGreaterThan(bodyAt);
-    expect(src).not.toContain('className="sp-tag">{r.layer === "project"');
+    expect(readAppPageSurface()).not.toContain('className="sp-tag">{r.layer === "project"');
   });
 
   it("G/H/E 样式哨兵：统计等分整行、名称可省略、标签不缩、索引行渲染样式在", () => {
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     // 2026-11-02：自动化页四张统计卡也换成摘要行后，.ap-stats 一族已无调用者 ⇒ 死规则删掉。
     // 反向钉：统计卡类名不许再出现在样式表与页体里（两个页面必须同一形态）。
     expect(css).not.toContain(".ap-stats {");
     expect(css).not.toMatch(/\.ap-stat\s*\{/);
-    expect(src).not.toContain("function Stats(");
-    expect(src).not.toContain('className="ap-stats"');
-    expect(css).toContain(".ap-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-md); }");
+    expect(readAppPageSurface()).not.toContain("function Stats(");
+    expect(readAppPageSurface()).not.toContain('className="ap-stats"');    expect(css).toContain(".ap-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-md); }");
     // H：名称单行省略 + 标签不缩
     expect(css).toMatch(/\.ap-item \.nm \{[^}]*text-overflow: ellipsis/);
     // E：索引逐行卡内样式在
@@ -170,12 +178,16 @@ describe("记忆页重做（2026-10-16 业主裁 · D/E/F · 源码哨兵）", (
     const sec = src.slice(secAt, secEnd);
     expect(sec).not.toContain("待接");                    // 占位下架（通道已接）
     expect(sec).not.toContain("快照不含正文");
-    expect(sec).toContain("bodyLines(selected.body)");    // 正文切行走同一纯函数纪律
-    expect(sec).toContain("renderInline(line)");
+    expect(src).toContain("const selectedBody = selected === null ? [] : bodyLines(selected.body);"); // 正文切行走同一纯函数
+    expect(sec).toContain("selectedBody");
+    // 2026-12-05（阶段 4-6）：按新契约更新锚——正文改走 Markdown 组件（代码围栅/列表真渲染），
+    // 不再逐行 renderInline。断言仍是精确字串匹配，未改宽松；另补一条钉住旧逐行体已下架。
+    expect(sec).toContain("<Markdown text={selected.body} />");
+    expect(sec).not.toContain("renderInline(line)");
     expect(sec).toContain('className="ap-drawer-body"');
     expect(sec).toContain("此主题暂无正文");               // 空正文回落不摆空壳
     // 空态文案只在空数组分支（有正文时不渲染回落句）
-    expect(sec.indexOf("bodyLines(selected.body)") < sec.indexOf("此主题暂无正文")).toBe(true);
+    expect(sec.indexOf("selectedBody") < sec.indexOf("此主题暂无正文")).toBe(true);
   });
 });
 
@@ -194,7 +206,7 @@ describe("自动化页：装载警告上屏（空态分支也要摆）", () => {
     expect(html).toContain("调度任务文件损坏");
     expect(html).toContain("/tmp/cairn/automations.json");
     expect(html).toContain("新建、修改、删除任务都会被拒绝");
-    expect(html, "坏档整页只剩空态 = 用户读成「本来就没有任务」").toContain("还没有定时任务");
+    expect(html, "坏档整页只剩空态 = 用户读成「本来就没有任务」").toContain("还没有自动化任务");
     expect(html).toContain("ss-banner warn");
   });
 
@@ -202,7 +214,7 @@ describe("自动化页：装载警告上屏（空态分支也要摆）", () => {
     const html = renderToStaticMarkup(<AutomationPane snap={clean} onError={() => undefined} refresh={() => undefined} />);
     expect(html).not.toContain("调度任务文件损坏");
     expect(html).not.toContain("ss-banner warn");
-    expect(html).toContain("还没有定时任务");
+    expect(html).toContain("还没有自动化任务");
   });
 
   it("坏条目（文件仍可写）：横幅说「已跳过」，不说写路径会被拒", () => {
@@ -259,10 +271,13 @@ describe("自动化页：时间口径与历史截断要说清", () => {
 
 describe("目的地错误不泄漏到对话", () => {
   it("AppPage 的 reportError 只写本页 operationError，不再回调工作台 lastError", () => {
-    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/AppPage.tsx", import.meta.url)), "utf8");
-    expect(src).not.toContain("props.onError?.(message)");
+    expect(readAppPageSurface()).not.toContain("props.onError?.(message)");
     const view = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)), "utf8");
-    const pageCall = view.slice(view.indexOf("<AppPageBody"), view.indexOf("/>", view.indexOf("<AppPageBody")) + 2);
+    const bodyAt = view.indexOf("<AppPageBody");
+    // indexOf 落空时 slice(-1, …) 读到文件尾巴，否定断言会空过。
+    expect(bodyAt, "WorkbenchView 里找不到 <AppPageBody ⇒ 下面的否定断言会读文件尾巴空过").toBeGreaterThan(-1);
+    const pageCall = view.slice(bodyAt, view.indexOf("/>", bodyAt) + 2);
+    expect(pageCall).toContain("<AppPageBody");
     expect(pageCall).not.toContain("onError=");
   });
 });

@@ -5,9 +5,9 @@
 // 让步序（任务书）：主会话不受打扰 > 结论可追溯 > 界面好看。
 import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { createEventLog, eventRefKey, isNumericCompaction, readSessionView, replay, replayIncremental, type AgentEvent, type CompactionEvent, type EventRef, type PromoteOrigin, type UserMessageEvent } from "../events";
+import { createEventLog, eventRefKey, isNumericCompaction, readSessionView, replay, replayIncremental, type AgentEvent, type CompactionEvent, type EventAppendOptions, type EventRef, type PromoteOrigin, type UserMessageEvent } from "../events";
 import { SENSITIVE_PATH_SEGMENTS } from "../sensitive-paths";
-import type { ModelOutput, Provider } from "../providers";
+import type { ModelOutput, Provider, ProviderCall } from "../providers";
 import { streamGlm, type GlmMessage, type GlmToolSpec } from "../providers/glm";
 import type { Tool, ToolName } from "../tools/base";
 import { runLoop } from "./loop";
@@ -72,10 +72,84 @@ export function sidechatHistoryBudget(
   return { estimate, decision: shouldCompact(estimate, { ...DEFAULT_COMPACTION_CONFIG, ...config }) };
 }
 
+interface SidechatWriteDrain {
+  pending: number;
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+const sidechatWriteDrains = new Map<string, SidechatWriteDrain>();
+
+function trackSidechatWrite<T>(eventsPath: string, operation: Promise<T>): Promise<T> {
+  const key = resolve(eventsPath);
+  let drain = sidechatWriteDrains.get(key);
+  if (drain === undefined) {
+    let resolveDrain!: () => void;
+    const promise = new Promise<void>((done) => { resolveDrain = done; });
+    drain = { pending: 0, promise, resolve: resolveDrain };
+    sidechatWriteDrains.set(key, drain);
+  }
+  const current = drain;
+  current.pending += 1;
+  return operation.finally(() => {
+    current.pending -= 1;
+    if (current.pending === 0) {
+      sidechatWriteDrains.delete(key);
+      current.resolve();
+    }
+  });
+}
+
+/** 取消只中断等待；已经交给文件系统的写入仍须排空，宿主才可放行同 sidechat 的下一轮。 */
+export function sidechatWriteDrain(eventsPath: string): Promise<void> | null {
+  return sidechatWriteDrains.get(resolve(eventsPath))?.promise ?? null;
+}
+
+async function appendSidechatEvent(
+  eventsPath: string,
+  append: (event: AgentEvent, options?: EventAppendOptions) => Promise<unknown>,
+  event: AgentEvent,
+  signal?: AbortSignal,
+  preserveOnAbort = false,
+): Promise<void> {
+  if (preserveOnAbort) {
+    // 结构性事实（已收到的 usage / 已启动工具的配对回执）：必须等它**真的落盘**再抛取消。
+    // 旧实现把写启动后交给 awaitSidechatOperation，后者见 signal 已中止就立刻 throw——
+    // 写还在磁盘上飞，调用方/判卷的 replay 可能读到半截（全量并发下偶发红的那一族）。
+    const operation = trackSidechatWrite(eventsPath, append(event));
+    await operation;
+    signal?.throwIfAborted();
+    return;
+  }
+  signal?.throwIfAborted();
+  const operation = append(event, signal !== undefined ? { signal } : undefined);
+  await awaitSidechatOperation(trackSidechatWrite(eventsPath, operation), signal);
+}
+
 export type SidechatCompactionOutcome =
   | { kind: "none"; estimate: number }
   | { kind: "compacted"; event: CompactionEvent }
   | { kind: "failed"; why: string };
+
+async function awaitSidechatOperation<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return operation;
+  if (signal.aborted) {
+    void operation.catch(() => {});
+    signal.throwIfAborted();
+  }
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason ?? new Error("sidechat cancelled"));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const result = await Promise.race([operation, aborted]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
 
 /** 超预算 → 走**同一压缩链路**（runCompaction，不自造第二套摘要实现）；
  *  compaction 事件只 append 进 sidechat **自己的** JSONL（主会话零写入）。 */
@@ -84,22 +158,33 @@ export async function compactSidechatHistory(opts: {
   summarizer?: Summarizer;
   config?: Partial<CompactionConfig>;
   reserveChars?: number;
+  signal?: AbortSignal;
 }): Promise<SidechatCompactionOutcome> {
+  opts.signal?.throwIfAborted();
   const events = await replay(opts.sidechatLogPath).catch((): AgentEvent[] => []);
+  opts.signal?.throwIfAborted();
   const config = opts.config ?? SIDECHAT_COMPACTION_CONFIG;
   const { estimate, decision } = sidechatHistoryBudget(events, config, opts.reserveChars ?? 0);
   if (!decision) return { kind: "none", estimate };
   // 阈值路径需要摘要器；无摘要器时退到既有 overflow 紧急截断（同一条降级链，不静默）
   const useOverflow = decision.trigger === "overflow" || !opts.summarizer;
-  const outcome = await runCompaction({
+  const outcome = await awaitSidechatOperation(runCompaction({
     events,
     trigger: useOverflow ? "overflow" : decision.trigger,
     reason: useOverflow && decision.trigger !== "overflow" ? "hard_buffer" : decision.reason,
     ...(useOverflow ? {} : { summarizer: opts.summarizer }),
     config,
-  });
+    overhead: { systemChars: SIDECHAT_SYSTEM.length + (opts.reserveChars ?? 0) },
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  }), opts.signal);
+  opts.signal?.throwIfAborted();
   if (!outcome.ok) return { kind: "failed", why: outcome.why };
-  await createEventLog(opts.sidechatLogPath).append(outcome.event);
+  await appendSidechatEvent(
+    opts.sidechatLogPath,
+    (event, options) => createEventLog(opts.sidechatLogPath).append(event, options),
+    outcome.event,
+    opts.signal,
+  );
   return { kind: "compacted", event: outcome.event };
 }
 
@@ -339,7 +424,7 @@ export async function buildSidechatContext(opts: {
   // 从前这里是空 catch ⇒ 一次异常把整段记忆变成无痕丢失，旁路模型读到的"没有记忆"与"这个工作区没写过记忆"同形。
   // M7：旁路问句也做 RECALL 词面检索（取料与 @ 引用同一条用户消息）。
   const mem = await buildMemoryInjectionSafe({ workspace: opts.workspace, queryText: lastUserText });
-  const memory = { project: mem.injection.project, global: mem.injection.global };
+  const memory = { project: mem.injection.project, global: mem.injection.global, recallBlock: mem.injection.recallBlock };
   // @ 引用（取最近一条 user_message）
   const refs =
     lastUser && lastUser.type === "user_message"
@@ -364,6 +449,7 @@ export async function buildSidechatContext(opts: {
   const messages: GlmMessage[] = [{ role: "system", content: SIDECHAT_SYSTEM }];
   if (memory.project) messages.push({ role: "system", content: memory.project });
   if (memory.global) messages.push({ role: "system", content: memory.global });
+  if (memory.recallBlock) messages.push({ role: "system", content: memory.recallBlock });
   // 一段都没有但有那句说明 ⇒ 出声一次（与主会话那一支同形，措辞只有一份）。
   if (mem.unavailable) messages.push({ role: "system", content: mem.unavailable });
   if (mainProjection.text !== "") {
@@ -390,13 +476,13 @@ export async function buildSidechatContext(opts: {
     messages,
     mainProjection,
     atRefs: refs,
-    memoryChars: (memory.project?.length ?? 0) + (memory.global?.length ?? 0),
+    memoryChars: (memory.project?.length ?? 0) + (memory.global?.length ?? 0) + (memory.recallBlock?.length ?? 0),
     historyCount: history.length,
   };
 }
 
 /** sidechat 的模型调用口（可注入：mock 明卷 / GLM 暗卷）。 */
-export type SidechatModel = (messages: GlmMessage[], tools: GlmToolSpec[]) => AsyncIterable<ModelOutput>;
+export type SidechatModel = (messages: GlmMessage[], tools: GlmToolSpec[], call?: ProviderCall) => AsyncIterable<ModelOutput>;
 
 /** 会话型 sidechat provider：忽略 loop 传入的 messages，每轮现拼 sidechat 上下文（own 历史 + 只读投影 + 记忆）。 */
 export function createSidechatProvider(opts: {
@@ -409,13 +495,14 @@ export function createSidechatProvider(opts: {
   atRefGate?: AtRefGate;
 }): Provider {
   const tools = opts.tools ?? sidechatToolSpecs();
-  const model: SidechatModel = opts.model ?? ((messages, toolSpecs) => streamGlm(messages, {}, toolSpecs));
+  const model: SidechatModel = opts.model ?? ((messages, toolSpecs, call) => streamGlm(messages, {}, toolSpecs, call));
   return {
-    stream(): AsyncIterable<ModelOutput> {
-      return runOneRound();
+    stream(_messages, _tools, call): AsyncIterable<ModelOutput> {
+      return runOneRound(call);
     },
   };
-  async function* runOneRound(): AsyncGenerator<ModelOutput> {
+  async function* runOneRound(call?: ProviderCall): AsyncGenerator<ModelOutput> {
+    call?.signal?.throwIfAborted();
     const ctx = await buildSidechatContext({
       sidechatLogPath: opts.sidechatLogPath,
       mainLogPath: opts.mainLogPath,
@@ -423,7 +510,8 @@ export function createSidechatProvider(opts: {
       ...(opts.rounds !== undefined ? { rounds: opts.rounds } : {}),
       ...(opts.atRefGate !== undefined ? { atRefGate: opts.atRefGate } : {}),
     });
-    yield* model(ctx.messages, tools);
+    call?.signal?.throwIfAborted();
+    yield* model(ctx.messages, tools, call);
   }
 }
 
@@ -456,10 +544,13 @@ export interface SidechatTurnOptions {
   tools?: Record<string, Tool>;
   /** @ 引用的只读判据（生产入口给同一只读会话的 evaluate 结果）；缺省只走敏感路径底线。 */
   atRefGate?: AtRefGate;
+  /** 取消本轮压缩与模型在途请求；取消后不得落迟到输出或继续调用模型。 */
+  signal?: AbortSignal;
 }
 
 /** 跑一轮 sidechat：own loop（read-only 档 + allowedTools 硬闸），事件只落自己的 JSONL。 */
 export async function runSidechatTurn(opts: SidechatTurnOptions): Promise<AgentEvent[]> {
+  opts.signal?.throwIfAborted();
   const eventsPath = joinEvents(opts.sidechatDir);
   // M2g §7.5：进模型前先给**自身历史**过预算帽——超限走同一压缩链路，compaction 事件记在自己流内。
   // 主会话文件全程只读（本函数内不存在任何对 mainLogPath 的写路径）。
@@ -468,7 +559,7 @@ export async function runSidechatTurn(opts: SidechatTurnOptions): Promise<AgentE
     let reserveChars = 0;
     try {
       const mem = await buildMemoryInjectionSafe({ workspace: opts.workspace, queryText: opts.message });
-      reserveChars += (mem.injection.project ?? "").length + (mem.injection.global ?? "").length;
+      reserveChars += (mem.injection.project ?? "").length + (mem.injection.global ?? "").length + (mem.injection.recallBlock ?? "").length;
     } catch { /* 记忆不可用 = 不注入，不占预算 */ }
     try {
       const mainEvents = await replayIncremental(opts.mainLogPath);
@@ -478,22 +569,29 @@ export async function runSidechatTurn(opts: SidechatTurnOptions): Promise<AgentE
       if (opts.atRefGate !== undefined && !opts.atRefGate(ref)) continue;
       reserveChars += readAtRef(opts.workspace, ref)?.content.length ?? 0;
     }
+    opts.signal?.throwIfAborted();
     const r = await compactSidechatHistory({
       sidechatLogPath: eventsPath,
       reserveChars,
       ...(opts.summarizer ? { summarizer: opts.summarizer } : {}),
       ...(opts.compactionConfig ? { config: opts.compactionConfig } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     });
+    opts.signal?.throwIfAborted();
     if (r.kind === "compacted") opts.onEvent?.(r.event);
     else if (r.kind === "failed") console.warn("[sidechat] 自身历史压缩失败（不静默）:", r.why);
   } catch (err) {
+    if (opts.signal?.aborted) throw err;
     console.warn("[sidechat] 自身历史压缩异常（不阻断本轮）:", err instanceof Error ? err.message : String(err));
   }
   const log = createEventLog(eventsPath);
   const pipeline = async (e: AgentEvent): Promise<void> => {
+    // usage 是已发生的成本，tool_result 是已启动工具的配对回执；取消不能抹掉这两类事实。
+    const structural = e.type === "usage" || e.type === "tool_result";
     // 脱敏归落盘边界管（2026-10-19 重构，见 src/events/redact.ts）：日志自己擦，
     // 出站的那一份在这里擦（两条出口各自一份，不漏）。
-    await log.append(e);
+    await appendSidechatEvent(eventsPath, (event, options) => log.append(event, options), e, opts.signal, structural);
+    if (!structural) opts.signal?.throwIfAborted();
     opts.onEvent?.(redactEventForLog(e));
   };
   await runLoop({
@@ -512,7 +610,9 @@ export async function runSidechatTurn(opts: SidechatTurnOptions): Promise<AgentE
     allowedTools: SIDECHAT_TOOL_WHITELIST, // 工具表摘除（硬闸）
     // 缺省空表：调用方忘了给门，能力降级而不是安全降级。全局 TOOLS 永不是旁路的门。
     tools: opts.tools ?? {},
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
+  opts.signal?.throwIfAborted();
   return await replay(eventsPath);
 }
 

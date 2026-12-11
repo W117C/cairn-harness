@@ -1,0 +1,31 @@
+.modal-card.session-details-modal {
+  width: min(680px, calc(100vw - 56px));
+  max-height: min(78vh, 640px);
+  padding: 0;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.session-details-modal .modal-head {
+  position: static;
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) var(--space-sm);
+  flex: none;
+}
+
+.session-details-modal .context-detail-subnav {
+  padding: var(--space-sm) var(--space-lg);
+  background: transparent;
+  flex: none;
+}
+
+.session-details-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-sm) var(--space-lg) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+}

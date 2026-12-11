@@ -32,7 +32,7 @@ it("tool_result.snapshotId 进入行，changeDiff 才能取到覆盖前原件（
   const row = rows[0];
   expect(row?.kind).toBe("tool");
   if (row?.kind === "tool") expect(row.snapshotId).toBe(".agent/snapshots/1--a/src/a.ts");
-  const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/Stream.tsx", import.meta.url)), "utf8");
+  const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/ProcessBand.tsx", import.meta.url)), "utf8");
   expect(src).toContain("snapshotId: r.snapshotId");
 });
 
@@ -42,5 +42,6 @@ it("没有 snapshotId 的 tool_result 不伪造快照字段", () => {
     { type: "tool_result", callId: "b", ok: true, output: "已修改", change: "modified" },
   ] as AgentEvent[], false);
   const row = rows[0];
+  expect(row?.kind, "没成 tool 行 ⇒ 下面那条「不伪造快照字段」没量到").toBe("tool");
   if (row?.kind === "tool") expect(row.snapshotId).toBeUndefined();
 });

@@ -70,13 +70,42 @@ interface Placement {
   offset: number;
 }
 
-/** 一个 hunk 的失败归因：位置 + 期望首行 + 该处实际首行。光说「对不上」等于让模型重读整个文件。 */
-function mismatchError(f: PatchFile, h: PatchHunk, seq: number, at: number, actual: string | undefined): string {
+/** 一个 hunk 的失败归因：位置 + 期望首行 + 该处实际首行。光说「对不上」等于让模型重读整个文件。
+ *  末尾追加「最像的位置」提示（edit_file 的 nearestHint 同族，只定位不替换）：缩进漂移是 hunk
+ *  失配的主成因（Aider 实测 hunk 病之首）。SWE-agent 实测失败编辑级联占总失败 23.4%、
+ *  首败后成功率 90.5%→57.2% ⇒ 失败回执必须设计成「可恢复」——把下一步直接放进报错里，
+ *  而不是让模型重读整个文件再猜。刻意**不静默放宽匹配**：空白模糊匹配被本仓既有裁决否过
+ *  （locate 的注释），这里只给定位信息，语义与逐字纪律不变。 */
+function hunkNearHint(lines: string[], expect: string): string {
+  const want = expect.trim();
+  if (want === "") return "";
+  const idx = lines.findIndex((l) => l.trim() === want);
+  if (idx < 0) return "";
+  // 只在「该行真实存在空白漂移」时出声：trim 相等但逐字不等 ⇒ 缩进确实变了，提示才有信息量；
+  // 逐字相等的行不值得指认（漂移在别的行，指这里就是把模型指去一处没病的地方）。
+  if (lines[idx] === expect) return "";
+  // trim 相等但只差行尾 \r / 首行 BOM 时，缩进提示是误诊：文件与补丁的正文逐字相同，
+  // 病在模型看不见的行尾或 BOM。这两种先判出来（与 edit_file 的 nearestHint 同族）。
+  const stripCr = (s: string): string => s.replace(/\r$/u, "");
+  if ((lines[idx]!.includes("\r") || expect.includes("\r")) && stripCr(lines[idx]!) === stripCr(expect)) {
+    return `｜提示：文件第 ${String(idx + 1)} 行与补丁上下文只差行尾（文件是 CRLF \\r\\n，补丁是 LF）——` +
+      `把补丁里这一段的行尾改成 CRLF，或核对 @@ 行号是否按原文件版本声明；别改文件去凑补丁。`;
+  }
+  if ((lines[idx]!.startsWith("\uFEFF") || expect.startsWith("\uFEFF")) && lines[idx]!.replace(/^\uFEFF/u, "") === expect.replace(/^\uFEFF/u, "")) {
+    return `｜提示：文件带 UTF-8 BOM，补丁上下文没带——把补丁首行的 \\uFEFF 补上；别改文件去凑补丁。`;
+  }
+  return `｜提示：文件第 ${String(idx + 1)} 行去掉缩进后与补丁上下文首行逐字相同——多半是缩进漂移：` +
+    `修补丁里这一段的缩进，或核对 @@ 旧侧行号是否声明在漂移前的版本上；别改文件去凑补丁。`;
+}
+
+function mismatchError(f: PatchFile, h: PatchHunk, seq: number, actual: string | undefined, lines: string[]): string {
   const expect = beforeOf(h)[0] ?? afterOf(h)[0] ?? "";
   const where = actual === undefined ? "文件到这里已经结束了" : `实际是 ${JSON.stringify(clip(actual))}`;
   return (
     `${f.path} 第 ${String(seq)} 个 hunk（补丁第 ${String(h.declaredAt)} 行，声明旧侧第 ${String(h.oldStart)} 行起）上下文对不上：` +
-    `期望 ${JSON.stringify(clip(expect))}，${where}`
+    `期望 ${JSON.stringify(clip(expect))}，${where}` +
+    // 纯新增 hunk（before 为空）时 expect 取的是新增侧首行，在旧文件里找它只会误导——不加提示。
+    (beforeOf(h).length > 0 ? hunkNearHint(lines, expect) : "")
   );
 }
 
@@ -97,7 +126,7 @@ function locate(f: PatchFile, h: PatchHunk, seq: number, lines: string[]): Place
     // 中间插入都整体早一行（往文件尾追加时甚至插到末行之前），而回执照报 `ok: true`：
     // 静默改错地方比改不动危险得多。`@@ -0,0`（新建）两式都落到 0，行为不变。
     const at = Math.min(Math.max(h.oldStart, 0), lines.length);
-    if (h.oldStart > lines.length) return mismatchError(f, h, seq, at, undefined);
+    if (h.oldStart > lines.length) return mismatchError(f, h, seq, undefined, lines);
     return { hunk: h, at, offset: 0 };
   }
   if (matches(declared)) return { hunk: h, at: declared, offset: 0 };
@@ -112,7 +141,7 @@ function locate(f: PatchFile, h: PatchHunk, seq: number, lines: string[]): Place
   }
   if (found === -1) {
     const actual = lines[declared] === undefined ? undefined : lines[declared];
-    return mismatchError(f, h, seq, declared, actual);
+    return mismatchError(f, h, seq, actual, lines);
   }
   // 多处一样：不猜。上下文本就不足以唯一定位，猜中是运气，猜错是静默改错地方。
   if (ambiguous > 1) {
@@ -215,6 +244,17 @@ export const apply_patch: Tool = {
       throw new ToolError(`apply_patch: 补丁 ${String(bytes)} 字节，超过 ${String(PATCH_LIMIT_BYTES / 1024)}KB 上限，已拒绝（请拆成多笔或整文件 write_file）`);
     }
 
+    // Codex 的 \`*** Begin Patch\` 族不在本工具语义内（只吃 git diff 形状），但这是模型最熟的手写格式
+    //（审计：28 次 apply_patch 17 败，5 条是段头形状）。不静默转换——只把可直接粘贴的骨架回给它，
+    // 路径从 \`*** Update File:\` 里取，下一轮照抄即可，不猜 hunk 内容。
+    if (/^\s*\*\*\* (?:Begin Patch|Update File|Add File|Delete File):/m.test(patch)) {
+      const first = patch.match(/^\s*\*\*\* (?:Update|Add|Delete) File:\s*(.+)$/m)?.[1]?.trim();
+      const p = first !== undefined && first !== "" ? first : "<路径>";
+      throw new ToolError(
+        "apply_patch: 这是 Codex 的 \`*** Begin Patch\` 格式；本工具只吃统一 diff（git diff 形状）。按下面骨架重写：\n" +
+        "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -<旧起始行>,<旧行数> +<新起始行>,<新行数> @@\n <上下文行>\n-<删掉的行>\n+<新增的行>",
+      );
+    }
     let files: PatchFile[];
     try {
       files = parsePatch(patch);
@@ -473,7 +513,10 @@ export const apply_patch: Tool = {
     let output = summary;
     for (const p of prepared) {
       const diag = await collectDiagnostics(ctx.workspace, p.abs);
-      if (diag !== "") output = await appendImpact(ctx, p.rel, output + diag);
+      // 无条件走 appendImpact（来源：antigravity worktree optimize_kernel_core 脏 diff）：
+      // appendImpact 的决策只认 ctx.impact/rel，与 base 里有没有诊断文本无关——原
+      // `diag !== ""` 门把影响面钩子错误地绑在诊断存在上，无诊断但有影响面的文件会静默跳过。
+      output = await appendImpact(ctx, p.rel, output + diag);
     }
     return {
       ok: true,

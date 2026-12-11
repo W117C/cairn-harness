@@ -9,7 +9,7 @@ import type { BuildInfo } from "./build-info";
 import { checkUpdate, type UpdateCheckResult } from "./updater";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { SettingsStore, isPersistableProvider, type AppSettings, type ProviderKind, type SettingsLoadIssue } from "./settings";
+import { SettingsStore, isPersistableProvider, type AppSettings, type ProviderKind, type SettingsLoadIssue, type SettingsLoadWarnings } from "./settings";
 import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import { ENV_KEYED_PROVIDERS, customEnvKeyedProviders, envKeyOf } from "../providers/env-keys";
 import {
@@ -70,6 +70,9 @@ export function store(): SettingsStore {
   return settingsStore;
 }
 
+/** 转发：全局搜索配置的形状已定义在 settings.ts（校验与它同源），这里只递出去。 */
+export { globalSearchConfig } from "./settings";
+
 export async function getSettings(): Promise<AppSettings> {
   return await store().get();
 }
@@ -77,6 +80,20 @@ export async function getSettings(): Promise<AppSettings> {
 /** 首读发现的问题（必须在 `getSettings()` 之后读才可靠）：调用方据此告诉用户设置没生效。 */
 export function settingsLoadIssue(): SettingsLoadIssue | null {
   return store().loadIssue();
+}
+
+/** 搜索配置落盘前的硬闸：只读检查全局设置文件有没有致命 load issue。
+ *  有 issue 时调用方必须拒绝写入——SettingsStore.applyPatch 会拿默认值覆盖坏文件，
+ *  搜索保存不能借这条路把用户原文洗掉。 */
+export async function assertSettingsWritableForSearch(): Promise<void> {
+  await store().get();
+  const issue = store().loadIssue();
+  if (issue !== null) throw new Error(issue.message);
+}
+
+/** 首读软警告（同样要在 `getSettings()` 之后读）：存量默认档降档这类「改了但必须告知」的事走这里。 */
+export function settingsLoadWarnings(): SettingsLoadWarnings {
+  return store().loadWarnings();
 }
 
 /** IPC "agent:settings-reload"：外部修好/改坏 settings.json 后重读盘（不重启也能恢复）。 */
@@ -120,16 +137,34 @@ export async function onboardingGroups(): Promise<OnboardingGroup[]> {
   return [...ONBOARDING_GROUPS];
 }
 
-/** Settings/provider read model. It resolves the same selection as a run and exposes only registry rows. */
+/** Settings/provider read model. It resolves the same selection as a run and exposes only registry rows.
+ *
+ *  2026-12-02：选择解不开时**不再整份抛错**。原因见 `ProviderInfo.selectionIssue` 的注释 ——
+ *  抛错会让 `providers` / `models` 一起消失，设置页连「换一家」的下拉都没了。
+ *  现在的行为：清单照发（`kind: "demo"` 的中性形状 + 全量档位表），选择相关字段置空，
+ *  原因写进 `selectionIssue`。**不静默**：渲染层据此显示「custom 未声明」的提示与入口。 */
 export async function providerInfo(): Promise<ProviderInfo> {
   const settings = await store().get();
-  const selection = resolveMainModel({
-    forcedKind: providerKindFromEnv(process.env.M0A_PROVIDER),
-    configuredKind: await host.resolveProviderKind(),
-    settingsModel: settings.model,
-    legacyEnvModel: process.env.CAIRN_MODEL,
-  });
-  return buildProviderInfo(selection);
+  const configuredKind = await host.resolveProviderKind();
+  try {
+    const selection = resolveMainModel({
+      forcedKind: providerKindFromEnv(process.env.M0A_PROVIDER),
+      configuredKind,
+      settingsModel: settings.model,
+      legacyEnvModel: process.env.CAIRN_MODEL,
+    });
+    return buildProviderInfo(selection);
+  } catch (err) {
+    // 清单与档位表不依赖 selection：用 demo 形状拿一份中性读模型，再贴上失败原因。
+    const fallback = buildProviderInfo({ kind: "demo" });
+    return {
+      ...fallback,
+      selectionIssue: {
+        reason: err instanceof Error ? err.message : String(err),
+        provider: String(configuredKind),
+      },
+    };
+  }
 }
 
 // ---- M4b：BYOK key（safeStorage）+ license V1 + 更新检查（§2.1/§2.2/§2.3）----

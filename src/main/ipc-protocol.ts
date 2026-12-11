@@ -1,8 +1,9 @@
 // IPC 协议：main / preload / renderer 共享的类型（除协议版本常量外全部 type-only，跨层引用
 // 不产生运行时依赖；版本常量是唯一运行时出口，SEMA §3.5/§12——src-execution-path 棘轮的
 // 纯类型面豁免随 Phase 3 版本化撤名，执行路径由 tests/ipc-protocol-version.test.ts 供给）。
-import type { AgentEvent, EventRef, SessionRef, SessionView } from "../events";
+import type { AgentEvent, EventRef, SessionRef, SessionView, TurnBoundaryEvent } from "../events";
 import type { PermissionMode } from "../permissions";
+import type { SessionSurfaceMode } from "../surface-mode";
 import type { ToolName } from "../tools/base";
 import type { SandboxStatus } from "./sandbox";
 import type { AppSettings } from "./settings";
@@ -19,6 +20,7 @@ import type { UpdateCheckResult } from "./updater";
 import type { AddProjectInput, ProjectRecord } from "./project-registry";
 import type { ChangeDiffPayload } from "./change-diff";
 import type { ListDirPayload, ReadTextPayload } from "./workspace-fs";
+import type { EmptySessionCandidate } from "./empty-sessions";
 import type { SessionMetadataRecord } from "./session-metadata";
 import type { RunAttachmentReference } from "./run-attachments";
 import type { SessionQueueEntry } from "./sessions";
@@ -43,6 +45,8 @@ export type { PluginImportRequest, PluginSource } from "./plugin-source";
 export type { PluginUpdateCheck, PluginUpdateStatus } from "./plugin-update-check";
 
 export type { AgentEvent } from "../events";
+/** 现有实时推送通道也能通知界面收起上一段回复。会话历史仍用 AgentEvent。 */
+export type LiveAgentEvent = AgentEvent | TurnBoundaryEvent;
 export type { PermissionMode } from "../permissions";
 export type { AppSettings } from "./settings";
 export type { AddProjectInput, ProjectRecord } from "./project-registry";
@@ -50,6 +54,9 @@ export type { AddProjectInput, ProjectRecord } from "./project-registry";
  *  侧栏据此标「目录失联」；记录本身仍可被 relocate 修好。 */
 export interface ProjectListEntry extends ProjectRecord {
   missing?: boolean;
+  /** 这个目录是不是 git 仓库（list 时现算，不写回 registry）。
+   *  隔离工作树入口据此在点之前就置灰并说明，而不是点了吃 git fatal。 */
+  gitRepo?: boolean;
 }
 export type { SessionMetadataRecord } from "./session-metadata";
 export type { RunAttachmentReference } from "./run-attachments";
@@ -130,8 +137,170 @@ export type { SearchProvider } from "../tools/web-search";
  *  v50 = 会话运行控制携带 workspace；目标校验拒绝带 code，不触发陈旧旗自动续发。
  *  v51 = RunResponse.accepted 区分未接收的请求和已接收后的执行失败，供队列安全恢复。
  *  v52 = 读 LSP 状态（lspStatus；第 996 页那份跨进程可读的运行态第一次进桌面——只读、不起进程、不改授权）。
- *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。 */
-export const IPC_PROTOCOL_VERSION = 53;
+ *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。
+ *  v54 = 壁纸设置行（wallpaperPick——外观分段里选本机图片，校验后落设置）。
+ *  v55 = goal 写入与旁路（sidechat 新建/提问/提升/清单）携带 workspace——都落目标会话自己的
+ *        工作区日志/目录；只带 sessionId 会写进启动工作区的单例根 ⇒ 幽灵会话、跨项目串内容。
+ *  v56 = 会话组织与只读日志携带 workspace：pin/archive/项目归属的存在性检查按显式根走
+ *        （同 id 跨工作区不再因归属歧义整条拒绝）；sessionLog 与 sessionWorktree 的请求带
+ *        workspace，日志/隔离动作落在会话自己的工作区，不再回落启动工作区。
+ *  v57 = 置顶清单读取带 workspace：listMessagePins 与写入路径共用显式根存在性检查，
+ *        同 id 跨工作区不再拿另一根的结果冒充。
+ *  v58 = AskPayload 显式携带 workspace：审批卡/等门计数与推送队列按目标根寻址，
+ *        同 id 跨工作区的卡不再互相覆盖。
+ *  v59 = 壁纸媒体暂停推送（onWallpaperSuspend）：系统休眠/锁屏时主进程推一次
+ *        `{paused:true, reason}`，唤醒/解锁推 `{paused:false}`——视频壁纸不必靠猜 document 可见性。
+ *  v60 = 团队一轮的发言秩序（teamRoundPlan，发言权的第一个调用方）与会话开新段
+ *        （sessionSegmentOpen，段的第一个写入点）。
+ *  v61 = 团队名单带三维读数（`insights`：权限成员维 / 记忆作用域 / 按成员用量）与成员的
+ *        `memoryScope` 字段——面板族剩下三面的数据形状。
+ *  v62 = 给成员派活（`teamMemberDispatch`）：开一条归属该成员的会话（`session_meta.member`）并把
+ *        任务书写成它的第一条 user_message；**不自动开跑**（按不按发送仍由人决定）。
+ *  v63 = 派活并开跑（`teamMemberStart`）：同一条归属会话，交给正常 run 通道跑起来（不另写任务书，
+ *        避免同一条任务写两遍）。
+ *  v64 = 团队会话（`teamGroupCreate`）：建一条带 `group=1` 标记的会话；共享流就是它自己的事件流。
+ *  v65 = 群的一轮（`teamGroupNext`）：轮次序号写进群会话补丁，下一位发言者按名单轮转。
+ *  v66 = 群轮次驱动派活（`teamGroupNext` 增 `start`）：轮到谁，就把群里最后一句交给谁开跑。
+ *  v67 = 成员密钥授权（`teamSecretGrants` / `teamSecretGrant`）：成员×密钥的允许/拒绝投影，
+ *        默认拒、后写覆盖前写、历史只追加。
+ *  v68 = 密钥申请卡（`teamSecretRequest`）：成员发起 pending，人审批后落 allow/deny 并把申请置终态。
+ *  v69 = 成员起跑前注入密钥：`teamMemberStart` 按授权把 `DSH_SECRET_<NAME>` 注入那次 run，
+ *        收束后撤销；回包带 `injected` / `missingSecrets` / `deniedSecrets`（只报名字，不报值）。
+ *  v70 = 群聊共享流（`teamGroupStream`）：读群会话自己的事件流，带轮与说话人，截断如实。
+ *  v71 = 记忆面板（`teamMemoryPanel`）：三层记忆的主题数/字节数，成员逐个点名，缺层如实。
+ *  v72 = 窗口活跃推送（`onWallpaperActive`）：主进程按真窗口 focus/blur 推 `{active}`，
+ *        渲染层的媒体门不再读 `document.hasFocus()`（后台窗口会假阴性 ⇒ 视频永不播）。
+ *  v73 = 应用内壁纸选择器（`wallpaperBrowse` / `wallpaperApplyPath`）：列目录、点文件选中并校验，
+ *        不依赖原生面板（无辅助功能权限的机器上点选不可自动化）。
+ *  v74 = 群轮次带上下文：轮到谁开跑时，把群里最近几条编进任务书（同一批看得见本批之前的话）。
+ *  v75 = 成员 run 串行闸：`teamMemberStart` 回包增 `waitedMs`；一次只跑一个成员，密钥注入窗口不重叠。
+ *  v76 = 群一轮的波次：`teamGroupNext(start)` 把被 @ 的人**顺序**跑，每人开跑前重读共享流
+ *        （后面的人看得见前面刚说的），回包增 `wave`。
+ *  v77 = 多显示器壁纸：`wallpaperDisplays` 读每块屏解析结果与孤儿键；`wallpaperSetForDisplay` 把
+ *        当前壁纸设为某块屏专属。
+ *  v78 = 天气来源可插拔：`wallpaperWeatherNow` 返回当前解析出的天气（manual / file），
+ *        file 源读外部 JSON（读不到回落手动档并说明）。
+ *  v79 = 联网天气源（默认关）：`wallpaperWeatherFetch` 按设置里的 URL 取一次并解析；
+ *        `wallpaperWeatherSetKey` 把 key 交给钥匙串（不明文落盘）。
+ *  v80 = IM 通道（飞书 / 邮件 / 企业微信 / 微信）的连接、审批与消息后端面。
+ *  v81 = 微信 iLink 扫码登录（imLoginStart / imLoginWait）。
+ *  v82 = imList 成功响应增 pendingInbound（同连接入站 FIFO 的待处理计数）；
+ *        团队成员可信恢复（TeamMemberInput.restore；复用 teamMemberSave，无新通道）；
+ *        会话级 surfaceMode（Claude/Code）随偏好 sidecar 持久化并进入列表。
+ *  v83 = sidechatCancel（按父会话归属根取消在途旁路回答）。
+ *  v85 = 默认权限档不得为「完全允许」（StateResponse 增 permissionDefaultDowngraded：
+ *        存量 full-access 默认档迁回 default 并写回，降档要通知）。
+ *  v86 = 任务级权限覆盖（SessionInfoPayload.mode + sessionPrefsSet prefs.mode；完全允许不可落盘）。
+ *  v87 = 一轮 run 的身份：RunResponse.runId 与 openSession 回包的 runId；主进程额外推送
+ *        run_started / run_finished 合成事件（不带 agent_id，与 agent_status 的 worker 子流区分）。
+ *  v88 = AskPayload.alwaysEffect（卡上「总是允许」实际落在哪一档：tool / host / downgraded）；
+ *        web_fetch 的 always 改按 URL host 落库（permissions.always.json 的 pattern 列）。 */
+export const IPC_PROTOCOL_VERSION = 89;
+
+/** 团队名单（v59）：成员档案是投影，`records` 是补丁条数（面板据此说「有几条历史」）。 */
+export interface TeamRosterPayload {
+  members: {
+    id: string; name: string; role: string; tier: string; model?: string; thinking?: string;
+    /** 记忆作用域（v61）：team / member / project。 */
+    memoryScope?: "team" | "member" | "project";
+    capabilities: string[];
+  }[];
+  /** 三维读数（v61）：权限成员维 / 记忆作用域 / 按成员用量（当前会话）。 */
+  insights?: {
+    permissions: {
+      teamTier: string;
+      clamped: { id: string; requested: string; applied: string }[];
+      rows: { id: string; name: string; requested: string; applied: string; clamped: boolean }[];
+    };
+    memory: { scopes: { scope: string; members: string[] }[] };
+    /** `byOwner` 的 owner：`main` / worker 的 agent_id / 成员级 `member:<id>`。 */
+    usage: { byOwner: { owner: string; inputTokens: number; outputTokens: number; events: number }[]; totalEvents: number };
+  };
+  /** 被团队档裁剪过的成员（裁剪出声，不静默降级）。 */
+  clamped: { id: string; requested: string; applied: string }[];
+  /** 被拒的补丁（坏输入不静默）。 */
+  rejected: { at: number; id: string | null; error: string }[];
+  /** 日志里的补丁条数。 */
+  records: number;
+}
+
+/** 写一条成员档案（v59/v82）：remove 写墓碑；restore 优先并轮换可信记忆世代，均不删历史。 */
+export interface TeamMemberInput {
+  id: string;
+  name?: string;
+  role?: string;
+  tier?: string;
+  /** v61：记忆作用域（team / member / project）。 */
+  memoryScope?: string;
+  remove?: boolean;
+  /** v82 可信恢复动作：主进程写 removed=0 并生成新世代；渲染层不能提交世代。 */
+  restore?: boolean;
+}
+
+/** 一轮的发言秩序（v60）：`mode` 决定主持优先还是按序，点名为解析后的成员 id。 */
+export interface TeamRoundInput {
+  mode: "chairFirst" | "turnOrder";
+  mentioned?: string[];
+  silent?: string[];
+  idleRounds?: number;
+  idleLimit?: number;
+}
+
+export interface TeamRoundPlanPayload {
+  batches: { order: number; speakers: string[] }[];
+  paused: boolean;
+  pausedReason: "idle" | null;
+  silent: string[];
+  unknown: string[];
+  /** 参与这一轮的全部成员 id（按声明顺序）；UI 用它把 id 翻成名字。 */
+  roster: { id: string; name: string; tier: string }[];
+}
+
+/** v80：IM 通道连接视图（ImHostView.connection 的镜像；状态如实点名）。 */
+export interface ImConnectionViewPayload {
+  id: string;
+  platform: string;
+  account: { id: string; name: string } | null;
+  sessionId: string;
+  workspace?: string;
+  settings: Record<string, string>;
+  /** 密钥键名（值在 safeStorage；UI 只显示「已存/缺失」）。 */
+  secretKeys: Record<string, string>;
+  enabled: boolean;
+  paired: { id: string; name: string; at: number }[];
+  requests: { id: string; name: string; chat: { key: string; kind: string; title: string }; at: number }[];
+  chats: Record<string, { key: string; kind: string; title: string }>;
+  createdAt: number;
+  status: { state: "off" | "connecting" | "ready" | "retrying" | "error"; error?: string; at?: number };
+}
+
+/** v82：imList 判别响应；成功必带待处理入站计数，失败只带原因。 */
+export type ImListResponse =
+  | {
+      ok: true;
+      connections: ImConnectionViewPayload[];
+      pendingInbound: number;
+      platforms: {
+        id: string;
+        name: string;
+        ws: boolean;
+        login?: "fields" | "qr";
+        fields: { key: string; label: string; secret?: boolean; hint?: string }[];
+        textLimit: number;
+      }[];
+    }
+  | { ok: false; error: string };
+
+/** 壁纸媒体的系统级暂停信号（v59）。`reason` 只描述「为什么停」，不描述渲染层怎么做。 */
+export interface WallpaperActivePayload {
+  /** 窗口是否活跃（由主进程按真窗口的 focus/blur 判定）。 */
+  active: boolean;
+}
+
+export interface WallpaperSuspendPayload {
+  paused: boolean;
+  reason: "suspend" | "lock-screen" | "resume" | "unlock-screen";
+}
 
 export type SettingsMigrationSource = "claude-code" | "codex";
 export interface SettingsMigrationItem {
@@ -265,6 +434,33 @@ export type ProviderDiscoverPayload =
     }
   | { ok: false; reason: string; message: string };
 
+/** 自定义供应商配置坏掉时的只读回执（2026-12-04）：文件在但读不了 / JSON 坏 / 校验不过。
+ *  绝不把 broken 折成 absent：界面要能说清「这个文件为什么没生效」，而不是显示成空列表。 */
+export interface ProviderCustomListBroken {
+  path: string;
+  message: string;
+}
+
+/** `providerCustomList` 的界面投影（编辑预填 + broken 回执）。 */
+export interface ProviderCustomListEntry {
+  id: string;
+  label: string;
+  protocol: string;
+  baseURL: string;
+  apiKeyEnv: string;
+  modelIds: readonly string[];
+  /** 每模型的思考声明（`reasoningEfforts` 空 = 不支持；`reasoningDefault` 缺席 = off）。 */
+  models?: readonly { id: string; reasoningEfforts?: readonly string[]; reasoningDefault?: string }[];
+}
+
+export interface ProviderCustomListResult {
+  ok: boolean;
+  error?: string;
+  entries: readonly ProviderCustomListEntry[];
+  /** 仅当 `.agent/providers.json` 在但不可用时出现；absent / ok 不带此字段。 */
+  broken?: ProviderCustomListBroken;
+}
+
 export interface ProviderSaveRequest {
   providerId: string;
   label?: string;
@@ -312,6 +508,18 @@ export interface RunRequest {
   planRequired?: boolean;
 }
 
+/** 一次 run 的**结构化**失败（2026-12-03）。
+ *
+ *  为什么不靠 `error` 的字符串前缀判：错误原文是给人和日志看的散文，不是协议。
+ *  拿 `startsWith("provider=")` 之类去分支，意味着文案一改分支就静默失效，而且同一个
+ *  判据会在两个进程里各写一遍、迟早不同步。这里只运事实（哪一类、哪一家、缺哪枚变量），
+ *  人话与按钮文案交给渲染层按当前语言拼；`error` 原串继续保留给日志与「查看详情」。
+ *
+ *  未知的 `kind` 渲染层必须当「没有结构化信息」处理（回落到 `error` 那句原文）。 */
+export type RunFailure =
+  /** 这家 provider 没配 key，且不会静默回落 demo。 */
+  | { kind: "provider-key-missing"; provider: string; envName: string };
+
 export interface RunResponse {
   ok: boolean;
   error?: string;
@@ -319,6 +527,10 @@ export interface RunResponse {
   accepted?: boolean;
   /** Present only when validated references were consumed as path context. */
   attachmentCount?: number;
+  /** 结构化失败（配置类）；缺席 = 没有结构化信息，按运行时失败渲染。 */
+  failure?: RunFailure;
+  /** v87：这一轮 run 的身份（与 run_started / run_finished 事件同值）。缺席 = 旧宿主。 */
+  runId?: string;
 }
 
 /** v21：完成通知点击后回传的目标会话。workspace 缺省 = 由 renderer 按唯一命中解析；
@@ -327,11 +539,12 @@ export interface RunNotificationPayload {
   sessionId: string;
   workspace?: string;
 }
-/** 会话级 worktree 动作（§3.7 · G4）。`sessionId` 由调用方给——main 侧按会话归属解析工作区。 */
+/** 会话级 worktree 动作（§3.7 · G4）。`workspace` 缺省时 main 侧按会话归属解析；
+ *  同 id 跨工作区必须显式给，否则归属歧义 fail-closed（不猜树在哪）。 */
 export type SessionWorktreeRequest =
-  | { kind: "create"; sessionId: string; title?: string }
-  | { kind: "merge"; sessionId: string }
-  | { kind: "discard"; sessionId: string };
+  | { kind: "create"; sessionId: string; title?: string; workspace?: string }
+  | { kind: "merge"; sessionId: string; workspace?: string }
+  | { kind: "discard"; sessionId: string; workspace?: string };
 
 export interface SessionWorktreeResult {
   ok: boolean;
@@ -348,6 +561,8 @@ export interface SessionWorktreeResult {
 
 export interface AskPayload {
   askId: string;
+  /** 这张卡所属工作区（run 的显式根优先；headless/旧载荷缺省 = 未知）。 */
+  workspace?: string;
   // M2d：remember 等运行时注入工具不进 ToolName 静态键域，审批卡只作展示串
   tool: ToolName | string;
   args: Record<string, unknown>;
@@ -355,6 +570,10 @@ export interface AskPayload {
   reason?: string;
   risk?: "none" | "low" | "medium" | "high" | "critical";
   riskReasons?: string[];
+  /** 2026-12-07：卡上「总是允许」实际会落在哪一档（门侧现算，渲染层不重复判）：
+   *  host = web_fetch 按域名生效；downgraded = 点了也会被 L4-risk 降回逐次确认；
+   *  tool = 裸工具名。缺席 = 旧宿主，按 tool 处理。 */
+  alwaysEffect?: "tool" | "host" | "downgraded";
   /** M1e：审批送达时间戳（徽标 ≤1s 验收用，Date.now 毫秒）；缺省 = 未标注。 */
   sentAt?: number;
   /** 这张卡属于哪个会话。此前缺省 ⇒ 渲染层的单一 `ask` 态渲染"最后到达的那张卡"，
@@ -369,7 +588,8 @@ export interface AskOutcomePayload {
   askId: string;
   outcome: "approved" | "rejected";
   /** M4a 增 "unattended"：无人值守 fail-closed 自动拒绝（§12.2.4）。 */
-  reason: "user" | "timeout" | "unattended";
+  /** superseded（v89）：卡被新消息取代（作废），不是用户动手拒的。 */
+  reason: "user" | "superseded" | "timeout" | "unattended";
 }
 /** 导入许可证的结果：取消是合法结果；ok=false 时 state 供界面解释（文件未被覆盖）。 */
 export type LicenseImportResult = { canceled: true } | ({ canceled?: false } & LicenseImportOutcome);
@@ -392,6 +612,9 @@ export interface StateResponse {
   providerKeys?: { available: boolean; stored: string[]; envActive: boolean; envProviders: string[] };
   /** v26：设置文件首读失败（坏 JSON / 读不了）。缺省 = 没有文件或读得动；界面据此出横幅。 */
   settingsIssue?: import("./settings").SettingsLoadIssue;
+  /** v85：存量默认档是「完全允许」，已迁回「需要审批」并写回。缺省 = 没发生迁移。
+   *  完全允许只能是任务级覆盖，不得当新任务起点；降档必须通知，不静默。 */
+  permissionDefaultDowngraded?: boolean;
   /** M4b：关于信息（版本展示；关于/更新组与引导第 4 步消费）。 */
   about?: { version: string; build?: BuildInfo };
 }
@@ -440,6 +663,10 @@ export interface SessionInfoPayload {
   model?: string;
   /** 会话级思考档。缺席 = 跟随全局/会话缺省（v35 持久化）。 */
   thinking?: string;
+  /** v86：任务级权限覆盖。缺席 = 跟随默认档；**完全允许不可落盘**（只在本次运行期间有效）。 */
+  mode?: PermissionMode;
+  /** 会话表面模式（v82）。缺席/非法存储值 = Code。 */
+  surfaceMode?: SessionSurfaceMode;
   /** 审计 sidecar 字段；缺席 = 未记录，不能补成 epoch/0。 */
   viewedAt?: string;
   archivedAt?: string;
@@ -487,7 +714,12 @@ export interface RunControlResponse {
 /** preload 暴露给 renderer 的 API（window.agent）。 */
 export interface AgentApi {
   run(req: RunRequest & { sessionId?: string }): Promise<RunResponse>;
-  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always"): Promise<boolean>;
+  /** 决议一张审批卡。reason（2026-12-07 运行状态第二批）：`user` = 用户亲手点；
+   *  `superseded` = 这张卡被新消息取代（作废），**不**算用户拒绝（不置 denied 收束）。 */
+  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always", reason?: "user" | "superseded"): Promise<boolean>;
+  /** 排队消息播报（2026-12-07 运行状态第二批）：渲染层把该会话队列长度告诉主进程。
+   *  loop 的自动返修/goal 续跑据此让路——「用户有话在等」不只 steering 盒里那一种。 */
+  queueHint(sessionId: string, count: number, workspace?: string): Promise<boolean>;
   /** 澄清门：表单提交（card_action form_submit），值挂回原 tool_use id。 */
   submitClarify(callId: string, answers: ClarifyAnswers): Promise<boolean>;
   /** 方案门：批准 / 拒绝当前 plan（card_action plan_decide）。 */
@@ -495,8 +727,10 @@ export interface AgentApi {
   /** goal 模式：给某个会话设定/改设目标（轮次上限 + 美元上限），或 `clear:true` 清除。
    *  不发 = 会话不自动续跑。`clamped` 回条 = 入参被钳制过的字段点名（不静默改用户的预算）。
    *  v2.16：`pause:true` 挂起（停自动续跑、目标仍武装）、`resume:true` 恢复（只清挂起位，
-   *  不重置窗口/轮次）。挂起 ≠ 清除：清除落 `goal_stopped`（终态、不可复活）。 */
-  setGoal(req: { sessionId?: string; objective?: string; maxTurns?: number; maxUsd?: number; clear?: boolean; pause?: boolean; resume?: boolean }): Promise<{ ok: boolean; error?: string; clamped?: string[] }>;
+   *  不重置窗口/轮次）。挂起 ≠ 清除：清除落 `goal_stopped`（终态、不可复活）。
+   *  v55：`workspace` 显式指定目标会话的归属工作区（同 `run` / `compact` 的消歧）——
+   *  只带 sessionId 时主进程会按归属解析器定位；两个工作区同名 id 必须显式指定，歧义拒绝。 */
+  setGoal(req: { sessionId?: string; workspace?: string; objective?: string; maxTurns?: number; maxUsd?: number; clear?: boolean; pause?: boolean; resume?: boolean }): Promise<{ ok: boolean; error?: string; clamped?: string[] }>;
   /** P3（审查）：取消当前交互 run——信号沿 runLoop 轮界/门等待/长驻工具透传。
    *  M3-5：补可选 sessionId 走会话级取消（kernel-host cancel(sessionId)，T2 per-session controller）；
    *  workspace 显式指定时必须匹配执行归属；旧调用省略 workspace 时会话 id 须无歧义。 */
@@ -512,7 +746,7 @@ export interface AgentApi {
   runSteer(sessionId: string, text: string, workspace?: string): Promise<RunControlResponse>;
   /** M1d 手动压缩入口（M1e 起 preload 暴露：token 面板按钮）。 */
   compact?(sessionId?: string, workspace?: string): Promise<CompactResponse>;
-  onEvent(cb: (e: AgentEvent) => void): () => void;
+  onEvent(cb: (e: LiveAgentEvent) => void): () => void;
   onAsk(cb: (p: AskPayload) => void): () => void;
   /** 原生菜单命令（main → 渲染层）：id 见 apps/desktop/src/shared/menu-commands.ts。
    *  为什么走 push 而不是让主进程直接干活：菜单里绝大多数动作的真身在渲染层（要点亮浮层、
@@ -521,6 +755,98 @@ export interface AgentApi {
   onAskDone(cb: (p: AskOutcomePayload) => void): () => void;
   /** v21：用户点击完成通知 → 主进程已聚焦窗口，渲染层据此打开目标会话。 */
   onNotificationOpen(cb: (p: RunNotificationPayload) => void): () => void;
+  /** v59：系统休眠/锁屏 ⇒ 暂停视频壁纸；唤醒/解锁 ⇒ 恢复。只在壁纸挂视频时才有意义。 */
+  onWallpaperSuspend(cb: (p: WallpaperSuspendPayload) => void): () => void;
+  /** v72：窗口活跃推送（主进程听真 focus/blur）。 */
+  onWallpaperActive(cb: (payload: WallpaperActivePayload) => void): () => void;
+  /** v59：团队名单（成员档案＝投影；读的是团队事件日志，不是 JSON 配置文件）。 */
+  teamRoster(): Promise<TeamRosterPayload>;
+  /** v59：写一条成员档案（新增/改档/删人/恢复都是同一条通道；删＝写墓碑，不删历史）。
+   *  v82：restore 优先于 remove，由主进程写 removed=0 并轮换记忆世代；无新增通道。 */
+  teamMemberSave(input: TeamMemberInput): Promise<{ ok: boolean; error?: string; roster?: TeamRosterPayload }>;
+  /** v60：算一轮的发言秩序（发言权的第一个调用方；名单从团队事件日志读，UI 只渲染结果）。 */
+  teamRoundPlan(input: TeamRoundInput): Promise<{ ok: boolean; error?: string; plan?: TeamRoundPlanPayload }>;
+  /** v62：给成员派活——开一条归属该成员的会话，任务书成为它第一句；不自动开跑。 */
+  teamMemberDispatch(memberId: string, task: string, workspace?: string): Promise<{ ok: boolean; sessionId?: string; error?: string }>;
+  /** v63：派活并开跑——建归属会话，然后把任务交给正常 run 通道（任务书由 run 写，不重复）。 */
+  teamMemberStart(memberId: string, task: string, workspace?: string): Promise<{
+    ok: boolean;
+    sessionId?: string;
+    /** v69：这次 run 注入的密钥个数（不露名字与值）。 */
+    injected?: number;
+    /** v69：授权了但本机没有值的名字。 */
+    missingSecrets?: string[];
+    /** v69：被拒的名字。 */
+    deniedSecrets?: string[];
+    /** v75：排队等了多久（毫秒）——串行闸不静默拖慢。 */
+    waitedMs?: number;
+    error?: string;
+  }>;
+  /** v64：建一条团队会话（`group=1`）。共享流＝该会话自己的事件流；轮次仲裁尚未接。 */
+  teamGroupCreate(name?: string, workspace?: string): Promise<{ ok: boolean; sessionId?: string; error?: string }>;
+  /** v67：读成员密钥授权（成员×密钥的最终态 + 被拒补丁）。 */
+  teamSecretGrants(): Promise<{
+    ok: boolean;
+    grants?: { memberId: string; secret: string; allow: boolean; at: number }[];
+    /** v68：申请（pending 排最前）。 */
+    requests?: { memberId: string; secret: string; state: "pending" | "approved" | "denied"; at: number }[];
+    rejected?: { at: number; error: string }[];
+    error?: string;
+  }>;
+  /** v71：记忆面板（三层：project / team / member；每层主题数 + 字节，缺层点名）。 */
+  teamMemoryPanel(workspace?: string): Promise<{
+    ok: boolean;
+    rows?: { scope: string; dir: string; topics: number; bytes: number; memberId?: string }[];
+    total?: { topics: number; bytes: number };
+    missingScopes?: string[];
+    error?: string;
+  }>;
+  /** v70：群聊共享流（只读有效条目，带轮/说话人；dropped/truncated 如实）。 */
+  teamGroupStream(sessionId: string, workspace?: string, limit?: number): Promise<{
+    ok: boolean;
+    items?: { seq: number; kind: "user" | "agent" | "other"; speaker: string; round: number | null; text: string; at: number | null }[];
+    dropped?: number;
+    truncated?: number;
+    error?: string;
+  }>;
+  /** v68：成员发起一条密钥申请（pending）。人审批走 `teamSecretGrant`，它会把申请置终态。 */
+  teamSecretRequest(memberId: string, secret: string): Promise<{ ok: boolean; error?: string }>;
+  /** v67：写一条授权（allow=true 允许 / false 拒绝；后写覆盖前写，历史只追加）。 */
+  teamSecretGrant(memberId: string, secret: string, allow: boolean): Promise<{ ok: boolean; error?: string }>;
+  /** v65：群里推进一轮——轮次序号落群会话补丁，下一位发言者按名单轮转。
+   *  v66：`start` 为真时顺带把「群里最后一句」当作任务书交给那位成员开跑。 */
+  teamGroupNext(sessionId: string, workspace?: string, start?: boolean): Promise<{
+    ok: boolean;
+    round?: number;
+    speaker?: string;
+    speakers?: string[];
+    unknownMentions?: string[];
+    sessionId?: string;
+    /** v76：这一波实际跑了谁（按顺序），以及各自是否看得见前面的话。 */
+    wave?: { memberId: string; sessionId?: string; sawPrior: boolean }[];
+    error?: string;
+  }>;
+  // ---- v80：IM 通道（飞书/邮件）；v82：清单带待处理入站计数────────────────────────
+  /** v80：连接清单（含状态与待审申请；平台表单面由返回的 platforms 渲染）；v82：pendingInbound 不含活跃 run。 */
+  imList(): Promise<ImListResponse>;
+  /** v80：加连接（check 失败=拒存；密钥值落 safeStorage，记录里只有键名）。 */
+  imAdd(input: { platform: string; fields: Record<string, string>; sessionId?: string; workspace?: string }): Promise<{ ok: boolean; error?: string; id?: string }>;
+  /** v80：改绑定会话/启用开关/改字段（含重存密钥）。 */
+  imUpdate(input: { id: string; sessionId?: string; enabled?: boolean; fields?: Record<string, string> }): Promise<{ ok: boolean; error?: string }>;
+  /** v80：移除连接（主进程顺带删 safeStorage 条目）。 */
+  imRemove(id: string): Promise<{ ok: boolean; error?: string }>;
+  /** v80：审批外部发件人的连接申请（allow=false 拒绝并撤下申请）。 */
+  imPair(id: string, senderId: string, allow: boolean): Promise<{ ok: boolean; error?: string }>;
+  /** v80：解除某发件人的配对。 */
+  imUnpair(id: string, senderId: string): Promise<{ ok: boolean; error?: string }>;
+  /** v80：手动重连（停适配器再对账）。 */
+  imRetry(id: string): Promise<{ ok: boolean; error?: string }>;
+  /** v81：扫码登录出码（微信 iLink）——loginId 由适配器持有，等待按它查。 */
+  imLoginStart(platform: string): Promise<{ ok: boolean; error?: string; loginId?: string; qr?: string; expiresAt?: number }>;
+  /** v81：查一次二维码状态；done 时建连（密钥落 safeStorage，扫码人直接进配对名单）。 */
+  imLoginWait(input: { platform: string; loginId: string }): Promise<{ ok: boolean; status?: "waiting" | "scanned" | "expired" | "done"; error?: string; id?: string }>;
+  /** v60：给会话开新段（段的第一个写入点：追加一条 `session_meta_update`，序数由日志算）。 */
+  sessionSegmentOpen(sessionId?: string, workspace?: string): Promise<{ ok: boolean; segment?: number; error?: string }>;
   getState(): Promise<StateResponse>;
   /** Provider/model/capability catalog derived from the same registry used by workers. */
   getProviderInfo(): Promise<ProviderInfo>;
@@ -539,10 +865,11 @@ export interface AgentApi {
   searchSettingsTest(input?: SearchSettingsInput): Promise<SearchSettingsTestResult>;
   // ---- M1e：会话列表（JSONL 即会话）----
   listSessions(): Promise<SessionInfoPayload[]>;
-  /** v35：会话级模型/思考档落 sidecar（null = 清除、回到跟随全局）。 */
+  /** v35/v82/v86：会话级模型/思考档/表面模式/权限覆盖落 sidecar（null = 清除、回到缺省）。
+   *  权限覆盖里的「完全允许」不可落盘，主进程拒收。 */
   sessionPrefsSet(
     sessionId: string,
-    prefs: { model?: string | null; thinking?: string | null },
+    prefs: { model?: string | null; thinking?: string | null; surfaceMode?: SessionSurfaceMode | null; mode?: PermissionMode | null },
     workspace?: string,
   ): Promise<{ ok: boolean; error?: string }>;
   /** v14：跨全部已登记工作区的用量账本（只读；按会话日志投影，不触发 openSession）。 */
@@ -569,13 +896,16 @@ export interface AgentApi {
   orchestrationSubmit(request: OrchestrationSubmitRequest): Promise<OrchestrationResponse>;
   orchestrationControl(request: OrchestrationControlRequest): Promise<OrchestrationResponse>;
   /** v15：读该会话日志的尾部（只读；`tailLines` 缺省 400，上限 2000）。 */
-  sessionLog(id: string, tailLines?: number): Promise<SessionLogPayload>;
+  sessionLog(id: string, tailLines?: number, workspace?: string): Promise<SessionLogPayload>;
   /** 新建会话；`workspace` = 该会话实际落点的规范工作区（缺省 = host 的 activeWorkspace）。
    *  回传归属：渲染层空屏直接发任务时 activeWorkspace 仍是 null，不回传就只能靠猜。 */
   createSession(name?: string): Promise<{ id: string; workspace: string }>;
   /** v19：`events` = 本地 raw；`session`/`view` = 来源视图（父前缀 + 物理行号）。
    *  workspace 显式给出会话归属（同名 id 跨项目时按它定位）；缺省 = host 自行解析，歧义拒绝。 */
-  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView }>;
+  /** v87：回包带运行实况（以前一直是 desktop 扩展、靠渲染层断言）：
+   *  running = main 侧 runControllers 真值；runId/startedAt 只在该会话真在跑时给。
+   *  渲染层用它对账（换实例后的陈旧运行旗、看门狗的「是否真死」第二道闸）。 */
+  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView; running: boolean; startedAt?: number; runId?: string }>;
   /** 恢复闭环：读回 / 覆盖写该会话的发送队列 sidecar。队列不是 AgentEvent，不混入 JSONL；
    *  重启后由 renderer 读回并显式继续发送，仍走原有权限与沙箱链路。 */
   queueGet(sessionId: string, workspace?: string): Promise<{ items: SessionQueueEntry[] }>;
@@ -649,7 +979,7 @@ export interface AgentApi {
   /** v5 browser 窗格推送：导航状态（URL/标题/可否后退前进/加载中）。
    *  v7：`pick` 为元素选择的回程（页内 ⌘⇧S 由主进程 before-input-event 捕获——页面持有焦点时
    *  渲染层收不到按键；结果经本字段推回，与 browserPickElement 的返回同形）。 */
-  onBrowserState(cb: (s: { id: string; url: string; title: string; canGoBack: boolean; canGoForward: boolean; loading: boolean; pick?: { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string }; pending?: { url: string } }) => void): () => void;
+  onBrowserState(cb: (s: { id: string; url: string; title: string; canGoBack: boolean; canGoForward: boolean; loading: boolean; pick?: { ok: boolean; selector?: string; snippet?: string; url?: string; error?: string }; pending?: { url: string }; escape?: boolean }) => void): () => void;
   // ---- CX-01：真实项目注册表 + Session-plane 组织记录（必选桥；不是 renderer-local state）----
   /** v11：options.recentFirst = 最近打开序（lastOpenedAt 优先、旧记录退回 updatedAt）；
    *  includeRemoved = 含软删除（「最近打开」菜单列历史上用过的项目，一键重加）。缺省 = 旧行为。 */
@@ -691,6 +1021,36 @@ export interface AgentApi {
   revealInFinder(path: string): Promise<{ ok: boolean; error?: string }>;
   /** 附件图片缩略图（2026-10-18 desktop 扩展）：仅图片扩展名、≤25MB；返回 40px PNG data URL。 */
   attachmentThumb(path: string): Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  /** 桌面端壁纸：选一个本地图片/视频（设计规格 §3.3）。单选、带扩展名过滤；
+   *  返回 kind 与绝对路径——**路径只留在主进程与 settings.json**，渲染层经
+   *  `cairn-wallpaper://` 协议取媒体（白名单＝当前那一个文件）。
+   *  `canceled` 是用户自己取消（不是错误）——不拿错误文案做判断。 */
+  wallpaperPick(): Promise<{ ok: boolean; canceled?: boolean; kind?: "image" | "video"; path?: string; error?: string }>;
+  /** v73：应用内选择器——列目录（只列白名单扩展名，目录排前）。 */
+  wallpaperBrowse(dir?: string): Promise<{
+    ok: boolean;
+    dir?: string;
+    parent?: string | null;
+    entries?: { name: string; path: string; kind: "dir" | "file" }[];
+    error?: string;
+  }>;
+  /** v79：按设置里的 URL 取一次天气（联网源；默认关，只有 source=http 才会用到）。 */
+  wallpaperWeatherFetch(): Promise<{ ok: boolean; kind?: string | null; reason?: string; status?: number; error?: string }>;
+  /** v79：把天气源 key 交给钥匙串（`null` = 清除）。 */
+  wallpaperWeatherSetKey(key: string | null): Promise<{ ok: boolean; error?: string }>;
+  /** v78：当前解析出的天气（manual / file；file 读不到会回落并说明）。 */
+  wallpaperWeatherNow(): Promise<{ ok: boolean; kind?: string; source?: string; detail?: string; error?: string }>;
+  /** v77：多显示器——每块屏解析结果（专属 / 回落 / 无）+ 孤儿键。 */
+  wallpaperDisplays(): Promise<{
+    ok: boolean;
+    displays?: { id: string; width: number; height: number; scaleFactor: number; source: "display" | "fallback" | "none"; path?: string }[];
+    orphans?: string[];
+    error?: string;
+  }>;
+  /** v77：把当前壁纸设为某块屏的专属（写 settings.wallpaper.perDisplay）。 */
+  wallpaperSetForDisplay(displayId: string): Promise<{ ok: boolean; error?: string }>;
+  /** v73：应用内选择器——按路径应用（跑同一条 validateWallpaperFile，渲染层拿不到没验过的路径）。 */
+  wallpaperApplyPath(path: string): Promise<{ ok: boolean; kind?: "image" | "video"; path?: string; error?: string }>;
   /** v2.16 用户反馈沉淀（赞/踩）：落 sidecar `feedback.jsonl`（append-only，不进事件流）。
    *  `rating:"none"` = 撤销（读时取最后一条生效）。未接线前界面只选中、不假提交。 */
   submitFeedback(req: { sessionId: string; eventId: number; rating: "up" | "down" | "none"; note?: string; workspace?: string; eventRef?: EventRef }): Promise<{ ok: boolean; error?: string }>;
@@ -700,7 +1060,7 @@ export interface AgentApi {
    *  `pinned:false` = 取消置顶（追加一条撤销行，读时取最后一条生效）。 */
   setMessagePinned(req: { sessionId: string; eventId: number; pinned: boolean; workspace?: string; eventRef?: EventRef }): Promise<{ ok: boolean; error?: string }>;
   /** 某会话当前生效的置顶锚点（eventId 升序）。 */
-  listMessagePins(sessionId: string): Promise<{ eventId: number; eventRef?: EventRef }[]>;
+  listMessagePins(sessionId: string, workspace?: string): Promise<{ eventId: number; eventRef?: EventRef }[]>;
   /** 会话级 worktree 隔离（§3.7 · G4）：一条会话可以在自己的 git worktree 里跑，做完合并回来。
    *  三动作一个通道——它们共用同一条事实（磁盘上那棵树在不在），拆成三条只是把同一份状态抄三遍。 */
   sessionWorktree(req: SessionWorktreeRequest): Promise<SessionWorktreeResult>;
@@ -708,9 +1068,15 @@ export interface AgentApi {
   worktreeClean(name: string, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   /** 读 worker worktree 的 diff（`diff_ref` = `<worktree>@<baseCommit>`）：只认 .agents/wt-* 与 hex 基线。 */
   worktreeDiff(ref: string, workspace?: string): Promise<{ ok: true; stat: string; patch: string; files: string[] } | { ok: false; error: string }>;
-  setSessionPinned(sessionId: string, pinned: boolean): Promise<SessionMetadataRecord>;
-  setSessionArchived(sessionId: string, archived: boolean): Promise<SessionMetadataRecord>;
-  assignSessionProject(sessionId: string, projectId: string | null): Promise<SessionMetadataRecord>;
+  setSessionPinned(sessionId: string, pinned: boolean, workspace?: string): Promise<SessionMetadataRecord>;
+  setSessionArchived(sessionId: string, archived: boolean, workspace?: string): Promise<SessionMetadataRecord>;
+  assignSessionProject(sessionId: string, projectId: string | null, workspace?: string): Promise<SessionMetadataRecord>;
+  /**
+   * 只读：可清理的空任务候选（2026-12-03 业主批准）。
+   * **不修改任何文件** —— 清理动作仍走 setSessionArchived（归档=可恢复，不删盘）。
+   * 返回的 preselect 为 false 的项（C 档：只有用户消息）必须由用户自己勾选。
+   */
+  emptySessionCandidates(workspace?: string): Promise<EmptySessionCandidate[]>;
   // ---- M2g：preload 清账（六条通道全部桥接完成，`?` 按实际**收紧**为必选）----
   // 收紧理由：preload 现已无条件暴露这六条，optional 只会掩盖「桥接被删」的回归——
   // 收紧后谁删桥接行 typecheck 即红（静态兜住，不再靠运行时 typeof 探测）。
@@ -741,17 +1107,21 @@ export interface AgentApi {
   /** v28：卸载 registry 拥有的包并清掉对应信任记录；手工目录不受影响。 */
   pluginUninstall(entryId: string, scope: PluginInstallScope, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   pluginsInstalled(): Promise<InstalledPluginRecord[]>;
-  /** M2f：辅助对话（sidechat）+ /promote。 */
-  sidechatCreate(parentSessionId: string, name?: string): Promise<{ id: string }>;
-  sidechatAsk(sidechatId: string, message: string, parentSessionId?: string): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }>;
+  /** M2f：辅助对话（sidechat）+ /promote。v55：`workspace` 指名父会话的归属工作区——
+   *  旁路档案、提问、清单三处必须与父会话同根，否则换项目会读到另一个项目的旁路内容。 */
+  sidechatCreate(parentSessionId: string, name?: string, workspace?: string): Promise<{ id: string }>;
+  sidechatAsk(sidechatId: string, message: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }>;
+  /** 取消一条 sidechat 的在途回答；workspace 与提问同一口径，按归属根寻址。 */
+  sidechatCancel(sidechatId: string, parentSessionId?: string, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   /** /promote：把 sidechat 结论提升进主会话（渲染为主会话一条 user_message + origin）。 */
   sidechatPromote(req: {
     sidechatId: string;
     parentSessionId: string;
     sourceEventIds: number[];
     note?: string;
+    workspace?: string;
   }): Promise<{ ok: boolean; error?: string }>;
-  sidechatState(parentSessionId?: string): Promise<SidechatPanelSnapshot>;
+  sidechatState(parentSessionId?: string, workspace?: string): Promise<SidechatPanelSnapshot>;
   /** M3a：card_action 回写协议（§10.3）——worker 审批应答 / agent 取消的唯一事件流入口。 */
   cardAction(req: {
     cardId: string;
@@ -800,21 +1170,10 @@ export interface AgentApi {
   providerSave(req: ProviderSaveRequest): Promise<ProviderSaveResult>;
   /** 已装自定义供应商的预填数据（编辑模式）：DerivedCustomProvider 的界面投影（不含 key 明文）。
    *  `models` 带每个模型的思考声明：编辑时表单要回填「支持哪些档 / 首选哪一档」（缺了它，
-   *  用户改个 key 再保存就会把自己手写的声明悄悄冲掉）。 */
-  providerCustomList(): Promise<{
-    ok: boolean;
-    error?: string;
-    entries: readonly {
-      id: string;
-      label: string;
-      protocol: string;
-      baseURL: string;
-      apiKeyEnv: string;
-      modelIds: readonly string[];
-      /** 每模型的思考声明（`reasoningEfforts` 空 = 不支持；`reasoningDefault` 缺席 = off）。 */
-      models?: readonly { id: string; reasoningEfforts?: readonly string[]; reasoningDefault?: string }[];
-    }[];
-  }>;
+   *  用户改个 key 再保存就会把自己手写的声明悄悄冲掉）。
+   *  `broken` 是只读回执：文件在但读不了 / JSON 坏 / 校验不过 ⇒ 带 path + message 且 entries 空；
+   *  absent / ok 不带这个字段。保存仍由 providerSave 的 prepare/commit 把关（fail-closed）。 */
+  providerCustomList(): Promise<ProviderCustomListResult>;
   // ---- 用户级 MCP 服务器管理（ZCode 独立管理对应面，2026-11-05 业主裁）----
   /** 用户级 MCP 配置（<appData>/mcp.json）：当前服务器表 + 解析期错误（fail-visible）。
    *  这些 server 在运行时以虚拟插件 user-mcp 激活，工具名 = mcp__plugin_user-mcp_<server>__<tool>。 */

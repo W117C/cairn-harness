@@ -47,33 +47,41 @@ describe("接线哨兵（源码级）", () => {
     // ⇒ 本该被快销的沉淀审批卡照样弹出来，挡住用户已经排队的下一条消息。
     // 哨兵因此从「裸 id 读」升到「限定键读」：钉住的是**意图**（守卫要读对那张表），
     // 不是某一行写法。
-    expect(appSrc).toContain("(sendQueue.current.get(runKey(");
+    expect(appSrc).toContain("const askKey = sid === \"\" ? \"\" : runKey(askWorkspace, sid);");
+    expect(appSrc).toContain("sendQueue.current.get(askKey)");
     expect(appSrc).not.toContain("sendQueue.current.get(sid)");
-    expect(appSrc).toContain("window.agent.decide(p.askId, false)");
+    expect(appSrc).toContain('window.agent.decide(p.askId, false, "once", "superseded")');
     expect(appSrc).toContain("已跳过本轮全局记忆写入（你在继续对话；下次收尾再试）");
   });
 
-  it("send：运行中发送时挂起的沉淀审批先拒（fire-and-forget，随后同拍入队不 await）", () => {
-    expect(appSrc).toContain("askById.current.get(sid)");
-    expect(appSrc).toContain("isSessionEndDistillAsk(pendingAsk)");
-    expect(appSrc).toContain("window.agent.decide(pendingAsk.askId, false)");
+  it("send：运行中发送时，仍在等待的沉淀审批按新消息作废", () => {
+    // 同拍入队后，收尾记忆卡跟其他待批卡一起作废。
+    expect(appSrc).toContain("const pendingAsks = askById.current.get(sendKey) ?? [];");
+    expect(appSrc).toContain("pendingAsks.find((ask) => isSessionEndDistillAsk(ask))");
+    expect(appSrc).toContain('window.agent.decide(ask.askId, false, "once", "superseded")');
   });
 
   it("openSession 开会对账：running 实况收敛陈旧标记（在跑补上、已收束摘掉）", () => {
     expect(appSrc).toContain("running?: boolean");
     expect(appSrc).toContain('typeof r.running === "boolean"');
-    expect(appSrc).toContain("runningSet.current.delete(runId)");
+    // 2026-12-07 第一批 b：对账从「删 runningSet」升到「状态机 reconcile」——真在跑时
+    // 连 runId/startedAt 一并认领（同一轮才接得上）。
+    expect(appSrc).toContain("runStore.reconcile(openKey, {");
+    expect(appSrc).toContain("running: r.running");
   });
 
-  it("kernel-host 收束补发合成终态：三态映射 + openSession.running 实况", () => {
+  it("kernel-host 收束补发合成终态：三态映射 + openSession.running/runId 实况", () => {
     expect(hostSrc).toContain("let settledOk = false");
     expect(hostSrc).toContain("settledOk = res.ok === true");
-    expect(hostSrc).toContain('controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed"');
+    expect(hostSrc).toContain('controller.signal.aborted ? "cancelled" : deniedByUser ? "denied" : settledOk ? "done" : "failed"');
     // push-only 的机械面：直调 deps.outbox（不经 setAppHooks.onEvent 的 ownAppends 计数链）——
     // 「不落 JSONL」由 kernel-host.test.ts 的盘面语义断言钉住。
     expect(hostSrc).toContain('deps.outbox("onEvent", {');
-    expect(hostSrc).toContain("const running = runControllers.get(id)?.workspace === ws;");
-    expect(hostSrc).toContain("return { events, session, view, running,");
+    // 2026-12-07 第一批 b：主会话终态换成 run_finished（带身份），不再发无身份的 agent_status。
+    expect(hostSrc).toContain('type: "run_finished"');
+    expect(hostSrc).toContain("run_id: runId");
+    expect(hostSrc).toContain("const live = runControllers.get(id);");
+    expect(hostSrc).toContain("runId: live.runId");
   });
 });
 
@@ -82,6 +90,7 @@ describe("接线哨兵（源码级）", () => {
 describe("沉淀分层审批（接线哨兵）", () => {
   const distillSrc = readFileSync(new URL("../../../src/agent/memory/distill.ts", import.meta.url), "utf8");
   const runnerSrc = readFileSync(new URL("../../../src/main/agent-runner.ts", import.meta.url), "utf8");
+  const tailSrc = readFileSync(new URL("../../../src/main/runner-post-loop.ts", import.meta.url), "utf8");
 
   it("distill.ts：按 args.scope 分流（项目层免批直写 / 全局层合并审批问一次）", () => {
     expect(distillSrc).toContain('out.args.scope === "global"');
@@ -90,6 +99,7 @@ describe("沉淀分层审批（接线哨兵）", () => {
   });
 
   it("agent-runner：全局层送审带 scope=global 标记（对话优先跳沉的 trigger 判据仍命中）", () => {
-    expect(runnerSrc).toContain('{ trigger: "session_end_distill", scope: "global" }');
+    expect(runnerSrc).toContain("await scheduleSessionEndDistill({");
+    expect(tailSrc).toContain('{ trigger: "session_end_distill", scope: "global" }');
   });
 });

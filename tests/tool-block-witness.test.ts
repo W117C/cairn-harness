@@ -44,12 +44,16 @@ async function settle(name: string, options: Partial<LoopOptions> = {}): Promise
 const blockedHook = {
   run: async () => ({ blocked: true, blockReason: "禁改 src/secret.ts" }),
 } as unknown as LoopOptions["hooks"];
+const throwingHook = {
+  run: async () => { throw new Error("HOOK_ENGINE_DOWN"); },
+} as unknown as LoopOptions["hooks"];
 
 const ROWS = [
   { reason: "tool-table", name: "read_file", options: { allowedTools: [] }, prose: "不在本会话工具表" },
   { reason: "skill-denial", name: "read_file", options: { skillDenial: () => "demo-skill" }, prose: "disallowed-tools 摘除" },
   { reason: "verify-unwired", name: "verify", options: {}, prose: "未接线验证门" },
   { reason: "hook", name: "read_file", options: { hooks: blockedHook }, prose: "[hook blocked]" },
+  { reason: "hook", name: "read_file", options: { hooks: throwingHook }, prose: "[hook error blocked]" },
   { reason: "permission", name: "write_file", options: { mode: "read-only" }, prose: "[permission denied]" },
   { reason: "unknown-tool", name: "absent", options: {}, prose: "unknown tool" },
 ] satisfies { reason: string; name: string; options: Partial<LoopOptions>; prose: string }[];
@@ -75,6 +79,13 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
   it("skill 的 disallowed-tools 摘除：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("skill-denial")); });
   it("verify 未接线：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("verify-unwired")); });
   it("PreToolUse 钩子阻断：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("hook")); });
+  it("PreToolUse 钩子引擎故障：fail-closed 且带 blockedBy", async () => {
+    const results = await settle("read_file", { hooks: throwingHook });
+    expect(results).toHaveLength(1);
+    expect(results[0]!.ok).toBe(false);
+    expect(results[0]!.output).toContain("[hook error blocked]");
+    expect(results[0]!.blockedBy).toBe("hook");
+  });
   it("权限门拒绝：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("permission")); });
   it("执行面没有这把工具：这一闸拦下的那次调用带 blockedBy", async () => { await expectGate(row("unknown-tool")); });
 
@@ -88,6 +99,31 @@ describe("硬闸落点带结构证人：六道各印自己那一格", () => {
     expect(uniq, `实跑只印出 ${String(uniq.length)} 种原因：${uniq.join("、")}`).toEqual(
       [...TOOL_BLOCK_REASONS].sort(),
     );
+  });
+
+  it("PreToolUse(verify) 钩子引擎故障：验证命令不得执行且带 blockedBy", async () => {
+    const log: AgentEvent[] = [];
+    let first = true;
+    let verifyRan = false;
+    await runLoop({
+      workspace: "/tmp",
+      events: { async append(e) { log.push(e); } },
+      tools: {} as never,
+      hooks: throwingHook,
+      userMessage: "跑一次",
+      verify: { async run() { verifyRan = true; return { ok: true, results: [] }; } },
+      provider: {
+        async *stream() {
+          if (first) { first = false; yield { type: "tool_call", id: "c1", name: "verify", args: {} } as never; }
+        },
+      },
+    });
+    const results = log.filter((e): e is ToolResultEvent => e.type === "tool_result");
+    expect(results).toHaveLength(1);
+    expect(results[0]!.ok).toBe(false);
+    expect(results[0]!.output).toContain("[hook error blocked]");
+    expect(results[0]!.blockedBy).toBe("hook");
+    expect(verifyRan).toBe(false);
   });
 
   it("反面：真的工具失败不许带这一列（缺席＝走到了执行面，不是被闸拦）", async () => {

@@ -4,6 +4,20 @@
   min-width: 0;
 }
 
+/* visually-hidden 的原生 <label>（2026-12-03 评审 m3）：textarea 的表单标签关联必须是真的
+   label[for]，不能只靠 aria-label。视觉上不占位，读屏仍可读。 */
+.agent-settings-sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .agent-settings-editor label {
   color: hsl(var(--text-100));
   font-size: var(--fs-sm);
@@ -16,10 +30,15 @@
   box-sizing: border-box;
   min-height: 9em;
   resize: vertical;
-  padding: var(--space-sm);
-  border: 1px solid var(--hairline-strong, var(--hairline));
-  border-radius: var(--radius-md);
-  background: hsl(var(--bg-100));
+  padding: var(--space-sm) var(--space-md);
+  /* 不再套一层带边框的输入框（2026-12-02 业主第 6 条）。
+     原来 `border + bg-100`：卡片本身也是 bg-100，边框就变成「卡里还有一张卡」的视觉。
+     现在用 **浮起底** 区分输入区与卡片：没有边框时靠色阶表达「这里可以打字」，
+     这也是输入行的统一形制（第 2 条：输入框占满卡片宽度）。
+     焦点环仍在（:focus-visible），否则键盘用户看不出焦点在哪。 */
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
   color: hsl(var(--text-100));
   font: inherit;
   line-height: 1.55;
@@ -50,9 +69,13 @@
 .agent-role-add { display: inline-flex; align-items: center; gap: var(--space-2xs, 4px); }
 
 /* 角色名是标识符值，不是 Markdown 行内代码：同样收回中性芯片，避免暗红字读成错误。 */
-body[data-dsh-claude-style] .agent-role-section code {
+.agent-role-section code {
   color: hsl(var(--text-000));
   background: hsl(var(--bg-200));
   border-radius: var(--radius-xs);
   padding: 1px 5px;
 }
+
+/* 团队：姓名与角色并排 + 卡底右对齐主按钮（2026-12-03 业主第 3 条） */
+.team-add-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.team-add-foot { display: flex; justify-content: flex-end; padding: 12px 0 4px; }

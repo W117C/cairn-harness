@@ -15,6 +15,7 @@
 // cancel(sessionId) 只 abort 该会话的 controller；run 响应带 aborted 真值（desktop 扩展字段）。
 import { createSteeringChannel, type SteeringChannel } from "../../../../src/agent/steering-channel";
 import { realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { readFile, rm, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { readSessionView } from "../../../../src/events";
@@ -51,9 +52,18 @@ import {
   initSandbox,
   resolveProviderKind,
   setAppHooks,
+  setRecoveryMemoryAuthority,
   updateScheduleCap,
 } from "../../../../src/main/agent-runner";
-import { applyCrashRecovery, handleSessionPrefsSet, initSessionsDir, requireSessionMetadata, setSessionRootResolver } from "../../../../src/main/session-handlers";
+import {
+  applyCrashRecovery,
+  handleSessionPrefsSet,
+  initSessionsDir,
+  listSessionMetadataForRoot,
+  requireSessionMetadataForMutation,
+  setSessionRootResolver,
+  setSessionRootsProvider,
+} from "../../../../src/main/session-handlers";
 import { readSessionPreferences, type SessionPreferences } from "../../../../src/main/session-preferences";
 import { initSettingsStore, setSettingsHostDeps, store } from "../../../../src/main/settings-handlers";
 
@@ -77,13 +87,19 @@ import {
   type SessionQueueEntry,
 } from "../../../../src/main/sessions";
 import { searchSessions } from "../../../../src/main/session-search";
-import type { SessionMetadataRepository } from "../../../../src/main/session-metadata";
+import type { SessionMetadataRecord, SessionMetadataRepository } from "../../../../src/main/session-metadata";
 import { addUsageTotals, emptyUsageTotals } from "../../../../src/main/usage-ledger";
 import { scanUsageFile, type UsageFileCache } from "../../../../src/main/usage-ledger-scan";
 import { emptyUsageAnalytics, mergeUsageAnalytics, usageAnalyticsSnapshot } from "../../../../src/main/usage-analytics";
 import { readSessionLogTail } from "../../../../src/main/session-log";
 import { createHash } from "node:crypto";
 import { OrchestrationService, type OrchestrationAddress, type OrchestrationSubmitRequest, type OrchestrationControlRequest, type OrchestrationResponse } from "../../../../src/main/orchestration-service";
+import { readEventsStrict, readTeamRecords, teamLogPath } from "./team-store";
+import { createMemoryAuthority } from "./memory-authority";
+import { anonymousMemoryPrincipal, MemoryIdentityError, type MemoryPrincipal } from "../../../../src/agent/memory/principal";
+import { globalMemoryDir } from "../../../../src/agent/memory/store";
+import { projectMembers } from "../../../../src/agent/team/members";
+import { teamRoundArbiter } from "../../../../src/orchestration/round-arbiter";
 import { createWorkspaceOrchestrationBackend } from "../../../../src/main/orchestration-backend";
 
 export interface KernelHostDeps {
@@ -94,14 +110,43 @@ export interface KernelHostDeps {
   activeWorkspace: string;
   userDataDir: string; // app userData（settings/日志）
   outbox: (channel: "onEvent" | "onAsk" | "onAskDone", payload: unknown) => void;
+  /** 收束时等审计/落名的最长时间（毫秒，2026-12-07 业主裁）。
+   *  缺省 8s：sidecar 写盘卡死时不能让 controller 永远不释放——否则整个会话再也发不出消息。
+   *  测试传一个小值来验「超时也能起下一轮」。 */
+  auditSettleMs?: number;
 }
+
+/** 有界等待：任务完成（成功或失败都算有结果）或到点，先到者。
+ *  true = 有结果；false = 超时（含「预算已耗尽」）。调用方据此决定是否放弃这条 sidecar 写的**等待**。
+ *  纯函数（无 IO），可直接判卷；生产值见 KernelHostDeps.auditSettleMs。
+ *
+ *  `ms <= 0` ⇒ 立即 false，**不再等任务**（2026-12-07 抓到：第一版在这里退化成无界等待——
+ *  前一段吃完全部预算后，后一段反而永远等下去，总预算形同虚设）。 */
+export function settleWithin(task: Promise<unknown> | undefined, ms: number): Promise<boolean> {
+  if (task === undefined) return Promise.resolve(true);
+  if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const finish = (value: boolean): void => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    void task.then(() => { clearTimeout(timer); finish(true); }, () => { clearTimeout(timer); finish(true); });
+  });
+}
+
+export const DEFAULT_AUDIT_SETTLE_MS = 8_000;
 
 export interface KernelHost {
   /** 会话模式（sessionId 在场）时工作区/日志路径由归属表给出并以 over 第一优先注入；
    *  非会话模式原样透传（M2 语义逐字不变）。aborted 增强字段（desktop 扩展，不进 ipc-protocol 类型）：
    *  当且仅当该会话的 per-session controller 被 abort 时为 true——判定在包装返回处做。 */
   run(req: RunRequest & { workspace?: string }): Promise<RunResponse & { aborted?: boolean }>;
-  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always"): boolean;
+  decide(askId: string, approved: boolean, scope?: "once" | "session_kind" | "always", reason?: "user" | "superseded"): boolean;
+  /** 排队消息播报（2026-12-07 运行状态第二批）：只记长度，不触发生成。 */
+  queueHint(sessionId: string, count: number, workspace?: string): Promise<boolean>;
   /** 会话级取消（M3 T2 接管 T1 的缝）：只 abort 匹配工作区的会话在跑 run 的 AbortController；
    *  该会话不在运行 ⇒ { ok:false, error:"会话不在运行" }。不再走 M2 全局缝 handleRunCancel
    *  （那只认最后注册的 interactiveRunAbort——并发会话下取消的是最后启动的那场，杀错对象）。 */
@@ -119,7 +164,7 @@ export interface KernelHost {
   /** 读 worker worktree 的 diff（`diff_ref`）：路径/基线先过形状闸，绝不接受任意路径。 */
   worktreeDiff(ref: string, workspace?: string): Promise<{ ok: true; stat: string; patch: string; files: string[] } | { ok: false; error: string }>;
   /** 全工作区合并的会话清单，每条带 workspace 归组标记（T3 分组侧栏的数据源）；
-   *  并合并单例 sidecar 的 pinned/archived/projectId（与写路径同源，见实现处注释）。 */
+   *  并按每个会话自己的根合并 pinned/archived/projectId（见实现处注释）。 */
   listSessions(): Promise<(SessionInfoPayload & { workspace: string })[]>;
   sessionPrefsSet(sessionId: unknown, prefs: unknown, workspace?: unknown): Promise<{ ok: boolean; error?: string }>;
   /** v14：跨全部已登记工作区的用量账本（只读；不触发 openSession 的恢复/漂移副作用）。
@@ -129,8 +174,9 @@ export interface KernelHost {
   orchestrationSubmit(request: OrchestrationSubmitRequest): Promise<OrchestrationResponse>;
   orchestrationControl(request: OrchestrationControlRequest): Promise<OrchestrationResponse>;
   orchestrationClose(): Promise<void>;
-  /** v15：读该会话日志尾部（只读；会话归属由本 host 解析——不接受渲染层传路径）。 */
-  sessionLog(id: string, tailLines?: number): Promise<SessionLogPayload>;
+  /** v15：读该会话日志尾部（只读；会话归属由本 host 解析——不接受渲染层传路径）。
+   *  v56：显式 workspace 优先（同 id 跨工作区时归属歧义 fail-closed）。 */
+  sessionLog(id: string, tailLines?: number, workspace?: string): Promise<SessionLogPayload>;
   /** v18：会话正文全文检索（只读；工作区归属由本 host 解析——渲染层不传路径）。
    *  结果是三态（ok / partial / unavailable）：「没量到」不许被折成「没有匹配」。 */
   sessionSearch(
@@ -161,7 +207,7 @@ export interface KernelHost {
   /** 读回会话事件并登记归属/漂移基线；workspace 缺省时按归属表 → 全工作区扫描解析。
    *  返回值带 running（desktop 扩展字段，同 aborted 先例不动 ipc-protocol 必填面）：
    *  main 侧 runControllers 实况——渲染层开会对账用（换实例后旧标记没有主人，真值只在 main）。 */
-  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: import("../../../../src/events").SessionRef; view: import("../../../../src/events").SessionView; running: boolean; startedAt?: number }>;
+  openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: import("../../../../src/events").SessionRef; view: import("../../../../src/events").SessionView; running: boolean; startedAt?: number; runId?: string }>;
   /** 在跑会话数（per-session runController 键数）——§3.3 退出告知闸的判据（main 内直调，不经 IPC）。 */
   runningCount(): number;
   hasWorkspace(workspace: string): boolean;
@@ -345,25 +391,42 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
     dataDir: join(deps.userDataDir, "orchestration"), allowedWorkspaces: () => workspaces,
     sessionExists: (workspace, sessionId) => sessionExists(join(workspace, ".agent", "sessions"), sessionId),
     backendFor: address => createWorkspaceOrchestrationBackend(address.workspace, join(deps.userDataDir, "orchestration-backends", createHash("sha256").update(JSON.stringify(address)).digest("hex"))),
+    // 一轮的自动仲裁（发言权的引擎调用点）：名单从团队事件日志投影；**没有成员就没有仲裁器**
+    // ⇒ 引擎行为与今天逐字一致（零团队 = 零干预）。
+    roundArbiterFor: async () => {
+      const records = await readTeamRecords(teamLogPath(deps.userDataDir)).catch(() => []);
+      if (records.length === 0) return null;
+      const roster = projectMembers(records, "read-only");
+      if (roster.members.length === 0) return null;
+      return teamRoundArbiter({ members: roster.members.map((m) => ({ id: m.id, role: m.role })) });
+    },
   });
   // 会话根按工作区解析（spec §4.1）：与 CLI 同根 <ws>/.agent/sessions。
   // 单例 initSessionsDir 仍指 activeWorkspace：core 里 requireSessionsDir 的兜底路径
-  // （压缩/调度器等未接线通道）需要一个 coherent 根；本文件的所有会话 IO 都显式传 root，不依赖它。
+  // （压缩/调度器等未接线通道）需要一个 coherent 根；本文件的所有会话 IO 都显式传 root，
+  // metadata 也按 root 取各自卷，装配根只是其中一卷。
   const wsRoot = (ws: string) => join(ws, ".agent", "sessions");
   initSessionsDir(wsRoot(activeWorkspace));
-  const sessionMetadata = requireSessionMetadata();
+  setSessionRootsProvider(() => workspaces.map(wsRoot));
   // 审计是 sidecar，不是主任务：写失败明确出声，不把已成功的打开/run 反签为失败。
   // 读侧仍由 repository 抛错，坏档不能被折成空数据。
   const writeSessionAudit = async (
     id: string,
+    sessionsRoot: string,
     method: "recordResumeAttempt" | "markViewed" | "markActive" | "markIdle",
   ): Promise<void> => {
-    try { await sessionMetadata[method](id); }
+    try { await (await requireSessionMetadataForMutation(id, sessionsRoot))[method](id); }
     catch (error) {
       console.warn(`[session-audit] ${id} ${method} 写入失败（主任务继续，审计未记录）:`, error instanceof Error ? error.message : String(error));
     }
   };
-  initMemoryHome(join(deps.userDataDir, "memory"));
+  // Resolve once: core lifecycle writes and this authority must use the same lock key,
+  // including the M2D_MEMORY_HOME override.
+  const memoryHome = globalMemoryDir();
+  initMemoryHome(memoryHome);
+  const memoryAuthority = createMemoryAuthority({ teamLogPath: teamLogPath(deps.userDataDir), memoryHome });
+  // 恢复发生在下一次新 run 之前，必须在宿主创建权威的同一刻注册，不能等某场 run 再带入。
+  setRecoveryMemoryAuthority(memoryAuthority);
   // settings 存储挂 userData（task-3-brief 把这一行记在 setSettingsHostDeps 名下——实测
   // settings-handlers 的存储走独立出口 initSettingsStore(filePath)，宿主依赖面另两个回调：
   // provider 判定与 run 同源（resolveProviderKind），并发上限变更转发调度器缓存（updateScheduleCap）。
@@ -423,7 +486,12 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   // 但它**不能跨 run 泄漏**成「下一轮的首条任务」——盒子里没被取走的插话随 run 收束一起丢弃，
   // 不会静默变成另一个任务的指令（`steering-channel` 头注释同一条纪律）。
   const runSteering = new Map<string, SteeringChannel>();
-  const runControllers = new Map<string, { controller: AbortController; workspace: string }>();
+  /** 2026-12-07（运行状态第二批）：该会话待发（已排队）条数。渲染层播报（queueHint）。
+   *  与 steering 同权：loop 在自动返修/goal 续跑前把两者都当成「用户在等」。 */
+  const queuedByLogPath = new Map<string, number>();
+  // runId（2026-12-07 第一批 b）：每一轮 run 的身份。run_started/run_finished 事件、run 响应与
+  // openSession 回包都带它——渲染层据此判「这个终态是不是我当前这一轮」（迟到的旧终态不摘新旗）。
+  const runControllers = new Map<string, { controller: AbortController; workspace: string; runId: string }>();
   let transientRuns = 0;
   /** v14 用量账本的单文件缓存：跨面板开合复用，文件变了（size/mtime）才重读。 */
   const usageCache: UsageFileCache = new Map();
@@ -468,6 +536,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       if (logPath !== undefined) ownAppends.set(logPath, (ownAppends.get(logPath) ?? 0) + 1);
       const sid = (e as { session_id?: unknown }).session_id;
       deps.outbox("onEvent", withWorkspace(e, typeof sid === "string" ? sid : undefined));
+    },
+    onTurnBoundary: (event, sessionId) => {
+      deps.outbox("onEvent", withWorkspace({ ...event, session_id: sessionId, ts: Date.now() }, sessionId));
     },
     onAsk: (p) => deps.outbox("onAsk", withWorkspace(p, p.sessionId)),
     onAskOutcome: (p) => deps.outbox("onAskDone", p),
@@ -611,7 +682,10 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         // 非会话模式：临时日志，无归属无漂移无可取消缝；plan 覆盖仍随请求透传。
         transientRuns++;
         try {
-          return await handleAgentRun(req, req.planRequired !== undefined ? { planRequired: req.planRequired } : {});
+          return await handleAgentRun(req, {
+            memoryPrincipal: anonymousMemoryPrincipal("session"), memoryAuthority,
+            ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
+          });
         } finally {
           transientRuns--;
         }
@@ -621,26 +695,69 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         return { ok: false, accepted: false, error: OTHER_WORKSPACE_RUN };
       }
       const ws = await resolveSessionWs(sessionId, req.workspace);
-      const logPath = pathOf(wsRoot(ws), sessionId);
+      const root = wsRoot(ws);
+      const logPath = pathOf(root, sessionId);
+      // 显式工作区必须落在这条会话**自己的**根里：同 id 跨工作区是合法语义，但会话已在别处
+      // 存在、本根却没有 ⇒ core 会在这里 createEventLog，把消息写进另一个项目的日志（幽灵会话）。
+      // 归属未知（盘上哪儿都没有 = 新建会话）照常放行。只在 run 收口，不动全局解析：
+      // 删除/归档/重命名等通道的「按显式根操作」语义不在这里重判。
+      if (req.workspace !== undefined && !(await sessionExists(root, sessionId))) {
+        for (const other of workspaces) {
+          if (other !== ws && await sessionExists(wsRoot(other), sessionId)) {
+            return { ok: false, accepted: false, error: `会话 ${sessionId} 不属于工作区 ${ws}（它在另一个工作区里），已拒绝写入` };
+          }
+        }
+      }
       // 会话级 worktree 隔离（§3.7 · G4）：隔离会话的 run 工作区 = 它自己那棵 worktree
       // （工具 cwd / 写面 / 验证全在里面，主 checkout 不被并行会话踩）。会话存储**不受影响**：
       // logPath 已显式钉在主 checkout 侧，而 worktree 里的 `.agent` 是指回主 checkout 的 symlink
       // ⇒ 权限表/记忆/配置/会话根仍是同一份（这正是「配置跨面共享」那一环，缺了隔离会话就成活孤岛）。
       const runWs = (await isSessionIsolated(ws, sessionId)) ? sessionWorktreePath(ws, sessionId) : ws;
       if (await externalDrift(logPath)) return { ok: false, accepted: false, error: DRIFT_ERROR };
-      // canonical controller 覆盖 run 与审计收束：旧 run 的 idle 尚未写完时不接受下一代。
-      // 否则 core 已释放日志、旧 finally 仍在写 sidecar，可能把新 run 标成空闲。
+      // 身份只从原始会话日志的有效投影解析；严格读只在 ENOENT 时返回空历史，
+      // 坏尾行与合法 JSON 非事件都不能被 replay 的降级容错折成 anonymous。
+      const events = await readEventsStrict(logPath);
+      let memoryPrincipal: MemoryPrincipal;
+      try {
+        memoryPrincipal = await memoryAuthority.resolveSession(events);
+      } catch (error) {
+        if (error instanceof MemoryIdentityError) return { ok: false, error: error.message };
+        throw error;
+      }
+      // Identity resolution performs async IO. Recheck and reserve only after it completes,
+      // with no await between the two, so concurrent callers cannot both become the owner.
+      const controller = new AbortController();
       const existing = runControllers.get(sessionId);
       if (existing !== undefined) return { ok: false, accepted: false, error: existing.workspace === ws ? "session already running or being deleted" : OTHER_WORKSPACE_RUN };
-      const controller = new AbortController();
-      runControllers.set(sessionId, { controller, workspace: ws });
-      runStartedAt.set(sessionId, Date.now());
+      const runId = randomUUID();
+      const startedAt = Date.now();
+      runControllers.set(sessionId, { controller, workspace: ws, runId });
+      runStartedAt.set(sessionId, startedAt);
+      // 运行开始**当场**推送（在下面第一个 await 之前）：渲染层从这一拍起就知道「哪一轮在跑」，
+      // 不再靠「谁最后发了消息」猜。run_started/run_finished 是 push-only 合成事件（同 session_titled），
+      // 不落 JSONL、不进漂移计数——它们是界面状态，不是对话事实。
+      deps.outbox("onEvent", {
+        workspace: ws,
+        type: "run_started",
+        session_id: sessionId,
+        run_id: runId,
+        ts: startedAt,
+      });
       // 插话盒随 run 建：收件箱是 per-run 的（见上方 runSteering 处注释）。
-      const steering = createSteeringChannel();
+      // 2026-12-07（运行状态第二批）：size() 把「排队消息」也算进去——默认回车已经是排队，
+      // 主进程看不到那条消息本身；只有长度，所以让闸读同一格（插话 + 队列）。
+      const baseSteering = createSteeringChannel();
+      const steering: SteeringChannel = {
+        push: baseSteering.push,
+        take: baseSteering.take,
+        size: () => baseSteering.size() + (queuedByLogPath.get(logPath) ?? 0),
+      };
       runSteering.set(sessionId, steering);
       // 空会话前提在 run 前拍下（落名参数与原时序同参）。
       const wasEmptySession = (await statSession(logPath))?.size === 0;
       let settledOk = false;
+      // 2026-12-07（运行状态第二批）：用户亲手拒绝过 ⇒ 终态 denied（不是 failed）。
+      let deniedByUser = false;
       let accepted = false;
       let activeAudit: Promise<void> | undefined;
       // 落名 promise 挂变量：finally（controller 守卫块）里等待它——run 应答返回前标题已可查询
@@ -649,14 +766,15 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       let titlePromise: Promise<void> | undefined;
       try {
         const res = await handleAgentRun(req, {
-          sessionId, logPath, workspace: runWs, signal: controller.signal, steering,
+          sessionId, logPath, workspace: runWs, signal: controller.signal, steering, runId,
+          memoryPrincipal, memoryAuthority,
           ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
           onEvent: (event) => {
             // 只有本 run 真正接收了主面用户轮才记 active；请求校验/busy 拒绝没有这拍。
             if (!accepted && event.type === "user_message" &&
               (!("agent_id" in event) || event.agent_id === undefined) && runControllers.get(sessionId)?.controller === controller) {
               accepted = true;
-              activeAudit = writeSessionAudit(sessionId, "markActive");
+              activeAudit = writeSessionAudit(sessionId, root, "markActive");
               // 第十八遍：首条消息自动命名——空会话（wasEmptySession，run 前拍下）才出手。
               // **落名时机（2026-11-07 真机实证改）**：挪到「run 真正接收用户轮」这一拍异步落，
               // 不再在起跑前抢先落名——此前请求校验/模型解析失败（resolveRunModel 抛
@@ -665,7 +783,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
               // 与原纪律同式）。落名后 push-only 合成事件（同收束终态先例，不落 JSONL）让渲染层
               // 秒级刷新侧栏标题。controller 注册时序不动（demo 剧本 21ms 收束的观察窗约束仍成立：
               // user_message 是 run 的第一拍，早于任何模型输出）。
-              titlePromise = autoTitleFirstMessage(requireSessionMetadata(), sessionId, wasEmptySession, req.message)
+              titlePromise = requireSessionMetadataForMutation(sessionId, root)
+                .then((metadataForRun) => autoTitleFirstMessage(metadataForRun, sessionId, wasEmptySession, req.message))
                 .then((titled) => {
                   if (titled !== null) {
                     deps.outbox("onEvent", withWorkspace({ type: "session_titled", session_id: sessionId, title: titled, ts: Date.now() }, sessionId));
@@ -676,36 +795,68 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           },
         });
         settledOk = res.ok === true;
-        // aborted 真值（desktop 扩展字段，不动 ipc-protocol 类型）：当且仅当本会话 controller 被 abort
-        return { ...res, accepted, ...(controller.signal.aborted ? { aborted: true } : {}) };
+        deniedByUser = res.denied === true;
+        // aborted / runId：desktop 扩展字段（aborted 不动 ipc-protocol 必填面；runId 自 v87 进协议）。
+        // runId 让渲染层的 begin/finish 用同一个身份：响应里的 runId = run_started 事件里的 runId。
+        return { ...res, accepted, runId, ...(controller.signal.aborted ? { aborted: true } : {}) };
       } finally {
-        if (runControllers.get(sessionId)?.controller === controller) {
-          await activeAudit;
-          if (titlePromise !== undefined) await titlePromise;
-          if (accepted) await writeSessionAudit(sessionId, "markIdle");
+        const owns = runControllers.get(sessionId)?.controller === controller;
+        // 终态推送必须发生在**任何 await 之前**（业主 2026-12-07 抓「失败后转圈不停」）：
+        // 审计写盘 / 首条消息落名 / markIdle 都是 sidecar 收尾，慢一拍不该拖住界面收旗。
+        // push-only 合成事件（同 session_titled）：不落 JSONL、不进漂移计数。
+        deps.outbox("onEvent", {
+          workspace: ws,
+          type: "run_finished",
+          session_id: sessionId,
+          run_id: runId,
+          // 不带 agent_id：主会话终态；带 agent_id 的形状属于 worker 子流。
+          status: controller.signal.aborted ? "cancelled" : deniedByUser ? "denied" : settledOk ? "done" : "failed",
+          // denied 只表示「这一轮按用户的拒绝收束」，不表示出错；渲染层据此给「换个办法继续」。
+          ts: Date.now(),
+        });
+        if (owns) {
+          // 摘旗放在审计**之后**（session-audit-lifecycle 的不变量）：旧 run 的 markIdle
+          // 必须在它仍持有 controller 时写，否则同一拍起跑的新 run 会被标成 idle。
+          // 但三段桥接共用一个**总预算**（2026-12-07 业主裁）：sidecar 写盘卡死时不能让
+          // controller 永远不释放（那会让整个会话再也发不出消息），也不能按段叠加——
+          // 三段各给一份预算的最坏耗时是 3×settleMs。这里按一个 deadline 往下扣：
+          // activeAudit → titlePromise → markIdle 保持**顺序**（markActive 不能晚于 markIdle），
+          // 但每段只领剩余预算；前一卡死则后续不再等（剩余 0 ⇒ 立即放行）。
+          const settleMs = deps.auditSettleMs ?? DEFAULT_AUDIT_SETTLE_MS;
+          const auditDeadline = Date.now() + settleMs;
+          const remaining = (): number => Math.max(0, auditDeadline - Date.now());
+          await settleWithin(activeAudit, remaining());
+          await settleWithin(titlePromise, remaining());
+          if (accepted) {
+            // markIdle 仍在持有 controller 时开始写（不变量）；超时后仅放弃等待。
+            // 超时后已经开始的这次写入可能迟到落盘，影响限于 sidecar 的 idleSince 一字段，
+            // 不参与任何运行态/权限/路由判定（runId + run_finished 才是运行态真相）。
+            await settleWithin(writeSessionAudit(sessionId, root, "markIdle"), remaining());
+          }
+          // 无论如何摘旗（业主 2026-12-07）：超时不能把下一轮永久挡在门外。
           runControllers.delete(sessionId);
           runStartedAt.delete(sessionId);
           runSteering.delete(sessionId); // 未取走的插话随 run 一起丢弃（不跨 run 变成「首条任务」）
         }
-        // 收束补发合成终态（push-only，不落 JSONL、不进漂移计数）：main-session 的 run 只发业务
-        // 事件、从不发 agent_status——渲染层摘「运行中」只认终态 agent_status 或自家 run promise
-        // 的 finally。用户切走会话后（非活动事件路径点灯）run 收束时两条路都不经过 ⇒ 运行标记
-        // 永久卡住，send() 判「运行中」只入队不派发（owner 实证 2026-10-15：main 侧 cancel 已
-        // 「会话不在运行」，渲染层仍在转、消息卡队列）。此推送经 deps.outbox → 全窗口到达每个
-        // 活实例，任何来源的陈旧 running 标记都被摘掉；形状与 worker 的 agent_status 一致。
-        deps.outbox("onEvent", {
-          workspace: ws,
-          type: "agent_status",
-          // 不带 agent_id：它是主会话终态，而渲染层把任何带 agent_id 的 agent_status 当 worker 子流
-          // （isMainSessionTerminalEvent 会返回 false），运行旗永远摘不掉。
-          session_id: sessionId,
-          status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
-          ts: Date.now(),
-        });
         await refreshSnapshot(logPath, true); // 收束读数不稳时保留旧基线，由下一轮按路径归因。
       }
     },
-    decide: (askId, approved, scope) => handleAgentDecide(askId, approved, scope),
+    decide: (askId, approved, scope, reason) => handleAgentDecide(askId, approved, scope, reason),
+    // 2026-12-07（运行状态第二批）：排队消息播报。渲染层每次入队/出队都报长度；
+    // loop 的自动返修/goal 续跑把「还有排队消息」当成用户在等（与 steering 盒同权）。
+    // 返回 true 只表示记下了；没有在跑的 run 也回 true（下一轮起跑时读最新值）。
+    queueHint: async (sessionId, count, workspace) => {
+      if (typeof sessionId !== "string" || sessionId.trim() === "" || !Number.isSafeInteger(count) || count < 0) return false;
+      try {
+        const ws = await resolveSessionWs(sessionId, workspace, false);
+        const key = pathOf(wsRoot(ws), sessionId);
+        if (count === 0) queuedByLogPath.delete(key);
+        else queuedByLogPath.set(key, count);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     // 会话级取消（M3 T2）：abort 该会话在跑 run 的 controller（经 RunOverrides.signal 全语义收束）；
     // 不在跑 ⇒ fail-visible。M2 全局缝 handleRunCancel 不再经此出口（并发会话下它杀的是最后启动的 run）。
     cancel: (sessionId, workspace) => controlRun(sessionId, workspace, (controller) => {
@@ -735,21 +886,19 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       }
     },
     listSessions: async () => {
-      // pinned/archived/projectId 合并（第三遍真机复检勘定）：core listSessions 只在传 metadataById
-      // 时合并 sidecar 组织字段；此前这里不传 ⇒ 固定/归档**写入成功但清单读回永久丢**——真机实证：
-      // 行菜单点「固定」后 sidecar 已写 pinned:true，菜单文案不翻、「已固定」筛选恒空。
-      // sidecar 单例根 = 装配根（上方 initSessionsDir；写路径 setPinned/setArchived 同指此根），
-      // 读侧同源合并即闭环；id 为 host 级唯一（createSession 秒级定名），跨根误命中不可能。
-      // 边界如实记：写入路径仍走单例根（T3 工作区切换前的既有形态），非装配根会话的组织动作在
-      // 写路径 fail-loud（requireExistingSession 拒「会话不存在」），不在读侧静默造数。
-      const records = await requireSessionMetadata().list();
-      const metadataById = new Map(records.map((record) => [record.id, record]));
+      // 组织字段按各自会话根读取：每个根一份 `session-metadata.json`，同 id 不再共用记录。
+      // 旧版装配根全局卷只在 id 唯一归属某个根时回退；无 `workspaceScoped` 标记的重复 id
+      // 仍保持不确定，不能把旧记录冒充给任一新根。
       const out: (SessionInfoPayload & { workspace: string })[] = [];
       const scopedPrefs = new Map<SessionInfoPayload, SessionPreferences>();
+      const recordByRow = new Map<SessionInfoPayload, SessionMetadataRecord>();
       for (const ws of workspaces) {
+        const root = wsRoot(ws);
+        const records = await listSessionMetadataForRoot(root);
+        const metadataById = new Map(records.map((record) => [record.id, record]));
         // 隔离标记读侧现算（目录存在即真）：不落 sidecar、不进事件流 ⇒ 也不会有第二份会漂的状态。
         const isolated = new Set(await listIsolatedSessions(ws));
-        const infos = await listSessionsInRoot(wsRoot(ws), metadataById);
+        const infos = await listSessionsInRoot(root, metadataById);
         // 有界并发读偏好 sidecar（上限 32），防止数百条会话同时 open 撞上 macOS GUI 进程默认 fd 软限。
         const prefs: (SessionPreferences | null)[] = new Array(infos.length).fill(null);
         const concurrency = Math.min(32, infos.length);
@@ -758,28 +907,31 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           Array.from({ length: concurrency }, async () => {
             while (nextIdx < infos.length) {
               const cur = nextIdx++;
-              prefs[cur] = await readSessionPreferences(pathOf(wsRoot(ws), infos[cur]!.id));
+              prefs[cur] = await readSessionPreferences(pathOf(root, infos[cur]!.id));
             }
           }),
         );
         for (const [index, info] of infos.entries()) {
           const row = { ...info, workspace: ws, ...(isolated.has(info.id) ? { isolated: true } : {}) };
           out.push(row);
+          const record = metadataById.get(info.id);
+          if (record !== undefined) recordByRow.set(row, record);
           if (prefs[index] !== null && prefs[index] !== undefined) scopedPrefs.set(row, prefs[index]!);
         }
       }
-      // 同 id 跨工作区（秒级时间戳撞名）：无法判断这份 sidecar 属于哪一边 ⇒ 两边都不套组织字段，
-      // 而不是把 A 的 pinned/title 套到 B（也不能因此让所有项目会话都失去标题）。
+      // 同 id 跨工作区：已按根落卷的记录各归各行；只有迁移前没有 root 标记的旧记录仍是
+      // 不确定来源，此时宁可隐去组织字段，也不把 A 的 pinned/title 套到 B。
       const counts = new Map<string, number>();
       for (const s of out) counts.set(s.id, (counts.get(s.id) ?? 0) + 1);
       for (const s of out) {
-        if ((counts.get(s.id) ?? 0) > 1 || scopedPrefs.has(s)) {
-          delete s.model;
-          delete s.thinking;
-          Object.assign(s, scopedPrefs.get(s));
-        }
-        if ((counts.get(s.id) ?? 0) > 1) {
+        const duplicate = (counts.get(s.id) ?? 0) > 1;
+        const record = recordByRow.get(s);
+        if (duplicate && record !== undefined && record.workspaceScoped !== true) {
           const mutable = s as unknown as Record<string, unknown>;
+          delete mutable.model;
+          delete mutable.thinking;
+          delete mutable.surfaceMode;
+          delete mutable.mode;
           delete mutable.title;
           delete mutable.pinned;
           delete mutable.archived;
@@ -788,6 +940,13 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           delete mutable.archivedAt;
           delete mutable.idleSince;
           delete mutable.resumeAttempts;
+        }
+        if (scopedPrefs.has(s)) {
+          delete s.model;
+          delete s.thinking;
+          delete s.surfaceMode;
+          delete s.mode;
+          Object.assign(s, scopedPrefs.get(s));
         }
       }
       return out;
@@ -846,9 +1005,9 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // 工作区归属由 host 自己判：渲染层传的是工作区名，不是路径（路径面是泄露面）。
       const known = workspaces.find((ws) => ws === workspace);
       if (known === undefined) {
-        return { kind: "unavailable", reason: "workspace-unknown", detail: `工作区未登记：${workspace}` };
+        return { kind: "unavailable", reason: "workspace-unknown", detail: `项目未添加：${workspace}` };
       }
-      const records = await requireSessionMetadata().list();
+      const records = await listSessionMetadataForRoot(wsRoot(known));
       const metadataById = new Map(records.map((record) => [record.id, record]));
       return await searchSessions({
         root: wsRoot(known),
@@ -858,9 +1017,10 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         ...(options?.maxSessions !== undefined ? { maxSessions: options.maxSessions } : {}),
       });
     },
-    sessionLog: async (id, tailLines) => {
+    sessionLog: async (id, tailLines, workspace) => {
       try {
-        const ws = await resolveSessionWs(id);
+        // 显式 workspace 优先：同 id 跨工作区时不让「查看日志」因归属歧义变成一条无解释的错误。
+        const ws = await resolveSessionWs(id, workspace);
         const root = wsRoot(ws);
         // 只认**真会话**：只读该文件首行判 sidecar（评审修：不要为看一眼日志扫全目录数行）。
         if (!(await isSessionInRoot(root, id))) return { ok: false, error: `会话不存在: ${id}` };
@@ -874,11 +1034,13 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
     sessionWorktree: async (req) => {
       const kind = req.kind;
       const sessionId = req.sessionId;
+      // 显式 workspace 优先：同 id 跨工作区时归属解析会歧义 fail-closed，而侧栏知道这一行属于哪。
+      const ws = await resolveSessionWs(sessionId, req.workspace);
       // 在跑就拒（fail-visible）：合并/丢弃会动这棵树与主 checkout，run 正在里面写。
-      if (runControllers.has(sessionId)) {
+      // 只拒**这条根里的这一场**：同 id 在另一工作区跑，不能挡住这里的工作区操作。
+      if (runControllers.get(sessionId)?.workspace === ws) {
         return { ok: false, error: "这条会话正在运行——先等它收束或取消，再动它的工作区" };
       }
-      const ws = await resolveSessionWs(sessionId);
       if (kind === "create") {
         const r = await createSessionWorktree(ws, sessionId, req.title?.trim() || sessionId);
         if (r.ok) console.log(`[worktree] 会话 ${sessionId} 已隔离：${r.path ?? "?"}（分支 ${r.branch ?? "?"}）`);
@@ -897,7 +1059,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       // 显式传工作区（与 getState 的 workspace 同源）：activeWorkspace 是构造期固定的默认值，
       // 用户切项目后 getState 列的是新工作区的孤儿；拿 activeWorkspace 去删会删错仓/找不到。
       const ws = canonicalWorkspacePath(workspace ?? activeWorkspace);
-      if (!workspaces.includes(ws)) return { ok: false, error: `工作区未登记：${ws}` };
+      if (!workspaces.includes(ws)) return { ok: false, error: `项目未添加：${ws}` };
       const r = await cleanOrphanWorktree(ws, name, { ownedAgentIds: new Set(ownedWorktreeAgentIds()) });
       return r.removed ? { ok: true } : { ok: false, error: r.error ?? "worktree 清理失败" };
     },
@@ -905,7 +1067,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       const parsed = parseWorktreeRef(ref);
       if (parsed === null) return { ok: false, error: "diff_ref 形状非法（只认 .agents/wt-<id>@<hex>）：" + ref };
       const ws = canonicalWorkspacePath(workspace ?? activeWorkspace);
-      if (!workspaces.includes(ws)) return { ok: false, error: `工作区未登记：${ws}` };
+      if (!workspaces.includes(ws)) return { ok: false, error: `项目未添加：${ws}` };
       const wt = join(ws, parsed.worktree);
       const prefix = join(ws, ".agents") + sep;
       if (!wt.startsWith(prefix)) return { ok: false, error: "diff_ref 逃出 .agents： " + ref };
@@ -997,22 +1159,24 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       const ws = await resolveSessionWs(id, workspace);
       const root = wsRoot(ws);
       if (!(await sessionExists(root, id))) throw new Error(`会话不存在: ${id}`);
-      await writeSessionAudit(id, "recordResumeAttempt");
+      await writeSessionAudit(id, root, "recordResumeAttempt");
       const logPath = pathOf(root, id);
       // M3c 崩溃恢复随开随扫（M2 handleSessionOpen 同语义，显式 logPath 化——补发的 failed(interrupted)
       // 不经 onEvent 通道，但在下面的基线刷新之后落盘 ⇒ 计入基线，不污染归因）。
       await applyCrashRecovery(logPath);
       const events = await readSessionEvents(root, id);
       await refreshSnapshot(logPath); // open 即基线（含补发行）
-      await writeSessionAudit(id, "markViewed");
+      await writeSessionAudit(id, root, "markViewed");
       // running 实况（desktop 扩展字段）：渲染层开会对账——换实例后的新渲染层靠这条把陈旧的
       // 「运行中」标记收敛到 main 真值（真在跑 ⇒ 补上；已收束 ⇒ 摘掉）。收束补发终态是正路，
       // 这条是开一条会话就自愈一次的兜底（两者互不依赖）。
-      // startedAt：这一轮 run 的起点（渲染层换实例后秒表接着真值算；不在场 = 起点未知）
+      // runId（v87）：真在跑时把**这一轮的身份**一并给回去——渲染层据此把本地记录认成同一轮
+      // （秒表接真起点、迟到的旧终态不摘新旗）。startedAt 缺席 = 起点未知。
       const session = { workspace: ws, sessionId: id };
       const view = await readSessionView(session, root);
-      const running = runControllers.get(id)?.workspace === ws;
-      return { events, session, view, running, ...(running ? { startedAt: runStartedAt.get(id) } : {}) };
+      const live = runControllers.get(id);
+      const running = live?.workspace === ws;
+      return { events, session, view, running, ...(running && live !== undefined ? { startedAt: runStartedAt.get(id), runId: live.runId } : {}) };
     },
     queueGet: async (sessionId, workspace) => {
       const ws = await resolveSessionWs(sessionId, workspace);
@@ -1040,19 +1204,18 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
         forgetBackgroundTasks(logPath, renamedTo === undefined ? undefined : pathOf(wsRoot(ws), renamedTo));
         drift.delete(logPath);
         usageCache.delete(logPath);
-        // 其他工作区的同名会话可能仍用这个计数做漂移归因。
-        if (!workspaces.some((other) => drift.has(pathOf(wsRoot(other), sessionId)))) {
-          ownAppends.delete(sessionId);
-        }
+        ownAppends.delete(logPath);
+        queuedByLogPath.delete(logPath);
         return;
       }
       owner.delete(sessionId);
-      ownAppends.delete(sessionId);
       for (const ws of workspaces) {
         const logPath = pathOf(wsRoot(ws), sessionId);
         forgetBackgroundTasks(logPath, renamedTo === undefined ? undefined : pathOf(wsRoot(ws), renamedTo));
         drift.delete(logPath);
         usageCache.delete(logPath);
+        ownAppends.delete(logPath);
+        queuedByLogPath.delete(logPath);
       }
     },
   };

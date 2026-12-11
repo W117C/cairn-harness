@@ -35,7 +35,9 @@ import { isSessionId } from "./session-id";
 import { FeedbackStore, type FeedbackRating, type ResolvedFeedback } from "./feedback";
 import { PinStore } from "./pins";
 import { store } from "./settings-handlers";
-import { writeSessionPreferences } from "./session-preferences";
+import { writeSessionPreferences, type SessionPreferencesPatch } from "./session-preferences";
+import { isDefaultPermissionMode, type PermissionMode } from "../permissions/modes";
+import { isSessionSurfaceMode, type SessionSurfaceMode } from "../surface-mode";
 
 // ---- M1e：会话列表 IPC（会话目录由 index.ts 初始化；headless 脚本未初始化 → 未配置错误） ----
 let sessionsDir: string | null = null;
@@ -43,6 +45,12 @@ let projects: ProjectRegistry | null = null;
 let metadata: SessionMetadataRepository | null = null;
 let feedback: FeedbackStore | null = null;
 let pins: PinStore | null = null;
+// 多根桌面：显式会话根有自己的 sidecar；装配根仍复用带自定义路径的全局实例。
+// 同名 id 在两个项目里必须各有各的 pins/feedback 卷，不能因为文件名相同就共卷。
+const feedbackByRoot = new Map<string, FeedbackStore>();
+const pinsByRoot = new Map<string, PinStore>();
+const metadataByRoot = new Map<string, SessionMetadataRepository>();
+let sessionRootsProvider: (() => readonly string[]) | null = null;
 
 export interface SessionRepositoryPaths {
   projectRegistryPath?: string;
@@ -56,6 +64,10 @@ export interface SessionRepositoryPaths {
 /** shell 启动时初始化会话目录与 CX-01 组织仓库。生产路径由 userData 显式传入。 */
 export function initSessionsDir(dir: string, paths: SessionRepositoryPaths = {}): void {
   sessionsDir = dir;
+  feedbackByRoot.clear();
+  pinsByRoot.clear();
+  metadataByRoot.clear();
+  sessionRootsProvider = null;
   projects = new ProjectRegistry(paths.projectRegistryPath ?? join(dir, "projects.json"));
   metadata = new SessionMetadataRepository(paths.sessionMetadataPath ?? join(dir, "session-metadata.json"));
   feedback = new FeedbackStore(paths.feedbackPath ?? join(dir, "feedback.jsonl"));
@@ -111,6 +123,180 @@ export function requireSessionMetadata(): SessionMetadataRepository {
   return metadata;
 }
 
+/** 宿主登记全部会话根，供旧全局 metadata 的唯一归属回退判定使用。 */
+export function setSessionRootsProvider(fn: (() => readonly string[]) | null): void {
+  sessionRootsProvider = fn;
+}
+
+/** 显式会话根对应的 metadata 卷。装配根复用全局实例以保留自定义路径与单根形态。 */
+export function requireSessionMetadataFor(sessionsRoot: string): SessionMetadataRepository {
+  if (sessionsRoot === sessionsDir) return requireSessionMetadata();
+  let repository = metadataByRoot.get(sessionsRoot);
+  if (repository === undefined) {
+    repository = new SessionMetadataRepository(join(sessionsRoot, "session-metadata.json"));
+    metadataByRoot.set(sessionsRoot, repository);
+  }
+  return repository;
+}
+
+function knownSessionRoots(): string[] {
+  const roots = new Set<string>();
+  if (sessionsDir !== null) roots.add(sessionsDir);
+  for (const root of sessionRootsProvider?.() ?? []) roots.add(root);
+  return [...roots];
+}
+
+/** 这条会话是否只住在一个根里。旧全局卷没有 root 标记，只有唯一归属才可回退。 */
+async function hasUniqueSessionOwner(sessionId: string, owner: string): Promise<boolean> {
+  let owners = 0;
+  let ownerMatched = false;
+  for (const root of new Set([...knownSessionRoots(), owner])) {
+    if (!(await sessionExists(root, sessionId))) continue;
+    owners += 1;
+    if (root === owner) ownerMatched = true;
+  }
+  return owners === 1 && ownerMatched;
+}
+
+/**
+ * 一个会话根的 metadata 读面：本地卷优先；旧版装配根全局卷只在该 id 唯一归属此根时回退。
+ * 同 id 在两个根同时存在时绝不把旧卷套到任一边。
+ */
+export async function listSessionMetadataForRoot(sessionsRoot: string): Promise<SessionMetadataRecord[]> {
+  const repository = requireSessionMetadataFor(sessionsRoot);
+  const records = await repository.list();
+  const roots = knownSessionRoots();
+  // 装配根就是旧全局卷本身。旧版桌面把所有工作区的记录都写进这一卷，重复 id 且没有
+  // `workspaceScoped` 标记的记录归属未决（第 1241 页）：这一卷也不能把它当成自己的组织事实，
+  // 否则 A 侧栏会把业主还没裁决的标题/置顶显示出来——与「不猜」相违。
+  // 单根 CLI/headless 形态（根集合只有装配根自己）不受影响：owners=1 时照旧读。
+  if (sessionsRoot === sessionsDir) {
+    const filtered: SessionMetadataRecord[] = [];
+    for (const record of records) {
+      if (record.workspaceScoped === true) { filtered.push(record); continue; }
+      let owners = 0;
+      for (const root of roots) {
+        if (await sessionExists(root, record.id)) owners += 1;
+      }
+      if (owners <= 1) filtered.push(record);
+    }
+    return filtered;
+  }
+  const localIds = new Set(records.map((record) => record.id));
+  for (const record of await requireSessionMetadata().list()) {
+    if (localIds.has(record.id)) continue;
+    if (!(await sessionExists(sessionsRoot, record.id))) continue;
+    if (await hasUniqueSessionOwner(record.id, sessionsRoot)) records.push(record);
+  }
+  return records;
+}
+
+/**
+ * 旧装配根全局卷里「归属未决」的记录：两个（或更多）已登记根里都有同 id 会话，
+ * 而这条记录没有 `workspaceScoped` 标记 ⇒ 无法从数据本身判断它属于哪一边。
+ *
+ * 裁决（第 1241 页 / ADR 0016）：**不猜、不自动迁移、不静默丢弃**。
+ * 本机哪条记录属于哪个项目只有业主知道；自动按 mtime / 标题 / 根顺序选边，正是本轮在修的串根 bug。
+ * 这里只把「孤儿」变成可枚举、可诊断的事实，消解必须走 `claimSessionMetadata` 的显式认领。
+ */
+export async function listUnattributedSessionMetadata(): Promise<SessionMetadataRecord[]> {
+  const legacy = await requireSessionMetadata().list();
+  const roots = knownSessionRoots();
+  const out: SessionMetadataRecord[] = [];
+  for (const record of legacy) {
+    if (record.workspaceScoped === true) continue;
+    let owners = 0;
+    for (const root of roots) {
+      if (await sessionExists(root, record.id)) owners += 1;
+    }
+    // 唯一归属的记录由 listSessionMetadataForRoot / readSessionMetadataForSession 回退并按需搬迁，
+    // 不属于「未决」；只有 0 个或 2 个以上拥有者才需要业主裁决（0 = 孤儿日志已不在任何根里）。
+    if (owners === 1) continue;
+    out.push(record);
+  }
+  return out;
+}
+
+export interface ClaimSessionMetadataResult {
+  ok: boolean;
+  /** 认领后落在目标根的记录（带 `workspaceScoped` 标记）。失败时缺席。 */
+  record?: SessionMetadataRecord;
+  error?: string;
+}
+
+/**
+ * 显式认领一条归属未决的旧记录到指定会话根。
+ *
+ * 三道闸，缺一不可（第 1241 页）：
+ *  ① 目标根必须是**已登记根集合**里的显式根——调用方（CLI / 维护脚本）必须先过
+ *     `explicitSessionsRoot` 那一侧的登记闸；这里不采信路径字符串，只认集合成员。
+ *  ② 该根里必须**当场存在**这条会话日志（闸只说「去哪儿」，不替它说「存在」）。
+ *  ③ 只允许认领无 `workspaceScoped` 标记的旧全局记录；本地卷已有记录时不覆盖
+ *     （`adoptIfAbsent` 原样返回），新卷的权威事实永远赢。
+ *
+ * 不做唯一归属回退、不按 mtime/标题/根顺序选边：那是自动猜，正是本裁决禁止的。
+ * 成功后从旧全局卷移出该 id；清理失败只出声（本地卷优先的读面已挡住残留）。
+ */
+export async function claimSessionMetadata(
+  sessionId: string,
+  sessionsRoot: string,
+): Promise<ClaimSessionMetadataResult> {
+  try {
+    if (!isSessionId(sessionId)) return { ok: false, error: `会话名非法: ${JSON.stringify(sessionId)}` };
+    const roots = knownSessionRoots();
+    if (!roots.includes(sessionsRoot)) {
+      return { ok: false, error: `未登记的会话根，已拒绝：${sessionsRoot}` };
+    }
+    if (!(await sessionExists(sessionsRoot, sessionId))) {
+      return { ok: false, error: `会话不存在: ${sessionId}` };
+    }
+    const legacy = await requireSessionMetadata().find(sessionId);
+    if (legacy === undefined) return { ok: false, error: `旧全局卷里没有这条记录: ${sessionId}` };
+    if (legacy.workspaceScoped === true) {
+      return { ok: false, error: `这条记录已按根落卷，无需认领: ${sessionId}` };
+    }
+    const adopted = await requireSessionMetadataFor(sessionsRoot).adoptIfAbsent(legacy);
+    await requireSessionMetadata().remove(sessionId).catch((error: unknown) => {
+      console.warn("[session-metadata] 认领后旧卷清理失败:", error instanceof Error ? error.message : String(error));
+    });
+    return { ok: true, record: adopted };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** 单条 metadata 的读面（偏好迁移等只读调用）：本地记录优先，唯一归属时回退旧全局卷。 */
+export async function readSessionMetadataForSession(
+  sessionId: string,
+  sessionsRoot: string,
+): Promise<SessionMetadataRecord | undefined> {
+  const local = await requireSessionMetadataFor(sessionsRoot).find(sessionId);
+  if (local !== undefined || sessionsRoot === sessionsDir) return local;
+  const legacy = await requireSessionMetadata().find(sessionId);
+  if (legacy === undefined) return undefined;
+  return await hasUniqueSessionOwner(sessionId, sessionsRoot) ? legacy : undefined;
+}
+
+/**
+ * 写前面的落点解析：项目根第一次组织一条旧会话时，把唯一归属的旧记录复制进本根并移出旧卷。
+ * 无唯一归属 ⇒ 不搬、不猜；后续写入只影响显式指定的这一根。
+ */
+export async function requireSessionMetadataForMutation(
+  sessionId: string,
+  sessionsRoot: string,
+): Promise<SessionMetadataRepository> {
+  const repository = requireSessionMetadataFor(sessionsRoot);
+  if (sessionsRoot === sessionsDir) return repository;
+  if (await repository.find(sessionId)) return repository;
+  const legacy = await requireSessionMetadata().find(sessionId);
+  if (legacy === undefined || !(await hasUniqueSessionOwner(sessionId, sessionsRoot))) return repository;
+  await repository.adoptIfAbsent(legacy);
+  await requireSessionMetadata().remove(sessionId).catch((error: unknown) => {
+    console.warn("[session-metadata] 旧记录迁移后清理失败:", error instanceof Error ? error.message : String(error));
+  });
+  return repository;
+}
+
 export function requireFeedbackStore(): FeedbackStore {
   if (!feedback) throw new Error("反馈仓库未初始化（shell 未启动？）");
   return feedback;
@@ -122,6 +308,28 @@ export function requirePinStore(): PinStore {
   return pins;
 }
 
+/** 显式根对应的反馈仓库：装配根复用全局实例（保留测试/自定义路径），项目根按需建。 */
+function feedbackStoreFor(sessionsRoot?: string): FeedbackStore {
+  if (sessionsRoot === undefined || sessionsRoot === sessionsDir) return requireFeedbackStore();
+  let store = feedbackByRoot.get(sessionsRoot);
+  if (store === undefined) {
+    store = new FeedbackStore(join(sessionsRoot, "feedback.jsonl"));
+    feedbackByRoot.set(sessionsRoot, store);
+  }
+  return store;
+}
+
+/** 同上：置顶 sidecar 跟着会话根走。 */
+function pinStoreFor(sessionsRoot?: string): PinStore {
+  if (sessionsRoot === undefined || sessionsRoot === sessionsDir) return requirePinStore();
+  let store = pinsByRoot.get(sessionsRoot);
+  if (store === undefined) {
+    store = new PinStore(join(sessionsRoot, "pins.jsonl"));
+    pinsByRoot.set(sessionsRoot, store);
+  }
+  return store;
+}
+
 export async function handleSessionList(): Promise<SessionInfo[]> {
   const records = await requireSessionMetadata().list();
   return await listSessions(requireSessionsDir(), new Map(records.map((record) => [record.id, record])));
@@ -131,7 +339,7 @@ export async function handleSessionCreate(name?: string): Promise<{ id: string }
   return { id: await createSession(requireSessionsDir(), name, requireSessionMetadata()) };
 }
 
-/** v35：会话级模型/思考档落 sidecar（null = 清除）。只接受对象且只认这两键——不透传任意形状。
+/** v35/v82：会话级模型/思考档/表面模式落 sidecar（null = 清除）。只接受对象且只认这三键。
  *  会话不存在先拒（不给一个不存在的 id 造 sidecar 记录）。 */
 export async function handleSessionPrefsSet(
   req: { sessionId?: unknown; prefs?: unknown },
@@ -148,22 +356,29 @@ export async function handleSessionPrefsSet(
     const raw = req.prefs;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, error: "prefs 必须是对象" };
     const record = raw as Record<string, unknown>;
-    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking");
+    const unknown = Object.keys(record).filter((k) => k !== "model" && k !== "thinking" && k !== "surfaceMode" && k !== "mode");
     if (unknown.length > 0) return { ok: false, error: `prefs 未知字段：${unknown.join("、")}` };
-    const patch: { model?: string | null; thinking?: string | null } = {};
-    for (const key of ["model", "thinking"] as const) {
+    const patch: SessionPreferencesPatch = {};
+    for (const key of ["model", "thinking", "surfaceMode", "mode"] as const) {
       const v = record[key];
       if (v === undefined) continue;
       if (v !== null && typeof v !== "string") return { ok: false, error: `prefs.${key} 必须是字符串或 null` };
-      patch[key] = v as string | null;
+      if (key === "surfaceMode") {
+        if (v !== null && !isSessionSurfaceMode(v)) return { ok: false, error: "prefs.surfaceMode 必须是 claude 或 code" };
+        patch.surfaceMode = v as SessionSurfaceMode | null;
+      } else if (key === "mode") {
+        // 完全允许不可落盘：它只在本次打开应用期间有效（只活在渲染层内存表）。
+        if (v !== null && !isDefaultPermissionMode(v)) return { ok: false, error: "prefs.mode 只能是只读 / 需要审批 / 自动模式（完全允许不可落盘）" };
+        patch.mode = v as PermissionMode | null;
+      } else patch[key] = v as string | null;
     }
-    if (patch.model === undefined && patch.thinking === undefined) return { ok: false, error: "prefs 至少要给 model 或 thinking" };
+    if (patch.model === undefined && patch.thinking === undefined && patch.surfaceMode === undefined && patch.mode === undefined) return { ok: false, error: "prefs 至少要给 model、thinking、surfaceMode 或 mode" };
     if (scope === undefined) {
-      await requireSessionMetadata().setPrefs(id, patch);
+      await (await requireSessionMetadataForMutation(id, dir)).setPrefs(id, patch);
     } else {
       await withSessionMutation(dir, async () => {
         if (!(await sessionExists(dir, id))) throw new Error(`会话不存在: ${id}`);
-        const legacy = scope.inheritLegacy ? await requireSessionMetadata().find(id) : undefined;
+        const legacy = scope.inheritLegacy ? await readSessionMetadataForSession(id, dir) : undefined;
         await writeSessionPreferences(pathOf(dir, id), patch, legacy);
       });
     }
@@ -206,8 +421,7 @@ export async function applyCrashRecovery(logPath: string, emit?: (e: AgentEvent)
       agent_id: iw.agentId,
       status: "failed",
       reason: "interrupted",
-      summary:
-        "[recovery] 崩溃恢复：该 worker 上次会话被中断（重启扫描无终态事件）。" +
+      summary: "[recovery] 崩溃恢复：该 worker 上次任务被中断（重启扫描无终态事件）。" +
         "可在恢复卡「重派」（全新 agent_id 按原 spawn 参数再 spawn，V1 无热恢复）或忽略。" +
         "write worker 的旧 worktree 走孤儿列表（可清理，不自动删）。",
       artifacts: {
@@ -230,7 +444,8 @@ export async function handleSessionRename(oldId: string, newName: string, sessio
   if (dir === null) throw new Error(`会话不存在: ${oldId}`);
   return await withSessionMutation(dir, async () => {
     await assertNoDependents({ workspace: workspaceOfSessionsRoot(dir) ?? dir, sessionId: oldId }, dir);
-    const id = await renameSession(dir, oldId, newName, requireSessionMetadata());
+    const metadata = await requireSessionMetadataForMutation(oldId, dir);
+    const id = await renameSession(dir, oldId, newName, metadata);
     const cur = await store().get();
     if (cur.currentSession === oldId) await store().set({ currentSession: id });
     return { id };
@@ -248,7 +463,8 @@ export async function handleSessionDelete(
   const logPath = pathOf(dir, id);
   return await withSessionMutation(dir, async () => {
     await assertNoDependents({ workspace: workspaceOfSessionsRoot(dir) ?? dir, sessionId: id }, dir);
-    // 旧组织信息、反馈和置顶只按 id 存。同名日志还在别处时，不能把这些共享记录一并删掉。
+    // 旧全局卷里没有 root 标记；同名日志还在别处时，装配根这条记录仍可能属于另一边，
+    // 不能替它选边。项目根的新卷则永远只属于这一根，与 sibling 无关。
     const siblingChecks = registeredSessionRoots.filter((root) => root !== dir).map(async (root) => {
       try {
         await stat(pathOf(root, id));
@@ -260,7 +476,15 @@ export async function handleSessionDelete(
       }
     });
     const sharedId = (await Promise.all(siblingChecks)).includes(true);
-    await deleteSession(dir, id, sharedId ? undefined : requireSessionMetadata());
+    const metadataRepository = requireSessionMetadataFor(dir);
+    // 读坏档时保持旧行为：同名 sibling 在别处时仍允许删这一根，不拿坏档把删除也锁死；
+    // 非共享根照旧把坏档交给 deleteSession 的事务面 fail-loud。
+    const scopedRecord = await metadataRepository.find(id).then(
+      (record) => record?.workspaceScoped === true,
+      () => false,
+    );
+    const metadata = dir === sessionsDir && sharedId && !scopedRecord ? undefined : metadataRepository;
+    await deleteSession(dir, id, metadata);
     // 删除会话要连私有观测数据 / 反馈 / 裁剪附件一起清：它们都以会话 id 为锚，留着会让同 id
     // 新会话继承旧反馈（eventId 指向不存在的转录），且隐私面残留在盘上。
     // 清理失败不把已完成的删除反签成失败（与 deleteSession 的队列清理同口径），但要出声。
@@ -273,6 +497,21 @@ export async function handleSessionDelete(
       });
       await requirePinStore().removeSession(id).catch((err: unknown) => {
         console.warn("[session-delete] 置顶清理失败:", err instanceof Error ? err.message : String(err));
+      });
+    }
+    // 项目根自己的 sidecar 永远只清这一根；装配根的旧全局卷只在没有同名兄弟时清（旧行为）。
+    if (dir !== sessionsDir) {
+      await feedbackStoreFor(dir).removeSession(id).catch((err: unknown) => {
+        console.warn("[session-delete] 项目根反馈清理失败:", err instanceof Error ? err.message : String(err));
+      });
+      await pinStoreFor(dir).removeSession(id).catch((err: unknown) => {
+        console.warn("[session-delete] 项目根置顶清理失败:", err instanceof Error ? err.message : String(err));
+      });
+    }
+    // 唯一归属的旧全局 metadata 记录随这条会话一起清；有 sibling 时不猜它属于谁。
+    if (dir !== sessionsDir && !sharedId) {
+      await requireSessionMetadata().remove(id).catch((err: unknown) => {
+        console.warn("[session-delete] 旧全局 metadata 清理失败:", err instanceof Error ? err.message : String(err));
       });
     }
     try {
@@ -343,7 +582,7 @@ export async function handleSessionFork(
   // ⇒ 整体失败、文件未动，与「已存在」同向 fail-visible）；fork 物理落位失败则回滚 sidecar
   // （对称 createSession 的 sidecar 回滚纪律）。源 sidecar 读取失败（损坏）不阻断 fork——
   // 降级为无标题分叉，比拿 fork 当人质强。
-  const meta = requireSessionMetadata();
+  const meta = await requireSessionMetadataForMutation(sessionId, dir);
   const srcRecord = await meta.find(sessionId).catch(() => undefined);
   const baseTitle =
     srcRecord !== undefined && srcRecord.title !== sessionId ? `${srcRecord.title}-f${String(effective)}` : null;
@@ -435,8 +674,8 @@ export async function handleFeedbackSubmit(req: {
   eventRef?: EventRef;
 }, sessionsRoot?: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    await requireExistingSession(req.sessionId, sessionsRoot);
-    await requireFeedbackStore().append({
+    const root = await requireExistingSession(req.sessionId, sessionsRoot);
+    await feedbackStoreFor(root).append({
       sessionId: req.sessionId,
       eventId: req.eventId,
       rating: req.rating,
@@ -449,9 +688,10 @@ export async function handleFeedbackSubmit(req: {
   }
 }
 
-/** 某会话当前生效的反馈（界面据此点亮赞/踩）。 */
-export async function handleFeedbackList(sessionId: string, _sessionsRoot?: string): Promise<ResolvedFeedback[]> {
-  return await requireFeedbackStore().listForSession(sessionId);
+/** 某会话当前生效的反馈（界面据此点亮赞/踩）。读取与写入共用存在性判据。 */
+export async function handleFeedbackList(sessionId: string, sessionsRoot?: string): Promise<ResolvedFeedback[]> {
+  const root = await requireExistingSession(sessionId, sessionsRoot);
+  return await feedbackStoreFor(root).listForSession(sessionId);
 }
 
 // ---- 消息置顶（2026-10-20 · 销 G6）：操作条 pin 的沉淀面（sidecar，不进事件流）----
@@ -464,8 +704,8 @@ export async function handlePinSet(req: {
   eventRef?: EventRef;
 }, sessionsRoot?: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    await requireExistingSession(req.sessionId, sessionsRoot);
-    await requirePinStore().append({
+    const root = await requireExistingSession(req.sessionId, sessionsRoot);
+    await pinStoreFor(root).append({
       sessionId: req.sessionId, eventId: req.eventId, pinned: req.pinned,
       ...(req.eventRef !== undefined ? { eventRef: req.eventRef } : {}),
     });
@@ -475,9 +715,11 @@ export async function handlePinSet(req: {
   }
 }
 
-/** 某会话当前生效的置顶锚点（界面据此点亮 pin 钮、大纲里置顶项排前）。 */
-export async function handlePinList(sessionId: string): Promise<{ eventId: number; eventRef?: EventRef }[]> {
-  return await requirePinStore().listForSessionWithRefs(sessionId);
+/** 某会话当前生效的置顶锚点（界面据此点亮 pin 钮、大纲里置顶项排前）。
+ *  读取与写入同一条存在性判据：显式根优先，缺省才问归属解析器。 */
+export async function handlePinList(sessionId: string, sessionsRoot?: string): Promise<{ eventId: number; eventRef?: EventRef }[]> {
+  const root = await requireExistingSession(sessionId, sessionsRoot);
+  return await pinStoreFor(root).listForSessionWithRefs(sessionId);
 }
 
 // ---- CX-01：项目注册表 + Session-plane 组织记录 ----
@@ -496,28 +738,32 @@ export async function handleProjectRemove(id: string): Promise<ProjectRecord> {
   return await requireProjectRegistry().remove(id);
 }
 
-async function requireExistingSession(id: string, sessionsRoot?: string): Promise<void> {
+async function requireExistingSession(id: string, sessionsRoot?: string): Promise<string> {
   // 归属根由解析器给（多根面）；**存在性仍然当场查**——解析器只说"去哪儿找"，
   // 不替它说"存在"（否则解析器的一次误判就变成一次静默放行）。
   // `sessionsRoot` = 调用方已过登记根闸的显式根（同名 id 精确寻址）。
   const root = sessionsRoot ?? await resolveSessionRoot(id);
   if (root === null || !(await sessionExists(root, id))) throw new Error(`会话不存在: ${id}`);
+  return root;
 }
 
-export async function handleSessionSetPinned(id: string, pinned: boolean): Promise<SessionMetadataRecord> {
-  await requireExistingSession(id);
-  return await requireSessionMetadata().setPinned(id, pinned);
+/** 会话平面组织动作的落点：显式根优先（已过登记根闸），否则问归属解析器。
+ *  metadata 与 feedback/pin 一样按会话根落卷；旧全局记录只在唯一归属时搬迁，
+ *  显式根同时用于存在性检查与写入定位，同 id 跨工作区不再共用一条记录。 */
+export async function handleSessionSetPinned(id: string, pinned: boolean, sessionsRoot?: string): Promise<SessionMetadataRecord> {
+  const root = await requireExistingSession(id, sessionsRoot);
+  return await (await requireSessionMetadataForMutation(id, root)).setPinned(id, pinned);
 }
 
-export async function handleSessionSetArchived(id: string, archived: boolean): Promise<SessionMetadataRecord> {
-  await requireExistingSession(id);
-  return await requireSessionMetadata().setArchived(id, archived);
+export async function handleSessionSetArchived(id: string, archived: boolean, sessionsRoot?: string): Promise<SessionMetadataRecord> {
+  const root = await requireExistingSession(id, sessionsRoot);
+  return await (await requireSessionMetadataForMutation(id, root)).setArchived(id, archived);
 }
 
-export async function handleSessionAssignProject(id: string, projectId: string | null): Promise<SessionMetadataRecord> {
-  await requireExistingSession(id);
+export async function handleSessionAssignProject(id: string, projectId: string | null, sessionsRoot?: string): Promise<SessionMetadataRecord> {
+  const root = await requireExistingSession(id, sessionsRoot);
   if (projectId !== null) await requireProjectRegistry().getActive(projectId);
-  return await requireSessionMetadata().assignProject(id, projectId);
+  return await (await requireSessionMetadataForMutation(id, root)).assignProject(id, projectId);
 }
 
 // ---- v4 变更审阅（diff 窗格逐 hunk）----

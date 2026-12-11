@@ -288,17 +288,17 @@ async function main(): Promise<void> {
   await remember.run({ scope: "project", kind: "memory", type: "project", topic: "git-style", content: "提交信息用中文祈使句，一行不超过 72 字符" }, ctxH);
   await remember.run({ scope: "project", kind: "decision", content: "小决策：RECALL 段放索引之后" }, ctxH);
   const h1 = await buildMemoryInjection({ workspace: wsH, queryText: "部署超时阈值怎么定的" });
-  const h1proj = h1.project ?? "";
-  check(h1proj.includes("[RECALL 按本轮问话词面命中的记忆正文") && h1proj.includes("deploy-timeout") && h1proj.includes("〔命中:"), "H1 问话命中 ⇒ RECALL 段带正文与命中词", h1.recall.join(","));
+  const h1recall = h1.recallBlock ?? "";
+  check(h1recall.includes("[RECALL 按本轮问话词面命中的记忆正文") && h1recall.includes("deploy-timeout") && h1recall.includes("〔命中:"), "H1 问话命中 ⇒ RECALL 段带正文与命中词", h1.recall.join(","));
   check(h1.recall.includes("deploy-timeout") && !h1.recall.includes("git-style"), "H2 无关主题不进 RECALL（只选相关的，不搬库）", h1.recall.join(","));
   check(Math.ceil(h1.charsCurrent / 4) <= 6000 && h1.tokens <= 6000, "H3 加了 RECALL 预算仍守（6K token）", String(h1.tokens) + " tokens");
   const h2 = await buildMemoryInjection({ workspace: wsH });
-  check(!(h2.project ?? "").includes("[RECALL"), "H4 无问句 ⇒ 无 RECALL 段（老调用方零注入回归）");
+  check(h2.recallBlock === null, "H4 无问句 ⇒ 无 RECALL 段（老调用方零注入回归）");
   // H5 坏名字索引行（手改 MEMORY.md 是真实入口）：只丢那一条，不把整段注入打成「不可用」。
   const badIndexPath = join(wsH, ".agent", "memory", "MEMORY.md");
   await writeFile(badIndexPath, (await readFile(badIndexPath, "utf8")) + "- ../escape · project · 2026-10-25T00:00:00.000Z · 部署超时阈值与告警策略\n", "utf8");
   const h5 = await buildMemoryInjection({ workspace: wsH, queryText: "部署超时阈值怎么定" });
-  check((h5.project ?? "").includes("[RECALL") && h5.recall.includes("deploy-timeout") && !h5.recall.includes("../escape"), "H5 坏名字索引行只丢那一条（读不动的那份不牵连整段）", h5.recall.join(","));
+  check((h5.recallBlock ?? "").includes("[RECALL") && h5.recall.includes("deploy-timeout") && !h5.recall.includes("../escape"), "H5 坏名字索引行只丢那一条（读不动的那份不牵连整段）", h5.recall.join(","));
 
   // ---------- I（M7）强度账 / 休眠 / 巩固 ----------
   console.log("[memory-check] I 强度账落账 / 休眠墓碑 / 唤醒 / 巩固 canary / 查重");
@@ -314,7 +314,7 @@ async function main(): Promise<void> {
   check(!i2.recall.includes("deploy-timeout"), "I2b 休眠正文不进 RECALL", i2.recall.join(","));
   // 唤醒：同一休眠条目 + 强命中问话 ⇒ RECALL 带唤醒标注，落账后休眠清除、强度 ≥ 0.6。
   const i3 = await buildMemoryInjection({ workspace: wsH, queryText: "部署超时阈值与告警策略要不要调" });
-  check(i3.recall.includes("deploy-timeout") && (i3.project ?? "").includes("休眠条目·本轮强命中唤醒"), "I3 强命中唤醒休眠条目（如实标注）", i3.recall.join(","));
+  check(i3.recall.includes("deploy-timeout") && (i3.recallBlock ?? "").includes("休眠条目·本轮强命中唤醒"), "I3 强命中唤醒休眠条目（如实标注）", i3.recall.join(","));
   await flushRecallHits();
   const woke = (await readStats(join(wsH, ".agent", "memory")))["deploy-timeout"];
   check(woke !== undefined && woke.dormant === undefined && woke.strength >= 0.6 && woke.hits === 2, "I3b 唤醒落账：休眠清除、强度重置、命中 +1", JSON.stringify(woke));
@@ -334,7 +334,7 @@ async function main(): Promise<void> {
   const wsI = await mkdtemp(join(tmpdir(), "m2d-memory-wsI-"));
   await remember.run({ scope: "project", kind: "memory", type: "project", topic: "deploy-timeout", content: "部署超时阈值：网关统一 30 秒，重试两次；超过即告警" }, { workspace: wsI });
   const i6 = await buildMemoryInjection({ workspace: wsI, queryText: "部署超时阈值怎么定", tokenBudget: 120 });
-  check(i6.recall.length === 0 && !(i6.project ?? "").includes("[RECALL"), "I6 预算淘汰把 RECALL 整段丢掉 ⇒ 观测面为空、无孤儿摘录", JSON.stringify(i6.recall));
+  check(i6.recall.length === 0 && i6.recallBlock === null, "I6 预算淘汰把 RECALL 整段丢掉 ⇒ 观测面为空、无孤儿摘录", JSON.stringify(i6.recall));
   await flushRecallHits();
   check(Object.keys(await readStats(join(wsI, ".agent", "memory"))).length === 0, "I6b 被淘汰的命中不记账（没进模型不算检索练习）", "");
   await rm(wsI, { recursive: true, force: true });

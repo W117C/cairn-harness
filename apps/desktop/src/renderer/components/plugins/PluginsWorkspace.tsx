@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
+import { useMemo } from "react";
+import { CheckCircle2, LoaderCircle } from "lucide-react";
 import {
   filterPluginRows,
   type PluginCapabilityCategory,
@@ -10,12 +10,14 @@ import {
 } from "../../state/plugins-marketplace";
 import { PAGE_CONTEXT_ITEMS } from "../../navigation";
 import { PageFrame } from "../PageFrame";
+import { Button, ErrorBanner } from "../ui";
 import { PluginDetail } from "./PluginDetail";
 import { PluginDiscover } from "./PluginDiscover";
 import { PluginImportMenu } from "./PluginImportMenu";
 import { PluginInstalled } from "./PluginInstalled";
 import { PluginReview } from "./PluginReview";
 import { PluginUpdates } from "./PluginUpdates";
+import { PLUGINS_STR } from "./strings-plugins";
 import "./plugins.css";
 
 const VIEW_FILTERS = new Set(["discover", "installed", "updates"]);
@@ -32,17 +34,6 @@ const CATEGORY_FILTERS = new Set<PluginCapabilityCategory>([
   "mcp",
   "lsp",
 ]);
-
-const JOB_LABEL = {
-  queued: "等待处理",
-  resolving: "正在获取来源",
-  verifying: "正在扫描与校验",
-  review: "等待确认",
-  installing: "正在写入",
-  succeeded: "已完成",
-  failed: "操作失败",
-  cancelled: "已取消",
-} as const;
 
 export interface PluginsWorkspaceProps {
   readonly state: PluginsMarketplaceState;
@@ -76,12 +67,13 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
     && state.activeJob.state !== "failed"
     && state.activeJob.state !== "cancelled";
   const mutationBlocked = props.mutationBlocked === true || busy;
-  const visibleRows = filterPluginRows(state.rows, state.query, effectiveCategory)
-    .filter((row) => !favoriteOnly || row.favorite);
-  const discoverRows = visibleRows.filter((row) => row.catalogEntry !== null);
-  const selected = state.selectedId === null
+  // 第 1140 页：插件市场行表/精选子集/选中项按输入记忆；评审、导入等局部状态不重扫。
+  const visibleRows = useMemo(() => filterPluginRows(state.rows, state.query, effectiveCategory)
+    .filter((row) => !favoriteOnly || row.favorite), [state.rows, state.query, effectiveCategory, favoriteOnly]);
+  const discoverRows = useMemo(() => visibleRows.filter((row) => row.catalogEntry !== null), [visibleRows]);
+  const selected = useMemo(() => state.selectedId === null
     ? null
-    : state.rows.find((row) => row.id === state.selectedId) ?? null;
+    : state.rows.find((row) => row.id === state.selectedId) ?? null, [state.rows, state.selectedId]);
 
   const selectFilter = (id: string): void => {
     props.onFilter?.(id);
@@ -103,6 +95,21 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
 
   const closeDetail = (): void => { state.select(null); };
 
+  // 失败给重试出口（此前用户须自己回卡片重按安装）：install/update 按 entryId 重放，
+  // import 无重放数据（本地源在请求里）不给重试。
+  const jobRetry: (() => void) | null = state.activeJob !== null
+    && state.activeJob.state === "failed"
+    && state.activeJob.entryId !== null
+    && (state.activeJobKind === "install" || state.activeJobKind === "update")
+    ? () => {
+      const entryId = state.activeJob?.entryId;
+      if (entryId === null || entryId === undefined) return;
+      const row = state.rows.find((r) => r.id === entryId);
+      if (state.activeJobKind === "update" && row !== undefined) void state.updatePlugin(row);
+      else void state.installPlugin(entryId, state.workspace === null ? "user" : "project");
+    }
+    : null;
+
   return (
     <div className={`plugins-workspace${props.className === undefined ? "" : ` ${props.className}`}`} data-marketplace-view={effectiveView}>
       <PageFrame
@@ -120,96 +127,107 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
         activeFilter={activeFilter}
         onFilter={selectFilter}
       >
-        <nav className="plugin-tabs" aria-label="插件视图">
-          {([
-            ["discover", "发现"],
-            ["installed", "已安装"],
-            ["updates", `可更新${state.updates.length > 0 ? ` ${String(state.updates.length)}` : ""}`],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={effectiveView === id ? "page" : undefined}
-              onClick={() => { state.setView(id); }}
-            >
-              {label}
-            </button>
-          ))}
-          {props.onOpenSkills !== undefined && (
-            <button
-              type="button"
-              className="plugin-tabs-link"
-              onClick={props.onOpenSkills}
-              title="管理独立技能（不随插件安装）"
-            >
-              技能中心…
-            </button>
+        <div className="ap-gridcol">
+          <nav className="plugin-tabs" aria-label="插件视图">
+            {([
+              ["discover", "发现"],
+              ["installed", "已安装"],
+              ["updates", `可更新${state.updates.length > 0 ? ` ${String(state.updates.length)}` : ""}`],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={effectiveView === id ? "page" : undefined}
+                onClick={() => { state.setView(id); }}
+              >
+                {label}
+              </button>
+            ))}
+            {props.onOpenSkills !== undefined && (
+              <button
+                type="button"
+                className="plugin-tabs-link"
+                onClick={props.onOpenSkills}
+                title="管理独立技能（不随插件安装）"
+              >
+                技能中心…
+              </button>
+            )}
+          </nav>
+
+          {state.notice !== null && (
+            <div className="plugin-notice" role="status">
+              <span>{state.notice}</span>
+              <Button tone="ghost" onClick={state.dismissNotice}>{PLUGINS_STR.noticeClose}</Button>
+            </div>
           )}
-        </nav>
 
-        {state.notice !== null && (
-          <div className="plugin-notice" role="status">
-            <span>{state.notice}</span>
-            <button type="button" className="plugin-text-btn" onClick={state.dismissNotice}>关闭</button>
-          </div>
-        )}
+          {/* 读不出已安装清单 = 页面级错误：一句人话进 summary，进程原话进「技术详情」。 */}
+          {state.installedStatus === "error" && (
+            <ErrorBanner
+              summary={PLUGINS_STR.installedErrorSummary}
+              {...(state.installedError !== null ? { detail: state.installedError } : {})}
+              onRetry={state.refresh}
+            />
+          )}
+          {state.runtimeStatus === "error" && (
+            <ErrorBanner
+              tone="warn"
+              summary={PLUGINS_STR.runtimeErrorSummary}
+              {...(state.runtimeError !== null ? { detail: state.runtimeError } : {})}
+            />
+          )}
 
-        {state.installedStatus === "error" && (
-          <div className="plugin-inline-state plugin-inline-error" role="alert">
-            <AlertTriangle size={15} aria-hidden="true" />
-            <span>已安装列表读取失败</span>
-            {state.installedError !== null && <span className="plugin-muted">{state.installedError}</span>}
-            <button type="button" className="plugin-text-btn" onClick={state.refresh}>重试</button>
-          </div>
-        )}
-        {state.runtimeStatus === "error" && (
-          <div className="plugin-inline-state" role="status">
-            <AlertTriangle size={15} aria-hidden="true" />
-            <span>运行时扫描不可用</span>
-            {state.runtimeError !== null && <span className="plugin-muted">{state.runtimeError}</span>}
-          </div>
-        )}
+          {state.activeJob !== null && state.review === null && (
+            state.activeJob.state === "failed" ? (
+              <div data-plugin-job-state={state.activeJob.state}>
+                <ErrorBanner
+                  summary={PLUGINS_STR.job.failed}
+                  {...(state.activeJob.error !== undefined ? { detail: state.activeJob.error } : {})}
+                  {...(jobRetry === null ? {} : { onRetry: jobRetry })}
+                />
+              </div>
+            ) : (
+              <div className="plugin-job" data-plugin-job-state={state.activeJob.state} role="status">
+                {state.activeJob.state === "succeeded"
+                  ? <CheckCircle2 size={15} aria-hidden="true" />
+                  : <LoaderCircle className="plugin-spin" size={15} aria-hidden="true" />}
+                <span>{PLUGINS_STR.job[state.activeJob.state]}</span>
+                {state.activeJob.state === "review" && (
+                  <Button onClick={state.reopenReview}>{PLUGINS_STR.reopenReview}</Button>
+                )}
+              </div>
+            )
+          )}
 
-        {state.activeJob !== null && state.review === null && (
-          <div className="plugin-job" data-plugin-job-state={state.activeJob.state} role="status">
-            {state.activeJob.state === "failed" ? <AlertTriangle size={15} aria-hidden="true" />
-              : state.activeJob.state === "succeeded" ? <CheckCircle2 size={15} aria-hidden="true" />
-                : <LoaderCircle className="plugin-spin" size={15} aria-hidden="true" />}
-            <span>{JOB_LABEL[state.activeJob.state]}</span>
-            {state.activeJob.error !== undefined && <span className="plugin-muted">{state.activeJob.error}</span>}
-            {state.activeJob.state === "review" && (
-              <button type="button" className="plugin-text-btn" onClick={state.reopenReview}>继续审查</button>
+          <div className="plugin-view-body">
+            {effectiveView === "discover" && (
+              <PluginDiscover
+                state={state}
+                rows={discoverRows}
+                showShelves={state.query.trim() === "" && effectiveCategory === "all" && !favoriteOnly}
+                mutationBlocked={mutationBlocked}
+                busy={busy}
+              />
+            )}
+            {effectiveView === "installed" && (
+              <PluginInstalled
+                state={state}
+                rows={visibleRows}
+                busy={busy}
+                mutationBlocked={props.mutationBlocked === true}
+              />
+            )}
+            {effectiveView === "updates" && (
+              <PluginUpdates
+                state={state}
+                updates={state.updates}
+                installedRows={state.rows.filter((row) => row.installed !== null)}
+                busy={busy}
+                mutationBlocked={props.mutationBlocked === true}
+              />
             )}
           </div>
-        )}
-
-        <div className="plugin-view-body">
-          {effectiveView === "discover" && (
-            <PluginDiscover
-              state={state}
-              rows={discoverRows}
-              showShelves={state.query.trim() === "" && effectiveCategory === "all" && !favoriteOnly}
-              mutationBlocked={mutationBlocked}
-              busy={busy}
-            />
-          )}
-          {effectiveView === "installed" && (
-            <PluginInstalled
-              state={state}
-              rows={visibleRows}
-              busy={busy}
-              mutationBlocked={props.mutationBlocked === true}
-            />
-          )}
-          {effectiveView === "updates" && (
-            <PluginUpdates
-              state={state}
-              updates={state.updates}
-              installedRows={state.rows.filter((row) => row.installed !== null)}
-              busy={busy}
-              mutationBlocked={props.mutationBlocked === true}
-            />
-          )}
         </div>
       </PageFrame>
 
@@ -244,15 +262,11 @@ export function PluginsDestination(props: {
   readonly onError: (message: string) => void;
   readonly filter?: string;
   readonly onFilter?: (id: string) => void;
-  readonly onUpdateCount?: (count: number) => void;
   readonly mutationBlocked?: boolean;
   readonly className?: string;
   readonly onOpenSkills?: () => void;
 }): React.JSX.Element {
   const state = usePluginsMarketplace({ workspace: props.workspace, onError: props.onError });
-  useEffect(() => {
-    props.onUpdateCount?.(state.updates.length);
-  }, [props.onUpdateCount, state.updates.length]);
   return (
     <PluginsWorkspace
       state={state}

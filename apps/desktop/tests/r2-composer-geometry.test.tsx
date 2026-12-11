@@ -10,12 +10,19 @@ describe("Composer：输入框高度轴", () => {
   const css = read("../src/renderer/styles.css");
   const src = read("../src/renderer/components/Composer.tsx");
 
-  it("14px / 1.5 行高；最小 36px（2026-11-05 对齐 DeepSeek 官方 InputBar），最大 min(40svh, 24rem)", () => {
+  it("16px / 1.5 行高；最小 64px，最大 min(40svh, 24rem)", () => {
+    expect(css).toMatch(/\.row2 textarea\s*\{[^}]*font-size:\s*var\(--fs-body-xl\)/s);
+    expect(css).toMatch(/\.row2 textarea\[data-composer-input\]\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*line-height:\s*1\.5/s);
-    expect(css).toMatch(/\.row2 textarea\s*\{[^}]*min-height:\s*calc\(36px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row2 textarea\s*\{[^}]*min-height:\s*calc\(64px \* var\(--size-scale\)\)/s);
     expect(css).toMatch(/\.row2 textarea\s*\{[^}]*max-height:\s*min\(40svh, calc\(24rem \* var\(--size-scale\)\)\)/s);
-    // 官方 .card：padding-top 8（卡顶距）
-    expect(css).toMatch(/\.composer-card\s*\{[^}]*padding-top:\s*var\(--space-sm\)/s);
+    expect(css).toMatch(/\.composer-card\s*\{[^}]*padding:\s*14px 18px 0/s);
+  });
+
+  it("斜杠命令镜像与真实输入同字号、同行高、同零内边距", () => {
+    expect(css).toMatch(/\.composer-mirror\s*\{[^}]*font-size:\s*var\(--fs-body-xl\)/s);
+    expect(css).toMatch(/\.composer-mirror\s*\{[^}]*line-height:\s*1\.5/s);
+    expect(css).toMatch(/\.composer-mirror\s*\{[^}]*padding:\s*0;/s);
   });
 
   it("自增高仍读 CSS 的 max-height，不写第二份上限", () => {
@@ -27,9 +34,9 @@ describe("Composer：输入框高度轴", () => {
 describe("Composer：下颌与附件磁贴", () => {
   const css = read("../src/renderer/styles.css");
 
-  it("下颌无上分线（官方 InputBar 无分隔）、28px 最小高、控件间距 12px", () => {
-    expect(css).toMatch(/\.row3\s*\{[^}]*min-height:\s*calc\(28px \* var\(--size-scale\)\)/s);
-    expect(css).toMatch(/\.row3\s*\{[^}]*gap:\s*calc\(12px \* var\(--size-scale\)\)/s);
+  it("下颌无上分线、40px 控件行、6px 间距", () => {
+    expect(css).toMatch(/\.row3\s*\{[^}]*min-height:\s*calc\(40px \* var\(--size-scale\)\)/s);
+    expect(css).toMatch(/\.row3\s*\{[^}]*gap:\s*6px/s);
     expect(css).not.toMatch(/\.row3\s*\{[^}]*border-top/s);
   });
 

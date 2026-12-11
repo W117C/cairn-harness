@@ -24,6 +24,11 @@ export interface AskRequest {
    *  人话随卡下发，渲染层据此摆一键降档。**门只管转发、不置一字**——档位词汇属 permissions，
    *  在这里再写一遍就是第二份口径。 */
   tierWarning?: string;
+  /** 2026-12-07（运行状态第二批）：三元绑定 —— 这张卡属于哪一轮、哪次工具调用。
+   *  runId 由 kernel-host 的 run 入口生成；toolCallId 来自 loop 的 ctx.callId。
+   *  「发送时作废旧卡」「用户拒绝收束该轮」都靠它定位，不再只看 sessionId。 */
+  runId?: string;
+  toolCallId?: string;
 }
 export type AskOutcome = "approved" | "rejected";
 /** 决议结果：批准时携带用户选择的 scope（缺省 once）；拒绝时携带拒绝原因（unattended/timeout）。 */
@@ -32,7 +37,10 @@ export interface AskOutcomeResult {
   scope: AskScope;
   reason?: AskOutcomeReason;
 }
-export type AskOutcomeReason = "user" | "timeout" | "unattended";
+/** 拒绝原因（2026-12-07 运行状态第二批加 superseded）：
+ *  user = 用户亲手点；superseded = 被新消息取代（作废）；timeout / unattended 同旧。
+ *  只有 `user` 会置 denied 收束；superseded 是流程动作，模型侧与「卡作废」同义。 */
+export type AskOutcomeReason = "user" | "superseded" | "timeout" | "unattended";
 
 export interface AskGateOptions {
   /** 询问 UI（渲染批准/拒绝行）。 */
@@ -53,7 +61,10 @@ export interface AskGateOptions {
 
 export class AskGate {
   private seq = 0;
-  private readonly pending = new Map<string, { resolve: (r: AskOutcomeResult) => void }>();
+  private readonly pending = new Map<string, { resolve: (r: AskOutcomeResult) => void; runId?: string; toolCallId?: string }>();
+  /** 用户亲手拒绝过的 run（decide(false, "user") 且带 runId）：给 kernel 收束时读。
+   *  规则自动拦截（denied verdict）**不**进这里——那是门自己判的，模型可以换条路再试。 */
+  private readonly userDeniedRuns = new Set<string>();
   private readonly timeoutMs: number;
 
   constructor(private readonly opts: AskGateOptions = {}) {
@@ -70,7 +81,7 @@ export class AskGate {
   request(
     tool: ToolName | string,
     args: Record<string, unknown>,
-    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string } = {},
+    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string; alwaysEffect?: "tool" | "host" | "downgraded"; runId?: string; toolCallId?: string } = {},
   ): Promise<AskOutcomeResult> {
     const askId = "ask-" + String(++this.seq);
     if (this.opts.unattended || (this.opts.hasAnswerer && !this.opts.hasAnswerer())) {
@@ -106,7 +117,7 @@ export class AskGate {
         this.opts.notifyOutcome?.(askId, outcome, "user");
         finish({ outcome, scope: "once", reason: "user" });
       };
-      this.pending.set(askId, { resolve: finish });
+      this.pending.set(askId, { resolve: finish, ...(ctx.runId !== undefined ? { runId: ctx.runId } : {}), ...(ctx.toolCallId !== undefined ? { toolCallId: ctx.toolCallId } : {}) });
       if (signal) {
         if (signal.aborted) {
           onAbort();
@@ -132,9 +143,36 @@ export class AskGate {
     const entry = this.pending.get(askId);
     if (!entry) return false;
     this.pending.delete(askId);
+    // 用户亲手拒绝 ⇒ 记到 run 上（kernel 收束时读；规则自动拦截不走 decide，不会误记）。
+    if (!approved && reason === "user" && entry.runId !== undefined) this.userDeniedRuns.add(entry.runId);
     const outcome: AskOutcome = approved ? "approved" : "rejected";
     entry.resolve({ outcome, scope: approved ? scope : "once", reason });
     this.opts.notifyOutcome?.(askId, outcome, reason);
+    return true;
+  }
+
+  /** 一轮被执行中的卡（2026-12-07 运行状态第二批）：按 runId 作废。
+   *  用于「有待批卡时发送新消息」：旧卡必须死在旧轮上，不能继续等一个已经过时的答案。
+   *  返回作废张数（0 = 这一轮本来没有待批卡，调用方不必打断）。
+   *  reason 用调用方给的原由（用户交互=user；作废不等于用户拒绝，**不**记 userDeniedRuns）。 */
+  rejectRun(runId: string, reason: AskOutcomeReason = "user"): number {
+    if (runId === "") return 0;
+    let count = 0;
+    for (const [askId, entry] of [...this.pending]) {
+      if (entry.runId !== runId) continue;
+      this.pending.delete(askId);
+      entry.resolve({ outcome: "rejected", scope: "once", reason });
+      this.opts.notifyOutcome?.(askId, "rejected", reason);
+      count += 1;
+    }
+    return count;
+  }
+
+  /** 这一轮是否发生过「用户亲手拒绝」（并消费该标记——只在收束时读一次）。
+   *  返回 true ⇒ 本轮收束为 denied（渲染层给「换个办法继续」）；规则自动拦截不会到这里。 */
+  consumeUserDeniedRun(runId: string): boolean {
+    if (runId === "" || !this.userDeniedRuns.has(runId)) return false;
+    this.userDeniedRuns.delete(runId);
     return true;
   }
 }

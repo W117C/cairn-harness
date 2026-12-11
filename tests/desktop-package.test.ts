@@ -36,11 +36,12 @@ describe("desktop package command", () => {
   });
 
   it("runtime identity retains the product version and module type without development dependencies", () => {
-    const code = `import { readFileSync } from 'node:fs'; import { makeRuntimePackage } from ${JSON.stringify(pathToFileURL(script).href)}; process.stdout.write(JSON.stringify(makeRuntimePackage(JSON.parse(readFileSync(0, 'utf8')))));`;
+    const code = `import { readFileSync } from 'node:fs'; import { makeRuntimePackage } from ${JSON.stringify(pathToFileURL(script).href)}; const input = JSON.parse(readFileSync(0, 'utf8')); process.stdout.write(JSON.stringify(makeRuntimePackage(input, { dependencies: input.desktopDependencies })));`;
     const result = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
       env, encoding: "utf8", input: JSON.stringify({
         name: "fixture-source", version: "2.3.4", type: "module",
         dependencies: { "runtime-fixture": "1.2.3", tsx: "4.23.13" },
+        desktopDependencies: { ws: "^8.23.0" },
         devDependencies: { vitest: "5.0.0", typescript: "5.9.3" },
       }),
     });
@@ -48,7 +49,7 @@ describe("desktop package command", () => {
     expect(JSON.parse(result.stdout)).toEqual({
       name: "cairn", version: "2.3.4", type: "module", private: true,
       main: "apps/desktop/src/main/entry.cjs",
-      dependencies: { "runtime-fixture": "1.2.3", tsx: "4.23.13" },
+      dependencies: { "runtime-fixture": "1.2.3", tsx: "4.23.13", ws: "^8.23.0" },
     });
   });
 

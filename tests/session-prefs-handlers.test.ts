@@ -20,16 +20,33 @@ afterEach(async () => {
 });
 
 describe("sessionPrefsSet → listSessions 回读（v35）", () => {
-  it("写入后列表带 model/thinking；清空只摘指定键", async () => {
+  it("写入后列表带 model/thinking/surfaceMode；清空只摘指定键", async () => {
     const { id } = await handleSessionCreate("偏好会话");
-    expect(await handleSessionPrefsSet({ sessionId: id, prefs: { model: "glm-5.3-flash", thinking: "high" } })).toEqual({ ok: true });
+    expect(await handleSessionPrefsSet({ sessionId: id, prefs: { model: "glm-5.3-flash", thinking: "high", surfaceMode: "claude" } })).toEqual({ ok: true });
     let row = (await handleSessionList()).find((s) => s.id === id);
-    expect(row).toMatchObject({ model: "glm-5.3-flash", thinking: "high" });
+    expect(row).toMatchObject({ model: "glm-5.3-flash", thinking: "high", surfaceMode: "claude" });
 
     expect(await handleSessionPrefsSet({ sessionId: id, prefs: { model: null } })).toEqual({ ok: true });
     row = (await handleSessionList()).find((s) => s.id === id);
     expect(row?.model).toBeUndefined();
     expect(row?.thinking).toBe("high");
+    expect(row?.surfaceMode).toBe("claude");
+  });
+
+  it("surfaceMode 可单独清除，model/thinking 原样保留", async () => {
+    const { id } = await handleSessionCreate("表面会话");
+    await handleSessionPrefsSet({ sessionId: id, prefs: { model: "model-a", thinking: "low", surfaceMode: "claude" } });
+    expect(await handleSessionPrefsSet({ sessionId: id, prefs: { surfaceMode: null } })).toEqual({ ok: true });
+    expect((await handleSessionList()).find((s) => s.id === id)).toMatchObject({ model: "model-a", thinking: "low" });
+    expect((await handleSessionList()).find((s) => s.id === id)?.surfaceMode).toBeUndefined();
+  });
+
+  it("拒绝未知 surfaceMode 与非字符串值，不污染已有偏好", async () => {
+    const { id } = await handleSessionCreate("表面校验");
+    await handleSessionPrefsSet({ sessionId: id, prefs: { surfaceMode: "claude" } });
+    expect((await handleSessionPrefsSet({ sessionId: id, prefs: { surfaceMode: "verbose" } })).ok).toBe(false);
+    expect((await handleSessionPrefsSet({ sessionId: id, prefs: { surfaceMode: 1 } })).ok).toBe(false);
+    expect((await handleSessionList()).find((s) => s.id === id)?.surfaceMode).toBe("claude");
   });
 
   it("会话不存在 ⇒ 拒（不给幽灵 id 建 sidecar）", async () => {

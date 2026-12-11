@@ -1,0 +1,230 @@
+/* 官方 conversation 原语的宿主样式。
+ *
+ * 这一批**不签视觉一致**：`message-user` / `message-assistant` / `tool-step`
+ * 在封存语料里读不出来，所以这里只保证结构与官方选择器对得上，
+ * 让官方 CSS 有机会生效；具体几何等有参考证据的那一批再钉。
+ *
+ * 颜色一律走 Cairn 自己的令牌层（不写裸色值）——这是全仓纪律，判卷会查。
+ * 注意 Cairn 的语义色变量存的是 **HSL 分量**，所以取值要写 `hsl(var(--text-000))`，
+ * 不是 `var(--text-000)`。写成后者会得到一个无效颜色（整条声明被浏览器丢掉）。
+ */
+
+.turn-status {
+  min-width: 0;
+}
+
+.turn-status-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.turn-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.turn-status-head > .tool-group-toggle {
+  width: 100%;
+}
+
+.turn-status-summary {
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+}
+
+.turn-status-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  margin-top: var(--space-xs);
+}
+
+.turn-status-step {
+  min-width: 0;
+}
+
+.turn-status-step-body {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.turn-status-step-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-status-step-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+}
+
+.turn-status-step[data-state="pending"] .turn-status-step-label,
+.turn-status-step[data-state="running"] .turn-status-step-label {
+  color: hsl(var(--text-400));
+}
+
+.turn-status-step[data-state="error"] .turn-status-step-label {
+  color: hsl(var(--color-danger-ink));
+}
+
+.message-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.ask-user-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: var(--space-sm);
+  border: 1px solid hsl(var(--text-000) / 12%);
+  border-radius: var(--radius-md);
+  background: hsl(var(--bg-000));
+}
+
+.ask-user-question-text {
+  margin: 0;
+  min-width: 0;
+}
+
+.ask-user-question-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.ask-user-question-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid hsl(var(--text-000) / 12%);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-000));
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.ask-user-question-choice.on {
+  border-color: hsl(var(--accent-brand));
+  background: hsl(var(--accent-brand) / 10%);
+  box-shadow: inset 0 0 0 1px hsl(var(--accent-brand));
+}
+
+/* 焦点环由 styles.css 全局 :focus-visible（带 !important）统一出：中性色 1px。
+   这里原写 2px --accent-brand，既被压过是死规则，也与 DESIGN.md §4.4 冲突，删。 */
+
+/* 2026-12-04（阶段 3A-2c）：审批卡三档动作层级。
+   门卡里三个按钮原本同等权重，读者分不出哪个是主操作。
+   primary=实心（允许·本次）／outline=描边（拒绝）／ghost=纯文字（总是允许）。
+   只改视觉权重，不动权限逻辑。 */
+.card-actions .ask-user-question-choices {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.card-actions .ask-user-question-choice {
+  flex-direction: row;
+  align-items: center;
+  height: var(--h-control-md, 32px);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-field);
+  font-size: var(--fs-body-sm);
+}
+.ask-user-question-choice[data-tone="primary"] {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border, transparent);
+  color: var(--btn-primary-fg);
+  font-weight: var(--fw-medium);
+}
+.ask-user-question-choice[data-tone="primary"]:hover { background: var(--btn-primary-bg-hover); }
+.ask-user-question-choice[data-tone="outline"] {
+  background: transparent;
+  border-color: var(--hairline-strong);
+  color: hsl(var(--text-100));
+}
+.ask-user-question-choice[data-tone="outline"]:hover { background: hsl(var(--text-000) / 5%); }
+.ask-user-question-choice[data-tone="ghost"] {
+  background: transparent;
+  border-color: transparent;
+  color: hsl(var(--text-400));
+}
+.ask-user-question-choice[data-tone="ghost"]:hover { color: hsl(var(--text-000)); background: hsl(var(--text-000) / 5%); }
+/* 主操作靠右，与次要动作分居两端（沿用 .card-actions .btn.primary 的既有编排口径）。 */
+/* 2026-12-05（阶段 3.5-4）：按钮行重排 ——
+   左：总是允许（弱化）+ Esc 提示（浅灰小字）；右：拒绝（描边）→ 允许·本次（实心，最靠右）。
+   让 wrapper 与 choices 都 display:contents，按钮与提示成为 .card-actions 的同级 flex 项，
+   这样 order 才能跨容器生效（否则提示在 wrapper 外、按钮在 wrapper 内，排不到一起）。
+   高度与内边距不变：仍是同一行，只改顺序与间距。 */
+.card-actions .ask-user-question,
+.card-actions .ask-user-question-choices { display: contents; }
+.card-actions .ask-user-question-head { display: none; }
+.card-actions .ask-user-question-choice[data-tone="ghost"] { order: 0; margin-right: 0; }
+.card-actions .consequence {
+  order: 1;
+  margin-left: var(--space-sm);
+  font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400));
+}
+.card-actions .ask-user-question-choice[data-tone="outline"] { order: 10; margin-left: 0; }
+.card-actions .ask-user-question-choice[data-tone="primary"] { order: 11; margin-left: var(--space-xs); }
+
+.ask-user-question-choice:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ask-user-question-choice-label {
+  min-width: 0;
+}
+
+.ask-user-question-choice-desc {
+  min-width: 0;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-xs);
+}
+
+.card-actions > .ask-user-question {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.card-actions > .ask-user-question .ask-user-question-head {
+  display: none;
+}
+
+.card-actions > .ask-user-question .ask-user-question-choices {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.ask-user-question-foot {
+  display: flex;
+  justify-content: flex-end;
+}

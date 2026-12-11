@@ -303,6 +303,12 @@ export class PluginRuntime {
    *  键 = 调用名（同名重复激活不叠加）。生命周期 = 一个 PluginRuntime 实例 = 一次 run
    *  （一条用户消息），下条消息新建实例 ⇒ 「本 turn 放行、下条用户消息清除」不需要清理代码。 */
   private skillScopes: Map<string, SkillToolPolicy> = new Map();
+  /** 按需静态工具的激活集：`tool_search` 命中后加入；生命周期 = 本实例 = 一次 run
+   *  （同 skillScopes：下条用户消息新建实例，无需清理代码）。进下一轮模型面由
+   *  `sessionToolFace` 读 `staticToolsActive()` 完成，执行面始终是全表。 */
+  private activeStaticTools = new Set<string>();
+  activateStaticTool(name: string): void { this.activeStaticTools.add(name); }
+  staticToolsActive(): ReadonlySet<string> { return this.activeStaticTools; }
   /** 用户级自定义角色（`~/.dsh/agents`、`~/.claude/agents`）。装载期读一次；
    *  与插件角色共用查找口与路由清单，于是消费端只有一路（两处口径必漂的老毛病从这里挡掉）。 */
   private userAgents: UserAgentRole[] = [];
@@ -320,7 +326,7 @@ export class PluginRuntime {
       ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
       // mcp_tool 档的钩子走这一个口子：与模型可见的工具调用共享连接态、include/exclude 裁剪、
       // 超时与取消纪律。钩子不另开一条 MCP 通道（两条通道必漂，且第二条没有闸）。
-      mcpCall: (plugin, server, tool, args) => this.mcp.callTool(plugin, server, tool, args),
+      mcpCall: (plugin, server, tool, args, signal) => this.mcp.callTool(plugin, server, tool, args, signal),
       mcpToolGrade: (plugin, server, tool) =>
         this.mcpTools.get(scopedToolName(plugin, server, tool))?.grade,
       // §9.5 userConfig 的取值面：exec form 的 ${user_config.*} 展开与 PLUGIN_OPTION_* 共用这一份解析结果。

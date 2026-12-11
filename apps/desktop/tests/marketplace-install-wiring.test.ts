@@ -5,6 +5,12 @@ import { IPC_PROTOCOL_VERSION } from "../../../src/main/ipc-protocol";
 import { INVOKE_CHANNELS } from "../src/main/channels";
 
 function repo(rel: string): string {
+  if (rel === "../src/main/index.ts") {
+    return [
+      readFileSync(fileURLToPath(new URL("../src/main/index.ts", import.meta.url)), "utf8"),
+      readFileSync(fileURLToPath(new URL("../src/main/plugin-ipc.ts", import.meta.url)), "utf8"),
+    ].join("\n");
+  }
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 }
 
@@ -26,8 +32,8 @@ const INSTALL_CHANNELS = {
 } as const;
 
 describe("plugin install IPC wiring", () => {
-  it("exposes the backend install surface at protocol v51", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(53);
+  it("exposes the install surface at the current protocol", () => {
+    expect(IPC_PROTOCOL_VERSION).toBe(89);
     const channels = INVOKE_CHANNELS as Record<string, string>;
     for (const [key, channel] of Object.entries(INSTALL_CHANNELS)) {
       expect(channels[key]).toBe(channel);
@@ -86,7 +92,11 @@ describe("plugin install IPC wiring", () => {
     expect(main).toMatch(/pluginInstallJobs\.status\(String\(jobId(?:\s*\?\?\s*"")?\)\)/u);
     expect(main).toMatch(/pluginInstallJobs\.commit\(String\(jobId(?:\s*\?\?\s*"")?\)\)/u);
     expect(main).toMatch(/pluginInstallJobs\.cancel\(String\(jobId(?:\s*\?\?\s*"")?\)\)/u);
-    expect(main).toContain("void Promise.all([host.orchestrationClose(), pluginInstallJobs.shutdown()])");
+    // 退出进程序列：持久执行器、安装任务、后台任务三件事都要「收完再退」——少一个就有进程被
+    // will-quit 的同步组杀抢走（后台任务的跑后复查会来不及跑）。
+    expect(main).toContain(
+      "void Promise.all([host.orchestrationClose(), pluginInstallJobs.shutdown(), settleAllBackgroundTasks()])",
+    );
   });
 
   it("shares effective roots and blocks mutation while a run is active", () => {

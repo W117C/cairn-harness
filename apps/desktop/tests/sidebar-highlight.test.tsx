@@ -6,8 +6,9 @@
 // 真机复现（2026-10-16 隔离实例）：active 行 rgba(29,29,31,.1) 与 hover 行 rgba(29,29,31,.05) 同时在场。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
-const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+const styles = readWorkbenchStyles();
 const filterCss = readFileSync(new URL("../src/renderer/components/sidebar-filter.css", import.meta.url), "utf8");
 const filterMenuSource = readFileSync(new URL("../src/renderer/components/SessionFilterMenu.tsx", import.meta.url), "utf8");
 function block(sel: string): string {
@@ -19,7 +20,8 @@ function block(sel: string): string {
 describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () => {
   it("筛选浮层挂在漏斗按钮的锚点上（Radix popper 在这里退成 static）", () => {
     // 真机回归（2026-11-01）：Radix Content 在侧栏里退成 position:static，菜单跑到
-    // 左缘 x=87 盖住项目名。契约：仓库自己的 Popover 基座 + `right:0` 贴按钮右缘。
+    // 左缘 x=87 盖住项目名。契约：仓库自己的 Popover 基座；当前漏斗在侧栏左缘，
+    // 菜单必须向右展开，真实指针才命中得到（右缘对齐会把它推出视口）。
     expect(filterMenuSource).toContain('<div className="side-filter-wrap" ref={boxRef}>');
     expect(filterMenuSource).toContain("<Popover");
     expect(filterMenuSource).toContain('className="side-filter-menu"');
@@ -27,6 +29,9 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(filterMenuSource).toContain("useMenuKeyboard(open, setOpen, boxRef)");
     expect(filterMenuSource).toContain("onMenuKeys(event)");
     expect(filterCss).toContain(".side-filter-wrap { position: relative");
+    // 2026-12-03 改钉：菜单改为**右对齐**（left:auto / right:0）。
+    // 根因是 .side-wrap 的 overflow:hidden 会裁掉右溢部分——实测菜单右缘 397px、
+    // 裁剪右缘 242px，被切掉 155px，文字全断。左对齐必然溢出，所以右对齐是契约不是偏好。
     expect(filterCss).toContain(".side-filter-menu.down { top: calc(100% + 6px); left: auto; right: 0; }");
     expect(filterCss).toContain("width: 196px");
   });
@@ -35,13 +40,19 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(block(".session.active")).toContain("var(--alpha-selected)");
   });
 
-  it("新任务使用轻量描边，保留 pill 轮廓与 hover 反馈", () => {
-    const rule = block(".side-new");
-    expect(rule).toContain("background: transparent");
-    expect(rule).toContain("hsl(var(--text-100))");
-    expect(rule).toContain("1px solid var(--hairline)");
-    expect(rule).toContain("var(--radius-pill)");
-    expect(block(".side-new:hover")).toContain("var(--alpha-hover)");
+  it("New 主行是**描边**按钮，不再常驻填充底（2026-12-02 业主第 1 条）", () => {
+    // 业主口径：新任务改成描边按钮，不再用填充底色 ——
+    // 这样整个侧栏里只有「当前选中的任务」是填充的，主行动作不跟选中态抢同一种视觉。
+    // 边框走主题令牌 --hairline-strong（与输入框底行三个胶囊同一条链）。
+    const rule = block('.app-rail-item[data-row="new"]');
+    expect(rule).toContain("1px solid var(--hairline-strong)");
+    expect(rule).not.toContain("background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover))");
+    expect(rule).toContain("hsl(var(--text-000))");
+    // hover 只加深边框 + 轻底，不进选中态那一档（选中态归 .session.active 独占）。
+    const hover = block('.app-rail-item[data-row="new"]:hover');
+    expect(hover).toContain("var(--alpha-hover)");
+    expect(hover).not.toContain("var(--alpha-selected)");
+    expect(block(".app-rail-item:hover")).toContain("var(--alpha-hover)");
   });
 
   it("选中行保持既有淡底刻度，标题字重与项目间距承担层级", () => {
@@ -74,17 +85,26 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(drop).toContain("STR.footer.usage");
     expect(drop).toContain("props.onOpenSettings()");
     expect(drop).toContain("pop-account");
-    // 侧栏不再有页脚入口，也没有第二个设置钮
-    const sidebar = readFileSync(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url), "utf8");
-    expect(sidebar).not.toContain("side-foot");
-    expect(sidebar).not.toContain('className="foot-settings"');
-    const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    // 侧栏不再有页脚入口，也没有第二个设置钮（读整个应用面：页脚入口搬到别的组件也算回潮）。
+    const surface = readAppSurface();
+    expect(surface).not.toContain("side-foot");
+    expect(surface).not.toContain('className="foot-settings"');
+    const styles = readWorkbenchStyles();
     expect(styles).not.toMatch(/\.foot-settings\s*\{/);
   });
 
-  it("设置页顶栏与主界面一致：不覆盖 38px 标题栏、无 padding-top 空白带", () => {
+  it("设置页顶栏与主界面一致：让位统一头高、无 padding-top 空白带", () => {
     const page = block(".sp-page");
-    expect(page).toContain("inset: 38px 0 0");
+    expect(page).toContain("inset: var(--session-header-height) 0 0");
     expect(page).not.toContain("padding-top");
+  });
+
+  it("侧栏会话 ⋯ 菜单与子菜单均包 DropdownMenu.Portal（防止被 .side-wrap overflow:hidden 截断）", () => {
+    const sidebar = readFileSync(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url), "utf8");
+    const rootAt = sidebar.indexOf("onOpenChange={setCtxOpen}");
+    expect(rootAt).toBeGreaterThan(-1);
+    const slice = sidebar.slice(rootAt, sidebar.indexOf("</DropdownMenu.Root>", rootAt));
+    expect(slice).toContain("<DropdownMenu.Portal>");
+    expect((slice.match(/<DropdownMenu\.Portal>/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 });

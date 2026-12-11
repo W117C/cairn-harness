@@ -72,6 +72,40 @@ describe("read_doc docx/xlsx", () => {
     expect(r.output).toContain("[read_doc] docx");
   });
 
+  it("docx：未闭合标签（无 > 收尾的 <script）不漏进正文", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "read-doc-"));
+    dirs.push(dir);
+    // 旧洗料 `<[^>]+>` 对没有收尾 `>` 的 `<script src=` 无从下手（后面再无 `>` 可配），
+    // 标签残片直接漏进正文；stripAngleBrackets 的 inTag 状态机遇 `<` 即丢弃其后字符，
+    // 未闭合标签（置于串尾、其后再无 `>`）整段不外泄。
+    const xml =
+      "<w:document><w:body>" +
+      "<w:p><w:r><w:t>正文在此</w:t><script src=";
+    await writeFile(join(dir, "unclosed.docx"), makeZip({ "word/document.xml": xml }));
+    const r = await read_doc.run({ path: "unclosed.docx" }, ctx(dir));
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("正文在此");
+    expect(r.output).not.toContain("script");
+  });
+
+  it("xlsx：未闭合注释（无 --> 收尾）后的 sheet 声明不当首表", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "read-doc-"));
+    dirs.push(dir);
+    // 旧洗料 `<!--[\s\S]*?-->` 配不到 `-->` ⇒ 注释整段留在 workbook 里，注释里的
+    // `<sheet name="poisoned" r:id="rId9"/>` 被当成首个 sheet（关系文件缺席 ⇒ 首表关系缺失报错）；
+    // stripXmlComments 对未闭合注释「后面全丢」，workbook 归空 ⇒ 走旧简化档回退读 sheet1。
+    const workbook = "<!--<sheets><sheet name=\"poisoned\" r:id=\"rId9\"/></sheets><sheets><sheet name=\"real-sheet\"/></sheets>";
+    const sheet = "<worksheet><sheetData><row><c t=\"inlineStr\"><is><t>real-cell</t></is></c></row></sheetData></worksheet>";
+    await writeFile(join(dir, "unclosed-comment.xlsx"), makeZip({
+      "xl/workbook.xml": workbook,
+      "xl/worksheets/sheet1.xml": sheet,
+    }));
+    const r = await read_doc.run({ path: "unclosed-comment.xlsx" }, ctx(dir));
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("real-cell");
+    expect(r.output).not.toContain("poisoned");
+  });
+
   it("xlsx：共享字符串 + 数字单元格 + 首表 TSV", async () => {
     const dir = await mkdtemp(join(tmpdir(), "read-doc-"));
     dirs.push(dir);

@@ -16,6 +16,7 @@
 // 代码搬走时 `not.toContain` 会空过。本文件因此分两类断言：
 //   · 位置敏感的（这条规则必须在某个文件里）→ 单独读那个文件；
 //   · 否定断言（渲染层里不许再有裸像素缩进）→ 读整个 CSS 面（renderer 下全部 .css，排除 vendor）。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,9 +26,10 @@ const RENDERER_DIR = fileURLToPath(new URL("../src/renderer", import.meta.url));
 
 const read = (rel: string): string => readFileSync(join(RENDERER_DIR, rel), "utf8");
 
-const styles = read("styles.css");
+const styles = readWorkbenchStyles();
 const tokens = read("tokens.css");
 const processCss = read("components/stream-process.css");
+const theme = read("cairn-theme.css");
 const railCss = read("components/conversation-rail.css");
 
 /** 取一个选择器规则体（{…}，含嵌套）。选择器不存在返回 ""。 */
@@ -84,32 +86,35 @@ function pxIn(rule: string, prop: string): number {
 }
 
 describe("对话轨道（第 754 页）", () => {
-  it("① 过程带与助手正文挂在同一条左轨（左轨宽 = 标列 + 间隙）", () => {
+  it("① 品牌标悬挂到内容列之外，正文与工具行共用列左缘（2026-12-02 业主口径）", () => {
+    // 旧模型：助手行是「20px 标列 + 1fr 正文」的网格，正文永远比列窄 28（rail-gutter）。
+    // 新模型：助手行是单列 block，品牌标绝对定位挂到列左空白处（left: -28px），
+    // 正文因此占满整列 680 —— 与输入卡、用户消息左右边缘对齐。
     const assistant = ruleOf(styles, ".row.assistant {");
-    expect(assistant).not.toBe("");
-    // 标列与间隙是**字面量**（stream-nav 判卷逐字钉着 20px），左轨走令牌。
-    const mark = pxIn(assistant, "grid-template-columns");
-    const gap = pxIn(assistant, "gap");
-    expect(tokenPx("rail-gutter")).toBe(mark + gap);
-    // 过程带与思考带：左边距用同一条轨的令牌。
-    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("var(--rail-gutter)");
-    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("var(--rail-gutter)");
-    // 底座那条 .toolcluster 也得在轨上：它带着 22px 的旧缩进时，
-    // 任何不带 data-tool-group 的工具簇一渲染出来就会掉出轨道。
-    expect(ruleOf(styles, ".toolcluster {")).toContain("var(--rail-gutter)");
+    expect(assistant).toContain("display: block");
+    expect(assistant).toContain("margin: 24px 0 0");
+    expect(assistant).not.toContain("grid-template-columns");
+    // 品牌标悬挂：绝对定位到列外，不再是网格的第一列。
+    expect(theme).toContain(".app .main .row.assistant > .spark {");
+    expect(theme).toMatch(/\.spark\s*{[^}]*position:\s*absolute/s);
+    expect(theme).toMatch(/\.spark\s*{[^}]*left:\s*-28px/s);
+    // 工具行与正文同一条左缘：三处缩进全部归零，不许再有 rail-gutter。
+    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).not.toContain("var(--rail-gutter)");
+    expect(ruleOf(processCss, ".row.think[data-running] {")).not.toContain("var(--rail-gutter)");
+    expect(ruleOf(styles, ".toolcluster {")).not.toContain("var(--rail-gutter)");
+    // 折叠体内层那 14px 也归零（否则折叠展开后工具行又缩进去）。
+    expect(processCss).toContain("padding: 4px 0 6px 0;");
   });
 
-  it("② 每一档都是 24px：过程带的档 = brief §二.1 的 24px（与行上的字面量同值）", () => {
-    // 行上的字面量 24px 由 tool-rows 判卷钉着（brief §二.1），这里钉住令牌与它同值。
+  it("② 顶距仍是 24px，但左右缩进与右侧 stop 留白都归零（2026-12-02）", () => {
     expect(tokenPx("turn-gap")).toBe(24);
-    // 过程带/思考带：顶距走令牌，底距 0 ⇒ 段与段之间恒为 24。
-    // 第 862 页把右缘那一档从 0 改成 fluid stop（见 ⑧），顶/左两档原样不动。
-    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    expect(ruleOf(styles, ".toolcluster {")).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop) 0 var(--rail-gutter)");
-    // 三种行的顶距仍是 24px（判卷正文，这里复核同一事实）。
+    // 过程带/思考带：顶距走令牌，左右两档归零 ⇒ 与正文同一条左右缘。
+    expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("margin: var(--turn-gap) 0 0 0");
+    expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("margin: var(--turn-gap) 0 0 0");
+    expect(ruleOf(styles, ".toolcluster {")).toContain("margin: var(--turn-gap) 0 0 0");
+    // 行顶距 24px（判卷正文，这里复核同一事实）。
     expect(ruleOf(styles, ".row.user {")).toContain("margin: 24px 0 0");
-    expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px var(--cds-assistant-message-text-stop) 0 0");
+    expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px 0 0");
   });
 
   it("③ 署名条是浮层：不占流内高度（回到流里就白吃 30px，节奏重新散掉）", () => {
@@ -170,12 +175,13 @@ describe("对话轨道（第 754 页）", () => {
     expect(face).not.toMatch(/\.row\.think[^{]*\{[^}]*margin:\s*[^;]*\b22px/);
   });
 
-  it("⑧ 一轮 = 一条列（右缘，第 862 页）：四段共用同一条 fluid stop，且只有一处公式", () => {
-    // ① 把左轨对齐了，右缘漏了：真机 1440 读数（第 862 页取证）
-    //   正文 .md-body 519..1185、交付卡 519..1185，而思考带 / 工具簇 519..1241
-    //   ⇒ 同一轮里两种右缘，56px 的锯齿。现在四段（助手行 / 思考带 / 工具簇 / 交付卡）
-    //   作为 .reading 的直接子元素共用 `.reading` 上声明的那一条变量。
-    expect(ruleOf(styles, ".reading {")).toContain("--cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * 0.175, 56px)");
+  it("⑧ 一轮 = 一条列（右缘）：四段共用同一条右缘，2026-12-02 起该右缘就是列右缘", () => {
+    // 旧口径（第 862 页）：四段共用 fluid stop，右缘比列窄 56px。
+    // 新口径（2026-12-02 业主）：正文块占满 680，右缘 = 列右缘 ⇒ 所有块右缘归零。
+    // 公式本身仍只许出现在 .reading 的声明里（那是 stop 变量的单源，别的块不再消费它）。
+    expect(ruleOf(styles, ".reading {")).toContain("--cds-assistant-message-text-stop: clamp(0px, (100cqw - 384px) * 0.175, 56px)");
+    expect(ruleOf(styles, ".reading {")).toContain("container-type: inline-size");
+    // 四段（助手行 / 思考带 / 工具簇 / 交付卡）都不许再吃 stop：右缘与列一致。
     for (const [src, sel] of [
       [styles, ".row.assistant {"],
       [styles, ".row.think {"],
@@ -186,15 +192,13 @@ describe("对话轨道（第 754 页）", () => {
       [processCss, ".row.think[data-running] {"],
     ] as const) {
       const rule = ruleOf(src, sel);
-      expect(rule, sel).not.toBe("");
-      expect(rule, `${sel} 的右缘要读那一条 stop 变量`).toMatch(/(?:margin(?:-right)?:[^;]*var\(--cds-assistant-message-text-stop\)|margin-right:\s*var\(--cds-assistant-message-text-stop\))/);
+      expect(rule, `${sel} 的右缘不许再吃 stop（2026-12-02：占满内容列）`).not.toContain("var(--cds-assistant-message-text-stop)");
     }
-    // ② 单源：公式只许出现在 `.reading` 的声明里（抄第二份就会漂）。
-    //    先去注释再查声明面——注释里复述官方公式是文档，不是第二处实现。
+    // 单源：公式只许出现在 `.reading` 的声明里（抄第二份就会漂）。
     const face = readCssFace().replace(/\/\*[\s\S]*?\*\//g, "");
-    const formulas = face.match(/clamp\(0px,\s*\(100% - 384px\)/g) ?? [];
+    const formulas = face.match(/clamp\(0px,\s*\(100cqw - 384px\)/g) ?? [];
     expect(formulas.length, `fluid stop 公式只许一处，实际 ${formulas.length} 处`).toBe(1);
-    // ③ 反向自证：正文自己不再吃 padding-right（否则行 + 正文两份留白，列会再窄 56px）。
+    // 正文自己不吃 padding-right（否则行 + 正文两份留白，列会再窄 56px）。
     expect(ruleOf(styles, ".row.assistant .t {")).not.toContain("padding-right");
   });
 
@@ -205,8 +209,28 @@ describe("对话轨道（第 754 页）", () => {
     // 浮层的盒子最多压到卡边 6px——与它压在别的段上时同一口径。
     // 判据钉数值关系，不钉某一次写的字面量：卡片回到 --space-sm、或操作条再长高，都会红。
     const card = ruleOf(styles, ".changes-card {");
-    expect(card).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop)");
+    // 2026-12-02：交付卡与正文同一条左右缘（左右缩进归零，只保留顶距与底距）。
+    expect(card).toContain("margin: var(--turn-gap) 0 var(--space-sm) 0");
     const barH = pxIn(ruleOf(processCss, ".row .row-action {"), "height");
     expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(6);
+  });
+
+  it("⑩ 交付卡的悬停预览不被卡裁切：卡外浮层不许被 overflow 收回（2026-11-27 回归）", () => {
+    // 实测事故：f6dca12d 的「证据块」补丁在文件尾部又写了一条 `.changes-card { overflow: hidden }`，
+    // 把基档为悬停预览专门声明的 `overflow: visible` 推翻。`.change-preview` 的 bottom 是
+    // `calc(100% + 6px)`——它是**卡外**浮层，卡一裁切就整块消失，而 hover 的 500ms 预览是
+    // 这张卡唯一的内容预览手段，等于功能静默失效。
+    //
+    // 钉的是「最终生效值」而不是「有没有某个字面量」：CSS 里同一个选择器出现多次是合法的，
+    // 只有最后一条胜出。所以这条判据取全部声明里的**最后一条**，跟浏览器一样。
+    // 先剔注释再取规则：注释里为了说明「不许这么写」会原样引用这条声明，
+    // 不剔就会把文档当成实现（本文件别处的 readCssFace 也是同一做法）。
+    const face = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+    const decls = [...face.matchAll(/\.changes-card\s*\{([^}]*)\}/g)].map((m) => m[1] ?? "");
+    expect(decls.length, "`.changes-card` 至少要有基档声明").toBeGreaterThan(0);
+    const overflowDecls = decls.flatMap((body) => [...body.matchAll(/(?:^|;)\s*overflow\s*:\s*([^;]+)/g)].map((m) => (m[1] ?? "").trim()));
+    const effective = overflowDecls.at(-1);
+    expect(effective, "交付卡必须声明 overflow（基档是 visible，为悬停预览让路）").toBeDefined();
+    expect(effective, "最后一条 overflow 决定生效值：卡一裁切，`.change-preview` 就整块消失").toBe("visible");
   });
 });

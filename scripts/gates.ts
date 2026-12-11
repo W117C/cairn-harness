@@ -13,14 +13,15 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { countUnverified, gateUnverified, scanAssertionHealth, scanDisjunctions, silentGreenGate, unverifiedBreakdown, type ScanHit } from "./assertion-health";
 import { SCAN_EXT, trackedExistingFiles } from "./lib/scan-scope";
-import { verdictLine } from "./lib/gate-verdict";
+import { scanVerdict, verdictLine } from "./lib/gate-verdict";
 // 认证面自述（同族：判据在 ./lib/certified-face.ts，那边可单测；本文件只取料 + 打印）。
 import { certifiedFace, porcelainStatus } from "./lib/certified-face";
 import { FAILURE_TAIL_LINES, failureFooter, writeFailureLog } from "./lib/gate-failure-log";
 // 跑一条命令 + 超时终止阶梯（同族：判据在 ./lib/gate-runner.ts 与 ./lib/gate-kill.ts，那边可单测；
 // 本文件只组命令）。旧实现把 spawn 与「超时直接整组 SIGKILL」写在这里，测不到也换不掉。
 import { gateTimeoutOf, runCommand, type GateResult } from "./lib/gate-runner";
-import { checkGateManifest, EXEMPT_SCRIPTS, GATES, PUBLIC_GATES, gateCommand } from "./gate-manifest";
+import { checkGateManifest, EXEMPT_SCRIPTS, GATE_ENV, GATES, PUBLIC_GATES, gateCommand } from "./gate-manifest";
+import { parseGateArgs } from "./lib/gate-args";
 // 耗时账本（同族：判据在 ./facts.ts，那边可单测；本文件只负责「跑完顺手记一笔」）。
 import { appendRun, currentHost, type GateRun } from "./facts";
 
@@ -29,7 +30,7 @@ import { appendRun, currentHost, type GateRun } from "./facts";
 export { countUnverified, scanAssertionHealth, scanDisjunctions };
 export type { ScanHit };
 // 清单/漂移护栏同族：清单抽到 ./gate-manifest.ts，此处再导出，对外接口不变。
-export { GATES, PUBLIC_GATES, checkGateManifest, EXEMPT_SCRIPTS };
+export { GATES, checkGateManifest, EXEMPT_SCRIPTS };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -87,6 +88,9 @@ function runGate(name: string, opts: { direct: boolean; scripts: Record<string, 
     return Promise.resolve({ name, code: 1, ms: 0, output: "[gates] 直跑模式：package.json scripts 里没有 " + JSON.stringify(name) + "（不静默跳门）" });
   }
   let env: NodeJS.ProcessEnv = { ...process.env, TERM: "dumb", NO_COLOR: "1" };
+  // 门专属环境变量：桌面真机焦点用例靠它从「永久跳过」变成真跑（读数与基线对齐）。
+  const gateEnv = GATE_ENV[name];
+  if (gateEnv !== undefined) env = { ...env, ...gateEnv };
   if (plan.pathPrepend !== undefined) {
     env = { ...env, PATH: plan.pathPrepend + ":" + (process.env.PATH ?? "") };
   }
@@ -95,18 +99,32 @@ function runGate(name: string, opts: { direct: boolean; scripts: Record<string, 
   return runCommand(name, { cmd: plan.cmd, args: plan.args, cwd: ROOT, env, timeoutMs: gateTimeoutOf(name) });
 }
 
+const USAGE = [
+  "== pnpm gates ==",
+  "门清单（" + String(GATES.length) + " 道，清单即事实源）：" + GATES.join(" "),
+  "执行器：pnpm run",
+  "",
+  "用法：",
+  "  pnpm gates                          全跑（42 道门，含 mutate-verify 的重门）",
+  "  pnpm gates --only=test,tools-check  只跑指定门（调试用）",
+  "  pnpm gates --no-scan                跳过断言体检（汇总会写「体检未跑」）",
+  "  pnpm gates --direct                 绕开 pnpm 的 deps 检查（隔离 worktree）",
+  "  pnpm gates --strict-unverified      未证 = 红（CI / 有凭据环境）",
+  "  pnpm gates --help                   只打印本用法，**不跑任何门**",
+  "  pnpm gates --public                 只跑公开 L1 门集（PUBLIC_GATES，CI 用）",
+].join("\n");
+
 async function main(): Promise<void> {
+  const args = parseGateArgs(process.argv.slice(2));
+  // --help 必须零副作用：此前它不被识别，走成「没给参数 ⇒ 全跑 42 道门」，
+  // 一条查用法的命令会把 mutate-verify 也跑上（实测约 4 分钟才被 head 截断）。
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  const { only: onlyWanted, onlyRaw: onlyArg, noScan, strictUnverified, direct } = args;
   const publicOnly = process.argv.includes("--public");
-  const onlyArg = process.argv.find((a) => a.startsWith("--only="));
-  const only = publicOnly
-    ? new Set(PUBLIC_GATES)
-    : onlyArg ? new Set(onlyArg.slice("--only=".length).split(",").map((s) => s.trim())) : null;
-  const noScan = process.argv.includes("--no-scan");
-  /** H-2：严格模式——未证项直接判红（CI / 有凭据环境用）。 */
-  const strictUnverified = process.argv.includes("--strict-unverified") || process.env.DSH_STRICT_UNVERIFIED === "1";
-  /** 直跑模式：`--direct` 或 `DSH_GATE_DIRECT=1`。给「主树被别的会话占着、只能去隔离 worktree 跑整表」
-   *  这条路用（pnpm 在 symlink node_modules 的 worktree 里必红，见 runGate 注释）。 */
-  const direct = process.argv.includes("--direct") || process.env.DSH_GATE_DIRECT === "1";
+  const only = publicOnly ? new Set(PUBLIC_GATES) : onlyWanted;
   const gates = only ? GATES.filter((g) => only.has(g)) : GATES;
   // H6（审查 P2）：--only 拼错/为空时旧实现循环零次 → failed=[] → 打印"全部通过"并 exit 0。
   // 空集一律判红并打印可用门名（fail-visible）。
@@ -226,10 +244,10 @@ async function main(): Promise<void> {
     // 未证不算绿：明确改写口径，禁止宣称「全部通过」。
     console.log("  ⚠️  " + String(results.length) + " 道门退出码全 0，但有 " + String(unverified) + " 项未证——不得宣称「全部通过」");
   } else {
-    // H6（审查）：子集运行与全量运行在汇总上必须可区分。
+    // H6（审查）：子集运行与全量运行在汇总上必须可区分；体检跳过同样要写在结论里。
     const scope = only !== null && results.length < GATES.length
       ? "（子集 " + String(results.length) + "/" + String(GATES.length) + " 道门——非全量运行，不等于全量全绿）"
-      : "（" + String(results.length) + " 道门 + 体检零命中 + 零未证）";
+      : "（" + String(results.length) + " 道门 + " + scanVerdict(noScan) + " + 零未证）";
     console.log("  ✅ pnpm gates 全部通过 " + scope);
   }
 }

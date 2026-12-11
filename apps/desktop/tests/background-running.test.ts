@@ -25,9 +25,14 @@ describe("markBackgroundRunning", () => {
     expect(markBackgroundRunning(running, runKey("/b", "same"))).toBe(true);
   });
 
-  it("接线：session-subscription 的后台分支只在转变时 force", () => {
+  it("接线：后台会话的运行灯不再靠「任何事件置位」——只认 run_started/run_finished", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/state/session-subscription.ts", import.meta.url)), "utf8");
-    expect(src).toContain("markBackgroundRunning(runningSet.current, statusKey!)");
-    expect(src).toContain("if (!terminal && markBackgroundRunning(runningSet.current, statusKey!)) force((n) => n + 1);");
+    // 2026-12-07 第一批 b：旧旁路（任何事件给后台会话点灯）正是「没有身份」的来源（无人能答
+    // 这个 running 旗对应哪一轮）。现在运行态由 run_started/run_finished 驱动，
+    // 其它事件只记活动时间（watchdog 用），不 force 重画。
+    expect(src).toContain('eventType === "run_started"');
+    expect(src).toContain('eventType === "run_finished"');
+    expect(src).toContain("runStore.noteActivity(statusKey);");
+    expect(src).not.toContain("markBackgroundRunning(");
   });
 });

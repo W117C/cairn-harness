@@ -145,6 +145,7 @@ function literalText(node: ts.Node): string | null {
 /** 弱标记：英文的 "available" 单独不成承诺——`[context_budget_exceeded] … available 4321; request not sent`
  *  就是一句容量说明。只有同一句里**点了一个可调用的工具名**，它才构成"照这句做就能取回"。
  *  工具名一律取事实源（TOOL_NAMES + INJECTED_TOOLS），不在此抄清单（规则 64/122）。 */
+const WEAK_MARKS: readonly string[] = [" available"];
 const CALLABLE_NAMES: readonly string[] = [...TOOL_NAMES, ...INJECTED_TOOLS.map((t) => t.name)];
 
 /** 两把 claim 网共用的 AST 收料：同一棵树、同一个受众判定（规则 100：取料各抄一遍迟早漂）。
@@ -201,7 +202,7 @@ export function scanPromiseSites(files: readonly { path: string; text: string }[
   // 提示句误收（「using available tools … via verify」——同一句里恰好有工具名，且词序相反）。
   const recallAvailable = new RegExp("\\b(" + CALLABLE_NAMES.join("|") + ")\\s+available");
   return scanMarkedSites(files, PROMISE_MARKS, (text, mark) =>
-    !(mark === " available" && !recallAvailable.test(text)), false);
+    !(WEAK_MARKS.includes(mark) && !recallAvailable.test(text)), false);
 }
 
 /* ---------------- 第二个 claim 类：模型可见的「能力断言」有没有证人（第 311 页） ----------------
@@ -887,9 +888,10 @@ export function pruneStubMatrix(source?: string): PruneStubColumn[] {
  *  （第一版这里只断言 `原文已存` 一个标记，而它有两个分支，于是栏三差点被读成"路不通"——
  *  标记选窄了＝量法缺陷本身，`classifyPruneStub` 就是为修它而抽出来的。） */
 export function hopMapDemo(source?: string): Verdict {
-  // 栏一照**源码里那个调用点的实参**跑（不再手写一个形状当假设）：读不到源码时尺退回
-  // 只给 events，那种情形 `detail` 里会写着「源码取不到」，不许静默按绿处理。
-  const src = loadSrcFiles().files.find((f) => f.path.endsWith("src/main/agent-runner.ts"))?.text;
+  // 栏一照**源码里那个调用点的实参**跑（不再手写一个形状当假设）：调用方可直接把源码喂进来；
+  // 没喂才回落到读盘。读不到源码时尺退回只给 events，那种情形 `detail` 里会写着「源码取不到」，
+  // 不许静默按绿处理。
+  const src = source ?? loadSrcFiles().files.find((f) => f.path.endsWith("src/main/agent-runner.ts"))?.text;
   const [asCalled, dirOnly, inWorkspace] = pruneStubMatrix(src);
   const lied = asCalled.why === "saved" && asCalled.wrote === 0;
   return {

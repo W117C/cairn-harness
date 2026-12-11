@@ -24,7 +24,9 @@ const between = (src: string, start: string, end: string): string => {
 
 describe("主会话运行旗：worker 终态不得摘旗", () => {
   it("onEvent 用 isMainSessionTerminalEvent，而不是内联 status 判定", () => {
-    expect(app).toContain("const terminal = isMainSessionTerminalEvent(e);");
+    // 2026-12-07：主会话终态换成 run_finished；判据仍是**同一个** isMainSessionTerminalEvent
+    // （历史/旧宿主的 agent_status 也走它），不许内联一套 status 三元链。
+    expect(app).toContain("isMainSessionTerminalEvent(e)");
     // 反面对照：旧形状（只按 type/status 判）不许回来。
     expect(app).not.toMatch(/e\.type === "agent_status" &&\s*\(\(e as \{ status\?: string \}\)\.status === "done"/);
   });
@@ -38,7 +40,8 @@ describe("主会话运行旗：worker 终态不得摘旗", () => {
 
 describe("打开会话：先清旧流，读盘期间的增量要合并", () => {
   it("openSession 在发 IPC 前清空事件，并把 live 增量收集到 openPending", () => {
-    const open = between(app, "const openSession = useCallback", "const queued = window.agent.queueGet");
+    // 结束锚点跟着实现走：队列读取现在叫 queueRead（落键等 opened，见 workbench 归属采纳）。
+    const open = between(app, "const openSession = useCallback", "const queueRead = window.agent.queueGet");
     const clearAt = open.indexOf("setEvents([]);");
     const pendingAt = open.indexOf("openPending.current = pending;");
     const callAt = open.indexOf("window.agent.openSession(id, sessionWs ?? undefined)");
@@ -51,7 +54,8 @@ describe("打开会话：先清旧流，读盘期间的增量要合并", () => {
 
   it("回包用 mergeSessionSnapshot（快照 + 增量），不在读盘窗口丢流式文本", () => {
     expect(app).toContain("setEvents(mergeSessionSnapshot(r.events, pending.events));");
-    expect(app).toContain("openPending.current.events.push(e);");
+    expect(app).toContain("shouldBufferOpenEvent({ sessionId: sid, eventWorkspace, open })");
+    expect(app).toContain("open.events.push(e);");
   });
 
   it("分叉 / 编辑走 openSession（裸 activate 会把旧转录留在屏上）；回放已撤（2026-10-24）", () => {
@@ -66,22 +70,28 @@ describe("打开会话：先清旧流，读盘期间的增量要合并", () => {
 });
 
 describe("审批卡按会话键控：并发门互不覆盖", () => {
-  it("卡存 Map<sessionId, 卡>，渲染只取当前会话那张", () => {
-    expect(app).toContain("const [askBySid, setAskBySid] = useState<ReadonlyMap<string, AskPayload>>(new Map());");
-    expect(app).toContain("askBySid.get(activeId) ?? askBySid.get(\"\")");
+  it("卡按 workspace + session 的限定键存，渲染只取当前会话那张", () => {
+    // 2026-12-07（运行状态第二批）：单卡 → 列表（同会话可停多张，key = askId）。
+    expect(app).toContain("const [askBySid, setAskBySid] = useState<ReadonlyMap<string, readonly AskPayload[]>>(new Map());");
+    expect(read("../src/renderer/state/run-readings.ts")).toContain("askBySid.get(activeKey) ?? askBySid.get(\"\")");
   });
 
   it("onAskDone 只删这一张 askId，不再清空整张表", () => {
     const done = between(app, "const offDone = window.agent.onAskDone", "return () =>");
-    expect(done).toContain("payload.askId === p.askId");
+    // 列表实现（2026-12-07）：按 askId 过滤后回写；空列表才删键，绝不整表清空。
+    expect(done).toContain("list.filter((a) => a.askId !== p.askId)");
+    expect(done).toContain("askById.current.delete(key)");
     expect(done).not.toContain("askById.current.clear();");
   });
 });
 
-describe("排队消息按派发时的权限档执行", () => {
-  it("runOn 读 modeRef.current，不捕获起跑时的 mode 值", () => {
+describe("排队消息按派发时的表面与权限档执行", () => {
+  it("runOn 读 modeRef.current 与 workspace 限定的 surfaceMode，不捕获起跑时的值", () => {
     expect(app).toContain("const modeRef = useRef(mode);");
-    expect(app).toContain("mode: modeRef.current, sessionId: sid");
+    expect(app).toContain(
+      "const effectiveMode = effectivePermissionMode({ surface, override: modeBySession.current.get(key), defaultMode: modeRef.current });",
+    );
+    expect(app).toContain("mode: effectiveMode, sessionId: sid");
     expect(app).not.toContain("message: msg.text, mode, sessionId: sid");
   });
 });
@@ -95,11 +105,11 @@ describe("Esc 不被常驻侧栏 listbox 短路", () => {
 
 describe("Composer：失败回滚 / 重命名迁移 / 建议与注入的序号守卫", () => {
   it("发送失败把原文与附件还给对应会话（切走只存桶）", () => {
-    expect(app).toContain("setDraftRestore({ forSession: id ?? null, text, attachments");
+    expect(app).toContain("setDraftRestore({ forSession: id ?? null, forWorkspace: noticeWorkspace, text, attachments");
     expect(composer).toContain("props.restoreDraft");
     const effect = between(composer, "const lastRestore = useRef(0);", "const lastInjectedAttachment");
     expect(effect).toContain("key !== draftKeyRef.current");
-    expect(effect).toContain("draftKeyFor(props.workspacePath, r.forSession)");
+    expect(effect).toContain("draftKeyFor(r.forWorkspace, r.forSession)");
     expect(effect).toContain("draftsRef.current.set(key, r.text)");
   });
 

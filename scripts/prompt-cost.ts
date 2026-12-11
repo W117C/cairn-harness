@@ -50,10 +50,13 @@ export function faceCost(
    *  P0-b（2026-10-04 补）：这把尺此前只量首方面，`sessionToolSpecs({ mode })` 根本没接
    *  `pluginTools` ⇒ 「含插件真实面」量不出来，而那正是问题所在。不接这一参时行为逐字不变。 */
   pluginTools?: readonly SessionPluginTool[],
+  /** `core` = 按需面（`DEFERRED_TOOL_NAMES` 不进常驻表）；缺省 full = 逐字旧口径。 */
+  disclosure: "full" | "core" = "full",
 ): FaceCost {
   const all = sessionToolSpecs({
     mode,
     ...(pluginTools && pluginTools.length > 0 ? { pluginTools } : {}),
+    disclosure,
   }).specs;
   // 「最省」= 四组可选面全摘（goal / memory / lsp / 子代理），与 runAgent 实际会摘的名单对齐。
   // 漏一组的后果不是少算，是**误导**：尺子会显示「还有 X 可省」，而 X 早就省掉了。
@@ -139,12 +142,14 @@ async function main(): Promise<void> {
   // full = 两个可选能力都开着（挂满）；lean = 都没开（CLI 常见形状，摘掉 refine_goal/remember）。
   const faces = PERMISSION_MODES.map((m) => faceCost(m, false, [], pluginTools));
   const lean = PERMISSION_MODES.map((m) => faceCost(m, false, undefined, pluginTools));
+  const core = PERMISSION_MODES.map((m) => faceCost(m, false, [], pluginTools, "core"));
   if (asJson) {
     process.stdout.write(JSON.stringify({
       charsPerToken: CHARS_PER_TOKEN,
       // `full` = 两个可选能力都开着时挂满；`lean` = 都没开时（CLI 的常见形状）。
       full: faces.map((f) => ({ mode: f.mode, tools: f.tools, totalTokens: f.totalTokens })),
       lean: lean.map((f) => ({ mode: f.mode, tools: f.tools, totalTokens: f.totalTokens })),
+      core: core.map((f) => ({ mode: f.mode, tools: f.tools, totalTokens: f.totalTokens })),
       // 插件面读数：这次量的是不是「含插件的真实面」。没传 --plugin-tools 时 pluginToolsIn=false
       // ⇒ 数字**不含插件**，不许被当成含插件读数引用。
       pluginToolsIn: pluginTools ? pluginTools.length : 0,
@@ -179,6 +184,9 @@ async function main(): Promise<void> {
     );
   }
   console.log("");
+  const coreBase = core.find((f) => f.mode === "default")!;
+  console.log("  按需面（core，默认）: " + String(coreBase.tools) + " 件 " + String(coreBase.totalTokens)
+    + " tok/轮（比挂满省 " + String(base.totalTokens - coreBase.totalTokens) + " tok/轮）");
   console.log("  最大面（" + base.mode + "）逐件：");
   for (const t of base.perTool) {
     const pct = ((100 * t.tokens) / base.toolTokens).toFixed(0);

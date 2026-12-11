@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { alwaysRulesPath } from "../src/permissions/rules";
 import { judgeChain, rememberDecision, scopeKey, staticRisk, type PermissionRule } from "../src/permissions";
-import { SettingsStore } from "../src/main/settings";
+import { DEFAULT_SETTINGS, SettingsStore } from "../src/main/settings";
 
 describe("approval boundaries", () => {
   it("lets project policy restrict tools, while grants require a trusted source", () => {
@@ -64,6 +64,18 @@ describe("approval boundaries", () => {
       await writeFile(path, JSON.stringify({ webAutoApprove: true }));
       expect(await new SettingsStore(path, "host").webAutoApproveForRun()).toBe(true);
       expect(await new SettingsStore(path, "workspace").webAutoApproveForRun()).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("defaults host runs to autonomous read-only web access while keeping workspace untrusted", async () => {
+    expect(DEFAULT_SETTINGS.webAutoApprove).toBe(true);
+    const dir = await mkdtemp(join(tmpdir(), "web-default-settings-"));
+    try {
+      const missingPath = join(dir, "missing-settings.json");
+      expect(await new SettingsStore(missingPath, "host").webAutoApproveForRun()).toBe(true);
+      expect(await new SettingsStore(missingPath, "workspace").webAutoApproveForRun()).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

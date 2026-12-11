@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../src/renderer/", import.meta.url));
-const adapter = readFileSync(join(root, "dsh-claude-style.css"), "utf8");
+const palette = readFileSync(join(root, "codex-palette.css"), "utf8");
 
 /** 递归收集我们自己的 CSS（vendor/ 下的上游文件不在本判据的管辖内）。 */
 function ownCssFiles(dir: string, acc: string[] = []): string[] {
@@ -38,12 +38,12 @@ function ownCssFiles(dir: string, acc: string[] = []): string[] {
 describe("字体资产：声明了就必须有人选得中", () => {
   it("★ adapter 里没有声明**斜体等宽**（全仓没有一处 italic + mono 会选中它）", () => {
     // 斜体档一旦被声明，产物里就会多出一份永远不下载的 TTF
-    expect(adapter).not.toMatch(/font-style:\s*italic/);
+    expect(palette).not.toMatch(/font-style:\s*italic/);
   });
 
   it("★ 方向二：正体等宽那条**必须还在**（代码字体是产品面，不许为了过判据删光）", () => {
-    expect(adapter).toMatch(/font-family:\s*"JetBrains Mono"/);
-    expect(adapter).toMatch(/JetBrainsMonoVariable\.ttf/);
+    expect(palette).toMatch(/font-family:\s*"JetBrains Mono"/);
+    expect(palette).toMatch(/JetBrainsMonoVariable\.ttf/);
   });
 
   it("我们自己的 CSS 里，italic 只许出现在非等宽语境（若将来加，这条会点名）", () => {

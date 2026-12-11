@@ -11,12 +11,19 @@
  *   ② 次次截断 ⇒ 至多续一轮（不无限要，与另两条返修环同一上限形状）；
  *   ③ `truncationRepair: false` ⇒ 逐字回到旧行为（一次也不多要）；
  *   ④ 没被截断的正常收束 ⇒ 零额外请求（这一支不许被顺手改宽）。
+ *   ⑤ 第 1393 页 #7（2026-12-11 量频）：截断续跑轮写盘不补拍 ⇒ evidence stale ——
+ *      真实语料 `.agent/sessions/*.jsonl` 78 文件 / 162504 行 / 177 run 中
+ *      `turn_truncated` 为 0 行、精确缺陷形状 0 次（0.000%）；脚本语料
+ *      `outputs/` 脚本语料 206 run 中精确形状亦 0 次。本条钉 stale 现态，
+ *      **不**是「正确」：若频率读数变化（真实语料出现该形状 ≥1 次）须回头改本条。
  */
 import { describe, expect, it } from "vitest";
 import { runLoop } from "../src/agent/loop";
+import { workerVerificationEvidence } from "../src/agent/worker-report";
 import { projectContext } from "../src/agent/context";
 import type { AgentEvent } from "../src/events";
 import type { Provider, ProviderMessage } from "../src/providers";
+import type { VerifyHook } from "../src/agent/verify";
 
 interface Script {
   /** 每一拍做什么：`truncate` = 吐半句后报截断；`finish` = 正常收尾；`tools` = 调一个工具。 */
@@ -172,4 +179,64 @@ describe("撞帽与截断续跑不许互相顶掉", () => {
   // 之后都落回同一句 throw。我试过两台变异（清 capReached / 截断那拍直接 return 吞掉帽），
   // **两台都存活**。保留这两条是因为它们钉的是**行为口径**（撞帽必抛 + 必落 error），
   // 不假装它们能分辨那个不存在的顺序差。真要分辨得先让撞帽能在非末步发生（那是另一处改动）。
+});
+
+describe("第 1393 页 #7：截断续跑后写盘不再补拍（频率读数 0/177 run，有界缺口钉现态）", () => {
+  it("截断续跑后写盘不再补拍（#7 频率读数 0/177 run，本待办记录为有界缺口）", async () => {
+    const log: AgentEvent[] = [];
+    let round = 0;
+    let verifyCalls = 0;
+    const hook: VerifyHook = {
+      async surface() { return true; },
+      async run() {
+        verifyCalls += 1;
+        return { ok: true, results: [{ command: "pnpm test", ok: true, output: "all green" }] };
+      },
+    };
+    const provider: Provider = {
+      async *stream() {
+        round += 1;
+        if (round === 1) {
+          // 第 1 轮：写盘 → 纯文本收束（收束闸在此拍绿拍）→ 轮末截断。
+          yield { type: "tool_call", id: "w1", name: "write_file", args: { path: "src/a.ts", content: "v1" } };
+          return;
+        }
+        if (round === 2) {
+          yield { type: "assistant_message", content: "第一部分写完了…" };
+          yield {
+            type: "turn_truncated", callId: "a2",
+            stop_reason: "output_budget", outcome: "output_budget", outputTokens: 4096,
+          } as never;
+          return;
+        }
+        if (round === 3) {
+          // 截断续跑轮：模型补一句并再写盘。
+          yield { type: "tool_call", id: "w2", name: "write_file", args: { path: "src/a.ts", content: "v2" } };
+          return;
+        }
+        yield { type: "assistant_message", content: "补完了" };
+      },
+    };
+    await runLoop({
+      provider,
+      events: { async append(e: AgentEvent) { log.push(e); } },
+      workspace: "/tmp",
+      userMessage: "把文件写完",
+      mode: "auto",
+      interactive: true,
+      verify: hook,
+      autoVerify: true,
+      // 故意不给 autoVerifyRepair / requireGreenVerify：普通 autoVerify run。
+      // qualityRefresh 只在 requireGreenVerify 时成立（loop.ts:1086），本 run 在其之外。
+      tools: { write_file: { name: "write_file", async run() { return { ok: true, output: "written" }; } } } as never,
+    });
+    // 轨迹前提（先钉形状，缺一不可，否则下面断言在空集上恒真）：
+    expect(log.some((e) => e.type === "turn_truncated"), "轨迹前提：截断须在事件流里").toBe(true);
+    expect(log.filter((e) => e.type === "verify_result" && e.ok).length, "轨迹前提：收束闸须先拍过一拍绿").toBe(1);
+    expect(verifyCalls, "续跑轮写盘后不应再补拍（这正是 #7 的有界缺口）").toBe(1);
+    // 有界缺口记录（非「正确」庆祝）：真实语料 0/177 run 出现此形状（2026-12-11 量，
+    // .agent/sessions 78 文件/162504 行，turn_truncated 0 行）。若频率读数变化须回头改本条：
+    // 按最小切法 (a) 让截断续跑轮在收束时有资格补拍（repairPending 置位），届时本条翻 verified/2 拍。
+    expect(workerVerificationEvidence(log), "#7 有界缺口：续跑后写盘使绿证据 stale（频率读数见上）").toBe("stale");
+  });
 });

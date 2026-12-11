@@ -9,7 +9,8 @@
 // 摘掉 ⇒ 对应那条变红（读数见 `.tmp/audit-design/thinking/REVERSE.md`）。
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelMenu, flattenModels } from "../src/renderer/components/ModelPicker";
+import { flattenModels } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import {
   ModelPickModal,
   declarationPayload,
@@ -160,15 +161,18 @@ describe("设置表单里的那一格（勾选四档 + 首选档）", () => {
       />,
     );
 
-  it("勾选的行出四档按钮与首选档；未勾选的行不出这一格", () => {
-    const html = FINAL_MODAL({ chat: { levels: ["low", "high"], default: "high" }, video: { levels: [], default: "off" } });
-    expect(html).toContain('aria-label="chat 的思考档位"');
-    expect(html).toContain('aria-label="chat 的首选思考档"');
-    expect(html).not.toContain('aria-label="coder 的思考档位"'); // coder 没勾选
-    // 选中态走 aria-pressed（与菜单里的思考段同一读法）：勾了两档 ⇒ 恰好两个 true
-    const chatGroup = html.slice(html.indexOf('aria-label="chat 的思考档位"'), html.indexOf('aria-label="video 的思考档位"'));
-    expect((chatGroup.match(/aria-pressed="true"/g) ?? []).length).toBe(2);
-    expect(chatGroup).toContain('<option value="high"');
+  it("勾选且支持思考的行默认一行（高级收起）；点高级后出四档按钮与首选档", () => {
+    // SSR 默认态：档位组不在 DOM 里（高级收着），但高级钮在。
+    const closed = FINAL_MODAL({ chat: { levels: ["low", "high"], default: "high" }, video: { levels: [], default: "off" } });
+    expect(closed).toContain('aria-label="chat 的高级设置"');
+    expect(closed).not.toContain('aria-label="chat 的思考档位"');
+    expect(closed).not.toContain('aria-label="coder 的高级设置"'); // coder 没勾选 ⇒ 连高级钮都没有
+    // 说明句只在弹窗顶部出现一次（不再每行重复）
+    expect((closed.match(/未勾选档位 = 该模型不支持思考（选择器里整段禁用）/g) ?? []).length).toBe(1);
+    // 点开高级后（源码接线）：思考组由 advancedOpen.has(row.id) 门控——点开即出现。
+    const src = readRendererFile("components/CustomProviderForm.tsx");
+    expect(src).toContain("advancedOpen.has(row.id)");
+    expect(src).toContain('aria-label="chat 的高级设置"'.slice(0, 0) + "aria-label={`${row.id} 的高级设置`}");
   });
 
   it("空档位 = 不支持：明说（不许让用户以为这只是显示问题）", () => {

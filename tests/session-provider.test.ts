@@ -3,12 +3,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionProvider, gateToolSpecs } from "../src/agent/session-provider";
-import { createEventLog, type EventLog } from "../src/events";
+import { DEFAULT_COMPACTION_CONFIG } from "../src/agent/compaction";
+import { createEventLog, type AgentEvent, type EventLog } from "../src/events";
+import {
+  anonymousMemoryPrincipal,
+  memberMemoryPrincipal,
+  MemoryIdentityError,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../src/agent/memory/principal";
+import type { MemoryScopeName } from "../src/agent/memory/scope";
 import type { ModelOutput } from "../src/providers";
 import type { GlmMessage } from "../src/providers/glm";
 
-vi.mock("../src/agent/memory/inject", async () =>
-  (await import("./helpers/memory-inject-mock")).memoryInjectMock({ project: null, global: null }));
+const memoryInjection = vi.hoisted(() => vi.fn(async (_opts: unknown) => ({
+  injection: { project: null, global: null }, unavailable: null,
+})));
+vi.mock("../src/agent/memory/inject", async () => ({
+  buildMemoryInjection: async () => ({ project: null, global: null }),
+  buildMemoryInjectionSafe: memoryInjection,
+}));
 
 let dir: string;
 let log: EventLog;
@@ -20,6 +34,7 @@ async function setup() {
   return path;
 }
 afterEach(async () => {
+  memoryInjection.mockClear();
   await log?.close?.();
   if (dir) await rm(dir, { recursive: true, force: true });
 });
@@ -44,6 +59,24 @@ describe("session provider transport", () => {
     expect(resumed).toBe(false);
     await iterator.return?.();
     expect(closed).toBe(true);
+  });
+
+  it("toolNote 进稳定段（历史之前）：按需工具面的说明每轮都在、且不破坏前缀", async () => {
+    const path = await setup();
+    const requests: GlmMessage[][] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir, system: "SYSTEM", toolNote: "TOOL-NOTE",
+      transport: async function* (messages) {
+        requests.push(messages);
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+    for await (const _ of provider.stream([])) void _;
+    const texts = requests[0]!.map((m) => (typeof m.content === "string" ? m.content : ""));
+    const noteAt = texts.findIndex((t) => t.includes("TOOL-NOTE"));
+    const historyAt = texts.findIndex((t) => t === "TASK");
+    expect(noteAt).toBeGreaterThan(0);
+    expect(noteAt).toBeLessThan(historyAt);
   });
 
   it("reassembles log history and forwards tools and cancellation on every request", async () => {    const path = await setup();
@@ -71,6 +104,226 @@ describe("session provider transport", () => {
       for await (const _ of provider.stream([], undefined, { signal: abort.signal })) { /* drain */ }
     }).rejects.toThrow();
     expect(requests).toHaveLength(2);
+  });
+});
+
+/* 可信主体在 provider 边界定形、冻结，并在每次传输前重新复核。 */
+describe("session provider memory principal", () => {
+  const GENERATION = "11111111-1111-4111-8111-111111111111";
+  const authority = (assertCurrent: MemoryAuthority["assertCurrent"]): MemoryAuthority => ({
+    resolveSession: async () => anonymousMemoryPrincipal("session"),
+    resolveAgent: async () => anonymousMemoryPrincipal("worker"),
+    assertCurrent,
+    withMemberLock: async (_memberId, fn) => fn(),
+  });
+
+  it("rejects a member principal without an authority at the trusted boundary", async () => {
+    await setup();
+    expect(() => createSessionProvider(join(dir, "events.jsonl"), {
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+    })).toThrowError(expect.objectContaining({ name: "MemoryIdentityError", code: "invalid_principal" }));
+  });
+
+  it("normalizes and freezes a copy before memory injection", async () => {
+    const path = await setup();
+    const callerScopes: MemoryScopeName[] = [];
+    const caller: MemoryPrincipal = {
+      kind: "member", source: "session", memberId: "m1", memoryGeneration: GENERATION, scopes: callerScopes,
+    };
+    const memoryAuthority = authority(vi.fn(async () => {}));
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir, memoryPrincipal: caller, memoryAuthority,
+      transport: async function* (): AsyncGenerator<ModelOutput> {
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+
+    for await (const _ of provider.stream([])) { /* drain */ }
+
+    const opts = memoryInjection.mock.calls[0]?.[0] as { principal?: MemoryPrincipal; authority?: MemoryAuthority } | undefined;
+    expect(opts?.principal).toMatchObject({
+      kind: "member", source: "session", memberId: "m1", memoryGeneration: GENERATION,
+      scopes: ["project", "team", "member"],
+    });
+    expect(opts?.principal).not.toBe(caller);
+    expect(Object.isFrozen(opts?.principal)).toBe(true);
+    expect(Object.isFrozen(opts?.principal?.scopes)).toBe(true);
+    expect(opts?.authority).toBe(memoryAuthority);
+    expect(callerScopes).toEqual([]);
+    expect(Object.isFrozen(caller)).toBe(false);
+    expect(Object.isFrozen(callerScopes)).toBe(false);
+  });
+
+  it("revalidates every request and never calls transport after revocation", async () => {
+    const path = await setup();
+    let revoked = false;
+    const assertCurrent = vi.fn(async () => {
+      if (revoked) throw new MemoryIdentityError("member_removed");
+    });
+    let transports = 0;
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir,
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(assertCurrent),
+      transport: async function* (): AsyncGenerator<ModelOutput> {
+        transports++;
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+
+    for await (const _ of provider.stream([])) { /* first request */ }
+    revoked = true;
+    await expect(async () => {
+      for await (const _ of provider.stream([])) { /* revoked request */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+
+    expect(transports).toBe(1);
+    expect(assertCurrent.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("revalidates after assembly waits and before the final transport call", async () => {
+    const path = await setup();
+    let mapBuilt = false;
+    let checkedAfterMap = false;
+    let transports = 0;
+    const assertCurrent = vi.fn(async () => {
+      if (mapBuilt) checkedAfterMap = true;
+      if (mapBuilt) throw new MemoryIdentityError("member_removed");
+    });
+    const provider = createSessionProvider(path, {
+      map: true,
+      workspace: dir,
+      mapBuilder: {
+        async build() {
+          mapBuilt = true;
+          return {
+            text: "", tokens: 0, ok: true, fromTagsCache: 0, parsed: 0,
+            fromRenderCache: false, fingerprint: "revoke", cap: 0,
+            graphFiles: 0, candidates: 0, retrievedFiles: 0,
+          };
+        },
+      },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(assertCurrent),
+      transport: async function* (): AsyncGenerator<ModelOutput> {
+        transports++;
+        yield { type: "assistant_message", content: "must not send" };
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked during map assembly */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(checkedAfterMap).toBe(true);
+    expect(transports).toBe(0);
+  });
+
+  it.each([
+    { mode: "synchronous", grow: true },
+    { mode: "predictive", grow: false },
+  ])("revalidates before a $mode compaction summarizer can send history", async ({ grow }) => {
+    const path = await setup();
+    await log.append({ type: "assistant_message", content: "a".repeat(800) });
+    await log.append({ type: "assistant_message", content: "b".repeat(800) });
+    await log.append({ type: "assistant_message", content: "c".repeat(300) });
+    if (grow) await log.append({ type: "assistant_message", content: "d".repeat(600) });
+    let revoked = false;
+    const summarizer = vi.fn(async () => ({
+      text: "## Objective\n- keep the task\n## Work State\n### Active\n- continue",
+      usage: { inputTokens: 40, outputTokens: 9 },
+    }));
+    const transport = vi.fn(async function* (): AsyncGenerator<ModelOutput> {
+      yield { type: "assistant_message", content: "must not send" };
+    });
+    const provider = createSessionProvider(path, {
+      map: false,
+      workspace: dir,
+      requestFace: () => {
+        revoked = true;
+        return { tools: [], note: "" };
+      },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      }),
+      transport,
+      compaction: {
+        summarizer,
+        config: {
+          ...DEFAULT_COMPACTION_CONFIG,
+          inputLimit: 1_000,
+          maxOutputReserve: 100,
+          ratio: 0.7,
+          tailMinTokens: 1,
+          tailMaxTokens: 50,
+          summaryCapTokens: 500,
+          retryBackoffMs: 1,
+        },
+        prediction: { enabled: true, startRatio: 0.8, maxAgeMs: 60_000 },
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked before summary */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    expect(summarizer).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "synchronous", grow: true },
+    { mode: "predictive", grow: false },
+  ])("discards $mode compaction side effects when revoked during the summary", async ({ grow }) => {
+    const path = await setup();
+    await log.append({ type: "assistant_message", content: "a".repeat(800) });
+    await log.append({ type: "assistant_message", content: "b".repeat(800) });
+    await log.append({ type: "assistant_message", content: "c".repeat(300) });
+    if (grow) await log.append({ type: "assistant_message", content: "d".repeat(600) });
+    let revoked = false;
+    const emitted: AgentEvent[] = [];
+    const summarizer = vi.fn(async () => {
+      revoked = true;
+      return {
+        text: "## Objective\n- keep the task\n## Work State\n### Active\n- continue",
+        usage: { inputTokens: 40, outputTokens: 9 },
+      };
+    });
+    const transport = vi.fn(async function* (): AsyncGenerator<ModelOutput> {
+      yield { type: "assistant_message", content: "must not send" };
+    });
+    const provider = createSessionProvider(path, {
+      map: false,
+      workspace: dir,
+      emit: async (event) => { emitted.push(event); },
+      memoryPrincipal: memberMemoryPrincipal("m1", GENERATION, "session"),
+      memoryAuthority: authority(async () => {
+        if (revoked) throw new MemoryIdentityError("member_removed");
+      }),
+      transport,
+      compaction: {
+        summarizer,
+        config: {
+          ...DEFAULT_COMPACTION_CONFIG,
+          inputLimit: 1_000,
+          maxOutputReserve: 100,
+          ratio: 0.7,
+          tailMinTokens: 1,
+          tailMaxTokens: 50,
+          summaryCapTokens: 500,
+          retryBackoffMs: 1,
+        },
+        prediction: { enabled: true, startRatio: 0.8, maxAgeMs: 60_000 },
+      },
+    });
+
+    await expect(async () => {
+      for await (const _output of provider.stream([])) { /* revoked during summary */ }
+    }).rejects.toBeInstanceOf(MemoryIdentityError);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(summarizer).toHaveBeenCalledTimes(1);
+    expect(emitted.filter((event) => event.type === "compaction"
+      || (event.type === "usage" && event.source === "compaction_prediction"))).toEqual([]);
+    expect(transport).not.toHaveBeenCalled();
   });
 });
 
@@ -140,7 +393,7 @@ describe("注入面与逐请求工具面到模型眼前", () => {
    哪个模型都吃硬编码 128_000 ⇒ 256k/200k/1M 档上提前压缩或误拒（多烧一次摘要 + 白丢冷细节）。 */
 describe("主会话预算随模型窗口（128k 帽不再一刀切）", () => {
   /** 无 usage 事件 ⇒ 校准 factor 缺省 4 chars/token：600k chars ≈ 150k token，
-   *  落在 128k 帽（可用 119.8k）之上、256k 窗（可用 247.8k）之下。 */
+   *  落在 128k 帽（可用 119.8k）之上、1M 窗（可用 997.8k）之下。 */
   const BIG = "x".repeat(600_000);
 
   const drain = async (path: string, opts: Parameters<typeof createSessionProvider>[1]) => {
@@ -154,16 +407,17 @@ describe("主会话预算随模型窗口（128k 帽不再一刀切）", () => {
     for await (const _ of provider.stream([])) { /* drain */ }
   };
 
-  it("同一份历史：缺省 128k 帽下 fail-closed 拒发，换 256k 窗口模型后照常发出", async () => {
+  it("同一份历史：缺省 128k 帽下 fail-closed 拒发，换 1M 窗口模型后照常发出", async () => {
     const path = await setup();
     await log.append({ type: "assistant_message", content: BIG });
     await expect(drain(path, {})).rejects.toThrow("context_budget_exceeded");
-    await drain(path, { model: "glm-5.2-pro" }); // 不抛 ⇒ 预算真认模型（同一份历史、同一条代码路径）
+    await drain(path, { model: "glm-standard" }); // 不抛 ⇒ 预算真认模型（同一份历史、同一条代码路径）
   });
 
   it("显式 config 只能往下调，不许越过模型真实窗口", async () => {
     const path = await setup();
-    await log.append({ type: "assistant_message", content: BIG });
+    // Use protected input so overflow recovery cannot change the size under test.
+    await log.append({ type: "user_message", content: BIG });
     // 128k 窗口的模型（gpt-4o-mini）上把 inputLimit 写成 900k：本地必须钳回 128k
     // （超窗 = 远端 400，不留给远端）。原先这条用 glm-standard 当 128k 样板——
     // 2026-09-19 按官方页把它的窗口校准成 1M 后，样板必须换成真·128k 的档位。
@@ -171,8 +425,8 @@ describe("主会话预算随模型窗口（128k 帽不再一刀切）", () => {
       model: "gpt-4o-mini",
       compaction: { config: { inputLimit: 900_000 } },
     })).rejects.toThrow("context_budget_exceeded");
-    // 同一条显式值在 256k 窗口的模型上仍被钳到 256k ⇒ 150k 历史放行
-    await drain(path, { model: "glm-5.2-pro", compaction: { config: { inputLimit: 900_000 } } });
+    // 同一条显式值在 1M 窗口的模型上仍被钳到 1M ⇒ 150k 历史放行
+    await drain(path, { model: "glm-standard", compaction: { config: { inputLimit: 900_000 } } });
     // 1M 窗口的 glm-standard 放行同一份历史 ⇒ 窗口校准确实落到预算面（不是只改了个数）
     await drain(path, { model: "glm-standard", compaction: { config: { inputLimit: 900_000 } } });
   });

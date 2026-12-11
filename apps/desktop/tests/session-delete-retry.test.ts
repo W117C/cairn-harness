@@ -8,6 +8,7 @@ import {
   shouldRetryDelete,
 } from "../src/renderer/state/session-delete";
 import { readRendererFile } from "./helpers/app-surface";
+import { STR } from "../src/renderer/strings";
 
 describe("isRunningDeleteError：只认「还在跑」类错误", () => {
   it("核心原文/英文兜底命中；其他失败不命中", () => {
@@ -69,18 +70,21 @@ describe("deleteSessionWaitingForRun：锁释放前有界重试", () => {
 describe("接线：确认时带运行态、执行时先停再删", () => {
   it("sessions.ts 先取消再重试删除，成功后清运行旗", () => {
     const sessions = readRendererFile("state/sessions.ts");
-    expect(sessions).toContain("runningSet.current.has(runKey(s.workspace, s.id))");
-    expect(sessions).toContain("{ ...s, running: true }");
-    expect(sessions).toContain("window.agent.runCancel(id, workspace ?? undefined)");
-    expect(sessions).toContain("deleteSessionWaitingForRun(endSessionDelete, id)");
-    expect(sessions).toContain("runningSet.current.delete(key)");
+  expect(sessions).toContain("runStore.isRunning(runKey(s.workspace, s.id))");
+  expect(sessions).toContain("{ ...s, running: true }");
+  expect(sessions).toContain("window.agent.runCancel(id, workspace ?? undefined)");
+  expect(sessions).toContain("deleteSessionWaitingForRun(endSessionDelete, id)");
+  // 2026-12-07：收旗走状态机的 finish（陈旧旗自愈用 stalled，不冒充成功）。
+  expect(sessions).toContain("runStore.finish(key, null, \"stalled\")");
   });
 
   it("确认卡按运行态换文案与按钮；确认会带上目标会话", () => {
     const scrims = readRendererFile("panes/ConfirmScrims.tsx");
     expect(scrims).toContain("deleteConfirm.running === true");
-    expect(scrims).toContain("该会话正在运行：确认后会先停止本轮，再删除。");
-    expect(scrims).toContain("停止并删除");
+    expect(scrims).toContain("STR.sessionConfirm.deleteRunningNote");
+    expect(STR.sessionConfirm.deleteRunningNote).toBe("该任务正在运行：确认后会先停止本轮，再删除。");
+    expect(scrims).toContain("STR.sessionConfirm.stopAndDelete");
+    expect(STR.sessionConfirm.stopAndDelete).toBe("停止并删除");
     expect(scrims).toContain("doDeleteSession(target.id, target)");
   });
 });

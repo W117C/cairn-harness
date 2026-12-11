@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { remember, REMEMBER_DESCRIPTION } from "../src/tools/remember";
-import { MemoryError, initMemoryHome, projectMemoryDir, projectMemoryWriteDir, globalMemoryDir, rootFilePath, ROOT_FILES } from "../src/agent/memory/store";
+import { MEMORY_INDEX, MemoryError, initMemoryHome, projectMemoryDir, projectMemoryWriteDir, globalMemoryDir, rootFilePath, ROOT_FILES, writeStats, writeTopic } from "../src/agent/memory/store";
+import * as atomicWrite from "../src/atomic-write";
 import { createGatedRemember } from "../src/main/agent-runner";
 import type { PermissionMode } from "../src/permissions";
 import type { ToolContext } from "../src/tools";
@@ -270,5 +271,49 @@ describe("remember：根三文件 replace 守卫（补齐）", () => {
     const cur = read(join(ws, ".agent", ROOT_FILES.architecture));
     const e = await remember.run({ scope: "project", kind: "architecture", op: "replace", old_content: cur, content: cur }, ctx()).catch((e: unknown) => e);
     expect((e as MemoryError).code).toBe("empty_change");
+  });
+});
+
+
+describe("remember：replace 的缓存告警必须走到回执", () => {
+  it("正文成功但 stats 缓存写入失败 ⇒ ok:true，同时确认正文写入并显式告警", async () => {
+    const dir = projectMemoryDir(ws);
+    const oldTime = "2026-01-01T00:00:00.000Z";
+    await writeTopic(dir, "cached", "project", "旧正文", oldTime);
+    await writeStats(dir, { cached: { topic: "cached", hits: 2, lastRetrieved: oldTime, strength: 0.1, dormant: true } });
+    const actual = atomicWrite.writeFileAtomic;
+    const spy = vi.spyOn(atomicWrite, "writeFileAtomic").mockImplementation(async (path, data, opts) => {
+      if (String(path).endsWith("memory-stats.json")) throw new Error("模拟缓存盘故障");
+      return await actual(path, data, opts);
+    });
+    try {
+      const r = await remember.run({
+        scope: "project", kind: "memory", type: "project", topic: "cached",
+        op: "replace", old_content: "旧正文", content: "新正文",
+      }, ctx());
+      expect(r.ok).toBe(true);
+      expect(r.output).toContain("已写入");
+      expect(r.output).toContain("[warning]");
+      expect(r.output).toContain("memory-stats.json");
+      expect(r.output).toContain("正文");
+      // 正文与索引仍然落盘（缓存告警不能把已成功的写入改报成失败）
+      expect(read(join(dir, "cached.md"))).toContain("新正文");
+      expect(read(join(dir, MEMORY_INDEX))).toContain("新正文");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("stats 缓存正常时 replace 不应出现任何警告", async () => {
+    const dir = projectMemoryDir(ws);
+    const oldTime = "2026-01-01T00:00:00.000Z";
+    await writeTopic(dir, "quiet", "project", "旧正文", oldTime);
+    await writeStats(dir, { quiet: { topic: "quiet", hits: 1, lastRetrieved: oldTime, strength: 0.5 } });
+    const r = await remember.run({
+      scope: "project", kind: "memory", type: "project", topic: "quiet",
+      op: "replace", old_content: "旧正文", content: "新正文",
+    }, ctx());
+    expect(r.ok).toBe(true);
+    expect(r.output).not.toContain("[warning]");
   });
 });

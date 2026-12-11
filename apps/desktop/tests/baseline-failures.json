@@ -1,0 +1,13 @@
+{
+  "baselineCommit": "b3995ab504729dcd665ec352cb0f77c634abfea9",
+  "baselineNote": "Codex 工作台与壁纸证据重采后的本机桌面全量。Electron 焦点用例已启用，旧基线保留于 archive/verification/desktop-baseline-3ecc9b21.json。",
+  "capturedAt": "2026-12-10",
+  "numTotalTests": 3612,
+  "numPassedTests": 3610,
+  "numFailedTests": 0,
+  "failed": [],
+  "skipped": [
+    "privacy-mask.test.ts||privacy mask coverage rejects a sealed source with the wrong dimensions",
+    "privacy-mask.test.ts||privacy mask coverage verifies the delivered PNG, ledger, and full glyph coverage with Electron"
+  ]
+}

@@ -12,8 +12,11 @@ import type { AgentEvent } from "../../../../../src/main/ipc-protocol";
 import type { SessionView } from "../../../../../src/events";
 import { findSessionByRef, type DeleteConfirmTarget, type SessionConfirmTarget, type WorkspaceSession } from "../sessions-view";
 import { STR } from "../strings";
+import type { SurfaceError } from "../surface-error";
+import { fillKeys } from "../shortcuts";
 import { toast } from "../toast";
 import { runKey } from "./session-identity";
+import type { RunStore } from "./run-store";
 import { deleteSessionWaitingForRun, type SessionDeleteResult } from "./session-delete";
 
 /** 删除前的停止：不续队列（会话都要没了）；读应答返回是否真停住——false = 本窗口运行旗陈旧。 */
@@ -35,8 +38,8 @@ export interface SessionOpsDeps {
   activate: (id: string | null) => void;
   /** 开会话（切 + 载转录 + 载队列）。 */
   openSession: (id: string, workspace?: string) => void;
-  setLastError: (message: string, sessionId?: string) => void;
-  setLastNotice: (message: string, sessionId?: string) => void;
+  setLastError: (message: string | SurfaceError, sessionId?: string, workspace?: string | null) => void;
+  setLastNotice: (message: string, sessionId?: string, workspace?: string | null) => void;
   /** 改名换 id 时搬草稿桶。 */
   setDraftRemap: (v: { from: string; to: string; seq: number } | undefined) => void;
   draftRemapSeq: React.MutableRefObject<number>;
@@ -51,7 +54,7 @@ export interface SessionOpsDeps {
   /** 「最近打开」上报。 */
   touchWorkspace: (path: string | null) => void;
   /** 在跑会话集合（关会话回主页要说清「后台还在跑」）。 */
-  runningSet: React.MutableRefObject<Set<string>>;
+  runStore: RunStore;
   /** 归档必问闸 / 删除闸（那两张卡住在浮层簇，本簇只负责发起与执行）。 */
   setArchiveConfirm: (v: SessionConfirmTarget | null) => void;
   setDeleteConfirm: (v: DeleteConfirmTarget | null) => void;
@@ -67,12 +70,13 @@ export interface SessionOpsState {
   cycleSessionOrToast: (dir: 1 | -1) => void;
   /** 关闭当前会话回主页（⌘W 与菜单「关闭会话」同一出口）。 */
   closeSessionToHome: () => void;
-  renameSessionById: (id: string, name: string) => Promise<void>;
-  pinSessionById: (id: string, pinned: boolean) => Promise<void>;
+  /** 第三参是**行自己的**工作区：同 id 跨工作区时主进程按显式根定位，归属歧义不该把改名拒掉。 */
+  renameSessionById: (id: string, name: string, workspace?: string) => Promise<void>;
+  pinSessionById: (id: string, pinned: boolean, workspace?: string) => Promise<void>;
   forkSessionFromMenu: (s: WorkspaceSession) => Promise<void>;
   openSessionInCli: (s: WorkspaceSession) => void;
   sessionWorktreeOp: (kind: "create" | "merge" | "discard", s: WorkspaceSession) => Promise<void>;
-  doArchiveSession: (id: string, archived: boolean) => Promise<void>;
+  doArchiveSession: (id: string, archived: boolean, workspace?: string) => Promise<void>;
   requestArchiveSession: (s: WorkspaceSession, archived: boolean) => void;
   requestDeleteSession: (s: WorkspaceSession) => void;
   doDeleteSession: (id: string, target?: WorkspaceSession) => Promise<void>;
@@ -82,7 +86,7 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   const {
     activeId, activeIdRef, sessions, refreshSessions, activate, openSession,
     setLastError, setLastNotice, setDraftRemap, draftRemapSeq, setEvents, setSessionView, setQueueLoading,
-    openSeq, activeWorkspaceRef, touchWorkspace, runningSet, setArchiveConfirm, setDeleteConfirm,
+    openSeq, activeWorkspaceRef, touchWorkspace, runStore, setArchiveConfirm, setDeleteConfirm,
   } = deps;
 
   const newSession = useCallback(() => {
@@ -116,40 +120,44 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   /** 切换会话（键位双入口与菜单共用一处出口）：无会话时给回执——静默无响应会被读成「键坏了」。
    *  这条回执此前在三个键位里各抄一份；菜单再抄两份就是五份，改口径时必然漏。 */
   const cycleSessionOrToast = useCallback((dir: 1 | -1): void => {
-    if (!cycleSession(dir)) toast(STR.shortcut.noSession);
+    if (!cycleSession(dir)) toast(fillKeys(STR.shortcut.noSession, "new-session"));
   }, [cycleSession]);
   /** 关闭当前会话回主页（⌘W 与菜单「关闭会话」同一出口）：主页按 = 可见回执；
    *  在跑的一轮回主页后仍在后台，也要说清楚（否则用户以为它被关掉了）。 */
   const closeSessionToHome = useCallback((): void => {
     const sid = activeIdRef.current;
     if (sid !== null) {
-      const wasRunning = runningSet.current.has(runKey(activeWorkspaceRef.current, sid));
+      const wasRunning = runStore.isRunning(runKey(activeWorkspaceRef.current, sid));
       newSession();
       if (wasRunning) toast(STR.shortcut.leftRunning);
     } else {
-      toast(STR.shortcut.alreadyHome);
+      toast(fillKeys(STR.shortcut.alreadyHome, "new-session"));
     }
   }, [newSession]);
 
   // 行级会话操作（蓝本 §2.1）：重命名 / 置顶 / 分叉 / 归档——通道已存在，这里只做编排与 fail-visible。
-  const renameSessionById = useCallback(async (id: string, name: string) => {
+  // 行内改名带行自己的根；顶栏改名只绑 id（切换过会话也不改到别人头上），这里按
+  // 「当前会话的根 → 清单里那一行的根」补齐——让归属解析只在真的没线索时才需要猜。
+  const renameSessionById = useCallback(async (id: string, name: string, workspace?: string) => {
+    const activeMatches = activeIdRef.current === id && (workspace === undefined || activeWorkspaceRef.current === workspace);
+    const ws = workspace ?? (activeMatches ? activeWorkspaceRef.current ?? undefined : sessions.find((s) => s.id === id)?.workspace);
     try {
-      const r = await window.agent.renameSession(id, name);
-      if (activeIdRef.current === id) {
+      const r = await window.agent.renameSession(id, name, ws);
+      if (activeMatches) {
         if (r.id !== id) setDraftRemap({ from: id, to: r.id, seq: ++draftRemapSeq.current });
         activate(r.id); // 改名换 id：当前会话与新 id 同步（含 ref）
       }
       void refreshSessions();
     } catch (err) {
-      setLastError(`重命名失败：${err instanceof Error ? err.message : String(err)}`);
+      setLastError(`重命名失败：${err instanceof Error ? err.message : String(err)}`, id, ws);
     }
-  }, [refreshSessions, activate]);
-  const pinSessionById = useCallback(async (id: string, pinned: boolean) => {
+  }, [refreshSessions, activate, activeIdRef, activeWorkspaceRef, sessions]);
+  const pinSessionById = useCallback(async (id: string, pinned: boolean, workspace?: string) => {
     try {
-      await window.agent.setSessionPinned(id, pinned);
+      await window.agent.setSessionPinned(id, pinned, workspace);
       void refreshSessions();
     } catch (err) {
-      setLastError(`置顶失败：${err instanceof Error ? err.message : String(err)}`);
+      setLastError(`置顶失败：${err instanceof Error ? err.message : String(err)}`, id, workspace);
     }
   }, [refreshSessions]);
   /** 对话菜单「分叉…」（第十四遍对齐原型 v3-lite 五项菜单）：全量分叉——round=0 是 desktop 侧
@@ -160,13 +168,13 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
     try {
       const r = await window.agent.forkSession(s.id, 0, true, s.workspace);
       if (r.ok !== true || r.id === undefined) {
-        setLastError(`分叉失败：${r.error ?? "未知原因"}`, s.id);
+        setLastError(`分叉失败：${r.error ?? "未知原因"}`, s.id, s.workspace);
         return;
       }
       void refreshSessions();
       openSession(r.id, s.workspace);
     } catch (err) {
-      setLastError(`分叉失败：${err instanceof Error ? err.message : String(err)}`, s.id);
+      setLastError(`分叉失败：${err instanceof Error ? err.message : String(err)}`, s.id, s.workspace);
     }
   }, [refreshSessions, openSession]);
   /** 跨面接力（规范 §3.9 · 必抄 #6）：桌面与 CLI 是**同一个 sessions 存储的两个面**。
@@ -175,8 +183,8 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   const openSessionInCli = useCallback((s: WorkspaceSession) => {
     const cmd = `cairn --session ${s.id}`;
     void navigator.clipboard.writeText(cmd).then(
-      () => { setLastNotice(`已复制：${cmd}——在终端粘贴后续跑（CLI 还需要一句任务描述）`); },
-      (err: unknown) => { setLastError(`复制失败：${err instanceof Error ? err.message : String(err)}`); },
+      () => { setLastNotice(`已复制：${cmd}——在终端粘贴后续跑（CLI 还需要一句任务描述）`, s.id, s.workspace); },
+      (err: unknown) => { setLastError(`复制失败：${err instanceof Error ? err.message : String(err)}`, s.id, s.workspace); },
     );
   }, []);
   /** 会话级 worktree 隔离（§3.7 · G4）：三个动作共用一条 IPC。成功/失败都落到流尾那一行——
@@ -184,15 +192,24 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
   const sessionWorktreeOp = useCallback(async (kind: "create" | "merge" | "discard", s: WorkspaceSession) => {
     try {
       const r = await window.agent.sessionWorktree(
-        kind === "create" ? { kind, sessionId: s.id, ...(s.title !== undefined ? { title: s.title } : {}) } : { kind, sessionId: s.id },
+        kind === "create"
+          ? { kind, sessionId: s.id, workspace: s.workspace, ...(s.title !== undefined ? { title: s.title } : {}) }
+          : { kind, sessionId: s.id, workspace: s.workspace },
       );
       if (!r.ok) {
         // 冲突单独说：主 checkout 已被 abort 回干净态，用户的活还在隔离树里，不是丢了。
+        // 非 git 仓库（2026-12-06 验收小修 4b）：人话标题 + body，原样 git 文案收进 detail 折叠，
+        // 不再直出 "fatal: not a git repository"。其余失败保持一句话（原样带 error 全文）。
+        const rawError = r.error ?? "未知原因";
+        const looksNotGit = kind === "create" && /not a git repository|fatal:.*not a git/i.test(rawError);
         setLastError(
           r.conflict === true
             ? `合并冲突：${(r.conflictedFiles ?? []).join("、")}——主工作区已恢复干净态，改动仍在隔离工作区里`
-            : `${kind === "create" ? "隔离" : kind === "merge" ? "合并" : "丢弃"}失败：${r.error ?? "未知原因"}`,
+            : looksNotGit
+              ? { title: STR.composer.worktreeCreateFailedTitle, body: STR.composer.worktreeCreateFailedBody, next: STR.composer.worktreeCreateFailedNext, detail: rawError }
+              : `${kind === "create" ? "隔离" : kind === "merge" ? "合并" : "丢弃"}失败：${rawError}`,
           s.id,
+          s.workspace,
         );
         void refreshSessions();
         return;
@@ -204,48 +221,50 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
             ? `已合并回主工作区${r.branch !== undefined ? `（${r.branch}）` : ""}`
             : "隔离工作区已丢弃",
         s.id,
+        s.workspace,
       );
-      if (r.warnings !== undefined && r.warnings.length > 0) setLastNotice(`隔离已建成，但有降级：${r.warnings.join("；")}`, s.id);
+      if (r.warnings !== undefined && r.warnings.length > 0) setLastNotice(`隔离已建成，但有降级：${r.warnings.join("；")}`, s.id, s.workspace);
       void refreshSessions();
     } catch (err) {
-      setLastError(`隔离工作区操作失败：${err instanceof Error ? err.message : String(err)}`, s.id);
+      setLastError(`隔离工作区操作失败：${err instanceof Error ? err.message : String(err)}`, s.id, s.workspace);
     }
   }, [refreshSessions, setLastError, setLastNotice]);
-  const doArchiveSession = useCallback(async (id: string, archived: boolean) => {
+  const doArchiveSession = useCallback(async (id: string, archived: boolean, workspace?: string) => {
     try {
-      await window.agent.setSessionArchived(id, archived);
-      if (archived && activeIdRef.current === id) newSession(); // 归档的是当前会话 ⇒ 回主页
+      await window.agent.setSessionArchived(id, archived, workspace);
+      // 同 id 跨工作区时，只有「id 与根都对上」才是把用户正在看的这一场归档。
+      if (archived && activeIdRef.current === id && (workspace === undefined || activeWorkspaceRef.current === workspace)) newSession();
       void refreshSessions();
     } catch (err) {
-      setLastError(`归档失败：${err instanceof Error ? err.message : String(err)}`);
+      setLastError(`归档失败：${err instanceof Error ? err.message : String(err)}`, id, workspace);
     }
   }, [refreshSessions, newSession]);
   /** 归档必问（§3.3 硬闸：「归档任何会话前必问」，与权限档无关）；取消归档不问。
    *  在跑的会话照样能归档（可逆），但确认卡要前置「本轮继续在后台跑」——不把运行藏起来。 */
   const requestArchiveSession = useCallback((s: WorkspaceSession, archived: boolean) => {
-    if (!archived) { void doArchiveSession(s.id, false); return; }
-    setArchiveConfirm(runningSet.current.has(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
-  }, [doArchiveSession, runningSet, setArchiveConfirm]);
+    if (!archived) { void doArchiveSession(s.id, false, s.workspace); return; }
+    setArchiveConfirm(runStore.isRunning(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
+  }, [doArchiveSession, runStore, setArchiveConfirm]);
   // §6.3 删除会话：必问（不可撤销）→ 真删；删的是当前会话 ⇒ 回 settings.currentSession 指定的最近一个（core 已回退），无则回主页。
   // 运行中的会话：确认卡先说「停止并删除」，执行时先取消本轮——核心对在跑会话有硬闸（会话正在运行，
   // 先停止再删除），取消到锁释放是异步的，锁错误只在预算内重试，不把一次「还在退场」报成删除失败。
   const requestDeleteSession = useCallback((s: WorkspaceSession) => {
-    setDeleteConfirm(runningSet.current.has(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
-  }, [setDeleteConfirm, runningSet]);
+    setDeleteConfirm(runStore.isRunning(runKey(s.workspace, s.id)) ? { ...s, running: true } : s);
+  }, [setDeleteConfirm, runStore]);
   const doDeleteSession = useCallback(async (id: string, target?: WorkspaceSession) => {
     const workspace = target?.workspace ?? (activeIdRef.current === id ? activeWorkspaceRef.current : null);
     const key = runKey(workspace, id);
     const endSessionDelete = (sessionId: string): Promise<SessionDeleteResult> =>
       window.agent.deleteSession(sessionId, workspace ?? undefined);
-    let wasRunning = runningSet.current.has(key);
+    let wasRunning = runStore.isRunning(key);
     if (wasRunning && !(await stopRunForDelete(id, workspace))) {
-      runningSet.current.delete(key); // 主进程没有活动 run：陈旧旗先摘，不把「已停」当事实
+      runStore.finish(key, null, "stalled"); // 主进程没有活动 run：陈旧旗先摘，不把「已停」当事实
       wasRunning = false;
     }
     try {
       // 只有本窗口确实发起过停止才等锁释放；没停就忙 = 别的进程在跑，立即如实报错。
       const res = wasRunning ? await deleteSessionWaitingForRun(endSessionDelete, id) : await endSessionDelete(id);
-      runningSet.current.delete(key);
+      runStore.finish(key, null, "stalled");
       if (activeIdRef.current === id && activeWorkspaceRef.current === workspace) {
         const next = res.currentSession === null ? undefined : findSessionByRef(sessions, res.currentSession, workspace ?? undefined);
         if (next === undefined || next.id === id) newSession();
@@ -253,9 +272,9 @@ export function useSessionOps(deps: SessionOpsDeps): SessionOpsState {
       }
       void refreshSessions();
     } catch (err) {
-      setLastError(`删除失败：${err instanceof Error ? err.message : String(err)}`);
+      setLastError(`删除失败：${err instanceof Error ? err.message : String(err)}`, id, workspace);
     }
-  }, [activeIdRef, activeWorkspaceRef, openSession, newSession, refreshSessions, runningSet, sessions, setLastError]);
+  }, [activeIdRef, activeWorkspaceRef, openSession, newSession, refreshSessions, runStore, sessions, setLastError]);
 
   return {
     newSession,

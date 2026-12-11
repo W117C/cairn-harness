@@ -2,10 +2,11 @@
 // 全程零路径手输（原则 1）：打开与克隆位置都走系统选择器；克隆表单只收 URL + 选位置 + 预览。
 // 文案走 STR；菜单 = Radix DropdownMenu。
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import * as DropdownMenu from "./ui/dropdown-menu";
 import { FolderOpen, FolderPlus, GitBranch, History, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
-import { STR } from "../strings";
+import { useStrings } from "../state/locale";
+import { fillKeys } from "../shortcuts";
 import { scheduleAfterOverlayDismissal } from "./overlay-focus";
 import { repoNameFromUrl } from "../../../../../src/git-url";
 
@@ -21,6 +22,7 @@ export function AddProjectMenu(props: {
   /** 已在场的项目路径（「最近打开」里对应条目禁用 + 标「已添加」）。 */
   activePaths: readonly string[];
 }): React.JSX.Element {
+  const STR = useStrings();
   const [recent, setRecent] = useState<ProjectRecord[] | null>(null);
   const [recentNote, setRecentNote] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
@@ -81,13 +83,13 @@ export function AddProjectMenu(props: {
         onOpenChange={(open) => { if (open) loadRecent(); }}
       >
         <DropdownMenu.Trigger asChild>
-          <button className="add-project-btn" title={STR.addProject.titleTip} disabled={cloneBusy}>
+          <button className="add-project-btn" title={fillKeys(STR.addProject.titleTip, "open-folder")} disabled={cloneBusy}>
             <FolderPlus size={13} />
             {STR.addProject.title}
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Content className="pop-rd" side="top" align="start" sideOffset={4}>
-          <DropdownMenu.Item className="menu-item" title={STR.addProject.openFolderTip} onSelect={pickFolder}>
+          <DropdownMenu.Item className="menu-item" title={fillKeys(STR.addProject.openFolderTip, "open-folder")} onSelect={pickFolder}>
             <span className="mi-ico" aria-hidden="true"><FolderOpen size={12} /></span>
             {STR.addProject.openFolder}
           </DropdownMenu.Item>

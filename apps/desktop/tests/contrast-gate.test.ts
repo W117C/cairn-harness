@@ -7,6 +7,7 @@
 // 于是新增前景档 --accent-brand-ink（同色相同饱和，L 59.6%→46%）：
 //   bg-100 4.52:1 ｜ bg-200 4.30:1 ｜ bg-300 4.10:1
 // 本判卷钉两件事：① 前景档必须真的过线（改令牌就红）；② 原橙当前景只许留在品牌/装饰标名单里。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -74,12 +75,13 @@ describe("品牌橙的前景档（--accent-brand-ink）", () => {
     }
   });
 
-  it("反证：原橙当前景在亮色表面上确实不过线（本批改档的理由，不是恒真）", () => {
+  it("反证：原 Claude 陶土橙当前景在亮色表面上确实不过线（切单色主色前的反证，不是恒真）", () => {
+    const legacyClay: Hsl = [15, 63.1, 59.6];
     for (const bg of surfaces) {
-      expect(ratio(LIGHT["accent-brand"], LIGHT[bg]), `原橙 on ${bg}`).toBeLessThan(4.5);
+      expect(ratio(legacyClay, LIGHT[bg]), `原橙 on ${bg}`).toBeLessThan(4.5);
     }
     // 非文本组件线（3:1）也差一点：说明这不是吹毛求疵。
-    expect(ratio(LIGHT["accent-brand"], LIGHT["bg-300"])).toBeLessThan(3);
+    expect(ratio(legacyClay, LIGHT["bg-300"])).toBeLessThan(3);
   });
 });
 
@@ -89,21 +91,27 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
     ".tb-brand .cairn-mark",
     ".row.assistant .spark",
     ".empty-mark",
-    ".empty-greet-mark",
+    ".new-session-home-mark",
     ".mp-cube",
     ".ap-card-ico",
     ".plugin-mark",
-    "@keyframes md-word-arrive",
   ];
-  const CSS_FILES = ["../src/renderer/styles.css", "../src/renderer/components/stream-process.css",
+  const CSS_FILES = ["../src/renderer/components/new-session-home.css",
+    "../src/renderer/components/stream-process.css",
     "../src/renderer/components/composer-plan.css", "../src/renderer/components/session-preview.css",
     "../src/renderer/components/sidebar-filter.css", "../src/renderer/components/plugins/plugins.css"];
+
+  const sheets = () => [
+    ["styles.css + styles/", readWorkbenchStyles()],
+    ...CSS_FILES.map((rel) => [rel, read(rel)]),
+  ];
 
   it("逐个点名：名单外的规则不许再用 hsl(var(--accent-brand)) 当 color", () => {
     const offenders: string[] = [];
     const keyframeHues: string[] = [];
-    for (const rel of CSS_FILES) {
-      const raw = read(rel).replace(/\/\*[\s\S]*?\*\//g, "");
+    let scannedRules = 0;
+    for (const [rel, css] of sheets()) {
+      const raw = css.replace(/\/\*[\s\S]*?\*\//g, "");
       // @keyframes 的步进（`20% { … }`）不是状态色，单独走下面的名单核对；
       // 先整块摘掉，否则会把 `from/to/NN%` 当成选择器误判。
       for (const kf of raw.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)) {
@@ -111,18 +119,21 @@ describe("原橙只许留在品牌/装饰标上（令牌注释「只用于品牌
       }
       const src = raw.replace(/@keyframes\s+[\w-]+\s*\{[\s\S]*?\n\}/g, "");
       for (const m of src.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        scannedRules++;
         if (!/(^|[^-\w])color:\s*hsl\(var\(--accent-brand\)/.test(m[2])) continue;
         const sel = m[1].trim().replace(/\s+/g, " ");
         if (!ALLOW.some((a) => sel.startsWith(a))) offenders.push(`${rel} :: ${sel}`);
       }
     }
+    // 规则正则被新写法打败时 offenders 恒为 []——先证明它真扫到了规则体。
+    expect(scannedRules, "一条规则都没扫到 ⇒ 上面的名单判据是 0=[] 假绿").toBeGreaterThan(500);
     expect(offenders, "以原橙作前景的非标记规则：\n" + offenders.join("\n")).toEqual([]);
-    // 动效里用原橙的只许是逐字入场（装饰，不承载状态）
-    expect(keyframeHues, "以原橙作前景的 @keyframes：" + keyframeHues.join(",")).toEqual(["md-word-arrive"]);
+    // 2026-11-09 逐字入场动效撤除：不再有任何 @keyframes 拿原橙当文字前景。
+    expect(keyframeHues, "以原橙作前景的 @keyframes：" + keyframeHues.join(",")).toEqual([]);
   });
 
   it("前景档被真实使用（不是加了个死令牌）", () => {
-    const used = CSS_FILES.map((rel) => read(rel)).join("\n").match(/color:\s*hsl\(var\(--accent-brand-ink\)\)/g) ?? [];
+    const used = sheets().map(([, css]) => css).join("\n").match(/color:\s*hsl\(var\(--accent-brand-ink\)\)/g) ?? [];
     expect(used.length, `--accent-brand-ink 前景用法 ${used.length} 处`).toBeGreaterThanOrEqual(10);
   });
 });
@@ -153,10 +164,10 @@ describe("具名墨色对（ink on its real background）", () => {
     });
   }
 
-  it("反证：改动前的两个值确实不过线（本批不是凭空调深）", () => {
-    // 暗色控件文字蓝原值 L=51.6%；亮色增行墨原值 L=29.2%
-    expect(ratio([210, 70.9, 51.6], DARK["bg-000"])).toBeLessThan(4.5);
-    expect(ratio([210, 70.9, 51.6], DARK["bg-200"])).toBeLessThan(4.5);
+  it("反证：低对比灰蓝候选值在暗面与绿底上确实不过线（本批不是凭空调档）", () => {
+    // 若把暗色控件文字降至 L=46.5%、或亮色增行墨降至 L=29.2% 则过不了 4.5:1
+    expect(ratio([210, 70.9, 46.5], DARK["bg-000"])).toBeLessThan(4.5);
+    expect(ratio([210, 70.9, 46.5], DARK["bg-200"])).toBeLessThan(4.5);
     expect(ratio([142.4, 71.8, 29.2], LIGHT["color-diff-add-bg"])).toBeLessThan(4.5);
   });
 
@@ -200,7 +211,7 @@ describe("运行黄的前景档（--color-run-ink）", () => {
   });
 
   it("机械：CSS 里 `color:` 用运行黄的地方必须为 0（前景一律走 ink）", () => {
-    const raw = read("../src/renderer/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const raw = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
     const offenders = [...raw.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter((m) => /(^|[^-\w])color:\s*hsl\(var\(--color-run\)/.test(m[2]))
       .map((m) => m[1].trim().replace(/\s+/g, " "));
@@ -211,19 +222,21 @@ describe("运行黄的前景档（--color-run-ink）", () => {
   });
 
   it("圆点族仍用原档（小色块要鲜度），且只许这几处", () => {
-    const raw = read("../src/renderer/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const raw = readWorkbenchStyles().replace(/\/\*[\s\S]*?\*\//g, "");
     const fills = [...raw.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter((m) => /background[^:]*:\s*hsl\(var\(--color-run\)/.test(m[2]))
       .map((m) => m[1].trim().replace(/\s+/g, " "));
-    expect(fills.sort()).toEqual([
-      ".dot.running",
-    ].sort());
+    // 2026-12-03 业主 E 条：标题栏演示胶囊下架（演示状态只由输入框胶囊体现），
+    // `.tb-demo-dot` 随之删除 —— 圆点族只剩运行态一个真用户。
+    expect(fills.sort()).toEqual([".dot.running"].sort());
   });
 
   it("从未发出的类名不许留在样式里（.home-banner-demo 属横幅旧形制残留）", () => {
-    const css = read("../src/renderer/styles.css");
+    const css = readWorkbenchStyles();
     expect(css).not.toContain("home-banner-demo");
-    // 反向：真在用的横幅类名还在（不是把整族误删）。
-    expect(css).toContain(".home-banner ");
+    // 2026-12-03：`ProviderBanner` 合并进错误条后 `.home-banner` 整族成了死样式，一并删除；
+    // 反向钉住错误条真在用的类名（不是把整族误删）。
+    expect(css).not.toContain("home-banner");
+    expect(css).toContain(".error-strip.is-warning");
   });
 });

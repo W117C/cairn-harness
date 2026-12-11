@@ -22,10 +22,14 @@ describe("插件窗格", () => {
     const dock = read("PaneDock.tsx");
     const surface = read("PluginSurface.tsx");
     // 2026-10-25：单窗格改常驻挂载后，按 kind 渲染（只切可见性，不卸载内容）。
-    expect(dock).toContain("{kind === \"plugins\" && <PluginSurface />}");
+    // 2026-12-08（ADR 0021）：插件页从独立第四列并入右栏临时页，同一个 PluginSurface；
+    // 新增的 onPluginInvoke 是「填入命令」通道，工作区仍然只从 props.workspace 进。
+    expect(dock).toContain("{kind === \"plugins\" && <PluginSurface className=\"mod-plugin-surface\" workspace={props.workspace ?? null}");
+    expect(dock).toContain("onInvoke: props.onPluginInvoke");
     expect(surface).toContain("window.agent.getState()");
     expect(surface).toContain("s.plugins === undefined");
-    expect(surface).toContain("<PluginsPane snap={snap}");
+    // 快照带上所属工作区，渲染期只把「当前工作区那一份」交给窗格（换项目的那一帧不显示旧清单）。
+    expect(surface).toContain("<PluginsPane snap={current}");
     expect(surface).toContain("onError={setError}");
     expect(surface).toContain("{STR.pluginSurface.retry}");
     expect(surface).toContain("const id = ++seq.current");

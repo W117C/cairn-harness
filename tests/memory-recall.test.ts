@@ -40,6 +40,39 @@ describe("scoreRecallCandidates", () => {
     expect(scoreRecallCandidates("", [cand("a", "x")])).toEqual([]);
     expect(scoreRecallCandidates("部署", [])).toEqual([]);
   });
+
+  it("中文功能词不给分：「什么」「这个」不再凭一个二元组命中一条无关教训", () => {
+    const lib = [cand("lesson-a", "什么是最强的 agent"), cand("lesson-b", "项目里的一条记录")];
+    // 纯功能词问句：切出的二元组全在停用表里 ⇒ 一分都不给
+    expect(scoreRecallCandidates("什么是", lib)).toEqual([]);
+    // 功能词也不许出现在命中词表里（读数要说真话）：真内容词「最强」仍可命中
+    const hit = scoreRecallCandidates("什么是最强的agent", lib);
+    expect(hit[0]!.matched).toContain("最强");
+    for (const row of hit) expect(row.matched).not.toContain("什么");
+  });
+
+  it("单命中收紧：只命中一个到处都有的词不放行，只属于这一条的词才放行", () => {
+    // 「配置」在 4/10 条里出现 ⇒ df=4 > stopAt=3 ⇒ 停用词，本来就不给分；换一个 df=2 的词：
+    const lib = [
+      cand("a", "部署窗口与回滚策略"),
+      cand("b", "部署窗口的历史"),
+      cand("c", "别的主题一"), cand("d", "别的主题二"), cand("e", "别的主题三"),
+      cand("f", "别的主题四"), cand("g", "别的主题五"), cand("h", "别的主题六"),
+      cand("i", "别的主题七"), cand("j", "别的主题八"),
+    ];
+    // 只命中「回滚」（df=1，只属于 a）⇒ 放行
+    expect(selectRecall("回滚", lib, {}).map((p) => p.topic)).toEqual(["a"]);
+    // 只命中「部署」（df=2，两条都有）⇒ 单命中且 df>1 ⇒ 不放行
+    expect(selectRecall("部署", lib, {})).toEqual([]);
+  });
+
+  it("第三个参数：df 取自全库语料，不在窗口上重算", () => {
+    const corpus = [cand("a", "alpha"), cand("b", "beta"), cand("c", "gamma")];
+    const window = [cand("a", "alpha")];
+    const full = scoreRecallCandidates("alpha", window, corpus);
+    const onlyWindow = scoreRecallCandidates("alpha", window);
+    expect(full[0]!.score).toBeGreaterThan(onlyWindow[0]!.score); // n=3 的 idf 大于 n=1
+  });
   it("库内到处都是的词当停用词：只命中它 → 不得分", () => {
     // 10 个候选里 4 个含「配置」⇒ df=4 > stopAt=max(3, ⌊10×0.15⌋)=3 ⇒ 停用；
     // 问句只含「配置」⇒ 无可计分词 ⇒ 空。
@@ -152,9 +185,26 @@ describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => 
       const inj = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定", tokenBudget: 120 });
       expect(inj.recall).toEqual([]);
       // 段首孤儿摘录一并清掉：RECALL 段要么整段在，要么整段没（不许留无主正文）。
-      expect(inj.project === null || !inj.project.includes("[RECALL")).toBe(true);
+      expect(inj.recallBlock).toBeNull();
       await flushRecallHits();
       expect(await readStats(f.memDir)).toEqual({}); // 无账：被淘汰的命中不落盘
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("append 到正文尾部的事实仍可召回（摘要只有正文首行 80 字）", async () => {
+    const f = await freshChain();
+    try {
+      const { writeTopic, appendTopic } = await import("../src/agent/memory/store");
+      const { buildMemoryInjection } = await import("../src/agent/memory/inject");
+      await writeTopic(f.memDir, "deploy-conventions", "project", "部署发布约定", NOW);
+      await appendTopic(f.memDir, "deploy-conventions", "project", "冷启动预热需要 45 秒", "2026-10-26T00:00:00.000Z");
+      const inj = await buildMemoryInjection({
+        workspace: f.ws, globalRoot: f.globalRoot, queryText: "冷启动预热要多久", tokenBudget: 6000,
+      });
+      expect(inj.recall).toContain("deploy-conventions");
+      expect(inj.recallBlock ?? "").toContain("冷启动预热需要 45 秒");
     } finally {
       await f.cleanup();
     }
@@ -173,7 +223,7 @@ describe("RECALL 注入全链（预算淘汰 / 坏索引行 / 记账）", () => 
       await writeFile(indexPath, (await readFile(indexPath, "utf8")) + "- ../escape · project · 2026-10-25T00:00:00.000Z · 部署超时阈值与告警策略\n", "utf8");
       const inj = await buildMemoryInjection({ workspace: f.ws, globalRoot: f.globalRoot, queryText: "部署超时阈值怎么定" });
       expect(inj.project).not.toBeNull();
-      expect(inj.project).toContain("[RECALL");
+      expect(inj.recallBlock).toContain("[RECALL");
       expect(inj.recall).toEqual(["deploy-ok"]); // 坏那条按「无正文不注」跳过，不牵连整段
     } finally {
       await f.cleanup();

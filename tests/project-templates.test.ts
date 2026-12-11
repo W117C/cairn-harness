@@ -178,6 +178,7 @@ describe("已有项目导入诊断：支持 / 需要补充信息 / 当前暂不�
     const d1 = diagnoseProjectDirectory(a);
     expect(d1.verdict).toBe("unsupported");
     expect(d1.summary).toContain("manage.py");
+    expect(d1.summary).toContain("暂不支持一键网页预览");
     const b = tmp();
     writeFileSync(join(b, "Dockerfile"), "FROM node", "utf8");
     expect(diagnoseProjectDirectory(b).summary).toContain("Dockerfile");
@@ -216,6 +217,7 @@ describe("已有项目导入诊断：支持 / 需要补充信息 / 当前暂不�
     const d1 = diagnoseProjectDirectory(a);
     expect(d1.verdict).toBe("unsupported");
     expect(d1.summary).toContain("postinstall");
+    expect(d1.summary).toContain("暂不支持一键网页预览");
     const b = tmp();
     writeFileSync(join(b, "index.html"), "<div id=root></div>", "utf8");
     writePkg(b, { devDependencies: { vite: "^7.0.0" } });
@@ -223,6 +225,7 @@ describe("已有项目导入诊断：支持 / 需要补充信息 / 当前暂不�
     const d2 = diagnoseProjectDirectory(b);
     expect(d2.verdict).toBe("unsupported");
     expect(d2.summary).toContain("child_process");
+    expect(d2.summary).toContain("配置含系统命令或动态调用");
     expect(d2.reasons.some((r) => r.includes("vite.config.ts"))).toBe(true);
   });
 

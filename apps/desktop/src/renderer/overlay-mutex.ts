@@ -23,7 +23,13 @@
 // 是两件事：模态隔离管「模态 vs 背景」，这里管「浮层 vs 浮层」。
 
 /** 渲染层已知的浮层层名。 */
-export type OverlayLayer = "none" | "model" | "meter" | "attach" | "perm";
+/**
+ * 2026-12-06 验收小修 1：顶栏的项目下拉 + 工作树子菜单也进同一张互斥表，并归 "toolbar" 带。
+ * 真因：第二批把项目下拉从 Composer 拆到顶栏后，它在 WorkbenchView 自持 open 态，
+ * 与 Composer 浮层槽互不知情——点开模型弹层，顶栏项目下拉还留着（实测同屏两层）。
+ * 现在两带共用 `layersExclusive`/`nextOverlay` 一份判定，删掉这张表里的成员判卷会红。
+ */
+export type OverlayLayer = "none" | "model" | "meter" | "attach" | "perm" | "environment" | "worktree" | "project";
 
 /** 浮层的锚点带（读面用：说明每个层出现在输入卡的哪一带）。 */
 export type OverlayBand = "composer-right" | "composer-left" | "toolbar" | "pane";
@@ -34,6 +40,9 @@ const LAYER_BAND: Readonly<Record<Exclude<OverlayLayer, "none">, OverlayBand>> =
   meter: "composer-right",
   attach: "composer-left",
   perm: "composer-left",
+  environment: "composer-left",
+  worktree: "toolbar",
+  project: "toolbar",
 };
 
 /** 某带里的全部层（读面用：让"这一带有哪些"只有一个来源）。 */

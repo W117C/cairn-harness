@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -154,10 +154,19 @@ describe("read_file 一次多份（第 477 页）", () => {
     expect(res.output).toContain("[读取失败]");
   });
 
-  it("path 与 paths 同时给 ⇒ 拒绝（两条路读出来的东西不一样，不许静默选一条）", async () => {
+  it("path 与 paths 同时给 ⇒ 合并去重后读（不静默丢任何一条，也不白烧一轮）", async () => {
     const ctx = await newCtx();
     await writeFile(join(ws, "a.txt"), "AAA\n", "utf8");
-    await expect(read_file.run({ path: "a.txt", paths: ["a.txt"] }, ctx)).rejects.toThrow(/只给一个/);
+    await writeFile(join(ws, "b.txt"), "BBB\n", "utf8");
+    await writeFile(join(ws, "c.txt"), "CCC\n", "utf8");
+    // path 不在 paths 里：静默丢掉 path 的变异必须让这一条红（旧夹具把 path 也放进 paths，丢不丢一样）。
+    const outside = await read_file.run({ path: "c.txt", paths: ["a.txt", "b.txt"] }, ctx);
+    expect(outside.ok).toBe(true);
+    expect(outside.output).toContain("--- a.txt ---\nAAA");
+    expect(outside.output).toContain("--- b.txt ---\nBBB");
+    expect(outside.output).toContain("--- c.txt ---\nCCC");
+    const dup = await read_file.run({ path: "a.txt", paths: ["a.txt", "b.txt"] }, ctx);
+    expect(dup.output.match(/--- a\.txt ---/g), "重复项必须去重").toHaveLength(1);
   });
 
   it("总额帽：塞不下的那一份**整份不交**并点名，且不交半份", async () => {
@@ -209,6 +218,15 @@ describe("read_file 一次多份（第 477 页）", () => {
     expect(out[7]!.ok).toBe(false);
     expect(out[7]!.text).toContain("读取失败");
     expect(out[0]!.text).toBe("T:f0");
+  });
+
+  it("点路径 . 列出工作区根目录，不按越界拒绝（进新仓第一步）", async () => {
+    const ctx = await newCtx();
+    await mkdir(join(ws, "sub"), { recursive: true });
+    const res = await read_file.run({ path: "." }, ctx);
+    expect(res.ok).toBe(true);
+    expect(res.output).toContain("（目录，");
+    expect(res.output).toContain("sub/");
   });
 
 });

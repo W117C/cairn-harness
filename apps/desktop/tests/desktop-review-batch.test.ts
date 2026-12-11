@@ -21,9 +21,9 @@ const kernel = readFileSync(fileURLToPath(new URL("../src/main/kernel-host.ts", 
 describe("改名绑定到发起时那条会话（切会话不能改错对象）", () => {
   it("改名状态带着 id；提交时用绑定的 id，不用 activeId", () => {
     expect(app).toContain("useState<{ id: string; text: string } | null>(null)");
-    expect(app).toContain("void renameSessionById(barRenaming.id, v);");
+    expect(app).toMatch(/commitHeaderRename\(\{\s*id: barRenaming\.id,[\s\S]{0,240}onRename: renameSessionById/);
     // 反向对照：提交时**不许**再用 activeId（那正是"把 B 改名成 A 的标题"那一步）
-    expect(app).not.toContain("void renameSessionById(activeId, v);");
+    expect(app).not.toMatch(/commitHeaderRename\(\{\s*id: activeId/);
   });
 
   it("切会话（含跨工作区同名会话）⇒ 取消改名（输入框不跨会话活着）", () => {
@@ -52,7 +52,10 @@ describe("换渲染层实例后接管在跑的会话：秒表接着真值算", (
   it("main 报这一轮的起点；渲染层拿它补上本机没有的起点", () => {
     expect(kernel).toContain("runStartedAt");
     expect(kernel).toContain("startedAt: runStartedAt.get(id)");
-    expect(app).toContain("runStartBySession.current.set(id, r.startedAt ?? Date.now());");
+    // 2026-12-07 第一批 b：起点不再存 side ref，而是由 open 回包对账进 runStore.reconcile
+    // （v87 回包带 runId + startedAt；同一轮才认领，秒表接着 main 真值算）。
+    expect(app).toContain("runStore.reconcile(openKey, {");
+    expect(app).toContain("startedAt: r.startedAt");
   });
 });
 

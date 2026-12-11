@@ -11,10 +11,12 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runKey } from "../src/renderer/state/session-identity";
-import { ModelMenu, ModelPicker, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelPicker, type ModelOption } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import { STR } from "../src/renderer/strings";
+import { keysOf } from "../src/renderer/shortcuts";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
-import { readRendererFile } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 describe("Agent OS shell wiring", () => {
   it("mounts durable pages beside an inert, still-mounted chat workspace", () => {
@@ -24,6 +26,20 @@ describe("Agent OS shell wiring", () => {
     expect(view).toContain("destination={destination}");
     expect(view).toContain("<AppPageBody");
     expect(view).toContain("renderPage=");
+  });
+
+  it("keeps the P1 header and home while the mode switch moves out of the sidebar", () => {
+    const surface = readAppSurface();
+    expect(surface).toContain('data-session-header="true"');
+    expect(surface).toContain('data-new-session-home="true"');
+    expect(readRendererFile("panes/WorkbenchSidebar.tsx")).not.toContain("<SurfaceModeControl");
+    expect(readRendererFile("components/composer/ComposerChin.tsx")).not.toContain("<ComposerDeveloperToolsMenu");
+    expect(surface).not.toContain('data-row="customize"');
+    expect(readRendererFile("components/NewSessionHome.tsx")).not.toContain("<QuickStarts");
+    expect(surface).toContain("<PostSendSuggestions");
+    for (const retired of ["<TitleBar", "tb-center", "<EmptyContext", "launch-branch", "<WallpaperLayer"]) {
+      expect(surface).not.toContain(retired);
+    }
   });
 });
 
@@ -86,10 +102,10 @@ describe("ModelPicker 触发条（真 HTML）", () => {
     expect(without).not.toContain("mp-dot");
   });
 
-  it("演示选中时触发条显示「演示」，title 写明不产生真实调用", () => {
+  it("未选态触发条显示「未选模型」，title 写明不会产生真实回复", () => {
     const html = renderToStaticMarkup(<ModelPicker infos={[info]} value={null} onChange={() => undefined} />);
-    expect(html).toContain(">演示<");
-    expect(html).toContain("不产生真实调用");
+    expect(html).toContain(">未选模型<");
+    expect(html).toContain("不会产生真实回复");
   });
 });
 
@@ -100,9 +116,11 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     renderToStaticMarkup(
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} initialFocus="model" {...over} />,
     );
+  // 2026-12-06（第二批 4-b）：缺省落地面改成 model（一屏看全），root 面仍保留。
+  // 本组判卷测的就是 root 面内容，所以显式请求它——判据强度不降。
   const renderRoot = (over: Partial<Parameters<typeof ModelMenu>[0]> = {}): string =>
     renderToStaticMarkup(
-      <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} {...over} />,
+      <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} initialFocus="root" {...over} />,
     );
 
   it("root 面：模型/思考强度两枚 cell（label + 当前值），DeepSeek 根面；管理模型在底部", () => {
@@ -112,7 +130,7 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     expect(html).toContain('>模型</span>');
     expect(html).toContain('>deepseek-chat</span>');
     expect(html).toContain(">思考强度<");
-    expect(html).toContain('>off</span>'); // 当前档值（2026-11-05 起短词=英文标准名）
+    expect(html).toContain('>关</span>'); // 当前档值（2026-12-06 验收小修 2a：短词改中文）
     expect(html).toContain("管理模型");
   });
 
@@ -163,7 +181,7 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 
   it("key 未配置 ⇒ root 面底部警示行 + 可跳设置，但**不**因此禁掉整列", () => {
     // 2026-10-06 修正：旧判据钉的是"整列禁用"，而那条规则本身是错的 —— key 按家算，
-    // 拿当前通道的状态去灰掉别人家的模型，正好造成用户实测的"列表出来了但点不动"。
+    // 拿当前渠道的状态去灰掉别人家的模型，正好造成用户实测的"列表出来了但点不动"。
     const html = renderRoot({ keyNotice: "OpenAI 未配置 key · 去设置配置" });
     expect(html).toContain("⚠ OpenAI 未配置 key · 去设置配置");
     expect(html).not.toContain("点这里去设置"); // 提示本身已经给出「去设置配置」，不重复 CTA。
@@ -178,8 +196,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
     expect(html).not.toContain(">演示<");
   });
 
-  it("key 未配置只是**提示**：整列仍可点（key 按家算，不能拿当前通道的状态灰掉别人家的模型）", () => {
-    // 2026-10-06 用户实测「列表出来了但点不动」的第二处根因：旧实现拿当前通道的 key 状态禁整列。
+  it("key 未配置只是**提示**：整列仍可点（key 按家算，不能拿当前渠道的状态灰掉别人家的模型）", () => {
+    // 2026-10-06 用户实测「列表出来了但点不动」的第二处根因：旧实现拿当前渠道的 key 状态禁整列。
     // 但那两条模型可能属于另一家（那家有 key），灰掉它们等于把用户想要的能力藏起来。
     const html = render({ keyNotice: "OpenAI 未配置 key · 去设置配置" });
     expect((html.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(0); // 但一行都不禁
@@ -187,8 +205,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 
   it("目录为空 ⇒ 明确说「去设置里接一家自己的」，而不是给个空菜单", () => {
     const html = render({ options: [{ registryId: null, label: "演示", provider: null }] });
-    expect(html).toContain("当前目录里没有可选模型");
-    expect(html).toContain("去设置里接一家自己的");
+    expect(html).toContain(STR.modelPicker.noModels);
+    expect(html).toContain("请先到设置接入");
   });
 
   it("模型名里的尖括号被转义成文本（是 DOM 文本，不是拼字符串）", () => {
@@ -215,6 +233,8 @@ describe("ModelMenu 菜单（真 HTML——2026-11-04 业主裁：DeepSeek 两�
 // 「在这个文件夹里新对话」）随 brief 明裁作废并重写本组；保留两件不变资产：折叠开关的
 // `group-toggle`/`aria-expanded` 锚、以及筛选词表/纯函数判据（数据面未变，词表词面相同）。
 import { Sidebar, SESSION_FILTERS, SESSION_FILTER_NOTE, filterSessions } from "../src/renderer/components/Sidebar";
+import { SessionFilterMenu } from "../src/renderer/components/SessionFilterMenu";
+import { AddProjectMenu } from "../src/renderer/components/AddProjectMenu";
 import type { ProjectRecord } from "../../../src/main/ipc-protocol";
 
 // 显式标注：Sidebar 要 WorkspaceSession[]，而筛选判据还要 origin（定时任务）这一格
@@ -246,7 +266,6 @@ function sidebarHtml(over: Partial<Parameters<typeof Sidebar>[0]> = {}): string 
     running: new Set<string>(),
     waitingIds: new Set<string>(),
     outcomes: new Map<string, "ok" | "failed">(),
-    providerOk: null,
     onOpen: () => undefined,
     onNewTask: () => undefined,
     onOpenPalette: () => undefined,
@@ -264,15 +283,41 @@ function sidebarHtml(over: Partial<Parameters<typeof Sidebar>[0]> = {}): string 
   return renderToStaticMarkup(<Sidebar {...props} />);
 }
 
-describe("⑤ 左栏顶栏：新任务 + 按需会话搜索", () => {
-  it("新任务保留快捷键，会话筛选不冒称全局命令面板", () => {
+const filterMenuHtml = (): string => renderToStaticMarkup(
+  <SessionFilterMenu
+    filter="all"
+    filterCounts={SESSION_FILTERS.map((filter) => ({ ...filter, count: 0 }))}
+    density="comfortable"
+    onChangeFilter={() => undefined}
+    onChangeDensity={() => undefined}
+    emptyCount={0}
+    onTidyEmpty={() => undefined}
+  />,
+);
+
+const addProjectMenuHtml = (): string => renderToStaticMarkup(
+  <AddProjectMenu
+    onPickDirectory={async () => null}
+    onAddProject={async () => undefined}
+    onOpenNewProjectDialog={() => undefined}
+    onCloneProject={async () => undefined}
+    activePaths={[]}
+  />,
+);
+
+describe("⑤ 会话列顶部：搜索输入行按需展开（入口在行族）＋ 筛选小工具行", () => {
+  it("搜索输入行受行族「搜索」行控制，不冒称全局命令面板（ADR 0019 1:1 换钉）", () => {
+    // 2026-11-20 ADR 0019 P3 首刀（官方首屏真机对照 2026-11-19）：搜索开关移到顶部行族
+    // （AppRail 的 data-sidebar-search-toggle 行），输入行留在会话列内；
+    // 开关/展开态的判卷在 sidebar-session-search 与 app-rail 判卷里。
     const html = sidebarHtml();
-    expect(html).toContain(">新任务<");
-    expect(html).toContain("新任务（⌘N）");
-    expect(html).toContain('aria-label="搜索会话"');
-    expect(html).toContain('title="搜索会话"');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('title="搜索会话（⌘K）"');
+    expect(html).not.toContain('class="side-head"');
+    expect(html).not.toContain('class="side-actions"');
+    expect(html).not.toContain('title="搜索任务（⌘K）"');
+    const expanded = sidebarHtml({ searchExpanded: true });
+    expect(expanded).toContain('id="sidebar-session-search"');
+    expect(expanded).toContain('aria-label="搜索任务"');
+    expect(expanded).toContain('placeholder="搜索任务…"');
   });
 
   it("旧入口下架：无行内「工作区路径」表单、无绝对路径 placeholder、无「新建工作区」钮", () => {
@@ -283,14 +328,20 @@ describe("⑤ 左栏顶栏：新任务 + 按需会话搜索", () => {
   });
 });
 
-describe("⑤ 左栏视觉层级：品牌、会话状态与服务入口", () => {
-  it("品牌与主要操作分成两行，新任务保留可见快捷键", () => {
+describe("⑤ 左栏视觉层级：会话状态与筛选小工具行（行族/品牌在列宿主与标题栏）", () => {
+  it("头部行下架（ADR 0019 1:1 换钉）：品牌归标题栏，会话列只留筛选小工具行", () => {
+    // 官方首屏真机对照 2026-11-19：左栏轮廓 = 顶部行族 → 项目分组列表 → 底部账户，
+    // 无品牌行、无头部动作行。筛选是自有能力，按自有小工具行安置（不入行族）。
     const html = sidebarHtml();
-    expect(html).toContain('class="side-brandline"');
-    expect(html).toContain('class="side-brand">Cairn</span>');
-    expect(html).toContain('class="side-actions"');
-    expect(html).toContain('class="side-new-label">新任务</span>');
-    expect(html).toContain('class="side-new-keys">⌘N</kbd>');
+    expect(html).not.toContain('class="side-brandline"');
+    expect(html).not.toContain('class="side-brand"');
+    expect(html).not.toContain('class="side-new"');
+    // 2026-12-01 业主：筛选不单独占一行 —— 它挂在首个分组标题行的右端（side-filter-slot）。
+    expect(html).toContain('class="side-filter-slot"');
+    expect(html).toContain('aria-label="筛选任务：全部"');
+    // 筛选菜单已按需加载：Sidebar 的 SSR 只证明接线，菜单可访问性由真组件单独判卷。
+    expect(readRendererFile("components/Sidebar.tsx")).toContain("<SessionFilterMenu");
+    expect(filterMenuHtml()).toContain('aria-label="筛选任务：全部"');
   });
 
   it("每个会话都有固定状态槽，置顶标记收进次级信息行", () => {
@@ -300,7 +351,7 @@ describe("⑤ 左栏视觉层级：品牌、会话状态与服务入口", () => 
   });
 
   it("侧栏不再有页脚；用户入口收在全局轨底部的头像菜单里", () => {
-    const html = sidebarHtml({ providerOk: null });
+    const html = sidebarHtml();
     expect(html).not.toContain('class="side-foot"');
     expect(html).not.toContain('class="avatar-label"');
     expect(html).not.toContain('class="provider-dot"');
@@ -310,12 +361,28 @@ describe("⑤ 左栏视觉层级：品牌、会话状态与服务入口", () => 
   });
 });
 
-describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）＋ 折叠开关 ＋「添加项目」入口", () => {
+describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）＋ 折叠开关 ＋ 按需添加项目", () => {
   it("项目名上屏、完整路径只进 title（不把绝对路径当文案）", () => {
-    const html = sidebarHtml();
+    // 2026-12-02 业主第 3 条：只有一个工作区时不显示工作区标题 —— 那时标题不区分任何东西。
+    // 所以这条判卷必须给**两个**工作区，标题才会渲染出来。
+    const html = sidebarHtml({
+      projects: [PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }],
+      sessions: [...SESSIONS, { id: "s9", title: "另一个工作区的任务", mtimeMs: 5, lines: 1, workspace: "/tmp/ws-b" }],
+    });
     expect(html).toContain(">工作区甲<");
     expect(html).toContain('title="/tmp/ws"');
     expect(html).not.toContain(">/tmp/ws<");
+  });
+
+  it("单个项目工作区同样渲染项目头与悬浮新建线程入口（Codex 项目线程侧栏）", () => {
+    const single = sidebarHtml({ sessions: SESSIONS.filter((s) => s.archived !== true) });
+    expect(single).toContain('class="g-name"');
+    expect(single).toContain('class="g-new"');
+    const two = sidebarHtml({
+      projects: [PROJECT, { ...PROJECT, id: "p2", name: "工作区乙", path: "/tmp/ws-b", defaultLocation: "/tmp/ws-b" }],
+      sessions: [...SESSIONS, { id: "s9", title: "另一个工作区的任务", mtimeMs: 5, lines: 1, workspace: "/tmp/ws-b" }],
+    });
+    expect(two).toContain('class="g-name"');
   });
 
   it("折叠开关保留 aria-expanded 锚（默认展开；收起走 data-collapsed）", () => {
@@ -323,8 +390,10 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
     expect(toggle).toContain('aria-expanded="true"');
   });
 
-  it("底部「添加项目」入口在场（四入口菜单的触发钮；tooltip 指 ⌘O）", () => {
-    const html = sidebarHtml();
+  it("「添加项目」收进账户菜单，不再占用侧栏底部（四入口菜单仍保留）", () => {
+    expect(readRendererFile("components/Sidebar.tsx")).not.toContain("<AddProjectMenu");
+    expect(readRendererFile("components/AccountMenu.tsx")).toContain("onOpenNewProject");
+    const html = addProjectMenuHtml();
     expect(html).toContain("添加项目");
     expect(html).toContain("⌘O");
   });
@@ -332,16 +401,20 @@ describe("⑤ 左栏项目区：显示名不是路径（路径只进 tooltip）�
 
 describe("⑤ 会话行：「临时对话」组 ＋ 空列表文案 ＋ 行 title 全称与相对时间", () => {
   it("无项目归属的会话落「临时对话」组（防吞数据的哨兵），有项目归属不出现它", () => {
-    const withProjects = sidebarHtml();
-    expect(withProjects).not.toContain("临时对话");
-    const noProjects = sidebarHtml({ projects: [] });
-    expect(noProjects).toContain("临时对话");
-    expect(noProjects).toContain('data-sentinel="true"');
+    // 2026-12-02：单分组时标题不渲染（业主第 3 条），所以「临时对话」要能看见
+    // 必须有两个分组 —— 这里给「一个项目 + 一条无归属会话」。
+    const withOrphan = sidebarHtml({
+      sessions: [...SESSIONS, { id: "s-orphan", title: "没有项目的任务", mtimeMs: 6, lines: 1, workspace: "" }],
+    });
+    expect(withOrphan).toContain("临时对话");
+    expect(withOrphan).toContain('data-sentinel="true"');
+    const allOwned = sidebarHtml();
+    expect(allOwned).not.toContain("临时对话");
   });
 
   it("全空 ⇒ 空列表文案（⌘N 指路，不摆空壳）", () => {
     const html = sidebarHtml({ projects: [], sessions: [] });
-    expect(html).toContain("还没有任务，按 ⌘N 开始");
+    expect(html).toContain(`还没有任务，按 ${keysOf("new-session")} 开始`);
   });
 
   it("行 title 属性 = 完整标题（省略号只截视觉）；相对时间在位", () => {
@@ -352,8 +425,8 @@ describe("⑤ 会话行：「临时对话」组 ＋ 空列表文案 ＋ 行 titl
 });
 
 describe("⑤ 工具行闸：每个按钮都有 title 或 aria-label（brief 第九节；P1-6 tooltip-audit 先行面）", () => {
-  it("渲染整棵侧栏：所有 <button> 都带 title= 或 aria-label=", () => {
-    const html = sidebarHtml();
+  it("渲染整棵侧栏（含按需菜单）：所有 <button> 都带 title= 或 aria-label=", () => {
+    const html = sidebarHtml() + filterMenuHtml() + addProjectMenuHtml();
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(5);
     for (const b of buttons) {
@@ -402,7 +475,7 @@ describe("⑤ 左栏筛选：只列有数据支撑的项，并把缺的那半边
 import { readFileSync } from "node:fs";
 import { Switch } from "../src/renderer/components/Switch";
 import { SettingsPanel } from "../src/renderer/components/SettingsPanel";
-import { SECTIONS } from "../src/renderer/components/settings-nav";
+import { NAV_GROUPS, SECTIONS, SETTINGS_PAGE_ORDER, sectionLabel } from "../src/renderer/components/settings-nav";
 
 describe("④ Switch：不是裸复选框，而是一个说人话的开关", () => {
   const render = (over: Partial<Parameters<typeof Switch>[0]> = {}): string =>
@@ -415,15 +488,19 @@ describe("④ Switch：不是裸复选框，而是一个说人话的开关", () 
     expect(render()).toContain('aria-label="遥测"');
   });
 
-  it("状态有文字：已开启 / 已关闭，而不是只有勾的形态", () => {
-    expect(render({ checked: true })).toContain("已开启");
-    expect(render({ checked: false })).toContain("已关闭");
+  // 2026-12-02 业主第 2 条：「状态文字统一 开 / 关」。
+  // 原来是「已开启 / 已关闭」——两个字就能说清的事用了三个字，且和分段控件的
+  // 「开 / 关」不是一套词。改默认值而不是改每个调用点：业务词由调用点传，
+  // 「开/关」是控件自己的语言。
+  it("状态有文字：开 / 关，而不是只有勾的形态", () => {
+    expect(render({ checked: true })).toContain(">开<");
+    expect(render({ checked: false })).toContain(">关<");
   });
 
   it("可以自定义状态词（插件信任用「已信任 / 未信任」）", () => {
     const html = render({ checked: true, onText: "已信任", offText: "未信任" });
     expect(html).toContain("已信任");
-    expect(html).not.toContain("已开启");
+    expect(html).not.toContain(">开<");
   });
 
   it("在忙 ⇒ 禁用且状态位写「保存中…」，title 也解释原因（禁用不许没解释）", () => {
@@ -444,10 +521,16 @@ describe("④ 设置页：不摆裸复选框，开关走 Switch（说人话的�
   it("设置页里不再有裸复选框；开关走 Switch（方案开关 2026-11-03 撤下：agent 自判是否先出方案）", () => {
     // 源码级断言而不是 SSR 渲染：设置页各段要等 IPC 回来的 settings（非空）才渲染。
     // 批 6 换壳：正文四段迁至 settings-sections.tsx（壳只留导航+状态）——锚随正文走、断言不放宽。
+    // 第 1070 页：AdvancedSection（六枚 Switch 的唯一所在）再拆到 settings/——Switch 正断言随段走，负断言扩扫新文件。
+    // 第 1071 页：AboutSection 再拆到 settings/——负断言续扩扫，防「关于与更新」段回潮裸复选框。
+    // 第 1072 页：ProviderSection 再拆到 settings/——负断言续扩扫，防「当前渠道与密钥」段回潮裸复选框。
     const shell = src("../src/renderer/components/SettingsPanel.tsx");
     const sections = src("../src/renderer/components/settings-sections.tsx");
-    expect(shell + sections).not.toContain('type="checkbox"');
-    expect(sections).toContain("<Switch");
+    const advanced = src("../src/renderer/components/settings/AdvancedSection.tsx");
+    const about = src("../src/renderer/components/settings/AboutSection.tsx");
+    const provider = src("../src/renderer/components/settings/ProviderSection.tsx");
+    expect(shell + sections + advanced + about + provider).not.toContain('type="checkbox"');
+    expect(advanced).toContain("<ToggleRow");
   });
 });
 
@@ -471,39 +554,60 @@ describe("设置页左侧导航：一处事实源，不许重复", () => {
   it("设置分区各出现一次、顺序固定（导航只从 SECTIONS 渲染）", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
     const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-nav-foot"'));
-    const labels = SECTIONS.map((section) => section.label);
+    // 技能中心 / 工作树 2026-12-01 起不在设置页导航（业主裁：移到主界面侧栏）。
+    const movedToSidebar = new Set<string>(SETTINGS_PAGE_ORDER);
+    const labels = SECTIONS.filter((section) => !movedToSidebar.has(section.id)).map((section) => section.label);
+    // 按**精确文本节点**计数（`>标签<`），不用子串：分组名「安全与高级」含分区名
+    // 「高级」（规范 §6 原文如此），子串计数会把它算成两次。
     for (const label of labels) {
-      const n = (nav.match(new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length;
+      const n = (nav.match(new RegExp(`>${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}<`, "g")) ?? []).length;
       expect(n, `${label} 出现了 ${String(n)} 次`).toBe(1);
     }
-    // 顺序也钉住（顺序错乱同样是导航不可用的形态）
-    const idx = labels.map((l) => nav.indexOf(`>${l}<`));
+    // 顺序也钉住（顺序错乱同样是导航不可用的形态）。
+    // 顺序基准 = NAV_GROUPS 展平后的顺序（分组内的分区按组排）—— 不是 SECTIONS 的旧顺序：
+    // 2026-12-01 规范 §6 把导航重排成四组，分区在组内的次序由 NAV_GROUPS 决定。
+    const ordered = NAV_GROUPS.flatMap((g) => g.sections)
+      .map((id) => sectionLabel(id))
+      .filter((label) => labels.includes(label));
+    const idx = ordered.map((l) => nav.indexOf(`>${l}<`));
+    expect(idx.every((v) => v >= 0), "NAV_GROUPS 里的分区都要在导航里").toBe(true);
     expect(idx).toEqual([...idx].sort((a, b) => a - b));
-    // 「工作台」分组行恰一次，且夹在「快捷键」与「技能中心」之间（纯标记，不可点）
-    expect((nav.match(/>工作台</g) ?? []).length).toBe(1);
-    expect(nav.indexOf(">工作台<")).toBeGreaterThan(nav.indexOf(">快捷键<"));
-    expect(nav.indexOf(">工作台<")).toBeLessThan(nav.indexOf(">技能中心<"));
+  });
+
+  it("左侧导航按规范 §6 分**四组**（基础 / 模型与工具 / Agent 与协作 / 安全与高级）", () => {
+    const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
+    const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-nav-foot"'));
+    // 四组各一枚分组标记，顺序固定。
+    const groups = ["基础", "模型与工具", "Agent 与协作", "安全与高级"];
+    for (const g of groups) expect((nav.match(new RegExp(`>${g}<`, "g")) ?? []).length, g).toBe(1);
+    const groupIdx = groups.map((g) => nav.indexOf(`>${g}<`));
+    expect(groupIdx).toEqual([...groupIdx].sort((a, b) => a - b));
+    // 组内分区按 NAV_GROUPS 的顺序渲染（判据是事实源，不是手抄的列表）。
+    for (const g of NAV_GROUPS) {
+      const positions = g.sections.map((id) => nav.indexOf(`>${sectionLabel(id)}<`));
+      const present = positions.filter((p) => p >= 0);
+      expect(present, g.id).toEqual([...present].sort((a, b) => a - b));
+    }
   });
 
   it("不再出现第二个硬编码的导航渲染（回归哨兵）", () => {
-    const src = readFileSync(new URL("../src/renderer/components/SettingsPanel.tsx", import.meta.url), "utf8");
-    expect(src).not.toContain('{["行为与成本", "记忆与数据"].map');
+    // 读整个应用面：硬编码导航若换个设置子组件复活，只读 SettingsPanel 会空过。
+    expect(readAppSurface()).not.toContain('{["行为与成本", "记忆与数据"].map');
   });
 });
 
 describe("设置页信息架构：导航分组与面板标题", () => {
-  it("导航按设置 / 工作台 / 系统三段分组，搜索仍保留；不重复工具栏的「设置」标题", () => {
+  it("导航按规范 §6 分四组，搜索仍保留；不重复工具栏的「设置」标题", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
-    expect(html).toContain('class="sp-nav-head"');
-    expect(html).not.toContain('class="sp-nav-title"');
-    expect(html).toContain('aria-label="搜索设置分区"');
-    expect(html).toContain('class="sp-nav-group" data-group="settings"');
-    expect(html).toContain('class="sp-nav-group" data-group="workspace"');
-    expect(html).toContain('class="sp-nav-group" data-group="system"');
-    expect((html.match(/class="sp-nav-group"/g) ?? []).length).toBe(3);
-    expect(html.indexOf('data-group="settings"')).toBeLessThan(html.indexOf('data-group="workspace"'));
-    expect(html.indexOf('data-group="workspace"')).toBeLessThan(html.indexOf('data-group="system"'));
-    expect(html.indexOf(">关于与更新<")).toBeGreaterThan(html.indexOf('data-group="system"'));
+    // 四组分组标记（2026-12-01 规范 §6），顺序固定。
+    for (const g of ["基础", "模型与工具", "Agent 与协作", "安全与高级"]) {
+      expect((html.match(new RegExp(`class="sp-nav-group" data-group="[^"]*"`, "g")) ?? []).length).toBeGreaterThan(0);
+      expect(html, g).toContain(`>${g}<`);
+    }
+    // 搜索框仍在导航里（设置分区搜索没被这轮改版动过）。
+    expect(html).toContain('class="sp-nav-search"');
+    // 工具栏不再重复「设置」标题。
+    expect(html).not.toContain('class="tb-title">设置<');
   });
 });
 
@@ -576,7 +680,7 @@ describe("C-31 思考行（live）：有计时、可点开", () => {
   });
 
   it("等待动效与启动屏同款：7 格顺时针逐格点亮、图形不转、reduced-motion 停格全色", () => {
-    const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+    const css = readWorkbenchStyles();
     // 2026-10-26：动效时长/错峰改走 --t-* 令牌（motion-policy M2/M3 的纪律），
     // 断言从「字面量 1.68s」改成「同一条动作令牌 + 七个错峰令牌」，语义不变。
     expect(css).toContain("animation: cairn-cell var(--t-cairn-cell) infinite");
@@ -605,7 +709,7 @@ describe("思考正文：投影与渲染", () => {
       ev({ type: "assistant_delta", callId: "c1", text: "答案是" }),
     ]);
     const live = rows.find((r) => r.kind === "assistant" && r.live === true);
-    expect(live).toBeDefined();
+    expect(live?.kind, "找不到 live 的 assistant 行 ⇒ 下面两条断言一条都没量到").toBe("assistant");
     if (live?.kind !== "assistant") return;
     expect(live.thinking).toBe("先算一下再核对");
     expect(live.text).toBe("答案是"); // 正文没被思考污染
@@ -618,6 +722,7 @@ describe("思考正文：投影与渲染", () => {
       ev({ type: "assistant_message", content: "终稿" }),
     ]);
     const final = rows.find((r) => r.kind === "assistant" && r.live !== true);
+    expect(final?.kind, "找不到结稿的 assistant 行 ⇒ 下面那条断言没量到").toBe("assistant");
     if (final?.kind !== "assistant") return;
     expect(final.thinking).toBe("想想");
   });
@@ -635,10 +740,10 @@ describe("思考正文：投影与渲染", () => {
     if (finals[1]?.kind === "assistant") expect(finals[1].thinking).toBe("第二轮想的");
   });
 
-  it("渲染：有思考正文 ⇒ 默认展开且正文在里面；没有 ⇒ 折叠占位", () => {
+  it("渲染：有思考正文 ⇒ 默认折叠（2026-12-07 试用反馈 1）；没有 ⇒ 折叠占位", () => {
     const withThink = renderToStaticMarkup(<ThinkingLive seq={1} thinking="我在想…" />);
     expect(withThink).toContain("我在想…");
-    expect(withThink).toContain("row think open"); // 有内容默认展开
+    expect(withThink).not.toContain("row think open"); // 历史行默认折叠，点开才看
     const empty = renderToStaticMarkup(<ThinkingLive seq={2} />);
     expect(empty).not.toContain("row think open");
     expect(empty).toContain("这家没吐思考正文时这里就是空的");
@@ -646,7 +751,7 @@ describe("思考正文：投影与渲染", () => {
 });
 
 // 思考档位（P2-2 合并单面：brief 三节「模型列表…思考强度 Segmented 同屏」；旧两视图下架）。
-// 触发条 = 「模型 · 思考 off」单芯片（2026-11-05 起短词=英文标准名 off/low/medium/high/xhigh/max）。
+// 触发条 = 「模型 · 思考 关」单芯片（2026-12-06 验收小修 2a：短词改中文；请求侧 id 字面量不变）。
 // 22.01 裁的语义随 brief 更新：未声明支持 ⇒ 触发条不带「· 思考」段、弹窗思考段**整组禁用** +
 // 注「当前模型不支持思考强度」+ 配置折叠（不摆空壳也不噤声）。
 import { filterModelOptions } from "../src/renderer/components/ModelPicker";
@@ -657,11 +762,12 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} onThinkingChange={() => undefined} {...over} />,
     );
 
-  it("触发条 = 「deepseek-chat · 思考 off」单芯片（英文标准档名；请求侧 off 字面量不变）", () => {
+  it("触发条 = 「deepseek-chat · 思考 关」单芯片（中文短词；请求侧 id 字面量不变）", () => {
     const html = renderToStaticMarkup(
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} thinking="off" thinkingSupported onThinkingChange={() => undefined} />,
     );
-    expect(html).toContain("deepseek-chat · 思考 off");
+    expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 关</span>');
     // 不给 onThinkingChange（如旧消费者）就不显示思考段——触发条保持纯模型名
     const plain = renderToStaticMarkup(<ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} />);
     expect(plain).not.toContain("· 思考");
@@ -675,7 +781,7 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
   it("思考面：档位 radio 行（当前档恰一枚 aria-selected、逐行 title 说明）", () => {
     const html = menu({ thinkingSupported: true, thinking: "low", initialFocus: "effort" });
     expect(html).toContain("mp-effort");
-    for (const s of ["off", "low", "medium", "high", "xhigh", "max"]) expect(html).toContain(`>${s}<`);
+    for (const s of ["关", "低", "中", "高", "超高", "最强"]) expect(html).toContain(`>${s}<`);
     expect((html.match(/aria-selected="true"/g) ?? []).length).toBe(1);
     expect(html).toContain("轻量思考"); // low 的说明在行 title
     expect(html).toContain('title="high = 深度思考（16k 预算）——难题、方案设计、跨文件推理。"'); // 逐行一句说明
@@ -687,8 +793,10 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     expect((html.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(0); // 没有可禁的档位键（空态，不摆假按键）
     expect(html).toContain("当前模型不支持思考强度");
     expect(html).toContain("th-why");
-    expect(html).toContain("reasoningEfforts");
-    expect(html).toContain(".agent/providers.json");
+    // 2026-12-02：技术术语收进「技术详情」语义之外——这一句只说人话，不出现字段名与配置路径。
+    expect(html).toContain("这家供应商没有声明思考档");
+    expect(html).not.toContain("reasoningEfforts");
+    expect(html).not.toContain(".agent/providers.json");
     // 思考面挂上标记：不支持时这是空态说明，不是可调控件
     expect(html).toContain('data-unsupported="true"');
     const supportedHtml = menu({ thinkingSupported: true, thinking: "low", initialFocus: "effort" });
@@ -728,8 +836,11 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} running thinkingSupported thinking="low" onThinkingChange={() => undefined} />,
     );
     const trigger = /<button[^>]*aria-label="模型选择"[^>]*>/.exec(html)?.[0] ?? "";
+    // 匹配落空时 trigger 是 ""，否定断言会空过。
+    expect(trigger).toContain('aria-label="模型选择"');
     expect(trigger).not.toContain("disabled");
-    expect(html).toContain("deepseek-chat · 思考 low");
+    expect(html).toContain('class="mp-model-name">deepseek-chat</span>');
+    expect(html).toContain('class="mp-effort" data-cds="ModelSelectorEffort"> · 思考 低</span>');
   });
 });
 
@@ -802,14 +913,14 @@ describe("侧栏「项目注册表不可用」的就地重试", () => {
     expect(readRendererFile("state/session-subscription.ts")).toContain("return { retryProjects };");
     expect(readRendererFile("state/workbench.ts")).toContain("const { retryProjects } = useSessionSubscription(");
     expect(readRendererFile("state/workbench.ts")).toContain("    retryProjects,\n");
-    expect(readRendererFile("panes/WorkbenchView.tsx")).toContain("onRetryNotice: retryProjects");
+    expect(readRendererFile("panes/WorkbenchSidebarHost.tsx")).toContain("onRetryNotice: retryProjects");
   });
 });
 
 // 2026-10-30：项目设置 Dialog 的回车提交（与新建项目同口径）。
 describe("项目设置：显示名输入框回车 = 保存", () => {
   it("输入框 Enter 走同一个 submit；空名给错误、不关面板", () => {
-    const src = readRendererFile("components/Sidebar.tsx");
+    const src = readRendererFile("components/SidebarProjects.tsx");
     expect(src).toContain('onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); } }}');
     expect(src).toContain("onClick={submit}");
     expect(src).toContain("const submit = () => {");

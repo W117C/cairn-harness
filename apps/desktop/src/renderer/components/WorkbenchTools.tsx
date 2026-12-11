@@ -1,73 +1,168 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, FileDiff } from "lucide-react";
-import { PANE_META, type PaneKind } from "../pane-registry";
-import { paneShortcutKeys } from "../pane-shortcuts";
+import { useRef, useState } from "react";
+import * as DropdownMenu from "./ui/dropdown-menu";
+import {
+  Archive,
+  FileSearch,
+  List,
+  GitFork,
+  Maximize2,
+  MoreVertical,
+  Pencil,
+  Pin,
+  Puzzle,
+  ScrollText,
+  Trash2,
+} from "lucide-react";
+import { useStrings } from "../state/locale";
+import "./workbench-tools.css";
 
 export interface WorkbenchToolsProps {
+  /** 受控开合（2026-12-06 验收小修 1）：给定时由调用方槽位决定开合，内部状态让路。 */
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
   hasSession: boolean;
-  paneTabs: readonly PaneKind[];
-  fileCount: number;
-  inspectorOpen: boolean;
   pluginSidebarOpen: boolean;
   focusMode: boolean;
-  onOpenPane: (kind: PaneKind) => void;
-  onToggleInspector: () => void;
+  isPinned?: boolean;
+  isArchived?: boolean;
   onTogglePluginSidebar: () => void;
   onToggleFocusMode: () => void;
+  /** 轮次大纲（ADR 0021：从顶栏常驻按钮收进本菜单）。 */
+  outlineTurnsCount?: number;
+  outlineOpen?: boolean;
+  onToggleOutline?: () => void;
+  onOpenDetails?: () => void;
+  onRenameSession?: () => void;
+  onPinSession?: () => void;
+  onArchiveSession?: () => void;
+  onForkSession?: () => void;
+  onOpenLog?: () => void;
+  onDeleteSession?: () => void;
 }
 
-/** 工具只在需要时出现；改动是直接导航，已挂载的窗格也应切到前台。
- *
- *  2026-11-04 业主两件事：
- *  ① 显示缺陷（截图：菜单被裁成一条灰边）——内容此前内联渲染在工具栏里，被 overflow:hidden
- *     的祖先裁掉（DOM 里 220×351/9 项俱全、画面上没有）。修法 = 包 `DropdownMenu.Portal`
- *     （PaneDock 的菜单包了所以没事）。
- *  ② 「做的太复杂了，容纳的东西太多了」——菜单从 9 项砍到两段：窗格只留文件/终端/浏览器
- *     （改动走顶栏「改动」钮），方案/任务/旁路窗格走右栏「＋」菜单与既有快捷键（⌘⇧P 等
- *     判卷在 pane-shortcuts），这里不再复述一遍。 */
-const TOOL_PANES: readonly PaneKind[] = ["file", "terminal", "browser"];
-
 export function WorkbenchTools(props: WorkbenchToolsProps) {
-  return <>
-    {props.hasSession && <button
-      className="tb-btn tb-action"
-      data-workbench-changes="true"
-      aria-label={`查看本会话改动（${String(props.fileCount)} 个文件）`}
-      title={`查看本会话改动（${paneShortcutKeys("changes")}）`}
-      onClick={() => props.onOpenPane("changes")}
-    >
-      <FileDiff size={14} aria-hidden="true" />
-      <span>改动</span>
-      {props.fileCount > 0 && <span className="tb-action-count num" aria-hidden="true">{String(props.fileCount)}</span>}
-    </button>}
-    <DropdownMenu.Root>
+  const STR = useStrings();
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = props.open ?? uncontrolledOpen;
+  const setOpen = props.onOpenChange ?? setUncontrolledOpen;
+  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const DRAG_THRESHOLD_PX = 4;
+  const hasSessionActions = props.hasSession && (
+    props.onRenameSession !== undefined
+    || props.onPinSession !== undefined
+    || props.onArchiveSession !== undefined
+  );
+  const hasSessionSecondary = props.hasSession && (
+    props.onForkSession !== undefined
+    || props.onOpenLog !== undefined
+  );
+  return (
+    // modal={false}（2026-12-07）：Radix 默认 modal 会给页面盖一层不可见屏障，
+    // **外部点击全被吞掉**——实测「工具」菜单开着时点「＋」/模型芯片，点击不生效、
+    // 菜单也不关，用户以为按钮坏了。浮层互斥由我们自己的槽管（开别的 ⇒ 工具收起），
+    // 不需要 Radix 再叠一层模态隔离。
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button className="tb-btn tb-action" aria-label="工作台工具" title="工作台工具">
-          <span>工具</span><ChevronDown size={12} aria-hidden="true" />
+        <button
+          className="sh-quick-btn tb-action"
+          data-workbench-tools-trigger="true"
+          data-short-label={STR.sessionHeader.toolsShort}
+          aria-label={STR.sessionHeader.workbenchTools}
+          title={STR.sessionHeader.workbenchTools}
+          onPointerDown={(e) => {
+            downAt.current = { x: e.clientX, y: e.clientY };
+            e.preventDefault();
+          }}
+          onPointerUp={(e) => {
+            const start = downAt.current;
+            downAt.current = null;
+            e.currentTarget.focus();
+            if (start === null) return;
+            // 位移超过阈值 = 拖动（用户想拖窗口），不是点击 —— 不开菜单。
+            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_THRESHOLD_PX) return;
+            setOpen(!open);
+          }}
+          onPointerCancel={() => { downAt.current = null; }}
+        >
+          <MoreVertical size={15} aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="pop-rd" data-workbench-menu="true" side="bottom" align="end" sideOffset={4}>
-          {TOOL_PANES.map(kind => (
-            <DropdownMenu.Item key={kind} className="menu-item" onSelect={() => props.onOpenPane(kind)}>
-              <span>{props.paneTabs.includes(kind) ? "查看" : "打开"}{PANE_META[kind].label}窗格</span>
-              <span className="sub">{paneShortcutKeys(kind)}</span>
+        <DropdownMenu.Content className="pop-rd wt-menu" data-workbench-menu="true" side="bottom" align="end" sideOffset={6}>
+          {hasSessionActions && (
+            <>
+              {props.onRenameSession !== undefined && (
+                <DropdownMenu.Item className="menu-item" onSelect={props.onRenameSession}>
+                  <span className="wt-ico" aria-hidden="true"><Pencil size={14} /></span>
+                  <span>{STR.sessionMenu.rename}</span>
+                </DropdownMenu.Item>
+              )}
+              {props.onPinSession !== undefined && (
+                <DropdownMenu.Item className="menu-item" onSelect={props.onPinSession}>
+                  <span className="wt-ico" aria-hidden="true"><Pin size={14} /></span>
+                  <span>{props.isPinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}</span>
+                </DropdownMenu.Item>
+              )}
+              {props.onArchiveSession !== undefined && (
+                <DropdownMenu.Item className="menu-item" onSelect={props.onArchiveSession}>
+                  <span className="wt-ico" aria-hidden="true"><Archive size={14} /></span>
+                  <span>{props.isArchived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}</span>
+                </DropdownMenu.Item>
+              )}
+              <DropdownMenu.Separator className="menu-sep" />
+            </>
+          )}
+          {props.hasSession && props.onOpenDetails !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={props.onOpenDetails}>
+              <span className="wt-ico" aria-hidden="true"><FileSearch size={14} /></span>
+              <span>{STR.sessionHeader.details}</span>
             </DropdownMenu.Item>
-          ))}
-          <DropdownMenu.Separator className="menu-sep" />
-          {props.hasSession && (
-            <DropdownMenu.CheckboxItem className="menu-item" checked={props.inspectorOpen} onCheckedChange={props.onToggleInspector}>
-              <span>{props.inspectorOpen ? "收起右侧面板" : "显示右侧面板"}</span><span className="sub">⌘⌥I</span>
+          )}
+          {props.hasSession && (props.outlineTurnsCount ?? 0) >= 2 && props.onToggleOutline !== undefined && (
+            <DropdownMenu.CheckboxItem
+              className="menu-item"
+              aria-label={STR.sessionHeader.outlineAria}
+              checked={props.outlineOpen === true}
+              onCheckedChange={props.onToggleOutline}
+            >
+              <span className="wt-ico" aria-hidden="true"><List size={14} /></span>
+              <span>{STR.sessionHeader.outline}</span>
             </DropdownMenu.CheckboxItem>
           )}
-          <DropdownMenu.CheckboxItem className="menu-item" aria-label="插件侧栏" aria-controls="mod-sidebar" checked={props.pluginSidebarOpen} onCheckedChange={props.onTogglePluginSidebar}>
-            <span>{props.pluginSidebarOpen ? "收起已加载插件" : "已加载插件"}</span><span className="sub">⌘⌥B</span>
+          <DropdownMenu.CheckboxItem className="menu-item" aria-label={props.focusMode ? STR.sessionHeader.focusExit : STR.sessionHeader.focusEnter} checked={props.focusMode} onCheckedChange={props.onToggleFocusMode}>
+            <span className="wt-ico" aria-hidden="true"><Maximize2 size={14} /></span>
+            <span>{props.focusMode ? STR.sessionHeader.focusExit : STR.sessionHeader.focusEnter}</span>
+            <span className="sub">⌘⌥F</span>
           </DropdownMenu.CheckboxItem>
-          <DropdownMenu.CheckboxItem className="menu-item" aria-label={props.focusMode ? "退出专注模式" : "进入专注模式"} checked={props.focusMode} onCheckedChange={props.onToggleFocusMode}>
-            <span>{props.focusMode ? "退出专注模式" : "进入专注模式"}</span><span className="sub">⌘⌥F</span>
+          <DropdownMenu.Separator className="menu-sep" />
+          {hasSessionSecondary && props.onForkSession !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={props.onForkSession}>
+              <span className="wt-ico" aria-hidden="true"><GitFork size={14} /></span>
+              <span>{STR.sessionMenu.fork}</span>
+            </DropdownMenu.Item>
+          )}
+          {hasSessionSecondary && props.onOpenLog !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={props.onOpenLog}>
+              <span className="wt-ico" aria-hidden="true"><ScrollText size={14} /></span>
+              <span>{STR.logViewer.open}</span>
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.CheckboxItem className="menu-item" aria-label={STR.sessionHeader.pluginsAria} aria-controls="context-right-pane" checked={props.pluginSidebarOpen} onCheckedChange={props.onTogglePluginSidebar}>
+            <span className="wt-ico" aria-hidden="true"><Puzzle size={14} /></span>
+            <span>{props.pluginSidebarOpen ? STR.sessionHeader.pluginsHide : STR.sessionHeader.pluginsShow}</span>
+            <span className="sub">⌘⌥B</span>
           </DropdownMenu.CheckboxItem>
+          {props.hasSession && props.onDeleteSession !== undefined && (
+            <>
+              <DropdownMenu.Separator className="menu-sep" />
+              <DropdownMenu.Item className="menu-item danger-text" onSelect={props.onDeleteSession}>
+                <span className="wt-ico" aria-hidden="true"><Trash2 size={14} /></span>
+                <span>{STR.sessionMenu.delete}</span>
+              </DropdownMenu.Item>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  </>;
+  );
 }

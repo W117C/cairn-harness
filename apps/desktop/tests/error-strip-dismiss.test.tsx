@@ -9,6 +9,7 @@
 // 源码哨兵对「把计时器删掉」这种变异又是恒真的。§5 的源码/样式哨兵只钉「接线在不在」，不算行为证据。
 //
 // 本文件顶部必须最先 import 装宿主模块（见 helpers/dom-host-install.ts 头注）。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import "./helpers/dom-host-install";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -207,7 +208,7 @@ describe("时长与接线", () => {
   });
 
   it("动效纪律：只复用既有令牌/关键帧，不许本轮新造；reduced-motion 有让路", () => {
-    const styles = read("../src/renderer/styles.css");
+    const styles = readWorkbenchStyles();
     // 令牌定义在 tokens.css（响应档 --t-instant/--t-fast/… 的唯一定义处），关键帧在 styles.css。
     const tokens = read("../src/renderer/tokens.css");
     const at = styles.indexOf("\n.error-strip {");

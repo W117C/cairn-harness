@@ -1,14 +1,11 @@
 // 目标芯片（2026-10-18）：桌面此前没有 goal 的可视/可操作面；/goal 斜杠项只塞字。
 // 现在 sendWithGoal 先 setGoal 再发目标原文（首页先建会话再落目标），芯片读 traceGoal 同一份 reduce。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { GoalChip } from "../src/renderer/components/GoalChip";
 import type { GoalTrace } from "../../../src/agent/goal-trace";
 import { readAppSurface } from "./helpers/app-surface";
 
-const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const trace = (over: Partial<GoalTrace>): GoalTrace => ({
   spec: { objective: "完成一个小目标", maxTurns: 8, maxUsd: 0 },
   turn: 1, stopped: null, paused: null, at: 3, ...over,
@@ -31,10 +28,11 @@ describe("GoalChip", () => {
     const app = readAppSurface();
     expect(app).toContain("const goalTrace = useMemo(() => traceGoal(events), [events]);");
     expect(app).toContain("const cmd = parseGoalCommand(text);");
-    expect(app).toContain("pendingGoal.current = cmd;");
-    expect(app).toContain("window.agent.setGoal({ sessionId: newId, objective: goalCmd.objective");
-    expect(app).toContain("const next = new Map(prev).set(sid, goalTrace.at);");
+    expect(app).toContain("pendingGoal.current = { cmd, raw: text };");    expect(app).toContain("window.agent.setGoal({ sessionId: newId, ...(runWorkspace !== null ? { workspace: runWorkspace } : {}), objective: goalCmd.cmd.objective");
+    // 芯片动作（暂停/继续/清除）与 /goal 同一条落点：都要带当前工作区，否则主进程按启动工作区找会话。
+    expect(app).toContain("window.agent.setGoal({ sessionId: sid, ...(ws !== null ? { workspace: ws } : {}), ...req })");
+    expect(app).toContain("const next = new Map(prev).set(dismissedGoalKey(ws, sid), goalTrace.at);");
     expect(app).toContain("writeDismissedGoals(next);");
-    expect(app).toContain("dismissedGoals.get(activeId ?? \"\") !== goalTrace.at");
+    expect(app).toContain("dismissedGoalAt(dismissedGoals, activeWorkspace, activeId) !== goalTrace.at");
   });
 });

@@ -10,13 +10,14 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { PermissionConfirm, PermissionMenu } from "../src/renderer/components/PermissionMenu";
-import { ModelMenu } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
 import type { PermissionMode } from "../../../src/main/ipc-protocol";
 
 const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
 const menuCss = readFileSync(new URL("../src/renderer/components/model-menu.css", import.meta.url), "utf8");
 const tokens = readFileSync(new URL("../src/renderer/tokens.css", import.meta.url), "utf8");
 const permSrc = readFileSync(new URL("../src/renderer/components/PermissionMenu.tsx", import.meta.url), "utf8");
+const cairnThemeCss = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
 
 /** 提取行首选择器块（`\n.sel {` → 首个 `}`）。 */
 function block(css: string, sel: string): string {
@@ -60,28 +61,34 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
 
   it("四档每项：图标（perm-ico×4）+ 标题 + 副标题两行；无旧 risk-dot", () => {
     const h = html();
-    // 2026-11-03 业主：引导与自动文案重叠 ⇒ 合并成「智能审批」，选择面只留四档。
-    for (const s of ["只读", "需要审批", "智能审批", "完全允许"]) expect(h).toContain(s);
-    for (const d of ["写工具一律拒", "写/跑逐次审批出卡", "按风险自动放行：低风险直接做，高风险再出卡", "什么都允许：出网、方案门与禁止规则都放行"]) {
+    // 2026-11-03 业主：引导与自动文案重叠 ⇒ 合并成一档，选择面只留四档。
+    // 2026-12-01 业主：这档与首页「开启自动模式」是同一功能 ⇒ 统一叫「自动模式」。
+    for (const s of ["只读", "需要审批", "自动模式", "完全允许"]) expect(h).toContain(s);
+    // 2026-12-06 文案改人话（内部词「出卡」「一律拒」下架）。
+    for (const d of ["只看不动：不改文件、不跑命令", "改文件、跑命令前逐次问你", "按风险自动放行：低风险直接做，高风险操作仍会先问你", "不再询问任何操作"]) {
       expect(h).toContain(d);
     }
     // 反向钉：那句谎话不许回来
     expect(h).not.toContain("全部放行");
     expect((h.match(/class="perm-ico/g) ?? []).length).toBe(4);
+    expect(cairnThemeCss).toMatch(/\.perm-item\s+\.mode-dot\s*\{[^}]*display:\s*none/s);
     expect((h.match(/class="perm-text"/g) ?? []).length).toBe(4);
     for (const m of ["read-only", "default", "auto", "full-access"]) expect(h).toContain(`data-mode="${m}"`);
     expect(h).not.toContain('data-mode="guided"');
     expect(h).not.toContain("risk-dot");
   });
 
-  it("危险档（自动/完全允许）= warning 图标 +「危险」小标签恰两枚，不整行变色", () => {
+  it("高危标记收敛到完全允许一处（2026-12-08 业主裁定）：仅完全允许带红「最高风险」，自动模式不再叠风险胶囊", () => {
     const h = html();
     expect(h).toContain('class="perm-ico warn"');
-    expect((h.match(/危险<\/span>/g) ?? []).length).toBe(2);
-    expect(h).toContain('class="tag-warn"');
+    expect((h.match(/class="tag-warn"/g) ?? []).length).toBe(0);
+    expect((h.match(/class="tag-danger"/g) ?? []).length).toBe(1);
+    expect(h).not.toContain("谨慎开启");
+    expect(h).toContain("最高风险");
+    expect(h).not.toContain("危险</span>");
   });
 
-  it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到智能审批行）", () => {
+  it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到自动模式行）", () => {
     expect((html("guided").match(/class="check"/g) ?? []).length).toBe(1);
     const h = html("guided");
     const autoAt = h.indexOf('data-mode="auto"');
@@ -100,14 +107,14 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     // 完全允许档有自己的确认文案（2026-10-31 抽成 permissionConfirmCopy 单一来源，
     // composer 内联确认与 Workbench 模态确认共用；判据跟着契约走，原意不变）
     expect(permSrc).toContain('mode === "full-access"');
-    expect(permSrc).toContain("permissionConfirmCopy(props.mode)");
+    expect(permSrc).toContain("permissionConfirmCopy(props.mode, strings)");
   });
 
   it("确认卡文案：标题 + 危险说明 +〔取消 / 确认切换（danger）〕", () => {
     const h = renderToStaticMarkup(<PermissionConfirm mode="auto" onCancel={() => undefined} onConfirm={() => undefined} />);
-    expect(h).toContain("切到「智能审批」权限档？");
-    expect(h).toContain("不再逐笔出卡");
-    expect(h).toContain("出网仍要审批");
+    expect(h).toContain("开启自动模式？");
+    expect(h).toContain("不再逐次询问");
+    expect(h).toContain("高风险操作仍会先问你");
     expect(h).toContain("取消");
     expect(h).toContain("确认切换");
     expect(h).toContain("mini-btn danger");
@@ -115,18 +122,19 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
 
   it("重开菜单不残留确认态（真机实证 bug）：Composer 关菜单即卸载 PermissionMenu；确认路径显式清 confirming", () => {
     // ① Composer 以条件渲染挂载（menu !== "perm" 即卸载，confirming 随卸载清零）
-    const composerSrc = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8");
-    expect(composerSrc).toContain('{menu === "perm" && (');
+    const composerSrc = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8")
+      + "\n" + readFileSync(new URL("../src/renderer/components/ComposerPermissionMenu.tsx", import.meta.url), "utf8");
+    expect(composerSrc).toContain("{props.open && (");
     expect(composerSrc).toContain("<PermissionMenu");
     // ② 确认路径也显式清（防御：将来若改回常驻挂载，state 也不残留）
     expect(permSrc).toMatch(/onConfirm=\{\(\) => \{[\s\S]{0,240}setConfirming\(null\);/);
   });
 });
 
-describe("批 5：模型弹层（DeepSeek 两级面板：选中=尾随✓不铺色 / 未声明收成 info 行）", () => {
-  it("选中行不铺品牌色底，勾是主色细勾（DeepSeek：✓ 就是选中的记号）", () => {
+describe("批 5：模型弹层（DeepSeek 两级面板：选中=中性浅底+尾随✓ / 未声明收成 info 行）", () => {
+  it("选中行只铺中性浅底，勾是主色细勾（不铺品牌色）", () => {
     // token 是 HSL 三元组——必须 hsl() 包裹（裸用 var() 是无效值：真机曾读回透明背景，判卷哨兵补上精确形态）
-    expect(block(menuCss, '.mp-pop [role="option"][aria-selected="true"]')).toContain("background: transparent");
+    expect(block(menuCss, '.mp-pop [role="option"][aria-selected="true"]')).toContain("background: hsl(var(--bg-100))");
     expect(block(menuCss, '.mp-pop [role="option"] .check')).toContain("background: transparent");
     expect(block(menuCss, '.mp-pop [role="option"] .check')).toContain("color: hsl(var(--text-000))");
   });
@@ -139,8 +147,9 @@ describe("批 5：模型弹层（DeepSeek 两级面板：选中=尾随✓不铺�
     expect(h).toContain("th-info-ico");
     expect(h).toContain("了解如何配置");
     expect(h).toContain("这家没提供思考能力");
-    expect(h).toContain("reasoningEfforts");
-    expect(h).toContain(".agent/providers.json");
+    expect(h).toContain("这家供应商没有声明思考档");
+    expect(h).not.toContain("reasoningEfforts");
+    expect(h).not.toContain(".agent/providers.json");
     // 折叠件是原生 details（SSR 也在 DOM；展开零 JS）
     expect(h).toContain("<details");
     expect(h).toContain("<summary");
@@ -157,14 +166,15 @@ describe("批 5：模型弹层（DeepSeek 两级面板：选中=尾随✓不铺�
 // Popover 基座、漏了 usePopoverDismiss；模型菜单有）。这条钉住两个菜单都接 dismiss 且权限菜单
 // 与 chip 同容器（锚点从 composer 卡左缘回到 chip）。
 describe("附件 / 权限菜单可关闭（外点 + Esc）", () => {
-  const src = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8")
+    + "\n" + readFileSync(new URL("../src/renderer/components/ComposerPermissionMenu.tsx", import.meta.url), "utf8");
   it("两个菜单都接 usePopoverDismiss", () => {
     expect(src).toContain('usePopoverDismiss(menu === "attach", closeMenu, attachWrapRef)');
     expect(src).toContain('usePopoverDismiss(menu === "perm", closeMenu, permWrapRef)');
     expect(src).toContain("ref={attachWrapRef}");
   });
   it("权限 chip 与菜单同容器（ref 落点 + 锚定）", () => {
-    expect(src).toContain("ref={permWrapRef}");
+    expect(src).toContain("ref={props.wrapRef}");
     expect(src).toContain('style={{ position: "relative", display: "inline-flex" }}');
   });
 });

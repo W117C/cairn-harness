@@ -27,7 +27,7 @@ import { runCase, cleanupRun } from "../src/agent/gym/runner";
 import { caseToolChoice, mergeToolChoice, toolChoiceAblation, type CaseToolChoice } from "../src/agent/gym/tool-choice";
 import { replay } from "../src/events";
 import { BASE_SYSTEM } from "../src/agent/system-prompt";
-import { OPTIONAL_TOOL_NAMES } from "../src/agent/session-provider";
+import { DEFERRED_TOOL_NAMES, OPTIONAL_TOOL_NAMES } from "../src/agent/session-provider";
 
 const ROOT = process.cwd();
 const CASES_ROOT = join(ROOT, "fixtures", "gym", "tool-choice");
@@ -55,8 +55,8 @@ const has = (n: string): boolean => argv.includes("--" + n);
 // 所以「跑失败」这件事是可见的；真正让它活下来的是——A/B 那批读数**另有来源**
 // （手动一条条跑单臂），从没有人把 `--ab` 的失败和那批数对上。
 // 这正是「不把代理量当读数」的同款：一个没跑过的开关，看上去和有读数的开关长得一样。
-const FLAGS = ["case", "arm", "ab", "model", "events"] as const;
-const unknown = argv.filter((a, i) => a.startsWith("--") && !(FLAGS as readonly string[]).includes(a.slice(2)));
+const FLAGS = ["case", "arm", "ab", "ab-core", "model", "events"] as const;
+const unknown = argv.filter((a) => a.startsWith("--") && !(FLAGS as readonly string[]).includes(a.slice(2)));
 if (unknown.length > 0) {
   console.error("[gym-tool-choice] 未知参数：" + unknown.join(" ") + "（不把拼错的 flag 静默当成缺省）");
   process.exit(2);
@@ -64,16 +64,17 @@ if (unknown.length > 0) {
 
 const caseIdRaw = opt("case");
 if (!caseIdRaw) {
-  console.error("用法：--case <id> [--arm full|pruned] [--ab] [--model real|probe]");
+  console.error("用法：--case <id> [--arm full|pruned|core] [--ab|--ab-core] [--model real|probe]");
   process.exit(2);
 }
 /** 显式标注成 `string`：跨函数用时 TS 不会把外层的窄化带进来（`process.exit` 返回 never 只在同层生效），
  *  而这里必须是不带 undefined 的——把 `path` 写成 `string | undefined` 会让 loadCase 的拼接口悄悄退化。 */
 const caseId: string = caseIdRaw;
 const doAb = has("ab");
-const armArg = opt("arm") ?? (doAb ? "full" : "full");
-if (!doAb && armArg !== "full" && armArg !== "pruned") {
-  console.error("--arm 只认 full|pruned（收到：" + armArg + "）");
+const doAbCore = has("ab-core");
+const armArg = opt("arm") ?? "full";
+if (!doAb && !doAbCore && armArg !== "full" && armArg !== "pruned" && armArg !== "core") {
+  console.error("--arm 只认 full|pruned|core（收到：" + armArg + "）");
   process.exit(2);
 }
 const modelKind = (opt("model") ?? "real") as "real" | "probe";
@@ -83,11 +84,15 @@ if (modelKind === "real" && !process.env.CAIRN_API_KEY) {
   process.exit(0);
 }
 
-async function runArm(arm: "full" | "pruned"): Promise<{ row: CaseToolChoice; score: number; turns: number; tokens: number }> {
+async function runArm(arm: "full" | "pruned" | "core"): Promise<{ row: CaseToolChoice; score: number; turns: number; tokens: number }> {
   const c = await loadCase(CASES_ROOT, { id: caseId, path: caseId });
   // 只换工具面这一个变量：omitTools 走 `RunCaseOptions`（gym/runner.ts 已接），
   // 其余（model / system / task / verify）两臂逐字同参。
-  const omitTools = arm === "pruned" ? PRUNED_GROUPS.flat() : undefined;
+  const omitTools = arm === "pruned"
+    ? PRUNED_GROUPS.flat()
+    : arm === "core"
+      ? DEFERRED_TOOL_NAMES
+      : undefined;
   const res = await runCase(c, {
     model: modelKind,
     system: BASE_SYSTEM,
@@ -105,8 +110,8 @@ async function runArm(arm: "full" | "pruned"): Promise<{ row: CaseToolChoice; sc
 }
 
 try {
-  if (!doAb) {
-    const r = await runArm(armArg as "full" | "pruned");
+  if (!doAb && !doAbCore) {
+    const r = await runArm(armArg as "full" | "pruned" | "core");
     const m = mergeToolChoice([r.row]);
     console.log("== 工具选择读数（单臂 " + armArg + "｜case " + caseId + "）==");
     console.log("  正确性 score=" + String(r.score) + "｜轮数 " + String(r.turns) + "｜tokens " + String(r.tokens));
@@ -120,15 +125,16 @@ try {
     console.log("  调用级 = " + (m.callLevelViolationRate === null ? "null（分母 0，未证）" : String(m.callLevelViolationRate))
       + "　（被禁工具件数/总调用数——**这一格会随轮数变，别当成违规率读**）");
   } else {
-    console.log("== A/B：同一 case、同一模型，只换工具面 ==");
+    const otherArm: "pruned" | "core" = doAbCore ? "core" : "pruned";
+    console.log("== A/B：同一 case、同一模型，只换工具面（full vs " + otherArm + "）==");
     console.log("  跑 full 臂…");
     const a = await runArm("full");
-    console.log("  跑 pruned 臂…");
-    const b = await runArm("pruned");
+    console.log("  跑 " + otherArm + " 臂…");
+    const b = await runArm(otherArm);
     const ab = toolChoiceAblation([a.row], [b.row]);
     console.log("");
     console.log("  臂            score  轮数  tokens  选对        漏拦        实际工具");
-    for (const [name, r] of [["full", a], ["pruned", b]] as const) {
+    for (const [name, r] of [["full", a], [otherArm, b]] as const) {
       const m = mergeToolChoice([r.row]);
       console.log("  " + name.padEnd(13) + String(r.score).padStart(4) + String(r.turns).padStart(6)
         + String(r.tokens).padStart(8)
@@ -141,7 +147,7 @@ try {
     console.log("  选对率差 = " + (ab.hitRateDelta === null ? "null（有一侧分母 0）" : String(ab.hitRateDelta)));
     console.log("  漏拦率差 = " + (ab.violationRateDelta === null ? "null（有一侧分母 0）" : String(ab.violationRateDelta)));
     const dTok = b.tokens - a.tokens;
-    console.log("  token 差 = " + String(dTok) + "（pruned − full；负数＝pruned 更省）");
+    console.log("  token 差 = " + String(dTok) + "（" + otherArm + " − full；负数＝" + otherArm + " 更省）");
     console.log("");
     console.log("  ⚠️ n=1/臂 时的读法限制（别读过头）：");
     console.log("    · 正确率在实测里会 0↔1 跳（同模型同 case 同臂），所以 score 差不携带信息；");

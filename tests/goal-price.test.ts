@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { priceForModel, spentUsdFor } from "../src/agent/orchestrator-join";
-import { goalReminder, goalStopDecision, goalWindowSpend } from "../src/agent/goal";
+import { goalReminder, goalStopDecision, goalWindowSpend, UNCALIBRATED_UPPER_BOUND_NOTE } from "../src/agent/goal";
 import { DEFAULT_MODEL_TABLE } from "../src/providers/registry";
 import type { AgentEvent } from "../src/events";
 
@@ -93,14 +93,15 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
       artifacts: spentUsd === undefined ? {} : { spent_usd: spentUsd },
     } as AgentEvent);
 
-  // 100k in + 1k out 在当前价表：flash $0.0202 / standard $0.2020 / strong $0.8080
+  // 100k in + 1k out：flash $0.0124 / standard/strong $0.1241（官方 5.2/5.3 同价）。
+  // 回执里的 0.0202 是测试写死的入账值，不要求等于实际价——这一组量的是「回执 vs 会话档」的分离。
   const FLASH_WORKER = [spawned("w1", "glm-5.3-flash"), workerUse("w1", 100_000, 1_000), done("w1", 0.0202)];
 
-  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不乘成 $0.808", () => {
-    const r = goalWindowSpend(FLASH_WORKER, "glm-5.2-pro");
+  it("反向那一格：会话档很贵而 worker 跑便宜档 ⇒ 闸只看回执里那 $0.0202，不把 worker token 按会话档再折一次", () => {
+    const r = goalWindowSpend(FLASH_WORKER, "glm-5.3");
     expect(r.spentUsd).not.toBeNull();
     expect(r.spentUsd).toBeCloseTo(0.0202, 6);
-    expect(r.spentUsd).not.toBeCloseTo(0.808, 6); // 旧算法（全部 token × 会话档）会读成这个
+    expect(r.spentUsd).not.toBeCloseTo(0.1241067 + 0.0202, 6);
     expect(r.unbookedWorkers).toBe(0);
   });
 
@@ -115,7 +116,7 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
 
   it("主会话那一段仍按会话档折（与 #54 那条端到端同一把尺，两半相加不互相顶包）", () => {
     const r = goalWindowSpend([mainUse(100_000, 1_000), ...FLASH_WORKER], "glm-5.2");
-    expect(r.spentUsd).toBeCloseTo(0.202 + 0.0202, 6);
+    expect(r.spentUsd).toBeCloseTo(0.1241067 + 0.0202, 6);
   });
 
   it("在途 worker（还没终态回执）⇒ 本拍不入账，但 unbookedWorkers 报出来，好让提醒块说「可能晚一步」", () => {
@@ -124,10 +125,49 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     expect(r.unbookedWorkers).toBe(1);
   });
 
-  it("终态了却没有 spent_usd（回放或未注册档位）⇒ 不再当作在途，也绝不当成会话档的花费", () => {
+  it("终态了却没有 spent_usd（旧回放）⇒ 零花费且不算在途", () => {
     const r = goalWindowSpend([spawned("w1"), workerUse("w1", 100_000, 1_000), done("w1")], "glm-5.2");
     expect(r.unbookedWorkers).toBe(0);
     expect(r.spentUsd).toBe(0);
+  });
+
+  it("在途 worker 的美元预留进入目标窗口，终态实付替换预留而不双计", () => {
+    const active = spawned("w1", "glm-5.2") as AgentEvent & { reserved_usd?: number };
+    active.reserved_usd = 0.25;
+    expect(goalWindowSpend([active], "glm-5.2").spentUsd).toBeCloseTo(0.25, 6);
+    const finished = goalWindowSpend([active, done("w1", 0.08)], "glm-5.2");
+    expect(finished.spentUsd).toBeCloseTo(0.08, 6);
+    expect(finished.unbookedWorkers).toBe(0);
+  });
+
+  it("取消回执携带实付时结算预留；真实 worker 终态却缺实付 ⇒ null，不冒充免费", () => {
+    const active = spawned("w1", "glm-5.2") as AgentEvent & { reserved_usd?: number };
+    active.reserved_usd = 0.25;
+    const cancelled = {
+      type: "agent_status", agent_id: "w1", status: "cancelled", spent_usd: 0.03,
+    } as unknown as AgentEvent;
+    expect(goalWindowSpend([active, cancelled], "glm-5.2").spentUsd).toBeCloseTo(0.03, 6);
+    const unknown = goalWindowSpend([active, done("w1")], "glm-5.2");
+    expect(unknown.spentUsd).toBeNull();
+    expect(unknown.unbookedWorkers).toBe(1);
+  });
+
+  it("无预算会话的真实 worker 终态却缺实付 ⇒ null，不因零预留而冒充免费", () => {
+    const realSpawn = { ...spawned("w1", "glm-5.2"), usage_model: "glm-5.2" } as AgentEvent;
+    const r = goalWindowSpend([realSpawn, done("w1")], "glm-5.2");
+    expect(r.spentUsd).toBeNull();
+    expect(r.unbookedWorkers).toBe(1);
+  });
+
+  it("评审重启的 running 回执重置旧实付并登记新预留", () => {
+    const active = { ...spawned("w1", "glm-5.2"), usage_model: "glm-5.2", reserved_usd: 0.25 } as AgentEvent;
+    const restarted = {
+      type: "agent_status", agent_id: "w1", status: "running", reserved_usd: 0.25,
+    } as AgentEvent;
+    expect(goalWindowSpend([active, done("w1", 0.08), restarted], "glm-5.2").spentUsd).toBeCloseTo(0.25, 6);
+    expect(goalWindowSpend([active, done("w1", 0.08), restarted, done("w1", 0.12)], "glm-5.2").spentUsd).toBeCloseTo(0.12, 6);
+    const legacyRestarted = { type: "agent_status", agent_id: "w1", status: "running" } as AgentEvent;
+    expect(goalWindowSpend([spawned("w1"), done("w1", 0.08), legacyRestarted, done("w1")], "glm-5.2").spentUsd).toBe(0);
   });
 
   it("算不出钱时保持原语义：主会话价不可知且没有入账 ⇒ null；只要有一笔入账就不 null", () => {
@@ -142,5 +182,38 @@ describe("goalWindowSpend（主会话一档 + worker 已入账表价）", () => 
     const withLag = goalReminder(spec, 2, 0, "absent", undefined, 2);
     expect(withLag).toContain("另有 2 个 worker 的花费要等终态回执才入账");
     expect(goalReminder(spec, 2, 0, "absent")).not.toContain("终态回执才入账");
+  });
+});
+
+/* 2026-11-15：占位价不许冒充实付。GLM 三行仍是 uncalibrated；读数可以照算（上界），
+   但续跑提醒与停止理由必须写明「未标定上界」，否则同一屏的「省了钱」是假的。 */
+describe("价表标定态：占位价只当上界", () => {
+  const mainUse = (i: number, o: number): AgentEvent => ({ type: "usage", inputTokens: i, outputTokens: o } as AgentEvent);
+
+  it("GLM/Anthropic 已标定 ⇒ true；带未标定回执的 worker ⇒ false", () => {
+    const glm = goalWindowSpend([mainUse(100_000, 1_000)], "glm-5.2");
+    expect(glm.spentUsd).not.toBeNull();
+    expect(glm.priceCalibrated).toBe(true);
+    const anth = goalWindowSpend([mainUse(100_000, 1_000)], "claude-sonnet-5");
+    expect(anth.spentUsd).not.toBeNull();
+    expect(anth.priceCalibrated).toBe(true);
+    const uncal = goalWindowSpend([
+      { type: "agent_result", agent_id: "w1", status: "done", summary: "s", usage: { inputTokens: 0, outputTokens: 0 }, tool_stats: {}, artifacts: { spent_usd: 0.1, price_calibrated: false } } as AgentEvent,
+    ], "glm-5.2");
+    expect(uncal.spentUsd).toBeCloseTo(0.1, 6);
+    expect(uncal.priceCalibrated).toBe(false);
+  });
+
+  it("续跑提醒与美元停止理由都写明「未标定上界」", () => {
+    const spec = { objective: "把失败测试修到绿", maxTurns: 8, maxUsd: 0.05 };
+    const text = goalReminder(spec, 2, 0.12, "absent", undefined, 0, false);
+    expect(text).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
+    expect(goalReminder(spec, 2, 0.12, "absent")).not.toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
+    const d = goalStopDecision({
+      turn: 1, spec, spentUsd: 0.12, priceCalibrated: false,
+      evidence: "absent", wrote: true, truncated: false,
+    });
+    expect(d.kind).toBe("stop");
+    if (d.kind === "stop") expect(d.reason).toContain(UNCALIBRATED_UPPER_BOUND_NOTE);
   });
 });

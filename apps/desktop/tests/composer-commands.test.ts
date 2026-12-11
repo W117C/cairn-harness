@@ -11,7 +11,8 @@ const app = readAppSurface();
 describe("/compact 命令", () => {
   it("斜杠命令被拦截为 compact 调用，而不是发消息", () => {
     expect(app).toContain('text.trim() === "/compact"');
-    expect(app).toContain("void compact(sid, activeWorkspaceRef.current ?? undefined).then((r) => {");
+    expect(app).toContain("const workspace = activeWorkspaceRef.current;");
+    expect(app).toContain("void compact(sid, workspace ?? undefined).then((r) => {");
   });
 
   it("协议与 wired 表把活动会话 id 传给主进程（不再落到 lastLogPath）", () => {
@@ -29,6 +30,6 @@ describe("/compact 命令", () => {
     expect(app).toContain('case "compact":');
     const palette = read("../src/renderer/components/CommandPalette.tsx");
     // 2026-10-21 面板 2.0：条目多了图标/上下文标记，仍钉「compact 入口 + 原文案」这一不变量。
-    expect(palette).toMatch(/\{ id: "compact", label: "压缩当前会话历史"/);
+    expect(palette).toMatch(/\{ id: "compact", label: "压缩当前任务历史"/);
   });
 });

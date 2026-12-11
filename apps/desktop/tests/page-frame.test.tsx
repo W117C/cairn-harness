@@ -18,9 +18,8 @@ describe("PageFrame", () => {
 
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('aria-label="搜索插件"');
-    expect(html).toContain('<select');
-    expect(html).toContain('<option value="all" selected="">全部</option>');
-    expect(html).toContain('class="page-frame-filter-chips"');
+    expect(html).toContain('class="ui-chips"');
+    expect(html).toContain('class="ui-chip"');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain("content");
   });
@@ -38,7 +37,8 @@ describe("PageFrame", () => {
       </PageFrame>,
     );
 
-    expect(html).toContain('class="page-frame-filter page-frame-filter-inline"');
+    expect(html).toContain('class="ui-chips"');
+    expect(html).toContain("全部");
   });
 
   it("places page-owned commands beside the title without inventing a second header", () => {
@@ -49,7 +49,7 @@ describe("PageFrame", () => {
     );
 
     expect(html.match(/<header/g)).toHaveLength(1);
-    expect(html).toContain('class="page-frame-actions"');
+    expect(html).toContain('class="ui-page-tools"');
     expect(html).toContain("<button type=\"button\">导入</button>");
   });
 });

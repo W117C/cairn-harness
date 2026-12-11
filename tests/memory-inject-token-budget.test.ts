@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
 import { estimateTextTokens } from "../src/agent/text-budget";
+import { remember } from "../src/tools/remember";
+import type { ToolContext } from "../src/tools";
 
 // 每条 ≈60 字符 / 中文部分 ≈56 token（字重 1 字一 token）
 const cjkLine = (n: number): string => "记忆条目" + String(n) + "：" + "中文内容".repeat(12);
@@ -72,5 +74,29 @@ describe("记忆注入预算以 token 计量（能力 9 成本面）", () => {
     expect(r.tokens).toBeLessThanOrEqual(700);
     // 自报数必须是字重口径：中文块按 chars/4 报会把真实量低估 4 倍（回到旧口径的暗号）
     expect(r.tokens).toBeGreaterThan(Math.ceil(r.charsCurrent / 4));
+  });
+});
+
+// remember(kind=preference) 写 .agent/preferences.md，但固定回注名单此前没有它：
+// 回执「已写入」之后与上下文永久断开，连文件名都不出现（模型连 read_file 自救都不知道）。
+describe("PREFERENCES.md 回注（remember 的落点不是只写不读）", () => {
+  it("kind=preference 写进去就进注入块", async () => {
+    const { workspace, globalRoot } = await fixture([]);
+    const ctx = { workspace } as ToolContext;
+    await remember.run({ scope: "project", kind: "preference", op: "append", content: "偏好：提交前必须跑 gates" }, ctx);
+    const r = await buildMemoryInjection({ workspace, globalRoot });
+    expect(r.project ?? "").toContain("偏好：提交前必须跑 gates");
+  });
+
+  it("超预算时同样受整行丢弃治理，块不越帽", async () => {
+    const { workspace, globalRoot } = await fixture([]);
+    await mkdir(join(workspace, ".agent"), { recursive: true });
+    await writeFile(join(workspace, ".agent", "preferences.md"),
+      Array.from({ length: 300 }, (_, i) => cjkLine(i)).join("\n") + "\n", "utf8");
+    const r = await buildMemoryInjection({ workspace, globalRoot, tokenBudget: 300 });
+    expect(r.truncated).toBe(true);
+    expect(estimateTextTokens((r.project ?? "") + (r.global ?? ""))).toBeLessThanOrEqual(400);
+    expect(r.project ?? "").toContain("[PREFERENCES]");
+    expect(r.project ?? "").not.toContain("记忆条目0：");
   });
 });

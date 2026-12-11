@@ -148,6 +148,12 @@ describe("投影 v2", () => {
       ev({ type: "usage", inputTokens: 200, outputTokens: 5 }),
     ])).toEqual({ inputTokens: 300, outputTokens: 10, usageCount: 2, cacheReadTokens: 90, lastInputTokens: 200 });
     expect(usageAggregate([ev({ type: "usage" })]).lastInputTokens).toBe(0);
+    // 子 Agent 子流（非空 agent_id）计入总消耗，但不覆盖主会话上下文水位 lastInputTokens；空串 agent_id 仍归主会话。
+    expect(usageAggregate([
+      ev({ type: "usage", inputTokens: 10_000, outputTokens: 100 }),
+      ev({ type: "usage", agent_id: "worker-1", inputTokens: 1_200, outputTokens: 50, cacheReadInputTokens: 200 }),
+      ev({ type: "usage", agent_id: "", inputTokens: 11_200, outputTokens: 80 }),
+    ])).toEqual({ inputTokens: 22_400, outputTokens: 230, usageCount: 3, cacheReadTokens: 200, lastInputTokens: 11_200 });
     expect(relativeTime(1_000_000, 1_000_000 - 30_000)).toBe("刚刚");
     expect(relativeTime(1_000_000, 1_000_000 - 5 * 60_000)).toBe("5 分钟前");
   });
@@ -167,7 +173,7 @@ describe("投影 v2 补钉（钉死条款里任务书用例未直接覆盖的面
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kind: "tool", tool: "read_file", pending: false, ok: false, ts: 111 });
   });
-  it("live 行归位到首 delta 的 seq；终稿到达后 live 行消失、终稿行按自身 seq 成行", () => {
+  it("live 行归位到首 delta 的 seq；终稿到达后 live 行消失、终稿行**继承桶的 seq**（不重挂、不跳位）", () => {
     const rows = projectStream([
       ev({ type: "assistant_delta", callId: "c1", text: "a" }),
       ev({ type: "tool_call", id: "t1", name: "run_shell", args: {} }),
@@ -181,8 +187,12 @@ describe("投影 v2 补钉（钉死条款里任务书用例未直接覆盖的面
       ev({ type: "tool_call", id: "t1", name: "run_shell", args: {} }),
       ev({ type: "assistant_message", content: "ab" }),
     ]);
-    expect(done.map((r) => r.kind)).toEqual(["tool", "assistant"]);
-    expect(done[1]).toMatchObject({ text: "ab", live: false });
+    // 终稿行继承被取代桶的首 delta seq：live 行 → 终稿行同键，DOM 节点不重建（row-in 与
+    // 逐词到达动画不重播），行序也稳定在流式开始的位置，不再跳到终稿事件之后。
+    expect(done.map((r) => r.kind)).toEqual(["assistant", "tool"]);
+    expect(done[0]).toMatchObject({ text: "ab", live: false, seq: 0 });
+    // eventId 仍是终稿事件自身的 1-based 行号（赞/踩与跳转锚不漂移）。
+    expect(done[0]).toMatchObject({ eventId: 3 });
   });
   it("phase 补钉：error 在尾=idle；delta 早于最后 tool_result 不判 thinking；pendingPlan", () => {
     expect(deriveRunPhase([ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "error", message: "e" })], false, false, false)).toBe("idle");
@@ -461,6 +471,7 @@ describe("工具行原始参数（阶段 2 · 展开区数据源）", () => {
       ev({ type: "tool_call", id: "t1", name: "run_shell", args: { command: "x".repeat(2000) } }),
     ]);
     const row = rows[0]!;
+    expect(row.kind, "工具调用没成 tool 行 ⇒ 下面那条截断断言没量到").toBe("tool");
     if (row.kind === "tool") {
       expect(row.args!.length).toBeLessThanOrEqual(1501);
       expect(row.args!.endsWith("…")).toBe(true);
@@ -472,6 +483,7 @@ describe("工具行原始参数（阶段 2 · 展开区数据源）", () => {
       ev({ type: "agent_spawned", agent_id: "a1", task: "查一下" }),
     ]);
     const row = rows[0]!;
+    expect(row.kind, "agent_spawned 没成 tool 行 ⇒ 下面那条「不造假 JSON」没量到").toBe("tool");
     if (row.kind === "tool") expect(row.args).toBeUndefined();
   });
 

@@ -1,8 +1,10 @@
 // 门禁自检判据的回归测试（H-1 / H-2）。
 // 这些用例守的是「体检本身」：体检若漏判，其余 22 道门的可信度都无从谈起。
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { parseGateArgs } from "../scripts/lib/gate-args";
 import { countUnverified, gateUnverified, scanDisjunctions, silentGreenGate, unverifiedBreakdown } from "../scripts/assertion-health";
-import { VERDICT_MAX_CHARS, verdictLine } from "../scripts/lib/gate-verdict";
+import { scanVerdict, VERDICT_MAX_CHARS, verdictLine } from "../scripts/lib/gate-verdict";
 import { certifiedFace } from "../scripts/lib/certified-face";
 
 describe("析取式弱断言扫描 scanDisjunctions（H-1）", () => {
@@ -254,5 +256,44 @@ describe("unverifiedBreakdown：未证的总数必须交得出名字，两个口
 
   it("非零总数配零点名 ⇒ 分叉（这个数不是从门来的，取料面有洞）", () => {
     expect(unverifiedBreakdown([{ gate: "a", unverified: 0 }], 4).consistent).toBe(false);
+  });
+});
+
+describe("gates 参数解析 parseGateArgs", () => {
+  it("--help 只置 help：历史坑是它走成「没参数 ⇒ 全跑 42 道门」", () => {
+    const a = parseGateArgs(["--help"]);
+    expect(a.help).toBe(true);
+    expect(a.only).toBeNull();
+    expect(a.noScan).toBe(false);
+    expect(parseGateArgs(["-h"]).help).toBe(true);
+  });
+
+  it("--only 解析成集合，--no-scan 与环境变量开关各归各位", () => {
+    const a = parseGateArgs(["--only=test, tools-check", "--no-scan"], { DSH_GATE_DIRECT: "1" } as NodeJS.ProcessEnv);
+    expect([...a.only!]).toEqual(["test", "tools-check"]);
+    expect(a.noScan).toBe(true);
+    expect(a.direct).toBe(true);
+  });
+
+  it("CLI --help 零副作用：退出 0、打印用法、不出现门运行标记", () => {
+    const out = execFileSync(process.execPath, ["--import", "tsx", "scripts/gates.ts", "--help"], {
+      encoding: "utf8",
+      cwd: process.cwd(),
+      timeout: 60000,
+    });
+    expect(out).toContain("== pnpm gates ==");
+    expect(out).toContain("--help");
+    expect(out, "打印用法却把门跑起来了").not.toContain("▶");
+  });
+});
+
+describe("体检结论措辞 scanVerdict", () => {
+  it("--no-scan 时写「未跑」，不许写成「零命中」", () => {
+    expect(scanVerdict(true)).toContain("未跑");
+    expect(scanVerdict(true)).not.toContain("零命中");
+  });
+
+  it("正常跑完才写「零命中」", () => {
+    expect(scanVerdict(false)).toBe("体检零命中");
   });
 });

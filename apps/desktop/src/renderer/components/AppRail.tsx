@@ -1,71 +1,144 @@
-import { Brain, Clock3, MessageSquare, Puzzle, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { BarChart3, BookOpen, Brain, CalendarClock, GitBranch, MoreHorizontal, Plus, Puzzle, Search, Sparkles } from "lucide-react";
+import * as DropdownMenu from "./ui/dropdown-menu";
+import { keysOf, withKeys } from "../shortcuts";
+import { useStrings } from "../state/locale";
 import type { AppDestination } from "../app-controls";
-import { APP_DESTINATIONS, APP_DESTINATION_LABEL } from "../navigation";
-import { AccountMenu, type AccountMenuProps } from "./AccountMenu";
 
 export interface AppRailProps {
-  destination: AppDestination;
-  onOpen: (destination: AppDestination) => void;
-  /** 2026-11-03 业主：账户/设置入口固定在本轨**底部**，图标是用户头像，不再是滑杆；
-   *  侧栏页脚不再有第二份（同一语义只留一个入口）。缺省 = 不渲染（纯导航轨的测试面）。 */
-  account?: AccountMenuProps;
-  badges?: Partial<Record<AppDestination, number>>;
-  /** Chat 上下文动作（收起侧栏时的快捷入口）。
-   *  2026-10-31 去重：此前它是**第二条 48px 图标栏**，与全局轨并排 ⇒ 同屏两列图标、
-   *  底部两枚同款「设置」。现在并进本轨，用一条分隔线与全局目的地分开——全窗口只有一条左轨。 */
-  actions?: ReactNode;
+  onNewTask: () => void;
+  searchOpen?: boolean;
+  onToggleSearch?: () => void;
+  /** 打开主窗口目的地（记忆 / 技能 / 自动化 / 插件 / 工作树 / 进化 / 用量）。 */
+  onOpenDestination?: (destination: AppDestination) => void;
+  activeDestination?: AppDestination;
 }
 
-const ICON: Record<AppDestination, LucideIcon> = {
-  chat: MessageSquare,
-  plugins: Puzzle,
-  memory: Brain,
-  automation: Clock3,
-};
+/** 2026-12-08 业主裁定：突出 Cairn 核心特色（记忆 / 技能 / 自动化）直接在侧栏展示；
+ *  其余（插件 / 工作树 / 进化 / 用量）收进「…」更多浮层，保持侧栏如大厂 Agent 般干净克制。 */
+const CORE_PAGES = ["memory", "skills", "automation"] as const satisfies readonly AppDestination[];
+const SECONDARY_PAGES = ["plugins", "worktrees", "evolve", "usage"] as const satisfies readonly AppDestination[];
 
 export function AppRail(props: AppRailProps): React.JSX.Element {
-  const activeItem = useRef<HTMLButtonElement | null>(null);
-  const previousDestination = useRef(props.destination);
-  useEffect(() => {
-    if (previousDestination.current === props.destination) return;
-    previousDestination.current = props.destination;
-    activeItem.current?.focus({ preventScroll: true });
-  }, [props.destination]);
+  const STR = useStrings();
+
+  type RailPage = (typeof CORE_PAGES)[number] | (typeof SECONDARY_PAGES)[number];
+  const activeSecondary = SECONDARY_PAGES.find((d) => d === props.activeDestination) ?? null;
+
+  const icon = (destination: RailPage): React.JSX.Element => {
+    switch (destination) {
+      case "automation": return <CalendarClock size={15} aria-hidden="true" />;
+      case "plugins": return <Puzzle size={15} aria-hidden="true" />;
+      case "skills": return <BookOpen size={15} aria-hidden="true" />;
+      case "worktrees": return <GitBranch size={15} aria-hidden="true" />;
+      case "memory": return <Brain size={15} aria-hidden="true" />;
+      case "evolve": return <Sparkles size={15} aria-hidden="true" />;
+      case "usage": return <BarChart3 size={15} aria-hidden="true" />;
+    }
+  };
+  const label = (destination: RailPage): string => {
+    switch (destination) {
+      case "automation": return STR.navigation.sectionLabels.automation;
+      case "plugins": return STR.sidebar.rowPlugins;
+      case "skills": return STR.sidebar.rowSkills;
+      case "worktrees": return STR.sidebar.rowWorktrees;
+      case "memory": return STR.sidebar.rowMemory;
+      case "evolve": return STR.sidebar.rowEvolve;
+      case "usage": return STR.sidebar.rowUsage;
+    }
+  };
 
   return (
-    <nav className="app-rail" aria-label="全局功能">
-      <div className="app-rail-main">
-        {APP_DESTINATIONS.map((destination) => {
-          const Icon = ICON[destination];
-          const label = APP_DESTINATION_LABEL[destination];
-          const badge = props.badges?.[destination];
-          const hasBadge = badge !== undefined && Number.isInteger(badge) && badge > 0;
-          return (
+    <nav className="app-rail" aria-label={STR.navigation.railAria}>
+      <button
+        type="button"
+        className="app-rail-item"
+        data-row="new"
+        title={withKeys(STR.sidebar.newTaskTip, "new-session")}
+        onClick={props.onNewTask}
+      >
+        <Plus size={17} aria-hidden="true" />
+        <span className="app-rail-label">{STR.sidebar.newTask}</span>
+        {keysOf("new-session") !== null && <kbd className="app-rail-keys">{keysOf("new-session")}</kbd>}
+      </button>
+      <button
+        type="button"
+        className="app-rail-item"
+        data-row="search"
+        data-sidebar-search-toggle="true"
+        aria-label={STR.sidebar.search}
+        title={STR.sidebar.searchTip}
+        aria-expanded={props.searchOpen === true}
+        aria-controls="sidebar-session-search"
+        onClick={props.onToggleSearch}
+      >
+        <Search size={17} aria-hidden="true" />
+        <span className="app-rail-label">{STR.sidebar.rowSearch}</span>
+      </button>
+      {props.onOpenDestination !== undefined && (
+        <>
+          {CORE_PAGES.map((destination) => (
             <button
               key={destination}
               type="button"
               className="app-rail-item"
-              ref={props.destination === destination ? activeItem : undefined}
-              data-destination={destination}
-              aria-label={hasBadge ? `${label}，${String(badge)} 项` : label}
-              aria-current={props.destination === destination ? "page" : undefined}
-              title={label}
-              onClick={() => { props.onOpen(destination); }}
+              data-row={destination}
+              data-selected={props.activeDestination === destination ? "true" : undefined}
+              aria-current={props.activeDestination === destination ? "page" : undefined}
+              aria-label={label(destination)}
+              title={label(destination)}
+              onClick={() => { props.onOpenDestination?.(destination); }}
             >
-              <Icon size={17} aria-hidden="true" />
-              {hasBadge && <span className="app-rail-badge" aria-hidden="true">{badge > 99 ? "99+" : String(badge)}</span>}
+              {icon(destination)}
+              <span className="app-rail-label">{label(destination)}</span>
             </button>
-          );
-        })}
-        {props.actions !== undefined && (
-          <div className="rail-context">
-            <div className="app-rail-divider" aria-hidden="true" />
-            {props.actions}
-          </div>
-        )}
-      </div>
-      {props.account !== undefined && <AccountMenu {...props.account} />}
+          ))}
+          {activeSecondary !== null && (
+            <button
+              key={activeSecondary}
+              type="button"
+              className="app-rail-item"
+              data-row={activeSecondary}
+              data-selected="true"
+              aria-current="page"
+              aria-label={label(activeSecondary)}
+              title={label(activeSecondary)}
+              onClick={() => { props.onOpenDestination?.(activeSecondary); }}
+            >
+              {icon(activeSecondary)}
+              <span className="app-rail-label">{label(activeSecondary)}</span>
+            </button>
+          )}
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                className="app-rail-item rail-more-btn"
+                data-rail-group="capabilities"
+                aria-label={STR.sidebar.railGroupCapabilities}
+                title={STR.sidebar.railGroupCapabilities}
+              >
+                <MoreHorizontal size={15} aria-hidden="true" />
+                <span className="app-rail-label">{STR.sidebar.railGroupCapabilities}</span>
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="pop-rd" side="right" align="start" sideOffset={6}>
+                {SECONDARY_PAGES.map((destination) => (
+                  <DropdownMenu.Item
+                    key={destination}
+                    className="menu-item"
+                    onSelect={() => { props.onOpenDestination?.(destination); }}
+                  >
+                    {icon(destination)}
+                    <span>{label(destination)}</span>
+                    {props.activeDestination === destination && <span className="check" aria-hidden="true">✓</span>}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </>
+      )}
     </nav>
   );
 }

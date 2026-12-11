@@ -17,7 +17,6 @@ import { McpManager } from "../src/agent/plugins/mcp";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
-
 // F2 余项迁移（2026-11-13）：信任表不得落工作区（PluginRuntime 装载 fail loud 拒载）。
 // 共享一个工作区外的信任目录：本测试文件内复用，文件级 afterEach 清尾。
 let trustHome = "";
@@ -29,6 +28,7 @@ const trustRoot = async (): Promise<string> => {
   if (!trustHome) trustHome = await mkdtemp(join(tmpdir(), "dsh-trust-out-"));
   return trustHome;
 };
+
 const asTool = (s: string): ToolName => s as ToolName;
 
 function fx(...parts: string[]): string {

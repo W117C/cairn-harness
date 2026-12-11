@@ -1,0 +1,47 @@
+.surface-mode-control {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 可见标题（2026-12-06 · 1.5-7）：只在调用方给了 label 时渲染（首页）。
+   字号/色档跟弹层里 .pop-label 同族，不另立一套。 */
+.surface-mode-label {
+  padding: 2px 2px 5px; font-size: var(--fs-caption-xs);
+  color: hsl(var(--text-400)); font-weight: var(--fw-bold);
+}
+.surface-mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  padding: 3px;
+  border: 1px solid hsl(var(--hairline-strong));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bg-200));
+}
+
+.surface-mode-option {
+  min-width: 0;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm);
+  transition: background var(--t-instant), color var(--t-instant);
+}
+
+.surface-mode-option:hover {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+  color: hsl(var(--text-000));
+}
+
+.surface-mode-option.on {
+  background: hsl(var(--bg-000));
+  color: hsl(var(--text-000));
+  font-weight: var(--fw-medium);
+  box-shadow: 0 1px 3px hsl(var(--shadow-color) / 12%);
+}

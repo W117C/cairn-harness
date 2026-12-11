@@ -135,9 +135,9 @@ describe("key 未配置是 fail-visible 的置顶提示", () => {
 });
 
 describe("触发条文案", () => {
-  it("短名：演示 / 模型名 / 未登记值时回退原值", () => {
+  it("短名：未选模型 / 模型名 / 未登记值时回退原值", () => {
     const options = flattenModels([info]);
-    expect(shortModelName(null, options)).toBe("演示");
+    expect(shortModelName(null, options)).toBe("未选模型");
     expect(shortModelName("deepseek-chat", options)).toBe("deepseek-chat");
     expect(shortModelName("ghost-model", options)).toBe("ghost-model");
   });
@@ -147,9 +147,9 @@ describe("触发条文案", () => {
     expect(shortModelName(long, []).length).toBe(140);
   });
 
-  it("describeSelection：演示写明「不产生真实调用」；命中给出 provider/tier/窗口；未命中显式回落", () => {
+  it("describeSelection：未选态写明「不会产生真实回复」；命中给出 provider/tier/窗口；未命中显式回落", () => {
     const options = flattenModels([info]);
-    expect(describeSelection(null, options)).toContain("不产生真实调用");
+    expect(describeSelection(null, options)).toContain("不会产生真实回复");
     expect(describeSelection("deepseek-chat", options)).toContain("窗口 1.0m");
     expect(describeSelection("deepseek-chat", options)).toContain("标准");
     expect(describeSelection("ghost", options)).toContain("不在当前目录");

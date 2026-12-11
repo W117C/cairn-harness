@@ -15,10 +15,13 @@ import { Command } from "cmdk";
 import { PaletteContent } from "../src/renderer/components/CommandPalette";
 import { ShortcutsSection } from "../src/renderer/components/settings-sections";
 import { SHORTCUT_GROUPS, SHORTCUTS, keysOf } from "../src/renderer/shortcuts";
+import { STR } from "../src/renderer/strings";
 import type { WorkspaceSession } from "../src/renderer/sessions-view";
 
 const appSrc = readAppSurface();
-const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
+const sidebarSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8")
+  + "\n"
+  + readFileSync(fileURLToPath(new URL("../src/renderer/components/SidebarProjectGroup.tsx", import.meta.url)), "utf8");
 const accountSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/AccountMenu.tsx", import.meta.url)), "utf8");
 const stringsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/strings.ts", import.meta.url)), "utf8");
 const paletteSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");
@@ -47,7 +50,7 @@ describe("① PaletteContent SSR（命令面板内容面）", () => {
     );
     expect(html).toContain("操作");
     // 2026-10-18：⌘F 查找进操作组（键位从 SHORTCUTS 取，不手写）
-    expect(html).toContain("在当前会话中查找");
+    expect(html).toContain("在当前任务中查找");
     expect(html).toContain("新任务");
     expect(html).toContain("打开文件夹");
     expect(html).toContain("切换主题");
@@ -89,7 +92,7 @@ describe("① PaletteContent SSR（命令面板内容面）", () => {
     expect(html).not.toContain("cairn");
     // 无活动会话：会话专属动作不摆（不再给必然报错的入口）
     expect(html).not.toContain("复制整段对话");
-    expect(html).not.toContain("压缩当前会话历史");
+    expect(html).not.toContain("压缩当前任务历史");
     expect(html).not.toContain("查看当前会话日志");
   });
 });
@@ -108,14 +111,20 @@ describe("② ShortcutsSection（设置页「快捷键」区）", () => {
 });
 
 describe("③ 同源哨兵（tooltip 与表同源，防漂移）", () => {
-  it("Sidebar 键位 tooltip 从 SHORTCUTS 取；会话搜索不冒充命令面板", () => {
+  it("Sidebar/行族键位 tooltip 从 SHORTCUTS 取；会话搜索不冒充命令面板", () => {
+    // 2026-11-20 ADR 0019 1:1 单栏化换钉（官方首屏真机对照 2026-11-19）：新任务/搜索
+    // 两动作的开关移到顶部行族（AppRail），键位 tooltip 同源判据跟着走。
+    const railSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/AppRail.tsx", import.meta.url)), "utf8");
     expect(sidebarSrc).toContain('from "../shortcuts"');
-    expect(sidebarSrc).toContain('withKeys(STR.sidebar.newTaskTip, "new-session")');
-    // 2026-11-03：账户菜单搬到全局轨底部（AccountMenu），键位同源判据跟着走。
+    expect(railSrc).toContain('withKeys(STR.sidebar.newTaskTip, "new-session")');
+    // 2026-11-03：账户菜单搬到单栏底部（AccountMenu），键位同源判据跟着走。
     expect(accountSrc).toContain('withKeys(STR.footer.settingsTip, "settings")');
-    expect(sidebarSrc).toContain('title={STR.sidebar.searchTip}');
-    expect(sidebarSrc).not.toContain('withKeys(STR.sidebar.searchTip, "palette")');
-    expect(sidebarSrc).toContain("keysOf(id)");
+    expect(railSrc).toContain('title={STR.sidebar.searchTip}');
+    expect(appSrc).not.toContain('withKeys(STR.sidebar.searchTip, "palette")');
+    // withKeys 本身也搬进表模块（单一实现）：侧栏/头像/收起轨共用，不再各抄一份。
+    // 2026-11-16（第 1303 页）：空列表提示也回表（fillKeys + {key} 占位），一并钉住。
+    expect(sidebarSrc).toMatch(/import \{[^}]*\bwithKeys\b[^}]*\} from "\.\.\/shortcuts";/);
+    expect(sidebarSrc).toContain('fillKeys(STR.sidebar.emptyList, "new-session")');
   });
 
   it("命令面板每个 shortcutId 都能在 SHORTCUTS 里取到键（不引表外 id——取不到就静默不显示键）", () => {
@@ -125,13 +134,16 @@ describe("③ 同源哨兵（tooltip 与表同源，防漂移）", () => {
     expect(missing).toEqual([]);
   });
 
-  it("strings.ts 三处 tooltip 不再手写键位，搜索只描述会话筛选", () => {
-    expect(stringsSrc).not.toContain("新任务（⌘N）");
-    expect(stringsSrc).not.toContain("搜索会话与命令（⌘K）");
+  it("三处 tooltip 不再手写键位（读整个应用面），搜索只描述会话筛选", () => {
+    // 只读 strings.ts 会让「抄在别的组件里」空过：收起轨的 SidebarRail 曾手写「（⌘N）」「（⌘K）」，
+    // 表里改键它不会跟——那正是本组判据要防的漂移。否定断言读整个应用面。
+    expect(appSrc).not.toContain("新任务（⌘N）");
+    expect(appSrc).not.toContain("搜索会话与命令（⌘K）");
+    expect(appSrc).not.toContain("设置（⌘,）");
+    // 裸词组是「strings.ts 里搜索只描述会话筛选」的原判据（命令面板本来就可以这样说），仍读表文件。
     expect(stringsSrc).not.toContain("搜索会话与命令");
-    expect(stringsSrc).not.toContain("设置（⌘,）");
-    expect(stringsSrc).toContain('search: "搜索会话"');
-    expect(stringsSrc).toContain('searchTip: "搜索会话"');
+    expect(stringsSrc).toContain('search: "搜索任务"');
+    expect(stringsSrc).toContain('searchTip: "搜索任务"');
   });
 });
 
@@ -175,15 +187,15 @@ describe("④ App 哨兵（键位 → 面板）", () => {
 });
 
 describe("⑤ 面板压层（真机遮挡缺陷的意图钉）", () => {
-  const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const styles = readWorkbenchStyles();
   const paletteSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");
   it("命令面板：遮罩 cp-scrim 115、面板 cp-panel 116——面板压在自己的遮罩上（不然鼠标吃不到）", () => {
     expect(paletteSrc).toContain('overlayClassName="cp-scrim"');
     expect(styles).toMatch(/\.cp-scrim\s*\{[^}]*z-index:\s*115/);
     expect(styles).toMatch(/\.cp-panel\s*\{[^}]*z-index:\s*116/);
   });
-  it("旧模型选择弹窗的 cp-overlay 保持 90（不被命令面板的压层拖走）", () => {
-    expect(styles).toMatch(/\.cp-overlay\s*\{[^}]*z-index:\s*90/);
+  it("旧模型选择弹窗的 cp-overlay 135：供应商表单内的二级模态不再掉进菜单层（高于 modal-backdrop 130、低于灯箱 140）", () => {
+    expect(styles).toMatch(/\.cp-overlay\s*\{[^}]*z-index:\s*135/);
   });
 });
 
@@ -191,7 +203,7 @@ describe("⑤ 面板压层（真机遮挡缺陷的意图钉）", () => {
 import { readFileSync as readFileSync2 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 describe("⑥ 命令面板布局契约（真机量得的缺陷）", () => {
-  const css = readFileSync2(fileURLToPath2(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const css = readWorkbenchStyles();
   const html = renderToStaticMarkup(
     <Command>
       <PaletteContent {...base} />
@@ -220,16 +232,16 @@ describe("⑥ 命令面板布局契约（真机量得的缺陷）", () => {
 
 // 2026-10-17 真机实证：占位符承诺搜「设置」，但设置条目文本是「通用/记忆系统…」，输入「设置」零命中。
 // 修法 = 设置条目的 value 带上「设置」前缀（cmdk 按 value 过滤）。
-describe("设置条目可被「设置」搜到", () => {
-  it("每个设置条目 value 以「设置 」开头", () => {
+describe("设置条目可被活动语言的「设置」搜到", () => {
+  it("每个设置条目 value 以本地化的设置前缀开头", () => {
     const src = readFileSync2(fileURLToPath2(new URL("../src/renderer/components/CommandPalette.tsx", import.meta.url)), "utf8");
-    expect(src).toContain('value={`设置 ${s.label} ${SECTION_KEYWORDS[s.id]');
+    expect(src).toContain('value={`${strings.navigation.settings} ${sectionLabel(s.id)} ${SECTION_KEYWORDS[s.id]');
   });
 });
 
 // 2026-10-21 命令面板 2.0：最近使用 / 上下文动作 / 图标与搜索同义词。
 import { pushRecentAction, visibleRecentActions, PALETTE_RECENT_LIMIT, uniqueSkills } from "../src/renderer/components/CommandPalette";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
 
 describe("命令面板 2.0", () => {
   it("最近使用：去重置顶、上限 4 条", () => {
@@ -249,7 +261,7 @@ describe("命令面板 2.0", () => {
 
   it("有活动会话才摆会话动作（复制/查找/压缩/日志/导出）", () => {
     const html = renderToStaticMarkup(<Command><PaletteContent {...base} /></Command>);
-    for (const label of ["复制整段对话", "在当前会话中查找", "压缩当前会话历史", "查看当前会话日志", "导出整段对话"]) {
+    for (const label of ["复制整段对话", "在当前任务中查找", "压缩当前任务历史", "查看当前会话日志", "导出整段对话"]) {
       expect(html).toContain(label);
     }
   });
@@ -264,7 +276,7 @@ describe("命令面板 2.0", () => {
   });
 
   it("面板加宽以容纳图标：620px / 560px 高（仍在 80px 视口边距内）", () => {
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.cp-panel\s*{[^}]*width:\s*min\(620px, calc\(100vw - 80px\)\)/s);
     expect(css).toMatch(/\.cp-panel\s*{[^}]*max-height:\s*min\(640px, 76vh\)/s);
     expect(css).toMatch(/\.cp-ico\s*{[^}]*width:\s*16px/s);
@@ -294,7 +306,8 @@ describe("命令面板 · 技能组", () => {
 
   it("无技能不摆空组（与 P3 同一纪律）", () => {
     const html = renderToStaticMarkup(<Command><PaletteContent {...base} /></Command>);
-    expect(html).not.toContain(">技能<");
+    // 「技能」作为页面目的地会出现一次；技能条目组为空时不许再摆第二个同名分组。
+    expect((html.match(/>技能</g) ?? []).length).toBe(1);
   });
 
   it("接线：App 传 skills/onUseSkill；选中只填入不发送；描述可搜", () => {
@@ -302,7 +315,7 @@ describe("命令面板 · 技能组", () => {
     expect(appSrc).toContain("onUseSkill={(invoke) =>");
     expect(appSrc).toContain("injectText(");
     expect(paletteSrc).toContain("value={`技能 ${sk.invoke} ${sk.description}`}");
-    const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+    const css = readWorkbenchStyles();
     expect(css).toMatch(/\.cp-stack\s*{[^}]*flex-direction:\s*column/s);
     expect(css).toMatch(/\.cp-trust\s*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
   });
@@ -332,14 +345,16 @@ describe("⑥ 面板键位提示全部走表（第 910 页：文件头自己写�
   it("重命名动作的提示从表里取，且表里确有这一档", () => {
     expect(paletteSrc).toContain('const renameKeys = keysOf("rename")');
     const shortcuts = readFileSync(fileURLToPath(new URL("../src/renderer/shortcuts.ts", import.meta.url)), "utf8");
-    expect(shortcuts).toContain('{ id: "rename", keys: "F2", label: "重命名当前会话" }');
+    // 收编后（第 1065 页）：核心 label 走 STR.shortcut——源里钉接线，值在 STR 锚定。
+    expect(shortcuts).toContain('{ id: "rename", keys: "F2", label: STR.shortcut.rename }');
+    expect(STR.shortcut.rename).toBe("重命名当前任务");
     // 反向自证：不是把提示删掉了事——渲染分支仍在（值为 null 才不摆）。
     expect(paletteSrc).toContain('{renameKeys !== null && <span className="cp-keys">{renameKeys}</span>}');
   });
 });
 
 describe("⑦ 搜索行的焦点不再是「面板里嵌一个小框」（2026-11-03 业主截图）", () => {
-  const styles = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+  const styles = readWorkbenchStyles();
   const ruleOf = (sel: string): string => {
     const at = styles.indexOf(sel);
     if (at === -1) return "";
@@ -358,7 +373,8 @@ describe("⑦ 搜索行的焦点不再是「面板里嵌一个小框」（2026-1
   it("焦点改由搜索行自己的下缘亮起来（结构性提示，不是把焦点提示删掉）", () => {
     // 反向自证：不是「看不见焦点也没关系」——焦点换成了这一行的下边框。
     expect(ruleOf(".cp-search:focus-within")).toContain("border-bottom-color");
-    expect(ruleOf(".cp-search:focus-within")).toContain("var(--accent-control)");
+    // 2026-12-03：焦点下缘改中性（全站 :focus-visible 不得为蓝）。
+    expect(ruleOf(".cp-search:focus-within")).toContain("var(--cairn-focus-ring)");
     // 搜索行本身仍带下边框（改的是颜色那一格，不是把边框去掉）。
     expect(ruleOf(".cp-search {")).toContain("border-bottom: 1px solid var(--hairline)");
   });

@@ -17,8 +17,14 @@ export function serializeLayer(items: readonly unknown[]): string {
   return JSON.stringify(items).slice(0, -1);
 }
 
-/** 可缓存前缀那一层：首条 system（基础提示）+ 工具面。
- *  与装配探针 `classifyAssembly` 的 `cacheableBytes` 同一口径（同一层，别起第二个名字）。 */
+/** 可缓存前缀的**跨 provider 静态下限**：首条 system（基础提示）+ 工具面。
+ *  与装配探针 `classifyAssembly` 的 `cacheableBytes` 同一口径（同一层，别起第二个名字）。
+ *
+ *  为什么只量这一层：Anthropic 的显式 cache_control 断点只落在这里（见
+ *  `providers/anthropic.ts`），这是**任何 provider 都确定能缓存**的那一段。OpenAI 兼容端点的
+ *  自动前缀缓存还能吃到历史——前提是易变块（记忆 / 附件引用）排在历史之后。那件事由
+ *  `composeTurnMessages` 的装配顺序负责，并由 `tests/prompt-cache-alignment.test.ts` 钉住；
+ *  这里不重复计量，避免同一事实两个口径。 */
 export function cacheableFace(messages: readonly GlmMessage[], tools: readonly GlmToolSpec[] | undefined): string {
   const firstSystem = messages.find((m) => m.role === "system");
   return serializeLayer([firstSystem ?? null, tools ?? []]);

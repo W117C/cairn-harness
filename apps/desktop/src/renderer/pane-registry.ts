@@ -1,10 +1,12 @@
 // 窗格登记表（Phase 2 · 批 2.3 配套搬移）。
 //
+import type { StringCatalog } from "./strings";
+
 // 为什么从 components/panes.ts 搬出来：**state/** 不许 import components/**（分层契约 I2），
 // 而「窗格是哪几种、叫什么、怎么重排」是**数据与纯函数**，不是组件——它住在 components/ 只是
 // 历史偶然。搬到这里之后：state 层拿窗格类型/登记表不用越过组件层，组件层照旧从
 // components/panes.ts 转出（导出面一字未改，调用点零改动）。
-export type PaneKind = "changes" | "plan" | "tasks" | "file" | "terminal" | "browser" | "sidechat" | "plugins" | "session";
+export type PaneKind = "changes" | "plan" | "tasks" | "file" | "terminal" | "browser" | "sidechat" | "plugins" | "session" | "team";
 
 export const PANE_META: Record<PaneKind, { label: string }> = {
   changes: { label: "变更" },
@@ -15,11 +17,53 @@ export const PANE_META: Record<PaneKind, { label: string }> = {
   browser: { label: "浏览器" },
   sidechat: { label: "旁路" },
   plugins: { label: "插件" },
-  session: { label: "会话预览" },
+  session: { label: "任务预览" },
+  team: { label: "团队" },
 };
 
+const PANE_LABEL_KEY = {
+  changes: "paneChanges",
+  plan: "panePlan",
+  tasks: "paneTasks",
+  file: "paneFile",
+  terminal: "paneTerminal",
+  browser: "paneBrowser",
+  sidechat: "paneSidechat",
+  plugins: "panePlugins",
+  session: "paneSession",
+  team: "paneTeam",
+} as const satisfies Record<PaneKind, keyof StringCatalog["tools"]>;
+
+const PANE_ARIA_KEY = {
+  switch: "paneSwitchAria",
+  open: "paneOpenAria",
+  view: "paneViewAria",
+  popout: "panePopoutAria",
+  close: "paneCloseAria",
+  section: "paneSectionAria",
+} as const satisfies Record<"switch" | "open" | "view" | "popout" | "close" | "section", keyof StringCatalog["tools"]>;
+
+/** 活动目录优先；旧登记表只作为缺标签时的兼容兜底。 */
+export function paneLabel(kind: PaneKind, catalog: StringCatalog): string {
+  const label = catalog.tools[PANE_LABEL_KEY[kind]];
+  return typeof label === "string" && label.trim() !== "" ? label : PANE_META[kind].label;
+}
+
+export function paneAriaLabel(kind: PaneKind, action: keyof typeof PANE_ARIA_KEY, catalog: StringCatalog): string {
+  const label = paneLabel(kind, catalog);
+  const template = catalog.tools[PANE_ARIA_KEY[action]];
+  if (typeof template === "string" && template.includes("{label}")) return template.replaceAll("{label}", label);
+  const legacy = action === "switch" ? `切换到${label}窗格`
+    : action === "open" ? `打开${label}窗格`
+    : action === "view" ? `查看${label}窗格`
+    : action === "popout" ? `弹出${label}窗格`
+    : action === "close" ? `关闭${label}窗格`
+    : `${label}窗格`;
+  return legacy;
+}
+
 /** 顶栏 ⋮ 菜单的列表面（App 消费；保持与 PaneKind 同集）。 */
-export const PANE_OPENABLE: readonly PaneKind[] = ["changes", "plan", "tasks", "file", "terminal", "browser", "sidechat", "plugins"];
+export const PANE_OPENABLE: readonly PaneKind[] = ["changes", "plan", "tasks", "file", "terminal", "browser", "sidechat", "plugins", "team"];
 
 /** Loaded plugins live in the contextual sidebar; keep the old popout route compatible. */
 export const WORKBENCH_PANES = PANE_OPENABLE.filter((kind) => kind !== "plugins");
@@ -34,16 +78,8 @@ export function movePane<T>(items: readonly T[], from: number, to: number): T[] 
   return next;
 }
 
-/** 窗格标签的键盘落点（⌥↑/↓ 排序另算）：←/→ 循环、Home/End 到首尾；其余键 null。
- *  与检查器 Tab 同一套口径，但窗格标签是 button + aria-pressed（不是 tablist）。 */
-export function paneTabTargetForKey(key: string, index: number, count: number): number | null {
-  if (count <= 0 || index < 0 || index >= count) return null;
-  if (key === "ArrowRight") return (index + 1) % count;
-  if (key === "ArrowLeft") return (index - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
+/** 窗格标签的键盘落点（⌥↑/↓ 排序另算）统一走 `radio-nav.ts` 的 `tabNavigationTarget`：
+ *  ←/→ 循环、Home/End 到首尾——与检查器 Tab、浏览器标签同一份算法。 */
 
 /** ⌘\ 「关闭最近打开的窗格」该关哪一个（2026-10-18 修）：
  *  旧实现直接 `tabs.slice(0, -1)`——数组尾项。追加开的顺序确实如此，但数组顺序是可变的

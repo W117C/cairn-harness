@@ -1,45 +1,47 @@
-// 设置页公共组件：页头、分组、标签/控件行，以及共享表单状态。
-// 设置页的紧凑布局在 settings-refinement.css 中，并限定于 .sp-page。
-import type { ReactNode } from "react";
+// 设置页公共组件（2026-12-02 起是**薄适配层**）：
+// 页面骨架已收进 components/ui（PageShell / Section / Card / Row / EmptyState）。这里保留旧名字，
+// 让逐页迁移期间老调用点不集体爆红；新代码一律直接用 components/ui。
+// 「设置页 720 / 列表页 960」由 PageShell 决定，本文件不再出现任何 max-width。
+import type { KeyboardEvent, ReactNode } from "react";
+import { STR } from "../strings";
+import { Card, EmptyState as UiEmptyState, PageShell, Row, Section } from "./ui";
 
+/** @deprecated 用 ui/PageShell（width="settings"）。 */
 export function SettingsPage(props: { title: string; desc?: string; children: ReactNode }): React.JSX.Element {
   return (
-    <div className="ss-page">
-      <header className="ss-head"><h1 className="ss-title">{props.title}</h1>
-        {props.desc !== undefined && <p className="ss-desc">{props.desc}</p>}
-      </header>
-      <div className="ss-content">{props.children}</div>
-    </div>
+    <PageShell
+      title={props.title}
+      {...(props.desc === undefined ? {} : { description: props.desc })}
+      width="settings"
+    >
+      {props.children}
+    </PageShell>
   );
 }
 
-export function SettingsSection(props: { title: string; hint?: ReactNode; children: ReactNode }): React.JSX.Element {
+/** @deprecated 用 ui/Section + ui/Card。 */
+export function SettingsSection(props: { title?: string; hint?: ReactNode; children: ReactNode }): React.JSX.Element {
   return (
-    <section className="ss-sec">
-      <div className="ss-sec-head">
-        <h2 className="ss-sec-title">{props.title}</h2>
-        {props.hint !== undefined && <span className="ss-sec-hint">{props.hint}</span>}
-      </div>
-      <div className="ss-card">{props.children}</div>
-    </section>
+    <Section {...(props.title === undefined ? {} : { title: props.title })} {...(props.hint === undefined ? {} : { hint: props.hint })}>
+      <Card>{props.children}</Card>
+    </Section>
   );
 }
 
-export function SettingsRow(props: { label: ReactNode; desc?: string; children: ReactNode }): React.JSX.Element {
-  // 参照 ChatGPT 桌面端设置行（2026-10-24 业主）：标题 + 说明**同列上下排**（左列），
-  // 控件靠右垂直居中。说明拿到整条左列宽度——2026-10-22「独占整行」要解的中文碎行
-  // 问题由本布局一并解决，且观感与参考页一致。
+/** @deprecated 用 ui/ToggleRow / SelectRow / InputRow / Row。 */
+export function SettingsRow(props: { label: ReactNode; desc?: string; children?: ReactNode; stacked?: boolean; note?: ReactNode }): React.JSX.Element {
   return (
-    <div className="ss-row">
-      <div className="ss-row-main">
-        <span className="ss-row-label">{props.label}</span>
-        {props.desc !== undefined && <span className="ss-row-desc">{props.desc}</span>}
-      </div>
-      <div className="ss-row-ctl">{props.children}</div>
-    </div>
+    <Row
+      label={props.label}
+      {...(props.desc === undefined ? {} : { desc: props.desc })}
+      {...(props.children === undefined ? {} : { control: props.children })}
+      {...(props.stacked === undefined ? {} : { stacked: props.stacked })}
+      {...(props.note === undefined ? {} : { note: props.note })}
+    />
   );
 }
 
+/** @deprecated 用 ui/EmptyState（一句话 + 一个操作）。 */
 export function EmptyState(props: {
   icon?: ReactNode;
   title: string;
@@ -47,12 +49,24 @@ export function EmptyState(props: {
   action?: ReactNode;
 }): React.JSX.Element {
   return (
-    <div className="ss-empty">
-      {props.icon !== undefined && <div className="ss-empty-ico" aria-hidden="true">{props.icon}</div>}
-      <div className="ss-empty-title">{props.title}</div>
-      {props.desc !== undefined && <div className="ss-empty-desc">{props.desc}</div>}
-      {props.action !== undefined && <div className="ss-empty-action">{props.action}</div>}
-    </div>
+    <UiEmptyState
+      {...(props.icon === undefined ? {} : { icon: props.icon })}
+      text={props.title}
+      {...(props.desc === undefined ? {} : { desc: props.desc })}
+      {...(props.action === undefined ? {} : { action: props.action })}
+    />
+  );
+}
+
+/** @deprecated 用 ui/InputRow（输入行：名称在上、输入框占满卡片）。 */
+export function SettingsInputRow(props: { label: string; desc?: string; children: ReactNode }): React.JSX.Element {
+  return (
+    <Row
+      label={props.label}
+      {...(props.desc === undefined ? {} : { desc: props.desc })}
+      stacked
+      control={props.children}
+    />
   );
 }
 
@@ -66,6 +80,12 @@ export function OptionCard(props: {
   tone?: "normal" | "warn" | "danger";
   /** 危险档的额外警示行（显示在说明下方）。 */
   warn?: string;
+  /** 风险徽标（2026-12-03 业主第 5 条）：风险只用一个很小的标签说，不染整张卡。 */
+  riskTag?: string;
+  riskTone?: "warn" | "danger";
+  /** 单选组里只有选中项是 Tab 停点（方向键移动由组的 helper 处理）。 */
+  tabIndex?: 0 | -1;
+  onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
   onSelect: () => void;
 }): React.JSX.Element {
   return (
@@ -73,17 +93,24 @@ export function OptionCard(props: {
       type="button"
       role="radio"
       aria-checked={props.checked}
+      {...(props.tabIndex === undefined ? {} : { tabIndex: props.tabIndex })}
+      {...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown })}
       className={"ss-opt"
         + (props.checked ? " on" : "")
         + (props.danger === true ? " danger" : "")
         + (props.tone === undefined || props.tone === "normal" ? "" : ` tone-${props.tone}`)}
       onClick={props.onSelect}
     >
-      <span className="ss-opt-dot" aria-hidden="true" />
+      {/* 选中标记：圆点 + 对勾（2026-12-03 业主第 5 条）——只靠一个空心/实心圆点，
+          扫视时和「未选中」的差别不够一眼。 */}
+      <span className="ss-opt-dot" aria-hidden="true">{props.checked ? "✓" : ""}</span>
       <span className="ss-opt-text">
         <span className="ss-opt-title">{props.title}</span>
         {props.desc !== undefined && <span className="ss-opt-desc">{props.desc}</span>}
         {props.warn !== undefined && <span className="ss-opt-warn">{props.warn}</span>}
+        {props.riskTag !== undefined && (
+          <span className={`ss-opt-risk${props.riskTone === "danger" ? " is-danger" : ""}`}>{props.riskTag}</span>
+        )}
       </span>
     </button>
   );
@@ -93,7 +120,7 @@ export function Banner(props: {
   tone: "info" | "warn";
   icon?: ReactNode;
   children: ReactNode;
-  /** 配法/示例等长内容：折叠进「查看详情」（原生 details，展开零 JS）。 */
+  /** 配法/示例等长内容：折叠进「技术详情」（原生 details，展开零 JS）。 */
   details?: ReactNode;
 }): React.JSX.Element {
   return (
@@ -104,7 +131,7 @@ export function Banner(props: {
       </div>
       {props.details !== undefined && (
         <details className="ss-banner-details">
-          <summary>查看详情</summary>
+          <summary>{STR.common.techDetails}</summary>
           <div className="ss-banner-detail-body">{props.details}</div>
         </details>
       )}
@@ -121,8 +148,7 @@ export function Banner(props: {
  *  sm 160 / md 240 / lg 320 / full：flex 弹性、上限 420（只给 select/input 用宽度档）。 */
 export type FieldWidth = "sm" | "md" | "lg" | "full";
 
-/** 控件外壳：包住 input/select，统一 36px 高 / 8px 圆角 / 四态；select 传 select=true
- *  （CSS 自绘箭头，盖掉原生外观——「原生 select 与自定义按钮风格割裂」的修法）。 */
+/** @deprecated 用 ui/TextInput / ui/SelectRow；Field 仅留给尚未迁移的自绘控件。 */
 export function Field(props: { children: ReactNode; width?: FieldWidth; select?: boolean }): React.JSX.Element {
   return (
     <span className="ss-field" data-w={props.width ?? "md"} {...(props.select === true ? { "data-select": "true" } : {})}>
@@ -142,7 +168,7 @@ export function Badge(props: {
     <span className={"ss-badge " + (props.tone ?? "neutral")}>
       {props.children}
       {props.onRemove !== undefined && (
-        <button className="x" aria-label={props.removeLabel ?? "移除"} onClick={props.onRemove}>×</button>
+        <button className="x" aria-label={props.removeLabel ?? STR.common.remove} onClick={props.onRemove}>×</button>
       )}
     </span>
   );

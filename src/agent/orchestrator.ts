@@ -4,6 +4,7 @@
 // spawn_agent（非运行时报错）；worker 上下文 = task + context + 项目记忆注入，永不继承主对话。
 // 事件纪律（§4.4.9 / 任务书裁决 1）：worker 事件落主会话 JSONL（子流：agent_* + 带 agent_id 的
 // tool_call/tool_result/usage），agent_spawned 携 parent_event_id 建立血缘树；重放主流后投影一致。
+import { spawnIdentity } from "./team/identity";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -19,7 +20,7 @@ import { redactEventForLog } from "../events";
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY } from "./delivery-guard";
 import {
   dependsOnCycle,
-} from "./sequencer";
+} from "./stage-roles";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckConfig } from "./stuck";
 import { unconsumedSpawnArgs } from "./spawn-surface";
 import { respawnSpawnArgs, type RespawnArgs } from "./recovery";
@@ -53,6 +54,12 @@ import { globIntersects, semanticConflictsVia } from "./lease-conflicts";
 import { findToolCallEventId } from "./call-id-index";
 import { buildWorkerSystemMessages } from "./worker-prompt";
 import { buildWorkerToolTable } from "./worker-tool-table";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryPrincipal,
+} from "./memory/principal";
 
 // ---- 跨编排器路由（worker 与审批的生命周期长于父 turn）：agent_id / approval_id → 编排器 ----
 const agentOwners = new Map<string, Orchestrator>();
@@ -109,6 +116,8 @@ export interface RecoveryBaseline {
   base_commit?: string;
   /** 崩溃 worker 的归因模型名（token 成本归因键）。 */
   usage_model?: string;
+  /** Trusted member ownership from the crashed worker's agent id. */
+  member?: string;
 }
 
 export class Orchestrator {
@@ -120,6 +129,7 @@ export class Orchestrator {
   readonly root = new AbortController();
   private readonly approvalTimeoutMs: number;
   private readonly raceDeadlineMs: number;
+  private readonly ringTimeoutMs: number;
   private readonly safeMode: "off" | "report" | "gate";
   /** write worker diff 快照版本计数（评审闭环 v1→v2：同 agent 每次收敛出新 diff）；
    *  活引用注入 worker-merge.ts（本类 releaseWorkerMemory 仍与 w.events 同门槛回收它）。 */
@@ -156,6 +166,7 @@ export class Orchestrator {
   constructor(opts: OrchestratorOptions) {
     this.approvalTimeoutMs = opts.approvalTimeoutMs ?? 120_000;
     this.raceDeadlineMs = opts.raceDeadlineMs ?? 120_000;
+    this.ringTimeoutMs = opts.ringTimeoutMs ?? 120_000;
     this.safeMode = opts.safeMode ?? "report";
     this.stuckConf = { ...DEFAULT_STUCK_CONFIG, ...(opts.stuckConfig ?? {}) };
     const rawEmit = opts.emit;
@@ -210,6 +221,7 @@ export class Orchestrator {
       },
       pendingApprovals: this.pendingApprovals,
       approvalTimeoutMs: this.approvalTimeoutMs,
+      ringTimeoutMs: this.ringTimeoutMs,
       markOwner: (id) => approvalOwners.set(id, this),
       dropOwner: (id) => approvalOwners.delete(id),
       chains: this.chains,
@@ -239,8 +251,11 @@ export class Orchestrator {
       dropMergeOwner: (agentId) => mergeOwners.delete(agentId),
       registerMergeOwner: (agentId) => mergeOwners.set(agentId, this),
       markAgentOwner: (agentId) => agentOwners.set(agentId, this),
+      dropAgentOwner: (id) => agentOwners.delete(id),
       runWorker: (w) => this.runWorker(w),
+      reserveWorkerForRestart: (w) => this.bcb.reserveWorker(w.agentId, w.price ?? null),
       releaseWorkerMemory: (w) => this.releaseWorkerMemory(w),
+      ...(this.opts.conflictRadar !== undefined ? { conflictRadar: this.opts.conflictRadar } : {}),
       rootSignal: this.root.signal, // 评审重启消费（B3 同族：拒绝已取消会话的重启 + 重挂监听）
     });
     this.wf = new WorkerFinish({
@@ -259,6 +274,7 @@ export class Orchestrator {
       dropAgentOwner: (id) => agentOwners.delete(id),
       dropApprovalOwner: (id) => approvalOwners.delete(id),
       hasMergeOwner: (id) => mergeOwners.has(id),
+      releaseWorkerReservation: (id) => this.bcb.releaseWorker(id),
     });
   }
 
@@ -266,6 +282,10 @@ export class Orchestrator {
 
   budgetEstimateUsd(): number {
     return this.bcb.budgetEstimateUsd();
+  }
+
+  budgetCommittedUsd(): number | null {
+    return this.bcb.budgetCommittedUsd();
   }
 
   budgetBlocked(): boolean {
@@ -287,10 +307,6 @@ export class Orchestrator {
   /** 收队工具的短路判据：一个 worker 都没有就别建等待项（零行为，省一次模型可见的空 payload）。 */
   hasWorkers(): boolean {
     return this.workers.size > 0;
-  }
-
-  statusOf(agentId: string): AgentEvent | null {
-    return null; // 状态一律由事件流投影（§3.1），编排器不设第二事实源
   }
 
   /** 协议事件落流口（card_action 等与 turn 解耦的写入走编排器绑定的主管线——
@@ -389,8 +405,8 @@ export class Orchestrator {
     // 只转 spawn_agent 真正接受的顶层参数（见 respawnSpawnArgs 的注释：旧实现对真实 worker 必拒）。
     // 基线三件（worktree / 基线提交 / 归因模型）**不走**模型可见参数面（那面会把它们判成 unknown 键
     // ⇒ 整条重派被拒），走 ctx 这条内部通道：`RespawnArgs` 的对外形状一个字不变。
-    const carried = args.worktree !== undefined || args.base_commit !== undefined || args.usage_model !== undefined
-      ? { worktree: args.worktree, base_commit: args.base_commit, usage_model: args.usage_model }
+    const carried = args.worktree !== undefined || args.base_commit !== undefined || args.usage_model !== undefined || args.member !== undefined
+      ? { worktree: args.worktree, base_commit: args.base_commit, usage_model: args.usage_model, member: args.member }
       : undefined;
     return await this.spawn(respawnSpawnArgs(args), carried === undefined ? ctx : { ...ctx, recovery: carried });
   }
@@ -461,6 +477,9 @@ export class Orchestrator {
           return;
         }
         for (const id of agentIds) {
+          // 后台等待**不加** ringTimeoutMs（裁决见回报）：本 Promise 外面已有 raceDeadlineMs 总闸与
+          // root.signal 两道收束，内层再加一道短超时只会把「候选还没收敛」误读成「候选已判负」，
+          // 进而错杀仍在跑的候选（后台链路语义改变）。不传 opts 即旧口径：等真终态，挂住也不阻塞父 turn。
           void this.acs.waitForAgentTerminal(id).then(({ result }) => {
             if (finished) return;
             settled += 1;
@@ -675,7 +694,12 @@ export class Orchestrator {
 
     // ---- M3b 写租约表（§4.4.5）：resources glob 与活跃 write worker 租约求交 ----
     // 相交 → 审批卡显式警告（可强行批准）——租约是合并冲突预测器，不是硬闸。
-    const agentId = nextAgentId();
+    // 成员线程：`args.member` 给了就派给那个成员（agent_id = member:<id>），
+    // 不给就沿用 worker-N（老路径逐字不变）。id 不合法直接拒——不悄悄退化成匿名 worker，
+    // 否则「派给某人」会变成「派给一个匿名 worker」，事后没人查得出来。
+    const identity = spawnIdentity(ctx.recovery?.member ?? (args as { member?: unknown }).member, nextAgentId);
+    if (!identity.ok) return { ok: false, output: identity.error };
+    const agentId = identity.agentId;
     if (mode === "write") {
       const conflicts = this.leaseConflicts(resources);
       // glob 没抓到才问语义层（省一次建图，也让既有事件流/审批文案在纯 glob 场景逐字不变）
@@ -789,6 +813,7 @@ export class Orchestrator {
       // 拿不到档（未路由 / 注入模型）就等于没有阶梯，而不是从角色表再猜一份。
       ...(routeDecision ? { routeTier: routeDecision.tier, routePicked: routeDecision.picked } : {}),
       events: [],
+      touchedFiles: new Set<string>(),
       usage: { inputTokens: 0, outputTokens: 0 },
       toolStats: {},
       finished: false,
@@ -807,6 +832,11 @@ export class Orchestrator {
       ...(stageRole?.allowedTools !== undefined ? { allowedTools: stageRole.allowedTools } : {}),
       ...(stageRole?.disallowedTools !== undefined ? { disallowedTools: stageRole.disallowedTools } : {}),
     };
+    const reservation = this.bcb.reserveWorker(agentId, price);
+    if (!reservation.ok) {
+      if (mode === "write") await removeWorktree(this.opts.workspace, agentId, { branch }).catch(() => {});
+      return { ok: false, output: "spawn_agent: [budget] " + reservation.reason };
+    }
     this.workers.set(agentId, handle);
     agentOwners.set(agentId, this);
     if (mode === "write") mergeOwners.set(agentId, this); // 合并控制塔路由（done 后仍可达）
@@ -834,6 +864,10 @@ export class Orchestrator {
       ...(baseCommit ? { base_commit: baseCommit } : {}),
       ...(routeDecision ? { model: routeDecision.picked } : typeof args.model === "string" && args.model !== "" ? { model: args.model } : {}),
       ...(usageModel !== "" ? { usage_model: usageModel } : {}),
+      ...(reservation.reservedUsd > 0 ? {
+        reserved_usd: reservation.reservedUsd,
+        reserved_price_calibrated: reservation.calibrated,
+      } : {}),
       max_turns: maxTurns,
       permission_mode: tier,
       ...(clamped ? { permission_mode_requested: requested } : {}),
@@ -1086,6 +1120,16 @@ export class Orchestrator {
     this.acs.resolveTerminalWaiters(agentId, status, result);
   }
 
+  /** 薄委托：等单个 worker 到终态（等待表整箱在 orchestrator-approvals.ts）。
+   *  不传 opts = 旧口径（无限等，仅供已有外层 race 的 waitForAgents 与后台竞速使用）；
+   *  传 `{}` = 取环同步的缺省上界 ringTimeoutMs；超时/abort 只结束本次等待，不动 worker。 */
+  waitForAgentTerminal(
+    agentId: string,
+    opts?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ status: string; result: Extract<AgentEvent, { type: "agent_result" }> | null }> {
+    return this.acs.waitForAgentTerminal(agentId, opts);
+  }
+
   /** 薄委托：W1a 收队（等待与回执整形整箱在 orchestrator-approvals.ts）。 */
   async waitForAgents(ids: readonly string[], timeoutMs: number, signal?: AbortSignal): Promise<JoinPayloadBody> {
     return await this.acs.waitForAgents(ids, timeoutMs, signal);
@@ -1227,12 +1271,24 @@ export class Orchestrator {
   // ---- 内部：worker 运行体 ----
 
   private async runWorker(w: WorkerHandle): Promise<void> {
-    // §9.10：worker 与主会话共用同一套插件钩子（工厂按 worker 档给视图）。
-    // 提到 try 外并挂到 handle 上：SubagentStop 从 finish() 那条漏斗发，那里拿不到本函数的局部量；
-    // 两条 Subagent 事件与 Pre/PostToolUse 必须共用同一视图，否则同一个钩子一边降过档、另一边没降。
-    const workerHooks = this.opts.workerHooks?.(w.mode) ?? null;
-    w.hooks = workerHooks;
     try {
+      // 记忆注入恒读主 checkout（裁决 2）。agent_id 只作归因；成员前缀必须经宿主权威解析，
+      // 匿名 worker 则保持 anonymous worker，绝不从归因字符串扩大读取范围。
+      let principal: MemoryPrincipal;
+      if (w.agentId.startsWith("member:")) {
+        if (this.opts.memoryAuthority === undefined) throw new MemoryIdentityError("invalid_principal");
+        principal = normalizeMemoryPrincipalForSource(await this.opts.memoryAuthority.resolveAgent(w.agentId), "worker");
+      } else {
+        principal = normalizeMemoryPrincipalForSource(anonymousMemoryPrincipal("worker"), "worker");
+      }
+      // §9.10：worker 与主会话共用同一套插件钩子（工厂按 worker 档给视图）。
+      // 提到 try 外并挂到 handle 上：SubagentStop 从 finish() 那条漏斗发，那里拿不到本函数的局部量；
+      // 两条 Subagent 事件与 Pre/PostToolUse 必须共用同一视图，否则同一个钩子一边降过档、另一边没降。
+      const baseWorkerHooks = this.opts.workerHooks?.(w.mode) ?? null;
+      const workerHooks = baseWorkerHooks !== null && this.opts.memoryAuthority !== undefined
+        ? baseWorkerHooks.withMemoryAuthority(principal, this.opts.memoryAuthority, "worker")
+        : baseWorkerHooks;
+      w.hooks = workerHooks;
       // §9.5 SubagentStart：matcher 字段 = agent 类型；stdout 的 additionalContext 必须进 worker 的
       // system 块——只发事件不接回执，就是本面点过多次的「收下即丢」。
       const startContext = await this.subagentHook(w, "SubagentStart");
@@ -1262,13 +1318,18 @@ export class Orchestrator {
             + (err instanceof Error ? err.message : String(err)));
         }
       }
-      const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote); // 记忆注入恒读主 checkout（裁决 2）
+      const system = await buildWorkerSystemMessages(w, this.opts.workspace, startContext, experienceNote, {
+        principal,
+        ...(this.opts.memoryAuthority ? { authority: this.opts.memoryAuthority } : {}),
+      });
       const provider = createWorkerProvider({
         readEvents: () => w.events,
         system,
         ...(w.model ? { model: w.model } : {}),
         tools: specs,
         signal: w.controller.signal,
+        memoryPrincipal: principal,
+        ...(this.opts.memoryAuthority ? { memoryAuthority: this.opts.memoryAuthority } : {}),
         // M3c worker 压缩（§7.5）：同一 runCompaction 链路、参数独立（ratio 0.95）、keep_first=task+context
         //（worker 的 task/context 在 system 块永不被压缩——结构性 keep_first）。
         ...(this.opts.workerSummarizer || this.opts.workerCompaction
@@ -1308,6 +1369,8 @@ export class Orchestrator {
         tools: table,
         signal: w.controller.signal,
         agentId: w.agentId,
+        memoryPrincipal: principal,
+        ...(this.opts.memoryAuthority ? { memoryAuthority: this.opts.memoryAuthority } : {}),
         ...(workerHooks ? { hooks: workerHooks } : {}),
         ...(workerVerify
           ? {
@@ -1385,6 +1448,11 @@ export class Orchestrator {
         text: scannedContent.slice(0, 500),
       } as AgentEvent);
     }
+    // 第 1074 页：改动面累积（合并时点的语义冲突雷达只认「这一跑落地写过哪些文件」）。
+    // 只认真实回执的 changedPaths——从 assistant 文本里猜路径是第二套事实源，不做。
+    if (e.type === "tool_result" && e.changedPaths !== undefined) {
+      for (const p of e.changedPaths) w.touchedFiles.add(p);
+    }
     // M3c 卡死判定：tool_result 到达后跑纯函数检测器（触发 → waiting_input(stuck) + 提醒 + 暂停）
     if (e.type === "tool_result") {
       await this.evaluateStuck(w);
@@ -1427,6 +1495,7 @@ export class Orchestrator {
       if (r.blocked) console.warn("[hooks] " + event + " 返回阻断（exit 2 的「再多要一轮」未裁，已忽略）：" + (r.blockReason ?? ""));
       return r.additionalContext;
     } catch (err) {
+      if (err instanceof MemoryIdentityError) throw err;
       console.warn("[hooks] " + event + " 失败:", err instanceof Error ? err.message : String(err));
       return "";
     }
@@ -1454,6 +1523,7 @@ export class Orchestrator {
       }
       throw err;
     } finally {
+      this.bcb.releaseWorker(w.agentId);
       w.closed = true;
       this.notifyIdleIfIdle();
     }
@@ -1461,6 +1531,7 @@ export class Orchestrator {
 
   /** 薄委托：终态资源回收（root abort 摘除 + 内存态裁剪 + diff 版本计数同门槛）。 */
   private releaseWorkerMemory(w: WorkerHandle): void {
+    this.bcb.releaseWorker(w.agentId);
     this.wf.releaseWorkerMemory(w);
   }
 

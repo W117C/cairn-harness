@@ -3,6 +3,7 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import { runKey } from "./session-identity";
+import type { RunStore } from "./run-store";
 import { MODE_LABEL, permissionNeedsConfirm } from "../permission-labels";
 
 export interface PermissionConfirmApi {
@@ -13,26 +14,38 @@ export interface PermissionConfirmApi {
 }
 
 export function usePermissionConfirm(input: {
+  /** 当前**生效**档（含任务覆盖与对话强制只读）：二次确认比的是它，不是默认档。 */
   mode: PermissionMode;
   setMode: Dispatch<SetStateAction<PermissionMode>>;
   activeId: string | null;
   activeWorkspace: string | null;
-  runningSet: { readonly current: ReadonlySet<string> };
-  setLastNotice: (message: string, sessionId?: string) => void;
-  setLastError: (message: string, sessionId?: string) => void;
+  runStore: Pick<RunStore, "isRunning">;
+  setLastNotice: (message: string, sessionId?: string, workspace?: string | null) => void;
+  setLastError: (message: string, sessionId?: string, workspace?: string | null) => void;
+  /** 任务级覆盖写入口（有任务时走它，不写全局）。 */
+  selectSessionMode: (next: PermissionMode) => void;
 }): PermissionConfirmApi {
   const [permissionConfirm, setPermissionConfirm] = useState<PermissionMode | null>(null);
 
   const apply = useCallback((next: PermissionMode): void => {
-    const runningHere = input.activeId !== null && input.runningSet.current.has(runKey(input.activeWorkspace, input.activeId));
+    const runningHere = input.activeId !== null && input.runStore.isRunning(runKey(input.activeWorkspace, input.activeId));
+    const info = MODE_LABEL[next];
+    // 有任务 ⇒ 写**本任务覆盖**，不动全局默认档（2026-12-06 业主裁定）。
+    // 完全允许由 selectSessionMode 保证不落盘；确认闸仍是这一道，不另开一条。
+    if (input.activeId !== null) {
+      input.selectSessionMode(next);
+      input.setLastNotice(`已切换到${info.label}${runningHere ? "（下一条消息起生效）" : ""}`, input.activeId, input.activeWorkspace);
+      return;
+    }
+    // 首页（还没有任务）⇒ 芯片编辑的是默认档。
     void window.agent.setSettings({ mode: next }).then(() => {
       input.setMode(next);
       const info = MODE_LABEL[next];
-      input.setLastNotice(`权限档已切到「${info.label}」（${info.desc}）${runningHere ? "——本轮仍在原档下跑，下一条消息起生效" : ""}`);
+      input.setLastNotice(`已切换到${info.label}${runningHere ? "（下一条消息起生效）" : ""}`);
     }).catch((err: unknown) => {
       input.setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
     });
-  }, [input.activeId, input.activeWorkspace, input.runningSet, input.setLastError, input.setLastNotice, input.setMode]);
+  }, [input.activeId, input.activeWorkspace, input.runStore, input.selectSessionMode, input.setLastError, input.setLastNotice, input.setMode]);
 
   const cycle = useCallback((next: PermissionMode): void => {
     if (permissionNeedsConfirm(input.mode, next)) {

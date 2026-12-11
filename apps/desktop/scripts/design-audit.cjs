@@ -5,11 +5,12 @@
 // 用法：cd apps/desktop && env -u ELECTRON_RUN_AS_NODE npx electron scripts/design-audit.cjs
 // 产物：outputs/design-audit-2026-11-06/*.png + checks.json（可用 CAIRN_DESIGN_AUDIT_OUT 覆盖）
 const { app, BrowserWindow, nativeTheme } = require("electron");
+const { scheduleProfileCleanup } = require("./lib/profile-cleanup.cjs");
 if (!app || typeof app.whenReady !== "function") {
   console.error("[design-audit] 需要 Electron app；请用 env -u ELECTRON_RUN_AS_NODE npx electron scripts/design-audit.cjs");
   process.exit(2);
 }
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { createHash } = require("node:crypto");
 const { join, resolve } = require("node:path");
@@ -22,7 +23,7 @@ mkdirSync(OUT, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "cairn-design-audit-"));
 app.setPath("userData", profile);
 nativeTheme.themeSource = "light";
-app.on("quit", () => rmSync(profile, { recursive: true, force: true }));
+app.on("quit", () => scheduleProfileCleanup(profile));
 
 async function main() {
   await app.whenReady();
@@ -60,7 +61,7 @@ async function main() {
   const js = (src) => win.webContents.executeJavaScript(src);
   const pause = (ms = 420) => new Promise((r) => setTimeout(r, ms));
   const seen = new Map();
-  const checks = { version, protocolShots: [], duplicates: [], misses: [], pageErrors: [], themeChecks: [] };
+  const checks = { version, protocolShots: [], duplicates: [], misses: [], pageErrors: [], themeChecks: [], accentHits: null };
   const shot = async (name) => {
     await pause();
     const png = (await win.webContents.capturePage()).toPNG();
@@ -71,6 +72,74 @@ async function main() {
     checks.protocolShots.push({ name, bytes: png.length, sha256: key });
     console.log("[design-audit] shot", name);
   };
+  // ── 全局强调色检查（2026-12-01 规范「只用一个强调色，而且只出现在少数几处」）──
+  // 设 CAIRN_ACCENT_AUDIT=1 时，在暗色首页 / 设置页各数一次「实际渲染成 --clay」的元素。
+  // 判据是**计算后的颜色**，不是源码里的 var()：令牌对但元素被皮肤盖住的假通过照样会被抓到。
+  const accentHits = {};
+  const auditAccent = async (name) => {
+    const r = await js(`(() => {
+      const CLAY = [217, 119, 87];
+      const near = (c) => c && Math.abs(c[0]-CLAY[0])<12 && Math.abs(c[1]-CLAY[1])<12 && Math.abs(c[2]-CLAY[2])<12;
+      // 计算值可能是 rgb()/rgba() 或 color(srgb r g b)（后者是本仓令牌链算出来的形状）。
+      const parse = (v) => {
+        const str = String(v||"");
+        const srgb = str.match(/color\\(srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/);
+        if (srgb) return [Number(srgb[1])*255, Number(srgb[2])*255, Number(srgb[3])*255];
+        const m = str.match(/rgba?\\(([^)]+)\\)/);
+        if (!m) return null;
+        const p = m[1].split(",").map(Number);
+        return [p[0],p[1],p[2]];
+      };
+      const hits = [];
+      for (const el of document.querySelectorAll("*")) {
+        const cs = getComputedStyle(el);
+        // SVG 元素的 className 是 SVGAnimatedString（不是字符串），必须走 getAttribute。
+        const cls = (el.getAttribute("class") || "").split(" ")[0];
+        const owner = (() => {
+          let n = el;
+          for (let i = 0; i < 6 && n; i += 1) {
+            const c = (n.getAttribute("class") || "").split(" ")[0];
+            if (c !== "") return c;
+            n = n.parentElement;
+          }
+          return el.tagName;
+        })();
+        for (const prop of ["color","backgroundColor","borderTopColor","fill","stroke","outlineColor"]) {
+          if (near(parse(cs[prop]))) {
+            const path = (() => {
+              const bits = [];
+              let n = el;
+              for (let i = 0; i < 5 && n && n !== document.body; i += 1) {
+                bits.unshift(n.tagName.toLowerCase() + (n.getAttribute("class") ? "." + (n.getAttribute("class") || "").split(" ")[0] : "") + (n.getAttribute("data-row") ? "[row=" + n.getAttribute("data-row") + "]" : ""));
+                n = n.parentElement;
+              }
+              return bits.join(" > ");
+            })();
+            hits.push({ tag: el.tagName, cls, prop, value: cs[prop], owner, path });
+          }
+        }
+        const sh = cs.boxShadow;
+        if (sh && sh !== "none") {
+          for (const seg of sh.split(/,(?![^(]*\\))/)) {
+            if (near(parse(seg))) hits.push({ tag: el.tagName, cls, prop: "boxShadow", value: seg.trim() });
+          }
+        }
+      }
+      const uniq = {};
+      for (const h of hits) { const k = h.tag + "." + h.cls + ":" + h.prop; uniq[k] = (uniq[k]||0)+1; }
+      // 归属：找出每个命中元素的最近可识别祖先，方便定位「这个橙色到底是谁」。
+      const owners = {};
+      for (const h of hits) {
+        if (h.owner !== undefined) { owners[h.owner] = (owners[h.owner] || 0) + 1; }
+      }
+      const paths = {};
+      for (const h of hits) { paths[h.path || "?"] = (paths[h.path || "?"] || 0) + 1; }
+      return { total: hits.length, byKey: uniq, owners, paths };
+    })()`);
+    accentHits[name] = r;
+    console.log("[design-audit] accent@" + name, JSON.stringify(r));
+  };
+
   // Radix 菜单要真 pointerdown；普通 React 控件 click() 即可。
   const pointer = (expr) => `(() => {
     const el = ${expr}; if (!el) return false;
@@ -186,6 +255,7 @@ async function main() {
     ["20-settings-about", "关于与更新"],
     ["21-settings-skills", "技能中心"],
     ["22-settings-worktrees", "工作树"],
+    ["23-settings-team", "团队"],
   ]) {
     const clicked = await clickText(name, ".sp-nav-item", label);
     if (!clicked) { checks.misses.push({ step: name, selector: ".sp-nav-item", text: label }); continue; }
@@ -257,11 +327,171 @@ async function main() {
   await goto("35-dark-home", "chat");
   await clickSel("35-dark-home", ".new-task-btn, .side-new, button[aria-label*='新任务']");
   await shot("35-dark-home");
+  if (process.env.CAIRN_ACCENT_AUDIT === "1") await auditAccent("dark-home");
+
+  // ── 业主 2026-12-01 指定的四张（不带弹窗）─────────────────────────────
+  // ① 首页输入有文字：发送按钮走强调色，且不能有权限确认卡挡着。
+  await js(`(() => {
+    const ta = document.querySelector(".composer textarea, .composer [contenteditable=true]");
+    if (!ta) return false;
+    ta.focus();
+    if (ta.tagName === "TEXTAREA") {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setter.call(ta, "检查强调色");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    } else { ta.textContent = "检查强调色"; ta.dispatchEvent(new InputEvent("input", { bubbles: true })); }
+    return true;
+  })()`);
+  await pause(400);
+  const sendBtn = await js(`(() => {
+    const b = document.querySelector(".send-btn");
+    return b ? { found: true, disabled: b.disabled, bg: getComputedStyle(b).backgroundColor } : { found: false };
+  })()`);
+  console.log("[design-audit] send-btn", JSON.stringify(sendBtn));
+  await shot("35b-dark-home-typed");
+  if (process.env.CAIRN_ACCENT_AUDIT === "1") await auditAccent("dark-home-typed");
+  // 2026-12-02 业主第 4 条：A4 断言要分两种状态 —— 空输入 2 处、**有文字且发送可用** 3 处。
+  // 假 API 下没有 provider，send-btn 恒 disabled（灰底），第三种强调色扫不出来。
+  // 这里只为取数临时解掉 disabled（不改生产逻辑、不改这张截图），拍一张「可用态」单独计数。
+  if (process.env.CAIRN_ACCENT_AUDIT === "1") {
+    await js(`(() => {
+      const b = document.querySelector(".send-btn");
+      if (b) { b.disabled = false; b.removeAttribute("disabled"); b.setAttribute("data-accent-probe", "true"); }
+      return true;
+    })()`);
+    await pause(300);
+    const usable = await js(`(() => {
+      const b = document.querySelector(".send-btn");
+      return b ? { disabled: b.disabled, bg: getComputedStyle(b).backgroundColor } : { found: false };
+    })()`);
+    console.log("[design-audit] send-btn-usable", JSON.stringify(usable));
+    await auditAccent("dark-home-send-usable");
+  }
+
+  // ② 点开「选择环境」下拉：要能看到「最近环境」列在最上面。
+  // 假 API 下这个按钮是 disabled（无 provider），先解掉才点得动——只为拍照，不改生产逻辑。
+  await js(`(() => {
+    const b = document.querySelector('[data-composer-control="environment"] button');
+    if (b) { b.disabled = false; b.removeAttribute("disabled"); }
+    return true;
+  })()`);
+  const envOpened = await js(pointer(
+    `document.querySelector('[data-composer-control="environment"] button')`,
+  ));
+  await pause(400);
+  const envMenuState = await js(`(() => {
+    const m = document.querySelector('[data-composer-control="environment"] .slash-menu');
+    if (!m) return { open: false };
+    const first = m.querySelector(".menu-group-label");
+    return { open: true, firstLabel: first ? first.textContent : null, items: m.querySelectorAll(".menu-item").length };
+  })()`);
+  console.log("[design-audit] env-menu-detail", JSON.stringify(envMenuState));
+  console.log("[design-audit] env-menu", JSON.stringify({ opened: envOpened }));
+  await shot("35c-dark-home-env-menu");
+  // 关掉下拉，避免它影响后面几张。
+  await js(`(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
+  await pause(250);
+
+  // ③ 任务进行中的形态：输入框应回到底部、快捷按钮只剩「自动模式」。
+  // 假 API 造不出真运行态，但会话页就是「有内容」的形态（showEmpty=false），
+  // 布局与 compact 走的是同一条分支 —— 拍真实会话页比翻转 data-empty 更可信。
+  await clickSel("35d-dark-home-running", ".session");
+  await pause(500);
+  const runningState = await js(`(() => {
+    const box = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) };
+    };
+    const m = document.querySelector("main.main");
+    const card = document.querySelector(".composer-card");
+    const cr = card ? card.getBoundingClientRect() : null;
+    return {
+      empty: m ? m.getAttribute("data-empty") : null,
+      cardBottomGap: cr ? Math.round(window.innerHeight - cr.bottom) : null,
+      // ── 对齐四件套：全部量 left/right，才能判断是否共用同一条边
+      card: box(".composer-card"),
+      reading: box(".reading"),
+
+
+
+
+
+      rowA: box(".row.assistant"),
+      tA: box(".row.assistant > .t"),
+      mdBody: box(".row.assistant > .t > .md-body"),
+      mdP: box(".row.assistant > .t > .md-body .md-p"),
+      mdList: box(".row.assistant > .t > .md-body ul"),
+      codeBlock: box(".md-code"),
+      table: box(".md-table-wrap"),
+      userBubble: box(".row.user .t"),
+      spark: box(".row.assistant > .spark"),
+      // ── 工具行：箭头（.chev / svg）与行本身的左缘
+      toolCluster: box(".toolcluster"),
+      toolRow: box(".row.think"),
+      toolArrow: (() => {
+        const r = document.querySelector(".row.think");
+        if (!r) return null;
+        const svg = r.querySelector("svg");
+        if (!svg) return null;
+        const b = svg.getBoundingClientRect();
+        return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width) };
+      })(),
+      // ── 输入框底行顺序
+      chinOrder: (() => {
+        const chin = document.querySelector(".composer-chin");
+        if (!chin) return null;
+        const kids = [...chin.children].filter((n) => !n.classList.contains("spacer"));
+        return kids.map((n) => {
+          const r = n.getBoundingClientRect();
+          return { ctl: n.getAttribute("data-composer-control") || n.className.toString().slice(0, 20), l: Math.round(r.left) };
+        }).sort((a, b) => a.l - b.l);
+      })(),
+    };
+  })()`);
+  console.log("[design-audit] session-state", JSON.stringify(runningState));
+  await shot("35d-dark-home-running");
+
+  // ④ 回复完整可见 + 含用户消息：滚到顶。
+  await js(`(() => {
+    const st = document.querySelector(".stream");
+    if (st) st.scrollTop = 0;
+    return true;
+  })()`);
+  await pause(400);
+  await shot("35e-dark-session-top");
+
+  // ⑤ 代码块与表格同屏：滚到表格所在位置。
+  await js(`(() => {
+    const tb = document.querySelector(".md-table-wrap");
+    if (!tb) return false;
+    tb.scrollIntoView({ block: "center" });
+    return true;
+  })()`);
+  await pause(400);
+  await shot("35f-dark-code-table");
+
+  // ⑥ 点开模型下拉（业主 2026-12-02 指定）。
+  await js(`(() => {
+    const st = document.querySelector(".stream");
+    if (st) st.scrollTop = st.scrollHeight;
+    return true;
+  })()`);
+  await pause(300);
+  const modelOpened = await js(pointer(
+    `document.querySelector('[data-composer-control="model"] button')`,
+  ));
+  await pause(400);
+  console.log("[design-audit] model-menu", JSON.stringify({ opened: modelOpened }));
+  await shot("35g-dark-model-menu");
+
   await clickSel("36-dark-session", ".session");
   await shot("36-dark-session");
   await goto("37-dark-plugins", "plugins");
   await shot("37-dark-plugins");
   await openSettings("38-dark-settings");
+  if (process.env.CAIRN_ACCENT_AUDIT === "1") await auditAccent("dark-settings");
   await shot("38-dark-settings");
   await closeOverlays();
 
@@ -291,6 +521,7 @@ async function main() {
     pageErrors: checks.pageErrors.length,
     themes: checks.themeChecks.map((x) => x.want).join(","),
   };
+  if (process.env.CAIRN_ACCENT_AUDIT === "1") checks.accentHits = accentHits;
   writeFileSync(join(OUT, "checks.json"), JSON.stringify(checks, null, 2) + "\n");
   console.log("[design-audit] summary", JSON.stringify(checks.summary));
   app.exit(0);

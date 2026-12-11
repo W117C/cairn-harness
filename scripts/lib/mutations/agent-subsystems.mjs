@@ -195,8 +195,18 @@ export const MUTATIONS = [
     src: "src/agent/memory/inject.ts",
     test: "tests/memory-inject-token-budget.test.ts",
     desc: "丢掉了「按字符类别登记字重」（totalWeight 退回 length×0.25）⇒ 估算器对中文低估 4 倍，预算形同虚设",
-    apply: (s) => s.replace("(n, s) => n + weightText(s.header) + s.lines.reduce((m, l) => m + weightText(l) + 0.25, 0), 0);", "(n, s) => n + s.header.length * 0.25 + s.lines.reduce((m, l) => m + l.length * 0.25 + 0.25, 0), 0);"),
+    // 2026-12-11 重指：RECALL 份额帽加入后，同形 reducer 先出现在 recallWeightNow；
+    // 本针仍守稳定段 weightOf，必须用 sections 前缀只命中第二处，变异意图不变。
+    apply: (s) => s.replace("sections.reduce((n, s) => n + weightText(s.header) + s.lines.reduce((m, l) => m + weightText(l) + 0.25, 0), 0);", "sections.reduce((n, s) => n + s.header.length * 0.25 + s.lines.reduce((m, l) => m + l.length * 0.25 + 0.25, 0), 0);"),
     expectFail: "中文语料超预算：整块按字重收进声明预算内，且如实报 truncated",
+  },
+  {
+    id: "mem-recall-weight-ascii-count",
+    src: "src/agent/memory/inject.ts",
+    test: "tests/memory-eviction-notice.test.ts",
+    desc: "RECALL 份额权重退回 length×0.25 ⇒ 中文正文在份额帽里被低估 4 倍，稳定段仍会被 RECALL 挤空（审计 N2 的账面回退）",
+    apply: (s) => s.replace("recallSectionsNow.reduce((n, s) => n + weightText(s.header) + s.lines.reduce((m, l) => m + weightText(l) + 0.25, 0), 0);", "recallSectionsNow.reduce((n, s) => n + s.header.length * 0.25 + s.lines.reduce((m, l) => m + l.length * 0.25 + 0.25, 0), 0);"),
+    expectFail: "RECALL 超份额时按相关度从尾部整条摘，稳定段不再被抽干（审计 N2）",
   },
   {
     id: "mem-drop-cursor-ascii",

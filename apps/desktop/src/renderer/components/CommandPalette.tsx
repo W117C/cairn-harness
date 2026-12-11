@@ -2,17 +2,19 @@
 // 键盘优先（cmdk 默认 ↑↓/⏎；Esc 由 Radix Dialog 收）。操作条目全部复用 App 既有能力（不另起炉灶）。
 // 键位提示从 SHORTCUTS 表取（keysOf——单一事实源，防漂移）。
 // 技能分组（2026-10-21 批 136）：与斜杠菜单共用 App 的 skills 数据面；空则整组缺席，不摆空组。
-import { Command } from "cmdk";
+import { Command } from "./ui/command";
 import { useNow } from "../useNow";
-import { Archive, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sun, Trash2, Wand2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Archive, BarChart3, BookOpen, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, GitBranch, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sparkles, Sun, Trash2, Wand2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
+import { useNativeViewOcclusion } from "../state/native-view-occlusion";
 import { SessionSearchResults, type SessionSearchState } from "./SessionSearchResults";
 import { relativeTime } from "../projections";
 import { sessionTime, type WorkspaceSession } from "../sessions-view";
 import { keysOf } from "../shortcuts";
-import { SECTIONS, SECTION_KEYWORDS, type SectionId } from "./settings-nav";
-import { APP_DESTINATIONS, APP_DESTINATION_LABEL } from "../navigation";
+import { SECTIONS, SECTION_KEYWORDS, sectionLabel, type SectionId } from "./settings-nav";
+import { APP_DESTINATIONS, destinationLabel } from "../navigation";
+import { useStrings } from "../state/locale";
 
 import type { AppDestination, PaletteAction } from "../app-controls";
 export type { PaletteAction } from "../app-controls";
@@ -20,8 +22,12 @@ export type { PaletteAction } from "../app-controls";
 const DESTINATION_ICON: Record<AppDestination, React.JSX.Element> = {
   chat: <MessageSquare size={14} />,
   plugins: <Puzzle size={14} />,
+  skills: <BookOpen size={14} />,
+  worktrees: <GitBranch size={14} />,
   memory: <Brain size={14} />,
   automation: <Clock3 size={14} />,
+  evolve: <Sparkles size={14} />,
+  usage: <BarChart3 size={14} />,
 };
 
 /** 操作组条目表（shortcutId 从 SHORTCUTS 取键位——表里改键，这里自动跟）。
@@ -35,16 +41,16 @@ const OPS: readonly {
   keywords?: string;
   sessionOnly?: boolean;
 }[] = [
-  { id: "new-session", label: "新任务", icon: <Plus size={14} />, shortcutId: "new-session", keywords: "新建 会话 任务" },
+  { id: "new-session", label: "新任务", icon: <Plus size={14} />, shortcutId: "new-session", keywords: "新建 任务" },
   { id: "open-folder", label: "打开文件夹", icon: <FolderOpen size={14} />, shortcutId: "open-folder", keywords: "目录 项目 打开" },
   { id: "new-project", label: "添加项目", icon: <FolderPlus size={14} />, keywords: "创建 新建 文件夹" },
   { id: "toggle-theme", label: "切换主题", icon: <Sun size={14} />, keywords: "外观 深色 暗色 亮色" },
   { id: "cycle-perm", label: "切换权限档", icon: <Shield size={14} />, keywords: "权限 只读 自动 审批" },
   { id: "toggle-sidebar", label: "开合侧栏", icon: <PanelLeft size={14} />, shortcutId: "sidebar", keywords: "收起 展开 左侧" },
   { id: "toggle-inspector", label: "开合检查器", icon: <PanelRight size={14} />, shortcutId: "inspector", keywords: "右侧 面板 收起 展开" },
-  { id: "find-in-session", label: "在当前会话中查找", icon: <Search size={14} />, shortcutId: "find", keywords: "搜索 查找", sessionOnly: true },
+  { id: "find-in-session", label: "在当前任务中查找", icon: <Search size={14} />, shortcutId: "find", keywords: "搜索 查找", sessionOnly: true },
   { id: "copy-transcript", label: "复制整段对话", icon: <Copy size={14} />, keywords: "复制 对话 全文", sessionOnly: true },
-  { id: "compact", label: "压缩当前会话历史", icon: <Archive size={14} />, keywords: "压缩 上下文 历史", sessionOnly: true },
+  { id: "compact", label: "压缩当前任务历史", icon: <Archive size={14} />, keywords: "压缩 上下文 历史", sessionOnly: true },
   { id: "view-log", label: "查看当前会话日志", icon: <FileText size={14} />, keywords: "日志 错误 排障", sessionOnly: true },
   { id: "export-transcript", label: "导出整段对话（Markdown 文件）", icon: <Download size={14} />, keywords: "导出 保存 文件 markdown", sessionOnly: true },
 ];
@@ -54,6 +60,7 @@ const OPS: readonly {
 export const PALETTE_RECENT_LIMIT = 4;
 const PALETTE_RECENT_KEY = "cairn.palette.recent.v1";
 const ACTION_IDS: ReadonlySet<string> = new Set(OPS.map((op) => op.id));
+const OPS_BY_ID = new Map(OPS.map((op) => [op.id, op] as const));
 const SESSION_ONLY: ReadonlySet<PaletteAction> = new Set(OPS.filter((op) => op.sessionOnly === true).map((op) => op.id));
 
 function isPaletteAction(v: unknown): v is PaletteAction {
@@ -131,10 +138,12 @@ export interface PaletteContentProps {
 
 /** 内容面（判卷/嵌用）：Command root 由外层给——CommandPalette 用 CommandDialog 包，判卷用裸 Command。 */
 export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
-  const visible = props.sessions.filter((s) => s.archived !== true); // 归档不列（侧栏同口径）；搜索即过滤
+  const strings = useStrings();
+  // 第 1179 页：查询键击/60s 时钟重渲染时不重扫会话表与技能表；数据引用变了才重算。
+  const visible = useMemo(() => props.sessions.filter((s) => s.archived !== true), [props.sessions]); // 归档不列（侧栏同口径）；搜索即过滤
   const now = useNow();
   const sessionOpen = props.activeSessionId !== undefined && props.activeSessionId !== null;
-  const skillItems = uniqueSkills(props.skills ?? []);
+  const skillItems = useMemo(() => uniqueSkills(props.skills ?? []), [props.skills]);
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<PaletteAction[]>(loadRecentActions);
   const searchQuery = query.trim();
@@ -187,7 +196,8 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
   const searchState: SessionSearchState = bodySearch?.query === searchQuery && bodySearch.workspace === searchWorkspace
     ? bodySearch.state : { status: "loading" };
 
-  const actions = OPS.filter((op) => op.sessionOnly !== true || sessionOpen);
+  // 第 1136 页：动作筛选与最近项查找都不必每次渲染重扫 OPS。
+  const actions = useMemo(() => OPS.filter((op) => op.sessionOnly !== true || sessionOpen), [sessionOpen]);
   const recents = query.trim() === "" ? visibleRecentActions(recent, sessionOpen) : [];
   // 单会话动作的键位也走表（文件头第 3 行写的就是「单一事实源，防漂移」）。
   const renameKeys = keysOf("rename");
@@ -203,7 +213,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
         <Search size={14} className="cp-search-ico" aria-hidden="true" />
         <Command.Input
           className="cp-input"
-          placeholder="搜索会话、项目、设置与常用操作…"
+          placeholder="搜索任务、项目、设置与常用操作…"
           value={query}
           onValueChange={setQuery}
           autoFocus
@@ -216,7 +226,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
         {recents.length > 0 && (
           <Command.Group heading="最近" className="cp-group cp-recent">
             {recents.map((id) => {
-              const op = OPS.find((o) => o.id === id);
+              const op = OPS_BY_ID.get(id);
               if (op === undefined) return null;
               const k = op.shortcutId !== undefined ? keysOf(op.shortcutId) : null;
               return (
@@ -310,7 +320,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
           />
         )}
         {visible.length > 0 && (
-          <Command.Group heading="会话" className="cp-group">
+          <Command.Group heading="任务" className="cp-group">
             {visible.slice(0, 30).map((s) => (
               <Command.Item key={`${s.workspace ?? ""}|${s.id}`} value={`${s.title ?? s.id} ${s.id}`} className="cp-item" onSelect={() => props.onOpenSession(s.id, s.workspace)}>
                 <span className="cp-ico" aria-hidden="true"><MessageSquare size={14} /></span>
@@ -324,7 +334,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
               <>
                 <Command.Item
                   className="cp-item"
-                  value="重命名当前会话"
+                  value="重命名当前任务"
                   onSelect={() => { props.onSessionAction?.("rename", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Pencil size={14} /></span>
@@ -333,7 +343,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
                 </Command.Item>
                 <Command.Item
                   className="cp-item"
-                  value="归档当前会话"
+                  value="归档当前任务"
                   onSelect={() => { props.onSessionAction?.("archive", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Archive size={14} /></span>
@@ -341,7 +351,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
                 </Command.Item>
                 <Command.Item
                   className="cp-item"
-                  value="删除当前会话"
+                  value="删除当前任务"
                   onSelect={() => { props.onSessionAction?.("delete", props.activeSessionId ?? ""); }}
                 >
                   <span className="cp-ico" aria-hidden="true"><Trash2 size={14} /></span>
@@ -366,27 +376,27 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
           {APP_DESTINATIONS.map((destination) => (
             <Command.Item
               key={destination}
-              value={`页面 ${APP_DESTINATION_LABEL[destination]}`}
+              value={`${strings.navigation.pageWord} ${destinationLabel(destination, strings)}`}
               className="cp-item"
               onSelect={() => { props.onOpenDestination(destination); }}
             >
               <span className="cp-ico" aria-hidden="true">{DESTINATION_ICON[destination]}</span>
-              <span className="cp-label">{APP_DESTINATION_LABEL[destination]}</span>
+              <span className="cp-label">{destinationLabel(destination, strings)}</span>
             </Command.Item>
           ))}
         </Command.Group>
-        <Command.Group heading="设置" className="cp-group">
+        <Command.Group heading={strings.navigation.settings} className="cp-group">
           {SECTIONS.map((s) => (
             // value 带「设置」前缀（2026-10-17 真机实证）：占位符承诺可搜「设置」，但条目文本全是
             // 「通用 / 记忆系统…」，输入「设置」命中 0 条——把分组语义并进 value，搜索才兑现承诺。
             <Command.Item
               key={s.id}
-              value={`设置 ${s.label} ${SECTION_KEYWORDS[s.id] ?? ""}`}
+              value={`${strings.navigation.settings} ${sectionLabel(s.id)} ${SECTION_KEYWORDS[s.id] ?? ""}`}
               className="cp-item"
               onSelect={() => props.onOpenSettings(s.id)}
             >
               <span className="cp-ico" aria-hidden="true">{s.icon}</span>
-              <span className="cp-label">{s.label}</span>
+              <span className="cp-label">{sectionLabel(s.id)}</span>
             </Command.Item>
           ))}
         </Command.Group>
@@ -403,6 +413,8 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
 
 export function CommandPalette(props: PaletteContentProps & { open: boolean; onClose: () => void }): React.JSX.Element {
   const { open, onClose, ...rest } = props;
+  // 命令面板不走 ModalSurface（cmdk Dialog 自管焦点）：让位账在这里记（第 1261 页接线）。
+  useNativeViewOcclusion(open);
   const [commandRoot, setCommandRoot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;

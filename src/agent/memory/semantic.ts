@@ -1,14 +1,18 @@
 import { decayStrength } from "./strength";
+import { filterByScope } from "./scope.js";
 import {
   RECALL_EXCERPT_MAX_CHARS,
   RECALL_MAX_TOPICS,
   RECALL_MIN_SCORE,
   WAKE_MIN_SCORE,
   clipByCodepoints,
+  HEADLINE_MAX_CHARS,
   scoreRecallCandidates,
   selectRecall,
+  passesRecallFloor,
   type RecallInput,
   type RecallPick,
+  type RecallWordScore,
 } from "./retrieval";
 
 export interface EmbeddingProvider {
@@ -30,10 +34,14 @@ export interface HybridRecallOutcome {
 export interface HybridRecallOptions {
   k?: number;
   nowISO?: string;
+  /** 允许读的记忆作用域（ADR 0015 S1 第二步）。缺席 = 不过滤（老调用方逐字不变）。 */
+  scopes?: readonly string[];
   embedding?: {
     provider: EmbeddingProvider;
     signal?: AbortSignal;
   };
+  /** 全库语料上算好的词面分（预筛结果）：终选与词面回退都吃同一把尺。 */
+  prescored?: readonly RecallWordScore[];
 }
 
 const HYBRID_SEMANTIC_MIN = 0.62;
@@ -96,15 +104,16 @@ export async function selectRecallHybrid(
   opts: HybridRecallOptions = {},
 ): Promise<HybridRecallOutcome> {
   const k = opts.k ?? RECALL_MAX_TOPICS;
+  const visible = filterByScope(candidates, opts.scopes);
   if (!opts.embedding) {
-    return { mode: "lexical", picks: selectRecall(query, candidates, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}) }) };
+    return { mode: "lexical", picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }), ...(opts.prescored === undefined ? {} : { prescored: opts.prescored }) }) };
   }
-  if (k <= 0 || candidates.length === 0) return { mode: "hybrid", picks: [] };
+  if (k <= 0 || visible.length === 0) return { mode: "hybrid", picks: [] };
 
   const lexical = new Map(
-    scoreRecallCandidates(query, candidates).map((row) => [row.topic, row]),
+    (opts.prescored ?? scoreRecallCandidates(query, visible)).map((row) => [row.topic, row]),
   );
-  const texts = [query, ...candidates.map(semanticText)];
+  const texts = [query, ...visible.map(semanticText)];
   let vectors: readonly (readonly number[])[];
   try {
     vectors = validateVectors(
@@ -115,13 +124,13 @@ export async function selectRecallHybrid(
     return {
       mode: "hybrid-fallback",
       reason: (error instanceof Error ? error.message : String(error)).slice(0, 300),
-      picks: selectRecall(query, candidates, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}) }),
+      picks: selectRecall(query, visible, { k, ...(opts.nowISO ? { nowISO: opts.nowISO } : {}), ...(opts.scopes === undefined ? {} : { scopes: opts.scopes }), ...(opts.prescored === undefined ? {} : { prescored: opts.prescored }) }),
     };
   }
 
   const queryVector = vectors[0]!;
   const rows: Array<{ pick: RecallPick; effective: number }> = [];
-  candidates.forEach((candidate, index) => {
+  visible.forEach((candidate, index) => {
     if (candidate.body === null || candidate.body.trim() === "") return;
     const exact = lexical.get(candidate.topic);
     const lexicalScore = exact?.score ?? 0;
@@ -135,9 +144,22 @@ export async function selectRecallHybrid(
     const lexicalNormalized = lexicalScore / (1 + lexicalScore);
     const combined = HYBRID_LEXICAL_WEIGHT * lexicalNormalized + HYBRID_SEMANTIC_WEIGHT * semanticScore;
     const dormant = candidate.stat?.dormant === true;
+    // 休眠保持与词面路径同尺：selectRecall 里休眠只看分数（s.score <
+    // WAKE_MIN_SCORE 才不出场），不走 passesRecallFloor 的单命中收紧，
+    // 故这里不新收紧。非休眠且词面有证据（exact !== undefined 且
+    // lexicalScore > 0）时，词面分已过 RECALL_MIN_SCORE 却只命中一个
+    // 常见词（minDf > 1）⇒ passesRecallFloor 为假，语义分不得单独放行；
+    // 词面为零的改写命中（exact 缺席）仍靠 semanticScore 入选。
+    const lexicalFloorBlocked =
+      !dormant &&
+      exact !== undefined &&
+      lexicalScore > 0 &&
+      lexicalScore >= RECALL_MIN_SCORE &&
+      !passesRecallFloor(exact, RECALL_MIN_SCORE);
     const passes = dormant
       ? semanticScore >= DORMANT_SEMANTIC_MIN || lexicalScore >= WAKE_MIN_SCORE
-      : semanticScore >= HYBRID_SEMANTIC_MIN || lexicalScore >= RECALL_MIN_SCORE;
+      : !lexicalFloorBlocked &&
+        (semanticScore >= HYBRID_SEMANTIC_MIN || lexicalScore >= RECALL_MIN_SCORE);
     if (!passes) return;
     const strength = candidate.stat === undefined
       ? 1
@@ -150,7 +172,8 @@ export async function selectRecallHybrid(
       pick: {
         topic: candidate.topic,
         type: candidate.type,
-        headline: candidate.digest.replace(/\s+/gu, " ").trim().slice(0, 80),
+        // 与 retrieval 同一条尺子（码点，不是码元）：理由见 clipByCodepoints 的说明。
+        headline: clipByCodepoints(candidate.digest.replace(/\s+/gu, " ").trim(), HEADLINE_MAX_CHARS),
         excerpt: clipByCodepoints(candidate.body.trim(), RECALL_EXCERPT_MAX_CHARS),
         matched: exact?.matched ?? [],
         score: combined,

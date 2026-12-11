@@ -6,7 +6,7 @@
 // 审批面双轨（§5.1）：supervise 模式审批卡批准 { goal, budget, forbidden, maxStages }，
 // 与 pipeline 的 stages 全表审批语义**分开**——不动旧模式（agents-check N1c–N1d / N5 冻结语义不变红）。
 import type { WorkerEvidence } from "../events";
-import type { ProseVerdict } from "./sequencer";
+import type { ProseVerdict } from "./stage-roles";
 
 /** 封闭动作空间（唯一合法输出形态）。 */
 export type SupervisorAction =
@@ -48,20 +48,31 @@ export interface SupervisorContext {
 /** 纯规则决策（V1 不调 LLM）：预算 > maxStages > 重复防死循环 > 畸形 escalate > verdict。 */
 export function decideSupervisor(ctx: SupervisorContext): SupervisorAction {
   const maxStages = ctx.maxStages ?? 6;
-  // 有界②：预算超限 → abort（复用 M3c budgetBlocked 闸）
+  // 有界②：预算超限 → abort（复用 M3c budgetBlocked 闸）。预算是**安全**上限：环已经跑完且成功，
+  // 超预算仍中止，不让它变成一句「花钱买成功」。
   if (ctx.budgetBlocked) return { kind: "abort", why: "预算超限（maxBudgetUsd），编排中止" };
-  // 有界①：环数耗尽 → abort
+  // **判据先于环数**（2026-12-10 修）：这一格此前排在 `stageCount >= maxStages` 之后，于是
+  // 第 maxStages 环的**成功**结果被环数判据直接丢掉 —— abort 分支（orchestrator-approvals.ts）
+  // 只 reject 前序环、保留 final 环的 worktree 但**永不合并**，父模型拿到 `ok:false`「maxStages 耗尽」。
+  // 实测（直接调 decideSupervisor，确定性）：{pass, stageCount:1, maxStages:1}、{pass,3,3}、{pass,6,6}
+  // 三条本该 accept 的输入全部返回 abort；maxStages=1 是契约允许的最小值（supervise-contract.ts），
+  // 于是 supervise 在 maxStages=1 下 100% 失败，与 worker 做得对不对无关。
+  // 判据的顺序语义：pass = 这一环真的成功 ⇒ 无论它是不是最后一环都收；防死循环的 repeatCount
+  // 是**针对失败**的计数，成功这一环不存在需要打断的环，所以让它让位。
+  if (ctx.verdict === "pass") return { kind: "accept" };
+  // 有界①：环数耗尽 → abort（走到这里说明这一环**没有成功**，没有再跑一环的额度了）
   if (ctx.stageCount >= maxStages) return { kind: "abort", why: "maxStages 耗尽（" + String(maxStages) + "），编排中止" };
   // 有界③：同任务第三次出现 → 强制 escalate（防死循环）
   if ((ctx.repeatCount ?? 0) >= 3) return { kind: "escalate", why: "同 (role, task-hash) 重复 ≥3 次，强制升级人工裁决" };
   // 无判据 → escalate（fail-visible，不静默猜。原因句不写「报告畸形」：implement 角色的任务书
   // 本来就不要求 verdict 行，把契约缺口说成模型的错，等于把缺陷记在它账上——真语料里三次复跑
   // 全死在这条，而三次的 agent_result 都是 status=done 且改动正确）。
-  if (ctx.verdict !== "pass" && ctx.verdict !== "fail") {
+  // 走到这里 pass 已被上面收口，`null` 是唯一剩下的「无判据」；不要再写 `!== "pass"`——
+  // 类型已收窄成 "fail" | null，那个比较恒真且 TS 会报 2367（这是重排判据顺序留下的形状）。
+  if (ctx.verdict !== "fail") {
     return { kind: "escalate", why: "无判据（verdict 缺位或不在取值域：既没有机器验证凭据，报告也没有 verdict 契约行），升级人工裁决" };
   }
-  if (ctx.verdict === "pass") return { kind: "accept" };
-  // fail → 有前一环则 retry，否则 spawn 下一环（错误永不冒充结果）
+  // fail → 有前一环则 retry，否则 spawn 下一环（错误永不冒充结果；pass 已在上面收口）
   if (ctx.lastAgentId !== undefined && ctx.lastAgentId !== "") {
     return { kind: "retry", agent_id: ctx.lastAgentId, feedback: ctx.lastFailure ?? "前环失败，重试" };
   }
@@ -104,11 +115,21 @@ export interface SuperviseApprovalContract {
   maxStages: number;
 }
 
-/** 契约摘要（审批卡必显的最小面；与 pipeline 的「stages 全表」形态可区分）。 */
+/** 契约摘要（审批卡必显的最小面；与 pipeline 的「stages 全表」形态可区分）。
+ *
+ *  **budget=0 不是「上限 0 元」而是「没有上限」**（2026-12-11 修，loop 审计）：
+ *  `src/main/settings.ts` 的缺省是 `maxBudgetUsd: 0`，`src/main/agent-runner.ts` 只在
+ *  `maxBudgetUsd > 0` 时才给 orchestrator 传 budget，而 `src/agent/orchestrator-budget.ts`
+ *  的闸是 `if (!b || !(b.maxUsd > 0)) return false;` ⇒ 0 一路等于「成本闸恒放行」。
+ *  旧渲染把 0 印成 `budget=$0`，人在**唯一的人类决策点**上读到的是「这轮花不了一分钱」，
+ *  与真实约束**相反**。现在 0/非有限值一律渲染成「未配置（无上限）」。 */
 export function superviseApprovalDigest(c: SuperviseApprovalContract): string {
+  const budgetText = Number.isFinite(c.budget) && c.budget > 0
+    ? "$" + String(c.budget)
+    : "未配置（无上限）";
   return (
     "supervise 授权：goal=" + c.goal.slice(0, 60) +
-    " budget=$" + String(c.budget) +
+    " budget=" + budgetText +
     " forbidden=" + (c.forbidden.length > 0 ? c.forbidden.join(",") : "无") +
     " maxStages=" + String(c.maxStages)
   );

@@ -5,7 +5,7 @@
 //   · M2f 安全快筛 hook：验证门收敛后从事件流重建变更集 → 一条 security_report 事件；不阻断主流程。
 //   · M3b 安全模式解析：显式 env 优先，缺省读设置页（默认 report）。
 // 本模块零装配根依赖：钩子引擎与事件管线都由调用方以参数递进来。
-import { createEventLog, replay, type AgentEvent } from "../events";
+import { createEventLog, readEventsStrict, replay, sessionMetaPatch, validateEventsStrict, type AgentEvent } from "../events";
 import { runCompaction, createMockSummarizer, compactionCardPayload } from "../agent/compaction";
 import { createSessionSummarizer } from "../agent/session-provider";
 import type { HookEngine } from "../agent/plugins/hooks";
@@ -15,6 +15,13 @@ import { acquireSessionRunLock } from "./session-lock";
 import { sessionSummarizerFor } from "./provider-assembly";
 import { providerKindFromEnv, resolveMainModel } from "./provider-runtime";
 import { readSessionPreferences } from "./session-preferences";
+import {
+  anonymousMemoryPrincipal,
+  MemoryIdentityError,
+  normalizeMemoryPrincipalForSource,
+  type MemoryAuthority,
+  type MemoryPrincipal,
+} from "../agent/memory/principal";
 
 // ---- M1d：/compact 手动入口（压缩必出卡，走 BUILTIN_PROMPTS 内置模板）----
 // 摘要器：CAIRN_API_KEY 在场 → GLM 暗卷；缺 key 且 M1D_COMPACTION_DEMO=1 → 冻结 mock（演示通道，
@@ -61,12 +68,16 @@ export async function compactSessionLog(
   logPath: string,
   emit?: (e: AgentEvent) => Promise<void>,
   hooks?: HookEngine,
+  memory?: { principal?: MemoryPrincipal; memoryAuthority?: MemoryAuthority },
 ): Promise<{ ok: boolean; error?: string; event?: AgentEvent; cardPayload?: Record<string, unknown> }> {
   // 压缩也要写同一份日志：与正在跑的 run 并发会交错（同 handleAgentRun 的那把锁）。
   const lock = await acquireSessionRunLock(logPath);
   if (!lock.ok) return { ok: false, error: lock.error };
   try {
-    return await compactSessionLogLocked(logPath, emit, hooks);
+    return await compactSessionLogLocked(logPath, emit, hooks, memory);
+  } catch (err) {
+    if (err instanceof MemoryIdentityError) return { ok: false, error: err.message };
+    throw err;
   } finally {
     await lock.lock.release();
   }
@@ -76,9 +87,23 @@ async function compactSessionLogLocked(
   logPath: string,
   emit?: (e: AgentEvent) => Promise<void>,
   hooks?: HookEngine,
+  memory?: { principal?: MemoryPrincipal; memoryAuthority?: MemoryAuthority },
 ): Promise<{ ok: boolean; error?: string; event?: AgentEvent; cardPayload?: Record<string, unknown> }> {
-  const events = await replay(logPath);
+  const events = await readEventsStrict(logPath);
+  validateEventsStrict(events);
   if (events.length === 0) return { ok: false, error: "会话为空，无可压缩" };
+  let principal = normalizeMemoryPrincipalForSource(memory?.principal ?? anonymousMemoryPrincipal("session"), "session");
+  if (memory?.principal === undefined && sessionMetaPatch(events).member !== undefined) {
+    if (memory?.memoryAuthority === undefined) return { ok: false, error: "成员会话压缩缺少可信身份权威" };
+    principal = normalizeMemoryPrincipalForSource(await memory.memoryAuthority.resolveSession(events), "session");
+  }
+  if (principal.kind === "member" && memory?.memoryAuthority === undefined) {
+    return { ok: false, error: "成员会话压缩缺少可信身份权威" };
+  }
+  const assertCurrent = async (): Promise<void> => {
+    if (memory?.memoryAuthority !== undefined) await memory.memoryAuthority.assertCurrent(principal);
+  };
+  await assertCurrent();
   // §9.5 PreCompact 的生产端在 runCompaction 里（唯一）——这里只把「谁去跑钩子」递下去。
   // 原先是本函数自己 run 一次，而自动压缩档没人发 ⇒ `PreCompact(auto)` 的 matcher 永不命中；
   // 两处各发又会变成 SessionEnd 那种双生产者。trigger 取 §9.5 表里的枚举值 manual/auto。
@@ -107,15 +132,23 @@ async function compactSessionLogLocked(
         : `当前模型通道（${selection.spec.provider}）无可用凭据，手动压缩不可用（fail-closed，不静默压缩）`,
     };
   }
+  const guardedSummarizer = async (input: Parameters<typeof summarizer>[0]) => {
+    await assertCurrent();
+    return summarizer(input);
+  };
+  const guardedHooks = hooks !== undefined && memory?.memoryAuthority !== undefined
+    ? hooks.withMemoryAuthority(principal, memory.memoryAuthority, "session")
+    : hooks;
   const outcome = await runCompaction({
     events,
     trigger: "manual",
     reason: "user_request",
-    summarizer,
-    onPreCompact: (trigger) => firePreCompactHook(hooks, trigger),
+    summarizer: guardedSummarizer,
+    onPreCompact: (trigger) => firePreCompactHook(guardedHooks, trigger),
     ...(demo ? { config: { tailMinTokens: 150, tailMaxTokens: 300 } } : {}),
   });
   if (!outcome.ok) return { ok: false, error: outcome.why };
+  await assertCurrent();
   if (emit) await emit(outcome.event);
   else await createEventLog(logPath).append(outcome.event);
   return { ok: true, event: outcome.event, cardPayload: compactionCardPayload(outcome.event) };
@@ -145,6 +178,10 @@ export async function runSecurityReportHook(
   rawWriteEvents?: readonly AgentEvent[],
 ): Promise<boolean> {
   try {
+    // 先判 safeMode 再读盘（速度审计：61,649 事件的 replay 实测 57-65ms，而这条钩子在**每次收束**
+    // 都调一次）。shouldRunSecurityReport 的第一句就是 safeMode !== "report" ⇒ false，
+    // 与事件内容无关 ⇒ 这条前置返回与原来**逐字等价**，只是不再为「根本不会扫」的那一档付读盘钱。
+    if (safeMode !== "report") return false;
     const events = await replay(logPath);
     if (!shouldRunSecurityReport(safeMode, events)) return false;
     // 扫描面用原件（若有）；结构判定（有没有可验的改动）仍看整条流。

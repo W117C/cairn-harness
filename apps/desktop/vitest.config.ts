@@ -23,5 +23,8 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     environment: "node",
+    // 整轮前后比对真实记忆目录的哈希（2026-12-03 业主第 2 条）：任何用例写进
+    // 真实 .agent/memory 都会让这一轮失败。事故形态见该文件头注释。
+    globalSetup: ["tests/global/memory-hash-guard.ts"],
   },
 });

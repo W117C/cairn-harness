@@ -1,0 +1,69 @@
+/* 氛围层：角落辉光 + 粒子画布。
+ *
+ * 两层都是 `.main` 的**负层**子元素 ⇒ `.main` 必须是层叠上下文（isolation: isolate），
+ * 否则负层会掉到最近的层叠上下文里、被 `.main` 自己的画布底色整个盖住
+ * （壁纸层踩过同一个坑：`.app` 铺着不透明画布时 z-index:-1 的壁纸等于没画）。
+ *
+ * `isolation` 不会给 fixed 定位建包含块（那是 transform/filter/perspective 的活），
+ * 所以主列里 position:fixed 的浮层（跳到底部、提示条）位置不变。
+ *
+ * 减弱动效不在这里另开媒体查询：全局只有一块（判卷要求）——画布循环由 JS 侧
+ * `appMotionReduced()` 停成一张静止散布，辉光的呼吸被全局 0.01ms 压成静止。 */
+
+/* .main 常驻层叠上下文：氛围层淡出期间（data-empty 已翻面）仍要待在主列里。 */
+.main { isolation: isolate; }
+
+.ambient-aura,
+.ambient-field {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--t-slow);
+}
+
+.ambient-aura[data-active="true"],
+.ambient-field[data-active="true"] {
+  opacity: 1;
+  /* 挂载时 data-active 已经是 true ⇒ transition 没有「变化前样式」可过渡，氛围层会**啪**地出现，
+     与壳入场不同步。改用 animation（mount 即播），fill 只用 backwards，播完交回声明值。 */
+  animation: ambient-in var(--t-slow) backwards;
+}
+
+@keyframes ambient-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 角落双辉光：左上冷蓝、右下淡紫，alpha 压到 8%–12%（越界就成「彩色背景」而不是「氛围」）。
+   辉光画在 ::before 上，自身带一层 14s 的呼吸——静止的渐变读作「一张图」，
+   缓慢起伏才读作「光」。外层只管淡入淡出（data-active），两层职责分开。 */
+.ambient-aura::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 10% -6%, hsl(var(--ambient-a) / var(--ambient-a-alpha)), transparent 46%),
+    radial-gradient(circle at 94% 106%, hsl(var(--ambient-b) / var(--ambient-b-alpha)), transparent 42%);
+  animation: ambient-breathe 14s var(--ease-in-out) infinite;
+}
+
+@keyframes ambient-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+/* 进会话后外层已淡成 0，但 ::before 的动画还会照跑——隐藏的整屏图层不该继续占合成器。
+   非激活态直接停掉（画布循环在 JS 侧同样已停）。 */
+.ambient-aura[data-active="false"]::before { animation: none; }
+
+/* 粒子画布不参与布局，也不吃指针：它只是主列背景上的一层装饰。
+   中心渐隐：越靠近输入区与问候语越透明——粒子只铺在四周，不和内容抢读。 */
+.ambient-field {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: radial-gradient(115% 85% at 50% 46%, transparent 30%, #000 76%);
+  mask-image: radial-gradient(115% 85% at 50% 46%, transparent 30%, #000 76%);
+}

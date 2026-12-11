@@ -218,6 +218,16 @@ describe("patch-parse：统一 diff → 逐文件逐 hunk 计划", () => {
   it("没有 `diff --git` 打头的 @@ 行 ⇒ 报错（不静默产出一个空计划）", () => {
     expect(() => parsePatch("@@ -1,1 +1,1 @@\n-a\n+b\n")).toThrow(PatchParseError);
   });
+
+  it("文件头行不在 diff 段内：报错给出补头动作（手写 unified diff 的常见形状）", () => {
+    let message = "";
+    try {
+      parsePatch("--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-line1\n+LINE1\n");
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message).toContain("diff --git a/<路径> b/<路径>");
+  });
 });
 
 const A_ORIG = ["line1", "line2", "line3", "line4", "line5", "line6"].join("\n") + "\n";
@@ -286,6 +296,28 @@ describe("apply_patch：把计划落到盘上", () => {
     expect(await readFile(join(dir, "src", "b.ts"), "utf8")).toBe(
       ["alpha", "beta", "extra", "gamma"].join("\n") + "\n",
     );
+  });
+
+  it("Codex 的 *** Begin Patch 格式：拒收但给出带真实路径的可粘贴骨架", async () => {
+    const msg = await err("*** Begin Patch\n*** Update File: src/a.ts\n@@ -1 +1 @@\n-line1\n+LINE1\n*** End Patch\n");
+    expect(msg).toContain("*** Begin Patch");
+    expect(msg).toContain("diff --git a/src/a.ts b/src/a.ts");
+    expect(msg).toContain("--- a/src/a.ts");
+  });
+
+  it("CRLF 文件 + LF 补丁：失配提示点明行尾，不误诊缩进", async () => {
+    await writeFile(join(dir, "src", "crlf.ts"), "line1\r\nline2\r\nline3\r\n", "utf8");
+    const msg = await err([
+      "diff --git a/src/crlf.ts b/src/crlf.ts",
+      "--- a/src/crlf.ts",
+      "+++ b/src/crlf.ts",
+      "@@ -1,2 +1,2 @@",
+      " line1",
+      "-line2",
+      "+LINE2",
+    ].join("\n"));
+    expect(msg).toContain("行尾");
+    expect(msg).not.toContain("缩进漂移");
   });
 
   it("行数读数取自 hunk 声明（与 git 同口径），并逐文件点名", async () => {
@@ -512,6 +544,37 @@ describe("apply_patch：把计划落到盘上", () => {
     ].join("\n"));
     expect(msg).toContain("上下文对不上");
     expect(await readFile(join(dir, "src", "oob.ts"), "utf8")).toBe(["a", "b"].join("\n") + "\n");
+  });
+
+  it("缩进漂移的 hunk 拒掉时指认「最像的位置」（失败回执可恢复：SWE-agent 级联结论）", async () => {
+    await writeFile(join(dir, "src", "drift.ts"), ["  alpha", "beta"].join("\n") + "\n", "utf8");
+    const msg = await err([
+      "diff --git a/src/drift.ts b/src/drift.ts",
+      "--- a/src/drift.ts",
+      "+++ b/src/drift.ts",
+      "@@ -1,2 +1,2 @@",
+      " alpha",
+      "-beta",
+      "+BETA",
+    ].join("\n"));
+    expect(msg).toContain("上下文对不上");
+    // 提示只定位不替换：指认去掉缩进后逐字相同（但逐字不等）的行号——真实缩进漂移才有提示，语义仍是逐字匹配。
+    expect(msg).toContain("去掉缩进后与补丁上下文首行逐字相同");
+    expect(msg).toContain("第 1 行");
+    // 首行逐字相等的普通失配不给这条提示（宁缺毋滥，同 edit_file 的 nearestHint 纪律）。
+    await writeFile(join(dir, "src", "plain.ts"), ["one", "two"].join("\n") + "\n", "utf8");
+    const plain = await err([
+      "diff --git a/src/plain.ts b/src/plain.ts",
+      "--- a/src/plain.ts",
+      "+++ b/src/plain.ts",
+      "@@ -1,2 +1,2 @@",
+      " one",
+      "-three",
+      "+UNO",
+    ].join("\n"));
+    expect(plain).toContain("上下文对不上");
+    expect(plain).not.toContain("去掉缩进后");
+    expect(await readFile(join(dir, "src", "drift.ts"), "utf8")).toBe(["  alpha", "beta"].join("\n") + "\n");
   });
 
   it("`\\ No newline at end of file` 打到文件末时真的不留换行", async () => {

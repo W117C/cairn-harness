@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { UsageLedgerPayload } from "../../../src/main/ipc-protocol";
 import { STR } from "../src/renderer/strings";
 import { UsageDashboard, usagePeriod, usageTokenLabel } from "../src/renderer/components/settings/UsageSection";
+import { readAppSurface } from "./helpers/app-surface";
 
 const data: Extract<UsageLedgerPayload, { ok: true }> = {
   ok: true, sessions: 3, workspaces: 2, skipped: 1, badLines: 2,
@@ -19,6 +18,18 @@ const data: Extract<UsageLedgerPayload, { ok: true }> = {
     activity: [{ day: "2026-10-01", sessions: 1, rounds: 1, toolSteps: 1 }, { day: "2026-10-24", sessions: 1, rounds: 1, toolSteps: 3 }],
   },
 };
+
+describe("usage dashboard 派生记忆", () => {
+  it("analytics/period 不变时不重跑汇总与模型排序", () => {
+    const src = readAppSurface();
+    expect(src).toContain("useMemo(() => analytics ? sumUsageMetrics(analytics.buckets) : null, [analytics])");
+    expect(src).toContain("useMemo(() => period ? [...period.models].sort(");
+    expect(src).toContain("const selectedDay = useMemo(() => days.find((day) => day.day === selected)");
+    expect(src).toContain("const maximum = useMemo(() => Math.max(1, ...days.map((day) => day.usageCount + day.rounds)), [days]);");
+    expect(src).toContain("const ticks = useMemo(() => [0, Math.round((days.length - 1) / 2), days.length - 1], [days.length]);");
+    expect(src).toContain("const offset = useMemo(() => (new Date(");
+  });
+});
 
 describe("usage dashboard", () => {
   it("filters 7/30/90 day windows without moving unknown dates into today or counting cache twice", () => {
@@ -39,9 +50,8 @@ describe("usage dashboard", () => {
     // 第 936 页：与用量环同一把尺（k/m），不再是中文紧凑写法「1.4万」
     expect(usageTokenLabel(14_000, 1)).toBe("14.0k");
     expect(usageTokenLabel(1_250_000, 1)).toBe("1.3m");
-    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/usage-dashboard-data.ts", import.meta.url)), "utf8");
-    expect(src).not.toContain('notation: "compact"');
-  });
+    // 旧紧凑写法全应用不许再有（第 1304 页分类迁移：这句是「全应用不得再有」类）。
+    expect(readAppSurface()).not.toContain('notation: "compact"');  });
 
   it("uses the scanner timezone for the calendar boundary, even if the renderer timezone differs", () => {
     const base = { ...data.analytics!, generatedAt: Date.UTC(2026, 9, 24, 23, 30) };
@@ -57,7 +67,7 @@ describe("usage dashboard", () => {
     expect(html).toContain("new-model");
     expect(html).toContain("未记录日期");
     expect(html).toContain("未记录模型");
-    expect(html).toContain("1 个会话无法读取");
+    expect(html).toContain("1 个任务无法读取");
     expect(html).toContain("2 行损坏记录");
     expect(html).toContain('aria-label="统计时间范围"');
     expect(html).toContain('aria-label="最近 30 天的每日用量"');
@@ -101,7 +111,7 @@ describe("usage dashboard", () => {
   it("does not turn sessions without usage or an older payload into measured zero", () => {
     const html = renderToStaticMarkup(<UsageDashboard data={{ ...data, totals: { ...data.totals, usageCount: 0 }, analytics: { ...data.analytics!, buckets: [], activity: [], sessionsWithUsage: 0, sessionsWithoutUsage: 2 } }} refreshing={false} error={null} onRefresh={() => undefined} />);
     expect(html).toContain("尚无用量记录");
-    expect(html).toContain("2 个会话没有上报用量");
+    expect(html).toContain("2 个任务没有上报用量");
     const older = renderToStaticMarkup(<UsageDashboard data={{ ...data, analytics: undefined }} refreshing={false} error={null} onRefresh={() => undefined} />);
     expect(older).toContain("详细统计暂不可用");
   });

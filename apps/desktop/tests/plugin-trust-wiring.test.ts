@@ -5,15 +5,16 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppPageSurface, readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppPageSurface, readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 describe("技能信任接线", () => {
   it("设置页开关传 name（不是 invoke）", () => {
     const pane = readAppPageSurface();
-    expect(pane).toContain("window.agent.pluginDecide(selected.name, next)");
-    expect(pane).not.toContain("pluginDecide(selected.invoke");
+    expect(pane).toContain("window.agent.pluginDecide(selected.name, next, props.workspace ?? undefined)");
+    // 否定断言读整个应用面：只看 AppPage 面，把信任开关搬进 settings/ 再改成 invoke 会空过。
+    expect(readAppSurface()).not.toContain("pluginDecide(selected.invoke");
   });
 
   it("主进程 decide 收工作区参数；快照按工作区缓存并在决议后作废", () => {
@@ -23,32 +24,36 @@ describe("技能信任接线", () => {
     expect(sh).toContain("if (pluginSnapshotWorkspace === ws) pluginSnapshot = null");
     expect(read("../../../src/main/ipc-protocol.ts")).toContain("pluginDecide(plugin: string, trusted: boolean, workspace?: string)");
     // 2026-10-21 批 133：workspace 参数不再任意直通——先过已登记根闸，再交给运行时。
-    const main = read("../src/main/index.ts");
+    const main = [read("../src/main/index.ts"), read("../src/main/plugin-ipc.ts")].join("\n");
     expect(main).toContain("resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext())");
     expect(main).toContain("handlePluginDecide(plugin as string, trusted as boolean, gate.workspace)");
     expect(main).not.toContain('String(workspace ?? "") || workspaceContext');
   });
 
   it("run 收束时快照带上 run 的工作区", () => {
-    expect(read("../../../src/main/agent-runner.ts")).toContain("setPluginSnapshot(rtNow.snapshot(), getLastWorkspace())");
+    expect(read("../../../src/main/agent-runner.ts")).toContain(
+      "finalizeRunPluginRuntime(rtNow, injectedToolNames, (snap) => setPluginSnapshot(snap, getLastWorkspace()))",
+    );
+    expect(read("../../../src/main/tool-gates.ts")).toContain("if (rtNow) saveSnapshot(rtNow.snapshot());");
   });
 
   it("技能抽屉按名字读正文，不再摆「待接」", () => {
     const pane = read("../src/renderer/components/SkillsPane.tsx");
-    expect(pane).toContain("window.agent.skillBody(selectedName)");
+    expect(pane).toContain("window.agent.skillBody(selectedName, props.workspace ?? undefined)");
     expect(pane).toContain('className="skill-body"');
-    expect(pane).not.toContain("快照不含正文");
-    expect(read("../src/renderer/styles.css")).toMatch(/\.skill-body\s*{/);
+    // 旧「快照不含正文」提示若搬进别的组件，读单文件会空过——读整个应用面。
+    expect(readAppSurface()).not.toContain("快照不含正文");
+    expect(readWorkbenchStyles()).toMatch(/\.skill-body\s*{/);
     expect(read("../../../src/main/ipc-protocol.ts")).toContain("skillBody(name: string, workspace?: string)");
     expect(read("../src/main/channels.ts")).toContain('skillBody: "agent:skill-body"');
   });
 
   it("插件技能行可读正文（按 /plugin:skill 拉，展开/收起）", () => {
     const pane = read("../src/renderer/components/PluginsPane.tsx");
-    expect(pane).toContain("window.agent.skillBody(invoke)");
+    expect(pane).toContain("window.agent.skillBody(invoke, props.workspace ?? undefined)");
     expect(pane).toContain('className="plugin-skill"');
     expect(pane).toContain("读正文");
-    expect(read("../src/renderer/styles.css")).toMatch(/\.plugin-skill \.skill-body/);
+    expect(readWorkbenchStyles()).toMatch(/\.plugin-skill \.skill-body/);
   });
 
   it("插件命令与技能同进斜杠补全", () => {

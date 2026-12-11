@@ -5,11 +5,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 import { pickedElementContext, pickedElementLabel } from "../src/renderer/picked-element";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const surface = readAppSurface();
 const composer = read("../src/renderer/components/Composer.tsx");
-const paneDock = read("../src/renderer/components/PaneDock.tsx");
+const browserPane = read("../src/renderer/components/BrowserPane.tsx");
 const drafts = read("../src/renderer/state/drafts.ts");
 
 describe("pickedElementLabel：只上短标签", () => {
@@ -46,7 +48,7 @@ describe("pickedElementContext：完整载荷只在发送时出现", () => {
 
 describe("接线：输入区只留 chip", () => {
   it("Composer 不再用 injectedAppend 整段 append；改收 injectedElement 并渲染 element-pill", () => {
-    expect(composer).not.toContain("injectedAppend");
+    expect(surface, "injectedAppend 旧字段全应用已删").not.toContain("injectedAppend");
     expect(composer).toContain("injectedElement?: PickedElementSignal");
     const pill = read("../src/renderer/components/ElementPill.tsx");
     expect(composer).toContain("<ElementPill");
@@ -56,9 +58,9 @@ describe("接线：输入区只留 chip", () => {
   });
 
   it("状态层只发信号，不拼文本；浏览器状态行也只报短标签", () => {
-    expect(drafts).not.toContain("HTML 片段：${r.snippet}");
+    expect(surface, "旧拼法「HTML 片段：${r.snippet}」全应用已删").not.toContain("HTML 片段：${r.snippet}");
     expect(drafts).toContain("setInjectedElement({ ...r, label, seq: elementSeqRef.current })");
-    expect(paneDock).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
-    expect(paneDock).not.toContain("setNotice(`已选中：${r.selector}`)");
+    expect(browserPane).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
+    expect(surface, "旧回执「已选中：<selector>」全应用已删").not.toContain("setNotice(`已选中：${r.selector}`)");
   });
 });

@@ -24,7 +24,7 @@ export function userMessageCopy(text: string, attachments?: readonly CopyAttachm
  *
  *  思考正文**不进导出**（thinking_delta 是模型自言自语，与导出面"只收对话正文"的既定口径一致）。 */
 export function transcriptMarkdown(events: readonly AgentEvent[], title: string): string {
-  const head = title.trim() === "" ? "未命名会话" : title.trim();
+  const head = title.trim() === "" ? "未命名任务" : title.trim();
   const parts: string[] = [`# ${head}`];
   // 未结的 delta 桶：callId → 累计正文。落定时才决定要不要成段（空文本 = 只想过没说，不出段）。
   let pending = new Map<string, string>();
@@ -74,5 +74,5 @@ export function transcriptFileName(title: string): string {
     .trim()
     .slice(0, 80)
     .trim();
-  return `${cleaned === "" ? "会话" : cleaned}.md`;
+  return `${cleaned === "" ? "任务" : cleaned}.md`;
 }

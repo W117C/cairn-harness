@@ -3,13 +3,15 @@ import type { AutonomySession, PermissionRule } from "../permissions";
 import type { ArmKey } from "../routing/bandit";
 import type { ModelSpec, ModelTier } from "../providers/registry";
 import type { CompactionConfig, Summarizer } from "./compaction";
-import type { FrozenStage, PluginAgentRoleDef } from "./sequencer";
+import type { FrozenStage, PluginAgentRoleDef } from "./stage-roles";
 import type { StuckConfig, StuckTurn } from "./stuck";
 import type { VerifyHook } from "./verify";
+import type { ImpactGraph } from "./impact/index";
 import type { HookEngine } from "./plugins/hooks";
 import type { WorkerModel } from "./worker-model";
 import type { WorkerPrice } from "./orchestrator-join";
 import type { WorkerShellRunner } from "./worker-shell-tools";
+import type { MemoryAuthority, MemoryPrincipal } from "./memory/principal";
 
 export interface SpawnArgs {
   task?: unknown;
@@ -104,10 +106,26 @@ export interface WorkerHandle {
   editAnchors: Map<string, number[]>;
   /** M3b：worker diff 静态快筛结果缓存（gate 二次确认判定用）。 */
   lastFindings: SecurityFinding[];
+  /** 第 1074 页：本 worker 落地写过的文件集（`tool_result.changedPaths` 的累积）。
+   *  合并时点的语义冲突雷达拿它当「对方改了哪些文件」的取料面；与 snapshots 同族，
+   *  内存态、随 handle 生命周期释放，不落第二事实源（事件流里的 changedPaths 才是原文）。 */
+  touchedFiles: Set<string>;
   /** worker 自身事件（内存态，上下文组装源；与主流 JSONL 解耦——重放主流后投影一致）。 */
   events: AgentEvent[];
   usage: { inputTokens: number; outputTokens: number };
   toolStats: Record<string, number>;
+  // ── 收尾协议（2026-11-19 写入点全图裁定，见下）────────────────────────────────
+  // 这不是单调阶段机，是**带逆向边的重入协议**——五个布尔是三道独立闸，不是三个阶段：
+  //   finished        = finishInner 已进入（重入门）
+  //   terminalResolved = 等待方已放行（sequencer 同步点；spawn 回滚路径**合法地永不置位**——
+  //                      没有 agent_spawned 就没有等待者，见 orchestrator.ts spawn 回滚：finished+closed 同置）
+  //   closed          = 终态事件全部落完（进程退出闸；activeCount/waitAll 等它）
+  // 两条**合法逆向边**（枚举化会非法化它们，这就是"布尔汤→枚举"被撤回的原因）：
+  //   ① worker-merge.ts 评审重启：finished=false + terminalResolved=false + terminalStatus/lastResult
+  //      一并清掉——旧终态不再算数，重启后等待方必须等这一轮的真 result；
+  //   ② worker-finish.ts finishInner 重入：closed=false（上一次收尾的落完标记随重启作废）。
+  // 异常路径由判卷钉住：收尾中途抛错也必须放行等待方（mutate-verify 表 597 行那条），
+  // 否则 sequencer 在没有超时的等待上永挂。
   finished: boolean;
   /** 终态**值**已可取（lastResult 挂上 / waiters 已解）的那一刻才置真。
    *  与 finished 不是同义反复：finishInner 开头就置 finished=true，但 done 分支在此之前还要
@@ -205,12 +223,19 @@ export interface OrchestratorOptions {
   workspace: string;
   /** 父会话权限档（单调继承基准）。 */
   parentMode: AgentPermissionMode;
+  /** 父 run 的受信记忆主体与权威；只作编排器持有，不由 agentId 推导。 */
+  memoryPrincipal?: MemoryPrincipal;
+  memoryAuthority?: MemoryAuthority;
   /** 主流事件管线（落盘 + onEvent 推送同路，M1b 坑十八口径）。 */
   emit: (e: AgentEvent) => Promise<void>;
   /** B1 语义合并闸：把「声明要写这批 glob」换算成「实际会波及哪些文件」（仓库相对路径）。
    *  缺省 undefined = 零行为（只有既有 glob 租约求交，spawn 流程与事件字节完全不变）。
    *  抛错 = 记 warn 并降级为「仅 glob 判定」——语义闸是额外探测器，不得把 spawn 炸掉。 */
   semanticLease?: (resources: string[]) => Promise<string[]>;
+  /** 第 1074 页：合并时点的符号级冲突雷达（影响面图注入口，照 semanticLease 先例）。
+   *  缺省 undefined = 零行为：既有合并事件流逐字节不变。buildGraph 抛错/返回 null ⇒
+   *  fail-open（warn 出声，绝不挡合并——护栏不能把交付拦死）。 */
+  conflictRadar?: { buildGraph: () => Promise<ImpactGraph | null> };
   /** worker 模型解析（演示/验收通道注入脚本模型）；缺省 = defaultModelSpec 或 GLM 暗卷（需对应凭据）。 */
   modelFor?: (args: SpawnArgs) => WorkerModel | undefined;
   /** 父会话选定的真实模型档位（未开路由且无 modelFor 注入时 worker 沿用父会话同家同档，不偷切 GLM）。 */
@@ -244,6 +269,10 @@ export interface OrchestratorOptions {
   approvalTimeoutMs?: number;
   /** M5c 竞速收敛超时（缺省 120s；测试注入短值以验「超时必收杀候选」，不放宽生产语义）。 */
   raceDeadlineMs?: number;
+  /** 环同步等待终态的超时（缺省 120s）：pipeline/supervise 环 worker 卡 stuck 时，sequencer 等待
+   *  在此时限收束成 timeout 点名出口，不再把父 turn 无限挂住（PROGRESS 第 1393 页第 15 条）；
+   *  测试注入短值以验「环超时不假装成功」。waitForAgents 不受此值影响（它有自己的 timeoutMs 口径）。 */
+  ringTimeoutMs?: number;
   /** M3b 产出代码安全模式（§11.6 三档，缺省 report）：off 不跑 / report 只标 / gate critical|high 红标 + 二次确认。 */
   safeMode?: "off" | "report" | "gate";
   // ---- M3c ----

@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mergeAssistantDeltas, type AgentEvent, type AssistantDeltaEvent, type ToolCallEvent, type UsageEvent } from "../src/events";
 import type { ProviderMessage, ProviderToolSpec } from "../src/providers";
 import { chatCompletionsEndpoint, streamOpenAI } from "../src/providers/openai";
+import { normalizeStopReason, truncationOf } from "../src/providers/stop-reason";
 import { streamAnthropic } from "../src/providers/anthropic";
 import { streamGemini } from "../src/providers/gemini";
 import {
@@ -59,6 +61,15 @@ function callsOf(events: AgentEvent[]): ToolCallEvent[] {
 }
 function usageOf(events: AgentEvent[]): UsageEvent | undefined {
   return events.find((e): e is UsageEvent => e.type === "usage");
+}
+
+/** 捕获拨号 URL 的假 fetch（端点归一判卷用）：转发给 stubFetch 回放。 */
+function urlCapturingFetch(seen: { url: string }, lines: string[]): typeof fetch {
+  const base = stubFetch(lines);
+  return (async (url: unknown, init?: RequestInit) => {
+    seen.url = String(url);
+    return base(url as string, init);
+  }) as unknown as typeof fetch;
 }
 
 describe.each([
@@ -133,6 +144,48 @@ describe("OpenAI 兼容网关的 baseURL 归一", () => {
     };
     await collect(streamOpenAI(USER, { apiKey: "test", baseURL: "https://example.test/v1", fetchImpl: stubFetch as unknown as typeof fetch }, [SPEC]));
     expect(seen).toBe("https://example.test/v1/chat/completions");
+  });
+});
+
+describe("端点归一：带版本尾缀的 baseURL 不再拼出 /v1/v1（配置示例那样填的必然翻车形状）", () => {
+  it("openai：带 query 的完整端点原样返回，/chat/completions 只拼到 pathname、query 不动", () => {
+    expect(chatCompletionsEndpoint("https://host/openai/deployments/x/chat/completions?api-version=2024-02-01"))
+      .toBe("https://host/openai/deployments/x/chat/completions?api-version=2024-02-01");
+    expect(chatCompletionsEndpoint("https://host/v1?api-version=1"))
+      .toBe("https://host/v1/chat/completions?api-version=1");
+    expect(chatCompletionsEndpoint("https://host/v1/?api-version=1"))
+      .toBe("https://host/v1/chat/completions?api-version=1");
+  });
+
+  it("anthropic：baseURL 已带 /v1 时只补 /messages；尾斜杠不拼出双斜杠；完整端点原样；缺省值不变", async () => {
+    const lines = await loadLines("anthropic/text-stream.sse");
+    const seen = { url: "" };
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1///", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", baseURL: "https://api.example.com/v1/messages", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.example.com/v1/messages");
+    await collect(streamAnthropic(USER, { apiKey: "test", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("gemini：baseURL 已带 /v1beta 时只补 /models/…；尾斜杠不拼双斜杠；完整端点原样；缺省值不变", async () => {
+    const lines = await loadLines("gemini/text-stream.sse");
+    const seen = { url: "" };
+    const tail = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/v1beta", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: "https://api.example.com/v1beta///", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", baseURL: `https://api.example.com${tail}`, model: "custom-model", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://api.example.com${tail}`);
+    await collect(streamGemini(USER, { apiKey: "test", fetchImpl: urlCapturingFetch(seen, lines) }));
+    expect(seen.url).toBe(`https://generativelanguage.googleapis.com${tail}`);
   });
 });
 
@@ -299,7 +352,7 @@ describe("M5b/M6 provider 档位表", () => {
 
 /* DeepSeek 预设（2026-10-25 升一等家）：钉的是「这家与别家不一样」的三件事——
    ① 永远显式 thinking 开关（V4.1 服务端默认开，不表态＝开）；
-   ② effort 按官方形状放 thinking.reasoning_effort，顶层 reasoning_effort 不发；
+   ② effort 使用顶层 reasoning_effort；
    ③ usage 缓存命中读数认 prompt_cache_hit_tokens 旧字段兜底（官方文档：与 cached_tokens 同值）。 */
 describe("DeepSeek 预设 wire 形状", () => {
   const capture = async (opts: {
@@ -352,7 +405,7 @@ describe("DeepSeek 预设 wire 形状", () => {
     const r = await capture({});
     expect(r.url).toBe("https://api.deepseek.com/chat/completions");
     expect(r.bodies[0]!.thinking).toEqual({ type: "disabled" });
-    expect("reasoning_effort" in r.bodies[0]!).toBe(false); // 顶层是 OpenAI 家的形状，这家不发
+    expect("reasoning_effort" in r.bodies[0]!).toBe(false);
     expect(r.bodies[0]!.stream_options).toEqual({ include_usage: true }); // 流式计量不丢
     expect(r.bodies[0]!.model).toBe("deepseek-flash");
     // 官方文档点名的雷区字段一个都不发：tool_choice 的 required/具名在 thinking 模式 400；
@@ -362,10 +415,10 @@ describe("DeepSeek 预设 wire 形状", () => {
     expect("presence_penalty" in r.bodies[0]!).toBe(false);
   });
 
-  it("② 档位在场 ⇒ thinking enabled 且 effort 在 thinking 对象里（官方形状），无顶层字段", async () => {
+  it("② 档位在场 ⇒ thinking enabled 且顶层 reasoning_effort 生效", async () => {
     const r = await capture({ reasoningEffort: "low" });
-    expect(r.bodies[0]!.thinking).toEqual({ type: "enabled", reasoning_effort: "low" });
-    expect("reasoning_effort" in r.bodies[0]!).toBe(false);
+    expect(r.bodies[0]!.thinking).toEqual({ type: "enabled" });
+    expect(r.bodies[0]!.reasoning_effort).toBe("low");
   });
 
   it("③ usage 缓存命中：prompt_cache_hit_tokens（旧字段）与 cached_tokens 同样被读到", async () => {
@@ -422,10 +475,270 @@ describe("DeepSeek 预设 wire 形状", () => {
 
 /* 预算侧的模型解析（双态 + 保守）：路由用 resolveModel（未知即抛），预算用 findSpecByNameOrId
    （查不到就走缺省帽），两者用途不同故行为不同。 */
+describe("空 tool_calls 帧不得关掉流内重试", () => {
+  // 实测：首帧带 `tool_calls: []`、随后连接中断 ⇒ 旧写法 `if (delta?.tool_calls) emitted = true`
+  // （空数组是 truthy）把 emitted 置真，流内重试门 `if (emitted || ...) throw err` 于是**永久关掉**
+  // 这一轮的重放机会。空帧什么都没产出，不该算「已经吐过东西」。
+  it("首帧空 tool_calls + 随后断流 ⇒ 仍然重放一次并成功", async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits += 1;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (hits === 1) {
+        res.write("data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [] } }] }) + "\n\n");
+        setTimeout(() => res.destroy(), 20);
+        return;
+      }
+      res.write("data: " + JSON.stringify({ choices: [{ delta: { content: "重放成功" } }] }) + "\n\n");
+      res.write("data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] }) + "\n\n");
+      res.write("data: [DONE]\n\n");
+      res.end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const evs = await collect(streamOpenAI(USER, {
+        apiKey: "k",
+        baseURL: "http://127.0.0.1:" + String(port),
+      }, []));
+      expect(hits, "断流后没有重放（空 tool_calls 帧把重试门关了）").toBe(2);
+      const text = evs.filter((e): e is AssistantDeltaEvent => e.type === "assistant_delta").map((e) => e.text).join("");
+      expect(text, "重放那一轮的内容没出来").toContain("重放成功");
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
+describe("Gemini usage：candidates 与 thoughts 两路各自累计", () => {
+  // 实测形状：帧 A {candidates:10, thoughts:5} → output 应为 15；帧 B（末帧）只带 {candidates:20}，
+  // thoughts 缺席。旧写法 `(candidates ?? 0) + (thoughts ?? 0) || output` 把「没上报」当成 0
+  // ⇒ 20 覆盖掉累计好的 15，思考量被抹。两路必须各自记住最近一次上报的累计值。
+  it("末帧缺 thoughtsTokenCount 时不得抹掉已累计的思考量", async () => {
+    const usageOf = (events: AgentEvent[]): UsageEvent | undefined =>
+      events.find((e): e is UsageEvent => e.type === "usage");
+    const frame = (u: Record<string, number>, text?: string): string =>
+      "data: " + JSON.stringify({
+        candidates: [{ content: { parts: text === undefined ? [] : [{ text }] }, ...(text === undefined ? { finishReason: "STOP" } : {}) }],
+        usageMetadata: u,
+      });
+    const events = await collect(streamGemini(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        frame({ promptTokenCount: 7, candidatesTokenCount: 10, thoughtsTokenCount: 5 }, "ok"),
+        frame({ promptTokenCount: 7, candidatesTokenCount: 20 }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, []));
+    const usage = usageOf(events);
+    expect(usage, "没有 usage 事件").toBeDefined();
+    expect(usage?.outputTokens, "思考量被末帧抹掉了").toBe(25);
+  });
+});
+
+describe("OpenAI usage 缺报：没上报不折成 0（与 anthropic/gemini 同口径）", () => {
+  // PROGRESS 2026-12-11 第 1393 页第 11 条：usage 把「没上报」折成 0，按 0 计价。
+  // 兼容网关只报 total_tokens、不报 prompt/completion 时，旧写法得到 {input:0, output:0}
+  // 的假零事件——消费方（loop/orchestrator/budget）按真实零累加、按零计价。
+  // anthropic/gemini 早已是「两路主分块都缺报 ⇒ 不发 usage 事件」；这里钉 openai 对齐同一口径：
+  // 双路缺报 ⇒ 无 usage 事件；任一路在场 ⇒ 发事件，缺报路不落 0（字段缺席）。只报 total 时两路都不编造拆分。
+  const streamOnce = (usageJson: string): Promise<AgentEvent[]> =>
+    collect(streamOpenAI(USER, { apiKey: "test", fetchImpl: stubFetch([
+      'data: {"choices":[{"delta":{"content":"hi"}}]}',
+      `data: {"usage":${usageJson}}`,
+      "data: [DONE]",
+      "",
+    ]) }, []));
+
+  it("只报 total_tokens（prompt/completion 全缺）⇒ 不发 usage 事件（不出现 input=0&output=0 假零）", async () => {
+    const events = await streamOnce('{"total_tokens":42}');
+    expect(usageOf(events), "双路缺报却发出了 usage 事件（假零）").toBeUndefined();
+  });
+
+  it("usage 对象在场但两路皆空 ⇒ 不发 usage 事件", async () => {
+    const events = await streamOnce("{}");
+    expect(usageOf(events), "空 usage 对象却发出了 usage 事件").toBeUndefined();
+  });
+
+  it("anthropic/Gemini 任一路缺报同样不发事件（同形缺报折 0 一并修）", async () => {
+    // anthropic：message_start 只带 input_tokens、流里从不带 output_tokens —— 旧写法发 {input:11, output:0}。
+    const anthro = await collect(streamAnthropic(USER, { apiKey: "test", fetchImpl: stubFetch([
+      'data: {"type":"message_start","message":{"id":"msg_x","usage":{"input_tokens":11}}}',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+      'data: {"type":"message_stop"}',
+      "",
+    ]) }));
+    expect(usageOf(anthro), "anthropic output 缺报却发出了 usage 事件（旧写法的假零输出）").toBeUndefined();
+    // gemini：usageMetadata 只带 promptTokenCount、从不带 candidates/thoughts —— 旧写法发 {input:9, output:0}。
+    const gem = await collect(streamGemini(USER, { apiKey: "test", fetchImpl: stubFetch([
+      "data: " + JSON.stringify({ candidates: [{ content: { parts: [{ text: "hi" }] } }], usageMetadata: { promptTokenCount: 9 } }),
+      "data: " + JSON.stringify({ candidates: [{ content: { parts: [] }, finishReason: "STOP" }] }),
+      "data: [DONE]",
+      "",
+    ]) }));
+    expect(usageOf(gem), "gemini output 缺报却发出了 usage 事件（旧写法的假零输出）").toBeUndefined();
+  });
+
+  it("双报的正常帧逐字不变（input/output 原样，旧行为护栏）", async () => {
+    const events = await streamOnce('{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}');
+    const usage = usageOf(events);
+    expect(usage?.inputTokens).toBe(100);
+    expect(usage?.outputTokens).toBe(5);
+  });
+
+  it("只报 prompt 不报 completion ⇒ 不发 usage 事件（缺报不折 0、也不发半截事件）", async () => {
+    // 半截事件会被消费方裸算术（usage += e.inputTokens）读成 undefined 毒成 NaN，
+    // 所以与 anthropic/gemini 同口径：双路齐备才发，缺一不发。
+    const events = await streamOnce('{"prompt_tokens":100}');
+    expect(usageOf(events), "completion 缺报却发出了 usage 事件").toBeUndefined();
+  });
+
+  it("只报 completion 不报 prompt ⇒ 不发 usage 事件（缺报不折 0、也不发半截事件）", async () => {
+    const events = await streamOnce('{"completion_tokens":7}');
+    expect(usageOf(events), "prompt 缺报却发出了 usage 事件").toBeUndefined();
+  });
+
+  it("真零上报不被误杀：prompt_tokens/completion_tokens 显式 0 ⇒ 仍发事件且为 0", async () => {
+    const events = await streamOnce('{"prompt_tokens":0,"completion_tokens":0}');
+    const usage = usageOf(events);
+    expect(usage, "显式上报 0 是真零，不是缺报").toBeDefined();
+    expect(usage?.inputTokens).toBe(0);
+    expect(usage?.outputTokens).toBe(0);
+  });
+});
+
+
+describe("停止原因词表：Gemini 官方枚举必须认得", () => {
+  // 2026-12-10 实测：表里把 `SPII` 写成 `spi`，而归一会先小写 ⇒ `"SPII"`→`"spii"` 与 `"spi"`
+  // 永远不相等 ⇒ 这条键没有任何上游能命中，被内容策略拦下的一轮退化成 unknown（零证据）。
+  it("SPII / IMAGE_SAFETY / LANGUAGE 判为内容拦停（不再退化成 unknown）", () => {
+    for (const raw of ["SPII", "IMAGE_SAFETY", "LANGUAGE"]) {
+      expect(normalizeStopReason(raw), raw + " 必须是 content_blocked").toBe("content_blocked");
+      expect(truncationOf(raw), raw + " 必须产出截断证据").toBe("content_blocked");
+    }
+  });
+
+  it("大小写不敏感：spii / Spii 同样命中", () => {
+    for (const raw of ["spii", "Spii", "  SPII  "]) {
+      expect(normalizeStopReason(raw)).toBe("content_blocked");
+    }
+  });
+
+  it("词表里不该再有命不中的死键：`spi` 不再被认（那是拼写错误的残余）", () => {
+    expect(normalizeStopReason("spi")).toBe("unknown");
+  });
+
+  it("既有映射逐字不变（回归护栏）", () => {
+    expect(normalizeStopReason("MAX_TOKENS")).toBe("output_budget");
+    expect(normalizeStopReason("STOP")).toBe("completed");
+    expect(normalizeStopReason("SAFETY")).toBe("content_blocked");
+    expect(normalizeStopReason("tool_use")).toBe("tool_use");
+    // 未分类的两种：故意仍是 unknown（不把一种坏说成另一种坏）
+    expect(normalizeStopReason("MALFORMED_FUNCTION_CALL")).toBe("unknown");
+    expect(normalizeStopReason("OTHER")).toBe("unknown");
+  });
+});
+
+describe("非流式请求也走静默窗口（不是总时长死线）", () => {
+  // 2026-12-10 实测动因：`res.json()` 一次性吃掉整个正文，期间从不 `guard.bump()` ⇒ 停滞看门狗
+  // 在这个分支上退化成总时长死线。实测（头立刻回、正文每 100ms 滴一滴共约 1s、stallTimeoutMs=300）：
+  // 流式 836ms 正常收完，非流式 311ms 抛「300ms 内无任何数据」——字节一直在流。
+  // 默认窗口 60s，而真调用者是压缩摘要器（长任务唯一的存活通道）。
+  it("慢但持续有数据：非流式不得判停滞", async () => {
+    const body = JSON.stringify({ id: "x", choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      let i = 0;
+      const timer = setInterval(() => {
+        if (i >= body.length) { clearInterval(timer); res.end(); return; }
+        res.write(body.slice(i, i + 20));
+        i += 20;
+      }, 30);
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const events = await collect(streamOpenAI(USER, {
+        apiKey: "k",
+        baseURL: "http://127.0.0.1:" + String(port),
+        stream: false,
+        stallTimeoutMs: 150,
+      }, []));
+      // 正文约 130 字节 / 每滴 20 字节 / 每 30ms 一滴 ⇒ 总时长 > 150ms，但任何单次静默都 < 150ms。
+      expect(deltasOf(events).map((d) => d.text).join("")).toBe("ok");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe("OpenAI 兼容：tool_calls 增量缺 index（第三方网关实测形状）", () => {
+  // 2026-12-10 实测复现：规范要求 tool_call 增量必须带 index，但第三方 OpenAI 兼容网关会省掉它。
+  // 旧写法 `pending2.get(tc.index)` 让两个并发调用同落进 `undefined` 这个键 ⇒ 参数互相拼接
+  // ⇒ parseArgs 抛「Unexpected non-whitespace character after JSON」⇒ 整轮工具调用全丢。
+  // 这里钉的是**协议容错**，不是某个网关的私有形状：缺 index 时仍须按 id 分槽。
+  const payload = (id: string, path: string): string =>
+    "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ id, function: { name: "read_file", arguments: JSON.stringify({ path }) } }] } }] });
+
+  it("两个并发调用各成一帧、都没有 index：必须产出两条、参数不串", async () => {
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        payload("c1", "a.ts"),
+        payload("c2", "b.ts"),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    const calls = callsOf(events);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => c.args)).toEqual([{ path: "a.ts" }, { path: "b.ts" }]);
+    expect(calls.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+
+  it("同一次调用的参数分多帧、只有首帧带 id：仍须拼成一条完整的工具调用", async () => {
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ id: "c1", function: { name: "read_file", arguments: '{"pa' } }] } }] }),
+        "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ function: { arguments: 'th":"a.ts"}' } }] } }] }),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    const calls = callsOf(events);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args).toEqual({ path: "a.ts" });
+  });
+
+  it("带 index 的规范形状逐字不变（顺序与参数都不受影响）", async () => {
+    const framed = (index: number, id: string, path: string): string =>
+      "data: " + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, id, function: { name: "read_file", arguments: JSON.stringify({ path }) } }] } }] });
+    const events = await collect(streamOpenAI(USER, {
+      apiKey: "test",
+      fetchImpl: stubFetch([
+        framed(1, "c2", "b.ts"),
+        framed(0, "c1", "a.ts"),
+        "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+        "data: [DONE]",
+        "",
+      ]),
+    }, [SPEC]));
+    // 按 index 升序吐出：0 在前（既有契约）
+    expect(callsOf(events).map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+});
+
 describe("findSpecByNameOrId（档位 id 与 provider 模型名双态，重复取最小窗口）", () => {
   it("id 与 model 名都认；未知 / 空 → undefined", () => {
-    expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-strong")?.ctxWindow).toBe(256_000);
-    expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-5.2-pro")?.ctxWindow).toBe(256_000);
+    expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-strong")?.ctxWindow).toBe(1_000_000);
+    expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-5.3")?.ctxWindow).toBe(1_000_000);
+    // 反向哨兵：不存在的 -pro 后缀不许再被解析成一条真模型
+    expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "glm-5.2-pro")).toBeUndefined();
     expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "gpt-4o")?.id).toBe("openai-standard");
     expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "no-such-model")).toBeUndefined();
     expect(findSpecByNameOrId(DEFAULT_MODEL_TABLE, "")).toBeUndefined();

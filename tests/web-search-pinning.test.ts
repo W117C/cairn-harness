@@ -178,8 +178,8 @@ describe("搜索连接必须使用已校验的地址快照", () => {
     const dir = await config("https://search.example/api?q={query}");
     const result = await makeWebSearch({ resolveHost: async () => ["8.8.8.8"] }).run({ query: "x" }, { workspace: dir });
     expect(result.ok).toBe(false);
-    expect(result.output).toContain("web_search: 响应内容解码失败");
-    expect(result.output).not.toContain("web_fetch:");
+    expect(result.output).toContain("web_search 失败: 响应内容解码失败");
+    expect(result.output).not.toContain("web_fetch");
   });
 
   it.each([200, 302])("真实 HTTP 本地端点在显式许可后保留原 Host，并正确处理 HTTP %s", async (status) => {

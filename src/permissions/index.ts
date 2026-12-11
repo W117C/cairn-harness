@@ -56,6 +56,7 @@ export {
   downgradeSuggestion,
   toolTableFor,
   scopeKey,
+  webFetchHostOfUrl,
   isNetworkCommandCall,
   isSideEffectTool,
   isWriteCall,

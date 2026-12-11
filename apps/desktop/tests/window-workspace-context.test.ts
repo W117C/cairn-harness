@@ -74,6 +74,103 @@ describe("窗口工作区归属", () => {
     expect(context.run(owner, () => context.require())).toBe("A");
   });
 
+  // 2026-12-03 验收复现：select 只改 entry.workspace，run() 入栈的 call.workspace 仍是旧值。
+  // 同一 invocation 里的 setWorkspaceContext 成功分支因此读到旧快照（首开装空、切 B 装 A）。
+  it("同一 run 里首开 select A 后 current()=A", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, async () => {
+      expect((await context.select("A")).ok).toBe(true);
+      expect(context.current()).toBe("A");
+    });
+  });
+
+  it("同一 run 里 select A→B 后 current()=B", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, async () => {
+      await context.select("A");
+      expect((await context.select("B")).ok).toBe(true);
+      expect(context.current()).toBe("B");
+    });
+  });
+
+  it("同一 run 里 select(\"\") 后 current()=null", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, async () => {
+      await context.select("A");
+      expect((await context.select("")).ok).toBe(true);
+      expect(context.current()).toBeNull();
+    });
+  });
+
+  it("失败 select 不改当前快照", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path === "A" ? path : null);
+    const owner = {};
+    await context.run(owner, async () => {
+      await context.select("A");
+      expect((await context.select("/bad")).ok).toBe(false);
+      expect(context.current()).toBe("A");
+    });
+  });
+
+  it("跨两次 run：第二次入栈读到 A 后 select(\"\") 立即清空，下一次 run 仍 null", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, () => context.select("A"));
+    const second = await context.run(owner, async () => {
+      const atEntry = context.current();
+      const cleared = await context.select("");
+      return { atEntry, cleared, after: context.current() };
+    });
+    expect(second.atEntry).toBe("A");
+    expect(second.cleared.ok).toBe(true);
+    expect(second.after).toBeNull();
+    expect(context.run(owner, () => context.current())).toBeNull();
+  });
+
+  it("跨两次 run：失败 select 保留 A，随后 select(\"\") 清空，下一次 run 仍 null", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path === "A" ? path : null);
+    const owner = {};
+    await context.run(owner, () => context.select("A"));
+    const second = await context.run(owner, async () => {
+      const bad = await context.select("/bad");
+      const afterBad = context.current();
+      const cleared = await context.select("");
+      return { bad, afterBad, cleared, after: context.current() };
+    });
+    expect(second.bad.ok).toBe(false);
+    expect(second.afterBad).toBe("A");
+    expect(second.cleared.ok).toBe(true);
+    expect(second.after).toBeNull();
+    expect(context.run(owner, () => context.current())).toBeNull();
+  });
+
+  it("过期 select 不改当前快照：老调用仍 null，成功的新调用仍 new", async () => {
+    const slow = deferred<string | null>();
+    const context = new WindowWorkspaceContext(async (path) => path === "slow" ? slow.promise : path);
+    const owner = {};
+
+    const old = await context.run(owner, async () => {
+      const pending = context.select("slow"); // 本调用入栈时快照为 null
+      const fresh = await context.run(owner, async () => {
+        const selected = await context.select("new");
+        return { selected, current: context.current() };
+      });
+      slow.resolve("old");
+      const stale = await pending;
+      return { fresh, stale, current: context.current() };
+    });
+
+    expect(old.fresh.selected.ok).toBe(true);
+    expect(old.fresh.current).toBe("new");
+    expect(old.stale.ok).toBe(false);
+    expect(old.current).toBeNull();
+    // 失败的老 select 也没污染窗口的当前值。
+    expect(context.run(owner, () => context.current())).toBe("new");
+  });
+
   it("关窗使未完成的校验失效，不把旧工作区复活", async () => {
     const slow = deferred<string | null>();
     const context = new WindowWorkspaceContext(() => slow.promise);

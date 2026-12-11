@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Field } from "../settings-ui";
+import { Button, Card, ErrorBanner, ListRow } from "../ui";
 import { STR } from "../../strings";
 import "./integrations.css";
 
@@ -86,22 +87,30 @@ export function parseStringArray(raw: string): string[] {
 
 export function IntegrationFeedback({ error, notice }: { error: string | null; notice?: string | null }): React.JSX.Element {
   return <>
-    {error && <div className="integrations-feedback error" role="alert">{error}</div>}
+    {error && <ErrorBanner summary={error} />}
     {notice && <div className="integrations-feedback" role="status">{notice}</div>}
   </>;
 }
 
-export function IntegrationToolbar({ title, description, headingRef, children }: {
-  title: string; description: string; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
+export function IntegrationToolbar({ title, headingRef, children }: {
+  title: string; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
 }): React.JSX.Element {
   return (
     <header className="integrations-toolbar">
       <div>
         <h2 tabIndex={-1} ref={headingRef}>{title}</h2>
-        <p>{description}</p>
       </div>
       {children}
     </header>
+  );
+}
+
+/** 列表卡：hooks / mcp 共用同一种卡片 + 行，不再各写一套列表边框。 */
+export function IntegrationList({ ariaLabel, children }: { ariaLabel: string; children: ReactNode }): React.JSX.Element {
+  return (
+    <Card className="ui-list-card">
+      <ul className="ui-list" aria-label={ariaLabel}>{children}</ul>
+    </Card>
   );
 }
 
@@ -110,15 +119,13 @@ export function IntegrationItem({ title, secondary, status, icon, onOpen }: {
 }): React.JSX.Element {
   return (
     <li>
-      <button type="button" className="integrations-item" onClick={onOpen}>
-        <span className="integrations-item-icon" aria-hidden="true">{icon}</span>
-        <span className="integrations-item-main">
-          <span className="integrations-item-title">{title}</span>
-          {secondary && <span className="integrations-item-secondary">{secondary}</span>}
-        </span>
-        {status}
-        <ChevronRight size={16} className="integrations-chevron" aria-hidden="true" />
-      </button>
+      <ListRow
+        title={title}
+        {...(secondary === undefined ? {} : { desc: secondary })}
+        icon={icon}
+        status={<>{status}<ChevronRight size={16} className="integrations-chevron" aria-hidden="true" /></>}
+        onOpen={onOpen}
+      />
     </li>
   );
 }
@@ -129,9 +136,9 @@ export function IntegrationSubview({ title, onReturn, backLabel, busy, children 
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titleRef.current?.focus(); }, [title]);
   return <>
-    <button type="button" className="mini-btn integrations-back" onClick={onReturn} disabled={busy}>
+    <Button tone="ghost" className="integrations-back" onClick={onReturn} disabled={busy}>
       <ArrowLeft size={14} aria-hidden="true" />{backLabel}
-    </button>
+    </Button>
     <h2 className="integrations-title" tabIndex={-1} ref={titleRef}>{title}</h2>
     {children}
   </>;
@@ -141,7 +148,7 @@ export function IntegrationPath({ path, onReload }: { path: string; onReload: ()
   return (
     <footer className="integrations-path">
       <span><span>{STR.integrations.configFile}</span><code>{path}</code></span>
-      <button type="button" className="mini-btn" onClick={onReload}>{STR.integrations.reload}</button>
+      <Button onClick={onReload}>{STR.integrations.reload}</Button>
     </footer>
   );
 }
@@ -156,7 +163,9 @@ export function IntegrationInput({ label, value, onChange, placeholder, options,
   multiline?: boolean;
 }): React.JSX.Element {
   const id = useId();
-  const attrs = { id, value, "aria-describedby": hint ? id + "-hint" : undefined };
+  // 2026-11-16（移植 R4 B 档）：格式 hint 收进 title（hover）＋视觉隐藏 small——常驻小字让位给布局，
+  // 读屏经 aria-describedby 仍读得到，鼠标悬停可见全文。覆盖 mcp.args/headers/env/tools、hooks.matcher/exec。
+  const attrs = { id, value, title: hint, "aria-describedby": hint ? id + "-hint" : undefined };
   return (
     <div className="integrations-field">
       <label htmlFor={id}>{label}</label>
@@ -168,7 +177,7 @@ export function IntegrationInput({ label, value, onChange, placeholder, options,
         : <input {...attrs} type="text" spellCheck={false} placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)} />}
       </Field>
-      {hint && <small id={id + "-hint"}>{hint}</small>}
+      {hint && <small id={id + "-hint"} className="integrations-hint-sr">{hint}</small>}
     </div>
   );
 }

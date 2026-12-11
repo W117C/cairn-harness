@@ -10,11 +10,12 @@
 //
 // 判据钉的是**刻度值**与**接线**（hover 用 hover 刻度、选中用 selected 刻度），
 // 不是「存在即绿」：把暗色覆盖去掉必须红。
+import { readWorkbenchStyles } from "./helpers/app-surface";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
+const CSS = readWorkbenchStyles();
 const TOKENS = readFileSync(fileURLToPath(new URL("../src/renderer/tokens.css", import.meta.url)), "utf8");
 
 const block = (selector: string): string => {

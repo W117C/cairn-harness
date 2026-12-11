@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BackgroundTaskStatus } from "../../../../../src/tools/background-tasks";
 import "./background-commands.css";
 
@@ -10,12 +10,22 @@ function label(task: BackgroundTaskStatus): string {
   return `已退出 (${String(task.exitCode)})`;
 }
 
-export function BackgroundCommands({ sessionId, workspace }: { sessionId: string; workspace: string | undefined }): React.JSX.Element | null {
+export function useBackgroundTasks(sessionId: string | null, workspace: string | undefined): {
+  tasks: BackgroundTaskStatus[];
+  error: string | null;
+  stopping: string | null;
+  stop: (id: string) => Promise<void>;
+} {
   const [tasks, setTasks] = useState<BackgroundTaskStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<string | null>(null);
+  const tasksCountRef = useRef(0);
+  tasksCountRef.current = tasks.length;
+
   useEffect(() => {
-    if (typeof window.agent.backgroundTaskList !== "function") return;
+    setTasks([]);
+    setError(null);
+    if (sessionId === null || typeof window === "undefined" || typeof window.agent?.backgroundTaskList !== "function") return;
     let alive = true;
     let reading = false;
     const read = async () => {
@@ -23,9 +33,16 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
       reading = true;
       try {
         const next = await window.agent.backgroundTaskList(sessionId, workspace);
+        // 契约形状守卫（2026-11-19）：session-jump 考古实证非数组回包会把整块面板炸进
+        // render-boundary（.filter/.map 双炸）。回包违规时按空表处理并出声——不编值、不炸面。
+        if (!Array.isArray(next)) {
+          console.warn("[background-commands] backgroundTaskList 回包不是数组（契约违规），按空表处理");
+          if (alive) setTasks([]);
+          return;
+        }
         if (alive) setTasks(next);
       } catch (err) {
-        if (alive && tasks.length > 0) setError(err instanceof Error ? err.message : String(err));
+        if (alive && tasksCountRef.current > 0) setError(err instanceof Error ? err.message : String(err));
       } finally {
         reading = false;
       }
@@ -33,11 +50,10 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
     void read();
     const timer = window.setInterval(() => { void read(); }, 2000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [sessionId, workspace, tasks.length]);
+  }, [sessionId, workspace]);
 
-  if (tasks.length === 0) return null;
-  const running = tasks.filter((task) => !task.done).length;
   const stop = async (id: string) => {
+    if (sessionId === null) return;
     setStopping(id);
     setError(null);
     try {
@@ -50,9 +66,18 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
       setStopping(null);
     }
   };
+
+  return { tasks, error, stopping, stop };
+}
+
+export function BackgroundCommandsList({ tasks, error, stopping, onStop }: {
+  tasks: readonly BackgroundTaskStatus[];
+  error: string | null;
+  stopping: string | null;
+  onStop?: (id: string) => void;
+}): React.JSX.Element {
   return (
-    <details className="background-commands">
-      <summary>后台命令 <span className="sp-dim">{running > 0 ? `${String(running)} 个运行中` : `${String(tasks.length)} 条记录`}</span></summary>
+    <>
       {error !== null && <p role="alert">{error}</p>}
       <ul>
         {tasks.map((task) => (
@@ -60,7 +85,9 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
             <div className="background-command-row">
               <code title={task.command}>{task.command}</code>
               <span className="sp-tag">{label(task)}</span>
-              {!task.done && <button className="mini-btn" disabled={stopping !== null} onClick={() => { void stop(task.id); }}>停止</button>}
+              {!task.done && onStop !== undefined && (
+                <button type="button" className="mini-btn" disabled={stopping !== null} onClick={() => { onStop(task.id); }}>停止</button>
+              )}
             </div>
             <details>
               <summary>输出 · {task.id}</summary>
@@ -69,6 +96,6 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
           </li>
         ))}
       </ul>
-    </details>
+    </>
   );
 }

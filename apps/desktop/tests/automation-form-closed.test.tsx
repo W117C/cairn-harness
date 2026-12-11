@@ -13,6 +13,15 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AutomationPane } from "../src/renderer/components/AppPage";
 import type { AutomationDefinition } from "../../../src/main/automations";
+import { readAppSurface } from "./helpers/app-surface";
+
+describe("自动化页副标题", () => {
+  it("标题已说明「自动化工作流」，副标题只留触发与结果且两处共用", () => {
+    const src = readAppSurface();
+    expect(src).toContain('const AUTOMATION_SUBTITLE = "按时间触发，保留每次运行结果。";');
+    expect(src).not.toContain("按时间自动执行工作流，查看每次运行结果。");
+  });
+});
 
 const noop = (): void => undefined;
 const SCHED_EMPTY = {
@@ -38,12 +47,12 @@ describe("自动化任务：没点新建，表单不在场", () => {
     const h = renderToStaticMarkup(<AutomationPane snap={SCHED_EMPTY} onError={noop} refresh={noop} />);
     // 大卡三件：hero 卡 + 一句话 + 胶囊触发钮。这条不是装饰——下面那条 not.toContain 若不是在
     // 「页真的渲染出来了」的前提下断言的，整页白屏也会让它通过（恒真的判据不是判据）。
-    expect(h).toContain("at-hero-card");
-    expect(h).toContain("还没有定时任务");
-    expect(h).toContain("创建定时任务");
+    expect(h).toContain("at-empty-card");
+    expect(h).toContain("还没有自动化任务");
+    expect(h).toContain("创建任务");
     expect(h).toContain('aria-haspopup="menu"');
     // 保唤行与模板网格照常在场（空态也提供四张模板与保唤开关）
-    expect(h).toContain("Cairn 运行会话时保持电脑唤醒。");
+    expect(h).toContain("Cairn 运行任务时保持电脑唤醒。");
     expect(h).toContain("定时任务模板");
     expect(h).toContain("晨会动态");
     expect(h).not.toContain("ap-form");
@@ -56,7 +65,7 @@ describe("自动化任务：没点新建，表单不在场", () => {
     expect(h).toContain("ap-toolbar");
     expect(h).toContain("每日巡检");
     expect(h).toContain("定时任务模板");
-    expect(h).toContain("Cairn 运行会话时保持电脑唤醒。");
+    expect(h).toContain("Cairn 运行任务时保持电脑唤醒。");
     expect(h).not.toContain("ap-form");
   });
 
@@ -68,10 +77,12 @@ describe("自动化任务：没点新建，表单不在场", () => {
 });
 
 describe("自动化工作流形制（2026-11-04 业主截图）", () => {
-  it("头部双色调 + 副标题；四张模板卡带排程行；胶囊下拉内容包 Portal", () => {
+  it("标题只写「自动化」+ 副标题；四张模板卡带排程行；胶囊下拉内容包 Portal", () => {
     const h = renderToStaticMarkup(<AutomationPane snap={SCHED_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain('class="page-frame-title">自动化<span class="page-frame-title-accent"> 工作流</span></h1>');
-    expect(h).toContain("按时间自动执行工作流，查看每次运行结果。");
+    // 2026-12-03 业主第 6 条：页面标题只写「自动化」（全站统一叫法），双色调后缀下架。
+    expect(h).toContain('class="ui-page-title">自动化</h1>');
+    expect(h).not.toContain("ui-page-title-accent");
+    expect(h).toContain("按时间触发，保留每次运行结果。");
     expect(h).toMatch(/aria-pressed="true">定时任务<\/button>/);
     expect(h).toMatch(/aria-pressed="false">闲时队列<\/button>/);
     for (const name of ["晨会动态", "风险扫描", "发布简报", "文档同步检查"]) expect(h).toContain(name);

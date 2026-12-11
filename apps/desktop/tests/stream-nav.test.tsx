@@ -97,15 +97,19 @@ describe("对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u/.u-wra
     expect(css).not.toMatch(/\.row\.user \.t\s*{[^}]*border:\s*1px solid/s);
   });
 
-  it("CDS 组件层把有效值收到官方档：85% 封顶 / 圆角 12 / 内边距 12×16（2026-10-28）", () => {
-    const layer = readFileSync(new URL("../src/renderer/cds-components.css", import.meta.url), "utf8");
-    expect(layer).toMatch(/\.row\.user\[data-cds="UserMessage"\] \.t\s*{[^}]*max-width:\s*var\(--cds-message-bubble-measure\)/s);
-    expect(layer).toMatch(/border-radius:\s*var\(--cds-message-bubble-radius\)/);
-    expect(layer).toMatch(/padding:\s*var\(--cds-message-bubble-pad-y\) var\(--cds-message-bubble-pad-x\)/);
+  it("现役主题保留气泡的宽度上限、圆角与内边距", () => {
+    const theme = readFileSync(new URL("../src/renderer/cairn-theme.css", import.meta.url), "utf8");
+    const bubble = theme.match(/\.app \.main \.row\.user \.t\s*\{([^}]+)\}/)?.[1];
+    expect(bubble).toMatch(/max-width:\s*85%/);
+    expect(bubble).toMatch(/border-radius:\s*var\(--chat-radius-user\)/);
+    expect(bubble).toMatch(/padding:\s*12px 16px/);
+    expect(theme).toContain("--chat-radius-user: 12px");
   });
 
-  it("模型侧仍左对齐独立面（✦ 行不带 justify-items:end——左右才构成对照）", () => {
-    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*20px/s);
+  it("模型侧仍左对齐独立面（✦ 悬挂在列外，行本身不带 justify-items:end）", () => {
+    // 2026-12-02：助手行从「20px 标列 + 1fr 正文」的网格改成单列 block，
+    // 品牌标绝对定位悬挂到列左空白处 —— 正文因此占满整列，仍是左对齐独立面。
+    expect(css).toMatch(/\.row\.assistant\s*{[^}]*display:\s*block/s);
     expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*justify-items:\s*end/s);
   });
 });
@@ -129,6 +133,13 @@ describe("对话目录面板（真 HTML）", () => {
     expect(html).toContain("折叠全部（保留最后一轮）");
     expect(html).toContain("↑↓ 选 · Enter 跳 · Esc 关");
     expect(html).toContain('aria-label="关闭目录"');
+  });
+
+  it("含置顶消息的轮次带 Pin 标记（只标有置顶的那一轮）", () => {
+    expect(render()).not.toContain("含置顶消息");
+    const html = render({ pinnedRounds: new Set([2]) });
+    expect((html.match(/aria-label="含置顶消息"/g) ?? []).length).toBe(1);
+    expect(html).toContain("ol-pin");
   });
 
   it("有折叠 ⇒ 动作钮翻面为「展开全部」", () => {
@@ -201,17 +212,24 @@ describe("对话目录入口落点（工具栏动作组，不再浮在流上）"
     expect(barStart).toBeGreaterThan(-1);
     expect(barEnd).toBeGreaterThan(barStart);
     const bar = app.slice(barStart, barEnd);
-    expect(bar).toContain('aria-label="对话目录"');
-    expect(bar).toContain("outlineTurns.length >= 2");
-    expect(bar).toContain("data-on={outlineOpen}");
+    expect(bar).toContain("<HeaderQuickActions");
+    // ADR 0021：目录从顶栏常驻按钮收进 ⋮ 菜单，props 仍由同一处工具栏转交。
+    expect(bar).toContain("outlineTurnsCount={outlineTurns.length}");
+    expect(bar).toContain("outlineOpen={outlineOpen}");
     expect(bar).toContain("<WorkbenchTools");
     expect(bar).toContain("hasSession={activeId !== null}");
-    expect(bar).toContain("onOpenPane={onOpenPane}");
+    const tools = readFileSync(new URL("../src/renderer/components/WorkbenchTools.tsx", import.meta.url), "utf8");
+    expect(tools).toContain("aria-label={STR.sessionHeader.outlineAria}");
+    expect(tools).toContain("props.outlineTurnsCount ?? 0) >= 2");
+    expect(tools).toContain("checked={props.outlineOpen === true}");
+    const headerQuick = readFileSync(new URL("../src/renderer/components/HeaderQuickActions.tsx", import.meta.url), "utf8");
+    expect(headerQuick).not.toContain("outlineAria");
   });
   it("动作组挂在窗口顶栏（工具栏是第一行，不在主栏里）", () => {
-    expect(app.indexOf("<TitleBar")).toBeGreaterThan(-1);
-    expect(app.indexOf("<TitleBar")).toBeLessThan(app.indexOf('<div className="shell">'));
-    expect(app).toContain('right={toolbarRight}');
+    expect(app.indexOf("<SessionHeader")).toBeGreaterThan(-1);
+    expect(app.indexOf("<SessionHeader")).toBeLessThan(app.indexOf('<div className="shell">'));
+    expect(app).toContain('data-header-tools="true"');
+    expect(app).toContain("showCodeTools={false}");
   });
   it("旧浮片类名从样式层撤净（没有第二条落点）", () => {
     expect(css).not.toMatch(/\.outline-btn\s*\{/);

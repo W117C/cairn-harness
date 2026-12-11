@@ -1,19 +1,27 @@
-// CDS 组件层判卷（2026-10-28 · 第 734 页）。
+// CDS 组件层判卷（2026-10-28 · 第 734 页；2026-11-14 随上游 5.11492.5 重抽；
+// 2026-11-27 上游重取 7.37095.0：组件面 50→60、规则 127→141、声明 485→449，
+// 新增 10 个组件名（Badge / CommentComposer / CommentPin / Counter / NumberInput /
+// Reactions / SelectionPoints / SelectionRing / Switch / TextInput）——全是上游新出现的名字，
+// Cairn 无对应形态；规则体落在无引号属性值 + 单行薄的新排版上。
 //
 // 这批判的不是「颜色对不对」（那是 cds-parity.test.ts），而是：
-//   ① 官方 45 个 `data-cds=*` 组件是否**逐条有账**（抽取结果 + Cairn 侧状态表，一条不落）；
+//   ① 官方 `data-cds=*` 组件是否**逐条有账**（抽取结果 + Cairn 侧状态表，一条不落）；
 //   ② 抽出来的规则是否真的被 Cairn 接线（adapter import / main import / DOM 标记）；
 //   ③ 官方契约变量在真实 renderer 里是否解析成官方几何（getComputedStyle，不是读 CSS 文本）。
 //
 // 纪律：`components.css` 是生成物，不手改；`component-map.json` 是逐组件裁决，
 // 任何组件从「无对应」改成「已移植」都必须同时给出 cairn 选择器与原因，否则这组判卷红。
+// 三档含义（component-map.json 的 note 里同义）：ported＝Cairn 消费该组件的官方契约；
+// no-cairn-counterpart＝官方有规则但 Cairn 无对应形态、规则无处落；
+// no-component-css＝官方产物里**没有**该组件的规则体（只在 Tailwind 工具类里被引用）。
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readAppSurface } from "./helpers/app-surface";
+import { readWorkbenchStyles, readAppSurface } from "./helpers/app-surface";
+import { archivedEvidenceReason, legacyDesktopFile } from "./helpers/renderer-evidence";
 
-const vendorDir = fileURLToPath(new URL("../src/renderer/vendor/cds-official/", import.meta.url));
+const vendorDir = fileURLToPath(legacyDesktopFile("renderer/vendor/cds-official/"));
 const rendererDir = fileURLToPath(new URL("../src/renderer/", import.meta.url));
 const read = (rel: string): string => readFileSync(vendorDir + rel, "utf8");
 const readRenderer = (rel: string): string => readFileSync(rendererDir + rel, "utf8");
@@ -29,28 +37,28 @@ const map = JSON.parse(read("component-map.json")) as {
   components: { name: string; status: string; rules: number; declarations: number; cairn: string | null; reason: string }[];
   totals: Record<string, number>;
 };
-const adapter = readRenderer("cds-adapter.css");
-const layer = readRenderer("cds-components.css");
+const adapter = readFileSync(legacyDesktopFile("renderer/cds-adapter.css"), "utf8");
+const layer = readFileSync(legacyDesktopFile("renderer/cds-components.css"), "utf8");
 const entry = readRenderer("main.tsx");
 
 const statuses = new Set(["ported", "no-cairn-counterpart", "no-component-css"]);
 
-describe("官方组件规则抽取：45 个组件逐条有账", () => {
+describe("官方组件规则抽取：60 个组件逐条有账", () => {
   it("components.css 头部记的源摘要 = components.json 的源摘要 = UPSTREAM 引用的渲染层 CSS", () => {
-    expect(manifest.source.sha256).toBe("948bac16bdceb510a49a832778b3c0bb7de6bc1fac86ebc10672a0c3cbd97960");
-    expect(manifest.source.bytes).toBe(237153);
+    expect(manifest.source.sha256).toBe("0401e6fb769d8a26a56c78d357e5d2fc8335d78d0a112c32641cd8f9c31a0414");
+    expect(manifest.source.bytes).toBe(349700);
     expect(componentsCss).toContain(`sha256: ${manifest.source.sha256}`);
   });
 
-  it("组件数 45、规则 115、声明 465（与抽取脚本现跑一致，改动须重跑脚本）", () => {
-    expect(manifest.totals).toEqual({ components: 45, rules: 115, declarations: 465 });
-    expect(manifest.components).toHaveLength(45);
-    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(45);
+  it("组件数 60、规则 141、声明 449（与抽取脚本现跑一致，改动须重跑脚本）", () => {
+    expect(manifest.totals).toEqual({ components: 60, rules: 141, declarations: 449 });
+    expect(manifest.components).toHaveLength(60);
+    expect(new Set(manifest.components.map((c) => c.name)).size).toBe(60);
   });
 
-  it("规则条数非零的组件都真有规则体（Pulse 只有工具类引用，0 条是事实不是漏抽）", () => {
+  it("规则条数非零的组件都真有规则体（CommentComposer 是唯一没有组件规则体的：只在工具类引用里出现，0 条是事实不是漏抽；Pulse 本版起有 2 条规则体）", () => {
     const zero = manifest.components.filter((c) => c.rules === 0).map((c) => c.name);
-    expect(zero).toEqual(["Pulse"]);
+    expect(zero).toEqual(["CommentComposer"]);
     for (const component of manifest.components.filter((c) => c.rules > 0)) {
       expect(component.declarations, component.name).toBeGreaterThan(0);
     }
@@ -86,15 +94,17 @@ describe("UPSTREAM 记录的三件产物摘要与文件一致（改了生成物�
   });
 });
 
-describe("Cairn 侧组件状态表：45 条一条不落，ported 必须给选择器与原因", () => {
+describe("Cairn 侧组件状态表：60 条一条不落，ported 必须给选择器与原因", () => {
   it("状态表覆盖的组件集合与抽取结果完全一致", () => {
     expect(map.components.map((c) => c.name).sort()).toEqual(manifest.components.map((c) => c.name).sort());
     expect(map.sourceSha256).toBe(manifest.source.sha256);
   });
 
-  it("三档状态都在，且总数 45（ported 11 / 无对应 28 / 无组件 CSS 6）", () => {
+  it("三档状态都在，且总数 60（ported 12 / 无对应 46 / 无组件 CSS 2）", () => {
+    // 2026-12-01：首页卡片按规范下架 ⇒ CardLink 在 Cairn 侧无整卡链接消费点（改为无对应），
+    // Card 契约由设置页分组卡片承接（ported 数 13 → 12）。
     for (const component of map.components) expect(statuses.has(component.status)).toBe(true);
-    expect(map.totals).toEqual({ ported: 10, "no-cairn-counterpart": 29, "no-component-css": 6 });
+    expect(map.totals).toEqual({ ported: 12, "no-cairn-counterpart": 46, "no-component-css": 2 });
   });
 
   it("每条都写了原因（不是空话：至少 20 字）", () => {
@@ -103,11 +113,18 @@ describe("Cairn 侧组件状态表：45 条一条不落，ported 必须给选择
     }
   });
 
-  it("ported 的 cairn 选择器必须真的出现在 cds-components.css 里（防止账上移植、代码没落）", () => {
+  it("ported 的 cairn 选择器必须真的出现在组件层（防止账上移植、代码没落）", () => {
     const ported = map.components.filter((c) => c.status === "ported");
-    expect(ported).toHaveLength(10);
+    // 2026-12-01：CardLink 改为无对应（首页卡片下架，Cairn 侧无整卡链接场景）⇒ 13 → 12。
+    expect(ported).toHaveLength(12);
     for (const component of ported) {
       expect(component.cairn, component.name).toBeTruthy();
+      if (component.name === "Toolbar") {
+        // P1 Task 4：官方 Toolbar 契约由 SessionHeader 承接，样式迁居 session-header.css。
+        expect(readRenderer("components/session-header.css"), `${component.name} → ${component.cairn}`).toContain(component.cairn as string);
+        expect(readRenderer("components/SessionHeader.tsx")).toContain(`data-cds="${component.name}"`);
+        continue;
+      }
       expect(layer, `${component.name} → ${component.cairn}`).toContain(component.cairn as string);
       expect(layer).toContain(`data-cds="${component.name}"`);
     }
@@ -123,16 +140,16 @@ describe("Cairn 侧组件状态表：45 条一条不落，ported 必须给选择
   });
 });
 
-describe("接线：官方层真的进产物，DOM 标记真的在源码里", () => {
+describe("旧组件规则归档与当前应用接线", () => {
   it("cds-adapter.css 在 tokens 之后 import 组件规则", () => {
     expect(adapter).toContain('@import "./vendor/cds-official/components.css";');
     expect(adapter.indexOf('tokens.css')).toBeLessThan(adapter.indexOf('components.css'));
   });
 
-  it("cds-components.css 必须晚于 cds-adapter.css 载入（消费规则要压过官方缺省）", () => {
+  it("cairn-theme.css 必须晚于 codex-palette.css 与基础样式载入（自有主题压过缺省）", () => {
     const at = (needle: string): number => entry.indexOf(needle);
-    expect(at('"./cds-adapter.css"')).toBeGreaterThan(-1);
-    expect(at('"./cds-components.css"')).toBeGreaterThan(at('"./cds-adapter.css"'));
+    expect(at('"./codex-palette.css"')).toBeGreaterThan(-1);
+    expect(at('"./cairn-theme.css"')).toBeGreaterThan(at('"./codex-palette.css"'));
   });
 
   it("应用外壳源码里存在 6 个关键标记（读面，不读单文件）", () => {
@@ -145,6 +162,7 @@ describe("接线：官方层真的进产物，DOM 标记真的在源码里", () 
       'data-cds="SkeletonGroup"',
       'data-cds="Toolbar"',
       'data-cds="ChatComposerQueuedMessages"',
+      'data-cds="Card"',
     ]) {
       expect(surface, marker).toContain(marker);
     }
@@ -162,7 +180,8 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     // 消费点从 `.t` 的 padding-right 搬到 `.row.assistant` 的 margin-right：
     // 思考带 / 工具簇 / 交付卡同为 `.reading` 直接子元素，`100%` 基准才一致。
     // 原意不变——仍不许把官方公式写成字面量（反向哨兵保留并加一条）。
-    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*margin-right:\s*var\(--cds-assistant-message-text-stop\)/);
+    // 2026-12-02 业主：正文块占满 680，与输入卡左右边缘对齐 ⇒ 助手行的右侧 stop 归零。
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*margin-right:\s*0/);
     expect(layer).not.toContain("padding-right: var(--cds-assistant-message-text-stop)");
     expect(layer).not.toContain("padding-right: clamp(0px, (100% - 384px)");
     expect(layer).not.toContain("margin-right: clamp(0px, (100% - 384px)");
@@ -174,17 +193,22 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     expect(componentsCss).toContain("[data-cds=SkeletonGroup][data-motion=wave] [data-cds=Skeleton]");
   });
 
-  it("工具栏地面 = 85% 页面底色 + 12px 模糊，并带降透明度回退", () => {
-    expect(layer).toContain("color-mix(in srgb, hsl(var(--bg-100)) 85%, transparent)");
-    expect(layer).toContain("backdrop-filter: blur(12px)");
-    expect(layer).toContain("prefers-reduced-transparency: reduce");
+  it("工具栏地面 = 42px 实色会话头（玻璃地面退役，primary shell 无 backdrop-filter）", () => {
+    // 主壳退休壁纸/玻璃，会话头收紧至 Codex 42px 紧凑高度。
+    expect(layer).not.toContain("backdrop-filter: blur(12px)");
+    expect(layer).not.toContain(".titlebar[data-cds=\"Toolbar\"]");
+    expect(readRenderer("components/session-header.css")).toContain("--session-header-height: 42px");
   });
 
-  it("对话正文用官方 prose 档：16px / 24px（用户气泡与助手正文同档）", () => {
+  it("对话正文用官方 prose 档（用户气泡与助手正文同档）", () => {
     expect(layer).toMatch(/font-size:\s*var\(--font-size-prose\)/);
     expect(layer).toMatch(/line-height:\s*var\(--leading-prose\)/);
-    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*1rem;/);
-    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.5rem;/);
+    // 官方取值随上游走，不写死：上游 7.37095.0 把 prose 档从 1rem/1.5rem（16px/24px）
+    // 收到 0.9375rem/1.3125rem（15px/21px）。Cairn 的契约是「用官方那一档」，
+    // 所以这里判的是「official 薄里这两个令牌是相称的一档」，不判具体像素——
+    // 像素那一格由真机探针量（见下方真机几何那组）。
+    expect(read("tokens.css")).toMatch(/--font-size-prose:\s*0\.9375rem;/);
+    expect(read("tokens.css")).toMatch(/--leading-prose:\s*1\.3125rem;/);
   });
 
   it("正文标题阶按官方 em 规则（h1/h2 = 1em+2px，h3–h6 = 1em）", () => {
@@ -193,15 +217,101 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
   });
 });
 
-describe("真机几何：官方契约变量在 renderer 里解析成官方值", () => {
-  const measuredPath = fileURLToPath(new URL("../outputs/cds-parity-verify/values.json", import.meta.url));
+describe("应用内「减弱动效」要盖住官方组件层（2026-11-12 对标 ADR 0010 的实测缺口）", () => {
+  /**
+   * 顶层规则（跳过 @media/@supports 的外壳，递归进去取里面的规则）。
+   * 为什么不用正则一把抓：正则会把媒体查询的**外壳**当成选择器
+   * （`@media (prefers-reduced-motion:reduce){ … }` 的 prelude 里没有 `}`），
+   * 抓出来的「选择器」根本不是选择器 ⇒ 那条判据会假红。
+   */
+  function topLevelRules(css: string): { selector: string; body: string }[] {
+    const out: { selector: string; body: string }[] = [];
+    const walk = (start: number, end: number): void => {
+      let pos = start;
+      while (pos < end) {
+        const open = css.indexOf("{", pos);
+        if (open < 0 || open >= end) return;
+        const prelude = css.slice(pos, open).trim();
+        let depth = 0;
+        let close = open;
+        for (; close < end; close += 1) {
+          if (css[close] === "{") depth += 1;
+          else if (css[close] === "}") {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+        }
+        const body = css.slice(open + 1, close);
+        if (prelude.startsWith("@")) walk(open + 1, close);
+        else out.push({ selector: prelude, body });
+        pos = close + 1;
+      }
+    };
+    walk(0, css.length);
+    return out;
+  }
+
+  /** 官方层里带 animation 的规则（顶层规则，不含媒体查询外壳）。 */
+  const animatedRules = topLevelRules(componentsCss).filter((rule) => rule.body.includes("animation"));
+
+  it("官方组件层确实有动画（这一格若为 0 条 ⇒ 下面的规则是空转）", () => {
+    expect(animatedRules.length).toBeGreaterThan(0);
+    expect(componentsCss).toContain("cds-skeleton-breathe");
+  });
+
+  it("官方层每一条带动画的规则都挂在 [data-cds=…] 上（⇒ 一条整层规则就盖得住）", () => {
+    for (const rule of animatedRules) {
+      expect(rule.selector, rule.selector).toContain("[data-cds=");
+    }
+  });
+
+  it("本仓层有一条覆盖整层的减弱规则，值与本仓全局媒体查询那条一致", () => {
+    const blanket = layer.match(
+      /html\[data-reduce-motion="true"\][^{]*\[data-cds\][^{]*\{([^}]*)\}/,
+    );
+    expect(blanket, "cds-components.css 里缺应用内减弱动效的整层规则").not.toBeNull();
+    expect(blanket?.[1]).toContain("animation-duration: .01ms");
+    expect(blanket?.[1]).toContain("animation-iteration-count: 1");
+    expect(blanket?.[1]).toContain("transition-duration: .01ms");
+    // !important 是必须的：官方规则的选择器特异性更高，靠顺序压不住。
+    expect(blanket?.[1]).toContain("!important");
+  });
+
+  it("不得改成 animation:none（那会让动画停在首帧，骨架永远停在暗的一帧）", () => {
+    const blanket = layer.match(
+      /html\[data-reduce-motion="true"\][^{]*\[data-cds\][^{]*\{([^}]*)\}/,
+    );
+    expect(blanket?.[1]).not.toContain("animation: none");
+    expect(blanket?.[1]).not.toContain("animation:none");
+  });
+
+  it("系统偏好那条（全局媒体查询）仍然在——两条入口都要在", () => {
+    expect(readWorkbenchStyles()).toContain("@media (prefers-reduced-motion: reduce)");
+  });
+});
+
+describe("归档真机几何：官方契约变量的解析结果", () => {
+  const measuredPath = legacyDesktopFile("outputs/cds-parity-verify/values.json");
   const hasMeasured = existsSync(measuredPath);
   const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) : {}) as {
     appRendered?: boolean;
+    rendererDigest?: string;
+    buildFresh?: boolean;
     light?: { geometry?: Record<string, Record<string, string | null> | null> };
   };
   const geom = (name: string): Record<string, string | null> =>
     (measured.light?.geometry?.[name] ?? {}) as Record<string, string | null>;
+
+  it("证据在场（随仓库入库；缺席即红——跳过不等于通过）", () => {
+    expect(
+      hasMeasured,
+      "缺少旧版 CDS 真机几何读数",
+    ).toBe(true);
+  });
+
+  it("几何读数来自留档的最后一代旧版构建", () => {
+    expect(archivedEvidenceReason(measured)).toBeNull();
+  });
 
   it.skipIf(!hasMeasured)("探针必须真的渲染出界面（否则下面的 null 会被误读成 0）", () => {
     expect(measured.appRendered).toBe(true);
@@ -213,8 +323,11 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("userBubble").paddingRight).toBe("16px");
     expect(geom("userBubble").paddingBottom).toBe("12px");
     expect(geom("userBubble").paddingLeft).toBe("16px");
-    expect(geom("userBubble").fontSize).toBe("16px");
-    expect(geom("userBubble").lineHeight).toBe("24px");
+    // prose 档随上游走：上游 7.37095.0 把 --font-size-prose/--leading-prose
+    // 从 1rem/1.5rem（16px/24px）收到 0.9375rem/1.3125rem（15px/21px）。
+    // 真机探针量的就是这一档（见本文件「真机几何」那组），数字随上游变、判据不变。
+    expect(geom("userBubble").fontSize).toBe("15px");
+    expect(geom("userBubble").lineHeight).toBe("21px");
     expect(geom("userBubble").maxWidth).toBe("85%");
     // 2026-10-28 第 739 页：皮肤把 --bg-300 桥成白色后气泡在亮色画布上隐形；
     // 现在直接吃官方灰阶 gray-50（亮）/ gray-750（暗），实色有对比。
@@ -225,10 +338,12 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("realUserBubble").paddingLeft).toBe("16px");
   });
 
-  it.skipIf(!hasMeasured)("助手正文首列缩进 = 4px（--cds-assistant-message-text-inset）", () => {
-    expect(geom("assistantProse").borderInlineStartWidth).toBe("4px");
-    expect(geom("assistantProse").fontSize).toBe("16px");
-    expect(geom("assistantProse").lineHeight).toBe("24px");
+  it.skipIf(!hasMeasured)("助手正文左缩进归零（2026-12-02 业主口径：占满内容列）", () => {
+    // 旧口径：官方 inset 4px 透明左边框，把正文推离列左缘。
+    // 新口径：正文块占满 680，左右边缘与输入卡/用户消息对齐 ⇒ 该边框归零。
+    // 注意：本探针只 loadFile 不进会话，量到的是空态页面上的 .md-body（走 15px 皮肤档），
+    // 真实对话页的 16px/1.7 由 design-audit 的 session-state 读数覆盖 —— 两处别混。
+    expect(geom("assistantProse").borderInlineStartWidth).toBe("0px");
   });
 
   it.skipIf(!hasMeasured)("骨架呼吸 = cds-skeleton-breathe / 2s", () => {
@@ -240,7 +355,10 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("queueStrip").marginBottom).toBe("8px");
   });
 
-  it.skipIf(!hasMeasured)("工具栏地面真的模糊（::before 的 backdropFilter 含 blur(12px)）", () => {
-    expect(String(geom("titlebarGround").backdropFilter)).toContain("blur(12px)");
+  it.skipIf(!hasMeasured)("会话头实色且不透明（玻璃地面退役的真机读数）", () => {
+    // P1 会话头是实色元素本体（没有 ::before 地面伪元素）；读它自身的背景。
+    const header = geom("sessionHeader") as { backgroundColor?: string } | null;
+    expect(header?.backgroundColor).toBeDefined();
+    expect(header?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 });

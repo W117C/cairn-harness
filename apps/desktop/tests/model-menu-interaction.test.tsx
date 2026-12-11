@@ -1,27 +1,30 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ModelMenu, modelMenuLayout } from "../src/renderer/components/ModelPicker";
+import { modelMenuLayout } from "../src/renderer/components/ModelPicker";
+import { ModelMenu } from "../src/renderer/components/ModelMenu";
+
+const HEADER_HEIGHT = 52;
 
 describe("模型弹层的空间与键盘语义", () => {
   it("靠近窗口顶部时向下开，保留标题栏和窗口边距", () => {
-    expect(modelMenuLayout(100, 132, 600)).toEqual({ up: false, maxHeight: 460 });
-    expect(modelMenuLayout(620, 652, 700)).toEqual({ up: true, maxHeight: 560 });
-    expect(modelMenuLayout(120, 152, 240)).toEqual({ up: false, maxHeight: 184, viewportTop: 44 });
-    expect(modelMenuLayout(238, 270, 420)).toEqual({ up: false, maxHeight: 364, viewportTop: 44 });
+    expect(modelMenuLayout(100, 132, 600, HEADER_HEIGHT)).toEqual({ up: false, maxHeight: 460 });
+    expect(modelMenuLayout(620, 652, 700, HEADER_HEIGHT)).toEqual({ up: true, maxHeight: 560 });
+    expect(modelMenuLayout(120, 152, 240, HEADER_HEIGHT)).toEqual({ up: false, maxHeight: 170, viewportTop: 58 });
+    expect(modelMenuLayout(238, 270, 420, HEADER_HEIGHT)).toEqual({ up: false, maxHeight: 350, viewportTop: 58 });
   });
 
   it("两边都有空间时取空间大的一边（真机形态：上 327 / 下 453 该向下开）", () => {
     // 1440×864 空屏上 composer 触发器实测 top=371 bottom=403。
     // 旧判据 `above >= min(320, below)` 会向上开并把列表挤成 139px（内容 209px），
     // 最后一个 provider 的组头露着、它那一行模型整行看不见 ⇒ 读起来是空分组。
-    expect(modelMenuLayout(371, 403, 864)).toEqual({ up: false, maxHeight: 453 });
+    expect(modelMenuLayout(371, 403, 864, HEADER_HEIGHT)).toEqual({ up: false, maxHeight: 453 });
     // 反向自证：镜像过来（上多下少）就该向上开，规则不是"一律向下"。
-    expect(modelMenuLayout(600, 632, 864).up).toBe(true);
+    expect(modelMenuLayout(600, 632, 864, HEADER_HEIGHT).up).toBe(true);
     // 单调性：任何一侧空间更大，就不许选另一侧（扫一遍，不靠单点）。
     let worst = "";
     for (let top = 60; top <= 800; top += 7) {
-      const { up, maxHeight } = modelMenuLayout(top, top + 32, 864);
-      const above = Math.max(0, Math.min(560, Math.floor(top - 44)));
+      const { maxHeight } = modelMenuLayout(top, top + 32, 864, HEADER_HEIGHT);
+      const above = Math.max(0, Math.min(560, Math.floor(top - HEADER_HEIGHT - 6)));
       const below = Math.max(0, Math.min(560, Math.floor(864 - top - 32 - 8)));
       if (Math.max(above, below) < 260) continue; // 矮窗口那档走窗口内浮层
       const want = above >= below ? above : below;

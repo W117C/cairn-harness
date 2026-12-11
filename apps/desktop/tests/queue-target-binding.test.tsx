@@ -1,7 +1,5 @@
-import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { QueueDock } from "../src/renderer/panes/QueueDock";
-import type { SendQueueStrip } from "../src/renderer/components/SendQueueStrip";
+import { queueDockStripProps } from "../src/renderer/panes/QueueDock";
 
 function harness() {
   const a = [{ id: 1, text: "甲一", attachments: [] }, { id: 2, text: "甲二", attachments: [] }];
@@ -12,7 +10,7 @@ function harness() {
     running: false, queueLoading: false, pendingSend: false, pendingClarify: null, pendingPlan: null,
     setQueueFor: vi.fn(), cancelRunHeal: vi.fn(), resumeQueue: vi.fn(), resumeQueueFor: vi.fn(),
   };
-  const strip = () => QueueDock(props).props as ComponentProps<typeof SendQueueStrip>;
+  const strip = () => queueDockStripProps(props);
   return { props, strip, a, b };
 }
 

@@ -1,6 +1,7 @@
 // 三卡共享纯函数（M2-5）：只做数据组形/校验，不碰 React 与 IPC——组件与测试共用同一份语义。
 import type { ClarifyAnswerMap, ClarifyQuestion, PlanFileChange } from "../../../../../src/events";
 import { parsePatch } from "../../../../../src/tools/patch-parse";
+import { gateStrings } from "../strings-gate";
 
 /**
  * 澄清表单值 ⇒ 可提交的 ClarifyAnswerMap（key = 问题原文）。
@@ -49,9 +50,56 @@ export interface AskDigest {
   subject?: string;
 }
 
+export interface AskCopy {
+  runCommand: string;
+  writeFile: string;
+  editFile: string;
+  applyPatch: string;
+  accessNetwork: string;
+  fetchDocument: string;
+  openBrowserPage: string;
+  readBrowserPage: string;
+  findWebElement: string;
+  searchNetwork: string;
+  readExternalAttachments: string;
+  attachmentCount: string;
+  attachmentCountOne: string;
+  autoApprovedImages: string;
+  autoApprovedImagesOne: string;
+  writeGlobalMemory: string;
+  writeProjectMemory: string;
+  distillMemorySubject: string;
+  kindArchitecture: string;
+  kindDecision: string;
+  kindPreference: string;
+  kindMemory: string;
+  memoryTopic: string;
+  changeScheduledTask: string;
+  readFile: string;
+  searchContent: string;
+  findFiles: string;
+  inspectSymbol: string;
+  renderImage: string;
+  organizeFiles: string;
+  makeDirectory: string;
+  delete: string;
+  move: string;
+  runDiagnostics: string;
+  allChecks: string;
+  lintOnly: string;
+  testsOnly: string;
+  approvalRequired: string;
+  patchFileCount: string;
+  patchFileCountOne: string;
+  patchMore: string;
+  listSeparator: string;
+}
+
+const DEFAULT_ASK_COPY: AskCopy = gateStrings;
+
 /** 统一 diff 的抬头（纯函数）：`3 个文件 · +12 −4 · a.ts、b.ts、c.ts`。解析不了返回 undefined
  *  （宁可不摆抬头，也不猜——补丁原文仍整段在卡上）。 */
-export function patchHeadline(patch: string): string | undefined {
+export function patchHeadline(patch: string, copy: AskCopy = DEFAULT_ASK_COPY): string | undefined {
   let files;
   try {
     files = parsePatch(patch);
@@ -69,29 +117,34 @@ export function patchHeadline(patch: string): string | undefined {
       }
     }
   }
-  const names = files.slice(0, 3).map((f) => f.path).join("、");
-  const more = files.length > 3 ? ` 等 ${String(files.length)} 个` : "";
-  return `${String(files.length)} 个文件 · +${String(add)} −${String(del)} · ${names}${more}`;
+  const fileCount = files.length === 1 ? copy.patchFileCountOne : copy.patchFileCount;
+  const names = files.slice(0, 3).map((f) => f.path).join(copy.listSeparator);
+  const more = files.length > 3 ? copy.patchMore.replace("{count}", String(files.length)) : "";
+  return `${fileCount.replace("{count}", String(files.length))} · +${String(add)} −${String(del)} · ${names}${more}`;
 }
 
-export function describeAsk(ask: { tool?: string; args?: Record<string, unknown> }): AskDigest {
+export function describeAsk(
+  ask: { tool?: string; args?: Record<string, unknown> },
+  copy: AskCopy = DEFAULT_ASK_COPY,
+): AskDigest {
   const tool = ask.tool ?? "";
   const args = ask.args ?? {};
   const s = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
-  if (tool === "run_shell") return { title: "运行命令", body: s(args.command) ?? JSON.stringify(args) };
-  if (tool === "write_file") return { title: "写入文件", body: s(args.path) ?? JSON.stringify(args) };
-  if (tool === "edit_file") return { title: "编辑文件", body: s(args.path) ?? JSON.stringify(args) };
+  if (tool === "run_shell") return { title: copy.runCommand, body: s(args.command) ?? JSON.stringify(args) };
+  if (tool === "write_file") return { title: copy.writeFile, body: s(args.path) ?? JSON.stringify(args) };
+  if (tool === "edit_file") return { title: copy.editFile, body: s(args.path) ?? JSON.stringify(args) };
   if (tool === "apply_patch") {
     const patch = s(args.patch);
     // 第 933 页：补丁正文在卡上是一个 132px 的滚动框——大补丁只看得到开头几行。
     // 先把「改了几个文件、增删多少行、动了谁」摆到副行，正文仍是补丁原文（可滚动）。
-    const head = patch === undefined ? undefined : patchHeadline(patch);
-    return { title: "应用补丁", ...(head !== undefined ? { subject: head } : {}), body: patch ?? JSON.stringify(args) };
+    const head = patch === undefined ? undefined : patchHeadline(patch, copy);
+    return { title: copy.applyPatch, ...(head !== undefined ? { subject: head } : {}), body: patch ?? JSON.stringify(args) };
   }
-  if (tool === "web_fetch") return { title: "访问网络", subject: s(args.url) };
-  if (tool === "browser_navigate") return { title: "打开浏览器页面", subject: s(args.url) };
-  if (tool === "browser_snapshot") return { title: "读取浏览器页面" };
-  if (tool === "browser_pick") return { title: "查找网页元素", body: s(args.selector) };
+  if (tool === "web_fetch") return { title: copy.accessNetwork, subject: s(args.url) };
+  if (tool === "web_doc") return { title: copy.fetchDocument, subject: s(args.url) };
+  if (tool === "browser_navigate") return { title: copy.openBrowserPage, subject: s(args.url) };
+  if (tool === "browser_snapshot") return { title: copy.readBrowserPage };
+  if (tool === "browser_pick") return { title: copy.findWebElement, body: s(args.selector) };
   if (tool === "web_search") {
     // 端点必须在卡上（2026-10-19 独立评审追出）：端点不在模型给的 args 里
     // （它来自工作区的 `.agent/config.json`）⇒ 卡上只有 `{"query":"…"}`，人不知道这次要把
@@ -100,7 +153,7 @@ export function describeAsk(ask: { tool?: string; args?: Record<string, unknown>
     const endpoint = s(args.endpoint);
     const local = s(args.allowLocalEndpoint);
     return {
-      title: "搜索网络",
+      title: copy.searchNetwork,
       ...(endpoint !== undefined ? { subject: endpoint } : {}),
       ...(local !== undefined ? { body: local } : {}),
     };
@@ -114,44 +167,61 @@ export function describeAsk(ask: { tool?: string; args?: Record<string, unknown>
     const autoImages = typeof args.autoApprovedImages === "number" && Number.isInteger(args.autoApprovedImages) && args.autoApprovedImages > 0
       ? args.autoApprovedImages
       : 0;
+    const attachmentCount = paths.length === 1 ? copy.attachmentCountOne : copy.attachmentCount;
+    const autoApprovedImages = autoImages === 1 ? copy.autoApprovedImagesOne : copy.autoApprovedImages;
     return {
-      title: "读取项目外附件",
+      title: copy.readExternalAttachments,
       ...(paths.length > 0
-        ? { subject: `${String(paths.length)} 项${autoImages > 0 ? ` · 另有 ${String(autoImages)} 张图片已自动放行` : ""}` }
+        ? { subject: attachmentCount.replace("{count}", String(paths.length)) + (autoImages > 0 ? autoApprovedImages.replace("{count}", String(autoImages)) : "") }
         : {}),
       body: paths.length > 0 ? paths.map((p) => JSON.stringify(p)).join("\n") : JSON.stringify(args),
     };
   }
   if (tool === "remember") {
     if (args.trigger === "session_end_distill") {
-      return { title: "写入全局记忆", subject: "会话沉淀：把本场要点写进跨项目记忆（影响你的所有项目）" };
+      return { title: copy.writeGlobalMemory, subject: copy.distillMemorySubject };
     }
-    const layer = args.scope === "global" ? "全局记忆" : "项目记忆";
-    const KIND: Record<string, string> = { architecture: "架构", decision: "决策", preference: "偏好", memory: "记忆" };
-    const kind = KIND[String(args.kind)] ?? "记忆";
+    const KIND: Record<string, string> = {
+      architecture: copy.kindArchitecture,
+      decision: copy.kindDecision,
+      preference: copy.kindPreference,
+      memory: copy.kindMemory,
+    };
+    const kind = KIND[String(args.kind)] ?? copy.kindMemory;
     const topic = s(args.topic) ?? s(args.type);
-    return { title: `写入${layer}`, subject: topic !== undefined ? `${kind}「${topic}」` : kind };
+    return {
+      title: args.scope === "global" ? copy.writeGlobalMemory : copy.writeProjectMemory,
+      subject: topic !== undefined ? copy.memoryTopic.replace("{kind}", kind).replace("{topic}", topic) : kind,
+    };
   }
-  if (tool.startsWith("automation_")) return { title: "变更定时任务", subject: s(args.name) };
+  if (tool.startsWith("automation_")) return { title: copy.changeScheduledTask, subject: s(args.name) };
   // 读族与渲染/诊断（第 932 页）：它们在沙箱降级或严格档下也会弹批准卡，此前一律落到
   // 「需要你批准 + 参数 JSON」——批的是「读哪个文件 / 查什么 / 渲染哪张图」看不出来。
   if (tool === "read_file") {
     const one = s(args.path);
     const many = Array.isArray(args.paths) ? args.paths.filter((x): x is string => typeof x === "string") : [];
-    return { title: "读取文件", body: one ?? (many.length > 0 ? many.join("、") : JSON.stringify(args)) };
+    return { title: copy.readFile, body: one ?? (many.length > 0 ? many.join(copy.listSeparator) : JSON.stringify(args)) };
   }
-  if (tool === "grep") return { title: "查找内容", body: s(args.pattern) ?? JSON.stringify(args) };
-  if (tool === "glob") return { title: "找文件", body: s(args.pattern) ?? JSON.stringify(args) };
+  if (tool === "grep") return { title: copy.searchContent, body: s(args.pattern) ?? JSON.stringify(args) };
+  if (tool === "glob") return { title: copy.findFiles, body: s(args.pattern) ?? JSON.stringify(args) };
   if (tool === "lsp") {
     const what = s(args.symbol) ?? s(args.operation) ?? s(args.path);
-    return { title: "查符号", ...(what !== undefined ? { subject: what } : {}), ...(s(args.path) !== undefined && s(args.symbol) !== undefined ? { body: s(args.path) } : {}) };
+    return { title: copy.inspectSymbol, ...(what !== undefined ? { subject: what } : {}), ...(s(args.path) !== undefined && s(args.symbol) !== undefined ? { body: s(args.path) } : {}) };
   }
-  if (tool === "render_image") return { title: "渲染图", body: s(args.path) ?? JSON.stringify(args) };
+  if (tool === "render_image") return { title: copy.renderImage, body: s(args.path) ?? JSON.stringify(args) };
+  if (tool === "fs_ops") {
+    // 批的是「对哪个名字做什么」：动词随 action 走，破坏向的 delete 不能混在「整理」里说不出。
+    const action = s(args.action) ?? "";
+    const what = action === "mkdir" ? copy.makeDirectory : action === "delete" ? copy.delete : action === "move" || action === "rename" ? copy.move : action;
+    const p = s(args.path) ?? "";
+    const t = s(args.target);
+    return { title: copy.organizeFiles, subject: `${what} ${p}${t !== undefined ? ` → ${t}` : ""}` };
+  }
   if (tool === "diagnose") {
     const face = s(args.face);
-    return { title: "跑诊断", body: face === undefined ? "全部检查" : face === "lint" ? "只跑 lint" : "只跑 test" };
+    return { title: copy.runDiagnostics, body: face === undefined ? copy.allChecks : face === "lint" ? copy.lintOnly : copy.testsOnly };
   }
   // 名单外（MCP scoped 工具、运行期注入的诊断/检索等）也得看见**批的是哪把工具**：
   // 卡片原来只给「需要你批准」+ 参数 JSON，工具名只藏在 aria-label 里 ⇒ 视觉上无从判断。
-  return { title: "需要你批准", subject: s(tool), body: JSON.stringify(args) };
+  return { title: copy.approvalRequired, subject: s(tool), body: JSON.stringify(args) };
 }

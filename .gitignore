@@ -8,6 +8,7 @@ oh-src/
 node_modules
 # Build/cache outputs
 .tmp/
+apps/desktop/.cache/
 # 代码地图/索引工具的运行缓存（17M 级 codegraph.db + daemon.log，非源码）。
 .codegraph/
 
@@ -169,3 +170,13 @@ var/
 # gym 靶场的草稿运行态（fixtures/gym/drafts/<会话>/，gym-check A4 的草稿面）：会话目录名带空格
 # 与时间戳、内容是未齐件的运行残留——按「别把运行态写进 fixtures 树」的既定口径掐分发通路。
 fixtures/gym/drafts/
+
+# python 编译缓存不入库（py_compile 曾把一个 .pyc 扫进过提交）。
+__pycache__/
+.alma-snapshots
+
+# 截图工具产物（apps/desktop/scripts/snapshot.mjs）——本地证据，不入库
+apps/desktop/screenshots/
+
+# 本地调度器运行态（automation-sessions / journal）——不进历史
+.agent/schedules/

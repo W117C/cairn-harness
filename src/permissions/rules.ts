@@ -169,6 +169,44 @@ export function globalPermissionsPath(appDataDir?: string): string {
   return resolve(base, "permissions.json");
 }
 
+// ---- 持久 allow 规则的管理读端（roadmap「持久 allow 规则」，2026-11-10）----
+// 「总是允许」早已持久化（#57 的 always 文件），但持久化之后**看不见也撤不掉**——规则管理
+// 只能手工开 JSON。这里给管理面一个唯一落点：列出（带层与来源）与按指纹撤销。
+// 只管 **always 文件**（程序写的那半）：受跟踪的 permissions.json 是人策展的项目策略，
+// 程序替用户改它会跟编辑器打架；全局层同理留给用户自己。这条边界写死在这里。
+
+/** 撤销匹配用的指纹（不按 id：id 带序号，删一条后余下 id 全漂）。 */
+export interface AlwaysRuleFingerprint {
+  behavior: RuleBehavior;
+  tool: string;
+  pattern?: string;
+}
+
+function sameFingerprint(r: PermissionRule, t: AlwaysRuleFingerprint): boolean {
+  return r.behavior === t.behavior && r.tool === t.tool && r.pattern === t.pattern;
+}
+
+/** 列出本工作区已持久化的 always 规则（程序写的那半）。文件不存在 = 空清单（不是错误）。 */
+export function listAlwaysRules(workspace: string): PermissionRule[] {
+  const path = alwaysRulesPath(workspace);
+  const raw = readIfExists(path);
+  return raw === null ? [] : parsePermissionsFile(raw, path);
+}
+
+/** 撤销命中的 always 规则（按指纹精确匹配），返回实际删除条数。文件不存在 = 0；
+ *  0 条匹配时**不写盘**——「删了 0 条」与「删了 N 条」在调用方要分得开，
+ *  空操作写盘会把不存在的变化伪装成发生过。 */
+export async function removeAlwaysRules(workspace: string, targets: readonly AlwaysRuleFingerprint[]): Promise<number> {
+  const path = alwaysRulesPath(workspace);
+  const raw = readIfExists(path);
+  if (raw === null) return 0;
+  const rules = parsePermissionsFile(raw, path);
+  const kept = rules.filter((r) => !targets.some((t) => sameFingerprint(r, t)));
+  const removed = rules.length - kept.length;
+  if (removed > 0) await savePermissionRules(path, kept);
+  return removed;
+}
+
 /** 现用临时名带 PID；只有 ESRCH 能确认写入进程已退出，无 PID 的旧格式沿用历史清理。 */
 function tempWriterMayBeRunning(suffix: string): boolean {
   const owner = /^(\d+)-/.exec(suffix);
@@ -351,12 +389,16 @@ function ruleApplies(ruleTool: string, tool: string): boolean {
   return isShellFamily(ruleTool) && isShellFamily(tool);
 }
 
-/** deny 压过 ask；只有整条链都匹配时，allow 才能放行。 */
-export function judgeChain(rules: PermissionRule[], tool: string, command?: string): ChainVerdict {
+/** deny 压过 ask；只有整条链都匹配时，allow 才能放行。
+ *
+ *  **非 shell 工具的匹配值**（2026-12-07）：`command` 缺席时不再一律用空串——
+ *  web_fetch 传 URL host（用户点「总是允许」落的是域名 pattern，见 persistAlwaysRule）。
+ *  空串语义原样保留（裸工具名条目命中整段），老调用点不变。 */
+export function judgeChain(rules: PermissionRule[], tool: string, command?: string, matchValue?: string): ChainVerdict {
   // 项目策略可以收紧权限，不能代替本机用户授权。
   const applicable = rules.filter((r) => ruleApplies(r.tool, tool) && (r.layer !== "project" || r.behavior !== "allow"));
   if (applicable.length === 0) return { verdict: "miss" };
-  const segments = command === undefined ? [""] : splitCommandChain(command);
+  const segments = command === undefined ? [matchValue ?? ""] : splitCommandChain(command);
   if (segments.length === 0) return { verdict: "miss" };
   let worst: RuleHit | null = null;
   let allHit = true;

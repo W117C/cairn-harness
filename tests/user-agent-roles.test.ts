@@ -12,7 +12,6 @@ import { loadUserAgentRoles, USER_AGENT_SOURCES } from "../src/agent/roles/user-
 import { PluginRuntime } from "../src/agent/plugins";
 import { gateToolSpecs } from "../src/agent/session-provider";
 
-
 // F2 余项迁移（2026-11-13）：信任表不得落工作区（PluginRuntime 装载 fail loud 拒载）。
 // 共享一个工作区外的信任目录：本测试文件内复用，文件级 afterEach 清尾。
 let trustHome = "";
@@ -24,6 +23,7 @@ const trustRoot = async (): Promise<string> => {
   if (!trustHome) trustHome = await mkdtemp(join(tmpdir(), "dsh-trust-out-"));
   return trustHome;
 };
+
 let root = "";
 afterEach(async () => { if (root) await rm(root, { recursive: true, force: true }).catch(() => {}); root = ""; });
 
@@ -142,7 +142,7 @@ describe("PluginRuntime：用户级角色与插件角色同一条查找面、同
   });
 
   it("装载期的问题要能在快照警告里看到（面板那一侧有出口，不是只进内存）", async () => {
-    const rt = await loaded();
+    await loaded();
     await writeFile(join(root, ".dsh", "agents", "empty.md"), "", "utf8");
     const again = await PluginRuntime.load({
       projectPluginsDir: join(root, "plugins"), workspace: root,
