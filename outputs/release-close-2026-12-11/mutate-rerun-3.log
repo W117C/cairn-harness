@@ -1,0 +1,29 @@
+Scope: all 3 workspace projects
+✓ Lockfile passes supply-chain policies (verified 7d ago)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 413ms using pnpm v11.21.0
+$ node --import tsx scripts/mutate-verify.mjs --in-worktree=.worktrees/gate-mutate-verify mem-weight-ascii-count loop-repeat-nudge-defaults-on desktop-steer-route-ignores-forcequeue
+[mutate-verify] checkout exit=0：.worktrees/gate-mutate-verify → 41a5a7c
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-gate-mutate-verify.lock）
+变异验证：3 条
+❌ mem-weight-ascii-count — 丢掉了「按字符类别登记字重」（totalWeight 退回 length×0.25）⇒ 估算器对中文低估 4 倍，预算形同虚设 ｜本机实测 0.7s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「recallWeightNow」里，而「中文语料超预算：整块按字重收进声明预算内，且如实报 truncated」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+❌ loop-repeat-nudge-defaults-on — 退回「不开也提示」：worker 的 tool_result 被追加尾注 ⇒ 看门比较的观察串从 ×4 相同被打散成 ×3+1 ⇒ orchestrator 卡死永不触发（m3c 实测形态），靶场按字节推的用量也被扰动 ｜本机实测 0.7s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「control」里，而「缺省不开：worker / 靶场 / sidechat 那三条路径的事件流一字不动」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+  ↳ 出口计数：函数「control」里有 23 条 return ⇒ 存活时先问「判卷喂到了第几支」，补一条能让那一支走到的输入（规则 329）；**别撤锚点、别改针脚**——撤掉就是把那支出口重新变回没人守
+❌ desktop-steer-route-ignores-forcequeue — 分岔忽略 forceQueue ⇒ 「加入队列」钮点下去实际把话插进当前轮：按钮在说谎，而两种结局在界面上长得一样 ｜本机实测 0.8s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+
+3 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+  ❌ 判红 3 条，按类别分开（修法各不同，混成一句会把人指错方向）：survived 3
+  ❌ 判红·变异存活（测试仍全绿 ⇒ 该不变量没有观测者）（3 条）：mem-weight-ascii-count loop-repeat-nudge-defaults-on desktop-steer-route-ignores-forcequeue
+REDKINDS=survived:3,misattributed:0,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+[mutate-verify] 本次耗时 2.5s · 跑了 3/3 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 6 次／3 条（每条次数分布 2×3）· 单次中位 第1次 0.4s／第2次 0.3s· 最贵一条 desktop-steer-route-ignores-forcequeue 0.8s
+跑法单价：selector 6 拍·中位 0.38s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-gate-mutate-verify.lock）
+[ELIFECYCLE] Command failed with exit code 1.

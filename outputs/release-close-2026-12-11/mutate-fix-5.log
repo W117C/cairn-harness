@@ -1,0 +1,28 @@
+Scope: all 3 workspace projects
+✓ Lockfile passes supply-chain policies (verified 7d ago)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 391ms using pnpm v11.21.0
+$ node --import tsx scripts/mutate-verify.mjs --in-worktree=.worktrees/gate-mutate-verify mem-weight-ascii-count mem-recall-weight-ascii-count loop-repeat-nudge-defaults-on loop-serial-read-nudge-defaults-on desktop-steer-route-ignores-forcequeue
+[mutate-verify] checkout exit=0：.worktrees/gate-mutate-verify → 9200b3e
+[mutate-verify] 锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-gate-mutate-verify.lock）
+变异验证：5 条
+✅ mem-weight-ascii-count — 丢掉了「按字符类别登记字重」（totalWeight 退回 length×0.25）⇒ 估算器对中文低估 4 倍，预算形同虚设 ｜本机实测 0.6s／2 拍
+❌ mem-recall-weight-ascii-count — RECALL 份额权重退回 length×0.25 ⇒ 中文正文在份额帽里被低估 4 倍，稳定段仍会被 RECALL 挤空（审计 N2 的账面回退） ｜本机实测 0.6s／2 拍
+   变异存活：测试全绿 = 对该逻辑无分辨力（恒真等价）
+  ↳ 指针接线预检：针脚长在函数「recallWeightNow」里，而「RECALL 超份额时按相关度从尾部整条摘，稳定段不再被抽干（审计 N2）」那条用例体一次没提它⇒ 先排「指针指向不会红的那条」（规则 325 那一次就是这个形状），再谈判卷无分辨力；用例若确实从上游入口打进来，这一句忽略即可（静态代理会误喊，实测假疑空 680/1123）
+✅ loop-repeat-nudge-defaults-on — 退回「不开也提示」：worker 的 tool_result 被追加尾注 ⇒ 看门比较的观察串从 ×4 相同被打散成 ×3+1 ⇒ orchestrator 卡死永不触发（m3c 实测形态），靶场按字节推的用量也被扰动 ｜本机实测 0.7s／2 拍
+✅ loop-serial-read-nudge-defaults-on — 串行读提醒缺省开启 ⇒ worker / 靶场路径的 tool_result 被追加 [reads]，污染观察串与按字节用量（与重复提示同一开关纪律） ｜本机实测 0.6s／2 拍
+✅ desktop-steer-route-ignores-forcequeue — 分岔忽略 forceQueue ⇒ 「加入队列」钮点下去实际把话插进当前轮：按钮在说谎，而两种结局在界面上长得一样 ｜本机实测 0.8s／2 拍
+
+1 条判红（按类别分开数，修法各不同——见上一行起的分类名单）
+  ❌ 判红 1 条，按类别分开（修法各不同，混成一句会把人指错方向）：survived 1
+  ❌ 判红·变异存活（测试仍全绿 ⇒ 该不变量没有观测者）（1 条）：mem-recall-weight-ascii-count
+REDKINDS=survived:1,misattributed:0,baseline-red:0,no-effect:0,syntax:0,restore-mismatch:0,vacuous:0
+[mutate-verify] 本次耗时 3.8s · 跑了 5/5 条 · 未设预算（外层超时会在中途杀我，见 --budget-ms）
+成本分母：判卷 spawn 10 次／5 条（每条次数分布 2×5）· 单次中位 第1次 0.3s／第2次 0.3s· 最贵一条 desktop-steer-route-ignores-forcequeue 0.8s
+跑法单价：selector 10 拍·中位 0.33s·坏拍（选中≠1） 0 vs whole 0 拍·这一支本次没有 spawn ⇒ 没有分母
+锁=本进程持有（/Users/ze/Downloads/Cairn/cairn/.git/dsh-tool-locks/mutate-verify-gate-mutate-verify.lock）
+[ELIFECYCLE] Command failed with exit code 1.
+EXIT=1

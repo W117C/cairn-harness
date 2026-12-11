@@ -1,0 +1,27 @@
+$ node --import tsx scripts/gates.ts --only=tools-check,supervisor-check,plugins-check,map-check
+== pnpm gates ==
+门清单（4 道，清单即事实源）：tools-check map-check plugins-check supervisor-check
+执行器：pnpm run
+  清单漂移校验：✅ GATES ↔ package.json scripts 一致（无孤儿验收脚本）
+
+  ▶ tools-check …  ✅ tools-check        exit=0  1948ms
+      └ ✅ tools-check 全部通过：grep/glob/read_file/lsp 四工具三项全绿；edit_file/todo_write ①② 显式 n/a（结构性有界），③ 相对路径绿。
+  ▶ map-check …  ✅ map-check          exit=0  72192ms
+      └ ✅ map-check 全部通过
+  ▶ plugins-check …  ✅ plugins-check      exit=0  112075ms
+      └ plugins-check: 42 ✅ / 0 ❌ / 1 未证
+  ▶ supervisor-check …  ✅ supervisor-check   exit=0  22908ms
+      └ [supervisor-check] 全部断言通过 ✅（86 ✅ / 0 ❌）
+
+== 断言体检（空断言 / 恒真式 / 暗卷段零断言 / 析取式弱断言）==
+  扫描面：194 个已跟踪且在盘的脚本（未跟踪草稿不判，口径同 tests/assertion-health-scan.test.ts）
+  ✅ 零命中
+
+== 汇总 ==
+  绿 4 / 4，红 0
+  逐道退出码：tools-check=0 map-check=0 plugins-check=0 supervisor-check=0
+  认证面：判卷四面与 HEAD 逐字一致（在飞 9 项全在四面之外） ⇒ 本表即 HEAD 认证
+  ⚠️  未证 1 项（连网/凭据限制未跑到的断言，或绿而零输出的门——**不等于通过**）
+     逐道：plugins-check 1
+     严格模式：DSH_STRICT_UNVERIFIED=1 或 --strict-unverified 可让未证直接判红
+  ⚠️  4 道门退出码全 0，但有 1 项未证——不得宣称「全部通过」
