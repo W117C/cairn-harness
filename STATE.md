@@ -1,6 +1,6 @@
 # Cairn / DSH 当前状态
 
-rev: ab32e066
+rev: 64c2e31b
 
 桌面工作台按 [ADR 0020](docs/adr/0020-codex-workbench-design.md) 使用本地 Codex 主题，顶栏、任务栏、主列和右栏遵守 [ADR 0021](docs/adr/0021-desktop-skeleton-contract.md)。对话框、选择与提示由 [共享原语](docs/adr/0003-desktop-ui-component-stack.md) 承载。流式文本首段即时显示，后续按帧合并。大改动列表和差异按块显示，可跳到尚未展开的区段。
 

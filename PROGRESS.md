@@ -46663,3 +46663,25 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 
 - 我一边跑 `pnpm gates` 一边手动跑 `pnpm supervisor-check` ⇒ 后者把 `fixtures/todo-app` 当 workspace 的中间态，让 `tests/replay-faces.test.ts` 的「跑前跑后整棵树逐字节不变」判据变红；清完残迹后同一用例 3/3 绿。
 - 我 kill 掉外层 `gates` 之后，它派生的 `mutate-verify` 子进程成了孤儿继续跑（24 分钟后仍在验一笔已落后 3 笔的提交），并且**持有** `.worktrees/gate-mutate-verify` 的锁 ⇒ 下一趟 `mutate-verify` 直接 exit=2「正被占用」。SIGTERM 它们不接，得 SIGKILL 整个子孙链。**结论**：中断 `pnpm gates` 之后要 `pgrep -fl 'mutate-verify|gates.ts'` 确认没有孤儿再跑下一趟。
+
+## 2026-12-11 · 第 1398 页：记忆写串的锁键归一（软链工作区下两种拼法拿到两把锁）
+
+- mem 审计实测：`serializeOn` 的键是目录**字符串**，而记忆目录有两个生产入口，一个归一一个不归一——`projectMemoryDir(workspace)` 不 realpath，`projectMemoryWriteDir(workspace)` 先 `realpath(workspace)` 再拼。工作区是软链时两者给出 `/var/...` 与 `/private/var/...` ⇒ **两把锁** ⇒ 同进程内的写不再串行。
+- 实测（30 轮并发 `writeTopic`，两种拼法交替）：旧写法 **丢 14 行索引**，归一后 **0 丢**；两进程对照丢 50%（那是另一条，见下）。macOS 上工作区落在 `/tmp`、`/var` 下或用软链路径打开就成立，丢失是静默的（写回执仍是成功）。
+- 修法：新增 `canonicalLockKey(dir)`，从字面路径往上找到第一段**存在的**祖先再 `realpath`（写入那一刻目标文件/目录可能还不存在，但对不出软链的前缀一定存在），结果按输入串缓存、有界 256 条。9 处 `serializeOn(dir|path, …)` 改走它；`serializeOn("external-refs", …)` 那个字面键不动。
+- 判卷 1 条（`tests/memory-lock-key.test.ts`）：先断言两种拼法给出的目录字符串**确实不同**（否则这条判卷是空转），再断言 30 轮交替并发写后索引行数 = 30。撤掉修复实测 30 轮丢 14 行。
+
+**第一版是错的，如实记下来**：我先把 `realpath` 塞进了 `projectMemoryDir` 的返回值，当场打破 `projectMemoryWritePath` 的拼写假设（它算 `relative(resolve(workspace), path)`，要求两者同一形态）⇒ 实测抛 `EACCES` 且路径拼成 `/private/private`。探针立刻红了，所以改成只归一**锁键**、不动目录本身。教训：这条链上有两个「目录字符串」的消费者（文件操作 + 锁键），归一那一份不能顺手归一另一份。
+
+凭证：`64c2e31b`
+
+## 2026-12-11 · 第 1399 页：记忆面仍未修的两条（跨进程锁 / 崩溃残迹修复）
+
+第 1393 页列了 16 项未修，其中记忆面这两条在**本轮之后仍然未修**，写清现状免得下一轮重走：
+
+1. **跨进程无锁**（P0 级数据丢失，实测：两进程各写 25 个不同 topic ⇒ 期望索引 50 行、实际 25 行，两进程都 exit 0；两进程各 append 同一条 25 次 ⇒ 期望 50 段、实际 31 段）。第 1398 页只修了**同进程内**的锁键归一，跨进程那一层没动。
+   - 修法形状：照 `src/orchestration/local-backend.ts` 的 `withDirectoryLock`（`mkdir` 争锁 + `owner.json` 记 pid + `processLiveness` 判死锁回收）在记忆目录加一把磁盘锁，与 `serializeOn` 拼成两层。
+   - **为什么没做**：`serializeOn` 里有已知的死锁隐患（`store.ts` 的注释明写「再拿一把 serializeOn(dir) 锁而死锁」），叠上跨进程锁需要可重入判定（AsyncLocalStorage 或显式持有标记）；且锁内 `withMemberIo` 可能有慢操作，另一进程要选「等超时」还是「快速失败」，这是产品裁决不是实现细节。半成品比不做更危险（写记忆挂死比丢一行更糟）。
+2. **崩溃残迹只有告警没有修复路径**（第 1379 页加的 `checkMemoryConsistency` 只报告）。孤儿正文永远召回不到（索引是唯一地图），幽灵索引行永远指向不存在的正文，用户与模型都不会被通知，也没有修复入口。
+   - 修法形状：在巩固 pass 里做确定性修复（只补索引行 / 只删幽灵行），或写路径加 intent 记录 + 启动回放。
+   - **为什么没做**：这是「擅自改用户记忆」的边界问题，要单独裁。
