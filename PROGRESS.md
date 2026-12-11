@@ -46492,3 +46492,92 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 派发口径写死在每个代理的任务书里：① 只读，不 commit、不跑会写盘的命令；② 每条结论必须带 `文件:行号` 并贴出该行原文，没有行号不算结论；③ 分清实测与推断，样本 <20 标注不确定；④ 注释只能当线索不能当证据；⑤ 说某处是缺陷前先量出真实行为；⑥ 按严重度排序，最多 12 条，宁可少而实。
 
 结果在后续页逐条落账（采纳的修，证伪的写「不修的理由」）。
+
+## 2026-12-11 · 第 1387 页：supervise 的 pass 判据先于 maxStages（最后一环成功不再被丢弃）
+
+- 确定性 P0（loop 审计实测，直接调 `decideSupervisor`）：`{pass, stageCount:1, maxStages:1}`、`{pass,3,3}`、`{pass,6,6}` 三条本该 accept 的输入**全部返回 abort**。根因：`verdict === "pass"` 的收口排在 `stageCount >= maxStages` 之后 ⇒ 第 maxStages 环的**成功**结果被环数判据丢掉；abort 分支只 reject 前序环，final 环 worktree 保留但**永不合并**，父模型拿到 `ok:false`「maxStages 耗尽」。`maxStages=1` 是契约允许的最小值（`src/agent/supervise-contract.ts`）⇒ supervise 在该档 100% 失败，与 worker 做得对不对无关。
+- 修法：pass 收口提到环数判据之前。预算闸（安全上限）仍排最前；`repeatCount` 是**失败**计数，成功这一环不存在需打断的环，所以让它让位。
+- 门脚本 `scripts/supervisor-check.ts` A 段两条把缺陷钉成期望值的用例同步更正（`{pass,stageCount:6}` abort→accept；`{pass,repeatCount:3}` escalate→accept），并补 **E11 端到端**：maxStages=1 且这一环成功 ⇒ 必须 accept + 真合并 + 主 checkout 出现改动。撤掉修复实测 **5 条红**（含 E11 三条，回执正是「maxStages 耗尽（1）…现场已保留」永不合并）。
+- 验证：`supervisor-check` **86 ✅ / 0 ❌**；typecheck 0。
+
+凭证：`088a71e5`
+
+## 2026-12-11 · 第 1388 页：OpenAI 兼容层三处实测缺陷（一个 commit，逐条写清）
+
+三处都在 `src/providers/openai.ts` 同一条请求链上，逐条都做了「先复现→再修→撤掉修复必红」。合在一个 commit 是因为拆 hunk 会打断已验证的中间态；如实逐条记：
+
+1. **tool_calls 增量缺 index**：两帧各带一个不带 index 的 tool_call（arguments 分别 `{"path":"a"}` / `{"path":"b"}`）→ 旧写法 `pending2.get(tc.index)` 两边都落进 `undefined` 这个键 ⇒ 参数拼成 `{"path":"a"}{"path":"b"}` ⇒ `parseArgs` 抛 `Unexpected non-whitespace character` ⇒ **整轮工具调用全丢**。规范要求 index 必填，但第三方 OpenAI 兼容网关会省掉它。修法：有 index 用 index（行为逐字不变）；没有 index 时按 id 分槽；合成下标从 1_000_000 起并在遇到更大真 index 时继续抬，保证不撞车。
+2. **非流式把 turn_truncated 排在 tool_call 参数解析之后**：`parseArgs` 对损坏参数是 fail-loud 抛错 ⇒ 截断证据跟着一起丢（模型只看到「参数坏了」，看不到「本来被 length 砍断了」）。流式分支从 2026-10 起就按「truncated 先于 tool_call 冲刷」，两条分支此前并不一致。实测：finish_reason=length + 损坏 arguments → 旧序抛错且 truncated/usage 都没发出；新序先产出 `assistant_delta` + `turn_truncated` 再抛。
+3. **非流式请求不走静默窗口**：`res.json()` 一次吃掉整个正文，期间从不 `guard.bump()` ⇒ 停滞看门狗退化成**总时长死线**。实测（本地真 HTTP 服务，头立刻回、正文每 100ms 滴一滴共约 1s、stallTimeoutMs=300）：流式 **836ms 正常收完**，非流式 **311ms 抛「300ms 内无任何数据」**——字节一直在流，文案却是「无数据」。默认窗口 60s，而真调用者是压缩摘要器（长任务唯一的存活通道）。修法：逐块读正文、每块 bump，与 `readErrorPrefix` 同一口径。
+
+判卷 7 条（`tests/providers.test.ts`）：无 index 两并发各成一帧 / 同调用分帧仍拼一条 / 带 index 顺序逐字不变 / 停止原因 4 条 / 非流式慢响应不判停滞。撤掉①实测 1 条红、撤掉③实测 1 条红。
+
+凭证：`ea2a283b`
+
+## 2026-12-11 · 第 1389 页：Gemini 停止原因词表 spi→spii（一条永远命不中的死键）
+
+- 实测：`normalizeStopReason` 先小写（`src/providers/stop-reason.ts` 的 `raw.trim().toLowerCase()`），`"SPII"` → `"spii"`，而表里写的是 `spi` ⇒ **这条键没有任何上游能命中**。真实被内容策略拦下的一轮退化成 `unknown` ⇒ `truncationOf` 返回 null ⇒ **零 `turn_truncated` 证据** ⇒ loop 把「被拦」当成「模型说完了」静默收束。
+- 同批补 `image_safety`、`language`（同族内容面拦停）。
+- **故意不收录两条**：`MALFORMED_FUNCTION_CALL` 不是内容策略停，归 `content_blocked` 是把一种坏说成另一种坏（自造证据），要修得新开一类结局（会动 `TurnTruncation` 联合类型与全部消费者）；`OTHER` 名字本身就是未分类。两者在代码里显式注明缺口，下一轮才有据可查。
+- 判卷 4 条：三条必须 content_blocked / 大小写不敏感 / `spi` 不再被认 / 既有映射逐字不变。撤掉修复实测 **3 条红**。
+
+凭证：`50a20c22`
+
+## 2026-12-11 · 第 1390 页：无 signal 的 append 不再逐次 fstat
+
+- 实测（perf 审计，5 轮交错 A/B，每轮 4,000 次真实形状 `thinking_delta` 写入）：write-only 中位数 **8.47µs** vs stat+write **18.18µs** ⇒ 每次 append 有 **9.71µs（53%）** 花在 `fstat` 上，而该 `checkpoint` 的唯一消费者是 `options.signal.aborted` 那一支的回滚（`src/events/log.ts` 的 finally 里 `cur.truncate(checkpoint)`）。主路径（`src/agent/loop.ts` 的 `opts.events.append(event)`）从不传 signal ⇒ 那是纯空转；按 61,649 事件真实会话推算约 0.6s/会话（**这是推的**，按实测 stat 差值乘出来）。
+- 修法：`checkpoint = options?.signal !== undefined ? (await cur.stat()).size : 0` —— 有 signal 时回滚语义逐字不变。
+- 判卷 2 条（`tests/events-tail-repair.test.ts`）：无 signal 的 8 次 append 里 stat 调用必须 < 8（旧形状恰是 8）且内容逐字正确 / 有 signal 时必须真的取基线。撤掉修复实测 1 条红。
+
+凭证：`b782dd4a`
+
+## 2026-12-11 · 第 1391 页：记忆写路径读不到时 fail-closed（一次读失败曾抹掉整份索引）
+
+- mem 审计实测 P0（确定性，单例）：写 keep1/keep2/keep3 → 索引 3 行；`chmod 000 MEMORY.md` → `writeTopic("newtopic")` **无异常返回** → 索引变 **1 行**，keep1/keep2/keep3 全丢，其余 topic 全部变成孤儿正文（索引是唯一地图 ⇒ 注入与 RECALL 同时看不见它们，只剩一行 `console.warn`）。
+- 根因：`readOrNull` 把 `missing` 与 `error` 一起压成 null，`readIndex` 再把 null 折成 `""`，写路径于是在「空索引」上 upsert 并整份写回 MEMORY.md。同族第二处：`appendTopic` 读不到旧正文 ⇒ 把整篇正文覆盖成只有新追加那段（实测：先写「旧正文：不可丢的三条约定」→ chmod 000 → appendTopic → 恢复权限后正文只剩「新增的一条」）。
+- 修法：新增 `readIndexForWrite` / `readTopicBodyForWrite` 两支**三态**读取，只给写路径用（writeTopic / appendTopic / replaceTopic / deleteTopic）。`missing`（首次运行）仍当空，`error`（权限/IO）抛 `MemoryError(call_failed)`。只读体检（`checkMemoryConsistency`）继续用宽容版——它自己 try/catch 返回 null。
+- 判卷 3 条（`tests/memory-write-failclosed.test.ts`）：索引读失败必须抛且三条一条不少、失败写入不留半成品 / 正文读失败必须抛且旧正文一字不动 / 文件不存在仍然正常新建（missing 与 error 必须分开）。撤掉修复实测 **2 条红**。
+- **探针教训**：正文那条第一版没复现——读缓存（键 `mtimeMs+size`）命中了内容，压根没走到失败路径；必须先改 mtime 让缓存失效再 chmod，才测得到真实行为。差一点把「没测到」写成「没这个问题」。
+
+凭证：`ea774ea0`
+
+## 2026-12-11 · 第 1392 页：项目层读路径加归属校验（软链曾把任意文件读进系统提示）
+
+- mem 审计安全问题（确定性实测）：写端从 2026-10 起就拒绝软链（`projectMemoryWritePath` 的 `resolveDeepest` 判据），**读端没有对应闸**。把 `.agent/ARCHITECTURE.md` 做成软链指向 /tmp 下的文件 → `buildMemoryInjectionSafe` 的 ARCHITECTURE 块**逐字出现该文件内容**。即被克隆/被投放的工作区可以在每一轮把用户可读的任意文件（密钥、其它项目）送进模型上下文。成员层早就做对了（`noFollow` + guard），项目层漏了。
+- 修法：`src/agent/memory/store.ts` 新增 `assertProjectMemoryReadPath`（与写端同一条判据）＋ `readProjectRootFile` / `readProjectTopicBody` / `readProjectTopicBodyGuarded`。`src/agent/memory/inject.ts` 三处根文件（ARCHITECTURE / PREFERENCES / DECISIONS）与 lessons、RECALL 的项目层 topic 读全部走新路径。
+- 读端为什么「跳过并出声」而不是直接抛：一条坏 topic 吃掉整段记忆注入是这棵树反复修过的形状（同 `recallSection` 里「读不动的那一份只丢那一份」）。`MemoryContainmentError` 在块级被捕获 → `console.warn` 点名哪个文件因软链被跳过，其余记忆照常注入。
+- 判卷 2 条（`tests/memory-read-symlink.test.ts`）：软链 ⇒ 外部内容不进注入且明确出声 / 正常文件照常注入（加闸不能把整块打死）。撤掉修复实测 1 条红。
+
+凭证：`7cfccad4`
+
+## 2026-12-11 · 第 1393 页：蜂群审计回执台账（已修 / 未修及理由）
+
+8 个只读审计代理全部回执（mem / loop / token / test / provider / security / ui / perf）。已修六项见第 1387–1392 页。下面记**读了但没修**的，以及为什么——下一轮照这张表接着做，不重走。
+
+**已确认但本轮未修（按严重度）**
+
+1. **跨进程无锁**（mem）：`src/agent/memory/store.ts` 的 `writeChains` 是纯进程内 Map，`serializeOn` 只在同进程同拼法成立。审计实测：两进程各写 25 个不同 topic ⇒ 期望索引 50 行、**实际 25 行（丢 50%）**，两进程都 exit 0；两进程各 append 同一条 25 次 ⇒ 期望 50 段、实际 31 段。仓库对会话面已经承认 desktop+CLI 同开（`session-mutation.lock`），记忆面没承认。**未修理由**：要新增 O_EXCL 磁盘锁并与既有 `serializeOn` 合成两层，改动面比本轮其他项大，且要先确认产品是否承认该场景。
+2. **锁键是原始路径字符串**（mem）：`projectMemoryDir` 不做 realpath，同一目录两种拼法（软链 workspace）拿到两把锁；实测 30 轮各丢一行索引。**未修理由**：与第 1 条同一处，一起做才有意义。
+3. **崩溃残迹只有告警没有修复路径**（mem）：第 1379 页加的 `checkMemoryConsistency` 只报告。**未修理由**：修复策略（补索引行 / 删幽灵行）需要在巩固 pass 里做，涉及「擅自改用户记忆」的边界，要单独裁。
+4. **巩固 pass 休眠判定把已衰减值再衰减一次**（mem）：`consolidate.ts` 先 `decayStrength` 再传给 `shouldDormant`，而后者内部又按同一锚点衰减 ⇒ 条目比文档规则早约 12 天休眠（实测 46 天 vs 60 天）。**未修理由**：需要区分「锚点强度」与「当前强度」两个量纲，改签名会动多个调用点，本轮时间不够。
+5. **语义检索路径丢掉词面单命中收紧**（mem）：`semantic.ts` 的混合判据没有 `passesRecallFloor`；实测同一批数据 lexical 选 0 条、hybrid 选 2 条。**未修理由**：当前生产默认不开 embedding，属潜伏项。
+6. **RECALL 抬头行用 UTF-16 slice**（mem）：`retrieval.ts`/`semantic.ts` 的 `.slice(0, 80)` 会把 emoji 切成半个代理项（实测 `hasLoneSurrogate=true`），同文件已有 `clipCodepoints`。**未修理由**：一行改动，但本轮已改三处记忆文件，留作下一轮单独提交以免混账。
+7. **截断续跑后 worker 证据被判 stale**（loop）：自动验证拍在截断续跑**之前**跑，续跑轮再写盘就不再补拍 ⇒ `workerVerificationEvidence` 返回 `stale` ⇒ supervise escalate / 白烧一档重跑。**未修理由**：样本只有 1 条构造轨迹（审计自己标注不确定），要先用真实语料量频率再改。
+8. **supervise 机器凭据单通道**（loop）：无 verify 面或 worktree 未获信任时 `hasSurface=false` ⇒ 整段不跑 ⇒ 判据恒 escalate；而 implement 角色任务书不要求 verdict 行。**未修理由**：要么给 implement 加 verdict 契约行（改角色书），要么让 worker 的 verify 信任继承父决议（改信任键语义），两条都要裁决。
+9. **verdict 契约行被 2000-token 头部裁剪吃掉**（loop）：`clipWorkerSummary` 留头切尾，而报告惯例把 verdict 写在末尾。**未修理由**：解析挪到裁剪之前会改变 `artifacts.report` 的形状，需同步改判卷。
+10. **supervise 审批卡把「未配置预算」显示成 `budget=$0`**（loop）：人读到「$0 预算」会理解成花不了钱，实际是**无上限**。**未修理由**：要动 `superviseApprovalDigest` 的入参类型（`number | null`）与渲染，属人类决策点文案，值得单独一页。
+11. **usage 把「没上报」折成 0**（provider）：`src/providers/openai.ts` 的 `inputTokens: u.prompt_tokens ?? 0`，而同文件 metering 面用 null；实测只报 `total_tokens` 的网关得到 `{input:0, output:0}`，按 0 计价。**未修理由**：要改 `UsageEvent` 让「未上报」可表达，影响面大。
+12. **Gemini output 计数 `?? 0` 覆盖累计值**（provider）：末帧少一个字段就把整段输出量抹掉。**未修理由**：改三个字段为「缺席沿用上次」是一行级改动，但需先确认 Gemini 是否真会省略（审计标注样本小不确定）。
+13. **anthropic/gemini baseURL 裸拼**（provider）：按配置层自己的示例填 `…/v1` 会变 `/v1/v1/…`；`chatCompletionsEndpoint` 也把后缀拼到 query 后面（Azure 风格端点 100% 打不中）。**未修理由**：三个适配器一起改端点归一，属独立一批。
+14. **空 `tool_calls: []` 帧把 emitted 置真**（provider）：永久关掉本轮流内重试，少一次可重放的机会。**未修理由**：一行改动（判 length > 0），但本轮 openai.ts 已改三处，留作下一轮单独提交。
+15. **`waitForAgentTerminal` 无超时/无 abort**（loop）：环 worker 卡 stuck 会把父 turn 无限挂住。**未修理由**：需要新增超时回执语义（沿用 `waitForAgents` 的「超时不算失败、点名」口径），属行为变更。
+16. **`parseVerdict` 不认粗体/引用块**（loop）：`verdict: **pass**` 回落 `unspecified`。**未修理由**：小改动，与第 9 条同一处（verdict 解析），一起做。
+
+**明确证伪 / 不修**
+
+- **多工具串行化浪费**（第 1380 页已作废）：同轮调用区间本来就重叠，负收益。
+- **前缀抖动归因到 skills 块**（第 1380 页已作废）：`surface_account` 是采样行，相邻行 ≠ 相邻请求。
+- **`measure()` 是热点**：实测 0.09–0.3ms，不是。
+- **`buildMemoryInjectionSafe` 每请求调用两次**：审计自己用对照实验撤回（V8 precise-coverage 把异步函数重复计数）。
+- **每步跑交付守护**：只在收束段跑，不是每步。
+- **`replay` 61k ≈ 55–65ms 被审计质疑**：审计测的是 `replayIncremental`（走缓存，warm 0.08–0.19ms），与全量 `replay()` 不是同一函数，不构成反证。我本轮自己重测过全量 `replay` 仍是 55–62ms（第 1385 页）。
