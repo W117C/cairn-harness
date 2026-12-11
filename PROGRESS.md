@@ -46581,3 +46581,27 @@ computed 落回 `all 0s`，**淡出根本没发生**。真机探针证据：隐�
 - **`buildMemoryInjectionSafe` 每请求调用两次**：审计自己用对照实验撤回（V8 precise-coverage 把异步函数重复计数）。
 - **每步跑交付守护**：只在收束段跑，不是每步。
 - **`replay` 61k ≈ 55–65ms 被审计质疑**：审计测的是 `replayIncremental`（走缓存，warm 0.08–0.19ms），与全量 `replay()` 不是同一函数，不构成反证。我本轮自己重测过全量 `replay` 仍是 55–62ms（第 1385 页）。
+
+## 2026-12-11 · 第 1394 页：空 tool_calls 帧关掉流内重试 / Gemini 两路用量互相覆盖 / 抬头行半个代理项
+
+**① 空 `tool_calls: []` 帧把流内重试永久关掉**（provider）
+
+- 实测：首帧带 `tool_calls: []`、随后连接中断 ⇒ 旧写法 `if (delta?.tool_calls) emitted = true`（**空数组是 truthy**）把 `emitted` 置真，`src/providers/openai.ts` 的流内重试门 `if (emitted || attempt >= STREAM_ATTEMPTS || cancelled || !retryable) throw err` 于是**永久关掉这一轮的重放机会**。空帧什么都没产出，不该算「已经吐过东西」。
+- 修法：`delta?.tool_calls !== undefined && delta.tool_calls.length > 0`。
+- 判卷 1 条（`tests/providers.test.ts`）：本地真服务首轮发空 tool_calls 帧再 destroy，断言 `hits === 2` 且重放那轮的内容真的出来。撤掉修复实测 1 条红。
+
+**② Gemini usage 的 candidates 与 thoughts 两路互相覆盖**（provider）
+
+- 实测形状：帧 A `{candidatesTokenCount:10, thoughtsTokenCount:5}` → output 应为 15；帧 B（末帧）只带 `{candidatesTokenCount:20}`，thoughts 缺席。旧写法 `(u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || outputTokens` 把「没上报」当成「0」⇒ `20 + 0 = 20` 覆盖掉累计好的 15，**思考量被抹**。
+- 修法：两路各自记住最近一次上报的累计值（`candidatesTokens` / `thoughtsTokens`），只在**两路都没上报过**时保持 null；chunk 间仍是覆盖不是累加（Gemini 的 usageMetadata 本来就是累计值）。
+- 判卷 1 条：末帧缺 thoughtsTokenCount 时 outputTokens 必须仍是 25。撤掉修复实测 1 条红。
+
+**③ RECALL 抬头行切出半个代理项**（记忆）
+
+- 实测：首行 = 79 个 BMP 字符 + 😀（80 码点 / 81 码元）⇒ `.slice(0, 80)` 数的是 **UTF-16 码元**，第 80 个码元落在 emoji 中间 ⇒ 抬头行以 `\ud83d` 结尾、`hasLoneSurrogate=true`。注入文本于是不是合法 UTF-16，JSON 序列化会产出非法转义。
+- 同文件早就有 `clipByCodepoints`（store 侧 2026-10 修过同类），`src/agent/memory/retrieval.ts` 与 `src/agent/memory/semantic.ts` 两处漏了。修法：两处改用 `clipByCodepoints`，并把写死的 80 提成一处 `HEADLINE_MAX_CHARS` 常量——两处必须同值，否则同一批条目在 lexical 与 hybrid 两条路上给出不同长度的抬头（同一份尺子原则）。
+- 判卷 2 条（`tests/memory-headline-codepoints.test.ts`）：先断言**旧写法真的会切坏**（构造前提），再断言新写法不会 / 超长时截断并说明不静默丢内容。
+
+**④ 测试预算撞帽**：`tests/mutate-shards.test.ts` 的重工作用例满载全量跑实测 34.0s 撞了 30s 帽（单跑同一用例 18.5s、55 条全绿）。这条比任何用例都重（两次真 worktree add + 两次 tsx 冷启），而 30s 恰是全局 `testTimeout` 同一档 ⇒ 满载下必红。预算抬到 60s，**断言一条不改**。
+
+凭证：`11cdf182`（①）、`0540f5a7`（②）、`ca2c4e11`（③）、`5051f994`（④）
