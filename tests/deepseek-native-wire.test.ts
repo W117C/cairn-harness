@@ -1,12 +1,12 @@
-// DeepSeek native wire 判卷（2026-10-30）：官方 V4.1 形状与别家「OpenAI 兼容」有三处硬差别——
+// DeepSeek native wire 判卷（2026-12-12）：官方 V4.1 形状与别家「OpenAI 兼容」有三处硬差别——
 //   ① `thinking` 缺省 **enabled**：不发字段 = 服务端开思考 ⇒ 适配层必须**永远显式**写开关；
-//   ② effort 放进 `thinking.reasoning_effort`（顶层 reasoning_effort 是 OpenAI 家形状）；
-//   ③ 标准端点对输入里的 `reasoning_content` 是 400 ⇒ 回放只在 /beta 路径上发生。
+//   ② 档位放在顶层 `reasoning_effort`，`thinking` 只留开关；
+//   ③ 思考 + 工具时，同源历史里的 `reasoning_content` 必须完整回放（包括连续工具调用）。
 // 外加：缓存读数（prompt_cache_hit_tokens / prompt_tokens_details.cached_tokens）、图像 parts。
 // 这组此前没有专门判卷（reasoning-wire 只覆盖通用 OpenAI 形状），native 分支等于裸奔。
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { streamDeepSeek } from "../src/providers/deepseek";
+import { streamDeepSeek, type DeepSeekToolSpec } from "../src/providers/deepseek";
 import type { ProviderMessage } from "../src/providers";
 
 const KEY = "sk-test-deepseek";
@@ -20,6 +20,8 @@ async function run(opts: {
   reasoningEffort?: "off" | "low" | "medium" | "high" | "max";
   messages?: ProviderMessage[];
   sse?: string;
+  tools?: DeepSeekToolSpec[];
+  extraBody?: Record<string, unknown>;
 }): Promise<Captured> {
   const bodies: Record<string, unknown>[] = [];
   const fetchImpl = (async (_url: unknown, init: unknown) => {
@@ -36,7 +38,8 @@ async function run(opts: {
     endpoint: opts.endpoint ?? STANDARD,
     fetchImpl,
     ...(opts.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
-  })) {
+    ...(opts.extraBody !== undefined ? { extraBody: opts.extraBody } : {}),
+  }, opts.tools)) {
     events.push(e as unknown as { type: string; [k: string]: unknown });
   }
   return { body: bodies[0]!, events };
@@ -56,16 +59,16 @@ describe("thinking 开关：DeepSeek 的「不表态」= 开，适配层必须�
     }
   });
 
-  it("给了档位 ⇒ thinking:{type:'enabled', reasoning_effort}（effort 在 thinking 里，不在顶层）", async () => {
+  it("给了档位 ⇒ thinking:{type:'enabled'}，effort 在顶层", async () => {
     for (const effort of ["low", "high", "max"] as const) {
       const { body } = await run({ reasoningEffort: effort });
-      expect(body.thinking).toEqual({ type: "enabled", reasoning_effort: effort });
-      expect("reasoning_effort" in body).toBe(false);
+      expect(body.thinking).toEqual({ type: "enabled" });
+      expect(body.reasoning_effort).toBe(effort);
     }
   });
 });
 
-describe("reasoning_content 回放分域：标准端点不带、/beta 带", () => {
+describe("reasoning_content 回放分域：思考 + 工具时只回传同源历史", () => {
   const history = (source: string): ProviderMessage[] => [
     { role: "user", content: "上一问" },
     {
@@ -75,27 +78,161 @@ describe("reasoning_content 回放分域：标准端点不带、/beta 带", () =
     } as ProviderMessage,
     { role: "user", content: "接着来" },
   ];
+  const tools: DeepSeekToolSpec[] = [{
+    type: "function",
+    function: { name: "read_probe", parameters: { type: "object", properties: {} } },
+  }];
+  const toolHistory = (source: string): ProviderMessage[] => [
+    { role: "user", content: "查两轮" },
+    {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "call-1", type: "function", function: { name: "read_probe", arguments: "{}" } }],
+      reasoning: { content: "第一轮思考", source },
+    } as ProviderMessage,
+    { role: "tool", tool_call_id: "call-1", content: "一" },
+    {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "call-2", type: "function", function: { name: "read_probe", arguments: "{}" } }],
+      reasoning: { content: "第二轮思考", source },
+    } as ProviderMessage,
+    { role: "tool", tool_call_id: "call-2", content: "二" },
+    { role: "user", content: "继续" },
+  ];
 
-  it("标准端点：assistant 消息不带 reasoning_content（带了会 400）", async () => {
-    const { body } = await run({ messages: history(reasoningSource(STANDARD)) });
+  it("标准端点 + 思考 + 工具：同源 reasoning_content 原样回放", async () => {
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "high",
+      tools,
+    });
     const msgs = body.messages as Record<string, unknown>[];
     const assistant = msgs.find((m) => m.role === "assistant");
     expect(assistant).toBeDefined();
-    expect("reasoning_content" in assistant!).toBe(false);
-  });
-
-  it("/beta 端点 + 同来源：reasoning_content 原样回放（前缀补全通道才有这条）", async () => {
-    const source = createHash("sha256").update(BETA + "\0deepseek-flash").digest("hex");
-    const { body } = await run({ endpoint: BETA, messages: history(source) });
-    const msgs = body.messages as Record<string, unknown>[];
-    const assistant = msgs.find((m) => m.role === "assistant");
     expect(assistant?.reasoning_content).toBe("上一次的思考");
   });
 
+  it.each([BETA, "https://api.deepseek.com/beta2/chat/completions"])(
+    "%s + 思考 + 工具：按同源历史回放，不靠 /beta 路径猜协议",
+    async (endpoint) => {
+      const source = reasoningSource(endpoint);
+      const { body } = await run({ endpoint, messages: history(source), reasoningEffort: "high", tools });
+      const msgs = body.messages as Record<string, unknown>[];
+      expect(msgs.find((m) => m.role === "assistant")?.reasoning_content).toBe("上一次的思考");
+    },
+  );
+
+  it("连续工具调用：每个同源 assistant tool_calls 都带回自己的 reasoning_content", async () => {
+    const source = reasoningSource(STANDARD);
+    const { body } = await run({
+      messages: toolHistory(source),
+      reasoningEffort: "high",
+      tools,
+    });
+    const msgs = body.messages as Record<string, unknown>[];
+    const assistants = msgs.filter((m) => m.role === "assistant");
+    expect(assistants.map((m) => m.reasoning_content)).toEqual(["第一轮思考", "第二轮思考"]);
+  });
+
   it("来源 hash 不匹配（别家/别端点留下的思考）⇒ 不回放（不拿错模型的思考喂输入）", async () => {
-    const { body } = await run({ endpoint: BETA, messages: history("not-this-source") });
+    const { body } = await run({
+      messages: history("not-this-source"),
+      reasoningEffort: "high",
+      tools,
+    });
     const msgs = body.messages as Record<string, unknown>[];
     expect("reasoning_content" in msgs.find((m) => m.role === "assistant")!).toBe(false);
+  });
+
+  it("非思考 ⇒ 即使来源相同也不回放", async () => {
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "off",
+      tools,
+    });
+    expect(JSON.stringify(body.messages)).not.toContain("reasoning_content");
+  });
+
+  it("无工具 ⇒ 即使思考来源相同也不回放", async () => {
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "high",
+    });
+    expect(JSON.stringify(body.messages)).not.toContain("reasoning_content");
+  });
+
+  it("旧记录缺同源 reasoning_content ⇒ 发请求前给出可操作错误", async () => {
+    await expect(run({
+      messages: [{
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "old-call", type: "function", function: { name: "read_probe", arguments: "{}" } }],
+      }],
+      reasoningEffort: "high",
+      tools,
+    })).rejects.toThrow(/关闭 thinking.*新建会话/);
+  });
+
+  it("extraBody 关闭思考 ⇒ 即使原档位为 high 也不回传", async () => {
+    const { body } = await run({
+      messages: toolHistory(reasoningSource(STANDARD)),
+      reasoningEffort: "high",
+      tools,
+      extraBody: { thinking: { type: "disabled" } },
+    });
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(JSON.stringify(body.messages)).not.toContain("reasoning_content");
+  });
+
+  it("extraBody 关闭思考 ⇒ 旧工具历史不再误报缺少 reasoning_content", async () => {
+    await expect(run({
+      messages: [{
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "old-call", type: "function", function: { name: "read_probe", arguments: "{}" } }],
+      }],
+      reasoningEffort: "high",
+      tools,
+      extraBody: { thinking: { type: "disabled" } },
+    })).resolves.toBeDefined();
+  });
+
+  it("extraBody 开启思考 ⇒ 即使原档位为 off 也回传", async () => {
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "off",
+      tools,
+      extraBody: { thinking: { type: "enabled" } },
+    });
+    const msgs = body.messages as Record<string, unknown>[];
+    expect(body.thinking).toEqual({ type: "enabled" });
+    expect(msgs.find((m) => m.role === "assistant")?.reasoning_content).toBe("上一次的思考");
+  });
+
+  it("extraBody 注入非空 tools ⇒ 按最终工具面回传", async () => {
+    const injectedTools = [{
+      type: "function",
+      function: { name: "read_probe", parameters: { type: "object", properties: {} } },
+    }];
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "high",
+      extraBody: { tools: injectedTools },
+    });
+    const msgs = body.messages as Record<string, unknown>[];
+    expect(body.tools).toEqual(injectedTools);
+    expect(msgs.find((m) => m.role === "assistant")?.reasoning_content).toBe("上一次的思考");
+  });
+
+  it("extraBody 注入空 tools ⇒ 按最终工具面不回传", async () => {
+    const { body } = await run({
+      messages: history(reasoningSource(STANDARD)),
+      reasoningEffort: "high",
+      extraBody: { tools: [] },
+    });
+    expect(body.tools).toEqual([]);
+    expect(JSON.stringify(body.messages)).not.toContain("reasoning_content");
   });
 });
 

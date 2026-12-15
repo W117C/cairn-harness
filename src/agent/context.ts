@@ -132,6 +132,73 @@ export function danglingToolCallNote(id: string): string {
     "不要假设它已生效——需要就重新发起，或先确认盘上现状。");
 }
 
+interface ToolCallOccurrence {
+  id: string;
+  ordinal: number;
+  key: string;
+}
+
+interface ToolMessageMeta {
+  calls?: ToolCallOccurrence[];
+  resultKey?: string;
+  resultOrdinal?: number;
+}
+
+interface ToolOccurrenceScan {
+  meta: WeakMap<ContextMessage, ToolMessageMeta>;
+  declaredKeys: Set<string>;
+}
+
+/** 仅在 finishProjection 的同步调用链内共享扫描；退出作用域即撤销，绝不跨调用缓存可变输入。 */
+let scopedToolOccurrenceScans: WeakMap<readonly ContextMessage[], ToolOccurrenceScan> | null = null;
+
+/** 按调用出现次序配对，而不是按 id 合并整张历史。
+ *  同一 id 可在不同回合复用，整对重放也会再次出现。开放调用按 id 入栈，结果优先闭合最近一次调用；
+ *  没有开放调用时才回到最近一次调用，承接 spawn 这类同一次调用的多生产者结果。 */
+function scanToolOccurrences(msgs: readonly ContextMessage[]): ToolOccurrenceScan {
+  const meta = new WeakMap<ContextMessage, ToolMessageMeta>();
+  const declaredKeys = new Set<string>();
+  const openById = new Map<string, ToolCallOccurrence[]>();
+  const lastById = new Map<string, ToolCallOccurrence>();
+  const seenById = new Map<string, number>();
+
+  for (const m of msgs) {
+    if (m.role === "assistant" && m.tool_calls !== undefined && m.tool_calls.length > 0) {
+      const calls: ToolCallOccurrence[] = [];
+      for (const call of m.tool_calls) {
+        const occurrence = (seenById.get(call.id) ?? 0) + 1;
+        seenById.set(call.id, occurrence);
+        const token = { id: call.id, ordinal: occurrence, key: `${call.id}\u0000${String(occurrence)}` };
+        const open = openById.get(call.id) ?? [];
+        open.push(token);
+        openById.set(call.id, open);
+        lastById.set(call.id, token);
+        declaredKeys.add(token.key);
+        calls.push(token);
+      }
+      meta.set(m, { calls });
+      continue;
+    }
+    if (m.role !== "tool" || m.tool_call_id === undefined) continue;
+    const open = openById.get(m.tool_call_id);
+    const token = open !== undefined && open.length > 0 ? open.pop() : lastById.get(m.tool_call_id);
+    meta.set(m, {
+      resultKey: token?.key ?? `\u0000orphan\u0000${m.tool_call_id}`,
+      resultOrdinal: token?.ordinal ?? 0,
+    });
+  }
+
+  return { meta, declaredKeys };
+}
+
+function toolOccurrencesOf(msgs: readonly ContextMessage[]): ToolOccurrenceScan {
+  return scopedToolOccurrenceScans?.get(msgs) ?? scanToolOccurrences(msgs);
+}
+
+function rememberToolOccurrences(msgs: readonly ContextMessage[], scan: ToolOccurrenceScan): void {
+  scopedToolOccurrenceScans?.set(msgs, scan);
+}
+
 /** 合上孤儿 tool_call（**投影面**的合法性，不改事件流一个字节）。
  *  真实现场：一条被切断的会话以 `{id:"c3",name:"run_shell"}` 收尾且永远没有 tool_result，
  *  而逐事件投影会原样留下一条"要结果但等不到"的 assistant.tool_calls。OpenAI 兼容端的硬要求是
@@ -140,61 +207,82 @@ export function danglingToolCallNote(id: string): string {
  *  压缩面不产这种形状——`atomicUnits` 把 tool_call↔tool_result 并成一个原子单元、切点不拆对（纪律 1），
  *  所以这里不是补压缩的漏，而是给「任何一条投影出口都不留未答调用」兜底：将来若有面单独摘掉结果，
  *  这条守卫仍然成立（判卷里那条反面对手保证它不给完整历史添东西）。
- *  ⚠️ 「有没有结果」按 id 在**整张列表**里查，不按紧邻查：工具执行中途 `ctx.emit` 会把一条
+ *  ⚠️ 「有没有结果」按调用出现次序配对，不按 id 扫整张历史：工具执行中途 `ctx.emit` 会把一条
  *  assistant 正文插在 tool_call 与它自己的 tool_result 之间（真实现场，`tests/loop.test.ts`
- *  "includes tool-emitted events in persisted order" 钉着）⇒ 按紧邻判缺位会当场凭空补一条
- *  「没有收到结果」，而真结果就在下一格：同一笔调用两份互相矛盾的事实，比 400 更坏。
+ *  "closes the tool call before keeping tool-emitted prose" 钉着）。配对后把真实结果搬到声明之后，
+ *  进度正文仍保留，但不再隔断 provider 要求的紧邻关系。
  *  solpi 的 `sent()` 按 tool_result **事件**配对计数，这里补出来的消息没有对应事件 ⇒ 不会被误记成一次可见发送。 */
 export function closeDanglingToolCalls(msgs: ContextMessage[]): ContextMessage[] {
-  const answered = new Set<string>();
-  for (const m of msgs) if (m.role === "tool" && m.tool_call_id !== undefined) answered.add(m.tool_call_id);
-  const injected = new Set<string>();
+  const scan = toolOccurrencesOf(msgs);
+  const resultByKey = new Map<string, ContextMessage>();
+  const resultIndexes = new Set<number>();
+  msgs.forEach((m, index) => {
+    const key = scan.meta.get(m)?.resultKey;
+    // 单独调用时保留无声明归属的 tool 消息；降级职责属于 demoteOrphanToolResults。
+    if (key === undefined || !scan.declaredKeys.has(key)) return;
+    resultIndexes.add(index);
+    if (!resultByKey.has(key)) resultByKey.set(key, m);
+  });
   const out: ContextMessage[] = [];
-  let i = 0;
-  while (i < msgs.length) {
+  for (let i = 0; i < msgs.length; i++) {
     const m = msgs[i] as ContextMessage;
+    if (resultIndexes.has(i)) continue;
     out.push(m);
-    i++;
     if (m.role !== "assistant" || m.tool_calls === undefined || m.tool_calls.length === 0) continue;
-    while (i < msgs.length && (msgs[i] as ContextMessage).role === "tool") {
-      out.push(msgs[i] as ContextMessage);
-      i++;
-    }
+    const calls = scan.meta.get(m)?.calls ?? [];
+    const answered = new Set<string>();
+    for (const call of calls) if (resultByKey.has(call.key)) answered.add(call.id);
+    const injected = new Set<string>();
     for (const tc of m.tool_calls) {
       if (answered.has(tc.id) || injected.has(tc.id)) continue;
       injected.add(tc.id);
       out.push({ role: "tool", tool_call_id: tc.id, content: danglingToolCallNote(tc.id) });
     }
+    for (const call of calls) {
+      const result = resultByKey.get(call.key);
+      if (result !== undefined) out.push(result);
+    }
   }
   return out;
 }
 
-/** 同一 `tool_call_id` 的多条 tool 消息并成一条（正文按事件先后拼接，一条不丢）。
+/** 同一次调用出现的多条 tool 消息并成一条（正文按事件先后拼接，一条不丢）。
  *  真实现场：`spawn_agent` 的每个调用都有**两个结果生产者**——loop 落的执行回执
  *  （`{"agent_id":"worker-1",...}`）与 `Orchestrator.emitSyntheticResult`（§4.4.4：worker 终态时
  *  把报告挂回同一个 callId）。原样投影就是两条 `role:"tool"` 盖同一个 id：Anthropic 要求每个
  *  `tool_use` **恰好一条** `tool_result`，OpenAI 兼容端要求 assistant.tool_calls 与 tool 消息一一对应
  *  （见 `closeDanglingToolCalls` 的注释——同一条硬要求的另一侧）。
  *  **合并而不是丢弃**：位次与两份正文都是事实，谁先说的不能反过来。
+ *  同一 id 在不同回合再次出现时按新的调用出现计，不把跨回合结果并到旧调用。
  *  只有一条 result 时结构逐字不变（零回归，有测钉）。 */
 export function mergeToolResultsById(msgs: ContextMessage[]): ContextMessage[] {
+  const scan = toolOccurrencesOf(msgs);
+  const outMeta = new WeakMap<ContextMessage, ToolMessageMeta>();
   const out: ContextMessage[] = [];
-  const atById = new Map<string, number>();
+  const atByOccurrence = new Map<string, number>();
   for (const m of msgs) {
     const id = m.role === "tool" ? m.tool_call_id : undefined;
     if (id === undefined) {
       out.push(m);
+      const meta = scan.meta.get(m);
+      if (meta !== undefined) outMeta.set(m, meta);
       continue;
     }
-    const at = atById.get(id);
+    const resultMeta = scan.meta.get(m);
+    const occurrence = `${id}\u0000${String(resultMeta?.resultOrdinal ?? 0)}`;
+    const at = atByOccurrence.get(occurrence);
     if (at === undefined) {
-      atById.set(id, out.length);
-      out.push({ ...m });
+      atByOccurrence.set(occurrence, out.length);
+      const copy = { ...m };
+      out.push(copy);
+      if (resultMeta !== undefined) outMeta.set(copy, resultMeta);
       continue;
     }
     const prev = out[at] as ContextMessage;
     out[at] = { ...prev, content: `${String(prev.content ?? "")}\n\n${String(m.content ?? "")}` };
+    if (resultMeta !== undefined) outMeta.set(out[at] as ContextMessage, resultMeta);
   }
+  rememberToolOccurrences(out, { meta: outMeta, declaredKeys: scan.declaredKeys });
   return out;
 }
 
@@ -215,24 +303,34 @@ export function orphanResultNote(id: string, body: string): string {
  *  在守 ⇒ 给每个生产者立一份规矩就是 N 份迟早漂移，出口只有一份。
  *  **降级成 user 而不是丢弃**：假象比空白更坏，丢了也就没有"这事发生过几次"的读数。 */
 export function demoteOrphanToolResults(msgs: ContextMessage[]): ContextMessage[] {
-  const declared = new Set<string>();
+  const scan = toolOccurrencesOf(msgs);
+  const outMeta = new WeakMap<ContextMessage, ToolMessageMeta>();
   const out: ContextMessage[] = [];
   for (const m of msgs) {
-    for (const c of m.tool_calls ?? []) declared.add(c.id);
     const id = m.role === "tool" ? m.tool_call_id : undefined;
-    if (id !== undefined && !declared.has(id)) {
+    const meta = scan.meta.get(m);
+    if (id !== undefined && (meta?.resultKey === undefined || !scan.declaredKeys.has(meta.resultKey))) {
       out.push({ role: "user", content: orphanResultNote(id, String(m.content ?? "")) });
       continue;
     }
     out.push(m);
+    if (meta !== undefined) outMeta.set(m, meta);
   }
+  rememberToolOccurrences(out, { meta: outMeta, declaredKeys: scan.declaredKeys });
   return out;
 }
 
 /** 三道投影出口收束的**唯一**落点：全量重投影与增量折叠都从这里出去。
  *  保持这一行的字面形状，变异锚点靠它同时守住两条路径。 */
 function finishProjection(msgs: ContextMessage[]): ContextMessage[] {
-  return closeDanglingToolCalls(demoteOrphanToolResults(mergeToolResultsById(msgs)));
+  const outerScans = scopedToolOccurrenceScans;
+  scopedToolOccurrenceScans = new WeakMap();
+  try {
+    scopedToolOccurrenceScans.set(msgs, scanToolOccurrences(msgs));
+    return closeDanglingToolCalls(demoteOrphanToolResults(mergeToolResultsById(msgs)));
+  } finally {
+    scopedToolOccurrenceScans = outerScans;
+  }
 }
 /** `projectContext` 的组装选项。`acceptanceNote` 留给来源视图：它已编译过声明；
  *  `undefined` = 调用方没意见（按事件流自行判定），`null` = 明确判定没有有效判据。 */

@@ -50,7 +50,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 20_000): Promise<boolean
   return pred();
 }
 
-const REPORT = "改了什么：只读评审。为什么：验收同步点。验证方式：读事件流。风险：低。";
+const REPORT = "改了什么：只读评审。为什么：验收同步点。验证方式：读事件流。风险：低。\nverdict: pass";
 
 describe("终态收尾窗口：已收敛的判据是 terminalResolved", () => {
   it("join 落在窗口内 ⇒ 回执说 running + timedOut 点名；不说 done + 空报告", async () => {
@@ -93,6 +93,11 @@ describe("终态收尾窗口：已收敛的判据是 terminalResolved", () => {
     // 窗口关上后同一件事必须有真报告——证明这不是「永远读不到」，只是不许在备好前抢读
     expect(await waitFor(() => events.some((e) => e.type === "tool_result" && (e as { output: string }).output.includes("整链 done")))).toBe(true);
     await orch.waitAll(20_000);
+    const chainResult = events.find((e): e is Extract<AgentEvent, { type: "tool_result" }> =>
+      e.type === "tool_result" && e.callId === "win-1",
+    )!;
+    expect(chainResult.ok).toBe(true);
+    expect(orch.pipelineSnapshot("win-1")?.acceptance).toEqual({ accepted: true });
     const settled = await orch.waitForAgents([workerId], 500);
     expect(settled.timedOut).toEqual([]);
     expect(settled.rows[0]?.status).toBe("done");

@@ -1418,6 +1418,13 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     //  清单本身是纯的，但"算两遍"是白付的钱），现在只算一次。
     const skillsRoutingText = rt ? rt.routingList(promptText).text : "";
     const skillsRouting = skillsRoutingText !== "" ? skillsRoutingText : null;
+    // 主轮与沉淀轮共用同一份插件注入面：skillsRouting 含用户级/插件角色路由行，只给主轮传
+    // `plugins` 会让沉淀轮的 system 前缀分叉（前缀缓存失效）。定义一次、三处 spread。
+    const pluginOptions = rt ? { plugins: {
+      skillsRouting: skillsRouting ?? undefined,
+      hookContext,
+      deriveRemount: (events: AgentEvent[]) => rt.remountFromEvents(events).text,
+    } } : {};
     // One resolved registry selection is reused by the main turn and session-end distillation.
     const providerSettings = await store().get();
     // 自进化「便宜档偏置」（闭环 v2 · 批次 A4）：上一轮读数说贵 ⇒ 缺省拨号向同家便宜档降一档。
@@ -1638,11 +1645,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         },
         // §9.5：自动/溢出压缩的 PreCompact 只有这一条生产者（provider 每会话一个，钩子引擎在 rt 上）
         ...(rt ? { onPreCompact: (trigger: "manual" | "auto") => firePreCompactHook(rt?.hooks, trigger) } : {}),
-        ...(rt ? { plugins: {
-          skillsRouting: skillsRouting ?? undefined,
-          hookContext,
-          deriveRemount: (events: AgentEvent[]) => rt.remountFromEvents(events).text,
-        } } : {}),
+        ...pluginOptions,
         // 识图：loop 读到的图经这只盒子在下一轮请求里附上（不进事件日志，理由见 image-channel.ts）。
         imageChannel,
       }),
@@ -1659,6 +1662,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // full-access 必须把档位传下来：checkPermission 从 2026-11-03 起对该档跳过方案门，
       // 传 auto 会让「完全允许」在未批 plan 时被 loop 提前拒掉（门说放行、执行层却没跑到）。
       mode: opts.mode === "full-access" ? "full-access" : "auto",
+      readOnlyStatus: () => {
+        const session = currentSession();
+        return (session?.logPath === opts.logPath ? session.autonomy.mode : opts.mode) === "read-only";
+      },
       signal,
       userMessage: promptText,
       ...(opts.attachments !== undefined && opts.attachments.length > 0
@@ -1811,6 +1818,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               emit: pipeline,
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
+              ...pluginOptions,
               ephemeralUserTurn: instruction,
             }),
             // 脚本化通道（M0A_MOCK_DELTA 之外的暗卷路径）仍要一份 provider：它读 messages 入参，
@@ -1821,6 +1829,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               emit: pipeline,
               promptCache: providerSettings.promptCache,
               requestFace: () => sessionToolFace(rt, faceArgs),
+              ...pluginOptions,
             }),
             signal: tailAbort.signal, // 尾工专用通道：run 停止/下一场让位都经它收束（fail-closed）
             rememberTool: remember, // 未加门的工具本体：项目层免批 / 全局层合并审批即本轮权限门（见 mergedApproval）

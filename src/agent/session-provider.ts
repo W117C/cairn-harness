@@ -95,12 +95,11 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
       function: {
         name: "read_file",
         description:
-          "读文件：给 workspace 相对路径；主会话里项目外附件经用户本轮批准后，可直接用附件上下文给出的绝对路径" +
-          "（该批准不继承给 worker）。offset/limit 按 1-based 行号取片段，给目录路径则列条目，二进制拒读。" +
-          "**要一次看多份小文件（十几支源码/测试）就用 `paths` 数组**：一次调用交回多份，总量仍是同一道 50KB 帽——" +
-          "一轮一支读会整段吃掉步数预算。" +
-          "何时用：改动代码前必读目标区域原文——替换时拼的那个原文字符串要从这里拿（前后包含 3–5 行确保唯一），不能凭记忆手打；大文件善用 offset/limit 定位，避免撑爆上下文。" +
-          "按内容找位置用 grep，按文件名形状找用 glob，别拿它遍历目录。整文件读一次通常比多次小范围读便宜；已在上下文里的内容不必重读。",
+          "只读指定文件：workspace 相对路径；项目外附件经本轮批准可用其绝对路径（不继承 worker）。" +
+          "offset/limit 按 1-based 行取片段；目录列条目；二进制拒读。" +
+          "看函数定义用 focus_symbol（精确名，返回定义±3 行）；看指定行用 focus_line。限单文件，不能与 offset/limit/paths 同用。" +
+          "**要一次看多份小文件（十几支源码/测试）就用 paths 数组**：一次交回多份，仍受同一道 50KB 帽——一轮一支读会吃掉步数预算；已读内容勿重读。" +
+          "改动前读原文并取 3–5 行替换上下文；找内容/文件名用 grep/glob。",
         parameters: obj(
           {
             path: { type: "string", description: "workspace 相对路径；项目外附件用附件上下文给出的已批准绝对路径" },
@@ -111,6 +110,17 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
             },
             offset: { type: "number", description: "起始行（1-based，缺省 1）" },
             limit: { type: "number", description: "最多读取行数（缺省 2000）" },
+            focus_line: {
+              type: "integer",
+              minimum: 1,
+              description: "单文件聚焦行（1-based）：返回前后各 3 行并标真实行号；不能与 offset/limit 或 paths 同用",
+            },
+            focus_symbol: {
+              type: "string",
+              minLength: 1,
+              maxLength: 256,
+              description: "精确符号名（大小写敏感，仅 def，≤256 字符，文件≤512KiB）：返回定义±3 行；与行参数/paths 互斥",
+            },
           },
           // `path` 与 `paths` 二选一由工具执行面硬拒二者同给/都不给；规格面不能把 path 写成恒必填，
           // 否则模型按说明书发 `paths` 时 schema 先自相矛盾。
@@ -240,11 +250,19 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
         name: "read_doc",
         description:
           "文档读取：pdf / docx / xlsx → 纯文本（按文件内容判型，不是按扩展名）。" +
-          "pdf 是 best-effort 文本层——扫描件/加密件会明说失败；docx 保段落与制表，xlsx 读首表前 500 行。" +
-          "何时用：用户给了一份文档要你读——无需外部命令，直接读。",
+          "pdf 是 best-effort 文本层——扫描件/加密件会明说失败；docx 保段落与制表；xlsx 可按表、按行分页。" +
+          "每页最多 500 行并受 20K 字符总预算约束；输出末尾 [read_doc:status] JSON 明说 complete 与 next。" +
+          "何时用：用户给了一份文档要你读——无需外部命令，直接读；未读完时把 next 原样作为下一次参数。",
         parameters: obj(
           {
             path: { type: "string", description: "文档路径（workspace 相对；项目外附件走已批准的 grant）" },
+            sheet: {
+              oneOf: [{ type: "string" }, { type: "integer", minimum: 1 }],
+              description: "xlsx 工作表名或 1-based 序号（缺省首表；多表时 status.sheets 列出名称）",
+            },
+            offset: { type: "integer", minimum: 1, description: "从第几行开始（1-based；续读用 status.next.offset）" },
+            limit: { type: "integer", minimum: 1, maximum: 500, description: "本页最多读多少行（缺省 500，硬上限 500）" },
+            column: { type: "integer", minimum: 1, description: "从该行第几个字符开始（1-based；超长行续读用 status.next.column）" },
           },
           ["path"],
         ),
@@ -617,13 +635,14 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
         description: REMEMBER_DESCRIPTION,
         parameters: obj(
           {
-            scope: { type: "string", enum: ["project", "global"], description: "只认顶层参数：project=项目层 .agent/（团队共享），global=用户全局记忆" },
-            kind: { type: "string", enum: ["architecture", "decision", "preference", "memory"], description: "写入目标：前三者映射项目层根三文件，memory 写记忆笔记" },
-            op: { type: "string", enum: ["append", "replace"], description: "append 追加（decision/memory 缺省）、replace 整段改写（architecture/preference 缺省）" },
-            type: { type: "string", enum: ["user", "feedback", "project", "reference"], description: "kind=memory 必带" },
-            topic: { type: "string", description: "kind=memory 必带（1-64 位字母/数字/连字符/下划线）" },
-            content: { type: "string", description: "要写入的正文原文" },
-            old_content: { type: "string", description: "op=replace 必带：当前原文（须精确命中，否则报错重试）" },
+            scope: { type: "string", enum: ["project", "global"], description: "顶层；project=.agent/（团队共享），global=用户全局" },
+            kind: { type: "string", enum: ["architecture", "decision", "preference", "memory"], description: "前三者仅项目根文件；memory写主题（global仅memory）" },
+            op: { type: "string", enum: ["append", "replace"], description: "append追加（decision/memory及session缺省）；replace改写（持久architecture/preference缺省）" },
+            lifetime: { type: "string", enum: ["persistent", "session"], description: "缺省persistent；仅本次传session：仅当前会话，只留当前聊天、不写长期存储、仅append；未传时只窄匹配正文开头的明确一次性声明" },
+            type: { type: "string", enum: ["user", "feedback", "project", "reference"], description: "memory必带user|feedback|project|reference" },
+            topic: { type: "string", description: "memory必带；1-64位字母/数字/连字符/下划线" },
+            content: { type: "string", description: "正文原文" },
+            old_content: { type: "string", description: "replace必带；须精确命中，否则报错重试" },
           },
           ["scope", "kind", "content"],
         ),

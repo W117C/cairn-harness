@@ -266,7 +266,7 @@ export const MUTATIONS = [
     src: "src/agent/orchestrator-join.ts",
     test: "tests/orchestrator-join.test.ts",
     desc: "被整批帽牺牲的行整条消失 ⇒ 模型只能以为那个 worker 白跑（静默丢信息比丢摘要更坏）",
-    apply: (s) => s.replace("      rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: \"\", truncated: false, usage: input.usage, ...spent });\n      continue;", "      continue;"),
+    apply: (s) => s.replace("      rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: \"\", truncated: false, usage: input.usage, ...spent, ...evidence });\n      continue;", "      continue;"),
     expectFail: "整批超帽 ⇒ 后段降级为一行状态并登记 degraded（数量有界 ≠ 体积有界）",
   },
   {
@@ -392,7 +392,7 @@ export const MUTATIONS = [
     src: "src/agent/orchestrator-join.ts",
     test: "tests/worker-spent-usd.test.ts",
     desc: "整批帽摘摘要时顺手摘掉花费 ⇒ 最贵的那几条恰好看不见钱（判分工值不值的读数被裁掉）",
-    apply: (s) => s.replace('task: input.task, summary: "", truncated: false, usage: input.usage, ...spent });', 'task: input.task, summary: "", truncated: false, usage: input.usage });'),
+    apply: (s) => s.replace('task: input.task, summary: "", truncated: false, usage: input.usage, ...spent, ...evidence });', 'task: input.task, summary: "", truncated: false, usage: input.usage, ...evidence });'),
     expectFail: "shapeJoinRows 把 spent 逐行带到 rows（被整批帽摘掉摘要也不摘花费）",
   },
   {
@@ -1045,7 +1045,7 @@ export const MUTATIONS = [
     test: "tests/orchestrator-hold.test.ts",
     desc: "把依赖校验第三支的盖章摘掉 ⇒ 「前环已经倒下」与「参数写错了」重新长成同一种红，" +
       "而这一格的正证恰好是**只有第三支**该有这一列：同用例里的负控（ghost 那条不盖章）会一起失去意义",
-    apply: (s) => s.replace('return { ok: false, hold: "dependency-failed", why:', 'return { ok: false, why:'),
+    apply: (s) => s.replace('return {\n          ok: false,\n          hold: "dependency-failed",\n          why: "前环 " + dep + " " + status', 'return {\n          ok: false,\n          why: "前环 " + dep + " " + status'),
     expectFail: "前环倒下后的 spawn 回执带 hold=dependency-failed",
   },
   {

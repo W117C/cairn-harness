@@ -2,6 +2,7 @@
 // 全部从主会话事件流的原始事件投影（worker 子流事件直接按 agent_id 归组——projectStream 会滤掉，
 // 本层不经过它）。diff 窗格复用既有 turnDelivery 投影，不在此重复。
 import type { AgentEvent } from "../../../../../src/events";
+import { deliveryAcceptanceFor, type DeliveryAcceptance } from "../../../../../src/agent/delivery-acceptance";
 import { turnChanges } from "../projections";
 
 // ── 窗格集合与路由（唯一事实源；PaneDock 与独立窗口路由共用）────────
@@ -96,6 +97,8 @@ export interface WorkerPaneItem {
   resultEventId?: number;
   /** worker 的 diff_ref（`<worktree>@<baseCommit>`）；有了它才能「看过再合」。 */
   diffRef?: string;
+  /** 交付验收结论（终态 worker 由内核 deliveryAcceptanceFor 算出；与执行状态分离）。 */
+  acceptance?: DeliveryAcceptance;
 }
 
 /** worker 四事件（spawned/status/message/result）按 agent_id 归组。spawned 缺席的孤儿事件忽略
@@ -160,10 +163,27 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
       if (r.artifacts.diff_ref !== undefined) item.diffRef = r.artifacts.diff_ref;
     }
   }
-  // 终态时长（缺 started 或 ended 不算——不编）。
+  // 终态时长（缺 started 或 ended 不算——不编）+ 终态交付验收结论。
   for (const w of out) {
     if (w.startedTs !== undefined && w.endedTs !== undefined && w.endedTs >= w.startedTs) {
       w.durationSec = Math.round((w.endedTs - w.startedTs) / 1000);
+    }
+    if (w.status === "done" || w.status === "failed" || w.status === "cancelled") {
+      w.acceptance = deliveryAcceptanceFor({
+        mode: w.mode,
+        terminalResolved: true,
+        terminalStatus: w.status,
+        ...(w.resultEventId !== undefined
+          ? {
+              lastResult: {
+                artifacts: {
+                  ...(w.filesChanged !== undefined ? { files_changed: w.filesChanged } : {}),
+                  ...(w.verified !== undefined ? { verified: w.verified } : {}),
+                },
+              },
+            }
+          : {}),
+      });
     }
   }
   return out;

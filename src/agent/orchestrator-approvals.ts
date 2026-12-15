@@ -7,14 +7,22 @@
 // deferredSpawns / workers / 取消信号有非本缝读者（spawn 的 stages 冻结闸、finishInner、cancelAgent……）
 // ⇒ 留 Orchestrator，以**活引用**注入；出圈动作（spawn / 合并 / 清理 / 成本闸 / 级联）全走回调，
 // 不反向 import orchestrator.ts。
-import { HARNESS_HOLD_PROSE_TOKEN, type AgentEvent } from "../events";
+import { HARNESS_HOLD_PROSE_TOKEN, type AgentEvent, type WorkerEvidence } from "../events";
 import type { AskScope, RiskLevel } from "../permissions";
 import type { ModelTier } from "../providers/registry";
 import { runCascade } from "../routing/cascade";
 import type { ToolResult } from "../tools/base";
 import { globIntersects } from "./lease-conflicts";
 import { shapeJoinRows, spentUsdFor, type JoinInput, type JoinPayloadBody } from "./orchestrator-join";
-import type { PipelineChain, SpawnArgs, StageRoleResolution, WorkerHandle } from "./orchestrator-types";
+import {
+  deliveryAcceptanceFor,
+  type DependencyValidation,
+  type DeliveryAcceptance,
+  type PipelineChain,
+  type SpawnArgs,
+  type StageRoleResolution,
+  type WorkerHandle,
+} from "./orchestrator-types";
 import { BUILTIN_ROLES, concatStageTask, parseStages, parseVerdict, resolvePluginRole, type PluginAgentRoleDef } from "./sequencer";
 import { parseSuperviseContract } from "./supervise-contract";
 import { decideSupervisor, ringVerdict, superviseApprovalDigest, type SupervisorAction } from "./supervisor";
@@ -62,6 +70,8 @@ export interface ApprovalsChainsSuperviseDeps {
   spawn: (args: SpawnArgs, ctx: { callId?: string }) => Promise<ToolResult>;
   /** 本编排器已派 worker id 快照（收队缺省面：ids 为空 = 等全部）。 */
   workerIds: () => string[];
+  /** 与即时 spawn 共用的 depends_on 校验（存在性 / 环 / 完整祖先交付验收 / waiting）。 */
+  validateDependsOn: (dependsOn: string[], dependentMode: string) => DependencyValidation;
   /** 成本闸与级联（实现在 orchestrator-budget.ts，构造时注入活体）。 */
   budgetBlocked: () => boolean;
   rejectOnBudget: (callId?: string) => Promise<ToolResult>;
@@ -75,6 +85,26 @@ export interface ApprovalsChainsSuperviseDeps {
 
 /** 编排器实例序号（模块级）：让并发会话的审批 id 不撞号。 */
 let APPROVAL_INSTANCE_SEQ = 0;
+
+const EVIDENCE_LABEL: Record<WorkerEvidence, string> = {
+  verified: "通过",
+  failed: "未通过",
+  stale: "过期",
+  absent: "未验证",
+};
+
+function acceptanceLabel(acceptance: DeliveryAcceptance | undefined): string {
+  if (acceptance === undefined) return "未验证";
+  if (acceptance.evidence !== undefined) return EVIDENCE_LABEL[acceptance.evidence];
+  return acceptance.accepted ? "通过" : "未通过";
+}
+
+function combineStageAcceptance(chain: PipelineChain): DeliveryAcceptance {
+  const rejected = chain.state.find((stage) => stage.acceptance?.accepted === false)?.acceptance;
+  if (rejected !== undefined) return rejected;
+  const evidence = chain.state.find((stage) => stage.acceptance?.evidence !== undefined)?.acceptance?.evidence;
+  return evidence === undefined ? { accepted: true } : { accepted: true, evidence };
+}
 
 /** 本类只被 orchestrator.ts 使用（薄委托的宿主）；不导出到文件尾 barrel。 */
 export class ApprovalsChainsSupervise {
@@ -490,6 +520,18 @@ export class ApprovalsChainsSupervise {
       const stage = chain.stages[i]!;
       const st = chain.state[i]!;
       const resolved = chain.resolutions[i]!; // 批准时冻结的角色解析（不依赖运行时存活期）
+      const blockingStage = i > 0 && resolved.mode !== "read"
+        ? chain.state.slice(0, i).find((candidate) => candidate.acceptance?.accepted === false)
+        : undefined;
+      if (blockingStage?.acceptance !== undefined) {
+        await this.rejectChainAcceptance(
+          chain,
+          blockingStage.acceptance,
+          "stage " + String(blockingStage.index + 1) + "（" + blockingStage.role + "）交付验收="
+            + acceptanceLabel(blockingStage.acceptance) + "，不得驱动 stage " + String(i + 1) + " 写入",
+        );
+        return;
+      }
       const budgetBlock = this.deps.budgetBlocked();
       if (budgetBlock) {
         await this.failChain(chain, "成本闸：会话成本超限（maxBudgetUsd），stage " + String(i + 1) + " spawn 被拒");
@@ -626,27 +668,84 @@ export class ApprovalsChainsSupervise {
       st.status = "done";
       const report = term.result.artifacts.report ?? term.result.summary;
       st.reportPreview = report.slice(0, 160);
-      // gate 环 verdict 标注（V1 只标注不重跑，§4.4.7 范围收敛）
-      if (stage.gate === true || BUILTIN_ROLES[stage.role]?.gate === true) {
-        const verdict = parseVerdict(report);
+      const worker = this.deps.workers.get(agentId);
+      let acceptance: DeliveryAcceptance = worker === undefined
+        ? { accepted: false, evidence: "absent", reason: "worker_missing" }
+        : deliveryAcceptanceFor(worker);
+      const requiredGate = stage.gate === true || BUILTIN_ROLES[stage.role]?.gate === true;
+      const verdict = parseVerdict(report);
+      if (requiredGate) {
         st.verdict = verdict;
+        if (verdict !== "pass") {
+          acceptance = {
+            accepted: false,
+            evidence: verdict === "fail" ? "failed" : "absent",
+            reason: verdict === "fail" ? "gate_veto" : "gate_verdict_absent",
+          };
+        }
         await this.deps.opts.emit({
           type: "agent_message",
           agent_id: agentId,
           kind: "progress",
-          text: "[sequencer] gate verdict=" + verdict + "（标注落流；V1 不重跑，loopback 随压力测试后再定）",
+          text: "[sequencer] gate verdict=" + verdict + "（强制审核；fail/缺失否决交付，不重跑）",
         } as AgentEvent);
+      } else if (verdict !== "unspecified") {
+        st.advisoryVerdict = verdict;
+      }
+      st.acceptance = acceptance;
+      if (requiredGate && verdict !== "pass") {
+        await this.rejectChainAcceptance(
+          chain,
+          acceptance,
+          "stage " + String(i + 1) + "（" + stage.role + "）强制审核否决（verdict=" + verdict + "）",
+        );
+        return;
       }
       prevReport = report;
       prevAgentId = agentId;
     }
     chain.status = "done";
-    await this.emitSequencerStatus(chain, "整链 done：\n" + chainTable(chain));
+    chain.acceptance = combineStageAcceptance(chain);
+    const acceptanceText = this.chainAcceptanceText(chain);
+    await this.emitSequencerStatus(
+      chain,
+      "整链 done（执行终态；交付验收=" + acceptanceLabel(chain.acceptance) + "）：\n" + chainTable(chain),
+    );
     await this.deps.opts.emit({
       type: "tool_result",
       callId: chain.callId,
-      ok: true,
-      output: "[harness] pipeline 整链 done（sequencer 零 LLM 展开）：\n" + chainTable(chain),
+      ok: chain.acceptance.accepted,
+      output: "[harness] pipeline 整链 done（执行终态；交付验收=" + acceptanceLabel(chain.acceptance)
+        + "；sequencer 零 LLM 展开）：\n" + chainTable(chain) + "\n" + acceptanceText,
+    } as AgentEvent);
+  }
+
+  private chainAcceptanceText(chain: PipelineChain): string {
+    return chain.state.map((stage) => {
+      const parts: string[] = [];
+      if (stage.acceptance !== undefined) parts.push("交付验收=" + acceptanceLabel(stage.acceptance));
+      if (stage.verdict !== undefined) parts.push("gate verdict=" + stage.verdict);
+      if (stage.advisoryVerdict !== undefined) parts.push("咨询 verdict=" + stage.advisoryVerdict);
+      return parts.length === 0 ? "" : "#" + String(stage.index + 1) + " " + parts.join("｜");
+    }).filter((line) => line !== "").join("\n");
+  }
+
+  private async rejectChainAcceptance(
+    chain: PipelineChain,
+    acceptance: DeliveryAcceptance,
+    reason: string,
+  ): Promise<void> {
+    chain.status = "failed";
+    chain.reason = reason;
+    chain.acceptance = acceptance;
+    const text = "整链 failed（worker 执行终态保留；交付验收=" + acceptanceLabel(acceptance) + "）："
+      + reason + "\n" + chainTable(chain) + "\n" + this.chainAcceptanceText(chain);
+    await this.emitSequencerStatus(chain, text);
+    await this.deps.opts.emit({
+      type: "tool_result",
+      callId: chain.callId,
+      ok: false,
+      output: "[harness] pipeline " + text,
     } as AgentEvent);
   }
 
@@ -684,7 +783,7 @@ export class ApprovalsChainsSupervise {
     await this.deps.opts.emit({
       type: "tool_result",
       callId: "pipeline-" + chain.callId,
-      ok: chain.status !== "failed",
+      ok: chain.status !== "failed" && (chain.acceptance?.accepted ?? true),
       output: "[sequencer] （只读状态·模型不可改 §4.4.7）" + text,
     } as AgentEvent);
   }
@@ -716,21 +815,25 @@ export class ApprovalsChainsSupervise {
   resolveDependents(agentId: string, status: "done" | "failed" | "cancelled"): void {
     for (const [callId, d] of [...this.deps.deferredSpawns]) {
       if (!d.dependsOn.includes(agentId)) continue;
-      if (status !== "done") {
+      const dependentMode = typeof d.args.mode === "string" ? d.args.mode : "";
+      const validation = this.deps.validateDependsOn(d.dependsOn, dependentMode);
+      if (!validation.ok) {
         this.deps.deferredSpawns.delete(callId);
+        const reason = validation.hold === undefined
+          ? ""
+          : "reason=" + HARNESS_HOLD_PROSE_TOKEN[validation.hold] + "：";
         void this.deps.opts.emit({
           type: "tool_result",
           callId,
           ok: false,
-          hold: "dependency-failed",
-          output: "[harness] 后环 spawn 标记 failed（reason=dependency_failed）：前环 " + agentId + " " + status,
+          ...(validation.hold === undefined ? {} : { hold: validation.hold }),
+          output: "[harness] 后环 spawn 标记 failed（" + reason + validation.why + "）",
         } as AgentEvent).catch(() => {});
         continue;
       }
-      if (d.dependsOn.every((dep) => this.deps.workers.get(dep)?.terminalStatus === "done")) {
-        this.deps.deferredSpawns.delete(callId);
-        void this.triggerDeferredSpawn(d).catch(() => {});
-      }
+      if (validation.waiting.length > 0) continue;
+      this.deps.deferredSpawns.delete(callId);
+      void this.triggerDeferredSpawn(d).catch(() => {});
     }
   }
 
@@ -812,7 +915,15 @@ export class ApprovalsChainsSupervise {
         : w.terminalStatus === "failed" ? "failed" as const
           : w.terminalStatus === "cancelled" ? "cancelled" as const
             : "done" as const;
-      return { agentId: id, status, task: w.task, report: w.lastResult?.summary ?? "", usage: { ...w.usage }, spent: spentUsdFor(w.price, w.usage) };
+      return {
+        agentId: id,
+        status,
+        task: w.task,
+        report: w.lastResult?.summary ?? "",
+        usage: { ...w.usage },
+        spent: spentUsdFor(w.price, w.usage),
+        ...(w.lastResult?.artifacts.verified !== undefined ? { evidence: w.lastResult.artifacts.verified } : {}),
+      };
     });
 
     let timer: ReturnType<typeof setTimeout> | undefined;

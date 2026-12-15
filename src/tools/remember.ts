@@ -1,9 +1,10 @@
 // M2d remember 工具（§8.1.4 定稿）：.agent/ 与全局 memory 的模型写入唯一入口。
-// 签名 remember({ scope, kind, type?, topic?, content, op?, old_content? })：
+// 签名 remember({ scope, kind, type?, topic?, content, op?, old_content?, lifetime? })：
 //   scope ∈ project|global 只认顶层参数（mem0 三次 metadata 越权修复 #4490/#6277/#6655 的同构防线）；
 //   kind ∈ architecture|decision|preference|memory：前三者映射 .agent/ 根三文件（仅项目层），
 //   memory 必带 type + topic、写 memory/<topic>.md；
 //   操作集：append（日志型 DECISIONS/notes）/ replace（状态型，old_content 精确命中否则报错重试）；
+//   lifetime=session 时只在当前对话生效，不落项目/全局长期存储；
 //   空变更显式报错；「调用失败」与「无内容可沉淀」错误码分型（MemoryError.code）。
 // 权限门在 main 层包装（gatedRemember）：本工具只做参数校验与落盘（与 write_file 同构）。
 // 模型没有删除操作：本工具签名/操作集不含 delete（§8.1.7，删除仅用户经记忆面板）。
@@ -19,24 +20,26 @@ import {
   appendTopic,
   replaceRootFileIfMatches,
   replaceTopicIfMatches,
+  validateTopic,
   type MemoryType,
 } from "../agent/memory/store.js";
 import { redactSecrets } from "../agent/security/scan.js";
 
 export type RememberKind = "architecture" | "decision" | "preference" | "memory";
 export type RememberOp = "append" | "replace";
+export type RememberLifetime = "persistent" | "session";
 const KINDS: readonly RememberKind[] = ["architecture", "decision", "preference", "memory"];
 const SCOPES: readonly string[] = ["project", "global"];
+const LIFETIMES: readonly RememberLifetime[] = ["persistent", "session"];
+const EXPLICIT_ONE_TIME_START = /^\s*(?:一次性例外|仅(?:这|本)次)\s*[:：]/u;
 
 /** 工具描述（GLM 规格 + 审批卡共用）：密钥卫生与 skip 纪律明文（§8.1.8 第 6 条 / §8.1.3）。
  *  分层口径：**顶层只放纪律**，参数怎么用留给 parameters 的各条 description（scope/kind/op 此前两处各写一遍，
  *  每次请求白抄 ~300B）。纪律句一句不删——那是「少返工」的那一半。 */
 export const REMEMBER_DESCRIPTION =
-  "写入跨会话记忆（唯一写入口）。" +
-  "何时用：用户明确说了「记住」；或出现了**下次会话仍然需要、且从代码或 git 历史推不出来**的事实（约定、偏好、当初为什么这么选）。" +
-  "何时不用：只对本次任务有意义的进度、已完成的工作、能从代码读出的结构都不要写——写了下次没人读，还占常驻预算。" +
-  "纪律：能从代码/git 历史推导的内容不要写入（skip）；DECISIONS 修订=新条目开头写「取代 <旧条引用>」（旧条保留，本工具无删除操作）；" +
-  "禁止把密钥/API key/凭据/令牌写入记忆。";
+  "记忆唯一写入口。用：用户明说记住，或跨会话仍需且代码/git推不出的事实。不用：仅本次进度、已完成工作、可推导项。" +
+  "默认persistent。明确一次性例外传session：仅当前聊天，不写项目/全局长期存储且只append；未传时仅正文以「一次性例外：」「仅这次：」「仅本次：」开头才按session，其他词不推断。" +
+  "代码/git可推导不写（skip）；DECISIONS修订写「取代 <旧条引用>」，旧条保留、无delete；禁写密钥/API key/凭据/令牌。";
 
 function isMemoryType(v: unknown): v is MemoryType {
   return typeof v === "string" && (MEMORY_TYPES as readonly string[]).includes(v);
@@ -45,6 +48,19 @@ function isMemoryType(v: unknown): v is MemoryType {
 /** kind → 默认操作（§8.1.4：追加走 append（日志型），改写走 replace（状态型））。 */
 function defaultOp(kind: RememberKind): RememberOp {
   return kind === "architecture" || kind === "preference" ? "replace" : "append";
+}
+
+function inferredLifetime(rawArgs: Record<string, unknown>): RememberLifetime {
+  const requested = rawArgs.lifetime;
+  if (requested !== undefined) {
+    if (typeof requested !== "string" || !LIFETIMES.includes(requested as RememberLifetime)) {
+      throw new MemoryError("call_failed", "remember: lifetime 必须是 persistent|session，收到: " + JSON.stringify(requested));
+    }
+    return requested as RememberLifetime;
+  }
+  return typeof rawArgs.content === "string" && EXPLICIT_ONE_TIME_START.test(rawArgs.content)
+    ? "session"
+    : "persistent";
 }
 
 /** §8.1.8 记忆安全第 6 条的后半（指针：agent-plan.md §8.1.8）：「§11.1 脱敏 pass 覆盖记忆写入路径」。
@@ -87,15 +103,19 @@ export const remember: Tool = {
       throw new MemoryError("call_failed", "remember: kind 必须是 architecture|decision|preference|memory，收到: " + JSON.stringify(kind ?? null));
     }
     const k = kind as RememberKind;
+    const lifetime = inferredLifetime(rawArgs);
     if (scope === "global" && k !== "memory") {
       throw new MemoryError("call_failed", "remember: 全局层只有记忆笔记（kind=memory），architecture/decision/preference 是项目层 .agent/ 根三文件");
     }
-    const op = rawArgs.op === undefined ? defaultOp(k) : rawArgs.op;
+    const op = rawArgs.op === undefined ? (lifetime === "session" ? "append" : defaultOp(k)) : rawArgs.op;
     if (op !== "append" && op !== "replace") {
       throw new MemoryError("call_failed", "remember: op 必须是 append|replace，收到: " + JSON.stringify(op));
     }
     if (k === "decision" && op === "replace") {
       throw new MemoryError("call_failed", "remember: DECISIONS 为追加式日志（修订=新条目开头写「取代 <旧条引用>」，旧条保留），不支持 replace");
+    }
+    if (lifetime === "session" && op === "replace") {
+      throw new MemoryError("call_failed", "remember: lifetime=session 只支持 append；需要精确纠正持久偏好时请用 lifetime=persistent");
     }
     // ---- content：缺失=调用失败；空白=无内容可沉淀（分型）----
     const content = rawArgs.content;
@@ -110,6 +130,25 @@ export const remember: Tool = {
     // appendRootFile、replaceRootFileIfMatches）共用同一份——分头过闸必然漏一支。
     const safe = sanitizeForMemory(content);
     const note = safe.masked > 0 ? "（§11.1 脱敏 pass：已掩码 " + safe.masked + " 处凭据；凭据本体不入记忆，只写位置指针）" : "";
+    if (lifetime === "session") {
+      if (k === "memory") {
+        const type = rawArgs.type;
+        if (!isMemoryType(type)) {
+          throw new MemoryError("call_failed", "remember: kind=memory 必带 type: user|feedback|project|reference，收到: " + JSON.stringify(type ?? null));
+        }
+        const topic = rawArgs.topic;
+        if (typeof topic !== "string" || topic.length === 0) {
+          throw new MemoryError("call_failed", "remember: kind=memory 必带 topic（1-64 位字母/数字/连字符/下划线）");
+        }
+        validateTopic(topic);
+      }
+      const target = k === "memory" ? "memory/" + String(rawArgs.topic) + ".md" : ROOT_FILES[k];
+      return {
+        ok: true,
+        output: "当前对话临时遵循（仅当前会话生效；只保留在当前聊天记录，未写入项目或全局长期存储；结束本对话后失效）："
+          + safe.text + "（" + target + "，append）" + note,
+      };
+    }
     if (k === "memory") {
       const type = rawArgs.type;
       if (!isMemoryType(type)) {

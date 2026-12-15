@@ -5,9 +5,8 @@ import { runLoop } from '../src/agent/loop';
 import { RequestMeter } from '../src/agent/metering';
 import type { AgentEvent } from '../src/events';
 
-// 回放正例走 beta 通道：官方文档（2026-10-25 实读）写明 reasoning_content 输入是
-// …/beta 的 Chat Prefix Completion 能力；标准 /v1 端点对它按 reasoner 时代契约是 400，
-// 适配器在标准端点上剥掉这个字段（判据见下「standard endpoint」用例）。
+// 官方 2026-12 契约：思考 + 工具时，同源历史必须回放 reasoning_content；标准与兼容路径
+// 都按“同端点 + 同模型”分域，不靠 /beta 这类路径字符串猜能力。
 const nativeURL = 'https://api.deepseek.com/beta';
 const standardURL = 'https://api.deepseek.com/v1';
 const tools = [{ name: 'read_probe', parameters: { type: 'object', properties: {} } }];
@@ -24,19 +23,36 @@ function reply(stream: boolean, tool: boolean): Response {
     : [{ id: 'reply-2', choices: [{ delta: { content: '7' }, finish_reason: 'stop' }], usage }];
   return new Response(chunks.map(c => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
 }
-async function roundTrip(stream: boolean, second: { model?: string; baseURL?: string } = {}) {
+async function roundTrip(
+  stream: boolean,
+  second: { model?: string; baseURL?: string } = {},
+  run: { firstBaseURL?: string; captureSecondError?: boolean } = {},
+) {
   const requests: Record<string, any>[] = [];
   const fetchImpl = (async (_url, init) => {
     const body = JSON.parse(String(init?.body)); requests.push(body);
     return reply(body.stream !== false, requests.length === 1);
   }) as typeof fetch;
-  const opts = { apiKey: 'fixture', model: 'deepseek-v4-flash', baseURL: nativeURL, stream, fetchImpl };
+  const opts = {
+    apiKey: 'fixture',
+    model: 'deepseek-v4-flash',
+    baseURL: run.firstBaseURL ?? nativeURL,
+    reasoningEffort: 'high',
+    stream,
+    fetchImpl,
+  };
   const outputs: AgentEvent[] = [];
   for await (const event of streamOpenAI([{ role: 'user', content: 'Read the probe and answer.' }], opts, tools)) outputs.push(event);
   const history: AgentEvent[] = [{ type: 'user_message', content: 'Read the probe and answer.' }, ...outputs, { type: 'tool_result', callId: 'probe-1', ok: true, output: '7' }];
   const projected = projectContext(history);
-  for await (const _ of streamOpenAI(projected, { ...opts, ...second }, tools)) { /* drain actual serializer */ }
-  return { requests, outputs, projected, history, opts };
+  let secondError: unknown;
+  try {
+    for await (const _ of streamOpenAI(projected, { ...opts, ...second }, tools)) { /* drain actual serializer */ }
+  } catch (error) {
+    if (run.captureSecondError !== true) throw error;
+    secondError = error;
+  }
+  return { requests, outputs, projected, history, opts, secondError };
 }
 
 describe('provider-native reasoning survives real tool continuation', () => {
@@ -48,17 +64,23 @@ describe('provider-native reasoning survives real tool continuation', () => {
     expect(requests[1]!.messages.find((m: any) => m.tool_calls)?.reasoning_content).toBe(thought);
   });
   it('does not send another model its native reasoning state', async () => {
-    const { requests } = await roundTrip(true, { model: 'other-model' });
-    expect(JSON.stringify(requests[1]!.messages)).not.toContain(thought);
+    const { requests, secondError } = await roundTrip(
+      true,
+      { model: 'other-model' },
+      { captureSecondError: true },
+    );
+    expect(requests).toHaveLength(1);
+    expect(secondError).toBeInstanceOf(Error);
+    expect((secondError as Error).message).toMatch(/other-model.*关闭 thinking/);
   });
   it('does not send another endpoint its native reasoning state', async () => {
     const { requests } = await roundTrip(true, { baseURL: 'https://other.example/v1' });
     expect(JSON.stringify(requests[1]!.messages)).not.toContain(thought);
   });
-  it('standard (non-beta) DeepSeek endpoint: 回放被剥掉（防 400），但状态在留档里仍在', async () => {
-    const { requests, projected } = await roundTrip(true, { baseURL: standardURL });
-    expect(JSON.stringify(requests[1]!.messages)).not.toContain('reasoning_content');
-    // 剥的只是 wire：投影上下文仍带着 reasoning（换回 beta/别家同源端点时还能回放）
+  it('standard (non-beta) DeepSeek endpoint: 同源思考仍回放', async () => {
+    const { requests, projected } = await roundTrip(true, {}, { firstBaseURL: standardURL });
+    expect(requests[1]!.messages.find((m: any) => m.tool_calls)?.reasoning_content).toBe(thought);
+    // 来源域仍随端点隔离；同一标准端点上的后续请求完整回放。
     expect(projected.filter(m => m.role === 'assistant').some(m => m.reasoning?.content === thought)).toBe(true);
   });
   it('does not attach worker state to parent messages', async () => {

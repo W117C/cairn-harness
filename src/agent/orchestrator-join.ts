@@ -8,6 +8,7 @@ import { clipWorkerSummary } from "./worker-report";
 import { estimateTextTokens } from "./text-budget";
 import { costUsd, priceOf, type ModelPrice } from "../routing/pricing";
 import { effectiveModelTable, findSpecByNameOrId, type ModelSpec } from "../providers/registry";
+import type { WorkerEvidence } from "../events";
 
 /** 单条 worker 摘要上限（token）。`SUMMARY_TOKEN_CAP`(2000) 是给一次 spawn 回执用的，
  *  收队一次最多回 4 个 worker ⇒ 整批帽按 2400、逐行 400，量级与主会话一轮工具结果相称。 */
@@ -160,6 +161,8 @@ export interface JoinInput {
   usage: { inputTokens: number; outputTokens: number };
   /** 表价花费（`spentUsdFor` 算的）；null/缺省 = 价格不可知。 */
   spent?: WorkerSpend | null;
+  /** worker 交付证据四态；read 咨询与无改动交付可以缺席。 */
+  evidence?: WorkerEvidence;
 }
 
 export interface JoinRow {
@@ -172,6 +175,7 @@ export interface JoinRow {
   /** 花费跟着每一行走，**不被摘要帽带走**：整批帽摘掉的是散文，钱是判分工值不值的唯一读数。 */
   spent_usd?: number;
   price_calibrated?: boolean;
+  evidence?: WorkerEvidence;
 }
 
 /** 逐行帽 → 整批帽两段式裁剪；被整批帽牺牲掉的行登记进 degraded，**绝不静默消失**：
@@ -186,14 +190,15 @@ export function shapeJoinRows(inputs: readonly JoinInput[]): { rows: JoinRow[]; 
     const spent = input.spent
       ? { spent_usd: input.spent.usd, price_calibrated: input.spent.calibrated }
       : {};
+    const evidence = input.evidence === undefined ? {} : { evidence: input.evidence };
     const fits = used + cost <= WAIT_BATCH_TOKEN_CAP;
     if (!fits) {
       degraded.push(input.agentId);
-      rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: "", truncated: false, usage: input.usage, ...spent });
+      rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: "", truncated: false, usage: input.usage, ...spent, ...evidence });
       continue;
     }
     used += cost;
-    rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: clipped.text, truncated: clipped.truncated, usage: input.usage, ...spent });
+    rows.push({ agent_id: input.agentId, status: input.status, task: input.task, summary: clipped.text, truncated: clipped.truncated, usage: input.usage, ...spent, ...evidence });
   }
   return { rows, degraded };
 }

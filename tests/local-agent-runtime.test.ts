@@ -268,6 +268,106 @@ describe("local runtime with the real Orchestrator", () => {
     expect(projected.anomalies).toEqual([]);
   });
 
+  const until = async (predicate: () => boolean): Promise<boolean> => {
+    for (let i = 0; i < 500 && !predicate(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    return predicate();
+  };
+
+  it("同回合经 local runtime 重复派发相同只读任务只创建一个 worker", async () => {
+    await writeFile(join(work, "README.md"), "line1\n", "utf8");
+    let releaseGate = (): void => {};
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const starts: string[] = [];
+    let factories = 0;
+    const model: WorkerModel = async function* (messages) {
+      starts.push(String(messages.at(-1)?.content ?? ""));
+      await gate;
+      yield {
+        type: "assistant_message",
+        content: "## 结论\n- 完成。\n\n## 证据路径\n- README.md:1\n\n## 风险\n- 无。\n\n## 未决问题\n- 无。",
+      } as ModelOutput;
+    };
+    const events: AgentEvent[] = [];
+    const orchestrator = new Orchestrator({
+      logPath,
+      workspace: work,
+      parentMode: "auto",
+      modelFor: () => { factories++; return model; },
+      emit: async (event) => { events.push(event); await createEventLog(logPath).append(event); },
+    });
+    const runtime = createLocalAgentRuntime(orchestrator);
+    const spec = { task: "检查 README", mode: "read" } as const;
+    const args: SpawnArgs = {
+      mode: "read",
+      task: "检查 README",
+      context: { files: ["README.md"] },
+      resources: ["README.md"],
+    };
+
+    const first = await runtime.spawnWithReceipt(spec, args, { callId: "dup-a" });
+    expect(first.result.ok, first.result.output).toBe(true);
+    const agentId = (JSON.parse(first.result.output) as { agent_id: string }).agent_id;
+    expect(await until(() => starts.length === 1)).toBe(true);
+
+    const second = await runtime.spawnWithReceipt(spec, args, { callId: "dup-b" });
+    expect(second.record).toBeUndefined();
+    expect(second.result.ok).toBe(false);
+    expect(second.result.output).toContain("已在执行相同的只读任务");
+    expect(second.result.output).toContain(agentId);
+    expect(factories).toBe(1);
+    expect(await runtime.list()).toHaveLength(1);
+
+    releaseGate();
+    await runtime.wait([first.record!.id], { timeoutMs: 10_000 });
+    expect(factories).toBe(1);
+  });
+
+  it("不同会话（orchestrator + runtime）相同只读任务互不去重", async () => {
+    await writeFile(join(work, "README.md"), "line1\n", "utf8");
+    let releaseGate = (): void => {};
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const starts: string[] = [];
+    const model: WorkerModel = async function* (messages) {
+      starts.push(String(messages.at(-1)?.content ?? ""));
+      await gate;
+      yield {
+        type: "assistant_message",
+        content: "## 结论\n- 完成。\n\n## 证据路径\n- README.md:1\n\n## 风险\n- 无。\n\n## 未决问题\n- 无。",
+      } as ModelOutput;
+    };
+    const makeRuntime = async (name: string): Promise<LocalAgentRuntime> => {
+      const ownLog = join(work, name);
+      await writeFile(ownLog, "", "utf8");
+      const orchestrator = new Orchestrator({
+        logPath: ownLog,
+        workspace: work,
+        parentMode: "auto",
+        modelFor: () => model,
+        emit: async (event) => { await createEventLog(ownLog).append(event); },
+      });
+      return createLocalAgentRuntime(orchestrator);
+    };
+    const runtimeA = await makeRuntime("events-a.jsonl");
+    const runtimeB = await makeRuntime("events-b.jsonl");
+    const spec = { task: "检查 README", mode: "read" } as const;
+    const args: SpawnArgs = {
+      mode: "read",
+      task: "检查 README",
+      context: { files: ["README.md"] },
+      resources: ["README.md"],
+    };
+
+    const first = await runtimeA.spawnWithReceipt(spec, args, { callId: "iso-a" });
+    const second = await runtimeB.spawnWithReceipt(spec, args, { callId: "iso-b" });
+    expect(first.result.ok, first.result.output).toBe(true);
+    expect(second.result.ok, second.result.output).toBe(true);
+    expect(await until(() => starts.length === 2)).toBe(true);
+
+    releaseGate();
+    await runtimeA.wait([first.record!.id], { timeoutMs: 10_000 });
+    await runtimeB.wait([second.record!.id], { timeoutMs: 10_000 });
+  });
+
   it("keeps continuation runs in one projected thread and carries the previous summary", async () => {
     const captures: GlmMessage[][] = [];
     let call = 0;

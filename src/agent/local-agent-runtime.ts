@@ -13,7 +13,7 @@ import type {
 } from "./runtime-types";
 
 export interface LocalAgentOrchestrator {
-  spawn(args: SpawnArgs, ctx: { callId?: string; threadId?: string; fence?: string }): Promise<ToolResult>;
+  spawn(args: SpawnArgs, ctx: { callId?: string; threadId?: string; fence?: string; conversationId?: string }): Promise<ToolResult>;
   followUp(
     agentId: string,
     messageId: string,
@@ -105,6 +105,10 @@ function spawnReceipt(result: ToolResult, threadId: string, runId: string): Tool
 
 export function createLocalAgentRuntime(driver: LocalAgentOrchestrator): LocalAgentRuntime {
   const threads = new Map<string, ThreadState>();
+  // 本 runtime 即一个父会话（产品装配按会话日志缓存一个实例）：稳定身份供编排器做在途
+  // 只读去重的作用域。worker 自身 threadId/fence 每次新建都不同，不能充当该身份，
+  // 但它们仍原样传给 driver 维持线程投影与 follow-up 的 fence 校验语义。
+  const conversationId = randomUUID();
 
   const applyJoinedRows = (joined: Awaited<ReturnType<LocalAgentOrchestrator["waitForAgents"]>>): void => {
     for (const row of joined.rows) {
@@ -139,6 +143,7 @@ export function createLocalAgentRuntime(driver: LocalAgentOrchestrator): LocalAg
       task,
     }, {
       threadId: state.record.id,
+      conversationId,
       ...(callId !== undefined && callId !== "" ? { callId } : {}),
       ...(fence !== undefined ? { fence } : {}),
     });

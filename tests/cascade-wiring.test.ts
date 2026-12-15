@@ -124,7 +124,176 @@ async function runPipeline(orch: Orchestrator, events: AgentEvent[], stages: { r
 const exists = async (p: string): Promise<boolean> =>
   await stat(p).then(() => true).catch(() => false);
 
+function finalResult(events: AgentEvent[], chainId: string): Extract<AgentEvent, { type: "tool_result" }> | undefined {
+  return events.find((e): e is Extract<AgentEvent, { type: "tool_result" }> =>
+    e.type === "tool_result" && e.callId === chainId,
+  );
+}
+
 describe("级联升级接进产品路径（sequencer 环）", () => {
+  it("write 已落盘但未验证 ⇒ worker 仍是 done，交付验收明确未验证且整链回执非成功", async () => {
+    const { orch, events } = makeOrch({
+      model: () => scriptedWorkerModel(writeScript("unverified.txt")),
+    });
+    const chainId = await runPipeline(orch, events, [{ role: "implement", task: "写一个文件" }]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("交付验收=未验证");
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.status).toBe("done");
+    expect(snap.acceptance).toMatchObject({ accepted: false, evidence: "absent" });
+    expect(snap.state[0]!.status).toBe("done");
+    expect(snap.state[0]!.acceptance).toMatchObject({ accepted: false, evidence: "absent" });
+
+    const workerResult = events.find((e): e is Extract<AgentEvent, { type: "agent_result" }> =>
+      e.type === "agent_result" && e.status === "done",
+    )!;
+    expect(workerResult.artifacts.verified).toBe("absent");
+    const synthetic = events.find((e): e is Extract<AgentEvent, { type: "tool_result" }> =>
+      e.type === "tool_result" && e.callId === chainId + "-s1" && e.output.includes("worker 回传"),
+    )!;
+    expect(synthetic.ok).toBe(false);
+    const body = JSON.parse(synthetic.output.slice(synthetic.output.indexOf("{"))) as {
+      status?: string;
+      acceptance?: { accepted?: boolean; evidence?: string };
+    };
+    expect(body.status).toBe("done");
+    expect(body.acceptance).toMatchObject({ accepted: false, evidence: "absent" });
+  }, 60_000);
+
+  it("明确验证失败 ⇒ 原始 done 与学习判据保留，交付验收未通过且整链回执非成功", async () => {
+    const { orch, events } = makeOrch({
+      model: () => scriptedWorkerModel(writeScript("failed.txt")),
+      workerVerify: () => hookOf([false], { runs: 0 }),
+    });
+    const chainId = await runPipeline(orch, events, [{ role: "implement", task: "写一个文件" }]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("交付验收=未通过");
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.status).toBe("done");
+    expect(snap.acceptance).toMatchObject({ accepted: false, evidence: "failed" });
+    expect(snap.state[0]!.status).toBe("done");
+    expect(snap.state[0]!.acceptance).toMatchObject({ accepted: false, evidence: "failed" });
+
+    const workerResult = events.find((e): e is Extract<AgentEvent, { type: "agent_result" }> =>
+      e.type === "agent_result" && e.status === "done",
+    )!;
+    expect(workerResult.artifacts.verified).toBe("failed");
+  }, 60_000);
+
+  it("强制审核环 verdict=fail ⇒ 审核 worker 仍 done，但整链交付被否决", async () => {
+    const { orch, events } = makeOrch({
+      model: (a) => scriptedWorkerModel(a.mode === "write"
+        ? writeScript("reviewed.txt")
+        : [{ type: "assistant_message", content: "## 评审\nverdict: fail\n必须修复" }] as unknown as Parameters<typeof scriptedWorkerModel>[0]),
+      workerVerify: () => hookOf([true], { runs: 0 }),
+    });
+    const chainId = await runPipeline(orch, events, [
+      { role: "implement", task: "写一个文件" },
+      { role: "review", task: "强制审核" },
+    ]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("交付验收=未通过");
+    expect(result.output).toContain("gate verdict=fail");
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.acceptance).toMatchObject({ accepted: false, evidence: "failed" });
+    expect(snap.state[1]!.status).toBe("done");
+    expect(snap.state[1]!.verdict).toBe("fail");
+    expect(snap.state[1]!.acceptance).toMatchObject({ accepted: false, evidence: "failed" });
+  }, 60_000);
+
+  it("强制审核环没有 verdict ⇒ 审核 worker 仍 done，但缺省不得视为通过", async () => {
+    const { orch, events } = makeOrch({
+      model: (a) => scriptedWorkerModel(a.mode === "write"
+        ? writeScript("reviewed-missing-verdict.txt")
+        : [{ type: "assistant_message", content: "## 评审\n结论缺失，不能视为通过" }] as unknown as Parameters<typeof scriptedWorkerModel>[0]),
+      workerVerify: () => hookOf([true], { runs: 0 }),
+    });
+    const chainId = await runPipeline(orch, events, [
+      { role: "implement", task: "写一个文件" },
+      { role: "review", task: "强制审核" },
+    ]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("gate verdict=unspecified");
+    expect(result.output).toContain("强制审核否决");
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.status).toBe("failed");
+    expect(snap.acceptance).toMatchObject({ accepted: false, evidence: "absent", reason: "gate_verdict_absent" });
+    expect(snap.state[1]!.status).toBe("done");
+    expect(snap.state[1]!.verdict).toBe("unspecified");
+    expect(snap.state[1]!.acceptance).toMatchObject({
+      accepted: false,
+      evidence: "absent",
+      reason: "gate_verdict_absent",
+    });
+  }, 60_000);
+
+  it("非 gate 的 verdict 只作咨询意见，不覆盖 verified 的客观交付证据", async () => {
+    const advisoryReport = "改了什么：完成。\nverdict: fail\n建议后续优化。";
+    const { orch, events } = makeOrch({
+      model: () => scriptedWorkerModel([
+        { type: "tool_call", id: "w-advisory", name: "write_file", args: { path: "advisory.txt", content: "x\n" } },
+        { type: "assistant_message", content: advisoryReport },
+      ] as unknown as Parameters<typeof scriptedWorkerModel>[0]),
+      workerVerify: () => hookOf([true], { runs: 0 }),
+    });
+    const chainId = await runPipeline(orch, events, [{ role: "implement", task: "写一个文件" }]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain("交付验收=通过");
+    expect(result.output).toContain("咨询 verdict=fail");
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.acceptance).toMatchObject({ accepted: true, evidence: "verified" });
+    expect(snap.state[0]!.advisoryVerdict).toBe("fail");
+    expect(snap.state[0]!.acceptance).toMatchObject({ accepted: true, evidence: "verified" });
+  }, 60_000);
+
+  it("累计验收：未验证 write → 咨询 pass → write 仍不得启动", async () => {
+    const { orch, events } = makeOrch({
+      model: (a) => scriptedWorkerModel(a.mode === "write"
+        ? writeScript("first-write.txt")
+        : [{ type: "assistant_message", content: "## 咨询\nverdict: pass" }] as unknown as Parameters<typeof scriptedWorkerModel>[0]),
+    });
+    const chainId = await runPipeline(orch, events, [
+      { role: "implement", task: "第一环写入" },
+      { role: "review", task: "咨询复核" },
+      { role: "implement", task: "第三环写入" },
+    ]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    const spawned = events.filter((e): e is Extract<AgentEvent, { type: "agent_spawned" }> => e.type === "agent_spawned");
+    expect(spawned.map((e) => e.mode)).toEqual(["write", "read"]);
+    expect(spawned.some((e) => e.task === "第三环写入")).toBe(false);
+    const snap = orch.pipelineSnapshot(chainId)!;
+    expect(snap.status).toBe("failed");
+    expect(snap.acceptance).toMatchObject({ accepted: false, evidence: "absent" });
+    expect(snap.state[0]!.status).toBe("done");
+    expect(snap.state[1]!.status).toBe("done");
+    expect(snap.state[2]!.status).toBe("pending");
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("不得驱动 stage 3 写入");
+  }, 60_000);
+
   it("verify 红 ⇒ 同 provider 升一档重跑，链的终态由最后一档负责，被淘汰那档的 worktree 回收", async () => {
     const verifyRuns = { runs: 0 };
     const { orch, events } = makeOrch({
@@ -223,6 +392,34 @@ describe("级联升级接进产品路径（sequencer 环）", () => {
     expect(fail.output).toContain("末次证据 absent");
   }, 60_000);
 
+  it("上一档 verify 红后升上来的新 worker 没有改动 ⇒ 不补跑验证，也不洗白旧红证据", async () => {
+    const verifyRuns = { runs: 0 };
+    const { orch, events } = makeOrch({
+      routing: true,
+      cascadeUpgrade: true,
+      cascadeMaxUpgrades: 1,
+      model: (a) => a.model === undefined
+        ? scriptedWorkerModel(writeScript("red.txt"))
+        : scriptedWorkerModel([{ type: "assistant_message", content: REPORT }] as unknown as Parameters<typeof scriptedWorkerModel>[0]),
+      workerVerify: () => hookOf([false, true], verifyRuns),
+    });
+    const chainId = await runPipeline(orch, events, [{ role: "implement", task: "写一个文件" }]);
+    expect(await waitFor(() => finalResult(events, chainId) !== undefined)).toBe(true);
+    await orch.waitAll(20_000);
+
+    expect(events.filter((e) => e.type === "agent_spawned")).toHaveLength(2);
+    expect(verifyRuns.runs).toBe(1);
+    const result = finalResult(events, chainId)!;
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("末次证据 absent");
+    const workerResults = events.filter((e): e is Extract<AgentEvent, { type: "agent_result" }> =>
+      e.type === "agent_result" && e.status === "done",
+    );
+    expect(workerResults).toHaveLength(2);
+    expect(workerResults[1]!.artifacts.files_changed).toBeUndefined();
+    expect(workerResults[1]!.artifacts.verified).toBeUndefined();
+  }, 60_000);
+
   it("开关关着 ⇒ 与今日逐字同形：红证据也只跑一次、链照常 done（缺省零行为）", async () => {
     const verifyRuns = { runs: 0 };
     const { orch, events } = makeOrch({
@@ -297,6 +494,7 @@ describe("级联升级接进产品路径（sequencer 环）", () => {
     let failedOnce = false;
     const { orch, events } = makeOrch({
       model: () => scriptedWorkerModel(writeScript("two-rings.txt")),
+      workerVerify: () => hookOf([true], { runs: 0 }),
       emitFailsWhen: (e) => {
         const output = e.type === "tool_result" ? (e as { output?: unknown }).output : undefined;
         if (!failedOnce && typeof output === "string" && output.includes("stage 2/2")) {

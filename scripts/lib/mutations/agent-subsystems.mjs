@@ -1179,10 +1179,7 @@ export const MUTATIONS = [
     test: "tests/memory-lesson-isolation.test.ts",
     desc: "退回「不筛，直接把整批交给 readTopicBody」⇒ 一个 lesson-中文命名.md 又让同批三条好教训一起消失"
       + "（第 315 页只是把这件事变得可见，这一枚钉的是它别再发生）",
-    apply: (s) => s.replace(
-      "const { keep, skipped } = splitLessonCandidates(topics, limit, isCompliantTopic);",
-      "const keep = topics.slice(0, limit);\n    const skipped: string[] = [];",
-    ),
+    apply: (s) => s.replace(", isCompliantTopic);", ", () => true);"),
     expectFail: "真触发：一份坏名字 ＋ 三条好教训 ⇒ 好教训全在、unavailable 为 null，点名行说出那一份坏文件",
   },
   {

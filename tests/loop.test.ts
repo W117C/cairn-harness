@@ -73,7 +73,7 @@ describe("loop context feedback", () => {
     },
   );
 
-  it("includes tool-emitted events in persisted order", async () => {
+  it("closes the tool call before keeping tool-emitted prose", async () => {
     const log: AgentEvent[] = [];
     const requests: ProviderMessage[][] = [];
     await runLoop({
@@ -96,7 +96,7 @@ describe("loop context feedback", () => {
       },
     });
     expect(requests[1]).toEqual(projectContext(log));
-    expect(requests[1]?.map((message) => message.content)).toEqual([null, "EMITTED", "RESULT"]);
+    expect(requests[1]?.map((message) => message.content)).toEqual([null, "RESULT", "EMITTED"]);
   });
 
   it("does not request another turn after cancellation", async () => {
@@ -126,6 +126,65 @@ describe("loop context feedback", () => {
     });
     expect(signals).toEqual([abort.signal]);
     expect(log.at(-1)).toEqual({ type: "tool_result", callId: "c1", ok: false, output: "cancelled" });
+  });
+
+  it("continues after mixed replay and new failure, then stops only on failed replay", async () => {
+    const log: AgentEvent[] = [];
+    const requests: ProviderMessage[][] = [];
+    const runs: string[] = [];
+    let error: unknown = null;
+    try {
+      await runLoop({
+        workspace: "/tmp",
+        userMessage: "retry only with new progress",
+        maxSteps: 8,
+        events: { async append(event) { log.push(event); } },
+        provider: {
+          async *stream(messages) {
+            requests.push(messages);
+            if (requests.length === 1) {
+              yield { type: "tool_call", id: "failed-a", name: "first_tool", args: {} };
+            } else if (requests.length === 2) {
+              yield { type: "tool_call", id: "failed-a", name: "first_tool", args: {} };
+              yield { type: "tool_call", id: "failed-b", name: "second_tool", args: {} };
+            } else if (requests.length === 3) {
+              yield { type: "tool_call", id: "failed-b", name: "second_tool", args: {} };
+            }
+          },
+        },
+        tools: {
+          first_tool: {
+            name: "first_tool",
+            async run() {
+              runs.push("first_tool");
+              return { ok: false, output: "FIRST_FAILURE" };
+            },
+          },
+          second_tool: {
+            name: "second_tool",
+            async run() {
+              runs.push("second_tool");
+              return { ok: false, output: "SECOND_FAILURE" };
+            },
+          },
+        },
+      });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(requests).toHaveLength(3);
+    expect(runs).toEqual(["first_tool", "second_tool"]);
+    expect(requests[2]?.filter((message) => message.role === "tool").map((message) => message.tool_call_id))
+      .toEqual(["failed-a", "failed-b"]);
+    expect(log.filter((event) => event.type === "tool_call").map((event) => event.id))
+      .toEqual(["failed-a", "failed-b"]);
+    expect(log.filter((event) => event.type === "tool_result").map((event) => event.callId))
+      .toEqual(["failed-a", "failed-b"]);
+    expect((error as Error).message).toContain("已复用原失败回执且不会再次执行");
+    expect(log.filter((event) => event.type === "error")).toMatchObject([
+      { message: expect.stringContaining("已复用原失败回执且不会再次执行") },
+    ]);
   });
 });
 

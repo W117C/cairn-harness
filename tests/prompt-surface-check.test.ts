@@ -257,13 +257,50 @@ describe("工具描述也是模型可见文本（第 176 页）", () => {
     // 67→74 是统一运行时的生命周期工具：send_agent 四参 + resume_agent 两参 + close_agent 一参
     // （list_agents 无参数）。只读档不给这族，故 21 不变）。
     // 21→24 / 74→77 是 2026-11-04 的 todo_write（items/items.text/items.state 三份描述；全档可见）。
+    // 35→36 / 88→90 是 read_file.focus_line（全档）与 remember.lifetime（可写档）。
+    // 36→37 / 90→91 是 read_file.focus_symbol（全档）。
     // 这一格必须**精确**：只读到 183 的那一版（不递归）就是靠它露馅的；放宽成「≥ 某个数」之后
     // 「少走一族参数」仍然绿（规则 222）。改规格的人跟着改这一格。
-    expect(perMode.get("read-only"), "只读档参数描述面数（2026-11-06 现读 31＝30 + read_doc 一份 path）").toBe(31);
-    expect(perMode.get("default"), "缺省档参数描述面数（2026-11-06 现读 84＝83 + read_doc 一份 path）").toBe(84);
+    expect(perMode.get("read-only"), "只读档参数描述面数（37＝read_doc 五参 + read_file.focus_line/focus_symbol）").toBe(37);
+    expect(perMode.get("default"), "缺省档参数描述面数（91＝read_doc 五参 + read_file.focus_line/focus_symbol + remember.lifetime）").toBe(91);
     for (const m of ["guided", "auto", "full-access"]) {
       expect(perMode.get(m), `${m} 与 default 档的工具面同日同表，参数面数不该分叉`).toBe(perMode.get("default"));
     }
+    const paramDescription = (mode: PermissionMode, tool: string, param: string): string => {
+      const spec = sessionToolSpecs({ mode }).specs.find((candidate) => candidate.function.name === tool);
+      const parameters = spec?.function.parameters as {
+        properties?: Record<string, { description?: string }>;
+      } | undefined;
+      return String(parameters?.properties?.[param]?.description ?? "");
+    };
+    const focusDescription =
+      "单文件聚焦行（1-based）：返回前后各 3 行并标真实行号；不能与 offset/limit 或 paths 同用";
+    expect(paramDescription("read-only", "read_file", "focus_line"), "只读档必须保留 focus_line 的实际描述").toBe(focusDescription);
+    expect(paramDescription("default", "read_file", "focus_line"), "default 档必须保留 focus_line 的实际描述").toBe(focusDescription);
+    const focusSymbolDescription =
+      "精确符号名（大小写敏感，仅 def，≤256 字符，文件≤512KiB）：返回定义±3 行；与行参数/paths 互斥";
+    const faceNames = new Set(faces.map((candidate) => candidate.name));
+    for (const mode of ["read-only", "default", "guided", "auto", "full-access"] as const) {
+      expect(faceNames.has(`params[${mode}].read_file.properties.focus_symbol`), `${mode} 档必须包含 focus_symbol 参数描述面`).toBe(true);
+      expect(paramDescription(mode, "read_file", "focus_symbol"), `${mode} 档必须保留 focus_symbol 的实际描述`).toBe(focusSymbolDescription);
+    }
+    expect(
+      paramDescription("default", "remember", "lifetime"),
+      "default 档必须保留 remember.lifetime 的实际描述",
+    ).toBe(
+      "缺省persistent；仅本次传session：仅当前会话，只留当前聊天、不写长期存储、仅append；未传时只窄匹配正文开头的明确一次性声明",
+    );
+    const remember = sessionToolSpecs({ mode: "default" }).specs.find((candidate) => candidate.function.name === "remember");
+    const rememberParameters = remember?.function.parameters as {
+      properties?: Record<string, { description?: string }>;
+    } | undefined;
+    const rememberBytes = Buffer.byteLength(String(remember?.function.description ?? ""), "utf8")
+      + Object.values(rememberParameters?.properties ?? {})
+        .reduce((total, parameter) => total + Buffer.byteLength(String(parameter.description ?? ""), "utf8"), 0);
+    expect(
+      rememberBytes,
+      "remember 顶层与参数描述从 1745B 至少压缩 450B，同时保留安全、权限和 lifetime 语义",
+    ).toBeLessThanOrEqual(1295);
     // 面上不许出现名单外的「幽灵工具」：出现＝名字拼错了或规格来自别处，那一份 prose 就没人认得它属于谁。
     for (const f of faces) {
       const pre = `params[${f.modes[0] as string}].`;

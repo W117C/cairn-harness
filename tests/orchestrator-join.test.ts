@@ -6,9 +6,17 @@ import {
   clampWaitTimeout, renderJoinPayload, shapeJoinRows, type JoinInput,
 } from "../src/agent/orchestrator-join";
 import { estimateTextTokens } from "../src/agent/text-budget";
+import type { WorkerEvidence } from "../src/events";
 
-function row(agentId: string, report: string): JoinInput {
-  return { agentId, status: "done", task: "t-" + agentId, report, usage: { inputTokens: 10, outputTokens: 20 } };
+function row(agentId: string, report: string, evidence?: WorkerEvidence): JoinInput {
+  return {
+    agentId,
+    status: "done",
+    task: "t-" + agentId,
+    report,
+    usage: { inputTokens: 10, outputTokens: 20 },
+    ...(evidence === undefined ? {} : { evidence }),
+  };
 }
 const rowsOf = (inputs: JoinInput[]) => shapeJoinRows(inputs).rows;
 
@@ -50,6 +58,14 @@ describe("wait_for_agents 纯数据面", () => {
     expect(text).toContain("wait_for_agents");          // 取回路径 = 单个 agent_id 再调一次
     const parsed = JSON.parse(text.slice(text.indexOf("{"))) as { rows: { usage: unknown }[] };
     expect(parsed.rows[0]!.usage).toEqual({ inputTokens: 10, outputTokens: 20 });
+  });
+
+  it("收队保留交付证据四态：done 不能抹掉验证失败、未验证或过期", () => {
+    const evidence = ["verified", "failed", "stale", "absent"] as const;
+    const out = rowsOf(evidence.map((e) => row(e, "report-" + e, e)));
+    expect(out.map((r) => r.evidence)).toEqual([...evidence]);
+    const text = renderJoinPayload({ rows: out, degraded: [], timedOut: [], cancelled: false });
+    for (const e of evidence) expect(text).toContain('"evidence": "' + e + '"');
   });
 
   it("超时：缺省用默认值；过大钳到硬帽并如实报钳制；非数一律 fail-visible 拒绝", () => {

@@ -107,6 +107,15 @@ describe("read_file 整形（M2a 任务 3）", () => {
     expect(res.output).toBe("hello cairn");
   });
 
+  it("focus_symbol 对不支持的文件类型给出完整固定说明、真实扩展名和替代建议", async () => {
+    const ctx = await newCtx();
+    await writeFile(join(ws, "notes.txt"), "target is not parsed as source\n", "utf8");
+
+    await expect(read_file.run({ path: "notes.txt", focus_symbol: "target" }, ctx)).rejects.toThrow(
+      "read_file: focus_symbol 不支持这种文件类型的源码解析；扩展名: .txt；请用 grep 定位或 focus_line 聚焦",
+    );
+  });
+
   it("fstat 后小文件增长仍只做有界前缀读取，并明确报告文件已变化", async () => {
     const data = Buffer.from("growth witness");
     let requested = 0;

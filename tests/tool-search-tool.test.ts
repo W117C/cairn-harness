@@ -110,6 +110,52 @@ describe("tool_search runtime wiring", () => {
     expect(readOnlyFace.tools.map((t) => t.function.name)).not.toContain(scoped("write_note"));
   });
 
+  it("caps only the search schema copy and keeps the activated execution schema complete", async () => {
+    const { rt, active } = fakeRuntime();
+    const fullSchema = {
+      type: "object",
+      description: "a".repeat(4096),
+      properties: {
+        text: {
+          type: "string",
+          description: "b".repeat(4096),
+          minLength: 2,
+        },
+      },
+      required: ["text"],
+      additionalProperties: false,
+    };
+    rt.mcpTools.get(scoped("echo"))!.inputSchema = fullSchema;
+    for (const name of installPluginTools(rt)) injected.add(name);
+
+    const searched = await TOOLS["tool_search"]!.run({ query: "echo" }, { workspace: process.cwd() });
+    const payload = JSON.parse(searched.output) as {
+      hits: Array<{ name: string; inputSchema: Record<string, unknown>; inputSchemaTruncated?: boolean }>;
+    };
+    const hit = payload.hits.find((candidate) => candidate.name === scoped("echo"));
+    expect(hit).toBeDefined();
+    expect(hit!.inputSchemaTruncated).toBe(true);
+    expect(hit!.inputSchema).not.toBe(fullSchema);
+    expect((hit!.inputSchema.description as string).length).toBeLessThan(4096);
+    expect(hit!.inputSchema.description).toContain("参数说明截断");
+    const searchedProperties = hit!.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect((searchedProperties.text!.description as string).length).toBeLessThan(4096);
+    expect(searchedProperties.text!.description).toContain("参数说明截断");
+    expect(searchedProperties.text!.minLength).toBe(2);
+    expect(hit!.inputSchema.required).toEqual(["text"]);
+    expect(hit!.inputSchema.additionalProperties).toBe(false);
+    expect(rt.mcpTools.get(scoped("echo"))!.inputSchema).toBe(fullSchema);
+    expect(fullSchema.description).toBe("a".repeat(4096));
+    expect(fullSchema.properties.text.description).toBe("b".repeat(4096));
+    expect(active.size).toBe(0);
+
+    const activated = await TOOLS["mcp_activate"]!.run({ server: SERVER, tools: ["echo"] }, { workspace: process.cwd() });
+    expect(activated.ok).toBe(true);
+    for (const name of installPluginTools(rt)) injected.add(name);
+    const spec = pluginToolSpecsFromRuntime(rt).find((candidate) => candidate.name === scoped("echo"));
+    expect(spec?.parameters).toBe(fullSchema);
+  });
+
   it("still requires the normal activation and permission gate after discovery", async () => {
     const { rt, active, calls } = fakeRuntime();
     for (const name of installPluginTools(rt)) injected.add(name);

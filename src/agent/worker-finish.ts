@@ -8,7 +8,7 @@ import { worktreeDiff, worktreePathFor } from "./worktree";
 import { clipWorkerSummary, scanModelOutput, workerVerificationEvidence } from "./worker-report";
 import { lastAssistantText } from "./worker-prompt";
 import { spentUsdFor } from "./orchestrator-join";
-import { workerThreadFields, type WorkerHandle } from "./orchestrator-types";
+import { deliveryAcceptanceFor, workerThreadFields, type WorkerHandle } from "./orchestrator-types";
 
 type TerminalStatus = "done" | "failed" | "cancelled";
 type AgentResultEvent = Extract<AgentEvent, { type: "agent_result" }>;
@@ -164,7 +164,10 @@ export class WorkerFinish {
       const filesChanged = diff?.files ?? [];
       const diffRef = w.mode === "write" && w.worktree && w.baseCommit ? w.worktree + "@" + w.baseCommit : undefined;
       // W4b：只在本次真改过文件时标证据（没写代码就无所谓「跑过了」）。
-      const evidence = filesChanged.length > 0 ? workerVerificationEvidence(w.events) : undefined;
+      const observedEvidence = workerVerificationEvidence(w.events);
+      const evidence = filesChanged.length > 0 || observedEvidence === "failed" || observedEvidence === "stale"
+        ? observedEvidence
+        : undefined;
       // W3②：钱与证据同桌——「这份交付花了多少、跑没跑过测试」两条都得是机器可读的。
       const spent = spentUsdFor(w.price, w.usage);
       const spentFields = spent ? { spent_usd: spent.usd, price_calibrated: spent.calibrated } : {};
@@ -191,8 +194,9 @@ export class WorkerFinish {
       w.terminalResolved = true;
       this.resolveTerminalWaiters(w.agentId, "done", doneResult);
       this.resolveDependents(w.agentId, "done");
+      const acceptance = deliveryAcceptanceFor(w);
       await this.wmr.emitSyntheticResult(w, {
-        ok: true,
+        ok: acceptance.accepted,
         body: {
           agent_id: w.agentId,
           status: "done",
@@ -207,6 +211,7 @@ export class WorkerFinish {
           },
           usage: { ...w.usage },
           tool_stats: { ...w.toolStats },
+          acceptance,
         },
       });
     } else {

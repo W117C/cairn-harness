@@ -17,7 +17,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { weightText } from "../text-budget.js";
 import { escapeControlTags } from "../control-tags.js";
 import { shapeDoc } from "../shape.js";
-import { LESSON_TOPIC_PREFIX, lessonLine, parseLessonDigest } from "./lessons.js";
+import { LESSON_MEMORY_TYPE, LESSON_TOPIC_PREFIX, lessonLine, parseLessonDigest } from "./lessons.js";
 import {
   MEMORY_INDEX,
   loadExternalRefState,
@@ -194,6 +194,8 @@ async function recallSection(args: {
   dir: string;
   label: string;
   queryText: string | undefined;
+  indexRaw: string | null;
+  excludedTopics: ReadonlySet<string>;
   stats: Record<string, import("./strength.js").MemoryStat>;
   limit: number;
   nowISO: string;
@@ -208,9 +210,11 @@ async function recallSection(args: {
   if (query === undefined || query === "") {
     return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
   }
-  const raw = await readTextOrNull(args.dir + "/" + MEMORY_INDEX);
+  const raw = args.indexRaw;
   if (raw === null) return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
-  const entries = parseIndex(raw);
+  // 项目层真正的 feedback 教训由下面的 LESSONS 段统一做出处校验与相关性排序。排除集来自
+  // topic frontmatter 而不是索引 type；普通笔记和全局层不传排除集，原 RECALL 语义不变。
+  const entries = parseIndex(raw).filter((e) => !args.excludedTopics.has(e.topic));
   if (entries.length === 0) return { section: null, picked: [], mode: args.embedding ? "hybrid" : "lexical" };
   const scored = new Map(scoreRecallCandidates(query, entries).map((s) => [s.topic, s]));
   if (scored.size === 0 && !args.embedding) {
@@ -305,6 +309,26 @@ function recordRecallHitsForSurvivors(section: Section, dir: string, picked: rea
   return survived;
 }
 
+interface LessonHitMeta {
+  topic: string;
+  strong: boolean;
+}
+
+/** LESSONS 可能按相关性而非段首裁剪：按实际存活行修正抬头，并只给强命中行记强度。 */
+function reconcileLessonSection(
+  section: Section,
+  dir: string,
+  hits: readonly LessonHitMeta[],
+  survivingHits: ReadonlySet<number>,
+): void {
+  const surviving = hits.filter((_hit, index) => survivingHits.has(index));
+  section.header = lessonsHeader(
+    section.lines.filter((line) => line.startsWith("- ")).length,
+    surviving.some((hit) => hit.strong) ? "相关优先" : "最近",
+  );
+  for (const hit of surviving) if (hit.strong) recordRecallHit(dir, hit.topic);
+}
+
 /** 淘汰的收尾：从段首丢行可能停在某条 pick 的**抬头与摘录之间**，留下没有出处的孤儿摘录行
  *  （「有正文、没说是谁」——比没有更误导）。段首连续的缩进行即孤儿，整段摘掉；
  *  全摘空 ⇒ 这一段在 kept 过滤里自然消失。只对 RECALL 段调（别的段没有这种成块结构）。 */
@@ -376,42 +400,100 @@ export async function flushRecallHits(): Promise<void> {
   }
 }
 
+/** 教训正文最多读多少份：默认上限 10 条给 4 倍余量，用来跳过坏条目并补足有效名额。 */
+export const LESSON_CANDIDATE_BODIES_MAX = 40;
+
+function lessonRecency(a: { topic: string; modified: string }, b: { topic: string; modified: string }): number {
+  return b.modified.localeCompare(a.modified) || a.topic.localeCompare(b.topic);
+}
+
+/** 单个词面片段不算强线索；停用词门槛仍由 scoreRecallCandidates 负责。 */
+function isStrongLessonMatch(score: number, matched: readonly string[]): boolean {
+  return matched.length >= 2 && score >= RECALL_MIN_SCORE;
+}
+
 /** 教训段（M6）：每条一行，**出处逐字可见**。
  *
- *  三处刻意的形状：
- *  · **按 modified 倒序 + 取最近 N 条**——教训是"下次别这么做"，上一轮刚犯的比三个月前的有用。
- *    排序键读的是 topic 文件 frontmatter 的 modified（不是文件名，那不是时间）。
+ *  四处刻意的形状：
+ *  · **强词面命中优先，其余按 modified 倒序回退**——旧教训与本轮任务强相关时，不应被一批
+ *    无关的新条目挤出；没有 query / 没有强命中时仍是原来的"最近 N 条"。
  *  · **出处从盘上正文解析**（`^evidence-line:`），解析不出 ⇒ 这条不进注入 ⇒
  *    "无出处不注入"与 lessons 侧"无出处不写盘"是同一道门的两端，不靠调用方自觉。
  *  · **读不动的那一份只丢那一份**（`splitLessonCandidates`）——第 315 页把"整段消失但有人吭声"
  *    修成了降级可见，这一格修的是前半：**没有理由让一份名字不合规矩的文件吃掉整段记忆**，
- *    也没有理由让它占掉 `limit` 的一个槽位。 */
-async function lessonsSection(dir: string, limit: number): Promise<Section | null> {
-  const topics = (await listTopics(dir)).filter((t) => t.topic.startsWith(LESSON_TOPIC_PREFIX));
-  if (topics.length === 0) return null;
-  topics.sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : a.topic.localeCompare(b.topic)));
-  const { keep, skipped } = splitLessonCandidates(topics, limit, isCompliantTopic);
+ *    也没有理由让它占掉 `limit` 的一个槽位。
+ *  · **项目层真正的 feedback 教训只走 LESSONS，不进 RECALL**——出处校验与去重收在一处，
+ *    RECALL 被预算裁掉时也不会连带丢掉经验；普通笔记与全局记忆仍走原 RECALL。 */
+async function lessonsSection(
+  dir: string,
+  limit: number,
+  queryText: string | undefined,
+  indexRaw: string | null,
+  topics: readonly { topic: string; type: string; modified: string }[],
+): Promise<{ section: Section | null; hits: LessonHitMeta[] }> {
+  const lessons = topics.filter((t) => t.type === LESSON_MEMORY_TYPE && t.topic.startsWith(LESSON_TOPIC_PREFIX));
+  if (lessons.length === 0) return { section: null, hits: [] };
+  const { keep, skipped } = splitLessonCandidates(lessons, lessons.length, isCompliantTopic);
+  keep.sort(lessonRecency);
+  const digestByTopic = new Map(parseIndex(indexRaw ?? "").map((e) => [e.topic, e.digest]));
+  const query = queryText?.trim();
+  const scored = query === undefined || query === ""
+    ? []
+    : scoreRecallCandidates(query, keep.map((t) => ({
+      topic: t.topic,
+      type: t.type,
+      digest: digestByTopic.get(t.topic) ?? "",
+    })));
+  const strong = scored
+    .filter((s) => isStrongLessonMatch(s.score, s.matched))
+    .sort((a, b) => b.score - a.score || a.topic.localeCompare(b.topic));
+  const strongSet = new Set(strong.map((s) => s.topic));
+  const byTopic = new Map(keep.map((t) => [t.topic, t]));
+  const ordered = [
+    ...strong.map((s) => byTopic.get(s.topic)!),
+    ...keep.filter((t) => !strongSet.has(t.topic)),
+  ];
   const lines: string[] = [];
-  for (const t of keep) {
-    const body = await readTopicBody(dir, t.topic);
+  const hits: LessonHitMeta[] = [];
+  let relevantInjected = false;
+  const readCap = Math.min(ordered.length, LESSON_CANDIDATE_BODIES_MAX);
+  for (const t of ordered.slice(0, readCap)) {
+    if (lines.length >= limit) break;
+    let body: string | null = null;
+    try {
+      body = await readTopicBody(dir, t.topic);
+    } catch {
+      body = null;
+    }
     if (body === null) continue;
     const d = parseLessonDigest(body);
     if (d === null) continue; // 无证据指针 ⇒ 不注入
     lines.push(lessonLine(t.topic, d));
+    const strong = strongSet.has(t.topic);
+    hits.push({ topic: t.topic, strong });
+    if (strong) relevantInjected = true;
   }
   const note = lessonSkipNote(skipped);
   const injected = lines.length;
   // 一条都没留下、但有文件被跳过 ⇒ 段还得在，且只带那句点名。丢掉它＝回到"整段无痕消失"那一格，
   // 只是这次连"断过"都没人知道（实测：批里只剩坏名字文件时，旧写法整段返回 null）。
-  if (injected === 0) return note === null ? null : { header: lessonsHeader(0), lines: [note] };
-  // 抬头那句「最近 N 条」数的是**真教训**，不把点名行算进去（算进去＝那句承诺自己先说错数）。
+  if (injected === 0) {
+    return {
+      section: note === null ? null : { header: lessonsHeader(0), lines: [note] },
+      hits,
+    };
+  }
+  // 抬头那句「N 条」数的是**真教训**，不把点名行算进去（算进去＝那句承诺自己先说错数）。
   if (note !== null) lines.push(note);
-  return { header: lessonsHeader(injected), lines };
+  return {
+    section: { header: lessonsHeader(injected, relevantInjected ? "相关优先" : "最近"), lines },
+    hits,
+  };
 }
 
-/** 抬头那句承诺只有一个来源：注入了几条就写几条，后半句（"无出处不注入"）在两支里同字。 */
-function lessonsHeader(count: number): string {
-  return "[LESSONS 最近 " + count + " 条（每条自带证据指针：哪条会话、哪个 callId；无出处的条目不会出现在这里）]";
+/** 抬头那句承诺只有一个来源：注入了几条就写几条，强相关选材不冒称“最近”。 */
+function lessonsHeader(count: number, label: "最近" | "相关优先" = "最近"): string {
+  return "[LESSONS " + label + " " + count + " 条（每条自带证据指针：哪条会话、哪个 callId；无出处的条目不会出现在这里）]";
 }
 
 /** 点名帽：文件名是**外界文本**（这条线也管我们自己写进块里的话），所以既数个数也截长度。
@@ -534,13 +616,21 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const decisions = await decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT);
   const projIndex = indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats);
   const globIndex = indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats);
+  const projTopics = await listTopics(projDir);
+  const projectFeedbackLessons = new Set(projTopics
+    .filter((t) => t.type === LESSON_MEMORY_TYPE && t.topic.startsWith(LESSON_TOPIC_PREFIX))
+    .map((t) => t.topic));
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;
   const recallProj = await recallSection({
-    dir: projDir, label: "项目层", queryText: opts.queryText, stats: projStats, limit: recallLimit, nowISO,
+    dir: projDir, label: "项目层", queryText: opts.queryText, indexRaw: projIndexRaw,
+    excludedTopics: projectFeedbackLessons,
+    stats: projStats, limit: recallLimit, nowISO,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
   const recallGlob = await recallSection({
-    dir: globDir, label: "全局层", queryText: opts.queryText, stats: globStats, limit: recallLimit, nowISO,
+    dir: globDir, label: "全局层", queryText: opts.queryText, indexRaw: globIndexRaw,
+    excludedTopics: new Set(),
+    stats: globStats, limit: recallLimit, nowISO,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
 
@@ -554,12 +644,20 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   };
   const recallProjWrapped = await wrap(recallProj.section);
   const recallGlobWrapped = await wrap(recallGlob.section);
+  const lessons = await lessonsSection(
+    projDir,
+    opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT,
+    opts.queryText,
+    projIndexRaw,
+    projTopics,
+  );
+  const lessonsWrapped = await wrap(lessons.section);
 
   const projectSections: Section[] = [];
   // 教训段放**最后**：预算治理是从各段**首部**整行丢弃、保尾部（下面那个循环），放最后 ⇒
   // 它是项目段里最后被丢的那一段。RECALL 放索引之后、教训之前：它是本轮任务最相关的正文，
   // 但教训带证据指针、丢了更难自救，所以教训仍在它后面受保护。
-  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), recallProjWrapped, await wrap(await lessonsSection(projDir, opts.lessonsLimit ?? LESSONS_RECENT_DEFAULT))]) {
+  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), recallProjWrapped, lessonsWrapped]) {
     if (s === null) continue;
     projectSections.push(s);
   }
@@ -590,9 +688,36 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     ...projectSections.map((s) => ({ sec: s, label: sectionLabel(s.header), had: s.lines.length, block: "project" as const })),
     ...globalSections.map((s) => ({ sec: s, label: sectionLabel(s.header), had: s.lines.length, block: "global" as const })),
   ];
+  let survivingLessonHits = new Set(lessons.hits.map((_hit, index) => index));
   if (runningWeight > tokenBudget) {
     for (const sec of [...projectSections, ...globalSections]) {
       if (runningWeight <= tokenBudget) break;
+      if (sec === lessonsWrapped) {
+        const weak: number[] = [];
+        const note: number[] = [];
+        const strong: number[] = [];
+        for (let index = 0; index < sec.lines.length; index += 1) {
+          const hit = lessons.hits[index];
+          if (hit === undefined) note.push(index);
+          else if (hit.strong) strong.push(index);
+          else weak.push(index);
+        }
+        const removed = new Set<number>();
+        for (const index of [...weak, ...note, ...strong.reverse()]) {
+          if (runningWeight <= tokenBudget) break;
+          runningWeight -= weightText(sec.lines[index]!) + 0.25;
+          removed.add(index);
+        }
+        if (removed.size > 0) {
+          const keptIndexes = sec.lines.flatMap((_line, index) => removed.has(index) ? [] : [index]);
+          sec.lines.splice(0, sec.lines.length, ...keptIndexes.map((index) => sec.lines[index]!));
+          survivingLessonHits = new Set(lessons.hits
+            .map((_hit, index) => index)
+            .filter((index) => !removed.has(index)));
+          truncated = true;
+        }
+        continue;
+      }
       let drop = 0;
       // 从本 section 首部累计可删行数（与 totalWeight 同计法：每行 weightText + 换行符 0.25）
       while (drop < sec.lines.length && runningWeight > tokenBudget) {
@@ -615,8 +740,12 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const keptGlobal = globalSections.filter((s) => s.lines.length > 0);
   const survivedRecallProj = recallProjWrapped !== null ? recordRecallHitsForSurvivors(recallProjWrapped, projDir, recallProj.picked) : [];
   const survivedRecallGlob = recallGlobWrapped !== null ? recordRecallHitsForSurvivors(recallGlobWrapped, globDir, recallGlob.picked) : [];
-  const charsCurrent = totalChars();
-  const tokensCurrent = Math.ceil(totalWeight());
+  if (lessonsWrapped !== null) {
+    reconcileLessonSection(lessonsWrapped, projDir, lessons.hits, survivingLessonHits);
+  }
+  const hasSurvivingBlock = keptProject.length > 0 || keptGlobal.length > 0;
+  const charsCurrent = hasSurvivingBlock ? totalChars() : 0;
+  const tokensCurrent = hasSurvivingBlock ? Math.ceil(totalWeight()) : 0;
   const fallbackReason = recallProj.mode === "hybrid-fallback"
     ? recallProj.reason
     : recallGlob.mode === "hybrid-fallback"

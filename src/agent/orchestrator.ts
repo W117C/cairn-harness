@@ -7,7 +7,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { AgentEvent, HarnessHoldReason } from "../events";
+import type { AgentEvent } from "../events";
 import { glmDefaultModelName } from "../providers/glm";
 import { envKeyOf, providerApiKey } from "../providers/env-keys";
 import { effectiveModelTable, resolveModel, type ModelTier } from "../providers/registry";
@@ -47,12 +47,22 @@ import { workerToolSpecs } from "./worker-shell-tools";
 import { clampTier, isPermissionMode, parseSpawnedAgentId } from "./worker-report";
 import { priceForModel, priceTagText, type JoinPayloadBody, type WorkerPrice } from "./orchestrator-join";
 import { WorkerCancelled, isScriptedModel, usageNameOf } from "./worker-model";
-import { workerThreadFields, type OrchestratorOptions, type PipelineChain, type SpawnArgs, type StageRoleResolution, type WorkerHandle } from "./orchestrator-types";
+import {
+  deliveryAcceptanceFor,
+  workerThreadFields,
+  type DependencyValidation,
+  type OrchestratorOptions,
+  type PipelineChain,
+  type SpawnArgs,
+  type StageRoleResolution,
+  type WorkerHandle,
+} from "./orchestrator-types";
 import { filterWorkerSpecs, filterWorkerTable, parseStringList, parseWorkerContext, withAgentId } from "./worker-projection";
 import { globIntersects, semanticConflictsVia } from "./lease-conflicts";
 import { findToolCallEventId } from "./call-id-index";
 import { buildWorkerSystemMessages } from "./worker-prompt";
 import { buildWorkerToolTable } from "./worker-tool-table";
+import { readDelegationKey } from "./orchestrator-read-delegation";
 
 // ---- 跨编排器路由（worker 与审批的生命周期长于父 turn）：agent_id / approval_id → 编排器 ----
 const agentOwners = new Map<string, Orchestrator>();
@@ -111,8 +121,17 @@ export interface RecoveryBaseline {
   usage_model?: string;
 }
 
+interface ReadDelegationLease {
+  key: string;
+  agentId: string;
+  /** True only after spawn events are durable and runWorker is about to start. */
+  registered: boolean;
+}
+
 export class Orchestrator {
   private readonly workers = new Map<string, WorkerHandle>();
+  /** Exact identities of ordinary read workers that are starting or still executing. */
+  private readonly readDelegations = new Map<string, ReadDelegationLease>();
   private readonly pendingApprovals = new Map<
     string,
     { agentId: string; resolve: (r: { approved: boolean; scope: AskScope; note?: string }) => void; timer: ReturnType<typeof setTimeout>; cleanup?: () => void }
@@ -220,6 +239,7 @@ export class Orchestrator {
       spawnStage: (args, ctx, stageRole) => this.spawnStage(args, ctx, stageRole),
       spawn: (args, ctx) => this.spawn(args, ctx),
       workerIds: () => this.workerIds(),
+      validateDependsOn: (dependsOn, dependentMode) => this.validateDependsOn(dependsOn, dependentMode),
       budgetBlocked: () => this.bcb.budgetBlocked(),
       rejectOnBudget: (callId) => this.bcb.rejectOnBudget(callId),
       cascadeReady: () => this.bcb.cascadeReady(),
@@ -311,7 +331,7 @@ export class Orchestrator {
 
   /** spawn_agent 工具体（loop 经 TOOLS 注入调用；验收脚本可携 ctx.callId 直调）。
    *  M3c：pipeline mode = 哑 sequencer（一个审批授权全链，零 LLM 展开）；depends_on 事件驱动依赖链。 */
-  async spawn(args: SpawnArgs, ctx: { callId?: string; recovery?: RecoveryBaseline; threadId?: string; fence?: string }): Promise<ToolResult> {
+  async spawn(args: SpawnArgs, ctx: { callId?: string; recovery?: RecoveryBaseline; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }): Promise<ToolResult> {
     const mode = typeof args.mode === "string" ? args.mode : "";
     if (!SPAWN_MODES.includes(mode)) {
       // 取值清单取自事实源：写死 "read|write|pipeline" 时 supervise 早已在册，
@@ -342,7 +362,7 @@ export class Orchestrator {
     // ---- depends_on 校验与延迟登记（§4.5/§2.1；pipeline 亦然——整链延迟到前环收敛）----
     const dependsOn = parseStringList(args.depends_on);
     if (dependsOn.length > 0) {
-      const v = this.validateDependsOn(dependsOn);
+      const v = this.validateDependsOn(dependsOn, mode);
       if (!v.ok) return { ok: false, ...(v.hold === undefined ? {} : { hold: v.hold }), output: "spawn_agent: " + v.why };
       if (v.waiting.length > 0) {
         // 前环未收敛：登记延迟 spawn（事件驱动——前环 done 触发真正 spawn，无轮询调度器）
@@ -419,7 +439,10 @@ export class Orchestrator {
     for (let i = 0; i < k; i++) {
       const cid = base === "" ? "race-" + String(i) : base + "-c" + String(i);
       // context 传候选序号（candidate-i）：调用方 modelFor 可据此为每个候选注入不同剧本
-      const r = await this.spawn({ mode: "read", task, context: "race-candidate-" + String(i) }, { callId: cid });
+      const r = await this.spawn(
+        { mode: "read", task, context: "race-candidate-" + String(i) },
+        { callId: cid, independentRead: true },
+      );
       if (!r.ok) {
         for (const id of agentIds) this.cancelAgent(id); // 半成品竞速：已派发候选全部取消
         return { ok: false, output: "spawn_agent(race): 候选 " + String(i) + " spawn 失败：" + r.output };
@@ -492,7 +515,10 @@ export class Orchestrator {
 
   /** depends_on 校验（共享）：存在性（跨会话拒绝）→ 环（DFS）→ 前环终态裁决。waiting = 尚未 done 的依赖。
    *  `hold` 只挂在第三支：前两支是模型把参数写错了（不存在／成环），第三支才是 harness 按住了这次扩张。 */
-  private validateDependsOn(dependsOn: string[]): { ok: true; waiting: string[] } | { ok: false; why: string; hold?: HarnessHoldReason } {
+  private validateDependsOn(
+    dependsOn: string[],
+    dependentMode: string,
+  ): DependencyValidation {
     for (const dep of dependsOn) {
       if (!this.workers.has(dep)) {
         return { ok: false, why: "depends_on 引用不存在或不在本会话的 agent: " + dep + "（跨会话依赖拒绝）" };
@@ -505,16 +531,49 @@ export class Orchestrator {
     if (dependsOnCycle(dependsOn, edges)) {
       return { ok: false, why: "depends_on 成环（" + dependsOn.join("→") + "；依赖图不允许环 §2.1）" };
     }
-    for (const dep of dependsOn) {
-      const st = this.workers.get(dep)?.terminalStatus;
-      if (st === "failed" || st === "cancelled") {
-        return { ok: false, hold: "dependency-failed", why: "前环 " + dep + " " + st + " → 后环标记 failed（reason=dependency_failed，不静默跳过 §2.1）" };
-      }
-    }
+    const blocked = this.firstBlockedPredecessor(dependsOn, dependentMode);
+    if (blocked !== null) return blocked;
     // 「等不等前环」看的是**取不取到它的产出**（terminalResolved），不是它有没有被判终态：
     // finished/terminalStatus 在收尾窗口开头就真，而窗口里前环的 report 还不存在——
     // 据「done」立刻起后环 = 后环拿到一份空报告还以为是上游结论（同一族的第二处 reader）。
     return { ok: true, waiting: dependsOn.filter((dep) => this.workers.get(dep)?.terminalResolved !== true) };
+  }
+
+  /** 写入侧沿完整祖先图找第一个失败/取消或 done-but-rejected 的前驱。
+   *  read 仍只检查直接前驱的终态，因此失败写交付可作为只读咨询的输入。 */
+  private firstBlockedPredecessor(dependsOn: readonly string[], dependentMode: string): Extract<DependencyValidation, { ok: false }> | null {
+    const queue = [...dependsOn];
+    const seen = new Set<string>();
+    while (queue.length > 0) {
+      const dep = queue.shift()!;
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      const predecessor = this.workers.get(dep);
+      if (predecessor === undefined) {
+        return { ok: false, why: "depends_on 依赖链中的前环不存在或不在本会话: " + dep + "（跨会话依赖拒绝）" };
+      }
+      const status = predecessor.terminalStatus;
+      if (status === "failed" || status === "cancelled") {
+        return {
+          ok: false,
+          hold: "dependency-failed",
+          why: "前环 " + dep + " " + status + " → 后环标记 failed（reason=dependency_failed，不静默跳过 §2.1）",
+        };
+      }
+      if (dependentMode !== "read" && predecessor.terminalResolved === true && status === "done") {
+        const acceptance = deliveryAcceptanceFor(predecessor);
+        if (!acceptance.accepted) {
+          return {
+            ok: false,
+            hold: "dependency-failed",
+            why: "前环 " + dep + " 执行 done 但交付验收=" + (acceptance.evidence ?? acceptance.reason ?? "未通过")
+              + " → 后环写入不触发（只读咨询仍可依赖该执行结果）",
+          };
+        }
+      }
+      if (dependentMode !== "read") queue.push(...predecessor.dependsOn);
+    }
+    return null;
   }
 
   /** 成本闸拒绝（薄委托：落流与返回体、以及那两个读者面的说明全在 orchestrator-budget.ts）。 */
@@ -528,7 +587,7 @@ export class Orchestrator {
   private spawnReserve = 0;
 
   /** spawn 内核入口（模型面与 sequencer 逐环共用；stageRole 只由 sequencer 代码注入）。 */
-  private async spawnInternal(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string }, task: string, stageRole?: StageRoleResolution): Promise<ToolResult> {
+  private async spawnInternal(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }, task: string, stageRole?: StageRoleResolution): Promise<ToolResult> {
     // H2（审查 B-3）：入口 fail-closed——主会话已取消时不再派发任何 worker
     //（addEventListener 对已 abort 的 signal 不会触发，靠入口检查补上取消窗口）。
     if (this.root.signal.aborted) {
@@ -541,18 +600,87 @@ export class Orchestrator {
         output: `spawn_agent: 并发已达上限（${String(MAX_CONCURRENT_WORKERS)}），不排队——请等现有 worker 收敛或取消后再试`,
       };
     }
+    const maxTurns =
+      stageRole?.maxTurns !== undefined
+        ? stageRole.maxTurns
+        : typeof args.max_turns === "number" && Number.isInteger(args.max_turns) && args.max_turns >= 1 && args.max_turns <= 200
+          ? args.max_turns
+          : READ_MODE_MAX_TURNS;
+    const reservation = args.mode === "read" && ctx.independentRead !== true && ctx.recovery === undefined
+      ? this.reserveReadDelegation(args, ctx, task, maxTurns, stageRole)
+      : undefined;
+    if (reservation?.ok === false) {
+      return reservation.lease.registered
+        ? {
+            ok: false,
+            output: "spawn_agent: 已在执行相同的只读任务（agent_id=" + reservation.lease.agentId
+              + "；task/context/resources/stage/permission 完全一致）。请用 wait_for_agents 获取现有结果，不要重复派工。",
+          }
+        : {
+            ok: false,
+            output: "spawn_agent: 相同的只读派工正在审批或准备中，尚未注册为 worker；不要重复派工，待其注册后再查看在途任务。",
+          };
+    }
+    const readLease = reservation?.lease;
     this.spawnReserve++;
     try {
-      return await this.spawnReserved(args, ctx, task, stageRole);
+      return await this.spawnReserved(args, ctx, task, stageRole, maxTurns, readLease);
     } finally {
       this.spawnReserve--;
+      if (readLease !== undefined && !readLease.registered) this.releaseReadDelegation(readLease);
+    }
+  }
+
+  private reserveReadDelegation(
+    args: SpawnArgs,
+    ctx: { threadId?: string; fence?: string; conversationId?: string; cascadeFrom?: ModelTier },
+    task: string,
+    maxTurns: number,
+    stageRole?: StageRoleResolution,
+  ): { ok: true; lease: ReadDelegationLease } | { ok: false; lease: ReadDelegationLease } {
+    const key = readDelegationKey({
+      args,
+      task,
+      context: parseWorkerContext(args.context),
+      resources: parseStringList(args.resources),
+      dependsOn: parseStringList(args.depends_on),
+      ...(stageRole !== undefined ? { stageRole } : {}),
+      parentMode: this.opts.parentMode,
+      maxTurns,
+      ...(ctx.threadId !== undefined ? { threadId: ctx.threadId } : {}),
+      ...(ctx.fence !== undefined ? { fence: ctx.fence } : {}),
+      ...(ctx.conversationId !== undefined ? { conversationId: ctx.conversationId } : {}),
+      ...(ctx.cascadeFrom !== undefined ? { cascadeFrom: ctx.cascadeFrom } : {}),
+    });
+    if (key === null) throw new Error("read delegation key requested for non-read mode");
+    const existing = this.readDelegations.get(key);
+    if (existing !== undefined) return { ok: false, lease: existing };
+    const lease: ReadDelegationLease = { key, agentId: nextAgentId(), registered: false };
+    this.readDelegations.set(key, lease);
+    return { ok: true, lease };
+  }
+
+  private releaseReadDelegation(lease: ReadDelegationLease): void {
+    if (this.readDelegations.get(lease.key) === lease) this.readDelegations.delete(lease.key);
+  }
+
+  private releaseReadDelegationForAgent(agentId: string): void {
+    for (const [key, lease] of this.readDelegations) {
+      if (lease.agentId === agentId) this.readDelegations.delete(key);
     }
   }
 
   /** spawn 预留段（占位后执行）。B2（审查）：read-only 父会话不允许派 write worker——
    *  worker 有效权限 ≤ 父（§11.7.6）：write worker 文件面/shell 面恒 auto，read-only 父放行
    *  等于把只读会话变成可写（permission_mode 记 read-only 实写 auto 的记录失真一并消除）。 */
-  private async spawnReserved(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string }, task: string, stageRole?: StageRoleResolution): Promise<ToolResult> {
+  private async spawnReserved(
+    args: SpawnArgs,
+    ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string },
+    task: string,
+    stageRole: StageRoleResolution | undefined,
+    maxTurns: number,
+    readLease?: ReadDelegationLease,
+  ): Promise<ToolResult> {
     const mode = typeof args.mode === "string" ? args.mode : "";
     if (mode === "write" && this.opts.parentMode === "read-only") {
       return { ok: false, output: "spawn_agent: 父会话为 read-only 档，不允许派 write worker（worker 权限 ≤ 父会话，§11.7.6）" };
@@ -560,7 +688,7 @@ export class Orchestrator {
     // ---- M3c depends_on 轻校验（sequencer 后环路径；与 spawn() 同语义，前环必已收敛）----
     const dependsOn = parseStringList(args.depends_on);
     if (dependsOn.length > 0) {
-      const v = this.validateDependsOn(dependsOn);
+      const v = this.validateDependsOn(dependsOn, mode);
       if (!v.ok) return { ok: false, ...(v.hold === undefined ? {} : { hold: v.hold }), output: "spawn_agent: " + v.why };
       if (v.waiting.length > 0 && ctx.callId !== undefined && ctx.callId !== "") {
         this.deferredSpawns.set(ctx.callId, { callId: ctx.callId, args, dependsOn });
@@ -665,17 +793,11 @@ export class Orchestrator {
     }
     const requested = isPermissionMode(args.tier) ? args.tier : this.opts.parentMode;
     const { mode: tier, clamped, warning } = clampTier(requested, this.opts.parentMode);
-    const maxTurns =
-      stageRole?.maxTurns !== undefined
-        ? stageRole.maxTurns
-        : typeof args.max_turns === "number" && Number.isInteger(args.max_turns) && args.max_turns >= 1 && args.max_turns <= 200
-          ? args.max_turns
-          : READ_MODE_MAX_TURNS;
     const resources = parseStringList(args.resources);
 
     // ---- M3b 写租约表（§4.4.5）：resources glob 与活跃 write worker 租约求交 ----
     // 相交 → 审批卡显式警告（可强行批准）——租约是合并冲突预测器，不是硬闸。
-    const agentId = nextAgentId();
+    const agentId = readLease?.agentId ?? nextAgentId();
     if (mode === "write") {
       const conflicts = this.leaseConflicts(resources);
       // glob 没抓到才问语义层（省一次建图，也让既有事件流/审批文案在纯 glob 场景逐字不变）
@@ -878,6 +1000,10 @@ export class Orchestrator {
       handle.finished = true;
       handle.closed = true;
       handle.controller.abort();
+      if (readLease !== undefined) {
+        readLease.registered = false;
+        this.releaseReadDelegation(readLease);
+      }
       this.notifyIdleIfIdle();
       return { ok: false, output: "spawn_agent: 事件落流失败，已回滚：" + (err instanceof Error ? err.message : String(err)) };
     }
@@ -900,6 +1026,7 @@ export class Orchestrator {
         text: "[role] " + w3,
       } as AgentEvent);
     }
+    if (readLease !== undefined) readLease.registered = true;
     void this.runWorker(handle).catch(() => {}); // 失败隔离：worker 边界永不炸主 loop（双保险，runWorker 内已 catch-all）
     return {
       ok: true,
@@ -1454,6 +1581,7 @@ export class Orchestrator {
       }
       throw err;
     } finally {
+      this.releaseReadDelegationForAgent(w.agentId);
       w.closed = true;
       this.notifyIdleIfIdle();
     }

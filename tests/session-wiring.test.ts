@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withoutTs } from "./helpers/stream-equals";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { handleRunCancel, initSettingsStore, runAgent, waitForSessionTailWork } from "../src/main/agent-runner";
 import { createEventLog, replay, type AgentEvent } from "../src/events";
 import { DISTILL_INSTRUCTION } from "../src/agent/memory/distill";
@@ -11,11 +11,20 @@ import { remember } from "../src/tools/remember";
 import { PluginRuntime } from "../src/agent/plugins";
 
 let dir = "";
+let home = "";
+beforeEach(async () => {
+  // 用户级 agents（~/.dsh/agents、~/.claude/agents）经 homedir() 进系统提示与 compaction 判据：
+  // 每条桩一个空临时 HOME，判卷不看真人目录（USERPROFILE 是 Windows 上 homedir() 的取值键）。
+  home = await mkdtemp(join(tmpdir(), "session-home-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+});
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   if (dir) await rm(dir, { recursive: true, force: true });
+  if (home) await rm(home, { recursive: true, force: true });
 });
 
 it("run 收束后沉淀审批卡由门自行结算（超时 = fail-closed，不写记忆）", async () => {

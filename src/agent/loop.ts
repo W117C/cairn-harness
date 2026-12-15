@@ -20,7 +20,12 @@ import { mayHaveWrittenDisk } from "./write-face";
 // ⇒ 常量放本文件会造出依赖圈）。**两条都写**：`export … from` 不进本地作用域，而下面要用它。
 import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
-import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName } from "../tools";
+import {
+  deliveryBudgetHintWithArtifacts,
+  deliveryWindowHintWithArtifacts,
+  formatDeliveryBudgetSummaryWithArtifacts,
+} from "./delivery-budget";
+import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName, type ToolResult } from "../tools";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -114,6 +119,9 @@ export interface LoopOptions {
    *  与 allowedTools 的区别是**时机**：那张表在 run 开始前定死，而 skill 是 run 中途被模型
    *  点起来的——静态白名单盖不住「后半程才该摘」的那一半。缺省 undefined = 零行为。 */
   skillDenial?: (tool: string) => string | null;
+  /** 会话的真实只读状态。执行门仍按 `mode`，本回调只在交付收尾边界读取，
+   *  避免调用方为了方案门把 loop 的 `mode` 冻结成 auto 后误做磁盘探测。 */
+  readOnlyStatus?: () => boolean;
   /** M3a worker 工具表覆盖（编排内核注入独立工具面，如只读 shell_ro）；缺省 undefined = 全局 TOOLS
    *  （既有路径字节不变）。先于 allowedTools 硬闸之后的执行面查表。 */
   tools?: Record<string, import("../tools").Tool>;
@@ -200,6 +208,30 @@ function readToolOutput(output: unknown): string {
   }
 }
 
+/** 插件 / MCP 工具跨进程返回的结构不受 TypeScript 约束。`ok` 必须真是布尔值：
+ *  字符串 `"false"` 是 truthy，若直接落盘会把失败当成功。畸形回执按失败处理，不自动重跑
+ *  （工具可能已有副作用），并把原始正文保留给模型与审计。 */
+function normalizeToolResult(result: unknown, toolName: string): ToolResult {
+  if (
+    result !== null
+    && typeof result === "object"
+    && !Array.isArray(result)
+    && typeof (result as { ok?: unknown }).ok === "boolean"
+  ) {
+    return result as ToolResult;
+  }
+  const record = result !== null && typeof result === "object" && !Array.isArray(result)
+    ? result as Record<string, unknown>
+    : null;
+  const actualOkType = record === null ? typeof result : typeof record["ok"];
+  const rawOutput = record !== null && Object.hasOwn(record, "output") ? record["output"] : result;
+  return {
+    ok: false,
+    output: `[tool result invalid] ${toolName} 返回的 ok 不是布尔值（实际 ${actualOkType}），按失败处理；`
+      + "结果不自动重试。\n原始回执：" + readToolOutput(rawOutput),
+  };
+}
+
 // agent loop：事件流 → 模型 → 工具 → 事件流。
 // 每轮向 provider 要一轮事件流（stream(messages, tools)），逐事件落日志：拉取与工具执行交错
 //（for-await 语义：消费一条、执行一条、再拉下一条），与旧 next() 逐条拉取的日志逐字节同序。
@@ -275,10 +307,19 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   const cancelUnstartedTool = async (callId: string): Promise<void> => {
     await events.append({ type: "tool_result", callId, ok: false, output: "[cancelled] 会话已取消，工具没有执行" });
   };
+  /** 失败提交按 requestId 记账。同一失败被 provider 原样重放时，账本会复用旧回执；
+   *  若再让循环继续，它既不会带来新证据，也会一路烧到 maxSteps。 */
+  const failedSubmissions = new Set<string>();
   const mode = opts.mode ?? "default";
   const interactive = opts.interactive ?? false;
   const maxSteps = opts.maxSteps ?? 50;
   const maxVerify = opts.verify?.maxAttempts ?? 3;
+  const artifactProbeAllowed = opts.allowedTools === undefined || opts.allowedTools.includes("read_file");
+  const deliveryBoundaryState = (): { readOnly: boolean; probeAllowed: boolean } => {
+    const readOnly = mode === "read-only" || opts.readOnlyStatus?.() === true;
+    const readDenied = (opts.skillDenial?.("read_file") ?? null) !== null;
+    return { readOnly, probeAllowed: artifactProbeAllowed && !readOnly && !readDenied };
+  };
   let verifyAttempts = 0;
   /** 记在模型账上的拍数（也是 `verify_result.attempt` 的取值）——**只有它受 `maxVerify` 约束**。
    *  环境拍（工具链没装 / 超时 / 没有可验面 / 包管理器自己拒了 / 钩子抛错）对代码的证明力是零，
@@ -305,6 +346,33 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   /** 截断续跑是否已用过（至多一次，与另两条返修环同一上限形状）。 */
   let truncationRepairUsed = false;
   let deliveryGuardRecorded = false;
+  const messagesForStep = async (step: number): Promise<ReturnType<typeof projectContext>> => {
+    const messages = projectContext(seen);
+    const remainingSteps = maxSteps - step;
+    if (maxSteps >= 8 && remainingSteps === 4) {
+      const boundary = deliveryBoundaryState();
+      const hint = await deliveryWindowHintWithArtifacts(
+        workspace,
+        seen,
+        remainingSteps,
+        boundary,
+      );
+      if (hint !== null) {
+        return [...messages, { role: "user", content: hint }];
+      }
+    }
+    if (remainingSteps < 1 || remainingSteps > 2) return messages;
+    const boundary = deliveryBoundaryState();
+    return [...messages, {
+      role: "user",
+      content: await deliveryBudgetHintWithArtifacts(
+        workspace,
+        seen,
+        remainingSteps,
+        boundary,
+      ),
+    }];
+  };
   // 换路压力（能力 4/9）：同一调用连败/连抄同一结果时，在那条 tool_result 尾部追加一行提示。
   // 复用 worker 看门那颗纯函数（stuck.ts）与它的阈值，不另造检测器。差别在动作：编排器命中
   // 是把 worker 挂成 waiting_input 等人，交互主循环里暂停会把「一次重复」的代价抬成「整轮等人」，
@@ -344,6 +412,20 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     } catch (err) {
       hookError = err instanceof Error ? err.message : String(err);
       outcome = { ok: false, results: [] };
+    }
+    // 聚合 ok 与逐命令证据矛盾时不能采信“绿”：旧行为会直接停止并让调用方误报成功。
+    // 保留每条命令原有 cause（能归到 code 的仍是代码红），只在正文里说清契约矛盾。
+    if (outcome.ok && outcome.results.some((result) => result.ok !== true)) {
+      outcome = {
+        ...outcome,
+        ok: false,
+        results: outcome.results.map((result) => result.ok === true ? result : {
+          ...result,
+          ok: false,
+          output: "[verify] 钩子返回了自相矛盾的结果（聚合 ok=true，但命令结果未通过），按失败处理。\n"
+            + result.output,
+        }),
+      };
     }
     const cause = verifyOutcomeCause(outcome, hookError);
     const envBeat = isEnvVerifyCause(cause);
@@ -626,7 +708,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     }
     let sawToolCall = false;
     let onlyVerifyReplays = true;
-    for await (const output of streamFn(projectContext(seen))) {
+    let onlyReplays = true;
+    let replayedFailedSubmission: { id: string; name: string } | null = null;
+    const stepMessages = await messagesForStep(step);
+    if (opts.signal?.aborted) return;
+    for await (const output of streamFn(stepMessages)) {
       if (output.type !== "tool_call") {
         if (output.type === "assistant_delta") assistantTurnText += output.text;
         else if (output.type === "assistant_message") assistantTurnText += output.content;
@@ -831,7 +917,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               : {}),
           };
           try {
-            result = await tool.run(output.args, ctx);
+            result = normalizeToolResult(await tool.run(output.args, ctx), output.name);
             // 识图：图片内容块进待发盒（下一轮请求带上）。**只在这里存一次**——
             // 落盘的 tool_result 不带 base64，所以这条图不会跟着事件流重放，也不必去重。
             if (result.images !== undefined && result.images.length > 0) {
@@ -964,6 +1050,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 于是「因钱不起」与「worker 跑挂了」在事件流上长得一模一样（`spawn_agent` 的拒绝返回体自带 `hold`）。
           ...(result.hold !== undefined ? { hold: result.hold } : {}),
         });
+        if (!result.ok) failedSubmissions.add(requestId);
         // 动作融合把「写已落盘、随后的配置 lint 红了」编码成 ok:false + fusedWrite。
         // 落盘事实与检查结局是两件事：只看 ok 会把前者读丢 ⇒ 收束闸跳过 auto-verify。
         // 读**结构字段**而不是 output 字样——失败的 shell/diagnose 也能打印同一行字。
@@ -975,7 +1062,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
         return "continue";
       });
-      // 新提交（含新的 verify）⇒ 本轮有进展；非 verify 的重放走原有步数预算（撞帽仍要落 error 事件）。
+      // 新提交（含新的 verify）⇒ 本轮有进展；失败的非 verify 重放由下面单独判停。
+      if (isNewSubmission) onlyReplays = false;
+      if (!isNewSubmission && output.name !== "verify" && failedSubmissions.has(requestId)) {
+        replayedFailedSubmission = { id: output.id, name: output.name };
+      }
       if (isNewSubmission || output.name !== "verify") onlyVerifyReplays = false;
       if (control === "stop") {
         if (opts.requireGreenVerify === true) await enforceQualityGate(step);
@@ -983,9 +1074,18 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       }
     }
     if (opts.signal?.aborted) return;
+    // 同一失败提交被原样重放 = 没有新证据，且账本明确禁止再执行。立即失败收束，
+    // 不靠一个任意的全局重试次数，也不让 maxSteps 把“盲重放”误报成步数耗尽。
+    if (sawToolCall && onlyReplays && replayedFailedSubmission !== null) {
+      const message = `agent loop 检测到失败工具调用 ${replayedFailedSubmission.name}(${replayedFailedSubmission.id})`
+        + " 的重复提交；已复用原失败回执且不会再次执行，停止盲重试";
+      await events.append({ type: "error", message, step });
+      throw new Error(message);
+    }
     // 整轮只是重放已执行过的 verify = 无进展：重放的旧回执已经在本轮输入里，模型再问一次拿到的还是同一份。
     // 真红与环境红同判——只认环境红会让真红的重放绕过 maxVerify（verify 不再执行、拍数不涨），
-    // 一路烧到 maxSteps 的付费请求。非 verify 的重放不走这条：它们仍有步数预算兜底，且撞帽要落 error。
+    // 一路烧到 maxSteps 的付费请求。非 verify 的成功重放仍走既有步数预算；
+    // 失败重放已在上面按 requestId 判停。
     if (sawToolCall && onlyVerifyReplays) {
       if (opts.requireGreenVerify === true) await enforceQualityGate(step);
       return;
@@ -1095,6 +1195,18 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 最后一轮的验证或收尾日志也可能等到取消；不能把用户取消改判成步数耗尽。
   if (opts.signal?.aborted) return;
   const capMessage = `agent loop 超过 maxSteps=${String(maxSteps)}，强制中止`;
+  const boundary = deliveryBoundaryState();
+  const deliverySummary = await formatDeliveryBudgetSummaryWithArtifacts(workspace, seen, {
+    readOnly: boundary.readOnly,
+    probeAllowed: boundary.probeAllowed,
+    wroteThisRun,
+    writesAfterLastVerify: wroteSinceVerifyBeat,
+  });
+  if (opts.signal?.aborted) return;
+  await events.append({
+    type: "assistant_message",
+    content: deliverySummary,
+  });
   // 内核异常也要落事件：旧实现直接 throw，会话 JSONL 在最后一条普通事件处戛然而止，
   // 事后重开/审计完全看不到「为什么停了」（terminal 的 agent_status 是 push-only 不写盘）。
   await events.append({ type: "error", message: capMessage, step: maxSteps } as AgentEvent);

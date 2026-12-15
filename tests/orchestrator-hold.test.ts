@@ -71,6 +71,7 @@ function makeOrch(
     events?: AgentEvent[];
     model?: (a: SpawnArgs) => ReturnType<typeof scriptedWorkerModel>;
     budget?: OrchestratorOptions["budget"];
+    workerVerify?: OrchestratorOptions["workerVerify"];
   } = {},
 ): { orch: Orchestrator; events: AgentEvent[] } {
   const events = over.events ?? [];
@@ -84,6 +85,7 @@ function makeOrch(
     },
     ...(over.model ? { modelFor: over.model } : {}),
     ...(over.budget !== undefined ? { budget: over.budget } : {}),
+    ...(over.workerVerify ? { workerVerify: over.workerVerify } : {}),
   });
   return { orch, events };
 }
@@ -245,6 +247,150 @@ describe("编排按住的这一次扩张：每挡各有行为证人", () => {
     await orch.waitAll(15_000);
   });
 
+  it("前环写交付未通过 ⇒ 后环写不触发，只读咨询仍可运行", async () => {
+    const hang = new Map<string, () => void>();
+    const { orch, events } = makeOrch({
+      model: (args) => {
+        if (args.task === "前环写交付") {
+          let armed = false;
+          return (async function* () {
+            if (!armed) {
+              armed = true;
+              yield { type: "tool_call", id: "inner-delivery-write", name: "write_file", args: { path: "delivery.txt", content: "x\n" } } as AgentEvent;
+              await new Promise<void>((resolve) => hang.set("parent", resolve));
+            }
+            yield { type: "assistant_message", content: "改了什么：写文件。验证方式：无。风险：低。" } as AgentEvent;
+          }) as unknown as ReturnType<typeof scriptedWorkerModel>;
+        }
+        return scriptedWorkerModel(REPORT_SCRIPT);
+      },
+      workerVerify: () => ({
+        maxAttempts: 1,
+        surface: async () => true,
+        run: async () => ({ ok: false, results: [{ command: "pnpm test", ok: false, output: "Tests 1 failed" }] }),
+      }),
+    });
+    const rA = await orch.spawn({ mode: "write", task: "前环写交付" }, { callId: "delivery-a" });
+    const idA = agentIdOf(rA);
+    expect(await waitFor(() => hang.has("parent"))).toBe(true);
+
+    const rWrite = await orch.spawn({ mode: "write", task: "后环写", depends_on: [idA] }, { callId: "delivery-write" });
+    const rRead = await orch.spawn({ mode: "read", task: "只读咨询", depends_on: [idA] }, { callId: "delivery-read" });
+    expect(rWrite.ok).toBe(true);
+    expect(rRead.ok).toBe(true);
+
+    hang.get("parent")?.();
+    expect(await waitFor(() => resultsFor(events, "delivery-write").length === 1)).toBe(true);
+    expect(await waitFor(() => events.some((e) => e.type === "agent_spawned" && e.task === "只读咨询"))).toBe(true);
+    await orch.waitAll(20_000);
+
+    const blocked = resultsFor(events, "delivery-write")[0]!;
+    expect(blocked.ok).toBe(false);
+    expect(blocked.hold).toBe("dependency-failed");
+    expect(blocked.output).toContain("交付验收=failed");
+    expect(events.some((e) => e.type === "agent_spawned" && e.task === "后环写")).toBe(false);
+  }, 60_000);
+
+  it("独立依赖图已完成路径：失败写验收经只读中转后仍阻断写入", async () => {
+    const { orch, events } = makeOrch({
+      model: (args) => scriptedWorkerModel(args.task === "图A写交付"
+        ? [
+            { type: "tool_call", id: "graph-complete-a-write", name: "write_file", args: { path: "graph-a.txt", content: "x\n" } },
+            { type: "assistant_message", content: "改了什么：写文件。验证方式：无。风险：低。" },
+          ] as unknown as Parameters<typeof scriptedWorkerModel>[0]
+        : REPORT_SCRIPT),
+      workerVerify: () => ({
+        maxAttempts: 1,
+        surface: async () => true,
+        run: async () => ({ ok: false, results: [{ command: "pnpm test", ok: false, output: "Tests 1 failed" }] }),
+      }),
+    });
+    const rA = await orch.spawn({ mode: "write", task: "图A写交付" }, { callId: "graph-complete-a" });
+    const idA = agentIdOf(rA);
+    expect(await waitFor(() => events.some(
+      (e) => e.type === "agent_result" && e.agent_id === idA && e.status === "done",
+    ))).toBe(true);
+
+    const rB = await orch.spawn({ mode: "read", task: "图B只读咨询", depends_on: [idA] }, { callId: "graph-complete-b" });
+    expect(rB.ok).toBe(true);
+    const idB = agentIdOf(rB);
+    expect(await waitFor(() => events.some(
+      (e) => e.type === "agent_result" && e.agent_id === idB && e.status === "done",
+    ))).toBe(true);
+
+    const rC = await orch.spawn({ mode: "write", task: "图C写交付", depends_on: [idB] }, { callId: "graph-complete-c" });
+    const cStarted = rC.ok;
+    if (cStarted) orch.cancelAgent(agentIdOf(rC));
+    expect(cStarted).toBe(false);
+    await expectHold(rC, "dependency-failed", "交付验收=failed");
+    expect(rC.output).toContain(idA);
+    expect(events.some((e) => e.type === "agent_spawned" && e.task === "图C写交付")).toBe(false);
+    await orch.waitAll(20_000);
+  }, 60_000);
+
+  it("独立依赖图运行中路径：B 咨询可启动，C 注册时即沿祖先阻断", async () => {
+    const hang = new Map<string, () => void>();
+    const { orch, events } = makeOrch({
+      model: (args) => {
+        if (args.task === "延迟图A写交付") {
+          return scriptedWorkerModel([
+            {
+              type: "tool_call",
+              id: "graph-delayed-a-write",
+              name: "write_file",
+              args: { path: "graph-delayed-a.txt", content: "x\n" },
+            },
+            { type: "assistant_message", content: "改了什么：写文件。验证方式：无。风险：低。" },
+          ] as unknown as Parameters<typeof scriptedWorkerModel>[0]);
+        }
+        if (args.task === "延迟图B只读咨询") {
+          let armed = false;
+          return (async function* () {
+            if (!armed) {
+              armed = true;
+              await new Promise<void>((resolve) => hang.set("graph-delayed-b", resolve));
+            }
+            yield { type: "assistant_message", content: "## 咨询\nverdict: pass" } as AgentEvent;
+          }) as unknown as ReturnType<typeof scriptedWorkerModel>;
+        }
+        return scriptedWorkerModel(REPORT_SCRIPT);
+      },
+      workerVerify: () => ({
+        maxAttempts: 1,
+        surface: async () => true,
+        run: async () => ({ ok: false, results: [{ command: "pnpm test", ok: false, output: "Tests 1 failed" }] }),
+      }),
+    });
+    const rA = await orch.spawn({ mode: "write", task: "延迟图A写交付" }, { callId: "graph-delayed-a" });
+    const idA = agentIdOf(rA);
+    expect(await waitFor(() => events.some(
+      (e) => e.type === "agent_result" && e.agent_id === idA && e.status === "done",
+    ))).toBe(true);
+
+    const rB = await orch.spawn({ mode: "read", task: "延迟图B只读咨询", depends_on: [idA] }, { callId: "graph-delayed-b" });
+    expect(rB.ok).toBe(true);
+    const idB = agentIdOf(rB);
+    expect(await waitFor(() => hang.has("graph-delayed-b"))).toBe(true);
+
+    // C 注册时 B 仍在运行；校验仍沿 B 的 dependsOn 向上发现 A 的失败验收，因此不进入队列。
+    const rC = await orch.spawn(
+      { mode: "write", task: "延迟图C写交付", depends_on: [idB] },
+      { callId: "graph-delayed-c" },
+    );
+    const cStarted = rC.ok;
+    if (cStarted) orch.cancelAgent(agentIdOf(rC));
+    expect(cStarted).toBe(false);
+    await expectHold(rC, "dependency-failed", "交付验收=failed");
+    expect(rC.output).toContain(idA);
+    expect(events.some((e) => e.type === "agent_spawned" && e.task === "延迟图C写交付")).toBe(false);
+
+    hang.get("graph-delayed-b")?.();
+    expect(await waitFor(() => events.some(
+      (e) => e.type === "agent_result" && e.agent_id === idB && e.status === "done",
+    ))).toBe(true);
+    await orch.waitAll(20_000);
+  }, 60_000);
+
   it("整链 failed 的落流带 hold=chain-failed", async () => {
     const hang = new Map<string, () => void>();
     const { orch, events } = makeOrch({ model: makeHangModel(hang) });
@@ -323,9 +469,10 @@ describe("取值只有一个事实源", () => {
   });
 
   it("普查的盲区自己讲出来：传播式的 `{ hold: v.hold }` 它数不到（规则 261）", () => {
-    // 这一格只数**字面盖章**：dependency-failed 有两处（依赖校验的返回体＋后环落流），
-    // 而 spawn／spawnReserved 两处兄弟出口是 `{ hold: v.hold }` 那种传播形状 ⇒ 这把尺看不见它们。
-    // 传播那一半的证人是行为用例（前环倒下 → 回执带 dependency-failed），不在这把尺的分母里。
+    // 这一格只数**字面盖章**：dependency-failed 有两处（失败/取消前驱与 done-but-rejected
+    // 前驱）；spawn／spawnReserved 与延迟队列都传播校验结果的 `hold` ⇒ 这把尺看不见它们。
+    // 传播那一半的证人是行为用例
+    // （前环倒下或交付未通过 → 回执带 dependency-failed），不在这把尺的分母里。
     expect(holdLiterals(ORCH_SRC_ALL).filter((v) => v === "dependency-failed"), "两处字面盖章都要在分母里").toHaveLength(2);
     expect([...ORCH_SRC.matchAll(/\{ hold: v\.hold \}/gu)].length, "两处兄弟出口各传播一次").toBe(2);
   });

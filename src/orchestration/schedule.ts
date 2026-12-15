@@ -6,6 +6,63 @@ const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 /** Single source for the dependency failure reason; tests import it instead of copying prose. */
 export const DEPENDENCY_ESCALATION_REASON = "dependency failed, was cancelled or requires user action";
 const order = (a: TaskView, b: TaskView) => b.task.priority - a.task.priority || compare(a.task.task_id, b.task.task_id);
+const reservation = (task: TaskView) => task.task.budget.usd - task.spent_usd;
+const compareDeadline = (a: TaskView, b: TaskView) => {
+  const left = a.task.deadline_ms ?? Number.POSITIVE_INFINITY;
+  const right = b.task.deadline_ms ?? Number.POSITIVE_INFINITY;
+  return left === right ? 0 : left < right ? -1 : 1;
+};
+
+function unfinishedChainDepth(plan: PlanView): Map<string, number> {
+  const tasks = Object.values(plan.tasks).filter(task => !terminal(task) && !["paused", "needs_you"].includes(task.phase));
+  const byId = new Map(tasks.map(task => [task.task.task_id, task]));
+  const dependents = new Map(tasks.map(task => [task.task.task_id, [] as string[]]));
+  for (const task of tasks) {
+    for (const dependency of new Set(task.task.depends_on)) {
+      dependents.get(dependency)?.push(task.task.task_id);
+    }
+  }
+  const blocked = new Set<string>();
+  for (const task of tasks) {
+    for (const dependency of new Set(task.task.depends_on)) {
+      const group = dependency.startsWith("@group:") ? plan.controls?.[dependency.slice("@group:".length)] : undefined;
+      if ((group && group.status !== "satisfied") || (!group && !byId.has(dependency) && dependencyState(plan, dependency) !== "done")) {
+        blocked.add(task.task.task_id);
+        break;
+      }
+    }
+  }
+  const blockedQueue = [...blocked];
+  for (let index = 0; index < blockedQueue.length; index++) {
+    for (const child of dependents.get(blockedQueue[index]!) ?? []) {
+      if (!blocked.has(child)) {
+        blocked.add(child);
+        blockedQueue.push(child);
+      }
+    }
+  }
+  const viable = tasks.filter(task => !blocked.has(task.task.task_id));
+  const viableIds = new Set(viable.map(task => task.task.task_id));
+  const outstanding = new Map(tasks.map(task => [task.task.task_id, 0]));
+  for (const task of viable) {
+    for (const dependency of new Set(task.task.depends_on)) {
+      if (viableIds.has(dependency)) outstanding.set(dependency, outstanding.get(dependency)! + 1);
+    }
+  }
+  const depth = new Map(viable.map(task => [task.task.task_id, 1]));
+  const queue = viable.filter(task => outstanding.get(task.task.task_id) === 0).map(task => task.task.task_id);
+  for (let index = 0; index < queue.length; index++) {
+    const child = byId.get(queue[index]!)!;
+    for (const dependency of new Set(child.task.depends_on)) {
+      if (!viableIds.has(dependency)) continue;
+      depth.set(dependency, Math.max(depth.get(dependency)!, depth.get(child.task.task_id)! + 1));
+      const left = outstanding.get(dependency)! - 1;
+      outstanding.set(dependency, left);
+      if (left === 0) queue.push(dependency);
+    }
+  }
+  return depth;
+}
 
 function dependencyState(plan: PlanView, dependency: string): "done" | "failed" | "pending" {
   if (dependency.startsWith("@group:")) {
@@ -92,6 +149,23 @@ export function nextActions(view: OrchestrationView, options: { max_concurrency?
     }
     candidates.set(plan, ready);
   }
+  const readyCount = [...candidates.values()].reduce((count, ready) => count + ready.length, 0);
+  const globallyConstrained = slots < readyCount;
+  for (const plan of plans) {
+    const ready = candidates.get(plan)!;
+    if (ready.length < 2) continue;
+    const available = Math.max(0, plan.plan.max_concurrency - (used.get(plan) ?? 0));
+    const reservations = ready.map(reservation).filter(value => value > 0);
+    const budgetConstrained = reservations.reduce((sum, value) => sum + value, 0) > (remaining.get(plan) ?? 0) + 1e-9;
+    const preferLowerReservation = globallyConstrained || ready.length > available || budgetConstrained;
+    const depth = unfinishedChainDepth(plan);
+    ready.sort((a, b) =>
+      b.task.priority - a.task.priority ||
+      compareDeadline(a, b) ||
+      (depth.get(b.task.task_id) ?? 1) - (depth.get(a.task.task_id) ?? 1) ||
+      (preferLowerReservation ? reservation(a) - reservation(b) : 0) ||
+      compare(a.task.task_id, b.task.task_id));
+  }
   // One candidate per plan per pass gives a large plan no monopoly on free slots.
   let progress = true;
   while (slots > 0 && progress) {
@@ -102,11 +176,11 @@ export function nextActions(view: OrchestrationView, options: { max_concurrency?
       if ((used.get(plan) ?? 0) >= plan.plan.max_concurrency || !ready?.length) continue;
       while (ready.length) {
         const task = ready.shift()!;
-        const reservation = task.task.budget.usd - task.spent_usd;
-        if (reservation <= 0 || reservation > remaining.get(plan)! + 1e-9) { emit("escalate", plan, task, "insufficient task or plan budget"); continue; }
+        const taskReservation = reservation(task);
+        if (taskReservation <= 0 || taskReservation > remaining.get(plan)! + 1e-9) { emit("escalate", plan, task, "insufficient task or plan budget"); continue; }
         if (held.some(other => writeScopesConflict(task.task, other))) continue;
         emit("dispatch", plan, task);
-        remaining.set(plan, remaining.get(plan)! - reservation);
+        remaining.set(plan, remaining.get(plan)! - taskReservation);
         used.set(plan, used.get(plan)! + 1);
         held.push(task.task);
         slots--; progress = true;

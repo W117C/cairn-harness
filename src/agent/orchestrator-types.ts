@@ -1,4 +1,11 @@
-import type { AgentEvent, AgentPermissionMode, SecurityFinding } from "../events";
+import type { AgentEvent, AgentPermissionMode, HarnessHoldReason, SecurityFinding } from "../events";
+import {
+  acceptanceLabelFor,
+  deliveryAcceptanceFor,
+  type DeliveryAcceptance,
+  type DeliveryAcceptanceInput,
+  type DeliveryAcceptanceLabel,
+} from "./delivery-acceptance";
 import type { AutonomySession, PermissionRule } from "../permissions";
 import type { ArmKey } from "../routing/bandit";
 import type { ModelSpec, ModelTier } from "../providers/registry";
@@ -162,6 +169,19 @@ export interface WorkerHandle {
   lastResult?: Extract<AgentEvent, { type: "agent_result" }>;
 }
 
+export {
+  acceptanceLabelFor,
+  deliveryAcceptanceFor,
+  type DeliveryAcceptance,
+  type DeliveryAcceptanceInput,
+  type DeliveryAcceptanceLabel,
+};
+
+/** depends_on 的统一裁决结果。即时 spawn 与延迟队列共用同一判据。 */
+export type DependencyValidation =
+  | { ok: true; waiting: string[] }
+  | { ok: false; why: string; hold?: HarnessHoldReason };
+
 export function workerThreadFields(
   worker: Pick<WorkerHandle, "threadId" | "fence">,
 ): { thread_id?: string; fence?: string } {
@@ -180,6 +200,8 @@ export interface PipelineChainStageState {
   agentId: string | null;
   status: "pending" | "running" | "done" | "failed";
   verdict?: "pass" | "fail" | "unspecified";
+  advisoryVerdict?: "pass" | "fail" | "unspecified";
+  acceptance?: DeliveryAcceptance;
   reportPreview?: string;
 }
 
@@ -197,6 +219,7 @@ export interface PipelineChain {
   resources?: string[];
   status: "running" | "done" | "failed";
   reason?: string;
+  acceptance?: DeliveryAcceptance;
 }
 
 export interface OrchestratorOptions {

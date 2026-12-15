@@ -14,9 +14,47 @@ import { resolveReadTarget, ToolError, type Tool, type ToolResult } from "./base
 const DOC_MAX_FILE_BYTES = 20 * 1024 * 1024; // 20MB：文档读取不是挖矿
 const DOC_MAX_MEMBER_BYTES = 8 * 1024 * 1024;
 const DOC_MAX_EXPANDED_BYTES = 16 * 1024 * 1024;
-const DOC_MAX_CHARS = 20_000; // 输出帽（字符），超帽截断 + 出声
-const XLSX_MAX_ROWS = 500;
-const XLSX_MAX_CELL_CHARS = 300;
+const DOC_MAX_CHARS = 20_000; // 整次 tool_result 的字符帽；正文、状态行与续读说明共用这一帽
+const READ_DOC_DEFAULT_LINES = 500;
+const READ_DOC_MAX_LINES = 500;
+const XLSX_MAX_COLUMNS = 16_384;
+const XLSX_MAX_ROW_RECORDS = 100_000;
+const XLSX_MAX_ROW_CHARS = 200_000;
+const READ_DOC_STATUS_PREFIX = "[read_doc:status] ";
+const READ_DOC_STATUS_SHEETS = 20;
+
+type ReadDocKind = "docx" | "pdf" | "xlsx";
+
+interface SheetInfo {
+  name: string;
+  path: string;
+}
+
+interface DocumentSource {
+  kind: ReadDocKind;
+  totalLines: number;
+  lineAt: (line: number) => string;
+  sheets?: readonly SheetInfo[];
+  sheetIndex?: number;
+  nextSheetIndex?: number;
+  skippedEmptySheets?: readonly string[];
+}
+
+interface PageSlice {
+  body: string;
+  deliveredLines: number;
+  nextOffset: number;
+  nextColumn: number;
+  complete: boolean;
+  reason: "line-limit" | "output-budget" | null;
+}
+
+interface NextReadCall {
+  path: string;
+  sheet?: string;
+  offset: number;
+  column?: number;
+}
 
 function expansionError(): ToolError {
   return new ToolError("read_doc: 解压内容超过上限（单个成员 8 MiB，累计 16 MiB）");
@@ -127,6 +165,12 @@ function readZipEntries(buf: Buffer) {
 
 type ZipDocument = ReturnType<typeof readZipEntries>;
 
+interface FormulaTag {
+  formula: string;
+  type?: string;
+  sharedIndex?: string;
+}
+
 function decodeEntities(s: string): string {
   return s
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
@@ -188,37 +232,167 @@ function attributesOf(tag: string): Map<string, string> {
     [m[1]!, decodeEntities(m[2] ?? m[3] ?? "")]));
 }
 
-function firstSheetPath(archive: ZipDocument, workbook: string): string | undefined {
-  const relationships = archive.read("xl/_rels/workbook.xml.rels")?.toString("utf8");
-  const sheet = stripXmlComments(workbook).match(/<(?:[\w.-]+:)?sheet\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/);
-  const attributes = attributesOf(sheet?.[0] ?? "");
-  const relationshipId = attributes.get("r:id") ?? [...attributes].find(([name]) => name.endsWith(":id"))?.[1];
-  // 旧简化档缺席关系元数据时仍能读取。声明了关系的文件必须兑现，不按文件编号猜表。
-  if (relationshipId === undefined && relationships === undefined) {
-    const conventional = "xl/worksheets/sheet1.xml";
-    return archive.entries.has(conventional) ? conventional
-      : [...archive.entries.keys()].find((name) => name.startsWith("xl/worksheets/") && name.endsWith(".xml"));
-  }
-  if (relationshipId === undefined || relationships === undefined) throw new ToolError("read_doc: xlsx 首表关系缺失");
-  for (const match of stripXmlComments(relationships).matchAll(/<(?:[\w.-]+:)?Relationship\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g)) {
-    const relation = attributesOf(match[0]);
-    if (relation.get("Id") !== relationshipId) continue;
-    const target = relation.get("Target");
-    const type = relation.get("Type");
-    if (!target || relation.get("TargetMode") === "External"
-      || (type !== undefined && !type.endsWith("/worksheet")) || /^[\w+.-]+:|^\/\/|[\\?#]/.test(target)) {
-      throw new ToolError("read_doc: xlsx 首个标签未指向内部工作表");
-    }
-    return posix.resolve("/xl", target).slice(1);
-  }
-  throw new ToolError("read_doc: xlsx 首表关系缺失");
+function workbookSheetTags(workbook: string): string[] {
+  return [...stripXmlComments(workbook).matchAll(
+    /<(?:[\w.-]+:)?sheet\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g,
+  )].map((match) => match[0]);
 }
 
-function extractXlsx(archive: ZipDocument): string {
-  const workbook = archive.read("xl/workbook.xml")!.toString("utf8");
-  const sheetPath = firstSheetPath(archive, workbook);
-  const sheet = sheetPath === undefined ? undefined : archive.read(sheetPath);
-  if (sheet === undefined) throw new ToolError("read_doc: xlsx 里没有首表对应的工作表成员");
+function resolveWorksheetTarget(target: string): string {
+  if (!target || /^[\w+.-]+:|^\/\/|[\\?#]/.test(target)) {
+    throw new ToolError("read_doc: xlsx 标签未指向内部工作表");
+  }
+  return posix.resolve("/xl", target).slice(1);
+}
+
+function sheetInfos(archive: ZipDocument, workbook: string): SheetInfo[] {
+  const tags = workbookSheetTags(workbook);
+  const worksheetMembers = [...archive.entries.keys()]
+    .filter((name) => name.startsWith("xl/worksheets/") && name.endsWith(".xml"))
+    .sort();
+  if (tags.length === 0) {
+    const conventional = archive.entries.has("xl/worksheets/sheet1.xml") ? "xl/worksheets/sheet1.xml" : worksheetMembers[0];
+    return conventional === undefined ? [] : [{ name: "Sheet1", path: conventional }];
+  }
+
+  const relationships = archive.read("xl/_rels/workbook.xml.rels")?.toString("utf8");
+  const byId = new Map<string, { target: string; type?: string; external: boolean }>();
+  if (relationships !== undefined) {
+    for (const match of stripXmlComments(relationships).matchAll(
+      /<(?:[\w.-]+:)?Relationship\b(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g,
+    )) {
+      const relation = attributesOf(match[0]);
+      const id = relation.get("Id");
+      const target = relation.get("Target");
+      if (id !== undefined && target !== undefined) {
+        byId.set(id, { target, type: relation.get("Type"), external: relation.get("TargetMode") === "External" });
+      }
+    }
+  }
+
+  return tags.map((tag, index) => {
+    const attributes = attributesOf(tag);
+    const name = attributes.get("name") ?? `Sheet${String(index + 1)}`;
+    const relationshipId = attributes.get("r:id")
+      ?? [...attributes].find(([attribute]) => attribute.endsWith(":id"))?.[1];
+    if (relationshipId === undefined) {
+      // 旧简化档缺席关系元数据时仍按常规编号读取；声明了关系则必须兑现。
+      const path = archive.entries.has(`xl/worksheets/sheet${String(index + 1)}.xml`)
+        ? `xl/worksheets/sheet${String(index + 1)}.xml`
+        : worksheetMembers[index];
+      if (path === undefined) throw new ToolError(`read_doc: xlsx 工作表 ${name} 缺少成员`);
+      return { name, path };
+    }
+    const relation = byId.get(relationshipId);
+    if (relation === undefined || relation.external
+      || (relation.type !== undefined && !relation.type.endsWith("/worksheet"))) {
+      throw new ToolError(`read_doc: xlsx 工作表 ${name} 未指向内部工作表`);
+    }
+    return { name, path: resolveWorksheetTarget(relation.target) };
+  });
+}
+
+/** 只保留行的 XML 片段；单元格与 TSV 到真正请求该行时才物化，避免状态生成前整表字符串化。 */
+function parseXlsxRows(xml: string): string[] {
+  const rows: string[] = [];
+  for (const row of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    if (rows.length >= XLSX_MAX_ROW_RECORDS) {
+      throw new ToolError(`read_doc: xlsx 单表行记录超过 ${String(XLSX_MAX_ROW_RECORDS)} 条安全上限`);
+    }
+    rows.push(row[2] ?? "");
+  }
+  return rows;
+}
+
+function cellColumnNumber(reference: string | undefined): number | undefined {
+  const letters = reference?.match(/^([A-Z]+)/i)?.[1]?.toUpperCase();
+  if (letters === undefined) return undefined;
+  let column = 0;
+  for (const char of letters) column = column * 26 + char.charCodeAt(0) - 64;
+  if (column < 1 || column > XLSX_MAX_COLUMNS) {
+    throw new ToolError(`read_doc: xlsx 单元格列号超过 ${String(XLSX_MAX_COLUMNS)} 上限`);
+  }
+  return column;
+}
+
+function formulaTag(cellBody: string): FormulaTag | undefined {
+  const tag = cellBody.match(/<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/);
+  if (tag === null) return undefined;
+  const attributes = attributesOf(tag[1] ?? "");
+  return {
+    formula: decodeEntities(tag[2] ?? "").replace(/[\t\r\n]/g, " "),
+    ...(attributes.get("t") === undefined ? {} : { type: attributes.get("t")! }),
+    ...(attributes.get("si") === undefined ? {} : { sharedIndex: attributes.get("si")! }),
+  };
+}
+
+function cachedFormulaValue(cellBody: string): string | undefined {
+  const tag = cellBody.match(/<v\b[^>]*\/>|<v\b[^>]*>([\s\S]*?)<\/v>/);
+  if (tag === null) return undefined;
+  const value = decodeEntities(tag[1] ?? "").replace(/[\t\r\n]/g, " ");
+  return value === "" ? undefined : value;
+}
+
+function formulaCellText(
+  formula: FormulaTag,
+  kind: string,
+  cellBody: string,
+): string {
+  const shared = formula.type === "shared" && formula.sharedIndex !== undefined;
+  const formulaText = formula.formula !== ""
+    ? `=${formula.formula}`
+    : shared
+      ? `共享公式 si=${formula.sharedIndex!}，未展开`
+      : "[空公式]";
+  const cached = cachedFormulaValue(cellBody);
+  if (cached === undefined) {
+    return `${formulaText} [公式未计算；无缓存]`;
+  }
+  const cacheKind = kind === "e" || cached.startsWith("#") ? "缓存错误" : "缓存值";
+  return `${formulaText} [公式未计算；${cacheKind}=${cached}，未核验]`;
+}
+
+function xlsxRowText(body: string, shared: readonly string[]): string {
+  const cells: string[] = [];
+  let nextColumn = 1;
+  let cellChars = 0;
+  for (const cell of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const cellAttrs = cell[1] ?? "";
+    const cellBody = cell[2] ?? "";
+    const column = cellColumnNumber(attributesOf(cellAttrs).get("r")) ?? nextColumn;
+    if (column > XLSX_MAX_COLUMNS) {
+      throw new ToolError(`read_doc: xlsx 单元格列号超过 ${String(XLSX_MAX_COLUMNS)} 上限`);
+    }
+    const kind = cellAttrs.match(/t="([^"]*)"/)?.[1] ?? "";
+    let value = "";
+    const formula = formulaTag(cellBody);
+    if (formula !== undefined) {
+      value = formulaCellText(formula, kind, cellBody);
+    } else if (kind === "s") {
+      const v = cellBody.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1];
+      value = v !== undefined ? (shared[Number(v)] ?? "") : "";
+    } else if (kind === "inlineStr") {
+      const parts: string[] = [];
+      for (const text of cellBody.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)) {
+        parts.push(decodeEntities(text[1] ?? ""));
+      }
+      value = parts.join("");
+    } else {
+      value = decodeEntities(cellBody.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1] ?? "");
+    }
+    value = value.replace(/\t/g, " ").replace(/\n/g, " ");
+    while (cells.length < column - 1) cells.push("");
+    cellChars += value.length - (cells[column - 1]?.length ?? 0);
+    cells[column - 1] = value;
+    if (cellChars + Math.max(0, cells.length - 1) > XLSX_MAX_ROW_CHARS) {
+      throw new ToolError(`read_doc: xlsx 单行展开超过 ${String(XLSX_MAX_ROW_CHARS)} 字符安全上限`);
+    }
+    nextColumn = Math.max(nextColumn, column + 1);
+  }
+  return cells.join("\t");
+}
+
+function sharedStrings(archive: ZipDocument): string[] {
   const sharedRaw = archive.read("xl/sharedStrings.xml");
   const shared: string[] = [];
   if (sharedRaw !== undefined) {
@@ -229,33 +403,68 @@ function extractXlsx(archive: ZipDocument): string {
       shared.push(parts.join(""));
     }
   }
-  const xml = sheet.toString("utf8");
-  const rows: string[] = [];
-  let truncated = false;
-  for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
-    if (rows.length >= XLSX_MAX_ROWS) { truncated = true; break; }
-    const cells: string[] = [];
-    for (const cell of row[1]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      if (cells.length >= 50) break;
-      const attrs = cell[1] ?? "";
-      const body = cell[2] ?? "";
-      const kind = attrs.match(/t="([^"]*)"/)?.[1] ?? "";
-      let value = "";
-      if (kind === "s") {
-        const v = body.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1];
-        value = v !== undefined ? (shared[Number(v)] ?? "") : "";
-      } else if (kind === "inlineStr") {
-        value = decodeEntities(body.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1] ?? "");
-      } else {
-        value = body.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1] ?? "";
+  return shared;
+}
+
+function rowsForSheet(archive: ZipDocument, sheet: SheetInfo): string[] {
+  const member = archive.read(sheet.path);
+  if (member === undefined) throw new ToolError(`read_doc: xlsx 里没有工作表 ${sheet.name} 的成员`);
+  return parseXlsxRows(member.toString("utf8"));
+}
+
+function extractXlsx(archive: ZipDocument, requestedSheet: unknown): DocumentSource {
+  const workbook = archive.read("xl/workbook.xml")!.toString("utf8");
+  const sheets = sheetInfos(archive, workbook);
+  if (sheets.length === 0) throw new ToolError("read_doc: xlsx 里没有工作表");
+  let requestedIndex: number | undefined;
+  if (requestedSheet !== undefined) {
+    if (typeof requestedSheet === "number") {
+      if (!Number.isInteger(requestedSheet) || requestedSheet < 1 || requestedSheet > sheets.length) {
+        throw new ToolError(`read_doc: sheet 序号必须是 1..${String(sheets.length)} 的整数`);
       }
-      if (value.length > XLSX_MAX_CELL_CHARS) value = value.slice(0, XLSX_MAX_CELL_CHARS) + "…";
-      cells.push(value.replace(/\t/g, " ").replace(/\n/g, " "));
+      requestedIndex = requestedSheet - 1;
+    } else if (typeof requestedSheet === "string" && requestedSheet !== "") {
+      requestedIndex = sheets.findIndex((sheet) => sheet.name === requestedSheet);
+      if (requestedIndex < 0) {
+        throw new ToolError(`read_doc: 找不到工作表 ${JSON.stringify(requestedSheet)}；可用：${sheets.map((sheet) => sheet.name).join("、")}`);
+      }
+    } else {
+      throw new ToolError("read_doc: sheet 参数必须是工作表名或 1-based 序号");
     }
-    rows.push(cells.join("\t"));
   }
-  if (rows.length === 0) throw new ToolError("read_doc: xlsx 首表没有可提取的行（可能是空表）");
-  return rows.join("\n") + (truncated ? `\n[read_doc] 行数超 ${String(XLSX_MAX_ROWS)}，已截断` : "");
+
+  let sheetIndex = requestedIndex ?? 0;
+  let rows: string[] = [];
+  const skippedEmptySheets: string[] = [];
+  if (requestedIndex === undefined) {
+    while (sheetIndex < sheets.length) {
+      rows = rowsForSheet(archive, sheets[sheetIndex]!);
+      if (rows.length > 0) break;
+      skippedEmptySheets.push(sheets[sheetIndex]!.name);
+      sheetIndex += 1;
+    }
+    if (sheetIndex >= sheets.length) throw new ToolError("read_doc: xlsx 里没有含行的工作表");
+  } else {
+    rows = rowsForSheet(archive, sheets[sheetIndex]!);
+  }
+
+  let nextSheetIndex: number | undefined;
+  for (let index = sheetIndex + 1; index < sheets.length; index++) {
+    if (rowsForSheet(archive, sheets[index]!).length > 0) {
+      nextSheetIndex = index;
+      break;
+    }
+  }
+  const shared = sharedStrings(archive);
+  return {
+    kind: "xlsx",
+    totalLines: rows.length,
+    lineAt: (line) => xlsxRowText(rows[line - 1] ?? "", shared),
+    sheets,
+    sheetIndex,
+    ...(nextSheetIndex === undefined ? {} : { nextSheetIndex }),
+    ...(skippedEmptySheets.length === 0 ? {} : { skippedEmptySheets }),
+  };
 }
 
 // ---- pdf（best-effort 文本层）----
@@ -324,37 +533,261 @@ export function extractPdfText(buf: Buffer): string {
   return lines.join("\n").trim();
 }
 
+function textSource(kind: "docx" | "pdf", text: string): DocumentSource {
+  const lines = text.split("\n");
+  return {
+    kind,
+    totalLines: lines.length,
+    lineAt: (line) => lines[line - 1] ?? "",
+  };
+}
+
+function integerArg(args: Record<string, unknown>, name: string, fallback: number, max?: number): number {
+  const raw = args[name];
+  if (raw === undefined) return fallback;
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || (max !== undefined && raw > max)) {
+    const range = max === undefined ? ">= 1" : `1..${String(max)}`;
+    throw new ToolError(`read_doc: ${name} 参数必须是 ${range} 的整数`);
+  }
+  return raw;
+}
+
+function codePointSafeSliceEnd(value: string, end: number): number {
+  if (end <= 0 || end >= value.length) return end;
+  const before = value.charCodeAt(end - 1);
+  const after = value.charCodeAt(end);
+  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff
+    ? end - 1
+    : end;
+}
+
+function readPage(
+  source: DocumentSource,
+  startOffset: number,
+  startColumn: number,
+  limit: number,
+  charBudget: number,
+): PageSlice {
+  if (startOffset > source.totalLines + 1) {
+    throw new ToolError(`read_doc: offset 超出范围（共 ${String(source.totalLines)} 行）`);
+  }
+  let offset = startOffset;
+  let column = startColumn;
+  while (offset <= source.totalLines) {
+    const line = source.lineAt(offset);
+    if (column > line.length + 1) {
+      throw new ToolError(`read_doc: column 超出第 ${String(offset)} 行范围（该行 ${String(line.length)} 字符）`);
+    }
+    if (line.length > 0 && column === line.length + 1) {
+      offset += 1;
+      column = 1;
+      continue;
+    }
+    break;
+  }
+  if (offset === source.totalLines + 1 && column !== 1) {
+    throw new ToolError("read_doc: column 超出文档末行范围");
+  }
+
+  let body = "";
+  let used = 0;
+  let deliveredLines = 0;
+  let reason: PageSlice["reason"] = null;
+  while (offset <= source.totalLines && deliveredLines < limit) {
+    const line = source.lineAt(offset);
+    const remaining = line.slice(column - 1);
+    const separator = deliveredLines === 0 ? 0 : 1;
+    if (remaining.length + separator <= charBudget - used) {
+      if (separator === 1) body += "\n";
+      body += remaining;
+      used += separator + remaining.length;
+      deliveredLines += 1;
+      offset += 1;
+      column = 1;
+      continue;
+    }
+    const available = charBudget - used - separator;
+    if (available > 0) {
+      const sliceEnd = codePointSafeSliceEnd(remaining, available);
+      if (separator === 1) body += "\n";
+      body += remaining.slice(0, sliceEnd);
+      used += separator + sliceEnd;
+      column += sliceEnd;
+      if (sliceEnd > 0) deliveredLines += 1;
+    }
+    reason = "output-budget";
+    break;
+  }
+  if (reason === null && offset <= source.totalLines) reason = "line-limit";
+  if (reason === "output-budget" && offset === startOffset && column === startColumn) {
+    throw new ToolError("read_doc: 输出预算不足以推进读取位置");
+  }
+  return {
+    body,
+    deliveredLines,
+    nextOffset: offset,
+    nextColumn: column,
+    complete: offset > source.totalLines,
+    reason,
+  };
+}
+
+function nextReadCall(source: DocumentSource, path: string, page: PageSlice): NextReadCall | null {
+  if (!page.complete) {
+    return {
+      path,
+      ...(source.sheets === undefined || source.sheetIndex === undefined
+        ? {}
+        : { sheet: source.sheets[source.sheetIndex]!.name }),
+      offset: page.nextOffset,
+      ...(page.nextColumn > 1 ? { column: page.nextColumn } : {}),
+    };
+  }
+  if (source.sheets !== undefined && source.nextSheetIndex !== undefined) {
+    return { path, sheet: source.sheets[source.nextSheetIndex]!.name, offset: 1 };
+  }
+  return null;
+}
+
+function humanPageNotice(
+  source: DocumentSource,
+  path: string,
+  page: PageSlice,
+  offset: number,
+  column: number,
+  limit: number,
+  next: NextReadCall | null,
+): string {
+  const nextText = next === null ? "" : `继续调用 read_doc：${JSON.stringify(next)}`;
+  if (page.reason === "output-budget") {
+    const where = page.nextColumn > 1
+      ? `第 ${String(page.nextOffset)} 行第 ${String(page.nextColumn)} 字符`
+      : `第 ${String(page.nextOffset)} 行`;
+    return `[read_doc] 已按 ${String(DOC_MAX_CHARS)} 字符总输出预算交付到 ${where}，尚未读完；${nextText}`;
+  }
+  if (page.reason === "line-limit") {
+    const oldBoundary = offset === 1 && source.totalLines > READ_DOC_MAX_LINES ? "行数超 500，" : "";
+    return `[read_doc] ${oldBoundary}本次受 limit=${String(limit)} 行限制，尚未读完；${nextText}`;
+  }
+  if (next !== null && source.sheets !== undefined && source.sheetIndex !== undefined) {
+    return `[read_doc] 工作表 ${source.sheets[source.sheetIndex]!.name} 已读完；工作簿共 ${String(source.sheets.length)} 个表，本次只读第 ${String(source.sheetIndex + 1)} 个。${nextText}`;
+  }
+  if (source.totalLines === 0 && source.sheets !== undefined && source.sheetIndex !== undefined) {
+    if (source.sheets.length === 1) {
+      return `[read_doc] 工作表 ${source.sheets[source.sheetIndex]!.name} 为空，已读完（0 行）。`;
+    }
+    return `[read_doc] 工作表 ${source.sheets[source.sheetIndex]!.name} 为空；工作簿共 ${String(source.sheets.length)} 个表，本次只读第 ${String(source.sheetIndex + 1)} 个，不能据此认定整本已读完。`;
+  }
+  if (source.sheets !== undefined && source.sheets.length > 1 && source.sheetIndex !== undefined) {
+    return `[read_doc] 当前工作表已读完；工作簿共 ${String(source.sheets.length)} 个表，本次只读第 ${String(source.sheetIndex + 1)} 个，不能据此认定整本已读完。`;
+  }
+  if (offset > 1 || column > 1) {
+    return `[read_doc] 从第 ${String(offset)} 行第 ${String(column)} 字符开始的本段已读到末行，但本次没有从第 1 行开始，不能据此认定整份已读完。`;
+  }
+  return `[read_doc] 已读完：第 ${String(offset)}..${String(source.totalLines)} 行，共 ${String(source.totalLines)} 行。`;
+}
+
+function renderReadDocPage(
+  source: DocumentSource,
+  path: string,
+  offset: number,
+  column: number,
+  limit: number,
+  contentBudget: number,
+): string {
+  const page = readPage(source, offset, column, limit, contentBudget);
+  const next = nextReadCall(source, path, page);
+  const documentComplete = page.complete && offset === 1 && column === 1
+    && (source.sheets === undefined || source.sheets.length === 1);
+  const visibleSheets = source.sheets?.slice(0, READ_DOC_STATUS_SHEETS).map((sheet) => sheet.name);
+  const status = {
+    complete: page.complete,
+    documentComplete,
+    kind: source.kind,
+    path,
+    ...(source.sheets === undefined || source.sheetIndex === undefined
+      ? {}
+      : {
+          sheet: source.sheets[source.sheetIndex]!.name,
+          sheetIndex: source.sheetIndex + 1,
+          sheetCount: source.sheets.length,
+          sheets: visibleSheets,
+          ...(source.sheets.length > READ_DOC_STATUS_SHEETS
+            ? { sheetsOmitted: source.sheets.length - READ_DOC_STATUS_SHEETS }
+            : {}),
+          ...(source.skippedEmptySheets === undefined
+            ? {}
+            : { skippedEmptySheets: source.skippedEmptySheets }),
+        }),
+    offset,
+    column,
+    limit,
+    deliveredLines: page.deliveredLines,
+    totalLines: source.totalLines,
+    reason: page.reason ?? (next === null ? "complete" : "next-sheet"),
+    next,
+  };
+  const header = `[read_doc] ${source.kind} · ${path}（提取为纯文本；格式细节如表格线/图片不含）`;
+  const notice = humanPageNotice(source, path, page, offset, column, limit, next);
+  const body = page.body === "" ? "" : `\n${page.body}`;
+  return `${header}${body}\n${notice}\n${READ_DOC_STATUS_PREFIX}${JSON.stringify(status)}`;
+}
+
+function renderWithinBudget(
+  source: DocumentSource,
+  path: string,
+  offset: number,
+  column: number,
+  limit: number,
+): string {
+  let contentBudget = DOC_MAX_CHARS;
+  let out = renderReadDocPage(source, path, offset, column, limit, contentBudget);
+  for (let attempt = 0; out.length > DOC_MAX_CHARS && attempt < 20; attempt++) {
+    const overflow = out.length - DOC_MAX_CHARS;
+    contentBudget = Math.max(0, contentBudget - Math.max(64, overflow + 16));
+    out = renderReadDocPage(source, path, offset, column, limit, contentBudget);
+  }
+  if (out.length > DOC_MAX_CHARS) {
+    throw new ToolError("read_doc: 状态与续读说明超过输出预算（路径或工作表名过长）");
+  }
+  return out;
+}
+
 export const read_doc: Tool = {
   name: "read_doc",
   async run(args, ctx): Promise<ToolResult> {
     const rel = typeof args.path === "string" && args.path.trim() !== "" ? args.path : "";
     if (rel === "") throw new ToolError("read_doc: path 参数必须是非空字符串（pdf/docx/xlsx 文件）");
+    const offset = integerArg(args, "offset", 1);
+    const column = integerArg(args, "column", 1);
+    const limit = integerArg(args, "limit", READ_DOC_DEFAULT_LINES, READ_DOC_MAX_LINES);
     const target = await resolveReadTarget(ctx.workspace, rel, "read_doc", ctx.externalReadGrants);
     const buf = await readDocumentFile(target.abs, rel);
     const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;
     const isPdf = buf.length > 4 && buf.toString("latin1", 0, 5) === "%PDF-";
-    let kind = "";
-    let text = "";
+    let source: DocumentSource;
     if (isZip) {
       const archive = readZipEntries(buf);
-      if (archive.entries.has("word/document.xml")) { kind = "docx"; text = extractDocx(archive); }
-      else if (archive.entries.has("xl/workbook.xml")) { kind = "xlsx"; text = extractXlsx(archive); }
+      if (archive.entries.has("word/document.xml")) {
+        if (args.sheet !== undefined) throw new ToolError("read_doc: sheet 参数只适用于 xlsx");
+        source = textSource("docx", extractDocx(archive));
+      } else if (archive.entries.has("xl/workbook.xml")) {
+        source = extractXlsx(archive, args.sheet);
+      }
       else {
         throw new ToolError("read_doc: 是 zip 容器但不是 docx/xlsx（本工具只读这两类 Office 文档与 pdf）");
       }
     } else if (isPdf) {
-      kind = "pdf";
-      text = extractPdfText(buf);
+      if (args.sheet !== undefined) throw new ToolError("read_doc: sheet 参数只适用于 xlsx");
+      const text = extractPdfText(buf);
       if (text === "") {
         return { ok: false, output: `read_doc: pdf 没有可提取的文本层（可能是扫描件或纯图文档）：${rel}——要内容需要 OCR，超出本工具能力` };
       }
+      source = textSource("pdf", text);
     } else {
       throw new ToolError("read_doc: 只支持 pdf / docx / xlsx（按文件内容判型，不是按扩展名）");
     }
-    let out = `[read_doc] ${kind} · ${rel}（提取为纯文本；格式细节如表格线/图片不含）\n` + text;
-    if (out.length > DOC_MAX_CHARS) {
-      out = out.slice(0, DOC_MAX_CHARS) + `\n[read_doc] 输出已截断（>${String(DOC_MAX_CHARS)} 字符）——文档太长时按节拆源文件，或先转存为纯文本再用 read_file`;
-    }
+    const out = renderWithinBudget(source, rel, offset, column, limit);
     return { ok: true, output: out };
   },
 };

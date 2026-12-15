@@ -4,6 +4,7 @@
 //（id 首块、name 非空即记、arguments 拼接）；末 chunk 带 usage（后到覆盖）；data: [DONE] 结束。
 import { createHash, randomUUID } from "node:crypto";
 import { DEFAULT_STALL_MS } from "../net";
+import { isRecord } from "../is-record";
 import { backoffMs, establishStream, retryableStreamErrorFrame, retryableStreamFailure, StreamFailure, waitRetryDelay } from "./retry";
 import { turnStopMissingEvent, turnTruncatedEvent } from "./stop-reason";
 import type { ModelOutput, ProviderContentImage, ProviderMessage, ProviderMessageWithImage, ProviderToolSpec } from "./index";
@@ -46,8 +47,8 @@ export interface OpenAiOptions {
    *  传的是**档位名**而不是数值——OpenAI 兼容族收的就是这个名字（DeepSeek 的 /models 自述里
    *  `effort.supported_levels` 写明的也是这些名字）。undefined = 逐字旧行为（不出现这个字段）。
    *  **例外（native DeepSeek）**：见 `deepseekNative`——那一家「不发字段」被服务端读成默认开思考，
-   *  所以它的 undefined/"" 与 "off" 同样显式写 `thinking:{type:"disabled"}`，effort 放进
-   *  `thinking.reasoning_effort`（官方形状）而不是顶层。 */
+   *  所以它的 undefined/"" 与 "off" 同样显式写 `thinking:{type:"disabled"}`；开启时写
+   *  `thinking:{type:"enabled"}`，档位仍在顶层 `reasoning_effort`（官方形状）。 */
   reasoningEffort?: string;
   /** 预设身份自述（deepseek.ts 传 true）：按 DeepSeek 官方 wire 形状发（thinking 对象、
    *  显式开关），不靠 hostname 猜——端点被镜像/中转覆盖时形状也不能变。 */
@@ -77,7 +78,12 @@ interface ChatChunk {
   }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number }; cache_creation_input_tokens?: number; prompt_cache_hit_tokens?: number } | null;
   // OpenAI 流中段错误事件（如内容审查），出现即按协议错误抛出
-  error?: { message?: string; type?: string; code?: string } | null;
+  error?: {
+    message?: string;
+    type?: string | number;
+    code?: string | number;
+    [key: string]: unknown;
+  } | null;
 }
 
 function parseArgs(raw: string | undefined, label: string): Record<string, unknown> {
@@ -163,6 +169,32 @@ function toWireTools(tools: OpenAiToolSpec[]): unknown[] {
   }));
 }
 
+function hasOwnBodyField(extraBody: Record<string, unknown> | undefined, key: string): boolean {
+  return extraBody !== undefined && Object.prototype.hasOwnProperty.call(extraBody, key);
+}
+
+/** 最终 wire 参数里的 DeepSeek 思考开关。字段缺席按官方缺省 enabled 处理。 */
+function deepSeekThinkingIsEnabled(thinking: unknown): boolean {
+  return !(isRecord(thinking) && thinking.type === "disabled");
+}
+
+/** 思考 + 工具时，DeepSeek 要求历史里的每次工具决策都带回同源 reasoning_content。
+ *  这里只检查能否安全发请求，错误里不回显思考正文或工具参数。 */
+function assertDeepSeekToolReasoning(messages: readonly OpenAiMessage[], reasoningSource: string, model: string): void {
+  const missing = messages.filter((message) =>
+    message.role === "assistant"
+    && (message.tool_calls?.length ?? 0) > 0
+    && (message.reasoning?.source !== reasoningSource
+      || typeof message.reasoning.content !== "string"
+      || message.reasoning.content.trim() === ""),
+  ).length;
+  if (missing === 0) return;
+  throw new Error(
+    `DeepSeek 开启 thinking 并使用工具时，历史 assistant tool_calls 缺少同源 reasoning_content`
+    + `（模型 ${model}，共 ${String(missing)} 条）。请关闭 thinking 后继续该会话，或新建会话后重试。`,
+  );
+}
+
 /** 自建/兼容网关的端点归一：给的可以是 base（`https://host/v1`），也可以是完整 endpoint。
  *  两侧代价不对称——按原样发一个 base 出去必然 404，而重复拼 `/chat/completions` 同样打不通。
  *  后缀已经是它就原样用（GLM_ENDPOINT 那种写法保持逐字可用），否则补齐。 */
@@ -196,33 +228,47 @@ export async function* streamOpenAI(
   const reasoningSource = createHash("sha256").update(endpoint + "\0" + String(effectiveModel)).digest("hex");
   const endpointUrl = new URL(endpoint);
   const nativeDeepSeek = opts.deepseekNative === true || endpointUrl.hostname === "api.deepseek.com";
-  // reasoning_content 作为**输入**回放：官方文档（2026-10-25 实读）写明这是 beta 通道的
-  // Chat Prefix Completion 能力（base 必须是 …/beta）；reasoner 时代的标准端点对输入里的
-  // reasoning_content 是 400。所以回放的来源分域判据不变（同端点+同模型才回放），但发给
-  // **标准端点**的 wire 一律不带这个字段——回放只在 beta 路径上发生。事件层的思考记录
-  // （thinking_delta 的 source 域）不受影响：状态留档，只是不回传。
-  const deepSeekBetaInput = nativeDeepSeek && endpointUrl.pathname.startsWith("/beta");
-  const wireReasoningSource = nativeDeepSeek && !deepSeekBetaInput ? undefined : reasoningSource;
+  const requestedThinkingEnabled = opts.reasoningEffort !== undefined
+    && opts.reasoningEffort !== ""
+    && opts.reasoningEffort !== "off";
+  const explicitTools = tools !== undefined && tools.length > 0 ? toWireTools(tools) : undefined;
+  // extraBody 在参数组装后浅合并。协议分支必须看最终 wire 值，否则会把“被关闭的思考”
+  // 当作开启继续回传，或漏掉由 extraBody 注入的 tools / thinking。
+  const effectiveThinking = nativeDeepSeek
+    ? (hasOwnBodyField(opts.extraBody, "thinking")
+        ? opts.extraBody?.thinking
+        : { type: requestedThinkingEnabled ? "enabled" : "disabled" })
+    : undefined;
+  const effectiveTools = explicitTools ?? opts.extraBody?.tools;
+  const thinkingEnabled = nativeDeepSeek && deepSeekThinkingIsEnabled(effectiveThinking);
+  const toolsEnabled = Array.isArray(effectiveTools) && effectiveTools.length > 0;
+  // DeepSeek 思考 + 工具时，同源 reasoning_content 是继续多轮工具的协议输入，不按 /beta 等
+  // 路径字符串猜能力。非思考或无工具保持零行为；其他协议维持原有的 reasoningSource 规则。
+  const replayDeepSeekToolReasoning = nativeDeepSeek && thinkingEnabled && toolsEnabled;
+  if (replayDeepSeekToolReasoning) assertDeepSeekToolReasoning(messages, reasoningSource, String(effectiveModel));
+  const wireReasoningSource = nativeDeepSeek
+    ? (replayDeepSeekToolReasoning ? reasoningSource : undefined)
+    : reasoningSource;
   const body: Record<string, unknown> = { model, messages: toOpenAiWireMessages(messages, wireReasoningSource), stream };
   // C8（审查 P2）：流式计量——OpenAI 兼容端点默认不回 usage，须显式开启 stream_options.include_usage，
   // 否则流式会话 token 恒 0（成本闸/用量面板全失真）。extraBody 仍可覆盖（自建网关不兼容时）。
   if (stream) body.stream_options = { include_usage: true };
   if (nativeDeepSeek) {
-    // DeepSeek V4.1 官方文档（2026-10-25 实读）：`thinking.type` 缺省 **enabled**（effort 缺省 high）
+    // DeepSeek V4.1 官方文档：`thinking.type` 缺省 **enabled**（effort 缺省 high）
     // ——「一个字不加」在别家是逐字旧行为，在这家被服务端读成「要思考」：更慢、更贵、输出上限
-    // 也按思考档（64K）给。所以 native DeepSeek **永远写显式开关**；effort 同按官方形状放进
-    // `thinking.reasoning_effort`，顶层 reasoning_effort 是 OpenAI 家的形状，这家不发
-    // （档位按 reasoning.ts 的直发表：xhigh 自 2026-11-05 起自成一档，不再折叠成 high）。
-    if (opts.reasoningEffort === undefined || opts.reasoningEffort === "" || opts.reasoningEffort === "off") {
+    // 也按思考档（64K）给。所以 native DeepSeek **永远写显式开关**；`thinking.type` 只承载开关，
+    // 档位仍在顶层 `reasoning_effort`。
+    if (!requestedThinkingEnabled) {
       body.thinking = { type: "disabled" };
     } else {
-      body.thinking = { type: "enabled", reasoning_effort: opts.reasoningEffort };
+      body.thinking = { type: "enabled" };
+      body.reasoning_effort = opts.reasoningEffort;
     }
   } else if (opts.reasoningEffort !== undefined && opts.reasoningEffort !== "" && opts.reasoningEffort !== "off") {
     body.reasoning_effort = opts.reasoningEffort;
   }
   if (opts.extraBody) Object.assign(body, opts.extraBody);
-  if (tools && tools.length > 0) body.tools = toWireTools(tools);
+  if (explicitTools !== undefined) body.tools = explicitTools;
 
   // 根因 4：停滞守卫改由 establishStream 逐次新建（静默窗口，不是总时长）；
   // 成功建连后交回本函数继续管流体（bump / dispose）。
@@ -292,7 +338,7 @@ export async function* streamOpenAI(
         const named = typeof e.type === "string" ? e.type : undefined;
         throw new StreamFailure(
           `${label} 响应错误 ${named ?? e.code ?? "unknown"}: ${e.message ?? ""}`,
-          retryableStreamErrorFrame({ names: [e.type, e.code] }),
+          retryableStreamErrorFrame({ names: [e.type, e.code], payload: e }),
         );
       }
       if (data.usage) observeUsage(data.usage);
@@ -400,7 +446,7 @@ export async function* streamOpenAI(
               // `"type": "502"`）。判据住 `retry.ts`：三家共用一份名字表与「数值优先」的读法。
               throw new StreamFailure(
                 `${label} 流错误 ${named ?? e.code ?? "unknown"}: ${e.message ?? ""}`,
-                retryableStreamErrorFrame({ names: [e.type, e.code] }),
+                retryableStreamErrorFrame({ names: [e.type, e.code], payload: e }),
               );
             }
             if (chunk.id) callId2 = chunk.id;

@@ -388,8 +388,16 @@ console.log("\n== 新工具实测（git_read / read_doc / calc / list_dir） =="
     xlsx.ok && xlsx.output.includes("名称\t42") &&
     pdf.ok && pdf.output.includes("pdf text check") &&
     [docx, xlsx, pdf].every((r) => assertNoAbsPath(r.output, ws)));
-  check("read_doc 输出帽：>20K 字符截断且明确说被截断",
-    long.ok && long.output.includes("[read_doc] 输出已截断") && long.output.length < 21_000);
+  const longStatusLine = long.output.split("\n").find((line) => line.startsWith("[read_doc:status] "));
+  const longStatus = longStatusLine === undefined
+    ? null
+    : JSON.parse(longStatusLine.slice("[read_doc:status] ".length)) as {
+        complete?: boolean;
+        next?: { offset?: number; column?: number } | null;
+      };
+  check("read_doc 输出帽：>20K 字符仍守住总预算，并由 status 给出可执行的列续读",
+    long.ok && long.output.length <= 20_000 && longStatus?.complete === false
+      && longStatus.next?.offset === 1 && (longStatus.next.column ?? 1) > 1);
 
   const calc = await TOOLS.calc.run({ expression: "(128000-8192)*0.8/4" }, ctx);
   const badCalc = await TOOLS.calc.run({ expression: "1; process.exit(1)" }, ctx).catch((e: unknown) => e);

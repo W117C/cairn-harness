@@ -2,6 +2,7 @@
 // 此前三家 provider 的建连段是逐字同构的一段代码，且**零重试**：真实负载下首个 429/5xx
 // 或一次网络抖动就把整轮任务打死（AGENTS.md 记过 provider:check 联网分支长期未证，正是这条路）。
 import { DEFAULT_STALL_MS, stallGuard, type StallGuard } from "../net";
+import { isRecord } from "../is-record";
 
 /** signal-aware sleep（2026-10-18）：本模块经 provider-draft → provider-config → registry 被
  *  renderer 引用（浏览器 bundle）。`node:timers/promises` 在浏览器侧被 externalize 成空模块，
@@ -61,14 +62,122 @@ const RETRYABLE_STREAM_ERROR_NAMES: ReadonlySet<string> = new Set([
   "api_error", "unavailable", "resource_exhausted", "internal", "deadline_exceeded",
 ]);
 
+const PROVIDER_ERROR_VALUE_KEYS: ReadonlySet<string> = new Set([
+  "code", "errorcode", "status", "statuscode", "httpstatus", "httpstatuscode", "type",
+]);
+const PROVIDER_ERROR_CONTAINER_KEYS: ReadonlySet<string> = new Set([
+  "error", "errors", "exterror", "cause", "detail", "details", "response",
+]);
+
+function normalizedProviderKey(key: string): string {
+  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+function providerValueIsFalse(value: unknown): boolean {
+  return value === false || (typeof value === "string" && value.trim().toLowerCase() === "false");
+}
+
+function providerValueIsInvalidParameter(value: unknown): boolean {
+  return typeof value === "string"
+    && value.trim().toLowerCase().replace(/[\s-]+/g, "_") === "invalid_parameter_value";
+}
+
+function providerValueIsStatus400(value: unknown): boolean {
+  return value === 400 || (typeof value === "string" && value.trim() === "400");
+}
+
+function parseProviderErrorJson(text: string): Record<string, unknown> | undefined {
+  const trimmed = text.trim();
+  const candidate = trimmed.startsWith("{") && trimmed.endsWith("}")
+    ? trimmed
+    : /^[^{}\r\n]*:\s*(\{[\s\S]*\})\s*$/.exec(trimmed)?.[1];
+  if (candidate === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(candidate) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function providerErrorFacts(value: unknown): { values: Array<string | number>; nonRetryable: boolean } {
+  const values: Array<string | number> = [];
+  const seen = new Set<object>();
+  let nonRetryable = false;
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > 12 || nonRetryable) return;
+    if (Array.isArray(node)) {
+      if (seen.has(node)) return;
+      seen.add(node);
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    if (!isRecord(node) || seen.has(node)) return;
+    seen.add(node);
+    for (const [rawKey, child] of Object.entries(node)) {
+      const key = normalizedProviderKey(rawKey);
+      if (key === "retrypolicy" && (providerValueIsFalse(child)
+        || (isRecord(child) && providerValueIsFalse(child.retry)))) {
+        nonRetryable = true;
+        return;
+      }
+      if ((key === "retryable" || key === "shouldretry") && providerValueIsFalse(child)) {
+        nonRetryable = true;
+        return;
+      }
+      if (PROVIDER_ERROR_VALUE_KEYS.has(key)) {
+        if (typeof child === "string" || typeof child === "number") values.push(child);
+        if (providerValueIsInvalidParameter(child) || providerValueIsStatus400(child)) {
+          nonRetryable = true;
+          return;
+        }
+      }
+      if (key === "message" && typeof child === "string") {
+        const embedded = parseProviderErrorJson(child);
+        if (embedded !== undefined) visit(embedded, depth + 1);
+      }
+    }
+    for (const [rawKey, child] of Object.entries(node)) {
+      if (!PROVIDER_ERROR_CONTAINER_KEYS.has(normalizedProviderKey(rawKey))) continue;
+      if (typeof child === "string") {
+        const embedded = parseProviderErrorJson(child);
+        if (embedded !== undefined) visit(embedded, depth + 1);
+      } else {
+        visit(child, depth + 1);
+      }
+    }
+  };
+  visit(value, 0);
+  return { values, nonRetryable };
+}
+
+/** 网关常在可重试状态码里包一层明确的上游 4xx。只遍历根对象和明确错误容器，
+ *  `metadata`、请求回显等旁路字段不参与判断。文本只接受完整 JSON 或单行前缀加完整 JSON。 */
+export function providerErrorIsExplicitlyNonRetryable(value: unknown): boolean {
+  return providerErrorFacts(value).nonRetryable;
+}
+
+/** HTTP 错误正文已经由 `readErrorPrefix` 封顶。只有完整 JSON 才能参与结构化判断，
+ *  截断或纯文本不会因碰巧包含数字/名字而被误判。 */
+export function providerErrorBodyIsExplicitlyNonRetryable(body: string): boolean {
+  const parsed = parseProviderErrorJson(body);
+  return parsed !== undefined && providerErrorIsExplicitlyNonRetryable(parsed);
+}
+
 /** 三家流内 error 帧的统一判据（数值优先，名字其次）。
  *  `status` / `code` / `type` 都可能带数值，也都可能是**字符串形式的数值**（OpenRouter 实测
  *  `"type": "502"`，Gemini 用 `"code": 429`）⇒ 两处都取、都转数。名字只补「没有数值」那一半。 */
 export function retryableStreamErrorFrame(fields: {
   readonly names?: readonly (string | number | null | undefined)[];
   readonly messages?: string;
+  readonly payload?: unknown;
 }): boolean {
-  const values = fields.names ?? [];
+  const payloadFacts = fields.payload === undefined ? undefined : providerErrorFacts(fields.payload);
+  if (payloadFacts?.nonRetryable === true) return false;
+  const values = [
+    ...(fields.names ?? []),
+    ...(payloadFacts?.values ?? []),
+  ];
   for (const value of values) {
     const numeric = typeof value === "number" ? value : Number(value);
     if (Number.isFinite(numeric) && retryableStatus(numeric)) return true;
@@ -193,7 +302,9 @@ export async function establishStream(o: EstablishOptions): Promise<Established>
         "请把 baseURL 直接指向最终地址）",
       );
     }
-    if (!retryableStatus(res.status) || attempt >= attempts || o.callerSignal?.aborted === true || guard.stalled()) {
+    const statusIsRetryable = retryableStatus(res.status);
+    const explicitlyNonRetryable = statusIsRetryable && providerErrorBodyIsExplicitlyNonRetryable(text);
+    if (!statusIsRetryable || explicitlyNonRetryable || attempt >= attempts || o.callerSignal?.aborted === true || guard.stalled()) {
       signal.throwIfAborted();
       // 文案与既有三家逐字同构（多条测 / 门禁按 `${label} 请求失败 HTTP <status>` 断言）
       throw new Error(`${o.label} 请求失败 HTTP ${String(res.status)}: ${text.slice(0, 300)}`);
