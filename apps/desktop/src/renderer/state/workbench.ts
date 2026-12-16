@@ -5,7 +5,6 @@ import { useProjectActions } from "./projects";
 import { useRunQueue } from "./run-queue";
 import { useSessionPrefsHydration } from "./session-prefs";
 import { useRunReadings } from "./run-readings";
-import { runKey } from "./session-identity";
 import type { SessionView } from "../../../../../src/events";
 import { useSessionSubscription } from "./session-subscription";
 import { useWorkbenchSessionOpen } from "./workbench-session-open";

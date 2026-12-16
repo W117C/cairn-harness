@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, type Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import { redactSecrets } from "../events/redact";
+import { readFileBoundedSync } from "../fs-safe-read.js";
 import { invocations, normalizeCommandForMatch, tokenize } from "./command-shape";
 import { isMcpScopedName } from "./tool-registry";
 
@@ -59,29 +60,34 @@ function isInternalDraftFileName(name: string): boolean {
 
 function collectWorkspaceDraftSecrets(workspace: string): string[] {
   const tokens: string[] = [];
-  if (!existsSync(workspace)) return tokens;
 
   const queue: Array<{ dir: string; depth: number }> = [{ dir: workspace, depth: 0 }];
   let scannedFiles = 0;
 
   while (queue.length > 0 && scannedFiles < MAX_EGRESS_SCAN_FILES) {
     const cur = queue.shift()!;
-    let entries: string[];
+    let entries: Dirent[];
     try {
-      entries = readdirSync(cur.dir);
+      entries = readdirSync(cur.dir, { withFileTypes: true });
     } catch {
       continue;
     }
-    for (const name of entries) {
+    for (const entry of entries) {
       if (scannedFiles >= MAX_EGRESS_SCAN_FILES) break;
+      const name = entry.name;
       const full = join(cur.dir, name);
-      let st;
-      try {
-        st = statSync(full);
-      } catch {
-        continue;
+      // 目录与否由 readdir 本身回答（不再 statSync 后按 stat 读：量过的和读到的会分家，
+      // CodeQL js/file-system-race）。符号链接可能是目录：readdir 试探一次，不下 stat。
+      let isDir = entry.isDirectory();
+      if (!isDir && entry.isSymbolicLink()) {
+        try {
+          readdirSync(full);
+          isDir = true;
+        } catch {
+          // 指向文件或坏链：按文件处理，交给下面的同一句柄 fstat。
+        }
       }
-      if (st.isDirectory()) {
+      if (isDir) {
         if (
           cur.depth < 2 &&
           name !== "node_modules" &&
@@ -93,19 +99,15 @@ function collectWorkspaceDraftSecrets(workspace: string): string[] {
         }
         continue;
       }
-      if (!st.isFile() || st.size <= 0 || st.size > MAX_EGRESS_SCAN_FILE_BYTES) continue;
 
       const isEnv = isEnvSecretFileName(name);
       const isDraft = isInternalDraftFileName(name);
       if (!isEnv && !isDraft) continue;
 
       scannedFiles += 1;
-      let content = "";
-      try {
-        content = readFileSync(full, "utf8");
-      } catch {
-        continue;
-      }
+      const read = readFileBoundedSync(full, MAX_EGRESS_SCAN_FILE_BYTES);
+      if (!read.ok) continue;
+      const content = read.bytes.toString("utf8");
       for (const rawLine of content.split(/\r?\n/)) {
         const line = rawLine.trim();
         if (line === "" || line.startsWith("#")) continue;

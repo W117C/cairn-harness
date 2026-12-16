@@ -1,7 +1,6 @@
 // scripts-misc 域的变异配置条目（2026-10-17 从 scripts/mutate-verify.mjs 按域拆出，见 PROGRESS 第 501 页）。
 // 每条 = 一处语义突变 + 期望被它杀死的具体用例标题。追加条目时放进对应域的文件；
 // **组间顺序不影响任何判据**（每条独立），同一文件内保持原顺序以便 diff。
-import { regexSource } from "./regex-source.mjs";
 
 // 2026-12-16：撤掉 89 条锚点——它们的判卷文件不在公开树里（c292d456 发布清理删掉了对应的内部测试），不再指向不存在的用例：tests/docs-check.test.ts×65、tests/blocked-citation-face.test.ts×5、tests/page-claim.test.ts×7、tests/prompt-cost.test.ts×5、tests/cert-gate-face.test.ts×4、tests/evidence-typecheck.test.ts×3。
 export const MUTATIONS = [

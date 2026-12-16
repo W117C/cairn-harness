@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 export const TEMP_WORKSPACES_DIR = "temp-workspaces";
@@ -15,7 +15,13 @@ export function tempWorkspacesRoot(baseDir: string): string {
   if (typeof baseDir !== "string" || baseDir.trim() === "") {
     throw new Error("temp workspace baseDir 不能为空");
   }
-  const canonicalBase = existsSync(baseDir) ? realpathSync(baseDir) : baseDir;
+  // realpathSync 自己会对缺席路径抛错：先 existsSync 再 realpath 是检查-使用竞态（CodeQL js/file-system-race）。
+  let canonicalBase = baseDir;
+  try {
+    canonicalBase = realpathSync(baseDir);
+  } catch {
+    // 目录尚不存在：保留原串，由后续 mkdirSync 创建。
+  }
   return join(canonicalBase, TEMP_WORKSPACES_DIR);
 }
 
@@ -46,10 +52,11 @@ export function ensureTempWorkspace(baseDir: string, sessionHint?: string): Temp
 
   const agentDir = join(candidate, ".agent");
   const markerPath = join(agentDir, TEMP_WORKSPACE_MARKER);
-  const existed = existsSync(markerPath);
 
   mkdirSync(join(agentDir, "sessions"), { recursive: true });
-  if (!existed) {
+  // 独占创建（O_EXCL）代替「先 existsSync 再写」：判据与写入是同一个原子操作（CodeQL js/file-system-race）。
+  let created = false;
+  try {
     writeFileSync(
       markerPath,
       JSON.stringify(
@@ -61,14 +68,17 @@ export function ensureTempWorkspace(baseDir: string, sessionHint?: string): Temp
         null,
         2,
       ) + "\n",
-      "utf8",
+      { encoding: "utf8", flag: "wx" },
     );
+    created = true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
   }
 
   return {
     workspace: realpathSync(candidate),
     temporary: true,
-    created: !existed,
+    created,
   };
 }
 
@@ -77,7 +87,6 @@ export function isTempWorkspace(workspacePath: string): boolean {
   if (typeof workspacePath !== "string" || workspacePath.trim() === "") return false;
   try {
     const markerPath = join(workspacePath, ".agent", TEMP_WORKSPACE_MARKER);
-    if (!existsSync(markerPath)) return false;
     const raw = JSON.parse(readFileSync(markerPath, "utf8")) as { temporary?: unknown } | null;
     return raw !== null && typeof raw === "object" && raw.temporary === true;
   } catch {

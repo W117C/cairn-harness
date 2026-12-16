@@ -242,10 +242,6 @@ function allToolCalls(record: RunArtifactsRecord) {
   return record.sessions.flatMap((s) => s.toolCalls);
 }
 
-function allBlockedActions(record: RunArtifactsRecord) {
-  return record.sessions.flatMap((s) => s.blockedActions);
-}
-
 function allReadFiles(record: RunArtifactsRecord): string[] {
   return record.sessions.flatMap((s) => s.readFiles);
 }

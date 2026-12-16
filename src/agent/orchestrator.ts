@@ -42,7 +42,7 @@ import { createWorkerProvider } from "./worker-runtime";
 import { WorkerFinish } from "./worker-finish";
 import { BudgetCascadeBandit } from "./orchestrator-budget";
 import { WorkerMergeReview } from "./worker-merge";
-import { MAX_CONCURRENT_WORKERS, READ_MODE_MAX_TURNS, SPAWN_MODES, workerBudgetConfig, workerToolTable } from "./orchestrator-config";
+import { MAX_CONCURRENT_WORKERS, READ_MODE_MAX_TURNS, SPAWN_MODES, workerBudgetConfig } from "./orchestrator-config";
 import { workerToolSpecs } from "./worker-shell-tools";
 import { clampTier, isPermissionMode, parseSpawnedAgentId } from "./worker-report";
 import { priceForModel, priceTagText, type JoinPayloadBody, type WorkerPrice } from "./orchestrator-join";
