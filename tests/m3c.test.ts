@@ -74,6 +74,7 @@ function makeOrch(
     workerSummarizer?: (input: { system: string; conversation: string }) => Promise<{ text: string; usage?: { inputTokens: number; outputTokens: number }; model?: string }>;
     workerCompaction?: Record<string, number>;
     agentRoleFor?: (invoke: string) => { name: string; body: string; frontmatter: Record<string, unknown> } | null;
+    toolDenial?: OrchestratorOptions["toolDenial"];
   } = {},
 ): { orch: Orchestrator; events: AgentEvent[]; modelCalls: SpawnArgs[] } {
   const events = over.events ?? [];
@@ -100,6 +101,7 @@ function makeOrch(
     ...(over.workerSummarizer !== undefined ? { workerSummarizer: over.workerSummarizer } : {}),
     ...(over.workerCompaction !== undefined ? { workerCompaction: over.workerCompaction } : {}),
     ...(over.agentRoleFor !== undefined ? { agentRoleFor: over.agentRoleFor } : {}),
+    ...(over.toolDenial !== undefined ? { toolDenial: over.toolDenial } : {}),
   });
   return { orch, events, modelCalls };
 }
@@ -361,6 +363,32 @@ describe("M3c 工具面裁剪与成本闸", () => {
     ] as unknown as { function: { name: string } }[];
     expect(filterWorkerSpecs(w, specs as never).map((s) => s.function.name).sort()).toEqual(["grep", "read_file"]);
     expect(filterWorkerSpecs(wDeny, specs as never).map((s) => s.function.name).sort()).toEqual(["grep", "read_file"]);
+    // 派发来源摘除：无角色限制的 worker 也必须被过滤（早退条件不能绕过 denial）
+    const noRole = { allowedTools: undefined, disallowedTools: [], agentId: "w2" };
+    const denyAll = (name: string): string | null => (name === "remember" ? "bot:b1" : null);
+    expect(Object.keys(filterWorkerTable(noRole, table as never, denyAll)).sort()).toEqual(["grep", "read_file"]);
+    expect(filterWorkerSpecs(noRole, specs as never, denyAll).map((s) => s.function.name).sort()).toEqual(["grep", "read_file"]);
+    const denyEverything = (): string => "bot:b1";
+    expect(() => filterWorkerTable(noRole, table as never, denyEverything)).toThrow(/裁剪为空/);
+    expect(filterWorkerSpecs(noRole, specs as never, denyEverything)).toEqual([]);
+  });
+
+  it("toolDenial：worker 的工具规格 / 执行 / loop 白名单同时被 Bot 限制裁剪", async () => {
+    const { orch, events } = makeOrch({
+      model: () => scriptedWorkerModel([
+        { type: "tool_call", id: "deny-1", name: "read_file", args: { path: "README.md" } },
+        { type: "assistant_message", content: "## 结论\n受限。\nverdict: pass" },
+      ] as Parameters<typeof scriptedWorkerModel>[0]),
+      toolDenial: (name) => (name === "read_file" ? "bot:b1" : null),
+    });
+    const r = await orch.spawn({ mode: "read", task: "尝试读取文件" }, { callId: "deny-spawn" });
+    expect(r.ok, r.output).toBe(true);
+    await orch.waitAll(10_000);
+    const rejected = events.find(
+      (e) => e.type === "tool_result" && (e as { output?: string }).output?.includes("read_file 不在本会话工具表"),
+    );
+    expect(rejected, JSON.stringify(events)).toBeDefined();
+    expect((rejected as { ok?: boolean } | undefined)?.ok).toBe(false);
   });
 
   it("WORKER_COMPACTION_CONFIG：ratio 0.95（比主会话 0.9 更晚触发，参数独立）", () => {

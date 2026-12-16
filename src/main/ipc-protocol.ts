@@ -1017,7 +1017,7 @@ export interface AgentApi {
   rollbackGraduatedSkill(id: string): Promise<GraduatedSkillRecord>;
   /** v57：导出前的范围预览（脱敏计数、未授权会话日志剔除告警；不写盘）。 */
   sharePreview(request: ShareExportRequest): Promise<ShareExportPreview>;
-  /** v57：脱敏导出到用户选择的 JSON 文件；可同时签发访问令牌并绑定 grantId。 */
+  /** v57：脱敏导出到用户选择的 JSON 文件；可同时签发访问令牌并在包内写入可离线校验的 grantProof。 */
   shareExport(request: ShareExportRequest): Promise<ShareExportResult>;
   /** v57：选择分享包并给出导入预览（格式、范围、再次脱敏告警）；未写盘。 */
   shareImportPreview(accessToken?: string): Promise<ShareImportPreviewResult>;

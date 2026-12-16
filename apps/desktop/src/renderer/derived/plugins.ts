@@ -1,4 +1,5 @@
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
+import type { CuratedMarketplaceEntry } from "../../../../../src/agent/plugins/curated-catalog";
 import type {
   MarketplaceCapabilities,
   MarketplaceEntry,
@@ -42,7 +43,11 @@ export interface PluginRowView {
   readonly favorite: boolean;
   readonly warnings: readonly string[];
   readonly errors: readonly string[];
+  readonly installBlockedReason?: string;
 }
+
+export const CURATED_FALLBACK_INSTALL_BLOCKED_REASON =
+  "内置精选当前仅可浏览：安装需要已验证的远程插件市场；也可通过页头「导入」从 GitHub / 本地目录导入。";
 
 export interface PluginUpdateRow {
   readonly id: string;
@@ -214,6 +219,33 @@ export function mergePluginRows(
   }
 
   return rows;
+}
+
+/** Built-in curated entries are browse-only when the verified remote catalog is unavailable. */
+export function curatedFallbackRow(
+  entry: CuratedMarketplaceEntry,
+  installedRecords: readonly InstalledPluginRecord[],
+  runtime: PluginPanelSnapshot | null,
+  favorites: ReadonlySet<string>,
+): PluginRowView {
+  const installed = installedRecords.find((item) => item.manifestName === entry.id) ?? null;
+  const runtimePlugin = runtime?.plugins.find((item) => item.name === entry.id) ?? null;
+  return {
+    id: entry.id,
+    name: entry.name,
+    summary: entry.summary,
+    sourceKind: installed?.source.kind ?? "catalog",
+    version: installed?.version ?? entry.version,
+    installed,
+    runtime: runtimePlugin,
+    catalogEntry: entry,
+    capabilities: entry.capabilities,
+    state: rowState({ conflict: false, installed, runtime: runtimePlugin }),
+    favorite: favorites.has(entry.id),
+    warnings: runtimePlugin?.warnings ?? [],
+    errors: runtimePlugin?.errors ?? [],
+    ...(installed === null ? { installBlockedReason: CURATED_FALLBACK_INSTALL_BLOCKED_REASON } : {}),
+  };
 }
 
 export function pluginUpdateCheckKey(source: PluginSource): string {

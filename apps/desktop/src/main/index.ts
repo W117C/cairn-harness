@@ -49,6 +49,7 @@ import { BotTeamRegistry, defaultBotsRegistryPath, type UpsertBotInput, type Ups
 import { SHARE_MAX_BYTES, ShareGrantStore, defaultShareGrantsPath, exportShareBundle, importShareBundle, previewShareExport, previewShareImport, type ShareBundle, type ShareBundleInput } from "../../../../src/main/share-bundle";
 import { readFileBounded } from "../../../../src/fs-safe-read";
 import { SkillGraduationStore, defaultGraduatedSkillsRoot } from "../../../../src/main/evolve/skill-graduation";
+import { setPluginSnapshot } from "../../../../src/main/state-handlers";
 import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
 import { closeAllLspClients, killAllLspClientsSync, lspServerStatus } from "../../../../src/tools/lsp";
@@ -1021,13 +1022,20 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   revokeBotTool: (id, tool) => botTeamRegistry.revokeBotTool(String(id ?? ""), String(tool ?? "")),
   setTeamPaused: (id, paused) => botTeamRegistry.setTeamPaused(String(id ?? ""), paused === true),
   listGraduatedSkills: () => skillGraduationStore.listSkills(),
-  setGraduatedSkillEnabled: (id, enabled, version) =>
-    skillGraduationStore.setEnabled(
+  setGraduatedSkillEnabled: async (id, enabled, version) => {
+    const record = await skillGraduationStore.setEnabled(
       String(id ?? ""),
       enabled === true,
       typeof version === "string" && version !== "" ? version : undefined,
-    ),
-  rollbackGraduatedSkill: (id) => skillGraduationStore.rollback(String(id ?? "")),
+    );
+    setPluginSnapshot(null);
+    return record;
+  },
+  rollbackGraduatedSkill: async (id) => {
+    const record = await skillGraduationStore.rollback(String(id ?? ""));
+    setPluginSnapshot(null);
+    return record;
+  },
   // v57：脱敏分享（范围预览 → 导出/导入预览 → 导入；授权账本独立可撤销）。
   sharePreview: async (request) => {
     const req = (request ?? {}) as ShareExportRequest;
@@ -1048,7 +1056,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const { json, preview } = exportShareBundle(input, {
         ...(scopes !== undefined ? { scopes } : {}),
         ...(Array.isArray(req.authorizedSessionIds) ? { authorizedSessionIds: req.authorizedSessionIds } : {}),
-        ...(grant !== null ? { grantId: grant.grant.id } : {}),
+        ...(grant !== null
+          ? { grant: { token: grant.token, scopes: grant.grant.scopes, expiresAt: grant.grant.expiresAt } }
+          : {}),
       });
       const name = `Cairn-share-${new Date().toISOString().slice(0, 10)}.json`;
       const opts = {

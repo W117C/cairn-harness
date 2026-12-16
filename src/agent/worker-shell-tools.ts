@@ -271,5 +271,5 @@ export function workerToolSpecs(mode: "read" | "write" = "read", opts: { impactA
 
 const REMEMBER_SPEC_DESCRIPTION =
   "写入跨会话记忆（唯一写入口；项目层恒指主 checkout .agent/，不属于 worktree）。" +
-  "scope: project|global；kind: architecture|decision|preference|memory；操作 append/replace（replace 必带 old_content 精确命中）。" +
+  "scope: project|global；kind: architecture|decision|preference|memory；操作 append/replace/override（replace 必带 old_content 精确命中；decision override 须带 old_content 精确匹配唯一有效旧条）。" +
   "纪律：能从代码推导的不写入；禁止把密钥写入记忆。";

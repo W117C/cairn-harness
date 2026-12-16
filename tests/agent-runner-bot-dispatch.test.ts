@@ -302,3 +302,47 @@ it("runtime：@TeamName 派发落到 leadBot，并记录 teamId 与 team 花费�
   expect(spend.spent[`bot:${lead.id}`]).toBeGreaterThan(0);
   expect(spend.spent[`team:${team.id}`]).toBeGreaterThan(0);
 });
+
+it("runtime：Bot 的 allowedTools 限制同样约束 worker 工具面（不能借 spawn_agent 越权读文件）", async () => {
+  const env = await setup("cairn-agent-bot-worker-tools-");
+  await env.registry.upsertBot({
+    id: "tight-bot",
+    name: "TightBot",
+    handle: "Tight",
+    role: "research",
+    allowedProjects: [env.workspace],
+    allowedTools: ["spawn_agent", "grep"],
+    budgetUsd: 100,
+  });
+  const mainScript = join(env.root!, "main.jsonl");
+  await writeFile(
+    mainScript,
+    [
+      { type: "tool_call", id: "sp-1", name: "spawn_agent", args: { mode: "read", task: "读取 README.md", model: "read-worker.jsonl" } },
+      { type: "assistant_message", content: "已派 worker。" },
+    ].map((o) => JSON.stringify(o)).join("\n") + "\n",
+    "utf8",
+  );
+  vi.stubEnv("M3A_MAIN_SCRIPT", mainScript);
+  vi.stubEnv("M3A_AGENTS_DEMO", "1");
+  const logPath = join(env.root!, "worker-tools-session.jsonl");
+  const result = await handleAgentRun(
+    { message: "@Tight 调研", mode: "auto", requestId: "req-worker-tools-1" },
+    { workspace: env.workspace, logPath, unattended: true },
+  );
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
+  const deadline = Date.now() + 30_000;
+  let rejected: unknown;
+  while (Date.now() < deadline) {
+    const events = await replay(logPath);
+    rejected = events.find(
+      (e) =>
+        e.type === "tool_result" &&
+        (e as { output?: string }).output?.includes("read_file 不在本会话工具表"),
+    );
+    if (rejected !== undefined) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  expect(rejected, JSON.stringify(await replay(logPath))).toBeDefined();
+  expect((rejected as { ok?: boolean }).ok).toBe(false);
+});

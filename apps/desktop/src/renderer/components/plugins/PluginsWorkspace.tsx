@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
 import type { PluginFeatureToggles } from "../../../../../../src/main/plugin-install-registry";
 import {
+  curatedFallbackRow,
   filterPluginRows,
   type PluginCapabilityCategory,
   type PluginRowView,
@@ -86,26 +87,12 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
   const curatedSelectedEntry = state.selectedId !== null && state.catalog.curated !== undefined
     ? state.catalog.curated.entries.find((entry) => entry.id === state.selectedId) ?? null
     : null;
-  const curatedFallbackRow: PluginRowView | null = curatedSelectedEntry === null
+  const curatedFallbackSelection = curatedSelectedEntry === null
     ? null
-    : {
-        id: curatedSelectedEntry.id,
-        name: curatedSelectedEntry.name,
-        summary: curatedSelectedEntry.summary,
-        sourceKind: "catalog",
-        version: curatedSelectedEntry.version,
-        installed: state.installed.find((item) => item.manifestName === curatedSelectedEntry.id) ?? null,
-        runtime: state.runtime?.plugins.find((item) => item.name === curatedSelectedEntry.id) ?? null,
-        catalogEntry: curatedSelectedEntry,
-        capabilities: curatedSelectedEntry.capabilities,
-        state: "available",
-        favorite: state.favorites.has(curatedSelectedEntry.id),
-        warnings: [],
-        errors: [],
-      };
+    : curatedFallbackRow(curatedSelectedEntry, state.installed, state.runtime, state.favorites);
   const selected = state.selectedId === null
     ? null
-    : state.rows.find((row) => row.id === state.selectedId) ?? curatedFallbackRow;
+    : state.rows.find((row) => row.id === state.selectedId) ?? curatedFallbackSelection;
 
   const setPluginFeatureToggles = async (row: PluginRowView, toggles: PluginFeatureToggles): Promise<void> => {
     const installed = row.installed;

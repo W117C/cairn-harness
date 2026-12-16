@@ -253,7 +253,14 @@ describe("分享授权（share-grants.json）与撤销", () => {
     const store = new ShareGrantStore(join(dir, "share-grants.json"));
     const now = "2026-12-16T00:00:00.000Z";
     const { grant, token } = await store.issue({ scopes: ["workflows"], now });
-    const { json } = exportShareBundle(sampleInput, { scopes: ["workflows"], grantId: grant.id, exportedAt: now });
+    const { json } = exportShareBundle(sampleInput, {
+      scopes: ["workflows"],
+      grant: { token, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      exportedAt: now,
+    });
+    expect(json).not.toContain(token);
+    expect(JSON.parse(json)).toMatchObject({ grantId: grant.id });
+    expect(JSON.parse(json).grantProof).toBeDefined();
     const grants = await store.loadState();
 
     expect(importError(importShareBundle(json, { now }))).toContain("需要访问令牌");
@@ -267,5 +274,165 @@ describe("分享授权（share-grants.json）与撤销", () => {
     const revokedState = await store.loadState();
     expect(importError(importShareBundle(json, { accessToken: token, grants: revokedState, now: "2026-12-16T02:00:00.000Z" }))).toContain("已撤销");
     expect(importShareBundle(json, { accessToken: token, grants, now: "2026-12-16T01:30:00.000Z" }).ok).toBe(true);
+  });
+});
+
+describe("跨机器可验证的分享授权证明（grantProof）", () => {
+  const now = "2026-12-16T00:00:00.000Z";
+
+  async function emptyLedgerState() {
+    const store = new ShareGrantStore(join(await tempDir("cairn-share-recipient-"), "share-grants.json"));
+    return await store.loadState();
+  }
+
+  async function issueAndExport(options: { scopes?: ("workflows" | "bots" | "artifacts" | "sessions")[]; expiresAt?: string | null; exportScopes?: ("workflows" | "bots" | "artifacts" | "sessions")[] } = {}) {
+    const store = new ShareGrantStore(join(await tempDir("cairn-share-issuer-"), "share-grants.json"));
+    const { grant, token } = await store.issue({
+      scopes: options.scopes ?? ["workflows"],
+      ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
+      now,
+    });
+    const exported = exportShareBundle(sampleInput, {
+      scopes: options.exportScopes ?? options.scopes ?? ["workflows"],
+      grant: { token, scopes: grant.scopes, expiresAt: grant.expiresAt },
+      exportedAt: now,
+    });
+    return { store, grant, token, ...exported };
+  }
+
+  it("收件机空账本可凭包内证明预览并导入；旧的无证明包在异地 fail-closed", async () => {
+    const { store, grant, token, json } = await issueAndExport();
+    const foreign = await emptyLedgerState();
+    expect(foreign.grants).toEqual([]);
+
+    expect(previewShareImport(json, { accessToken: token, grants: foreign, now }).ok).toBe(true);
+    const imported = importShareBundle(json, { accessToken: token, grants: foreign, now });
+    expect(imported.ok).toBe(true);
+    if (imported.ok) expect(imported.bundle.workflows).toHaveLength(1);
+    // 不传本地账本同样只能靠证明通过
+    expect(importShareBundle(json, { accessToken: token, now }).ok).toBe(true);
+    expect(importError(importShareBundle(json, { now }))).toContain("需要访问令牌");
+    expect(importError(importShareBundle(json, { accessToken: "wrong", now }))).toContain("不匹配");
+
+    const legacy = exportShareBundle(sampleInput, {
+      scopes: ["workflows"],
+      grantId: grant.id,
+      exportedAt: now,
+    }).json;
+    const foreignLegacy = importShareBundle(legacy, { accessToken: token, grants: foreign, now });
+    expect(foreignLegacy.ok).toBe(false);
+    expect(importError(foreignLegacy)).toContain("缺少可验证");
+    expect(importShareBundle(legacy, { accessToken: token, now }).ok).toBe(false);
+    // 旧包在本机账本存在匹配授权时仍可用
+    expect(importShareBundle(legacy, { accessToken: token, grants: await store.loadState(), now }).ok).toBe(true);
+  });
+
+  it("异地按证明校验过期与范围；本机账本仍保留撤销权威", async () => {
+    const expiresAt = "2026-12-17T00:00:00.000Z";
+    const { store, token, json } = await issueAndExport({ expiresAt });
+    const foreign = await emptyLedgerState();
+    expect(previewShareImport(json, { accessToken: token, grants: foreign, now: "2026-12-16T12:00:00.000Z" }).ok).toBe(true);
+    expect(importError(importShareBundle(json, { accessToken: token, grants: foreign, now: expiresAt }))).toContain("过期");
+    expect(importError(importShareBundle(json, {
+      accessToken: token,
+      grants: foreign,
+      now: "2026-12-16T12:00:00.000Z",
+      scopes: ["workflows", "bots"],
+    }))).toContain("范围");
+
+    const local = await store.loadState();
+    expect(importShareBundle(json, { accessToken: token, grants: local, now: "2026-12-16T12:00:00.000Z" }).ok).toBe(true);
+    expect(importError(importShareBundle(json, { accessToken: token, grants: local, now: expiresAt }))).toContain("过期");
+    expect(importError(importShareBundle(json, {
+      accessToken: token,
+      grants: local,
+      now: "2026-12-16T12:00:00.000Z",
+      scopes: ["workflows", "bots"],
+    }))).toContain("范围");
+
+    await store.revoke(token, { now: "2026-12-16T01:00:00.000Z" });
+    const revoked = await store.loadState();
+    expect(importError(importShareBundle(json, {
+      accessToken: token,
+      grants: revoked,
+      now: "2026-12-16T12:00:00.000Z",
+    }))).toContain("已撤销");
+    // 离线撤销限制：收件机无发行方账本时仍按证明有效期接受
+    expect(importShareBundle(json, { accessToken: token, grants: foreign, now: "2026-12-16T12:00:00.000Z" }).ok).toBe(true);
+  });
+
+  it("篡改证明字段、包内容、grantId 或结构异常一律 fail-closed", async () => {
+    const { token, json } = await issueAndExport();
+    const foreign = await emptyLedgerState();
+    type MutableBundle = {
+      grantId?: string;
+      grantProof: {
+        version: number;
+        id: string;
+        scopes: string[];
+        expiresAt: string | null;
+        bundleDigest: string;
+        mac: string;
+        [key: string]: unknown;
+      } | null;
+      workflows: Record<string, unknown>[];
+    };
+    const original = JSON.parse(json) as MutableBundle;
+    const attempts: [string, (doc: MutableBundle) => void][] = [
+      ["widen scopes", (doc) => { doc.grantProof!.scopes.push("bots"); }],
+      ["extend expiry", (doc) => { doc.grantProof!.expiresAt = "2099-01-01T00:00:00.000Z"; }],
+      ["bad mac", (doc) => { doc.grantProof!.mac = "0".repeat(64); }],
+      ["short mac", (doc) => { doc.grantProof!.mac = "abc"; }],
+      ["bad digest", (doc) => { doc.grantProof!.bundleDigest = "0".repeat(64); }],
+      ["tamper workflows", (doc) => { doc.workflows[0]!.name = "tampered"; }],
+      ["tamper grantId", (doc) => { doc.grantId = "f".repeat(64); }],
+      ["proof id mismatch", (doc) => { doc.grantProof!.id = "f".repeat(64); }],
+      ["unknown version", (doc) => { doc.grantProof!.version = 2; }],
+      ["extra field", (doc) => { doc.grantProof!.extra = "x"; }],
+      ["empty scopes", (doc) => { doc.grantProof!.scopes = []; }],
+      ["unknown scope", (doc) => { doc.grantProof!.scopes = ["weird"]; }],
+      ["bad expiry", (doc) => { doc.grantProof!.expiresAt = "not-a-time"; }],
+      ["null proof", (doc) => { doc.grantProof = null; }],
+      ["missing grantId", (doc) => { delete doc.grantId; }],
+      ["missing proof", (doc) => { delete (doc as { grantProof?: unknown }).grantProof; }],
+    ];
+    for (const [label, mutate] of attempts) {
+      const doc = JSON.parse(JSON.stringify(original)) as MutableBundle;
+      mutate(doc);
+      const result = importShareBundle(JSON.stringify(doc), { accessToken: token, grants: foreign, now });
+      expect(result.ok, label).toBe(false);
+      expect(previewShareImport(doc, { accessToken: token, grants: foreign, now }).ok, label).toBe(false);
+    }
+  });
+
+  it("对象键顺序变化不影响摘要；导出拒绝越权范围并确保令牌不落盘", async () => {
+    const { token, grant, json, bundle } = await issueAndExport();
+    expect(json).not.toContain(token);
+    expect(JSON.stringify(bundle)).not.toContain(token);
+    expect(bundle.grantProof?.id).toBe(grant.id);
+    const foreign = await emptyLedgerState();
+
+    const original = JSON.parse(json) as Record<string, unknown>;
+    const reordered = Object.fromEntries(Object.entries(original).reverse());
+    reordered.workflows = (original.workflows as Record<string, unknown>[])
+      .map((item) => Object.fromEntries(Object.entries(item).reverse()));
+    expect(importShareBundle(JSON.stringify(reordered), { accessToken: token, grants: foreign, now }).ok).toBe(true);
+    expect(previewShareImport(reordered, { accessToken: token, grants: foreign, now }).ok).toBe(true);
+
+    expect(() => exportShareBundle(sampleInput, {
+      scopes: ["workflows", "bots"],
+      grant: { token, scopes: ["workflows"], expiresAt: null },
+      exportedAt: now,
+    })).toThrow(/授权范围/);
+    expect(() => exportShareBundle(sampleInput, {
+      scopes: ["workflows"],
+      grant: { token: "", scopes: ["workflows"], expiresAt: null },
+      exportedAt: now,
+    })).toThrow(/令牌/);
+    expect(() => exportShareBundle(sampleInput, {
+      scopes: ["workflows"],
+      grant: { token, scopes: ["workflows"], expiresAt: "not-a-time" },
+      exportedAt: now,
+    })).toThrow(/过期时间/);
   });
 });

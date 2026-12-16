@@ -43,6 +43,8 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
   const curated = props.row.catalogEntry as Partial<CuratedMarketplaceEntry> | null;
   const configFields = props.row.runtime?.userConfig ?? [];
   const disabled = props.mutationBlocked === true || props.row.state === "name-conflict";
+  const installBlocked = props.row.installBlockedReason;
+  const installDisabled = disabled || props.row.state === "unmanaged" || installBlocked !== undefined;
   const mcpEnabled = installed?.mcpEnabled !== false;
   const hooksEnabled = installed?.hooksEnabled !== false;
   const revokedPermissions = installed?.revokedPermissions ?? [];
@@ -116,6 +118,11 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
         </header>
 
         <div className="plugin-sheet-body">
+          {installed === null && installBlocked !== undefined && (
+            <div className="plugin-inline-state" role="note">
+              <span>{installBlocked}</span>
+            </div>
+          )}
           {installed === null && props.row.catalogEntry === null && props.row.runtime !== null && props.onImportLocal !== undefined && (
             /* 2026-11-05 业主裁「这个很丑」：主动作沉在满高抽屉的底部 = 上面一屏空白。
                导入是未托管插件的唯一出路 ⇒ 提到正文顶部，主行动作先行。 */
@@ -321,9 +328,15 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
         {(installed !== null || props.row.catalogEntry !== null) && (
         <footer className="plugin-sheet-footer plugin-detail-actions">
           {installed === null && props.row.catalogEntry !== null && (
-            <button type="button" className="plugin-primary" disabled={disabled} onClick={() => { void props.onInstall(); }}>
+            <button
+              type="button"
+              className="plugin-primary"
+              disabled={installDisabled}
+              title={installBlocked}
+              onClick={() => { if (!installDisabled) { void props.onInstall(); } }}
+            >
               <Download size={15} aria-hidden="true" />
-              安装
+              {installBlocked !== undefined ? "暂不可安装" : "安装"}
             </button>
           )}
           {installed !== null && (

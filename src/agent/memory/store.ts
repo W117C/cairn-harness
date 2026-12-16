@@ -11,7 +11,6 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
-import { tokensOf } from "../map/retrieve.js";
 import type { MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
@@ -482,41 +481,29 @@ export async function appendDecisionOverride(
   workspace: string,
   content: string,
   nowISO: string,
-  oldContent?: string,
+  oldContent: string,
 ): Promise<{ supersededIndices: number[] }> {
   const path = await projectMemoryWritePath(workspace, rootFilePath(workspace, "decision"));
   return await serializeOn(path, async () => {
     await ensureDir(dirname(path));
     const current = (await readOrNull(path)) ?? "";
-    const active = parseDecisionBlocks(current).filter((b) => b.status === "active");
-    let matched: number[] = [];
-    if (oldContent !== undefined && oldContent.trim() !== "") {
-      const needle = oldContent.trim();
-      const needleLower = needle.toLowerCase();
-      matched = active
-        .filter((b) => b.raw.includes(needle) || b.raw.toLowerCase().includes(needleLower))
-        .map((b) => b.index);
-    } else {
-      const refMatch = content.match(/取代\s+([^\n：:]+)/u);
-      if (refMatch) {
-        const ref = refMatch[1]!.trim();
-        if (ref !== "") {
-          matched = active.filter((b) => b.raw.includes(ref)).map((b) => b.index);
-        }
-      }
-      if (matched.length === 0) {
-        const newTokens = new Set(tokensOf(content));
-        if (newTokens.size > 0) {
-          matched = active
-            .filter((b) => tokensOf(b.body).some((tok) => newTokens.has(tok)))
-            .map((b) => b.index);
-        }
-      }
-      if (matched.length === 0 && active.length === 1) {
-        matched = [active[0]!.index];
-      }
+    const target = oldContent.trim();
+    if (target === "") {
+      throw new MemoryError("call_failed", "remember: decision override 的 old_content 不能为空");
     }
-    const supPart = matched.length > 0 ? " | supersedes:" + matched.map((i) => "idx:" + String(i)).join(",") : "";
+    const active = parseDecisionBlocks(current).filter((b) => b.status === "active");
+    const hits = active.filter((b) => b.body.trim() === target);
+    if (hits.length === 0) {
+      throw new MemoryError("old_content_mismatch", "remember: old_content 未精确匹配任何有效决策正文（decision override 报错重试语义）");
+    }
+    if (hits.length > 1) {
+      throw new MemoryError(
+        "old_content_mismatch",
+        "remember: old_content 匹配到多条有效决策（idx:" + hits.map((b) => String(b.index)).join(",idx:") + "），无法唯一取代；请先处理重复条目后重试",
+      );
+    }
+    const matched = hits.map((b) => b.index);
+    const supPart = " | supersedes:idx:" + String(matched[0]!);
     const entry = "## " + nowISO + " [OVERRIDE | status:active | source:user_override" + supPart + "]\n" + content.trim() + "\n";
     const fh = await open(
       path,

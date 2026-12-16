@@ -119,6 +119,9 @@ export interface PluginRuntimeOptions {
   /** 用户级自定义角色（`~/.dsh/agents`、`~/.claude/agents`）的 home；缺省 = `homedir()`。
    *  可注入是为了判卷——不能读真 home 的测试环境里，这条路径也要被验到。 */
   home?: string;
+  /** 已启用毕业技能的加载器（由 src/main 装配面注入，避免 agent → main 反向依赖）。
+   *  只返回 enabled 且 activeVersion 非空的活动版本；返回 warning 会进 manifest 警告面。 */
+  loadGraduatedSkills?: () => Promise<{ skills: readonly LooseSkill[]; warnings?: readonly string[] }>;
 }
 
 /** 信任表那份文件的唯一算法：显式 `trustFile` 优先，否则 `pluginDataRoot` 下那个固定名。
@@ -377,6 +380,20 @@ export class PluginRuntime {
       ...(opts.userHooksConfigPath ? { userHooksConfigPath: opts.userHooksConfigPath } : {}),
       trustStatus: (abs, fp, bounded) => trust.statusSync(abs, fp, bounded),
     });
+    if (opts.loadGraduatedSkills) {
+      try {
+        const graduated = await opts.loadGraduatedSkills();
+        manifest.looseSkills.push(...graduated.skills);
+        for (const message of graduated.warnings ?? []) {
+          manifest.warnings.push({ plugin: "graduated-skills", message });
+        }
+      } catch (error) {
+        manifest.warnings.push({
+          plugin: "graduated-skills",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     try {
       const raw = await readFile(join(opts.pluginDataRoot, "installed.json"), "utf8");
       const parsed = JSON.parse(raw) as { records?: unknown };

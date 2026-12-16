@@ -117,6 +117,8 @@ export async function buildSessionOrchestrator(a: {
   /** M5b 路由开关 runtime override（CLI `--bandit/--cascade` 一族）。缺席 = 用 settings
    *  （恢复路径走的就是缺席那支，与今日逐字同形）。 */
   routing?: RoutingFlagOverrides;
+  /** Bot 派发的工具摘除谓词（主会话与 worker 共用同一份快照）。 */
+  toolDenial?: OrchestratorOptions["toolDenial"];
 }): Promise<Orchestrator> {
   const s = await store().get();
   const workerShell = workerShellRunnerFor(a.sandbox);
@@ -129,6 +131,7 @@ export async function buildSessionOrchestrator(a: {
     emit: async (e) => a.emit(scanStreamEvent(e)),
     rules: a.rules,
     sandboxAvailable: a.sandbox ? a.sandbox.available : null,
+    ...(a.toolDenial !== undefined ? { toolDenial: a.toolDenial } : {}),
     ...(workerShell ? { workerShell } : {}),
     safeMode: await resolveSafeMode(), // M3b §11.6：off 不跑 / report 只标 / gate 红标 + 二次确认
     delegationPolicy: process.env.M3A_AGENTS_DEMO === "1"

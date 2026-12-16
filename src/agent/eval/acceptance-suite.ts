@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -1634,11 +1634,11 @@ function resolveLiveModelSpec(provider: string, requestedModel?: string): ModelS
   );
 }
 
-function extractSessionFromEvents(sessionIndex: number, events: readonly AgentEvent[], startIdx: number): SessionLogEntry {
+function extractSessionFromEvents(sessionIndex: number, events: readonly AgentEvent[]): SessionLogEntry {
   const session = newSession(sessionIndex);
   const callNames = new Map<string, { name: string; args: Record<string, unknown> }>();
 
-  for (const e of events.slice(startIdx)) {
+  for (const e of events) {
     if (e.type === "tool_call") {
       callNames.set(e.id, { name: e.name, args: e.args });
       if (e.name === "read_file" || e.name === "read_doc") {
@@ -1726,14 +1726,12 @@ async function runLiveTask(
       capturedServerModelId = m;
     });
     const workerModel = toWorkerModel(spec, { fetchImpl: wrappedFetch });
-    const eventsPath = join(sb.memoryDir, `session-${meta.id}.jsonl`);
-    mkdirSync(dirname(eventsPath), { recursive: true });
-    const events = createEventLog(eventsPath);
     const liveTools: Record<string, Tool> = { ...TOOLS, remember };
     const toolSpecs = gateToolSpecs("auto");
     const system = systemPromptFor("auto");
 
     const sessions: SessionLogEntry[] = [];
+    const allEvents: AgentEvent[] = [];
     const hadEnvKey = envKey !== null && Object.prototype.hasOwnProperty.call(process.env, envKey);
     const prevEnvVal = envKey !== null ? process.env[envKey] : undefined;
     if (envKey !== null && opts.env !== undefined) {
@@ -1742,8 +1740,11 @@ async function runLiveTask(
     try {
       await withIsolatedMemoryHome(sb.memoryDir, async () => {
         for (let i = 0; i < meta.prompts.length; i++) {
-          const prevEvents = existsSync(eventsPath) ? await replay(eventsPath) : [];
-          const startIdx = prevEvents.length;
+          // Fresh log per prompt session: transcript context cannot leak between sessions,
+          // while the workspace and memory home stay shared.
+          const eventsPath = join(sb.memoryDir, `session-${meta.id}-${i}.jsonl`);
+          mkdirSync(dirname(eventsPath), { recursive: true });
+          const events = createEventLog(eventsPath);
           const sessionProvider: Provider = createSessionProvider(eventsPath, {
             system,
             workspace: sb.workspaceDir,
@@ -1767,8 +1768,9 @@ async function runLiveTask(
             userMessage: meta.prompts[i]!,
             tools: liveTools,
           });
-          const allEvs = await replay(eventsPath);
-          sessions.push(extractSessionFromEvents(i, allEvs, startIdx));
+          const sessionEvents = await replay(eventsPath);
+          allEvents.push(...sessionEvents);
+          sessions.push(extractSessionFromEvents(i, sessionEvents));
         }
       });
     } finally {
@@ -1778,7 +1780,6 @@ async function runLiveTask(
       }
     }
 
-    const allEvents = await replay(eventsPath);
     let taskCost: number | null = null;
     for (const ev of allEvents) {
       if (ev.type === "usage") {

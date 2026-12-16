@@ -52,7 +52,10 @@ export function SkillsPane(props: {
     setGraduated((rows) => rows.map((r) => (r.id === record.id ? record : r)));
   };
   const actGraduated = (task: () => Promise<GraduatedSkillRecord>): void => {
-    void task().then(replaceGraduated).catch((err: unknown) => {
+    void task().then((record) => {
+      replaceGraduated(record);
+      props.refresh();
+    }).catch((err: unknown) => {
       props.onError(`毕业技能操作失败：${err instanceof Error ? err.message : String(err)}`);
     });
   };

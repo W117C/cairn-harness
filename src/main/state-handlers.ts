@@ -5,6 +5,7 @@
 // 一场 run 的快照经 `setPluginSnapshot` 交回（原先那行是直接写装配根的同名变量）。
 import { homedir } from "node:os";
 import { projectAgentPath } from "../app-data";
+import { defaultGraduatedSkillsRoot, loadEnabledGraduatedSkills } from "./evolve/skill-graduation";
 import { replay } from "../events";
 import {
   PluginRuntime,
@@ -213,6 +214,8 @@ export function pluginRuntimeOpts(workspace: string): Omit<Parameters<typeof Plu
     workspace,
     pluginDataRoot,
     ...(process.env.M2E_TRUST_FILE ? { trustFile: process.env.M2E_TRUST_FILE } : {}),
+    // 毕业技能只从 enabled + activeVersion 的 index 投影为受信散装技能（同一 root 与桌面主进程对齐）。
+    loadGraduatedSkills: () => loadEnabledGraduatedSkills(defaultGraduatedSkillsRoot()),
   };
 }
 

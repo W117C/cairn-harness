@@ -1,7 +1,8 @@
 // 可分享包（Stage 6）：只导出脱敏后的工作流/Bot/产物；API key/密钥、本地绝对路径与
 // 未授权会话日志在导出与导入两侧都会被剥掉。范围预览在写入/导入前给出，访问令牌与
-// 授权撤销落在 share-grants.json（只存 token 哈希，不存明文）。
-import { createHash, randomBytes } from "node:crypto";
+// 授权撤销落在 share-grants.json（只存 token 哈希，不存明文）；绑定授权的包内嵌
+// 由 token 派生密钥认证的 grantProof，供收件机离线校验范围/过期/内容摘要。
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -46,6 +47,18 @@ export interface ShareExportPreview {
   warnings: string[];
 }
 
+export interface ShareGrantProof {
+  version: 1;
+  /** 必须等于顶层 grantId = sha256(token)。 */
+  id: string;
+  scopes: ShareScope[];
+  expiresAt: string | null;
+  /** sha256(canonicalJson(去掉 grantId/grantProof 的包内容投影))。 */
+  bundleDigest: string;
+  /** HMAC-SHA256(token 派生密钥, canonicalJson(除 mac 外的证明字段))。 */
+  mac: string;
+}
+
 export interface ShareBundle {
   format: typeof SHARE_BUNDLE_FORMAT;
   exportedAt: string;
@@ -56,6 +69,7 @@ export interface ShareBundle {
   artifacts: Record<string, unknown>[];
   sessions?: Record<string, unknown>[];
   grantId?: string;
+  grantProof?: ShareGrantProof;
 }
 
 export interface ShareBundleInput {
@@ -66,18 +80,26 @@ export interface ShareBundleInput {
   sessions?: readonly unknown[];
 }
 
+export interface ShareExportGrant {
+  token: string;
+  scopes: readonly ShareScope[];
+  expiresAt: string | null;
+}
+
 export interface ShareExportOptions {
   scopes?: readonly ShareScope[];
   /** 会话日志按 id 显式授权；未列出的会话一律剔除。 */
   authorizedSessionIds?: readonly string[];
   exportedAt?: string;
-  /** 绑定本地签发的分享授权（写入 grantId；导入时校验令牌与撤销状态）。 */
+  /** 绑定刚签发的分享授权：写入 grantId 与可离线验证的 grantProof（不写明文 token）。 */
+  grant?: ShareExportGrant;
+  /** 旧调用方仅写 grantId（无证明，只在本机账本可验证时有效）。 */
   grantId?: string;
 }
 
 export interface ShareImportOptions {
   accessToken?: string;
-  /** 传入 share-grants.json 的状态时同时校验撤销/过期/范围。 */
+  /** 本机 share-grants.json 状态：匹配授权时以账本撤销/过期/范围为准；不匹配时验证包内证明。 */
   grants?: ShareGrantsState;
   now?: string;
   scopes?: readonly ShareScope[];
@@ -138,6 +160,119 @@ function sha256Hex(text: string): string {
 
 export function shareTokenHash(token: string): string {
   return sha256Hex(token);
+}
+
+const HEX64_RE = /^[a-f0-9]{64}$/;
+
+/** 与 JSON 序列化结果无关的确定性序列化：对象键排序、数组保序。 */
+function canonicalJson(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "string") {
+    return JSON.stringify(value) ?? "null";
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => (item === undefined ? "null" : canonicalJson(item))).join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const body = Object.keys(record)
+      .filter((key) => record[key] !== undefined)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",");
+    return `{${body}}`;
+  }
+  return "null";
+}
+
+/** 授权范围统一按 SHARE_SCOPES 声明顺序去重，供证明载荷与校验使用。 */
+function canonicalScopes(scopes: readonly ShareScope[]): ShareScope[] {
+  const set = new Set(scopes);
+  return SHARE_SCOPES.filter((scope) => set.has(scope));
+}
+
+/** 证明摘要覆盖的包内容投影（不含 grantId/grantProof）；缺省键按缺省计入。 */
+function shareContentForDigest(root: Record<string, unknown>): Record<string, unknown> {
+  const content: Record<string, unknown> = {
+    format: root.format,
+    exportedAt: root.exportedAt,
+    scopes: root.scopes,
+    workflows: root.workflows,
+    bots: root.bots,
+    teams: root.teams,
+    artifacts: root.artifacts,
+  };
+  if (Object.prototype.hasOwnProperty.call(root, "sessions")) content.sessions = root.sessions;
+  return content;
+}
+
+function shareGrantProofKey(token: string): Buffer {
+  return createHmac("sha256", token).update("cairn-share-v1/share-grant-proof-key", "utf8").digest();
+}
+
+interface ShareGrantProofPayload {
+  version: 1;
+  id: string;
+  scopes: ShareScope[];
+  expiresAt: string | null;
+  bundleDigest: string;
+}
+
+function shareGrantProofMac(token: string, payload: ShareGrantProofPayload): Buffer {
+  return createHmac("sha256", shareGrantProofKey(token)).update(canonicalJson(payload), "utf8").digest();
+}
+
+function parseShareGrantProof(raw: unknown): ShareGrantProof | null {
+  if (!isRecord(raw)) return null;
+  const expectedKeys = ["bundleDigest", "expiresAt", "id", "mac", "scopes", "version"];
+  const keys = Object.keys(raw).sort();
+  if (keys.length !== expectedKeys.length || keys.some((key, index) => key !== expectedKeys[index])) return null;
+  if (raw.version !== 1) return null;
+  if (typeof raw.id !== "string" || !HEX64_RE.test(raw.id)) return null;
+  if (typeof raw.bundleDigest !== "string" || !HEX64_RE.test(raw.bundleDigest)) return null;
+  if (typeof raw.mac !== "string" || !HEX64_RE.test(raw.mac)) return null;
+  if (!(raw.expiresAt === null || isTimestamp(raw.expiresAt))) return null;
+  const rawScopes = raw.scopes;
+  if (!Array.isArray(rawScopes) || rawScopes.length === 0) return null;
+  if (!rawScopes.every((scope): scope is ShareScope => typeof scope === "string" && (SHARE_SCOPES as readonly string[]).includes(scope))) {
+    return null;
+  }
+  const scopes = canonicalScopes(rawScopes);
+  if (scopes.length !== rawScopes.length || scopes.some((scope, index) => scope !== rawScopes[index])) return null;
+  return {
+    version: 1,
+    id: raw.id,
+    scopes,
+    expiresAt: raw.expiresAt,
+    bundleDigest: raw.bundleDigest,
+    mac: raw.mac,
+  };
+}
+
+function verifyShareGrantProof(
+  rawProof: unknown,
+  grantId: string,
+  root: Record<string, unknown>,
+  token: string,
+  scopes: readonly ShareScope[],
+  now: string,
+): string | null {
+  const proof = parseShareGrantProof(rawProof);
+  if (proof === null || proof.id !== grantId) return "分享授权证明非法";
+  const digest = sha256Hex(canonicalJson(shareContentForDigest(root)));
+  if (proof.bundleDigest !== digest) return "分享包内容与授权证明摘要不匹配";
+  const expected = shareGrantProofMac(token, {
+    version: proof.version,
+    id: proof.id,
+    scopes: proof.scopes,
+    expiresAt: proof.expiresAt,
+    bundleDigest: proof.bundleDigest,
+  });
+  const actual = Buffer.from(proof.mac, "hex");
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return "分享授权证明校验失败";
+  if (proof.expiresAt !== null && Date.parse(proof.expiresAt) <= Date.parse(now)) return "分享授权已过期";
+  if (scopes.some((scope) => !proof.scopes.includes(scope))) return "分享授权范围不包含所选范围";
+  return null;
 }
 
 export function defaultShareGrantsPath(appDataDir?: string): string {
@@ -400,10 +535,10 @@ function buildShare(input: ShareBundleInput, options: ShareExportOptions): Built
 
   const scopes: ShareScope[] = requested.filter((scope) => scope !== "sessions" || sessions.length > 0);
   const exportedAt = options.exportedAt ?? new Date().toISOString();
-  if (options.grantId !== undefined && !/^[a-f0-9]{64}$/.test(options.grantId)) {
+  if (options.grantId !== undefined && !HEX64_RE.test(options.grantId)) {
     throw new ShareBundleError("grantId 必须是 64 位十六进制 token 哈希");
   }
-  const bundle: ShareBundle = {
+  const baseBundle: ShareBundle = {
     format: SHARE_BUNDLE_FORMAT,
     exportedAt,
     scopes,
@@ -412,8 +547,41 @@ function buildShare(input: ShareBundleInput, options: ShareExportOptions): Built
     teams,
     artifacts,
     ...(sessions.length > 0 ? { sessions } : {}),
-    ...(options.grantId !== undefined ? { grantId: options.grantId } : {}),
   };
+  let bundle: ShareBundle = baseBundle;
+  if (options.grant !== undefined) {
+    const grant = options.grant;
+    if (typeof grant.token !== "string" || grant.token === "") {
+      throw new ShareBundleError("分享授权缺少访问令牌");
+    }
+    const grantScopes = canonicalScopes(normalizeScopes(grant.scopes, []));
+    if (grantScopes.length === 0) throw new ShareBundleError("分享授权至少需要一个范围");
+    if (!(grant.expiresAt === null || isTimestamp(grant.expiresAt))) {
+      throw new ShareBundleError("分享授权过期时间非法");
+    }
+    if (scopes.some((scope) => !grantScopes.includes(scope))) {
+      throw new ShareBundleError("分享范围超出授权范围");
+    }
+    const id = shareTokenHash(grant.token);
+    if (options.grantId !== undefined && options.grantId !== id) {
+      throw new ShareBundleError("grantId 与分享授权令牌不匹配");
+    }
+    const bundleDigest = sha256Hex(canonicalJson(shareContentForDigest(baseBundle as unknown as Record<string, unknown>)));
+    const payload: ShareGrantProofPayload = {
+      version: 1,
+      id,
+      scopes: grantScopes,
+      expiresAt: grant.expiresAt,
+      bundleDigest,
+    };
+    bundle = {
+      ...baseBundle,
+      grantId: id,
+      grantProof: { ...payload, mac: shareGrantProofMac(grant.token, payload).toString("hex") },
+    };
+  } else if (options.grantId !== undefined) {
+    bundle = { ...baseBundle, grantId: options.grantId };
+  }
 
   const warnings: string[] = [];
   if (totalCounts.secrets > 0) warnings.push(`已剔除 ${String(totalCounts.secrets)} 处 API key/密钥`);
@@ -508,18 +676,31 @@ function parseShareRaw(raw: unknown): { ok: true; value: unknown } | { ok: false
   return { ok: false, error: "分享包必须是 JSON 对象" };
 }
 
-function validateGrantAccess(grantId: string, opts: ShareImportOptions, scopes: readonly ShareScope[]): string | null {
+function validateGrantAccess(
+  grantId: string,
+  opts: ShareImportOptions,
+  scopes: readonly ShareScope[],
+  root: Record<string, unknown>,
+): string | null {
   if (opts.accessToken === undefined || opts.accessToken === "") return "分享包需要访问令牌";
   if (shareTokenHash(opts.accessToken) !== grantId) return "访问令牌与分享包不匹配";
-  if (opts.grants !== undefined) {
-    const grant = opts.grants.grants.find((item) => item.id === grantId);
-    if (grant === undefined) return "分享授权不存在或已被移除";
-    if (grant.revokedAt !== null) return "分享授权已撤销";
-    const now = opts.now ?? new Date().toISOString();
-    if (grant.expiresAt !== null && Date.parse(grant.expiresAt) <= Date.parse(now)) return "分享授权已过期";
-    if (scopes.some((scope) => !grant.scopes.includes(scope))) return "分享授权范围不包含所选范围";
+  const now = opts.now ?? new Date().toISOString();
+  const hasProof = root.grantProof !== undefined;
+  const local = opts.grants?.grants.find((item) => item.id === grantId);
+  if (local !== undefined) {
+    // 本机账本存有匹配授权时仍是权威：撤销/过期/范围优先按账本判定。
+    if (local.revokedAt !== null) return "分享授权已撤销";
+    if (local.expiresAt !== null && Date.parse(local.expiresAt) <= Date.parse(now)) return "分享授权已过期";
+    if (scopes.some((scope) => !local.scopes.includes(scope))) return "分享授权范围不包含所选范围";
+    if (hasProof) {
+      const denied = verifyShareGrantProof(root.grantProof, grantId, root, opts.accessToken, scopes, now);
+      if (denied !== null) return denied;
+    }
+    return null;
   }
-  return null;
+  // 收件机没有匹配账本（或沿用旧包）时不能只看 token 哈希：必须验证包内证明。
+  if (!hasProof) return "缺少可验证的分享授权";
+  return verifyShareGrantProof(root.grantProof, grantId, root, opts.accessToken, scopes, now);
 }
 
 interface EvaluatedImport {
@@ -547,13 +728,17 @@ function evaluateImport(raw: unknown, opts: ShareImportOptions = {}): EvaluatedI
   }
   const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   const grantId = typeof root.grantId === "string" && root.grantId !== "" ? root.grantId : undefined;
-  if (grantId !== undefined && !/^[a-f0-9]{64}$/.test(grantId)) {
+  if (root.grantProof !== undefined && grantId === undefined) {
+    const error = "分享包 grantProof 缺少匹配的 grantId";
+    return { result: { ok: false, error, preview: emptyImportPreview(error) } };
+  }
+  if (grantId !== undefined && !HEX64_RE.test(grantId)) {
     const error = "分享包 grantId 非法";
     return { result: { ok: false, error, preview: emptyImportPreview(error) } };
   }
   const selected = opts.scopes !== undefined ? normalizeScopes(opts.scopes, rawScopes) : rawScopes;
   if (grantId !== undefined) {
-    const denied = validateGrantAccess(grantId, opts, selected);
+    const denied = validateGrantAccess(grantId, opts, selected, root);
     if (denied !== null) return { result: { ok: false, error: denied, preview: emptyImportPreview(denied) } };
   }
 

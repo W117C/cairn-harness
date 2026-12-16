@@ -40,9 +40,9 @@ const EXPLICIT_ONE_TIME_START = /^\s*(?:一次性例外|仅(?:这|本)次)\s*[:�
  *  分层口径：**顶层只放纪律**，参数怎么用留给 parameters 的各条 description（scope/kind/op 此前两处各写一遍，
  *  每次请求白抄 ~300B）。纪律句一句不删——那是「少返工」的那一半。 */
 export const REMEMBER_DESCRIPTION =
-  "记忆唯一写入口。用：用户明说记住，或跨会话仍需且代码/git推不出的事实。不用：仅本次进度、已完成工作、可推导项。" +
-  "默认persistent。明确一次性例外传session：仅当前聊天，不写项目/全局长期存储且只append；未传时仅正文以「一次性例外：」「仅这次：」「仅本次：」开头才按session，其他词不推断。" +
-  "代码/git可推导不写（skip）；DECISIONS修订写「取代 <旧条引用>」，旧条保留、无delete；禁写密钥/API key/凭据/令牌。";
+  "记忆唯一写入口。用：用户明说记住或跨会话仍需、代码/git推不出的事实。不用：仅本次进度、已完成、可推导项。" +
+  "默认persistent；一次性传session：仅当前聊天、不写长期存储、仅append；未传时正文以「一次性例外：」「仅这次：」「仅本次：」开头才按session，其余不推断。" +
+  "可推导不写（skip）；DECISIONS改「取代 <旧条>」，旧条留、无delete；禁写密钥/API key/凭据/令牌。";
 
 function isMemoryType(v: unknown): v is MemoryType {
   return typeof v === "string" && (MEMORY_TYPES as readonly string[]).includes(v);
@@ -223,12 +223,11 @@ export const remember: Tool = {
     // ---- 根三文件（仅项目层）----
     if (op === "override") {
       if (k === "decision") {
-        const res = await appendDecisionOverride(
-          ctx.workspace,
-          safe.text,
-          nowISO,
-          typeof rawArgs.old_content === "string" ? rawArgs.old_content : undefined,
-        );
+        const oldContent = rawArgs.old_content;
+        if (typeof oldContent !== "string" || oldContent.trim() === "") {
+          throw new MemoryError("call_failed", "remember: kind=decision 的 op=override 必带非空 old_content（精确匹配当前有效决策正文，否则报错重试）");
+        }
+        const res = await appendDecisionOverride(ctx.workspace, safe.text, nowISO, oldContent);
         return {
           ok: true,
           output:

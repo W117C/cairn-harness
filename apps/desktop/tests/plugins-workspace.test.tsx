@@ -3,12 +3,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readAppSurface } from "./helpers/app-surface";
+import { curatedMarketplaceCatalog } from "../../../src/agent/plugins/curated-catalog";
 import type { MarketplaceEntry } from "../../../src/agent/plugins/marketplace";
 import type {
   InstalledPluginRecord,
   MarketplaceCatalogReadout,
 } from "../../../src/main/ipc-protocol";
 import {
+  CURATED_FALLBACK_INSTALL_BLOCKED_REASON,
   mergePluginRows,
   pluginUpdateRows,
 } from "../src/renderer/derived/plugins";
@@ -84,6 +86,52 @@ function record(): InstalledPluginRecord {
     installedAt: "2026-10-28T00:00:00.000Z",
     updatedAt: "2026-10-29T00:00:00.000Z",
   };
+}
+
+function curatedRecord(id: string): InstalledPluginRecord {
+  return {
+    entryId: id,
+    manifestName: id,
+    version: "1.0.0",
+    sha256: "d".repeat(64),
+    fingerprint: "e".repeat(32),
+    source: {
+      kind: "catalog",
+      catalogId: "cairn",
+      entryId: id,
+      sourceUrl: "https://github.com/cairn-agent/curated-plugins",
+      revision: "curated-2026-11-01",
+    },
+    scope: "user",
+    workspace: null,
+    enabled: true,
+    installedAt: "2026-10-28T00:00:00.000Z",
+    updatedAt: "2026-10-29T00:00:00.000Z",
+  };
+}
+
+function offlineCuratedCatalog(remoteStatus: "unconfigured" | "unavailable"): MarketplaceCatalogReadout {
+  return {
+    status: "unavailable",
+    origin: "none",
+    catalog: null,
+    fetchedAt: null,
+    expiresAt: null,
+    stale: false,
+    note: "远程插件市场未配置或不可用",
+    curated: curatedMarketplaceCatalog(),
+    remoteStatus,
+  };
+}
+
+function buttonOpeningTag(html: string, ariaLabel: string): string {
+  const marker = `aria-label="${ariaLabel}"`;
+  const markerIndex = html.indexOf(marker);
+  if (markerIndex === -1) return "";
+  const start = html.lastIndexOf("<button", markerIndex);
+  const end = html.indexOf(">", markerIndex);
+  if (start === -1 || end === -1) return "";
+  return html.slice(start, end + 1);
 }
 
 const noop = (): void => undefined;
@@ -205,6 +253,88 @@ describe("PluginsWorkspace", () => {
     expect(html).toContain('aria-label="停用 git-plugin"');
     expect(html).toContain('aria-label="卸载 git-plugin"');
     expect(html).toContain('data-plugin-row="installed"');
+  });
+
+  it("keeps offline curated entries browsable but blocks direct install with an explanation", () => {
+    for (const remoteStatus of ["unconfigured", "unavailable"] as const) {
+      const html = renderToStaticMarkup(
+        <PluginsWorkspace
+          state={state({
+            catalog: offlineCuratedCatalog(remoteStatus),
+            installed: [],
+          })}
+        />,
+      );
+
+      expect(html).toContain(`data-catalog-state="${remoteStatus === "unconfigured" ? "curated-offline" : "unavailable"}"`);
+      expect(html).toContain("结构化代码审查工作流");
+      expect(html).toContain(CURATED_FALLBACK_INSTALL_BLOCKED_REASON);
+      const blocked = buttonOpeningTag(html, "暂不可安装 结构化代码审查工作流");
+      expect(blocked).not.toBe("");
+      expect(blocked).toContain("disabled");
+      expect(blocked).toContain(`title="${CURATED_FALLBACK_INSTALL_BLOCKED_REASON}"`);
+      expect(buttonOpeningTag(html, "安装 结构化代码审查工作流")).toBe("");
+    }
+  });
+
+  it("shows the blocked install reason in the curated detail sheet", () => {
+    const html = renderToStaticMarkup(
+      <PluginsWorkspace
+        state={state({
+          catalog: offlineCuratedCatalog("unconfigured"),
+          installed: [],
+          selectedId: "code-review-workflow",
+        })}
+      />,
+    );
+
+    expect(html).toContain('aria-label="结构化代码审查工作流 详情"');
+    expect(html).toContain('role="note"');
+    expect(html).toContain(CURATED_FALLBACK_INSTALL_BLOCKED_REASON);
+    const footer = html.slice(html.indexOf("plugin-detail-actions"));
+    expect(footer).toContain("暂不可安装");
+    const installButton = footer.match(/<button[^>]*class="plugin-primary"[^>]*>/)?.[0] ?? "";
+    expect(installButton).toContain("disabled");
+    expect(installButton).toContain(`title="${CURATED_FALLBACK_INSTALL_BLOCKED_REASON}"`);
+    expect(footer).not.toMatch(/>\s*安装\s*<\/button>/);
+  });
+
+  it("keeps installed curated entries manageable when the remote catalog is offline", () => {
+    const html = renderToStaticMarkup(
+      <PluginsWorkspace
+        state={state({
+          catalog: offlineCuratedCatalog("unconfigured"),
+          installed: [curatedRecord("code-review-workflow")],
+        })}
+      />,
+    );
+
+    expect(html).toContain('aria-label="启用 结构化代码审查工作流"');
+    const uninstall = buttonOpeningTag(html, "卸载 结构化代码审查工作流");
+    expect(uninstall).not.toBe("");
+    expect(uninstall).not.toContain("disabled");
+    expect(buttonOpeningTag(html, "暂不可安装 结构化代码审查工作流")).toBe("");
+  });
+
+  it("keeps live verified catalog installs enabled even when curated entries are present", () => {
+    const live = liveCatalog([entry("mcp-plugin", "把项目工具接入模型", { ...ZERO, mcp: 2 })]);
+    const html = renderToStaticMarkup(
+      <PluginsWorkspace
+        state={state({
+          catalog: {
+            ...live,
+            curated: curatedMarketplaceCatalog(),
+            remoteStatus: "ready",
+          },
+          installed: [],
+        })}
+      />,
+    );
+
+    const install = buttonOpeningTag(html, "安装 mcp-plugin");
+    expect(install).not.toBe("");
+    expect(install).not.toContain("disabled");
+    expect(buttonOpeningTag(html, "暂不可安装 mcp-plugin")).toBe("");
   });
 
   it("passes the real workspace and update count into the plugin destination", () => {

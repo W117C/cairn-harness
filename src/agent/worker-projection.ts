@@ -7,28 +7,42 @@ import { redactSecrets } from "./security/scan";
 
 /** M3c 插件角色工具面裁剪（执行表）：allowedTools 白名单 ∩ 默认表 − disallowedTools；裁空 → 报错 fail-visible。
  *  铁律不变：无论怎么裁，spawn_agent/run_shell/merge/commit 根本不在默认表内（深度闸/合并权闸无法被「白名单」放大）。 */
-export function filterWorkerTable(w: Pick<WorkerHandle, "allowedTools" | "disallowedTools" | "agentId">, table: Record<string, Tool>): Record<string, Tool> {
+export function filterWorkerTable(
+  w: Pick<WorkerHandle, "allowedTools" | "disallowedTools" | "agentId">,
+  table: Record<string, Tool>,
+  denial?: (tool: string) => string | null,
+): Record<string, Tool> {
   const allow = w.allowedTools;
   const deny = new Set(w.disallowedTools ?? []);
-  if ((allow === undefined || allow.length === 0) && deny.size === 0) return table;
+  if ((allow === undefined || allow.length === 0) && deny.size === 0 && denial === undefined) return table;
   const out: Record<string, Tool> = {};
   for (const [name, tool] of Object.entries(table)) {
     if (deny.has(name)) continue;
     if (allow !== undefined && allow.length > 0 && !allow.includes(name)) continue;
+    if (denial?.(name) != null) continue;
     out[name] = tool;
   }
   if (Object.keys(out).length === 0) {
-    throw new Error("worker " + w.agentId + " 工具面裁剪为空（frontmatter.tools 与默认面无交集；fail-visible）");
+    throw new Error("worker " + w.agentId + " 工具面裁剪为空（frontmatter.tools / 派发限制与默认面无交集；fail-visible）");
   }
   return out;
 }
 
 /** M3c 插件角色工具面裁剪（模型规格面）：与执行表同一 allow/deny 口径（两面一致，防「规格可见执行不可用」）。 */
-export function filterWorkerSpecs(w: Pick<WorkerHandle, "allowedTools" | "disallowedTools">, specs: GlmToolSpec[]): GlmToolSpec[] {
+export function filterWorkerSpecs(
+  w: Pick<WorkerHandle, "allowedTools" | "disallowedTools">,
+  specs: GlmToolSpec[],
+  denial?: (tool: string) => string | null,
+): GlmToolSpec[] {
   const allow = w.allowedTools;
   const deny = new Set(w.disallowedTools ?? []);
-  if ((allow === undefined || allow.length === 0) && deny.size === 0) return specs;
-  return specs.filter((s) => !deny.has(s.function.name) && (allow === undefined || allow.length === 0 || allow.includes(s.function.name)));
+  if ((allow === undefined || allow.length === 0) && deny.size === 0 && denial === undefined) return specs;
+  return specs.filter(
+    (s) =>
+      !deny.has(s.function.name) &&
+      (allow === undefined || allow.length === 0 || allow.includes(s.function.name)) &&
+      denial?.(s.function.name) == null,
+  );
 }
 
 /** pipeline 链状态表（sequencer 只读呈现 + 整链 tool_result 的正文）。 */

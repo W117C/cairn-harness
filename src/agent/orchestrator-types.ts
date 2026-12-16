@@ -278,6 +278,9 @@ export interface OrchestratorOptions {
   approvalTimeoutMs?: number;
   /** M5c 竞速收敛超时（缺省 120s；测试注入短值以验「超时必收杀候选」，不放宽生产语义）。 */
   raceDeadlineMs?: number;
+  /** 派发来源（Bot）的工具摘除谓词：非 null = 该工具不可用（与主会话同一份快照）。
+   *  必须同时作用到每个 worker 的规格面 / 执行表 / loop 白名单，否则 worker 会恢复被摘掉的能力。 */
+  toolDenial?: (tool: string) => string | null;
   /** M3b 产出代码安全模式（§11.6 三档，缺省 report）：off 不跑 / report 只标 / gate critical|high 红标 + 二次确认。 */
   safeMode?: "off" | "report" | "gate";
   // ---- M3c ----

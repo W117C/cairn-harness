@@ -139,6 +139,58 @@ function parseCellRef(ref) {
   return { col, row, normalized: `${m[1].toUpperCase()}${String(row)}` };
 }
 
+// Translate relative cell references in a shared-formula master to a follower offset.
+function translateSharedFormula(formula, dRow, dCol) {
+  let out = "";
+  let i = 0;
+  const n = formula.length;
+  while (i < n) {
+    const ch = formula[i];
+    if (ch === '"' || ch === "'") {
+      // Copy string literals and quoted sheet names verbatim.
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = formula[i];
+        out += c;
+        i++;
+        if (c === quote) {
+          if (formula[i] === quote) {
+            out += quote;
+            i++;
+            continue;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+    const prev = i > 0 ? formula[i - 1] : "";
+    if (/[$A-Za-z]/.test(ch) && !/[A-Za-z0-9_.]/.test(prev)) {
+      const m = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])/.exec(formula.slice(i));
+      if (m) {
+        const colAbs = m[1] === "$";
+        const colNum = colLettersToIndex(m[2]);
+        const rowAbs = m[3] === "$";
+        const rowNum = Number(m[4]);
+        if (colNum >= 1 && colNum <= 16384 && rowNum >= 1 && rowNum <= 1048576) {
+          const newCol = colAbs ? colNum : colNum + dCol;
+          const newRow = rowAbs ? rowNum : rowNum + dRow;
+          out += newCol >= 1 && newCol <= 16384 && newRow >= 1 && newRow <= 1048576
+            ? `${colAbs ? "$" : ""}${colIndexToLetters(newCol)}${rowAbs ? "$" : ""}${String(newRow)}`
+            : "#REF!";
+          i += m[0].length;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 function parseXlsxRaw(buf) {
   const entries = parseZip(buf);
   const workbookBuf = entries.get("xl/workbook.xml");
@@ -174,6 +226,8 @@ function parseXlsxRaw(buf) {
     const cells = new Map();
     const rows = [];
     const formulas = [];
+    const pendingFormulas = [];
+    const sharedMasters = new Map();
 
     for (const rowMatch of sheetXml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const rowAttrs = parseAttributes(rowMatch[1] ?? "");
@@ -190,8 +244,10 @@ function parseXlsxRaw(buf) {
         const col = parsedRef ? parsedRef.col : nextCol;
         const rawType = cellAttrs.get("t") ?? "";
 
-        const fMatch = cellBody.match(/<f\b[^>]*>([\s\S]*?)<\/f>/);
-        const formula = fMatch ? decodeEntities(fMatch[1] ?? "").trim() : undefined;
+        const fMatch = cellBody.match(/<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/);
+        const fAttrs = fMatch ? parseAttributes(fMatch[1] ?? "") : null;
+        const fContent = fMatch ? decodeEntities(fMatch[2] ?? "").trim() : "";
+        const sharedSi = fAttrs && fAttrs.get("t") === "shared" ? fAttrs.get("si") : null;
 
         const vMatch = cellBody.match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
         const rawV = vMatch ? decodeEntities(vMatch[1] ?? "") : undefined;
@@ -219,13 +275,15 @@ function parseXlsxRaw(buf) {
           row: parsedRef ? parsedRef.row : rowNum,
           col,
           value,
-          ...(formula !== undefined && formula !== "" ? { formula } : {}),
           ...(rawV !== undefined ? { cachedValue: rawV, cachedTypedValue: value } : {}),
           ...(rawType !== "" ? { rawType } : {}),
         };
         cells.set(ref, cellObj);
-        if (formula !== undefined && formula !== "") {
-          formulas.push({ ref, formula, cachedValue: rawV, cachedTypedValue: value, rawType });
+        if (fAttrs) {
+          pendingFormulas.push({ ref, cellObj, fAttrs, fContent, rawV, rawType });
+        }
+        if (sharedSi !== null && fContent !== "") {
+          sharedMasters.set(sharedSi, { formula: fContent, row: cellObj.row, col: cellObj.col });
         }
         while (rowCells.length < col - 1) {
           const padCol = rowCells.length + 1;
@@ -235,6 +293,21 @@ function parseXlsxRaw(buf) {
         nextCol = Math.max(nextCol, col + 1);
       }
       rows.push(rowCells);
+    }
+
+    for (const pending of pendingFormulas) {
+      const { ref, cellObj, fAttrs, fContent, rawV, rawType } = pending;
+      let formula = fContent;
+      if (fAttrs.get("t") === "shared" && fContent === "") {
+        const si = fAttrs.get("si");
+        const master = si !== null ? sharedMasters.get(si) : undefined;
+        formula = master
+          ? translateSharedFormula(master.formula, cellObj.row - master.row, cellObj.col - master.col)
+          : "#REF!";
+      }
+      if (formula === "") continue;
+      cellObj.formula = formula;
+      formulas.push({ ref, formula, cachedValue: rawV, cachedTypedValue: cellObj.value, rawType });
     }
 
     sheets.push({ name, rows, cells, formulas });
@@ -581,7 +654,12 @@ function createWorkbookEvaluator(sheets) {
           const val = toNumber(rawGroups[0]);
           const digits = rawGroups.length === 2 ? toNumber(rawGroups[1]) : 0;
           const factor = 10 ** digits;
-          return Math.round(val * factor) / factor;
+          if (!Number.isFinite(factor) || factor === 0) throw new FormulaError("#NUM!");
+          // Excel rounds halves away from zero, unlike Math.round's toward +Infinity.
+          const scaled = val * factor;
+          if (!Number.isFinite(scaled)) throw new FormulaError("#NUM!");
+          const magnitude = Math.round(Math.abs(scaled) + Number.EPSILON * Math.abs(scaled));
+          return (val < 0 ? -magnitude : magnitude) / factor;
         }
         default:
           throw new FormulaError("#NAME?");
@@ -937,7 +1015,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     else if (name === "xlsx_create_workbook") result = await handleCreateWorkbook(args);
     else if (name === "xlsx_recalc_and_verify") result = await handleRecalcAndVerify(args);
     else return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    return {
+      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      ...(result && typeof result === "object" && result.ok === false ? { isError: true } : {}),
+    };
   } catch (err) {
     return {
       content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],

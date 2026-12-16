@@ -327,8 +327,8 @@ export async function loadMarketplaceWithCuratedFallback(
       expiresAt: null,
       stale: false,
       note: config.catalogUrl === null
-        ? "远程插件市场未配置（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_URL；内置精选目录仍可用）"
-        : "远程插件市场未配置签名公钥（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_KEYS_JSON；内置精选目录仍可用）",
+        ? "远程插件市场未配置（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_URL；内置精选目录仅可浏览，安装需配置已验证的远程市场）"
+        : "远程插件市场未配置签名公钥（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_KEYS_JSON；内置精选目录仅可浏览，安装需配置已验证的远程市场）",
       curated,
       remoteStatus: "unconfigured",
     };

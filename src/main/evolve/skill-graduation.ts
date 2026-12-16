@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectMemoryDir, readTopicBody } from "../../agent/memory/store";
+import { fmString, parseFrontmatter } from "../../agent/plugins/frontmatter";
+import type { LooseSkill } from "../../agent/plugins/types";
 import { writeFileAtomic } from "../../atomic-write";
 import { isRecord } from "../../is-record";
 import {
@@ -51,6 +53,80 @@ export class SkillGraduationCorruptError extends Error {
     super(`Skill graduation 索引损坏，已拒绝覆盖: ${filePath} (${reason})`);
     this.name = "SkillGraduationCorruptError";
   }
+}
+
+export interface GraduatedSkillsLoadResult {
+  skills: LooseSkill[];
+  warnings: string[];
+}
+
+/**
+ * 把已启用且 activeVersion 已指向某个版本的用户毕业技能物化为受信散装技能。
+ * 只读 index.json 的 enabled + activeVersion；disabled 与未激活版本永远不可见。
+ * 索引损坏直接抛错（由调用方隔离为警告）；单个路径缺失/越界/软链只跳过自身并记警告。
+ */
+export async function loadEnabledGraduatedSkills(skillsRoot: string): Promise<GraduatedSkillsLoadResult> {
+  const store = new SkillGraduationStore(skillsRoot);
+  const records = await store.listEnabledSkills();
+  const skills: LooseSkill[] = [];
+  const warnings: string[] = [];
+  let realRoot: string | null = null;
+  for (const record of records) {
+    const activeVersion = record.activeVersion;
+    if (activeVersion === null) continue;
+    const versionEntry = record.versions[activeVersion];
+    if (versionEntry === undefined) {
+      warnings.push(`毕业技能 ${record.id} 的 activeVersion ${activeVersion} 不在 versions 内`);
+      continue;
+    }
+    let canonical: string;
+    try {
+      canonical = store.skillMdPathFor(record.id, activeVersion);
+    } catch (error) {
+      warnings.push(`毕业技能 ${record.id} 路径非法：${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    if (resolve(versionEntry.skillMdPath) !== resolve(canonical)) {
+      warnings.push(`毕业技能 ${record.id} 的 skillMdPath 与 activeVersion 路径不一致，已跳过`);
+      continue;
+    }
+    if (realRoot === null) realRoot = await realpath(skillsRoot);
+    let realPath: string;
+    try {
+      realPath = await realpath(canonical);
+    } catch {
+      warnings.push(`毕业技能 ${record.id} 的活动版本文件不存在或不可读：${canonical}`);
+      continue;
+    }
+    const expectedReal = join(realRoot, relative(resolve(skillsRoot), resolve(canonical)));
+    if (realPath !== expectedReal) {
+      warnings.push(`毕业技能 ${record.id} 的活动版本路径指向根目录之外或经软链跳转，已跳过`);
+      continue;
+    }
+    let text: string;
+    try {
+      text = await readFile(canonical, "utf8");
+    } catch (error) {
+      warnings.push(`毕业技能 ${record.id} 的活动版本文件读取失败：${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    const parsed = parseFrontmatter(text);
+    skills.push({
+      name: record.id,
+      root: dirname(canonical),
+      entry: {
+        plugin: null,
+        name: record.id,
+        description: record.description || fmString(parsed.frontmatter, "description") || "",
+        path: canonical,
+        frontmatter: parsed.frontmatter,
+        body: parsed.body,
+      },
+      trust: "trusted",
+      scope: "user",
+    });
+  }
+  return { skills, warnings };
 }
 
 export interface GraduateSkillInput {

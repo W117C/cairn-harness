@@ -1396,6 +1396,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       emit: pipeline,
       sandbox: opts.sandbox ?? null,
       rules,
+      ...(opts.toolDenial !== undefined ? { toolDenial: opts.toolDenial } : {}),
       trustedRepo: opts.trustedRepo ?? false, // 调用方断言那一层（判卷/脚本）；问人这条路走 verifyTrust
       verifyTrust, // worker 那条 verify 路径同口径，但 worker 的键是自己的 worktree 目录 ⇒ 不继承父决议
       ...(demoModelFor ? { modelFor: demoModelFor } : {}),

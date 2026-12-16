@@ -6,7 +6,11 @@
 import { Download, Loader2, Puzzle, Star, Trash2, WifiOff } from "lucide-react";
 import { useState } from "react";
 import type { CuratedMarketplaceEntry } from "../../../../../../src/agent/plugins/curated-catalog";
-import type { PluginRowView } from "../../derived/plugins";
+import {
+  CURATED_FALLBACK_INSTALL_BLOCKED_REASON,
+  curatedFallbackRow,
+  type PluginRowView,
+} from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Switch } from "../Switch";
@@ -26,29 +30,6 @@ function compatibilityBadgeClass(compat: CuratedMarketplaceEntry["compatibility"
   return "plugin-pill";
 }
 
-function curatedRowFromEntry(
-  entry: CuratedMarketplaceEntry,
-  state: PluginsMarketplaceState,
-): PluginRowView {
-  const installed = state.installed.find((item) => item.manifestName === entry.id) ?? null;
-  const runtime = state.runtime?.plugins.find((item) => item.name === entry.id) ?? null;
-  return {
-    id: entry.id,
-    name: entry.name,
-    summary: entry.summary,
-    sourceKind: installed?.source.kind ?? "catalog",
-    version: installed?.version ?? entry.version,
-    installed,
-    runtime,
-    catalogEntry: entry,
-    capabilities: entry.capabilities,
-    state: installed !== null ? (installed.enabled ? "enabled" : "disabled") : runtime !== null ? "unmanaged" : "available",
-    favorite: state.favorites.has(entry.id),
-    warnings: runtime?.warnings ?? [],
-    errors: runtime?.errors ?? [],
-  };
-}
-
 function DiscoverRow(props: {
   row: PluginRowView;
   onSelect: (id: string) => void;
@@ -62,6 +43,8 @@ function DiscoverRow(props: {
   const row = props.row;
   const curated = row.catalogEntry as Partial<CuratedMarketplaceEntry> | null;
   const disabled = props.busy || props.mutationBlocked || row.state === "name-conflict" || row.state === "unmanaged";
+  const installBlocked = row.installBlockedReason !== undefined;
+  const installDisabled = disabled || installBlocked;
   const installed = row.installed !== null;
   const enabled = row.installed?.enabled === true;
   return (
@@ -121,13 +104,13 @@ function DiscoverRow(props: {
           <button
             type="button"
             className="plugin-pill-btn"
-            aria-label={`安装 ${row.name}`}
-            title={row.state === "name-conflict" ? "存在同名插件" : "安装"}
-            disabled={disabled}
-            onClick={() => { props.onInstall(row.id); }}
+            aria-label={installBlocked ? `暂不可安装 ${row.name}` : `安装 ${row.name}`}
+            title={installBlocked ? row.installBlockedReason : row.state === "name-conflict" ? "存在同名插件" : "安装"}
+            disabled={installDisabled}
+            onClick={() => { if (!installBlocked) props.onInstall(row.id); }}
           >
-            {props.busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
-            安装
+            {props.busy && !installBlocked ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
+            {installBlocked ? "暂不可安装" : "安装"}
           </button>
         )}
       </div>
@@ -195,7 +178,7 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
     }
     const queryLower = props.state.query.trim().toLowerCase();
     const curatedRows = (catalog.curated.entries as readonly CuratedMarketplaceEntry[])
-      .map((entry) => curatedRowFromEntry(entry, props.state))
+      .map((entry) => curatedFallbackRow(entry, props.state.installed, props.state.runtime, props.state.favorites))
       .filter((row) => {
         if (props.state.favoriteOnly && !row.favorite) return false;
         if (queryLower === "") return true;
@@ -209,6 +192,7 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
         <div className="plugin-cache-banner plugin-curated-banner" role="status">
           <WifiOff size={15} aria-hidden="true" />
           <span>{remoteBannerText}</span>
+          <span className="plugin-muted">{CURATED_FALLBACK_INSTALL_BLOCKED_REASON}</span>
           {catalog.note !== undefined && <span className="plugin-muted">{catalog.note}</span>}
           <button type="button" className="plugin-text-btn" onClick={props.state.refresh}>重试远程</button>
         </div>

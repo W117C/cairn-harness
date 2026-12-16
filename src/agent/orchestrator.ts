@@ -1435,8 +1435,8 @@ export class Orchestrator {
         // 沙箱出口随 worker 一起下传：worker 的 shell 是独立于主会话那一道门的执行面。
         ...(this.opts.workerShell ? { shell: this.opts.workerShell } : {}),
       });
-      const table = filterWorkerTable(w, baseTable);
-      const specs = filterWorkerSpecs(w, workerToolSpecs(w.mode, { impactAnalysis: impactOn }));
+      const table = filterWorkerTable(w, baseTable, this.opts.toolDenial);
+      const specs = filterWorkerSpecs(w, workerToolSpecs(w.mode, { impactAnalysis: impactOn }), this.opts.toolDenial);
       // Evolve 起点注记：按 worker 的任务面取 active 经验，排在记忆之后、任务书之前。
       // 读不动/抛错只出声——worker 不能因为经验面读账失败而起不来。
       let experienceNote = "";
@@ -1495,7 +1495,7 @@ export class Orchestrator {
         workspace: loopWorkspace,
         mode: w.mode === "write" ? "auto" : "read-only", // 权限层二次拦截（写 worker 的真实门在 gatedWorkerTool 管线）
         maxSteps: w.maxTurns,
-        allowedTools: workerToolTable(w.mode, impactOn) as never, // 三重硬闸之二：loop 工具表白名单（与规格/实例同源）
+        allowedTools: Object.keys(table) as never, // 三重硬闸之二：loop 工具表白名单（与规格/实例同源，含角色与派发限制交集）
         tools: table,
         signal: w.controller.signal,
         agentId: w.agentId,

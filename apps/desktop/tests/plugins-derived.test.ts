@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PluginPanelSnapshot } from "../../../src/agent/plugins";
+import { curatedMarketplaceCatalog } from "../../../src/agent/plugins/curated-catalog";
 import type {
   InstalledPluginRecord,
   MarketplaceCatalogReadout,
@@ -8,6 +9,8 @@ import type {
 } from "../../../src/main/ipc-protocol";
 import type { MarketplaceEntry } from "../../../src/agent/plugins/marketplace";
 import {
+  CURATED_FALLBACK_INSTALL_BLOCKED_REASON,
+  curatedFallbackRow,
   filterPluginRows,
   loadPluginFavorites,
   mergePluginRows,
@@ -209,6 +212,57 @@ describe("plugin marketplace projections", () => {
     expect(filterPluginRows(rows, "语言", "lsp").map((row) => row.id)).toEqual(["lsp-plugin"]);
     expect(pluginCategoryOf({ skills: 9, commands: 8, agents: 7, hooks: 6, mcp: 5, lsp: 4 })).toBe("lsp");
     expect(pluginCategoryOf(ZERO_COUNTS)).toBeNull();
+  });
+
+  it("builds curated fallback rows that preserve runtime state and block only uninstalled installs", () => {
+    const curated = curatedMarketplaceCatalog().entries[0];
+    if (curated === undefined) throw new Error("curated catalog is empty");
+    const runtimeEntry = {
+      ...runtimePlugin(curated.id, { ...ZERO_COUNTS, mcp: 2 }),
+      warnings: ["curated-warning"],
+      errors: ["curated-error"],
+    };
+    const runtimeSnap = runtime([runtimeEntry]);
+    const blocked = curatedFallbackRow(curated, [], runtimeSnap, new Set([curated.id]));
+
+    expect(blocked).toMatchObject({
+      id: curated.id,
+      name: curated.name,
+      sourceKind: "catalog",
+      version: curated.version,
+      installed: null,
+      runtime: runtimeEntry,
+      catalogEntry: curated,
+      capabilities: curated.capabilities,
+      state: "unmanaged",
+      favorite: true,
+      warnings: ["curated-warning"],
+      errors: ["curated-error"],
+      installBlockedReason: CURATED_FALLBACK_INSTALL_BLOCKED_REASON,
+    });
+
+    const available = curatedFallbackRow(curated, [], null, new Set());
+    expect(available.state).toBe("available");
+    expect(available.installBlockedReason).toBe(CURATED_FALLBACK_INSTALL_BLOCKED_REASON);
+    expect(available.warnings).toEqual([]);
+    expect(available.errors).toEqual([]);
+
+    const installedRecord = installed(curated.id, {
+      kind: "catalog",
+      catalogId: "cairn",
+      entryId: curated.id,
+      sourceUrl: "https://github.com/cairn-agent/curated-plugins",
+      revision: "curated-2026-11-01",
+    }, false);
+    const managed = curatedFallbackRow(curated, [installedRecord], null, new Set());
+    expect(managed).toMatchObject({
+      state: "disabled",
+      sourceKind: "catalog",
+      version: "1.0.0",
+      installed: installedRecord,
+      favorite: false,
+    });
+    expect(managed.installBlockedReason).toBeUndefined();
   });
 
   it("persists only a stable sorted favorite id set", () => {

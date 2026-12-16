@@ -10,6 +10,7 @@ import {
   flushRecallHits,
 } from "../src/agent/memory/inject";
 import {
+  MemoryError,
   ROOT_FILES,
   globalMemoryDir,
   initMemoryHome,
@@ -216,7 +217,7 @@ describe("M3 Track B: Hierarchical Memory, Explicit Override & Zero Cross-Projec
     expect(rich.body).toBe("new body");
   });
 
-  it("supports op=override without old_content on topic, preference, architecture, and decision", async () => {
+  it("supports op=override on topic, preference, architecture, and decision (decision requires exact old_content)", async () => {
     const spec = gateToolSpecs("auto").find((s) => s.function.name === "remember");
     const opEnum = ((spec?.function.parameters as { properties?: Record<string, { enum?: string[] }> })?.properties?.op?.enum) ?? [];
     expect(opEnum).toContain("override");
@@ -293,10 +294,29 @@ describe("M3 Track B: Hierarchical Memory, Explicit Override & Zero Cross-Projec
       kind: "decision",
       content: "部署窗口决定：每周五下午全量发布。",
     }, ctx(wsA));
+    const missingOld = await remember.run({
+      scope: "project",
+      kind: "decision",
+      op: "override",
+      content: "部署窗口修订：禁止周五发布，改为周二上午发布。",
+    }, ctx(wsA)).catch((e: unknown) => e);
+    expect(missingOld).toBeInstanceOf(MemoryError);
+    expect((missingOld as MemoryError).code).toBe("call_failed");
+    const partialOld = await remember.run({
+      scope: "project",
+      kind: "decision",
+      op: "override",
+      old_content: "部署窗口",
+      content: "部署窗口修订：禁止周五发布，改为周二上午发布。",
+    }, ctx(wsA)).catch((e: unknown) => e);
+    expect(partialOld).toBeInstanceOf(MemoryError);
+    expect((partialOld as MemoryError).code).toBe("old_content_mismatch");
+    expect(readFileSync(join(wsA, ".agent", "DECISIONS.md"), "utf8")).not.toContain("禁止周五发布");
     await remember.run({
       scope: "project",
       kind: "decision",
       op: "override",
+      old_content: "部署窗口决定：每周五下午全量发布。",
       content: "部署窗口修订：禁止周五发布，改为周二上午发布。",
     }, ctx(wsA));
 

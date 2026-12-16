@@ -241,7 +241,7 @@ describe("M4 Track A: Built-in Office MCP Trio", () => {
       });
       expect(createStale.ok).toBe(true);
       const verifyStale = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_recalc_and_verify", { path: staleTestPath });
-      expect(verifyStale.ok).toBe(true);
+      expect(verifyStale.ok).toBe(false);
       const staleReport = JSON.parse(verifyStale.output);
       expect(staleReport.valid).toBe(false);
       expect(staleReport.staleFormulas).toHaveLength(1);
@@ -280,6 +280,93 @@ describe("M4 Track A: Built-in Office MCP Trio", () => {
       const inspectRes = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_inspect", { path: o6Path });
       expect(inspectRes.ok).toBe(true);
       expect(JSON.parse(inspectRes.output).sheetCount).toBe(3);
+    } finally {
+      await rt.shutdown();
+    }
+  }, 30_000);
+
+  it("office-xlsx: expands shared formulas, fails closed on unresolved ones, and rounds negatives like Excel", async () => {
+    const ws = await makeTempDir("cairn-office-xlsx-shared-");
+    const trustDir = await makeTempDir("cairn-office-xlsx-shared-trust-");
+    const rt = await PluginRuntime.load({
+      builtinPluginsDir: builtinPluginsRoot(),
+      projectPluginsDir: join(ws, "no-plugins"),
+      projectSkillsDir: "",
+      foreignSources: [],
+      workspace: ws,
+      pluginDataRoot: join(ws, "plugin-data"),
+      trustFile: join(trustDir, "trust.json"),
+    });
+
+    try {
+      await rt.connectMcp();
+      const workbookXml = '<?xml version="1.0"?><workbook><sheets><sheet name="Calc" sheetId="1" r:id="rId1"/></sheets></workbook>';
+      const relsXml = '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+      const makeShared = (followerCached: string, followerSi = "0"): Buffer =>
+        buildZip({
+          "xl/workbook.xml": workbookXml,
+          "xl/_rels/workbook.xml.rels": relsXml,
+          "xl/worksheets/sheet1.xml": `<?xml version="1.0"?><worksheet><sheetData>
+            <row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>10</v></c><c r="C1"><f t="shared" ref="C1:C2" si="0">A1+B1</f><v>11</v></c></row>
+            <row r="2"><c r="A2"><v>2</v></c><c r="B2"><v>20</v></c><c r="C2"><f t="shared" si="${followerSi}"/><v>${followerCached}</v></c></row>
+          </sheetData></worksheet>`,
+        });
+
+      const sharedPath = join(ws, "shared.xlsx");
+      await writeFile(sharedPath, makeShared("22"));
+      const sharedRes = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_recalc_and_verify", { path: sharedPath });
+      expect(sharedRes.ok, sharedRes.output).toBe(true);
+      const sharedReport = JSON.parse(sharedRes.output);
+      expect(sharedReport.formulaCount).toBe(2);
+      expect(sharedReport.evaluatedFormulas).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ref: "C1", formula: "A1+B1", evaluated: 11, matchesCached: true }),
+        expect.objectContaining({ ref: "C2", formula: "A2+B2", evaluated: 22, matchesCached: true }),
+      ]));
+
+      const stalePath = join(ws, "shared-stale.xlsx");
+      await writeFile(stalePath, makeShared("999"));
+      const staleRes = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_recalc_and_verify", { path: stalePath });
+      expect(staleRes.ok).toBe(false);
+      const staleBody = JSON.parse(staleRes.output);
+      expect(staleBody.valid).toBe(false);
+      expect(staleBody.staleFormulas).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ref: "C2", evaluated: 22, cachedValue: "999" }),
+      ]));
+
+      const unresolvedPath = join(ws, "shared-unresolved.xlsx");
+      await writeFile(unresolvedPath, makeShared("22", "9"));
+      const unresolvedRes = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_recalc_and_verify", { path: unresolvedPath });
+      expect(unresolvedRes.ok).toBe(false);
+      const unresolvedBody = JSON.parse(unresolvedRes.output);
+      expect(unresolvedBody.valid).toBe(false);
+      expect(unresolvedBody.errors).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ref: "C2", error: "#REF!", source: "recalc" }),
+      ]));
+
+      const roundPath = join(ws, "round.xlsx");
+      const createRound = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_create_workbook", {
+        path: roundPath,
+        sheets: [{
+          name: "Round",
+          rows: [[
+            { formula: "ROUND(-1.5,0)" },
+            { formula: "ROUND(-125,-1)" },
+            { formula: "ROUND(1.5,0)" },
+            { formula: "ROUND(-2.5,0)" },
+            { formula: "ROUND(1.005,2)" },
+          ]],
+        }],
+      });
+      expect(createRound.ok, createRound.output).toBe(true);
+      const roundRes = await rt.mcp.callTool("office-xlsx", "xlsx", "xlsx_recalc_and_verify", { path: roundPath });
+      expect(roundRes.ok, roundRes.output).toBe(true);
+      const roundReport = JSON.parse(roundRes.output);
+      const byRef = (ref: string): number => roundReport.evaluatedFormulas.find((f: { ref: string }) => f.ref === ref)?.evaluated;
+      expect(byRef("A1")).toBe(-2);
+      expect(byRef("B1")).toBe(-130);
+      expect(byRef("C1")).toBe(2);
+      expect(byRef("D1")).toBe(-3);
+      expect(byRef("E1")).toBe(1.01);
     } finally {
       await rt.shutdown();
     }
@@ -367,7 +454,9 @@ describe("M4 Track A: Built-in Office MCP Trio", () => {
         footerPageNumbers: false,
         blocks: [{ type: "paragraph", text: "No headings, no TOC, no page numbers" }],
       });
-      const minVal = JSON.parse((await rt.mcp.callTool("office-docx", "docx", "docx_validate", { path: minimalPath })).output);
+      const minValRes = await rt.mcp.callTool("office-docx", "docx", "docx_validate", { path: minimalPath });
+      expect(minValRes.ok).toBe(false);
+      const minVal = JSON.parse(minValRes.output);
       expect(minVal.valid).toBe(false);
       expect(minVal.issues.length).toBeGreaterThanOrEqual(3);
     } finally {
@@ -535,7 +624,9 @@ describe("M4 Track A: Built-in Office MCP Trio", () => {
           },
         ],
       });
-      const badVal = JSON.parse((await rt.mcp.callTool("office-pptx", "pptx", "pptx_validate", { path: badPptxPath })).output);
+      const badRes = await rt.mcp.callTool("office-pptx", "pptx", "pptx_validate", { path: badPptxPath });
+      expect(badRes.ok).toBe(false);
+      const badVal = JSON.parse(badRes.output);
       expect(badVal.valid).toBe(false);
       expect(badVal.overlaps.length).toBeGreaterThan(0);
       expect(badVal.overflows.length).toBeGreaterThan(0);
@@ -555,7 +646,9 @@ describe("M4 Track A: Built-in Office MCP Trio", () => {
       });
       const imgOnlyPath = join(ws, "image-only-4x3.pptx");
       await writeFile(imgOnlyPath, noNotesBuf);
-      const imgVal = JSON.parse((await rt.mcp.callTool("office-pptx", "pptx", "pptx_validate", { path: imgOnlyPath })).output);
+      const imgValRes = await rt.mcp.callTool("office-pptx", "pptx", "pptx_validate", { path: imgOnlyPath });
+      expect(imgValRes.ok).toBe(false);
+      const imgVal = JSON.parse(imgValRes.output);
       expect(imgVal.valid).toBe(false);
       expect(imgVal.is16by9).toBe(false);
       expect(imgVal.imageOnlySlides).toEqual([1]);

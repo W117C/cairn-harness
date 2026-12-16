@@ -686,7 +686,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     else if (name === "pptx_create_presentation") result = await handleCreatePresentation(args);
     else if (name === "pptx_validate") result = await handleValidate(args);
     else return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
-    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    return {
+      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      ...(result && typeof result === "object" && result.ok === false ? { isError: true } : {}),
+    };
   } catch (err) {
     return {
       content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
