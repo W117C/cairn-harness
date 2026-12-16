@@ -14,6 +14,8 @@ pnpm --filter cairn-desktop package
 目标为 `apps/desktop/release/`。目录已经存在时构建拒绝覆盖；需要先自行保留旧产物，再选择新的构建环境。
 打包会构建界面、安装运行依赖、进行 ad-hoc 签名与严格校验，随后启动实际应用完成模拟 provider 冒烟。
 冒烟通过后生成 DMG；系统无法生成 DMG 时使用 ZIP。模拟冒烟不证明真实模型和跨机器安装可用。
+维护者可设置 `CAIRN_SIGN_IDENTITY` 使用 Developer ID 签名，并用 `CAIRN_NOTARY_KEYCHAIN_PROFILE`
+或 `CAIRN_APPLE_ID` 启用 Apple 公证与 stapler；未设置时保持 ad-hoc、未公证的默认形状。
 
 ## 产物
 

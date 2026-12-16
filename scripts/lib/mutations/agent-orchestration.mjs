@@ -812,7 +812,7 @@ export const MUTATIONS = [
     desc: "重派改回逐字段列写（漏掉 role 等四位）⇒ 映射端补了、转发端没跟上，这一跳静默丢参数",
     // 2026-10-22：`971fe18c` 给这一跳加了 recovery 承载（`carried`）⇒ 针脚跟着实现走：
     // 旧行整行不再逐字存在，突变会变成空操作（no-effect），表就少了一条分辨力。
-    apply: (s) => s.replace("    return await this.spawn(respawnSpawnArgs(args), carried === undefined ? ctx : { ...ctx, recovery: carried });", "    return await this.spawn({ task: args.task, mode: args.mode }, carried === undefined ? ctx : { ...ctx, recovery: carried });"),
+    apply: (s) => s.replace("    return await this.spawn(\n      respawnSpawnArgs(args),\n      carried === undefined ? { ...ctx, isRecovery: true } : { ...ctx, isRecovery: true, recovery: carried },\n    );", "    return await this.spawn(\n      { task: args.task, mode: args.mode },\n      carried === undefined ? { ...ctx, isRecovery: true } : { ...ctx, isRecovery: true, recovery: carried },\n    );"),
     expectFail: "真链：落流的角色 → respawnArgsFrom → respawn() 的新 agent_spawned 仍带同一角色（全新 agent_id）",
   },
   // 署名（规则 57：没有锚点的那一格要有名字与理由）：worker 侧**非工具档**那行 `frozenJudgePaths`

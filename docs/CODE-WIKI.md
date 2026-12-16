@@ -279,6 +279,27 @@ AgentApi，不跑真模型、不触发系统录屏权限）。
 判卷：`tests/plugins-hook-prompt.test.ts`（16 条，其中 4 条直接量 `createHookModelCall` 那层接缝，用替身 transport，
 不碰网络也不碰 key）。
 
+## ⑪ 打包、更新回滚与脱敏分享（Stage 6）
+
+- **打包与签名/公证**：真身 `apps/desktop/scripts/package.mjs`。默认 `signing: "ad-hoc"`、
+  `notarized: false`（`apps/desktop/tests/package-manifest.test.ts` 钉住缺省 manifest 形状）；
+  设置 `CAIRN_SIGN_IDENTITY` 后走 Developer ID 签名，设置 `CAIRN_NOTARY_KEYCHAIN_PROFILE`
+  或 `CAIRN_APPLE_ID` 时调用 `xcrun notarytool submit --wait` + `stapler staple/validate`。
+  公证失败按打包失败处理（冒烟不过/签名失败不产出已验证产物），产物含 `Cairn.app`、`Cairn.dmg`
+  （或 `Cairn-macOS.zip`）、`release.json`、`SHA256SUMS`；`pruneRuntimeState` 同时清理 `plugins`。
+- **更新校验与回滚**：`src/main/updater.ts` 接受可选 `sha256`（64 位小写十六进制，缺省保持旧结果形状）；
+  `src/main/staged-update.ts` 在暂存前校验归档哈希，先原子快照迁移前状态再解包/迁移，任一失败
+  自动 `rollbackStateSnapshot` 并返回 `rolledBack: true`。清单生成在 `scripts/update-manifest.ts`。
+- **脱敏分享**：`src/main/share-bundle.ts` 是导出/导入与授权撤销的唯一管线。导出预览与导出共用
+  `buildShare`：按 key 名与内联模式剥离密钥、按路径 key/模式剥离本地路径、`allowedProjects`
+  仅保留 `*` 与相对路径、会话日志必须显式 `authorizedSessionIds` 授权；导入侧再脱敏一次并支持
+  范围筛选。格式/大小/范围/授权（未绑定、令牌不匹配、撤销、过期、范围不足）均 fail-closed；
+  `share-grants.json` 只落 token 的 SHA-256，账本损坏抛 `ShareGrantStoreCorruptError`。
+  桌面 IPC 面在 `src/main/ipc-protocol.ts`（v57）与 `apps/desktop/src/main/channels.ts`，
+  对话框 `apps/desktop/src/renderer/components/ShareDialog.tsx` 先展示预览再导出/导入并支持撤销。
+- 判卷：`tests/share-sanitization.test.ts`、`tests/update-rollback.test.ts`、
+  `apps/desktop/tests/package-script.test.ts`。
+
 ## Verification
 
 Use the root `typecheck` and Vitest commands. The gate manifest contains only core checks in this checkout.

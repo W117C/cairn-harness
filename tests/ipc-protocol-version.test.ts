@@ -59,6 +59,8 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v54 → v55：＋ensureTempWorkspace（开箱即用隔离临时工作区）＋setPluginFeatureToggles（插件细粒度能力开关）。
     // v55 → v56：＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
     //            listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 注册表与毕业技能启停/回滚）。
-    expect(IPC_PROTOCOL_VERSION).toBe(56);
+    // v56 → v57：＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants /
+    //            shareRevokeGrant（脱敏分享导出/导入与访问授权撤销）。
+    expect(IPC_PROTOCOL_VERSION).toBe(57);
   });
 });

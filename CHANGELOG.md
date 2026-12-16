@@ -14,6 +14,11 @@
 
 ### 新增
 
+- **打包与更新**：macOS 打包默认保持 ad-hoc 未公证预览，可通过 `CAIRN_SIGN_IDENTITY` 与
+  `CAIRN_NOTARY_KEYCHAIN_PROFILE`/`CAIRN_APPLE_ID` 启用 Developer ID 签名与公证钩子；
+  更新清单支持可选 `sha256`，暂存前校验并在迁移失败时自动回滚到迁移前快照。
+- **脱敏分享**：桌面端导出/导入分享包前显示范围预览，剥离 API key/密钥、本地路径与未授权会话日志；
+  支持访问令牌签发、撤销与过期/范围校验（`share-grants.json` 只存哈希）。
 - **仓库治理面**：贡献指南 [`CONTRIBUTING.md`](CONTRIBUTING.md)（四层文档怎么落、改了什么跑哪些门、
   提交面纪律、PR 自检清单）、行为准则 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)、
   安全策略 [`SECURITY.md`](SECURITY.md)（私密报告通道、支持范围表、响应口径）、

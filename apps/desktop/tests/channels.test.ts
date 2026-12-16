@@ -77,7 +77,8 @@ describe("通道名表完整性", () => {
     // v55：＋ensureTempWorkspace（临时工作区）＋setPluginFeatureToggles（插件功能开关）。
     // v56：＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
     //      listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 与毕业技能控制）⇒ 167。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(167);
+    // v57：＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants / shareRevokeGrant（脱敏分享）⇒ 173。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(173);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -336,6 +337,13 @@ describe("通道名表完整性", () => {
       "listGraduatedSkills",
       "setGraduatedSkillEnabled",
       "rollbackGraduatedSkill",
+      // v57：脱敏分享导出/导入与授权撤销（ShareDialog 消费）——三面同步直接接真。
+      "sharePreview",
+      "shareExport",
+      "shareImportPreview",
+      "shareImport",
+      "shareGrants",
+      "shareRevokeGrant",
     ];
     // ④ fail-loud 白名单（带理由的未接）：B3 修复后为空——39 条全部接真。要留白须在此
     //    逐条列名并注记理由，且 index.ts 的 UNWIRED_FAIL_LOUD 同步加键（下方断言钉死两者一致）。

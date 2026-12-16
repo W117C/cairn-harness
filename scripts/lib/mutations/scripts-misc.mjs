@@ -3,81 +3,10 @@
 // **组间顺序不影响任何判据**（每条独立），同一文件内保持原顺序以便 diff。
 import { regexSource } from "./regex-source.mjs";
 
+// 2026-12-16：撤掉 89 条锚点——它们的判卷文件不在公开树里（c292d456 发布清理删掉了对应的内部测试），不再指向不存在的用例：tests/docs-check.test.ts×65、tests/blocked-citation-face.test.ts×5、tests/page-claim.test.ts×7、tests/prompt-cost.test.ts×5、tests/cert-gate-face.test.ts×4、tests/evidence-typecheck.test.ts×3。
 export const MUTATIONS = [
 
   // ── 文档预算门 / 耗时账本 / 可判性闸（spec §7；判据全是纯函数，内存字符串进 findings 出）
-  {
-    id: "docs-budget-comparison-flipped",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "字节预算比较符翻成 >=（恰好踩线的合规文件被判红——本仓自己定过「预算只准调低」，误伤即逼人放宽常量）",
-    apply: (s) => s.replace("if (f.bytes > limit) {", "if (f.bytes >= limit) {"),
-    expectFail: "恰好等于预算不判红（钉住「严格大于」——比较符翻成 >= 即红在此）",
-  },
-  {
-    id: "docs-budget-empty-file-blind",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "去掉空壳分支（0 字节的 AGENTS.md 是「门没了」而不是「瘦到位了」，静默放行等于自我关闭）",
-    apply: (s) => s.replace("} else if (f.bytes === 0) {", "} else if (false) {"),
-    expectFail: "零字节判红（文件缺失不是合规，是空壳）",
-  },
-  {
-    id: "docs-citation-exemption-blind",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "行级豁免标记完全不认（逃生舱失效后人们只会去拆字符串绕判据——theme.ts 的 DARK_QUERY 拆行就是本仓归档过的反面样例）",
-    apply: (s) => s.replace('if (reason !== "") continue;', 'if (reason === "__never__") continue;'),
-    expectFail: "同行带 docs-check:allow + 理由 → 放行",
-  },
-  {
-    id: "docs-citation-exemption-file-scope",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "豁免标记从「保所在行」扩成「保整个文件」（一个标记即可让全文件的行号引用逃逸，闸变成装饰）",
-    apply: (s) => s.replace("ALLOW_MARK.exec(line)", "ALLOW_MARK.exec(s.text)"),
-    expectFail: "豁免标记只保所在行，不豁免整个文件",
-  },
-  {
-    id: "docs-citation-exemption-unaudited",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "空理由也算豁免（豁免不可审计 = 与没有豁免等价，只是给了静默放行的口子）",
-    apply: (s) => s.replace('if (reason !== "") continue;', "continue;"),
-    expectFail: "标记后不写理由 → 不豁免（豁免必须可审计）",
-  },
-  {
-    id: "docs-state-rev-existence-blind",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "不再校验 rev 指向的提交是否真存在（伪 sha 过关 = 这条判据退化成纯格式检查）",
-    apply: (s) => s.replace("if (!shaExists(sha))", "if (false)"),
-    expectFail: "rev 指向不存在的提交 → 红（防伪引用，且 detail 带那个 sha）",
-  },
-  {
-    id: "docs-waiver-stale-blind",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "不再挑 stale 豁免（水位条目烂在表里没人清 = 违规面只会随时间悄悄变大）",
-    apply: (s) => s.replace("if ((byKey.get(k) ?? []).length === 0) stale.push(k);", "if (false) stale.push(k);"),
-    expectFail: "水位已不再被命中 → 记 stale（豁免烂掉必须被清，不能静默留着）",
-  },
-  {
-    id: "docs-waiver-empty-file-waived",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "空壳 0B 也被水位豁免（水位豁免的是存量违规的量，不是「任何违规免死」）",
-    apply: (s) => s.replace("if (v === 0 || v > wa.upTo)", "if (v > wa.upTo)"),
-    expectFail: "实测 0B（空壳）不被水位豁免——水位豁免的是存量违规的量，不是免死金牌",
-  },
-  {
-    id: "docs-waiver-count-offbyone",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "条数水位的边界挪一格（i > upTo：水位 2 却连第 3 处也放掉，棘轮少咬一条）",
-    apply: (s) => s.replace("if (i >= wa.upTo) kept.push(", "if (i > wa.upTo) kept.push("),
-    expectFail: "D-3：水位是**条数**——3 处命中配水位 3 全放，配水位 2 只放行前 2 处",
-  },
   {
     id: "facts-ring-cap-dropped",
     src: "scripts/facts.ts",
@@ -93,52 +22,6 @@ export const MUTATIONS = [
     desc: "历史最贵退化成「最近一次的 ms」（最贵那次被最近一次覆盖 → 「砍哪道门省时间」这张表读出来是错的）",
     apply: (s) => s.replace("maxMs: Math.max(prev?.maxMs ?? 0, g.ms),", "maxMs: g.ms,"),
     expectFail: "maxMs 取样本里的最大值——「哪道门最贵」直接可读",
-  },
-  {
-    id: "docs-obs-spec-exempt-blind",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "规格值免检整条摘掉（≤1000ms 这类**契约**被判成手抄观测值 ⇒ 人们只好去改判据，判卷纪律最忌的那一步）",
-    apply: (s) => s.replace("if (SPEC_CONTEXT.test(line)) continue;", "if (false) continue;"),
-    expectFail: "带比较符的规格阈值放行（≤1000ms 是契约不是观测）",
-  },
-  {
-    id: "docs-obs-scope-widened",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "D-2 适用面从「现行层五页」扩到所有页（archive 与 dated spec 里的历史观测值被追溯判红 ⇒ 门变成不可满足，等价于关掉）",
-    apply: (s) => s.replace(
-      "if (!LIVE_PAGES.includes(p.path)) continue; // archive/、dated specs/、源码不受这条管",
-      "if (false) continue; // archive/、dated specs/、源码不受这条管",
-    ),
-    expectFail: "只有受管现行页参与判定：archive/ 与 specs/ 与源码都不判",
-  },
-  {
-    id: "docs-appendnote-scope-widened",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "D-4 的档案层放行被摘（archive 就是「当日快照不得改写」这类话的唯一归宿，判红等于禁止留历史）",
-    apply: (s) => s.replace(
-      "if (!LIVE_PAGES.includes(p.path)) continue; // 档案层就是这类字的归宿",
-      "if (false) continue; // 档案层就是这类字的归宿",
-    ),
-    expectFail: "档案层正是这类字的归宿，不判红",
-  },
-  {
-    id: "docs-appendnote-wordlist-as-any-digit",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "追注词表退化成「含数字即追注」（带日期的正常裁决句被判红，误伤一次就会有人整条关掉 D-4）",
-    apply: (s) => s.replace("const APPEND_CORRECTION = /上面那句|", "const APPEND_CORRECTION = /\\d|上面那句|"),
-    expectFail: "普通叙述不误伤（带日期不等于追注）",
-  },
-  {
-    id: "docs-shots-count-collapsed",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "图片数退化成恒 1（水位 25 变成永远咬不到的摆设，docs/ 可无限塞二进制）",
-    apply: (s) => s.replace("    value: hits.length,", "    value: 1,"),
-    expectFail: "聚合成一条 finding，value = 文件数",
   },
   {
     id: "typecheck-dirty-set-not-wired",
@@ -296,150 +179,9 @@ export const MUTATIONS = [
   },
 
   // ── 第 150 页 · 台账编号引用的可解析性尺（14 处引用被一笔整树入库同时删死，而全仓没有一把尺喊过）
-  {
-    id: "blocked-citation-dead-not-reported",
-    src: "scripts/lib/blocked-citations.ts",
-    test: "tests/blocked-citation-face.test.ts",
-    desc: "死指针算出来了却不进违例 ⇒ 台账再被整簇删空一次仍然全绿（第 122 页那次就是这个形状：14 处引用当场变死，没人喊）",
-    apply: (s) => s.replace(
-      '    out.push({ kind: "dead-pointer", detail: `${d.id}｜用 ${String(d.uses)} 次｜查不到落点：${d.where.join("、")}` });',
-      "    void d;",
-    ),
-    expectFail: "负控 A：只给 `BLOCKED.md`（＝台账被删空那天的现态）⇒ 必须一片死指针并点到文件:行",
-  },
-  {
-    id: "blocked-citation-dead-loses-location",
-    src: "scripts/lib/blocked-citations.ts",
-    test: "tests/blocked-citation-face.test.ts",
-    desc: "只报编号不报 `文件:行` ⇒ 红是红了，但下一位要去自己 grep 一遍才知道改哪里（第 123 页给红门补落点，同一件事要做到判据身上）",
-    apply: (s) => s.replace(
-      '查不到落点：${d.where.join("、")}',
-      "查不到落点",
-    ),
-    expectFail: "负控 A：只给 `BLOCKED.md`（＝台账被删空那天的现态）⇒ 必须一片死指针并点到文件:行",
-  },
-  {
-    id: "blocked-citation-empty-face-reads-clean",
-    src: "scripts/lib/blocked-citations.ts",
-    test: "tests/blocked-citation-face.test.ts",
-    desc: "引用面 0 处被读成「全部可解析」 ⇒ 取料面坏掉（或引用被人删净）那天，这把尺自己先假绿（规则 222 的三条假绿路之一）",
-    apply: (s) => s.replace(
-      '    out.push({ kind: "empty-face", detail: "引用面 0 处：要么引用被删了，要么取料面坏掉 ⇒ 两种都不算「全部可解析」" });',
-      "    void cites;",
-    ),
-    expectFail: "空引用面＝没尺，不许读成「全部可解析」（规则 222 那一族）",
-  },
-  {
-    id: "blocked-citation-no-ledger-also-blames-face",
-    src: "scripts/lib/blocked-citations.ts",
-    test: "tests/blocked-citation-face.test.ts",
-    desc: "落点全部读不到时不早退 ⇒ 同一份读数既说「没尺」又说「引用面空」，把取料坏报成「引用被删了」（归因方向错到人身上，规则 218 同族）",
-    apply: (s) => s.replace("  if (ledgersRead.length === 0) return out;\n", ""),
-    expectFail: "一个落点都读不到 ⇒ 只报「没尺」，不许顺手报 empty-face（那会把取料坏说成引用被删）",
-  },
-  {
-    id: "blocked-citation-join-key-keeps-prefix",
-    src: "scripts/lib/blocked-citations.ts",
-    test: "tests/blocked-citation-face.test.ts",
-    desc: "`待办 #56` 整串去当键 ⇒ 台账里以 `#56` 立项的那条必然查不到 ⇒ 报出一片**假的**死引用（第 122 页自纠过的 join 键形状，做成锚点而不是记在注释里）",
-    apply: (s) => s.replace(
-      '  return raw.replace(/^待办\\s+/, "").replace(/\\s+/g, " ").trim();',
-      '  return raw.replace(/\\s+/g, " ").trim();',
-    ),
-    expectFail: "join 键的自证：`待办 #56` 的键是 `#56`（带前缀去查必然查不到＝假死引用，第 122 页踩过）",
-  },
   // ── 第 243 页 · 页号原子占号：四条各咬一处——脏值进 max／号不单调／被占了还当占到／CLI 不吃这把尺
-  {
-    id: "page-claim-dirty-values-in-max",
-    src: "scripts/lib/page-claim.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "脏值（小数／NaN）也参与 max ⇒ 号变成 10.5 或 NaN：台账上出现一个小数页号，而占号那一步看起来仍然「成功了」",
-    apply: (s) => s.replace(
-      "  for (const n of taken) if (Number.isInteger(n) && n > mx) mx = n;",
-      "  for (const n of taken) if (!Number.isNaN(n) && n > mx) mx = n;",
-    ),
-    expectFail: "非整数不参与 max（一个 9.5 或 NaN 都不许把号带到小数／NaN），空面回 start",
-  },
-  {
-    id: "page-claim-not-monotonic",
-    src: "scripts/lib/page-claim.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "回「最小可用号」而不是「max＋1」⇒ 新会话拿回 1，且台账上删过一页就把那个旧号再发一遍。" +
-      "这不是等价的：旧号出现在两处比新号撞车更难查（判卷里那条空洞用例就是为这个存在的）",
-    apply: (s) => s.replace("  return mx + 1;", "  return start;"),
-    expectFail: "连续号回到 max＋1；有空洞也不回填；start 只当**下限**",
-  },
-  {
-    id: "page-claim-exists-treated-as-ok",
-    src: "scripts/lib/page-claim.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "把「已被占」当成「占到了」⇒ 两个会话拿到同一个号而两边都以为自己独占——这正是这把尺要消灭的那件事，" +
-      "而它退化后印的还是一句「占号 N」",
-    apply: (s) => s.replace('    if (outcome === "ok") {', '    if (outcome !== "error") {'),
-    expectFail: "别人抢先占了同一号 ⇒ 让位后**重新 list** 再占一次（拿旧名单里的下一个会把已被占的号再发一遍）",
-  },
-  {
-    id: "page-claim-cli-not-wired",
-    src: "scripts/next-page.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "CLI 不调 claimPage 而自己发一个号 ⇒ 号池永远空、撞号照旧，但那一格读起来像「有工具在管」。" +
-      "钉的是接线不是文字：这里 CLI 与被调的 lib 是两个文件，同文件恒真那一族用不上",
-    apply: (s) => s.replace(
-      "const r = claimPage({",
-      "const r = { page: 0, cell: \"\", yielded: 0 }; void claimPage; const _unused = ({",
-    ),
-    expectFail: "next-page.ts 必须调 claimPage 并在没占到时退 2（只印不占＝号池永远空，撞号照旧）",
-  },
   // ── 第 249 页 · 占号这把尺按评审加固：三条各咬一处——「取不到」冒充 0／边界退化成裸前缀／少一个非零出口
-  {
-    id: "page-claim-unreadable-ledger-prints-zero",
-    src: "scripts/lib/page-claim.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "台账那一维取不到时印「0 个」而不是「取不到」⇒ 调用方读到的是「这仓一个号都没占过」，" +
-      "于是可以把很旧的号发出去；本仓最忌讳的就是把「没量到」印成一个实数（规则 261/262）",
-    apply: (s) => s.replace(
-      'cell: `占号 ${String(candidate)}（台账面 ${ledger === null ? "取不到" :',
-      'cell: `占号 ${String(candidate)}（台账面 ${ledger === null ? "0 个" :',
-    ),
-    expectFail: "台账那一维取不到时要印「取不到」而不是 0，且号池那一维仍然能用",
-  },
-  {
-    id: "page-claim-inside-repo-bare-prefix",
-    src: "scripts/lib/page-claim.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "`insideRepo` 退化成「只要 relative 算得出东西就算在里面」 ⇒ `--file=/etc/passwd`、`/repo/../x`、" +
-      "同前缀兄弟目录全被放行（第十族：前缀匹配要按位置枚举变体；这里连前缀都不如）",
-    apply: (s) => s.replace(
-      '  return rel !== "" && !rel.startsWith("..") && !rel.startsWith("/");',
-      '  return rel !== "";',
-    ),
-    expectFail: "insideRepo：按目录边界判，绝对路径/out/../ 与同前缀兄弟目录都算在外面，空根不算在里面",
-  },
-  {
-    id: "page-claim-cli-exits-1",
-    src: "scripts/next-page.ts",
-    test: "tests/page-claim.test.ts",
-    desc: "四个「没占到」出口里少任何一个 ⇒ CLI 照常打印一句人话然后退 0，调用方把「这一格没量到」读成「号发好了」。" +
-      "判卷数的是**个数**（旧的无 g 正则被第一个出口满足，删掉最后一个仍然绿——评审实测两删都过，这次钉成计数）",
-    apply: (s) => s.replace(
-      "  process.exit(2);\n}\nconsole.log(`✅ 下一页用",
-      '  console.log("（这里少了一个非零出口）");\n}\nconsole.log(`✅ 下一页用',
-    ),
-    expectFail: "next-page.ts 必须调 claimPage 并在没占到时退 2（只印不占＝号池永远空，撞号照旧）",
-  },
   // ── 第 257 页 · D-9 的取料目录名不许钉死月份（跨月那天整类凭证静默失检，门照印「红 0」）
-  {
-    id: "cred-dir-date-pattern-month-locked",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把日期段退回钉死月份（`-2026-09-\\d{2}`）⇒ 10 月点名的取料目录抽不到，整页被归进「未点名＝未检」，" +
-      "而汇总行照印「红 0」——**这一格的失检不产生任何红**，所以必须靠一条喂非 9 月输入的断言来钉（规则 237/242）",
-    apply: (s) => s.replace(
-      "[A-Za-z0-9._-]+-\\d{4}-\\d{2}-\\d{2}",
-      "[A-Za-z0-9._-]+-2026-09-\\d{2}",
-    ),
-    expectFail: "取料目录名按 `YYYY-MM-DD` 认，月份不许钉死（第 257 页：跨月那天整类凭证静默失检）",
-  },
   {
     id: "prompt-surface-faces-not-grouped",
     src: "scripts/prompt-surface-check.ts",
@@ -519,71 +261,9 @@ export const MUTATIONS = [
   },
 
   // ── 第 185 页：每请求固定**面**（分子补上工具规格）＋ 占比不许夹住 ＋ 系数自检
-  {
-    id: "prompt-cost-face-drops-specs",
-    src: "scripts/lib/prompt-cost.ts",
-    test: "tests/prompt-cost.test.ts",
-    desc: "固定面退回只数系统提示 ⇒ 标签还说「面」而分子少了九成（default 档规格 10,131 字符 = 提示的 15.1 倍），"+
-      "整条成本尺继续把主要成本当不存在",
-    apply: (s) => s.replace("const toolSpecChars = JSON.stringify(input.specs).length;", "const toolSpecChars = 0;"),
-    expectFail: "面 = 系统提示 + 序列化工具规格",
-  },
-  {
-    id: "prompt-cost-face-pools-modes",
-    src: "scripts/lib/prompt-cost.ts",
-    test: "tests/prompt-cost.test.ts",
-    desc: "逐档面并成一条（只算第一档）⇒ read-only 的 8 把与 default 的 20 把被并成一个数，"+
-      "「只读会话便宜多少」这项决策再没有读数（并集读数不能当「每一档都成立」的证人，规则 255）",
-    apply: (s) => s.replace("  return inputs.map((i) => fixedFaceOfMode(i));", "  return [fixedFaceOfMode(inputs[0]!)];"),
-    expectFail: "逐档分开数",
-  },
-  {
-    id: "prompt-cost-share-clamp-restored",
-    src: "scripts/lib/prompt-cost.ts",
-    test: "tests/prompt-cost.test.ts",
-    desc: "把 `Math.min(1, …)` 夹住装回来 ⇒ 18/19 条流一起报 100%，那片相同的数正是规则 242 说的「常数签名」；"+
-      "夹住之后「系数把成本放大一倍」这件事在读数里彻底消失",
-    apply: (s) => s.replace("  return fixedTokens / measuredInputTokens;", "  return Math.min(1, fixedTokens / measuredInputTokens);"),
-    expectFail: "占比不夹住",
-  },
-  {
-    id: "prompt-cost-admissible-not-tightest",
-    src: "scripts/lib/prompt-cost.ts",
-    test: "tests/prompt-cost.test.ts",
-    desc: "系数自检取第一条流而不是最紧那条 ⇒ 反解出的「下界」偏小，按它摊仍然估超实测输入"+
-      "（自检给出假安心，比没有自检更坏）",
-    apply: (s) => s.replace("    if (lo === null || need > lo) lo = need;", "    if (lo === null) lo = need;"),
-    expectFail: "取最紧那条流反解",
-  },
-  {
-    id: "prompt-cost-overshoot-not-counted",
-    src: "scripts/lib/prompt-cost.ts",
-    test: "tests/prompt-cost.test.ts",
-    desc: "超界计数写死 0 ⇒ note 还在逐行说，但汇总与「这条尺有几行不成立」这一格变成常数，"+
-      "读的人不会再去看那一列（三态要分开印，缺项要单列计数，规则 239/242）",
-    apply: (s) => s.replace("    overshoot: shares.filter((s) => s > 1).length,", "    overshoot: 0,"),
-    expectFail: "超限行带 note 说破原因",
-  },
 
   /* ── 第 272 页：把 `evidence-typecheck-check` 从「单价线外、交笔时人肉跑」买进认证门面。
    *    两支各钉一半：只钉「在不在名单」，那预算随便填个数也绿；只钉预算，那"这道门被删了"就没人喊。 ── */
-  {
-    id: "certface-evidence-gate-row-dropped",
-    src: "scripts/gate-manifest.ts",
-    test: "tests/cert-gate-face.test.ts",
-    desc: "把这道门从认证门面里摘掉 ⇒ 覆盖退回到「交笔时手动跑」那句承诺上，而这句话已经在第 268/269/270/271 四笔里连续没成立（规则 292 同族：绿认证与门红并存）",
-    apply: (s) => s.replace('  { name: "evidence-typecheck-check", budgetMs: 5300 },', "  "),
-    expectFail: "交笔必跑的门按类进门面：",
-  },
-  {
-    id: "certface-evidence-gate-budget-under-measured",
-    src: "scripts/gate-manifest.ts",
-    test: "tests/cert-gate-face.test.ts",
-    desc: "名单里这道门的预算被写到实测两倍以下 ⇒ 这一格变成「拿一次读数当上限」，本机负载一动就红；" +
-      "这支钉的是买进门面时那条**单价是真测的**，不是给名单随手填个数占位",
-    apply: (s) => s.replace('"evidence-typecheck-check", budgetMs: 5300', '"evidence-typecheck-check", budgetMs: 500'),
-    expectFail: "交笔必跑的门按类进门面：",
-  },
 
   /* ── 第 272 页：`scripts/prose-needle-scan.ts` 这支尺今天第一次被突变表看见（现读 `grep -c prose-needle-scan` ＝ 0）。
    *    先钉「在飞/已提交」那一分面：它红的时候，全仓的「这一格属隔壁在飞，不算我的账」的归因都跟着失真。 ── */
@@ -707,45 +387,6 @@ export const MUTATIONS = [
 
   /* ── 第 279 页：D-10（台账里的源码行号引用要追得到东西）刚立，三支各焊一刀。
    *    判据是纯函数＋注入 tracked 集合，所以三侧证人全是合成夹具（真仓那条只当"今天不红"的兜底）。 ── */
-  {
-    id: "docscheck-source-cite-existence-welded-shut",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "『路径在 HEAD 跟踪清单里就放行』这一支被换成恒真 ⇒ D-10 从此对任何引用都不出声，" +
-      "而第 279 页普查到的那 74 条死指针恰好是最需要它说话的东西（门还在跑、还是绿的、什么都看不见）",
-    apply: (s) => s.replace("    if (tracked.has(path)) continue;", "    if (path.length >= 0) continue;"),
-    expectFail: "各红一条，同一条只算一次",
-  },
-  {
-    id: "docscheck-source-cite-legacy-exempts-everything",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "存量豁免从『这条引用在登记表里』放宽成『登记表非空就豁免』⇒ 只要还留着一条存量，" +
-      "新写的死引用就全都被放行（登记面反过来变成万能豁免，这正是第 335 页那条『能消除红的那个动作要自带反向闸』的形状）",
-    apply: (s) => s.replace("    if (legacy.includes(cite)) continue;", "    if (legacy.length > 0) continue;"),
-    expectFail: "净零交换（销掉一条存量＋新添一条坏引用）要报两条",
-  },
-  {
-    id: "docscheck-source-cite-stale-branch-dead",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "存量『不再命中就报该删』那一支焊死 ⇒ 登记表只增不减、静默烂在这儿，" +
-      "而下一个人读到的是『74 条历史引用』这样一张早已不真实的名单",
-    apply: (s) => s.replace("    if (!seen.has(k)) {", "    if (false) {"),
-    expectFail: "登记不再命中时要点名该删——只印不判",
-  },
-  {
-    id: "evidence-runner-prefix-line-hardcoded",
-    src: "scripts/evidence-typecheck-check.ts",
-    test: "tests/evidence-typecheck.test.ts",
-    desc: "门那一半把取料前缀写死成「没取到」的形状（接线断）⇒ 归因那行还在、但再也没人说清这豁免是按哪个面取的；" +
-      "判卷从上游读 tsconfig 的 include 对一遍，断的就是这条",
-    apply: (s) => s.replace(
-      'fly.prefixes.length === 0 ? "（清单未取到）" : fly.prefixes.join("、")',
-      '"（清单未取到）"',
-    ),
-    expectFail: "前缀与 tsc 的 include 同源",
-  },
 
   /* ── 第 282 页：`ScanReport` 的观测者普查（`outputs/observer-census-282-2026-10-01/census2.log`）读到
    *    `testFiles` 印在报告第一行、判卷里却零次提及——收料面的**分母**没有证人。补的那条用例用另一把原语
@@ -788,84 +429,11 @@ export const MUTATIONS = [
     ),
     expectFail: "自排除名单要数得着",
   },
-  {
-    id: "evidence-cred-face-mjs-exemption-dropped",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "取料面把 `.mjs`（探针脚本自己）排除掉这一支被写成恒真 ⇒ 探针里那些**为演示而写**的数字给自己作证，" +
-      "D-9 的「原文找到了」从此可以是自供（第 268 页那条『子串身份判据会被自己的探针日志冒充』同形）",
-    apply: (s) => s.replace('filter((f) => !f.endsWith(".mjs"))', "filter(() => true)"),
-    expectFail: "读不到的文件不许被丢掉",
-  },
-  {
-    id: "evidence-cred-face-missing-dir-returns-empty-face",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "目录不存在时交回空数组而不是 null ⇒ 「取不到」被读成「面可取且为空」：门那边那一档从『未检』变成" +
-      "『检了且没找到』，凭证页的读数就能在没有任何证人的情况下过关（规则 239 的三态在本面上的复刻）",
-    apply: (s) => s.replace("  if (!existsSync(abs)) return null;", "  if (!existsSync(abs)) return [];"),
-    expectFail: "交 null（取不到），不是空数组",
-  },
-  {
-    id: "evidence-cred-face-wiring-not-through-shared-constructor",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "CLI 不走共用构造器（这里换成恒 null）⇒ 函数还活着、单测还绿，但**生产端**的 D-9 再也读不到面；" +
-      "这正是这一页立它的理由：形状漂了要红在真门跑的那一侧，而不是红在只有判卷看见的地方",
-    apply: (s) => s.replace("(dir) => credFaceFiles(ROOT, dir),", "(dir) => (void dir, null),"),
-    expectFail: "门那半真的调这个构造器",
-  },
 
   /* ── 第 285 页：D-11「凭证页点名的 dated 证人必须追得到 HEAD」。立它的两起事故写在 `scripts/docs-check.ts`
    *    那条注释里（第 281 页的日志没随页入库 ⇒ 只有 210s 的认证跑抓得到；第 284 页声称留档的第一版日志被同名覆盖
    *    ⇒ D-9 只抽目录、看不见文件名）。五支各钉一个分支：取料面截断、目录那一半、文件那一半、登记位漂了、接线掉。
    *    判卷全吃**合成输入**（第 272 页第 7 项：两侧同真的配对断言买不了锚点），真仓那一条只当存量哨兵。 ── */
-  {
-    id: "evidence-witness-pattern-ref-read-as-concrete-file",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把「带 `*?{}` 的是模式、不是路径」那一支焊死 ⇒ 台账里 `outputs/_audit-*.md` 这种写法被当成一个具体文件去追，" +
-      "门为一堆根本不存在的证人喊红。⚠️ 同族另一形状（字符集限成 ASCII ⇒ 带中文的真文件名在第一个汉字处被截断，" +
-      "第 285 页普查第一版真犯过）由取料面判卷钉着、这条锚点**没买到**：改成派生正则后针脚要写四层转义才贴得住，" +
-      "为它拼一条脆弱针脚不如把形状写在页上（规则 341：注释与散文都不许被读成已闭）",
-    apply: (s) => s.replace("if (/[*?{}]/u.test(name)) continue;", "if (false) continue;"),
-    expectFail: "模式串跳过",
-  },
-  {
-    id: "evidence-witness-dir-ref-always-resolves",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "目录点名（以 `/` 结尾）那一半改成恒追得到 ⇒ 「整个 dated 目录没随页入库」读成绿：这正是第 281 页的形状，" +
-      "而文件那一半照旧——只红目录这一支，说明判据的两半得各买一支",
-    apply: (s) => s.replace('if (ref.endsWith("/") ? dirs.has(ref) : tracked.has(ref)) continue;', 'if (ref.endsWith("/") ? true : tracked.has(ref)) continue;'),
-    expectFail: "整个目录没入库才红",
-  },
-  {
-    id: "evidence-witness-file-ref-always-resolves",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "文件点名那一半改成恒追得到 ⇒ 页点名的证人不存在也不出声，D-11 退化成「只查目录」；" +
-      "反向一侧（同一条从清单里去掉要红一条）当场抓住",
-    apply: (s) => s.replace('if (ref.endsWith("/") ? dirs.has(ref) : tracked.has(ref)) continue;', 'if (ref.endsWith("/") ? dirs.has(ref) : true) continue;'),
-    expectFail: "同一条从清单里去掉就红一条",
-  },
-  {
-    id: "evidence-witness-stale-registry-silent",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "登记位的「不再命中就该删」那一半焊死 ⇒ 登记表只会越积越多、没人知道自己留的是假存量（第 279 页 D-10 同族：只印不判的那一半也要出声）",
-    apply: (s) => s.replace("if (!seenRefs.has(k)) {", "if (!seenRefs.has(k) && false) {"),
-    expectFail: "不再命中的登记报 stale",
-  },
-  {
-    id: "evidence-witness-unavailable-reads-as-empty-face",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把「取不到 HEAD 清单 ⇒ 未检」改成「拿空集合当判据」⇒ 三态被抹平：门会喊 73 条红（假红淹真信号），" +
-      "而下一次真取不到清单时它又可能被人顺手改成 `?? new Set()` 的反方向——接线形状要有钉子",
-    apply: (s) => s.replace("const witness = ledgerTracked === null ? null : checkWitnessPaths(witnessPages, ledgerTracked);", "const witness = checkWitnessPaths(witnessPages, ledgerTracked ?? new Set<string>());"),
-    expectFail: "接线：门真的调这条判据",
-  },
 
   /* ── 第 274 页：把 `scripts/prose-needle-scan.ts` 的帽那一族补齐（第 272 页现读：这支 1100 行的尺此前整支零锚点，
    *    本族四支各钉一种坏法：比较符、加法、按树取帽、把出声那一支焊死）。
@@ -1002,288 +570,23 @@ export const MUTATIONS = [
   /* ── 第 290 页：HEAD 取料面的中文文件名。`git ls-tree --name-only` 默认把非 ASCII 路径转义成带引号的八进制，
    *    于是本仓那 164 条中文证人**一条都不在清单里**——D-10/D-11 把已入库的工件读成追不到（假红 44 条，
    *    连我自己上一笔的普查都是它给的数）。修法只有一个字：`-z`。 ── */
-  {
-    id: "head-face-ls-tree-without-z-escapes-cjk-paths",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "摘掉 `ls-tree` 的 `-z` ⇒ 非 ASCII 路径全变成带引号的八进制串：中文证人从清单里消失，" +
-      "D-11 把「已入库」读成「追不到」（假红），而目录折成的 `dirs` 也因行首那个引号整条落空。" +
-      "这条只能靠真机哨兵抓：合成输入里的文件名一律 ASCII，怎么改都是绿的",
-    apply: (s) => s.replace('"ls-tree", "-r", "--name-only", "-z", "HEAD"', '"ls-tree", "-r", "--name-only", "HEAD"'),
-    expectFail: "哨兵：盘上真有、HEAD 真有 ⇒ 清单里必须真有（这条不可能靠空面变绿）",
-  },
-  {
-    id: "witness-face-narrowed-back-to-credential-pages",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把 D-11 的取值域从整本台账退回凭证页 ⇒ 判卷自己那两条（整本 2 条红／凭证面 1 条红）与门里那条分母等式当场红；" +
-      "普通页点名的证人从此又没人守——这正是第 289 页宽分面那 15 条老账的来源",
-    apply: (s) => s.replace("witnessPages = ledgerPages(ledgerText, ANY_PAGE_HEAD);", "witnessPages = credentialPages(ledgerText);"),
-    expectFail: "接线：门真的调这条判据",
-  },
 
   /* ── 第 273 页：把「实测 <1.5s 全进」这条线接成判据（取料＝入库的那趟全表日志）。两支各钉一半。 ── */
-  {
-    id: "certface-webfetch-gate-row-dropped",
-    src: "scripts/gate-manifest.ts",
-    test: "tests/cert-gate-face.test.ts",
-    desc: "把这道按线买进来的门摘掉 ⇒ 「线内的全进」又变回只对熟门生效的散文，" +
-      "而它当初被挡在外面的理由（本轮没量过）已经被那趟跑掉了",
-    apply: (s) => s.replace('  { name: "web-fetch-check", budgetMs: 1200 },', "  "),
-    expectFail: "实测在这条线内的门不许留在认证门面外",
-  },
-  {
-    id: "certface-webfetch-budget-under-measured",
-    src: "scripts/gate-manifest.ts",
-    test: "tests/cert-gate-face.test.ts",
-    desc: "这道门的预算被写到实测以下（568ms → 400ms）⇒ 认证门面开始拿一次读数当上限，" +
-      "本机负载一动就冒出「超预算」的假红；这支钉的是买进门面时那个数是**真测的**、预算按两倍档留",
-    apply: (s) => s.replace('"web-fetch-check", budgetMs: 1200', '"web-fetch-check", budgetMs: 400'),
-    expectFail: "实测在这条线内的门不许留在认证门面外",
-  },
 
   /* ── 第 227 页（#32）：D-5 的台账 sha 面。四支各钉一种坏法：不查可达、形状修法没接、0 条读成绿、豁免不报 stale。 ── */
-  {
-    id: "docscheck-ledger-reachability-not-checked",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "可达那一格不查 ⇒ 台账里每一条真 sha 都被报成悬空（红海），而红海的下一站就是「把这条门关掉」。" +
-      "这条面存在的意义正是「几百条引用第一次有证人」，它自己必须先不误伤",
-    apply: (s) => s.replace("    if (map.get(t.sha) === true) continue;\n", ""),
-    expectFail: "可达不报；不可达且没有豁免 ⇒ 红，且 detail 带行号与 sha",
-  },
-  {
-    id: "docscheck-ledger-equals-prefix-shape-dropped",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "`=` 前缀那一格撤掉 ⇒ `--budget-ms=2400000` 这类数字又回到候选里。修法选**形状**而不是往豁免里塞一条：" +
-      "豁免名单是「别的种类的对象」，数字不是（把误伤登记进豁免＝下一位读者以为真有假 sha）",
-    apply: (s) => s.replace("|[^0-9a-zA-Z=])", "|[^0-9a-zA-Z])"),
-    expectFail: "形状修法：跟在 `=` 后面的数字不算候选",
-  },
-  {
-    id: "docscheck-ledger-empty-face-reads-as-green",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "抽到 0 条候选被读成「这一格没问题」⇒ 正则一坏、台账一改名，整条门就静默消失" +
-      "（规则 261：尺的「读不到」与「没有问题」不许同形）",
-    apply: (s) => s.replace("  if (toks.length === 0) {", "  if (toks.length < 0) {"),
-    expectFail: "抽到 0 条候选同样记未检",
-  },
-  {
-    id: "docscheck-ledger-waiver-stale-unreported",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "不再命中的豁免不报 ⇒ 名单会烂在这儿，而下一位读者拿它当「这里曾有假 sha」的证据。" +
-      "与 LEGACY_WAIVERS 同规矩：豁免**只准调低**，不再命中就该被点名（规则 235）",
-    apply: (s) => s.replace("    if (!found.has(sha)) out.push(", "    if (false) out.push("),
-    expectFail: "豁免只挡名单里那三个",
-  },
 
   /* ── 第 228 页（#46）：D-9 凭证页 ↔ 取料面对账。三支各钉一种坏法：数位边界退化成 includes、未检那档被当成"没有豁免要用"、
       「找到」那个判据反过来。 ── */
-  {
-    id: "docscheck-cred-number-boundary-degrades-to-includes",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "数位边界退化成 `includes` ⇒ 「241」在「2410」里也算找到：本笔第一版就踩了这一格，" +
-      "三条本该登记为不可回查的读数被判成「已入库」，于是豁免反被报成 stale——**假红指错了方向**。" +
-      "第 266 页把回查端换成语境式集合后，这条针脚跟着实现改指到「判定那一行」（旧写法整段已不在盘上＝阻断，规则 229）；" +
-      "危害形状不变，而且现在它还替「散文顶住读数」那一半作证。",
-    apply: (s) => s.replace("      const sourced = found.has(num);", "      const sourced = face.includes(num);"),
-    expectFail: "数位边界：面里只有 2410 时",
-  },
-  {
-    id: "docscheck-cred-face-keeps-ansi-escape-codes",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "取料面不剥 ANSI ⇒ 真机汇总行（转义序列正夹在关键词与数字之间）被判成悬空：这是假红海，" +
-      "而它上一次以相反方向出现过——同一份输出在 TERM=dumb 下绿、在裸跑下红（lib/vitest-summary 的头注释就是证人）",
-    apply: (s) => s.replace("  const clean = stripAnsi(face);", "  const clean = face;"),
-    expectFail: "回查端与抽取端同一把谓词：带 ANSI 的真汇总行要算找到，散文里出现同一个数不算",
-  },
-  {
-    id: "docscheck-cred-context-reads-whole-match-not-capture",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把集合里存的东西从捕获组换成整条匹配 ⇒ 面里存的是「Test Files 253 passed」这种整句，" +
-      "读数 253 永远不在集合里：这一格从此只会在每条真原文上报红（红海的下一次反应是关掉它）",
-    apply: (s) => s.replace("out.add(m[1]!);", "out.add(m[0]);"),
-    expectFail: "点了名且数在面里 ⇒ 可比对计数涨、零红",
-  },
-  {
-    id: "docscheck-cred-predicate-computed-but-not-attached",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "谓词算出来了却不接进判定（喂一个空集合）⇒ 每条点名的读数都悬空、每一页都红，" +
-      "而『零红』那一半的证人必须在这儿翻过来——只印不接的尺在本仓已咬过两次（规则 230/246）。" +
-      "第 269 页把这句从整块文本换成按文件并集，针脚跟着实现走（规则 229），判定语义没变",
-    apply: (s) => s.replace("    const found = new Set<string>(perFile.flatMap((f) => [...f.nums]));", "    const found = new Set<string>();"),
-    expectFail: "点了名且数在面里 ⇒ 可比对计数涨、零红",
-  },
 
   /* ── 第 269 页：D-9 的回查端从前只问「数在不在面上」，不问「是谁替它作的证」。
      现读把这条差别量出来了：179 个可比对读数里 8 对的证人属于**别的一趟**（第 255 页声称认证 `10bf910`，
      可它点名的目录里唯一的日志印的是 `目标提交：3b3d001`）。六支各钉一种坏法：
      身份比对被恒真／第三态并进弱证／帽比较 off-by-one／身份表少一种形状／页侧 sha 不接／那列被印成常数。 ── */
-  {
-    id: "docscheck-cred-weak-identity-comparison-cleared",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把「证人那一趟属不属于本页」的比对换成恒不成立 ⇒ 再也没有弱证，" +
-      "别趟的日志只要数值撞对就能替本页作证（这一格从此永远绿，而它防的就是第 255 页那种错指）。" +
-      "第 270 页这条判断被提到分支最前面（强证先放行），针脚跟着走（规则 229）",
-    apply: (s) => s.replace("        if (identified.some((f) => f.runs.some((r) => p.shas.includes(r)))) {", "        if (false) {"),
-    expectFail: "弱证三态：证人身份与本页对上＝强证；对不上＝弱证并点名文件与那一趟；证人没有身份行＝第三态",
-  },
-  {
-    id: "docscheck-cred-weak-no-identity-folded-into-weak",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把第三态那个条件的 `||` 换成 `&&` ⇒ 「既有别趟原文、又有没印身份的原文」这种混合面从『无从判』掉进弱证，" +
-      "帽被非缺陷灌满、真错指反而被淹没（第 270 页现读：8 对里有 3 对是混合面）。" +
-      "第 269 页那支钉的是 `weakUnjudged++` 那一行，本行形状变了 ⇒ 针脚跟着走（规则 229）",
-    apply: (s) => s.replace("        } else if (identified.length === 0 || witnesses.length > identified.length) {", "        } else if (identified.length === 0 && witnesses.length > identified.length) {"),
-    expectFail: "弱证不许过度主张：面上既有别趟的原文、也有没印身份行的原文 ⇒ 这一格算『无从判』",
-  },
-  {
-    id: "docscheck-cred-weak-cap-raised-silently",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把弱证帽从现调解大（0 → 1）而不新点名任何一条跨趟引用 ⇒ 可比对那一半照旧绿，" +
-      "而这把尺从此允许下一页再塞一条" +
-      "「数对上了、证人不是那一趟」。降帽必须同时动这条锚点（规则 229：这一格刻意不允许悄悄动）",
-    apply: (s) => s.replace("export const CRED_WEAK_WITNESS_CAP = 0;", "export const CRED_WEAK_WITNESS_CAP = 1;"),
-    expectFail: "真仓：未点名页数跟着现读走——涨了要红，凭空把帽调低也要红（只有真把页点名了才允许降）",
-  },
 
   /* ── 第 271 页：D-9 的「未点名」那一档拆成两态——可行动（没点名也没登记，受帽管）与已登记（工件当年没入库，逐页带理由）。
      混着一个数写了几十笔，代价是"未检"永远降不到 0：谁都不知道剩下的到底是能补的还是补不了的。
      五支各钉一种坏法：登记没把页挪走／stale 两半之一不查／理由长度不执法／返回体丢格子／那列印成常数。 ── */
-  {
-    id: "docscheck-cred-page-registration-not-splitting",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "登记表读到了却不分叉（恒走『可行动』那一支）⇒ 9 页登记永远算在未点名帽上，这一格清零之后再也降不回来，" +
-      "而下一位只会去把帽调大",
-    apply: (s) => s.replace("      if (p.key in pageWaivers) {", "      if (false) {"),
-    expectFail: "未点名要拆两态：登记过的页离开『可行动』，没登记的才受帽管",
-  },
-  {
-    id: "docscheck-cred-page-stale-named-not-checked",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "登记页后来自己点名了目录，这条 stale 不查 ⇒ 登记表只进不出，日后变成第二本没人对的旧账（规则 302 双向钉）。" +
-      "第 275 页跟着实现改了指针：那一行从 `namedKeys.has(key)` 换成两个计数的等式（同号两页时 Set 会替另一页说话）",
-    apply: (s) => s.replace("    if (total > 0 && named === total) {", "    if (false) {"),
-    expectFail: "页级登记的两半 stale 都要出声：这页真点名了目录、或整段没了；理由太短也算没登记",
-  },
   /* ── 第 275 页：读数面长出「门自己印的那一行」两式，页 key 的 stale 换成按页计数。三支各钉一种坏法。 ── */
-  {
-    id: "docscheck-cred-face-drops-the-two-new-patterns",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把新纳的两式之一摘掉 ⇒ 我在凭证里写「可比对 214 → 222 个读数」这类**推出来的分母**又没人查了" +
-      "（本笔的动因就是我自己两天里三次把这行的数写成推的：111／222／116，现读 110／221／114）",
-    apply: (s) => s.replace("  /可比对 (\\d+) 个读数/u,\n", ""),
-    expectFail: "新增那两式要真有分辨力：页里的『可比对 N 个读数』在点名的面上找不到原文就红",
-  },
-  {
-    id: "docscheck-cred-collision-stale-uses-any-named",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把 stale 条件写成『该 key 下任意一页点了名』⇒ 同号两页时，真凭证页一点名就把落地页那条登记判死，" +
-      "而那页压根没点名任何目录——这条登记被删之后，那一页就直接落进受帽管的『未点名页』",
-    apply: (s) => s.replace("named === total", "named > 0"),
-    expectFail: "同一 key 有两页时，登记只在『每一页都点了名』时才算过期",
-  },
-  {
-    id: "docscheck-cred-page-reason-length-not-enforced",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "理由长度不执法 ⇒ 『逐页带理由』退化成『逐页写个词』，登记就能拿来躲红而不是承认失检",
-    apply: (s) => s.replace("    if (reason.trim().length < CRED_PAGE_WAIVER_MIN_REASON_CHARS) {", "    if (false) {"),
-    expectFail: "页级登记的两半 stale 都要出声：这页真点名了目录、或整段没了；理由太短也算没登记",
-  },
-  {
-    id: "docscheck-cred-registered-not-returned",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "算出来了却不返回（给空数组与 0）⇒ 门那一步印不到这一格，两态重新混成一个数",
-    apply: (s) => s.replace("registeredPages: [...registeredPageKeys], registeredReadings,", "registeredPages: [], registeredReadings: 0,"),
-    expectFail: "未点名要拆两态：登记过的页离开『可行动』，没登记的才受帽管",
-  },
-  {
-    id: "docscheck-cred-registered-print-pinned-to-zero",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "汇总行把『已登记不可回查』那列印成常数 0 ⇒ 判定还在跑、登记表烂掉也没人看见（给人看的那一行也要有证人，规则 206/253）",
-    apply: (s) => s.replace("｜已登记不可回查 ${String(cred.registeredPages.length)} 页／", "｜已登记不可回查 ${String(0)} 页／"),
-    expectFail: "接线：主段把「未点名页」连同帽一起印出来，且判定真拿帽去比（只算不印＝这格永远没人看）",
-  },
-  {
-    id: "docscheck-cred-weak-cap-comparison-offbyone",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "弱证帽的比较从「超出」改成「达到」⇒ 现读那一格永远红，下一位只会去把帽调大或把门关掉",
-    apply: (s) => s.replace("  if (weak.length > weakCap) {", "  if (weak.length >= weakCap) {"),
-    expectFail: "弱证帽只在超出时出声，且 detail 点名是哪一页、哪个数、哪份证人",
-  },
-  {
-    id: "docscheck-cred-run-sha-tree-form-not-registered",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "身份表里删掉 `已核：TREE=` 那一行 ⇒ 只有汇总行没有「目标提交」的工件一律被读成「没有身份行」，" +
-      "弱证那一档当场退化成 0，而这正是第 255 页那类日志的形状",
-    apply: (s) => s.replace("  /已核：TREE=([0-9a-f]{7,40})/u,\n", ""),
-    expectFail: "身份只认门自己印的两行结构化形状（带 ANSI 也要认）；散文里提到 sha 不算身份",
-  },
-  {
-    id: "docscheck-cred-page-shas-derived-but-not-attached",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "页侧提交号抽出来却不挂进返回的页对象（给空数组）⇒ 每一页的证人身份都「对不上」，" +
-      "强证那一半永远没有证人，帽会被自己的存量顶穿（派生完不接线＝第二个注入面，规则 330）",
-    apply: (s) => s.replace("    const shas = [...new Set([...body.matchAll(/\\b([0-9a-f]{7,40})\\b/gu)].map((m) => m[1]!.slice(0, 7)))].sort();", "    const shas: string[] = [];"),
-    expectFail: "页侧提交号从段体抽：本笔那个要进集合，日期与短 token 不算",
-  },
-  {
-    id: "docscheck-cred-weak-print-pinned-to-zero",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "汇总行把弱证那列印成常数 0 ⇒ 判定还在跑、门照退红，但人读到的那一格永远是「没事」" +
-      "（本仓老事故：汇总行不等于退出码，给人看的那一行也要有证人，规则 206/253）",
-    apply: (s) => s.replace("｜弱证 ${String(cred.weak.length)} 对（帽", "｜弱证 ${String(0)} 对（帽"),
-    expectFail: "接线：主段把「未点名页」连同帽一起印出来，且判定真拿帽去比（只算不印＝这格永远没人看）",
-  },
-  {
-    id: "docscheck-cred-wallclock-form-not-registered",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "新形状没登记进抽取表 ⇒ 门自己报的那一格永远进不了「可比对」，凭证里那句墙钟还是手抄的（第 266 页那支严格式同族）",
-    apply: (s) => s.replace("  " + regexSource("本趟墙钟 ([0-9]+(?:\\.[0-9]+)?)s", "u") + ",\n", ""),
-    expectFail: "严格式认「本趟墙钟」那一档：门自己报的那一格要能进对账面，散文里说墙钟不算（第 267 页）",
-  },
-  {
-    id: "docscheck-cred-unnamed-face-forgets-waivers",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "未点名那一档跳过页却不忘记豁免 ⇒ 迁移前的老页同时落进「未检」与「豁免已不再命中」，" +
-      "两句话互相打脸：一边说「这格没看」，一边说「你登记的东西没用了」（规则 239/261）。" +
-      "第 271 页那一支从行内长成了带两态分叉的块，`unverifiable()` 单独成行 ⇒ 针脚跟着走（规则 229）",
-    apply: (s) => s.replace("      unverifiable();", "      void 0;"),
-    expectFail: "页没点名目录＝未检",
-  },
-  {
-    id: "docscheck-cred-found-check-inverted",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把「在取料面里找到」那个判据反过来 ⇒ 有原文的读数全被报成悬空、没原文的全放过：这条门从此只会喊狼，" +
-      "而红海的下一次反应是把它关掉。所以正相那一半（对得上＝零红）必须有独立用例钉。" +
-      "第 269 页那句从 `if (sourced) continue;` 长成了带弱证分类的块，针脚跟着实现走（规则 229）",
-    apply: (s) => s.replace("      if (sourced) {", "      if (!sourced) {"),
-    expectFail: "点了名且数在面里 ⇒ 可比对计数涨、零红",
-  },
 
   /* ── 第 265 页（D-9 第四档）：凭证页「未点名取料目录」按页记名＋帽；以及严格式认 vitest 的列对齐形状。
       这一族要防的事故是**凭证页自己没被核过而门照印红 0**：本会话三笔凭证（262/263/264）各带 8/6/6 条读数、
@@ -1291,77 +594,6 @@ export const MUTATIONS = [
       另一支防的是抽取端的空格形状：vitest 汇总行按列对齐印两个空格，从前正则写死一个 ⇒ 真读数一条抽不到。
       `cred: ReturnType<typeof checkCredentialSources>` 那一格**没有锚点**：它是类型面的账，
       锚点吃不到字节（本笔实现就是这么被 tsc 抓的——vitest 全绿、tsc 报 `unnamedPages` 不存在），观测者＝typecheck 门。 ── */
-  {
-    id: "docscheck-cred-unnamed-pages-not-collected",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "未点名那一档只累加条数、不记页名 ⇒ 「哪几页没点名」永远查不出来，帽也无从比（本笔之前正是这个形状：三页凭证安静地整页失检）",
-    apply: (s) => s.replace("unnamedPageKeys.add(p.key);", "if (false) unnamedPageKeys.add(p.key);"),
-    expectFail: "未点名要按页记名：同一页的两个段合成一页，点名的页不许混进这一档",
-  },
-  {
-    id: "docscheck-cred-unnamed-cap-comparison-offbyone",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把「超出帽」写成「达到帽」⇒ 登记那一格当场红，帽再也无法等于现读；于是唯一的反应是把它调大，棘轮反过来涨",
-    apply: (s) => s.replace("if (unnamedPageKeys.size > cap) {", "if (unnamedPageKeys.size >= cap) {"),
-    expectFail: "帽只在超出那一格出声：等于现读不红、多一页就红，且 detail 点名是哪一页",
-  },
-  {
-    id: "docscheck-cred-unnamed-cap-raised-silently",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "把帽从现读调大（0 → 1）而不点名任何一页 ⇒ 读数与帽脱钩，这一格从此可以无限装新失检的凭证页。" +
-      "历次降帽这条针脚都同笔跟着走：第 268 页 11 → 9（两页真点名）、第 271 页 9 → 0（九页逐页登记）——" +
-      "这一格刻意不允许悄悄动，降帽必须同时改这条锚点（规则 229）。",
-    apply: (s) => s.replace("export const CRED_UNNAMED_PAGE_CAP = 0;", "export const CRED_UNNAMED_PAGE_CAP = 1;"),
-    expectFail: "真仓：未点名页数跟着现读走——涨了要红，凭空把帽调低也要红（只有真把页点名了才允许降）",
-  },
-  {
-    id: "docscheck-cred-strict-space-pinned-to-one",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "严格式把 Test Files 后面的空格写死成一个 ⇒ vitest 真机印的两个空格抽不到数，读数只能靠回查端的裸数位边界偶然兜住（本笔现读：4 条）",
-    apply: (s) => s.replace("/Test Files\\s+(\\d+) passed/u,", "/Test Files (\\d+) passed/u,"),
-    expectFail: "严格式要认 vitest 的列对齐形状：两个空格与一个空格的汇总行都得抽到数",
-  },
-  {
-    id: "docscheck-cred-return-drops-unnamed-pages",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "算出来了却不返回（从返回体里丢掉这一格）⇒ 门那一步拿到 undefined，按页那一档当场消失，条数那一档照印不误。" +
-      "第 269 页返回体长出 weak／weakUnjudged、第 271 页又长出 registeredPages／registeredReadings，" +
-      "针脚跟着换行（规则 229）；丢 unnamedPages 这一半的坏法不变",
-    apply: (s) => s.replace("return { findings: out, checked, unmatched, unnamed, unnamedPages: [...unnamedPageKeys], registeredPages: [...registeredPageKeys], registeredReadings, weak, weakUnjudged };", "return { findings: out, checked, unmatched, unnamed, registeredPages: [...registeredPageKeys], registeredReadings, weak, weakUnjudged };"),
-    expectFail: "未点名要按页记名：同一页的两个段合成一页，点名的页不许混进这一档",
-  },
-  {
-    id: "docscheck-cred-print-drops-cap-column",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "汇总行只印页数、不印帽（或整列不印）⇒ 读数没有对照物，「11 页」到底是存量还是新账没人看得出来（规则 262/291）",
-    apply: (s) => s.replace("页（帽 ${String(CRED_UNNAMED_PAGE_CAP)}，只准调低）", "页"),
-    expectFail: "接线：主段把「未点名页」连同帽一起印出来，且判定真拿帽去比（只算不印＝这格永远没人看）",
-  },
-  {
-    id: "evidence-runner-missing-config-exits-zero",
-    src: "scripts/evidence-typecheck-check.ts",
-    test: "tests/evidence-typecheck.test.ts",
-    desc: "取不到 `tsconfig.evidence.json` 时退 0 ⇒ 这一格压根没跑被 CI 读成「跑了且干净」；" +
-      "而门自己的取料口径如果只存在于 /tmp 的一条命令里，仓内就没有任何证人能发现它没了。" +
-      "这一支与上面那支的坏法不同：上面是判定算错，这里是**尺没上架**",
-    apply: (s) => s.replace("process.exit(1);", "process.exit(0);"),
-    expectFail: "口径文件取不到 ⇒ 出声且非零，不许读成干净",
-  },
-  {
-    id: "evidence-runner-unknown-flag-passed-through",
-    src: "scripts/evidence-typecheck-check.ts",
-    test: "tests/evidence-typecheck.test.ts",
-    desc: "认不出的开关被放行 ⇒ 拿默认口径去量另一件事（本仓 `--budget-ms=` 那一族拒收的同款理由：给了参数却当成没给）。" +
-      "门不收参数是**当前**事实，写成拒收是为了将来加参数时不会静默降级；这一支翻红时说明拒收面漏了",
-    apply: (s) => s.replace("if (extra.length > 0) {", "if (extra.length > 1) {"),
-    expectFail: "拼错的开关 ⇒ 退 2 并点名，不许当成「没给参数」拿默认口径跑",
-  },
   {
     id: "map-ruler-exit-not-wired",
     src: "scripts/probe-locate-recall.ts",
@@ -1836,63 +1068,7 @@ export const MUTATIONS = [
     expectFail: "命令抽取的形状：--filter 给对，裸 pnpm 不把开关当脚本",
   },
   // ---- 2026-10-05：#61 第二半（台账分页 + dated 目录名）随判卷同笔配的锚点 ----
-  {
-    id: "ledger-page-seam-back-to-h3-only",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "分页缝退回只认 `^### ` ⇒ 第 308 页起那几十条 `## … 第 N 页` 整段落进上一条 h3 的体里，"
-      + "key 还顶着别人的页号（第 350 页现读：一把伪页挂着 118 条 refs，谁的读数都能在别人的面里找到归宿）",
-    apply: (s) => s.replace('export const PAGE_HEAD_RE = /^(?:### |## 20\\d\\d-\\d\\d-\\d\\d · 第 \\d+ 页)/u;', 'export const PAGE_HEAD_RE = /^### /u;'),
-    expectFail: "h2 两页 ⇒ 两条页（从前只认 `^### ` 时它们整段落进别人的体里，key 还是上一条 h3 的）",
-  },
-  {
-    id: "dated-dir-hhmm-truncated-again",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "dated 目录名的 `-HHMM` 又不要了 ⇒ `head-cert-<rev>-<date>-<HHMM>` 被截断成不含时刻的目录，"
-      + "那种目录根本不在盘上 ⇒ 读数退成「取不到」（而红的条数照旧 0，是**假绿**形状，第 349 页那条）",
-    // 针脚必须比 `(?:-\d{4})?` 长：那个片段在本文件里命中 2 处（正则一处 ＋ 讲它的注释一处），
-    // 单用它就落进「待复认」那一档——本仓的自指族（规则 236），实测当场复现。
-    apply: (s) => s.replace("\\d{4}-\\d{2}-\\d{2}(?:-\\d{4})?)/gu", "\\d{4}-\\d{2}-\\d{2})/gu"),
-    expectFail: "两种形状各钉一条：普通 `outputs/<主题>-<date>/` 与 `head-cert-<rev>-<date>-<HHMM>`",
-  },
   // ---- 2026-10-07 第 413 页：D-13（页号唯一面）随判卷同笔配的锚点 ----
-  {
-    id: "d13-collision-detector-neutered",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "撞号那一半恒不报 ⇒ 台账再多几十个「同一天两位作者各写一遍第 N 页」，门照印「新撞的 0 个」。" +
-      "本条的动因就是现读那 106 个重复号：引用老页时得靠猜是哪一页",
-    apply: (s) => s.replace("    if (c <= 1 || legacy.includes(key)) continue;", "    if (true) continue;"),
-    expectFail: "两张同名页标题报一条；只有一张时一条不红（别把正常的页也喊成撞）",
-  },
-  {
-    id: "d13-title-anchor-dropped",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "取号式丢掉行首锚定（变成「标题里任何位置出现 第 N 页 都算一页」）⇒ 小节头只要正好顶着页号，" +
-      "就既虚增 titles 又凭空造出一个撞号；而 D-13 的存在理由正是「页号是引用单位」这件事不能被段落标签污染",
-    apply: (s) => s.replace("const PAGE_TITLE_NUMBER_RE = /^20\\d\\d-\\d\\d-\\d\\d · 第 (\\d+) 页/u;", "const PAGE_TITLE_NUMBER_RE = /第 (\\d+) 页/u;"),
-    expectFail: "小节头正好以页号开头不算第二页：按标题形状取号，不吃 key 的退化路径",
-  },
-  {
-    id: "d13-stale-registration-silent",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "登记表不再命中时不出声 ⇒ 有人重编号一页之后登记还留着，水位只减不查就烂在这儿，" +
-      "而「净零交换」（销掉一条存量同时新撞一个号）也一起被放过（D-10 为同一件事换成集合登记）",
-    apply: (s) => s.replace("  for (const key of legacy) {\n    if ((counts.get(key) ?? 0) > 1) continue;", "  for (const key of []) {\n    if ((counts.get(key) ?? 0) > 1) continue;"),
-    expectFail: "登记是集合不是豁免：命中登记不红，登记不再命中要点名该删",
-  },
-  {
-    id: "d13-page-face-not-the-shared-one",
-    src: "scripts/docs-check.ts",
-    test: "tests/docs-check.test.ts",
-    desc: "调用点不再吃 D-11 那批页（传空数组或自己重算一份）⇒ 这把尺的分母与门的分母分家，" +
-      "而「面为空照样绿」正是本仓最忌的假绿形状（第 392 页第 9 条同族）",
-    apply: (s) => s.replace("pageNum = checkPageNumberUniqueness(witnessPages);", "pageNum = checkPageNumberUniqueness([]);"),
-    expectFail: "接线：门吃的是 D-11 那批页（`witnessPages`），不在这里重算一份分页面",
-  },
   {
     id: "trace-name-rule-second-source",
     src: "scripts/gym-draft.ts",

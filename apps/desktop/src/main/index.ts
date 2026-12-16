@@ -7,7 +7,7 @@ import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type The
 import { windowVibrancyOptions } from "./window-vibrancy";
 import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, runNotificationTarget, shouldNotifyRunSettled } from "./run-notification";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -18,7 +18,7 @@ import { handleAttachmentThumb } from "./thumb";
 import type { InvokeChannel, PushChannel } from "./channels";
 // SEMA §3.5/§12：IPC_PROTOCOL_VERSION 是本文件从协议面取的唯一**值**（其余全 type import）——
 // wired 表的 protocolVersion 行把它递给 renderer 比对构建期注入的期望版本。
-import { IPC_PROTOCOL_VERSION, type AddProjectInput, type SessionQueueEntry, type SettingsMigrationSource } from "../../../../src/main/ipc-protocol";
+import { IPC_PROTOCOL_VERSION, type AddProjectInput, type SessionQueueEntry, type SettingsMigrationSource, type ShareExportRequest, type ShareImportRequest } from "../../../../src/main/ipc-protocol";
 // M3 终审 Critical 修复：澄清/方案两卡自 M2 起端到端死路（wired 表漏行 ⇒ renderer 调用即
 // reject「No handler registered」）。与 decide 同式——main 进程 import core 出口后直调，
 // 不经 kernel-host 转手（两出口本就是为 IPC 处理函数而生的单例缝，见 agent-runner 各自头注）。
@@ -44,7 +44,8 @@ import {
   serveScheduler,
 } from "../../../../src/main/agent-runner";
 import { suggestNextMessage } from "../../../../src/main/suggest-next";
-import { BotTeamRegistry, defaultBotsRegistryPath } from "../../../../src/main/bot-registry";
+import { BotTeamRegistry, defaultBotsRegistryPath, type UpsertBotInput, type UpsertTeamInput } from "../../../../src/main/bot-registry";
+import { SHARE_MAX_BYTES, ShareGrantStore, defaultShareGrantsPath, exportShareBundle, importShareBundle, previewShareExport, previewShareImport, type ShareBundle, type ShareBundleInput } from "../../../../src/main/share-bundle";
 import { SkillGraduationStore, defaultGraduatedSkillsRoot } from "../../../../src/main/evolve/skill-graduation";
 import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
@@ -362,6 +363,8 @@ const pluginInstallRegistry = new InstalledPluginRegistry(join(pluginDataRoot, "
 // v56：Bot/Team 注册表与毕业技能库与 CLI 共享同一数据根（DSH_APPDATA 或 ~/.config/cairn）。
 const botTeamRegistry = new BotTeamRegistry(defaultBotsRegistryPath());
 const skillGraduationStore = new SkillGraduationStore(defaultGraduatedSkillsRoot());
+// v57：分享访问授权账本（只存 token 哈希；与 Bot/技能库同一数据根）。
+const shareGrantStore = new ShareGrantStore(defaultShareGrantsPath());
 const pluginTrust = new TrustStore(effectivePluginTrustFile);
 const pluginInstallJobs = new PluginInstallJobManager({
   pluginDataRoot,
@@ -370,6 +373,135 @@ const pluginInstallJobs = new PluginInstallJobManager({
   currentAppVersion: app.getVersion(),
   beforeCommit: assertPluginMutationIdle,
 });
+
+
+// v57：脱敏分享（导出源 = 本地毕业工作流 + Bot/团队 + 调用方传入的产物；会话日志不在默认源内）。
+async function collectShareInput(request: ShareExportRequest): Promise<ShareBundleInput> {
+  const workflows: Record<string, unknown>[] = [];
+  for (const skill of await skillGraduationStore.listSkills()) {
+    const version = skill.versions[skill.latestVersion];
+    if (version === undefined) continue;
+    let body: string;
+    try {
+      body = await readFile(version.skillMdPath, "utf8");
+    } catch {
+      continue;
+    }
+    workflows.push({
+      id: skill.id,
+      name: skill.name,
+      description: skill.description,
+      version: version.version,
+      body: body.slice(0, 200_000),
+    });
+  }
+  return {
+    workflows,
+    bots: (await botTeamRegistry.listBots()) as unknown as Record<string, unknown>[],
+    teams: (await botTeamRegistry.listTeams()) as unknown as Record<string, unknown>[],
+    artifacts: Array.isArray(request.artifacts)
+      ? request.artifacts.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item))
+      : [],
+  };
+}
+
+async function applyImportedShare(bundle: ShareBundle): Promise<{
+  applied: { workflows: number; bots: number; teams: number; artifacts: number; sessions: number; skipped: number };
+  warnings: string[];
+}> {
+  const applied = { workflows: 0, bots: 0, teams: 0, artifacts: 0, sessions: 0, skipped: 0 };
+  const warnings: string[] = [];
+  const skip = (message: string): void => {
+    applied.skipped += 1;
+    if (warnings.length < 20) warnings.push(message);
+  };
+  for (const raw of bundle.workflows) {
+    const id = typeof raw.id === "string" ? raw.id.trim() : "";
+    const body = typeof raw.body === "string" ? raw.body : "";
+    if (id === "" || body.trim() === "") {
+      skip("工作流缺少 id/body");
+      continue;
+    }
+    try {
+      await skillGraduationStore.graduateSkill({
+        id,
+        body,
+        ...(typeof raw.name === "string" && raw.name.trim() !== "" ? { name: raw.name } : {}),
+        ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+        ...(typeof raw.version === "string" && raw.version.trim() !== "" ? { version: raw.version } : {}),
+        source: "manual",
+      });
+      applied.workflows += 1;
+    } catch (err) {
+      skip(`工作流 ${id} 导入失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  for (const raw of bundle.bots) {
+    if (typeof raw.name !== "string" || raw.name.trim() === "") {
+      skip("Bot 缺少 name");
+      continue;
+    }
+    const input: Record<string, unknown> = { name: raw.name };
+    if (typeof raw.id === "string" && raw.id !== "") input.id = raw.id;
+    if (typeof raw.handle === "string" && raw.handle !== "") input.handle = raw.handle;
+    if (typeof raw.role === "string" && raw.role !== "") input.role = raw.role;
+    if (raw.model === null || typeof raw.model === "string") input.model = raw.model;
+    if (Array.isArray(raw.allowedProjects) && raw.allowedProjects.every((v): v is string => typeof v === "string")) {
+      input.allowedProjects = raw.allowedProjects;
+    }
+    if (Array.isArray(raw.allowedTools) && raw.allowedTools.every((v): v is string => typeof v === "string")) {
+      input.allowedTools = raw.allowedTools;
+    }
+    if (typeof raw.memoryNamespace === "string" && raw.memoryNamespace !== "") input.memoryNamespace = raw.memoryNamespace;
+    if (typeof raw.budgetUsd === "number" && Number.isFinite(raw.budgetUsd)) input.budgetUsd = raw.budgetUsd;
+    if (typeof raw.paused === "boolean") input.paused = raw.paused;
+    try {
+      await botTeamRegistry.upsertBot(input as unknown as UpsertBotInput);
+      applied.bots += 1;
+    } catch (err) {
+      skip(`Bot ${raw.name} 导入失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  for (const raw of bundle.teams) {
+    if (typeof raw.name !== "string" || raw.name.trim() === "" || typeof raw.leadBotId !== "string" || raw.leadBotId === "") {
+      skip("Team 缺少 name/leadBotId");
+      continue;
+    }
+    const input: Record<string, unknown> = { name: raw.name, leadBotId: raw.leadBotId };
+    if (typeof raw.id === "string" && raw.id !== "") input.id = raw.id;
+    if (typeof raw.handle === "string" && raw.handle !== "") input.handle = raw.handle;
+    if (Array.isArray(raw.memberBotIds) && raw.memberBotIds.every((v): v is string => typeof v === "string")) {
+      input.memberBotIds = raw.memberBotIds;
+    }
+    if (typeof raw.budgetUsd === "number" && Number.isFinite(raw.budgetUsd)) input.budgetUsd = raw.budgetUsd;
+    if (typeof raw.paused === "boolean") input.paused = raw.paused;
+    try {
+      await botTeamRegistry.upsertTeam(input as unknown as UpsertTeamInput);
+      applied.teams += 1;
+    } catch (err) {
+      skip(`Team ${raw.name} 导入失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (bundle.artifacts.length > 0) {
+    const dir = join(app.getPath("userData"), "shared-artifacts");
+    try {
+      mkdirSync(dir, { recursive: true });
+      bundle.artifacts.forEach((raw, index) => {
+        const rawName = typeof raw.name === "string" && raw.name.trim() !== "" ? raw.name : `artifact-${String(index + 1)}`;
+        const base = rawName.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "").slice(0, 80) || `artifact-${String(index + 1)}`;
+        const fileName = base.endsWith(".json") ? base : `${base}.json`;
+        writeFileSync(join(dir, fileName), JSON.stringify(raw, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+        applied.artifacts += 1;
+      });
+    } catch (err) {
+      skip(`产物落盘失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if ((bundle.sessions?.length ?? 0) > 0) {
+    warnings.push(`分享包含 ${String(bundle.sessions?.length ?? 0)} 条已授权会话日志；当前仅预览，不自动导入`);
+  }
+  return { applied, warnings };
+}
 
 async function assertPluginMutationIdle(): Promise<void> {
   if (host.runningCount() > 0) {
@@ -894,6 +1026,116 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       typeof version === "string" && version !== "" ? version : undefined,
     ),
   rollbackGraduatedSkill: (id) => skillGraduationStore.rollback(String(id ?? "")),
+  // v57：脱敏分享（范围预览 → 导出/导入预览 → 导入；授权账本独立可撤销）。
+  sharePreview: async (request) => {
+    const req = (request ?? {}) as ShareExportRequest;
+    return previewShareExport(await collectShareInput(req), {
+      ...(Array.isArray(req.scopes) ? { scopes: req.scopes } : {}),
+      ...(Array.isArray(req.authorizedSessionIds) ? { authorizedSessionIds: req.authorizedSessionIds } : {}),
+    });
+  },
+  shareExport: async (request) => {
+    const req = (request ?? {}) as ShareExportRequest;
+    let grant: Awaited<ReturnType<ShareGrantStore["issue"]>> | null = null;
+    try {
+      const input = await collectShareInput(req);
+      const scopes = Array.isArray(req.scopes) ? req.scopes : undefined;
+      if (req.issueGrant === true) {
+        grant = await shareGrantStore.issue({ scopes: scopes ?? ["workflows", "bots", "artifacts"] });
+      }
+      const { json, preview } = exportShareBundle(input, {
+        ...(scopes !== undefined ? { scopes } : {}),
+        ...(Array.isArray(req.authorizedSessionIds) ? { authorizedSessionIds: req.authorizedSessionIds } : {}),
+        ...(grant !== null ? { grantId: grant.grant.id } : {}),
+      });
+      const name = `Cairn-share-${new Date().toISOString().slice(0, 10)}.json`;
+      const opts = {
+        title: "导出脱敏分享包",
+        defaultPath: join(app.getPath("downloads"), name),
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      };
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+      const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (r.canceled || r.filePath === undefined || r.filePath === "") {
+        if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
+        return { ok: false, canceled: true };
+      }
+      try {
+        writeFileSync(r.filePath, json, "utf8");
+      } catch (err) {
+        if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+      return { ok: true, path: r.filePath, preview, ...(grant !== null ? { grantToken: grant.token } : {}) };
+    } catch (err) {
+      if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
+  shareImportPreview: async (accessToken) => {
+    const opts = {
+      title: "选择 Cairn 分享包",
+      properties: ["openFile" as const],
+      filters: [{ name: "Cairn 分享包", extensions: ["json"] }],
+    };
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const source = picked.filePaths[0];
+    if (picked.canceled || source === undefined || source === "") return { ok: false, canceled: true };
+    try {
+      const info = await stat(source);
+      if (!info.isFile() || info.size > SHARE_MAX_BYTES) {
+        return { ok: false, path: source, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
+      }
+      const raw = await readFile(source, "utf8");
+      const grants = await shareGrantStore.loadState();
+      const preview = previewShareImport(raw, {
+        ...(typeof accessToken === "string" && accessToken !== "" ? { accessToken } : {}),
+        grants,
+      });
+      return preview.ok ? { ok: true, path: source, preview } : { ok: false, path: source, error: preview.error, preview };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
+  shareImport: async (request) => {
+    const req = (request ?? {}) as ShareImportRequest;
+    const source = typeof req.path === "string" ? req.path : "";
+    if (source === "") return { ok: false, error: "缺少分享包路径" };
+    try {
+      const info = await stat(source);
+      if (!info.isFile() || info.size > SHARE_MAX_BYTES) return { ok: false, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
+      const raw = await readFile(source, "utf8");
+      const grants = await shareGrantStore.loadState();
+      const result = importShareBundle(raw, {
+        ...(typeof req.accessToken === "string" && req.accessToken !== "" ? { accessToken: req.accessToken } : {}),
+        grants,
+        ...(Array.isArray(req.scopes) ? { scopes: req.scopes } : {}),
+      });
+      if (!result.ok) return { ok: false, error: result.error, preview: result.preview };
+      const { applied, warnings } = await applyImportedShare(result.bundle);
+      return { ok: true, preview: result.preview, applied, ...(warnings.length > 0 ? { warnings } : {}) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
+  shareGrants: async () => {
+    try {
+      return { ok: true, grants: await shareGrantStore.list() };
+    } catch (err) {
+      return { ok: false, grants: [], error: err instanceof Error ? err.message : String(err) };
+    }
+  },
+  shareRevokeGrant: async (tokenOrId) => {
+    const needle = typeof tokenOrId === "string" ? tokenOrId.trim() : "";
+    if (needle === "") return { ok: false, error: "缺少访问令牌或授权 id" };
+    try {
+      const grant = await shareGrantStore.revoke(needle);
+      return grant === null ? { ok: false, error: "未找到对应分享授权" } : { ok: true, grant };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
   // 技能正文（§8 #15）：同上按显式工作区读取。
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());

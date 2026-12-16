@@ -10,20 +10,22 @@ export interface UpdateManifest {
   version: string;
   url: string;
   notes?: string;
+  /** 可选归档 SHA-256（64 位十六进制）：下载后先验内容再进暂存区。 */
+  sha256?: string;
 }
 
 /** manifest 的已知字段 = UpdateManifest 的键，且只有这些键。
  *  写成「必须填满的 Record」而不是手抄一份字符串数组：少一个键、多一个键都在编译期红。
  *  原来那里另列了一份名单——给契约加字段的人只会改 interface，于是新字段被当场判成
  *  「未知字段」整条拒收（名单与契约分家的标准下场）。 */
-const MANIFEST_FIELD_KEYS: Record<keyof UpdateManifest, true> = { version: true, url: true, notes: true };
+const MANIFEST_FIELD_KEYS: Record<keyof UpdateManifest, true> = { version: true, url: true, notes: true, sha256: true };
 const MANIFEST_FIELDS: ReadonlySet<string> = new Set(Object.keys(MANIFEST_FIELD_KEYS));
 
 export type UpdateCheckResult =
   | { state: "unconfigured" }
   | { state: "error"; message: string }
   | { state: "up-to-date"; currentVersion: string; manifestVersion: string }
-  | { state: "available"; currentVersion: string; version: string; url: string; notes?: string };
+  | { state: "available"; currentVersion: string; version: string; url: string; notes?: string; sha256?: string };
 
 /** 三段 semver 严格解析（/^\d+\.\d+\.\d+$/，禁前导段缺失/多余/非数字）。 */
 export function parseSemver(v: string): [number, number, number] | null {
@@ -109,11 +111,17 @@ export async function checkUpdate(opts: {
     if (typeof m.url !== "string" || m.url.trim() === "") {
       return { state: "error", message: "manifest.url 缺失（下载页地址）" };
     }
+    if (m.sha256 !== undefined) {
+      if (typeof m.sha256 !== "string" || !/^[0-9a-fA-F]{64}$/.test(m.sha256.trim())) {
+        return { state: "error", message: "manifest.sha256 不是 64 位十六进制" };
+      }
+    }
     // 验过形状就落成契约类型：下游只可能拿到 UpdateManifest，不会再出现「字段名两处各写一份」
     const manifest: UpdateManifest = {
       version: m.version,
       url: m.url,
       ...(typeof m.notes === "string" ? { notes: m.notes } : {}),
+      ...(typeof m.sha256 === "string" ? { sha256: m.sha256.trim().toLowerCase() } : {}),
     };
     const cmp = compareSemver(manifest.version, opts.currentVersion);
     if (cmp === null) return { state: "error", message: "版本比对失败（当前版本 " + opts.currentVersion + " 非三段 semver）" };
@@ -124,6 +132,7 @@ export async function checkUpdate(opts: {
       version: manifest.version,
       url: manifest.url,
       ...(typeof manifest.notes === "string" ? { notes: manifest.notes } : {}),
+      ...(typeof manifest.sha256 === "string" ? { sha256: manifest.sha256 } : {}),
     };
   } finally {
     guard.dispose();

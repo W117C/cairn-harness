@@ -31,6 +31,7 @@ import { AddProjectMenu } from "./AddProjectMenu";
 import { SessionFilterMenu } from "./SessionFilterMenu";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarModals";
 import { BotTeamSection } from "./BotTeamSection";
+import { ShareSection } from "./ShareDialog";
 export { ProjectSettingsDialog };
 import { toast } from "../toast";
 import "./sidebar-filter.css";
@@ -549,6 +550,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
       </div>
 
       <BotTeamSection />
+      <ShareSection />
 
       {/* 侧栏会话搜索（2026-10-27 收口）：默认只保留顶栏图标，点击展开；有内容才显示清空钮。
           Esc 两级语义：有字先清空，空着再收起并把焦点还给入口。

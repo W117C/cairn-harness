@@ -54,9 +54,11 @@ pnpm --filter cairn-desktop smoke
 node apps/desktop/scripts/package.mjs --out apps/desktop/release-$(date +%Y%m%d)
 ```
 
-产物含 `Cairn.app`、`Cairn.dmg`（`hdiutil` 不可用时回退 `Cairn-macOS.zip`）、`build-info.json`
-（版本、lock 哈希、`packagedSmoke: passed`、签名方式、构建时间）。DMG 内是 `Cairn.app` +
-`Applications` 快捷方式与安装说明。当前为 `ad-hoc` 封装，暂不做 Developer ID 签名或 Apple 公证；
+产物含 `Cairn.app`、`Cairn.dmg`（`hdiutil` 不可用时回退 `Cairn-macOS.zip`）、`release.json`、
+`SHA256SUMS` 与 `build-info.json`（版本、lock 哈希、`packagedSmoke: passed`、签名方式、构建时间）。
+DMG 内是 `Cairn.app` + `Applications` 快捷方式与安装说明。默认仍为 `ad-hoc` 封装；
+维护者可设置 `CAIRN_SIGN_IDENTITY` 走 Developer ID 签名，并设置 `CAIRN_NOTARY_KEYCHAIN_PROFILE`
+或 `CAIRN_APPLE_ID` 触发公证与 stapler（未设置时保持未公证的开发者预览）。
 首次打开说明见 [`docs/macos-trial.md`](docs/macos-trial.md)，打包细节见 [`docs/desktop-preview.md`](docs/desktop-preview.md)。
 
 发布更新清单：
@@ -65,11 +67,17 @@ node apps/desktop/scripts/package.mjs --out apps/desktop/release-$(date +%Y%m%d)
 node --import tsx scripts/update-manifest.ts \
   --version 0.2.0 \
   --url https://example.com/Cairn.dmg \
+  --sha256 <64位小写十六进制归档哈希> \
   --notes "桌面端 0.2.0" \
   --out update.json
 ```
 
-清单严格为 `{ version, url, notes? }`：version 必须三段 semver、url 必须 https。
+清单为 `{ version, url, notes?, sha256? }`：version 必须三段 semver、url 必须 https、
+`sha256` 可选（提供时校验 64 位十六进制）；带 `sha256` 的更新在暂存前校验归档哈希，
+迁移失败会回滚到迁移前快照。
+
+脱敏分享（侧栏「分享…」）：导出/导入前先给出范围预览；API key/密钥、本地路径与未授权会话日志
+在两侧都会被剥离；可签发访问令牌并在 `share-grants.json` 中撤销（账本只存 token 哈希）。
 
 ## Provider
 
@@ -141,7 +149,7 @@ const events = await replay("<path>.jsonl");
 - `apps/desktop/` — 桌面壳（Electron + React + Vite）
 - `scripts/` — 构建、安装、评测与维护脚本
 
-桌面 IPC 现读 **156 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
+桌面 IPC 现读 **173 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
 
 ## 开发与验证
 

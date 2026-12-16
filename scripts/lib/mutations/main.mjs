@@ -542,8 +542,8 @@ export const MUTATIONS = [
     test: "tests/plan-required.test.ts",
     desc: "合并基漏登记一个标量键（旧写法抄名单漏一项、新写法在 rest 解构里点名剔掉一项，同一件事）⇒ 开关看着能动、重启就没",
     apply: (s) => s.replace(
-      "const { layout: layoutPatch, ...scalars } = patch;",
-      "const { layout: layoutPatch, planRequiredByDefault: _drop, ...scalars } = patch;",
+      "const { layout: layoutPatch, networkPermissions: npPatch, ...scalars } = patch;",
+      "const { layout: layoutPatch, networkPermissions: npPatch, planRequiredByDefault: _drop, ...scalars } = patch;",
     ),
     expectFail: "DEFAULT_SETTINGS 里每个布尔键都能经 set() 翻面并读回",
   },
@@ -665,8 +665,8 @@ export const MUTATIONS = [
     test: "tests/settings.test.ts",
     desc: "标量合并退回「手抄名单」的下场（名单漏一项 = 整笔 patch 静默丢成 {}）：theme/mode 再也落不了盘",
     apply: (s) => s.replace(
-      "const { layout: layoutPatch, ...scalars } = patch;",
-      "const layoutPatch = patch.layout; const scalars: Record<string, unknown> = {};",
+      "const { layout: layoutPatch, networkPermissions: npPatch, ...scalars } = patch;",
+      "const layoutPatch = patch.layout; const npPatch = patch.networkPermissions; const scalars: Record<string, unknown> = {};",
     ),
     expectFail: "写序守恒",
   },
@@ -982,7 +982,7 @@ export const MUTATIONS = [
       '  return scriptedMainModelPath() === null ? budgetPriceKeyOf(selection) : "";',
       "  return budgetPriceKeyOf(selection);",
     ),
-    expectFail: "五个剧本通道逐个枚举 ⇒ 各指向自己的剧本，且归因键一律置空",
+    expectFail: "四个剧本通道逐个枚举 ⇒ 各指向自己的剧本，且归因键一律置空",
   },
   {
     id: "runner-sandbox-exit-cause-unwired",

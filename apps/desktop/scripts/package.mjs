@@ -78,13 +78,58 @@ export function buildReleaseManifest(input) {
     version: input.version,
     buildHost: { platform: input.platform, arch: input.arch },
     electron: input.electronVersion,
-    signing: "ad-hoc",
-    notarized: false,
+    signing: input.signing ?? "ad-hoc",
+    notarized: input.notarized ?? false,
     archive: { name: input.archiveName, sha256: input.archiveSha256, bytes: input.archiveBytes },
     runtimeLockSha256: input.dependencyLockSha256,
     sourceCommit: input.sourceCommit,
     sourceDirty: input.sourceDirty,
   };
+}
+
+/** 签名/公证凭据只从环境读取；全空 ⇒ 保持默认的 ad-hoc + 未公证预览包。 */
+export function signingPlan(env = process.env) {
+  const identity = (env.CAIRN_SIGN_IDENTITY ?? "").trim();
+  const notaryProfile = (env.CAIRN_NOTARY_KEYCHAIN_PROFILE ?? "").trim();
+  const appleId = (env.CAIRN_APPLE_ID ?? "").trim();
+  const hasNotary = notaryProfile !== "" || appleId !== "";
+  if (hasNotary && identity === "") {
+    throw new Error("配置了公证凭据但没有 CAIRN_SIGN_IDENTITY：ad-hoc 签名不能提交 Apple 公证");
+  }
+  return {
+    identity: identity === "" ? null : identity,
+    signing: identity === "" ? "ad-hoc" : "developer-id",
+    notarize: identity !== "" && hasNotary,
+    notaryProfile: notaryProfile === "" ? null : notaryProfile,
+    appleId: appleId === "" ? null : appleId,
+    applePassword: (env.CAIRN_APPLE_PASSWORD ?? "").trim(),
+    appleTeamId: (env.CAIRN_APPLE_TEAM_ID ?? "").trim(),
+  };
+}
+
+/** notarytool 调用参数（纯函数：测试可核对两条凭据路径，不启动 xcrun）。 */
+export function notarizationArgs(plan, target) {
+  if (plan.notaryProfile) {
+    return ["notarytool", "submit", target, "--keychain-profile", plan.notaryProfile, "--wait"];
+  }
+  if (!plan.appleId) throw new Error("未配置 Apple 公证凭据");
+  if (!plan.applePassword || !plan.appleTeamId) {
+    throw new Error("CAIRN_APPLE_ID 公证需要同时设置 CAIRN_APPLE_PASSWORD 与 CAIRN_APPLE_TEAM_ID");
+  }
+  return [
+    "notarytool", "submit", target,
+    "--apple-id", plan.appleId,
+    "--password", plan.applePassword,
+    "--team-id", plan.appleTeamId,
+    "--wait",
+  ];
+}
+
+/** 统一入口：Developer ID 带 hardened runtime 与时间戳；未配置时保持原 ad-hoc 路径。 */
+export function signingArgs(identity, target) {
+  return identity
+    ? ["--force", "--options", "runtime", "--timestamp", "--sign", identity, "--preserve-metadata=entitlements,flags", target]
+    : ["--force", "--sign", "-", "--preserve-metadata=entitlements,flags", target];
 }
 
 export function checksumLines(entries) {
@@ -107,7 +152,7 @@ export function pruneRuntimeState(root, allowedFixturePaths) {
       }
     }
   };
-  for (const payload of ["src", "fixtures", "apps/desktop/src"]) {
+  for (const payload of ["src", "fixtures", "plugins", "apps/desktop/src"]) {
     const path = join(root, payload);
     if (existsSync(path)) visit(path);
   }
@@ -147,6 +192,7 @@ async function packageDesktop(options) {
   if (!electronDist) throw new Error("未找到 Electron 运行时，请先安装仓库声明的依赖");
   const source = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   if (!source.dependencies?.tsx) throw new Error("tsx 是运行期 loader，必须声明在 dependencies 中");
+  const signing = signingPlan(process.env);
   run("pnpm", ["--filter", "cairn-desktop", "build"], { cwd: repoRoot });
   const { sourceProvenance, staging } = preparePackageStaging(repoRoot, options.out);
   try {
@@ -155,15 +201,19 @@ async function packageDesktop(options) {
     run("ditto", [electronDist, appDir]);
     renameSync(join(appDir, "Contents/MacOS/Electron"), join(appDir, "Contents/MacOS/Cairn"));
     const plist = join(appDir, "Contents/Info.plist");
+    // shortcut: 公开源码树不含二进制 cairn.icns 时跳过图标；补齐品牌资源后自然恢复。
+    const iconSource = join(desktopDir, "src/renderer/public/brand/cairn.icns");
+    const hasIcon = existsSync(iconSource);
     for (const [key, value] of [
       ["CFBundleExecutable", "Cairn"], ["CFBundleName", "Cairn"],
-      ["CFBundleIdentifier", "com.cairn.desktop"], ["CFBundleIconFile", "cairn.icns"],
+      ["CFBundleIdentifier", "com.cairn.desktop"],
+      ...(hasIcon ? [["CFBundleIconFile", "cairn.icns"]] : []),
       ["CFBundleShortVersionString", source.version], ["CFBundleVersion", source.version.split(/[+-]/)[0]],
     ]) {
       const set = spawnSync("/usr/libexec/PlistBuddy", ["-c", `Set :${key} ${value}`, plist]);
       if (set.status !== 0) run("/usr/libexec/PlistBuddy", ["-c", `Add :${key} string ${value}`, plist]);
     }
-    cpSync(join(desktopDir, "src/renderer/public/brand/cairn.icns"), join(appDir, "Contents/Resources/cairn.icns"));
+    if (hasIcon) cpSync(iconSource, join(appDir, "Contents/Resources/cairn.icns"));
     const appRes = join(appDir, "Contents/Resources/app");
     run("pnpm", ["--filter=cairn-harness", "deploy", "--prod", "--ignore-scripts", "--config.injectWorkspacePackages=true", appRes], { cwd: repoRoot });
     // Nested workspace ignore rules omit generated files from deploy, even with a files whitelist.
@@ -178,12 +228,12 @@ async function packageDesktop(options) {
       version: source.version, platform: process.platform, arch: process.arch,
       ...sourceProvenance,
       sourceLockSha256: createHash("sha256").update(readFileSync(join(repoRoot, "pnpm-lock.yaml"))).digest("hex"),
-      packagedSmoke: "passed", signature: "ad-hoc", createdAt: new Date().toISOString(),
+      packagedSmoke: "passed", signature: signing.signing, createdAt: new Date().toISOString(),
     };
     writeFileSync(join(appRes, "build-info.json"), JSON.stringify(buildInfo, null, 2) + "\n");
     // Re-seal nested code inside out; some installed Electron runtimes lack resource seals.
     for (const target of codeSigningTargets(appDir)) {
-      run("codesign", ["--force", "--sign", "-", "--preserve-metadata=entitlements,flags", target]);
+      run("codesign", signingArgs(signing.identity, target));
     }
     run("codesign", ["--verify", "--deep", "--strict", appDir]);
 
@@ -233,6 +283,14 @@ async function packageDesktop(options) {
     if (options.archive) {
       const archiveName = existsSync(join(staging, "Cairn.dmg")) ? "Cairn.dmg" : "Cairn-macOS.zip";
       const archivePath = join(staging, archiveName);
+      let notarized = false;
+      if (signing.notarize) {
+        run("xcrun", notarizationArgs(signing, archivePath), { timeout: 30 * 60_000 });
+        // DMG 可直接装订；zip 不能装订，改把票据钉进包内 app 后再验。
+        run("xcrun", ["stapler", "staple", archiveName === "Cairn.dmg" ? archivePath : appDir]);
+        run("xcrun", ["stapler", "validate", archiveName === "Cairn.dmg" ? archivePath : appDir]);
+        notarized = true;
+      }
       const archiveSha256 = await sha256(archivePath);
       const dependencyLockPath = join(appRes, "pnpm-lock.yaml");
       cpSync(join(repoRoot, "pnpm-lock.yaml"), dependencyLockPath);
@@ -242,6 +300,7 @@ async function packageDesktop(options) {
         version: source.version, platform: process.platform, arch: process.arch,
         electronVersion, archiveName, archiveSha256, archiveBytes: statSync(archivePath).size,
         dependencyLockSha256, ...sourceProvenance,
+        signing: signing.signing, notarized,
       });
       writeFileSync(join(staging, "release.json"), JSON.stringify(releaseManifest, null, 2) + "\n");
       const releaseSha256 = await sha256(join(staging, "release.json"));
@@ -262,7 +321,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let options;
   try { options = optionsOf(process.argv.slice(2)); }
   catch (error) { console.error(`[package] ${error.message}`); process.exitCode = 2; }
-  if (options?.help) console.log("Cairn macOS package: --out <new-directory> [--no-archive]\nBuilds, signs and smoke-tests the app before publishing; existing output is preserved.");
+  if (options?.help) console.log("Cairn macOS package: --out <new-directory> [--no-archive]\nBuilds, signs and smoke-tests the app before publishing; existing output is preserved.\nOptional Developer ID / notarization env: CAIRN_SIGN_IDENTITY, CAIRN_NOTARY_KEYCHAIN_PROFILE or CAIRN_APPLE_ID (+CAIRN_APPLE_PASSWORD/CAIRN_APPLE_TEAM_ID).");
   else if (options) {
     try { await packageDesktop(options); }
     catch (error) { console.error(`[package] FAIL: ${error.message}`); process.exitCode = 1; }

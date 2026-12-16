@@ -1515,16 +1515,6 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       if (hookCall !== null) rt.bindModelCall(hookCall);
     }
     const baseSystem = systemPromptFor(opts.mode, providerSettings.customInstructions);
-    // 反思同样保留当前档位和用户指令；演进反馈在反思完成后生成，不回灌本次反思。
-    reflectProviderFor = (instruction) => createProvider(promptText, baseSystem, modelSelection, {
-      logPath: opts.logPath,
-      workspace: opts.workspace,
-      emit: pipeline,
-      promptCache: providerSettings.promptCache,
-      // 工具面给空：反思只出文本（runEvolution 只收正文），模型想调工具也无处调。
-      requestFace: () => ({ tools: [], note: "" }),
-      ephemeralUserTurn: instruction,
-    });
     // 归因用的档位名与美元闸同源（同一个 budgetPriceKeyOf，见第 145 页）；剧本通道置空＝这笔不折钱。
     mainUsageModel = mainUsageModelOf(modelSelection);
     // H3-P4（编排提示词审查 §一）：生产主会话必须有基座系统提示词——此前只有插件路由 + hook 上下文，
@@ -1688,6 +1678,17 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     if (opts.quality === true) evolutionNote += await qualityContextNote(opts.workspace);
     // 主轮和沉淀轮复用完整系统前缀，避免偏好丢失并保留前缀缓存的命中条件。
     const sessionSystem = baseSystem + evolutionNote;
+    // 反思同样保留当前档位和用户指令；演进反馈在反思完成后生成，不回灌本次反思。
+    // 反思轮与主轮、沉淀轮共用 sessionSystem 静态前缀（前缀缓存命中条件与它们一致）。
+    reflectProviderFor = (instruction) => createProvider(promptText, sessionSystem, modelSelection, {
+      logPath: opts.logPath,
+      workspace: opts.workspace,
+      emit: pipeline,
+      promptCache: providerSettings.promptCache,
+      // 工具面给空：反思只出文本（runEvolution 只收正文），模型想调工具也无处调。
+      requestFace: () => ({ tools: [], note: "" }),
+      ephemeralUserTurn: instruction,
+    });
     // 全量工具表这一行是 G-B 注入工具三面对账的取料面：键必须都留在同一行，
     // 别为了排版拆成 helper；质量档走独立的最小工具表。
     const toolSets = {

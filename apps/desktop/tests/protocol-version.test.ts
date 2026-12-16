@@ -83,6 +83,8 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v54 → v55（＋ensureTempWorkspace + setPluginFeatureToggles）。
     // v55 → v56（＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
     //            listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。
-    expect(IPC_PROTOCOL_VERSION).toBe(56);
+    // v56 → v57（＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants /
+    //            shareRevokeGrant；脱敏分享导出/导入与授权撤销）。
+    expect(IPC_PROTOCOL_VERSION).toBe(57);
   });
 });

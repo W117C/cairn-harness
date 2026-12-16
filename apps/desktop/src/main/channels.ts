@@ -219,4 +219,11 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   listGraduatedSkills: "agent:graduated-skills-list",
   setGraduatedSkillEnabled: "agent:graduated-skill-enabled",
   rollbackGraduatedSkill: "agent:graduated-skill-rollback",
+  // v57：脱敏分享（范围预览 / 导出 / 导入预览 / 导入 / 授权列表与撤销）。
+  sharePreview: "agent:share-preview",
+  shareExport: "agent:share-export",
+  shareImportPreview: "agent:share-import-preview",
+  shareImport: "agent:share-import",
+  shareGrants: "agent:share-grants",
+  shareRevokeGrant: "agent:share-revoke-grant",
 };

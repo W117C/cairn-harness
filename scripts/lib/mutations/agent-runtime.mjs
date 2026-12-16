@@ -46,8 +46,8 @@ export const MUTATIONS = [
     test: "tests/steering-injection.test.ts",
     desc: "把轮中插话当成新 run 起点（`eventsForCurrentRun` 不跳过 steering）⇒ 插话之前那一段的交付承诺与证据整段静默失效：ghost delivery 由『缺 a.ts』变成『没问题』，假绿",
     apply: (s) => s.replace(
-      'if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) start = i;',
-      'if (event.type === "user_message" && !isWorkerEvent(event)) start = i;'),
+      'if (\n      event.type === "user_message" &&\n      !isWorkerEvent(event) &&\n      !isSteeringMessage(event) &&\n      !isPausedBotDispatchMessage(event)\n    ) {',
+      'if (\n      event.type === "user_message" &&\n      !isWorkerEvent(event) &&\n      !isPausedBotDispatchMessage(event)\n    ) {'),
     expectFail: "★ 带 origin:steering 的 user_message 之后，本轮承诺仍然算数",
   },
   {

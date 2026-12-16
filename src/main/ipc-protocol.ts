@@ -37,6 +37,7 @@ import type { PluginImportRequest } from "./plugin-source";
 import type { PluginUpdateCheck } from "./plugin-update-check";
 import type { BotDefinition, TeamDefinition } from "../agent/bots";
 import type { GraduatedSkillRecord } from "./evolve/skill-graduation";
+import type { ShareExportPreview, ShareGrant, ShareImportPreview, ShareScope } from "./share-bundle";
 export type { OrchestrationAddress, OrchestrationSubmitRequest, OrchestrationControlRequest, OrchestrationResponse, OrchestrationSnapshot } from "./orchestration-service";
 export type { MarketplaceCatalogReadout } from "./plugin-marketplace-store";
 export type { PluginInstallJob, PluginInstallJobState, PluginInstallReview } from "./plugin-install-jobs";
@@ -46,6 +47,7 @@ export type { PluginUpdateCheck, PluginUpdateStatus } from "./plugin-update-chec
 export type { BotDefinition, TeamDefinition } from "../agent/bots";
 export type { UpsertBotInput, UpsertTeamInput } from "./bot-registry";
 export type { GraduatedSkillRecord } from "./evolve/skill-graduation";
+export type { ShareBundle, ShareExportPreview, ShareExportOptions, ShareGrant, ShareGrantsState, ShareImportPreview, ShareImportOptions, ShareImportResult, ShareScope, ShareScopeSummary } from "./share-bundle";
 
 export type { AgentEvent } from "../events";
 export type { PermissionMode } from "../permissions";
@@ -139,8 +141,54 @@ export type { SearchProvider } from "../tools/web-search";
  *  v54 = 记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。
  *  v55 = 临时工作区（ensureTempWorkspace）与已安装插件细粒度能力开关（setPluginFeatureToggles）。
  *  v56 = Bot/Team 注册表（listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused）与
- *        毕业技能启停/回滚（listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。 */
-export const IPC_PROTOCOL_VERSION = 56;
+ *        毕业技能启停/回滚（listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。
+ * v57 = 脱敏分享导出/导入与授权撤销（sharePreview / shareExport / shareImportPreview / shareImport /
+ *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。 */
+export const IPC_PROTOCOL_VERSION = 57;
+
+export interface ShareExportRequest {
+  scopes?: ShareScope[];
+  authorizedSessionIds?: string[];
+  artifacts?: Record<string, unknown>[];
+  issueGrant?: boolean;
+}
+export interface ShareExportResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  path?: string;
+  preview?: ShareExportPreview;
+  grantToken?: string;
+}
+export interface ShareImportPreviewResult {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  path?: string;
+  preview?: ShareImportPreview;
+}
+export interface ShareImportRequest {
+  path: string;
+  scopes?: ShareScope[];
+  accessToken?: string;
+}
+export interface ShareImportApplyResult {
+  ok: boolean;
+  error?: string;
+  preview?: ShareImportPreview;
+  applied?: { workflows: number; bots: number; teams: number; artifacts: number; sessions: number; skipped: number };
+  warnings?: string[];
+}
+export interface ShareGrantsResult {
+  ok: boolean;
+  grants: ShareGrant[];
+  error?: string;
+}
+export interface ShareRevokeGrantResult {
+  ok: boolean;
+  grant?: ShareGrant;
+  error?: string;
+}
 
 export type SettingsMigrationSource = "claude-code" | "codex";
 export interface SettingsMigrationItem {
@@ -967,6 +1015,18 @@ export interface AgentApi {
   setGraduatedSkillEnabled(id: string, enabled: boolean, version?: string): Promise<GraduatedSkillRecord>;
   /** v56：一步回滚到上一版本；没有上一版本则回到未启用态。 */
   rollbackGraduatedSkill(id: string): Promise<GraduatedSkillRecord>;
+  /** v57：导出前的范围预览（脱敏计数、未授权会话日志剔除告警；不写盘）。 */
+  sharePreview(request: ShareExportRequest): Promise<ShareExportPreview>;
+  /** v57：脱敏导出到用户选择的 JSON 文件；可同时签发访问令牌并绑定 grantId。 */
+  shareExport(request: ShareExportRequest): Promise<ShareExportResult>;
+  /** v57：选择分享包并给出导入预览（格式、范围、再次脱敏告警）；未写盘。 */
+  shareImportPreview(accessToken?: string): Promise<ShareImportPreviewResult>;
+  /** v57：按预览结果导入分享包；工作流/Bot/团队/产物应用，未授权会话不落地。 */
+  shareImport(request: ShareImportRequest): Promise<ShareImportApplyResult>;
+  /** v57：列出 share-grants.json 中的访问授权（不含明文 token）。 */
+  shareGrants(): Promise<ShareGrantsResult>;
+  /** v57：按 token 或 grant id 撤销分享授权。 */
+  shareRevokeGrant(tokenOrId: string): Promise<ShareRevokeGrantResult>;
   /** SEMA §3.5/§12：主进程实况协议版本（唯一事实源 = 本文件 IPC_PROTOCOL_VERSION）。
    *  renderer 挂载即比对构建期注入的期望版本，失配即 fatal——通道本身恒答得上来（版本化
    *  的第一格就是它自己），查询失败也按失配面处理。 */

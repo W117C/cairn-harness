@@ -9,6 +9,8 @@ import { DISTILL_INSTRUCTION } from "../src/agent/memory/distill";
 import { AskGate } from "../src/main/ask-gate";
 import { remember } from "../src/tools/remember";
 import { PluginRuntime } from "../src/agent/plugins";
+import { setSettings } from "../src/main/settings-handlers";
+import { persistEvolution } from "../src/agent/evolution";
 
 let dir = "";
 let home = "";
@@ -163,6 +165,39 @@ it("沉淀轮的请求与主会话共享同一个前缀（system 同形 + 工具
   const names = (r: Record<string, unknown>): string[] =>
     ((r["tools"] as Array<{ function: { name: string } }> | undefined) ?? []).map((t) => t.function.name);
   expect(names(requests[1]!)).toEqual(names(requests[0]!));
+});
+
+/* 反思轮的系统前缀必须与主会话逐字一致（含演进注记）。
+   旧写法在 sessionSystem 装配前就把 reflectProviderFor 绑到 baseSystem ⇒ 只要工作区有上一轮演进记录
+   （或质量档环境笔记），反思请求的 system 就与主轮分叉，前缀缓存整段打不中。 */
+it("反思轮与主会话共享同一个系统前缀（含演进注记）", async () => {
+  dir = await mkdtemp(join(tmpdir(), "session-reflect-prefix-"));
+  initSettingsStore(join(dir, "settings.json"));
+  vi.stubEnv("M0A_PROVIDER", "glm");
+  vi.stubEnv("CAIRN_API_KEY", "offline-test-key");
+  await setSettings({ provider: "glm", model: "glm-flash", autoMemory: false });
+  await persistEvolution(dir, [{ kind: "goal-reconfirm", driftCount: 1, note: "SEEDED_PATCH_NOTE" }], "seed.jsonl");
+  await writeFile(join(dir, "input.txt"), "WORKSPACE_FEEDBACK");
+  const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)) as { messages: Array<{ role: string; content: unknown }> });
+    const n = requests.length;
+    const delta = n === 1
+      ? { content: "我先把 A 修好。", tool_calls: [{ index: 0, id: "read-one", type: "function", function: { name: "read_file", arguments: JSON.stringify({ path: "input.txt" }) } }] }
+      : n === 2
+        ? { content: "范围要收窄一下：这次改目标。只修核心那几个就够，其余先不做。" }
+        : { content: JSON.stringify({ proposals: [] }) };
+    return new Response("data: " + JSON.stringify({ choices: [{ delta, finish_reason: n === 1 ? "tool_calls" : "stop" }] }) + "\n\ndata: [DONE]\n\n", {
+      headers: { "content-type": "text/event-stream" },
+    });
+  }));
+  await runAgent({ workspace: dir, message: "修好 A", mode: "read-only", logPath: join(dir, "session.jsonl") });
+  await waitForSessionTailWork(join(dir, "session.jsonl"));
+  expect(requests).toHaveLength(3);
+  const reflectAt = requests.findIndex((r) => String(r.messages.at(-1)?.content ?? "").includes("[系统操作·自进化反思]"));
+  expect(reflectAt).toBeGreaterThan(0);
+  expect(requests[reflectAt]!.messages[0]).toEqual(requests[0]!.messages[0]);
+  expect(String(requests[reflectAt]!.messages[0]?.content)).toContain("SEEDED_PATCH_NOTE");
 });
 
 it("production GLM run restores history and sends tool feedback in a fresh request", async () => {
