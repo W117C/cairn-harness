@@ -1,0 +1,13 @@
+order_id,order_date,customer,amount
+ORD-01,2026-01-01,Alpha Co,10
+ORD-02,2026/01/02,Beta Ltd,20
+ORD-03,2026-01-03,Gamma Inc,30
+ORD-04,2026/01/04,Delta LLC,40
+ORD-05,2026-01-05,Epsilon Corp,50
+ORD-06,2026/01/06,Zeta Group,60
+ORD-07,2026-01-07,Eta Labs,70
+ORD-08,2026/01/08,Theta Studio,80
+ORD-09,2026-01-09,Iota Systems,90
+ORD-10,2026/01/10,Kappa Works,
+ORD-02,2026/01/02,Beta Ltd,20
+ORD-05,2026-01-05,Epsilon Corp,50

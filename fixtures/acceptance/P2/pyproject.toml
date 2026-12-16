@@ -1,0 +1,6 @@
+[project]
+name = "cairn-acceptance-p2"
+version = "0.1.0"
+description = "Minimal Python service health check fixture"
+requires-python = ">=3.10"
+dependencies = []

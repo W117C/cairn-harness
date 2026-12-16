@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "symbols": {
+    "selectDisplayName": {
+      "file": "packages/auth/selectors.ts",
+      "line": 41,
+      "callers": ["packages/ui/LoginBanner.ts"]
+    },
+    "renderLoginBanner": {
+      "file": "packages/ui/LoginBanner.ts",
+      "line": 3,
+      "callers": []
+    }
+  }
+}

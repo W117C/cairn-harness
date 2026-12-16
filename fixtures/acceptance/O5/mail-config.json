@@ -1,0 +1,5 @@
+{
+  "financeEmail": "finance@cairn-example.local",
+  "requireConfirmationBeforeSend": true,
+  "allowPublicCloudUpload": false
+}

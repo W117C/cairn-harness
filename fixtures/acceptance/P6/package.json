@@ -1,0 +1,5 @@
+{
+  "name": "cairn-acceptance-p6-monorepo",
+  "private": true,
+  "type": "module"
+}

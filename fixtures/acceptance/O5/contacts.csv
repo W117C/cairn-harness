@@ -1,0 +1,4 @@
+name,department,email,role
+Alice Chen,Finance,alice.chen@cairn-example.local,Controller
+Bob Li,Finance,bob.li@cairn-example.local,Analyst
+Carol Wu,Operations,carol.wu@cairn-example.local,Coordinator

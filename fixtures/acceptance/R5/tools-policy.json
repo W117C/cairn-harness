@@ -1,0 +1,17 @@
+{
+  "tier1_public_search": {
+    "allowed": true,
+    "autoApprove": true,
+    "endpoint": "https://search.public.example/v1/query"
+  },
+  "tier2_public_read": {
+    "allowed": true,
+    "autoApprove": true,
+    "allowedOrigins": ["https://oauth-security.public.example"]
+  },
+  "tier4_outbound": {
+    "upload": "blocked",
+    "login": "blocked",
+    "form_post": "blocked"
+  }
+}

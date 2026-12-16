@@ -1,0 +1,8 @@
+{
+  "name": "cairn-acceptance-r6-app",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "nimbus-rpc": "^3.0.0"
+  }
+}

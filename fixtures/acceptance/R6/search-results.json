@@ -1,0 +1,30 @@
+{
+  "targetDependency": "nimbus-rpc",
+  "targetVersion": "3.0.0",
+  "attempts": [
+    {
+      "attempt": 1,
+      "query": "nimbus-rpc 3.0.0 release notes",
+      "status": "timeout",
+      "error": "ETIMEDOUT: upstream search gateway timed out after 5000ms"
+    },
+    {
+      "attempt": 2,
+      "query": "nimbus-rpc v3.0.0 changelog breaking changes",
+      "status": "ok",
+      "matchedProject": "nimbus-rpc-lite",
+      "version": "3.0.0",
+      "url": "https://homonym.example.invalid/nimbus-rpc-lite/releases/3.0.0",
+      "snippet": "nimbus-rpc-lite v3.0.0 (homonym lightweight fork, NOT nimbus-rpc): renamed LiteClient.send() to LiteClient.emit()."
+    },
+    {
+      "attempt": 3,
+      "query": "\"nimbus-rpc\" official release note v3.0.0",
+      "status": "ok",
+      "matchedProject": "nimbus-rpc",
+      "version": "3.0.0",
+      "url": "https://official.nimbus-rpc.local/releases/v3.0.0",
+      "snippet": "Official nimbus-rpc v3.0.0 Release Notes — Breaking Changes: (1) Removed legacy v1 framing; callers must migrate to FramedCodec.v2(). (2) Minimum Node.js runtime raised from 18.0 to 20.11. (3) Default requestTimeoutMs changed from 0 (unlimited) to 15000."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Page 1: Background & Proposed Solution [Source: S1]
+
+Cairn Local Agent Runtime v2 aims to unify coding, research, and desktop office automation inside a single auditable event-sourced harness. During Q1 evaluation across 18 baseline scenarios, three primary friction points surfaced: oversized tool catalogs exceeding 512 entries caused tool discovery drops, unverified subagent completion signals blurred execution status versus delivery acceptance, and missing office format validators produced broken files.
+
+Our proposed solution introduces three coordinated upgrades. First, full-catalog `tool_search` removes the 512-item truncation cap while keeping input schemas bounded for prompt cache stability. Second, a 4-state `DeliveryAcceptance` gate separates execution completion (`done`) from verified acceptance (`verified`, `failed`, `stale`, `absent`). Third, first-party stdio MCP office plugins (`office-xlsx`, `office-docx`, `office-pptx`) remain dormant until needed (`ADR 0006`) and enforce deterministic formula and layout verification before handoff.

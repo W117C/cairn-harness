@@ -77,6 +77,7 @@
     "session-search-check": "node --import tsx scripts/session-search-check.ts",
     "context-quality-eval": "node --import tsx scripts/context-quality-eval.ts",
     "external-bench": "node --import tsx scripts/external-bench.ts",
+    "acceptance-eval": "node --import tsx scripts/acceptance-eval.ts",
     "acp-server": "node --import tsx scripts/acp-server.ts",
     "a2a-server": "node --import tsx scripts/a2a-server.ts",
     "lsp-status": "node --import tsx scripts/lsp-status.ts",
