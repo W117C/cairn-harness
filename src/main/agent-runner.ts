@@ -2,6 +2,7 @@
 // 工具门：冻结的 runLoop 对 ask 一律拒绝（gate 非 allow 即 deny），因此 loop 固定走 auto 档，
 // 真实门在本模块的工具包装里 —— 复用 src/permissions 的 checkPermission，语义与 M0 一致：
 // read-only 拒副作用 / default 询问（UI 批准才执行）/ auto 放行；沙箱不可用时写工具强制逐条审批。
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,11 +50,11 @@ import { createCurrentSessionSearchHistoryTool, searchHistorySpec } from "../too
 import { makeWebFetch, webFetch, type WebFetchDeps } from "../tools/web_fetch";
 import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
-import type { AgentEvent, EventLog, GoalTurnOrigin } from "../events";
+import type { AgentEvent, BotDispatchOrigin, EventLog, GoalTurnOrigin } from "../events";
 import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
-import { GOAL_TURN_CAP_MAX, projectGoal } from "../agent/goal";
+import { GOAL_TURN_CAP_MAX, goalWindowSpend, projectGoal } from "../agent/goal";
 // 收束后的三支观测读数（目标漂移 / cost-per-progress / 自进化）2026-10-17 搬去
 // `./post-run-readings.ts`：判据仍住在各自的纯模块（goal-drift / cost-per-progress / evolution），
 // 那边只做「读事件流 → 问它 → 印一行」，不新增事件类型。
@@ -91,7 +92,7 @@ import { getLastWorkspace, setRunWorkspace } from "./runner-workspace";
 import { pathOf, sessionExists } from "./sessions";
 import { validateThinkingEffort } from "../providers/capabilities";
 import type { Provider } from "../providers";
-import { customProviderById, isFreeformModelId, withCustomProviders } from "../providers/registry";
+import { customProviderById, effectiveModelTable, findSpecByNameOrId, isFreeformModelId, withCustomProviders } from "../providers/registry";
 import { loadCustomProviders } from "./custom-provider-store";
 import { customProviderKeyForRun } from "./provider-key-inject";
 import { validateRunRequestEnvelope } from "./run-request";
@@ -120,7 +121,13 @@ import { TOOLS, type Tool, type ToolResult } from "../tools";
 import { remember } from "../tools/remember";
 import type { ToolName } from "../tools/base";
 export { initMemoryHome } from "../agent/memory/store"; // shell 启动时注入 userData/memory
+import { globalMemoryDir, runWithGlobalMemoryRoot } from "../agent/memory/store";
 import { runSessionEndDistill } from "../agent/memory/distill";
+import { parseBotMention, type BotDefinition } from "../agent/bots";
+import { SubmissionLedger } from "../agent/submission-ledger";
+import { resolveBotOrTeamDispatch, type BotDispatchOutcome, type ResolvedBotDispatch } from "./bot-dispatch";
+import { BotTeamRegistry, defaultBotsRegistryPath } from "./bot-registry";
+import { BotSpendStore, botSpendKey, defaultBotSpendPath, type BotSpendTarget } from "./bot-spend";
 import { AskGate } from "./ask-gate";
 import type { AskOutcomePayload, AskPayload, RunRequest } from "./ipc-protocol";
 import { checkSandbox, runInSandbox, type SandboxStatus } from "./sandbox";
@@ -1004,6 +1011,10 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   /** goal 模式的自动续跑轮：在场 = 这条 user_message 由 harness 代发，origin 落流可审计。
    *  缺省不进 origin 字段 ⇒ 事件字节与从前逐字相同。 */
   goalTurn?: GoalTurnOrigin;
+  /** M5：Bot/Team 派发来源；只在首轮写入 user_message.origin（ADR 0005）。 */
+  botDispatchOrigin?: BotDispatchOrigin;
+  /** M5：Bot allowedTools 摘除谓词；与 skillDenial 合成同一份规格面/执行面谓词。 */
+  toolDenial?: (tool: string) => string | null;
   /** M4a 超时闸一：取消信号（loop 轮界收束，§4.4.8 AbortController 同族）。 */
   signal?: AbortSignal;
   /** C1: opt-in main-run write/edit + configured lint; never forwarded to workers. */
@@ -1643,6 +1654,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       automationTools: opts.automationTools,
       // 能力没开的可选工具：规格面摘说明书，执行面不注入实例。两处同源同一个数组。
       ...(omitTools.length > 0 ? { omitTools } : {}),
+      ...(opts.toolDenial !== undefined ? { toolDenial: opts.toolDenial } : {}),
       pluginTools: pluginToolsForFace,
     };
     const historySearchTool = createCurrentSessionSearchHistoryTool({
@@ -1758,7 +1770,11 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         ? { userMessageAttachments: opts.attachments.map((a) => ({ path: a.path, kind: a.kind })) }
         : {}),
       ...(skillFace.hit ? { userMessageSkill: skillFace.hit } : {}),
-      ...(opts.goalTurn ? { userMessageOrigin: opts.goalTurn } : {}),
+      ...(opts.goalTurn !== undefined
+        ? { userMessageOrigin: opts.goalTurn }
+        : opts.botDispatchOrigin !== undefined
+          ? { userMessageOrigin: opts.botDispatchOrigin }
+          : {}),
       // §9.3 disallowed-tools 的活闸：管本轮已经在飞的调用（下一轮的清单由 requestFace 自己收）。
       // 与规格面用的是**同一份**谓词——两处各写一个闭包等于给"两边口径不一致"留门。
       ...(initialFace.skillDenial ? { skillDenial: initialFace.skillDenial } : {}),
@@ -2166,12 +2182,28 @@ export function resolveRunWorkspace(
   return fallback;
 }
 
+type RunResult = { ok: boolean; error?: string; attachmentCount?: number; notStarted?: boolean; deduplicated?: boolean };
+
+interface BotDispatchRunContext {
+  resolved: ResolvedBotDispatch;
+  spendStore: BotSpendStore;
+}
+
+// in-flight 去重：并发同 requestId 只跑一份；跑完即删，跨重启/顺序重放交给日志里的 origin。
+const botDispatchLedger = new SubmissionLedger<BotDispatchOutcome>();
+
+function botToolDenial(bot: BotDefinition): ((tool: string) => string | null) | undefined {
+  if (bot.allowedTools.includes("*")) return undefined;
+  const allowed = new Set(bot.allowedTools);
+  return (tool) => (allowed.has(tool) ? null : `bot:${bot.id}`);
+}
+
 /** IPC "agent:run" 的处理函数 —— main 暴露的同一入口，ipc:check 直调（不经 UI）。
  *  M4a：定时触发同走本入口（headless、unattended 覆盖 + signal 透传），真实代码路径零分叉。 */
 export async function handleAgentRun(
   req: RunRequest,
   over: RunOverrides = {},
-): Promise<{ ok: boolean; error?: string; attachmentCount?: number; notStarted?: boolean }> {
+): Promise<RunResult> {
   try {
     const validated = validateRunRequestEnvelope(req, { deferModelLookup: true });
     if (!validated.ok) return { ok: false, error: validated.error };
@@ -2181,17 +2213,86 @@ export async function handleAgentRun(
     );
     const loaded = loadCustomProviders(workspace);
     const providers = loaded.kind === "ok" ? loaded.derived : [];
+    // M5：显式 botId/teamId，或消息开头 @handle 命中已登记 Bot/Team 才走派发路径；
+    // 未登记的 @提及仍按普通消息处理，不劫持普通文本。
+    let dispatchIntent = validated.value.botId !== undefined || validated.value.teamId !== undefined;
+    if (!dispatchIntent) {
+      const mention = parseBotMention(validated.value.message);
+      if (mention !== null) {
+        const probe = new BotTeamRegistry(defaultBotsRegistryPath());
+        dispatchIntent = (await probe.findBotByHandle(mention.handle)) !== null
+          || (await probe.findTeamByHandle(mention.handle)) !== null;
+      }
+    }
     return await withCustomProviders(providers, customProviderKeyForRun, async () => {
       try {
-        const model = over.modelSelection ?? resolveRunModel(await store().runModelPreferences(), validated.value.model);
-        if (model.kind === "custom") {
+        const prefs = await store().runModelPreferences();
+        const ensureCustomModel = (model: MainModelSelection): void => {
+          if (model.kind !== "custom") return;
           const provider = customProviderById(model.providerId);
           if (!provider || (!isFreeformModelId(model.spec.id) &&
               !provider.specs.some((spec) => spec.id === model.spec.id && spec.model === model.spec.model))) {
             throw new Error(`当前工作区未登记自定义模型: ${model.spec.id}`);
           }
+        };
+        if (!dispatchIntent) {
+          const model = over.modelSelection ?? resolveRunModel(prefs, validated.value.model);
+          ensureCustomModel(model);
+          return await runValidatedRequest(validated.value, over, workspace, model);
         }
-        return await runValidatedRequest(validated.value, over, workspace, model);
+        const registry = new BotTeamRegistry(defaultBotsRegistryPath());
+        const requestId = validated.value.requestId ?? randomUUID();
+        const dispatchSessionId = over.sessionId ?? validated.value.sessionId;
+        const dispatchLogPath = over.logPath ?? (dispatchSessionId !== undefined
+          ? pathOf(requireSessionsDir(), dispatchSessionId)
+          : join(tmpdir(), "m0b-agent-events.jsonl"));
+        // shortcut: 预算快照在派发前读一次，并发派发可能各自看到旧值；升多进程并发配额时换锁内记账。
+        const spendStore = new BotSpendStore(defaultBotSpendPath());
+        const spendSnapshot = await spendStore.snapshot();
+        const memoryRoot = globalMemoryDir();
+        const state: { ran: boolean; result?: RunResult } = { ran: false };
+        const outcome = await resolveBotOrTeamDispatch(
+          {
+            registry,
+            message: validated.value.message,
+            workspace,
+            memoryRoot,
+            requestId,
+            logPath: dispatchLogPath,
+            ...(validated.value.botId !== undefined ? { botId: validated.value.botId } : {}),
+            ...(validated.value.teamId !== undefined ? { teamId: validated.value.teamId } : {}),
+            ledger: botDispatchLedger,
+            ledgerMode: "inflight",
+            // origin 由 run loop 的 user_message 落盘（content=body / origin=bot_dispatch），这里不写第二条；
+            // 跨重启去重读的仍是同一份日志里的 origin。
+            deferOriginWrite: true,
+            spentUsdFor: (target) => spendSnapshot[botSpendKey(target)] ?? 0,
+          },
+          async (resolved) => {
+            state.ran = true;
+            let model: MainModelSelection;
+            if (resolved.modelLock !== null) {
+              const lock = resolved.modelLock.trim();
+              if (lock === "") {
+                state.result = { ok: false, error: "Bot modelLock 非法（空值）", notStarted: true };
+                return;
+              }
+              const spec = findSpecByNameOrId(effectiveModelTable(), lock);
+              if (!spec) {
+                state.result = { ok: false, error: `Bot modelLock 未登记的模型: ${resolved.modelLock}`, notStarted: true };
+                return;
+              }
+              model = resolveRunModel(prefs, spec.id);
+            } else {
+              model = over.modelSelection ?? resolveRunModel(prefs, validated.value.model);
+            }
+            ensureCustomModel(model);
+            state.result = await runValidatedRequest(validated.value, over, workspace, model, { resolved, spendStore });
+          },
+        );
+        if (!outcome.ok) return { ok: false, error: outcome.detail, notStarted: true };
+        if (!state.ran) return { ok: true, deduplicated: true, notStarted: true };
+        return state.result ?? { ok: false, error: "Bot 派发未产生结果" };
       } catch (error) {
         if (loaded.kind === "broken") {
           throw new Error(`自定义 provider 配置有问题：${loaded.path}（${loaded.message}）`, { cause: error });
@@ -2209,12 +2310,24 @@ async function runValidatedRequest(
   over: RunOverrides,
   workspace: string,
   modelSelection: MainModelSelection,
-): Promise<{ ok: boolean; error?: string; attachmentCount?: number; notStarted?: boolean }> {
+  dispatch?: BotDispatchRunContext,
+): Promise<RunResult> {
   let runLock: SessionRunLock | null = null;
+  const spendEvents: AgentEvent[] = [];
   try {
     const sessionId = over.sessionId ?? req.sessionId;
     const sessionMode = sessionId !== undefined;
     const logPath = over.logPath ?? (sessionMode ? pathOf(requireSessionsDir(), sessionId) : join(tmpdir(), "m0b-agent-events.jsonl"));
+    const dispatchOrigin: BotDispatchOrigin | undefined = dispatch === undefined
+      ? undefined
+      : {
+        kind: "bot_dispatch",
+        requestId: dispatch.resolved.requestId,
+        botId: dispatch.resolved.bot.id,
+        ...(dispatch.resolved.team !== undefined ? { teamId: dispatch.resolved.team.id } : {}),
+        handle: dispatch.resolved.handle,
+      };
+    const toolDenial = dispatch === undefined ? undefined : botToolDenial(dispatch.resolved.bot);
     // 同一份会话日志同时只允许一个 run 写：两条 CLI 并发续跑实测会把两轮事件交错进同一份转录，
     // 双方还都报成功。无 sessionId 且没显式给日志时走的是进程间共享的 tmp 草稿路径——那不是会话，
     // 不上锁（否则互不相关的 headless 调用会互相挡）。
@@ -2295,10 +2408,12 @@ async function runValidatedRequest(
     // ---- goal 模式：一次 run 结束 ≠ 目标达成。续跑走同一入口、同一装配，判据全在 goal.ts ----
     // 轮次上限本由 spec 管（goalStopDecision）；这里的常数是"投影万一出 bug 也不会无限烧钱"的兜底闸。
     const hardCap = GOAL_TURN_CAP_MAX + 2;
-    let message = req.message;
+    let message = dispatch === undefined
+      ? req.message
+      : (dispatch.resolved.body.trim() === "" ? req.message : dispatch.resolved.body);
     let goalTurn: GoalTurnOrigin | undefined;
     for (let guard = 0; guard < hardCap; guard++) {
-      await runAgent({
+      const runOpts: RunOptions = {
         // M2e：M0B_WORKSPACE 工作区覆盖（M2B_MAP_WORKSPACE 同族演示通道，env 门控缺省零行为）——
         // 面板截图/演示指向带 .agent/plugins 的临时工作区，验收与生产路径不变。
         workspace,
@@ -2310,6 +2425,8 @@ async function runValidatedRequest(
         // Overrides serve trusted hosts; every caller's validated request can override the default.
         planRequired: over.planRequired ?? req.planRequired ?? (await store().get()).planRequiredByDefault,
         ...(goalTurn ? { goalTurn } : {}),
+        ...(dispatchOrigin !== undefined && goalTurn === undefined ? { botDispatchOrigin: dispatchOrigin } : {}),
+        ...(toolDenial !== undefined ? { toolDenial } : {}),
         logPath,
         modelSelection,
         ...(over.automationTools === false ? { automationTools: false as const } : {}),
@@ -2361,6 +2478,7 @@ async function runValidatedRequest(
           hooks.onAppendFailed?.(hookEvent, logPath);
         },
         onEvent: (e) => {
+          if (dispatch !== undefined && (e.type === "usage" || e.type === "agent_result")) spendEvents.push(e);
           over.onEvent?.(e);
           // F1（审查 P1-14）：agent:event 是全局通道——事件载荷带 session_id，renderer 按当前
           // 会话过滤（定时/后台 run 的事件不再串进用户正看的会话）。仅标记 UI 推送面，
@@ -2372,7 +2490,13 @@ async function runValidatedRequest(
         // 两个槽现在同向（与下一行 goalNextTurn 的 `unattended || noAnswerer` 同一把判据）。
         askGate: over.unattended || over.noAnswerer === true ? unattendedAskGate : appAskGate,
         sandbox: sandboxState,
-      });
+      };
+      // Bot 记忆隔离：整个 runAgent（含异步链/收尾沉淀）都在该 Bot 的记忆根 ALS 作用域内。
+      if (dispatch !== undefined) {
+        await runWithGlobalMemoryRoot(dispatch.resolved.memoryDir, () => runAgent(runOpts));
+      } else {
+        await runAgent(runOpts);
+      }
       const next = await goalNextTurn({ logPath, sessionId, unattended: over.unattended === true || over.noAnswerer === true, aborted: () => over.signal?.aborted === true, runModel: modelSelection });
       if (next === null) return { ok: true, ...(attachmentCount > 0 ? { attachmentCount } : {}) };
       message = next.message;
@@ -2390,6 +2514,21 @@ async function runValidatedRequest(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   } finally {
+    if (dispatch !== undefined) {
+      const usd = goalWindowSpend(spendEvents, budgetPriceKeyOf(modelSelection)).spentUsd;
+      if (usd !== null && usd > 0) {
+        const targets: BotSpendTarget[] = [{ kind: "bot", botId: dispatch.resolved.bot.id }];
+        if (dispatch.resolved.team !== undefined) {
+          targets.push({ kind: "team", botId: dispatch.resolved.bot.id, teamId: dispatch.resolved.team.id });
+        }
+        try {
+          // shortcut: 只记主 run 窗口花费，会话尾沉淀那一拍不计入；预算需覆盖沉淀时改在沉淀后结算。
+          await dispatch.spendStore.add(targets.map((target) => ({ target, usd })));
+        } catch (error) {
+          console.warn("[bot-spend] 记账失败（不影响本条 run）:", error instanceof Error ? error.message : String(error));
+        }
+      }
+    }
     if (runLock !== null) await runLock.release();
   }
 }

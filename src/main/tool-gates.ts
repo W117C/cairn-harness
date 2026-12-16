@@ -654,9 +654,17 @@ export type PluginToolProvider = readonly SessionPluginTool[] | (() => readonly 
 
 export function sessionToolFace(
   rt: { skillDenial(tool: string): string | null } | null,
-  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[] },
+  opts: { mode: PermissionMode; pluginTools?: PluginToolProvider; automationTools?: boolean; omitTools?: readonly string[]; toolDenial?: (tool: string) => string | null },
 ): { tools: GlmToolSpec[]; note: string; skipped: string[]; removed: { name: string; by: string }[]; skillDenial: ((tool: string) => string | null) | undefined } {
-  const skillDenial = rt ? (tool: string): string | null => rt.skillDenial(tool) : undefined;
+  const baseDenial = rt ? (tool: string): string | null => rt.skillDenial(tool) : undefined;
+  // Bot 工具白名单与 skill disallowed-tools 合成同一枚摘除谓词：规格面与执行面必须同源。
+  const skillDenial = opts.toolDenial !== undefined
+    ? (tool: string): string | null => {
+      const byBot = opts.toolDenial!(tool);
+      if (byBot !== null && byBot !== undefined) return byBot;
+      return baseDenial ? baseDenial(tool) : null;
+    }
+    : baseDenial;
   const pluginTools = typeof opts.pluginTools === "function" ? opts.pluginTools() : opts.pluginTools ?? [];
   const face = sessionToolSpecs({
     mode: opts.mode,

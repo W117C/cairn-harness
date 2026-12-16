@@ -98,8 +98,9 @@ describe("行级复制补附件（与整段转录同一份格式）", () => {
 
 describe("侧栏首屏：加载 ≠ 空，失败 ≠ 空", () => {
   it("Sidebar 接 loading / loadError / onRetryLoad，并有骨架与重试", () => {
-    expect(sidebar).toContain("loading?: boolean;");
-    expect(sidebar).toContain("loadError?: boolean;");
+    // 接口字段在拆分出的 sidebar-types.ts 里：按纪律读整个应用面，不盯单文件。
+    expect(app).toContain("loading?: boolean;");
+    expect(app).toContain("loadError?: boolean;");
     expect(sidebar).toContain('aria-busy={props.loading === true || props.refreshing === true}');
     expect(sidebar).toContain("side-skeleton-row");
     expect(sidebar).toContain("STR.sidebar.loadFailed");

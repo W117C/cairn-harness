@@ -75,7 +75,9 @@ describe("通道名表完整性", () => {
     // v53：角色 4 项、迁移 2 项、闲时任务 3 项、后台命令 2 项。
     // v54：＋setMemoryStatus（记忆主题暂停/恢复/撤销）。
     // v55：＋ensureTempWorkspace（临时工作区）＋setPluginFeatureToggles（插件功能开关）。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(159);
+    // v56：＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
+    //      listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 与毕业技能控制）⇒ 167。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(167);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -325,6 +327,15 @@ describe("通道名表完整性", () => {
       // 它是一屏只读事实（配了几台 / 实测支持什么 / 授权态），落进 fail-loud 就等于
       // 用户一直在被审批卡问 lsp，却没有任何地方看得见 lsp。
       "lspStatus",
+      // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）——三面同步直接接真。
+      "listBotsTeams",
+      "setBotPaused",
+      "revokeBotProject",
+      "revokeBotTool",
+      "setTeamPaused",
+      "listGraduatedSkills",
+      "setGraduatedSkillEnabled",
+      "rollbackGraduatedSkill",
     ];
     // ④ fail-loud 白名单（带理由的未接）：B3 修复后为空——39 条全部接真。要留白须在此
     //    逐条列名并注记理由，且 index.ts 的 UNWIRED_FAIL_LOUD 同步加键（下方断言钉死两者一致）。

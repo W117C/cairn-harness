@@ -44,6 +44,8 @@ import {
   serveScheduler,
 } from "../../../../src/main/agent-runner";
 import { suggestNextMessage } from "../../../../src/main/suggest-next";
+import { BotTeamRegistry, defaultBotsRegistryPath } from "../../../../src/main/bot-registry";
+import { SkillGraduationStore, defaultGraduatedSkillsRoot } from "../../../../src/main/evolve/skill-graduation";
 import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
 import { closeAllLspClients, killAllLspClientsSync, lspServerStatus } from "../../../../src/tools/lsp";
@@ -357,6 +359,9 @@ const settingsMigration = new SettingsMigration({
 const effectiveUserPluginsDir = process.env.M2E_USER_PLUGINS || userPluginsDirOf(pluginDataRoot);
 const effectivePluginTrustFile = process.env.M2E_TRUST_FILE || trustFilePathOf({ pluginDataRoot });
 const pluginInstallRegistry = new InstalledPluginRegistry(join(pluginDataRoot, "installed.json"));
+// v56：Bot/Team 注册表与毕业技能库与 CLI 共享同一数据根（DSH_APPDATA 或 ~/.config/cairn）。
+const botTeamRegistry = new BotTeamRegistry(defaultBotsRegistryPath());
+const skillGraduationStore = new SkillGraduationStore(defaultGraduatedSkillsRoot());
 const pluginTrust = new TrustStore(effectivePluginTrustFile);
 const pluginInstallJobs = new PluginInstallJobManager({
   pluginDataRoot,
@@ -872,6 +877,23 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     if (!gate.ok) throw new Error(gate.error);
     return await handleListSkills(gate.workspace ?? resolveWorkspaceOrTemp());
   },
+  // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）。
+  listBotsTeams: async () => ({
+    bots: await botTeamRegistry.listBots(),
+    teams: await botTeamRegistry.listTeams(),
+  }),
+  setBotPaused: (id, paused) => botTeamRegistry.setBotPaused(String(id ?? ""), paused === true),
+  revokeBotProject: (id, projectPath) => botTeamRegistry.revokeBotProject(String(id ?? ""), String(projectPath ?? "")),
+  revokeBotTool: (id, tool) => botTeamRegistry.revokeBotTool(String(id ?? ""), String(tool ?? "")),
+  setTeamPaused: (id, paused) => botTeamRegistry.setTeamPaused(String(id ?? ""), paused === true),
+  listGraduatedSkills: () => skillGraduationStore.listSkills(),
+  setGraduatedSkillEnabled: (id, enabled, version) =>
+    skillGraduationStore.setEnabled(
+      String(id ?? ""),
+      enabled === true,
+      typeof version === "string" && version !== "" ? version : undefined,
+    ),
+  rollbackGraduatedSkill: (id) => skillGraduationStore.rollback(String(id ?? "")),
   // 技能正文（§8 #15）：同上按显式工作区读取。
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());

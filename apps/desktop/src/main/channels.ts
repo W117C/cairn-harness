@@ -210,4 +210,13 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   snapshotRestore: "agent:snapshot-restore",
   revealInFinder: "agent:reveal-in-finder",
   attachmentThumb: "agent:attachment-thumb",
+  // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）。
+  listBotsTeams: "agent:bots-teams-list",
+  setBotPaused: "agent:bot-set-paused",
+  revokeBotProject: "agent:bot-revoke-project",
+  revokeBotTool: "agent:bot-revoke-tool",
+  setTeamPaused: "agent:team-set-paused",
+  listGraduatedSkills: "agent:graduated-skills-list",
+  setGraduatedSkillEnabled: "agent:graduated-skill-enabled",
+  rollbackGraduatedSkill: "agent:graduated-skill-rollback",
 };

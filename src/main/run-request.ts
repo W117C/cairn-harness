@@ -16,7 +16,13 @@ const ALLOWED_FIELDS = new Set<keyof RunRequest>([
   "thinking",
   "attachments",
   "planRequired",
+  "botId",
+  "teamId",
+  "requestId",
 ]);
+
+const SAFE_TARGET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 export type RunRequestValidation =
   | { ok: true; value: RunRequest }
@@ -60,6 +66,21 @@ export function validateRunRequestEnvelope(
   if (value.planRequired !== undefined && typeof value.planRequired !== "boolean") {
     return { ok: false, error: "RunRequest.planRequired 必须是布尔值" };
   }
+  if (value.botId !== undefined && (typeof value.botId !== "string" || value.botId.length > 128 || !SAFE_TARGET_ID.test(value.botId))) {
+    return { ok: false, error: "RunRequest.botId 非法（须为安全 id，≤128）" };
+  }
+  if (value.teamId !== undefined && (typeof value.teamId !== "string" || value.teamId.length > 128 || !SAFE_TARGET_ID.test(value.teamId))) {
+    return { ok: false, error: "RunRequest.teamId 非法（须为安全 id，≤128）" };
+  }
+  if (value.botId !== undefined && value.teamId !== undefined) {
+    return { ok: false, error: "RunRequest.botId 与 teamId 不能同时给" };
+  }
+  if (
+    value.requestId !== undefined &&
+    (typeof value.requestId !== "string" || value.requestId.trim() === "" || value.requestId.length > 256 || CONTROL_CHARS.test(value.requestId))
+  ) {
+    return { ok: false, error: "RunRequest.requestId 非法（须为非空 ≤256 且无控制字符）" };
+  }
 
   let attachments: RunAttachmentReference[] | undefined;
   if (value.attachments !== undefined) {
@@ -83,6 +104,9 @@ export function validateRunRequestEnvelope(
       ...(value.thinking !== undefined ? { thinking: value.thinking as (typeof THINKING_EFFORTS)[number] } : {}),
       ...(attachments !== undefined ? { attachments } : {}),
       ...(value.planRequired !== undefined ? { planRequired: value.planRequired as boolean } : {}),
+      ...(value.botId !== undefined ? { botId: value.botId as string } : {}),
+      ...(value.teamId !== undefined ? { teamId: value.teamId as string } : {}),
+      ...(value.requestId !== undefined ? { requestId: value.requestId as string } : {}),
     },
   };
 }

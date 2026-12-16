@@ -8,8 +8,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 
 const sidebar = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
+const surface = readAppSurface();
 
 describe("会话行右键菜单", () => {
   it("会话行挂了 onContextMenu", () => {
@@ -40,7 +42,7 @@ describe("会话行右键菜单", () => {
   });
 
   it("项目行的右键菜单仍在（不因本次改动倒退）", () => {
-    expect(sidebar).toContain("function ProjectContextMenu(props: {");
-    expect(sidebar).toContain("setCtxMenu({ x: e.clientX, y: e.clientY, project })");
+    expect(surface).toContain("function ProjectContextMenu(props: {");
+    expect(surface).toContain("setCtxMenu({ x: e.clientX, y: e.clientY, project })");
   });
 });

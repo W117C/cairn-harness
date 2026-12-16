@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
 import type { PluginPanelSnapshot } from "../../../../../src/agent/plugins";
+import type { GraduatedSkillRecord } from "../../../../../src/main/ipc-protocol";
 import { PageFrame } from "./PageFrame";
 import { EmptyState } from "./settings-ui";
 import { Switch } from "./Switch";
@@ -34,6 +35,59 @@ export function SkillsPane(props: {
   const selected = sel === null ? null : plugins.looseSkills.find((x) => x.invoke === sel) ?? null;
   const selectedName = selected?.name ?? null;
   const scope = selected === null ? undefined : plugins.toolScopes.find((x) => x.invoke === selected.invoke);
+  // v56：毕业技能（缺省未启用，需用户显式启用；支持一步回滚）。
+  const [graduated, setGraduated] = useState<GraduatedSkillRecord[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const api = typeof window === "undefined" ? undefined : window.agent;
+    if (api === undefined || typeof api.listGraduatedSkills !== "function") return;
+    void api.listGraduatedSkills().then((rows) => {
+      if (alive && Array.isArray(rows)) setGraduated(rows);
+    }).catch((err: unknown) => {
+      if (alive) props.onError(`读取毕业技能失败：${err instanceof Error ? err.message : String(err)}`);
+    });
+    return () => { alive = false; };
+  }, []);
+  const replaceGraduated = (record: GraduatedSkillRecord): void => {
+    setGraduated((rows) => rows.map((r) => (r.id === record.id ? record : r)));
+  };
+  const actGraduated = (task: () => Promise<GraduatedSkillRecord>): void => {
+    void task().then(replaceGraduated).catch((err: unknown) => {
+      props.onError(`毕业技能操作失败：${err instanceof Error ? err.message : String(err)}`);
+    });
+  };
+  const graduatedBlock = graduated.length === 0 ? null : (
+    <section className="ap-sec" aria-label="毕业技能">
+      <h3>毕业技能（默认停用）</h3>
+      {graduated.map((g) => (
+        <div className="ap-li" key={g.id} data-enabled={g.enabled}>
+          <span className="kind">{g.enabled ? "已启用" : "未启用"}</span>
+          <span className="p">
+            {g.name} · 当前 {g.activeVersion ?? "—"} / 最新 {g.latestVersion}
+            {g.previousVersion !== null ? ` · 上一版 ${g.previousVersion}` : ""}
+          </span>
+          <button
+            type="button"
+            className="ap-more"
+            onClick={() => {
+              actGraduated(() => window.agent.setGraduatedSkillEnabled(g.id, !g.enabled));
+            }}
+          >
+            {g.enabled ? "停用" : "启用"}
+          </button>
+          {(g.enabled || g.previousVersion !== null) && (
+            <button
+              type="button"
+              className="ap-more"
+              onClick={() => { actGraduated(() => window.agent.rollbackGraduatedSkill(g.id)); }}
+            >
+              回滚
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
+  );
   // 指令正文（2026-10-18 §8 #15）：快照只带元信息，正文按需走 agent:skill-body。
   // 信任之前能读到它做什么，是「批准」这个动作的前提。
   const [body, setBody] = useState<null | { loading: boolean; text?: string; truncated?: boolean; path?: string; error?: string }>(null);
@@ -68,6 +122,7 @@ export function SkillsPane(props: {
           title="还没有技能"
           desc="在输入框输入技能名即可调用。"
         />
+        {graduatedBlock}
       </PageFrame>
     );
   }
@@ -148,6 +203,7 @@ export function SkillsPane(props: {
           </Drawer>
         )}
       </div>
+      {graduatedBlock}
       <div className="ap-note">在输入框输入技能名即可调用。</div>
     </PageFrame>
   );

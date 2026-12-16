@@ -81,6 +81,8 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v50 → v51：RunResponse.accepted 区分接收前拒绝与执行失败。
     // v53 → v54（记忆层级/出处/状态元数据 + setMemoryStatus）。
     // v54 → v55（＋ensureTempWorkspace + setPluginFeatureToggles）。
-    expect(IPC_PROTOCOL_VERSION).toBe(55);
+    // v55 → v56（＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
+    //            listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。
+    expect(IPC_PROTOCOL_VERSION).toBe(56);
   });
 });

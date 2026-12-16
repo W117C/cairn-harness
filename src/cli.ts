@@ -247,6 +247,8 @@ const VALUE_FLAGS = [
   "--mode", "--provider", "--model", "--ctx-window", "--workspace", "--message", "--log",
   "--session", "--goal", "--max-turns", "--max-usd", "--replay", "--fork", "--from",
   "--discover", "--key-env", "--protocol", "--provider-name", "--label",
+  // M5：定向派发到已登记 Bot/Team + ADR 0005 幂等键（取值型）。
+  "--bot", "--team", "--request-id",
   // 插件面那两条是**取值型**旗标：名字不进这张表就会被当位置参数，于是
   // `cairn --trust-plugin graphflow` 读成「工作区 = graphflow、任务 = 空」——批准错对象比拒了还坏。
   "--trust-plugin", "--decline-plugin",
@@ -282,7 +284,7 @@ const KNOWN_FLAGS = new Set([
   "--compact", "--unattended", "--auto-verify", "--quality", "--delivery-repair", "--serve",
   "--bandit", "--no-bandit", "--cascade", "--no-cascade",
   "--plugins", "--trust-plugin", "--decline-plugin",
-  "--sessions", "--verify",
+  "--sessions", "--verify", "--bot", "--team", "--request-id",
 ]);
 
 /** flag 给了却没带值 = 用法错误。照 gym-run 的 pick()：静默按缺省跑会让打错的 flag 假装生效。 */
@@ -372,6 +374,11 @@ interface Options {
   plugins: PluginCliRequest | null;
   /** `--sessions`：只读列出当前工作区的会话（id / 标题 / 行数 / 时间 / 会话级模型）后退出。 */
   sessions: boolean;
+  /** M5：定向派发到已登记 Bot/Team（互斥）；null = 按消息开头的 @handle 或普通 run。 */
+  botId: string | null;
+  teamId: string | null;
+  /** ADR 0005 幂等键；null = 由主进程生成一次性随机值。 */
+  requestId: string | null;
 }
 
 function parseArgs(): Options | "help" | "version" | "doctor" {
@@ -595,6 +602,21 @@ function parseArgs(): Options | "help" | "version" | "doctor" {
   const routingParsed = parseRoutingFlags(flagArgv);
   if (!routingParsed.ok) throw new UsageError(routingParsed.error);
 
+  const botId = pick("--bot");
+  const teamId = pick("--team");
+  const requestIdRaw = pick("--request-id");
+  if (botId !== null && teamId !== null) {
+    throw new UsageError("--bot 与 --team 不能同时给：一条派发只能定向到一个目标");
+  }
+  for (const [flag, id] of [["--bot", botId], ["--team", teamId]] as const) {
+    if (id !== null && (id.length > 128 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id))) {
+      throw new UsageError(`${flag} 非法目标 id：${id}`);
+    }
+  }
+  if (requestIdRaw !== null && (requestIdRaw.trim() === "" || requestIdRaw.length > 256 || /[\u0000-\u001f\u007f]/.test(requestIdRaw))) {
+    throw new UsageError("--request-id 须为非空 ≤256 且无控制字符");
+  }
+
   return {
     workspace,
     message: message ?? "",
@@ -621,6 +643,9 @@ function parseArgs(): Options | "help" | "version" | "doctor" {
     discover,
     plugins,
     sessions: sessionsMode,
+    botId,
+    teamId,
+    requestId: requestIdRaw,
   };
 }
 
@@ -1211,6 +1236,9 @@ function printHelp(): void {
   --trust-plugin <名>  批准上面列出的那一条（决议按「绝对路径@内容指纹」记账，内容改了要重批）
   --decline-plugin <名> 拒绝它；与 --trust-plugin 同时给 = 用法错，不让后一枚悄悄赢
                        三条都不跑模型、不落会话，也不要求 CAIRN_API_KEY
+  --bot <id>           定向派发到已登记的 Bot（带模型锁/工具白名单/预算/独立记忆；需本机有登记）
+  --team <id>          定向派发到已登记的 Team（与 --bot 互斥）
+  --request-id <key>   ADR 0005 幂等键：同一 key 重复提交不会重复执行（缺省随机一次）
   --discover <地址>    问一次「这家有哪些模型」，再用模型目录把窗口/价格补上，
                        打印一份可粘贴的 .agent/providers.json（探测默认关，只有这条命令会发请求）
                        配合：--key-env <变量名>（默认由地址推）｜--protocol openai|anthropic|gemini
@@ -1768,7 +1796,13 @@ async function main(): Promise<number> {
     }
 
     const r = await handleAgentRun(
-      { message: opts.message, mode: opts.mode },
+      {
+        message: opts.message,
+        mode: opts.mode,
+        ...(opts.botId !== null ? { botId: opts.botId } : {}),
+        ...(opts.teamId !== null ? { teamId: opts.teamId } : {}),
+        ...(opts.requestId !== null ? { requestId: opts.requestId } : {}),
+      },
       {
         workspace: opts.workspace,
         logPath: opts.logPath,

@@ -52,10 +52,19 @@ export interface SteeringOrigin {
   /** 插话发生在第几轮循环之后（0-based）：展示用，判定不读。 */
   step: number;
 }
-/** `user_message.origin` 的三种来源：sidechat 提升 / goal 自动续跑 / 轮中插话。
+/** M5 Track A：Bot / Team 定向派发（@BotName / @TeamName）的来源记录（ADR 0005：零新增事件类型）。 */
+export interface BotDispatchOrigin {
+  kind: "bot_dispatch";
+  requestId: string;
+  botId: string;
+  teamId?: string;
+  handle?: string;
+  paused?: boolean;
+}
+/** `user_message.origin` 的四种来源：sidechat 提升 / goal 自动续跑 / 轮中插话 / bot 定向派发。
  *  消费端一律按 kind 分支，不许再无条件读 `.session_id`——那会把另一种来源在类型上假装成不存在。
  *  **轮界消费者（`eventsForCurrentRun`）必须显式处理 `steering`**：它不开新轮。 */
-export type UserMessageOrigin = PromoteOrigin | GoalTurnOrigin | SteeringOrigin;
+export type UserMessageOrigin = PromoteOrigin | GoalTurnOrigin | SteeringOrigin | BotDispatchOrigin;
 /** 用户消息附带的文件/目录引用（2026-10-18）：只记引用，不含内容；缺省 = 无附件，既有事件字节不变。
  *  kind 与主进程 RunAttachmentKind 同字面量；事件层不反向依赖 main，故就地声明。 */
 export interface UserMessageAttachment { path: string; kind: "file" | "directory" }
@@ -520,6 +529,10 @@ export interface AgentSpawnedEvent {
   tier_warning?: string;
   /** 派生时间戳（Date.now 毫秒；面板「时长」的起算点，纯事件投影）。 */
   ts?: number;
+  /** M5 Track A：单内核 Bot/Team 派发的幂等键与归属字段（可选，旧日志缺席）。 */
+  requestId?: string;
+  botId?: string;
+  teamId?: string;
 }
 
 export interface AgentStatusEvent {
@@ -586,6 +599,10 @@ export interface AgentResultEvent {
   };
   usage: { inputTokens: number; outputTokens: number };
   tool_stats: Record<string, number>;
+  /** M5 Track A：单内核 Bot/Team 派发的幂等键与归属字段（可选，旧日志缺席）。 */
+  requestId?: string;
+  botId?: string;
+  teamId?: string;
 }
 
 // ---- 审批事件协议（§4.4.3 与 turn 解耦）：请求（落流）与等待（订阅 approval_resolved by id）两段 ----

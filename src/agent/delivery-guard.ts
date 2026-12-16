@@ -144,7 +144,14 @@ export function eventsForCurrentRun(
   let start = 0;
   for (let i = 0; i < events.length; i++) {
     const event = events[i]!;
-    if (event.type === "user_message" && !isWorkerEvent(event) && !isSteeringMessage(event)) start = i;
+    if (
+      event.type === "user_message" &&
+      !isWorkerEvent(event) &&
+      !isSteeringMessage(event) &&
+      !isPausedBotDispatchMessage(event)
+    ) {
+      start = i;
+    }
   }
   const current = events.slice(start);
   return options.includeWorkers === true ? current : current.filter((event) => !isWorkerEvent(event));
@@ -153,6 +160,11 @@ export function eventsForCurrentRun(
 /** 轮中插话的判定（单一出口）：消费端要问「这条开不开新轮」时只走这里，别各写一份 kind 比较。 */
 export function isSteeringMessage(event: AgentEvent): boolean {
   return event.type === "user_message" && event.origin?.kind === "steering";
+}
+
+/** 暂停拒绝的 bot_dispatch 留痕不是新轮次起点（审计记录不改写当前 run 边界）。 */
+function isPausedBotDispatchMessage(event: AgentEvent): boolean {
+  return event.type === "user_message" && event.origin?.kind === "bot_dispatch" && event.origin.paused === true;
 }
 
 function existsInWorkspace(workspace: string, path: string): boolean {

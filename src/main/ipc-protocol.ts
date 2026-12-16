@@ -35,12 +35,17 @@ import type { PluginInstallJob } from "./plugin-install-jobs";
 import type { InstalledPluginRecord, PluginInstallScope } from "./plugin-install-registry";
 import type { PluginImportRequest } from "./plugin-source";
 import type { PluginUpdateCheck } from "./plugin-update-check";
+import type { BotDefinition, TeamDefinition } from "../agent/bots";
+import type { GraduatedSkillRecord } from "./evolve/skill-graduation";
 export type { OrchestrationAddress, OrchestrationSubmitRequest, OrchestrationControlRequest, OrchestrationResponse, OrchestrationSnapshot } from "./orchestration-service";
 export type { MarketplaceCatalogReadout } from "./plugin-marketplace-store";
 export type { PluginInstallJob, PluginInstallJobState, PluginInstallReview } from "./plugin-install-jobs";
 export type { InstalledPluginRecord, PluginInstallScope } from "./plugin-install-registry";
 export type { PluginImportRequest, PluginSource } from "./plugin-source";
 export type { PluginUpdateCheck, PluginUpdateStatus } from "./plugin-update-check";
+export type { BotDefinition, TeamDefinition } from "../agent/bots";
+export type { UpsertBotInput, UpsertTeamInput } from "./bot-registry";
+export type { GraduatedSkillRecord } from "./evolve/skill-graduation";
 
 export type { AgentEvent } from "../events";
 export type { PermissionMode } from "../permissions";
@@ -132,8 +137,10 @@ export type { SearchProvider } from "../tools/web-search";
  *  v52 = 读 LSP 状态（lspStatus；第 996 页那份跨进程可读的运行态第一次进桌面——只读、不起进程、不改授权）。
  *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。
  *  v54 = 记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。
- *  v55 = 临时工作区（ensureTempWorkspace）与已安装插件细粒度能力开关（setPluginFeatureToggles）。 */
-export const IPC_PROTOCOL_VERSION = 55;
+ *  v55 = 临时工作区（ensureTempWorkspace）与已安装插件细粒度能力开关（setPluginFeatureToggles）。
+ *  v56 = Bot/Team 注册表（listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused）与
+ *        毕业技能启停/回滚（listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。 */
+export const IPC_PROTOCOL_VERSION = 56;
 
 export type SettingsMigrationSource = "claude-code" | "codex";
 export interface SettingsMigrationItem {
@@ -312,6 +319,12 @@ export interface RunRequest {
   /** v23：本轮是否强制“先方案、批准后才写文件”。缺省 = 用 settings.planRequiredByDefault；
    *  Composer 的「方案」开关按轮显式覆盖。 */
   planRequired?: boolean;
+  /** M5：定向派发给已登记 Bot（与 @BotName 开头等价；botId 与 teamId 互斥）。 */
+  botId?: string;
+  /** M5：定向派发给已登记 Team（与 @TeamName 开头等价）。 */
+  teamId?: string;
+  /** ADR 0005 幂等键；缺省由主进程生成一次性随机值。 */
+  requestId?: string;
 }
 
 export interface RunResponse {
@@ -321,6 +334,8 @@ export interface RunResponse {
   accepted?: boolean;
   /** Present only when validated references were consumed as path context. */
   attachmentCount?: number;
+  /** true = 同一 requestId 已派发过，本轮未重复执行。 */
+  deduplicated?: boolean;
 }
 
 /** v21：完成通知点击后回传的目标会话。workspace 缺省 = 由 renderer 按唯一命中解析；
@@ -936,6 +951,22 @@ export interface AgentApi {
   idleTaskUpdate(id: string, action: IdleTaskAction): Promise<IdleTaskResult>;
   backgroundTaskList(sessionId: string, workspace?: string): Promise<BackgroundTaskStatus[]>;
   backgroundTaskStop(sessionId: string, taskId: string, workspace?: string): Promise<BackgroundTaskStatus | null>;
+  /** v56：持久 Bot/Team 注册表清单（坏档 fail-closed，不返回空清单）。 */
+  listBotsTeams(): Promise<{ bots: BotDefinition[]; teams: TeamDefinition[] }>;
+  /** v56：暂停/恢复 Bot；暂停立即作用于下一次 @BotName 派发。 */
+  setBotPaused(id: string, paused: boolean): Promise<BotDefinition>;
+  /** v56：立即撤销 Bot 对某项目的访问范围。 */
+  revokeBotProject(id: string, projectPath: string): Promise<BotDefinition>;
+  /** v56：立即撤销 Bot 的某个工具权限。 */
+  revokeBotTool(id: string, tool: string): Promise<BotDefinition>;
+  /** v56：暂停/恢复 Team。 */
+  setTeamPaused(id: string, paused: boolean): Promise<TeamDefinition>;
+  /** v56：版本化用户毕业技能清单（缺省未启用；需用户显式启用）。 */
+  listGraduatedSkills(): Promise<GraduatedSkillRecord[]>;
+  /** v56：显式启用/停用毕业技能（可指定版本）。 */
+  setGraduatedSkillEnabled(id: string, enabled: boolean, version?: string): Promise<GraduatedSkillRecord>;
+  /** v56：一步回滚到上一版本；没有上一版本则回到未启用态。 */
+  rollbackGraduatedSkill(id: string): Promise<GraduatedSkillRecord>;
   /** SEMA §3.5/§12：主进程实况协议版本（唯一事实源 = 本文件 IPC_PROTOCOL_VERSION）。
    *  renderer 挂载即比对构建期注入的期望版本，失配即 fatal——通道本身恒答得上来（版本化
    *  的第一格就是它自己），查询失败也按失配面处理。 */

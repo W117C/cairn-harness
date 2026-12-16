@@ -9,10 +9,12 @@
 //   2026-11-03：页脚用户菜单整体下架——设置/外观/用量/关于搬到全局左轨底部的头像入口
 //     （components/AccountMenu.tsx），侧栏只保留会话上下文。
 // 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
+import type { SidebarProps } from "./sidebar-types";
+export type { SidebarProps };
 import { relativeTime } from "../projections";
 import { keysOf } from "../shortcuts";
 import { filterSessions, groupByWorkspace, projectLabelFor, projectMenuItems, projectSections, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
@@ -25,10 +27,11 @@ import { STR } from "../strings";
 import { isCompositionEnter } from "../ime";
 import { CairnMark } from "./CairnMark";
 import { useNow } from "../useNow";
-import { ModalSurface } from "./ModalSurface";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { SessionFilterMenu } from "./SessionFilterMenu";
-import { menuNavIndex } from "./popover-keys";
+import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarModals";
+import { BotTeamSection } from "./BotTeamSection";
+export { ProjectSettingsDialog };
 import { toast } from "../toast";
 import "./sidebar-filter.css";
 
@@ -333,248 +336,6 @@ function SessionRow(props: {
   );
 }
 
-/** 项目行菜单（右键或 hover ⋯ 打开）：自绘 fixed 定位菜单——Radix DropdownMenu 的 Trigger 点击语义
- *  与「整行点击=折叠」冲突，这里要的是纯右键面；自绘同时保住键盘/焦点语义（Esc 关、外点关）。 */
-function ProjectContextMenu(props: {
-  at: { x: number; y: number };
-  onClose: () => void;
-  onReveal: () => void;
-  onRename: () => void;
-  onSettings: () => void;
-  onRelocate: () => void;
-  onRemove: () => void;
-}): React.JSX.Element {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  const [position, setPosition] = useState(props.at);
-  useLayoutEffect(() => {
-    const surface = ref.current;
-    if (surface === null) return;
-    // 原生顶层避免通知卡盖住操作；开关状态仍由当前组件管理。
-    surface.setAttribute("popover", "manual");
-    surface.showPopover();
-    const place = (): void => {
-      const menu = ref.current;
-      if (menu === null) return;
-      setPosition({
-        x: Math.max(8, Math.min(props.at.x, window.innerWidth - menu.offsetWidth - 8)),
-        y: Math.max(8, Math.min(props.at.y, window.innerHeight - menu.offsetHeight - 8)),
-      });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("resize", place);
-      if (surface.isConnected && surface.matches(":popover-open")) surface.hidePopover();
-    };
-  }, [props.at.x, props.at.y]);
-  useEffect(() => {
-    const menu = ref.current;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    menu?.querySelector<HTMLButtonElement>("button")?.focus();
-    const onDown = (e: MouseEvent): void => {
-      if (menu !== null && !menu.contains(e.target as Node)) closeRef.current();
-    };
-    const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape") closeRef.current(); };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      if (previous?.isConnected && (document.activeElement === document.body || menu?.contains(document.activeElement))) previous.focus();
-    };
-  }, []);
-  const item = (label: string, tip: string, run: () => void, danger = false): React.JSX.Element => (
-    <button
-      className={"menu-item" + (danger ? " danger-text" : "")}
-      role="menuitem"
-      tabIndex={-1}
-      title={tip}
-      onClick={() => { props.onClose(); run(); }}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <div
-      ref={ref}
-      className="pop show ctx-menu"
-      role="menu"
-      style={{ left: position.x, top: position.y }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); props.onClose(); return; }
-        if (e.key === "Tab") { props.onClose(); return; }
-        const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')];
-        const next = menuNavIndex(e.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length);
-        if (next === null) return;
-        e.preventDefault();
-        e.stopPropagation();
-        items[next]?.focus();
-      }}
-    >
-      {item(STR.projectMenu.reveal, STR.projectMenu.revealTip, props.onReveal)}
-      {item(STR.projectMenu.rename, STR.projectMenu.renameTip, props.onRename)}
-      {item(STR.projectMenu.settings, STR.projectMenu.settingsTip, props.onSettings)}
-      {item(STR.projectMenu.relocate, STR.projectMenu.relocateTip, props.onRelocate)}
-      <div className="menu-sep" role="separator" />
-      {item(STR.projectMenu.remove, STR.projectMenu.removeTip, props.onRemove, true)}
-    </div>
-  );
-}
-
-/** 项目设置 Dialog（brief 第二节「项目设置…」）：显示名 + 默认运行位置（系统选择器）。
- *  保存 = addProject 同路径 upsert（零新通道）；位置只展示不可手输（原则 1：用户不碰绝对路径）。 */
-export function ProjectSettingsDialog(props: {
-  project: ProjectRecord;
-  onClose: () => void;
-  onSave: (patch: { name: string; defaultLocation: string }) => Promise<void>;
-  onPickDirectory: () => Promise<string | null>;
-}): React.JSX.Element {
-  const [name, setName] = useState(props.project.name);
-  const [location, setLocation] = useState(props.project.defaultLocation);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const nameInput = useRef<HTMLInputElement | null>(null);
-  const close = () => { if (!busy) props.onClose(); };
-  /** 回车 = 保存（按钮同一条路）；空名给错误、不关面板。 */
-  const submit = () => {
-    if (busy) return;
-    const trimmed = name.trim();
-    if (trimmed === "") { setError(STR.projectRename.empty); return; }
-    setBusy(true);
-    setError(null);
-    void props.onSave({ name: trimmed, defaultLocation: location }).then(
-      () => { props.onClose(); },
-      (err: unknown) => { setError(STR.projectSettings.failed.replace("{reason}", err instanceof Error ? err.message : String(err))); setBusy(false); },
-    );
-  };
-  return (
-    <div className="modal-backdrop" role="presentation" onClick={close}>
-      <ModalSurface
-        className="modal-card"
-        label={STR.projectSettings.title}
-        onClose={close}
-        aria-busy={busy}
-        initialFocusRef={nameInput}
-        onClick={(e) => { e.stopPropagation(); }}
-      >
-        <div className="modal-head">
-          <span>{STR.projectSettings.title}</span>
-          <button className="iconbtn sm" aria-label={STR.projectSettings.close} title={STR.projectSettings.close} disabled={busy} onClick={close}>
-            <X size={13} />
-          </button>
-        </div>
-        <label className="modal-field">
-          <span>{STR.projectSettings.nameLabel}</span>
-          <input
-            ref={nameInput}
-            value={name}
-            disabled={busy}
-            onChange={(e) => { setName(e.target.value); }}
-            aria-label={STR.projectSettings.nameLabel}
-            onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); } }}
-          />
-        </label>
-        <div className="modal-field">
-          <span>{STR.projectSettings.locationLabel}</span>
-          <div className="modal-row">
-            <code className="modal-path" title={location}>{location}</code>
-            <button
-              className="mini-btn"
-              title={STR.projectSettings.locationHint}
-              disabled={busy}
-              onClick={() => {
-                setError(null);
-                void props.onPickDirectory().then((picked) => { if (picked !== null) setLocation(picked); }).catch((err: unknown) => {
-                  setError(STR.newProject.locationFailed.replace("{reason}", err instanceof Error ? err.message : String(err)));
-                });
-              }}
-            >
-              {STR.projectSettings.change}
-            </button>
-          </div>
-          <span className="sp-dim">{STR.projectSettings.locationHint}</span>
-        </div>
-        {error !== null && <div className="form-error" role="alert">{error}</div>}
-        <div className="modal-foot">
-          <button className="mini-btn" title={STR.common.cancel} disabled={busy} onClick={close}>{STR.common.cancel}</button>
-          <button
-            className="mini-btn primary"
-            title={STR.projectRename.save}
-            disabled={busy}
-            onClick={submit}
-          >
-            {busy ? STR.projectSettings.saving : STR.projectRename.save}
-          </button>
-        </div>
-      </ModalSurface>
-    </div>
-  );
-}
-
-export interface SidebarProps {
-  /** listProjects 的派生行：missing = 盘点时目录不在场（不写回 registry）。 */
-  projects: (ProjectRecord & { missing?: boolean })[];
-  sessions: WorkspaceSession[];
-  activeId: string | null;
-  /** 当前新任务归属工作区（项目路径）；null＝host 缺省。 */
-  activeWorkspace: string | null;
-  running: ReadonlySet<string>;
-  /** 等门会话（ask 的 sessionId 映射；App 维护——只含本进程可见态）。 */
-  waitingIds: ReadonlySet<string>;
-  /** 有未发送草稿的会话（2026-10-18）；缺省 = 不画标记。
-   *  集合里是草稿桶键（工作区引用键）；裸会话 id 只可能是升级前的旧桶，故留一条兜底匹配。 */
-  draftIds?: ReadonlySet<string>;
-  /** 本进程观察到的轮末结果（agent_status 终态记账）；重启归零是诚实行为。 */
-  outcomes: ReadonlyMap<string, "ok" | "failed">;
-  notice?: string | null;
-  /** notice 的就地重试（项目注册表读失败时）；缺省不摆按钮。 */
-  onRetryNotice?: () => void;
-  /** 首屏会话清单仍在读（2026-10-18）：此前这段时间直接摆「还没有任务」——
-   *  一句话同时在说「你什么都没有」和「我还没看完」，读起来像丢数据。 */
-  loading?: boolean;
-  /** 后台更新保留已有列表；忙碌期间禁用重试。 */
-  refreshing?: boolean;
-  /** 会话清单读取失败（2026-10-18）：与「空」分开，给重试入口，不把失败读成没有会话。 */
-  loadError?: boolean;
-  /** 失败原句（含损坏文件的路径与出路）：有就上屏，重试解决不了时用户才知道要修什么。 */
-  loadErrorDetail?: string | null;
-  onRetryLoad?: () => void;
-  /** 模型服务状态点：true=可用绿 / false=不可用红 / null=未检测灰。 */
-  providerOk: boolean | null;
-  /** 演示 provider：状态点写「演示模式」，不许冒充真实服务「服务正常」。 */
-  providerDemo?: boolean;
-  onOpen: (id: string, workspace?: string) => void;
-  /** ⌘/Ctrl+点击会话行：右侧只读预览（不切主体会话）。 */
-  onPreviewSession?: (s: WorkspaceSession) => void;
-  onNewTask: () => void;
-  onOpenPalette: () => void;
-  onSwitchWorkspace: (path: string) => void;
-  onAddProject: (path: string) => Promise<void>;
-  onCloneProject: (url: string, parentDir: string) => Promise<void>;
-  onOpenNewProjectDialog: () => void;
-  /** 改名 / 改默认位置合并走一次 upsert（App 侧 addProject 同路径更新语义）。 */
-  onUpdateProject: (p: ProjectRecord, patch: { name?: string; defaultLocation?: string }) => Promise<void>;
-  /** v36：目录移动/改名后按同一条记录重新定位（保住 id 与会话归属）。 */
-  onRelocateProject: (p: ProjectRecord, nextPath: string) => Promise<void>;
-  onRemoveProject: (p: ProjectRecord) => Promise<void>;
-  onRevealProject: (p: ProjectRecord) => void;
-  onRenameSession?: (id: string, name: string) => Promise<void>;
-  onPinSession?: (id: string, pinned: boolean) => Promise<void>;
-  onArchiveSession?: (s: WorkspaceSession, archived: boolean) => void;
-  onOpenInCliSession?: (s: WorkspaceSession) => void;
-  /** 把会话归到某个项目 / 取消归属（null = 取消）。归属要**看得见**（行上的标签），
-   *  否则用户改完什么都不知道——那是「算出来不接」那一族。 */
-  onAssignSessionProject?: (sessionId: string, projectId: string | null) => void;
-  /** §3.7 · G4：丢弃由 App 侧先弹确认卡（未提交改动会消失）。 */
-  onSessionWorktree?: (kind: "create" | "merge" | "discard", s: WorkspaceSession) => void;
-  onDeleteSession?: (s: WorkspaceSession) => void;
-  onForkSession?: (s: WorkspaceSession) => void;
-  /** 系统目录选择（「打开文件夹…」「选择克隆位置」「项目设置·更改」共用）。 */
-  onPickDirectory: () => Promise<string | null>;
-}
-
 export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 置顶段拖排（2026-10-31）：顺序是视图偏好，落 localStorage，不改会话 metadata。
   const pinnedOrder = usePinnedOrder();
@@ -786,6 +547,8 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         />
         </div>
       </div>
+
+      <BotTeamSection />
 
       {/* 侧栏会话搜索（2026-10-27 收口）：默认只保留顶栏图标，点击展开；有内容才显示清空钮。
           Esc 两级语义：有字先清空，空着再收起并把焦点还给入口。

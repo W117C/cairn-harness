@@ -3,6 +3,7 @@
 // 读写是纯 fs 语义：frontmatter 解析往返不丢字段、modified 写入落账、索引 upsert、索引硬上限写入端拒绝。
 // 本模块是唯一知道记忆文件布局的地方；remember 工具与注入器都经它读写（写入口收敛 §8.1.8 第 4 条）。
 import { createHash } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, readdir, realpath, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -31,13 +32,22 @@ export const INDEX_MAX_BYTES = 25 * 1024;
 
 // ---- 全局层目录（应用数据目录下的 memory/；可配，测试用临时目录）----
 let memoryHomeOverride: string | null = null;
+// Bot 隔离：作用域内 globalMemoryDir() 返回该 Bot 自己的记忆目录（优先于 env/override）。
+const globalMemoryRootScope = new AsyncLocalStorage<string>();
 
 /** electron 壳启动时注入 userData/memory；headless 用 M2D_MEMORY_HOME 或缺省家目录。 */
 export function initMemoryHome(dir: string): void {
   memoryHomeOverride = dir;
 }
 
+/** 在给定记忆根目录的异步作用域内执行 fn（Bot 派发用；异步链上的所有消费者自动继承）。 */
+export function runWithGlobalMemoryRoot<T>(dir: string, fn: () => T): T {
+  return globalMemoryRootScope.run(dir, fn);
+}
+
 export function globalMemoryDir(): string {
+  const scoped = globalMemoryRootScope.getStore();
+  if (scoped !== undefined) return scoped;
   if (process.env.M2D_MEMORY_HOME) return process.env.M2D_MEMORY_HOME;
   if (memoryHomeOverride) return memoryHomeOverride;
   return join(homedir(), ".config", "cairn", "memory");

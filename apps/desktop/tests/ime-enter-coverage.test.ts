@@ -13,7 +13,7 @@ const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, im
 const GUARDED: readonly (readonly [string, string])[] = [
   // 新建项目 / 项目设置：回车提交
   ["../src/renderer/components/NewProjectDialog.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); }'],
-  ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); }'],
+  ["../src/renderer/components/SidebarModals.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); }'],
   // 会话改名（行内 F2）/ 项目显示名行内改名 / 会话搜索
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); props.onRenameCommit(); }'],
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                          e.preventDefault();\n                          const v = renamingProject.value.trim();'],
@@ -46,6 +46,7 @@ describe("IME：文本输入消费 Enter 前必须过 isCompositionEnter", () =>
     const offenders = [
       "../src/renderer/components/NewProjectDialog.tsx",
       "../src/renderer/components/Sidebar.tsx",
+      "../src/renderer/components/SidebarModals.tsx",
       "../src/renderer/components/settings-sections.tsx",
       "../src/renderer/components/FindBar.tsx",
       "../src/renderer/components/SidechatPane.tsx",

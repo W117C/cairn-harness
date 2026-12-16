@@ -809,7 +809,7 @@ describe("侧栏「项目注册表不可用」的就地重试", () => {
 // 2026-10-30：项目设置 Dialog 的回车提交（与新建项目同口径）。
 describe("项目设置：显示名输入框回车 = 保存", () => {
   it("输入框 Enter 走同一个 submit；空名给错误、不关面板", () => {
-    const src = readRendererFile("components/Sidebar.tsx");
+    const src = readRendererFile("components/SidebarModals.tsx");
     expect(src).toContain('onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); submit(); } }}');
     expect(src).toContain("onClick={submit}");
     expect(src).toContain("const submit = () => {");

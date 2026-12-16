@@ -326,6 +326,29 @@ const DEMO_SESSION = { id: "s1", title: "接 routing 开关并跑全量验证", 
 const DEMO_SESSION_2 = { id: "s2", title: "整理竞品对照册", mtimeMs: now - 120000, lines: 8, workspace: "/tmp/demo-ws" };
 let createdSession = null;
 
+// v56 夹具：侧栏 Bot/Team 列表与毕业技能（可点击暂停/恢复/撤销范围）。
+const galleryNow = "2026-12-01T00:00:00.000Z";
+let galleryBots = [{
+  id: "coder", name: "Coder", handle: "Coder", role: "implement", model: "glm-5-plus",
+  allowedProjects: ["/workspace/cairn-harness"], allowedTools: ["read_file", "write_file"],
+  memoryNamespace: "coder", budgetUsd: 5, paused: false, createdAt: galleryNow, updatedAt: galleryNow,
+}];
+let galleryTeams = [{
+  id: "core-team", name: "Core Team", handle: "CoreTeam", leadBotId: "coder", memberBotIds: ["coder"],
+  budgetUsd: 10, paused: false, createdAt: galleryNow, updatedAt: galleryNow,
+}];
+let galleryGraduated = [{
+  id: "release-checklist", name: "Release Checklist", description: "Repeatable release verification steps",
+  enabled: false, activeVersion: null, previousVersion: null,
+  versions: {
+    "1.0.0": {
+      version: "1.0.0", skillMdPath: "/workspace/cairn-data/skills/release-checklist/v1.0.0/SKILL.md",
+      graduatedAt: galleryNow, source: "manual", evidenceIds: [], digest: "fixture",
+    },
+  },
+  latestVersion: "1.0.0", createdAt: galleryNow, updatedAt: galleryNow,
+}];
+
 const stub = {
   protocolVersion: reply(1),
   searchSettingsGet: reply(process.argv.includes("--cairn-crash-network-fixture") ? {} : SEARCH_SETTINGS),
@@ -582,6 +605,43 @@ const stub = {
     skills: [{ invoke: "demo-plugin:review", description: "按仓库规矩审一遍改动", trust: "trusted" }],
     commands: [{ invoke: "demo-plugin:test", description: "跑相关判卷并汇总失败", trust: "trusted" }],
   }),
+  // v56：Bot/Team 与会话技能夹具（侧栏 BotTeamSection / 技能中心）。
+  listBotsTeams: reply(() => ({
+    bots: galleryBots.map((b) => ({ ...b, allowedProjects: [...b.allowedProjects], allowedTools: [...b.allowedTools] })),
+    teams: galleryTeams.map((t) => ({ ...t, memberBotIds: [...t.memberBotIds] })),
+  })),
+  setBotPaused: (id, paused) => new Promise((res) => setTimeout(() => {
+    galleryBots = galleryBots.map((b) => b.id === id ? { ...b, paused: paused === true } : b);
+    res(galleryBots.find((b) => b.id === id));
+  }, 30)),
+  revokeBotProject: (id, projectPath) => new Promise((res) => setTimeout(() => {
+    galleryBots = galleryBots.map((b) => b.id === id ? { ...b, allowedProjects: b.allowedProjects.filter((p) => p !== projectPath) } : b);
+    res(galleryBots.find((b) => b.id === id));
+  }, 30)),
+  revokeBotTool: (id, tool) => new Promise((res) => setTimeout(() => {
+    galleryBots = galleryBots.map((b) => b.id === id ? { ...b, allowedTools: b.allowedTools.filter((t) => t !== tool) } : b);
+    res(galleryBots.find((b) => b.id === id));
+  }, 30)),
+  setTeamPaused: (id, paused) => new Promise((res) => setTimeout(() => {
+    galleryTeams = galleryTeams.map((t) => t.id === id ? { ...t, paused: paused === true } : t);
+    res(galleryTeams.find((t) => t.id === id));
+  }, 30)),
+  listGraduatedSkills: reply(() => galleryGraduated.map((g) => ({ ...g }))),
+  setGraduatedSkillEnabled: (id, enabled, version) => new Promise((res) => setTimeout(() => {
+    galleryGraduated = galleryGraduated.map((g) => g.id === id ? {
+      ...g,
+      enabled: enabled === true,
+      activeVersion: enabled === true ? (version ?? g.activeVersion ?? g.latestVersion) : null,
+      previousVersion: enabled === true ? g.activeVersion : null,
+    } : g);
+    res(galleryGraduated.find((g) => g.id === id));
+  }, 30)),
+  rollbackGraduatedSkill: (id) => new Promise((res) => setTimeout(() => {
+    galleryGraduated = galleryGraduated.map((g) => g.id === id && g.previousVersion !== null && g.enabled
+      ? { ...g, activeVersion: g.previousVersion, previousVersion: null }
+      : g.id === id ? { ...g, enabled: false, activeVersion: null, previousVersion: null } : g);
+    res(galleryGraduated.find((g) => g.id === id));
+  }, 30)),
   getOnboarding: reply([]),
   setGoal: reply({ ok: true }),
   pluginDecide: reply({ ok: true }),

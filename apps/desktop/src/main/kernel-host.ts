@@ -676,6 +676,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           },
         });
         settledOk = res.ok === true;
+        // ADR 0005 幂等命中：同一 requestId 已执行过，本轮未再写 user_message，但请求已被接受。
+        if (res.ok === true && res.deduplicated === true) accepted = true;
         // aborted 真值（desktop 扩展字段，不动 ipc-protocol 类型）：当且仅当本会话 controller 被 abort
         return { ...res, accepted, ...(controller.signal.aborted ? { aborted: true } : {}) };
       } finally {

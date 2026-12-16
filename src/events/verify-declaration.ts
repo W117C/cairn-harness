@@ -40,19 +40,32 @@ function isContinuation(event: AgentEvent): boolean {
   return kind === "goal" || kind === "steering";
 }
 
+/** 被暂停拒绝的 bot_dispatch 记录只是审计留痕，不开启新任务窗口。 */
+function isPausedBotDispatch(event: AgentEvent): boolean {
+  return event.type === "user_message" && event.origin?.kind === "bot_dispatch" && event.origin.paused === true;
+}
+
 function previousUser(events: readonly AgentEvent[], before: number, excluded: ReadonlySet<number>): number {
   for (let i = before - 1; i >= 0; i--) {
     const e = events[i]!;
-    if (e.type === "user_message" && !hasWorkerId(e) && !excluded.has(i + 1)) return i;
+    if (e.type === "user_message" && !hasWorkerId(e) && !excluded.has(i + 1) && !isPausedBotDispatch(e)) return i;
   }
   return -1;
 }
 
-/** 上一件**真正由人发起**的任务：goal 续跑/轮中插话不另算一轮。 */
+/** 上一件**真正由人发起**的任务：goal 续跑/轮中插话/暂停拒绝留痕不另算一轮。 */
 function previousTaskUser(events: readonly AgentEvent[], before: number, excluded: ReadonlySet<number>): number {
   for (let i = before - 1; i >= 0; i--) {
     const e = events[i]!;
-    if (e.type === "user_message" && !hasWorkerId(e) && !excluded.has(i + 1) && !isContinuation(e)) return i;
+    if (
+      e.type === "user_message" &&
+      !hasWorkerId(e) &&
+      !excluded.has(i + 1) &&
+      !isContinuation(e) &&
+      !isPausedBotDispatch(e)
+    ) {
+      return i;
+    }
   }
   return -1;
 }
@@ -112,7 +125,8 @@ function scan(
     const event = events[index]!;
     const eventId = index + 1;
     if (taskStartIdx >= 0 && index > taskStartIdx &&
-        event.type === "user_message" && !hasWorkerId(event) && !isContinuation(event)) break;
+        event.type === "user_message" && !hasWorkerId(event) && !isContinuation(event) &&
+        !isPausedBotDispatch(event)) break;
     if (excluded.has(eventId) || hasWorkerId(event)) continue;
     if (event.type !== "session_meta" && event.type !== "session_meta_update") continue;
     const raw = (event as { verify?: unknown }).verify;

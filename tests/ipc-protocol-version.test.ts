@@ -57,6 +57,8 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v50 → v51：RunResponse.accepted 区分接收前拒绝与执行失败。
     // v53 → v54：记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。
     // v54 → v55：＋ensureTempWorkspace（开箱即用隔离临时工作区）＋setPluginFeatureToggles（插件细粒度能力开关）。
-    expect(IPC_PROTOCOL_VERSION).toBe(55);
+    // v55 → v56：＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
+    //            listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 注册表与毕业技能启停/回滚）。
+    expect(IPC_PROTOCOL_VERSION).toBe(56);
   });
 });
