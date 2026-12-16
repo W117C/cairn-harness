@@ -169,7 +169,10 @@ it("runtime：同 requestId 顺序重放与并发重复派发都只执行一次"
     ),
   ]);
   expect(a, JSON.stringify(a)).toMatchObject({ ok: true });
-  expect(b, JSON.stringify(b)).toMatchObject({ ok: true, deduplicated: true, notStarted: true });
+  expect(b, JSON.stringify(b)).toMatchObject({ ok: true });
+  const deduped = [a, b].filter((result) => result.deduplicated === true);
+  expect(deduped, JSON.stringify({ a, b })).toHaveLength(1);
+  expect(deduped[0]).toMatchObject({ ok: true, deduplicated: true, notStarted: true });
   expect(env.requests).toHaveLength(2);
   const concurrentUsers = (await replay(concurrentLog)).filter((e) => e.type === "user_message");
   expect(concurrentUsers).toHaveLength(1);
