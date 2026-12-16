@@ -19,6 +19,7 @@ import type { InvokeChannel, PushChannel } from "./channels";
 // SEMA §3.5/§12：IPC_PROTOCOL_VERSION 是本文件从协议面取的唯一**值**（其余全 type import）——
 // wired 表的 protocolVersion 行把它递给 renderer 比对构建期注入的期望版本。
 import { IPC_PROTOCOL_VERSION, type AddProjectInput, type SessionQueueEntry, type SettingsMigrationSource, type ShareExportRequest, type ShareImportRequest } from "../../../../src/main/ipc-protocol";
+import { isRecord } from "../../../../src/is-record";
 // M3 终审 Critical 修复：澄清/方案两卡自 M2 起端到端死路（wired 表漏行 ⇒ renderer 调用即
 // reject「No handler registered」）。与 decide 同式——main 进程 import core 出口后直调，
 // 不经 kernel-host 转手（两出口本就是为 IPC 处理函数而生的单例缝，见 agent-runner 各自头注）。
@@ -400,7 +401,7 @@ async function collectShareInput(request: ShareExportRequest): Promise<ShareBund
     bots: (await botTeamRegistry.listBots()) as unknown as Record<string, unknown>[],
     teams: (await botTeamRegistry.listTeams()) as unknown as Record<string, unknown>[],
     artifacts: Array.isArray(request.artifacts)
-      ? request.artifacts.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item))
+      ? request.artifacts.filter((item): item is Record<string, unknown> => isRecord(item))
       : [],
   };
 }
@@ -1605,7 +1606,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   pluginsInstalled: () => pluginInstallRegistry.list(),
   setPluginFeatureToggles: async (entryIdOrReq, scope, workspaceArg, togglesArg) => {
     try {
-      const packed = typeof entryIdOrReq === "object" && entryIdOrReq !== null && !Array.isArray(entryIdOrReq)
+      const packed = isRecord(entryIdOrReq)
         ? (entryIdOrReq as { entryId?: unknown; scope?: unknown; workspace?: unknown; toggles?: unknown })
         : null;
       const rawEntryId = packed !== null ? packed.entryId : entryIdOrReq;
@@ -1616,10 +1617,10 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const workspaceTarget = normalizedScope === "user"
         ? null
         : await resolvePluginOperationWorkspace(normalizedScope, rawWorkspace);
-      if (typeof rawToggles !== "object" || rawToggles === null || Array.isArray(rawToggles)) {
+      if (!isRecord(rawToggles)) {
         return { ok: false, error: "插件功能开关 toggles 必须是对象" };
       }
-      const raw = rawToggles as Record<string, unknown>;
+      const raw = rawToggles;
       if (raw.mcpEnabled !== undefined && typeof raw.mcpEnabled !== "boolean") {
         return { ok: false, error: "mcpEnabled 必须是布尔值" };
       }

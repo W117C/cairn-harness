@@ -318,6 +318,21 @@ describe("foreign 3-way compatibility classifier & pre-install preview", () => {
     expect(hookClass.classification).toBe("needs-adapter");
     expect(hookClass.label).toBe("需要适配");
     expect(hookClass.unsupportedFeatures).toContain("hook:PreToolUse:agent");
+    expect(hookClass.reasons).toContain("Hook「PreToolUse」使用了不支持的处理器类型「agent」");
+
+    const loadedHookClass = classifyForeignPlugin({
+      hooks: [{ event: "PostToolUse", loaded: true, handler: { type: "agent" } }],
+    });
+    expect(loadedHookClass.classification).toBe("needs-adapter");
+    expect(loadedHookClass.unsupportedFeatures).toContain("hook:PostToolUse:agent");
+    expect(loadedHookClass.reasons).toContain("Hook「PostToolUse」使用了不支持的处理器类型「agent」");
+
+    const rejectedHookClass = classifyForeignPlugin({
+      hooks: [{ event: "PostToolUse", loaded: false, handler: { type: "command" } }],
+    });
+    expect(rejectedHookClass.classification).toBe("needs-adapter");
+    expect(rejectedHookClass.unsupportedFeatures).toContain("hook:PostToolUse:rejected");
+    expect(rejectedHookClass.reasons).toContain("Hook「PostToolUse」处理器形态不支持");
   });
 
   it("populates review.preview through PluginInstallJobManager", async () => {

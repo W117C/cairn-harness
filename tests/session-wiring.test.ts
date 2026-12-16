@@ -20,6 +20,9 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "session-home-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
+  // 仓库自带的第一方插件（plugins/office-*）不是本文件夹具：开着会让 routing 行拼进 skills 系统块，
+  // 干扰「压缩后重挂独立成块」的逐字断言（skill-body.test.ts 同款隔离）。
+  vi.stubEnv("M2E_BUILTIN_PLUGINS", "off");
 });
 afterEach(async () => {
   vi.restoreAllMocks();

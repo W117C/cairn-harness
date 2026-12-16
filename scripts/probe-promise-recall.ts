@@ -545,6 +545,17 @@ export const CLAIM_BINDINGS: readonly ClaimBinding[] = [
     why: "结构化入口收的是**已解码的对象**，所以它自己也得验 kind/version——否则绕开 decode 就能塞进一个错种类。"
       + "那条用例把解码出来的游标的 `kind` 改成别的值再喂进去，断言必须抛 ⇒ 「不许绕过 decode」由它兜住。",
   },
+  /* Stage 1：剧本 R2 那句自述「三份材料给出不同日期（不做静默平均）」没有抄原文进判卷，
+     但行为真有人判：tests/acceptance-eval.test.ts 那条 18 题全过的用例跑 runAcceptanceSuite，
+     经 runScriptedPositive 的 R2 分支生成回答后由 judgeR2 校验三条冲突日期都在、且无折中平均。 */
+  {
+    face: "src/agent/eval/acceptance-suite.ts#runScriptedPositive｜三份材料给出不同日期",
+    symbol: "runAcceptanceSuite",
+    testFile: "tests/acceptance-eval.test.ts",
+    testCase: "passes all 18 positive tasks + O-boundary-501 in scripted mode without mutating fixtures",
+    why: "那条用例调 runAcceptanceSuite 跑完 18 题并逐题断言 passed ⇒ R2 的剧本回答必须过 judgeR2 的"
+      + "「三条冲突日期都列出、不许静默平均」两关；同文件另一条负控再用「折中日期」反证 silent-averaging 会红。",
+  },
 ];
 
 /** 存量帽（计数类**不留余量**，同 `prose-needle-scan` 那族）。三态各自出声：

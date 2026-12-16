@@ -150,8 +150,13 @@ describe("mayHaveWrittenDisk：写向判据的唯一事实源", () => {
       // 起半个主进程（口径同 tool-surface-parity 的实例面）。文本对账的失效方向是**假绿**，
       // 所以末尾配一条反向对照——「全都包了」与「检查器瞎了」必须分得开。
       const runner = readFileSync(join(ROOT, "src", "main", "agent-runner.ts"), "utf8");
+      // gatedTool 的 beforeExecute / cardExtra 是可选参数（run_shell 带出网审批卡摘要），
+      // 所以匹配到 `TOOLS.name)` 的 `)` 或 `,` 即可，不要求只认两参形态。
       const unwrappedIn = (src: string, names: readonly string[]): string[] =>
-        names.filter((n) => !src.includes(`TOOLS.${n} = gatedTool("${n}", TOOLS.${n})`));
+        names.filter((n) => {
+          const id = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          return !new RegExp(`TOOLS\\.${id} = gatedTool\\("${id}", TOOLS\\.${id}(?=[,)])`).test(src);
+        });
       const writeNames = Object.keys(TOOLS).filter((n) => mayHaveWrittenDisk(n, {}));
       expect(writeNames.length, "一个写向工具都没数出来 ⇒ 取料坏了，不是没问题").toBeGreaterThan(0);
       const unwrapped = unwrappedIn(runner, writeNames);

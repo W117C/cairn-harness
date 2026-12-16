@@ -3,11 +3,13 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { handleListSkills, handleSkillBody } from "../src/main/state-handlers";
 
 let ws = "";
 beforeAll(async () => {
+  // 只验本临时工作区里的技能：仓库自带的第一方插件（plugins/office-*）不是本用例的夹具。
+  vi.stubEnv("M2E_BUILTIN_PLUGINS", "off");
   ws = await mkdtemp(join(tmpdir(), "cairn-skill-body-"));
   await mkdir(join(ws, ".agent", "skills", "demo"), { recursive: true });
   await writeFile(join(ws, ".agent", "skills", "demo", "SKILL.md"),
@@ -22,7 +24,10 @@ beforeAll(async () => {
   await writeFile(join(ws, ".agent", "plugins", "demo-plugin", "commands", "hello.md"),
     "---\ndescription: 打印一句问候\n---\n你好。\n", "utf8");
 });
-afterAll(async () => { await rm(ws, { recursive: true, force: true }); });
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(ws, { recursive: true, force: true });
+});
 
 describe("handleSkillBody", () => {
   it("按名字读到正文与路径（frontmatter 不进正文）", async () => {

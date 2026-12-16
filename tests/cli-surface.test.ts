@@ -107,6 +107,12 @@ describe("cairn CLI：退出码 0 / 1 / 2（照 scripts/gym-run.ts 的口径）"
     expect(r.status).toBe(2);
     expect(r.out).toContain("位置参数最多两个");
   });
+
+  it("--bot 与 --team 同时给 ⇒ exit 2（一条派发只能定向到一个目标）", () => {
+    const r = runCli(["--bot", "coder", "--team", "alpha", "做点事"]);
+    expect(r.status).toBe(2);
+    expect(r.out).toContain("一条派发只能定向到一个目标");
+  });
 });
 
 describe("cairn CLI：打错的旗标不许静默变成位置参数", () => {

@@ -811,7 +811,7 @@ export function classifyForeignPlugin(
             reasons.add(`Hook「${event}」使用了不支持的处理器类型「${type}」`);
           } else if (loadedHook.loaded === false) {
             unsupported.add(`hook:${event}:${loadedHook.rejectReason ?? "rejected"}`);
-            reasons.add(loadedHook.rejectReason ?? `Hook「${event}」形态不支持`);
+            reasons.add(loadedHook.rejectReason ?? `Hook「${event}」处理器形态不支持`);
           } else if (type === "http") {
             collectTemplateRefs(handler.url, missing);
             collectTemplateRefs(handler.headers, missing);

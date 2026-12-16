@@ -351,6 +351,7 @@ describe("有限步数交付收尾", () => {
 
     const hint = hintOf(requests[0]!);
     expect(hint).toContain("候选交付：DECISION.md");
+    expect(hint).toContain("仅作提醒，不覆盖用户最新要求");
     expect(hint).not.toContain("这是只读任务");
     expect(hint).not.toContain("不要新增或修改文件");
   });

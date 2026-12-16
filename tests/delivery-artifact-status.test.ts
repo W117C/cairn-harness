@@ -198,6 +198,7 @@ describe("交付文件磁盘状态", () => {
     const summary = summaries(events);
     expect(shellRuns).toBe(1);
     expect(finalHint).toContain("候选交付：sales_cleaned.xlsx");
+    expect(finalHint).toContain("仅提醒，不覆盖最新要求");
     expect(finalHint).toContain("状态依次：存在且非空");
     expect(finalHint).toContain("仅当交付与验证均满足才答复");
     expect(finalHint).toContain("最后验证");
