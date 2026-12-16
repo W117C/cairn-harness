@@ -19,7 +19,14 @@ import { appendPlaybookEvents, loadPlaybook, playbookPathFor } from "./playbook-
 import { isEvolveFrozen } from "./governance";
 
 export type ActivationBlockCode =
-  | "status" | "expired" | "no-evidence" | "no-causal" | "no-improvement" | "conflict" | "global-scope";
+  | "status"
+  | "expired"
+  | "no-evidence"
+  | "no-causal"
+  | "no-improvement"
+  | "insufficient-statistical-evidence"
+  | "conflict"
+  | "global-scope";
 
 export interface ActivationBlock {
   code: ActivationBlockCode;
@@ -67,6 +74,18 @@ export function activationBlockers(
     out.push({ code: "no-causal", detail: "没有对照组实验证据（causal.trials=" + String(causal.trials) + "）" });
   } else if (causal.riskDiff <= 0) {
     out.push({ code: "no-improvement", detail: "实验 riskDiff " + String(causal.riskDiff) + " ≤ 0：没有净改进" });
+  } else if (
+    !Array.isArray(causal.ci95)
+    || causal.ci95.length !== 2
+    || !Number.isFinite(causal.ci95[0])
+    || !Number.isFinite(causal.ci95[1])
+    || causal.ci95[0] > causal.ci95[1]
+    || causal.ci95[0] <= 0
+  ) {
+    out.push({
+      code: "insufficient-statistical-evidence",
+      detail: "统计证据不足：因果 95% 置信区间缺失或跨越 0，暂不激活",
+    });
   }
   // 激活后会与现有 active/shadow 冲突（冲突条目两条都不注入）⇒ 先让人裁决，不制造死条目。
   const hypothetical: ExperienceEntry = { ...entry, status: "active" };

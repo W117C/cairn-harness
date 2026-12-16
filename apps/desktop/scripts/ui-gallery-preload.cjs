@@ -564,6 +564,7 @@ const stub = {
   scheduleRunNow: reply({ ok: true }),
   scheduleSnapshot: reply(scheduleSnapshotFixture),
   deleteMemory: reply({ ok: true }),
+  setMemoryStatus: reply({ ok: true }),
   // 发送队列 sidecar：返回数组字段，否则渲染层 .map 会炸（此前落在兜底 {} ⇒ 首屏挂错误条）。
   queueGet: reply({ items: [] }),
   queueSet: (sessionId, entries, workspace) => new Promise((res) => setTimeout(() => {

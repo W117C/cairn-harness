@@ -10,7 +10,7 @@ import { costUsd } from "../routing/pricing";
 import type { AgentEvent } from "../events";
 import type { ToolResult } from "../tools/base";
 import { bucketsSpendUsd, priceForModel, spentUsdFor, type SpendBucket } from "./orchestrator-join";
-import type { WorkerHandle } from "./orchestrator-types";
+import type { DelegationPolicy, WorkerHandle } from "./orchestrator-types";
 
 export interface BudgetCascadeBanditDeps {
   /** 会话成本闸配置（构造期已归一为 null；见 OrchestratorOptions.budget）。 */
@@ -28,6 +28,7 @@ export interface BudgetCascadeBanditDeps {
     cascadeUpgrade?: boolean;
     cascadeMaxUpgrades?: number;
     banditStatePath?: string;
+    delegationPolicy?: DelegationPolicy;
   };
   /** 被淘汰档的收尾（实现在 worker-merge 缝；由 Orchestrator 构造时注入，避免反向依赖）。 */
   cleanupWrite: (w: WorkerHandle, why: "rejected") => Promise<void>;
@@ -89,7 +90,25 @@ export class BudgetCascadeBandit {
     ];
   }
 
-  /** 闸判定：maxUsd >0 且估价 ≥ 上限 → 拒绝新 spawn。估不出价 ⇒ 不拦，但**出声一次**：
+  /** M3 Track D: USD reserved for final delivery acceptance & closeout before spawning workers. */
+  acceptanceReserveUsd(): number {
+    const b = this.deps.budget;
+    const policy = this.deps.opts.delegationPolicy;
+    if (!b || !(b.maxUsd > 0) || policy?.enabled !== true) return 0;
+    const fixed =
+      typeof policy.reserveAcceptanceUsd === "number" && Number.isFinite(policy.reserveAcceptanceUsd)
+        ? Math.max(0, policy.reserveAcceptanceUsd)
+        : 0;
+    const ratio =
+      typeof policy.reserveAcceptanceRatio === "number" && Number.isFinite(policy.reserveAcceptanceRatio)
+        ? Math.min(0.5, Math.max(0, policy.reserveAcceptanceRatio))
+        : 0;
+    const raw = Math.max(fixed, b.maxUsd * ratio);
+    if (raw <= 0) return 0;
+    return raw >= b.maxUsd ? Math.max(0, b.maxUsd * (1 - 1e-9)) : raw;
+  }
+
+  /** 闸判定：maxUsd >0 且估价 ≥ 上限（启用 delegationPolicy 时扣减验收保留预算）→ 拒绝新 spawn。估不出价 ⇒ 不拦，但**出声一次**：
    *  用户设的 BYOK 成本底线不许因为"单价没填且表里没这个模型"就静默变成不存在。
    *  只有一部分算得出时**照触**（已知的钱是真的），另外出声说这道闸可能晚于实际上限。 */
   budgetBlocked(): boolean {
@@ -113,7 +132,8 @@ export class BudgetCascadeBandit {
         " 个 token 价不可知未计入 ⇒ 这道闸只按算得出的那部分拦，可能**晚于**实际上限",
       );
     }
-    return spend.usd >= b.maxUsd;
+    const effectiveMaxUsd = Math.max(0, b.maxUsd - this.acceptanceReserveUsd());
+    return spend.usd >= effectiveMaxUsd;
   }
 
   /** 成本闸拒绝（落流警告 + tool_result 拒绝，§2.4）。
@@ -122,8 +142,21 @@ export class BudgetCascadeBandit {
    *  harness 按住的」，与 callId 真不真无关。自造 callId 要不要换成真 callId（换成后两条会不会被
    *  `mergeToolResultsById` 折成一条模型可见消息）属裁决，不属这一笔——第 229 页登记为仍开的一半。 */
   async rejectOnBudget(callId?: string): Promise<ToolResult> {
-    const estimate = this.budgetEstimateUsd().toFixed(4);
-    const cap = String(this.deps.budget?.maxUsd ?? 0);
+    const spendUsd = this.budgetEstimateUsd();
+    const estimate = spendUsd.toFixed(4);
+    const maxUsd = this.deps.budget?.maxUsd ?? 0;
+    const cap = String(maxUsd);
+    const reserve = this.acceptanceReserveUsd();
+    const effectiveCap = Math.max(0, maxUsd - reserve);
+    const triggeredByReserve = reserve > 0 && spendUsd >= effectiveCap && spendUsd < maxUsd;
+    const emitOutput = triggeredByReserve
+      ? "[budget] 会话成本超限（触发验收预算保留）：估价 $" + estimate + " ≥ 派工上限 $" + effectiveCap.toFixed(4) +
+        "（maxBudgetUsd $" + cap + " 保留 $" + reserve.toFixed(4) + " 用于最终验收收尾；编排扩张被拒；主 loop 不受闸）"
+      : "[budget] 会话成本超限：估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "（编排扩张被拒；主 loop 不受闸）";
+    const returnOutput = triggeredByReserve
+      ? "spawn_agent: [budget] 会话成本超限（触发验收预算保留：估价 $" + estimate + " ≥ 派工上限 $" + effectiveCap.toFixed(4) +
+        "，maxBudgetUsd $" + cap + " 保留 $" + reserve.toFixed(4) + " 用于验收），新 spawn 被拒"
+      : "spawn_agent: [budget] 会话成本超限（估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "），新 spawn 被拒";
     // 落流事件挂真 callId（第 245 页登记的穿线，第 250 页折叠判定安全）：与返回体同 id，
     // mergeToolResultsById 并成一条、正文不丢；无 callId 的调用点才落回 budget-<ts>（照旧孤儿降级）。
     const rid = callId !== undefined && callId !== "" ? callId : "budget-" + String(Date.now());
@@ -132,9 +165,9 @@ export class BudgetCascadeBandit {
       callId: rid,
       ok: false,
       hold: "budget",
-      output: "[budget] 会话成本超限：估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "（编排扩张被拒；主 loop 不受闸）",
+      output: emitOutput,
     } as AgentEvent).catch(() => {});
-    return { ok: false, hold: "budget", output: "spawn_agent: [budget] 会话成本超限（估价 $" + estimate + " ≥ maxBudgetUsd $" + cap + "），新 spawn 被拒" };
+    return { ok: false, hold: "budget", output: returnOutput };
   }
 
   /** W3② 本编排器已派 worker 的表价累计（价格不可知的不计；一个都算不出 → null，不报 $0）。

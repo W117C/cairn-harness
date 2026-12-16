@@ -70,6 +70,41 @@ export async function runEvolveActivate(args: readonly string[]): Promise<Evolve
   return { workspace, id, applied, result };
 }
 
+export function formatEvolveActivateList(out: EvolveActivateListOutput): string {
+  const lines = ["workspace: " + out.workspace + " · 非 active " + String(out.entries.length) + " 条"];
+  if (out.entries.length === 0) lines.push("  没有可激活的候选");
+  for (const entry of out.entries) {
+    if (entry.activatable) {
+      lines.push("  " + entry.id + " · " + entry.status + " · ✅ 可激活");
+    } else {
+      lines.push("  " + entry.id + " · " + entry.status + " · ✗ "
+        + entry.blockers.map((blocker) => blocker.code + "（" + blocker.detail + "）").join("；"));
+    }
+  }
+  return lines.join("\n");
+}
+
+export function formatEvolveActivate(out: EvolveActivateOutput): string {
+  const lines = ["workspace: " + out.workspace + " · " + out.id + (out.applied ? "（--apply）" : "（dry-run）")];
+  if (out.result.outcome === "refused") {
+    for (const blocker of out.result.blockers) lines.push("  ✗ " + blocker.code + " · " + blocker.detail);
+    return lines.join("\n");
+  }
+  lines.push("  " + out.result.outcome);
+  if (out.result.outcome === "activated" || out.result.outcome === "already-active") {
+    const ci = out.result.entry.confidence.causal.ci95;
+    lines.push("  status=" + out.result.entry.status + " · causal trials="
+      + String(out.result.entry.confidence.causal.trials)
+      + " · riskDiff=" + String(out.result.entry.confidence.causal.riskDiff)
+      + " · ci95=" + (ci === null ? "null" : "[" + ci[0].toFixed(3) + ", " + ci[1].toFixed(3) + "]"));
+  } else if (out.result.outcome === "frozen") {
+    lines.push("  STOP 冻结中：不激活");
+  } else {
+    lines.push("  门通过；加 --apply 才写入 active");
+  }
+  return lines.join("\n");
+}
+
 const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 
@@ -82,12 +117,7 @@ if (invokedDirectly) {
           console.log(JSON.stringify(out, null, 2));
           return;
         }
-        console.log("workspace: " + out.workspace + " · 非 active " + String(out.entries.length) + " 条");
-        if (out.entries.length === 0) console.log("  没有可激活的候选");
-        for (const entry of out.entries) {
-          console.log("  " + entry.id + " · " + entry.status + " · "
-            + (entry.activatable ? "✅ 可激活" : "✗ " + entry.blockers.map((blocker) => blocker.code).join(",")));
-        }
+        console.log(formatEvolveActivateList(out));
       })
       .catch((err: unknown) => {
         console.error("[evolve-activate] " + (err instanceof Error ? err.message : String(err)));
@@ -100,21 +130,7 @@ if (invokedDirectly) {
           console.log(JSON.stringify(out, null, 2));
           return;
         }
-        console.log("workspace: " + out.workspace + " · " + out.id + (out.applied ? "（--apply）" : "（dry-run）"));
-        if (out.result.outcome === "refused") {
-          for (const blocker of out.result.blockers) console.log("  ✗ " + blocker.code + " · " + blocker.detail);
-          return;
-        }
-        console.log("  " + out.result.outcome);
-        if (out.result.outcome === "activated" || out.result.outcome === "already-active") {
-          console.log("  status=" + out.result.entry.status + " · causal trials="
-            + String(out.result.entry.confidence.causal.trials)
-            + " · riskDiff=" + String(out.result.entry.confidence.causal.riskDiff));
-        } else if (out.result.outcome === "frozen") {
-          console.log("  STOP 冻结中：不激活");
-        } else {
-          console.log("  门通过；加 --apply 才写入 active");
-        }
+        console.log(formatEvolveActivate(out));
       })
       .catch((err: unknown) => {
         console.error("[evolve-activate] " + (err instanceof Error ? err.message : String(err)));

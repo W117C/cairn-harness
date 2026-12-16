@@ -2,7 +2,7 @@
 // 正文前两行直接上卡，元信息退为卡脚；层别徽标随卡走。搜索/筛选/排序/导出/详情抽屉/删除全保留）。
 import { Fragment, useEffect, useState } from "react";
 import { BookOpen, Brain } from "lucide-react";
-import type { MemorySnapshot } from "../../../../../src/main/ipc-protocol";
+import type { MemorySnapshot, MemoryTopicPayload } from "../../../../../src/main/ipc-protocol";
 import { renderInline } from "../markdown";
 import { bodyLines, fullTime, indexLines, memoryExportMarkdown, memoryRows, memorySemanticGroup, relativeTime } from "../memory-view";
 import { PAGE_CONTEXT_ITEMS } from "../navigation";
@@ -12,6 +12,56 @@ import { PageFrame } from "./PageFrame";
 import { EmptyState } from "./settings-ui";
 import { Drawer, Notice } from "./app-page-chrome";
 
+type MemoryStatusValue = NonNullable<MemoryTopicPayload["status"]>;
+
+function tierLabel(tier: MemoryTopicPayload["tier"]): string {
+  switch (tier) {
+    case "session": return "会话";
+    case "rule": return "规则";
+    case "preference": return "偏好";
+    case "candidate": return "候选";
+    default: return "未分级";
+  }
+}
+
+function statusLabel(status: MemoryTopicPayload["status"]): string {
+  switch (status) {
+    case "paused": return "已暂停";
+    case "revoked": return "已撤销";
+    default: return "生效中";
+  }
+}
+
+function sourceLabel(source: string | undefined): string {
+  switch (source) {
+    case "user_explicit": return "用户明示";
+    case "user_override": return "用户覆盖";
+    case "session_distill": return "会话沉淀";
+    case "statistical_candidate": return "统计候选";
+    default: return source ?? "未标注";
+  }
+}
+
+export async function updateMemoryTopicStatus(
+  layer: "project" | "global",
+  topic: string,
+  status: MemoryStatusValue,
+  deps: {
+    setMemoryStatus: (scope: "project" | "global", topic: string, status: MemoryStatusValue) => Promise<{ ok: boolean; error?: string }>;
+    onError: (m: string) => void;
+    onSuccess: (notice: string) => void;
+    refresh: () => void;
+  },
+): Promise<void> {
+  const r = await deps.setMemoryStatus(layer, topic, status);
+  if (!r.ok) {
+    deps.onError(r.error ?? "更新状态失败");
+  } else {
+    deps.onSuccess(status === "paused" ? "已暂停该记忆主题" : status === "revoked" ? "已撤销该记忆主题" : "已恢复该记忆主题");
+    deps.refresh();
+  }
+}
+
 export function MemoryPane(props: {
   snap: MemorySnapshot;
   onError: (m: string) => void;
@@ -20,14 +70,16 @@ export function MemoryPane(props: {
   onFilter?: (filter: string) => void;
   /** 直达设置·高级的「记忆与成本」（沉淀开关在那里，记忆页此前无处可去）。 */
   onOpenMemorySettings?: () => void;
+  initialSelected?: string | null;
 }): React.JSX.Element {
   const memory = props.snap;
   const [query, setQuery] = useState("");
   const [localFilter, setLocalFilter] = useState("all");
   const [sortByName, setSortByName] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(props.initialSelected ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const now = useNow();
   // 删除主题确认（2026-10-17：原生 confirm → 产品自绘卡）
   const [topicAsk, setTopicAsk] = useState<{ layer: "project" | "global"; topic: string } | null>(null);
@@ -53,6 +105,22 @@ export function MemoryPane(props: {
       props.onError(`导出记忆失败：${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setExportBusy(false);
+    }
+  };
+  const updateStatus = async (layer: "project" | "global", topic: string, status: MemoryStatusValue): Promise<void> => {
+    setStatusBusy(true);
+    setNotice(null);
+    try {
+      await updateMemoryTopicStatus(layer, topic, status, {
+        setMemoryStatus: window.agent.setMemoryStatus,
+        onError: props.onError,
+        onSuccess: setNotice,
+        refresh: props.refresh,
+      });
+    } catch (err) {
+      props.onError(`更新状态失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setStatusBusy(false);
     }
   };
   // 批 6（总纲阶段 3-3）：数据为 0 时只显示 EmptyState，不摆统计卡与筛选。
@@ -130,6 +198,12 @@ export function MemoryPane(props: {
                   <BookOpen size={14} aria-hidden="true" />
                   <span className="nm" title={r.topic.topic}>{r.topic.topic}</span>
                   <span className="memory-layer-pill">{r.layer === "project" ? "项目" : "全局"}</span>
+                  {r.topic.tier !== undefined && (
+                    <span className="memory-layer-pill" data-memory-tier={r.topic.tier}>{tierLabel(r.topic.tier)}</span>
+                  )}
+                  <span className="memory-layer-pill" data-memory-status={r.topic.status ?? "active"}>
+                    {statusLabel(r.topic.status)}
+                  </span>
                 </span>
                 <span className="memory-card-body">
                   {r.topic.body.trim() === "" ? <span className="memory-card-none">暂无正文</span>
@@ -139,6 +213,7 @@ export function MemoryPane(props: {
                 </span>
                 <span className="memory-card-foot" title={fullTime(r.topic.modified)}>
                   {relativeTime(r.topic.modified, now)} · {String(r.topic.bytes)} B
+                  {r.topic.source !== undefined && ` · ${sourceLabel(r.topic.source)}`}
                 </span>
               </button>
             </Fragment>
@@ -152,7 +227,7 @@ export function MemoryPane(props: {
             subTitle={fullTime(selected.modified)}
             onClose={() => setSel(null)}
           >
-            {/* D（2026-10-16 记忆页重做）：顺序 = 标题+元信息 → 主题正文 → 索引 → 待批外部引用 → 删除（底置）。
+            {/* D（2026-10-16 记忆页重做）：顺序 = 标题+元信息 → 主题正文 → 索引 → 待批外部引用 → 治理与来源 → 删除（底置）。
                 主题正文 v13 接通：正文随快照来（frontmatter 已剥）；空正文给一句话回落，不摆空壳。 */}
             <section className="ap-sec">
               <h3>主题正文</h3>
@@ -189,8 +264,46 @@ export function MemoryPane(props: {
                 <div key={"other:" + p} className="ap-li"><span className="kind">另层</span><span className="p">{p}</span></div>
               ))}
             </section>}
+            <section className="ap-sec">
+              <h3>治理与来源</h3>
+              <div className="ap-kv">层级：{selected.tier !== undefined ? `${tierLabel(selected.tier)} (${selected.tier})` : "未分级"}</div>
+              <div className="ap-kv" data-memory-status={selected.status ?? "active"}>状态：{statusLabel(selected.status)}</div>
+              <div className="ap-kv">来源：{selected.source !== undefined ? `${sourceLabel(selected.source)} (${selected.source})` : "未标注"}</div>
+              {selected.confirmedAt !== undefined && (
+                <div className="ap-kv" title={selected.confirmedAt}>确认时间：{fullTime(selected.confirmedAt)}</div>
+              )}
+              {selected.supersedes !== undefined && (
+                <div className="ap-kv">取代旧规则：{selected.supersedes}</div>
+              )}
+            </section>
             {/* D：危险操作收进面板底部——描边红小按钮 + 二次确认（ConfirmDialog）。 */}
             <div className="ap-drawer-foot">
+              <section className="ap-sec">
+                <h3>状态控制</h3>
+                <div className="ap-actions-row">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    disabled={statusBusy}
+                    onClick={() => {
+                      const nextStatus: MemoryStatusValue = selected.status === "paused" || selected.status === "revoked" ? "active" : "paused";
+                      void updateStatus(selLayer as "project" | "global", selected.topic, nextStatus);
+                    }}
+                  >
+                    {selected.status === "paused" || selected.status === "revoked" ? "恢复" : "暂停"}
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    disabled={statusBusy || selected.status === "revoked"}
+                    onClick={() => {
+                      void updateStatus(selLayer as "project" | "global", selected.topic, "revoked");
+                    }}
+                  >
+                    撤销
+                  </button>
+                </div>
+              </section>
               <section className="ap-sec">
                 <h3>删除</h3>
                 <div className="ap-kv">只有你能删（模型没有删除权）；删除后立即生效。</div>

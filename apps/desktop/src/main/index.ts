@@ -44,7 +44,7 @@ import {
   serveScheduler,
 } from "../../../../src/main/agent-runner";
 import { suggestNextMessage } from "../../../../src/main/suggest-next";
-import { handleMemoryDelete } from "../../../../src/main/memory-handlers";
+import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
 import { closeAllLspClients, killAllLspClientsSync, lspServerStatus } from "../../../../src/tools/lsp";
 import { killAllTrackedChildren } from "../../../../src/tools/process";
@@ -1142,6 +1142,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   worktreeDiff: (ref, workspace) => host.worktreeDiff(ref as string, workspace as string | undefined),
   assignSessionProject: (sessionId, projectId) => handleSessionAssignProject(sessionId as string, projectId as string | null),
   deleteMemory: (scope, topic) => handleMemoryDelete(scope as never, topic as string, scope === "project" ? resolveWorkspace() : workspaceContext()),
+  setMemoryStatus: (scope, topic, status) => handleMemorySetStatus(scope as never, topic as string, status as never, scope === "project" ? resolveWorkspace() : workspaceContext()),
   pluginDecide: async (plugin, trusted, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false };

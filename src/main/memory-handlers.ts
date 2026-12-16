@@ -6,6 +6,8 @@ import {
   parseTopicDoc,
   projectMemoryDir,
   readTextOrNull,
+  setTopicStatus,
+  type MemoryStatus,
   type TopicEntry,
 } from "../agent/memory/store";
 import { extractExternalRefs } from "../agent/memory/inject";
@@ -61,6 +63,28 @@ export async function handleMemoryDelete(scope: "project" | "global", topic: str
   try {
     const dir = scope === "project" ? projectMemoryDir(workspaceOverride ?? getLastWorkspace() ?? process.cwd()) : globalMemoryDir();
     const ok = await deleteTopic(dir, topic);
+    return ok ? { ok: true } : { ok: false, error: "topic 不存在: " + topic };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** IPC "agent:memory-status"：用户经记忆面板暂停/恢复/撤销一条记忆主题。 */
+export async function handleMemorySetStatus(
+  scope: "project" | "global",
+  topic: string,
+  status: MemoryStatus,
+  workspaceOverride: string | null = null,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (scope !== "project" && scope !== "global") {
+      return { ok: false, error: "非法 scope: " + String(scope) };
+    }
+    if (status !== "active" && status !== "paused" && status !== "revoked") {
+      return { ok: false, error: "非法 status: " + String(status) };
+    }
+    const dir = scope === "project" ? projectMemoryDir(workspaceOverride ?? getLastWorkspace() ?? process.cwd()) : globalMemoryDir();
+    const ok = await setTopicStatus(dir, topic, status);
     return ok ? { ok: true } : { ok: false, error: "topic 不存在: " + topic };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

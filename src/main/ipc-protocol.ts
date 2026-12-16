@@ -130,8 +130,9 @@ export type { SearchProvider } from "../tools/web-search";
  *  v50 = 会话运行控制携带 workspace；目标校验拒绝带 code，不触发陈旧旗自动续发。
  *  v51 = RunResponse.accepted 区分未接收的请求和已接收后的执行失败，供队列安全恢复。
  *  v52 = 读 LSP 状态（lspStatus；第 996 页那份跨进程可读的运行态第一次进桌面——只读、不起进程、不改授权）。
- *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。 */
-export const IPC_PROTOCOL_VERSION = 53;
+ *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。
+ *  v54 = 记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。 */
+export const IPC_PROTOCOL_VERSION = 54;
 
 export type SettingsMigrationSource = "claude-code" | "codex";
 export interface SettingsMigrationItem {
@@ -461,6 +462,11 @@ export interface MemoryTopicPayload {
    *  快照只带索引与元信息（§8 #15）。正文读取本就在外部引用扫描里发生过，这里只是带上。
    *  展示口径：面板向人展示，不进模型上下文（与 index 同）。 */
   body: string;
+  tier?: "session" | "rule" | "preference" | "candidate";
+  status?: "active" | "paused" | "revoked";
+  source?: string;
+  confirmedAt?: string;
+  supersedes?: string;
 }
 export interface MemoryLayerSnapshot {
   /** 该层根目录（展示用绝对路径——面板向人展示，不进模型上下文）。 */
@@ -716,6 +722,8 @@ export interface AgentApi {
   // 收紧后谁删桥接行 typecheck 即红（静态兜住，不再靠运行时 typeof 探测）。
   /** M2d：记忆删除（仅用户经记忆面板；模型无删除权，§8.1.7）。 */
   deleteMemory(scope: "project" | "global", topic: string): Promise<{ ok: boolean; error?: string }>;
+  /** M3 Track B：记忆主题状态治理（暂停/恢复/撤销；仅用户经记忆面板）。 */
+  setMemoryStatus(scope: "project" | "global", topic: string, status: "active" | "paused" | "revoked"): Promise<{ ok: boolean; error?: string }>;
   /** M2e：插件信任卡决议（仅用户经插件面板；未信任不激活）。 */
   pluginDecide(plugin: string, trusted: boolean, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   /** 写插件 userConfig（敏感字段走 safeStorage；值绝不回读给渲染层）。 */

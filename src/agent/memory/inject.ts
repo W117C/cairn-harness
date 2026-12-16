@@ -14,20 +14,23 @@
 //   休眠条目（见 strength.ts/consolidate.ts）索引行不注、正文不注，词面强命中可唤醒。
 //   ⇒ 本模块不再是「零写入」：ref 决议与强度账两处副作用都**绝不抛进注入路径**（记完就走）。
 import { isAbsolute, relative, resolve } from "node:path";
+import type { AgentEvent } from "../../events/types.js";
 import { weightText } from "../text-budget.js";
 import { escapeControlTags } from "../control-tags.js";
 import { shapeDoc } from "../shape.js";
 import { LESSON_MEMORY_TYPE, LESSON_TOPIC_PREFIX, lessonLine, parseLessonDigest } from "./lessons.js";
 import {
   MEMORY_INDEX,
+  activeDecisionEntries,
   loadExternalRefState,
   globalMemoryDir,
+  parseRootFileMeta,
   projectMemoryDir,
   readStats,
   readTopicBody,
-  recentDecisionEntries,
   readTextOrNull,
   saveExternalRefDecision,
+  stripRootMetaComments,
   updateStats,
   withExternalRefDecision,
   rootFilePath,
@@ -35,6 +38,7 @@ import {
   isCompliantTopic,
   parseIndex,
   type ExternalRefState,
+  type TopicEntry,
 } from "./store.js";
 import {
   RECALL_MIN_SCORE,
@@ -130,50 +134,145 @@ function sectionLabel(header: string): string {
   return m !== null ? m[1]! : header;
 }
 
+export interface SessionMemoryNote {
+  callId: string;
+  scope: "project" | "global";
+  kind: string;
+  topic?: string;
+  content: string;
+}
+
+const SESSION_REMEMBER_OUTPUT_PREFIX =
+  "当前对话临时遵循（仅当前会话生效；只保留在当前聊天记录，未写入项目或全局长期存储；结束本对话后失效）：";
+
+function extractSessionNoteText(output: string, fallbackContent: unknown): string {
+  if (output.startsWith(SESSION_REMEMBER_OUTPUT_PREFIX)) {
+    const rest = output.slice(SESSION_REMEMBER_OUTPUT_PREFIX.length);
+    const m = rest.match(/^(.*)（(?:memory\/[A-Za-z0-9_-]+\.md|ARCHITECTURE\.md|DECISIONS\.md|preferences\.md)，append）(?:（§11\.1[^）]*）)?$/s);
+    if (m) return m[1]!.trim();
+  }
+  if (typeof fallbackContent === "string" && fallbackContent.trim() !== "") {
+    return fallbackContent.trim();
+  }
+  return output.trim();
+}
+
+/** 从完整事件流提取 lifetime=session 的临时记忆（跨压缩不丢，永不写盘）。 */
+export function extractSessionLifetimeNotes(events: readonly AgentEvent[]): SessionMemoryNote[] {
+  const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const seenCallIds = new Set<string>();
+  const notes: SessionMemoryNote[] = [];
+  for (const event of events) {
+    if (event.type === "tool_call") {
+      if (event.name === "remember") {
+        calls.set(event.id, { name: event.name, args: event.args ?? {} });
+      }
+      continue;
+    }
+    if (event.type === "tool_result") {
+      if (!event.ok || seenCallIds.has(event.callId)) continue;
+      const call = calls.get(event.callId);
+      if (call === undefined || call.name !== "remember") continue;
+      const isSession = call.args.lifetime === "session" || event.output.startsWith("当前对话临时遵循");
+      if (!isSession) continue;
+      const content = extractSessionNoteText(event.output, call.args.content);
+      if (content === "") continue;
+      seenCallIds.add(event.callId);
+      const scope = call.args.scope === "global" ? "global" : "project";
+      const kind = typeof call.args.kind === "string" ? call.args.kind : "memory";
+      const topic = typeof call.args.topic === "string" && call.args.topic !== "" ? call.args.topic : undefined;
+      notes.push({
+        callId: event.callId,
+        scope,
+        kind,
+        ...(topic !== undefined ? { topic } : {}),
+        content,
+      });
+    }
+  }
+  return notes;
+}
+
 async function archSection(workspace: string): Promise<Section | null> {
   const raw = await readTextOrNull(rootFilePath(workspace, "architecture"));
   if (raw === null || raw.trim().length === 0) return null;
-  const bytes = Buffer.byteLength(raw, "utf8");
+  const rootMeta = parseRootFileMeta(raw);
+  if (rootMeta.status === "paused" || rootMeta.status === "revoked") return null;
+  const cleaned = stripRootMetaComments(raw);
+  if (cleaned.trim().length === 0) return null;
+  const bytes = Buffer.byteLength(cleaned, "utf8");
   if (bytes <= ARCH_OUTLINE_THRESHOLD_BYTES) {
-    return { header: "[ARCHITECTURE]", lines: raw.trimEnd().split("\n") };
+    return { header: "[ARCHITECTURE]", lines: cleaned.trimEnd().split("\n") };
   }
   // >4KB 只注大纲（§6.5/§6.2 文档大纲同一份规则）。帽必须**同时**满足两条：
   // ① 不超过 ARCH_OUTLINE_MAX_CHARS；② 小于原文（取一半）——门槛按字节、帽按字符时，
   // 一份 4KB–16KB 的中文文档会命中 shapeDoc 的 `output.length <= maxChars ⇒ 逐字返回`，
   // 「只注大纲」静默不生效，而块首还写着「按需 read_file」（实测 5030 字节 / 1910 字符 → 整份注入）。
   const outlineCap = Math.min(ARCH_OUTLINE_MAX_CHARS, Math.floor(raw.length / 2));
-  return { header: "[ARCHITECTURE 大纲（原文 " + bytes + " 字节 > 4KB，按需 read_file）]", lines: shapeDoc(raw, outlineCap).trimEnd().split("\n") };
+  return { header: "[ARCHITECTURE 大纲（原文 " + bytes + " 字节 > 4KB，按需 read_file）]", lines: shapeDoc(cleaned, outlineCap).trimEnd().split("\n") };
+}
+
+async function preferencesSection(workspace: string): Promise<Section | null> {
+  const raw = await readTextOrNull(rootFilePath(workspace, "preference"));
+  if (raw === null || raw.trim().length === 0) return null;
+  const rootMeta = parseRootFileMeta(raw);
+  if (rootMeta.status === "paused" || rootMeta.status === "revoked") return null;
+  const cleaned = stripRootMetaComments(raw).trimEnd();
+  if (cleaned.trim().length === 0) return null;
+  const lines = cleaned
+    .split("\n")
+    .filter((l) => !/\[(?:PAUSED|REVOKED|SUPERSEDED)\]/i.test(l) && !/\bstatus:(?:paused|revoked|superseded)\b/i.test(l));
+  if (lines.every((l) => l.trim().length === 0)) return null;
+  return { header: "[PREFERENCES]", lines };
+}
+
+function sessionNotesSection(notes: readonly SessionMemoryNote[] | undefined): Section | null {
+  if (notes === undefined || notes.length === 0) return null;
+  const lines = notes.map((n) => {
+    const label = n.topic ? n.scope + "/memory/" + n.topic : n.scope + "/" + n.kind;
+    return "- [" + label + "] " + n.content.replace(/\s+/gu, " ").trim();
+  });
+  return {
+    header: "[SESSION 仅本次对话临时约束（未写入项目或全局长期存储，结束本对话后失效）]",
+    lines,
+  };
 }
 
 async function decisionsSection(workspace: string, limit: number): Promise<Section | null> {
   const raw = await readTextOrNull(rootFilePath(workspace, "decision"));
   if (raw === null || raw.trim().length === 0) return null;
-  const entries = recentDecisionEntries(raw, limit);
+  const entries = activeDecisionEntries(raw, limit);
   if (entries.length === 0) return null;
   const lines: string[] = [];
   for (const e of entries) for (const l of e.split("\n")) lines.push(l);
   return { header: "[DECISIONS 最近 " + entries.length + " 条]", lines };
 }
 
-/** 索引段（M7 休眠感知版）：休眠条目的索引行**不注**（墓碑态省预算），但必须留下一句点名——
+/** 索引段（M7 休眠感知版 + 暂停/撤销过滤）：休眠条目的索引行**不注**（墓碑态省预算），但必须留下一句点名——
  *  「索引少了 K 行」不说是谁干的，模型会把「没列出来」读成「没有」（与 memoryUnavailableText
- *  同一族：不可用与不存在不许同形）。无休眠条目 ⇒ 逐字回到旧行为（零注入回归）。 */
+ *  同一族：不可用与不存在不许同形）。无休眠/停用条目 ⇒ 逐字回到旧行为（零注入回归）。 */
 export function indexSectionFiltered(
   header: string,
   raw: string | null,
   stats: Record<string, import("./strength.js").MemoryStat>,
+  inactiveTopics: ReadonlySet<string> = new Set(),
 ): Section | null {
   if (raw === null || raw.trim().length === 0) return null;
   const lines = raw.trimEnd().split("\n");
   const kept: string[] = [];
   let dropped = 0;
   for (const line of lines) {
+    const topicMatch = line.match(/^- (\S{1,64}) ·/u);
+    if (topicMatch !== null && inactiveTopics.has(topicMatch[1]!)) {
+      continue;
+    }
     if (isDormantIndexLine(line, stats)) {
       dropped += 1;
       continue;
     }
     kept.push(line);
   }
+  if (kept.length === 0 && dropped === 0) return null;
   if (dropped > 0) {
     kept.push("[另有 " + String(dropped) + " 条休眠条目未列（长期未命中已降优先级；正文仍在盘上，记忆面板可见，检索强命中会自动唤醒）]");
   }
@@ -429,9 +528,15 @@ async function lessonsSection(
   limit: number,
   queryText: string | undefined,
   indexRaw: string | null,
-  topics: readonly { topic: string; type: string; modified: string }[],
+  topics: readonly TopicEntry[],
 ): Promise<{ section: Section | null; hits: LessonHitMeta[] }> {
-  const lessons = topics.filter((t) => t.type === LESSON_MEMORY_TYPE && t.topic.startsWith(LESSON_TOPIC_PREFIX));
+  const lessons = topics.filter(
+    (t) =>
+      t.type === LESSON_MEMORY_TYPE &&
+      t.topic.startsWith(LESSON_TOPIC_PREFIX) &&
+      t.status !== "paused" &&
+      t.status !== "revoked",
+  );
   if (lessons.length === 0) return { section: null, hits: [] };
   const { keep, skipped } = splitLessonCandidates(lessons, lessons.length, isCompliantTopic);
   keep.sort(lessonRecency);
@@ -553,6 +658,8 @@ export interface MemoryInjectionOptions {
     provider: EmbeddingProvider;
     signal?: AbortSignal;
   };
+  /** 会话级临时记忆（lifetime=session，从事件流提取，跨压缩延续但不写盘）。 */
+  sessionNotes?: readonly SessionMemoryNote[];
 }
 
 export interface MemoryInjection {
@@ -605,31 +712,40 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const nowISO = new Date().toISOString();
   // 强度账与两层索引原文各读一次：休眠过滤（索引段）与 RECALL 选材共用同一份视图，
   // 分开读会出现「索引里看见、RECALL 里休眠」的两端口径。
-  const [projStats, globStats, projIndexRaw, globIndexRaw] = await Promise.all([
+  const [projStats, globStats, projIndexRaw, globIndexRaw, projTopics, globTopics] = await Promise.all([
     readStats(projDir),
     readStats(globDir),
     readTextOrNull(projDir + "/" + MEMORY_INDEX),
     readTextOrNull(globDir + "/" + MEMORY_INDEX),
+    listTopics(projDir),
+    listTopics(globDir),
   ]);
 
+  const projInactiveTopics = new Set(
+    projTopics.filter((t) => t.status === "paused" || t.status === "revoked").map((t) => t.topic),
+  );
+  const globInactiveTopics = new Set(
+    globTopics.filter((t) => t.status === "paused" || t.status === "revoked").map((t) => t.topic),
+  );
+
   const arch = await archSection(opts.workspace);
+  const prefs = await preferencesSection(opts.workspace);
   const decisions = await decisionsSection(opts.workspace, opts.decisionsLimit ?? DECISIONS_RECENT_DEFAULT);
-  const projIndex = indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats);
-  const globIndex = indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats);
-  const projTopics = await listTopics(projDir);
+  const projIndex = indexSectionFiltered("[MEMORY.md 索引]", projIndexRaw, projStats, projInactiveTopics);
+  const globIndex = indexSectionFiltered("[MEMORY.md 索引（全局）]", globIndexRaw, globStats, globInactiveTopics);
   const projectFeedbackLessons = new Set(projTopics
     .filter((t) => t.type === LESSON_MEMORY_TYPE && t.topic.startsWith(LESSON_TOPIC_PREFIX))
     .map((t) => t.topic));
   const recallLimit = opts.recallLimit ?? RECALL_MAX_TOPICS;
   const recallProj = await recallSection({
     dir: projDir, label: "项目层", queryText: opts.queryText, indexRaw: projIndexRaw,
-    excludedTopics: projectFeedbackLessons,
+    excludedTopics: new Set([...projectFeedbackLessons, ...projInactiveTopics]),
     stats: projStats, limit: recallLimit, nowISO,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
   const recallGlob = await recallSection({
     dir: globDir, label: "全局层", queryText: opts.queryText, indexRaw: globIndexRaw,
-    excludedTopics: new Set(),
+    excludedTopics: globInactiveTopics,
     stats: globStats, limit: recallLimit, nowISO,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
@@ -652,12 +768,13 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     projTopics,
   );
   const lessonsWrapped = await wrap(lessons.section);
+  const sessionWrapped = await wrap(sessionNotesSection(opts.sessionNotes));
 
   const projectSections: Section[] = [];
-  // 教训段放**最后**：预算治理是从各段**首部**整行丢弃、保尾部（下面那个循环），放最后 ⇒
-  // 它是项目段里最后被丢的那一段。RECALL 放索引之后、教训之前：它是本轮任务最相关的正文，
+  // 教训段放**最后**（仅次于当次会话临时约束）：预算治理是从各段**首部**整行丢弃、保尾部（下面那个循环），
+  // 放最后 ⇒ 它是持久项目段里最后被丢的那一段。RECALL 放索引之后、教训之前：它是本轮任务最相关的正文，
   // 但教训带证据指针、丢了更难自救，所以教训仍在它后面受保护。
-  for (const s of [await wrap(arch), await wrap(decisions), await wrap(projIndex), recallProjWrapped, lessonsWrapped]) {
+  for (const s of [await wrap(arch), await wrap(prefs), await wrap(decisions), await wrap(projIndex), recallProjWrapped, lessonsWrapped, sessionWrapped]) {
     if (s === null) continue;
     projectSections.push(s);
   }

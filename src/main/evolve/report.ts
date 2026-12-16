@@ -68,6 +68,7 @@ export interface EvolveReport {
     kind: ExperienceKind;
     body: string;
     riskDiff: number | null;
+    ci95?: [number, number] | null;
     trials: number;
     evidence: number;
   }>;
@@ -161,6 +162,7 @@ export async function buildEvolveReport(workspace: string, now: number = Date.no
       kind: entry.kind,
       body: entry.body,
       riskDiff: entry.confidence.causal.riskDiff,
+      ci95: entry.confidence.causal.ci95,
       trials: entry.confidence.causal.trials,
       evidence: entry.evidence.episodes.length,
     }))

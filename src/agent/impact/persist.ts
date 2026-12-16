@@ -11,6 +11,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { ScannedFile } from "../map/build.js";
+import { TAGS_EXTRACT_VERSION, type ImportRef } from "../map/parse.js";
 import type { AttributionStats } from "./attribution.js";
 import type { ImpactEdge, ImpactGraph, ImpactSite } from "./index.js";
 
@@ -19,8 +20,10 @@ const execFileP = promisify(execFile);
 /** artifact 格式版本：载入时对不上就按 miss 重建（含旧条目没有此字段的情况）。
  *  1→2（任务 #9）：多了归属取料面 `nameSources` 与三态计数 `attribution`。**整层作废**是有意的——
  *  只加字段而不升版本 ⇒ 老 artifact 载入后 `nameSources` 全缺，整张图读成"处处都没证据可判"，
- *  现象就是"波及面一夜之间退回按名字图"（与地图侧「缓存那一支不生效」同族）。 */
-export const IMPACT_INDEX_SCHEMA_VERSION = 2;
+ *  现象就是"波及面一夜之间退回按名字图"（与地图侧「缓存那一支不生效」同族）。
+ *  2→3（M3 Track C）：增加 per-file `fileImports` 与 `extractVersion`，支持文件级增量重算并在
+ *  文件增删时对未改动文件重新解析 `knownFiles`。 */
+export const IMPACT_INDEX_SCHEMA_VERSION = 3;
 
 export interface ImpactIndexFingerprint {
   rel: string;
@@ -32,6 +35,8 @@ export interface ImpactIndexFingerprint {
 export interface ImpactIndexArtifact {
   schemaVersion: number;
   commitSha: string;
+  /** 抽取判据版本（与 tags 缓存同源 `TAGS_EXTRACT_VERSION`）。 */
+  extractVersion?: string;
   /** workspace 相对路径，排序。 */
   files: string[];
   candidates: number;
@@ -48,6 +53,13 @@ export interface ImpactIndexArtifact {
   nameSources: ImpactNameSource[];
   /** 边构造的三态计数。原样带回——丢了它，读端说不出"排除了几处／几处没证据"。 */
   attribution: AttributionStats;
+  /** 每文件原始 import 列表（按 file 排序），供增量重建在文件增删时按新 `knownFiles` 重算 `nameSources`。 */
+  fileImports?: ImpactFileImports[];
+}
+
+export interface ImpactFileImports {
+  file: string;
+  imports: ImportRef[];
 }
 
 /** 落盘形状：Map → 按名排序的数组（JSON 没有有序 Map，且要能逐字 diff）。 */
@@ -82,10 +94,128 @@ export async function currentCommitSha(workspace: string): Promise<string | null
   }
 }
 
+/** 非 git 仓/无提交时的增量缓存键回退：靠逐文件 `{rel, mtimeMs, size}` 指纹保证正确性。 */
+export function indexKeyForCommit(sha: string | null): string {
+  return sha ?? "nogit";
+}
+
 function indexFileFor(indexDir: string, sha: string, wsAbs: string): string {
   // 键派生用 sha256：只是 workspace 绝对路径的缓存键，不是密码学用途，但没必要顶着弱算法告警。
   const wsKey = createHash("sha256").update(wsAbs).digest("hex").slice(0, 12);
   return join(indexDir, `${sha}-${wsKey}.json`);
+}
+
+function parseValidArtifact(raw: string, commitKey: string): ImpactIndexArtifact | null {
+  const a = JSON.parse(raw) as ImpactIndexArtifact;
+  if (a === null || typeof a !== "object") return null;
+  if (a.schemaVersion !== IMPACT_INDEX_SCHEMA_VERSION) return null;
+  if (a.commitSha !== commitKey) return null;
+  if (a.extractVersion !== undefined && a.extractVersion !== TAGS_EXTRACT_VERSION) return null;
+  if (typeof a.candidates !== "number" || typeof a.cap !== "number") return null;
+  if (!Array.isArray(a.files) || !Array.isArray(a.fingerprints) || !Array.isArray(a.defs) ||
+      !Array.isArray(a.refs) || !Array.isArray(a.edges) || !Array.isArray(a.nameSources)) {
+    return null;
+  }
+  const at = a.attribution as AttributionStats | undefined;
+  if (at === undefined || typeof at.kept !== "number" || typeof at.dropped !== "number" || typeof at.noEvidence !== "number") {
+    return null; // 三态计数缺失 ⇒ 读端会说不出"排除了几处"，宁miss重建
+  }
+  return a;
+}
+
+function artifactToGraph(a: ImpactIndexArtifact): ImpactGraph {
+  const at = a.attribution;
+  const defs = new Map<string, ImpactSite[]>();
+  for (const e of a.defs) defs.set(e.symbol, e.sites);
+  const refs = new Map<string, ImpactSite[]>();
+  for (const e of a.refs) refs.set(e.symbol, e.sites);
+  const nameSources = new Map<string, Map<string, string[]>>();
+  for (const ns of a.nameSources) {
+    const m = new Map<string, string[]>();
+    for (const b of ns.bindings) m.set(b.symbol, b.sources);
+    nameSources.set(ns.file, m);
+  }
+  return {
+    files: [...a.files],
+    candidates: a.candidates,
+    cap: a.cap,
+    defs,
+    refs,
+    edges: a.edges,
+    nameSources,
+    attribution: { kept: at.kept, dropped: at.dropped, noEvidence: at.noEvidence },
+    parsed: 0,
+    fromTagsCache: 0,
+    fromIndex: true,
+  };
+}
+
+export type ImpactIncrementalPlan =
+  | { kind: "hit"; graph: ImpactGraph }
+  | {
+      kind: "incremental";
+      artifact: ImpactIndexArtifact;
+      intactFiles: ScannedFile[];
+      changedFiles: ScannedFile[];
+      removedFiles: string[];
+    }
+  | { kind: "miss" };
+
+/** 增量载入计划：
+ *  - hit：全部文件 `{rel, mtimeMs, size}` 与 cap 一致 ⇒ 直接用持久化图（零解析）；
+ *  - incremental：仅部分文件增删改 ⇒ 返回未变清单/变更清单/已删清单，供上层仅重解析变更文件；
+ *  - miss：无索引、损坏、版本/cap/抽取版本不符、或缺少 per-file imports ⇒ 全量重建。 */
+export async function loadImpactIndexIncremental(
+  indexDir: string,
+  wsAbs: string,
+  commitKey: string,
+  files: ScannedFile[],
+  cap: number,
+): Promise<ImpactIncrementalPlan> {
+  try {
+    const raw = await readFile(indexFileFor(indexDir, commitKey, wsAbs), "utf8");
+    const a = parseValidArtifact(raw, commitKey);
+    if (!a || a.cap !== cap) return { kind: "miss" };
+
+    const fpByRel = new Map<string, ImpactIndexFingerprint>();
+    for (const fp of a.fingerprints) {
+      if (fp === null || typeof fp !== "object" || typeof fp.rel !== "string" ||
+          typeof fp.mtimeMs !== "number" || typeof fp.size !== "number") {
+        return { kind: "miss" };
+      }
+      if (fpByRel.has(fp.rel)) return { kind: "miss" };
+      fpByRel.set(fp.rel, fp);
+    }
+
+    const currentRelSet = new Set<string>();
+    const intactFiles: ScannedFile[] = [];
+    const changedFiles: ScannedFile[] = [];
+    for (const f of files) {
+      currentRelSet.add(f.rel);
+      const prev = fpByRel.get(f.rel);
+      if (prev !== undefined && prev.mtimeMs === f.mtimeMs && prev.size === f.size) {
+        intactFiles.push(f);
+      } else {
+        changedFiles.push(f);
+      }
+    }
+
+    const removedFiles = a.files
+      .filter((rel): rel is string => typeof rel === "string" && !currentRelSet.has(rel))
+      .sort();
+    const removedFromFingerprints = a.fingerprints.some((fp) => !currentRelSet.has(fp.rel));
+
+    if (changedFiles.length === 0 && removedFiles.length === 0 && !removedFromFingerprints) {
+      return { kind: "hit", graph: artifactToGraph(a) };
+    }
+
+    if (!Array.isArray(a.fileImports) || a.extractVersion !== TAGS_EXTRACT_VERSION) {
+      return { kind: "miss" };
+    }
+    return { kind: "incremental", artifact: a, intactFiles, changedFiles, removedFiles };
+  } catch {
+    return { kind: "miss" };
+  }
 }
 
 /** 命中 ⇒ 直接可用的图（parsed/fromTagsCache=0、fromIndex=true）；任何不符 ⇒ null。 */
@@ -97,18 +227,8 @@ export async function loadImpactIndex(
 ): Promise<ImpactGraph | null> {
   try {
     const raw = await readFile(indexFileFor(indexDir, sha, wsAbs), "utf8");
-    const a = JSON.parse(raw) as ImpactIndexArtifact;
-    if (a === null || typeof a !== "object") return null;
-    if (a.schemaVersion !== IMPACT_INDEX_SCHEMA_VERSION) return null;
-    if (a.commitSha !== sha) return null;
-    if (!Array.isArray(a.files) || !Array.isArray(a.fingerprints) || !Array.isArray(a.defs) ||
-        !Array.isArray(a.refs) || !Array.isArray(a.edges) || !Array.isArray(a.nameSources)) {
-      return null;
-    }
-    const at = a.attribution as AttributionStats | undefined;
-    if (at === undefined || typeof at.kept !== "number" || typeof at.dropped !== "number" || typeof at.noEvidence !== "number") {
-      return null; // 三态计数缺失 ⇒ 读端会说不出"排除了几处"，宁miss重建
-    }
+    const a = parseValidArtifact(raw, sha);
+    if (!a) return null;
     // 全量文件指纹逐项核对（「同 sha＋全量文件 hash 命中」）：文件集同序比对，任一
     // rel/mtime/size 不符即 miss——文件被改过、增删过、换了帽都不许吃旧图。
     const current = [...files].sort((x, y) => (x.rel < y.rel ? -1 : x.rel > y.rel ? 1 : 0));
@@ -120,29 +240,7 @@ export async function loadImpactIndex(
       if (fp.rel !== current[i].rel) return null;
       if (fp.mtimeMs !== current[i].mtimeMs || fp.size !== current[i].size) return null;
     }
-    const defs = new Map<string, ImpactSite[]>();
-    for (const e of a.defs) defs.set(e.symbol, e.sites);
-    const refs = new Map<string, ImpactSite[]>();
-    for (const e of a.refs) refs.set(e.symbol, e.sites);
-    const nameSources = new Map<string, Map<string, string[]>>();
-    for (const ns of a.nameSources) {
-      const m = new Map<string, string[]>();
-      for (const b of ns.bindings) m.set(b.symbol, b.sources);
-      nameSources.set(ns.file, m);
-    }
-    return {
-      files: [...a.files],
-      candidates: a.candidates,
-      cap: a.cap,
-      defs,
-      refs,
-      edges: a.edges,
-      nameSources,
-      attribution: { kept: at.kept, dropped: at.dropped, noEvidence: at.noEvidence },
-      parsed: 0,
-      fromTagsCache: 0,
-      fromIndex: true,
-    };
+    return artifactToGraph(a);
   } catch {
     return null; // 无索引 / JSON 损坏（含截断）/ 形状不对 → miss，上层照常重建并覆写
   }
@@ -155,12 +253,14 @@ export async function saveImpactIndex(
   sha: string,
   graph: ImpactGraph,
   files: ScannedFile[],
+  fileImports?: ReadonlyMap<string, readonly ImportRef[]>,
 ): Promise<void> {
   try {
     await mkdir(indexDir, { recursive: true });
     const artifact: ImpactIndexArtifact = {
       schemaVersion: IMPACT_INDEX_SCHEMA_VERSION,
       commitSha: sha,
+      extractVersion: TAGS_EXTRACT_VERSION,
       files: [...graph.files].sort(),
       candidates: graph.candidates,
       cap: graph.cap,
@@ -183,6 +283,13 @@ export async function saveImpactIndex(
         }))
         .sort((a, b) => a.file.localeCompare(b.file)),
       attribution: { ...graph.attribution },
+      ...(fileImports
+        ? {
+            fileImports: [...fileImports.entries()]
+              .map(([file, imports]) => ({ file, imports: [...imports] }))
+              .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)),
+          }
+        : {}),
     };
     await writeFile(indexFileFor(indexDir, sha, wsAbs), JSON.stringify(artifact), "utf8");
   } catch (err) {

@@ -14,8 +14,11 @@ import {
   MEMORY_TYPES,
   ROOT_FILES,
   appendDecisionEntry,
+  appendDecisionOverride,
   appendRootFile,
   globalMemoryDir,
+  overrideRootFile,
+  overrideTopic,
   projectMemoryWriteDir,
   appendTopic,
   replaceRootFileIfMatches,
@@ -26,7 +29,7 @@ import {
 import { redactSecrets } from "../agent/security/scan.js";
 
 export type RememberKind = "architecture" | "decision" | "preference" | "memory";
-export type RememberOp = "append" | "replace";
+export type RememberOp = "append" | "replace" | "override";
 export type RememberLifetime = "persistent" | "session";
 const KINDS: readonly RememberKind[] = ["architecture", "decision", "preference", "memory"];
 const SCOPES: readonly string[] = ["project", "global"];
@@ -108,14 +111,16 @@ export const remember: Tool = {
       throw new MemoryError("call_failed", "remember: 全局层只有记忆笔记（kind=memory），architecture/decision/preference 是项目层 .agent/ 根三文件");
     }
     const op = rawArgs.op === undefined ? (lifetime === "session" ? "append" : defaultOp(k)) : rawArgs.op;
-    if (op !== "append" && op !== "replace") {
-      throw new MemoryError("call_failed", "remember: op 必须是 append|replace，收到: " + JSON.stringify(op));
+    if (op !== "override") {
+      if (op !== "append" && op !== "replace") {
+        throw new MemoryError("call_failed", "remember: op 必须是 append|replace|override，收到: " + JSON.stringify(op));
+      }
     }
     if (k === "decision" && op === "replace") {
       throw new MemoryError("call_failed", "remember: DECISIONS 为追加式日志（修订=新条目开头写「取代 <旧条引用>」，旧条保留），不支持 replace");
     }
-    if (lifetime === "session" && op === "replace") {
-      throw new MemoryError("call_failed", "remember: lifetime=session 只支持 append；需要精确纠正持久偏好时请用 lifetime=persistent");
+    if (lifetime === "session" && (op === "replace" || op === "override")) {
+      throw new MemoryError("call_failed", "remember: lifetime=session 只支持 append；需要精确纠正或覆盖持久规则时请用 lifetime=persistent");
     }
     // ---- content：缺失=调用失败；空白=无内容可沉淀（分型）----
     const content = rawArgs.content;
@@ -159,6 +164,36 @@ export const remember: Tool = {
         throw new MemoryError("call_failed", "remember: kind=memory 必带 topic（1-64 位字母/数字/连字符/下划线）");
       }
       const dir = scope === "project" ? await projectMemoryWriteDir(ctx.workspace, topic) : globalMemoryDir();
+      const baseMeta = {
+        tier: (type === "user" ? "preference" : "rule") as "preference" | "rule",
+        status: "active" as const,
+        source: "user_explicit",
+        confirmedAt: nowISO,
+      };
+      if (op === "override") {
+        const res = await overrideTopic(dir, topic, type, safe.text, nowISO, {
+          tier: baseMeta.tier,
+          status: "active",
+          source: "user_override",
+          confirmedAt: nowISO,
+        });
+        return {
+          ok: true,
+          output:
+            "已覆盖写入 " +
+            (scope === "project" ? ".agent/" : "全局层 ") +
+            "memory/" +
+            topic +
+            ".md（override，type=" +
+            type +
+            "，" +
+            res.bytes +
+            " 字节，status=active，source=user_override" +
+            (res.superseded !== null ? "，已取代旧规则" : "") +
+            "）" +
+            note,
+        };
+      }
       if (op === "replace") {
         const oldContent = rawArgs.old_content;
         if (typeof oldContent !== "string") {
@@ -170,7 +205,7 @@ export const remember: Tool = {
         // **比较与写合成一段 CAS**（2026-10-19）：旧形状是"先读出来比一比、隔一会儿再整写"
         // ⇒ 并发追加夹在中间时判据已过期，追加那笔被静默盖掉（它回执的是"已写入"）。
         // 见 store.ts 的 replaceTopicIfMatches。
-        const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO);
+        const cas = await replaceTopicIfMatches(dir, topic, type, oldContent, safe.text, nowISO, baseMeta);
         if (cas.current === null) {
           throw new MemoryError("old_content_mismatch", "remember: topic 不存在，无法 replace（新建请用 append）: " + topic);
         }
@@ -182,10 +217,41 @@ export const remember: Tool = {
       // 追加的"读旧正文 → 拼新正文 → 写"**整段在 store 的锁里**（appendTopic）：
       // 旧实现读在锁外 ⇒ 两个并发追加都读到同一份旧正文，后一个把前一个整个盖掉
       // （两笔都回执"已写入"）。见 store.ts 的 appendTopic 注释。
-      const res = await appendTopic(dir, topic, type, safe.text, nowISO);
+      const res = await appendTopic(dir, topic, type, safe.text, nowISO, baseMeta);
       return { ok: true, output: "已写入 " + (scope === "project" ? ".agent/" : "全局层 ") + "memory/" + topic + ".md（append，type=" + type + "，" + res.bytes + " 字节，modified 已落账）" + note };
     }
     // ---- 根三文件（仅项目层）----
+    if (op === "override") {
+      if (k === "decision") {
+        const res = await appendDecisionOverride(
+          ctx.workspace,
+          safe.text,
+          nowISO,
+          typeof rawArgs.old_content === "string" ? rawArgs.old_content : undefined,
+        );
+        return {
+          ok: true,
+          output:
+            "已写入 .agent/" +
+            ROOT_FILES[k] +
+            "（override，status=active，source=user_override" +
+            (res.supersededIndices.length > 0 ? "，已取代 " + String(res.supersededIndices.length) + " 条旧决策" : "") +
+            "）" +
+            note,
+        };
+      }
+      const res = await overrideRootFile(ctx.workspace, k, safe.text, nowISO);
+      return {
+        ok: true,
+        output:
+          "已覆盖写入 .agent/" +
+          ROOT_FILES[k] +
+          "（override，status=active，source=user_override" +
+          (res.superseded !== null ? "，已取代旧规则" : "") +
+          "）" +
+          note,
+      };
+    }
     if (op === "append") {
       if (k === "decision") await appendDecisionEntry(ctx.workspace, safe.text, nowISO);
       else await appendRootFile(ctx.workspace, k, safe.text);

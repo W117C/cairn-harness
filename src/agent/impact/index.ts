@@ -14,7 +14,14 @@ import { applyFileCap, scanSourceFilesAll, type ScannedFile } from "../map/build
 import { MAX_FILES_CEILING, MAX_FILES_DEFAULT } from "../map/cap.js";
 import { attributionNote, attributeRefToDef, bindingSourceKey, emptyAttributionStats, mixedSitesNote, type Attribution, type AttributionStats } from "./attribution.js";
 import { coverageNote, graphIsPartial } from "./coverage.js";
-import { currentCommitSha, impactIndexDirFor, loadImpactIndex, saveImpactIndex } from "./persist.js";
+import {
+  currentCommitSha,
+  impactIndexDirFor,
+  indexKeyForCommit,
+  loadImpactIndexIncremental,
+  saveImpactIndex,
+  type ImpactIncrementalPlan,
+} from "./persist.js";
 
 /** grammar 环境级失败（坏/缺失 wasm）：影响面是护栏能力，必须 fail-loud。
  *  文案固定含 "unavailable"（判卷锚点）。 */
@@ -81,6 +88,9 @@ export interface BuildImpactOptions {
    *  缺省 false：既有判卷（impact.test.ts ⑭）钉死「直接调 buildImpact 的缺省行为＝tags
    *  缓存增量」这一语义；索引这层进程级热载由装配点显式开（`impact_query` 三个建图出口）。 */
   persistIndex?: boolean;
+  /** 增量索引开关（含非 git 仓：当 `currentCommitSha()` 为 null 时使用 `"nogit"` 键并依赖逐文件指纹）。
+   *  仅设 `persistIndex: true` 时非 git 仓仍保持不写索引，以免改变既有契约。 */
+  incremental?: boolean;
   /** 索引目录（缺省 = cacheDir 的兄弟目录 impact-index；测试注入临时目录用）。 */
   indexDir?: string;
 }
@@ -166,101 +176,101 @@ export async function buildImpact(opts: BuildImpactOptions): Promise<ImpactGraph
   const files = applyFileCap(candidates, cap);
   const dir = opts.cacheDir ?? defaultImpactCacheDir();
 
-  if (opts.persistIndex === true) {
+  const useIndex = (opts.incremental === true || opts.persistIndex === true) && opts.persistIndex !== false;
+  if (useIndex) {
     const wsAbs = resolve(opts.workspace);
-    const sha = await currentCommitSha(opts.workspace);
-    if (sha !== null) {
+    const rawSha = await currentCommitSha(opts.workspace);
+    const commitKey = opts.incremental === true ? indexKeyForCommit(rawSha) : rawSha;
+    if (commitKey !== null) {
       const indexDir = opts.indexDir ?? impactIndexDirFor(dir);
-      const loaded = await loadImpactIndex(indexDir, wsAbs, sha, files);
-      if (loaded) return loaded;
-      const graph = await buildGraphFromScan(candidates, files, cap, dir);
-      await saveImpactIndex(indexDir, wsAbs, sha, graph, files);
+      const plan = await loadImpactIndexIncremental(indexDir, wsAbs, commitKey, files, cap);
+      if (plan.kind === "hit") {
+        if (plan.graph.candidates !== candidates.length) {
+          const updated = { ...plan.graph, candidates: candidates.length };
+          return updated;
+        }
+        return plan.graph;
+      }
+      if (plan.kind === "incremental") {
+        const { graph, fileImports } = await buildGraphIncremental(candidates, files, cap, dir, plan);
+        await saveImpactIndex(indexDir, wsAbs, commitKey, graph, files, fileImports);
+        return graph;
+      }
+      const { graph, fileImports } = await buildGraphWithImports(candidates, files, cap, dir);
+      await saveImpactIndex(indexDir, wsAbs, commitKey, graph, files, fileImports);
       return graph;
     }
-    // sha 取不到（非 git 仓/无提交）→ 落到下面：索引整层不参与（没有稳定键不发明弱键）。
+    // sha 取不到（非 git 仓/无提交且未开 incremental）→ 落到下面：索引整层不参与。
   }
   return buildGraphFromScan(candidates, files, cap, dir);
 }
 
-/** 从已扫描的文件清单建图（tags 缓存增量层）。载入/落盘的编排只在 `buildImpact`，
- *  这一支保持纯建图——两层缓存（tags 文件级、索引图级）的判据互不掺和。
- *  收 candidates 全量数组只为 return 里那一个 `.length`（帽前分母的锚点针脚钉着这个字面量）。 */
-async function buildGraphFromScan(
-  candidates: ScannedFile[],
-  files: ScannedFile[],
-  cap: number,
-  dir: string,
-): Promise<ImpactGraph> {
-  const defs = new Map<string, ImpactSite[]>();
-  const refs = new Map<string, ImpactSite[]>();
-  /** 引用方文件 → 名字 → 该名字被 import 绑到的来源（rel 或 `external:<说明符>`）。 */
-  const nameSources = new Map<string, Map<string, string[]>>();
-  const attribution = emptyAttributionStats();
-  let parsed = 0;
-  let fromTagsCache = 0;
-  const knownFiles = new Set(files.map((f) => f.rel));
-  /** 真正进了图的文件（缓存命中或本次解析成功）。读/解析失败的不算——
-   *  旧实现用扫描清单直接当 graph.files，覆盖率永远看不到「被跳过」的文件。 */
-  const represented = new Set<string>();
+type FileReadResult =
+  | { ok: true; tags: SymbolTag[]; imports: ImportRef[]; source: "cache" | "parsed" }
+  | { ok: false };
 
-  for (const f of files) {
+async function readOrParseFile(dir: string, f: ScannedFile): Promise<FileReadResult> {
+  const hit = await readTagsCache(dir, f);
+  if (hit) {
+    return { ok: true, tags: hit.tags, imports: hit.imports, source: "cache" };
+  }
+  let src: string;
+  try {
+    src = await readFile(f.abs, "utf8");
+  } catch {
+    console.debug(`[impact] 单文件读取失败（跳过）: ${f.rel}`);
+    return { ok: false };
+  }
+  try {
     let tags: SymbolTag[];
     let imports: ImportRef[];
-    const hit = await readTagsCache(dir, f);
-    if (hit) {
-      tags = hit.tags;
-      imports = hit.imports;
-      fromTagsCache++;
-      represented.add(f.rel);
-    } else {
-      let src: string;
-      try {
-        src = await readFile(f.abs, "utf8");
-      } catch {
-        console.debug(`[impact] 单文件读取失败（跳过）: ${f.rel}`);
-        continue;
-      }
-      try {
-        const ext = f.rel.slice(f.rel.lastIndexOf(".") + 1).toLowerCase();
-        const sym = await fileSymbols(src, ext);
-        tags = sym.tags;
-        imports = sym.imports;
-        parsed++;
-        represented.add(f.rel);
-        await writeTagsCache(dir, f, tags, imports);
-      } catch (err) {
-        if (err instanceof TreeSitterUnavailableError) {
-          throw new ImpactUnavailableError(
-            "impact: tree-sitter unavailable（grammar 加载失败，无法计算影响面；" +
-              (err instanceof Error ? err.message : String(err)) +
-              "）",
-          );
-        }
-        console.debug(`[impact] 单文件解析失败（跳过）: ${f.rel}`);
-        continue;
-      }
+    const ext = f.rel.slice(f.rel.lastIndexOf(".") + 1).toLowerCase();
+    const sym = await fileSymbols(src, ext);
+    tags = sym.tags;
+    imports = sym.imports;
+    await writeTagsCache(dir, f, tags, imports);
+    return { ok: true, tags, imports, source: "parsed" };
+  } catch (err) {
+    if (err instanceof TreeSitterUnavailableError) {
+      throw new ImpactUnavailableError(
+        "impact: tree-sitter unavailable（grammar 加载失败，无法计算影响面；" +
+          (err instanceof Error ? err.message : String(err)) +
+          "）",
+      );
     }
-    for (const t of tags) {
-      if (t.kind === "def") addSites(defs, t.name, { symbol: t.name, file: f.rel, line: t.line });
-      else addSites(refs, t.name, { symbol: t.name, file: f.rel, line: t.line });
-    }
-    // 归属取料：这一份文件把每个名字 import 绑到了哪儿。**外部包也算**（`node:fs` 的那个
-    // `readFile` 正是"另有出处"的反证），键的构造只在 `bindingSourceKey` 一处。
-    const perFile = new Map<string, string[]>();
-    for (const ir of imports) {
-      const key = bindingSourceKey(resolveModuleSpecifier(f.rel, ir.spec, knownFiles), ir.spec);
-      const local = ir.localName ?? ir.name; // 归属键是**本文件名**（alias），不是对面的 def 名
-      const arr = perFile.get(local);
-      if (arr) {
-        if (!arr.includes(key)) arr.push(key);
-      } else perFile.set(local, [key]);
-    }
-    nameSources.set(f.rel, perFile);
+    console.debug(`[impact] 单文件解析失败（跳过）: ${f.rel}`);
+    return { ok: false };
   }
+}
 
+function buildPerFileNameSources(
+  f: { rel: string },
+  imports: readonly ImportRef[],
+  knownFiles: ReadonlySet<string>,
+): Map<string, string[]> {
+  // 归属取料：这一份文件把每个名字 import 绑到了哪儿。**外部包也算**（`node:fs` 的那个
+  // `readFile` 正是"另有出处"的反证），键的构造只在 `bindingSourceKey` 一处。
+  const perFile = new Map<string, string[]>();
+  for (const ir of imports) {
+    const key = bindingSourceKey(resolveModuleSpecifier(f.rel, ir.spec, knownFiles), ir.spec);
+    const local = ir.localName ?? ir.name; // 归属键是**本文件名**（alias），不是对面的 def 名
+    const arr = perFile.get(local);
+    if (arr) {
+      if (!arr.includes(key)) arr.push(key);
+    } else perFile.set(local, [key]);
+  }
+  return perFile;
+}
+
+function buildEdgesAndAttribution(
+  defs: Map<string, ImpactSite[]>,
+  refs: Map<string, ImpactSite[]>,
+  nameSources: Map<string, Map<string, string[]>>,
+): { edges: ImpactEdge[]; attribution: AttributionStats } {
   /** 边构造 + 归属判据一起过：反证（同名但另有出处）才摘，没证据照名字图连——
    *  三态计数只在这一处发生（`upward`/`downward` 复用同一个谓词但不重复计数，
    *  否则同一件事会被两条支各数一遍，读数就成了两倍）。 */
+  const attribution = emptyAttributionStats();
   const seen = new Set<string>();
   const edges: ImpactEdge[] = [];
   for (const [sym, refSites] of refs) {
@@ -297,18 +307,144 @@ async function buildGraphFromScan(
   // 站点清单确定性排序（symbol, file, line）：raw map 与查询层同序，可重放
   for (const list of defs.values()) list.sort(siteOrder);
   for (const list of refs.values()) list.sort(siteOrder);
+  return { edges, attribution };
+}
+
+/** 从已扫描的文件清单建图（tags 缓存增量层）。载入/落盘的编排只在 `buildImpact`，
+ *  这一支保持纯建图——两层缓存（tags 文件级、索引图级）的判据互不掺和。
+ *  收 candidates 全量数组只为 return 里那一个 `.length`（帽前分母的锚点针脚钉着这个字面量）。 */
+async function buildGraphFromScan(
+  candidates: ScannedFile[],
+  files: ScannedFile[],
+  cap: number,
+  dir: string,
+): Promise<ImpactGraph> {
+  return (await buildGraphWithImports(candidates, files, cap, dir)).graph;
+}
+
+async function buildGraphWithImports(
+  candidates: ScannedFile[],
+  files: ScannedFile[],
+  cap: number,
+  dir: string,
+): Promise<{ graph: ImpactGraph; fileImports: Map<string, ImportRef[]> }> {
+  const defs = new Map<string, ImpactSite[]>();
+  const refs = new Map<string, ImpactSite[]>();
+  /** 引用方文件 → 名字 → 该名字被 import 绑到的来源（rel 或 `external:<说明符>`）。 */
+  const nameSources = new Map<string, Map<string, string[]>>();
+  const fileImports = new Map<string, ImportRef[]>();
+  let parsed = 0;
+  let fromTagsCache = 0;
+  const knownFiles = new Set(files.map((f) => f.rel));
+  /** 真正进了图的文件（缓存命中或本次解析成功）。读/解析失败的不算——
+   *  旧实现用扫描清单直接当 graph.files，覆盖率永远看不到「被跳过」的文件。 */
+  const represented = new Set<string>();
+
+  for (const f of files) {
+    const res = await readOrParseFile(dir, f);
+    if (!res.ok) continue;
+    if (res.source === "cache") fromTagsCache++;
+    else parsed++;
+    represented.add(f.rel);
+    for (const t of res.tags) {
+      if (t.kind === "def") addSites(defs, t.name, { symbol: t.name, file: f.rel, line: t.line });
+      else addSites(refs, t.name, { symbol: t.name, file: f.rel, line: t.line });
+    }
+    fileImports.set(f.rel, res.imports);
+    nameSources.set(f.rel, buildPerFileNameSources(f, res.imports, knownFiles));
+  }
+
+  const { edges, attribution } = buildEdgesAndAttribution(defs, refs, nameSources);
 
   return {
-    files: files.filter((f) => represented.has(f.rel)).map((f) => f.rel).sort(),
-    candidates: candidates.length,
-    cap,
-    defs,
-    refs,
-    edges,
-    nameSources,
-    attribution,
-    parsed,
-    fromTagsCache,
+    graph: {
+      files: files.filter((f) => represented.has(f.rel)).map((f) => f.rel).sort(),
+      candidates: candidates.length,
+      cap,
+      defs,
+      refs,
+      edges,
+      nameSources,
+      attribution,
+      parsed,
+      fromTagsCache,
+    },
+    fileImports,
+  };
+}
+
+/** 增量重建：仅解析变更/新增文件，复用未变文件的 defs/refs/imports，并按新 `knownFiles` 重算全部 `nameSources` 与边/归属。 */
+async function buildGraphIncremental(
+  candidates: ScannedFile[],
+  files: ScannedFile[],
+  cap: number,
+  dir: string,
+  plan: Extract<ImpactIncrementalPlan, { kind: "incremental" }>,
+): Promise<{ graph: ImpactGraph; fileImports: Map<string, ImportRef[]> }> {
+  const knownFiles = new Set(files.map((f) => f.rel));
+  const intactRelSet = new Set(plan.intactFiles.map((f) => f.rel));
+  const prevRepresented = new Set(plan.artifact.files);
+  const represented = new Set<string>();
+  for (const f of plan.intactFiles) {
+    if (prevRepresented.has(f.rel)) represented.add(f.rel);
+  }
+
+  const defs = new Map<string, ImpactSite[]>();
+  for (const entry of plan.artifact.defs) {
+    const kept = entry.sites.filter((s) => intactRelSet.has(s.file) && represented.has(s.file));
+    if (kept.length > 0) defs.set(entry.symbol, kept);
+  }
+  const refs = new Map<string, ImpactSite[]>();
+  for (const entry of plan.artifact.refs) {
+    const kept = entry.sites.filter((s) => intactRelSet.has(s.file) && represented.has(s.file));
+    if (kept.length > 0) refs.set(entry.symbol, kept);
+  }
+
+  const fileImports = new Map<string, ImportRef[]>();
+  for (const entry of plan.artifact.fileImports ?? []) {
+    if (intactRelSet.has(entry.file) && represented.has(entry.file)) {
+      fileImports.set(entry.file, [...entry.imports]);
+    }
+  }
+
+  let parsed = 0;
+  let fromTagsCache = represented.size;
+  for (const f of plan.changedFiles) {
+    const res = await readOrParseFile(dir, f);
+    if (!res.ok) continue;
+    if (res.source === "cache") fromTagsCache++;
+    else parsed++;
+    represented.add(f.rel);
+    for (const t of res.tags) {
+      if (t.kind === "def") addSites(defs, t.name, { symbol: t.name, file: f.rel, line: t.line });
+      else addSites(refs, t.name, { symbol: t.name, file: f.rel, line: t.line });
+    }
+    fileImports.set(f.rel, res.imports);
+  }
+
+  const nameSources = new Map<string, Map<string, string[]>>();
+  for (const f of files) {
+    if (!represented.has(f.rel)) continue;
+    nameSources.set(f.rel, buildPerFileNameSources(f, fileImports.get(f.rel) ?? [], knownFiles));
+  }
+
+  const { edges, attribution } = buildEdgesAndAttribution(defs, refs, nameSources);
+  const candidateCount = candidates.length;
+
+  return {
+    graph: {
+      files: files.filter((f) => represented.has(f.rel)).map((f) => f.rel).sort(),
+      candidates: candidateCount,
+      cap,
+      defs,
+      refs,
+      edges,
+      nameSources,
+      attribution,
+      parsed,
+      fromTagsCache,
+    },
+    fileImports,
   };
 }
 

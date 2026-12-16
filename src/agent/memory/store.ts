@@ -2,6 +2,7 @@
 // 全局层 <appData>/memory/（可配：M2D_MEMORY_HOME / initMemoryHome，测试用临时目录）。
 // 读写是纯 fs 语义：frontmatter 解析往返不丢字段、modified 写入落账、索引 upsert、索引硬上限写入端拒绝。
 // 本模块是唯一知道记忆文件布局的地方；remember 工具与注入器都经它读写（写入口收敛 §8.1.8 第 4 条）。
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, readdir, realpath, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -9,6 +10,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
 import { writeFileAtomic } from "../../atomic-write";
 import { resolveDeepest } from "../../tools/base";
+import { tokensOf } from "../map/retrieve.js";
 import type { MemoryStat } from "./strength.js";
 
 // ---- 布局常量（§8.1.3 定稿文件名）----
@@ -89,27 +91,70 @@ export class MemoryError extends Error {
   }
 }
 
-// ---- frontmatter（topic 正文契约：type + modified，正文原文优先）----
+// ---- frontmatter（topic 正文契约：type + modified，可选层级/治理元信息，正文原文优先）----
+export const MEMORY_TIERS = ["session", "rule", "preference", "candidate"] as const;
+export type MemoryTier = (typeof MEMORY_TIERS)[number];
+export const MEMORY_STATUSES = ["active", "paused", "revoked"] as const;
+export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
+
 export interface TopicMeta {
   type: MemoryType;
   modified: string; // ISO8601
+  tier?: MemoryTier;
+  status?: MemoryStatus;
+  source?: string;
+  confirmedAt?: string;
+  supersedes?: string;
+}
+
+function isMemoryType(v: unknown): v is MemoryType {
+  return typeof v === "string" && (MEMORY_TYPES as readonly string[]).includes(v);
+}
+
+function isMemoryTier(v: unknown): v is MemoryTier {
+  return typeof v === "string" && (MEMORY_TIERS as readonly string[]).includes(v);
+}
+
+function isMemoryStatus(v: unknown): v is MemoryStatus {
+  return typeof v === "string" && (MEMORY_STATUSES as readonly string[]).includes(v);
+}
+
+function sanitizeHeaderValue(v: string): string {
+  return v.replace(/[\r\n]+/g, " ").trim();
 }
 
 /** 解析 topic 文件：头部 --- 块取 key: value，其余为正文。无 frontmatter → 全文视为正文。 */
 export function parseTopicDoc(raw: string): { meta: Partial<TopicMeta>; body: string } {
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!m) return { meta: {}, body: raw };
-  const meta: Record<string, string> = {};
+  const rawMeta: Record<string, string> = {};
   for (const line of m[1].split("\n")) {
     const kv = line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
-    if (kv) meta[kv[1]] = kv[2].trim();
+    if (kv) rawMeta[kv[1]] = kv[2].trim();
   }
+  const meta: Partial<TopicMeta> = {};
+  if (rawMeta.type !== undefined) meta.type = rawMeta.type as MemoryType;
+  if (rawMeta.modified !== undefined) meta.modified = rawMeta.modified;
+  if (isMemoryTier(rawMeta.tier)) meta.tier = rawMeta.tier;
+  if (isMemoryStatus(rawMeta.status)) meta.status = rawMeta.status;
+  if (rawMeta.source !== undefined && rawMeta.source !== "") meta.source = rawMeta.source;
+  if (rawMeta.confirmedAt !== undefined && rawMeta.confirmedAt !== "") meta.confirmedAt = rawMeta.confirmedAt;
+  if (rawMeta.supersedes !== undefined && rawMeta.supersedes !== "") meta.supersedes = rawMeta.supersedes;
   return { meta, body: m[2] };
 }
 
-/** 渲染 topic 文件（canonical 形态；写入时系统落账 modified）。 */
+/** 渲染 topic 文件（canonical 形态；写入时系统落账 modified；可选元信息仅在非空时写入以保向后兼容）。 */
 export function renderTopicDoc(meta: TopicMeta, body: string): string {
-  return "---\ntype: " + meta.type + "\nmodified: " + meta.modified + "\n---\n" + body;
+  const lines = [
+    "type: " + meta.type,
+    "modified: " + meta.modified,
+  ];
+  if (meta.tier !== undefined) lines.push("tier: " + meta.tier);
+  if (meta.status !== undefined) lines.push("status: " + meta.status);
+  if (meta.source !== undefined && meta.source.trim() !== "") lines.push("source: " + sanitizeHeaderValue(meta.source));
+  if (meta.confirmedAt !== undefined && meta.confirmedAt.trim() !== "") lines.push("confirmedAt: " + sanitizeHeaderValue(meta.confirmedAt));
+  if (meta.supersedes !== undefined && meta.supersedes.trim() !== "") lines.push("supersedes: " + sanitizeHeaderValue(meta.supersedes));
+  return "---\n" + lines.join("\n") + "\n---\n" + body;
 }
 
 /** frontmatter 往返：parse(render(x)) 逐字段一致（单测断言不丢字段）。 */
@@ -319,22 +364,202 @@ export async function appendDecisionEntry(workspace: string, content: string, no
   await appendRootFile(workspace, "decision", "## " + nowISO + "\n" + content.trim() + "\n");
 }
 
+const ROOT_META_COMMENT_RE = /^<!--\s*memory-meta:\s*([^\n]*?)\s*-->\n?/gm;
+
+export function parseRootFileMeta(raw: string): { status?: MemoryStatus; source?: string; confirmedAt?: string; supersedes?: string } {
+  const m = raw.match(/<!--\s*memory-meta:\s*([^\n]*?)\s*-->/);
+  if (!m) return {};
+  const out: { status?: MemoryStatus; source?: string; confirmedAt?: string; supersedes?: string } = {};
+  for (const token of m[1]!.split(/\s+/)) {
+    const eq = token.indexOf("=");
+    if (eq <= 0) continue;
+    const k = token.slice(0, eq);
+    const v = token.slice(eq + 1);
+    if (k === "status" && isMemoryStatus(v)) out.status = v;
+    else if (k === "source" && v !== "") out.source = v;
+    else if (k === "confirmedAt" && v !== "") out.confirmedAt = v;
+    else if (k === "supersedes" && v !== "") out.supersedes = v;
+  }
+  return out;
+}
+
+export function stripRootMetaComments(raw: string): string {
+  return raw.replace(ROOT_META_COMMENT_RE, "");
+}
+
+export interface DecisionBlock {
+  index: number;
+  heading: string;
+  body: string;
+  raw: string;
+  status: MemoryStatus | "superseded";
+  supersedes: number[];
+}
+
+export function parseDecisionBlocks(raw: string): DecisionBlock[] {
+  const parts = raw.split(/^## /m).slice(1);
+  const blocks: DecisionBlock[] = parts.map((chunk, index) => {
+    const trimmed = chunk.trimEnd();
+    const nl = trimmed.indexOf("\n");
+    const heading = nl === -1 ? trimmed : trimmed.slice(0, nl);
+    const body = nl === -1 ? "" : trimmed.slice(nl + 1);
+    let status: MemoryStatus | "superseded" = "active";
+    if (/\bstatus:(paused)\b/i.test(heading) || /\[PAUSED\]/i.test(heading)) status = "paused";
+    else if (/\bstatus:(revoked)\b/i.test(heading) || /\[REVOKED\]/i.test(heading)) status = "revoked";
+    else if (/\bstatus:(superseded)\b/i.test(heading) || /\[SUPERSEDED\]/i.test(heading)) status = "superseded";
+    const supersedes: number[] = [];
+    const supMatch = heading.match(/\bsupersedes:([^\]\s|]+)/);
+    if (supMatch) {
+      for (const item of supMatch[1]!.split(",")) {
+        const idxMatch = item.match(/^idx:(\d+)$/);
+        if (idxMatch) supersedes.push(Number(idxMatch[1]));
+      }
+    }
+    return { index, heading, body, raw: "## " + trimmed, status, supersedes };
+  });
+  const supersededSet = new Set<number>();
+  for (const b of blocks) {
+    if (b.status === "paused" || b.status === "revoked") continue;
+    for (const idx of b.supersedes) supersededSet.add(idx);
+  }
+  for (const b of blocks) {
+    if (supersededSet.has(b.index) && b.status === "active") b.status = "superseded";
+  }
+  return blocks;
+}
+
 /** 最近 N 条决策条目（注入用；条目以 "## " 行为界）。 */
 export function recentDecisionEntries(raw: string, n: number): string[] {
   const blocks = raw.split(/^## /m).slice(1).map((b) => "## " + b.trimEnd());
   return blocks.slice(-n);
 }
 
+/** 最近 N 条有效（非暂停/非撤销/未被取代）决策条目。 */
+export function activeDecisionEntries(raw: string, n: number): string[] {
+  return parseDecisionBlocks(raw)
+    .filter((b) => b.status === "active")
+    .map((b) => b.raw)
+    .slice(-n);
+}
+
+/** 覆盖/取代根文件（architecture / preference）：原子覆写为权威规则并记录元信息头。 */
+export async function overrideRootFile(
+  workspace: string,
+  kind: "architecture" | "preference",
+  content: string,
+  nowISO: string,
+): Promise<{ superseded: string | null }> {
+  const path = await projectMemoryWritePath(workspace, rootFilePath(workspace, kind));
+  return await serializeOn(path, async () => {
+    const current = await readOrNull(path);
+    const prevText = current ? stripRootMetaComments(current).trim() : "";
+    const supersededHash = prevText
+      ? createHash("sha256").update(prevText, "utf8").digest("hex").slice(0, 12)
+      : null;
+    const metaHeader =
+      "<!-- memory-meta: status=active source=user_override confirmedAt=" +
+      nowISO +
+      (supersededHash !== null ? " supersedes=" + supersededHash : "") +
+      " -->\n";
+    await ensureDir(dirname(path));
+    await writeFileAtomic(path, metaHeader + content.trimEnd() + "\n");
+    return { superseded: supersededHash };
+  });
+}
+
+/** DECISIONS 显式覆盖条目：追加结构化 [OVERRIDE | status:active | source:user_override] 并标记被取代的旧条目。 */
+export async function appendDecisionOverride(
+  workspace: string,
+  content: string,
+  nowISO: string,
+  oldContent?: string,
+): Promise<{ supersededIndices: number[] }> {
+  const path = await projectMemoryWritePath(workspace, rootFilePath(workspace, "decision"));
+  return await serializeOn(path, async () => {
+    await ensureDir(dirname(path));
+    const current = (await readOrNull(path)) ?? "";
+    const active = parseDecisionBlocks(current).filter((b) => b.status === "active");
+    let matched: number[] = [];
+    if (oldContent !== undefined && oldContent.trim() !== "") {
+      const needle = oldContent.trim();
+      const needleLower = needle.toLowerCase();
+      matched = active
+        .filter((b) => b.raw.includes(needle) || b.raw.toLowerCase().includes(needleLower))
+        .map((b) => b.index);
+    } else {
+      const refMatch = content.match(/取代\s+([^\n：:]+)/u);
+      if (refMatch) {
+        const ref = refMatch[1]!.trim();
+        if (ref !== "") {
+          matched = active.filter((b) => b.raw.includes(ref)).map((b) => b.index);
+        }
+      }
+      if (matched.length === 0) {
+        const newTokens = new Set(tokensOf(content));
+        if (newTokens.size > 0) {
+          matched = active
+            .filter((b) => tokensOf(b.body).some((tok) => newTokens.has(tok)))
+            .map((b) => b.index);
+        }
+      }
+      if (matched.length === 0 && active.length === 1) {
+        matched = [active[0]!.index];
+      }
+    }
+    const supPart = matched.length > 0 ? " | supersedes:" + matched.map((i) => "idx:" + String(i)).join(",") : "";
+    const entry = "## " + nowISO + " [OVERRIDE | status:active | source:user_override" + supPart + "]\n" + content.trim() + "\n";
+    const fh = await open(
+      path,
+      constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+    try {
+      let prefix = "";
+      const st = await fh.stat();
+      if (st.size > 0) {
+        const buf = Buffer.alloc(1);
+        await fh.read(buf, 0, 1, st.size - 1);
+        if (buf[0] !== 0x0a) prefix = "\n";
+      }
+      await fh.writeFile(prefix + entry, "utf8");
+    } finally {
+      await fh.close();
+    }
+    return { supersededIndices: matched };
+  });
+}
+
 /** 写 topic 文件（frontmatter 系统落账 modified）+ 索引 upsert。
  *  索引硬上限在写盘前检查：投影超限 → index_overflow，topic 与索引都不写（不静默截断）。
  *  E9（审查 P2）：读索引→upsert→写索引全程按目录键串行，索引写走原子替换（tmp+rename）——
  *  旧实现索引直写，与 topic 文件可不同步、并发写互相 clobber。 */
+export type TopicExtraMeta = Partial<Omit<TopicMeta, "type" | "modified">>;
+
+function mergeExtraMeta(
+  prev: Partial<TopicMeta> | undefined,
+  extra: TopicExtraMeta | undefined,
+): TopicExtraMeta {
+  const out: TopicExtraMeta = {};
+  const tier = extra?.tier ?? prev?.tier;
+  const status = extra?.status ?? prev?.status;
+  const source = extra?.source ?? prev?.source;
+  const confirmedAt = extra?.confirmedAt ?? prev?.confirmedAt;
+  const supersedes = extra?.supersedes ?? prev?.supersedes;
+  if (tier !== undefined) out.tier = tier;
+  if (status !== undefined) out.status = status;
+  if (source !== undefined) out.source = source;
+  if (confirmedAt !== undefined) out.confirmedAt = confirmedAt;
+  if (supersedes !== undefined) out.supersedes = supersedes;
+  return out;
+}
+
 export async function writeTopic(
   dir: string,
   topic: string,
   type: MemoryType,
   body: string,
   nowISO: string,
+  extraMeta?: TopicExtraMeta,
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
   return await serializeOn(dir, async () => {
@@ -342,7 +567,7 @@ export async function writeTopic(
     const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
-    const doc = renderTopicDoc({ type, modified: nowISO }, body);
+    const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(undefined, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
     return { bytes: Buffer.byteLength(doc, "utf8") };
@@ -366,16 +591,19 @@ export async function appendTopic(
   type: MemoryType,
   text: string,
   nowISO: string,
+  extraMeta?: TopicExtraMeta,
 ): Promise<{ bytes: number }> {
   validateTopic(topic);
   return await serializeOn(dir, async () => {
-    const prev = await readTopicBody(dir, topic);
+    const prevRaw = await readOrNull(join(dir, topic + ".md"));
+    const prevDoc = prevRaw === null ? null : parseTopicDoc(prevRaw);
+    const prev = prevDoc?.body ?? null;
     const body = prev === null ? text : prev.replace(/\n+$/, "") + "\n\n" + text;
     const firstLine = (body.split("\n")[0] ?? "").trim();
     const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
-    const doc = renderTopicDoc({ type, modified: nowISO }, body);
+    const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(prevDoc?.meta, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
     return { bytes: Buffer.byteLength(doc, "utf8") };
@@ -416,19 +644,56 @@ export async function replaceTopicIfMatches(
   expected: string,
   body: string,
   nowISO: string,
+  extraMeta?: TopicExtraMeta,
 ): Promise<{ matched: boolean; current: string | null }> {
   validateTopic(topic);
   return await serializeOn(dir, async () => {
     const current = await readTopicBody(dir, topic);
     if (current === null || current !== expected) return { matched: false, current };
+    const prevRaw = await readOrNull(join(dir, topic + ".md"));
+    const prevMeta = prevRaw === null ? undefined : parseTopicDoc(prevRaw).meta;
     const firstLine = (body.split("\n")[0] ?? "").trim();
     const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
     checkIndexLimit(projected);
     await ensureDir(dir);
-    const doc = renderTopicDoc({ type, modified: nowISO }, body);
+    const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(prevMeta, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
     return { matched: true, current };
+  });
+}
+
+/** 显式覆盖/取代 topic（无需 old_content；记录 source=user_override、confirmedAt、status=active、supersedes）。 */
+export async function overrideTopic(
+  dir: string,
+  topic: string,
+  type: MemoryType,
+  body: string,
+  nowISO: string,
+  extraMeta?: TopicExtraMeta,
+): Promise<{ bytes: number; superseded: string | null }> {
+  validateTopic(topic);
+  return await serializeOn(dir, async () => {
+    const prevRaw = await readOrNull(join(dir, topic + ".md"));
+    const prevBody = prevRaw === null ? null : parseTopicDoc(prevRaw).body.replace(/\s+/gu, " ").trim().slice(0, 120);
+    const supersedes = extraMeta?.supersedes ?? (prevBody !== null && prevBody !== "" ? prevBody : undefined);
+    const meta: TopicMeta = {
+      type,
+      modified: nowISO,
+      tier: extraMeta?.tier ?? (type === "user" ? "preference" : "rule"),
+      status: extraMeta?.status ?? "active",
+      source: extraMeta?.source ?? "user_override",
+      confirmedAt: extraMeta?.confirmedAt ?? nowISO,
+      ...(supersedes !== undefined ? { supersedes } : {}),
+    };
+    const firstLine = (body.split("\n")[0] ?? "").trim();
+    const projected = upsertIndexLine(await readIndex(dir), topic, indexLine(topic, type, nowISO, firstLine));
+    checkIndexLimit(projected);
+    await ensureDir(dir);
+    const doc = renderTopicDoc(meta, body);
+    await writeFileAtomic(join(dir, topic + ".md"), doc);
+    await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    return { bytes: Buffer.byteLength(doc, "utf8"), superseded: supersedes ?? null };
   });
 }
 
@@ -439,12 +704,51 @@ export async function readTopicBody(dir: string, topic: string): Promise<string 
   return parseTopicDoc(raw).body;
 }
 
+/** 读 topic 元信息（frontmatter）。 */
+export async function readTopicMeta(dir: string, topic: string): Promise<Partial<TopicMeta> | null> {
+  const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"));
+  if (raw === null) return null;
+  return parseTopicDoc(raw).meta;
+}
+
+/** 设置 topic 状态（active / paused / revoked；目录锁内原子更新，保留正文与索引）。 */
+export async function setTopicStatus(dir: string, topic: string, status: MemoryStatus): Promise<boolean> {
+  validateTopic(topic);
+  return await serializeOn(dir, async () => {
+    const path = join(dir, topic + ".md");
+    const raw = await readOrNull(path);
+    if (raw === null) return false;
+    const { meta, body } = parseTopicDoc(raw);
+    const type: MemoryType = isMemoryType(meta.type) ? meta.type : "project";
+    const modified = new Date().toISOString();
+    const doc = renderTopicDoc(
+      {
+        type,
+        modified,
+        ...(meta.tier !== undefined ? { tier: meta.tier } : {}),
+        status,
+        ...(meta.source !== undefined ? { source: meta.source } : {}),
+        ...(meta.confirmedAt !== undefined ? { confirmedAt: meta.confirmedAt } : {}),
+        ...(meta.supersedes !== undefined ? { supersedes: meta.supersedes } : {}),
+      },
+      body,
+    );
+    await writeFileAtomic(path, doc);
+    return true;
+  });
+}
+
 // ---- 列举（记忆面板 / getState 快照；只读）----
 export interface TopicEntry {
   topic: string;
   type: string;
   modified: string;
   bytes: number;
+  tier?: MemoryTier;
+  status?: MemoryStatus;
+  source?: string;
+  confirmedAt?: string;
+  supersedes?: string;
 }
 
 export async function listTopics(dir: string): Promise<TopicEntry[]> {
@@ -465,6 +769,11 @@ export async function listTopics(dir: string): Promise<TopicEntry[]> {
       type: meta.type ?? "unknown",
       modified: meta.modified ?? "",
       bytes: Buffer.byteLength(raw, "utf8"),
+      ...(meta.tier !== undefined ? { tier: meta.tier } : {}),
+      ...(meta.status !== undefined ? { status: meta.status } : {}),
+      ...(meta.source !== undefined ? { source: meta.source } : {}),
+      ...(meta.confirmedAt !== undefined ? { confirmedAt: meta.confirmedAt } : {}),
+      ...(meta.supersedes !== undefined ? { supersedes: meta.supersedes } : {}),
     });
   }
   return out.sort((a, b) => a.topic.localeCompare(b.topic));

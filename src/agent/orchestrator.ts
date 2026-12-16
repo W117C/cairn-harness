@@ -50,6 +50,7 @@ import { WorkerCancelled, isScriptedModel, usageNameOf } from "./worker-model";
 import {
   deliveryAcceptanceFor,
   workerThreadFields,
+  type DelegationPolicy,
   type DependencyValidation,
   type OrchestratorOptions,
   type PipelineChain,
@@ -214,6 +215,7 @@ export class Orchestrator {
         cascadeUpgrade: this.opts.cascadeUpgrade,
         cascadeMaxUpgrades: this.opts.cascadeMaxUpgrades,
         banditStatePath: this.opts.banditStatePath,
+        delegationPolicy: this.opts.delegationPolicy,
       },
       cleanupWrite: (w, why) => this.wmr.cleanupWrite(w, why),
     });
@@ -288,6 +290,10 @@ export class Orchestrator {
     return this.bcb.budgetEstimateUsd();
   }
 
+  acceptanceReserveUsd(): number {
+    return this.bcb.acceptanceReserveUsd();
+  }
+
   budgetBlocked(): boolean {
     return this.bcb.budgetBlocked();
   }
@@ -331,7 +337,7 @@ export class Orchestrator {
 
   /** spawn_agent 工具体（loop 经 TOOLS 注入调用；验收脚本可携 ctx.callId 直调）。
    *  M3c：pipeline mode = 哑 sequencer（一个审批授权全链，零 LLM 展开）；depends_on 事件驱动依赖链。 */
-  async spawn(args: SpawnArgs, ctx: { callId?: string; recovery?: RecoveryBaseline; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }): Promise<ToolResult> {
+  async spawn(args: SpawnArgs, ctx: { callId?: string; recovery?: RecoveryBaseline; isRecovery?: boolean; isSequencerStage?: boolean; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }): Promise<ToolResult> {
     const mode = typeof args.mode === "string" ? args.mode : "";
     if (!SPAWN_MODES.includes(mode)) {
       // 取值清单取自事实源：写死 "read|write|pipeline" 时 supervise 早已在册，
@@ -398,7 +404,7 @@ export class Orchestrator {
 
   /** sequencer 的逐环 spawn 入口（不经过模型 spawn 面——stage_role 由代码注入，模型不可伪造角色面）。 */
   private async spawnStage(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier }, stageRole: StageRoleResolution): Promise<ToolResult> {
-    return await this.spawnInternal(args, ctx, typeof args.task === "string" ? args.task.trim() : "", stageRole);
+    return await this.spawnInternal(args, { ...ctx, isSequencerStage: true }, typeof args.task === "string" ? args.task.trim() : "", stageRole);
   }
 
   /** M3c 崩溃恢复「重派」（§4.4.9）：全新 agent_id 按原 spawn 参数重新 spawn（V1 无 transcript resume）。
@@ -412,7 +418,10 @@ export class Orchestrator {
     const carried = args.worktree !== undefined || args.base_commit !== undefined || args.usage_model !== undefined
       ? { worktree: args.worktree, base_commit: args.base_commit, usage_model: args.usage_model }
       : undefined;
-    return await this.spawn(respawnSpawnArgs(args), carried === undefined ? ctx : { ...ctx, recovery: carried });
+    return await this.spawn(
+      respawnSpawnArgs(args),
+      carried === undefined ? { ...ctx, isRecovery: true } : { ...ctx, isRecovery: true, recovery: carried },
+    );
   }
 
   /** M5c Best-of-N 竞争编排（§m5-proposal 步骤 12）：N 个候选并行，judge 命中即早停取消其余。
@@ -587,7 +596,7 @@ export class Orchestrator {
   private spawnReserve = 0;
 
   /** spawn 内核入口（模型面与 sequencer 逐环共用；stageRole 只由 sequencer 代码注入）。 */
-  private async spawnInternal(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }, task: string, stageRole?: StageRoleResolution): Promise<ToolResult> {
+  private async spawnInternal(args: SpawnArgs, ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; isRecovery?: boolean; isSequencerStage?: boolean; threadId?: string; fence?: string; conversationId?: string; independentRead?: boolean }, task: string, stageRole?: StageRoleResolution): Promise<ToolResult> {
     // H2（审查 B-3）：入口 fail-closed——主会话已取消时不再派发任何 worker
     //（addEventListener 对已 abort 的 signal 不会触发，靠入口检查补上取消窗口）。
     if (this.root.signal.aborted) {
@@ -675,7 +684,7 @@ export class Orchestrator {
    *  等于把只读会话变成可写（permission_mode 记 read-only 实写 auto 的记录失真一并消除）。 */
   private async spawnReserved(
     args: SpawnArgs,
-    ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; threadId?: string; fence?: string },
+    ctx: { callId?: string; cascadeFrom?: ModelTier; recovery?: RecoveryBaseline; isRecovery?: boolean; isSequencerStage?: boolean; threadId?: string; fence?: string },
     task: string,
     stageRole: StageRoleResolution | undefined,
     maxTurns: number,
@@ -684,6 +693,10 @@ export class Orchestrator {
     const mode = typeof args.mode === "string" ? args.mode : "";
     if (mode === "write" && this.opts.parentMode === "read-only") {
       return { ok: false, output: "spawn_agent: 父会话为 read-only 档，不允许派 write worker（worker 权限 ≤ 父会话，§11.7.6）" };
+    }
+    const policyDenial = this.checkWriteDelegationPolicy(args, ctx, stageRole);
+    if (policyDenial !== null) {
+      return { ok: false, output: policyDenial };
     }
     // ---- M3c depends_on 轻校验（sequencer 后环路径；与 spawn() 同语义，前环必已收敛）----
     const dependsOn = parseStringList(args.depends_on);
@@ -1047,6 +1060,57 @@ export class Orchestrator {
   /** worker 花销累计（薄委托：这把尺与成本闸那把的区分在 orchestrator-budget.ts）。 */
   private workerSpentSoFarUsd(): number | null {
     return this.bcb.workerSpentSoFarUsd();
+  }
+
+  /** M3 Track D: grounded write delegation gate. Denies ungrounded single-file/overlapping write splits. */
+  private checkWriteDelegationPolicy(
+    args: SpawnArgs,
+    ctx: { recovery?: RecoveryBaseline; isRecovery?: boolean; isSequencerStage?: boolean },
+    stageRole?: StageRoleResolution,
+  ): string | null {
+    const policy = this.opts.delegationPolicy;
+    if (policy?.enabled !== true) return null;
+    if (args.mode !== "write") return null;
+    if (ctx.recovery !== undefined || ctx.isRecovery === true) return null;
+    if (ctx.isSequencerStage === true || stageRole?.role === "review") return null;
+
+    const rawResources = parseStringList(args.resources);
+    const distinctResources = [
+      ...new Set(
+        rawResources
+          .map((r) => r.trim().replace(/^\.\//, "").replace(/\/+$/, ""))
+          .filter((r) => r.length > 0),
+      ),
+    ];
+    if (distinctResources.length === 0) {
+      return "spawn_agent: 单文件/非独立改动禁止无依据拆分委派，请由单代理直接完成并留出验收预算";
+    }
+
+    const minTargets = Math.max(1, Math.floor(policy.minIndependentWriteTargets ?? 2));
+    const independentTargets: string[] = [];
+    for (const r of distinctResources) {
+      if (!independentTargets.some((existing) => globIntersects(existing, r))) {
+        independentTargets.push(r);
+      }
+    }
+
+    const parsedCtx = parseWorkerContext(args.context);
+    const justificationEntries = [...(parsedCtx.decisions ?? []), ...(parsedCtx.constraints ?? [])];
+    const hasExplicitWorkstreamJustification = justificationEntries.some((entry) =>
+      /independent[-_\s]?workstream|独立工作流|独立产物|disjoint[-_\s]?workstream/i.test(entry),
+    );
+
+    const activeOverlapAll = distinctResources.every((r) => this.leaseConflicts([r]).length > 0);
+    const singleTargetOverlap = independentTargets.length === 1 && this.leaseConflicts(distinctResources).length > 0;
+    if (activeOverlapAll || singleTargetOverlap) {
+      return "spawn_agent: 单文件/非独立改动禁止无依据拆分委派，请由单代理直接完成并留出验收预算";
+    }
+
+    if (independentTargets.length < minTargets && !hasExplicitWorkstreamJustification) {
+      return "spawn_agent: 单文件/非独立改动禁止无依据拆分委派，请由单代理直接完成并留出验收预算";
+    }
+
+    return null;
   }
 
   /** 写租约求交（纯查询）：与活跃 write worker（未终态）的 resources 做 glob 相交判定。 */
@@ -1635,6 +1699,7 @@ export type { ClippedSummary } from "./worker-report";
 export { WorkerCancelled, defaultWorkerModel, loadWorkerScript, scriptedWorkerModel } from "./worker-model";
 export type { WorkerModel } from "./worker-model";
 export type {
+  DelegationPolicy,
   OrchestratorOptions, PipelineChain, PipelineChainStageState, RawStageArgs, SpawnArgs,
   StageRoleResolution, WorkerContext, WorkerHandle,
 } from "./orchestrator-types";

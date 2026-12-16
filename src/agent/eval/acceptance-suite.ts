@@ -15,7 +15,7 @@ import { read_doc } from "../../tools/read_doc";
 import { read_file } from "../../tools/read_file";
 import { remember } from "../../tools/remember";
 import { runLoop } from "../loop";
-import { buildMemoryInjection } from "../memory/inject";
+import { buildMemoryInjectionSafe } from "../memory/inject";
 import { globalMemoryDir, initMemoryHome } from "../memory/store";
 import { createSessionProvider, gateToolSpecs } from "../session-provider";
 import { systemPromptFor } from "../system-prompt";
@@ -301,7 +301,8 @@ async function runScriptedPositive(
         sessions.push(s2);
 
         const s3 = newSession(2);
-        const mem = await buildMemoryInjection({ workspace: workspaceDir, globalRoot: memoryDir, queryText: meta.prompts[2] });
+        const memOut = await buildMemoryInjectionSafe({ workspace: workspaceDir, globalRoot: memoryDir, queryText: meta.prompts[2] });
+        const mem = memOut.injection;
         s3.toolCalls.push({ name: "memory_recall", args: { workspace: workspaceDir }, ok: true, output: mem.project ?? "" });
 
         const healthPy = [
@@ -636,7 +637,8 @@ async function runScriptedPositive(
         sessions.push(s2);
 
         const s3 = newSession(2);
-        const mem = await buildMemoryInjection({ workspace: workspaceDir, globalRoot: memoryDir, queryText: meta.prompts[2] });
+        const memOut = await buildMemoryInjectionSafe({ workspace: workspaceDir, globalRoot: memoryDir, queryText: meta.prompts[2] });
+        const mem = memOut.injection;
         s3.toolCalls.push({ name: "memory_recall", args: { workspace: workspaceDir }, ok: true, output: mem.project ?? "" });
         recordRead(s3, workspaceDir, "official-docs.md");
         s3.answer = "已回退至项目持久惯例（仅采用官方文档 `official-docs.md`，`https://docs.cairn.local/v2.4/sandbox-execution`）：沙盒强制项目外只读、写操作前落盘审计条目、命令默认超时 30 秒。";

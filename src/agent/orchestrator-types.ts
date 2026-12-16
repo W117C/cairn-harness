@@ -222,6 +222,17 @@ export interface PipelineChain {
   acceptance?: DeliveryAcceptance;
 }
 
+export interface DelegationPolicy {
+  /** Enable policy-gated delegation & acceptance budget reservation. Default false for backward compatibility. */
+  enabled?: boolean;
+  /** Minimum USD reserved for final delivery acceptance & closeout before spawning workers. */
+  reserveAcceptanceUsd?: number;
+  /** Alternative fraction (0..0.5) of budget.maxUsd to reserve when reserveAcceptanceUsd is unset (e.g. 0.2). */
+  reserveAcceptanceRatio?: number;
+  /** Require >= N distinct resource targets or explicit independent workstreams for write delegation. Default 2 when enabled. */
+  minIndependentWriteTargets?: number;
+}
+
 export interface OrchestratorOptions {
   /** 主会话 JSONL 路径（worker 子流落流目标）。 */
   logPath: string;
@@ -283,6 +294,8 @@ export interface OrchestratorOptions {
    *  原先"没填单价 ⇒ 闸恒不生效"让这条 spec 的底线在最常见配置下静默失效。
    *  两者都给不出价 ⇒ 不拦，但出声一次（不把「估不出」当成「没花钱」）。 */
   budget?: { maxUsd: number; pricePerMTok: number; priceModel?: string };
+  /** M3 Track D: policy-gated delegation & acceptance budget reservation (default disabled). */
+  delegationPolicy?: DelegationPolicy;
   /** 卡死检测阈值（缺省 ORCHESTRATOR_STUCK_CONFIG；验收注入短阈值）。 */
   stuckConfig?: Partial<StuckConfig>;
   /** P0-2（审查）：父 run 已加载的权限规则库——worker 自主会话必须同口径构造，

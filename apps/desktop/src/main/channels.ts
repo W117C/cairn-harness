@@ -130,6 +130,7 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   worktreeDiff: "agent:worktree-diff",
   assignSessionProject: "agent:session-assign",
   deleteMemory: "agent:memory-delete",
+  setMemoryStatus: "agent:memory-status",
   pluginDecide: "agent:plugin-decide",
   pluginUserConfigSet: "agent:plugin-user-config-set",
   marketplaceCatalog: "agent:marketplace-catalog",

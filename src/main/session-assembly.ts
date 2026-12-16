@@ -131,6 +131,9 @@ export async function buildSessionOrchestrator(a: {
     sandboxAvailable: a.sandbox ? a.sandbox.available : null,
     ...(workerShell ? { workerShell } : {}),
     safeMode: await resolveSafeMode(), // M3b §11.6：off 不跑 / report 只标 / gate 红标 + 二次确认
+    delegationPolicy: process.env.M3A_AGENTS_DEMO === "1"
+      ? { enabled: false, reserveAcceptanceRatio: 0.15, minIndependentWriteTargets: 2 }
+      : { enabled: true, reserveAcceptanceRatio: 0.15, minIndependentWriteTargets: 2 },
     // B1 语义合并闸：影响面开启时，spawn 的写租约判定多问一层「波及集相交」——
     // 两个 worker 各改各的文件（glob 不相交）但改动波及同一批调用点，合并时同样会打架。
     ...(s.impactAnalysis ? { semanticLease: (globs: string[]) => affectedFilesOf(a.workspace, globs) } : {}),

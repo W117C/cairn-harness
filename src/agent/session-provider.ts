@@ -23,7 +23,7 @@ import { SUPERVISE_MODEL_FIELDS } from "./supervise-contract";
 import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import type { ModelOutput, Provider, ProviderCall } from "../providers";
 import { projectContext, type ContextMessage } from "./context";
-import { buildMemoryInjectionSafe, type MemoryInjection } from "./memory/inject";
+import { buildMemoryInjectionSafe, extractSessionLifetimeNotes, type MemoryInjection } from "./memory/inject";
 import { REMEMBER_DESCRIPTION } from "../tools/remember";
 import { READ_IMAGE_DESCRIPTION } from "../tools/read_image";
 import { RENDER_IMAGE_DESCRIPTION } from "../tools/render_image";
@@ -637,7 +637,7 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
           {
             scope: { type: "string", enum: ["project", "global"], description: "顶层；project=.agent/（团队共享），global=用户全局" },
             kind: { type: "string", enum: ["architecture", "decision", "preference", "memory"], description: "前三者仅项目根文件；memory写主题（global仅memory）" },
-            op: { type: "string", enum: ["append", "replace"], description: "append追加（decision/memory及session缺省）；replace改写（持久architecture/preference缺省）" },
+            op: { type: "string", enum: ["append", "replace", "override"], description: "append追加；replace改写（须匹配old_content）；override直接取代旧规则（无需old_content）" },
             lifetime: { type: "string", enum: ["persistent", "session"], description: "缺省persistent；仅本次传session：仅当前会话，只留当前聊天、不写长期存储、仅append；未传时只窄匹配正文开头的明确一次性声明" },
             type: { type: "string", enum: ["user", "feedback", "project", "reference"], description: "memory必带user|feedback|project|reference" },
             topic: { type: "string", description: "memory必带；1-64位字母/数字/连字符/下划线" },
@@ -1420,7 +1420,7 @@ export function createSessionProvider(
       // 出口在 `buildMemoryInjectionSafe` 那一道（第 315 页）：这里从前是自己的 catch ＋ `console.debug`
       // ⇒ 一次异常把整段 LESSONS/索引变成**无痕**丢失，而模型读到的"没有记忆"与"这仓库没写过记忆"同形。
       // M7：带上本轮问话做词面检索（RECALL 段）——问句取料与符号地图共用 `lastUserContent` 这一支。
-      const mem = await buildMemoryInjectionSafe({ workspace, queryText: lastUserContent(events) });
+      const mem = await buildMemoryInjectionSafe({ workspace, sessionNotes: extractSessionLifetimeNotes(events), queryText: lastUserContent(events) });
       const memory = mem.injection;
       const memoryNote = mem.unavailable;
       const memoryChars = (memory.project?.length ?? 0) + (memory.global?.length ?? 0);
