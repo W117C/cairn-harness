@@ -1506,7 +1506,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
         label: d.label,
         protocol: d.protocol,
         baseURL: d.baseURL,
-        apiKeyEnv: d.apiKeyEnv,
+        apiKeyEnv: d.keyEnvName,
         modelIds: d.specs.map((sp) => sp.id),
         // 每模型的思考声明（用户自己声明的那些）：编辑表单据此回填。缺了它，改个 key 再保存
         // 就会把 `reasoningEfforts` / `reasoningDefault` 一起冲掉 —— 那是静默丢用户配置。
