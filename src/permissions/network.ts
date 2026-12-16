@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { redactSecrets } from "../events/redact";
-import { normalizeCommandForMatch, tokenize } from "./command-shape";
+import { invocations, normalizeCommandForMatch, tokenize } from "./command-shape";
 import { isMcpScopedName } from "./tool-registry";
 
 export const NETWORK_TIERS = [
@@ -228,9 +228,85 @@ export function isOutboundIrreversibleTool(tool: string): boolean {
   return OUTBOUND_ACTION_NAME_RE.test(bare);
 }
 
-const CURL_WRITE_METHOD_RE = /\bcurl\b[^;|&]*(?:-X|--request)\s*=?\s*(?:POST|PUT|PATCH|DELETE)\b/i;
-const CURL_DATA_OR_UPLOAD_RE =
-  /\bcurl\b[^;|&]*(?:^|\s)(?:-d|--data(?:-(?:raw|binary|urlencode))?|-F|--form|-T|--upload-file)(?:\s|=|$)/;
+const CURL_DATA_LONG_OPTIONS: ReadonlySet<string> = new Set([
+  "--data",
+  "--data-ascii",
+  "--data-binary",
+  "--data-raw",
+  "--data-urlencode",
+  "--json",
+  "--form",
+  "--form-string",
+  "--upload-file",
+]);
+const CURL_WRITE_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// curl 8.14.1 --help all: short options that consume a value, so their value is not
+// mistaken for a clustered flag. `d`/`F`/`T`/`X` are handled explicitly.
+const CURL_SHORT_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "A", "b", "c", "C", "D", "e", "E", "h", "H", "K", "m", "o", "P", "Q",
+  "r", "t", "u", "U", "w", "x", "y", "Y", "z",
+]);
+const CURL_SEGMENT_SPLIT = /\s*(?:&&|\|\||[;|&()]|[\r\n]+)\s*/;
+
+function isCurlBinary(bin: string): boolean {
+  const name = basename(bin);
+  return name === "curl" || name === "curl.exe";
+}
+
+function isCurlWriteMethod(raw: string | undefined): boolean {
+  if (raw === undefined) return false;
+  const method = raw.startsWith("=") ? raw.slice(1) : raw;
+  return CURL_WRITE_METHODS.has(method.toUpperCase());
+}
+
+function isCurlOutboundArgs(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i]!;
+    if (tok === "--") break;
+    if (tok.startsWith("--")) {
+      const eq = tok.indexOf("=");
+      const name = eq >= 0 ? tok.slice(0, eq) : tok;
+      if (CURL_DATA_LONG_OPTIONS.has(name)) return true;
+      if (name === "--request") {
+        const attached = eq >= 0 ? tok.slice(eq + 1) : undefined;
+        const method = attached !== undefined && attached !== "" ? attached : args[++i];
+        if (isCurlWriteMethod(method)) return true;
+      }
+      continue;
+    }
+    if (!tok.startsWith("-") || tok.length < 2) continue;
+    for (let j = 1; j < tok.length; j++) {
+      const ch = tok[j]!;
+      if (ch === "d" || ch === "F" || ch === "T") return true;
+      if (ch === "X") {
+        const attached = tok.slice(j + 1);
+        const method = attached !== "" ? attached : args[++i];
+        if (isCurlWriteMethod(method)) return true;
+        break;
+      }
+      if (CURL_SHORT_VALUE_OPTIONS.has(ch)) {
+        if (j === tok.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+function isOutboundCurlCommand(command: string): boolean {
+  for (const segment of command.split(CURL_SEGMENT_SPLIT)) {
+    if (segment.trim() === "") continue;
+    for (const inv of invocations(segment)) {
+      if (isCurlBinary(inv.bin) && isCurlOutboundArgs(inv.args)) return true;
+    }
+    const tokens = tokenize(segment);
+    for (let i = 0; i < tokens.length; i++) {
+      if (isCurlBinary(tokens[i]!) && isCurlOutboundArgs(tokens.slice(i + 1))) return true;
+    }
+  }
+  return false;
+}
+
 const WGET_POST_RE = /\bwget\b[^;|&]*(?:--post-data|--post-file|--method=(?:POST|PUT|PATCH|DELETE))/i;
 const GH_CREATE_RE = /\bgh\s+(?:pr|issue|release)\s+create\b/;
 const PKG_PUBLISH_RE = /\b(?:npm|pnpm|yarn|bun|cargo|twine)\s+(?:publish|upload)\b/;
@@ -239,8 +315,7 @@ export function isOutboundIrreversibleShellCommand(command?: string): boolean {
   if (typeof command !== "string" || command.trim() === "") return false;
   const norm = normalizeCommandForMatch(command);
   return (
-    CURL_WRITE_METHOD_RE.test(norm) ||
-    CURL_DATA_OR_UPLOAD_RE.test(norm) ||
+    isOutboundCurlCommand(norm) ||
     WGET_POST_RE.test(norm) ||
     GH_CREATE_RE.test(norm) ||
     PKG_PUBLISH_RE.test(norm)

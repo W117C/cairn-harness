@@ -10,14 +10,13 @@ export interface WorkbenchGateProps {
   askForActive: AskPayload | null;
   pendingClarify: { callId: string; questions: ClarifyQuestion[]; } | null;
   pendingPlan: { callId: string; plan: PlanProposal; } | null;
-  runningActive: boolean;
   setMode: Dispatch<SetStateAction<PermissionMode>>;
   setLastNotice: (message: string, sessionId?: string | undefined) => void;
   setLastError: (message: string, sessionId?: string | undefined) => void;
 }
 
 export function WorkbenchGate(props: WorkbenchGateProps): React.JSX.Element {
-  const { askForActive, pendingClarify, pendingPlan, runningActive, setMode, setLastNotice, setLastError } = props;
+  const { askForActive, pendingClarify, pendingPlan, setMode, setLastNotice, setLastError } = props;
   return (
     <div className="zone-gate">
       {askForActive !== null && (

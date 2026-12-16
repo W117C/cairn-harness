@@ -47,6 +47,7 @@ import {
 import { suggestNextMessage } from "../../../../src/main/suggest-next";
 import { BotTeamRegistry, defaultBotsRegistryPath, type UpsertBotInput, type UpsertTeamInput } from "../../../../src/main/bot-registry";
 import { SHARE_MAX_BYTES, ShareGrantStore, defaultShareGrantsPath, exportShareBundle, importShareBundle, previewShareExport, previewShareImport, type ShareBundle, type ShareBundleInput } from "../../../../src/main/share-bundle";
+import { readFileBounded } from "../../../../src/fs-safe-read";
 import { SkillGraduationStore, defaultGraduatedSkillsRoot } from "../../../../src/main/evolve/skill-graduation";
 import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
 import { runDoctorForWorkspace } from "../../../../src/main/doctor";
@@ -1084,11 +1085,15 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     const source = picked.filePaths[0];
     if (picked.canceled || source === undefined || source === "") return { ok: false, canceled: true };
     try {
-      const info = await stat(source);
-      if (!info.isFile() || info.size > SHARE_MAX_BYTES) {
-        return { ok: false, path: source, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
+      const read = await readFileBounded(source, SHARE_MAX_BYTES);
+      if (!read.ok) {
+        if (read.reason === "too-large") {
+          return { ok: false, path: source, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
+        }
+        const error = read.reason === "not-file" ? "选择的不是文件" : read.reason === "missing" ? "文件不存在" : "读取失败";
+        return { ok: false, path: source, error };
       }
-      const raw = await readFile(source, "utf8");
+      const raw = read.bytes.toString("utf8");
       const grants = await shareGrantStore.loadState();
       const preview = previewShareImport(raw, {
         ...(typeof accessToken === "string" && accessToken !== "" ? { accessToken } : {}),
@@ -1104,9 +1109,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     const source = typeof req.path === "string" ? req.path : "";
     if (source === "") return { ok: false, error: "缺少分享包路径" };
     try {
-      const info = await stat(source);
-      if (!info.isFile() || info.size > SHARE_MAX_BYTES) return { ok: false, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
-      const raw = await readFile(source, "utf8");
+      const read = await readFileBounded(source, SHARE_MAX_BYTES);
+      if (!read.ok) {
+        if (read.reason === "too-large") return { ok: false, error: `分享包超过上限 ${String(SHARE_MAX_BYTES)} 字节` };
+        const error = read.reason === "not-file" ? "选择的不是文件" : read.reason === "missing" ? "文件不存在" : "读取失败";
+        return { ok: false, error };
+      }
+      const raw = read.bytes.toString("utf8");
       const grants = await shareGrantStore.loadState();
       const result = importShareBundle(raw, {
         ...(typeof req.accessToken === "string" && req.accessToken !== "" ? { accessToken: req.accessToken } : {}),

@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { MemorySnapshot } from "../../../src/main/ipc-protocol";
 import { MemoryPane, updateMemoryTopicStatus } from "../src/renderer/components/MemoryPane";
+import { readAppSurface } from "./helpers/app-surface";
 
 const snap: MemorySnapshot = {
   project: {
@@ -139,8 +138,8 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
     expect(onError).toHaveBeenCalledWith("topic 不存在");
   });
 
-  it("wires setMemoryStatus and deleteMemory directly to window.agent in MemoryPane.tsx", () => {
-    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/MemoryPane.tsx", import.meta.url)), "utf8");
+  it("wires setMemoryStatus and deleteMemory directly to window.agent", () => {
+    const src = readAppSurface();
     expect(src).toContain("window.agent.setMemoryStatus");
     expect(src).toContain("window.agent.deleteMemory(ask.layer, ask.topic)");
   });

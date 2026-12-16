@@ -461,6 +461,11 @@ describe("independent MCP/Hooks disable & permission revocation", () => {
       },
     }));
     writeFileTree(pluginRoot, "skills/hello/SKILL.md", "---\nname: hello\ndescription: Hello skill\n---\nBody\n");
+    writeFileTree(pluginRoot, "commands/check.md", "---\ndescription: Check\n---\nRun check\n");
+    writeFileTree(pluginRoot, "agents/reviewer.md", "---\nname: reviewer\ntools: Read\n---\nReview\n");
+    writeFileTree(pluginRoot, ".lsp.json", JSON.stringify({
+      servers: { stub: { command: "node", args: ["server.mjs"] } },
+    }));
     writeFileTree(pluginRoot, "hooks/hooks.json", JSON.stringify({
       hooks: {
         SessionStart: [{ hooks: [{ type: "prompt", prompt: "hello" }] }],
@@ -496,6 +501,9 @@ describe("independent MCP/Hooks disable & permission revocation", () => {
       const p = baseline.manifest.plugins.find((item) => item.name === "toggled-runtime");
       expect(p).toBeDefined();
       expect(p!.skills.map((s) => s.name)).toEqual(["hello"]);
+      expect(p!.commands.map((c) => c.name)).toEqual(["check"]);
+      expect(p!.agents.map((a) => a.name)).toEqual(["reviewer"]);
+      expect(Object.keys(p!.lsp)).toEqual(["stub"]);
       expect(p!.mcp).toHaveLength(1);
       expect(p!.hooks).toHaveLength(1);
     } finally {
@@ -562,10 +570,67 @@ describe("independent MCP/Hooks disable & permission revocation", () => {
       const p = revokedMcp.manifest.plugins.find((item) => item.name === "toggled-runtime");
       expect(p).toBeDefined();
       expect(p!.skills.map((s) => s.name)).toEqual(["hello"]);
+      expect(p!.commands).toHaveLength(1);
+      expect(p!.agents).toHaveLength(1);
+      expect(Object.keys(p!.lsp)).toEqual(["stub"]);
       expect(p!.mcp).toEqual([]);
       expect(p!.hooks).toHaveLength(1);
     } finally {
       await revokedMcp.shutdown();
+    }
+
+    // 4) catalog permission revocation (not mcp/hooks) -> fails closed and strips all surfaces
+    await setPluginFeatureToggles({
+      pluginDataRoot,
+      userPluginsDir,
+      registry,
+      entryId: "toggled-runtime",
+      scope: "user",
+      workspace: null,
+      toggles: { revokedPermissions: ["network:https"] },
+      now: () => NOW + 4_000,
+    });
+    const revokedCatalog = await loadRt();
+    try {
+      const p = revokedCatalog.manifest.plugins.find((item) => item.name === "toggled-runtime");
+      expect(p).toBeDefined();
+      expect(p!.trust).toBe("trusted");
+      expect(p!.skills).toEqual([]);
+      expect(p!.commands).toEqual([]);
+      expect(p!.agents).toEqual([]);
+      expect(p!.mcp).toEqual([]);
+      expect(p!.hooks).toEqual([]);
+      expect(p!.lsp).toEqual({});
+      expect(p!.warnings.join("\n")).toContain("network:https");
+    } finally {
+      await revokedCatalog.shutdown();
+    }
+
+    // 5) revokedPermissions: ["all"] -> also strips every executable surface
+    await setPluginFeatureToggles({
+      pluginDataRoot,
+      userPluginsDir,
+      registry,
+      entryId: "toggled-runtime",
+      scope: "user",
+      workspace: null,
+      toggles: { revokedPermissions: ["all"] },
+      now: () => NOW + 5_000,
+    });
+    const revokedAll = await loadRt();
+    try {
+      const p = revokedAll.manifest.plugins.find((item) => item.name === "toggled-runtime");
+      expect(p).toBeDefined();
+      expect(p!.trust).toBe("trusted");
+      expect(p!.skills).toEqual([]);
+      expect(p!.commands).toEqual([]);
+      expect(p!.agents).toEqual([]);
+      expect(p!.mcp).toEqual([]);
+      expect(p!.hooks).toEqual([]);
+      expect(p!.lsp).toEqual({});
+      expect(p!.warnings.join("\n")).toContain("all");
+    } finally {
+      await revokedAll.shutdown();
     }
   });
 });

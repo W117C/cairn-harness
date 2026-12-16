@@ -403,18 +403,37 @@ export class PluginRuntime {
             return true;
           });
           if (!rec) continue;
-          const revoked = Array.isArray(rec.revokedPermissions) ? rec.revokedPermissions : [];
-          if ((rec.mcpEnabled === false || revoked.includes("mcp")) && p.mcp.length > 0) {
+          const revoked = Array.isArray(rec.revokedPermissions)
+            ? rec.revokedPermissions.filter((item): item is string => typeof item === "string")
+            : [];
+          const broadRevoked = revoked.filter((item) => item !== "mcp" && item !== "hooks");
+          if (revoked.includes("all") || broadRevoked.length > 0) {
+            // Catalog permissions like filesystem:write / network:https / shell:verify cannot be
+            // scoped to an individual capability surface, so fail closed: keep the plugin
+            // installed but strip every executable surface it could activate.
             p.mcp = [];
-            const msg = "installed.json 已禁用或吊销 MCP 权限";
-            p.warnings.push(msg);
-            manifest.warnings.push({ plugin: p.name, message: msg });
-          }
-          if ((rec.hooksEnabled === false || revoked.includes("hooks")) && p.hooks.length > 0) {
             p.hooks = [];
-            const msg = "installed.json 已禁用或吊销 hooks 权限";
+            p.lsp = {};
+            p.skills = [];
+            p.commands = [];
+            p.agents = [];
+            const detail = revoked.includes("all") ? "all" : broadRevoked.join("、");
+            const msg = `installed.json 已撤销权限（${detail}）⇒ 已停用该插件的全部能力`;
             p.warnings.push(msg);
             manifest.warnings.push({ plugin: p.name, message: msg });
+          } else {
+            if ((rec.mcpEnabled === false || revoked.includes("mcp")) && p.mcp.length > 0) {
+              p.mcp = [];
+              const msg = "installed.json 已禁用或吊销 MCP 权限";
+              p.warnings.push(msg);
+              manifest.warnings.push({ plugin: p.name, message: msg });
+            }
+            if ((rec.hooksEnabled === false || revoked.includes("hooks")) && p.hooks.length > 0) {
+              p.hooks = [];
+              const msg = "installed.json 已禁用或吊销 hooks 权限";
+              p.warnings.push(msg);
+              manifest.warnings.push({ plugin: p.name, message: msg });
+            }
           }
         }
       }

@@ -392,7 +392,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 askForActive={askForActive}
                 pendingClarify={pendingClarify}
                 pendingPlan={pendingPlan}
-                runningActive={runningActive}
                 setMode={setMode}
                 setLastNotice={setLastNotice}
                 setLastError={setLastError}

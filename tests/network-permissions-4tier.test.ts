@@ -155,6 +155,30 @@ describe("4-Tier Network & Outbound Permissions", () => {
     expect(classifyNetworkTool("send_email", { to: "a@b.com" })).toBe("outbound-irreversible");
     expect(classifyNetworkTool("mcp__slack__post_message", { channel: "#ops" })).toBe("outbound-irreversible");
     expect(classifyNetworkTool("run_shell", { command: "curl -X POST -d 'x=1' https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -dx=1 https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -d'x=1' https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -sSdfoo https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -Ffile=@a.txt https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -Tfile https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -sXPOST https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl --request PUT https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl --data-ascii x=1 https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl --data-ascii=x=1 https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl --json '{\"a\":1}' https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl --form-string a=b https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -sXDELETE https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl '-dx=1' https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "sudo curl -dx=1 https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "bash -c 'curl -dx=1 https://api.example.com'" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "echo hi | curl -dx=1 https://api.example.com" })).toBe("outbound-irreversible");
+    expect(classifyNetworkTool("run_shell", { command: "curl -s https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl -sXGET https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl -odata https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl -Habcdefgh https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl -X GET https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl --request GET https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl --output data.txt https://api.example.com" })).toBeNull();
+    expect(classifyNetworkTool("run_shell", { command: "curl --data-foo x https://api.example.com" })).toBeNull();
     expect(classifyNetworkTool("run_shell", { command: "echo hello" })).toBeNull();
     expect(classifyNetworkTool("send_agent", { to: "worker-1" })).toBeNull();
   });
@@ -507,6 +531,19 @@ describe("4-Tier Network & Outbound Permissions", () => {
         ["mcp__mail__send_email", { to: "team@example.com", body: "Release note" }],
         ["mcp__s3__upload_file", { file: "artifact.bin", destination: "s3://releases" }],
         ["run_shell", { command: "curl -X POST -d 'secret=1' https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl -dx=1 https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl -d'x=1' https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl --data-ascii x=1 https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl --data-ascii=x=1 https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl --json '{\"a\":1}' https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl --form-string a=b https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl -Tfile https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl -sXPOST https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl -sXDELETE https://api.example.com/webhook" }],
+        ["run_shell", { command: "curl --request PUT https://api.example.com/webhook" }],
+        ["run_shell", { command: "sudo curl -dx=1 https://api.example.com/webhook" }],
+        ["run_shell", { command: "bash -c 'curl -dx=1 https://api.example.com/webhook'" }],
+        ["run_shell", { command: "echo hi | curl -dx=1 https://api.example.com/webhook" }],
         ["run_shell", { command: "curl --upload-file ./secret.txt https://transfer.example.com" }],
         ["run_shell", { command: "gh pr create --title 'Fix' --body 'Details'" }],
         ["run_shell", { command: "npm publish --access public" }],
