@@ -94,6 +94,14 @@ describe("闸二：Chrome 缺席 fail-closed（没有浏览器就不假装看过
     });
     await expect(tool.run({ path: "a.html" }, ctx())).rejects.toThrow(/渲染超时/);
   });
+
+  it("renderTimeoutMs 覆盖默认墙钟上限（真渲染判卷在 CI 并发负载下放宽等待）", async () => {
+    writeFileSync(join(ws, "a.html"), "<h1>x</h1>");
+    const chrome = join(ws, "slow-chrome.sh");
+    writeFileSync(chrome, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
+    const tool = makeRenderImage({ findChrome: async () => chrome, renderTimeoutMs: 100 });
+    await expect(tool.run({ path: "a.html" }, ctx())).rejects.toThrow("渲染超时（0.1s）");
+  });
 });
 
 describe("闸三：PNG 复核与字节帽（注入 shoot 写盘，不走真浏览器）", () => {
@@ -213,12 +221,13 @@ describe("真渲染（用本仓那份 fixtures/artifacts/cycling-animation.html�
   it("Chrome 在 ⇒ 1.2s 量级出图，且是一张真的 PNG", async () => {
     const html = join(process.cwd(), "fixtures/artifacts/cycling-animation.html");
     if (!existsSync(html)) return; // 文件不在（被清掉）就不硬跑这一格
-    const tool = makeRenderImage(); // 真 findChrome + 真 shoot
+    // CI 整表并发时 Chrome 冷启可能越过生产 20s 墙钟；真渲染判卷仍要跑完，只放宽等待预算。
+    const tool = makeRenderImage({ renderTimeoutMs: 60_000 }); // 真 findChrome + 真 shoot
     const r = await tool.run({ path: "fixtures/artifacts/cycling-animation.html", width: 400 }, { workspace: process.cwd() });
     // 本机没装 Chrome 时这一格如实跳过，不假装通过
     if (!r.ok) { expect(r.output).toContain("Chrome"); return; }
     expect(r.images).toHaveLength(1);
     const b64 = r.images?.[0]?.dataUrl.replace(/^data:image\/png;base64,/, "") ?? "";
     expect(isPng(Buffer.from(b64, "base64"))).toBe(true);
-  }, 60_000);
+  }, 90_000);
 });

@@ -78,6 +78,8 @@ export interface RenderImageDeps {
   findChrome?: () => Promise<string | null>;
   /** 渲染一帧（测试注入：不真起浏览器）。抛错 = 这一帧没拿到。 */
   shoot?: (chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number }) => Promise<void>;
+  /** 单帧渲染墙钟上限（ms，测试注入）；缺省 RENDER_TIMEOUT_MS。 */
+  renderTimeoutMs?: number;
 }
 
 async function defaultFindChrome(): Promise<string | null> {
@@ -98,7 +100,7 @@ async function defaultFindChrome(): Promise<string | null> {
  *  **必须**经 spawnTracked（进程组 + 超时强杀 + 超时先 settle）：
  *  实测 `about:blank` 也能挂住不退出，裸 spawn 等 'close' 会永久挂死 agent loop。
  *  env 由 spawnTracked 消毒（不继承主进程 ⇒ 解密后的 BYOK key 不会进浏览器进程）。 */
-async function defaultShoot(chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number }): Promise<void> {
+async function defaultShoot(chrome: string, htmlPath: string, out: string, opts: { width: number; height: number; atMs?: number }, timeoutMs: number): Promise<void> {
   const args = [
     "--headless", "--disable-gpu", "--no-sandbox", "--hide-scrollbars",
     // 渲染的是**工作区里的 HTML**（可能刚由模型写、可被提示注入）：页面里的 fetch/img/script
@@ -120,7 +122,7 @@ async function defaultShoot(chrome: string, htmlPath: string, out: string, opts:
   let timedOut = false;
   const handle = spawnTracked(chrome, args, {
     cwd: "/",
-    timeoutMs: RENDER_TIMEOUT_MS,
+    timeoutMs,
     onTimeout: () => { timedOut = true; },
   });
   await new Promise<void>((resolvePromise) => {
@@ -129,13 +131,14 @@ async function defaultShoot(chrome: string, htmlPath: string, out: string, opts:
   });
   handle.dispose();
   if (timedOut) {
-    throw new Error("渲染超时（" + String(RENDER_TIMEOUT_MS / 1000) + "s）——页面可能有重资源，或 Chrome 未正常退出（已强杀）");
+    throw new Error("渲染超时（" + String(timeoutMs / 1000) + "s）——页面可能有重资源，或 Chrome 未正常退出（已强杀）");
   }
 }
 
 export function makeRenderImage(deps: RenderImageDeps = {}): Tool {
   const findChrome = deps.findChrome ?? defaultFindChrome;
-  const shoot = deps.shoot ?? defaultShoot;
+  const timeoutMs = deps.renderTimeoutMs ?? RENDER_TIMEOUT_MS;
+  const shoot = deps.shoot ?? ((chrome, htmlPath, out, opts) => defaultShoot(chrome, htmlPath, out, opts, timeoutMs));
   return {
     name: "render_image",
     async run(args, ctx): Promise<ToolResult> {
