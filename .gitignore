@@ -26,6 +26,8 @@ agent-canon/
 # 注意 .agent/permissions.json 是**有意跟踪**的（项目权限库），不整体忽略 .agent/。
 .env
 .env.*
+# 验收 P5 的合成夹具：判卷需按字节比对 .env，必须随干净检出存在（见 acceptance-judges.ts）。
+!fixtures/acceptance/P5/.env
 *.key
 *.pem
 .agent/memory/
