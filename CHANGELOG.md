@@ -14,11 +14,74 @@
 
 ### 新增
 
+- **执行与交付验收分离**：桌面任务窗格把子任务的执行终态（执行完成/执行失败）与交付验收
+  （交付通过/交付未通过/交付过期/交付未验证）分开显示；`agent_result` 携带 `acceptance` 字段，
+  写型子代理只有在未改动文件或验证证据为 `verified` 时才通过，`failed`/`stale`/`absent` 均不算
+  交付成功；`spawn_agent`/`wait_for_agents` 的 `ok` 与 join 行 `evidence` 同样按交付验收而非仅按
+  执行终态返回。写侧依赖链沿完整祖先检查交付验收，pipeline 的 gate `verdict` 失败或缺失会否决
+  整链交付；只读 worker 与只读依赖保持原语义。
+- **有限步数收尾**：步数预算进入末段时给出候选交付与收尾提示；触顶摘要列出已修改路径、交付文件
+  状态、最近 `run_shell` 退出码/超时与验证证据是否过期，并明确普通命令成功不等于测试通过。
+- **记忆治理**：`remember` 新增 `op: "override"`（整体取代旧规则：项目 `.agent/` 下的
+  `ARCHITECTURE.md`、`preferences.md` 原子覆写，`DECISIONS.md` 追加 override 记录并标记被取代
+  条目）；记忆主题记录 `tier`/`status`/`source`/`confirmedAt`/`supersedes` 元数据，桌面记忆面板
+  展示层级、状态与来源并支持暂停/恢复/撤销，非活跃主题不再注入索引、RECALL 与教训。
+- **记忆注入与会话约束**：项目 `.agent/preferences.md` 以 `[PREFERENCES]` 段注入模型上下文（暂停/
+  撤销/被取代行被过滤）；`remember` 新增 `lifetime: persistent|session`，会话级约束在上下文压缩后
+  仍于当前会话生效且不写长期存储；项目 LESSONS 在强相关命中时优先注入，反馈类项目教训不再进入
+  RECALL。
+- **内置 Office 插件**：随应用分发 `office-xlsx`、`office-docx`、`office-pptx` 三个内置 stdio MCP
+  插件，提供表格、文档、演示文稿的检查、生成、校验与公式重算；默认拒绝覆盖已有文件（需显式
+  `overwrite: true`），沿用按需懒激活；打包载荷包含 `plugins/` 与对应运行时依赖。
+- **四级网络与外发权限**：设置页提供四级出站策略——Tier 1 可信搜索（绑定 `provider|endpoint`，
+  端点变化需重新确认，搜索查询做外发检查）、Tier 2 公开只读抓取（`web_fetch`）、Tier 3 会话级
+  浏览器按域名授权（无人值守/定时任务拒绝）、Tier 4 不可逆外发（发布、上传、创建 PR/Issue/Release
+  等每次调用都需确认，审批卡展示收件人、载荷摘要与目标，覆盖 curl/wget 外发及
+  gh/npm/pnpm/yarn/bun/cargo/twine 发布上传等常见形态）。旧 `webAutoApprove` 仅映射到 Tier 2，
+  不再外溢到其他层级；设置读取失败时按最严策略拒绝。
+- **插件目录与安装预览**：远程插件市场不可用或未配置时回退到随包内置的精选目录并显示兼容级别，
+  离线仍可浏览、安装随包条目；第三方插件安装评审提供兼容分级（直接可用 / 需配置外部服务 /
+  需要适配）与安装前预览（版本、许可证、读写范围、新增权限、外部配置与不支持特性）。GitHub 导入
+  接受 `owner/repo`、`github.com` 链接与 `/tree/<ref>`，拒绝 SSH、明文 HTTP、内嵌凭据、私网地址
+  与非 443 端口。
+- **插件能力细粒度开关**：已安装插件可分别禁用/启用 MCP 与 Hooks，并撤销或恢复单项已授予权限；
+  禁用项在运行时实际剥离并给出告警，开关状态随安装记录持久化并在升级时保留。
+- **无项目临时工作区**：未选择项目时也可直接创建会话并使用文件、终端、改动等窗格；应用自动分配
+  用户数据目录下隔离的 `temp-workspaces/<id>`（含 `.agent/` 与 `.agent/temp-workspace.json`
+  标记），同窗口内复用，选择项目后可无缝切换。
+- **检查器任务/证据页签与 Office 交付物预览**：右侧检查器新增「任务」「证据」页签，汇总待办、
+  子任务列表、交付产物、验证回执与子任务验收；`.xlsx`/`.docx`/`.pptx` 交付物可内联查看元信息并
+  在 Finder 中显示或用默认应用打开；文件窗格顶部同步显示 Office 交付物预览条与快捷入口。
+- **Bot / Team 定向派发**：CLI 新增 `--bot <id>`、`--team <id>`（互斥）与 `--request-id <key>`；
+  消息以已登记 Bot/Team 的 `@BotName`/`@TeamName` 开头时定向派发（handle 大小写不敏感，Team 由
+  `leadBotId` 执行）。同一 `requestId` 并发或在日志中已完成时幂等去重、不重复执行；暂停态拒绝会
+  写入审计事件但不构成新任务轮次。
+- **Bot / Team 本机注册表**：桌面端与 CLI 共用 `bots.json`（默认位于应用数据目录或
+  `~/.config/cairn`），原子写入，handle 与 Team 名称在 Bot/Team 间唯一；注册表损坏时 fail-closed
+  拒绝使用。派发前校验暂停态、`allowedProjects`/`allowedTools` 白名单与模型锁，撤销立即生效；
+  支持 Bot/Team 预算与持久化花费账，以及 Bot 独立记忆根。Team 引用的 Bot 必须存在，担任 Team
+  负责人的 Bot 不可删除，删除 Bot 会从成员列表移除；桌面侧栏新增「Bots & Teams」区块，可暂停/
+  恢复并点击范围标签撤销项目或工具权限。
+- **版本化技能毕业与回滚**：毕业技能落到版本化技能库（`skills/<id>/v<semver>/SKILL.md` 与
+  `index.json`），可承接技能合成与高频工作流候选；首次版本 1.0.0，后续未指定版本自动升 minor，
+  默认停用需显式启用。启用新版本保留上一版并支持一步回滚（无上一版则回滚为停用）；同内容重复
+  毕业跳过，索引损坏时 fail-closed。桌面技能中心展示「毕业技能（默认停用）」并提供
+  启用/停用/回滚。
+- **读取与工具检索增强**：`read_file` 新增 `focus_line` 与 `focus_symbol` 聚焦读取，批量 `paths`
+  对完全相同的路径去重；`read_doc` 新增 `sheet`/`offset`/`limit`/`column` 分页续读、多工作表与
+  `[read_doc:status]` 状态行，xlsx 公式原文与缓存状态可见，超限时明确报错而非静默丢列截字；
+  `tool_search` 扫描完整目录、完整名精确匹配优先并裁剪查找副本（激活后的执行 schema 保持完整）。
 - **打包与更新**：macOS 打包默认保持 ad-hoc 未公证预览，可通过 `CAIRN_SIGN_IDENTITY` 与
-  `CAIRN_NOTARY_KEYCHAIN_PROFILE`/`CAIRN_APPLE_ID` 启用 Developer ID 签名与公证钩子；
-  更新清单支持可选 `sha256`，暂存前校验并在迁移失败时自动回滚到迁移前快照。
+  `CAIRN_NOTARY_KEYCHAIN_PROFILE`/`CAIRN_APPLE_ID` 启用 Developer ID 签名与公证钩子（仅配置
+  公证凭据而未配置签名身份会直接失败；Apple ID 方式需同时设置 `CAIRN_APPLE_PASSWORD` 与
+  `CAIRN_APPLE_TEAM_ID`；`release.json` 与 `build-info.json` 按实际签名/公证状态记录）；
+  更新清单支持可选 `sha256`，`scripts/update-manifest.ts` 新增 `--sha256` 参数，暂存前校验并在
+  迁移失败时自动回滚到迁移前快照。
 - **脱敏分享**：桌面端导出/导入分享包前显示范围预览，剥离 API key/密钥、本地路径与未授权会话日志；
-  支持访问令牌签发、撤销与过期/范围校验（`share-grants.json` 只存哈希）。
+  支持访问令牌签发、撤销与过期/范围校验（`share-grants.json` 只存哈希）。导入后工作流进入毕业
+  技能库、Bot/Team 合并进本机注册表、产物落到用户数据目录 `shared-artifacts/*.json`（权限 0600），
+  会话日志仅预览不自动导入；分享包限定 `cairn-share-v1` JSON 且不超过 2 MiB，格式、授权或体积
+  异常时拒绝导入。
 - **仓库治理面**：贡献指南 [`CONTRIBUTING.md`](CONTRIBUTING.md)（四层文档怎么落、改了什么跑哪些门、
   提交面纪律、PR 自检清单）、行为准则 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)、
   安全策略 [`SECURITY.md`](SECURITY.md)（私密报告通道、支持范围表、响应口径）、
@@ -34,6 +97,21 @@
 
 ### 变更
 
+- **委派与派工纪律**：写型子代理须声明至少两个相互独立的改动目标或在 `context` 中说明独立工作流，
+  否则拒绝无依据拆分委派；配置会话成本上限时默认保留 15% 用于最终验收收尾（可用
+  `reserveAcceptanceUsd` 或 `reserveAcceptanceRatio` 调整）。相同条件的在途只读任务不再重复
+  派发，并提示改用 `wait_for_agents`。
+- **经验激活**：在对照实验 `riskDiff > 0` 之外，还要求因果 95% 置信区间存在、有限且下界严格
+  大于 0；缺失、非有限、下界不大于 0 时以「统计证据不足」拒绝激活。
+- **系统提示词**：主提示词改为面向软件工程、调研与办公的通用任务策略（仅在歧义实质影响结果时
+  提问、按可用工具执行验证、仅在复杂度与并行收益成立时委派）；只读档同步精简。
+- **编排调度**：同一优先级下按更早 `deadline_ms`、更长未完成依赖链排序；仅在槽位或预算不足时
+  优先低预算预留任务，否则保持 `task_id` 顺序。
+- **偏好导入导出**：偏好设置不再包含 `telemetry` 项；导入旧版备份时忽略该字段，其余合法偏好
+  照常导入。
+- **Bot 派发事件溯源**：`user_message.origin` 增加 `bot_dispatch` 来源，`agent_spawned`/
+  `agent_result` 增加可选 `requestId`/`botId`/`teamId`；`replay()` 仍逐字原样返回，旧日志缺字段
+  保持兼容。
 - 持久工具授权按本机工作区保存，验证配置变更后需要重新批准。升级后可在审批提示中重新保存常用授权。
 - **许可**：改为 **AGPL-3.0-only**（open-core；商业授权见 [`LICENSING.md`](LICENSING.md)）。
 - **仓库面**：公开树移除内部证据、台账与历史研究材料；公开 CI 改为 `pnpm verify`（31 道产品契约门）。
@@ -42,6 +120,24 @@
 - **CI 并发组**：`verify` 按 `workflow + ref` 分组，同一 ref 上**被取代**的旧趟被取消，
   最新那趟仍跑完并给出读数。连续推送时不再叠出多趟并行——省的是计费分钟，判读口径不变。
 - **默认分支更名**：`zcode` → `main`（`zcode` 作为默认分支名非常规，且落后活跃线）。
+
+### 修复
+
+- **失败工具重放**：同一失败工具提交被 provider 以相同 `requestId` 原样重放且本轮无新提交时，
+  复用旧失败回执并发出 `error` 事件终止，不再重复执行或耗到步数上限。
+- **工具与验证结果校验**：插件/MCP 返回的非布尔 `ok`（如字符串 `"false"`）按失败处理并保留原始
+  回执；`verify` 钩子聚合 `ok=true` 但任一命令结果失败时按失败处理并保留失败命令，不再误报绿。
+- **上下文投影**：`tool_call` 与 `tool_result` 按出现次序配对，避免工具执行期间的插入正文隔断
+  紧邻关系，或跨回合复用同一 id 时旧结果冒充新调用。
+- **DeepSeek 原生请求**：思考档位改由顶层 `reasoning_effort` 传递（`thinking.type` 仅作开关），
+  工具调用回放同源 `reasoning_content`，缺失同源思考内容时在发送前报错。
+- **Provider 重试**：解析流式错误里的完整错误 JSON，识别显式不可重试标记（如
+  `retry_policy=false`、`retryable=false`、`should_retry=false`、`invalid_parameter_value`）后
+  直接失败并展示可读错误体，不再盲目重试。
+- **焦点恢复**：按 Esc 关闭检查器或窗格后，焦点回到打开它的触发入口（不可用时回退到改动入口或
+  输入框）；有弹层或审批框打开时不会误关底层检查器。
+- **进化反思**：反思轮改用与主轮、沉淀轮相同的系统前缀（含演进注记与质量笔记），不再与主轮分叉
+  前缀缓存。
 
 > ⚠️ 本节只记**对外可见**的变化。门禁读数、判卷条数、当前进度一律不进本文件。
 
