@@ -12,8 +12,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fire, type ElementNode } from "./helpers/dom-host";
 import { NOTICE_DISMISS_MS, NoticeStrip } from "../src/renderer/components/NoticeStrip";
+import { readAppShell, readAppSurface } from "./helpers/app-surface";
 
-const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const STEP_MS = 500;
 
 async function flush(): Promise<void> {
@@ -120,12 +120,13 @@ describe("提示条不常驻：停留 NOTICE_DISMISS_MS 即自己消失", () => 
 
 describe("接线哨兵", () => {
   it("两处 lastNotice 都走 NoticeStrip；编辑分支的常驻说明条不许被改成自动消失", () => {
-    const src = read("../src/renderer/panes/WorkbenchView.tsx");
-    expect((src.match(/<NoticeStrip message=\{lastNotice\}/g) ?? []).length).toBe(2);
+    const surface = readAppSurface();
+    const shell = readAppShell();
+    expect((surface.match(/<NoticeStrip message=\{lastNotice\}/g) ?? []).length).toBe(2);
     // 原文件有三条 .notice-strip：两条 lastNotice 已换组件，只剩编辑分支那一条。
-    expect((src.match(/className="notice-strip"/g) ?? []).length).toBe(1);
+    expect((shell.match(/className="notice-strip"/g) ?? []).length).toBe(1);
     // 「正在新分支里编辑第 N 轮消息」是模式指示，不是回执——它必须留到用户离开分支。
-    expect(src).toContain("正在新分支里编辑第 {editCtx.round} 轮消息");
+    expect(surface).toContain("正在新分支里编辑第 {editCtx.round} 轮消息");
   });
 
   it("时长刻度：4s 档（toast 默认档），不跟错误条的 6.5s 混用", () => {

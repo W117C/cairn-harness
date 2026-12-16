@@ -74,7 +74,8 @@ describe("通道名表完整性", () => {
     // 2026-11-05 「继续」：＋hooksUserConfig/hooksUserSave（用户级 hooks 管理面读写）⇒ 145。
     // v53：角色 4 项、迁移 2 项、闲时任务 3 项、后台命令 2 项。
     // v54：＋setMemoryStatus（记忆主题暂停/恢复/撤销）。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(157);
+    // v55：＋ensureTempWorkspace（临时工作区）＋setPluginFeatureToggles（插件功能开关）。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(159);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -155,6 +156,7 @@ describe("通道名表完整性", () => {
       "pluginSetEnabled",
       "pluginUninstall",
       "pluginsInstalled",
+      "setPluginFeatureToggles",
       // v29：三来源统一导入、来源绑定更新、原生本地目录选择与已安装配置。
       "marketplacePluginImport",
       "marketplacePluginUpdate",
@@ -174,6 +176,7 @@ describe("通道名表完整性", () => {
       "setSessionPinned",
       "setSessionArchived",
       "setWorkspaceContext",
+      "ensureTempWorkspace",
       "exportTranscript",
       // v43：导出全部记忆（原生保存面板）。
       "exportMemory",

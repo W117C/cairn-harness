@@ -131,8 +131,9 @@ export type { SearchProvider } from "../tools/web-search";
  *  v51 = RunResponse.accepted 区分未接收的请求和已接收后的执行失败，供队列安全恢复。
  *  v52 = 读 LSP 状态（lspStatus；第 996 页那份跨进程可读的运行态第一次进桌面——只读、不起进程、不改授权）。
  *  v53 = 子 Agent 角色、配置迁移、闲时队列与会话后台命令管理。
- *  v54 = 记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。 */
-export const IPC_PROTOCOL_VERSION = 54;
+ *  v54 = 记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。
+ *  v55 = 临时工作区（ensureTempWorkspace）与已安装插件细粒度能力开关（setPluginFeatureToggles）。 */
+export const IPC_PROTOCOL_VERSION = 55;
 
 export type SettingsMigrationSource = "claude-code" | "codex";
 export interface SettingsMigrationItem {
@@ -608,6 +609,8 @@ export interface AgentApi {
    *  不再只认「最近一次 run 的工作区」——冷启动或切项目后还没跑过 run 也要能用。
    *  空串 = 清除上下文（回到旧口径）。 */
   setWorkspaceContext(path: string): Promise<{ ok: boolean; error?: string }>;
+  /** v55：未选项目时分配或复用窗口隔离的临时工作区（.agent/ 就绪，带 temporary 标记）。 */
+  ensureTempWorkspace(): Promise<{ ok: true; workspace: string; temporary: boolean } | { ok: false; error: string }>;
   /** v33：当前窗口正在看哪个会话（null = 主页/无）；完成通知据此判断「你不在看那个会话」。 */
   reportViewing(sessionId: string | null, workspace: string): Promise<{ ok: boolean }>;
   /** v34：桌面「运行诊断」——同一套 CLI 检查核（Node/凭据/档位/沙箱/工作区/设置/会话/搜索/信任）。 */
@@ -749,6 +752,13 @@ export interface AgentApi {
   /** v28：卸载 registry 拥有的包并清掉对应信任记录；手工目录不受影响。 */
   pluginUninstall(entryId: string, scope: PluginInstallScope, workspace?: string): Promise<{ ok: boolean; error?: string }>;
   pluginsInstalled(): Promise<InstalledPluginRecord[]>;
+  /** v55：为已安装插件设置细粒度能力开关（MCP / Hooks / 撤销权限）。 */
+  setPluginFeatureToggles(
+    entryId: string,
+    scope: PluginInstallScope,
+    workspace: string | null,
+    toggles: { mcpEnabled?: boolean; hooksEnabled?: boolean; revokedPermissions?: readonly string[] },
+  ): Promise<{ ok: boolean; record?: InstalledPluginRecord; error?: string }>;
   /** M2f：辅助对话（sidechat）+ /promote。 */
   sidechatCreate(parentSessionId: string, name?: string): Promise<{ id: string }>;
   sidechatAsk(sidechatId: string, message: string, parentSessionId?: string): Promise<{ ok: boolean; error?: string; events?: AgentEvent[] }>;

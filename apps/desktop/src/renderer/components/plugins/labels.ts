@@ -3,8 +3,15 @@
 //   · runtime（没有安装记录、手放进插件目录的那一类）只有列表认得，写「手动」；
 //   · 作用域两边一个按 "user" 判、一个按 "project" 判，读起来像两条规则。
 // 一份词表放组件层（三张卡都在这一层，派生层的 PluginRowView 只提供取值）。
+import type { ForeignCompatibility, ForeignCompatibilityLabel } from "../../../../../../src/agent/plugins/foreign";
 import type { PluginRowView } from "../../derived/plugins";
 import type { PluginInstallScope } from "../../../../../../src/main/plugin-source";
+
+export function compatibilityLabelOf(compatibility: ForeignCompatibility): ForeignCompatibilityLabel {
+  if (compatibility === "needs-adapter") return "需要适配";
+  if (compatibility === "needs-env") return "需配置外部服务";
+  return "直接可用";
+}
 
 /** 来源：官方目录 / Git / 本地目录 / 手动（runtime = 没有安装记录、手放进目录的）。 */
 export function sourceKindLabel(kind: PluginRowView["sourceKind"]): string {

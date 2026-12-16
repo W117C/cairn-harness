@@ -1,0 +1,5 @@
+{
+  "name": "office-xlsx",
+  "version": "1.0.0",
+  "description": "First-party stdio MCP plugin for creating, inspecting, and formula-verifying editable .xlsx workbooks."
+}

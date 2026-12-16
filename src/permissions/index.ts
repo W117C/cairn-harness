@@ -98,6 +98,25 @@ export {
 // ---- 工具名登记册（M7）：判据从四张既有表派生（不手抄），消费者见 autonomy.ts 的未知名分支 ----
 export { KNOWN_TOOL_NAMES, isKnownToolName, isMcpScopedName, MCP_SCOPED_PREFIX } from "./tool-registry";
 
+// ---- 4-Tier 网络与外发权限 + 端点绑定 + 出站检查 ----
+export {
+  NETWORK_TIERS,
+  classifyNetworkTool,
+  searchEndpointKey,
+  searchEndpointKeyFromConfig,
+  inspectSearchQueryEgress,
+  isOutboundIrreversibleTool,
+  isOutboundIrreversibleShellCommand,
+  isOutboundIrreversibleCall,
+  formatOutboundApprovalSummary,
+  enterBrowserIsolationScope,
+  isUnattendedBrowserScope,
+  type NetworkTier,
+  type SearchEgressOptions,
+  type SearchEgressResult,
+  type OutboundApprovalSummary,
+} from "./network";
+
 function planBlocks(): boolean {
   return planGateBlocks(currentPlanState());
 }

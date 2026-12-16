@@ -16,6 +16,12 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const FINGERPRINT = /^[a-f0-9]{32}$/u;
 
+export interface PluginFeatureToggles {
+  readonly mcpEnabled?: boolean;
+  readonly hooksEnabled?: boolean;
+  readonly revokedPermissions?: readonly string[];
+}
+
 export interface InstalledPluginRecord {
   readonly entryId: string;
   readonly manifestName: string;
@@ -26,6 +32,9 @@ export interface InstalledPluginRecord {
   readonly scope: PluginInstallScope;
   readonly workspace: string | null;
   readonly enabled: boolean;
+  readonly mcpEnabled?: boolean;
+  readonly hooksEnabled?: boolean;
+  readonly revokedPermissions?: readonly string[];
   readonly installedAt: string;
   readonly updatedAt: string;
 }
@@ -110,6 +119,30 @@ function record(value: unknown, index: number, schemaVersion: 1 | 2): InstalledP
     );
   }
   const workspace = raw.scope === "user" ? null : raw.workspace as string;
+  if (raw.mcpEnabled !== undefined && typeof raw.mcpEnabled !== "boolean") {
+    throw new InstalledPluginRegistryError(`installed registry record ${String(index)} mcpEnabled is invalid`);
+  }
+  if (raw.hooksEnabled !== undefined && typeof raw.hooksEnabled !== "boolean") {
+    throw new InstalledPluginRegistryError(`installed registry record ${String(index)} hooksEnabled is invalid`);
+  }
+  let revokedPermissions: string[] | undefined;
+  if (raw.revokedPermissions !== undefined) {
+    if (!Array.isArray(raw.revokedPermissions) || raw.revokedPermissions.length > 128) {
+      throw new InstalledPluginRegistryError(`installed registry record ${String(index)} revokedPermissions is invalid`);
+    }
+    const seen = new Set<string>();
+    revokedPermissions = [];
+    for (const item of raw.revokedPermissions) {
+      if (!nonEmpty(item) || item.length > 128) {
+        throw new InstalledPluginRegistryError(`installed registry record ${String(index)} revokedPermissions entry is invalid`);
+      }
+      const trimmed = item.trim();
+      if (!seen.has(trimmed)) {
+        seen.add(trimmed);
+        revokedPermissions.push(trimmed);
+      }
+    }
+  }
   return {
     entryId: raw.entryId,
     manifestName: raw.manifestName,
@@ -120,6 +153,9 @@ function record(value: unknown, index: number, schemaVersion: 1 | 2): InstalledP
     scope: raw.scope,
     workspace,
     enabled: raw.enabled,
+    ...(raw.mcpEnabled === undefined ? {} : { mcpEnabled: raw.mcpEnabled }),
+    ...(raw.hooksEnabled === undefined ? {} : { hooksEnabled: raw.hooksEnabled }),
+    ...(revokedPermissions === undefined ? {} : { revokedPermissions }),
     installedAt: raw.installedAt,
     updatedAt: raw.updatedAt,
   };
@@ -159,7 +195,11 @@ function sameKey(
 }
 
 function clone(row: InstalledPluginRecord): InstalledPluginRecord {
-  return { ...row, source: { ...row.source } };
+  return {
+    ...row,
+    source: { ...row.source },
+    ...(row.revokedPermissions === undefined ? {} : { revokedPermissions: [...row.revokedPermissions] }),
+  };
 }
 
 export class InstalledPluginRegistry implements PluginInstallRegistryPort {

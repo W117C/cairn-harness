@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runKey, sessionKeyOf } from "../src/renderer/state/session-identity";
-import { appSurfaceFiles, readRendererFile } from "./helpers/app-surface";
+import { appSurfaceFiles, readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 /** 找出所有「按裸 id 读队列表」的调用点。 */
 function bareIdQueueReads(): { file: string; line: number; text: string }[] {
@@ -63,7 +63,7 @@ describe("发送队列键一致性 · 接线层", () => {
   });
 
   it("队列表的消费者都按 runKey 读（写与读同键）", () => {
-    const strip = readRendererFile("panes/WorkbenchView.tsx");
+    const strip = readAppSurface();
     const dock = readRendererFile("panes/QueueDock.tsx");
     const sub = readRendererFile("state/session-subscription.ts");
     // 渲染条 + 三个改写点（打断并发送 / 移出 / 编辑）都住在 QueueDock

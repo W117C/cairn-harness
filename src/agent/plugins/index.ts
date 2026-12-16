@@ -1,6 +1,7 @@
 // M2e：插件运行时组合根。发现（三级作用域）→ 信任过滤（未信任只列出）→ 激活面：
 // hook 引擎 / MCP 连接 / skill 注册表。skill 激活不设私有状态——从事件流投影
 // （tool_call(name=skill) → 同 callId 的 tool_result 事件 id），与「上下文是投影」同构。
+import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PermissionMode } from "../../permissions/modes";
 import {
@@ -62,6 +63,7 @@ export {
   type PluginUserConfigRead,
 } from "./secrets";
 export { parseFrontmatter, fmString } from "./frontmatter";
+export { builtinPluginsRoot } from "./builtin";
 export { discoverPlugins, activeHooks, pendingPlugins } from "./discover";
 export { TrustStore, pluginFingerprint } from "./trust";
 export { HookEngine, hookEnv, pluginOptionEnv, parseHookDecision, mergeDecision, parseHookIf, hookIfMatches,
@@ -90,6 +92,7 @@ export {
 } from "./skills";
 
 export interface PluginRuntimeOptions {
+  builtinPluginsDir?: string;
   userPluginsDir?: string;
   projectPluginsDir?: string;
   /** 项目级 skill 根（缺省 = `<workspace>/.agent/skills`，见 `projectSkillsRootOf`）。
@@ -363,6 +366,7 @@ export class PluginRuntime {
     const trust = new TrustStore(trustFilePathOf(opts));
     await trust.warm();
     const manifest = await discoverPlugins({
+      ...(opts.builtinPluginsDir ? { builtinPluginsDir: opts.builtinPluginsDir } : {}),
       ...(opts.userPluginsDir ? { userPluginsDir: opts.userPluginsDir } : {}),
       ...(opts.projectPluginsDir ? { projectPluginsDir: opts.projectPluginsDir } : {}),
       // 缺省取装配面那个唯一算法（不在调用方拼路径）；显式空串＝关掉这一顶（`??` 不把 "" 当没给）。
@@ -373,6 +377,50 @@ export class PluginRuntime {
       ...(opts.userHooksConfigPath ? { userHooksConfigPath: opts.userHooksConfigPath } : {}),
       trustStatus: (abs, fp, bounded) => trust.statusSync(abs, fp, bounded),
     });
+    try {
+      const raw = await readFile(join(opts.pluginDataRoot, "installed.json"), "utf8");
+      const parsed = JSON.parse(raw) as { records?: unknown };
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.records)) {
+        const wsResolved = resolve(opts.workspace);
+        for (const p of manifest.plugins) {
+          if (p.scope !== "user" && p.scope !== "project") continue;
+          const rec = parsed.records.find((r): r is {
+            entryId?: unknown;
+            manifestName?: unknown;
+            scope?: unknown;
+            workspace?: unknown;
+            mcpEnabled?: unknown;
+            hooksEnabled?: unknown;
+            revokedPermissions?: unknown;
+          } => {
+            if (!r || typeof r !== "object" || Array.isArray(r)) return false;
+            const o = r as Record<string, unknown>;
+            if (o.scope !== p.scope) return false;
+            if (o.manifestName !== p.name && o.entryId !== p.name) return false;
+            if (p.scope === "project") {
+              return typeof o.workspace === "string" && o.workspace !== "" && resolve(o.workspace) === wsResolved;
+            }
+            return true;
+          });
+          if (!rec) continue;
+          const revoked = Array.isArray(rec.revokedPermissions) ? rec.revokedPermissions : [];
+          if ((rec.mcpEnabled === false || revoked.includes("mcp")) && p.mcp.length > 0) {
+            p.mcp = [];
+            const msg = "installed.json 已禁用或吊销 MCP 权限";
+            p.warnings.push(msg);
+            manifest.warnings.push({ plugin: p.name, message: msg });
+          }
+          if ((rec.hooksEnabled === false || revoked.includes("hooks")) && p.hooks.length > 0) {
+            p.hooks = [];
+            const msg = "installed.json 已禁用或吊销 hooks 权限";
+            p.warnings.push(msg);
+            manifest.warnings.push({ plugin: p.name, message: msg });
+          }
+        }
+      }
+    } catch {
+      // Best-effort: ignore ENOENT / parse errors
+    }
     const rt = new PluginRuntime(manifest, opts);
     await rt.resolveUserConfigs(); // 装载即解析：缺项要在激活前就出现在警告里
     // 用户级自定义角色：装载期读一次，问题进同一份警告面（面板与判据都看得见，不是只进内存）。

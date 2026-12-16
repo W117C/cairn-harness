@@ -14,11 +14,11 @@ import { runKey } from "../src/renderer/state/session-identity";
 import { ModelMenu, ModelPicker, type ModelOption } from "../src/renderer/components/ModelPicker";
 import { STR } from "../src/renderer/strings";
 import type { ProviderInfo } from "../../../src/main/ipc-protocol";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 describe("Agent OS shell wiring", () => {
   it("mounts durable pages beside an inert, still-mounted chat workspace", () => {
-    const view = readRendererFile("panes/WorkbenchView.tsx");
+    const view = readAppSurface();
     expect(view).toContain("<WorkbenchSidebar");
     expect(view).toContain("<DestinationWorkspace");
     expect(view).toContain("destination={destination}");
@@ -800,9 +800,9 @@ describe("侧栏「项目注册表不可用」的就地重试", () => {
 
   it("接线：订阅钩子返回 retryProjects，workbench 传进模型，WorkbenchView 转给侧栏", () => {
     expect(readRendererFile("state/session-subscription.ts")).toContain("return { retryProjects };");
-    expect(readRendererFile("state/workbench.ts")).toContain("const { retryProjects } = useSessionSubscription(");
-    expect(readRendererFile("state/workbench.ts")).toContain("    retryProjects,\n");
-    expect(readRendererFile("panes/WorkbenchView.tsx")).toContain("onRetryNotice: retryProjects");
+    expect(readAppSurface()).toContain("const { retryProjects } = useSessionSubscription(");
+    expect(readAppSurface()).toContain("    retryProjects,\n");
+    expect(readAppSurface()).toContain("onRetryNotice: retryProjects");
   });
 });
 

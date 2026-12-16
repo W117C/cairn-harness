@@ -6,9 +6,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
 
 const ROOT = join(import.meta.dirname, "..");
-const workbench = readFileSync(join(ROOT, "src/renderer/state/workbench.ts"), "utf8");
+const workbench = readAppSurface();
 const projects = readFileSync(join(ROOT, "src/renderer/state/projects.ts"), "utf8");
 
 describe("「在 Finder 中显示」的失败要说出来（第 952 页）", () => {

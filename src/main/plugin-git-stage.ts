@@ -112,6 +112,99 @@ async function requireManifest(root: string): Promise<void> {
   }
 }
 
+const GITHUB_SHORTHAND_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/u;
+const GITHUB_DOMAIN_PREFIX_RE = /^github\.com\//iu;
+const GITHUB_TREE_PATH_RE = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/tree\/(.+)$/u;
+const GITHUB_REPO_PATH_RE = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(\.git)?$/u;
+
+function validGitHubSegment(segment: string): boolean {
+  return segment !== "." && segment !== ".." && !segment.startsWith("-");
+}
+
+export function normalizeGitHubPluginInput(input: {
+  readonly repositoryUrl: string;
+  readonly ref?: string;
+}): { readonly repositoryUrl: string; readonly ref?: string } {
+  const rawUrl = typeof input.repositoryUrl === "string" ? input.repositoryUrl.trim() : "";
+  const explicitRef = typeof input.ref === "string" && input.ref.trim() !== "" ? input.ref.trim() : undefined;
+  if (rawUrl === "") {
+    throw new Error("Git repository URL must be a non-empty HTTPS URL");
+  }
+
+  let candidate = rawUrl;
+  const hasScheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//u.test(candidate);
+  if (!hasScheme && !candidate.includes("@") && !candidate.includes(":")) {
+    const shorthand = GITHUB_SHORTHAND_RE.exec(candidate);
+    if (shorthand !== null) {
+      const owner = shorthand[1] as string;
+      const repo = (shorthand[2] as string).replace(/\.git$/u, "");
+      if (!validGitHubSegment(owner) || !validGitHubSegment(repo)) {
+        throw new Error("GitHub shorthand must use valid owner/repo segments");
+      }
+      return {
+        repositoryUrl: `https://github.com/${owner}/${repo}`,
+        ...(explicitRef === undefined ? {} : { ref: explicitRef }),
+      };
+    }
+    if (GITHUB_DOMAIN_PREFIX_RE.test(candidate)) {
+      candidate = `https://${candidate}`;
+    }
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return {
+      repositoryUrl: rawUrl,
+      ...(explicitRef === undefined ? {} : { ref: explicitRef }),
+    };
+  }
+
+  if (parsed.protocol === "https:" && parsed.hostname.toLowerCase() === "github.com") {
+    if (parsed.username !== "" || parsed.password !== "") {
+      throw new Error("Git repository URL must not contain credentials");
+    }
+    if (parsed.port !== "" && parsed.port !== "443") {
+      throw new Error("Git repository URL must use the default HTTPS port");
+    }
+    const cleanPath = parsed.pathname.replace(/\/+$/u, "");
+    const treeMatch = GITHUB_TREE_PATH_RE.exec(cleanPath);
+    if (treeMatch !== null) {
+      const owner = treeMatch[1] as string;
+      const repo = treeMatch[2] as string;
+      const treeRef = decodeURIComponent(treeMatch[3] as string).replace(/\/+$/u, "");
+      if (!validGitHubSegment(owner) || !validGitHubSegment(repo) || treeRef === "") {
+        throw new Error("GitHub repository URL contains an invalid owner, repo, or tree ref");
+      }
+      const ref = explicitRef ?? treeRef;
+      return {
+        repositoryUrl: `https://github.com/${owner}/${repo}`,
+        ref,
+      };
+    }
+    const repoMatch = GITHUB_REPO_PATH_RE.exec(cleanPath);
+    if (repoMatch !== null) {
+      const owner = repoMatch[1] as string;
+      const repo = repoMatch[2] as string;
+      const suffix = repoMatch[3] ?? "";
+      if (!validGitHubSegment(owner) || !validGitHubSegment(repo)) {
+        throw new Error("GitHub repository URL contains an invalid owner or repo");
+      }
+      return {
+        repositoryUrl: `https://github.com/${owner}/${repo}${suffix}`,
+        ...(explicitRef === undefined ? {} : { ref: explicitRef }),
+      };
+    }
+    throw new Error("GitHub URL must identify owner/repo or owner/repo/tree/<ref>");
+  }
+
+  return {
+    repositoryUrl: candidate,
+    ...(explicitRef === undefined ? {} : { ref: explicitRef }),
+  };
+}
+
 export async function stageGitPlugin(input: {
   readonly repositoryUrl: string;
   readonly ref?: string;
@@ -120,10 +213,14 @@ export async function stageGitPlugin(input: {
   readonly runGit?: GitRunner;
   readonly lookup?: PluginAddressLookup;
 }): Promise<StagedPluginSource> {
-  const request = parsePluginImportRequest({
-    kind: "git",
+  const normalized = normalizeGitHubPluginInput({
     repositoryUrl: input.repositoryUrl,
     ...(input.ref === undefined ? {} : { ref: input.ref }),
+  });
+  const request = parsePluginImportRequest({
+    kind: "git",
+    repositoryUrl: normalized.repositoryUrl,
+    ...(normalized.ref === undefined ? {} : { ref: normalized.ref }),
   });
   if (request.kind !== "git") throw new Error("Git staging received a non-Git request");
   const repositoryUrl = new URL(request.repositoryUrl);

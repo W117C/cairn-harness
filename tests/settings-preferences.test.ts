@@ -39,9 +39,9 @@ const custom = {
 };
 
 describe("导出：只挑偏好", () => {
-  it("不带 provider / model / workspace / currentSession / onboarded / layout", () => {
+  it("不带 provider / model / workspace / currentSession / onboarded / layout / telemetry", () => {
     const patch = pickPreferences(custom) as Record<string, unknown>;
-    for (const key of ["provider", "model", "workspace", "currentSession", "onboarded", "layout"]) {
+    for (const key of ["provider", "model", "workspace", "currentSession", "onboarded", "layout", "telemetry"]) {
       expect(patch).not.toHaveProperty(key);
     }
     expect(patch.theme).toBe("dark");

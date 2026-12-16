@@ -8,6 +8,7 @@ import { projectAgentPath } from "../app-data";
 import { replay } from "../events";
 import {
   PluginRuntime,
+  builtinPluginsRoot,
   currentPluginRuntime,
   defaultForeignSources,
   pluginDataRootOf,
@@ -199,6 +200,7 @@ export function pluginRuntimeOpts(workspace: string): Omit<Parameters<typeof Plu
   const pluginDataRoot = pluginDataRootOf(process.env, homedir());
   return {
     userPluginsDir: process.env.M2E_USER_PLUGINS || userPluginsDirOf(pluginDataRoot),
+    ...(process.env.M2E_BUILTIN_PLUGINS === "off" ? {} : { builtinPluginsDir: builtinPluginsRoot() }),
     projectPluginsDir: projectAgentPath(workspace, "plugins"),
     ...(process.env.M2E_LOOSE_SKILLS ? { looseRoots: [process.env.M2E_LOOSE_SKILLS] } : {}),
     // 外部声明式来源：项目级恒扫（.opencode/.pi/.agents/.qoder/.claude）；用户级目录只在装配面显式带 home。

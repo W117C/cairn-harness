@@ -3,8 +3,10 @@ import {
   ArrowUpCircle,
   Puzzle,
   RefreshCw,
+  ShieldOff,
   Trash2,
 } from "lucide-react";
+import type { PluginFeatureToggles } from "../../../../../../src/main/plugin-install-registry";
 import type { PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -19,18 +21,61 @@ function stateLabel(row: PluginRowView): string {
   return "已安装";
 }
 
+async function applyFeatureTogglesFallback(
+  row: PluginRowView,
+  toggles: PluginFeatureToggles,
+  refresh: () => void,
+  onError: (message: string) => void,
+): Promise<void> {
+  const installed = row.installed;
+  if (installed === null) return;
+  const workspace = installed.scope === "project" ? (installed.workspace ?? null) : null;
+  try {
+    const result = await window.agent.setPluginFeatureToggles(
+      installed.entryId,
+      installed.scope,
+      workspace,
+      toggles,
+    );
+    if (!result.ok) {
+      onError(result.error ?? "插件能力开关更新失败");
+      return;
+    }
+    refresh();
+  } catch (error) {
+    onError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 function InstalledRow(props: {
   row: PluginRowView;
   state: PluginsMarketplaceState;
   busy: boolean;
   mutationBlocked: boolean;
   onConfirmUninstall: (row: PluginRowView) => void;
+  onFeatureToggles?: (row: PluginRowView, toggles: PluginFeatureToggles) => Promise<void> | void;
+  onToggleError?: (message: string) => void;
 }): React.JSX.Element {
   const installed = props.row.installed;
   const unmanaged = installed === null;
   const conflict = props.row.state === "name-conflict";
   const disabled = props.busy || props.mutationBlocked || unmanaged || conflict;
   const enabled = installed?.enabled === true;
+  const mcpEnabled = installed?.mcpEnabled !== false;
+  const hooksEnabled = installed?.hooksEnabled !== false;
+  const revokedCount = installed?.revokedPermissions?.length ?? 0;
+  const updateToggles = (toggles: PluginFeatureToggles): void => {
+    if (props.onFeatureToggles !== undefined) {
+      void props.onFeatureToggles(props.row, toggles);
+      return;
+    }
+    void applyFeatureTogglesFallback(
+      props.row,
+      toggles,
+      props.state.refresh,
+      (message) => { props.onToggleError?.(message); },
+    );
+  };
   return (
     <article
       className="plugin-store-card"
@@ -46,6 +91,9 @@ function InstalledRow(props: {
             {props.row.version !== null && <span className="plugin-pill">{props.row.version}</span>}
             {!unmanaged && <span className="plugin-pill subtle">{scopeLabelOf(props.row.installed?.scope === "project" ? "project" : "user")}</span>}
             <span className={"plugin-pill subtle" + (enabled ? "" : " warn")}>{stateLabel(props.row)}</span>
+            {!unmanaged && !mcpEnabled && <span className="plugin-pill warn">MCP 已禁用</span>}
+            {!unmanaged && !hooksEnabled && <span className="plugin-pill warn">Hooks 已禁用</span>}
+            {!unmanaged && revokedCount > 0 && <span className="plugin-pill warn">已撤销权限 {String(revokedCount)}</span>}
           </span>
           <span className="plugin-store-desc">{props.row.summary}</span>
           <span className="plugin-store-meta">{sourceKindLabel(props.row.sourceKind)}</span>
@@ -61,6 +109,34 @@ function InstalledRow(props: {
               label={`${enabled ? "停用" : "启用"} ${props.row.name}`}
               onChange={(next) => { void props.state.setPluginEnabled(props.row, next); }}
             />
+            <button
+              type="button"
+              className="plugin-secondary plugin-feature-btn"
+              aria-label={`${mcpEnabled ? "禁用 MCP" : "启用 MCP"} ${props.row.name}`}
+              disabled={disabled}
+              onClick={() => { updateToggles({ mcpEnabled: !mcpEnabled }); }}
+            >
+              {mcpEnabled ? "禁用 MCP" : "启用 MCP"}
+            </button>
+            <button
+              type="button"
+              className="plugin-secondary plugin-feature-btn"
+              aria-label={`${hooksEnabled ? "禁用 Hooks" : "启用 Hooks"} ${props.row.name}`}
+              disabled={disabled}
+              onClick={() => { updateToggles({ hooksEnabled: !hooksEnabled }); }}
+            >
+              {hooksEnabled ? "禁用 Hooks" : "启用 Hooks"}
+            </button>
+            <button
+              type="button"
+              className="plugin-icon-btn plugin-hover-act"
+              aria-label={`撤销权限 ${props.row.name}`}
+              title="权限控制"
+              disabled={disabled}
+              onClick={() => { props.state.select(props.row.id); }}
+            >
+              <ShieldOff size={14} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className="plugin-icon-btn plugin-hover-act"
@@ -103,14 +179,22 @@ export interface PluginInstalledProps {
   readonly rows: readonly PluginRowView[];
   readonly busy: boolean;
   readonly mutationBlocked: boolean;
+  readonly onFeatureToggles?: (row: PluginRowView, toggles: PluginFeatureToggles) => Promise<void> | void;
 }
 
 export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element {
   const [uninstall, setUninstall] = useState<PluginRowView | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const installed = props.rows.filter((row) => row.installed !== null);
   const unmanaged = props.rows.filter((row) => row.installed === null && row.runtime !== null);
   return (
     <section className="plugin-installed" data-marketplace-view="installed">
+      {toggleError !== null && (
+        <div className="plugin-inline-state plugin-inline-error" role="alert">
+          <span>{toggleError}</span>
+          <button type="button" className="plugin-text-btn" onClick={() => { setToggleError(null); }}>关闭</button>
+        </div>
+      )}
       {installed.length === 0 && unmanaged.length === 0 ? (
         <div className="plugin-state-block">
           <strong>还没有插件</strong>
@@ -129,6 +213,8 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
                   busy={props.busy}
                   mutationBlocked={props.mutationBlocked}
                   onConfirmUninstall={setUninstall}
+                  onToggleError={setToggleError}
+                  {...(props.onFeatureToggles === undefined ? {} : { onFeatureToggles: props.onFeatureToggles })}
                 />
               ))}
             </section>

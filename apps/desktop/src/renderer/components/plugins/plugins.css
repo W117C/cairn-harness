@@ -892,3 +892,50 @@
   padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--hairline);
 }
+
+.plugin-compat-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-caption-2xs);
+  border: 1px solid var(--hairline);
+}
+.plugin-compat-direct {
+  color: hsl(var(--text-100));
+  background: hsl(var(--bg-200));
+}
+.plugin-compat-needs-env {
+  color: hsl(var(--color-risk-ink));
+  background: hsl(var(--color-risk) / 10%);
+  border-color: hsl(var(--color-risk) / 28%);
+}
+.plugin-compat-needs-adapter {
+  color: hsl(var(--color-danger-ink));
+  background: hsl(var(--color-danger) / 8%);
+  border-color: hsl(var(--color-danger) / 28%);
+}
+
+.plugin-review-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-feature-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.plugin-feature-btn {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: var(--fs-caption-2xs);
+}
+
+.plugin-curated-banner {
+  flex-wrap: wrap;
+}

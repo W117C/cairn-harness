@@ -72,6 +72,7 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   changeDiff: "agent:change-diff",
   // v5 窗格后端：file 窗格（列目录 + 读文本）。
   setWorkspaceContext: "agent:set-workspace-context",
+  ensureTempWorkspace: "agent:ensure-temp-workspace",
   reportViewing: "agent:report-viewing",
   doctor: "agent:doctor",
   workspaceListDir: "agent:workspace-list-dir",
@@ -146,6 +147,7 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   pluginSetEnabled: "agent:plugin-set-enabled",
   pluginUninstall: "agent:plugin-uninstall",
   pluginsInstalled: "agent:plugins-installed",
+  setPluginFeatureToggles: "agent:plugin-set-feature-toggles",
   sidechatCreate: "agent:sidechat-create",
   sidechatAsk: "agent:sidechat-ask",
   sidechatPromote: "agent:sidechat-promote",

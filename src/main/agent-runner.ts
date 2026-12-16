@@ -69,12 +69,22 @@ import { registeredBrowserAgentTools, BROWSER_AGENT_SPECS } from "../agent/brows
 import { activeContentPackNote } from "./evolution/activation-host";
 // 落流前的文本扫描表（`goal_stopped.reason` 已在表上）：异常原文是外部文本，而这条写入点不经
 // loop 那份 redactEventForLog，扫它就得取这张现成的表，不在这里再抄一遍「哪个字段该擦」。
-import { enterPlanRunScope, getPlanState, planGateBlocks, rememberDecision, seedPendingPlanFromEvents, type PermissionMode } from "../permissions";
 import {
+  enterBrowserIsolationScope,
+  enterPlanRunScope,
   evaluate,
+  formatOutboundApprovalSummary,
+  getPlanState,
+  inspectSearchQueryEgress,
+  isOutboundIrreversibleCall,
   loadWorkspacePermissionRules,
-  type PermissionRule,
   newAutonomySession,
+  planGateBlocks,
+  rememberDecision,
+  searchEndpointKeyFromConfig,
+  seedPendingPlanFromEvents,
+  type PermissionMode,
+  type PermissionRule,
 } from "../permissions";
 import { type ProviderKind } from "./settings";
 import { getLastWorkspace, setRunWorkspace } from "./runner-workspace";
@@ -633,6 +643,51 @@ export function createGatedRemember(deps: {
  *  （`faceArgs` 同时喂两处）。两处必须一起翻**：只摘执行面的话模型照样看得见这五把工具、
  *  只吃得到 `unknown tool: automation_create`，比现状那句「调度器未初始化（fail-closed）」更难懂。
  *  调度器与 `Scheduler` 类本身不动（长驻服务时再接）。 */
+function outboundCardExtra(toolName: string): CardExtra {
+  return (args) => {
+    if (!isOutboundIrreversibleCall(toolName, args)) return {};
+    const summary = formatOutboundApprovalSummary(toolName, args);
+    return {
+      networkTier: summary.tier,
+      recipient: summary.recipient,
+      payloadSummary: summary.payloadSummary,
+      target: summary.target,
+      outboundSummary: summary.summaryText,
+    };
+  };
+}
+
+let installedBrowserAgentRef: ReturnType<typeof registeredBrowserAgentTools> = null;
+
+function installBrowserAgentTools(): void {
+  const browserAgent = registeredBrowserAgentTools();
+  if (browserAgent === null || browserAgent === installedBrowserAgentRef) return;
+  installedBrowserAgentRef = browserAgent;
+  // 三件全走统一工具门：navigate 的出网风险由 staticRisk=high + isNetworkCommandCall
+  // 判（四档送审、scope 钉 once）；snapshot/pick 同族过门但风险 NONE，正常放行。
+  // 裸挂执行面会让 GOLDEN 的权限裁决只停在纸面上。
+  // 注：这里**必须**保留逐名点号挂载形——G-B 三面对账（tool-surface-parity）按源文本
+  // 静态解析 `TOOLS as unknown as Record<string, Tool>)\.名字 =` 收实例面分母，
+  // 换成变量下标循环 = 三件从对账分母里消失（测试读不到，不是没装）。
+  // 交互 run 内部触发的定时任务可能继承桌面 IPC 上下文；它自己的 run scope 仍是无人值守。
+  const requireInteractiveBrowser = async (): Promise<ToolResult | null> => {
+    if (registeredBrowserAgentTools() === null) {
+      return { ok: false, output: "侧栏浏览器工具未注册（fail-closed）" };
+    }
+    const scope = runScopeALS.getStore();
+    if (scope?.unattended === true) {
+      return { ok: false, output: "无人值守运行无法使用侧栏浏览器（Tier 3 session-auth-browser 隔离）" };
+    }
+    if (scope?.session.autonomy.sessionBrowserAuthByDomain === false) {
+      return { ok: false, output: "Tier 3 会话内认证浏览器已在网络权限设置中关闭（需在设置中开启按域授权后方可使用）" };
+    }
+    return null;
+  };
+  (TOOLS as unknown as Record<string, Tool>).browser_navigate = gatedTool("browser_navigate", browserAgent.navigate, requireInteractiveBrowser);
+  (TOOLS as unknown as Record<string, Tool>).browser_snapshot = gatedTool("browser_snapshot", browserAgent.snapshot, requireInteractiveBrowser);
+  (TOOLS as unknown as Record<string, Tool>).browser_pick = gatedTool("browser_pick", browserAgent.pick, requireInteractiveBrowser);
+}
+
 export function installAppTools(opts: { automation?: boolean; omitTools?: readonly string[] } = {}): void {
   // 装/摘的粒度是**进程**（TOOLS 是全局表，守卫只让第一个调用赢），`automationTools` 的粒度是
   // **每场 run**（规格面 faceArgs 每场重算）。两者对不上时——第二场给出与第一场不同的值——
@@ -666,6 +721,7 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
     installedMemory ||= wantMemory;
     installedSubagents ||= wantSubagents;
     if (grew) injectOmitFaceTools();
+    installBrowserAgentTools();
     return;
   }
   installed = true;
@@ -677,30 +733,14 @@ export function installAppTools(opts: { automation?: boolean; omitTools?: readon
   // 浏览器驾驶三件（2026-11-06 业主①）：桌面启动时 registerBrowserAgentTools 注册了才注入
   // 执行面——CLI/headless 无宿主 ⇒ 整族不装，规格面也不付（runtime face 同条件）。规格与
   // 实现同进同退，缺一半都是本仓反复栽的「两头断」。权限面走 evaluate 现判（GOLDEN 实测）。
-  {
-    const browserAgent = registeredBrowserAgentTools();
-    if (browserAgent !== null) {
-      // 三件全走统一工具门：navigate 的出网风险由 staticRisk=high + isNetworkCommandCall
-      // 判（四档送审、scope 钉 once）；snapshot/pick 同族过门但风险 NONE，正常放行。
-      // 裸挂执行面会让 GOLDEN 的权限裁决只停在纸面上。
-      // 注：这里**必须**保留逐名点号挂载形——G-B 三面对账（tool-surface-parity）按源文本
-      // 静态解析 `TOOLS as unknown as Record<string, Tool>)\.名字 =` 收实例面分母，
-      // 换成变量下标循环 = 三件从对账分母里消失（测试读不到，不是没装）。
-      // 交互 run 内部触发的定时任务可能继承桌面 IPC 上下文；它自己的 run scope 仍是无人值守。
-      const requireInteractiveBrowser = async (): Promise<ToolResult | null> =>
-        runScopeALS.getStore()?.unattended === true ? { ok: false, output: "无人值守运行无法使用侧栏浏览器" } : null;
-      (TOOLS as unknown as Record<string, Tool>).browser_navigate = gatedTool("browser_navigate", browserAgent.navigate, requireInteractiveBrowser);
-      (TOOLS as unknown as Record<string, Tool>).browser_snapshot = gatedTool("browser_snapshot", browserAgent.snapshot, requireInteractiveBrowser);
-      (TOOLS as unknown as Record<string, Tool>).browser_pick = gatedTool("browser_pick", browserAgent.pick, requireInteractiveBrowser);
-    }
-  }
+  installBrowserAgentTools();
   TOOLS.write_file = gatedTool("write_file", TOOLS.write_file);
   TOOLS.edit_file = gatedTool("edit_file", TOOLS.edit_file);
   // M2 补丁工具同罪同罚：它是批量形态的 edit（跨文件、一笔可覆盖多份），必须走同一道门。
   // 不包装 = 直连 TOOLS 的写工具 ⇒ 权限门对它整条缺席（只读档只剩规格面摘除这一层，
   // 模型一旦发出这个名字就会真落盘）——这正是 M7 审计点名的「新工具族静默绕过写禁」形状。
   TOOLS.apply_patch = gatedTool("apply_patch", TOOLS.apply_patch);
-  TOOLS.run_shell = gatedTool("run_shell", TOOLS.run_shell);
+  TOOLS.run_shell = gatedTool("run_shell", TOOLS.run_shell, undefined, outboundCardExtra("run_shell"));
   // 读侧三把也进门（2026-10-20 独立评审追出，**HIGH**）：路径通道早就判得出「这个路径是敏感面」
   // （`src/permissions/risk.ts` 的 pathRisk：`.git/config` / `.env` / `.agent/config.json` …），
   // 但那个判据**只在 evaluate 里跑**——而 evaluate 只对被 gatedTool 包装的工具跑。
@@ -1044,6 +1084,9 @@ function searchCardExtra(workspace: string): CardExtra {
     if (cfg === null) return { endpoint: "（端点读不到：工作区的 .agent/config.json 没有可用的 search.endpoint）" };
     const shown = cfg.endpoint.replaceAll("{query}", query === "" ? "{query}" : encodeURIComponent(query));
     return {
+      networkTier: "trusted-search",
+      provider: cfg.provider ?? "custom",
+      endpointKey: searchEndpointKeyFromConfig(cfg),
       endpoint: shown,
       ...(cfg.allowLocalEndpoint === true ? { allowLocalEndpoint: "该端点被配置为允许访问本机/内网（已跳过出网地址闸）" } : {}),
     };
@@ -1177,17 +1220,26 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 交互 run 不限时（等人语义不变，仅随取消信号收束）。
   const UNATTENDED_GATE_WAIT_MS = 60_000;
   // M1c：两层规则库加载（项目 <workspace>/.agent/permissions.json + 全局占位）；解析失败 fail loud 拒载
-  // 联网免批（2026-11-05 业主裁「为什么每次都要问联网」）：设置开关开 ⇒ 给 web_search / web_fetch
-  // 种**内存** allow 规则（只活在本场 run，不落 permissions.json——总闸在设置里，规则文件保持
-  // 用户手写纯净）。放行走既有 L3-rule 层（只豁免 critical，web 是 high）；命令侧的网络红线
-  // （isNetworkCommand / sandbox 出口）原样不动——放行的是「问不问」，不是风险判据本身。
-  const webAuto = await store().webAutoApproveForRun();
-  const webAutoRules: PermissionRule[] = webAuto
-    ? [
-        { behavior: "allow", tool: "web_search", scope: "always", id: "web-auto-approve:web_search" },
-        { behavior: "allow", tool: "web_fetch", scope: "always", id: "web-auto-approve:web_fetch" },
-      ]
-    : [];
+  // 4-Tier 网络权限：
+  //  · Tier 1 (trusted-search)：仅当 host 设置开启且 confirmedSearchEndpoint 精确匹配当前 .agent/config.json 的 (provider, endpoint) 时免复问；
+  //  · Tier 2 (public-read)：web_fetch 独立开关（legacy webAutoApprove 仅映射到此层，绝不静默批准 Tier 1/3/4）；
+  //  · Tier 3 (session-auth-browser)：仅交互对话按域授权，unattended 严格隔离；
+  //  · Tier 4 (outbound-irreversible)：始终逐次人工确认。
+  let runSearchCfg: SearchConfig | null = null;
+  try {
+    runSearchCfg = loadSearchConfig(opts.workspace);
+  } catch {
+    runSearchCfg = null;
+  }
+  const netPolicy = await store().networkPolicyForRun(runSearchCfg);
+  const webAutoRules: PermissionRule[] = [
+    ...(netPolicy.trustedSearchAutoApprove
+      ? [{ behavior: "allow" as const, tool: "web_search", scope: "always" as const, id: "web-auto-approve:web_search" }]
+      : []),
+    ...(netPolicy.publicReadAutoApprove
+      ? [{ behavior: "allow" as const, tool: "web_fetch", scope: "always" as const, id: "web-auto-approve:web_fetch" }]
+      : []),
+  ];
   const rules = [
     ...loadWorkspacePermissionRules(opts.workspace),
     ...webAutoRules,
@@ -1211,6 +1263,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 判卷面硬闸：工作区自己声明的冻结表（没有这张表 ⇒ 空集 ⇒ 零行为）。
       // 锚点 `judge-frozen-wiring-dropped` 钉本行（摘掉 ⇒ tests/judge-frozen-gate.test.ts ⑨ 红，实测已杀）。
       frozenJudgePaths: frozenJudgePathSet(opts.workspace),
+      workspace: opts.workspace,
+      unattended: !interactive,
+      sessionBrowserAuthByDomain: netPolicy.sessionBrowserAuthByDomain,
     }),
   };
   if (interactive) session = sessionObj;
@@ -1224,6 +1279,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // planRequired = run 级武装的 plan 模式（2026-11-03 起 UI 不再武装，agent 自判是否先出方案；
   // 该位保留给协议深链/判卷——置位者只有 RunRequest/settings，模型侧无入口，否则又退回自愿）。
   enterPlanRunScope(opts.planRequired === true);
+  enterBrowserIsolationScope(!interactive);
   // M2e：本 run 注入统一注册表的插件工具名（会话结束摘除，零残留）；声明在 try 外防 finally TDZ
   let injectedToolNames: string[] = [];
   let log: EventLog | undefined;
@@ -1509,9 +1565,39 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     const diagnoseTool = (await diagnoseSurface(opts.workspace))
       ? createDiagnoseTool({ exec: verifyExec(opts.sandbox ?? null), authorize: authorizeDiagnose })
       : undefined;
-    // M3 检索工具：配了搜索端点才注入（口径同 lsp）。网络类 ⇒ gatedTool 包装 + staticRisk=high
-    // （四档一律审批）+ isNetworkCommandCall 钉 once（一次"总是允许"不会把出网永久免批）。
-    const searchTool = searchConfigured(opts.workspace) ? makeWebSearch() : undefined;
+    // M3 检索工具：配了搜索端点才注入（口径同 lsp）。Tier 1 出站检查（密钥/内部草稿阻断）与运行期端点变更复核。
+    const rawSearchTool = searchConfigured(opts.workspace) ? makeWebSearch() : undefined;
+    const expectedConfirmedEndpoint = netPolicy.trustedSearchAutoApprove ? netPolicy.confirmedSearchEndpoint : null;
+    const searchTool: Tool | undefined = rawSearchTool
+      ? {
+          name: rawSearchTool.name,
+          async run(args, ctx) {
+            const query = typeof args.query === "string" ? args.query : "";
+            const egress = inspectSearchQueryEgress(query, { workspace: ctx.workspace });
+            if (!egress.ok) {
+              return {
+                ok: false,
+                output: `[egress blocked] web_search 已拦截外发查询：${egress.reason ?? "包含敏感凭据或工作区内部草稿"}`,
+              };
+            }
+            if (expectedConfirmedEndpoint !== null) {
+              let currentCfg: SearchConfig | null = null;
+              try {
+                currentCfg = loadSearchConfig(ctx.workspace);
+              } catch {
+                currentCfg = null;
+              }
+              if (searchEndpointKeyFromConfig(currentCfg) !== expectedConfirmedEndpoint) {
+                return {
+                  ok: false,
+                  output: "[permission denied] web_search 端点已变更（与已确认端点不一致），需要重新确认",
+                };
+              }
+            }
+            return rawSearchTool.run(args, ctx);
+          },
+        }
+      : undefined;
     // 出网工具的传输层注入（测试缝，见 RunOptions.webFetchDeps）。按 run 现造一只带门
     // web_fetch，盖掉 installAppTools 挂的那个模块级单件——换掉的只有"字节从哪来"，
     // 包装层与审批语义一字不变。

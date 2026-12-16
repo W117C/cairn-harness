@@ -8,6 +8,10 @@ import {
 import { join } from "node:path";
 import { readBodyCapped } from "../net";
 import {
+  curatedMarketplaceCatalog,
+  type CuratedMarketplaceCatalog,
+} from "../agent/plugins/curated-catalog";
+import {
   MAX_MARKETPLACE_PAYLOAD_BYTES,
   verifyMarketplaceCatalogEnvelope,
   type MarketplaceCatalog,
@@ -32,6 +36,8 @@ export interface MarketplaceCacheOptions {
   readonly now?: () => number;
 }
 
+export type MarketplaceRemoteStatus = "ready" | "unconfigured" | "unavailable";
+
 export interface MarketplaceCatalogReadout {
   readonly status: "ready" | "unavailable";
   readonly origin: "live" | "cache" | "none";
@@ -40,6 +46,8 @@ export interface MarketplaceCatalogReadout {
   readonly expiresAt: string | null;
   readonly stale: boolean;
   readonly note?: string;
+  readonly curated?: CuratedMarketplaceCatalog;
+  readonly remoteStatus?: MarketplaceRemoteStatus;
 }
 
 interface CacheRecord {
@@ -300,4 +308,35 @@ export async function loadPluginMarketplaceCatalog(
 
   notes.push("没有已验证的插件市场目录缓存");
   return unavailable(notes.join("；"));
+}
+
+export async function loadMarketplaceWithCuratedFallback(
+  input: { refresh?: "never" | "auto" | "force"; maxAgeMs?: number },
+  config: MarketplaceSourceConfig,
+  opts: MarketplaceCacheOptions,
+): Promise<MarketplaceCatalogReadout> {
+  const curated = curatedMarketplaceCatalog();
+  const isUnconfigured = config.configProblem === undefined
+    && (config.catalogUrl === null || config.publicKeys.length === 0);
+  if (isUnconfigured) {
+    return {
+      status: "unavailable",
+      origin: "none",
+      catalog: null,
+      fetchedAt: null,
+      expiresAt: null,
+      stale: false,
+      note: config.catalogUrl === null
+        ? "远程插件市场未配置（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_URL；内置精选目录仍可用）"
+        : "远程插件市场未配置签名公钥（当前离线，缺少 CAIRN_PLUGIN_MARKETPLACE_KEYS_JSON；内置精选目录仍可用）",
+      curated,
+      remoteStatus: "unconfigured",
+    };
+  }
+  const remote = await loadPluginMarketplaceCatalog(input, config, opts);
+  return {
+    ...remote,
+    curated,
+    remoteStatus: remote.status === "ready" ? "ready" : "unavailable",
+  };
 }

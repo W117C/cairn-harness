@@ -190,7 +190,43 @@ export type McpClientFactory = (
   server: string,
 ) => Promise<{ client: Client; transport: Transport }>;
 
-function defaultClientFactory(cfg: McpServerConfig): Promise<{ client: Transport extends never ? never : Client; transport: Transport }> {
+export interface StdioSpawnRuntime {
+  electronVersion?: string;
+  execPath?: string;
+  baseEnv?: NodeJS.ProcessEnv;
+}
+
+/** Electron 打包态下没有系统 `node` 时，复用当前 Electron 二进制并以 ELECTRON_RUN_AS_NODE=1 运行 stdio MCP server。 */
+export function resolveStdioServerParams(
+  cfg: McpServerConfig,
+  runtime: StdioSpawnRuntime = {},
+): { command: string; args?: string[]; env?: Record<string, string> } {
+  const command = cfg.command ?? "";
+  const isElectron = (runtime.electronVersion ?? process.versions.electron) !== undefined;
+  if (command === "node" && isElectron) {
+    const baseEnv = runtime.baseEnv ?? process.env;
+    const mergedEnv: Record<string, string> = {};
+    for (const [k, v] of Object.entries(baseEnv)) {
+      if (v !== undefined) mergedEnv[k] = v;
+    }
+    if (cfg.env) {
+      for (const [k, v] of Object.entries(cfg.env)) mergedEnv[k] = v;
+    }
+    mergedEnv.ELECTRON_RUN_AS_NODE = "1";
+    return {
+      command: runtime.execPath ?? process.execPath,
+      ...(cfg.args ? { args: cfg.args } : {}),
+      env: mergedEnv,
+    };
+  }
+  return {
+    command,
+    ...(cfg.args ? { args: cfg.args } : {}),
+    ...(cfg.env ? { env: cfg.env } : {}),
+  };
+}
+
+export function defaultClientFactory(cfg: McpServerConfig): Promise<{ client: Transport extends never ? never : Client; transport: Transport }> {
   const clientInfo = { name: "dsh-agent", version: "0.1.0" };
   const client = new Client(clientInfo);
   let transport: Transport;
@@ -199,11 +235,7 @@ function defaultClientFactory(cfg: McpServerConfig): Promise<{ client: Transport
     if (typeof cfg.command !== "string" || cfg.command === "") {
       return Promise.reject(new Error("stdio server 缺少 command"));
     }
-    transport = new StdioClientTransport({
-      command: cfg.command,
-      ...(cfg.args ? { args: cfg.args } : {}),
-      ...(cfg.env ? { env: cfg.env } : {}),
-    });
+    transport = new StdioClientTransport(resolveStdioServerParams(cfg));
   } else if (type === "sse") {
     if (typeof cfg.url !== "string") return Promise.reject(new Error("sse server 缺少 url"));
     transport = new SSEClientTransport(new URL(cfg.url), cfg.headers ? { requestInit: { headers: cfg.headers } } : undefined);

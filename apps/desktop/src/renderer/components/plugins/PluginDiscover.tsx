@@ -5,11 +5,12 @@
 // 判卷锚不动：data-catalog-state / data-plugin-row="discover" / data-plugin-id。
 import { Download, Loader2, Puzzle, Star, Trash2, WifiOff } from "lucide-react";
 import { useState } from "react";
+import type { CuratedMarketplaceEntry } from "../../../../../../src/agent/plugins/curated-catalog";
 import type { PluginRowView } from "../../derived/plugins";
 import type { PluginsMarketplaceState } from "../../state/plugins-marketplace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Switch } from "../Switch";
-import { PLUGIN_CATEGORY_LABEL, sourceKindLabel } from "./labels";
+import { compatibilityLabelOf, PLUGIN_CATEGORY_LABEL, sourceKindLabel } from "./labels";
 
 function capabilityText(row: PluginRowView): string {
   if (row.capabilities === null) return "能力未扫描";
@@ -17,6 +18,35 @@ function capabilityText(row: PluginRowView): string {
     .filter(([, count]) => count > 0)
     .map(([kind, count]) => `${PLUGIN_CATEGORY_LABEL[kind as keyof typeof PLUGIN_CATEGORY_LABEL]} ${String(count)}`)
     .join(" · ");
+}
+
+function compatibilityBadgeClass(compat: CuratedMarketplaceEntry["compatibility"]): string {
+  if (compat === "needs-adapter") return "plugin-pill warn";
+  if (compat === "needs-env") return "plugin-pill subtle";
+  return "plugin-pill";
+}
+
+function curatedRowFromEntry(
+  entry: CuratedMarketplaceEntry,
+  state: PluginsMarketplaceState,
+): PluginRowView {
+  const installed = state.installed.find((item) => item.manifestName === entry.id) ?? null;
+  const runtime = state.runtime?.plugins.find((item) => item.name === entry.id) ?? null;
+  return {
+    id: entry.id,
+    name: entry.name,
+    summary: entry.summary,
+    sourceKind: installed?.source.kind ?? "catalog",
+    version: installed?.version ?? entry.version,
+    installed,
+    runtime,
+    catalogEntry: entry,
+    capabilities: entry.capabilities,
+    state: installed !== null ? (installed.enabled ? "enabled" : "disabled") : runtime !== null ? "unmanaged" : "available",
+    favorite: state.favorites.has(entry.id),
+    warnings: runtime?.warnings ?? [],
+    errors: runtime?.errors ?? [],
+  };
 }
 
 function DiscoverRow(props: {
@@ -30,6 +60,7 @@ function DiscoverRow(props: {
   mutationBlocked: boolean;
 }): React.JSX.Element {
   const row = props.row;
+  const curated = row.catalogEntry as Partial<CuratedMarketplaceEntry> | null;
   const disabled = props.busy || props.mutationBlocked || row.state === "name-conflict" || row.state === "unmanaged";
   const installed = row.installed !== null;
   const enabled = row.installed?.enabled === true;
@@ -42,9 +73,17 @@ function DiscoverRow(props: {
             <strong>{row.name}</strong>
             {row.version !== null && <span className="plugin-pill">{row.version}</span>}
             <span className="plugin-pill subtle">{sourceKindLabel(row.sourceKind)}</span>
+            {curated?.compatibility !== undefined && (
+              <span className={compatibilityBadgeClass(curated.compatibility)}>
+                {compatibilityLabelOf(curated.compatibility)}
+              </span>
+            )}
           </span>
           <span className="plugin-store-desc">{row.summary}</span>
-          <span className="plugin-store-meta">{capabilityText(row)}</span>
+          <span className="plugin-store-meta">
+            {capabilityText(row)}
+            {curated?.license !== undefined && ` · ${curated.license}`}
+          </span>
         </span>
       </button>
       <div className="plugin-store-actions">
@@ -142,14 +181,76 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
     );
   }
   if (catalog.status !== "ready" || catalog.catalog === null) {
+    if (catalog.curated === undefined) {
+      return (
+        <section className="plugin-discover" data-catalog-state="unavailable">
+          <div className="plugin-state-block" role="status">
+            <WifiOff size={20} aria-hidden="true" />
+            <strong>插件目录不可用</strong>
+            {catalog.note !== undefined && <span>{catalog.note}</span>}
+            <button type="button" className="plugin-secondary" onClick={props.state.refresh}>重试</button>
+          </div>
+        </section>
+      );
+    }
+    const queryLower = props.state.query.trim().toLowerCase();
+    const curatedRows = (catalog.curated.entries as readonly CuratedMarketplaceEntry[])
+      .map((entry) => curatedRowFromEntry(entry, props.state))
+      .filter((row) => {
+        if (props.state.favoriteOnly && !row.favorite) return false;
+        if (queryLower === "") return true;
+        return `${row.name}\n${row.summary}`.toLowerCase().includes(queryLower);
+      });
+    const remoteBannerText = catalog.remoteStatus === "unconfigured"
+      ? "远程市场未配置（当前离线）"
+      : "远程市场不可用，已显示内置精选目录";
     return (
-      <section className="plugin-discover" data-catalog-state="unavailable">
-        <div className="plugin-state-block" role="status">
-          <WifiOff size={20} aria-hidden="true" />
-          <strong>插件目录不可用</strong>
-          {catalog.note !== undefined && <span>{catalog.note}</span>}
-          <button type="button" className="plugin-secondary" onClick={props.state.refresh}>重试</button>
+      <section className="plugin-discover" data-catalog-state={catalog.remoteStatus === "unconfigured" ? "curated-offline" : "unavailable"}>
+        <div className="plugin-cache-banner plugin-curated-banner" role="status">
+          <WifiOff size={15} aria-hidden="true" />
+          <span>{remoteBannerText}</span>
+          {catalog.note !== undefined && <span className="plugin-muted">{catalog.note}</span>}
+          <button type="button" className="plugin-text-btn" onClick={props.state.refresh}>重试远程</button>
         </div>
+        {curatedRows.length === 0 ? (
+          <div className="plugin-state-block">
+            <strong>没有匹配的内置精选插件</strong>
+            <span>清空搜索条件，或通过页头「导入」从 GitHub / 本地安装。</span>
+          </div>
+        ) : props.showShelves && catalog.curated.shelves.length > 0 ? (
+          <>
+            {catalog.curated.shelves.map((shelf) => {
+              const rows = shelf.entryIds
+                .map((id) => curatedRows.find((row) => row.id === id))
+                .filter((row): row is PluginRowView => row !== undefined);
+              if (rows.length === 0) return null;
+              return (
+                <section key={shelf.id} className="plugin-shelf" aria-labelledby={`plugin-curated-${shelf.id}`}>
+                  <h2 id={`plugin-curated-${shelf.id}`}>{shelf.title}</h2>
+                  <div className="plugin-shelf-rows">{rows.map(renderRow)}</div>
+                </section>
+              );
+            })}
+          </>
+        ) : (
+          <section className="plugin-shelf" aria-label="内置精选插件">
+            <div className="plugin-shelf-rows">{curatedRows.map(renderRow)}</div>
+          </section>
+        )}
+        {uninstall !== null && (
+          <ConfirmDialog
+            title={`卸载「${uninstall.name}」？`}
+            note="将删除插件包、信任记录、配置和已保存的敏感值。"
+            confirmLabel="卸载"
+            danger
+            onClose={() => { setUninstall(null); }}
+            onConfirm={() => {
+              const row = uninstall;
+              setUninstall(null);
+              void props.state.uninstallPlugin(row);
+            }}
+          />
+        )}
       </section>
     );
   }

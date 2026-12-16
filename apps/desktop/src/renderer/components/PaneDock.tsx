@@ -6,10 +6,10 @@
 //   空态诚实：无数据即说明（不摆空壳）；价格不可知显式写"价格不可知"（不当 0）。
 // 数据面全部来自 panes.ts 纯投影 + turnDelivery（既有）+ changeDiff（v4 通道，懒加载）。
 import { isCompositionEnter } from "../ime";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import "@xterm/xterm/css/xterm.css";
 import "./pane-tabs.css";
-import { ArrowLeft, ArrowRight, Check, Crosshair, ExternalLink, Maximize2, Minimize2, MoreHorizontal, Plus, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Crosshair, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Plus, Presentation, RotateCw, X } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { AgentEvent } from "../../../../../src/events";
 
@@ -26,7 +26,9 @@ import { SidechatPane } from "./SidechatPane";
 import { OrchestrationPane } from "./OrchestrationPane";
 import { PathMenu } from "./PathMenu";
 import { ChangesPane, type ChangesFocus } from "./ChangesPane";
+import { officeDeliverablesOf, type OfficeDeliverableMeta } from "./Inspector";
 import { TasksPane } from "./TasksPane";
+import { toast } from "../toast";
 import { PANE_META, PANE_OPENABLE, paneTabTargetForKey, projectPlans, reorderTarget, sitePermissionFor, type PaneKind } from "./panes";
 // PaneKind / PANE_META 的唯一事实源在 panes.ts（独立窗口路由同用）；此处 re-export 保接口。
 export { PANE_META, PANE_OPENABLE, type PaneKind } from "./panes";
@@ -687,6 +689,49 @@ function PlanPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
   );
 }
 
+function OfficeDeliverableStrip(props: {
+  items: readonly OfficeDeliverableMeta[];
+  workspace?: string | null;
+}): React.JSX.Element {
+  const act = (path: string, action: "reveal" | "open"): void => {
+    const rel = props.workspace && path.startsWith(props.workspace + "/") ? path.slice(props.workspace.length + 1) : path;
+    void window.agent.workspacePathAction(rel, action).then(
+      (r) => {
+        if (!r.ok) toast.error(r.error ?? (action === "reveal" ? "无法在 Finder 中显示" : "无法用默认应用打开"));
+      },
+      (err: unknown) => {
+        toast.error(err instanceof Error ? err.message : String(err));
+      },
+    );
+  };
+  return (
+    <div className="office-preview-strip" aria-label="Office 交付物预览">
+      {props.items.map((item) => (
+        <div key={item.path} className="office-preview-card" data-office-format={item.format}>
+          <div className="office-preview-head">
+            {item.format === "xlsx" ? <FileSpreadsheet size={13} aria-hidden="true" />
+              : item.format === "pptx" ? <Presentation size={13} aria-hidden="true" />
+              : <FileText size={13} aria-hidden="true" />}
+            <span className="office-preview-path" title={item.path}>{item.path}</span>
+            <span className="office-preview-badge">{item.formatLabel}</span>
+          </div>
+          <div className="office-preview-summary">{item.summary}</div>
+          <div className="office-preview-actions">
+            <button type="button" className="mini-btn ghost" onClick={() => act(item.path, "reveal")}>
+              <FolderOpen size={11} aria-hidden="true" />
+              <span>在 Finder 中显示</span>
+            </button>
+            <button type="button" className="mini-btn ghost" onClick={() => act(item.path, "open")}>
+              <ExternalLink size={11} aria-hidden="true" />
+              <span>用默认应用打开</span>
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** 窗格容器（网格化）：tabs 里的每个窗格各占一格、纵向堆叠，格间分割线可拖行高。
  *  tabs 为空时给空态说明（罕见路径——App 侧 tabs 空即整列收起）。 */
 export function PaneDock(props: {
@@ -734,6 +779,10 @@ export function PaneDock(props: {
   pickSignal?: number;
   /** v7 元素选择结果（选择器/片段/页面 URL）→ App 拼文进输入框。 */
   onPickResult?: (r: { selector: string; snippet: string; url: string }) => void;
+  /** Esc 关停/最小化窗格时恢复焦点的触发按钮引用。 */
+  triggerRef?: MutableRefObject<HTMLElement | null>;
+  /** Esc 关闭/最小化回调。 */
+  onEscapeClose?: () => void;
 }): React.JSX.Element {
   const [focusedPane, setFocusedPane] = useState<PaneKind | null>(null);
   // 浏览器放大（2026-11-03 业主）：只对 browser 生效，铺满工作区并盖住对话；切走自动还原。
@@ -815,8 +864,10 @@ export function PaneDock(props: {
     props.onClose(kind);
     if (last) {
       // 关掉最后一格时整个 PaneDock 会卸载，navRef 里的剩余标签不存在；
-      // 焦点要回到打开窗格的工具栏入口，不能掉到 document.body（2026-11-05 审计）。
-      const opener = document.querySelector<HTMLElement>('[data-workbench-changes="true"]')
+      // 焦点要回到打开窗格的触发入口，不能掉到 document.body（2026-11-05 审计）。
+      const trigger = props.triggerRef?.current;
+      const opener = (trigger !== null && trigger !== undefined && trigger.isConnected !== false ? trigger : null)
+        ?? document.querySelector<HTMLElement>('[data-workbench-changes="true"]')
         ?? document.querySelector<HTMLElement>('[aria-label="工作台工具"]');
       opener?.focus();
       return;
@@ -860,8 +911,23 @@ export function PaneDock(props: {
       </aside>
     );
   }
+  const officeDeliverables = officeDeliverablesOf(props.events, props.fileTarget?.path);
   return (
-    <div className="pane-workbench" data-maximized={maximized ? "true" : "false"} style={maximized ? ({ "--pane-max-left": `${maxLeft}px` } as CSSProperties) : undefined}>
+    <div
+      className="pane-workbench"
+      data-maximized={maximized ? "true" : "false"}
+      style={maximized ? ({ "--pane-max-left": `${maxLeft}px` } as CSSProperties) : undefined}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || maximized) return;
+        if (document.querySelector(".pop-rd, [role='menu'][data-state='open'], [role='dialog'], [role='alertdialog']") !== null) return;
+        if (props.onEscapeClose === undefined) return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onEscapeClose();
+        const trigger = props.triggerRef?.current;
+        if (trigger && trigger.isConnected !== false) trigger.focus();
+      }}
+    >
     {/* 面板导航行只对「多窗格同屏」有意义：独立窗格窗口里它是死按钮（见 inPopout 注释）。 */}
     {props.inPopout !== true && (
     <nav className="pane-nav" aria-label="面板导航" ref={navRef}>
@@ -945,10 +1011,15 @@ export function PaneDock(props: {
               {kind === "plan" && <PlanPane events={props.events} />}
               {kind === "tasks" && <><OrchestrationPane workspace={props.workspace ?? null} sessionId={props.sessionId ?? null} active={kind === active} /><TasksPane events={props.events} /></>}
               {kind === "file" && (
-                <FilePane
-                  onPathMenu={openPathMenu}
-                  {...(props.fileTarget !== undefined ? { openTarget: props.fileTarget } : {})}
-                />
+                <>
+                  {officeDeliverables.length > 0 && (
+                    <OfficeDeliverableStrip items={officeDeliverables} workspace={props.workspace ?? null} />
+                  )}
+                  <FilePane
+                    onPathMenu={openPathMenu}
+                    {...(props.fileTarget !== undefined ? { openTarget: props.fileTarget } : {})}
+                  />
+                </>
               )}
               {kind === "terminal" && <TerminalPane />}
               {kind === "browser" && (

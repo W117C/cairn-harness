@@ -214,6 +214,8 @@ export function flattenHooks(plugin: string, pluginRoot: string, hooks: Partial<
 }
 
 export interface DiscoverOptions {
+  /** 第一方内置插件目录（<repoOrAppRoot>/plugins，仅显式传入时作为受信任 user 作用域扫描）。 */
+  builtinPluginsDir?: string;
   /** 用户级 <appData>/plugins/。 */
   userPluginsDir?: string;
   /** 项目级 <workspace>/.agent/plugins/。 */
@@ -255,6 +257,12 @@ export async function discoverPlugins(opts: DiscoverOptions): Promise<PluginsMan
     foreignSources: [...(opts.foreignSources ?? [])],
   };
 
+  if (opts.builtinPluginsDir) {
+    const r = await scanScopeRoot(opts.builtinPluginsDir, "user", () => "trusted");
+    plugins.push(...r.plugins);
+    looseSkills.push(...r.loose);
+    errors.push(...r.errors);
+  }
   if (opts.userPluginsDir) {
     const r = await scanScopeRoot(opts.userPluginsDir, "user", () => "trusted");
     plugins.push(...r.plugins);

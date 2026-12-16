@@ -9,6 +9,7 @@
     "bin/",
     "tsconfig.json",
     "fixtures/",
+    "plugins/",
     "apps/desktop/src/",
     "apps/desktop/dist/",
     "apps/desktop/dist-electron/",
@@ -91,13 +92,16 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "tsx": "^4.23.15",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@vscode/ripgrep": "^1.18.0",
     "croner": "^10.0.1",
+    "docx": "9.16.2",
+    "exceljs": "4.4.0",
+    "pptxgenjs": "4.0.1",
     "smol-toml": "1.9.0",
-    "tree-sitter-wasms": "0.1.13",
     "tar": "7.5.22",
+    "tree-sitter-wasms": "0.1.13",
+    "tsx": "^4.23.15",
     "vscode-languageserver-protocol": "^3.18.5",
     "web-tree-sitter": "0.25.10"
   },

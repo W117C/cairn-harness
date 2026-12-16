@@ -3,6 +3,7 @@
 // 不做 LLM 风险分析器 V1（§11.7.4 拍板）。
 import type { ToolName } from "../tools/base";
 import { normalizeCommandForMatch } from "./command-shape";
+import { isOutboundIrreversibleCall } from "./network";
 import { SENSITIVE_PATH_SEGMENTS, SENSITIVE_SCAN_ROOTS } from "../sensitive-paths";
 
 export type RiskLevel = "none" | "low" | "medium" | "high" | "critical";
@@ -250,6 +251,10 @@ export function staticRisk(tool: ToolName, args: Record<string, unknown>): RiskF
       || (tool as string) === "browser_navigate") {
     return { level: "high", reason: "出网取内容（外部不可信输入，SSRF 面）" };
   }
+  // Tier 4 外发/不可逆操作：critical 级别，任何档位与规则均不可免批（与 lsp/render_image 同排在 !hasThreatTableSurface 之前）。
+  if (isOutboundIrreversibleCall(tool as string, args)) {
+    return { level: "critical", reason: "Tier 4 外发/不可逆操作（需逐次人工确认，任何设置/规则不豁免）" };
+  }
   // lsp（#58，2026-10-05）：这个工具会 **spawn 工作区配置里写的命令**（`.agent/lsp.json` 的
   // `command`），与 verify 的 S3 是同一条形状——**仓库自带的外部输入**。
   // 它不改盘（`tests/write-face.test.ts` 那条「lsp 不该被算成改盘」的既有裁决仍然成立，
@@ -305,7 +310,7 @@ export function sandboxRisk(
 }
 
 const NETWORK_RE =
-  /\b(?:curl|wget|scp|rsync|nc|netcat|ftp|telnet|ssh)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|update|upgrade|publish)\b|\b(?:pip|pip3)\s+(?:install|download)\b|\b(?:brew)\s+(?:install|upgrade|fetch|update)\b|\b(?:git)\s+(?:clone|fetch|pull|push|remote|submodule|lfs)\b|\b(?:hg)\s+(?:clone|pull|push|serve)\b|\b(?:docker|podman)\s+(?:pull|push|build)\b|\b(?:go)\s+(?:get|mod\s+download)\b|\b(?:cargo)\s+(?:fetch|add|update|install|publish)\b|\b(?:apt|apt-get)\s+(?:install|update|upgrade|download)\b|\b(?:yum|dnf)\s+(?:install|update|upgrade|download)\b|\b(?:ping|dig|nslookup|traceroute)\b|\b(?:npm|pnpm|yarn|pip|pip3|brew)\s+(?:i|install|add)\s+(?:-[a-zA-Z]*g|--global)/;
+  /\b(?:curl|wget|scp|rsync|nc|netcat|ftp|telnet|ssh)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|update|upgrade|publish)\b|\b(?:pip|pip3)\s+(?:install|download)\b|\b(?:brew)\s+(?:install|upgrade|fetch|update)\b|\b(?:git)\s+(?:clone|fetch|pull|push|remote|submodule|lfs)\b|\b(?:hg)\s+(?:clone|pull|push|serve)\b|\b(?:docker|podman)\s+(?:pull|push|build)\b|\b(?:go)\s+(?:get|mod\s+download)\b|\b(?:cargo)\s+(?:fetch|add|update|install|publish)\b|\b(?:apt|apt-get)\s+(?:install|update|upgrade|download)\b|\b(?:yum|dnf)\s+(?:install|update|upgrade|download)\b|\b(?:ping|dig|nslookup|traceroute)\b|\b(?:npm|pnpm|yarn|pip|pip3|brew)\s+(?:i|install|add)\s+(?:-[a-zA-Z]*g|--global)|\bgh\s+(?:pr|issue|release)\s+create\b|\btwine\s+upload\b/;
 
 /** 网络类命令判定：外泄主通道，scope 不对其提供 session_kind/always（强制 once，§11.7.2）。 */
 export function isNetworkCommand(command?: string): boolean {

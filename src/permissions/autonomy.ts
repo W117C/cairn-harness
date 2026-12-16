@@ -18,6 +18,12 @@ import { isKnownToolName, isMcpScopedName } from "./tool-registry";
 import { planGateLive } from "./plan-state";
 import { judgeChain, type ChainVerdict, type PermissionRule } from "./rules";
 import {
+  classifyNetworkTool,
+  formatOutboundApprovalSummary,
+  inspectSearchQueryEgress,
+  isOutboundIrreversibleCall,
+} from "./network";
+import {
   isNetworkCommand,
   isShellFamily,
   maxRisk,
@@ -193,6 +199,9 @@ export interface AutonomySession {
   consecutiveAutoApprovals: number;
   breakerTripped: boolean;
   consecutiveCriticalDenials: number;
+  workspace?: string;
+  unattended?: boolean;
+  sessionBrowserAuthByDomain?: boolean;
 }
 
 export function newAutonomySession(
@@ -203,6 +212,9 @@ export function newAutonomySession(
     sandboxAvailable?: boolean | null;
     planBlocked?: () => boolean;
     frozenJudgePaths?: ReadonlySet<string>;
+    workspace?: string;
+    unattended?: boolean;
+    sessionBrowserAuthByDomain?: boolean;
   } = {},
 ): AutonomySession {
   return {
@@ -215,6 +227,9 @@ export function newAutonomySession(
     consecutiveAutoApprovals: 0,
     breakerTripped: false,
     consecutiveCriticalDenials: 0,
+    sessionBrowserAuthByDomain: init.sessionBrowserAuthByDomain ?? true,
+    ...(init.workspace !== undefined ? { workspace: init.workspace } : {}),
+    ...(init.unattended !== undefined ? { unattended: init.unattended } : {}),
   };
 }
 
@@ -265,6 +280,7 @@ export function isNetworkCommandCall(tool: ToolName, args: Record<string, unknow
   // ⇒ 同一条口径（scope 钉 once + 卡面措辞）。runtime 注入名同样不在 TOOL_NAMES 联合里。
   if ((tool as string) === "web_fetch" || (tool as string) === "web_search") return true;
   if ((tool as string) === "browser_navigate") return true;
+  if (isOutboundIrreversibleCall(tool as string, args)) return true;
   if (!isShellFamily(tool)) return false;
   return isNetworkCommand(typeof args.command === "string" ? args.command : undefined);
 }
@@ -478,6 +494,9 @@ function collectRisk(
     risk = maxRisk(risk, f.level);
     reasons.push(f.reason);
   }
+  if (isOutboundIrreversibleCall(tool as string, args)) {
+    reasons.push(formatOutboundApprovalSummary(tool as string, args).summaryText);
+  }
   return { risk, reasons };
 }
 
@@ -502,6 +521,21 @@ export function evaluate(
       verdict: "deny",
       layer: "L0-hard",
       reason: grade === undefined ? "只读档摘除写向工具" : "只读档只放行带 readOnlyHint 注解的 MCP 工具（§11.7.2 只读注解白名单）",
+    };
+  }
+  // ---- L0 Tier 3 认证浏览器隔离：无人值守/定时运行严禁读取或驾驶侧栏浏览器（persist:cairn-browser）----
+  if (s.unattended === true && classifyNetworkTool(tool as string, args) === "session-auth-browser") {
+    return {
+      verdict: "deny",
+      layer: "L0-hard",
+      reason: "无人值守运行禁止访问认证浏览器（Tier 3 session-auth-browser 隔离，禁止读取 persist:cairn-browser 登录态）",
+    };
+  }
+  if (s.sessionBrowserAuthByDomain === false && classifyNetworkTool(tool as string, args) === "session-auth-browser") {
+    return {
+      verdict: "deny",
+      layer: "L0-hard",
+      reason: "Tier 3 会话内认证浏览器已在网络权限设置中关闭（需在设置中开启按域授权后方可使用）",
     };
   }
   // ---- L0 判卷面：冻结表点名的文件，任何档位、任何 allow 规则都写不了 ----
@@ -564,6 +598,21 @@ export function evaluate(
     };
   }
 
+  // ---- Tier 1 出站检查：web_search 查询含密钥或工作区内部草稿时，无论是否已绑定/免批一律拦下 ----
+  if ((tool as string) === "web_search" && typeof args.query === "string" && args.query.trim() !== "") {
+    const egress = inspectSearchQueryEgress(
+      args.query,
+      s.workspace !== undefined ? { workspace: s.workspace } : {},
+    );
+    if (!egress.ok) {
+      return {
+        verdict: "deny",
+        layer: "L1-deny",
+        reason: "web_search 出站检查拦截：" + (egress.reason ?? "包含敏感凭据或工作区内部草稿"),
+      };
+    }
+  }
+
   // ---- L1 deny 规则：命中即拦 ----
   const chain = judgeChain(s.rules, tool, cmd);
   if (chain.verdict === "deny") {
@@ -595,7 +644,9 @@ export function evaluate(
       return {
         verdict: "ask",
         layer: "L4-critical",
-        reason: "critical 任何档位强制审批（allow 规则不豁免）",
+        reason: isOutboundIrreversibleCall(tool as string, args)
+          ? "critical 任何档位强制审批（allow 规则不豁免）：" + formatOutboundApprovalSummary(tool as string, args).summaryText
+          : "critical 任何档位强制审批（allow 规则不豁免）",
         risk,
         riskReasons: channels.reasons,
       };
@@ -624,6 +675,16 @@ export function evaluate(
     return { verdict: "approve", layer: "L3-rule", risk, auto: { source: "rule", ruleId: chain.ruleId } };
   }
   const policy = policyOf(s.mode);
+  // ---- Tier 4 外发/不可逆操作：任何设置、档位或工具名登记状态均始终逐次人工确认（携带收件人/载荷/目标摘要）----
+  if (isOutboundIrreversibleCall(tool as string, args)) {
+    return {
+      verdict: "ask",
+      layer: "L4-critical",
+      reason: "Tier 4 外发/不可逆操作始终需逐次人工确认：" + formatOutboundApprovalSummary(tool as string, args).summaryText,
+      risk,
+      riskReasons: channels.reasons,
+    };
+  }
   // ---- 未登记工具名（M7）：默认方向曾经是反的 ----
   // 走到这里的名字，规则库（L1/L2/L3-rule）与 MCP 注解**都没对它说过一句话**。旧实现对此一律放行
   //  （`isWriteCall` → `isSideEffectTool` 是黑名单 ⇒ 未登记即非写向 ⇒ 一路 L4-pass），

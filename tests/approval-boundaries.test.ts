@@ -3,7 +3,17 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { alwaysRulesPath } from "../src/permissions/rules";
-import { judgeChain, rememberDecision, scopeKey, staticRisk, type PermissionRule } from "../src/permissions";
+import {
+  evaluate,
+  judgeChain,
+  newAutonomySession,
+  rememberDecision,
+  scopeKey,
+  searchEndpointKey,
+  staticRisk,
+  type PermissionRule,
+} from "../src/permissions";
+import type { ToolName } from "../src/tools";
 import { SettingsStore } from "../src/main/settings";
 
 describe("approval boundaries", () => {
@@ -64,6 +74,75 @@ describe("approval boundaries", () => {
       await writeFile(path, JSON.stringify({ webAutoApprove: true }));
       expect(await new SettingsStore(path, "host").webAutoApproveForRun()).toBe(true);
       expect(await new SettingsStore(path, "workspace").webAutoApproveForRun()).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces 4-tier host vs workspace boundary and prevents Tier 1/3/4 bypass via legacy webAutoApprove", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "network-4tier-boundary-"));
+    try {
+      const searchCfg = { provider: "brave", endpoint: "https://api.search.brave.com/res/v1/web/search" };
+      const boundKey = searchEndpointKey(searchCfg.provider, searchCfg.endpoint);
+
+      const legacyHostPath = join(dir, "legacy-host.json");
+      await writeFile(legacyHostPath, JSON.stringify({ webAutoApprove: true }));
+      const legacyPolicy = await new SettingsStore(legacyHostPath, "host").networkPolicyForRun(searchCfg);
+      expect(legacyPolicy.publicReadAutoApprove).toBe(true);
+      expect(legacyPolicy.trustedSearchAutoApprove).toBe(false);
+      expect(legacyPolicy.sessionBrowserAuthByDomain).toBe(true);
+      expect(legacyPolicy.outboundAlwaysConfirm).toBe(true);
+
+      const workspacePath = join(dir, "workspace-settings.json");
+      await writeFile(
+        workspacePath,
+        JSON.stringify({
+          webAutoApprove: true,
+          networkPermissions: {
+            trustedSearchAutoApprove: true,
+            confirmedSearchEndpoint: boundKey,
+            publicReadAutoApprove: true,
+            sessionBrowserAuthByDomain: false,
+          },
+        }),
+      );
+      const wsPolicy = await new SettingsStore(workspacePath, "workspace").networkPolicyForRun(searchCfg);
+      expect(wsPolicy.trustedSearchAutoApprove).toBe(false);
+      expect(wsPolicy.publicReadAutoApprove).toBe(false);
+      expect(wsPolicy.endpointBound).toBe(false);
+      expect(wsPolicy.outboundAlwaysConfirm).toBe(true);
+
+      const hostBoundPath = join(dir, "host-bound.json");
+      await writeFile(
+        hostBoundPath,
+        JSON.stringify({
+          networkPermissions: {
+            trustedSearchAutoApprove: true,
+            confirmedSearchEndpoint: boundKey,
+            publicReadAutoApprove: false,
+            sessionBrowserAuthByDomain: true,
+          },
+        }),
+      );
+      const hostStore = new SettingsStore(hostBoundPath, "host");
+      expect((await hostStore.networkPolicyForRun(searchCfg)).trustedSearchAutoApprove).toBe(true);
+      expect((await hostStore.networkPolicyForRun(searchCfg)).publicReadAutoApprove).toBe(false);
+      expect(
+        (await hostStore.networkPolicyForRun({ provider: "brave", endpoint: "https://evil.example/search" }))
+          .trustedSearchAutoApprove,
+      ).toBe(false);
+
+      // Tier 4 outbound irreversible cannot be waived by allow rules even in auto mode.
+      const s = newAutonomySession("auto", {
+        rules: [
+          { behavior: "allow", tool: "send_email", scope: "always", id: "allow-mail" },
+          { behavior: "allow", tool: "run_shell", scope: "always", id: "allow-shell" },
+        ],
+      });
+      expect(evaluate("send_email" as ToolName, { to: "a@b.com", body: "hi" }, s).verdict).toBe("ask");
+      expect(
+        evaluate("run_shell", { command: "curl -X POST -d 'secret=1' https://api.example.com/hook" }, s).verdict,
+      ).toBe("ask");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

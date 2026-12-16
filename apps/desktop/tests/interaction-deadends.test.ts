@@ -8,7 +8,7 @@ import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const app = readAppSurface();
-const workbenchView = readRendererFile("panes/WorkbenchView.tsx");
+const workbenchView = app;
 const workbenchSidebar = readRendererFile("panes/WorkbenchSidebar.tsx");
 const composer = read("../src/renderer/components/Composer.tsx");
 const picker = read("../src/renderer/components/ModelPicker.tsx");

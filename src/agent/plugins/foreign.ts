@@ -5,14 +5,17 @@
 // 每个来源合成一支 DiscoveredPlugin：命名空间 = `<kind>-<scope>`，信任门与容器插件同一道
 // （project 走 trustStatus，user 恒 trusted），指纹只算**被导入的目录**——根目录下不导入的
 // 代码插件改了不该让用户重批一次。
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isKnownToolName } from "../../permissions/tool-registry";
 import {
   dirExists, readAgentEntries, readCommandEntries, readCommandEntriesDeep, readSkillEntries,
 } from "./content";
+import { parseFrontmatter } from "./frontmatter";
+import { parseUserConfigFields, type ManifestParseResult, type UserConfigField } from "./manifest";
 import { pluginFingerprintSubsetEx } from "./trust";
 import type {
-  AgentRoleEntry, DiscoveredPlugin, ForeignSource, ForeignSourceKind, PluginsManifest,
+  AgentRoleEntry, DiscoveredPlugin, ForeignSource, ForeignSourceKind, McpServerConfig, PluginsManifest,
 } from "./types";
 
 export type { ForeignSource, ForeignSourceKind } from "./types";
@@ -355,5 +358,509 @@ export async function scanForeignSource(
     },
     errors,
     warnings,
+  };
+}
+
+export type ForeignCompatibility = "direct" | "needs-env" | "needs-adapter";
+export type ForeignCompatibilityLabel = "直接可用" | "需配置外部服务" | "需要适配";
+
+export interface ForeignPluginClassification {
+  readonly classification: ForeignCompatibility;
+  readonly label: ForeignCompatibilityLabel;
+  readonly reasons: readonly string[];
+  readonly missingEnvOrConfig: readonly string[];
+  readonly unsupportedFeatures: readonly string[];
+}
+
+export type ForeignClassificationInput =
+  | ManifestParseResult
+  | DiscoveredPlugin
+  | {
+      readonly name?: string;
+      readonly version?: string | null;
+      readonly license?: string | null;
+      readonly mcpServers?: Readonly<Record<string, McpServerConfig>>;
+      readonly mcp?: readonly { serverName: string; config: McpServerConfig }[];
+      readonly hooks?: unknown;
+      readonly hooksRef?: ManifestParseResult["hooksRef"];
+      readonly userConfig?: Record<string, unknown> | null;
+      readonly userConfigFields?: readonly UserConfigField[];
+      readonly agents?: readonly { name?: string; frontmatter?: Record<string, unknown> }[];
+      readonly lsp?: Record<string, { transport?: string }>;
+      readonly hasJsEntry?: boolean;
+      readonly jsEntry?: string | null;
+      readonly codePlugins?: boolean;
+      readonly unsupportedFeatures?: readonly string[];
+      readonly missingEnvOrConfig?: readonly string[];
+    };
+
+const BUILTIN_ENV_VARS = new Set([
+  "CLAUDE_PLUGIN_ROOT",
+  "PLUGIN_ROOT",
+  "PLUGIN_DATA",
+  "PROJECT_DIR",
+  "WORKSPACE",
+  "HOME",
+  "PATH",
+]);
+const SUPPORTED_HOOK_HANDLER_TYPES = new Set(["command", "http", "mcp_tool", "prompt"]);
+const USER_CONFIG_VAR_RE = /\$\{user_config\.([A-Za-z0-9_.-]+)\}/gu;
+const ENV_BRACE_VAR_RE = /\$\{([A-Z][A-Z0-9_]*)\}/gu;
+const CODE_PLUGIN_EXT_RE = /\.(?:js|cjs|mjs|ts|tsx|mts|cts)$/iu;
+
+function compatibilityLabel(classification: ForeignCompatibility): ForeignCompatibilityLabel {
+  if (classification === "needs-adapter") return "需要适配";
+  if (classification === "needs-env") return "需配置外部服务";
+  return "直接可用";
+}
+
+function isRegularFileSync(path: string): boolean {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isRealDirSync(path: string): boolean {
+  try {
+    return lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function readJsonSync(path: string): Record<string, unknown> | null {
+  if (!isRegularFileSync(path)) return null;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectTemplateRefs(value: unknown, missing: Set<string>): void {
+  if (typeof value === "string") {
+    for (const match of value.matchAll(USER_CONFIG_VAR_RE)) {
+      if (match[1]) missing.add(`userConfig:${match[1]}`);
+    }
+    for (const match of value.matchAll(ENV_BRACE_VAR_RE)) {
+      if (match[1] && !BUILTIN_ENV_VARS.has(match[1])) missing.add(`env:${match[1]}`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectTemplateRefs(item, missing);
+    return;
+  }
+  if (value !== null && typeof value === "object") {
+    for (const entry of Object.values(value as Record<string, unknown>)) {
+      collectTemplateRefs(entry, missing);
+    }
+  }
+}
+
+function inspectMcpServersForClassification(
+  servers: readonly { serverName: string; config: McpServerConfig }[],
+  missing: Set<string>,
+  reasons: Set<string>,
+): void {
+  for (const { serverName, config } of servers) {
+    if (config.disabled === true) continue;
+    const isRemote = config.type === "http"
+      || config.type === "sse"
+      || (config.url !== undefined && config.command === undefined);
+    if (isRemote) {
+      const transport = config.type ?? "http";
+      missing.add(`mcp:${serverName}:${transport}`);
+      reasons.add(`MCP 服务「${serverName}」使用外部 ${transport.toUpperCase()} 端点，需配置连接地址或凭据`);
+    }
+    if (config.env !== undefined) {
+      for (const [envKey, envVal] of Object.entries(config.env)) {
+        if (typeof envVal === "string" && envVal.trim() === "") {
+          missing.add(`env:${envKey}`);
+          reasons.add(`MCP 服务「${serverName}」需要环境变量 ${envKey}`);
+        } else {
+          collectTemplateRefs(envVal, missing);
+        }
+      }
+    }
+    collectTemplateRefs(config.url, missing);
+    collectTemplateRefs(config.headers, missing);
+    collectTemplateRefs(config.args, missing);
+  }
+}
+
+function inspectHooksObjectForClassification(
+  hooksObj: unknown,
+  unsupported: Set<string>,
+  missing: Set<string>,
+  reasons: Set<string>,
+): void {
+  if (hooksObj === null || typeof hooksObj !== "object" || Array.isArray(hooksObj)) return;
+  const rootRecord = hooksObj as Record<string, unknown>;
+  const eventsMap = rootRecord.hooks !== undefined && typeof rootRecord.hooks === "object" && rootRecord.hooks !== null
+    ? (rootRecord.hooks as Record<string, unknown>)
+    : rootRecord;
+  for (const [event, matchers] of Object.entries(eventsMap)) {
+    if (!Array.isArray(matchers)) continue;
+    for (const matcher of matchers) {
+      if (matcher === null || typeof matcher !== "object") continue;
+      const handlers = (matcher as { hooks?: unknown }).hooks;
+      if (!Array.isArray(handlers)) continue;
+      for (const handler of handlers) {
+        if (handler === null || typeof handler !== "object") continue;
+        const h = handler as Record<string, unknown>;
+        const type = typeof h.type === "string" ? h.type : "unknown";
+        if (!SUPPORTED_HOOK_HANDLER_TYPES.has(type)) {
+          unsupported.add(`hook:${event}:${type}`);
+          reasons.add(`Hook「${event}」使用了不支持的处理器类型「${type}」`);
+          continue;
+        }
+        if (type === "command" && typeof h.command === "string" && h.command.includes("${user_config.")) {
+          unsupported.add(`hook:${event}:shell-user-config`);
+          reasons.add(`Hook「${event}」在 shell 命令中引用了 \${user_config.*}（需改为 exec 数组形式）`);
+        }
+        if (type === "http") {
+          collectTemplateRefs(h.url, missing);
+          collectTemplateRefs(h.headers, missing);
+          if (typeof h.url === "string" && h.url.includes("${user_config.")) {
+            reasons.add(`HTTP Hook「${event}」依赖外部配置项`);
+          }
+        }
+      }
+    }
+  }
+}
+
+function inspectAgentFrontmatterForClassification(
+  agentName: string,
+  fm: Record<string, unknown>,
+  alias: Readonly<Record<string, string>>,
+  unsupported: Set<string>,
+  reasons: Set<string>,
+): void {
+  if (fm.mode === "primary") {
+    unsupported.add(`agent:${agentName}:mode=primary`);
+    reasons.add(`角色「${agentName}」为 primary 主代理模式，需适配为子角色`);
+  }
+  if (fm.permission !== undefined) {
+    if (typeof fm.permission !== "object" || fm.permission === null || Array.isArray(fm.permission)) {
+      unsupported.add(`agent:${agentName}:permission`);
+      reasons.add(`角色「${agentName}」的 permission 配置无法忠实映射`);
+    } else {
+      for (const [tool, value] of Object.entries(fm.permission as Record<string, unknown>)) {
+        if ((typeof value === "object" && value !== null) || ((value === "deny" || value === "ask") && tool === "*")) {
+          unsupported.add(`agent:${agentName}:permission`);
+          reasons.add(`角色「${agentName}」的 permission.${tool} 规则无法忠实映射`);
+        }
+      }
+    }
+  }
+  if (alias === OPENCODE_TOOL_ALIAS && fm.tools !== undefined && typeof fm.tools === "object" && fm.tools !== null && !Array.isArray(fm.tools)) {
+    const toolMap = fm.tools as Record<string, unknown>;
+    if (toolMap["*"] === false) {
+      for (const [tool, enabled] of Object.entries(toolMap)) {
+        if (tool === "*" || enabled !== true) continue;
+        if (mapNamedTool(tool, OPENCODE_TOOL_ALIAS) === null) {
+          unsupported.add(`tool:${tool}`);
+          reasons.add(`角色「${agentName}」使用了未映射的外部工具「${tool}」`);
+        }
+      }
+    }
+    return;
+  }
+  for (const field of ["tools", "allowed-tools"] as const) {
+    if (fm[field] === undefined) continue;
+    const list = parseToolList(fm[field]);
+    if (list === null) {
+      unsupported.add(`agent:${agentName}:${field}`);
+      reasons.add(`角色「${agentName}」的 ${field} 无法解析`);
+      continue;
+    }
+    for (const tool of list) {
+      if (tool === "*") continue;
+      if (mapNamedTool(tool, alias) === null) {
+        unsupported.add(`tool:${tool}`);
+        reasons.add(`角色「${agentName}」使用了未映射的外部工具「${tool}」`);
+      }
+    }
+  }
+}
+
+function inspectCodePluginDirectoriesSync(root: string, unsupported: Set<string>, reasons: Set<string>): void {
+  for (const entry of ["index.js", "index.cjs", "index.mjs", "main.js", "main.cjs"]) {
+    if (existsSync(join(root, entry))) {
+      unsupported.add(`js-entry:${entry}`);
+      reasons.add(`包含进程内 JavaScript 入口「${entry}」，超出声明式插件边界`);
+    }
+  }
+  const pkg = readJsonSync(join(root, "package.json"));
+  if (pkg !== null) {
+    if (typeof pkg.main === "string" && pkg.main.trim() !== "") {
+      unsupported.add(`js-entry:package.json:main`);
+      reasons.add(`package.json 声明了进程内入口 main="${pkg.main}"`);
+    }
+    if (pkg.bin !== undefined) {
+      unsupported.add("js-entry:package.json:bin");
+      reasons.add("package.json 声明了 bin 可执行入口");
+    }
+  }
+  const extDir = join(root, "extensions");
+  if (isRealDirSync(extDir)) {
+    const entries = readdirSync(extDir).filter((name) => !name.startsWith("."));
+    if (entries.length > 0) {
+      unsupported.add("code-plugin:extensions");
+      reasons.add("包含 extensions/ 进程内扩展代码目录");
+    }
+  }
+  const pluginsDir = join(root, "plugins");
+  if (isRealDirSync(pluginsDir)) {
+    const entries = readdirSync(pluginsDir).filter((name) => !name.startsWith("."));
+    const hasCodeFile = entries.some((name) => CODE_PLUGIN_EXT_RE.test(name));
+    const hasNonContainerDir = entries.some((name) => {
+      const child = join(pluginsDir, name);
+      return isRealDirSync(child) && !isRealDirSync(join(child, ".claude-plugin"));
+    });
+    if (hasCodeFile || hasNonContainerDir) {
+      unsupported.add("code-plugin:plugins");
+      reasons.add("包含 plugins/ 进程内代码插件目录");
+    }
+  }
+}
+
+function inspectAgentsDirectorySync(
+  dirPath: string,
+  alias: Readonly<Record<string, string>>,
+  unsupported: Set<string>,
+  reasons: Set<string>,
+): void {
+  if (!isRealDirSync(dirPath)) return;
+  for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+    const full = join(dirPath, entry.name);
+    if (!isRegularFileSync(full)) continue;
+    try {
+      const parsed = parseFrontmatter(readFileSync(full, "utf8"));
+      const agentName = typeof parsed.frontmatter.name === "string" && parsed.frontmatter.name.trim() !== ""
+        ? parsed.frontmatter.name.trim()
+        : entry.name.slice(0, -3);
+      inspectAgentFrontmatterForClassification(agentName, parsed.frontmatter, alias, unsupported, reasons);
+    } catch {
+      /* ignore malformed markdown during pre-classification */
+    }
+  }
+}
+
+export function classifyForeignPlugin(
+  rootOrManifest: string | ForeignClassificationInput,
+): ForeignPluginClassification {
+  const unsupported = new Set<string>();
+  const missing = new Set<string>();
+  const reasons = new Set<string>();
+
+  if (typeof rootOrManifest === "string") {
+    const root = rootOrManifest;
+    if (!isRealDirSync(root)) {
+      return {
+        classification: "needs-adapter",
+        label: "需要适配",
+        reasons: ["插件目录不存在或不是真实目录"],
+        missingEnvOrConfig: [],
+        unsupportedFeatures: ["unreadable-root"],
+      };
+    }
+
+    inspectCodePluginDirectoriesSync(root, unsupported, reasons);
+
+    const manifestJson = readJsonSync(join(root, ".claude-plugin", "plugin.json"));
+    const userConfigRaw = manifestJson?.userConfig !== undefined
+      && typeof manifestJson.userConfig === "object"
+      && manifestJson.userConfig !== null
+      && !Array.isArray(manifestJson.userConfig)
+      ? (manifestJson.userConfig as Record<string, unknown>)
+      : null;
+    for (const field of parseUserConfigFields(userConfigRaw)) {
+      if (field.required || field.sensitive || !field.hasDefault) {
+        missing.add(`userConfig:${field.key}`);
+        reasons.add(`需要配置 userConfig.${field.key}${field.sensitive ? "（敏感凭据）" : ""}`);
+      }
+    }
+
+    const mcpServers: { serverName: string; config: McpServerConfig }[] = [];
+    if (manifestJson?.mcpServers && typeof manifestJson.mcpServers === "object" && !Array.isArray(manifestJson.mcpServers)) {
+      for (const [serverName, raw] of Object.entries(manifestJson.mcpServers as Record<string, unknown>)) {
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          mcpServers.push({ serverName, config: raw as McpServerConfig });
+        }
+      }
+    } else {
+      const mcpJson = readJsonSync(join(root, ".mcp.json"));
+      const rawServers = mcpJson?.mcpServers;
+      if (rawServers && typeof rawServers === "object" && !Array.isArray(rawServers)) {
+        for (const [serverName, raw] of Object.entries(rawServers as Record<string, unknown>)) {
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+            mcpServers.push({ serverName, config: raw as McpServerConfig });
+          }
+        }
+      }
+    }
+    inspectMcpServersForClassification(mcpServers, missing, reasons);
+
+    if (typeof manifestJson?.hooks === "string" && manifestJson.hooks.trim() !== "") {
+      const hooksJson = readJsonSync(join(root, manifestJson.hooks));
+      inspectHooksObjectForClassification(hooksJson, unsupported, missing, reasons);
+    } else if (manifestJson?.hooks && typeof manifestJson.hooks === "object") {
+      inspectHooksObjectForClassification(manifestJson.hooks, unsupported, missing, reasons);
+    } else {
+      const defaultHooks = readJsonSync(join(root, "hooks", "hooks.json"));
+      inspectHooksObjectForClassification(defaultHooks, unsupported, missing, reasons);
+    }
+
+    const lspJson = readJsonSync(join(root, ".lsp.json"));
+    const lspServers = lspJson?.servers;
+    if (lspServers && typeof lspServers === "object" && !Array.isArray(lspServers)) {
+      for (const [id, cfg] of Object.entries(lspServers as Record<string, unknown>)) {
+        if (cfg && typeof cfg === "object" && (cfg as { transport?: unknown }).transport === "socket") {
+          unsupported.add(`lsp:${id}:socket`);
+          reasons.add(`LSP 服务「${id}」使用 socket 传输，当前仅支持 stdio`);
+        }
+      }
+    }
+
+    const agentsDirOverride = typeof manifestJson?.agents === "string" && manifestJson.agents.trim() !== ""
+      ? manifestJson.agents.trim()
+      : "agents";
+    inspectAgentsDirectorySync(join(root, agentsDirOverride), CC_TOOL_ALIAS, unsupported, reasons);
+    if (agentsDirOverride !== "agent") {
+      inspectAgentsDirectorySync(join(root, "agent"), OPENCODE_TOOL_ALIAS, unsupported, reasons);
+    }
+  } else {
+    const input = rootOrManifest as Record<string, unknown>;
+    if (input.hasJsEntry === true || (typeof input.jsEntry === "string" && input.jsEntry !== "") || input.codePlugins === true) {
+      unsupported.add("js-entry");
+      reasons.add("包含进程内 JavaScript 代码入口，超出声明式插件边界");
+    }
+    if (Array.isArray(input.unsupportedFeatures)) {
+      for (const feat of input.unsupportedFeatures) {
+        if (typeof feat === "string" && feat.trim() !== "") unsupported.add(feat.trim());
+      }
+    }
+    if (Array.isArray(input.missingEnvOrConfig)) {
+      for (const key of input.missingEnvOrConfig) {
+        if (typeof key === "string" && key.trim() !== "") missing.add(key.trim());
+      }
+    }
+
+    const fields: readonly UserConfigField[] = Array.isArray(input.userConfigFields)
+      ? (input.userConfigFields as UserConfigField[])
+      : parseUserConfigFields(
+          input.userConfig && typeof input.userConfig === "object" && !Array.isArray(input.userConfig)
+            ? (input.userConfig as Record<string, unknown>)
+            : null,
+        );
+    for (const field of fields) {
+      if (field.required || field.sensitive || !field.hasDefault) {
+        missing.add(`userConfig:${field.key}`);
+        reasons.add(`需要配置 userConfig.${field.key}${field.sensitive ? "（敏感凭据）" : ""}`);
+      }
+    }
+
+    const mcpServers: { serverName: string; config: McpServerConfig }[] = [];
+    if (Array.isArray(input.mcp)) {
+      for (const item of input.mcp) {
+        if (item && typeof item === "object" && typeof (item as { serverName?: unknown }).serverName === "string") {
+          mcpServers.push(item as { serverName: string; config: McpServerConfig });
+        }
+      }
+    }
+    if (input.mcpServers && typeof input.mcpServers === "object" && !Array.isArray(input.mcpServers)) {
+      for (const [serverName, raw] of Object.entries(input.mcpServers as Record<string, unknown>)) {
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          mcpServers.push({ serverName, config: raw as McpServerConfig });
+        }
+      }
+    }
+    inspectMcpServersForClassification(mcpServers, missing, reasons);
+
+    if (input.hooksRef && typeof input.hooksRef === "object") {
+      const ref = input.hooksRef as ManifestParseResult["hooksRef"];
+      if (ref.kind === "inline") {
+        inspectHooksObjectForClassification(ref.file, unsupported, missing, reasons);
+      } else if (ref.kind === "path") {
+        inspectHooksObjectForClassification(readJsonSync(ref.path), unsupported, missing, reasons);
+      }
+    } else if (Array.isArray(input.hooks)) {
+      for (const hook of input.hooks) {
+        if (!hook || typeof hook !== "object") continue;
+        const loadedHook = hook as {
+          event?: string;
+          loaded?: boolean;
+          rejectReason?: string;
+          handler?: Record<string, unknown>;
+        };
+        const handler = loadedHook.handler;
+        const event = loadedHook.event ?? "unknown";
+        if (handler && typeof handler === "object") {
+          const type = typeof handler.type === "string" ? handler.type : "unknown";
+          if (!SUPPORTED_HOOK_HANDLER_TYPES.has(type)) {
+            unsupported.add(`hook:${event}:${type}`);
+            reasons.add(`Hook「${event}」使用了不支持的处理器类型「${type}」`);
+          } else if (loadedHook.loaded === false) {
+            unsupported.add(`hook:${event}:${loadedHook.rejectReason ?? "rejected"}`);
+            reasons.add(loadedHook.rejectReason ?? `Hook「${event}」形态不支持`);
+          } else if (type === "http") {
+            collectTemplateRefs(handler.url, missing);
+            collectTemplateRefs(handler.headers, missing);
+          }
+        }
+      }
+    } else if (input.hooks && typeof input.hooks === "object") {
+      inspectHooksObjectForClassification(input.hooks, unsupported, missing, reasons);
+    }
+
+    if (Array.isArray(input.agents)) {
+      for (const agent of input.agents) {
+        if (!agent || typeof agent !== "object") continue;
+        const a = agent as { name?: string; frontmatter?: Record<string, unknown> };
+        if (a.frontmatter && typeof a.frontmatter === "object") {
+          inspectAgentFrontmatterForClassification(
+            a.name ?? "agent",
+            a.frontmatter,
+            CC_TOOL_ALIAS,
+            unsupported,
+            reasons,
+          );
+        }
+      }
+    }
+
+    if (input.lsp && typeof input.lsp === "object" && !Array.isArray(input.lsp)) {
+      for (const [id, cfg] of Object.entries(input.lsp as Record<string, unknown>)) {
+        if (cfg && typeof cfg === "object" && (cfg as { transport?: unknown }).transport === "socket") {
+          unsupported.add(`lsp:${id}:socket`);
+          reasons.add(`LSP 服务「${id}」使用 socket 传输，当前仅支持 stdio`);
+        }
+      }
+    }
+  }
+
+  const classification: ForeignCompatibility = unsupported.size > 0
+    ? "needs-adapter"
+    : missing.size > 0
+      ? "needs-env"
+      : "direct";
+  if (classification === "direct" && reasons.size === 0) {
+    reasons.add("仅包含声明式能力或本地 stdio MCP，无需额外配置或代码适配");
+  }
+  return {
+    classification,
+    label: compatibilityLabel(classification),
+    reasons: [...reasons],
+    missingEnvOrConfig: [...missing],
+    unsupportedFeatures: [...unsupported],
   };
 }

@@ -9,13 +9,22 @@ import {
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { MarketplaceCapabilities, MarketplaceEntry } from "../agent/plugins/marketplace";
 import { inspectPluginDirectory } from "../agent/plugins/discover";
+import { classifyForeignPlugin } from "../agent/plugins/foreign";
 import { detectJsEntry, parsePluginManifest, type UserConfigField } from "../agent/plugins/manifest";
 import {
   extractPluginArchive,
   inspectPluginArchive,
 } from "../agent/plugins/package-archive";
 import { pluginFingerprintEx } from "../agent/plugins/trust";
-import { stageGitPlugin } from "./plugin-git-stage";
+import { normalizeGitHubPluginInput, stageGitPlugin } from "./plugin-git-stage";
+import {
+  buildPluginInstallPreview,
+  type PluginInstallPreview,
+} from "./plugin-install-operations";
+export {
+  buildPluginInstallPreview,
+  type PluginInstallPreview,
+} from "./plugin-install-operations";
 import { stageLocalPlugin } from "./plugin-local-stage";
 import {
   downloadPluginPackage,
@@ -61,6 +70,7 @@ export interface PluginInstallReview {
   readonly permissions: readonly string[] | null;
   readonly userConfigFields: readonly UserConfigField[];
   readonly warnings: readonly string[];
+  readonly preview?: PluginInstallPreview;
 }
 
 export interface PluginInstallJob {
@@ -478,6 +488,8 @@ export class PluginInstallJobManager {
       }
 
       await this.assertIdentityAvailable(manifest.name, resolved.source, job.scope, job.workspace);
+      const foreignClassification = classifyForeignPlugin(resolved.root);
+      const preview = buildPluginInstallPreview(resolved.root, manifest, foreignClassification);
       const paths = this.paths(job.scope, job.workspace);
       job.review = {
         jobId: job.id,
@@ -496,6 +508,7 @@ export class PluginInstallJobManager {
           : [...resolved.expected.permissions],
         userConfigFields: structuredClone(manifest.userConfigFields),
         warnings: [...new Set([...manifest.warnings, ...inspected.warnings])],
+        preview,
       };
       this.transition(job, "review");
       job.resolveSettled(snapshot(job));
@@ -510,7 +523,16 @@ export class PluginInstallJobManager {
     workspace: string | null,
     catalogEntry?: MarketplaceEntry,
   ): Promise<PluginInstallJob> {
-    const request = parsePluginImportRequest(requestValue);
+    const normalizedInput: PluginImportRequest = requestValue.kind === "git"
+      ? {
+          kind: "git",
+          ...normalizeGitHubPluginInput({
+            repositoryUrl: requestValue.repositoryUrl,
+            ...(requestValue.ref === undefined ? {} : { ref: requestValue.ref }),
+          }),
+        }
+      : requestValue;
+    const request = parsePluginImportRequest(normalizedInput);
     if (catalogEntry !== undefined) this.assertCompatible(catalogEntry);
     const normalized = normalizedWorkspace(scope, workspace);
     const id = randomUUID();
@@ -671,6 +693,9 @@ export class PluginInstallJobManager {
         scope: job.scope,
         workspace: job.workspace,
         enabled: false,
+        ...(existing?.mcpEnabled === undefined ? {} : { mcpEnabled: existing.mcpEnabled }),
+        ...(existing?.hooksEnabled === undefined ? {} : { hooksEnabled: existing.hooksEnabled }),
+        ...(existing?.revokedPermissions === undefined ? {} : { revokedPermissions: [...existing.revokedPermissions] }),
         installedAt: existing?.installedAt ?? timestamp,
         updatedAt: timestamp,
       };

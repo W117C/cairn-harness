@@ -1,0 +1,5 @@
+{
+  "name": "office-pptx",
+  "version": "1.0.0",
+  "description": "First-party stdio MCP plugin for creating, inspecting, and validating editable 16:9 .pptx presentations."
+}

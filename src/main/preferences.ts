@@ -26,7 +26,7 @@ export const PREFERENCES_MAX_BYTES = 64 * 1024;
 
 export type PreferenceKey =
   | "theme" | "locale" | "textSize" | "uiSize" | "mode" | "safeMode"
-  | "autoMemory" | "subagentTools" | "notifyOnComplete" | "telemetry"
+  | "autoMemory" | "subagentTools" | "notifyOnComplete"
   | "maxBudgetUsd" | "budgetPricePerMTok" | "scheduleConcurrencyCap"
   | "routingBandit" | "routingCascade" | "actionFusion" | "promptCache"
   | "requestMetering" | "observationPack" | "evidenceReceipts" | "economicCompaction"
@@ -36,7 +36,7 @@ export type PreferenceKey =
 export type PreferencePatch = Partial<Pick<AppSettings, PreferenceKey>>;
 
 const BOOLEAN_KEYS = [
-  "autoMemory", "subagentTools", "notifyOnComplete", "telemetry",
+  "autoMemory", "subagentTools", "notifyOnComplete",
   "routingBandit", "routingCascade", "actionFusion", "promptCache",
   "requestMetering", "observationPack", "evidenceReceipts", "economicCompaction",
   "impactAnalysis", "autoVerify", "autoVerifyRepair", "planRequiredByDefault",
@@ -95,7 +95,10 @@ export function parsePreferencesImport(raw: unknown): PreferencesImport {
   const patch: Record<string, unknown> = {};
   const ignored: string[] = [];
   for (const [key, value] of Object.entries(preferences)) {
-    if (!(PREFERENCE_KEYS as readonly string[]).includes(key)) { ignored.push(key); continue; }
+    if (key === "telemetry" || !(PREFERENCE_KEYS as readonly string[]).includes(key)) {
+      ignored.push(key);
+      continue;
+    }
     if ((BOOLEAN_KEYS as readonly string[]).includes(key)) {
       if (typeof value !== "boolean") return { ok: false, error: `${key} 必须是布尔值` };
       patch[key] = value;

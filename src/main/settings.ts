@@ -7,6 +7,7 @@ import { writeFileAtomic } from "../atomic-write";
 import { ENV_KEYED_PROVIDERS } from "../providers/env-keys";
 import { PROVIDER_ID_RE } from "../providers/provider-identifiers";
 import { effectiveModelTable, findSpecByNameOrId, isKnownProviderId } from "../providers/registry";
+import { searchEndpointKeyFromConfig } from "../permissions/network";
 
 // M2d：第四面板 memory（两层记忆快照 + 会话内 remember 审计投影）；M2e：第五面板 plugins（插件容器）；
 // M2f：第六面板 sidechat（辅助对话：只读旁路会话 + 提升记录投影）；
@@ -43,6 +44,24 @@ export type LocaleSetting = "zh-CN" | "en-US";
  *  自定义 provider（`.agent/providers.json` 里声明的）是**运行时**才知道的 id —— 静态枚举不出来，
  *  所以用 `(string & {})` 保留内置字面量的编辑器提示、同时允许任意 id。
  *  代价是类型不再是封闭联合 ⇒ 判据必须落在运行时那一道：`validateSettings` 里问 `isKnownProviderId`。 */
+export interface NetworkPermissionsSettings {
+  trustedSearchAutoApprove: boolean;
+  confirmedSearchEndpoint: string | null; // "provider|endpoint" bound digest or canonical key
+  publicReadAutoApprove: boolean;
+  sessionBrowserAuthByDomain: boolean;
+}
+
+export interface RunNetworkPolicy {
+  source: "host" | "workspace";
+  trustedSearchAutoApprove: boolean;
+  confirmedSearchEndpoint: string | null;
+  activeSearchEndpoint: string | null;
+  endpointBound: boolean;
+  publicReadAutoApprove: boolean;
+  sessionBrowserAuthByDomain: boolean;
+  outboundAlwaysConfirm: true;
+}
+
 export type ProviderKind = "demo" | (typeof ENV_KEYED_PROVIDERS)[number] | (string & {});
 
 export interface AppSettings {
@@ -82,6 +101,9 @@ export interface AppSettings {
    *  出网仍是「外部不可信输入」——开关只是把「问不问」的决定权交给用户，风险通道（SSRF 面的
    *  命令侧判据）原样不动。 */
   webAutoApprove: boolean;
+  /** M4 Track B: 4-tier network & outbound permission model (Tier 1 trusted search bound to endpoint,
+   *  Tier 2 public read web_fetch, Tier 3 per-domain session auth browser, Tier 4 always-confirm outbound). */
+  networkPermissions: NetworkPermissionsSettings;
   /** M4b §2.6：遥测开关（§13 默认关；V1 无上报实现 = 最强「零数据出门」保证，关于页注明）。 */
   telemetry: boolean;
   /** 完成通知开关（缺省开 = 与既有行为一致）：窗口不在前台时，run 收束发系统通知。 */
@@ -163,6 +185,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   updateManifestUrl: "",
   telemetry: false,
   webAutoApprove: false,
+  networkPermissions: {
+    trustedSearchAutoApprove: false,
+    confirmedSearchEndpoint: null,
+    publicReadAutoApprove: false,
+    sessionBrowserAuthByDomain: true,
+  },
   notifyOnComplete: true,
   routingBandit: false,
   routingCascade: false,
@@ -253,6 +281,24 @@ export function validateSettings(raw: unknown): AppSettings {
   const model = typeof r.model === "string" && findSpecByNameOrId(effectiveModelTable(), r.model)
     ? r.model.slice(0, 200)
     : d.model;
+  const npRaw = (typeof r.networkPermissions === "object" && r.networkPermissions !== null && !Array.isArray(r.networkPermissions)
+    ? r.networkPermissions
+    : {}) as Record<string, unknown>;
+  const confirmedSearchEndpoint =
+    typeof npRaw.confirmedSearchEndpoint === "string" &&
+    npRaw.confirmedSearchEndpoint.trim() !== "" &&
+    npRaw.confirmedSearchEndpoint.length <= 1024
+      ? npRaw.confirmedSearchEndpoint.trim()
+      : d.networkPermissions.confirmedSearchEndpoint;
+  const networkPermissions: NetworkPermissionsSettings = {
+    trustedSearchAutoApprove: npRaw.trustedSearchAutoApprove === true,
+    confirmedSearchEndpoint,
+    publicReadAutoApprove: npRaw.publicReadAutoApprove === true,
+    sessionBrowserAuthByDomain:
+      typeof npRaw.sessionBrowserAuthByDomain === "boolean"
+        ? npRaw.sessionBrowserAuthByDomain
+        : d.networkPermissions.sessionBrowserAuthByDomain,
+  };
   return {
     layout: { open, activePanel, width },
     mode: PERMISSION_MODES.includes(r.mode as PermissionMode) ? (r.mode as PermissionMode) : d.mode,
@@ -273,6 +319,7 @@ export function validateSettings(raw: unknown): AppSettings {
     updateManifestUrl: typeof r.updateManifestUrl === "string" ? r.updateManifestUrl : d.updateManifestUrl,
     telemetry: typeof r.telemetry === "boolean" ? r.telemetry : d.telemetry,
     webAutoApprove: typeof r.webAutoApprove === "boolean" ? r.webAutoApprove : d.webAutoApprove,
+    networkPermissions,
     // 缺省开的键走 `d.` 回退（promptCache 同族）：老 settings.json 没有这个键时保持「发通知」。
     notifyOnComplete: typeof r.notifyOnComplete === "boolean" ? r.notifyOnComplete : d.notifyOnComplete,
     routingBandit: typeof r.routingBandit === "boolean" ? r.routingBandit : d.routingBandit,
@@ -344,6 +391,59 @@ export class SettingsStore {
     return this.source === "host" && (await this.get()).webAutoApprove === true;
   }
 
+  /** 4-tier network policy for a run, resolved fail-closed for non-host settings and endpoint-bound for Tier 1. */
+  async networkPolicyForRun(
+    searchConfig: { provider?: string; endpoint: string } | null = null,
+  ): Promise<RunNetworkPolicy> {
+    const s = await this.get();
+    const activeSearchEndpoint = searchEndpointKeyFromConfig(searchConfig);
+    if (this.source !== "host") {
+      return {
+        source: this.source,
+        trustedSearchAutoApprove: false,
+        confirmedSearchEndpoint: null,
+        activeSearchEndpoint,
+        endpointBound: false,
+        publicReadAutoApprove: false,
+        sessionBrowserAuthByDomain: true,
+        outboundAlwaysConfirm: true,
+      };
+    }
+    const confirmed = s.networkPermissions.confirmedSearchEndpoint;
+    const endpointBound =
+      activeSearchEndpoint !== null &&
+      confirmed !== null &&
+      confirmed === activeSearchEndpoint;
+    return {
+      source: "host",
+      // Tier 1 requires explicit trustedSearchAutoApprove AND an exact endpoint match;
+      // legacy webAutoApprove NEVER auto-approves Tier 1 without a bound endpoint.
+      trustedSearchAutoApprove: s.networkPermissions.trustedSearchAutoApprove === true && endpointBound,
+      confirmedSearchEndpoint: confirmed,
+      activeSearchEndpoint,
+      endpointBound,
+      // Legacy webAutoApprove only maps to Tier 2 (public-read web_fetch), never Tier 1/3/4.
+      publicReadAutoApprove: s.networkPermissions.publicReadAutoApprove === true || s.webAutoApprove === true,
+      // Tier 3 (session-auth-browser) and Tier 4 (outbound-irreversible) are never auto-approved.
+      sessionBrowserAuthByDomain: s.networkPermissions.sessionBrowserAuthByDomain,
+      outboundAlwaysConfirm: true,
+    };
+  }
+
+  /** Bind (or clear) the confirmed Tier 1 search endpoint identity in host settings. */
+  async confirmSearchEndpoint(
+    searchConfig: { provider?: string; endpoint: string } | null,
+    autoApprove = true,
+  ): Promise<AppSettings> {
+    const key = searchEndpointKeyFromConfig(searchConfig);
+    return this.set({
+      networkPermissions: {
+        confirmedSearchEndpoint: key,
+        trustedSearchAutoApprove: key !== null && autoApprove,
+      },
+    });
+  }
+
   /** 读取：首读落盘校验（坏文件回退默认），后续走缓存。 */
   async get(): Promise<AppSettings> {
     if (this.cache) return this.cache;
@@ -398,8 +498,13 @@ export class SettingsStore {
     return { settings: validateSettings(raw), issue };
   }
 
-  /** 部分更新：深合并 layout，其余浅合并；原子写盘后返回新值。写入按发起顺序串行。 */
-  async set(patch: Partial<Omit<AppSettings, "layout">> & { layout?: Partial<LayoutState> }): Promise<AppSettings> {
+  /** 部分更新：深合并 layout 与 networkPermissions，其余浅合并；原子写盘后返回新值。写入按发起顺序串行。 */
+  async set(
+    patch: Partial<Omit<AppSettings, "layout" | "networkPermissions">> & {
+      layout?: Partial<LayoutState>;
+      networkPermissions?: Partial<NetworkPermissionsSettings>;
+    },
+  ): Promise<AppSettings> {
     const next = this.writes.then(() => this.applyPatch(patch));
     // 一次写失败（磁盘满 / 权限）只回给当次调用者，不得把后面排队的写全卡死。
     this.writes = next.catch(() => undefined);
@@ -420,7 +525,12 @@ export class SettingsStore {
     return next;
   }
 
-  private async applyPatch(patch: Partial<Omit<AppSettings, "layout">> & { layout?: Partial<LayoutState> }): Promise<AppSettings> {
+  private async applyPatch(
+    patch: Partial<Omit<AppSettings, "layout" | "networkPermissions">> & {
+      layout?: Partial<LayoutState>;
+      networkPermissions?: Partial<NetworkPermissionsSettings>;
+    },
+  ): Promise<AppSettings> {
     if ("customInstructions" in patch &&
       (typeof patch.customInstructions !== "string" || Buffer.byteLength(patch.customInstructions) > CUSTOM_INSTRUCTIONS_MAX_BYTES)) {
       throw new Error(`自定义指令最多 ${CUSTOM_INSTRUCTIONS_MAX_BYTES} 字节`);
@@ -430,10 +540,30 @@ export class SettingsStore {
     /* 标量字段整体浅合并——旧写法把 26 个键名手抄成一条布尔表达式，只有列在里面的键才生效：
        往 AppSettings 加一个字段而忘了抄进名单，set() 会把它**连同整笔 patch** 静默丢成 {}
        （与 606fe7f 那两份名单同族）。名单由类型本身覆盖，没有可漂移的副本。 */
-    const { layout: layoutPatch, ...scalars } = patch;
+    const { layout: layoutPatch, networkPermissions: npPatch, ...scalars } = patch;
     const next: AppSettings = {
       ...cur,
       ...scalars,
+      networkPermissions: npPatch
+        ? {
+            trustedSearchAutoApprove:
+              npPatch.trustedSearchAutoApprove !== undefined
+                ? npPatch.trustedSearchAutoApprove
+                : cur.networkPermissions.trustedSearchAutoApprove,
+            confirmedSearchEndpoint:
+              npPatch.confirmedSearchEndpoint !== undefined
+                ? npPatch.confirmedSearchEndpoint
+                : cur.networkPermissions.confirmedSearchEndpoint,
+            publicReadAutoApprove:
+              npPatch.publicReadAutoApprove !== undefined
+                ? npPatch.publicReadAutoApprove
+                : cur.networkPermissions.publicReadAutoApprove,
+            sessionBrowserAuthByDomain:
+              npPatch.sessionBrowserAuthByDomain !== undefined
+                ? npPatch.sessionBrowserAuthByDomain
+                : cur.networkPermissions.sessionBrowserAuthByDomain,
+          }
+        : cur.networkPermissions,
       layout: layoutPatch
         ? {
             open: layoutPatch.open ? { ...cur.layout.open, ...layoutPatch.open } : cur.layout.open,

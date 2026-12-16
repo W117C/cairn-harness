@@ -6,6 +6,7 @@
 //   · 导航状态（URL/可后退/可前进/加载中）推送给渲染层（工具条回显）。
 // 站点授权决策不在本层（渲染层在导航前问；本层只管执行）。
 import { WebContentsView, type BrowserWindow } from "electron";
+import { isUnattendedBrowserScope } from "../../../../src/permissions/network";
 
 export interface BrowserState {
   id: string;
@@ -298,9 +299,28 @@ export class BrowserHost {
     return this.activeEntry(owner)?.tabId ?? null;
   }
 
-  /** browser_navigate 的执行端：先过与 will-navigate 同一把 host 闸（未授权拒，工具不借道越闸），
+  private checkAgentBrowserAccess(
+    owner?: BrowserWindow | null,
+    opts?: { unattended?: boolean },
+  ): string | null {
+    if (opts?.unattended === true || isUnattendedBrowserScope()) {
+      return "无人值守/定时任务禁止访问认证浏览器（Tier 3 session-auth-browser 隔离，禁止读取 persist:cairn-browser 登录态）";
+    }
+    if (owner === undefined || owner === null || owner.isDestroyed()) {
+      return "缺少交互窗口归属，禁止访问认证浏览器（Tier 3 session-auth-browser fail-closed）";
+    }
+    return null;
+  }
+
+  /** browser_navigate 的执行端：先过 Tier 3 交互隔离闸与 host 闸（未授权拒，工具不借道越闸），
    *  过闸后走 open() 的既有全链（视图复用/授权登记/加载失败推送）。活动标签不存在 ⇒ 拒。 */
-  agentNavigate(url: string, owner?: BrowserWindow | null): { ok: boolean; error?: string } {
+  agentNavigate(
+    url: string,
+    owner?: BrowserWindow | null,
+    opts?: { unattended?: boolean },
+  ): { ok: boolean; error?: string } {
+    const blocked = this.checkAgentBrowserAccess(owner, opts);
+    if (blocked !== null) return { ok: false, error: blocked };
     const entry = this.activeEntry(owner);
     if (entry === null) {
       return { ok: false, error: "侧栏浏览器没有活动标签——先让用户打开浏览器窗格（⌘⇧B 或工具栏），再导航" };
@@ -314,7 +334,12 @@ export class BrowserHost {
   }
 
   /** browser_snapshot：当前页 URL/标题/可见文本（帽 8000 字符）。只内省，不发请求。 */
-  async snapshot(owner?: BrowserWindow | null): Promise<{ ok: boolean; url?: string; title?: string; text?: string; error?: string }> {
+  async snapshot(
+    owner?: BrowserWindow | null,
+    opts?: { unattended?: boolean },
+  ): Promise<{ ok: boolean; url?: string; title?: string; text?: string; error?: string }> {
+    const blocked = this.checkAgentBrowserAccess(owner, opts);
+    if (blocked !== null) return { ok: false, error: blocked };
     const e = this.activeEntry(owner);
     if (e === null) return { ok: false, error: "侧栏浏览器没有活动标签——先让用户打开浏览器窗格" };
     try {
@@ -336,7 +361,14 @@ export class BrowserHost {
   }
 
   /** browser_pick：按 CSS 选择器查元素（文本片段 + 标签名，帽 10 条）。只内省。 */
-  async pickBySelector(selector: string, max: number, owner?: BrowserWindow | null): Promise<{ ok: boolean; matches?: { text: string; tag: string }[]; error?: string }> {
+  async pickBySelector(
+    selector: string,
+    max: number,
+    owner?: BrowserWindow | null,
+    opts?: { unattended?: boolean },
+  ): Promise<{ ok: boolean; matches?: { text: string; tag: string }[]; error?: string }> {
+    const blocked = this.checkAgentBrowserAccess(owner, opts);
+    if (blocked !== null) return { ok: false, error: blocked };
     const e = this.activeEntry(owner);
     if (e === null) return { ok: false, error: "侧栏浏览器没有活动标签——先让用户打开浏览器窗格" };
     // 选择器不原样拼进页面代码（页面上下文注入面）：JSON.stringify 成字符串字面量再进去。

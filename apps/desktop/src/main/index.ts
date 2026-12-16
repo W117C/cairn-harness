@@ -103,7 +103,7 @@ import { SubagentSettings } from "../../../../src/main/subagent-settings";
 import { handleIdleTaskEnqueue, handleIdleTaskList, handleIdleTaskUpdate } from "../../../../src/main/scheduler-runtime";
 import { SettingsMigration } from "./settings-migration";
 import {
-  loadPluginMarketplaceCatalog,
+  loadMarketplaceWithCuratedFallback,
   marketplaceSourceConfigFromEnv,
   type MarketplaceCatalogReadout,
 } from "../../../../src/main/plugin-marketplace-store";
@@ -113,11 +113,13 @@ import {
   type InstalledPluginRecord,
   type PluginInstallScope,
 } from "../../../../src/main/plugin-install-registry";
+import * as pluginInstallOps from "../../../../src/main/plugin-install-operations";
 import {
   configureInstalledPlugin,
   setPluginEnabled,
   uninstallPlugin,
 } from "../../../../src/main/plugin-install-operations";
+import { ensureTempWorkspace, isTempWorkspace } from "../../../../src/main/temp-workspace";
 import { authorizeLocalPluginSource } from "../../../../src/main/plugin-local-stage";
 import {
   parsePluginImportRequest,
@@ -322,8 +324,15 @@ if (app.isPackaged && process.env.CAIRN_DESKTOP_WORKSPACE === undefined) {
 // 工作区由可信 IPC sender 所属窗口保存；弹窗继承打开时的选择，之后独立。
 // 缺少窗口上下文时，文件/回滚/终端操作拒绝执行，不能回落到别的窗口最近跑过的项目。
 const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownProjectPath);
+const tempWorkspacesCreated = new Set<string>();
 const workspaceContext = (): string | null => windowWorkspaces.current();
-const resolveWorkspace = (): string => windowWorkspaces.require();
+const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
+  const { workspace: tempWs } = ensureTempWorkspace(userData, sessionHint);
+  tempWorkspacesCreated.add(tempWs);
+  host.addWorkspace(tempWs);
+  return tempWs;
+});
+const resolveWorkspace = (): string => resolveWorkspaceOrTemp();
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
@@ -366,7 +375,7 @@ async function assertPluginMutationIdle(): Promise<void> {
 type MarketplaceRefresh = "never" | "auto" | "force";
 
 async function loadDesktopMarketplaceCatalog(refresh: MarketplaceRefresh): Promise<MarketplaceCatalogReadout> {
-  return await loadPluginMarketplaceCatalog(
+  return await loadMarketplaceWithCuratedFallback(
     { refresh },
     marketplaceSourceConfigFromEnv(process.env),
     { dir: join(userData, "plugin-marketplace") },
@@ -512,7 +521,7 @@ const pickedDirs = new Set<string>();
  *  口径：**等于某个根**（项目目录本身）或**落在某个根之内**（工作区里 agent 交付的单文件
  *  交付物也要能预览——那是产品明确支持的一路，不能顺手砍掉）。根之外的路径一律拒绝。 */
 async function knownProjectRoots(requireRegistry = false): Promise<string[]> {
-  const roots: (string | null)[] = [workspace, getLastWorkspace()];
+  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated];
   try {
     for (const record of await projectRegistry.list()) roots.push(record.path);
   } catch (error) {
@@ -745,8 +754,12 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   orchestrationControl: request => host.orchestrationControl(request as never),
   // v15：会话日志尾部（只读；会话归属由 host 解析，renderer 不传路径）。
   sessionLog: (id, tailLines) => host.sessionLog(id as string, typeof tailLines === "number" ? tailLines : undefined),
-  // createSession 首参 M3 起是工作区（原 name 槽位被 M3 接口接管）；渲染层现不传 ⇒ 缺省 activeWorkspace
-  createSession: (workspace) => host.createSession(workspace as string | undefined),
+  // createSession 首参 M3 起是工作区（原 name 槽位被 M3 接口接管）；渲染层现不传 ⇒ 缺省 activeWorkspace（未选项目则分配临时工作区）
+  createSession: (workspaceArg) => {
+    const explicit = typeof workspaceArg === "string" && workspaceArg.trim() !== "" ? workspaceArg : undefined;
+    const target = explicit ?? workspaceContext() ?? resolveWorkspaceOrTemp();
+    return host.createSession(target);
+  },
   openSession: (id, workspace) => host.openSession(id as string, workspace as string | undefined),
   queueGet: (sessionId, workspace) => host.queueGet(sessionId as string, workspace as string | undefined),
   queueSet: (sessionId, items, workspace) =>
@@ -857,13 +870,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 批 133：workspace 是"去哪棵树里读技能"的根；只认已登记根。空参数回落到上下文。
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    return await handleListSkills(gate.workspace);
+    return await handleListSkills(gate.workspace ?? resolveWorkspaceOrTemp());
   },
   // 技能正文（§8 #15）：同上按显式工作区读取。
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false, error: gate.error };
-    return await handleSkillBody(String(name ?? ""), gate.workspace);
+    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspaceOrTemp());
   },
   // 导出对话为 .md（2026-10-18）：原生保存面板；取消是合法结果（canceled），不是错误。
   exportPreferences: async () => {
@@ -1013,6 +1026,18 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   forkSession: async (id, round, unique, workspace) => handleSessionFork(id as string, round as number, unique === true, await explicitSessionsRoot(workspace)),
   // #7 文件级回滚（v2.16）：把第 N 轮主会话改过的文件还原成该轮之前的原件（源自 D7 覆盖前快照）。
   // 活动工作区上下文（desktop 专用）：空串清除；写入口只收字符串，非法值留给后续操作 fail-visible。
+  ensureTempWorkspace: async () => {
+    try {
+      const current = workspaceContext();
+      if (current !== null) {
+        return { ok: true as const, workspace: current, temporary: isTempWorkspace(current) };
+      }
+      const tempWs = resolveWorkspaceOrTemp();
+      return { ok: true as const, workspace: tempWs, temporary: true };
+    } catch (error) {
+      return { ok: false as const, error: errorText(error) };
+    }
+  },
   setWorkspaceContext: async (path) => {
     const requested = String(path ?? "");
     // 已登记但目录不在场：报「可能被移动」并给出重新定位入口，不再说成「未注册」。
@@ -1314,6 +1339,83 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     }
   },
   pluginsInstalled: () => pluginInstallRegistry.list(),
+  setPluginFeatureToggles: async (entryIdOrReq, scope, workspaceArg, togglesArg) => {
+    try {
+      const packed = typeof entryIdOrReq === "object" && entryIdOrReq !== null && !Array.isArray(entryIdOrReq)
+        ? (entryIdOrReq as { entryId?: unknown; scope?: unknown; workspace?: unknown; toggles?: unknown })
+        : null;
+      const rawEntryId = packed !== null ? packed.entryId : entryIdOrReq;
+      const rawScope = packed !== null ? packed.scope : scope;
+      const rawWorkspace = packed !== null ? packed.workspace : workspaceArg;
+      const rawToggles = packed !== null ? packed.toggles : togglesArg;
+      const normalizedScope = pluginInstallScope(rawScope);
+      const workspaceTarget = normalizedScope === "user"
+        ? null
+        : await resolvePluginOperationWorkspace(normalizedScope, rawWorkspace);
+      if (typeof rawToggles !== "object" || rawToggles === null || Array.isArray(rawToggles)) {
+        return { ok: false, error: "插件功能开关 toggles 必须是对象" };
+      }
+      const raw = rawToggles as Record<string, unknown>;
+      if (raw.mcpEnabled !== undefined && typeof raw.mcpEnabled !== "boolean") {
+        return { ok: false, error: "mcpEnabled 必须是布尔值" };
+      }
+      if (raw.hooksEnabled !== undefined && typeof raw.hooksEnabled !== "boolean") {
+        return { ok: false, error: "hooksEnabled 必须是布尔值" };
+      }
+      if (
+        raw.revokedPermissions !== undefined &&
+        (!Array.isArray(raw.revokedPermissions) || raw.revokedPermissions.some((p) => typeof p !== "string"))
+      ) {
+        return { ok: false, error: "revokedPermissions 必须是字符串数组" };
+      }
+      const toggles: { mcpEnabled?: boolean; hooksEnabled?: boolean; revokedPermissions?: readonly string[] } = {
+        ...(raw.mcpEnabled !== undefined ? { mcpEnabled: raw.mcpEnabled } : {}),
+        ...(raw.hooksEnabled !== undefined ? { hooksEnabled: raw.hooksEnabled } : {}),
+        ...(raw.revokedPermissions !== undefined ? { revokedPermissions: raw.revokedPermissions as string[] } : {}),
+      };
+      const maybeOps = pluginInstallOps as typeof pluginInstallOps & {
+        setPluginFeatureToggles?: (input: {
+          pluginDataRoot: string;
+          userPluginsDir?: string;
+          registry: typeof pluginInstallRegistry;
+          entryId: string;
+          scope: PluginInstallScope;
+          workspace: string | null;
+          toggles: { mcpEnabled?: boolean; hooksEnabled?: boolean; revokedPermissions?: readonly string[] };
+          assertIdle?: () => Promise<void> | void;
+        }) => Promise<InstalledPluginRecord>;
+      };
+      if (typeof maybeOps.setPluginFeatureToggles === "function") {
+        const record = await maybeOps.setPluginFeatureToggles({
+          pluginDataRoot,
+          userPluginsDir: effectiveUserPluginsDir,
+          registry: pluginInstallRegistry,
+          entryId: String(rawEntryId ?? ""),
+          scope: normalizedScope,
+          workspace: workspaceTarget,
+          toggles,
+          assertIdle: assertPluginMutationIdle,
+        });
+        return { ok: true, record };
+      }
+      await assertPluginMutationIdle();
+      const existing = await pluginInstallRegistry.get(String(rawEntryId ?? ""), normalizedScope, workspaceTarget);
+      if (existing === null) {
+        return { ok: false, error: `插件未安装：${String(rawEntryId ?? "")}` };
+      }
+      const updated = {
+        ...existing,
+        ...(toggles.mcpEnabled !== undefined ? { mcpEnabled: toggles.mcpEnabled } : {}),
+        ...(toggles.hooksEnabled !== undefined ? { hooksEnabled: toggles.hooksEnabled } : {}),
+        ...(toggles.revokedPermissions !== undefined ? { revokedPermissions: [...toggles.revokedPermissions] } : {}),
+        updatedAt: new Date().toISOString(),
+      } as InstalledPluginRecord;
+      await pluginInstallRegistry.upsert(updated);
+      return { ok: true, record: updated };
+    } catch (error) {
+      return { ok: false, error: errorText(error) };
+    }
+  },
   sidechatCreate: (parentSessionId, name) => handleSidechatCreate(parentSessionId as string, name as string | undefined),
   sidechatAsk: (sidechatId, message, parentSessionId) =>
     handleSidechatAsk(sidechatId as string, message as string, { parentSessionId: parentSessionId as string | undefined }),
@@ -1491,8 +1593,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   workspaceSearch: async (ws, query) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    if (gate.workspace === null) throw new Error("工作区未知——先打开一个项目");
-    return await searchWorkspace(gate.workspace, String(query));
+    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    return await searchWorkspace(targetWs, String(query));
   },
   // v18：会话正文全文检索（只读）。**主进程扫会话 JSONL，渲染层不碰盘**——
   // 检索是 IO 密集面，放在渲染进程会卡 UI 也会把会话目录摸进前端。
@@ -1502,9 +1604,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sessionSearch: async (ws, query, options) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    if (gate.workspace === null) throw new Error("工作区未知——先打开一个项目");
+    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
     const o = options as { budgetBytes?: unknown; maxSessions?: unknown } | undefined;
-    return await host.sessionSearch(gate.workspace, String(query), {
+    return await host.sessionSearch(targetWs, String(query), {
       ...(typeof o?.budgetBytes === "number" ? { budgetBytes: o.budgetBytes } : {}),
       ...(typeof o?.maxSessions === "number" ? { maxSessions: o.maxSessions } : {}),
     });

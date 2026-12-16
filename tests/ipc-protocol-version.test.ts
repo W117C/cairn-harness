@@ -56,6 +56,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v51 → v52：＋lspStatus（读 LSP 状态：配了几台 / 实测支持什么 / 授权态；只读不起进程）。
     // v50 → v51：RunResponse.accepted 区分接收前拒绝与执行失败。
     // v53 → v54：记忆层级/出处/状态元数据（MemoryTopicPayload 增 tier/status/source/confirmedAt/supersedes + setMemoryStatus）。
-    expect(IPC_PROTOCOL_VERSION).toBe(54);
+    // v54 → v55：＋ensureTempWorkspace（开箱即用隔离临时工作区）＋setPluginFeatureToggles（插件细粒度能力开关）。
+    expect(IPC_PROTOCOL_VERSION).toBe(55);
   });
 });

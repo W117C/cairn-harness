@@ -94,7 +94,7 @@ describe("折叠轮次里的命中（第 926 页）", () => {
     expect(src).toContain("props.onExpandRound?.(round);");
     expect(src).toContain("revealFolded(hit.seq, hit.round);");
     expect(src).toContain('querySelector<HTMLElement>(`[data-event-id="${String(seq + 1)}"] .t`)');
-    const view = read("../src/renderer/panes/WorkbenchView.tsx");
+    const view = readAppSurface();
     expect(view).toContain("rows={streamRows}");
     expect(view).toContain("foldedRounds={foldedRounds}");
     expect(view).toContain("onExpandRound={(round) => { streamActions.onToggleFold?.(round); }}");

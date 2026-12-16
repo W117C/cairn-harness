@@ -1,0 +1,5 @@
+{
+  "name": "office-docx",
+  "version": "1.0.0",
+  "description": "First-party stdio MCP plugin for creating, inspecting, and validating editable .docx documents."
+}

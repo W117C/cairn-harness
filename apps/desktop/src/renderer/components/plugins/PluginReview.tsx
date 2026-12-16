@@ -3,7 +3,7 @@ import { AlertTriangle, Check, ShieldAlert, X } from "lucide-react";
 import { ModalSurface } from "../ModalSurface";
 import type { ScopedPluginReview } from "../../state/plugins-marketplace";
 import { PluginCapabilities } from "./PluginCapabilities";
-import { scopeLabelOf, sourceKindLabel } from "./labels";
+import { compatibilityLabelOf, scopeLabelOf, sourceKindLabel } from "./labels";
 
 export interface PluginReviewProps {
   readonly state: ScopedPluginReview;
@@ -15,8 +15,10 @@ export interface PluginReviewProps {
 
 export function PluginReview(props: PluginReviewProps): React.JSX.Element {
   const review = props.state.review;
+  const preview = review.preview;
   const closeRef = useRef<HTMLButtonElement>(null);
   const close = (): void => { void props.onClose?.(); };
+  const compatibilityLabel = preview === undefined ? null : compatibilityLabelOf(preview.compatibility);
 
   return (
     <ModalSurface
@@ -29,7 +31,17 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
       <header className="plugin-sheet-head">
         <div>
           <h2>{review.manifestName}</h2>
-          <div className="plugin-review-state">{props.state.kind === "update" ? "更新审查" : "安装审查"}</div>
+          <div className="plugin-review-state">
+            <span>{props.state.kind === "update" ? "更新审查" : "安装审查"}</span>
+            {compatibilityLabel !== null && preview !== undefined && (
+              <span
+                className={`plugin-compat-badge plugin-compat-${preview.compatibility}`}
+                data-compatibility={preview.compatibility}
+              >
+                {compatibilityLabel}
+              </span>
+            )}
+          </div>
         </div>
         <button ref={closeRef} type="button" className="plugin-icon-btn" aria-label="关闭审查" title="关闭" onClick={close}>
           <X size={15} aria-hidden="true" />
@@ -42,6 +54,8 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
           <dl className="plugin-facts">
             <dt>类型</dt><dd>{sourceKindLabel(review.source.kind)}</dd>
             <dt>作用域</dt><dd>{scopeLabelOf(review.scope)}</dd>
+            <dt>版本</dt><dd>{preview?.version ?? review.version ?? "未声明版本"}</dd>
+            <dt>许可证</dt><dd>{preview?.license ?? "未声明"}</dd>
             {review.source.kind === "git" ? (
               <>
                 <dt>仓库</dt><dd className="plugin-break">{review.source.repositoryUrl}</dd>
@@ -51,11 +65,46 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
             ) : review.source.kind === "local" ? (
               <><dt>目录</dt><dd className="plugin-break">{review.source.sourcePath}</dd></>
             ) : (
-              <><dt>目录</dt><dd>{review.source.catalogId}</dd><dt>版本</dt><dd>{review.version ?? "未声明版本"}</dd></>
+              <><dt>目录</dt><dd>{review.source.catalogId}</dd></>
             )}
             <dt>SHA-256</dt><dd className="plugin-mono plugin-break">{review.packageSha256}</dd>
           </dl>
         </section>
+
+        {preview !== undefined && (
+          <section className="plugin-review-section" data-preview-section="true">
+            <h3>安装前预览与兼容性</h3>
+            <dl className="plugin-facts">
+              <dt>兼容级别</dt>
+              <dd>
+                <span className={`plugin-compat-badge plugin-compat-${preview.compatibility}`}>
+                  {compatibilityLabelOf(preview.compatibility)}
+                </span>
+              </dd>
+              <dt>读写范围</dt>
+              <dd>{preview.readWriteScope.length > 0 ? preview.readWriteScope.join("、") : "仅只读插件目录"}</dd>
+              <dt>新增权限</dt>
+              <dd>{preview.addedPermissions.length > 0 ? preview.addedPermissions.join("、") : "无额外权限"}</dd>
+              {preview.missingEnvOrConfig.length > 0 && (
+                <>
+                  <dt>外部配置</dt>
+                  <dd className="plugin-break">{preview.missingEnvOrConfig.join("、")}</dd>
+                </>
+              )}
+              {preview.unsupportedFeatures.length > 0 && (
+                <>
+                  <dt>需适配项</dt>
+                  <dd className="plugin-break">{preview.unsupportedFeatures.join("、")}</dd>
+                </>
+              )}
+            </dl>
+            {preview.compatibilityReasons.length > 0 && (
+              <ul className="plugin-plain-list">
+                {preview.compatibilityReasons.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="plugin-review-section">
           <h3>能力</h3>

@@ -80,6 +80,7 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     // v51 → v52：＋lspStatus（桌面读 LSP 状态；只读、不 spawn、不写授权）。
     // v50 → v51：RunResponse.accepted 区分接收前拒绝与执行失败。
     // v53 → v54（记忆层级/出处/状态元数据 + setMemoryStatus）。
-    expect(IPC_PROTOCOL_VERSION).toBe(54);
+    // v54 → v55（＋ensureTempWorkspace + setPluginFeatureToggles）。
+    expect(IPC_PROTOCOL_VERSION).toBe(55);
   });
 });

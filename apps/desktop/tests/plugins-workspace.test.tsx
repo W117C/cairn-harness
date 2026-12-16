@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readAppSurface } from "./helpers/app-surface";
 import type { MarketplaceEntry } from "../../../src/agent/plugins/marketplace";
 import type {
   InstalledPluginRecord,
@@ -207,10 +208,7 @@ describe("PluginsWorkspace", () => {
   });
 
   it("passes the real workspace and update count into the plugin destination", () => {
-    const workbench = readFileSync(
-      fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)),
-      "utf8",
-    );
+    const workbench = readAppSurface();
     const appPage = readFileSync(
       fileURLToPath(new URL("../src/renderer/components/AppPage.tsx", import.meta.url)),
       "utf8",

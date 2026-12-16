@@ -8,9 +8,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import type { CuratedMarketplaceEntry } from "../../../../../../src/agent/plugins/curated-catalog";
+import type { PluginFeatureToggles } from "../../../../../../src/main/plugin-install-registry";
 import type { PluginRowView } from "../../derived/plugins";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { PluginCapabilities } from "./PluginCapabilities";
+import { compatibilityLabelOf } from "./labels";
 
 export interface PluginDetailProps {
   readonly row: PluginRowView;
@@ -25,18 +28,52 @@ export interface PluginDetailProps {
    *  缺席 = 不出这一格（旧调用面不受影响）。 */
   readonly onImportLocal?: (sourcePath: string) => void;
   readonly onConfigure: (values: Record<string, string>) => Promise<void> | void;
+  readonly onFeatureToggles?: (toggles: PluginFeatureToggles) => Promise<void> | void;
 }
 
 export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeHandler = useRef(props.onClose);
   closeHandler.current = props.onClose;
   const installed = props.row.installed;
+  const curated = props.row.catalogEntry as Partial<CuratedMarketplaceEntry> | null;
   const configFields = props.row.runtime?.userConfig ?? [];
   const disabled = props.mutationBlocked === true || props.row.state === "name-conflict";
+  const mcpEnabled = installed?.mcpEnabled !== false;
+  const hooksEnabled = installed?.hooksEnabled !== false;
+  const revokedPermissions = installed?.revokedPermissions ?? [];
+  const knownPermissions = [...new Set([
+    ...(props.row.catalogEntry?.permissions ?? []),
+    ...revokedPermissions,
+    ...(props.row.capabilities !== null && props.row.capabilities.mcp > 0 ? ["mcp"] : []),
+    ...(props.row.capabilities !== null && props.row.capabilities.hooks > 0 ? ["hooks"] : []),
+  ])];
+
+  const applyToggles = (toggles: PluginFeatureToggles): void => {
+    setToggleError(null);
+    if (props.onFeatureToggles !== undefined) {
+      void props.onFeatureToggles(toggles);
+      return;
+    }
+    if (installed === null) return;
+    const workspace = installed.scope === "project" ? (installed.workspace ?? null) : null;
+    void window.agent.setPluginFeatureToggles(
+      installed.entryId,
+      installed.scope,
+      workspace,
+      toggles,
+    ).then((result) => {
+      if (!result.ok) {
+        setToggleError(result.error ?? "插件能力开关更新失败");
+      }
+    }).catch((error: unknown) => {
+      setToggleError(error instanceof Error ? error.message : String(error));
+    });
+  };
 
   useEffect(() => {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -103,6 +140,22 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 <dt>作者</dt><dd>{props.row.catalogEntry.author}</dd>
                 <dt>许可证</dt><dd>{props.row.catalogEntry.license}</dd>
                 <dt>兼容性</dt><dd>Cairn {props.row.catalogEntry.minAppVersion}+</dd>
+                {curated?.compatibility !== undefined && (
+                  <>
+                    <dt>适配状态</dt>
+                    <dd>
+                      <span className={`plugin-compat-badge plugin-compat-${curated.compatibility}`}>
+                        {compatibilityLabelOf(curated.compatibility)}
+                      </span>
+                    </dd>
+                  </>
+                )}
+                {curated?.readWriteScope !== undefined && (
+                  <>
+                    <dt>读写范围</dt>
+                    <dd>{curated.readWriteScope.join("、")}</dd>
+                  </>
+                )}
               </dl>
             </section>
           )}
@@ -154,6 +207,73 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
               <div className="plugin-muted">未声明权限清单（目录外来源为常态）</div>
             )}
           </section>
+
+          {installed !== null && (
+            <section className="plugin-review-section" data-feature-controls="true">
+              <h3>功能与权限控制</h3>
+              {toggleError !== null && (
+                <div className="plugin-inline-state plugin-inline-error" role="alert">
+                  <span>{toggleError}</span>
+                </div>
+              )}
+              <div className="plugin-feature-controls">
+                <button
+                  type="button"
+                  className="plugin-secondary"
+                  disabled={disabled}
+                  onClick={() => { applyToggles({ mcpEnabled: !mcpEnabled }); }}
+                >
+                  {mcpEnabled ? "禁用 MCP" : "启用 MCP"}
+                </button>
+                <button
+                  type="button"
+                  className="plugin-secondary"
+                  disabled={disabled}
+                  onClick={() => { applyToggles({ hooksEnabled: !hooksEnabled }); }}
+                >
+                  {hooksEnabled ? "禁用 Hooks" : "启用 Hooks"}
+                </button>
+              </div>
+              {knownPermissions.length > 0 ? (
+                <ul className="plugin-plain-list">
+                  {knownPermissions.map((permission) => {
+                    const revoked = revokedPermissions.includes(permission);
+                    return (
+                      <li key={permission}>
+                        <span>{permission}{revoked ? "（已撤销）" : ""}</span>
+                        <button
+                          type="button"
+                          className="plugin-text-btn"
+                          disabled={disabled}
+                          onClick={() => {
+                            const next = revoked
+                              ? revokedPermissions.filter((item) => item !== permission)
+                              : [...revokedPermissions, permission];
+                            applyToggles({ revokedPermissions: next });
+                          }}
+                        >
+                          {revoked ? "恢复权限" : "撤销权限"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="plugin-feature-controls">
+                  <button
+                    type="button"
+                    className="plugin-secondary"
+                    disabled={disabled || revokedPermissions.includes("all")}
+                    onClick={() => {
+                      applyToggles({ revokedPermissions: [...revokedPermissions, "all"] });
+                    }}
+                  >
+                    {revokedPermissions.includes("all") ? "已撤销权限" : "撤销权限"}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="plugin-review-section">
             <h3>配置</h3>

@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { PUSH_CHANNELS } from "../src/main/channels";
 import { IPC_PROTOCOL_VERSION } from "../../../src/main/ipc-protocol";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const repo = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 it("推送通道与协议版本：v21 增 onNotificationOpen，当前 v51（… / v47 撤销全局经验 / v48 全局冻结开关 / v49 恢复全局经验）", () => {
   expect(PUSH_CHANNELS.onNotificationOpen).toBe("agent:notification-open");
-  expect(IPC_PROTOCOL_VERSION).toBe(54);
+  expect(IPC_PROTOCOL_VERSION).toBe(55);
   const protocol = repo("../../../src/main/ipc-protocol.ts");
   expect(protocol).toContain("export interface RunNotificationPayload");
   expect(protocol).toContain("onNotificationOpen(cb: (p: RunNotificationPayload) => void)");
@@ -44,7 +44,7 @@ it("「不在看那个会话」判据接线：renderer 上报可见会话，main
   expect(main).toContain("viewingByWindow");
   expect(main).toContain('if (key === "reportViewing")');
   expect(main).toContain("viewingTarget");
-  const workbench = readRendererFile("state/workbench.ts");
+  const workbench = readAppSurface();
   expect(workbench).toContain("window.agent.reportViewing(activeId");
   const popout = readRendererFile("components/PopoutApp.tsx");
   expect(popout).toContain("window.agent.reportViewing");
@@ -54,7 +54,7 @@ it("preload / renderer：薄转发 + 校验载荷 + 同会话不重载 + workspa
   const preload = repo("../src/preload/index.ts");
   expect(preload).toContain("onNotificationOpen");
   expect(preload).toContain("PUSH_CHANNELS.onNotificationOpen");
-  const workbench = readRendererFile("state/workbench.ts");
+  const workbench = readAppSurface();
   expect(workbench).toContain("window.agent.onNotificationOpen");
   expect(workbench).toContain("typeof target.sessionId !== \"string\"");
   expect(workbench).toContain("activeIdRef.current === target.sessionId");

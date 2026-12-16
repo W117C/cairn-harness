@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-interface Entry { workspace: string | null; version: number; alive: boolean }
+interface Entry { workspace: string | null; tempWorkspace: string | null; version: number; alive: boolean }
 interface Invocation<Owner> { runOwner: Owner | null; entry: Entry; workspace: string | null }
 
 /** Trusted IPC sender owns the selection; each invocation reads a stable snapshot. */
@@ -13,7 +13,7 @@ export class WindowWorkspaceContext<Owner extends object = object> {
   run<T>(owner: Owner, callback: () => T, agentRun = false): T {
     let entry = this.windows.get(owner);
     if (entry === undefined) {
-      entry = { workspace: null, version: 0, alive: true };
+      entry = { workspace: null, tempWorkspace: null, version: 0, alive: true };
       this.windows.set(owner, entry);
     }
     return this.invocation.run({ runOwner: agentRun ? owner : null, entry, workspace: entry.workspace }, callback);
@@ -36,6 +36,20 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return workspace;
   }
 
+  /** Resolve the window's explicit workspace, or lazily allocate & cache an isolated temp workspace. */
+  resolveOrTemp(createTemp: () => string): string {
+    const explicit = this.current();
+    if (explicit !== null) return explicit;
+    const call = this.invocation.getStore();
+    if (call !== undefined && call.entry.alive) {
+      if (call.entry.tempWorkspace === null) {
+        call.entry.tempWorkspace = createTemp();
+      }
+      return call.entry.tempWorkspace;
+    }
+    return createTemp();
+  }
+
   async select(path: string): Promise<{ ok: true } | { ok: false; error: string }> {
     const entry = this.invocation.getStore()?.entry;
     if (entry === undefined || !entry.alive) return { ok: false, error: "调用窗口已关闭" };
@@ -49,12 +63,22 @@ export class WindowWorkspaceContext<Owner extends object = object> {
   }
 
   inherit(owner: Owner): void {
-    this.windows.set(owner, { workspace: this.current(), version: 0, alive: true });
+    const call = this.invocation.getStore();
+    this.windows.set(owner, {
+      workspace: this.current(),
+      tempWorkspace: call?.entry.alive ? call.entry.tempWorkspace : null,
+      version: 0,
+      alive: true,
+    });
   }
 
   forget(owner: Owner): void {
     const entry = this.windows.get(owner);
-    if (entry !== undefined) { entry.alive = false; entry.version++; }
+    if (entry !== undefined) {
+      entry.alive = false;
+      entry.tempWorkspace = null;
+      entry.version++;
+    }
     this.windows.delete(owner);
   }
 }

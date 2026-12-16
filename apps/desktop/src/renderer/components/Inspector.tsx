@@ -1,21 +1,193 @@
-// 右侧检查器（P3-2 · brief 七）：三 Tab——改动 / 计划 / 时间线；**没有对应数据的 Tab 一律隐藏**
-//（不放占位假数据）。「＋」菜单打开既有七种窗格（文件/终端/浏览器/旁路…；组件与数据面不动，
-// 只换一个入口）。改动行点击懒加载逐 hunk diff（v4 changeDiff 通道，复用既有 DiffView）；
-// 有快照的行提供「撤销此文件改动」（snapshotRestore，v11 通道在渲染层的消费者）。
-// 宽度与开合收口在 App 的右 Panel（320–420，默认收起，⌘⌥I 开合）——本组件只管内容。
-// 2026-11-03 业主：Token 用量/会话活动统计页与模型档位 chips 不是这个栏该装的东西——整页撤掉，
-// Tab 只剩有数据才出现的改动/计划/时间线；默认选中第一个可用的。
-import { useId, useState } from "react";
+// 右侧检查器（P3-2 · brief 七；M4 Track D 统一入口）：
+// 五 Tab——改动 / 任务 / 证据 / 计划 / 时间线；**没有对应数据的 Tab 一律隐藏**（不放占位假数据）。
+// 「＋」菜单与快捷停靠钮打开既有窗格；改动行点击懒加载逐 hunk diff（v4 changeDiff 通道）；
+// 证据 Tab 聚合产物交付、Office 交付物（.xlsx/.docx/.pptx）元信息预览与验证凭据；
+// Esc 关闭/收起并恢复触发按钮焦点。
+import { useId, useMemo, useState, type MutableRefObject } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, ExternalLink, FileSpreadsheet, FileText, FolderOpen, GitCompare, Plus, Presentation, Terminal, X } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
-import { timelineItems } from "../projections";
+import { acceptanceLabelFor, type DeliveryAcceptance } from "../../../../../src/agent/delivery-acceptance";
+import { timelineItems, turnDelivery, type TurnDelivery } from "../projections";
 import { diffCount, useLazyChangeDiff } from "../change-diff-state";
-import { changedFilesOf, PANE_META, PANE_OPENABLE, projectPlans, type PaneKind } from "./panes";
+import { todoProjection, type TodoProjection } from "../derived/todo";
+import { changedFilesOf, PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, type PaneKind, type WorkerPaneItem } from "./panes";
 import { changeLabel } from "../derived/change-labels";
 import { DiffView } from "./DiffView";
 import { TimelinePane } from "./TimelinePane";
 import { STR } from "../strings";
+import { toast } from "../toast";
+
+export type InspectorTabId = "changes" | "tasks" | "evidence" | "plan" | "timeline";
+export type OfficeFormat = "xlsx" | "docx" | "pptx";
+
+export interface OfficeDeliverableMeta {
+  path: string;
+  format: OfficeFormat;
+  formatLabel: string;
+  summary: string;
+  details: readonly string[];
+}
+
+export interface EvidenceArtifactItem {
+  path: string;
+  kind: string;
+  note?: string;
+  office: OfficeDeliverableMeta | null;
+}
+
+const OFFICE_LABELS: Record<OfficeFormat, string> = {
+  xlsx: "Excel 表格 (.xlsx)",
+  docx: "Word 文档 (.docx)",
+  pptx: "PowerPoint 演示文稿 (.pptx)",
+};
+
+export function officeFormatOf(path: string): OfficeFormat | null {
+  const clean = path.split(/[?#]/)[0] ?? path;
+  const dot = clean.lastIndexOf(".");
+  if (dot < 0) return null;
+  const ext = clean.slice(dot + 1).toLowerCase();
+  if (ext === "xlsx" || ext === "docx" || ext === "pptx") return ext;
+  return null;
+}
+
+function normalizeRelPath(path: string, workspace?: string | null): string {
+  if (workspace && path.startsWith(workspace + "/")) {
+    return path.slice(workspace.length + 1);
+  }
+  return path;
+}
+
+function extractOfficeDetailsFromText(format: OfficeFormat, text: string): string[] {
+  const details: string[] = [];
+  if (format === "xlsx") {
+    const sheets = text.match(/(?:sheet|工作表)[^\n:：]{0,20}[:：]\s*([^\n]+)/i);
+    if (sheets?.[1]) details.push(`工作表：${sheets[1].trim().slice(0, 80)}`);
+    const dims = text.match(/(\d+\s*(?:行|rows?)[,，\s]*\d*\s*(?:列|cols?|columns?)?)/i);
+    if (dims?.[1]) details.push(`规模：${dims[1].trim()}`);
+  } else if (format === "docx") {
+    const headings = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => /^#{1,3}\s+/.test(l))
+      .slice(0, 4)
+      .map((l) => l.replace(/^#{1,3}\s+/, ""));
+    if (headings.length > 0) details.push(`标题摘要：${headings.join(" / ")}`);
+    const sec = text.match(/(\d+\s*(?:节|章节|段落|headings?|sections?|paragraphs?))/i);
+    if (sec?.[1]) details.push(`结构：${sec[1].trim()}`);
+  } else if (format === "pptx") {
+    const slides = text.match(/(\d+\s*(?:页|张|slides?))/i);
+    if (slides?.[1]) details.push(`幻灯片：${slides[1].trim()}`);
+    const titles = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => /^(?:slide\s*\d+|第\s*\d+\s*[页张]|#{1,2}\s+)/i.test(l))
+      .slice(0, 4)
+      .map((l) => l.replace(/^#{1,2}\s+/, ""));
+    if (titles.length > 0) details.push(`页签摘要：${titles.join(" / ")}`);
+  }
+  return details;
+}
+
+/** Extract Office deliverable preview metadata from event stream for `.xlsx`, `.docx`, `.pptx`. */
+export function officePreviewMeta(path: string, events: readonly AgentEvent[] = []): OfficeDeliverableMeta | null {
+  const format = officeFormatOf(path);
+  if (format === null) return null;
+  const details: string[] = [];
+  const callToPath = new Map<string, string>();
+  const baseName = path.slice(path.lastIndexOf("/") + 1);
+
+  for (const e of events) {
+    if (e.type === "tool_call") {
+      const p = (e.args as { path?: unknown } | undefined)?.path;
+      if (typeof p === "string" && p !== "") callToPath.set(e.id, p);
+      continue;
+    }
+    if (e.type === "tool_result") {
+      const target = callToPath.get(e.callId);
+      const artPath = e.artifact?.path;
+      const matches = target === path || target?.endsWith("/" + baseName) || artPath === path || artPath?.endsWith("/" + baseName);
+      if (matches && e.ok) {
+        if (e.artifact?.note) details.push(e.artifact.note);
+        if (typeof e.output === "string" && e.output.trim() !== "") {
+          for (const d of extractOfficeDetailsFromText(format, e.output)) {
+            if (!details.includes(d)) details.push(d);
+          }
+        }
+      }
+      continue;
+    }
+    if (e.type === "assistant_message" && typeof e.content === "string" && e.content.includes(baseName)) {
+      for (const d of extractOfficeDetailsFromText(format, e.content)) {
+        if (!details.includes(d)) details.push(d);
+      }
+    }
+  }
+
+  const fallback =
+    format === "xlsx" ? "电子表格交付物 · 可在 Finder 中查看或用默认应用打开"
+    : format === "docx" ? "文档交付物 · 可在 Finder 中查看或用默认应用打开"
+    : "演示文稿交付物 · 可在 Finder 中查看或用默认应用打开";
+
+  return {
+    path,
+    format,
+    formatLabel: OFFICE_LABELS[format],
+    summary: details[0] ?? fallback,
+    details,
+  };
+}
+
+export function officeDeliverablesOf(events: readonly AgentEvent[], targetPath?: string): OfficeDeliverableMeta[] {
+  const seen = new Set<string>();
+  const out: OfficeDeliverableMeta[] = [];
+  const push = (p: string): void => {
+    if (seen.has(p)) return;
+    const meta = officePreviewMeta(p, events);
+    if (meta === null) return;
+    seen.add(p);
+    out.push(meta);
+  };
+  if (targetPath !== undefined && targetPath !== "") push(targetPath);
+  for (const e of events) {
+    if (e.type === "tool_call") {
+      const p = (e.args as { path?: unknown } | undefined)?.path;
+      if (typeof p === "string" && p !== "") push(p);
+    } else if (e.type === "tool_result" && e.ok && e.artifact?.path) {
+      push(e.artifact.path);
+    }
+  }
+  return out;
+}
+
+export function evidenceSummaryOf(events: readonly AgentEvent[]) {
+  const artifacts: EvidenceArtifactItem[] = [];
+  const seenPaths = new Set<string>();
+  for (const e of events) {
+    if (e.type === "tool_result" && e.ok && e.artifact !== undefined) {
+      if (seenPaths.has(e.artifact.path)) continue;
+      seenPaths.add(e.artifact.path);
+      artifacts.push({
+        path: e.artifact.path,
+        kind: e.artifact.kind,
+        ...(e.artifact.note !== undefined ? { note: e.artifact.note } : {}),
+        office: officePreviewMeta(e.artifact.path, events),
+      });
+    }
+  }
+  for (const f of changedFilesOf(events)) {
+    const office = officePreviewMeta(f.path, events);
+    if (office !== null && !seenPaths.has(f.path)) {
+      seenPaths.add(f.path);
+      artifacts.push({ path: f.path, kind: office.format, office });
+    }
+  }
+  const deliveries = turnDelivery(events);
+  const verifications = deliveries.filter((d) => d.verification.latest !== null);
+  const workers = projectWorkers(events);
+  const workerAcceptances = workers.filter((w) => w.acceptance !== undefined);
+  return { artifacts, verifications, workerAcceptances };
+}
 
 /** Inspector 是水平 tablist：方向键循环，Home/End 到首尾，其他键留给原生焦点移动。 */
 export function inspectorTabIndexForKey(key: string, index: number, count: number): number | null {
@@ -27,94 +199,283 @@ export function inspectorTabIndexForKey(key: string, index: number, count: numbe
   return null;
 }
 
+function runWorkspacePathAction(path: string, action: "reveal" | "open", workspace?: string | null): void {
+  const rel = normalizeRelPath(path, workspace);
+  void window.agent.workspacePathAction(rel, action).then(
+    (r) => {
+      if (!r.ok) toast.error(r.error ?? (action === "reveal" ? "无法在 Finder 中显示" : "无法用默认应用打开"));
+    },
+    (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : String(err));
+    },
+  );
+}
+
 /** 改动 Tab：文件行（点击展开 diff；有快照的行可撤销——撤销后收起旧 diff，下次点开重新拉）。 */
 function ChangesTab(props: {
   items: ReturnType<typeof changedFilesOf>;
   onRestore?: (path: string, snapshotId: string) => void;
+  onOpenDiffPane?: () => void;
 }): React.JSX.Element {
   // 懒加载与两处共用的请求守卫（2026-10-18）：不再自己写一份 changeDiff。
   const { openKey, diff, toggle, close } = useLazyChangeDiff();
   return (
-    <ul className="isp-list">
-      {props.items.map((f) => {
-        const open = openKey === f.path;
-        return (
-          <li className="isp-file-wrap" key={f.path}>
-            <div className="isp-file">
-              <button className={"isp-file-main" + (open ? " open" : "")} aria-expanded={open} title={f.path} onClick={() => toggle(f.path, f.path, f.snapshotId)}>
-                <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-                <span className={"act " + f.change}>{changeLabel(f.change)}</span>
-                <span className="path">{f.path}</span>
-              </button>
-              {f.snapshotId !== undefined && props.onRestore !== undefined && (
-                <button
-                  className="isp-undo"
-                  aria-label="撤销此文件改动"
-                  title={`把「${f.path}」还原到这次改动前的版本`}
-                  onClick={() => {
-                    const snap = f.snapshotId;
-                    if (snap === undefined) return;
-                    props.onRestore?.(f.path, snap);
-                    close(); // 还原后旧 diff 已无效：收起，下次点开重新拉
-                  }}
-                >撤销</button>
-              )}
-            </div>
-            {open && (
-              <div className="isp-diff-zone">
-                {diff.loading && <div className="isp-empty">正在读快照与当前文件…</div>}
-                {!diff.loading && diff.payload !== null && (
-                  diff.payload.ok ? (
-                    <>
-                      <div className="isp-diff-stat num">{`+${String(diffCount(diff.payload.hunks).add)} −${String(diffCount(diff.payload.hunks).del)}`}</div>
-                      <DiffView hunks={diff.payload.hunks} truncated={diff.payload.truncated} />
-                    </>
-                  ) : (
-                    <div className="ap-notice err" role="alert">{diff.payload.error}</div>
-                  )
+    <>
+      {props.onOpenDiffPane !== undefined && (
+        <div className="isp-quick-bar">
+          <button type="button" className="mini-btn ghost" onClick={props.onOpenDiffPane}>
+            <GitCompare size={12} aria-hidden="true" />
+            <span>在停靠窗格中查看 Diff</span>
+          </button>
+        </div>
+      )}
+      <ul className="isp-list">
+        {props.items.map((f) => {
+          const open = openKey === f.path;
+          return (
+            <li className="isp-file-wrap" key={f.path}>
+              <div className="isp-file">
+                <button className={"isp-file-main" + (open ? " open" : "")} aria-expanded={open} title={f.path} onClick={() => toggle(f.path, f.path, f.snapshotId)}>
+                  <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
+                  <span className={"act " + f.change}>{changeLabel(f.change)}</span>
+                  <span className="path">{f.path}</span>
+                </button>
+                {f.snapshotId !== undefined && props.onRestore !== undefined && (
+                  <button
+                    className="isp-undo"
+                    aria-label="撤销此文件改动"
+                    title={`把「${f.path}」还原到这次改动前的版本`}
+                    onClick={() => {
+                      const snap = f.snapshotId;
+                      if (snap === undefined) return;
+                      props.onRestore?.(f.path, snap);
+                      close(); // 还原后旧 diff 已无效：收起，下次点开重新拉
+                    }}
+                  >撤销</button>
                 )}
               </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              {open && (
+                <div className="isp-diff-zone">
+                  {diff.loading && <div className="isp-empty">正在读快照与当前文件…</div>}
+                  {!diff.loading && diff.payload !== null && (
+                    diff.payload.ok ? (
+                      <>
+                        <div className="isp-diff-stat num">{`+${String(diffCount(diff.payload.hunks).add)} −${String(diffCount(diff.payload.hunks).del)}`}</div>
+                        <DiffView hunks={diff.payload.hunks} truncated={diff.payload.truncated} />
+                      </>
+                    ) : (
+                      <div className="ap-notice err" role="alert">{diff.payload.error}</div>
+                    )
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function TasksTab(props: {
+  todos: TodoProjection | null;
+  workers: readonly WorkerPaneItem[];
+  onOpenTasksPane?: () => void;
+}): React.JSX.Element {
+  return (
+    <div className="isp-tasks">
+      {props.onOpenTasksPane !== undefined && (
+        <div className="isp-quick-bar">
+          <button type="button" className="mini-btn ghost" onClick={props.onOpenTasksPane}>
+            打开任务窗格
+          </button>
+        </div>
+      )}
+      {props.todos !== null && props.todos.items.length > 0 && (
+        <section className="isp-section">
+          <div className="isp-section-title">待办进度 · {String(props.todos.done)}/{String(props.todos.total)}</div>
+          <ul className="isp-list">
+            {props.todos.items.map((item, idx) => (
+              <li key={`${String(idx)}-${item.text}`} className="isp-task-row" data-status={item.state}>
+                <span className="isp-task-status">
+                  {item.state === "done" ? "✓" : "○"}
+                </span>
+                <span className="isp-task-text">{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {props.workers.length > 0 && (
+        <section className="isp-section">
+          <div className="isp-section-title">子任务 · {String(props.workers.length)}</div>
+          <ul className="isp-list">
+            {props.workers.map((w) => (
+              <li key={w.agentId} className="isp-plan-item">
+                <div className="isp-plan-goal">{w.task}</div>
+                <div className="isp-plan-meta">
+                  <span className="isp-badge">{w.status}</span>
+                  {w.acceptance !== undefined && (
+                    <span className="isp-badge">{acceptanceLabelFor(w.acceptance)}</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function EvidenceTab(props: {
+  artifacts: readonly EvidenceArtifactItem[];
+  verifications: readonly TurnDelivery[];
+  workerAcceptances: readonly (WorkerPaneItem & { acceptance: DeliveryAcceptance })[];
+  workspace?: string | null;
+}): React.JSX.Element {
+  return (
+    <div className="isp-evidence">
+      {props.artifacts.length > 0 && (
+        <section className="isp-section">
+          <div className="isp-section-title">交付产物 · {String(props.artifacts.length)}</div>
+          <ul className="isp-list">
+            {props.artifacts.map((a) => (
+              <li key={a.path} className="isp-plan-item">
+                <div className="isp-artifact-head">
+                  {a.office?.format === "xlsx" ? <FileSpreadsheet size={13} aria-hidden="true" />
+                    : a.office?.format === "pptx" ? <Presentation size={13} aria-hidden="true" />
+                    : <FileText size={13} aria-hidden="true" />}
+                  <span className="path" title={a.path}>{a.path}</span>
+                </div>
+                {a.office !== null && (
+                  <div className="isp-office-meta">
+                    <div className="isp-office-kind">{a.office.formatLabel}</div>
+                    <div className="isp-office-summary">{a.office.summary}</div>
+                    {a.office.details.slice(1).map((d, idx) => (
+                      <div key={idx} className="isp-office-summary">{d}</div>
+                    ))}
+                  </div>
+                )}
+                {a.office === null && a.note !== undefined && (
+                  <div className="isp-office-summary">{a.note}</div>
+                )}
+                <div className="isp-plan-meta">
+                  <button
+                    type="button"
+                    className="mini-btn ghost"
+                    onClick={() => runWorkspacePathAction(a.path, "reveal", props.workspace)}
+                  >
+                    <FolderOpen size={11} aria-hidden="true" />
+                    <span>在 Finder 中显示</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn ghost"
+                    onClick={() => runWorkspacePathAction(a.path, "open", props.workspace)}
+                  >
+                    <ExternalLink size={11} aria-hidden="true" />
+                    <span>用默认应用打开</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {props.verifications.length > 0 && (
+        <section className="isp-section">
+          <div className="isp-section-title">验证回执</div>
+          <ul className="isp-list">
+            {props.verifications.map((d) => (
+              <li key={d.round} className="isp-plan-item">
+                <div className="isp-plan-goal">第 {String(d.round)} 轮 · {d.verification.status}</div>
+                <div className="isp-office-summary">{d.nextAction}</div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {props.workerAcceptances.length > 0 && (
+        <section className="isp-section">
+          <div className="isp-section-title">子任务验收</div>
+          <ul className="isp-list">
+            {props.workerAcceptances.map((w) => (
+              <li key={w.agentId} className="isp-plan-item">
+                <div className="isp-plan-goal">{w.task}</div>
+                <div className="isp-plan-meta">
+                  <span className="isp-badge">{acceptanceLabelFor(w.acceptance)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }
 
 export interface InspectorProps {
   events: readonly AgentEvent[];
+  workspace?: string | null;
   /** 时间线/改动跳转：跳到对话中的对应事件位置（App 经 data-event-id 锚）。 */
   onJump?: (eventId: number) => void;
-  /** 「＋」菜单：打开既有七种窗格（App 侧 togglePane/openPane）。 */
+  /** 「＋」菜单与快捷按钮：打开窗格（App 侧 openPane）。 */
   onOpenPane?: (kind: PaneKind) => void;
+  /** 快捷按钮切换停靠窗格（App 侧 togglePane；缺省回落 onOpenPane）。 */
+  onTogglePane?: (kind: PaneKind) => void;
   /** 「撤销此文件改动」（snapshotRestore；成功/失败面在 App）。 */
   onRestore?: (path: string, snapshotId: string) => void;
   /** 判卷/深链预留：强制初始 Tab（缺省 = 第一个可用的）。 */
-  initialTab?: "changes" | "plan" | "timeline";
+  initialTab?: InspectorTabId;
   /** 关闭检查器（App 的 toggleInspector：开合 + 跨重启记忆同一出口）。
    *  缺省不摆按钮——判卷/嵌用面没有右 Panel 可关，摆一枚点了没反应的 × 更糟。 */
   onClose?: () => void;
+  /** Esc 关闭时用于把焦点还给打开时的触发钮。 */
+  triggerRef?: MutableRefObject<HTMLElement | null>;
 }
 
 export function Inspector(props: InspectorProps): React.JSX.Element {
   const tabsId = useId();
-  const changes = changedFilesOf(props.events);
-  const plans = projectPlans(props.events);
-  const items = timelineItems(props.events);
+  const changes = useMemo(() => changedFilesOf(props.events), [props.events]);
+  const workers = useMemo(() => projectWorkers(props.events), [props.events]);
+  const todos = useMemo(() => todoProjection(props.events), [props.events]);
+  const evidence = useMemo(() => evidenceSummaryOf(props.events), [props.events]);
+  const plans = useMemo(() => projectPlans(props.events), [props.events]);
+  const items = useMemo(() => timelineItems(props.events), [props.events]);
+
+  const hasTasks = workers.length > 0 || (todos !== null && todos.items.length > 0);
+  const hasEvidence = evidence.artifacts.length > 0 || evidence.verifications.length > 0 || evidence.workerAcceptances.length > 0;
+
   // 没有数据的 Tab 一律不出现（不放假占位）；全空会话给一句诚实的引导。默认选中 = 第一个可用的。
   const available = [
     ...(changes.length > 0 ? [{ id: "changes" as const, label: "改动" }] : []),
+    ...(hasTasks ? [{ id: "tasks" as const, label: "任务" }] : []),
+    ...(hasEvidence ? [{ id: "evidence" as const, label: "证据" }] : []),
     ...(plans.length > 0 ? [{ id: "plan" as const, label: "计划" }] : []),
     ...(items.length > 0 ? [{ id: "timeline" as const, label: "时间线" }] : []),
   ];
-  const [tab, setTab] = useState<InspectorProps["initialTab"] | null>(
+  const [tab, setTab] = useState<InspectorTabId | null>(
     props.initialTab !== undefined && available.some((t) => t.id === props.initialTab) ? props.initialTab : null,
   );
   // 渲染期回落：数据面变化（切会话/数据消失）致选中项失效时，自动回到第一个可用——不留死选中。
   const selected = tab !== null && available.some((t) => t.id === tab) ? tab : (available[0]?.id ?? null);
+  const dockToggle = props.onTogglePane ?? props.onOpenPane;
+
   return (
-    <div className="isp">
+    <div
+      className="isp"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (document.querySelector(".pop-rd, [role='menu'][data-state='open'], [role='dialog'], [role='alertdialog']") !== null) return;
+        if (props.onClose === undefined) return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onClose();
+        const target = props.triggerRef?.current;
+        if (target && target.isConnected !== false) target.focus();
+      }}
+    >
       <div className="isp-head">
         <div className="isp-tabs" role="tablist" aria-label="检查器" aria-orientation="horizontal">
           {available.map((t, index) => (
@@ -138,6 +499,28 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
             >{t.label}</button>
           ))}
         </div>
+        {dockToggle !== undefined && (
+          <>
+            <button
+              type="button"
+              className="isp-add isp-dock-btn"
+              aria-label="停靠打开 Diff 窗格"
+              title="切换停靠 Diff 窗格"
+              onClick={() => dockToggle("changes")}
+            >
+              <GitCompare size={13} />
+            </button>
+            <button
+              type="button"
+              className="isp-add isp-dock-btn"
+              aria-label="停靠打开终端窗格"
+              title="切换停靠终端窗格"
+              onClick={() => dockToggle("terminal")}
+            >
+              <Terminal size={13} />
+            </button>
+          </>
+        )}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button className="isp-add" aria-label="打开窗格" title="打开窗格（文件 / 终端 / 浏览器 / 旁路…）"><Plus size={13} /></button>
@@ -150,8 +533,6 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
             ))}
           </DropdownMenu.Content>
         </DropdownMenu.Root>
-        {/* 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关闭」）：此前只有 ⌘⌥I 一条路，
-            鼠标用户把面板打开了却找不到出口。复用 .isp-add 的图标钮样式——同排同形，不新造一套。 */}
         {props.onClose !== undefined && (
           <button className="isp-add isp-close" aria-label="关闭检查器" title="关闭检查器（⌘⌥I）" onClick={() => { props.onClose?.(); }}>
             <X size={13} />
@@ -165,7 +546,28 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
         aria-labelledby={`${tabsId}-tab-${selected ?? available[0]?.id ?? "overview"}`}
         tabIndex={0}
       >
-        {selected === "changes" && <ChangesTab items={changes} onRestore={props.onRestore} />}
+        {selected === "changes" && (
+          <ChangesTab
+            items={changes}
+            {...(props.onRestore !== undefined ? { onRestore: props.onRestore } : {})}
+            {...(props.onOpenPane !== undefined ? { onOpenDiffPane: () => props.onOpenPane?.("changes") } : {})}
+          />
+        )}
+        {selected === "tasks" && (
+          <TasksTab
+            todos={todos}
+            workers={workers}
+            {...(props.onOpenPane !== undefined ? { onOpenTasksPane: () => props.onOpenPane?.("tasks") } : {})}
+          />
+        )}
+        {selected === "evidence" && (
+          <EvidenceTab
+            artifacts={evidence.artifacts}
+            verifications={evidence.verifications}
+            workerAcceptances={evidence.workerAcceptances as (WorkerPaneItem & { acceptance: DeliveryAcceptance })[]}
+            workspace={props.workspace ?? null}
+          />
+        )}
         {selected === "plan" && (
           <div className="isp-plan">
             {plans.map((p) => (
@@ -183,8 +585,6 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
         )}
         {selected === "timeline" && <TimelinePane items={items} onJump={props.onJump} />}
         {selected === null && (
-          // 空态只在三个 Tab 全空时出现（available 非空必有选中项）：后面的分支是永不触达的
-          // 死路，删——「按缺失 Tab 给具体状态」的落点在 available 的出现规则，不在这里。
           <div className="isp-empty">{STR.design.inspectorNoChanges}</div>
         )}
       </div>

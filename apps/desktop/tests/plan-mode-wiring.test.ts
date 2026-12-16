@@ -7,12 +7,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { IPC_PROTOCOL_VERSION } from "../../../src/main/ipc-protocol";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const repo = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 it("协议（现 v52）：RunRequest.planRequired 字段与 validator 保留，主进程两路透传不变", () => {
-  expect(IPC_PROTOCOL_VERSION).toBe(54);
+  expect(IPC_PROTOCOL_VERSION).toBe(55);
   const protocol = repo("../../../src/main/ipc-protocol.ts");
   expect(protocol).toContain("planRequired?: boolean;");
   const validator = repo("../../../src/main/run-request.ts");
@@ -29,7 +29,7 @@ it("renderer 不再有用户武装面：Composer 开关、设置默认值、按�
   expect(composer).not.toContain("planRequired");
   expect(composer).not.toContain("onPlanRequiredChange");
   expect(composer).not.toContain("plan-ctl");
-  const workbench = readRendererFile("state/workbench.ts");
+  const workbench = readAppSurface();
   expect(workbench).not.toContain("planOverride");
   expect(workbench).not.toContain("planRequiredRef");
   expect(workbench).not.toContain("changePlanRequired");

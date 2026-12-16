@@ -465,6 +465,31 @@ const stub = {
   // 工作区上下文上报：真接口回 {ok}；缺桩时兜底 {} 会让 renderer 读 r.ok === false
   // 而弹「工作区不可用，已清空窗口上下文」——画廊每张开机都带一条假错误（2026-10-25 修）。
   setWorkspaceContext: reply({ ok: true }),
+  ensureTempWorkspace: reply({ ok: true, workspace: "/tmp/demo-ws-temp", temporary: true }),
+  setPluginFeatureToggles: (entryIdOrReq, scopeArg, workspaceArg, togglesArg) => {
+    const packed = typeof entryIdOrReq === "object" && entryIdOrReq !== null ? entryIdOrReq : null;
+    const entryId = packed ? packed.entryId : entryIdOrReq;
+    const scope = packed ? packed.scope : scopeArg;
+    const workspace = packed ? packed.workspace : workspaceArg;
+    const toggles = packed ? packed.toggles : togglesArg;
+    return Promise.resolve({
+      ok: true,
+      record: {
+        entryId: String(entryId ?? "demo-plugin"),
+        manifestName: String(entryId ?? "demo-plugin"),
+        version: "1.0.0",
+        sha256: "1".repeat(64),
+        fingerprint: "1".repeat(32),
+        source: { kind: "local", sourcePath: "/tmp/cairn-plugin-fixtures/demo-plugin" },
+        scope: scope === "project" ? "project" : "user",
+        workspace: scope === "project" ? (workspace ?? "/tmp/demo-ws") : null,
+        enabled: true,
+        installedAt: "2026-10-28T00:00:00.000Z",
+        updatedAt: new Date().toISOString(),
+        ...(toggles && typeof toggles === "object" ? toggles : {}),
+      },
+    });
+  },
   addProject: (input) => { cairnProjectCalls.push({ kind: "addProject", input }); return Promise.resolve({ path: "/tmp/demo-ws", name: input?.name ?? "demo-ws" }); },
   relocateProject: (id, path) => {
     cairnProjectCalls.push({ kind: "relocateProject", id, path });

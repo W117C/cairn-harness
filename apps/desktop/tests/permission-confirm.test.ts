@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { permissionNeedsConfirm } from "../src/renderer/permission-labels";
 import { permissionConfirmCopy } from "../src/renderer/components/PermissionMenu";
+import { readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -29,7 +30,7 @@ describe("permissionNeedsConfirm：危险档才问", () => {
 
 describe("接线：命令面板 + ConfirmScrims", () => {
   it("workbench 只接线；use-permission-confirm 先置待确认态，确认前不落盘", () => {
-    const workbench = read("../src/renderer/state/workbench.ts");
+    const workbench = readAppSurface();
     const hook = read("../src/renderer/state/use-permission-confirm.ts");
     expect(workbench).toContain("permissionGuard.cycle(nextPermissionMode(mode));");
     expect(workbench).toContain("permissionGuard,");

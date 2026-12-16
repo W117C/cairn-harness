@@ -1,8 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
+import type { PluginFeatureToggles } from "../../../../../../src/main/plugin-install-registry";
 import {
   filterPluginRows,
   type PluginCapabilityCategory,
+  type PluginRowView,
 } from "../../derived/plugins";
 import {
   usePluginsMarketplace,
@@ -52,10 +54,12 @@ export interface PluginsWorkspaceProps {
   readonly mutationBlocked?: boolean;
   /** 打开设置·技能中心（插件里的技能分类 ≠ 独立技能；后者要去技能中心管理）。 */
   readonly onOpenSkills?: () => void;
+  readonly onError?: (message: string) => void;
 }
 
 export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Element {
   const { state } = props;
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const externalCategory = props.activeFilter !== undefined && CATEGORY_FILTERS.has(props.activeFilter as PluginCapabilityCategory)
     ? props.activeFilter as PluginCapabilityCategory
     : null;
@@ -79,9 +83,55 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
   const visibleRows = filterPluginRows(state.rows, state.query, effectiveCategory)
     .filter((row) => !favoriteOnly || row.favorite);
   const discoverRows = visibleRows.filter((row) => row.catalogEntry !== null);
+  const curatedSelectedEntry = state.selectedId !== null && state.catalog.curated !== undefined
+    ? state.catalog.curated.entries.find((entry) => entry.id === state.selectedId) ?? null
+    : null;
+  const curatedFallbackRow: PluginRowView | null = curatedSelectedEntry === null
+    ? null
+    : {
+        id: curatedSelectedEntry.id,
+        name: curatedSelectedEntry.name,
+        summary: curatedSelectedEntry.summary,
+        sourceKind: "catalog",
+        version: curatedSelectedEntry.version,
+        installed: state.installed.find((item) => item.manifestName === curatedSelectedEntry.id) ?? null,
+        runtime: state.runtime?.plugins.find((item) => item.name === curatedSelectedEntry.id) ?? null,
+        catalogEntry: curatedSelectedEntry,
+        capabilities: curatedSelectedEntry.capabilities,
+        state: "available",
+        favorite: state.favorites.has(curatedSelectedEntry.id),
+        warnings: [],
+        errors: [],
+      };
   const selected = state.selectedId === null
     ? null
-    : state.rows.find((row) => row.id === state.selectedId) ?? null;
+    : state.rows.find((row) => row.id === state.selectedId) ?? curatedFallbackRow;
+
+  const setPluginFeatureToggles = async (row: PluginRowView, toggles: PluginFeatureToggles): Promise<void> => {
+    const installed = row.installed;
+    if (installed === null) return;
+    setToggleError(null);
+    const workspace = installed.scope === "project" ? (installed.workspace ?? state.workspace ?? null) : null;
+    try {
+      const result = await window.agent.setPluginFeatureToggles(
+        installed.entryId,
+        installed.scope,
+        workspace,
+        toggles,
+      );
+      if (!result.ok) {
+        const message = result.error ?? "插件能力开关更新失败";
+        setToggleError(message);
+        props.onError?.(message);
+        return;
+      }
+      state.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setToggleError(message);
+      props.onError?.(message);
+    }
+  };
 
   const selectFilter = (id: string): void => {
     props.onFilter?.(id);
@@ -154,6 +204,14 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
           </div>
         )}
 
+        {toggleError !== null && (
+          <div className="plugin-inline-state plugin-inline-error" role="alert">
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>{toggleError}</span>
+            <button type="button" className="plugin-text-btn" onClick={() => { setToggleError(null); }}>关闭</button>
+          </div>
+        )}
+
         {state.installedStatus === "error" && (
           <div className="plugin-inline-state plugin-inline-error" role="alert">
             <AlertTriangle size={15} aria-hidden="true" />
@@ -199,6 +257,7 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
               rows={visibleRows}
               busy={busy}
               mutationBlocked={props.mutationBlocked === true}
+              onFeatureToggles={setPluginFeatureToggles}
             />
           )}
           {effectiveView === "updates" && (
@@ -232,6 +291,7 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
           onEnabled={(enabled) => state.setPluginEnabled(selected, enabled)}
           onUninstall={() => state.uninstallPlugin(selected)}
           onConfigure={(values) => state.configurePlugin(selected, values)}
+          onFeatureToggles={(toggles) => setPluginFeatureToggles(selected, toggles)}
           onImportLocal={(sourcePath) => { void state.importPlugin({ kind: "local", sourcePath }, state.workspace === null ? "user" : "project"); }}
         />
       ) : null}
@@ -261,6 +321,7 @@ export function PluginsDestination(props: {
       {...(props.mutationBlocked !== undefined ? { mutationBlocked: props.mutationBlocked } : {})}
       {...(props.className !== undefined ? { className: props.className } : {})}
       {...(props.onOpenSkills !== undefined ? { onOpenSkills: props.onOpenSkills } : {})}
+      onError={props.onError}
     />
   );
 }

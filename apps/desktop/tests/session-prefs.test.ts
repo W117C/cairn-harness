@@ -92,13 +92,11 @@ describe("applySessionModelPick（有会话 = 只落会话；主页 = 只落全�
 });
 
 // 接线哨兵：钩子/回调真的挂在生产路径上（纯函数与回调单测之外的另一半）。
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readAppSurface } from "./helpers/app-surface";
 it("workbench 调回读钩子；WorkbenchView 的换模型/换思考都落会话 sidecar", () => {
-  const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-  expect(read("../src/renderer/state/workbench.ts"))
+  const surface = readAppSurface();
+  expect(surface)
     .toContain("useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, force });");
-  const view = read("../src/renderer/panes/WorkbenchView.tsx");
-  expect(view).toContain("onModelChange={(registryId) => applySessionModelPick({");
-  expect(view).toContain("saveSessionPrefs(change.sessionId, { thinking: change.level }, activeWorkspace ?? undefined)");
+  expect(surface).toContain("onModelChange={(registryId) => applySessionModelPick({");
+  expect(surface).toContain("saveSessionPrefs(change.sessionId, { thinking: change.level }, activeWorkspace ?? undefined)");
 });

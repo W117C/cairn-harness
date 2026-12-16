@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "xlsx": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/index.mjs"]
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { UPDATE_CHECK_INTERVAL_MS, getAvailableUpdate, setAvailableUpdate, shouldCheckForUpdate, updateNoticeText } from "../src/renderer/state/update-notice";
+import { readAppSurface } from "./helpers/app-surface";
 
 const now = 1_800_000_000_000;
 type Result = Parameters<typeof updateNoticeText>[0];
@@ -33,7 +34,7 @@ describe("updateNoticeText", () => {
   });
 
   it("WorkbenchView 真调用 hook（不是死文件）", () => {
-    const view = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)), "utf8");
+    const view = readAppSurface();
     expect(view).toContain("useUpdateNotice(setLastNotice)");
   });
 });

@@ -5,12 +5,12 @@
 // 端到端由 interaction-smoke 用真实指针走：⌘K → 输入 → 选 src/main.ts → 预览到位。
 import { expect, it } from "vitest";
 import { ancestorDirsOf } from "../src/renderer/components/FilePane";
-import { readRendererFile } from "./helpers/app-surface";
+import { readAppSurface, readRendererFile } from "./helpers/app-surface";
 
 const palette = readRendererFile("components/CommandPalette.tsx");
 const filePane = readRendererFile("components/FilePane.tsx");
 const paneDock = readRendererFile("components/PaneDock.tsx");
-const workbench = readRendererFile("panes/WorkbenchView.tsx");
+const workbench = readAppSurface();
 
 it("ancestorDirsOf：只给父目录，顺序由浅到深；根目录文件返回空", () => {
   expect(ancestorDirsOf("README.md")).toEqual([]);
