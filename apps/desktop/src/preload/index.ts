@@ -23,6 +23,8 @@ const pushApi = {
   onMenu: (cb: (id: string) => void) => subscribe(PUSH_CHANNELS.onMenu, (v) => { cb(String(v)); }),
   // v21：完成通知点击（main 已聚焦窗口）；载荷形状由 renderer 侧校验，这里原样透传。
   onNotificationOpen: (cb: (p: unknown) => void) => subscribe(PUSH_CHANNELS.onNotificationOpen, cb),
+  // v58：设置落盘后的变更通知（只带 changed 键名；要值自己 getSettings）。
+  onSettingsChanged: (cb: (p: unknown) => void) => subscribe(PUSH_CHANNELS.onSettingsChanged, cb),
 };
 
 function subscribe(channel: string, cb: (v: unknown) => void): () => void {

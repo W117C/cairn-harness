@@ -54,6 +54,15 @@ export interface SessionProviderOptions {
   /** 逐请求思考档（质量档）：按当前 run 的事件决定规划/执行/返修各用哪档。
    *  给了就由它接管每一拍；`undefined` 回落 `thinking`；两者都不给 = 旧行为。 */
   thinkingPolicy?: NonNullable<Parameters<typeof createSessionProvider>[1]>["thinkingPolicy"];
+  /** 内核档位给的思考档（`--profile lean|deep` 且调用方没显式指定思考档时）。
+   *  优先级最低：`thinking` / `thinkingPolicy` 任一在场就由它们接管。
+   *  与 `thinking` 分开而不是直接复用，是为了让「谁决定的」在装配点一眼可见：
+   *  用户显式档位 > 质量档策略 > 内核档位。 */
+  kernelThinking?: ThinkingEffort;
+  /** `thinking` 是不是**用户显式给的**。缺省 false = 它只是 `validateThinkingEffort` 填的
+   *  模型缺省，档位的思考档应当压过它（否则 `deep` 档的「思考高」永远不会到达请求体：
+   *  `thinking` 从不为 undefined，条件 `thinking === undefined` 恒假）。 */
+  thinkingExplicit?: boolean;
   onPreCompact?: (trigger: "manual" | "auto") => Promise<void>;
   /** compaction 触发旋钮的注入面（自进化「提前压缩」偏置用，闭环 v2 · 批次 A4）：
    *  给了就透传给 SessionCompaction.config，覆盖缺省 ratio。缺省不传 = compaction
@@ -175,6 +184,9 @@ export function createProvider(
       // （toWorkerModel 会丢掉 ctxWindow，只有这一条真的落到 inputLimit 上）。
       ...(selection.modelExplicit ? { ctxWindow: selection.spec.ctxWindow } : {}),
       ...(sessionOptions.thinkingPolicy !== undefined ? { thinkingPolicy: sessionOptions.thinkingPolicy } : {}),
+      ...(sessionOptions.kernelThinking !== undefined && sessionOptions.thinkingExplicit !== true
+        ? { thinking: sessionOptions.kernelThinking }
+        : {}),
       transport,
       transportLabel: label,
       ...(sessionOptions.ephemeralUserTurn !== undefined ? { ephemeralUserTurn: sessionOptions.ephemeralUserTurn } : {}),

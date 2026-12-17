@@ -59,6 +59,8 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/components/settings/HooksSection.tsx",
   "src/renderer/components/settings/UsageSection.tsx",
   "src/renderer/components/settings/McpSection.tsx",
+  // 2026-12-17 内核档位设置段（文案全部走 STR.kernel，源文不写裸中文）。
+  "src/renderer/components/settings/KernelSection.tsx",
 ];
 
 function stripComments(src: string): string {

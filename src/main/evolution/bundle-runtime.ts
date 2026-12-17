@@ -1,0 +1,80 @@
+// SEMA 模块包的**运行面装载**（账本 → 模型可调用工具）。
+//
+// 与 `activation-host.ts` 的分工：
+//  · 那边管 content-pack（提示词正文）与收束缝的观察样本；
+//  · 这边管 tool 包（可执行工具）。两处共用同一个 `openEvolutionRegistry` 开口，
+//    于是「账本读不动」的降级语义只有一份。
+//
+// 纪律（与 plugins 那一套逐条对齐）：
+//  · 零 `modules/` = 零行为：不建目录、不碰工具面；
+//  · 只有账本上**已激活**且**权限足够**（`shell.exec`）的 tool 包才进模型面；
+//  · 单包失败隔离：一个坏包只影响自己，其余照常；
+//  · 拒载项**逐条点名**（不是静默跳过）——「装了但没生效」必须看得见原因。
+import { openEvolutionRegistry } from "./activation-host";
+import { RuntimeLoader, type LoadedTool } from "./canary";
+import { executableToolsFromLoaded } from "./bundle-tools";
+import type { Tool } from "../../tools/base";
+import { TOOLS } from "../../tools";
+import { gatedBundleTool } from "../tool-gates";
+
+/** 模型可见描述：说清「这是模块包」，并给出包 id（审计时能回指账本）。 */
+export function bundleToolDescription(name: string): string {
+  return "模块包工具（SEMA bundle，运行在独立子进程 + 沙箱里）：" + name +
+    "。参数由包自己定义，见包的 manifest/文档；stdout 一行 JSON {ok, output}。";
+}
+
+/** 装载一个工作区里所有已激活的 tool 包。零 modules/ ⇒ 空数组（零行为）。 */
+export async function loadExecutableBundleTools(workspace: string): Promise<Tool[]> {
+  const opened = await openEvolutionRegistry(workspace);
+  if (opened.kind === "absent") return [];
+  if (opened.kind === "broken") {
+    console.warn(
+      "[bundles] 账本读不动（" + opened.detail + "）——本链跳过装载"
+        + "（不是没有包：盘上可能装着包，是这本账读不动；先修账，工具会自动回来）",
+    );
+    return [];
+  }
+  const { registry, index } = opened;
+  const loader = new RuntimeLoader(registry);
+  const loaded: LoadedTool[] = [];
+  for (const [id, entry] of Object.entries(index.bundles).sort(([a], [b]) => a.localeCompare(b))) {
+    if (entry.kind !== "tool" || entry.active === undefined) continue;
+    try {
+      const bundle = await loader.load(id);
+      if (bundle.kind === "tool") loaded.push(bundle);
+    } catch (err) {
+      console.warn("[bundles] " + id + " 装载失败，跳过（不等于没有这个包）: " + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+  if (loaded.length === 0) return [];
+  // 权限面从账本已定格的记录取（不是从盘上 manifest 重读）：账本才是「注册时定格」的事实源。
+  const { tools, refused } = executableToolsFromLoaded(
+    loaded,
+    (id, version) => index.bundles[id]?.versions[version]?.permissions ?? [],
+    workspace,
+  );
+  for (const r of refused) {
+    console.warn("[bundles] " + r.id + "@" + r.version + " 拒载：" + r.reason);
+  }
+  return tools;
+}
+
+/** 把模块包工具装进统一执行表（与 `installPluginTools` 同一种装/摘纪律）。
+ *  返回注入名清单，调用方在 run 收束时逐名摘除（零残留）。 */
+export function installBundleTools(tools: readonly Tool[]): string[] {
+  const table = TOOLS as unknown as Record<string, Tool>;
+  const injected: string[] = [];
+  for (const tool of tools) {
+    const name = String(tool.name);
+    // 与内建/插件同名 ⇒ 不覆盖（内建优先；同名冲突要出声，不能静默顶掉）。
+    if (Object.hasOwn(table, name)) {
+      console.warn("[bundles] 工具名与既有工具冲突，已跳过注入:", name);
+      continue;
+    }
+    // **必须过权限门**：loop 的执行路径是 `TOOLS[name].run(...)`，不经过 `gatedTool`。
+    // 插件面安全是因为它进表前已被 `gatedMcpTool` 包了一层；模块包同理，裸进表就是绕过四档权限。
+    table[name] = gatedBundleTool(tool);
+    injected.push(name);
+  }
+  return injected;
+}

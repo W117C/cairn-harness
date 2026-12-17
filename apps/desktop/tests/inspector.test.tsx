@@ -238,3 +238,71 @@ describe("检查器响应式 effect（评审修）", () => {
     expect(fn).toContain("}, []);");
   });
 });
+
+describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
+  const face = {
+    toolFace: "aaaaaaaaaaaaaaaa",
+    toolNames: ["grep", "read_file"],
+    pluginFace: "bbbbbbbbbbbbbbbb",
+    plugins: ["office@cccccccccccccccc"],
+    settingsFace: "dddddddddddddddd",
+    settings: {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      kernelProfile: "deep",
+      kernelMaxSteps: "120",
+      kernelThinking: "high",
+      kernelAutoVerifyRepair: "true",
+      kernelDeliveryRepair: "true",
+      kernelCompactionRatio: "0.7",
+    },
+    appVersion: "0.2.0",
+    protocolVersion: 90,
+    toolSpecChars: 4321,
+    kernelReason: "auto:deep-hint",
+  };
+  const withFace = [
+    ...events,
+    { type: "session_meta_update", patch: {}, runtimeFace: face, ts: 1700 },
+  ] as unknown as AgentEvent[];
+
+  it("有面 ⇒ 多出内核 Tab；点开后逐项显示档位/步数/工具面/行号", () => {
+    const html = renderToStaticMarkup(<Inspector events={withFace} initialTab="kernel" />);
+    expect(html).toContain(">这一轮的内核档位<");
+    expect(html).toContain("deep");
+    // 选档依据翻成人话（不是把 auto:deep-hint 原样甩给用户）。
+    expect(html).toContain("出现多阶段/重构类动词，自动选深度档");
+    expect(html).toContain("120");
+    expect(html).toContain("high");
+    expect(html).toContain("2 把");
+    expect(html).toContain("4321");
+    expect(html).toContain("deepseek-chat");
+    expect(html).toContain("#12");
+  });
+
+  it("没有面 ⇒ 不摆内核 Tab（无数据不占位）；旧会话不显示假 0", () => {
+    const html = renderToStaticMarkup(<Inspector events={events} />);
+    expect(html).not.toContain(">这一轮的内核档位<");
+  });
+
+  it("坏形状 ⇒ Tab 在，正文说清哪一行读不动（不静默当没记录）", () => {
+    const bad = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: { toolFace: 1 }, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={bad} initialTab="kernel" />);
+    expect(html).toContain("读不动");
+    expect(html).toContain("第 12 行");
+  });
+
+  it("工具规格字符数缺席 ⇒ 显示「未记录」，不显示 0", () => {
+    const { toolSpecChars: _drop, ...noChars } = face;
+    const eventsNoChars = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: noChars, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsNoChars} initialTab="kernel" />);
+    expect(html).toContain("未记录");
+    expect(html).not.toMatch(/工具规格字符数<\/span><span class="isp-v">0</);
+  });
+});

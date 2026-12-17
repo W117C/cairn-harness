@@ -192,6 +192,21 @@ export function formatReplay(events: readonly AgentEvent[]): string {
       case "usage":
         detail = `tokens in=${String(e.inputTokens)} out=${String(e.outputTokens)}`;
         break;
+      case "session_meta_update": {
+        // 审计面：这一行要么带了运行时面，要么只带判据/元数据补丁。两种都要说得出口——
+        // 「本行不做摘要」会让回放里最关键的一行看起来像噪声。
+        const face = (e as { runtimeFace?: { toolNames?: unknown[]; toolSpecChars?: number } }).runtimeFace;
+        if (face !== undefined) {
+          const n = Array.isArray(face.toolNames) ? face.toolNames.length : 0;
+          detail = "运行时面：工具 " + String(n) + " 把" +
+            (typeof face.toolSpecChars === "number" ? " · 规格 " + String(face.toolSpecChars) + " 字符" : "") +
+            "（`cairn --replay` 末尾与当前面对照）";
+          break;
+        }
+        const keys = Object.keys((e as { patch?: Record<string, unknown> }).patch ?? {});
+        detail = keys.length === 0 ? "（会话元数据补丁：空）" : "会话元数据补丁：" + keys.join(", ");
+        break;
+      }
       default:
         detail = "（" + (e as { type: string }).type + "：本行不做摘要）";
         break;

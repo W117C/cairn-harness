@@ -14,6 +14,53 @@
 
 ### 新增
 
+- **内核档位（运行起点选版）**：`lean` / `standard` / `deep` 三档只覆盖一组有界参数
+  （步数帽、思考档、返修开关、压缩触发线），loop 语义/事件模型/权限层不动。选档是纯函数：
+  显式 `--profile` > 质量档（deep）> 任务形状判据（只读短问答 lean、长文/多阶段动词 deep、其余 standard）。
+  `standard` 与引入前的产品缺省逐项相同 ⇒ 不选档 = 零行为变化；档位只能把返修加上，不能摘掉用户显式打开的开关。
+  档位 id 与参数进运行时面指纹，回放时逐项点名漂移。新增 `tests/kernel-profile.test.ts`。
+- **内核档位落到桌面 + 选档依据可解释**：设置页新增「运行内核」分区（自动/精简/标准/深度），
+  每档直接读 `KERNEL_PROFILES` 的参数（步数/思考/返修/压缩/工具面），不抄第二份数字；
+  单键直写 `kernelProfile`，下一轮生效。检查器新增「内核」Tab，逐项显示这一轮实际按哪张面跑。
+  自动档同时记录**选档依据**（`explicit` / `quality` / `auto:long-task` …）进运行时面印章：
+  它不参与指纹、不产生漂移，只让 `cairn --replay` 与界面都能回答「为什么自动选了这一档」；
+  旧日志没有该字段时显示「未记录」，不折成缺省。
+- **修复：`deep` 档的思考档此前从未到达请求体**。装配条件写的是「只有 `thinking` 缺席才用档位」，
+  而生产入口总会把「用户值 ?? 模型缺省」填进 `thinking` ⇒ 条件恒假，日志里记着
+  `kernelThinking=high` 而请求体一个 `reasoning_effort` 都没有。现在用一枚显式标记区分
+  「用户说过」与「我们替它填了缺省」：用户显式档 > 质量档策略 > 内核档位 > 模型缺省。
+  档位给的档还会按模型能力**只降不升**地夹取（模型只收 low/medium 时不会因为档位写 high 而报错）；
+  一档都不支持就不指定，保持模型缺省。`tests/kernel-thinking-wiring.test.ts` 用假 fetch 截请求体判字节。
+- **投影热路径快 2 个数量级（同一负载、逐字节等价）**：`createContextProjector` 的 `finalize()` 由
+  「每步深拷贝整份消息树 + 三道全量收束扫描」改为「数组浅拷贝 + 边 push 边判干净，脏了才走全量收束」。
+  主循环（`loop.ts`）与会话 provider（`session-provider.ts`）改为跨步/跨轮复用折叠器；
+  `replayIncremental` 的新数组经 `syncAppendOnly()` 并进稳定数组，前缀按对象身份校验。
+  实测（`scripts/perf-baseline.ts`，N 跑取中位）：1602 事件 / 400 步 131.5ms → 0.7ms（**192×**）；
+  6402 事件 / 1600 步 2055.9ms → 4.2ms（**492×**）；16002 / 4000 步与 32002 / 8000 步同口径实测
+  851× / 657×（同一探针在优化前是 2.2× / 2.1×）。峰值堆（`outputs/perf/mem.ts`）2000 步 3.9MB → ~0MB、
+  8000 步 15.4MB → ~0MB。**口径**：这是「每步把事件流折叠成模型消息」这一组件的基准，不是端到端
+  任务耗时（后者由模型延迟主导）。最终投影与 `projectContext` 逐字节相同；并行调用/乱序结果/重复结果/
+  无主回执/夹心正文/尾部未答调用六种形状有逐字节差分判卷（`tests/projection-invariant.test.ts`）。
+- **性能基线尺**：`node --import tsx scripts/perf-baseline.ts`（N≥5 取中位，量 replay、增量重放冷热、
+  projectContext、增量投影、listSessions），输出含「增量=全量逐字节」自检。
+- **运行时面指纹（动态加载的可重放底座）**：每次 run 在模型请求发出前记录「这一轮按哪张面跑」——
+  工具面、插件面（内容指纹）、影响行为的配置键、应用版本与事件协议版本，压成稳定指纹。
+  写两处：**事件流**（`session_meta_update.runtimeFace`，紧跟 `user_message` 之后，随日志重放/分叉/压缩）
+  与 sidecar `.agent/runtime-faces/<sessionId>.json`（派生视图）。provider/model 记**实际拨号**值
+  （CLI 旗标、环境变量、自进化便宜档偏置都会改实际选择）。指纹不含绝对路径、毫秒时间戳与进程 id。
+- **回放审计**：`cairn --replay <id>` 末尾打「运行时面对照」——应用版本、事件协议版本、当前配置面
+  逐键点名（如 `mode=default→read-only`）；**未记录 / 读不动（带行号）/ 与当前一致或漂移**三态分得开，
+  没漂移也出声。刻意**不重算工具面**：回放时没有当时的插件运行时 / CLI 的 `omitTools` / Bot 白名单，
+  重算必然不同，那是回放器的局限而不是用户换了工具（口径见 `src/agent/runtime-face-report.ts`）。
+  新增 `runtime-face-check` 门（RF1–RF9）。
+- **配置热加载**：`SettingsStore.subscribe()` 在每次真正落盘后通知 `{before, after, changed}`（写路径通知，
+  不用 `fs.watch`）；没改变值的写（layout 每帧重写同一份）不触发通知。生效边界是下一个 run 起点，
+  在途 run 行为不变。桌面端 v58 把它接到推送 `onSettingsChanged`（只带 changed 键名、不带值）：
+  主窗改主题后弹出窗即时跟随（此前弹出窗只读一次挂载时的值）。
+- **模块包工具可执行**：SEMA 账本里已激活的 `tool` 包现在真的能进模型面并被调用——在独立子进程 +
+  macOS Seatbelt 沙箱里执行，必须声明 `shell.exec` 才可跑，网络缺省断网（`net.fetch` 才放行）；
+  stdin/stdout 各一行 JSON（`{tool,args,workspace}` → `{ok,output}`）。协议违约、超时、非零退出如实报；
+  拒载项逐条点名；模型可见名为 `bundle_<id>`，与内建工具、MCP scoped 名一眼可分。
 - **执行与交付验收分离**：桌面任务窗格把子任务的执行终态（执行完成/执行失败）与交付验收
   （交付通过/交付未通过/交付过期/交付未验证）分开显示；`agent_result` 携带 `acceptance` 字段，
   写型子代理只有在未改动文件或验证证据为 `verified` 时才通过，`failed`/`stale`/`absent` 均不算

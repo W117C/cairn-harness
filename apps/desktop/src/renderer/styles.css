@@ -2278,6 +2278,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .ss-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ss-opt-title { font-size: var(--fs-body-md); color: hsl(var(--text-000)); }
 .ss-opt-desc { font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+.ss-opt-meta { font-size: var(--fs-caption-2xs); color: hsl(var(--text-500)); line-height: 1.6; overflow-wrap: anywhere; }
 .ss-opt-warn { font-size: var(--fs-caption-xs); color: hsl(var(--color-risk-ink)); }
 .ss-opt.on { border-color: hsl(var(--accent-brand) / 55%); background: hsl(var(--accent-brand) / 10%); }
 .ss-opt.danger { border-color: hsl(var(--color-danger) / 35%); }
@@ -2796,6 +2797,21 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 .isp-plan-item { padding: var(--space-sm) 4px; border-bottom: 1px solid var(--hairline); }
 .isp-plan-goal { font-size: var(--fs-caption-md); color: hsl(var(--text-000)); line-height: 1.6; }
 .isp-plan-meta { display: flex; align-items: center; gap: var(--space-xs); margin-top: 6px; }
+/* 内核 Tab（2026-12-17）：运行时面的只读键值读数。窄右栏里键列贴内容、值列可换行；
+   「未记录」用弱色，不与真值同权。 */
+.isp-kernel { display: flex; flex-direction: column; gap: var(--space-md); }
+.isp-kernel .isp-section { display: flex; flex-direction: column; gap: 2px; }
+.isp-kernel .isp-section-title { font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); padding: 2px 4px 4px; }
+.isp-kv { display: flex; align-items: baseline; gap: var(--space-sm); padding: 3px 4px; min-width: 0; }
+.isp-kv + .isp-kv { border-top: 1px solid var(--hairline); }
+.isp-k { flex: 0 0 84px; min-width: 0; font-size: var(--fs-caption-sm); color: hsl(var(--text-400)); }
+.isp-v { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: var(--fs-caption-sm); color: hsl(var(--text-000)); overflow-wrap: anywhere; }
+.isp-v.muted { font-family: inherit; color: hsl(var(--text-500)); }
+.isp-more { padding: 4px; }
+.isp-more > summary { list-style: none; cursor: pointer; font-size: var(--fs-caption-xs); color: hsl(var(--accent-control-text)); }
+.isp-more > summary::-webkit-details-marker { display: none; }
+.isp-more[open] > summary { margin-bottom: 6px; }
+.isp-names { font-family: var(--mono); font-size: var(--fs-caption-2xs); color: hsl(var(--text-300)); line-height: 1.7; overflow-wrap: anywhere; }
 /* 窗格区（开了窗格时在检查器下方；组件与数据面照旧 PaneDock） */
 .pane-dock-zone { flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--hairline-strong); display: flex; flex-direction: column; animation: panel-in var(--t-fast); }
 

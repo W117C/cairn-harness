@@ -1049,7 +1049,7 @@ export function AboutSection(props: {
           </div>
         </SettingsRow>
       )}
-      <SettingsRow label="偏好备份" desc="只含主题、字号、权限档、预算与开关；模型、项目路径、会话不进备份。">
+      <SettingsRow label="偏好备份" desc="只含主题、字号、权限档、内核档位、预算与开关；模型、项目路径、会话不进备份。">
         <div className="ss-inline">
           <button type="button" className="mini-btn" disabled={prefBusy} onClick={() => { void exportPreferences(); }}>
             导出偏好…

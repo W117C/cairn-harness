@@ -174,6 +174,34 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     expect(r.stderr).toContain("会话不存在：nope");
   });
 
+  it("--replay 末尾打运行时面对照：新会话有面（工具数 / 规格字符），旧日志如实说未记录", async () => {
+    const ws = mkws();
+    // 真跑一轮（离线 demo）⇒ loop 在 user_message 之后落一条 session_meta_update.runtimeFace。
+    const ran = cli(ws, ["--provider", "demo", "--mode", "auto", "--session", "face1", "修一下 todo 的计数"]);
+    expect([0, 1], "demo 剧本允许失败 ⇒ 只拒用法错 2").toContain(ran.status);
+    const lines = readFileSync(join(ws, ".agent", "sessions", "face1.jsonl"), "utf8").split("\n").filter(Boolean);
+    expect(JSON.parse(lines[0]!) as { type?: string }).toMatchObject({ type: "user_message" }); // 任务行必须在最前
+    expect(lines[1]).toContain("runtimeFace");
+    const r = cli(ws, ["--replay", "face1"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("运行时面（这一轮按哪张面跑）");
+    expect(r.stdout).toMatch(/工具 \d+ 把 · 规格 \d+ 字符/);
+    // 档位与选档依据也要出声：回放最常问的就是「当时为什么用这套预算」。
+    expect(r.stdout).toContain("内核档位：standard");
+    expect(r.stdout).toContain("依据：auto:default");
+    // 这一轮用的是 CLI 的 `--mode auto`，而设置文件里是缺省 default ⇒ 回放要如实点名这处漂移
+    // （面记的是「实际生效值」，不是设置里的偏好）。
+    expect(r.stdout).toContain("与当前不一致");
+    expect(r.stdout).toContain("mode=auto→default");
+
+    // 旧日志（没有面）→ 明说「未记录」，不折成「空面」也不静默。
+    const old = await seedSession(ws, "oldlog", 1);
+    const ro = cli(ws, ["--replay", "oldlog"]);
+    expect(ro.status).toBe(0);
+    expect(ro.stdout).toContain("未记录");
+    expect(readFileSync(old, "utf8")).not.toContain("runtimeFace");
+  });
+
   it("--fork：前缀逐字节一致 + session_meta.branch_of + 源会话 sha256 不变 + 新会话继续追加", async () => {
     const ws = mkws();
     const src = await seedSession(ws, "seed2", 2);

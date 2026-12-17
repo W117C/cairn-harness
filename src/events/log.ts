@@ -288,7 +288,8 @@ export async function replay(path: string, untilEventId?: string): Promise<Agent
 // 坏行裁决与 replay 同一条（共用 midBadLineError）：**尾坏可容、非尾坏必炸**，且「当时在尾部」
 // 不是永久豁免——崩溃留下的半行会被下一次 append 粘成一条完整的坏行，此后再追加就成了中段坏行；
 // 那时 replay 会抛，增量若继续静默跳过，缓存下标就与 1-based 行号错位（正是 S1-4 要防的）。
-// 投影本身仍是每轮全量（O(n)），增量折叠需处理 compaction 失效语义——收口留位第三批。
+// 投影侧的增量折叠已由 `createContextProjector` + `syncAppendOnly` 落地（session-provider 跨轮复用）：
+// 只有「追加窗口含 compaction/verify/user_message 等改写投影元数据的事件」或「日志被重建」时才全量重建。
 const replayCache = new Map<string, ReplayCacheEntry>();
 /** line = 已消费的完整行数（下一批第 i 行的绝对行号 = line + i + 1）；
  *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */

@@ -346,7 +346,15 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
   return {
     name,
     async run(args, ctx) {
-      const s = D().currentSession();
+      // 装配根未注入 = 工具门没接线。`gatedTool` 那一侧直接抛（装配错误要炸出来）；
+      // 模块包是**运行期才出现**的面，抛出去会被 loop 的 catch 折成一句工具失败——
+      // 这里显式返回 deny，让「门没接线」在事件流里是一条可读的拒绝，而不是一条异常文案。
+      let s: GateSession | null;
+      try {
+        s = D().currentSession();
+      } catch {
+        return denied(name, "default", "工具门未接线（fail-closed）");
+      }
       if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
       const info = rt.mcpTools.get(name);
       if (!info) return denied(name, s.autonomy.mode, "插件工具已停用或未注册");
@@ -410,6 +418,78 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
         ? { ok: false, output: "[cancelled] 会话已取消，工具没有执行" }
         : await rt.mcp.callTool(info.plugin, info.server, info.name, args, ctx.signal);
       return { ok: res.ok, output: res.output, gate: gateMeta } as ToolResultWithAudit;
+    },
+  };
+}
+
+/** SEMA 模块包工具的权限门（与 `gatedMcpTool` 同形，共用同一套 `evaluate` + 审批流）。
+ *
+ *  为什么必须有这一层：模块包工具进的是统一执行表 `TOOLS`，而 loop 的执行路径是
+ *  `opts.tools ?? TOOLS` → `tool.run(...)`——**不经过 `gatedTool`**。插件面之所以安全，
+ *  是因为它进表前已经被 `gatedMcpTool` 包了一层；模块包若不包，就是一条绕过四档权限的裸执行面。
+ *
+ *  判据与 MCP 面逐条对齐：未登记工具名 ⇒ `evaluate` 落 `L4-mcp-unannotated` ⇒ ask（交互出卡、
+ *  无人值守 fail-closed）；安全模式 gate 同样覆盖；`gate` 留痕照落（loop 从它派生 auto）。
+ *  包本身的权限声明（`shell.exec` / `net.*`）在**装载期**已裁决过一次，这里管的是**每次调用**。 */
+export function gatedBundleTool(original: Tool): Tool {
+  const name = String(original.name);
+  return {
+    name,
+    async run(args, ctx) {
+      // 装配根未注入 = 工具门没接线。`gatedTool` 那一侧直接抛（装配错误要炸出来）；
+      // 模块包是**运行期才出现**的面，抛出去会被 loop 的 catch 折成一句工具失败——
+      // 这里显式返回 deny，让「门没接线」在事件流里是一条可读的拒绝，而不是一条异常文案。
+      let s: GateSession | null;
+      try {
+        s = D().currentSession();
+      } catch {
+        return denied(name, "default", "工具门未接线（fail-closed）");
+      }
+      if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
+      // 安全模式 gate：写向工具强制审批。模块包工具一律按写向处理——它执行的是本机代码，
+      // 没有「只读」这种声明（manifest 里只有权限词，没有 readOnlyHint）。
+      if (process.env.M1E_SAFE_MODE === "gate") {
+        const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
+        if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
+        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：模块包工具强制审批", risk: "none", signal: ctx.signal });
+        if (gateR.outcome !== "approved") {
+          return deniedByAsk(name, s.autonomy.mode, gateR.reason,
+            modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
+        }
+      }
+      // 未登记工具名 ⇒ evaluate 落 L4-mcp-unannotated ⇒ ask（与 MCP 未注解工具同一口径）。
+      const d = evaluate(name as ToolName, args, s.autonomy);
+      const aMode = s.autonomy.mode;
+      if (d.verdict === "deny") return denied(name, aMode, d.reason, { ...gateBase(d, aMode), verdict: "denied" });
+      let manualScope: AskScope | undefined;
+      if (d.verdict === "ask") {
+        if (!s.askGate) return denied(name, aMode, "非交互模式（fail-closed）：" + d.reason, { ...gateBase(d, aMode), verdict: "unattended" });
+        const breakerTip = downgradeSuggestion(s.autonomy);
+        const r = await s.askGate.request(name, args, {
+          reason: withSkillAllowNote(name, d.reason),
+          risk: d.risk,
+          riskReasons: d.riskReasons,
+          signal: ctx.signal,
+          ...(breakerTip !== null ? { tierWarning: breakerTip } : {}),
+        });
+        if (r.outcome !== "approved") {
+          if (d.risk === "critical") noteCriticalDenial(s.autonomy);
+          return deniedByAsk(name, aMode, r.reason,
+            { ...gateBase(d, aMode), verdict: r.reason === "unattended" ? "unattended" : r.reason === "timeout" ? "timeout" : "rejected" });
+        }
+        manualScope = r.scope;
+        noteManualDecision(s.autonomy);
+      } else if (d.auto?.source === "session_scope") {
+        noteScopeApproval(s.autonomy);
+      }
+      const gateMeta: GateMeta = d.verdict === "ask"
+        ? { ...gateBase(d, aMode), verdict: "approved", ...(manualScope !== undefined ? { scope: manualScope } : {}) }
+        : { ...gateBase(d, aMode), verdict: "auto-approved" };
+      if (ctx.signal?.aborted) {
+        return { ok: false, output: "[cancelled] 会话已取消，工具没有执行", gate: gateMeta } as ToolResultWithAudit;
+      }
+      const res = await original.run(args, ctx);
+      return { ...res, gate: gateMeta } as ToolResultWithAudit;
     },
   };
 }

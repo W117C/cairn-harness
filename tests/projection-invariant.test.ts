@@ -280,6 +280,64 @@ describe("B9 跨轮增量投影", () => {
     expect(JSON.stringify(createContextProjector(events).finalize())).toBe(JSON.stringify(projectContext(events)));
   });
 
+  /* 快路径（`finishDirty` 粘滞判据）的差分判卷：干净历史跳过三道收束闸，脏历史走原路。
+     这一组专门喂**最容易判错**的形状——并行调用、乱序结果、重复结果、夹心正文、无主回执。
+     任何一格判错，快路径交出的投影就与全量收束不同，下面的逐字节比对会立刻红。 */
+  it.each([
+    {
+      label: "并行调用、结果按声明顺序到达（干净 ⇒ 快路径）",
+      events: [
+        user("t"),
+        { type: "tool_call", id: "p1", name: "read_file", args: { path: "a" } },
+        { type: "tool_call", id: "p2", name: "read_file", args: { path: "b" } },
+        result("p1", "A"), result("p2", "B"),
+      ],
+    },
+    {
+      label: "并行调用、结果乱序到达（收束闸会重排 ⇒ 必须判脏）",
+      events: [
+        user("t"),
+        { type: "tool_call", id: "p1", name: "read_file", args: { path: "a" } },
+        { type: "tool_call", id: "p2", name: "read_file", args: { path: "b" } },
+        result("p2", "B"), result("p1", "A"),
+      ],
+    },
+    {
+      label: "同一次调用两个结果（merge ⇒ 必须判脏）",
+      events: [user("t"), call("x"), result("x", "ack"), result("x", "report")],
+    },
+    {
+      label: "无主回执（demote ⇒ 必须判脏）",
+      events: [user("t"), call("x"), result("x-sup1", "派生报告")],
+    },
+    {
+      label: "调用与结果之间夹正文（close 要重排 ⇒ 必须判脏）",
+      events: [user("t"), call("x"), { type: "assistant_message", content: "中间说一句" }, result("x", "ok")],
+    },
+    {
+      label: "尾部未答调用（close 要补说明 ⇒ 必须判脏）",
+      events: [user("t"), call("x")],
+    },
+    {
+      label: "干净的一对一往返（快路径）",
+      events: [user("t"), call("x"), result("x", "ok"), user("next"), call("y"), result("y", "ok2")],
+    },
+  ])("快路径与全量收束逐字节同形：$label", ({ events }) => {
+    const fast = createContextProjector(events as AgentEvent[]).finalize();
+    const full = projectContext(events as AgentEvent[]);
+    expect(JSON.stringify(fast)).toBe(JSON.stringify(full));
+    // 再钉一次「逐格 push 后 finalize」与「构造时全量折叠」同形（增量窗口上的同一判据）。
+    const all = events as AgentEvent[];
+    const live: AgentEvent[] = all.slice(0, 1);
+    const projector = createContextProjector(live);
+    for (let i = 1; i < all.length; i++) {
+      // 折叠器的契约是「同一数组原地追加」：把下一条推进 live，再 push 它的下标。
+      live.push(all[i] as AgentEvent);
+      projector.push(i);
+    }
+    expect(JSON.stringify(projector.finalize())).toBe(JSON.stringify(full));
+  });
+
 /** B9 差分判卷：全量重投影与跨轮增量折叠在每一个窗口上都必须逐字节同形。
  *  反证人不是「两段都非空」：折叠器一旦漏了失效语义（compaction / verify_result / 声明 / 回缩），
  *  下面的逐窗口比对会立刻拿到一份和 projectContext 不同的上下文。 */

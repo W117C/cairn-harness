@@ -37,6 +37,8 @@ import { NetworkSection } from "./settings/NetworkSection";
 import { MigrationSection } from "./settings/MigrationSection";
 import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
+import { KernelSection } from "./settings/KernelSection";
+import { KERNEL_PROFILES } from "../../../../../src/agent/kernel-profile";
 import { SETTINGS_PAGE_ORDER, SECTIONS, filterSections, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
 import { STR } from "../strings";
@@ -62,6 +64,7 @@ const PAGE_SECTION_IDS = new Set<string>(SETTINGS_PAGE_ORDER);
 const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact">> = {
   general: "single",
   personalization: "single",
+  kernel: "single",
   subagents: "compact",
   mcp: "table",
   hooks: "compact",
@@ -538,6 +541,16 @@ export function SettingsPanel(props: {
             </SettingsPage>
           )}
 
+          {section === "kernel" && settings !== null && (
+            <SettingsPage title={sectionLabel("kernel")} desc={STR.kernel.pageDesc}>
+              <KernelSection
+                settings={settings}
+                profiles={KERNEL_PROFILES}
+                onSave={(key, value) => { void saveSettingKey(key, value); }}
+              />
+            </SettingsPage>
+          )}
+
           {section === "subagents" && settings !== null && (
             <SettingsPage title={sectionLabel("subagents")}>
               <SubagentsSection enabled={settings.subagentTools}
@@ -614,6 +627,8 @@ export function SettingsPanel(props: {
           {/* 高级段（2026-10-18 补）：这些字段此前一直在 settings 里生效却没有开关。
               走 saveKey 单键直写（不走 panelPatch 白名单——那份白名单与其判卷口径保持原样，
               与 saveCtrlTab 同一条路）。 */}
+          {/* 运行内核（2026-12-17）：档位偏好只在下一轮 run 起点生效；数据面直接用
+              `KERNEL_PROFILES`，不在这里抄第二份步数/压缩线。 */}
           {section === "advanced" && settings !== null && (
             <SettingsPage title={sectionLabel("advanced")}>
               <AdvancedSection settings={settings} onSaveKey={saveSettingKey} />

@@ -598,6 +598,13 @@ const host = createKernelHost({
   },
 });
 
+// v58：设置落盘 → 广播给所有窗口（`SettingsStore.subscribe` 的写路径通知，不用 fs.watch）。
+// 在此之前，弹出窗只在挂载时读一次主题：主窗改了主题，独立窗格窗口不会跟。
+// 生效边界照 ADR 0010 §4：界面偏好即时；行为开关下一个 run 起点——在途 run 不受影响。
+store().subscribe((change) => {
+  broadcastToWindows(PUSH_CHANNELS.onSettingsChanged, { changed: change.changed });
+});
+
 // v5 terminal 窗格：PTY 宿主（推送用与 kernel host 同一广播面）。退出时 killAll 不留孤儿 shell。
 const terminalHost = new TerminalHost((e) => {
   broadcastToWindows(

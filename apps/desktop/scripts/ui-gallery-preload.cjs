@@ -110,6 +110,8 @@ const SETTINGS = {
   // 字号档 / 尺寸档同理缺不得：真主进程装载时会把非法值兜回 md/2（settings.ts:282·284），
   // 夹具缺这两个键会让设置·通用页的两排分段控件**一档都不亮**（分段控件自查当场红）。
   textSize: "md", uiSize: "2",
+  // 内核档位（2026-12-17）：缺键会让「运行内核」四档一档都不亮（与真 DEFAULT_SETTINGS 同源）。
+  kernelProfile: "auto",
   // 个性化（2026-11-05）：迁移/个性化两页都读这一格；缺键会让「已保存」回读成 undefined。
   customInstructions: "",
 };

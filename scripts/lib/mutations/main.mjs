@@ -903,6 +903,31 @@ export const MUTATIONS = [
     apply: (s) => s.replace("autoVerifyRepair: (await store().get()).autoVerifyRepair,", "autoVerifyRepair: false,"),
     expectFail: "开（只写进 settings.json，overrides 一律不给）：红拍之后真多要一轮并再验一拍",
   },
+  // 内核档位（2026-12-17）的两半：设置盘那一半与 override 那一半各一条锚点。
+  // 没有它们，`kernelProfile: over.kernelProfile ?? (await store().get()).kernelProfile`
+  // 整行写成 `"auto"` 也不会红——纯函数判据与 runAgent 装配各自绿，只有接线断了。
+  {
+    id: "kernel-profile-settings-fallback-dropped",
+    src: "src/main/agent-runner.ts",
+    test: "tests/kernel-profile-runner.test.ts",
+    desc: "生产入口不读盘上的 kernelProfile ⇒ 设置页选的档位到不了下一轮（档位判据与 loop 装配都照绿）",
+    apply: (s) => s.replace(
+      "kernelProfile: over.kernelProfile ?? (await store().get()).kernelProfile,",
+      "kernelProfile: over.kernelProfile ?? \"auto\",",
+    ),
+    expectFail: "只写 settings.json 的 deep ⇒ 这一轮真按 120 步跑，面里记 deep",
+  },
+  {
+    id: "kernel-profile-override-ignored",
+    src: "src/main/agent-runner.ts",
+    test: "tests/kernel-profile-runner.test.ts",
+    desc: "显式 override 被吞 ⇒ CLI --profile lean 被设置盘里的 deep 盖掉（设置页那一半照绿）",
+    apply: (s) => s.replace(
+      "kernelProfile: over.kernelProfile ?? (await store().get()).kernelProfile,",
+      "kernelProfile: (await store().get()).kernelProfile,",
+    ),
+    expectFail: "显式 override 压过设置盘（CLI --profile lean 不被设置里的 deep 盖掉）",
+  },
   // 崩溃恢复「重派」的两跳（2026-09-24 实测：这两跳此前**全都不可达**——重启后 `session`/
   // `activeOrchestrator`/`lastLogPath` 三个内存态一起归零，卡片按钮先撞在 emit 守卫上）。
   // 观察着 = `tests/recovery-parent-mode.test.ts` 最后一格（走真 `handleCardAction`）。

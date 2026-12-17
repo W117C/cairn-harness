@@ -57,7 +57,12 @@ import {
 import { initSessionsDir } from "./main/session-handlers";
 import { acquireSessionRunLock, type SessionRunLock } from "./main/session-lock";
 import { createProductFork } from "./main/session-repository";
-import { getSettings, initSettingsStore, settingsLoadIssue } from "./main/settings-handlers";
+import { getAppVersion, getSettings, initSettingsStore, settingsLoadIssue } from "./main/settings-handlers";
+import { SettingsStore } from "./main/settings";
+import { IPC_PROTOCOL_VERSION } from "./main/ipc-protocol";
+import { runtimeFaceSettingsOf } from "./main/runtime-face-store";
+import { selectKernelProfile } from "./agent/kernel-profile";
+import { faceReportFromEvents, formatFaceReport } from "./agent/runtime-face-report";
 import { isValidSessionName, listSessions, pathOf, sessionIdProblem } from "./main/sessions";
 import { SessionMetadataRepository } from "./main/session-metadata";
 import type { SandboxStatus } from "./main/sandbox";
@@ -281,7 +286,7 @@ const KNOWN_FLAGS = new Set([
   "--mode", "--provider", "--model", "--ctx-window", "--workspace", "--message", "--log",
   "--session", "--goal", "--max-turns", "--max-usd", "--replay", "--fork", "--from",
   "--discover", "--key-env", "--protocol", "--provider-name", "--label", "--allow-local", "--json",
-  "--compact", "--unattended", "--auto-verify", "--quality", "--delivery-repair", "--serve",
+  "--compact", "--unattended", "--auto-verify", "--quality", "--profile", "--delivery-repair", "--serve",
   "--bandit", "--no-bandit", "--cascade", "--no-cascade",
   "--plugins", "--trust-plugin", "--decline-plugin",
   "--sessions", "--verify", "--bot", "--team", "--request-id",
@@ -360,6 +365,8 @@ interface Options {
   autoVerify: boolean;
   /** 质量档（`--quality`）：强制绿验、最小工具面、环境事实、分阶段思考档。 */
   quality: boolean;
+  /** 内核档位（`--profile lean|standard|deep`）。null = 按任务形状自动选。 */
+  kernelProfile: "lean" | "standard" | "deep" | null;
   /** 任务自带判据（spec 2026-11-04）：`--verify <cmd>` 可重复；null = 没给（旧行为）。 */
   verifyDeclaration: VerifyDeclaration | null;
   /** M5b 路由开关覆盖（`--bandit/--no-bandit`、`--cascade/--no-cascade`）。空对象 = 一枚都没给
@@ -634,6 +641,14 @@ function parseArgs(): Options | "help" | "version" | "doctor" {
     unattended,
     autoVerify: flagArgv.includes("--auto-verify"),
     quality: flagArgv.includes("--quality"),
+    kernelProfile: (() => {
+      const raw = pick("--profile");
+      if (raw === null) return null;
+      if (raw !== "lean" && raw !== "standard" && raw !== "deep") {
+        throw new UsageError(`--profile 只接受 lean / standard / deep（收到：${raw}）`);
+      }
+      return raw;
+    })(),
     verifyDeclaration: (() => {
       const commands = pickAll("--verify");
       return commands.length === 0 ? null : { commands };
@@ -1227,6 +1242,8 @@ function printHelp(): void {
   --unattended         无人值守：一切审批 fail-closed 拒绝（不给交互门）
   --auto-verify        收束前补一拍验证（模型没自调 verify 时）
   --quality            质量档，写盘后必须通过验证才能成功收束
+  --profile <档>       内核档位 lean|standard|deep：步数帽/思考档/返修开关/压缩触发线成组切换
+                       缺省按任务形状自动选；选定结果写进运行时面指纹，回放时可点名
   --delivery-repair    交付断言落红后再要一轮补做（幽灵文件 / 空输出；缺省关）
   --bandit             本会话开「路由 bandit」：每轮可能换模型档位，改花钱行为（--no-bandit 显式关；都不给=按设置）
   --cascade            本会话开「级联升档」：客观判据不过时升一档重跑，多花一遍钱（--no-cascade 显式关；都不给=按设置）
@@ -1519,6 +1536,30 @@ async function main(): Promise<number> {
       }
     }
     process.stdout.write(provenance + formatReplay(events) + "\n");
+    // 运行时面审计（动态加载的可重放底座）：日志里记了「当时按哪张面跑」，这里把它与当前面
+    // 对照一遍。**不重算工具面**——回放时没有当时的插件运行时 / CLI 的 omitTools / Bot 白名单，
+    // 重算必然不同，那是回放器的局限而非用户改了工具（口径见 `runtime-face-report.ts`）。
+    // 只读：设置文件用独立实例按只读方式读，不经过 CLI 的应用壳（回放不建目录、不写盘）。
+    // 读不到设置就只对照版本与协议，并明说「配置面未对照」，不把「没读到」折成「没变化」。
+    let currentSettings: Record<string, string> | undefined;
+    try {
+      const replaySettings = await new SettingsStore(join(opts.workspace, ".agent", "settings.json"), "workspace").get();
+      // 档位是**按任务形状**选的（同一句任务应选到同一档）。回放拿不到当时的 CLI 旗标，
+      // 但拿得到任务原文——用它重算「当前会选哪一档」，避免用空任务句换出一个假的档位漂移。
+      const replayTask = events.find((e) => e.type === "user_message")?.content ?? "";
+      currentSettings = Object.fromEntries(
+        Object.entries(runtimeFaceSettingsOf(replaySettings, selectKernelProfile({ task: replayTask, mode: replaySettings.mode })))
+          .map(([k, v]) => [k, String(v)]),
+      );
+    } catch {
+      currentSettings = undefined;
+    }
+    const currentFace = {
+      appVersion: getAppVersion(),
+      protocolVersion: IPC_PROTOCOL_VERSION,
+      ...(currentSettings !== undefined ? { settings: currentSettings } : {}),
+    };
+    process.stdout.write("\n" + formatFaceReport(faceReportFromEvents(events, currentFace), currentFace) + "\n");
     process.stdout.write(paint(DIM, `\n会话日志：${path}（${String(events.length)} 条事件）\n`));
     return EXIT_OK;
   }
@@ -1828,6 +1869,7 @@ async function main(): Promise<number> {
         ...(!interactive ? { noAnswerer: true as const } : {}),
         ...(opts.autoVerify ? { autoVerify: true } : {}),
         ...(opts.quality ? { quality: true } : {}),
+        ...(opts.kernelProfile !== null ? { kernelProfile: opts.kernelProfile } : {}),
         ...(opts.verifyDeclaration === null ? {} : { verifyDeclaration: opts.verifyDeclaration }),
         // 能力 12 交付断言的返修环（`--delivery-repair`）：承诺了没落盘时再要一轮去补做。
         // 与 `--auto-verify` 不共享旗标：那一支接的是 verify 拍出的代码红，

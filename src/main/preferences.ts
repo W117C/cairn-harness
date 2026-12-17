@@ -19,6 +19,7 @@ import {
   UI_SIZES,
   type AppSettings,
 } from "./settings";
+import { KERNEL_PROFILE_PREFERENCES } from "../agent/kernel-profile";
 import { isRecord } from "../is-record";
 
 export const PREFERENCES_FORMAT = "cairn-preferences-v1";
@@ -31,7 +32,8 @@ export type PreferenceKey =
   | "routingBandit" | "routingCascade" | "actionFusion" | "promptCache"
   | "requestMetering" | "observationPack" | "evidenceReceipts" | "economicCompaction"
   | "impactAnalysis" | "autoVerify" | "autoVerifyRepair" | "planRequiredByDefault"
-  | "keepAwake" | "windowVibrancy" | "ctrlTabCycle" | "updateManifestUrl";
+  | "keepAwake" | "windowVibrancy" | "ctrlTabCycle" | "updateManifestUrl"
+  | "kernelProfile";
 
 export type PreferencePatch = Partial<Pick<AppSettings, PreferenceKey>>;
 
@@ -50,6 +52,7 @@ const ENUM_KEYS = {
   uiSize: UI_SIZES,
   mode: PERMISSION_MODES,
   safeMode: SAFE_MODES,
+  kernelProfile: KERNEL_PROFILE_PREFERENCES,
 } as const;
 
 const NUMBER_KEYS = ["maxBudgetUsd", "budgetPricePerMTok", "scheduleConcurrencyCap"] as const;

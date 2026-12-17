@@ -1,0 +1,138 @@
+// 运行时面的**采集与持久化**（`src/agent/runtime-face.ts` 的 IO 侧）。
+//
+// 存哪、为什么存两处：
+//  - **事件流**（权威）：每次 run 起点追加一条 `session_meta_update.runtimeFace`。它随日志一起
+//    重放、分叉、压缩，是「这一轮按哪张面跑」的唯一可审计凭据。用 `session_meta_update` 而不是
+//    再写一条 `session_meta`：后者会破坏「首行 = 会话身份」的读侧假设（`evolve/assignment-store.ts`
+//    已经踩过一次）；控制记录则天然不进消息历史（`events/projection.ts` 的 `effectiveEvents` 会摘掉）。
+//  - **sidecar**（便捷）：`<sessionId>.json` 只留最后一张面，供「不读整份日志就想知道最新面」的
+//    面板/诊断用。它是**派生视图**，与事件流不一致时以事件流为准。
+//
+// 这与 `assignment-store` 同族：装配缝写入、审计缝读取，不改消息历史、不新增事件类型。
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { writeFileAtomic } from "../atomic-write";
+import { isRecord } from "../is-record";
+import {
+  buildRuntimeFace,
+  parseRuntimeFaceStamp,
+  type RuntimeFaceInput,
+  type RuntimeFaceStamp,
+} from "../agent/runtime-face";
+import { kernelProfileFace, type KernelProfile } from "../agent/kernel-profile";
+import type { AppSettings } from "./settings";
+
+/** sidecar 目录（相对 workspace）：与会话日志分开，避免被会话列表当会话扫到。 */
+export const RUNTIME_FACE_DIR = ".agent/runtime-faces";
+
+export function runtimeFaceDirFor(workspace: string): string {
+  return join(workspace, RUNTIME_FACE_DIR);
+}
+
+/** 会话 id 是文件名主体：调用方必须先过 `isSessionId`（这里只做最小兜底，不重复实现那套闸）。 */
+export function runtimeFacePathFor(workspace: string, sessionId: string): string {
+  if (sessionId.length === 0 || sessionId.includes("/") || sessionId.includes("\\") || sessionId.includes("\u0000")) {
+    throw new Error("runtime-face: 非法 sessionId");
+  }
+  return join(runtimeFaceDirFor(workspace), sessionId + ".json");
+}
+
+/** sidecar 的落盘形状（带版本号：将来加字段时读侧能分辨「旧档」与「坏档」）。 */
+export interface RuntimeFaceFile {
+  v: 1;
+  sessionId: string;
+  /** 写入时刻（毫秒）。**只供观测**：不参与指纹、不参与任何判定。 */
+  ts: number;
+  face: RuntimeFaceStamp;
+}
+
+export function buildRuntimeFaceFile(sessionId: string, input: RuntimeFaceInput, ts: number): RuntimeFaceFile {
+  return { v: 1, sessionId, ts, face: buildRuntimeFace(input) };
+}
+
+/** 「配置面」的口径：**只放会影响模型面 / 权限面 / 花钱行为的键**。
+ *
+ *  为什么单独成函数：run 侧写面、回放侧读面要用**同一份**口径。两处各手写一份的话，
+ *  加一个配置键只改一处，回放就会把「这一键变了」静默漏掉——正是本仓反复点名的缺陷形状。
+ *
+ *  不放的键（刻意）：主题、语言、布局、引导标记、更新源——它们不影响模型看到什么、能做什么、
+ *  花多少钱。把它们放进来只会让漂移报告充满噪声，掩盖真正的行为差异。 */
+export function runtimeFaceSettingsOf(
+  s: Pick<AppSettings,
+    | "provider" | "model" | "mode" | "safeMode" | "subagentTools" | "autoVerify"
+    | "actionFusion" | "routingBandit" | "routingCascade" | "impactAnalysis" | "webAutoApprove">,
+  profile: KernelProfile,
+  /** 本次 run **实际拨号**的那一家/那一档。设置里写的是「偏好」，不是「实际」：
+   *  CLI `--provider/--model`、环境变量、自进化「便宜档偏置」都能把实际选择改掉。
+   *  审计要的是「这一轮到底发给了谁」，所以实际值必须覆盖偏好值——否则回放会看到一份
+   *  「设置说 A、其实发给了 B」的假面。缺席 = 调用方拿不到实际选择（只记偏好，不猜）。 */
+  effective?: {
+    provider?: string;
+    model?: string;
+    /** 本轮实际生效的权限档（CLI `--mode` 覆盖设置；不覆盖的话审计会把「实际是 auto」记成「default」）。 */
+    mode?: string;
+    autoVerify?: boolean;
+    actionFusion?: boolean;
+    routingBandit?: boolean;
+    routingCascade?: boolean;
+  },
+  /** 这一轮**实际生效**的档位思考档（夹到模型能力内、且用户没有显式档时才有值）。
+   *  缺席 = 档位没给思考档，或用户显式档接管了 ⇒ 面里保持档位表的原始读数。
+   *  为什么要覆盖：审计面必须记「实发了什么」，不是「档位表想发什么」——两者在
+   *  「模型只收 low/medium 而档位写 high」时会分叉，正是 ADR 0010 要防的那类失真。 */
+  kernelThinkingEffective?: string,
+): Record<string, string | number | boolean> {
+  return {
+    provider: effective?.provider ?? s.provider,
+    model: effective?.model ?? s.model,
+    mode: effective?.mode ?? s.mode,
+    safeMode: s.safeMode,
+    subagentTools: s.subagentTools,
+    autoVerify: effective?.autoVerify ?? s.autoVerify,
+    actionFusion: effective?.actionFusion ?? s.actionFusion,
+    routingBandit: effective?.routingBandit ?? s.routingBandit,
+    routingCascade: effective?.routingCascade ?? s.routingCascade,
+    impactAnalysis: s.impactAnalysis,
+    webAutoApprove: s.webAutoApprove,
+    ...kernelProfileFace(profile),
+    ...(kernelThinkingEffective !== undefined ? { kernelThinking: kernelThinkingEffective } : {}),
+  };
+}
+
+/** 写入（原子覆盖）。同会话多次 run 以最后一次为准——审计要的是「这个会话最后按哪张面跑」。 */
+export async function writeRuntimeFaceFile(workspace: string, file: RuntimeFaceFile): Promise<void> {
+  const path = runtimeFacePathFor(workspace, file.sessionId);
+  await writeFileAtomic(path, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
+}
+
+/** 读取结果三态：「没有」「好」「读不动」。**不把「没有」折成「空面」**——
+ *  那会让旧会话在漂移报告里凭空多出一堆差异。 */
+export type RuntimeFaceRead =
+  | { kind: "absent" }
+  | { kind: "ok"; file: RuntimeFaceFile }
+  | { kind: "broken"; detail: string };
+
+export async function readRuntimeFaceFile(workspace: string, sessionId: string): Promise<RuntimeFaceRead> {
+  let raw: string;
+  try {
+    raw = await readFile(runtimeFacePathFor(workspace, sessionId), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
+    return { kind: "broken", detail: err instanceof Error ? err.message : String(err) };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return { kind: "broken", detail: "JSON 解析失败" };
+  }
+  if (!isRecord(parsed)) return { kind: "broken", detail: "顶层不是对象" };
+  if (parsed.v !== 1) return { kind: "broken", detail: "未知版本 " + String(parsed.v) };
+  if (typeof parsed.sessionId !== "string" || parsed.sessionId !== sessionId) {
+    return { kind: "broken", detail: "sessionId 与文件名不符" };
+  }
+  if (typeof parsed.ts !== "number" || !Number.isFinite(parsed.ts)) return { kind: "broken", detail: "ts 非法" };
+  const face = parseRuntimeFaceStamp(parsed.face);
+  if (face === null) return { kind: "broken", detail: "face 形状非法" };
+  return { kind: "ok", file: { v: 1, sessionId, ts: parsed.ts, face } };
+}

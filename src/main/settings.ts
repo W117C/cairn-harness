@@ -8,6 +8,10 @@ import { ENV_KEYED_PROVIDERS } from "../providers/env-keys";
 import { PROVIDER_ID_RE } from "../providers/provider-identifiers";
 import { effectiveModelTable, findSpecByNameOrId, isKnownProviderId } from "../providers/registry";
 import { searchEndpointKeyFromConfig } from "../permissions/network";
+import {
+  isKernelProfilePreference,
+  type KernelProfilePreference,
+} from "../agent/kernel-profile";
 
 // M2d：第四面板 memory（两层记忆快照 + 会话内 remember 审计投影）；M2e：第五面板 plugins（插件容器）；
 // M2f：第六面板 sidechat（辅助对话：只读旁路会话 + 提升记录投影）；
@@ -162,6 +166,10 @@ export interface AppSettings {
    *  → --size-scale .833/1/1.167/1.333/1.667，乘在每一个几何 calc 上（控件高/圆角/间距/内边距）。
    *  "2" = 不动 --size-scale（维持 1）⇒ 缺省对既有用户逐像素零变化。 */
   uiSize: UiSizeSetting;
+  /** 2026-12-17：内核档位偏好（`auto` = 按任务形状自动选；其余 = 显式钉死）。
+   *  生效边界是**下一个 run 起点**：在途 run 不换档，否则同一轮的行为不可归因。
+   *  它只覆盖一组有界参数（步数帽/思考档/返修/压缩线），不动 loop 语义、事件模型与权限层。 */
+  kernelProfile: KernelProfilePreference;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -220,6 +228,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ctrlTabCycle: true,
   textSize: "md",
   uiSize: "2",
+  kernelProfile: "auto",
 };
 
 export const SAFE_MODES = ["off", "report", "gate"] as const;
@@ -349,6 +358,9 @@ export function validateSettings(raw: unknown): AppSettings {
     textSize: TEXT_SIZES.includes(r.textSize as TextSizeSetting) ? (r.textSize as TextSizeSetting) : d.textSize,
     // 2026-10-20 尺寸档：白名单外（含旧档案没这个键）回退 "2" = --size-scale 1 = 与今天逐像素一致。
     uiSize: UI_SIZES.includes(r.uiSize as UiSizeSetting) ? (r.uiSize as UiSizeSetting) : d.uiSize,
+    // 2026-12-17 内核档位：白名单外（含旧档案没这个键）回退 auto = 按任务形状选，
+    // 与引入档位前的行为边界一致（standard 是缺省，只有任务形状明确时才换档）。
+    kernelProfile: isKernelProfilePreference(r.kernelProfile) ? r.kernelProfile : d.kernelProfile,
     provider: isPersistableProvider(r.provider) ? (r.provider as ProviderKind) : d.provider,
     model,
     // 工作区：非空字符串取原值（越界长度回退默认，避免把畸形路径带进 run 装配）；其余回退 null
@@ -368,10 +380,72 @@ export interface SettingsLoadIssue {
   path: string;
 }
 
+/** 一次配置变更（写路径通知的载荷）。 */
+export interface SettingsChange {
+  before: AppSettings;
+  after: AppSettings;
+  /** 变了的顶层键（排序）。空数组 = 这次写没有改变任何值（仍算一次写盘，但不通知）。 */
+  changed: string[];
+}
+
+/** 顶层键的浅比较（`layout` / `networkPermissions` 这类对象按 JSON 逐字段比）。
+ *
+ *  口径：**只报顶层键**。要精确到 `layout.width` 的读者自己再比一层——这里不猜它关心多细。
+ *  为什么不用 `===`：对象字段每次 patch 都会重建，引用必变而值可能没变（layout 每帧写一次），
+ *  按引用报会把「没变」报成「变了」，订阅者被迫每次重做全量工作。 */
+export function diffSettings(before: AppSettings, after: AppSettings): string[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changed: string[] = [];
+  for (const key of [...keys].sort()) {
+    const a = (before as unknown as Record<string, unknown>)[key];
+    const b = (after as unknown as Record<string, unknown>)[key];
+    if (stableValue(a) !== stableValue(b)) changed.push(key);
+  }
+  return changed;
+}
+
+/** 值的稳定比较串：对象按键排序，数组保序；`undefined` 与缺席同形。 */
+function stableValue(v: unknown): string {
+  if (v === undefined) return "\u0000undefined";
+  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? String(v);
+  if (Array.isArray(v)) return "[" + v.map(stableValue).join(",") + "]";
+  const rec = v as Record<string, unknown>;
+  return "{" + Object.keys(rec).filter((k) => rec[k] !== undefined).sort()
+    .map((k) => JSON.stringify(k) + ":" + stableValue(rec[k])).join(",") + "}";
+}
+
 export class SettingsStore {
   private cache: AppSettings | null = null;
   /** 只记第一次读盘的结论；写盘成功后清空（文件已被修好）。字段级回退（宽度越界之类）不在此列。 */
   private issue: SettingsLoadIssue | null = null;
+
+  /* 配置变更订阅（动态配置的「生效可见」那一半）。
+     为什么不做 `fs.watch`：跨平台语义不一致（macOS 的 fsevents 合并、Linux 的 inotify 丢失），
+     而且「文件变了」推不出「哪个键变了」——订阅者拿到的会是一份要自己 diff 的新设置。
+     写路径通知是确定性的：每一次真正落盘都会经过这里，订阅者拿到 `{before, after, changed}`。
+     纪律：订阅者**同步**执行且不得抛（抛出去会把一笔已落盘的写变成失败）；慢活由订阅者自己排队。 */
+  private readonly listeners = new Set<(change: SettingsChange) => void>();
+
+  /** 订阅配置变更。返回退订函数。 */
+  subscribe(listener: (change: SettingsChange) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  /** 通知订阅者。**不吞异常**：订阅者自己的错要让它自己修（这里只保证不连锁到写调用方）。 */
+  private emitChange(before: AppSettings, after: AppSettings): void {
+    const changed = diffSettings(before, after);
+    if (changed.length === 0) return;
+    const change: SettingsChange = { before, after, changed };
+    for (const listener of this.listeners) {
+      try {
+        listener(change);
+      } catch (err) {
+        // 订阅者失败不该让一笔已落盘的写报错（写已经成功了）；出声让人能修。
+        console.warn("[settings] 变更订阅者抛错（写已落盘）:", err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
 
   /** 调用方（CLI 提示 / 设置页横幅）据此把「你的设置没有生效」说出来，而不是静默用缺省。 */
   loadIssue(): SettingsLoadIssue | null {
@@ -586,6 +660,8 @@ export class SettingsStore {
     await this.persist(persisted);
     this.cache = validated;
     this.issue = null;
+    // 变更通知排在缓存更新之后：订阅者读 `store().get()` 必须已经看到新值。
+    this.emitChange(cur, validated);
     return validated;
   }
 

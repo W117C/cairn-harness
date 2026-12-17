@@ -8,7 +8,7 @@ export type {
   PromoteOrigin, SkillInvocationMeta, GoalTurnOrigin, BotDispatchOrigin, UserMessageOrigin, UserMessageAttachment,
   UserMessageEvent, AssistantMessageEvent, AssistantDeltaEvent, ThinkingDeltaEvent,
   ToolCallEvent, ToolBlockReason, HarnessHoldReason, ToolResultEvent,
-  UsageEvent, SessionMetaEvent, SessionEvolutionStamp, VerifyDeclaration,
+  UsageEvent, SessionMetaEvent, SessionEvolutionStamp, VerifyDeclaration, RuntimeFaceStamp,
   ClarifyQuestion, ClarifyAnswerMap, ClarifyRequestedEvent,
   PlanFileChange, PlanProposal, PlanProposedEvent, PlanApprovedEvent,
   VerifyCause, VerifyCommandResult, VerifyResultEvent,

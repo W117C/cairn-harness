@@ -45,6 +45,9 @@ export const GATES: readonly string[] = [
   // 相对 mutate-verify 一轮（单价×条数见上面那段）可忽略。
   "prompt-surface-check",
   "replay-determinism-check",
+  // 运行时面（动态加载的可重放底座）：工具/插件/配置面指纹稳定、敏感、无环境泄漏，
+  // 且漂移可点名。动态加载的前提是「同一份日志能看见当时用了哪张面」——这道门守的就是它。
+  "runtime-face-check",
   "no-progress-check",
   "cost-per-progress-check",
   // 第 146 页登记：0.26s 的一把尺，量的正是「消费者入库了新文件没入库」这一格——
@@ -216,6 +219,7 @@ export const PUBLIC_GATES: readonly string[] = [
   "prefix-churn-check",
   "prompt-surface-check",
   "replay-determinism-check",
+  "runtime-face-check",
   "no-progress-check",
   "cost-per-progress-check",
   "web-fetch-check",

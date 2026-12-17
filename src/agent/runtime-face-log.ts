@@ -1,0 +1,92 @@
+// 运行时面的**读侧纯模块**（零 Node 依赖）。
+//
+// 为什么从 `runtime-face.ts` 拆出来：写侧要 `node:crypto` 算指纹，桌面渲染层只该读
+// 事件流里的印章、不该把哈希实现（以及 Node 内置模块）拖进渲染包。这里只放类型、
+// 形状校验与事件流取面；写侧的 `buildRuntimeFace` / `diffRuntimeFaces` 仍在原文件。
+//
+// 纪律与写侧一致：纯函数、零 IO、零时钟、零随机；坏形状返回 null（「读不出」≠「没记录」）。
+
+/** 落进 `session_meta_update.runtimeFace` 的那一份（全部是稳定字符串）。 */
+export interface RuntimeFaceStamp {
+  /** 工具面指纹：`sha256` 前 16 位十六进制。 */
+  toolFace: string;
+  /** 工具名清单（排序后）：审计时要能直接看出「当时有哪些工具」，不必反解哈希。 */
+  toolNames: string[];
+  /** 插件面指纹：`sha256` 前 16 位十六进制。 */
+  pluginFace: string;
+  /** 插件清单（按名字排序）：`name@指纹前 16 位`。 */
+  plugins: string[];
+  /** 配置面指纹：`sha256` 前 16 位十六进制。 */
+  settingsFace: string;
+  /** 参与指纹的配置键值（排序后）：只放影响行为的那几项。 */
+  settings: Record<string, string>;
+  appVersion: string;
+  protocolVersion: number;
+  /** 工具面字符数。**缺席 = 这个版本没记**（不等于 0）。 */
+  toolSpecChars?: number;
+  /** 内核档位的选档依据（`explicit` / `auto:deep-hint` …）。**缺席 = 这个版本没记**。
+   *  它是解释而不是身份：不参与任何指纹，也不产生漂移；只让人在回放/检查器里看懂
+   *  「为什么自动选了这一档」。 */
+  kernelReason?: string;
+}
+
+/** 从日志里的 `session_meta_update.patch.runtimeFace` 读回印章。
+ *  坏形状返回 `null`（「读不出」≠「没记录」：调用方要能分开报）。 */
+export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Partial<Record<keyof RuntimeFaceStamp, unknown>>;
+  if (typeof r.toolFace !== "string" || typeof r.pluginFace !== "string" || typeof r.settingsFace !== "string") return null;
+  if (!Array.isArray(r.toolNames) || r.toolNames.some((n) => typeof n !== "string")) return null;
+  if (!Array.isArray(r.plugins) || r.plugins.some((p) => typeof p !== "string")) return null;
+  if (typeof r.settings !== "object" || r.settings === null || Array.isArray(r.settings)) return null;
+  const settings: Record<string, string> = {};
+  for (const [k, v] of Object.entries(r.settings as Record<string, unknown>)) {
+    if (typeof v !== "string") return null;
+    settings[k] = v;
+  }
+  if (typeof r.appVersion !== "string") return null;
+  if (typeof r.protocolVersion !== "number" || !Number.isInteger(r.protocolVersion)) return null;
+  if (r.toolSpecChars !== undefined &&
+      (typeof r.toolSpecChars !== "number" || !Number.isInteger(r.toolSpecChars) || r.toolSpecChars < 0)) {
+    return null;
+  }
+  if (r.kernelReason !== undefined && (typeof r.kernelReason !== "string" || r.kernelReason.length === 0)) {
+    return null;
+  }
+  return {
+    toolFace: r.toolFace,
+    toolNames: r.toolNames as string[],
+    pluginFace: r.pluginFace,
+    plugins: r.plugins as string[],
+    settingsFace: r.settingsFace,
+    settings,
+    appVersion: r.appVersion,
+    protocolVersion: r.protocolVersion,
+    ...(r.toolSpecChars !== undefined ? { toolSpecChars: r.toolSpecChars } : {}),
+    ...(r.kernelReason !== undefined ? { kernelReason: r.kernelReason } : {}),
+  };
+}
+
+/** 从事件流里取**最后一次**记录的运行时面（`session_meta_update.runtimeFace`）。
+ *
+ *  三态与 sidecar 读取同一条纪律：「没记录」≠「面是空的」≠「记录坏了」。
+ *  `bad` 带行号（1-based，与 `#N` 回放序号同源）：审计要能直接跳到那一行去看。
+ *  纯函数、零 IO：事件流由调用方读好递进来（回放路径已经读过了，不重复读盘）。 */
+export type RuntimeFaceFromLog =
+  | { kind: "absent" }
+  | { kind: "ok"; face: RuntimeFaceStamp; eventId: number }
+  | { kind: "bad"; detail: string; eventId: number };
+
+export function runtimeFaceFromEvents(events: readonly { type: string }[]): RuntimeFaceFromLog {
+  let found: RuntimeFaceFromLog = { kind: "absent" };
+  events.forEach((e, i) => {
+    if (e.type !== "session_meta_update") return;
+    const raw = (e as { runtimeFace?: unknown }).runtimeFace;
+    if (raw === undefined) return; // 与面无关的补丁：不覆盖先前结论
+    const face = parseRuntimeFaceStamp(raw);
+    found = face === null
+      ? { kind: "bad", detail: "runtimeFace 形状非法", eventId: i + 1 }
+      : { kind: "ok", face, eventId: i + 1 };
+  });
+  return found;
+}

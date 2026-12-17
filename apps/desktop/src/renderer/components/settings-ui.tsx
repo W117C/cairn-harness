@@ -60,6 +60,8 @@ export function OptionCard(props: {
   checked: boolean;
   title: string;
   desc?: string;
+  /** 参数摘要（档位卡的步数/压缩线等）：说明之下的弱色小字，不参与选中语义。 */
+  meta?: string;
   /** 危险档（如「自动 · 免审批」）：整体危险色 + 警示行。 */
   danger?: boolean;
   /** 风险档位（2026-11-02）：normal / warn（黄）/ danger（红）。缺省沿用 danger 布尔。 */
@@ -73,6 +75,7 @@ export function OptionCard(props: {
       type="button"
       role="radio"
       aria-checked={props.checked}
+      data-meta={props.meta}
       className={"ss-opt"
         + (props.checked ? " on" : "")
         + (props.danger === true ? " danger" : "")
@@ -83,6 +86,7 @@ export function OptionCard(props: {
       <span className="ss-opt-text">
         <span className="ss-opt-title">{props.title}</span>
         {props.desc !== undefined && <span className="ss-opt-desc">{props.desc}</span>}
+        {props.meta !== undefined && <span className="ss-opt-meta">{props.meta}</span>}
         {props.warn !== undefined && <span className="ss-opt-warn">{props.warn}</span>}
       </span>
     </button>

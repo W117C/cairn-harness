@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SECTIONS, sectionLabel } from "../src/renderer/components/settings-nav";
+import { STR } from "../src/renderer/strings";
 
 const ROOT = join(import.meta.dirname, "..");
 const panel = readFileSync(join(ROOT, "src/renderer/components/SettingsPanel.tsx"), "utf8");
@@ -17,11 +18,17 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
     expect(sectionLabel("nope" as never)).toBe("nope"); // 认不出的原样返回，不编
   });
 
-  it("页头不再写字面量，且六个分区都走 sectionLabel", () => {
+  it("页头不再写字面量，且各分区都走 sectionLabel", () => {
     expect(panel).not.toContain('SettingsPage title="');
     for (const id of ["general", "provider", "permissions", "shortcuts", "advanced", "about"]) {
       expect(panel).toContain(`<SettingsPage title={sectionLabel("${id}")}>`);
     }
+  });
+
+  it("内核分区的页头与段标题不同名（页头「运行内核」下不再顶一行同名标题）", () => {
+    expect(panel).toContain('<SettingsPage title={sectionLabel("kernel")} desc={STR.kernel.pageDesc}>');
+    expect(sectionLabel("kernel")).toBe("运行内核");
+    expect(STR.kernel.title).not.toBe(sectionLabel("kernel"));
   });
 
   it("分区内部的段标题不许与分区名同名（页头下再顶一行同名标题）", () => {

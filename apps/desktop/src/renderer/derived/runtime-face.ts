@@ -1,0 +1,109 @@
+// 运行时面的桌面投影：把事件流里最后一次 `session_meta_update.runtimeFace` 解成可渲染读数。
+//
+// 纯模块（I3）：只吃事件流、只吐视图数据；不读时钟、不做 IO。读侧形状校验来自
+// `src/agent/runtime-face-log.ts`（零 Node 依赖），与 CLI `--replay` 用的是**同一份**解析器
+// ——两处各写一份的话，桌面说「读得动」而回放说「读不动」这种分歧迟早发生。
+import {
+  runtimeFaceFromEvents,
+  type RuntimeFaceFromLog,
+} from "../../../../../src/agent/runtime-face-log";
+
+/** 检查器「内核」页要的一屏读数。`face` 缺席/坏形状原样带出，由组件决定怎么显示。 */
+export interface RuntimeFaceView {
+  state: RuntimeFaceFromLog;
+  /** 行号（1-based，与回放 `#N` 同源）。absent = null。 */
+  eventId: number | null;
+  /** 人读的档位名；`settings.kernelProfile` 缺席 = null（旧版本没记，不猜）。 */
+  profile: string | null;
+  /** 选档依据（`explicit` / `auto:deep-hint` …）；缺席 = null（旧版本没记）。 */
+  profileReason: string | null;
+  /** 数值/布尔读数从 `settings` 里取；缺席一律 null（**不折成 0/false**）。 */
+  maxSteps: number | null;
+  thinking: string | null;
+  autoVerifyRepair: boolean | null;
+  deliveryRepair: boolean | null;
+  compactionRatio: number | null;
+  toolFace: string | null;
+  pluginFace: string | null;
+  settingsFace: string | null;
+  toolCount: number;
+  toolSpecChars: number | null;
+  pluginCount: number;
+  provider: string | null;
+  model: string | null;
+  appVersion: string | null;
+  protocolVersion: number | null;
+}
+
+function numOf(settings: Readonly<Record<string, string>> | null, key: string): number | null {
+  if (settings === null) return null;
+  const raw = settings[key];
+  if (raw === undefined) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function boolOf(settings: Readonly<Record<string, string>> | null, key: string): boolean | null {
+  if (settings === null) return null;
+  const raw = settings[key];
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return null;
+}
+
+function strOf(settings: Readonly<Record<string, string>> | null, key: string): string | null {
+  if (settings === null) return null;
+  const raw = settings[key];
+  return raw === undefined || raw === "" ? null : raw;
+}
+
+/** 纯投影：同一份事件流必得同一份读数。 */
+export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeFaceView {
+  const state = runtimeFaceFromEvents(events);
+  if (state.kind !== "ok") {
+    return {
+      state,
+      eventId: state.kind === "absent" ? null : state.eventId,
+      profile: null,
+      profileReason: null,
+      maxSteps: null,
+      thinking: null,
+      autoVerifyRepair: null,
+      deliveryRepair: null,
+      compactionRatio: null,
+      toolFace: null,
+      pluginFace: null,
+      settingsFace: null,
+      toolCount: 0,
+      toolSpecChars: null,
+      pluginCount: 0,
+      provider: null,
+      model: null,
+      appVersion: null,
+      protocolVersion: null,
+    };
+  }
+  const face = state.face;
+  return {
+    state,
+    eventId: state.eventId,
+    profile: strOf(face.settings, "kernelProfile"),
+    profileReason: face.kernelReason ?? null,
+    maxSteps: numOf(face.settings, "kernelMaxSteps"),
+    thinking: strOf(face.settings, "kernelThinking"),
+    autoVerifyRepair: boolOf(face.settings, "kernelAutoVerifyRepair"),
+    deliveryRepair: boolOf(face.settings, "kernelDeliveryRepair"),
+    compactionRatio: numOf(face.settings, "kernelCompactionRatio"),
+    toolFace: face.toolFace,
+    pluginFace: face.pluginFace,
+    settingsFace: face.settingsFace,
+    toolCount: face.toolNames.length,
+    // 缺席 = 这个版本没记（不是 0）：老日志不该被读成「工具面 0 字符」。
+    toolSpecChars: face.toolSpecChars ?? null,
+    pluginCount: face.plugins.length,
+    provider: strOf(face.settings, "provider"),
+    model: strOf(face.settings, "model"),
+    appVersion: face.appVersion,
+    protocolVersion: face.protocolVersion,
+  };
+}

@@ -347,8 +347,33 @@ export interface ContextProjector {
   finalize(): ContextMessage[];
   readonly pushes: number;
   readonly count: number;
-  /** 追加窗口是否破坏「append-only 且投影元数据不变」这条前提；null = 可继续折叠。 */
+  /** 追加窗口是否破坏「append-only 且投影元数据不变」这条前提；null = 可继续折叠。
+   *
+   *  契约是**同一份数组对象原地 append**。`replayIncremental` 每轮返回新数组，调用方要复用它
+   *  就得先过 `syncAppendOnly()`（把同一批事件对象并进自己那份稳定数组），而不是把新数组直接递进来。 */
   invalidation(newEvents: readonly AgentEvent[]): string | null;
+}
+
+/** 把 `next` 的追加段并进调用方持有的稳定数组 `live`，供 `invalidation()` 的「同一数组」契约使用。
+ *
+ *  为什么需要它：`replayIncremental()` 每轮返回 `cached.events.slice()`——**新数组、同一批事件对象**。
+ *  折叠器按数组身份判「是不是同一段历史」，直接拿新数组喂它会被判成「事件数组已替换」，
+ *  于是每轮都重建折叠器、每轮都全量重投影，增量等于没做。
+ *
+ *  语义（按引用校验，不做深比较）：
+ *  - `next` 比 `live` 短，或前缀里有任何一项不是同一个对象 ⇒ 返回 false（调用方须重建）。
+ *  - `next` 比 `live` 长且前缀逐引用相同 ⇒ 把新增项 push 进 `live`，返回 true。
+ *  - 两者等长且逐引用相同 ⇒ 返回 true（无事可做）。
+ *
+ *  「形状相同」不等于「同一段历史」：重建过的事件对象即使字段一样也可能是另一份语义
+ *  （例如重放时被投影层改写过）。这里只认对象身份，宁可变慢也不静默接错历史。 */
+export function syncAppendOnly(live: AgentEvent[], next: readonly AgentEvent[]): boolean {
+  if (next.length < live.length) return false;
+  for (let i = 0; i < live.length; i++) {
+    if (next[i] !== live[i]) return false;
+  }
+  for (let i = live.length; i < next.length; i++) live.push(next[i] as AgentEvent);
+  return true;
 }
 
 /** 会让既有缓存整体失效的事件。plan 点名的 compaction / verify_result 之外，
@@ -369,12 +394,14 @@ interface ProjectorSnapshot {
   reasoningMessages: Map<string, number>;
 }
 
-function cloneMessages(msgs: readonly ContextMessage[]): ContextMessage[] {
-  return msgs.map((m) => ({
-    ...m,
-    ...(m.tool_calls ? { tool_calls: m.tool_calls.map((tc) => ({ ...tc, function: { ...tc.function } })) } : {}),
-    ...(m.reasoning ? { reasoning: { ...m.reasoning } } : {}),
-  }));
+/** finalize 只做**数组浅拷贝**：消息对象一旦进 `msgs` 就不再原地改。
+ *
+ *  为什么可以省掉深拷贝：消费方（provider 适配器、`composeTurnMessages`、`solpi.sent`）全部只读；
+ *  而折叠器自己唯一一处会改消息的地方（同一 reasoning 下追加 tool_call）已改成写时复制。
+ *  这条不变量是「每步投影 O(1) 而不是 O(消息树)」的前提——16k 事件实测深拷贝占 finalize 的 85%。
+ *  它由 `tests/projection-invariant.test.ts` 的「finalize 后继续 push 不改已交出快照」钉住。 */
+function snapshotMessages(msgs: readonly ContextMessage[]): ContextMessage[] {
+  return msgs.slice();
 }
 
 function flushDeltasInto(s: ProjectorSnapshot): void {
@@ -446,6 +473,56 @@ export function createContextProjector(
   const live: ProjectorSnapshot = { msgs, deltaBuf, deltaOrder, reasoning, reasoningByCall, reasoningMessages };
   const flushDeltas = (): void => { flushDeltasInto(live); };
 
+  /* 收束三道闸（merge / demote / close）的**增量判定**：历史干净时三道闸都是恒等变换，
+     每步再扫一遍整份消息只是把 O(n) 乘上步数。这里边 push 边记账，任何一条「需要收束」的形状
+     出现就把 `finishDirty` 钉死（粘滞），此后每步照旧跑三道闸——慢一点，但语义一字不差。
+
+     判定口径（与三道闸一一对应，宁可多判脏，不可漏判）：
+       · 同一 callId 的结果多于声明 ⇒ 需要 merge（spawn_agent 的双生产者就是这一格）；
+       · 结果没有对应的声明 ⇒ 需要 demote（supervise 派生 id 那一格）；
+       · 带 tool_calls 的 assistant 与其结果之间夹了别的消息 ⇒ 需要 close（重排）。
+     只认「恰好一对一、且紧邻」这一种干净形状。 */
+  let finishDirty = false;
+  let tracked = 0;
+  const declaredById = new Map<string, number>();
+  const answeredById = new Map<string, number>();
+  /** 尚未收到结果的调用，**按声明顺序**。顺序本身是判据：`closeDanglingToolCalls` 会把结果
+   *  按声明顺序重排，所以「结果乱序到达」也必须判脏（否则快路径交出的顺序与收束闸不同）。 */
+  let pendingCalls: string[] | null = null;
+  const trackMessage = (m: ContextMessage): void => {
+    if (m.role === "assistant" && m.tool_calls !== undefined && m.tool_calls.length > 0) {
+      if (pendingCalls !== null && pendingCalls.length > 0) finishDirty = true;
+      pendingCalls = [];
+      for (const call of m.tool_calls) {
+        declaredById.set(call.id, (declaredById.get(call.id) ?? 0) + 1);
+        pendingCalls.push(call.id);
+      }
+      return;
+    }
+    if (m.role === "tool" && m.tool_call_id !== undefined) {
+      const id = m.tool_call_id;
+      const at = pendingCalls === null ? -1 : pendingCalls.indexOf(id);
+      if (at === 0) {
+        pendingCalls!.shift();
+        answeredById.set(id, (answeredById.get(id) ?? 0) + 1);
+        return;
+      }
+      // `at > 0`：结果乱序到达 ⇒ 收束闸要重排；`at < 0` 且还有未答调用：结果没盖住它们。
+      if (pendingCalls !== null && pendingCalls.length > 0) finishDirty = true;
+      // 走到这里：要么是「同一次调用的第二个结果」（merge），要么是「无主回执」（demote）。
+      if ((answeredById.get(id) ?? 0) >= (declaredById.get(id) ?? 0)) finishDirty = true;
+      answeredById.set(id, (answeredById.get(id) ?? 0) + 1);
+      return;
+    }
+    if (pendingCalls !== null && pendingCalls.length > 0) finishDirty = true; // 调用与结果之间夹了别的消息
+  };
+  const trackAppended = (): void => {
+    while (tracked < msgs.length) {
+      const m = msgs[tracked++] as ContextMessage;
+      trackMessage(m);
+    }
+  };
+
   let pushes = 0;
   // startIndex 语义 =「前缀已由调用方折叠，从这里续」：count 必须从同一起点计，
   // 否则追加窗口（invalidation）与逐格连续性都以错误的 0 为基准。
@@ -503,7 +580,13 @@ export function createContextProjector(
       const answeredIds = new Set(previous?.tool_calls?.map(call => call.id) ?? []);
       if (state && previous?.role === "assistant" && previousAt !== undefined &&
           msgs.slice(previousAt + 1).every(msg => msg.role === "tool" && answeredIds.has(msg.tool_call_id ?? ""))) {
-        previous.tool_calls = [...(previous.tool_calls ?? []), tool];
+        // 写时复制：`finalize()` 交出去的快照只做数组浅拷贝，原地改 `previous` 会让**上一轮已经
+        // 发出去的投影**跟着变（provider 侧对同一份对象重试/记账时就会看到两份不同的历史）。
+        msgs[previousAt] = { ...previous, tool_calls: [...(previous.tool_calls ?? []), tool] };
+        // 同一条 assistant 上追加调用（parallel tool calls）：声明数 +1，并把「等结果」的集合
+        // 重置成这一枚——它之前的那些调用此刻都已有结果（上面的 every 已判过）。
+        declaredById.set(tool.id, (declaredById.get(tool.id) ?? 0) + 1);
+        pendingCalls = [tool.id];
       } else {
         if (state && e.reasoningId !== undefined) reasoningMessages.set(e.reasoningId, msgs.length);
         msgs.push({
@@ -539,7 +622,7 @@ export function createContextProjector(
     // 只把「已落位的消息」拷进快照，再在快照上 flush 尚未收口的 delta 与尾部补注。
     // 活状态原封不动：后续同 callId 的 delta 仍会并进同一条正文，与全量重投影同形。
     const snapshot: ProjectorSnapshot = {
-      msgs: cloneMessages(msgs),
+      msgs: snapshotMessages(msgs),
       deltaBuf: new Map(deltaBuf),
       deltaOrder: [...deltaOrder],
       reasoning: new Map(reasoning),
@@ -552,6 +635,12 @@ export function createContextProjector(
       if (contractAtHead) snapshot.msgs.unshift({ role: "user", content: contract });
       else snapshot.msgs.push({ role: "user", content: contract });
     }
+    trackAppended();
+    // 收尾时仍有未答调用 ⇒ `closeDanglingToolCalls` 要补一条说明，不能走恒等快路。
+    // 这一条**不粘滞**：它只描述「此刻这一份快照」，补完结果后的下一轮又可以是干净的。
+    const dangling = pendingCalls !== null && pendingCalls.length > 0;
+    // 干净历史：三道闸都是恒等变换 ⇒ 直接交快照。脏了就走原路（全量收束），语义不变。
+    if (!finishDirty && !dangling) return snapshot.msgs;
     return finishProjection(snapshot.msgs);
   };
 

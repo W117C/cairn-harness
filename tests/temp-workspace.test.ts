@@ -101,7 +101,7 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
 
 describe("IPC v55 temp workspace & plugin feature toggles wiring", () => {
   it("bumps protocol version to 55 and registers ensureTempWorkspace & setPluginFeatureToggles channels", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(57);
+    expect(IPC_PROTOCOL_VERSION).toBe(58);
     expect(INVOKE_CHANNELS.ensureTempWorkspace).toBe("agent:ensure-temp-workspace");
     expect(INVOKE_CHANNELS.setPluginFeatureToggles).toBe("agent:plugin-set-feature-toggles");
   });

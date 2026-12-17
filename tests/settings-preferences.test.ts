@@ -29,6 +29,7 @@ const custom = {
   ...DEFAULT_SETTINGS,
   theme: "dark" as const,
   textSize: "lg" as const,
+  kernelProfile: "deep" as const,
   autoMemory: false,
   maxBudgetUsd: 12.5,
   provider: "deepseek" as const,
@@ -46,6 +47,7 @@ describe("导出：只挑偏好", () => {
     }
     expect(patch.theme).toBe("dark");
     expect(patch.maxBudgetUsd).toBe(12.5);
+    expect(patch.kernelProfile).toBe("deep");
   });
 
   it("build → parse 往返：值不变，format/appVersion/exportedAt 在", () => {
@@ -70,6 +72,7 @@ describe("导入：严格校验", () => {
       [{ scheduleConcurrencyCap: 0 }, "scheduleConcurrencyCap"],
       [{ maxBudgetUsd: -1 }, "maxBudgetUsd"],
       [{ updateManifestUrl: "http://example.com" }, "updateManifestUrl"],
+      [{ kernelProfile: "turbo" }, "kernelProfile"],
     ] as const) {
       const r = parsePreferencesImport(wrap(bad));
       expect(r.ok, JSON.stringify(bad)).toBe(false);

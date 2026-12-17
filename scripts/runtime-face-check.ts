@@ -1,0 +1,261 @@
+// runtime-face-check —— 运行时面（动态加载的可重放底座）的判卷门。
+//
+// 判什么：
+//   RF1 指纹稳定：同一份面两次算，逐字段一致（含排序无关）。
+//   RF2 指纹敏感：工具增/删/改名、插件指纹变化、配置变化、版本变化，都必须改变对应指纹。
+//   RF3 无环境泄漏：指纹里不得出现毫秒时间戳、绝对路径、进程 id（与 reproducibility 同一条纪律）。
+//   RF4 落盘/读回：sidecar 写入 → 读回逐字段相等；「没有」与「读不动」分得开。
+//   RF5 漂移报告：两份面不同时必须点名差异（工具名、插件名、配置键）。
+//   RF6 协议形状：`RuntimeFaceStamp`（events 层）与 `src/agent/runtime-face.ts` 的印章逐字段同形。
+//   RF8 内核档位：选档确定性、standard=产品缺省、档位进指纹且漂移逐项点名。
+//   RF9 事件流可审计：面进 `session_meta_update`（不是 `session_meta`，不抢首行）、回放取最后一次、
+//       未记录/读不动/漂移三态分得开、且**不重算工具面**（回放器没有当时的插件运行时，重算必误报）。
+//
+// 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
+// 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  buildRuntimeFace,
+  diffRuntimeFaces,
+  parseRuntimeFaceStamp,
+  runtimeFaceFromEvents,
+  stableFingerprint,
+  type RuntimeFaceInput,
+} from "../src/agent/runtime-face";
+import { faceReportFromEvents, formatFaceReport } from "../src/agent/runtime-face-report";
+import { buildRuntimeFaceFile, readRuntimeFaceFile, runtimeFaceSettingsOf, writeRuntimeFaceFile } from "../src/main/runtime-face-store";
+import {
+  KERNEL_PROFILES,
+  KERNEL_PROFILE_IDS,
+  DEEP_TASK_CHARS,
+  kernelProfileFace,
+  selectKernelProfile,
+  selectKernelProfileDecision,
+} from "../src/agent/kernel-profile";
+
+let failures = 0;
+let checks = 0;
+function check(label: string, cond: boolean, detail = ""): void {
+  checks++;
+  if (!cond) failures++;
+  console.log(`  ${cond ? "✅" : "❌"} ${label}${detail ? " — " + detail : ""}`);
+}
+
+const BASE: RuntimeFaceInput = {
+  toolNames: ["read_file", "write_file", "run_shell", "grep"],
+  plugins: [
+    { name: "office-xlsx", fingerprint: "a".repeat(64) },
+    { name: "demo", fingerprint: null },
+  ],
+  settings: { provider: "openai", model: "gpt-5", mode: "default", autoVerify: false },
+  appVersion: "0.2.0",
+  protocolVersion: 57,
+};
+const BASE_FACE = buildRuntimeFace(BASE);
+
+console.log("[runtime-face-check] 运行时面指纹");
+
+// RF1：稳定
+{
+  const a = buildRuntimeFace(BASE);
+  const b = buildRuntimeFace(BASE);
+  check("RF1 同一份面两次算逐字段一致", JSON.stringify(a) === JSON.stringify(b));
+  const shuffled: RuntimeFaceInput = {
+    ...BASE,
+    toolNames: [...BASE.toolNames].reverse(),
+    plugins: [...BASE.plugins].reverse(),
+  };
+  const c = buildRuntimeFace(shuffled);
+  check("RF1 输入顺序不影响指纹（工具/插件均排序）", a.toolFace === c.toolFace && a.pluginFace === c.pluginFace);
+  check("RF1 工具名清单已排序", JSON.stringify(a.toolNames) === JSON.stringify([...a.toolNames].sort()));
+}
+
+// RF2：敏感
+{
+  const base = buildRuntimeFace(BASE);
+  const addTool = buildRuntimeFace({ ...BASE, toolNames: [...BASE.toolNames, "apply_patch"] });
+  check("RF2 新增工具 ⇒ 工具面指纹变化", base.toolFace !== addTool.toolFace);
+  const dropTool = buildRuntimeFace({ ...BASE, toolNames: BASE.toolNames.slice(1) });
+  check("RF2 移除工具 ⇒ 工具面指纹变化", base.toolFace !== dropTool.toolFace);
+  const renameTool = buildRuntimeFace({ ...BASE, toolNames: ["read_file", "write_file", "run_shell", "grep2"] });
+  check("RF2 改名工具 ⇒ 工具面指纹变化", base.toolFace !== renameTool.toolFace);
+  const pluginFp = buildRuntimeFace({
+    ...BASE,
+    plugins: [{ name: "office-xlsx", fingerprint: "b".repeat(64) }, { name: "demo", fingerprint: null }],
+  });
+  check("RF2 插件内容指纹变化 ⇒ 插件面指纹变化", base.pluginFace !== pluginFp.pluginFace);
+  const pluginName = buildRuntimeFace({
+    ...BASE,
+    plugins: [{ name: "office-docx", fingerprint: "a".repeat(64) }, { name: "demo", fingerprint: null }],
+  });
+  check("RF2 插件改名 ⇒ 插件面指纹变化", base.pluginFace !== pluginName.pluginFace);
+  const setting = buildRuntimeFace({ ...BASE, settings: { ...BASE.settings, autoVerify: true } });
+  check("RF2 配置变化 ⇒ 配置面指纹变化", base.settingsFace !== setting.settingsFace);
+  check("RF2 工具变化不牵连插件/配置指纹", base.pluginFace === addTool.pluginFace && base.settingsFace === addTool.settingsFace);
+}
+
+// RF3：无环境泄漏
+{
+  const face = buildRuntimeFace(BASE);
+  const blob = JSON.stringify(face);
+  check("RF3 不含 13 位毫秒时间戳", !/\b1[0-9]{12}\b/u.test(blob));
+  check("RF3 不含绝对路径（/Users、/home、C:\\）", !/(\/Users\/|\/home\/|[A-Za-z]:\\\\)/u.test(blob));
+  check("RF3 不含进程 id 形态的键", !/\bpid\b/u.test(blob));
+  check("RF3 指纹长度 = 16 位十六进制", /^[0-9a-f]{16}$/u.test(face.toolFace));
+  check("RF3 配置值全部是字符串（数字/布尔已归一）", Object.values(face.settings).every((v) => typeof v === "string"));
+}
+
+// RF4：落盘/读回
+{
+  const ws = await mkdtemp(join(tmpdir(), "runtime-face-check-"));
+  try {
+    const file = buildRuntimeFaceFile("sess-1", BASE, 1_700_000_000_000);
+    await writeRuntimeFaceFile(ws, file);
+    const read = await readRuntimeFaceFile(ws, "sess-1");
+    check("RF4 写入后读回为 ok", read.kind === "ok");
+    if (read.kind === "ok") {
+      check("RF4 读回面逐字段相等", JSON.stringify(read.file.face) === JSON.stringify(file.face));
+    }
+    const absent = await readRuntimeFaceFile(ws, "sess-missing");
+    check("RF4 没有 sidecar ⇒ absent（不折成空面）", absent.kind === "absent");
+  } finally {
+    await rm(ws, { recursive: true, force: true });
+  }
+}
+
+// RF5：漂移报告
+{
+  const before = buildRuntimeFace(BASE);
+  const after = buildRuntimeFace({
+    ...BASE,
+    toolNames: [...BASE.toolNames, "apply_patch"],
+    plugins: [{ name: "office-xlsx", fingerprint: "c".repeat(64) }, { name: "demo", fingerprint: null }],
+    settings: { ...BASE.settings, model: "gpt-5-mini" },
+    appVersion: "0.2.1",
+    protocolVersion: 58,
+  });
+  const drift = diffRuntimeFaces(before, after);
+  const faces = new Set(drift.map((d) => d.face));
+  check("RF5 工具差异被点名", faces.has("tool") && drift.some((d) => d.detail.includes("apply_patch")));
+  check("RF5 插件差异被点名", faces.has("plugin"));
+  check("RF5 配置差异被点名", faces.has("settings") && drift.some((d) => d.detail.includes("model")));
+  check("RF5 版本差异被点名", faces.has("app"));
+  check("RF5 协议差异被点名", faces.has("protocol"));
+  check("RF5 同一份面 ⇒ 零漂移", diffRuntimeFaces(before, buildRuntimeFace(BASE)).length === 0);
+}
+
+// RF6：协议形状
+{
+  const face = buildRuntimeFace(BASE);
+  const parsed = parseRuntimeFaceStamp(JSON.parse(JSON.stringify(face)) as unknown);
+  check("RF6 印章可被 parseRuntimeFaceStamp 读回", parsed !== null);
+  check("RF6 读回后逐字段相等", JSON.stringify(parsed) === JSON.stringify(face));
+  check("RF6 坏形状返回 null（不猜）", parseRuntimeFaceStamp({ toolFace: "x" }) === null);
+  check("RF6 缺字段返回 null", parseRuntimeFaceStamp({ ...face, toolNames: undefined }) === null);
+  check("RF6 stableFingerprint 对同一输入稳定", stableFingerprint({ a: 1, b: [2, 3] }) === stableFingerprint({ b: [2, 3], a: 1 }));
+}
+
+// RF7：工具面成本读数（「最省 token」必须可测量）
+{
+  const withChars = buildRuntimeFace({ ...BASE, toolSpecChars: 12_345 });
+  check("RF7 工具面字符数进印章", withChars.toolSpecChars === 12_345);
+  check("RF7 字符数不进身份指纹（成本读数 ≠ 身份）", withChars.toolFace === buildRuntimeFace(BASE).toolFace);
+  check("RF7 缺席不写字段（不折成 0）", buildRuntimeFace(BASE).toolSpecChars === undefined);
+  const drift = diffRuntimeFaces(
+    buildRuntimeFace({ ...BASE, toolSpecChars: 1_000 }),
+    buildRuntimeFace({ ...BASE, toolSpecChars: 1_400 }),
+  );
+  check("RF7 字符数变化被点名且带增减量", drift.length === 1 && drift[0]!.detail.includes("+400"));
+  check(
+    "RF7 一侧缺席不报漂移（没记 ≠ 变少了）",
+    diffRuntimeFaces(buildRuntimeFace(BASE), buildRuntimeFace({ ...BASE, toolSpecChars: 1_400 })).length === 0,
+  );
+}
+
+// RF8：内核档位（运行起点选版）
+{
+  const task = "把 src/a.ts 的常量改成配置项";
+  check("RF8 同一输入两次选档一致", JSON.stringify(selectKernelProfile({ task, mode: "default" })) ===
+    JSON.stringify(selectKernelProfile({ task, mode: "default" })));
+  const standard = selectKernelProfile({ task, mode: "default" });
+  check("RF8 普通任务 ⇒ standard", standard.id === "standard");
+  check("RF8 standard 与产品缺省逐项相同（50 步 / 不返修 / 压缩 0.9）",
+    standard.maxSteps === 50 && !standard.autoVerifyRepair && !standard.deliveryRepair && standard.compactionRatio === 0.9);
+  check("RF8 显式档位优先于判据", selectKernelProfile({ task, mode: "default", requested: "deep" }).id === "deep");
+  check("RF8 质量档固定 deep", selectKernelProfile({ task, mode: "default", quality: true }).id === "deep");
+  const autoLean = selectKernelProfile({ task: "解释一下这个函数", mode: "read-only" });
+  check("RF8 只读短问答 ⇒ lean，但自动档不收窄工具面", autoLean.id === "lean" && autoLean.toolAllowlist === undefined);
+  check("RF8 显式 lean 才收窄工具面",
+    (selectKernelProfile({ task, mode: "read-only", requested: "lean" }).toolAllowlist?.length ?? 0) > 0);
+  check("RF8 档位里没有 autoVerify 键（收束闸只认用户开关）",
+    KERNEL_PROFILE_IDS.every((id) => !Object.hasOwn(KERNEL_PROFILES[id], "autoVerify")));
+  const faceOf = (id: "lean" | "standard" | "deep") => buildRuntimeFace({
+    ...BASE,
+    settings: { ...BASE.settings, ...kernelProfileFace(KERNEL_PROFILES[id]) },
+  });
+  const drift = diffRuntimeFaces(faceOf("lean"), faceOf("deep"));
+  check("RF8 换档 ⇒ 配置面漂移且逐项点名", drift.length === 1 && drift[0]!.detail.includes("kernelMaxSteps"));
+  check("RF8 同档两次算 ⇒ 零漂移", diffRuntimeFaces(faceOf("standard"), faceOf("standard")).length === 0);
+  // 选档依据：自动档必须能说清「为什么是这一档」，且依据本身不改变任何指纹。
+  check("RF8 自动档带依据（普通任务 ⇒ auto:default）",
+    selectKernelProfileDecision({ task, mode: "default" }).reason === "auto:default");
+  check("RF8 长任务依据是 long-task 而不是 deep-hint（两条判据分得开）",
+    selectKernelProfileDecision({ task: "x".repeat(DEEP_TASK_CHARS), mode: "default" }).reason === "auto:long-task");
+  check("RF8 显式档位的依据是 explicit",
+    selectKernelProfileDecision({ task, mode: "default", requested: "lean" }).reason === "explicit");
+  const why = buildRuntimeFace({ ...BASE, kernelReason: "auto:default" });
+  check("RF8 选档依据不参与指纹（三个指纹一个不变）",
+    why.toolFace === BASE_FACE.toolFace && why.pluginFace === BASE_FACE.pluginFace && why.settingsFace === BASE_FACE.settingsFace);
+  check("RF8 选档依据缺席不折成空串", BASE_FACE.kernelReason === undefined);
+  check("RF8 选档依据随印章往返", parseRuntimeFaceStamp(JSON.parse(JSON.stringify(why)) as unknown)?.kernelReason === "auto:default");
+  // 面里记的是**实发**思考档：模型只收低档时，档位写 high 也必须被夹下来并如实记。
+  const s = {
+    provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+    subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+    routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+  };
+  check("RF8 面里记档位表原文（没有夹取时）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep).kernelThinking === "high");
+  check("RF8 夹取后记实发值（日志与请求体不分叉）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, undefined, "medium").kernelThinking === "medium");
+}
+
+// RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）
+{
+  const stamp = buildRuntimeFace(BASE);
+  const meta = (face: unknown) => ({ type: "session_meta_update", patch: {}, runtimeFace: face });
+  const task = { type: "user_message", content: "把常量改成配置项" };
+  // 首行必须是任务：面排在它之后（`tests/cli-surface.test.ts` 钉的是同一条产品口径）。
+  const log = [task, meta(stamp)];
+  const got = runtimeFaceFromEvents(log);
+  check("RF9 面写在任务行之后（不抢首行）", log[0]!.type === "user_message" && got.kind === "ok");
+  check("RF9 回放取最后一次记录（不是第一条）", (() => {
+    const second = buildRuntimeFace({ ...BASE, toolNames: [...BASE.toolNames, "lsp"] });
+    const r = runtimeFaceFromEvents([meta(stamp), task, meta(second)]);
+    return r.kind === "ok" && r.face.toolNames.includes("lsp") && r.eventId === 3;
+  })());
+  const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
+  const same = faceReportFromEvents(log, cur);
+  check("RF9 同一面 ⇒ 零漂移，但仍出声（静默等于没查）",
+    same.kind === "ok" && same.drifts.length === 0 && formatFaceReport(same, cur).includes("与当前一致"));
+  const moved = faceReportFromEvents(log, { appVersion: "9.9.9", protocolVersion: 99 });
+  check("RF9 版本/协议变了 ⇒ 逐项点名",
+    moved.kind === "ok" && moved.drifts.map((d) => d.face).sort().join(",") === "app,protocol");
+  const cfg = faceReportFromEvents(log, { ...cur, settings: { ...BASE.settings, mode: "read-only" } });
+  check("RF9 配置面变了 ⇒ 报出哪个键（不是只说一句变了）",
+    cfg.kind === "ok" && (cfg.drifts.find((d) => d.face === "settings")?.detail ?? "").includes("mode=default→read-only"));
+  check("RF9 不重算工具面（回放器缺当时的插件运行时 ⇒ 重算必误报）",
+    faceReportFromEvents(log, cur).kind === "ok" &&
+    (faceReportFromEvents(log, cur) as { drifts: { face: string }[] }).drifts.every((d) => d.face !== "tool"));
+  check("RF9 未记录 ⇒ absent（不折成空面）", runtimeFaceFromEvents([task]).kind === "absent");
+  const bad = runtimeFaceFromEvents([task, meta({ toolFace: 1 })]);
+  check("RF9 读不动 ⇒ bad 且带行号", bad.kind === "bad" && bad.eventId === 2);
+}
+
+console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);
+if (failures > 0) {
+  console.error(`[runtime-face-check] ${String(failures)} 条失败`);
+  process.exitCode = 1;
+}

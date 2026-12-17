@@ -64,6 +64,9 @@ fixtures/todo-app/.agent/
 # .agent/sessions/ 同族（运行产物＋机器本地状态）。⚠️ 这只掐掉「随仓库分发」，不解「明文第二副本无帽
 # 堆积」——那一半留给帽/TTL 与仍待裁的 #56。判卷见 tests/snapshot-dir-not-distributed.test.ts。
 .agent/snapshots/
+# 运行时面 sidecar（ADR 0010）：每次 run 记「这一轮按哪张面跑」的指纹，属于机器本地运行产物，
+# 与 sessions/ / memory/ 同族——它不是源码，也不该随仓库分发（里面含本机插件指纹与配置读数）。
+.agent/runtime-faces/
 
 # M3b：write worker worktree（.agents/wt-<agent_id>，合并控制塔管理）
 .agents/

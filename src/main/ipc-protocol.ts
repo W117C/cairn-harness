@@ -143,8 +143,16 @@ export type { SearchProvider } from "../tools/web-search";
  *  v56 = Bot/Team 注册表（listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused）与
  *        毕业技能启停/回滚（listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill）。
  * v57 = 脱敏分享导出/导入与授权撤销（sharePreview / shareExport / shareImportPreview / shareImport /
- *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。 */
-export const IPC_PROTOCOL_VERSION = 57;
+ *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。
+ * v58 = 设置变更推送（onSettingsChanged：SettingsStore.subscribe 的写路径通知 → 各窗口；主窗改主题后
+ *        弹出窗即时跟随，不再只读一次挂载时的值）。 */
+export const IPC_PROTOCOL_VERSION = 58;
+
+/** v58：设置落盘后推给各窗口的载荷——**只说哪些顶层键变了**，不带值（要值自己 `getSettings()`）。
+ *  这样一条推送不会把敏感设置（如密钥周边字段）复制到每个窗口的 IPC 流里。 */
+export interface SettingsChangedPayload {
+  changed: string[];
+}
 
 export interface ShareExportRequest {
   scopes?: ShareScope[];
@@ -591,6 +599,9 @@ export interface AgentApi {
   onAskDone(cb: (p: AskOutcomePayload) => void): () => void;
   /** v21：用户点击完成通知 → 主进程已聚焦窗口，渲染层据此打开目标会话。 */
   onNotificationOpen(cb: (p: RunNotificationPayload) => void): () => void;
+  /** v58：设置变更（写路径通知，`SettingsStore.subscribe` 的桌面出口）。
+   *  生效边界：界面偏好（主题/字号）即时；行为开关下一个 run 起点——在途 run 不受影响。 */
+  onSettingsChanged(cb: (p: SettingsChangedPayload) => void): () => void;
   getState(): Promise<StateResponse>;
   /** Provider/model/capability catalog derived from the same registry used by workers. */
   getProviderInfo(): Promise<ProviderInfo>;

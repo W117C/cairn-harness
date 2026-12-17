@@ -104,6 +104,19 @@ describe("settings 存储（M1e 布局持久化）", () => {
     expect(validateSettings({ windowVibrancy: "yes" }).windowVibrancy).toBe(false);
   });
 
+  it("kernelProfile：缺键回退 auto（旧档案零行为变化）；四档往返；非法值回退 auto", async () => {
+    expect(DEFAULT_SETTINGS.kernelProfile).toBe("auto");
+    expect(validateSettings({}).kernelProfile).toBe("auto");
+    expect(validateSettings({ kernelProfile: "chaos" }).kernelProfile).toBe("auto");
+    const file = join(dir, "kernel.json");
+    const s = new SettingsStore(file);
+    for (const id of ["lean", "standard", "deep", "auto"] as const) {
+      const next = await s.set({ kernelProfile: id });
+      expect(next.kernelProfile).toBe(id);
+      expect((await new SettingsStore(file).get()).kernelProfile).toBe(id);
+    }
+  });
+
   it("locale 往返：写入后新实例读回；白名单外的值回退缺省（面板白名单放行它才谈得上落库）", async () => {
     const file = join(dir, "locale.json");
     const s = new SettingsStore(file);

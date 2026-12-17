@@ -8,7 +8,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, ExternalLink, FileSpreadsheet, FileText, FolderOpen, GitCompare, Plus, Presentation, Terminal, X } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
 import { acceptanceLabelFor, type DeliveryAcceptance } from "../../../../../src/agent/delivery-acceptance";
-import { timelineItems, turnDelivery, type TurnDelivery } from "../projections";
+import { runtimeFaceViewOf, timelineItems, turnDelivery, type TurnDelivery } from "../projections";
 import { diffCount, useLazyChangeDiff } from "../change-diff-state";
 import { todoProjection, type TodoProjection } from "../derived/todo";
 import { changedFilesOf, PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, type PaneKind, type WorkerPaneItem } from "./panes";
@@ -18,7 +18,7 @@ import { TimelinePane } from "./TimelinePane";
 import { STR } from "../strings";
 import { toast } from "../toast";
 
-export type InspectorTabId = "changes" | "tasks" | "evidence" | "plan" | "timeline";
+export type InspectorTabId = "changes" | "tasks" | "evidence" | "plan" | "timeline" | "kernel";
 export type OfficeFormat = "xlsx" | "docx" | "pptx";
 
 export interface OfficeDeliverableMeta {
@@ -415,6 +415,73 @@ function EvidenceTab(props: {
   );
 }
 
+/** 内核 Tab：这一轮按哪张面跑（运行时面印章的只读读数）。
+ *  三态分得开：没记录（旧日志）/ 读不动（带行号）/ 正常。
+ *  缺席字段显示「未记录」，**不折成 0**——「老版本没记工具面字符数」不是「工具面是 0 字符」。 */
+function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React.JSX.Element {
+  const v = props.view;
+  if (v.state.kind === "absent") {
+    return <div className="isp-empty">{STR.inspector.kernelAbsent}</div>;
+  }
+  if (v.state.kind === "bad") {
+    return (
+      <div className="isp-empty">
+        {STR.inspector.kernelBad.replace("{n}", String(v.state.eventId)).replace("{detail}", v.state.detail)}
+      </div>
+    );
+  }
+  const row = (label: string, value: string | null): React.JSX.Element => (
+    <div className="isp-kv">
+      <span className="isp-k">{label}</span>
+      <span className={"isp-v" + (value === null ? " muted" : "")}>{value ?? STR.inspector.kernelUnrecorded}</span>
+    </div>
+  );
+  const bool = (x: boolean | null): string | null => x === null ? null : (x ? STR.inspector.kernelOn : STR.inspector.kernelOff);
+  // 依据是稳定 id：认识就翻成人话，不认识就原样显示（不猜、不吞）。
+  const reason = v.profileReason === null
+    ? null
+    : STR.inspector.kernelReasonValues[v.profileReason] ?? v.profileReason;
+  const tools = v.state.kind === "ok" ? v.state.face.toolNames : [];
+  const plugins = v.state.kind === "ok" ? v.state.face.plugins : [];
+  return (
+    <div className="isp-kernel">
+      <section className="isp-section">
+        <div className="isp-section-title">{STR.inspector.kernelTitle}</div>
+        {row(STR.inspector.kernelProfile, v.profile)}
+        {row(STR.inspector.kernelReason, reason)}
+        {row(STR.inspector.kernelSteps, v.maxSteps === null ? null : String(v.maxSteps))}
+        {row(STR.inspector.kernelThinking, v.thinking)}
+        {row(STR.inspector.kernelVerifyRepair, bool(v.autoVerifyRepair))}
+        {row(STR.inspector.kernelDeliveryRepair, bool(v.deliveryRepair))}
+        {row(STR.inspector.kernelCompaction, v.compactionRatio === null ? null : String(Math.round(v.compactionRatio * 100)) + "%")}
+      </section>
+      <section className="isp-section">
+        <div className="isp-section-title">{STR.inspector.kernelFace}</div>
+        {row(STR.inspector.kernelTools, STR.inspector.kernelToolCount.replace("{n}", String(v.toolCount)))}
+        {row(STR.inspector.kernelToolChars, v.toolSpecChars === null ? null : String(v.toolSpecChars))}
+        {row(STR.inspector.kernelPlugins, String(v.pluginCount))}
+        {row(STR.inspector.kernelProvider, v.provider)}
+        {row(STR.inspector.kernelModel, v.model)}
+        {row(STR.inspector.kernelApp, v.appVersion)}
+        {row(STR.inspector.kernelProtocol, v.protocolVersion === null ? null : "v" + String(v.protocolVersion))}
+        {row(STR.inspector.kernelEvent, "#" + String(v.eventId ?? 0))}
+        {tools.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelToolsDetail.replace("{n}", String(tools.length))}</summary>
+            <div className="isp-names">{tools.join(" · ")}</div>
+          </details>
+        )}
+        {plugins.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelPluginsDetail}</summary>
+            <div className="isp-names">{plugins.join(" · ")}</div>
+          </details>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export interface InspectorProps {
   events: readonly AgentEvent[];
   workspace?: string | null;
@@ -443,6 +510,7 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
   const evidence = useMemo(() => evidenceSummaryOf(props.events), [props.events]);
   const plans = useMemo(() => projectPlans(props.events), [props.events]);
   const items = useMemo(() => timelineItems(props.events), [props.events]);
+  const runtimeFace = useMemo(() => runtimeFaceViewOf(props.events), [props.events]);
 
   const hasTasks = workers.length > 0 || (todos !== null && todos.items.length > 0);
   const hasEvidence = evidence.artifacts.length > 0 || evidence.verifications.length > 0 || evidence.workerAcceptances.length > 0;
@@ -454,6 +522,8 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
     ...(hasEvidence ? [{ id: "evidence" as const, label: "证据" }] : []),
     ...(plans.length > 0 ? [{ id: "plan" as const, label: "计划" }] : []),
     ...(items.length > 0 ? [{ id: "timeline" as const, label: "时间线" }] : []),
+    // 运行时面：没有记录就不摆 Tab（与其它 Tab 同一条「无数据不占位」纪律）。
+    ...(runtimeFace.state.kind !== "absent" ? [{ id: "kernel" as const, label: STR.inspector.kernelTab }] : []),
   ];
   const [tab, setTab] = useState<InspectorTabId | null>(
     props.initialTab !== undefined && available.some((t) => t.id === props.initialTab) ? props.initialTab : null,
@@ -584,6 +654,7 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
           </div>
         )}
         {selected === "timeline" && <TimelinePane items={items} onJump={props.onJump} />}
+        {selected === "kernel" && <KernelTab view={runtimeFace} />}
         {selected === null && (
           <div className="isp-empty">{STR.design.inspectorNoChanges}</div>
         )}

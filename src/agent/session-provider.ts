@@ -22,7 +22,13 @@ import type { ThinkingEffort } from "../providers/capabilities";
 import { SUPERVISE_MODEL_FIELDS } from "./supervise-contract";
 import { effectiveModelTable, findSpecByNameOrId } from "../providers/registry";
 import type { ModelOutput, Provider, ProviderCall } from "../providers";
-import { projectContext, type ContextMessage } from "./context";
+import {
+  createContextProjector,
+  projectContext,
+  syncAppendOnly,
+  type ContextMessage,
+  type ContextProjector,
+} from "./context";
 import { buildMemoryInjectionSafe, extractSessionLifetimeNotes, type MemoryInjection } from "./memory/inject";
 import { REMEMBER_DESCRIPTION } from "../tools/remember";
 import { READ_IMAGE_DESCRIPTION } from "../tools/read_image";
@@ -1163,6 +1169,27 @@ export function createSessionProvider(
   // 本轮前缀是否已被压缩打断（见 `prune-batching.ts` 的 freeRide 注释）：
   // 在压缩后的那次 fresh-start 重组装**之前**置位，由 assemble() 取用并清零。
   let pruneFreeRide = false;
+  /* 跨轮复用的投影器（A5 的另一半）：`replayIncremental` 只省了解析，投影此前仍是每轮全量。
+     这里维护一份**稳定数组** `liveEvents`（内容 = 每轮重放结果，对象引用相同），
+     折叠器按「同一数组原地追加」的契约逐轮 push。两条失效来源：
+       ① 事件被重建（日志被截断/换 inode/中途改写过）⇒ `syncAppendOnly` 返回 false，整体重置；
+       ② 追加窗口含 compaction / verify_result / user_message 等改写投影元数据的事件
+          ⇒ `invalidation()` 返回原因，重建折叠器（仍是全量，但只在这些少数轮次）。
+     只有「没有 replacements 且没有 solpi 投影」时才复用：那两条会改 tool_result 正文，
+     而折叠器在构造期就冻结了 replacements 引用，换了就得重建——不猜。 */
+  let liveEvents: AgentEvent[] = [];
+  let liveProjector: ContextProjector | null = null;
+  /** 上一次投影实际用到的 replacements 引用（同一份对象才能复用折叠器）。 */
+  let liveReplacements: Map<number, string> | undefined;
+  /** 两份裁剪表是否等价。`computePrune` 每轮重算 ⇒ 几乎总是新对象，但**值**对同一事件 id 是稳定的
+   *  （纯函数：事件内容不变 ⇒ 裁剪结果不变）。逐项比对是 O(被裁条数)，远小于一次全量投影。 */
+  const sameReplacements = (a: Map<number, string> | undefined, b: Map<number, string> | undefined): boolean => {
+    if (a === b) return true;
+    if (a === undefined || b === undefined) return false;
+    if (a.size !== b.size) return false;
+    for (const [k, v] of a) if (b.get(k) !== v) return false;
+    return true;
+  };
   const assemble = async (): Promise<{ events: AgentEvent[]; history: ReturnType<typeof projectContext>; view?: SessionView }> => {
     // A5（审查根因 5）：增量重放——每轮只解析追加段（旧实现全量读盘+全量投影，整会话 O(n²)）
     const events = await replayIncremental(logPath);
@@ -1221,7 +1248,19 @@ export function createSessionProvider(
       }
       history = projectViewContext(view, byRef);
     } else {
-      history = projectContext(events, replacements);
+      // 折叠器在构造期冻结 replacements 引用 ⇒ 裁剪表变了只能重建。值没变就沿用旧引用。
+      const replacementsStable = sameReplacements(replacements, liveReplacements);
+      if (!replacementsStable || !syncAppendOnly(liveEvents, events)) {
+        liveEvents = events.slice();
+        liveProjector = null;
+        liveReplacements = replacements;
+      }
+      if (liveProjector === null || liveProjector.invalidation(liveEvents) !== null) {
+        liveProjector = createContextProjector(liveEvents, liveReplacements);
+      } else {
+        for (let i = liveProjector.count; i < liveEvents.length; i++) liveProjector.push(i);
+      }
+      history = liveProjector.finalize();
     }
     return { events, history, ...(view !== undefined ? { view } : {}) };
   };

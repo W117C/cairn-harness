@@ -2,7 +2,7 @@
 // AgentApi 新增方法而这里不加行 ⇒ typecheck 红（ipc-protocol 删键同理）。
 import type { AgentApi } from "../../../../src/main/ipc-protocol";
 
-export type PushChannel = "onEvent" | "onAsk" | "onAskDone" | "onTerminalData" | "onTerminalExit" | "onBrowserState" | "onPreviewState" | "onMenu" | "onNotificationOpen";
+export type PushChannel = "onEvent" | "onAsk" | "onAskDone" | "onTerminalData" | "onTerminalExit" | "onBrowserState" | "onPreviewState" | "onMenu" | "onNotificationOpen" | "onSettingsChanged";
 export type InvokeChannel = Exclude<keyof AgentApi, PushChannel>;
 
 export const PUSH_CHANNELS: { [K in PushChannel]: string } = {
@@ -15,6 +15,7 @@ export const PUSH_CHANNELS: { [K in PushChannel]: string } = {
   onPreviewState: "agent:preview-state",
   onMenu: "agent:menu-command",
   onNotificationOpen: "agent:notification-open",
+  onSettingsChanged: "agent:settings-changed",
 };
 
 export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {

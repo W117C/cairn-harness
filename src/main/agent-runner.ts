@@ -30,6 +30,12 @@ import { classifyVerifyFailure, createVerifyHook, defaultExec, withVerifyCauseNo
 import { resolveVerifyConfig } from "../agent/verify-plan";
 import type { VerifyDeclaration } from "../events";
 import { QUALITY_MINIMAL_TOOLS, qualityCompactionConfig, qualityThinkingPolicy } from "../agent/quality/policy";
+import {
+  KERNEL_PROFILES,
+  selectKernelProfileDecision,
+  type KernelProfile,
+  type KernelProfilePreference,
+} from "../agent/kernel-profile";
 import { probeEnvironment, renderEnvironmentFacts } from "../agent/quality/env-facts";
 import { qualityToolTable } from "../agent/quality/tools";
 import { notesDigest } from "../agent/quality/notes";
@@ -50,7 +56,7 @@ import { createCurrentSessionSearchHistoryTool, searchHistorySpec } from "../too
 import { makeWebFetch, webFetch, type WebFetchDeps } from "../tools/web_fetch";
 import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
-import type { AgentEvent, BotDispatchOrigin, EventLog, GoalTurnOrigin } from "../events";
+import type { AgentEvent, BotDispatchOrigin, EventLog, GoalTurnOrigin, RuntimeFaceStamp } from "../events";
 import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
@@ -90,7 +96,7 @@ import {
 import { type ProviderKind } from "./settings";
 import { getLastWorkspace, setRunWorkspace } from "./runner-workspace";
 import { pathOf, sessionExists } from "./sessions";
-import { validateThinkingEffort } from "../providers/capabilities";
+import { capabilityForModel, validateThinkingEffort, type ThinkingEffort } from "../providers/capabilities";
 import type { Provider } from "../providers";
 import { customProviderById, effectiveModelTable, findSpecByNameOrId, isFreeformModelId, withCustomProviders } from "../providers/registry";
 import { loadCustomProviders } from "./custom-provider-store";
@@ -115,6 +121,7 @@ import {
   providerKindFromEnv,
   preferCheapSelection,
   resolveMainModel,
+  selectionProviderId,
   type MainModelSelection,
 } from "./provider-runtime";
 import { TOOLS, type Tool, type ToolResult } from "../tools";
@@ -154,7 +161,10 @@ import {
 // ---- 拆分面（同 provider-key-inject 先例：实现搬去轻模块，本装配根按原路径继续导出）----
 // settings/BYOK/license/更新面 → ./settings-handlers；会话列表与崩溃恢复 → ./session-handlers；
 // 记忆快照与删除 → ./memory-handlers；「最近一次 run 的工作区」单一事实源 → ./runner-workspace。
-import { setSettingsHostDeps, store } from "./settings-handlers";
+import { getAppVersion, setSettingsHostDeps, store } from "./settings-handlers";
+import { IPC_PROTOCOL_VERSION } from "./ipc-protocol";
+import { buildRuntimeFaceFile, runtimeFaceSettingsOf, writeRuntimeFaceFile } from "./runtime-face-store";
+import { bundleToolDescription, installBundleTools, loadExecutableBundleTools } from "./evolution/bundle-runtime";
 import { requireSessionsDir, resolveSessionRoot } from "./session-handlers";
 import { acquireSessionRunLock, type SessionRunLock } from "./session-lock";
 // 会话/编排器装配面（唯一构造口 + 崩溃恢复兜底 + 扩展接线 + worker shell 出口）2026-10-17 搬去
@@ -437,6 +447,13 @@ export function budgetPriceKeyOf(selection: MainModelSelection): string {
  *  import 进来；那里是那份剧本 env 枚举的唯一落点）。 */
 export function mainUsageModelOf(selection: MainModelSelection): string {
   return scriptedMainModelPath() === null ? budgetPriceKeyOf(selection) : "";
+}
+
+/** 运行时面里的「实际拨号」一栏：provider id + 模型名（demo 恒为 demo）。
+ *  与 `budgetPriceKeyOf` 同一条纪律——审计要的是「这一轮到底发给了谁」，不是「设置里写了谁」。 */
+export function effectiveSelectionFace(selection: MainModelSelection): { provider: string; model: string } {
+  if (selection.kind === "demo") return { provider: "demo", model: "demo" };
+  return { provider: selectionProviderId(selection), model: selection.spec.model };
 }
 
 /** M3c 编排器扩展接线（agentRoleFor / workerSummarizer / budget）：runAgent 与会话重派共用同一口径。
@@ -950,6 +967,12 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   routing?: RoutingFlagOverrides;
   /** 质量档：强制绿验、最小工具面、环境事实注入、分阶段思考档。缺省 false = 逐字旧行为。 */
   quality?: boolean;
+  /** 内核档位（`--profile lean|standard|deep`）。缺席 = 按任务形状自动选。
+   *  档位只影响一组有界参数（步数帽/思考档/返修开关/压缩触发线），并在 run 起点写进运行时面指纹。 */
+  kernelProfile?: KernelProfilePreference;
+  /** 思考档是不是**用户显式给的**（不是 `validateThinkingEffort` 填的模型缺省）。
+   *  内核档位的思考档只在没有用户显式值时生效——见 `provider-assembly.ts#kernelThinking` 的优先级。 */
+  thinkingExplicit?: boolean;
   /** 能力 5 的返修那一环（拍红 → 再要一轮去修 → 重验一次，上限一次）。
    *  **只从 settings 取，不留 override 槽**：`handleAgentRun` 的两个产品调用者从不传它，
    *  留 `over.X ??` 就是给一条永远走不到的左半边钉锚点（同 `impactAnalysis` 那一族的做法）。 */
@@ -1148,6 +1171,29 @@ function computeOmitTools(want: { goal: boolean; memory: boolean; lsp: boolean; 
   if (!want.lsp) omit.push("lsp");
   if (!want.subagents) omit.push(...OPTIONAL_TOOL_NAMES.subagentTools);
   return omit;
+}
+
+/** 档位的思考档夹到模型真正支持的取值里。
+ *
+ *  为什么需要夹：`deep` 档写的是 `high`，但有些模型只收 `low/medium`，有些完全不收思考档。
+ *  直接把它塞进请求体会让适配器抛「不支持 thinking=…」——一次档位选择不该把整场 run 打挂。
+ *  夹的口径是**只降不升**：从档位想要的档沿 `xhigh→high→medium→low` 往下找，找到模型支持的第一档；
+ *  一档都不支持（`values` 只有 `off`）⇒ 返回 undefined，等于「这一档不指定思考档」，保持模型缺省。
+ *  这一步只影响**档位自己**给出的档：用户显式指定的档仍走 `validateThinkingEffort` 的严格报错。 */
+export function clampKernelThinking(
+  spec: Parameters<typeof capabilityForModel>[0],
+  wanted: ThinkingEffort,
+): ThinkingEffort | undefined {
+  const supported = capabilityForModel(spec).thinking.values;
+  // 与 `THINKING_EFFORTS` 同一套档位、同一段降序（`max` 也在内）：漏掉一档会让
+  // 「模型只支持 max」时 `indexOf` 返回 -1，整条档位被静默丢掉。
+  const order: readonly ThinkingEffort[] = ["max", "xhigh", "high", "medium", "low"];
+  const from = order.indexOf(wanted);
+  if (from < 0) return undefined;
+  for (const level of order.slice(from)) {
+    if (supported.includes(level)) return level;
+  }
+  return undefined;
 }
 
 // ---- 会话尾工（2026-11-04 业主「输出完了界面还在转」）----
@@ -1428,6 +1474,19 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       console.warn("[plugins] 运行时装载失败，零插件降级:", err instanceof Error ? err.message : String(err));
       rt = null;
     }
+    // SEMA 模块包（动态加载的 tool 面）：账本里**已激活**的 tool 包 → 可执行工具。
+    // 零 modules/ 目录 = 零行为（不建目录、不改工具面字节）。装载失败只出声：
+    // 一个坏包不该让整场 run 跑不起来（与插件装载同一条降级纪律）。
+    let bundleTools: Tool[] = [];
+    try {
+      bundleTools = await loadExecutableBundleTools(opts.workspace);
+      if (bundleTools.length > 0) {
+        injectedToolNames.push(...installBundleTools(bundleTools));
+      }
+    } catch (err) {
+      console.warn("[bundles] 模块包装载失败，跳过:", err instanceof Error ? err.message : String(err));
+      bundleTools = [];
+    }
     // §9.4 prompt 命令派发（`commands/*.md` → 渲染成用户消息进事件流）。命中即换正文，未命中逐字
     // 不变（零行为）。放在 UserPromptSubmit **之前** ⇒ 钩子与模型看到的是真正要出门的那段文本，
     // 而不是那串用户敲下的斜杠。refused 单列且出声：false 的语义是「不进 / 菜单」，不是「当没看见」。
@@ -1638,7 +1697,34 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 浏览器驾驶三件的规格面（桌面注册了才付；与 installAppTools 的执行面同条件）。
       ...(interactive && registeredBrowserAgentTools() !== null ? BROWSER_AGENT_SPECS : []),
       ...pluginToolSpecsFromRuntime(rt).filter(t => !recall || t.name !== "obs_recall"),
+      // SEMA 模块包（已激活的 tool 包）：与插件工具同一张面、同一个「逐请求重算」口径。
+      // 执行面在 `installBundleTools` 里同源装表；两面读同一份 `bundleTools`。
+      ...bundleTools.map((t) => ({
+        name: t.name,
+        description: bundleToolDescription(t.name),
+        parameters: { type: "object", properties: {}, additionalProperties: true },
+      })),
     ];
+    /* 内核档位（动态加载的「选版」那一半）：在 run 起点按任务形状 + 用户配置确定性选一档，
+       再把档位 id 与它的参数一起写进运行时面指纹。**在途 run 不换档**——与配置热加载同一条
+       生效边界（ADR 0010 §4）；重放时 `diffRuntimeFaces` 会把「档位变了」逐项点名。
+       显式指定优先：`opts.kernelProfile`（CLI `--profile`）> 质量档（deep）> 任务形状判据。 */
+    const kernelDecision = selectKernelProfileDecision({
+      task: promptText,
+      mode: opts.mode,
+      requested: opts.kernelProfile ?? null,
+      quality: opts.quality === true,
+    });
+    const kernelProfile: KernelProfile = kernelDecision.profile;
+    /** 这一轮**实际**发给 provider 的档位思考档：用户显式档压过档位；否则是夹到模型能力内的档位值。
+     *  审计面记的是它，不是档位表里的原始值——否则「日志说 high、实发 medium」正是本 ADR 要防的失真。 */
+    const kernelThinkingEffective: ThinkingEffort | undefined = (() => {
+      if (kernelProfile.thinking === undefined) return undefined;
+      if (opts.thinkingExplicit === true) return undefined; // 用户显式档接管：档位这一项不生效
+      return modelSelection.kind === "demo"
+        ? kernelProfile.thinking
+        : clampKernelThinking(modelSelection.spec, kernelProfile.thinking);
+    })();
     const faceArgs = {
       mode: opts.mode,
       // 同一个字段喂给规格面（sessionToolFace）与执行面（installAppTools）——两面必须同时摘。
@@ -1647,6 +1733,17 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       ...(omitTools.length > 0 ? { omitTools } : {}),
       ...(opts.toolDenial !== undefined ? { toolDenial: opts.toolDenial } : {}),
       pluginTools: pluginToolsForFace,
+      // 内核档位的工具面收窄：规格面与执行面共用**同一个**摘除谓词（lean 档只在只读短问答上出现，
+      // 所以写/图/调度那几把本来也不该出现在这一轮）。这里不新造机制：它就是已有的 skillDenial 面。
+      ...(kernelProfile.toolAllowlist !== undefined
+        ? {
+            toolDenial: (tool: string): string | null => {
+              const byBot = opts.toolDenial?.(tool) ?? null;
+              if (byBot !== null) return byBot;
+              return kernelProfile.toolAllowlist!.includes(tool) ? null : "kernel-profile:" + kernelProfile.id;
+            },
+          }
+        : {}),
     };
     const historySearchTool = createCurrentSessionSearchHistoryTool({
       workspace: opts.workspace,
@@ -1656,6 +1753,45 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // run 起点这份只管两件事：出声（同名冲突 / 摘了谁的哪把）+ 给 loop 一份稳定的活闸闭包。
     // 模型可见清单本身走 requestFace 逐请求重算 —— 模型在 run 中途点起的 skill，下一轮就不该再看见那把。
     const initialFace = sessionToolFace(rt, faceArgs);
+    // 运行时面（动态加载的可重放底座）：在**模型请求发出前**把「这一轮按哪张面跑」记下来。
+    // 写两处：事件流里一条 `session_meta_update.runtimeFace`（权威，随日志重放/分叉/压缩），
+    // 外加 sidecar 便于「不读整份日志就要最新面」的面板与诊断（派生视图）。
+    // 事件流那一份由 loop 在 `user_message` **之后**落（`LoopOptions.runtimeFace`）：任务行必须在最前，
+    // 否则 `--replay` 的「#1 任务：…」与一批按首行取料的判据会一起错位。这里只算面 + 写 sidecar。
+    // 失败只出声：审计面缺席不该让一次真任务跑不起来（与 surface_account 的 fail-visible 同口径）。
+    let runtimeFace: RuntimeFaceStamp | undefined;
+    if (opts.sessionId !== undefined) {
+      try {
+        const faceSettings = await store().get();
+        const plugins = [
+          ...(rt?.manifest.plugins ?? []).map((p) => ({ name: p.name, fingerprint: p.fingerprint?.fp ?? null })),
+          ...(rt?.manifest.looseSkills ?? []).map((s) => ({ name: s.name, fingerprint: s.fingerprint?.fp ?? null })),
+        ];
+        const faceFile = buildRuntimeFaceFile(opts.sessionId, {
+          toolNames: initialFace.tools.map((spec) => spec.function.name),
+          plugins,
+          // **实际生效值**优先于设置里的偏好：CLI 旗标（--mode / --auto-verify / --bandit…）、
+          // 环境变量与自进化偏置都能改掉这一轮的真实行为。审计要的是「这一轮到底按哪张面跑」。
+          settings: runtimeFaceSettingsOf(faceSettings, kernelProfile, {
+            ...effectiveSelectionFace(modelSelection),
+            mode: opts.mode,
+            autoVerify: opts.autoVerify === true || opts.quality === true,
+            ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
+            ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
+          }, kernelThinkingEffective),
+          appVersion: getAppVersion(),
+          protocolVersion: IPC_PROTOCOL_VERSION,
+          toolSpecChars: JSON.stringify(initialFace.tools).length,
+          kernelReason: kernelDecision.reason,
+        }, Date.now());
+        runtimeFace = faceFile.face;
+        // sidecar 是派生视图：它先落盘没关系——权威那份稍后随任务行一起进事件流，
+        // 两者不一致时读侧以事件流为准（`runtime-face-store.ts` 头部写明）。
+        await writeRuntimeFaceFile(opts.workspace, faceFile);
+      } catch (err) {
+        console.warn("[runtime-face] 运行时面落盘失败（本轮继续）:", err instanceof Error ? err.message : String(err));
+      }
+    }
     if (initialFace.skipped.length > 0) {
       // 同名冲突是配置问题，不静默丢：可见告警（基础工具优先，插件规格不进模型面）
       console.warn("[tools] 插件/MCP 工具名与基础工具同名，已跳过注入:", initialFace.skipped.join(", "));
@@ -1720,6 +1856,15 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 恰恰是「一个字节都没写」的那些趟走不到收束闸，才需要这一支接住它们。
       // 套用前置会让这一支在最需要它的那一类趟上永远不开。
       ...(opts.deliveryRepair === true || opts.quality === true ? { deliveryRepair: true } : {}),
+      // 内核档位：步数帽与返修开关。`standard` 与今日缺省逐项相同（50 步、两个返修都关），
+      // 所以不选档/自动选中 standard 的会话行为一字不变。`autoVerifyRepair` / `deliveryRepair`
+      // 这里用「或」而不是覆盖：用户在设置里显式打开的就该保持打开，档位只能往上加、不能往下摘。
+      maxSteps: kernelProfile.maxSteps,
+      /* 档位**不打开**收束闸：autoVerify 一拍 = 真跑一遍 lint/test，是花钱行为，只有用户/调用方
+         显式开（settings.autoVerify / `--auto-verify`）才该发生。档位只能在闸已开时把返修那一环加上。
+         这条边界是实测撞出来的：deep 档若顺手开 autoVerify，「修复…测试」这类任务会凭空多出
+         `verify_trust` 审批卡（tests/gated-tools.test.ts 当场红）。 */
+      ...(kernelProfile.autoVerifyRepair && opts.autoVerify === true ? { autoVerifyRepair: true } : {}),
       stuckNudge: true, // 主会话（人直用那条）才有换路提示：worker 有看门、靶场按字节计量，见 LoopOptions
       // 执行面补表：run 中途才批准的插件，它的 MCP 工具此刻已进 rt.mcpTools 与模型面
       // （requestFace 逐请求重算），但 installPluginTools 那张执行表是起点快照 ⇒ 不补这一手，
@@ -1729,12 +1874,31 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       provider: createProvider(promptText, sessionSystem, modelSelection, {
         ...opts, emit: pipeline, solpi, promptCache: providerSettings.promptCache,
         prediction: { enabled: true },
-        // 自进化「提前压缩」（批次 A4）：上一轮读数说贵 ⇒ 自动压缩触发线从缺省 0.9 压到
-        // COMPRESS_EARLY_RATIO（值唯一事实源在 evolution/advice.ts）。缺省不传 = 逐字旧行为。
-        ...(evolutionBias.contextAction === "compress-early" ? { compactionConfig: { ratio: COMPRESS_EARLY_RATIO } } : opts.quality === true ? { compactionConfig: qualityCompactionConfig() } : {}),
+        // 压缩触发线三档同源：质量档 > 自进化「提前压缩」> 内核档位缺省。
+        // 质量档与提前压缩都是**显式**更强的信号，档位只在两者都没说话时生效。
+        ...(opts.quality === true
+          ? { compactionConfig: qualityCompactionConfig() }
+          : evolutionBias.contextAction === "compress-early"
+            ? { compactionConfig: { ratio: COMPRESS_EARLY_RATIO } }
+            : kernelProfile.compactionRatio !== KERNEL_PROFILES.standard.compactionRatio
+              ? { compactionConfig: { ratio: kernelProfile.compactionRatio } }
+              : {}),
         // 质量档的分阶段思考：规划/返修 high，执行 low。档位在真正发请求时按事件决定，
         // 不在 loop 里定死——否则整轮只剩一个值，等于没分阶段。
-        ...(opts.quality === true ? { thinkingPolicy: (ctx: Parameters<typeof qualityThinkingPolicy>[0]) => qualityThinkingPolicy(ctx) } : {}),
+        ...(opts.quality === true
+          ? { thinkingPolicy: (ctx: Parameters<typeof qualityThinkingPolicy>[0]) => qualityThinkingPolicy(ctx) }
+          : kernelProfile.thinking !== undefined
+            ? {
+                // 先夹到模型支持的档位（只降不升）：一次档位选择不该因为模型只收 low/medium 就打挂整场。
+                // demo 通道不拨号、也没有 capability 可查 ⇒ 原样传，反正它不出网。
+                kernelThinking: modelSelection.kind === "demo"
+                  ? kernelProfile.thinking
+                  : clampKernelThinking(modelSelection.spec, kernelProfile.thinking),
+                // 「用户说过」只认 `handleAgentRun` 那枚显式标记：它看的是 `req.thinking`，
+                // 而不是这里已被 `validateThinkingEffort` 填过缺省的 `opts.thinking`。
+                thinkingExplicit: opts.thinkingExplicit === true,
+              }
+            : {}),
         requestFace: () => {
           const face = sessionToolFace(rt, faceArgs);
           // 质量档最小工具面的**规格面**收口：执行表已换成 qualityToolTable（QUALITY_MINIMAL_TOOLS），
@@ -1768,6 +1932,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       },
       signal,
       userMessage: promptText,
+      ...(runtimeFace !== undefined ? { runtimeFace } : {}),
       ...(opts.attachments !== undefined && opts.attachments.length > 0
         ? { userMessageAttachments: opts.attachments.map((a) => ({ path: a.path, kind: a.kind })) }
         : {}),
@@ -2112,6 +2277,8 @@ export interface RunOverrides
   autoVerify?: boolean;
   /** 质量档 runtime override（CLI `--quality`）：强制绿验 + 最小工具面 + 环境事实 + 分阶段档位。 */
   quality?: boolean;
+  /** 内核档位 runtime override（CLI `--profile`）：缺席 = 按任务形状自动选。 */
+  kernelProfile?: KernelProfilePreference;
   /** 任务自带判据（spec 2026-11-04）：CLI `--verify` 人手输入的验收命令。缺省 = 旧行为。 */
   verifyDeclaration?: VerifyDeclaration;
   /** 第 9 点·用户干预注入：本 run 的插话收件盒（由持有 IPC 会话登记表的调用方递进来）。
@@ -2422,6 +2589,10 @@ async function runValidatedRequest(
         // §S8：思考档位从请求一路带到请求体。这里传的是**校验后的生效档位**：
         // 客户端没显式传时，模型声明的 reasoningDefault 也必须在第一跳就生效。
         ...(effectiveThinking !== undefined ? { thinking: effectiveThinking } : {}),
+        // 档位优先级：用户显式思考档 > 质量档策略 > 内核档位 > 模型缺省。
+        // 这一枚把「用户说过」与「我们替它填了缺省」分开——否则 deep 档的思考档永远被缺省挡住。
+        // 显式 `off` 也算「用户说过」：档位不得把用户关掉的思考重新打开。
+        ...(req.thinking !== undefined ? { thinkingExplicit: true } : {}),
         message,
         mode: req.mode,
         // Overrides serve trusted hosts; every caller's validated request can override the default.
@@ -2442,6 +2613,9 @@ async function runValidatedRequest(
         ...(over.verifyDeclaration === undefined ? {} : { verifyDeclaration: over.verifyDeclaration }),
         ...(over.deliveryRepair === true ? { deliveryRepair: true } : {}),
         ...(over.quality === true ? { quality: true } : {}),
+        // 内核档位：显式 override（CLI `--profile`）优先，否则读设置盘；`auto` 交给任务形状判据。
+        // 生效边界 = 本次 run 起点（`runOpts` 在 goal 续跑循环内逐轮重建，但值来自同一份设置快照）。
+        kernelProfile: over.kernelProfile ?? (await store().get()).kernelProfile,
         // M5b：路由开关的 runtime override 收成一处（CLI `--bandit/--cascade` 一族；缺省缺席 ⇒
         // 用 settings）。两枚都没给时这里不出现 ⇒ 与今日逐字同形。
         ...(over.routingBandit !== undefined || over.routingCascade !== undefined

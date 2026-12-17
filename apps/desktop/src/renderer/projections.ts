@@ -50,3 +50,5 @@ export type {
 // I3 的静态扫描按 token 禁 `new Date` ⇒ 它不进 derived/，住在渲染层顶层的本文件里，
 // 由门面转发。判据唯一处：relative-time.ts（另一个同名函数在 memory-view.ts，参数序不同）。
 export { relativeTime } from "./relative-time";
+export { runtimeFaceViewOf } from "./derived/runtime-face";
+export type { RuntimeFaceView } from "./derived/runtime-face";

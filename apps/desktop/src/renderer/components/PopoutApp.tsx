@@ -15,6 +15,14 @@ export function PopoutApp(props: { kind: PaneKind; sessionId: string | null; wor
   useEffect(() => {
     void window.agent.getSettings().then((s) => { setThemePref(s.theme); }).catch(() => undefined);
   }, []);
+  // v58：主窗改了主题（设置落盘 → main 广播）⇒ 弹出窗即时跟随，不再停在挂载时那一张。
+  // 只认 `theme`：其他键（行为开关）的生效边界是下一个 run 起点，这里不做任何越权重载。
+  useEffect(() => {
+    return window.agent.onSettingsChanged((p) => {
+      if (!p.changed.includes("theme")) return;
+      void window.agent.getSettings().then((s) => { setThemePref(s.theme); }).catch(() => undefined);
+    });
+  }, []);
   useEffect(() => applyTheme(themePref, browserThemeEnv()), [themePref]);
   // 独立窗口的标题（2026-10-18）：此前和主窗口一样叫「Cairn」，多开时在窗口列表里分不清谁是谁；
   // 再把会话名带上（同一窗格类型开两个会话时也能分）。

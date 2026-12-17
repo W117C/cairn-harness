@@ -236,6 +236,37 @@ export interface SessionMetaUpdateEvent {
   patch: Record<string, string>;
   /** 任务自带判据的声明（spec 2026-11-04）：只写一次、只增字段；缺席 = 这条补丁与判据无关。 */
   verify?: VerifyDeclaration;
+  /** 本次 run 的**运行时面**（动态加载的可重放底座）：工具面 / 插件面 / 配置面 / 版本。
+   *
+   *  **为什么住在这里**：它描述的是「这一轮按哪张面跑」，属于会话属性，不是 agent 行为——
+   *  与 `verify` 同族（都挂 `session_meta_update`，都不新增事件类型、都不进消息历史）。
+   *
+   *  **缺席 = 这个版本没记**（旧日志、或没接线），**不等于「面是空的」**：读侧必须把两者
+   *  分得开——把「没记」当「空面」会让所有旧会话在漂移报告里凭空多出一堆差异。
+   *
+   *  形状由 `src/agent/runtime-face.ts` 的 `RuntimeFaceStamp` 定义；本层只做纯数据声明
+   *  （events 层不得反向 import agent 层）。 */
+  runtimeFace?: RuntimeFaceStamp;
+}
+
+/** 运行时面印章的协议形状（与 `src/agent/runtime-face.ts` 的 `RuntimeFaceStamp` 逐字段同形）。
+ *
+ *  为什么在两处各写一份：events 层是协议面，不得 import agent 层（会成环）；而
+ *  `runtime-face.ts` 是纯函数模块，也不该为了一个类型把协议面拖进来。
+ *  两份靠类型测试钉住（`tests/runtime-face.test.ts` 做结构比对），改一处漏一处当场红。 */
+export interface RuntimeFaceStamp {
+  toolFace: string;
+  toolNames: string[];
+  pluginFace: string;
+  plugins: string[];
+  settingsFace: string;
+  settings: Record<string, string>;
+  appVersion: string;
+  protocolVersion: number;
+  /** 工具面（模型可见规格）字符数。**缺席 = 这个版本没记**（不等于 0）。 */
+  toolSpecChars?: number;
+  /** 内核档位的选档依据。**缺席 = 这个版本没记**；不参与指纹、不产生漂移，只供人读。 */
+  kernelReason?: string;
 }
 
 // ---- M1b 三门事件（澄清门 / 方案门 / 验证门）----

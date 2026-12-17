@@ -1,5 +1,5 @@
 // 设置导航的轻量单源：命令面板只需要分区 id/标签，不应因此把设置页正文与工作台一起拉进首屏。
-import { BarChart3, BookOpen, Brain, Bot, Clock, FolderInput, GitBranch, Globe, KeyRound, Keyboard, Plug, Puzzle, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
+import { BarChart3, BookOpen, Brain, Bot, Clock, Cpu, FolderInput, GitBranch, Globe, KeyRound, Keyboard, Plug, Puzzle, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
 
 import type { PageId } from "../app-controls";
 export type { PageId } from "../app-controls";
@@ -26,6 +26,9 @@ export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.
   { id: "general", label: "通用", icon: <SlidersHorizontal size={14} /> },
   { id: "provider", label: "模型与 Provider", icon: <KeyRound size={14} /> },
   { id: "personalization", label: "个性化", icon: <UserRound size={14} /> },
+  // 2026-12-17：内核档位（自动/精简/标准/深度）——步数、思考、返修与压缩成组切换。
+  // 只覆盖参数，不改 loop 语义；下一轮生效，回放时按当时记录的档位对账。
+  { id: "kernel", label: "运行内核", icon: <Cpu size={14} /> },
   { id: "subagents", label: "子 Agent", icon: <Bot size={14} /> },
   // 用户级 MCP 服务器（ZCode 独立管理对应面，2026-11-05）：<appData>/mcp.json 的管理面。
   { id: "mcp", label: "MCP 服务器", icon: <Plug size={14} /> },
@@ -58,6 +61,7 @@ export function sectionLabel(id: SectionId): string {
 export const SECTION_KEYWORDS: Readonly<Record<SectionId, string>> = {
   general: "主题 暗 亮 深色 夜间 外观 界面 语言 ctrl tab 循环 会话切换",
   personalization: "全局 自定义 指令 提示词 prompt 个性化 工作偏好",
+  kernel: "内核 档位 精简 标准 深度 自动 步数 思考 压缩 返修 kernel profile lean standard deep",
   subagents: "子代理 子智能体 并行 worker 角色 委派 subagent",
   migration: "迁移 导入 claude code codex 兼容 配置",
   provider: "模型 通道 api key 密钥 接口 glm openai anthropic gemini deepseek 自定义 识图 视觉",

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionProvider, gateToolSpecs } from "../src/agent/session-provider";
 import { createEventLog, type EventLog } from "../src/events";
+import { projectContext } from "../src/agent/context";
+import { replay } from "../src/events/log";
 import type { ModelOutput } from "../src/providers";
 import type { GlmMessage } from "../src/providers/glm";
 
@@ -25,6 +27,34 @@ afterEach(async () => {
 });
 
 describe("session provider transport", () => {
+  it("跨轮复用折叠器时，每轮历史与全量重投影逐字节相同（含压缩/verify 失效窗口）", async () => {
+    const path = await setup();
+    const histories: GlmMessage[][] = [];
+    const provider = createSessionProvider(path, {
+      map: false, workspace: dir,
+      transport: async function* (messages): AsyncGenerator<ModelOutput> {
+        histories.push(messages);
+        yield { type: "assistant_message", content: "ok" };
+      },
+    });
+    for (let round = 0; round < 6; round++) {
+      // 每轮追加一批形状不同的事件：普通工具往返、verify 红（失效）、再普通往返。
+      if (round % 3 === 1) {
+        await log.append({
+          type: "verify_result", callId: "v1", auto: true, ok: false, attempt: 1, maxAttempts: 3,
+          results: [{ command: "test", ok: false, output: "red", cause: "code", exitCode: 1 }],
+        } as never);
+      } else {
+        await log.append({ type: "tool_call", id: `c${String(round)}`, name: "read_file", args: { path: "a.ts" } });
+        await log.append({ type: "tool_result", callId: `c${String(round)}`, ok: true, output: `body-${String(round)}` });
+      }
+      for await (const _ of provider.stream([])) { /* drain：这一轮读到的历史要含刚追加的事件 */ }
+      // 与全量重投影比对：折叠器只有在「与 projectContext 同形」时才算省下了时间。
+      const full = projectContext(await replay(path));
+      expect(JSON.stringify(histories.at(-1)), `第 ${String(round + 1)} 轮历史`).toBe(JSON.stringify(full));
+    }
+  });
+
   it("yields the first delta before pulling the rest of the transport", async () => {
     const path = await setup();
     let resumed = false;

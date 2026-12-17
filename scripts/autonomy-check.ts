@@ -7,9 +7,9 @@
 //     只读档（写向工具从工具表消失）
 //   暗卷（任务 7，有 key 才跑）：真实 GLM requires_approval 约定；无 key → 退出码 0 跳过
 // 任一断言失败 → 退出码非 0。
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,11 @@ import { mergeAssistantDeltas, type AgentEvent } from "../src/events";
 import type { PermissionMode } from "../src/permissions";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const APP = join(ROOT, "fixtures", "todo-app");
+const APP_SOURCE = join(ROOT, "fixtures", "todo-app");
+/** 明卷实际跑的靶子。任务 6 前会换成隔离副本：收束缝会把 .agent/evolve 写进工作区，
+ *  直接跑仓库内的 fixtures/todo-app 会让本门在盘上留下被 gitignore 的 .jsonl 运行态，
+ *  污染 `projection-invariant` 的「git 看得见的语料」判据。 */
+let APP = APP_SOURCE;
 const DEFAULT_SCRIPT = join(ROOT, "fixtures", "autonomy", "default-flow.jsonl");
 const AUTO_SCRIPT = join(ROOT, "fixtures", "autonomy", "auto-flow.jsonl");
 const READONLY_SCRIPT = join(ROOT, "fixtures", "autonomy", "readonly-flow.jsonl");
@@ -245,6 +249,8 @@ async function runScript(
       mode,
       logPath,
       askGate: gate,
+      // 本门跑的是仓内冻结剧本，靶子已复制到临时目录；信任闸不该成为判据的一部分。
+      trustedRepo: true,
       sandbox: null, // 脚本环境未接线沙箱（null 不触发沙箱通道，与 M1b 语义一致）
     });
   } finally {
@@ -254,6 +260,13 @@ async function runScript(
 }
 
 console.log("[autonomy-check] 任务 6 明卷·默认档（fixtures/autonomy/default-flow.jsonl）");
+// 隔离靶子：本门的收束面会写 .agent/evolve（运行态 JSONL）。复制后清掉 .agent 与 node_modules，
+// 让「本门写了什么」只落在临时目录；退出时整目录回收，仓库里的 fixtures/todo-app 一个字节不动。
+APP = await mkdtemp(join(tmpdir(), "m1c-autonomy-app-"));
+await cp(APP_SOURCE, APP, { recursive: true });
+await rm(join(APP, ".agent"), { recursive: true, force: true });
+await rm(join(APP, "node_modules"), { recursive: true, force: true });
+process.on("exit", () => rmSync(APP, { recursive: true, force: true }));
 {
   const records: AskRecord[] = [];
   const gate = driverGate("approve-session-kind", records);
@@ -346,6 +359,10 @@ console.log("[autonomy-check] 拒绝不生成规则（集成面）");
     "拒绝路径：没有生成任何 allow 条目（拒绝永不自动生成规则）",
   );
 }
+assert(
+  !existsSync(join(APP_SOURCE, ".agent", "evolve")),
+  "明卷不往仓库靶子写 .agent/evolve 运行态（否则会污染 projection-invariant 的语料尺）",
+);
 
 // ---- 任务 7：暗卷（有 key 才跑）----
 if (!process.env.CAIRN_API_KEY) {

@@ -1,9 +1,9 @@
 import { isEnvVerifyCause } from "../events";
-import type { AgentEvent, EventLog, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
+import type { AgentEvent, EventLog, RuntimeFaceStamp, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
 import type { HookEngine } from "./plugins/hooks";
-import { projectContext } from "./context";
+import { createContextProjector, projectContext, type ContextProjector } from "./context";
 import { SubmissionLedger, submissionRequestId } from "./submission-ledger";
 import type { LegacyNextProvider, ModelOutput, Provider } from "../providers";
 import { streamFromNextSource } from "../providers";
@@ -60,6 +60,14 @@ export interface LoopOptions {
   userMessageOrigin?: UserMessageOrigin;
   /** 本轮用户消息附带的引用（可选）：只记路径/类型，不进正文；缺省 = 字段不进事件。 */
   userMessageAttachments?: readonly UserMessageAttachment[];
+  /** 本 run 的运行时面（可选）：**紧跟本轮 user_message 之后**落一条 `session_meta_update.runtimeFace`。
+   *
+   *  为什么交给 loop 写、而不是 run 起点先写：事件流的读侧约定是「任务行先到」——大量判据与
+   *  产品面按「第一条 user_message 就是这一轮要做什么」取料（`--replay` 的 `#1 任务：…` 也是
+   *  这条口径）。在它之前插一条控制记录会让首行不再是任务（`tests/cli-surface.test.ts` 当场红）。
+   *  写在之后仍然**早于第一次模型请求**（`user_message` 落盘后紧接着就是循环），审计要的
+   *  「请求发出前已知这一轮按哪张面跑」不受影响。 */
+  runtimeFace?: RuntimeFaceStamp;
   /** 澄清门通道：接了 clarify 工具才挂得起；缺省 fail-closed。 */
   clarify?: ClarifyChannel;
   /** 方案门通道：接了 propose_plan 工具才挂得起；缺省 fail-closed。 */
@@ -346,8 +354,20 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   /** 截断续跑是否已用过（至多一次，与另两条返修环同一上限形状）。 */
   let truncationRepairUsed = false;
   let deliveryGuardRecorded = false;
+  /** 跨步复用的投影器：同一轮 run 里 `seen` 只追加，绝大多数步（tool_call/tool_result/usage）
+   *  都能只折叠新增的那几条。命中失效语义（轮中插话、verify_result、压缩）时重建，
+   *  重建后仍与全量 `projectContext(seen)` 逐字节同形（`tests/projection-invariant.test.ts` 钉住）。
+   *
+   *  为什么值得：每步全量重投影是 O(已发生事件数)，一场 40 步的会话累计约 O(n²)；
+   *  实测 1602 条事件、400 步：全量 131.5ms vs 增量 0.7ms（192×，见 `scripts/perf-baseline.ts`）。 */
+  let projector: ContextProjector | null = null;
   const messagesForStep = async (step: number): Promise<ReturnType<typeof projectContext>> => {
-    const messages = projectContext(seen);
+    if (projector === null || projector.invalidation(seen) !== null) {
+      projector = createContextProjector(seen);
+    } else {
+      for (let i = projector.count; i < seen.length; i++) projector.push(i);
+    }
+    const messages = projector.finalize();
     const remainingSteps = maxSteps - step;
     if (maxSteps >= 8 && remainingSteps === 4) {
       const boundary = deliveryBoundaryState();
@@ -662,6 +682,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         ? { attachments: userMessageAttachments }
         : {}),
     });
+  }
+  // 运行时面紧跟任务行（见 `runtimeFace` 字段的注释：任务行必须在最前，面必须早于第一次请求）。
+  // 缺省缺席 ⇒ 事件流逐字节不变（老调用方、worker 子流、无 sessionId 的 headless 通道都不写）。
+  if (opts.runtimeFace !== undefined) {
+    await events.append({ type: "session_meta_update", patch: {}, runtimeFace: opts.runtimeFace });
   }
 
   /** 撞帽位（#69）：步数已尽而模型仍在调工具 ⇒ 让这一段也走一次收束闸，再落回循环外那条 throw。 */
