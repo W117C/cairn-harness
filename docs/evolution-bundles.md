@@ -68,7 +68,7 @@ process.stdin.on("end", () => {
 - 在**独立子进程**里跑，不在宿主进程内 `import()`——第三方代码拿不到宿主的密钥、事件流、文件句柄。
 - macOS 上走 Seatbelt 沙箱（与 `run_shell` 同一条路径）；沙箱不可用时拒绝执行，不降级成裸跑。
 - 环境变量按 `sanitizedEnv()` 白名单裁剪；凭据类变量一律剥离。
-- 超时 120 秒；输出上限 32k 字符。
+- 超时 120 秒；输出上限 32KB（按 UTF-8 字节计，截断不会切半个汉字）。
 
 ## 模型可见面
 
@@ -92,6 +92,10 @@ process.stdin.on("end", () => {
 3. `installStaged`：裁决授权面 → 查账 → 搬进 `modules/installed/` → 切激活指针；
 4. 下一次 run 起点：`loadExecutableBundleTools()` 把已激活且权限足够的包装进工具面；
 5. run 收束：逐名摘除，零残留。
+
+每次 run 起点还会把「真正进了模型面的模块包」连同安装目录的内容指纹写进运行时面
+（`session_meta_update.runtimeFace.bundles` / `bundleFace`）：包内容换了、工具名没变，回放对比也会点名。
+内容快照不完整（软链/超帽/读不到）记成 `unrecorded`，不冒充完整绑定。
 
 ## 调试
 

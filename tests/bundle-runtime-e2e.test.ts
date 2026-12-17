@@ -127,5 +127,8 @@ describe("模块包端到端：账本 → 工具面", () => {
     await mkdir(join(root, "modules"), { recursive: true });
     await writeFile(join(root, "modules", "registry.jsonl"), "{ not json\n", "utf8");
     expect(await loadExecutableBundleTools(root)).toEqual([]);
+    const surface = await loadExecutableBundleSurface(root);
+    expect(surface.state).toBe("broken"); // 读不动 ≠ 没有包：运行时面据此不写空清单
+    expect(surface.active).toEqual([]);
   });
 });

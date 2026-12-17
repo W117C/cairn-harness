@@ -44,14 +44,17 @@ export interface BundleRefusal {
 }
 
 export interface ExecutableBundleSurface {
+  /** `ok` = 账本读得动（空数组就是真的没有包）；`broken` = 账本读不动 ⇒ 模块包面**未记录**，
+   *  不是「没有包」（与 `active` 空数组必须分得开）。 */
+  state: "ok" | "broken";
   tools: Tool[];
   active: ExecutableBundleFace[];
   refused: BundleRefusal[];
   failed: BundleRefusal[];
 }
 
-function emptyBundleSurface(): ExecutableBundleSurface {
-  return { tools: [], active: [], refused: [], failed: [] };
+function emptyBundleSurface(state: "ok" | "broken" = "ok"): ExecutableBundleSurface {
+  return { state, tools: [], active: [], refused: [], failed: [] };
 }
 
 /** 装载一个工作区里所有已激活的 tool 包，并把「哪些进了面（带内容指纹）、哪些被拒/失败」
@@ -64,7 +67,7 @@ export async function loadExecutableBundleSurface(workspace: string): Promise<Ex
       "[bundles] 账本读不动（" + opened.detail + "）——本链跳过装载"
         + "（不是没有包：盘上可能装着包，是这本账读不动；先修账，工具会自动回来）",
     );
-    return emptyBundleSurface();
+    return emptyBundleSurface("broken");
   }
   const { registry, index } = opened;
   const loader = new RuntimeLoader(registry);
@@ -112,7 +115,7 @@ export async function loadExecutableBundleSurface(workspace: string): Promise<Ex
       fingerprint,
     });
   }
-  return { tools, active, refused, failed };
+  return { state: "ok", tools, active, refused, failed };
 }
 
 /** 兼容入口：只要工具清单的调用方（零 modules/ ⇒ 空数组）。 */

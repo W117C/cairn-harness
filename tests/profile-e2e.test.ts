@@ -5,7 +5,7 @@
 // 判请求体里的思考档、工具面宽窄、档位参数与日志印章是否同源。
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -175,6 +175,20 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.deep.compactionRatio));
     } else {
       expect(face.kind).toBe("ok");
+    }
+  });
+
+  it("模块包账本读不动 ⇒ 面不写 bundles（未记录 ≠ 没有包），本轮照常跑", async () => {
+    await mkdir(join(dir, "modules"), { recursive: true });
+    await writeFile(join(dir, "modules", "registry.jsonl"), "{ not json\n", "utf8");
+    const events = await runProfile("standard");
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      expect(face.face.bundles).toBeUndefined();
+      expect(face.face.bundleFace).toBeUndefined();
+      expect(face.face.toolNames).toContain("read_file");
+      expect(face.face.settings.kernelProfile).toBe("standard");
     }
   });
 });
