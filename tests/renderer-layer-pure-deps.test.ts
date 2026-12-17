@@ -26,18 +26,20 @@ function fixture(shared: string, throughLedger = false): { root: string; entry: 
 describe("派生层共享纯依赖", () => {
   // 2026-12-17 实测：旧提取器是**逐行**正则，多行 import（`import {\n  a,\n} from "./x"`）
   // 一律漏掉 ⇒ 16 个渲染层文件的依赖没进图，I3/I5 对它们等于没长牙。这里逐形状钉死。
+  // 夹具里的引号一律转义：本仓 head-import-face 会把**任何** `from "…"` 文本当真 import
+  // 提取（连测试夹具也不豁免），不转义就会给 HEAD 造出悬空边（实测踩过 `tests/dyn.ts`）。
   it("extractImports：多行 import / export-from / 动态 import / 类型位置都要认，行号指语句首行", () => {
     const src = [
       "import {",
       "  a,",
       "  b,",
-      '} from "./multi";',
-      'import type { C } from "./types";',
-      'export {',
+      '} from \"./multi\";',
+      'import type { C } from \"./types\";',
+      "export {",
       "  d,",
-      '} from "./reexport";',
-      'const lazy = () => import("./dyn");',
-      'export type T = import("./typepos").T;',
+      '} from \"./reexport\";',
+      'const lazy = () => import(\"./dyn\");',
+      'export type T = import(\"./typepos\").T;',
     ].join("\n");
     expect(extractImports(src)).toEqual([
       { specifier: "./multi", line: 1, typeOnly: false, kind: "static" },
@@ -128,8 +130,9 @@ describe("I6：渲染层可达代码不得用宿主全局（Buffer / __dirname /
       return full;
     };
     write(`${spec}.ts`, dep);
-    // 说明符拼出来：head-import-face 会把整串字面量当真 import 提取。
-    const entry = write("apps/desktop/src/renderer/components/panel.ts", `import { X } from "../../../../../${spec}";\nexport const y = X;`);
+    // 说明符拼出来：head-import-face 会把任何 `from "…"` 文本当真 import 提取（连夹具也不豁免），
+    // 整串字面量会给 HEAD 造一条悬空边。拼出来的运行期值一字不差。
+    const entry = write("apps/desktop/src/renderer/components/panel.ts", "import { X } from \"" + "../../../../../" + spec + "\";\nexport const y = X;");
     return { root, entry };
   }
 
