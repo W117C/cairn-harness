@@ -14,6 +14,7 @@ import { resolveMainModel } from "../src/main/provider-runtime";
 import { replay, type AgentEvent } from "../src/events";
 import { runtimeFaceFromEvents } from "../src/agent/runtime-face";
 import { KERNEL_PROFILES, type KernelProfileId } from "../src/agent/kernel-profile";
+import type { ThinkingEffort } from "../src/providers/capabilities";
 
 interface WireBody {
   model?: string;
@@ -67,13 +68,20 @@ async function listen(): Promise<string> {
   return `http://127.0.0.1:${String(port)}/v1`;
 }
 
-async function runProfile(profile: KernelProfileId | null, extra: { quality?: boolean } = {}): Promise<AgentEvent[]> {
+async function runProfile(
+  profile: KernelProfileId | null,
+  extra: { quality?: boolean; thinking?: ThinkingEffort } = {},
+): Promise<AgentEvent[]> {
   // DeepSeek 的档位行在模型表里声明了 reasoningEfforts（low/high/max），所以「deep 的 high
   // 真的进请求体」才有可判的能力前提；OpenAI 默认行没有思考档自述，深档会被按能力夹掉。
   const selection = resolveMainModel({ forcedKind: "deepseek", configuredKind: "deepseek", settingsModel: "deepseek-flash" });
   const logPath = join(dir, `profile-${profile}-${String(seq++)}.jsonl`);
   const res = await handleAgentRun(
-    { message: "读取 notes.txt，只回答文件里的数字；不要修改任何文件。", mode: "auto" },
+    {
+      message: "读取 notes.txt，只回答文件里的数字；不要修改任何文件。",
+      mode: "auto",
+      ...(extra.thinking !== undefined ? { thinking: extra.thinking } : {}),
+    },
     {
       workspace: dir,
       logPath,
@@ -178,6 +186,33 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.deep.compactionRatio));
     } else {
       expect(face.kind).toBe("ok");
+    }
+  });
+
+  it("用户显式思考档压过档位：deep + low ⇒ 请求体 low，面同时记下档位表 high 与显式 low", async () => {
+    const events = await runProfile("deep", { thinking: "low" });
+    expect(bodies).toHaveLength(2);
+    // 请求体听用户的：档位表的 high 不得盖过用户显式给的 low。
+    expect(bodies[0]!.reasoning_effort).toBe("low");
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      // 档位表原文与显式档各记一格：回放能回答「用户关掉/调低了思考」，不会读成 deep 的 high。
+      expect(face.face.settings.kernelThinking).toBe("high");
+      expect(face.face.settings.thinkingExplicit).toBe("low");
+    }
+  });
+
+  it("用户显式关掉思考压过档位：deep + off ⇒ 请求体不带 reasoning_effort，面记显式 off", async () => {
+    const events = await runProfile("deep", { thinking: "off" });
+    expect(bodies).toHaveLength(2);
+    // 显式 off 不能被 deep 档位的 high 重新打开（「用户说过」优先级最高）。
+    expect(bodies[0]!.reasoning_effort).toBeUndefined();
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      expect(face.face.settings.kernelThinking).toBe("high");
+      expect(face.face.settings.thinkingExplicit).toBe("off");
     }
   });
 
