@@ -28,7 +28,7 @@ function versionDescription(version: EvolveModuleVersionSummary): string {
   const blocked = version.execution?.eligible === false
     ? " · " + STR.evolve.modulesExecutionBlocked.replace("{reason}", version.execution.reason ?? STR.evolve.modulesUnknown)
     : "";
-  return stateLabel(version.state) + " " + version.version + " · " + gates + " · " + permissions + blocked;
+  return gates + " · " + permissions + blocked;
 }
 
 function hasBlockedVersion(versions: readonly EvolveModuleVersionSummary[]): boolean {
@@ -71,17 +71,31 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
             </span>
           </SettingsRow>
           {modules.bundles.map((bundle) => (
-            <SettingsRow
-              key={bundle.id}
-              label={bundle.id}
-              desc={bundle.versions.map(versionDescription).join("；")}
-            >
-              <Badge tone={bundle.activeVersion !== null && !hasBlockedVersion(bundle.versions) ? "ok" : "neutral"}>
-                {bundle.activeVersion === null
-                  ? STR.evolve.modulesBadgeInactive
-                  : STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)}
-              </Badge>
-            </SettingsRow>
+            <div className="sp-module" key={bundle.id}>
+              <SettingsRow
+                label={bundle.id}
+                {...(bundle.previousVersion === null
+                  ? {}
+                  : { desc: STR.evolve.modulesRollbackTo.replace("{version}", bundle.previousVersion) })}
+              >
+                <Badge tone={bundle.activeVersion !== null && !hasBlockedVersion(bundle.versions) ? "ok" : "neutral"}>
+                  {bundle.activeVersion === null
+                    ? STR.evolve.modulesBadgeInactive
+                    : STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)}
+                </Badge>
+              </SettingsRow>
+              {bundle.versions.map((version) => (
+                <SettingsRow
+                  key={version.version}
+                  label={version.version}
+                  desc={versionDescription(version)}
+                >
+                  <Badge tone={version.state === "active" && version.execution?.eligible !== false ? "ok" : "neutral"}>
+                    {stateLabel(version.state)}
+                  </Badge>
+                </SettingsRow>
+              ))}
+            </div>
           ))}
           <p className="sp-note">{STR.evolve.modulesFooter}</p>
         </>

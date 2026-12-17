@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -99,5 +99,30 @@ describe("Evolve 报告里的模块包快照", () => {
     expect(rendered).toContain("运行权限不足");
     expect(rendered).toContain("tools-check 待验证");
     expect(rendered).toContain("typecheck 未通过");
+  });
+
+  it("只读面不落缓存、也不改写账本（看一眼账本不该留下写痕迹）", async () => {
+    const root = await workspace();
+    const registry = await stage(root, "0.1.0", ["shell.exec"]);
+    await registry.recordGate("tool.demo-fetch", "0.1.0", "typecheck", true, "gate-runner");
+    const indexPath = join(root, "modules", "registry.index.json");
+    const logPath = join(root, "modules", "registry.jsonl");
+    await rm(indexPath, { force: true });
+    const logBefore = await readFile(logPath, "utf8");
+
+    const report = await buildEvolveReport(root, 1_000);
+    expect(report.modules.state).toBe("ok");
+    expect(report.modules.bundles[0]!.activeVersion).toBeNull();
+    await expect(stat(indexPath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(logPath, "utf8")).toBe(logBefore);
+
+    // 尾部半写行：只读面按「未成行」丢弃（与写侧修复后的可见结果一致），但不截文件。
+    const torn = logBefore + '{"op":"activate","ts":"2026-01-01T00:00:00.000Z","id":"tool.demo-fe';
+    await writeFile(logPath, torn, "utf8");
+    const tornReport = await buildEvolveReport(root, 1_000);
+    expect(tornReport.modules.state).toBe("ok");
+    expect(tornReport.modules.bundles[0]!.versions[0]!.state).toBe("staged");
+    expect(await readFile(logPath, "utf8")).toBe(torn);
+    await expect(stat(indexPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

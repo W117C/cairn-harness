@@ -177,7 +177,9 @@ describe("EvolvePanel", () => {
     expect(h).toContain("tool.demo-fetch");
     expect(h).toContain("已生效 0.2.0");
     expect(h).toContain("有阻塞");
-    expect(h).toContain("可回滚 0.1.0");
+    expect(h).toContain("回滚到 0.1.0");
+    expect(h).toContain("待生效");
+    expect(h).toContain("可回滚");
     expect(h).toContain("typecheck 通过");
     expect(h).toContain("tools-check 未通过");
     expect(h).toContain("tools-check 待验证");

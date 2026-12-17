@@ -64,13 +64,14 @@ export type LedgerOpen =
 export async function openEvolutionRegistry(
   workspace: string,
   extraGates: Iterable<string> = [],
+  opts: { readOnly?: boolean } = {},
 ): Promise<LedgerOpen> {
   if (!(await hasRegistry(workspace))) return { kind: "absent" };
   const known = new Set<string>(extraGates);
   const registry = new ModuleRegistry(workspace, { knownGates: known });
   let index: RegistryIndex;
   try {
-    index = await registry.readIndex();
+    index = opts.readOnly === true ? await registry.readIndexReadOnly() : await registry.readIndex();
   } catch (err) {
     return { kind: "broken", registry, detail: describeError(err) };
   }

@@ -970,6 +970,20 @@ export class Orchestrator {
       ...(routeDecision ? { model: routeDecision.picked } : typeof args.model === "string" && args.model !== "" ? { model: args.model } : {}),
       ...(usageModel !== "" ? { usage_model: usageModel } : {}),
       max_turns: maxTurns,
+      // worker 的工具面与主会话不同（mode/角色/派发限制/影响面开关四道裁剪）。把最终交给模型的
+      // 名字与规格字符数随 spawn 落流：崩溃恢复只读得到事件流，审计/回放也要能回答「它当时能做什么」。
+      // 与 runWorker 里真正构造 provider 的那一次用**同一组纯函数与同一份开关**，不另算一份。
+      ...(() => {
+        const specs = filterWorkerSpecs(
+          handle,
+          workerToolSpecs(handle.mode, { impactAnalysis: this.opts.impactAnalysis === true }),
+          this.opts.toolDenial,
+        );
+        return {
+          tool_names: specs.map((spec) => spec.function.name).sort(),
+          tool_spec_chars: JSON.stringify(specs).length,
+        };
+      })(),
       permission_mode: tier,
       ...(clamped ? { permission_mode_requested: requested } : {}),
       ...(clamped && warning ? { tier_warning: warning } : {}),

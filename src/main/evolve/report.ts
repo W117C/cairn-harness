@@ -147,7 +147,8 @@ const MODULE_STATE_RANK: Record<EvolveModuleVersionState, number> = {
 };
 
 async function buildModulesReport(workspace: string): Promise<EvolveModulesReport> {
-  const opened = await openEvolutionRegistry(workspace);
+  // 只读面：报告不落 `registry.index.json`（看一眼账本不该在用户仓库里留下写痕迹）。
+  const opened = await openEvolutionRegistry(workspace, [], { readOnly: true });
   if (opened.kind === "absent") return { state: "absent", detail: null, bundles: [] };
   if (opened.kind === "broken") return { state: "broken", detail: opened.detail, bundles: [] };
 

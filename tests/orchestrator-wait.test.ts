@@ -74,6 +74,22 @@ describe("waitForAgents", () => {
     expect(out!.timedOut).toEqual([]);                // unknown ≠ 超时：它是问错了
   });
 
+  it("agent_spawned 记下本 worker 真正交给模型的工具面（名字 + 规格字符数）", async () => {
+    const { orch, events } = makeOrch(doneModel);
+    const r = await orch.spawn({ mode: "read", task: "调研工具面" }, { callId: "s-face" });
+    expect(r.ok).toBe(true);
+    const spawned = events.find((e) => e.type === "agent_spawned") as Extract<AgentEvent, { type: "agent_spawned" }>;
+    expect(spawned).toBeDefined();
+    expect(spawned.tool_names).toEqual([...spawned.tool_names!].sort());
+    expect(spawned.tool_names).toContain("read_file");
+    expect(spawned.tool_names).toContain("shell_ro");
+    // 只读面不得出现写工具或 shell_rw：这条面是「当时能做什么」的事实，不是 mode 的复述。
+    expect(spawned.tool_names).not.toContain("write_file");
+    expect(spawned.tool_names).not.toContain("shell_rw");
+    expect(spawned.tool_spec_chars).toBeGreaterThan(0);
+    await orch.waitForAgents([], 10_000);
+  });
+
   it("超时：未收敛的 id 进 timedOut，已收敛的照常带 summary（超时不算失败）", async () => {
     const release = new Map<string, () => void>();
     const mixed = (args: SpawnArgs): ReturnType<typeof scriptedWorkerModel> =>

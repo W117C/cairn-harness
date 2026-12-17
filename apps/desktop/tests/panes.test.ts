@@ -70,6 +70,23 @@ describe("projectWorkers：worker 四事件归组", () => {
     expect(w?.diffRef).toBe(".agents/wt-w1@abc1234");
   });
 
+  it("spawn 记了工具面就透出（名字 + 规格字符数）；旧日志没记则两格都缺席", () => {
+    const withFace = projectWorkers([
+      ev({
+        type: "agent_spawned", agent_id: "w1", parent_event_id: 1, mode: "read", task: "调研",
+        tool_names: ["glob", "read_file", "shell_ro"], tool_spec_chars: 4321,
+      }),
+    ]);
+    expect(withFace[0]?.toolNames).toEqual(["glob", "read_file", "shell_ro"]);
+    expect(withFace[0]?.toolSpecChars).toBe(4321);
+
+    const legacy = projectWorkers([
+      ev({ type: "agent_spawned", agent_id: "w2", parent_event_id: 1, mode: "read", task: "调研" }),
+    ]);
+    expect(legacy[0]?.toolNames).toBeUndefined();
+    expect(legacy[0]?.toolSpecChars).toBeUndefined();
+  });
+
   it("缺席不编：无 started 或 ended ⇒ 无时长；无 spent_usd ⇒ undefined（不是 0）", () => {
     const out = projectWorkers([
       ev({ type: "agent_spawned", agent_id: "w2", parent_event_id: 1, mode: "read", task: "调研" }),

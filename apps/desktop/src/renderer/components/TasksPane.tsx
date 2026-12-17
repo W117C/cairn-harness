@@ -85,6 +85,17 @@ export function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.E
               </div>
             </details>
           )}
+          {w.toolNames !== undefined && w.toolNames.length > 0 && (
+            <details className="delivery-evidence">
+              <summary>
+                工具面 · {String(w.toolNames.length)} 把
+                {w.toolSpecChars === undefined ? "" : " · 规格 " + String(w.toolSpecChars) + " 字符"}
+              </summary>
+              <div className="evidence-body">
+                <p className="wk-line">{w.toolNames.join("、")}</p>
+              </div>
+            </details>
+          )}
           {w.summary !== undefined && w.summary !== "" && (
             <div className="evidence-body wk-summary">{w.summary}</div>
           )}

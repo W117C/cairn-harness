@@ -6,6 +6,28 @@ import { TasksPane } from "../src/renderer/components/TasksPane";
 const ev = (e: unknown) => e as AgentEvent;
 
 describe("TasksPane 执行状态与交付验收结论分离", () => {
+  it("spawn 带工具面：任务卡可展开看工具名与规格字符数；旧日志没记则不出现这一块", () => {
+    const withFace = renderToStaticMarkup(
+      <TasksPane
+        events={[
+          ev({
+            type: "agent_spawned", agent_id: "w-face", parent_event_id: 1, mode: "read", task: "调研",
+            tool_names: ["glob", "read_file", "shell_ro"], tool_spec_chars: 4321, ts: 1000,
+          }),
+        ]}
+      />,
+    );
+    expect(withFace).toContain("工具面 · 3 把 · 规格 4321 字符");
+    expect(withFace).toContain("glob、read_file、shell_ro");
+
+    const legacy = renderToStaticMarkup(
+      <TasksPane
+        events={[ev({ type: "agent_spawned", agent_id: "w-old", parent_event_id: 1, mode: "read", task: "调研", ts: 1000 })]}
+      />,
+    );
+    expect(legacy).not.toContain("工具面 ·");
+  });
+
   it("write worker status=done + verified=failed：同时渲染「执行完成」与「交付未通过」，提示先修复或复核且合并按钮降级为非主按钮", () => {
     const html = renderToStaticMarkup(
       <TasksPane

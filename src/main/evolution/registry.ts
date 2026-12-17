@@ -381,6 +381,16 @@ export class ModuleRegistry {
     return await this.enqueue(async () => cloneIndex(await this.loadOrRebuild()));
   }
 
+  /** 只读读面：**不落任何字节**（不重建缓存、不修尾行）。
+   *
+   *  为什么单独一条：报告/诊断面只是「看一眼账本」，不该因为看这一眼就在用户仓库里写
+   *  `registry.index.json`（只读面留下写痕迹，等于审计动作改了被审计对象）。语义与
+   *  `readIndex()` 一致：缓存与日志对不上就按日志在内存里重放；尾部半写行按「未成行」
+   *  丢弃（与写侧修复后的可见结果相同），但不截文件、不落索引——修不修由下一次写路径决定。 */
+  async readIndexReadOnly(): Promise<RegistryIndex> {
+    return await this.enqueue(async () => cloneIndex(await this.loadOrRebuildReadOnly()));
+  }
+
   async listBundles(): Promise<{ id: string; entry: BundleEntry }[]> {
     const index = await this.readIndex();
     return Object.entries(index.bundles).map(([id, entry]) => ({ id, entry }));
@@ -418,6 +428,25 @@ export class ModuleRegistry {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return await this.persistIndex(index);
       throw err;
     }
+    const replayed = this.replayText(text, index);
+    if (replayed.tornTail !== null) {
+      await truncate(this.logPath, replayed.tornTail.cut);
+      console.warn(
+        "[evolution] registry.jsonl 尾部半写行（上次写入未完成，多半是被硬杀在写中途）："
+          + "已丢弃未成行的字节并截回最后一条完整行：",
+        replayed.tornTail.detail,
+      );
+      index.logSize = replayed.tornTail.cut;
+      return await this.persistIndex(index);
+    }
+    index.logSize = Buffer.byteLength(text, "utf8");
+    return await this.persistIndex(index);
+  }
+
+  /** 从日志文本重放（纯计算；`index` 由调用方给，便于两条读路径共用同一套 fold）。 */
+  private replayText(text: string, index: RegistryIndex): {
+    tornTail: { cut: number; detail: string } | null;
+  } {
     // 重放时的 knownGates = 调用方补充 + **账本自己定格的 declaredGates**。
     // 这一半必须在重放**之前**就齐：这些门在注册时（registerStaged ⇒ parseBundleManifest）
     // 已对照真名单校验过，所以重放同一份账本时它们是**已知门**。拿调用方那一份去卡它们
@@ -443,19 +472,11 @@ export class ModuleRegistry {
       } catch (err) {
         if (!tornTail || i !== lines.length - 1) throw err;
         const cut = Buffer.byteLength(text.slice(0, text.lastIndexOf("\n") + 1), "utf8");
-        await truncate(this.logPath, cut);
-        console.warn(
-          "[evolution] registry.jsonl 尾部半写行（上次写入未完成，多半是被硬杀在写中途）："
-            + "已丢弃未成行的字节并截回最后一条完整行：",
-          err instanceof Error ? err.message : String(err),
-        );
-        index.logSize = cut;
-        return await this.persistIndex(index);
+        return { tornTail: { cut, detail: err instanceof Error ? err.message : String(err) } };
       }
       foldEvent(index, ev);
     }
-    index.logSize = Buffer.byteLength(text, "utf8");
-    return await this.persistIndex(index);
+    return { tornTail: null };
   }
 
   private async persistIndex(index: RegistryIndex): Promise<RegistryIndex> {
@@ -489,6 +510,41 @@ export class ModuleRegistry {
       }
     }
     return await this.rebuildInner();
+  }
+
+  /** 同 `loadOrRebuild`，但任何分支都不写盘：缓存可用就用缓存，否则在内存里重放日志。 */
+  private async loadOrRebuildReadOnly(): Promise<RegistryIndex> {
+    let text: string | null = null;
+    try {
+      text = await readFile(this.indexPath, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (text !== null) {
+      try {
+        const raw = JSON.parse(text) as unknown;
+        if (isRecord(raw) && raw.version === INDEX_VERSION && isRecord(raw.bundles)) {
+          const st = await stat(this.logPath).catch(() => null);
+          const logSize = st?.size ?? 0;
+          if (typeof raw.logSize === "number" && raw.logSize === logSize) {
+            return raw as unknown as RegistryIndex;
+          }
+        }
+      } catch {
+        // 落到内存重放
+      }
+    }
+    const index: RegistryIndex = { version: INDEX_VERSION, rebuiltAt: nowIso(), bundles: {} };
+    let journal: string;
+    try {
+      journal = await readFile(this.logPath, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return index;
+      throw err;
+    }
+    const replayed = this.replayText(journal, index);
+    index.logSize = replayed.tornTail === null ? Buffer.byteLength(journal, "utf8") : replayed.tornTail.cut;
+    return index;
   }
 
   private async commit(ev: RegistryEvent, index: RegistryIndex): Promise<void> {

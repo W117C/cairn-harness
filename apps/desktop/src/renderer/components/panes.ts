@@ -79,6 +79,10 @@ export interface WorkerPaneItem {
   mode: string;
   task: string;
   role?: string;
+  /** 本 worker 当时真正交给模型的工具名（agent_spawned.tool_names）。缺席 = 旧日志没记。 */
+  toolNames?: string[];
+  /** 上述工具规格的 JSON 字符数（与主面同口径）。缺席 = 旧日志没记。 */
+  toolSpecChars?: number;
   status: "running" | "waiting_approval" | "waiting_input" | "done" | "failed" | "cancelled";
   reason?: string;
   /** 进度行（agent_message.kind=progress，按到达顺序）。 */
@@ -120,6 +124,7 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
     if (e.type === "agent_spawned") {
       const sp = e as {
         agent_id: string; mode: string; task: string; role?: string; ts?: number;
+        tool_names?: string[]; tool_spec_chars?: number;
       };
       const item: WorkerPaneItem = {
         agentId,
@@ -129,6 +134,8 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
         progress: [],
         ...(sp.role !== undefined ? { role: sp.role } : {}),
         ...(sp.ts !== undefined ? { startedTs: sp.ts } : {}),
+        ...(Array.isArray(sp.tool_names) ? { toolNames: sp.tool_names } : {}),
+        ...(typeof sp.tool_spec_chars === "number" ? { toolSpecChars: sp.tool_spec_chars } : {}),
       };
       out.push(item);
       byId.set(agentId, item);

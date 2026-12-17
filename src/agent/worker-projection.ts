@@ -116,7 +116,9 @@ export const SCANNED_TEXT_PATHS: Partial<Record<AgentEvent["type"], readonly (re
   error: [["message"]],
   agent_message: [["text"]],
   agent_result: [["summary"], ["artifacts"]],
-  agent_spawned: [["task"]],      // 任务文本来自父模型，不是来自用户
+  // 任务文本来自父模型，不是来自用户。`tool_names` 是工具标识符（与 tool_call.name 同口径，
+  // 承载不了凭据），不扫；扫它会削掉「这个子代理当时有哪些工具」这条审计读数。
+  agent_spawned: [["task"]],
   approval_requested: [["args_digest"]], // digest 是人读摘要（含内联命令），不是哈希
   compaction: [["summary"]],
   plan_proposed: [["plan"]],

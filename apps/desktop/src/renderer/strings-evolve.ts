@@ -142,6 +142,7 @@ export const EVOLVE_STR = {
   modulesBlocked: "有阻塞",
   modulesBadgeActive: "已生效 {version}",
   modulesBadgeInactive: "未生效",
+  modulesRollbackTo: "出问题可回滚到 {version}",
   modulesStateActive: "已生效",
   modulesStatePrevious: "可回滚",
   modulesStateStaged: "待生效",

@@ -578,6 +578,12 @@ export interface AgentSpawnedEvent {
    *  取值与 worker 的价格标签同一个式子（`orchestrator` 的 `routedSpec?.model ?? glmDefaultModelName()`）。 */
   usage_model?: string;
   max_turns: number;
+  /** 本 worker 真正交给模型的工具名（排序后）。**缺席 = 旧日志没记**。
+   *  为什么要它：worker 的工具面按 mode/角色/派发限制/影响面开关裁剪，与主会话不同；
+   *  只看 `agent_spawned` 的 mode 无法回答「这个子代理当时能做什么」。 */
+  tool_names?: string[];
+  /** 上述工具规格的 JSON 字符数（与主面的 `toolSpecChars` 同口径）。**缺席 = 旧日志没记**。 */
+  tool_spec_chars?: number;
   /** worker 有效权限档（§11.7.6 单调继承：worker ≤ 父，越界裁到父档）。 */
   permission_mode: AgentPermissionMode;
   /** 越界请求的原档（未越界 = 缺省）。 */
