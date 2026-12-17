@@ -1574,6 +1574,9 @@ async function main(): Promise<number> {
           quality: opts.quality,
           // 回放不重跑 loop，也没有当时的自进化偏置读数；质量档能确定，其余按档位表。
           compactionRatio: opts.quality ? qualityCompactionConfig().ratio : replayProfile.compactionRatio,
+          // 工作区来源的设置一律不自动批准联网（`networkPolicyForRun` 的 fail-closed 口径）。
+          // 回放读的是工作区设置（source = workspace），与 run 侧同一条 fail-closed 口径。
+          webAutoApprove: false,
         }))
           .map(([k, v]) => [k, String(v)]),
       );

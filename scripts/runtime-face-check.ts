@@ -235,6 +235,8 @@ console.log("[runtime-face-check] 运行时面指纹");
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: false }).quality === false);
   check("RF8 压缩线记实际生效值（提前压缩 0.7 压过 standard 缺省时不抄档位表）",
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { compactionRatio: 0.7 }).kernelCompactionRatio === 0.7);
+  check("RF8 联网免批记实际生效值（工作区来源 fail-closed 时面不写 true）",
+    runtimeFaceSettingsOf({ ...s, webAutoApprove: true }, KERNEL_PROFILES.standard, { webAutoApprove: false }).webAutoApprove === false);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）

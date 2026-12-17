@@ -435,4 +435,16 @@ describe("运行时面进事件流 + 回放审计", () => {
     const early = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { compactionRatio: 0.7 });
     expect(early.kernelCompactionRatio).toBe(0.7);
   });
+
+  it("联网免批记**实际生效值**：设置写着 true 但工作区来源 fail-closed 时，面不许写 true", () => {
+    const s = {
+      provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: true,
+    };
+    // 未装配：按设置原文（旧日志）
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard).webAutoApprove).toBe(true);
+    // 实际生效：工作区来源一律不自动批准
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { webAutoApprove: false }).webAutoApprove).toBe(false);
+  });
 });

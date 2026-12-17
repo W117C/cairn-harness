@@ -1826,6 +1826,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             deliveryRepair: repairFlags.deliveryRepair,
             quality: opts.quality === true,
             compactionRatio: compactionRatioEffective,
+            webAutoApprove: netPolicy.publicReadAutoApprove,
+            safeMode: await resolveSafeMode(),
             ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
             ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
           }, kernelThinkingEffective),

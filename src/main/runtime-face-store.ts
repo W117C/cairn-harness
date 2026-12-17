@@ -82,6 +82,11 @@ export function runtimeFaceSettingsOf(
     /** 本轮**实际生效**的压缩触发线：质量档 / 自进化「提前压缩」都能压过档位表。
      *  面记档位表原文会把「实际 0.7」读成「0.9」，回放据此解释上下文预算就会错。 */
     compactionRatio?: number;
+    /** 本轮**实际生效**的联网免批：host 设置可能写着 true，而工作区来源的会话
+     *  （`networkPolicyForRun`）一律 fail-closed 折成 false。面记原始设置会把「其实没免批」
+     *  读成「免批了」——这是权限面，比成本读数更该如实。 */
+    webAutoApprove?: boolean;
+    safeMode?: string;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -96,14 +101,14 @@ export function runtimeFaceSettingsOf(
     provider: effective?.provider ?? s.provider,
     model: effective?.model ?? s.model,
     mode: effective?.mode ?? s.mode,
-    safeMode: s.safeMode,
+    safeMode: effective?.safeMode ?? s.safeMode,
     subagentTools: s.subagentTools,
     autoVerify: effective?.autoVerify ?? s.autoVerify,
     actionFusion: effective?.actionFusion ?? s.actionFusion,
     routingBandit: effective?.routingBandit ?? s.routingBandit,
     routingCascade: effective?.routingCascade ?? s.routingCascade,
     impactAnalysis: s.impactAnalysis,
-    webAutoApprove: s.webAutoApprove,
+    webAutoApprove: effective?.webAutoApprove ?? s.webAutoApprove,
     ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
     ...kernelProfileFace(profile),
     ...(effective?.compactionRatio !== undefined ? { kernelCompactionRatio: effective.compactionRatio } : {}),
