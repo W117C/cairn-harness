@@ -213,8 +213,13 @@ const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
  *  git 对非 ASCII 路径默认输出 C 风格引号（`"b/\346\226\260..."`）：先解码再剥前缀。
  *  旧实现先判 `a/` 前缀再去引号 ⇒ 带引号的路径一律原样留下 `b/` 与八进制字面量。 */
 function decodeGitQuoted(body: string): string {
+  // 不用 Node 的 `Buffer`：这份解析器同时被渲染层（`components/cards.ts` 的补丁卡）引用，
+  // 而渲染进程没有 Buffer ⇒ 一遇到 git 的 C 风格引号路径（非 ASCII 文件名）就抛
+  // `Buffer is not defined`，整张卡渲染失败。TextEncoder/TextDecoder 在 Node 与浏览器同源。
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8");
   const bytes: number[] = [];
-  const pushText = (s: string): void => { for (const b of Buffer.from(s, "utf8")) bytes.push(b); };
+  const pushText = (s: string): void => { for (const b of encoder.encode(s)) bytes.push(b); };
   for (let i = 0; i < body.length; i++) {
     const ch = body[i]!;
     if (ch !== "\\") { pushText(ch); continue; }
@@ -227,7 +232,7 @@ function decodeGitQuoted(body: string): string {
     if (nxt === '"' || nxt === "\\") { pushText(nxt); i++; continue; }
     pushText(ch);
   }
-  return Buffer.from(bytes).toString("utf8");
+  return decoder.decode(new Uint8Array(bytes));
 }
 
 function pathOf(prefix: "a/" | "b/", raw: string): string | null {

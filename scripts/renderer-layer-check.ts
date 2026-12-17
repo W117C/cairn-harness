@@ -17,6 +17,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 /** 渲染层每个 .ts/.tsx 的行数上限（vendor/ 除外）。 */
 export const RENDERER_FILE_LINE_CAP = 1200;
@@ -30,7 +31,13 @@ export const RENDERER_FILE_LINE_CAP = 1200;
 export const APP_TSX_LINE_CAP = 900;
 
 /** 派生层允许的**运行时**依赖（纯模块白名单；type-only 导入不进这张表）。 */
-const DERIVED_RUNTIME_ALLOWLIST = new Set(["src/main/usage-ledger.ts", "src/agent/subflow.ts"]);
+const DERIVED_RUNTIME_ALLOWLIST = new Set([
+  "src/main/usage-ledger.ts",
+  "src/agent/subflow.ts",
+  // 运行时面的读侧解析器：零 Node 依赖、与 CLI `--replay` 共用同一份形状校验，
+  // 派生层 `runtime-face.ts` 靠它把 `session_meta_update.runtimeFace` 解成视图。
+  "src/agent/runtime-face-log.ts",
+]);
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** 渲染层相对仓根的路径（判卷在临时目录里造样本时也用同一套相对路径）。 */
@@ -111,6 +118,43 @@ export function stripCommentsAndStrings(src: string): string {
   return out;
 }
 
+/** 只去掉注释、**保留字符串字面量**（等长以外不保证位置，只用于 `require("x")` 这类
+ *  「判据本身要看见引号」的检查）。注释同样换成等量空白以保住行号。 */
+export function stripCommentsOnly(src: string): string {
+  let out = "";
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const two = src.slice(i, i + 2);
+    if (two === "//") {
+      while (i < n && src[i] !== "\n") { out += " "; i += 1; }
+      continue;
+    }
+    if (two === "/*") {
+      while (i < n && src.slice(i, i + 2) !== "*/") { out += src[i] === "\n" ? "\n" : " "; i += 1; }
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    const ch = src[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < n) {
+        out += src[i];
+        if (src[i] === "\\") { out += src[i + 1] ?? ""; i += 2; continue; }
+        if (src[i] === quote) { i += 1; break; }
+        i += 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 interface ImportRef {
   specifier: string;
   line: number;
@@ -123,18 +167,43 @@ interface ImportRef {
 /** 抽出文件里的 import 说明符（含 export ... from 与动态 import）。 */
 export function extractImports(src: string): ImportRef[] {
   const out: ImportRef[] = [];
-  const lines = src.split("\n");
-  lines.forEach((text, idx) => {
-    const re = /(?:^|[^\w$])(?:import|export)\s+(type\s+)?(?:[^'"()]*?\sfrom\s+)?["']([^"']+)["']/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      out.push({ specifier: m[2]!, line: idx + 1, typeOnly: m[1] !== undefined, kind: "static" });
+  // 用 TS 解析器而不是逐行正则：本仓大量 import 是**多行**的
+  // （`import {\n  a,\n} from "./x"`），逐行正则会静默漏掉它们——实测 16 个渲染层文件
+  // 被漏（`state/plugins-marketplace.ts` 4 条只认出 1 条），I3/I5 对多行依赖等于没长牙。
+  const source = ts.createSourceFile("renderer.tsx", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lineOf = (node: ts.Node): number => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      out.push({
+        specifier: node.moduleSpecifier.text,
+        line: lineOf(node),
+        // `import type { X }` 与「整条只剩 inline type 修饰」都不产出运行时代码；
+        // 只要有默认导入/命名空间导入/任一个值绑定，这条就是运行时边。
+        typeOnly: clause !== undefined && (clause.isTypeOnly || (clause.name === undefined && clause.namedBindings !== undefined
+          && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length > 0
+          && clause.namedBindings.elements.every((e) => e.isTypeOnly))),
+        kind: "static",
+      });
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const named = node.exportClause !== undefined && ts.isNamedExports(node.exportClause) ? node.exportClause.elements : undefined;
+      out.push({
+        specifier: node.moduleSpecifier.text,
+        line: lineOf(node),
+        typeOnly: node.isTypeOnly || (named !== undefined && named.length > 0 && named.every((e) => e.isTypeOnly)),
+        kind: "static",
+      });
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+      && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0]!)) {
+      out.push({ specifier: (node.arguments[0] as ts.StringLiteralLike).text, line: lineOf(node), typeOnly: false, kind: "dynamic" });
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) {
+      // 类型位置的 `import("./x").T`：零运行时产物，但也要记下来——I3 的「不许吃未登记模块」
+      // 与 I5 的「只跟静态边」各自决定要不要看它。
+      out.push({ specifier: node.argument.literal.text, line: lineOf(node), typeOnly: true, kind: "dynamic" });
     }
-    const dyn = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
-    while ((m = dyn.exec(text)) !== null) {
-      out.push({ specifier: m[1]!, line: idx + 1, typeOnly: false, kind: "dynamic" });
-    }
-  });
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
   return out;
 }
 
@@ -257,7 +326,14 @@ export function checkI4(files: string[], root: string = ROOT): Violation[] {
 
 /** 跑齐四条。 */
 export function checkAll(files: string[] = listRendererFiles(), root: string = ROOT): Violation[] {
-  return [...checkI1(files, root), ...checkI2(files, root), ...checkI3(files, root), ...checkI4(files, root), ...checkI5(files, root)];
+  return [
+    ...checkI1(files, root),
+    ...checkI2(files, root),
+    ...checkI3(files, root),
+    ...checkI4(files, root),
+    ...checkI5(files, root),
+    ...checkI6(files, root),
+  ];
 }
 
 /** I5：渲染层直接/传递引用的 `src/` 模块不得拖入 `node:` / `electron` 运行时依赖。
@@ -321,6 +397,60 @@ export function checkI5(files: string[], root: string = ROOT): Violation[] {
   return out;
 }
 
+/** I6：渲染层（含它传递引入的 `src/` 模块）不许摸 Node 的**全局对象**。
+ *
+ *  实测事故（2026-12-17）：`src/tools/patch-parse.ts` 用 `Buffer` 解码 git 的 C 风格引号路径，
+ *  渲染层补丁卡直接 import 它 ⇒ 一遇到非 ASCII 文件名就 `Buffer is not defined`，整张卡崩，
+ *  而所有单测是绿的（vitest 跑在 Node 里，Node 有 `Buffer`）。I5 只拦 `node:` 说明符，
+ *  这类**零 import 的宿主全局**正好从它指缝里漏过去。
+ *
+ *  判据只认**代码里真的用到**：先涂掉注释与字符串字面量（注释里写个 `Buffer` 不算）。
+ *  `process` 只列宿主专属成员（`process.env`/`platform`/`cwd`…）；`process` 上浏览器也有的
+ *  成员（如 `process.emitWarning` 的 polyfill）不在这里一刀切。 */
+const HOST_GLOBALS: readonly { re: RegExp; why: string; keepStrings?: boolean }[] = [
+  { re: /\bBuffer\s*(?:\.|\(|\[)/, why: "Buffer（浏览器没有；用 TextEncoder/TextDecoder 或 Uint8Array）" },
+  { re: /\b__dirname\b/, why: "__dirname（浏览器没有）" },
+  { re: /\b__filename\b/, why: "__filename（浏览器没有）" },
+  { re: /\bprocess\s*\.\s*(?:env|platform|cwd|argv|exit|stdout|stderr|versions|homedir|pid|kill|on|nextTick|binding)\b/, why: "process 的宿主专属成员" },
+  // 这一条的判据里带引号 ⇒ 必须看**保留字符串**的那份文本，否则 `require("./x")` 永远漏判。
+  { re: /\brequire\s*\(\s*["']/, why: "require()（渲染层是 ESM，没有 CommonJS 装载器）", keepStrings: true },
+];
+
+export function checkI6(files: string[], root: string = ROOT): Violation[] {
+  const out: Violation[] = [];
+  // 收集：渲染层文件本身 + 它们静态可达的 src/ 模块（与 I5 同一张图）。
+  const reachable = new Set<string>();
+  const queue = files.map((f) => relOf(f, root));
+  while (queue.length > 0) {
+    const rel = queue.pop()!;
+    if (reachable.has(rel)) continue;
+    reachable.add(rel);
+    let raw = "";
+    try {
+      raw = readFileSync(join(root, rel), "utf8");
+    } catch {
+      continue;
+    }
+    for (const imp of extractImports(raw)) {
+      if (imp.typeOnly || imp.kind !== "static") continue;
+      const target = resolveSpecifier(join(root, rel), imp.specifier, root);
+      if (target !== null) queue.push(target);
+    }
+  }
+  for (const rel of reachable) {
+    const raw = readFileSync(join(root, rel), "utf8");
+    const withoutStrings = stripCommentsAndStrings(raw).split("\n");
+    const withStrings = stripCommentsOnly(raw).split("\n");
+    HOST_GLOBALS.forEach(({ re, why, keepStrings }) => {
+      const lines = keepStrings === true ? withStrings : withoutStrings;
+      lines.forEach((line, idx) => {
+        if (re.test(line)) out.push({ rule: "I6", file: rel, line: idx + 1, message: `渲染层可达代码不许用宿主全局：${why}` });
+      });
+    });
+  }
+  return out;
+}
+
 function main(): void {
   const files = listRendererFiles();
   const violations = checkAll(files);
@@ -329,7 +459,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    `renderer-layer-check: 绿（${files.length} 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 ${RENDERER_FILE_LINE_CAP}·App ${APP_TSX_LINE_CAP} / I5 src 传递依赖无 node:/electron）`,
+    `renderer-layer-check: 绿（${files.length} 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 ${RENDERER_FILE_LINE_CAP}·App ${APP_TSX_LINE_CAP} / I5 src 传递依赖无 node:/electron / I6 可达代码无宿主全局）`,
   );
 }
 

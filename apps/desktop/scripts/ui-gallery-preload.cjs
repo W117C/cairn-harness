@@ -71,6 +71,24 @@ const EVENTS = [
   // 文案是四行散文——那一格原先整段用危险色，在阅读面里喊。
   { type: "tool_call", id: "t3", name: "run_shell", args: { command: "pnpm test" }, ts: now - 82_000 },
   { type: "tool_result", callId: "t3", ok: false, output: "Permission denied: 写操作被拒\n被拒的动作：pnpm test（写 .git 之外的路径）\n这一档权限不许写工作区\n要继续请换只读命令，或调高权限档位", ts: now - 81_000 },
+  // 任务窗格要有真实 worker 可看：工具面那一行是 2026-12-17 新增的审计读数
+  // （agent_spawned.tool_names / tool_spec_chars），画廊也用它做视觉自查。
+  {
+    type: "agent_spawned", agent_id: "worker-demo", parent_event_id: 4, mode: "read",
+    task: "核对运行时面的字段与回放漂移", role: "review",
+    tool_names: ["git_read", "glob", "grep", "lsp", "read_file", "shell_ro"],
+    tool_spec_chars: 4218, max_turns: 24, permission_mode: "default", ts: now - 80_000,
+  },
+  { type: "agent_status", agent_id: "worker-demo", status: "running", ts: now - 79_000 },
+  { type: "agent_message", agent_id: "worker-demo", kind: "progress", text: "读 runtime-face.ts 与 RF16 判卷", ts: now - 78_000 },
+  { type: "agent_message", agent_id: "worker-demo", kind: "report", text: "面字段与回放漂移一致；未发现分叉。", ts: now - 77_000 },
+  { type: "agent_status", agent_id: "worker-demo", status: "done", ts: now - 76_000 },
+  {
+    type: "agent_result", agent_id: "worker-demo", status: "done",
+    summary: "面字段与回放漂移一致；未发现分叉。",
+    artifacts: { report: "核对完毕" },
+    usage: { inputTokens: 3200, outputTokens: 210 }, tool_stats: { read_file: 4, grep: 2 }, ts: now - 76_000,
+  },
 ];
 
 const MODEL = (id, provider, name, tier, ctx, image, thinking) => ({

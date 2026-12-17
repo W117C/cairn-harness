@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkI3, checkI5 } from "../scripts/renderer-layer-check";
+import { checkI3, checkI5, checkI6, extractImports } from "../scripts/renderer-layer-check";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -24,6 +24,30 @@ function fixture(shared: string, throughLedger = false): { root: string; entry: 
 }
 
 describe("派生层共享纯依赖", () => {
+  // 2026-12-17 实测：旧提取器是**逐行**正则，多行 import（`import {\n  a,\n} from "./x"`）
+  // 一律漏掉 ⇒ 16 个渲染层文件的依赖没进图，I3/I5 对它们等于没长牙。这里逐形状钉死。
+  it("extractImports：多行 import / export-from / 动态 import / 类型位置都要认，行号指语句首行", () => {
+    const src = [
+      "import {",
+      "  a,",
+      "  b,",
+      '} from "./multi";',
+      'import type { C } from "./types";',
+      'export {',
+      "  d,",
+      '} from "./reexport";',
+      'const lazy = () => import("./dyn");',
+      'export type T = import("./typepos").T;',
+    ].join("\n");
+    expect(extractImports(src)).toEqual([
+      { specifier: "./multi", line: 1, typeOnly: false, kind: "static" },
+      { specifier: "./types", line: 5, typeOnly: true, kind: "static" },
+      { specifier: "./reexport", line: 6, typeOnly: false, kind: "static" },
+      { specifier: "./dyn", line: 9, typeOnly: false, kind: "dynamic" },
+      { specifier: "./typepos", line: 10, typeOnly: true, kind: "dynamic" },
+    ]);
+  });
+
   it("共享判据直接或经用量账本引用均可，且循环依赖不会无限递归", () => {
     for (const viaLedger of [false, true]) {
       const { root, entry } = fixture('import { isWorker as shared } from "../main/usage-ledger";\nexport const isWorker = (id: unknown) => typeof id === "string" && id !== "";', viaLedger);
@@ -90,5 +114,55 @@ describe("I5：渲染层引用的 src 模块不得拖入 node:/electron", () => 
   it("类型位置的 import(\"x\").T 不是运行时依赖 ⇒ 不报（否则 4 处存量全是假红）", () => {
     const { root, entry } = i5Fixture('import { readFileSync } from "node:fs";\nexport const X = readFileSync;', "dynamic-type");
     expect(checkI5([entry], root)).toEqual([]);
+  });
+});
+
+describe("I6：渲染层可达代码不得用宿主全局（Buffer / __dirname / process.env …）", () => {
+  function i6Fixture(dep: string, spec = "src/agent/pure"): { root: string; entry: string } {
+    const root = mkdtempSync(join(tmpdir(), "cairn-i6-"));
+    roots.push(root);
+    const write = (file: string, text: string): string => {
+      const full = join(root, file);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text);
+      return full;
+    };
+    write(`${spec}.ts`, dep);
+    // 说明符拼出来：head-import-face 会把整串字面量当真 import 提取。
+    const entry = write("apps/desktop/src/renderer/components/panel.ts", `import { X } from "../../../../../${spec}";\nexport const y = X;`);
+    return { root, entry };
+  }
+
+  // 2026-12-17 的真实事故：patch-parse 用 Buffer 解码 git 引号路径 ⇒ 渲染层补丁卡崩。
+  it("传递依赖用了 Buffer ⇒ 红，并指出是哪个 src 文件", () => {
+    const { root, entry } = i6Fixture('export const X = Buffer.from("x").toString("utf8");');
+    const v = checkI6([entry], root);
+    expect(v).toEqual([expect.objectContaining({ rule: "I6", file: "src/agent/pure.ts", line: 1 })]);
+    expect(v[0]!.message).toContain("Buffer");
+  });
+
+  it.each([
+    ["__dirname", "export const X = __dirname;"],
+    ["process.env", "export const X = process.env.HOME;"],
+    ["require", 'export const X = require("./x");'],
+  ])("传递依赖用了 %s ⇒ 红", (_name, dep) => {
+    const { root, entry } = i6Fixture(dep);
+    expect(checkI6([entry], root)).toEqual([expect.objectContaining({ rule: "I6", file: "src/agent/pure.ts" })]);
+  });
+
+  it("只出现在注释/字符串里 ⇒ 不报（判据只看代码）", () => {
+    const { root, entry } = i6Fixture('// 这里解释为什么不用 Buffer\nexport const X = "Buffer is not defined";');
+    expect(checkI6([entry], root)).toEqual([]);
+  });
+
+  it("类型位置的 import 不把目标拖进可达图（类型没有运行时代码）", () => {
+    const root = mkdtempSync(join(tmpdir(), "cairn-i6-type-"));
+    roots.push(root);
+    mkdirSync(join(root, "src/agent"), { recursive: true });
+    writeFileSync(join(root, "src/agent/node-only.ts"), "export const X = Buffer.alloc(1);");
+    const entry = join(root, "apps/desktop/src/renderer/components/panel.ts");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(entry, 'import type { X } from "../../../../../src/agent/node-only";\nexport type Y = X;');
+    expect(checkI6([entry], root)).toEqual([]);
   });
 });

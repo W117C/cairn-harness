@@ -45,6 +45,14 @@ async function main() {
   const check = (name, ok, detail) => { checks.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${JSON.stringify(detail)}`); };
   const key = (code, keyValue, mods = {}) => js(`window.dispatchEvent(new KeyboardEvent("keydown", { code: ${JSON.stringify(code)}, key: ${JSON.stringify(keyValue)}, bubbles: true, metaKey: ${mods.meta ? "true" : "false"}, ctrlKey: ${mods.ctrl ? "true" : "false"}, shiftKey: ${mods.shift ? "true" : "false"}, altKey: ${mods.alt ? "true" : "false"} }))`);
 
+  // 先打开侧栏里的会话：任务窗格的数据来自当前会话事件流，不打开就只有空态。
+  await js(`(() => {
+    const row = document.querySelector('.session[data-session-id]');
+    if (row) row.click();
+    return true;
+  })()`);
+  await wait(600);
+
   // 打开文件与方案窗格；验证切换只隐藏、不卸载。
   await key("KeyF", "f", { meta: true, shift: true }); await wait();
   await js(`document.querySelector('[data-pane="file"]').dataset.identity = 'kept-file'`);
@@ -76,6 +84,44 @@ async function main() {
     return { scrollLeft: Math.round(scroller.scrollLeft), scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth, tabLeft: Math.round(a.left), tabRight: Math.round(a.right), viewLeft: Math.round(s.left), viewRight: Math.round(s.right), label: activeTab.textContent.trim() };
   })()`);
   check("多标签溢出时激活标签自动滚进可视区", geometry !== null && geometry.scrollWidth > geometry.clientWidth && geometry.scrollLeft > 0 && geometry.tabLeft >= geometry.viewLeft - 1 && geometry.tabRight <= geometry.viewRight + 1, geometry);
+  // 任务窗格：spawn 记下的真实工具面要能看见（展开折叠行），且不许把标签条挤坏。
+  const taskFace = await js(`(() => {
+    const pane = document.querySelector('[data-pane="tasks"]');
+    if (!pane) return null;
+    const details = [...pane.querySelectorAll('details.delivery-evidence')];
+    const face = details.find((d) => (d.querySelector('summary')?.textContent ?? "").includes("工具面"));
+    if (!face) return { found: false };
+    face.open = true;
+    return {
+      found: true,
+      summary: face.querySelector('summary')?.textContent ?? "",
+      body: face.querySelector('.evidence-body')?.textContent ?? "",
+      overflow: pane.scrollWidth > pane.clientWidth + 1,
+    };
+  })()`);
+  check(
+    "任务窗格：子代理工具面（名字 + 规格字符数）可展开，长名单不撑破窗格",
+    taskFace !== null && taskFace.found === true
+      && (taskFace.summary ?? "").includes("工具面 · 6 把")
+      && (taskFace.summary ?? "").includes("规格 4218 字符")
+      && (taskFace.body ?? "").includes("read_file")
+      && taskFace.overflow === false,
+    taskFace,
+  );
+  // 视觉留证：切到任务标签再截一张（上面那一段只在隐藏的窗格里展开过折叠行）。
+  await js(`document.querySelector('[aria-label="切换到任务窗格"]')?.click()`);
+  await wait(400);
+  await js(`(() => {
+    const pane = document.querySelector('[data-pane="tasks"]');
+    const face = [...(pane?.querySelectorAll('details.delivery-evidence') ?? [])]
+      .find((d) => (d.querySelector('summary')?.textContent ?? "").includes("工具面"));
+    if (face) face.open = true;
+    return true;
+  })()`);
+  await wait(300);
+  writeFileSync(join(out, "01b-tasks-tool-face.png"), (await win.webContents.capturePage()).toPNG());
+  await js(`document.querySelector('[aria-label="切换到旁路窗格"]')?.click()`);
+  await wait(300);
   // 2026-11-02 补一刀：溢出时左缘渐隐（mask）必须真的生效——此前只量了滚动位置，
   // 截图里首标签仍被拦腰切开（mask 是否挂上没人验证过）。
   const maskCheck = await js(`(() => {

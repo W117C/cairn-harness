@@ -5,7 +5,7 @@
 现态会漂，写进来就是下一轮要清的谎。请用命令去量：
 
 ```
-node --import tsx scripts/renderer-layer-check.ts     # 四条不变量的机器面
+node --import tsx scripts/renderer-layer-check.ts     # 六条不变量的机器面
 pnpm --filter cairn-desktop test                      # 桌面判卷
 node --import tsx scripts/typecheck.ts                # 类型面
 ```
@@ -39,7 +39,7 @@ derived/  ←  state/  ←  App.tsx  ←  panes/  ←  （用户事件）
 
 ---
 
-## 二、四条机械不变量（机器判卷）
+## 二、六条机械不变量（机器判卷）
 
 `scripts/renderer-layer-check.ts` 逐条判，违规时打印**规则号 + 文件:行**并以非零退出码收摊。
 `tests/renderer-layer.test.ts` 在临时目录里造违规样本，钉"每条规则真的会红"。
@@ -80,6 +80,21 @@ derived/  ←  state/  ←  App.tsx  ←  panes/  ←  （用户事件）
 两条帽都写在 `scripts/renderer-layer-check.ts` 顶部的常量里。
 **阶梯**是往下走的：通用帽 → App.tsx 帽 → 更小的一档。每一档是后续批次的账，
 **只许收紧，不许放松**；也不许先立一个够不到的数（那把尺会变成一句空话）。
+
+### I5 —— 引用的 `src/` 模块不得拖入 `node:` / `electron`
+
+渲染层沿静态 import 走到的每个 `src/` 模块（及其传递依赖）都不许 import `node:*` 或
+`electron`。**为什么**：单元测试跑在 Node 里，`node:` 模块永远解析得到；打包进渲染器才炸。
+2026-12-17 实测事故：`kernel-profile.ts` 拖入 `node:timers/promises`，设置页整页打不开，
+而所有单测是绿的。需要复用的纯常量请拆成零依赖文件。
+
+### I6 —— 可达代码不得用宿主全局
+
+同一张图上的代码不许摸 `Buffer` / `__dirname` / `__filename` / `process.env|platform|cwd|…`
+/ `require("…")`。**为什么**：这类宿主能力**不经过 import**，I5 的说明符判据抓不到。
+2026-12-17 实测事故：`src/tools/patch-parse.ts` 用 `Buffer` 解码 git 的 C 风格引号路径，
+渲染层补丁卡直接复用它 ⇒ 一遇到非 ASCII 文件名就 `Buffer is not defined`，整张卡渲染失败。
+浏览器同源的替代是 `TextEncoder` / `TextDecoder` / `Uint8Array`。
 
 ---
 

@@ -83,7 +83,7 @@ async function main() {
     label: document.querySelector('button[aria-label="冻结进化"]')?.textContent ?? null,
     modules: document.querySelector('.ss-page')?.textContent?.includes("tool.book-search") === true,
     moduleActive: document.querySelector('.ss-page')?.textContent?.includes("已生效 0.2.0") === true,
-    modulePrevious: document.querySelector('.ss-page')?.textContent?.includes("可回滚 0.1.0") === true,
+    modulePrevious: document.querySelector('.ss-page')?.textContent?.includes("回滚到 0.1.0") === true,
     moduleGates: document.querySelector('.ss-page')?.textContent?.includes("tools-check 待验证") === true,
     moduleRefusal: document.querySelector('.ss-page')?.textContent?.includes("运行权限不足") === true,
     calls: window.__cairnEvolveFreezes(),

@@ -14,6 +14,13 @@
 
 ### 新增
 
+- **渲染层门禁补两刀（I5/I6）**：`pnpm renderer-layer-check` 此前只查 `node:`/`electron` 说明符，
+  且 import 提取是**逐行正则**——本仓 16 个渲染层文件的多行 `import { … } from` 全被漏掉，
+  这两条纪律对它们等于没长牙。现改用 TypeScript 解析器（多行、`export … from`、动态 import、
+  类型位置全覆盖），并新增 I6：渲染层可达代码（含传递引入的 `src/`）不许摸 `Buffer` /
+  `__dirname` / `__filename` / `process.env|platform|cwd|…` / `require("…")`。
+  对应两起真实事故：`patch-parse` 的 `Buffer` 让补丁卡在非 ASCII 文件名上整张崩、
+  `kernel-profile` 拖入 `node:timers/promises` 让设置页打不开——两者单测都是绿的。
 - **子代理工具面落流**：`agent_spawned` 现在记下这个 worker 真正交给模型的工具名（排序）与规格字符数。
   此前只有 `mode`（read/write）与角色，回答不了「这个子代理当时能做什么」——角色白名单、
   派发限制、影响面开关都会改工具面。桌面「任务」窗格可展开查看；旧日志缺席即「没记」，

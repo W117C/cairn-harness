@@ -30,7 +30,7 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe("renderer-layer-check：四条不变量的机器面", () => {
+describe("renderer-layer-check：六条不变量的机器面", () => {
   it("行数帽遵守已批准的 1200 / 900 上限", () => {
     expect(RENDERER_FILE_LINE_CAP).toBeLessThanOrEqual(1200);
     expect(APP_TSX_LINE_CAP).toBeLessThanOrEqual(900);
