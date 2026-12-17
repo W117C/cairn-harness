@@ -75,7 +75,14 @@ async function script(dir: string, calls: { id: string; name: string; args: Reco
   return path;
 }
 
-async function runAgentWithScript(s: Awaited<ReturnType<typeof setup>>, scriptPath: string, mode: "default" | "read-only" | "auto", safeMode: "off" | "gate" = "off") {
+async function runAgentWithScript(
+  s: Awaited<ReturnType<typeof setup>>,
+  scriptPath: string,
+  mode: "default" | "read-only" | "auto",
+  safeMode: "off" | "gate" = "off",
+  /** 只在这一次 run 里用哪份设置：给 false = 不动设置文件（判「重启后读设置」那一格）。 */
+  writeSettings = true,
+) {
   vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
   vi.stubEnv("M0A_PROVIDER", "demo");
   const { runAgent } = await import("../src/main/agent-runner");
@@ -83,7 +90,7 @@ async function runAgentWithScript(s: Awaited<ReturnType<typeof setup>>, scriptPa
   initSettingsStore(join(s.dir, "settings.json"));
   // ⚠️ safeMode 必须走**设置**这一条路：setSettings 会把 M1E_SAFE_MODE 转发到环境变量
   // （`src/main/settings-handlers.ts:72`）——只 stub 环境变量会被它覆盖掉（safeMode:"off" ⇒ 删变量）。
-  await setSettings({ autoMemory: false, autoVerify: false, subagentTools: false, safeMode });
+  if (writeSettings) await setSettings({ autoMemory: false, autoVerify: false, subagentTools: false, safeMode });
   return runAgent({ workspace: s.workspace, logPath: join(s.dir, "run.jsonl"), message: "go", mode, askGate: s.gate });
 }
 
@@ -170,6 +177,24 @@ describe("安全模式 gate 的范围是**写向**（读侧三把不该被它拦
     ]);
     await runAgentWithScript(s, scriptPath, "default", "gate");
     expect(s.asked).toContain("write_file");
+  });
+
+  it("重启后设置里的 gate 仍然生效：工具闸读设置，不靠「改设置那一刻」的环境变量", async () => {
+    // 实测缺陷形状：`setSettings({safeMode:"gate"})` 会把 M1E_SAFE_MODE 写进**本进程**环境变量，
+    // 而工具闸只读那个变量 ⇒ 重启（新进程、设置文件里仍是 gate）后不再拦写。
+    // 这里把变量清掉、只把 gate 留在设置文件里，再跑一次真 runAgent：写工具必须出卡。
+    const s = await setup({ approve: true, safeMode: "off" });
+    const { initSettingsStore } = await import("../src/main/settings-handlers");
+    await writeFile(join(s.dir, "settings.json"), JSON.stringify({ provider: "demo", safeMode: "gate", autoVerify: false }), "utf8");
+    initSettingsStore(join(s.dir, "settings.json"));
+    vi.stubEnv("M1E_SAFE_MODE", "");
+    const scriptPath = await script(s.dir, [
+      { id: "w1", name: "write_file", args: { path: "out.txt", content: "x" } },
+    ]);
+    // auto 档下普通写本来免批 ⇒ 这次出卡只可能来自设置里的 gate。
+    // （用 default 档判这一格会恒真：那一档的写本来就要问，摘掉修复也照样绿。）
+    await runAgentWithScript(s, scriptPath, "auto", "off", false);
+    expect(s.asked, "设置文件说 gate ⇒ 重启后写工具仍要强制审批").toContain("write_file");
   });
 });
 

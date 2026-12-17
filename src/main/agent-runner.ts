@@ -202,6 +202,9 @@ import {
 // （本文件 system-prompt 那次搬迁踩过同一个坑，见下面 M10 那段注释）。
 import { DEFAULT_WORKSPACE, loadDemoWorkerModels, scriptedMainModelPath } from "./demo-scripted";
 export { scriptedMainModelPath };
+// 安全模式的唯一解析口径（显式 env 优先、缺省读设置页）。下面 `export { … resolveSafeMode … }`
+// 只对外可见、不进本地作用域，故这里也要 import 一次（与本文件其它「先 import 再 export」同形）。
+import { resolveSafeMode } from "./compact-and-report";
 // provider 装配面（`resolveProviderKind` + `createProvider`）2026-10-17 搬去 `./provider-assembly.ts`
 // （结构债审查报告 #2 的第二缝）。`resolveProviderKind` 是导出 API（`settings-handlers` 与桌面层
 // `kernel-host` 都按原路径 import），故同样「先 import 再 export」。
@@ -251,7 +254,9 @@ setStateHandlerDeps({
 });
 
 // 工具门同理（实现住 ./tool-gates）：只需要「当前会话」这一处活状态。
-setToolGateDeps({ currentSession: () => currentSession() });
+// 安全模式走 `resolveSafeMode`（显式 env 优先、缺省读设置页）：以前工具闸只读
+// `process.env.M1E_SAFE_MODE`，而它只在**改设置那一刻**被转发 ⇒ 重启后 `gate` 静默失效。
+setToolGateDeps({ currentSession: () => currentSession(), safeMode: () => resolveSafeMode() });
 
 // 交互决议面同理（实现住 ./card-action-handlers）：三门 / 会话 emit / 编排器两路 / 取消信号注入。
 setCardActionDeps({

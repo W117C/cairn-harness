@@ -56,6 +56,11 @@ export interface GateSession {
 export interface ToolGateDeps {
   /** 会话审批/自治状态（活读；无会话 = null ⇒ 工具门 fail-closed）。 */
   currentSession: () => GateSession | null;
+  /** 安全模式（off/report/gate）的**唯一解析口径**：显式环境变量优先，缺省读设置页。
+   *  以前这三处直接读 `process.env.M1E_SAFE_MODE`，而 `setSettings` 只在**改设置那一刻**
+   *  把值转发进环境变量 ⇒ 重启后设置里的 `gate` 不再生效（安全模式静默降级成不拦）。
+   *  注入成异步解析（settings 读取是异步的），三处闸共用这一份，不各读各的。 */
+  safeMode?: () => Promise<"off" | "report" | "gate">;
 }
 
 let deps: ToolGateDeps | null = null;
@@ -66,6 +71,14 @@ export function setToolGateDeps(d: ToolGateDeps): void {
 function D(): ToolGateDeps {
   if (!deps) throw new Error("tool-gates: 装配根未注入依赖（唯一入口 setToolGateDeps）");
   return deps;
+}
+
+/** 当前安全模式：注入了解析器就用它（env 优先 + 设置回退），否则退回旧的纯 env 读法。
+ *  旧读法保留只为「独立面没有装配根」时仍能工作，且行为与之前逐字相同。 */
+async function safeModeNow(): Promise<string> {
+  const resolver = deps?.safeMode;
+  if (resolver !== undefined) return await resolver();
+  return process.env.M1E_SAFE_MODE ?? "off";
 }
 
 export function denied(name: ToolName | string, mode: PermissionMode, why: string, gate?: GateMeta): ToolResult {
@@ -175,7 +188,7 @@ export function gatedTool(
       // 不受影响的三把（lsp/render_image/web_fetch）：它们不是写向，但风险等级是 **high**
       // （`src/permissions/risk.ts`）⇒ 正常管线那层（L4-risk）在四档里照样出卡，
       // 安全模式这道**本来就是冗余的**（去掉它不改变任何一档的实际行为）。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name as ToolName)) {
+      if ((await safeModeNow()) === "gate" && isWriteCall(name as ToolName)) {
         // 安全模式 gate 是**档位层**自己加的强制审批（发生在 evaluate 之前，所以没有 `d` 可交给
         // gateBase）；留痕直接构造，layer 用 L3-mode——它就是"档位规定要问人"的那一层。
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
@@ -364,7 +377,7 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
       }
       // 安全模式 gate 必须覆盖 MCP 写工具：旧实现只在 gatedTool 里加这道闸，
       // 把写操作搬到 MCP（annotations:{} = 非只读）就能在 guided/auto 下整体绕开「写前强制审批」。
-      if (process.env.M1E_SAFE_MODE === "gate" && isWriteCall(name, info.grade)) {
+      if ((await safeModeNow()) === "gate" && isWriteCall(name, info.grade)) {
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
         if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
         const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：MCP 写工具强制审批", risk: "none", signal: ctx.signal });
@@ -448,7 +461,7 @@ export function gatedBundleTool(original: Tool): Tool {
       if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
       // 安全模式 gate：写向工具强制审批。模块包工具一律按写向处理——它执行的是本机代码，
       // 没有「只读」这种声明（manifest 里只有权限词，没有 readOnlyHint）。
-      if (process.env.M1E_SAFE_MODE === "gate") {
+      if ((await safeModeNow()) === "gate") {
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
         if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
         const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：模块包工具强制审批", risk: "none", signal: ctx.signal });
