@@ -144,6 +144,7 @@ async function main() {
       protocolVersion: version,
       toolSpecChars: 4321,
       skillsFace: { chars: 900, dropped: 0, nameOnly: 0 },
+      promptExtras: { sha256: "ffffffffffffffff", chars: 480 },
       kernelReason: "auto:deep-hint",
     },
   };
@@ -182,6 +183,9 @@ async function main() {
   check("技能路由面有读数（字符数 + 截断）",
     kernel.rows.some((r) => r.includes("技能路由") && r.includes("900 字符")),
     kernel.rows.filter((r) => r.includes("技能路由")));
+  check("系统附加提示有读数（只记字数）",
+    kernel.rows.some((r) => r.includes("系统附加提示") && r.endsWith("480 字")),
+    kernel.rows.filter((r) => r.includes("系统附加提示")));
   check("模块包账本状态有读数（正常）",
     kernel.rows.some((r) => r.includes("模块包账本") && r.includes("正常")),
     kernel.rows.filter((r) => r.includes("模块包账本")));

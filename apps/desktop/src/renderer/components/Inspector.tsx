@@ -461,6 +461,8 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelPlanRequired, bool(v.planRequired))}
         {row(STR.inspector.kernelCustomInstructions,
           v.customInstructionsChars === null ? null : STR.inspector.kernelCustomInstructionsChars.replace("{n}", String(v.customInstructionsChars)))}
+        {row(STR.inspector.kernelPromptExtras,
+          v.promptExtrasChars === null ? null : STR.inspector.kernelPromptExtrasChars.replace("{n}", String(v.promptExtrasChars)))}
         {row(STR.inspector.kernelCompaction, v.compactionRatio === null ? null : String(Math.round(v.compactionRatio * 100)) + "%")}
       </section>
       <section className="isp-section">

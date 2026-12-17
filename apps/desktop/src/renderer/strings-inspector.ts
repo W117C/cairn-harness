@@ -30,6 +30,8 @@ export const INSPECTOR_STR = {
   kernelPlanRequired: "方案门（未批准禁写）",
   kernelCustomInstructions: "全局指令",
   kernelCustomInstructionsChars: "{n} 字",
+  kernelPromptExtras: "系统附加提示",
+  kernelPromptExtrasChars: "{n} 字",
   kernelCompaction: "压缩时机",
   kernelTools: "可用工具",
   kernelToolCount: "{n} 把",

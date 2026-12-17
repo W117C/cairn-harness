@@ -165,6 +165,7 @@ import {
 import { getAppVersion, setSettingsHostDeps, store } from "./settings-handlers";
 import { IPC_PROTOCOL_VERSION } from "./ipc-protocol";
 import { buildRuntimeFaceFile, runtimeFaceSettingsOf, writeRuntimeFaceFile } from "./runtime-face-store";
+import { stableFingerprint } from "../agent/runtime-face";
 import {
   bundleToolDescription,
   installBundleTools,
@@ -473,6 +474,16 @@ export function effectiveSelectionFace(selection: MainModelSelection): { provide
  *  与「没记」靠字段是否存在区分（调用方只在拿到设置时传）。 */
 export function customInstructionsFace(text: string): { sha256: string; chars: number } {
   return { sha256: createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16), chars: text.length };
+}
+
+/** 系统附加提示进面的形状（同 `customInstructionsFace` 的纪律：**只记指纹与字数，不记正文**）。
+ *  两块（自进化/经验注记 + hooks 上下文）合成一枚指纹：拼法固定、边界不混，
+ *  「同字数但换了块」也会变指纹。它们每轮拼进系统提示词 ⇒ 换了一块回放必须看得见。 */
+export function promptExtrasFace(evolutionNote: string, hookContext: string): { sha256: string; chars: number } {
+  return {
+    sha256: stableFingerprint({ evolutionNote, hookContext }),
+    chars: evolutionNote.length + hookContext.length,
+  };
 }
 
 /** M3c 编排器扩展接线（agentRoleFor / workerSummarizer / budget）：runAgent 与会话重派共用同一口径。
@@ -1806,6 +1817,23 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       opts.quality === true
         ? initialFace.tools.map((s) => s.function.name).filter((n) => QUALITY_MINIMAL_TOOLS.includes(n as ToolName))
         : initialFace.tools.map((s) => s.function.name);
+    // Evolve：起点 active 经验 + 实验分配 + run 内快环提醒，统一由 session-assembly 装配。
+    // 组装失败只出声（零行为回归面）；工具名取本轮可见面，路径取任务原文（工作区相对）。
+    // 排在运行时面之前：最终注记（含经验、质量档环境事实）要进 `promptExtras` 指纹——
+    // 它每轮拼进系统提示词，不记的话回放会把「换了一段注记」读成同一张面。
+    const evolution = await assembleRunEvolution({
+      workspace: opts.workspace,
+      sessionId: basename(opts.logPath, ".jsonl"),
+      taskContent: promptText,
+      toolNames: visibleToolNames(),
+      paths: extractTaskPaths(promptText, { workspace: opts.workspace }),
+    });
+    evolutionNote += evolution.note;
+    // 质量档的环境事实/笔记是静态前缀的一部分，和演进注记一样在 sessionSystem 装配前并入，
+    // 这样主轮、沉淀轮与反思轮读的是同一份可缓存前缀。
+    if (opts.quality === true) evolutionNote += await qualityContextNote(opts.workspace);
+    // 主轮和沉淀轮复用完整系统前缀，避免偏好丢失并保留前缀缓存的命中条件。
+    const sessionSystem = baseSystem + evolutionNote;
     // 运行时面（动态加载的可重放底座）：在**模型请求发出前**把「这一轮按哪张面跑」记下来。
     // 写两处：事件流里一条 `session_meta_update.runtimeFace`（权威，随日志重放/分叉/压缩），
     // 外加 sidecar 便于「不读整份日志就要最新面」的面板与诊断（派生视图）。
@@ -1908,6 +1936,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
                 },
               }
             : {}),
+          // 系统附加提示（自进化/经验注记 + hooks 上下文）：正文可能含私有笔记/上一轮复盘，
+          // 只记指纹与字数；与内容包/技能路由各记各的（一个说内容身份，一个说名字/字数）。
+          promptExtras: promptExtrasFace(evolutionNote, hookContext),
           kernelReason: kernelDecision.reason,
         }, Date.now());
         runtimeFace = faceFile.face;
@@ -1926,21 +1957,6 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 规格面摘除：模型清单少了几把工具，操作者这边要看得见是谁摘的（同 skipped 的口径）
       console.warn("[skill] 规格面摘除（disallowed-tools）:", initialFace.removed.map((r) => r.name + "←" + r.by).join(", "));
     }
-    // Evolve：起点 active 经验 + 实验分配 + run 内快环提醒，统一由 session-assembly 装配。
-    // 组装失败只出声（零行为回归面）；工具名取本轮可见面，路径取任务原文（工作区相对）。
-    const evolution = await assembleRunEvolution({
-      workspace: opts.workspace,
-      sessionId: basename(opts.logPath, ".jsonl"),
-      taskContent: promptText,
-      toolNames: visibleToolNames(),
-      paths: extractTaskPaths(promptText, { workspace: opts.workspace }),
-    });
-    evolutionNote += evolution.note;
-    // 质量档的环境事实/笔记是静态前缀的一部分，和演进注记一样在 sessionSystem 装配前并入，
-    // 这样主轮、沉淀轮与反思轮读的是同一份可缓存前缀。
-    if (opts.quality === true) evolutionNote += await qualityContextNote(opts.workspace);
-    // 主轮和沉淀轮复用完整系统前缀，避免偏好丢失并保留前缀缓存的命中条件。
-    const sessionSystem = baseSystem + evolutionNote;
     // 反思同样保留当前档位和用户指令；演进反馈在反思完成后生成，不回灌本次反思。
     // 反思轮与主轮、沉淀轮共用 sessionSystem 静态前缀（前缀缓存命中条件与它们一致）。
     reflectProviderFor = (instruction) => createProvider(promptText, sessionSystem, modelSelection, {

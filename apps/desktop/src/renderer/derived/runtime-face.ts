@@ -30,6 +30,8 @@ export interface RuntimeFaceView {
   planRequired: boolean | null;
   /** 用户全局指令字符数；`null` = 没记（旧版本，不是「没有指令」）。 */
   customInstructionsChars: number | null;
+  /** 系统附加提示字符数（自进化/经验注记 + hooks 上下文）；`null` = 没记（旧版本，不是 0 字）。 */
+  promptExtrasChars: number | null;
   compactionRatio: number | null;
   toolFace: string | null;
   pluginFace: string | null;
@@ -101,6 +103,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       quality: null,
       planRequired: null,
       customInstructionsChars: null,
+      promptExtrasChars: null,
       compactionRatio: null,
       toolFace: null,
       pluginFace: null,
@@ -139,6 +142,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     quality: boolOf(face.settings, "quality"),
     planRequired: boolOf(face.settings, "planRequired"),
     customInstructionsChars: numOf(face.settings, "customInstructionsChars"),
+    promptExtrasChars: face.promptExtras?.chars ?? null,
     compactionRatio: numOf(face.settings, "kernelCompactionRatio"),
     toolFace: face.toolFace,
     pluginFace: face.pluginFace,

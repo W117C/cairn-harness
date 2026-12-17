@@ -17,6 +17,7 @@ import {
   normalizeToolNames,
   parseRuntimeFaceStamp,
   pluginStateLabel,
+  PROMPT_EXTRAS_DRIFT_LABEL,
   runtimeFaceFromEvents,
   stableFingerprint,
   stableStringify,
@@ -156,6 +157,21 @@ describe("运行时面：漂移报告", () => {
     expect(drift[0]!.detail).toContain("只列名 3");
     // 一侧缺席不报：没记 ≠ 面是空的。
     expect(diffRuntimeFaces(buildRuntimeFace(BASE), cut)).toEqual([]);
+  });
+
+  it("系统附加提示面：往返可读、坏读数拒读、同字数换块也点名", () => {
+    const a = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "a".repeat(16), chars: 1200 } });
+    const b = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "b".repeat(16), chars: 1200 } });
+    const cut = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "a".repeat(16), chars: 800 } });
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(a)) as unknown)).toEqual(a);
+    expect(parseRuntimeFaceStamp({ ...a, promptExtras: { sha256: "a".repeat(16), chars: -1 } })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...a, promptExtras: { chars: 1 } })).toBeNull();
+    const drift = diffRuntimeFaces(a, b);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]!.detail).toContain(PROMPT_EXTRAS_DRIFT_LABEL);
+    expect(diffRuntimeFaces(a, cut)[0]?.detail).toContain("800");
+    // 旧日志没记这一格 ≠ 面变了。
+    expect(diffRuntimeFaces(buildRuntimeFace(BASE), a)).toEqual([]);
   });
 });
 

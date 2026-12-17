@@ -69,6 +69,10 @@ export interface RuntimeFaceInput {
   /** 内核档位的选档依据（`explicit` / `auto:read-only-question` …）。**可选**：
    *  老调用方不传 = 未记录。它不参与任何指纹，只让人看懂「为什么自动选了这一档」。 */
   kernelReason?: string;
+  /** 每轮拼进系统提示词的动态附加文字（自进化/经验注记、质量档环境事实、hooks 上下文）的
+   *  内容指纹与字符数。**只记指纹与字数，不记正文**（可能含私有笔记或上一轮复盘）。
+   *  它改的是模型真正读到的字节 ⇒ 换了一块回放必须看得见。缺席 = 老调用方没记。 */
+  promptExtras?: { sha256: string; chars: number };
 }
 
 /** 指纹长度：16 位十六进制 = 64 bit。够区分「同一台机器上的两次面」，又不把日志撑大。
@@ -164,6 +168,14 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   if (input.kernelReason !== undefined && (typeof input.kernelReason !== "string" || input.kernelReason.length === 0)) {
     throw new Error("runtime-face: kernelReason 必须是非空字符串");
   }
+  if (input.promptExtras !== undefined) {
+    if (typeof input.promptExtras.sha256 !== "string" || input.promptExtras.sha256.length === 0) {
+      throw new Error("runtime-face: promptExtras.sha256 必须是非空字符串");
+    }
+    if (!Number.isInteger(input.promptExtras.chars) || input.promptExtras.chars < 0) {
+      throw new Error("runtime-face: promptExtras.chars 必须是非负整数");
+    }
+  }
   if (input.pluginState !== undefined && input.pluginState !== "ok" && input.pluginState !== "broken") {
     throw new Error("runtime-face: pluginState 取值域为 ok / broken");
   }
@@ -201,6 +213,9 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
       ? { skillsFace: { chars: input.skillsFace.chars, dropped: input.skillsFace.dropped, nameOnly: input.skillsFace.nameOnly } }
       : {}),
     ...(input.kernelReason !== undefined ? { kernelReason: input.kernelReason } : {}),
+    ...(input.promptExtras !== undefined
+      ? { promptExtras: { sha256: input.promptExtras.sha256, chars: input.promptExtras.chars } }
+      : {}),
   };
 }
 
@@ -211,6 +226,10 @@ export interface RuntimeFaceDrift {
   /** 人读的一句话：变了什么、从什么变成什么。 */
   detail: string;
 }
+
+/** 系统附加提示那一行漂移的开头（导出给判卷**派生**期望值：抄一遍字面量就是一处
+ *  「改一处不会响」的顶包候选，`prose-needle-scan` 的帽按条数收账）。 */
+export const PROMPT_EXTRAS_DRIFT_LABEL = "系统附加提示";
 
 /** 对比两份面，返回漂移清单（空数组 = 面一致）。
  *
@@ -379,6 +398,18 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
           String(after.dropped) + " / 只列名 " + String(after.nameOnly) + "）",
       });
     }
+  }
+  // 系统附加提示：自进化/经验注记与 hooks 上下文每轮拼进系统提示词。只比指纹与字数——
+  // 正文不进日志（可能含私有笔记），但「换了一块」必须被点名。一侧缺席不报（没记 ≠ 变了）。
+  if (logged.promptExtras !== undefined && current.promptExtras !== undefined &&
+      (logged.promptExtras.sha256 !== current.promptExtras.sha256 ||
+       logged.promptExtras.chars !== current.promptExtras.chars)) {
+    out.push({
+      face: "settings",
+      detail: PROMPT_EXTRAS_DRIFT_LABEL + "变了：" + String(logged.promptExtras.chars) + " 字（" +
+        logged.promptExtras.sha256 + "）→ " + String(current.promptExtras.chars) + " 字（" +
+        current.promptExtras.sha256 + "）",
+    });
   }
   return out;
 }

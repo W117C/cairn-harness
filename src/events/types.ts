@@ -290,6 +290,9 @@ export interface RuntimeFaceStamp {
   skillsFace?: { chars: number; dropped: number; nameOnly: number };
   /** 内核档位的选档依据。**缺席 = 这个版本没记**；不参与指纹、不产生漂移，只供人读。 */
   kernelReason?: string;
+  /** 每轮拼进系统提示词的动态附加文字（自进化/经验注记、质量档环境事实、hooks 上下文）的
+   *  内容指纹与字符数。**只记指纹与字数，不记正文**。**缺席 = 这个版本没记**。 */
+  promptExtras?: { sha256: string; chars: number };
 }
 
 // ---- M1b 三门事件（澄清门 / 方案门 / 验证门）----

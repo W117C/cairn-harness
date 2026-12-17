@@ -311,6 +311,23 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(legacy).not.toContain("你指定的思考档");
   });
 
+  it("系统附加提示进面 ⇒ 显示字符数；旧日志没记 ⇒ 未记录（不折成 0 字）", () => {
+    const withExtras = {
+      ...face,
+      promptExtras: { sha256: "f".repeat(16), chars: 480 },
+    };
+    const eventsExtras = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: withExtras, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsExtras} initialTab="kernel" />);
+    expect(html).toContain(">系统附加提示<");
+    expect(html).toMatch(/系统附加提示<\/span><span class="isp-v">480 字</);
+    // 旧日志（没记这一格）⇒ 未记录，不冒充「0 字」。
+    const legacy = renderToStaticMarkup(<Inspector events={withFace} initialTab="kernel" />);
+    expect(legacy).toMatch(/系统附加提示<\/span><span class="isp-v muted">未记录</);
+  });
+
   it("插件装载失败 ⇒ 显式说「降级」，不把空清单当正常", () => {
     const broken = {
       ...face,

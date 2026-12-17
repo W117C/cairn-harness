@@ -52,6 +52,10 @@ export interface RuntimeFaceStamp {
    *  它是解释而不是身份：不参与任何指纹，也不产生漂移；只让人在回放/检查器里看懂
    *  「为什么自动选了这一档」。 */
   kernelReason?: string;
+  /** 每轮拼进系统提示词的动态附加文字（自进化/经验注记、质量档环境事实、hooks 上下文）的
+   *  内容指纹与字符数。**只记指纹与字数，不记正文**（可能含私有笔记或上一轮复盘）。
+   *  它改的是模型真正读到的字节 ⇒ 换了一块，回放必须看得见。**缺席 = 这个版本没记**。 */
+  promptExtras?: { sha256: string; chars: number };
 }
 
 /** 从日志里的 `session_meta_update.patch.runtimeFace` 读回印章。
@@ -102,6 +106,12 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
   if (r.kernelReason !== undefined && (typeof r.kernelReason !== "string" || r.kernelReason.length === 0)) {
     return null;
   }
+  if (r.promptExtras !== undefined) {
+    const p = r.promptExtras as { sha256?: unknown; chars?: unknown };
+    if (typeof p !== "object" || p === null || Array.isArray(p)) return null;
+    if (typeof p.sha256 !== "string" || p.sha256.length === 0) return null;
+    if (typeof p.chars !== "number" || !Number.isInteger(p.chars) || p.chars < 0) return null;
+  }
   return {
     toolFace: r.toolFace,
     toolNames: r.toolNames as string[],
@@ -125,6 +135,9 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
       ? { skillsFace: r.skillsFace as { chars: number; dropped: number; nameOnly: number } }
       : {}),
     ...(r.kernelReason !== undefined ? { kernelReason: r.kernelReason } : {}),
+    ...(r.promptExtras !== undefined
+      ? { promptExtras: r.promptExtras as { sha256: string; chars: number } }
+      : {}),
   };
 }
 

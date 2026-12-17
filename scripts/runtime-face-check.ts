@@ -19,6 +19,8 @@
 //   RF13 MCP 失败面：只记 server 名（错误文本可能带 URL/密钥）；失败与恢复都点名；一侧缺席不报。
 //   RF14 内容包注入面：账本读不动不写清单；注入/未注入的包都点名（它改系统提示词正文）。
 //   RF15 技能路由面：实际交付字符数与截断读数（丢/只列名）进面；坏读数拒读；一侧缺席不报。
+//   RF16 系统附加提示面：自进化/经验注记与 hooks 上下文每轮拼进系统提示词，只记指纹与字数；
+//        同字数换块也点名；坏读数拒读；一侧缺席不报；不牵连工具/插件/配置指纹。
 //
 // 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
 // 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
@@ -477,6 +479,29 @@ console.log("[runtime-face-check] 运行时面指纹");
   check("RF15 技能路由面不牵连工具/插件/配置指纹",
     cut.toolFace === buildRuntimeFace(BASE).toolFace && cut.pluginFace === buildRuntimeFace(BASE).pluginFace &&
     cut.settingsFace === buildRuntimeFace(BASE).settingsFace);
+}
+
+// RF16：系统附加提示面（自进化/经验注记 + hooks 上下文）
+{
+  const a = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "a".repeat(16), chars: 1200 } });
+  const b = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "b".repeat(16), chars: 1200 } });
+  const cut = buildRuntimeFace({ ...BASE, promptExtras: { sha256: "a".repeat(16), chars: 800 } });
+  check("RF16 系统附加提示面往返可读",
+    JSON.stringify(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(a)) as unknown)) === JSON.stringify(a));
+  check("RF16 坏读数拒读（负字数 / 缺指纹 / 非整数）",
+    parseRuntimeFaceStamp({ ...a, promptExtras: { sha256: "a".repeat(16), chars: -1 } }) === null &&
+    parseRuntimeFaceStamp({ ...a, promptExtras: { chars: 1 } }) === null &&
+    parseRuntimeFaceStamp({ ...a, promptExtras: { sha256: "a".repeat(16), chars: 1.5 } }) === null);
+  const sameChars = diffRuntimeFaces(a, b);
+  check("RF16 同字数换内容 ⇒ 指纹变化被点名",
+    sameChars.length === 1 && sameChars[0]!.detail.includes("系统附加提示") &&
+    sameChars[0]!.detail.includes("1200") && sameChars[0]!.detail.includes("a".repeat(16)));
+  const shorter = diffRuntimeFaces(a, cut);
+  check("RF16 字数变化被点名（1200 → 800）",
+    shorter.length === 1 && shorter[0]!.detail.includes("1200") && shorter[0]!.detail.includes("800"));
+  check("RF16 一侧缺席不报（旧日志没记 ≠ 变了）", diffRuntimeFaces(buildRuntimeFace(BASE), a).length === 0);
+  check("RF16 不牵连工具/插件/配置指纹",
+    a.toolFace === BASE_FACE.toolFace && a.pluginFace === BASE_FACE.pluginFace && a.settingsFace === BASE_FACE.settingsFace);
 }
 
 console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);

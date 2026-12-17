@@ -146,6 +146,9 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       // 新日志把「本轮没有模块包」记成空清单（与旧日志「没记」分得开）。
       expect(face.face.bundles).toEqual([]);
       expect(face.face.bundleFace).toMatch(/^[0-9a-f]{16}$/u);
+      // 系统附加提示：这轮没有自进化/内容包/hooks 注记 ⇒ 记 0 字（旧日志是「没记」，不是 0）。
+      expect(face.face.promptExtras?.chars).toBe(0);
+      expect(face.face.promptExtras?.sha256).toMatch(/^[0-9a-f]{16}$/u);
     }
   });
 
@@ -260,6 +263,9 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.toolNames.length).toBeLessThan(35);
       // 面里记的必须是**模型真收到**的那份（否则回放读到的是一张假的全量面）。
       expect([...face.face.toolNames].sort()).toEqual([...wireNames].sort());
+      // 质量档会往系统提示词拼环境事实/笔记 ⇒ 系统附加提示非空，且只记字数与指纹。
+      expect(face.face.promptExtras?.chars ?? 0).toBeGreaterThan(0);
+      expect(face.face.promptExtras?.sha256).toMatch(/^[0-9a-f]{16}$/u);
     }
   });
 });
