@@ -101,6 +101,12 @@ export function runtimeFaceSettingsOf(
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
+    /** plan 模式（未批准方案即禁写）。它是**写入门**：开了这一轮模型改不了盘，
+     *  面里不记，回放就分不出「同一工具面、但这一轮根本不能写」。 */
+    planRequired?: boolean;
+    /** 用户全局指令（每轮拼进系统提示词）。**只记指纹与字符数**：
+     *  正文可能含私有内容，进日志等于把它复制到每份会话；但「换了一份指令」必须看得见。 */
+    customInstructions?: { sha256: string; chars: number };
   },
   /** 这一轮**实际生效**的档位思考档（夹到模型能力内、且用户没有显式档时才有值）。
    *  缺席 = 档位没给思考档，或用户显式档接管了 ⇒ 面里保持档位表的原始读数。
@@ -132,6 +138,13 @@ export function runtimeFaceSettingsOf(
         }
       : {}),
     ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
+    ...(effective?.planRequired !== undefined ? { planRequired: effective.planRequired } : {}),
+    ...(effective?.customInstructions !== undefined
+      ? {
+          customInstructionsSha256: effective.customInstructions.sha256,
+          customInstructionsChars: effective.customInstructions.chars,
+        }
+      : {}),
     ...kernelProfileFace(profile),
     ...(effective?.compactionRatio !== undefined ? { kernelCompactionRatio: effective.compactionRatio } : {}),
     ...(effective?.autoVerifyRepair !== undefined ? { kernelAutoVerifyRepair: effective.autoVerifyRepair } : {}),

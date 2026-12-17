@@ -45,6 +45,7 @@ import {
   handleClarifySubmit,
   handleCompact,
   handleGoalSet,
+  customInstructionsFace,
   handlePlanDecide,
   handleRunCancel,
   initSandbox,
@@ -1582,6 +1583,9 @@ async function main(): Promise<number> {
           autoMemory: replaySettings.autoMemory,
           promptCache: replaySettings.promptCache,
           maxBudgetUsd: replaySettings.maxBudgetUsd,
+          planRequired: replaySettings.planRequiredByDefault,
+          // 全局指令只记指纹与字符数（正文不进日志）；回放读的是同一份设置，所以能同口径对照。
+          customInstructions: customInstructionsFace(replaySettings.customInstructions),
           solpi: {
             requestMetering: replaySettings.requestMetering === true,
             observationPack: replaySettings.observationPack === true,

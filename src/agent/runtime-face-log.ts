@@ -24,6 +24,11 @@ export interface RuntimeFaceStamp {
   bundleFace?: string;
   /** 模块包清单（按名字排序）：`bundle.<id>@指纹前 16 位`。**缺席 = 这个版本没记**。 */
   bundles?: string[];
+  /** 模块包账本状态。**缺席 = 这个版本没记**。`broken` = 账本读不动、本轮跳过装载，
+   *  此时 `bundles` 必须缺席（空数组会说成「一个包都没有」）。 */
+  bundleState?: "ok" | "broken";
+  /** 盘上有但**没进模型面**的模块包：`bundle.<id>@<version>:<refused|failed>`。**缺席 = 没记**。 */
+  bundleSkipped?: string[];
   /** 配置面指纹：`sha256` 前 16 位十六进制。 */
   settingsFace: string;
   /** 参与指纹的配置键值（排序后）：只放影响行为的那几项。 */
@@ -47,11 +52,15 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
   if (!Array.isArray(r.toolNames) || r.toolNames.some((n) => typeof n !== "string")) return null;
   if (!Array.isArray(r.plugins) || r.plugins.some((p) => typeof p !== "string")) return null;
   if (r.pluginState !== undefined && r.pluginState !== "ok" && r.pluginState !== "broken") return null;
+  if (r.bundleState !== undefined && r.bundleState !== "ok" && r.bundleState !== "broken") return null;
   if (r.bundleFace !== undefined || r.bundles !== undefined) {
     // 两个字段要么都记、要么都不记：只有指纹没有清单（或反之）无法审计也无法点名。
     if (typeof r.bundleFace !== "string") return null;
     if (!Array.isArray(r.bundles) || r.bundles.some((b) => typeof b !== "string")) return null;
   }
+  if (r.bundleState === "broken" && (r.bundleFace !== undefined || r.bundles !== undefined)) return null;
+  if (r.bundleSkipped !== undefined &&
+      (!Array.isArray(r.bundleSkipped) || r.bundleSkipped.some((b) => typeof b !== "string"))) return null;
   if (typeof r.settings !== "object" || r.settings === null || Array.isArray(r.settings)) return null;
   const settings: Record<string, string> = {};
   for (const [k, v] of Object.entries(r.settings as Record<string, unknown>)) {
@@ -75,6 +84,8 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
     ...(r.pluginState !== undefined ? { pluginState: r.pluginState } : {}),
     ...(r.bundleFace !== undefined ? { bundleFace: r.bundleFace } : {}),
     ...(r.bundles !== undefined ? { bundles: r.bundles as string[] } : {}),
+    ...(r.bundleState !== undefined ? { bundleState: r.bundleState } : {}),
+    ...(r.bundleSkipped !== undefined ? { bundleSkipped: r.bundleSkipped as string[] } : {}),
     settingsFace: r.settingsFace,
     settings,
     appVersion: r.appVersion,

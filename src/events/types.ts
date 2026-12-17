@@ -267,6 +267,11 @@ export interface RuntimeFaceStamp {
   bundleFace?: string;
   /** 模块包清单（`bundle.<id>@指纹前 16 位`，按名字排序）。**缺席 = 这个版本没记**。 */
   bundles?: string[];
+  /** 模块包账本状态。**缺席 = 这个版本没记**；`broken` = 账本读不动、本轮跳过装载，
+   *  此时 `bundles` 必须缺席（空数组会说成「一个包都没有」）。 */
+  bundleState?: "ok" | "broken";
+  /** 盘上有但没进模型面的模块包：`bundle.<id>@<version>:<refused|failed>`。**缺席 = 没记**。 */
+  bundleSkipped?: string[];
   settingsFace: string;
   settings: Record<string, string>;
   appVersion: string;

@@ -8,12 +8,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildRuntimeFace,
+  bundleStateLabel,
   diffRuntimeFaces,
   normalizeBundles,
   normalizePlugins,
   normalizeSettings,
   normalizeToolNames,
   parseRuntimeFaceStamp,
+  pluginStateLabel,
   runtimeFaceFromEvents,
   stableFingerprint,
   stableStringify,
@@ -175,9 +177,36 @@ describe("运行时面：协议形状与落盘", () => {
     expect(parseRuntimeFaceStamp({ ...broken, pluginState: "exploded" })).toBeNull();
     expect(parseRuntimeFaceStamp({ ...broken, pluginState: null })).toBeNull();
     const drift = diffRuntimeFaces(broken, ok);
-    expect(drift.map((d) => d.detail).join("\n")).toContain("装载失败");
+    // 期望值派生自生产拼法：抄一份字面量就多一处「改一处不会响」的顶包候选。
+    expect(drift.map((d) => d.detail).join("\n")).toContain(pluginStateLabel("broken"));
     // 一侧缺席（旧日志）不报漂移：没记 ≠ 变了。
     expect(diffRuntimeFaces(none, ok).filter((d) => d.detail.includes("装载状态"))).toEqual([]);
+  });
+
+  it("模块包账本状态：读不动不写清单、拒读半残形状、未进面的包被点名", () => {
+    const broken = buildRuntimeFace({ ...BASE, bundleState: "broken" });
+    const empty = buildRuntimeFace({ ...BASE, bundleState: "ok", bundles: [] });
+    expect(broken.bundles).toBeUndefined();
+    expect(broken.bundleState).toBe("broken");
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown)).toEqual(broken);
+    // 账本读不动却写清单 = 把「不知道」说成「没有」：写入与读取两侧都拒。
+    expect(() => buildRuntimeFace({ ...BASE, bundleState: "broken", bundles: [] })).toThrow(/不能写模块包清单/u);
+    expect(parseRuntimeFaceStamp({ ...broken, bundles: [], bundleFace: "x" })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...broken, bundleState: "exploded" })).toBeNull();
+    // 状态变化被点名（清单都缺席，只差这一位）。
+    const drift = diffRuntimeFaces(broken, empty);
+    expect(drift.map((d) => d.detail).join("\n")).toContain(bundleStateLabel("broken"));
+    // 盘上有但没进面：拒载/失败都点名，一侧缺席不报。
+    const skipped = buildRuntimeFace({
+      ...BASE, bundleState: "ok", bundles: [],
+      bundleSkipped: [{ name: "bundle.tool.sum", version: "1.0.0", kind: "refused" }],
+    });
+    expect(skipped.bundleSkipped).toEqual(["bundle.tool.sum@1.0.0:refused"]);
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(skipped)) as unknown)).toEqual(skipped);
+    const emptyWithSkipped = buildRuntimeFace({ ...BASE, bundleState: "ok", bundles: [], bundleSkipped: [] });
+    expect(diffRuntimeFaces(emptyWithSkipped, skipped).map((d) => d.detail).join("\n")).toContain("未进面的模块包");
+    expect(diffRuntimeFaces(buildRuntimeFace({ ...BASE, bundleState: "ok" }), skipped)
+      .filter((d) => d.detail.includes("未进面的模块包"))).toEqual([]);
   });
 
   it("选档依据：缺席不折成空串；有值时随印章往返，但不参与指纹、不产生漂移", () => {
@@ -493,5 +522,36 @@ describe("运行时面进事件流 + 回放审计", () => {
     const face = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { autoMemory: false, promptCache: true });
     expect(face.autoMemory).toBe(false);
     expect(face.promptCache).toBe(true);
+  });
+
+  it("plan 模式与用户全局指令进面：一个是写入门，一个每轮进系统提示词", () => {
+    const s = {
+      provider: "anthropic" as const, model: "claude-sonnet-4-5", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    const off = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+      planRequired: false,
+      customInstructions: { sha256: "a".repeat(16), chars: 10 },
+    });
+    const on = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+      planRequired: true,
+      customInstructions: { sha256: "a".repeat(16), chars: 10 },
+    });
+    expect(off.planRequired).toBe(false);
+    expect(on.planRequired).toBe(true);
+    expect(off.customInstructionsChars).toBe(10);
+    expect(buildRuntimeFace({ toolNames: [], plugins: [], settings: off, appVersion: "1", protocolVersion: 1 }).settingsFace)
+      .not.toBe(buildRuntimeFace({ toolNames: [], plugins: [], settings: on, appVersion: "1", protocolVersion: 1 }).settingsFace);
+    // 换了一份指令（同长度不同内容）⇒ 配置面必须变：只比字符数会把「换了内容」读成没变。
+    const other = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+      planRequired: false,
+      customInstructions: { sha256: "b".repeat(16), chars: 10 },
+    });
+    expect(buildRuntimeFace({ toolNames: [], plugins: [], settings: off, appVersion: "1", protocolVersion: 1 }).settingsFace)
+      .not.toBe(buildRuntimeFace({ toolNames: [], plugins: [], settings: other, appVersion: "1", protocolVersion: 1 }).settingsFace);
+    // 正文不进面：只有指纹与字符数。
+    expect(Object.keys(off).filter((k) => k.toLowerCase().includes("instruction")).sort())
+      .toEqual(["customInstructionsChars", "customInstructionsSha256"]);
   });
 });

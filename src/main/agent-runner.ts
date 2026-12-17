@@ -2,7 +2,7 @@
 // 工具门：冻结的 runLoop 对 ask 一律拒绝（gate 非 allow 即 deny），因此 loop 固定走 auto 档，
 // 真实门在本模块的工具包装里 —— 复用 src/permissions 的 checkPermission，语义与 M0 一致：
 // read-only 拒副作用 / default 询问（UI 批准才执行）/ auto 放行；沙箱不可用时写工具强制逐条审批。
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -465,6 +465,14 @@ export function mainUsageModelOf(selection: MainModelSelection): string {
 export function effectiveSelectionFace(selection: MainModelSelection): { provider: string; model: string } {
   if (selection.kind === "demo") return { provider: "demo", model: "demo" };
   return { provider: selectionProviderId(selection), model: selection.spec.model };
+}
+
+/** 用户全局指令进面的形状：**只记指纹与字符数，不记正文**。
+ *  正文每轮进系统提示词（改它 = 改模型看到的东西），所以「换了一份」必须可审计；
+ *  但它可能含私有内容，整段抄进日志等于把私有文本复制到每份会话。空指令 = 全零，
+ *  与「没记」靠字段是否存在区分（调用方只在拿到设置时传）。 */
+export function customInstructionsFace(text: string): { sha256: string; chars: number } {
+  return { sha256: createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16), chars: text.length };
 }
 
 /** M3c 编排器扩展接线（agentRoleFor / workerSummarizer / budget）：runAgent 与会话重派共用同一口径。
@@ -1810,6 +1818,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           pluginState,
           // 模块包面：只记**本轮真的进了模型面**的包（被权限拒载/被档位摘掉的都不算模型可见）；
           // 指纹来自已安装目录的内容快照，内容换了即便工具名没变，指纹也会变。
+          // 账本读不动 ⇒ 记 `bundleState: "broken"` 且**不写清单**：写空数组会把「不知道有几个包」
+          // 说成「一个包都没有」，与插件的 `pluginState` 同一条纪律。
+          bundleState: bundleSurface.state,
           ...(bundleSurface.state === "ok"
             ? {
                 bundles: (() => {
@@ -1818,6 +1829,17 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
                     .filter((b) => visible.has(b.toolName))
                     .map((b) => ({ name: b.name, fingerprint: b.fingerprint }));
                 })(),
+              }
+            : {}),
+          // 盘上有、但本轮没进面的包（权限不够/装载失败）：装了却没生效必须点名。
+          // 只记 id@version:kind——失败原因可能带绝对路径，不进面。
+          ...(bundleSurface.state === "ok" &&
+              (bundleSurface.refused.length > 0 || bundleSurface.failed.length > 0)
+            ? {
+                bundleSkipped: [
+                  ...bundleSurface.refused.map((r) => ({ name: "bundle." + r.id, version: r.version, kind: "refused" as const })),
+                  ...bundleSurface.failed.map((r) => ({ name: "bundle." + r.id, version: r.version, kind: "failed" as const })),
+                ],
               }
             : {}),
           // **实际生效值**优先于设置里的偏好：CLI 旗标（--mode / --auto-verify / --bandit…）、
@@ -1835,6 +1857,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             autoMemory: toolSwitches.autoMemory,
             promptCache: providerSettings.promptCache,
             maxBudgetUsd: providerSettings.maxBudgetUsd,
+            planRequired: opts.planRequired === true,
+            customInstructions: customInstructionsFace(providerSettings.customInstructions),
             solpi: {
               requestMetering: opts.requestMetering === true,
               observationPack: opts.observationPack === true,

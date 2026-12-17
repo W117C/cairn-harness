@@ -255,6 +255,8 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
       kernelAutoVerifyRepair: "true",
       kernelDeliveryRepair: "true",
       quality: "true",
+      planRequired: "true",
+      customInstructionsChars: "24",
       kernelCompactionRatio: "0.7",
     },
     appVersion: "0.2.0",
@@ -280,6 +282,8 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("4321");
     expect(html).toContain("deepseek-chat");
     expect(html).toContain(">质量模式<");
+    expect(html).toContain(">方案门（未批准禁写）<");
+    expect(html).toContain("24 字");
     expect(html).toContain("#12");
   });
 
@@ -300,6 +304,23 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     const legacy = renderToStaticMarkup(<Inspector events={withFace} initialTab="kernel" />);
     expect(legacy).toContain(">插件装载<");
     expect(legacy).toMatch(/插件装载<\/span><span class="isp-v muted">未记录</);
+  });
+
+  it("模块包账本读不动 ⇒ 显式说「读不动」；未进面的包可展开查看", () => {
+    const broken = {
+      ...face,
+      bundleState: "broken",
+      bundleSkipped: ["bundle.tool.sum@1.0.0:refused"],
+    };
+    const eventsBroken = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: broken, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsBroken} initialTab="kernel" />);
+    expect(html).toContain(">模块包账本<");
+    expect(html).toContain("读不动（本轮跳过装载）");
+    expect(html).toContain("查看未进面的模块包");
+    expect(html).toContain("bundle.tool.sum@1.0.0:refused");
   });
 
   it("没有面 ⇒ 不摆内核 Tab（无数据不占位）；旧会话不显示假 0", () => {

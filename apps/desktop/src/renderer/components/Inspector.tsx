@@ -455,6 +455,9 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelVerifyRepair, bool(v.autoVerifyRepair))}
         {row(STR.inspector.kernelDeliveryRepair, bool(v.deliveryRepair))}
         {row(STR.inspector.kernelQuality, bool(v.quality))}
+        {row(STR.inspector.kernelPlanRequired, bool(v.planRequired))}
+        {row(STR.inspector.kernelCustomInstructions,
+          v.customInstructionsChars === null ? null : STR.inspector.kernelCustomInstructionsChars.replace("{n}", String(v.customInstructionsChars)))}
         {row(STR.inspector.kernelCompaction, v.compactionRatio === null ? null : String(Math.round(v.compactionRatio * 100)) + "%")}
       </section>
       <section className="isp-section">
@@ -464,6 +467,13 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelPlugins, String(v.pluginCount))}
         {row(STR.inspector.kernelPluginState, v.pluginState === null ? null : (STR.inspector.kernelPluginStateValues[v.pluginState] ?? v.pluginState))}
         {row(STR.inspector.kernelBundles, v.bundleCount === null ? null : STR.inspector.kernelBundleCount.replace("{n}", String(v.bundleCount)))}
+        {row(STR.inspector.kernelBundleState, v.bundleState === null ? null : (STR.inspector.kernelBundleStateValues[v.bundleState] ?? v.bundleState))}
+        {v.bundleSkipped !== null && v.bundleSkipped.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelBundleSkippedDetail}</summary>
+            <div className="isp-names">{v.bundleSkipped.join(" · ")}</div>
+          </details>
+        )}
         {row(STR.inspector.kernelProvider, v.provider)}
         {row(STR.inspector.kernelModel, v.model)}
         {row(STR.inspector.kernelApp, v.appVersion)}

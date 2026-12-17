@@ -120,3 +120,20 @@ describe("插件装载状态进面：降级 ≠ 本来没有插件", () => {
     expect(face.pluginState).toBe("ok");
   });
 });
+
+describe("写入门与全局指令进面（生产入口那一腿）", () => {
+  it("settings.planRequiredByDefault 与 customInstructions 真的进面（正文只留指纹/字符数）", async () => {
+    await settings({
+      provider: "demo",
+      safeMode: "off",
+      planRequiredByDefault: true,
+      customInstructions: "只用中文回答，改代码前先说明影响面。",
+    });
+    const face = fullFaceOf(await run());
+    expect(face.settings.planRequired).toBe("true");
+    expect(Number(face.settings.customInstructionsChars)).toBeGreaterThan(0);
+    expect(face.settings.customInstructionsSha256).toMatch(/^[0-9a-f]{16}$/u);
+    // 正文绝不进日志：整份印章的 JSON 里不得出现原句。
+    expect(JSON.stringify(face)).not.toContain("只用中文回答");
+  });
+});

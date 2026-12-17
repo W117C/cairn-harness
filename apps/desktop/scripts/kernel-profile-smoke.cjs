@@ -128,6 +128,7 @@ async function main() {
       pluginState: "ok",
       bundleFace: "eeeeeeeeeeeeeeee",
       bundles: ["bundle.tool.probe@ffffffffffffffff"],
+      bundleState: "ok",
       settingsFace: "dddddddddddddddd",
       settings: {
         provider: "deepseek", model: "deepseek-chat",
@@ -167,6 +168,9 @@ async function main() {
   check("插件装载状态有读数（正常）",
     kernel.rows.some((r) => r.includes("插件装载") && r.includes("正常")),
     kernel.rows.filter((r) => r.includes("插件装载")));
+  check("模块包账本状态有读数（正常）",
+    kernel.rows.some((r) => r.includes("模块包账本") && r.includes("正常")),
+    kernel.rows.filter((r) => r.includes("模块包账本")));
   // 选档依据翻成人话，不把 auto:deep-hint 这种内部 id 直接甩给用户。
   check("选档依据翻成人话（不显示内部 id）",
     kernel.text.includes("选档依据") && kernel.text.includes("出现多阶段/重构类动词，自动选深度档") && !kernel.text.includes("auto:deep-hint"),

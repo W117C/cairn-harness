@@ -24,6 +24,10 @@ export interface RuntimeFaceView {
   deliveryRepair: boolean | null;
   /** 质量模式；`null` = 这份日志没记（旧版本，不是 false）。 */
   quality: boolean | null;
+  /** plan 模式（未批准方案即禁写）；`null` = 没记。 */
+  planRequired: boolean | null;
+  /** 用户全局指令字符数；`null` = 没记（旧版本，不是「没有指令」）。 */
+  customInstructionsChars: number | null;
   compactionRatio: number | null;
   toolFace: string | null;
   pluginFace: string | null;
@@ -36,6 +40,10 @@ export interface RuntimeFaceView {
   /** 模块包数；`null` = 这份日志没记模块包面（旧版本，不是 0）。 */
   bundleCount: number | null;
   bundleFace: string | null;
+  /** 模块包账本状态；`null` = 这份日志没记（旧版本，不折成正常）。 */
+  bundleState: "ok" | "broken" | null;
+  /** 盘上有但没进模型面的模块包；`null` = 没记（旧版本，不是空）。 */
+  bundleSkipped: string[] | null;
   provider: string | null;
   model: string | null;
   appVersion: string | null;
@@ -78,6 +86,8 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       autoVerifyRepair: null,
       deliveryRepair: null,
       quality: null,
+      planRequired: null,
+      customInstructionsChars: null,
       compactionRatio: null,
       toolFace: null,
       pluginFace: null,
@@ -88,6 +98,8 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       pluginState: null,
       bundleCount: null,
       bundleFace: null,
+      bundleState: null,
+      bundleSkipped: null,
       provider: null,
       model: null,
       appVersion: null,
@@ -105,6 +117,8 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     autoVerifyRepair: boolOf(face.settings, "kernelAutoVerifyRepair"),
     deliveryRepair: boolOf(face.settings, "kernelDeliveryRepair"),
     quality: boolOf(face.settings, "quality"),
+    planRequired: boolOf(face.settings, "planRequired"),
+    customInstructionsChars: numOf(face.settings, "customInstructionsChars"),
     compactionRatio: numOf(face.settings, "kernelCompactionRatio"),
     toolFace: face.toolFace,
     pluginFace: face.pluginFace,
@@ -116,6 +130,8 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     pluginState: face.pluginState ?? null,
     bundleCount: face.bundles === undefined ? null : face.bundles.length,
     bundleFace: face.bundleFace ?? null,
+    bundleState: face.bundleState ?? null,
+    bundleSkipped: face.bundleSkipped ?? null,
     provider: strOf(face.settings, "provider"),
     model: strOf(face.settings, "model"),
     appVersion: face.appVersion,

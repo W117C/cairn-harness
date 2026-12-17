@@ -27,6 +27,13 @@ export interface RuntimeFaceInput {
    *  模块包面（旧调用方/旧日志），不折成空数组——否则「没记」会被漂移报告读成
    *  「移除了所有模块包」。 */
   bundles?: readonly { name: string; fingerprint?: string | null }[];
+  /** 模块包账本的**读取状态**。缺席 = 旧调用方没记。
+   *  `broken` = 账本读不动 ⇒ 本轮跳过装载。此时**不写** `bundles`（写空数组会把
+   *  「账本坏了、不知道有几个包」说成「一个包都没有」）。 */
+  bundleState?: "ok" | "broken";
+  /** 盘上有、但本轮**没进模型面**的模块包（拒载 / 装载失败）。
+   *  只记 `bundle.<id>@<version>:<refused|failed>`——原因文本可能带绝对路径，不进面。 */
+  bundleSkipped?: readonly { name: string; version: string; kind: "refused" | "failed" }[];
   /** 插件/散装 skill 的**装载状态**。缺席 = 旧调用方没记（不折成 ok）。
    *  `broken` = 装载过程抛错、本轮零插件降级——此时 `plugins: []` 说的是「一个都没载进来」，
    *  不是「本来就没有插件」。两者混成同一个空清单，审计就把一次失败读成了正常配置。 */
@@ -98,6 +105,12 @@ export function normalizePlugins(plugins: readonly { name: string; fingerprint?:
 export function normalizeBundles(bundles: readonly { name: string; fingerprint?: string | null }[]): string[] {
   return normalizeFingerprintedEntries(bundles);
 }
+/** 未进面的模块包归一：`bundle.<id>@<version>:<kind>`，排序去重。 */
+export function normalizeBundleSkipped(
+  skipped: readonly { name: string; version: string; kind: "refused" | "failed" }[],
+): string[] {
+  return [...new Set(skipped.map((s) => s.name + "@" + s.version + ":" + s.kind))].sort();
+}
 
 /** 配置面归一：只保留影响行为的键，值统一成字符串（`true` / `42` / `"x"` 各自稳定）。 */
 export function normalizeSettings(settings: Readonly<Record<string, string | number | boolean | null>>): Record<string, string> {
@@ -114,6 +127,7 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   const toolNames = normalizeToolNames(input.toolNames);
   const plugins = normalizePlugins(input.plugins);
   const bundles = input.bundles !== undefined ? normalizeBundles(input.bundles) : undefined;
+  const bundleSkipped = input.bundleSkipped !== undefined ? normalizeBundleSkipped(input.bundleSkipped) : undefined;
   const settings = normalizeSettings(input.settings);
   // 字符数必须是有限非负整数：坏值进指纹会让「同一张面」算出两个身份（同 stableStringify 的纪律）。
   if (input.toolSpecChars !== undefined &&
@@ -124,7 +138,13 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
     throw new Error("runtime-face: kernelReason 必须是非空字符串");
   }
   if (input.pluginState !== undefined && input.pluginState !== "ok" && input.pluginState !== "broken") {
-    throw new Error("runtime-face: pluginState 只能是 ok / broken");
+    throw new Error("runtime-face: pluginState 取值域为 ok / broken");
+  }
+  if (input.bundleState !== undefined && input.bundleState !== "ok" && input.bundleState !== "broken") {
+    throw new Error("runtime-face: bundleState 取值域为 ok / broken");
+  }
+  if (input.bundleState === "broken" && bundles !== undefined) {
+    throw new Error("runtime-face: 账本读不动时不能写模块包清单（空数组会说成「一个包都没有」）");
   }
   return {
     toolFace: stableFingerprint(toolNames),
@@ -133,6 +153,8 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
     plugins,
     ...(input.pluginState !== undefined ? { pluginState: input.pluginState } : {}),
     ...(bundles !== undefined ? { bundleFace: stableFingerprint(bundles), bundles } : {}),
+    ...(input.bundleState !== undefined ? { bundleState: input.bundleState } : {}),
+    ...(bundleSkipped !== undefined ? { bundleSkipped } : {}),
     settingsFace: stableFingerprint(settings),
     settings,
     appVersion: input.appVersion,
@@ -205,6 +227,29 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
         (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
     });
   }
+  // 账本状态单独比：`broken` 时不写清单，于是与「账本读得动、但一个包都没有」只差这一位。
+  if (logged.bundleState !== undefined && current.bundleState !== undefined &&
+      logged.bundleState !== current.bundleState) {
+    out.push({
+      face: "bundle",
+      detail: "模块包账本状态变了：" + bundleStateLabel(logged.bundleState) + "→" + bundleStateLabel(current.bundleState),
+    });
+  }
+  // 盘上有但没进面的包：拒载/装载失败都是「装了却没生效」，回放必须看得见。
+  if (logged.bundleSkipped !== undefined && current.bundleSkipped !== undefined) {
+    const before = new Set(logged.bundleSkipped);
+    const after = new Set(current.bundleSkipped);
+    const added = current.bundleSkipped.filter((b) => !before.has(b));
+    const removed = logged.bundleSkipped.filter((b) => !after.has(b));
+    if (added.length > 0 || removed.length > 0) {
+      out.push({
+        face: "bundle",
+        detail: "未进面的模块包变了" +
+          (added.length > 0 ? "；新增 " + added.join(", ") : "") +
+          (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
+      });
+    }
+  }
   if (logged.settingsFace !== current.settingsFace) {
     const keys = [...new Set([...Object.keys(logged.settings), ...Object.keys(current.settings)])].sort();
     const changed = keys.filter((k) => logged.settings[k] !== current.settings[k]);
@@ -233,6 +278,13 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
   return out;
 }
 
-function pluginStateLabel(state: "ok" | "broken"): string {
+/** 装载状态的人读标签。导出是为了让判卷**派生**期望值（共用生产拼法），
+ *  而不是把同一句话再抄一遍——抄一遍就多一处「改一处不会响」的顶包候选。 */
+export function pluginStateLabel(state: "ok" | "broken"): string {
   return state === "broken" ? "装载失败（零插件降级）" : "正常";
+}
+
+/** 账本状态的人读标签（导出理由同 `pluginStateLabel`）。 */
+export function bundleStateLabel(state: "ok" | "broken"): string {
+  return state === "broken" ? "账本读不动（本轮跳过装载）" : "正常";
 }

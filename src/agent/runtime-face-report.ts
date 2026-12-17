@@ -33,6 +33,10 @@ export type FaceReport =
       kernelProfileLine: string | null;
       /** 插件装载失败的那一轮：清单为空是「降级」而不是「本来没有」。缺席 = 旧日志没记。 */
       pluginBroken: boolean;
+      /** 模块包账本读不动的那一轮：本轮跳过装载，不是「没有模块包」。缺席 = 旧日志没记。 */
+      bundleBroken: boolean;
+      /** 盘上有但没进面的模块包（拒载/失败）。空数组 = 没记或都进面了。 */
+      bundleSkipped: string[];
     };
 
 /** 对比「日志里最后一次记的面」与「当前面」。 */
@@ -66,6 +70,8 @@ export function faceReportFromEvents(
     drifts: diffRuntimeFaces(logged.face, currentFace),
     kernelProfileLine: kernelProfileLineOf(logged.face),
     pluginBroken: logged.face.pluginState === "broken",
+    bundleBroken: logged.face.bundleState === "broken",
+    bundleSkipped: logged.face.bundleSkipped ?? [],
   };
 }
 
@@ -99,9 +105,14 @@ export function formatFaceReport(r: FaceReport, current: CurrentFaceForReplay): 
   const pluginLine = r.kind === "ok" && r.pluginBroken
     ? "  插件面：装载失败（本轮零插件降级）——空清单不是「本来没有插件」"
     : null;
+  const bundleLine = r.kind === "ok" && r.bundleBroken
+    ? "  模块包面：账本读不动（本轮跳过装载）——不是「没有模块包」"
+    : r.kind === "ok" && r.bundleSkipped.length > 0
+      ? "  模块包面：盘上有但没进模型面 —— " + r.bundleSkipped.join("、")
+      : null;
   const tail = "（对照：应用 " + current.appVersion + " · 协议 " + String(current.protocolVersion) +
     (current.settings === undefined ? " · 配置面未对照" : " · 配置面已对照") + "）";
-  const notes = [profile, pluginLine].filter((x): x is string => x !== null);
+  const notes = [profile, pluginLine, bundleLine].filter((x): x is string => x !== null);
   const noteBlock = notes.length === 0 ? "" : "\n" + notes.join("\n");
   if (r.drifts.length === 0) return head + "：与当前一致" + noteBlock + "\n" + tail;
   return head + "：**与当前不一致**（只报差异，不判好坏）\n" +

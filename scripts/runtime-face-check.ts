@@ -14,6 +14,8 @@
 //       旧日志（没记模块包面）不折成空数组、不报假的「移除了模块包」。
 //   RF11 插件装载状态：`broken`（装载失败、零插件降级）与「本来没插件」都是空清单，
 //       必须靠状态位分开；非法值拒读；一侧缺席不报漂移（没记 ≠ 变了）。
+//   RF12 模块包账本状态：账本读不动时不写清单（「不知道」≠「没有」）；拒载/失败的包被点名；
+//       半残形状（broken + 清单）写入与读取两侧都拒。
 //
 // 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
 // 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
@@ -59,6 +61,9 @@ const BASE: RuntimeFaceInput = {
   protocolVersion: 57,
 };
 const BASE_FACE = buildRuntimeFace(BASE);
+/** 事件流里的一条面记录（字面量多带 `runtimeFace` 会撞 `{ type: string }` 的过量属性检查）。 */
+const faceEvent = (face: unknown): { type: string; patch: Record<string, never>; runtimeFace: unknown } =>
+  ({ type: "session_meta_update", patch: {}, runtimeFace: face });
 
 console.log("[runtime-face-check] 运行时面指纹");
 
@@ -239,6 +244,20 @@ console.log("[runtime-face-check] 运行时面指纹");
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { compactionRatio: 0.7 }).kernelCompactionRatio === 0.7);
   check("RF8 联网免批记实际生效值（工作区来源 fail-closed 时面不写 true）",
     runtimeFaceSettingsOf({ ...s, webAutoApprove: true }, KERNEL_PROFILES.standard, { webAutoApprove: false }).webAutoApprove === false);
+  check("RF8 plan 模式进面（写入门：开了这一轮改不了盘）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { planRequired: true }).planRequired === true);
+  const instrA = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+    customInstructions: { sha256: "a".repeat(16), chars: 10 },
+  });
+  const instrB = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+    customInstructions: { sha256: "b".repeat(16), chars: 10 },
+  });
+  check("RF8 用户全局指令只记指纹与字符数（正文不进日志）",
+    instrA.customInstructionsSha256 === "a".repeat(16) && instrA.customInstructionsChars === 10 &&
+    !Object.keys(instrA).some((k) => k.toLowerCase().includes("instruction") && !k.includes("Sha256") && !k.includes("Chars")));
+  check("RF8 同长度换指令 ⇒ 配置面变化（只比字符数会把换了内容读成没变）",
+    buildRuntimeFace({ toolNames: [], plugins: [], settings: instrA, appVersion: "1", protocolVersion: 1 }).settingsFace !==
+    buildRuntimeFace({ toolNames: [], plugins: [], settings: instrB, appVersion: "1", protocolVersion: 1 }).settingsFace);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）
@@ -338,12 +357,53 @@ console.log("[runtime-face-check] 运行时面指纹");
   // 回放报告的人读行：装载失败要单独出声，成功时不刷屏。
   const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
   const brokenText = formatFaceReport(
-    faceReportFromEvents([{ type: "session_meta_update", runtimeFace: broken }], cur), cur);
+    faceReportFromEvents([faceEvent(broken)], cur), cur);
   const okText = formatFaceReport(
-    faceReportFromEvents([{ type: "session_meta_update", runtimeFace: ok }], cur), cur);
+    faceReportFromEvents([faceEvent(ok)], cur), cur);
   check("RF11 回放报告在装载失败时点名「零插件降级」",
     brokenText.includes("插件面：装载失败") && brokenText.includes("零插件降级"));
   check("RF11 回放报告在装载正常时不加插件行", !okText.includes("插件面："));
+}
+
+// RF12：模块包账本状态与未进面的包
+{
+  const broken = buildRuntimeFace({ ...BASE, bundleState: "broken" });
+  const empty = buildRuntimeFace({ ...BASE, bundleState: "ok", bundles: [] });
+  check("RF12 账本读不动 ⇒ 不写清单、状态可读回",
+    broken.bundles === undefined && broken.bundleState === "broken" &&
+    JSON.stringify(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown)) === JSON.stringify(broken));
+  check("RF12 账本读不动却写清单 ⇒ 写入拒（不把「不知道」说成「没有」）", (() => {
+    try {
+      buildRuntimeFace({ ...BASE, bundleState: "broken", bundles: [] });
+      return false;
+    } catch {
+      return true;
+    }
+  })());
+  check("RF12 半残形状读取拒（broken + 清单）",
+    parseRuntimeFaceStamp({ ...broken, bundles: [], bundleFace: "x" }) === null &&
+    parseRuntimeFaceStamp({ ...broken, bundleState: "exploded" }) === null);
+  const skipped = buildRuntimeFace({
+    ...BASE, bundleState: "ok", bundles: [],
+    bundleSkipped: [
+      { name: "bundle.tool.sum", version: "1.0.0", kind: "refused" },
+      { name: "bundle.tool.bad", version: "0.2.0", kind: "failed" },
+    ],
+  });
+  check("RF12 未进面的包归一为 id@version:kind（排序）",
+    JSON.stringify(skipped.bundleSkipped) === JSON.stringify([
+      "bundle.tool.bad@0.2.0:failed",
+      "bundle.tool.sum@1.0.0:refused",
+    ]));
+  const withEmptySkipped = buildRuntimeFace({ ...BASE, bundleState: "ok", bundles: [], bundleSkipped: [] });
+  const drift = diffRuntimeFaces(withEmptySkipped, skipped);
+  check("RF12 拒载/失败被逐条点名", drift.length === 1 && drift[0]!.detail.includes("bundle.tool.sum@1.0.0:refused") &&
+    drift[0]!.detail.includes("bundle.tool.bad@0.2.0:failed"));
+  check("RF12 账本状态变化被点名（清单都缺席）",
+    diffRuntimeFaces(broken, empty).some((d) => d.detail.includes("账本读不动")));
+  const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
+  const text = formatFaceReport(faceReportFromEvents([faceEvent(broken)], cur), cur);
+  check("RF12 回放报告点名「账本读不动」", text.includes("模块包面：账本读不动"));
 }
 
 console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);
