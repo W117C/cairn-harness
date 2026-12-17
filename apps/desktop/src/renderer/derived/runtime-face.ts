@@ -22,6 +22,8 @@ export interface RuntimeFaceView {
   thinking: string | null;
   autoVerifyRepair: boolean | null;
   deliveryRepair: boolean | null;
+  /** 质量模式；`null` = 这份日志没记（旧版本，不是 false）。 */
+  quality: boolean | null;
   compactionRatio: number | null;
   toolFace: string | null;
   pluginFace: string | null;
@@ -73,6 +75,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       thinking: null,
       autoVerifyRepair: null,
       deliveryRepair: null,
+      quality: null,
       compactionRatio: null,
       toolFace: null,
       pluginFace: null,
@@ -98,6 +101,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     thinking: strOf(face.settings, "kernelThinking"),
     autoVerifyRepair: boolOf(face.settings, "kernelAutoVerifyRepair"),
     deliveryRepair: boolOf(face.settings, "kernelDeliveryRepair"),
+    quality: boolOf(face.settings, "quality"),
     compactionRatio: numOf(face.settings, "kernelCompactionRatio"),
     toolFace: face.toolFace,
     pluginFace: face.pluginFace,

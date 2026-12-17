@@ -228,6 +228,9 @@ console.log("[runtime-face-check] 运行时面指纹");
       .kernelAutoVerifyRepair === false &&
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { autoVerifyRepair: false, deliveryRepair: true })
       .kernelDeliveryRepair === true);
+  check("RF8 质量模式进面（换工具面/强制绿验是一级行为开关，回放要分得出）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: true }).quality === true &&
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: false }).quality === false);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）

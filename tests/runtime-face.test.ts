@@ -412,4 +412,15 @@ describe("运行时面进事件流 + 回放审计", () => {
     expect(effective.kernelAutoVerifyRepair).toBe(false);
     expect(effective.kernelDeliveryRepair).toBe(true);
   });
+
+  it("质量模式进面：它换工具面/强制绿验/改思考策略，回放必须分得出这一轮是质量档", () => {
+    const s = {
+      provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    // 非质量档：记 false（不是「不记」——缺席会让旧日志与「明确不是质量档」混为一谈）
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { quality: false }).quality).toBe(false);
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: true }).quality).toBe(true);
+  });
 });

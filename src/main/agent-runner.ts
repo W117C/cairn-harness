@@ -1767,6 +1767,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // run 起点这份只管两件事：出声（同名冲突 / 摘了谁的哪把）+ 给 loop 一份稳定的活闸闭包。
     // 模型可见清单本身走 requestFace 逐请求重算 —— 模型在 run 中途点起的 skill，下一轮就不该再看见那把。
     const initialFace = sessionToolFace(rt, faceArgs);
+    /** 这一轮**模型真正看得见**的工具名。质量档会把规格面收到 `QUALITY_MINIMAL_TOOLS`，
+     *  执行表也同步换成 `qualityToolTable`；运行时面若记未收窄的那份（35 把），
+     *  回放就会把「8 把工具的质量档」读成「全量工具面」——正是 ADR 0010 要防的假面。
+     *  唯一口径：与 `requestFace` 里那段过滤**同一个**白名单与同一个谓词。 */
+    const visibleToolNames = (): string[] =>
+      opts.quality === true
+        ? initialFace.tools.map((s) => s.function.name).filter((n) => QUALITY_MINIMAL_TOOLS.includes(n as ToolName))
+        : initialFace.tools.map((s) => s.function.name);
     // 运行时面（动态加载的可重放底座）：在**模型请求发出前**把「这一轮按哪张面跑」记下来。
     // 写两处：事件流里一条 `session_meta_update.runtimeFace`（权威，随日志重放/分叉/压缩），
     // 外加 sidecar 便于「不读整份日志就要最新面」的面板与诊断（派生视图）。
@@ -1782,14 +1790,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           ...(rt?.manifest.looseSkills ?? []).map((s) => ({ name: s.name, fingerprint: s.fingerprint?.fp ?? null })),
         ];
         const faceFile = buildRuntimeFaceFile(opts.sessionId, {
-          toolNames: initialFace.tools.map((spec) => spec.function.name),
+          toolNames: visibleToolNames(),
           plugins,
           // 模块包面：只记**本轮真的进了模型面**的包（被权限拒载/被档位摘掉的都不算模型可见）；
           // 指纹来自已安装目录的内容快照，内容换了即便工具名没变，指纹也会变。
           ...(bundleSurface.state === "ok"
             ? {
                 bundles: (() => {
-                  const visible = new Set(initialFace.tools.map((spec) => spec.function.name));
+                  const visible = new Set(visibleToolNames());
                   return bundleSurface.active
                     .filter((b) => visible.has(b.toolName))
                     .map((b) => ({ name: b.name, fingerprint: b.fingerprint }));
@@ -1804,12 +1812,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             autoVerify: opts.autoVerify === true || opts.quality === true,
             autoVerifyRepair: repairFlags.autoVerifyRepair,
             deliveryRepair: repairFlags.deliveryRepair,
+            quality: opts.quality === true,
             ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
             ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
           }, kernelThinkingEffective),
           appVersion: getAppVersion(),
           protocolVersion: IPC_PROTOCOL_VERSION,
-          toolSpecChars: JSON.stringify(initialFace.tools).length,
+          // 规格字符数也按**可见面**算：质量档下模型只收到那 8 把的说明书。
+          toolSpecChars: JSON.stringify(
+            opts.quality === true
+              ? initialFace.tools.filter((s) => QUALITY_MINIMAL_TOOLS.includes(s.function.name as ToolName))
+              : initialFace.tools,
+          ).length,
           kernelReason: kernelDecision.reason,
         }, Date.now());
         runtimeFace = faceFile.face;
@@ -1834,7 +1848,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       workspace: opts.workspace,
       sessionId: basename(opts.logPath, ".jsonl"),
       taskContent: promptText,
-      toolNames: initialFace.tools.map((spec) => spec.function.name),
+      toolNames: visibleToolNames(),
       paths: extractTaskPaths(promptText, { workspace: opts.workspace }),
     });
     evolutionNote += evolution.note;

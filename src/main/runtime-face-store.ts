@@ -76,6 +76,9 @@ export function runtimeFaceSettingsOf(
      *  在装配处合成后才算数；审计要记后者，否则面与 loop 会分叉（ADR 0010）。 */
     autoVerifyRepair?: boolean;
     deliveryRepair?: boolean;
+    /** 质量模式：它换工具面、强制绿验、改思考策略，是**整轮行为**的一级开关。
+     *  不记它，回放就分不出「同一档位、同一工具数，但这一轮是质量模式」的两次 run。 */
+    quality?: boolean;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -98,6 +101,7 @@ export function runtimeFaceSettingsOf(
     routingCascade: effective?.routingCascade ?? s.routingCascade,
     impactAnalysis: s.impactAnalysis,
     webAutoApprove: s.webAutoApprove,
+    ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
     ...kernelProfileFace(profile),
     ...(effective?.autoVerifyRepair !== undefined ? { kernelAutoVerifyRepair: effective.autoVerifyRepair } : {}),
     ...(effective?.deliveryRepair !== undefined ? { kernelDeliveryRepair: effective.deliveryRepair } : {}),

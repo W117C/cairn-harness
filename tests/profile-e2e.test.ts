@@ -67,7 +67,7 @@ async function listen(): Promise<string> {
   return `http://127.0.0.1:${String(port)}/v1`;
 }
 
-async function runProfile(profile: KernelProfileId): Promise<AgentEvent[]> {
+async function runProfile(profile: KernelProfileId | null, extra: { quality?: boolean } = {}): Promise<AgentEvent[]> {
   // DeepSeek 的档位行在模型表里声明了 reasoningEfforts（low/high/max），所以「deep 的 high
   // 真的进请求体」才有可判的能力前提；OpenAI 默认行没有思考档自述，深档会被按能力夹掉。
   const selection = resolveMainModel({ forcedKind: "deepseek", configuredKind: "deepseek", settingsModel: "deepseek-flash" });
@@ -81,7 +81,8 @@ async function runProfile(profile: KernelProfileId): Promise<AgentEvent[]> {
       unattended: true,
       trustedRepo: true,
       modelSelection: selection,
-      kernelProfile: profile,
+      ...(profile !== null ? { kernelProfile: profile } : {}),
+      ...(extra.quality === true ? { quality: true } : {}),
     },
   );
   expect(res.ok, JSON.stringify(res)).toBe(true);
@@ -205,6 +206,22 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.settings.kernelAutoVerifyRepair).toBe("false");
       // 交付返修不套 autoVerify 前置，仍然生效。
       expect(face.face.settings.kernelDeliveryRepair).toBe("true");
+    }
+  });
+
+  it("--quality 走生产入口 ⇒ 面记质量模式（换工具面/强制绿验必须可回放）", async () => {
+    // 不给 --profile：质量档应当**自己**选到 deep，依据记 quality（不是 explicit）。
+    const events = await runProfile(null, { quality: true });
+    const wireNames = (bodies[0]?.tools ?? []).map((t) => t.function?.name ?? "");
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      expect(face.face.settings.quality).toBe("true");
+      expect(face.face.kernelReason).toBe("quality");
+      // 质量档的最小工具面：不是全量工具表
+      expect(face.face.toolNames.length).toBeLessThan(35);
+      // 面里记的必须是**模型真收到**的那份（否则回放读到的是一张假的全量面）。
+      expect([...face.face.toolNames].sort()).toEqual([...wireNames].sort());
     }
   });
 });

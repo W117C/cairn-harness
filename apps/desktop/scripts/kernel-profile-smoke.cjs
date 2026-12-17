@@ -132,6 +132,7 @@ async function main() {
         provider: "deepseek", model: "deepseek-chat",
         kernelProfile: "deep", kernelMaxSteps: "120", kernelThinking: "high",
         kernelAutoVerifyRepair: "true", kernelDeliveryRepair: "true", kernelCompactionRatio: "0.7",
+        quality: "true",
       },
       appVersion: "0.2.0",
       protocolVersion: version,
@@ -155,6 +156,9 @@ async function main() {
   check("读数逐项在场：deep / 120 / high / 工具 3 把 / 4321 / deepseek-chat / 行号",
     ["deep", "120", "high", "3 把", "4321", "deepseek-chat"].every((t) => kernel.text.includes(t)) && /#\d+/.test(kernel.text),
     kernel.rows);
+  check("质量模式有读数（换工具面/强制绿验是一级开关，检查器要看得见）",
+    kernel.rows.some((r) => r.includes("质量模式") && r.includes("开")),
+    kernel.rows.filter((r) => r.includes("质量模式")));
   check("模块包面有读数（1 个）",
     kernel.rows.some((r) => r.includes("模块包") && r.includes("1 个")),
     kernel.rows.filter((r) => r.includes("模块包")));

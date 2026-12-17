@@ -1570,6 +1570,7 @@ async function main(): Promise<number> {
           autoVerify: replayFlags.autoVerify,
           autoVerifyRepair: replayFlags.autoVerifyRepair,
           deliveryRepair: replayFlags.deliveryRepair,
+          quality: opts.quality,
         }))
           .map(([k, v]) => [k, String(v)]),
       );

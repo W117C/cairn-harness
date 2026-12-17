@@ -254,6 +254,7 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
       kernelThinking: "high",
       kernelAutoVerifyRepair: "true",
       kernelDeliveryRepair: "true",
+      quality: "true",
       kernelCompactionRatio: "0.7",
     },
     appVersion: "0.2.0",
@@ -277,6 +278,7 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("2 把");
     expect(html).toContain("4321");
     expect(html).toContain("deepseek-chat");
+    expect(html).toContain(">质量模式<");
     expect(html).toContain("#12");
   });
 

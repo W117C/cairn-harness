@@ -701,6 +701,7 @@ export const STR = {
     kernelThinking: "思考档",
     kernelVerifyRepair: "验证返修",
     kernelDeliveryRepair: "交付返修",
+    kernelQuality: "质量模式",
     kernelCompaction: "压缩时机",
     kernelTools: "可用工具",
     kernelToolCount: "{n} 把",

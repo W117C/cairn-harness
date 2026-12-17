@@ -454,6 +454,7 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelThinking, v.thinking)}
         {row(STR.inspector.kernelVerifyRepair, bool(v.autoVerifyRepair))}
         {row(STR.inspector.kernelDeliveryRepair, bool(v.deliveryRepair))}
+        {row(STR.inspector.kernelQuality, bool(v.quality))}
         {row(STR.inspector.kernelCompaction, v.compactionRatio === null ? null : String(Math.round(v.compactionRatio * 100)) + "%")}
       </section>
       <section className="isp-section">
