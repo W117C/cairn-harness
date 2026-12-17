@@ -78,7 +78,11 @@ import type { ProjectDiagnosis } from "./project-templates";
 // v44：Evolve 冻结开关（人工治理写/删 STOP；报告仍是只读快照）。
 import type { DoctorReport } from "./doctor";
 import type { EvolveReport } from "./evolve/report";
-export type { EvolveReport } from "./evolve/report";
+export type {
+  EvolveModuleVersionSummary,
+  EvolveModulesReport,
+  EvolveReport,
+} from "./evolve/report";
 /** v45：人工激活一条过门经验的结果（拒绝原因可见；报告是动作后的最新快照）。 */
 export interface EvolveActivateResult {
   ok: boolean;

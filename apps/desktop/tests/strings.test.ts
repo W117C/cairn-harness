@@ -50,6 +50,7 @@ const REWORKED_FILES: readonly string[] = [
   "src/renderer/components/settings/PersonalizationSection.tsx",
   "src/renderer/components/settings/EvolveSection.tsx",
   "src/renderer/components/settings/EvolvePanel.tsx",
+  "src/renderer/components/settings/ModulesSection.tsx",
   "src/renderer/components/settings/integration-ui.tsx",
   "src/renderer/components/settings/doctor-view.ts",
   "src/renderer/components/settings/usage-dashboard-data.ts",

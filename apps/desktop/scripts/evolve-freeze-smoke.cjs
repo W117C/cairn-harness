@@ -81,9 +81,23 @@ async function main() {
     governance: document.querySelector('.ss-page')?.textContent?.includes("治理") === true,
     banner: !!document.querySelector('.banner'),
     label: document.querySelector('button[aria-label="冻结进化"]')?.textContent ?? null,
+    modules: document.querySelector('.ss-page')?.textContent?.includes("tool.book-search") === true,
+    moduleActive: document.querySelector('.ss-page')?.textContent?.includes("已生效 0.2.0") === true,
+    modulePrevious: document.querySelector('.ss-page')?.textContent?.includes("可回滚 0.1.0") === true,
+    moduleGates: document.querySelector('.ss-page')?.textContent?.includes("tools-check 待验证") === true,
+    moduleRefusal: document.querySelector('.ss-page')?.textContent?.includes("运行权限不足") === true,
     calls: window.__cairnEvolveFreezes(),
   };`);
   check("进化分区：治理行与「冻结」入口在场，初始未冻结", initial.governance && initial.label === "冻结" && initial.calls.length === 0, initial);
+  check("模块包只读面：逐包显示生效/回滚/闸门/拒载", initial.modules && initial.moduleActive && initial.modulePrevious && initial.moduleGates && initial.moduleRefusal, initial);
+  await read(`
+    const heads = [...document.querySelectorAll('.ss-sec-title')];
+    const head = heads.find((el) => (el.textContent || "").trim() === "模块包");
+    head?.scrollIntoView({ block: "start" });
+    return true;
+  `);
+  await pause(200);
+  writeFileSync(join(OUT, "01b-modules.png"), (await win.webContents.capturePage()).toPNG());
 
   // ② 冻结 → 确认卡 → 落盘。
   await clickAt('button[aria-label="冻结进化"]');

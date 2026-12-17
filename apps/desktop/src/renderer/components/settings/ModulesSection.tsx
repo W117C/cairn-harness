@@ -1,0 +1,91 @@
+import type { EvolveModuleVersionSummary, EvolveModulesReport } from "../../../../../../src/main/ipc-protocol";
+import { Badge, SettingsRow, SettingsSection } from "../settings-ui";
+import { STR } from "../../strings";
+
+function stateLabel(state: EvolveModuleVersionSummary["state"]): string {
+  if (state === "active") return STR.evolve.modulesStateActive;
+  if (state === "previous") return STR.evolve.modulesStatePrevious;
+  if (state === "staged") return STR.evolve.modulesStateStaged;
+  if (state === "deprecated") return STR.evolve.modulesStateDeprecated;
+  return STR.evolve.modulesStatePruned;
+}
+
+function gateLabel(result: "pass" | "fail" | "pending"): string {
+  if (result === "pass") return STR.evolve.modulesGatePass;
+  if (result === "fail") return STR.evolve.modulesGateFail;
+  return STR.evolve.modulesGatePending;
+}
+
+function versionDescription(version: EvolveModuleVersionSummary): string {
+  const gates = version.gates.length === 0
+    ? STR.evolve.modulesNoGates
+    : version.gates
+      .map((gate) => gateLabel(gate.result).replace("{name}", gate.name))
+      .join("、");
+  const permissions = version.permissions.length === 0
+    ? STR.evolve.modulesNoPermissions
+    : STR.evolve.modulesPermissions.replace("{p}", version.permissions.join("、"));
+  const blocked = version.execution?.eligible === false
+    ? " · " + STR.evolve.modulesExecutionBlocked.replace("{reason}", version.execution.reason ?? STR.evolve.modulesUnknown)
+    : "";
+  return stateLabel(version.state) + " " + version.version + " · " + gates + " · " + permissions + blocked;
+}
+
+function hasBlockedVersion(versions: readonly EvolveModuleVersionSummary[]): boolean {
+  return versions.some((version) =>
+    version.state === "active"
+    && (version.execution?.eligible === false || version.gates.some((gate) => gate.result === "fail")));
+}
+
+export function ModulesSection(props: { modules: EvolveModulesReport }): React.JSX.Element {
+  const modules = props.modules;
+  const activeCount = modules.bundles.filter((bundle) => bundle.activeVersion !== null).length;
+  const blockedCount = modules.bundles.filter((bundle) => hasBlockedVersion(bundle.versions)).length;
+  return (
+    <SettingsSection title={STR.evolve.modulesTitle} hint={STR.evolve.modulesHint}>
+      {modules.state === "broken" && (
+        <p className="sp-note err" role="alert">
+          {STR.evolve.modulesBroken.replace("{detail}", modules.detail?.trim() || STR.evolve.modulesUnknown)}
+        </p>
+      )}
+      {modules.state === "absent" && <p className="sp-note">{STR.evolve.modulesAbsent}</p>}
+      {modules.state === "ok" && modules.bundles.length === 0 && (
+        <p className="sp-note">{STR.evolve.modulesEmpty}</p>
+      )}
+      {modules.state === "ok" && modules.bundles.length > 0 && (
+        <>
+          <SettingsRow label={STR.evolve.modulesTotal}>
+            <span className="sp-chips">
+              <span className="sp-chip">
+                <span className="sp-chip-k">{STR.evolve.totalChip}</span>
+                <span className="sp-chip-v">{String(modules.bundles.length)}</span>
+              </span>
+              <span className="sp-chip">
+                <span className="sp-chip-k">{STR.evolve.modulesActive}</span>
+                <span className="sp-chip-v">{String(activeCount)}</span>
+              </span>
+              <span className="sp-chip">
+                <span className="sp-chip-k">{STR.evolve.modulesBlocked}</span>
+                <span className="sp-chip-v">{String(blockedCount)}</span>
+              </span>
+            </span>
+          </SettingsRow>
+          {modules.bundles.map((bundle) => (
+            <SettingsRow
+              key={bundle.id}
+              label={bundle.id}
+              desc={bundle.versions.map(versionDescription).join("；")}
+            >
+              <Badge tone={bundle.activeVersion !== null && !hasBlockedVersion(bundle.versions) ? "ok" : "neutral"}>
+                {bundle.activeVersion === null
+                  ? STR.evolve.modulesBadgeInactive
+                  : STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)}
+              </Badge>
+            </SettingsRow>
+          ))}
+          <p className="sp-note">{STR.evolve.modulesFooter}</p>
+        </>
+      )}
+    </SettingsSection>
+  );
+}

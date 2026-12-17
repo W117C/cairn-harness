@@ -98,6 +98,10 @@ process.stdin.on("end", () => {
 （`session_meta_update.runtimeFace.bundles` / `bundleFace`）：包内容换了、工具名没变，回放对比也会点名。
 内容快照不完整（软链/超帽/读不到）记成 `unrecorded`，不冒充完整绑定。
 
+桌面「设置 → 进化 → 模块包」显示同一本账的只读快照：每包的生效/回滚/待生效版本、权限、闸门
+与 tool 包的 `shell.exec` 资格；它不执行安装、回滚或装载。「没有 modules/」「账本为空」
+「账本读不动」分开呈现，读面出错不会被伪装成空列表。
+
 ## 调试
 
 - 包没进工具面：看 stderr 的 `[bundles]` 行——拒载项会逐条点名原因。

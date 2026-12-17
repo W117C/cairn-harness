@@ -181,6 +181,30 @@ const EVOLVE_REPORT = {
       },
     ],
   },
+  modules: {
+    state: "ok", detail: null,
+    bundles: [{
+      id: "tool.book-search", kind: "tool",
+      activeVersion: "0.2.0", previousVersion: "0.1.0",
+      versions: [
+        {
+          version: "0.2.0", state: "active", permissions: ["shell.exec"],
+          gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pass" }],
+          execution: { eligible: true, reason: null },
+        },
+        {
+          version: "0.1.0", state: "previous", permissions: ["shell.exec"],
+          gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pass" }],
+          execution: { eligible: true, reason: null },
+        },
+        {
+          version: "0.3.0", state: "staged", permissions: ["fs.write"],
+          gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pending" }],
+          execution: { eligible: false, reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许" },
+        },
+      ],
+    }],
+  },
 };
 
 // 文件窗格夹具（2026-10-21）：只给离屏画廊用，让树的键盘/重试/预览有真实行可走。

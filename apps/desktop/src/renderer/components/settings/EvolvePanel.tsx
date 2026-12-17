@@ -12,6 +12,7 @@ import type { EvolveReport } from "../../../../../../src/main/ipc-protocol";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, Banner, SettingsRow, SettingsSection } from "../settings-ui";
 import { STR } from "../../strings";
+import { ModulesSection } from "./ModulesSection";
 
 /** 经验状态/类型的人话标签（2026-11-02）：数据面仍是 active/candidate/lesson/pitfall，
  *  界面只做呈现层映射；未登记的键原样显示，不编造。 */
@@ -426,6 +427,8 @@ function EvolveReportBody(props: {
           <Badge tone="neutral">{STR.evolve.archiveChip}</Badge>
         </SettingsRow>
       </SettingsSection>
+
+      <ModulesSection modules={report.modules} />
 
       <SettingsSection title={STR.evolve.budgetTitle} hint={budgetSource(report.budget.source)}>
         <SettingsRow

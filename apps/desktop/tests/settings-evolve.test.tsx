@@ -92,6 +92,51 @@ const report: EvolveReport = {
     nTreatment: 10,
   }],
   candidates: { total: 1, byStatus: { passed: 1 } },
+  modules: {
+    state: "ok",
+    detail: null,
+    bundles: [{
+      id: "tool.demo-fetch",
+      kind: "tool",
+      activeVersion: "0.2.0",
+      previousVersion: "0.1.0",
+      versions: [
+        {
+          version: "0.2.0",
+          state: "active",
+          permissions: ["fs.write"],
+          gates: [
+            { name: "tools-check", result: "pass" },
+            { name: "typecheck", result: "pass" },
+          ],
+          execution: {
+            eligible: false,
+            reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许",
+          },
+        },
+        {
+          version: "0.1.0",
+          state: "previous",
+          permissions: ["shell.exec"],
+          gates: [
+            { name: "tools-check", result: "fail" },
+            { name: "typecheck", result: "pass" },
+          ],
+          execution: { eligible: true, reason: null },
+        },
+        {
+          version: "0.3.0",
+          state: "staged",
+          permissions: ["shell.exec"],
+          gates: [
+            { name: "tools-check", result: "pending" },
+            { name: "typecheck", result: "pass" },
+          ],
+          execution: { eligible: true, reason: null },
+        },
+      ],
+    }],
+  },
 };
 
 function html(state: EvolvePanelState, extra: {
@@ -113,7 +158,7 @@ function html(state: EvolvePanelState, extra: {
 }
 
 describe("EvolvePanel", () => {
-  it("ready：显示证据/经验/实验/候选/预算，冻结态显式", () => {
+  it("ready：显示证据/经验/实验/候选/模块包/预算，冻结态显式", () => {
     const h = html({ status: "ready", report });
     expect(h).toContain("进化");
     expect(h).toContain("STOP 冻结中");
@@ -128,6 +173,16 @@ describe("EvolvePanel", () => {
     expect(h).toContain("可激活");
     expect(h).toContain("快环提醒");
     expect(h).toContain("2 场 · 1 条经验");
+    expect(h).toContain("模块包");
+    expect(h).toContain("tool.demo-fetch");
+    expect(h).toContain("已生效 0.2.0");
+    expect(h).toContain("有阻塞");
+    expect(h).toContain("可回滚 0.1.0");
+    expect(h).toContain("typecheck 通过");
+    expect(h).toContain("tools-check 未通过");
+    expect(h).toContain("tools-check 待验证");
+    expect(h).toContain("运行权限不足");
+    expect(h).toContain("实际装载结果以每轮运行记录为准");
     expect(h).toContain("可激活经验");
     expect(h).toContain("候选正文：先复现再改");
     expect(h).toContain("负证据经验");
@@ -142,6 +197,25 @@ describe("EvolvePanel", () => {
     expect(h).not.toContain('aria-label="撤销全局经验');
     expect(h).not.toContain('aria-label="激活经验');
     expect(h).not.toContain('aria-label="转休眠');
+  });
+
+  it("模块包：未安装、空账本、读不动三态分明", () => {
+    const absent = html({ status: "ready", report: { ...report, modules: { state: "absent", detail: null, bundles: [] } } });
+    expect(absent).toContain("还没有安装模块包");
+    expect(absent).not.toContain("模块包总数");
+
+    const empty = html({ status: "ready", report: { ...report, modules: { state: "ok", detail: null, bundles: [] } } });
+    expect(empty).toContain("模块账本为空");
+    expect(empty).not.toContain("模块包总数");
+
+    const broken = html({
+      status: "ready",
+      report: { ...report, modules: { state: "broken", detail: "RegistryLogCorruptError: bad line", bundles: [] } },
+    });
+    expect(broken).toContain("模块账本读不动");
+    expect(broken).toContain("RegistryLogCorruptError: bad line");
+    expect(broken).toContain("本轮不会装载模块包");
+    expect(broken).not.toContain("模块包总数");
   });
 
   it("证据/经验：计数改成人读的行与小片；原始串只在「技术详情」折叠里（默认收起）", () => {

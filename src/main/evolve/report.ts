@@ -14,6 +14,9 @@ import { listExperiments, loadExperimentAnalysis } from "./experiment-store";
 import { listCandidates } from "./candidate-store";
 import { isEvolveFrozen, loadEvolveBudget, type LoadedEvolveBudget } from "./governance";
 import { isGlobalEvolveFrozen, loadGlobalPlaybook } from "./global-playbook-store";
+import { openEvolutionRegistry } from "../evolution/activation-host";
+import { bundleExecutionVerdict } from "../evolution/bundle-tools";
+import type { BundleKind } from "../evolution/manifest";
 
 export interface EvolveExperimentSummary {
   id: string;
@@ -39,6 +42,35 @@ export interface EvolveGlobalEntrySummary {
   /** 晋升证据里**其他** workspace 的观测（当前库不计，避免与上面重复）。 */
   evidenceTrials: number;
   evidenceSuccesses: number;
+}
+
+export type EvolveModuleVersionState = "active" | "previous" | "staged" | "deprecated" | "pruned";
+
+export interface EvolveModuleVersionSummary {
+  version: string;
+  state: EvolveModuleVersionState;
+  permissions: string[];
+  gates: Array<{ name: string; result: "pass" | "fail" | "pending" }>;
+  /**
+   * 只判 manifest 权限是否允许进入执行面（tool 包）；不声称本轮已装载或摘要匹配。
+   * 非 tool 包没有这一格（null）。
+   */
+  execution: { eligible: boolean; reason: string | null } | null;
+}
+
+export interface EvolveModuleSummary {
+  id: string;
+  kind: BundleKind;
+  activeVersion: string | null;
+  previousVersion: string | null;
+  versions: EvolveModuleVersionSummary[];
+}
+
+/** 模块账本的三态。`absent` 是没装过，`broken` 是账在但读不动；两者不能折成同一个空列表。 */
+export interface EvolveModulesReport {
+  state: "absent" | "ok" | "broken";
+  detail: string | null;
+  bundles: EvolveModuleSummary[];
 }
 
 export interface EvolveReport {
@@ -93,6 +125,8 @@ export interface EvolveReport {
     badLines: number;
     refusals: number;
   };
+  /** SEMA 模块包账本的只读快照（不触发安装、装载或回滚）。 */
+  modules: EvolveModulesReport;
 }
 
 function countBy<T>(items: readonly T[], key: (item: T) => string): Record<string, number> {
@@ -104,8 +138,64 @@ function countBy<T>(items: readonly T[], key: (item: T) => string): Record<strin
   return out;
 }
 
+const MODULE_STATE_RANK: Record<EvolveModuleVersionState, number> = {
+  active: 0,
+  previous: 1,
+  staged: 2,
+  deprecated: 3,
+  pruned: 4,
+};
+
+async function buildModulesReport(workspace: string): Promise<EvolveModulesReport> {
+  const opened = await openEvolutionRegistry(workspace);
+  if (opened.kind === "absent") return { state: "absent", detail: null, bundles: [] };
+  if (opened.kind === "broken") return { state: "broken", detail: opened.detail, bundles: [] };
+
+  const bundles = Object.entries(opened.index.bundles)
+    .map(([id, entry]): EvolveModuleSummary => {
+      const versions = Object.entries(entry.versions)
+        .map(([version, value]): EvolveModuleVersionSummary => {
+          const state: EvolveModuleVersionState = entry.active?.version === version
+            ? "active"
+            : entry.previous?.version === version
+              ? "previous"
+              : value.prunedAt !== undefined
+                ? "pruned"
+                : value.deprecatedAt !== undefined
+                  ? "deprecated"
+                  : "staged";
+          const verdict = entry.kind === "tool" ? bundleExecutionVerdict(value.permissions) : null;
+          return {
+            version,
+            state,
+            permissions: [...value.permissions].sort(),
+            gates: [...value.declaredGates].sort().map((name) => ({
+              name,
+              result: value.gates[name] ?? "pending",
+            })),
+            execution: verdict === null ? null : {
+              eligible: verdict.canRun,
+              reason: verdict.reason ?? null,
+            },
+          };
+        })
+        .sort((a, b) =>
+          MODULE_STATE_RANK[a.state] - MODULE_STATE_RANK[b.state]
+          || (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
+      return {
+        id,
+        kind: entry.kind,
+        activeVersion: entry.active?.version ?? null,
+        previousVersion: entry.previous?.version ?? null,
+        versions,
+      };
+    })
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { state: "ok", detail: null, bundles };
+}
+
 export async function buildEvolveReport(workspace: string, now: number = Date.now()): Promise<EvolveReport> {
-  const [episodesLoaded, playbook, experiments, candidates, budget, frozen, globalPlaybook, globalFrozen] = await Promise.all([
+  const [episodesLoaded, playbook, experiments, candidates, budget, frozen, globalPlaybook, globalFrozen, modules] = await Promise.all([
     loadEpisodesWithUserFeedback(workspace),
     loadPlaybook(workspace),
     listExperiments(workspace),
@@ -114,6 +204,7 @@ export async function buildEvolveReport(workspace: string, now: number = Date.no
     isEvolveFrozen(workspace),
     loadGlobalPlaybook(),
     isGlobalEvolveFrozen(),
+    buildModulesReport(workspace),
   ]);
   const episodes = summarizeEpisodes(episodesLoaded);
   const experimentSummaries: EvolveExperimentSummary[] = [];
@@ -275,6 +366,7 @@ export async function buildEvolveReport(workspace: string, now: number = Date.no
       badLines: globalPlaybook.badLines,
       refusals: globalPlaybook.refusals.length,
     },
+    modules,
   };
 }
 
@@ -305,6 +397,35 @@ export function formatEvolveReport(report: EvolveReport): string {
       + " · " + (experiment.decision ?? "-")
       + " · control " + String(experiment.nControl) + " / treatment " + String(experiment.nTreatment)
     ).join("\n");
+  const moduleLines = (() => {
+    if (report.modules.state === "absent") return ["  模块包：未安装（无 modules/）"];
+    if (report.modules.state === "broken") {
+      return ["  模块包：账本读不动（" + (report.modules.detail ?? "原因未知") + "）；本轮不装载"];
+    }
+    if (report.modules.bundles.length === 0) return ["  模块包：账本为空"];
+    const activeCount = report.modules.bundles.filter((bundle) => bundle.activeVersion !== null).length;
+    const lines = [
+      "  模块包：总数 " + String(report.modules.bundles.length) + "｜已生效 " + String(activeCount),
+    ];
+    for (const bundle of report.modules.bundles) {
+      const versions = bundle.versions.map((version) => {
+        const gates = version.gates.length === 0
+          ? "无闸门"
+          : version.gates.map((gate) => gate.name + (gate.result === "pass" ? " 通过" : gate.result === "fail" ? " 未通过" : " 待验证")).join("、");
+        const refusal = version.execution?.eligible === false
+          ? "｜运行权限不足：" + (version.execution.reason ?? "未知")
+          : "";
+        return version.version + "（" + version.state + "；" + gates + refusal + "）";
+      }).join("；");
+      lines.push(
+        "    " + bundle.id + " · " + bundle.kind + " · 已生效 "
+          + (bundle.activeVersion ?? "无")
+          + (bundle.previousVersion === null ? "" : " · 可回滚 " + bundle.previousVersion)
+          + " · " + versions,
+      );
+    }
+    return lines;
+  })();
   return [
     "Cairn Evolve 报告 · " + new Date(report.ts).toISOString() + (report.frozen ? " · FROZEN（STOP 存在）" : ""),
     "  预算（" + report.budget.source + "）：注入 " + String(report.budget.budget.maxInjectedEntries) + " 条 / "
@@ -333,5 +454,6 @@ export function formatEvolveReport(report: EvolveReport): string {
     "  实验：",
     experiments,
     "  候选：总数 " + String(report.candidates.total) + "｜" + candidateStatuses,
+    ...moduleLines,
   ].join("\n");
 }
