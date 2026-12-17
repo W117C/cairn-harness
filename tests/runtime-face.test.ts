@@ -319,6 +319,26 @@ describe("运行时面进事件流 + 回放审计", () => {
     }
   });
 
+  it("回放报告：选档依据翻成人话（不把 auto:deep-hint 这种内部 id 甩给用户）", () => {
+    const withReason = buildRuntimeFace({
+      ...BASE,
+      settings: { ...BASE.settings, kernelProfile: "deep", kernelMaxSteps: "120" },
+      kernelReason: "auto:deep-hint",
+    });
+    const r = faceReportFromEvents([meta(withReason)], { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion });
+    expect(r.kind).toBe("ok");
+    if (r.kind === "ok") {
+      expect(r.kernelProfileLine).toContain("deep");
+      expect(r.kernelProfileLine).toContain("多阶段");
+      expect(r.kernelProfileLine).not.toContain("auto:deep-hint");
+      expect(formatFaceReport(r, { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion })).not.toContain("auto:deep-hint");
+    }
+    // 不认识的依据原样显示（不猜、不吞）。
+    const unknown = buildRuntimeFace({ ...BASE, settings: { ...BASE.settings, kernelProfile: "deep" }, kernelReason: "future:reason" });
+    const u = faceReportFromEvents([meta(unknown)], { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion });
+    expect(u.kind === "ok" ? u.kernelProfileLine : "").toContain("future:reason");
+  });
+
   it("回放报告：未记录与读不动都出声，且给出下一步能看懂的原因", () => {
     const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
     const absent = formatFaceReport(faceReportFromEvents([user], cur), cur);
@@ -340,7 +360,9 @@ describe("运行时面进事件流 + 回放审计", () => {
     const text = formatFaceReport(r, cur);
     expect(text).toContain("内核档位：deep");
     expect(text).toContain("120");
-    expect(text).toContain("auto:deep-hint");
+    // ADR 0010：读侧把内部 id 翻成人话（与桌面检查器同一张表），不把 auto:deep-hint 甩给用户。
+    expect(text).toContain("出现多阶段/重构类动词");
+    expect(text).not.toContain("auto:deep-hint");
     // 旧日志没记依据：只报档位，不编一句依据。
     const noWhy = buildRuntimeFace({ ...BASE, settings: { ...BASE.settings, kernelProfile: "standard" } });
     const old = formatFaceReport(faceReportFromEvents([user, meta(noWhy)], cur), cur);

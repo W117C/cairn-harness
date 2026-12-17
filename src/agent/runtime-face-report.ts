@@ -13,6 +13,7 @@
 //
 // 纯函数、零 IO：事件流由调用方读好递进来（回放路径已经读过了，不重复读盘）。
 import { diffRuntimeFaces, runtimeFaceFromEvents, type RuntimeFaceDrift, type RuntimeFaceStamp } from "./runtime-face";
+import { KERNEL_PROFILE_REASON_LABELS } from "./kernel-profile";
 
 /** 回放时能拿到的「当前面」。缺席的字段表示**这一类比较做不了**，不是「没变化」。 */
 export interface CurrentFaceForReplay {
@@ -60,13 +61,16 @@ export function faceReportFromEvents(
   };
 }
 
-/** 档位 + 选档依据的一行人读。档位缺席（旧日志）= null（不编）；依据缺席只报档位。 */
+/** 档位 + 选档依据的一行人读。档位缺席（旧日志）= null（不编）；依据缺席只报档位。
+ *  依据按 id 翻成人话（与桌面检查器同一张表）；不认识的 id 原样显示——不猜、不吞。 */
 function kernelProfileLineOf(face: RuntimeFaceStamp): string | null {
   const id = face.settings.kernelProfile;
   if (id === undefined) return null;
   const steps = face.settings.kernelMaxSteps;
   const head = "  内核档位：" + id + (steps === undefined ? "" : "（步数上限 " + steps + "）");
-  return face.kernelReason === undefined ? head : head + " · 依据：" + face.kernelReason;
+  if (face.kernelReason === undefined) return head;
+  const label = (KERNEL_PROFILE_REASON_LABELS as Readonly<Record<string, string>>)[face.kernelReason] ?? face.kernelReason;
+  return head + " · 依据：" + label;
 }
 
 function sameRecord(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
