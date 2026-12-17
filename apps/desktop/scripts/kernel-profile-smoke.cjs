@@ -136,6 +136,7 @@ async function main() {
       settings: {
         provider: "deepseek", model: "deepseek-chat",
         kernelProfile: "deep", kernelMaxSteps: "120", kernelThinking: "high",
+        thinkingExplicit: "off",
         kernelAutoVerifyRepair: "true", kernelDeliveryRepair: "true", kernelCompactionRatio: "0.7",
         quality: "true",
       },
@@ -188,6 +189,11 @@ async function main() {
   check("选档依据翻成人话（不显示内部 id）",
     kernel.text.includes("选档依据") && kernel.text.includes("出现多阶段/重构类动词，自动选深度档") && !kernel.text.includes("auto:deep-hint"),
     kernel.rows.filter((r) => r.includes("选档依据")));
+  // 用户显式思考档压过档位表：两格同时在场，且都翻成人话（「高」是档位表，「关闭」是用户指定）。
+  check("用户显式思考档单独一行（关闭），档位表那格仍是高",
+    kernel.rows.some((r) => r.includes("你指定的思考档") && r.endsWith("关闭")) &&
+    kernel.rows.some((r) => /(^|:)思考档:高$/.test(r)),
+    kernel.rows.filter((r) => r.includes("思考档")));
   check("检查器无横向溢出", kernel.overflowX === false, kernel.overflowX);
   await shot("03-inspector-kernel");
 

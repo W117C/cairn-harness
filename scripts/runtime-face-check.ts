@@ -262,6 +262,14 @@ console.log("[runtime-face-check] 运行时面指纹");
   check("RF8 同长度换指令 ⇒ 配置面变化（只比字符数会把换了内容读成没变）",
     buildRuntimeFace({ toolNames: [], plugins: [], settings: instrA, appVersion: "1", protocolVersion: 1 }).settingsFace !==
     buildRuntimeFace({ toolNames: [], plugins: [], settings: instrB, appVersion: "1", protocolVersion: 1 }).settingsFace);
+  // 用户显式思考档：它压过档位表与模型缺省、直接改请求体 ⇒ 面里必须看得见，
+  // 否则「同一档位、同一工具面」的两次 run 分不出一次是 high、一次是用户关掉的。
+  const userOff = runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { thinkingExplicit: "off" });
+  check("RF8 用户显式思考档进面（档位表仍记 high，显式档单独一格）",
+    userOff.thinkingExplicit === "off" && userOff.kernelThinking === "high");
+  check("RF8 显式思考档改变配置面指纹（回放分得出用户关掉了思考）",
+    buildRuntimeFace({ toolNames: [], plugins: [], settings: userOff, appVersion: "1", protocolVersion: 1 }).settingsFace !==
+    buildRuntimeFace({ toolNames: [], plugins: [], settings: runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep), appVersion: "1", protocolVersion: 1 }).settingsFace);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）

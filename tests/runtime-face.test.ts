@@ -607,5 +607,12 @@ describe("运行时面进事件流 + 回放审计", () => {
     // 正文不进面：只有指纹与字符数。
     expect(Object.keys(off).filter((k) => k.toLowerCase().includes("instruction")).sort())
       .toEqual(["customInstructionsChars", "customInstructionsSha256"]);
+    // 用户显式思考档：它压过档位表，直接改请求体 ⇒ 面里必须看得见。
+    const withUserThinking = runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { thinkingExplicit: "off" });
+    expect(withUserThinking.thinkingExplicit).toBe("off");
+    // 档位表仍记 high（那是档位的值），但显式档单独一格 ⇒ 回放分得出「用户关了思考」。
+    expect(withUserThinking.kernelThinking).toBe("high");
+    expect(buildRuntimeFace({ toolNames: [], plugins: [], settings: off, appVersion: "1", protocolVersion: 1 }).settingsFace)
+      .not.toBe(buildRuntimeFace({ toolNames: [], plugins: [], settings: withUserThinking, appVersion: "1", protocolVersion: 1 }).settingsFace);
   });
 });

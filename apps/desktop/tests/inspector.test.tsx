@@ -290,6 +290,27 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("#12");
   });
 
+  it("用户显式思考档 ⇒ 单独一行；没指定 ⇒ 不摆这一行（缺席不是「未记录」）", () => {
+    const explicit = {
+      ...face,
+      settings: { ...face.settings, thinkingExplicit: "off" },
+    };
+    const eventsExplicit = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: explicit, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsExplicit} initialTab="kernel" />);
+    expect(html).toContain(">你指定的思考档<");
+    // 翻成人话（不是把内部 id 甩给用户）。
+    expect(html).toMatch(/你指定的思考档<\/span><span class="isp-v">关闭</);
+    // 档位表那格仍显示「高」：两格各说各的，不互相覆盖。
+    expect(html).toContain(">思考档<");
+    expect(html).toMatch(/思考档<\/span><span class="isp-v">高</);
+    // 用户没说话 ⇒ 这一行根本不出现（缺席 = 没指定，不是没记）。
+    const legacy = renderToStaticMarkup(<Inspector events={withFace} initialTab="kernel" />);
+    expect(legacy).not.toContain("你指定的思考档");
+  });
+
   it("插件装载失败 ⇒ 显式说「降级」，不把空清单当正常", () => {
     const broken = {
       ...face,

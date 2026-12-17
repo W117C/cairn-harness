@@ -989,6 +989,9 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   /** 内核档位（`--profile lean|standard|deep`）。缺席 = 按任务形状自动选。
    *  档位只影响一组有界参数（步数帽/思考档/返修开关/压缩触发线），并在 run 起点写进运行时面指纹。 */
   kernelProfile?: KernelProfilePreference;
+  /** 思考档（§S8）：一路带到请求体。这里是校验后的**生效**档位（可能来自模型缺省），
+   *  不是「用户是否说过」——后者看 `thinkingExplicit`。 */
+  thinking?: ThinkingEffort;
   /** 思考档是不是**用户显式给的**（不是 `validateThinkingEffort` 填的模型缺省）。
    *  内核档位的思考档只在没有用户显式值时生效——见 `provider-assembly.ts#kernelThinking` 的优先级。 */
   thinkingExplicit?: boolean;
@@ -1873,6 +1876,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             maxBudgetUsd: providerSettings.maxBudgetUsd,
             planRequired: opts.planRequired === true,
             customInstructions: customInstructionsFace(providerSettings.customInstructions),
+            // 用户显式思考档：它压过档位与模型缺省，直接改请求体。没有它，面里只有档位表的值。
+            // 只认 `thinkingExplicit` 这枚标记：`opts.thinking` 里可能是「模型缺省」而不是用户选择。
+            ...(opts.thinkingExplicit === true && opts.thinking !== undefined ? { thinkingExplicit: opts.thinking } : {}),
             solpi: {
               requestMetering: opts.requestMetering === true,
               observationPack: opts.observationPack === true,

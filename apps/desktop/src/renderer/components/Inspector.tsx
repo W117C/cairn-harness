@@ -452,6 +452,9 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelReason, reason)}
         {row(STR.inspector.kernelSteps, v.maxSteps === null ? null : String(v.maxSteps))}
         {row(STR.inspector.kernelThinking, v.thinking === null ? null : (STR.inspector.kernelThinkingValues[v.thinking] ?? v.thinking))}
+        {/* 用户没显式指定 ⇒ 不摆这一行：缺席的含义是「你没说话」，不是「没记」。 */}
+        {v.thinkingExplicit !== null &&
+          row(STR.inspector.kernelThinkingExplicit, STR.inspector.kernelThinkingValues[v.thinkingExplicit] ?? v.thinkingExplicit)}
         {row(STR.inspector.kernelVerifyRepair, bool(v.autoVerifyRepair))}
         {row(STR.inspector.kernelDeliveryRepair, bool(v.deliveryRepair))}
         {row(STR.inspector.kernelQuality, bool(v.quality))}

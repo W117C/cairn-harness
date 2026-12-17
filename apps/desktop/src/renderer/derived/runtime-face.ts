@@ -20,6 +20,8 @@ export interface RuntimeFaceView {
   /** 数值/布尔读数从 `settings` 里取；缺席一律 null（**不折成 0/false**）。 */
   maxSteps: number | null;
   thinking: string | null;
+  /** 用户显式思考档（压过档位表）；`null` = 用户没显式指定（不是「没记」——档位表那格另算）。 */
+  thinkingExplicit: string | null;
   autoVerifyRepair: boolean | null;
   deliveryRepair: boolean | null;
   /** 质量模式；`null` = 这份日志没记（旧版本，不是 false）。 */
@@ -93,6 +95,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       profileReason: null,
       maxSteps: null,
       thinking: null,
+      thinkingExplicit: null,
       autoVerifyRepair: null,
       deliveryRepair: null,
       quality: null,
@@ -130,6 +133,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     profileReason: face.kernelReason ?? null,
     maxSteps: numOf(face.settings, "kernelMaxSteps"),
     thinking: strOf(face.settings, "kernelThinking"),
+    thinkingExplicit: strOf(face.settings, "thinkingExplicit"),
     autoVerifyRepair: boolOf(face.settings, "kernelAutoVerifyRepair"),
     deliveryRepair: boolOf(face.settings, "kernelDeliveryRepair"),
     quality: boolOf(face.settings, "quality"),

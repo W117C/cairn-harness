@@ -107,6 +107,9 @@ export function runtimeFaceSettingsOf(
     /** 用户全局指令（每轮拼进系统提示词）。**只记指纹与字符数**：
      *  正文可能含私有内容，进日志等于把它复制到每份会话；但「换了一份指令」必须看得见。 */
     customInstructions?: { sha256: string; chars: number };
+    /** 用户**显式**指定的思考档（`req.thinking`）。它压过内核档位与模型缺省，直接改请求体；
+     *  面里不记的话，「同一档位、同一工具面」的两次 run 分不出一次是 high、一次是用户关掉的。 */
+    thinkingExplicit?: string;
   },
   /** 这一轮**实际生效**的档位思考档（夹到模型能力内、且用户没有显式档时才有值）。
    *  缺席 = 档位没给思考档，或用户显式档接管了 ⇒ 面里保持档位表的原始读数。
@@ -139,6 +142,7 @@ export function runtimeFaceSettingsOf(
       : {}),
     ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
     ...(effective?.planRequired !== undefined ? { planRequired: effective.planRequired } : {}),
+    ...(effective?.thinkingExplicit !== undefined ? { thinkingExplicit: effective.thinkingExplicit } : {}),
     ...(effective?.customInstructions !== undefined
       ? {
           customInstructionsSha256: effective.customInstructions.sha256,
