@@ -72,6 +72,10 @@ export function runtimeFaceSettingsOf(
     /** 本轮实际生效的权限档（CLI `--mode` 覆盖设置；不覆盖的话审计会把「实际是 auto」记成「default」）。 */
     mode?: string;
     autoVerify?: boolean;
+    /** 本轮**实际生效**的返修开关。档位表只写「想开什么」，CLI 旗标/质量模式/用户设置
+     *  在装配处合成后才算数；审计要记后者，否则面与 loop 会分叉（ADR 0010）。 */
+    autoVerifyRepair?: boolean;
+    deliveryRepair?: boolean;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -95,6 +99,8 @@ export function runtimeFaceSettingsOf(
     impactAnalysis: s.impactAnalysis,
     webAutoApprove: s.webAutoApprove,
     ...kernelProfileFace(profile),
+    ...(effective?.autoVerifyRepair !== undefined ? { kernelAutoVerifyRepair: effective.autoVerifyRepair } : {}),
+    ...(effective?.deliveryRepair !== undefined ? { kernelDeliveryRepair: effective.deliveryRepair } : {}),
     ...(kernelThinkingEffective !== undefined ? { kernelThinking: kernelThinkingEffective } : {}),
   };
 }

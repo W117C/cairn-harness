@@ -31,6 +31,7 @@ import { resolveVerifyConfig } from "../agent/verify-plan";
 import type { VerifyDeclaration } from "../events";
 import { QUALITY_MINIMAL_TOOLS, qualityCompactionConfig, qualityThinkingPolicy } from "../agent/quality/policy";
 import {
+  effectiveRepairFlags,
   KERNEL_PROFILES,
   selectKernelProfileDecision,
   type KernelProfile,
@@ -1721,6 +1722,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       quality: opts.quality === true,
     });
     const kernelProfile: KernelProfile = kernelDecision.profile;
+    /** 实际生效的返修开关：档位 + CLI/调用方旗标 + 质量模式在此合成一次，
+     *  loop 与运行时面都吃这一份，避免「面说开、loop 没收到」（ADR 0010）。 */
+    const repairFlags = effectiveRepairFlags(kernelProfile, opts);
     /** 这一轮**实际**发给 provider 的档位思考档：用户显式档压过档位；否则是夹到模型能力内的档位值。
      *  审计面记的是它，不是档位表里的原始值——否则「日志说 high、实发 medium」正是本 ADR 要防的失真。 */
     const kernelThinkingEffective: ThinkingEffort | undefined = (() => {
@@ -1793,6 +1797,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             ...effectiveSelectionFace(modelSelection),
             mode: opts.mode,
             autoVerify: opts.autoVerify === true || opts.quality === true,
+            autoVerifyRepair: repairFlags.autoVerifyRepair,
+            deliveryRepair: repairFlags.deliveryRepair,
             ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
             ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
           }, kernelThinkingEffective),
@@ -1864,24 +1870,23 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               .map((attachment) => ({ path: attachment.realPath, kind: attachment.kind })),
           }
         : {}),
-      ...(opts.autoVerify === true || opts.quality === true ? { autoVerify: true } : {}),
+      ...(repairFlags.autoVerify ? { autoVerify: true } : {}),
       // 质量档把“拍红后再修一轮”与“交付后补做一轮”都打开：它们不是提示词，是结构槽。
-      ...((opts.autoVerify === true || opts.quality === true) && (opts.autoVerifyRepair === true || opts.quality === true) ? { autoVerifyRepair: true } : {}),
+      ...(repairFlags.autoVerifyRepair ? { autoVerifyRepair: true } : {}),
       ...(opts.quality === true ? { requireGreenVerify: true } : {}),
       // 交付断言的返修**不套 autoVerify 前置**（与上面那一支形状故意不同）：它接的是
       // 「承诺了没落盘」那条红，与收束闸拍出的代码红是两条独立的路——
       // 恰恰是「一个字节都没写」的那些趟走不到收束闸，才需要这一支接住它们。
       // 套用前置会让这一支在最需要它的那一类趟上永远不开。
-      ...(opts.deliveryRepair === true || opts.quality === true ? { deliveryRepair: true } : {}),
+      ...(repairFlags.deliveryRepair ? { deliveryRepair: true } : {}),
       // 内核档位：步数帽与返修开关。`standard` 与今日缺省逐项相同（50 步、两个返修都关），
-      // 所以不选档/自动选中 standard 的会话行为一字不变。`autoVerifyRepair` / `deliveryRepair`
-      // 这里用「或」而不是覆盖：用户在设置里显式打开的就该保持打开，档位只能往上加、不能往下摘。
+      // 所以不选档/自动选中 standard 的会话行为一字不变。返修开关的合成在
+      // `effectiveRepairFlags`（纯函数、有单测）：用户显式打开保持打开，档位只能往上加、不能往下摘。
       maxSteps: kernelProfile.maxSteps,
       /* 档位**不打开**收束闸：autoVerify 一拍 = 真跑一遍 lint/test，是花钱行为，只有用户/调用方
          显式开（settings.autoVerify / `--auto-verify`）才该发生。档位只能在闸已开时把返修那一环加上。
          这条边界是实测撞出来的：deep 档若顺手开 autoVerify，「修复…测试」这类任务会凭空多出
          `verify_trust` 审批卡（tests/gated-tools.test.ts 当场红）。 */
-      ...(kernelProfile.autoVerifyRepair && opts.autoVerify === true ? { autoVerifyRepair: true } : {}),
       stuckNudge: true, // 主会话（人直用那条）才有换路提示：worker 有看门、靶场按字节计量，见 LoopOptions
       // 执行面补表：run 中途才批准的插件，它的 MCP 工具此刻已进 rt.mcpTools 与模型面
       // （requestFace 逐请求重算），但 installPluginTools 那张执行表是起点快照 ⇒ 不补这一手，

@@ -222,6 +222,12 @@ console.log("[runtime-face-check] 运行时面指纹");
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep).kernelThinking === "high");
   check("RF8 夹取后记实发值（日志与请求体不分叉）",
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, undefined, "medium").kernelThinking === "medium");
+  // 返修开关同一条纪律：面记实际生效值。deep 档在 autoVerify 未开时不得把验证返修写成 true。
+  check("RF8 返修开关记实际生效值（档位不能伪造已开的花钱闸）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { autoVerifyRepair: false, deliveryRepair: true })
+      .kernelAutoVerifyRepair === false &&
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { autoVerifyRepair: false, deliveryRepair: true })
+      .kernelDeliveryRepair === true);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）

@@ -200,3 +200,41 @@ export function kernelProfileFace(profile: KernelProfile): Record<string, string
     kernelToolFace: profile.toolAllowlist === undefined ? "full" : "lean:" + String(profile.toolAllowlist.length),
   };
 }
+
+/** 一次 run 里**实际生效**的返修开关（不是档位表原文，也不是用户设置原文）。
+ *
+ *  为什么单独成函数：档位表、CLI 旗标、质量模式、用户设置四个来源会在装配处合成一个值。
+ *  以前装配处手写一份、运行时面直接抄档位表，两边就会分叉——`deep` 档的面写着
+ *  `kernelAutoVerifyRepair: true`，而 loop 实际收到的 `autoVerifyRepair` 是 undefined。
+ *  这正是 ADR 0010 要防的「日志说 A、实际跑 B」。
+ *
+ *  边界（与档位设计一致）：
+ *  - 档位**不打开** `autoVerify`：真跑 lint/test 是花钱行为，只有用户/调用方显式开；
+ *  - 档位只能在闸已开时把 `autoVerifyRepair` 加上，不能凭档位单独开闸；
+ *  - `deliveryRepair` 不套 `autoVerify` 前置：它接的是「承诺了没落盘」，与代码红是两条路；
+ *  - 用户显式打开的值保持打开（或），档位只往上加、不往下摘。 */
+export interface EffectiveRepairFlags {
+  autoVerify: boolean;
+  autoVerifyRepair: boolean;
+  deliveryRepair: boolean;
+}
+
+export function effectiveRepairFlags(
+  profile: KernelProfile,
+  input: {
+    autoVerify?: boolean;
+    autoVerifyRepair?: boolean;
+    deliveryRepair?: boolean;
+    quality?: boolean;
+  },
+): EffectiveRepairFlags {
+  const autoVerify = input.autoVerify === true || input.quality === true;
+  return {
+    autoVerify,
+    autoVerifyRepair:
+      autoVerify &&
+      (input.autoVerifyRepair === true || input.quality === true || profile.autoVerifyRepair),
+    deliveryRepair:
+      input.deliveryRepair === true || input.quality === true || profile.deliveryRepair,
+  };
+}

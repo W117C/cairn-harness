@@ -116,6 +116,10 @@ loop 的语义一旦可变，「为什么这轮花了这么多钱、为什么停
   ⇒ **不选档 = 零行为变化**。档位只能把返修**加上**，不能把用户显式打开的开关摘掉。
 - 档位 id 与参数一起进运行时面指纹（`kernelProfileFace()`）⇒ 回放时 `diffRuntimeFaces()` 会逐项点名
   「当时是 deep、步数 120，现在是 standard、步数 50」，而不是只报一句「配置面变了」。
+- 返修开关（`kernelAutoVerifyRepair` / `kernelDeliveryRepair`）记的是**实际生效值**，不是档位表原文：
+  `effectiveRepairFlags()` 在装配处把档位、CLI 旗标、质量模式、用户设置合成一次，loop 与运行时面
+  吃同一份。deep 档在 `autoVerify` 闸未开时，面里写 `kernelAutoVerifyRepair: false`——
+  档位只能加返修，不能凭档位偷开「真跑 lint/test」那道花钱闸。
 - 生效边界与配置热加载相同：**下一个 run 起点**。在途 run 不换档。
 
 ### 补篇二：选档依据（自动档必须能解释自己）

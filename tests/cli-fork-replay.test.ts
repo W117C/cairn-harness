@@ -188,7 +188,7 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     expect(r.stdout).toMatch(/工具 \d+ 把 · 规格 \d+ 字符/);
     // 档位与选档依据也要出声：回放最常问的就是「当时为什么用这套预算」。
     expect(r.stdout).toContain("内核档位：standard");
-    expect(r.stdout).toContain("依据：auto:default");
+    expect(r.stdout).toContain("依据：普通任务，自动选标准档");
     // 这一轮用的是 CLI 的 `--mode auto`，而设置文件里是缺省 default ⇒ 回放要如实点名这处漂移
     // （面记的是「实际生效值」，不是设置里的偏好）。
     expect(r.stdout).toContain("与当前不一致");
@@ -200,6 +200,20 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     expect(ro.status).toBe(0);
     expect(ro.stdout).toContain("未记录");
     expect(readFileSync(old, "utf8")).not.toContain("runtimeFace");
+  });
+
+  it("--replay 带上 --profile 时按旗标重算档位（不许把用户这次的选择当漂移）", async () => {
+    const ws = mkws();
+    const ran = cli(ws, ["--provider", "demo", "--mode", "auto", "--profile", "standard", "--session", "pf1", "修一下 todo 的计数"]);
+    expect([0, 1], "demo 剧本允许失败 ⇒ 只拒用法错 2").toContain(ran.status);
+    // 同一档回放：零档位漂移。
+    const same = cli(ws, ["--replay", "pf1", "--profile", "standard"]);
+    expect(same.status).toBe(0);
+    expect(same.stdout).not.toMatch(/kernelMaxSteps=/);
+    // 换一档回放：必须点名步数变了——证明回放读的是这次的旗标，不是设置盘的 auto。
+    const deep = cli(ws, ["--replay", "pf1", "--profile", "deep"]);
+    expect(deep.status).toBe(0);
+    expect(deep.stdout).toMatch(/kernelMaxSteps=50→120/);
   });
 
   it("--fork：前缀逐字节一致 + session_meta.branch_of + 源会话 sha256 不变 + 新会话继续追加", async () => {

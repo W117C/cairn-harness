@@ -399,4 +399,17 @@ describe("运行时面进事件流 + 回放审计", () => {
     // 用户显式档接管时不覆盖：面里仍是档位表原文（用户值另在 thinking 一项里可查）。
     expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep).kernelThinking).toBe("high");
   });
+
+  it("返修开关记**实际生效值**：档位说开但花钱闸没开时，面不许写 true", () => {
+    const s = {
+      provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    // 没给实际值时保持档位表读数（旧日志/未装配场景）
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep).kernelAutoVerifyRepair).toBe(true);
+    const effective = runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { autoVerifyRepair: false, deliveryRepair: true });
+    expect(effective.kernelAutoVerifyRepair).toBe(false);
+    expect(effective.kernelDeliveryRepair).toBe(true);
+  });
 });

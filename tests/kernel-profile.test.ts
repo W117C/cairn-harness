@@ -3,6 +3,7 @@ import {
   DEEP_TASK_CHARS,
   KERNEL_PROFILES,
   KERNEL_PROFILE_IDS,
+  effectiveRepairFlags,
   isKernelProfileId,
   kernelProfileFace,
   KERNEL_PROFILE_REASON_LABELS,
@@ -87,6 +88,25 @@ describe("内核档位：确定性选档", () => {
     const a = selectKernelProfile({ ...base, task: "排查这个 flaky 测试" });
     const b = selectKernelProfile({ ...base, task: "排查这个 flaky 测试" });
     expect(a).toEqual(b);
+  });
+
+  it("实际生效的返修开关：档位只能往上加，不能凭档位单独开花钱闸", () => {
+    const standard = KERNEL_PROFILES.standard;
+    const deep = KERNEL_PROFILES.deep;
+    // standard + 什么都没开 ⇒ 两个都关（与引入档位前逐字相同）
+    expect(effectiveRepairFlags(standard, {})).toEqual({ autoVerify: false, autoVerifyRepair: false, deliveryRepair: false });
+    // deep 但 autoVerify 没开：交付返修开（不跑外部命令），验证返修必须关（不偷跑 lint/test）
+    expect(effectiveRepairFlags(deep, {})).toEqual({ autoVerify: false, autoVerifyRepair: false, deliveryRepair: true });
+    // deep + 用户显式开 autoVerify ⇒ 验证返修才跟着开
+    expect(effectiveRepairFlags(deep, { autoVerify: true })).toEqual({ autoVerify: true, autoVerifyRepair: true, deliveryRepair: true });
+    // standard 下用户显式打开的值不被档位摘掉
+    expect(effectiveRepairFlags(standard, { autoVerify: true, autoVerifyRepair: true, deliveryRepair: true }))
+      .toEqual({ autoVerify: true, autoVerifyRepair: true, deliveryRepair: true });
+    // 质量模式：两道闸都开（它的语义本来就是更严的闭环）
+    expect(effectiveRepairFlags(standard, { quality: true }))
+      .toEqual({ autoVerify: true, autoVerifyRepair: true, deliveryRepair: true });
+    // 质量模式也不能把用户显式关掉的 autoVerify 变成“开”之外的东西：它本来就要开闸。
+    expect(effectiveRepairFlags(deep, { quality: true, autoVerifyRepair: false }).autoVerifyRepair).toBe(true);
   });
 
   it("档位只往上加：deep 的步数与返修都严格大于 standard", () => {

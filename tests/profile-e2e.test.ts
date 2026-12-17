@@ -170,6 +170,7 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.settings.kernelProfile).toBe("deep");
       expect(face.face.settings.kernelMaxSteps).toBe(String(KERNEL_PROFILES.deep.maxSteps));
       expect(face.face.settings.kernelThinking).toBe("high");
+      // 设置缺省 autoVerify = true ⇒ 验证返修真的生效，面记 true 与 loop 收到的一致。
       expect(face.face.settings.kernelAutoVerifyRepair).toBe("true");
       expect(face.face.settings.kernelDeliveryRepair).toBe("true");
       expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.deep.compactionRatio));
@@ -189,6 +190,21 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.bundleFace).toBeUndefined();
       expect(face.face.toolNames).toContain("read_file");
       expect(face.face.settings.kernelProfile).toBe("standard");
+    }
+  });
+
+  it("deep + 显式关掉 autoVerify ⇒ 面记验证返修 false（档位不能伪造花钱闸已开）", async () => {
+    // 缺省 autoVerify 是 true；这里显式写 false，模拟「用户关掉了收束闸」。
+    // deep 档只能加「红了再修」，不能把「真跑 lint/test」这道花钱闸偷偷打开。
+    await writeFile(join(dir, "settings.json"), JSON.stringify({ provider: "deepseek", safeMode: "off", autoVerify: false }), "utf8");
+    const events = await runProfile("deep");
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      expect(face.face.settings.autoVerify).toBe("false");
+      expect(face.face.settings.kernelAutoVerifyRepair).toBe("false");
+      // 交付返修不套 autoVerify 前置，仍然生效。
+      expect(face.face.settings.kernelDeliveryRepair).toBe("true");
     }
   });
 });

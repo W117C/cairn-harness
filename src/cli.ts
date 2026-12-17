@@ -61,7 +61,7 @@ import { getAppVersion, getSettings, initSettingsStore, settingsLoadIssue } from
 import { SettingsStore } from "./main/settings";
 import { IPC_PROTOCOL_VERSION } from "./main/ipc-protocol";
 import { runtimeFaceSettingsOf } from "./main/runtime-face-store";
-import { selectKernelProfile } from "./agent/kernel-profile";
+import { effectiveRepairFlags, selectKernelProfile } from "./agent/kernel-profile";
 import { faceReportFromEvents, formatFaceReport } from "./agent/runtime-face-report";
 import { isValidSessionName, listSessions, pathOf, sessionIdProblem } from "./main/sessions";
 import { SessionMetadataRepository } from "./main/session-metadata";
@@ -252,6 +252,9 @@ const VALUE_FLAGS = [
   "--mode", "--provider", "--model", "--ctx-window", "--workspace", "--message", "--log",
   "--session", "--goal", "--max-turns", "--max-usd", "--replay", "--fork", "--from",
   "--discover", "--key-env", "--protocol", "--provider-name", "--label",
+  // 取值型旗标必须全在这里：漏一枚，它的值就会被当成位置参数（`--profile deep 任务`
+  // 读成「工作区 = deep」，真在工作区外新建一个 deep/ 目录）。2026-12-17 实测撞到。
+  "--profile",
   // M5：定向派发到已登记 Bot/Team + ADR 0005 幂等键（取值型）。
   "--bot", "--team", "--request-id",
   // 插件面那两条是**取值型**旗标：名字不进这张表就会被当位置参数，于是
@@ -1547,8 +1550,27 @@ async function main(): Promise<number> {
       // 档位是**按任务形状**选的（同一句任务应选到同一档）。回放拿不到当时的 CLI 旗标，
       // 但拿得到任务原文——用它重算「当前会选哪一档」，避免用空任务句换出一个假的档位漂移。
       const replayTask = events.find((e) => e.type === "user_message")?.content ?? "";
+      // 回放时用户仍可给 `--profile/--quality`：它们是「现在会按哪档跑」的一部分。
+      // 忽略它们会把「我这次带 deep 回放」误报成档位漂移（同一条任务、同一个旗标应得同一面）。
+      const replayProfile = selectKernelProfile({
+        task: replayTask,
+        mode: replaySettings.mode,
+        requested: opts.kernelProfile,
+        quality: opts.quality,
+      });
+      // 返修开关与 run 侧同一份合成：回放器不重跑 loop，但要重算「此刻按同一档跑会记什么面」。
+      // 直接抄档位表会让 deep 在 autoVerify 关闸时显示 kernelAutoVerifyRepair=true —— 那正是
+      // 我们刚在 run 侧修掉的假面，回放侧抄一份等于把它又造回来。
+      const replayFlags = effectiveRepairFlags(replayProfile, {
+        autoVerify: opts.autoVerify ? true : replaySettings.autoVerify,
+        quality: opts.quality,
+      });
       currentSettings = Object.fromEntries(
-        Object.entries(runtimeFaceSettingsOf(replaySettings, selectKernelProfile({ task: replayTask, mode: replaySettings.mode })))
+        Object.entries(runtimeFaceSettingsOf(replaySettings, replayProfile, {
+          autoVerify: replayFlags.autoVerify,
+          autoVerifyRepair: replayFlags.autoVerifyRepair,
+          deliveryRepair: replayFlags.deliveryRepair,
+        }))
           .map(([k, v]) => [k, String(v)]),
       );
     } catch {

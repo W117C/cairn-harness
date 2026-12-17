@@ -547,6 +547,15 @@ describe("cairn CLI：--ctx-window（只配 --model，申报自由档位的真�
     expect(r.out).not.toContain("位置参数最多两个");
     expect(r.out).toContain("未配置 API key");
   });
+
+  it("--profile 是取值型 flag：档位名不会被当成工作区（漏登记会真的建出一个 deep/ 目录）", () => {
+    // 实测形状：`cairn --profile deep 任务` 曾把 deep 读成工作区，任务被挤成第二个位置参数之外，
+    // 于是真在 cwd 下建了 deep/.agent/...。这里用两个位置参数把误读放大到「最多两个」那道闸：
+    // 误读 ⇒ 三个位置参数 ⇒ exit 2 且报「位置参数最多两个」；正确读取 ⇒ 停在 provider 没 key。
+    const r = runCli(["--provider", "openai", "--profile", "deep", "工作区", "做点事"], { isolate: true });
+    expect(r.out).not.toContain("位置参数最多两个");
+    expect(r.out).toContain("未配置 API key");
+  });
 });
 
 describe("cairn CLI：缺 key 时 fail-closed，不静默换一家也不落 demo", () => {
