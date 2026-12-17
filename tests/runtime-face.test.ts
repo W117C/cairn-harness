@@ -447,4 +447,23 @@ describe("运行时面进事件流 + 回放审计", () => {
     // 实际生效：工作区来源一律不自动批准
     expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { webAutoApprove: false }).webAutoApprove).toBe(false);
   });
+
+  it("SOLPI 开关进面：它们改上下文注入与 obs_recall 工具面，回放必须分得出", () => {
+    const s = {
+      provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    const off = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+      solpi: { requestMetering: false, observationPack: false, evidenceReceipts: false, economicCompaction: false },
+    });
+    const on = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, {
+      solpi: { requestMetering: true, observationPack: false, evidenceReceipts: false, economicCompaction: false },
+    });
+    expect(off.solpiRequestMetering).toBe(false);
+    expect(on.solpiRequestMetering).toBe(true);
+    // 指纹必须跟着变：否则 diffRuntimeFaces 看不见这处行为差异
+    expect(buildRuntimeFace({ toolNames: [], plugins: [], settings: off, appVersion: "1", protocolVersion: 1 }).settingsFace)
+      .not.toBe(buildRuntimeFace({ toolNames: [], plugins: [], settings: on, appVersion: "1", protocolVersion: 1 }).settingsFace);
+  });
 });

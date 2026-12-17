@@ -1828,6 +1828,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             compactionRatio: compactionRatioEffective,
             webAutoApprove: netPolicy.publicReadAutoApprove,
             safeMode: await resolveSafeMode(),
+            solpi: {
+              requestMetering: opts.requestMetering === true,
+              observationPack: opts.observationPack === true,
+              evidenceReceipts: opts.evidenceReceipts === true,
+              economicCompaction: opts.economicCompaction === true,
+            },
             ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
             ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
           }, kernelThinkingEffective),

@@ -87,6 +87,10 @@ export function runtimeFaceSettingsOf(
      *  读成「免批了」——这是权限面，比成本读数更该如实。 */
     webAutoApprove?: boolean;
     safeMode?: string;
+    /** SOLPI 优化开关（请求计量 / 观察包 / 证据回执 / 经济压缩）。它们改上下文注入与
+     *  `obs_recall` 工具面，属于「模型看到什么、能做什么」——面里不记，回放就分不出
+     *  同一份设置下开了优化与没开的两轮。 */
+    solpi?: { requestMetering: boolean; observationPack: boolean; evidenceReceipts: boolean; economicCompaction: boolean };
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -109,6 +113,14 @@ export function runtimeFaceSettingsOf(
     routingCascade: effective?.routingCascade ?? s.routingCascade,
     impactAnalysis: s.impactAnalysis,
     webAutoApprove: effective?.webAutoApprove ?? s.webAutoApprove,
+    ...(effective?.solpi !== undefined
+      ? {
+          solpiRequestMetering: effective.solpi.requestMetering,
+          solpiObservationPack: effective.solpi.observationPack,
+          solpiEvidenceReceipts: effective.solpi.evidenceReceipts,
+          solpiEconomicCompaction: effective.solpi.economicCompaction,
+        }
+      : {}),
     ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
     ...kernelProfileFace(profile),
     ...(effective?.compactionRatio !== undefined ? { kernelCompactionRatio: effective.compactionRatio } : {}),

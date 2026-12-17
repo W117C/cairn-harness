@@ -1577,6 +1577,12 @@ async function main(): Promise<number> {
           // 工作区来源的设置一律不自动批准联网（`networkPolicyForRun` 的 fail-closed 口径）。
           // 回放读的是工作区设置（source = workspace），与 run 侧同一条 fail-closed 口径。
           webAutoApprove: false,
+          solpi: {
+            requestMetering: replaySettings.requestMetering === true,
+            observationPack: replaySettings.observationPack === true,
+            evidenceReceipts: replaySettings.evidenceReceipts === true,
+            economicCompaction: replaySettings.economicCompaction === true,
+          },
         }))
           .map(([k, v]) => [k, String(v)]),
       );
