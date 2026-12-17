@@ -699,6 +699,8 @@ export const STR = {
     } as Readonly<Record<string, string>>,
     kernelSteps: "步数上限",
     kernelThinking: "思考档",
+    /** 运行时面里的思考档：质量档逐请求变（规划/返修高、执行低），不是一个静态档。 */
+    kernelThinkingValues: { off: "关闭", low: "低", medium: "中", high: "高", xhigh: "极高", staged: "分阶段（规划/返修高、执行低）" } as Readonly<Record<string, string>>,
     kernelVerifyRepair: "验证返修",
     kernelDeliveryRepair: "交付返修",
     kernelQuality: "质量模式",

@@ -451,7 +451,7 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelProfile, v.profile)}
         {row(STR.inspector.kernelReason, reason)}
         {row(STR.inspector.kernelSteps, v.maxSteps === null ? null : String(v.maxSteps))}
-        {row(STR.inspector.kernelThinking, v.thinking)}
+        {row(STR.inspector.kernelThinking, v.thinking === null ? null : (STR.inspector.kernelThinkingValues[v.thinking] ?? v.thinking))}
         {row(STR.inspector.kernelVerifyRepair, bool(v.autoVerifyRepair))}
         {row(STR.inspector.kernelDeliveryRepair, bool(v.deliveryRepair))}
         {row(STR.inspector.kernelQuality, bool(v.quality))}

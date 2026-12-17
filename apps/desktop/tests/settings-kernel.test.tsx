@@ -35,7 +35,8 @@ describe("KernelSection（四档选择）", () => {
     expect(kernelParamsOf(KERNEL_PROFILES.lean)).toContain(String(KERNEL_PROFILES.lean.maxSteps));
     expect(kernelParamsOf(KERNEL_PROFILES.deep)).toContain(String(KERNEL_PROFILES.deep.maxSteps));
     expect(kernelParamsOf(KERNEL_PROFILES.deep)).toContain("70%");
-    expect(kernelParamsOf(KERNEL_PROFILES.standard)).toContain("90%");
+    // 与产品缺省同源（不是写死 90%）：改缺省时界面跟着改，不出现「界面说 90、实跑 80」。
+    expect(kernelParamsOf(KERNEL_PROFILES.standard)).toContain(String(Math.round(KERNEL_PROFILES.standard.compactionRatio * 100)) + "%");
     const opts = kernelOptionsOf(KERNEL_PROFILES);
     expect(opts.map((o) => o.id)).toEqual(["auto", "lean", "standard", "deep"]);
     expect(opts[0]?.params).toContain("不减少可用工具");

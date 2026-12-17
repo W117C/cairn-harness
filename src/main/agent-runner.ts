@@ -1741,9 +1741,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           : kernelProfile.compactionRatio;
     /** 这一轮**实际**发给 provider 的档位思考档：用户显式档压过档位；否则是夹到模型能力内的档位值。
      *  审计面记的是它，不是档位表里的原始值——否则「日志说 high、实发 medium」正是本 ADR 要防的失真。 */
-    const kernelThinkingEffective: ThinkingEffort | undefined = (() => {
+    const kernelThinkingEffective: string | undefined = (() => {
       if (kernelProfile.thinking === undefined) return undefined;
       if (opts.thinkingExplicit === true) return undefined; // 用户显式档接管：档位这一项不生效
+      // 质量档：思考档按阶段逐请求决定（规划/返修 high、执行 low），没有一个静态值可记。
+      // 记档位表里的 "high" 会把「实际执行阶段发的是 low」读成 high——面必须如实说「分阶段」。
+      if (opts.quality === true) return "staged";
       return modelSelection.kind === "demo"
         ? kernelProfile.thinking
         : clampKernelThinking(modelSelection.spec, kernelProfile.thinking);

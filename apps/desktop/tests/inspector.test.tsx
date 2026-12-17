@@ -274,7 +274,8 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     // 选档依据翻成人话（不是把 auto:deep-hint 原样甩给用户）。
     expect(html).toContain("出现多阶段/重构类动词，自动选深度档");
     expect(html).toContain("120");
-    expect(html).toContain("high");
+    // 思考档翻成人读（不是把内部 id 甩给用户）；未知值仍原样显示。
+    expect(html).toContain("高");
     expect(html).toContain("2 把");
     expect(html).toContain("4321");
     expect(html).toContain("deepseek-chat");

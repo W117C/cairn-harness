@@ -219,6 +219,8 @@ describe("三档真实 HTTP/SSE 端到端", () => {
     if (face.kind === "ok") {
       expect(face.face.settings.quality).toBe("true");
       expect(face.face.kernelReason).toBe("quality");
+      // 质量档的思考档逐请求变（规划/返修 high、执行 low）：面记「分阶段」，不记一个静态 high。
+      expect(face.face.settings.kernelThinking).toBe("staged");
       // 质量档的最小工具面：不是全量工具表
       expect(face.face.toolNames.length).toBeLessThan(35);
       // 面里记的必须是**模型真收到**的那份（否则回放读到的是一张假的全量面）。
