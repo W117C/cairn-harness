@@ -91,6 +91,10 @@ export function runtimeFaceSettingsOf(
      *  `obs_recall` 工具面，属于「模型看到什么、能做什么」——面里不记，回放就分不出
      *  同一份设置下开了优化与没开的两轮。 */
     solpi?: { requestMetering: boolean; observationPack: boolean; evidenceReceipts: boolean; economicCompaction: boolean };
+    /** `remember` 工具挂不挂（autoMemory 关 ⇒ 摘）：改的是模型可见工具面。 */
+    autoMemory?: boolean;
+    /** 写侧 prompt 缓存断点：改的是请求体字节（Anthropic cache_control）。 */
+    promptCache?: boolean;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -113,6 +117,8 @@ export function runtimeFaceSettingsOf(
     routingCascade: effective?.routingCascade ?? s.routingCascade,
     impactAnalysis: s.impactAnalysis,
     webAutoApprove: effective?.webAutoApprove ?? s.webAutoApprove,
+    ...(effective?.autoMemory !== undefined ? { autoMemory: effective.autoMemory } : {}),
+    ...(effective?.promptCache !== undefined ? { promptCache: effective.promptCache } : {}),
     ...(effective?.solpi !== undefined
       ? {
           solpiRequestMetering: effective.solpi.requestMetering,

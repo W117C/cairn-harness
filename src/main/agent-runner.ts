@@ -1828,6 +1828,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             compactionRatio: compactionRatioEffective,
             webAutoApprove: netPolicy.publicReadAutoApprove,
             safeMode: await resolveSafeMode(),
+            autoMemory: toolSwitches.autoMemory,
+            promptCache: providerSettings.promptCache,
             solpi: {
               requestMetering: opts.requestMetering === true,
               observationPack: opts.observationPack === true,

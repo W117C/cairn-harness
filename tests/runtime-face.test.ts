@@ -466,4 +466,15 @@ describe("运行时面进事件流 + 回放审计", () => {
     expect(buildRuntimeFace({ toolNames: [], plugins: [], settings: off, appVersion: "1", protocolVersion: 1 }).settingsFace)
       .not.toBe(buildRuntimeFace({ toolNames: [], plugins: [], settings: on, appVersion: "1", protocolVersion: 1 }).settingsFace);
   });
+
+  it("autoMemory / promptCache 进面：一个摘 remember 工具，一个改请求体字节", () => {
+    const s = {
+      provider: "anthropic" as const, model: "claude-sonnet-4-5", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    const face = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { autoMemory: false, promptCache: true });
+    expect(face.autoMemory).toBe(false);
+    expect(face.promptCache).toBe(true);
+  });
 });
