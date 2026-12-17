@@ -1579,6 +1579,7 @@ async function main(): Promise<number> {
           webAutoApprove: false,
           autoMemory: replaySettings.autoMemory,
           promptCache: replaySettings.promptCache,
+          maxBudgetUsd: replaySettings.maxBudgetUsd,
           solpi: {
             requestMetering: replaySettings.requestMetering === true,
             observationPack: replaySettings.observationPack === true,

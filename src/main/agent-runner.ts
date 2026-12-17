@@ -1830,6 +1830,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             safeMode: await resolveSafeMode(),
             autoMemory: toolSwitches.autoMemory,
             promptCache: providerSettings.promptCache,
+            maxBudgetUsd: providerSettings.maxBudgetUsd,
             solpi: {
               requestMetering: opts.requestMetering === true,
               observationPack: opts.observationPack === true,

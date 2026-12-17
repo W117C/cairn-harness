@@ -95,6 +95,9 @@ export function runtimeFaceSettingsOf(
     autoMemory?: boolean;
     /** 写侧 prompt 缓存断点：改的是请求体字节（Anthropic cache_control）。 */
     promptCache?: boolean;
+    /** 会话成本闸（0 = 不接闸）。面本来就要回答「这一轮花多少钱、被什么闸着」，
+     *  预算上限变了却看不出来，回放就无法解释「为什么这轮在 $2 停住」。 */
+    maxBudgetUsd?: number;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -119,6 +122,7 @@ export function runtimeFaceSettingsOf(
     webAutoApprove: effective?.webAutoApprove ?? s.webAutoApprove,
     ...(effective?.autoMemory !== undefined ? { autoMemory: effective.autoMemory } : {}),
     ...(effective?.promptCache !== undefined ? { promptCache: effective.promptCache } : {}),
+    ...(effective?.maxBudgetUsd !== undefined ? { maxBudgetUsd: effective.maxBudgetUsd } : {}),
     ...(effective?.solpi !== undefined
       ? {
           solpiRequestMetering: effective.solpi.requestMetering,
