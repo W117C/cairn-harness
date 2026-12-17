@@ -20,6 +20,7 @@ import {
 } from "../src/agent/compaction";
 import { createSessionSummarizer } from "../src/agent/session-provider";
 import { sha256MatchesFrozen } from "../src/frozen";
+import { providerUnavailableReason } from "./lib/provider-unavailable";
 
 const GOAL_KEYWORD = "重构 todo 应用的排序功能";
 const ROOT = process.cwd();
@@ -36,6 +37,23 @@ async function check(name: string, fn: () => void | Promise<void>): Promise<void
     failed++;
     console.log("  \u274c " + name);
     console.log("     " + (err instanceof Error ? err.message : String(err)));
+  }
+}
+/** 外部 provider 的门：认证/网络不可用记未证；摘要内容/进度不达标仍判红。 */
+async function checkProvider(name: string, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+    console.log("  \u2705 " + name);
+  } catch (err) {
+    const reason = providerUnavailableReason(err);
+    if (reason === null) {
+      failed++;
+      console.log("  \u274c " + name);
+      console.log("     " + (err instanceof Error ? err.message : String(err)));
+      return;
+    }
+    unverified.push(name + "：" + reason);
+    console.log("  \u26a0\ufe0f  " + name + "（未证：上游不可用）");
   }
 }
 function assert(cond: unknown, msg: string): void {
@@ -323,7 +341,7 @@ async function main(): Promise<void> {
       unverified.push("任务 6 暗卷：真实 GLM 摘要（无 CAIRN_API_KEY，跳过）");
       console.log("  暗卷跳过（无 CAIRN_API_KEY）");
     } else {
-      await check("暗卷：真实 GLM 摘要非空、未膨胀、最小进度达标", async () => {
+      await checkProvider("暗卷：真实 GLM 摘要非空、未膨胀、最小进度达标", async () => {
         const events: AgentEvent[] = [user("任务：" + GOAL_KEYWORD)];
         for (let i = 0; i < 12; i++) {
           events.push(say("第 " + i + " 轮讨论。"));

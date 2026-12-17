@@ -31,6 +31,7 @@ import { sha256MatchesFrozen } from "../src/frozen";
 import { streamGlm } from "../src/providers/glm";
 import { mergeAssistantDeltas, type AgentEvent } from "../src/events";
 import type { PermissionMode } from "../src/permissions";
+import { providerUnavailableReason } from "./lib/provider-unavailable";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const APP_SOURCE = join(ROOT, "fixtures", "todo-app");
@@ -48,6 +49,7 @@ const READONLY_SCRIPT = join(ROOT, "fixtures", "autonomy", "readonly-flow.jsonl"
 const SHELL2_KEY = "run_shell\u241Fecho autonomy-shell-probe";
 
 let failures = 0;
+let unverified = 0;
 function assert(cond: boolean, label: string): void {
   if (cond) console.log(`  ✅ ${label}`);
   else {
@@ -367,7 +369,7 @@ assert(
 // ---- 任务 7：暗卷（有 key 才跑）----
 if (!process.env.CAIRN_API_KEY) {
   console.log("[autonomy-check] 暗卷跳过（无 CAIRN_API_KEY）");
-  console.log("UNVERIFIED=1"); // H2（审查 P1-16）：跳过 ≠ 通过，上浮到门禁汇总
+  unverified++;
 } else {
   console.log("[autonomy-check] 任务 7 暗卷：真实 GLM requires_approval 约定");
   try {
@@ -404,8 +406,14 @@ if (!process.env.CAIRN_API_KEY) {
       console.log("模型未触发该标记（观察项）");
     }
   } catch (err) {
-    console.error(`[autonomy-check] 暗卷执行异常：${err instanceof Error ? err.message : String(err)}`);
-    failures++;
+    const reason = providerUnavailableReason(err);
+    if (reason === null) {
+      console.error(`[autonomy-check] 暗卷执行异常：${err instanceof Error ? err.message : String(err)}`);
+      failures++;
+    } else {
+      unverified++;
+      console.error("[autonomy-check] 暗卷未证（上游不可用，不是断言失败）：" + reason);
+    }
   }
 }
 
@@ -418,4 +426,10 @@ if (failures > 0) {
   process.exitCode = 1;
 } else {
   console.log("[autonomy-check] 全部断言通过");
+}
+console.log("UNVERIFIED=" + String(unverified));
+const strict = process.env.DSH_STRICT_UNVERIFIED === "1" || process.argv.includes("--strict-unverified");
+if (strict && unverified > 0) {
+  console.error("[autonomy-check] 严格模式：存在未证项，判红");
+  process.exitCode = 1;
 }

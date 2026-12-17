@@ -16,6 +16,7 @@ import {
 } from "../src/events";
 import { createEventLog, replay } from "../src/events";
 import { streamGlm, type GlmToolSpec } from "../src/providers/glm";
+import { providerUnavailableReason } from "./lib/provider-unavailable";
 
 let failures = 0;
 /** 未证项（前提不成立、断言无从谈起的场景）——显式记账并上报，绝不静默算绿。 */
@@ -90,6 +91,15 @@ if (!process.env.CAIRN_API_KEY) {
         JSON.stringify(fromDisk) === JSON.stringify([...events1, ...events2]),
       "两轮事件全部落 JSONL 且 replay 逐字一致（" + String(fromDisk.length) + " 条）",
     );
+  } catch (err) {
+    const reason = providerUnavailableReason(err);
+    if (reason === null) {
+      failures++;
+      console.error("[provider:check] 真连失败（不是凭据/网络问题，按断言失败处理）：" + (err instanceof Error ? err.message : String(err)));
+    } else {
+      unverified.push("GLM 真连 ①②③④：上游不可用（" + reason + "）→ 未证");
+      console.error("[provider:check] 真连未证（上游不可用，不是断言失败）：" + reason);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
